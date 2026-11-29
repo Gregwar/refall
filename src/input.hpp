@@ -48,7 +48,7 @@ public:
     }
 
     Device active() const { return active_; }
-    bool gamepadConnected() const { return jid_ >= 0; }
+    bool gamepadConnected() const { return jid_ >= 0 || applePad_; }
     const std::string& gamepadName() const { return padName_; }
     // Testing without a window (REFALL_TEST_PLAY): a new frame forgets the presses, testPress presses an action.
     void testFrame() {
@@ -115,6 +115,7 @@ private:
     int jid_ = -1;
     bool mapped_ = true; // false: raw joystick without a known mapping (generic layout)
     std::string padName_;
+    bool applePad_ = false, appleLive_ = false; // macOS: a controller GameController reads (gamepad_apple.hpp)
     bool stickLive_[16] = {}; // per joystick: its stick was seen at rest (a stale device reports -1 forever)
     Device active_ = Keyboard;
     float changedTimer_ = 0;

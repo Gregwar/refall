@@ -1,5 +1,6 @@
 #include "input.hpp"
 
+#include "gamepad_apple.hpp"
 #include "platform.hpp"
 
 #include <GLFW/glfw3.h>
@@ -347,9 +348,12 @@ void Input::init(GLFWwindow* w) {
     }
     g_input = this;
     glfwSetJoystickCallback(joystickCallback);
+#ifdef __APPLE__
+    applepad::init([] { g_joystickEvent = true; });
+#endif
     glfwSetCharCallback(w, charCallback);
     detectGamepad();
-    if (jid_ >= 0) {
+    if (gamepadConnected()) {
         active_ = Gamepad;
         changedTimer_ = 3.f;
     }
@@ -373,6 +377,20 @@ void Input::detectGamepad() {
             if (!isPad) std::printf("[input] %s has no known mapping: using a generic layout\n", padName_.c_str());
             break;
         }
+#ifdef __APPLE__
+    // (GLFW may also list the controller, and then names it; read through GameController all the same)
+    std::string appleName;
+    const bool wasApple = applePad_;
+    applePad_ = applepad::present(&appleName);
+    appleLive_ = false;
+    if (applePad_ && jid_ < 0) padName_ = appleName;
+    if (applePad_ != wasApple && jid_ < 0 && old < 0) {
+        std::printf(applePad_ ? "[input] gamepad connected: %s\n" : "[input] gamepad disconnected, using keyboard\n",
+                    appleName.c_str());
+        active_ = applePad_ ? Gamepad : Keyboard;
+        changedTimer_ = 3.f;
+    }
+#endif
     if (jid_ != old) {
         if (jid_ >= 0) {
             std::printf("[input] gamepad connected: %s\n", padName_.c_str());
@@ -490,6 +508,12 @@ void Input::update(float dt) {
             readPad(st, remoteLive_);
         }
     }
+#ifdef __APPLE__
+    if (win_ && applePad_ && !remap) {
+        GLFWgamepadstate st;
+        if (applepad::state(&st)) readPad(st, appleLive_);
+    }
+#endif
     for (int jid = GLFW_JOYSTICK_1; win_ && jid_ >= 0 && !remap && jid <= GLFW_JOYSTICK_LAST; jid++) {
         if (!glfwJoystickPresent(jid)) continue;
         const bool mapped = glfwJoystickIsGamepad(jid);
