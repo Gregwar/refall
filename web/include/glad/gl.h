@@ -34,6 +34,13 @@ static inline void refallDisable(GLenum cap) { if (refallCapOk(cap)) glDisable(c
 #define glEnable refallEnable
 #define glDisable refallDisable
 
+// multisampling at most x2 (the 3D scenes ask x4, PLANKS x8): the samples cost memory bandwidth a phone's or a
+// laptop's GPU lacks, and the page's adaptive resolution leaves them all
+static inline void refallRenderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum format, GLsizei w, GLsizei h) {
+    glRenderbufferStorageMultisample(target, samples < 2 ? samples : 2, format, w, h);
+}
+#define glRenderbufferStorageMultisample refallRenderbufferStorageMultisample
+
 static inline void glClearDepth(double d) { glClearDepthf((float)d); }
 static inline void glDrawBuffer(GLenum b) { glDrawBuffers(1, &b); }
 static inline void glDepthRange(double n, double f) { glDepthRangef((float)n, (float)f); }
