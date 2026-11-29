@@ -3,6 +3,17 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.15
+
+### Game
+
+- No changes to the whole game in this release
+
+### Universes
+
+- GIANT TREE: the HUD's columns (HOLD and the score, NEXT and the bonus gauge) in the same material as the well, set apart from it; the well and the columns cut clean with a fine rail of light along their edges, no longer soft gradients
+- CORAL REEF: the line clears' coral chunks sink fast out of the way (a small sideways kick, no longer flung up over the board)
+
 ## 1.0.14
 
 ### Game
