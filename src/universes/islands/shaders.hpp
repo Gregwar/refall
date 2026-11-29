@@ -127,7 +127,7 @@ vec3 seaBands(float v, float w, float far, vec3 a, vec3 b, vec3 c3, vec3 calm) {
 float seaField(vec2 wp, float t, float alt, float depth, float bend) {
     float tf = t / (alt * 10.0 + 250.0);
     vec2 p = swirlP(wp, 1.7 * (1.0 + t / (alt * 4.0 + 60.0) + tf * tf));
-    float ft = uFlow;
+    float ft = 0.65 * uFlow; // (the sea flows slower than the sky's strokes: a calm swell, not a scroll)
     vec2 q = vec2(fbm2(p + vec2(0.0, 0.05 * ft)), fbm2(p + vec2(5.2, 1.3) - vec2(0.04 * ft, 0.0)));
     return fbm2(p + 1.7 * q + vec2(0.025 * ft, -0.02 * ft)) * 5.5 + 0.45 * exp(-depth / bend) + 0.015 * ft + 0.03 * uPulse;
 }
