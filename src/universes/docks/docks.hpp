@@ -200,6 +200,8 @@ private:
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f;
+    struct OverCell { signed char type = -1; unsigned char links = 0; float seed = 0, ps = 0, at = 0; };
+    OverCell over_[22][10]; // game over's stack, each container in the well until its row is lifted (at: overT_)
     bool bare_ = false; // this frame is the world alone (a break): the port, no stack, no beam, no shade
     float dimT_ = 0.f;
     Bridge bridge_;

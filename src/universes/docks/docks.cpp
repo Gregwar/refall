@@ -23,7 +23,7 @@
 // the masts come on in a sequence from the well outward, the colors deepen and the sky glows (one swell that settles
 // over seconds). A quad flashes the cranes' and masts' lamps in a wave and the ships' decks light up. Slow motion is
 // a sea fog rolling in (the lamps haloed, the port cooled); game over lifts the stack away, container by container,
-// from the top. Before a song, in the dark, the port's lamps come on mast by mast from the well outward (the cranes'
+// from the top, row by row as the cranes take a cleared one. Before a song, in the dark, the port's lamps come on mast by mast from the well outward (the cranes'
 // and the ships' after them), then the sky's light comes up; after it the sky's light sinks first, then the lamps go
 // out from the far ends back to the well.
 //
@@ -609,23 +609,29 @@ void DocksUniverse::onEvent(const GameEvent& ev, const Game& game) {
         break;
     }
     case GameEvent::TopOut: {
-        // the stack is lifted away, container by container, from the top
+        // the stack is lifted away row by row from the top, as a cleared row is: each container stays in the well
+        // (the board is already empty: over_ keeps it) until the cranes take its row, swiftly up and back out of
+        // the well, then straight up out of frame on its cables
         overT_ = 0.f;
+        for (auto& row : over_)
+            for (auto& o : row) o = OverCell{};
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
             if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            const float at = 0.3f + 0.13f * (float)(c.y - top) + 0.02f * (float)((c.x * 7) % 5);
+            over_[c.y][c.x] = {(signed char)c.type, links_[c.y][c.x], seeds_[c.y][c.x], pseed_[c.y][c.x], at};
             Flight fl;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             fl.p0 = fl.cur = vec3(p.x, p.y, -CELL_D);
-            fl.p1 = fl.p0;
-            fl.p2 = vec3(p.x * 1.3f, p.y + 26.f, -6.f - 4.f * hashf((uint64_t)(c.x * 31 + c.y)));
-            fl.col = pieceColor(c.type);
+            fl.p1 = vec3(p.x, p.y + 2.2f, -9.f - 0.4f * (float)(c.x % 3));
+            fl.p2 = vec3(p.x, fl.p1.y + 30.f, fl.p1.z);
+            fl.col = blockStyle_ ? blockColor(c.type, pseed_[c.y][c.x]) : pieceColor(c.type);
             fl.kind = 1;
             fl.sizeK = 0.f;
-            fl.dur = 1.7f;
-            fl.delay = 0.12f * (c.y - top) + 0.25f * hashf((uint64_t)(c.x * 17 + c.y * 3));
-            fl.seed = (float)c.type;
+            fl.dur = 1.6f;
+            fl.delay = at;
+            fl.seed = (float)c.type + 0.5f * rng_.uniform();
             flights_.push_back(fl);
         }
         spr_.on = false;
@@ -692,6 +698,34 @@ void DocksUniverse::buildBoard(const Game& g) {
             runOf([&](int k, int yy) { return k >= 0 && k < Game::W ? (int)links_[yy][k] : 0; }, x, y, runI, runN);
             cellX(p, 1.f, c.type, seeds_[y][x], pseed_[y][x], links_[y][x], runI, runN);
         }
+    // game over: the stack still in the well, each container until the cranes take its row (its links to those
+    // already gone cut)
+    if (overT_ >= 0.f) {
+        auto waiting = [&](int x, int y) {
+            return x >= 0 && x < Game::W && y >= 0 && y < Game::H && over_[y][x].type >= 0 && overT_ < over_[y][x].at;
+        };
+        const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, -1, 1, -1, -1, 1, 1};
+        auto linksAt = [&](int x, int y) {
+            if (!waiting(x, y)) return 0;
+            int m = over_[y][x].links;
+            for (int d = 0; d < 8; d++)
+                if (!waiting(x + dx[d], y + dy[d])) m &= ~(1 << d);
+            return m;
+        };
+        for (int y = Game::HIDDEN; y < Game::H; y++)
+            for (int x = 0; x < Game::W; x++) {
+                if (!waiting(x, y)) continue;
+                const OverCell& o = over_[y][x];
+                const vec3 p = layout::cellPos((float)x, (float)y);
+                if (!blockStyle_) {
+                    cell(p, CELL_H, o.type, o.seed);
+                    continue;
+                }
+                int runI, runN;
+                runOf(linksAt, x, y, runI, runN);
+                cellX(p, 1.f, o.type, o.seed, o.ps, linksAt(x, y), runI, runN);
+            }
+    }
     // the falling piece, exactly as it will lie
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -1068,17 +1102,15 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The cleared containers on their way.
     for (Flight& fl : flights_) {
-        if (fl.kind == 1) {
-            // game over: lifted out of frame
-            fl.t += dt;
-            const float s = saturate((fl.t - fl.delay) / fl.dur);
-            const float e = s * s * (1.5f - 0.5f * s);
-            fl.cur = lerp(fl.p0, fl.p2, e);
-            continue;
-        }
-        fl.t += fl.t < LIFT_T + fl.delay ? dt : wdt;
+        fl.t += fl.kind == 1 || fl.t < LIFT_T + fl.delay ? dt : wdt;
         const float tt = fl.t - fl.delay;
         if (tt <= 0.f) { fl.cur = fl.p0; continue; }
+        if (tt >= LIFT_T && fl.kind == 1) {
+            // game over: on up out of frame, gathering speed
+            const float s = saturate((tt - LIFT_T) / fl.dur);
+            fl.cur = lerp(fl.p1, fl.p2, s * s);
+            continue;
+        }
         if (tt < LIFT_T) {
             // swiftly up and back, out of the well
             const float s = tt / LIFT_T;
@@ -1106,7 +1138,7 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     flights_.erase(std::remove_if(flights_.begin(), flights_.end(),
-                                  [](const Flight& fl) { return fl.t > 1e8f || (fl.kind == 1 && fl.t > fl.delay + fl.dur); }),
+                                  [](const Flight& fl) { return fl.t > 1e8f || (fl.kind == 1 && fl.t > fl.delay + LIFT_T + fl.dur); }),
                    flights_.end());
 
     // ---- Lights: the masts on by level, all on (in a sequence from the well) on the drop.
@@ -1228,7 +1260,7 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
             if (fl.kind == 1 && tt < 0.f) continue;
             if (bare_ && (fl.kind == 1 || tt < LIFT_T)) continue; // the world alone: none still in or by the well
             const int type = std::clamp((int)fl.seed, 0, 6);
-            const vec3 col = blockStyle_ && fl.kind == 0 ? fl.col : pieceColor(type);
+            const vec3 col = blockStyle_ ? fl.col : pieceColor(type);
             const vec3 hc(CELL_H, CELL_H, CELL_D);
             const vec3 hs(1.27f, 0.47f, 0.46f);
             const vec3 h = lerp(hc, hs, fl.sizeK);
@@ -1237,7 +1269,7 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
             // (out over the basin, the cable is taken up to the booms of the cranes across)
             const float far = smoothstepf(-24.f, -36.f, fl.cur.z);
             const float topY = std::max(fl.cur.y + 1.5f, lerpf(fl.cur.y + 30.f, BOOM_Y - 0.8f, far));
-            const float a = fl.kind == 1 ? 1.f : smoothstepf(0.f, 0.08f, tt);
+            const float a = smoothstepf(0.f, 0.08f, tt);
             const vec3 top(fl.cur.x, fl.cur.y + h.y, fl.cur.z);
             for (int s = -1; s <= 1; s += 2)
                 line(lines_, top + vec3(s * h.x * 0.6f, 0.f, 0.f), vec3(fl.cur.x + s * 0.25f, topY, fl.cur.z), wpx, cc, 0.24f * a);
