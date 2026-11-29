@@ -39,6 +39,29 @@ EM_JS(void, refall_sync, (), {
 
 extern "C" EMSCRIPTEN_KEEPALIVE void refall_sync_again() { refall_sync(); }
 
+// ?stats: what a frame costs on this device, in a corner of the page (the GPU's name, the frames a second, the game's
+// CPU time and the GPU's per frame, the canvas's pixels and the resolution's step)
+EM_JS(int, refall_stats_wanted, (), { return new URLSearchParams(location.search).has("stats") ? 1 : 0; });
+EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gpu, double scale, int step, int steps), {
+    const gl = GL.currentContext && GL.currentContext.GLctx;
+    if (!gl) return;
+    if (Module.refallGpuName === undefined) {
+        const e = gl.getExtension("WEBGL_debug_renderer_info");
+        Module.refallGpuName = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    }
+    let d = document.getElementById("refallStats");
+    if (!d) {
+        d = document.createElement("div");
+        d.id = "refallStats";
+        d.style.cssText = "position:fixed;left:4px;top:4px;z-index:99;font:12px monospace;color:#7f7;background:rgba(0,0,0,.75);" +
+                          "padding:4px 6px;white-space:pre;pointer-events:none";
+        document.body.appendChild(d);
+    }
+    d.textContent = Module.refallGpuName + "\n" + fps.toFixed(0) + " fps   cpu " + cpu.toFixed(1) + " ms (max " + cpuMax.toFixed(1) +
+                    ")   gpu " + (gpu >= 0 ? gpu.toFixed(1) + " ms" : "n/a") + "\n" + gl.drawingBufferWidth + "x" + gl.drawingBufferHeight +
+                    "   resolution x" + scale.toFixed(2) + " (step " + step + "/" + steps + ")   dpr " + (Module.refallDpr || 1);
+});
+
 namespace {
 std::function<void()> g_mounted;
 std::function<bool()> g_frame;
@@ -187,7 +210,44 @@ void runFrames(std::function<bool()> frame) {
     g_frame = std::move(frame);
     emscripten_set_main_loop([] {
         g_resumed = emscripten_get_now();
-        if (!g_frame()) emscripten_cancel_main_loop();
+        // ?stats: the frame's CPU time, its GPU time through timer queries read a few frames later (never waited on)
+        static const bool stats = refall_stats_wanted();
+        static const bool timer = stats && refall_extension("EXT_disjoint_timer_query_webgl2");
+        static GLuint q[4] = {};
+        static int qi = 0, qn = 0, frames = 0, gpuN = 0;
+        static double t0 = 0, cpu = 0, cpuMax = 0, gpu = 0;
+        constexpr GLenum TIME_ELAPSED = 0x88BF, QUERY_RESULT = 0x8866, QUERY_RESULT_AVAILABLE = 0x8867;
+        if (timer && !q[0]) glGenQueries(4, q);
+        if (timer && qn < 4) glBeginQuery(TIME_ELAPSED, q[qi]);
+        const bool more = g_frame();
+        if (stats) {
+            if (timer && qn < 4) { glEndQuery(TIME_ELAPSED); qi = (qi + 1) % 4; qn++; }
+            for (int k = 0; timer && qn > 0; k++) { // the oldest query first
+                const GLuint o = q[(qi - qn + 4) % 4];
+                GLuint ready = 0;
+                glGetQueryObjectuiv(o, QUERY_RESULT_AVAILABLE, &ready);
+                if (!ready) break;
+                GLuint ns = 0;
+                glGetQueryObjectuiv(o, QUERY_RESULT, &ns);
+                gpu += ns * 1e-6;
+                gpuN++;
+                qn--;
+            }
+            const double now = emscripten_get_now(), c = now - g_resumed;
+            cpu += c;
+            cpuMax = std::max(cpuMax, c);
+            frames++;
+            if (t0 == 0) t0 = now;
+            if (now - t0 >= 1000.0) {
+                const int step = g_levels.empty() ? 1 : g_level + 1;
+                refall_stats_show(frames * 1000.0 / (now - t0), cpu / frames, cpuMax, gpuN ? gpu / gpuN : -1.0,
+                                  g_levels.empty() ? 1.0 : g_levels[g_level], step, std::max(1, (int)g_levels.size()));
+                t0 = now;
+                frames = gpuN = 0;
+                cpu = cpuMax = gpu = 0;
+            }
+        }
+        if (!more) emscripten_cancel_main_loop();
     }, 0, false);
 }
 
