@@ -3,6 +3,17 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.16
+
+### Game
+
+- macOS: controllers macOS drives itself (such as the Switch Pro Controller) now work, read through Apple's GameController too; every connected controller is read, each can be remapped, and their Home button no longer opens the Games app while playing
+- Fixes: on macOS, memory piling up at every frame while reading controllers, and the game switching to the keyboard when a controller was still connected
+
+### Universes
+
+- No universe changes in this release
+
 ## 1.0.15
 
 ### Game
