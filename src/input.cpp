@@ -5,6 +5,7 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -127,11 +128,52 @@ bool padKeyEcho(const std::string&) { return false; }
 const char* Input::remapName(int step) { return step >= 0 && step < REMAP_COUNT ? REMAP_NAME[step] : ""; }
 const char* Input::remapUse(int step) { return step >= 0 && step < REMAP_COUNT ? REMAP_USE[step] : ""; }
 
-std::string Input::guidOf(int jid) const {
-    const char* g = glfwGetJoystickGUID(jid);
+std::string Input::guidOf(int dev) const {
+    if (dev >= GLFW_PADS) {
+        std::string g = "gc:" + (devicePresent(dev) ? apple_[dev - GLFW_PADS].name : std::string());
+        for (char& c : g) if (c == '\t' || c == '\n' || c == '\r') c = ' '; // (the mapping file's separators)
+        return g;
+    }
+    const char* g = glfwGetJoystickGUID(dev);
     if (g && g[0]) return g;
-    const char* n = glfwGetJoystickName(jid);
+    const char* n = glfwGetJoystickName(dev);
     return n ? n : "joystick";
+}
+
+bool Input::devicePresent(int dev) const {
+    if (dev >= GLFW_PADS) return dev - GLFW_PADS < (int)apple_.size();
+    return dev >= 0 && glfwJoystickPresent(dev);
+}
+
+Input::Raw Input::raw(int dev) const {
+    Raw r;
+    if (dev >= GLFW_PADS) { // (a GameController controller: its buttons and axes in GLFW's gamepad order, no hat)
+        const applepad::Pad& p = apple_[dev - GLFW_PADS];
+        r.bt = p.buttons;
+        r.nb = (int)sizeof(p.buttons);
+        r.ax = p.axes;
+        r.na = (int)(sizeof(p.axes) / sizeof(p.axes[0]));
+        return r;
+    }
+    r.bt = glfwGetJoystickButtons(dev, &r.nb);
+    r.ht = glfwGetJoystickHats(dev, &r.nh);
+    r.ax = glfwGetJoystickAxes(dev, &r.na);
+    return r;
+}
+
+bool Input::twinMapped(int dev) const {
+    if (apple_.empty() || maps_.count(guidOf(dev))) return false;
+    auto name = [&](int d) {
+        const char* n = d >= GLFW_PADS ? apple_[d - GLFW_PADS].name.c_str() : glfwGetJoystickName(d);
+        std::string l = n ? n : "";
+        for (char& c : l) c = (char)std::tolower((unsigned char)c);
+        return l;
+    };
+    const std::string n = name(dev);
+    const bool glfw = dev < GLFW_PADS;
+    for (int o = glfw ? GLFW_PADS : 0; o < (glfw ? DEVICES : GLFW_PADS); o++)
+        if (devicePresent(o) && maps_.count(guidOf(o)) && name(o) == n) return true;
+    return false;
 }
 
 // One line per controller: its GUID, then each control's source ("-" none, b<button>, h<hat>:<bits>,
@@ -183,11 +225,11 @@ void Input::startRemap() {
     remapStep_ = 0;
     remapJid_ = -1;
     remapCalm_ = 0;
-    for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++) { // the axes at rest (a trigger's is -1, or 0)
+    for (int j = 0; j < DEVICES; j++) { // the axes at rest (a trigger's is -1, or 0)
         remapRest_[j].clear();
-        int na = 0;
-        const float* ax = glfwJoystickPresent(j) ? glfwGetJoystickAxes(j, &na) : nullptr;
-        for (int i = 0; ax && i < na; i++) remapRest_[j].push_back(ax[i]);
+        if (!devicePresent(j)) continue;
+        const Raw r = raw(j);
+        for (int i = 0; r.ax && i < r.na; i++) remapRest_[j].push_back(r.ax[i]);
     }
     std::printf("[input] remapping the gamepad\n");
 }
@@ -197,7 +239,7 @@ void Input::skipRemap() {
     remapNew_[remapStep_] = Source{};
     remapCalm_ = 0;
     if (++remapStep_ < REMAP_COUNT) return;
-    if (remapJid_ >= 0) {
+    if (remapJid_ >= 0 && devicePresent(remapJid_)) {
         maps_[guidOf(remapJid_)] = remapNew_;
         saveMappings();
         std::printf("[input] gamepad remapped\n");
@@ -217,27 +259,24 @@ void Input::cancelRemap() {
 
 void Input::resetMapping() {
     bool any = false;
-    for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++)
-        if (glfwJoystickPresent(j)) any |= maps_.erase(guidOf(j)) > 0;
+    for (int j = 0; j < DEVICES; j++)
+        if (devicePresent(j)) any |= maps_.erase(guidOf(j)) > 0;
     if (any) std::printf("[input] gamepad mapping back to its default\n");
     saveMappings();
 }
 
 bool Input::customMapping() const {
-    for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++)
-        if (glfwJoystickPresent(j) && maps_.count(guidOf(j))) return true;
+    for (int j = 0; j < DEVICES; j++)
+        if (devicePresent(j) && maps_.count(guidOf(j))) return true;
     return false;
 }
 
-bool Input::sourceOn(int jid, const Source& s) const {
-    int n = 0;
-    if (s.kind == 'b') {
-        const unsigned char* b = glfwGetJoystickButtons(jid, &n);
-        return b && s.index < n && b[s.index] == GLFW_PRESS && !(s.index == 0 && padKeyEcho(guidOf(jid)));
-    }
-    if (s.kind == 'k') return padKeyOn(guidOf(jid), s.index);
-    if (s.kind == 'h') { const unsigned char* h = glfwGetJoystickHats(jid, &n); return h && s.index < n && (h[s.index] & s.dir); }
-    if (s.kind == 'a') { const float* a = glfwGetJoystickAxes(jid, &n); return a && s.index < n && (a[s.index] - s.rest) * s.dir > 0.5f; }
+bool Input::sourceOn(int dev, const Source& s) const {
+    if (s.kind == 'k') return padKeyOn(guidOf(dev), s.index);
+    const Raw r = raw(dev);
+    if (s.kind == 'b') return r.bt && s.index < r.nb && r.bt[s.index] == GLFW_PRESS && !(s.index == 0 && padKeyEcho(guidOf(dev)));
+    if (s.kind == 'h') return r.ht && s.index < r.nh && (r.ht[s.index] & s.dir);
+    if (s.kind == 'a') return r.ax && s.index < r.na && (r.ax[s.index] - s.rest) * s.dir > 0.5f;
     return false;
 }
 
@@ -248,12 +287,12 @@ void Input::remapRead(float dt) {
     bool calm = true;
     Source hit;
     int hitJid = -1;
-    for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++) {
-        if (!glfwJoystickPresent(j) || (remapJid_ >= 0 && j != remapJid_)) continue;
-        int nb = 0, nh = 0, na = 0;
-        const unsigned char* bt = glfwGetJoystickButtons(j, &nb);
-        const unsigned char* ht = glfwGetJoystickHats(j, &nh);
-        const float* ax = glfwGetJoystickAxes(j, &na);
+    for (int j = 0; j < DEVICES; j++) { // (GLFW's first: a controller both list is then remapped as GLFW reads it)
+        if (!devicePresent(j) || (remapJid_ >= 0 && j != remapJid_)) continue;
+        const Raw r = raw(j);
+        const unsigned char *bt = r.bt, *ht = r.ht;
+        const float* ax = r.ax;
+        const int nb = r.nb, nh = r.nh, na = r.na;
         Source s;
         const std::string guid = guidOf(j);
         if (const int k = padKeyDown(guid)) { s.kind = 'k'; s.index = k; }
@@ -286,7 +325,7 @@ void Input::remapRead(float dt) {
         std::printf("[input] %s: %c%d\n", REMAP_NAME[remapStep_], hit.kind, hit.index);
         remapCalm_ = 0;
         if (++remapStep_ == REMAP_COUNT) {
-            maps_[guidOf(remapJid_)] = remapNew_;
+            if (devicePresent(remapJid_)) maps_[guidOf(remapJid_)] = remapNew_;
             saveMappings();
             std::printf("[input] gamepad remapped\n");
             remapDone_ = true;
@@ -347,9 +386,10 @@ void Input::init(GLFWwindow* w) {
     }
     g_input = this;
     glfwSetJoystickCallback(joystickCallback);
+    applepad::init([] { g_joystickEvent = true; });
     glfwSetCharCallback(w, charCallback);
     detectGamepad();
-    if (jid_ >= 0) {
+    if (gamepadConnected()) {
         active_ = Gamepad;
         changedTimer_ = 3.f;
     }
@@ -373,16 +413,24 @@ void Input::detectGamepad() {
             if (!isPad) std::printf("[input] %s has no known mapping: using a generic layout\n", padName_.c_str());
             break;
         }
-    if (jid_ != old) {
-        if (jid_ >= 0) {
-            std::printf("[input] gamepad connected: %s\n", padName_.c_str());
-            active_ = Gamepad;
-        } else {
-            std::printf("[input] gamepad disconnected, using keyboard\n");
-            active_ = Keyboard;
-        }
+    // macOS: the controllers GameController reads (GLFW may list one too, and then names it; read through
+    // GameController all the same).
+    if (win_) applepad::read(&apple_);
+    for (bool& l : appleLive_) l = false;
+    if (jid_ < 0 && !apple_.empty()) padName_ = apple_[0].name;
+    // Announced when a controller comes while there was none, or when it goes and none is left (a controller both
+    // GLFW and GameController list comes and goes from each in turn), or when GLFW's moves to another.
+    const bool on = gamepadConnected();
+    if (on && (!padOn_ || (old >= 0 && jid_ >= 0 && jid_ != old))) {
+        std::printf("[input] gamepad connected: %s\n", padName_.c_str());
+        active_ = Gamepad;
+        changedTimer_ = 3.f;
+    } else if (!on && padOn_) {
+        std::printf("[input] gamepad disconnected, using keyboard\n");
+        active_ = Keyboard;
         changedTimer_ = 3.f;
     }
+    padOn_ = on;
 }
 
 void Input::update(float dt) {
@@ -390,6 +438,8 @@ void Input::update(float dt) {
         g_joystickEvent = false;
         for (bool& l : stickLive_) l = false;
         detectGamepad();
+    } else if (win_) {
+        applepad::read(&apple_);
     }
     changedTimer_ = std::max(0.f, changedTimer_ - dt);
     for (int i = 0; i < A_COUNT; i++) prev_[i] = down_[i];
@@ -490,8 +540,31 @@ void Input::update(float dt) {
             readPad(st, remoteLive_);
         }
     }
+    // the player's own mapping over a state, for the controls they set
+    auto custom = [&](int dev, GLFWgamepadstate& st, bool& ok) {
+        auto m = maps_.find(guidOf(dev));
+        if (m == maps_.end()) return;
+        if (!ok) { std::memset(&st, 0, sizeof(st)); st.axes[4] = st.axes[5] = -1.f; ok = true; }
+        for (int k = 0; k < REMAP_COUNT; k++) {
+            const Source& s = m->second[k];
+            if (!s.kind) continue;
+            const bool on = sourceOn(dev, s);
+            if (REMAP_TARGET[k] >= 100) st.axes[REMAP_TARGET[k] - 100] = on ? 1.f : -1.f;
+            else st.buttons[REMAP_TARGET[k]] = on ? GLFW_PRESS : GLFW_RELEASE;
+        }
+    };
+    for (int i = 0; win_ && !remap && i < (int)apple_.size(); i++) {
+        const int dev = GLFW_PADS + i;
+        if (twinMapped(dev)) continue;
+        GLFWgamepadstate st;
+        std::memcpy(st.buttons, apple_[i].buttons, sizeof(st.buttons));
+        std::memcpy(st.axes, apple_[i].axes, sizeof(st.axes));
+        bool ok = true;
+        custom(dev, st, ok);
+        readPad(st, appleLive_[i]);
+    }
     for (int jid = GLFW_JOYSTICK_1; win_ && jid_ >= 0 && !remap && jid <= GLFW_JOYSTICK_LAST; jid++) {
-        if (!glfwJoystickPresent(jid)) continue;
+        if (!glfwJoystickPresent(jid) || twinMapped(jid)) continue;
         const bool mapped = glfwJoystickIsGamepad(jid);
         GLFWgamepadstate st;
         bool ok = mapped && glfwGetGamepadState(jid, &st);
@@ -526,18 +599,7 @@ void Input::update(float dt) {
                 ok = true;
             }
         }
-        // the player's own mapping over it, for the controls they set
-        auto custom = maps_.find(guidOf(jid));
-        if (custom != maps_.end()) {
-            if (!ok) { std::memset(&st, 0, sizeof(st)); st.axes[4] = st.axes[5] = -1.f; ok = true; }
-            for (int k = 0; k < REMAP_COUNT; k++) {
-                const Source& s = custom->second[k];
-                if (!s.kind) continue;
-                const bool on = sourceOn(jid, s);
-                if (REMAP_TARGET[k] >= 100) st.axes[REMAP_TARGET[k] - 100] = on ? 1.f : -1.f;
-                else st.buttons[REMAP_TARGET[k]] = on ? GLFW_PRESS : GLFW_RELEASE;
-            }
-        }
+        custom(jid, st, ok);
         if (ok) readPad(st, stickLive_[jid]);
     }
 

@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(Refall C CXX)
+if(APPLE)
+  enable_language(OBJC OBJCXX) # (src/gamepad_apple.mm; OBJC first, for the GLFW built from source)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -213,6 +216,10 @@ set(REFALL_GAME_SOURCES
   src/web.cpp
   src/voyageviewer.cpp
 )
+# macOS: the controllers also read through Apple's GameController framework (src/gamepad_apple.hpp).
+if(APPLE)
+  list(APPEND REFALL_GAME_SOURCES src/gamepad_apple.mm)
+endif()
 add_executable(refall ${REFALL_GAME_SOURCES})
 if(EMSCRIPTEN)
   set(REFALL_GAME_TARGETS refall)
@@ -259,6 +266,10 @@ foreach(t ${REFALL_GAME_TARGETS})
     target_compile_definitions(${t} PRIVATE REFALL_HAVE_EGL)
   endif()
   target_link_libraries(${t} PRIVATE refallrender refallcore glfw glad)
+  if(APPLE)
+    target_compile_definitions(${t} PRIVATE REFALL_APPLEPAD)
+    target_link_libraries(${t} PRIVATE "-framework GameController" "-framework Foundation")
+  endif()
   # Gamepad mappings (SDL_GameControllerDB): looked up next to the executable, then in the sources.
   target_compile_definitions(${t} PRIVATE REFALL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 endforeach()
