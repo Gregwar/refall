@@ -199,6 +199,7 @@ void FluoUniverse::setSong(const SongLook& t, float seconds) {
     } else {
         // a new song in the same room: the wall fades back to clean
         flies_.clear();
+        dying_.clear();
         splashes_.clear();
         drips_.clear();
         recent_.clear();
@@ -208,6 +209,7 @@ void FluoUniverse::setSong(const SongLook& t, float seconds) {
 
 void FluoUniverse::clearPaint() {
     flies_.clear();
+    dying_.clear();
     splashes_.clear();
     drips_.clear();
     recent_.clear();
@@ -388,8 +390,10 @@ void FluoUniverse::fling(vec2 from, vec2 to, vec3 color, float scale, float dela
 // Cleared (or dying) cells bursting: each run of up to three cells of one color along a row becomes one gob of its
 // paint, thrown out of the well to the side it is on (the middle ones either way) and splashing onto the wall where
 // it lands. The cells themselves are gone at once (the board has dropped them); the gobs leave from the row, the
-// nearest ones to the completing piece first, the rows from the top down (rowDelay: game over).
-void FluoUniverse::rowBurst(const std::vector<GameEvent::CellInfo>& cells, int fromX, float scale, float delay0, float rowDelay) {
+// nearest ones to the completing piece first, the rows from the top down (rowDelay: game over, whose cells are kept
+// in `dying` until their gob leaves).
+void FluoUniverse::rowBurst(const std::vector<GameEvent::CellInfo>& cells, int fromX, float scale, float delay0, float rowDelay,
+                            std::vector<Dying>* dying) {
     Rng& r = rng_;
     int top = Game::H;
     for (auto& c : cells) top = std::min(top, c.y);
@@ -408,6 +412,8 @@ void FluoUniverse::rowBurst(const std::vector<GameEvent::CellInfo>& cells, int f
         const float delay = delay0 + (cs[i].y - top) * rowDelay + std::fabs(mx - fromX) * 0.01f + r.range(0.f, 0.03f);
         const vec3 col = pieceColor(cs[i].type) * r.range(0.92f, 1.04f);
         fling(from, landing(from, side), col, scale * (0.45f + 0.13f * n) * r.range(0.85f, 1.1f), delay, r.range(0.08f, 0.3f));
+        if (dying)
+            for (size_t k = i; k < j; k++) dying->push_back({cs[k].x, cs[k].y, cs[k].type, -1, 0.f, delay});
         i = j;
     }
 }
@@ -427,6 +433,8 @@ void FluoUniverse::updatePaint(float dt, float wdt) {
         f.dur = -1.f; // landed
     }
     flies_.erase(std::remove_if(flies_.begin(), flies_.end(), [](const Fly& f) { return f.dur < 0.f; }), flies_.end());
+    for (Dying& d : dying_) d.t += dt;
+    dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](const Dying& d) { return d.t >= d.delay; }), dying_.end());
     for (Splash& s : splashes_) {
         s.t += dt;
         if (s.t < s.delay + s.dur) continue;
@@ -593,7 +601,7 @@ void FluoUniverse::onEvent(const GameEvent& ev, const Game&) {
         break;
     case GameEvent::Lock: {
         const int id = pieceCounter_++;
-        // the impact: a few specks of paint flicked out sideways from under the piece's lowest cells
+        // a hard drop's impact: a few specks of paint flicked out sideways from under the piece's lowest cells
         float lowY[Game::W];
         int lowT[Game::W];
         for (int x = 0; x < Game::W; x++) { lowY[x] = 1e9f; lowT[x] = 0; }
@@ -606,10 +614,10 @@ void FluoUniverse::onEvent(const GameEvent& ev, const Game&) {
         float minY = 1e9f;
         for (int x = 0; x < Game::W; x++) minY = std::min(minY, lowY[x]);
         const float k = 1.f + 0.7f * hardK_;
-        for (int x = 0; x < Game::W; x++) {
+        for (int x = 0; x < Game::W && hardK_ > 0.f; x++) { // (a hard drop's only: a piece set down gently flicks none)
             if (lowY[x] > minY + 0.1f) continue; // only where the piece touched down first
             const vec3 cp = layout::cellPos((float)x, 0.f);
-            const int n = rng_.irange(1, 2) + (hardK_ > 0.f ? 1 : 0);
+            const int n = rng_.irange(2, 3);
             for (int i = 0; i < n; i++) {
                 Speck s;
                 const float sd = rng_.chance(0.5f) ? 1.f : -1.f;
@@ -659,8 +667,11 @@ void FluoUniverse::onEvent(const GameEvent& ev, const Game&) {
         break;
     }
     case GameEvent::TopOut: {
-        // game over: the whole stack bursts onto the wall, from the top down
-        rowBurst(ev.cells, Game::W / 2, 0.9f, 0.15f, 0.06f);
+        // game over: the whole stack bursts onto the wall, from the top down, each cell staying on until its gob
+        // leaves (the board is already empty), one shape with its piece's cells
+        dying_.clear();
+        rowBurst(ev.cells, Game::W / 2, 0.9f, 0.25f, 0.07f, &dying_);
+        for (Dying& d : dying_) d.id = cells_[d.y][d.x].type == d.type ? cells_[d.y][d.x].id : -1;
         for (auto& row : cells_)
             for (auto& c : row) c = PCell{};
         break;
@@ -692,6 +703,25 @@ void FluoUniverse::buildPlay(const Game& g, float) {
             const float flash = age >= 0.f && age < 0.18f ? 0.3f * (1.f - age / 0.18f) : 0.f;
             cellInst(v2(p.x, p.y), 1.f, c.type, maskAt(g, x, y), 1.f, flash, false);
         }
+    // game over's stack, each cell until its gob leaves, swelling bright just before (joined to its piece's cells
+    // still there)
+    if (!dying_.empty()) {
+        const Dying* at[Game::H][Game::W] = {};
+        for (const Dying& d : dying_) at[d.y][d.x] = &d;
+        const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
+        for (const Dying& d : dying_) {
+            if (d.y < Game::HIDDEN) continue;
+            int m = 0;
+            for (int i = 0; i < 8; i++) {
+                const int nx = d.x + dx[i], ny = d.y + dy[i];
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H || !at[ny][nx]) continue;
+                const Dying& o = *at[ny][nx];
+                if (o.type == d.type && o.id == d.id) m |= 1 << i;
+            }
+            const vec3 p = layout::cellPos((float)d.x, (float)d.y);
+            cellInst(v2(p.x, p.y), 1.f, d.type, m, 1.f, 0.5f * smoothstepf(d.delay - 0.15f, d.delay, d.t), false);
+        }
+    }
     auto pieceMask = [](int cells[4][2], int i) {
         int m = 0;
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
