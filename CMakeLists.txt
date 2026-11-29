@@ -31,9 +31,10 @@ endif()
 # source and links it statically, so the binaries only need the system's OpenGL/X11 at runtime.
 option(REFALL_BUNDLE_GLFW "Build GLFW from source and link it statically" OFF)
 # The web build (emcmake cmake, see tools/web.sh): GLFW from Emscripten's port, WebGL 2 instead of OpenGL 3.3 (glad
-# replaced by web/include/glad/gl.h), the game only.
+# replaced by web/include/glad/gl.h), the game only; WebAssembly SIMD (every browser since 2023: Safari 16.4, Chrome
+# 91, Firefox 89) and link-time optimization, the browser's CPU slower than the native one.
 if(EMSCRIPTEN)
-  add_compile_options(-pthread --use-port=contrib.glfw3)
+  add_compile_options(-pthread --use-port=contrib.glfw3 -msimd128 -flto)
   add_compile_definitions(REFALL_WEB)
   add_library(glfw INTERFACE)
   target_link_options(glfw INTERFACE --use-port=contrib.glfw3)
@@ -290,7 +291,7 @@ endif()
 # analysis) and the player's progress kept in the browser (IndexedDB). tools/web.sh makes the whole site.
 if(EMSCRIPTEN)
   target_link_options(refall PRIVATE
-    -pthread -sPTHREAD_POOL_SIZE=12 -sSTACK_SIZE=8MB -sDEFAULT_PTHREAD_STACK_SIZE=2MB
+    -pthread -msimd128 -flto -sPTHREAD_POOL_SIZE=12 -sSTACK_SIZE=8MB -sDEFAULT_PTHREAD_STACK_SIZE=2MB
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=256MB -sMAXIMUM_MEMORY=2GB
     -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
     -sFETCH=1 -lidbfs.js -sEXIT_RUNTIME=0 -sENVIRONMENT=web,worker
