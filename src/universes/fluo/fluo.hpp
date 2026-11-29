@@ -63,7 +63,10 @@ private:
     size_t recentNext_ = 0;
     void addRecent(const Recent& rc);
     void splash(vec2 c, vec3 color, float scale, vec2 dir, float delay, float stretch = 1.f);
-    void rowBurst(const std::vector<GameEvent::CellInfo>& cells, int fromX, float scale, float delay0, float rowDelay);
+    struct Dying { int x, y, type, id; float t, delay; }; // game over's cells, on until their gob leaves (t: delay)
+    std::vector<Dying> dying_;
+    void rowBurst(const std::vector<GameEvent::CellInfo>& cells, int fromX, float scale, float delay0, float rowDelay,
+                  std::vector<Dying>* dying = nullptr);
     void stampPrim(const Inst& q) { stamps_.push_back(q); }
     void updatePaint(float dt, float wdt);
     void buildWet();
