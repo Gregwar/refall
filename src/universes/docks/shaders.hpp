@@ -305,6 +305,19 @@ void main() {
             alb = mix(alb, vec3(0.62) * alb + 0.12, handle * 0.8 * detail);
             float seam = 1.0 - smoothstep(0.006, 0.012 + px, abs(q.x));
             alb *= 1.0 - 0.6 * seam;
+        } else if (uBlock == 5) {
+            // the walls in the well's look (the night sheen): deep ribs, a little white in the paint, the sodium light
+            // on the ribs' flanks
+            // (as fine as the well's: its detail fades only where the ribs get under a few pixels)
+            float rib = 1.0 - smoothstep(0.04, 0.08, px);
+            vec2 cg = corrug(q.x / 0.125 + 0.3);
+            bend.x = 0.8 * cg.y * rib;
+            vec3 base = alb;
+            alb = mix(alb, vec3(0.6), 0.2) * mix(1.0, 0.72 + 0.28 * cg.x, rib);
+            float lip = (1.0 - smoothstep(0.0, 0.022 + px, sz.y - q.y)) * smoothstep(0.06, 0.07 + px, sz.x - abs(q.x));
+            sheen = uSodium * mix(base * 1.4, vec3(1.0), 0.62) * 0.72
+                  * (max(cg.y, 0.0) * rib * 0.9 + (1.0 - abs(cg.y)) * cg.x * rib * 0.25 + lip * 0.9);
+            detail = max(detail, rib);
         } else {
             // the walls: trapezoidal corrugation
             float pitch = 0.14;
@@ -699,6 +712,8 @@ R"(                float l = 1e3;
         const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
         float lit = dot(c, LUM) / max(dot(alb, LUM), 1e-4);
         c = mix(c, alb * lit, 0.65) * 1.12 + sheen;
+    } else {
+        c += sheen; // (the port's containers in the well's look)
     }
     c = applyFog(c, vP);
     frag = vec4(c, uStackA);
