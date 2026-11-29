@@ -267,6 +267,7 @@ foreach(t ${REFALL_GAME_TARGETS})
   endif()
   target_link_libraries(${t} PRIVATE refallrender refallcore glfw glad)
   if(APPLE)
+    target_compile_definitions(${t} PRIVATE REFALL_APPLEPAD)
     target_link_libraries(${t} PRIVATE "-framework GameController" "-framework Foundation")
   endif()
   # Gamepad mappings (SDL_GameControllerDB): looked up next to the executable, then in the sources.

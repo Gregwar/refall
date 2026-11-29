@@ -2,6 +2,8 @@
 
 // Unified keyboard / gamepad input. Both always work; the "active" device (the one used last)
 // decides which control hints are shown. Gamepads are detected at startup and hot-plugged.
+#include "gamepad_apple.hpp"
+
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -48,7 +50,7 @@ public:
     }
 
     Device active() const { return active_; }
-    bool gamepadConnected() const { return jid_ >= 0 || applePad_; }
+    bool gamepadConnected() const { return jid_ >= 0 || !apple_.empty(); }
     const std::string& gamepadName() const { return padName_; }
     // Testing without a window (REFALL_TEST_PLAY): a new frame forgets the presses, testPress presses an action.
     void testFrame() {
@@ -102,11 +104,24 @@ private:
     bool remapDone_ = false, padHold_ = false; // padHold_: after a remap, the pad ignored until all is let go
     float padHoldT_ = 0; // (and for this long at least: the browser reports a press a frame late)
     std::vector<Source> remapNew_;
-    std::vector<float> remapRest_[16]; // the axes at rest, per joystick, when the remap began
-    std::string guidOf(int jid) const;
+    // The devices read raw (the remap, the player's mappings): GLFW's joysticks (0 to 15), then on macOS the
+    // controllers GameController reads (16 on: apple_), named "gc:" and their name (GameController gives no GUID).
+    static constexpr int GLFW_PADS = 16, DEVICES = GLFW_PADS + applepad::MAX_PADS;
+    struct Raw {
+        const unsigned char *bt = nullptr, *ht = nullptr;
+        const float* ax = nullptr;
+        int nb = 0, nh = 0, na = 0;
+    };
+    bool devicePresent(int dev) const;
+    Raw raw(int dev) const;
+    std::vector<float> remapRest_[DEVICES]; // the axes at rest, per device, when the remap began
+    std::string guidOf(int dev) const;
     void saveMappings() const;
     void remapRead(float dt);
-    bool sourceOn(int jid, const Source& s) const;
+    bool sourceOn(int dev, const Source& s) const;
+    // the device read with the player's mapping, of a controller both GLFW and GameController list (by its name): the
+    // other is not read, or it would act as the default layout too
+    bool twinMapped(int dev) const;
     GLFWwindow* win_ = nullptr;
     bool down_[A_COUNT] = {}, prev_[A_COUNT] = {};
     bool cheatSkip_ = false;
@@ -115,7 +130,9 @@ private:
     int jid_ = -1;
     bool mapped_ = true; // false: raw joystick without a known mapping (generic layout)
     std::string padName_;
-    bool applePad_ = false, appleLive_ = false; // macOS: a controller GameController reads (gamepad_apple.hpp)
+    std::vector<applepad::Pad> apple_; // macOS: the controllers GameController reads, this frame (gamepad_apple.hpp)
+    bool appleLive_[applepad::MAX_PADS] = {};
+    bool padOn_ = false; // a controller was connected, as last announced
     bool stickLive_[16] = {}; // per joystick: its stick was seen at rest (a stale device reports -1 forever)
     Device active_ = Keyboard;
     float changedTimer_ = 0;
