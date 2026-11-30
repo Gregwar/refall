@@ -1987,8 +1987,9 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         cset3f(progShadow_, "uFoot", vec3(0.f));
         cset1f(progShadow_, "uScale", 1.f);
         drawContents(progShadow_);
-        if (length(eye_) < 12.f && world_.count > 0) {
-            // (the lab, and what grows over the bench)
+        if (world_.count > 0) {
+            // (the lab, and what grows over the bench: as long as the jar is near, no longer dropped at a distance,
+            // its shadows on the bench vanishing at once)
             glBindVertexArray(world_.vao);
             glDrawArrays(GL_TRIANGLES, 0, (GLsizei)worldLab_);
             glDrawArrays(GL_TRIANGLES, (GLint)worldGrowth_, (GLsizei)(worldBench_ - worldGrowth_));
@@ -2004,10 +2005,29 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, shadowTex_);
     glActiveTexture(GL_TEXTURE0);
     // the world (close on the jar, the city out of sight: only the lab and what grows in it)
+    // the city outside: left out only while none of the windows it shows through is in view (it used to pop in
+    // through the back windows at once when the camera crossed a distance, during the pull back from the bench)
+    bool cityInView = length(eye_) >= 12.f;
+    if (!cityInView) {
+        using namespace terra::lab;
+        float lo[2] = {9.f, 9.f}, hi[2] = {-9.f, -9.f};
+        for (int s = -1; s <= 1 && !cityInView; s += 2)
+            for (int c = 0; c < 4; c++) {
+                const float x = s * (c & 1 ? BWIN_X1 : BWIN_X0), y = c & 2 ? WIN_Y1 : WIN_Y0;
+                const vec4 q = vp3_ * vec4(x, y, RZ0, 1.f);
+                if (q.w <= 0.01f) { cityInView = true; break; }
+                lo[0] = std::min(lo[0], q.x / q.w); hi[0] = std::max(hi[0], q.x / q.w);
+                lo[1] = std::min(lo[1], q.y / q.w); hi[1] = std::max(hi[1], q.y / q.w);
+                if (c == 3) { // (this window's box on screen, a margin for the frame's motion)
+                    if (hi[0] > -1.1f && lo[0] < 1.1f && hi[1] > -1.1f && lo[1] < 1.1f) cityInView = true;
+                    lo[0] = lo[1] = 9.f; hi[0] = hi[1] = -9.f;
+                }
+            }
+    }
     auto drawWorld = [&] {
         if (world_.count <= 0) return;
         glBindVertexArray(world_.vao);
-        if (length(eye_) < 12.f) {
+        if (!cityInView) {
             glDrawArrays(GL_TRIANGLES, 0, (GLsizei)worldLab_);
             glDrawArrays(GL_TRIANGLES, (GLint)worldGrowth_, (GLsizei)(world_.count - (int)worldGrowth_));
         } else glDrawArrays(GL_TRIANGLES, 0, world_.count);
