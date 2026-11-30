@@ -78,24 +78,25 @@ vec2 mul(vec2 a, float k) { return {a.x * k, a.y * k}; }
 // AURORA's teal to violet and rose, DUNE's indigo and orange to sea green).
 // Two colors (linear) mixed along the color wheel, the short way round, their saturation and value blended (in
 // display space): a straight mix of two far apart hues passes through grey, this goes through the hues between.
+// A straight crossfade between two linear colors in OKLab (perceptual): no detour round the hue wheel through
+// other colors, and no dip to grey a plain RGB mix of far hues makes.
 vec3 mixSat(const vec3& a, const vec3& b, float t) {
     if (t <= 0.f) return a;
     if (t >= 1.f) return b;
-    auto toHsv = [](const vec3& lin) {
-        const vec3 c{std::pow(std::max(lin.x, 0.f), 1.f / 2.2f), std::pow(std::max(lin.y, 0.f), 1.f / 2.2f), std::pow(std::max(lin.z, 0.f), 1.f / 2.2f)};
-        const float mx = std::max(c.x, std::max(c.y, c.z)), mn = std::min(c.x, std::min(c.y, c.z)), d = mx - mn;
-        float h = 0.f;
-        if (d > 1e-6f) h = mx == c.x ? std::fmod((c.y - c.z) / d + 6.f, 6.f) : mx == c.y ? (c.z - c.x) / d + 2.f : (c.x - c.y) / d + 4.f;
-        return vec3{h / 6.f, mx > 1e-6f ? d / mx : 0.f, mx};
+    auto toLab = [](const vec3& c) {
+        const float l = std::cbrt(0.4122214708f * c.x + 0.5363325363f * c.y + 0.0514459929f * c.z);
+        const float m = std::cbrt(0.2119034982f * c.x + 0.6806995451f * c.y + 0.1073969566f * c.z);
+        const float s = std::cbrt(0.0883024619f * c.x + 0.2817188376f * c.y + 0.6299787005f * c.z);
+        return vec3{0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s, 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s,
+                    0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s};
     };
-    const vec3 ha = toHsv(a), hb = toHsv(b);
-    float dh = hb.x - ha.x;
-    dh -= std::floor(dh + 0.5f);
-    // (a grey end takes the other's hue)
-    const float h0 = ha.y < 0.02f ? hb.x : ha.x, h = std::fmod(h0 + (ha.y < 0.02f || hb.y < 0.02f ? 0.f : dh) * t + 1.f, 1.f);
-    const float sat = ha.y + (hb.y - ha.y) * t, val = ha.z + (hb.z - ha.z) * t;
-    auto ch = [&](float n) { const float k = std::fmod(n + h * 6.f, 6.f); return val - val * sat * std::max(0.f, std::min({k, 4.f - k, 1.f})); };
-    return {std::pow(ch(5.f), 2.2f), std::pow(ch(3.f), 2.2f), std::pow(ch(1.f), 2.2f)};
+    const vec3 la = toLab(a), lb = toLab(b), q = la + (lb - la) * t;
+    const float l = q.x + 0.3963377774f * q.y + 0.2158037573f * q.z, m = q.x - 0.1055613458f * q.y - 0.0638541728f * q.z,
+                s = q.x - 0.0894841775f * q.y - 1.2914855480f * q.z;
+    const float l3 = l * l * l, m3 = m * m * m, s3 = s * s * s;
+    return {std::max(0.f, 4.0767416621f * l3 - 3.3077115913f * m3 + 0.2309699292f * s3),
+            std::max(0.f, -1.2684380046f * l3 + 2.6097574011f * m3 - 0.3413193965f * s3),
+            std::max(0.f, -0.0041960863f * l3 - 0.7034186147f * m3 + 1.7076147010f * s3)};
 }
 
 const unsigned DROP_SKY[][6] = {
