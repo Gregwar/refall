@@ -362,7 +362,7 @@ void LostPandaUniverse::resize(int width, int height) {
     enterX_ = 0.f;
     pEnd_ = C_END + (kidEndX_ - xP_);
     // the world at the full resolution (at most 1440 lines; every edge is antialiased in its shader)
-    const int wh = std::max(180, std::min(1440, height_));
+    const int wh = std::max(180, std::min(1440, worldLines(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -1073,6 +1073,7 @@ void LostPandaUniverse::drawSheet(int which) {
 // =====================================================================================================
 
 void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);

@@ -555,7 +555,7 @@ void SkyWhaleUniverse::resize(int width, int height) {
     pxPerUnit_ = height_ / (2.f * hh);
     // the ray-traced sky at two thirds of the resolution (at most 960 lines), with its depth in a texture (at the full
     // resolution it cost the Moon's end of the journey too much on modest GPUs)
-    const int sh = std::max(180, std::min(960, (int)(height_ * 0.66f)));
+    const int sh = std::max(180, std::min(960, (int)(worldLines(height_) * 0.66f)));
     const int sw = std::max(320, (int)std::lround((float)sh * width_ / height_));
     skyT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
     if (!skyDepthTex_) glGenTextures(1, &skyDepthTex_);
@@ -568,7 +568,7 @@ void SkyWhaleUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, skyT_.fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, skyDepthTex_, 0);
     // the geometry: multisampled (4x), at the full resolution up to 1440 lines
-    const int wh = std::max(180, std::min(1440, height_));
+    const int wh = std::max(180, std::min(1440, worldLines(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     {
         GLint maxS = 1;
@@ -1619,6 +1619,7 @@ void SkyWhaleUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     // REFALL_GPUTIME: the GPU time of a frame, printed every 240 frames
     static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;
     static GLuint gpuQ = 0;

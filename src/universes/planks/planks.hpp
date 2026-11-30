@@ -23,6 +23,7 @@ public:
     void levelUp() override;
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
+    bool scalableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -110,13 +111,17 @@ private:
            progBlur_ = 0, progFlat_ = 0, progFinal_ = 0, progShape_ = 0;
     GLuint boxVbo_ = 0, boxVao_ = 0, instVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
+    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
+    int wW_ = 1, wH_ = 1;
     GLuint shadowFbo_[2] = {0, 0}, shadowTex_[2] = {0, 0};
     GLuint preFbo_ = 0, prePos_ = 0, preNrm_ = 0, preDepth_ = 0;
     ugl::Target sceneT_, aoT_[2];
     int samples_ = 4;
     mat4 vp_, view_, proj_, invVp_, lightVp_[2];
     vec3 eye_{0, 5, 34}, eyeHome_{0, 5, 34}; // this frame's eye, the layout's (the setup and teardown move it)
-    void drawPlanks(GLuint prog, bool shadow);
+    void drawPlanks(GLuint prog, bool shadow, size_t from = 0, size_t to = (size_t)-1); // (not shadow: the instances [from, to))
+    size_t villageEnd_ = 0; // where the village's instances end (the board's after)
 
     // ---- Song, variant.
     int variant_ = 0;

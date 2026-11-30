@@ -21,6 +21,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
+    bool scalableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -185,6 +186,9 @@ private:
     GLuint dynVao_[MESH_COUNT] = {}, dynVbo_[MESH_COUNT] = {};
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, lineVao_ = 0, lineVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
+    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
+    int wW_ = 1, wH_ = 1;
     GLuint shadowFbo_ = 0, shadowTex_ = 0;
     ugl::Target sceneT_, bloomA_, bloomB_;
     void setupInstVao(GLuint vao, GLuint vbo, int mesh);
