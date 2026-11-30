@@ -28,6 +28,11 @@ void toggleFullscreen(GLFWwindow* win);
 // long before the next try). Learned per scene (a universe, the menu), as their costs differ; starts at the screen's
 // own ratio, at most 2. The page hidden or unfocused, and its first 2 s back, aren't measured.
 void adaptResolution(int scene);
+// Whether the current scene's frames already cost too much: its resolution two steps down or more (a universe's
+// light version then)
+bool strained();
+// ?lite=1 / ?lite=0 in the page's address: the universes' light versions forced on or off (-1: neither)
+int liteOverride();
 
 } // namespace web
 #endif

@@ -188,6 +188,16 @@ void adaptResolution(int scene) {
 }
 
 
+bool strained() { return g_level >= 2; }
+
+int liteOverride() {
+    static const int v = EM_ASM_INT({
+        const l = new URLSearchParams(location.search).get("lite");
+        return l === "1" ? 1 : l === "0" ? 0 : -1;
+    });
+    return v;
+}
+
 void mountStorage(std::function<void()> then) {
     g_mounted = std::move(then);
     refall_mount(platform::appDataDir().string().c_str());

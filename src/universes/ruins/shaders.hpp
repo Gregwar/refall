@@ -11,6 +11,7 @@
 namespace ruins_shaders {
 
 inline const char* COMMON_GLSL = R"(
+uniform float uLite; // the light version (a modest GPU): fewer octaves, taps, steps and samples
 float sq(float x) { return x * x; }
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -23,8 +24,9 @@ float vnoise(vec2 p) {
 }
 float fbm(vec2 p) {
     float s = 0.0, a = 0.5;
-    for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 1.7; a *= 0.5; }
-    return s / 0.9375;
+    int n = uLite > 0.5 ? 2 : 4;
+    for (int i = 0; i < n; i++) { s += a * vnoise(p); p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 1.7; a *= 0.5; }
+    return s / (n == 2 ? 0.75 : 0.9375);
 }
 float fbm2(vec2 p) { return (vnoise(p) * 0.66 + vnoise(p * 2.07 + 3.1) * 0.34); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
@@ -103,8 +105,9 @@ float shadowAt(vec3 wp, vec3 n) {
                                 vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893),
                                 vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
     float r = 0.0;
-    for (int i = 0; i < 12; i++) r += texture(uShadow, vec3(s.xy + P[i] * uSoft, s.z - 0.0004));
-    return r / 12.0;
+    int st = uLite > 0.5 ? 3 : 1; // (light: 4 taps spread over the 12)
+    for (int i = 0; i < 12; i += st) r += texture(uShadow, vec3(s.xy + P[i] * uSoft, s.z - 0.0004));
+    return r / (12.0 / float(st));
 }
 // a part re-forming out of golden dust (its dissolve: 1 gone .. 0 there)
 float dissolveN(vec3 p) { return vnoise(p.xy * 2.3 + p.z * 0.7) * 0.6 + vnoise(p.zy * 5.1 - p.x * 1.3) * 0.4; }
@@ -329,7 +332,7 @@ void main() {
         float streak = smoothstep(0.55, 0.85, fbm(vec2(uv.x * 1.7, p.y * 0.08))) * (1.0 - an.y);
         alb *= 1.0 - 0.3 * streak * uWear;
         h = flag > 2.5 ? 1.0 : carve(uv, p, id);
-        if (h < 0.999 && fw < 0.2) {
+        if (h < 0.999 && fw < 0.2 && uLite < 0.5) {
             const float E = 0.015;
             float hx = carve(uv + vec2(E, 0.0), p + tu * E, id) - h, hy = carve(uv + vec2(0.0, E), p + tv * E, id) - h;
             nn = normalize(n - (tu * hx + tv * hy) / E * 0.012);
@@ -751,10 +754,11 @@ void main() {
     vec3 lh = vec3(vnoise(q.xy * 0.7), vnoise(q.yz * 0.7 + 3.0), vnoise(q.zx * 0.7 + 7.0));
     vec2 luv = vec2(1.0);
     float cov = 0.6 + 0.4 * lh.x;   // (the core, mostly hidden: its leaves only hinted)
-    if (!core) cov = leaves(q, N, fw, slim, lh, luv);
-    // (far: sprays of leaves three times their size keep the outline broken)
+    // (far: sprays of leaves three times their size keep the outline broken; light: one lattice or the other)
     float far = core ? 0.0 : smoothstep(0.2, 0.5, fw);
-    if (far > 0.0) {
+    if (uLite > 0.5 && far > 0.5) { cov = leaves(q / 3.0 + 7.1, N, fw / 3.0, slim * 0.8, lh, luv); far = 0.0; }
+    else if (!core) cov = leaves(q, N, fw, slim, lh, luv);
+    if (far > 0.0 && uLite < 0.5) {
         vec3 lh2;
         vec2 luv2;
         float c2 = leaves(q / 3.0 + 7.1, N, fw / 3.0, slim * 0.8, lh2, luv2);
@@ -844,9 +848,10 @@ void main() {
         float rpx = rad / (tEnd * 2.0 * uTanH);  // (in uv, vertically)
         float occ = 0.0;
         float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831;
-        for (int i = 0; i < 10; i++) {
+        int na = uLite > 0.5 ? 5 : 10;
+        for (int i = 0; i < na; i++) {
             float fi = float(i);
-            float r = (fi + 0.5) / 10.0;
+            float r = (fi + 0.5) / float(na);
             float an = jit + fi * 2.39996;
             vec2 o = vec2(cos(an), sin(an)) * r * rpx;
             o.x /= uAspect;
@@ -855,11 +860,11 @@ void main() {
             float vv = dot(v, v);
             occ += max(dot(v, N) - 0.02 * tEnd * 0.02, 0.0) / (vv + 0.08) * smoothstep(rad * rad * 4.0, rad * rad, vv);
         }
-        ao = sat(1.0 - occ * 0.22);
+        ao = sat(1.0 - occ * 0.22 * 10.0 / float(na));
     }
     // ---- mist and light shafts along the ray (the canopy's light at each sample)
     float tm = min(tEnd, 170.0);
-    const int N = 24;
+    int N = uLite > 0.5 ? 12 : 24;
     float dt = tm / float(N);
     float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     float mu = dot(rd, uSunDir);
