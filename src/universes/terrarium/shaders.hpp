@@ -350,7 +350,21 @@ void main() {
 }
 )";
 inline const char* SHADOW_FS = R"(#version 330 core
-void main() {}
+in vec3 vW;
+in vec4 vM;
+uniform vec3 uCutEye;                    // (the world's depth: what grows right before the camera left out, as in LAB_FS)
+uniform float uCutR;                     // (0: the light's shadow map, nothing left out)
+// what grows over the lab and the city (material > 66.5: stems, leaves, flowers, roots, bark, crowns, moss cushions)
+// thinned out right in front of the camera (dithered over the last 45 % of r): it never flies through a clump of
+// leaves filling the frame
+bool nearCut(vec3 w, vec3 eye, float r, float m) {
+    if (r <= 0.0 || m < 66.5) return false;
+    float fade = smoothstep(r * 0.55, r, length(w - eye));
+    return hash(gl_FragCoord.xy) > fade;
+}
+void main() {
+    if (nearCut(vW, uCutEye, uCutR, vM.x)) discard;
+}
 )";
 
 // ---- the jars' contents: soil, moss, ferns, mushrooms, flowers, succulents, stones, the beetle, the snail, the cork
@@ -674,6 +688,15 @@ uniform vec4 uLightC[16];                // their color (0..2 neon, 3 a street l
 uniform vec3 uNeon0, uNeon1, uNeon2, uLampC;
 uniform float uTagNo;                    // the specimen's number
 uniform vec3 uLeafA, uLeafB;             // the growth's leaves (the variant's)
+uniform float uCutR;                     // what grows closer to the eye than this thinned out (see nearCut)
+// what grows over the lab and the city (material > 66.5: stems, leaves, flowers, roots, bark, crowns, moss cushions)
+// thinned out right in front of the camera (dithered over the last 45 % of r): it never flies through a clump of
+// leaves filling the frame
+bool nearCut(vec3 w, vec3 eye, float r, float m) {
+    if (r <= 0.0 || m < 66.5) return false;
+    float fade = smoothstep(r * 0.55, r, length(w - eye));
+    return hash(gl_FragCoord.xy) > fade;
+}
 
 vec3 neonCol(float i) { return i < 0.5 ? uNeon0 : (i < 1.5 ? uNeon1 : uNeon2); }
 // a sign's flicker: most burn steady, a few buzz, one is half dead; the drop makes them all stutter
@@ -872,6 +895,7 @@ vec3 pagePrint(vec2 p) {
 
 void main() {
     vec3 p = vW;
+    if (nearCut(p, uEye, uCutR, vM.x)) discard;
     vec3 rd = normalize(p - uEye);
     vec3 n = normalize(vN);
     if (vM.w > 0.5 && dot(n, rd) > 0.0) n = -n;

@@ -542,6 +542,8 @@ void TerrariumUniverse::updateCamera(float lines) {
     tanH_ = TAN_H * (1.f + 0.42f * smoothstepf(25.f, 31.f, L) * (1.f - smoothstepf(38.5f, 44.f, L)));
     // the depth's range follows the distance to what we look at (close on the jar, far over the city)
     const float d = length(target - eye);
+    camDist_ = d;
+    camLines_ = L;
     near_ = std::clamp(d * 0.012f, 0.03f, 4.f);
     far_ = 6000.f;
 }
@@ -1981,6 +1983,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         glPolygonOffset(1.5f, 2.f);
         glUseProgram(progShadow_);
         csetMat(progShadow_, "uVP", lightVp_);
+        cset1f(progShadow_, "uCutR", 0.f);
         cset1f(progShadow_, "uTime", timeU);
         cset1f(progShadow_, "uSway", 0.35f + 0.35f * wm + 0.3f * wp);
         cset3f(progShadow_, "uLines", lines3);
@@ -2033,9 +2036,16 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         } else glDrawArrays(GL_TRIANGLES, 0, world_.count);
     };
     // (the world's depth first: its shading, heavy, only where it shows)
+    // what grows right before the camera thinned out (a tenth of the way to what it looks at; most of the way while it
+    // backs out through the street window, the vines round it and over the floor near it): it never flies through a
+    // clump of big leaves filling the frame
+    const float outWin = smoothstepf(37.5f, 40.f, camLines_) * (1.f - smoothstepf(43.f, 45.5f, camLines_));
+    const float cutR = lerpf(0.1f, 0.8f, outWin) * camDist_;
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     glUseProgram(progShadow_);
     csetMat(progShadow_, "uVP", vp3_);
+    cset1f(progShadow_, "uCutR", cutR);
+    cset3f(progShadow_, "uCutEye", eye_);
     cset1f(progShadow_, "uTime", timeU);
     cset1f(progShadow_, "uSway", 0.35f + 0.35f * wm + 0.3f * wp);
     cset3f(progShadow_, "uLines", lines3);
@@ -2062,6 +2072,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     cset1f(progLab_, "uTagNo", (float)tagNo_);
     cset3f(progLab_, "uLeafA", pal_.leaf);
     cset3f(progLab_, "uLeafB", pal_.leaf2);
+    cset1f(progLab_, "uCutR", cutR);
     {
         // the city's lights nearest the camera (16)
         float LP[16 * 4] = {}, LC[16 * 4] = {};

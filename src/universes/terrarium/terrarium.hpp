@@ -62,6 +62,7 @@ private:
     // ---- The camera (world: the jar's radius is 1, its foot at the origin, y up).
     vec3 eye_{0, 1, 4}, fwd_{0, 0, -1}, right_{1, 0, 0}, up_{0, 1, 0};
     float tanH_ = 0.25f, aspect_ = 1.78f, near_ = 0.05f, far_ = 80.f;
+    float camDist_ = 3.f, camLines_ = 0.f; // the camera's distance to what it looks at, the lines it is at
     void updateCamera(float lines = 0.f);
     bool toScreen(const vec3& w, vec2& board) const; // a world point -> board units (false: behind the eye)
     vec3 boardRay(vec2 b) const;                     // the view ray through a board point
