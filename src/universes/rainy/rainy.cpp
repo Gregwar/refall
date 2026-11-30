@@ -265,12 +265,12 @@ vec3 RainyUniverse::sky(int i) const {
 
 vec3 RainyUniverse::lamp(int i) const {
     const VariantDef& V = VARIANTS[variant_];
-    return mixDisplay(V.lamp[i & 3], V.dropLamp[i & 3], smoothstepf(0.f, 1.f, dev_));
+    return mixDisplay(V.lamp[i & 3], V.dropLamp[i & 3], dev_);
 }
 
-// The drop's fade: the city's lights, the pieces' glass and the glow cross over to the drop's colors in 1.4 s
-// (eased both ends), the mist thinning and the rain thickening along.
-constexpr float FADE_SECONDS = 1.4f;
+// The drop: right on its downbeat the city's lights, the pieces' glass and the glow cross over to the drop's colors
+// (in a third of a second, from the first frame, the light itself unchanged); a burst of rain follows for 1.4 s.
+constexpr float FADE_SECONDS = 0.35f, BURST_SECONDS = 1.4f;
 
 // A color's hue turned by `turn` (0..1 of a turn) and lightened toward a pastel (display space).
 static vec3 pastelTurn(unsigned v, float turn) {
@@ -302,7 +302,7 @@ static float hueOf(unsigned v) {
 vec3 RainyUniverse::tint(int i) const {
     const VariantDef& V = VARIANTS[variant_];
     const unsigned g = V.glass[std::clamp(i, 0, 6)];
-    const float d = smoothstepf(0.f, 1.f, dev_);
+    const float d = dev_;
     if (d <= 0.f) return lin(g);
     float turn = hueOf(V.dropLamp[0]) - hueOf(V.lamp[0]);
     turn -= std::floor(turn + 0.5f);              // (the short way round)
@@ -312,7 +312,7 @@ vec3 RainyUniverse::tint(int i) const {
 
 vec3 RainyUniverse::accent() const {
     const VariantDef& V = VARIANTS[variant_];
-    return mixDisplay(V.accent, V.dropLamp[0], smoothstepf(0.f, 1.f, dev_));
+    return mixDisplay(V.accent, V.dropLamp[0], dev_);
 }
 
 // =====================================================================================================
@@ -364,7 +364,7 @@ void RainyUniverse::setLevel(int level, float energy, float seconds, float impac
 // The drop: the city's lights shift to the night's other colors, every hanging drop lets go, the rain thickens.
 void RainyUniverse::drop(float strength) {
     dropMode_ = true;
-    swellAim_ = std::max(swellAim_, 0.6f + 0.4f * strength);
+    (void)strength; // (no swell of light: only the colors change)
     waveT_ = 0.f; // (the fade, see render)
     for (Drop& d : drops_)
         if (d.st == STUCK && d.r > 0.17f) { d.st = RUN; d.vy = 0.5f; }
@@ -850,8 +850,6 @@ void RainyUniverse::stepWater(const Game& g, float dt) {
     const float mistTo = std::clamp(0.62f - 0.12f * wm - 0.2f * wp + 0.25f * slow_ + 0.4f * over_, 0.f, 1.f);
     const float k = 1.f - std::exp(-dt * 0.11f);
     for (float& m : mist_) m += (mistTo - m) * k;
-    if (waveT_ >= 0.f) // the drop's fade thins the mist along
-        for (float& m : mist_) m = approach(m, mistTo * 0.5f, 1.6f, dt);
 }
 
 // The water's height field: hanging and running drops, beads, the pools on the stack.
@@ -1124,13 +1122,13 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     if (waveT_ >= 0.f) { // the drop's fade: eased, no longer the exponential's sudden start
         waveT_ += dt;
         const float t = saturate(waveT_ / FADE_SECONDS);
-        dev_ = std::max(dev_, t * t * (3.f - 2.f * t) * wp);
+        dev_ = std::max(dev_, 1.f - (1.f - t) * (1.f - t)); // (eased out: it starts on the downbeat, not after)
         // a burst of rain over the whole pane along the fade
         if (!f.paused)
             for (int n = (int)(70.f * dt + rng_.uniform()); n > 0; n--)
                 spawnBead(rng_.range(-viewH_.x, viewH_.x), rng_.range(-10.f, viewC_.y + viewH_.y), 0.05f + 0.09f * rng_.uniform(), 0.f);
-        if (waveT_ > FADE_SECONDS) waveT_ = -1.f;
-    } else dev_ = approach(dev_, dropMode_ ? wp : 0.f, dropMode_ ? 2.2f : 0.25f, dt);
+        if (waveT_ > BURST_SECONDS) waveT_ = -1.f;
+    } else dev_ = approach(dev_, dropMode_ ? 1.f : 0.f, dropMode_ ? 8.f : 0.25f, dt);
     // the swell rises in a tenth of a second (no longer a jump), then fades
     swell_ = swellAim_ > swell_ ? approach(swell_, swellAim_, 14.f, dt) : approach(swell_, 0.f, 0.45f, dt);
     swellAim_ = approach(swellAim_, 0.f, 3.f, dt);
@@ -1213,11 +1211,11 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progSky_, "uTop", sky(0));
     set3f(progSky_, "uBottom", sky(1));
     set3f(progSky_, "uGlow", lerp(lamp(0), lamp(1), 0.4f));
-    set1f(progSky_, "uGlowA", (0.05f + 0.025f * wm + 0.035f * wp) * (1.f - 0.5f * over_) *
+    set1f(progSky_, "uGlowA", (0.05f + 0.025f * wm) * (1.f - 0.5f * over_) *
                                   smoothstepf(0.f, 0.8f, f.setup) * (1.f - smoothstepf(0.f, 0.85f, f.teardown)));
     ugl::drawFullscreen();
 
-    const float bright = (0.62f + 0.25f * wm + 0.22f * wp) * (1.f + 0.35f * swell_) * (1.f - 0.55f * over_);
+    const float bright = (0.62f + 0.25f * wm) * (1.f + 0.35f * swell_) * (1.f - 0.55f * over_);
     bokeh_.clear();
     const float X = viewH_.x + 3.f;
     // the setup lights the city's windows, lamps and cars one by one; the teardown puts them out one by one
