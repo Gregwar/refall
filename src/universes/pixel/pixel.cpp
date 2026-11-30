@@ -409,20 +409,17 @@ void PixelUniverse::simulate(const Game& g, const MusicState& m, float dt, float
 
 // ================================================================== drawing: the well
 
-// A flat cushion: its corners cut, one flat fill with a lit top row and a shaded bottom row and right column, a short
-// glint on its top; the row and column it leaves bare are the gap to its neighbors.
+// A plain tile: one flat fill, its top row and left column lit, its bottom row and right column shaded (square
+// corners, nothing inside); the row and column it leaves bare are the gap to its neighbors.
 bool PixelUniverse::blockPixel(int i, int j, int size, int type, int flash, int variantFor, uint8_t& c) const {
     const Variant& V = VAR(variantFor >= 0 ? variantFor : variant_);
     const uint8_t base = V.piece[type], lit = V.pieceLit[type], dark = V.pieceDark[type];
     const int n = size - 1;
-    const bool gap = i == n || j == n, corner = (i == 0 || i == n - 1) && (j == 0 || j == n - 1);
-    if (gap || (corner && size >= 6)) return false;
-    c = base;
-    if (j == n - 1 || i == n - 1) c = dark;
-    else if (j == 0) c = lit;
-    if (size >= 8 && j == 1 && i >= 1 && i <= 3) c = lit;
-    if (flash == 2) c = j == n - 1 || i == n - 1 ? lit : pal_.lighter[lit];
-    else if (flash == 1) c = j == n - 1 || i == n - 1 ? base : lit;
+    if (i == n || j == n) return false;
+    const bool shade = j == n - 1 || i == n - 1;
+    c = shade ? dark : (j == 0 || i == 0) ? lit : base;
+    if (flash == 2) c = shade ? lit : pal_.lighter[lit];
+    else if (flash == 1) c = shade ? base : lit;
     return true;
 }
 
