@@ -1681,7 +1681,12 @@ bool App::frame() {
         updateMenuMusic();
 #ifdef REFALL_WEB
         web::persist(runTime_);
-        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe()); // (each universe its own resolution)
+        // (each universe its own resolution; the 3D worlds' backgrounds alone, the pieces and the HUD kept sharp)
+        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe(), mode_ != MODE_MENU && R_.scalableWorld());
+        R_.setWorldScale(web::worldScale());
+#else
+        static const float worldScale = std::getenv("REFALL_WORLD_SCALE") ? (float)std::atof(std::getenv("REFALL_WORLD_SCALE")) : 1.f;
+        R_.setWorldScale(worldScale);
 #endif
 
         // ---- The menus.

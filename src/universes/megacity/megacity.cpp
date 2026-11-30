@@ -295,12 +295,12 @@ void MegaCityUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
     // the sky and the ground at a reduced resolution (at most 1080 lines), with their depth
-    const int sh = std::max(180, std::min(1080, height_));
+    const int sh = std::max(180, std::min(1080, worldLines(height_)));
     const int sw = std::max(320, (int)std::lround((float)sh * width_ / height_));
     skyT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     skyT_.attachDepthTexture();
     // the meshes: multisampled (4x) at the full resolution, up to 1440 lines
-    const int wh = std::max(180, std::min(1440, height_));
+    const int wh = std::max(180, std::min(1440, worldLines(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     msT_.create(ww, wh, 4);
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -871,6 +871,7 @@ void MegaCityUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;

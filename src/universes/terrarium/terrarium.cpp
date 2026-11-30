@@ -494,7 +494,7 @@ void TerrariumUniverse::resize(int width, int height) {
     pxPerUnit_ = height_ / (2.f * hh);
     // the world: multisampled at the full resolution (up to 1440 lines), resolved with its depth twice: once under
     // the jar's front glass (which reads it), once whole
-    msH_ = std::max(180, std::min(1440, height_));
+    msH_ = std::max(180, std::min(1440, worldLines(height_)));
     msW_ = std::max(320, (int)std::lround((float)msH_ * width_ / height_));
     if (!msFbo_) { glGenFramebuffers(1, &msFbo_); glGenRenderbuffers(1, &msColor_); glGenRenderbuffers(1, &msDepth_); }
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
@@ -1405,6 +1405,7 @@ void TerrariumUniverse::hudLine(const HudText& h, text::Line& out) {
 
 
 void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;

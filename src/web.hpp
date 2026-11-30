@@ -27,9 +27,12 @@ void toggleFullscreen(GLFWwindow* win);
 // the browser times it) leaves room, else after a long calm (a step that brings the late frames back waits twice as
 // long before the next try). Learned per scene (a universe, the menu), as their costs differ; starts at the screen's
 // own ratio, at most 2. The page hidden or unfocused, and its first 2 s back, aren't measured.
-void adaptResolution(int scene);
-// Whether the current scene's frames already cost too much: its resolution two steps down or more (a universe's
-// light version then)
+// A scene whose world is drawn at a share of the resolution (`scalable`, Universe::scalableWorld) keeps the page at
+// its full resolution and lowers that share instead (to 0.35), the pieces and the HUD staying sharp: worldScale().
+void adaptResolution(int scene, bool scalable);
+float worldScale();
+// Whether the current scene's frames already cost too much: its resolution (or its world's) two steps down or more
+// (a universe's light version then)
 bool strained();
 // ?lite=1 / ?lite=0 in the page's address: the universes' light versions forced on or off (-1: neither)
 int liteOverride();

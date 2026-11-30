@@ -42,7 +42,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void refall_sync_again() { refall_sync(); }
 // ?stats: what a frame costs on this device, in a corner of the page (the GPU's name, the frames a second, the game's
 // CPU time and the GPU's per frame, the canvas's pixels and the resolution's step)
 EM_JS(int, refall_stats_wanted, (), { return new URLSearchParams(location.search).has("stats") ? 1 : 0; });
-EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gpu, double scale, int step, int steps), {
+EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gpu, double scale, int world, int step, int steps), {
     const gl = GL.currentContext && GL.currentContext.GLctx;
     if (!gl) return;
     if (Module.refallGpuName === undefined) {
@@ -59,7 +59,7 @@ EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gp
     }
     d.textContent = Module.refallGpuName + "\n" + fps.toFixed(0) + " fps   cpu " + cpu.toFixed(1) + " ms (max " + cpuMax.toFixed(1) +
                     ")   gpu " + (gpu >= 0 ? gpu.toFixed(1) + " ms" : "n/a") + "\n" + gl.drawingBufferWidth + "x" + gl.drawingBufferHeight +
-                    "   resolution x" + scale.toFixed(2) + " (step " + step + "/" + steps + ")   dpr " + (Module.refallDpr || 1);
+                    (world ? "   world x" : "   resolution x") + scale.toFixed(2) + " (step " + step + "/" + steps + ")   dpr " + (Module.refallDpr || 1);
 });
 
 namespace {
@@ -111,7 +111,10 @@ struct SceneRes {
     double wait = 8.0;  // the calm before a step up is tried
 };
 std::map<int, SceneRes> g_scenes;
-std::vector<double> g_levels; // the ratios, the sharpest first
+std::vector<double> g_levels;  // the ratios, the sharpest first
+std::vector<double> g_wlevels; // a scalable world's shares of the resolution, the sharpest first (the page at its best)
+bool g_scalable = false;       // the current scene's world scalable: its steps g_wlevels
+double g_world = 1.0;
 int g_level = 0, g_scene = -1000000, g_frames = 0, g_slow = 0;
 double g_last = 0, g_changed = -1e9, g_calm = 0, g_up = -1e9, g_window = 0;
 // what a frame costs, all told: sampled twice a second while a step up is possible (the frame's time from the browser
@@ -119,24 +122,34 @@ double g_last = 0, g_changed = -1e9, g_calm = 0, g_up = -1e9, g_window = 0;
 double g_cost = -1;
 bool g_sample = false;
 
+const std::vector<double>& levels() { return g_scalable ? g_wlevels : g_levels; }
+
 void applyLevel(int level, double now) {
+    level = std::clamp(level, 0, (int)levels().size() - 1);
     g_level = level;
     g_changed = now;
     g_frames = g_slow = 0;
     g_window = now;
-    refall_set_scale(g_levels[level]);
-    std::printf("[web] resolution x%.2f (step %d of %d)\n", g_levels[level], level + 1, (int)g_levels.size());
+    static double page = -1.0;
+    const double want = g_scalable ? g_levels[0] : g_levels[level];
+    if (want != page) { page = want; refall_set_scale(want); }
+    g_world = g_scalable ? g_wlevels[level] : 1.0;
+    if (g_scalable) std::printf("[web] world x%.2f (step %d of %d)\n", g_world, level + 1, (int)g_wlevels.size());
+    else std::printf("[web] resolution x%.2f (step %d of %d)\n", want, level + 1, (int)g_levels.size());
 }
 } // namespace
 
 namespace web {
 
-void adaptResolution(int scene) {
+void adaptResolution(int scene, bool scalable) {
     const double now = emscripten_get_now() / 1000.0;
     if (g_levels.empty()) {
         const double top = std::min(refall_real_dpr(), 2.0);
         for (double s = top; s > 0.5 + 1e-3; s *= 0.85) g_levels.push_back(s);
         if (g_levels.empty() || g_levels.back() > 0.5 + 1e-3) g_levels.push_back(std::min(0.5, top));
+        for (double s = 1.0; s > 0.35 + 1e-3; s *= 0.85) g_wlevels.push_back(s);
+        g_wlevels.push_back(0.35);
+        g_scalable = scalable;
         g_last = g_calm = now;
         applyLevel(0, now);
     }
@@ -149,7 +162,8 @@ void adaptResolution(int scene) {
         if (sr.level < 0) sr.level = g_level;
         g_calm = now;
         g_up = -1e9;
-        if (sr.level != g_level) applyLevel(sr.level, now);
+        g_scalable = scalable;
+        applyLevel(sr.level, now);
         return;
     }
     // (a change's own hitch, a hidden or unfocused page and its return aren't counted)
@@ -173,7 +187,7 @@ void adaptResolution(int scene) {
         if (now - g_up < 5.0) sr.wait = std::min(sr.wait * 2.0, 240.0); // the step up just tried was too much
         g_calm = now;
         const int down = late > 0.6 ? 2 : 1; // far behind: two steps at once
-        if (g_level + 1 < (int)g_levels.size()) applyLevel(std::min((int)g_levels.size() - 1, g_level + down), now);
+        if (g_level + 1 < (int)levels().size()) applyLevel(g_level + down, now);
     } else if (late > 0.03) {
         g_calm = now;
     } else if (g_level > 0) {
@@ -189,6 +203,8 @@ void adaptResolution(int scene) {
 
 
 bool strained() { return g_level >= 2; }
+
+float worldScale() { return (float)g_world; }
 
 int liteOverride() {
     static const int v = EM_ASM_INT({
@@ -251,7 +267,8 @@ void runFrames(std::function<bool()> frame) {
             if (now - t0 >= 1000.0) {
                 const int step = g_levels.empty() ? 1 : g_level + 1;
                 refall_stats_show(frames * 1000.0 / (now - t0), cpu / frames, cpuMax, gpuN ? gpu / gpuN : -1.0,
-                                  g_levels.empty() ? 1.0 : g_levels[g_level], step, std::max(1, (int)g_levels.size()));
+                                  g_levels.empty() ? 1.0 : g_scalable ? g_world : g_levels[g_level], g_scalable ? 1 : 0, step,
+                                  std::max(1, (int)levels().size()));
                 t0 = now;
                 frames = gpuN = 0;
                 cpu = cpuMax = gpu = 0;

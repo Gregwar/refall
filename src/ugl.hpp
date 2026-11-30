@@ -13,6 +13,8 @@ namespace ugl {
 // A fullscreen triangle: vertex shader with `out vec2 vUv` (0..1), drawn by drawFullscreen().
 extern const char* FULLSCREEN_VS;
 void drawFullscreen();
+// A texture over the whole viewport, filtered (e.g. a world drawn at a share of the resolution, upscaled)
+void drawTexture(GLuint tex);
 
 // Compiles and links a program; errors go to stderr, prefixed by `name`.
 GLuint program(const char* vs, const char* fs, const char* name);

@@ -312,9 +312,9 @@ void RuinsUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
-    // the world: multisampled at the full resolution (up to 1440 lines; the light version at 0.6 of it, the pieces, the
-    // well and the lettering staying sharp over it), resolved with its depth
-    msH_ = std::max(180, std::min(1440, (int)std::lround(height_ * (lite_ ? 0.6f : 1.f))));
+    // the world: multisampled at the full resolution (up to 1440 lines) or its share (worldScale, the pieces, the well
+    // and the lettering staying sharp over it), resolved with its depth
+    msH_ = std::max(180, std::min(1440, worldLines(height_)));
     msW_ = std::max(320, (int)std::lround((float)msH_ * width_ / height_));
     if (!msFbo_) { glGenFramebuffers(1, &msFbo_); glGenRenderbuffers(1, &msColor_); glGenRenderbuffers(1, &msDepth_); }
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
@@ -351,6 +351,8 @@ void RuinsUniverse::resize(int width, int height) {
         glDrawBuffers(2, bufs);
     }
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    if (msW_ != width_ || msH_ != height_) lowT_.create(msW_, msH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    else lowT_.destroy();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     aspect_ = (float)width_ / height_;
     updateCamera();
@@ -503,7 +505,7 @@ void RuinsUniverse::dustAt(const vec3& w, int n) {
 }
 
 RuinsUniverse::~RuinsUniverse() {
-    for (ugl::Target* t : {&worldT_, &volT_, &sceneT_}) t->destroy();
+    for (ugl::Target* t : {&worldT_, &volT_, &sceneT_, &lowT_}) t->destroy();
     for (GLuint p : {progMesh_, progShadow_, progSky_, progFol_, progVol_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_,
                      progBush_, progBushShadow_})
         glDeleteProgram(p);
@@ -1206,7 +1208,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     }
     // the light version, for a modest GPU: on the web once the resolution has to come down in RUINS (kept for the
     // universe's life, the resolution then climbing back), ?lite=0/1 to force it; REFALL_RUINS_LITE=1 natively
-    const bool wasLite = lite_;
 #ifdef REFALL_WEB
     if (web::liteOverride() >= 0) lite_ = web::liteOverride() == 1;
     else if (!lite_ && web::strained()) { lite_ = true; std::printf("[ruins] the light version\n"); }
@@ -1214,7 +1215,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     static const bool liteEnv = std::getenv("REFALL_RUINS_LITE") != nullptr;
     lite_ = liteEnv;
 #endif
-    if (lite_ != wasLite) resize(width_, height_); // (the world's buffers at its resolution)
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     // (light: the sun's shadow map redrawn every other frame, read with the view it was drawn with)
     const bool drawShadow = !lite_ || (++shadowTick_ & 1) || shadowTick_ < 3;
     if (drawShadow) shadowVp_ = lightVp_;
@@ -1339,10 +1340,13 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     ugl::drawFullscreen();
 
     // =========================================================== the scene (full resolution)
-    sceneT_.bind();
+    // (a world at a share of the resolution composed at its own, then upscaled smoothly as a whole)
+    const bool low = msW_ != width_ || msH_ != height_;
+    if (low) lowT_.bind();
+    else sceneT_.bind();
     glUseProgram(progComp_);
     setScene(progComp_);
-    set1f(progComp_, "uPx", 2.f * tanH_ / height_);
+    set1f(progComp_, "uPx", 2.f * tanH_ / msH_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, worldT_.tex);
     set1i(progComp_, "uColor", 0);
@@ -1358,6 +1362,12 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE0);
     set2f(progComp_, "uLow", (float)volT_.w, (float)volT_.h);
     ugl::drawFullscreen();
+    if (low) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, lowT_.fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
+        glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        sceneT_.bind();
+    }
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

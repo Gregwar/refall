@@ -109,6 +109,23 @@ static GLuint stage(GLenum type, const char* src, const char* name) {
     return s;
 }
 
+void drawTexture(GLuint tex) {
+    static GLuint prog = 0;
+    if (!prog) {
+        prog = program(FULLSCREEN_VS, R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex;
+void main() { frag = texture(uTex, vUv); }
+)", "texture");
+    }
+    glUseProgram(prog);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glUniform1i(glGetUniformLocation(prog, "uTex"), 0);
+    drawFullscreen();
+}
+
 GLuint program(const char* vs, const char* fs, const char* name) {
     GLuint p = glCreateProgram();
     GLuint a = stage(GL_VERTEX_SHADER, vs, name), b = stage(GL_FRAGMENT_SHADER, fs, name);

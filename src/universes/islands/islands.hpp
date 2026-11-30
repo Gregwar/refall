@@ -20,6 +20,7 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void render(const Frame& f, GLuint fbo) override;
+    bool scalableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -173,6 +174,9 @@ private:
            shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
     ugl::Target sceneT_, seabedT_;
+    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
+    int wW_ = 1, wH_ = 1;
     GLuint seabedDepth_ = 0;
     int samples_ = 4;
     void drawTerrain(GLuint prog, int mode);
