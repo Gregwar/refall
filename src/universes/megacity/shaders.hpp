@@ -817,12 +817,29 @@ void main() {
             float frameW = wnd * (1.0 - (1.0 - smoothstep(0.24, 0.27, abs(wq.x))) * (1.0 - smoothstep(0.2, 0.23, abs(wq.y))));
             wnd *= 1.0 - clamp(mull, 0.0, 1.0) * 0.85;
             wnd *= 1.0 - frameW;
+            // the door: its own leaf of vertical planks (not the logs tinted) in a dark frame, a lintel over it, a
+            // handle, the fire's light leaking through the planks' joints and under it
             vec2 dq = vec2(vUV.x + 0.9, hy - 0.85);
-            float door = (1.0 - side) * (1.0 - smoothstep(0.4, 0.43, abs(dq.x))) * (1.0 - smoothstep(0.85, 0.88, abs(dq.y)));
+            float fwd = fwidth(vUV.x) * 1.5;
+            float door = (1.0 - side) * (1.0 - smoothstep(0.4 - fwd, 0.4 + fwd, abs(dq.x))) * (1.0 - smoothstep(0.85 - fwd, 0.85 + fwd, abs(dq.y)));
+            float dframe = (1.0 - side) * (1.0 - smoothstep(0.5 - fwd, 0.5 + fwd, abs(dq.x))) *
+                           (1.0 - smoothstep(0.95 - fwd, 0.95 + fwd, abs(dq.y - 0.1))) * step(dq.y, 1.05) - door;
+            dframe = clamp(dframe, 0.0, 1.0);
+            float pw = (dq.x + 0.4) / 0.2;                          // four planks
+            float joint = 1.0 - smoothstep(0.03, 0.09, abs(fract(pw) - 0.5) * 2.0 - 0.86);
+            joint = clamp(joint, 0.0, 1.0) * step(0.2, pw) * step(pw, 3.8);
+            vec3 leafC = uRoofB * 0.55 * (0.88 + 0.16 * vnoise(vec2(floor(pw) * 7.1, hy * 9.0)));
+            float brace = 1.0 - smoothstep(0.03, 0.05, abs(dq.y - dq.x * 1.7)); // a diagonal brace
+            leafC *= 1.0 - 0.18 * brace * step(abs(dq.y), 0.6);
+            float handle = 1.0 - smoothstep(0.035, 0.05, length(dq - vec2(0.27, -0.05)));
             float flick = 0.85 + 0.15 * vnoise(vec2(uTime * 3.0, 1.0));
-            em += uWinWarm * (wnd * 2.6 + door * 1.2 * (0.6 + 0.4 * smoothstep(0.85, -0.6, dq.y))) * flick *
-                  smoothstep(0.0, 0.25, uLit); // (the fire lit, put out around a song)
-            alb = mix(alb, uRoofB * 0.35, frameW + door * 0.3);
+            float leak = door * (joint * 0.5 + (1.0 - smoothstep(-0.85, -0.8, dq.y)) * 0.8);
+            em += uWinWarm * (wnd * 2.6 + leak * 1.1) * flick * smoothstep(0.0, 0.25, uLit); // (the fire lit, put out around a song)
+            alb = mix(alb, uRoofB * 0.35, frameW);
+            alb = mix(alb, uRoofB * 0.22, dframe);                  // the frame
+            alb = mix(alb, leafC * (1.0 - joint * 0.6), door);      // the leaf
+            alb = mix(alb, vec3(0.55, 0.5, 0.42), door * handle);   // the handle
+            alb *= 1.0 - 0.35 * dframe * smoothstep(0.85, 1.0, dq.y); // (the lintel's shade)
             alb *= 1.0 - wnd * 0.6;
             // the log ends at the corners
             float corner = smoothstep(0.88, 0.95, abs(vUV.x) / (vS.w < 0.5 || vS.w > 2.5 ? vS.y : vS.x));
