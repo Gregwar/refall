@@ -1216,9 +1216,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     lite_ = liteEnv;
 #endif
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
-    // (light: the sun's shadow map redrawn every other frame, read with the view it was drawn with)
-    const bool drawShadow = !lite_ || (++shadowTick_ & 1) || shadowTick_ < 3;
-    if (drawShadow) shadowVp_ = lightVp_;
     auto setScene = [&](GLuint P) {
         set1f(P, "uLite", lite_ ? 1.f : 0.f);
         set3f(P, "uEye", eye_);
@@ -1259,7 +1256,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set4f(P, "uFocus", focusP_.x, focusP_.y, focusP_.z, focusA_);
         set1f(P, "uFocusR", focusR_);
         set3f(P, "uBridgeCol", bridge_.color);
-        setMat(P, "uLightVP", shadowVp_);
+        setMat(P, "uLightVP", lightVp_);
         set1i(P, "uShadow", 3);
         set1i(P, "uCornerTex", 4);
         set1f(P, "uSoft", 1.7f / SHADOW_SIZE);
@@ -1271,27 +1268,25 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
     // ---- the sun's shadow map
-    if (drawShadow) {
-        glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
-        glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
-        glClearDepth(1.0);
-        glClear(GL_DEPTH_BUFFER_BIT);
-        glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(1.5f, 2.f);
-        glActiveTexture(GL_TEXTURE4);
-        glBindTexture(GL_TEXTURE_2D, cornerTex_);
-        glActiveTexture(GL_TEXTURE0);
-        glUseProgram(progShadow_);
-        setScene(progShadow_); // (MAYA's corner: its stones' dissolve, its bowl's clip)
-        setMat(progShadow_, "uVP", lightVp_);
-        drawMeshes(progShadow_);
-        glUseProgram(progBushShadow_);
-        setScene(progBushShadow_);
-        setMat(progBushShadow_, "uVP", lightVp_);
-        set1f(progBushShadow_, "uLit", 0.f);
-        drawBushes(bushShells_, bushCores_);
-        glDisable(GL_POLYGON_OFFSET_FILL);
-    }
+    glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
+    glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    glClearDepth(1.0);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(1.5f, 2.f);
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, cornerTex_);
+    glActiveTexture(GL_TEXTURE0);
+    glUseProgram(progShadow_);
+    setScene(progShadow_); // (MAYA's corner: its stones' dissolve, its bowl's clip)
+    setMat(progShadow_, "uVP", lightVp_);
+    drawMeshes(progShadow_);
+    glUseProgram(progBushShadow_);
+    setScene(progBushShadow_);
+    setMat(progBushShadow_, "uVP", lightVp_);
+    set1f(progBushShadow_, "uLit", 0.f);
+    drawBushes(bushShells_, bushCores_);
+    glDisable(GL_POLYGON_OFFSET_FILL);
     // ---- the sky, the meshes, the foliage: multisampled, at the full resolution
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glViewport(0, 0, msW_, msH_);

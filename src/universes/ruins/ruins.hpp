@@ -129,9 +129,7 @@ private:
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0, shadowTex_ = 0, cornerTex_ = 0;
     int msW_ = 1, msH_ = 1, samples_ = 4;
     mat4 vp3_, lightVp_;
-    mat4 shadowVp_;            // the view the shadow map was last drawn with
     bool lite_ = false;        // the light version (a modest GPU, see render)
-    unsigned shadowTick_ = 0;
     void buildScene(int kind);
     void drawMeshes(GLuint prog);
 

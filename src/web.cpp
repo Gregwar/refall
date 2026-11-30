@@ -109,6 +109,7 @@ namespace {
 struct SceneRes {
     int level = -1;     // its step (-1: not met yet)
     double wait = 8.0;  // the calm before a step up is tried
+    bool measured = true; // a step up as soon as the frame's cost leaves room (cleared once one fails: only after the wait)
 };
 std::map<int, SceneRes> g_scenes;
 std::vector<double> g_levels;  // the ratios, the sharpest first
@@ -187,7 +188,10 @@ void adaptResolution(int scene, bool scalable) {
     g_sample = g_level > 0; // (the next half second's sample)
     SceneRes& sr = g_scenes[scene];
     if (late > 0.15) { // (a song's load, a frame or two, stays under)
-        if (now - g_up < 5.0) sr.wait = std::min(sr.wait * 2.0, 240.0); // the step up just tried was too much
+        if (now - g_up < 5.0) { // the step up just tried was too much: the next ones after a longer calm (no back and forth)
+            sr.wait = std::min(sr.wait * 2.0, 240.0);
+            sr.measured = false;
+        }
         g_calm = now;
         const int down = late > 0.6 ? 2 : 1; // far behind: two steps at once
         if (g_level + 1 < steps()) applyLevel(g_level + down, now);
@@ -196,8 +200,9 @@ void adaptResolution(int scene, bool scalable) {
     } else if (g_level > 0) {
         // a step up: soon (after 1.5 s of calm) when the frame's cost leaves room for its pixels (x1.38) within 11 ms
         // (without a measure: tried after the scene's calm wait)
-        const bool roomy = cost >= 0 && cost / (0.85 * 0.85) < 11.0;
-        if ((roomy && now - g_calm > 1.5) || (cost < 0 && now - g_calm > sr.wait)) {
+        // (once such a step up failed in this scene, only after its calm wait, growing with each failure)
+        const bool fits = cost < 0 || cost / (0.85 * 0.85) < 11.0, roomy = sr.measured && cost >= 0 && fits;
+        if ((roomy && now - g_calm > 1.5) || (fits && now - g_calm > sr.wait)) {
             g_up = g_calm = now;
             applyLevel(g_level - 1, now);
         }
