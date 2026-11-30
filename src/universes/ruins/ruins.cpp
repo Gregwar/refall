@@ -9,7 +9,7 @@
 // waves, J a stepped pyramid, L an eye); a cleared row cracks and crumbles behind the well and sends dust to the next
 // repairs. The drop turns the sun to golden hour for the whole drop section (and the dust glows). Before a song the
 // camera comes in from a step back as the morning's haze lifts off the ruins; after it the camera pulls back as the
-// haze settles back and the sun weakens. The well and the HUD's two columns sit on plain translucent panes.
+// haze settles back and the sun weakens. The well and the HUD's two columns sit on panes of frosted glass.
 //
 // The world is meshes (world.cpp), built per variant on the CPU from the ruin's parameters and drawn instanced at the
 // full resolution, 4x multisampled (up to 1440 lines): the temple (a Maya pyramid, a Khmer temple mountain with a
@@ -171,6 +171,7 @@ bool RuinsUniverse::init(int width, int height) {
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "ruins comp", true);
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "ruins sprite");
     progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "ruins veil");
+    progBlur_ = compile(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "ruins blur");
     progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "ruins cell");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "ruins shape");
     progPost_ = compile(ugl::FULLSCREEN_VS, shaders::POST_FS, "ruins post");
@@ -343,6 +344,10 @@ void RuinsUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, worldT_.fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, worldDepth_, 0);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    // the panes' frosted glass: the scene halved, then halved again (each a 2x2 average: no shimmer), blurred there
+    halfT_.create(std::max(1, width_ / 2), std::max(1, height_ / 2), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    for (ugl::Target* t : {&frostA_, &frostB_})
+        t->create(std::max(1, width_ / 4), std::max(1, height_ / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     if (msW_ != width_ || msH_ != height_) lowT_.create(msW_, msH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     else lowT_.destroy();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -497,8 +502,8 @@ void RuinsUniverse::dustAt(const vec3& w, int n) {
 }
 
 RuinsUniverse::~RuinsUniverse() {
-    for (ugl::Target* t : {&worldT_, &sceneT_, &lowT_}) t->destroy();
-    for (GLuint p : {progMesh_, progShadow_, progSky_, progFol_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_,
+    for (ugl::Target* t : {&worldT_, &sceneT_, &lowT_, &halfT_, &frostA_, &frostB_}) t->destroy();
+    for (GLuint p : {progMesh_, progShadow_, progSky_, progFol_, progComp_, progSprite_, progVeil_, progBlur_, progCell_, progShape_, progPost_,
                      progBush_, progBushShadow_})
         glDeleteProgram(p);
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_, meshVao_, figVao_, folVao_, bushVao_}) glDeleteVertexArrays(1, &v);
@@ -1344,11 +1349,36 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     // behind the well: the chips and dust falling away, the birds, the butterflies
     drawSprites(back_);
     if (!f.bare) {
+        // the frosted glass: the scene so far (the world, what flies behind the well) halved twice, blurred in two
+        // passes
+        glDisable(GL_BLEND);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneT_.fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, halfT_.fbo);
+        glBlitFramebuffer(0, 0, sceneT_.w, sceneT_.h, 0, 0, halfT_.w, halfT_.h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, halfT_.fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, frostA_.fbo);
+        glBlitFramebuffer(0, 0, halfT_.w, halfT_.h, 0, 0, frostA_.w, frostA_.h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glUseProgram(progBlur_);
+        set1i(progBlur_, "uTex", 0);
+        glActiveTexture(GL_TEXTURE0);
+        frostB_.bind();
+        glBindTexture(GL_TEXTURE_2D, frostA_.tex);
+        set2f(progBlur_, "uStep", 1.f / frostA_.w, 0.f);
+        ugl::drawFullscreen();
+        frostA_.bind();
+        glBindTexture(GL_TEXTURE_2D, frostB_.tex);
+        set2f(progBlur_, "uStep", 0.f, 1.f / frostA_.h);
+        ugl::drawFullscreen();
+        sceneT_.bind();
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glUseProgram(progVeil_);
+        glBindTexture(GL_TEXTURE_2D, frostA_.tex);
+        set1i(progVeil_, "uFrost", 0);
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
-        set1f(progVeil_, "uWellA", 0.8f);
-        set1f(progVeil_, "uColA", 0.8f * world);
+        set1f(progVeil_, "uWellA", 0.86f);
+        set1f(progVeil_, "uColA", 0.86f * world);
         set1f(progVeil_, "uPx", pxPerUnit_);
         // the HUD's panes fitted round its columns, level with the well's top, the same gap to it on both sides (the
         // HOLD preview and the score's column; NEXT, its previews and the bonus ring)

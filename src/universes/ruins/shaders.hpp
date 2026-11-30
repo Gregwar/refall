@@ -8,7 +8,7 @@
 // the depth); behind the well's pane and the HUD's two the world keeps its flat colours but loses its ink, so that
 // no black line competes with the pieces' outlines. A light flat haze toward the horizon thickens with the morning's mist before a song. The parts of the
 // temple re-form out of golden dust; the far jungle's walls and the lianas are flat cards, the undergrowth, the
-// canopy and the crowns flat clumps of blobs. Then the well's plain pane and the HUD's, the pieces as flat glyph
+// canopy and the crowns flat clumps of blobs. Then the well's frosted pane and the HUD's, the pieces as flat glyph
 // blocks with an ink outline, dust, chips, birds, lettering.
 
 namespace ruins_shaders {
@@ -646,7 +646,22 @@ void main() {
 )";
 
 // ------------------------------------------------------------------------------------------------ the backing
-// The well's pane and the HUD's two, fitted round its columns: plain translucent rectangles, square corners.
+// The well's pane and the HUD's two, fitted round its columns: frosted glass (the world seen through blurred, a copy
+// of the scene at a quarter of the resolution blurred in two passes), tinted by the pane's colour, square corners
+// with a crisp edge.
+inline const char* BLUR_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex;
+uniform vec2 uStep; // one texel along the pass's direction
+void main() {
+    // a 9-tap gaussian (sigma about 1.6 texels)
+    const float W[5] = float[5](0.2486, 0.2046, 0.1140, 0.0430, 0.0110);
+    vec3 c = texture(uTex, vUv).rgb * W[0];
+    for (int i = 1; i < 5; i++) c += (texture(uTex, vUv + uStep * float(i)).rgb + texture(uTex, vUv - uStep * float(i)).rgb) * W[i];
+    frag = vec4(c / (W[0] + 2.0 * (W[1] + W[2] + W[3] + W[4])), 1.0);
+}
+)";
 inline const char* VEIL_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
@@ -654,14 +669,18 @@ uniform vec4 uView;
 uniform vec3 uVeil;
 uniform float uWellA, uColA, uPx;
 uniform vec4 uColL, uColR;
+uniform sampler2D uFrost; // the scene blurred
 float rect(vec2 w, vec4 r) { vec2 c = (r.xy + r.zw) * 0.5, h = (r.zw - r.xy) * 0.5; return max(abs(w.x - c.x) - h.x, abs(w.y - c.y) - h.y); }
 void main() {
     vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
     float px = 1.0 / uPx;
-    float a = uWellA * (1.0 - smoothstep(-px, px, rect(w, vec4(-5.0, -10.0, 5.0, 10.0))));
-    a = max(a, uColA * (1.0 - smoothstep(-px, px, rect(w, uColL))));
-    a = max(a, uColA * (1.0 - smoothstep(-px, px, rect(w, uColR))));
-    frag = vec4(uVeil * a, a);
+    float inW = 1.0 - smoothstep(-px, px, rect(w, vec4(-5.0, -10.0, 5.0, 10.0)));
+    float inC = max(1.0 - smoothstep(-px, px, rect(w, uColL)), 1.0 - smoothstep(-px, px, rect(w, uColR)));
+    // inside a pane: the blurred world under the pane's tint, replacing the sharp one (opaque); the HUD's panes fade
+    // out with the bridge (uColA 0)
+    float k = max(inW, inC * uColA / max(uWellA, 1e-3));
+    vec3 c = mix(texture(uFrost, vUv).rgb, uVeil, uWellA);
+    frag = vec4(c * k, k);
 }
 )";
 

@@ -105,10 +105,11 @@ private:
     void drawSprites(const std::vector<SpriteInst>& list);
 
     // ---- GL.
-    GLuint progMesh_ = 0, progShadow_ = 0, progSky_ = 0, progFol_ = 0, progComp_ = 0, progSprite_ = 0,
+    GLuint progMesh_ = 0, progShadow_ = 0, progSky_ = 0, progFol_ = 0, progComp_ = 0, progBlur_ = 0, progSprite_ = 0,
            progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0, progBush_ = 0, progBushShadow_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0,
            textVbo_ = 0;
+    ugl::Target halfT_, frostA_, frostB_; // the panes' frosted glass (the scene halved, quartered, blurred)
     ugl::Target worldT_, sceneT_, lowT_; // (lowT_: the scene at the world's share of the resolution)
     GLuint worldDepth_ = 0;
 
