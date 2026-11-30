@@ -388,11 +388,7 @@ void Input::init(GLFWwindow* w) {
     glfwSetJoystickCallback(joystickCallback);
     applepad::init([] { g_joystickEvent = true; });
     glfwSetCharCallback(w, charCallback);
-    detectGamepad();
-    if (gamepadConnected()) {
-        active_ = Gamepad;
-        changedTimer_ = 3.f;
-    }
+    detectGamepad(); // (the keyboard stays active until one of its buttons is pressed)
 }
 
 void Input::detectGamepad() {
@@ -422,9 +418,9 @@ void Input::detectGamepad() {
     // GLFW and GameController list comes and goes from each in turn), or when GLFW's moves to another.
     const bool on = gamepadConnected();
     if (on && (!padOn_ || (old >= 0 && jid_ >= 0 && jid_ != old))) {
+        // (not active until one of its buttons is pressed: a laptop's accelerometer, listed as a joystick, never
+        // takes over from the keyboard)
         std::printf("[input] gamepad connected: %s\n", padName_.c_str());
-        active_ = Gamepad;
-        changedTimer_ = 3.f;
     } else if (!on && padOn_) {
         std::printf("[input] gamepad disconnected, using keyboard\n");
         active_ = Keyboard;
@@ -500,14 +496,19 @@ void Input::update(float dt) {
     bool pad[A_COUNT] = {};
     const bool remap = remapStep_ >= 0;
     if (remap) remapRead(dt);
+    bool padButton = false; // (a controller's button pressed: only that makes it the active device, never its axes)
     auto readPad = [&](const GLFWgamepadstate& st, bool& live) {
         auto b = [&](int i) { return st.buttons[i] == GLFW_PRESS; };
+        for (int i = 0; i <= GLFW_GAMEPAD_BUTTON_LAST; i++) padButton |= b(i);
         float ax = st.axes[GLFW_GAMEPAD_AXIS_LEFT_X], ay = st.axes[GLFW_GAMEPAD_AXIS_LEFT_Y];
         float lt = st.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER], rt = st.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER];
         // The stick counts once it has been seen at rest: a stale duplicate device reports it pushed to a
         // corner forever, which held hard drop down.
         if (std::fabs(ax) < 0.3f && std::fabs(ay) < 0.3f) live = true;
         if (!live) ax = ay = 0.f;
+        // The sticks and the triggers only once a controller is the active device (a button pressed): an
+        // accelerometer listed as a joystick, its axes tilting, moves nothing while the keyboard plays.
+        if (active_ != Gamepad) { ax = ay = 0.f; lt = rt = -1.f; }
         // Stick: dominant axis only, to avoid accidental diagonals.
         bool sx = std::fabs(ax) > 0.5f && std::fabs(ax) > std::fabs(ay);
         bool sy = std::fabs(ay) > 0.5f && std::fabs(ay) >= std::fabs(ax);
@@ -610,13 +611,13 @@ void Input::update(float dt) {
         if (any || padHoldT_ > 0.f) std::memset(pad, 0, sizeof(pad));
         else padHold_ = false;
     }
-    bool padAny = false, keyAny = false;
+    if (padHold_) padButton = false;
+    bool padAny = padButton, keyAny = false;
     for (int i = 0; i < A_COUNT; i++) {
-        padAny |= pad[i];
         keyAny |= kb[i];
         down_[i] = kb[i] || pad[i];
     }
-    // Switch the active device on a fresh press from the other one.
+    // Switch the active device on a fresh press from the other one (a controller's: one of its buttons).
     if (padAny && !prevPadAny_ && active_ != Gamepad) { active_ = Gamepad; changedTimer_ = 2.f; }
     if (keyAny && !prevKeyAny_ && active_ != Keyboard) { active_ = Keyboard; changedTimer_ = 2.f; }
     prevPadAny_ = padAny;
