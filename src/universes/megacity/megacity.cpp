@@ -76,6 +76,28 @@ vec2 mul(vec2 a, float k) { return {a.x * k, a.y * k}; }
 // The drop's sky per variant (sRGB): dusk zenith and horizon, night zenith and horizon, space, nebula, in another
 // hue than the night's own at about its lightness (TWILIGHT's blue to violet and rose, NEON's magenta to teal,
 // AURORA's teal to violet and rose, DUNE's indigo and orange to sea green).
+// Two colors (linear) mixed along the color wheel, the short way round, their saturation and value blended (in
+// display space): a straight mix of two far apart hues passes through grey, this goes through the hues between.
+vec3 mixSat(const vec3& a, const vec3& b, float t) {
+    if (t <= 0.f) return a;
+    if (t >= 1.f) return b;
+    auto toHsv = [](const vec3& lin) {
+        const vec3 c{std::pow(std::max(lin.x, 0.f), 1.f / 2.2f), std::pow(std::max(lin.y, 0.f), 1.f / 2.2f), std::pow(std::max(lin.z, 0.f), 1.f / 2.2f)};
+        const float mx = std::max(c.x, std::max(c.y, c.z)), mn = std::min(c.x, std::min(c.y, c.z)), d = mx - mn;
+        float h = 0.f;
+        if (d > 1e-6f) h = mx == c.x ? std::fmod((c.y - c.z) / d + 6.f, 6.f) : mx == c.y ? (c.z - c.x) / d + 2.f : (c.x - c.y) / d + 4.f;
+        return vec3{h / 6.f, mx > 1e-6f ? d / mx : 0.f, mx};
+    };
+    const vec3 ha = toHsv(a), hb = toHsv(b);
+    float dh = hb.x - ha.x;
+    dh -= std::floor(dh + 0.5f);
+    // (a grey end takes the other's hue)
+    const float h0 = ha.y < 0.02f ? hb.x : ha.x, h = std::fmod(h0 + (ha.y < 0.02f || hb.y < 0.02f ? 0.f : dh) * t + 1.f, 1.f);
+    const float sat = ha.y + (hb.y - ha.y) * t, val = ha.z + (hb.z - ha.z) * t;
+    auto ch = [&](float n) { const float k = std::fmod(n + h * 6.f, 6.f); return val - val * sat * std::max(0.f, std::min({k, 4.f - k, 1.f})); };
+    return {std::pow(ch(5.f), 2.2f), std::pow(ch(3.f), 2.2f), std::pow(ch(1.f), 2.2f)};
+}
+
 const unsigned DROP_SKY[][6] = {
     {0x4a2a94, 0xff6aa0, 0x16082e, 0x34185e, 0x07020c, 0xc03cff},
     {0x0c3c78, 0x22d0c8, 0x021628, 0x0a3c58, 0x01060c, 0x20d8ff},
@@ -997,12 +1019,12 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         // (only the sky and space: the haze over the land keeps its colors)
         const unsigned* d = DROP_SKY[std::clamp(variant_, 0, (int)(sizeof(DROP_SKY) / sizeof(DROP_SKY[0])) - 1)];
         vec3* sky[6] = {&pal_.duskZenith, &pal_.duskHorizon, &pal_.nightZenith, &pal_.nightHorizon, &pal_.space, &pal_.nebula};
-        for (int k = 0; k < 6; k++) *sky[k] = lerp(*sky[k], ugl::toLinear(hex(d[k])), dropSky_);
+        for (int k = 0; k < 6; k++) *sky[k] = mixSat(*sky[k], ugl::toLinear(hex(d[k])), dropSky_);
         // the haze toward the new horizon's hue at its own lightness (the sky's low band is mostly haze)
         auto toward = [&](vec3& h, unsigned c) {
             const vec3 t = ugl::toLinear(hex(c));
             const float m = (h.x + h.y + h.z) / std::max(t.x + t.y + t.z, 1e-4f);
-            h = lerp(h, t * m, dropSky_);
+            h = mixSat(h, t * m, dropSky_);
         };
         toward(pal_.haze, d[1]);
         toward(pal_.nightHaze, d[3]);
@@ -1499,7 +1521,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     vec3 skySunGlow = pal_.sunGlow, skyCityGlow = pal_.cityGlow;
     if (dropSky_ > 0.001f) {
         const vec3 t = ugl::toLinear(hex(DROP_SKY[std::clamp(variant_, 0, (int)(sizeof(DROP_SKY) / sizeof(DROP_SKY[0])) - 1)][1]));
-        auto toward = [&](vec3& h) { h = lerp(h, t * ((h.x + h.y + h.z) / std::max(t.x + t.y + t.z, 1e-4f)), dropSky_); };
+        auto toward = [&](vec3& h) { h = mixSat(h, t * ((h.x + h.y + h.z) / std::max(t.x + t.y + t.z, 1e-4f)), dropSky_); };
         toward(skySunGlow);
         toward(skyCityGlow);
         set3f(progSky_, "uSunGlow", skySunGlow);
