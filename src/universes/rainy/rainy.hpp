@@ -30,16 +30,21 @@ public:
 
 private:
     // ---- The glass tiles (instanced quads, board units).
-    struct CellInst { float a[4], b[4], c[4]; }; // x, y, half, mask | color, alpha | kind, progress, glint, seed
+    // x, y, half, mask | color, alpha | kind, progress, glint, seed | the glass's pattern origin at the tile's center
+    struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
     int ids_[22][10] = {};
+    // each tile's glass pattern origin (cell units): fixed to its piece (the falling piece's the same as once it is
+    // locked, so its hammered glass neither slides as it falls nor changes on the lock), carried down with its row
+    float noise_[22][10][2] = {};
+    static vec2 pieceShift(int id);
     float glint_[22][10] = {};
     float pool_[22][10] = {};  // water resting on a cell's top face (0..1)
     float poolShow_[22][10] = {}; // the pools as drawn, easing toward pool_
     int nextId_ = 1;
     void syncIds(const Game& g);
     void buildBoard(const Game& g);
-    struct Melt { float x, y; int type, mask; float t, delay, seed; }; // a tile turning to water (a clear, game over)
+    struct Melt { float x, y; int type, mask; float t, delay, nx, ny; }; // a tile turning to water (a clear, game over)
     std::vector<Melt> melt_;
 
     // ---- The water on the glass (CPU): running and stuck drops, small beads, the mist.

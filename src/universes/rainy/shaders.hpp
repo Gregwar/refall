@@ -214,9 +214,11 @@ layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, mask
 layout(location = 2) in vec4 aB; // color (linear), alpha
 layout(location = 3) in vec4 aC; // kind, progress, glint, seed
+layout(location = 4) in vec4 aD; // the glass's pattern origin at the tile's center (cell units, fixed to its piece)
 uniform mat4 uVP;
 out vec2 vLocal;
 out vec2 vW;
+out vec2 vN;
 flat out vec4 vA;
 flat out vec4 vB;
 flat out vec4 vC;
@@ -224,6 +226,7 @@ void main() {
     vec2 wp = aA.xy + aPos * aA.z;
     vLocal = aPos * 0.5;
     vW = wp;
+    vN = aD.xy + aPos * 0.5; // (in cells: a preview's smaller tiles show the same slab)
     vA = aA; vB = aB; vC = aC;
     gl_Position = uVP * vec4(wp, 0.0, 1.0);
 }
@@ -231,6 +234,7 @@ void main() {
 inline const char* CELL_FS = R"(#version 330 core
 in vec2 vLocal;
 in vec2 vW;
+in vec2 vN;
 flat in vec4 vA;
 flat in vec4 vB;
 flat in vec4 vC;
@@ -264,10 +268,15 @@ float outline(vec2 p, int m) {
 // Tinted cathedral glass lit from behind by the city: the city's light through the slab, a hammered ripple, a
 // brighter line where the glass meets the lead.
 vec3 glassAt(vec3 tint, float d, float seed, float glint) {
-    vec2 rip = vec2(vnoise(vW * 2.1 + seed * 3.1), vnoise(vW * 2.1 + seed * 3.1 + 17.0)) - 0.5;
+    // (the ripple and the hammering follow the piece, vN; the room's reflections stay on the pane, vW)
+    vec2 rip = vec2(vnoise(vN * 2.1), vnoise(vN * 2.1 + 17.0)) - 0.5;
     vec2 suv = gl_FragCoord.xy / uRes + rip * 0.025;
-    vec3 back = mix(texture(uBlur, suv).rgb, texture(uCity, suv).rgb, 0.5);
-    float ham = vnoise(vW * 3.4 + rip * 2.5 + seed);
+    // the city's light diffused through the slab (a wide average of the blurred city, a little of it in place): a soft
+    // backlight, no longer a sharp disc of light behind the glass sliding over a falling piece as a spot
+    vec3 wide = (texture(uBlur, suv + vec2(0.05, 0.0)).rgb + texture(uBlur, suv - vec2(0.05, 0.0)).rgb +
+                 texture(uBlur, suv + vec2(0.0, 0.07)).rgb + texture(uBlur, suv - vec2(0.0, 0.07)).rgb) * 0.25;
+    vec3 back = mix(wide, texture(uBlur, suv).rgb, 0.3);
+    float ham = vnoise(vN * 3.4 + rip * 2.5);
     vec3 c = tint * (uBack + uGain * back);
     c *= 0.95 + 0.1 * ham;
     // a broad reflection of the room across the pane

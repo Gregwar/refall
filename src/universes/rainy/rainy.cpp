@@ -138,7 +138,7 @@ bool RainyUniverse::init(int width, int height) {
             glVertexAttribDivisor(1 + i, 1);
         }
     };
-    instanced(cellVao_, cellVbo_, sizeof(CellInst), 3);
+    instanced(cellVao_, cellVbo_, sizeof(CellInst), 4);
     instanced(waterVao_, waterVbo_, sizeof(WInst), 2);
     instanced(bokehVao_, bokehVbo_, sizeof(BInst), 2);
     glGenVertexArrays(1, &shapeVao_);
@@ -401,6 +401,11 @@ TransitionHints RainyUniverse::hints() const {
 // =====================================================================================================
 
 // Keeps the pieces' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
+// A piece's own place in the glass's pattern (each piece a different slab of it).
+vec2 RainyUniverse::pieceShift(int id) {
+    return {(float)((id * 37) % 97) * 1.7f, (float)((id * 53) % 89) * 1.3f};
+}
+
 void RainyUniverse::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
@@ -414,6 +419,8 @@ void RainyUniverse::syncIds(const Game& g) {
         for (int x = 0; x < Game::W; x++) {
             if (g.cell(x, y).type < 0 || ids_[y][x]) continue;
             const int id = nextId_++;
+            const vec2 sh = pieceShift(id);
+            noise_[y][x][0] = (float)x + sh.x; noise_[y][x][1] = -(float)y + sh.y;
             int stack[8][2], sp = 0, count = 0;
             stack[sp][0] = x; stack[sp][1] = y; sp++;
             ids_[y][x] = id;
@@ -427,6 +434,7 @@ void RainyUniverse::syncIds(const Game& g) {
                     if (nx < 0 || ny < 0 || nx >= Game::W || ny >= Game::H || ids_[ny][nx]) continue;
                     if (g.cell(nx, ny).type != g.cell(x, y).type || sp >= 8 || count + sp >= 4) continue;
                     ids_[ny][nx] = id;
+                    noise_[ny][nx][0] = (float)nx + sh.x; noise_[ny][nx][1] = -(float)ny + sh.y;
                     stack[sp][0] = nx; stack[sp][1] = ny; sp++;
                 }
             }
@@ -453,10 +461,16 @@ void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock: {
         const int id = nextId_++;
+        int minX = 99, minY = 99;
+        for (auto& c : ev.cells) { minX = std::min(minX, c.x); minY = std::min(minY, c.y); }
+        const vec2 sh = pieceShift(id);
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             ids_[c.y][c.x] = id;
-            glint_[c.y][c.x] = 0.22f; // the glass pressed on the pane
+            // (the pattern origin it had falling, see the falling piece in render)
+            noise_[c.y][c.x][0] = (float)(c.x - minX) + sh.x;
+            noise_[c.y][c.x][1] = -(float)(c.y - minY) + sh.y;
+            glint_[c.y][c.x] = 0.1f; // (the falling piece's: no jump of light on the lock)
         }
         break;
     }
@@ -494,7 +508,7 @@ void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int m = maskAt(c.x, c.y, rows);
-            melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.f, (float)(ids_[c.y][c.x] % 97)});
+            melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.f, noise_[c.y][c.x][0], noise_[c.y][c.x][1]});
             if (rng_.chance(0.55f))
                 splash_.push_back({p.x + rng_.range(-0.3f, 0.3f), p.y - 0.2f, rng_.range(0.1f, 0.17f), rng_.range(0.5f, 1.5f), 0.f,
                                    rng_.range(0.45f, 0.6f)});
@@ -502,6 +516,7 @@ void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
         {
             int nb[Game::H][Game::W] = {};
             float ng[Game::H][Game::W] = {}, np[Game::H][Game::W] = {}, ns[Game::H][Game::W] = {};
+            float nn[Game::H][Game::W][2] = {};
             int dst = Game::H - 1;
             for (int y = Game::H - 1; y >= 0; y--) {
                 if (rows[y]) continue;
@@ -509,12 +524,14 @@ void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 std::memcpy(ng[dst], glint_[y], sizeof(glint_[y]));
                 std::memcpy(np[dst], pool_[y], sizeof(pool_[y]));
                 std::memcpy(ns[dst], poolShow_[y], sizeof(poolShow_[y]));
+                std::memcpy(nn[dst], noise_[y], sizeof(noise_[y]));
                 dst--;
             }
             std::memcpy(ids_, nb, sizeof(ids_));
             std::memcpy(glint_, ng, sizeof(glint_));
             std::memcpy(pool_, np, sizeof(pool_));
             std::memcpy(poolShow_, ns, sizeof(poolShow_));
+            std::memcpy(noise_, nn, sizeof(noise_));
         }
         if (ev.count >= 4) {
             // a quad: every drop lets go, and the rows' colors rise into the city as lanterns
@@ -553,9 +570,8 @@ void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells) {
             if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            const int id = ids_[c.y][c.x];
             const int m = maskAt(c.x, c.y, nullptr);
-            melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.7f + 0.11f * (c.y - Game::HIDDEN), (float)(id % 97)});
+            melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.7f + 0.11f * (c.y - Game::HIDDEN), noise_[c.y][c.x][0], noise_[c.y][c.x][1]});
         }
         for (Drop& d : drops_)
             if (d.st == STUCK && d.r > 0.15f) { d.st = RUN; d.vy = 0.3f; }
@@ -899,9 +915,18 @@ void RainyUniverse::buildBoard(const Game& g) {
             if (same(x + dx[i], y + dy[i])) m |= 1 << i;
         return m;
     };
-    auto push = [&](float x, float y, float half, int mask, const vec3& c, float alpha, int kind, float prog, float glint, float seed) {
+    // (n: the glass's pattern origin at the tile's center, cell units)
+    auto push = [&](float x, float y, float half, int mask, const vec3& c, float alpha, int kind, float prog, float glint, float seed,
+                    vec2 n) {
         if (alpha <= 0.003f) return;
-        cells_.push_back({{x, y, half, (float)mask}, {c.x, c.y, c.z, alpha}, {(float)kind, prog, glint, seed}});
+        cells_.push_back({{x, y, half, (float)mask}, {c.x, c.y, c.z, alpha}, {(float)kind, prog, glint, seed}, {n.x, n.y, 0.f, 0.f}});
+    };
+    // a piece's tiles' pattern origins: relative to its cells' lowest column and top row (as the lock sets them)
+    auto pieceNoise = [&](const int (*cells)[2], int n, int id, int cx, int cy) {
+        int minX = 99, minY = 99;
+        for (int k = 0; k < n; k++) { minX = std::min(minX, cells[k][0]); minY = std::min(minY, cells[k][1]); }
+        const vec2 sh = pieceShift(id);
+        return vec2{(float)(cx - minX) + sh.x, -(float)(cy - minY) + sh.y};
     };
     // The ghost (under the pieces).
     if (g.hasPiece() && !g.over()) {
@@ -919,7 +944,7 @@ void RainyUniverse::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < Game::HIDDEN) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tint(p.type), 0.6f, 1, 0.f, 0.f, 0.f);
+                push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tint(p.type), 0.6f, 1, 0.f, 0.f, 0.f, pieceNoise(gc, 4, nextId_, c[0], c[1]));
             }
         }
     }
@@ -937,12 +962,13 @@ void RainyUniverse::buildBoard(const Game& g) {
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            push(p.x, p.y, 0.5f, maskOf(x, y, same), tint(c.type), 1.f, 0, 0.f, glint_[y][x], (float)(ids_[y][x] % 97));
+            push(p.x, p.y, 0.5f, maskOf(x, y, same), tint(c.type), 1.f, 0, 0.f, glint_[y][x], (float)(ids_[y][x] % 97),
+                 vec2{noise_[y][x][0], noise_[y][x][1]});
         }
     // Tiles melting (a clear at the real speed; game over from the top down).
     for (const Melt& u : melt_) {
         const float k = saturate((u.t - u.delay) / (u.delay > 0.f ? 0.5f : 0.34f));
-        push(u.x, u.y, 0.5f, u.mask, tint(u.type), 1.f, 3, k, 0.f, u.seed);
+        push(u.x, u.y, 0.5f, u.mask, tint(u.type), 1.f, 3, k, 0.f, 0.f, vec2{u.nx, u.ny});
     }
     // The falling piece.
     if (g.hasPiece() && !g.over()) {
@@ -958,13 +984,13 @@ void RainyUniverse::buildBoard(const Game& g) {
         for (auto& c : cells) {
             if (c[1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tint(p.type), 1.f, 0, 0.f, 0.1f, 7.f);
+            push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tint(p.type), 1.f, 0, 0.f, 0.1f, 7.f, pieceNoise(cells, 4, nextId_, c[0], c[1]));
         }
     }
     // Water running over the tiles (a melted row).
     for (const Splash& s : splash_) {
         const float a = 1.f - smoothstepf(0.55f, 1.f, s.t / s.life);
-        push(s.x, s.y, s.r, 0, vec3(0.f), a, 4, 0.f, 0.f, 0.f);
+        push(s.x, s.y, s.r, 0, vec3(0.f), a, 4, 0.f, 0.f, 0.f, vec2{0.f, 0.f});
     }
     // Previews.
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -984,7 +1010,8 @@ void RainyUniverse::buildBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            push(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tint(type), alpha, 0, 0.f, 0.f, 3.f + type);
+            push(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tint(type), alpha, 0, 0.f, 0.f, 3.f + type,
+                 vec2{(float)c[0] - minx + pieceShift(100 + type).x, -((float)c[1] - miny) + pieceShift(100 + type).y});
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
