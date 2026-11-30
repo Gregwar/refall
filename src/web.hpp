@@ -25,11 +25,11 @@ void toggleFullscreen(GLFWwindow* win);
 // Adaptive resolution, once a frame: the canvas's pixels per CSS pixel lowered by steps while frames come late (60
 // frames a second kept at any cost), raised one step at a time: soon when the frame's measured cost (CPU, and GPU where
 // the browser times it) leaves room, else after a long calm (a step that brings the late frames back waits twice as
-// long before the next try). Learned per scene (a universe, the menu), as their costs differ; starts at the screen's
-// own ratio, at most 2. The page hidden or unfocused, and its first 2 s back, aren't measured.
+// long before the next try). Per scene (a universe, the menu), as their costs differ: a universe starts at the top
+// each time it comes and at each new `song`, the menu keeps its own; the top is the screen's own ratio, at most 2. The page hidden or unfocused, and its first 2 s back, aren't measured.
 // A scene whose world is drawn at a share of the resolution (`scalable`, Universe::scalableWorld) keeps the page at
 // its full resolution and lowers that share instead (to 0.35), the pieces and the HUD staying sharp: worldScale().
-void adaptResolution(int scene, bool scalable);
+void adaptResolution(int scene, bool scalable, int song);
 float worldScale();
 // Whether the current scene's frames already cost too much: its resolution (or its world's) two steps down or more
 // (a universe's light version then)

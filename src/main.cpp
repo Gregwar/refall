@@ -440,6 +440,7 @@ private:
     uint64_t runSeed_ = 0;
     double clipStart_ = -1; // song time where the --clip recording starts
     uint64_t sceneCounter_ = 0;
+    int songSerial_ = 0; // (each song played: the web's adaptive resolution starts again at its best)
     std::shared_ptr<Track> track_, nextTrack_;
     SongLook look_;              // the song's inputs to universes
     int forcedUniverse_ = -1, forcedVariant_ = -1;
@@ -549,6 +550,7 @@ void App::startTrack(std::shared_ptr<Track> t) {
         simSongTime_ = std::max(0.0, track_->duration() - std::atof(std::getenv("REFALL_TEST_TAIL")));
     std::printf("[app] now playing: %s (%s)\n", track_->title.c_str(), track_->path.c_str());
     sceneCounter_++;
+    songSerial_++;
     computePhases();
     lastPhase_ = first ? plan_.phaseAt(0.0) : 0;
     look_ = makeSongLook(&track_->analysis.fp, runSeed_ ^ splitmix64(sceneCounter_));
@@ -1682,7 +1684,7 @@ bool App::frame() {
 #ifdef REFALL_WEB
         web::persist(runTime_);
         // (each universe its own resolution; the 3D worlds' backgrounds alone, the pieces and the HUD kept sharp)
-        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe(), mode_ != MODE_MENU && R_.scalableWorld());
+        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe(), mode_ != MODE_MENU && R_.scalableWorld(), songSerial_);
         R_.setWorldScale(web::worldScale());
 #else
         static const float worldScale = std::getenv("REFALL_WORLD_SCALE") ? (float)std::atof(std::getenv("REFALL_WORLD_SCALE")) : 1.f;

@@ -145,7 +145,7 @@ void applyLevel(int level, double now) {
 
 namespace web {
 
-void adaptResolution(int scene, bool scalable) {
+void adaptResolution(int scene, bool scalable, int song) {
     const double now = emscripten_get_now() / 1000.0;
     if (g_levels.empty()) {
         const double top = std::min(refall_real_dpr(), 2.0);
@@ -159,11 +159,20 @@ void adaptResolution(int scene, bool scalable) {
     }
     const double dt = now - g_last;
     g_last = now;
-    if (scene != g_scene) { // another scene: its own step (a new one starts from the current)
+    static int lastSong = song;
+    if (song != lastSong) { // a new song: a universe's step learned again (the same universe too)
+        lastSong = song;
+        if (scene >= 0 && scene == g_scene) g_scene = -1000000;
+    }
+    if (scene != g_scene) { // another scene: its own step
         if (g_scene != -1000000) g_scenes[g_scene].level = g_level;
         g_scene = scene;
         SceneRes& sr = g_scenes[scene];
-        if (sr.level < 0) sr.level = g_level;
+        // a universe (a new song) starts at its best and adapts again: neither its last song's step nor the previous
+        // universe's (whose steps may not mean the same: a scalable world's share, a flat scene's page resolution);
+        // the menu keeps its own
+        if (scene >= 0 || sr.level < 0) sr = SceneRes{0};
+        g_cost = -1;
         g_calm = now;
         g_up = -1e9;
         g_scalable = scalable;
