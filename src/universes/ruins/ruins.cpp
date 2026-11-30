@@ -108,6 +108,10 @@ struct VariantDef {
     unsigned piece[7];
     float fogK, gap;
 };
+// The HUD's panes (board space x0, y0, x1, y1): fitted round its columns, level with the well's top, the same gap to
+// it on both sides
+constexpr float PANE_L[4] = {-10.5f, -6.0f, -6.7f, 10.f}, PANE_R[4] = {6.7f, -6.0f, 10.5f, 10.f};
+
 const VariantDef VARIANTS[] = {
     // MAYA: a grey limestone pyramid in a lush green rainforest
     {"MAYA", 0, 0xb4ab96, 0x625d50, 0x6f8c32, 0x2f4a1a, 0x1f3f1c, 0xb6d84a, 0x5c5248, 0x4a3f2a, 0x6c9cc8, 0xd6e6dc,
@@ -1224,6 +1228,13 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set3f(P, "uBark", pal_.bark);
         set3f(P, "uGround", pal_.ground);
         set1f(P, "uHaze", hazeK);
+        // the panes behind which the world's ink is left out (none in a break, fading out with the bridge)
+        set4f(P, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+        set4f(P, "uPaneL", PANE_L[0], PANE_L[1], PANE_L[2], PANE_L[3]);
+        set4f(P, "uPaneR", PANE_R[0], PANE_R[1], PANE_R[2], PANE_R[3]);
+        set1f(P, "uPaneK", f.bare ? 0.f : world);
+        set1f(P, "uPaneEdge", 1.5f / pxPerUnit_);
+        set2f(P, "uWorldRes", (float)msW_, (float)msH_);
         set1f(P, "uGap", gap);
         set1f(P, "uSway", swayAmp_);
         set1f(P, "uGold", g);
@@ -1341,8 +1352,8 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progVeil_, "uPx", pxPerUnit_);
         // the HUD's panes fitted round its columns, level with the well's top, the same gap to it on both sides (the
         // HOLD preview and the score's column; NEXT, its previews and the bonus ring)
-        set4f(progVeil_, "uColL", -10.5f, -6.0f, -6.7f, 10.f);
-        set4f(progVeil_, "uColR", 6.7f, -6.0f, 10.5f, 10.f);
+        set4f(progVeil_, "uColL", PANE_L[0], PANE_L[1], PANE_L[2], PANE_L[3]);
+        set4f(progVeil_, "uColR", PANE_R[0], PANE_R[1], PANE_R[2], PANE_R[3]);
         ugl::drawFullscreen();
     }
     if (!cells_.empty()) {

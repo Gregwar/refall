@@ -5,7 +5,8 @@
 // patches. The fine lines are drawn on the surfaces in ink (the courses' joints, the drums' joints and flutes, the
 // blocks' edges, the bark's strokes, the flagstones' joints), the clouds are flat with an inked rim, and the
 // composite inks the outlines where the depth jumps and the creases where the surface turns (normals rebuilt from
-// the depth). A light flat haze toward the horizon thickens with the morning's mist before a song. The parts of the
+// the depth); behind the well's pane and the HUD's two the world keeps its flat colours but loses its ink, so that
+// no black line competes with the pieces' outlines. A light flat haze toward the horizon thickens with the morning's mist before a song. The parts of the
 // temple re-form out of golden dust; the far jungle's walls and the lianas are flat cards, the undergrowth, the
 // canopy and the crowns flat clumps of blobs. Then the well's plain pane and the HUD's, the pieces as flat glyph
 // blocks with an ink outline, dust, chips, birds, lettering.
@@ -66,6 +67,18 @@ vec3 inkTone(vec3 alb, vec3 n, float lit) {
 vec3 inkHaze(vec3 c, float t) { return mix(c, mix(uSkyH, uSkyZ, 0.25), min(0.55 * uHaze * (1.0 - exp(-t * 0.006 * uHaze)), 0.9)); }
 // a line of ink along x = 0 (x in the surface's units, w its screen derivative), about lw pixels wide
 float inkLine(float x, float w, float lw) { return 1.0 - smoothstep(w * lw * 0.5, w * (lw * 0.5 + 1.0), abs(x)); }
+// Behind the well's pane and the HUD's two the world keeps its flat colours but loses its ink (no black lines
+// competing with the pieces' outlines): 1 inside the panes (uv: the screen's), with a soft edge of a few pixels
+uniform vec4 uView;            // the board's view (its centre, its half size), the panes' space
+uniform vec4 uPaneL, uPaneR;   // the HUD's panes (x0, y0, x1, y1; the well's is x -5..5, y -10..10)
+uniform float uPaneK, uPaneEdge;
+uniform vec2 uWorldRes;        // the world's buffers' size (gl_FragCoord to the screen's uv)
+float paneRect(vec2 w, vec4 r) { vec2 c = (r.xy + r.zw) * 0.5, h = (r.zw - r.xy) * 0.5; return max(abs(w.x - c.x) - h.x, abs(w.y - c.y) - h.y); }
+float paneMask(vec2 uv) {
+    vec2 w = uView.xy + (uv * 2.0 - 1.0) * uView.zw;
+    float d = min(paneRect(w, vec4(-5.0, -10.0, 5.0, 10.0)), min(paneRect(w, uPaneL), paneRect(w, uPaneR)));
+    return uPaneK * (1.0 - smoothstep(-uPaneEdge, uPaneEdge, d));
+}
 
 const vec3 TC = vec3(0.0, 0.0, -52.0);   // the temple
 const float CAN_Y = 31.0;                // the canopy
@@ -93,7 +106,8 @@ float sunThrough(vec3 p) {
 }
 
 // ---- the sky: a flat gradient, flat clouds with an inked rim, a crisp pale sun, the far hills one flat silhouette
-vec3 sky(vec3 rd) {
+// (inkK: the clouds' rim inked, 0 behind the panes)
+vec3 sky(vec3 rd, float inkK) {
     float y = rd.y;
     vec3 c = mix(uSkyH, uSkyZ, pow(smoothstep(0.0, 0.5, y), 0.7));
     float mu = sat(dot(rd, uSunDir));
@@ -103,7 +117,7 @@ vec3 sky(vec3 rd) {
         float f = fbm(cq) * smoothstep(0.02, 0.25, y);
         c = mix(c, mix(uSkyH, vec3(1.0), 0.6) * 1.08, pStep(0.66, f) * 0.9);
         c = mix(c, mix(uSkyH, vec3(1.0), 0.85) * 1.12, pStep(0.74, f) * 0.7);
-        c = mix(c, INK, 0.85 * inkLine(f - 0.66, fwidth(f), 1.6) * smoothstep(0.03, 0.12, y));
+        c = mix(c, INK, 0.85 * inkLine(f - 0.66, fwidth(f), 1.6) * smoothstep(0.03, 0.12, y) * inkK);
     }
     float az = atan(rd.x, -rd.z);
     float h = 0.03 + 0.05 * fbm(vec2(az * 3.0, 1.0));
@@ -289,7 +303,7 @@ void main() {
         float fd = length(wp - uFocus.xyz) / uFocusR;
         col += vec3(1.0, 0.72, 0.38) * uFocus.w * 0.45 * pStep(0.6, exp(-fd * fd));
     }
-    col = mix(col, INK, ln * 0.9);
+    col = mix(col, INK, ln * 0.9 * (1.0 - paneMask(gl_FragCoord.xy / uWorldRes)));
     col += vec3(1.6, 1.05, 0.5) * edge * (1.0 + uGold);
     frag = vec4(max(inkHaze(col, t), 0.0), 1.0);
 }
@@ -299,7 +313,7 @@ void main() {
 inline const char* SKY_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
-void main() { frag = vec4(sky(rayDir(vUv)), 1.0); }
+void main() { frag = vec4(sky(rayDir(vUv), 1.0 - paneMask(vUv)), 1.0); }
 )";
 
 // ---- the foliage: cards (the far jungle's walls, the lianas), their outlines computed where they are, at the full
@@ -538,7 +552,7 @@ void main() {
         if (creases && k < 4 && tn < 1e4)
             cre = max(cre, smoothstep(0.75, 0.45, dot(normalAt(q, px), Nc)) * smoothstep(0.02, 0.0, abs(tn - t) / max(t, 0.5) - 0.02));
     }
-    col = mix(col, INK, max(sil, cre * 0.8 * (1.0 - smoothstep(20.0, 70.0, t))));
+    col = mix(col, INK, max(sil, cre * 0.8 * (1.0 - smoothstep(20.0, 70.0, t))) * (1.0 - paneMask(uv)));
     // the braziers' flames
     vec3 rd = rayDir(uv);
     if (uPrime > 0.01) {
