@@ -63,8 +63,10 @@ GLuint compile(const char* vs, const char* fs, const char* name, bool scene = fa
     const std::string common = std::string(shaders::COMMON_GLSL) + (scene ? shaders::SCENE_GLSL : "");
     std::string f(fs);
     f.insert(f.find('\n') + 1, common);
+    // (the shared code's derivatives, for its fragment shaders, mean nothing in a vertex shader, and GLSL ES refuses
+    // them there: a WebGL vertex shader with fwidth doesn't compile, and the whole universe went black)
     std::string v(vs);
-    v.insert(v.find('\n') + 1, common);
+    v.insert(v.find('\n') + 1, "#define fwidth(x) ((x) * 0.0)\n" + common);
     return ugl::program(v.c_str(), f.c_str(), name);
 }
 constexpr int SHADOW_SIZE = 3072;
