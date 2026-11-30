@@ -109,6 +109,77 @@ static GLuint stage(GLenum type, const char* src, const char* name) {
     return s;
 }
 
+void drawTexture(GLuint tex) {
+    static GLuint prog = 0;
+    if (!prog) {
+        prog = program(FULLSCREEN_VS, R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex;
+void main() { frag = texture(uTex, vUv); }
+)", "texture");
+    }
+    glUseProgram(prog);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glUniform1i(glGetUniformLocation(prog, "uTex"), 0);
+    drawFullscreen();
+}
+
+void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth) {
+    const GLboolean blendOn = glIsEnabled(GL_BLEND), depthOn = glIsEnabled(GL_DEPTH_TEST), cullOn = glIsEnabled(GL_CULL_FACE);
+    GLboolean mask = GL_TRUE;
+    glGetBooleanv(GL_DEPTH_WRITEMASK, &mask);
+    GLint func = GL_LESS, prog0 = 0, vao0 = 0, active0 = GL_TEXTURE0, tex0[2] = {0, 0};
+    glGetIntegerv(GL_DEPTH_FUNC, &func);
+    // (the caller's program, vertex array and textures on the units used here, given back)
+    glGetIntegerv(GL_CURRENT_PROGRAM, &prog0);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao0);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &active0);
+    for (int i = 0; i < 2; i++) {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0[i]);
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, low.fbo);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, low.w, low.h, depth ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    up.bind();
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glDepthMask(GL_TRUE);
+    if (depth) {
+        static GLuint prog = 0;
+        if (!prog) prog = program(FULLSCREEN_VS, UPSAMPLE_DEPTH_FS, "upsample with depth");
+        glUseProgram(prog);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, low.depthTex);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, low.tex);
+        glUniform1i(glGetUniformLocation(prog, "uColor"), 0);
+        glUniform1i(glGetUniformLocation(prog, "uDepth"), 1);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_ALWAYS);
+        drawFullscreen();
+        glDepthFunc(func);
+    } else {
+        glDisable(GL_DEPTH_TEST);
+        drawTexture(low.tex);
+        glClear(GL_DEPTH_BUFFER_BIT);
+    }
+    glDepthMask(mask);
+    if (blendOn) glEnable(GL_BLEND);
+    if (depthOn) glEnable(GL_DEPTH_TEST);
+    else glDisable(GL_DEPTH_TEST);
+    if (cullOn) glEnable(GL_CULL_FACE);
+    for (int i = 0; i < 2; i++) {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, (GLuint)tex0[i]);
+    }
+    glActiveTexture((GLenum)active0);
+    glUseProgram((GLuint)prog0);
+    glBindVertexArray((GLuint)vao0);
+}
+
 GLuint program(const char* vs, const char* fs, const char* name) {
     GLuint p = glCreateProgram();
     GLuint a = stage(GL_VERTEX_SHADER, vs, name), b = stage(GL_FRAGMENT_SHADER, fs, name);
@@ -154,12 +225,13 @@ void Target::create(int width, int height, GLenum internal, GLenum format, GLenu
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void Target::attachDepthTexture() {
+void Target::attachDepthTexture(GLenum internal) {
     if (depth) glDeleteRenderbuffers(1, &depth);
     depth = 0;
     if (!depthTex) glGenTextures(1, &depthTex);
     glBindTexture(GL_TEXTURE_2D, depthTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, w, h, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, GL_DEPTH_COMPONENT, internal == GL_DEPTH_COMPONENT32F ? GL_FLOAT : GL_UNSIGNED_INT,
+                 nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

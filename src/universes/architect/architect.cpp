@@ -372,14 +372,25 @@ bool ArchitectUniverse::init(int width, int height) {
 void ArchitectUniverse::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
+    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // multisampled target where the well and the pieces are drawn sharp
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
+    if (wW_ != width_ || wH_ != height_) {
+        lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+        upT_.create(width_, height_, samples_, GL_RGBA16F);
+    } else {
+        lowT_.destroy();
+        upT_.destroy();
+    }
     const layout::Camera ref = layout::camera(width_, height_);
     bvp_ = ref.vp;
     beye_ = ref.eye;
     updateCamera();
 
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
-    aoW_ = std::max(1, width_ / 2);
-    aoH_ = std::max(1, height_ / 2);
+    aoW_ = std::max(1, wW_ / 2); // (the occlusion at half the world's resolution)
+    aoH_ = std::max(1, wH_ / 2);
     for (auto& t : aoT_) t.create(aoW_, aoH_, GL_R8, GL_RED, GL_UNSIGNED_BYTE, false);
     if (msFbo_) {
         glDeleteFramebuffers(1, &msFbo_);
@@ -390,9 +401,9 @@ void ArchitectUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA16F, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA16F, wW_, wH_);
     glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
@@ -1421,6 +1432,7 @@ void ArchitectUniverse::drawInstances(GLuint prog, bool shadowPass) {
 }
 
 void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     // REFALL_GPUTIME: the GPU time of a frame, printed every 120 frames
     static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;
@@ -1659,7 +1671,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         set3f(p, "uAmbSky", ambSky);
         set3f(p, "uAmbGround", ambGround);
         set3f(p, "uEye", eye_);
-        ugl::set2f(p, "uInvRes", 1.f / width_, 1.f / height_);
+        ugl::set2f(p, "uInvRes", 1.f / wW_, 1.f / wH_); // (the world's programs: its resolution)
         set1f(p, "uFogDist", fogDist);
         set1f(p, "uNight", night_);
         set1f(p, "uSea", V.sea ? 1.f : 0.f);
@@ -1745,7 +1757,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The world (multisampled): the sky and the ground, the solids, the glows.
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
-    glViewport(0, 0, width_, height_);
+    glViewport(0, 0, wW_, wH_);
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClearDepth(1.0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -1815,6 +1827,8 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glDisable(GL_BLEND);
     }
 
+    const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
+    if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_);
     // ---- The well, through the layout's camera.
     buildBoard(game);
     if (!bare_) {
@@ -1854,7 +1868,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
 
     // ---- Resolve, then the frame.
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, low ? upT_.fbo : msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
     glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);

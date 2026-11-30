@@ -43,6 +43,10 @@ public:
     // A new song in the same universe: the universe performs its own change.
     void setSong(const SongLook& look, float seconds);
     int universe() const;              // the universe shown (the incoming one during a change)
+    // Whether the universe shown draws its world at a share of the resolution (Universe::scalableWorld), and that
+    // share, for the universes on screen
+    bool scalableWorld() const;
+    void setWorldScale(float s) { each([s](Universe& u) { u.setWorldScale(s); }); }
     int variant() const;               // its variant
     std::string label() const;         // "VECTOR · P3 AMBER"
     bool changing() const { return state_ != IDLE; }

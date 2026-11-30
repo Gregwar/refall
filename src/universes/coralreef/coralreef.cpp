@@ -377,8 +377,8 @@ void CoralReefUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
-    lowH_ = std::max(180, std::min(720, (int)(height_ * 0.7f)));
-    const int wh = std::max(180, std::min(1440, height_));
+    lowH_ = std::max(180, std::min(720, (int)(worldLines(height_) * 0.7f)));
+    const int wh = std::max(180, std::min(1440, worldLines(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * aspect_));
     msT_.create(ww, wh, 4);
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -1446,6 +1446,7 @@ void CoralReefUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);

@@ -245,17 +245,23 @@ bool BiomeUniverse::init(int width, int height) {
 void BiomeUniverse::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
-    c_.width = width_;
-    c_.height = height_;
+    // the world at its share of the resolution (worldScale): its buffers (and c_'s size, its passes') that big, upscaled
+    // under the pieces, drawn at the full resolution
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
+    c_.width = wW_;
+    c_.height = wH_;
     const float aspect = (float)width_ / height_;
     const layout::Camera cam = layout::camera(width_, height_);
     const float hh = cam.dist * std::tan(cam.fovDeg * 0.5f * PI / 180.f), hw = hh * aspect;
     c_.viewH = v2(hw, hh);
     c_.viewC = v2(cam.target.x, cam.target.y);
     c_.camDist = cam.dist;
-    c_.px = 2.f * hh / height_;
+    pxFull_ = 2.f * hh / height_;
+    pxWorld_ = 2.f * hh / wH_;
+    c_.px = pxFull_;
     c_.sceneT.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    c_.bgT.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    c_.bgT.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     // the world's multisampled target
     if (c_.msFbo) {
         glDeleteFramebuffers(1, &c_.msFbo);
@@ -266,9 +272,9 @@ void BiomeUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA16F, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA16F, wW_, wH_);
     glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, c_.msFbo);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
@@ -539,6 +545,7 @@ void BiomeUniverse::drawPane() {
 }
 
 void BiomeUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const float dt = f.dt;
     {
@@ -583,7 +590,8 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The world, the rain, the well's pane, what flies over it.
     glBindFramebuffer(GL_FRAMEBUFFER, c_.msFbo);
-    glViewport(0, 0, width_, height_);
+    glViewport(0, 0, wW_, wH_);
+    c_.px = pxWorld_;
     glClear(GL_DEPTH_BUFFER_BIT);
     glActiveTexture(GL_TEXTURE5);
     glBindTexture(GL_TEXTURE_2D, c_.shadowTex);
@@ -597,13 +605,14 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
     w_->drawAfterPane();
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
-    // ---- Resolved, and a copy of it: what the stack's glass shows behind it.
+    // ---- Resolved (what the stack's glass shows behind it), then upscaled to the full resolution under the pieces.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, c_.msFbo);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, c_.sceneT.fbo);
-    glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, c_.sceneT.fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, c_.bgT.fbo);
-    glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, c_.bgT.fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, c_.sceneT.fbo);
+    glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    c_.px = pxFull_;
     c_.sceneT.bind();
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

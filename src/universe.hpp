@@ -244,12 +244,25 @@ public:
     virtual int variant() const { return 0; }
     // Testing: force the next slow-motion / quad animation (index in its pool, -1 = random).
     virtual void forceFx(int slow, int quadClear) { (void)slow; (void)quadClear; }
+    // A world drawn at a share of the resolution (scalableWorld() true): its background in buffers of
+    // worldScale() of the frame's size, upscaled, the pieces, the well, the previews and the HUD drawn over it at the
+    // full resolution, sharp. The web's adaptive resolution lowers it (to 0.35) where frames come late, instead of the
+    // whole page's; REFALL_WORLD_SCALE=x sets it natively (testing). A universe reads it in render() and resizes its
+    // world's buffers when it changed.
+    virtual bool scalableWorld() const { return false; }
+    void setWorldScale(float s) { worldScale_ = std::clamp(s, 0.2f, 1.f); }
+    float worldScale() const { return worldScale_; }
     // The host, before setSong: the lines this universe's scene takes from now on (sceneLinesFor). A new target
     // (the next song in the same universe) applies from the lines played so far: what grew stays where it is.
     void setSceneLines(float lines) { pendingScene_ = std::max(1.f, lines); }
 
 protected:
     int width_ = 1, height_ = 1;
+    float worldScale_ = 1.f, worldAt_ = 1.f; // (see scalableWorld; worldAt_: the share the world's buffers were made at)
+    // A world's height in pixels at its share of the resolution (resize(), recording that share), and whether render()
+    // must remake its buffers (the share changed since)
+    int worldLines(int lines) { worldAt_ = worldScale_; return std::max(1, (int)std::lround(lines * worldScale_)); }
+    bool worldRescaled() const { return worldScale_ != worldAt_; }
     // The lines cleared since this universe came in, for the universes that grow with the play: one coming in
     // mid-game starts small and grows with the lines played in it; a new game starts it again from nothing.
     // (Test hook: REFALL_LINES_HERE=N holds it at N whatever the game does: exact stills of a stage.)

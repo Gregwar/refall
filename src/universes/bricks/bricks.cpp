@@ -278,6 +278,18 @@ bool BricksUniverse::init(int width, int height) {
 void BricksUniverse::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
+    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // multisampled target where the well and the pieces are drawn sharp
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
+    if (wW_ != width_ || wH_ != height_) {
+        lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+        lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (the world's depth, upscaled too)
+        upT_.create(width_, height_, 4, GL_RGBA16F);
+    } else {
+        lowT_.destroy();
+        upT_.destroy();
+    }
     const layout::Camera ref = layout::camera(width_, height_);
     const float aspect = (float)width_ / height_;
     const float half = ref.fovDeg * 0.5f * PI / 180.f;
@@ -314,9 +326,9 @@ void BricksUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA16F, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA16F, wW_, wH_);
     glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
@@ -1384,11 +1396,18 @@ void BricksUniverse::drawSolids(const mat4& vp, bool shadow) {
     glUseProgram(prog);
     setMat(prog, "uVP", vp);
     // the previews are left out of the shadow map
-    auto draw = [&](std::vector<Inst>& v, GLuint vao, GLuint vbo, int verts, int stud, size_t p0, size_t p1) {
+    auto draw = [&](std::vector<Inst>& v, GLuint vao, GLuint vbo, int verts, int stud, size_t p0, size_t p1, size_t board) {
         if (v.empty()) return;
         set1i(prog, "uStud", stud);
         glBindVertexArray(vao);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        if (!shadow && solidsPart_) { // (one part: the board's instances, or the models')
+            const size_t a = solidsPart_ == 2 ? 0 : std::min(board, v.size()), b = solidsPart_ == 2 ? std::min(board, v.size()) : v.size();
+            if (b <= a) return;
+            glBufferData(GL_ARRAY_BUFFER, (b - a) * sizeof(Inst), v.data() + a, GL_STREAM_DRAW);
+            glDrawArraysInstanced(GL_TRIANGLES, 0, verts, (GLsizei)(b - a));
+            return;
+        }
         if (!shadow) glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(Inst), v.data(), GL_STREAM_DRAW);
         else {
             std::vector<Inst> w;
@@ -1401,11 +1420,12 @@ void BricksUniverse::drawSolids(const mat4& vp, bool shadow) {
         }
         glDrawArraysInstanced(GL_TRIANGLES, 0, verts, (GLsizei)v.size());
     };
-    draw(boxes_, boxVao_, instVbo_, 36, 0, previewStart_[0], previewEnd_[0]);
-    draw(studs_, studVao_, studInstVbo_, studVerts_, 1, previewStart_[1], previewEnd_[1]);
+    draw(boxes_, boxVao_, instVbo_, 36, 0, previewStart_[0], previewEnd_[0], boardEnd_[0]);
+    draw(studs_, studVao_, studInstVbo_, studVerts_, 1, previewStart_[1], previewEnd_[1], boardEnd_[1]);
 }
 
 void BricksUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1503,6 +1523,8 @@ void BricksUniverse::render(const Frame& f, GLuint fbo) {
     boxes_.clear();
     studs_.clear();
     buildBoard(game);
+    boardEnd_[0] = boxes_.size(); // (the board's instances first, the models' after)
+    boardEnd_[1] = studs_.size();
     buildModels();
 
     // ---- Light: a soft key from the upper left (an evening light from the right in slow motion).
@@ -1548,7 +1570,7 @@ void BricksUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The studio, then the solids (multisampled).
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
-    glViewport(0, 0, width_, height_);
+    glViewport(0, 0, wW_, wH_);
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     const float seedU = (float)(seed_ % 1000) * 0.137f;
@@ -1619,7 +1641,16 @@ void BricksUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBrick_, "uSpec", 1.f);
     set1f(progBrick_, "uWarm", 0.35f);
     set1f(progBrick_, "uShadowK", 0.9f);
+    const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
+    if (low) {
+        solidsPart_ = 1; // the models at the world's resolution
+        drawSolids(vp_, false);
+        glUseProgram(progBrick_);
+        ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_, true);
+        solidsPart_ = 2; // the board over them, at the full resolution
+    }
     drawSolids(vp_, false);
+    solidsPart_ = 0;
     glDisable(GL_CULL_FACE);
 
     if (!flat_.empty()) {
@@ -1638,7 +1669,7 @@ void BricksUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
 
     // ---- Resolve, then the frame.
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, low ? upT_.fbo : msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
     glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);

@@ -13,6 +13,8 @@ namespace ugl {
 // A fullscreen triangle: vertex shader with `out vec2 vUv` (0..1), drawn by drawFullscreen().
 extern const char* FULLSCREEN_VS;
 void drawFullscreen();
+// A texture over the whole viewport, filtered (e.g. a world drawn at a share of the resolution, upscaled)
+void drawTexture(GLuint tex);
 
 // Compiles and links a program; errors go to stderr, prefixed by `name`.
 GLuint program(const char* vs, const char* fs, const char* name);
@@ -41,7 +43,7 @@ struct Target {
     void create(int width, int height, GLenum internal = GL_RGBA8, GLenum format = GL_RGBA,
                 GLenum type = GL_UNSIGNED_BYTE, bool withDepth = false, GLenum filter = GL_LINEAR);
     // a depth texture (32-bit float, nearest) attached in place of the renderbuffer, to be sampled later
-    void attachDepthTexture();
+    void attachDepthTexture(GLenum internal = GL_DEPTH_COMPONENT32F);
     void destroy();
     void bind() const; // binds the framebuffer and sets the viewport
 };
@@ -56,6 +58,13 @@ struct MsTarget {
     void bind() const;
     void resolve(const Target& dst, bool withDepth = false) const; // the color (and the depth) averaged into dst
 };
+// A world drawn at a share of the resolution (Universe::scalableWorld) under what stays sharp (the well, the pieces):
+// its multisampled framebuffer `msFbo` (w x h) resolved into `low`, upscaled into `up` (the full resolution,
+// multisampled), left bound with its depth cleared (the blending, the depth test and its writes as they were). With
+// `depth` (low has a depth texture of msFbo's depth format, attachDepthTexture): the world's depth upscaled too,
+// so what is drawn after it hides behind what stands in front.
+void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth = false);
+
 
 // Reduced resolution under full resolution: draws a low-resolution layer (uColor, filtered) with its depth (uDepth,
 // a depth texture, taken at the nearest texel) into the current target, so that meshes drawn after are depth tested

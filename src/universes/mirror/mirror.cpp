@@ -233,9 +233,13 @@ void MirrorUniverse::resize(int width, int height) {
     vp_ = cam.vp;
     eye_ = cam.eye;
     tanH_ = std::tan(cam.fovDeg * 0.5f * PI / 180.f);
+    // the room and its reflections at the world's share of the resolution (worldScale); the glass cubes over it at the
+    // full resolution
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     roomT_.destroy();
     sceneT_.destroy();
-    roomT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    roomT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -243,8 +247,8 @@ void MirrorUniverse::resize(int width, int height) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glGenerateMipmap(GL_TEXTURE_2D);
     // the reflections' atlas: six tiles (3 x 2), each a mirror's footprint at twice the screen's resolution
-    tileW_ = 2 * std::max(8, (int)std::ceil(width_ * 0.2f));
-    tileH_ = 2 * std::max(8, (int)std::ceil(height_ * 0.4f));
+    tileW_ = 2 * std::max(8, (int)std::ceil(wW_ * 0.2f));
+    tileH_ = 2 * std::max(8, (int)std::ceil(wH_ * 0.4f));
     atlas_.destroy();
     atlas_.create(3 * tileW_, 2 * tileH_, GL_R11F_G11F_B10F, GL_RGB, GL_FLOAT, true);
     if (msFbo_) {
@@ -668,6 +672,7 @@ void MirrorUniverse::drawCubes(const std::vector<Inst>& v) {
 }
 
 void MirrorUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -945,7 +950,7 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The room (with the mirrors and the panel), full resolution.
     roomT_.bind();
-    roomUniforms(mirCount, vec2{(float)width_, (float)height_});
+    roomUniforms(mirCount, vec2{(float)wW_, (float)wH_});
     set1i(progRoom_, "uReflect", 0);
     ugl::drawFullscreen();
 

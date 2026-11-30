@@ -231,7 +231,7 @@ void TidePoolUniverse::resize(int width, int height) {
     focus_ = V(x0 - std::max(1.2f, (x0 - x1) * 0.5f), viewC_.y + 0.5f);
     // the world at the full resolution up to 1080 lines (every edge is antialiased in its shader; at 1440 lines the
     // rock pool's stages cost 2.7 times what they did at 810)
-    const int wh = std::max(180, std::min(1080, height_));
+    const int wh = std::max(180, std::min(1080, worldLines(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -670,6 +670,7 @@ void TidePoolUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;

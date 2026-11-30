@@ -278,6 +278,18 @@ bool PlanksUniverse::init(int width, int height) {
 void PlanksUniverse::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
+    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // multisampled target where the well and the pieces are drawn sharp
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
+    if (wW_ != width_ || wH_ != height_) {
+        lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+        lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (the world's depth, upscaled too)
+        upT_.create(width_, height_, samples_, GL_RGBA16F);
+    } else {
+        lowT_.destroy();
+        upT_.destroy();
+    }
     const layout::Camera ref = layout::camera(width_, height_);
     const float aspect = (float)width_ / height_;
     const float half = ref.fovDeg * 0.5f * PI / 180.f;
@@ -291,7 +303,7 @@ void PlanksUniverse::resize(int width, int height) {
     invVp_ = inverse(vp_);
 
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
-    for (auto& t : aoT_) t.create(width_, height_, GL_R8, GL_RED, GL_UNSIGNED_BYTE, false);
+    for (auto& t : aoT_) t.create(wW_, wH_, GL_R8, GL_RED, GL_UNSIGNED_BYTE, false); // (the occlusion at the world's resolution)
     if (msFbo_) {
         glDeleteFramebuffers(1, &msFbo_);
         glDeleteRenderbuffers(1, &msColor_);
@@ -301,9 +313,9 @@ void PlanksUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA16F, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA16F, wW_, wH_);
     glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
@@ -321,7 +333,7 @@ void PlanksUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &preDepth_);
     auto tex = [&](GLuint t, GLenum internal, GLenum type) {
         glBindTexture(GL_TEXTURE_2D, t);
-        glTexImage2D(GL_TEXTURE_2D, 0, internal, width_, height_, 0, GL_RGBA, type, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, 0, internal, wW_, wH_, 0, GL_RGBA, type, nullptr);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -330,7 +342,7 @@ void PlanksUniverse::resize(int width, int height) {
     tex(prePos_, GL_RGBA32F, GL_FLOAT);
     tex(preNrm_, GL_RGBA16F, GL_HALF_FLOAT);
     glBindRenderbuffer(GL_RENDERBUFFER, preDepth_);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, preFbo_);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, prePos_, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, preNrm_, 0);
@@ -1043,7 +1055,7 @@ void PlanksUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void PlanksUniverse::drawPlanks(GLuint prog, bool shadow) {
+void PlanksUniverse::drawPlanks(GLuint prog, bool shadow, size_t from, size_t to) {
     if (inst_.empty()) return;
     glUseProgram(prog);
     glBindVertexArray(boxVao_);
@@ -1062,10 +1074,23 @@ void PlanksUniverse::drawPlanks(GLuint prog, bool shadow) {
         }
         return;
     }
-    glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)inst_.size());
+    if (to > inst_.size()) to = inst_.size();
+    if (from >= to) return;
+    if (from == 0) {
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)to);
+        return;
+    }
+    // (a part from an instance on: the attributes rebound at that offset)
+    glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
+    for (int i = 0; i < 5; i++)
+        glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(Inst), (void*)(from * sizeof(Inst) + sizeof(float) * 4 * i));
+    glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)(to - from));
+    for (int i = 0; i < 5; i++)
+        glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(Inst), (void*)(sizeof(float) * 4 * i));
 }
 
 void PlanksUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1191,6 +1216,7 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
     // ---- Geometry.
     inst_.clear();
     buildVillage();
+    villageEnd_ = inst_.size(); // (the village's instances first, the board's after)
     buildBoard(game);
 
     // ---- Light: a soft key from the variant's side (an evening light from the right in slow motion).
@@ -1273,7 +1299,7 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The prepass and the ambient occlusion.
     glBindFramebuffer(GL_FRAMEBUFFER, preFbo_);
-    glViewport(0, 0, width_, height_);
+    glViewport(0, 0, wW_, wH_);
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
@@ -1312,14 +1338,14 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, prePos_);
         set1i(progBlur_, "uPos", 1);
-        ugl::set2f(progBlur_, "uDir", pass == 0 ? 1.f / width_ : 0.f, pass == 0 ? 0.f : 1.f / height_);
+        ugl::set2f(progBlur_, "uDir", pass == 0 ? 1.f / wW_ : 0.f, pass == 0 ? 0.f : 1.f / wH_);
         ugl::drawFullscreen();
     }
     // (the result is in aoT_[0])
 
     // ---- The studio, then the planks (multisampled).
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
-    glViewport(0, 0, width_, height_);
+    glViewport(0, 0, wW_, wH_);
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glDisable(GL_DEPTH_TEST);
@@ -1358,7 +1384,14 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progPlank_, "uSheen", V.sheen);
     set1f(progPlank_, "uClipZ", BOARD_Z);
     set1f(progPlank_, "uClipY", -10.f);
-    drawPlanks(progPlank_, false);
+    const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
+    set1f(progPlank_, "uAoK", 1.f);
+    if (low) {
+        drawPlanks(progPlank_, false, 0, villageEnd_); // the village at the world's resolution
+        ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_, true);
+        set1f(progPlank_, "uAoK", (float)wH_ / height_);
+        drawPlanks(progPlank_, false, villageEnd_, inst_.size()); // the board over it, at the full resolution
+    } else drawPlanks(progPlank_, false);
 
     if (!flat_.empty()) {
         glEnable(GL_BLEND);
@@ -1376,7 +1409,7 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
 
     // ---- Resolve, then the frame.
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, low ? upT_.fbo : msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
     glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);

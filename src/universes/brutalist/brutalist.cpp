@@ -307,6 +307,18 @@ bool BrutalistUniverse::init(int width, int height) {
 void BrutalistUniverse::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
+    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // multisampled target where the well and the pieces are drawn sharp
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
+    if (wW_ != width_ || wH_ != height_) {
+        lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+        lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (the world's depth, upscaled too)
+        upT_.create(width_, height_, 2, GL_RGBA16F);
+    } else {
+        lowT_.destroy();
+        upT_.destroy();
+    }
     const layout::Camera ref = layout::camera(width_, height_);
     const float aspect = (float)width_ / height_;
     const float half = ref.fovDeg * 0.5f * PI / 180.f;
@@ -331,9 +343,9 @@ void BrutalistUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 2, GL_RGBA16F, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 2, GL_RGBA16F, wW_, wH_);
     glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 2, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 2, GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
@@ -782,6 +794,7 @@ void BrutalistUniverse::drawBoxes(GLuint vao, GLuint vbo, const std::vector<Box>
 }
 
 void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1208,7 +1221,7 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The scene (multisampled).
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
-    glViewport(0, 0, width_, height_);
+    glViewport(0, 0, wW_, wH_);
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClearDepth(1.0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -1236,6 +1249,8 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBox_, "uStackA", 0.f);
     drawBoxes(staticVao_, staticVbo_, nullptr, bare_ ? worldCount_ : staticCount_, false);
     drawBoxes(boxVao_, boxVbo_, nullptr, boxes_.size(), false);
+    const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
+    if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_, true);
     // the stack (the scene's alpha is the stack's, for the halo and the bridge)
     set1f(progBox_, "uStackA", 1.f);
     drawBoxes(cellVao_, cellVbo_, nullptr, cells_.size(), false);
@@ -1292,7 +1307,7 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_BLEND);
 
     // ---- Resolve, the glow, the frame.
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, low ? upT_.fbo : msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
     glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     bloomA_.bind();

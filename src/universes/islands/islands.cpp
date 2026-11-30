@@ -406,13 +406,24 @@ void IslandsUniverse::resize(int width, int height) {
     bvp_ = ref.vp;
     beye_ = ref.eye;
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
-    // the seabed's target, full resolution (the sea's bands' borders are crisp, antialiased curves: at half
+    // the world at its share of the resolution (worldScale): drawn there, then upscaled into a full resolution
+    // multisampled target where the well and the pieces are drawn sharp
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
+    if (wW_ != width_ || wH_ != height_) {
+        lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+        upT_.create(width_, height_, samples_, GL_RGBA16F);
+    } else {
+        lowT_.destroy();
+        upT_.destroy();
+    }
+    // the seabed's target, the world's resolution (the sea's bands' borders are crisp, antialiased curves: at half
     // resolution a steep shelf, many meters of depth across a texel, came out stair stepped), and its depth buffer
-    seabedT_.create(width_, height_, GL_RGBA32F, GL_RGBA, GL_FLOAT, false);
+    seabedT_.create(wW_, wH_, GL_RGBA32F, GL_RGBA, GL_FLOAT, false);
     if (seabedDepth_) glDeleteRenderbuffers(1, &seabedDepth_);
     glGenRenderbuffers(1, &seabedDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, seabedDepth_);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, seabedT_.fbo);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, seabedDepth_);
     if (msFbo_) {
@@ -424,9 +435,9 @@ void IslandsUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA16F, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA16F, wW_, wH_);
     glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
@@ -441,6 +452,8 @@ IslandsUniverse::~IslandsUniverse() {
     for (unsigned b : vbos) glDeleteBuffers(1, &b);
     sceneT_.destroy();
     seabedT_.destroy();
+    lowT_.destroy();
+    upT_.destroy();
     if (seabedDepth_) glDeleteRenderbuffers(1, &seabedDepth_);
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
     if (msColor_) glDeleteRenderbuffers(1, &msColor_);
@@ -2165,6 +2178,7 @@ void IslandsUniverse::drawObjects(GLuint prog) {
 }
 
 void IslandsUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;
     static GLuint gpuQ = 0;
@@ -2533,7 +2547,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     drawTerrain(progTerrain_, 1);
     // ---- The main pass (multisampled): the sky, the islands, their content, the sea, the clouds, the glows.
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
-    glViewport(0, 0, width_, height_);
+    glViewport(0, 0, wW_, wH_);
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClearDepth(1.0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -2563,7 +2577,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, seabedT_.tex);
     set1i(progWater_, "uSeabed", 0);
-    ugl::set2f(progWater_, "uInvRes", 1.f / width_, 1.f / height_);
+    ugl::set2f(progWater_, "uInvRes", 1.f / wW_, 1.f / wH_);
     set3f(progWater_, "uShallow", lin(V.shallow));
     set3f(progWater_, "uDeep", lin(V.deep));
     set3f(progWater_, "uFoam", lin(V.sandWet));
@@ -2652,7 +2666,17 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
         glDisable(GL_BLEND);
     }
 
-    // ---- The well, through the layout's camera.
+    // ---- The well, through the layout's camera (a world at a share of the resolution upscaled under it first).
+    const bool low = wW_ != width_ || wH_ != height_;
+    if (low) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, lowT_.fbo);
+        glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        upT_.bind();
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        ugl::drawTexture(lowT_.tex);
+    }
     buildBoard(game);
     if (!bare_) {
         glClear(GL_DEPTH_BUFFER_BIT);
@@ -2676,7 +2700,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
 
     // ---- Resolve, then the frame.
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, low ? upT_.fbo : msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
     glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);

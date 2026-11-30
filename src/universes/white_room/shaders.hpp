@@ -291,9 +291,9 @@ in vec2 vUv;
 out vec4 frag;
 uniform sampler2D uRoom, uRoomZ;
 void main() {
-    ivec2 p = ivec2(gl_FragCoord.xy);
-    frag = texelFetch(uRoom, p, 0);
-    gl_FragDepth = texelFetch(uRoomZ, p, 0).r;
+    // (the room may be at a share of the resolution: its color filtered, its depth the nearest texel's)
+    frag = texture(uRoom, vUv);
+    gl_FragDepth = texelFetch(uRoomZ, ivec2(vUv * vec2(textureSize(uRoomZ, 0))), 0).r;
 }
 )";
 

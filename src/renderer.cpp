@@ -281,6 +281,10 @@ void Renderer::setSong(const SongLook& look, float seconds) {
 }
 
 int Renderer::universe() const { return next_.u ? next_.index : cur_.index; }
+bool Renderer::scalableWorld() const {
+    const Slot& s = next_.u ? next_ : cur_;
+    return s.u && s.u->scalableWorld();
+}
 int Renderer::variant() const {
     const Slot& s = next_.u ? next_ : cur_;
     return s.u ? s.u->variant() : 0;

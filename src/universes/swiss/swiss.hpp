@@ -19,6 +19,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void levelUp() override {}
     void render(const Frame& f, GLuint fbo) override;
+    bool scalableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -85,6 +86,8 @@ private:
 
     // ---- GL.
     GLuint progShape_ = 0, progLand_ = 0;
+    ugl::Target landT_;   // the landscape at the world's share of the resolution (none at the full one)
+    int wW_ = 1, wH_ = 1;
     GLuint quadVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{22, 12.4f};

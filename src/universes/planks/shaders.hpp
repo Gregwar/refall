@@ -185,6 +185,7 @@ flat in vec4 vQuat, vE;
 flat in float vSeed, vMat, vTintK;
 out vec4 frag;
 uniform sampler2D uAO;
+uniform float uAoK; // the occlusion's pixels per this target's (a world at a share of the resolution under a sharp well)
 uniform vec3 uAmbTop, uAmbBot, uFillDir, uFillCol;
 uniform vec3 uEarly, uLate;      // the natural wood: earlywood, latewood (linear)
 uniform float uShadowK, uSheen, uClipZ, uClipY;
@@ -240,7 +241,7 @@ void main() {
     // ---- light
     vec3 Ld = normalize(uLightDir);
     float sh = mix(1.0, shadowAt(vWorld + N * 0.012, 12), uShadowK);
-    float ao = texelFetch(uAO, ivec2(gl_FragCoord.xy), 0).r;
+    float ao = texelFetch(uAO, ivec2(gl_FragCoord.xy * uAoK), 0).r;
     float ndl = dot(N, Ld);
     float wrap = max((ndl + 0.15) / 1.15, 0.0);
     vec3 amb = mix(uAmbBot, uAmbTop, N.y * 0.5 + 0.5);

@@ -362,10 +362,12 @@ void OrbitalUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
-    // the planet at a reduced resolution
-    skyT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_NEAREST);
-    resolveT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    const int qw = std::max(16, width_ / 4), qh = std::max(16, height_ / 4);
+    // the world at its share of the resolution (worldScale), composed at the full resolution under the pieces
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
+    skyT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_NEAREST);
+    resolveT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    const int qw = std::max(16, wW_ / 4), qh = std::max(16, wH_ / 4);
     bloomA_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     bloomB_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     bloomC_.create(std::max(8, qw / 4), std::max(8, qh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -383,9 +385,9 @@ void OrbitalUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, msSamples_, GL_RGBA16F, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, msSamples_, GL_RGBA16F, wW_, wH_);
     glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, msSamples_, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, msSamples_, GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
@@ -947,6 +949,7 @@ void OrbitalUniverse::drawParts(GLuint progBox, GLuint progParam, bool shadow) {
 }
 
 void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1414,7 +1417,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
 
     // =========================================================== the station (full resolution, multisampled)
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
-    glViewport(0, 0, width_, height_);
+    glViewport(0, 0, wW_, wH_);
     glClearDepth(1.0);
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
@@ -1436,7 +1439,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progBg_, "uCamR", camR_);
     set3f(progBg_, "uCamU", camU_);
     set2f(progBg_, "uTan", tanH_ * aspect_, tanH_);
-    set2f(progBg_, "uRes", (float)width_, (float)height_);
+    set2f(progBg_, "uRes", (float)wW_, (float)wH_);
     set1f(progBg_, "uTwinkle", 0.2f + 0.15f * wm_ + 0.2f * wp_);
     set1f(progBg_, "uTime", time_);
     set1f(progBg_, "uStars", pal_.stars * (1.f + 0.6f * slow_));
@@ -1513,7 +1516,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolveT_.fbo);
-    glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
     // ---- The bloom (a quarter and a sixteenth of the resolution).
     bloomA_.bind();

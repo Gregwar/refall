@@ -22,6 +22,8 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override;
     void render(const Frame& f, GLuint fbo) override;
+    bool scalableWorld() const override { return true; }
+    int wW_ = 1, wH_ = 1; // the room's target (the world's share of the resolution)
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }

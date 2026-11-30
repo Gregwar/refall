@@ -234,6 +234,11 @@ void SwissUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     unitPx_ = height_ / (2.f * hh);
+    // the landscape at the world's share of the resolution (worldScale), upscaled under the paper and the game
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
+    if (wW_ != width_ || wH_ != height_) landT_.create(wW_, wH_);
+    else landT_.destroy();
     composeScene();
 }
 
@@ -241,6 +246,7 @@ SwissUniverse::~SwissUniverse() {
     for (GLuint p : {progShape_, progLand_}) glDeleteProgram(p);
     glDeleteVertexArrays(1, &shapeVao_);
     for (GLuint b : {quadVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
+    landT_.destroy();
 }
 
 // =====================================================================================================
@@ -427,8 +433,8 @@ void SwissUniverse::drawLandscape() {
     const float side = (seed_ >> 7) & 1 ? 1.f : -1.f;
     const GLuint p = progLand_;
     glUseProgram(p);
-    set2f(p, "uRes", (float)width_, (float)height_);
-    glUniform3f(ugl::U(p, "uView"), viewC_.x, viewC_.y, unitPx_);
+    set2f(p, "uRes", (float)wW_, (float)wH_);
+    glUniform3f(ugl::U(p, "uView"), viewC_.x, viewC_.y, unitPx_ * wH_ / height_);
     set1f(p, "uTime", sceneT_);
     glUniform1fv(ugl::U(p, "uOff"), 7, layerOff_);
     glUniform1fv(ugl::U(p, "uSink"), 7, sink_);
@@ -975,6 +981,7 @@ void SwissUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void SwissUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1062,13 +1069,21 @@ void SwissUniverse::render(const Frame& f, GLuint fbo) {
     for (Wipe& w : wipes_) w.t += dt;
     wipes_.erase(std::remove_if(wipes_.begin(), wipes_.end(), [](const Wipe& w) { return w.t > w.delay + WIPE_S; }), wipes_.end());
 
-    // ---- The landscape.
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glViewport(0, 0, width_, height_);
+    // ---- The landscape (at the world's share of the resolution: drawn there, then upscaled).
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
+    if (landT_.fbo) landT_.bind();
+    else {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, width_, height_);
+    }
     drawLandscape();
+    if (landT_.fbo) {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, width_, height_);
+        ugl::drawTexture(landT_.tex);
+    }
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 

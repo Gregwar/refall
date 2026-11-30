@@ -285,6 +285,9 @@ void WhiteRoomUniverse::resize(int width, int height) {
     vp_ = cam_.vp;
     const float hh = cam_.dist * std::tan(cam_.fovDeg * 0.5f * PI / 180.f);
     px_ = 2.f * hh / height_;
+    // the room at the world's share of the resolution (worldScale), copied under the cubes at the full one
+    wH_ = worldLines(height_);
+    wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     createTargets();
 }
 
@@ -316,13 +319,15 @@ void WhiteRoomUniverse::createTargets() {
     auto tex = [&](GLuint& t, GLenum internal, GLenum format, GLenum type) {
         glGenTextures(1, &t);
         glBindTexture(GL_TEXTURE_2D, t);
-        glTexImage2D(GL_TEXTURE_2D, 0, internal, width_, height_, 0, format, type, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, 0, internal, wW_, wH_, 0, format, type, nullptr);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     };
     tex(roomTex_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); // (upscaled, when at the world's share)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     tex(roomZTex_, GL_R32F, GL_RED, GL_FLOAT);
     glGenFramebuffers(1, &roomFbo_);
     glBindFramebuffer(GL_FRAMEBUFFER, roomFbo_);
@@ -1181,6 +1186,7 @@ void WhiteRoomUniverse::renderShadowMaps(int count, const vec3& lo, const vec3& 
 }
 
 void WhiteRoomUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1290,7 +1296,7 @@ void WhiteRoomUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The room (its color and its depth), shaded once per pixel.
     glBindFramebuffer(GL_FRAMEBUFFER, roomFbo_);
-    glViewport(0, 0, width_, height_);
+    glViewport(0, 0, wW_, wH_);
     glDisable(GL_BLEND);
     shadowK_ = shadowK;
     {
@@ -1318,6 +1324,7 @@ void WhiteRoomUniverse::render(const Frame& f, GLuint fbo) {
     }
     // ... copied into the multisampled scene
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
+    glViewport(0, 0, width_, height_);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
     glDepthFunc(GL_ALWAYS);

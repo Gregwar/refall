@@ -21,6 +21,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
+    bool scalableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -108,7 +109,7 @@ private:
            progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0, progBush_ = 0, progBushShadow_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0,
            textVbo_ = 0;
-    ugl::Target worldT_, volT_, sceneT_;
+    ugl::Target worldT_, volT_, sceneT_, lowT_; // (lowT_: the scene at the world's share of the resolution)
     GLuint worldDepth_ = 0, auxTex_ = 0;
 
     // ---- The world as meshes (world.hpp): built per variant, drawn instanced, 4x multisampled at the full
@@ -128,6 +129,7 @@ private:
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0, shadowTex_ = 0, cornerTex_ = 0;
     int msW_ = 1, msH_ = 1, samples_ = 4;
     mat4 vp3_, lightVp_;
+    bool lite_ = false;        // the light version (a modest GPU, see render)
     void buildScene(int kind);
     void drawMeshes(GLuint prog);
 

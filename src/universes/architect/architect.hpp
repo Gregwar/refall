@@ -22,6 +22,7 @@ public:
     void levelUp() override {}
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
+    bool scalableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -133,6 +134,9 @@ private:
     GLuint blockVao_ = 0, blockVbo_ = 0;
     GLuint glowVao_ = 0, glowQuad_ = 0, glowVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
+    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
+    int wW_ = 1, wH_ = 1;
     GLuint shadowFbo_ = 0, shadowTex_ = 0;
     GLuint preFbo_ = 0, prePos_ = 0, preNrm_ = 0, preDepth_ = 0;
     ugl::Target sceneT_, aoT_[2];
