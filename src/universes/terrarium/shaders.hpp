@@ -32,6 +32,8 @@ float fbm(vec2 p) {
 }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 float sdBox2(vec2 p, vec2 b) { vec2 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
+// the made world (the lab, its glassware, the city) in shades of grey: only what lives keeps its colors (and the sky)
+vec3 grey(vec3 c) { return vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))); }
 )";
 
 // ------------------------------------------------------------------------------------------------ the world
@@ -877,8 +879,11 @@ void main() {
     vec4 f = vF;
     vec3 alb = vec3(0.5);
     vec3 emit = vec3(0.0);
-    float trans = 0.0, spec = 0.0, ao = 1.0, moss = 0.0;
+    float trans = 0.0, spec = 0.0, ao = 1.0, moss = 0.0, alive = 0.0;
     bool lab = inLab(p);
+    // what lives keeps its colors: the soil, the stems, leaves, flowers, roots, bark, crowns and moss cushions
+    // (not the agar's dish), and the moss spreading over the made things
+    bool living = m > 64.5 && !(m > 65.5 && m < 66.5);
     float aa = max(length(fwidth(p)), 1e-4);
     if (m < 50.5) {
         // the bench's top: dark resin, a fine speckle, satin
@@ -1052,12 +1057,14 @@ R"(        if (p.y < 1.8) {
         float tuft = vnoise((p.xz + p.y) * 45.0 * sc);
         float mk = smoothstep(0.3, 0.6, moss + (tuft - 0.5) * 0.35);
         alb = mix(alb, mossCol(p, sc), mk);
+        alive = mk;
         n = normalize(n + (vec3(vnoise(p.xz * 80.0 * sc), 0.0, vnoise(p.zx * 80.0 * sc + 3.0)) - 0.5) * 0.8 * mk);
         spec *= 1.0 - mk;
         ao *= 1.0 - 0.25 * mk * (1.0 - tuft);
         trans = max(trans, 0.2 * mk);
     }
     vec3 col = light(p, n, rd, alb, trans, spec, ao) + emit;
+    if (!living) col = mix(grey(col), col, alive);
     if (!lab) {
         // the city's air: a haze with the distance
         float d = length(p - uEye);
@@ -1272,7 +1279,7 @@ void main() {
         inner += lightC * (hi * 0.8 + lo * 0.22);
     }
     float F = 0.035 + 0.965 * pow(1.0 - cosv, 5.0);
-    vec3 col = mix(inner, env(reflect(rd, N)), F);
+    vec3 col = mix(inner, grey(env(reflect(rd, N))), F);
     col += mix(uSkyH, vec3(1.0), 0.4) * (1.0 - 0.6 * uNight) * smoothstep(0.16, 0.0, cosv) * 0.25 + uFill * smoothstep(0.16, 0.0, cosv) * 0.15;
     // the fractures: bright where their faces catch the light, a dark line in them; the hole's rim a thick edge
     {
@@ -1313,8 +1320,8 @@ void main() {
     // a glint of the key light
     acc += uSunCol * 0.8 * smoothstep(0.96, 0.99, dot(reflect(rd, n), uSunDir));
     vec3 thru = vec3(0.9, 0.97, 0.96) * (1.0 - F);
-    fragAdd = vec4(acc, 1.0);
-    fragMul = vec4(thru, 1.0);
+    fragAdd = vec4(grey(acc), 1.0);
+    fragMul = vec4(grey(thru), 1.0);
 }
 )";
 
