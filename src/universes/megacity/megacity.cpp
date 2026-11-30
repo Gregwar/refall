@@ -511,7 +511,7 @@ void MegaCityUniverse::setLevel(int level, float energy, float seconds, float im
 // The drop: a new district rises (only on a real drop: see render).
 void MegaCityUniverse::drop(float strength) {
     dropMode_ = true;
-    swell_ = std::max(swell_, 0.5f + 0.5f * strength);
+    (void)strength; // (no swell of light on the drop: only the sky's color changes)
 }
 
 void MegaCityUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
@@ -1052,7 +1052,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     const float gcv = std::min(gc_, G_MAX);
     const float nightK0 = smoothstepf(std::log(7.f), std::log(5000.f), gcv);
     const float nightK = nightK0 + pal_.nightBias * (1.f - nightK0);
-    const float glowK = smoothstepf(std::log(300.f), std::log(2.e4f), gcv) * (0.85f + 0.15f * wp + 0.2f * life) * (1.f - 0.7f * over_) *
+    const float glowK = smoothstepf(std::log(300.f), std::log(2.e4f), gcv) * (0.85f + 0.2f * life) * (1.f - 0.7f * over_) *
                         (0.3f + 0.7f * lightsOn);
     const float spaceK = smoothstepf(1.2e4f, 9.e4f, alt_);
     const float R = mcity::R_EARTH;
@@ -1062,7 +1062,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     const float sunElR = sunEl * PI / 180.f;
     const vec3 sunDir = normalize((fwdH * std::cos(pal_.sunAz) + rightH * std::sin(pal_.sunAz)) * std::cos(sunElR) + vec3(0.f, std::sin(sunElR), 0.f));
     const float sunUp = smoothstepf(-0.06f, 0.03f, std::sin(sunElR));
-    const float lit = saturate((0.42f + 0.14f * wm + 0.16f * wp + 0.08f * life + 0.1f * swell_) * (0.75f + 0.25f * nightK)) * lightsOn;
+    const float lit = saturate((0.42f + 0.14f * wm + 0.08f * life + 0.1f * swell_) * (0.75f + 0.25f * nightK)) * lightsOn;
     const float overR = std::min(over_ > 0.001f ? cityR * 1.02f * (1.f - over_) : 1e30f, lightsOn < 1.f ? cityR * 1.02f * lightsOn : 1e30f);
     // the pixel's size at the anchor; lots smaller than a few of them are left to the ground's shader (in the ground's
     // pixels, at the reduced resolution)
@@ -1678,7 +1678,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progComp_, "uCamU", camU_);
     set2f(progComp_, "uTan", tanH_ * aspect_, tanH_);
     set2f(progComp_, "uRes", (float)width_, (float)height_);
-    set1f(progComp_, "uBloomK", (0.45f + 0.35f * nightK) * (1.f + 0.2f * wp + 0.3f * life + 0.3f * quadGlow_) * world);
+    set1f(progComp_, "uBloomK", (0.45f + 0.35f * nightK) * (1.f + 0.3f * life + 0.3f * quadGlow_) * world);
     set1f(progComp_, "uTwinkle", 0.25f + 0.2f * wm + 0.2f * wp);
     set1f(progComp_, "uTime", time_);
     set1f(progComp_, "uSat", 1.12f);
