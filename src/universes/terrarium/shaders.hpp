@@ -1215,10 +1215,15 @@ void main() {
     vec3 inner;
     bool edge = jarOuter(pIn) + JT > 0.0 && pIn.y > soilH(pIn.xz) + 0.004;
     if (edge) {
-        ti = 0.0;
-        inner = background(uFoot + (pIn + rdIn * 0.02) * uScale, rdIn);
+        // the flanks, the ray still in the glass's thickness: what is behind as it shows past the jar (bent a little
+        // along the ray, tinted by the thick glass), a soft reflection of the room; no longer a flat colour of the
+        // room (opaque grey bands down the jar's sides)
+        // (the mist over the way still counted, as next to it: no seam where the flank begins)
+        vec4 cb = uVP * vec4(uFoot + (pIn + rdIn * 0.25) * uScale, 1.0);
+        suv = clamp(cb.xy / cb.w * 0.5 + 0.5, vec2(0.0), vec2(1.0));
+        inner = texture(uBack, suv).rgb * vec3(0.86, 0.93, 0.91);
         vec3 NB = -N;
-        float fb = 0.04 + 0.5 * pow(1.0 - sat(dot(-NB, rdIn)), 5.0);
+        float fb = 0.03 + 0.2 * pow(1.0 - sat(dot(-NB, rdIn)), 5.0);
         inner = mix(inner, env(reflect(rdIn, NB)) * 0.6, fb);
     } else {
         const int STEPS = 24;
@@ -1281,6 +1286,8 @@ void main() {
     float F = 0.035 + 0.965 * pow(1.0 - cosv, 5.0);
     vec3 col = mix(inner, grey(env(reflect(rd, N))), F);
     col += mix(uSkyH, vec3(1.0), 0.4) * (1.0 - 0.6 * uNight) * smoothstep(0.16, 0.0, cosv) * 0.25 + uFill * smoothstep(0.16, 0.0, cosv) * 0.15;
+    // a crisp bright line along the very edge (the glass's silhouette catching the light)
+    col += (uFill * 0.8 + mix(uSkyH, vec3(1.0), 0.5) * (1.0 - 0.6 * uNight) * 0.6) * smoothstep(0.045, 0.012, cosv) * 0.5;
     // the fractures: bright where their faces catch the light, a dark line in them; the hole's rim a thick edge
     {
         vec3 catchC = uFill * 1.3 + uSunCol * 0.5 + uAmbS * 0.6;
