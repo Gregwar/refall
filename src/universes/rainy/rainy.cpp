@@ -74,27 +74,27 @@ const VariantDef VARIANTS[] = {
     // sodium street lamps and warm windows; the drop turns the city to neon
     {"SODIUM", 0x06080f, 0x1a1418, 0x2a221e,
      {0xffa64a, 0xffd9a8, 0xff5a46, 0xdfe6ff}, {0xff4fb4, 0x4fd6ff, 0x9a6bff, 0xf4ecff},
-     {0x7fd6ec, 0xf6d56a, 0xc49cf2, 0x8edd8a, 0xf38b80, 0x7c9ef6, 0xf8a95c}, 0xffb35c},
+     {0x3fb4c6, 0xf5b62e, 0xd8582f, 0x5aa85a, 0xb32a3c, 0x7a4fc0, 0xe8862a}, 0xffb35c},
     // a neon district in pink and cyan; the drop turns it to gold
     {"NEON", 0x0a0614, 0x1e0e26, 0x2a1830,
      {0xff4fa8, 0x46d4ff, 0x7c6bff, 0xffe2f0}, {0xffbf4a, 0xfff0c8, 0xff7838, 0x9fffd0},
-     {0x9cf0ee, 0xfff09c, 0xe2a8ff, 0xa6f4b4, 0xff9aa6, 0xa2b4ff, 0xffc690}, 0xff6fb8},
+     {0x22d8f0, 0xffe45a, 0xff3d9a, 0x46e89a, 0xa23cff, 0x3f5cff, 0xff6e4a}, 0xff6fb8},
     // the blue hour, warm windows coming on; the drop: rose and violet lights
     {"BLUE HOUR", 0x0c1830, 0x26344e, 0x2c3a52,
      {0xffc878, 0xfff0d4, 0xff9a5a, 0xa8d2ff}, {0xff7a9c, 0xffd2e2, 0xc08aff, 0xffffff},
-     {0x9ce8ff, 0xffe27a, 0xe8a2ff, 0xa4f08a, 0xff8c82, 0xc4ccff, 0xffb25c}, 0xffc878},
+     {0x4fb8f0, 0xf2c45a, 0xd85a8a, 0x5ac0a0, 0xe0603e, 0x4a5ad8, 0xf09040}, 0xffc878},
     // tail lights and amber signals in the dark; the drop: every light turns green
     {"TAIL LIGHTS", 0x050506, 0x150a0a, 0x1e1414,
      {0xff3b2e, 0xffa040, 0xfff2de, 0xc01e28}, {0x3cff9c, 0x40e0d0, 0xe8fff4, 0xb8ff6a},
-     {0x8fe2ff, 0xffe9a6, 0xd4aaff, 0x9cf2c0, 0xff9e9e, 0x90a8ff, 0xffc88a}, 0xff5a46},
+     {0x38b0d8, 0xffc23a, 0xd8343c, 0x40b878, 0xff6a2a, 0x5a62e0, 0xb84ad0}, 0xff5a46},
     // a harbor in the fog, pale lamps; the drop: rose and gold
     {"HARBOR FOG", 0x0b1214, 0x1e2a2a, 0x34403e,
      {0xffe2a0, 0xd8fff0, 0xffae6c, 0x86ccff}, {0xff8fb2, 0xffd6a0, 0xb4a2ff, 0xffffff},
-     {0x82e2d8, 0xf6dc8a, 0xd4a4ea, 0xaae28a, 0xf2927c, 0x8eaaea, 0xf2b272}, 0xffe2a0},
+     {0x48b8b0, 0xe8c25a, 0xc8607a, 0x7ab060, 0xd8704a, 0x5878c8, 0xa070c0}, 0xffe2a0},
     // after midnight: a deep indigo, a few cold lights; the drop: warm gold and red
     {"AFTER MIDNIGHT", 0x05060f, 0x0e1024, 0x181a2e,
      {0xbcd2ff, 0xffffff, 0x6f8cff, 0xffd9a0}, {0xffc24a, 0xff6a4a, 0xffe6b0, 0xff9a3c},
-     {0x52d2ff, 0xffd040, 0xb67eff, 0x62e28c, 0xff6070, 0x6482ff, 0xff9c40}, 0xbcd2ff},
+     {0x2ec4ff, 0xffc832, 0x9a52ff, 0x34d07a, 0xff4060, 0x3a5aff, 0xff8a2a}, 0xbcd2ff},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
@@ -181,7 +181,6 @@ void RainyUniverse::resize(int width, int height) {
     mw_ = 400;
     mh_ = std::max(16, (int)std::lround(400.f / aspect));
     mist_.assign((size_t)mw_ * mh_, 0.5f);
-    mistTex_.assign((size_t)mw_ * mh_, 128);
     planCity();
 }
 
@@ -269,7 +268,47 @@ vec3 RainyUniverse::lamp(int i) const {
     return mixDisplay(V.lamp[i & 3], V.dropLamp[i & 3], smoothstepf(0.f, 1.f, dev_));
 }
 
-vec3 RainyUniverse::tint(int i) const { return lin(VARIANTS[variant_].glass[std::clamp(i, 0, 6)]); }
+// The drop's fade: the city's lights, the pieces' glass and the glow cross over to the drop's colors in 1.4 s
+// (eased both ends), the mist thinning and the rain thickening along.
+constexpr float FADE_SECONDS = 1.4f;
+
+// A color's hue turned by `turn` (0..1 of a turn) and lightened toward a pastel (display space).
+static vec3 pastelTurn(unsigned v, float turn) {
+    const vec3 c = hex(v);
+    const float mx = std::max(c.x, std::max(c.y, c.z)), mn = std::min(c.x, std::min(c.y, c.z)), d = mx - mn;
+    float h = 0.f;
+    if (d > 1e-5f) {
+        if (mx == c.x) h = std::fmod((c.y - c.z) / d + 6.f, 6.f);
+        else if (mx == c.y) h = (c.z - c.x) / d + 2.f;
+        else h = (c.x - c.y) / d + 4.f;
+        h /= 6.f;
+    }
+    h = std::fmod(h + turn + 1.f, 1.f);
+    const float sat = 0.42f, val = 1.f; // (a pastel: light and soft)
+    auto ch = [&](float n) { const float k = std::fmod(n + h * 6.f, 6.f); return val - val * sat * std::max(0.f, std::min({k, 4.f - k, 1.f})); };
+    return {ch(5.f), ch(3.f), ch(1.f)};
+}
+
+static float hueOf(unsigned v) {
+    const vec3 c = hex(v);
+    const float mx = std::max(c.x, std::max(c.y, c.z)), mn = std::min(c.x, std::min(c.y, c.z)), d = mx - mn;
+    if (d < 1e-5f) return 0.f;
+    float h = mx == c.x ? std::fmod((c.y - c.z) / d + 6.f, 6.f) : mx == c.y ? (c.z - c.x) / d + 2.f : (c.x - c.y) / d + 4.f;
+    return h / 6.f;
+}
+
+// The pieces' glass: the night's own colors, turned on the drop to pastels of another hue (as far round the wheel as
+// the city's lights turn), cross-faded with the city.
+vec3 RainyUniverse::tint(int i) const {
+    const VariantDef& V = VARIANTS[variant_];
+    const unsigned g = V.glass[std::clamp(i, 0, 6)];
+    const float d = smoothstepf(0.f, 1.f, dev_);
+    if (d <= 0.f) return lin(g);
+    float turn = hueOf(V.dropLamp[0]) - hueOf(V.lamp[0]);
+    turn -= std::floor(turn + 0.5f);              // (the short way round)
+    if (std::fabs(turn) < 0.15f) turn = 0.33f;    // (at least a third of a turn: a change one sees)
+    return ugl::toLinear(lerp(hex(g), pastelTurn(g, turn), d));
+}
 
 vec3 RainyUniverse::accent() const {
     const VariantDef& V = VARIANTS[variant_];
@@ -325,12 +364,11 @@ void RainyUniverse::setLevel(int level, float energy, float seconds, float impac
 // The drop: the city's lights shift to the night's other colors, every hanging drop lets go, the rain thickens.
 void RainyUniverse::drop(float strength) {
     dropMode_ = true;
-    swell_ = std::max(swell_, 0.6f + 0.4f * strength);
+    swellAim_ = std::max(swellAim_, 0.6f + 0.4f * strength);
+    waveT_ = 0.f; // (the fade, see render)
     for (Drop& d : drops_)
         if (d.st == STUCK && d.r > 0.17f) { d.st = RUN; d.vy = 0.5f; }
-    releaseRuns(6, true);
-    for (int i = 0; i < 40; i++)
-        spawnBead(rng_.range(-viewH_.x, viewH_.x), rng_.range(-10.f, viewC_.y + viewH_.y), 0.05f + 0.08f * rng_.uniform(), 0.f);
+    releaseRuns(12, true);
 }
 
 // A new section: a few of the city's lights go out and others come on.
@@ -633,7 +671,7 @@ void RainyUniverse::stepWater(const Game& g, float dt) {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float top = viewC_.y + viewH_.y;
     // the rain: new beads landing on the glass (feeding the hanging drops they hit)
-    const float rate = (5.f + 13.f * wm + 30.f * wp + 12.f * (dropMode_ ? 1.f : 0.f)) * (1.f - 0.85f * over_);
+    const float rate = (5.f + 13.f * wm + 30.f * wp + 35.f * (dropMode_ ? 1.f : 0.f)) * (1.f - 0.85f * over_);
     rainAcc_ += rate * dt;
     while (rainAcc_ >= 1.f) {
         rainAcc_ -= 1.f;
@@ -812,6 +850,8 @@ void RainyUniverse::stepWater(const Game& g, float dt) {
     const float mistTo = std::clamp(0.62f - 0.12f * wm - 0.2f * wp + 0.25f * slow_ + 0.4f * over_, 0.f, 1.f);
     const float k = 1.f - std::exp(-dt * 0.11f);
     for (float& m : mist_) m += (mistTo - m) * k;
+    if (waveT_ >= 0.f) // the drop's fade thins the mist along
+        for (float& m : mist_) m = approach(m, mistTo * 0.5f, 1.6f, dt);
 }
 
 // The water's height field: hanging and running drops, beads, the pools on the stack.
@@ -1081,8 +1121,19 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     // the city's colors shift on the drop's downbeat (in a second) and come back slowly after the peak
-    dev_ = approach(dev_, dropMode_ ? wp : 0.f, dropMode_ ? 2.2f : 0.25f, dt);
-    swell_ = approach(swell_, 0.f, 0.45f, dt);
+    if (waveT_ >= 0.f) { // the drop's fade: eased, no longer the exponential's sudden start
+        waveT_ += dt;
+        const float t = saturate(waveT_ / FADE_SECONDS);
+        dev_ = std::max(dev_, t * t * (3.f - 2.f * t) * wp);
+        // a burst of rain over the whole pane along the fade
+        if (!f.paused)
+            for (int n = (int)(70.f * dt + rng_.uniform()); n > 0; n--)
+                spawnBead(rng_.range(-viewH_.x, viewH_.x), rng_.range(-10.f, viewC_.y + viewH_.y), 0.05f + 0.09f * rng_.uniform(), 0.f);
+        if (waveT_ > FADE_SECONDS) waveT_ = -1.f;
+    } else dev_ = approach(dev_, dropMode_ ? wp : 0.f, dropMode_ ? 2.2f : 0.25f, dt);
+    // the swell rises in a tenth of a second (no longer a jump), then fades
+    swell_ = swellAim_ > swell_ ? approach(swell_, swellAim_, 14.f, dt) : approach(swell_, 0.f, 0.45f, dt);
+    swellAim_ = approach(swellAim_, 0.f, 3.f, dt);
     for (auto& row : glint_)
         for (float& gl : row) gl = approach(gl, 0.f, 2.5f, dt);
     const float kick = std::max(music.kick, kickIn_);
@@ -1104,7 +1155,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
             int n;
             if (level_ == 0) n = idx % 4 == 0 ? 1 : 0;
             else if (level_ == 1) n = 1 + (int)(idx % 2);
-            else n = dropMode_ ? 5 : 3;
+            else n = dropMode_ ? 8 : 3;
             if (slowOn_) n = std::min(n, 1);
             releaseRuns(n, true);
         }
@@ -1138,11 +1189,9 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     splash_.erase(std::remove_if(splash_.begin(), splash_.end(), [](const Splash& s) { return s.t > s.life; }), splash_.end());
 
     if (!mist_.empty()) {
-        for (size_t i = 0; i < mist_.size(); i++) mistTex_[i] = (unsigned char)(saturate(mist_[i]) * 255.f + 0.5f);
+        // (half floats: 8 bits stepped the slow fog over the whole pane at once, a visible stutter)
         glBindTexture(GL_TEXTURE_2D, mistTexId_);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, mw_, mh_, 0, GL_RED, GL_UNSIGNED_BYTE, mistTex_.data());
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, mw_, mh_, 0, GL_RED, GL_FLOAT, mist_.data());
     }
 
     // ---- The city out of focus.

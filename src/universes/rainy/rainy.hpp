@@ -66,7 +66,6 @@ private:
     std::vector<Bead> beads_;
     struct Splash { float x, y, r, vy, t, life; };     // water running over the tiles (a melted row)
     std::vector<Splash> splash_;
-    std::vector<unsigned char> mistTex_;
     std::vector<float> mist_;
     int mw_ = 0, mh_ = 0;
     float rainAcc_ = 0.f, stuckAcc_ = 0.f;
@@ -130,6 +129,8 @@ private:
     bool dropMode_ = false;
     float dev_ = 0.f;            // the drop's city colors 0..1
     float swell_ = 0.f;          // the drop's light swell
+    float swellAim_ = 0.f;       // (what it swells to: in a tenth of a second, no longer at once)
+    float waveT_ = -1.f;         // the drop's fade to its colors (s since the drop; -1: none)
     float kickIn_ = 0.f;
     double lastHalf_ = -1.0, lastBar_ = -1.0;
     float beatClock_ = 0.f;
