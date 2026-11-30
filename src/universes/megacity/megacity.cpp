@@ -31,6 +31,7 @@
 #include "universes/megacity/megacity.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1103,7 +1104,16 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         // the trees around the hut, until the town reaches them
         if (cityR < 900.f) {
             const vec3 tint = lerp(vec3(1.f), vec3(0.55f, 0.6f, 0.85f), nightK * 0.8f);
+            // (blended cards, the depth not written: drawn the farthest first, so the nearer ones cover them)
+            static std::vector<std::pair<float, size_t>> order;
+            order.clear();
             for (size_t i = 0; i + 3 < plan_.trees.size(); i += 4) {
+                const float dx = plan_.trees[i] - eye_.x, dz = plan_.trees[i + 1] - eye_.z;
+                order.push_back({dx * dx + dz * dz, i});
+            }
+            std::sort(order.begin(), order.end(), [](const auto& u, const auto& v) { return u.first > v.first; });
+            for (const auto& o : order) {
+                const size_t i = o.second;
                 const float x = plan_.trees[i], z = plan_.trees[i + 1], sz = plan_.trees[i + 2], sd = plan_.trees[i + 3];
                 const float r = std::sqrt(x * x + z * z);
                 const float dT = mcity::field(x, z, plan_.sats);
