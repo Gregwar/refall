@@ -316,15 +316,16 @@ const vec3 CRACK_DIR(std::sin(terra::lab::CRACK_U), 0.f, std::cos(terra::lab::CR
 float hash01(int i) { return (float)((splitmix64((uint64_t)i) >> 40) & 0xFFFFFF) / 16777216.f; }
 
 // a neon sign's flicker (the shader's neonFlick, for its glows)
-float neonFlick(float s, float t, float flicker) {
+float neonFlick(float s, float t, float flicker, float calm) {
     const float h = terra::ghash1(s * 7.31f + 0.4f);
     const float buzz = (h >= 0.72f ? 1.f : 0.f) * (terra::ghash1(std::floor(t * 14.f) + s * 3.7f) >= 0.8f ? 1.f : 0.f);
     float fr = t * 0.11f + h * 5.f;
     fr -= std::floor(fr);
     const float dead = (h >= 0.9f ? 1.f : 0.f) * (fr >= 0.45f ? 1.f : 0.f) * (terra::ghash1(std::floor(t * 9.f) + s) >= 0.3f ? 1.f : 0.f);
-    float f = 1.f - 0.75f * buzz - 0.85f * dead;
-    f *= 1.f - flicker * 0.8f * (terra::ghash1(std::floor(t * 22.f) + s * 1.3f) >= 0.45f ? 1.f : 0.f);
-    return f;
+    float f = 1.f - (0.75f * buzz + 0.85f * dead) * (1.f - calm);
+    f *= 1.f - flicker * (1.f - calm) * 0.8f * (terra::ghash1(std::floor(t * 22.f) + s * 1.3f) >= 0.45f ? 1.f : 0.f);
+    const float dip = (h >= 0.94f ? 1.f : 0.f) * (terra::ghash1(std::floor(t * 3.f) + s * 5.1f) >= 0.97f ? 1.f : 0.f);
+    return f * (1.f - 0.18f * calm * dip);
 }
 
 // The neighbours of a cell of the same piece, as the pieces' mask (1 left, 2 right, 4 up, 8 down, 16 up left, 32 up
@@ -1591,7 +1592,9 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     // the setup: the light comes up, outside and in the lab; the teardown: it goes down
     const float lamp = lerpf(0.35f, 1.f, smoothstepf(0.f, 0.8f, f.setup) * (1.f - smoothstepf(0.2f, 1.f, f.teardown)));
     // the lab's tubes: cold, failing one by one as the lab is swallowed, stuttering at the drop
-    const float stutter = flicker_ * (terra::ghash1(std::floor(time_ * 18.f)) > 0.45f ? 0.75f : 0.1f);
+    // (out in the street, calm_: no stutter, the signs steady)
+    calm_ = smoothstepf(38.f, 42.f, camLines_);
+    const float stutter = flicker_ * (1.f - calm_) * (terra::ghash1(std::floor(time_ * 18.f)) > 0.45f ? 0.75f : 0.1f);
     const float labOn = labOn_ * (1.f - stutter);
     vec3 labKey = vec3(0.78f, 0.87f, 1.0f) * 1.35f * labOn;
     vec3 labFill = vec3(0.19f, 0.22f, 0.26f) * labOn + fill * 0.1f;
@@ -1834,7 +1837,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         const vec3 nc[3] = {pal_.neonA, vec3(0.2f, 1.f, 0.45f), pal_.neonB};
         for (size_t i = 0; i < neon_.size(); i++) {
             const terra::NeonPt& q = neon_[i];
-            const float on = neonFlick(q.sign, time_, flicker_) * neonOn;
+            const float on = neonFlick(q.sign, time_, flicker_, calm_) * neonOn;
             if (on < 0.02f) continue;
             glowAt(q.p, on * 0.6f, 12.f, nc[std::clamp(q.color, 0, 2)]);
         }
@@ -2060,6 +2063,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     cset3f(progLab_, "uLabC", labC * labOn);
     cset1f(progLab_, "uLabOn", labOn);
     cset1f(progLab_, "uFlicker", flicker_);
+    cset1f(progLab_, "uCalm", calm_);
     cset1f(progLab_, "uMossR", 3.2f * smoothstepf(ESCAPE_AT, 25.f, linesA_) + 34.f * smoothstepf(26.f, 37.f, linesB_));
     cset1f(progLab_, "uCityGreen", smoothstepf(38.f, 50.f, linesB_));
     cset1f(progLab_, "uLitWin", litWin);

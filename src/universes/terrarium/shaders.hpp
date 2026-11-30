@@ -680,6 +680,7 @@ in vec4 vF;
 out vec4 frag;
 uniform vec3 uLabC;                      // the ceiling tubes' cold light
 uniform float uLabOn, uFlicker;          // how many tubes still work; the drop's flicker
+uniform float uCalm;                     // the camera out in the street: no stutter, the signs burning steady
 uniform float uMossR, uCityGreen, uLitWin, uNeonOn;
 uniform vec3 uCrackW;                    // where the moss spreads from (the crack)
 uniform int uLightN;
@@ -699,15 +700,17 @@ bool nearCut(vec3 w, vec3 eye, float r, float m) {
 }
 
 vec3 neonCol(float i) { return i < 0.5 ? uNeon0 : (i < 1.5 ? uNeon1 : uNeon2); }
-// a sign's flicker: most burn steady, a few buzz, one is half dead; the drop makes them all stutter
+// a sign's flicker: most burn steady, a few buzz, one is half dead; the drop makes them all stutter. Out in the
+// street (uCalm) they all burn steady but for a rare, faint dip of one sign now and then (as in neonFlick, terrarium.cpp)
 float neonFlick(float s) {
     float h = hash1(s * 7.31 + 0.4);
     float t = uTime;
     float buzz = step(0.72, h) * step(0.8, hash1(floor(t * 14.0) + s * 3.7));
     float dead = step(0.9, h) * step(0.45, fract(t * 0.11 + h * 5.0)) * step(0.3, hash1(floor(t * 9.0) + s));
-    float f = 1.0 - 0.75 * buzz - 0.85 * dead;
-    f *= 1.0 - uFlicker * 0.8 * step(0.45, hash1(floor(t * 22.0) + s * 1.3));
-    return f;
+    float f = 1.0 - (0.75 * buzz + 0.85 * dead) * (1.0 - uCalm);
+    f *= 1.0 - uFlicker * (1.0 - uCalm) * 0.8 * step(0.45, hash1(floor(t * 22.0) + s * 1.3));
+    float dip = step(0.94, h) * step(0.97, hash1(floor(t * 3.0) + s * 5.1));
+    return f * (1.0 - 0.18 * uCalm * dip);
 }
 float band(float ndl) { return smoothstep(-0.05, 0.12, ndl) * 0.78 + smoothstep(0.5, 0.62, ndl) * 0.22; }
 
@@ -950,7 +953,7 @@ R"(        if (p.y < 1.8) {
         alb = vec3(0.6, 0.61, 0.6) * (1.0 - 0.25 * smoothstep(0.48, 0.5, max(g.x, g.y)));
     } else if (m < 56.5) {
         // a ceiling tube's diffuser: lit while it still works (they fail one by one)
-        float on = step(hash1(f.x * 3.7 + 1.0) * 0.9, uLabOn - 0.1) * (1.0 - uFlicker * step(0.5, hash1(floor(uTime * 18.0) + f.x)));
+        float on = step(hash1(f.x * 3.7 + 1.0) * 0.9, uLabOn - 0.1) * (1.0 - uFlicker * (1.0 - uCalm) * step(0.5, hash1(floor(uTime * 18.0) + f.x)));
         emit = uLabC * (0.4 + 2.6 * on);
         alb = vec3(0.0);
     } else if (m < 57.5) {
