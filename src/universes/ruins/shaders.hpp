@@ -6,7 +6,7 @@
 // blocks' edges, the bark's strokes, the flagstones' joints), the clouds are flat with an inked rim, and the
 // composite inks the outlines where the depth jumps and the creases where the surface turns (normals rebuilt from
 // the depth); behind the well's pane and the HUD's two the world keeps its flat colours but loses its ink, so that
-// no black line competes with the pieces' outlines. A light flat haze toward the horizon thickens with the morning's mist before a song. The parts of the
+// no black line competes with the pieces' outlines. A light flat haze lies toward the horizon. The parts of the
 // temple re-form out of golden dust; the far jungle's walls and the lianas are flat cards, the undergrowth, the
 // canopy and the crowns flat clumps of blobs. Then the well's frosted pane and the HUD's, the pieces as flat glyph
 // blocks with an ink outline, dust, chips, birds, lettering.
@@ -46,7 +46,7 @@ uniform int uKind;
 uniform vec3 uSunDir, uSunCol, uSkyZ, uSkyH, uAmb, uFog;
 uniform vec3 uStone, uStone2, uMoss, uMoss2, uLeaf, uLeafLit, uBark, uGround;
 uniform float uGap, uSway, uGold, uWorldA;
-uniform float uHaze; // the flat haze's strength (thicker with the morning's mist before and after a song)
+uniform float uHaze; // the flat haze's strength (the variant's, thicker in the calm parts)
 uniform vec3 uBridgeCol;
 // the restoration: the jungle's cover, the temple's repair, the share of blocks still missing, the wear, the prime
 uniform float uJungle, uTemple, uBroken, uWear, uPrime;

@@ -8,8 +8,8 @@
 // cell: a flat colour, a bold outline, a frame and a glyph (I three bars, O a sun disc, T a cross, S a spiral, Z two
 // waves, J a stepped pyramid, L an eye); a cleared row cracks and crumbles behind the well and sends dust to the next
 // repairs. The drop turns the sun to golden hour for the whole drop section (and the dust glows). Before a song the
-// camera comes in from a step back as the morning's haze lifts off the ruins; after it the camera pulls back as the
-// haze settles back and the sun weakens. The well and the HUD's two columns sit on panes of frosted glass.
+// camera comes in from a step back onto the inked ruins; after it the camera pulls back as the sun weakens. The well
+// and the HUD's two columns sit on panes of frosted glass.
 //
 // The world is meshes (world.cpp), built per variant on the CPU from the ruin's parameters and drawn instanced at the
 // full resolution, 4x multisampled (up to 1440 lines): the temple (a Maya pyramid, a Khmer temple mountain with a
@@ -1098,10 +1098,9 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     vec3 skyZ = lerp(pal_.skyZ, vec3(0.42f, 0.42f, 0.52f), g);
     vec3 skyH = lerp(pal_.skyH, vec3(1.25f, 0.78f, 0.34f), g);
     vec3 amb = lerp(pal_.amb * 0.9f, pal_.amb * vec3(0.95f, 0.66f, 0.5f) * 0.7f, g);
-    // the flat haze: the variant's own (its humid mist or its clear air), thicker in the calm parts; the setup: the
-    // morning mist lifts off the ruins; the teardown: it settles back as the sun weakens
-    const float haze = 1.f - smoothstepf(0.1f, 0.9f, f.setup) + smoothstepf(0.15f, 1.f, f.teardown);
-    const float hazeK = std::sqrt(VARIANTS[wrapV(variant_)].fogK / 0.004f) * (1.f + 0.2f * (1.f - wm)) * (1.f + 2.5f * haze);
+    // the flat haze: the variant's own (its humid mist or its clear air), thicker in the calm parts (the setup and the
+    // teardown show the inked ruins as they are: no haze rising over them)
+    const float hazeK = std::sqrt(VARIANTS[wrapV(variant_)].fogK / 0.004f) * (1.f + 0.2f * (1.f - wm));
     sunC = sunC * (1.2f * (1.f - 0.5f * smoothstepf(0.15f, 1.f, f.teardown)));
     float gap = VARIANTS[wrapV(variant_)].gap + 0.16f * g;
     {
