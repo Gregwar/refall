@@ -676,6 +676,7 @@ centroid out vec2 vUV;          // along the face (m), up the building (m)
 flat out vec4 vK;      // kind, seed, key, birth
 flat out vec4 vS;      // half width, half depth, height (whole, with its base), face (0 side x, 1 side z, 2 roof)
 centroid out float vRoofY;
+flat out float vRoofH; // the roof's height (the gables' slopes)
 void main() {
     float birth = i0.w;
     float k = smoothstep(birth, birth * 1.06 + 1.5, uCityR) * (1.0 - smoothstep(i4.x, i4.x * 1.08, uCityR));
@@ -702,13 +703,29 @@ void main() {
     }
     float y = roof ? y0 + h + (aPos.y - 1.0) * roofH * tw : y0 + aPos.y * h;
     if (!roof && aPos.y < 0.001 && y0 < 0.001) y = -max(0.4, 0.04 * max(hw, hd));
+    // the hut's and the houses' roofs overhang: past the gables, and down past the walls along their slope (the eaves)
+    bool slope = aNrm.y > 0.5;
+    float rq = slope ? 1.0 - abs(aPos.z) : -1.0; // up the slope (0 at the walls' top, 1 at the ridge)
+    int kd = int(i3.x + 0.5);
+    if (slope && kd <= 2 && roofH > 0.0) {
+        float ovx = min(0.45, 0.12 * hw + 0.12), ovz = min(0.5, 0.14 * hd + 0.12);
+        x *= (hw * tw + ovx) / max(hw * tw, 1e-3);
+        if (aPos.y < 1.5) {
+            z *= (hd * tw + ovz) / max(hd * tw, 1e-3);
+            y -= ovz / max(hd * tw, 1e-3) * roofH * tw;
+            rq = -ovz / max(hd * tw, 1e-3);
+        }
+    }
     y *= rise;
     vec3 w = base + ax * x + n * y + az * z;
     vW = w - uEye;
     gl_Position = uVP * vec4(vW, 1.0);
-    float face = roof ? 2.0 : (abs(aNrm.x) > 0.5 ? 0.0 : 1.0);
-    vUV = vec2(face < 0.5 ? aPos.z * hd * tw : aPos.x * hw * tw, roof ? y0 + h : y0 + aPos.y * h);
-    vRoofY = roof ? aPos.y - 1.0 : -1.0;
+    // (3: a gable, the roof's end under its slopes: across it and up it as a wall)
+    float face = roof && !slope ? 3.0 : roof ? 2.0 : (abs(aNrm.x) > 0.5 ? 0.0 : 1.0);
+    vUV = vec2(face < 0.5 || face > 2.5 ? aPos.z * hd * tw : slope ? x : aPos.x * hw * tw,
+               face > 2.5 ? y0 + h + (aPos.y - 1.0) * roofH * tw : roof ? y0 + h : y0 + aPos.y * h);
+    vRoofY = slope ? rq : roof ? aPos.y - 1.0 : -1.0;
+    vRoofH = roofH * tw;
     vK = vec4(i3.x, i3.y, i3.z, birth);
     vS = vec4(hw, hd, y0 + h, face);
 }
@@ -719,6 +736,7 @@ centroid in vec2 vUV;
 flat in vec4 vK;
 flat in vec4 vS;
 centroid in float vRoofY;
+flat in float vRoofH;
 out vec4 frag;
 uniform vec3 uWallA, uWallB, uRoofA, uRoofB, uStone, uGlassC, uArcoC, uCityGlowC, uStreetC;
 uniform float uBeat;
@@ -764,6 +782,8 @@ vec3 windowsC(vec2 uv, float cw, float ch, float ww, float wh, float seed, float
 float windows(vec2 uv, float cw, float ch, float ww, float wh, float seed, float frac, out float frame) {
     return windowsC(uv, cw, ch, ww, wh, seed, frac, vec3(1.0), 0.0, frame).r;
 }
+// a box of half size hs around 0 (meters), antialiased by fw (a pixel's size in meters)
+float boxA(vec2 d, vec2 hs, vec2 fw) { vec2 a = 1.0 - smoothstep(hs - fw, hs + fw, abs(d)); return a.x * a.y; }
 // a disc of radius rd at c (uv meters), antialiased
 float disc(vec2 uv, vec2 c, float rd) { float d = length(uv - c); float fw = fwidth(d); return 1.0 - smoothstep(rd - fw, rd + fw, d); }
 void main() {
@@ -775,7 +795,9 @@ void main() {
     vec3 up = normalize(wp + vec3(0.0, R_EARTH, 0.0));
     float ndl = dot(Nf, uSunDir);
     float nUp = dot(Nf, up);
-    bool roofFace = vS.w > 1.5 || nUp > 0.7;
+    // (the hut's and the houses' gables as walls; the other buildings' with their roof)
+    bool gableWall = vS.w > 2.5 && kind <= 2;
+    bool roofFace = (vS.w > 1.5 || nUp > 0.7) && !gableWall;
     float lit = districtLit(vK.w, vK.z);
     float night = 0.2 + 0.8 * uNightK;
     vec3 win = eraColor(vK.w, seed);
@@ -803,7 +825,7 @@ void main() {
             alb = mix(alb, uRoofB * 0.35, frameW + door * 0.3);
             alb *= 1.0 - wnd * 0.6;
             // the log ends at the corners
-            float corner = smoothstep(0.88, 0.95, abs(vUV.x) / (vS.w < 0.5 ? vS.y : vS.x));
+            float corner = smoothstep(0.88, 0.95, abs(vUV.x) / (vS.w < 0.5 || vS.w > 2.5 ? vS.y : vS.x));
             alb = mix(alb, uWallB * 1.15, corner * step(0.5, fract(hy * 3.2 + 0.25)));
         } else {
             // thatch: bundles in rows, ragged
@@ -811,35 +833,102 @@ void main() {
             alb *= (0.8 + 0.25 * vnoise(vec2(vUV.x * 6.0, hy * 20.0 + vRoofY * 30.0))) * (1.0 - rows * 0.3);
         }
     } else if (kind == 1 || kind == 2) {
-        // houses: plaster walls with a plinth, timber framing, shutters, a door, tiled roofs, warm windows
+        // houses: plaster walls with a plinth, their windows fitted to each wall (floors and bays, a margin under the
+        // eaves) in light surrounds with sills, shutters, corner quoins or posts, a door in the middle of an end, the
+        // gables plastered with an attic window, the overhanging roof's shade, tiled roofs (dark under their eaves)
         vec3 wall = mix(uWallA, uWallB, step(0.5, seed)) * (0.92 + 0.12 * fract(seed * 23.0));
         float rs = fract(seed * 7.0);
         vec3 roofC = rs < 0.6 ? mix(uRoofA, uRoofB, rs / 0.6 * 0.6) : rs < 0.85 ? mix(uStone * 0.5, vec3(0.1, 0.13, 0.2), 0.45) : uRoofB * 1.2;
         alb = roofFace ? roofC : wall;
+        float H = vS.z;                                         // the walls' top
+        float halfW = vS.w < 0.5 || vS.w > 2.5 ? vS.y : vS.x;   // half the face's width
+        vec2 fwm = vec2(fwidth(vUV.x), fwidth(hy));
+        float near = 1.0 - smoothstep(0.05, 0.14, max(fwm.x, fwm.y)); // (the details faded once a pixel is past ~10 cm)
+        bool timber = kind == 2 && fract(seed * 3.0) > 0.45;
+        vec3 trim = timber ? uRoofB * 0.38 : mix(wall, vec3(0.92, 0.88, 0.8), 0.45);
         if (!roofFace) {
-            alb *= 1.0 - 0.25 * (1.0 - smoothstep(0.45, 0.55, hy));   // the plinth
-            if (kind == 2) {
-                // half-timbering: posts, rails, braces
-                float u = vUV.x / 1.2;
-                float beam = gridLine(hy / 3.0, 0.05) + gridLine(u * 0.5, 0.06) + gridLine((vUV.x + hy * 0.8) / 2.4, 0.04) * step(0.5, fract(floor(u * 0.5) * 0.5));
-                alb = mix(alb, uRoofB * 0.38, clamp(beam, 0.0, 1.0) * 0.75 * step(0.45, fract(seed * 3.0)) * step(0.5, hy));
+            alb *= 0.94 + 0.12 * vnoise(vUV * vec2(1.3, 1.7) + seed * 9.0);   // the plaster
+            if (gableWall) {
+                float gy = (hy - H) / max(vRoofH, 0.1);              // up the gable (0 at the walls' top, 1 at the ridge)
+                float gw = halfW * (1.0 - gy);                     // its half width at this height
+                if (timber) {
+                    float beam = boxA(vec2(vUV.x, 0.0), vec2(0.09, 1.0), fwm) + boxA(vec2(0.0, gy - 0.45), vec2(1.0, 0.03), fwm);
+                    alb = mix(alb, trim, clamp(beam, 0.0, 1.0) * near);
+                }
+                // an attic window (round), warm now and then
+                vec2 ac = vec2(0.0, H + vRoofH * 0.4);
+                float r = clamp(vRoofH * 0.13, 0.16, 0.4);
+                float hole = disc(vUV, ac, r);
+                alb = mix(alb, trim, (disc(vUV, ac, r + 0.09) - hole) * near);
+                alb *= 1.0 - hole * 0.6;
+                em += win * hole * step(0.45, fract(seed * 13.0)) * lit * 1.4;
+                // the roof's overhang shading the gable along its slopes
+                alb *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.4, gw - abs(vUV.x)));
+            } else {
+                alb *= 1.0 - 0.25 * (1.0 - smoothstep(0.45, 0.55, hy));   // the plinth
+                float nF = clamp(min(floor(H / 2.6 + 0.4), floor(H / 2.1)), 1.0, 8.0), fh = H / nF; // the floors
+                float nC = max(1.0, floor(2.0 * halfW / 2.5 + 0.5)), cw = 2.0 * halfW / nC; // the bays
+                float wwM = min(0.9, cw * 0.4), whM = min(1.25, fh * 0.45);       // a window's size (m)
+                vec2 wuv = vec2(vUV.x + halfW, hy + 0.06);
+                vec3 wv = windowsC(wuv, cw, fh, wwM / cw, whM / fh, seed, uLit * (kind == 1 ? 0.75 : 0.85), win, 1.0, frame);
+                vec2 cell = floor(wuv / vec2(cw, fh));
+                vec2 dm = (fract(wuv / vec2(cw, fh)) - 0.5) * vec2(cw, fh);       // from the window's centre (m)
+                float cx = (cell.x + 0.5) * cw - halfW;
+                // the door: in the middle of the ends, on the ground floor (its window left out)
+                bool end = vS.w < 0.5;
+                float doorW = 0.5, doorH = min(2.1, H - 0.55);
+                float keep = end && cell.y < 0.5 && abs(cx) < doorW + wwM * 0.5 + 0.25 ? 0.0 : 1.0;
+                keep *= step(0.0, cell.x) * step(cell.x, nC - 1.0);
+                wv *= keep;
+                frame *= keep;
+                if (timber) {
+                    // half-timbering: a rail at each floor, posts between the bays, braces
+                    float u = (vUV.x + halfW) / cw;
+                    float beam = gridLine(hy / fh, 0.04) + gridLine(u, 0.05) + gridLine(u + hy / fh * 0.5, 0.03) * step(0.5, fract(cell.x * 0.5));
+                    alb = mix(alb, trim, clamp(beam, 0.0, 1.0) * 0.8 * step(0.5, hy) * (1.0 - frame));
+                }
+                // the windows' surrounds, sills and the sills' shade, shutters on some houses
+                vec2 hw2 = vec2(wwM, whM) * 0.5;
+                float sur = (boxA(dm, hw2 + 0.11, fwm) - boxA(dm, hw2, fwm)) * keep;
+                float sill = boxA(dm - vec2(0.0, -hw2.y - 0.14), vec2(hw2.x + 0.17, 0.05), fwm) * keep;
+                float shade = boxA(dm - vec2(0.0, -hw2.y - 0.26), vec2(hw2.x + 0.15, 0.07), fwm) * keep;
+                alb = mix(alb, trim, clamp(sur + sill, 0.0, 1.0) * near);
+                alb *= 1.0 - 0.3 * shade * near;
+                if (fract(seed * 11.0) > 0.35 && cw > wwM * 1.9 + 0.6) {
+                    float sh = boxA(vec2(abs(dm.x) - (hw2.x + 0.13 + wwM * 0.17), dm.y), vec2(wwM * 0.17, hw2.y), fwm) * keep;
+                    vec3 shC = fract(seed * 17.0) < 0.5 ? vec3(0.12, 0.3, 0.2) : fract(seed * 17.0) < 0.75 ? vec3(0.15, 0.22, 0.4) : uRoofA * 0.6;
+                    shC *= 0.85 + 0.2 * step(0.5, fract(dm.y / 0.14));   // (slats)
+                    alb = mix(alb, shC, sh * near);
+                }
+                // the corners: stone quoins (long and short in turn), or a timber post
+                float ce = halfW - abs(vUV.x);
+                float qw = timber ? 0.13 : mix(0.2, 0.36, step(0.5, fract(hy / 0.36)));
+                float quoin = (1.0 - smoothstep(qw - fwm.x, qw + fwm.x, ce)) * (timber ? 1.0 : 1.0 - 0.5 * gridLine(hy / 0.36, 0.06));
+                alb = mix(alb, timber ? trim : trim * 0.97, quoin * near * 0.85);
+                // the door: its leaf (painted planks) in a frame, a step, the fanlight warm
+                if (end) {
+                    vec2 dq = vec2(vUV.x, hy - doorH * 0.5);
+                    float leaf = boxA(dq, vec2(doorW, doorH * 0.5), fwm);
+)"
+R"(                    float dframe = boxA(dq, vec2(doorW + 0.12, doorH * 0.5 + 0.12), fwm) - leaf;
+                    float dc = fract(seed * 29.0);
+                    vec3 doorC = (dc < 0.4 ? uRoofB * 0.45 : dc < 0.7 ? vec3(0.1, 0.22, 0.15) : vec3(0.32, 0.08, 0.07)) * (0.85 + 0.2 * step(0.5, fract(vUV.x / 0.2)));
+                    float fan = leaf * smoothstep(doorH - 0.36, doorH - 0.3, hy);
+                    alb = mix(alb, trim, dframe * near);
+                    alb = mix(alb, doorC, leaf);
+                    alb *= 1.0 - fan * 0.5;
+                    em += uWinWarm * fan * 1.3 * lit * step(0.35, fract(seed * 5.0));
+                    alb *= 1.0 - 0.35 * boxA(vec2(vUV.x, hy - 0.06), vec2(doorW + 0.2, 0.08), fwm) * near; // (the step's shade)
+                }
+                em += wv * 1.8 * lit;
+                alb *= 1.0 - frame * 0.5;
+                alb *= 1.0 - 0.5 * smoothstep(H - 0.6, H, hy);   // the eaves' shade
             }
-            vec2 wuv = vUV + vec2(0.0, -0.4);
-            vec3 wv = windowsC(wuv, 2.4, 3.0, 0.38, 0.45, seed, uLit * (kind == 1 ? 0.75 : 0.85), win, 1.0, frame);
-            // shutters on either side of the windows, painted
-            vec2 cq = fract(wuv / vec2(2.4, 3.0)) - 0.5;
-            float sh = step(0.2, abs(cq.x)) * step(abs(cq.x), 0.29) * step(abs(cq.y), 0.23) * step(0.35, fract(seed * 11.0)) * step(1.0, wuv.y);
-            vec3 shC = fract(seed * 17.0) < 0.5 ? vec3(0.12, 0.3, 0.2) : fract(seed * 17.0) < 0.75 ? vec3(0.15, 0.22, 0.4) : uRoofA * 0.6;
-            alb = mix(alb, shC, sh * (1.0 - smoothstep(0.3, 0.6, fwidth(cq.x) * 4.0)));
-            // a door in the middle of the front, its fanlight warm
-            float door = (1.0 - smoothstep(0.55, 0.6, abs(vUV.x))) * (1.0 - smoothstep(2.1, 2.15, hy)) * step(vS.w, 0.5);
-            alb = mix(alb, uRoofB * 0.45, door);
-            em += uWinWarm * door * smoothstep(1.75, 1.85, hy) * 1.2 * lit * step(0.4, fract(seed * 5.0));
-            wv *= 1.0 - door;
-            em += wv * 1.8 * lit;
-            alb *= 1.0 - frame * 0.5;
+        } else if (nUp < 0.0) {
+            // under the eaves: the overhang's dark underside, its rafters
+            alb = mix(wall, roofC, 0.5) * 0.55 * (1.0 - 0.3 * gridLine(vUV.x / 0.6, 0.12));
         } else {
-            // tiles in rows, staggered joints, a darker ridge
+            // tiles in rows, staggered joints, a darker ridge and eaves' edge
             float tilesY = vRoofY * max(vS.x, 2.0) / 0.32;
             float row = gridLine(tilesY, 0.08);
             float joint = gridLine(vUV.x / 0.3 + 0.5 * floor(tilesY), 0.06);
