@@ -73,6 +73,16 @@ vec2 V(float x, float y) { return vec2{x, y}; }
 vec2 add(vec2 a, vec2 b) { return {a.x + b.x, a.y + b.y}; }
 vec2 lerp2(vec2 a, vec2 b, float t) { return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t}; }
 vec2 mul(vec2 a, float k) { return {a.x * k, a.y * k}; }
+// The drop's sky per variant (sRGB): dusk zenith and horizon, night zenith and horizon, space, nebula, in another
+// hue than the night's own at about its lightness (TWILIGHT's blue to violet and rose, NEON's magenta to teal,
+// AURORA's teal to violet and rose, DUNE's indigo and orange to sea green).
+const unsigned DROP_SKY[][6] = {
+    {0x4a2a94, 0xff6aa0, 0x16082e, 0x34185e, 0x07020c, 0xc03cff},
+    {0x0c3c78, 0x22d0c8, 0x021628, 0x0a3c58, 0x01060c, 0x20d8ff},
+    {0x34186e, 0xf088c0, 0x10061e, 0x280c3c, 0x05010a, 0xc040e0},
+    {0x14505c, 0x60e0b0, 0x041a1c, 0x0c3c3c, 0x01080a, 0x30e0b0},
+};
+
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 
 // A variant (sRGB): the sky at dusk (zenith, horizon) and at night, space and its nebula, the sun and its glow, the
@@ -479,6 +489,7 @@ void MegaCityUniverse::setLevel(int level, float energy, float seconds, float im
 void MegaCityUniverse::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
+    dropSkyT_ = 0.f; // (the sky turns on this very downbeat, see render)
 }
 
 void MegaCityUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
@@ -974,6 +985,28 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     swell_ = approach(swell_, 0.f, 0.5f, dt);
+    const Palette skyBase = pal_; // (the land's light from the sky keeps the night's colors on the drop)
+    // the drop's sky: its hue turns right on the downbeat (a third of a second, eased out), back slowly after the peak
+    if (dropSkyT_ >= 0.f) {
+        dropSkyT_ += dt;
+        const float t = saturate(dropSkyT_ / 0.3f);
+        dropSky_ = std::max(dropSky_, 1.f - (1.f - t) * (1.f - t));
+        if (t >= 1.f) dropSkyT_ = -1.f;
+    } else dropSky_ = approach(dropSky_, dropMode_ ? 1.f : 0.f, dropMode_ ? 8.f : 0.35f, dt);
+    if (dropSky_ > 0.001f) {
+        // (only the sky and space: the haze over the land keeps its colors)
+        const unsigned* d = DROP_SKY[std::clamp(variant_, 0, (int)(sizeof(DROP_SKY) / sizeof(DROP_SKY[0])) - 1)];
+        vec3* sky[6] = {&pal_.duskZenith, &pal_.duskHorizon, &pal_.nightZenith, &pal_.nightHorizon, &pal_.space, &pal_.nebula};
+        for (int k = 0; k < 6; k++) *sky[k] = lerp(*sky[k], ugl::toLinear(hex(d[k])), dropSky_);
+        // the haze toward the new horizon's hue at its own lightness (the sky's low band is mostly haze)
+        auto toward = [&](vec3& h, unsigned c) {
+            const vec3 t = ugl::toLinear(hex(c));
+            const float m = (h.x + h.y + h.z) / std::max(t.x + t.y + t.z, 1e-4f);
+            h = lerp(h, t * m, dropSky_);
+        };
+        toward(pal_.haze, d[1]);
+        toward(pal_.nightHaze, d[3]);
+    }
     quadGlow_ = approach(quadGlow_, 0.f, 0.4f, dt);
     kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
@@ -1418,7 +1451,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
 
     // =========================================================== the world (the sky and the ground at a reduced
     // resolution, the meshes multisampled at the full resolution)
-    const vec3 skyAmb = lerp(lerp(pal_.duskZenith, pal_.duskHorizon, 0.45f) * 1.1f, pal_.nightZenith * 1.8f + vec3(0.006f, 0.007f, 0.012f), nightK);
+    const vec3 skyAmb = lerp(lerp(skyBase.duskZenith, skyBase.duskHorizon, 0.45f) * 1.1f, skyBase.nightZenith * 1.8f + vec3(0.006f, 0.007f, 0.012f), nightK);
     auto setLight = [&](GLuint p) {
         set3f(p, "uEye", eye_);
         set3f(p, "uSunDir", sunDir);
@@ -1462,6 +1495,15 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glUseProgram(progSky_);
     setLight(progSky_);
+    // the drop's sky: its sun glow and the city's glow on it in the drop's horizon hue too (at their own lightness)
+    vec3 skySunGlow = pal_.sunGlow, skyCityGlow = pal_.cityGlow;
+    if (dropSky_ > 0.001f) {
+        const vec3 t = ugl::toLinear(hex(DROP_SKY[std::clamp(variant_, 0, (int)(sizeof(DROP_SKY) / sizeof(DROP_SKY[0])) - 1)][1]));
+        auto toward = [&](vec3& h) { h = lerp(h, t * ((h.x + h.y + h.z) / std::max(t.x + t.y + t.z, 1e-4f)), dropSky_); };
+        toward(skySunGlow);
+        toward(skyCityGlow);
+        set3f(progSky_, "uSunGlow", skySunGlow);
+    }
     setMat(progSky_, "uVP", vp3_);
     set3f(progSky_, "uLook", look_);
     set3f(progSky_, "uCamR", camR_);
@@ -1480,7 +1522,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progSky_, "uSpaceC", pal_.space);
     set3f(progSky_, "uNebulaC", pal_.nebula);
     set3f(progSky_, "uMoonC", pal_.moonC);
-    set3f(progSky_, "uCityGlowC", pal_.cityGlow);
+    set3f(progSky_, "uCityGlowC", skyCityGlow);
     set3f(progSky_, "uGrass", pal_.grass);
     set3f(progSky_, "uGrass2", pal_.grass2);
     set3f(progSky_, "uFieldC", pal_.field);

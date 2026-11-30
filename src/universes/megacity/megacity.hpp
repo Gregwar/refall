@@ -253,6 +253,7 @@ private:
     float energy_ = 0.5f;
     bool dropMode_ = false, wasDrop_ = false;
     float dropAmt_ = 0.f, swell_ = 0.f;
+    float dropSky_ = 0.f, dropSkyT_ = -1.f; // the drop's sky: its hue turned (0..1), the crossfade's clock on the downbeat
     float beams_ = 0.f;
     float kickIn_ = 0.f;
     float quadGlow_ = 0.f;
