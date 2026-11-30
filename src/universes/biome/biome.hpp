@@ -167,6 +167,7 @@ public:
     void levelUp() override { refresh(1.f); }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
+    bool scalableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -224,6 +225,8 @@ private:
     GLuint cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0;
     int samples_ = 4;
+    int wW_ = 1, wH_ = 1;               // the world's buffers (its share of the resolution)
+    float pxFull_ = 0.05f, pxWorld_ = 0.05f; // a pixel in board units, at the full resolution and the world's
 
     // ---- Game state seen by the universe.
     bool slowOn_ = false;
