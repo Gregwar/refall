@@ -511,7 +511,6 @@ void MegaCityUniverse::setLevel(int level, float energy, float seconds, float im
 void MegaCityUniverse::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
-    dropSkyT_ = 0.f; // (the sky turns on this very downbeat, see render)
 }
 
 void MegaCityUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
@@ -1008,13 +1007,16 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     }
     swell_ = approach(swell_, 0.f, 0.5f, dt);
     const Palette skyBase = pal_; // (the land's light from the sky keeps the night's colors on the drop)
-    // the drop's sky: its hue turns right on the downbeat (a third of a second, eased out), back slowly after the peak
+    // the drop's sky: its hue turns right on a real drop's first beat (a third of a second, eased out; never on a
+    // chorus, though both rise into a peak), back slowly after it
+    if (isDrop && !skyWasDrop_) dropSkyT_ = 0.f;
+    skyWasDrop_ = isDrop;
     if (dropSkyT_ >= 0.f) {
         dropSkyT_ += dt;
         const float t = saturate(dropSkyT_ / 0.3f);
         dropSky_ = std::max(dropSky_, 1.f - (1.f - t) * (1.f - t));
         if (t >= 1.f) dropSkyT_ = -1.f;
-    } else dropSky_ = approach(dropSky_, dropMode_ ? 1.f : 0.f, dropMode_ ? 8.f : 0.35f, dt);
+    } else dropSky_ = approach(dropSky_, isDrop ? 1.f : 0.f, isDrop ? 8.f : 0.35f, dt);
     if (dropSky_ > 0.001f) {
         // (only the sky and space: the haze over the land keeps its colors)
         const unsigned* d = DROP_SKY[std::clamp(variant_, 0, (int)(sizeof(DROP_SKY) / sizeof(DROP_SKY[0])) - 1)];
