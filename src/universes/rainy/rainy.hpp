@@ -130,9 +130,7 @@ private:
     float dev_ = 0.f;            // the drop's city colors 0..1
     float swell_ = 0.f;          // the drop's light swell
     float swellAim_ = 0.f;       // (what it swells to: in a tenth of a second, no longer at once)
-    float waveT_ = -1.f;         // the drop's wave sweeping the pane from the top (s since the drop; -1: none)
-    float waveY() const;         // its front's height (board units)
-    vec3 lampAt(int i, float y) const; // a light's color where the wave has passed it or not
+    float waveT_ = -1.f;         // the drop's fade to its colors (s since the drop; -1: none)
     float kickIn_ = 0.f;
     double lastHalf_ = -1.0, lastBar_ = -1.0;
     float beatClock_ = 0.f;
