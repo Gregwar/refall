@@ -3,6 +3,28 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.17
+
+### Game
+
+- Web version: when frames run late in a 3D universe, only the background's resolution drops (in steps down to 35%), the pieces, the well and the HUD staying sharp; the whole page's resolution drops only as a last resort
+- Web version: antialiasing at x2, lighter on modest GPUs
+- Web version: faster on the CPU (WebAssembly SIMD and link-time optimization); it now needs Safari 16.4, Chrome 91, Firefox 89 or newer
+- Web version: ?stats in the address shows the frame rate, the CPU and GPU times and the resolution in a corner of the page
+- Campaign: FLUO and DOCKS swap places (FLUO in stage 6, DOCKS in stage 9), so DOCKS no longer comes right before BRUTALIST
+- Fixes: on the web, no more back and forth between resolution steps
+
+### Universes
+
+- MEGACITY: the first houses detailed: their roofs overhang the walls and the gables, windows fitted to each wall with a margin under the eaves, framed with sills and shutters, corner stones or timber posts, a framed door with a lit fanlight, plastered gables with a round attic window
+- RUINS: a lighter version on the web for modest GPUs, chosen automatically (?lite=0 or ?lite=1 in the address forces it)
+- DOCKS: the port's containers (on the quay, the ships and in the yard) in the same ribbed, lamp-lit look as the game's
+- DOCKS: game over lifts the stack away row by row from the top, each container staying in the well until its row is taken
+- FLUO: game over bursts the stack cell by cell from the top instead of vanishing first
+- FLUO: the specks of paint under a landing piece only on a hard drop
+- ISLANDS: the sea flows about a third slower
+- Fixes: MEGACITY's trees around the hut no longer drawn in the wrong order (far ones over near ones); RUINS no longer flickers in its light version on the web
+
 ## 1.0.16
 
 ### Game
