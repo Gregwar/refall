@@ -271,11 +271,9 @@ vec3 glassAt(vec3 tint, float d, float seed, float glint) {
     // (the ripple and the hammering follow the piece, vN; the room's reflections stay on the pane, vW)
     vec2 rip = vec2(vnoise(vN * 2.1), vnoise(vN * 2.1 + 17.0)) - 0.5;
     vec2 suv = gl_FragCoord.xy / uRes + rip * 0.025;
-    // the city's light diffused through the slab (a wide average of the blurred city, a little of it in place): a soft
-    // backlight, no longer a sharp disc of light behind the glass sliding over a falling piece as a spot
-    vec3 wide = (texture(uBlur, suv + vec2(0.05, 0.0)).rgb + texture(uBlur, suv - vec2(0.05, 0.0)).rgb +
-                 texture(uBlur, suv + vec2(0.0, 0.07)).rgb + texture(uBlur, suv - vec2(0.0, 0.07)).rgb) * 0.25;
-    vec3 back = mix(wide, texture(uBlur, suv).rgb, 0.3);
+    // the city's lights seen through the slab (they slide behind a falling piece as through real glass; its own
+    // pattern, vN, stays on it, so nothing jumps on the lock)
+    vec3 back = mix(texture(uBlur, suv).rgb, texture(uCity, suv).rgb, 0.5);
     float ham = vnoise(vN * 3.4 + rip * 2.5);
     vec3 c = tint * (uBack + uGain * back);
     c *= 0.95 + 0.1 * ham;
