@@ -1,6 +1,6 @@
 #pragma once
 // RUINS: time running backwards from overgrown ruins to a temple in its prime, in 3D behind the well (meshes, see
-// world.hpp); the pieces are stone blocks carved with a glyph each (see ruins.cpp).
+// world.hpp), drawn and inked; the pieces are stone blocks drawn in ink with a glyph each (see ruins.cpp).
 #include <string>
 #include <vector>
 
@@ -105,16 +105,15 @@ private:
     void drawSprites(const std::vector<SpriteInst>& list);
 
     // ---- GL.
-    GLuint progMesh_ = 0, progShadow_ = 0, progSky_ = 0, progFol_ = 0, progVol_ = 0, progComp_ = 0, progSprite_ = 0,
+    GLuint progMesh_ = 0, progShadow_ = 0, progSky_ = 0, progFol_ = 0, progComp_ = 0, progSprite_ = 0,
            progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0, progBush_ = 0, progBushShadow_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0,
            textVbo_ = 0;
-    ugl::Target worldT_, volT_, sceneT_, lowT_; // (lowT_: the scene at the world's share of the resolution)
-    GLuint worldDepth_ = 0, auxTex_ = 0;
+    ugl::Target worldT_, sceneT_, lowT_; // (lowT_: the scene at the world's share of the resolution)
+    GLuint worldDepth_ = 0;
 
     // ---- The world as meshes (world.hpp): built per variant, drawn instanced, 4x multisampled at the full
-    // resolution (up to 1440 lines), with the sun's shadow map; the mist, the shafts and the occlusion at a reduced
-    // resolution.
+    // resolution (up to 1440 lines), with the sun's shadow map; inked in the composite (its outlines, its creases).
     ruins::Scene scene_;
     std::vector<ruins::Inst> inst_;
     std::vector<ruins::Draw> draws_;

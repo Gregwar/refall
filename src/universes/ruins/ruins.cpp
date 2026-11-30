@@ -1,26 +1,26 @@
-// RUINS: time running backwards, behind the well, in 3D. A song starts in overgrown ruins (broken columns and the
-// temple in plain sight among trees, roots, vines and moss); with the lines the jungle recedes (its trees shrink
-// back, the roots withdraw, the undergrowth sinks, the moss leaves the stones) and clears the ruins; then time rewinds and the ruins
-// repair themselves: fallen column tops lift from the ground and set back onto their stumps, tumbled blocks fly back
-// up into the walls, missing stones re-form out of golden dust, towers regain their tiers, edges sharpen, carvings
-// come back crisp, lichen and streaks fade; by scene completion (50 paced lines) the temple stands in its prime,
-// painted, its braziers lit, and holds. The camera drifts slowly around it, keeping it beside the well. The pieces
-// are pale stone blocks, one per cell, each with a frame and a relief glyph cut in, a deeper pigment in the cuts (I
-// three bars, O a sun disc, T a cross, S a spiral, Z two waves, J a stepped pyramid, L an eye); a cleared row crumbles behind the well and sends dust to the next
-// repairs. The drop turns the sun to golden hour for the whole drop section (and the dust glows).
-// Before a song the camera comes in from a step back as the morning mist lifts off the ruins; after it the camera
-// pulls back as the mist settles back and the sun weakens.
+// RUINS: time running backwards, behind the well, in 3D, as an inked drawing. A song starts in overgrown ruins
+// (broken columns and the temple in plain sight among trees, roots, vines and moss); with the lines the jungle recedes
+// (its trees shrink back, the roots withdraw, the undergrowth sinks, the moss leaves the stones) and clears the
+// ruins; then time rewinds and the ruins repair themselves: fallen column tops lift from the ground and set back onto
+// their stumps, tumbled blocks fly back up into the walls, missing stones re-form out of golden dust, towers regain
+// their tiers; by scene completion (50 paced lines) the temple stands in its prime, its braziers lit, and holds. The
+// camera drifts slowly around it, keeping it beside the well. The pieces are stone blocks drawn in ink, one per
+// cell: a flat colour, a bold outline, a frame and a glyph (I three bars, O a sun disc, T a cross, S a spiral, Z two
+// waves, J a stepped pyramid, L an eye); a cleared row cracks and crumbles behind the well and sends dust to the next
+// repairs. The drop turns the sun to golden hour for the whole drop section (and the dust glows). Before a song the
+// camera comes in from a step back as the morning's haze lifts off the ruins; after it the camera pulls back as the
+// haze settles back and the sun weakens. The well and the HUD's two columns sit on plain translucent panes.
 //
 // The world is meshes (world.cpp), built per variant on the CPU from the ruin's parameters and drawn instanced at the
 // full resolution, 4x multisampled (up to 1440 lines): the temple (a Maya pyramid, a Khmer temple mountain with a
 // strangler fig, a Doric temple), the avenue, the trunks and the ground; the repairs are instance transforms (parts
-// flying back into place) and dissolves (stones and tiers re-forming out of golden dust), the missing blocks holes
-// seen into the walls (shaders.hpp), the wear, the jungle's cover and the prime uniforms of the stone's material. The
-// sun casts a shadow map, dappled by the canopy; the far jungle's walls and the lianas are cards with leafy masks
-// (alpha to coverage), the undergrowth, the canopy overhead and the crowns instanced clumps of leafy blobs (alpha to
-// coverage too). Only the
-// soft terms are at a reduced resolution: the mist and light shafts along each ray to the depth, and a little
-// ambient occlusion, upsampled with the depth.
+// flying back into place) and dissolves (stones and tiers re-forming out of golden dust), the wear and the jungle's
+// cover uniforms of the stone's material. The look is a drawing (shaders.hpp): flat cel colours in three tones by the
+// sun, the shadows of the sun's shadow map hard-edged (dappled by the canopy), the fine lines inked on the surfaces,
+// the outlines and the creases inked in the composite from the depth, a light flat haze. The far jungle's walls and
+// the lianas are flat cards (alpha to coverage), the undergrowth, the canopy overhead and the crowns instanced flat
+// clumps of blobs. The light version (a modest GPU, on the web) has fewer noise octaves and shadow taps and no
+// creases.
 #include "universes/ruins/ruins.hpp"
 
 #include <algorithm>
@@ -164,7 +164,6 @@ bool RuinsUniverse::init(int width, int height) {
     progShadow_ = compile(shaders::MESH_VS, shaders::SHADOW_FS, "ruins shadow", true);
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "ruins sky", true);
     progFol_ = compile(shaders::FOL_VS, shaders::FOL_FS, "ruins foliage", true);
-    progVol_ = compile(ugl::FULLSCREEN_VS, shaders::VOL_FS, "ruins mist", true);
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "ruins comp", true);
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "ruins sprite");
     progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "ruins veil");
@@ -339,17 +338,6 @@ void RuinsUniverse::resize(int width, int height) {
     tex(worldDepth_, msW_, msH_, GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, worldT_.fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, worldDepth_, 0);
-    // the mist, the shafts and the occlusion: at half the resolution (at most 540 lines)
-    const int vh = std::max(90, std::min(540, msH_ / 2));
-    const int vw = std::max(160, (int)std::lround((float)vh * width_ / height_));
-    volT_.create(vw, vh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_NEAREST);
-    tex(auxTex_, vw, vh, GL_RGBA32F, GL_RGBA, GL_FLOAT, GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, volT_.fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, auxTex_, 0);
-    {
-        const GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
-        glDrawBuffers(2, bufs);
-    }
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     if (msW_ != width_ || msH_ != height_) lowT_.create(msW_, msH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     else lowT_.destroy();
@@ -505,14 +493,14 @@ void RuinsUniverse::dustAt(const vec3& w, int n) {
 }
 
 RuinsUniverse::~RuinsUniverse() {
-    for (ugl::Target* t : {&worldT_, &volT_, &sceneT_, &lowT_}) t->destroy();
-    for (GLuint p : {progMesh_, progShadow_, progSky_, progFol_, progVol_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_,
+    for (ugl::Target* t : {&worldT_, &sceneT_, &lowT_}) t->destroy();
+    for (GLuint p : {progMesh_, progShadow_, progSky_, progFol_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_,
                      progBush_, progBushShadow_})
         glDeleteProgram(p);
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_, meshVao_, figVao_, folVao_, bushVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_, meshVbo_, figVbo_, instVbo_, folVbo_, bushVbo_, bushIbo_, bushInstVbo_})
         glDeleteBuffers(1, &b);
-    for (GLuint t : {worldDepth_, auxTex_, shadowTex_, cornerTex_}) glDeleteTextures(1, &t);
+    for (GLuint t : {worldDepth_, shadowTex_, cornerTex_}) glDeleteTextures(1, &t);
     for (GLuint fb : {msFbo_, shadowFbo_}) glDeleteFramebuffers(1, &fb);
     for (GLuint rb : {msColor_, msDepth_}) glDeleteRenderbuffers(1, &rb);
 }
@@ -1092,7 +1080,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const float world = 1.f - smoothstepf(0.f, 0.7f, bridge);
 
-    // ---- The light: late morning, high sun behind the temple (the shafts toward us); the drop's golden hour, a
+    // ---- The light: late morning, high sun behind the temple; the drop's golden hour, a
     // low warm sun on the left raking across the stones; slow motion a cool blue hush.
     const int kind = VARIANTS[wrapV(variant_)].kind;
     const float g = smoothstepf(0.f, 1.f, gold_);
@@ -1101,13 +1089,10 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     vec3 skyZ = lerp(pal_.skyZ, vec3(0.42f, 0.42f, 0.52f), g);
     vec3 skyH = lerp(pal_.skyH, vec3(1.25f, 0.78f, 0.34f), g);
     vec3 amb = lerp(pal_.amb * 0.9f, pal_.amb * vec3(0.95f, 0.66f, 0.5f) * 0.7f, g);
-    vec3 fog = lerp(pal_.fog, vec3(1.0f, 0.7f, 0.36f), g);
-    float fogK = VARIANTS[wrapV(variant_)].fogK * (1.f + 0.15f * g) * (1.f + 0.25f * (1.f - wm));
-    // the setup: the morning mist lifts off the ruins; the teardown: it settles back as the sun weakens
+    // the flat haze: the variant's own (its humid mist or its clear air), thicker in the calm parts; the setup: the
+    // morning mist lifts off the ruins; the teardown: it settles back as the sun weakens
     const float haze = 1.f - smoothstepf(0.1f, 0.9f, f.setup) + smoothstepf(0.15f, 1.f, f.teardown);
-    fogK *= 1.f + 0.8f * haze;
-    float mist = lerpf(lerpf(1.4f, 0.9f, wm), 0.6f, wp) * (1.f + 0.1f * g) * (1.f + 1.2f * haze);
-    float shaft = (1.f + 0.25f * wp) * (1.f + 1.1f * g);
+    const float hazeK = std::sqrt(VARIANTS[wrapV(variant_)].fogK / 0.004f) * (1.f + 0.2f * (1.f - wm)) * (1.f + 2.5f * haze);
     sunC = sunC * (1.2f * (1.f - 0.5f * smoothstepf(0.15f, 1.f, f.teardown)));
     float gap = VARIANTS[wrapV(variant_)].gap + 0.16f * g;
     {
@@ -1116,7 +1101,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         amb = lerp(amb, amb * hush * 0.8f, slow_);
         skyH = lerp(skyH, skyH * hush * 0.7f, slow_);
         skyZ = lerp(skyZ, skyZ * hush * 0.7f, slow_);
-        fog = lerp(fog, fog * hush * 0.7f, slow_);
         // the end of a game: the light fades a little
         sunC = sunC * (1.f - 0.4f * over_);
     }
@@ -1232,18 +1216,14 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set3f(P, "uSkyZ", skyZ);
         set3f(P, "uSkyH", skyH);
         set3f(P, "uAmb", amb);
-        set3f(P, "uFog", fog);
         set3f(P, "uStone", pal_.stone);
         set3f(P, "uStone2", pal_.stone2);
         set3f(P, "uMoss", pal_.moss);
         set3f(P, "uMoss2", pal_.moss2);
         set3f(P, "uLeaf", pal_.leaf);
-        set3f(P, "uLeafLit", pal_.leafLit);
         set3f(P, "uBark", pal_.bark);
         set3f(P, "uGround", pal_.ground);
-        set1f(P, "uFogK", fogK);
-        set1f(P, "uMist", mist);
-        set1f(P, "uShaft", shaft);
+        set1f(P, "uHaze", hazeK);
         set1f(P, "uGap", gap);
         set1f(P, "uSway", swayAmp_);
         set1f(P, "uGold", g);
@@ -1324,15 +1304,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, worldT_.fbo);
     glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    // ---- the mist, the light shafts, the occlusion (reduced resolution)
-    volT_.bind();
-    glUseProgram(progVol_);
-    setScene(progVol_);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, worldDepth_);
-    set1i(progVol_, "uDepth", 0);
-    set2f(progVol_, "uFull", (float)msW_, (float)msH_);
-    ugl::drawFullscreen();
 
     // =========================================================== the scene (full resolution)
     // (a world at a share of the resolution composed at its own, then upscaled smoothly as a whole)
@@ -1348,14 +1319,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, worldDepth_);
     set1i(progComp_, "uDepth", 1);
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, volT_.tex);
-    set1i(progComp_, "uVol", 2);
-    glActiveTexture(GL_TEXTURE4);
-    glBindTexture(GL_TEXTURE_2D, auxTex_);
-    set1i(progComp_, "uAux", 4);
     glActiveTexture(GL_TEXTURE0);
-    set2f(progComp_, "uLow", (float)volT_.w, (float)volT_.h);
     ugl::drawFullscreen();
     if (low) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, lowT_.fbo);
@@ -1372,19 +1336,18 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         glUseProgram(progVeil_);
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
-        set3f(progVeil_, "uRail", lerp(lerp(pal_.stone, pal_.accent, 0.3f) * 0.45f, bridge_.ink * 0.4f, bridge));
         set1f(progVeil_, "uWellA", 0.8f);
-        set1f(progVeil_, "uColA", 0.42f * world);
-        set1f(progVeil_, "uRailA", 0.5f);
+        set1f(progVeil_, "uColA", 0.8f * world);
         set1f(progVeil_, "uPx", pxPerUnit_);
-        set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], -5.f, layout::LEFT_COLUMN[3]);
-        set4f(progVeil_, "uColR", 5.f, layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3]);
+        // the HUD's panes fitted round its columns, level with the well's top, the same gap to it on both sides (the
+        // HOLD preview and the score's column; NEXT, its previews and the bonus ring)
+        set4f(progVeil_, "uColL", -10.5f, -6.0f, -6.7f, 10.f);
+        set4f(progVeil_, "uColR", 6.7f, -6.0f, 10.5f, 10.f);
         ugl::drawFullscreen();
     }
     if (!cells_.empty()) {
         glUseProgram(progCell_);
         setMat(progCell_, "uVP", vp_);
-        set3f(progCell_, "uLightC", vec3(1.f, 0.96f, 0.88f));
         set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
         set3f(progCell_, "uBridgeInk", bridge_.ink);
         glBindVertexArray(cellVao_);
@@ -1621,7 +1584,7 @@ void RuinsUniverse::drawMeshes(GLuint) {
 
 const UniverseEntry& universe_ruins() {
     static const UniverseEntry e{
-        "RUINS", "time runs backwards over the song: the jungle recedes from overgrown ruins that repair themselves, fallen drums flying back onto their columns and stones re-forming from dust, until the temple stands in its prime; the blocks are stone carved with glyphs, and the drop turns the sun to golden hour",
+        "RUINS", "time runs backwards over the song: the jungle recedes from overgrown ruins that repair themselves, fallen drums flying back onto their columns and stones re-forming from dust, until the temple stands in its prime, all drawn and inked like a comic; the blocks are drawn in ink with a glyph each, and the drop turns the sun to golden hour",
         [] { return std::unique_ptr<Universe>(new RuinsUniverse()); },
         // Fits most songs; the calm, contemplative ones a little better.
         [](const SongLook& l) { return 0.8f + 0.25f * (1.f - l.density) + 0.1f * (1.f - l.dynamics); },
