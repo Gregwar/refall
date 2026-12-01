@@ -95,7 +95,7 @@ if (PHP_SAPI === 'cli-server') {
   #pad .bb { right: calc(max(18px, env(safe-area-inset-right)) + 84px); bottom: 22px; width: 72px; height: 72px; }
   #pad .x { right: calc(max(18px, env(safe-area-inset-right)) + 96px); bottom: 110px; width: 56px; height: 56px; font-size: 12px; }
   #pad .hold { right: calc(max(18px, env(safe-area-inset-right)) + 8px); bottom: 168px; width: 64px; height: 40px; border-radius: 20px; }
-  #pad .start { right: calc(max(18px, env(safe-area-inset-right)) + 8px); bottom: 220px; width: 64px; height: 30px; border-radius: 15px; font-size: 11px; }
+  #pad .start { right: calc(max(18px, env(safe-area-inset-right)) + 8px); bottom: 264px; width: 64px; height: 30px; border-radius: 15px; font-size: 11px; }
   #pad .full { right: max(10px, env(safe-area-inset-right)); top: 10px; width: 38px; height: 38px; border-radius: 10px; font-size: 18px; }
 </style>
 </head>
