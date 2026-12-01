@@ -113,7 +113,7 @@ private:
     ugl::Target worldT_, sceneT_, lowT_; // (lowT_: the scene at the world's share of the resolution)
     GLuint worldDepth_ = 0;
 
-    // ---- The world as meshes (world.hpp): built per variant, drawn instanced, 4x multisampled at the full
+    // ---- The world as meshes (world.hpp): built per variant, drawn instanced (no multisampling) at the full
     // resolution (up to 1440 lines), with the sun's shadow map; inked in the composite (its outlines, its creases).
     ruins::Scene scene_;
     std::vector<ruins::Inst> inst_;
@@ -126,8 +126,8 @@ private:
     GLuint bushVao_ = 0, bushVbo_ = 0, bushIbo_ = 0, bushInstVbo_ = 0;
     int bushIdx_ = 0, bushShells_ = 0, bushCores_ = 0, canCores_ = 0;
     void drawBushes(int first, int count);
-    GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0, shadowTex_ = 0, cornerTex_ = 0;
-    int msW_ = 1, msH_ = 1, samples_ = 4;
+    GLuint shadowFbo_ = 0, shadowTex_ = 0, cornerTex_ = 0;
+    int msW_ = 1, msH_ = 1; // the world's buffers' size
     mat4 vp3_, lightVp_;
     bool lite_ = false;        // the light version (a modest GPU, see render)
     void buildScene(int kind);

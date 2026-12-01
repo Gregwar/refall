@@ -12,13 +12,13 @@
 // and the HUD's two columns sit on panes of frosted glass.
 //
 // The world is meshes (world.cpp), built per variant on the CPU from the ruin's parameters and drawn instanced at the
-// full resolution, 4x multisampled (up to 1440 lines): the temple (a Maya pyramid, a Khmer temple mountain with a
+// full resolution with no multisampling (up to 1440 lines): the temple (a Maya pyramid, a Khmer temple mountain with a
 // strangler fig, a Doric temple), the avenue, the trunks and the ground; the repairs are instance transforms (parts
 // flying back into place) and dissolves (stones and tiers re-forming out of golden dust), the wear and the jungle's
 // cover uniforms of the stone's material. The look is a drawing (shaders.hpp): flat cel colours in three tones by the
 // sun, the shadows of the sun's shadow map hard-edged (dappled by the canopy), the fine lines inked on the surfaces,
 // the outlines and the creases inked in the composite from the depth, a light flat haze. The far jungle's walls and
-// the lianas are flat cards (alpha to coverage), the undergrowth, the canopy overhead and the crowns instanced flat
+// the lianas are flat cards, the undergrowth, the canopy overhead and the crowns instanced flat
 // clumps of blobs. The light version (a modest GPU, on the web) has fewer noise octaves and shadow taps and no
 // creases.
 #include "universes/ruins/ruins.hpp"
@@ -69,7 +69,7 @@ GLuint compile(const char* vs, const char* fs, const char* name, bool scene = fa
     v.insert(v.find('\n') + 1, "#define fwidth(x) ((x) * 0.0)\n" + common);
     return ugl::program(v.c_str(), f.c_str(), name);
 }
-constexpr int SHADOW_SIZE = 3072;
+constexpr int SHADOW_SIZE = 2048;
 constexpr float NEAR = 0.4f, FAR = 900.f;
 
 vec2 V(float x, float y) { return vec2{x, y}; }
@@ -287,9 +287,6 @@ bool RuinsUniverse::init(int width, int height) {
     glDrawBuffer(GL_NONE);
     glReadBuffer(GL_NONE);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    GLint maxS = 4;
-    glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    samples_ = std::max(1, std::min(4, (int)maxS));
 
     pal_ = paletteOf(0);
 
@@ -318,20 +315,11 @@ void RuinsUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
-    // the world: multisampled at the full resolution (up to 1440 lines) or its share (worldScale, the pieces, the well
-    // and the lettering staying sharp over it), resolved with its depth
+    // the world: drawn straight into its colour and its depth texture (no multisampling: its flat colours need none,
+    // its outlines are inked over the edges), at the full resolution (up to 1440 lines) or its share (worldScale, the
+    // pieces, the well and the lettering staying sharp over it)
     msH_ = std::max(180, std::min(1440, worldLines(height_)));
     msW_ = std::max(320, (int)std::lround((float)msH_ * width_ / height_));
-    if (!msFbo_) { glGenFramebuffers(1, &msFbo_); glGenRenderbuffers(1, &msColor_); glGenRenderbuffers(1, &msDepth_); }
-    glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA16F, msW_, msH_);
-    glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT32F, msW_, msH_);
-    glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-        std::fprintf(stderr, "[ruins] multisampled framebuffer incomplete (%dx%d x%d)\n", msW_, msH_, samples_);
     worldT_.create(msW_, msH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     auto tex = [](GLuint& t, int w, int h, GLenum internal, GLenum format, GLenum type, GLenum filter) {
         if (!t) glGenTextures(1, &t);
@@ -512,8 +500,7 @@ RuinsUniverse::~RuinsUniverse() {
     for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_, meshVbo_, figVbo_, instVbo_, folVbo_, bushVbo_, bushIbo_, bushInstVbo_})
         glDeleteBuffers(1, &b);
     for (GLuint t : {worldDepth_, shadowTex_, cornerTex_}) glDeleteTextures(1, &t);
-    for (GLuint fb : {msFbo_, shadowFbo_}) glDeleteFramebuffers(1, &fb);
-    for (GLuint rb : {msColor_, msDepth_}) glDeleteRenderbuffers(1, &rb);
+    glDeleteFramebuffers(1, &shadowFbo_);
 }
 
 // =====================================================================================================
@@ -1161,7 +1148,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game);
 
-    // =========================================================== the world (meshes, multisampled)
+    // =========================================================== the world (meshes)
     if (scene_.kind() != kind) buildScene(kind);
     {
         ruins::State st;
@@ -1284,8 +1271,8 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBushShadow_, "uLit", 0.f);
     drawBushes(bushShells_, bushCores_);
     glDisable(GL_POLYGON_OFFSET_FILL);
-    // ---- the sky, the meshes, the foliage: multisampled, at the full resolution
-    glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
+    // ---- the sky, the meshes, the foliage
+    glBindFramebuffer(GL_FRAMEBUFFER, worldT_.fbo);
     glViewport(0, 0, msW_, msH_);
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -1303,7 +1290,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     setScene(progMesh_);
     setMat(progMesh_, "uVP", vp3_);
     drawMeshes(progMesh_);
-    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glUseProgram(progFol_);
     setScene(progFol_);
     setMat(progFol_, "uVP", vp3_);
@@ -1315,12 +1301,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBush_, "uLit", 1.f);
     drawBushes(bushShells_, bushCores_ + canCores_); // (the cores first: the leaves behind them fail the depth test)
     drawBushes(0, bushShells_);
-    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glDisable(GL_DEPTH_TEST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, worldT_.fbo);
-    glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 
     // =========================================================== the scene (full resolution)
     // (a world at a share of the resolution composed at its own, then upscaled smoothly as a whole)
@@ -1409,7 +1390,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         static int n = 0;
         acc += ns * 1e-6;
         if (++n == 60) {
-            std::fprintf(stderr, "[ruins] gpu %.2f ms/frame (%dx%d world x%d)\n", acc / n, msW_, msH_, samples_);
+            std::fprintf(stderr, "[ruins] gpu %.2f ms/frame (%dx%d world)\n", acc / n, msW_, msH_);
             acc = 0.0;
             n = 0;
         }

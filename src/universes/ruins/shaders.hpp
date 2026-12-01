@@ -1,7 +1,7 @@
 #pragma once
 // RUINS' shaders. The world is drawn as an inked drawing of a 3D scene: ancient ruins in a jungle, rasterized at
-// the full resolution and 4x multisampled. Every surface is one flat cel colour in three tones by the sun (the
-// shade, the half light, the sun), the cast shadows of the sun's shadow map hard-edged, and the moss in crisp flat
+// the full resolution with no multisampling (its flat colours need none, its edges are inked). Every surface is
+// one flat cel colour in three tones by the sun (the shade, the half light, the sun), the cast shadows of the sun's shadow map hard-edged, and the moss in crisp flat
 // patches. The fine lines are drawn on the surfaces in ink (the courses' joints, the drums' joints and flutes, the
 // blocks' edges, the bark's strokes, the flagstones' joints), the clouds are flat with an inked rim, and the
 // composite inks the outlines where the depth jumps and the creases where the surface turns (normals rebuilt from
@@ -132,14 +132,17 @@ uniform sampler2DShadow uShadow;
 uniform mat4 uLightVP;
 uniform float uSoft;
 float shadowAt(vec3 wp, vec3 n) {
-    vec4 l = uLightVP * vec4(wp + n * 0.05, 1.0);
+    // (pushed off the surface along its normal by about two texels, more where the sun grazes it: no acne at the
+    // terminator once the shadow is thresholded)
+    float off = uSoft * 60.0 * (1.0 + 1.5 * (1.0 - abs(dot(n, uSunDir))));
+    vec4 l = uLightVP * vec4(wp + n * off, 1.0);
     vec3 s = l.xyz * 0.5 + 0.5;
     if (s.x <= 0.0 || s.x >= 1.0 || s.y <= 0.0 || s.y >= 1.0 || s.z >= 1.0) return 1.0;
     const vec2 P[12] = vec2[12](vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
                                 vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893),
                                 vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
     float r = 0.0;
-    int st = uLite > 0.5 ? 3 : 1; // (light: 4 taps spread over the 12)
+    int st = 3; // (4 taps spread over the 12: the shadow is thresholded, a wider kernel only rounds its edge)
     for (int i = 0; i < 12; i += st) r += texture(uShadow, vec3(s.xy + P[i] * uSoft, s.z - 0.0004));
     return r / (12.0 / float(st));
 }
@@ -317,7 +320,7 @@ void main() { frag = vec4(sky(rayDir(vUv), 1.0 - paneMask(vUv)), 1.0); }
 )";
 
 // ---- the foliage: cards (the far jungle's walls, the lianas), their outlines computed where they are, at the full
-// resolution (alpha to coverage), each one flat colour
+// resolution (cut at half their coverage), each one flat colour
 inline const char* FOL_VS = R"(#version 330 core
 layout(location = 0) in vec4 aPos; // xyz, layer
 uniform mat4 uVP;
@@ -407,7 +410,7 @@ void main() {
         a = lianas(uv, float(i) * 4.7, fw);
         kind = 3.0; seed = float(i);
     }
-    if (a < 0.02) discard;
+    if (a < 0.5) discard; // (no multisampling: the card's outline cut at half its coverage)
     // one flat green per wall (the far ones paler), the lianas darker; lit where the sun gets through
     float shade = mix(1.0, shadowAt(p, -rd), 0.75);
     vec3 base = kind == 3.0 ? mix(uBark * 0.6, uLeaf, 0.6) : uLeaf * (0.8 + 0.06 * float(L));
