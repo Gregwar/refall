@@ -23,6 +23,8 @@ public:
     ~Renderer();
     bool init(int width, int height);
     void resize(int width, int height);
+    // A HUD line's width in pixels as the current universe letters it (0 before one is set).
+    float hudWidth(const HudText& h);
 
     // ---- Universes.
     // Switches to universe `index` (registry) at once: no transition.

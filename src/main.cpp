@@ -1198,7 +1198,11 @@ std::vector<HudText> App::buildHud(float dt) {
     if (track_) {
         float a = trackAge_ < 7.f ? smoothstepf(0, 1, trackAge_) : 0.35f;
         const Footprint& fp = track_->analysis.fp;
-        hud.push_back({displayTitle(track_->title), 28 * s, 24 * s, 2.2f * s, a, false, false, HUD_TITLE});
+        // the song's title, smaller when it would run off a narrow screen (a phone held upright)
+        HudText title{displayTitle(track_->title), 28 * s, 24 * s, 2.2f * s, a, false, false, HUD_TITLE};
+        const float tw = R_.hudWidth(title), room = w - 56.f * s;
+        if (tw > room && tw > 0.f) title.scale *= std::max(0.35f, room / tw);
+        hud.push_back(title);
         char info[128];
         std::snprintf(info, sizeof(info), "%.0f BPM   %s", fp.bpm, keyName(fp.key, fp.minor).c_str());
         hud.push_back({info, 28 * s, 50 * s, 1.5f * s, a * 0.7f, true, false, HUD_INFO});
