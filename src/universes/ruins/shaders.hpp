@@ -47,6 +47,8 @@ uniform vec3 uSunDir, uSunCol, uSkyZ, uSkyH, uAmb, uFog;
 uniform vec3 uStone, uStone2, uMoss, uMoss2, uLeaf, uLeafLit, uBark, uGround;
 uniform float uGap, uSway, uGold, uWorldA;
 uniform float uHaze; // the flat haze's strength (the variant's, thicker in the calm parts)
+uniform float uLineK; // the world's pixels per screen pixel (1, or its share of the resolution): the lines' widths
+                      // are the screen's, the same whatever the world's resolution
 uniform vec3 uBridgeCol;
 // the restoration: the jungle's cover, the temple's repair, the share of blocks still missing, the wear, the prime
 uniform float uJungle, uTemple, uBroken, uWear, uPrime;
@@ -66,7 +68,7 @@ vec3 inkTone(vec3 alb, vec3 n, float lit) {
 // the light flat haze toward the horizon's colour
 vec3 inkHaze(vec3 c, float t) { return mix(c, mix(uSkyH, uSkyZ, 0.25), min(0.55 * uHaze * (1.0 - exp(-t * 0.006 * uHaze)), 0.9)); }
 // a line of ink along x = 0 (x in the surface's units, w its screen derivative), about lw pixels wide
-float inkLine(float x, float w, float lw) { return 1.0 - smoothstep(w * lw * 0.5, w * (lw * 0.5 + 1.0), abs(x)); }
+float inkLine(float x, float w, float lw) { lw = max(lw * uLineK, 0.5); return 1.0 - smoothstep(w * lw * 0.5, w * (lw * 0.5 + 1.0), abs(x)); }
 // Behind the well's pane and the HUD's two the world keeps its flat colours but loses its ink (no black lines
 // competing with the pieces' outlines): 1 inside the panes (uv: the screen's), with a soft edge of a few pixels
 uniform vec4 uView;            // the board's view (its centre, its half size), the panes' space
@@ -542,7 +544,7 @@ void main() {
     vec3 col = texture(uColor, uv).rgb;
     float t = distAt(uv);
     vec2 px = 1.0 / vec2(textureSize(uDepth, 0));
-    float r = mix(3.2, 1.4, smoothstep(6.0, 70.0, t));
+    float r = max(mix(3.2, 1.4, smoothstep(6.0, 70.0, t)) * uLineK, 1.0);
     // (the light version: the creases left out)
     bool creases = uLite < 0.5 && t < 70.0;
     vec3 Nc = creases ? normalAt(uv, px) : vec3(0.0);

@@ -1221,6 +1221,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set3f(P, "uBark", pal_.bark);
         set3f(P, "uGround", pal_.ground);
         set1f(P, "uHaze", hazeK);
+        set1f(P, "uLineK", (float)msH_ / height_);
         // the panes behind which the world's ink is left out (none in a break, fading out with the bridge)
         set4f(P, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set4f(P, "uPaneL", PANE_L[0], PANE_L[1], PANE_L[2], PANE_L[3]);
