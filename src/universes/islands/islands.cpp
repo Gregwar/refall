@@ -1849,16 +1849,16 @@ void IslandsUniverse::buildBoard(const Game& g) {
     const VariantDef& V = VARIANTS[variant_];
     const vec3 back = lin(V.backing);
     // a plain deep navy pane, sharp cornered, no rule, no shade, dense (the drops' neons barely show through: the
-    // pieces read over them); HOLD and NEXT, the score's column and the bonus gauge in the same panes, the lettering
-    // pale on them. The same in the calm and in the drops: nothing fades, no ink turns over at a drop's edges.
+    // pieces read over them); HOLD and NEXT in the same panes (the score's column and the bonus gauge without), the
+    // lettering pale. The same in the calm and in the drops: nothing fades, no ink turns over at a drop's edges.
     auto pane = [&](float x, float y, float hw, float hh, float a = HUD_PANE_A) { quad(vec3(x, y, BACK_Z), hw, hh, back, a, 0.f, 0.f); };
     pane(0.f, 0.f, 5.1f, 10.1f, PANE_A);
     const float x0 = layout::HOLD_CENTER.x, x1 = layout::nextCenter(0).x;
     pane(x0, 7.9f, 1.7f, 2.1f);
-    pane(x0, -2.05f, 1.7f, 4.25f); // score, lines, level, best, the speed
     {
-        // NEXT and the bonus gauge (and its label) in one pane
-        const float top = 10.f, bottom = layout::GAUGE_CENTER.y - 2.8f;
+        // NEXT alone (its three pieces, as deep under the last as HOLD under its piece); the score's column and the
+        // bonus gauge stand on the sea, no pane
+        const float top = 10.f, bottom = layout::nextCenter(2).y - (layout::HOLD_CENTER.y - 5.8f);
         pane(x1, (top + bottom) * 0.5f, 1.7f, (top - bottom) * 0.5f);
     }
     auto dullAt = [&](int y) {
