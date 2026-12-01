@@ -1125,7 +1125,7 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         // The title card: big in the middle, then shrinking into the corners where the universe's HUD letters them.
         int w, h;
         fbSize(w, h);
-        const float s = std::max(1.f, h / 900.f);
+        const float s = layout::hudScale(w, h);
         const float k = smoothstepf(IN_SHRINK, IN_WORLD, t), e = k * k * (3.f - 2.f * k);
         const float a = smoothstepf(IN_CARD, IN_HOLD, t) * (1.f - smoothstepf(IN_WORLD - 0.5f, IN_WORLD + 0.2f, t));
         auto fold = [](std::string x) {
@@ -1192,7 +1192,7 @@ std::vector<HudText> App::buildHud(float dt) {
     std::vector<HudText> hud;
     int w, h;
     fbSize(w, h);
-    const float s = std::max(1.f, h / 900.f);
+    const float s = layout::hudScale(w, h);
     auto upper = [](std::string x) { for (auto& c : x) c = (char)toupper((unsigned char)c); return x; };
 
     if (track_) {
@@ -1220,8 +1220,8 @@ std::vector<HudText> App::buildHud(float dt) {
     hud.push_back({R_.label(), 28 * s, h - 50.f * s, 1.3f * s, sceneA, false, false, HUD_UNIVERSE});
 
     // Score panel under the hold slot, labels above previews.
-    vec2 hold = R_.project(vec3(-8.6f, 9.4f, 0)), next = R_.project(vec3(8.6f, 9.4f, 0));
-    vec2 sc = R_.project(vec3(-8.6f, 1.5f, 0));
+    vec2 hold = R_.project(layout::HOLD_LABEL), next = R_.project(layout::NEXT_LABEL);
+    vec2 sc = R_.project(layout::SCORE_ANCHOR);
     hud.push_back({"HOLD", hold.x, hold.y, 1.6f * s, 0.62f, false, true, HUD_LABEL});
     hud.push_back({"NEXT", next.x, next.y, 1.6f * s, 0.62f, false, true, HUD_LABEL});
     hud.push_back({"SCORE", sc.x, sc.y - 2 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
@@ -1264,7 +1264,7 @@ std::vector<HudText> App::buildHud(float dt) {
         hud.push_back({hot ? "HYPERDROP" : "SPEED", sc.x, by + 12 * s, 1.4f * s, hot ? 0.7f : 0.5f, hot, true, HUD_LABEL});
     }
     if (game_.combo() > 0) {
-        vec2 c = R_.project(vec3(8.6f, -4.5f, 0));
+        vec2 c = R_.project(layout::COMBO_ANCHOR);
         hud.push_back({"COMBO " + std::to_string(game_.combo()), c.x, c.y, 2.f * s, 0.8f, true, true, HUD_NOTICE});
     }
 
@@ -1297,7 +1297,7 @@ std::vector<HudText> App::buildHud(float dt) {
     // Bonus gauge (a ring below the "next" previews): the key to press in its center once it's full.
     {
         const vec3 gc = Renderer::gaugeCenter();
-        vec2 g = R_.project(gc), lbl = R_.project(gc - vec3(0, Renderer::GAUGE_R + 0.55f, 0));
+        vec2 g = R_.project(gc), lbl = R_.project(gc - vec3(0, layout::GAUGE_R + 0.55f, 0));
         const bool pad = input_.active() == Input::Gamepad;
         if (game_.bonusReady()) {
             float br = 0.55f + 0.3f * (0.5f + 0.5f * std::sin(runTime_ * TAU * 0.4f));

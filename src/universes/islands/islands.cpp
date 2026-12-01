@@ -1854,12 +1854,12 @@ void IslandsUniverse::buildBoard(const Game& g) {
     auto pane = [&](float x, float y, float hw, float hh, float a = HUD_PANE_A) { quad(vec3(x, y, BACK_Z), hw, hh, back, a, 0.f, 0.f); };
     pane(0.f, 0.f, 5.1f, 10.1f, PANE_A);
     const float x0 = layout::HOLD_CENTER.x, x1 = layout::nextCenter(0).x;
-    pane(x0, 7.9f, 1.7f, 2.1f);
+    pane(x0, 7.9f, layout::PANE_HW, 2.1f);
     {
         // NEXT alone (its three pieces, as deep under the last as HOLD under its piece); the score's column and the
         // bonus gauge stand on the sea, no pane
         const float top = 10.f, bottom = layout::nextCenter(2).y - (layout::HOLD_CENTER.y - 5.8f);
-        pane(x1, (top + bottom) * 0.5f, 1.7f, (top - bottom) * 0.5f);
+        pane(x1, (top + bottom) * 0.5f, layout::PANE_HW, (top - bottom) * 0.5f);
     }
     auto dullAt = [&](int y) {
         if (overT_ < 0.f) return 0.f;

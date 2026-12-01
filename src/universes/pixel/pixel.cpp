@@ -335,7 +335,7 @@ void PixelUniverse::simulate(const Game& g, const MusicState& m, float dt, float
         d.age += wdt;
         if (!d.burst && d.age >= 0.1f) {
             d.burst = true;
-            const float cx = (float)(bx0_ + 40), px0 = (float)(bx0_ + d.x * CELL), py0 = (float)(by0_ + (d.y - Game::HIDDEN) * CELL);
+            const float cx = (float)(bx0_ + 5 * CELL), px0 = (float)(bx0_ + d.x * CELL), py0 = (float)(by0_ + (d.y - Game::HIDDEN) * CELL);
             for (int j = 0; j < CELL; j++)
                 for (int k = 0; k < CELL; k++) {
                     uint8_t col;
@@ -764,7 +764,7 @@ void PixelUniverse::drawCard(int x0, int y0, int x1, int y1, int tabW) {
 
 void PixelUniverse::drawSide(const Game& g, const std::vector<HudItem>& items, int hop) {
     const Variant& V = VAR(variant_);
-    const int cxL = lx(-8.6f), cxR = lx(8.6f), hw = 19;
+    const int cxL = lx(-layout::COL_X), cxR = lx(layout::COL_X), hw = layout::compact ? 15 : 19;
     auto find = [&](const char* text) -> const HudItem* {
         for (const HudItem& it : items) if (it.text == text) return &it;
         return nullptr;
@@ -826,7 +826,7 @@ void PixelUniverse::drawText(const std::vector<HudItem>& items, const std::vecto
             for (int x = x0; x < x1; x++)
                 if (r.alpha >= 0.6f || dith(r.alpha / 0.6f, x, y)) cv_.set(x, y, c, K_PANEL);
     }
-    const int cxL = lx(-8.6f), cxR = lx(8.6f);
+    const int cxL = lx(-layout::COL_X), cxR = lx(layout::COL_X);
     for (const HudItem& it : items) {
         int y = it.y;
         const int mid = it.x + it.w / 2;

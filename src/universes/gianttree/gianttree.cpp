@@ -1641,8 +1641,8 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);
         // the columns as the well, apart from it: HOLD and the score, NEXT and the bonus gauge
-        set4f(progVeil_, "uColL", -11.f, -6.4f, -6.f, 10.f);
-        set4f(progVeil_, "uColR", 6.f, -5.f, 11.f, 10.f);
+        set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0] + 0.2f, -6.4f, layout::LEFT_COLUMN[2], 10.f);
+        set4f(progVeil_, "uColR", layout::RIGHT_COLUMN[0], -5.f, layout::RIGHT_COLUMN[2] - 0.2f, 10.f);
         ugl::drawFullscreen();
     }
 

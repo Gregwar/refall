@@ -13,7 +13,7 @@ Camera camera(int width, int height, float distScale, float yaw, float zNear, fl
     const float half = c.fovDeg * 0.5f * PI / 180.f;
     // The board (20 rows + margins) fills the height; narrow windows back off to keep both HUD columns.
     float dist = 11.9f / std::tan(half);
-    const float needW = 23.5f / aspect * 1.05f;
+    const float needW = FRAME_W / aspect * 1.05f;
     const float visH = 2.f * dist * std::tan(half);
     if (visH < needW) dist *= needW / visH;
     dist *= distScale;
@@ -24,6 +24,27 @@ Camera camera(int width, int height, float distScale, float yaw, float zNear, fl
     c.proj = mat4::perspective(c.fovDeg * PI / 180.f, aspect, zNear, zFar);
     c.vp = c.proj * c.view;
     return c;
+}
+
+bool setScreen(int width, int height) {
+    const bool c = (float)std::max(1, width) / std::max(1, height) < COMPACT_ASPECT;
+    if (c == compact) return false;
+    compact = c;
+    // compact: the columns 3.6 wide from 0.5 off the well (5.5 .. 9.1), centered at 7.3; wide: 5.2 wide from 1
+    const float x = c ? 7.3f : 8.6f, in = c ? 5.5f : 6.0f, out = c ? 9.1f : 11.2f;
+    COL_X = x;
+    HOLD_CENTER = vec3(-x, 7.2f, 0.f);
+    HOLD_LABEL = vec3(-x, 9.4f, 0.f);
+    NEXT_LABEL = vec3(x, 9.4f, 0.f);
+    SCORE_ANCHOR = vec3(-x, 1.5f, 0.f);
+    COMBO_ANCHOR = vec3(x, -4.5f, 0.f);
+    GAUGE_CENTER = vec3(x, -2.1f, 0.f);
+    GAUGE_R = c ? 0.8f : 1.f;
+    PANE_HW = c ? 1.45f : 1.7f;
+    const float L[4] = {-out, -6.8f, -in, 10.4f}, R[4] = {in, -3.6f, out, 10.4f};
+    for (int i = 0; i < 4; i++) { LEFT_COLUMN[i] = L[i]; RIGHT_COLUMN[i] = R[i]; }
+    FRAME_W = c ? 2.f * out + 0.6f : 23.5f;
+    return true;
 }
 
 vec2 project(const mat4& vp, const vec3& p, int width, int height) {

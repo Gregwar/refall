@@ -21,6 +21,7 @@
 // the lianas are flat cards, the undergrowth, the canopy overhead and the crowns instanced flat
 // clumps of blobs. The light version (a modest GPU, on the web) has fewer noise octaves and shadow taps and no
 // creases.
+#include <array>
 #include "universes/ruins/ruins.hpp"
 
 #include <algorithm>
@@ -112,7 +113,10 @@ struct VariantDef {
 };
 // The HUD's panes (board space x0, y0, x1, y1): fitted round its columns, level with the well's top, the same gap to
 // it on both sides
-constexpr float PANE_L[4] = {-10.5f, -6.0f, -6.7f, 10.f}, PANE_R[4] = {6.7f, -6.0f, 10.5f, 10.f};
+// (the layout's columns: wide, 8.6 +- 1.9; compact, nearer the well and narrower)
+static float paneHw() { return layout::PANE_HW + 0.2f; }
+static std::array<float, 4> paneL() { return {-layout::COL_X - paneHw(), -6.0f, -layout::COL_X + paneHw(), 10.f}; }
+static std::array<float, 4> paneR() { return {layout::COL_X - paneHw(), -6.0f, layout::COL_X + paneHw(), 10.f}; }
 
 const VariantDef VARIANTS[] = {
     // MAYA: a grey limestone pyramid in a lush green rainforest
@@ -1224,8 +1228,9 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set1f(P, "uLineK", (float)msH_ / height_);
         // the panes behind which the world's ink is left out (none in a break, fading out with the bridge)
         set4f(P, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-        set4f(P, "uPaneL", PANE_L[0], PANE_L[1], PANE_L[2], PANE_L[3]);
-        set4f(P, "uPaneR", PANE_R[0], PANE_R[1], PANE_R[2], PANE_R[3]);
+        const auto pl = paneL(), pr = paneR();
+        set4f(P, "uPaneL", pl[0], pl[1], pl[2], pl[3]);
+        set4f(P, "uPaneR", pr[0], pr[1], pr[2], pr[3]);
         set1f(P, "uPaneK", f.bare ? 0.f : world);
         set1f(P, "uPaneEdge", 1.5f / pxPerUnit_);
         set2f(P, "uWorldRes", (float)msW_, (float)msH_);
@@ -1368,8 +1373,9 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progVeil_, "uPx", pxPerUnit_);
         // the HUD's panes fitted round its columns, level with the well's top, the same gap to it on both sides (the
         // HOLD preview and the score's column; NEXT, its previews and the bonus ring)
-        set4f(progVeil_, "uColL", PANE_L[0], PANE_L[1], PANE_L[2], PANE_L[3]);
-        set4f(progVeil_, "uColR", PANE_R[0], PANE_R[1], PANE_R[2], PANE_R[3]);
+        const auto pl = paneL(), pr = paneR();
+        set4f(progVeil_, "uColL", pl[0], pl[1], pl[2], pl[3]);
+        set4f(progVeil_, "uColR", pr[0], pr[1], pr[2], pr[3]);
         ugl::drawFullscreen();
     }
     if (!cells_.empty()) {

@@ -835,8 +835,8 @@ void VectorUniverse::buildBoard(const Game& g, float dt) {
             if (in > 0.5f) cellFill(pos, CELL * sc);
         }
     };
-    if (g.holdType() >= 0) preview(g.holdType(), vec3(-8.6f, 7.2f, 0), 0.62f, g.holdUsed() ? 0.3f : 0.85f);
-    for (int i = 0; i < 3; i++) if (g.next(i) >= 0) preview(g.next(i), vec3(8.6f, 7.2f - i * 3.2f, 0), i == 0 ? 0.62f : 0.5f, i == 0 ? 0.9f : 0.55f);
+    if (g.holdType() >= 0) preview(g.holdType(), layout::HOLD_CENTER, layout::previewScale(0), g.holdUsed() ? 0.3f : 0.85f);
+    for (int i = 0; i < 3; i++) if (g.next(i) >= 0) preview(g.next(i), layout::nextCenter(i), layout::previewScale(i), i == 0 ? 0.9f : 0.55f);
     // Thin rules under the HOLD / NEXT labels.
     for (float sx : {-1.f, 1.f}) {
         const float in = 0.3f * gain;
@@ -1213,8 +1213,8 @@ void VectorUniverse::render(const Frame& f, GLuint fbo) {
             o[1] = height_ - std::max(a.y, b.y); o[3] = height_ - std::min(a.y, b.y);
         };
         float rv[8];
-        rect(-11.2f, -6.8f, -6.0f, 10.4f, rv);
-        rect(6.0f, -3.6f, 11.2f, 10.4f, rv + 4);
+        rect(layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3], rv);
+        rect(layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3], rv + 4);
         glUniform4fv(U(progLine_, "uRects"), 2, rv);
         // No world line passes through the stack: the world fades out a cell before the well and is gone inside.
         set1f(progLine_, "uQuadDim", f.bare ? 1.f : 0.f); // a break: no well, the world passes through

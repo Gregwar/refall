@@ -53,7 +53,7 @@ private:
     void compose(const Frame& f);
     void burst(float x, float y, int n, float speed, uint8_t c1, uint8_t c2, bool big);
     void contactDust(const GameEvent& ev, int perSide, float strength);
-    int lx(float u) const { return bx0_ + 40 + pixu::iround(u * pixu::CELL); }  // board units -> canvas
+    int lx(float u) const { return bx0_ + 5 * pixu::CELL + pixu::iround(u * pixu::CELL); }  // board units -> canvas
     int ly(float v) const { return by0_ + pixu::iround((10.f - v) * pixu::CELL); }
 
     // GL: the canvas texture and the upscale.

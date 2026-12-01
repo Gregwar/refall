@@ -166,8 +166,9 @@ constexpr int MAX_STREAMS = 48;
 constexpr int MAX_MOTES = 700;
 constexpr int MAX_RIPPLES = 16;
 // The previews' frosted frames (board units: center, half size).
-const vec4 BOX_HOLD{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y, 1.55f, 1.55f};
-const vec4 BOX_NEXT{8.6f, 4.05f, 1.55f, 4.7f};
+// (functions: the layout's anchors change with the screen, wide or compact)
+static vec4 boxHold() { return {layout::HOLD_CENTER.x, layout::HOLD_CENTER.y, layout::PANE_HW - 0.15f, 1.55f}; }
+static vec4 boxNext() { return {layout::COL_X, 4.05f, layout::PANE_HW - 0.15f, 4.7f}; }
 
 // Test hooks: REFALL_GLACIER_LINES=N adds N lines to the water, REFALL_GROW_RATE=R adds R lines a second.
 float extraLines(double t) {
@@ -1037,8 +1038,9 @@ void GlacierUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progCase_, "uGrid", lerp(pal_.grid, bridge_.ink * 0.5f, bridge));
         set3f(progCase_, "uFrame", lerp(pal_.frame, bridge_.ink, bridge));
         set3f(progCase_, "uEdge", pal_.edge);
-        set4f(progCase_, "uBoxH", BOX_HOLD.x, BOX_HOLD.y, BOX_HOLD.z, BOX_HOLD.w);
-        set4f(progCase_, "uBoxN", BOX_NEXT.x, BOX_NEXT.y, BOX_NEXT.z, BOX_NEXT.w);
+        const vec4 bh = boxHold(), bn = boxNext();
+        set4f(progCase_, "uBoxH", bh.x, bh.y, bh.z, bh.w);
+        set4f(progCase_, "uBoxN", bn.x, bn.y, bn.z, bn.w);
         ugl::drawFullscreen();
     }
     if (!cells_.empty()) {

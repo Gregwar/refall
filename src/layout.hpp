@@ -19,19 +19,38 @@ inline vec3 cellPos(float x, float y) {
     return {x - (BOARD_W - 1) * 0.5f, (float)(Game::H - 1) - y - (BOARD_H - 1) * 0.5f, 0.f};
 }
 
-// Anchors (board space, z = 0).
-const vec3 HOLD_CENTER(-8.6f, 7.2f, 0.f);                 // the held piece
-inline vec3 nextCenter(int i) { return {8.6f, 7.2f - i * 3.2f, 0.f}; } // the three next pieces
-inline float previewScale(int i) { return i == 0 ? 0.62f : 0.5f; }     // hold uses previewScale(0)
-const vec3 HOLD_LABEL(-8.6f, 9.4f, 0.f), NEXT_LABEL(8.6f, 9.4f, 0.f);
-const vec3 SCORE_ANCHOR(-8.6f, 1.5f, 0.f);                // score / lines / level column (top of it)
-const vec3 COMBO_ANCHOR(8.6f, -4.5f, 0.f);
-const vec3 GAUGE_CENTER(8.6f, -2.1f, 0.f);                // the bonus gauge (a ring of radius GAUGE_R)
-constexpr float GAUGE_R = 1.f;
+// Anchors (board space, z = 0). Two sets: the wide one (a landscape screen) and a compact one for a narrow
+// screen (a phone held upright: aspect under COMPACT_ASPECT), the HUD columns narrower and nearer the well, the
+// previews and the gauge smaller, so the camera frames less and the well is bigger. setScreen() picks the set
+// (the host calls it before making universes and on every resize); the anchors read like constants.
+constexpr float COMPACT_ASPECT = 0.8f;
+inline bool compact = false;
+inline float COL_X = 8.6f;                                 // the HUD columns' centers (+-)
+inline vec3 HOLD_CENTER(-8.6f, 7.2f, 0.f);                 // the held piece
+inline vec3 nextCenter(int i) { return {COL_X, 7.2f - i * 3.2f, 0.f}; } // the three next pieces
+inline float previewScale(int i) { return (i == 0 ? 0.62f : 0.5f) * (compact ? 0.78f : 1.f); } // hold uses previewScale(0)
+inline vec3 HOLD_LABEL(-8.6f, 9.4f, 0.f), NEXT_LABEL(8.6f, 9.4f, 0.f);
+inline vec3 SCORE_ANCHOR(-8.6f, 1.5f, 0.f);               // score / lines / level column (top of it)
+inline vec3 COMBO_ANCHOR(8.6f, -4.5f, 0.f);
+inline vec3 GAUGE_CENTER(8.6f, -2.1f, 0.f);               // the bonus gauge (a ring of radius GAUGE_R)
+inline float GAUGE_R = 1.f;
+inline float PANE_HW = 1.7f;                              // a HUD pane's half width round a column's center
 const vec3 SLOW_TOAST(0.f, 8.5f, 0.f), QUAD_TOAST(0.f, 6.5f, 0.f), LEVEL_TOAST(0.f, 2.f, 0.f);
 // The HUD columns (board space x0, y0, x1, y1): keep the world quiet behind them.
-constexpr float LEFT_COLUMN[4] = {-11.2f, -6.8f, -6.0f, 10.4f};
-constexpr float RIGHT_COLUMN[4] = {6.0f, -3.6f, 11.2f, 10.4f};
+inline float LEFT_COLUMN[4] = {-11.2f, -6.8f, -6.0f, 10.4f};
+inline float RIGHT_COLUMN[4] = {6.0f, -3.6f, 11.2f, 10.4f};
+// The width the camera frames (board units): the well and both columns, a margin.
+inline float FRAME_W = 23.5f;
+// Picks the wide or the compact set for a screen; true when it changed.
+bool setScreen(int width, int height);
+// The HUD's text scale for a screen: by its height (1 at 900 pixels, never under 1); compact, by its width too (the
+// columns narrower: 1 at 600 pixels wide), never under 0.75.
+inline float hudScale(int width, int height) {
+    const float byH = height / 900.f;
+    if (!compact) return byH > 1.f ? byH : 1.f;
+    const float byW = width / 600.f, k = byH < byW ? byH : byW;
+    return k > 0.75f ? k : 0.75f;
+}
 
 // The reference camera: a straight front view framing the board and both HUD columns.
 struct Camera {

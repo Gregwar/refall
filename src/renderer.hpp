@@ -109,7 +109,6 @@ public:
     void readFrame(std::vector<unsigned char>& px, int& w, int& h);
 
     static vec3 gaugeCenter() { return layout::GAUGE_CENTER; }
-    static constexpr float GAUGE_R = layout::GAUGE_R;
 
 private:
     struct Slot {

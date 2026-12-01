@@ -182,6 +182,7 @@ void main() {
 bool Renderer::init(int width, int height) {
     w_ = std::max(1, width);
     h_ = std::max(1, height);
+    layout::setScreen(w_, h_); // the wide or the compact layout, before any universe is made
     unified_ = hud::unifiedFromEnv();
     comp_.init();
     card_.init();
@@ -202,6 +203,7 @@ bool Renderer::init(int width, int height) {
 void Renderer::resize(int width, int height) {
     w_ = std::max(1, width);
     h_ = std::max(1, height);
+    if (layout::setScreen(w_, h_)) std::printf("[layout] %s\n", layout::compact ? "compact (upright screen)" : "wide");
     each([&](Universe& u) { u.resize(w_, h_); });
     if (texA_.fbo) {
         texA_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
@@ -476,7 +478,7 @@ bool Renderer::labelInks(Universe& u, float x, float y, vec3& ink, vec3& acc) {
     ink = vec3(0.94f, 0.93f, 0.9f);
     acc = vec3(0.95f, 0.8f, 0.55f);
     if (!hosted(u)) return false;
-    HudText h{"BONUS", x, y, 1.4f * std::max(1.f, h_ / 900.f), 1.f, false, true, HUD_LABEL};
+    HudText h{"BONUS", x, y, 1.4f * layout::hudScale(w_, h_), 1.f, false, true, HUD_LABEL};
     text::Line l;
     style(u, h, l);
     if (!l.spans.empty()) ink = l.spans[0].ink;

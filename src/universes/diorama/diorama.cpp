@@ -713,9 +713,9 @@ void DioramaUniverse::buildWorld() {
             roundedBox(v, vec3(s * 5.42f, 11.0f, -0.22f), vec3(0.62f, 0.22f, 0.62f), 0.08f, S_TOWER);
             sphere(v, vec3(s * 5.42f, 11.42f, -0.22f), 0.34f, S_LANTERN);
             // Steles.
-            roundedBox(v, vec3(s * 8.6f, -1.75f, -0.98f), vec3(3.9f, 19.7f, 0.72f), 0.14f, S_STELE);
-            cylinder(v, vec3(s * 8.6f, 8.1f, -0.98f), 2, 1.95f, 0.72f, 48, S_STELE);
-            roundedBox(v, vec3(s * 8.6f, -11.25f, -0.95f), vec3(4.5f, 0.8f, 1.35f), 0.12f, S_TOWER2);
+            roundedBox(v, vec3(s * layout::COL_X, -1.75f, -0.98f), vec3(layout::PANE_HW * 2.3f, 19.7f, 0.72f), 0.14f, S_STELE);
+            cylinder(v, vec3(s * layout::COL_X, 8.1f, -0.98f), 2, layout::PANE_HW * 1.15f, 0.72f, 48, S_STELE);
+            roundedBox(v, vec3(s * layout::COL_X, -11.25f, -0.95f), vec3(layout::PANE_HW * 2.65f, 0.8f, 1.35f), 0.12f, S_TOWER2);
         }
         roundedBox(v, vec3(0, -10.32f, -0.22f), vec3(10.1f, 0.64f, 1.75f), 0.1f, S_TOWER2);
         roundedBox(v, vec3(0, -10.95f, -0.25f), vec3(12.6f, 0.9f, 2.5f), 0.16f, S_TOWER);
@@ -1611,8 +1611,8 @@ void DioramaUniverse::collectBlocks(const Game& g, double time) {
                  clayAt(type, cc[0], cc[1], (int)minx, (int)miny), q);
         }
     };
-    if (g.holdType() >= 0) preview(g.holdType(), vec3(-8.6f, 7.2f, -0.12f), 0.62f, 0.f, g.holdUsed());
-    for (int i = 0; i < 3; i++) if (g.next(i) >= 0) preview(g.next(i), vec3(8.6f, 7.2f - i * 3.2f, -0.12f), i == 0 ? 0.62f : 0.5f, 1.3f + i * 2.1f, false);
+    if (g.holdType() >= 0) preview(g.holdType(), layout::HOLD_CENTER + vec3(0.f, 0.f, -0.12f), layout::previewScale(0), 0.f, g.holdUsed());
+    for (int i = 0; i < 3; i++) if (g.next(i) >= 0) preview(g.next(i), layout::nextCenter(i) + vec3(0.f, 0.f, -0.12f), layout::previewScale(i), 1.3f + i * 2.1f, false);
 
     // Tumbling bodies (a piece's cells cleared together: one shape, turning as one).
     for (const Body& b : bodies_) {
