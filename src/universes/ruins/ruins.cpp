@@ -1271,7 +1271,8 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBushShadow_, "uLit", 0.f);
     drawBushes(bushShells_, bushCores_);
     glDisable(GL_POLYGON_OFFSET_FILL);
-    // ---- the sky, the meshes, the foliage
+    // ---- the meshes, the foliage, then the sky where nothing stands (all of it opaque: the sky's clouds shaded only
+    // where they show)
     glBindFramebuffer(GL_FRAMEBUFFER, worldT_.fbo);
     glViewport(0, 0, msW_, msH_);
     glClearColor(0.f, 0.f, 0.f, 1.f);
@@ -1279,11 +1280,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, shadowTex_);
     glActiveTexture(GL_TEXTURE0);
-    glDisable(GL_DEPTH_TEST);
-    glDepthMask(GL_FALSE);
-    glUseProgram(progSky_);
-    setScene(progSky_);
-    ugl::drawFullscreen();
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
     glUseProgram(progMesh_);
@@ -1301,6 +1297,15 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBush_, "uLit", 1.f);
     drawBushes(bushShells_, bushCores_ + canCores_); // (the cores first: the leaves behind them fail the depth test)
     drawBushes(0, bushShells_);
+    glDepthMask(GL_FALSE);
+    glDepthFunc(GL_LEQUAL);
+    glDepthRange(1.0, 1.0); // (at the far plane: only where the depth is still clear)
+    glUseProgram(progSky_);
+    setScene(progSky_);
+    ugl::drawFullscreen();
+    glDepthRange(0.0, 1.0);
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
 
     // =========================================================== the scene (full resolution)
