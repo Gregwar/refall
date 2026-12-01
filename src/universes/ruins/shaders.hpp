@@ -33,7 +33,6 @@ float fbm(vec2 p) {
 }
 float fbm2(vec2 p) { return (vnoise(p) * 0.66 + vnoise(p * 2.07 + 3.1) * 0.34); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
-float sdBox2(vec2 p, vec2 b) { vec2 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
 )";
 
 // ------------------------------------------------------------------------------------------------ the world
@@ -51,7 +50,7 @@ uniform float uLineK; // the world's pixels per screen pixel (1, or its share of
                       // are the screen's, the same whatever the world's resolution
 uniform vec3 uBridgeCol;
 // the restoration: the jungle's cover, the temple's repair, the share of blocks still missing, the wear, the prime
-uniform float uJungle, uTemple, uBroken, uWear, uPrime;
+uniform float uJungle, uWear, uPrime;
 uniform vec4 uFocus;   // the repair being watched (its point, its glow)
 uniform float uFocusR;
 // The drawing: a colour border antialiased over about a pixel (a threshold of x at e)
@@ -435,10 +434,9 @@ layout(location = 3) in vec4 iC;     // the clump's |x| (where the clearing reac
                                      // canopy's: how much it hangs (0 its mass .. 1 a hanging clump)
 uniform mat4 uVP;
 uniform float uLit;  // (0 drawing the shadow map)
-out vec3 vW, vN, vQ;
+out vec3 vW, vN;
 out float vSh;      // the sun's light there (the shadow map, the canopy), per vertex: the clumps are soft
 flat out vec4 vB;   // seed, row, shell, growth
-out float vDeep;    // the canopy: how far up in its mass (0 its lower edge .. 1 deep in it)
 float hash3s(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float vnoise3(vec3 p) {
     vec3 i = floor(p), f = fract(p);
@@ -468,7 +466,6 @@ void main() {
     float seed = iB.y;
     vB = vec4(seed, iB.z, iB.w, g);
     vSh = 0.0;
-    vDeep = 0.0;
     if (g < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     bool can = row == 9 || row == 10;
     float lump = 1.0 + (can ? 0.8 : 0.55) * (vnoise3(aPos * 1.9 + seed * 13.0) - 0.5) + (can ? 0.4 : 0.25) * (vnoise3(aPos * 4.3 - seed * 7.0) - 0.5);
@@ -485,13 +482,11 @@ void main() {
     w.z += uSway * 0.05 * up * cos(ph * 0.8 + 2.0);
     vW = w;
     vN = loc / sc;
-    if (can) vDeep = sat((w.y + 8.0 * uJungle - iC.w) / 9.0);
     // (the far crowns are the canopy's own top: in the sun, the pines fully)
     if (uLit > 0.5) {
         float st = sunThrough(w + vec3(0.0, 0.5, 0.0));
         vSh = shadowAt(w, normalize(vN)) * (row >= 11 ? mix(st, 1.0, uKind == 2 ? 1.0 : 0.5) : st);
     }
-    vQ = loc * vec3(iA.w, iB.x, iA.w * 0.9) + vec3(iA.x, 0.0, iA.z);   // (the leaves fixed on it)
     gl_Position = uVP * vec4(w, 1.0);
 }
 )";
@@ -500,8 +495,8 @@ out vec4 frag;
 void main() { frag = vec4(1.0); }
 )";
 inline const char* BUSH_FS = R"(#version 330 core
-in vec3 vW, vN, vQ;
-in float vSh, vDeep;
+in vec3 vW, vN;
+in float vSh;
 flat in vec4 vB;
 out vec4 frag;
 void main() {

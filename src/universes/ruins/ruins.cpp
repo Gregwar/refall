@@ -1234,8 +1234,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set1f(P, "uGold", g);
         set1f(P, "uWorldA", world);
         set1f(P, "uJungle", jungle_);
-        set1f(P, "uTemple", temple_);
-        set1f(P, "uBroken", broken_);
         set1f(P, "uWear", wear_);
         set1f(P, "uPrime", prime_);
         set4f(P, "uFocus", focusP_.x, focusP_.y, focusP_.z, focusA_);
