@@ -257,11 +257,18 @@ void AudioEngine::render(float* out, unsigned int frames) {
         voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [](const Voice& v) { return v.pos >= v.pcm->size(); }),
                       voices_.end());
     };
+    if (held_ && holdK_ <= 0.f) { // held, faded out: silence, the song where it was
+        publishClock(startPos / sampleRate_, blockNs, 0.f, period, gen_.load());
+        if (++holdSilent_ >= 3) heldSilent_ = true;
+        return;
+    }
+    holdSilent_ = 0;
     if (paused_) {
         publishClock(startPos / sampleRate_, blockNs, 0.f, period, gen_.load());
         mixVoices();
-        if (muted_)
+        if (muted_ || held_)
             for (unsigned int i = 0; i < frames * 2; i++) out[i] = 0.f;
+        if (held_) holdK_ = 0.f; // (paused: no song to fade, silent at once)
         return;
     }
 
@@ -333,6 +340,15 @@ void AudioEngine::render(float* out, unsigned int frames) {
 
     if (muted_)
         for (unsigned int i = 0; i < frames * 2; i++) out[i] = 0.f;
+    // the hold's fade (out over 12 ms, back in over 30 ms: no click)
+    if (held_ || holdK_ < 1.f) {
+        const float to = held_ ? 0.f : 1.f, step = 1.f / ((held_ ? 0.012f : 0.03f) * sampleRate_);
+        for (unsigned int i = 0; i < frames; i++) {
+            holdK_ = holdK_ < to ? std::min(to, holdK_ + step) : std::max(to, holdK_ - step);
+            out[i * 2] *= holdK_;
+            out[i * 2 + 1] *= holdK_;
+        }
+    }
     // Soft clip safety, transparent below 0.9.
     for (unsigned int i = 0; i < frames * 2; i++) {
         float a = std::fabs(out[i]);

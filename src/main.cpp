@@ -14,6 +14,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <random>
 #include <string>
 #include <thread>
@@ -238,6 +239,17 @@ private:
     float phaseEnergy(int phase) const;
     int songUniverse(int* variant);
     void changeUniverse(int index, int variant, transitions::Reason why, bool instant);
+    void doChangeUniverse(int index, int variant, transitions::Reason why, bool instant);
+#ifdef REFALL_WEB
+    // The web: a universe's start (its shaders compiled and linked, its meshes built) stalls the page, and the
+    // browser, short of audio blocks, repeats the song's last one. So a change waits: the song fades out and a
+    // LOADING hint is shown (a page element, web::showLoading; that frame returned to the browser), and once silent blocks have gone out the universe
+    // is made; then the song comes back where it was. Not for a universe this device has made quickly before.
+    struct PendingUniverse { int index = -1, variant = -1; transitions::Reason why{}; bool instant = false; double since = 0; int frames = 0; };
+    PendingUniverse pendingUniverse_;
+    std::map<int, double> universeMs_; // how long each universe took to make here (ms)
+    void runPendingUniverse();
+#endif
     double firstDropTime() const;
     void printScene() const;
     std::string universeSpec() const; // "VECTOR:P3 AMBER": --universe gives it back
@@ -634,6 +646,42 @@ int App::songUniverse(int* variant) {
 }
 
 void App::changeUniverse(int index, int variant, transitions::Reason why, bool instant) {
+#ifdef REFALL_WEB
+    auto known = universeMs_.find(index);
+    if (R_.universe() >= 0 && (known == universeMs_.end() || known->second > 40.0)) {
+        pendingUniverse_ = {index, variant, why, instant, clock(), 0};
+        audio_.setHeld(true);
+        web::showLoading(true);
+        return;
+    }
+    const double t0 = clock();
+    doChangeUniverse(index, variant, why, instant);
+    universeMs_[index] = (clock() - t0) * 1000.0;
+    return;
+#endif
+    doChangeUniverse(index, variant, why, instant);
+}
+
+#ifdef REFALL_WEB
+// A pending universe change: made once the frame with the LOADING hint has gone to the browser and the song's fade
+// has reached the speakers as silence (or after a quarter of a second, the audio stuck or blocked).
+void App::runPendingUniverse() {
+    PendingUniverse& p = pendingUniverse_;
+    if (p.index < 0) return;
+    if (++p.frames < 2 || (!audio_.heldSilent() && clock() - p.since < 0.25)) return;
+    const PendingUniverse go = p;
+    p.index = -1;
+    const double t0 = clock();
+    doChangeUniverse(go.index, go.variant, go.why, go.instant);
+    const double ms = (clock() - t0) * 1000.0;
+    universeMs_[go.index] = ms;
+    std::printf("[web] universe made in %.0f ms (the song held %.0f ms)\n", ms, (clock() - go.since) * 1000.0);
+    audio_.setHeld(false);
+    web::showLoading(false);
+}
+#endif
+
+void App::doChangeUniverse(int index, int variant, transitions::Reason why, bool instant) {
     SongLook l = look_;
     l.variant = variant;
     if (track_) l.remaining = (float)std::max(0.0, track_->duration() - songTime_); // mid-song: the time left
@@ -1652,6 +1700,9 @@ bool App::frame() {
         float dt = shotMode ? 1.f / 60.f : (float)std::min(0.1, now - last);
         last = now;
         runTime_ += dt;
+#ifdef REFALL_WEB
+        runPendingUniverse();
+#endif
         if (win_) {
             glfwPollEvents();
             hideIdleCursor(dt);

@@ -48,6 +48,11 @@ public:
     void setPaused(bool p) { paused_ = p; }
     bool paused() const { return paused_; }
     void setMuted(bool m) { muted_ = m; }
+    // Held: the output fades out in a hundredth of a second and stays silent, the song not moving on, until released
+    // (it fades back in where it was). heldSilent(): silent blocks have gone out since (the web: before the main
+    // thread stalls, so the browser, short of new blocks, repeats silence rather than the song's last one).
+    void setHeld(bool h) { held_ = h; if (h) heldSilent_ = false; }
+    bool heldSilent() const { return heldSilent_; }
     // Playback speed of the song (tape-style: slower is also lower). 1 = normal. With glideSeconds > 0
     // the speed slides there (a full 1 <-> 0.5 change takes that long) instead of jumping.
     void setSpeed(float s, float glideSeconds = 0.f) { glide_ = glideSeconds; speed_ = s; }
@@ -105,6 +110,9 @@ private:
     };
     std::vector<Voice> voices_;
     std::atomic<bool> paused_{false}, muted_{false};
+    std::atomic<bool> held_{false}, heldSilent_{false};
+    float holdK_ = 1.f;   // the hold's fade (audio thread)
+    int holdSilent_ = 0;  // silent blocks out since the hold's fade ended (audio thread)
     std::atomic<float> speed_{1.f}, glide_{0.f}, curSpeed_{1.f};
     double frac_ = 0; // fractional position inside the current frame when slowed down
     float bendDepth_ = 0;          // current bend (guarded by mutex_)

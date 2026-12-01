@@ -143,7 +143,32 @@ void applyLevel(int level, double now) {
 }
 } // namespace
 
+// A discreet LOADING with a turning ring, top right, while a universe is made (its shaders compiled): a page element,
+// so it shows whatever the frame (a black break too), and its ring keeps turning on the compositor while the page's
+// own thread is stalled.
+EM_JS(void, refall_loading, (int on), {
+    let d = document.getElementById("refallLoading");
+    if (!d) {
+        if (!on) return;
+        const st = document.createElement("style");
+        st.textContent = "@keyframes refallSpin{to{transform:rotate(360deg)}}" +
+            "#refallLoading{position:fixed;right:max(14px,env(safe-area-inset-right));top:58px;z-index:98;display:flex;align-items:center;" +
+            "gap:8px;font:600 11px/1 system-ui,sans-serif;letter-spacing:.25em;color:rgba(255,255,255,.75);pointer-events:none;" +
+            "text-shadow:0 0 6px rgba(0,0,0,.8);transition:opacity .15s}" +
+            "#refallLoading i{width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.25);" +
+            "border-top-color:rgba(255,255,255,.85);animation:refallSpin .7s linear infinite;will-change:transform}";
+        document.head.appendChild(st);
+        d = document.createElement("div");
+        d.id = "refallLoading";
+        d.innerHTML = "<i></i>LOADING";
+        document.body.appendChild(d);
+    }
+    d.style.opacity = on ? "1" : "0";
+});
+
 namespace web {
+
+void showLoading(bool on) { refall_loading(on ? 1 : 0); }
 
 void adaptResolution(int scene, bool scalable, int song) {
     const double now = emscripten_get_now() / 1000.0;

@@ -18,6 +18,8 @@ void persist(double now, bool force = false);
 void runFrames(std::function<bool()> frame);
 // The frame drawn (the browser shows it once `frame` returns): its cost sampled for adaptResolution.
 void endFrame();
+// A LOADING hint over the page (a universe being made: the page about to stall).
+void showLoading(bool on);
 // The WebGL extensions the game uses where the browser has them (float render targets, dual-source blending, clip
 // distances), and the canvas following the page's size.
 void setupContext(GLFWwindow* win);
