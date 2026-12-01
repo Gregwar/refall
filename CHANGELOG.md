@@ -3,6 +3,28 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.18
+
+### Game
+
+- Phones held upright: a compact layout, the well bigger and the HUD smaller, its lettering scaled to the screen's width
+- The song's title fits narrow screens, in the corner and on the title card
+- Controllers become active only once one of their buttons is pressed: a laptop's accelerometer seen as a joystick no longer takes over from the keyboard nor moves the pieces
+- Web version: changing universe no longer makes the music stutter: it pauses briefly with a LOADING hint, then picks up where it was
+- Web version: each song starts at the best resolution and adapts again
+- Web version: the touch pad's PAUSE button moved up on the right, above HOLD, out of the way of a thumb reaching for it
+- Fixes: on the web, a universe after a 3D one no longer inherits its lowered resolution (very blurry)
+
+### Universes
+
+- RUINS: the whole universe drawn and inked like a comic: flat colours, hard shadows, bold ink outlines, flat clouds; the pieces flat stone blocks with an inked glyph; the well and HUD panes frosted glass; lighter on the GPU
+- TERRARIUM: the made world in shades of grey, only what lives keeping its colours; the jar's flanks clear curved glass; the camera no longer flies through big leaves; calm, steady neon out in the street
+- RAINY WINDOW: the drop changes only the colours, right on its downbeat (the pieces' pastel glass turning to other pastels with the city's lights); more rain in the drop
+- MEGACITY: on a real drop the sky turns to another hue right on the downbeat, and back slowly after; the hut's door a real plank door with the fire's light leaking through
+- PIXEL: the blocks as plain tiles
+- ISLANDS: only HOLD and NEXT keep their navy pane, the score standing on the sea
+- Fixes: RAINY WINDOW's mist no longer changes in visible steps and no spot jumps on a piece when it locks; RUINS works again on the web (it was all black), its ink lines no longer thick when drawn at lower resolution, and it no longer starts and ends through a white haze; TERRARIUM no longer jumps while pulling back from the bench; PIXEL's side cards centred under their labels
+
 ## 1.0.17
 
 ### Game
