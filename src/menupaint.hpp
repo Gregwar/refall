@@ -81,6 +81,7 @@ private:
     struct V { float x, y, lx, ly, hx, hy, r, g, b, a, rad, soft, lw, mode; };
     std::vector<V> verts_;
     ugl::Target kalTgt_; // the kaleidoscope's low-resolution frame
+    ugl::Target nebTgt_; // the space theme's nebula, at a lower resolution
     ugl::Target layerTgt_;
     bool layer_ = false;
     float layerX_ = 0, layerY_ = 0, layerW_ = 0, layerH_ = 0, layerS_ = 1;

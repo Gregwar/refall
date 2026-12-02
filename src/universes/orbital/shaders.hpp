@@ -250,12 +250,14 @@ void main() {
             col += uCityC * mix(vec3(1.0), vec3(1.3, 1.15, 1.0), clamp(city - 1.0, 0.0, 1.0)) * city * pop * night * uCity * (1.0 - 0.65 * cl) * 2.0;
         }
         // the clouds over it all, lit by the sun, pink at the terminator, faintly by the moon at night
-        vec3 cloudLit = uCloudC * (max(ndl, 0.0) * 1.2 + 0.04 * day) + uCloudC * vec3(1.0, 0.5, 0.35) * tw * smoothstep(-0.1, 0.0, ndl) * 0.35 + vec3(0.55, 0.62, 0.8) * uNightLift * 0.09 * night;
-        cloudLit *= (0.66 + 0.34 * cthick) * (0.8 + 0.4 * (fbmD(sc * 80.0 + 5.0, foot, 5.e5, 8) + 0.5));
-        // grazing light: the faces turned to it flare, the far sides fall into shade (strongest near the terminator)
-        float grz = 1.0 - smoothstep(0.05, 0.5, ndl);
-        cloudLit *= 1.0 + relief * grz * day * 0.9;
-        col = mix(col, cloudLit, cl * (0.75 + 0.2 * cthick));
+        if (cl > 0.0) { // (no cloud here: its light, its texture aren't worked out)
+            vec3 cloudLit = uCloudC * (max(ndl, 0.0) * 1.2 + 0.04 * day) + uCloudC * vec3(1.0, 0.5, 0.35) * tw * smoothstep(-0.1, 0.0, ndl) * 0.35 + vec3(0.55, 0.62, 0.8) * uNightLift * 0.09 * night;
+            cloudLit *= (0.66 + 0.34 * cthick) * (0.8 + 0.4 * (fbmD(sc * 80.0 + 5.0, foot, 5.e5, 8) + 0.5));
+            // grazing light: the faces turned to it flare, the far sides fall into shade (strongest near the terminator)
+            float grz = 1.0 - smoothstep(0.05, 0.5, ndl);
+            cloudLit *= 1.0 + relief * grz * day * 0.9;
+            col = mix(col, cloudLit, cl * (0.75 + 0.2 * cthick));
+        }
         col += (alb * 0.4 + vec3(0.25, 0.3, 0.45)) * uNightLift * 0.03 * night * (1.0 - cl);
         // the air over the surface: blue on the day side, thicker toward the limb
         float mu = max(dot(n, -d), 0.0);

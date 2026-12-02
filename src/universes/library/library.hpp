@@ -228,4 +228,5 @@ private:
     float dimT_ = 0.f;
     Bridge bridge_;
     Rng rng_{0x11B7};
+    const int shadowSize_ = gfx::shadowSize(2048); // its shadow map's size (OPTIONS > GRAPHICS > SHADOWS)
 };

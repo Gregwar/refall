@@ -121,9 +121,17 @@ if (PHP_SAPI === 'cli-server') {
   const cover = document.getElementById("cover"), status = document.getElementById("status");
   const canvas = document.getElementById("canvas");
   // where the device has several GPUs, the browser is asked for the fast one (a hint: it has the last word). GLFW's port
-  // has no setting for it, so it is added to what the game asks of its context
-  canvas.getContext = (type, attrs) =>
-    HTMLCanvasElement.prototype.getContext.call(canvas, type, { ...attrs, powerPreference: "high-performance" });
+  // has no setting for it, so it is added to what the game asks of its context. A browser that can't honour the GPU's
+  // choice (Chrome on Vulkan with two GPUs: no context at all) is asked again without it. (The canvas keeps its alpha:
+  // the game copies its frame into RGBA textures, which an RGB canvas can't be copied into.)
+  // OPTIONS > GRAPHICS > GPU: POWER SAVING asks for the low-power one instead (the game keeps the choice here).
+  canvas.getContext = (type, attrs) => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    let power = "high-performance";
+    try { if (localStorage.getItem("refallGpu") === "low-power") power = "low-power"; } catch (e) {}
+    return get.call(canvas, type, { ...attrs, powerPreference: power }) ||
+           get.call(canvas, type, attrs);
+  };
   let ready = false, started = false;
   // the browser lets a page play sound only after a click or a key: the game starts on one
   function start() {

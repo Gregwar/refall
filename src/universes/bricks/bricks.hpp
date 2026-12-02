@@ -167,4 +167,5 @@ private:
     float lamp_ = 1.f, spot_ = 1.f;
     Bridge bridge_;
     Rng rng_{57};
+    const int shadowSize_ = gfx::shadowSize(4096); // its shadow map's size (OPTIONS > GRAPHICS > SHADOWS)
 };

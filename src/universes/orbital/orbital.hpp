@@ -210,7 +210,7 @@ private:
            shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0, shadowTex_ = 0;
     int msSamples_ = 4;
-    static constexpr int SHADOW_N = 2048;
+    const int SHADOW_N = gfx::shadowSize(2048); // (OPTIONS > GRAPHICS > SHADOWS)
     ugl::Target skyT_, resolveT_, bloomA_, bloomB_, bloomC_, bloomD_, sceneT_;
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};

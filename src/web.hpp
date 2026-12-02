@@ -4,6 +4,7 @@
 // files (campaign progress, the menu's place) live in the browser's IndexedDB.
 #ifdef REFALL_WEB
 #include <functional>
+#include <string>
 
 struct GLFWwindow;
 
@@ -27,7 +28,8 @@ void toggleFullscreen(GLFWwindow* win);
 // Adaptive resolution, once a frame: the canvas's pixels per CSS pixel lowered by steps while frames come late (60
 // frames a second kept at any cost), raised one step at a time: soon when the frame's measured cost (CPU, and GPU where
 // the browser times it) leaves room, else after a long calm (a step that brings the late frames back waits twice as
-// long before the next try). Per scene (a universe, the menu), as their costs differ: a universe starts at the top
+// long before the next try); late frames while the frame's measured cost is small aren't the game's (the browser's
+// compositor, the system) and lower nothing. Per scene (a universe, the menu), as their costs differ: a universe starts at the top
 // each time it comes and at each new `song`, the menu keeps its own; the top is the screen's own ratio, at most 2. The page hidden or unfocused, and its first 2 s back, aren't measured.
 // A scene whose world is drawn at a share of the resolution (`scalable`, Universe::scalableWorld) keeps the page at
 // its full resolution and lowers that share instead (to 0.35), the pieces and the HUD staying sharp: worldScale().
@@ -36,6 +38,13 @@ float worldScale();
 // Whether the current scene's frames already cost too much: its resolution (or its world's) two steps down or more
 // (a universe's light version then)
 bool strained();
+// The GPU's name as the browser has it (its debug extension's unmasked renderer, else the masked one)
+std::string gpuName();
+// OPTIONS > GRAPHICS > GPU (0 auto, 1 performance, 2 power saving): kept in the page's storage, asked for when the page
+// makes its context next time (index.php)
+void setGpuPreference(int gpu);
+// ?gfx=... in the page's address ("" without)
+std::string gfxParam();
 // ?lite=1 / ?lite=0 in the page's address: the universes' light versions forced on or off (-1: neither)
 int liteOverride();
 

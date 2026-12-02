@@ -70,6 +70,39 @@ void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget&
 // a depth texture, taken at the nearest texel) into the current target, so that meshes drawn after are depth tested
 // against it. Fragment shader for FULLSCREEN_VS.
 extern const char* UPSAMPLE_DEPTH_FS;
+// the name a program was made with (ugl::program), or null (the GPU profiler's labels)
+const char* programName(GLuint p);
+} // namespace ugl
+
+// The graphics settings (OPTIONS > GRAPHICS), each AUTO (0) or forced. AUTO picks by the GPU: an integrated one (a
+// laptop's Intel, a phone's) gets the lighter choices, a dedicated one the full ones. The universes ask here when they
+// make their buffers (a change shows from the next universe made).
+namespace gfx {
+enum { AA_AUTO, AA_MSAA4, AA_MSAA2, AA_FXAA, AA_OFF, AA_COUNT };
+struct Settings {
+    int aa = 0;          // anti-aliasing: AA_*
+    int shadows = 0;     // 0 auto, 1 high, 2 low (their maps at half the size)
+    int effects = 0;     // 0 auto, 1 high, 2 low (light shafts at half the resolution, mirrors' reflections at 1x)
+    int resolution = 0;  // 0 auto (the web adapts it to the frames), 1 100%, 2 75%, 3 50%
+    int gpu = 0;         // 0 auto, 1 the fast one, 2 the low-power one (asked for at the next start)
+    bool operator==(const Settings& o) const {
+        return aa == o.aa && shadows == o.shadows && effects == o.effects && resolution == o.resolution && gpu == o.gpu;
+    }
+};
+void set(const Settings& s);
+const Settings& get();
+// The GPU's name (GL_RENDERER, the browser's real one on the web): an integrated GPU or not
+void setGpuName(const std::string& name);
+const std::string& gpuName();
+bool integrated();
+int msaa(int want);       // the samples for a multisampled buffer asked `want` (at most the GPU's own)
+bool fxaa();              // the frame smoothed at its end (FXAA) instead
+int shadowSize(int base); // a shadow map's size asked `base`
+bool effectsLow();
+float resolution();       // 0: auto, else the share of the screen's resolution
+} // namespace gfx
+
+namespace ugl {
 
 // sRGB <-> linear (the 2.2 gamma used everywhere in the game).
 inline vec3 toLinear(const vec3& c) { return {std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f)}; }

@@ -582,7 +582,7 @@ bool DioramaUniverse::init(int width, int height) {
 
     GLint maxSamples = 0;
     glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
-    samples_ = std::min(4, (int)maxSamples);
+    samples_ = gfx::msaa(std::min(4, (int)maxSamples));
     resize(width, height);
     computeEnv(0.f, MusicState{});
     return glGetError() == GL_NO_ERROR;

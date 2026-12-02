@@ -85,7 +85,7 @@ struct Ctx {
     // ---- GL shared by the passes.
     GLuint quadVbo = 0, partVao = 0, partVbo = 0, shadowTex = 0, msFbo = 0;
     ugl::Target sceneT, bgT;   // the scene, and a copy of it behind the glass
-    static constexpr int SHADOW_RES = 2048;
+    const int SHADOW_RES = gfx::shadowSize(2048); // (OPTIONS > GRAPHICS > SHADOWS)
     // an instanced quad: `vec4s` vec4 attributes per instance (locations 1..)
     void instanced(GLuint& vao, GLuint& vbo, int vec4s) const;
     // the sky's uniforms (SKY_GLSL): the sun's light scaled by `sunK`, the clouds' cover, their band's lower edge (from,

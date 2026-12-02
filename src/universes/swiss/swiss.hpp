@@ -87,6 +87,10 @@ private:
     // ---- GL.
     GLuint progShape_ = 0, progLand_ = 0;
     ugl::Target landT_;   // the landscape at the world's share of the resolution (none at the full one)
+    // the elements each band of columns can see (meadow's, then the foreground's): their count, then their indices
+    GLuint cullTex_ = 0;
+    std::vector<unsigned short> cull_;
+    void uploadCull(float drop);
     int wW_ = 1, wH_ = 1;
     GLuint quadVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     mat4 vp_;

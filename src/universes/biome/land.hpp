@@ -188,6 +188,9 @@ private:
     // the light shafts: the world's depth (resolved from the multisampled target) to march the air up to
     GLuint depthFbo_ = 0, depthTex_ = 0;
     int depthW_ = 0, depthH_ = 0;
+    // (marched at half the resolution into shaftT_, spread over the world by progShaftUp_)
+    ugl::Target shaftT_;
+    GLuint progShaftUp_ = 0;
     void drawShafts();
     Mesh ground_;
     // the plants' meshes: one per kind, near (detailed) and far (simple)

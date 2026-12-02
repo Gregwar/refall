@@ -171,9 +171,10 @@ private:
     HudInk inkOf(Universe& u, const HudText& h);
     // what is behind each line, read from the frame (see sampleFrame), each line's side (pale / deep ink) eased
     struct Sampler {
-        GLuint tex = 0, fbo = 0, pbo[2] = {0, 0};
+        GLuint tex = 0, fbo = 0, pbo[3] = {0, 0, 0}; // (the desktop reads back through two, the web three)
         int w = 0, h = 0, cur = 0;
         bool filled[2] = {false, false};
+        GLsync fence[3] = {nullptr, nullptr, nullptr}; // (web: each read taken once its fence passed, never waited for)
         std::vector<unsigned char> px; // the last frame read, 1/8 scale, RGBA, rows from the bottom
         int pw = 0, ph = 0;
         uint64_t frame = 0;
@@ -182,6 +183,10 @@ private:
     } smp_;
     float hudDt_ = 0.f;
     void sampleFrame();
+    // OPTIONS > GRAPHICS > ANTI-ALIASING: FXAA: the frame just drawn smoothed along its edges (before the HUD)
+    ugl::Target fxaaT_;
+    GLuint fxaaProg_ = 0;
+    void fxaa();
     void backdrop(const HudText& h, float x0, float y0, float x1, float y1, hud::Backdrop& out);
     // the HUD handed to u's render(): in the unified HUD, a universe lettering its own gets its lines silent
     // (alpha 0, their text and roles kept for what it reads from them), so it draws no text of its own

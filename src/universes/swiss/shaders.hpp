@@ -87,6 +87,10 @@ uniform vec4 uGrade;            // warmth, calm haze, cool (slow motion), the su
 uniform float uWind;
 uniform int uElCount, uElFg;    // elements: [0, uElFg) on the meadow, [uElFg, uElCount) in the foreground
 uniform vec4 uEl[160];          // x (layer units), depth under the crest, size, kind
+// the elements a band of uCullB columns can see: column band (+ uCullN for the foreground's), row 0 their count, then
+// their indices (the CPU's: swiss.cpp uploadCull)
+uniform highp usampler2D uCull;
+uniform int uCullB, uCullN;
 // The meadow's stretches (village, forest, valley, viaduct, chapel hill, pass...): 16 of SPAN units from uStOrg along
 // its period, each lifting or sinking the ground; the roads and rivers running down from them (x, kind 1 path,
 // 2 zigzag road, 3 river).
@@ -392,9 +396,27 @@ void main() {
     vec2 pw = (gl_FragCoord.xy - 0.5 * uRes) * PU + uView.xy;
     vec2 p = pw;
 
+    // (what the meadow or the foreground hill covers whole is painted over: not worked out. Decided for the 2 x 2
+    // pixels together, as the layers' edges take their derivatives over them.)
+    bool skipBack, skipMeadow;
+    {
+        vec2 pM = lay(pw, 5), pF = lay(pw, 6);
+        float inM0 = fill(meadowH(pM.x) - pM.y), inF0 = fill(fgH(pF.x) - pF.y);
+        PU = PU0;
+        float cb = inM0 >= 1.0 || inF0 >= 1.0 ? 1.0 : 0.0, cm = inF0 >= 1.0 ? 1.0 : 0.0;
+        cb -= abs(dFdx(cb));
+        cb -= abs(dFdy(cb));
+        cm -= abs(dFdx(cm));
+        cm -= abs(dFdy(cm));
+        skipBack = cb >= 1.0;
+        skipMeadow = cm >= 1.0;
+    }
+    vec3 col = vec3(0.0);
+    float midH = uP3.w;
+    if (!skipBack) {
     // ---- Sky: a flat gradient, the sun with its halos, the rays of a drop.
     float sy = clamp((p.y + 2.0) / 15.0, 0.0, 1.0);
-    vec3 col = mix(uSkyBot, uSkyTop, smoothstep(0.0, 1.0, sy));
+    col = mix(uSkyBot, uSkyTop, smoothstep(0.0, 1.0, sy));
     vec2 sp = vec2(uSun.x, uSun.y);
     {
         vec2 d = p - sp;
@@ -433,7 +455,6 @@ void main() {
     }
 
     // ---- The hero peak (a snow horn or a limestone tooth), then three receding ranges and the lake.
-    float midH = uP3.w;
     {
         vec2 p = lay(pw, 2);
         float x = p.x;
@@ -522,8 +543,10 @@ R"(            vec3 w = mix(uLake, uLakeLit, glint * 0.9);
         }
     }
 
+    }
+
     // ---- The meadow: grass, its flowers and darker patches, the path, the village and its trees.
-    {
+    if (!skipMeadow) {
         vec2 p = lay(pw, 5);
         float off = 0.0, x = p.x;
         float h = meadowH(x);
@@ -576,9 +599,11 @@ R"(            vec3 w = mix(uLake, uLakeLit, glint * 0.9);
         }
         paint(col, g, inM);
         float sh = 0.0;
-        for (int i = 0; i < uElFg; i++) sh = max(sh, shadowOf(p, uEl[i], off, false));
+        int band = int(gl_FragCoord.x) / uCullB;
+        int n = int(texelFetch(uCull, ivec2(band, 0), 0).r);
+        for (int k = 1; k <= n; k++) sh = max(sh, shadowOf(p, uEl[int(texelFetch(uCull, ivec2(band, k), 0).r)], off, false));
         col = mix(col, mix(col, uMeadowDk * 0.8, 0.55), sh * inM);
-        for (int i = 0; i < uElFg; i++) element(p, uEl[i], off, false, col);
+        for (int k = 1; k <= n; k++) element(p, uEl[int(texelFetch(uCull, ivec2(band, k), 0).r)], off, false, col);
     }
 
     // ---- The foreground hill and its trees.
@@ -601,9 +626,11 @@ R"(            vec3 w = mix(uLake, uLakeLit, glint * 0.9);
         }
         paint(col, g, inF);
         float sh = 0.0;
-        for (int i = uElFg; i < uElCount; i++) sh = max(sh, shadowOf(p, uEl[i], off, true));
+        int band = int(gl_FragCoord.x) / uCullB + uCullN;
+        int n = int(texelFetch(uCull, ivec2(band, 0), 0).r);
+        for (int k = 1; k <= n; k++) sh = max(sh, shadowOf(p, uEl[int(texelFetch(uCull, ivec2(band, k), 0).r)], off, true));
         col = mix(col, mix(col, uFg * 0.7, 0.5), sh * inF);
-        for (int i = uElFg; i < uElCount; i++) element(p, uEl[i], off, true, col);
+        for (int k = 1; k <= n; k++) element(p, uEl[int(texelFetch(uCull, ivec2(band, k), 0).r)], off, true, col);
     }
 
     PU = PU0;

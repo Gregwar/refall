@@ -116,10 +116,11 @@ void main() {
     float z = texture(uDepth, vUv).r;
     vec4 b = uInvVP * vec4(n, z * 2.0 - 1.0, 1.0);
     vec3 d = b.xyz / b.w - uEye;
-    float far = min(length(d), 130.0);
+    float dist = min(length(d), 1000.0);   // (kept with the light: the upsampling's guide)
+    float far = min(dist, 130.0);
     d = normalize(d);
     float t0 = d.z < -1e-3 ? (uEye.z - uFrontZ) / -d.z : 0.0;
-    if (far <= t0) discard;
+    if (far <= t0) { frag = vec4(0.0, 0.0, 0.0, dist); return; }
     // interleaved gradient noise: each pixel's steps a little apart (no banding)
     float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     const int N = 20;
@@ -133,7 +134,36 @@ void main() {
         acc += T * lit(P) * dens * dt;
         T *= exp(-dens * dt);
     }
-    frag = vec4(uShaftCol * acc, 0.0);
+    frag = vec4(uShaftCol * acc, dist);
+}
+)";
+// The shafts, marched at half the resolution (SHAFT_FS, the distance it marched to in alpha), spread over the full
+// one: of the four nearest, those at the pixel's own distance (no light bleeding over an edge onto what is in front).
+inline const char* SHAFT_UP_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform mat4 uInvVP;
+uniform sampler2D uDepth, uShaft;
+void main() {
+    float z = texture(uDepth, vUv).r;
+    vec4 b = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+    float D = min(length(b.xyz / b.w - uEye), 1000.0);
+    ivec2 lr = textureSize(uShaft, 0);
+    vec2 p = vUv * vec2(lr) - 0.5;
+    vec2 i = floor(p), f = p - i;
+    vec3 acc = vec3(0.0);
+    float ws = 0.0, best = 1e9;
+    vec3 nearest = vec3(0.0);
+    for (int k = 0; k < 4; k++) {
+        vec2 o = vec2(float(k & 1), float(k >> 1));
+        vec4 s = texelFetch(uShaft, clamp(ivec2(i + o), ivec2(0), lr - 1), 0);
+        float dd = abs(s.a - D);
+        float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) * exp(-dd / (0.04 * D + 0.05));
+        acc += s.rgb * w;
+        ws += w;
+        if (dd < best) { best = dd; nearest = s.rgb; }
+    }
+    frag = vec4(ws > 1e-4 ? acc / ws : nearest, 0.0);
 }
 )";
 
@@ -203,16 +233,21 @@ void main() {
     }
     float near = exp(-dist / 40.0);
     // ---- the dry clay: cracked into plates, finer far out
-    vec2 cq = P.xz * vec2(1.25, 1.6);
-    vec2 cr = cells(cq);
     float lush = max(life.r, coverAt(P.xz));
     float damp = clamp(life.g * 0.9 + lush * 0.5 + uWet * 0.75, 0.0, 1.0);
-    float crackW = (0.05 + 0.05 * (1.0 - near)) * (1.0 - damp);
-    float crack = smoothstep(crackW + uPx * 2.0, crackW * 0.3, cr.x) * near * (1.0 - damp * 0.85);
     vec3 alb = mix(uSoilDry, uSoilWet, damp * 0.85);
-    // each plate a little lighter on its curled-up edges, the cracks dark
-    alb *= 0.92 + 0.12 * smoothstep(0.05, 0.3, cr.x) * (1.0 - damp) * near + 0.06 * (vnoise(P.xz * 0.6) - 0.5);
-    alb = mix(alb, uCrack * 0.55, crack * 0.85);
+    // (the cracks and the plates' edges weigh `near`: far out, under a ten-thousandth, they aren't worked out)
+    if (near > 1e-4) {
+        vec2 cq = P.xz * vec2(1.25, 1.6);
+        vec2 cr = cells(cq);
+        float crackW = (0.05 + 0.05 * (1.0 - near)) * (1.0 - damp);
+        float crack = smoothstep(crackW + uPx * 2.0, crackW * 0.3, cr.x) * near * (1.0 - damp * 0.85);
+        // each plate a little lighter on its curled-up edges, the cracks dark
+        alb *= 0.92 + 0.12 * smoothstep(0.05, 0.3, cr.x) * (1.0 - damp) * near + 0.06 * (vnoise(P.xz * 0.6) - 0.5);
+        alb = mix(alb, uCrack * 0.55, crack * 0.85);
+    } else {
+        alb *= 0.92 + 0.06 * (vnoise(P.xz * 0.6) - 0.5);
+    }
     // ---- grass: dry straw tufts in patches, a living green over what grows; flowers in it
     float blade = vnoise(P.xz * vec2(9.0, 3.0)) * near + (1.0 - near) * 0.5;
     vec3 grass = mix(uGrassDry, uGrassLush, smoothstep(0.1, 0.7, lush + 0.3 * uWet)) * (0.8 + 0.35 * blade);
@@ -221,8 +256,10 @@ void main() {
     // the far land: a forest canopy on the hills and the plain once alive, its crowns in soft bumps
     float far = smoothstep(25.0, 70.0, dist);
     float forest = smoothstep(0.55, 0.9, lush) * far;
-    float crowns = vnoise(P.xz * 0.35) * 0.6 + vnoise(P.xz * 0.9) * 0.4;
-    alb = mix(alb, uLeafFar * (0.7 + 0.5 * crowns), forest * 0.9);
+    if (forest > 0.0) {
+        float crowns = vnoise(P.xz * 0.35) * 0.6 + vnoise(P.xz * 0.9) * 0.4;
+        alb = mix(alb, uLeafFar * (0.7 + 0.5 * crowns), forest * 0.9);
+    }
     // flowers: specks of color in the grass where flowers grew
     {
         vec2 fq = P.xz * 5.0;
@@ -244,8 +281,10 @@ void main() {
     vec3 col = alb * (uAmb * (0.55 + 0.45 * N.y) * ao + uSunCol * ndl * sh * mix(1.0, ao, 0.4));
     // wet soil glistens: the sun, and the sky at grazing angles
     vec3 V = normalize(uEye - P);
-    col += uSunCol * pow(max(dot(reflect(-uSunDir, N), V), 0.0), 40.0) * 0.12 * uWet * (1.0 - gcov) * sh;
-    col = mix(col, skyFull(reflect(-V, N), false) * 0.6, (0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0)) * uWet * 0.6 * (1.0 - gcov * 0.8));
+    if (uWet > 0.0) { // (dry: no glisten, no sky in it)
+        col += uSunCol * pow(max(dot(reflect(-uSunDir, N), V), 0.0), 40.0) * 0.12 * uWet * (1.0 - gcov) * sh;
+        col = mix(col, skyFull(reflect(-V, N), false) * 0.6, (0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0)) * uWet * 0.6 * (1.0 - gcov * 0.8));
+    }
     col = rich(col);
     if (pud > 0.0) {
         vec3 Np = vec3(0.0, 1.0, 0.0);

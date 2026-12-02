@@ -2,6 +2,7 @@
 // DIORAMA: a sunlit clay miniature (see diorama.cpp).
 #include <vector>
 
+#include "ugl.hpp"
 #include "universe.hpp"
 
 class DioramaUniverse : public Universe {
@@ -80,7 +81,7 @@ private:
     std::vector<Prop> props_;
     GLuint occTex_ = 0;                       // board occupancy (contact shading on the back wall)
     GLuint shadowFbo_ = 0, shadowTex_ = 0;
-    static constexpr int SHADOW_RES = 2048;
+    const int SHADOW_RES = gfx::shadowSize(2048); // (OPTIONS > GRAPHICS > SHADOWS)
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
     GLuint sceneFbo_ = 0, sceneTex_ = 0;
     GLuint reflFbo_ = 0, reflTex_ = 0, reflDepth_ = 0;

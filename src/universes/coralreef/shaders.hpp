@@ -269,76 +269,90 @@ void main() {
     vec2 p = wp.xz;
     float px = max(length(fwidth(p)), 1e-6);   // meters a pixel: fine details fade out as they shrink
     float lodF = 1.0 - smoothstep(0.08, 0.6, px);
-    float fb = fbm(p * 0.9);
-    float rock = smoothstep(0.32, 0.55, smoothstep(0.08, 0.42, vRock) + (fb - 0.5) * 0.5);
-    // sand: ripples (the light catching their crests), a few warm and cool patches, a fine grain
-    vec2 rd = normalize(vec2(0.85, 0.53));
-    float ph = dot(p, rd) * 5.5 + fbm(p * 0.35) * 5.0;
-    float rip = sin(ph);
-    vec3 ns = normalize(n + vec3(rd.x, 0.0, rd.y) * cos(ph) * 0.22);
-    vec3 sand = mix(uSandC, uSand2C, smoothstep(0.3, 0.8, fbm(p * 0.12 + 3.0)) * 0.7);
-    sand *= 0.9 + 0.16 * smoothstep(-0.2, 1.0, rip);   // (the ripples' crests catch the light, their troughs in shade)
-    sand *= 0.98 + 0.04 * hash(floor(p * 40.0)) * lodF;
-    // patches of coarser and finer sand, darker and lighter drifts, a few shell bits: an uneven floor
-    float patchN = fbm(p * 0.6 + 7.0), drift = fbm(p * 2.3 - 4.0);
-    sand *= 0.84 + 0.3 * smoothstep(0.25, 0.75, drift) * (0.5 + 0.5 * patchN);
-    // seen up close (a macro lens): the grains, in three sizes laid over each other (fine everywhere, medium in
-    // drifts, coarse ones and shell bits scattered), each its own tone, never a pattern of equal dots; their mix and
-    // density follow broad patches and the ripples (coarser on the crests, finer in the troughs)
-    float lodG = 1.0 - smoothstep(0.0004, 0.0016, px);
-    if (lodG > 0.0) {
-        float crest = smoothstep(-0.2, 0.9, rip);
-        vec3 acc = vec3(0.0);
-        float wsum = 0.0;
-        for (int k = 0; k < 3; k++) {
-            float fk = float(k);
-            float scale = k == 0 ? 3600.0 : k == 1 ? 1700.0 : 700.0;
-            // (each layer turned and offset its own way, so no grid lines up)
-            float an = 0.7 + 1.9 * fk;
-            vec2 gq = mat2(cos(an), -sin(an), sin(an), cos(an)) * p * scale + fk * 37.0;
-            vec2 gi = floor(gq), gf = fract(gq);
-            float d1 = 8.0; vec2 best = vec2(0.0);
-            for (int y = -1; y <= 1; y++)
-                for (int x = -1; x <= 1; x++) {
-                    vec2 g = vec2(x, y);
-                    vec2 rr = g + hash2(gi + g + fk * 11.0) - gf;
-                    float dd = dot(rr, rr) / sq(0.45 + 0.8 * hash(gi + g + 5.3 + fk));
-                    if (dd < d1) { d1 = dd; best = gi + g; }
+    // (what weighs nothing isn't worked out: the reef's own floor where the tower covers it all, the rock where there
+    // is none and the sand where the rock covers it, the fine normals when they are under a pixel)
+    float far = smoothstep(36.0, 46.0, length(p - TOWER_C));
+    vec3 alb = vec3(0.0), nn = n;
+    float rock = 0.0;
+    if (far < 1.0) {
+        float fb = fbm(p * 0.9);
+        rock = smoothstep(0.32, 0.55, smoothstep(0.08, 0.42, vRock) + (fb - 0.5) * 0.5);
+        vec3 sand = vec3(0.0), ns = n;
+        if (rock < 1.0) {
+            // sand: ripples (the light catching their crests), a few warm and cool patches, a fine grain
+            vec2 rd = normalize(vec2(0.85, 0.53));
+            float ph = dot(p, rd) * 5.5 + fbm(p * 0.35) * 5.0;
+            float rip = sin(ph);
+            ns = normalize(n + vec3(rd.x, 0.0, rd.y) * cos(ph) * 0.22);
+            sand = mix(uSandC, uSand2C, smoothstep(0.3, 0.8, fbm(p * 0.12 + 3.0)) * 0.7);
+            sand *= 0.9 + 0.16 * smoothstep(-0.2, 1.0, rip);   // (the ripples' crests catch the light, their troughs in shade)
+            sand *= 0.98 + 0.04 * hash(floor(p * 40.0)) * lodF;
+            // patches of coarser and finer sand, darker and lighter drifts, a few shell bits: an uneven floor
+            float patchN = fbm(p * 0.6 + 7.0), drift = fbm(p * 2.3 - 4.0);
+            sand *= 0.84 + 0.3 * smoothstep(0.25, 0.75, drift) * (0.5 + 0.5 * patchN);
+            // seen up close (a macro lens): the grains, in three sizes laid over each other (fine everywhere, medium in
+            // drifts, coarse ones and shell bits scattered), each its own tone, never a pattern of equal dots; their mix and
+            // density follow broad patches and the ripples (coarser on the crests, finer in the troughs)
+            float lodG = 1.0 - smoothstep(0.0004, 0.0016, px);
+            if (lodG > 0.0) {
+                float crest = smoothstep(-0.2, 0.9, rip);
+                vec3 acc = vec3(0.0);
+                float wsum = 0.0;
+                for (int k = 0; k < 3; k++) {
+                    float fk = float(k);
+                    float scale = k == 0 ? 3600.0 : k == 1 ? 1700.0 : 700.0;
+                    // (each layer turned and offset its own way, so no grid lines up)
+                    float an = 0.7 + 1.9 * fk;
+                    vec2 gq = mat2(cos(an), -sin(an), sin(an), cos(an)) * p * scale + fk * 37.0;
+                    vec2 gi = floor(gq), gf = fract(gq);
+                    float d1 = 8.0; vec2 best = vec2(0.0);
+                    for (int y = -1; y <= 1; y++)
+                        for (int x = -1; x <= 1; x++) {
+                            vec2 g = vec2(x, y);
+                            vec2 rr = g + hash2(gi + g + fk * 11.0) - gf;
+                            float dd = dot(rr, rr) / sq(0.45 + 0.8 * hash(gi + g + 5.3 + fk));
+                            if (dd < d1) { d1 = dd; best = gi + g; }
+                        }
+                    // how many of this size here: the fine everywhere, the medium in drifts, the coarse on the crests
+                    float here = k == 0 ? 0.9 : k == 1 ? smoothstep(0.3, 0.8, patchN) : smoothstep(0.45, 0.95, crest * patchN + 0.2 * drift);
+                    float on = step(1.0 - here, hash(best + 2.9 + fk));
+                    float gm = smoothstep(0.7, 0.2, sqrt(d1)) * on;
+                    vec3 gc = mix(uSandC, uSand2C, hash(best + fk)) * (0.82 + 0.36 * hash(best + 3.1));
+                    gc = mix(gc, vec3(1.0, 0.86, 0.82), step(0.96, hash(best + 7.0)) * 0.55 * float(k == 2));   // shell bits
+                    acc += gc * gm;
+                    wsum += gm;
                 }
-            // how many of this size here: the fine everywhere, the medium in drifts, the coarse on the crests
-            float here = k == 0 ? 0.9 : k == 1 ? smoothstep(0.3, 0.8, patchN) : smoothstep(0.45, 0.95, crest * patchN + 0.2 * drift);
-            float on = step(1.0 - here, hash(best + 2.9 + fk));
-            float gm = smoothstep(0.7, 0.2, sqrt(d1)) * on;
-            vec3 gc = mix(uSandC, uSand2C, hash(best + fk)) * (0.82 + 0.36 * hash(best + 3.1));
-            gc = mix(gc, vec3(1.0, 0.86, 0.82), step(0.96, hash(best + 7.0)) * 0.55 * float(k == 2));   // shell bits
-            acc += gc * gm;
-            wsum += gm;
+                vec3 grains = wsum > 0.0 ? acc / wsum : sand;
+                sand = mix(sand, mix(sand * 0.9, grains, min(1.0, wsum) * 0.55), lodG);
+            }
         }
-        vec3 grains = wsum > 0.0 ? acc / wsum : sand;
-        sand = mix(sand, mix(sand * 0.9, grains, min(1.0, wsum) * 0.55), lodG);
+        vec3 rockC = vec3(0.0), nr = n;
+        if (rock > 0.0) {
+            // rock: weathered reef limestone, pitted and lumpy, crusting over (pink coralline, green turf) as the reef matures
+            float r1 = fbm(p * 1.1 + 9.0), r2 = vnoise(p * 4.3);
+            float crev = smoothstep(0.7, 0.8, vnoise(p * 5.0 + 3.0));
+            rockC = mix(uRockC, uRock2C, smoothstep(0.35, 0.7, r1));
+            rockC *= 0.8 + 0.3 * r2;
+            rockC *= 1.0 - 0.3 * crev;
+            float cov = fbm(p * 0.55 + 21.0);
+            float crust = smoothstep(1.0 - uCover * 0.55, 1.1 - uCover * 0.55, cov + 0.2 * max(n.y, 0.0) + 0.25 * (vnoise(p * 3.1) - 0.5));
+            float turf = smoothstep(0.58, 0.68, fbm(p * 1.3 + 4.0)) * smoothstep(0.15, 0.6, uCover);
+            vec3 crustC = uCrustC * mix(0.7, 1.1, smoothstep(0.3, 0.8, fbm(p * 2.7 + 5.0))) * (0.85 + 0.25 * r2);
+            rockC = mix(rockC, crustC, crust * 0.8);
+            rockC = mix(rockC, uCrust2C * mix(0.75, 1.05, r2), turf * (1.0 - crust * 0.6));
+            // the rock's own lumps (a bumpy normal)
+            if (lodF > 0.0) {
+                vec2 gq = vec2(fbm(p * 1.7 + vec2(0.13, 0.0)) - fbm(p * 1.7 - vec2(0.13, 0.0)), fbm(p * 1.7 + vec2(0.0, 0.13)) - fbm(p * 1.7 - vec2(0.0, 0.13)));
+                nr = normalize(n - vec3(gq.x, 0.0, gq.y) * 2.2);
+            }
+        }
+        alb = mix(sand, rockC, rock);
+        nn = normalize(mix(ns, nr, rock));
+        nn = normalize(mix(n, nn, lodF));
     }
-    // rock: weathered reef limestone, pitted and lumpy, crusting over (pink coralline, green turf) as the reef matures
-    float r1 = fbm(p * 1.1 + 9.0), r2 = vnoise(p * 4.3);
-    float crev = smoothstep(0.7, 0.8, vnoise(p * 5.0 + 3.0));
-    vec3 rockC = mix(uRockC, uRock2C, smoothstep(0.35, 0.7, r1));
-    rockC *= 0.8 + 0.3 * r2;
-    rockC *= 1.0 - 0.3 * crev;
-    float cov = fbm(p * 0.55 + 21.0);
-    float crust = smoothstep(1.0 - uCover * 0.55, 1.1 - uCover * 0.55, cov + 0.2 * max(n.y, 0.0) + 0.25 * (vnoise(p * 3.1) - 0.5));
-    float turf = smoothstep(0.58, 0.68, fbm(p * 1.3 + 4.0)) * smoothstep(0.15, 0.6, uCover);
-    vec3 crustC = uCrustC * mix(0.7, 1.1, smoothstep(0.3, 0.8, fbm(p * 2.7 + 5.0))) * (0.85 + 0.25 * r2);
-    rockC = mix(rockC, crustC, crust * 0.8);
-    rockC = mix(rockC, uCrust2C * mix(0.75, 1.05, r2), turf * (1.0 - crust * 0.6));
-    // the rock's own lumps (a bumpy normal)
-    vec2 gq = vec2(fbm(p * 1.7 + vec2(0.13, 0.0)) - fbm(p * 1.7 - vec2(0.13, 0.0)), fbm(p * 1.7 + vec2(0.0, 0.13)) - fbm(p * 1.7 - vec2(0.0, 0.13)));
-    vec3 nr = normalize(n - vec3(gq.x, 0.0, gq.y) * 2.2);
-    vec3 alb = mix(sand, rockC, rock);
-    vec3 nn = normalize(mix(ns, nr, rock));
-    nn = normalize(mix(n, nn, lodF));
     // beyond the reef: the reef carpet spreading over the lagoon and the ring (a toon patchwork of corals), the
     // beaches and the green of the motus above the water, the dark deep floor
     float depth = SURF0 - wp.y;
-    float far = smoothstep(36.0, 46.0, length(p - TOWER_C));
     if (far > 0.0) {
         // the tower's own rock: reef limestone, crusted pink and green, lumpy (its life is the corals on it)
         vec2 tp = mix(p, vec2(p.x + p.y, wp.y), 1.0 - smoothstep(0.35, 0.8, n.y));
@@ -366,7 +380,8 @@ void main() {
     col = mix(col, alb * mix(uShadeC, uSunC, 0.3 + 0.3 * max(nn.x * 0.6 + 0.5, 0.0)), far * (1.0 - smoothstep(0.35, 0.8, n.y)) * 0.55);
     if (uMark.w > 0.0) col += uMarkC * uMark.w * exp(-sq(length(p - uMark.xy) / (uMark.z * 0.6))) * 0.35;
     float lit = toonBand(dot(nn, uSunDir));
-    col += uCausticC * caustic(wp) * (0.3 + 0.7 * lit) * mix(0.75, 0.55, rock) * (1.0 - smoothstep(0.3, 2.0, px)) * step(0.0, depth);
+    float caustK = (1.0 - smoothstep(0.3, 2.0, px)) * step(0.0, depth);
+    if (caustK > 0.0) col += uCausticC * caustic(wp) * (0.3 + 0.7 * lit) * mix(0.75, 0.55, rock) * caustK;
     col = waterFog(col, wp);
     frag = vec4(col, length(wp - uEye));
 }

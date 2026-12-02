@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 
 namespace ugl {
 
@@ -180,8 +181,23 @@ void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget&
     glBindVertexArray((GLuint)vao0);
 }
 
+namespace {
+std::mutex g_namesMutex;
+std::unordered_map<GLuint, std::string> g_names; // (a worker thread's context makes programs too)
+} // namespace
+
+const char* programName(GLuint p) {
+    std::lock_guard<std::mutex> lock(g_namesMutex);
+    auto it = g_names.find(p);
+    return it == g_names.end() ? nullptr : it->second.c_str();
+}
+
 GLuint program(const char* vs, const char* fs, const char* name) {
     GLuint p = glCreateProgram();
+    if (name) {
+        std::lock_guard<std::mutex> lock(g_namesMutex);
+        g_names[p] = name;
+    }
     GLuint a = stage(GL_VERTEX_SHADER, vs, name), b = stage(GL_FRAGMENT_SHADER, fs, name);
     glAttachShader(p, a);
     glAttachShader(p, b);
@@ -258,7 +274,7 @@ void MsTarget::create(int width, int height, int want, GLenum internal) {
     h = std::max(1, height);
     GLint maxS = 1;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    samples = std::max(1, std::min(want, (int)maxS));
+    samples = gfx::msaa(std::min(want, (int)maxS)); // (OPTIONS > GRAPHICS > ANTI-ALIASING)
     glGenFramebuffers(1, &fbo);
     glGenRenderbuffers(1, &color);
     glGenRenderbuffers(1, &depth);
@@ -310,3 +326,55 @@ void Target::bind() const {
 }
 
 } // namespace ugl
+
+// ---- The graphics settings (see ugl.hpp)
+namespace gfx {
+namespace {
+Settings g_settings;
+std::string g_gpu;
+bool g_integrated = false;
+} // namespace
+void set(const Settings& s) {
+    g_settings = s;
+    // REFALL_GFX=aa,shadows,effects,resolution (testing): the settings forced whatever the menu says
+    static const char* env = std::getenv("REFALL_GFX");
+    if (env) std::sscanf(env, "%d,%d,%d,%d", &g_settings.aa, &g_settings.shadows, &g_settings.effects, &g_settings.resolution);
+}
+const Settings& get() { return g_settings; }
+void setGpuName(const std::string& name) {
+    g_gpu = name;
+    std::string u = name;
+    for (char& c : u) c = (char)std::toupper((unsigned char)c);
+    // laptops' and phones' GPUs sharing the system's memory (AMD's APUs: "Radeon(TM) Graphics", "Radeon Vega")
+    static const char* KEYS[] = {"INTEL", "IRIS", "UHD GRAPHICS", "MALI", "ADRENO", "POWERVR", "LLVMPIPE", "SWIFTSHADER",
+                                 "RADEON(TM) GRAPHICS", "RADEON GRAPHICS", "VEGA ", "APPLE M", "APPLE GPU", "VIDEOCORE"};
+    g_integrated = false;
+    for (const char* k : KEYS)
+        if (u.find(k) != std::string::npos) g_integrated = true;
+    std::printf("[gfx] GPU: %s (%s)\n", name.c_str(), g_integrated ? "integrated: AUTO picks the lighter settings" : "dedicated");
+}
+const std::string& gpuName() { return g_gpu; }
+bool integrated() { return g_integrated; }
+int msaa(int want) {
+    // (AUTO: what the universe asks on a dedicated GPU, 2x at most on an integrated one; FXAA: none, the frame
+    // smoothed at its end instead)
+    int cap = want;
+    switch (g_settings.aa) {
+    case AA_AUTO: cap = g_integrated ? 2 : want; break;
+    case AA_MSAA4: cap = 4; break;
+    case AA_MSAA2: cap = 2; break;
+    default: cap = 1; break;
+    }
+    return std::max(1, std::min(want, cap));
+}
+bool fxaa() { return g_settings.aa == AA_FXAA; }
+int shadowSize(int base) {
+    const bool low = g_settings.shadows == 2 || (g_settings.shadows == 0 && g_integrated);
+    return low ? std::max(256, base / 2) : base;
+}
+bool effectsLow() { return g_settings.effects == 2 || (g_settings.effects == 0 && g_integrated); }
+float resolution() {
+    static const float R[] = {0.f, 1.f, 0.75f, 0.5f};
+    return g_settings.resolution > 0 && g_settings.resolution < 4 ? R[g_settings.resolution] : 0.f;
+}
+} // namespace gfx

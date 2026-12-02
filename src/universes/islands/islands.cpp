@@ -392,7 +392,7 @@ bool IslandsUniverse::init(int width, int height) {
 
     GLint maxS = 4;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    samples_ = std::max(1, std::min(4, (int)maxS));
+    samples_ = gfx::msaa(std::min(4, (int)maxS));
 
     world_.reset(new isl::World());
     resize(width, height);

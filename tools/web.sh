@@ -11,6 +11,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 EMSDK="${EMSDK:-$HOME/emsdk}"
 SONGS="${SONGS:-${XDG_CACHE_HOME:-$HOME/.cache}/refall/youtube}"
+if [ ! -f "$EMSDK/emsdk_env.sh" ]; then
+  echo "no Emscripten SDK in $EMSDK (install it there, or pass its folder as EMSDK=...)" >&2
+  exit 1
+fi
 # shellcheck disable=SC1091
 source "$EMSDK/emsdk_env.sh" >/dev/null 2>&1
 [ -f build-web/CMakeCache.txt ] || emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release

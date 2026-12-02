@@ -276,7 +276,7 @@ void SynthwaveUniverse::createTargets() {
     // Multisampled scene (tiles and lines get clean edges), resolved into sceneTex_.
     GLint maxS = 0;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    samples_ = std::min(4, (int)maxS);
+    samples_ = gfx::msaa(std::min(4, (int)maxS));
     if (samples_ > 1) {
         glGenRenderbuffers(1, &msColor_);
         glBindRenderbuffer(GL_RENDERBUFFER, msColor_);

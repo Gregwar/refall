@@ -38,6 +38,7 @@
 #include "voyages.hpp"
 #include "voyageviewer.hpp"
 #include "web.hpp"
+#include "gpuprofile.hpp"
 #include "youtube.hpp"
 
 namespace fs = std::filesystem;
@@ -53,10 +54,11 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 // Linux machines with two GPUs (an integrated one driving the screen, a discrete one for offload): render on the
 // discrete one through PRIME offload, unless the user already chose (their own variables, or REFALL_GPU=integrated).
 // Returns whether it changed anything, so a failed window can be retried without it.
-static bool preferDiscreteGpu() {
+static bool preferDiscreteGpu(int gpuSetting) {
 #if defined(__linux__)
     const char* pref = std::getenv("REFALL_GPU");
     if (pref && std::strcmp(pref, "integrated") == 0) return false;
+    if (!pref && gpuSetting == 2) return false; // (OPTIONS > GRAPHICS > GPU: POWER SAVING)
     if (std::getenv("__NV_PRIME_RENDER_OFFLOAD") || std::getenv("__GLX_VENDOR_LIBRARY_NAME") || std::getenv("DRI_PRIME"))
         return false;
     if (fs::exists("/proc/driver/nvidia/version")) {
@@ -431,6 +433,9 @@ private:
     void streamFrame();
     void startStream();
     void swap() {
+#ifndef REFALL_WEB
+        gpuprofile::frame();
+#endif
         if (streamVideo_ >= 0) streamFrame();
         if (headless_) return;
 #ifdef REFALL_WEB
@@ -1489,10 +1494,20 @@ int App::run() {
         headless_ = true;
         headW_ = opt_.width; headH_ = opt_.height;
         if (!gladLoadGL((GLADloadfunc)headless::proc)) { std::fprintf(stderr, "could not load OpenGL functions\n"); return 1; }
+#ifndef REFALL_WEB
+        gpuprofile::install();
+#endif
     } else {
     if (wantHeadless) std::fprintf(stderr, "[gl] no headless GPU context, using a window\n");
     // on the discrete GPU when there are two; if that fails, again on the default one
-    bool discrete = preferDiscreteGpu();
+    // (OPTIONS > GRAPHICS > GPU, kept with the first save slot's menu place: read before the game's files are)
+    int gpuSetting = 0;
+    {
+        Menu::Place gp;
+        const fs::path base = opt_.progressPath.empty() ? Progress::defaultPath() : opt_.progressPath;
+        if (Menu::loadPlace((base.parent_path() / "menu-state.tsv").string(), gp)) gpuSetting = gp.graphics.gpu;
+    }
+    bool discrete = preferDiscreteGpu(gpuSetting);
     // (GLFW's own reason when it fails: no display, a missing library...)
     glfwSetErrorCallback([](int code, const char* what) {
 #ifdef REFALL_WEB
@@ -1549,12 +1564,22 @@ int App::run() {
     glfwSetWindowRefreshCallback(win_, [](GLFWwindow*) { g_refresh = true; }); // (a held frame is drawn again)
 #endif
     if (!gladLoadGL(glfwGetProcAddress)) { std::fprintf(stderr, "could not load OpenGL functions\n"); return 1; }
+#ifndef REFALL_WEB
+    gpuprofile::install();
+#endif
 #ifdef REFALL_WEB
     web::setupContext(win_);
 #endif
     }
     glGetError();
     std::printf("[gl] %s · %s\n", (const char*)glGetString(GL_VENDOR), (const char*)glGetString(GL_RENDERER));
+#ifdef REFALL_WEB
+    // ?gfx=aa,shadows,effects,resolution in the page's address (testing): REFALL_GFX
+    if (const std::string g = web::gfxParam(); !g.empty()) setenv("REFALL_GFX", g.c_str(), 1);
+    gfx::setGpuName(web::gpuName()); // (the browser's own GPU, not its masked "WebKit WebGL")
+#else
+    gfx::setGpuName((const char*)glGetString(GL_RENDERER));
+#endif
     // The voyage viewer's universe snapshots are made on a worker thread with its own context (an instance's init can
     // take seconds): a hidden window's context, or a second EGL context when headless.
 #ifndef REFALL_WEB
@@ -1736,6 +1761,18 @@ bool App::frame() {
         }
 
         updateMenuMusic();
+        // OPTIONS > GRAPHICS: the universes ask for it as they make their buffers (on the web the GPU's choice is
+        // kept for the page's next start)
+        static bool gfxSet = false;
+        static gfx::Settings gfxLast;
+        if (!gfxSet || !(gfxLast == menu_.graphics())) {
+            gfxSet = true;
+            gfxLast = menu_.graphics();
+            gfx::set(gfxLast);
+#ifdef REFALL_WEB
+            web::setGpuPreference(menu_.graphics().gpu);
+#endif
+        }
 #ifdef REFALL_WEB
         web::persist(runTime_);
         // (each universe its own resolution; the 3D worlds' backgrounds alone, the pieces and the HUD kept sharp)
@@ -1743,7 +1780,7 @@ bool App::frame() {
         R_.setWorldScale(web::worldScale());
 #else
         static const float worldScale = std::getenv("REFALL_WORLD_SCALE") ? (float)std::atof(std::getenv("REFALL_WORLD_SCALE")) : 1.f;
-        R_.setWorldScale(worldScale);
+        R_.setWorldScale(gfx::resolution() > 0.f ? gfx::resolution() : worldScale); // (OPTIONS > GRAPHICS > RESOLUTION)
 #endif
 
         // ---- The menus.
@@ -2550,6 +2587,7 @@ bool App::loadPlace(Menu::Place& pl) const {
         known = true;
         pl.music = g.music;
         pl.theme = g.theme;
+        pl.graphics = g.graphics;
     }
     return known;
 }
@@ -2655,11 +2693,13 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.theme != savedPlace_.theme)) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.theme != savedPlace_.theme ||
+                                    !(pl.graphics == savedPlace_.graphics))) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
             g.theme = pl.theme;
+            g.graphics = pl.graphics;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
         savedPlace_ = pl;

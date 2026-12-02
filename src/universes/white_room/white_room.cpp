@@ -299,7 +299,7 @@ void WhiteRoomUniverse::createTargets() {
         if (*r) glDeleteRenderbuffers(1, r);
     GLint maxS = 0;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    samples_ = std::min(4, (int)maxS);
+    samples_ = gfx::msaa(std::min(4, (int)maxS));
     glGenFramebuffers(1, &msFbo_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glGenRenderbuffers(1, &msColor_);
