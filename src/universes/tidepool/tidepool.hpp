@@ -87,6 +87,10 @@ private:
     // the next stage, drawn first (its things, its background): read by the world's second pass
     GLuint nextFbo_ = 0, nextTex_[2] = {0, 0};
     GLuint progNext_ = 0;
+    // the floor's limpets worked out a cell at a time (for the stage we are in and the next), and its program
+    GLuint limpFbo_[2] = {0, 0}, limpTex_[2] = {0, 0};
+    int limpW_[2] = {0, 0}, limpH_[2] = {0, 0};
+    GLuint progLimp_ = 0;
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};
     float pxPerUnit_ = 20.f;

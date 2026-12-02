@@ -175,6 +175,7 @@ int extraLines(double t) {
 bool TidePoolUniverse::init(int width, int height) {
     progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(2).c_str(), "tidepool world");
     progNext_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(1).c_str(), "tidepool next stage");
+    progLimp_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(3).c_str(), "tidepool limpets");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "tidepool comp");
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "tidepool sprite");
     progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "tidepool veil");
@@ -259,7 +260,9 @@ void TidePoolUniverse::resize(int width, int height) {
 
 TidePoolUniverse::~TidePoolUniverse() {
     for (ugl::Target* t : {&worldT_, &sceneT_}) t->destroy();
-    for (GLuint p : {progWorld_, progNext_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_}) glDeleteProgram(p);
+    for (int i = 0; i < 2; i++)
+        if (limpFbo_[i]) { glDeleteFramebuffers(1, &limpFbo_[i]); glDeleteTextures(1, &limpTex_[i]); }
+    for (GLuint p : {progWorld_, progNext_, progLimp_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_}) glDeleteProgram(p);
     if (nextFbo_) { glDeleteFramebuffers(1, &nextFbo_); glDeleteTextures(2, nextTex_); }
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
@@ -914,8 +917,54 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
             set1f(p, "uDepth", (float)std::fmod(zz, 1000.0));
             set1f(p, "uEarthT", earthClock_);
             set4f(p, "uBands", bandS_[0], bandS_[1], bandS_[2], bandS_[3]);
+            set1f(p, "uLow", gfx::effectsLow() ? 1.f : 0.f);
         };
         glDisable(GL_BLEND);
+        // the floor's limpets, a cell at a time (where the floor is the stage we are in or the next): the cells the
+        // screen's corners reach, through the stage's turn and scale, with a margin
+        int limpOrg[2][2] = {{0, 0}, {0, 0}}, limpN[2][2] = {{0, 0}, {0, 0}};
+        for (int i = 0; i < 2; i++) {
+            if ((int)layers[i * 4] != 7) continue;
+            const float sc = layers[i * 4 + 2], an = layers[i * 4 + 3], ca = std::cos(an), sa = std::sin(an);
+            float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+            for (int k = 0; k < 4; k++) {
+                const float bx = viewC_.x + (k & 1 ? 1.f : -1.f) * viewH_.x, by = viewC_.y + (k & 2 ? 1.f : -1.f) * viewH_.y;
+                const float px = (bx - F.x) / viewH_.y * sc, py = (by - F.y) / viewH_.y * sc;
+                const float qx = ca * px - sa * py, qy = sa * px + ca * py; // (the shader's rot(an) * p)
+                lo[0] = std::min(lo[0], qx); hi[0] = std::max(hi[0], qx);
+                lo[1] = std::min(lo[1], qy); hi[1] = std::max(hi[1], qy);
+            }
+            for (int a2 = 0; a2 < 2; a2++) {
+                limpOrg[i][a2] = (int)std::floor(lo[a2] / 0.32f) - 2;
+                limpN[i][a2] = std::min(1024, (int)std::floor(hi[a2] / 0.32f) + 3 - limpOrg[i][a2]);
+            }
+            if (limpW_[i] < limpN[i][0] || limpH_[i] < limpN[i][1]) {
+                limpW_[i] = std::max(limpW_[i], limpN[i][0]);
+                limpH_[i] = std::max(limpH_[i], limpN[i][1]);
+                if (!limpFbo_[i]) { glGenFramebuffers(1, &limpFbo_[i]); glGenTextures(1, &limpTex_[i]); }
+                glBindTexture(GL_TEXTURE_2D, limpTex_[i]);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, limpW_[i], limpH_[i], 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glBindFramebuffer(GL_FRAMEBUFFER, limpFbo_[i]);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, limpTex_[i], 0);
+            }
+            glBindFramebuffer(GL_FRAMEBUFFER, limpFbo_[i]);
+            glViewport(0, 0, limpN[i][0], limpN[i][1]);
+            glUseProgram(progLimp_);
+            glUniform2i(ugl::U(progLimp_, "uLimpOrg"), limpOrg[i][0], limpOrg[i][1]);
+            ugl::drawFullscreen();
+        }
+        auto limpUniforms = [&](GLuint p) {
+            for (int i = 0; i < 2; i++) {
+                glActiveTexture(GL_TEXTURE7 + i);
+                glBindTexture(GL_TEXTURE_2D, limpTex_[i]);
+                set1i(p, i ? "uLimp1" : "uLimp0", 7 + i);
+                glUniform2i(ugl::U(p, i ? "uLimpOrg1" : "uLimpOrg0"), limpOrg[i][0], limpOrg[i][1]);
+                glUniform2i(ugl::U(p, i ? "uLimpN1" : "uLimpN0"), limpN[i][0], limpN[i][1]);
+            }
+            glActiveTexture(GL_TEXTURE0);
+        };
         // the next stage first, into its own targets, once anything of it shows (tiny at the focus, or crossfading)
         // (the coast and the rock pool draw no things of their own, their ground alone: as the next stage, nothing of
         // them shows before the crossfade)
@@ -927,11 +976,16 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
             glViewport(0, 0, worldT_.w, worldT_.h);
             glUseProgram(progNext_);
             worldUniforms(progNext_);
+            limpUniforms(progNext_);
             ugl::drawFullscreen();
         }
-        worldT_.bind();
+        // (at the scene's own size the composite would only copy it: the world drawn straight into the scene)
+        const bool direct = worldT_.w == sceneT_.w && worldT_.h == sceneT_.h;
+        (direct ? sceneT_ : worldT_).bind();
         glUseProgram(progWorld_);
         worldUniforms(progWorld_);
+        limpUniforms(progWorld_);
+        set1f(progWorld_, "uDirect", direct ? 1.f : 0.f);
         set1f(progWorld_, "uHaveNext", haveNext ? 1.f : 0.f);
         glActiveTexture(GL_TEXTURE5);
         glBindTexture(GL_TEXTURE_2D, nextTex_[0]);
@@ -945,14 +999,16 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
 
     // =========================================================== the scene (full resolution)
     sceneT_.bind();
-    glUseProgram(progComp_);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, worldT_.tex);
-    set1i(progComp_, "uWorld", 0);
-    // (sharpened only when upscaled: a texel of 0 leaves it as it is)
-    const bool up = worldT_.h < height_;
-    set2f(progComp_, "uTexel", up ? 1.f / worldT_.w : 0.f, up ? 1.f / worldT_.h : 0.f);
-    ugl::drawFullscreen();
+    if (worldT_.w != sceneT_.w || worldT_.h != sceneT_.h) { // (else the world is there already)
+        glUseProgram(progComp_);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, worldT_.tex);
+        set1i(progComp_, "uWorld", 0);
+        // (sharpened only when upscaled: a texel of 0 leaves it as it is)
+        const bool up = worldT_.h < height_;
+        set2f(progComp_, "uTexel", up ? 1.f / worldT_.w : 0.f, up ? 1.f / worldT_.h : 0.f);
+        ugl::drawFullscreen();
+    }
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

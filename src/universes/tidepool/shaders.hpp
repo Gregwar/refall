@@ -40,13 +40,17 @@ vec3 hsv(float h, float s, float v) { vec3 k = clamp(abs(fract(h + vec3(0.0, 2.0
 // for an integrated GPU: 75 ms for the rock pool where each pass alone takes 25 to 30.)
 inline const std::string WORLD_FS_SRC = std::string(R"(#version 330 core
 in vec2 vUv;
-#if WORLD_PASS == 1
+#if WORLD_PASS == 3
+out vec4 frag;                         // a limpet's cell (uLimpOrg + the texel): 1 if a limpet sits there on a stone
+uniform ivec2 uLimpOrg;
+#elif WORLD_PASS == 1
 layout(location = 0) out vec4 frag;    // the next stage's things (premultiplied)
 layout(location = 1) out vec4 fragBg;  // its background
 #else
 out vec4 frag;
 uniform sampler2D uNextObj, uNextBg;   // what the first pass drew (texel for texel)
 uniform float uHaveNext;               // 0: the next stage not drawn (nothing of it shows yet)
+uniform float uDirect;                 // 1: drawn straight into the scene (as the composite would: no negatives)
 #endif
 uniform vec2 uViewC, uViewH, uFocus;
 uniform float uPxP;           // p units per pixel of this target
@@ -58,9 +62,16 @@ uniform vec3 uDeep, uWater, uShallow, uLight, uRock, uSand, uWarm, uWarm2, uWeed
 uniform float uLum, uFever, uDepth;
 uniform float uEarthT;         // the planet's clock (from orbit to its shore)
 uniform vec4 uBands;
+uniform float uLow;             // OPTIONS > GRAPHICS > EFFECTS: LOW (the floor's crabs, rare, left out)
+// the floor's limpets, worked out a cell at a time beforehand (WORLD_PASS 3): the stage we are in's (0) and the
+// next's (1), from their first cell, so many cells
+uniform sampler2D uLimp0, uLimp1;
+uniform ivec2 uLimpOrg0, uLimpOrg1, uLimpN0, uLimpN1;
 // each stage's own clock: it slows as the zoom goes into it, so its life keeps a calm pace on the screen
 float gT = 0.0;          // the music's bands (low, low-mid, high-mid, high), quickly smoothed
 float gTop = 0.0;        // 1 when a stage is drawn for every pixel alike (its slopes then from the pixels around)
+float gNext = 0.0;       // 1 while the next stage is drawn (tiny at the focus, then crossfading in)
+float gWantBg = 1.0;     // 0 when that next stage's background is not seen yet (before its crossfade)
 
 const float PI = 3.14159265, TAU = 6.2831853;
 
@@ -416,7 +427,9 @@ vec4 orb(vec2 q, vec2 c, float R, vec3 tint, float px) {
 struct World { vec3 bg; vec4 obj; float host; };
 
 // A scatter of things on a grid of cells `C` wide: the cell's id and the thing's center (in the stage's units).
+// (cells under a pixel and a half: what they hold would only shimmer under the pixel; left out)
 #define SCATTER(C, SEED, P) \
+    if ((C) >= 1.5 * px) \
     for (int sy = -1; sy <= 1; sy++) \
         for (int sx = -1; sx <= 1; sx++) { \
             vec2 id = floor(q / (C)) + vec2(sx, sy); \
@@ -516,22 +529,24 @@ World stageFloor(vec2 q, float px) {
     World W;
     float t = gT;
     float wave = uWave.y * bump(uWave.x - 3.0, 2.2);
-    // the bed: sand and gravel, and stones (cells of a coarse Voronoi) standing out of it
-    vec3 bed = sandBed(q, px, t, 2.6);
+    // the bed: sand and gravel, and stones (cells of a coarse Voronoi) standing out of it (as the next stage, before
+    // the crossfade, its things alone show: the bed not worked out, the stones only for the limpets on them)
+    bool wantBg = gWantBg > 0.5;
+    vec3 bed = wantBg ? sandBed(q, px, t, 2.6) : vec3(0.0);
     vec2 sid;
     vec3 sv = voronoi(q * 1.1 + 0.4 * vec2(fbm(q * 0.8), fbm(q * 0.8 + 5.0)), 0.8, 0.0, sid);
     float isStone = step(0.55, hash(sid + 3.0));
     float stoneD = sv.x - 0.42 - 0.08 * fbm(q * 4.0);
     float stone = isStone * fillA(stoneD, px * 1.1 * 1.5 + 0.004);
     bed *= 1.0 - 0.35 * isStone * fillA(stoneD - 0.06, 0.06) * (1.0 - stone);
-    if (stone > 0.0) { // (the stone's colours only on a stone)
+    if (stone > 0.0 && wantBg) { // (the stone's colours only on a stone)
         vec3 sc = uRock * (0.75 + 0.45 * fbm(q * 6.0 + sid)) * (0.75 + 0.45 * sat(-stoneD * 4.0));
         sc = mix(sc, mix(uWarm, uSand, 0.55) * 0.85, smoothstep(0.55, 0.7, fbm(q * 3.5 + sid * 3.0)) * 0.7);
         sc = mix(sc, uWeed * 0.8, smoothstep(0.6, 0.75, fbm(q * 2.5 - sid)) * 0.5);
         bed = mix(bed, sc, stone);
     }
     float caus = caustic(q * 1.6, t * 0.5, px * 1.6);
-    W.bg = waterOver(bed * (0.5 + 1.0 * caus), 0.4);
+    W.bg = wantBg ? waterOver(bed * (0.5 + 1.0 * caus), 0.4) : vec3(0.0);
     // weed: soft blades of sea lettuce lying on the sand
     vec4 acc = vec4(0.0);
     SCATTER(1.6, 11.0, 0.7)
@@ -548,10 +563,12 @@ World stageFloor(vec2 q, float px) {
     END_SCATTER
     // limpets and barnacles on the stones
     SCATTER(0.32, 21.0, 0.3)
-        if (length(q - c) > 0.15) continue; // (past the largest limpet's reach: its stone not worked out)
-        vec2 sid2;
-        vec3 sv2 = voronoi(c * 1.1 + 0.4 * vec2(fbm(c * 0.8), fbm(c * 0.8 + 5.0)), 0.8, 0.0, sid2);
-        if (hash(sid2 + 3.0) < 0.55 || sv2.x > 0.36) continue;
+        if (length(q - c) > 0.15) continue; // (past the largest limpet's reach)
+        // (its stone: worked out for its cell beforehand, see LIMPET_CELL)
+        bool nx = gNext > 0.5;
+        ivec2 li = ivec2(id) - (nx ? uLimpOrg1 : uLimpOrg0), ln = nx ? uLimpN1 : uLimpN0;
+        if (any(lessThan(li, ivec2(0))) || any(greaterThanEqual(li, ln))) continue;
+        if ((nx ? texelFetch(uLimp1, li, 0).r : texelFetch(uLimp0, li, 0).r) < 0.5) continue;
         vec4 o = h2.x > 0.7 ? limpet(q, c, 0.07 + 0.03 * h2.y, h2.y * 6.0, px) : barnacleAt(q, c, 0.035 + 0.015 * h2.y, h2.x, px);
         acc = over(o * vec4(vec3(0.8 + 0.6 * caus), 1.0), acc);
     END_SCATTER
@@ -565,7 +582,8 @@ World stageFloor(vec2 q, float px) {
     END_SCATTER
 )" +
 R"(    // a crab or two, walking slowly round their cells
-    SCATTER(3.0, 41.0, 0.55)
+    if (uLow < 0.5) SCATTER(3.0, 41.0, 0.55)
+        if (length(q - c) > 0.85 + 0.14 * 1.6) continue; // (past where its crab walks)
         float cw = t * (0.04 + 0.03 * h2.x) + h2.y * 6.0;
         vec2 cp = c + vec2(cos(cw), sin(cw * 0.7)) * 0.6;
         vec4 o = crab(q, cp, 0.14, cw + 1.57, t * 0.35, px);
@@ -661,6 +679,7 @@ World stagePlankton(vec2 q, float px) {
     SCATTER(0.55, 61.0, 0.72)
         if (length(c) < 0.25) continue;
         float R = 0.04 + 0.05 * h2.y;
+        if (length(q - c) > R * 1.25) continue; // (past its glass)
         float pm;
         vec4 o = frustule(rot(t * 0.05 * (h2.x - 0.5)) * (q - c), R, px, pm);
         acc = over(o, acc);
@@ -670,6 +689,7 @@ World stagePlankton(vec2 q, float px) {
         if (length(c) < 0.25) continue;
         int kind = int(hash(id + 3.0) * 3.0);
         float size = (kind == 0 ? 0.15 : kind == 1 ? 0.09 : 0.1) * (0.7 + 0.5 * h2.y);
+        if (length(q - c) > size * 2.4) continue; // (past its reach, its antennae's sweep too)
         float heading = hash(id + 5.0) * 6.28 + 0.3 * sin(t * 0.2 + h2.x * 6.0);
         vec2 dir = vec2(cos(heading), sin(heading));
         vec2 cc = c + dir * size * 0.4 * sin(t * 0.12 + h2.x * 9.0);    // (the beat only sweeps their antennae)
@@ -966,8 +986,6 @@ World stageStrings(vec2 q, float px) {
 const float REL = 0.28;
 vec2 up(vec2 q) { return rot(REL) * q * 0.0625; }       // a point of a stage in the stage before it
 vec2 down(vec2 q) { return rot(-REL) * q * 16.0; }      // ... in the stage after it
-float gNext = 0.0;            // 1 while the next stage is drawn (tiny at the focus, then crossfading in)
-float gWantBg = 1.0;          // 0 when that next stage's background is not seen yet (before its crossfade)
 float gTn = 0.0;              // the next stage's clock
 vec2 gWebO = vec2(0.0);       // the cosmic web's offset that puts one of its nodes at the focus
 
@@ -1059,9 +1077,10 @@ vec3 miniGalaxy(vec2 d, float R, float pw, float s) {
     return mix(uWarm2, uLight, 0.6) * core * 2.2 + dc * disk * arms * 0.85;
 }
 vec3 webLight(vec2 q, float px, bool gals) {
-    vec2 e1;
-    float d1 = webDens(q, e1);
+    // (webDens, its warp worked out once)
     vec2 P = webP(q) + gWebO;
+    vec2 e1 = vweb(P);
+    float d1 = exp(-e1.x / 0.045) + 1.6 * exp(-e1.y / 0.06) + 2.2 * exp(-dot(q, q) / 0.003);
     vec2 e2 = vweb(rot(1.1) * P * 3.3 + 5.1);
     vec2 e3 = vweb(rot(2.3) * P * 10.7 + 1.7);
     float near = exp(-e1.x / 0.2);
@@ -1083,11 +1102,14 @@ vec3 webLight(vec2 q, float px, bool gals) {
                 vec2 id = b0 + vec2(float(j & 1), float(j >> 1));
                 vec2 c = (id + 0.25 + 0.5 * hash2(id + 41.0 + fl * 17.0)) * C;
                 if (length(c) < (L == 0 ? 0.085 : 0.06)) continue;
+                float s = hash(id + 13.0 + fl * 5.0);
+                float R = C * (L == 0 ? mix(0.1, 0.5, s * s * s) : mix(0.1, 0.38, s * s));
+                // (too far for its glow to reach the pixel, a millionth of it: whether it is there not worked out)
+                vec2 dq = q - c;
+                if (dot(dq, dq) > 14.0 * (sq(R * 0.5) + px * px)) continue;
                 vec2 ec;
                 float dc = webDens(c, ec);
                 if (hash(id + 7.0 + fl * 3.0) > dc * (L == 0 ? 0.3 : 0.45)) continue;
-                float s = hash(id + 13.0 + fl * 5.0);
-                float R = C * (L == 0 ? mix(0.1, 0.5, s * s * s) : mix(0.1, 0.38, s * s));
                 col += miniGalaxy(q - c, R, px, s) * (L == 0 ? 1.0 : 0.7);
             }
         }
@@ -1399,9 +1421,10 @@ vec4 moon(vec2 q, float px, vec3 L) {
 // ---- 0. the universe: the cosmic web, galaxies strung along its filaments, a cluster at the focus
 World stageWeb(vec2 q, float px) {
     World W;
-    vec3 col = webLight(q, px, true);
-    // (deep in the strings, the whole universe is a knot of light at the focus that opens as it comes)
-    if (gNext > 0.5) col *= exp(-dot(q, q) / sq(mix(1.0, 40.0, uTau * uTau)));
+    // (deep in the strings, the whole universe is a knot of light at the focus that opens as it comes: past a
+    // ten-thousandth of it, not worked out)
+    float knot = gNext > 0.5 ? exp(-dot(q, q) / sq(mix(1.0, 40.0, uTau * uTau))) : 1.0;
+    vec3 col = knot > 1e-4 ? webLight(q, px, true) * knot : vec3(0.0);
     W.bg = spaceBg();
     W.obj = vec4(col, 0.0);
     W.host = 1.0;
@@ -1492,6 +1515,21 @@ World stage(int s, vec2 q, float px) {
 }
 
 void main() {
+#if WORLD_PASS == 3
+    {
+        // LIMPET_CELL: the floor's limpet scatter (SCATTER(0.32, 21.0, 0.3)), its cell's limpet and its stone
+        vec2 id = vec2(ivec2(gl_FragCoord.xy) + uLimpOrg);
+        float on = 0.0;
+        if (hash(id + 21.0) >= 0.3) {
+            vec2 c = (id + 0.2 + 0.6 * hash2(id + 21.0 * 1.7)) * 0.32;
+            vec2 sid2;
+            vec3 sv2 = voronoi(c * 1.1 + 0.4 * vec2(fbm(c * 0.8), fbm(c * 0.8 + 5.0)), 0.8, 0.0, sid2);
+            on = hash(sid2 + 3.0) < 0.55 || sv2.x > 0.36 ? 0.0 : 1.0;
+        }
+        frag = vec4(on);
+        return;
+    }
+#else
     vec2 b = uViewC + (vUv * 2.0 - 1.0) * uViewH;
     vec2 p = (b - uFocus) / uViewH.y;
     // the drop's wave: a slow ripple through the fabric, out from the focus
@@ -1550,7 +1588,8 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
     c = mix(c, vec3(l), hud * 0.25);                                        // calmer behind the well and the HUD
     c = mix(c, vec3(l) * vec3(0.85, 0.95, 1.12), uSlow * 0.55);            // slow motion: a hush
     c = mix(uBridgeCol, c, uWorldA);
-    frag = vec4(c, 1.0);
+    frag = vec4(uDirect > 0.5 ? max(c, 0.0) : c, 1.0);
+#endif
 #endif
 }
 )";
