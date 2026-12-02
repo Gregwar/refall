@@ -23,6 +23,11 @@ std::vector<Pending> g_pending;
 std::vector<GLuint> g_free;
 std::map<std::string, std::pair<double, int>> g_sums; // ms, calls
 int g_every = 0, g_frames = 0;
+double g_tris = 0; // triangles drawn since the last print
+double tris(GLenum mode, GLsizei count, GLsizei inst) {
+    const double n = mode == GL_TRIANGLES ? count / 3.0 : mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLE_FAN ? std::max(0, count - 2) : 0.0;
+    return n * inst;
+}
 
 PFNGLDRAWARRAYSPROC o_drawArrays;
 PFNGLDRAWELEMENTSPROC o_drawElements;
@@ -50,12 +55,14 @@ template <class F> void timed(const std::string& key, F&& call) {
     g_pending.push_back({q, key});
 }
 
-void GLAD_API_PTR w_drawArrays(GLenum m, GLint f, GLsizei c) { timed(programKey(), [&] { o_drawArrays(m, f, c); }); }
-void GLAD_API_PTR w_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { timed(programKey(), [&] { o_drawElements(m, c, t, i); }); }
+void GLAD_API_PTR w_drawArrays(GLenum m, GLint f, GLsizei c) { g_tris += tris(m, c, 1); timed(programKey(), [&] { o_drawArrays(m, f, c); }); }
+void GLAD_API_PTR w_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { g_tris += tris(m, c, 1); timed(programKey(), [&] { o_drawElements(m, c, t, i); }); }
 void GLAD_API_PTR w_drawArraysInstanced(GLenum m, GLint f, GLsizei c, GLsizei n) {
+    g_tris += tris(m, c, n);
     timed(programKey(), [&] { o_drawArraysInstanced(m, f, c, n); });
 }
 void GLAD_API_PTR w_drawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n) {
+    g_tris += tris(m, c, n);
     timed(programKey(), [&] { o_drawElementsInstanced(m, c, t, i, n); });
 }
 void GLAD_API_PTR w_blit(GLint a, GLint b, GLint c, GLint d, GLint e, GLint f, GLint g, GLint h, GLbitfield m, GLenum fl) {
@@ -105,7 +112,8 @@ void frame() {
     std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second.first > b.second.first; });
     double total = 0;
     for (auto& e : v) total += e.second.first;
-    std::printf("[gpu] %.2f ms/frame over %d frames\n", total / g_frames, g_frames);
+    std::printf("[gpu] %.2f ms/frame over %d frames, %.2f M triangles/frame\n", total / g_frames, g_frames, g_tris / g_frames * 1e-6);
+    g_tris = 0;
     for (size_t i = 0; i < v.size() && i < 14; i++)
         std::printf("[gpu]   %6.2f ms  %5.1f/frame  %s\n", v[i].second.first / g_frames, (double)v[i].second.second / g_frames,
                     v[i].first.c_str());

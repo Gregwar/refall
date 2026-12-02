@@ -84,6 +84,9 @@ private:
     GLuint progWorld_ = 0, progComp_ = 0, progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     ugl::Target worldT_, sceneT_;
+    // the next stage, drawn first (its things, its background): read by the world's second pass
+    GLuint nextFbo_ = 0, nextTex_[2] = {0, 0};
+    GLuint progNext_ = 0;
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};
     float pxPerUnit_ = 20.f;

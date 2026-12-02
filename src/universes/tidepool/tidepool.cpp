@@ -173,7 +173,8 @@ int extraLines(double t) {
 // =====================================================================================================
 
 bool TidePoolUniverse::init(int width, int height) {
-    progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "tidepool world");
+    progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(2).c_str(), "tidepool world");
+    progNext_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(1).c_str(), "tidepool next stage");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "tidepool comp");
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "tidepool sprite");
     progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "tidepool veil");
@@ -234,13 +235,32 @@ void TidePoolUniverse::resize(int width, int height) {
     const int wh = std::max(180, std::min(1080, worldLines(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    {
+        if (nextFbo_) { glDeleteFramebuffers(1, &nextFbo_); glDeleteTextures(2, nextTex_); }
+        glGenFramebuffers(1, &nextFbo_);
+        glGenTextures(2, nextTex_);
+        glBindFramebuffer(GL_FRAMEBUFFER, nextFbo_);
+        for (int i = 0; i < 2; i++) {
+            glBindTexture(GL_TEXTURE_2D, nextTex_[i]);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, ww, wh, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_2D, nextTex_[i], 0);
+        }
+        const GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+        glDrawBuffers(2, bufs);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 TidePoolUniverse::~TidePoolUniverse() {
     for (ugl::Target* t : {&worldT_, &sceneT_}) t->destroy();
-    for (GLuint p : {progWorld_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_}) glDeleteProgram(p);
+    for (GLuint p : {progWorld_, progNext_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_}) glDeleteProgram(p);
+    if (nextFbo_) { glDeleteFramebuffers(1, &nextFbo_); glDeleteTextures(2, nextTex_); }
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
 }
@@ -853,49 +873,73 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
             earthClock_ = std::fmod(earthClock_ + wdt * (float)std::exp2(-0.75 * std::clamp(inLoop - PLANET_Z, 0.0, 12.0)), 4000.f);
         }
         const float tau = smoothstepf((float)STAGE_OCT - 1.6f, (float)STAGE_OCT - 0.1f, (float)(zz - a * STAGE_OCT));
-        worldT_.bind();
-        glDisable(GL_BLEND);
-        glUseProgram(progWorld_);
-        set2f(progWorld_, "uViewC", viewC_.x, viewC_.y);
-        set2f(progWorld_, "uViewH", viewH_.x, viewH_.y);
-        set2f(progWorld_, "uFocus", F.x, F.y);
-        set1f(progWorld_, "uPxP", 2.f / worldT_.h);
-        glUniform4fv(ugl::U(progWorld_, "uLayer"), 2, layers);
-        set1f(progWorld_, "uTau", tau);
-        set1f(progWorld_, "uLayerT0", clocks[0]);
-        set1f(progWorld_, "uLayerT1", clocks[1]);
-        set1f(progWorld_, "uTime", time_);
-        set1f(progWorld_, "uTide", tide);
-        set1f(progWorld_, "uTideAmp", tideAmp);
-        set1f(progWorld_, "uLife", (float)std::fmod(beat, 4096.0));
-        set1f(progWorld_, "uPeak", wp + 0.5f * dropAmt_);
-        set1f(progWorld_, "uKick", kick);
-        set1f(progWorld_, "uSlow", slow_);
-        set4f(progWorld_, "uWave", waveT_, waveK_ * smoothstepf(0.f, 1.5f, waveT_) * (1.f - smoothstepf(7.f, 9.f, waveT_)), 0.f, 0.f); // (eased in and out)
-        set3f(progWorld_, "uDeep", pal_.deep);
-        set3f(progWorld_, "uWater", pal_.water);
-        set3f(progWorld_, "uShallow", pal_.shallow);
-        set3f(progWorld_, "uLight", pal_.light * (1.f + 0.08f * wp + 0.06f * swell_));
-        set3f(progWorld_, "uRock", pal_.rock);
-        set3f(progWorld_, "uSand", pal_.sand);
-        set3f(progWorld_, "uWarm", pal_.warm);
-        set3f(progWorld_, "uWarm2", pal_.warm2);
-        set3f(progWorld_, "uWeed", pal_.weed);
-        set3f(progWorld_, "uCool", pal_.cool);
-        set3f(progWorld_, "uGlow", pal_.glow * (0.8f + 0.2f * wm + 0.3f * wp));
-        set3f(progWorld_, "uBridgeCol", bridge_.color);
-        set1f(progWorld_, "uWorldA", world);
-        set1f(progWorld_, "uLum", pal_.lum);
-        set1f(progWorld_, "uFever", pal_.fever);
-        set1f(progWorld_, "uDepth", (float)std::fmod(zz, 1000.0));
-        set1f(progWorld_, "uEarthT", earthClock_);
         {
             float b[4] = {0, 0, 0, 0};
             for (int i = 0; i < NUM_BANDS; i++) b[std::min(3, i * 4 / NUM_BANDS)] += music.bandsFast[i] * (4.f / NUM_BANDS);
             const float tb[4] = {saturate(b[0]), saturate(b[1] * 1.3f), saturate(b[2] * 1.6f), saturate(b[3] * 2.f)};
             for (int i = 0; i < 4; i++) bandS_[i] = approach(bandS_[i], tb[i], 1.5f, dt);
-            set4f(progWorld_, "uBands", bandS_[0], bandS_[1], bandS_[2], bandS_[3]);
         }
+        auto worldUniforms = [&](GLuint p) {
+            set2f(p, "uViewC", viewC_.x, viewC_.y);
+            set2f(p, "uViewH", viewH_.x, viewH_.y);
+            set2f(p, "uFocus", F.x, F.y);
+            set1f(p, "uPxP", 2.f / worldT_.h);
+            glUniform4fv(ugl::U(p, "uLayer"), 2, layers);
+            set1f(p, "uTau", tau);
+            set1f(p, "uLayerT0", clocks[0]);
+            set1f(p, "uLayerT1", clocks[1]);
+            set1f(p, "uTime", time_);
+            set1f(p, "uTide", tide);
+            set1f(p, "uTideAmp", tideAmp);
+            set1f(p, "uLife", (float)std::fmod(beat, 4096.0));
+            set1f(p, "uPeak", wp + 0.5f * dropAmt_);
+            set1f(p, "uKick", kick);
+            set1f(p, "uSlow", slow_);
+            set4f(p, "uWave", waveT_, waveK_ * smoothstepf(0.f, 1.5f, waveT_) * (1.f - smoothstepf(7.f, 9.f, waveT_)), 0.f, 0.f); // (eased in and out)
+            set3f(p, "uDeep", pal_.deep);
+            set3f(p, "uWater", pal_.water);
+            set3f(p, "uShallow", pal_.shallow);
+            set3f(p, "uLight", pal_.light * (1.f + 0.08f * wp + 0.06f * swell_));
+            set3f(p, "uRock", pal_.rock);
+            set3f(p, "uSand", pal_.sand);
+            set3f(p, "uWarm", pal_.warm);
+            set3f(p, "uWarm2", pal_.warm2);
+            set3f(p, "uWeed", pal_.weed);
+            set3f(p, "uCool", pal_.cool);
+            set3f(p, "uGlow", pal_.glow * (0.8f + 0.2f * wm + 0.3f * wp));
+            set3f(p, "uBridgeCol", bridge_.color);
+            set1f(p, "uWorldA", world);
+            set1f(p, "uLum", pal_.lum);
+            set1f(p, "uFever", pal_.fever);
+            set1f(p, "uDepth", (float)std::fmod(zz, 1000.0));
+            set1f(p, "uEarthT", earthClock_);
+            set4f(p, "uBands", bandS_[0], bandS_[1], bandS_[2], bandS_[3]);
+        };
+        glDisable(GL_BLEND);
+        // the next stage first, into its own targets, once anything of it shows (tiny at the focus, or crossfading)
+        // (the coast and the rock pool draw no things of their own, their ground alone: as the next stage, nothing of
+        // them shows before the crossfade)
+        const int nextStage = (int)layers[4];
+        const bool hasThings = nextStage != 4 && nextStage != 6;
+        const bool haveNext = (hasThings && smoothstepf(-4.f, -3.3f, layers[5]) > 0.f) || tau > 0.f;
+        if (haveNext) {
+            glBindFramebuffer(GL_FRAMEBUFFER, nextFbo_);
+            glViewport(0, 0, worldT_.w, worldT_.h);
+            glUseProgram(progNext_);
+            worldUniforms(progNext_);
+            ugl::drawFullscreen();
+        }
+        worldT_.bind();
+        glUseProgram(progWorld_);
+        worldUniforms(progWorld_);
+        set1f(progWorld_, "uHaveNext", haveNext ? 1.f : 0.f);
+        glActiveTexture(GL_TEXTURE5);
+        glBindTexture(GL_TEXTURE_2D, nextTex_[0]);
+        glActiveTexture(GL_TEXTURE6);
+        glBindTexture(GL_TEXTURE_2D, nextTex_[1]);
+        glActiveTexture(GL_TEXTURE0);
+        set1i(progWorld_, "uNextObj", 5);
+        set1i(progWorld_, "uNextBg", 6);
         ugl::drawFullscreen();
     }
 

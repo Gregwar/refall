@@ -35,9 +35,19 @@ vec3 hsv(float h, float s, float v) { vec3 k = clamp(abs(fract(h + vec3(0.0, 2.0
 )";
 
 // ------------------------------------------------------------------------------------------------ the world
+// (two passes, two programs from this source: WORLD_PASS 1 draws the next stage alone into its two targets, its
+// things and its background; 2 draws the stage we are in over them. One program drawing both held too much at once
+// for an integrated GPU: 75 ms for the rock pool where each pass alone takes 25 to 30.)
 inline const std::string WORLD_FS_SRC = std::string(R"(#version 330 core
 in vec2 vUv;
+#if WORLD_PASS == 1
+layout(location = 0) out vec4 frag;    // the next stage's things (premultiplied)
+layout(location = 1) out vec4 fragBg;  // its background
+#else
 out vec4 frag;
+uniform sampler2D uNextObj, uNextBg;   // what the first pass drew (texel for texel)
+uniform float uHaveNext;               // 0: the next stage not drawn (nothing of it shows yet)
+#endif
 uniform vec2 uViewC, uViewH, uFocus;
 uniform float uPxP;           // p units per pixel of this target
 uniform vec4 uLayer[2];       // the stage we are in and the next: stage, local zoom u, scale (stage units per p unit), angle
@@ -50,6 +60,7 @@ uniform float uEarthT;         // the planet's clock (from orbit to its shore)
 uniform vec4 uBands;
 // each stage's own clock: it slows as the zoom goes into it, so its life keeps a calm pace on the screen
 float gT = 0.0;          // the music's bands (low, low-mid, high-mid, high), quickly smoothed
+float gTop = 0.0;        // 1 when a stage is drawn for every pixel alike (its slopes then from the pixels around)
 
 const float PI = 3.14159265, TAU = 6.2831853;
 
@@ -388,13 +399,23 @@ World stagePool(vec2 q, float px) {
     float level = 0.4 + 0.012 * uTide * uTideAmp + 0.04 * uWave.y * bump(uWave.x - 3.0, 2.2);
     float e = max(px * 1.5, 0.004);
     float h = poolH(q, px);
-    vec2 g = vec2(poolH(q + vec2(e, 0.0), px) - h, poolH(q + vec2(0.0, e), px) - h) / e;
+    vec2 g;
+    if (gTop > 0.5) {
+        // the slope from the pixels around (the height's change across them, through how q changes across them):
+        // two heights fewer to work out, each a dozen noises
+        mat2 J = mat2(dFdx(q), dFdy(q));
+        float det = determinant(J);
+        g = abs(det) > 1e-12 ? inverse(transpose(J)) * vec2(dFdx(h), dFdy(h)) : vec2(0.0);
+    } else {
+        g = vec2(poolH(q + vec2(e, 0.0), px) - h, poolH(q + vec2(0.0, e), px) - h) / e;
+    }
     vec3 n = normalize(vec3(-g * 0.5, 1.0));
     vec3 L = normalize(vec3(-0.5, 0.6, 0.65));
     float dep = level - h;
     float aw = max(px * 1.5, 0.002) * (length(g) + 0.3);
-    vec3 col;
-    {
+    vec3 col = vec3(0.0);
+    // (the rock: not where the water covers it whole and too deep to show it through)
+    if (dep < max(aw, 0.08)) {
         float dry = smoothstep(0.02, 0.3, -dep);
         float dif = sat(dot(n, L)) * 0.85 + 0.22;
         vec2 sl = slabs(q, px, 2.2);
@@ -462,11 +483,13 @@ World stageFloor(vec2 q, float px) {
     float isStone = step(0.55, hash(sid + 3.0));
     float stoneD = sv.x - 0.42 - 0.08 * fbm(q * 4.0);
     float stone = isStone * fillA(stoneD, px * 1.1 * 1.5 + 0.004);
-    vec3 sc = uRock * (0.75 + 0.45 * fbm(q * 6.0 + sid)) * (0.75 + 0.45 * sat(-stoneD * 4.0));
-    sc = mix(sc, mix(uWarm, uSand, 0.55) * 0.85, smoothstep(0.55, 0.7, fbm(q * 3.5 + sid * 3.0)) * 0.7);
-    sc = mix(sc, uWeed * 0.8, smoothstep(0.6, 0.75, fbm(q * 2.5 - sid)) * 0.5);
     bed *= 1.0 - 0.35 * isStone * fillA(stoneD - 0.06, 0.06) * (1.0 - stone);
-    bed = mix(bed, sc, stone);
+    if (stone > 0.0) { // (the stone's colours only on a stone)
+        vec3 sc = uRock * (0.75 + 0.45 * fbm(q * 6.0 + sid)) * (0.75 + 0.45 * sat(-stoneD * 4.0));
+        sc = mix(sc, mix(uWarm, uSand, 0.55) * 0.85, smoothstep(0.55, 0.7, fbm(q * 3.5 + sid * 3.0)) * 0.7);
+        sc = mix(sc, uWeed * 0.8, smoothstep(0.6, 0.75, fbm(q * 2.5 - sid)) * 0.5);
+        bed = mix(bed, sc, stone);
+    }
     float caus = caustic(q * 1.6, t * 0.5, px * 1.6);
     W.bg = waterOver(bed * (0.5 + 1.0 * caus), 0.4);
     // weed: soft blades of sea lettuce lying on the sand
@@ -474,6 +497,7 @@ World stageFloor(vec2 q, float px) {
     SCATTER(1.6, 11.0, 0.7)
         vec2 d = rot(hash(id + 4.0) * 6.28 + 0.15 * sin(t * 0.5 + h2.x * 6.0) * uTideAmp) * (q - c);
         float R = 0.35 + 0.25 * h2.y;
+        if (length(q - c) > 2.0 * R + 4.0 * px) continue; // (past its blade's reach)
         d /= R;
         float blade = length(d * vec2(0.55, 1.6)) - 0.8 + 0.15 * fbm(d * 3.0 + id);
         float a = fillA(blade, px / R * 2.0 + 0.02);
@@ -484,6 +508,7 @@ World stageFloor(vec2 q, float px) {
     END_SCATTER
     // limpets and barnacles on the stones
     SCATTER(0.32, 21.0, 0.3)
+        if (length(q - c) > 0.15) continue; // (past the largest limpet's reach: its stone not worked out)
         vec2 sid2;
         vec3 sv2 = voronoi(c * 1.1 + 0.4 * vec2(fbm(c * 0.8), fbm(c * 0.8 + 5.0)), 0.8, 0.0, sid2);
         if (hash(sid2 + 3.0) < 0.55 || sv2.x > 0.36) continue;
@@ -492,6 +517,7 @@ World stageFloor(vec2 q, float px) {
     END_SCATTER
     // beadlet anemones, on stones and sand (none right at the focus: the water there is where we dive)
     SCATTER(0.9, 31.0, 0.35)
+        if (length(q - c) > 0.36) continue;                                  // (past the largest one's reach)
         if (length(c) < 0.35 || fbm(c * 0.35 + 3.0) < 0.56) continue;    // in colonies, not a carpet
         float R = 0.16 + 0.12 * h2.y;
         vec4 o = anemone(q, c, R, h2.x * 9.0 + id.x, px, t);
@@ -1390,7 +1416,12 @@ World stageShore(vec2 q, float px) {
     W.obj = vec4(0.0);
     vec2 qd = down(q);
     float rr = length(qd);
-    if (rr < 4.2) {
+    // (the pool drawn for the 2 x 2 pixels together where any of them needs it: it may then take its slopes from
+    // them, as when it is a stage of its own)
+    float inPool = rr < 4.2 ? 1.0 : 0.0;
+    inPool += abs(dFdx(inPool));
+    inPool += abs(dFdy(inPool));
+    if (inPool > 0.0) {
         float t0 = gT;
         gT = gTn;
         World P = stagePool(qd, px * 16.0);
@@ -1444,13 +1475,25 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
     // the stage we are in, and the next one, its things already there, tiny; then a crossfade into it
     vec4 L0 = uLayer[0], L1 = uLayer[1];
     gWebO = webNode() - webP(vec2(0.0));
-    gT = uLayerT0;
     gTn = uLayerT1;
-    World A = stage(int(L0.x + 0.5), rot(L0.w) * p * L0.z, (uPxP + blurP) * L0.z);
+#if WORLD_PASS == 1
     gT = uLayerT1;
     gNext = 1.0;
     gWantBg = uTau > 0.0 ? 1.0 : 0.0;
+    gTop = 1.0;
     World B = stage(int(L1.x + 0.5), rot(L1.w) * p * L1.z, (uPxP + blurP) * L1.z);
+    frag = B.obj;
+    fragBg = vec4(B.bg, 1.0);
+#else
+    gT = uLayerT0;
+    gTop = 1.0;
+    World A = stage(int(L0.x + 0.5), rot(L0.w) * p * L0.z, (uPxP + blurP) * L0.z);
+    gTop = 0.0;
+    World B = World(vec3(0.0), vec4(0.0), 0.0);
+    if (uHaveNext > 0.5) {
+        B.obj = texelFetch(uNextObj, ivec2(gl_FragCoord.xy), 0);
+        B.bg = texelFetch(uNextBg, ivec2(gl_FragCoord.xy), 0).rgb;
+    }
     float appear = smoothstep(-4.0, -3.3, L1.y);
     vec4 nb = B.obj * appear * mix(A.host, 1.0, uTau);
     vec3 a = over(nb, over(A.obj, vec4(A.bg, 1.0))).rgb;
@@ -1468,9 +1511,15 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
     c = mix(c, vec3(l) * vec3(0.85, 0.95, 1.12), uSlow * 0.55);            // slow motion: a hush
     c = mix(uBridgeCol, c, uWorldA);
     frag = vec4(c, 1.0);
+#endif
 }
 )";
-inline const char* WORLD_FS = WORLD_FS_SRC.c_str();
+// the source with its pass (1: the next stage, 2: the stage we are in) defined after its #version line
+inline std::string worldPass(int pass) {
+    std::string s = WORLD_FS_SRC;
+    s.insert(s.find('\n') + 1, "#define WORLD_PASS " + std::to_string(pass) + "\n");
+    return s;
+}
 
 // ------------------------------------------------------------------------------------------------ composite
 inline const char* COMP_FS = R"(#version 330 core
