@@ -861,6 +861,7 @@ void CoralReefUniverse::onEvent(const GameEvent& ev, const Game& game) {
             seedType_[c.y][c.x] = (int8_t)(c.type + 1);
             places_[c.y][c.x] = (int8_t)(std::clamp(c.x - minx, 0, 7) + 8 * std::clamp(maxy - c.y, 0, 7));
             parts_[c.y][c.x] = lockN_ * 32;
+            orders_[c.y][c.x] = lockN_ * 4 + (int)i;
         }
         break;
     }
@@ -953,7 +954,7 @@ void CoralReefUniverse::onEvent(const GameEvent& ev, const Game& game) {
         {   // the blocks' seeds follow their rows down
             float ns[Game::H][Game::W] = {}, nc[Game::H][Game::W] = {};
             int8_t nt[Game::H][Game::W] = {}, np[Game::H][Game::W] = {};
-            int npt[Game::H][Game::W] = {};
+            int npt[Game::H][Game::W] = {}, no[Game::H][Game::W] = {};
             int dst = Game::H - 1, below = 0;
             for (int y = Game::H - 1; y >= 0; y--) {
                 if (rows[y]) { below++; continue; }
@@ -963,6 +964,7 @@ void CoralReefUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 std::memcpy(nc[dst], colonies_[y], sizeof(colonies_[y]));
                 std::memcpy(nt[dst], seedType_[y], sizeof(seedType_[y]));
                 std::memcpy(np[dst], places_[y], sizeof(places_[y]));
+                std::memcpy(no[dst], orders_[y], sizeof(orders_[y]));
                 dst--;
             }
             std::memcpy(blockSeeds_, ns, sizeof(blockSeeds_));
@@ -970,6 +972,7 @@ void CoralReefUniverse::onEvent(const GameEvent& ev, const Game& game) {
             std::memcpy(seedType_, nt, sizeof(seedType_));
             std::memcpy(places_, np, sizeof(places_));
             std::memcpy(parts_, npt, sizeof(parts_));
+            std::memcpy(orders_, no, sizeof(orders_));
         }
         if (!pts.empty()) {
             clearPts_.insert(clearPts_.end(), pts.begin(), pts.end());
@@ -1241,52 +1244,61 @@ void CoralReefUniverse::buildBoard(const Game& g) {
         for (auto& c : cs) { minx = std::min(minx, c[0]); maxy = std::max(maxy, c[1]); }
         return std::clamp(cs[i][0] - minx, 0, 7) + 8 * std::clamp(maxy - cs[i][1], 0, 7);
     };
-    // a block of the board: its seeds and its colony's; the blocks it never saw lock (a board filled for a test)
-    // seeds from their place, gathered in colonies of up to four touching blocks of a type, as pieces would be
+    // the blocks it never saw lock (the stack a song before left, a board filled for a test): taken in once, gathered
+    // in colonies of up to four touching blocks of a type, as pieces would be; their seeds are theirs from then on
+    // (kept through the falls and the clears, as the others')
     auto known = [&](int x, int y) { return blockSeeds_[y][x] > 0.f && seedType_[y][x] == g.cell(x, y).type + 1; };
-    float stray[Game::H][Game::W];
-    int strayPlace[Game::H][Game::W] = {};
-    for (auto& row : stray)
-        for (float& v : row) v = -1.f;
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int type = g.cell(x, y).type;
-            if (type < 0 || known(x, y) || stray[y][x] >= 0.f) continue;
+            if (type < 0 || known(x, y)) continue;
             const float co = 0.02f + 0.96f * std::fmod(std::sin(x * 39.346f + y * 11.135f) * 24634.6345f + 1e5f, 1.f);
             int qx[4] = {x}, qy[4] = {y}, n = 1;
-            stray[y][x] = co;
+            auto take = [&](int xx, int yy) {
+                blockSeeds_[yy][xx] = 0.02f + 0.96f * std::fmod(std::sin(xx * 12.9898f + yy * 78.233f) * 43758.5453f + 1e5f, 1.f);
+                colonies_[yy][xx] = co;
+                seedType_[yy][xx] = (int8_t)(type + 1);
+            };
+            take(x, y);
             for (int k = 0; k < n && n < 4; k++)
                 for (int dir = 0; dir < 4 && n < 4; dir++) {
                     const int xx = qx[k] + (dir == 0) - (dir == 1), yy = qy[k] + (dir == 2) - (dir == 3);
                     if (xx < 0 || xx >= Game::W || yy < Game::HIDDEN || yy >= Game::H || g.cell(xx, yy).type != type ||
-                        known(xx, yy) || stray[yy][xx] >= 0.f || g.rowOffset(yy) != g.rowOffset(y))
+                        known(xx, yy) || g.rowOffset(yy) != g.rowOffset(y))
                         continue;
-                    stray[yy][xx] = co;
+                    take(xx, yy);
                     qx[n] = xx; qy[n] = yy; n++;
                 }
             int minx = 99, maxy = -99;
             for (int k = 0; k < n; k++) { minx = std::min(minx, qx[k]); maxy = std::max(maxy, qy[k]); }
-            for (int k = 0; k < n; k++) strayPlace[qy[k]][qx[k]] = (qx[k] - minx) + 8 * (maxy - qy[k]);
+            lockN_++;
+            for (int k = 0; k < n; k++) {
+                places_[qy[k]][qx[k]] = (int8_t)((qx[k] - minx) + 8 * (maxy - qy[k]));
+                parts_[qy[k]][qx[k]] = lockN_ * 32;
+                orders_[qy[k]][qx[k]] = lockN_ * 4 + k;
+            }
         }
-    auto colonyAt = [&](int x, int y) { return known(x, y) ? colonies_[y][x] : stray[y][x]; };
+    // (drawn in the order they came, each piece's blocks in its own: two blocks that touch overlap a little, the same
+    // one over the other as while the piece fell)
+    int order[Game::H * Game::W], count = 0;
     for (int y = Game::HIDDEN; y < Game::H; y++)
-        for (int x = 0; x < Game::W; x++) {
-            const Cell& c = g.cell(x, y);
-            if (c.type < 0) continue;
-            const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            const float sd = known(x, y) ? blockSeeds_[y][x] : 0.02f + 0.96f * std::fmod(std::sin(x * 12.9898f + y * 78.233f) * 43758.5453f + 1e5f, 1.f);
-            const float co = colonyAt(x, y);
-            // (the blocks of its colony touching it; a row still closing up after a clear touches none)
-            auto with = [&](int xx, int yy) {
-                return xx >= 0 && xx < Game::W && yy >= Game::HIDDEN && yy < Game::H && g.cell(xx, yy).type == c.type &&
-                       g.rowOffset(yy) == g.rowOffset(y) && colonyAt(xx, yy) == co &&
-                       (!known(x, y) || !known(xx, yy) || parts_[yy][xx] == parts_[y][x]);
-            };
-            const int nb = (with(x, y - 1) ? 1 : 0) | (with(x, y + 1) ? 2 : 0) | (with(x - 1, y) ? 4 : 0) | (with(x + 1, y) ? 8 : 0) |
-                           (with(x - 1, y - 1) ? 16 : 0) | (with(x + 1, y - 1) ? 32 : 0) | (with(x - 1, y + 1) ? 64 : 0) |
-                           (with(x + 1, y + 1) ? 128 : 0);
-            cell(p.x, p.y, 0.5f, tintOf(c.type) * darken, 1.f, 0, 0.f, c.type, sd, co, nb, known(x, y) ? places_[y][x] : strayPlace[y][x]);
-        }
+        for (int x = 0; x < Game::W; x++)
+            if (g.cell(x, y).type >= 0) order[count++] = y * Game::W + x;
+    std::stable_sort(order, order + count, [&](int a, int b) { return orders_[a / Game::W][a % Game::W] < orders_[b / Game::W][b % Game::W]; });
+    for (int i = 0; i < count; i++) {
+        const int x = order[i] % Game::W, y = order[i] / Game::W;
+        const Cell& c = g.cell(x, y);
+        const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
+        // (the blocks of its colony touching it: a colony a clear cut is in two parts)
+        auto with = [&](int xx, int yy) {
+            return xx >= 0 && xx < Game::W && yy >= Game::HIDDEN && yy < Game::H && g.cell(xx, yy).type == c.type &&
+                   colonies_[yy][xx] == colonies_[y][x] && parts_[yy][xx] == parts_[y][x];
+        };
+        const int nb = (with(x, y - 1) ? 1 : 0) | (with(x, y + 1) ? 2 : 0) | (with(x - 1, y) ? 4 : 0) | (with(x + 1, y) ? 8 : 0) |
+                       (with(x - 1, y - 1) ? 16 : 0) | (with(x + 1, y - 1) ? 32 : 0) | (with(x - 1, y + 1) ? 64 : 0) |
+                       (with(x + 1, y + 1) ? 128 : 0);
+        cell(p.x, p.y, 0.5f, tintOf(c.type) * darken, 1.f, 0, 0.f, c.type, blockSeeds_[y][x], colonies_[y][x], nb, places_[y][x]);
+    }
     // the cleared blocks: a flash of the whole block (a few frames), then its chunks flying apart
     for (const Fading& f : fading_)
         if (f.t < 0.05f) cell(f.x, f.y, 0.5f, tintOf(f.type), 1.f, 0, 0.35f, f.type, f.seed, f.colony, f.nb, f.place);
