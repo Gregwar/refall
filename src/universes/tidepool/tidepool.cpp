@@ -73,7 +73,9 @@ using ugl::setMat;
 
 GLuint compile(const char* vs, const char* fs, const char* name) {
     std::string f(fs);
-    f.insert(f.find('\n') + 1, shaders::COMMON_GLSL);
+    size_t at = f.find('\n') + 1;
+    while (f.compare(at, 8, "#define ") == 0) at = f.find('\n', at) + 1; // (after the pass's own defines)
+    f.insert(at, shaders::COMMON_GLSL);
     std::string v(vs);
     v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
     return ugl::program(v.c_str(), f.c_str(), name);
@@ -173,9 +175,32 @@ int extraLines(double t) {
 // =====================================================================================================
 
 bool TidePoolUniverse::init(int width, int height) {
-    progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(2).c_str(), "tidepool world");
-    progNext_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(1).c_str(), "tidepool next stage");
+    static_assert(sizeof(progWorld_) / sizeof(progWorld_[0]) == STAGES && sizeof(progNext_) / sizeof(progNext_[0]) == STAGES);
+    for (int st = 0; st < STAGES; st++) {
+        progWorld_[st] = compile(ugl::FULLSCREEN_VS, shaders::worldPass(2, st).c_str(), "tidepool world");
+        progNext_[st] = compile(ugl::FULLSCREEN_VS, shaders::worldPass(1, st).c_str(), "tidepool next stage");
+    }
     progLimp_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(3).c_str(), "tidepool limpets");
+    {
+        // the value noise's lattice, once (see NOISE_TABLE): the world's noises then fetch their cells' corners
+        const GLuint prog = compile(ugl::FULLSCREEN_VS, shaders::worldPass(4).c_str(), "tidepool noise");
+        GLuint fbo = 0;
+        glGenFramebuffers(1, &fbo);
+        glGenTextures(1, &noiseTex_);
+        glBindTexture(GL_TEXTURE_2D, noiseTex_);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 512, 512, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, noiseTex_, 0);
+        glViewport(0, 0, 512, 512);
+        glDisable(GL_BLEND);
+        glUseProgram(prog);
+        ugl::drawFullscreen();
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteProgram(prog);
+    }
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "tidepool comp");
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "tidepool sprite");
     progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "tidepool veil");
@@ -262,7 +287,9 @@ TidePoolUniverse::~TidePoolUniverse() {
     for (ugl::Target* t : {&worldT_, &sceneT_}) t->destroy();
     for (int i = 0; i < 2; i++)
         if (limpFbo_[i]) { glDeleteFramebuffers(1, &limpFbo_[i]); glDeleteTextures(1, &limpTex_[i]); }
-    for (GLuint p : {progWorld_, progNext_, progLimp_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_}) glDeleteProgram(p);
+    for (int st = 0; st < STAGES; st++) { glDeleteProgram(progWorld_[st]); glDeleteProgram(progNext_[st]); }
+    for (GLuint p : {progLimp_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_}) glDeleteProgram(p);
+    if (noiseTex_) glDeleteTextures(1, &noiseTex_);
     if (nextFbo_) { glDeleteFramebuffers(1, &nextFbo_); glDeleteTextures(2, nextTex_); }
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
@@ -953,9 +980,16 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
             glViewport(0, 0, limpN[i][0], limpN[i][1]);
             glUseProgram(progLimp_);
             glUniform2i(ugl::U(progLimp_, "uLimpOrg"), limpOrg[i][0], limpOrg[i][1]);
+            glActiveTexture(GL_TEXTURE3);
+            glBindTexture(GL_TEXTURE_2D, noiseTex_);
+            glActiveTexture(GL_TEXTURE0);
+            set1i(progLimp_, "uNoise", 3);
             ugl::drawFullscreen();
         }
         auto limpUniforms = [&](GLuint p) {
+            glActiveTexture(GL_TEXTURE3);
+            glBindTexture(GL_TEXTURE_2D, noiseTex_);
+            set1i(p, "uNoise", 3);
             for (int i = 0; i < 2; i++) {
                 glActiveTexture(GL_TEXTURE7 + i);
                 glBindTexture(GL_TEXTURE_2D, limpTex_[i]);
@@ -974,26 +1008,28 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         if (haveNext) {
             glBindFramebuffer(GL_FRAMEBUFFER, nextFbo_);
             glViewport(0, 0, worldT_.w, worldT_.h);
-            glUseProgram(progNext_);
-            worldUniforms(progNext_);
-            limpUniforms(progNext_);
+            const GLuint pn = progNext_[nextStage];
+            glUseProgram(pn);
+            worldUniforms(pn);
+            limpUniforms(pn);
             ugl::drawFullscreen();
         }
         // (at the scene's own size the composite would only copy it: the world drawn straight into the scene)
         const bool direct = worldT_.w == sceneT_.w && worldT_.h == sceneT_.h;
         (direct ? sceneT_ : worldT_).bind();
-        glUseProgram(progWorld_);
-        worldUniforms(progWorld_);
-        limpUniforms(progWorld_);
-        set1f(progWorld_, "uDirect", direct ? 1.f : 0.f);
-        set1f(progWorld_, "uHaveNext", haveNext ? 1.f : 0.f);
+        const GLuint pw = progWorld_[(int)layers[0]];
+        glUseProgram(pw);
+        worldUniforms(pw);
+        limpUniforms(pw);
+        set1f(pw, "uDirect", direct ? 1.f : 0.f);
+        set1f(pw, "uHaveNext", haveNext ? 1.f : 0.f);
         glActiveTexture(GL_TEXTURE5);
         glBindTexture(GL_TEXTURE_2D, nextTex_[0]);
         glActiveTexture(GL_TEXTURE6);
         glBindTexture(GL_TEXTURE_2D, nextTex_[1]);
         glActiveTexture(GL_TEXTURE0);
-        set1i(progWorld_, "uNextObj", 5);
-        set1i(progWorld_, "uNextBg", 6);
+        set1i(pw, "uNextObj", 5);
+        set1i(pw, "uNextBg", 6);
         ugl::drawFullscreen();
     }
 

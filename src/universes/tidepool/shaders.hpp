@@ -20,11 +20,24 @@ float sat(float x) { return clamp(x, 0.0, 1.0); }
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec2 hash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
 float hash1(float n) { return hash(vec2(n, n * 0.371 + 17.13)); }
+#ifdef NOISE_TABLE
+// the value noise's lattice worked out beforehand (WORLD_PASS 4) for the cells -256..255 in x and y: a texel holds
+// the hashes of its cell's four corners (the same as below, to a half float's precision; beyond, worked out here)
+uniform highp sampler2D uNoise;
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    vec4 h = all(lessThan(abs(i + 0.5), vec2(256.0))) ? texelFetch(uNoise, ivec2(i) + 256, 0)
+        : vec4(hash(i), hash(i + vec2(1, 0)), hash(i + vec2(0, 1)), hash(i + vec2(1, 1)));
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
+}
+#else
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
 }
+#endif
 float fbm(vec2 p) {
     float s = 0.0, a = 0.5;
     for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 1.7; a *= 0.5; }
@@ -40,7 +53,9 @@ vec3 hsv(float h, float s, float v) { vec3 k = clamp(abs(fract(h + vec3(0.0, 2.0
 // for an integrated GPU: 75 ms for the rock pool where each pass alone takes 25 to 30.)
 inline const std::string WORLD_FS_SRC = std::string(R"(#version 330 core
 in vec2 vUv;
-#if WORLD_PASS == 3
+#if WORLD_PASS == 4
+out vec4 frag;                         // the value noise's lattice: the hashes of a cell's corners (see NOISE_TABLE)
+#elif WORLD_PASS == 3
 out vec4 frag;                         // a limpet's cell (uLimpOrg + the texel): 1 if a limpet sits there on a stone
 uniform ivec2 uLimpOrg;
 #elif WORLD_PASS == 1
@@ -530,20 +545,30 @@ World stageFloor(vec2 q, float px) {
     float t = gT;
     float wave = uWave.y * bump(uWave.x - 3.0, 2.2);
     // the bed: sand and gravel, and stones (cells of a coarse Voronoi) standing out of it (as the next stage, before
-    // the crossfade, its things alone show: the bed not worked out, the stones only for the limpets on them)
+    // the crossfade, its things alone show: the bed not worked out; the limpets' stones are their cells', see
+    // LIMPET_CELL)
     bool wantBg = gWantBg > 0.5;
-    vec3 bed = wantBg ? sandBed(q, px, t, 2.6) : vec3(0.0);
-    vec2 sid;
-    vec3 sv = voronoi(q * 1.1 + 0.4 * vec2(fbm(q * 0.8), fbm(q * 0.8 + 5.0)), 0.8, 0.0, sid);
-    float isStone = step(0.55, hash(sid + 3.0));
-    float stoneD = sv.x - 0.42 - 0.08 * fbm(q * 4.0);
-    float stone = isStone * fillA(stoneD, px * 1.1 * 1.5 + 0.004);
-    bed *= 1.0 - 0.35 * isStone * fillA(stoneD - 0.06, 0.06) * (1.0 - stone);
-    if (stone > 0.0 && wantBg) { // (the stone's colours only on a stone)
-        vec3 sc = uRock * (0.75 + 0.45 * fbm(q * 6.0 + sid)) * (0.75 + 0.45 * sat(-stoneD * 4.0));
-        sc = mix(sc, mix(uWarm, uSand, 0.55) * 0.85, smoothstep(0.55, 0.7, fbm(q * 3.5 + sid * 3.0)) * 0.7);
-        sc = mix(sc, uWeed * 0.8, smoothstep(0.6, 0.75, fbm(q * 2.5 - sid)) * 0.5);
-        bed = mix(bed, sc, stone);
+    vec3 bed = vec3(0.0);
+    if (wantBg) {
+        // (the stone first: under a whole one the sand is hidden; its edge only near a stone's cell's centre)
+        vec2 sid;
+        vec3 sv = voronoi(q * 1.1 + 0.4 * vec2(fbm(q * 0.8), fbm(q * 0.8 + 5.0)), 0.8, 0.0, sid);
+        float isStone = step(0.55, hash(sid + 3.0));
+        float stoneD = 1.0, stone = 0.0;
+        if (isStone > 0.0 && sv.x < 0.62 + px * 1.1 * 1.5 + 0.004) {
+            stoneD = sv.x - 0.42 - 0.08 * fbm(q * 4.0);
+            stone = fillA(stoneD, px * 1.1 * 1.5 + 0.004);
+        }
+        if (stone < 1.0) {
+            bed = sandBed(q, px, t, 2.6);
+            bed *= 1.0 - 0.35 * isStone * fillA(stoneD - 0.06, 0.06) * (1.0 - stone);
+        }
+        if (stone > 0.0) { // (the stone's colours only on a stone)
+            vec3 sc = uRock * (0.75 + 0.45 * fbm(q * 6.0 + sid)) * (0.75 + 0.45 * sat(-stoneD * 4.0));
+            sc = mix(sc, mix(uWarm, uSand, 0.55) * 0.85, smoothstep(0.55, 0.7, fbm(q * 3.5 + sid * 3.0)) * 0.7);
+            sc = mix(sc, uWeed * 0.8, smoothstep(0.6, 0.75, fbm(q * 2.5 - sid)) * 0.5);
+            bed = mix(bed, sc, stone);
+        }
     }
     float caus = caustic(q * 1.6, t * 0.5, px * 1.6);
     W.bg = wantBg ? waterOver(bed * (0.5 + 1.0 * caus), 0.4) : vec3(0.0);
@@ -1497,6 +1522,9 @@ World stageShore(vec2 q, float px) {
 }
 
 World stage(int s, vec2 q, float px) {
+#ifdef ONLY_STAGE
+    s = ONLY_STAGE; // (a program of its own for each stage: the others' code left out, see worldPass)
+#endif
     if (s == 0) return stageWeb(q, px);
     if (s == 1) return stageGalaxy(q, px);
     if (s == 2) return stageStar(q, px);
@@ -1515,7 +1543,10 @@ World stage(int s, vec2 q, float px) {
 }
 
 void main() {
-#if WORLD_PASS == 3
+#if WORLD_PASS == 4
+    vec2 i = floor(gl_FragCoord.xy) - 256.0;
+    frag = vec4(hash(i), hash(i + vec2(1, 0)), hash(i + vec2(0, 1)), hash(i + vec2(1, 1)));
+#elif WORLD_PASS == 3
     {
         // LIMPET_CELL: the floor's limpet scatter (SCATTER(0.32, 21.0, 0.3)), its cell's limpet and its stone
         vec2 id = vec2(ivec2(gl_FragCoord.xy) + uLimpOrg);
@@ -1593,10 +1624,13 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
 #endif
 }
 )";
-// the source with its pass (1: the next stage, 2: the stage we are in) defined after its #version line
-inline std::string worldPass(int pass) {
+// the source with its pass (1: the next stage, 2: the stage we are in, 3: the limpets' cells, 4: the noise's lattice)
+// defined after its #version line, and the one stage it draws (a program for each: one holding all fifteen needs so
+// many registers that an integrated GPU runs it on half as many pixels at once)
+inline std::string worldPass(int pass, int stage = -1) {
     std::string s = WORLD_FS_SRC;
-    s.insert(s.find('\n') + 1, "#define WORLD_PASS " + std::to_string(pass) + "\n");
+    s.insert(s.find('\n') + 1, std::string("#define WORLD_PASS ") + std::to_string(pass) + "\n" + (pass != 4 ? "#define NOISE_TABLE\n" : "") +
+                                    (stage >= 0 ? "#define ONLY_STAGE " + std::to_string(stage) + "\n" : std::string()));
     return s;
 }
 
