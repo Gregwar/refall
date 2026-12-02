@@ -1571,7 +1571,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- the meshes, multisampled, over the sky upsampled with its depth
     msT_.bind();
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClear(GL_DEPTH_BUFFER_BIT); // (its colour: every sample written by the sky's upsampling just after)
     glUseProgram(progUp_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, skyT_.tex);

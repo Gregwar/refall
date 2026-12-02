@@ -113,6 +113,7 @@ Painter::~Painter() {
     if (upProg_) glDeleteProgram(upProg_);
     if (blurProg_) glDeleteProgram(blurProg_);
     kalTgt_.destroy();
+    nebTgt_.destroy();
     frostA_.destroy();
     frostB_.destroy();
     if (vao_) glDeleteVertexArrays(1, &vao_);
@@ -335,6 +336,11 @@ uniform vec2 uCam;   // the camera's place in space (heights): each screen its o
 uniform float uTheme; // 0 space, 1 the crystal kaleidoscope
 uniform int uSeg;
 uniform vec3 uTint;
+// the space theme in two passes: its nebula (smooth: no need of every pixel) drawn at a lower resolution (1: its colour,
+// its density in alpha), then the frame at full resolution reading it (2), the stars, asteroids and glints sharp; 0: all
+// in one pass
+uniform int uPass;
+uniform sampler2D uNeb;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 // (the corners stepped in integers: a phone's compiler (fast math) turns h21(i + vec2(1, 0)) into fract(i * K + K),
 // a rounding off h21(i') one cell over, which the hash blows up into another value: two cells then disagree on the
@@ -458,6 +464,13 @@ void main() {
         float asp = uRes.x / uRes.y;
         vec2 sp = fc / uRes.y;
         vec2 drift = vec2(uTime * 0.003, uTime * 0.001);
+        vec3 col;
+        float dens;
+        if (uPass == 2) {
+            vec4 nb = texture(uNeb, gl_FragCoord.xy / uRes);
+            col = nb.rgb;
+            dens = nb.a * 1.4;
+        } else {
         vec2 w = sp + drift + uCam;   // (the nebula at depth 1; the far stars move less, the asteroids more)
         float seedOff = uLaunch * 30.0;
         vec2 nw = w * 1.4 + vec2(seedOff, 0.0);
@@ -478,7 +491,7 @@ void main() {
         float band = exp(-bd * bd);
         float leftC = exp(-dot((sp - vec2(0.22 * asp, 0.48)) / vec2(0.55, 0.42), (sp - vec2(0.22 * asp, 0.48)) / vec2(0.55, 0.42)));
         float rightC = exp(-dot((sp - vec2(0.8 * asp, 0.3)) / vec2(0.5, 0.45), (sp - vec2(0.8 * asp, 0.3)) / vec2(0.5, 0.45)));
-        float dens = clamp((band * 0.7 + leftC * 0.8 + rightC * 0.7) * (1.12 + 0.12 * (0.5 + 0.5 * sin(uMorph * 2.3))), 0.0, 1.4);
+        dens = clamp((band * 0.7 + leftC * 0.8 + rightC * 0.7) * (1.12 + 0.12 * (0.5 + 0.5 * sin(uMorph * 2.3))), 0.0, 1.4);
         float gas = smoothstep(0.26, 0.82, fb) * dens;
         float wisp = rg * smoothstep(0.25, 0.7, fb) * dens;
         float dust = smoothstep(0.42, 0.72, vn(ww * 2.6 - 4.0 + q1));
@@ -487,11 +500,13 @@ void main() {
         vec3 cool = mix(base, n2, smoothstep(0.38, 0.62, vn(nw * 0.7 + 2.0 + q1 * 0.8)));
         cool = mix(cool, n3, smoothstep(0.6, 0.9, q1.y) * 0.5);
         vec3 gc = vivid(mix(cool, warm, warmth), 1.35);   // (kept saturated: never a grey)
-        vec3 col = vec3(0.006, 0.006, 0.022) + base * 0.04 * dens;
+        col = vec3(0.006, 0.006, 0.022) + base * 0.04 * dens;
         col += gc * gas * 0.45;
         col += mix(gc, vec3(1.0), 0.15) * wisp * 0.4;
         col += mix(gc, vec3(1.0), 0.12) * pow(gas, 3.0) * 0.3;   // (the clouds' glowing cores)
         col *= 0.45 + 0.55 * mix(1.0, dust, smoothstep(0.1, 0.5, dens));
+        if (uPass == 1) { o = vec4(col, dens / 1.4); return; }
+        }
         for (int i = 0; i < 4; i++) {
             float fi = float(i);
             float ssc = 45.0 + fi * 60.0;
@@ -515,6 +530,7 @@ void main() {
             vec2 ac = vec2(mod(h21(vec2(fi, 5.0)) * asp * 1.5 + uTime * speed, asp * 1.5) - asp * 0.25, 0.1 + 0.8 * h21(vec2(fi, 9.0)));
             float ar = 0.009 + 0.026 * h21(vec2(fi, 3.0));
             vec2 da = sp + uCam * 1.6 - ac;
+            if (dot(da, da) > ar * ar * 2.25) continue; // (well outside its lumps: nothing to draw)
             float ro = uTime * (0.08 + 0.2 * h21(vec2(fi, 6.0))) + fi;
             vec2 dr = mat2(cos(ro), -sin(ro), sin(ro), cos(ro)) * da;
             float lumpy = ar * (1.0 + 0.45 * (vn(vec2(atan(dr.y, dr.x) * 1.4 + fi * 7.0, fi)) - 0.5));
@@ -581,7 +597,9 @@ void main() {
     const int lw = direct ? w_ : std::max(1, (int)(w_ / div)), lh = direct ? h_ : std::max(1, (int)(h_ / div));
     if (!direct && (kalTgt_.w != lw || kalTgt_.h != lh)) kalTgt_.create(lw, lh, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false, GL_LINEAR);
     const float sx = (float)lw / w_, sy = (float)lh / h_;
-    if (!direct) kalTgt_.bind();
+    // the space theme's nebula at a share of the resolution (REFALL_MENU_NEBULA_DIV, 2 by default; 1: in the frame's pass)
+    static const float ndiv = std::getenv("REFALL_MENU_NEBULA_DIV") ? std::max(1.f, (float)std::atof(std::getenv("REFALL_MENU_NEBULA_DIV"))) : 2.f;
+    const bool twoPass = theme == 0 && ndiv > 1.f;
     glDisable(GL_BLEND);
     glUseProgram(kalProg_);
     ugl::set1f(kalProg_, "uSeedA", seedA);
@@ -601,6 +619,32 @@ void main() {
     ugl::set1f(kalProg_, "uDuo", duo);
     ugl::set1i(kalProg_, "uSeg", segs);
     glUniform3f(glGetUniformLocation(kalProg_, "uTint"), tint.r, tint.g, tint.b);
+    GLint prevFbo = 0, prevVp[4] = {0, 0, w_, h_};
+    if (twoPass) {
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+        glGetIntegerv(GL_VIEWPORT, prevVp);
+        const int nw = std::max(1, (int)(lw / ndiv)), nh = std::max(1, (int)(lh / ndiv));
+        if (nebTgt_.w != nw || nebTgt_.h != nh) nebTgt_.create(nw, nh, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false, GL_LINEAR);
+        nebTgt_.bind();
+        ugl::set1i(kalProg_, "uPass", 1);
+        ugl::set2f(kalProg_, "uRes", (float)nw, (float)nh);
+        ugl::drawFullscreen();
+        ugl::set2f(kalProg_, "uRes", (float)lw, (float)lh);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, nebTgt_.tex);
+        ugl::set1i(kalProg_, "uNeb", 0);
+        ugl::set1i(kalProg_, "uPass", 2);
+    } else {
+        ugl::set1i(kalProg_, "uPass", 0);
+    }
+    if (direct) {
+        if (twoPass) { // (back to where the frame was being drawn)
+            glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFbo);
+            glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+        }
+    } else {
+        kalTgt_.bind();
+    }
     ugl::drawFullscreen();
     if (!direct) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);

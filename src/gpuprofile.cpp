@@ -1,0 +1,117 @@
+#include "gpuprofile.hpp"
+
+#ifndef REFALL_WEB
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <string>
+#include <vector>
+
+#include <glad/gl.h>
+
+#include "ugl.hpp"
+
+// Every draw, blit, clear and mipmap generation timed on the GPU (GL_TIME_ELAPSED around each), the times summed by
+// the program drawing (its name from ugl::program), printed every REFALL_GPU_PROFILE frames. The glad function
+// pointers are swapped for wrappers: no universe changes. The timing serializes the GPU a little: the sums are what
+// each pass costs, the frame's total a little more than without.
+namespace {
+
+struct Pending { GLuint query; std::string key; };
+std::vector<Pending> g_pending;
+std::vector<GLuint> g_free;
+std::map<std::string, std::pair<double, int>> g_sums; // ms, calls
+int g_every = 0, g_frames = 0;
+
+PFNGLDRAWARRAYSPROC o_drawArrays;
+PFNGLDRAWELEMENTSPROC o_drawElements;
+PFNGLDRAWARRAYSINSTANCEDPROC o_drawArraysInstanced;
+PFNGLDRAWELEMENTSINSTANCEDPROC o_drawElementsInstanced;
+PFNGLBLITFRAMEBUFFERPROC o_blit;
+PFNGLCLEARPROC o_clear;
+PFNGLGENERATEMIPMAPPROC o_mipmap;
+PFNGLCOPYTEXSUBIMAGE2DPROC o_copyTex;
+
+std::string programKey() {
+    GLint p = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &p);
+    const char* n = ugl::programName((GLuint)p);
+    return n ? std::string(n) : "program " + std::to_string(p);
+}
+
+template <class F> void timed(const std::string& key, F&& call) {
+    GLuint q;
+    if (g_free.empty()) glGenQueries(1, &q);
+    else { q = g_free.back(); g_free.pop_back(); }
+    glBeginQuery(GL_TIME_ELAPSED, q);
+    call();
+    glEndQuery(GL_TIME_ELAPSED);
+    g_pending.push_back({q, key});
+}
+
+void GLAD_API_PTR w_drawArrays(GLenum m, GLint f, GLsizei c) { timed(programKey(), [&] { o_drawArrays(m, f, c); }); }
+void GLAD_API_PTR w_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { timed(programKey(), [&] { o_drawElements(m, c, t, i); }); }
+void GLAD_API_PTR w_drawArraysInstanced(GLenum m, GLint f, GLsizei c, GLsizei n) {
+    timed(programKey(), [&] { o_drawArraysInstanced(m, f, c, n); });
+}
+void GLAD_API_PTR w_drawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n) {
+    timed(programKey(), [&] { o_drawElementsInstanced(m, c, t, i, n); });
+}
+void GLAD_API_PTR w_blit(GLint a, GLint b, GLint c, GLint d, GLint e, GLint f, GLint g, GLint h, GLbitfield m, GLenum fl) {
+    timed(std::string("[blit") + (m & GL_DEPTH_BUFFER_BIT ? " depth" : "") + "]", [&] { o_blit(a, b, c, d, e, f, g, h, m, fl); });
+}
+void GLAD_API_PTR w_clear(GLbitfield m) {
+    timed(std::string("[clear") + (m & GL_COLOR_BUFFER_BIT ? " color" : "") + (m & GL_DEPTH_BUFFER_BIT ? " depth" : "") + "]",
+          [&] { o_clear(m); });
+}
+void GLAD_API_PTR w_mipmap(GLenum t) { timed("[mipmap]", [&] { o_mipmap(t); }); }
+void GLAD_API_PTR w_copyTex(GLenum t, GLint l, GLint xo, GLint yo, GLint x, GLint y, GLsizei w, GLsizei h) {
+    timed("[copy tex]", [&] { o_copyTex(t, l, xo, yo, x, y, w, h); });
+}
+
+} // namespace
+
+namespace gpuprofile {
+
+void install() {
+    const char* v = std::getenv("REFALL_GPU_PROFILE");
+    if (!v) return;
+    g_every = std::max(1, std::atoi(v));
+    o_drawArrays = glad_glDrawArrays; glad_glDrawArrays = w_drawArrays;
+    o_drawElements = glad_glDrawElements; glad_glDrawElements = w_drawElements;
+    o_drawArraysInstanced = glad_glDrawArraysInstanced; glad_glDrawArraysInstanced = w_drawArraysInstanced;
+    o_drawElementsInstanced = glad_glDrawElementsInstanced; glad_glDrawElementsInstanced = w_drawElementsInstanced;
+    o_blit = glad_glBlitFramebuffer; glad_glBlitFramebuffer = w_blit;
+    o_clear = glad_glClear; glad_glClear = w_clear;
+    o_mipmap = glad_glGenerateMipmap; glad_glGenerateMipmap = w_mipmap;
+    o_copyTex = glad_glCopyTexSubImage2D; glad_glCopyTexSubImage2D = w_copyTex;
+    std::printf("[gpu] profiling every draw, printed every %d frames\n", g_every);
+}
+
+void frame() {
+    if (!g_every) return;
+    for (const Pending& p : g_pending) { // (waits for the GPU: profiling only)
+        GLuint64 ns = 0;
+        glGetQueryObjectui64v(p.query, GL_QUERY_RESULT, &ns);
+        auto& s = g_sums[p.key];
+        s.first += ns * 1e-6;
+        s.second++;
+        g_free.push_back(p.query);
+    }
+    g_pending.clear();
+    if (++g_frames < g_every) return;
+    std::vector<std::pair<std::string, std::pair<double, int>>> v(g_sums.begin(), g_sums.end());
+    std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second.first > b.second.first; });
+    double total = 0;
+    for (auto& e : v) total += e.second.first;
+    std::printf("[gpu] %.2f ms/frame over %d frames\n", total / g_frames, g_frames);
+    for (size_t i = 0; i < v.size() && i < 14; i++)
+        std::printf("[gpu]   %6.2f ms  %5.1f/frame  %s\n", v[i].second.first / g_frames, (double)v[i].second.second / g_frames,
+                    v[i].first.c_str());
+    g_sums.clear();
+    g_frames = 0;
+}
+
+} // namespace gpuprofile
+#endif

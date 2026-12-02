@@ -206,6 +206,7 @@ vec3 cityFar(vec2 q, vec3 n, float r, float foot, float lit) {
     float sc = max(r * 0.07, 3000.0);
     for (int i = 0; i < 6; i++) {
         float k = smoothstep(sc * 0.5, sc * 0.12, foot);
+        if (k <= 0.0) break; // (finer than the pixel: weighs nothing, nor do the finer ones after it)
         v += (vnoise3(P / sc + float(i) * 7.13) - 0.5) * a * k;
         a *= 0.6;
         sc *= 0.38;
@@ -413,8 +414,10 @@ R"(        float kc = 1.0 - smoothstep(0.35, 1.0, foot);
 
 // The ground's color at p (n: the planet's normal there, q: polar meters around the hut, t: the distance, foot: a
 // pixel's size there).
-vec3 landColor(vec3 p, vec3 n, vec2 q, float r, float t, float foot, out float water, inout vec3 em, out float built) {
-    float D = field(q);
+vec3 landColor(vec3 p, vec3 n, vec2 q, float r, float t, float foot, out float water, inout vec3 em, out float built, out float D) {
+    D = field(q);
+    // (the share of the near ground: where it is whole, the far land's colours, which it replaces, aren't worked out)
+    float kNear = 1.0 - smoothstep(2.0e4, 2.0e5, t);
     // continents (on the sphere), the hut's region always on land
     float c0 = fbm3(n * 2.6 + 11.0);
     float c = c0 + 0.45 * (1.0 - smoothstep(1.2e6, 2.2e6, r));
@@ -428,20 +431,23 @@ vec3 landColor(vec3 p, vec3 n, vec2 q, float r, float t, float foot, out float w
         bay = smoothstep(-aa, aa, cs) * (1.0 - smoothstep(3.5e5, 5.0e5, r));
         water = max(water, bay);
     }
-    float dry = smoothstep(0.52, 0.62, fbm3(n * 5.0 + 3.0)) * (1.0 - smoothstep(0.55, 0.8, c));
-    vec3 land = mix(uLandC, uDesertC, dry);
-    land *= mix(1.0, 0.7, smoothstep(0.55, 0.7, fbm3(n * 14.0 + 7.0)) * (1.0 - dry));
+    vec3 land = uLandC;
+    if (kNear < 1.0) {
+        float dry = smoothstep(0.52, 0.62, fbm3(n * 5.0 + 3.0)) * (1.0 - smoothstep(0.55, 0.8, c));
+        land = mix(uLandC, uDesertC, dry);
+        land *= mix(1.0, 0.7, smoothstep(0.55, 0.7, fbm3(n * 14.0 + 7.0)) * (1.0 - dry));
+    }
     // near: grass in soft patches at every scale the pixel resolves, fields and woods around the town
     float v = 0.0;
     float sc = 1.5;
     for (int i = 0; i < 7; i++) {
         float k = smoothstep(sc * 0.6, sc * 0.12, foot);
-        v += (vnoise(q / sc + float(i) * 17.3) - 0.5) * k * (i < 2 ? 0.7 : 1.0);
+        if (k > 0.0) v += (vnoise(q / sc + float(i) * 17.3) - 0.5) * k * (i < 2 ? 0.7 : 1.0); // (finer than the pixel: nothing)
         sc *= 6.0;
     }
     vec3 near = mix(uGrass2, uGrass, smoothstep(-0.12, 0.12, v));
-    // fields: a patchwork in the ring just outside the town
-    {
+    // fields: a patchwork in the ring just outside the town (only where the near ground shows)
+    if (kNear > 0.0 || uSnow > 0.0) {
         float fs = max(60.0, uCityR * 0.06);
         vec2 fq = q / fs;
         vec2 fc = floor(fq + 0.3 * vec2(vnoise(fq * 0.5), vnoise(fq * 0.5 + 9.0)));
@@ -455,11 +461,12 @@ vec3 landColor(vec3 p, vec3 n, vec2 q, float r, float t, float foot, out float w
         float wood = smoothstep(0.58, 0.62, fbm(q / max(400.0, uCityR * 0.3) + 3.0)) * smoothstep(60.0, 200.0, r);
         near = mix(near, uForestC * (0.8 + 0.3 * vnoise(q / 6.0)), wood * 0.9);
     }
-    float kNear = 1.0 - smoothstep(2.0e4, 2.0e5, t);
     land = mix(land * mix(0.9, 1.1, smoothstep(-0.1, 0.1, v)), near, kNear);
     // snow on the poles and the far mountains; all over in the snowy variant
-    float snow = smoothstep(0.82, 0.9, abs(n.z) + 0.1 * fbm3(n * 9.0)) + smoothstep(0.68, 0.72, c0) * 0.8;
-    land = mix(land, vec3(0.92, 0.95, 1.0), clamp(snow, 0.0, 1.0) * (1.0 - kNear));
+    if (kNear < 1.0) {
+        float snow = smoothstep(0.82, 0.9, abs(n.z) + 0.1 * fbm3(n * 9.0)) + smoothstep(0.68, 0.72, c0) * 0.8;
+        land = mix(land, vec3(0.92, 0.95, 1.0), clamp(snow, 0.0, 1.0) * (1.0 - kNear));
+    }
     land = mix(land, near * (0.9 + 0.1 * smoothstep(-0.1, 0.1, v)), uSnow * (1.0 - water) * (0.7 + 0.3 * kNear));
     // the river: dark water between sandy banks
     float riv = 0.0;
@@ -508,8 +515,8 @@ void skyAt(vec3 d, out vec4 fragC, out float fragD) {
         float r = th * R;
         float water;
         vec3 em = vec3(0.0);
-        float built;
-        vec3 alb = landColor(p, n, q, r, t, foot, water, em, built);
+        float built, Dg;
+        vec3 alb = landColor(p, n, q, r, t, foot, water, em, built, Dg);
         float ndl = dot(n, uSunDir);
         float lit = smoothstep(-0.12, 0.1, ndl);
         // the light: the low sun's warm band, the sky's light, the moon's at night
@@ -533,7 +540,6 @@ void skyAt(vec3 d, out vec4 fragC, out float fragD) {
         float nightSide = 1.0 - lit;
         col = mix(col, alb * uShadowC * 0.12, nightSide * smoothstep(1e4, 2e5, alt));
         // the lights: the city, the scattered villages beyond it
-        float Dg = field(q);
         float spread = smoothstep(uCityR, uCityR * 1.05, Dg) * (1.0 - smoothstep(uCityR * 1.2, uCityR * 2.2, Dg)) * (1.0 - water);
         if (spread > 0.0) {
             float cs = max(uCityR * 0.02, 30.0);

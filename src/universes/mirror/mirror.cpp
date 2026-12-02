@@ -260,9 +260,9 @@ void MirrorUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA16F, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(4), GL_RGBA16F, width_, height_);
     glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT24, width_, height_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(4), GL_DEPTH_COMPONENT24, width_, height_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
@@ -897,7 +897,8 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
         const int ix1 = std::min(width_, (int)std::ceil(x1) + 2), iy1 = std::min(height_, (int)std::ceil(y1) + 2);
         if (ix1 <= ix0 || iy1 <= iy0) continue;
         const int bw = ix1 - ix0, bh = iy1 - iy0;
-        const float ss = std::min(2.f, std::min((float)tileW_ / bw, (float)tileH_ / bh));
+        // (OPTIONS > GRAPHICS > EFFECTS: LOW, at the screen's own resolution)
+        const float ss = std::min(gfx::effectsLow() ? 1.f : 2.f, std::min((float)tileW_ / bw, (float)tileH_ / bh));
         const int tw = std::max(1, (int)(bw * ss)), th = std::max(1, (int)(bh * ss));
         const int tx = (i % 3) * tileW_, ty = (i / 3) * tileH_;
         m.live = true;

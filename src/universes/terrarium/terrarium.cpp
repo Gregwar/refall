@@ -61,7 +61,6 @@ GLuint compile(const char* vs, const char* fs, const char* name, bool scene = fa
     v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
     return ugl::program(v.c_str(), f.c_str(), name);
 }
-constexpr int SHADOW_SIZE = 2048;
 
 // The world's uniforms, their locations looked up once (cleared when the programs are made)
 std::unordered_map<uint64_t, GLint>& locCache() { static std::unordered_map<uint64_t, GLint> c; return c; }
@@ -441,7 +440,7 @@ bool TerrariumUniverse::init(int width, int height) {
     // ---- the key light's shadow map
     glGenTextures(1, &shadowTex_);
     glBindTexture(GL_TEXTURE_2D, shadowTex_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowSize_, shadowSize_, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -456,7 +455,7 @@ bool TerrariumUniverse::init(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     GLint maxS = 4;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    samples_ = std::max(1, std::min(4, (int)maxS));
+    samples_ = gfx::msaa(std::min(4, (int)maxS));
 
     pal_ = basePal_ = paletteOf(0);
 
@@ -1913,7 +1912,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         glUniform4fv(UL(P, "uFly"), MAX_FLIES, FL);
         csetMat(P, "uLightVP", lightVp_);
         cset1i(P, "uShadow", 3);
-        cset1f(P, "uSoft", std::max(shadowSoft_, 1.5f / SHADOW_SIZE));
+        cset1f(P, "uSoft", std::max(shadowSoft_, 1.5f / shadowSize_));
         csetMat(P, "uVP", vp3_);
         cset3f(P, "uFoot", vec3(0.f));
         cset1f(P, "uScale", 1.f);
@@ -1978,7 +1977,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_CULL_FACE);
     // ---- the key light's shadow map: what the jar holds and what stands around it
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
-    glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    glViewport(0, 0, shadowSize_, shadowSize_);
     glClearDepth(1.0);
     glClear(GL_DEPTH_BUFFER_BIT);
     if (nearJar) {

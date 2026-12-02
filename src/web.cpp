@@ -3,6 +3,7 @@
 #ifdef REFALL_WEB
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <utility>
@@ -42,6 +43,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void refall_sync_again() { refall_sync(); }
 // ?stats: what a frame costs on this device, in a corner of the page (the GPU's name, the frames a second, the game's
 // CPU time and the GPU's per frame, the canvas's pixels and the resolution's step)
 EM_JS(int, refall_stats_wanted, (), { return new URLSearchParams(location.search).has("stats") ? 1 : 0; });
+// ?fixres: the resolution kept at its best whatever the frames (measuring what a scene costs, with ?stats)
+EM_JS(int, refall_fixres_wanted, (), { return new URLSearchParams(location.search).has("fixres") ? 1 : 0; });
 EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gpu, double world, int scalable, int step, int steps), {
     const gl = GL.currentContext && GL.currentContext.GLctx;
     if (!gl) return;
@@ -66,11 +69,29 @@ namespace {
 std::function<void()> g_mounted;
 std::function<bool()> g_frame;
 double g_resumed = 0; // when the browser handed the frame over (ms)
+double g_frameAt = 0; // the browser's time for this frame (its requestAnimationFrame stamp, s): the refreshes' own pace
+bool g_finished = false; // the last frame waited for the GPU (glFinish): its successor's lateness is the measure's own
 } // namespace
 
 extern "C" EMSCRIPTEN_KEEPALIVE void refall_mounted() {
     if (g_mounted) std::exchange(g_mounted, nullptr)();
 }
+
+EM_JS(char*, refall_gpu_name, (), {
+    const gl = GL.currentContext && GL.currentContext.GLctx;
+    let n = "";
+    if (gl) {
+        const e = gl.getExtension("WEBGL_debug_renderer_info");
+        n = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    }
+    return stringToNewUTF8(String(n || ""));
+});
+
+EM_JS(void, refall_gpu_preference, (int gpu), {
+    try { localStorage.setItem("refallGpu", gpu === 1 ? "high-performance" : gpu === 2 ? "low-power" : ""); } catch (e) {}
+});
+
+EM_JS(char*, refall_gfx_param, (), { return stringToNewUTF8(new URLSearchParams(location.search).get("gfx") || ""); });
 
 EM_JS(int, refall_extension, (const char* name), {
     const gl = GL.currentContext && GL.currentContext.GLctx;
@@ -91,6 +112,13 @@ EM_JS(double, refall_real_dpr, (), {
 EM_JS(void, refall_set_scale, (double s), {
     Module.refallScale = s;
     GLFW3.onScaleChange();
+});
+
+// The frame's time as the browser stamped it (document.timeline, the requestAnimationFrame's own stamp): set at the
+// screen's refresh, whatever the page did before the game's frame began (events, the threads' messages)
+EM_JS(double, refall_frame_stamp, (), {
+    const t = document.timeline && document.timeline.currentTime;
+    return typeof t === "number" ? t : performance.now();
 });
 
 // Whether the frames' pace says nothing now: the page hidden or without focus (the browser may slow its frames), or
@@ -122,6 +150,20 @@ double g_last = 0, g_changed = -1e9, g_calm = 0, g_up = -1e9, g_window = 0;
 // handing it over to its drawing finished, glFinish waiting for the GPU), the most of the half second's samples (ms)
 double g_cost = -1;
 bool g_sample = false;
+double g_page = -1.0; // the canvas's ratio set
+bool g_fixed = false; // OPTIONS > GRAPHICS > RESOLUTION forced: no adapting
+// the GPU's time per frame through timer queries where the browser has them (read a few frames later, never waited
+// on): then a frame's cost is its CPU time plus the GPU's latest, and no frame waits for the GPU (glFinish)
+bool g_timer = false;
+double g_gpu = -1; // the latest frame's GPU time (ms)
+// the half second's CPU and GPU times per frame, summed (their averages: how busy each one is; they overlap)
+double g_busyCpu = 0, g_busyGpu = 0;
+int g_busyN = 0;
+void resetCost() {
+    g_cost = -1;
+    g_busyCpu = g_busyGpu = 0;
+    g_busyN = 0;
+}
 
 // The current scene's steps: the page's resolution; a scalable world's share first, then (at its least, frames still
 // late) the page's resolution too, as a last resort
@@ -133,10 +175,9 @@ void applyLevel(int level, double now) {
     g_changed = now;
     g_frames = g_slow = 0;
     g_window = now;
-    static double page = -1.0;
     const int nw = (int)g_wlevels.size();
     const double want = !g_scalable ? g_levels[level] : level < nw ? g_levels[0] : g_levels[level - nw + 1];
-    if (want != page) { page = want; refall_set_scale(want); }
+    if (want != g_page) { g_page = want; refall_set_scale(want); }
     g_world = !g_scalable ? 1.0 : g_wlevels[std::min(level, nw - 1)];
     if (g_scalable) std::printf("[web] world x%.2f, resolution x%.2f (step %d of %d)\n", g_world, want, level + 1, steps());
     else std::printf("[web] resolution x%.2f (step %d of %d)\n", want, level + 1, steps());
@@ -170,8 +211,25 @@ namespace web {
 
 void showLoading(bool on) { refall_loading(on ? 1 : 0); }
 
+std::string gpuName() {
+    char* s = refall_gpu_name();
+    std::string n = s ? s : "";
+    std::free(s);
+    return n;
+}
+
+void setGpuPreference(int gpu) { refall_gpu_preference(gpu); }
+
+std::string gfxParam() {
+    char* s = refall_gfx_param();
+    std::string v = s ? s : "";
+    std::free(s);
+    return v;
+}
+
 void adaptResolution(int scene, bool scalable, int song) {
-    const double now = emscripten_get_now() / 1000.0;
+    const double now = g_frameAt > 0 ? g_frameAt : emscripten_get_now() / 1000.0;
+    const bool finished = std::exchange(g_finished, false);
     if (g_levels.empty()) {
         const double top = std::min(refall_real_dpr(), 2.0);
         for (double s = top; s > 0.5 + 1e-3; s *= 0.85) g_levels.push_back(s);
@@ -184,6 +242,20 @@ void adaptResolution(int scene, bool scalable, int song) {
     }
     const double dt = now - g_last;
     g_last = now;
+    static const bool fixed = refall_fixres_wanted();
+    if (fixed) return;
+    // OPTIONS > GRAPHICS > RESOLUTION forced: the screen's ratio times it, the world whole, nothing adapted
+    if (gfx::resolution() > 0.f) {
+        const double want = g_levels[0] * gfx::resolution();
+        if (want != g_page) { g_page = want; refall_set_scale(want); }
+        g_world = 1.0;
+        g_fixed = true;
+        return;
+    }
+    if (g_fixed) { // (back to AUTO: from the scene's step again)
+        g_fixed = false;
+        applyLevel(g_level, now);
+    }
     static int lastSong = song;
     if (song != lastSong) { // a new song: a universe's step learned again (the same universe too)
         lastSong = song;
@@ -197,7 +269,7 @@ void adaptResolution(int scene, bool scalable, int song) {
         // universe's (whose steps may not mean the same: a scalable world's share, a flat scene's page resolution);
         // the menu keeps its own
         if (scene >= 0 || sr.level < 0) sr = SceneRes{0};
-        g_cost = -1;
+        resetCost();
         g_calm = now;
         g_up = -1e9;
         g_scalable = scalable;
@@ -208,20 +280,27 @@ void adaptResolution(int scene, bool scalable, int song) {
     if (now - g_changed < 0.6 || dt > 2.0 || refall_pace_unreliable()) {
         g_window = now;
         g_frames = g_slow = 0;
-        g_cost = -1;
+        resetCost();
         return;
     }
     g_frames++;
-    if (dt > 0.0205) g_slow++; // a frame past 1/60 s (a missed refresh)
+    if (dt > 0.0205 && !finished) g_slow++; // a frame past 1/60 s (a missed refresh)
     if (now - g_window < 0.5 || g_frames < 3) return; // half a second's frames
     const double late = (double)g_slow / g_frames;
-    const double cost = g_cost;
+    const double cost = g_cost, busy = g_busyN < 3 ? -1 : std::max(g_busyCpu, g_busyGpu) / g_busyN;
     g_frames = g_slow = 0;
-    g_cost = -1;
+    resetCost();
     g_window = now;
-    g_sample = g_level > 0; // (the next half second's sample)
+    g_sample = g_level > 0 || g_timer; // (the next half second's sample: always where it costs nothing)
     SceneRes& sr = g_scenes[scene];
-    if (late > 0.15) { // (a song's load, a frame or two, stays under)
+    // late frames while ours cost little (the CPU and the GPU, working side by side, each well within 1/60 s on
+    // average: the GPU's timer counts the other pages' and the compositor's work in it too, a frame now and then): the
+    // browser's or the screen's own misses (its compositor, another window, the system), which no resolution of ours
+    // would bring back
+    const bool notOurs = g_timer && busy >= 0 && busy < 12.0;
+    if (late > 0.15 && notOurs) {
+        g_calm = now;
+    } else if (late > 0.15) { // (a song's load, a frame or two, stays under)
         if (now - g_up < 5.0) { // the step up just tried was too much: the next ones after a longer calm (no back and forth)
             sr.wait = std::min(sr.wait * 2.0, 240.0);
             sr.measured = false;
@@ -229,7 +308,7 @@ void adaptResolution(int scene, bool scalable, int song) {
         g_calm = now;
         const int down = late > 0.6 ? 2 : 1; // far behind: two steps at once
         if (g_level + 1 < steps()) applyLevel(g_level + down, now);
-    } else if (late > 0.03) {
+    } else if (late > 0.05) { // (a single hitch in the half second, a browser's own, doesn't put the step up off)
         g_calm = now;
     } else if (g_level > 0) {
         // a step up: soon (after 1.5 s of calm) when the frame's cost leaves room for its pixels (x1.38) within 11 ms
@@ -278,29 +357,38 @@ void runFrames(std::function<bool()> frame) {
     g_frame = std::move(frame);
     emscripten_set_main_loop([] {
         g_resumed = emscripten_get_now();
-        // ?stats: the frame's CPU time, its GPU time through timer queries read a few frames later (never waited on)
+        g_frameAt = refall_frame_stamp() / 1000.0;
+        // the frame's GPU time through timer queries (the adaptive resolution's measure, ?stats), read a few frames
+        // later, never waited on
         static const bool stats = refall_stats_wanted();
-        static const bool timer = stats && refall_extension("EXT_disjoint_timer_query_webgl2");
+        static const bool timer = g_timer = refall_extension("EXT_disjoint_timer_query_webgl2");
         static GLuint q[4] = {};
         static int qi = 0, qn = 0, frames = 0, gpuN = 0;
         static double t0 = 0, cpu = 0, cpuMax = 0, gpu = 0;
-        constexpr GLenum TIME_ELAPSED = 0x88BF, QUERY_RESULT = 0x8866, QUERY_RESULT_AVAILABLE = 0x8867;
+        constexpr GLenum TIME_ELAPSED = 0x88BF, QUERY_RESULT = 0x8866, QUERY_RESULT_AVAILABLE = 0x8867, GPU_DISJOINT = 0x8FBB;
         if (timer && !q[0]) glGenQueries(4, q);
-        if (timer && qn < 4) glBeginQuery(TIME_ELAPSED, q[qi]);
+        const bool timing = timer && qn < 4;
+        if (timing) glBeginQuery(TIME_ELAPSED, q[qi]);
         const bool more = g_frame();
-        if (stats) {
-            if (timer && qn < 4) { glEndQuery(TIME_ELAPSED); qi = (qi + 1) % 4; qn++; }
-            for (int k = 0; timer && qn > 0; k++) { // the oldest query first
+        if (timing) { glEndQuery(TIME_ELAPSED); qi = (qi + 1) % 4; qn++; }
+        if (timer) {
+            GLint disjoint = 0; // (the GPU's clock disturbed: the queries in flight mean nothing)
+            glGetIntegerv(GPU_DISJOINT, &disjoint);
+            for (int k = 0; qn > 0; k++) { // the oldest query first
                 const GLuint o = q[(qi - qn + 4) % 4];
                 GLuint ready = 0;
                 glGetQueryObjectuiv(o, QUERY_RESULT_AVAILABLE, &ready);
                 if (!ready) break;
                 GLuint ns = 0;
                 glGetQueryObjectuiv(o, QUERY_RESULT, &ns);
-                gpu += ns * 1e-6;
-                gpuN++;
                 qn--;
+                if (disjoint) continue;
+                g_gpu = ns * 1e-6;
+                gpu += g_gpu;
+                gpuN++;
             }
+        }
+        if (stats) {
             const double now = emscripten_get_now(), c = now - g_resumed;
             cpu += c;
             cpuMax = std::max(cpuMax, c);
@@ -320,12 +408,22 @@ void runFrames(std::function<bool()> frame) {
 }
 
 void endFrame() {
-    if (g_sample && g_resumed > 0) {
+    if ((!g_sample && !g_timer) || g_resumed <= 0) return;
+    // what the frame cost: its CPU time and the GPU's (the timer queries' latest), else the frame waits for the GPU
+    // (twice a second: glFinish, its successor then not counted late)
+    double ms;
+    if (g_timer) {
+        if (g_gpu < 0) return;
+        const double cpu = emscripten_get_now() - g_resumed;
+        ms = cpu + g_gpu;
+        if (ms < 1000.0) { g_busyCpu += cpu; g_busyGpu += g_gpu; g_busyN++; }
+    } else {
         g_sample = false;
         glFinish();
-        const double ms = emscripten_get_now() - g_resumed;
-        if (ms < 1000.0) g_cost = std::max(g_cost, ms);
+        g_finished = true;
+        ms = emscripten_get_now() - g_resumed;
     }
+    if (ms < 1000.0) g_cost = std::max(g_cost, ms);
 }
 
 void setupContext(GLFWwindow* win) {

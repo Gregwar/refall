@@ -116,7 +116,7 @@ private:
     ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
     int wW_ = 1, wH_ = 1;
     GLuint shadowFbo_ = 0, shadowTex_ = 0;
-    static constexpr int SHADOW_N = 2048;
+    const int SHADOW_N = gfx::shadowSize(2048); // (OPTIONS > GRAPHICS > SHADOWS)
     ugl::Target sceneT_, bloomA_, bloomB_;
     mat4 vp_, invVp_, sunVp_;
     vec3 eye_;

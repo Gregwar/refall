@@ -266,7 +266,7 @@ bool PlanksUniverse::init(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     GLint maxS = 4;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    samples_ = std::max(1, std::min(8, (int)maxS));
+    samples_ = gfx::msaa(std::min(8, (int)maxS));
 
     resetVillage();
     resize(width, height);

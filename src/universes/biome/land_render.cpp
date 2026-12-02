@@ -164,6 +164,7 @@ bool LandWorld::init() {
     progBird_ = compile(shaders::BIRD_VS, shaders::BIRD_FS, "land bird", {W, shaders::WORLD_GLSL});
     progPart_ = compile(common::PART_VS, common::PART_FS, "land particle", {W, shaders::WORLD_GLSL});
     progShaft_ = compile(ugl::FULLSCREEN_VS, shaders::SHAFT_FS, "land shafts", {W});
+    progShaftUp_ = compile(ugl::FULLSCREEN_VS, shaders::SHAFT_UP_FS, "land shafts upsample", {W});
     progCell_ = compile(common::CELL_VS, std::string(common::CELL_HEAD) + shaders::CELL_FILL + common::CELL_MAIN, "land cube",
                         {common::GLASS_GLSL});
     ctx.instanced(birdVao_, birdVbo_, 4);
@@ -442,7 +443,8 @@ void LandWorld::buildMeshes() {
 }
 
 LandWorld::~LandWorld() {
-    for (GLuint p : {progSky_, progGround_, progPlant_, progDepth_, progBird_, progPart_, progCell_, progShaft_}) glDeleteProgram(p);
+    for (GLuint p : {progSky_, progGround_, progPlant_, progDepth_, progBird_, progPart_, progCell_, progShaft_, progShaftUp_}) glDeleteProgram(p);
+    shaftT_.destroy();
     glDeleteFramebuffers(1, &depthFbo_);
     glDeleteTextures(1, &depthTex_);
     glDeleteVertexArrays(1, &ground_.vao);
@@ -745,11 +747,15 @@ void LandWorld::drawShafts() {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, ctx.msFbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, depthFbo_);
     glBlitFramebuffer(0, 0, ctx.width, ctx.height, 0, 0, ctx.width, ctx.height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, ctx.msFbo);
+    // marched at half the resolution (the light in the mist is soft; OPTIONS > GRAPHICS > EFFECTS: LOW), then spread
+    // over the world
+    const int div = gfx::effectsLow() ? 2 : 1;
+    const int hw = std::max(1, ctx.width / div), hh = std::max(1, ctx.height / div);
+    if (shaftT_.w != hw || shaftT_.h != hh) shaftT_.create(hw, hh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_NEAREST);
+    shaftT_.bind();
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
+    glDisable(GL_BLEND);
     const GLuint p = progShaft_;
     glUseProgram(p);
     set3f(p, "uEye", ctx.eye);
@@ -764,6 +770,20 @@ void LandWorld::drawShafts() {
     set3f(p, "uShaftDir", normalize(vec3(L.x < 0.f ? -0.55f : 0.55f, 1.f, -0.3f)));
     set3f(p, "uShaftCol", lerp(pal.sun, pal.mist, 0.3f) * (pal.lightK * k * 1.f));
     set1f(p, "uGaps", 1.f - canopy);
+    ugl::drawFullscreen();
+    glBindFramebuffer(GL_FRAMEBUFFER, ctx.msFbo);
+    glViewport(0, 0, ctx.width, ctx.height);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    const GLuint u = progShaftUp_;
+    glUseProgram(u);
+    set3f(u, "uEye", ctx.eye);
+    setMat(u, "uInvVP", ctx.invVP);
+    set1i(u, "uDepth", 7);
+    glActiveTexture(GL_TEXTURE6);
+    glBindTexture(GL_TEXTURE_2D, shaftT_.tex);
+    glActiveTexture(GL_TEXTURE0);
+    set1i(u, "uShaft", 6);
     ugl::drawFullscreen();
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }

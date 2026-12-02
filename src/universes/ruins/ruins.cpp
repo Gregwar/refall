@@ -70,7 +70,6 @@ GLuint compile(const char* vs, const char* fs, const char* name, bool scene = fa
     v.insert(v.find('\n') + 1, "#define fwidth(x) ((x) * 0.0)\n" + common);
     return ugl::program(v.c_str(), f.c_str(), name);
 }
-constexpr int SHADOW_SIZE = 2048;
 constexpr float NEAR = 0.4f, FAR = 900.f;
 
 vec2 V(float x, float y) { return vec2{x, y}; }
@@ -278,7 +277,7 @@ bool RuinsUniverse::init(int width, int height) {
     // ---- the sun's shadow map
     glGenTextures(1, &shadowTex_);
     glBindTexture(GL_TEXTURE_2D, shadowTex_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowSize_, shadowSize_, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -1247,7 +1246,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         setMat(P, "uLightVP", lightVp_);
         set1i(P, "uShadow", 3);
         set1i(P, "uCornerTex", 4);
-        set1f(P, "uSoft", 1.7f / SHADOW_SIZE);
+        set1f(P, "uSoft", 1.7f / shadowSize_);
         set2f(P, "uNF", NEAR, FAR);
     };
     glEnable(GL_DEPTH_TEST);
@@ -1257,7 +1256,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_CULL_FACE);
     // ---- the sun's shadow map
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
-    glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    glViewport(0, 0, shadowSize_, shadowSize_);
     glClearDepth(1.0);
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_POLYGON_OFFSET_FILL);

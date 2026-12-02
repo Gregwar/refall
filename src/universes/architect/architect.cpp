@@ -348,7 +348,7 @@ bool ArchitectUniverse::init(int width, int height) {
     // the sun's shadow map
     glGenTextures(1, &shadowTex_);
     glBindTexture(GL_TEXTURE_2D, shadowTex_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 4096, 4096, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowSize_, shadowSize_, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -363,7 +363,7 @@ bool ArchitectUniverse::init(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     GLint maxS = 4;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    samples_ = std::max(1, std::min(4, (int)maxS));
+    samples_ = gfx::msaa(std::min(4, (int)maxS));
 
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
@@ -1646,7 +1646,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
-    glViewport(0, 0, 4096, 4096);
+    glViewport(0, 0, shadowSize_, shadowSize_);
     glClearDepth(1.0);
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_POLYGON_OFFSET_FILL);
@@ -1681,7 +1681,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, shadowTex_);
         set1i(p, "uShadow", 1);
-        set1f(p, "uSoft", 2.6f / 4096.f);
+        set1f(p, "uSoft", 2.6f / (float)shadowSize_);
         const int n = (int)std::min<size_t>(lights_.size(), 24);
         set1i(p, "uNumLights", n);
         if (n > 0) {

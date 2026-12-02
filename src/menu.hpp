@@ -19,6 +19,7 @@
 #include "playlists.hpp"
 #include "saveslots.hpp"
 #include "title.hpp"
+#include "ugl.hpp"
 #include "voyages.hpp"
 
 inline std::string gameTitle(bool upperCase) {
@@ -36,7 +37,7 @@ public:
     // DEBRIEF: the end of a Voyage run (a game over or a stage cleared), before the Voyage's screen comes back.
     // VOYAGES: the voyages (the game's own first, then the player's) and the making of one from a playlist; the one
     // chosen then shows as CAMPAIGN. SLOTS: the save slots (saveslots.hpp), one to use, unlock or erase.
-    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS };
+    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS };
     struct Choice {
         // SLOT_USE, SLOT_UNLOCK, SLOT_ERASE: the save slots' (`slot` the one: put in use, every stage unlocked on it,
         // forgotten); PAD_REMAP, PAD_DEFAULT: the gamepad's (a remap started, its own mapping back); the menu stays
@@ -102,10 +103,11 @@ public:
         int titleItem = -1, voyageDiff = -1, stage = -1, freeDiff = -1, freeLevel = -1;
         int music = -1; // the menu's music: 1 on, 0 off (-1: not said)
         int theme = -1; // the menu's backdrop: 0 space, 1 the crystal kaleidoscope (-1: not said)
+        gfx::Settings graphics; // OPTIONS > GRAPHICS (all AUTO when not said)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one), whose stage `stage` is
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && stage == o.stage && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   music == o.music && theme == o.theme && playlist == o.playlist && voyage == o.voyage;
+                   music == o.music && theme == o.theme && graphics == o.graphics && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -117,6 +119,7 @@ public:
     void resetPlace();
     void setInput(const Input* in) { input_ = in; } // (the gamepad page shows its remap)
     bool music() const { return music_; } // the menu's music wanted (OPTIONS > MENU MUSIC)
+    const gfx::Settings& graphics() const { return gfx_; } // OPTIONS > GRAPHICS
     // An options page's "done", in its panel for a moment (instead of a message over the menu).
     void note(Screen s, const std::string& text) { screen_ = s; note_ = text; noteT_ = NOTE_TIME; }
     // The opening (the game's first launch, or REFALL_MENU_INTRO=1): on black, the title's disc and its name come up, the
@@ -237,9 +240,9 @@ private:
     static constexpr int TITLE_ITEMS = 5;
     static constexpr int TI_VOYAGE = 0, TI_FREE = 1, TI_SLOTS = 2, TI_OPTIONS = 3, TI_QUIT = 4;
 #endif
-    // the options: 0 the gamepad's page, 1 the menu's music on or off, 2 its theme (space or the kaleidoscope; both
-    // kept with the menu's place, the same on every save slot)
-    static constexpr int OPTION_ITEMS = 3;
+    // the options: 0 the gamepad's page, 1 the graphics' page, 2 the menu's music on or off, 3 its theme (space or
+    // the kaleidoscope; all kept with the menu's place, the same on every save slot)
+    static constexpr int OPTION_ITEMS = 4;
     bool music_ = true;
     int theme_ = 0;
     int optSel_ = 0, optYes_ = 0;
@@ -258,6 +261,12 @@ private:
     static constexpr int PAD_ITEMS = 2;
     int padSel_ = 0;
     float aPad_ = 0;
+    // the graphics' page: anti-aliasing, shadows, effects, resolution, the GPU; each AUTO or forced (left / right or
+    // OK go through its values)
+    static constexpr int GFX_ITEMS = 5;
+    gfx::Settings gfx_;
+    int gfxSel_ = 0;
+    float aGfx_ = 0;
     const Input* input_ = nullptr;
     // a choice's "done" (SLOT 2 ERASED, GAMEPAD REMAPPED...), told in the options' (or the slots') panel for a moment
     static constexpr float NOTE_TIME = 2.2f;

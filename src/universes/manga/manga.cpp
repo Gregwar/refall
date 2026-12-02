@@ -234,7 +234,7 @@ bool MangaUniverse::init(int width, int height) {
 
     GLint maxS = 0;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    samples_ = std::max(1, std::min(4, (int)maxS));
+    samples_ = gfx::msaa(std::min(4, (int)maxS));
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }

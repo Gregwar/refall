@@ -145,4 +145,5 @@ private:
     float gold_ = 0.f, swell_ = 0.f, kickIn_ = 0.f, kickS_ = 0.f, slow_ = 0.f, dimT_ = 0.f;
     float time_ = 0.f, sway_ = 0.f, swayAmp_ = 0.3f;
     Bridge bridge_;
+    const int shadowSize_ = gfx::shadowSize(2048); // its shadow map's size (OPTIONS > GRAPHICS > SHADOWS)
 };

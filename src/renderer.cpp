@@ -11,6 +11,8 @@
 #include "stb_image_write.h"
 
 Renderer::~Renderer() {
+    fxaaT_.destroy();
+    if (fxaaProg_) glDeleteProgram(fxaaProg_);
     cur_.u.reset();
     next_.u.reset();
     texA_.destroy();
@@ -21,7 +23,9 @@ Renderer::~Renderer() {
     if (smp_.tex) {
         glDeleteTextures(1, &smp_.tex);
         glDeleteFramebuffers(1, &smp_.fbo);
-        glDeleteBuffers(2, smp_.pbo);
+        glDeleteBuffers(3, smp_.pbo);
+        for (GLsync& f : smp_.fence)
+            if (f) glDeleteSync(f);
     }
     for (CardLine& l : cardLines_)
         if (l.tex) glDeleteTextures(1, &l.tex);
@@ -384,6 +388,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             Frame fl = withHud(f, quiet(*cur_.u, hud, mute));
             fl.hudBoxes = &boxes;
             cur_.u->render(fl, 0);
+            fxaa();
             if (unified_) sampleFrame();
             letter(*cur_.u, hud, 1.f, time);
             speedGauge(*cur_.u);
@@ -392,6 +397,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             return;
         }
         cur_.u->render(f, 0);
+        fxaa();
         speedGauge(*cur_.u);
         bonusRing(*cur_.u, game, time);
         bonusLook(game, time);
@@ -455,6 +461,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     in.time = time;
     in.seed = changes_ * 7919u;
     comp_.draw(kind_, in);
+    fxaa();
     if (unified_) sampleFrame();
     // the lettering changes hands at the bridge
     const float handover = smoothstepf(0.35f, 0.65f, p);
@@ -777,6 +784,47 @@ void Renderer::style(Universe& u, const HudText& h, text::Line& out) {
     hud::line(h, k, back, out);
 }
 
+// ---- FXAA (OPTIONS > GRAPHICS > ANTI-ALIASING): the frame copied, then drawn back smoothed where its luma has an
+// edge (a blend along the edge's direction, kept only if it stays within its neighbours' range).
+void Renderer::fxaa() {
+    if (!gfx::fxaa()) return;
+    static const char* FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+void main() {
+    vec3 nw = texture(uSrc, vUv + vec2(-1.0, -1.0) * uTexel).rgb, ne = texture(uSrc, vUv + vec2(1.0, -1.0) * uTexel).rgb;
+    vec3 sw = texture(uSrc, vUv + vec2(-1.0, 1.0) * uTexel).rgb, se = texture(uSrc, vUv + vec2(1.0, 1.0) * uTexel).rgb;
+    vec3 m = texture(uSrc, vUv).rgb;
+    float lNW = luma(nw), lNE = luma(ne), lSW = luma(sw), lSE = luma(se), lM = luma(m);
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    if (lMax - lMin < max(0.0312, lMax * 0.125)) { frag = vec4(m, 1.0); return; } // (no edge: as it was)
+    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+    float reduce = max((lNW + lNE + lSW + lSE) * 0.25 * 0.125, 1.0 / 128.0);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), vec2(-8.0), vec2(8.0)) * uTexel;
+    vec3 a = 0.5 * (texture(uSrc, vUv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(uSrc, vUv + dir * (2.0 / 3.0 - 0.5)).rgb);
+    vec3 b = a * 0.5 + 0.25 * (texture(uSrc, vUv - dir * 0.5).rgb + texture(uSrc, vUv + dir * 0.5).rgb);
+    float lB = luma(b);
+    frag = vec4(lB < lMin || lB > lMax ? a : b, 1.0);
+}
+)";
+    if (!fxaaProg_) fxaaProg_ = ugl::program(ugl::FULLSCREEN_VS, FS, "fxaa");
+    if (fxaaT_.w != w_ || fxaaT_.h != h_) fxaaT_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false, GL_LINEAR);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, fxaaT_.tex);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w_, h_);
+    glViewport(0, 0, w_, h_);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(fxaaProg_);
+    glActiveTexture(GL_TEXTURE0);
+    ugl::set1i(fxaaProg_, "uSrc", 0);
+    ugl::set2f(fxaaProg_, "uTexel", 1.f / w_, 1.f / h_);
+    ugl::drawFullscreen();
+}
+
 // ---- The unified HUD's eyes: the frame (before the HUD is lettered) copied, mipmapped, and its 1/8 scale read back
 // a frame later (no stall); each line reads its box there.
 void Renderer::sampleFrame() {
@@ -786,7 +834,7 @@ void Renderer::sampleFrame() {
         if (!smp_.tex) {
             glGenTextures(1, &smp_.tex);
             glGenFramebuffers(1, &smp_.fbo);
-            glGenBuffers(2, smp_.pbo);
+            glGenBuffers(3, smp_.pbo);
         }
         glBindTexture(GL_TEXTURE_2D, smp_.tex);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w_, h_, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -803,24 +851,55 @@ void Renderer::sampleFrame() {
         smp_.w = w_;
         smp_.h = h_;
         smp_.filled[0] = smp_.filled[1] = false;
+        for (GLsync& f : smp_.fence)
+            if (f) { glDeleteSync(f); f = nullptr; }
+        smp_.cur = 0;
     }
+#ifdef REFALL_WEB
+    // WebGL maps no buffers, and reading one back before the GPU is done with it makes the page wait for the GPU (the
+    // CPU and the GPU then take turns, and the waiting CPU heats a chip it shares with an integrated GPU): three buffers
+    // in turn, each read once its fence has passed (asked, never waited for), the oldest first; a frame with none free
+    // copies nothing.
+    for (int k = 0; k < 3; k++) {
+        const int b = (smp_.cur + k) % 3; // (cur: the next to fill, the oldest still out)
+        if (!smp_.fence[b]) continue;
+        GLint st = 0;
+        glGetSynciv(smp_.fence[b], GL_SYNC_STATUS, 1, nullptr, &st);
+        if (st != GL_SIGNALED) break;
+        glDeleteSync(smp_.fence[b]);
+        smp_.fence[b] = nullptr;
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, smp_.pbo[b]);
+        smp_.px.resize((size_t)sw * sh * 4);
+        glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)sw * sh * 4, smp_.px.data());
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        smp_.pw = sw;
+        smp_.ph = sh;
+    }
+    if (!smp_.fence[smp_.cur]) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, smp_.tex);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w_, h_);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, smp_.fbo);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, smp_.pbo[smp_.cur]);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        smp_.fence[smp_.cur] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        smp_.cur = (smp_.cur + 1) % 3;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0); // (always: the universe may have left its own bound for reading)
+#else
     // last frame's read
     const int prev = smp_.cur ^ 1;
     if (smp_.filled[prev]) {
         glBindBuffer(GL_PIXEL_PACK_BUFFER, smp_.pbo[prev]);
-#ifdef REFALL_WEB // (no mapped buffers in WebGL)
-        smp_.px.resize((size_t)sw * sh * 4);
-        glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)sw * sh * 4, smp_.px.data());
-        smp_.pw = sw;
-        smp_.ph = sh;
-#else
         if (const void* m = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)sw * sh * 4, GL_MAP_READ_BIT)) {
             smp_.px.assign((const unsigned char*)m, (const unsigned char*)m + (size_t)sw * sh * 4);
             smp_.pw = sw;
             smp_.ph = sh;
             glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
         }
-#endif
         smp_.filled[prev] = false;
     }
     // this frame's
@@ -836,6 +915,7 @@ void Renderer::sampleFrame() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     smp_.filled[smp_.cur] = true;
     smp_.cur ^= 1;
+#endif
     smp_.frame++;
     // forget the lines not seen for a while
     if (smp_.lines.size() > 192)

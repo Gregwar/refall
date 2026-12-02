@@ -326,7 +326,7 @@ bool LibraryUniverse::init(int width, int height) {
     // ---- The sun's shadow map.
     glGenTextures(1, &shadowTex_);
     glBindTexture(GL_TEXTURE_2D, shadowTex_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 2048, 2048, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowSize_, shadowSize_, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -397,9 +397,9 @@ void LibraryUniverse::resize(int width, int height) {
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA16F, wW_, wH_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(4), GL_RGBA16F, wW_, wH_);
     glBindRenderbuffer(GL_RENDERBUFFER, msDepth_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT24, wW_, wH_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(4), GL_DEPTH_COMPONENT24, wW_, wH_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
@@ -1396,7 +1396,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         const mat4 view = mat4::lookAt(keyDir * (shR * 2.f), vec3(0.f), std::fabs(keyDir.y) < 0.95f ? UP : vec3(1, 0, 0));
         shVP = mat4::ortho(-shR, shR, -shR, shR, 0.01f * shR, shR * 4.f) * view;
         glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
-        glViewport(0, 0, 2048, 2048);
+        glViewport(0, 0, shadowSize_, shadowSize_);
         glClearDepth(1.0);
         glClear(GL_DEPTH_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
@@ -1476,8 +1476,8 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     set1i(progSolid_, "uShadow", 1);
     setMat(progSolid_, "uShadowVP", shVP);
     set3f(progSolid_, "uShadowO", shC);
-    set1f(progSolid_, "uShadowTexel", 1.f / 2048.f);
-    set1f(progSolid_, "uShadowBias", 2.f * shR / 2048.f * 4.f);
+    set1f(progSolid_, "uShadowTexel", 1.f / (float)shadowSize_);
+    set1f(progSolid_, "uShadowBias", 2.f * shR / (float)shadowSize_ * 4.f);
     glActiveTexture(GL_TEXTURE0);
     if (!shelfInst_.empty()) drawInst(shelfVao_, shelfVbo_, MESH_BOX, nullptr, shelfInst_.size());
     for (int m = 0; m < MESH_COUNT; m++) {

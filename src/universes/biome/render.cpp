@@ -214,7 +214,7 @@ bool BiomeUniverse::init(int width, int height) {
     // the sun's shadow map
     glGenTextures(1, &c_.shadowTex);
     glBindTexture(GL_TEXTURE_2D, c_.shadowTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, Ctx::SHADOW_RES, Ctx::SHADOW_RES, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, c_.SHADOW_RES, c_.SHADOW_RES, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -231,7 +231,7 @@ bool BiomeUniverse::init(int width, int height) {
 
     GLint maxSamples = 0;
     glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
-    samples_ = std::clamp((int)maxSamples, 1, 4);
+    samples_ = gfx::msaa(std::min(4, (int)maxSamples));
 
     c_.width = std::max(1, width);
     c_.height = std::max(1, height);
@@ -576,7 +576,7 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The sun's shadow map.
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
-    glViewport(0, 0, Ctx::SHADOW_RES, Ctx::SHADOW_RES);
+    glViewport(0, 0, c_.SHADOW_RES, c_.SHADOW_RES);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glDepthMask(GL_TRUE);

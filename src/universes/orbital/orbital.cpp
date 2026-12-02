@@ -380,7 +380,7 @@ void OrbitalUniverse::resize(int width, int height) {
     }
     GLint maxS = 4;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    msSamples_ = std::max(1, std::min(4, (int)maxS));
+    msSamples_ = gfx::msaa(std::min(4, (int)maxS));
     glGenFramebuffers(1, &msFbo_);
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);

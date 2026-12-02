@@ -185,6 +185,7 @@ struct Worlds {
     void kalVoyages();
     void kalOptions();
     void kalGamepad();
+    void kalGraphics();
     void kalSlots();
     static constexpr float OPT_STEP = 90; // the options' panel: a row's step
     float optMid = 470; // its middle (from its height)
@@ -210,6 +211,7 @@ void Worlds::draw() {
     else if (m.screen_ == Menu::VOYAGES) kalVoyages();
     else if (m.screen_ == Menu::OPTIONS) kalOptions();
     else if (m.screen_ == Menu::GAMEPAD) kalGamepad();
+    else if (m.screen_ == Menu::GRAPHICS) kalGraphics();
     else if (m.screen_ == Menu::SLOTS) kalSlots();
     else kalCampaign();
 }
@@ -1140,7 +1142,7 @@ bool Worlds::optionNote() {
 void Worlds::kalOptions() {
     optionPanel("OPTIONS", Menu::OPTION_ITEMS);
     if (optionNote()) return;
-    const char* LABEL[Menu::OPTION_ITEMS] = {"GAMEPAD", m.music_ ? "MENU MUSIC: ON" : "MENU MUSIC: OFF",
+    const char* LABEL[Menu::OPTION_ITEMS] = {"GAMEPAD", "GRAPHICS", m.music_ ? "MENU MUSIC: ON" : "MENU MUSIC: OFF",
                                              m.theme_ ? "MENU THEME: KALEIDOSCOPE" : "MENU THEME: SPACE"};
     optionRows(Menu::OPTION_ITEMS, LABEL, m.aOpt_);
 }
@@ -1301,6 +1303,34 @@ void Worlds::kalSlots() {
         inkR += near1(m.aSlotRow_, i) * (start + r);
     }
     if (here) p.line(inkL, Y(y0 + (m.aSlotRow_ + 1) * STEP) + 13 * u, inkR, Y(y0 + (m.aSlotRow_ + 1) * STEP) + 13 * u, 1.6f * u, hex(0xffffff, 0.9f));
+}
+
+// The graphics: each setting AUTO (what it picks on this GPU in brackets) or forced; left / right change it. The GPU's
+// choice is asked for at the game's next start (the browser, the system pick it once).
+void Worlds::kalGraphics() {
+    optionPanel("GRAPHICS", Menu::GFX_ITEMS);
+    const gfx::Settings& g = m.gfx_;
+    const bool igpu = gfx::integrated();
+    static const char* AA[] = {"AUTO", "MSAA 4X", "MSAA 2X", "FXAA", "OFF"};
+    static const char* LEVEL[] = {"AUTO", "HIGH", "LOW"};
+    static const char* RES[] = {"AUTO", "100%", "75%", "50%"};
+    static const char* GPU[] = {"AUTO", "PERFORMANCE", "POWER SAVING"};
+    auto withAuto = [](const char* v, bool isAuto, const char* picked) {
+        return std::string(v) + (isAuto ? std::string(" (") + picked + ")" : "");
+    };
+    const std::string row[Menu::GFX_ITEMS] = {
+        "ANTI-ALIASING: " + withAuto(AA[g.aa], g.aa == 0, igpu ? "MSAA 2X" : "MSAA 4X"),
+        "SHADOWS: " + withAuto(LEVEL[g.shadows], g.shadows == 0, igpu ? "LOW" : "HIGH"),
+        "EFFECTS: " + withAuto(LEVEL[g.effects], g.effects == 0, igpu ? "LOW" : "HIGH"),
+#ifdef REFALL_WEB
+        "RESOLUTION: " + withAuto(RES[g.resolution], g.resolution == 0, "ADAPTIVE"),
+#else
+        "RESOLUTION: " + withAuto(RES[g.resolution], g.resolution == 0, "100%"),
+#endif
+        std::string("GPU: ") + GPU[g.gpu]};
+    const char* label[Menu::GFX_ITEMS];
+    for (int i = 0; i < Menu::GFX_ITEMS; i++) label[i] = row[i].c_str();
+    optionRows(Menu::GFX_ITEMS, label, m.aGfx_);
 }
 
 // The gamepad: remapping it control by control, or its own mapping back; a remap asks for each control in the panel.

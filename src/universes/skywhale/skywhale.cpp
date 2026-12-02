@@ -573,7 +573,7 @@ void SkyWhaleUniverse::resize(int width, int height) {
     {
         GLint maxS = 1;
         glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-        msSamples_ = std::max(1, std::min(4, (int)maxS));
+        msSamples_ = gfx::msaa(std::min(4, (int)maxS));
         msW_ = ww;
         msH_ = wh;
         if (!msFbo_) { glGenFramebuffers(1, &msFbo_); glGenRenderbuffers(1, &msColor_); glGenRenderbuffers(1, &msDepth_); }

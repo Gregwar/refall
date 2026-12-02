@@ -77,6 +77,7 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
         slotsChanged();
     }
     if (s == GAMEPAD && message.empty()) { padSel_ = 0; aPad_ = 0; }
+    if (s == GRAPHICS && message.empty()) { gfxSel_ = 0; aGfx_ = 0; }
     if (s == VOYAGES) {
         editing_ = false;
         vStep_ = 0;
@@ -189,6 +190,7 @@ Menu::Place Menu::place() const {
     p.voyage = voyageId_;
     p.music = music_ ? 1 : 0;
     p.theme = theme_;
+    p.graphics = gfx_;
     return p;
 }
 
@@ -200,6 +202,7 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (p.freeLevel >= 1) setFreeLevel(p.freeLevel);
     if (p.music >= 0) music_ = p.music != 0;
     if (p.theme >= 0) theme_ = p.theme == 1 ? 1 : 0;
+    gfx_ = p.graphics;
     if (p.stage >= 0 && camp_ && camp_->size() > 0) {
         int last = 0; // the last unlocked stage: the saved one if it still is, else that one
         for (int s = 0; s < camp_->size(); s++)
@@ -237,6 +240,11 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "voyage") p.voyage = v;
         else if (k == "menu-music") p.music = std::atoi(v.c_str());
         else if (k == "menu-theme") p.theme = std::atoi(v.c_str());
+        else if (k == "graphics-aa") p.graphics.aa = std::clamp(std::atoi(v.c_str()), 0, gfx::AA_COUNT - 1);
+        else if (k == "graphics-shadows") p.graphics.shadows = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "graphics-effects") p.graphics.effects = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "graphics-resolution") p.graphics.resolution = std::clamp(std::atoi(v.c_str()), 0, 3);
+        else if (k == "graphics-gpu") p.graphics.gpu = std::clamp(std::atoi(v.c_str()), 0, 2);
     }
     std::fclose(f);
     return true;
@@ -249,8 +257,10 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     FILE* f = std::fopen(tmp.c_str(), "w");
     if (!f) return false;
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\nvoyage-stage\t%d\n"
-                    "free-difficulty\t%d\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-theme\t%d\n",
-                 p.titleItem, p.voyageDiff, p.stage + 1, p.freeDiff, p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.theme < 0 ? 0 : p.theme);
+                    "free-difficulty\t%d\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-theme\t%d\n"
+                    "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n",
+                 p.titleItem, p.voyageDiff, p.stage + 1, p.freeDiff, p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.theme < 0 ? 0 : p.theme,
+                 p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu);
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
     return !ec;
@@ -295,6 +305,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         aTitle_ += (titleItem_ - aTitle_) * k;
         aOpt_ += (optSel_ - aOpt_) * k;
         aPad_ += (padSel_ - aPad_) * k;
+        aGfx_ += (gfxSel_ - aGfx_) * k;
         aYes_ += (optYes_ - aYes_) * k;
         aSlot_ += (slotSel_ - aSlot_) * k;
         aSlotRow_ += (slotRow_ - aSlotRow_) * k;
@@ -414,8 +425,9 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         if (noteT_ > 0.f) { if (ok || back || dx || dy) noteT_ = 0.f; break; } // (a key: back to the rows)
         optSel_ = (optSel_ + dy + OPTION_ITEMS * 8) % OPTION_ITEMS;
         if (ok && optSel_ == 0) open(GAMEPAD);
-        else if (ok && optSel_ == 1) music_ = !music_; // (at once, no question)
-        else if (ok && optSel_ == 2) theme_ = 1 - theme_;
+        else if (ok && optSel_ == 1) open(GRAPHICS);
+        else if (ok && optSel_ == 2) music_ = !music_; // (at once, no question)
+        else if (ok && optSel_ == 3) theme_ = 1 - theme_;
         if (back) open(TITLE);
         break;
     case SLOTS: {
@@ -441,6 +453,18 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         if (slotRow_ == 0 && sm.allUnlocked) note(SLOTS, "ALREADY UNLOCKED");
         else if (slotRow_ == 1 && sm.empty) note(SLOTS, "NOTHING TO ERASE");
         else { slotConfirm_ = true; optYes_ = 0; aYes_ = 0; }
+        break;
+    }
+    case GRAPHICS: {
+        gfxSel_ = (gfxSel_ + dy + GFX_ITEMS * 8) % GFX_ITEMS;
+        // left / right (or OK, forward) through the row's values
+        const int step = dx != 0 ? dx : ok ? 1 : 0;
+        if (step) {
+            static const int COUNT[GFX_ITEMS] = {gfx::AA_COUNT, 3, 3, 4, 3};
+            int* v[GFX_ITEMS] = {&gfx_.aa, &gfx_.shadows, &gfx_.effects, &gfx_.resolution, &gfx_.gpu};
+            *v[gfxSel_] = (*v[gfxSel_] + step + COUNT[gfxSel_]) % COUNT[gfxSel_];
+        }
+        if (back) { open(OPTIONS); optSel_ = 1; aOpt_ = 1; }
         break;
     }
     case GAMEPAD:

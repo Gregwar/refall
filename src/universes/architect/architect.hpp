@@ -170,4 +170,5 @@ private:
     bool bare_ = false;
     Bridge bridge_;
     Rng rng_{77};
+    const int shadowSize_ = gfx::shadowSize(4096); // its shadow map's size (OPTIONS > GRAPHICS > SHADOWS)
 };

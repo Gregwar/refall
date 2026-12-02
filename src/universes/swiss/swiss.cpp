@@ -246,6 +246,7 @@ SwissUniverse::~SwissUniverse() {
     for (GLuint p : {progShape_, progLand_}) glDeleteProgram(p);
     glDeleteVertexArrays(1, &shapeVao_);
     for (GLuint b : {quadVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
+    if (cullTex_) glDeleteTextures(1, &cullTex_);
     landT_.destroy();
 }
 
@@ -427,6 +428,51 @@ void SwissUniverse::composeScene() {
     if (roads_.size() > 16) roads_.resize(16);
 }
 
+// The elements (houses, trees, their shadows) a band of CULL_B columns can see, per layer: a pixel's place in a layer
+// depends on its column only, so each band keeps the few whose reach (the element's or its shadow's, the larger, with
+// a margin) crosses its stretch of the layer, in their order. The shader goes through those instead of all of them:
+// what it paints is the same.
+constexpr int CULL_B = 32, CULL_ROWS = 161;
+void SwissUniverse::uploadCull(float drop) {
+    const int nb = (wW_ + CULL_B - 1) / CULL_B;
+    cull_.assign((size_t)2 * nb * CULL_ROWS, 0);
+    const float pu0 = (float)height_ / (unitPx_ * wH_); // (board units per pixel of the landscape's target, 1 / uView.z)
+    const float shadowY = 1.f + 1.8f * drop;
+    for (int layer = 0; layer < 2; layer++) {
+        const int li = 5 + layer, i0 = layer ? elFg_ : 0, i1 = layer ? (int)els_.size() : elFg_;
+        const float s = 1.f + zoom_ * DEPTH[li], period = PERIOD[li];
+        for (int b = 0; b < nb; b++) {
+            // the band's stretch of the layer (x only: lay() in the shader)
+            const float fx0 = (float)(b * CULL_B), fx1 = (float)std::min(wW_, (b + 1) * CULL_B);
+            auto layerX = [&](float fx) { return viewC_.x + (fx - 0.5f * wW_) * pu0 / s + layerOff_[li]; };
+            const float x0 = layerX(fx0), x1 = layerX(fx1), c = 0.5f * (x0 + x1), half = 0.5f * std::fabs(x1 - x0);
+            unsigned short* col = &cull_[(size_t)(layer * nb + b)];
+            int n = 0;
+            for (int i = i0; i < i1; i++) {
+                const El& e = els_[i];
+                const float reach = std::max(e.kind > 6.5f ? 6.5f : 4.f, e.kind > 6.5f ? 0.f : 3.f * (e.kind < 2.5f ? 1.6f : 0.8f) * shadowY) * e.size;
+                float dx = std::fmod(c - e.x + 0.5f * period, period);
+                if (dx < 0.f) dx += period;
+                dx -= 0.5f * period;
+                if (std::fabs(dx) > half + reach + 1.f) continue;
+                col[(size_t)(1 + n) * 2 * nb] = (unsigned short)i;
+                n++;
+            }
+            col[0] = (unsigned short)n;
+        }
+    }
+    if (!cullTex_) {
+        glGenTextures(1, &cullTex_);
+        glBindTexture(GL_TEXTURE_2D, cullTex_);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    glBindTexture(GL_TEXTURE_2D, cullTex_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, 2 * nb, CULL_ROWS, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, cull_.data());
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+}
+
 void SwissUniverse::drawLandscape() {
     const VariantDef& V = VARIANTS[variant_];
     const float W = viewH_.x;
@@ -491,6 +537,13 @@ void SwissUniverse::drawLandscape() {
     set1i(p, "uElCount", (int)els_.size());
     set1i(p, "uElFg", elFg_);
     if (!els_.empty()) glUniform4fv(ugl::U(p, "uEl"), (GLsizei)els_.size(), el.data());
+    uploadCull(drop);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, cullTex_);
+    glActiveTexture(GL_TEXTURE0);
+    set1i(p, "uCull", 3);
+    set1i(p, "uCullB", CULL_B);
+    set1i(p, "uCullN", (wW_ + CULL_B - 1) / CULL_B);
     ugl::drawFullscreen();
 }
 
