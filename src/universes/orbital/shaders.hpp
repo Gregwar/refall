@@ -406,6 +406,8 @@ uniform float uTwinkle, uTime, uStars;
 uniform vec3 uEyeP;
 uniform float uAlt, uR;
 uniform mat4 uVP;
+// the stars' draw, without a sine (an integrated GPU's sine of such large angles repeats: the stars line up in a grid)
+float starHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 rayDir(vec2 uv) { return normalize(uLook + uCamR * (uv.x * 2.0 - 1.0) * uTan.x + uCamU * (uv.y * 2.0 - 1.0) * uTan.y); }
 void main() {
     vec4 w = texelFetch(uSky, ivec2(gl_FragCoord.xy), 0);
@@ -444,14 +446,14 @@ void main() {
             float fade = smoothstep(4.0, 7.0, cell / px);
             if (fade <= 0.0) continue;
             vec2 g = floor(sp / cell);
-            float rr = hash(g + float(L) * 31.0);
+            float rr = starHash(g + float(L) * 31.0);
             if (rr < (L == 0 ? 0.06 : L == 1 ? 0.08 : 0.1)) {
-                vec2 o = (g + 0.25 + 0.5 * hash2(g + 3.1)) * cell;
+                vec2 o = (g + 0.25 + 0.5 * vec2(starHash(g + 3.1), starHash(g + 22.29))) * cell;
                 vec2 dd = Ji * (sp - o);
-                float b = pow(hash(g + 7.7), 2.2);
+                float b = pow(starHash(g + 7.7), 2.2);
                 float rad = (L == 0 ? 0.6 : 1.0) + 0.5 * b;
-                float tw = 1.0 + uTwinkle * sin(uTime * (1.2 + 3.0 * hash(g + 1.3)) + rr * 80.0);
-                vec3 tint = mix(vec3(0.7, 0.85, 1.0), vec3(1.0, 0.88, 0.7), hash(g + 9.1));
+                float tw = 1.0 + uTwinkle * sin(uTime * (1.2 + 3.0 * starHash(g + 1.3)) + rr * 80.0);
+                vec3 tint = mix(vec3(0.7, 0.85, 1.0), vec3(1.0, 0.88, 0.7), starHash(g + 9.1));
                 st += tint * exp(-dot(dd, dd) / (rad * rad)) * b * max(tw, 0.0) * (L == 0 ? 0.6 : 1.3) * fade;
             }
         }
