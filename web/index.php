@@ -179,7 +179,7 @@ if (PHP_SAPI === 'cli-server') {
     dpad.addEventListener("pointercancel", release);
     pad.querySelector("[data-full]").addEventListener("click", () => {
       if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {})).catch(() => {});
+      else document.documentElement.requestFullscreen().catch(() => {});
     });
   }
   function showPad() {

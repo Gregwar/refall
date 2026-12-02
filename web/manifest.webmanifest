@@ -7,7 +7,6 @@
   "id": "./",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
-  "orientation": "landscape",
   "background_color": "#000000",
   "theme_color": "#000000",
   "categories": ["games", "music"],
