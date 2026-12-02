@@ -209,8 +209,8 @@ static void usage() {
         "                       drop) as JSON, then exit (tools/demo.py cuts on it)\n"
         "modes (with no songs and no option above, the game opens on its title screen: VOYAGE, FREE PLAY):\n"
         "  --free               free play straight away, without the menu (also when songs are given)\n"
-        "  --difficulty D       easy, normal, hard (default), expert or master (e/n/h/x/m), or a gravity multiplier (e.g. 0.7):\n"
-        "                       free play's speed (EASY x0.6, NORMAL x0.75, HARD x1, EXPERT x1.4, MASTER x1.4 from the top\n"
+        "  --difficulty D       easy, normal, hard (default; the menu's: normal), expert or master (e/n/h/x/m), or a gravity multiplier (e.g. 0.7):\n"
+        "                       free play's speed (EASY x0.45, NORMAL x0.6, HARD x1, EXPERT x1.4, MASTER x1.4 from the top\n"
         "                       level), the voyage's difficulty\n"
         "  --level N            free play's starting level (1..40, default 1; the menu picks the nearest of its steps)\n"
         "  --stage S[:SONG]     a voyage run straight away: stage S (1..15) from its song SONG (default 1)\n"
@@ -1614,7 +1614,7 @@ int App::run() {
     playlists_.load(opt_.playlistsPath);
     menu_.setPlaylists(&playlists_);
 #endif
-    menu_.setFreeDifficulty(opt_.difficulty);
+    menu_.setFreeDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     menu_.setFreeLevel(opt_.level);
     menu_.setCampaignDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     if (!opt_.menuShot.empty() || !opt_.menuClip.empty()) return runMenuShot();

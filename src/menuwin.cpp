@@ -1394,7 +1394,7 @@ void Worlds::kalFree() {
         p.text(F::JOSEFIN, difficultyName(d), x, y + R + 76 * u, (24 + 4 * f) * u, hex(0xffffff, 0.5f + 0.5f * f), 0, 0.35f);
         char b[16];
         const float mul = freePlayMultiplier(d);
-        std::snprintf(b, sizeof(b), std::fabs(mul * 10.f - std::round(mul * 10.f)) < 1e-3f ? "x%.1f" : "x%.2f", mul); // (x0.75)
+        std::snprintf(b, sizeof(b), std::fabs(mul * 10.f - std::round(mul * 10.f)) < 1e-3f ? "x%.1f" : "x%.2f", mul); // (x0.45)
         p.text(F::JOSEFIN, b, x, y + R + 104 * u, 18 * u, hex(0xffffff, 0.45f + 0.4f * f), 0, 0.1f);
     }
     if (rows) {

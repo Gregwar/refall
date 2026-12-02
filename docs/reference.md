@@ -45,7 +45,7 @@ no song previews.
 - **Free play** is the game as it always was: the playlist in a random order, a universe picked for each song, levels
   rising with the lines (one per 20 lines, up to level 40: the Voyage's velocities, on the same scale). Each song
   starts with a warm-up: half the level's velocity, back to all of it over its first 20 seconds (EXPERT: from 80%, over 8 s). Choose a difficulty:
-  EASY, NORMAL, HARD or EXPERT, a multiplier on the gravity of every level (x0.6, x0.8, x1, x1.4: HARD is the full
+  EASY, NORMAL, HARD or EXPERT, a multiplier on the gravity of every level (x0.45, x0.6, x1, x1.4: HARD is the full
   speed, and goes 20G as the Voyage does: the drops from level 30 on, the choruses too at level 40; EXPERT falls 1.4
   times as fast, goes 20G from level 24 on and has a shorter lock delay, see below), a **starting level** (the
   strip at the bottom of the screen: 1, then every 5 up to 40; `--level N` on the command line, any level from 1 to 40), and a **playlist**: down to the PLAYLIST row of glass cards, the game's
@@ -98,7 +98,7 @@ again).
 | Option | |
 |---|---|
 | `--free` | free play straight away, without the menu |
-| `--difficulty easy\|normal\|hard\|expert` | free play's difficulty (default: hard; or `e`, `n`, `h`, `x`), or a gravity multiplier such as `0.7`; also Voyage's |
+| `--difficulty easy\|normal\|hard\|expert` | free play's difficulty (default: hard, the menu's normal; or `e`, `n`, `h`, `x`), or a gravity multiplier such as `0.7`; also Voyage's |
 | `--stage S[:SONG]` | a Voyage run straight away (stage S, from its song SONG) |
 
 Songs or playlists given on the command line play free play straight away, as before; so do the offline renders
@@ -121,8 +121,8 @@ The campaign is [`data/campaign.tsv`](data/campaign.tsv), one song per line, tab
 
 ```
 # stage  song  id           universe             easy  normal  hard  expert  title
-1        1     H_9xqc084UA  PRISM:AURORA         3.0   5.0     9.0   16.0    Small Town Kid - Shards
-15       4     9Sh9ZSecyFU  SKY WHALE:MOONLIGHT  11.0  22.5    35.5  40.0    callah x Laura Brehm - skyline
+1        1     H_9xqc084UA  PRISM:AURORA         1.6   2.2     7.0   16.0    Small Town Kid - Shards
+15       4     9Sh9ZSecyFU  SKY WHALE:MOONLIGHT  7.2   14.4    32.8  40.0    callah x Laura Brehm - skyline
 ```
 
 - `stage`, `song`: the stage (1..) and the song's place in it (1..); any number of stages and songs works.
@@ -130,22 +130,22 @@ The campaign is [`data/campaign.tsv`](data/campaign.tsv), one song per line, tab
 - `universe`: `NAME` or `NAME:VARIANT` as `--universe` takes it (empty: picked for the song as in free play).
 - `easy`, `normal`, `hard`, `expert`: the song's velocity on each difficulty, as a game level from 1 (the first level)
   to 40 (20 is ten times velocity 1's gravity, 40 about twenty times); decimals are fine. `expert` may be left out
-  (a line of seven columns and the title, as files written before EXPERT): it is then HARD's + 7, at most 40, which
-  is also how the shipped Voyage sets it.
+  (a line of seven columns and the title, as files written before EXPERT): it is then HARD's + 7, at most 40
+  (the shipped Voyage has its own).
 - `title`: shown in the menu and the title card.
 
 The game reads the file from the sources when it starts (or `--campaign FILE`), else from next to the executable,
 else the copy built into it. The shipped Voyage tours 60 universes once each (SKY WHALE in its MOONLIGHT variant
 ends stage 15) on songs of the default playlist. Each stage builds to a climax: its last song is faster than its first
-(HARD +5.1, NORMAL +4, EASY +2.5), over a base that rises across the stages: HARD goes from 9 to 14.1 on stage 1 and
-from 30.4 to 35.5 on the finale, NORMAL from 5 to 9 and from 18.5 to 22.5, EASY from 3 to 5.5 and from 8.5 to 11.
+(HARD +5, NORMAL +2.8, EASY +1.8), over a base that rises across the stages: HARD goes from 7 to 12 on stage 1 and
+from 27.8 to 32.8 on the finale, NORMAL from 2.2 to 5 and from 11.7 to 14.4, EASY from 1.6 to 3.4 and from 5.4 to 7.2.
 On HARD, from velocity 30 on, the drops go into hyperdrop (20G: a piece falls to the stack the moment it appears, with
 a longer lock delay to slide and turn it along the stack; at velocity 40, free play's top, the choruses too), the rest
-of the song keeping a visible fall: in the last song of stage 13, the last two of stage 14 and every song of the finale.
-On EXPERT (HARD + 7: 16 to 21.1 on stage 1, 37.4 to 40 on the finale) hyperdrop comes from velocity 24 on, under the
+of the song keeping a visible fall: in the last song of stage 14 and the last two of the finale.
+On EXPERT (16 to 21.1 on stage 1, 37.4 to 40 on the finale) hyperdrop comes from velocity 24 on, under the
 same rules (drops, and choruses too at 40), from the last song of stage 6 on; its fall is also 1.15 times as fast as its
 velocity says (beyond 40 on the finale, under the 60 rows/s cap). The lock delay is 0.55 s down to 0.5 s, and 0.5 s in
-hyperdrop (a fast fall never leaves less time to slide a piece than hyperdrop); on EXPERT it is 0.4 s throughout. Up to
+hyperdrop (a fast fall never leaves less time to slide a piece than hyperdrop); it is 0.8 s on EASY, 0.7 s on NORMAL and 0.4 s on EXPERT, throughout. Up to
 15 slides or turns of a resting piece restart it (10 on EXPERT). The
 lock delay's clock starts once the piece is seen to rest (the drawn piece trails the real one a little in a fast fall).
 A song's velocity is not a constant: the run's first song starts as a chill warm-up (a third of its velocity) and
@@ -285,8 +285,8 @@ next, prev, stage+, stage-, fwd, back, sec+, sec-, tour, hide).
 
 ## Slow motion and quad rewards
 
-Each cleared line charges one step of the bonus gauge, a ring below the next pieces (12 steps to fill it, 20 on
-EXPERT; a quad charges 5). Once it's full, the slow-motion button starts the bonus: for 10 s (5 s on EXPERT) the gauge drains, the
+Each cleared line charges one step of the bonus gauge, a ring below the next pieces (12 steps to fill it, 8 on
+EASY and NORMAL, 20 on EXPERT; a quad charges 5). Once it's full, the slow-motion button starts the bonus: for 10 s (5 s on EXPERT) the gauge drains, the
 pieces don't fall at all (whatever the velocity, 20G included), and a piece resting on the stack doesn't lock by itself: only a
 hard drop sets it down, so starting the bonus as a piece is about to lock gives all of it to think, or to hold; when it ends, a
 resting piece gets a fresh lock delay. The song keeps playing normally: only a very
@@ -304,7 +304,7 @@ and beam overdrive).
 Each song is decoded and analyzed in the background (under 1 s):
 
 - **Song sections**: gravity counts beats of a fixed 130 BPM (not the song's tempo: the same velocity falls as fast in every song), at a pace set by the current section, in rows per beat: break ×0.4, intro ×0.5, outro ×0.5, verse ×0.8, build ×1, chorus ×1.2, drop ×1.3 (at most ×1 in a song's first 20 s). During a change of universe gravity eases down to ×0.25 (the stack can be hard to read while two worlds blend) and back up over about a second once the new one is in.
-- **Levels**: one level per 20 lines, up to level 50 (980 lines). Each level speeds up the beat-locked gravity (the levels spread over the velocity 1 .. 40: ×10 at velocity 20, ×19.5 at 40, capped at 60 rows/s) and, up to level 20, shortens the lock delay (0.55 s → 0.5 s; EXPERT: 0.4 s throughout). Every song starts with a warm-up (half the level's velocity, all of it after 20 s; EXPERT: 80%, after 8 s). On HARD, from level 38 on (velocity 30), the drops go 20G (at level 50 the choruses too), as in the Voyage; on EXPERT from velocity 24 on. Game over resets the level.
+- **Levels**: one level per 20 lines, up to level 50 (980 lines). Each level speeds up the beat-locked gravity (the levels spread over the velocity 1 .. 40: ×10 at velocity 20, ×19.5 at 40, capped at 60 rows/s) and, up to level 20, shortens the lock delay (0.55 s → 0.5 s; EASY 0.8 s, NORMAL 0.7 s and EXPERT 0.4 s throughout). Every song starts with a warm-up (half the level's velocity, all of it after 20 s; EXPERT: 80%, after 8 s). On HARD, from level 38 on (velocity 30), the drops go 20G (at level 50 the choruses too), as in the Voyage; on EXPERT from velocity 24 on. Game over resets the level.
 - **Key**: the song's hue follows the circle of fifths; universes may pick their variant from it (VECTOR's phosphor).
 - **Tempo, brightness, bass/air balance, dynamics, density**: weigh which universe suits the song.
 - **Song structure**: the song is split at bar lines into labelled segments (intro, verse, build, chorus, drop, break, outro), and segments that sound alike are grouped. A section that gets louder starts where it lands, on the first beat where its bass and loudness are back (after the gap, bass cut or riser before a drop), and a drop is the song's most intense material entered by a rise. That rise is measured against the section before it, or, when the section starts on a bass return, against how the one before it ended (a loud section that thins out into a breakdown keeps a high mean: the drop after it is no louder than it on average, only than its end). A drop is heard where the full bass comes back after a cut, so a bass return (a beat whose bass reaches the next two bars' level after a bar or more of clearly lower bass, into loud material) places a section boundary on that beat; a cut of a bar or so inside a section that already had the full bass is a fill and is ignored. A drop can also come out of a loud chorus without getting louder on average: after a gap of a beat or two, its hits land clearly harder (bass and loudness peaks above those of the steady full-bass bars before it, as in a pumping, sidechained drop); that landing starts a drop too. The gap may be shallower (a beat or two at 60% rather than cut) between two stretches of steady full bass: a pre-drop that already has the bass, then the drop itself. When two loud sections follow each other and the second is clearly fuller, the first is its build and the second the drop; a section's energy leaves out the fade at its tail (the song ending), so a final drop still counts. Each segment eases the scene's density, speed, glow and saturation (builds ramp up, breaks thin out).

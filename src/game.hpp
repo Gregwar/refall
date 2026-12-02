@@ -151,10 +151,10 @@ public:
     // starts it: the gauge drains over bonusSeconds(). Meanwhile nothing falls (the app stops gravity, the song keeps
     // its speed) and a piece resting on the stack never locks by itself (a hard drop, or down pressed again once it
     // rests, sets it down: settle()): time to think or hold; when it ends, a resting piece gets a fresh lock delay.
-    // Lines cleared during the bonus don't charge it. EXPERT's is weaker: more lines to charge it, shorter.
-    static constexpr int BONUS_LINES = 12, BONUS_LINES_EXPERT = 20;
+    // Lines cleared during the bonus don't charge it. EASY's and NORMAL's charge in fewer lines; EXPERT's is weaker: more lines to charge it, shorter.
+    static constexpr int BONUS_LINES_EASY = 8, BONUS_LINES = 12, BONUS_LINES_EXPERT = 20;
     static constexpr float BONUS_SECONDS = 10.f, BONUS_SECONDS_EXPERT = 5.f;
-    int bonusLines() const { return expertRules(runDiff_) ? BONUS_LINES_EXPERT : BONUS_LINES; }
+    int bonusLines() const { return expertRules(runDiff_) ? BONUS_LINES_EXPERT : runDiff_ <= DIFF_NORMAL ? BONUS_LINES_EASY : BONUS_LINES; }
     float bonusSeconds() const { return expertRules(runDiff_) ? BONUS_SECONDS_EXPERT : BONUS_SECONDS; }
     // Gauge level 0..1 (while active: the time left).
     float bonusGauge() const {
@@ -176,13 +176,15 @@ public:
 private:
     // Lock delay: 0.55 s at level 1 down to 0.5 s at the plateau (level 20), and 0.5 s in 20G (the pieces fall to the
     // stack at once, see setTwentyG): a fast fall never leaves less time to slide and turn a piece than 20G does.
-    // EXPERT: 0.4 s throughout, MASTER 0.3 s. Its clock only runs once the piece is seen to rest (see update).
+    // EASY: 0.8 s throughout, NORMAL 0.7 s, EXPERT 0.4 s, MASTER 0.3 s. Its clock only runs once the piece is seen to rest (see update).
     float lockDelay() const {
         if (runDiff_ == DIFF_MASTER) return MASTER_LOCK_DELAY;
         if (runDiff_ == DIFF_EXPERT) return EXPERT_LOCK_DELAY;
+        if (runDiff_ == DIFF_EASY) return EASY_LOCK_DELAY;
+        if (runDiff_ == DIFF_NORMAL) return NORMAL_LOCK_DELAY;
         return twentyG_ ? 0.5f : 0.55f - 0.05f * difficulty();
     }
-    static constexpr float EXPERT_LOCK_DELAY = 0.4f, MASTER_LOCK_DELAY = 0.3f;
+    static constexpr float EASY_LOCK_DELAY = 0.8f, NORMAL_LOCK_DELAY = 0.7f, EXPERT_LOCK_DELAY = 0.4f, MASTER_LOCK_DELAY = 0.3f;
 
     // Move resets: how many slides or turns of a resting piece restart its lock delay (EXPERT: fewer, MASTER fewer again).
     static constexpr int MAX_RESETS = 15, MAX_RESETS_EXPERT = 10, MAX_RESETS_MASTER = 5;
