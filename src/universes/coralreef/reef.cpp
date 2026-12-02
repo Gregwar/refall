@@ -57,9 +57,16 @@ void vert(Mesh& m, const vec3& p, const vec3& n, float along, float param, float
 
 // A parametric surface on a (U+1) x (V+1) grid of u, v in [0, 1]: its normals from the surface itself (central
 // differences), facing cross(dP/du, dP/dv) (or the other way with flip, the winding following).
+// The meshes' detail (1: full; a coral's light version, drawn when it is small on screen, takes less): the grids'
+// steps and the tubes' sides scaled by it, the tubes' rounded ends in one ring. Its shape the same (the same draws).
+float g_detail = 1.f;
+int lod(int n, int lo) { return std::max(lo, (int)std::lround(n * g_detail)); }
+
 using PosFn = std::function<vec3(float, float)>;
 using AttrFn = std::function<vec4(float, float)>; // along, param, part, phase
 void surface(Mesh& m, int U, int V, const PosFn& P, const AttrFn& A, bool flip) {
+    U = lod(U, 6);
+    V = lod(V, 3);
     const uint32_t base = (uint32_t)m.vertices();
     const float e = 1e-3f;
     for (int j = 0; j <= V; j++)
@@ -86,6 +93,7 @@ void tube(Mesh& m, const std::vector<vec3>& pts, const std::vector<float>& rad, 
           float part, float phase, bool cap) {
     const int n = (int)pts.size();
     if (n < 2) return;
+    sides = lod(sides, 4);
     const uint32_t base = (uint32_t)m.vertices();
     vec3 t0 = normalize(pts[1] - pts[0]);
     vec3 N = normalize(cross(t0, std::fabs(t0.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0)));
@@ -109,8 +117,9 @@ void tube(Mesh& m, const std::vector<vec3>& pts, const std::vector<float>& rad, 
         N = normalize(N - t * dot(N, t));
         const vec3 B = cross(t, N);
         const float r = rad[n - 1];
-        for (int k = 1; k <= 3; k++) {
-            const float ph = (PI * 0.5f) * k / 3.f;
+        const int caps = g_detail < 1.f ? 1 : 3;
+        for (int k = 1; k <= caps; k++) {
+            const float ph = (PI * 0.5f) * k / (float)caps;
             const float rr = r * std::cos(ph);
             for (int s = 0; s <= sides; s++) {
                 const float a = TAU * s / sides;
@@ -370,7 +379,8 @@ Mesh buildRock(int variant) {
     return m;
 }
 
-Mesh buildCoral(int kind, int variant) {
+Mesh buildCoral(int kind, int variant, float detail) {
+    g_detail = detail;
     Mesh m;
     Rng r(0xC0A1ull + (uint64_t)kind * 977ull + (uint64_t)variant * 131ull);
     switch (kind) {
@@ -382,6 +392,7 @@ Mesh buildCoral(int kind, int variant) {
     case K_ANEMONE: anemone(m, r, variant); break;
     default: seawhips(m, r, variant); break;
     }
+    g_detail = 1.f;
     return m;
 }
 

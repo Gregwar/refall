@@ -356,7 +356,10 @@ bool CoralReefUniverse::init(int width, int height) {
         groundCount_ = (GLsizei)idx.size();
     }
     for (int k = 0; k < reef::K_COUNT; k++)
-        for (int t = 0; t < reef::TEMPLATES; t++) upload(coral_[k][t], reef::buildCoral(k, t), 16);
+        for (int t = 0; t < reef::TEMPLATES; t++) {
+            upload(coral_[k][t], reef::buildCoral(k, t), 16);
+            upload(coralLo_[k][t], reef::buildCoral(k, t, 0.35f), 16);
+        }
     for (int t = 0; t < reef::TEMPLATES; t++) upload(rockM_[t], reef::buildRock(t), 16);
     for (int s = 0; s < reef::F_COUNT; s++) upload(fishM_[s], reef::buildFish(s), 12);
     upload(manta_, reef::buildManta(), 12);
@@ -402,6 +405,8 @@ CoralReefUniverse::~CoralReefUniverse() {
             if (b) glDeleteBuffers(1, &b);
     };
     for (auto& row : coral_)
+        for (MeshGL& m : row) freeMesh(m);
+    for (auto& row : coralLo_)
         for (MeshGL& m : row) freeMesh(m);
     for (MeshGL& m : fishM_) freeMesh(m);
     for (MeshGL& m : rockM_) freeMesh(m);
@@ -1846,16 +1851,27 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     glDrawElements(GL_TRIANGLES, groundCount_, GL_UNSIGNED_INT, nullptr);
     const float pixK = 2.f * tanH_ / (float)lowH_ * 1.6f; // (what is under a couple of pixels is not drawn)
     auto tiny = [&](const vec3& p, float size) { return size < length(p - eye_) * pixK; };
+    // out of the frame: a sphere of radius r round p wholly past one of its four sides (clip space)
+    const float kx = std::sqrt(1.f + 1.f / ((tanH_ * aspect_) * (tanH_ * aspect_))), ky = std::sqrt(1.f + 1.f / (tanH_ * tanH_));
+    auto outside = [&](const vec3& p, float r) {
+        const vec3 q = p - eye_; // (the projection is the eye's: what is drawn is placed relative to it)
+        const vec4 c = vp3_ * vec4(q.x, q.y, q.z, 1.f);
+        return c.w < -r || c.x > c.w + r * kx || c.x < -c.w - r * kx || c.y > c.w + r * ky || c.y < -c.w - r * ky;
+    };
+    // a coral under so many pixels tall drawn in its light version (more of them with EFFECTS: LOW)
+    const float loPx = (gfx::effectsLow() ? 60.f : 24.f) * 2.f * tanH_ / (float)lowH_;
     // the corals
     {
-        std::vector<float> inst[reef::K_COUNT][reef::TEMPLATES];
+        std::vector<float> inst[reef::K_COUNT][reef::TEMPLATES], instLo[reef::K_COUNT][reef::TEMPLATES];
         for (const Slot& s : slots_) {
             if (s.grow <= 0.002f || tiny(s.p, s.size)) continue;
+            if (outside(s.p + vec3(0.f, 0.5f * s.size, 0.f), 1.5f * s.size)) continue;
             const float mature = 0.82f + 0.18f * smoothstepf(s.birth, s.birth + 18.f, shownLines_);
             const vec3 a = pal_.reef[s.colIdx[0]], b = pal_.reef[s.colIdx[1]];
             const float q[16] = {s.p.x, s.p.y, s.p.z, s.size * mature, s.yaw, s.grow, s.seed, (float)s.kind,
                                  a.x, a.y, a.z, KINDS[s.kind].sway, b.x, b.y, b.z, 1.f};
-            inst[s.kind][s.tmpl].insert(inst[s.kind][s.tmpl].end(), q, q + 16);
+            std::vector<float>& to = s.size < length(s.p - eye_) * loPx ? instLo[s.kind][s.tmpl] : inst[s.kind][s.tmpl];
+            to.insert(to.end(), q, q + 16);
         }
         glUseProgram(progCoral_);
         setReef(progCoral_);
@@ -1884,11 +1900,12 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progCoral_, "uPulse", coralPulse);
         const float sa = 0.18f + 0.1f * wm + 0.12f * wp;
         set2f(progCoral_, "uSurge", sa * std::cos(0.4f), sa * std::sin(0.4f));
-        for (int k = 0; k < reef::K_COUNT; k++)
+        for (int k = 0; k < reef::K_COUNT * 2; k++)
             for (int t = 0; t < reef::TEMPLATES; t++) {
-                const std::vector<float>& v = inst[k][t];
+                const bool lo = k >= reef::K_COUNT;
+                const std::vector<float>& v = lo ? instLo[k - reef::K_COUNT][t] : inst[k][t];
                 if (v.empty()) continue;
-                const MeshGL& m = coral_[k][t];
+                const MeshGL& m = lo ? coralLo_[k - reef::K_COUNT][t] : coral_[k][t];
                 glBindVertexArray(m.vao);
                 glBindBuffer(GL_ARRAY_BUFFER, m.inst);
                 glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);

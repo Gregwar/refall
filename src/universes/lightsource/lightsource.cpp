@@ -165,8 +165,9 @@ void LightsourceUniverse::resize(int width, int height) {
     viewC_ = v2(cam.target.x, cam.target.y);
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     px_ = 2.f * hh / height_;
-    // the light buffer: half resolution, at most 540 lines (the shadows are soft, the cost is per pixel)
-    const float ls = std::min(0.5f, 540.f / height_);
+    // the light buffer: half resolution, at most 540 lines (the shadows are soft, the cost is per pixel); 400 with
+    // OPTIONS > GRAPHICS > EFFECTS: LOW
+    const float ls = std::min(0.5f, (gfx::effectsLow() ? 400.f : 540.f) / height_);
     lightW_ = std::max(1, (int)std::lround(width_ * ls));
     lightH_ = std::max(1, (int)std::lround(height_ * ls));
     if (lightFbo_) glDeleteFramebuffers(1, &lightFbo_);

@@ -11,6 +11,10 @@ namespace skywhale_shaders {
 inline const char* COMMON_GLSL = R"(
 float sq(float x) { return x * x; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// the stars' cells, thousands apart: a hash without sin (a GPU's sin loses its precision that far out, Intel's at
+// least, and the stars line up)
+float starHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 starHash2(vec2 p) { return vec2(starHash(p), starHash(p + 19.19)); }
 float hash1(float n) { return fract(sin(n * 127.1 + 0.37) * 43758.5453); }
 vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 19.19)); }
 float vnoise(vec2 p) {
@@ -1638,14 +1642,14 @@ void main() {
             float fade = smoothstep(4.0, 7.0, cell / px);
             if (fade <= 0.0) continue;
             vec2 g = floor(sp / cell);
-            float rr = hash(g + float(L) * 31.0);
+            float rr = starHash(g + float(L) * 31.0);
             if (rr < (L == 0 ? 0.3 : 0.4)) {
-                vec2 o = (g + 0.25 + 0.5 * hash2(g + 3.1)) * cell;
+                vec2 o = (g + 0.25 + 0.5 * starHash2(g + 3.1)) * cell;
                 vec2 dd = Ji * (sp - o);
-                float b = pow(hash(g + 7.7), L == 0 ? 2.5 : 1.5);
+                float b = pow(starHash(g + 7.7), L == 0 ? 2.5 : 1.5);
                 float rad = (L == 0 ? 0.6 : 1.0) + 0.5 * b;
-                float tw = 1.0 + uTwinkle * sin(uTime * (1.2 + 3.0 * hash(g + 1.3)) + rr * 80.0);
-                vec3 tint = mix(vec3(0.7, 0.85, 1.0), vec3(1.0, 0.88, 0.7), hash(g + 9.1));
+                float tw = 1.0 + uTwinkle * sin(uTime * (1.2 + 3.0 * starHash(g + 1.3)) + rr * 80.0);
+                vec3 tint = mix(vec3(0.7, 0.85, 1.0), vec3(1.0, 0.88, 0.7), starHash(g + 9.1));
                 st += tint * exp(-dot(dd, dd) / (rad * rad)) * b * max(tw, 0.0) * (L == 0 ? 0.7 : 1.5) * fade;
             }
         }

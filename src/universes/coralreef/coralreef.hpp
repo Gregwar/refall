@@ -30,7 +30,8 @@ struct Mesh {
 // The coral forms (each a few templates), the fish species, the manta.
 enum Kind { K_BRAIN, K_STAG, K_TABLE, K_FAN, K_SPONGE, K_ANEMONE, K_SOFT, K_COUNT };
 constexpr int TEMPLATES = 3;              // templates per kind
-Mesh buildCoral(int kind, int variant);   // unit size (about 1 m tall or wide), its base at the origin
+// unit size (about 1 m tall or wide), its base at the origin; `detail` under 1: a light version of the same shape
+Mesh buildCoral(int kind, int variant, float detail = 1.f);
 Mesh buildRock(int variant);              // a boulder, unit wide
 // The tower (the growth's later stages, as towerProfile in shaders.hpp).
 constexpr float TOWER_CX = 3.f, TOWER_CZ = -6.f, TOP_R = 46.f, TOWER_SLOPE = 2.6f, TOWER_MAX = 430.f;
@@ -218,6 +219,7 @@ private:
     // ---- GL.
     struct MeshGL { GLuint vao = 0, vbo = 0, ibo = 0, inst = 0; GLsizei count = 0; };
     MeshGL coral_[reef::K_COUNT][reef::TEMPLATES];
+    MeshGL coralLo_[reef::K_COUNT][reef::TEMPLATES]; // (their light versions: a coral small on screen)
     MeshGL rockM_[reef::TEMPLATES];
     MeshGL fishM_[reef::F_COUNT];
     MeshGL manta_;
