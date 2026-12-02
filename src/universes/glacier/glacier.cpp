@@ -83,10 +83,12 @@ using ugl::setMat;
 
 GLuint compile(const char* vs, const char* fs, const char* name, bool water = false) {
     std::string f(fs);
-    f.insert(f.find('\n') + 1, std::string(shaders::COMMON_GLSL) + (water ? shaders::WATER_GLSL : ""));
+    f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + std::string(shaders::COMMON_GLSL) + (water ? shaders::WATER_GLSL : ""));
     std::string v(vs);
     v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    ugl::Lattice::use(p);
+    return p;
 }
 
 vec2 V(float x, float y) { return vec2{x, y}; }
@@ -184,6 +186,7 @@ float extraLines(double t) {
 // =====================================================================================================
 
 bool GlacierUniverse::init(int width, int height) {
+    lattice_.make(shaders::COMMON_GLSL, "hash", nullptr); // (baked: the noises' hashes)
     progCave_ = compile(ugl::FULLSCREEN_VS, shaders::CAVE_FS, "glacier cave");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "glacier water", true);
     progCase_ = compile(ugl::FULLSCREEN_VS, shaders::CASE_FS, "glacier case");
@@ -254,6 +257,7 @@ void GlacierUniverse::resize(int width, int height) {
 }
 
 GlacierUniverse::~GlacierUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&caveT_, &sceneT_}) t->destroy();
     for (GLuint p : {progCave_, progComp_, progCase_, progCell_, progSprite_, progShape_, progPost_}) glDeleteProgram(p);
     for (GLuint v : {cellVao_, spriteVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
@@ -717,6 +721,7 @@ HudInk GlacierUniverse::hudInk(const HudText& h) {
 // =====================================================================================================
 
 void GlacierUniverse::render(const Frame& f, GLuint fbo) {
+    lattice_.bind();
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;

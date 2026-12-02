@@ -61,19 +61,23 @@ using ugl::setMat;
 
 GLuint compile(const char* vs, const char* fs, const char* name) {
     std::string f(fs);
-    f.insert(f.find('\n') + 1, shaders::COMMON_GLSL);
+    f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + shaders::COMMON_GLSL);
     std::string v(vs);
     v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    ugl::Lattice::use(p);
+    return p;
 }
 // A world shader: the light in both stages (and the creature's shape for its own).
 GLuint compileWorld(const char* vs, const char* fs, const char* name, bool whale) {
     const std::string pre = std::string(shaders::COMMON_GLSL) + shaders::LIGHT_GLSL + (whale ? shaders::WHALE_GLSL : "");
     std::string f(fs);
-    f.insert(f.find('\n') + 1, pre);
+    f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + pre);
     std::string v(vs);
     v.insert(v.find('\n') + 1, pre);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    ugl::Lattice::use(p);
+    return p;
 }
 
 vec2 V(float x, float y) { return vec2{x, y}; }
@@ -282,6 +286,7 @@ void lathe(const std::vector<ProfilePt>& prof, int segs, bool flat, float rock, 
 // =====================================================================================================
 
 bool SkyWhaleUniverse::init(int width, int height) {
+    lattice_.make(shaders::COMMON_GLSL, "hash", "hash3"); // (baked: the noises' hashes)
     progSky_ = compileWorld(ugl::FULLSCREEN_VS, shaders::SKY_FS, "skywhale sky", false);
     progWhale_ = compileWorld(shaders::WHALE_VS, shaders::WHALE_FS, "skywhale whale", true);
     progProp_ = compileWorld(shaders::PROP_VS, shaders::PROP_FS, "skywhale prop", false);
@@ -595,6 +600,7 @@ void SkyWhaleUniverse::resize(int width, int height) {
 }
 
 SkyWhaleUniverse::~SkyWhaleUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     if (skyDepthTex_) glDeleteTextures(1, &skyDepthTex_);
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
@@ -1619,6 +1625,7 @@ void SkyWhaleUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
+    lattice_.bind();
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     // REFALL_GPUTIME: the GPU time of a frame, printed every 240 frames
     static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;

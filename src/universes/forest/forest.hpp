@@ -28,6 +28,7 @@ public:
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
+    ugl::Lattice lattice_; // the noises' baked hashes
     struct Inst { float a[4], b[4], c[4], d[4]; };
     struct Inst2 { float a[4], b[4]; };
 

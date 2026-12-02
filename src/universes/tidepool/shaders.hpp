@@ -20,10 +20,18 @@ float sat(float x) { return clamp(x, 0.0, 1.0); }
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec2 hash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
 float hash1(float n) { return hash(vec2(n, n * 0.371 + 17.13)); }
+#ifdef LATTICE
+// (the world's noise: its lattice baked, a cell's four corners a texel)
+uniform highp sampler2D uLat4, uLat2;
+vec4 corners(vec2 i) { return texelFetch(uLat4, ivec2(i) & 255, 0); }
+#else
+vec4 corners(vec2 i) { return vec4(hash(i), hash(i + vec2(1, 0)), hash(i + vec2(0, 1)), hash(i + vec2(1, 1))); }
+#endif
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+    vec4 k = corners(i);
+    return mix(mix(k.x, k.y, u.x), mix(k.z, k.w, u.x), u.y);
 }
 float fbm(vec2 p) {
     float s = 0.0, a = 0.5;
@@ -73,7 +81,7 @@ vec3 voronoi(vec2 p, float jit, float t, out vec2 id) {
     for (int y = -1; y <= 1; y++)
         for (int x = -1; x <= 1; x++) {
             vec2 g = vec2(x, y);
-            vec2 h = hash2(i + g);
+            vec2 h = texelFetch(uLat2, ivec2(i + g) & 255, 0).rg;
             vec2 o = g + 0.5 + jit * 0.5 * sin(t * (0.6 + h) + 6.2831 * h) - f;
             float d = dot(o, o);
             if (d < d1) { d2 = d1; d1 = d; id = i + g; } else if (d < d2) d2 = d;
@@ -114,13 +122,15 @@ vec2 slabs(vec2 q, float px, float sc) {
     float fis = exp(-v.y / w) * on * min(1.0, 0.02 / w * 1.5 + 0.3);
     return vec2(-0.02 * fis + 0.015 * (hash(id) - 0.5), fis);
 }
-float poolH(vec2 q, float px) {
+float poolH(vec2 q, float px, out vec2 sl, out float shown) {
     vec2 w = q + 0.5 * vec2(fbm(q * 0.6 + 3.1), fbm(q * 0.6 - 1.7)) - 0.25;
     float basin = smoothstep(0.5, 2.3, length((w - vec2(0.15, 0.05)) * vec2(0.72, 1.15)));
     float ridges = 1.0 - abs(2.0 * fbm(w * 1.2 + 2.0) - 1.0);
     float h = basin * (0.42 + 0.42 * ridges + 0.18 * fbm(w * 3.5)) + 0.035 * fbm(w * 9.0) * (0.3 + basin);
-    h += slabs(q, px, 2.2).x * smoothstep(0.3, 0.7, basin);
-    return h;
+    shown = smoothstep(0.3, 0.7, basin);
+    sl = vec2(0.0);
+    if (shown > 0.0) sl = slabs(q, px, 2.2);
+    return h + sl.x * shown;
 }
 vec3 sandBed(vec2 q, float px, float t, float scale) {
     // fine sand with soft ripple marks, pebbles and gravel in the shallows
@@ -369,6 +379,7 @@ vec4 orb(vec2 q, vec2 c, float R, vec3 tint, float px) {
 // stage's start, 1/16 at its end): an opaque background `bg` and its things `obj` (premultiplied, over the
 // background), all of a fixed size in the world, so that zooming in makes every one of them grow and stream out
 // from the focus. `host`: where the next stage's things may be seen (the pool's water, the diatom's pores).
+float gNext = 0.0;            // 1 while the next stage is drawn (tiny at the focus, then crossfading in)
 struct World { vec3 bg; vec4 obj; float host; };
 
 // A scatter of things on a grid of cells `C` wide: the cell's id and the thing's center (in the stage's units).
@@ -384,20 +395,23 @@ struct World { vec3 bg; vec4 obj; float host; };
 // ---- 6. the rock pool at low tide
 World stagePool(vec2 q, float px) {
     World W;
+    if (gNext > 0.5 && uTau <= 0.0) { W.bg = vec3(0.0); W.obj = vec4(0.0); W.host = 1.0; return W; }    // (it has no things: its background alone, not seen yet)
     float t = gT;
     float level = 0.4 + 0.012 * uTide * uTideAmp + 0.04 * uWave.y * bump(uWave.x - 3.0, 2.2);
     float e = max(px * 1.5, 0.004);
-    float h = poolH(q, px);
-    vec2 g = vec2(poolH(q + vec2(e, 0.0), px) - h, poolH(q + vec2(0.0, e), px) - h) / e;
+    vec2 sl, slE;
+    float shown, shownE;
+    float h = poolH(q, px, sl, shown);
+    vec2 g = vec2(poolH(q + vec2(e, 0.0), px, slE, shownE) - h, poolH(q + vec2(0.0, e), px, slE, shownE) - h) / e;
     vec3 n = normalize(vec3(-g * 0.5, 1.0));
     vec3 L = normalize(vec3(-0.5, 0.6, 0.65));
     float dep = level - h;
     float aw = max(px * 1.5, 0.002) * (length(g) + 0.3);
-    vec3 col;
-    {
+    vec3 col = vec3(0.0);
+    if (dep < max(0.08, aw)) {    // (deeper, the water hides it)
         float dry = smoothstep(0.02, 0.3, -dep);
         float dif = sat(dot(n, L)) * 0.85 + 0.22;
-        vec2 sl = slabs(q, px, 2.2);
+        if (shown <= 0.0) sl = slabs(q, px, 2.2);
         vec3 rc = uRock * (0.7 + 0.45 * fbm(q * 5.0 + 4.0)) * (1.0 - 0.55 * sl.y);
         rc *= 0.9 + 0.2 * vnoise(q * 40.0) * lod(1.0 / 40.0, px);
         float lich = smoothstep(0.6, 0.78, fbm(q * 2.0 + 9.0)) * smoothstep(0.15, 0.4, -dep);
@@ -475,6 +489,7 @@ World stageFloor(vec2 q, float px) {
         vec2 d = rot(hash(id + 4.0) * 6.28 + 0.15 * sin(t * 0.5 + h2.x * 6.0) * uTideAmp) * (q - c);
         float R = 0.35 + 0.25 * h2.y;
         d /= R;
+        if (length(d * vec2(0.55, 1.6)) > 0.82 + px / R * 2.0) continue;
         float blade = length(d * vec2(0.55, 1.6)) - 0.8 + 0.15 * fbm(d * 3.0 + id);
         float a = fillA(blade, px / R * 2.0 + 0.02);
         if (a <= 0.0) continue;
@@ -484,6 +499,7 @@ World stageFloor(vec2 q, float px) {
     END_SCATTER
     // limpets and barnacles on the stones
     SCATTER(0.32, 21.0, 0.3)
+        if (dot(q - c, q - c) > 0.02) continue;    // (out of reach of the largest)
         vec2 sid2;
         vec3 sv2 = voronoi(c * 1.1 + 0.4 * vec2(fbm(c * 0.8), fbm(c * 0.8 + 5.0)), 0.8, 0.0, sid2);
         if (hash(sid2 + 3.0) < 0.55 || sv2.x > 0.36) continue;
@@ -492,8 +508,8 @@ World stageFloor(vec2 q, float px) {
     END_SCATTER
     // beadlet anemones, on stones and sand (none right at the focus: the water there is where we dive)
     SCATTER(0.9, 31.0, 0.35)
-        if (length(c) < 0.35 || fbm(c * 0.35 + 3.0) < 0.56) continue;    // in colonies, not a carpet
         float R = 0.16 + 0.12 * h2.y;
+        if (dot(q - c, q - c) > R * R * 1.5626 || length(c) < 0.35 || fbm(c * 0.35 + 3.0) < 0.56) continue;    // in colonies, not a carpet
         vec4 o = anemone(q, c, R, h2.x * 9.0 + id.x, px, t);
         acc = over(vec4(waterOver(o.rgb / max(o.a, 1e-3) * (0.8 + 0.5 * caus), 0.1) * o.a, o.a), acc);
     END_SCATTER
@@ -900,7 +916,6 @@ World stageStrings(vec2 q, float px) {
 const float REL = 0.28;
 vec2 up(vec2 q) { return rot(REL) * q * 0.0625; }       // a point of a stage in the stage before it
 vec2 down(vec2 q) { return rot(-REL) * q * 16.0; }      // ... in the stage after it
-float gNext = 0.0;            // 1 while the next stage is drawn (tiny at the focus, then crossfading in)
 float gWantBg = 1.0;          // 0 when that next stage's background is not seen yet (before its crossfade)
 float gTn = 0.0;              // the next stage's clock
 vec2 gWebO = vec2(0.0);       // the cosmic web's offset that puts one of its nodes at the focus
@@ -1150,7 +1165,8 @@ vec3 sunL() { vec2 s = normalize(rot(-REL) * SUN); return normalize(vec3(s * 0.8
 vec3 noised(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
-    float a = hash(i), b = hash(i + vec2(1, 0)), c = hash(i + vec2(0, 1)), d = hash(i + vec2(1, 1));
+    vec4 kk = corners(i);
+    float a = kk.x, b = kk.y, c = kk.z, d = kk.w;
     float k = a - b - c + d;
     return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * vec2(b - a + k * u.y, c - a + k * u.x));
 }
@@ -1402,24 +1418,7 @@ World stageShore(vec2 q, float px) {
     return W;
 }
 
-World stage(int s, vec2 q, float px) {
-    if (s == 0) return stageWeb(q, px);
-    if (s == 1) return stageGalaxy(q, px);
-    if (s == 2) return stageStar(q, px);
-    if (s == 3) return stagePlanet(q, px);
-    if (s == 4) return stageCoast(q, px);
-    if (s == 5) return stageShore(q, px);
-    if (s == 6) return stagePool(q, px);
-    if (s == 7) return stageFloor(q, px);
-    if (s == 8) return stagePlankton(q, px);
-    if (s == 9) return stageDiatom(q, px);
-    if (s == 10) return stageCell(q, px);
-    if (s == 11) return stageMolecules(q, px);
-    if (s == 12) return stageAtom(q, px);
-    if (s == 13) return stageFoam(q, px);
-    return stageStrings(q, px);
-}
-
+// STAGE_A and STAGE_B, the stage we are in and the next (a program per stage: worldProgram(), tidepool.cpp)
 void main() {
     vec2 b = uViewC + (vUv * 2.0 - 1.0) * uViewH;
     vec2 p = (b - uFocus) / uViewH.y;
@@ -1446,11 +1445,13 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
     gWebO = webNode() - webP(vec2(0.0));
     gT = uLayerT0;
     gTn = uLayerT1;
-    World A = stage(int(L0.x + 0.5), rot(L0.w) * p * L0.z, (uPxP + blurP) * L0.z);
+    World A = STAGE_A(rot(L0.w) * p * L0.z, (uPxP + blurP) * L0.z);
     gT = uLayerT1;
     gNext = 1.0;
     gWantBg = uTau > 0.0 ? 1.0 : 0.0;
-    World B = stage(int(L1.x + 0.5), rot(L1.w) * p * L1.z, (uPxP + blurP) * L1.z);
+    World B = World(vec3(0.0), vec4(0.0), 1.0);
+    // (the next stage only where it can be seen)
+    if (uTau > 0.0 || (A.host > 0.0 && L1.y > -4.0)) B = STAGE_B(rot(L1.w) * p * L1.z, (uPxP + blurP) * L1.z);
     float appear = smoothstep(-4.0, -3.3, L1.y);
     vec4 nb = B.obj * appear * mix(A.host, 1.0, uTau);
     vec3 a = over(nb, over(A.obj, vec4(A.bg, 1.0))).rgb;
@@ -1470,7 +1471,7 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
     frag = vec4(c, 1.0);
 }
 )";
-inline const char* WORLD_FS = WORLD_FS_SRC.c_str();
+inline const char* const STAGE_FN[15] = {"stageWeb", "stageGalaxy", "stageStar", "stagePlanet", "stageCoast", "stageShore", "stagePool", "stageFloor", "stagePlankton", "stageDiatom", "stageCell", "stageMolecules", "stageAtom", "stageFoam", "stageStrings"};
 
 // ------------------------------------------------------------------------------------------------ composite
 inline const char* COMP_FS = R"(#version 330 core

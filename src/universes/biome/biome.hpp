@@ -181,6 +181,7 @@ public:
     static const char* variantName(int i);
 
 private:
+    ugl::Lattice lattice_; // the noises' baked hashes
     biome::Ctx c_;
     std::unique_ptr<biome::World> worlds_[2];
     biome::World* w_ = nullptr;

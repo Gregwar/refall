@@ -46,6 +46,7 @@ public:
     struct Pose { vec3 c, fx, fy, fz; float L, bend; vec3 wo; }; // wo: the wandering's offset (meters)
 
 private:
+    ugl::Lattice lattice_; // the noises' baked hashes
     // ---- The growth: G = ln(the creature's length in meters), from a 30 cm koi to a million kilometers.
     float growthOf(float lines) const;
     float lines_ = 0, linesShown_ = -1, here_ = 0; // paceLines(): 50 at scene completion

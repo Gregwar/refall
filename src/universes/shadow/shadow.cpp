@@ -171,7 +171,9 @@ void ShadowUniverse::resize(int width, int height) {
     sceneT_.destroy();
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     const float pxPerUnit = height_ / (2.f * hh);
-    static const float ss = std::getenv("REFALL_SHADOW_SS") ? (float)std::atof(std::getenv("REFALL_SHADOW_SS")) : 1.5f;
+    static const float forced = std::getenv("REFALL_SHADOW_SS") ? (float)std::atof(std::getenv("REFALL_SHADOW_SS")) : 0.f;
+    // (supersampled: ray marched, it has no other anti-aliasing; a little less on an integrated GPU)
+    const float ss = forced > 0.f ? forced : gfx::effectsLow() ? 1.2f : 1.5f;
     const int mw = std::max(8, (int)std::lround((modelRect_[2] - modelRect_[0]) * pxPerUnit * ss));
     const int mh = std::max(8, (int)std::lround((modelRect_[3] - modelRect_[1]) * pxPerUnit * ss));
     modelT_.destroy();
@@ -837,6 +839,9 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     set2f(progModel_, "uTan", tan_.x, tan_.y);
     set3f(progModel_, "uLensPos", lensPos_);
     set3f(progModel_, "uLensDir", lensDir_);
+    const vec3 lensS = normalize(cross(lensDir_, vec3(0.f, 1.f, 0.f)));
+    set3f(progModel_, "uLensS", lensS);
+    set3f(progModel_, "uLensU", cross(lensS, lensDir_));
     set3f(progModel_, "uLight1", light1);
     set3f(progModel_, "uLight2", light2 * 1.6f);
     set3f(progModel_, "uL2Pos", vec3(22.f, 8.f, 18.f));

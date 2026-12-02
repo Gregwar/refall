@@ -63,12 +63,14 @@ using Palette = RuinsUniverse::Palette;
 GLuint compile(const char* vs, const char* fs, const char* name, bool scene = false) {
     const std::string common = std::string(shaders::COMMON_GLSL) + (scene ? shaders::SCENE_GLSL : "");
     std::string f(fs);
-    f.insert(f.find('\n') + 1, common);
+    f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + common);
     // (the shared code's derivatives, for its fragment shaders, mean nothing in a vertex shader, and GLSL ES refuses
     // them there: a WebGL vertex shader with fwidth doesn't compile, and the whole universe went black)
     std::string v(vs);
     v.insert(v.find('\n') + 1, "#define fwidth(x) ((x) * 0.0)\n" + common);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    ugl::Lattice::use(p);
+    return p;
 }
 constexpr float NEAR = 0.4f, FAR = 900.f;
 
@@ -169,6 +171,7 @@ int extraLines(double t) {
 // =====================================================================================================
 
 bool RuinsUniverse::init(int width, int height) {
+    lattice_.make(shaders::COMMON_GLSL, "hash", nullptr); // (baked: the noises' hashes)
     progMesh_ = compile(shaders::MESH_VS, shaders::MESH_FS, "ruins mesh", true);
     progShadow_ = compile(shaders::MESH_VS, shaders::SHADOW_FS, "ruins shadow", true);
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "ruins sky", true);
@@ -495,6 +498,7 @@ void RuinsUniverse::dustAt(const vec3& w, int n) {
 }
 
 RuinsUniverse::~RuinsUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&worldT_, &sceneT_, &lowT_, &halfT_, &frostA_, &frostB_}) t->destroy();
     for (GLuint p : {progMesh_, progShadow_, progSky_, progFol_, progComp_, progSprite_, progVeil_, progBlur_, progCell_, progShape_, progPost_,
                      progBush_, progBushShadow_})
@@ -881,6 +885,7 @@ void RuinsUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void RuinsUniverse::render(const Frame& f, GLuint fbo) {
+    lattice_.bind();
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;

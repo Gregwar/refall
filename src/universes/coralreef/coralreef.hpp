@@ -30,8 +30,9 @@ struct Mesh {
 // The coral forms (each a few templates), the fish species, the manta.
 enum Kind { K_BRAIN, K_STAG, K_TABLE, K_FAN, K_SPONGE, K_ANEMONE, K_SOFT, K_COUNT };
 constexpr int TEMPLATES = 3;              // templates per kind
-Mesh buildCoral(int kind, int variant);   // unit size (about 1 m tall or wide), its base at the origin
-Mesh buildRock(int variant);              // a boulder, unit wide
+constexpr int LODS = 4;                  // levels of detail (each about a quarter of the last one's triangles)
+Mesh buildCoral(int kind, int variant, int lod);   // unit size (about 1 m tall or wide), its base at the origin
+Mesh buildRock(int variant, int lod);              // a boulder, unit wide
 // The tower (the growth's later stages, as towerProfile in shaders.hpp).
 constexpr float TOWER_CX = 3.f, TOWER_CZ = -6.f, TOP_R = 46.f, TOWER_SLOPE = 2.6f, TOWER_MAX = 430.f;
 inline float towerE(float a) {
@@ -218,12 +219,12 @@ private:
 
     // ---- GL.
     struct MeshGL { GLuint vao = 0, vbo = 0, ibo = 0, inst = 0; GLsizei count = 0; };
-    MeshGL coral_[reef::K_COUNT][reef::TEMPLATES];
-    MeshGL rockM_[reef::TEMPLATES];
+    MeshGL coral_[reef::K_COUNT][reef::TEMPLATES][reef::LODS];
+    MeshGL rockM_[reef::TEMPLATES][reef::LODS];
     MeshGL fishM_[reef::F_COUNT];
     MeshGL manta_;
     void upload(MeshGL& m, const reef::Mesh& mesh, int instFloats);
-    GLuint progWater_ = 0, progGround_ = 0, progCoral_ = 0, progFish_ = 0, progGlow_ = 0, progComp_ = 0,
+    GLuint progWater_ = 0, progCaustic_ = 0, progGround_ = 0, progCoral_ = 0, progFish_ = 0, progGlow_ = 0, progComp_ = 0,
            progVeil_ = 0, progCell_ = 0, progSprite_ = 0, progShape_ = 0, progPost_ = 0;
     GLuint quadVbo_ = 0, groundVao_ = 0, groundVbo_ = 0, groundIbo_ = 0, glowVao_ = 0, glowVbo_ = 0,
            cellVao_ = 0, cellVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
@@ -231,6 +232,8 @@ private:
     // the world multisampled (4x) at the full resolution (up to 1440 lines), resolved into worldT_ (alpha: the
     // distance); lowH_: the lines of the reduced resolution it had, the sizes in pixels kept from it
     ugl::Target worldT_, sceneT_;
+    GLuint noiseTex_ = 0; // the shaders' noise lattice (ugl::bakeNoise)
+    ugl::Target caustT_; // the caustics' animated tile
     ugl::MsTarget msT_;
     int lowH_ = 720;
     mat4 vp_;

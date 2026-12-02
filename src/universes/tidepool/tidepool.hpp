@@ -81,7 +81,11 @@ private:
     void drawHud(const std::vector<HudRect>& panels);
 
     // ---- GL.
-    GLuint progWorld_ = 0, progComp_ = 0, progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0;
+    GLuint progWorlds_[15] = {}; // per stage (worldProgram())
+    GLuint lat4_ = 0, lat2_ = 0;  // the noise's lattice
+    float buildT_ = 0.f;
+    GLuint worldProgram(int stage, bool check = true);
+    GLuint progComp_ = 0, progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     ugl::Target worldT_, sceneT_;
     mat4 vp_;

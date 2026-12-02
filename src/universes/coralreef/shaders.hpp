@@ -13,11 +13,18 @@ float sq(float x) { return x * x; }
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 19.19)); }
+// (its lattice in a texture, uNoiseTex: ugl::bakeNoise; worked out up close, where the texture's filter would show)
+uniform sampler2D uNoiseTex;
+uniform float uNoiseExact;
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
+    if (uNoiseExact < 0.5) return textureLod(uNoiseTex, (i + f + 0.5) / 256.0, 0.0).r;
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
+// the noise lattice's values at whole points (random numbers, cheaper than hashes)
+float lattice(vec2 i) { return texelFetch(uNoiseTex, ivec2(i) & 255, 0).r; }
+vec2 lattice2(vec2 i) { return vec2(lattice(i), lattice(i + vec2(19.0, 57.0))); }
 float fbm(vec2 p) {
     float s = 0.0, a = 0.5;
     for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 1.7; a *= 0.5; }
@@ -120,12 +127,16 @@ float causticCells(vec2 p, float t) {
         }
     return sqrt(d2) - sqrt(d1);
 }
+// (the two layers of caustic(), each at its own pace, worked out once a frame into a tile of CAUST_N cells that repeats:
+// CAUSTIC_FS)
+uniform sampler2D uCaustTex;
+const float CAUST_N = 32.0;
 float caustic(vec3 wp) {
     // the light enters at the surface, straight up the sun's way
     vec2 q = wp.xz + uSunDir.xz / max(uSunDir.y, 0.25) * (SURF0 - wp.y);
     q *= 0.55;
     q += 0.35 * vec2(vnoise(q * 0.6 + uCaustPhase * 0.13), vnoise(q * 0.6 + 7.3 - uCaustPhase * 0.11));
-    float e = causticCells(q, uCaustPhase) * 0.65 + causticCells(q * 1.73 + 3.1, uCaustPhase * 1.2) * 0.35;
+    float e = textureLod(uCaustTex, q / CAUST_N, 0.0).r * 0.65 + textureLod(uCaustTex, (q * 1.73 + 3.1) / CAUST_N, 0.0).g * 0.35;
     float c = smoothstep(0.16, 0.0, e);
     return c * c * uCaustK * exp(-max(SURF0 - wp.y, 0.0) * 0.05);
 }
@@ -162,7 +173,40 @@ vec3 rimLight(vec3 n, vec3 wp) {
 }
 )";
 
+// ---------------------------------------------------------------- the caustics' tile (see caustic())
+inline const char* CAUSTIC_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform float uPhase;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 19.19)); }
+void main() {
+    vec2 p = vUv * 32.0, i = floor(p), f = fract(p);
+    vec2 d1 = vec2(8.0), d2 = vec2(8.0);
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(x, y);
+            vec2 h = hash2(mod(i + g, 32.0)), w = 0.6 + 0.5 * h.yx;
+            vec2 ra = g + 0.5 + 0.38 * sin(uPhase * w + 6.2831 * h) - f;
+            vec2 rb = g + 0.5 + 0.38 * sin(uPhase * 1.2 * w + 6.2831 * h) - f;
+            vec2 d = vec2(dot(ra, ra), dot(rb, rb));
+            d2 = min(d2, max(d1, d));
+            d1 = min(d1, d);
+        }
+    frag = vec4(sqrt(d2) - sqrt(d1), 0.0, 1.0);
+}
+)";
+
 // ---------------------------------------------------------------- the water and its surface
+// (behind everything: drawn last of the opaque world, only where nothing stands)
+inline const char* WATER_VS = R"(#version 330 core
+out vec2 vUv;
+void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    vUv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 1.0, 1.0);
+}
+)";
 inline const char* WATER_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
@@ -210,10 +254,10 @@ void main() {
     vec2 xz = uGrid.xy + vec2(cos(aRA.y), sin(aRA.y)) * r;
     float rk, dummy;
     float h = groundH(xz, rk);
-    float e = max(r * 0.03, 0.0008);
-    float hx = groundH(xz + vec2(e, 0.0), dummy) - groundH(xz - vec2(e, 0.0), dummy);
-    float hz = groundH(xz + vec2(0.0, e), dummy) - groundH(xz - vec2(0.0, e), dummy);
-    vN = normalize(vec3(-hx, 2.0 * e, -hz));
+    float e = max(r * 0.015, 0.0004);
+    float hx = groundH(xz + vec2(e, 0.0), dummy) - h;
+    float hz = groundH(xz + vec2(0.0, e), dummy) - h;
+    vN = normalize(vec3(-hx, e, -hz));
     vWorld = vec3(xz.x, h, xz.y);
     vRock = rk;
     vR = length(xz);
@@ -300,6 +344,9 @@ void main() {
                 float wsum = 0.0;
                 for (int k = 0; k < 3; k++) {
                     float fk = float(k);
+                    // how many of this size here: the fine everywhere, the medium in drifts, the coarse on the crests
+                    float here = k == 0 ? 0.9 : k == 1 ? smoothstep(0.3, 0.8, patchN) : smoothstep(0.45, 0.95, crest * patchN + 0.2 * drift);
+                    if (here <= 0.0) continue;
                     float scale = k == 0 ? 3600.0 : k == 1 ? 1700.0 : 700.0;
                     // (each layer turned and offset its own way, so no grid lines up)
                     float an = 0.7 + 1.9 * fk;
@@ -309,16 +356,14 @@ void main() {
                     for (int y = -1; y <= 1; y++)
                         for (int x = -1; x <= 1; x++) {
                             vec2 g = vec2(x, y);
-                            vec2 rr = g + hash2(gi + g + fk * 11.0) - gf;
-                            float dd = dot(rr, rr) / sq(0.45 + 0.8 * hash(gi + g + 5.3 + fk));
+                            vec2 rr = g + lattice2(gi + g + fk * 11.0) - gf;
+                            float dd = dot(rr, rr) / sq(0.45 + 0.8 * lattice(gi + g + 5.0 + fk));
                             if (dd < d1) { d1 = dd; best = gi + g; }
                         }
-                    // how many of this size here: the fine everywhere, the medium in drifts, the coarse on the crests
-                    float here = k == 0 ? 0.9 : k == 1 ? smoothstep(0.3, 0.8, patchN) : smoothstep(0.45, 0.95, crest * patchN + 0.2 * drift);
-                    float on = step(1.0 - here, hash(best + 2.9 + fk));
+                    float on = step(1.0 - here, lattice(best + 71.0 + fk));
                     float gm = smoothstep(0.7, 0.2, sqrt(d1)) * on;
-                    vec3 gc = mix(uSandC, uSand2C, hash(best + fk)) * (0.82 + 0.36 * hash(best + 3.1));
-                    gc = mix(gc, vec3(1.0, 0.86, 0.82), step(0.96, hash(best + 7.0)) * 0.55 * float(k == 2));   // shell bits
+                    vec3 gc = mix(uSandC, uSand2C, lattice(best + 33.0 + fk)) * (0.82 + 0.36 * lattice(best + 103.0));
+                    gc = mix(gc, vec3(1.0, 0.86, 0.82), step(0.96, lattice(best + 151.0)) * 0.55 * float(k == 2));   // shell bits
                     acc += gc * gm;
                     wsum += gm;
                 }
@@ -541,7 +586,7 @@ void main() {
     if (kind == 3) n = dot(n, uSunDir) < 0.0 ? normalize(n - 2.0 * dot(n, uSunDir) * uSunDir * 0.7) : n; // (light comes through a fan)
     vec3 col = alb * toonLight(n, ao);
     float lit = toonBand(dot(n, uSunDir));
-    col += uCausticC * caustic(vWorld) * alb * 1.6 * smoothstep(-0.2, 0.6, n.y) * (0.4 + 0.6 * lit);
+    if (n.y > -0.2) col += uCausticC * caustic(vWorld) * alb * 1.6 * smoothstep(-0.2, 0.6, n.y) * (0.4 + 0.6 * lit);
     col += rimLight(n, vWorld) * mix(vec3(1.0), alb, 0.5);
     // fluorescence (a night variant), and a touch of glow in every one
     col += B * glow * (uGlowK * vD.w);
@@ -680,7 +725,7 @@ void main() {
     }
     float ao = part > 0.5 ? 0.85 : 1.0;
     vec3 col = alb * toonLight(n, ao);
-    col += uCausticC * caustic(vWorld) * alb * 0.8 * smoothstep(-0.3, 0.7, n.y);
+    if (n.y > -0.3) col += uCausticC * caustic(vWorld) * alb * 0.8 * smoothstep(-0.3, 0.7, n.y);
     col += rimLight(n, vWorld) * 0.8;
     col += alb * uFishGlow * 0.25;
     col = waterFog(col, vWorld);

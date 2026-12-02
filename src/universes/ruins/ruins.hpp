@@ -36,6 +36,7 @@ public:
     };
 
 private:
+    ugl::Lattice lattice_; // the noises' baked hashes
     // ---- The camera drifting among the ruins (world units, y up).
     vec3 eye_{0, 3, 14}, fwd_{0, 0, -1}, right_{1, 0, 0}, up_{0, 1, 0};
     float tanH_ = 0.45f, aspect_ = 16.f / 9.f, camPhase_ = 0.f, side_ = 1.f;

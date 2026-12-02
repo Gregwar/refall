@@ -175,17 +175,20 @@ bool inHud(float x, float y) {
 // =====================================================================================================
 
 bool ForestUniverse::init(int width, int height) {
+    lattice_.make(shaders::COMMON, "hash12", nullptr); // (baked: the noises' hashes)
     using shaders::withCommon;
-    progBg_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::BG_FS).c_str(), "forest key block");
+    const std::string lat = "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL);
+    progBg_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::BG_FS, lat).c_str(), "forest key block");
     progHalo_ = ugl::program(shaders::HALO_VS, shaders::HALO_FS, "forest light");
-    progPlant_ = ugl::program(shaders::PLANT_VS, withCommon(shaders::PLANT_FS).c_str(), "forest life");
-    progMote_ = ugl::program(shaders::HALO_VS, withCommon(shaders::MOTE_FS).c_str(), "forest motes");
-    progPiece_ = ugl::program(shaders::PIECE_VS, withCommon(shaders::PIECE_FS).c_str(), "forest blocks");
-    progDown_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::DOWN_FS).c_str(), "forest fluorescence");
+    progPlant_ = ugl::program(shaders::PLANT_VS, withCommon(shaders::PLANT_FS, lat).c_str(), "forest life");
+    progMote_ = ugl::program(shaders::HALO_VS, withCommon(shaders::MOTE_FS, lat).c_str(), "forest motes");
+    progPiece_ = ugl::program(shaders::PIECE_VS, withCommon(shaders::PIECE_FS, lat).c_str(), "forest blocks");
+    progDown_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::DOWN_FS, lat).c_str(), "forest fluorescence");
     progBlur_ = ugl::program(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "forest blur");
-    progFinal_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::FINAL_FS).c_str(), "forest print");
+    progFinal_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::FINAL_FS, lat).c_str(), "forest print");
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "forest shape");
-    progNeon_ = ugl::program(withCommon(shaders::NEON_VS).c_str(), withCommon(shaders::NEON_FS).c_str(), "forest neon");
+    progNeon_ = ugl::program(withCommon(shaders::NEON_VS).c_str(), withCommon(shaders::NEON_FS, lat).c_str(), "forest neon");
+    for (GLuint p : {progBg_, progPlant_, progMote_, progPiece_, progDown_, progFinal_, progNeon_}) ugl::Lattice::use(p);
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
@@ -253,6 +256,7 @@ void ForestUniverse::resize(int width, int height) {
 }
 
 ForestUniverse::~ForestUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&plateT_, &lightT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     glDeleteVertexArrays(3, neonVao_);
     glDeleteBuffers(3, neonVbo_);
@@ -1079,6 +1083,7 @@ void ForestUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void ForestUniverse::render(const Frame& f, GLuint fbo) {
+    lattice_.bind();
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);

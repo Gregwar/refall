@@ -145,6 +145,7 @@ std::vector<double> g_wlevels; // a scalable world's shares of the resolution, t
 bool g_scalable = false;       // the current scene's world scalable: its steps g_wlevels
 double g_world = 1.0;
 int g_level = 0, g_scene = -1000000, g_frames = 0, g_slow = 0;
+int g_lateRun = 0;             // half seconds of late frames in a row
 double g_last = 0, g_changed = -1e9, g_calm = 0, g_up = -1e9, g_window = 0;
 // what a frame costs, all told: sampled twice a second while a step up is possible (the frame's time from the browser
 // handing it over to its drawing finished, glFinish waiting for the GPU), the most of the half second's samples (ms)
@@ -173,7 +174,7 @@ void applyLevel(int level, double now) {
     level = std::clamp(level, 0, steps() - 1);
     g_level = level;
     g_changed = now;
-    g_frames = g_slow = 0;
+    g_frames = g_slow = g_lateRun = 0;
     g_window = now;
     const int nw = (int)g_wlevels.size();
     const double want = !g_scalable ? g_levels[level] : level < nw ? g_levels[0] : g_levels[level - nw + 1];
@@ -298,8 +299,11 @@ void adaptResolution(int scene, bool scalable, int song) {
     // browser's or the screen's own misses (its compositor, another window, the system), which no resolution of ours
     // would bring back
     const bool notOurs = g_timer && busy >= 0 && busy < 12.0;
+    g_lateRun = late > 0.15 && !notOurs ? g_lateRun + 1 : 0;
     if (late > 0.15 && notOurs) {
         g_calm = now;
+    } else if (late > 0.15 && late <= 0.5 && g_lateRun < 2 && now - g_up >= 5.0) {
+        g_calm = now; // (a short burst, a drop's flash or a compile: a step down only if it lasts a second)
     } else if (late > 0.15) { // (a song's load, a frame or two, stays under)
         if (now - g_up < 5.0) { // the step up just tried was too much: the next ones after a longer calm (no back and forth)
             sr.wait = std::min(sr.wait * 2.0, 240.0);
@@ -314,8 +318,10 @@ void adaptResolution(int scene, bool scalable, int song) {
         // a step up: soon (after 1.5 s of calm) when the frame's cost leaves room for its pixels (x1.38) within 11 ms
         // (without a measure: tried after the scene's calm wait)
         // (once such a step up failed in this scene, only after its calm wait, growing with each failure)
+        // (after that wait, tried whatever the measure: an integrated GPU clocks itself down to the load, so a frame
+        // reads some 10 ms however much room it has, and a step once lost would never come back)
         const bool fits = cost < 0 || cost / (0.85 * 0.85) < 11.0, roomy = sr.measured && cost >= 0 && fits;
-        if ((roomy && now - g_calm > 1.5) || (fits && now - g_calm > sr.wait)) {
+        if ((roomy && now - g_calm > 1.5) || now - g_calm > sr.wait) {
             g_up = g_calm = now;
             applyLevel(g_level - 1, now);
         }

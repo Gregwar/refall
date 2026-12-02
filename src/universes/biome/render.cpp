@@ -194,6 +194,7 @@ void Ctx::drawLens(const Lens& l) {
 // =====================================================================================================
 
 bool BiomeUniverse::init(int width, int height) {
+    lattice_.make(shaders::COMMON_GLSL, "hash12"); // (baked: the noises' hashes)
     progRain_ = compile(ugl::FULLSCREEN_VS, shaders::RAIN_FS, "biome rain", {});
     progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "biome pane", {});
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "biome shape", {});
@@ -284,6 +285,7 @@ void BiomeUniverse::resize(int width, int height) {
 }
 
 BiomeUniverse::~BiomeUniverse() {
+    lattice_.destroy();
     for (auto& w : worlds_) w.reset();
     c_.sceneT.destroy();
     c_.bgT.destroy();
@@ -545,6 +547,7 @@ void BiomeUniverse::drawPane() {
 }
 
 void BiomeUniverse::render(const Frame& f, GLuint fbo) {
+    lattice_.bind();
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const float dt = f.dt;
