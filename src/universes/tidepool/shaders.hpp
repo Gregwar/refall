@@ -92,6 +92,24 @@ vec3 voronoi(vec2 p, float jit, float t, out vec2 id) {
     d1 = sqrt(d1); d2 = sqrt(d2);
     return vec3(d1, d2 - d1, 0.0);
 }
+// The same, with the gradient of its edge distance (F2 - F1) along p: the two nearest centres' directions
+vec3 voronoiG(vec2 p, float jit, float t, out vec2 id, out vec2 grad) {
+    vec2 i = floor(p), f = fract(p);
+    float d1 = 8.0, d2 = 8.0;
+    vec2 o1 = vec2(0.0), o2 = vec2(0.0);
+    id = i;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(x, y);
+            vec2 h = hash2(i + g);
+            vec2 o = g + 0.5 + jit * 0.5 * sin(t * (0.6 + h) + 6.2831 * h) - f;
+            float d = dot(o, o);
+            if (d < d1) { d2 = d1; o2 = o1; d1 = d; o1 = o; id = i + g; } else if (d < d2) { d2 = d; o2 = o; }
+        }
+    d1 = sqrt(d1); d2 = sqrt(d2);
+    grad = o1 / max(d1, 1e-5) - o2 / max(d2, 1e-5);
+    return vec3(d1, d2 - d1, 0.0);
+}
 // Water caustics: two warped Voronoi nets, bright along the cells' edges (a pattern of period ~1 at scale 1)
 float caustic(vec2 p, float t, float px) {
     vec2 id;
@@ -116,6 +134,16 @@ vec3 waterOver(vec3 bed, float d) {
     return bed * T + uWater * (1.0 - T);
 }
 // slabs of rock split by fissures: (height offset, fissure darkness)
+// (the same, with the gradient of its height x along q: the fissure's, its smooth warp left out)
+vec2 slabsG(vec2 q, float px, float sc, out vec2 gx) {
+    vec2 id, gv;
+    vec3 v = voronoiG(q * sc + 0.3 * vec2(fbm(q * 1.7), fbm(q * 1.7 + 4.0)), 0.7, 0.0, id, gv);
+    float w = max(0.018, px * sc * 1.2);
+    float on = smoothstep(0.45, 0.6, fbm(q * 3.1 + 11.0));
+    float fis = exp(-v.y / w) * on * min(1.0, 0.02 / w * 1.5 + 0.3);
+    gx = -0.02 * fis * (-1.0 / w) * gv * sc;
+    return vec2(-0.02 * fis + 0.015 * (hash(id) - 0.5), fis);
+}
 vec2 slabs(vec2 q, float px, float sc) {
     vec2 id;
     vec3 v = voronoi(q * sc + 0.3 * vec2(fbm(q * 1.7), fbm(q * 1.7 + 4.0)), 0.7, 0.0, id);
@@ -125,13 +153,18 @@ vec2 slabs(vec2 q, float px, float sc) {
     float fis = exp(-v.y / w) * on * min(1.0, 0.02 / w * 1.5 + 0.3);
     return vec2(-0.02 * fis + 0.015 * (hash(id) - 0.5), fis);
 }
-float poolH(vec2 q, float px) {
+// the rock's smooth relief, and (slabK) how much of the slabs' fissures it takes
+float poolHSmooth(vec2 q, out float slabK) {
     vec2 w = q + 0.5 * vec2(fbm(q * 0.6 + 3.1), fbm(q * 0.6 - 1.7)) - 0.25;
     float basin = smoothstep(0.5, 2.3, length((w - vec2(0.15, 0.05)) * vec2(0.72, 1.15)));
     float ridges = 1.0 - abs(2.0 * fbm(w * 1.2 + 2.0) - 1.0);
-    float h = basin * (0.42 + 0.42 * ridges + 0.18 * fbm(w * 3.5)) + 0.035 * fbm(w * 9.0) * (0.3 + basin);
-    h += slabs(q, px, 2.2).x * smoothstep(0.3, 0.7, basin);
-    return h;
+    slabK = smoothstep(0.3, 0.7, basin);
+    return basin * (0.42 + 0.42 * ridges + 0.18 * fbm(w * 3.5)) + 0.035 * fbm(w * 9.0) * (0.3 + basin);
+}
+float poolH(vec2 q, float px) {
+    float k;
+    float h = poolHSmooth(q, k);
+    return h + slabs(q, px, 2.2).x * k;
 }
 vec3 sandBed(vec2 q, float px, float t, float scale) {
     // fine sand with soft ripple marks, pebbles and gravel in the shallows
@@ -398,16 +431,24 @@ World stagePool(vec2 q, float px) {
     float t = gT;
     float level = 0.4 + 0.012 * uTide * uTideAmp + 0.04 * uWave.y * bump(uWave.x - 3.0, 2.2);
     float e = max(px * 1.5, 0.004);
-    float h = poolH(q, px);
-    vec2 g;
+    float h;
+    vec2 g, sl;
     if (gTop > 0.5) {
-        // the slope from the pixels around (the height's change across them, through how q changes across them):
-        // two heights fewer to work out, each a dozen noises
+        // the smooth relief's slope from the pixels around (its change across them, through how q changes across
+        // them), the fissures' worked out from their own net (sharp: across pixels they would step): two heights
+        // fewer to work out, each a dozen noises
+        float k;
+        float hs = poolHSmooth(q, k);
+        vec2 gs;
+        sl = slabsG(q, px, 2.2, gs);
+        h = hs + sl.x * k;
         mat2 J = mat2(dFdx(q), dFdy(q));
         float det = determinant(J);
-        g = abs(det) > 1e-12 ? inverse(transpose(J)) * vec2(dFdx(h), dFdy(h)) : vec2(0.0);
+        g = (abs(det) > 1e-12 ? inverse(transpose(J)) * vec2(dFdx(hs), dFdy(hs)) : vec2(0.0)) + gs * k;
     } else {
+        h = poolH(q, px);
         g = vec2(poolH(q + vec2(e, 0.0), px) - h, poolH(q + vec2(0.0, e), px) - h) / e;
+        sl = slabs(q, px, 2.2);
     }
     vec3 n = normalize(vec3(-g * 0.5, 1.0));
     vec3 L = normalize(vec3(-0.5, 0.6, 0.65));
@@ -418,7 +459,6 @@ World stagePool(vec2 q, float px) {
     if (dep < max(aw, 0.08)) {
         float dry = smoothstep(0.02, 0.3, -dep);
         float dif = sat(dot(n, L)) * 0.85 + 0.22;
-        vec2 sl = slabs(q, px, 2.2);
         vec3 rc = uRock * (0.7 + 0.45 * fbm(q * 5.0 + 4.0)) * (1.0 - 0.55 * sl.y);
         rc *= 0.9 + 0.2 * vnoise(q * 40.0) * lod(1.0 / 40.0, px);
         float lich = smoothstep(0.6, 0.78, fbm(q * 2.0 + 9.0)) * smoothstep(0.15, 0.4, -dep);
