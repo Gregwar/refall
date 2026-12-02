@@ -120,6 +120,10 @@ if (PHP_SAPI === 'cli-server') {
 <script>
   const cover = document.getElementById("cover"), status = document.getElementById("status");
   const canvas = document.getElementById("canvas");
+  // where the device has several GPUs, the browser is asked for the fast one (a hint: it has the last word). GLFW's port
+  // has no setting for it, so it is added to what the game asks of its context
+  canvas.getContext = (type, attrs) =>
+    HTMLCanvasElement.prototype.getContext.call(canvas, type, { ...attrs, powerPreference: "high-performance" });
   let ready = false, started = false;
   // the browser lets a page play sound only after a click or a key: the game starts on one
   function start() {
