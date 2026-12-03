@@ -94,6 +94,10 @@ void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget&
 bool fsrOn();
 GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H);
 void fsrSharpen(GLuint upscaled, GLuint depth = 0);
+// A world's texture (w x h) for a universe's own composite at the full resolution (W x H): FSR 1's upscale and sharpening
+// into a texture of the full resolution (its alpha kept), or the texture itself where it is already whole or FSR is off.
+// The caller's framebuffer, viewport, program, blending, depth test and textures 0, 1 are given back.
+GLuint fsrWorld(GLuint tex, int w, int h, int W, int H);
 
 
 // Reduced resolution under full resolution: draws a low-resolution layer (uColor, filtered) with its depth (uDepth,

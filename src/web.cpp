@@ -174,14 +174,15 @@ void resetCost() {
     g_busyN = 0;
 }
 
-// The current scene's steps: the page's resolution; a scalable world's share first, then (at its least, frames still
-// late) the page's resolution too, as a last resort
-// (and before all a world drawn apart over 2 frames: at 30 its frames a second at the least, never over 3, its things
-// moving there trailing behind themselves)
+// The current scene's steps: a scalable world's share of the resolution first (FSR 1 upscaling it, at 60 frames a
+// second still), then that world drawn apart over 2 frames (at 30 its frames a second at the least, never over 3: its
+// things moving there trailed behind themselves), then the page's resolution too, as a last resort
 bool g_splittable = false;
 int g_split = 1;
 int splits() { return g_splittable ? 1 : 0; }
-int steps() { return splits() + (g_scalable ? (int)(g_wlevels.size() + g_levels.size()) - 1 : (int)g_levels.size()); }
+int worldSteps() { return g_scalable ? (int)g_wlevels.size() : 1; } // (the first: whole)
+int steps() { return worldSteps() + splits() + (int)g_levels.size() - 1; }
+bool splitStep(int level) { return level >= worldSteps() && level < worldSteps() + splits(); }
 
 void applyLevel(int level, double now) {
     level = std::clamp(level, 0, steps() - 1);
@@ -189,10 +190,10 @@ void applyLevel(int level, double now) {
     g_changed = now;
     g_frames = g_slow = g_lateRun = 0;
     g_window = now;
-    g_split = 1 + std::min(level, splits());
-    level = std::max(0, level - splits());
-    const int nw = (int)g_wlevels.size();
-    const double want = !g_scalable ? g_levels[level] : level < nw ? g_levels[0] : g_levels[level - nw + 1];
+    const int nw = worldSteps();
+    g_split = level >= nw ? 1 + splits() : 1;
+    const int page = std::max(0, level - nw - splits() + 1);
+    const double want = g_levels[std::min(page, (int)g_levels.size() - 1)];
     if (want != g_page) { g_page = want; refall_set_scale(want); }
     g_world = !g_scalable ? 1.0 : g_wlevels[std::min(level, nw - 1)];
     if (g_scalable) std::printf("[web] world 1/%d x%.2f, resolution x%.2f (step %d of %d)\n", g_split, g_world, want, g_level + 1, steps());
@@ -338,7 +339,7 @@ void adaptResolution(int scene, bool scalable, bool splittable, int song) {
         // (once such a step up failed in this scene, only after its calm wait, growing with each failure)
         // (after that wait, tried whatever the measure: an integrated GPU clocks itself down to the load, so a frame
         // reads some 10 ms however much room it has, and a step once lost would never come back)
-        const bool more = g_level <= splits() ? (g_level + 1.0) / g_level : 1.0 / (0.85 * 0.85);
+        const double more = splitStep(g_level) ? 2.0 : 1.0 / (0.85 * 0.85);
         const bool fits = cost < 0 || cost * more < 11.0, roomy = sr.measured && cost >= 0 && fits;
         if ((roomy && now - g_calm > 1.5) || now - g_calm > sr.wait) {
             g_up = g_calm = now;

@@ -1590,10 +1590,12 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     split_.end({&resolveT_, &bloomA_, &bloomC_}, &vp3_, &eye_);
 
     // =========================================================== the scene (full resolution)
+    // (the world at its share of the resolution: FSR 1's upscale before the composite, the bricks after it untouched)
+    const GLuint worldTex = ugl::fsrWorld(split_.tex(resolveT_), resolveT_.w, resolveT_.h, sceneT_.w, sceneT_.h);
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, split_.tex(resolveT_));
+    glBindTexture(GL_TEXTURE_2D, worldTex);
     set1i(progComp_, "uScene", 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, split_.tex(bloomA_));

@@ -2094,7 +2094,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     glUseProgram(progComp_);
     setReef(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
     set3f(progComp_, "uLook", look_);
     set3f(progComp_, "uCamR", camR_);

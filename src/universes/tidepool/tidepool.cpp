@@ -1068,10 +1068,10 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
     if (!worldDirect_) { // (else the world is there already)
         glUseProgram(progComp_);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
+        glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
         set1i(progComp_, "uWorld", 0);
-        // (sharpened only when upscaled: a texel of 0 leaves it as it is)
-        const bool up = worldT_.h < height_;
+        // (sharpened only when upscaled, and FSR 1 not already: a texel of 0 leaves it as it is)
+        const bool up = worldT_.h < height_ && !ugl::fsrOn();
         set2f(progComp_, "uTexel", up ? 1.f / worldT_.w : 0.f, up ? 1.f / worldT_.h : 0.f);
         ugl::drawFullscreen();
     }

@@ -171,13 +171,17 @@ void main() {
     vec2 fp = floor(pp);
     pp -= fp;
     ivec2 p = ivec2(fp);
-    vec3 fC = tx(p), gC = tx(p + ivec2(1, 0)), jC = tx(p + ivec2(0, 1)), kC = tx(p + ivec2(1, 1));
+    vec4 f4 = texelFetch(uTex, clamp(p, ivec2(0), uMax), 0), g4 = texelFetch(uTex, clamp(p + ivec2(1, 0), ivec2(0), uMax), 0);
+    vec4 j4 = texelFetch(uTex, clamp(p + ivec2(0, 1), ivec2(0), uMax), 0), k4 = texelFetch(uTex, clamp(p + ivec2(1, 1), ivec2(0), uMax), 0);
+    vec3 fC = f4.rgb, gC = g4.rgb, jC = j4.rgb, kC = k4.rgb;
+    // (its alpha, where the world keeps one: bilinear)
+    float alpha = mix(mix(f4.a, g4.a, pp.x), mix(j4.a, k4.a, pp.x), pp.y);
     float fL = lum(fC), gL = lum(gC), jL = lum(jC), kL = lum(kC);
     // (no edge between the four texels around it, a flat sky, a plain wall: their bilinear mix, the same to the eye,
     // without the other eight taps and the edge's analysis)
     float lo4 = min(min(fL, gL), min(jL, kL)), hi4 = max(max(fL, gL), max(jL, kL));
     if (hi4 - lo4 <= 0.02 * hi4 + 1e-4) {
-        frag = vec4(mix(mix(fC, gC, pp.x), mix(jC, kC, pp.x), pp.y), 1.0);
+        frag = vec4(mix(mix(fC, gC, pp.x), mix(jC, kC, pp.x), pp.y), alpha);
         return;
     }
     vec3 bC = tx(p + ivec2(0, -1)), cC = tx(p + ivec2(1, -1));
@@ -218,7 +222,7 @@ void main() {
     tap(aC, aW, vec2(1.0, 0.0) - pp, dir, len2, lob, clp, gC);
     tap(aC, aW, vec2(1.0, 2.0) - pp, dir, len2, lob, clp, oC);
     tap(aC, aW, vec2(0.0, 2.0) - pp, dir, len2, lob, clp, nC);
-    frag = vec4(min(mx4, max(mn4, aC / aW)), 1.0);
+    frag = vec4(min(mx4, max(mn4, aC / aW)), alpha);
 }
 )";
 // (RCAS on a world in linear light, above 1 where it glows: its lobe from the colours clamped to 0..1, applied to them
@@ -232,13 +236,14 @@ uniform int uWithDepth;
 vec3 tx(ivec2 p) { return texelFetch(uTex, clamp(p, ivec2(0), uMax), 0).rgb; }
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
-    vec3 b = tx(p + ivec2(0, -1)), d = tx(p + ivec2(-1, 0)), e = tx(p), f = tx(p + ivec2(1, 0)), h = tx(p + ivec2(0, 1));
+    vec4 e4 = texelFetch(uTex, clamp(p, ivec2(0), uMax), 0);
+    vec3 b = tx(p + ivec2(0, -1)), d = tx(p + ivec2(-1, 0)), e = e4.rgb, f = tx(p + ivec2(1, 0)), h = tx(p + ivec2(0, 1));
     // (its depth: at the world's own resolution, its texel under this pixel)
     if (uWithDepth != 0) gl_FragDepth = texelFetch(uDepth, ivec2(gl_FragCoord.xy * vec2(textureSize(uDepth, 0)) / vec2(uMax + 1)), 0).r;
     // (flat around it: nothing to sharpen)
     vec3 lo = min(min(min(b, d), min(f, h)), e), hi = max(max(max(b, d), max(f, h)), e);
     if (max(hi.r - lo.r, max(hi.g - lo.g, hi.b - lo.b)) <= 0.02 * max(hi.r, max(hi.g, hi.b)) + 1e-4) {
-        frag = vec4(e, 1.0);
+        frag = e4;
         return;
     }
     vec3 cb = clamp(b, 0.0, 1.0), cd = clamp(d, 0.0, 1.0), cf = clamp(f, 0.0, 1.0), ch = clamp(h, 0.0, 1.0);
@@ -247,7 +252,7 @@ void main() {
     vec3 hitMax = (1.0 - mx4) / min(4.0 * mn4 - 4.0, -1e-4);
     vec3 lobeRGB = max(-hitMin, hitMax);
     float lobe = max(-0.1875, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0)) * uSharp;
-    frag = vec4((lobe * (b + d + h + f) + e) / (4.0 * lobe + 1.0), 1.0);
+    frag = vec4((lobe * (b + d + h + f) + e) / (4.0 * lobe + 1.0), e4.a);
 }
 )";
 Target g_fsrTmp;
@@ -287,6 +292,39 @@ void fsrSharpen(GLuint upscaled, GLuint depth) {
     glUniform1f(glGetUniformLocation(prog, "uSharp"), std::exp2(-0.2f)); // (sharpness 0.2 stops, AMD's default)
     glUniform1i(glGetUniformLocation(prog, "uWithDepth"), depth ? 1 : 0);
     drawFullscreen();
+}
+
+GLuint fsrWorld(GLuint tex, int w, int h, int W, int H) {
+    if (!fsrOn() || (w >= W && h >= H)) return tex;
+    static Target out;
+    if (out.w != W || out.h != H || !out.fbo) out.create(W, H, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_LINEAR);
+    GLint fb0 = 0, vp0[4], prog0 = 0, active0 = GL_TEXTURE0, tex0 = 0, tex1 = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb0);
+    glGetIntegerv(GL_VIEWPORT, vp0);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &prog0);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &active0);
+    glActiveTexture(GL_TEXTURE1);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
+    const GLboolean blendOn = glIsEnabled(GL_BLEND), depthOn = glIsEnabled(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    const GLuint easu = fsrUpscale(tex, w, h, W, H);
+    out.bind();
+    fsrSharpen(easu);
+    // (the caller's state given back)
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb0);
+    glViewport(vp0[0], vp0[1], vp0[2], vp0[3]);
+    if (blendOn) glEnable(GL_BLEND);
+    if (depthOn) glEnable(GL_DEPTH_TEST);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
+    glActiveTexture((GLenum)active0);
+    glUseProgram((GLuint)prog0);
+    return out.tex;
 }
 
 void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth) {

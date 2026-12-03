@@ -1540,10 +1540,10 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, worldT_.tex);
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(worldT_.tex, worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
-    // (sharpened only when upscaled: a texel of 0 leaves it as it is)
-    const bool up = worldT_.h < height_;
+    // (sharpened only when upscaled, and FSR 1 not already: a texel of 0 leaves it as it is)
+    const bool up = worldT_.h < height_ && !ugl::fsrOn();
     set2f(progComp_, "uTexel", up ? 1.f / worldT_.w : 0.f, up ? 1.f / worldT_.h : 0.f);
     ugl::drawFullscreen();
 
