@@ -463,10 +463,9 @@ void main() {
     float onEdge = smoothstep(1.4, 2.0, edgeness);
     float facing = max(dot(N, uKeyDir), 0.0);
     col += mix(tint, vec3(1.0), 0.7) * onEdge * uEdgeK * (0.08 + keyL * 0.9 * facing * facing);
-    // the glass glows from within: a brighter core, crisp brighter edges (the falling piece brightest)
-    float kk = kind > 1.5 && kind < 2.5 ? 1.45 : (kind > 2.5 && kind < 3.5 ? 0.85 : 1.0);
-    // a cube just locked keeps the falling piece's glow and lets it go softly (flash 1 .. 0)
-    if (kind < 0.5) kk += 0.45 * smoothstep(0.0, 1.0, flash);
+    // the glass glows from within: a brighter core, crisp brighter edges
+    // (the falling piece glows as the locked ones do: nothing changes when it settles)
+    float kk = kind > 2.5 && kind < 3.5 ? 0.85 : 1.0;
     float core = 1.0 - smoothstep(0.2, 1.0, max(abs(lp.x), abs(lp.y)));
     col += tint * uEmit * kk * (0.5 + 0.35 * core + 0.25 * grad);
     col += mix(tint, vec3(1.0), 0.3) * uEmit * kk * (onEdge * 0.7 + backEdge * 0.55);

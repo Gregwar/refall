@@ -7,7 +7,7 @@
 // frame on either side (a warm / cool split, or one saturated hue), glowing in the haze and gleaming on the floor.
 //
 // v3: the room is dark, and the light comes from the glass: every cube glows from within in its own color (the
-// falling piece brightest), its light pooling on the glossy floor around the well's base (each column its own color,
+// falling piece no brighter than the rest, so nothing jumps when it settles), its light pooling on the glossy floor around the well's base (each column its own color,
 // a soft reflection of the cubes in the floor in front) and on the smoked panel behind it; the mirrors bounce the
 // stack's light into the room around them and their edges catch its color. The drop makes the light the star: the
 // pools bloom and the cubes swell every two beats while the mirrors turn in their rings.
@@ -366,8 +366,8 @@ void MirrorUniverse::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock:
     case GameEvent::HardDrop: {
-        // (a locked cube keeps the falling piece's brighter glow and lets it go softly: no jump, no white flash)
-        const float k = 1.f;
+        // (no glow on a lock: a settling piece looks exactly as it did falling)
+        const float k = 0.f;
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) flash_[c.y][c.x] = std::max(flash_[c.y][c.x], k);
         break;
