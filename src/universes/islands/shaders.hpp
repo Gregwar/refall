@@ -547,6 +547,17 @@ void main() {
     ivec2 h0 = ivec2(floor(hp));
     vec2 hf = hp - vec2(h0);
     ivec2 hm = textureSize(uSeabed, 0) - 1;
+    {
+        // (hidden: the ground well in front of the sea all round this pixel's 2 x 2 group, a pixel's margin about it:
+        // the whole group left to it, the same for its four pixels, their derivatives untouched)
+        ivec2 g0 = (ivec2(gl_FragCoord.xy) / 2) * 2 - 1;
+        bool hidden = true;
+        for (int k = 0; k < 16; k++) {
+            vec4 s = texelFetch(uSeabed, clamp(g0 + ivec2(k % 4, k / 4), ivec2(0), hm), 0);
+            hidden = hidden && s.a != 0.0 && abs(s.a) < t * 0.96 - 2.0;
+        }
+        if (hidden) discard;
+    }
     vec4 y4, v4;
     for (int i = 0; i < 4; i++) {
         vec4 s = texelFetch(uSeabed, clamp(h0 + ivec2(i % 2, i / 2), ivec2(0), hm), 0);
