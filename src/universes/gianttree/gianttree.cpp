@@ -1253,10 +1253,74 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
             q.col = lerp(vec3(1.f), pal_.glow, 0.3f);
             petals_.push_back(q);
         }
+        // The drop: down on the earth, leaves of the tree's colors blowing past the camera, tumbling in 3D (some
+        // close by, large); above the clouds, comets crossing the sky.
+        {
+            const float leafK = life * (1.f - smoothstepf(CLOUD_Y * 0.6f, CLOUD_Y + 150.f, eye_.y));
+            const float cometK = life * smoothstepf(CLOUD_Y + 300.f, CLOUD_Y * 3.f, eye_.y);
+            if (!f.paused) {
+                leafAcc_ += leafK * 110.f * wdt;
+                cometAcc_ += cometK * 4.f * wdt;
+            }
+            leafAcc_ = std::min(leafAcc_, 20.f);
+            cometAcc_ = std::min(cometAcc_, 3.f);
+            const float dist = std::max(1e-3f, length(cc - eye_));
+            const float halfW = tanH_ * aspect_, halfH = tanH_;
+            const float side = (std::sin(windPhase_ * 0.3f) >= 0.f ? 1.f : 1.f); // (blowing left to right, as the wind)
+            while (leafAcc_ >= 1.f && (int)petals_.size() < MAX_PETALS) {
+                leafAcc_ -= 1.f;
+                const float d = dist * (0.22f + 1.f * rng_.uniform() * rng_.uniform());   // (more of them close by)
+                Petal q;
+                // (anywhere across the view, fading in, or from beyond its upwind edge: the air fills at once)
+                q.p = eye_ + look_ * d + camR_ * (-side * halfW * d * rng_.range(-1.1f, 1.3f)) + camU_ * (rng_.range(-1.f, 1.1f) * halfH * d);
+                q.v = camR_ * (side * d * rng_.range(0.45f, 0.75f)) + camU_ * (d * rng_.range(-0.12f, 0.04f)) + look_ * (d * rng_.range(-0.08f, 0.08f));
+                q.age = 0.f;
+                q.life = rng_.range(5.f, 7.5f);
+                q.size = d * rng_.range(0.03f, 0.055f);
+                q.seed = rng_.uniform();
+                q.spin = rng_.range(2.f, 5.f) * (rng_.chance(0.5f) ? -1.f : 1.f);
+                q.kind = 6;
+                const float k = rng_.uniform();
+                q.col = k < 0.45f ? pal_.leaf : k < 0.85f ? pal_.leaf2 : lerp(pal_.leaf, pal_.blossom, 0.5f);
+                petals_.push_back(q);
+            }
+            while (cometAcc_ >= 1.f && (int)petals_.size() < MAX_PETALS) {
+                cometAcc_ -= 1.f;
+                // from just beyond a side of the view (now and then its top), across it in a few seconds, a little
+                // downward or upward, its tail trailing in after it
+                const float D = dist * rng_.range(4.f, 8.f);
+                const float sd = rng_.chance(0.5f) ? -1.f : 1.f;
+                const bool top = rng_.chance(0.2f);
+                const vec3 dir = top ? normalize(look_ + camR_ * (rng_.range(-0.8f, 0.8f) * halfW) + camU_ * (1.12f * halfH))
+                                     : normalize(look_ + camR_ * (sd * 1.12f * halfW) + camU_ * (rng_.range(-0.6f, 0.9f) * halfH));
+                const vec3 across = top ? normalize(camR_ * rng_.range(-0.6f, 0.6f) - camU_)
+                                        : normalize(camR_ * -sd + camU_ * rng_.range(-0.45f, 0.2f));
+                Petal q;
+                q.p = eye_ + dir * D;
+                q.v = across * (2.f * halfW * D / rng_.range(2.5f, 4.f));
+                q.life = rng_.range(4.f, 6.f);
+                q.size = D * rng_.range(0.007f, 0.012f);
+                q.seed = rng_.uniform();
+                q.spin = 0.f;
+                q.kind = 7;
+                const float h = rng_.uniform();
+                q.col = h < 0.4f ? vec3(0.5f, 0.75f, 1.f) : h < 0.7f ? lerp(pal_.glow, vec3(1.f), 0.3f) : vec3(0.85f, 0.6f, 1.f);
+                petals_.push_back(q);
+            }
+        }
+        // the drop's leaves and comets ride with the camera (the tree shoots up, the camera follows: they stay about it)
+        {
+            const vec3 moved = eye_ - lastEye_;
+            if (length(moved) < 1e7f)
+                for (Petal& q : petals_)
+                    if (q.kind == 6 || q.kind == 7) q.p += moved;
+            lastEye_ = eye_;
+        }
         for (Petal& q : petals_) {
             q.age += wdt;
             const float fl = std::sin(time_ * 1.7f + q.seed * 40.f);
-            q.p += (q.v + vec3(fl * 0.08f + gust_ * 0.4f, 0.f, std::cos(time_ * 1.3f + q.seed * 20.f) * 0.05f) * (q.kind == 5 ? 0.f : W)) * wdt;
+            q.p += (q.v + vec3(fl * 0.08f + gust_ * 0.4f, 0.f, std::cos(time_ * 1.3f + q.seed * 20.f) * 0.05f) * (q.kind >= 5 ? 0.f : W)) * wdt;
+            if (q.kind == 6) q.p += camU_ * (std::sin(q.age * 2.3f + q.seed * 30.f) * 0.25f * length(q.v)) * wdt; // (fluttering)
             if (q.kind == 4) q.v = q.v * std::exp(-1.2f * wdt);
             if ((q.kind == 0 || q.kind == 3) && q.p.y < q.size) q.life = std::min(q.life, q.age + 0.5f);
         }
@@ -1499,9 +1563,9 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_FALSE);
     {
         pinst_.clear();
-        auto glow = [&](const vec3& p, float size, const vec3& c, float a, int mode, float seed, float spin) {
+        auto glow = [&](const vec3& p, float size, const vec3& c, float a, int mode, float seed, float spin, float extra = 0.f) {
             if (a <= 0.004f) return;
-            const float q[12] = {p.x, p.y, p.z, size, c.x, c.y, c.z, a, (float)mode, seed, spin, 0.f};
+            const float q[12] = {p.x, p.y, p.z, size, c.x, c.y, c.z, a, (float)mode, seed, spin, extra};
             pinst_.insert(pinst_.end(), q, q + 12);
         };
         // the grass by the sapling (gone once the camera is far)
@@ -1567,6 +1631,13 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
             case 4: glow(q.p, q.size, q.col, a * world, 9, q.seed, 0.f); break;
             case 5: glow(q.p, q.size, q.col, a * 0.55f * world, 8, q.seed, 0.f); break;
             case 3: glow(q.p, q.size * 1.2f, q.col, a * world, 1, q.seed, q.seed * 6.f + time_ * q.spin); break;
+            case 6: glow(q.p, q.size, q.col, a * world, 10, q.seed, q.seed * 6.f + q.age * q.spin, std::fmod(q.seed * 7.31f, 1.f)); break;
+            case 7: {
+                // its tail away from where it heads
+                const vec3 T = normalize(q.v) * -1.f;
+                glow(q.p, q.size, q.col, a * world, 11, q.seed, std::atan2(T.z, T.x), std::asin(std::clamp(T.y, -1.f, 1.f)));
+                break;
+            }
             default: glow(q.p, q.size, q.col * (pal_.night > 0.5f ? 1.5f : 1.f), a * 0.95f * world, 1, q.seed, q.seed * 6.f + time_ * q.spin); break;
             }
         }
@@ -1577,6 +1648,7 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
             set3f(progGlow_, "uCamR", camR_);
             set3f(progGlow_, "uCamU", camU_);
             set1f(progGlow_, "uMinPx", minPx);
+            set3f(progGlow_, "uSunDir", sunDir);
             glBindVertexArray(glowVao_);
             glBindBuffer(GL_ARRAY_BUFFER, glowVbo_);
             glBufferData(GL_ARRAY_BUFFER, pinst_.size() * sizeof(float), pinst_.data(), GL_STREAM_DRAW);
@@ -1640,7 +1712,7 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
         set3f(progVeil_, "uRail", lerp(pal_.glow * 0.5f, bridge_.ink * 0.4f, bridge));
-        set1f(progVeil_, "uWellA", pal_.night > 0.5f ? 0.8f : 0.72f);
+        set1f(progVeil_, "uWellA", pal_.night > 0.5f ? 0.86f : 0.8f);
         set1f(progVeil_, "uColK", world);
         set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);

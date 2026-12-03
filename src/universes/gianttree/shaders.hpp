@@ -682,12 +682,39 @@ out vec2 vLocal;
 flat out vec4 vB;
 flat out vec4 vC;
 out float vDim;
+flat out vec3 vN;
 void main() {
     float d = length(i0.xyz - uEye);
     vLocal = aPos;
     vB = i1;
     vC = i2;
+    vN = vec3(0.0, 1.0, 0.0);
     int mode = int(i2.x + 0.5);
+    if (mode == 10) {
+        // a leaf tumbling in 3D: its blade turned about an axis of its own (i2.w) by its spin (i2.z)
+        vDim = 1.0;
+        float h = i2.w * 6.2832;
+        vec3 ax = normalize(vec3(cos(h), 0.7 * sin(i2.y * 17.0), sin(h)));
+        float c = cos(i2.z), sn = sin(i2.z);
+        vec3 e1 = vec3(1.0, 0.0, 0.0), e2 = vec3(0.0, 0.2, 1.0);
+        e1 = e1 * c + cross(ax, e1) * sn + ax * dot(ax, e1) * (1.0 - c);
+        e2 = normalize(e2 * c + cross(ax, e2) * sn + ax * dot(ax, e2) * (1.0 - c));
+        vN = normalize(cross(e1, e2));
+        vec3 w = i0.xyz + (e1 * aPos.x * 0.55 + e2 * aPos.y) * i0.w;
+        gl_Position = uVP * vec4(w - uEye, 1.0);
+        return;
+    }
+    if (mode == 11) {
+        // a comet: its head at i0.xyz, its tail along the direction (azimuth i2.z, elevation i2.w), 30 widths long,
+        // widening, a ribbon turned toward the eye
+        vDim = 1.0;
+        vec3 T = vec3(cos(i2.w) * cos(i2.z), sin(i2.w), cos(i2.w) * sin(i2.z));
+        vec3 side = normalize(cross(T, i0.xyz - uEye));
+        float L = i0.w * 30.0, t = aPos.y * 0.5 + 0.5;
+        vec3 w = i0.xyz + T * (t * 1.06 - 0.06) * L + side * aPos.x * i0.w * (1.0 + 2.2 * t);
+        gl_Position = uVP * vec4(w - uEye, 1.0);
+        return;
+    }
     float px = i0.w / max(uMinPx * d / 0.8, 1e-20);
     if (mode == 5 || mode == 6 || mode == 7) {
         vDim = smoothstep(0.6, 2.0, px);
@@ -723,10 +750,40 @@ in vec2 vLocal;
 flat in vec4 vB;
 flat in vec4 vC;
 in float vDim;
+flat in vec3 vN;
+uniform vec3 uSunDir;
 out vec4 frag;
 void main() {
     int mode = int(vC.x + 0.5);
     float r = length(vLocal);
+    if (mode == 10) {
+        // the leaf: a pointed blade on a short stalk, a midrib and veins, toon lit from either side by the sun
+        vec2 q = vLocal;
+        float y = clamp(q.y * 0.5 + 0.5, 0.0, 1.0);         // 0 stalk .. 1 tip
+        float hw = 0.95 * pow(max(sin(3.1416 * pow(y, 0.8)), 0.0), 0.75) * step(0.08, y);
+        float blade = smoothstep(hw, hw - 0.12, abs(q.x));
+        float stalk = step(abs(q.x), 0.05) * step(y, 0.12);
+        float rib = smoothstep(0.05, 0.0, abs(q.x)) * step(0.08, y);
+        float vein = smoothstep(0.04, 0.0, abs(fract((y - abs(q.x) * 0.6) * 4.0) - 0.5) - 0.42) * step(0.1, abs(q.x)) * 0.5;
+        float l = abs(dot(vN, normalize(uSunDir)));
+        vec3 c = vB.rgb * (l > 0.35 ? 1.25 : 0.7) * (0.9 + 0.25 * smoothstep(0.7, 1.0, l));
+        c = mix(c, c * 0.72, max(rib, vein) * blade);
+        c = mix(c, vB.rgb * 0.35, smoothstep(hw - 0.22, hw - 0.12, abs(q.x)) * step(0.08, y));   // the toon outline
+        float a = max(blade, stalk) * vB.a;
+        frag = vec4(c * a, a);
+        return;
+    }
+    if (mode == 11) {
+        // the comet: a white-hot head, an ice-blue core trail fading into its colored dust tail (additive)
+        float t = clamp(vLocal.y * 0.5 + 0.5, 0.0, 1.0);  // (pow of a hair below 0: NaN, spread by the bloom)
+        float x = vLocal.x;
+        float head = exp(-sq((t - 0.06) / 0.03) - sq(x) * 12.0) * 4.0;
+        float core = exp(-sq(x) * 20.0) * pow(1.0 - t, 1.4) * smoothstep(0.0, 0.06, t) * 1.6;
+        float dust = exp(-sq(x) * 5.0) * pow(1.0 - t, 2.4) * smoothstep(0.0, 0.15, t) * 0.55;
+        vec3 c = vec3(1.0, 0.98, 0.95) * head + vec3(0.65, 0.85, 1.0) * core + vB.rgb * dust;
+        frag = vec4(c * vB.a, 0.0);
+        return;
+    }
     if (mode == 5) {
         // a bird: two wings beating
         float fl = sin(vC.z);
