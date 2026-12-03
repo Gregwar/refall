@@ -240,6 +240,82 @@ if (PHP_SAPI === 'cli-server') {
     setStatus: (t) => { if (!ready && t) status.textContent = t.replace(/\(.*\)/, "").toUpperCase() || "LOADING..."; },
     onRuntimeInitialized: () => { ready = true; cover.classList.remove("loading"); status.textContent = touch ? "TAP TO START" : "CLICK OR PRESS A KEY TO START"; },
   };
+  // ---- ?diag: what the browser offers and what goes wrong, on a panel over the game (for devices without developer
+  // tools, e.g. a console's browser: photograph it): WebGL 2 and its limits, the extensions, the canvas, the game's
+  // last lines, the GL errors, the framebuffers the game draws into that aren't complete, a lost context.
+  if (new URLSearchParams(location.search).has("diag")) {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:0;top:0;right:0;max-height:100%;overflow:hidden;z-index:999;font:11px/1.25 monospace;" +
+                        "color:#9f9;background:rgba(0,0,0,.8);padding:4px 6px;white-space:pre-wrap;word-break:break-all;pointer-events:none";
+    document.body.appendChild(box);
+    const info = [], lines = [], problems = [];
+    const show = () => {
+      const c = canvas;
+      box.textContent = info.join("\n") + "\ncanvas " + c.width + "x" + c.height + " css " + c.clientWidth + "x" + c.clientHeight +
+        " dpr " + (Module.refallDpr || devicePixelRatio) + " screen " + screen.width + "x" + screen.height +
+        "\n-- problems --\n" + (problems.join("\n") || "none") + "\n-- last lines --\n" + lines.join("\n");
+    };
+    const note = (t) => { lines.push(String(t).slice(0, 160)); if (lines.length > 18) lines.shift(); show(); };
+    const problem = (t) => { if (problems.length < 14 && !problems.includes(t)) problems.push(t); show(); };
+    info.push(navigator.userAgent, "isolated " + crossOriginIsolated + "  SharedArrayBuffer " + (typeof SharedArrayBuffer) +
+              "  touch " + touch + "  pads " + (navigator.getGamepads ? navigator.getGamepads().filter((p) => p).length : "n/a"));
+    try {
+      const t = document.createElement("canvas").getContext("webgl2");
+      if (!t) info.push("NO WEBGL 2");
+      else {
+        const e = t.getExtension("WEBGL_debug_renderer_info");
+        info.push("GPU " + (e ? t.getParameter(e.UNMASKED_RENDERER_WEBGL) : t.getParameter(t.RENDERER)) + "  " + t.getParameter(t.VERSION));
+        info.push("max texture " + t.getParameter(t.MAX_TEXTURE_SIZE) + "  renderbuffer " + t.getParameter(t.MAX_RENDERBUFFER_SIZE) +
+                  "  samples " + t.getParameter(t.MAX_SAMPLES) + "  3D " + t.getParameter(t.MAX_3D_TEXTURE_SIZE) +
+                  "  draw buffers " + t.getParameter(t.MAX_DRAW_BUFFERS) + "  viewport " + t.getParameter(t.MAX_VIEWPORT_DIMS).join("x") +
+                  "  frag uniforms " + t.getParameter(t.MAX_FRAGMENT_UNIFORM_VECTORS) + "  textures " + t.getParameter(t.MAX_TEXTURE_IMAGE_UNITS));
+        info.push("ext " + (t.getSupportedExtensions() || []).join(" "));
+        const l = t.getExtension("WEBGL_lose_context");
+        if (l) l.loseContext();
+      }
+    } catch (err) { info.push("webgl2 test failed: " + err); }
+    show();
+    const print = Module.print, printErr = Module.printErr;
+    Module.print = (t) => { note(t); print(t); };
+    Module.printErr = (t) => { note("! " + t); printErr(t); };
+    const warn = console.warn.bind(console), error = console.error.bind(console);
+    console.warn = (...a) => { note("! " + a.join(" ")); warn(...a); };
+    console.error = (...a) => { note("!! " + a.join(" ")); error(...a); };
+    addEventListener("error", (e) => problem("error: " + e.message));
+    addEventListener("unhandledrejection", (e) => problem("rejection: " + (e.reason && e.reason.message || e.reason)));
+    canvas.addEventListener("webglcontextlost", () => problem("CONTEXT LOST"));
+    canvas.addEventListener("webglcontextcreationerror", (e) => problem("context creation error: " + e.statusMessage));
+    // the framebuffers the game draws into, checked at their first draws (each one once complete)
+    const P = WebGL2RenderingContext.prototype, ok = new WeakSet(), names = {};
+    for (const k in P) if (/^(FRAMEBUFFER_|INVALID_|OUT_OF_MEMORY|CONTEXT_LOST)/.test(k) && typeof P[k] !== "function") try { names[P[k]] = k; } catch (e) {}
+    let fbChecks = 0;
+    const check = (gl) => {
+      if (fbChecks > 4000) return;
+      const fb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+      if (!fb || ok.has(fb)) return;
+      fbChecks++;
+      const s = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER);
+      if (s === gl.FRAMEBUFFER_COMPLETE) ok.add(fb);
+      else problem("draw into an incomplete framebuffer: " + (names[s] || s));
+    };
+    for (const f of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "clear", "blitFramebuffer"]) {
+      const o = P[f];
+      P[f] = function (...a) { check(this); return o.apply(this, a); };
+    }
+    setInterval(() => {
+      const gl = window.GL && GL.currentContext && GL.currentContext.GLctx;
+      if (gl) {
+        if (gl.isContextLost()) problem("CONTEXT LOST");
+        for (let i = 0, e; i < 8 && (e = gl.getError()); i++) problem("GL error " + (names[e] || e));
+        if (!info.some((l) => l.startsWith("game context"))) {
+          const a = gl.getContextAttributes() || {};
+          info.push("game context: buffer " + gl.drawingBufferWidth + "x" + gl.drawingBufferHeight + " alpha " + a.alpha + " aa " + a.antialias +
+                    " depth " + a.depth + " power " + a.powerPreference);
+        }
+      }
+      show();
+    }, 500);
+  }
   if (!crossOriginIsolated && !navigator.serviceWorker)
     status.textContent = "THIS BROWSER CAN'T RUN IT HERE (NO SHAREDARRAYBUFFER)";
   cover.classList.add("loading");
