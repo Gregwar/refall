@@ -759,8 +759,8 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The palette (eased per variant), the drop's scheme blended in.
     const VariantDef& V = VARIANTS[variant_];
     const float dk = smoothstepf(0.f, 1.f, dropK_);
-    // the drop's bichrome: the pieces in two colors, always one warm and one cool (the warmest and the coolest of the
-    // night's accents, its own and its drop's, as bright as glass), swapping on every bar
+    // the drop's bichrome: the pieces in two colors, always one warm and one cool, a pair drawn for each drop (or the
+    // warmest and the coolest of the night's own accents), as bright as glass, swapping on every bar
     {
         auto glass = [](vec3 c) { return c * (1.f / std::max(0.05f, std::max({c.x, c.y, c.z}))); };
         const unsigned cand[4] = {V.accA, V.accB, V.dAccA, V.dAccB};
@@ -778,7 +778,17 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
             c = vec3(std::max(0.f, l + (c.x - l) * 1.6f), std::max(0.f, l + (c.y - l) * 1.6f), std::max(0.f, l + (c.z - l) * 1.6f));
             return c * (1.f / std::max(0.05f, std::max({c.x, c.y, c.z})));
         };
-        const vec3 two[2] = {vivid(warm), vivid(cool)};
+        // each drop its own pair, drawn when it comes in (a warm and a cool one; the night's own pair among them)
+        if (bichK_ <= 0.001f && (music.inDrop || dropK_ > 0.05f) && !bichDrawn_) {
+            bichDrawn_ = true;
+            bichPick_[0] = rng_.irange(0, 5);
+            bichPick_[1] = rng_.irange(0, 5);
+        }
+        if (bichK_ <= 0.001f && !music.inDrop && dropK_ <= 0.05f) bichDrawn_ = false;
+        static const unsigned WARM[5] = {0xff7a1a, 0xff3d8b, 0xff2e3a, 0xffc21a, 0xe23cff};   // orange, pink, red, gold, magenta
+        static const unsigned COOL[5] = {0x19d8ff, 0x2f5bff, 0x14e0b0, 0x7a4dff, 0x5effc8};   // cyan, blue, teal, violet, mint
+        const vec3 two[2] = {bichPick_[0] == 5 ? vivid(warm) : vivid(lin(WARM[bichPick_[0]])),
+                             bichPick_[1] == 5 ? vivid(cool) : vivid(lin(COOL[bichPick_[1]]))};
         const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0 + 1e-4);   // (a bar)
         for (int g = 0; g < 2; g++) {
             const vec3 to = two[(g + (int)(bar & 1)) % 2];

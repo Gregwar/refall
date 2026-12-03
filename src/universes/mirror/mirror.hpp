@@ -48,6 +48,8 @@ private:
     vec3 tintOf(int t) const;
     vec3 bich_[2] = {vec3(1.f), vec3(1.f)};   // the drop's two colors (eased), how far the pieces have turned to them
     float bichK_ = 0.f;
+    int bichPick_[2] = {5, 5};   // this drop's warm and cool color (5: the night's own)
+    bool bichDrawn_ = false;
 
     // ---- The mirrors: a gallery of six, three in each side band, each reflecting the stack from its own place.
     static constexpr int MIRRORS = 6;
