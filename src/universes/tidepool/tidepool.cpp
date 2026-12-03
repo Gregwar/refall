@@ -32,8 +32,8 @@
 // and deeper down a slow ripple through the fabric. Kicks (in a peak only) light small things: a few bright stars
 // flaring, dinoflagellates sparking, glints in the diatom's pores, virtual pairs of particles, the strings plucked.
 //
-// The pieces are sea glass: frosted, worn round, the water's light moving through them. Cleared rows melt into
-// bubbles.
+// The pieces are wet pebbles: matte stone in a muted tint of each piece, speckled, domed by the light, a soft wet
+// glint, the water's light playing faintly over them. Cleared rows melt into bubbles.
 //
 // Before a song the view glides in toward the focus from an octave and a half out (from the scale before, round the
 // loop at the very start), and after it the view drifts back out the same way.
@@ -515,7 +515,7 @@ void TidePoolUniverse::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - off);
             cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), 1.f, 0, 0.f);
         }
-    // game over: the glass dulls from the top down, like sea glass left to dry
+    // game over: the pebbles dull from the top down, left to dry
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float rowFrac = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);

@@ -1554,9 +1554,9 @@ void main() {
 }
 )";
 
-// ------------------------------------------------------------------------------------------------ pieces: sea glass
-// Each piece one pebble of sea glass (its cells merge): frosted, translucent, worn round, the light of the water
-// moving through it, a bright worn edge. The ghost is its edge alone; a cleared cell melts into bubbles.
+// ------------------------------------------------------------------------------------------------ pieces: wet pebbles
+// Each piece one wet pebble (its cells merge): matte speckled stone, worn round, domed by the light, a soft wet glint.
+// The ghost is its edge alone; a cleared cell melts into bubbles.
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, mask
@@ -1639,20 +1639,22 @@ void main() {
         frag = vec4(c * a, a);
         return;
     }
-    // frosted glass: the body's tint deepening inward (thicker), worn edges brighter
-    float thick = smoothstep(0.0, 0.32, e);
-    vec3 col = tint * mix(1.05, 0.62, thick);
-    // the frost: a fine fixed grain, and the water's light moving through the glass
-    float grain = hash(floor(vWorld * 26.0)) * 0.5 + vnoise(vWorld * 9.0) * 0.5;
-    col *= 0.93 + 0.12 * grain;
-    float cst = exp(-vor(vWorld * 0.9 + vec2(0.0, uTime * 0.05)) / 0.09);
-    col += mix(tint, uLightC, 0.5) * cst * 0.16 * smoothstep(0.05, 0.25, e);
-    // a soft light from the upper left: brighter there, a little shade bottom right
+    // a wet pebble: matte stone in a muted tint of the piece, speckled, domed by the light from the upper left, a soft
+    // wet glint, its edge darker where it rounds away
     vec2 g = vec2(dFdx(sd), dFdy(sd));
     float lit = dot(normalize(g + 1e-6), normalize(vec2(-0.6, 0.7)));
-    col *= 1.0 + 0.18 * lit * (1.0 - thick);
-    col = mix(col, hi * 1.1, rim * 0.85);
-    col += hi * 0.12 * exp(-abs(e - 0.09) / 0.03);
+    vec3 st = mix(vec3(dot(tint, vec3(0.3, 0.5, 0.2))), tint, 0.55) * 0.8;
+    float dome = smoothstep(0.0, 0.4, e);
+    vec3 col = st * (0.7 + 0.35 * dome) * (1.0 + 0.22 * lit * (1.0 - dome));
+    float sp = hash(floor(vWorld * 40.0));
+    col *= sp > 0.93 ? 0.6 : sp < 0.06 ? 1.25 : 1.0;
+    col *= 0.92 + 0.16 * vnoise(vWorld * 5.0);
+    vec2 hl = vLocal - vec2(-0.18, 0.2);
+    col += vec3(1.0) * 0.12 * exp(-dot(hl, hl) / 0.02) * smoothstep(0.05, 0.2, e);
+    // the water's light playing over it, faintly
+    float cst = exp(-vor(vWorld * 0.9 + vec2(0.0, uTime * 0.05)) / 0.09);
+    col += mix(st, uLightC, 0.5) * cst * 0.06 * smoothstep(0.05, 0.25, e);
+    col = mix(col, st * 0.35, smoothstep(0.03, 0.0, e) * inside);
     float drain = vC.w;
     col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * 0.5, drain);
     float keep = 1.0;
@@ -1664,7 +1666,7 @@ void main() {
         col = mix(col, hi * 1.2, smoothstep(0.0, 0.5, erase) * 0.6);
     }
     col = mix(col, uBridgeInk, uBridge);
-    float a = inside * 0.95 * vB.a * keep;
+    float a = inside * vB.a * keep;
     frag = vec4(col * a, a);
 }
 )";
