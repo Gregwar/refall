@@ -1479,12 +1479,37 @@ in vec2 vUv;
 out vec4 frag;
 uniform sampler2D uWorld;
 uniform vec2 uTexel;
+uniform vec4 uHyper;    // the drop's hyperspace: the focus (uv), the streaks' length (uv), the light at the heart
+uniform float uAspect;
 void main() {
-    // a light sharpening of the upscaled world
-    vec3 c = texture(uWorld, vUv).rgb;
-    vec3 n = texture(uWorld, vUv + vec2(uTexel.x, 0.0)).rgb + texture(uWorld, vUv - vec2(uTexel.x, 0.0)).rgb +
-             texture(uWorld, vUv + vec2(0.0, uTexel.y)).rgb + texture(uWorld, vUv - vec2(0.0, uTexel.y)).rgb;
-    c = max(c + (c - n * 0.25) * 0.25, 0.0);
+    vec2 uv = vUv;
+    vec3 c;
+    if (uHyper.z > 0.0005) {
+        // hyperspace: the world streaked out from the focus (a radial blur, longer farther out and faster), the colors
+        // parting a little along the streaks, the heart brightening, the edges darker
+        vec2 d = uv - uHyper.xy;
+        float r = length(d * vec2(uAspect, 1.0));
+        vec2 dir = d * uHyper.z * (0.4 + 1.6 * smoothstep(0.0, 0.6, r));
+        vec3 acc = vec3(0.0);
+        float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        const int N = 14;
+        for (int i = 0; i < N; i++) {
+            float t = (float(i) + jit) / float(N);
+            vec2 q = uv - dir * t;
+            acc += vec3(texture(uWorld, q - dir * 0.04).r, texture(uWorld, q).g, texture(uWorld, q + dir * 0.04).b);
+        }
+        c = acc / float(N);
+        // (the brightest of the streaks kept: stars stretch into lines instead of fading into the blur)
+        c = max(c, texture(uWorld, uv).rgb * 0.6);
+        c += vec3(0.7, 0.85, 1.0) * uHyper.w * exp(-r / 0.12);
+        c *= 1.0 - 0.35 * uHyper.w * smoothstep(0.35, 0.9, r);
+    } else {
+        // a light sharpening of the upscaled world
+        c = texture(uWorld, uv).rgb;
+        vec3 n = texture(uWorld, uv + vec2(uTexel.x, 0.0)).rgb + texture(uWorld, uv - vec2(uTexel.x, 0.0)).rgb +
+                 texture(uWorld, uv + vec2(0.0, uTexel.y)).rgb + texture(uWorld, uv - vec2(0.0, uTexel.y)).rgb;
+        c = max(c + (c - n * 0.25) * 0.25, 0.0);
+    }
     frag = vec4(c, 1.0);
 }
 )";

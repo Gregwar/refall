@@ -28,8 +28,9 @@
 // The music is the tide: it swells slowly, once every two bars, at every scale (the galaxy's bulge and the sun's
 // corona breathing, the waterline creeping over the rock, the anemones opening, the plankton hopping every two beats, the light sweeping round the glass, the cytoplasm
 // streaming, the molecules' Brownian jitter, the orbitals breathing, the foam boiling, the strings ringing in
-// harmonics fed by the song's bands). The drop is a wave: a lace of foam drifting over the pool's floor,
-// and deeper down a slow ripple through the fabric. Kicks (in a peak only) light small things: a few bright stars
+// harmonics fed by the song's bands). The drop is a jump into hyperspace: the dive surges on every bar and the world
+// streaks out from the focus (a radial blur growing with the speed, a glow at its heart); with it a wave, a lace of
+// foam drifting over the pool's floor, and deeper down a slow ripple through the fabric. Kicks (in a peak only) light small things: a few bright stars
 // flaring, dinoflagellates sparking, glints in the diatom's pores, virtual pairs of particles, the strings plucked.
 //
 // The pieces are wet pebbles: matte stone in a muted tint of each piece, speckled, domed by the light, a soft wet
@@ -737,6 +738,13 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
     }
     wasDrop_ = isDrop;
     waveT_ += wdt;
+    // the drop is a jump into hyperspace: it builds up over a couple of seconds, and on every bar the dive surges on
+    {
+        hyperK_ = isDrop ? std::min(1.f, hyperK_ + dt / 2.f) : std::max(0.f, hyperK_ - dt / 2.f);
+        const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0);
+        if (isDrop && bar != hyperBar_ && hyperBar_ >= 0) zPush_ += 1.2;
+        hyperBar_ = bar;
+    }
     dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 1.5f : 0.4f, dt);
     swell_ = approach(swell_, 0.f, 0.5f, dt);
     {
@@ -787,8 +795,8 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         lines_ = lines;
         if (!f.paused && overT_ < 0.f) creep_ += wdt * (0.004 + 0.002 * wm + 0.004 * wp);
         breath_ = 0.06 * std::sin(time_ * 0.11) * (0.5 + 0.5 * wm);
-        double target = zTarget(lines);
-        if (overT_ >= 0.f) target = std::floor(z_ / LOOP + 0.02) * LOOP; // game over: all the way back out
+        double target = zTarget(lines) + zPush_;
+        if (overT_ >= 0.f) { target = std::floor(z_ / LOOP + 0.02) * LOOP; zPush_ = 0.0; } // game over: all the way back out
         if (debugZ_ >= 0.0) target = debugZ_;
         if (!zSet_) { z_ = target; zVel_ = 0.0; zSet_ = true; }
         linesShown_ = lines;
@@ -799,7 +807,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         const bool back = overT_ >= 0.f;
         // (at a third of an octave a second the strings take some 2.6 minutes at least: a song shorter than ~2:45
         // has a scene of fewer than 50 lines, and the cap rises with its pace, up to twice, so it can keep up)
-        const double vmax = back ? 2.4 : 0.36 * std::clamp((double)paceScale(), 1.0, 2.0);
+        const double vmax = back ? 2.4 : (hyperK_ > 0.5f ? 1.6 : 0.36 * std::clamp((double)paceScale(), 1.0, 2.0));
         const double want = std::clamp((target - z_) * (back ? 1.2 : 0.9), -vmax, vmax);
         zVel_ += (want - zVel_) * (1.0 - std::exp(-2.2 * wdt));
         z_ += zVel_ * wdt;
@@ -959,6 +967,14 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
     // (sharpened only when upscaled: a texel of 0 leaves it as it is)
     const bool up = worldT_.h < height_;
     set2f(progComp_, "uTexel", up ? 1.f / worldT_.w : 0.f, up ? 1.f / worldT_.h : 0.f);
+    {
+        // the drop's hyperspace: the streaks' length grows with the dive's speed, a glow at the heart
+        const float k = smoothstepf(0.f, 1.f, hyperK_);
+        const vec2 fu = V((focus_.x - viewC_.x) / viewH_.x * 0.5f + 0.5f, (focus_.y - viewC_.y) / viewH_.y * 0.5f + 0.5f);
+        const float sp = std::min(1.f, (float)std::fabs(zVel_) / 1.2f);
+        set4f(progComp_, "uHyper", fu.x, fu.y, k * (0.04f + 0.22f * sp), k * (0.15f + 0.3f * sp));
+        set1f(progComp_, "uAspect", viewH_.x / viewH_.y);
+    }
     ugl::drawFullscreen();
 
     glEnable(GL_BLEND);

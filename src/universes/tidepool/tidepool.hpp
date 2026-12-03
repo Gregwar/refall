@@ -108,6 +108,9 @@ private:
     bool dropMode_ = false, wasDrop_ = false;
     float dropAmt_ = 0.f, swell_ = 0.f;
     float waveT_ = 99.f, waveK_ = 0.f;   // the drop's wave washing over (the fabric rippling, deep down)
+    float hyperK_ = 0.f;      // the drop's hyperspace (0..1, built up)
+    long hyperBar_ = -1;
+    double zPush_ = 0.0;      // the dive's extra depth from the drops' surges
     float kickIn_ = 0.f;
     float stageClock_[15] = {};        // each stage's own clock (slower as the zoom goes into it)
     float earthClock_ = 0.f;           // the planet's clock, from orbit to the shore (slower as the zoom goes in)
