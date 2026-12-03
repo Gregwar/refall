@@ -425,6 +425,7 @@ void MirrorUniverse::buildCubes(const Game& g) {
     float colTop[Game::W];
     for (int x = 0; x < Game::W; x++) { colSum[x] = vec3(0.f); colN[x] = 0; colTop[x] = -99.f; }
     pieceP_ = vec3(0.f, -99.f, 0.f);
+    pieceC_ = vec3(0.f);
     auto mark = [&](int x, int y, const vec3& t) {
         const int j = Game::H - 1 - y;
         if (j < 0 || j >= 20 || x < 0 || x >= Game::W) return;
@@ -472,12 +473,16 @@ void MirrorUniverse::buildCubes(const Game& g) {
                 const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
                 pc += w * 0.25f;
             }
+            // a new piece (none the frame before, or far above the last): it comes in over a fifth of a second
+            if (lastPieceY_ < -50.f || pc.y > lastPieceY_ + 2.5f) spawnT_ = 0.f;
+            lastPieceY_ = pc.y;
+            const float born = smoothstepf(0.f, 0.2f, spawnT_);
             pieceP_ = vec3(pc.x, pc.y, CUBE_Z);
             pieceC_ = tint;
             for (int i = 0; i < 4; i++) {
                 if (cells[i][1] < Game::HIDDEN - 1) continue;
                 const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-                cube(world_, vec3(w.x, w.y, CUBE_Z), CUBE_HALF, QID, tint, 2.f, 1.f, 0.f, 0.f);
+                cube(world_, vec3(w.x, w.y, CUBE_Z), CUBE_HALF, QID, tint, 2.f, born, 0.f, 0.f);
                 mark(cells[i][0], (int)std::lround(cells[i][1] + dy), tint);
             }
         }
@@ -809,6 +814,17 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
     lit_ = smoothstepf(0.f, 0.55f, f.setup) * (1.f - smoothstepf(0.35f, 0.95f, f.teardown));
     updateMirrors(dt, wdt, eye_);
     buildCubes(game);
+    // the falling piece's light in the room: eased (a piece locking, the next one coming in at the top: the light
+    // glides there and its strength follows, never a jump of light), the new piece faded in (spawnT_)
+    {
+        spawnT_ += dt;
+        const bool has = pieceP_.y > -50.f;
+        if (!has) lastPieceY_ = -99.f;
+        const float kc = 1.f - std::exp(-dt * 7.f), kp = 1.f - std::exp(-dt * 14.f);
+        const vec3 toC = has ? pieceC_ * smoothstepf(0.f, 0.25f, spawnT_) : vec3(0.f);
+        lightC_ = lerp(lightC_, toC, kc);
+        if (has) lightP_ = lightP_.y < -50.f || dot(lightC_, vec3(1.f)) < 0.02f ? pieceP_ : lerp(lightP_, pieceP_, kp);
+    }
 
     const float bridgeK = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const float mirVis = 1.f - smoothstepf(0.f, 0.6f, bridgeK);
@@ -874,8 +890,8 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
         set3f(p, "uMirTint", vec3(0.88f, 0.9f, 0.91f));
         set1f(p, "uThrow", 0.05f);
         glUniform4fv(ugl::U(p, "uCol"), Game::W, colLight_);
-        set3f(p, "uPieceP", pieceP_);
-        set3f(p, "uPieceC", bare_ ? vec3(0.f) : pieceC_);
+        set3f(p, "uPieceP", lightP_);
+        set3f(p, "uPieceC", bare_ ? vec3(0.f) : lightC_);
         set3f(p, "uStackAvg", stackAvg_);
         set1f(p, "uGlow", bare_ ? 0.f : glow_ * (1.f - bridgeK));
         set1i(p, "uMirCount", mirCount);
