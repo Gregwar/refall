@@ -43,6 +43,8 @@ private:
               float alpha, float flash, float frost);
     void buildCubes(const Game& g);
     vec3 tintOf(int t) const;
+    vec3 bich_[2] = {vec3(1.f), vec3(1.f)};   // the drop's two colors (eased), how far the pieces have turned to them
+    float bichK_ = 0.f;
 
     // ---- The mirrors: a gallery of six, three in each side band, each reflecting the stack from its own place.
     static constexpr int MIRRORS = 6;
