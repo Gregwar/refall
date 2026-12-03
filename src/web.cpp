@@ -176,10 +176,11 @@ void resetCost() {
 
 // The current scene's steps: the page's resolution; a scalable world's share first, then (at its least, frames still
 // late) the page's resolution too, as a last resort
-// (and before all a world drawn apart over 2, then 3 frames)
+// (and before all a world drawn apart over 2 frames: at 30 its frames a second at the least, never over 3, its things
+// moving there trailing behind themselves)
 bool g_splittable = false;
 int g_split = 1;
-int splits() { return g_splittable ? 2 : 0; }
+int splits() { return g_splittable ? 1 : 0; }
 int steps() { return splits() + (g_scalable ? (int)(g_wlevels.size() + g_levels.size()) - 1 : (int)g_levels.size()); }
 
 void applyLevel(int level, double now) {
