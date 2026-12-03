@@ -130,7 +130,7 @@ private:
     // ---- GL.
     GLuint progBg_ = 0, progInst_ = 0, progShadow_ = 0, progPre_ = 0, progPreGround_ = 0, progSsao_ = 0, progBlur_ = 0,
            progGlow_ = 0, progBlock_ = 0, progFlat_ = 0, progFinal_ = 0, progShape_ = 0, progPane_ = 0, progFrost_ = 0,
-           progDof_ = 0, progDofComp_ = 0;
+           progDof_ = 0, progDofComp_ = 0, progRays_ = 0;
     GLuint paneVao_ = 0, paneVbo_ = 0;
     ugl::Target halfT_, frostA_, frostB_; // the panes' frosted glass: the world halved, quartered, blurred
     ugl::Target dofRes_, dofA_, dofB_;    // the depth of field: the world resolved, blurred at half resolution

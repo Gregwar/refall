@@ -229,6 +229,7 @@ bool ArchitectUniverse::init(int width, int height) {
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "architect shape");
     progPane_ = ugl::program(shaders::PANE_VS, shaders::PANE_FS, "architect panes");
     progFrost_ = ugl::program(ugl::FULLSCREEN_VS, shaders::FROST_FS, "architect frost");
+    progRays_ = ugl::program(ugl::FULLSCREEN_VS, shaders::RAYS_FS, "architect rays");
     progDof_ = ugl::program(ugl::FULLSCREEN_VS, shaders::DOF_FS, "architect dof");
     progDofComp_ = ugl::program(ugl::FULLSCREEN_VS, shaders::DOF_COMP_FS, "architect dof comp");
 
@@ -474,7 +475,7 @@ ArchitectUniverse::~ArchitectUniverse() {
     for (GLuint t : {prePos_, preNrm_, shadowTex_})
         if (t) glDeleteTextures(1, &t);
     for (GLuint p : {progBg_, progInst_, progShadow_, progPre_, progPreGround_, progSsao_, progBlur_, progGlow_, progBlock_,
-                     progFlat_, progFinal_, progShape_, progPane_, progFrost_, progDof_, progDofComp_})
+                     progFlat_, progFinal_, progShape_, progPane_, progFrost_, progDof_, progDofComp_, progRays_})
         glDeleteProgram(p);
     for (int m = 0; m < as::MESH_COUNT; m++) {
         glDeleteVertexArrays(1, &meshVao_[m]);
@@ -1728,10 +1729,14 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_POLYGON_OFFSET_FILL);
 
     const float seedU = (float)(seed_ % 1000) * 0.137f;
+    // the drop's sunbeams: with its sky, off during the setup and teardown
+    const float rays = smoothstepf(0.f, 1.f, dropSky_) * (1.f - smoothstepf(0.f, 0.6f, camRise_)) * (night_ < 0.5f ? 1.f - night_ * 2.f : 0.f);
     auto common = [&](GLuint p) {
         set1f(p, "uSeed", seedU);
         set1f(p, "uTime", worldTime_);
         set3f(p, "uSunDir", sky.sunDir);
+        set1f(p, "uRays", rays);
+        set1f(p, "uRayT", worldTime_);
         set3f(p, "uSunCol", sky.sunCol * (1.f + 0.08f * swell_));
         set3f(p, "uSkyTop", sky.top);
         set3f(p, "uSkyHor", sky.hor);
@@ -1894,6 +1899,28 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)(glows_.size() / 8));
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
+    }
+
+    // ---- The drop's sunbeams in the air.
+    if (rays > 0.001f) {
+        vec4 c = vp_ * vec4(eye_.x + sky.sunDir.x * 1000.f, eye_.y + sky.sunDir.y * 1000.f, eye_.z + sky.sunDir.z * 1000.f, 1.f);
+        if (c.w < 0.f) c = vp_ * vec4(eye_.x - sky.sunDir.x * 1000.f, eye_.y - sky.sunDir.y * 1000.f, eye_.z - sky.sunDir.z * 1000.f, 1.f);
+        const float iw = 1.f / std::max(std::fabs(c.w), 1e-4f);
+        glDisable(GL_DEPTH_TEST);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glUseProgram(progRays_);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, prePos_);
+        set1i(progRays_, "uPos", 0);
+        ugl::set2f(progRays_, "uSunUv", c.x * iw * 0.5f + 0.5f, c.y * iw * 0.5f + 0.5f);
+        ugl::set2f(progRays_, "uAspect", (float)wW_ / wH_, 1.f);
+        set3f(progRays_, "uCol", sky.sunCol * 0.32f);
+        set1f(progRays_, "uK", rays);
+        set1f(progRays_, "uRayT", worldTime_);
+        ugl::drawFullscreen();
+        glDisable(GL_BLEND);
+        glEnable(GL_DEPTH_TEST);
     }
 
     // ---- The depth of field: the trees soft, the cranes a little (the prepass's mask), the rest sharp.
