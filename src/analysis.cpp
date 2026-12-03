@@ -830,6 +830,207 @@ Analysis analyzeAudio(const std::vector<float>& mono, uint32_t sr) {
             }
         }
 
+        // ---- Drops, placed on the beat. What makes a drop heard is its beat: the bass, the loudness and the
+        // drums (the transients) at the drop's level. Once the sections are labelled, the steps below check
+        // the drops against that, per beat, each drop's level taken from its own body.
+        if (an.beats.size() >= 16) {
+            const int nb = (int)an.beats.size();
+            std::vector<float> bOns(nb, 0.f), bLoud(nb, 0.f), bBass(nb, 0.f);
+            for (int i = 0; i + 1 < nb; i++) {
+                int a0 = std::clamp((int)(an.beats[i] / an.hop), 0, nFrames - 1);
+                int b1 = std::clamp((int)(an.beats[i + 1] / an.hop), a0 + 1, nFrames);
+                for (int f = a0; f < b1; f++) bOns[i] += an.frames[f].onset, bLoud[i] += an.frames[f].loud, bBass[i] += an.frames[f].bass;
+                bOns[i] /= b1 - a0;
+                bLoud[i] /= b1 - a0;
+                bBass[i] /= b1 - a0;
+            }
+            auto beatIdx = [&](double t) {
+                int i = (int)(std::lower_bound(an.beats.begin(), an.beats.end(), t - 0.05) - an.beats.begin());
+                return std::clamp(i, 0, nb - 1);
+            };
+            // The mean of a per-beat level over len beats from beat i (4: a bar).
+            auto mean = [&](const std::vector<float>& v, int i, int len) {
+                float sum = 0;
+                for (int j = i; j < i + len; j++) sum += v[std::clamp(j, 0, nb - 1)];
+                return sum / len;
+            };
+            auto median = [&](const std::vector<float>& v, int a, int b) {
+                return percentile(std::vector<float>(v.begin() + a, v.begin() + std::max(a + 1, b)), 0.5f);
+            };
+            // A drop's level (from its beats a..b), and a bar at that level.
+            struct Level { float ons, loud, bass; };
+            auto levelOf = [&](int a, int b) { return Level{median(bOns, a, b), median(bLoud, a, b), median(bBass, a, b)}; };
+            auto full = [&](const Level& r, int i) {
+                return mean(bOns, i, 4) >= 0.8f * r.ons && mean(bLoud, i, 4) >= 0.9f * r.loud && mean(bBass, i, 4) >= 0.8f * r.bass;
+            };
+
+            // A drop whose drums are much thinner than a later one's was a false drop: the bass and the
+            // loudness are there (a vocal chorus over the full bass), but the song keeps its real drop, with the
+            // full beat, for later. Its peak stretch (the drop and the loud sections straight after it: a drop
+            // that opens up into the next bars) is compared with the later drops' own stretches.
+            {
+                auto stretchEnd = [&](int i) {
+                    int j = i + 1;
+                    while (j < n && (an.segments[j].kind == SEG_CHORUS || an.segments[j].kind == SEG_DROP) &&
+                           an.segments[j].energy >= an.segments[i].energy - 0.1f)
+                        j++;
+                    return an.segments[j - 1].end;
+                };
+                std::vector<float> drums(n, -1.f);
+                for (int i = 0; i < n; i++) {
+                    if (an.segments[i].kind != SEG_DROP) continue;
+                    const int a = beatIdx(an.segments[i].start), b = beatIdx(stretchEnd(i));
+                    if (b - a >= 8) drums[i] = median(bOns, a, b);
+                }
+                for (int i = 0; i < n; i++) {
+                    if (drums[i] < 0) continue;
+                    float later = -1.f;
+                    for (int j = i + 1; j < n; j++) later = std::max(later, drums[j]);
+                    if (later > 0 && drums[i] < 0.65f * later) an.segments[i].kind = SEG_CHORUS;
+                }
+            }
+
+            // A drop starts where its beat lands. The bass often comes back a bar or a few before the drums do
+            // (a pre-drop riding on the bass), and the drop's boundary, found on the bass or the smoothed
+            // intensity, then starts on it; or the drums are already full a bar or so before the boundary. The
+            // drop is heard from the first beat where its drums, loudness and bass are all at its level and hold
+            // there for two bars: up to eight bars after the boundary, or up to four bars before it.
+            for (int k = 1; k < n; k++) {
+                Segment &sg = an.segments[k], &prev = an.segments[k - 1];
+                if (sg.kind != SEG_DROP) continue;
+                const int s = beatIdx(sg.start), e = beatIdx(sg.end);
+                if (e - s < 16) continue;
+                const Level r = levelOf(s, e);
+                // Where the boundary is a full landing (the bass and the loudness jump to the drop's level out of
+                // something clearly quieter), it is heard as the drop even if the drums fill in later: it stays.
+                // It moves later only from a landing that is not one: no jump (the bars before it were already
+                // as loud), or a partial one (still clearly below the drop's loudness).
+                const float sL = mean(bLoud, s, 8), sB = mean(bBass, s, 8);
+                const bool noJump = mean(bLoud, s - 8, 8) >= 0.85f * sL && mean(bBass, s - 8, 8) >= 0.85f * sB;
+                const bool partial = sL < 0.85f * r.loud;
+                int land = -1;
+                if (!full(r, s) || !full(r, s + 4)) {
+                    if (noJump || partial)
+                        for (int i = s + 1; i <= std::min(s + 32, e - 16) && land < 0; i++)
+                            if (full(r, i) && full(r, i + 4)) land = i;
+                } else {
+                    // Already full on its boundary: it may have landed earlier, when the bars before it are just
+                    // as full, back to where that run of full bars starts (at most four bars back)...
+                    const int lo = std::max(beatIdx(prev.start) + 16, s - 16);
+                    for (int i = s - 4; i >= lo && full(r, i); i -= 4) land = i;
+                    // ...on the exact beat it lands on, within the first full bar.
+                    if (land >= 0)
+                        while (land > std::max(beatIdx(prev.start) + 16, s - 19) && full(r, land - 1)) land--;
+                }
+                if (land >= 0) sg.start = prev.end = an.beats[land];
+            }
+
+            // A drop that already landed before its boundary. Out of a breakdown, the full beat lands (the bass,
+            // the loudness and the drums at the drop's level, the highs maybe still filtered), then a fill of a
+            // bar or two where the drums keep going, and only then the boundary, where the highs open up: the
+            // drop is heard from the landing, the fill is inside it. Walking back from the boundary over the
+            // section before it (not a drop), at most ten bars: full bars, or at most two bars in a row of a fill
+            // whose drums hold, back to a landing out of quieter bars. A breakdown where the drums fall out (a
+            // build that stops before the drop) keeps them apart.
+            for (size_t k = 1; k < an.segments.size(); k++) {
+                Segment &sg = an.segments[k], &prev = an.segments[k - 1];
+                if (sg.kind != SEG_DROP || prev.kind == SEG_DROP) continue;
+                const int s = beatIdx(sg.start), e = beatIdx(sg.end), p0 = beatIdx(prev.start);
+                if (e - s < 16 || s - p0 < 16) continue;
+                const Level r = levelOf(s, e);
+                int i = s - 4, gap = 0, fullBars = 0, first = -1;
+                while (i >= std::max(p0 - 2, s - 40)) {
+                    if (full(r, i)) gap = 0, fullBars++, first = i;
+                    else if (mean(bOns, i, 4) < 0.6f * r.ons || ++gap > 2) break;
+                    i -= 4;
+                }
+                if (fullBars < 4) continue;
+                // the landing: the first beat around the earliest full bar that is full after quieter bars
+                int land = -1;
+                for (int j = std::max(p0 - 2, first - 4); j < first + 4 && land < 0; j++)
+                    if (full(r, j) && mean(bLoud, j - 8, 8) < 0.6f * r.loud) land = j;
+                if (land < 0) continue;
+                sg.start = prev.end = an.beats[land];
+                if (prev.end - prev.start < 4.0 && k >= 2) { // what is left of the section before joins the one before it
+                    an.segments[k - 2].end = sg.start;
+                    an.segments.erase(an.segments.begin() + (k - 1));
+                    k--;
+                }
+            }
+
+            // A drop ends where its drums thin out. The bass and the loudness can go on (a vocal part over the
+            // drop's bass, a post-drop) while the beat that made it the drop is gone: from the first of four
+            // bars in a row with the drums well below the drop's own, it is no longer the drop.
+            for (size_t k = 0; k < an.segments.size(); k++) {
+                Segment& d = an.segments[k];
+                if (d.kind != SEG_DROP) continue;
+                const int ds = beatIdx(d.start), de = beatIdx(d.end);
+                if (de - ds < 48) continue;
+                const float refO = percentile(std::vector<float>(bOns.begin() + ds, bOns.begin() + de), 0.75f);
+                int cut = -1;
+                for (int i = ds + 32; i + 16 <= de && cut < 0; i++) {
+                    bool thin = true;
+                    for (int b = 0; b < 4 && thin; b++) thin = mean(bOns, i + 4 * b, 4) < 0.6f * refO;
+                    if (thin && mean(bOns, i - 4, 4) >= 0.6f * refO) cut = i;
+                }
+                if (cut < 0) continue;
+                Segment rest = d;
+                rest.start = d.end = an.beats[cut];
+                rest.kind = SEG_CHORUS;
+                rest.energy = meanIntensity(rest.start, rest.end);
+                d.energy = meanIntensity(d.start, d.end);
+                an.segments.insert(an.segments.begin() + (k + 1), rest);
+                k++;
+            }
+
+            // A drop out of a breakdown inside a long section. The coarse boundaries can miss a drop when the
+            // section after it steps down only a little (the drop and what follows it are then one long section
+            // of middling energy). A drop is the song's own drop texture landing out of a breakdown: two bars
+            // clearly quieter than the song's drops, then at least eight bars at their level (bass, loudness and
+            // drums), until two bars in a row fall below it. Only in songs that already have a drop (its level is
+            // the reference), never across a section that already is one, and not right before one.
+            std::vector<float> dO, dL, dB;
+            std::vector<char> inDrop(nb, 0);
+            for (const Segment& sg : an.segments) {
+                if (sg.kind != SEG_DROP) continue;
+                for (int i = 0; i + 1 < nb; i++)
+                    if (an.beats[i] >= sg.start && an.beats[i] < sg.end) {
+                        dO.push_back(bOns[i]), dL.push_back(bLoud[i]), dB.push_back(bBass[i]);
+                        inDrop[i] = 1;
+                    }
+            }
+            if (dO.size() >= 32) {
+                const Level r{percentile(dO, 0.5f), percentile(dL, 0.5f), percentile(dB, 0.5f)};
+                std::vector<std::pair<double, double>> found;
+                for (int i = 8; i + 32 < nb; i++) {
+                    if (inDrop[i] || mean(bLoud, i - 8, 8) >= 0.6f * r.loud || !full(r, i) || !full(r, i + 4)) continue;
+                    int j = i + 8;
+                    while (j + 8 < nb && !inDrop[j] && (full(r, j) || full(r, j + 4))) j += 4;
+                    // Less than twelve bars before a drop, it is the drop's first half or the way up to it (see
+                    // the two loud sections in a row), not a drop of its own.
+                    int next = j;
+                    while (next < nb && !inDrop[next]) next++;
+                    if (j - i >= 32 && next - j >= 48) found.push_back({an.beats[i], an.beats[std::min(j, nb - 1)]});
+                    i = j;
+                }
+                for (const auto& [ds, de] : found) {
+                    std::vector<Segment> out;
+                    for (const Segment& sg : an.segments) {
+                        if (sg.kind == SEG_DROP || de <= sg.start || ds >= sg.end) { out.push_back(sg); continue; }
+                        const double a = std::max(ds, sg.start), b = std::min(de, sg.end);
+                        if (b - a < 8.0 || meanIntensity(a, b) < 0.85f) { out.push_back(sg); continue; }
+                        // the section is split around the drop (a sliver of it under 4 s joins its neighbour)
+                        if (a - sg.start >= 4.0) { Segment h = sg; h.end = a; out.push_back(h); } else if (!out.empty()) out.back().end = a;
+                        Segment d = sg;
+                        d.start = a, d.end = b, d.kind = SEG_DROP, d.energy = meanIntensity(a, b), d.rise = 0;
+                        out.push_back(d);
+                        if (sg.end - b >= 4.0) { Segment t = sg; t.start = b; out.push_back(t); } else out.back().end = sg.end;
+                    }
+                    an.segments.swap(out);
+                }
+            }
+        }
+
         // Calm neighbours with the same label are one section (a break in two parts is still one break).
         // Loud ones stay apart: their changes are what the scenes follow.
         {
