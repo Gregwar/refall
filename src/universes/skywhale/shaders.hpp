@@ -728,7 +728,7 @@ void main() {
         vec3 n1 = normalize(n + e1 * eps), n2 = normalize(n + e2 * eps);
         float h1 = terrain(n1, foot, false, a1), h2 = terrain(n2, foot, false, a2);
         float h0 = terrain(n, foot, false, a0);   // (last: its cast shadow in gCast)
-        float cast = gCast;
+        float castS = gCast;
         vec3 P0 = n * (1.0 + h0), P1 = n1 * (1.0 + h1), P2 = n2 * (1.0 + h2);
         vec3 N = normalize(cross(P1 - P0, P2 - P0));
         if (dot(N, n) < 0.0) N = -N;
@@ -767,7 +767,7 @@ void main() {
             float w = uWhaleW * (0.5 + 0.7 * sin(3.14159 * clamp(0.1 + hq * 0.85, 0.0, 1.0)));
             wsh = smoothstep(w * 1.25, w * 0.75, dd) * 0.85 * exp(-max(dot(A + B, uSunDir) * 0.5, 0.0) / (uWhaleW * 14.0));
         }
-        sh = min(mix(1.0, sh, nearK * smoothstep(0.02, 0.006, foot)), cast);
+        sh = min(mix(1.0, sh, nearK * smoothstep(0.02, 0.006, foot)), castS);
         vec3 light = uShadowC * mix(0.16, 0.1, nearK) + vec3(0.05, 0.07, 0.12) * 0.35 + uSunC * 1.3 * lit * sh * (1.0 - wsh);
         col = alb * light;
         // the far ground fades a little toward the black (no air: only a touch, for depth)

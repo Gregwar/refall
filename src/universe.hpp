@@ -252,17 +252,26 @@ public:
     virtual bool scalableWorld() const { return false; }
     void setWorldScale(float s) { worldScale_ = std::clamp(s, 0.2f, 1.f); }
     float worldScale() const { return worldScale_; }
+    // A world drawn apart (splittableWorld() true), that may be spread over several frames (worldsplit.hpp), the pieces
+    // and the HUD still drawn at every frame: 1, whole at each, to 3 (a third of the frame rate). The web's adaptation
+    // raises it first where frames come late, before lowering the world's resolution; REFALL_SPLIT=n sets it natively
+    // (testing).
+    virtual bool splittableWorld() const { return false; }
+    void setWorldSplit(int n) { worldSplit_ = std::clamp(n, 1, 6); }
+    int worldSplit() const { return worldSplit_; }
     // The host, before setSong: the lines this universe's scene takes from now on (sceneLinesFor). A new target
     // (the next song in the same universe) applies from the lines played so far: what grew stays where it is.
     void setSceneLines(float lines) { pendingScene_ = std::max(1.f, lines); }
 
 protected:
     int width_ = 1, height_ = 1;
+    int worldSplit_ = 1;
+    bool splitAt_ = false;
     float worldScale_ = 1.f, worldAt_ = 1.f; // (see scalableWorld; worldAt_: the share the world's buffers were made at)
     // A world's height in pixels at its share of the resolution (resize(), recording that share), and whether render()
-    // must remake its buffers (the share changed since)
-    int worldLines(int lines) { worldAt_ = worldScale_; return std::max(1, (int)std::lround(lines * worldScale_)); }
-    bool worldRescaled() const { return worldScale_ != worldAt_; }
+    // must remake its buffers (the share changed since, or whether it is drawn over several frames)
+    int worldLines(int lines) { worldAt_ = worldScale_; splitAt_ = worldSplit_ > 1; return std::max(1, (int)std::lround(lines * worldScale_)); }
+    bool worldRescaled() const { return worldScale_ != worldAt_ || splitAt_ != (worldSplit_ > 1); }
     // The lines cleared since this universe came in, for the universes that grow with the play: one coming in
     // mid-game starts small and grows with the lines played in it; a new game starts it again from nothing.
     // (Test hook: REFALL_LINES_HERE=N holds it at N whatever the game does: exact stills of a stage.)

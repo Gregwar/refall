@@ -519,6 +519,8 @@ void TerrariumUniverse::resize(int width, int height) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, t, 0);
     };
     depthTex(worldDepth_, worldT_);
+    worldT_.depthFormat = GL_DEPTH_COMPONENT32F;
+    split_.reset();
     depthTex(backDepth_, backT_);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1731,6 +1733,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game);
 
+    split_.begin(worldSplit(), f.time);
     // =========================================================== the world (meshes, multisampled, full resolution)
     const VariantDef& vd = VARIANTS[wrapV(variant_)];
     const float timeU = std::fmod(time_, 3000.f);
@@ -2190,12 +2193,13 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
+    split_.end({&worldT_}, &vp3_);
 
     // =========================================================== the scene (full resolution)
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, worldT_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
     set1i(progComp_, "uWorld", 0);
     set1f(progComp_, "uSlow", slow_);
     set1f(progComp_, "uWorldA", world);

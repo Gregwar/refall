@@ -1776,11 +1776,16 @@ bool App::frame() {
 #ifdef REFALL_WEB
         web::persist(runTime_);
         // (each universe its own resolution; the 3D worlds' backgrounds alone, the pieces and the HUD kept sharp)
-        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe(), mode_ != MODE_MENU && R_.scalableWorld(), songSerial_);
+        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe(), mode_ != MODE_MENU && R_.scalableWorld(),
+                             mode_ != MODE_MENU && R_.splittableWorld(), songSerial_);
         R_.setWorldScale(web::worldScale());
+        R_.setWorldSplit(web::worldSplit());
 #else
         static const float worldScale = std::getenv("REFALL_WORLD_SCALE") ? (float)std::atof(std::getenv("REFALL_WORLD_SCALE")) : 1.f;
         R_.setWorldScale(gfx::resolution() > 0.f ? gfx::resolution() : worldScale); // (OPTIONS > GRAPHICS > RESOLUTION)
+        static const int worldSplit = std::getenv("REFALL_SPLIT") ? std::atoi(std::getenv("REFALL_SPLIT")) : 1;
+        R_.setWorldSplit(worldSplit);
+        wsplit::setTimers(!std::getenv("REFALL_GPU_PROFILE") && !std::getenv("REFALL_GPUTIME"), nullptr);
 #endif
 
         // ---- The menus.

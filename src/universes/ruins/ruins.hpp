@@ -22,6 +22,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool scalableWorld() const override { return true; }
+    bool splittableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -110,6 +111,7 @@ private:
            progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0, progBush_ = 0, progBushShadow_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0,
            textVbo_ = 0;
+    wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target halfT_, frostA_, frostB_; // the panes' frosted glass (the scene halved, quartered, blurred)
     ugl::Target worldT_, sceneT_, lowT_; // (lowT_: the scene at the world's share of the resolution)
     GLuint worldDepth_ = 0;

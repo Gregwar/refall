@@ -376,8 +376,10 @@ void ArchitectUniverse::resize(int width, int height) {
     // multisampled target where the well and the pieces are drawn sharp
     wH_ = worldLines(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
-    if (wW_ != width_ || wH_ != height_) {
+    split_.reset();
+    if (wW_ != width_ || wH_ != height_ || worldSplit() > 1) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+        if (worldSplit() > 1) lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (for the world's drawing over several frames)
         upT_.create(width_, height_, samples_, GL_RGBA16F);
     } else {
         lowT_.destroy();
@@ -1636,6 +1638,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
                 }
         lightVp_ = mat4::ortho(mn[0], mx[0], mn[1], mx[1], -mx[2] - 60.f, -mn[2] + 10.f) * lv;
     }
+    split_.begin(worldSplit(), f.time);
     for (int m = 0; m < as::MESH_COUNT; m++) {
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_[m]);
         glBufferData(GL_ARRAY_BUFFER, inst_[m].size() * sizeof(Inst), inst_[m].data(), GL_STREAM_DRAW);
@@ -1827,8 +1830,18 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glDisable(GL_BLEND);
     }
 
-    const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
-    if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_);
+    // (the world upscaled under the well and the pieces)
+    const bool low = wW_ != width_ || wH_ != height_ || worldSplit() > 1;
+    if (worldSplit() > 1) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, lowT_.fbo);
+        glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        split_.end({&lowT_}, &vp_);
+        upT_.bind();
+        glDisable(GL_DEPTH_TEST);
+        ugl::drawTexture(split_.tex(lowT_));
+        glEnable(GL_DEPTH_TEST);
+    } else if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_);
     // ---- The well, through the layout's camera.
     buildBoard(game);
     if (!bare_) {

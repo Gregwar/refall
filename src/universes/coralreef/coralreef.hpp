@@ -73,6 +73,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool scalableWorld() const override { return true; }
+    bool splittableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -231,6 +232,7 @@ private:
     GLsizei groundCount_ = 0;
     // the world multisampled (4x) at the full resolution (up to 1440 lines), resolved into worldT_ (alpha: the
     // distance); lowH_: the lines of the reduced resolution it had, the sizes in pixels kept from it
+    wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target worldT_, sceneT_;
     GLuint noiseTex_ = 0; // the shaders' noise lattice (ugl::bakeNoise)
     ugl::Target caustT_; // the caustics' animated tile

@@ -410,8 +410,10 @@ void IslandsUniverse::resize(int width, int height) {
     // multisampled target where the well and the pieces are drawn sharp
     wH_ = worldLines(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
-    if (wW_ != width_ || wH_ != height_) {
+    split_.reset();
+    if (wW_ != width_ || wH_ != height_ || worldSplit() > 1) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+        if (worldSplit() > 1) lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (for the world's drawing over several frames)
         upT_.create(width_, height_, samples_, GL_RGBA16F);
     } else {
         lowT_.destroy();
@@ -2505,6 +2507,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
             glow(b, 14.f, vec3(0.5f, 0.55f, 0.6f) * (0.18f * saturate(sky_.sunCol.x)), 1.f);
         }
     }
+    split_.begin(worldSplit(), f.time);
     for (int m = 0; m < isl::M_COUNT; m++) {
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_[m]);
         glBufferData(GL_ARRAY_BUFFER, inst_[m].size() * sizeof(Inst), inst_[m].data(), GL_STREAM_DRAW);
@@ -2667,15 +2670,16 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     }
 
     // ---- The well, through the layout's camera (a world at a share of the resolution upscaled under it first).
-    const bool low = wW_ != width_ || wH_ != height_;
+    const bool low = wW_ != width_ || wH_ != height_ || worldSplit() > 1;
     if (low) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, lowT_.fbo);
-        glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, worldSplit() > 1 ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        split_.end({&lowT_}, &vp_, &eye_);
         upT_.bind();
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
-        ugl::drawTexture(lowT_.tex);
+        ugl::drawTexture(split_.tex(lowT_));
     }
     buildBoard(game);
     if (!bare_) {

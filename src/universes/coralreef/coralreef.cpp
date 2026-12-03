@@ -395,6 +395,8 @@ void CoralReefUniverse::resize(int width, int height) {
     const int ww = std::max(320, (int)std::lround((float)wh * aspect_));
     msT_.create(ww, wh, 4);
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    if (worldSplit() > 1) worldT_.attachDepthTexture();
+    split_.reset();
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     refVP_ = mat4::perspective(CAM_FOV * PI / 180.f, aspect_, 0.1f, 300.f) *
@@ -1785,6 +1787,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     sprites_.clear();
     if (!f.bare) buildBoard(game);
 
+    split_.begin(worldSplit(), f.time);
     // =========================================================== the world (multisampled, at the full resolution)
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const vec3 sunDir = normalize(vec3(std::sin(pal_.sunAz) * std::cos(pal_.sunEl), std::sin(pal_.sunEl),
@@ -2083,14 +2086,15 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    msT_.resolve(worldT_);
+    msT_.resolve(worldT_, worldSplit() > 1);
+    split_.end({&worldT_}, &vp3_, &eye_);
 
     // =========================================================== the scene (full resolution)
     sceneT_.bind();
     glUseProgram(progComp_);
     setReef(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, worldT_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
     set1i(progComp_, "uWorld", 0);
     set3f(progComp_, "uLook", look_);
     set3f(progComp_, "uCamR", camR_);

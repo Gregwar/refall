@@ -45,7 +45,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void refall_sync_again() { refall_sync(); }
 EM_JS(int, refall_stats_wanted, (), { return new URLSearchParams(location.search).has("stats") ? 1 : 0; });
 // ?fixres: the resolution kept at its best whatever the frames (measuring what a scene costs, with ?stats)
 EM_JS(int, refall_fixres_wanted, (), { return new URLSearchParams(location.search).has("fixres") ? 1 : 0; });
-EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gpu, double world, int scalable, int step, int steps), {
+EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gpu, double world, int scalable, int split, int step, int steps), {
     const gl = GL.currentContext && GL.currentContext.GLctx;
     if (!gl) return;
     if (Module.refallGpuName === undefined) {
@@ -62,7 +62,7 @@ EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gp
     }
     d.textContent = Module.refallGpuName + "\n" + fps.toFixed(0) + " fps   cpu " + cpu.toFixed(1) + " ms (max " + cpuMax.toFixed(1) +
                     ")   gpu " + (gpu >= 0 ? gpu.toFixed(1) + " ms" : "n/a") + "\n" + gl.drawingBufferWidth + "x" + gl.drawingBufferHeight +
-                    (scalable ? "   world x" + world.toFixed(2) + "  " : "   ") + "resolution x" + (Module.refallScale || 1).toFixed(2) + " (step " + step + "/" + steps + ")   dpr " + (Module.refallDpr || 1);
+                    (scalable ? "   world x" + world.toFixed(2) + "  " : "   ") + (split > 1 ? "world 1/" + split + "   " : "") + "resolution x" + (Module.refallScale || 1).toFixed(2) + " (step " + step + "/" + steps + ")   dpr " + (Module.refallDpr || 1);
 });
 
 namespace {
@@ -168,7 +168,11 @@ void resetCost() {
 
 // The current scene's steps: the page's resolution; a scalable world's share first, then (at its least, frames still
 // late) the page's resolution too, as a last resort
-int steps() { return g_scalable ? (int)(g_wlevels.size() + g_levels.size()) - 1 : (int)g_levels.size(); }
+// (and before all a world drawn apart over 2, then 3 frames)
+bool g_splittable = false;
+int g_split = 1;
+int splits() { return g_splittable ? 2 : 0; }
+int steps() { return splits() + (g_scalable ? (int)(g_wlevels.size() + g_levels.size()) - 1 : (int)g_levels.size()); }
 
 void applyLevel(int level, double now) {
     level = std::clamp(level, 0, steps() - 1);
@@ -176,12 +180,14 @@ void applyLevel(int level, double now) {
     g_changed = now;
     g_frames = g_slow = g_lateRun = 0;
     g_window = now;
+    g_split = 1 + std::min(level, splits());
+    level = std::max(0, level - splits());
     const int nw = (int)g_wlevels.size();
     const double want = !g_scalable ? g_levels[level] : level < nw ? g_levels[0] : g_levels[level - nw + 1];
     if (want != g_page) { g_page = want; refall_set_scale(want); }
     g_world = !g_scalable ? 1.0 : g_wlevels[std::min(level, nw - 1)];
-    if (g_scalable) std::printf("[web] world x%.2f, resolution x%.2f (step %d of %d)\n", g_world, want, level + 1, steps());
-    else std::printf("[web] resolution x%.2f (step %d of %d)\n", want, level + 1, steps());
+    if (g_scalable) std::printf("[web] world 1/%d x%.2f, resolution x%.2f (step %d of %d)\n", g_split, g_world, want, g_level + 1, steps());
+    else std::printf("[web] world 1/%d, resolution x%.2f (step %d of %d)\n", g_split, want, g_level + 1, steps());
 }
 } // namespace
 
@@ -228,7 +234,7 @@ std::string gfxParam() {
     return v;
 }
 
-void adaptResolution(int scene, bool scalable, int song) {
+void adaptResolution(int scene, bool scalable, bool splittable, int song) {
     const double now = g_frameAt > 0 ? g_frameAt : emscripten_get_now() / 1000.0;
     const bool finished = std::exchange(g_finished, false);
     if (g_levels.empty()) {
@@ -238,6 +244,7 @@ void adaptResolution(int scene, bool scalable, int song) {
         for (double s = 1.0; s > 0.35 + 1e-3; s *= 0.85) g_wlevels.push_back(s);
         g_wlevels.push_back(0.35);
         g_scalable = scalable;
+        g_splittable = splittable;
         g_last = g_calm = now;
         applyLevel(0, now);
     }
@@ -250,6 +257,7 @@ void adaptResolution(int scene, bool scalable, int song) {
         const double want = g_levels[0] * gfx::resolution();
         if (want != g_page) { g_page = want; refall_set_scale(want); }
         g_world = 1.0;
+        g_split = 1;
         g_fixed = true;
         return;
     }
@@ -274,6 +282,7 @@ void adaptResolution(int scene, bool scalable, int song) {
         g_calm = now;
         g_up = -1e9;
         g_scalable = scalable;
+        g_splittable = splittable;
         applyLevel(sr.level, now);
         return;
     }
@@ -320,7 +329,8 @@ void adaptResolution(int scene, bool scalable, int song) {
         // (once such a step up failed in this scene, only after its calm wait, growing with each failure)
         // (after that wait, tried whatever the measure: an integrated GPU clocks itself down to the load, so a frame
         // reads some 10 ms however much room it has, and a step once lost would never come back)
-        const bool fits = cost < 0 || cost / (0.85 * 0.85) < 11.0, roomy = sr.measured && cost >= 0 && fits;
+        const bool more = g_level <= splits() ? (g_level + 1.0) / g_level : 1.0 / (0.85 * 0.85);
+        const bool fits = cost < 0 || cost * more < 11.0, roomy = sr.measured && cost >= 0 && fits;
         if ((roomy && now - g_calm > 1.5) || now - g_calm > sr.wait) {
             g_up = g_calm = now;
             applyLevel(g_level - 1, now);
@@ -329,9 +339,14 @@ void adaptResolution(int scene, bool scalable, int song) {
 }
 
 
-bool strained() { return g_level >= 2; }
+bool strained() { return g_level >= 2 + splits(); }
 
 float worldScale() { return (float)g_world; }
+
+int worldSplit() {
+    static const int forced = std::getenv("REFALL_SPLIT") ? std::atoi(std::getenv("REFALL_SPLIT")) : 0; // (testing)
+    return forced > 0 ? forced : g_split;
+}
 
 int liteOverride() {
     static const int v = EM_ASM_INT({
@@ -373,22 +388,36 @@ void runFrames(std::function<bool()> frame) {
         static double t0 = 0, cpu = 0, cpuMax = 0, gpu = 0;
         constexpr GLenum TIME_ELAPSED = 0x88BF, QUERY_RESULT = 0x8866, QUERY_RESULT_AVAILABLE = 0x8867, GPU_DISJOINT = 0x8FBB;
         if (timer && !q[0]) glGenQueries(4, q);
+        // (the frame's timer stops where a world's shares are timed: that frame's measure dropped)
+        static bool running = false, partial[4] = {};
+        if (timer) wsplit::setTimers(true, [] {
+            if (!running) return;
+            glEndQuery(TIME_ELAPSED);
+            running = false;
+        });
         const bool timing = timer && qn < 4;
-        if (timing) glBeginQuery(TIME_ELAPSED, q[qi]);
+        if (timing) { glBeginQuery(TIME_ELAPSED, q[qi]); running = true; }
         const bool more = g_frame();
-        if (timing) { glEndQuery(TIME_ELAPSED); qi = (qi + 1) % 4; qn++; }
+        if (timing) {
+            partial[qi] = !running;
+            if (running) glEndQuery(TIME_ELAPSED);
+            running = false;
+            qi = (qi + 1) % 4;
+            qn++;
+        }
         if (timer) {
             GLint disjoint = 0; // (the GPU's clock disturbed: the queries in flight mean nothing)
             glGetIntegerv(GPU_DISJOINT, &disjoint);
             for (int k = 0; qn > 0; k++) { // the oldest query first
-                const GLuint o = q[(qi - qn + 4) % 4];
+                const int oi = (qi - qn + 4) % 4;
+                const GLuint o = q[oi];
                 GLuint ready = 0;
                 glGetQueryObjectuiv(o, QUERY_RESULT_AVAILABLE, &ready);
                 if (!ready) break;
                 GLuint ns = 0;
                 glGetQueryObjectuiv(o, QUERY_RESULT, &ns);
                 qn--;
-                if (disjoint) continue;
+                if (disjoint || partial[oi]) continue;
                 g_gpu = ns * 1e-6;
                 gpu += g_gpu;
                 gpuN++;
@@ -403,7 +432,7 @@ void runFrames(std::function<bool()> frame) {
             if (now - t0 >= 1000.0) {
                 const int step = g_levels.empty() ? 1 : g_level + 1;
                 refall_stats_show(frames * 1000.0 / (now - t0), cpu / frames, cpuMax, gpuN ? gpu / gpuN : -1.0,
-                                  g_world, g_scalable ? 1 : 0, step, std::max(1, steps()));
+                                  g_world, g_scalable ? 1 : 0, worldSplit(), step, std::max(1, steps()));
                 t0 = now;
                 frames = gpuN = 0;
                 cpu = cpuMax = gpu = 0;

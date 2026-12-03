@@ -158,6 +158,7 @@ add_library(refallrender STATIC
   src/transitions.cpp
   src/layout.cpp
   src/ugl.cpp
+  src/worldsplit.cpp
   src/universes/registry.cpp
   ${REFALL_UNIVERSE_SOURCES}
 )

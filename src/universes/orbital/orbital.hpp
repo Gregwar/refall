@@ -45,6 +45,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool scalableWorld() const override { return true; }
+    bool splittableWorld() const override { return true; }
     int wW_ = 1, wH_ = 1; // the world's buffers (its share of the resolution)
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
@@ -211,6 +212,7 @@ private:
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0, shadowTex_ = 0;
     int msSamples_ = 4;
     const int SHADOW_N = gfx::shadowSize(2048); // (OPTIONS > GRAPHICS > SHADOWS)
+    wsplit::World split_;
     ugl::Target skyT_, resolveT_, bloomA_, bloomB_, bloomC_, bloomD_, sceneT_;
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};

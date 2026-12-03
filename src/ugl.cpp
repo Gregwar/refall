@@ -245,6 +245,7 @@ void Target::create(int width, int height, GLenum internal, GLenum format, GLenu
 void Target::attachDepthTexture(GLenum internal) {
     if (depth) glDeleteRenderbuffers(1, &depth);
     depth = 0;
+    depthFormat = internal;
     if (!depthTex) glGenTextures(1, &depthTex);
     glBindTexture(GL_TEXTURE_2D, depthTex);
     glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, GL_DEPTH_COMPONENT, internal == GL_DEPTH_COMPONENT32F ? GL_FLOAT : GL_UNSIGNED_INT,
@@ -267,6 +268,7 @@ void Target::destroy() {
     if (depth) glDeleteRenderbuffers(1, &depth);
     if (depthTex) glDeleteTextures(1, &depthTex);
     fbo = tex = depth = depthTex = 0;
+    depthFormat = 0;
 }
 
 GLuint bakeLattice(const char* hashGlsl, const char* value, GLenum internal, GLenum format) {

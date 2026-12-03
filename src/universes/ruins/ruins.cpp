@@ -339,6 +339,8 @@ void RuinsUniverse::resize(int width, int height) {
     tex(worldDepth_, msW_, msH_, GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, worldT_.fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, worldDepth_, 0);
+    worldT_.depthFormat = GL_DEPTH_COMPONENT32F;
+    split_.reset();
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     // the panes' frosted glass: the scene halved, then halved again (each a 2x2 average: no shimmer), blurred there
     halfT_.create(std::max(1, width_ / 2), std::max(1, height_ / 2), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -885,6 +887,7 @@ void RuinsUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void RuinsUniverse::render(const Frame& f, GLuint fbo) {
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     lattice_.bind();
     const Game& game = f.game;
     const MusicState& music = f.music;
@@ -1158,6 +1161,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
 
     // =========================================================== the world (meshes)
     if (scene_.kind() != kind) buildScene(kind);
+    split_.begin(worldSplit(), f.time);
     {
         ruins::State st;
         st.kind = kind;
@@ -1172,6 +1176,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
         glBufferData(GL_ARRAY_BUFFER, inst_.size() * sizeof(ruins::Inst), inst_.data(), GL_STREAM_DRAW);
         if (scene_.cornerChanged()) {
+            const wsplit::Direct direct; // (changed once in a while: not left to the next drawing)
             const auto& ct = scene_.cornerTex();
             glBindTexture(GL_TEXTURE_2D, cornerTex_);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, ruins::Scene::CORNER_W, (int)ct.size() / ruins::Scene::CORNER_W, 0, GL_RED,
@@ -1204,7 +1209,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     static const bool liteEnv = std::getenv("REFALL_RUINS_LITE") != nullptr;
     lite_ = liteEnv;
 #endif
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     auto setScene = [&](GLuint P) {
         set1f(P, "uLite", lite_ ? 1.f : 0.f);
         set3f(P, "uEye", eye_);
@@ -1315,6 +1319,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glDepthFunc(GL_LESS);
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
+    split_.end({&worldT_}, &vp3_);
 
     // =========================================================== the scene (full resolution)
     // (a world at a share of the resolution composed at its own, then upscaled smoothly as a whole)
@@ -1325,10 +1330,10 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     setScene(progComp_);
     set1f(progComp_, "uPx", 2.f * tanH_ / msH_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, worldT_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
     set1i(progComp_, "uColor", 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, worldDepth_);
+    glBindTexture(GL_TEXTURE_2D, split_.depth(worldT_) ? split_.depth(worldT_) : worldDepth_);
     set1i(progComp_, "uDepth", 1);
     glActiveTexture(GL_TEXTURE0);
     ugl::drawFullscreen();

@@ -21,6 +21,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void render(const Frame& f, GLuint fbo) override;
     bool scalableWorld() const override { return true; }
+    bool splittableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -173,6 +174,7 @@ private:
     GLuint quadVbo_ = 0, glowVao_ = 0, glowVbo_ = 0, cloudVao_ = 0, cloudVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0,
            shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
+    wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target sceneT_, seabedT_;
     ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
     ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution

@@ -140,6 +140,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool scalableWorld() const override { return true; }
+    bool splittableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -234,6 +235,7 @@ private:
     GLsizei meshCount_ = 0, bldCount_ = 0;
     // the sky and the ground (ray traced) at a reduced resolution with their depth; the meshes over them multisampled
     // at the full resolution (up to 1440 lines), resolved into worldT_
+    wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target skyT_, worldT_, bloomA_, bloomB_, sceneT_;
     ugl::MsTarget msT_;
     mat4 vp_;

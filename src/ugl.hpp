@@ -7,6 +7,7 @@
 
 #include "mathutil.hpp"
 #include "universe.hpp"
+#include "worldsplit.hpp"
 
 namespace ugl {
 
@@ -60,6 +61,7 @@ struct Lattice {
 struct Target {
     GLuint fbo = 0, tex = 0, depth = 0, depthTex = 0;
     int w = 0, h = 0;
+    GLenum depthFormat = 0; // its depth texture's (attachDepthTexture, or one attached by hand), if any
     // internal / format / type as for glTexImage2D (e.g. GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE).
     void create(int width, int height, GLenum internal = GL_RGBA8, GLenum format = GL_RGBA,
                 GLenum type = GL_UNSIGNED_BYTE, bool withDepth = false, GLenum filter = GL_LINEAR);

@@ -33,9 +33,13 @@ void toggleFullscreen(GLFWwindow* win);
 // each time it comes and at each new `song`, the menu keeps its own; the top is the screen's own ratio, at most 2. The page hidden or unfocused, and its first 2 s back, aren't measured.
 // A scene whose world is drawn at a share of the resolution (`scalable`, Universe::scalableWorld) keeps the page at
 // its full resolution and lowers that share instead (to 0.35), the pieces and the HUD staying sharp: worldScale().
-void adaptResolution(int scene, bool scalable, int song);
+// Before either, a world drawn apart (`splittable`, Universe::splittableWorld) is drawn over 2 then 3 frames (a half, a
+// third of the frame rate), the pieces and the HUD at every frame: worldSplit().
+void adaptResolution(int scene, bool scalable, bool splittable, int song);
 float worldScale();
+int worldSplit();
 // Whether the current scene's frames already cost too much: its resolution (or its world's) two steps down or more
+// (its world's frame rate aside)
 // (a universe's light version then)
 bool strained();
 // The GPU's name as the browser has it (its debug extension's unmasked renderer, else the masked one)

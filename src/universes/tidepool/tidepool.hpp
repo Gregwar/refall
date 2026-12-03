@@ -23,6 +23,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool scalableWorld() const override { return true; }
+    bool splittableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -87,6 +88,7 @@ private:
     GLuint worldProgram(int stage, bool check = true);
     GLuint progComp_ = 0, progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
+    wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target worldT_, sceneT_;
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};

@@ -367,6 +367,8 @@ void OrbitalUniverse::resize(int width, int height) {
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     skyT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_NEAREST);
     resolveT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    if (worldSplit() > 1) resolveT_.attachDepthTexture(GL_DEPTH_COMPONENT24);
+    split_.reset();
     const int qw = std::max(16, wW_ / 4), qh = std::max(16, wH_ / 4);
     bloomA_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     bloomB_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -1293,6 +1295,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             b.light(s.p, s.size, s.col, (1.f - t) * 2.f, 0);
         }
     }
+    split_.begin(worldSplit(), f.time); // (the world's drawing, over a few frames where it must)
     uploadParts();
 
     // =========================================================== the planet and space (reduced resolution)
@@ -1517,6 +1520,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolveT_.fbo);
     glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (worldSplit() > 1) glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 
     // ---- The bloom (a quarter and a sixteenth of the resolution).
     bloomA_.bind();
@@ -1549,18 +1553,19 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBright_, "uThreshold", 0.f);
     ugl::drawFullscreen();
     blur(bloomC_, bloomD_, 2);
+    split_.end({&resolveT_, &bloomA_, &bloomC_}, &vp3_, &eye_);
 
     // =========================================================== the scene (full resolution)
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, resolveT_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(resolveT_));
     set1i(progComp_, "uScene", 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, bloomA_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(bloomA_));
     set1i(progComp_, "uBloomT", 1);
     glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, bloomC_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(bloomC_));
     set1i(progComp_, "uBloom2", 2);
     glActiveTexture(GL_TEXTURE0);
     set1f(progComp_, "uBloomK", pal_.bloom * (1.f + 0.25f * wp_ + 0.3f * life_ + 0.2f * swell_) * world);

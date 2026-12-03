@@ -258,6 +258,7 @@ void TidePoolUniverse::resize(int width, int height) {
     const int wh = std::max(180, std::min(1080, worldLines(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    split_.reset();
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
@@ -846,6 +847,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game); // (a break: the world alone)
 
+    split_.begin(worldSplit(), f.time);
     // =========================================================== the world (full resolution, up to 1080 lines)
     {
         // the focus (left of the HUD's left column) wanders a little; the two stages' frames from the depth
@@ -946,12 +948,13 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         }
         ugl::drawFullscreen();
     }
+    split_.end({&worldT_});
 
     // =========================================================== the scene (full resolution)
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, worldT_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
     set1i(progComp_, "uWorld", 0);
     // (sharpened only when upscaled: a texel of 0 leaves it as it is)
     const bool up = worldT_.h < height_;
