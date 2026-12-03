@@ -305,6 +305,11 @@ bool SkyWhaleUniverse::init(int width, int height) {
     progPost_ = compile(ugl::FULLSCREEN_VS, shaders::POST_FS, "skywhale post");
     progUp_ = compile(ugl::FULLSCREEN_VS, shaders::UPSAMPLE_FS, "skywhale upsample");
     progLunar_ = compileWorld(ugl::FULLSCREEN_VS, shaders::LUNAR_FS, "skywhale lunar", false);
+    {
+        std::string fs = shaders::LUNAR_FS;
+        fs.insert(fs.find('\n') + 1, "#define HMAP_BAKE\n");
+        progHBake_ = compileWorld(ugl::FULLSCREEN_VS, fs.c_str(), "skywhale moon heights", false);
+    }
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
@@ -603,6 +608,8 @@ void SkyWhaleUniverse::resize(int width, int height) {
 
 SkyWhaleUniverse::~SkyWhaleUniverse() {
     lattice_.destroy();
+    hMap_.destroy();
+    glDeleteProgram(progHBake_);
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     if (skyDepthTex_) glDeleteTextures(1, &skyDepthTex_);
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
@@ -1984,6 +1991,43 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
 
+    // the Moon's cheap relief baked about the ground under the camera, out to past its horizon (hLo, LUNAR_FS): again
+    // only once the camera has moved enough for what it sees to leave it, or its texels to grow too coarse
+    constexpr int HN = 2048;
+    float hExt = 0.f;
+    {
+        const vec3 rel = eye_ - moonPos();
+        const float altM = length(rel) / (float)R_LUNAR - 1.f;
+        if (altM < 0.4f) { // (higher, the marched shadows are gone and the ground a disc: worked out as it is)
+            const vec3 c = normalize(rel);
+            // (a little past the horizon: tan of its angle from the point under the camera)
+            const float hor = std::acos(1.f / (1.f + std::max(altM, 0.f)));
+            const float need = std::min(1.2f, 1.08f * std::tan(hor) + 0.02f);
+            const float off = length(c - hC_);
+            if (!hMap_.fbo || hExt_ <= 0.f || off + need > hExt_ || need < 0.6f * hExt_) {
+                hC_ = c;
+                hE1_ = normalize(cross(c, std::fabs(c.y) < 0.9f ? vec3(0.f, 1.f, 0.f) : vec3(1.f, 0.f, 0.f)));
+                hE2_ = cross(c, hE1_);
+                hExt_ = std::min(1.3f, need * 1.2f);
+                if (!hMap_.fbo) {
+                    wsplit::Direct direct; // (made at once, not recorded)
+                    hMap_.create(HN, HN, GL_R32F, GL_RED, GL_FLOAT, false, GL_NEAREST);
+                }
+                hMap_.bind();
+                glDisable(GL_BLEND);
+                glDisable(GL_DEPTH_TEST);
+                glUseProgram(progHBake_);
+                set3f(progHBake_, "uHC", hC_);
+                set3f(progHBake_, "uHE1", hE1_);
+                set3f(progHBake_, "uHE2", hE2_);
+                set1f(progHBake_, "uHExt", hExt_);
+                set1f(progHBake_, "uHN", (float)HN);
+                ugl::drawFullscreen();
+            }
+            hExt = hExt_;
+        }
+    }
+
     skyT_.bind();
     glClearColor(0, 0, 0, 0);
     glClearDepth(1.0);
@@ -2054,6 +2098,15 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
     {
         glUseProgram(progLunar_);
         setLight(progLunar_);
+        glActiveTexture(GL_TEXTURE11);
+        glBindTexture(GL_TEXTURE_2D, hMap_.tex);
+        glActiveTexture(GL_TEXTURE0);
+        set1i(progLunar_, "uHMap", 11);
+        set3f(progLunar_, "uHC", hC_);
+        set3f(progLunar_, "uHE1", hE1_);
+        set3f(progLunar_, "uHE2", hE2_);
+        set1f(progLunar_, "uHExt", hExt);
+        set1f(progLunar_, "uHN", (float)HN);
         setMat(progLunar_, "uVP", vp3_);
         set3f(progLunar_, "uLook", look_);
         set3f(progLunar_, "uCamR", camR_);
