@@ -219,6 +219,7 @@ bool ArchitectUniverse::init(int width, int height) {
     progInst_ = ugl::program(shaders::INST_VS, with(shaders::INST_FS, common.c_str(), shaders::INST_COMMON).c_str(), "architect solids");
     progShadow_ = ugl::program(shaders::INST_VS, with(shaders::SHADOW_FS, shaders::INST_COMMON).c_str(), "architect shadow");
     progPre_ = ugl::program(shaders::INST_VS, with(shaders::PRE_FS, shaders::INST_COMMON).c_str(), "architect prepass");
+    progDepth_ = ugl::program(shaders::INST_VS, with(shaders::DEPTH_FS, shaders::INST_COMMON).c_str(), "architect depth");
     progPreGround_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::PRE_GROUND_FS, shaders::PIT_GLSL).c_str(), "architect prepass ground");
     progSsao_ = ugl::program(ugl::FULLSCREEN_VS, shaders::SSAO_FS, "architect ssao");
     progBlur_ = ugl::program(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "architect blur");
@@ -474,7 +475,7 @@ ArchitectUniverse::~ArchitectUniverse() {
     if (shadowFbo_) glDeleteFramebuffers(1, &shadowFbo_);
     for (GLuint t : {prePos_, preNrm_, shadowTex_})
         if (t) glDeleteTextures(1, &t);
-    for (GLuint p : {progBg_, progInst_, progShadow_, progPre_, progPreGround_, progSsao_, progBlur_, progGlow_, progBlock_,
+    for (GLuint p : {progBg_, progInst_, progShadow_, progPre_, progDepth_, progPreGround_, progSsao_, progBlur_, progGlow_, progBlock_,
                      progFlat_, progFinal_, progShape_, progPane_, progFrost_, progDof_, progDofComp_, progRays_})
         glDeleteProgram(p);
     for (int m = 0; m < as::MESH_COUNT; m++) {
@@ -1873,6 +1874,16 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     }
     ugl::drawFullscreen();
     glDepthFunc(GL_LEQUAL);
+    // the solids' depth first (their cut's discard keeps the GPU from dropping what is hidden before shading it: with
+    // the depth already there and not written again, it does)
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glUseProgram(progDepth_);
+    setMat(progDepth_, "uVP", vp_);
+    setMat(progDepth_, "uView", view_);
+    set1f(progDepth_, "uWind", worldTime_);
+    drawInstances(progDepth_, false);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthMask(GL_FALSE);
     glUseProgram(progInst_);
     common(progInst_);
     setMat(progInst_, "uVP", vp_);
@@ -1885,6 +1896,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progInst_, "uWaterGlow", lin(V.waterGlow) * 0.9f);
     set1f(progInst_, "uPoolLight", poolLightK());
     drawInstances(progInst_, false);
+    glDepthMask(GL_TRUE);
     if (!glows_.empty()) {
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
