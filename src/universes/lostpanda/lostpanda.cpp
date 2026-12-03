@@ -990,7 +990,9 @@ void LostPandaUniverse::drawPanda(const Pose& p, vec2 feet, float h, float face,
     set1f(progPanda_, "uPhase", p.phase);
     set1f(progPanda_, "uMood", p.mood);
     set1f(progPanda_, "uBreath", p.breath);
-    set1f(progPanda_, "uTurn", p.turn);
+    // (test hook: REFALL_PANDA_TURN=sweep turns the head back and forth for ever, to look at the turn)
+    static const bool sweep = std::getenv("REFALL_PANDA_TURN") != nullptr;
+    set1f(progPanda_, "uTurn", sweep ? std::sin(time_ * 0.5f) : p.turn);
     set1f(progPanda_, "uTilt", p.tilt);
     set1f(progPanda_, "uBlink", p.blink);
     set1f(progPanda_, "uSit", p.sit);

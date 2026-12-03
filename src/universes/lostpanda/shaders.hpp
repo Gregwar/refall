@@ -2343,8 +2343,13 @@ vec4 panda(vec2 q) {
     // one at the back of the crown (over the head), the far one peeking over the top
     float earDrop = sad * 0.05;
     vec2 eN = Hc + fromHead * (k * mix(vec2(-0.24, 0.233), vec2(-0.113, 0.2), ts) + vec2(-earDrop * 0.5 * (1.0 - ts), -earDrop + uEars.x * 0.05));
-    vec2 eF = Hc + fromHead * (k * mix(vec2(0.24, 0.233), vec2(0.077, 0.243), ts) + vec2(earDrop * 0.5 * (1.0 - ts), -earDrop + uEars.y * 0.05));
     float erN = k * mix(0.094, 0.08, ts), erF = k * mix(0.094, 0.06, ts);
+    // (the far one kept peeking over the crown all along the turn: its center a little above the head's top where it
+    // sits, never brushing the outline, so it never flickers in and out behind it)
+    vec2 eFh = k * mix(vec2(0.24, 0.233), vec2(0.077, 0.243), ts);
+    float xr = clamp(eFh.x / Hr.x, -0.98, 0.98);
+    eFh.y = max(eFh.y, Hr.y * sqrt(1.0 - xr * xr) + erF * 0.3);
+    vec2 eF = Hc + fromHead * (eFh + vec2(earDrop * 0.5 * (1.0 - ts), -earDrop + uEars.y * 0.05));
     // (in profile the near ear's base cut straight where it sits on the head)
     float earN = max(length(qr - eN) - erN, mix(-1.0, dot(toHead * (qr - eN), vec2(0.682, -0.731)) - k * 0.038, ts));
     float earF = length(qr - eF) - erF;
@@ -2388,9 +2393,10 @@ vec4 panda(vec2 q) {
     headD = smin(headD, length(qh - k * vec2(0.225 * ts, -0.1)) - k * 0.04 * ts, 0.02 * k);   // the chin
     paint(headD, FUR);
     float headIn = fillP(headD + gLW * 0.2);
-    if (earOver > 0.0) {   // the near ear over the head in profile: the head's edge slides back behind it as it turns
-        float wipe = dot(qr - eN, normalize(Hc - eN)) - mix(-erN, erN, earOver);
-        float o = fillP(max(earN - gLW, wipe));
+    if (earOver > 0.0) {   // the near ear over the head in profile: it rolls over the crown's edge as it turns, the
+                           // part in front of the head growing in from the outline along its curve (solid black: no
+                           // fade, no straight line sweeping across it)
+        float o = fillP(max(earN - gLW, -(headD + earOver * 2.4 * erN)));
         gCol = mix(gCol, lit(BLACK), o);
     }
 
