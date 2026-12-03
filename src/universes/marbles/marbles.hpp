@@ -189,8 +189,8 @@ private:
     Palette pal_{};
     uint64_t seed_ = 0;
     float seedF_ = 0.f;
-    // the drop: every marble turns to the falling piece's color together (eased: a new piece glides them over), the
-    // table to a deep shade of its complement
+    // the drop: every marble turns to one color together, a new one on every bar (eased), the table to a deep shade
+    // of its complement
     vec3 dropCol_{1.f, 1.f, 1.f};
     float dropK_ = 0.f;
     vec3 mcol(int t) const { return pal_.piece[t] * (1.f - dropK_) + dropCol_ * dropK_; }

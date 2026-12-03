@@ -1488,13 +1488,13 @@ void MarblesUniverse::render(const Frame& f, GLuint fbo) {
         if (!palSet_) { pal_ = target; palSet_ = true; }
         else lerpPalette(pal_, target, 1.f - std::exp(-dt * 1.0f));
     }
-    // The drop (only): every marble takes the falling piece's color, all together, gliding over to the next piece's
-    // in about half a second; in about a second at the drop's start, back over two after it.
+    // The drop (only): every marble takes one of the palette's colors, all together, a new one on every bar of the
+    // music (never the same twice running), gliding over in about half a second; in about a second at the drop's
+    // start, back over two after it.
     {
-        if (game.hasPiece() && !game.over()) {
-            const vec3 to = pal_.piece[std::clamp(game.piece().type, 0, 6)];
-            dropCol_ = dropK_ <= 0.001f ? to : lerp(dropCol_, to, 1.f - std::exp(-dt * 4.5f));
-        }
+        const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0 + 1e-4);
+        const vec3 to = pal_.piece[(int)(((bar * 3 + (long)(seed_ % 7)) % 7 + 7) % 7)];
+        dropCol_ = dropK_ <= 0.001f ? to : lerp(dropCol_, to, 1.f - std::exp(-dt * 4.5f));
         const float k = smoothstepf(0.35f, 0.9f, drive_) * (overT_ >= 0.f ? 0.f : 1.f);
         dropK_ = approach(dropK_, k * 0.9f, k > dropK_ ? 1.6f : 0.6f, dt);
     }
