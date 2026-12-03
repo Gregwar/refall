@@ -101,6 +101,8 @@ private:
     bool labSet_ = false;
     float drift_ = 1.f;
     float dropHue_ = 0.f;   // the drop's turn of every hue (0..1, eased)
+    long drawPrev_ = 0, drawCur_ = 0;   // the drop's draws of every element's own color (every two bars)
+    float drawK_ = 1.f;
     uint64_t seed_ = 1;
     float seedF_ = 0.f;
     int section_ = 0, prevSection_ = 0;

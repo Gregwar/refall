@@ -238,6 +238,7 @@ void NeonUniverse::setSpectrum(GLuint prog) {
     glUniform3fv(ugl::U(prog, "uLab"), 5, v);
     set1f(prog, "uDropHue", DROP_HUE * smoothstepf(0.f, 1.f, dropHue_));
     set1f(prog, "uScatter", smoothstepf(0.f, 1.f, dropHue_));
+    set3f(prog, "uDraw", vec3((float)drawPrev_, (float)drawCur_, smoothstepf(0.f, 1.f, drawK_)));
 }
 
 // =====================================================================================================
@@ -951,6 +952,16 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
     kickIn_ = 0.f;
     // the drop (a DROP section): the whole scene's hues turn, in about half a second, back over a couple after it
     dropHue_ = approach(dropHue_, music.inDrop && overT_ < 0.f ? 1.f : 0.f, music.inDrop ? 2.2f : 0.5f, dt);
+    // the drop's draws: every element a new color of its own every two bars, eased over in under half a second
+    {
+        const long draw = (long)std::floor(beat_ / 8.0 + 1e-4);
+        if (draw != drawCur_) {
+            drawPrev_ = drawK_ >= 1.f ? drawCur_ : drawPrev_;
+            drawCur_ = draw;
+            drawK_ = 0.f;
+        }
+        drawK_ = std::min(1.f, drawK_ + dt / 0.45f);
+    }
     // the falling piece's colors follow the section, eased
     phase_ += (phaseTarget_ - phase_) * (1.f - std::exp(-dt * 1.4f));
 
