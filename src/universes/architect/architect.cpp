@@ -1914,12 +1914,12 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         dofB_.bind();
         glBindTexture(GL_TEXTURE_2D, dofA_.tex);
         set1i(progDof_, "uFirst", 1);
-        ugl::set2f(progDof_, "uStep", 1.4f / aoW_, 0.f);
+        ugl::set2f(progDof_, "uStep", 0.8f / aoW_, 0.f);
         ugl::drawFullscreen();
         dofA_.bind();
         glBindTexture(GL_TEXTURE_2D, dofB_.tex);
         set1i(progDof_, "uFirst", 0);
-        ugl::set2f(progDof_, "uStep", 0.f, 1.4f / aoH_);
+        ugl::set2f(progDof_, "uStep", 0.f, 0.8f / aoH_);
         ugl::drawFullscreen();
         glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
         glViewport(0, 0, wW_, wH_);

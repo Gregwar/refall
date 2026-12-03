@@ -967,8 +967,9 @@ void main() {
 )";
 
 // ---------------------------------------------------------------- depth of field: the trees, a little the cranes
-// The world at half resolution blurred in two passes, carrying its blur mask (the prepass's: 1 the trees, 0.4 the
-// cranes) spread as far as the colour; laid over the sharp world by that mask.
+// The world at half resolution blurred in two passes, only what the prepass's mask marks (1 the trees, 0.4 the
+// cranes) gathered: their colour weighted by it (premultiplied), so no sky or ground bleeds into them; laid over the
+// sharp world by the blurred mask, softly.
 inline const char* DOF_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
@@ -982,7 +983,10 @@ void main() {
     for (int i = -4; i <= 4; i++) {
         vec2 uv = vUv + uStep * float(i);
         vec4 t = texture(uTex, uv);
-        if (uFirst == 1) t.a = texture(uMask, uv).a;
+        if (uFirst == 1) {
+            float m = texture(uMask, uv).a;
+            t = vec4(t.rgb * m, m);
+        }
         s += t * W[abs(i)];
         ws += W[abs(i)];
     }
@@ -996,7 +1000,7 @@ uniform sampler2D uTex;
 uniform float uK;
 void main() {
     vec4 t = texture(uTex, vUv);
-    frag = vec4(t.rgb, clamp(t.a * 1.6, 0.0, 1.0) * uK);
+    frag = vec4(t.rgb / max(t.a, 1e-3), smoothstep(0.05, 0.7, t.a) * 0.7 * uK);
 }
 )";
 
