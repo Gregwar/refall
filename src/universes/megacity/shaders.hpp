@@ -227,12 +227,17 @@ vec3 cityFar(vec2 q, vec3 n, float r, float foot, float lit) {
 // The city's carpet at q (meters, polar around the hut), seen at a pixel's size `foot`, its organic distance D:
 // returns the albedo, adds the lights to `em`. The lots are square, sized by D (an octave of D a level), on grids
 // turned district by district (the same as city.cpp), plazas where the districts meet.
-vec3 cityGround(vec2 q, vec3 n, float r, float foot, vec3 base, float D, inout vec3 em, out float built) {
-    built = 0.0;
+// how much of the ground at q the city covers (1: whole)
+float cityInside(vec2 q, float r, float foot, float D) {
     float edge = max(foot * 1.5, D * 0.012);
     float inside = 1.0 - smoothstep(uCityR - edge, uCityR + edge, D);
     // the meadow kept open between the early camera and the hut (city.cpp's inView): no lots there yet
     if (D < 700.0 && r < 470.0) inside *= 1.0 - smoothstep(cos(1.0) - 0.04, cos(1.0) + 0.04, dot(q / max(r, 1.0), vec2(-0.86, -0.51))) * (1.0 - smoothstep(420.0, 470.0, r)) * step(300.0, r);
+    return inside;
+}
+vec3 cityGround(vec2 q, vec3 n, float r, float foot, vec3 base, float D, inout vec3 em, out float built) {
+    built = 0.0;
+    float inside = cityInside(q, r, foot, D);
     if (inside <= 0.0) return base;
     float night = 0.25 + 0.75 * uNightK;
     vec3 pave = mix(vec3(0.3, 0.26, 0.22), vec3(0.08, 0.08, 0.09), smoothstep(1500.0, 6000.0, D));
@@ -436,6 +441,10 @@ vec3 landColor(vec3 p, vec3 n, vec2 q, float r, float t, float foot, out float w
         water = max(water, bay);
     }
     vec3 land = uLandC;
+    // (where the city covers the ground whole, but in the village, the country under it isn't worked out: the city's
+    // ground takes its place entirely)
+    bool covered = cityInside(q, r, foot, D) >= 1.0 && !(D < 300.0 && r < 300.0);
+    if (!covered) {
     if (kNear < 1.0) {
         float dry = smoothstep(0.52, 0.62, fbm3(n * 5.0 + 3.0)) * (1.0 - smoothstep(0.55, 0.8, c));
         land = mix(uLandC, uDesertC, dry);
@@ -472,6 +481,7 @@ vec3 landColor(vec3 p, vec3 n, vec2 q, float r, float t, float foot, out float w
         land = mix(land, vec3(0.92, 0.95, 1.0), clamp(snow, 0.0, 1.0) * (1.0 - kNear));
     }
     land = mix(land, near * (0.9 + 0.1 * smoothstep(-0.1, 0.1, v)), uSnow * (1.0 - water) * (0.7 + 0.3 * kNear));
+    }
     // the river: dark water between sandy banks
     float riv = 0.0;
     if (abs(q.y) < 80000.0) {
@@ -740,6 +750,12 @@ void main() {
     vS = vec4(hw, hd, y0 + h, face);
 }
 )";
+// the buildings' depth alone (drawn first: each pixel then shaded once, by the building that shows)
+inline const char* BLD_DEPTH_FS = R"(#version 330 core
+out vec4 frag;
+void main() { frag = vec4(0.0); }
+)";
+
 inline const char* BLD_FS = R"(#version 330 core
 centroid in vec3 vW;
 centroid in vec2 vUV;

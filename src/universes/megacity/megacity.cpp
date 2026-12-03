@@ -229,6 +229,7 @@ int extraLines(double t) {
 bool MegaCityUniverse::init(int width, int height) {
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "megacity sky", true);
     progBld_ = compile(shaders::BLD_VS, shaders::BLD_FS, "megacity buildings", true);
+    progBldDepth_ = compile(shaders::BLD_VS, shaders::BLD_DEPTH_FS, "megacity buildings depth", true);
     progGlow_ = compile(shaders::GLOW_VS, shaders::GLOW_FS, "megacity glow");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "megacity comp");
     progBright_ = compile(ugl::FULLSCREEN_VS, shaders::BRIGHT_FS, "megacity bright");
@@ -350,7 +351,7 @@ void MegaCityUniverse::resize(int width, int height) {
 MegaCityUniverse::~MegaCityUniverse() {
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     msT_.destroy();
-    for (GLuint p : {progSky_, progBld_, progGlow_, progComp_, progBright_, progBlur_, progSprite_, progVeil_, progCell_,
+    for (GLuint p : {progSky_, progBld_, progBldDepth_, progGlow_, progComp_, progBright_, progBlur_, progSprite_, progVeil_, progCell_,
                      progShape_, progPost_, progUp_})
         glDeleteProgram(p);
     for (GLuint v : {bldVao_, glowVao_, spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
@@ -1593,6 +1594,25 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         const int fixedFirst = std::min(plan_.fixedFirst, (int)B.size());
         const int first = (int)(std::lower_bound(B.begin(), B.begin() + fixedFirst, rLo) - B.begin());
         const int last = (int)(std::upper_bound(B.begin(), B.begin() + fixedFirst, cityR) - B.begin());
+        glBindVertexArray(bldVao_);
+        auto drawRange = [&](int a, int b) {
+            if (b <= a) return;
+            glBindBuffer(GL_ARRAY_BUFFER, bldVbo_);
+            for (int i = 0; i < 5; i++)
+                glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 20, (void*)(sizeof(float) * (20 * (size_t)a + 4 * i)));
+            glDrawArraysInstanced(GL_TRIANGLES, 0, meshCount_, b - a);
+        };
+        // their depth first, then their shading where it shows (they overlap a lot, drawn in no order)
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glUseProgram(progBldDepth_);
+        setLight(progBldDepth_);
+        setMat(progBldDepth_, "uVP", vp3_);
+        set1f(progBldDepth_, "uMinPx", minPx);
+        drawRange(first, last);
+        if (cityR > 4.e5f) drawRange(fixedFirst, (int)B.size());
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthFunc(GL_LEQUAL);
+        glDepthMask(GL_FALSE);
         glUseProgram(progBld_);
         setLight(progBld_);
         setMat(progBld_, "uVP", vp3_);
@@ -1608,16 +1628,10 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progBld_, "uStreetC", pal_.street);
         set3f(progBld_, "uMoonDir", normalize(fwdH * 0.8f - rightH * 0.45f + vec3(0.f, 0.53f, 0.f)));
         set3f(progBld_, "uMoonL", pal_.moonC * 0.045f + pal_.nightHorizon * 0.3f);
-        glBindVertexArray(bldVao_);
-        auto drawRange = [&](int a, int b) {
-            if (b <= a) return;
-            glBindBuffer(GL_ARRAY_BUFFER, bldVbo_);
-            for (int i = 0; i < 5; i++)
-                glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 20, (void*)(sizeof(float) * (20 * (size_t)a + 4 * i)));
-            glDrawArraysInstanced(GL_TRIANGLES, 0, meshCount_, b - a);
-        };
         drawRange(first, last);
         if (cityR > 4.e5f) drawRange(fixedFirst, (int)B.size());
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_LESS);
     }
 
     // ---- The lights in the air (depth tested, not written).
