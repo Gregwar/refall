@@ -107,6 +107,7 @@ constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 // held), its hue turns by 0.45 radian per unit. The song starts on the variant's own colors, each new section moves on.
 const float SECTION_TURN[8] = {0.f, 0.36f, -0.3f, 0.2f, -0.4f, 0.3f, -0.16f, 0.4f};
 constexpr float DROP_TURN = 0.44f;
+constexpr float DROP_HUE = 2.5f;     // the drop turns every hue of the scene this far (radians), the stack's too
 
 constexpr float LIFT_T = 0.24f;      // a cleared row's pigment is gone in this long
 constexpr float RUN_T = 2.4f;        // game over: the stack's pigment runs down and fades
@@ -235,6 +236,7 @@ void NeonUniverse::setSpectrum(GLuint prog) {
     float v[15];
     for (int i = 0; i < 5; i++) { v[i * 3] = lab_[i].x; v[i * 3 + 1] = lab_[i].y; v[i * 3 + 2] = lab_[i].z; }
     glUniform3fv(ugl::U(prog, "uLab"), 5, v);
+    set1f(prog, "uDropHue", DROP_HUE * smoothstepf(0.f, 1.f, dropHue_));
 }
 
 // =====================================================================================================
@@ -946,6 +948,8 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
     quadGlow_ = approach(quadGlow_, 0.f, 0.35f, dt);
     kickEnv_ = std::max(kickEnv_ * std::exp(-dt * 5.f), kickIn_ * wp);
     kickIn_ = 0.f;
+    // the drop (a DROP section): the whole scene's hues turn, in about half a second, back over a couple after it
+    dropHue_ = approach(dropHue_, music.inDrop && overT_ < 0.f ? 1.f : 0.f, music.inDrop ? 2.2f : 0.5f, dt);
     // the falling piece's colors follow the section, eased
     phase_ += (phaseTarget_ - phase_) * (1.f - std::exp(-dt * 1.4f));
 

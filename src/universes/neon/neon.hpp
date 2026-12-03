@@ -100,6 +100,7 @@ private:
     vec3 sky_[2], skyTarget_[2];
     bool labSet_ = false;
     float drift_ = 1.f;
+    float dropHue_ = 0.f;   // the drop's turn of every hue (0..1, eased)
     uint64_t seed_ = 1;
     float seedF_ = 0.f;
     int section_ = 0, prevSection_ = 0;
