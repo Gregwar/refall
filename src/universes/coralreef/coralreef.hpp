@@ -30,9 +30,9 @@ struct Mesh {
 // The coral forms (each a few templates), the fish species, the manta.
 enum Kind { K_BRAIN, K_STAG, K_TABLE, K_FAN, K_SPONGE, K_ANEMONE, K_SOFT, K_COUNT };
 constexpr int TEMPLATES = 3;              // templates per kind
-// unit size (about 1 m tall or wide), its base at the origin; `detail` under 1: a light version of the same shape
-Mesh buildCoral(int kind, int variant, float detail = 1.f);
-Mesh buildRock(int variant);              // a boulder, unit wide
+constexpr int LODS = 4;                  // levels of detail (each about a quarter of the last one's triangles)
+Mesh buildCoral(int kind, int variant, int lod);   // unit size (about 1 m tall or wide), its base at the origin
+Mesh buildRock(int variant, int lod);              // a boulder, unit wide
 // The tower (the growth's later stages, as towerProfile in shaders.hpp).
 constexpr float TOWER_CX = 3.f, TOWER_CZ = -6.f, TOP_R = 46.f, TOWER_SLOPE = 2.6f, TOWER_MAX = 430.f;
 inline float towerE(float a) {
@@ -73,6 +73,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool scalableWorld() const override { return true; }
+    bool splittableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -197,6 +198,7 @@ private:
     int8_t seedType_[22][10] = {};      // the type the seeds were given for (+1; another type there: not ours)
     int8_t places_[22][10] = {};        // their places in their colonies
     int parts_[22][10] = {};            // which part of its colony (a colony cut in two by a cleared row: two parts, never joined again)
+    int orders_[22][10] = {};           // the order they came in (4 x their piece's number + their rank in it): drawn in it
     int lockN_ = 0;
     float pieceSeeds_[4] = {0.13f, 0.37f, 0.61f, 0.89f}, pieceColony_ = 0.5f; // the falling piece's
     Rng blockRng_{9157};                // the blocks' seeds (apart from the world's draws)
@@ -218,20 +220,22 @@ private:
 
     // ---- GL.
     struct MeshGL { GLuint vao = 0, vbo = 0, ibo = 0, inst = 0; GLsizei count = 0; };
-    MeshGL coral_[reef::K_COUNT][reef::TEMPLATES];
-    MeshGL coralLo_[reef::K_COUNT][reef::TEMPLATES]; // (their light versions: a coral small on screen)
-    MeshGL rockM_[reef::TEMPLATES];
+    MeshGL coral_[reef::K_COUNT][reef::TEMPLATES][reef::LODS];
+    MeshGL rockM_[reef::TEMPLATES][reef::LODS];
     MeshGL fishM_[reef::F_COUNT];
     MeshGL manta_;
     void upload(MeshGL& m, const reef::Mesh& mesh, int instFloats);
-    GLuint progWater_ = 0, progGround_ = 0, progCoral_ = 0, progFish_ = 0, progGlow_ = 0, progComp_ = 0,
+    GLuint progWater_ = 0, progCaustic_ = 0, progGround_ = 0, progCoral_ = 0, progFish_ = 0, progGlow_ = 0, progComp_ = 0,
            progVeil_ = 0, progCell_ = 0, progSprite_ = 0, progShape_ = 0, progPost_ = 0;
     GLuint quadVbo_ = 0, groundVao_ = 0, groundVbo_ = 0, groundIbo_ = 0, glowVao_ = 0, glowVbo_ = 0,
            cellVao_ = 0, cellVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLsizei groundCount_ = 0;
     // the world multisampled (4x) at the full resolution (up to 1440 lines), resolved into worldT_ (alpha: the
     // distance); lowH_: the lines of the reduced resolution it had, the sizes in pixels kept from it
+    wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target worldT_, sceneT_;
+    GLuint noiseTex_ = 0; // the shaders' noise lattice (ugl::bakeNoise)
+    ugl::Target caustT_; // the caustics' animated tile
     ugl::MsTarget msT_;
     int lowH_ = 720;
     mat4 vp_;

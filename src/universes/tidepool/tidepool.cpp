@@ -71,14 +71,14 @@ using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
 
-GLuint compile(const char* vs, const char* fs, const char* name) {
+GLuint compile(const char* vs, const char* fs, const char* name, bool check = true) {
     std::string f(fs);
     size_t at = f.find('\n') + 1;
     while (f.compare(at, 8, "#define ") == 0) at = f.find('\n', at) + 1; // (after the pass's own defines)
     f.insert(at, shaders::COMMON_GLSL);
     std::string v(vs);
     v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    return ugl::program(v.c_str(), f.c_str(), name, check);
 }
 
 vec2 V(float x, float y) { return vec2{x, y}; }
@@ -174,12 +174,19 @@ int extraLines(double t) {
 // Setup
 // =====================================================================================================
 
+// The world's two programs of a stage (its own pass, and its pass as the next stage), built when first needed.
+// check = false: built in the background (the fifteen stages' thirty programs at once took the web's driver so long
+// that the browser gave the page's GPU up).
+void TidePoolUniverse::stagePrograms(int st, bool check) {
+    if (!progWorld_[st]) progWorld_[st] = compile(ugl::FULLSCREEN_VS, shaders::worldPass(2, st).c_str(), "tidepool world", check);
+    if (!progNext_[st]) progNext_[st] = compile(ugl::FULLSCREEN_VS, shaders::worldPass(1, st).c_str(), "tidepool next stage", check);
+}
+
 bool TidePoolUniverse::init(int width, int height) {
     static_assert(sizeof(progWorld_) / sizeof(progWorld_[0]) == STAGES && sizeof(progNext_) / sizeof(progNext_[0]) == STAGES);
-    for (int st = 0; st < STAGES; st++) {
-        progWorld_[st] = compile(ugl::FULLSCREEN_VS, shaders::worldPass(2, st).c_str(), "tidepool world");
-        progNext_[st] = compile(ugl::FULLSCREEN_VS, shaders::worldPass(1, st).c_str(), "tidepool next stage");
-    }
+#ifndef __EMSCRIPTEN__
+    for (int st = 0; st < STAGES; st++) stagePrograms(st);
+#endif // (on the web, as the game goes: render())
     progLimp_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(3).c_str(), "tidepool limpets");
     {
         // the value noise's lattice, once (see NOISE_TABLE): the world's noises then fetch their cells' corners
@@ -261,6 +268,7 @@ void TidePoolUniverse::resize(int width, int height) {
     const int wh = std::max(180, std::min(1080, worldLines(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    split_.reset();
     {
         if (nextFbo_) { glDeleteFramebuffers(1, &nextFbo_); glDeleteTextures(2, nextTex_); }
         glGenFramebuffers(1, &nextFbo_);
@@ -870,6 +878,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game); // (a break: the world alone)
 
+    split_.begin(worldSplit(), f.time);
     // =========================================================== the world (full resolution, up to 1080 lines)
     {
         // the focus (left of the HUD's left column) wanders a little; the two stages' frames from the depth
@@ -966,6 +975,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
                 limpN[i][a2] = std::min(1024, (int)std::floor(hi[a2] / 0.32f) + 3 - limpOrg[i][a2]);
             }
             if (limpW_[i] < limpN[i][0] || limpH_[i] < limpN[i][1]) {
+                wsplit::Direct direct; // (its texture remade: straight away, not recorded)
                 limpW_[i] = std::max(limpW_[i], limpN[i][0]);
                 limpH_[i] = std::max(limpH_[i], limpN[i][1]);
                 if (!limpFbo_[i]) { glGenFramebuffers(1, &limpFbo_[i]); glGenTextures(1, &limpTex_[i]); }
@@ -1003,6 +1013,24 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         // (the coast and the rock pool draw no things of their own, their ground alone: as the next stage, nothing of
         // them shows before the crossfade)
         const int nextStage = (int)layers[4];
+        {
+            wsplit::Direct direct;
+            stagePrograms((int)layers[0]);
+            stagePrograms(nextStage);
+#ifdef __EMSCRIPTEN__
+            // the stages after, long before they are reached (some 11 s a stage at the fastest)
+            buildT_ += dt;
+            if (buildT_ > 1.f) {
+                buildT_ = 0.f;
+                for (int k = 2; k < STAGES; k++) {
+                    const int s = ((int)layers[0] + k) % STAGES;
+                    if (progWorld_[s] && progNext_[s]) continue;
+                    stagePrograms(s, false);
+                    break;
+                }
+            }
+#endif
+        }
         const bool hasThings = nextStage != 4 && nextStage != 6;
         const bool haveNext = (hasThings && smoothstepf(-4.f, -3.3f, layers[5]) > 0.f) || tau > 0.f;
         if (haveNext) {
@@ -1015,7 +1043,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
             ugl::drawFullscreen();
         }
         // (at the scene's own size the composite would only copy it: the world drawn straight into the scene)
-        const bool direct = worldT_.w == sceneT_.w && worldT_.h == sceneT_.h;
+        const bool direct = worldSplit() <= 1 && worldT_.w == sceneT_.w && worldT_.h == sceneT_.h;
         (direct ? sceneT_ : worldT_).bind();
         const GLuint pw = progWorld_[(int)layers[0]];
         glUseProgram(pw);
@@ -1031,14 +1059,16 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         set1i(pw, "uNextObj", 5);
         set1i(pw, "uNextBg", 6);
         ugl::drawFullscreen();
+        worldDirect_ = direct;
     }
+    split_.end({&worldT_});
 
     // =========================================================== the scene (full resolution)
     sceneT_.bind();
-    if (worldT_.w != sceneT_.w || worldT_.h != sceneT_.h) { // (else the world is there already)
+    if (!worldDirect_) { // (else the world is there already)
         glUseProgram(progComp_);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, worldT_.tex);
+        glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
         set1i(progComp_, "uWorld", 0);
         // (sharpened only when upscaled: a texel of 0 leaves it as it is)
         const bool up = worldT_.h < height_;

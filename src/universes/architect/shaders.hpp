@@ -67,7 +67,17 @@ inline const char* SHADOW_GLSL = R"(
 uniform mat4 uLightVP;
 uniform sampler2DShadow uShadow;
 uniform float uSoft;
-float shadowAt(vec3 p, int taps) {
+uniform float uRays, uRayT; // the drop's sunbeams: their strength (0: none), their clock
+// The drop's sunbeams: broad shafts of sun through a broken sky crawling over the site (a drifting pattern seen
+// along the sun's rays, so a tall thing and its shadow are lit alike), the light between them dimmed.
+float sunbeams(vec3 p) {
+    if (uRays < 0.001) return 1.0;
+    vec2 q = p.xz - uSunDir.xz / max(uSunDir.y, 0.15) * p.y;
+    float f = fbm2(q * 0.022 + vec2(uRayT * 0.07, uRayT * 0.03));
+    float lit = smoothstep(0.44, 0.58, f);
+    return mix(1.0, mix(0.3, 1.55, lit), uRays);
+}
+float shadowMapAt(vec3 p, int taps) {
     vec4 l = uLightVP * vec4(p, 1.0);
     vec3 s = l.xyz / l.w * 0.5 + 0.5;
     if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
@@ -81,6 +91,9 @@ float shadowAt(vec3 p, int taps) {
         sum += texture(uShadow, vec3(s.xy + vec2(cos(an), sin(an)) * rr, s.z - 0.0007));
     }
     return sum / float(taps);
+}
+float shadowAt(vec3 p, int taps) {
+    return shadowMapAt(p, taps) * sunbeams(p);
 }
 )";
 
@@ -447,7 +460,11 @@ void main() {
     if (cutAway(vObj, vSize, vMat)) discard;
     vec3 N = normalize(qrot(vQuat, objNormal(vObj, vNrmO, vSize, vMat)));
     oPos = vec4(vViewPos, 1.0);
-    oNrm = vec4(normalize(mat3(uView) * N), 1.0);
+    // w: the depth of field's mask (the trees' foliage, bark, fronds and cacti; a little the cranes' lattice and cables)
+    float m = vMat;
+    float dof = (abs(m - 5.0) < 0.5 || abs(m - 6.0) < 0.5 || abs(m - 15.0) < 0.5 || abs(m - 19.0) < 0.5) ? 1.0
+              : (abs(m - 7.0) < 0.5 || abs(m - 14.0) < 0.5) ? 0.4 : 0.0;
+    oNrm = vec4(normalize(mat3(uView) * N), dof);
 }
 )";
 
@@ -471,7 +488,7 @@ void main() {
     vec4 c = uVP * vec4(p, 1.0);
     gl_FragDepth = clamp(c.z / c.w * 0.5 + 0.5, 0.0, 1.0);
     oPos = vec4((uView * vec4(p, 1.0)).xyz, 1.0);
-    oNrm = vec4(normalize(mat3(uView) * n), 1.0);
+    oNrm = vec4(normalize(mat3(uView) * n), 0.0);
 }
 )";
 
@@ -893,6 +910,137 @@ void main() {
     if (vQ.z > 0.0) a *= smoothstep(1.0, 1.0 - vQ.z, q.x);
     if (vQ.w > 0.0) a *= smoothstep(1.0, 1.0 - vQ.w, q.y);
     frag = vec4(vCol.rgb, vCol.a * a);
+}
+)";
+
+// ---------------------------------------------------------------- the drop's sunbeams in the air
+// Shafts of sun fanning from the sun (or, with the sun behind the camera, converging to the point opposite it), lit
+// air in the gaps of a broken sky, swinging slowly round as the sky drifts; deeper where more air is seen (the sky,
+// the distance), faint over what stands near.
+inline const char* RAYS_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uPos;
+uniform vec2 uSunUv, uAspect;
+uniform vec3 uCol;
+uniform float uK, uRayT;
+float h(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(i), h(i + 1.0), f); }
+void main() {
+    vec4 P = texture(uPos, vUv);
+    float dist = P.w > 0.5 ? length(P.xyz) : 400.0;
+    float air = 1.0 - exp(-dist / 110.0);
+    vec2 d = (vUv - uSunUv) * uAspect;
+    float a = atan(d.y, d.x) * 7.0;
+    float t = uRayT * 0.11;
+    float b = n1(a + t) * 0.6 + n1(a * 2.3 - t * 1.3 + 5.0) * 0.4;
+    float shaft = smoothstep(0.5, 0.78, b);
+    float fall = 1.0 / (1.0 + length(d) * 1.2);
+    frag = vec4(uCol * shaft * fall * air * uK, 0.0);
+}
+)";
+
+// ---------------------------------------------------------------- the panes: the well's and the HUD's two
+// Dark smoked glass: the world behind seen blurred (a copy at a quarter of the resolution blurred in two passes)
+// under a near-black tint; a crisp fine rim with drafting brackets at the corners; the well's a faint drawing grid
+// (every cell, stronger every five, small crosses where the lines meet).
+inline const char* PANE_VS = R"(#version 330 core
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec4 aRect; // the pane (board space)
+layout(location = 2) in float aGrid;
+uniform mat4 uVP;
+uniform float uZ;
+out vec2 vB;
+flat out vec4 vRect;
+flat out float vGrid;
+void main() {
+    vB = aPos;
+    vRect = aRect;
+    vGrid = aGrid;
+    gl_Position = uVP * vec4(aPos, uZ, 1.0);
+}
+)";
+inline const char* PANE_FS = R"(#version 330 core
+in vec2 vB;
+flat in vec4 vRect;
+flat in float vGrid;
+out vec4 frag;
+uniform sampler2D uFrost;
+uniform vec2 uRes;
+uniform vec3 uTint, uLine;
+uniform float uGlass;
+float lineK(float d, float px, float w) { return 1.0 - smoothstep(w * 0.5, w * 0.5 + px, d); }
+void main() {
+    // the tint, the world showing through faintly (its light kept under a ceiling: no glare through the glass)
+    vec3 fr = texture(uFrost, gl_FragCoord.xy / uRes).rgb;
+    vec3 c = uTint + fr / (1.0 + fr) * uGlass;
+    float px = max(fwidth(vB.x), 1e-4);
+    if (vGrid > 0.5) {
+        vec2 f = abs(fract(vB + 0.5) - 0.5);
+        vec2 f5 = abs(fract(vB / 5.0 + 0.5) - 0.5) * 5.0;
+        float g = lineK(min(f.x, f.y), px, px * 0.6);
+        float g5 = lineK(min(f5.x, f5.y), px, px);
+        float cr = max(lineK(f.y, px, px) * step(f.x, 0.13), lineK(f.x, px, px) * step(f.y, 0.13));
+        c += uLine * (0.012 * g + 0.014 * g5 + 0.04 * cr);
+    }
+    vec2 ctr = (vRect.xy + vRect.zw) * 0.5, hs = (vRect.zw - vRect.xy) * 0.5;
+    vec2 q = hs - abs(vB - ctr); // distance to each edge, inside
+    float e = min(q.x, q.y);
+    float rim = lineK(abs(e - px * 2.0), px, px);
+    float corner = step(max(q.x, q.y), 0.6) * lineK(abs(e - px * 2.0), px, px * 2.2);
+    c = mix(c, uLine * 0.5, 0.25 * rim + 0.45 * corner);
+    frag = vec4(c, 1.0);
+}
+)";
+// The frost's blur, a 9-tap gaussian along one direction.
+inline const char* FROST_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex;
+uniform vec2 uStep;
+void main() {
+    const float W[5] = float[5](0.2486, 0.2046, 0.1140, 0.0430, 0.0110);
+    vec3 c = texture(uTex, vUv).rgb * W[0];
+    for (int i = 1; i < 5; i++) c += (texture(uTex, vUv + uStep * float(i)).rgb + texture(uTex, vUv - uStep * float(i)).rgb) * W[i];
+    frag = vec4(c / (W[0] + 2.0 * (W[1] + W[2] + W[3] + W[4])), 1.0);
+}
+)";
+
+// ---------------------------------------------------------------- depth of field: the trees, a little the cranes
+// The world at half resolution blurred in two passes, only what the prepass's mask marks (1 the trees, 0.4 the
+// cranes) gathered: their colour weighted by it (premultiplied), so no sky or ground bleeds into them; laid over the
+// sharp world by the blurred mask, softly.
+inline const char* DOF_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex, uMask;
+uniform vec2 uStep;
+uniform int uFirst;
+void main() {
+    const float W[5] = float[5](0.2486, 0.2046, 0.1140, 0.0430, 0.0110);
+    vec4 s = vec4(0.0);
+    float ws = 0.0;
+    for (int i = -4; i <= 4; i++) {
+        vec2 uv = vUv + uStep * float(i);
+        vec4 t = texture(uTex, uv);
+        if (uFirst == 1) {
+            float m = texture(uMask, uv).a;
+            t = vec4(t.rgb * m, m);
+        }
+        s += t * W[abs(i)];
+        ws += W[abs(i)];
+    }
+    frag = s / ws;
+}
+)";
+inline const char* DOF_COMP_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex;
+uniform float uK;
+void main() {
+    vec4 t = texture(uTex, vUv);
+    frag = vec4(t.rgb / max(t.a, 1e-3), smoothstep(0.05, 0.7, t.a) * 0.7 * uK);
 }
 )";
 

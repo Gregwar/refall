@@ -19,6 +19,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
+    bool splittableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -28,6 +29,7 @@ public:
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
+    ugl::Lattice lattice_; // the noises' baked hashes
     struct Inst { float a[4], b[4], c[4], d[4]; };
     struct Inst2 { float a[4], b[4]; };
 
@@ -105,6 +107,7 @@ private:
            progFinal_ = 0, progShape_ = 0, progNeon_ = 0;
     GLuint quadVbo_ = 0, plantVao_ = 0, plantVbo_ = 0, haloVao_ = 0, haloVbo_ = 0, pieceVao_ = 0, pieceVbo_ = 0,
            shapeVao_ = 0, shapeVbo_ = 0;
+    wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target plateT_, lightT_, bloomA_, bloomB_;
     ugl::Target sceneT_;            // the drop's neon forest (its light, how much it hides of what is behind)
     // the forest's strokes, carved in the print and lit in neon on the drop: the dark fills, the tubes; then the drop's

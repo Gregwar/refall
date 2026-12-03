@@ -338,6 +338,8 @@ void MegaCityUniverse::resize(int width, int height) {
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     msT_.create(ww, wh, 4);
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    if (worldSplit() > 1) worldT_.attachDepthTexture();
+    split_.reset();
     // the bloom from the sky's resolution / 4, as before
     bloomA_.create(std::max(16, sw / 4), std::max(16, sh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     bloomB_.create(std::max(16, sw / 4), std::max(16, sh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -1474,6 +1476,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game); // (a break: the world alone)
 
+    split_.begin(worldSplit(), f.time);
     // =========================================================== the world (the sky and the ground at a reduced
     // resolution, the meshes multisampled at the full resolution)
     const vec3 skyAmb = lerp(lerp(skyBase.duskZenith, skyBase.duskHorizon, 0.45f) * 1.1f, skyBase.nightZenith * 1.8f + vec3(0.006f, 0.007f, 0.012f), nightK);
@@ -1639,7 +1642,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    msT_.resolve(worldT_);
+    msT_.resolve(worldT_, worldSplit() > 1);
 
     // ---- The bloom (the sky's resolution / 4, its taps as far apart as before).
     bloomA_.bind();
@@ -1662,15 +1665,16 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         set2f(progBlur_, "uDir", 0.f, 1.f / bloomA_.h);
         ugl::drawFullscreen();
     }
+    split_.end({&worldT_, &bloomA_}, &vp3_, &eye_);
 
     // =========================================================== the scene (full resolution)
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, worldT_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
     set1i(progComp_, "uWorld", 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, bloomA_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(bloomA_));
     set1i(progComp_, "uBloomT", 1);
     glActiveTexture(GL_TEXTURE0);
     set3f(progComp_, "uLook", look_);

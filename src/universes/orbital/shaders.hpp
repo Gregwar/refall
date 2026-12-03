@@ -19,10 +19,6 @@ const float PI = 3.14159265;
 const float TAU = 6.2831853;
 float sq(float x) { return x * x; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-// the stars' cells, thousands apart: a hash without sin (a GPU's sin loses its precision that far out, Intel's at
-// least, and the stars line up)
-float starHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-vec2 starHash2(vec2 p) { return vec2(starHash(p), starHash(p + 19.19)); }
 vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 19.19)); }
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -410,6 +406,8 @@ uniform float uTwinkle, uTime, uStars;
 uniform vec3 uEyeP;
 uniform float uAlt, uR;
 uniform mat4 uVP;
+// the stars' draw, without a sine (an integrated GPU's sine of such large angles repeats: the stars line up in a grid)
+float starHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 rayDir(vec2 uv) { return normalize(uLook + uCamR * (uv.x * 2.0 - 1.0) * uTan.x + uCamU * (uv.y * 2.0 - 1.0) * uTan.y); }
 void main() {
     vec4 w = texelFetch(uSky, ivec2(gl_FragCoord.xy), 0);
@@ -450,7 +448,7 @@ void main() {
             vec2 g = floor(sp / cell);
             float rr = starHash(g + float(L) * 31.0);
             if (rr < (L == 0 ? 0.06 : L == 1 ? 0.08 : 0.1)) {
-                vec2 o = (g + 0.25 + 0.5 * starHash2(g + 3.1)) * cell;
+                vec2 o = (g + 0.25 + 0.5 * vec2(starHash(g + 3.1), starHash(g + 22.29))) * cell;
                 vec2 dd = Ji * (sp - o);
                 float b = pow(starHash(g + 7.7), 2.2);
                 float rad = (L == 0 ? 0.6 : 1.0) + 0.5 * b;

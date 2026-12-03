@@ -239,6 +239,7 @@ out vec4 frag;
 uniform vec3 uEye, uFwd, uRight, uUp;
 uniform vec2 uTan;                 // tan(half fov) x aspect, tan(half fov)
 uniform vec3 uLensPos, uLensDir;   // the projector
+uniform vec3 uLensS, uLensU;       // its frame's side and up
 uniform vec3 uLight1, uLight2, uL2Pos;
 uniform float uDrop, uBare, uTime;
 uniform vec3 uGelC[7];             // the glass blocks' colors (linear)
@@ -266,13 +267,15 @@ vec3 rotAxis(vec3 p, vec3 a, float ang) { float c = cos(ang), s = sin(ang); retu
 
 // The projector's frame: forward along uLensDir.
 vec3 projLocal(vec3 p) {
-    vec3 f = uLensDir, s = normalize(cross(f, vec3(0, 1, 0))), u = cross(s, f);
     vec3 q = p - uLensPos;
-    return vec3(dot(q, s), dot(q, u), dot(q, f));
+    return vec3(dot(q, uLensS), dot(q, uLensU), dot(q, uLensDir));
 }
 
 float mapProjector(vec3 p, out int mat) {
     mat = 3;
+    // (far from it: the distance to a ball round it and to its post is enough)
+    float far = min(length(p - uLensPos + uLensDir * 2.6) - 4.6, length(p.xz - uLensPos.xz + uLensDir.xz * 2.6) - 0.6);
+    if (far > 4.0) return far;
     vec3 q = projLocal(p);
     // the barrel: a cylinder behind the lens with cooling fins, a deeper hood around the lens
     vec3 qb = vec3(q.x, q.z + 2.6, q.y);
@@ -453,7 +456,8 @@ vec3 lampAt(vec3 p, vec3 n, out vec3 L) {
 vec3 shadeSolid(vec3 p, vec3 n, vec3 rd, int mat, float type) {
     vec3 v = -rd;
     vec3 L = vec3(0.0, 1.0, 0.0);
-    vec3 lit = mat == 5 ? vec3(0.0) : lampAt(p, n, L);
+    vec3 lit = vec3(0.0);
+    if (mat == 6 || (mat != 5 && dot(n, uLensPos - p) > 0.0)) lit = lampAt(p, n, L); // (its back to the lamp: no light to march)
     float ao = ambientOcc(p, n);
     vec3 bounce = uLight1 * 0.07 * (0.35 + 0.65 * max(-n.z, 0.0)) + uRoom + uFill * (0.3 + 0.7 * max(n.y, 0.0));
     vec3 L2 = normalize(uL2Pos - p);

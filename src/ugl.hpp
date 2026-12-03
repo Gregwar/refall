@@ -7,6 +7,7 @@
 
 #include "mathutil.hpp"
 #include "universe.hpp"
+#include "worldsplit.hpp"
 
 namespace ugl {
 
@@ -17,7 +18,8 @@ void drawFullscreen();
 void drawTexture(GLuint tex);
 
 // Compiles and links a program; errors go to stderr, prefixed by `name`.
-GLuint program(const char* vs, const char* fs, const char* name);
+// check = false: the driver isn't asked for the result, so it may build the program in the background (the web).
+GLuint program(const char* vs, const char* fs, const char* name, bool check = true);
 // glShaderSource for one string, which every shader goes through: the web build turns the game's GLSL 3.30 into
 // GLSL ES 3.00 there (its #version, default precisions, the extensions it needs). REFALL_GLSL_DUMP=<folder> writes
 // each shader as given to a file there (to check them all against GLSL ES offline).
@@ -35,10 +37,31 @@ inline void set3f(GLuint p, const char* n, const vec3& v) { glUniform3f(U(p, n),
 inline void set4f(GLuint p, const char* n, float a, float b, float c, float d) { glUniform4f(U(p, n), a, b, c, d); }
 inline void setMat(GLuint p, const char* n, const mat4& m) { glUniformMatrix4fv(U(p, n), 1, GL_FALSE, m.m); }
 
+// A universe's own value noise's lattice in a texture (256 x 256, repeating): `hashGlsl` defines `float hash(vec2 p)`,
+// its value at each whole point of -128 .. 127 kept, so a shader reads its four corners mixed in one fetch instead of
+// working out four hashes: textureLod(tex, (floor(p) + smoothed fract(p) + 0.5) / 256.0, 0.0).r, the same pattern. (The
+// filter's fractions have 8 bits: for cells up to some 256 pixels on screen.)
+GLuint bakeNoise(const char* hashGlsl);
+// The same for any value (GLSL: a vec4 of `vec2 i`), read with texelFetch(tex, ivec2(i) & 255, 0).
+GLuint bakeLattice(const char* hashGlsl, const char* value, GLenum internal, GLenum format);
+// A universe's value noises on baked lattices, for its fragment shaders: LATTICE_GLSL, put before its noise, gives
+// corners(vec2 i) and corners3(vec3 i, out near z, out far z), the hashes at a cell's corners (x, y: 00 10 01 11),
+// in one fetch and two instead of four and eight hashes. make() bakes them from the universe's own hash(vec2) (and
+// hash3(vec3), if any); use() once on each program; bind() at each frame's start.
+extern const char* LATTICE_GLSL;
+struct Lattice {
+    GLuint tex2 = 0, tex3 = 0;
+    void make(const char* hashGlsl, const char* hash2d, const char* hash3d = nullptr);
+    void bind() const;
+    void destroy();
+    static void use(GLuint prog);
+};
+
 // An offscreen target: one color texture, optionally a depth (+ stencil) renderbuffer.
 struct Target {
     GLuint fbo = 0, tex = 0, depth = 0, depthTex = 0;
     int w = 0, h = 0;
+    GLenum depthFormat = 0; // its depth texture's (attachDepthTexture, or one attached by hand), if any
     // internal / format / type as for glTexImage2D (e.g. GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE).
     void create(int width, int height, GLenum internal = GL_RGBA8, GLenum format = GL_RGBA,
                 GLenum type = GL_UNSIGNED_BYTE, bool withDepth = false, GLenum filter = GL_LINEAR);
@@ -95,7 +118,7 @@ const Settings& get();
 void setGpuName(const std::string& name);
 const std::string& gpuName();
 bool integrated();
-int msaa(int want);       // the samples for a multisampled buffer asked `want` (at most the GPU's own)
+int msaa(int want);       // the samples for a multisampled buffer asked `want` (at most the GPU's own); 0: none
 bool fxaa();              // the frame smoothed at its end (FXAA) instead
 int shadowSize(int base); // a shadow map's size asked `base`
 bool effectsLow();

@@ -40,6 +40,7 @@ public:
     };
 
 private:
+    ugl::Lattice lattice_; // the noises' baked hashes
     // ---- The water: its level (board units) rises with the lines melted (paceLines(): 50 at the scene's end).
     float lines_ = 0.f;
     float level_ = -10.6f, levelVel_ = 0.f;

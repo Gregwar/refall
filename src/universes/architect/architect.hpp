@@ -23,6 +23,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool scalableWorld() const override { return true; }
+    bool splittableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -128,12 +129,18 @@ private:
 
     // ---- GL.
     GLuint progBg_ = 0, progInst_ = 0, progShadow_ = 0, progPre_ = 0, progPreGround_ = 0, progSsao_ = 0, progBlur_ = 0,
-           progGlow_ = 0, progBlock_ = 0, progFlat_ = 0, progFinal_ = 0, progShape_ = 0;
+           progGlow_ = 0, progBlock_ = 0, progFlat_ = 0, progFinal_ = 0, progShape_ = 0, progPane_ = 0, progFrost_ = 0,
+           progDof_ = 0, progDofComp_ = 0, progRays_ = 0;
+    GLuint paneVao_ = 0, paneVbo_ = 0;
+    ugl::Target halfT_, frostA_, frostB_; // the panes' frosted glass: the world halved, quartered, blurred
+    ugl::Target dofRes_, dofA_, dofB_;    // the depth of field: the world resolved, blurred at half resolution
+    void drawPanes();
     GLuint meshVao_[arch_site::MESH_COUNT] = {}, meshVbo_[arch_site::MESH_COUNT] = {}, instVbo_[arch_site::MESH_COUNT] = {};
     int meshCount_[arch_site::MESH_COUNT] = {};
     GLuint blockVao_ = 0, blockVbo_ = 0;
     GLuint glowVao_ = 0, glowQuad_ = 0, glowVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
+    wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
     ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
     int wW_ = 1, wH_ = 1;
@@ -162,6 +169,8 @@ private:
     float energy_ = 0.5f;
     bool dropMode_ = false;
     float dropRelease_ = 0.f, swell_ = 0.f, kickIn_ = 0.f;
+    float dropSky_ = 0.f; // the drop's sky: the day's light turned to another hue (0 .. 1)
+    int dropHue_ = -1;     // which (one after the other, from drop to drop)
     double lastHalf_ = -1.0;
     float beatClock_ = 0.f;
     float time_ = 0.f, worldTime_ = 0.f;

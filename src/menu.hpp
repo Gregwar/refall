@@ -195,7 +195,7 @@ private:
     void stageColor(int stage, unsigned char out[3]) const;
 
     // eased focus (indices as floats) for the animated transitions
-    float aTitle_ = 0, aFree_ = DIFF_HARD, aDiff_ = DIFF_NORMAL, aStage_ = 0, aSong_ = 0, aRow_ = 1;
+    float aTitle_ = 0, aFree_ = DIFF_NORMAL, aDiff_ = DIFF_NORMAL, aStage_ = 0, aSong_ = 0, aRow_ = 1;
     float aStageTurns_ = 0; // whole turns taken round the Voyage's wheel (keeps the kaleidoscope's spin continuous)
     // the opened petal (its songs fanned out), eased
     bool petal_ = false;
@@ -232,7 +232,7 @@ private:
     const Campaign* camp_ = nullptr;
     Progress* progress_ = nullptr;
     Screen screen_ = TITLE;
-    int titleItem_ = 0, freeDiff_ = DIFF_HARD, diff_ = DIFF_NORMAL;
+    int titleItem_ = 0, freeDiff_ = DIFF_NORMAL, diff_ = DIFF_NORMAL;
 #ifdef REFALL_WEB
     static constexpr int TITLE_ITEMS = 3; // the web build: the campaign only
     static constexpr int TI_VOYAGE = 0, TI_FREE = -1, TI_SLOTS = 1, TI_OPTIONS = 2, TI_QUIT = -1;

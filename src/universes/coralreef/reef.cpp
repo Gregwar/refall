@@ -57,16 +57,14 @@ void vert(Mesh& m, const vec3& p, const vec3& n, float along, float param, float
 
 // A parametric surface on a (U+1) x (V+1) grid of u, v in [0, 1]: its normals from the surface itself (central
 // differences), facing cross(dP/du, dP/dv) (or the other way with flip, the winding following).
-// The meshes' detail (1: full; a coral's light version, drawn when it is small on screen, takes less): the grids'
-// steps and the tubes' sides scaled by it, the tubes' rounded ends in one ring. Its shape the same (the same draws).
-float g_detail = 1.f;
-int lod(int n, int lo) { return std::max(lo, (int)std::lround(n * g_detail)); }
-
 using PosFn = std::function<vec3(float, float)>;
 using AttrFn = std::function<vec4(float, float)>; // along, param, part, phase
+// The level of detail being built: each one halves the grids, the tubes' sides and their rings (the shape's own
+// points, its random draws, stay the same at every level).
+int g_lod = 0;
 void surface(Mesh& m, int U, int V, const PosFn& P, const AttrFn& A, bool flip) {
-    U = lod(U, 6);
-    V = lod(V, 3);
+    U = std::max(6, U >> g_lod);
+    V = std::max(4, (V >> g_lod) + ((V >> g_lod) & 1)); // (even: a surface turning back at its middle keeps its rim)
     const uint32_t base = (uint32_t)m.vertices();
     const float e = 1e-3f;
     for (int j = 0; j <= V; j++)
@@ -89,11 +87,20 @@ void surface(Mesh& m, int U, int V, const PosFn& P, const AttrFn& A, bool flip) 
 }
 
 // A tube along a path (tapering radii), rounded at its end; `along` per point.
-void tube(Mesh& m, const std::vector<vec3>& pts, const std::vector<float>& rad, const std::vector<float>& along, int sides,
+void tube(Mesh& m, const std::vector<vec3>& ptsIn, const std::vector<float>& radIn, const std::vector<float>& alongIn, int sides,
           float part, float phase, bool cap) {
+    if (ptsIn.size() < 2) return;
+    std::vector<vec3> pts;
+    std::vector<float> rad, along;
+    for (size_t i = 0; i < ptsIn.size(); i++) // (a coarser level: every 2nd, 4th... point, the ends kept)
+        if (i % ((size_t)1 << g_lod) == 0 || i + 1 == ptsIn.size()) {
+            pts.push_back(ptsIn[i]);
+            rad.push_back(radIn[i]);
+            along.push_back(alongIn[i]);
+        }
     const int n = (int)pts.size();
-    if (n < 2) return;
-    sides = lod(sides, 4);
+    sides = std::max(3, sides >> g_lod);
+    const int caps = g_lod == 0 ? 3 : 1;
     const uint32_t base = (uint32_t)m.vertices();
     vec3 t0 = normalize(pts[1] - pts[0]);
     vec3 N = normalize(cross(t0, std::fabs(t0.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0)));
@@ -117,9 +124,8 @@ void tube(Mesh& m, const std::vector<vec3>& pts, const std::vector<float>& rad, 
         N = normalize(N - t * dot(N, t));
         const vec3 B = cross(t, N);
         const float r = rad[n - 1];
-        const int caps = g_detail < 1.f ? 1 : 3;
         for (int k = 1; k <= caps; k++) {
-            const float ph = (PI * 0.5f) * k / (float)caps;
+            const float ph = (PI * 0.5f) * k / caps;
             const float rr = r * std::cos(ph);
             for (int s = 0; s <= sides; s++) {
                 const float a = TAU * s / sides;
@@ -372,16 +378,18 @@ void boulder(Mesh& m, Rng& r, int variant) {
 
 } // namespace
 
-Mesh buildRock(int variant) {
+Mesh buildRock(int variant, int lod) {
     Mesh m;
+    g_lod = lod;
     Rng r(0xB01Dull + (uint64_t)variant * 77ull);
     boulder(m, r, variant);
+    g_lod = 0;
     return m;
 }
 
-Mesh buildCoral(int kind, int variant, float detail) {
-    g_detail = detail;
+Mesh buildCoral(int kind, int variant, int lod) {
     Mesh m;
+    g_lod = lod;
     Rng r(0xC0A1ull + (uint64_t)kind * 977ull + (uint64_t)variant * 131ull);
     switch (kind) {
     case K_BRAIN: brain(m, r, variant); break;
@@ -392,7 +400,7 @@ Mesh buildCoral(int kind, int variant, float detail) {
     case K_ANEMONE: anemone(m, r, variant); break;
     default: seawhips(m, r, variant); break;
     }
-    g_detail = 1.f;
+    g_lod = 0;
     return m;
 }
 

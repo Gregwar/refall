@@ -100,7 +100,13 @@ vec3 nrm(vec3 p, float e) {
     vec2 k = vec2(1.0, -1.0);
     return normalize(k.xyy * scene(p + k.xyy * e) + k.yyx * scene(p + k.yyx * e) + k.yxy * scene(p + k.yxy * e) + k.xxx * scene(p + k.xxx * e));
 }
+// Whether a ray's soft shadow (its cone, 1 in 7) can meet a ball round one of the volumes.
+bool near(vec3 ro, vec3 rd, vec3 c, float r) {
+    float tc = max(dot(c - ro, rd), 0.0);
+    return 0.98 * length(c - ro - rd * tc) - r < tc / 7.0;
+}
 float softShadow(vec3 ro, vec3 rd) {
+    if (!near(ro, rd, vec3(25.0, FY + 2.2, -26.0), 9.2) && !near(ro, rd, vec3(-27.0, FY + 13.0, -31.0), 13.3)) return 1.0;
     float res = 1.0, t = 0.15;
     for (int i = 0; i < 22; i++) {
         float h = vols(ro + rd * t);
@@ -316,7 +322,8 @@ void main() {
         t += d;
         if (t > 300.0) break;
     }
-    vec3 c;
+)"
+R"(    vec3 c;
     if (hit) c = shade(ro + rd * t, rd, t);
     else { t = 300.0; c = uHaze; }
     c = haze(c, ro, rd, t);

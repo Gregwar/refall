@@ -11,11 +11,13 @@ GLuint compile(const char* vs, const std::string& fs, const char* name, std::ini
     std::string f(fs), v(vs);
     for (std::string* s : {&f, &v}) {
         const size_t at = s->find('\n') + 1;
-        std::string head = biome_shaders::COMMON_GLSL;
+        std::string head = (s == &f ? "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) : std::string()) + biome_shaders::COMMON_GLSL;
         for (const char* p : pre) head += p;
         s->insert(at, head);
     }
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    ugl::Lattice::use(p);
+    return p;
 }
 GLuint compile(const char* vs, const char* fs, const char* name, std::initializer_list<const char*> pre) {
     return compile(vs, std::string(fs), name, pre);

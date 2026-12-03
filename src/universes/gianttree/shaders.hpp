@@ -11,10 +11,6 @@ namespace gianttree_shaders {
 inline const char* COMMON_GLSL = R"(
 float sq(float x) { return x * x; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-// the stars' cells, thousands apart: a hash without sin (a GPU's sin loses its precision that far out, Intel's at
-// least, and the stars line up)
-float starHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-vec2 starHash2(vec2 p) { return vec2(starHash(p), starHash(p + 19.19)); }
 float hash1(float n) { return fract(sin(n * 127.1 + 0.37) * 43758.5453); }
 vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 19.19)); }
 float vnoise(vec2 p) {
@@ -949,6 +945,8 @@ uniform sampler2D uWorld, uBloomT;
 uniform vec3 uLook, uCamR, uCamU;
 uniform vec2 uTan, uRes;
 uniform float uBloomK, uTwinkle, uTime, uSat;
+// the stars' draw, without a sine (an integrated GPU's sine of such large angles repeats: the stars line up in a grid)
+float starHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 rayDir(vec2 uv) { return normalize(uLook + uCamR * (uv.x * 2.0 - 1.0) * uTan.x + uCamU * (uv.y * 2.0 - 1.0) * uTan.y); }
 void main() {
     vec4 w = texture(uWorld, vUv);
@@ -976,7 +974,7 @@ void main() {
             vec2 g = floor(sp / cell);
             float rr = starHash(g + float(L) * 31.0);
             if (rr < (L == 0 ? 0.3 : 0.4)) {
-                vec2 o = (g + 0.25 + 0.5 * starHash2(g + 3.1)) * cell;
+                vec2 o = (g + 0.25 + 0.5 * vec2(starHash(g + 3.1), starHash(g + 22.29))) * cell;
                 vec2 dd = Ji * (sp - o);
                 float b = pow(starHash(g + 7.7), L == 0 ? 2.5 : 1.5);
                 float rad = (L == 0 ? 0.6 : 1.0) + 0.5 * b;

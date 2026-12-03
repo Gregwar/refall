@@ -61,19 +61,23 @@ using ugl::setMat;
 
 GLuint compile(const char* vs, const char* fs, const char* name) {
     std::string f(fs);
-    f.insert(f.find('\n') + 1, shaders::COMMON_GLSL);
+    f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + shaders::COMMON_GLSL);
     std::string v(vs);
     v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    ugl::Lattice::use(p);
+    return p;
 }
 // A world shader: the light in both stages (and the creature's shape for its own).
 GLuint compileWorld(const char* vs, const char* fs, const char* name, bool whale) {
     const std::string pre = std::string(shaders::COMMON_GLSL) + shaders::LIGHT_GLSL + (whale ? shaders::WHALE_GLSL : "");
     std::string f(fs);
-    f.insert(f.find('\n') + 1, pre);
+    f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + pre);
     std::string v(vs);
     v.insert(v.find('\n') + 1, pre);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    ugl::Lattice::use(p);
+    return p;
 }
 
 vec2 V(float x, float y) { return vec2{x, y}; }
@@ -282,6 +286,7 @@ void lathe(const std::vector<ProfilePt>& prof, int segs, bool flat, float rock, 
 // =====================================================================================================
 
 bool SkyWhaleUniverse::init(int width, int height) {
+    lattice_.make(shaders::COMMON_GLSL, "hash", "hash3"); // (baked: the noises' hashes)
     progSky_ = compileWorld(ugl::FULLSCREEN_VS, shaders::SKY_FS, "skywhale sky", false);
     progWhale_ = compileWorld(shaders::WHALE_VS, shaders::WHALE_FS, "skywhale whale", true);
     progProp_ = compileWorld(shaders::PROP_VS, shaders::PROP_FS, "skywhale prop", false);
@@ -588,6 +593,8 @@ void SkyWhaleUniverse::resize(int width, int height) {
             std::fprintf(stderr, "[skywhale] multisampled framebuffer incomplete (%dx%d x%d)\n", ww, wh, msSamples_);
     }
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+    if (worldSplit() > 1) worldT_.attachDepthTexture();
+    split_.reset();
     bloomA_.create(std::max(16, sw / 4), std::max(16, sh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     bloomB_.create(std::max(16, sw / 4), std::max(16, sh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -595,6 +602,7 @@ void SkyWhaleUniverse::resize(int width, int height) {
 }
 
 SkyWhaleUniverse::~SkyWhaleUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     if (skyDepthTex_) glDeleteTextures(1, &skyDepthTex_);
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
@@ -1619,6 +1627,7 @@ void SkyWhaleUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
+    lattice_.bind();
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     // REFALL_GPUTIME: the GPU time of a frame, printed every 240 frames
     static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;
@@ -1922,6 +1931,7 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game); // (a break: the world alone)
 
+    split_.begin(worldSplit(), f.time);
     // =========================================================== the world (the sky reduced, the geometry multisampled)
     // the sun's azimuth is given from the camera's view (so each variant keeps its light whatever the stage)
     // the sun's azimuth is given from the view (0: straight ahead, behind the creature; negative: to the left), so each
@@ -2398,7 +2408,7 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
     // resolve the samples
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, worldT_.fbo);
-    glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, worldT_.w, worldT_.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, worldT_.w, worldT_.h, worldSplit() > 1 ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     // ---- The bloom (from the sky's resolution / 4).
@@ -2422,15 +2432,16 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         set2f(progBlur_, "uDir", 0.f, 1.f / bloomA_.h);
         ugl::drawFullscreen();
     }
+    split_.end({&worldT_, &bloomA_}, &vp3_, &eye_);
 
     // =========================================================== the scene (full resolution)
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, worldT_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
     set1i(progComp_, "uWorld", 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, bloomA_.tex);
+    glBindTexture(GL_TEXTURE_2D, split_.tex(bloomA_));
     set1i(progComp_, "uBloomT", 1);
     glActiveTexture(GL_TEXTURE0);
     set3f(progComp_, "uLook", look_);

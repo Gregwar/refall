@@ -274,7 +274,7 @@ void Menu::setFreeLevel(int level, bool focus) {
 
 void Menu::resetPlace() {
     titleItem_ = TI_VOYAGE;
-    freeDiff_ = DIFF_HARD;
+    freeDiff_ = DIFF_NORMAL;
     diff_ = DIFF_NORMAL;
     stage_ = song_ = 0;
     row_ = 1;

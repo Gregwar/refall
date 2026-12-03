@@ -227,6 +227,11 @@ bool ArchitectUniverse::init(int width, int height) {
     progFlat_ = ugl::program(shaders::FLAT_VS, shaders::FLAT_FS, "architect flat");
     progFinal_ = ugl::program(ugl::FULLSCREEN_VS, shaders::FINAL_FS, "architect final");
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "architect shape");
+    progPane_ = ugl::program(shaders::PANE_VS, shaders::PANE_FS, "architect panes");
+    progFrost_ = ugl::program(ugl::FULLSCREEN_VS, shaders::FROST_FS, "architect frost");
+    progRays_ = ugl::program(ugl::FULLSCREEN_VS, shaders::RAYS_FS, "architect rays");
+    progDof_ = ugl::program(ugl::FULLSCREEN_VS, shaders::DOF_FS, "architect dof");
+    progDofComp_ = ugl::program(ugl::FULLSCREEN_VS, shaders::DOF_COMP_FS, "architect dof comp");
 
     // ---- the meshes: pos, normal (object space, unit sized)
     std::vector<float> mesh[as::MESH_COUNT];
@@ -335,6 +340,16 @@ bool ArchitectUniverse::init(int width, int height) {
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 11, (void*)(sizeof(float) * 3));
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 11, (void*)(sizeof(float) * 7));
+    glGenVertexArrays(1, &paneVao_);
+    glGenBuffers(1, &paneVbo_);
+    glBindVertexArray(paneVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, paneVbo_);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(float) * 7, nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 7, (void*)(sizeof(float) * 2));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(float) * 7, (void*)(sizeof(float) * 6));
     glGenVertexArrays(1, &shapeVao_);
     glGenBuffers(1, &shapeVbo_);
     glBindVertexArray(shapeVao_);
@@ -376,8 +391,10 @@ void ArchitectUniverse::resize(int width, int height) {
     // multisampled target where the well and the pieces are drawn sharp
     wH_ = worldLines(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
-    if (wW_ != width_ || wH_ != height_) {
+    split_.reset();
+    if (wW_ != width_ || wH_ != height_ || worldSplit() > 1) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+        if (worldSplit() > 1) lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (for the world's drawing over several frames)
         upT_.create(width_, height_, samples_, GL_RGBA16F);
     } else {
         lowT_.destroy();
@@ -392,6 +409,11 @@ void ArchitectUniverse::resize(int width, int height) {
     aoW_ = std::max(1, wW_ / 2); // (the occlusion at half the world's resolution)
     aoH_ = std::max(1, wH_ / 2);
     for (auto& t : aoT_) t.create(aoW_, aoH_, GL_R8, GL_RED, GL_UNSIGNED_BYTE, false);
+    halfT_.create(std::max(1, width_ / 2), std::max(1, height_ / 2), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+    for (ugl::Target* t : {&frostA_, &frostB_})
+        t->create(std::max(1, width_ / 4), std::max(1, height_ / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+    dofRes_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
+    for (ugl::Target* t : {&dofA_, &dofB_}) t->create(aoW_, aoH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
     if (msFbo_) {
         glDeleteFramebuffers(1, &msFbo_);
         glDeleteRenderbuffers(1, &msColor_);
@@ -443,6 +465,7 @@ void ArchitectUniverse::resize(int width, int height) {
 ArchitectUniverse::~ArchitectUniverse() {
     sceneT_.destroy();
     for (auto& t : aoT_) t.destroy();
+    for (ugl::Target* t : {&halfT_, &frostA_, &frostB_, &dofRes_, &dofA_, &dofB_}) t->destroy();
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
     if (msColor_) glDeleteRenderbuffers(1, &msColor_);
     if (msDepth_) glDeleteRenderbuffers(1, &msDepth_);
@@ -452,15 +475,15 @@ ArchitectUniverse::~ArchitectUniverse() {
     for (GLuint t : {prePos_, preNrm_, shadowTex_})
         if (t) glDeleteTextures(1, &t);
     for (GLuint p : {progBg_, progInst_, progShadow_, progPre_, progPreGround_, progSsao_, progBlur_, progGlow_, progBlock_,
-                     progFlat_, progFinal_, progShape_})
+                     progFlat_, progFinal_, progShape_, progPane_, progFrost_, progDof_, progDofComp_, progRays_})
         glDeleteProgram(p);
     for (int m = 0; m < as::MESH_COUNT; m++) {
         glDeleteVertexArrays(1, &meshVao_[m]);
         glDeleteBuffers(1, &meshVbo_[m]);
         glDeleteBuffers(1, &instVbo_[m]);
     }
-    for (GLuint v : {blockVao_, glowVao_, flatVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
-    for (GLuint b : {blockVbo_, glowQuad_, glowVbo_, flatVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
+    for (GLuint v : {blockVao_, glowVao_, flatVao_, shapeVao_, paneVao_}) glDeleteVertexArrays(1, &v);
+    for (GLuint b : {blockVbo_, glowQuad_, glowVbo_, flatVbo_, shapeVbo_, paneVbo_}) glDeleteBuffers(1, &b);
 }
 
 // The world's camera: a slow orbit around the site, raised a little, looking down on it.
@@ -530,6 +553,7 @@ void ArchitectUniverse::setLevel(int level, float energy, float seconds, float i
 
 // The drop: the site's floodlights come on, a warm swell.
 void ArchitectUniverse::drop(float strength) {
+    if (!dropMode_ && dropSky_ < 0.3f) dropHue_ = (dropHue_ + 1) % 4; // (the first drop violet)
     dropMode_ = true;
     dropRelease_ = 1.f;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
@@ -689,6 +713,8 @@ void ArchitectUniverse::drawElements() {
                 const float kk = smoother(k);
                 const float bottom = p0.c.y - p0.s.y * 0.5f;
                 p.s.y = p0.s.y * kk;
+                // on the ground, a few centimetres at once: a top barely over the grass fights with it (flickers)
+                if (bottom < 0.05f) p.s.y = std::max(p.s.y, std::min(p0.s.y, 0.06f));
                 p.c.y = bottom + p.s.y * 0.5f;
                 break;
             }
@@ -1204,16 +1230,9 @@ void ArchitectUniverse::buildBoard(const Game& g) {
     flat_.clear();
     if (bare_) return;
     const VariantDef& V = VARIANTS[variant_];
-    const vec3 back = lin(V.backing);
-    // the backing: a deep even panel behind the well, a soft shade around it, a fine pale border
+    const vec3 back = lin(V.backing) * 0.7f; // (the panes' tint)
+    // (the backing: the well's pane of smoked glass, drawPanes; here the soft shade around it)
     quad(vec3(0.f, 0.f, BACK_Z - 0.01f), 5.9f, 10.9f, vec3(0.f), 0.28f, 0.14f, 0.075f);
-    quad(vec3(0.f, 0.f, BACK_Z), 5.12f, 10.12f, back, 1.f, 0.f, 0.f);
-    const vec3 rule = mixDisplay(back, lin(0xf4efe6), 0.35f);
-    const float bx = 5.12f, by = 10.12f, zr = BACK_Z + 0.002f;
-    line(-bx, -by, bx, -by, zr, 0.03f, rule, 0.55f);
-    line(-bx, by, bx, by, zr, 0.03f, rule, 0.55f);
-    line(-bx, -by, -bx, by, zr, 0.03f, rule, 0.55f);
-    line(bx, -by, bx, by, zr, 0.03f, rule, 0.55f);
 
     const float CS = 0.93f, CD = 0.5f;
     auto block = [&](const vec3& c, float sc, int type, float seed, float dull, float lift, float shadowA) {
@@ -1353,6 +1372,38 @@ void ArchitectUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     accent = ugl::toSrgb(dark > 0.5f ? lin(V.accent) : mixDisplay(lin(V.accent), lin(0x000000), 0.15f));
 }
 
+// The panes: the well's (with its drawing grid) and the HUD's two round its columns, level with the well's top, at
+// the depth of the well's backing; smoked glass over the frost (render).
+void ArchitectUniverse::drawPanes() {
+    const VariantDef& V = VARIANTS[variant_];
+    const float hw = layout::PANE_HW + 0.3f, top = 10.12f;
+    const float R[3][5] = {{-5.12f, -10.12f, 5.12f, top, 1.f},
+                           {-layout::COL_X - hw, layout::HOLD_CENTER.y - 2.1f, -layout::COL_X + hw, top, 0.f}, // (HOLD alone)
+                           {layout::COL_X - hw, layout::RIGHT_COLUMN[1] - 0.5f, layout::COL_X + hw, top, 0.f}};
+    std::vector<float> v;
+    for (const auto& r : R) {
+        const float c[6][2] = {{r[0], r[1]}, {r[2], r[1]}, {r[2], r[3]}, {r[0], r[1]}, {r[2], r[3]}, {r[0], r[3]}};
+        for (const auto& p : c) {
+            const float q[7] = {p[0], p[1], r[0], r[1], r[2], r[3], r[4]};
+            v.insert(v.end(), q, q + 7);
+        }
+    }
+    glUseProgram(progPane_);
+    setMat(progPane_, "uVP", bvp_);
+    set1f(progPane_, "uZ", BACK_Z);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, frostA_.tex);
+    set1i(progPane_, "uFrost", 0);
+    ugl::set2f(progPane_, "uRes", (float)width_, (float)height_);
+    set3f(progPane_, "uTint", lin(V.backing) * 0.7f);
+    set3f(progPane_, "uLine", lin(0xeef2f4));
+    set1f(progPane_, "uGlass", 0.12f);
+    glBindVertexArray(paneVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, paneVbo_);
+    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(v.size() / 7));
+}
+
 // The panels (the lettering: hudLine).
 void ArchitectUniverse::drawHud(const std::vector<HudRect>& panels) {
     vec3 ink, halo, accent;
@@ -1462,6 +1513,8 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     // the floodlights: on with the drop, held through the peak, off slowly after it
     const float floodT = overT_ >= 0.f ? 0.f : std::max(dropRelease_, dropMode_ ? 1.f : 0.f);
     flood_ = floodT > flood_ ? std::min(floodT, flood_ + dt / 1.4f) : approach(flood_, floodT, 0.5f, dt);
+    // the drop's sky: in at once with it (under a second), back slowly after
+    dropSky_ = floodT > dropSky_ ? std::min(floodT, dropSky_ + dt / 0.8f) : approach(dropSky_, floodT, 0.4f, dt);
     // the beat grid (every two beats): sparks at the work, the beacons at a peak
     bool tick = false;
     if (!f.paused) {
@@ -1557,6 +1610,24 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     sky.sunCol = lerp(sky.sunCol, sky.sunCol * vec3(0.55f, 0.62f, 0.85f) * 0.7f, slow_);
     sky.hor = lerp(sky.hor, mixDisplay(sky.hor, lin(0x8a9ab8), 0.6f), slow_);
     sky.top = lerp(sky.top, mixDisplay(sky.top, lin(0x4a5a88), 0.5f), slow_);
+    // the drop: the day's light turned to another hue, as an unusual evening would (a violet sky, a jade one, a
+    // rose one, one after the other from drop to drop), the sun tinted to match, its height kept
+    if (dropSky_ > 0.001f) {
+        struct DropSky { unsigned top, hor, low, sun; };
+        static const DropSky DS[] = {
+            {0x2a1670, 0xc47ed6, 0x9070b0, 0xff98d0}, // violet
+            {0x0c4458, 0x74d8b8, 0x6aa898, 0x9cffcc}, // jade
+            {0x4a1e6a, 0xff9482, 0xc07c84, 0xff8a70}, // rose
+            {0x16257e, 0x78a8f0, 0x8090d0, 0xa8beff}, // cobalt
+        };
+        const DropSky& d = DS[std::max(0, dropHue_) % 4];
+        const float k = smoothstepf(0.f, 1.f, dropSky_) * 0.9f;
+        const float sunK = ugl::luma(sky.sunCol);
+        sky.top = mixDisplay(sky.top, lin(d.top), k);
+        sky.hor = mixDisplay(sky.hor, lin(d.hor), k);
+        sky.low = mixDisplay(sky.low, lin(d.low), k);
+        sky.sunCol = lerp(sky.sunCol, lin(d.sun) * (sunK / std::max(0.05f, ugl::luma(lin(d.sun)))) * 0.95f, k * 0.75f);
+    }
     const VariantDef& V = VARIANTS[variant_];
     const vec3 skyAmb = mixDisplay(sky.top, sky.hor, 0.45f);
     const vec3 ambSky = mixDisplay(skyAmb, vec3(ugl::luma(skyAmb)) * vec3(1.05f, 1.f, 0.92f), 0.45f) * (0.42f + 0.1f * swell_);
@@ -1636,6 +1707,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
                 }
         lightVp_ = mat4::ortho(mn[0], mx[0], mn[1], mx[1], -mx[2] - 60.f, -mn[2] + 10.f) * lv;
     }
+    split_.begin(worldSplit(), f.time);
     for (int m = 0; m < as::MESH_COUNT; m++) {
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_[m]);
         glBufferData(GL_ARRAY_BUFFER, inst_[m].size() * sizeof(Inst), inst_[m].data(), GL_STREAM_DRAW);
@@ -1659,10 +1731,14 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_POLYGON_OFFSET_FILL);
 
     const float seedU = (float)(seed_ % 1000) * 0.137f;
+    // the drop's sunbeams: with its sky, off during the setup and teardown
+    const float rays = smoothstepf(0.f, 1.f, dropSky_) * (1.f - smoothstepf(0.f, 0.6f, camRise_)) * (night_ < 0.5f ? 1.f - night_ * 2.f : 0.f);
     auto common = [&](GLuint p) {
         set1f(p, "uSeed", seedU);
         set1f(p, "uTime", worldTime_);
         set3f(p, "uSunDir", sky.sunDir);
+        set1f(p, "uRays", rays);
+        set1f(p, "uRayT", worldTime_);
         set3f(p, "uSunCol", sky.sunCol * (1.f + 0.08f * swell_));
         set3f(p, "uSkyTop", sky.top);
         set3f(p, "uSkyHor", sky.hor);
@@ -1827,8 +1903,111 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glDisable(GL_BLEND);
     }
 
-    const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
-    if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_);
+    // ---- The drop's sunbeams in the air.
+    if (rays > 0.001f) {
+        vec4 c = vp_ * vec4(eye_.x + sky.sunDir.x * 1000.f, eye_.y + sky.sunDir.y * 1000.f, eye_.z + sky.sunDir.z * 1000.f, 1.f);
+        if (c.w < 0.f) c = vp_ * vec4(eye_.x - sky.sunDir.x * 1000.f, eye_.y - sky.sunDir.y * 1000.f, eye_.z - sky.sunDir.z * 1000.f, 1.f);
+        const float iw = 1.f / std::max(std::fabs(c.w), 1e-4f);
+        glDisable(GL_DEPTH_TEST);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glUseProgram(progRays_);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, prePos_);
+        set1i(progRays_, "uPos", 0);
+        ugl::set2f(progRays_, "uSunUv", c.x * iw * 0.5f + 0.5f, c.y * iw * 0.5f + 0.5f);
+        ugl::set2f(progRays_, "uAspect", (float)wW_ / wH_, 1.f);
+        set3f(progRays_, "uCol", sky.sunCol * 0.32f);
+        set1f(progRays_, "uK", rays);
+        set1f(progRays_, "uRayT", worldTime_);
+        ugl::drawFullscreen();
+        glDisable(GL_BLEND);
+        glEnable(GL_DEPTH_TEST);
+    }
+
+    // ---- The depth of field: the trees soft, the cranes a little (the prepass's mask), the rest sharp.
+    {
+        glDisable(GL_DEPTH_TEST);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dofRes_.fbo);
+        glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, dofRes_.fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dofA_.fbo);
+        glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, aoW_, aoH_, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glUseProgram(progDof_);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, preNrm_);
+        set1i(progDof_, "uMask", 1);
+        glActiveTexture(GL_TEXTURE0);
+        set1i(progDof_, "uTex", 0);
+        dofB_.bind();
+        glBindTexture(GL_TEXTURE_2D, dofA_.tex);
+        set1i(progDof_, "uFirst", 1);
+        ugl::set2f(progDof_, "uStep", 0.8f / aoW_, 0.f);
+        ugl::drawFullscreen();
+        dofA_.bind();
+        glBindTexture(GL_TEXTURE_2D, dofB_.tex);
+        set1i(progDof_, "uFirst", 0);
+        ugl::set2f(progDof_, "uStep", 0.f, 0.8f / aoH_);
+        ugl::drawFullscreen();
+        glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
+        glViewport(0, 0, wW_, wH_);
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        glUseProgram(progDofComp_);
+        glBindTexture(GL_TEXTURE_2D, dofA_.tex);
+        set1i(progDofComp_, "uTex", 0);
+        set1f(progDofComp_, "uK", 1.f - smoothstepf(0.f, 0.6f, camRise_));
+        ugl::drawFullscreen();
+        glDisable(GL_BLEND);
+        glEnable(GL_DEPTH_TEST);
+    }
+
+    // (the world upscaled under the well and the pieces)
+    const bool low = wW_ != width_ || wH_ != height_ || worldSplit() > 1;
+    if (worldSplit() > 1) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, lowT_.fbo);
+        glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        split_.end({&lowT_}, &vp_);
+        upT_.bind();
+        glDisable(GL_DEPTH_TEST);
+        ugl::drawTexture(split_.tex(lowT_));
+        glEnable(GL_DEPTH_TEST);
+    } else if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_);
+    // ---- The panes' frost: the world as shown, halved, quartered, blurred.
+    if (!bare_) {
+        GLuint src;
+        if (worldSplit() > 1) src = split_.tex(lowT_);
+        else if (low) src = lowT_.tex;
+        else {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
+            glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            src = sceneT_.tex;
+        }
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        halfT_.bind();
+        ugl::drawTexture(src);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, halfT_.fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, frostA_.fbo);
+        glBlitFramebuffer(0, 0, halfT_.w, halfT_.h, 0, 0, frostA_.w, frostA_.h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glUseProgram(progFrost_);
+        glActiveTexture(GL_TEXTURE0);
+        set1i(progFrost_, "uTex", 0);
+        frostB_.bind();
+        glBindTexture(GL_TEXTURE_2D, frostA_.tex);
+        ugl::set2f(progFrost_, "uStep", 1.f / frostA_.w, 0.f);
+        ugl::drawFullscreen();
+        frostA_.bind();
+        glBindTexture(GL_TEXTURE_2D, frostB_.tex);
+        ugl::set2f(progFrost_, "uStep", 0.f, 1.f / frostA_.h);
+        ugl::drawFullscreen();
+        glBindFramebuffer(GL_FRAMEBUFFER, low ? upT_.fbo : msFbo_);
+        glViewport(0, 0, width_, height_);
+        glEnable(GL_DEPTH_TEST);
+    }
     // ---- The well, through the layout's camera.
     buildBoard(game);
     if (!bare_) {
@@ -1840,11 +2019,19 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glBindVertexArray(flatVao_);
         glBindBuffer(GL_ARRAY_BUFFER, flatVbo_);
         glBufferData(GL_ARRAY_BUFFER, flat_.size() * sizeof(float), flat_.data(), GL_STREAM_DRAW);
-        // the backing writes its depth (the cleared panels slide back behind it); the rest only blends
-        glDepthMask(GL_TRUE);
-        glDrawArrays(GL_TRIANGLES, 0, 12);
+        // the shade round the well, then the panes (they write their depth: the cleared panels slide back behind
+        // the well's), then the rest, only blended
         glDepthMask(GL_FALSE);
-        glDrawArrays(GL_TRIANGLES, 12, (GLsizei)(flat_.size() / 11) - 12);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glDisable(GL_BLEND);
+        glDepthMask(GL_TRUE);
+        drawPanes();
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        glUseProgram(progFlat_);
+        glBindVertexArray(flatVao_);
+        glDepthMask(GL_FALSE);
+        glDrawArrays(GL_TRIANGLES, 6, (GLsizei)(flat_.size() / 11) - 6);
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
         if (!blocks_.empty()) {

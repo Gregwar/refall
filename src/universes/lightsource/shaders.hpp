@@ -76,20 +76,22 @@ uniform vec4 uGCol[MAXG];     // a spot: its aim (xy), the cosines of its cone's
 
 uniform highp isampler2D uOwn; // a cell's piece: first row, then 10-bit masks (two rows per int)
 
-ivec2 ownC[4];
+ivec4 ownP; // the lamp's own cells, as selfP: first row, 10-bit masks
 ivec4 selfP; // the piece of the pixel's cell: never its own shadow (its cells light each other as one block)
 bool blocked(vec2 a, vec2 b, ivec2 self) {
     float y0 = min(a.y, b.y), y1 = max(a.y, b.y);
     if (y0 > uTopY) return false;
     float dx = b.x - a.x, dy = b.y - a.y;
-    for (int r = uRowMin; r < 22; r++) {
+    // (a row is at its slot, 11.5 - r, or above it while it falls: those whose slot is above the segment are skipped)
+    for (int r = max(uRowMin, int(ceil(10.99 - y1))); r < 22; r++) {
         float ry = uRowY[r];
         if (ry - 0.5 > y1) continue;
         if (ry + 0.5 < y0) break;
         int m = uRowMask[r];
         int pk = r - selfP.x;
         if (pk >= 0 && pk < 4) m &= ~(((pk < 2 ? selfP.y : selfP.z) >> (10 * (pk & 1))) & 1023);
-        for (int k = 0; k < 4; k++) if (ownC[k].y == r) m &= ~(1 << ownC[k].x);
+        int ok = r - ownP.x;
+        if (ok >= 0 && ok < 4) m &= ~(((ok < 2 ? ownP.y : ownP.z) >> (10 * (ok & 1))) & 1023);
         if (m == 0) continue;
         float ta = 0.0, tb = 1.0;
         if (abs(dy) > 1e-5) {
@@ -124,7 +126,18 @@ void main() {
         int p0 = int(P.x), pc = int(P.y), sub = int(P.z);
         float spread = P.w, h = P2.x, nearW = P2.y, reach = C.a;
         vec4 o0 = uLOwn[li * 2], o1 = uLOwn[li * 2 + 1];
-        ownC[0] = ivec2(o0.xy); ownC[1] = ivec2(o0.zw); ownC[2] = ivec2(o1.xy); ownC[3] = ivec2(o1.zw);
+        ownP = ivec4(-99, 0, 0, 0);
+        if (o0.y >= 0.0) {
+            ivec4 ox = ivec4(o0.xz, o1.xz), oy = ivec4(o0.yw, o1.yw);
+            ownP.x = 99;
+            for (int k = 0; k < 4; k++) if (oy[k] >= 0) ownP.x = min(ownP.x, oy[k]);
+            for (int k = 0; k < 4; k++) {
+                if (oy[k] < 0) continue;
+                int w = oy[k] - ownP.x, bit = 1 << (ox[k] + 10 * (w & 1));
+                if (w < 2) ownP.y |= bit;
+                else if (w < 4) ownP.z |= bit;
+            }
+        }
         float acc = 0.0;
         vec2 dacc = vec2(0.0);
         float h2 = h * h;
@@ -139,13 +152,13 @@ void main() {
             // the whole cell too faint here: skip its shadow tests
             vec2 dc = c - p;
             float dd0 = dot(dc, dc);
-            float est = nearW * h2 * h / pow(dd0 + h2, 1.5) + (1.0 - nearW) * exp(-sqrt(dd0) / reach);
+            float est = nearW * h2 * h / ((dd0 + h2) * sqrt(dd0 + h2)) + (1.0 - nearW) * exp(-sqrt(dd0) / reach);
             if (est < 0.0015) continue;
             for (int s = 0; s < sub; s++) {
                 vec2 sp = sub == 1 ? c : c + rot * OFF[s] * (spread * 2.0);
                 vec2 d = sp - p;
                 float dd = dot(d, d);
-                float fall = nearW * h2 * h / pow(dd + h2, 1.5) + (1.0 - nearW) * exp(-sqrt(dd) / reach);
+                float fall = nearW * h2 * h / ((dd + h2) * sqrt(dd + h2)) + (1.0 - nearW) * exp(-sqrt(dd) / reach);
                 if (blocked(p, sp, self)) continue;
                 acc += fall;
                 dacc += d * inversesqrt(dd + 1e-4) * fall;

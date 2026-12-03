@@ -291,6 +291,10 @@ bool Renderer::scalableWorld() const {
     const Slot& s = next_.u ? next_ : cur_;
     return s.u && s.u->scalableWorld();
 }
+bool Renderer::splittableWorld() const {
+    const Slot& s = next_.u ? next_ : cur_;
+    return s.u && s.u->splittableWorld();
+}
 int Renderer::variant() const {
     const Slot& s = next_.u ? next_ : cur_;
     return s.u ? s.u->variant() : 0;

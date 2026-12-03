@@ -95,10 +95,11 @@ void drawFullscreen() {
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-static GLuint stage(GLenum type, const char* src, const char* name) {
+static GLuint stage(GLenum type, const char* src, const char* name, bool check = true) {
     GLuint s = glCreateShader(type);
     shaderSource(s, type, src);
     glCompileShader(s);
+    if (!check) return s;
     GLint ok = 0;
     glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (!ok) {
@@ -192,19 +193,19 @@ const char* programName(GLuint p) {
     return it == g_names.end() ? nullptr : it->second.c_str();
 }
 
-GLuint program(const char* vs, const char* fs, const char* name) {
+GLuint program(const char* vs, const char* fs, const char* name, bool check) {
     GLuint p = glCreateProgram();
     if (name) {
         std::lock_guard<std::mutex> lock(g_namesMutex);
         g_names[p] = name;
     }
-    GLuint a = stage(GL_VERTEX_SHADER, vs, name), b = stage(GL_FRAGMENT_SHADER, fs, name);
+    GLuint a = stage(GL_VERTEX_SHADER, vs, name, check), b = stage(GL_FRAGMENT_SHADER, fs, name, check);
     glAttachShader(p, a);
     glAttachShader(p, b);
     glLinkProgram(p);
     GLint ok = 0;
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
+    if (check) glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (check && !ok) {
         char log[4096];
         glGetProgramInfoLog(p, sizeof(log), nullptr, log);
         std::fprintf(stderr, "[gl] %s link error:\n%s\n", name, log);
@@ -244,6 +245,7 @@ void Target::create(int width, int height, GLenum internal, GLenum format, GLenu
 void Target::attachDepthTexture(GLenum internal) {
     if (depth) glDeleteRenderbuffers(1, &depth);
     depth = 0;
+    depthFormat = internal;
     if (!depthTex) glGenTextures(1, &depthTex);
     glBindTexture(GL_TEXTURE_2D, depthTex);
     glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, GL_DEPTH_COMPONENT, internal == GL_DEPTH_COMPONENT32F ? GL_FLOAT : GL_UNSIGNED_INT,
@@ -266,6 +268,101 @@ void Target::destroy() {
     if (depth) glDeleteRenderbuffers(1, &depth);
     if (depthTex) glDeleteTextures(1, &depthTex);
     fbo = tex = depth = depthTex = 0;
+    depthFormat = 0;
+}
+
+GLuint bakeLattice(const char* hashGlsl, const char* value, GLenum internal, GLenum format) {
+    const std::string fs = std::string("#version 330 core\nout vec4 frag;\n") + hashGlsl +
+                           "\nvoid main() {\n    vec2 i = floor(gl_FragCoord.xy);\n    i -= 256.0 * step(128.0, i);\n"
+                           "    frag = " + value + ";\n}\n";
+    const GLuint p = program(FULLSCREEN_VS, fs.c_str(), "noise lattice");
+    Target t;
+    t.create(256, 256, internal, format, GL_HALF_FLOAT);
+    t.bind();
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(p);
+    drawFullscreen();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteProgram(p);
+    glBindTexture(GL_TEXTURE_2D, t.tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    const GLuint tex = t.tex;
+    t.tex = 0; // (kept; the rest goes)
+    t.destroy();
+    return tex;
+}
+
+GLuint bakeNoise(const char* hashGlsl) { return bakeLattice(hashGlsl, "vec4(hash(i), 0.0, 0.0, 1.0)", GL_R16F, GL_RED); }
+
+const char* LATTICE_GLSL = R"(
+uniform highp sampler2D uLat2;
+uniform highp sampler3D uLat3;
+vec4 corners(vec2 i) { return texelFetch(uLat2, ivec2(i) & 255, 0); }
+void corners3(vec3 i, out vec4 a, out vec4 b) {
+    ivec3 k = ivec3(i);
+    a = texelFetch(uLat3, k & 63, 0);
+    b = texelFetch(uLat3, (k + ivec3(0, 0, 1)) & 63, 0);
+}
+)";
+constexpr int LAT2_UNIT = 14, LAT3_UNIT = 15; // (the last two: no universe has that many textures)
+
+void Lattice::make(const char* hashGlsl, const char* hash2d, const char* hash3d) {
+    destroy();
+    const std::string h2(hash2d);
+    tex2 = bakeLattice(hashGlsl, ("vec4(" + h2 + "(i), " + h2 + "(i + vec2(1, 0)), " + h2 + "(i + vec2(0, 1)), " + h2 + "(i + vec2(1, 1)))").c_str(), GL_RGBA16F, GL_RGBA);
+    if (!hash3d) return;
+    const std::string h3(hash3d);
+    const std::string fs = std::string("#version 330 core\nout vec4 frag;\nuniform float uZ;\n") + hashGlsl +
+                           "\nvoid main() {\n    vec3 i = vec3(floor(gl_FragCoord.xy), uZ);\n    i -= 64.0 * step(32.0, i);\n"
+                           "    frag = vec4(" + h3 + "(i), " + h3 + "(i + vec3(1, 0, 0)), " + h3 + "(i + vec3(0, 1, 0)), " + h3 + "(i + vec3(1, 1, 0)));\n}\n";
+    const GLuint p = program(FULLSCREEN_VS, fs.c_str(), "noise lattice 3d");
+    GLint old = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old);
+    glGenTextures(1, &tex3);
+    glBindTexture(GL_TEXTURE_3D, tex3);
+    glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, 64, 64, 64, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    GLuint fb = 0;
+    glGenFramebuffers(1, &fb);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    glViewport(0, 0, 64, 64);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(p);
+    for (int z = 0; z < 64; z++) {
+        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex3, 0, z);
+        set1f(p, "uZ", (float)z);
+        drawFullscreen();
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)old);
+    glDeleteFramebuffers(1, &fb);
+    glDeleteProgram(p);
+    glBindTexture(GL_TEXTURE_3D, 0);
+}
+
+void Lattice::bind() const {
+    glActiveTexture(GL_TEXTURE0 + LAT2_UNIT);
+    glBindTexture(GL_TEXTURE_2D, tex2);
+    glActiveTexture(GL_TEXTURE0 + LAT3_UNIT);
+    glBindTexture(GL_TEXTURE_3D, tex3);
+    glActiveTexture(GL_TEXTURE0);
+}
+
+void Lattice::destroy() {
+    if (tex2) glDeleteTextures(1, &tex2);
+    if (tex3) glDeleteTextures(1, &tex3);
+    tex2 = tex3 = 0;
+}
+
+void Lattice::use(GLuint prog) {
+    glUseProgram(prog);
+    const GLint a = glGetUniformLocation(prog, "uLat2"), b = glGetUniformLocation(prog, "uLat3");
+    if (a >= 0) glUniform1i(a, LAT2_UNIT);
+    if (b >= 0) glUniform1i(b, LAT3_UNIT);
+    glUseProgram(0);
 }
 
 void MsTarget::create(int width, int height, int want, GLenum internal) {
@@ -365,7 +462,8 @@ int msaa(int want) {
     case AA_MSAA2: cap = 2; break;
     default: cap = 1; break;
     }
-    return std::max(1, std::min(want, cap));
+    const int n = std::min(want, cap);
+    return n <= 1 ? 0 : n; // (0, not 1: some drivers make a buffer asked 1 sample with 2)
 }
 bool fxaa() { return g_settings.aa == AA_FXAA; }
 int shadowSize(int base) {

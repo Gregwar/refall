@@ -17,10 +17,14 @@ float starHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx
 vec2 starHash2(vec2 p) { return vec2(starHash(p), starHash(p + 19.19)); }
 float hash1(float n) { return fract(sin(n * 127.1 + 0.37) * 43758.5453); }
 vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 19.19)); }
+#ifndef LATTICE
+vec4 corners(vec2 i) { return vec4(hash(i), hash(i + vec2(1, 0)), hash(i + vec2(0, 1)), hash(i + vec2(1, 1))); }
+#endif
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    vec4 k = corners(i);
+    return mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y);
 }
 float fbm(vec2 p) {
     float s = 0.0, a = 0.5;
@@ -29,16 +33,40 @@ float fbm(vec2 p) {
 }
 // (no sin: it keeps its precision far out, where the planet's noises are sampled at large coordinates)
 float hash3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+#ifndef LATTICE
+void corners3(vec3 i, out vec4 a, out vec4 b) {
+    a = vec4(hash3(i), hash3(i + vec3(1, 0, 0)), hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)));
+    b = vec4(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)));
+}
+#endif
 float vnoise3(vec3 p) {
     vec3 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    float a = mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), b = mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x);
-    float c = mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), d = mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x);
-    return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+    vec4 a, b;
+    corners3(i, a, b);
+    a = mix(a, b, f.z);
+    a.xy = mix(a.xz, a.yw, f.x);
+    return mix(a.x, a.y, f.y);
 }
 float fbm3(vec3 p) {
     float s = 0.0, a = 0.5;
     for (int i = 0; i < 4; i++) { s += a * vnoise3(p); p = p * 2.07 + vec3(1.7, 9.2, 3.1); a *= 0.5; }
+    return s / 0.9375;
+}
+// (the continents': never wrapped by the baked lattice, the geography as it is)
+float fbm3x(vec3 p) {
+    float s = 0.0, a = 0.5;
+    for (int k = 0; k < 4; k++) {
+        vec3 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        vec4 u = vec4(hash3(i), hash3(i + vec3(1, 0, 0)), hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)));
+        vec4 v = vec4(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)));
+        u = mix(u, v, f.z);
+        u.xy = mix(u.xz, u.yw, f.x);
+        s += a * mix(u.x, u.y, f.y);
+        p = p * 2.07 + vec3(1.7, 9.2, 3.1);
+        a *= 0.5;
+    }
     return s / 0.9375;
 }
 vec3 rainbow(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
@@ -193,8 +221,8 @@ float ranges(vec3 n, float foot) {
 }
 // The ground's color at p (n: the planet's normal there, t: the distance, foot: a pixel's size there).
 vec3 landColor(vec3 p, vec3 n, float t, float foot, float e) {
-    float c0 = fbm3(n * 2.6 + 11.0);
-    vec3 land = mix(uLandC, uDesertC, smoothstep(0.52, 0.62, fbm3(n * 5.0 + 3.0)) * 0.6);
+    float c0 = fbm3x(n * 2.6 + 11.0);
+    vec3 land = mix(uLandC, uDesertC, smoothstep(0.52, 0.62, fbm3x(n * 5.0 + 3.0)) * 0.6);
     land *= mix(1.0, 0.62, smoothstep(0.55, 0.7, fbm3(n * 14.0 + 7.0)));   // forests
     // seen from high up (orbit): the regions' finer mosaic (forests, plains, dry lands) at every scale a pixel
     // resolves, crisp; the mountain ranges in relief under the sun, their snow (none near: the meadows have it all)
@@ -370,7 +398,7 @@ R"(    float c0 = dot(uEye.xz, uEye.xz) + uEye.y * (uEye.y + 2.0 * R);   // |oc|
         float kLocal = 1.0 - smoothstep(3.0e4, 8.0e4, dist0);
         float wdepth, calm;
         float e = waterE(p.xz, wdepth, calm);
-        float cont = fbm3(n * 2.6 + 11.0) - 0.75 * smoothstep(-2.0e5, 2.0e5, p.x - uCoastX) * (1.0 - smoothstep(1.5e6, 3.0e6, dist0));
+        float cont = fbm3x(n * 2.6 + 11.0) - 0.75 * smoothstep(-2.0e5, 2.0e5, p.x - uCoastX) * (1.0 - smoothstep(1.5e6, 3.0e6, dist0));
         // (the far coasts' finer outline; none around the pond, its own geography)
         cont += contDetail(n, foot) * smoothstep(1.0e5, 6.0e5, dist0);
         float cw = max(foot / 3.0e6, 0.004);
@@ -704,7 +732,7 @@ void main() {
         vec3 n1 = normalize(n + e1 * eps), n2 = normalize(n + e2 * eps);
         float h1 = terrain(n1, foot, false, a1), h2 = terrain(n2, foot, false, a2);
         float h0 = terrain(n, foot, false, a0);   // (last: its cast shadow in gCast)
-        float cast = gCast;
+        float castS = gCast;
         vec3 P0 = n * (1.0 + h0), P1 = n1 * (1.0 + h1), P2 = n2 * (1.0 + h2);
         vec3 N = normalize(cross(P1 - P0, P2 - P0));
         if (dot(N, n) < 0.0) N = -N;
@@ -743,7 +771,7 @@ void main() {
             float w = uWhaleW * (0.5 + 0.7 * sin(3.14159 * clamp(0.1 + hq * 0.85, 0.0, 1.0)));
             wsh = smoothstep(w * 1.25, w * 0.75, dd) * 0.85 * exp(-max(dot(A + B, uSunDir) * 0.5, 0.0) / (uWhaleW * 14.0));
         }
-        sh = min(mix(1.0, sh, nearK * smoothstep(0.02, 0.006, foot)), cast);
+        sh = min(mix(1.0, sh, nearK * smoothstep(0.02, 0.006, foot)), castS);
         vec3 light = uShadowC * mix(0.16, 0.1, nearK) + vec3(0.05, 0.07, 0.12) * 0.35 + uSunC * 1.3 * lit * sh * (1.0 - wsh);
         col = alb * light;
         // the far ground fades a little toward the black (no air: only a touch, for depth)

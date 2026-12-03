@@ -209,8 +209,8 @@ static void usage() {
         "                       drop) as JSON, then exit (tools/demo.py cuts on it)\n"
         "modes (with no songs and no option above, the game opens on its title screen: VOYAGE, FREE PLAY):\n"
         "  --free               free play straight away, without the menu (also when songs are given)\n"
-        "  --difficulty D       easy, normal, hard (default), expert or master (e/n/h/x/m), or a gravity multiplier (e.g. 0.7):\n"
-        "                       free play's speed (EASY x0.6, NORMAL x0.75, HARD x1, EXPERT x1.4, MASTER x1.4 from the top\n"
+        "  --difficulty D       easy, normal, hard (default; the menu's: normal), expert or master (e/n/h/x/m), or a gravity multiplier (e.g. 0.7):\n"
+        "                       free play's speed (EASY x0.45, NORMAL x0.6, HARD x1, EXPERT x1.4, MASTER x1.4 from the top\n"
         "                       level), the voyage's difficulty\n"
         "  --level N            free play's starting level (1..40, default 1; the menu picks the nearest of its steps)\n"
         "  --stage S[:SONG]     a voyage run straight away: stage S (1..15) from its song SONG (default 1)\n"
@@ -1614,7 +1614,7 @@ int App::run() {
     playlists_.load(opt_.playlistsPath);
     menu_.setPlaylists(&playlists_);
 #endif
-    menu_.setFreeDifficulty(opt_.difficulty);
+    menu_.setFreeDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     menu_.setFreeLevel(opt_.level);
     menu_.setCampaignDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     if (!opt_.menuShot.empty() || !opt_.menuClip.empty()) return runMenuShot();
@@ -1776,11 +1776,16 @@ bool App::frame() {
 #ifdef REFALL_WEB
         web::persist(runTime_);
         // (each universe its own resolution; the 3D worlds' backgrounds alone, the pieces and the HUD kept sharp)
-        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe(), mode_ != MODE_MENU && R_.scalableWorld(), songSerial_);
+        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe(), mode_ != MODE_MENU && R_.scalableWorld(),
+                             mode_ != MODE_MENU && R_.splittableWorld(), songSerial_);
         R_.setWorldScale(web::worldScale());
+        R_.setWorldSplit(web::worldSplit());
 #else
         static const float worldScale = std::getenv("REFALL_WORLD_SCALE") ? (float)std::atof(std::getenv("REFALL_WORLD_SCALE")) : 1.f;
         R_.setWorldScale(gfx::resolution() > 0.f ? gfx::resolution() : worldScale); // (OPTIONS > GRAPHICS > RESOLUTION)
+        static const int worldSplit = std::getenv("REFALL_SPLIT") ? std::atoi(std::getenv("REFALL_SPLIT")) : 1;
+        R_.setWorldSplit(worldSplit);
+        wsplit::setTimers(!std::getenv("REFALL_GPU_PROFILE") && !std::getenv("REFALL_GPUTIME"), nullptr);
 #endif
 
         // ---- The menus.
