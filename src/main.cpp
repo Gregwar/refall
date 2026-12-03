@@ -432,6 +432,26 @@ private:
     }
     void streamFrame();
     void startStream();
+    // Test hooks (REFALL_FX): a special animation played now: "drop", "slow:N" (the bonus's slow motion, its Nth
+    // look), "quad:N" (a four lines clear's, its Nth look)
+    void playFx(const char* fxEnv, int idx) {
+        if (std::strncmp(fxEnv, "drop", 4) == 0) {
+            R_.drop(1.f);
+        } else if (std::strncmp(fxEnv, "slow", 4) == 0) {
+            R_.forceFx(idx, -1);
+            game_.debugChargeBonus();
+        } else {
+            R_.forceFx(-1, idx);
+            GameEvent ev{GameEvent::Clear};
+            ev.count = 4;
+            for (int y = 18; y < 22; y++)
+                for (int x = 0; x < Game::W; x++) ev.cells.push_back({x, y, (x + y) % 7});
+            ev.points = 1200;
+            quadToast_ = 2.4f;
+            quadPoints_ = 1200;
+            R_.onEvent(ev, game_);
+        }
+    }
     void swap() {
 #ifndef REFALL_WEB
         gpuprofile::frame();
@@ -1743,6 +1763,22 @@ bool App::frame() {
         g_refresh = false;
         stillT_ = still ? stillT_ + dt : 0;
         held_ = stillT_ > 2.5f; // (the world's dimming settled)
+        {
+            // Test hook: REFALL_FX (see playFx) played at REFALL_FX_AT seconds of the run (in play: test runs, or the web
+            // page's ?env=), marked in REFALL_FRAME_LOG
+            static const char* fxEnv = std::getenv("REFALL_FX");
+            static const double fxAt = std::getenv("REFALL_FX_AT") ? std::atof(std::getenv("REFALL_FX_AT")) : 6.0;
+#ifndef REFALL_WEB
+            gpuprofile::setTime(runTime_);
+#endif
+            if (fxEnv && !loop_.shotMode && mode_ != MODE_MENU && runTime_ - dt < fxAt && runTime_ >= fxAt) {
+                playFx(fxEnv, std::atoi(std::strchr(fxEnv, ':') ? std::strchr(fxEnv, ':') + 1 : "0"));
+                std::printf("[test] %.2f s: %s\n", runTime_, fxEnv);
+#ifndef REFALL_WEB
+                gpuprofile::mark(fxEnv);
+#endif
+            }
+        }
         if (testPlay()) {
             static const auto keys = testList("REFALL_TEST_KEYS"), shots = testList("REFALL_TEST_SHOTS");
             static const double quitAt = std::getenv("REFALL_TEST_QUIT") ? std::atof(std::getenv("REFALL_TEST_QUIT")) : 1e9;
@@ -2398,23 +2434,7 @@ bool App::frame() {
             static const char* fxEnv = std::getenv("REFALL_FX");
             static const float fxAt = std::getenv("REFALL_FX_AT") ? (float)std::atof(std::getenv("REFALL_FX_AT")) : 6.f;
             if (fxEnv && shotSettle < 12.f - fxAt && shotSettle + dt >= 12.f - fxAt) {
-                int idx = std::atoi(std::strchr(fxEnv, ':') ? std::strchr(fxEnv, ':') + 1 : "0") + shotsTaken;
-                if (std::strncmp(fxEnv, "drop", 4) == 0) {
-                    R_.drop(1.f);
-                } else if (std::strncmp(fxEnv, "slow", 4) == 0) {
-                    R_.forceFx(idx, -1);
-                    game_.debugChargeBonus();
-                } else {
-                    R_.forceFx(-1, idx);
-                    GameEvent ev{GameEvent::Clear};
-                    ev.count = 4;
-                    for (int y = 18; y < 22; y++)
-                        for (int x = 0; x < Game::W; x++) ev.cells.push_back({x, y, (x + y) % 7});
-                    ev.points = 1200;
-                    quadToast_ = 2.4f;
-                    quadPoints_ = 1200;
-                    R_.onEvent(ev, game_);
-                }
+                playFx(fxEnv, std::atoi(std::strchr(fxEnv, ':') ? std::strchr(fxEnv, ':') + 1 : "0") + shotsTaken);
             }
             // --transition-shots: a filled board, then a change of universe at the shot time, N frames across it.
             if (!opt_.transitionShots.empty()) {

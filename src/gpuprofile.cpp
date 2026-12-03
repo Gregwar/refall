@@ -23,6 +23,8 @@ std::vector<Pending> g_pending;
 std::vector<GLuint> g_free;
 std::map<std::string, std::pair<double, int>> g_sums; // ms, calls
 int g_every = 0, g_frames = 0;
+FILE* g_log = nullptr; // REFALL_FRAME_LOG
+double g_time = 0;
 double g_tris = 0; // triangles drawn since the last print
 double tris(GLenum mode, GLsizei count, GLsizei inst) {
     const double n = mode == GL_TRIANGLES ? count / 3.0 : mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLE_FAN ? std::max(0, count - 2) : 0.0;
@@ -94,19 +96,34 @@ void install() {
     o_mipmap = glad_glGenerateMipmap; glad_glGenerateMipmap = w_mipmap;
     o_copyTex = glad_glCopyTexSubImage2D; glad_glCopyTexSubImage2D = w_copyTex;
     std::printf("[gpu] profiling every draw, printed every %d frames\n", g_every);
+    if (const char* f = std::getenv("REFALL_FRAME_LOG")) g_log = std::fopen(f, "w");
+}
+
+void setTime(double seconds) { g_time = seconds; }
+void mark(const char* text) {
+    if (g_log) {
+        std::fprintf(g_log, "# %.3f %s\n", g_time, text);
+        std::fflush(g_log);
+    }
 }
 
 void frame() {
     if (!g_every) return;
+    double frameMs = 0;
     for (const Pending& p : g_pending) { // (waits for the GPU: profiling only)
         GLuint64 ns = 0;
         glGetQueryObjectui64v(p.query, GL_QUERY_RESULT, &ns);
+        frameMs += ns * 1e-6;
         auto& s = g_sums[p.key];
         s.first += ns * 1e-6;
         s.second++;
         g_free.push_back(p.query);
     }
     g_pending.clear();
+    if (g_log) {
+        std::fprintf(g_log, "%.3f %.3f\n", g_time, frameMs);
+        std::fflush(g_log); // (the run may end without closing it)
+    }
     if (++g_frames < g_every) return;
     std::vector<std::pair<std::string, std::pair<double, int>>> v(g_sums.begin(), g_sums.end());
     std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second.first > b.second.first; });

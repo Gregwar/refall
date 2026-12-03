@@ -235,6 +235,12 @@ if (PHP_SAPI === 'cli-server') {
   var Module = {
     canvas,
     noInitialRun: true,
+    // (?env=NAME=VALUE,...: the game's test hooks' environment variables, for testing, e.g. ?env=REFALL_FX=drop)
+    preRun: [() => {
+      const env = new URLSearchParams(location.search).get("env");
+      if (env && Module.ENV)
+        for (const kv of env.split(",")) { const i = kv.indexOf("="); if (i > 0) Module.ENV[kv.slice(0, i)] = kv.slice(i + 1); }
+    }],
     print: (t) => console.log(t),
     printErr: (t) => console.warn(t),
     setStatus: (t) => { if (!ready && t) status.textContent = t.replace(/\(.*\)/, "").toUpperCase() || "LOADING..."; },

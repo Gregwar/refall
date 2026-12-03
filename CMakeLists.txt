@@ -297,7 +297,7 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=256MB -sMAXIMUM_MEMORY=2GB
     -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
     -sFETCH=1 -lidbfs.js -sEXIT_RUNTIME=0 -sENVIRONMENT=web,worker
-    -sEXPORTED_RUNTIME_METHODS=FS,callMain
+    -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV
     --preload-file ${CMAKE_SOURCE_DIR}/data/menu_music.mp3@/refall/menu_music.mp3)
 endif()
 

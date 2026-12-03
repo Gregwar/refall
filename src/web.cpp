@@ -60,9 +60,17 @@ EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gp
                           "padding:4px 6px;white-space:pre;pointer-events:none";
         document.body.appendChild(d);
     }
+    // the pieces, the well and the HUD (BRICKS) drawn at every frame at the canvas's resolution; the world behind them
+    // (WORLD) at its share of it (a 3D world's, scalable) and, split over n frames, whole once every n frames
+    const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
+    const ws = scalable ? world : 1;
+    const n = Math.max(1, split);
     d.textContent = Module.refallGpuName + "\n" + fps.toFixed(0) + " fps   cpu " + cpu.toFixed(1) + " ms (max " + cpuMax.toFixed(1) +
-                    ")   gpu " + (gpu >= 0 ? gpu.toFixed(1) + " ms" : "n/a") + "\n" + gl.drawingBufferWidth + "x" + gl.drawingBufferHeight +
-                    (scalable ? "   world x" + world.toFixed(2) + "  " : "   ") + (split > 1 ? "world 1/" + split + "   " : "") + "resolution x" + (Module.refallScale || 1).toFixed(2) + " (step " + step + "/" + steps + ")   dpr " + (Module.refallDpr || 1);
+                    ")   gpu " + (gpu >= 0 ? gpu.toFixed(1) + " ms" : "n/a") + "\n" +
+                    "BRICKS " + bw + "x" + bh + "   " + fps.toFixed(0) + " fps\n" +
+                    "WORLD  " + Math.round(bw * ws) + "x" + Math.round(bh * ws) + " (x" + ws.toFixed(2) + ")   " + (fps / n).toFixed(0) + " fps" +
+                    (n > 1 ? " (drawn over " + n + " frames)" : "") + "\n" +
+                    "resolution x" + (Module.refallScale || 1).toFixed(2) + " (step " + step + "/" + steps + ")   dpr " + (Module.refallDpr || 1);
 });
 
 namespace {
