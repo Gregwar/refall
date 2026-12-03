@@ -76,9 +76,9 @@ struct VariantDef {
 const VariantDef VARIANTS[] = {
     {"TRENCH", 0x0e2c3c, 0x040b12, 0x34525e, 0x3ed6c6, 0x4aa2e6, 0xa08cff,
      {0x4fe0f0, 0xf2d36b, 0xa995ff, 0x5fe39a, 0xff7070, 0x4f8dff, 0xff9d4f}},
-    {"AMBER", 0x12353a, 0x051113, 0x3a5856, 0xffb25a, 0xe88a52, 0xff7466,
+    {"AMBER", 0x12353a, 0x051113, 0x3a5856, 0xffb25a, 0xe88a52, 0x4fd8ff,
      {0x9fe3e0, 0xffe7a6, 0xe08fbe, 0xc9d97a, 0xff6a4a, 0x8f9cf0, 0xffb347}},
-    {"ICE", 0x15323f, 0x060f16, 0x405c66, 0xbfe2ff, 0x90b6ff, 0x9ef0d6,
+    {"ICE", 0x15323f, 0x060f16, 0x405c66, 0xbfe2ff, 0x90b6ff, 0xff8fd0,
      {0x8ef0ff, 0xfff0a0, 0xd6b0ff, 0xa8f0c0, 0xffa0b2, 0x92b0ff, 0xffc492}},
     {"VIOLET", 0x14223c, 0x060812, 0x3c4660, 0xa88cff, 0xd07ae8, 0x5ae0d0,
      {0x3fd0ff, 0xffc94a, 0xff5fd8, 0x4fe0a8, 0xff4f6f, 0x7a6bff, 0xff8f4a}},
@@ -766,7 +766,7 @@ void SonarUniverse::flushShapes() {
 void SonarUniverse::drawHud(const std::vector<HudRect>& panels) {
     // the panels on a soft halo of the dark water; the accent is the echo
     const vec3 halo = ugl::toSrgb(waterLow_) * 0.6f;
-    const vec3 accent = lerp(ugl::toSrgb(lerp(echo_, dropEcho_, fest_ * 0.8f)), vec3(1.f), 0.2f);
+    const vec3 accent = lerp(ugl::toSrgb(lerp(echo_, dropEcho_, fest_)), vec3(1.f), 0.2f);
     if (!panels.empty() && !bare_) {
         for (const HudRect& r : panels) {
             const vec3 c = r.custom ? r.color : r.accent ? accent : halo;
@@ -825,7 +825,7 @@ void SonarUniverse::drawSub(const Frame& f) {
         return R;
     };
     const vec3 ink(0.78f, 0.82f, 0.85f);
-    const vec3 ec = lerp(ugl::toSrgb(lerp(echo_, dropEcho_, fest_ * 0.8f)), vec3(1.f), 0.15f);
+    const vec3 ec = lerp(ugl::toSrgb(lerp(echo_, dropEcho_, fest_)), vec3(1.f), 0.15f);
     const float scan = (float)std::fmod(beat_ / 4.0, 1.0) * 1.5f - 0.25f; // the sweep's position along the hull
     const float A = (1.f - smoothstepf(0.3f, 0.8f, bridge_.amount)) * (bare_ ? 0.6f : 1.f) * (1.f - 0.5f * dimT_);
     auto colAt = [&](float u, float& a) {
@@ -911,7 +911,7 @@ void SonarUniverse::drawSub(const Frame& f) {
 void SonarUniverse::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const vec3 ink = vec3(0.78f, 0.81f, 0.84f), halo = ugl::toSrgb(waterLow_) * 0.6f;
-    const vec3 accent = lerp(ugl::toSrgb(lerp(echo_, dropEcho_, fest_ * 0.8f)), vec3(1.f), 0.2f);
+    const vec3 accent = lerp(ugl::toSrgb(lerp(echo_, dropEcho_, fest_)), vec3(1.f), 0.2f);
     text::Font* caps = text::font(FONT_CAPS);
     text::Font* it = text::font(FONT_IT);
     const float base = h.scale * 12.f, alpha = saturate(h.alpha);
@@ -964,8 +964,10 @@ void SonarUniverse::setWorldUniforms(GLuint prog) {
     set1f(prog, "uDecay", decay_);
     set4f(prog, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
     set2f(prog, "uRes", (float)width_, (float)height_);
-    set3f(prog, "uWaterTop", waterTop_);
-    set3f(prog, "uWaterLow", waterLow_);
+    // the sea darker than its own color but in a drop, which lights it up
+    const float dark = lerpf(0.5f, 1.05f, fest_);
+    set3f(prog, "uWaterTop", waterTop_ * dark);
+    set3f(prog, "uWaterLow", waterLow_ * dark);
     const float aspect = (float)width_ / height_;
     set3f(prog, "uCamF", camF_);
     set3f(prog, "uCamR", camR_ * (wTan_ * aspect));
@@ -1100,7 +1102,7 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
     const float aaW = 2.f * viewH_.y / (float)height_;
     const float bridgeK = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const float quietSlow = 1.f - 0.5f * slow_;
-    const vec3 ech = lerp(echo_, dropEcho_, fest_ * 0.85f), echC = lerp(echoCity_, dropEcho_, fest_ * 0.9f);
+    const vec3 ech = lerp(echo_, dropEcho_, fest_), echC = lerp(echoCity_, dropEcho_, fest_);
     sceneT_.bind();
     glClear(GL_DEPTH_BUFFER_BIT);
     glDisable(GL_CULL_FACE);
@@ -1135,7 +1137,7 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progMesh_, "uEcho", ech);
     set3f(progMesh_, "uEchoCity", echC);
     set3f(progMesh_, "uStone", stone_);
-    set1f(progMesh_, "uAmb", (1.f - 0.25f * fest_) * (1.f - 0.35f * slow_));
+    set1f(progMesh_, "uAmb", lerpf(0.5f, 0.9f, fest_) * (1.f - 0.35f * slow_));
     set1f(progMesh_, "uPaths", fest_);
     // (the setup: the seabed's contours glowing up softly as the camera sinks to them, then settling; the teardown:
     // the chart fading into the dark)
@@ -1234,6 +1236,14 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
     glUseProgram(progPiece_);
     set1f(progPiece_, "uTime", (float)time_);
     set1f(progPiece_, "uGlow", (1.f + 0.04f * wp + 0.04f * fest_) * (1.f - 0.2f * slow_));
+    {
+        // the drop's scans: a broad beam sweeping up the well every two beats, printing the echo's rows of dots on
+        // the blocks, which fade behind it
+        const float ph = (float)std::fmod(beat_ / 2.0, 1.0);
+        set1f(progPiece_, "uScanY", -12.f + 26.f * ph);
+        set1f(progPiece_, "uScanK", smoothstepf(0.15f, 0.7f, fest_));
+        set3f(progPiece_, "uScanCol", lerp(dropEcho_, vec3(1.f), 0.2f));
+    }
     drawInst(progPiece_, pieceVao_, pieceVbo_, cells_.data(), cells_.size() * sizeof(Inst), cells_.size());
     glDisable(GL_BLEND);
 
