@@ -41,7 +41,6 @@ uniform vec2 uSink;          // the attracting cycle's point by the critical poi
 uniform float uSinkGain;     // it squares each period (e -> uSinkGain e^2), and the period
 uniform int uPeriod;
 uniform float uDesat, uGrain;
-uniform float uPulse;        // the drop's beat: a flash (0..1)
 uniform vec4 uWell;          // the well's half extents, its corner, 1 shown / 0 not (a break between songs)
 uniform vec4 uPrev[4];       // the hold and next previews: center, half size, strength (a soft pale halo behind each)
 uniform vec2 uRef[65];       // the exact orbit of uFix (its first uRefN + 1 points; uRefN 0: none)
@@ -141,8 +140,6 @@ void main() {
         // finer than a pixel (along the contour): the wash, still
         col = mix(col, uWash, smoothstep(0.15, 0.5, w));
     }
-    // the drop's beat: the flower flashes brighter
-    col = mix(col, mix(col, uLine, 0.5) * 1.15 + 0.06, 0.35 * uPulse);
     col *= 1.0 + uGrain * (hash(floor(gl_FragCoord.xy)) - 0.5);
     AA = max(fwidth(p.x), 1e-4) * 0.75;
     if (uWell.w > 0.5) {

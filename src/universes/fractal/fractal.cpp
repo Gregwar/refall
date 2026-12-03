@@ -20,7 +20,7 @@
 // out: about a level, x1.27, a line, more for a quad); a DROP section (music.inDrop only) zooms in steadily and
 // faster, eased in and to a stop after it, the bands cross-fading into the palette's drop colors, and punches on the
 // bars: on every bar a shove of zoom (the drop's steady zoom slow under it), the bands stepping to their next colors
-// with a flash, and a swing of the turn.
+// straight away, and a swing of the turn.
 // Slow motion is dusk (the colors drained toward lilac, the zoom slowed); game over greys the stack from the top.
 //
 // Around a song: the setup dives from the whole flower, small on the paper, down into its point; the teardown pulls
@@ -307,10 +307,10 @@ private:
     float burst_ = 0.f;       // the clears' zoom still to come (e-folds)
     float burstV_ = 0.f;      // its speed (e-folds a second)
     float dropV_ = 0.f;       // the drop's zoom speed (e-folds a second)
-    // the drop's punch on the beat grid (render): the bar's shove of zoom still to come (e-folds), the bands' color
-    // steps (shown, eased), a flash, the swing of the turn
+    // the drop's punch on the bars (render): the shove of zoom still to come (e-folds), the bands' color steps (shown,
+    // quickly eased), the swing of the turn
     long lastBeat_ = -1;
-    float kickZ_ = 0.f, pulse_ = 0.f, swingV_ = 0.f, swingDir_ = 1.f;
+    float kickZ_ = 0.f, swingV_ = 0.f, swingDir_ = 1.f;
     double colStep_ = 0.0, colShow_ = 0.0;
     float holdHalo_ = 0.f;    // the hold preview's halo, shown while a piece is held
     // a glide to another target: from the view it left (frozen), 0..1
@@ -746,15 +746,14 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     burstV_ = approach(burstV_, burst_ * 1.6f, 3.f, wdt);
     const float burstStep = std::min(burst_, burstV_ * wdt);
     burst_ -= burstStep;
-    // The drop's punch, on the bars: a shove of zoom (the drop's steady zoom slow under it), the bands stepping on to
-    // their next colors with a flash, and a swing of the flower's turn, one way then the other.
+    // The drop's punch, on the bars: a shove of zoom (the drop's steady zoom slow under it), the bands stepping
+    // straight on to their next colors, and a swing of the flower's turn, one way then the other.
     {
         const long beat = (long)std::floor(music.beat + 1e-4);
         if (inDrop && music.hasSong && !f.paused && beat != lastBeat_ && lastBeat_ >= 0) {
             const bool bar = beat % 4 == 0;
             if (bar) {
                 colStep_ += 1.0;
-                pulse_ = 1.f;
                 kickZ_ += 0.5f;
                 swingDir_ = -swingDir_;
                 swingV_ += 0.5f * swingDir_;
@@ -764,8 +763,7 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     }
     const float kickStep = kickZ_ * (1.f - std::exp(-wdt * 14.f));
     kickZ_ -= kickStep;
-    colShow_ += (colStep_ - colShow_) * (1.0 - std::exp(-dt * 12.0));
-    pulse_ = std::max(0.f, pulse_ - dt * 3.f);
+    colShow_ += (colStep_ - colShow_) * (1.0 - std::exp(-dt * 20.0));
     swingV_ *= std::exp(-dt * 3.5f);
     if (!inDrop) colStep_ = std::round(colShow_);   // (after the drop the colors stay where they stepped to)
     const float efolds = (ZOOM_CALM * (1.f + 0.5f * wm) + dropV_) * wdt + burstStep + kickStep;
@@ -859,8 +857,6 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
         }
         set2f(progBg_, "uMul", (float)view.mul.real(), (float)view.mul.imag());
         set1f(progBg_, "uColOff", (float)std::fmod(colOff_ + colShow_, 12.0));
-        // the drop's beat: a flash
-        set1f(progBg_, "uPulse", pulse_ * dropMix_);
         set2f(progBg_, "uSink", F.sink[0], F.sink[1]);
         set1f(progBg_, "uSinkGain", F.sinkGain);
         glUniform1i(ugl::U(progBg_, "uPeriod"), F.period);
