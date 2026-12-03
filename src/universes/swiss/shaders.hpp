@@ -335,11 +335,21 @@ void viaduct(vec2 q, vec4 e, float yb, inout vec3 col) {
     paint(col, uWindow, cov(tb) * car * win);
 }
 
+// Where an element stands: a tree on the grass under its trunk; a house or a church on the lowest grass under its
+// whole width (the gable front from 0, the long side to the right, the church's nave to the left), so that no part of
+// it stands out past a dip of the crest, over the lake or the valley behind.
+float baseOf(vec4 e, bool fg) {
+    if (fg || e.w > 2.5) return (fg ? fgH(e.x) : meadowH(e.x)) - e.y;
+    float g = meadowH(e.x);
+    for (int i = 0; i < 6; i++) g = min(g, meadowH(e.x + (-1.1 + 0.72 * float(i)) * e.z));
+    return g - e.y;
+}
+
 void element(vec2 p, vec4 e, float off, bool fg, inout vec3 col) {
     float s = e.z, kind = e.w;
     float dx = wrapd(p.x, e.x, fg ? P_FG : P_MEADOW);
     if (abs(dx) > (kind > 6.5 ? 6.5 : 4.0) * s) return;
-    float yb = (fg ? fgH(e.x) : meadowH(e.x)) - e.y;
+    float yb = baseOf(e, fg);
     vec2 q = vec2(dx, p.y - yb);
     if (kind > 6.5) { viaduct(q, e, yb, col); return; }
     if (q.y < -0.4 || q.y > 4.0 * s) return;
@@ -358,7 +368,7 @@ float shadowOf(vec2 p, vec4 e, float off, bool fg) {
     float w = (e.w < 2.5 ? 1.6 : 0.8) * uShadow.y;
     float dx = wrapd(p.x, e.x, fg ? P_FG : P_MEADOW);
     if (abs(dx) > 3.0 * w * e.z) return 0.0;
-    float yb = (fg ? fgH(e.x) : meadowH(e.x)) - e.y;
+    float yb = baseOf(e, fg);
     vec2 q = (vec2(dx, p.y) - vec2(uShadow.x * w * 0.55 * e.z, yb + 0.02)) / (vec2(w, 0.18) * e.z);
     return cov((length(q) - 1.0) * 0.18 * e.z);
 }
