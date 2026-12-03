@@ -24,6 +24,7 @@
 #include "universes/terrarium/terrarium.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -362,11 +363,47 @@ const std::vector<Slot>& TerrariumUniverse::slots() const { return SLOT_LISTS[wr
 
 bool TerrariumUniverse::init(int width, int height) {
     locCache().clear();
-    progLab_ = compile(shaders::MESH_VS, shaders::LAB_FS, "terrarium lab", true);
+    {
+        // the world's shading, a program for each of its parts (the lab, the city, what grows), each with only its own
+        // materials (H50..H76) and its discard only where something may thin out before the camera (HCUT): the one
+        // for everything held too many values at once for an Intel GPU, and its discard kept the GPU from dropping
+        // what is hidden before shading it
+        auto labProgram = [&](std::initializer_list<int> mats, bool cut, const char* name) {
+            std::string defs = std::string("#define HCUT ") + (cut ? "1" : "0") + "\n";
+            for (int m = 50; m <= 76; m++) {
+                bool has = false;
+                for (int k : mats) has |= k == m;
+                defs += "#define H" + std::to_string(m) + (has ? " true\n" : " false\n");
+            }
+            // (its defines before the common functions)
+            std::string fs = shaders::LAB_FS;
+            fs.insert(fs.find('\n') + 1, defs + shaders::COMMON_GLSL + shaders::SCENE_GLSL);
+            std::string vs = shaders::MESH_VS;
+            vs.insert(vs.find('\n') + 1, shaders::COMMON_GLSL);
+            return ugl::program(vs.c_str(), fs.c_str(), name);
+        };
+        progLab_ = labProgram({50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 66}, false, "terrarium lab");
+        progCity_ = labProgram({58, 60, 61, 62, 63, 64}, false, "terrarium city");
+        progGrowth_ = labProgram({65, 70, 71, 72, 73, 74, 75, 76}, true, "terrarium growth");
+    }
     progSky_ = compile(shaders::SKY_VS, shaders::SKY_FS, "terrarium sky", true);
     progContent_ = compile(shaders::MESH_VS, shaders::CONTENT_FS, "terrarium content", true);
     progShadow_ = compile(shaders::MESH_VS, shaders::SHADOW_FS, "terrarium shadow");
-    progGlass_ = compile(shaders::MESH_VS, shaders::GLASS_FS, "terrarium glass", true);
+    {
+        // the same without its cut (no discard: the GPU drops what is hidden before shading it), for what never thins
+        // out (the light's shadow map, the lab's own depth)
+        const std::string fs = shaders::SHADOW_FS;
+        const size_t at = fs.find('\n') + 1;
+        progDepth_ = compile(shaders::MESH_VS, (fs.substr(0, at) + "#define NO_CUT\n" + fs.substr(at)).c_str(), "terrarium depth");
+    }
+    {
+        // the jar's far side and its near side, a program each (one alone held too many values at once for an
+        // Intel GPU to shade as many pixels together)
+        const std::string fs = shaders::GLASS_FS;
+        const size_t at = fs.find('\n') + 1;
+        progGlassBack_ = compile(shaders::MESH_VS, (fs.substr(0, at) + "#define GLASS_FRONT 0\n" + fs.substr(at)).c_str(), "terrarium glass back", true);
+        progGlass_ = compile(shaders::MESH_VS, (fs.substr(0, at) + "#define GLASS_FRONT 1\n" + fs.substr(at)).c_str(), "terrarium glass", true);
+    }
     progTube_ = compile(shaders::MESH_VS, shaders::TUBE_FS, "terrarium glassware", true);
     progGlow_ = compile(shaders::GLOW_VS, shaders::GLOW_FS, "terrarium glow");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "terrarium comp");
@@ -417,6 +454,26 @@ bool TerrariumUniverse::init(int width, int height) {
         terra::buildCity(v, neon_, lights_, blooms_);
         const size_t nCity = v.size();
         worldLab_ = nLab;
+        // (the lab's bounds: the city's lights that cannot reach it left out of its draw)
+        for (size_t i = 0; i < nLab; i++)
+            for (int k = 0; k < 3; k++) {
+                labLo_[k] = std::min(labLo_[k], v[i].p[k]);
+                labHi_[k] = std::max(labHi_[k], v[i].p[k]);
+            }
+        {
+            // the city's made things first, what grows over it after (right before the rest of the growth): the made
+            // things drawn without the cut's discard (nothing of them thins out), what grows with the growth
+            std::vector<std::array<terra::Vtx, 3>> made, grows;
+            for (size_t i = nLab; i + 2 < nCity; i += 3) {
+                const std::array<terra::Vtx, 3> t = {v[i], v[i + 1], v[i + 2]};
+                (t[0].m[0] > 66.5f ? grows : made).push_back(t);
+            }
+            size_t at = nLab;
+            for (const auto* part : {&made, &grows})
+                for (const auto& t : *part)
+                    for (const terra::Vtx& x : t) v[at++] = x;
+            worldCityGrowth_ = nLab + made.size() * 3;
+        }
         worldGrowth_ = v.size();
         terra::buildGrowth(v, blooms_, &worldBench_);
         upload(world_, v, false);
@@ -566,7 +623,7 @@ vec3 TerrariumUniverse::boardRay(vec2 b) const {
 
 TerrariumUniverse::~TerrariumUniverse() {
     for (ugl::Target* t : {&worldT_, &backT_, &sceneT_}) t->destroy();
-    for (GLuint p : {progLab_, progSky_, progContent_, progShadow_, progGlass_, progTube_, progGlow_, progComp_, progSprite_, progVeil_,
+    for (GLuint p : {progLab_, progCity_, progGrowth_, progSky_, progContent_, progShadow_, progDepth_, progGlass_, progGlassBack_, progTube_, progGlow_, progComp_, progSprite_, progVeil_,
                      progCell_, progShape_, progPost_})
         glDeleteProgram(p);
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_, glowVao_}) glDeleteVertexArrays(1, &v);
@@ -1812,6 +1869,19 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         nFl++;
         if (nearJar) glowAt(fl.p, fl.glow, 1.f, flyC);
     }
+    // the swarm as one, for what is far from it (flies() in the shaders): its glow-weighted center, its radius round it
+    float flySwarm[4] = {0.f, 0.f, 0.f, 0.f}, flyGlow = 0.f;
+    {
+        vec3 c(0.f);
+        for (int i = 0; i < nFl; i++) {
+            c = c + vec3(FL[i * 4], FL[i * 4 + 1], FL[i * 4 + 2]) * FL[i * 4 + 3];
+            flyGlow += FL[i * 4 + 3];
+        }
+        if (flyGlow > 0.f) c = c * (1.f / flyGlow);
+        float r = 0.f;
+        for (int i = 0; i < nFl; i++) r = std::max(r, length(vec3(FL[i * 4], FL[i * 4 + 1], FL[i * 4 + 2]) - c));
+        flySwarm[0] = c.x; flySwarm[1] = c.y; flySwarm[2] = c.z; flySwarm[3] = r;
+    }
     for (const Seed& s : seeds_) {
         if (s.age < 0.f) continue;
         const float t = saturate(s.age / s.life);
@@ -1913,6 +1983,8 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         cset3f(P, "uFrame", pal_.frame); cset3f(P, "uWall", pal_.wall); cset3f(P, "uHill", pal_.neonA); cset3f(P, "uHill2", pal_.neonB);
         cset1i(P, "uFlies", nFl);
         glUniform4fv(UL(P, "uFly"), MAX_FLIES, FL);
+        glUniform4fv(UL(P, "uFlySwarm"), 1, flySwarm);
+        cset1f(P, "uFlyGlow", flyGlow);
         csetMat(P, "uLightVP", lightVp_);
         cset1i(P, "uShadow", 3);
         cset1f(P, "uSoft", std::max(shadowSoft_, 1.5f / shadowSize_));
@@ -1964,7 +2036,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         for (const Mesh& m : jarMesh_.slot) draw(m);
         draw(sproutMesh_);
         if (bugMode_ == 0) draw(beetle_);
-        if (P != progShadow_) draw(cork_);
+        if (P != progDepth_) draw(cork_);
         if (bugMode_ == 1) {
             cset1i(P, "uClip", 0);
             draw(beetle_);
@@ -1986,15 +2058,14 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     if (nearJar) {
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(1.5f, 2.f);
-        glUseProgram(progShadow_);
-        csetMat(progShadow_, "uVP", lightVp_);
-        cset1f(progShadow_, "uCutR", 0.f);
-        cset1f(progShadow_, "uTime", timeU);
-        cset1f(progShadow_, "uSway", 0.35f + 0.35f * wm + 0.3f * wp);
-        cset3f(progShadow_, "uLines", lines3);
-        cset3f(progShadow_, "uFoot", vec3(0.f));
-        cset1f(progShadow_, "uScale", 1.f);
-        drawContents(progShadow_);
+        glUseProgram(progDepth_);
+        csetMat(progDepth_, "uVP", lightVp_);
+        cset1f(progDepth_, "uTime", timeU);
+        cset1f(progDepth_, "uSway", 0.35f + 0.35f * wm + 0.3f * wp);
+        cset3f(progDepth_, "uLines", lines3);
+        cset3f(progDepth_, "uFoot", vec3(0.f));
+        cset1f(progDepth_, "uScale", 1.f);
+        drawContents(progDepth_);
         if (world_.count > 0) {
             // (the lab, and what grows over the bench: as long as the jar is near, no longer dropped at a distance,
             // its shadows on the bench vanishing at once)
@@ -2032,14 +2103,6 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
                 }
             }
     }
-    auto drawWorld = [&] {
-        if (world_.count <= 0) return;
-        glBindVertexArray(world_.vao);
-        if (!cityInView) {
-            glDrawArrays(GL_TRIANGLES, 0, (GLsizei)worldLab_);
-            glDrawArrays(GL_TRIANGLES, (GLint)worldGrowth_, (GLsizei)(world_.count - (int)worldGrowth_));
-        } else glDrawArrays(GL_TRIANGLES, 0, world_.count);
-    };
     // (the world's depth first: its shading, heavy, only where it shows)
     // what grows right before the camera thinned out (a tenth of the way to what it looks at; most of the way while it
     // backs out through the street window, the vines round it and over the floor near it): it never flies through a
@@ -2047,57 +2110,109 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     const float outWin = smoothstepf(37.5f, 40.f, camLines_) * (1.f - smoothstepf(43.f, 45.5f, camLines_));
     const float cutR = lerpf(0.1f, 0.8f, outWin) * camDist_;
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    glUseProgram(progShadow_);
-    csetMat(progShadow_, "uVP", vp3_);
-    cset1f(progShadow_, "uCutR", cutR);
-    cset3f(progShadow_, "uCutEye", eye_);
-    cset1f(progShadow_, "uTime", timeU);
-    cset1f(progShadow_, "uSway", 0.35f + 0.35f * wm + 0.3f * wp);
-    cset3f(progShadow_, "uLines", lines3);
-    cset3f(progShadow_, "uFoot", vec3(0.f));
-    cset1f(progShadow_, "uScale", 1.f);
-    drawWorld();
+    if (world_.count > 0) {
+        // (the lab: nothing of it thins out, its depth without the cut's discard; the city and the growth with it)
+        glBindVertexArray(world_.vao);
+        for (GLuint P : {progDepth_, progShadow_}) {
+            glUseProgram(P);
+            csetMat(P, "uVP", vp3_);
+            cset1f(P, "uCutR", cutR);
+            cset3f(P, "uCutEye", eye_);
+            cset1f(P, "uTime", timeU);
+            cset1f(P, "uSway", 0.35f + 0.35f * wm + 0.3f * wp);
+            cset3f(P, "uLines", lines3);
+            cset3f(P, "uFoot", vec3(0.f));
+            cset1f(P, "uScale", 1.f);
+            // (the made things, the lab's and the city's, then what grows over them)
+            const GLint mid = (GLint)(cityInView ? worldCityGrowth_ : worldLab_);
+            if (P == progDepth_) glDrawArrays(GL_TRIANGLES, 0, mid);
+            else {
+                const GLint from = cityInView ? mid : (GLint)worldGrowth_;
+                glDrawArrays(GL_TRIANGLES, from, world_.count - from);
+            }
+        }
+    }
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthFunc(GL_LEQUAL);
-    glUseProgram(progLab_);
-    setScene(progLab_);
-    setJar(progLab_);
-    cset3f(progLab_, "uLabC", labC * labOn);
-    cset1f(progLab_, "uLabOn", labOn);
-    cset1f(progLab_, "uFlicker", flicker_);
-    cset1f(progLab_, "uCalm", calm_);
-    cset1f(progLab_, "uMossR", 3.2f * smoothstepf(ESCAPE_AT, 25.f, linesA_) + 34.f * smoothstepf(26.f, 37.f, linesB_));
-    cset1f(progLab_, "uCityGreen", smoothstepf(38.f, 50.f, linesB_));
-    cset1f(progLab_, "uLitWin", litWin);
-    cset1f(progLab_, "uNeonOn", neonOn);
-    cset3f(progLab_, "uCrackW", CRACK_DIR * 1.15f);
-    cset3f(progLab_, "uNeon0", pal_.neonA * 1.2f);
-    cset3f(progLab_, "uNeon1", vec3(0.2f, 1.f, 0.45f));
-    cset3f(progLab_, "uNeon2", pal_.neonB * 1.2f);
-    cset3f(progLab_, "uLampC", vec3(1.f, 0.72f, 0.42f) * 0.9f);
-    cset1f(progLab_, "uTagNo", (float)tagNo_);
-    cset3f(progLab_, "uLeafA", pal_.leaf);
-    cset3f(progLab_, "uLeafB", pal_.leaf2);
-    cset1f(progLab_, "uCutR", cutR);
+    // the city's lights nearest the camera (16)
+    float LP[16 * 4] = {}, LC[16 * 4] = {};
+    int nLights = 0;
     {
-        // the city's lights nearest the camera (16)
-        float LP[16 * 4] = {}, LC[16 * 4] = {};
         std::vector<std::pair<float, int>> byD;
         for (int i = 0; i < (int)lights_.size(); i++) byD.push_back({length(lights_[i].p - eye_), i});
         std::sort(byD.begin(), byD.end());
-        int n = 0;
+        int& n = nLights;
         if (!nearJar || linesB_ > 33.f)
             for (int k = 0; k < (int)byD.size() && n < 16; k++) {
                 const terra::CityLight& l = lights_[byD[k].second];
                 LP[n * 4] = l.p.x; LP[n * 4 + 1] = l.p.y; LP[n * 4 + 2] = l.p.z; LP[n * 4 + 3] = l.reach;
-                LC[n * 4] = (float)l.color; LC[n * 4 + 1] = l.sign;
+                // its light (as the shader's neonCol and neonFlick: once here, not for each pixel it reaches)
+                const vec3 neon[3] = {pal_.neonA * 1.2f, vec3(0.2f, 1.f, 0.45f), pal_.neonB * 1.2f};
+                const vec3 c = l.color > 2 ? vec3(1.f, 0.72f, 0.42f) * 0.9f
+                                           : neon[std::clamp((int)l.color, 0, 2)] * (neonFlick(l.sign, timeU, flicker_, calm_) * 1.6f);
+                LC[n * 4] = c.x; LC[n * 4 + 1] = c.y; LC[n * 4 + 2] = c.z;
                 n++;
             }
-        cset1i(progLab_, "uLightN", n);
-        glUniform4fv(UL(progLab_, "uLightP"), 16, LP);
-        glUniform4fv(UL(progLab_, "uLightC"), 16, LC);
     }
-    drawWorld();
+    // the world: the lab, the city (once it may be seen), what grows; its depth already there (the same, its cut
+    // dithered the same): not written again, so that the GPU drops what is hidden before shading it even where the
+    // cut's discard is in the program
+    glDepthMask(GL_FALSE);
+    for (int part = 0; part < 3; part++) {
+        const GLuint P = part == 0 ? progLab_ : part == 1 ? progCity_ : progGrowth_;
+        GLint from = 0, cnt = 0;
+        if (part == 0) cnt = (GLint)worldLab_;
+        else if (part == 1) { from = (GLint)worldLab_; cnt = cityInView ? (GLint)(worldCityGrowth_ - worldLab_) : 0; }
+        else { from = (GLint)(cityInView ? worldCityGrowth_ : worldGrowth_); cnt = world_.count - from; }
+        if (world_.count <= 0 || cnt <= 0) continue;
+        glUseProgram(P);
+        setScene(P);
+        setJar(P);
+        cset3f(P, "uLabC", labC * labOn);
+        cset1f(P, "uLabOn", labOn);
+        cset1f(P, "uFlicker", flicker_);
+        cset1f(P, "uCalm", calm_);
+        cset1f(P, "uMossR", 3.2f * smoothstepf(ESCAPE_AT, 25.f, linesA_) + 34.f * smoothstepf(26.f, 37.f, linesB_));
+        cset1f(P, "uCityGreen", smoothstepf(38.f, 50.f, linesB_));
+        cset1f(P, "uLitWin", litWin);
+        cset1f(P, "uNeonOn", neonOn);
+        cset3f(P, "uCrackW", CRACK_DIR * 1.15f);
+        cset3f(P, "uNeon0", pal_.neonA * 1.2f);
+        cset3f(P, "uNeon1", vec3(0.2f, 1.f, 0.45f));
+        cset3f(P, "uNeon2", pal_.neonB * 1.2f);
+        cset3f(P, "uLampC", vec3(1.f, 0.72f, 0.42f) * 0.9f);
+        cset1f(P, "uTagNo", (float)tagNo_);
+        cset3f(P, "uLeafA", pal_.leaf);
+        cset3f(P, "uLeafB", pal_.leaf2);
+        cset1f(P, "uCutR", cutR);
+        if (part == 0) {
+            // (the lab: only the lights whose reach (the shader's: sqrt(6) radii) touches its bounds)
+            float lp[16 * 4] = {}, lc[16 * 4] = {};
+            int m = 0;
+            for (int i = 0; i < nLights; i++) {
+                const float* q = LP + i * 4;
+                float d2 = 0.f;
+                for (int k = 0; k < 3; k++) {
+                    const float e = std::max({labLo_[k] - q[k], 0.f, q[k] - labHi_[k]});
+                    d2 += e * e;
+                }
+                if (d2 > q[3] * q[3] * 6.f) continue;
+                std::memcpy(lp + m * 4, LP + i * 4, 4 * sizeof(float));
+                std::memcpy(lc + m * 4, LC + i * 4, 4 * sizeof(float));
+                m++;
+            }
+            cset1i(P, "uLightN", m);
+            glUniform4fv(UL(P, "uLightP"), 16, lp);
+            glUniform4fv(UL(P, "uLightC"), 16, lc);
+        } else {
+            cset1i(P, "uLightN", nLights);
+            glUniform4fv(UL(P, "uLightP"), 16, LP);
+            glUniform4fv(UL(P, "uLightC"), 16, LC);
+        }
+        glBindVertexArray(world_.vao);
+        glDrawArrays(GL_TRIANGLES, from, cnt);
+    }
+    glDepthMask(GL_TRUE);
     glDepthFunc(GL_LESS);
     glUseProgram(progContent_);
     setScene(progContent_);
@@ -2121,10 +2236,9 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
-    glUseProgram(progGlass_);
-    setScene(progGlass_);
-    setJar(progGlass_);
-    cset1i(progGlass_, "uFront", 0);
+    glUseProgram(progGlassBack_);
+    setScene(progGlassBack_);
+    setJar(progGlassBack_);
     if (nearJar) draw(glassIn_);
     glDisable(GL_BLEND);
     // ---- what the front glass sees through: the world so far, resolved with its depth
@@ -2137,7 +2251,9 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     }
     // ---- the front glass: refracting the world behind it, cracked
     glDepthFunc(GL_LEQUAL);
-    cset1i(progGlass_, "uFront", 1);
+    glUseProgram(progGlass_);
+    setScene(progGlass_);
+    setJar(progGlass_);
     glActiveTexture(GL_TEXTURE4);
     glBindTexture(GL_TEXTURE_2D, backT_.tex);
     glActiveTexture(GL_TEXTURE5);
@@ -2164,13 +2280,8 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
     glDepthFunc(GL_LESS);
-    // ---- resolved, with its depth (the opaque world's)
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, worldT_.fbo);
-    glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    // ---- the lights in the air: glows at their depth, hidden behind what stands in front of them
-    worldT_.bind();
+    // ---- the lights in the air: glows at their depth, hidden behind what stands in front of them (still in the
+    // multisampled target, its depth there: no depth to resolve for them)
     if (!GW.empty()) {
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
@@ -2190,6 +2301,13 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         glBufferData(GL_ARRAY_BUFFER, GW.size() * sizeof(float), GW.data(), GL_STREAM_DRAW);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)(GW.size() / 8));
     }
+    // ---- resolved (its depth too where the world's drawing is spread over frames: wsplit sees it from the camera
+    // of the frame shown)
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, worldT_.fbo);
+    glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (worldSplit() > 1) glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    worldT_.bind();
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);

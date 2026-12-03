@@ -163,11 +163,13 @@ private:
     void drawHud(const std::vector<HudRect>& panels);
 
     // ---- GL.
-    GLuint progLab_ = 0, progSky_ = 0, progContent_ = 0, progShadow_ = 0, progGlass_ = 0, progTube_ = 0, progGlow_ = 0, progComp_ = 0;
+    GLuint progLab_ = 0, progCity_ = 0, progGrowth_ = 0, progSky_ = 0, progContent_ = 0, progShadow_ = 0, progDepth_ = 0, progGlass_ = 0, progGlassBack_ = 0, progTube_ = 0, progGlow_ = 0, progComp_ = 0;
     GLuint progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint glowVao_ = 0, glowVbo_ = 0;
-    size_t worldLab_ = 0, worldGrowth_ = 0, worldBench_ = 0; // (the world mesh's parts: the lab, the bench's growth)
+    // (the world mesh's parts: the lab, the city's made things, what grows over the city, the bench's growth, the rest)
+    size_t worldLab_ = 0, worldCityGrowth_ = 0, worldGrowth_ = 0, worldBench_ = 0;
+    float labLo_[3] = {1e30f, 1e30f, 1e30f}, labHi_[3] = {-1e30f, -1e30f, -1e30f}; // (the lab mesh's bounds)
     Mesh world_, labGlass_, glassOut_, glassIn_, cork_, sproutMesh_, beetle_, shardMesh_;
     std::vector<terra::NeonPt> neon_;
     std::vector<terra::CityLight> lights_;
