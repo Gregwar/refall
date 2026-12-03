@@ -775,9 +775,9 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
             const vec3 to = two[(g + (int)(bar & 1)) % 2];
             bich_[g] = bichK_ <= 0.001f ? to : lerp(bich_[g], to, 1.f - std::exp(-dt * 24.f));   // (crisp: a swap in about a tenth of a second)
         }
-        // (in at the drop's very first beat, in a quarter of a second: the song's DROP section, else the drop's light)
+        // (in on the drop's very first beat, at once: the song's DROP section, else the drop's light)
         const float bt = music.inDrop && overT_ < 0.f ? 1.f : smoothstepf(0.f, 1.f, dropK_);
-        bichK_ = bt > bichK_ ? std::min(bt, bichK_ + dt / 0.25f) : std::max(bt, bichK_ - dt / 1.2f);
+        bichK_ = bt > bichK_ ? std::min(bt, bichK_ + dt / 0.06f) : std::max(bt, bichK_ - dt / 1.2f);
     }
     const float accLevel = (0.62f + 0.25f * wm + 0.18f * wp) * (1.f + 0.35f * swell_);
     // the glass's light: a steady level per section; the drop's pools bloom
