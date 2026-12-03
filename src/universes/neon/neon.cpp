@@ -952,7 +952,7 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
     kickIn_ = 0.f;
     // the drop (a DROP section): the whole scene's hues turn, in about half a second, back over a couple after it
     dropHue_ = approach(dropHue_, music.inDrop && overT_ < 0.f ? 1.f : 0.f, music.inDrop ? 2.2f : 0.5f, dt);
-    // the drop's draws: every element a new color of its own every two bars, eased over in under half a second
+    // the drop's draws: two new colors every two bars (each element in one of them), eased over in under half a second
     {
         const long draw = (long)std::floor(beat_ / 8.0 + 1e-4);
         if (draw != drawCur_) {

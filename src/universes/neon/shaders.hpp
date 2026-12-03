@@ -42,16 +42,22 @@ vec3 fromLab(vec3 L) {
 }
 // The spectrum at u (0 left .. 1 right) in the phase phi (the song's sections): the phase slides the spectrum
 // sideways (its end colors held) and turns its hue a little; the drop turns every hue of the scene further (uDropHue,
-// the stack's too); linear RGB.
+// the stack's too), then sets the pieces' and buildings' hues to two colors; linear RGB.
 uniform float uDropHue;
-uniform float uScatter;      // the drop: each piece and building turned on its own (0..1, eased)
-uniform vec3 uDraw;          // the drop's draws of those turns: the last, the new one (every two bars), how far to it
-float gOwnHue = 0.0;         // (its own turn, set before calling spectrum: radians at full scatter)
-// an element's own turn in the drop (radians), drawn again every two bars, eased over from the last draw
+uniform float uScatter;      // the drop: every piece and building in one of two colors (0..1, eased)
+uniform vec3 uDraw;          // the drop's draws of the two colors: the last, the new one (every two bars), how far to it
+float gOwnHue = -100.0;      // (an element's hue in the drop, set before calling spectrum: radians; -100: none, the
+                             // sky's and the drifting pigment's colors keep their own)
+float angTo(float a, float b) { return a + mod(b - a + 3.14159265, 6.2831853) - 3.14159265; }
+// an element's hue in the drop: one of the draw's two colors (about 140 degrees apart), which one by its seed; drawn
+// again every two bars, eased over from the last draw
+float drawHue(float seed, float draw) {
+    float base = fract(draw * 0.618034 + 0.13) * 6.2831853;
+    return base + step(0.5, fract(seed * 7.13 + draw * 0.37)) * 2.45;
+}
 float ownHue(float seed) {
-    float a = fract(seed * 7.13 + fract(uDraw.x * 0.618034) + 0.31) * 2.0 - 1.0;
-    float b = fract(seed * 7.13 + fract(uDraw.y * 0.618034) + 0.31) * 2.0 - 1.0;
-    return mix(a, b, uDraw.z) * 3.45;
+    float a = drawHue(seed, uDraw.x), b = drawHue(seed, uDraw.y);
+    return angTo(a, b) * uDraw.z + a * (1.0 - uDraw.z);
 }
 vec3 spectrum(float u, float phi) {
     u = clamp(u - phi * 0.5, 0.0, 1.0) * 4.0;
@@ -61,7 +67,8 @@ vec3 spectrum(float u, float phi) {
     vec3 a = uLab[i], b = uLab[i + 1];
     vec3 lab = mix(a, b, f);
     float C = mix(length(a.yz), length(b.yz), f);
-    float h = atan(lab.z, lab.y) + phi + uDropHue + gOwnHue * uScatter;
+    float h = atan(lab.z, lab.y) + phi + uDropHue;
+    if (gOwnHue > -50.0) h = mix(h, angTo(h, gOwnHue), uScatter);   // (the drop: two colors)
     lab.yz = vec2(cos(h), sin(h)) * C;
     vec3 c = fromLab(lab);
     // back into the gamut without going grey: lower the chroma's excess, keep the hue
@@ -221,7 +228,7 @@ void main() {
     bool quiet = vW.x < uView.x - uView.z + 6.2 && vW.y < uView.y - uView.w + 4.2;
     // its color: the spectrum at its place on the screen, of the song's phase it was painted in, dark
     float u = (vW.x / uView.z) * 0.5 + 0.5;
-    gOwnHue = ownHue(seed * 0.73 + 0.5);   // (the drop: each building its own color)
+    gOwnHue = ownHue(seed * 0.73 + 0.5);   // (the drop: each building in one of the two colors)
     vec3 sp = mix(spectrum(u + (big - 0.5) * 0.08, vC.x), spectrum(u + (big - 0.5) * 0.08, vC.y), vC.z);
     // dark tones of it: deepened (dark yellows turn to warm browns, not olive)
     sp = sp * sp * 1.25 + sp * 0.05;
@@ -410,7 +417,7 @@ void main() {
     dens = clamp(dens, -0.1, 1.5);
     // the color: the spectrum where it is, a little separated in the wash (wet-in-wet), the piece's own nuance
     float ju = u + vD.y + (mid - 0.5) * 0.1 + (big - 0.5) * 0.06;
-    gOwnHue = ownHue(seed);   // (the drop: each piece its own color)
+    gOwnHue = ownHue(seed);   // (the drop: each piece in one of the two colors)
     vec3 c = spectrum(ju, vB.w);
     // luminous where the pigment is thin, deep and saturated where it pooled (never toward grey)
     float k = clamp(dens / 1.2, 0.0, 1.0);
