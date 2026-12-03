@@ -529,14 +529,16 @@ void RisographUniverse::simulate(const Game& game, const MusicState& music, floa
     layerT_ += dt;
 
     // The pieces' drums: on a real drop (the peak at a drop's pace, not a chorus) the pieces print from the drop's
-    // ink pair, inked in over half a second from the downbeat; back to the variant's pair over a second after it.
+    // ink pair, inked in over a third of a second from the downbeat; back to the variant's pair over a second after it.
     // A seek straight into a drop (no downbeat seen) goes by the pace alone.
     {
         dropWait_ = std::max(0.f, dropWait_ - dt);
         // (the pace eases toward the drop's ~1.45 from a chorus's ~1.2: on the downbeat it is only on its way up)
-        const bool hot = level_ >= 2 && dropWait_ <= 0.f &&
-                         (music.hasSong ? music.speed > 1.33f || (inDrop_ && music.speed > 1.26f) : inDrop_);
-        dropInk_ = hot ? std::min(1.f, dropInk_ + dt / 0.5f) : std::max(0.f, dropInk_ - dt / 1.0f);
+        // A DROP section (the song's own) turns the inks on its very first beat, without waiting for the pace.
+        const bool hot = music.inDrop ||
+                         (level_ >= 2 && dropWait_ <= 0.f &&
+                          (music.hasSong ? music.speed > 1.33f || (inDrop_ && music.speed > 1.26f) : inDrop_));
+        dropInk_ = hot ? std::min(1.f, dropInk_ + dt / 0.3f) : std::max(0.f, dropInk_ - dt / 1.0f);
     }
 
     // The third ink's gradient: in with the peak (a fast but smooth bloom on the drop), out slowly with it.
