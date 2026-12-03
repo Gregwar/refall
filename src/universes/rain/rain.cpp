@@ -21,7 +21,7 @@
 // A cleared row's tiles are thrown out of the well, half to each side, on a scripted arc (behind the stack and the
 // HUD) to a release over the side bands, then become rigid boxes in a small 2D solver (sequential impulses, friction,
 // sleeping): they tumble and settle into messy heaps on the street, where the rain falls on their tilted faces and
-// slides off the lower corners. The tiles nearest the walls come out toward the camera instead (the foreground): they
+// slides off the lower corners (mounds: no walls hold them, the throws land about the bands' middle). The tiles nearest the walls come out toward the camera instead (the foreground): they
 // fall along the well's outer wall clear of the HUD, grow as they come closer, land with a big splash at the bottom of
 // the picture beside the well and melt there in the rain (soaking, sagging, crumbling to mush in a puddle) until
 // nothing is left, so they never pile up. The rain soaks the heaped ones like cardboard: dark water stains creep down from their tops, they
@@ -110,7 +110,8 @@ const Mood MOODS[][2] = {
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
 constexpr float GAP = 0.07f;         // between tiles, each side (board units)
-constexpr float HEAP_HALF = 0.38f;   // a heaped tile's half size, dry (board units)
+constexpr float HEAP_HALF = 0.38f;
+constexpr float WELL_SIDE = 5.6f;    // the heaps' inner limit: behind the well's side (hidden)   // a heaped tile's half size, dry (board units)
 constexpr float HORIZON = -8.2f;     // the street's far edge (as in the backdrop)
 
 // The HUD columns, softened (0 outside .. 1 well inside), for what passes behind them.
@@ -654,16 +655,14 @@ void RainUniverse::eject(int x, int y, int type, float delay) {
         n++;
         if (oldest < 0 || b.id < bodies_[oldest].id) oldest = (int)i;
     }
-    // the throw aims at the lowest place of the band (of a few tried): the heap spreads into a mound before it climbs
+    // the throw aims about the band's middle (scattered, more often near it): the tiles pile up into a mound, a
+    // pyramid that spreads as it climbs (no walls: its slopes are its own)
     const float out = side == 0 ? leftOut_ : bandOut_;
-    float tx = 0.f, top = 1e9f;
-    for (int k = 0; k < 6; k++) {
-        const float cx = dir * rng_.range(bandIn_ + 0.6f, std::max(bandIn_ + 0.8f, out - 0.5f));
-        float t = ground_;
-        for (const Body& o : bodies_)
-            if (!o.thrown && o.solid && std::fabs(o.x - cx) < 0.9f) t = std::max(t, o.y + o.half);
-        if (t + rng_.range(0.f, 0.5f) < top) { top = t; tx = cx; }
-    }
+    const float mid = 0.5f * (bandIn_ + out), spread = 0.2f * (out - bandIn_);
+    const float tx = dir * (mid + spread * (rng_.range(-1.f, 1.f) + rng_.range(-1.f, 1.f)));
+    float top = ground_;
+    for (const Body& o : bodies_)
+        if (!o.thrown && o.solid && std::fabs(o.x - tx) < 0.9f) top = std::max(top, o.y + o.half);
     const int cap = side == 0 ? 150 : 170;
     if ((n >= cap || top > -4.f) && oldest >= 0) { bodies_[oldest].fading = true; bodies_[oldest].fadeRate = 0.6f; }
 
@@ -804,13 +803,13 @@ void RainUniverse::physicsStep(float h) {
         const float dir = A.side == 0 ? -1.f : 1.f;
         if (!A.inBand && dir * A.x > bandIn_ + A.half * 1.5f) bodies_[i].inBand = true;
         if (!A.inBand && !A.fading && A.y < ground_ + 1.2f && std::fabs(A.x) > 5.6f) { bodies_[i].fading = true; bodies_[i].fadeRate = 1.5f; } // fell short
-        const float outW = A.side == 0 ? leftOut_ : bandOut_;
         for (auto& c : P) {
             if (c[1] < ground_) cs.push_back({i, -1, c[0], c[1], 0.f, 1.f, ground_ - c[1], 0, 0, 0, 0, 0});
-            const float in = dir * c[0] - bandIn_, out = outW - dir * c[0];
+            // (no walls: the heap slumps as it will; only the well's outer side, hidden behind it, keeps the tiles
+            // from rolling under the well)
+            const float in = dir * c[0] - WELL_SIDE;
             if (!A.inBand) continue;
             if (in < 0.f) cs.push_back({i, -1, c[0], c[1], dir, 0.f, -in, 0, 0, 0, 0, 0});
-            if (out < 0.f) cs.push_back({i, -1, c[0], c[1], -dir, 0.f, -out, 0, 0, 0, 0, 0});
         }
         for (int j = 0; j < N; j++) {
             if (j == i || !live(j)) continue;
@@ -973,8 +972,9 @@ void RainUniverse::stepHeaps(float dt) {
                 held = bodyInside(o, lx, ly - 0.06f) || bodyInside(o, lx - 0.15f, ly - 0.06f) || bodyInside(o, lx + 0.15f, ly - 0.06f);
         if (!held) { b.asleep = false; b.still = b.awake = 0.f; }
     }
-    // fallen out of the picture (a wall missed at a high speed): gone
-    bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(), [&](const Body& b) { return b.y < ground_ - 3.f; }), bodies_.end());
+    // fallen out of the picture (through the street at a high speed, or off the screen's side): gone
+    const float edge = viewH_.x + 2.f;
+    bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(), [&](const Body& b) { return b.y < ground_ - 3.f || (!b.thrown && std::fabs(b.x - viewC_.x) > edge); }), bodies_.end());
 }
 
 void RainUniverse::drawHeaps() {
