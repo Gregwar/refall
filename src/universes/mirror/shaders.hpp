@@ -322,7 +322,8 @@ void main() {
         t += d;
         if (t > 300.0) break;
     }
-    vec3 c;
+)"
+R"(    vec3 c;
     if (hit) c = shade(ro + rd * t, rd, t);
     else { t = 300.0; c = uHaze; }
     c = haze(c, ro, rd, t);
