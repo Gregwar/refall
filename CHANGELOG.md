@@ -3,6 +3,24 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.19
+
+### Game
+
+- EASY and NORMAL clearly easier, HARD a little: slower falls through the Voyage, a longer lock delay on EASY and NORMAL, their bonus charged in 8 lines, a gentler free play (now on NORMAL by default); EXPERT and MASTER unchanged
+- Smoother on integrated GPUs, up to 60 fps (thanks to cgaspard3333): a new OPTIONS > GRAPHICS menu (anti-aliasing, shadows, effects, resolution, GPU) set automatically from the graphics card, and the heaviest universes lighter for the same picture
+- Web version: the heavy 3D universes drawn over two or three frames while the pieces and the HUD stay at full speed, much smoother on integrated GPUs (ORBITAL STATION, TERRARIUM, ISLANDS, CORAL REEF, GLOWING FOREST...)
+- Web version: a steadier adaptive resolution, lowered only for lasting slowdowns and tried again after a calm
+- Web version: full screen no longer forces landscape (the touch pad's button and the installed app): upright or lying, as the device is held
+- Web version: the browser is asked for the fast GPU where there are several
+- Fixes: on the web, TIDE POOL starts on Intel GPUs and SKY WHALE works again on Mesa drivers
+
+### Universes
+
+- ARCHITECT: the well and the HUD on panes of dark smoked glass, the well's with a faint drawing grid; the drop turns the day's light to another hue (a violet sky, then jade, rose, cobalt) with sunbeams crawling over the site; a slight depth of field on the trees and the cranes
+- CORAL REEF: the blocks no longer change as they settle (they keep their corals through the clears and their place among their neighbours)
+- Fixes: ARCHITECT's first concrete slabs no longer flicker; the stars of ORBITAL STATION and GIANT TREE no longer in a grid on Intel GPUs; in CORAL REEF, a piece locked while rows close up is no longer drawn cut
+
 ## 1.0.18
 
 ### Game
