@@ -325,7 +325,7 @@ void MirrorUniverse::setLevel(int level, float, float seconds, float) {
 void MirrorUniverse::drop(float strength) {
     if (level_ >= 2) inDrop_ = true;
     dropWait_ = 0.f;
-    swell_ = std::max(swell_, 0.6f + 0.4f * saturate(strength));
+    swellIn_ = std::max(swellIn_, 0.6f + 0.4f * saturate(strength));   // (eased in: see render)
     for (int i = 0; i < MIRRORS; i++) sheen(i, 0.7f);
 }
 
@@ -361,7 +361,8 @@ void MirrorUniverse::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock:
     case GameEvent::HardDrop: {
-        const float k = ev.type == GameEvent::HardDrop ? 0.5f : 0.28f;
+        // (a locked cube keeps the falling piece's brighter glow and lets it go softly: no jump, no white flash)
+        const float k = 1.f;
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) flash_[c.y][c.x] = std::max(flash_[c.y][c.x], k);
         break;
@@ -509,12 +510,20 @@ void MirrorUniverse::buildCubes(const Game& g) {
     for (int x = 0; x < Game::W; x++) {
         const float k = colN[x] > 0 ? std::min(1.f, 0.35f + 0.65f * std::sqrt(colN[x] / 6.f)) : 0.f;
         const vec3 c = colN[x] > 0 ? colSum[x] * (k / std::max(1e-3f, colSum[x].x + colSum[x].y + colSum[x].z) * 1.6f) : vec3(0.f);
-        colLight_[x * 4 + 0] = c.x; colLight_[x * 4 + 1] = c.y; colLight_[x * 4 + 2] = c.z;
-        colLight_[x * 4 + 3] = colTop[x];
-        avg += c;
+        // (eased: a piece settling, a row cleared change the light on the floor softly, never at once)
+        const float e = colInit_ ? 1.f - std::exp(-lightDt_ * 5.f) : 1.f;
+        colLight_[x * 4 + 0] += (c.x - colLight_[x * 4 + 0]) * e;
+        colLight_[x * 4 + 1] += (c.y - colLight_[x * 4 + 1]) * e;
+        colLight_[x * 4 + 2] += (c.z - colLight_[x * 4 + 2]) * e;
+        colLight_[x * 4 + 3] += (colTop[x] - colLight_[x * 4 + 3]) * e;
+        avg += vec3(colLight_[x * 4 + 0], colLight_[x * 4 + 1], colLight_[x * 4 + 2]);
         an += colN[x] > 0 ? 1.f : 0.f;
     }
-    stackAvg_ = an > 0.f ? avg * (1.f / an) * std::min(1.f, an / 5.f) : vec3(0.f);
+    {
+        const vec3 t = an > 0.f ? avg * (1.f / an) * std::min(1.f, an / 5.f) : vec3(0.f);
+        stackAvg_ = colInit_ ? lerp(stackAvg_, t, 1.f - std::exp(-lightDt_ * 5.f)) : t;
+        colInit_ = true;
+    }
     glBindTexture(GL_TEXTURE_2D, boardTex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, 20, GL_RGBA, GL_UNSIGNED_BYTE, board);
@@ -672,6 +681,7 @@ void MirrorUniverse::drawCubes(const std::vector<Inst>& v) {
 }
 
 void MirrorUniverse::render(const Frame& f, GLuint fbo) {
+    lightDt_ = std::min(f.dt, 0.1f);
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
@@ -705,7 +715,9 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
                                       : (music.hasSong ? music.speed > 1.33f || (inDrop_ && music.speed > 1.26f) : inDrop_);
     const bool hot = level_ >= 2 && dropWait_ <= 0.f && dropish;
     dropK_ = approach(dropK_, hot ? 1.f : 0.f, hot ? 0.9f : 0.35f, dt);
-    swell_ = approach(swell_, 0.f, 0.3f, dt);
+    // the drop's swell rises over a third of a second (never a jump of light), then settles slowly
+    swell_ = swellIn_ > swell_ ? approach(swell_, swellIn_, 7.f, dt) : approach(swell_, 0.f, 0.3f, dt);
+    if (swell_ >= swellIn_ - 0.02f) swellIn_ = 0.f;
     energy_ = approach(energy_, saturate(music.energy), 0.4f, dt);
     reach_ = approach(reach_, saturate(0.15f + 0.45f * energy_ + 0.25f * wm + 0.35f * wp), 0.15f, dt);
     const float kick = std::max(music.kick, kickIn_);
@@ -714,7 +726,7 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
         for (Mirror& m : mir_) m.glint = std::max(m.glint, 0.35f * kick * wp);
     kickPrev_ = kick;
     for (auto& row : flash_)
-        for (float& v : row) v = approach(v, 0.f, 1.6f, dt);
+        for (float& v : row) v = std::max(0.f, v - dt / 0.9f);   // (linear: eased in the shader)
     for (Shard& s : shards_) {
         s.t += dt;
         if (s.t < s.delay) continue;
@@ -729,12 +741,11 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
     const VariantDef& V = VARIANTS[variant_];
     const float dk = smoothstepf(0.f, 1.f, dropK_);
     const float accLevel = (0.62f + 0.25f * wm + 0.18f * wp) * (1.f + 0.35f * swell_);
-    // the glass's light: a steady level per section; the drop's pools bloom, and its cubes swell every two beats
+    // the glass's light: a steady level per section; the drop's pools bloom
     {
-        const float beat2 = music.hasSong ? (float)(music.beat * 0.5 - std::floor(music.beat * 0.5)) : 0.f;
-        const float pulse = dk * std::exp(-beat2 * 5.f) * (music.hasSong ? 1.f : 0.f);
-        emit_ = (0.34f + 0.04f * wm + 0.05f * wp) * (1.f + 0.25f * dk + 0.3f * pulse + 0.2f * swell_);
-        glow_ = (0.9f + 0.15f * wm + 0.15f * wp) * (1.f + 0.6f * dk + 0.5f * pulse + 0.3f * swell_);
+        // (no pulse on the beat: the drop's light blooms and holds)
+        emit_ = (0.34f + 0.04f * wm + 0.05f * wp) * (1.f + 0.25f * dk + 0.2f * swell_);
+        glow_ = (0.9f + 0.15f * wm + 0.15f * wp) * (1.f + 0.6f * dk + 0.3f * swell_);
     }
     vec3 keyT = lerp(lin(V.key) * V.keyK, lin(V.dKey) * V.dKeyK, dk) * (0.92f + 0.08f * wm);
     vec3 accT[2] = {lerp(lin(V.accA) * V.accAK, lin(V.dAccA) * V.dAccAK, dk) * accLevel,
