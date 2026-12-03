@@ -351,7 +351,12 @@ TransitionHints MirrorUniverse::hints() const {
     return h;
 }
 
-vec3 MirrorUniverse::tintOf(int t) const { return lin(VARIANTS[variant_].tint[std::clamp(t, 0, 6)]); }
+// A piece's glass; in the drop the pieces turn bichrome: half the types in one of the drop's two accent colors, half in
+// the other, the two swapping on every bar (bich_, eased: see render).
+vec3 MirrorUniverse::tintOf(int t) const {
+    const vec3 base = lin(VARIANTS[variant_].tint[std::clamp(t, 0, 6)]);
+    return bichK_ > 0.001f ? lerp(base, bich_[std::clamp(t, 0, 6) % 2], bichK_) : base;
+}
 
 // =====================================================================================================
 // Play
@@ -740,6 +745,17 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The palette (eased per variant), the drop's scheme blended in.
     const VariantDef& V = VARIANTS[variant_];
     const float dk = smoothstepf(0.f, 1.f, dropK_);
+    // the drop's bichrome: the pieces in the drop's two accent colors (as bright as glass), swapping on every bar
+    {
+        auto glass = [](vec3 c) { return c * (1.f / std::max(0.05f, std::max({c.x, c.y, c.z}))); };
+        const vec3 two[2] = {glass(lin(V.dAccA)), glass(lin(V.dAccB))};
+        const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0 + 1e-4);
+        for (int g = 0; g < 2; g++) {
+            const vec3 to = two[(g + (int)(bar & 1)) % 2];
+            bich_[g] = bichK_ <= 0.001f ? to : lerp(bich_[g], to, 1.f - std::exp(-dt * 9.f));
+        }
+        bichK_ = smoothstepf(0.f, 1.f, dropK_);
+    }
     const float accLevel = (0.62f + 0.25f * wm + 0.18f * wp) * (1.f + 0.35f * swell_);
     // the glass's light: a steady level per section; the drop's pools bloom
     {
