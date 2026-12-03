@@ -747,7 +747,8 @@ vec3 terrain3(vec3 n0, vec3 n1, vec3 n2, float foot, out float alb) {
             for (int q = 1; q < 3; q++) {
                 vec3 P = (q == 1 ? n1 : n2) / cell;
                 vec3 ci = floor(P);
-                Crater c = all(equal(ci, ci0)) ? c0 : crater(ci, i);
+                Crater c = c0; // (WebGL: no ?: on a struct)
+                if (any(notEqual(ci, ci0))) c = crater(ci, i);
                 if (!c.on) continue;
                 float x, win, prof;
                 vec3 f;
