@@ -352,7 +352,7 @@ TransitionHints MirrorUniverse::hints() const {
 }
 
 // A piece's glass; in the drop the pieces turn bichrome: half the types in a warm color, half in a cool one, the two
-// swapping every two beats (bich_, eased: see render).
+// swapping on every bar (bich_, eased: see render).
 vec3 MirrorUniverse::tintOf(int t) const {
     const vec3 base = lin(VARIANTS[variant_].tint[std::clamp(t, 0, 6)]);
     return bichK_ > 0.001f ? lerp(base, bich_[std::clamp(t, 0, 6) % 2], bichK_) : base;
@@ -751,7 +751,7 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
     const VariantDef& V = VARIANTS[variant_];
     const float dk = smoothstepf(0.f, 1.f, dropK_);
     // the drop's bichrome: the pieces in two colors, always one warm and one cool (the warmest and the coolest of the
-    // night's accents, its own and its drop's, as bright as glass), swapping every two beats
+    // night's accents, its own and its drop's, as bright as glass), swapping on every bar
     {
         auto glass = [](vec3 c) { return c * (1.f / std::max(0.05f, std::max({c.x, c.y, c.z}))); };
         const unsigned cand[4] = {V.accA, V.accB, V.dAccA, V.dAccB};
@@ -770,12 +770,14 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
             return c * (1.f / std::max(0.05f, std::max({c.x, c.y, c.z})));
         };
         const vec3 two[2] = {vivid(warm), vivid(cool)};
-        const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 2.0 + 1e-4);   // (two beats)
+        const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0 + 1e-4);   // (a bar)
         for (int g = 0; g < 2; g++) {
             const vec3 to = two[(g + (int)(bar & 1)) % 2];
             bich_[g] = bichK_ <= 0.001f ? to : lerp(bich_[g], to, 1.f - std::exp(-dt * 24.f));   // (crisp: a swap in about a tenth of a second)
         }
-        bichK_ = smoothstepf(0.f, 1.f, dropK_);
+        // (in at the drop's very first beat, in a quarter of a second: the song's DROP section, else the drop's light)
+        const float bt = music.inDrop && overT_ < 0.f ? 1.f : smoothstepf(0.f, 1.f, dropK_);
+        bichK_ = bt > bichK_ ? std::min(bt, bichK_ + dt / 0.25f) : std::max(bt, bichK_ - dt / 1.2f);
     }
     const float accLevel = (0.62f + 0.25f * wm + 0.18f * wp) * (1.f + 0.35f * swell_);
     // the glass's light: a steady level per section; the drop's pools bloom
