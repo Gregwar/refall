@@ -713,6 +713,8 @@ void ArchitectUniverse::drawElements() {
                 const float kk = smoother(k);
                 const float bottom = p0.c.y - p0.s.y * 0.5f;
                 p.s.y = p0.s.y * kk;
+                // on the ground, a few centimetres at once: a top barely over the grass fights with it (flickers)
+                if (bottom < 0.05f) p.s.y = std::max(p.s.y, std::min(p0.s.y, 0.06f));
                 p.c.y = bottom + p.s.y * 0.5f;
                 break;
             }
