@@ -45,15 +45,19 @@ vec3 fromLab(vec3 L) {
 // the stack's too), then sets the pieces' and buildings' hues to two colors; linear RGB.
 uniform float uDropHue;
 uniform float uScatter;      // the drop: every piece and building in one of two colors (0..1, eased)
-uniform vec3 uDraw;          // the drop's draws of the two colors: the last, the new one (every two bars), how far to it
+uniform vec3 uDraw;          // the drop's changes of color (counted from its start): the last, the new one (every two
+                             // bars), how far to it
 float gOwnHue = -100.0;      // (an element's hue in the drop, set before calling spectrum: radians; -100: none, the
                              // sky's and the drifting pigment's colors keep their own)
 float angTo(float a, float b) { return a + mod(b - a + 3.14159265, 6.2831853) - 3.14159265; }
-// an element's hue in the drop: one of the draw's two colors (about 140 degrees apart), which one by its seed; drawn
-// again every two bars, eased over from the last draw
+// an element's hue in the drop: a pattern of changes from the drop's start (draw 0, then one every two bars): all in
+// the first color; then one half of the elements (by their seed) turns to the next color; then the other half, still
+// in the first, to the one after; and so on, the halves taking turns (always two colors, one changing at a time)
+const float DROP_HUES[6] = float[6](1.05, 2.45, 5.3, 3.5, 6.1, 1.75);   // orange, green, violet, cyan, pink, yellow
 float drawHue(float seed, float draw) {
-    float base = fract(draw * 0.618034 + 0.13) * 6.2831853;
-    return base + step(0.5, fract(seed * 7.13 + draw * 0.37)) * 2.45;
+    float d = max(draw, 0.0), g = step(0.5, fract(seed * 7.13 + 0.31));
+    float j = g < 0.5 ? d - mod(d, 2.0) : (d >= 1.0 ? d - mod(d + 1.0, 2.0) : 0.0);   // its half's last change
+    return DROP_HUES[int(mod(j, 6.0))];
 }
 float ownHue(float seed) {
     float a = drawHue(seed, uDraw.x), b = drawHue(seed, uDraw.y);
