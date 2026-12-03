@@ -447,7 +447,11 @@ void main() {
     if (cutAway(vObj, vSize, vMat)) discard;
     vec3 N = normalize(qrot(vQuat, objNormal(vObj, vNrmO, vSize, vMat)));
     oPos = vec4(vViewPos, 1.0);
-    oNrm = vec4(normalize(mat3(uView) * N), 1.0);
+    // w: the depth of field's mask (the trees' foliage, bark, fronds and cacti; a little the cranes' lattice and cables)
+    float m = vMat;
+    float dof = (abs(m - 5.0) < 0.5 || abs(m - 6.0) < 0.5 || abs(m - 15.0) < 0.5 || abs(m - 19.0) < 0.5) ? 1.0
+              : (abs(m - 7.0) < 0.5 || abs(m - 14.0) < 0.5) ? 0.4 : 0.0;
+    oNrm = vec4(normalize(mat3(uView) * N), dof);
 }
 )";
 
@@ -471,7 +475,7 @@ void main() {
     vec4 c = uVP * vec4(p, 1.0);
     gl_FragDepth = clamp(c.z / c.w * 0.5 + 0.5, 0.0, 1.0);
     oPos = vec4((uView * vec4(p, 1.0)).xyz, 1.0);
-    oNrm = vec4(normalize(mat3(uView) * n), 1.0);
+    oNrm = vec4(normalize(mat3(uView) * n), 0.0);
 }
 )";
 
@@ -893,6 +897,106 @@ void main() {
     if (vQ.z > 0.0) a *= smoothstep(1.0, 1.0 - vQ.z, q.x);
     if (vQ.w > 0.0) a *= smoothstep(1.0, 1.0 - vQ.w, q.y);
     frag = vec4(vCol.rgb, vCol.a * a);
+}
+)";
+
+// ---------------------------------------------------------------- the panes: the well's and the HUD's two
+// Dark smoked glass: the world behind seen blurred (a copy at a quarter of the resolution blurred in two passes)
+// under a near-black tint; a crisp fine rim with drafting brackets at the corners; the well's a faint drawing grid
+// (every cell, stronger every five, small crosses where the lines meet).
+inline const char* PANE_VS = R"(#version 330 core
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec4 aRect; // the pane (board space)
+layout(location = 2) in float aGrid;
+uniform mat4 uVP;
+uniform float uZ;
+out vec2 vB;
+flat out vec4 vRect;
+flat out float vGrid;
+void main() {
+    vB = aPos;
+    vRect = aRect;
+    vGrid = aGrid;
+    gl_Position = uVP * vec4(aPos, uZ, 1.0);
+}
+)";
+inline const char* PANE_FS = R"(#version 330 core
+in vec2 vB;
+flat in vec4 vRect;
+flat in float vGrid;
+out vec4 frag;
+uniform sampler2D uFrost;
+uniform vec2 uRes;
+uniform vec3 uTint, uLine;
+uniform float uGlass;
+float lineK(float d, float px, float w) { return 1.0 - smoothstep(w * 0.5, w * 0.5 + px, d); }
+void main() {
+    // the tint, the world showing through faintly (its light kept under a ceiling: no glare through the glass)
+    vec3 fr = texture(uFrost, gl_FragCoord.xy / uRes).rgb;
+    vec3 c = uTint + fr / (1.0 + fr) * uGlass;
+    float px = max(fwidth(vB.x), 1e-4);
+    if (vGrid > 0.5) {
+        vec2 f = abs(fract(vB + 0.5) - 0.5);
+        vec2 f5 = abs(fract(vB / 5.0 + 0.5) - 0.5) * 5.0;
+        float g = lineK(min(f.x, f.y), px, px * 0.6);
+        float g5 = lineK(min(f5.x, f5.y), px, px);
+        float cr = max(lineK(f.y, px, px) * step(f.x, 0.13), lineK(f.x, px, px) * step(f.y, 0.13));
+        c += uLine * (0.012 * g + 0.014 * g5 + 0.04 * cr);
+    }
+    vec2 ctr = (vRect.xy + vRect.zw) * 0.5, hs = (vRect.zw - vRect.xy) * 0.5;
+    vec2 q = hs - abs(vB - ctr); // distance to each edge, inside
+    float e = min(q.x, q.y);
+    float rim = lineK(abs(e - px * 2.0), px, px);
+    float corner = step(max(q.x, q.y), 0.6) * lineK(abs(e - px * 2.0), px, px * 2.2);
+    c = mix(c, uLine * 0.5, 0.25 * rim + 0.45 * corner);
+    frag = vec4(c, 1.0);
+}
+)";
+// The frost's blur, a 9-tap gaussian along one direction.
+inline const char* FROST_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex;
+uniform vec2 uStep;
+void main() {
+    const float W[5] = float[5](0.2486, 0.2046, 0.1140, 0.0430, 0.0110);
+    vec3 c = texture(uTex, vUv).rgb * W[0];
+    for (int i = 1; i < 5; i++) c += (texture(uTex, vUv + uStep * float(i)).rgb + texture(uTex, vUv - uStep * float(i)).rgb) * W[i];
+    frag = vec4(c / (W[0] + 2.0 * (W[1] + W[2] + W[3] + W[4])), 1.0);
+}
+)";
+
+// ---------------------------------------------------------------- depth of field: the trees, a little the cranes
+// The world at half resolution blurred in two passes, carrying its blur mask (the prepass's: 1 the trees, 0.4 the
+// cranes) spread as far as the colour; laid over the sharp world by that mask.
+inline const char* DOF_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex, uMask;
+uniform vec2 uStep;
+uniform int uFirst;
+void main() {
+    const float W[5] = float[5](0.2486, 0.2046, 0.1140, 0.0430, 0.0110);
+    vec4 s = vec4(0.0);
+    float ws = 0.0;
+    for (int i = -4; i <= 4; i++) {
+        vec2 uv = vUv + uStep * float(i);
+        vec4 t = texture(uTex, uv);
+        if (uFirst == 1) t.a = texture(uMask, uv).a;
+        s += t * W[abs(i)];
+        ws += W[abs(i)];
+    }
+    frag = s / ws;
+}
+)";
+inline const char* DOF_COMP_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex;
+uniform float uK;
+void main() {
+    vec4 t = texture(uTex, vUv);
+    frag = vec4(t.rgb, clamp(t.a * 1.6, 0.0, 1.0) * uK);
 }
 )";
 
