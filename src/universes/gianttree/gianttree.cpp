@@ -1260,10 +1260,10 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
             const float cometK = life * smoothstepf(CLOUD_Y + 300.f, CLOUD_Y * 3.f, eye_.y);
             if (!f.paused) {
                 leafAcc_ += leafK * 110.f * wdt;
-                cometAcc_ += cometK * 1.8f * wdt;
+                cometAcc_ += cometK * 4.f * wdt;
             }
             leafAcc_ = std::min(leafAcc_, 20.f);
-            cometAcc_ = std::min(cometAcc_, 2.f);
+            cometAcc_ = std::min(cometAcc_, 3.f);
             const float dist = std::max(1e-3f, length(cc - eye_));
             const float halfW = tanH_ * aspect_, halfH = tanH_;
             const float side = (std::sin(windPhase_ * 0.3f) >= 0.f ? 1.f : 1.f); // (blowing left to right, as the wind)
@@ -1286,15 +1286,19 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
             }
             while (cometAcc_ >= 1.f && (int)petals_.size() < MAX_PETALS) {
                 cometAcc_ -= 1.f;
+                // from just beyond a side of the view (now and then its top), across it in a few seconds, a little
+                // downward or upward, its tail trailing in after it
                 const float D = dist * rng_.range(4.f, 8.f);
-                const vec3 dir = normalize(look_ + camR_ * (rng_.range(-1.1f, 1.1f) * halfW) + camU_ * (rng_.range(-0.5f, 0.9f) * halfH));
-                const float a = rng_.range(-0.9f, 0.9f) + (rng_.chance(0.5f) ? 0.f : PI);   // across, a little down or up
-                const vec3 across = normalize(camR_ * std::cos(a) + camU_ * (std::sin(a) * 0.6f - 0.25f));
+                const float sd = rng_.chance(0.5f) ? -1.f : 1.f;
+                const bool top = rng_.chance(0.2f);
+                const vec3 dir = top ? normalize(look_ + camR_ * (rng_.range(-0.8f, 0.8f) * halfW) + camU_ * (1.12f * halfH))
+                                     : normalize(look_ + camR_ * (sd * 1.12f * halfW) + camU_ * (rng_.range(-0.6f, 0.9f) * halfH));
+                const vec3 across = top ? normalize(camR_ * rng_.range(-0.6f, 0.6f) - camU_)
+                                        : normalize(camR_ * -sd + camU_ * rng_.range(-0.45f, 0.2f));
                 Petal q;
                 q.p = eye_ + dir * D;
-                q.v = across * (D * rng_.range(0.05f, 0.1f));
-                q.age = 0.f;
-                q.life = rng_.range(3.5f, 5.5f);
+                q.v = across * (2.f * halfW * D / rng_.range(2.5f, 4.f));
+                q.life = rng_.range(4.f, 6.f);
                 q.size = D * rng_.range(0.007f, 0.012f);
                 q.seed = rng_.uniform();
                 q.spin = 0.f;
@@ -1303,6 +1307,14 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
                 q.col = h < 0.4f ? vec3(0.5f, 0.75f, 1.f) : h < 0.7f ? lerp(pal_.glow, vec3(1.f), 0.3f) : vec3(0.85f, 0.6f, 1.f);
                 petals_.push_back(q);
             }
+        }
+        // the drop's leaves and comets ride with the camera (the tree shoots up, the camera follows: they stay about it)
+        {
+            const vec3 moved = eye_ - lastEye_;
+            if (length(moved) < 1e7f)
+                for (Petal& q : petals_)
+                    if (q.kind == 6 || q.kind == 7) q.p += moved;
+            lastEye_ = eye_;
         }
         for (Petal& q : petals_) {
             q.age += wdt;

@@ -108,6 +108,7 @@ private:
     struct Petal { vec3 p, v; float age, life, size, seed, spin; int kind; vec3 col; };
     std::vector<Petal> petals_;
     float petalAcc_ = 0.f, sporeAcc_ = 0.f, streakAcc_ = 0.f, leafAcc_ = 0.f, cometAcc_ = 0.f;
+    vec3 lastEye_{0, 0, 0};   // (the drop's leaves and comets ride with the camera)
     std::vector<float> pinst_;
     // ---- Clouds: toon cumulus in a layer the tree grows through.
     struct Puff { vec3 p; float r, seed; };
