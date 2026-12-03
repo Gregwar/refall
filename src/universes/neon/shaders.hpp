@@ -41,7 +41,9 @@ vec3 fromLab(vec3 L) {
                 -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
 }
 // The spectrum at u (0 left .. 1 right) in the phase phi (the song's sections): the phase slides the spectrum
-// sideways (its end colors held) and turns its hue a little; linear RGB.
+// sideways (its end colors held) and turns its hue a little; the drop turns every hue of the scene further (uDropHue,
+// the stack's too); linear RGB.
+uniform float uDropHue;
 vec3 spectrum(float u, float phi) {
     u = clamp(u - phi * 0.5, 0.0, 1.0) * 4.0;
     phi *= 0.45;
@@ -50,7 +52,7 @@ vec3 spectrum(float u, float phi) {
     vec3 a = uLab[i], b = uLab[i + 1];
     vec3 lab = mix(a, b, f);
     float C = mix(length(a.yz), length(b.yz), f);
-    float h = atan(lab.z, lab.y) + phi;
+    float h = atan(lab.z, lab.y) + phi + uDropHue;
     lab.yz = vec2(cos(h), sin(h)) * C;
     vec3 c = fromLab(lab);
     // back into the gamut without going grey: lower the chroma's excess, keep the hue
