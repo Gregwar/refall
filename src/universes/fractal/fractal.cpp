@@ -19,8 +19,8 @@
 // The music: the zoom never stops, very slow in calm sections; a line clear makes it accelerate (a burst eased in and
 // out: about a level, x1.27, a line, more for a quad); a DROP section (music.inDrop only) zooms in steadily and
 // faster, eased in and to a stop after it, the bands cross-fading into the palette's drop colors, and punches on the
-// beat: the bands stepping to their next colors with a flash on every beat; on every bar a shove of zoom (the drop's
-// steady zoom slow under it) and a swing of the turn.
+// bars: on every bar a shove of zoom (the drop's steady zoom slow under it), the bands stepping to their next colors
+// with a flash, and a swing of the turn.
 // Slow motion is dusk (the colors drained toward lilac, the zoom slowed); game over greys the stack from the top.
 //
 // Around a song: the setup dives from the whole flower, small on the paper, down into its point; the teardown pulls
@@ -746,15 +746,15 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     burstV_ = approach(burstV_, burst_ * 1.6f, 3.f, wdt);
     const float burstStep = std::min(burst_, burstV_ * wdt);
     burst_ -= burstStep;
-    // The drop's punch, on the beat grid: every beat the bands step on to their next colors with a flash; every bar
-    // a shove of zoom (the drop's steady zoom slow under it) and a swing of the flower's turn, one way then the other.
+    // The drop's punch, on the bars: a shove of zoom (the drop's steady zoom slow under it), the bands stepping on to
+    // their next colors with a flash, and a swing of the flower's turn, one way then the other.
     {
         const long beat = (long)std::floor(music.beat + 1e-4);
         if (inDrop && music.hasSong && !f.paused && beat != lastBeat_ && lastBeat_ >= 0) {
             const bool bar = beat % 4 == 0;
-            colStep_ += 1.0;
-            pulse_ = bar ? 1.f : 0.6f;
             if (bar) {
+                colStep_ += 1.0;
+                pulse_ = 1.f;
                 kickZ_ += 0.5f;
                 swingDir_ = -swingDir_;
                 swingV_ += 0.5f * swingDir_;
