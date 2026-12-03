@@ -413,10 +413,10 @@ void main() {
                 alb = mix(alb, vec3(0.85), glyph * 0.45 * rib);
                 // the corner castings: dark steel, an oval hole
                 vec2 cc = vec2(min(cl, cr), min(cb, ct));
-                float cast = (1.0 - smoothstep(0.11, 0.11 + pw, cc.x)) * (1.0 - smoothstep(0.095, 0.095 + pw, cc.y));
+                float castS = (1.0 - smoothstep(0.11, 0.11 + pw, cc.x)) * (1.0 - smoothstep(0.095, 0.095 + pw, cc.y));
                 vec2 ho = (cc - vec2(0.055, 0.048)) / vec2(0.032, 0.02);
-                alb = mix(alb, vec3(0.07, 0.07, 0.075) + base * 0.08, cast);
-                alb *= 1.0 - 0.85 * cast * (1.0 - smoothstep(0.8, 1.0, length(ho))) * rib;
+                alb = mix(alb, vec3(0.07, 0.07, 0.075) + base * 0.08, castS);
+                alb *= 1.0 - 0.85 * castS * (1.0 - smoothstep(0.8, 1.0, length(ho))) * rib;
                 // grime: a little, low
                 alb *= 0.9 + 0.12 * fbm(c * 3.0 + seed * 11.0) ;
                 alb *= 0.82 + 0.18 * smoothstep(-0.5, 0.1, c.y);
@@ -442,11 +442,11 @@ void main() {
                 bend.y = 0.5 * (1.0 - smoothstep(0.0, 0.02, ct - 0.06)) * step(ct, 0.075);
                 // the corner castings, at the ends only
                 vec2 cc = vec2(endD, min(cb, ct));
-                float cast = (1.0 - smoothstep(0.1, 0.1 + pw, cc.x)) * (1.0 - smoothstep(0.095, 0.095 + pw, cc.y));
+                float castS = (1.0 - smoothstep(0.1, 0.1 + pw, cc.x)) * (1.0 - smoothstep(0.095, 0.095 + pw, cc.y));
 )"
 R"(                vec2 ho = (cc - vec2(0.05, 0.048)) / vec2(0.03, 0.02);
-                alb = mix(alb, vec3(0.07, 0.07, 0.075) + base * 0.08, cast);
-                alb *= 1.0 - 0.85 * cast * (1.0 - smoothstep(0.8, 1.0, length(ho))) * rib;
+                alb = mix(alb, vec3(0.07, 0.07, 0.075) + base * 0.08, castS);
+                alb *= 1.0 - 0.85 * castS * (1.0 - smoothstep(0.8, 1.0, length(ho))) * rib;
                 // the lettering: the owner's name along a long one, the number near its right end
                 float N = float(runN);
                 if (runN >= 2) {
@@ -496,8 +496,8 @@ R"(                vec2 ho = (cc - vec2(0.05, 0.048)) / vec2(0.03, 0.02);
                 alb = mix(alb, base * 0.6, bar);
                 // the castings: small dark squares
                 vec2 cc = vec2(min(cl, cr), min(cb, ct));
-                float cast = (1.0 - smoothstep(0.085, 0.085 + pw, cc.x)) * (1.0 - smoothstep(0.08, 0.08 + pw, cc.y));
-                alb = mix(alb, vec3(0.04, 0.04, 0.05), cast * 0.9);
+                float castS = (1.0 - smoothstep(0.085, 0.085 + pw, cc.x)) * (1.0 - smoothstep(0.08, 0.08 + pw, cc.y));
+                alb = mix(alb, vec3(0.04, 0.04, 0.05), castS * 0.9);
                 // between the containers of a piece a thin line, round the piece the ink
                 alb = mix(alb, base * 0.45, 1.0 - smoothstep(0.008, 0.008 + pw, ce));
                 alb = mix(alb, vec3(0.012, 0.012, 0.02), 1.0 - smoothstep(0.05, 0.05 + pw, od));
@@ -549,8 +549,8 @@ R"(                vec2 ho = (cc - vec2(0.05, 0.048)) / vec2(0.03, 0.02);
                 }
                 // castings, rusted
                 vec2 cc = vec2(min(cl, cr), min(cb, ct));
-                float cast = (1.0 - smoothstep(0.11, 0.11 + pw, cc.x)) * (1.0 - smoothstep(0.095, 0.095 + pw, cc.y));
-                alb = mix(alb, mix(vec3(0.06), RUSTD, 0.6), cast);
+                float castS = (1.0 - smoothstep(0.11, 0.11 + pw, cc.x)) * (1.0 - smoothstep(0.095, 0.095 + pw, cc.y));
+                alb = mix(alb, mix(vec3(0.06), RUSTD, 0.6), castS);
                 alb *= 0.85 + 0.2 * fbm(c * 2.0 + seed * 3.0);
                 // the piece: a strong dark outline, its containers apart by a seam
                 alb *= mix(0.12, 1.0, smoothstep(0.01, 0.06, od));

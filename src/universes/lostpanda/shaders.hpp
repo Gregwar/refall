@@ -363,13 +363,13 @@ vec3 sky(vec2 p) {
 }
 
 // ---------------------------------------------------------------- pieces of scenery
-float windowsLit(vec2 q, vec2 cell, vec2 half, float seed, float prob, out float glass) {
+float windowsLit(vec2 q, vec2 cell, vec2 hsz, float seed, float prob, out float glass) {
     vec2 g = q / cell;
     vec2 gi = floor(g), gf = (fract(g) - 0.5) * cell;
-    float w = fillA(sdBox(gf, half));
+    float w = fillA(sdBox(gf, hsz));
     float lit = step(hash(gi + seed), prob) * (0.55 + 0.45 * hash(gi + seed + 4.7));
     float l = lod(min(cell.x, cell.y));
-    glass = mix(half.x * half.y * 4.0 / (cell.x * cell.y), w, l);
+    glass = mix(hsz.x * hsz.y * 4.0 / (cell.x * cell.y), w, l);
     return mix(prob * 0.75 * glass, w * lit, l);
 }
 
