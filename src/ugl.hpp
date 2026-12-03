@@ -87,6 +87,13 @@ struct MsTarget {
 // `depth` (low has a depth texture of msFbo's depth format, attachDepthTexture): the world's depth upscaled too,
 // so what is drawn after it hides behind what stands in front.
 void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth = false);
+// AMD FidelityFX Super Resolution 1 (FSR 1, MIT): a texture at a share of the resolution (w x h) upscaled to the full
+// one (W x H) along its edges (EASU, into an inner target), its texture returned for fsrSharpen; then sharpened by its
+// local contrast (RCAS) wherever the caller draws (a fullscreen pass; with `depth`, that texture's depth written too).
+// REFALL_FSR=0: off (a plain bilinear upscale), for comparisons.
+bool fsrOn();
+GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H);
+void fsrSharpen(GLuint upscaled, GLuint depth = 0);
 
 
 // Reduced resolution under full resolution: draws a low-resolution layer (uColor, filtered) with its depth (uDepth,
