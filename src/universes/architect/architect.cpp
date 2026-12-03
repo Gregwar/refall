@@ -1375,7 +1375,7 @@ void ArchitectUniverse::drawPanes() {
     const VariantDef& V = VARIANTS[variant_];
     const float hw = layout::PANE_HW + 0.3f, top = 10.12f;
     const float R[3][5] = {{-5.12f, -10.12f, 5.12f, top, 1.f},
-                           {-layout::COL_X - hw, layout::LEFT_COLUMN[1] - 1.3f, -layout::COL_X + hw, top, 0.f},
+                           {-layout::COL_X - hw, layout::HOLD_CENTER.y - 2.1f, -layout::COL_X + hw, top, 0.f}, // (HOLD alone)
                            {layout::COL_X - hw, layout::RIGHT_COLUMN[1] - 0.5f, layout::COL_X + hw, top, 0.f}};
     std::vector<float> v;
     for (const auto& r : R) {
