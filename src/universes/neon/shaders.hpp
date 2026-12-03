@@ -44,6 +44,8 @@ vec3 fromLab(vec3 L) {
 // sideways (its end colors held) and turns its hue a little; the drop turns every hue of the scene further (uDropHue,
 // the stack's too); linear RGB.
 uniform float uDropHue;
+uniform float uScatter;      // the drop: each piece and building turned on its own (0..1, eased)
+float gOwnHue = 0.0;         // (its own turn, set before calling spectrum: radians at full scatter)
 vec3 spectrum(float u, float phi) {
     u = clamp(u - phi * 0.5, 0.0, 1.0) * 4.0;
     phi *= 0.45;
@@ -52,7 +54,7 @@ vec3 spectrum(float u, float phi) {
     vec3 a = uLab[i], b = uLab[i + 1];
     vec3 lab = mix(a, b, f);
     float C = mix(length(a.yz), length(b.yz), f);
-    float h = atan(lab.z, lab.y) + phi + uDropHue;
+    float h = atan(lab.z, lab.y) + phi + uDropHue + gOwnHue * uScatter;
     lab.yz = vec2(cos(h), sin(h)) * C;
     vec3 c = fromLab(lab);
     // back into the gamut without going grey: lower the chroma's excess, keep the hue
@@ -212,6 +214,7 @@ void main() {
     bool quiet = vW.x < uView.x - uView.z + 6.2 && vW.y < uView.y - uView.w + 4.2;
     // its color: the spectrum at its place on the screen, of the song's phase it was painted in, dark
     float u = (vW.x / uView.z) * 0.5 + 0.5;
+    gOwnHue = (fract(seed * 5.37 + 0.17) * 2.0 - 1.0) * 3.45;   // (the drop: each building its own color)
     vec3 sp = mix(spectrum(u + (big - 0.5) * 0.08, vC.x), spectrum(u + (big - 0.5) * 0.08, vC.y), vC.z);
     // dark tones of it: deepened (dark yellows turn to warm browns, not olive)
     sp = sp * sp * 1.25 + sp * 0.05;
@@ -400,6 +403,7 @@ void main() {
     dens = clamp(dens, -0.1, 1.5);
     // the color: the spectrum where it is, a little separated in the wash (wet-in-wet), the piece's own nuance
     float ju = u + vD.y + (mid - 0.5) * 0.1 + (big - 0.5) * 0.06;
+    gOwnHue = (fract(seed * 7.13 + 0.31) * 2.0 - 1.0) * 3.45;   // (the drop: each piece its own color)
     vec3 c = spectrum(ju, vB.w);
     // luminous where the pigment is thin, deep and saturated where it pooled (never toward grey)
     float k = clamp(dens / 1.2, 0.0, 1.0);

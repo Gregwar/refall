@@ -237,6 +237,7 @@ void NeonUniverse::setSpectrum(GLuint prog) {
     for (int i = 0; i < 5; i++) { v[i * 3] = lab_[i].x; v[i * 3 + 1] = lab_[i].y; v[i * 3 + 2] = lab_[i].z; }
     glUniform3fv(ugl::U(prog, "uLab"), 5, v);
     set1f(prog, "uDropHue", DROP_HUE * smoothstepf(0.f, 1.f, dropHue_));
+    set1f(prog, "uScatter", smoothstepf(0.f, 1.f, dropHue_));
 }
 
 // =====================================================================================================
