@@ -268,6 +268,16 @@ void main() {
     const float R = 0.07;
     vec2 d = abs(vQ - c) - hb + R;
     float sd = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - R;
+    // an inner corner (joined on two sides, not on the diagonal between them): the box would fill the notch there;
+    // it is cut out, its corner filleted like the others (bits 16 -x-y, 32 +x-y, 64 -x+y, 128 +x+y)
+    for (int k = 0; k < 4; k++) {
+        int sx = (k & 1) != 0 ? 2 : 1, sy = (k & 2) != 0 ? 8 : 4, dg = 16 << k;
+        if ((mask & sx) == 0 || (mask & sy) == 0 || (mask & dg) != 0) continue;
+        vec2 sg = vec2((k & 1) != 0 ? 1.0 : -1.0, (k & 2) != 0 ? 1.0 : -1.0);
+        vec2 qn = -(vQ * sg - vec2(0.5 - G + R));                // < 0 inside the notch (shifted in by R)
+        float notch = length(max(qn, 0.0)) + min(max(qn.x, qn.y), 0.0) - R;
+        sd = max(sd, -notch);
+    }
     float px = uPx / vScale;
     float a = 1.0 - smoothstep(-px, px, sd);
     int kind = int(vInfo.x + 0.5);
