@@ -484,6 +484,15 @@ void MirrorUniverse::buildCubes(const Game& g) {
                 const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
                 cube(world_, vec3(w.x, w.y, CUBE_Z), CUBE_HALF, QID, tint, 2.f, born, 0.f, 0.f);
                 mark(cells[i][0], (int)std::lround(cells[i][1] + dy), tint);
+                // its light in the room counted as the stack's, cell by cell, at its place: when it settles the light
+                // is the same (no separate light to go out or move away)
+                const int cx = cells[i][0];
+                if (cx >= 0 && cx < Game::W) {
+                    const float wgt = 1.f / (1.f + 0.25f * (w.y + 9.5f)) * born;
+                    colSum[cx] += tint * wgt;
+                    colN[cx]++;
+                    colTop[cx] = std::max(colTop[cx], w.y + 0.5f);
+                }
             }
         }
         auto preview = [&](int type, const vec3& center, float sc, float alpha) {
@@ -816,18 +825,10 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
     lit_ = smoothstepf(0.f, 0.55f, f.setup) * (1.f - smoothstepf(0.35f, 0.95f, f.teardown));
     updateMirrors(dt, wdt, eye_);
     buildCubes(game);
-    // the falling piece's light in the room: eased (a piece locking, the next one coming in at the top: the light
-    // glides there and its strength follows, never a jump of light), the new piece faded in (spawnT_)
-    {
-        spawnT_ += dt;
-        const bool has = pieceP_.y > -50.f;
-        if (!has) lastPieceY_ = -99.f;
-        const float kc = 1.f - std::exp(-dt * 7.f), kp = 1.f - std::exp(-dt * 14.f);
-        const vec3 toC = has ? pieceC_ * smoothstepf(0.f, 0.25f, spawnT_) : vec3(0.f);
-        lightC_ = lerp(lightC_, toC, kc);
-        if (has) lightP_ = lightP_.y < -50.f || dot(lightC_, vec3(1.f)) < 0.02f ? pieceP_ : lerp(lightP_, pieceP_, kp);
-    }
-
+    // (the falling piece lights the room as the stack does, through the column lights: buildCubes)
+    spawnT_ += dt;
+    if (pieceP_.y < -50.f) lastPieceY_ = -99.f;
+    lightC_ = light2C_ = vec3(0.f);
     const float bridgeK = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const float mirVis = 1.f - smoothstepf(0.f, 0.6f, bridgeK);
     const float aspect = (float)width_ / height_;
@@ -894,6 +895,8 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
         glUniform4fv(ugl::U(p, "uCol"), Game::W, colLight_);
         set3f(p, "uPieceP", lightP_);
         set3f(p, "uPieceC", bare_ ? vec3(0.f) : lightC_);
+        set3f(p, "uPiece2P", light2P_);
+        set3f(p, "uPiece2C", bare_ ? vec3(0.f) : light2C_);
         set3f(p, "uStackAvg", stackAvg_);
         set1f(p, "uGlow", bare_ ? 0.f : glow_ * (1.f - bridgeK));
         set1i(p, "uMirCount", mirCount);

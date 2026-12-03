@@ -37,7 +37,8 @@ private:
     bool colInit_ = false;   // (the column lights eased from the second frame on)
     float lightDt_ = 0.f;
     vec3 pieceP_{0.f, -99.f, 0.f}, pieceC_{0.f};
-    vec3 lightP_{0.f, -99.f, 0.f}, lightC_{0.f};   // its light as the room gets it (eased)
+    vec3 lightP_{0.f, -99.f, 0.f}, lightC_{0.f};   // its light as the room gets it
+    vec3 light2P_{0.f, -99.f, 0.f}, light2C_{0.f}; // the light of the piece that has just settled, fading where it landed
     float spawnT_ = 9.f, lastPieceY_ = -99.f;      // since the piece came in; its height the frame before
     vec3 stackAvg_{0.f};
     std::vector<Inst> world_, ui_; // world_: seen in the mirrors too; ui_: the ghost, the previews
