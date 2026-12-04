@@ -989,7 +989,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
         set3f(progVeil_, "uRail", lerp(lerp(pal_.light, pal_.glow, 0.5f) * 0.45f, bridge_.ink * 0.4f, bridge));
-        set1f(progVeil_, "uWellA", 0.87f);
+        set1f(progVeil_, "uWellA", 0.93f);
         set1f(progVeil_, "uColA", 0.55f * world);
         set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);
