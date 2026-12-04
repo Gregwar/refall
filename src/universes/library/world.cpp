@@ -335,11 +335,13 @@ void LibraryUniverse::buildWorld() {
     }
     // a cornice riding on the walls' top as they rise
     feature(F_RISE, 0.f);
-    box(vec3(0.f, WALL_FULL + 0.18f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.9f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
+    // (each run stops just past the corner, under a square block capping the joint)
+    box(vec3(0.f, WALL_FULL + 0.18f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.3f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
     for (int s = -1; s <= 1; s += 2) {
         const WallFrame w0 = wallAt(s, 0.f), w1 = wallAt(s, 1.f);
-        const vec3 mid = (w0.p + w1.p) * 0.5f - w0.out * (WALL_T * 0.5f);
-        obox(mid + UP * (WALL_FULL + 0.18f), w0.along, UP, w0.out, vec3(w0.len * 0.5f + 0.5f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
+        const vec3 mid = (w0.p + w1.p) * 0.5f - w0.out * (WALL_T * 0.5f) + w0.along * 0.15f;
+        obox(mid + UP * (WALL_FULL + 0.18f), w0.along, UP, w0.out, vec3(w0.len * 0.5f + 0.35f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
+        box(vec3(s * (BACK_HALF + 0.25f), WALL_FULL + 0.2f, BACK_Z - 0.25f), vec3(0.56f, 0.19f, 0.56f), P.oak, M_WOOD);
     }
     stLevel_ = 0.f;
     noFeature();
