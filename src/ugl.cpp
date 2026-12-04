@@ -695,12 +695,12 @@ void setGpuName(const std::string& name) {
 }
 const std::string& gpuName() { return g_gpu; }
 bool integrated() { return g_integrated; }
-int msaa(int want) {
+int msaa(int want, int integrated) {
     // (AUTO: what the universe asks on a dedicated GPU, 2x at most on an integrated one; FXAA: none, the frame
     // smoothed at its end instead)
     int cap = want;
     switch (g_settings.aa) {
-    case AA_AUTO: cap = g_integrated ? 2 : want; break;
+    case AA_AUTO: cap = g_integrated ? integrated : want; break;
     case AA_MSAA4: cap = 4; break;
     case AA_MSAA2: cap = 2; break;
     default: cap = 1; break;

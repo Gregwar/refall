@@ -135,7 +135,8 @@ const Settings& get();
 void setGpuName(const std::string& name);
 const std::string& gpuName();
 bool integrated();
-int msaa(int want);       // the samples for a multisampled buffer asked `want` (at most the GPU's own); 0: none
+int msaa(int want, int integrated = 2);       // the samples for a multisampled buffer asked `want` (at most the GPU's own); 0: none
+// (integrated: AUTO's cap on an integrated GPU; a universe of thin geometry (ORBITAL's spokes, cables, trusses) may ask 4)
 bool fxaa();              // the frame smoothed at its end (FXAA) instead
 int shadowSize(int base); // a shadow map's size asked `base`
 bool effectsLow();

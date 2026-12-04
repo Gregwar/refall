@@ -412,7 +412,9 @@ void OrbitalUniverse::resize(int width, int height) {
     }
     GLint maxS = 4;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    msSamples_ = gfx::msaa(std::min(4, (int)maxS));
+    // (4 samples on an integrated GPU too: the station's spokes, cables and trusses, thinner than a pixel far off, broke
+    // into dots with 2; 0.8 ms at 1080p on an Intel iGPU, the web's world share coming down for it if need be)
+    msSamples_ = gfx::msaa(std::min(4, (int)maxS), 4);
     glGenFramebuffers(1, &msFbo_);
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);

@@ -108,7 +108,9 @@ float fbmD(vec3 p, float foot, float wl, int oct) {
         if (i >= oct) break;
         float k = smoothstep(1.2 * foot, 3.0 * foot, wl);
         if (k <= 0.0) break;
-        s += a * (vnoise3(p) - 0.5) * k;
+        // (an octave whose cells span more than some 100 pixels worked out exactly: the lattice's filtered fetch
+        // weighs in 1/256ths of a cell, steps that showed as stairs along the coasts close up)
+        s += a * ((wl > 100.0 * foot ? vnoise3A(p) : vnoise3(p)) - 0.5) * k;
         p = p * 2.03 + vec3(1.7, 9.2, 3.1);
         a *= i < 3 ? 0.5 : 0.58;
         wl *= 0.4926;
@@ -455,6 +457,23 @@ float starHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.
 vec3 rayDir(vec2 uv) { return normalize(uLook + uCamR * (uv.x * 2.0 - 1.0) * uTan.x + uCamU * (uv.y * 2.0 - 1.0) * uTan.y); }
 void main() {
     vec4 w = texelFetch(uSky, ivec2(gl_FragCoord.xy), 0);
+    {
+        // the planet's rim antialiased: the sky drawn one sample a pixel, the ground on one side of it, the air's bright
+        // line edge-on on the other, in a staircase; here the rim's place is known (a sphere): a pixel it crosses mixes
+        // its own color with its neighbor's across it, by how much of it each side covers
+        vec3 d = rayDir(vUv);
+        float b = dot(uEyeP, d);
+        float hm = length(uEyeP - d * b) - uR;        // the ray's closest pass over the ground (meters, < 0: it hits)
+        vec2 g = vec2(dFdx(hm), dFdy(hm));
+        float gl = length(g);
+        float x = hm / max(gl, 1e-6);                 // the pixel's center from the rim, pixels (> 0: outside)
+        if (b < 0.0 && abs(x) < 1.0 && gl > 0.0) {
+            vec2 n = g / gl;
+            vec4 o = texelFetch(uSky, ivec2(gl_FragCoord.xy + (x > 0.0 ? -n : n)), 0);
+            float sky = clamp(0.5 + x, 0.0, 1.0);    // the share of the pixel outside the rim
+            w = x > 0.0 ? mix(o, w, sky) : mix(w, o, sky);
+        }
+    }
     {
         // the planet's depth: what passes behind it is hidden
         vec3 d = rayDir(vUv);
