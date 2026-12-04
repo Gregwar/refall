@@ -38,7 +38,7 @@ private:
     struct Tile { float a0[4], a1[4], a2[4], a3[4]; };   // see TILE_VS
     struct Sprite { float a0[4], a1[4], a2[4]; };        // see SPRITE_VS
     struct WVert { float x, y, u, v; };                  // the whale's mesh (see WHALE_VS)
-    std::vector<Tile> tiles_;
+    std::vector<Tile> tiles_, backTiles_;               // (backTiles_: behind the board, the drop's waves of bubbles)
     std::vector<Sprite> back_, mid_, front_, fx_;        // sprite layers (behind the well, in front, effects)
     std::vector<WVert> whaleMesh_;
     void tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age, int type,
@@ -53,6 +53,10 @@ private:
     void buildWhale();
     void buildBoard(const Game& game);
     void buildFx();
+    void buildWaves();
+    void drawTiles(const std::vector<Tile>& v);
+    void bloomAndPost(const Frame& f, GLuint fbo, float world);
+    void spawnWave(float scale = 1.f);
     void setBoxes(GLuint prog) const;
     void drawWorld();
     void drawSprites(const std::vector<Sprite>& v);
@@ -124,6 +128,16 @@ private:
     struct Bubble { float x, y, vx, vy, t, delay, r, seed, buoy; int type; float ox = 0.f, oy = 0.f, rd = 0.f; };
     std::vector<Bubble> bubbles_;
     float quadT_ = 99.f;
+    // the drop's waves of bubbles: on each of its bars a front of air bubbles sweeps across the sea behind the board,
+    // rising as it goes (from one side, then the other)
+    // (each wave its own shape, deforming as it travels: ripples running along its front and growing, a bend
+    // deepening or flattening, its speed varying with the height so the front twists)
+    struct WaveShape { float dir, x0, speed, a1, k1, w1, p1, a2, k2, w2, p2, grow, bend, bendW, yc, shear, shearK, shearP;
+                      int mode; float ang0, angW, spread, chev, chevW; }; // mode: 0 a sine, 1 turning, 2 spreading, 3 a chevron
+    struct WaveBubble { WaveShape w; float lag, y, vy, r, seed, t, sway; int hue; float x; };
+    std::vector<WaveBubble> waves_;
+    long long waveBar_ = -1;
+    float waveDir_ = 1.f, waveEcho_ = -1.f; // (waveEcho_: a smaller wave following the last one, in seconds)
 
     // ---- Game state seen by the universe.
     bool slowOn_ = false;
