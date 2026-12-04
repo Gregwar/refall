@@ -531,7 +531,7 @@ void AbyssUniverse::simulate(const Game& game, const MusicState& music, float dt
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     life_ = approach(life_, wm, 0.4f, dt);
-    peak_ = approach(peak_, wp, 0.5f, dt);
+    peak_ = approach(peak_, wp, inDrop_ ? 0.9f : 0.5f, dt); // (a drop's light builds up under its surge: no sag between)
     rays_ = approach(rays_, 1.f - 0.8f * wm, 0.3f, dt);
 
     // The beat: creatures contract and flash on each beat (mid, peak); a slow breath without a song.
@@ -570,12 +570,18 @@ void AbyssUniverse::simulate(const Game& game, const MusicState& music, float dt
         }
     }
     prevKick_ = kick;
-    bloom_ = approach(bloom_, 0.f, 1.2f, dt);
-    surge_ = approach(surge_, 0.f, 0.45f, dt); // a few seconds
+    bloom_ = approach(bloom_, 0.f, surge_ > 0.3f ? 0.5f : 1.2f, dt);
+    surge_ = approach(surge_, 0.f, 0.25f, dt); // a few seconds
     // A drop's peak against a chorus' one (both the top level): the drop's sections drive harder (the song
     // structure's pace), and the bloom goes further.
-    drive_ = approach(drive_, peak_ * smoothstepf(1.27f, 1.42f, music.hasSong ? music.speed : 1.f), 0.8f, dt);
-    flash_ = approach(flash_, 0.f, 1.5f, dt);
+    drive_ = approach(drive_, peak_ * smoothstepf(1.27f, 1.42f, music.hasSong ? music.speed : 1.f), inDrop_ ? 1.6f : 0.8f, dt);
+    flash_ = approach(flash_, 0.f, surge_ > 0.3f ? 0.5f : 1.5f, dt); // (a drop's lingers while its light builds up)
+    // the light the water shows: each of them eased in (a fraction of a second) rather than stepping up in one frame,
+    // so a level's rise, a drop and a clear brighten the sea instead of switching it brighter
+    auto ease = [&](float& shown, float v) { shown += (v - shown) * (1.f - std::exp(-dt * (v > shown ? 6.f : 20.f))); };
+    ease(flashS_, flash_);
+    ease(bloomS_, bloom_);
+    ease(surgeS_, surge_);
     quadT_ += dt;
 
     // Marine snow sinks slowly, wandering.
@@ -1202,12 +1208,12 @@ void AbyssUniverse::drawWorld() {
     set1f(progWorld_, "uRays", rays_);
     set1f(progWorld_, "uLights", 0.3f + 0.7f * life_);
     set1f(progWorld_, "uPlankton", smoothstepf(0.3f, 1.f, life_) * (0.5f + 0.5f * peak_));
-    set1f(progWorld_, "uBloom", bloom_);
-    set1f(progWorld_, "uBio", std::max(peak_ * (0.4f + 0.6f * drive_), 0.9f * surge_) * (1.f - slow_)); // the surge lights it at once
+    set1f(progWorld_, "uBloom", bloomS_);
+    set1f(progWorld_, "uBio", std::max(peak_ * (0.4f + 0.6f * drive_), 0.9f * surgeS_) * (1.f - slow_)); // the surge lights it at once
     set1f(progWorld_, "uDrive", drive_);
-    set1f(progWorld_, "uSurge", surge_);
+    set1f(progWorld_, "uSurge", surgeS_);
     set1f(progWorld_, "uBeat", beatGlow_);
-    set1f(progWorld_, "uFlash", flash_);
+    set1f(progWorld_, "uFlash", flashS_);
     set1f(progWorld_, "uQuad", quadT_);
     set3f(progWorld_, "uQuadCol", lerp(pal_.glow, pal_.glow2, 0.3f));
     set1f(progWorld_, "uSlow", slow_);
