@@ -1075,6 +1075,43 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         }
     const bool isDrop = dropMode_ && overT_ < 0.f && (sectionKnown ? sectionDrop : !music.hasSong || music.speed > 1.26f);
     dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 1.2f : 0.5f, dt);
+    {
+        // the drop's recoloring: from its first beat, the room in two inks (a deep one in its shadows, a pale one in
+        // its lights), a new pair on every bar, never the same twice running; eased out after
+        static const float DUO[7][6] = {
+            {0.20f, 0.06f, 0.42f, 1.00f, 0.78f, 0.62f},   // violet / peach
+            {0.02f, 0.22f, 0.30f, 0.70f, 1.00f, 0.86f},   // teal / mint
+            {0.42f, 0.04f, 0.12f, 1.00f, 0.86f, 0.45f},   // crimson / gold
+            {0.06f, 0.10f, 0.40f, 1.00f, 0.66f, 0.84f},   // navy / pink
+            {0.05f, 0.26f, 0.10f, 0.96f, 1.00f, 0.58f},   // forest / lemon
+            {0.34f, 0.05f, 0.32f, 0.66f, 0.88f, 1.00f},   // plum / sky
+            {0.40f, 0.14f, 0.02f, 0.80f, 0.94f, 1.00f},   // rust / ice
+        };
+        auto lin3 = [](float r, float g, float b) { return vec3(srgbToLinear(r), srgbToLinear(g), srgbToLinear(b)); };
+        const bool on = music.inDrop || isDrop;
+        const long bar = (long)std::floor((music.hasSong ? music.beat : worldTime_ * 2.0) / 4.0 + 1e-4);
+        if (on && (gradePick_ < 0 || bar != gradeBar_)) {
+            int p = rng_.irange(0, 6);
+            if (p == gradePick_) p = (p + 1 + rng_.irange(0, 5)) % 7;
+            const bool first = gradeK_ <= 0.001f;
+            gradePick_ = p;
+            gradeBar_ = bar;
+            if (first) {
+                gradeA_ = lin3(DUO[p][0], DUO[p][1], DUO[p][2]);
+                gradeB_ = lin3(DUO[p][3], DUO[p][4], DUO[p][5]);
+            }
+        }
+        if (!on && gradeK_ <= 0.001f) gradePick_ = -1;
+        if (gradePick_ >= 0) {
+            const float* d = DUO[gradePick_];
+            const float e = 1.f - std::exp(-dt * 20.f);   // (crisp: a swap in about a tenth of a second)
+            gradeA_ = lerp(gradeA_, lin3(d[0], d[1], d[2]), e);
+            gradeB_ = lerp(gradeB_, lin3(d[3], d[4], d[5]), e);
+        }
+        const float want = on ? 0.82f : 0.f;
+        gradeK_ = want > gradeK_ ? std::min(want, gradeK_ + dt / 0.06f) : std::max(want, gradeK_ - dt / 1.2f);
+        if (overT_ >= 0.f) gradeK_ = 0.f;
+    }
     quadT_ += dt;
     kickK_ = std::max(kickK_ * std::exp(-dt * 5.f), kickIn_);
     kickIn_ = 0.f;
@@ -1482,6 +1519,9 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     glUniform1fv(ugl::U(progSolid_, "uLevelOn"), 8, levelOn_);
     set1f(progSolid_, "uDropT", dropT);
     set1f(progSolid_, "uDropK", dropK);
+    set1f(progSolid_, "uGradeK", f.bare ? 0.f : gradeK_);
+    set3f(progSolid_, "uGradeA", gradeA_);
+    set3f(progSolid_, "uGradeB", gradeB_);
     set1f(progSolid_, "uDropSpan", 0.06f);
     set1f(progSolid_, "uWaveK", waveK);
     set1f(progSolid_, "uBeatPh", beatPh);

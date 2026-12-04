@@ -221,6 +221,11 @@ private:
     float energy_ = 0.5f;
     bool dropMode_ = false;
     float dropAmt_ = 0.f;
+    // the drop: the room recolored in two inks, a pair a bar (gradeA_/gradeB_ eased toward it), gradeK_ how much
+    float gradeK_ = 0.f;
+    vec3 gradeA_{0.f}, gradeB_{1.f};
+    int gradePick_ = -1;
+    long gradeBar_ = -1;
     float kickIn_ = 0.f, kickK_ = 0.f, refreshK_ = 0.f, quadT_ = 99.f;
     double time_ = 0.0;
     float worldTime_ = 0.f, beatPulse_ = 0.f;
