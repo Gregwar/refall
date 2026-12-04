@@ -400,6 +400,15 @@ void AbyssUniverse::spawnWave(float scale) {
     w.yc = rng_.range(bot * 0.6f, top * 0.6f);
     w.shear = rng_.range(0.1f, 0.35f);                    // the speed's change with the height (a share of it)
     w.shearK = rng_.range(0.1f, 0.3f); w.shearP = rng_.range(0.f, 6.28f);
+    // what it mainly does as it goes (the rest a light ripple under it)
+    w.mode = (int)rng_.range(0.f, 3.999f);
+    w.ang0 = rng_.range(-0.35f, 0.35f);
+    w.angW = rng_.range(0.25f, 0.5f) * (rng_.chance(0.5f) ? 1.f : -1.f); // (radians per second)
+    w.spread = rng_.range(0.6f, 1.2f);
+    w.chev = rng_.range(0.05f, 0.25f) * (rng_.chance(0.5f) ? 1.f : -1.f);
+    w.chevW = rng_.range(0.15f, 0.3f) * (w.chev > 0.f ? 1.f : -1.f);
+    if (w.mode == 0) { w.a1 = rng_.range(2.f, 3.2f); w.k1 = rng_.range(0.22f, 0.4f); w.w1 = rng_.range(1.5f, 2.6f) * (rng_.chance(0.5f) ? 1.f : -1.f); w.grow = rng_.range(0.3f, 0.7f); }
+    else { w.a1 *= 0.4f; w.a2 *= 0.5f; w.bend *= 0.3f; w.bendW *= 0.3f; w.grow *= 0.5f; }
     // its bubbles: denser in places, sparse in others; some waves small and fine, some big
     const int n = (int)(rng_.range(90.f, 170.f) * scale);
     const float sizeK = rng_.range(0.7f, 1.3f) * (0.6f + 0.4f * scale);
@@ -641,6 +650,7 @@ void AbyssUniverse::simulate(const Game& game, const MusicState& music, float dt
         for (WaveBubble& b : waves_) {
             b.t += wdt;
             b.y += b.vy * wdt;
+            if (b.w.mode == 2) b.y += (b.y - b.w.yc) * 0.22f * b.w.spread * wdt; // (spreading: its bubbles part up and down too)
             // where the front is at this height now: its travel (faster or slower with the height, the band of speed
             // drifting), its ripples running along it and growing, its bend changing
             const WaveShape& w = b.w;
@@ -649,8 +659,12 @@ void AbyssUniverse::simulate(const Game& game, const MusicState& music, float dt
             const float amp = 1.f + w.grow * t;
             const float ripple = amp * (w.a1 * std::sin(y * w.k1 + w.w1 * t + w.p1) + w.a2 * std::sin(y * w.k2 + w.w2 * t + w.p2));
             const float bend = (w.bend + w.bendW * t) * (y - w.yc) * (y - w.yc);
-            const float front = w.x0 + w.dir * (sp * t * (1.f - 0.03f * t) + ripple + bend);
-            b.x = front - w.dir * b.lag + 0.35f * b.sway * std::sin(b.t * 3.f * b.sway + b.seed);
+            float shape = 0.f, lag = b.lag;
+            if (w.mode == 1) shape = (y - w.yc) * std::tan(std::clamp(w.ang0 + w.angW * t, -1.0f, 1.0f)); // turning
+            else if (w.mode == 2) lag *= 1.f + w.spread * 1.6f * t;                                          // spreading
+            else if (w.mode == 3) shape = -(w.chev + w.chevW * t) * std::fabs(y - w.yc) * 1.6f;              // a chevron
+            const float front = w.x0 + w.dir * (sp * t * (1.f - 0.03f * t) + ripple + bend + shape);
+            b.x = front - w.dir * lag + 0.35f * b.sway * std::sin(b.t * 3.f * b.sway + b.seed);
         }
         waves_.erase(std::remove_if(waves_.begin(), waves_.end(), [&](const WaveBubble& b) {
             return (b.x - b.w.x0) * b.w.dir > 2.f * viewH_.x + 12.f || b.y - b.r > top + 0.5f || b.t > 9.f;

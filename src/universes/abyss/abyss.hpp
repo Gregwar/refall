@@ -132,7 +132,8 @@ private:
     // rising as it goes (from one side, then the other)
     // (each wave its own shape, deforming as it travels: ripples running along its front and growing, a bend
     // deepening or flattening, its speed varying with the height so the front twists)
-    struct WaveShape { float dir, x0, speed, a1, k1, w1, p1, a2, k2, w2, p2, grow, bend, bendW, yc, shear, shearK, shearP; };
+    struct WaveShape { float dir, x0, speed, a1, k1, w1, p1, a2, k2, w2, p2, grow, bend, bendW, yc, shear, shearK, shearP;
+                      int mode; float ang0, angW, spread, chev, chevW; }; // mode: 0 a sine, 1 turning, 2 spreading, 3 a chevron
     struct WaveBubble { WaveShape w; float lag, y, vy, r, seed, t, sway; int hue; float x; };
     std::vector<WaveBubble> waves_;
     long long waveBar_ = -1;
