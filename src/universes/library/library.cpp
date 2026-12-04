@@ -1549,7 +1549,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progVeil_, "uCard", P.card);
         set3f(progVeil_, "uCardEdge", P.cardEdge);
         set1f(progVeil_, "uPx", 2.f * viewH_.y / height_);
-        set1f(progVeil_, "uWellA", 0.84f);   // (a little see-through: the books leaving show behind it)
+        set1f(progVeil_, "uWellA", 0.9f);   // (a little see-through: the books leaving show behind it)
         set1f(progVeil_, "uColA", P.light ? 0.6f : 0.68f);
         // (the cards a little narrower than the columns, so more of the library shows)
         set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0] + 0.9f, layout::LEFT_COLUMN[1] + 0.3f, layout::LEFT_COLUMN[2] - 0.5f, layout::LEFT_COLUMN[3] - 0.5f);
