@@ -234,6 +234,9 @@ void main() {
 // ---------------------------------------------------------------------------------------------------------------
 // The model, ray marched in its own corner: board space (one unit per cell), the table top at y = -10.8.
 inline const char* MODEL_FS = R"(#version 330 core
+// (0, never set: loops starting from it can't be unrolled by the compiler, their body (the scene's distance, the
+// shading) compiled once: unrolled, the program took 4.3 s to build on an Intel iGPU, longer on the web)
+uniform int uZero;
 in vec2 vUv;
 out vec4 frag;
 uniform vec3 uEye, uFwd, uRight, uUp;
@@ -404,12 +407,22 @@ float map(vec3 p) {
 }
 
 vec3 normalSolid(vec3 p) {
-    const vec2 e = vec2(0.0025, -0.0025);
-    return normalize(e.xyy * mapSolid(p + e.xyy) + e.yyx * mapSolid(p + e.yyx) + e.yxy * mapSolid(p + e.yxy) + e.xxx * mapSolid(p + e.xxx));
+    // (the same four taps in a loop the compiler can't unroll (uZero): the scene's distance compiled once, not four times)
+    vec3 n = vec3(0.0);
+    for (int i = uZero; i < 4; i++) {
+        vec3 e = 2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0;
+        n += e * mapSolid(p + e * 0.0025);
+    }
+    return normalize(n);
 }
 vec3 normalGlass(vec3 p) {
-    const vec2 e = vec2(0.0025, -0.0025);
-    return normalize(e.xyy * glassMap(p + e.xyy) + e.yyx * glassMap(p + e.yyx) + e.yxy * glassMap(p + e.yxy) + e.xxx * glassMap(p + e.xxx));
+    // (the same four taps in a loop the compiler can't unroll (uZero): the scene's distance compiled once, not four times)
+    vec3 n = vec3(0.0);
+    for (int i = uZero; i < 4; i++) {
+        vec3 e = 2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0;
+        n += e * glassMap(p + e * 0.0025);
+    }
+    return normalize(n);
 }
 vec3 gelTint(float type) {
     vec3 g = uGelC[int(clamp(type, 0.0, 6.0))];
@@ -435,7 +448,7 @@ vec3 lampLight(vec3 ro, vec3 rd, float tmax) {
 }
 float ambientOcc(vec3 p, vec3 n) {
     float o = 0.0, s = 1.0;
-    for (int i = 1; i <= 5; i++) {
+    for (int i = uZero + 1; i <= 5; i++) { // (uZero: not unrolled, see normalSolid)
         float h = 0.06 + 0.16 * float(i);
         o += (h - mapSolid(p + n * h)) * s;
         s *= 0.7;
@@ -528,7 +541,7 @@ void main() {
     vec3 acc = vec3(0.0), tr = vec3(1.0);
     bool opaque = false;
     float travelled = 0.0;
-    for (int layer = 0; layer < 4; layer++) {
+    for (int layer = uZero; layer < 4; layer++) {
         bool glass = layer < 3;
         float t = 0.0;
         bool hit = false;

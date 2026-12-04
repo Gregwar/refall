@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -429,6 +430,13 @@ const char* programName(GLuint p) {
 }
 
 GLuint program(const char* vs, const char* fs, const char* name, bool check) {
+    // REFALL_COMPILE_TIMES: each program's build (compile and link, waited for), ms
+    static const bool times = std::getenv("REFALL_COMPILE_TIMES") != nullptr;
+    const auto t0 = std::chrono::steady_clock::now();
+    struct Report {
+        const char* name; std::chrono::steady_clock::time_point t0; bool on;
+        ~Report() { if (on) std::printf("[gl] %s built in %.0f ms\n", name ? name : "?", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()); }
+    } report{name, t0, times && check};
     GLuint p = glCreateProgram();
     if (name) {
         std::lock_guard<std::mutex> lock(g_namesMutex);
