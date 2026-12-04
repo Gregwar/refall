@@ -738,8 +738,8 @@ void LibraryUniverse::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : cs)
             if (!full[c.y]) { full[c.y] = true; rowBooks[c.y] = booksFor(); total += rowBooks[c.y]; }
         for (bool& b : full) b = false;
-        const float gap = std::min(0.16f, 2.5f / (float)std::max(1, total));
-        int i = 0;
+        // (each book leaves at once from behind its cell as the cell shrinks; the rows a little apart, bottom first)
+        int i = 0, rowN = 0, lastRow = -1;
         for (auto& c : cs) {
             const int type = std::clamp(c.type, 0, 6);
             const uint32_t sd = cellSeed(c.x, c.y, type);
@@ -747,7 +747,8 @@ void LibraryUniverse::onEvent(const GameEvent& ev, const Game& game) {
             const vec3 bp = layout::cellPos((float)c.x, (float)c.y);
             if (c.y >= Game::HIDDEN) fx_.push_back({type, sd, bp, 0.f});
             // each line's books leave from some of its cells, in its pieces' colors
-            if (bookCell(c.x, rowBooks[c.y])) fly(type, sd, bp, 0.1f + gap * i++);
+            if (c.y != lastRow) { lastRow = c.y; rowN++; }
+            if (bookCell(c.x, rowBooks[c.y])) { fly(type, sd, bp, 0.02f * c.x + 0.12f * (rowN - 1)); i++; }
         }
         // the seeds follow the rows down
         int dst = Game::H - 1;
@@ -1260,7 +1261,9 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
             const vec3 ou = o0 * std::cos(turn) + a0 * std::sin(turn);
             vec3 al = normalize(cross(UP, ou));
             if (dot(cross(UP, g.out), g.along) < 0.f) al = al * -1.f;
-            const float big = 1.f + 0.7f * std::sin(PI * std::min(1.f, e * 1.15f));
+            // born small behind its shrinking cell, grown to the cell's size as the cell goes
+            const float born = 0.15f + 0.85f * smoothstepf(0.f, 0.16f, s);
+            const float big = (1.f + 0.7f * std::sin(PI * std::min(1.f, e * 1.15f))) * born;
             const float land = smoothstepf(0.8f, 1.f, s);
             pushBook(dyn_[MESH_BOX], g, p, al, ou, lerpf(fl.k0, 1.f, e) * big, 1.f, 0.3f * (1.f - land) + 0.15f, fl.group, 1.f - land);
             // the ribbon of light behind it
@@ -1321,8 +1324,10 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         it->t += dt;
         if (it->t > FX_T) { it = fx_.erase(it); continue; }
         if (!f.bare && it->t > 0.f) {
+            // shrinking away into the well, as its books grow behind it, off to the shelves
             const float s = saturate(it->t / FX_T);
-            pushCell(fxInst_, it->type, it->p, vec3(1, 0, 0), UP, 1.f, std::max(0.02f, s), it->seed);
+            const float k = 1.f - s * s * (3.f - 2.f * s);
+            if (k > 0.01f) pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, k, 0.f, it->seed);
         } else if (!f.bare) {
             pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, 1.f, 0.f, it->seed);
         }
@@ -1576,7 +1581,24 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (!f.bare) {
+        // the world resolved (sceneT_, free till the frame's own), for the well's frosted ground
+        glDisable(GL_BLEND);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, low ? upT_.fbo : msFbo_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
+        glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (low) upT_.bind();
+        else {
+            glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
+            glViewport(0, 0, wW_, wH_);
+        }
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glUseProgram(progVeil_);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
+        set1i(progVeil_, "uFrostTex", 0);
+        set1f(progVeil_, "uFrost", 0.007f);
+        set1f(progVeil_, "uAspect", aspect_);
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         // the well's ground: one deep saturated color, against which all seven pieces stand out; the HUD on cards
         set3f(progVeil_, "uVeil", P.veil);
@@ -1584,7 +1606,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progVeil_, "uCard", P.card);
         set3f(progVeil_, "uCardEdge", P.cardEdge);
         set1f(progVeil_, "uPx", 2.f * viewH_.y / height_);
-        set1f(progVeil_, "uWellA", 1.f);
+        set1f(progVeil_, "uWellA", 0.9f);   // (a little see-through: the books leaving show behind it)
         set1f(progVeil_, "uColA", P.light ? 0.6f : 0.68f);
         // (the cards a little narrower than the columns, so more of the library shows)
         set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0] + 0.9f, layout::LEFT_COLUMN[1] + 0.3f, layout::LEFT_COLUMN[2] - 0.5f, layout::LEFT_COLUMN[3] - 0.5f);

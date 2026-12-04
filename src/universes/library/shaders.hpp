@@ -693,14 +693,29 @@ uniform vec4 uView;
 uniform vec3 uVeil, uVeilTop, uCard, uCardEdge;
 uniform float uWellA, uColA, uPx;
 uniform vec4 uColL, uColR;
+uniform sampler2D uFrostTex;   // the world behind (resolved): seen softly blurred through the well's ground
+uniform float uFrost;          // the blur's radius (uv of the height; 0: the world shows sharp through it)
+uniform float uAspect;
 float box(vec2 p, vec2 c, vec2 h, float r) { vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 void main() {
     vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
     float aa = uPx;
     // the well's ground: one deep, saturated color (a touch lighter at its top), clean edged under the frame
     float dw = box(w, vec2(0.0, 0.0), vec2(5.05, 10.55), 0.2);
-    float a = uWellA * (1.0 - smoothstep(-aa, aa, dw));
+    float cw = 1.0 - smoothstep(-aa, aa, dw);
+    float a = uWellA * cw;
     vec3 col = mix(uVeil, uVeilTop, smoothstep(-10.0, 10.0, w.y)) * a;
+    if (uFrost > 0.0 && cw > 0.0) {
+        // frosted: what shows through is the world lightly blurred (as through thin ground glass)
+        vec3 b = vec3(0.0);
+        float jit = fract(sin(dot(gl_FragCoord.xy, vec2(41.7, 289.3))) * 43758.5453) * 6.2831;
+        for (int i = 0; i < 10; i++) {
+            float an = float(i) * 2.39996 + jit, rr = sqrt((float(i) + 0.5) / 10.0);
+            b += texture(uFrostTex, vUv + vec2(cos(an) / uAspect, sin(an)) * uFrost * rr).rgb;
+        }
+        col += b / 10.0 * (1.0 - uWellA) * cw;
+        a = cw;
+    }
     // the HUD's columns: rounded cards in a clear light color with a colored edge
     for (int i = 0; i < 2; i++) {
         vec4 r = i == 0 ? uColL : uColR;
