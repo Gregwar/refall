@@ -49,7 +49,9 @@ uniform vec3 uBridgeCol;
 // its dome the point is (-1..1).
 vec2 domes(float s, float seed) {
     float i = floor(s);
-    float best = 0.0, across = 0.0;
+    // (where it is across its dome: the domes there weighed by their height, steeply (not the tallest one alone): where
+    // two meet, the side of one facing the moon met the other's turned away in a hard vertical seam down the row)
+    float best = 0.0, across = 0.0, wsum = 0.0;
     for (int k = -1; k <= 1; k++) {
         float c = i + float(k);
         float cx = c + 0.5 + (hash1(c * 2.11 + seed + 3.0) - 0.5) * 0.5;
@@ -58,9 +60,12 @@ vec2 domes(float s, float seed) {
         float q = (s - cx) / wd;
         float e = max(0.0, 1.0 - q * q);
         float y = ht * e * (1.0 + 0.6 * e) / 1.6;   // round on top, no vertical sides
-        if (y > best) { best = y; across = q; }
+        best = max(best, y);
+        float wk = e > 0.0 ? exp(y * 24.0) : 0.0;
+        across += wk * q;
+        wsum += wk;
     }
-    return vec2(best, across);
+    return vec2(best, wsum > 0.0 ? across / wsum : 0.0);
 }
 
 void main() {
@@ -147,14 +152,16 @@ void main() {
         float z = Z_FAR * pow(Z_NEAR / Z_FAR, f);
         float base = uHorizon - PERSP / z;
         float amp = AMP / z * (1.0 + 0.04 * sin(uTime * 0.21 + float(k) * 1.7));
-        if (w.y > base + amp * 1.4) continue;
+        // (a dome's top reaches amp * 1.36 at the most, its soft edge `soft` above it: cut short there, the tops of the
+        // far rows (their edge softer than their height) were clipped flat, in horizontal lines across the sea)
+        float soft = max(1.6 / uPx, amp * 0.06);
+        if (w.y > base + amp * 1.36 + soft) continue;
         float s = w.x * z * 0.085 + uDrift + float(k) * 7.31 + uSeed;
         vec2 d1 = domes(s, float(k) * 3.1);
         float fine = smoothstep(0.15, 0.45, f);                    // the far rows keep only their big domes
         vec2 d2 = fine > 0.0 ? domes(s * 2.6 + 1.3, float(k) * 3.1 + 17.0) : vec2(0.0);
         vec2 d0 = domes(s * 0.33 + 4.1, float(k) * 3.1 + 41.0);   // great heaps of cumulus
         float topY = base + amp * (0.55 * d1.x + 0.26 * d2.x * fine + 0.55 * d0.x * d0.x);
-        float soft = max(1.6 / uPx, amp * 0.06);
         float cov = smoothstep(-soft, soft, topY - w.y);
         if (cov <= 0.0) continue;
         float below = max(topY - w.y, 0.0) / max(amp, 1e-3); // 0 at the top edge .. 1 a dome's height down

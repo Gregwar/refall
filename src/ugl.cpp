@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -95,6 +97,31 @@ void drawFullscreen() {
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
+void warm(GLuint prog, GLuint fbo) {
+    if (!prog) return;
+    GLint fb0 = 0, prog0 = 0, vp0[4], sc0[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb0);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &prog0);
+    glGetIntegerv(GL_VIEWPORT, vp0);
+    glGetIntegerv(GL_SCISSOR_BOX, sc0);
+    const GLboolean scissor0 = glIsEnabled(GL_SCISSOR_TEST), blend0 = glIsEnabled(GL_BLEND), depth0 = glIsEnabled(GL_DEPTH_TEST);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, 1, 1);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, 1, 1);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(prog);
+    drawFullscreen();
+    glUseProgram(glIsProgram(prog0) ? prog0 : 0); // (one deleted while in use is gone once we used another)
+    glBindFramebuffer(GL_FRAMEBUFFER, fb0);
+    glViewport(vp0[0], vp0[1], vp0[2], vp0[3]);
+    glScissor(sc0[0], sc0[1], sc0[2], sc0[3]);
+    if (!scissor0) glDisable(GL_SCISSOR_TEST);
+    if (blend0) glEnable(GL_BLEND);
+    if (depth0) glEnable(GL_DEPTH_TEST);
+}
+
 static GLuint stage(GLenum type, const char* src, const char* name, bool check = true) {
     GLuint s = glCreateShader(type);
     shaderSource(s, type, src);
@@ -128,6 +155,204 @@ void main() { frag = texture(uTex, vUv); }
     drawFullscreen();
 }
 
+// ---- FSR 1 (AMD FidelityFX Super Resolution 1.0, MIT licence: EASU and RCAS, after ffx_fsr1.h)
+namespace {
+const char* EASU_FS = R"(#version 330 core
+out vec4 frag;
+uniform sampler2D uTex;
+uniform vec2 uScale;   // input size / output size
+uniform ivec2 uMax;    // the input's last texel
+vec3 tx(ivec2 p) { return texelFetch(uTex, clamp(p, ivec2(0), uMax), 0).rgb; }
+float lum(vec3 c) { return c.g + 0.5 * (c.r + c.b); }
+void setF(inout vec2 dir, inout float len, float w, float lA, float lB, float lC, float lD, float lE) {
+    float lenX = max(abs(lD - lC), abs(lC - lB));
+    float dirX = lD - lB;
+    dir.x += dirX * w;
+    lenX = clamp(abs(dirX) / max(lenX, 1e-6), 0.0, 1.0);
+    len += lenX * lenX * w;
+    float lenY = max(abs(lE - lC), abs(lC - lA));
+    float dirY = lE - lA;
+    dir.y += dirY * w;
+    lenY = clamp(abs(dirY) / max(lenY, 1e-6), 0.0, 1.0);
+    len += lenY * lenY * w;
+}
+void tap(inout vec3 aC, inout float aW, vec2 off, vec2 dir, vec2 len, float lob, float clp, vec3 c) {
+    vec2 v = vec2(dot(off, dir), dot(off, vec2(-dir.y, dir.x))) * len;
+    float d2 = min(dot(v, v), clp);
+    float wB = 0.4 * d2 - 1.0, wA = lob * d2 - 1.0;
+    wB *= wB;
+    wA *= wA;
+    wB = 1.5625 * wB - 0.5625;
+    float w = wB * wA;
+    aC += c * w;
+    aW += w;
+}
+void main() {
+    // the output pixel in the input's texels, the 2 x 2 texels f g / j k around it, the 12 taps
+    //     b c
+    //   e f g h
+    //   i j k l
+    //     n o
+    vec2 pp = (floor(gl_FragCoord.xy) + 0.5) * uScale - 0.5;
+    vec2 fp = floor(pp);
+    pp -= fp;
+    ivec2 p = ivec2(fp);
+    vec4 f4 = texelFetch(uTex, clamp(p, ivec2(0), uMax), 0), g4 = texelFetch(uTex, clamp(p + ivec2(1, 0), ivec2(0), uMax), 0);
+    vec4 j4 = texelFetch(uTex, clamp(p + ivec2(0, 1), ivec2(0), uMax), 0), k4 = texelFetch(uTex, clamp(p + ivec2(1, 1), ivec2(0), uMax), 0);
+    vec3 fC = f4.rgb, gC = g4.rgb, jC = j4.rgb, kC = k4.rgb;
+    // (its alpha, where the world keeps one: bilinear)
+    float alpha = mix(mix(f4.a, g4.a, pp.x), mix(j4.a, k4.a, pp.x), pp.y);
+    float fL = lum(fC), gL = lum(gC), jL = lum(jC), kL = lum(kC);
+    // (no edge between the four texels around it, a flat sky, a plain wall: their bilinear mix, the same to the eye,
+    // without the other eight taps and the edge's analysis)
+    float lo4 = min(min(fL, gL), min(jL, kL)), hi4 = max(max(fL, gL), max(jL, kL));
+    if (hi4 - lo4 <= 0.02 * hi4 + 1e-4) {
+        frag = vec4(mix(mix(fC, gC, pp.x), mix(jC, kC, pp.x), pp.y), alpha);
+        return;
+    }
+    vec3 bC = tx(p + ivec2(0, -1)), cC = tx(p + ivec2(1, -1));
+    vec3 eC = tx(p + ivec2(-1, 0)), hC = tx(p + ivec2(2, 0));
+    vec3 iC = tx(p + ivec2(-1, 1)), lC = tx(p + ivec2(2, 1));
+    vec3 nC = tx(p + ivec2(0, 2)), oC = tx(p + ivec2(1, 2));
+    float bL = lum(bC), cL = lum(cC), eL = lum(eC), hL = lum(hC);
+    float iL = lum(iC), lL = lum(lC), nL = lum(nC), oL = lum(oC);
+    vec2 dir = vec2(0.0);
+    float len = 0.0;
+    setF(dir, len, (1.0 - pp.x) * (1.0 - pp.y), bL, eL, fL, gL, jL);
+    setF(dir, len, pp.x * (1.0 - pp.y), cL, fL, gL, hL, kL);
+    setF(dir, len, (1.0 - pp.x) * pp.y, fL, iL, jL, kL, nL);
+    setF(dir, len, pp.x * pp.y, gL, jL, kL, lL, oL);
+    vec2 dir2 = dir * dir;
+    float dirR = dir2.x + dir2.y;
+    bool zro = dirR < 1.0 / 32768.0;
+    dirR = zro ? 1.0 : inversesqrt(dirR);
+    dir.x = zro ? 1.0 : dir.x;
+    dir *= dirR;
+    len = len * 0.5;
+    len *= len;
+    float stretch = dot(dir, dir) / max(abs(dir.x), abs(dir.y));
+    vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+    float lob = 0.5 - 0.29 * len, clp = 1.0 / lob;
+    vec3 mn4 = min(min(fC, gC), min(jC, kC)), mx4 = max(max(fC, gC), max(jC, kC));
+    vec3 aC = vec3(0.0);
+    float aW = 0.0;
+    tap(aC, aW, vec2(0.0, -1.0) - pp, dir, len2, lob, clp, bC);
+    tap(aC, aW, vec2(1.0, -1.0) - pp, dir, len2, lob, clp, cC);
+    tap(aC, aW, vec2(-1.0, 1.0) - pp, dir, len2, lob, clp, iC);
+    tap(aC, aW, vec2(0.0, 1.0) - pp, dir, len2, lob, clp, jC);
+    tap(aC, aW, vec2(0.0, 0.0) - pp, dir, len2, lob, clp, fC);
+    tap(aC, aW, vec2(-1.0, 0.0) - pp, dir, len2, lob, clp, eC);
+    tap(aC, aW, vec2(1.0, 1.0) - pp, dir, len2, lob, clp, kC);
+    tap(aC, aW, vec2(2.0, 1.0) - pp, dir, len2, lob, clp, lC);
+    tap(aC, aW, vec2(2.0, 0.0) - pp, dir, len2, lob, clp, hC);
+    tap(aC, aW, vec2(1.0, 0.0) - pp, dir, len2, lob, clp, gC);
+    tap(aC, aW, vec2(1.0, 2.0) - pp, dir, len2, lob, clp, oC);
+    tap(aC, aW, vec2(0.0, 2.0) - pp, dir, len2, lob, clp, nC);
+    frag = vec4(min(mx4, max(mn4, aC / aW)), alpha);
+}
+)";
+// (RCAS on a world in linear light, above 1 where it glows: its lobe from the colours clamped to 0..1, applied to them
+// as they are)
+const char* RCAS_FS = R"(#version 330 core
+out vec4 frag;
+uniform sampler2D uTex, uDepth;
+uniform ivec2 uMax;
+uniform float uSharp;  // 2^-sharpness (0: the sharpest)
+uniform int uWithDepth;
+vec3 tx(ivec2 p) { return texelFetch(uTex, clamp(p, ivec2(0), uMax), 0).rgb; }
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec4 e4 = texelFetch(uTex, clamp(p, ivec2(0), uMax), 0);
+    vec3 b = tx(p + ivec2(0, -1)), d = tx(p + ivec2(-1, 0)), e = e4.rgb, f = tx(p + ivec2(1, 0)), h = tx(p + ivec2(0, 1));
+    // (its depth: at the world's own resolution, its texel under this pixel)
+    if (uWithDepth != 0) gl_FragDepth = texelFetch(uDepth, ivec2(gl_FragCoord.xy * vec2(textureSize(uDepth, 0)) / vec2(uMax + 1)), 0).r;
+    // (flat around it: nothing to sharpen)
+    vec3 lo = min(min(min(b, d), min(f, h)), e), hi = max(max(max(b, d), max(f, h)), e);
+    if (max(hi.r - lo.r, max(hi.g - lo.g, hi.b - lo.b)) <= 0.02 * max(hi.r, max(hi.g, hi.b)) + 1e-4) {
+        frag = e4;
+        return;
+    }
+    vec3 cb = clamp(b, 0.0, 1.0), cd = clamp(d, 0.0, 1.0), cf = clamp(f, 0.0, 1.0), ch = clamp(h, 0.0, 1.0);
+    vec3 mn4 = min(min(cb, cd), min(cf, ch)), mx4 = max(max(cb, cd), max(cf, ch));
+    vec3 hitMin = mn4 / max(4.0 * mx4, 1e-4);
+    vec3 hitMax = (1.0 - mx4) / min(4.0 * mn4 - 4.0, -1e-4);
+    vec3 lobeRGB = max(-hitMin, hitMax);
+    float lobe = max(-0.1875, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0)) * uSharp;
+    frag = vec4((lobe * (b + d + h + f) + e) / (4.0 * lobe + 1.0), e4.a);
+}
+)";
+Target g_fsrTmp;
+} // namespace
+
+bool fsrOn() {
+    static const bool on = !(std::getenv("REFALL_FSR") && std::atoi(std::getenv("REFALL_FSR")) == 0);
+    return on;
+}
+
+GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H) {
+    static GLuint prog = 0;
+    if (!prog) prog = program(FULLSCREEN_VS, EASU_FS, "fsr easu");
+    if (g_fsrTmp.w != W || g_fsrTmp.h != H || !g_fsrTmp.fbo) g_fsrTmp.create(W, H, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_NEAREST);
+    g_fsrTmp.bind();
+    glUseProgram(prog);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glUniform1i(glGetUniformLocation(prog, "uTex"), 0);
+    glUniform2f(glGetUniformLocation(prog, "uScale"), (float)w / W, (float)h / H);
+    glUniform2i(glGetUniformLocation(prog, "uMax"), w - 1, h - 1);
+    drawFullscreen();
+    return g_fsrTmp.tex;
+}
+
+void fsrSharpen(GLuint upscaled, GLuint depth) {
+    static GLuint prog = 0;
+    if (!prog) prog = program(FULLSCREEN_VS, RCAS_FS, "fsr rcas");
+    glUseProgram(prog);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, depth);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, upscaled);
+    glUniform1i(glGetUniformLocation(prog, "uTex"), 0);
+    glUniform1i(glGetUniformLocation(prog, "uDepth"), 1);
+    glUniform2i(glGetUniformLocation(prog, "uMax"), g_fsrTmp.w - 1, g_fsrTmp.h - 1);
+    glUniform1f(glGetUniformLocation(prog, "uSharp"), std::exp2(-0.2f)); // (sharpness 0.2 stops, AMD's default)
+    glUniform1i(glGetUniformLocation(prog, "uWithDepth"), depth ? 1 : 0);
+    drawFullscreen();
+}
+
+GLuint fsrWorld(GLuint tex, int w, int h, int W, int H) {
+    if (!fsrOn() || (w >= W && h >= H)) return tex;
+    static Target out;
+    if (out.w != W || out.h != H || !out.fbo) out.create(W, H, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_LINEAR);
+    GLint fb0 = 0, vp0[4], prog0 = 0, active0 = GL_TEXTURE0, tex0 = 0, tex1 = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb0);
+    glGetIntegerv(GL_VIEWPORT, vp0);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &prog0);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &active0);
+    glActiveTexture(GL_TEXTURE1);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
+    const GLboolean blendOn = glIsEnabled(GL_BLEND), depthOn = glIsEnabled(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    const GLuint easu = fsrUpscale(tex, w, h, W, H);
+    out.bind();
+    fsrSharpen(easu);
+    // (the caller's state given back)
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb0);
+    glViewport(vp0[0], vp0[1], vp0[2], vp0[3]);
+    if (blendOn) glEnable(GL_BLEND);
+    if (depthOn) glEnable(GL_DEPTH_TEST);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
+    glActiveTexture((GLenum)active0);
+    glUseProgram((GLuint)prog0);
+    return out.tex;
+}
+
 void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth) {
     const GLboolean blendOn = glIsEnabled(GL_BLEND), depthOn = glIsEnabled(GL_DEPTH_TEST), cullOn = glIsEnabled(GL_CULL_FACE);
     GLboolean mask = GL_TRUE;
@@ -145,11 +370,22 @@ void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget&
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, low.fbo);
     glBlitFramebuffer(0, 0, w, h, 0, 0, low.w, low.h, depth ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    up.bind();
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_TRUE);
-    if (depth) {
+    // (smaller than the full resolution: FSR 1's upscale, then its sharpening as it is laid there)
+    const bool fsr = fsrOn() && (low.w < up.w || low.h < up.h);
+    const GLuint easu = fsr ? fsrUpscale(low.tex, low.w, low.h, up.w, up.h) : 0;
+    up.bind();
+    if (fsr) {
+        if (depth) {
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(GL_ALWAYS);
+        } else glDisable(GL_DEPTH_TEST);
+        fsrSharpen(easu, depth ? low.depthTex : 0);
+        if (depth) glDepthFunc(func);
+        else glClear(GL_DEPTH_BUFFER_BIT);
+    } else if (depth) {
         static GLuint prog = 0;
         if (!prog) prog = program(FULLSCREEN_VS, UPSAMPLE_DEPTH_FS, "upsample with depth");
         glUseProgram(prog);
@@ -194,6 +430,13 @@ const char* programName(GLuint p) {
 }
 
 GLuint program(const char* vs, const char* fs, const char* name, bool check) {
+    // REFALL_COMPILE_TIMES: each program's build (compile and link, waited for), ms
+    static const bool times = std::getenv("REFALL_COMPILE_TIMES") != nullptr;
+    const auto t0 = std::chrono::steady_clock::now();
+    struct Report {
+        const char* name; std::chrono::steady_clock::time_point t0; bool on;
+        ~Report() { if (on) std::printf("[gl] %s built in %.0f ms\n", name ? name : "?", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()); }
+    } report{name, t0, times && check};
     GLuint p = glCreateProgram();
     if (name) {
         std::lock_guard<std::mutex> lock(g_namesMutex);
@@ -452,12 +695,12 @@ void setGpuName(const std::string& name) {
 }
 const std::string& gpuName() { return g_gpu; }
 bool integrated() { return g_integrated; }
-int msaa(int want) {
+int msaa(int want, int integrated) {
     // (AUTO: what the universe asks on a dedicated GPU, 2x at most on an integrated one; FXAA: none, the frame
     // smoothed at its end instead)
     int cap = want;
     switch (g_settings.aa) {
-    case AA_AUTO: cap = g_integrated ? 2 : want; break;
+    case AA_AUTO: cap = g_integrated ? integrated : want; break;
     case AA_MSAA4: cap = 4; break;
     case AA_MSAA2: cap = 2; break;
     default: cap = 1; break;

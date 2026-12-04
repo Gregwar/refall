@@ -50,6 +50,8 @@ uniform float uSunDisc, uMoon, uStars, uRain, uFog, uCond, uNight, uFlyAmt;
 uniform vec3 uBugC, uBugSpot, uFlyC, uSill, uFrame, uWall, uHill, uHill2;
 uniform int uFlies;
 uniform vec4 uFly[32];                   // the jar's fireflies: x, y, z, glow (world)
+uniform vec4 uFlySwarm;                  // the swarm: its center (glow-weighted), its radius round it (world)
+uniform float uFlyGlow;                  // all their glow
 uniform mat4 uLightVP;
 uniform sampler2DShadow uShadow;
 uniform float uSoft;
@@ -298,6 +300,15 @@ vec3 background(vec3 ro, vec3 rd) {
 // the fireflies' light on a point of the jar being drawn (jar units)
 vec3 flies(vec3 p, vec3 n) {
     vec3 c = vec3(0.0);
+    if (uFlies <= 0) return c;
+    // far from the swarm (more than 1.5 past its radius: each one's halo nil there), the swarm as one light at its
+    // center, all their glow: the same faint light, not a loop over all of them for every pixel of the room
+    vec3 Ls = (uFlySwarm.xyz - uFoot) / uScale - p;
+    float ds2 = dot(Ls, Ls);
+    if (ds2 > sq(uFlySwarm.w / uScale + 1.5)) {
+        float w = sat(dot(n, Ls * inversesqrt(ds2 + 1e-6)) * 0.6 + 0.4);
+        return uFlyC * (uFlyGlow * w * 0.00012 / (ds2 + 0.002));
+    }
     for (int i = 0; i < uFlies; i++) {
         vec4 f = uFly[i];
         if (f.w <= 0.01) continue;
@@ -363,7 +374,9 @@ bool nearCut(vec3 w, vec3 eye, float r, float m) {
     return hash(gl_FragCoord.xy) > fade;
 }
 void main() {
+#ifndef NO_CUT
     if (nearCut(vW, uCutEye, uCutR, vM.x)) discard;
+#endif
 }
 )";
 
@@ -672,6 +685,8 @@ R"(        vec3 hq = inf.xyz;
 // ---- the lab and the city (materials 50 and up; see lab.cpp): the room, its furniture and equipment, the tag, the
 // buildings, the street, the neon; what grows over all of it (vines, roots, leaves, flowers, bark, crowns, moss)
 inline const char* LAB_FS = R"(#version 330 core
+// (a program for each part of the world: H50..H76 1 for the materials its part holds, HCUT 1 where something may thin
+// out; see labProgram, terrarium.cpp)
 in vec3 vL;
 in vec3 vW;
 in vec3 vN;
@@ -685,7 +700,7 @@ uniform float uMossR, uCityGreen, uLitWin, uNeonOn;
 uniform vec3 uCrackW;                    // where the moss spreads from (the crack)
 uniform int uLightN;
 uniform vec4 uLightP[16];                // the city's lights: where, reach
-uniform vec4 uLightC[16];                // their color (0..2 neon, 3 a street lamp), sign
+uniform vec4 uLightC[16];                // their light (their color, a neon's flicker: worked out once a frame)
 uniform vec3 uNeon0, uNeon1, uNeon2, uLampC;
 uniform float uTagNo;                    // the specimen's number
 uniform vec3 uLeafA, uLeafB;             // the growth's leaves (the variant's)
@@ -742,8 +757,7 @@ vec3 light(vec3 p, vec3 n, vec3 rd, vec3 alb, float trans, float spec, float ao)
         float d2 = dot(L, L);
         if (d2 > R * R * 6.0) continue;
         float d = sqrt(d2);
-        vec4 lc = uLightC[i];
-        vec3 c = lc.x > 2.5 ? uLampC : neonCol(lc.x) * neonFlick(lc.y) * 1.6;
+        vec3 c = uLightC[i].rgb;
         float w = sat(dot(n, L / max(d, 1e-3)) * 0.75 + 0.25) * exp(-d2 / (R * R));
         col += alb * c * w * uNeonOn;
     }
@@ -898,7 +912,9 @@ vec3 pagePrint(vec2 p) {
 
 void main() {
     vec3 p = vW;
+#if HCUT
     if (nearCut(p, uEye, uCutR, vM.x)) discard;
+#endif
     vec3 rd = normalize(p - uEye);
     vec3 n = normalize(vN);
     if (vM.w > 0.5 && dot(n, rd) > 0.0) n = -n;
@@ -907,28 +923,29 @@ void main() {
     vec3 alb = vec3(0.5);
     vec3 emit = vec3(0.0);
     float trans = 0.0, spec = 0.0, ao = 1.0, moss = 0.0, alive = 0.0;
+    float mossK = 0.0; // (how much of the spreading moss a made thing takes: mossAt once, after its material)
     bool lab = inLab(p);
     // what lives keeps its colors: the soil, the stems, leaves, flowers, roots, bark, crowns and moss cushions
     // (not the agar's dish), and the moss spreading over the made things
     bool living = m > 64.5 && !(m > 65.5 && m < 66.5);
     float aa = max(length(fwidth(p)), 1e-4);
-    if (m < 50.5) {
+    if (H50 && m < 50.5) {
         // the bench's top: dark resin, a fine speckle, satin
         alb = vec3(0.03, 0.033, 0.036) * (0.85 + 0.3 * vnoise(p.xz * 30.0)) + vec3(0.02) * step(0.97, hash(floor(p.xz * 90.0)));
         spec = 0.6;
-        moss = mossAt(p, n);
-    } else if (m < 51.5) {
+        mossK = 1.0;
+    } else if (H51 && m < 51.5) {
         // the cabinets: pale laminate, doors and drawers (their seams)
         alb = vec3(0.5, 0.53, 0.52);
         float u = abs(n.z) > 0.5 ? p.x : p.z;
         float seamX = smoothstep(0.035 + aa, 0.035, abs(fract((u + 0.2) / 3.9 + 0.5) - 0.5) * 3.9);
         float seamY = smoothstep(0.035 + aa, 0.035, abs(p.y + 1.6));
         alb *= 1.0 - 0.6 * max(seamX, seamY);
-        moss = mossAt(p, n) * 0.6;
-    } else if (m < 52.5) {
+        mossK = 0.6;
+    } else if (H52 && m < 52.5) {
         alb = vec3(0.4, 0.42, 0.44) * (0.9 + 0.15 * vnoise(vec2(p.x * 40.0, p.z * 2.0)));
         spec = 0.7;
-    } else if (m < 53.5) {
+    } else if (H53 && m < 53.5) {
         // the lab's walls: white tiles to the waist, pale paint above
         float u = abs(n.z) > 0.5 ? p.x : p.z;
 )"
@@ -939,32 +956,32 @@ R"(        if (p.y < 1.8) {
             alb = mix(vec3(0.7, 0.73, 0.72), vec3(0.3, 0.32, 0.32), grout);
             spec = 0.3;
         } else alb = uWall * (0.9 + 0.08 * vnoise(vec2(u, p.y) * 0.8));
-        moss = mossAt(p, n) * 0.7;
-    } else if (m < 54.5) {
+        mossK = 0.7;
+    } else if (H54 && m < 54.5) {
         // the floor: vinyl tiles
         vec2 t = p.xz / 2.0;
         vec2 ti = floor(t);
         vec2 g = abs(fract(t) - 0.5);
         alb = vec3(0.22, 0.24, 0.24) * (0.9 + 0.15 * hash(ti)) * (1.0 - 0.3 * smoothstep(0.47, 0.5, max(g.x, g.y)));
         spec = 0.3;
-        moss = mossAt(p, n);
-    } else if (m < 55.5) {
+        mossK = 1.0;
+    } else if (H55 && m < 55.5) {
         vec2 g = abs(fract(p.xz / 4.0) - 0.5);
         alb = vec3(0.6, 0.61, 0.6) * (1.0 - 0.25 * smoothstep(0.48, 0.5, max(g.x, g.y)));
-    } else if (m < 56.5) {
+    } else if (H56 && m < 56.5) {
         // a ceiling tube's diffuser: lit while it still works (they fail one by one)
         float on = step(hash1(f.x * 3.7 + 1.0) * 0.9, uLabOn - 0.1) * (1.0 - uFlicker * (1.0 - uCalm) * step(0.5, hash1(floor(uTime * 18.0) + f.x)));
         emit = uLabC * (0.4 + 2.6 * on);
         alb = vec3(0.0);
-    } else if (m < 57.5) {
+    } else if (H57 && m < 57.5) {
         alb = f.z > 0.5 ? pagePrint(vec2(f.x, f.y)) : tagPrint(vec2(f.x, f.y));
         if (f.z > 0.5) alb = pagePrint(vec2((p.x + 2.95) / 1.35, (p.z - 0.4) / 0.95));
         trans = 0.15;
-    } else if (m < 58.5) {
+    } else if (H58 && m < 58.5) {
         alb = f.rgb;
         spec = f.w;
-        moss = mossAt(p, n) * 0.5;
-    } else if (m < 59.5) {
+        mossK = 0.5;
+    } else if (H59 && m < 59.5) {
         // the monitor: a cold screen, lines of text, a graph
         vec2 s = vec2(p.x + 21.2, p.y - 1.5) / vec2(4.4, 2.6);
         vec3 bg = vec3(0.02, 0.06, 0.08);
@@ -973,14 +990,14 @@ R"(        if (p.y < 1.8) {
         float graph = smoothstep(0.02, 0.0, abs(s.y - 0.35 - 0.15 * sin(s.x * 20.0 + uTime) * s.x)) * step(0.6, s.x);
         emit = bg + vec3(0.2, 0.8, 0.7) * (txt * 0.6 + graph) * uLabOn * 0.8;
         alb = vec3(0.0);
-    } else if (m < 60.5 || (m > 60.5 && m < 62.5)) {
-        if (m < 60.5) {
+    } else if ((H60 || H61 || H62) && (m < 60.5 || (m > 60.5 && m < 62.5))) {
+        if (H60 && m < 60.5) {
             // concrete: panels, rain streaks, the windows; the roofs gravel
             float seed = f.x, storey = f.y, style = f.z;
             alb = mix(vec3(0.34, 0.33, 0.31), vec3(0.46, 0.44, 0.41), seed) * (0.88 + 0.16 * vnoise(p.xz * 0.3 + p.y * 0.2));
             if (abs(n.y) > 0.5) {
                 alb = vec3(0.26, 0.26, 0.25) * (0.8 + 0.3 * vnoise(p.xz * 2.0));
-                moss = mossAt(p, n) * 1.2;
+                mossK = 1.2;
             } else {
                 float u = abs(n.z) > 0.5 ? p.x : p.z;
                 float v = p.y - GROUND;
@@ -999,45 +1016,46 @@ R"(        if (p.y < 1.8) {
                     emit += litC * w.y * mix(w.x, 0.45, far) * uLitWin;
                     alb = mix(alb, vec3(0.12, 0.13, 0.13), w.w * 0.4 * (1.0 - far));
                     spec = 0.6 * wx;
-                    moss = mossAt(p, n) * (1.0 - 0.7 * wx);
-                } else moss = mossAt(p, n);
+                    mossK = 1.0 - 0.7 * wx;
+                } else mossK = 1.0;
             }
-        } else if (m < 61.5) {
+        } else if (H61 && m < 61.5) {
             // asphalt: its lane lines, its cracks with grass
             alb = vec3(0.07, 0.072, 0.075) * (0.8 + 0.35 * vnoise(p.xz * 0.5));
             float lane = smoothstep(0.5, 0.3, abs(p.z - 88.0)) * step(0.5, fract(p.x / 12.0));
             alb = mix(alb, vec3(0.6, 0.55, 0.35), lane * 0.6);
             float crack = smoothstep(0.03, 0.0, abs(fbm(p.xz * 0.05) - 0.5));
-            moss = max(mossAt(p, n) * 0.6, crack * smoothstep(0.1, 0.5, uCityGreen));
+            moss = crack * smoothstep(0.1, 0.5, uCityGreen);
+            mossK = 0.6;
         } else {
             alb = vec3(0.3, 0.29, 0.27);
             vec2 g = abs(fract(p.xz / 6.0) - 0.5);
             alb *= 1.0 - 0.3 * smoothstep(0.46, 0.5, max(g.x, g.y));
-            moss = mossAt(p, n) * 1.2;
+            mossK = 1.2;
         }
-    } else if (m < 63.5) {
+    } else if (H63 && m < 63.5) {
         // a neon tube: its color, burning (at night), flickering
         vec3 c = neonCol(f.x);
         float on = neonFlick(f.y) * uNeonOn;
         emit = c * (0.25 + 3.0 * on) + vec3(1.0) * 0.6 * on * pow(sat(dot(n, -rd)), 3.0);
         alb = c * 0.2;
-    } else if (m < 64.5) {
+    } else if (H64 && m < 64.5) {
         emit = uLampC * (0.2 + 3.0 * uNeonOn);
         alb = vec3(0.0);
-    } else if (m < 65.5) {
+    } else if (H65 && m < 65.5) {
         alb = mix(uSoil2, uSoil, vnoise(p.xz * 40.0));
         moss = smoothstep(0.55, 0.7, vnoise(p.xz * 18.0)) * 0.7;
-    } else if (m < 66.5) {
+    } else if (H66 && m < 66.5) {
         // agar in a petri dish: colonies
         vec2 q = p.xz * 9.0 + f.x * 7.0;
         vec2 qi = floor(q);
         float col = smoothstep(0.32, 0.22, length(fract(q) - 0.5 - (hash2(qi) - 0.5) * 0.3)) * step(0.7, hash(qi));
         alb = mix(vec3(0.62, 0.5, 0.22), mix(vec3(0.85, 0.8, 0.7), uCap, step(0.5, hash(qi + 3.0))), col);
         spec = 0.8;
-    } else if (m < 70.5) {
+    } else if (H70 && m < 70.5) {
         alb = mix(uStem, uLeafB, 0.4) * (0.85 + 0.2 * vnoise(vec2(f.y * 30.0, 0.0)));
         trans = 0.3;
-    } else if (m < 71.5) {
+    } else if (H71 && m < 71.5) {
         // a leaf: deep at its base, bright at its tip, a pale midrib, veins
         float u = f.x, v = f.y;
         float hue = f.z;
@@ -1048,20 +1066,20 @@ R"(        if (p.y < 1.8) {
         alb = mix(alb, uLeafA * 1.15, vein * 0.25);
         trans = 0.7;
         spec = 0.25;
-    } else if (m < 72.5) {
+    } else if (H72 && m < 72.5) {
         alb = mix(uFlower2, uFlower, smoothstep(0.15, 0.8, f.x));
         alb = mix(alb, vec3(1.0, 0.82, 0.25), smoothstep(0.2, 0.0, f.x));
         trans = 0.7;
-    } else if (m < 73.5) {
+    } else if (H73 && m < 73.5) {
         // a root: pale at its young tip, dark and corky toward the crack
         alb = mix(vec3(0.16, 0.1, 0.06), vec3(0.42, 0.33, 0.22), smoothstep(0.3, 1.0, f.x)) * (0.8 + 0.3 * vnoise(vec2(f.y * 60.0, 1.0)));
         trans = 0.1;
-    } else if (m < 74.5) {
+    } else if (H74 && m < 74.5) {
         // bark
         float st = vnoise(vec2(atan(n.x, n.z) * 3.0, f.y * 0.8));
         alb = mix(vec3(0.16, 0.12, 0.09), vec3(0.32, 0.27, 0.22), st);
         moss = smoothstep(0.55, 0.7, vnoise(p.xz * 0.3 + p.y * 0.2)) * 0.7;
-    } else if (m < 75.5) {
+    } else if (H75 && m < 75.5) {
         // a crown of leaves: lumpy clusters, lit at their tops, leaf flecks
         vec3 q = f.xyz;
         float fl = vnoise3(p * 0.9 + f.w);
@@ -1070,7 +1088,7 @@ R"(        if (p.y < 1.8) {
         n = normalize(n + (vec3(vnoise3(pn), vnoise3(pn + 5.2), vnoise3(pn + 9.7)) - 0.5) * 0.9);
         ao = 0.6 + 0.4 * sat(q.y * 0.6 + 0.6);
         trans = 0.5;
-    } else {
+    } else if (H76) {
         // a moss cushion
         vec3 q = f.xyz;
         alb = mix(uMoss2, uMoss, smoothstep(0.25, 0.8, vnoise3(q * 6.0 + f.w)) * 0.7 + 0.3 * sat(q.y * 2.0 + 0.3));
@@ -1078,6 +1096,7 @@ R"(        if (p.y < 1.8) {
         n = normalize(n + (vec3(vnoise3(pn), vnoise3(pn + 5.2), vnoise3(pn + 9.7)) - 0.5) * 1.0);
         trans = 0.35;
     }
+    if (mossK > 0.0) moss = max(moss, mossAt(p, n) * mossK);
     if (moss > 0.01) {
         // (its edge fuzzy, broken into tufts)
         float sc = lab ? 1.0 : 0.06;
@@ -1197,7 +1216,10 @@ void main() {
     vec3 p0 = vL;
     vec2 uv = vec2(atan(p0.x, p0.z) * JR, p0.y);
     float aaUv = length(fwidth(uv));
-    if (uFront == 0) {
+#ifndef GLASS_FRONT
+#define GLASS_FRONT uFront
+#endif
+    if (GLASS_FRONT == 0) {
         if (dot(N, rd) < 0.0) discard;
         vec3 NB = -N;
         float fb = 0.04 + 0.5 * pow(1.0 - sat(dot(-NB, rd)), 5.0);

@@ -2679,7 +2679,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
         upT_.bind();
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
-        ugl::drawTexture(split_.tex(lowT_));
+        ugl::drawTexture(ugl::fsrWorld(split_.tex(lowT_), lowT_.w, lowT_.h, upT_.w, upT_.h)); // (FSR 1 where at a share of the resolution)
     }
     buildBoard(game);
     if (!bare_) {

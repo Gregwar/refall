@@ -11,6 +11,10 @@ namespace skywhale_shaders {
 inline const char* COMMON_GLSL = R"(
 float sq(float x) { return x * x; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// the stars' cells, thousands apart: a hash without sin (a GPU's sin loses its precision that far out, Intel's at
+// least, and the stars line up)
+float starHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 starHash2(vec2 p) { return vec2(starHash(p), starHash(p + 19.19)); }
 float hash1(float n) { return fract(sin(n * 127.1 + 0.37) * 43758.5453); }
 vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 19.19)); }
 #ifndef LATTICE
@@ -597,86 +601,173 @@ void basisL(vec3 a, out vec3 x, out vec3 y) {
 // 0), so the craters keep their shadows at every distance (the marched shadows only resolve the near ground).
 vec3 gSunL = vec3(0.0, 1.0, 0.0);
 float gCast = 1.0;
-float terrain(vec3 n, float foot, bool lo, out float alb) {
-    alb = 0.0;
-    gCast = 1.0;
-    float big = lo ? vnoise3(n * 2.3 + 5.0) : fbm3(n * 2.3 + 5.0);
-    float maria = smoothstep(0.5, 0.4, big);
+// A crater's cell (ci, at octave i): there or not, its offset in the cell, its radius (cell units), its peak's
+// hash, young (bright, rayed)
+struct Crater { bool on; vec3 jo; float R; float hpk; bool young; };
+Crater crater(vec3 ci, int i) {
+    Crater c;
+    c.on = hash3(ci + 1.7) < (i < 0 ? 0.45 : (i < 3 ? 0.6 : 0.62 - 0.1 * float(i)));
+    if (!c.on) return c;
+    c.jo = (vec3(hash3(ci), hash3(ci + 3.1), hash3(ci + 7.7)) - 0.5) * 0.3;
+    c.R = min(0.12 + 0.24 * pow(hash3(ci + 5.3), 1.5), (0.4 - max(max(abs(c.jo.x), abs(c.jo.y)), abs(c.jo.z))) / 1.25);
+    c.hpk = hash3(ci + 2.2);
+    c.young = hash3(ci + 9.9) <= 0.3;
+    return c;
+}
+// a crater's relief at P (cell units; its cell ci, its crater c, octave i): x its distance in radii, win its cell's
+// window, prof its profile; the height it adds (times R cell dr 2 k win, by the caller)
+float craterProf(vec3 P, vec3 ci, Crater c, int i, out float x, out float win, out float prof, out vec3 f) {
+    vec3 o = ci + 0.5 + c.jo;
+    f = P - o;
+    // a crater lives in its cell: its rim kept clear of the cell's faces, its ejecta and rays fading out before
+    // them (cut there, they showed as straight lines and squares across the ground)
+    vec3 fc = abs(P - ci - 0.5);
+    win = smoothstep(0.5, 0.4, max(max(fc.x, fc.y), fc.z));
+    x = length(f) / c.R;
+    prof = 0.0;
+    if (x >= 2.7 || win <= 0.0) return 0.0;
+    prof = x < 1.0 ? (x * x - 1.0) : 0.0;
+    prof += 0.32 * exp(-sq((x - 1.0) / 0.17));
+    prof += 0.14 * smoothstep(0.85, 1.05, x) * exp(-max(x - 1.0, 0.0) * 2.0);
+    float peak = i < 3 ? 0.5 * exp(-sq(x / 0.15)) * (1.0 - 0.5 * c.hpk) : 0.0;
+    return prof + peak;
+}
+float craterDr(int i) { return i < 0 ? 0.05 : (i < 2 ? 0.09 : 0.16); }
+// the cheap form, for the marches: the maria's swell, the ranges, the four coarse octaves of craters
+float terrainLo(vec3 n, float foot) {
+    float big = vnoise3(n * 2.3 + 5.0);
     float h = (big - 0.5) * 0.006;
-    // mountain ranges: ridged, in the highlands
     float rg = 1.0 - abs(vnoise3(n * 7.0 + 2.0) * 2.0 - 1.0);
-    float hl = smoothstep(0.45, 0.62, big);
-    h += pow(rg, 3.0) * 0.0045 * hl;
+    h += pow(rg, 3.0) * 0.0045 * smoothstep(0.45, 0.62, big);
+    float cell = 0.085 / 0.42;
+    for (int j = 0; j < 4; j++) {
+        int i = j - 1;
+        float k = smoothstep(cell * 0.6, cell * 0.15, foot);
+        if (k <= 0.0) break;
+        vec3 P = n / cell;
+        vec3 ci = floor(P);
+        Crater c = crater(ci, i);
+        if (c.on) {
+            float x, win, prof;
+            vec3 f;
+            float pp = craterProf(P, ci, c, i, x, win, prof, f);
+            h += pp * c.R * cell * craterDr(i) * 2.0 * k * win;
+        }
+        cell *= 0.42;
+    }
+    return h;
+}
+// The cheap form baked around the ground under the camera (HMAP_BAKE_FS): a gnomonic map of +-uHExt about uHC
+// (its axes uHE1, uHE2), uHN texels a side; where the march's or the shadows' footprint keeps every octave whole
+// (k 1: foot under 0.002), read there (bilinear by hand, exact float heights), else worked out.
+uniform highp sampler2D uHMap;
+uniform vec3 uHC, uHE1, uHE2;
+uniform float uHExt, uHN;
+float hLo(vec3 n, float foot) {
+    float dn = dot(n, uHC);
+    if (uHExt > 0.0 && foot < 0.002 && dn > 0.5) {
+        vec2 uv = vec2(dot(n, uHE1), dot(n, uHE2)) / dn / uHExt;
+        if (all(lessThan(abs(uv), vec2(0.998)))) {
+            vec2 s = (uv * 0.5 + 0.5) * uHN - 0.5;
+            ivec2 i0 = ivec2(floor(s));
+            vec2 f = s - vec2(i0);
+            float a = texelFetch(uHMap, i0, 0).r, b = texelFetch(uHMap, i0 + ivec2(1, 0), 0).r;
+            float c = texelFetch(uHMap, i0 + ivec2(0, 1), 0).r, d = texelFetch(uHMap, i0 + ivec2(1, 1), 0).r;
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+    }
+    return terrainLo(n, foot);
+}
+// the full form at three nearby points (a point and two beside it: its slope), each crater worked out once for the
+// three (another's only where a point is in another cell); the albedo and the bowls' cast shadow (gCast) at the first
+float smoothH(vec3 n, float foot, out float maria) {
+    float big = fbm3(n * 2.3 + 5.0);
+    maria = smoothstep(0.5, 0.4, big);
+    float h = (big - 0.5) * 0.006;
+    float rg = 1.0 - abs(vnoise3(n * 7.0 + 2.0) * 2.0 - 1.0);
+    h += pow(rg, 3.0) * 0.0045 * smoothstep(0.45, 0.62, big);
+    float rg2 = 1.0 - abs(vnoise3(n * 26.0 + 7.0) * 2.0 - 1.0);
+    h += pow(rg2, 3.0) * 0.0012 * (1.0 - 0.7 * maria) * smoothstep(0.02, 0.004, foot);
+    float rl = abs(vnoise3(n * 16.0 + 31.0) - 0.5);
+    h -= 0.0011 * smoothstep(0.03, 0.0, rl) * smoothstep(0.55, 0.65, vnoise3(n * 3.0 + 9.0)) * smoothstep(0.01, 0.003, foot);
+    return h;
+}
+vec3 terrain3(vec3 n0, vec3 n1, vec3 n2, float foot, out float alb) {
+    gCast = 1.0;
+    float maria, m1, m2;
+    vec3 h = vec3(smoothH(n0, foot, maria), smoothH(n1, foot, m1), smoothH(n2, foot, m2));
+    // the mottled regolith (what the eye reads on the disc between the craters)
+    alb = 0.06 * (vnoise3(n0 * 11.0 + 3.0) - 0.5) + 0.05 * (vnoise3(n0 * 23.0 + 13.0) - 0.5) * smoothstep(0.03, 0.01, foot);
+    alb += 0.04 * (vnoise3(n0 * 60.0) - 0.5) * smoothstep(0.004, 0.001, foot);
+    alb -= 0.13 * maria;
     // the sun over the local ground (for the bowls' cast shadows): its direction along it, its elevation's tangent
-    vec3 sT = gSunL - n * dot(gSunL, n);
+    vec3 sT = gSunL - n0 * dot(gSunL, n0);
     float sTl = length(sT);
     vec3 sDir = sT / max(sTl, 1e-5);
-    float tanEl = max(dot(gSunL, n), 0.0) / max(sTl, 1e-3);
-    if (!lo) {
-        float rg2 = 1.0 - abs(vnoise3(n * 26.0 + 7.0) * 2.0 - 1.0);
-        h += pow(rg2, 3.0) * 0.0012 * (1.0 - 0.7 * maria) * smoothstep(0.02, 0.004, foot);
-        // the mottled regolith (what the eye reads on the disc between the craters)
-        alb += 0.06 * (vnoise3(n * 11.0 + 3.0) - 0.5) + 0.05 * (vnoise3(n * 23.0 + 13.0) - 0.5) * smoothstep(0.03, 0.01, foot);
-        alb += 0.04 * (vnoise3(n * 60.0) - 0.5) * smoothstep(0.004, 0.001, foot);
-    }
-    alb -= 0.13 * maria;
+    float tanEl = max(dot(gSunL, n0), 0.0) / max(sTl, 1e-3);
     // the great basins (sparse, shallow), then six octaves of craters
     float cell = 0.085 / 0.42;
     for (int j = 0; j < 7; j++) {
         int i = j - 1;
-        if (lo && i >= 3) break;
         // its relief once it spans a few pixels; its albedo already from about a pixel
         float k = smoothstep(cell * 0.6, cell * 0.15, foot);
-        float ka = lo ? k : smoothstep(cell * 1.6, cell * 0.5, foot);
+        float ka = smoothstep(cell * 1.6, cell * 0.5, foot);
         if (ka <= 0.0) break;
-        vec3 P = n / cell;
-        vec3 ci = floor(P);
-        if (hash3(ci + 1.7) < (i < 0 ? 0.45 : (i < 3 ? 0.6 : 0.62 - 0.1 * float(i)))) {
-            vec3 jo = (vec3(hash3(ci), hash3(ci + 3.1), hash3(ci + 7.7)) - 0.5) * 0.3;
-            vec3 o = ci + 0.5 + jo;
-            vec3 f = P - o;
-            // a crater lives in its cell: its rim kept clear of the cell's faces, its ejecta and rays fading out before
-            // them (cut there, they showed as straight lines and squares across the ground)
-            vec3 fc = abs(P - ci - 0.5);
-            float win = smoothstep(0.5, 0.4, max(max(fc.x, fc.y), fc.z));
-            float R = min(0.12 + 0.24 * pow(hash3(ci + 5.3), 1.5), (0.4 - max(max(abs(jo.x), abs(jo.y)), abs(jo.z))) / 1.25);
-            float x = length(f) / R;
+        float dr = craterDr(i);
+        vec3 P0 = n0 / cell;
+        vec3 ci0 = floor(P0);
+        Crater c0 = crater(ci0, i);
+        if (c0.on) {
+            float x, win, prof;
+            vec3 f;
+            float pp = craterProf(P0, ci0, c0, i, x, win, prof, f);
+            h.x += pp * c0.R * cell * dr * 2.0 * k * win;
             if (x < 2.7 && win > 0.0) {
-                float dr = i < 0 ? 0.05 : (i < 2 ? 0.09 : 0.16);
-                float prof = x < 1.0 ? (x * x - 1.0) : 0.0;
-                prof += 0.32 * exp(-sq((x - 1.0) / 0.17));
-                prof += 0.14 * smoothstep(0.85, 1.05, x) * exp(-max(x - 1.0, 0.0) * 2.0);
-                float peak = i < 3 ? 0.5 * exp(-sq(x / 0.15)) * (1.0 - 0.5 * hash3(ci + 2.2)) : 0.0;
-                h += (prof + peak) * R * cell * dr * 2.0 * k * win;
-                if (!lo) {
-                    // its albedo: a bright rim and ejecta, a darker floor; the young ones bright, with rays
-                    float young = step(hash3(ci + 9.9), 0.3);
-                    alb += (0.07 * exp(-sq((x - 1.0) / 0.22)) + 0.03 * exp(-max(x - 1.0, 0.0) * 3.0) * step(1.0, x)
-                            - 0.04 * smoothstep(0.95, 0.7, x) * (1.0 - young)) * ka * win;
-                    if (young > 0.5) {
-                        vec3 fd = normalize(f + 1e-5);
-                        float ray = pow(vnoise3(fd * 9.0 + ci * 0.37), 3.0) * 2.0;
-                        alb += (ray * exp(-max(x - 1.0, 0.0) * 1.1) * smoothstep(0.95, 1.1, x) + 0.1 * step(x, 1.0)) * 0.3 * ka * win;
-                    }
-                    // the bowl's shadow: its floor behind the sunward rim, where the rim stands above the sun's line
-                    if (x < 1.0 && k > 0.0) {
-                        vec3 fx = f / R;
-                        float bb = dot(fx, sDir);
-                        float dR = -bb + sqrt(max(bb * bb - (dot(fx, fx) - 1.0), 0.0)); // to the rim (crater radii)
-                        float drop = (0.32 - prof) * dr * 2.0;                          // the rim above (crater radii)
-                        gCast = min(gCast, mix(1.0, smoothstep(-0.03, 0.03, dR * tanEl - drop), k * win));
-                    }
+                // its albedo: a bright rim and ejecta, a darker floor; the young ones bright, with rays
+                float young = c0.young ? 1.0 : 0.0;
+                alb += (0.07 * exp(-sq((x - 1.0) / 0.22)) + 0.03 * exp(-max(x - 1.0, 0.0) * 3.0) * step(1.0, x)
+                        - 0.04 * smoothstep(0.95, 0.7, x) * (1.0 - young)) * ka * win;
+                if (c0.young) {
+                    vec3 fd = normalize(f + 1e-5);
+                    float ray = pow(vnoise3(fd * 9.0 + ci0 * 0.37), 3.0) * 2.0;
+                    alb += (ray * exp(-max(x - 1.0, 0.0) * 1.1) * smoothstep(0.95, 1.1, x) + 0.1 * step(x, 1.0)) * 0.3 * ka * win;
                 }
+                // the bowl's shadow: its floor behind the sunward rim, where the rim stands above the sun's line
+                if (x < 1.0 && k > 0.0) {
+                    vec3 fx = f / c0.R;
+                    float bb = dot(fx, sDir);
+                    float dR = -bb + sqrt(max(bb * bb - (dot(fx, fx) - 1.0), 0.0)); // to the rim (crater radii)
+                    float drop = (0.32 - prof) * dr * 2.0;                          // the rim above (crater radii)
+                    gCast = min(gCast, mix(1.0, smoothstep(-0.03, 0.03, dR * tanEl - drop), k * win));
+                }
+            }
+        }
+        if (k > 0.0) {
+            // (the two points beside: the same crater, unless one is in another cell)
+            for (int q = 1; q < 3; q++) {
+                vec3 P = (q == 1 ? n1 : n2) / cell;
+                vec3 ci = floor(P);
+                Crater c = c0; // (WebGL: no ?: on a struct)
+                if (any(notEqual(ci, ci0))) c = crater(ci, i);
+                if (!c.on) continue;
+                float x, win, prof;
+                vec3 f;
+                float d = craterProf(P, ci, c, i, x, win, prof, f) * c.R * cell * dr * 2.0 * k * win;
+                if (q == 1) h.y += d; else h.z += d;
             }
         }
         cell *= 0.42;
     }
-    if (!lo) {
-        float rl = abs(vnoise3(n * 16.0 + 31.0) - 0.5);
-        h -= 0.0011 * smoothstep(0.03, 0.0, rl) * smoothstep(0.55, 0.65, vnoise3(n * 3.0 + 9.0)) * smoothstep(0.01, 0.003, foot);
-    }
     return h;
 }
+#ifdef HMAP_BAKE
+// (the height map's bake: the cheap form at each texel's direction, every octave whole)
+void main() {
+    vec2 uv = (gl_FragCoord.xy / uHN) * 2.0 - 1.0;
+    vec3 n = normalize(uHC + (uHE1 * uv.x + uHE2 * uv.y) * uHExt);
+    frag = vec4(terrainLo(n, 0.0), 0.0, 0.0, 1.0);
+}
+#else
 void main() {
     vec3 d = rayDir(vUv);
     vec3 o = -uLC / uRL;
@@ -695,8 +786,7 @@ void main() {
         for (int i = 0; i < 72; i++) {
             vec3 p = o + d * t;
             float r = length(p);
-            float a;
-            float hh = terrain(p / r, t * pixA * 3.0, true, a);
+            float hh = hLo(p / r, t * pixA * 3.0);
             float gap = r - (1.0 + hh);
             if (gap < 0.0004 * t + 1e-6) { hit = true; break; }
             float gp = gap / max(t * pixA, 1e-9);
@@ -724,10 +814,10 @@ void main() {
         float nearK = smoothstep(0.4, 0.06, alt);
         vec3 sunM = normalize(mix(uSunDir, -d, 0.6 * smoothstep(0.5, 6.0, alt)));
         gSunL = sunM;
-        float a0, a1, a2;
+        float a0;
         vec3 n1 = normalize(n + e1 * eps), n2 = normalize(n + e2 * eps);
-        float h1 = terrain(n1, foot, false, a1), h2 = terrain(n2, foot, false, a2);
-        float h0 = terrain(n, foot, false, a0);   // (last: its cast shadow in gCast)
+        vec3 h3 = terrain3(n, n1, n2, foot, a0);   // (its cast shadow in gCast)
+        float h0 = h3.x, h1 = h3.y, h2 = h3.z;
         float castS = gCast;
         vec3 P0 = n * (1.0 + h0), P1 = n1 * (1.0 + h1), P2 = n2 * (1.0 + h2);
         vec3 N = normalize(cross(P1 - P0, P2 - P0));
@@ -748,8 +838,7 @@ void main() {
                 vec3 s = q + uSunDir * ts;
                 float r = length(s);
                 if (r > 1.0 + HM) break;
-                float a;
-                float gap = r - (1.0 + terrain(s / r, foot * 2.0 + ts * pixA, true, a));
+                float gap = r - (1.0 + hLo(s / r, foot * 2.0 + ts * pixA));
                 sh = min(sh, smoothstep(0.0, 0.0008 + ts * 0.02, gap));
                 if (sh <= 0.0) break;
                 ts += max(gap * 0.7, 2e-4 + ts * 0.05);
@@ -826,6 +915,7 @@ void main() {
     gl_FragDepth = a > 0.001 ? depth : 1.0;
     frag = vec4(outc, a + ce * (1.0 - a));
 }
+#endif
 )";
 
 // ---------------------------------------------------------------- the creature
@@ -1666,14 +1756,14 @@ void main() {
             float fade = smoothstep(4.0, 7.0, cell / px);
             if (fade <= 0.0) continue;
             vec2 g = floor(sp / cell);
-            float rr = hash(g + float(L) * 31.0);
+            float rr = starHash(g + float(L) * 31.0);
             if (rr < (L == 0 ? 0.3 : 0.4)) {
-                vec2 o = (g + 0.25 + 0.5 * hash2(g + 3.1)) * cell;
+                vec2 o = (g + 0.25 + 0.5 * starHash2(g + 3.1)) * cell;
                 vec2 dd = Ji * (sp - o);
-                float b = pow(hash(g + 7.7), L == 0 ? 2.5 : 1.5);
+                float b = pow(starHash(g + 7.7), L == 0 ? 2.5 : 1.5);
                 float rad = (L == 0 ? 0.6 : 1.0) + 0.5 * b;
-                float tw = 1.0 + uTwinkle * sin(uTime * (1.2 + 3.0 * hash(g + 1.3)) + rr * 80.0);
-                vec3 tint = mix(vec3(0.7, 0.85, 1.0), vec3(1.0, 0.88, 0.7), hash(g + 9.1));
+                float tw = 1.0 + uTwinkle * sin(uTime * (1.2 + 3.0 * starHash(g + 1.3)) + rr * 80.0);
+                vec3 tint = mix(vec3(0.7, 0.85, 1.0), vec3(1.0, 0.88, 0.7), starHash(g + 9.1));
                 st += tint * exp(-dot(dd, dd) / (rad * rad)) * b * max(tw, 0.0) * (L == 0 ? 0.7 : 1.5) * fade;
             }
         }

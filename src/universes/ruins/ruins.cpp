@@ -1330,7 +1330,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     setScene(progComp_);
     set1f(progComp_, "uPx", 2.f * tanH_ / msH_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, split_.tex(worldT_));
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, width_, height_)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uColor", 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, split_.depth(worldT_) ? split_.depth(worldT_) : worldDepth_);

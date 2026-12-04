@@ -48,6 +48,10 @@ public:
 
 private:
     ugl::Lattice lattice_; // the noises' baked hashes
+    ugl::Target hMap_;              // the Moon's cheap relief about the ground under the camera (hLo)
+    vec3 hC_{0.f, 1.f, 0.f}, hE1_{1.f, 0.f, 0.f}, hE2_{0.f, 0.f, 1.f}; // (its center, its axes, its extent: gnomonic)
+    float hExt_ = 0.f;
+    GLuint progHBake_ = 0;
     // ---- The growth: G = ln(the creature's length in meters), from a 30 cm koi to a million kilometers.
     float growthOf(float lines) const;
     float lines_ = 0, linesShown_ = -1, here_ = 0; // paceLines(): 50 at scene completion

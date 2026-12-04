@@ -211,7 +211,37 @@ constexpr int MAX_SPARKS = 600;
 
 bool OrbitalUniverse::init(int width, int height) {
     if (const char* b = std::getenv("REFALL_ORBITAL_BLOCK")) blockStyle_ = std::clamp(std::atoi(b), 0, 4);
-    progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "orbital sky");
+    // the planet's sky, its noise on a baked lattice (NOISE3_TEX: from 16 to 11 ms on an Intel iGPU at 1080p, the
+    // planet across the screen)
+    constexpr int N3 = 128;
+    const std::string n3 = "#define NOISE3_TEX\n#define NOISE3_N " + std::to_string(N3) + ".0\n";
+    progSky_ = ugl::program(withHead(ugl::FULLSCREEN_VS, shaders::COMMON_GLSL).c_str(), withHead(shaders::SKY_FS, n3 + shaders::COMMON_GLSL).c_str(), "orbital sky");
+    {
+        // the planet's noise lattice, once: N3 x N3 x N3 hashes (NOISE3_TEX), a slice at a time
+        const GLuint p = ugl::program(withHead(ugl::FULLSCREEN_VS, shaders::COMMON_GLSL).c_str(), withHead(shaders::NOISE3_BAKE_FS, n3 + shaders::COMMON_GLSL).c_str(), "orbital noise");
+        glGenTextures(1, &noise3Tex_);
+        glBindTexture(GL_TEXTURE_3D, noise3Tex_);
+        glTexImage3D(GL_TEXTURE_3D, 0, GL_R16F, N3, N3, N3, 0, GL_RED, GL_HALF_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        for (GLenum w : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R}) glTexParameteri(GL_TEXTURE_3D, w, GL_REPEAT);
+        GLuint fb = 0;
+        glGenFramebuffers(1, &fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        glViewport(0, 0, N3, N3);
+        glDisable(GL_BLEND);
+        glDisable(GL_DEPTH_TEST);
+        glUseProgram(p);
+        for (int z = 0; z < N3; z++) {
+            glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, noise3Tex_, 0, z);
+            set1f(p, "uZ", (float)z);
+            ugl::drawFullscreen();
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fb);
+        glDeleteProgram(p);
+        glBindTexture(GL_TEXTURE_3D, 0);
+    }
     progBg_ = compile(ugl::FULLSCREEN_VS, shaders::BG_FS, "orbital bg");
     progBox_ = compilePart(shaders::BOX_VS, shaders::PART_FS, "orbital box");
     progParam_ = compilePart(shaders::PARAM_VS, shaders::PART_FS, "orbital param");
@@ -382,7 +412,9 @@ void OrbitalUniverse::resize(int width, int height) {
     }
     GLint maxS = 4;
     glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-    msSamples_ = gfx::msaa(std::min(4, (int)maxS));
+    // (4 samples on an integrated GPU too: the station's spokes, cables and trusses, thinner than a pixel far off, broke
+    // into dots with 2; 0.8 ms at 1080p on an Intel iGPU, the web's world share coming down for it if need be)
+    msSamples_ = gfx::msaa(std::min(4, (int)maxS), 4);
     glGenFramebuffers(1, &msFbo_);
     glGenRenderbuffers(1, &msColor_);
     glGenRenderbuffers(1, &msDepth_);
@@ -405,6 +437,7 @@ OrbitalUniverse::~OrbitalUniverse() {
     for (GLuint b : {quadVbo_, cubeVbo_, fineVbo_, fineIbo_, coarseVbo_, coarseIbo_, boxInst_, fineInst_, coarseInst_, glowVbo_,
                      spriteVbo_, cellVbo_, shapeVbo_})
         glDeleteBuffers(1, &b);
+    if (noise3Tex_) glDeleteTextures(1, &noise3Tex_);
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
     if (msColor_) glDeleteRenderbuffers(1, &msColor_);
     if (msDepth_) glDeleteRenderbuffers(1, &msDepth_);
@@ -1307,6 +1340,9 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         glDisable(GL_BLEND);
         glDisable(GL_DEPTH_TEST);
         glUseProgram(progSky_);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_3D, noise3Tex_);
+        set1i(progSky_, "uNoise3", 0);
         set3f(progSky_, "uLook", look_);
         set3f(progSky_, "uCamR", camR_);
         set3f(progSky_, "uCamU", camU_);
@@ -1556,10 +1592,12 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     split_.end({&resolveT_, &bloomA_, &bloomC_}, &vp3_, &eye_);
 
     // =========================================================== the scene (full resolution)
+    // (the world at its share of the resolution: FSR 1's upscale before the composite, the bricks after it untouched)
+    const GLuint worldTex = ugl::fsrWorld(split_.tex(resolveT_), resolveT_.w, resolveT_.h, sceneT_.w, sceneT_.h);
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, split_.tex(resolveT_));
+    glBindTexture(GL_TEXTURE_2D, worldTex);
     set1i(progComp_, "uScene", 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, split_.tex(bloomA_));

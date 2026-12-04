@@ -31,17 +31,47 @@ float fbm(vec2 p) {
     return s / 0.9375;
 }
 float hash3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-float vnoise3(vec3 p) {
+float vnoise3A(vec3 p) {
     vec3 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
     float a = mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), b = mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x);
     float c = mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), d = mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x);
     return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
 }
+#ifdef NOISE3_TEX
+// (the planet's: its lattice's hashes baked, NOISE3_BAKE_FS, the cells -N/2..N/2-1 as they are, the rest repeating
+// them; one fetch, the hardware's trilinear filter at the smoothed fraction, for the eight hashes and their mix.
+// vnoise3W takes the repeated cells too: for grain, whose pattern doesn't show; vnoise3 works out the cells past the
+// lattice: for the shapes, the coasts' and the clouds')
+uniform highp sampler3D uNoise3;
+float vnoise3W(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return textureLod(uNoise3, (i + f + 0.5) * (1.0 / NOISE3_N), 0.0).r;
+}
+float vnoise3(vec3 p) {
+    if (any(greaterThan(abs(floor(p) + 0.5), vec3(NOISE3_N * 0.5 - 1.0)))) return vnoise3A(p);
+    return vnoise3W(p);
+}
+#else
+float vnoise3(vec3 p) { return vnoise3A(p); }
+float vnoise3W(vec3 p) { return vnoise3A(p); }
+#endif
 float fbm3(vec3 p) {
     float s = 0.0, a = 0.5;
     for (int i = 0; i < 4; i++) { s += a * vnoise3(p); p = p * 2.07 + vec3(1.7, 9.2, 3.1); a *= 0.5; }
     return s / 0.9375;
+}
+)";
+
+// the planet's noise lattice (NOISE3_TEX), a slice z of it: hash3 of each cell, -N/2..N/2-1 on each axis
+inline const char* NOISE3_BAKE_FS = R"(#version 330 core
+out vec4 frag;
+uniform float uZ;
+void main() {
+    vec3 i = vec3(floor(gl_FragCoord.xy), uZ);
+    i -= NOISE3_N * step(NOISE3_N * 0.5, i);
+    frag = vec4(hash3(i), 0.0, 0.0, 1.0);
 }
 )";
 
@@ -78,7 +108,23 @@ float fbmD(vec3 p, float foot, float wl, int oct) {
         if (i >= oct) break;
         float k = smoothstep(1.2 * foot, 3.0 * foot, wl);
         if (k <= 0.0) break;
-        s += a * (vnoise3(p) - 0.5) * k;
+        // (an octave whose cells span more than some 100 pixels worked out exactly: the lattice's filtered fetch
+        // weighs in 1/256ths of a cell, steps that showed as stairs along the coasts close up)
+        s += a * ((wl > 100.0 * foot ? vnoise3A(p) : vnoise3(p)) - 0.5) * k;
+        p = p * 2.03 + vec3(1.7, 9.2, 3.1);
+        a *= i < 3 ? 0.5 : 0.58;
+        wl *= 0.4926;
+    }
+    return s;
+}
+// (the same, for grain: vnoise3W)
+float fbmDW(vec3 p, float foot, float wl, int oct) {
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 12; i++) {
+        if (i >= oct) break;
+        float k = smoothstep(1.2 * foot, 3.0 * foot, wl);
+        if (k <= 0.0) break;
+        s += a * (vnoise3W(p) - 0.5) * k;
         p = p * 2.03 + vec3(1.7, 9.2, 3.1);
         a *= i < 3 ? 0.5 : 0.58;
         wl *= 0.4926;
@@ -168,10 +214,10 @@ void main() {
             vec3 forest = uLand, grass = mix(uLand, uLand2, 0.45) * vec3(1.05, 1.08, 0.85), savanna = uLand2;
             vec3 land = mix(savanna, grass, smoothstep(0.42, 0.52, moist));
             land = mix(land, forest, smoothstep(0.55, 0.66, moist));
-            land = mix(land, uDesert * (0.9 + 0.2 * fbmD(s * 200.0, foot, 2.e5, 6)), dry);
+            land = mix(land, uDesert * (0.9 + 0.2 * fbmDW(s * 200.0, foot, 2.e5, 6)), dry);
             land = mix(land, vec3(0.32, 0.3, 0.24), smoothstep(0.62, 0.74, lat) * (1.0 - smoothstep(0.78, 0.84, lat)));
             land = mix(land, vec3(0.36, 0.32, 0.28), smoothstep(0.3, 0.7, rg) * 0.7 * smoothstep(0.5, 0.62, fbm3(s * 3.0 + 20.0)));
-            land *= 0.72 + 0.56 * (fbmD(s * 400.0 + 2.0, foot, 1.e5, 8) + 0.5);
+            land *= 0.72 + 0.56 * (fbmDW(s * 400.0 + 2.0, foot, 1.e5, 8) + 0.5);
             ice = smoothstep(0.82, 0.87, lat + 0.06 * fbm3(s * 8.0)) + smoothstep(0.66, 0.85, rg) * 0.85 * (1.0 - dry) * smoothstep(0.58, 0.68, fbm3(s * 3.0 + 20.0));
             vec3 sea = mix(uShallow, uOcean, smoothstep(0.5, 0.44, h));
             alb = mix(land, sea, water);
@@ -185,7 +231,7 @@ void main() {
             alb = mix(alb, uDesert, smoothstep(0.6, 0.72, h));
             float canyon = smoothstep(0.03, 0.0, abs(fbm3(s * 6.0 + 2.0) - 0.5)) * smoothstep(0.3, 0.7, fbm3(s * 3.0));
             alb *= 1.0 - 0.45 * canyon;
-            alb *= 0.75 + 0.5 * (fbmD(s * 40.0 + 2.0, foot, 1.0e6, 7) + 0.5);
+            alb *= 0.75 + 0.5 * (fbmDW(s * 40.0 + 2.0, foot, 1.0e6, 7) + 0.5);
             alb *= 1.0 + craters(s, foot);
             ice = smoothstep(0.86, 0.9, abs(s.y) + 0.05 * fbm3(s * 9.0));
             alb = mix(alb, uIce, ice);
@@ -245,14 +291,14 @@ void main() {
                     if (L == 0) city += (exp(-d2 / 0.012) * 0.25 + exp(-d2 / 0.05) * 0.06) * bri;
                 }
                 // the unresolved rest (the finest towns, roads) as a faint glow
-                city += 0.04 * smoothstep(0.4, 0.8, vnoise3(s * 3000.0));
+                city += 0.04 * smoothstep(0.4, 0.8, vnoise3W(s * 3000.0));
             }
             col += uCityC * mix(vec3(1.0), vec3(1.3, 1.15, 1.0), clamp(city - 1.0, 0.0, 1.0)) * city * pop * night * uCity * (1.0 - 0.65 * cl) * 2.0;
         }
         // the clouds over it all, lit by the sun, pink at the terminator, faintly by the moon at night
         if (cl > 0.0) { // (no cloud here: its light, its texture aren't worked out)
             vec3 cloudLit = uCloudC * (max(ndl, 0.0) * 1.2 + 0.04 * day) + uCloudC * vec3(1.0, 0.5, 0.35) * tw * smoothstep(-0.1, 0.0, ndl) * 0.35 + vec3(0.55, 0.62, 0.8) * uNightLift * 0.09 * night;
-            cloudLit *= (0.66 + 0.34 * cthick) * (0.8 + 0.4 * (fbmD(sc * 80.0 + 5.0, foot, 5.e5, 8) + 0.5));
+            cloudLit *= (0.66 + 0.34 * cthick) * (0.8 + 0.4 * (fbmDW(sc * 80.0 + 5.0, foot, 5.e5, 8) + 0.5));
             // grazing light: the faces turned to it flare, the far sides fall into shade (strongest near the terminator)
             float grz = 1.0 - smoothstep(0.05, 0.5, ndl);
             cloudLit *= 1.0 + relief * grz * day * 0.9;
@@ -411,6 +457,23 @@ float starHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.
 vec3 rayDir(vec2 uv) { return normalize(uLook + uCamR * (uv.x * 2.0 - 1.0) * uTan.x + uCamU * (uv.y * 2.0 - 1.0) * uTan.y); }
 void main() {
     vec4 w = texelFetch(uSky, ivec2(gl_FragCoord.xy), 0);
+    {
+        // the planet's rim antialiased: the sky drawn one sample a pixel, the ground on one side of it, the air's bright
+        // line edge-on on the other, in a staircase; here the rim's place is known (a sphere): a pixel it crosses mixes
+        // its own color with its neighbor's across it, by how much of it each side covers
+        vec3 d = rayDir(vUv);
+        float b = dot(uEyeP, d);
+        float hm = length(uEyeP - d * b) - uR;        // the ray's closest pass over the ground (meters, < 0: it hits)
+        vec2 g = vec2(dFdx(hm), dFdy(hm));
+        float gl = length(g);
+        float x = hm / max(gl, 1e-6);                 // the pixel's center from the rim, pixels (> 0: outside)
+        if (b < 0.0 && abs(x) < 1.0 && gl > 0.0) {
+            vec2 n = g / gl;
+            vec4 o = texelFetch(uSky, ivec2(gl_FragCoord.xy + (x > 0.0 ? -n : n)), 0);
+            float sky = clamp(0.5 + x, 0.0, 1.0);    // the share of the pixel outside the rim
+            w = x > 0.0 ? mix(o, w, sky) : mix(w, o, sky);
+        }
+    }
     {
         // the planet's depth: what passes behind it is hidden
         vec3 d = rayDir(vUv);

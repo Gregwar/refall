@@ -14,6 +14,12 @@ namespace ugl {
 // A fullscreen triangle: vertex shader with `out vec2 vUv` (0..1), drawn by drawFullscreen().
 extern const char* FULLSCREEN_VS;
 void drawFullscreen();
+// A program drawn once into a framebuffer, over its pixel (0, 0) only (a fullscreen triangle, the scissor on one
+// pixel; the next frame draws it over): a driver builds a program for the target it guesses at its link (Mesa: not
+// multisampled, a color buffer) and again at its first draw into another, up to a second for a big world's; so done
+// while the universe is made (on the web under LOADING), not in play. The state (program, framebuffer, viewport,
+// scissor, blending, depth test) is put back.
+void warm(GLuint prog, GLuint fbo);
 // A texture over the whole viewport, filtered (e.g. a world drawn at a share of the resolution, upscaled)
 void drawTexture(GLuint tex);
 
@@ -87,6 +93,17 @@ struct MsTarget {
 // `depth` (low has a depth texture of msFbo's depth format, attachDepthTexture): the world's depth upscaled too,
 // so what is drawn after it hides behind what stands in front.
 void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth = false);
+// AMD FidelityFX Super Resolution 1 (FSR 1, MIT): a texture at a share of the resolution (w x h) upscaled to the full
+// one (W x H) along its edges (EASU, into an inner target), its texture returned for fsrSharpen; then sharpened by its
+// local contrast (RCAS) wherever the caller draws (a fullscreen pass; with `depth`, that texture's depth written too).
+// REFALL_FSR=0: off (a plain bilinear upscale), for comparisons.
+bool fsrOn();
+GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H);
+void fsrSharpen(GLuint upscaled, GLuint depth = 0);
+// A world's texture (w x h) for a universe's own composite at the full resolution (W x H): FSR 1's upscale and sharpening
+// into a texture of the full resolution (its alpha kept), or the texture itself where it is already whole or FSR is off.
+// The caller's framebuffer, viewport, program, blending, depth test and textures 0, 1 are given back.
+GLuint fsrWorld(GLuint tex, int w, int h, int W, int H);
 
 
 // Reduced resolution under full resolution: draws a low-resolution layer (uColor, filtered) with its depth (uDepth,
@@ -118,7 +135,8 @@ const Settings& get();
 void setGpuName(const std::string& name);
 const std::string& gpuName();
 bool integrated();
-int msaa(int want);       // the samples for a multisampled buffer asked `want` (at most the GPU's own); 0: none
+int msaa(int want, int integrated = 2);       // the samples for a multisampled buffer asked `want` (at most the GPU's own); 0: none
+// (integrated: AUTO's cap on an integrated GPU; a universe of thin geometry (ORBITAL's spokes, cables, trusses) may ask 4)
 bool fxaa();              // the frame smoothed at its end (FXAA) instead
 int shadowSize(int base); // a shadow map's size asked `base`
 bool effectsLow();

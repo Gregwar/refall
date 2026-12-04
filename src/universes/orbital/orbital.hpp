@@ -210,6 +210,7 @@ private:
     GLuint glowVao_ = 0, glowVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0,
            shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0, shadowTex_ = 0;
+    GLuint noise3Tex_ = 0; // the planet's noise lattice (NOISE3_TEX)
     int msSamples_ = 4;
     const int SHADOW_N = gfx::shadowSize(2048); // (OPTIONS > GRAPHICS > SHADOWS)
     wsplit::World split_;

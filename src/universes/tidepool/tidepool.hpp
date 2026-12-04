@@ -82,14 +82,19 @@ private:
     void drawHud(const std::vector<HudRect>& panels);
 
     // ---- GL.
-    GLuint progWorlds_[15] = {}; // per stage (worldProgram())
-    GLuint lat4_ = 0, lat2_ = 0;  // the noise's lattice
-    float buildT_ = 0.f;
-    GLuint worldProgram(int stage, bool check = true);
-    GLuint progComp_ = 0, progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0;
+    GLuint progWorld_[15] = {}, progComp_ = 0, progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0, progPost_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target worldT_, sceneT_;
+    // the next stage, drawn first (its things, its background): read by the world's second pass
+    GLuint nextFbo_ = 0, nextTex_[2] = {0, 0};
+    // the floor's limpets worked out a cell at a time (for the stage we are in and the next), and its program
+    GLuint limpFbo_[2] = {0, 0}, limpTex_[2] = {0, 0};
+    int limpW_[2] = {0, 0}, limpH_[2] = {0, 0};
+    GLuint progLimp_ = 0;
+    GLuint noiseTex_ = 0;
+    void stagePrograms(int stage, bool check = true);
+    bool worldDirect_ = false; // the world drawn straight into the scene (at its size, not split)
+    wsplit::World split_;     // the world's drawing over several frames (worldSplit)    // the value noise's lattice (see NOISE_TABLE)
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};
     float pxPerUnit_ = 20.f;

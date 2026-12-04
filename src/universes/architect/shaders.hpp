@@ -448,6 +448,17 @@ void main() {
 }
 )";
 
+// the solids' depth alone (the world's own, before they are shaded: each pixel then shaded once, by what shows)
+inline const char* DEPTH_FS = R"(#version 330 core
+in vec3 vWorld, vObj, vViewPos, vNrmO;
+flat in vec3 vSize, vCol;
+flat in vec4 vQuat, vE;
+flat in float vSeed, vMat, vParam;
+void main() {
+    if (cutAway(vObj, vSize, vMat)) discard;
+}
+)";
+
 inline const char* PRE_FS = R"(#version 330 core
 in vec3 vWorld, vObj, vViewPos, vNrmO;
 flat in vec3 vSize, vCol;
