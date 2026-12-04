@@ -96,6 +96,31 @@ void drawFullscreen() {
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
+void warm(GLuint prog, GLuint fbo) {
+    if (!prog) return;
+    GLint fb0 = 0, prog0 = 0, vp0[4], sc0[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb0);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &prog0);
+    glGetIntegerv(GL_VIEWPORT, vp0);
+    glGetIntegerv(GL_SCISSOR_BOX, sc0);
+    const GLboolean scissor0 = glIsEnabled(GL_SCISSOR_TEST), blend0 = glIsEnabled(GL_BLEND), depth0 = glIsEnabled(GL_DEPTH_TEST);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, 1, 1);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, 1, 1);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(prog);
+    drawFullscreen();
+    glUseProgram(glIsProgram(prog0) ? prog0 : 0); // (one deleted while in use is gone once we used another)
+    glBindFramebuffer(GL_FRAMEBUFFER, fb0);
+    glViewport(vp0[0], vp0[1], vp0[2], vp0[3]);
+    glScissor(sc0[0], sc0[1], sc0[2], sc0[3]);
+    if (!scissor0) glDisable(GL_SCISSOR_TEST);
+    if (blend0) glEnable(GL_BLEND);
+    if (depth0) glEnable(GL_DEPTH_TEST);
+}
+
 static GLuint stage(GLenum type, const char* src, const char* name, bool check = true) {
     GLuint s = glCreateShader(type);
     shaderSource(s, type, src);

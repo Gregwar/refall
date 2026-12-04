@@ -702,6 +702,9 @@ void App::runPendingUniverse() {
     p.index = -1;
     const double t0 = clock();
     doChangeUniverse(go.index, go.variant, go.why, go.instant);
+    // (and the browser's GPU process done with it, its programs built and drawn once (ugl::warm): it runs the commands
+    // after us, and would stall the first frames in play instead, under LOADING no longer)
+    glFinish();
     const double ms = (clock() - t0) * 1000.0;
     universeMs_[go.index] = ms;
     std::printf("[web] universe made in %.0f ms (the song held %.0f ms)\n", ms, (clock() - go.since) * 1000.0);

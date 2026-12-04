@@ -293,6 +293,16 @@ void TidePoolUniverse::resize(int width, int height) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    // each stage's program drawn once into each of its targets now (the next stage's two, the world's, the scene's when
+    // drawn there straight): built again by the driver for each at its first draw, else in play (frames of up to 0.8 s)
+    // (its textures off the units it reads: no feedback loop with the targets)
+    for (int u = 0; u < 9; u++) {
+        glActiveTexture(GL_TEXTURE0 + u);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    glActiveTexture(GL_TEXTURE0);
+    for (int st = 0; st < STAGES; st++)
+        for (GLuint fbo : {nextFbo_, worldT_.fbo, sceneT_.fbo}) ugl::warm(progWorld_[st], fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 

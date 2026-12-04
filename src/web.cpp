@@ -154,6 +154,10 @@ bool g_scalable = false;       // the current scene's world scalable: its steps 
 double g_world = 1.0;
 int g_level = 0, g_scene = -1000000, g_frames = 0, g_slow = 0;
 int g_lateRun = 0;             // half seconds of late frames in a row
+// a few late frames a second, never 15 % of a half second (a GPU just over the budget, its peaks late): counted over
+// 3 s (frames, the late ones, the GPU's busy time summed over the half seconds' averages)
+int g_longFrames = 0, g_longSlow = 0, g_longN = 0;
+double g_longBusy = 0, g_longT = 0;
 double g_last = 0, g_changed = -1e9, g_calm = 0, g_up = -1e9, g_window = 0;
 // what a frame costs, all told: sampled twice a second while a step up is possible (the frame's time from the browser
 // handing it over to its drawing finished, glFinish waiting for the GPU), the most of the half second's samples (ms)
@@ -190,6 +194,9 @@ void applyLevel(int level, double now) {
     g_changed = now;
     g_frames = g_slow = g_lateRun = 0;
     g_window = now;
+    g_longFrames = g_longSlow = g_longN = 0;
+    g_longBusy = 0;
+    g_longT = now;
     const int nw = worldSteps();
     g_split = level >= nw ? 1 + splits() : 1;
     const int page = std::max(0, level - nw - splits() + 1);
@@ -226,7 +233,11 @@ EM_JS(void, refall_loading, (int on), {
 
 namespace web {
 
-void showLoading(bool on) { refall_loading(on ? 1 : 0); }
+bool g_loading = false; // LOADING shown (a universe made, its first frames): its frames' times not counted
+void showLoading(bool on) {
+    refall_loading(on ? 1 : 0);
+    g_loading = on;
+}
 
 std::string gpuName() {
     char* s = refall_gpu_name();
@@ -297,7 +308,10 @@ void adaptResolution(int scene, bool scalable, bool splittable, int song) {
         return;
     }
     // (a change's own hitch, a hidden or unfocused page and its return aren't counted)
-    if (now - g_changed < 0.6 || dt > 2.0 || refall_pace_unreliable()) {
+    static bool wasLoading = false;
+    if (wasLoading && !g_loading) g_changed = now; // (and not the first ones after it)
+    wasLoading = g_loading;
+    if (now - g_changed < 0.6 || dt > 2.0 || g_loading || refall_pace_unreliable()) {
         g_window = now;
         g_frames = g_slow = 0;
         resetCost();
@@ -307,6 +321,7 @@ void adaptResolution(int scene, bool scalable, bool splittable, int song) {
     if (dt > 0.0205 && !finished) g_slow++; // a frame past 1/60 s (a missed refresh)
     if (now - g_window < 0.5 || g_frames < 3) return; // half a second's frames
     const double late = (double)g_slow / g_frames;
+    const int halfFrames = g_frames, halfSlow = g_slow;
     const double cost = g_cost, busy = g_busyN < 3 ? -1 : std::max(g_busyCpu, g_busyGpu) / g_busyN;
     g_frames = g_slow = 0;
     resetCost();
@@ -319,12 +334,25 @@ void adaptResolution(int scene, bool scalable, bool splittable, int song) {
     // would bring back
     const bool notOurs = g_timer && busy >= 0 && busy < 12.0;
     g_lateRun = late > 0.15 && !notOurs ? g_lateRun + 1 : 0;
+    g_longFrames += halfFrames;
+    g_longSlow += halfSlow;
+    if (busy >= 0) { g_longBusy += busy; g_longN++; }
+    bool longLate = false;
+    if (now - g_longT >= 3.0) {
+        // over 3 s, more than 4 % late (2 or 3 a second, a stutter one sees) while our frames are busy (the GPU past
+        // 11 ms on average: the browser's compositing comes on top, some 13 ms in all leave no margin): a step down
+        const double busyLong = g_longN ? g_longBusy / g_longN : -1;
+        longLate = g_longFrames > 0 && (double)g_longSlow / g_longFrames > 0.04 && (!g_timer || busyLong >= 11.0);
+        g_longFrames = g_longSlow = g_longN = 0;
+        g_longBusy = 0;
+        g_longT = now;
+    }
     if (late > 0.15 && notOurs) {
         g_calm = now;
     } else if (late > 0.15 && late <= 0.5 && g_lateRun < 2 && now - g_up >= 5.0) {
         g_calm = now; // (a short burst, a drop's flash or a compile: a step down only if it lasts a second)
-    } else if (late > 0.15) { // (a song's load, a frame or two, stays under)
-        if (now - g_up < 5.0) { // the step up just tried was too much: the next ones after a longer calm (no back and forth)
+    } else if (late > 0.15 || longLate) { // (a song's load, a frame or two, stays under)
+        if (now - g_up < (longLate ? 8.0 : 5.0)) { // the step up just tried was too much: the next ones after a longer calm (no back and forth)
             sr.wait = std::min(sr.wait * 2.0, 240.0);
             sr.measured = false;
         }

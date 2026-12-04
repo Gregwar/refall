@@ -14,6 +14,12 @@ namespace ugl {
 // A fullscreen triangle: vertex shader with `out vec2 vUv` (0..1), drawn by drawFullscreen().
 extern const char* FULLSCREEN_VS;
 void drawFullscreen();
+// A program drawn once into a framebuffer, over its pixel (0, 0) only (a fullscreen triangle, the scissor on one
+// pixel; the next frame draws it over): a driver builds a program for the target it guesses at its link (Mesa: not
+// multisampled, a color buffer) and again at its first draw into another, up to a second for a big world's; so done
+// while the universe is made (on the web under LOADING), not in play. The state (program, framebuffer, viewport,
+// scissor, blending, depth test) is put back.
+void warm(GLuint prog, GLuint fbo);
 // A texture over the whole viewport, filtered (e.g. a world drawn at a share of the resolution, upscaled)
 void drawTexture(GLuint tex);
 
