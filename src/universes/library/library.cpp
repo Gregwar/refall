@@ -1541,7 +1541,24 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (!f.bare) {
+        // the world resolved (sceneT_, free till the frame's own), for the well's frosted ground
+        glDisable(GL_BLEND);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, low ? upT_.fbo : msFbo_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
+        glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (low) upT_.bind();
+        else {
+            glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
+            glViewport(0, 0, wW_, wH_);
+        }
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glUseProgram(progVeil_);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
+        set1i(progVeil_, "uFrostTex", 0);
+        set1f(progVeil_, "uFrost", 0.007f);
+        set1f(progVeil_, "uAspect", aspect_);
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         // the well's ground: one deep saturated color, against which all seven pieces stand out; the HUD on cards
         set3f(progVeil_, "uVeil", P.veil);
