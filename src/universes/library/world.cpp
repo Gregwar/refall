@@ -85,14 +85,14 @@ void LibraryUniverse::buildRuns() {
         for (const CaseSpec& cs : MEZZ_CASE) shelf(cs, j, 1, F_MEZZ);
     for (int j = 0; j < LOW_SHELVES; j++)
         for (const CaseSpec& cs : LOW_CASE) shelf(cs, j, 0, F_LOW);
-    // (prototype) then the storeys above, storey by storey
+    // then the storeys above, storey by storey
     for (int k = 0; k < UP_TIERS; k++) {
         const CaseSpec up[2] = {{1, 0.06f, 0.97f, WALL_H + k * UP_H, UP_SHELVES}, {-1, 0.06f, 0.97f, WALL_H + k * UP_H, UP_SHELVES}};
         for (int j = 0; j < UP_SHELVES; j++)
             for (const CaseSpec& cs : up) shelf(cs, j, 1, F_UP1 + k);
         if (k == 0) {
             // (once the room has widened: it spans the middle, its ends well out beside the well)
-        // (prototype) the back wall's bookcase, shelf by shelf from the floor up
+        // the back wall's bookcase, shelf by shelf from the floor up
         for (int j = 0; j < ISLAND_SHELVES; j++) {
             Run r;
             r.along = vec3(1.f, 0.f, 0.f);
@@ -132,7 +132,7 @@ void LibraryUniverse::buildWorld() {
     box(vec3(0.f, -0.02f, zc), vec3(10.4f, 0.02f, hz), P.floor, M_FLOOR, P.floorKind);
     box(vec3(0.f, -0.04f - BASE_T * 0.5f, zc), vec3(10.4f, BASE_T * 0.5f, hz), P.cut, M_PLASTER);
 
-    // ---- the walls: thick, cut in section at the top and the front ends; a wainscot and a rail. (prototype) Built
+    // ---- the walls: thick, cut in section at the top and the front ends; a wainscot and a rail. Built
     // at their full height and drawn at the height of the moment (F_RISE: the room's, then rising whole with the
     // storeys); a cornice rides on their top
     feature(F_RISE, 0.f);
@@ -279,7 +279,7 @@ void LibraryUniverse::buildWorld() {
     // ---- the second bookcases at the back of the angled walls
     feature(F_LOW, 0.f);
     for (const CaseSpec& cs : LOW_CASE) bookcase(cs, 5.f + cs.side);
-    // ---- (prototype) the back wall's bookcase: across the whole widened wall, tall (up to the top storey's bookcases), a rolling
+    // ---- the back wall's bookcase: across the whole widened wall, tall (up to the top storey's bookcases), a rolling
     // ladder on a rail
     feature(F_ISLAND, 0.f);
     {
@@ -303,7 +303,7 @@ void LibraryUniverse::buildWorld() {
         }
     }
     noFeature();
-    // ---- (prototype) the storeys above: the walls rising on, cut in section, a gallery floor along each angled wall
+    // ---- the storeys above: the walls rising on, cut in section, a gallery floor along each angled wall
     // with its rail, long bookcases, a globe lamp at each end, a round window; a cornice on the last
     stLevel_ = 1.f;
     for (int k = 0; k < UP_TIERS; k++) {

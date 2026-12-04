@@ -57,7 +57,7 @@ layout(location = 7) in vec4 iE;
 uniform mat4 uVP;
 uniform vec3 uOrigin;
 uniform float uFeat[8];   // the features' growth (0 not there .. 1 grown); [6] the walls' height (a fraction)
-uniform float uSpread;    // (prototype) the room's sides drawn apart (meters each; the central bookcase stays put)
+uniform float uSpread;    // the room's sides drawn apart (meters each; the back wall's bookcase stays put)
 out vec3 vP, vL, vLN, vN;
 flat out vec3 vHalf, vAX, vAY, vAZ;
 flat out vec4 vCol, vMat, vE;
@@ -101,7 +101,7 @@ void main() {
             xy = dot(Z, up); xo = dot(Z, out_); Z += up * (xy * ca - xo * sa - xy) + out_ * (xo * ca + xy * sa - xo);
         }
     }
-    // (prototype) the room widening: its sides slide apart rigidly (a smooth ramp near the middle, so books in flight
+    // the room widening: its sides slide apart rigidly (a smooth ramp near the middle, so books in flight
     // don't jump), what spans the middle (the back wall, the floor) stretched across; the central bookcase and its
     // books (feature 7, level 2) stay put
     if (uSpread > 0.0 && !(iE.x > 6.5 && iE.x < 7.5) && !(iE.z > 1.5 && iE.z < 2.5)) {
