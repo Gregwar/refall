@@ -817,7 +817,8 @@ void main() {
         float a0;
         vec3 n1 = normalize(n + e1 * eps), n2 = normalize(n + e2 * eps);
         vec3 h3 = terrain3(n, n1, n2, foot, a0);   // (its cast shadow in gCast)
-        float h0 = h3.x, h1 = h3.y, h2 = h3.z;
+)"
+R"(        float h0 = h3.x, h1 = h3.y, h2 = h3.z;
         float castS = gCast;
         vec3 P0 = n * (1.0 + h0), P1 = n1 * (1.0 + h1), P2 = n2 * (1.0 + h2);
         vec3 N = normalize(cross(P1 - P0, P2 - P0));

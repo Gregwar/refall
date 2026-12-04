@@ -276,7 +276,8 @@ vec4 limpet(vec2 q, vec2 c, float R, float a0, float px) {
     if (rho > 1.4) return vec4(0.0);
     float pw = px / R * 1.3;
     vec2 ap = vec2(0.12, 0.05);
-    vec2 da = d - ap * (1.0 - rho);
+)"
+R"(    vec2 da = d - ap * (1.0 - rho);
     float ra = length(da), th = atan(da.y, da.x);
     float ribs = 0.5 + 0.5 * cos(th * 17.0 + 0.6 * sin(th * 3.0));
     float rings = 0.5 + 0.5 * sin(ra * 38.0);
@@ -573,7 +574,8 @@ World stageFloor(vec2 q, float px) {
     }
     float caus = caustic(q * 1.6, t * 0.5, px * 1.6);
     W.bg = wantBg ? waterOver(bed * (0.5 + 1.0 * caus), 0.4) : vec3(0.0);
-    // weed: soft blades of sea lettuce lying on the sand
+)"
+R"(    // weed: soft blades of sea lettuce lying on the sand
     vec4 acc = vec4(0.0);
     SCATTER(1.6, 11.0, 0.7)
         vec2 d = rot(hash(id + 4.0) * 6.28 + 0.15 * sin(t * 0.5 + h2.x * 6.0) * uTideAmp) * (q - c);
@@ -1565,7 +1567,8 @@ World stage(int s, vec2 q, float px) {
 #if ONLY_STAGE == 13
     return stageFoam(q, px);
 #endif
-#if ONLY_STAGE == 14
+)"
+R"(#if ONLY_STAGE == 14
     return stageStrings(q, px);
 #endif
 #else

@@ -269,7 +269,8 @@ vec4 drops(vec2 uv, float cov) {
         float inTrail = smoothstep(0.009, 0.004, abs(du)) * step(yh, uv.y) * smoothstep(yh + 0.6, yh, uv.y);
         trail = max(trail, inTrail);
         vec2 dq = vec2(du, uv.y - yh) / vec2(0.012, 0.015);
-        float r2 = dot(dq, dq);
+)"
+R"(        float r2 = dot(dq, dq);
         if (r2 < 1.0 && cov > 0.3) res = vec4(dq * 0.9, 1.0, 0.0);
     }
     if (res.z > 0.5) return res;
