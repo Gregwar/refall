@@ -239,8 +239,11 @@ void ForestUniverse::resize(int width, int height) {
     }
     if (std::fabs(rock_[0] + rock_[1] + rock_[2] - oldRock) > 0.05f) rebuild = true;
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
-    plateT_.create(width_, height_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
-    sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    // the plates and the neon forest at the world's share of the resolution (the web's steps: worldScale), the print
+    // at the full one (the plates upscaled to it by FSR 1)
+    const int ph = worldLines(height_), pw = std::max(1, (int)std::lround((float)ph * width_ / height_));
+    plateT_.create(pw, ph, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    sceneT_.create(pw, ph, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     const int qw = std::max(1, width_ / 4), qh = std::max(1, height_ / 4);
     split_.reset();
     lightT_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -1085,6 +1088,7 @@ void ForestUniverse::hudLine(const HudText& h, text::Line& out) {
 
 void ForestUniverse::render(const Frame& f, GLuint fbo) {
     lattice_.bind();
+    if (worldRescaled()) resize(width_, height_); // (the plates at the world's share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1456,7 +1460,8 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     }
 
     // ---- The plants' light.
-    const float aaW = 2.f * viewH_.y / (float)height_;
+    const float aaW = 2.f * viewH_.y / (float)plateT_.h; // (a pixel of the plates; the print's: aaPrint)
+    const float aaPrint = 2.f * viewH_.y / (float)height_;
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     split_.begin(worldSplit(), f.time);
@@ -1620,11 +1625,13 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     }
 
     // ---- The print.
+    // (the plates at a share of the resolution: upscaled by FSR 1, sharp edges; at the full one, as they are)
+    const GLuint plates = ugl::fsrWorld(split_.tex(plateT_), plateT_.w, plateT_.h, width_, height_);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
     glUseProgram(progFinal_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, split_.tex(plateT_));
+    glBindTexture(GL_TEXTURE_2D, plates);
     set1i(progFinal_, "uPlates", 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, bloomA_.tex);
@@ -1669,7 +1676,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     set4f(progFinal_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
     set1f(progFinal_, "uTime", worldTime_);
     set1f(progFinal_, "uSeed", seedF_);
-    set1f(progFinal_, "uAA", aaW);
+    set1f(progFinal_, "uAA", aaPrint);
     set1f(progFinal_, "uGS", groundSeed_);
     set3f(progFinal_, "uRock", vec3(rock_[0], rock_[1], rock_[2]));
     set4f(progFinal_, "uPool", pool_[0], pool_[1], pool_[2], 0.f);

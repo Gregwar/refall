@@ -20,6 +20,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool splittableWorld() const override { return true; }
+    bool scalableWorld() const override { return true; } // (its plates at a share of the resolution, FSR 1 to the print)
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
