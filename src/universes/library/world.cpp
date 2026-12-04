@@ -279,7 +279,7 @@ void LibraryUniverse::buildWorld() {
     // ---- the second bookcases at the back of the angled walls
     feature(F_LOW, 0.f);
     for (const CaseSpec& cs : LOW_CASE) bookcase(cs, 5.f + cs.side);
-    // ---- (prototype) the back wall's bookcase: across the whole widened wall, tall (eleven shelves), a rolling
+    // ---- (prototype) the back wall's bookcase: across the whole widened wall, tall (up to the top storey's bookcases), a rolling
     // ladder on a rail
     feature(F_ISLAND, 0.f);
     {

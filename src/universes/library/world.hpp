@@ -38,8 +38,8 @@ enum Feature { F_LADDER = 0, F_PILES = 1, F_LOW = 2, F_MEZZ = 3, F_UP1 = 4, F_UP
 // back wall and the floor stretched across; then a big bookcase fills the back wall, across its widened width, tall (built
 // at that width: it stays put)
 constexpr float SPREAD = 3.f;
-constexpr float ISLAND_X = BACK_HALF + SPREAD - 0.25f;  // the back wall's bookcase: its half width
-constexpr int ISLAND_SHELVES = 11;
+constexpr float ISLAND_X = 4.2f;                    // the back wall's bookcase: its half width
+constexpr int ISLAND_SHELVES = 14;  // (its top level with the top storey's bookcases)
 constexpr float WALL_FULL = 6.6f + 2 * UP_H;          // the walls' height once the library has risen
 
 // A point on an angled wall's inner face at height 0: side +1 right, -1 left; t 0 at the back corner .. 1 at its
