@@ -56,7 +56,7 @@ private:
     void buildWaves();
     void drawTiles(const std::vector<Tile>& v);
     void bloomAndPost(const Frame& f, GLuint fbo, float world);
-    void spawnWave();
+    void spawnWave(float scale = 1.f);
     void setBoxes(GLuint prog) const;
     void drawWorld();
     void drawSprites(const std::vector<Sprite>& v);
@@ -130,10 +130,13 @@ private:
     float quadT_ = 99.f;
     // the drop's waves of bubbles: on each of its bars a front of air bubbles sweeps across the sea behind the board,
     // rising as it goes (from one side, then the other)
-    struct WaveBubble { float x, y, vx, vy, r, seed, t, sway; int hue; };
+    // (each wave its own shape, deforming as it travels: ripples running along its front and growing, a bend
+    // deepening or flattening, its speed varying with the height so the front twists)
+    struct WaveShape { float dir, x0, speed, a1, k1, w1, p1, a2, k2, w2, p2, grow, bend, bendW, yc, shear, shearK, shearP; };
+    struct WaveBubble { WaveShape w; float lag, y, vy, r, seed, t, sway; int hue; float x; };
     std::vector<WaveBubble> waves_;
     long long waveBar_ = -1;
-    float waveDir_ = 1.f;
+    float waveDir_ = 1.f, waveEcho_ = -1.f; // (waveEcho_: a smaller wave following the last one, in seconds)
 
     // ---- Game state seen by the universe.
     bool slowOn_ = false;

@@ -382,29 +382,43 @@ void AbyssUniverse::spawnJelly(bool anywhere) {
     jellies_.push_back(j);
 }
 
-// A wave of bubbles: a ragged front of them entering from one side, crossing the whole sea, rising and swaying.
-void AbyssUniverse::spawnWave() {
-    const float dir = waveDir_;
-    waveDir_ = -waveDir_;
+// A wave of bubbles: a ragged front of them entering from one side, crossing the whole sea, rising and swaying; its
+// shape its own and changing as it goes (scale: a smaller, sparser one).
+void AbyssUniverse::spawnWave(float scale) {
+    const float dir = rng_.chance(0.75f) ? waveDir_ : -waveDir_; // (mostly from one side then the other)
+    waveDir_ = -dir;
     const float bot = viewC_.y - viewH_.y, top = viewC_.y + viewH_.y;
-    const float phase = rng_.range(0.f, 6.28f), tilt = rng_.range(-0.25f, 0.25f);
-    const int n = 130;
+    WaveShape w;
+    w.dir = dir;
+    w.x0 = -dir * (viewH_.x + 1.5f);
+    w.speed = rng_.range(9.f, 16.f);
+    w.a1 = rng_.range(0.6f, 2.f); w.k1 = rng_.range(0.15f, 0.45f); w.w1 = rng_.range(0.8f, 2.2f) * (rng_.chance(0.5f) ? 1.f : -1.f); w.p1 = rng_.range(0.f, 6.28f);
+    w.a2 = rng_.range(0.2f, 0.9f); w.k2 = rng_.range(0.5f, 1.1f); w.w2 = rng_.range(1.5f, 3.5f) * (rng_.chance(0.5f) ? 1.f : -1.f); w.p2 = rng_.range(0.f, 6.28f);
+    w.grow = rng_.range(0.15f, 0.6f);                     // the ripples' growth per second
+    w.bend = rng_.range(-0.05f, 0.05f);                   // a bulge (or a hollow) across the height...
+    w.bendW = rng_.range(-0.04f, 0.04f);                  // ...deepening or turning over as it goes
+    w.yc = rng_.range(bot * 0.6f, top * 0.6f);
+    w.shear = rng_.range(0.1f, 0.35f);                    // the speed's change with the height (a share of it)
+    w.shearK = rng_.range(0.1f, 0.3f); w.shearP = rng_.range(0.f, 6.28f);
+    // its bubbles: denser in places, sparse in others; some waves small and fine, some big
+    const int n = (int)(rng_.range(90.f, 170.f) * scale);
+    const float sizeK = rng_.range(0.7f, 1.3f) * (0.6f + 0.4f * scale);
+    const float clump = rng_.range(0.f, 6.28f), clumpK = rng_.range(0.2f, 0.5f);
     for (int i = 0; i < n; i++) {
         WaveBubble b;
+        b.w = w;
         b.y = rng_.range(bot - 1.f, top - 2.f);
-        // the front: a long swell across the height, ragged, a trail of stragglers behind it
-        const float lag = 1.4f * std::sin(b.y * 0.28f + phase) + tilt * (b.y - viewC_.y) + rng_.range(0.f, 0.8f) +
-                          (rng_.chance(0.2f) ? rng_.range(0.5f, 3.f) : 0.f);
-        b.x = -dir * (viewH_.x + 1.5f + lag);
-        b.vx = dir * rng_.range(14.f, 16.f);
+        if (rng_.uniform() > 0.5f + 0.5f * std::sin(b.y * clumpK + clump)) b.y = rng_.range(bot - 1.f, top - 2.f); // (clumps)
+        b.lag = rng_.range(0.f, 0.9f) + (rng_.chance(0.2f) ? rng_.range(0.5f, 3.5f) : 0.f);
         b.vy = rng_.range(0.8f, 2.4f);
         const float big = rng_.uniform();
-        b.r = big > 0.9f ? rng_.range(0.26f, 0.42f) : big > 0.55f ? rng_.range(0.14f, 0.24f) : rng_.range(0.06f, 0.13f);
+        b.r = (big > 0.9f ? rng_.range(0.26f, 0.42f) : big > 0.55f ? rng_.range(0.14f, 0.24f) : rng_.range(0.06f, 0.13f)) * sizeK;
         b.vy += b.r * 3.f; // (the big ones rise faster)
         b.seed = rng_.range(0.f, 100.f);
         b.t = 0.f;
         b.sway = rng_.range(0.6f, 1.6f);
         b.hue = rng_.chance(0.5f) ? 0 : 1;
+        b.x = w.x0 - dir * b.lag;
         waves_.push_back(b);
     }
 }
@@ -612,19 +626,34 @@ void AbyssUniverse::simulate(const Game& game, const MusicState& music, float dt
     if (inDrop_ && music.hasSong && !bare_) {
         const long long bar = (long long)std::floor(music.beat / 4.0);
         if (waveBar_ == -2) waveBar_ = bar;
-        else if (bar != waveBar_) { waveBar_ = bar; spawnWave(); }
-    } else waveBar_ = -1;
+        else if (bar != waveBar_) {
+            // irregular: a bar now and then without one, now and then a smaller one close behind
+            waveBar_ = bar;
+            if (rng_.chance(0.8f)) {
+                spawnWave(rng_.chance(0.25f) ? 0.55f : 1.f);
+                if (rng_.chance(0.35f)) waveEcho_ = rng_.range(0.35f, 1.1f);
+            }
+        }
+        if (waveEcho_ > 0.f && (waveEcho_ -= wdt) <= 0.f) spawnWave(rng_.range(0.35f, 0.7f));
+    } else { waveBar_ = -1; waveEcho_ = -1.f; }
     {
         const float top = viewC_.y + viewH_.y;
         for (WaveBubble& b : waves_) {
             b.t += wdt;
-            const float drag = std::exp(-wdt * 0.1f); // (the front slows a little as it crosses)
-            b.vx *= drag;
-            b.x += b.vx * wdt + 0.6f * b.sway * std::cos(b.t * 3.f * b.sway + b.seed) * wdt;
             b.y += b.vy * wdt;
+            // where the front is at this height now: its travel (faster or slower with the height, the band of speed
+            // drifting), its ripples running along it and growing, its bend changing
+            const WaveShape& w = b.w;
+            const float t = b.t, y = b.y;
+            const float sp = w.speed * (1.f + w.shear * std::sin(y * w.shearK + w.shearP + 0.4f * t));
+            const float amp = 1.f + w.grow * t;
+            const float ripple = amp * (w.a1 * std::sin(y * w.k1 + w.w1 * t + w.p1) + w.a2 * std::sin(y * w.k2 + w.w2 * t + w.p2));
+            const float bend = (w.bend + w.bendW * t) * (y - w.yc) * (y - w.yc);
+            const float front = w.x0 + w.dir * (sp * t * (1.f - 0.03f * t) + ripple + bend);
+            b.x = front - w.dir * b.lag + 0.35f * b.sway * std::sin(b.t * 3.f * b.sway + b.seed);
         }
         waves_.erase(std::remove_if(waves_.begin(), waves_.end(), [&](const WaveBubble& b) {
-            return std::fabs(b.x) > viewH_.x + 9.f || b.y - b.r > top + 0.5f || b.t > 8.f;
+            return (b.x - b.w.x0) * b.w.dir > 2.f * viewH_.x + 12.f || b.y - b.r > top + 0.5f || b.t > 9.f;
         }), waves_.end());
     }
 
