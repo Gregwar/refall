@@ -334,6 +334,21 @@ vec2 Renderer::project(const vec3& p) const {
 // Frame
 // =====================================================================================================
 
+void Renderer::warm(const Game& game, const MusicState& music, double time) {
+    std::vector<HudText> none;
+    Frame f{game, music, time, 0.f, false, dim_, 1.f, none, panels_};
+    for (Universe* u : {cur_.u.get(), next_.u.get()}) {
+        if (!u) continue;
+        texA_.bind();
+        u->render(f, texA_.fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, w_, h_);
+        u->render(f, 0);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, w_, h_);
+}
+
 void Renderer::render(const Game& game, const MusicState& music, double time, float dt, bool paused,
                       const std::vector<HudText>& hud, float fade) {
     if (!cur_.u) return;

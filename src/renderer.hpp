@@ -104,6 +104,10 @@ public:
 
     void render(const Game& game, const MusicState& music, double time, float dt, bool paused,
                 const std::vector<HudText>& hud, float fade);
+    // The universe(s) just made drawn once, as in play (into the window) and as in a break or a change (into the
+    // host's textures), nothing of it kept (the next frame draws over it): the drivers build their programs again for
+    // each target at its first draw, up to a second for a big world's, so while it loads (on the web under LOADING)
+    void warm(const Game& game, const MusicState& music, double time);
     // Board space -> window pixels, through the universe shown (blended during a change).
     vec2 project(const vec3& p) const;
     bool screenshot(const std::string& path);
