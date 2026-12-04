@@ -40,8 +40,11 @@ enum Feature { F_LADDER = 0, F_PILES = 1, F_LOW = 2, F_MEZZ = 3, F_UP1 = 4, F_UP
 // at that width: it stays put)
 constexpr float SPREAD = 3.f;
 constexpr float ISLAND_X = 4.2f;                    // the back wall's bookcase: its half width
-constexpr int ISLAND_SHELVES = 14;  // (its top level with the top storey's bookcases)
 constexpr float WALL_FULL = 6.6f + 2 * UP_H;          // the walls' height once the library has risen
+// the back wall's bookcase in sections level with the angled walls' (the room's, the mezzanine's, the storeys'), a
+// gallery in front of each section above the first
+struct BackSection { float y0; int shelves; };
+constexpr BackSection BACK_SECTIONS[4] = {{0.f, MAIN_SHELVES}, {MEZZ_Y, MEZZ_SHELVES}, {WALL_H, UP_SHELVES}, {WALL_H + UP_H, UP_SHELVES}};
 
 // A point on an angled wall's inner face at height 0: side +1 right, -1 left; t 0 at the back corner .. 1 at its
 // front end. `along` runs from the back corner toward us, `out` points into the room.

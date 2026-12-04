@@ -93,11 +93,12 @@ void LibraryUniverse::buildRuns() {
         if (k == 0) {
             // (once the room has widened: it spans the middle, its ends well out beside the well)
         // the back wall's bookcase, shelf by shelf from the floor up
-        for (int j = 0; j < ISLAND_SHELVES; j++) {
+        for (const BackSection& bs : BACK_SECTIONS)
+        for (int j = 0; j < bs.shelves; j++) {
             Run r;
             r.along = vec3(1.f, 0.f, 0.f);
             r.out = vec3(0.f, 0.f, 1.f);
-            r.start = vec3(-ISLAND_X + SIDE_T, SHELF_Y0 + j * SHELF_PITCH, BACK_Z + CASE_D);   // (its shelves' front edge)
+            r.start = vec3(-ISLAND_X + SIDE_T, bs.y0 + SHELF_Y0 + j * SHELF_PITCH, BACK_Z + CASE_D);   // (its shelves' front edge)
             r.len = 2.f * (ISLAND_X - SIDE_T);
             r.kind = 0;
             r.level = 2;
@@ -279,28 +280,50 @@ void LibraryUniverse::buildWorld() {
     // ---- the second bookcases at the back of the angled walls
     feature(F_LOW, 0.f);
     for (const CaseSpec& cs : LOW_CASE) bookcase(cs, 5.f + cs.side);
-    // ---- the back wall's bookcase: across the whole widened wall, tall (up to the top storey's bookcases), a rolling
-    // ladder on a rail
+    // ---- the back wall's bookcase: across the widened wall, in sections level with the angled walls' (the room's,
+    // the mezzanine's, the storeys'), each its own case under its own top; a gallery with its rail and lamps in front
+    // of each section above the first, posts under the lowest; a ladder up to it
     feature(F_ISLAND, 0.f);
     {
-        const float H = SHELF_Y0 + ISLAND_SHELVES * SHELF_PITCH + 0.1f, z0 = BACK_Z, zm = BACK_Z + CASE_D * 0.5f;
-        box(vec3(0.f, H * 0.5f, z0 + 0.03f), vec3(ISLAND_X, H * 0.5f, 0.03f), P.bay, M_CASE, SHELF_PITCH, SHELF_Y0);
-        for (float x : {-ISLAND_X, ISLAND_X})
-            box(vec3(x, H * 0.5f, zm), vec3(SIDE_T * 0.5f, H * 0.5f, CASE_D * 0.5f), P.oak, M_WOOD);
-        box(vec3(0.f, SHELF_Y0 * 0.5f, zm), vec3(ISLAND_X, SHELF_Y0 * 0.5f, CASE_D * 0.5f), P.oak * 0.85f, M_WOOD);
-        for (int j = 1; j < ISLAND_SHELVES; j++)
-            box(vec3(0.f, SHELF_Y0 + j * SHELF_PITCH - BOARD * 0.5f, zm), vec3(ISLAND_X, BOARD * 0.5f, CASE_D * 0.5f - 0.01f), P.oak, M_WOOD);
-        box(vec3(0.f, H + 0.05f, zm + 0.05f), vec3(ISLAND_X + 0.15f, 0.12f, CASE_D * 0.5f + 0.1f), P.oak, M_WOOD);
-        // the ladder's rail, the ladder leaning on it
-        box(vec3(0.f, H - 0.9f, z0 + CASE_D + 0.06f), vec3(ISLAND_X, 0.03f, 0.03f), P.steel, M_STEEL);
-        const float lx = ISLAND_X * 0.55f, lz = z0 + CASE_D + 0.1f;
-        for (int e = -1; e <= 1; e += 2)
-            obox(vec3(lx + e * 0.25f, (H - 0.9f) * 0.5f, lz + 0.45f), vec3(1.f, 0.f, 0.f), normalize(vec3(0.f, H - 0.9f, -0.9f)),
-                 normalize(vec3(0.f, 0.9f, H - 0.9f)), vec3(0.03f, std::sqrt((H - 0.9f) * (H - 0.9f) + 0.81f) * 0.5f, 0.03f), P.oak, M_WOOD);
-        for (float y = 0.35f; y < H - 1.f; y += 0.4f) {
-            const float u = y / (H - 0.9f);
-            box(vec3(lx, y, lz + 0.9f * (1.f - u)), vec3(0.25f, 0.02f, 0.03f), P.oak, M_WOOD);
+        const float z0 = BACK_Z, zm = BACK_Z + CASE_D * 0.5f;
+        const vec3 X(1.f, 0.f, 0.f);
+        for (const BackSection& bs : BACK_SECTIONS) {
+            const float H = SHELF_Y0 + bs.shelves * SHELF_PITCH + 0.1f, y = bs.y0;
+            box(vec3(0.f, y + H * 0.5f, z0 + 0.03f), vec3(ISLAND_X, H * 0.5f, 0.03f), P.bay, M_CASE, SHELF_PITCH, SHELF_Y0);
+            for (float x : {-ISLAND_X, ISLAND_X})
+                box(vec3(x, y + H * 0.5f, zm), vec3(SIDE_T * 0.5f, H * 0.5f, CASE_D * 0.5f), P.oak, M_WOOD);
+            box(vec3(0.f, y + SHELF_Y0 * 0.5f, zm), vec3(ISLAND_X, SHELF_Y0 * 0.5f, CASE_D * 0.5f), P.oak * 0.85f, M_WOOD);
+            for (int j = 1; j < bs.shelves; j++)
+                box(vec3(0.f, y + SHELF_Y0 + j * SHELF_PITCH - BOARD * 0.5f, zm), vec3(ISLAND_X, BOARD * 0.5f, CASE_D * 0.5f - 0.01f), P.oak, M_WOOD);
+            box(vec3(0.f, y + H - 0.04f, zm + 0.03f), vec3(ISLAND_X + 0.07f, 0.07f, CASE_D * 0.5f + 0.05f), P.oak, M_WOOD);
+            if (y <= 0.f) continue;
+            // the gallery: its floor, a fascia under it, posts and a rail along its front, a globe lamp at each end
+            const float gw = ISLAND_X + 0.4f;
+            box(vec3(0.f, y - 0.16f, z0 + MEZZ_D * 0.5f), vec3(gw, 0.16f, MEZZ_D * 0.5f), P.oak, M_WOOD);
+            box(vec3(0.f, y - 0.33f, z0 + MEZZ_D * 0.5f), vec3(gw - 0.05f, 0.03f, MEZZ_D * 0.5f - 0.05f), P.oak * 0.8f, M_WOOD);
+            const float ze = z0 + MEZZ_D - 0.08f;
+            for (float u = -gw; u <= gw + 0.01f; u += gw / 5.f) box(vec3(u, y + 0.3f, ze), vec3(0.05f, 0.3f, 0.05f), P.oak, M_WOOD);
+            box(vec3(0.f, y + 0.62f, ze), vec3(gw, 0.05f, 0.07f), P.oak, M_WOOD);
+            box(vec3(0.f, y + 0.3f, ze), vec3(gw, 0.025f, 0.03f), P.oak * 0.9f, M_WOOD);
+            for (int e = -1; e <= 1; e += 2) {
+                const vec3 lp(e * (gw - 0.25f), y, z0 + MEZZ_D - 0.3f);
+                cyl(lp + UP * 0.55f, 0.035f, 0.55f, P.steel, M_STEEL);
+                sphere(lp + UP * 1.22f, 0.17f, P.led, 1.6f);
+                lamp(lp + UP * 1.1f, P.led, 0.18f, 0.6f, 4.f, 0);
+                lamps_.back().fixed = true;
+            }
+            if (y < WALL_H)
+                for (int e = -1; e <= 1; e += 2)
+                    cyl(vec3(e * (gw - 0.3f), (y - 0.3f) * 0.5f, z0 + MEZZ_D - 0.2f), 0.12f, (y - 0.3f) * 0.5f, P.oak, M_WOOD);
         }
+        // a ladder up to the lowest gallery, leaning on its rail
+        const float LH = MEZZ_Y + 0.6f, lx = ISLAND_X * 0.55f, lz = z0 + MEZZ_D + 0.05f, run = 0.8f;
+        const float L = std::sqrt(LH * LH + run * run);
+        for (int e = -1; e <= 1; e += 2)
+            obox(vec3(lx + e * 0.25f, LH * 0.5f, lz + run * 0.5f), X, normalize(vec3(0.f, LH, -run)), normalize(vec3(0.f, run, LH)),
+                 vec3(0.03f, L * 0.5f, 0.03f), P.oak, M_WOOD);
+        for (float y = 0.35f; y < LH - 0.1f; y += 0.4f)
+            box(vec3(lx, y, lz + run * (1.f - y / LH)), vec3(0.25f, 0.02f, 0.03f), P.oak, M_WOOD);
     }
     noFeature();
     // ---- the storeys above: the walls rising on, cut in section, a gallery floor along each angled wall
