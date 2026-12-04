@@ -132,7 +132,7 @@ constexpr float FX_T = 0.27f;        // a cleared row dissolves in this long (th
 // launched from three of the row's cells (1, 5, 8). The pace follows the song's length (sceneLines()): a line brings
 // BOOKS_LINE x 50 / sceneLines() books on average (1.5 in a 100-line scene, 7.5 in a 20-line one; a fraction carried
 // to the next line), each from its own cell of the row, so every book still comes from a cleared line.
-constexpr int BOOKS_LINE = 10;   // (prototype: a bigger library, filled over the same song)   // (prototype: a library twice as tall, filled over the same song)
+constexpr int BOOKS_LINE = 17;   // (prototype: a bigger library, filled over the same song)   // (prototype: a library twice as tall, filled over the same song)
 // The k cells of a row that send its books, spread along it (k = 3: cells 1, 5 and 8).
 bool bookCell(int x, int k) {
     for (int j = 0; j < k; j++)
@@ -1131,7 +1131,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         const float rise = 0.5f * (featUnlocked_[4] ? 1.f : 0.f) + 0.5f * (featUnlocked_[5] ? 1.f : 0.f);
         wallRise_ = approach(wallRise_, rise, 0.9f, dt);
         featGrow_[6] = (lib_world::WALL_H + wallRise_ * (lib_world::WALL_FULL - lib_world::WALL_H)) / lib_world::WALL_FULL;
-        spread_ = smoothstepf(0.f, 1.f, wallRise_) * lib_world::SPREAD;
+        spread_ = smoothstepf(0.f, 1.f, std::min(1.f, wallRise_ * 2.f)) * lib_world::SPREAD;   // (wide from the first storey)
     }
     levelOn_[0] = 1.f;
     levelOn_[1] = smoothstepf(0.5f, 1.f, featGrow_[F_MEZZ]);
