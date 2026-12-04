@@ -324,6 +324,7 @@ void AbyssUniverse::setLevel(int level, float energy, float seconds, float impac
 // The drop's first downbeat: the bioluminescence surges through the water, then settles to the peak's bloom.
 void AbyssUniverse::drop(float strength) {
     if (level_ >= 2) inDrop_ = true;
+    if (inDrop_) { spawnWave(); waveBar_ = -2; } // (the drop's first wave at once; the next on the next bar)
     surge_ = std::max(surge_, saturate(0.6f + 0.4f * strength));
     bloom_ = std::max(bloom_, 0.8f * strength);
     flash_ = std::max(flash_, 0.6f * strength);
@@ -379,6 +380,33 @@ void AbyssUniverse::spawnJelly(bool anywhere) {
     j.hue = rng_.chance(0.6f) ? -1 : (int)(rng_.uniform() * 7.f) % 7;
     j.seed = rng_.range(0.f, 100.f);
     jellies_.push_back(j);
+}
+
+// A wave of bubbles: a ragged front of them entering from one side, crossing the whole sea, rising and swaying.
+void AbyssUniverse::spawnWave() {
+    const float dir = waveDir_;
+    waveDir_ = -waveDir_;
+    const float bot = viewC_.y - viewH_.y, top = viewC_.y + viewH_.y;
+    const float phase = rng_.range(0.f, 6.28f), tilt = rng_.range(-0.25f, 0.25f);
+    const int n = 130;
+    for (int i = 0; i < n; i++) {
+        WaveBubble b;
+        b.y = rng_.range(bot - 1.f, top - 2.f);
+        // the front: a long swell across the height, ragged, a trail of stragglers behind it
+        const float lag = 1.4f * std::sin(b.y * 0.28f + phase) + tilt * (b.y - viewC_.y) + rng_.range(0.f, 0.8f) +
+                          (rng_.chance(0.2f) ? rng_.range(0.5f, 3.f) : 0.f);
+        b.x = -dir * (viewH_.x + 1.5f + lag);
+        b.vx = dir * rng_.range(14.f, 16.f);
+        b.vy = rng_.range(0.8f, 2.4f);
+        const float big = rng_.uniform();
+        b.r = big > 0.9f ? rng_.range(0.26f, 0.42f) : big > 0.55f ? rng_.range(0.14f, 0.24f) : rng_.range(0.06f, 0.13f);
+        b.vy += b.r * 3.f; // (the big ones rise faster)
+        b.seed = rng_.range(0.f, 100.f);
+        b.t = 0.f;
+        b.sway = rng_.range(0.6f, 1.6f);
+        b.hue = rng_.chance(0.5f) ? 0 : 1;
+        waves_.push_back(b);
+    }
 }
 
 void AbyssUniverse::spawnSchool() {
@@ -580,6 +608,25 @@ void AbyssUniverse::simulate(const Game& game, const MusicState& music, float dt
     ease(bloomS_, bloom_);
     ease(surgeS_, surge_);
     quadT_ += dt;
+    // The drop's waves of bubbles: one on each of its bars
+    if (inDrop_ && music.hasSong && !bare_) {
+        const long long bar = (long long)std::floor(music.beat / 4.0);
+        if (waveBar_ == -2) waveBar_ = bar;
+        else if (bar != waveBar_) { waveBar_ = bar; spawnWave(); }
+    } else waveBar_ = -1;
+    {
+        const float top = viewC_.y + viewH_.y;
+        for (WaveBubble& b : waves_) {
+            b.t += wdt;
+            const float drag = std::exp(-wdt * 0.1f); // (the front slows a little as it crosses)
+            b.vx *= drag;
+            b.x += b.vx * wdt + 0.6f * b.sway * std::cos(b.t * 3.f * b.sway + b.seed) * wdt;
+            b.y += b.vy * wdt;
+        }
+        waves_.erase(std::remove_if(waves_.begin(), waves_.end(), [&](const WaveBubble& b) {
+            return std::fabs(b.x) > viewH_.x + 9.f || b.y - b.r > top + 0.5f || b.t > 8.f;
+        }), waves_.end());
+    }
 
     // Marine snow sinks slowly, wandering.
     const float bot = viewC_.y - viewH_.y, top = viewC_.y + viewH_.y;
@@ -746,6 +793,23 @@ void AbyssUniverse::simulate(const Game& game, const MusicState& music, float dt
 // =====================================================================================================
 // Geometry builders
 // =====================================================================================================
+
+// The drop's waves of bubbles (into tiles_, then kept apart: drawn behind the board), faint behind the well.
+void AbyssUniverse::buildWaves() {
+    const float world = 1.f - saturate(bridge_.amount);
+    for (const WaveBubble& b : waves_) {
+        const float form = smoothstepf(0.f, 0.15f, b.t);
+        // behind the well and its columns only a hint of them
+        auto outOf = [&](float x0, float y0, float x1, float y1) { return std::max(std::max(x0 - b.x, b.x - x1), std::max(y0 - b.y, b.y - y1)); };
+        const float behind = lerpf(0.05f, 1.f, smoothstepf(-0.2f, 0.6f, outOf(-WELL_X, WELL_BOT, WELL_X, WELL_TOP))) *
+                             lerpf(0.25f, 1.f, smoothstepf(-0.8f, 0.4f, outOf(layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]))) *
+                             lerpf(0.25f, 1.f, smoothstepf(-0.8f, 0.4f, outOf(layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3])));
+        const vec3 c = lerp(b.hue ? pal_.glow2 : pal_.glow, vec3(1.f), 0.25f) * (1.f + 0.6f * beatGlow_);
+        const float a = form * behind * world * (1.f - over_) * (1.f - phaseOut_);
+        if (a < 0.01f) continue;
+        tile(b.x, b.y, b.r + 0.06f, b.r + 0.06f, c, a * lerpf(0.9f, 0.6f, smoothstepf(0.1f, 0.35f, b.r)), 5, b.t, 0, 0, b.r, b.seed);
+    }
+}
 
 void AbyssUniverse::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age, int type,
                          int mask, float scale, float light, float e2, float e3) {
@@ -1277,6 +1341,9 @@ void AbyssUniverse::render(const Frame& f, GLuint fbo) {
     fx_.clear();
     buildLife(music);
     buildWhale();
+    buildWaves();
+    backTiles_.swap(tiles_);
+    tiles_.clear();
     if (!bare_) buildBoard(game);
     buildFx();
 
@@ -1313,7 +1380,18 @@ void AbyssUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     drawSprites(back_);
-    if (!tiles_.empty()) {
+    drawTiles(backTiles_);
+    drawTiles(tiles_);
+    drawSprites(fx_);
+    drawSprites(front_);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    drawPanels(f.panels);
+    glDisable(GL_BLEND);
+    bloomAndPost(f, fbo, world);
+}
+
+void AbyssUniverse::drawTiles(const std::vector<Tile>& tiles) {
+    if (!tiles.empty()) {
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glUseProgram(progTile_);
         setMat(progTile_, "uVP", vp_);
@@ -1328,15 +1406,12 @@ void AbyssUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progTile_, "uWave", smoothstepf(0.f, 0.15f, quadT_) * (1.f - smoothstepf(0.3f, 2.f, quadT_)));
         glBindVertexArray(tileVao_);
         glBindBuffer(GL_ARRAY_BUFFER, tileVbo_);
-        glBufferData(GL_ARRAY_BUFFER, tiles_.size() * sizeof(Tile), tiles_.data(), GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)tiles_.size());
+        glBufferData(GL_ARRAY_BUFFER, tiles.size() * sizeof(Tile), tiles.data(), GL_STREAM_DRAW);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)tiles.size());
     }
-    drawSprites(fx_);
-    drawSprites(front_);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    drawPanels(f.panels);
-    glDisable(GL_BLEND);
+}
 
+void AbyssUniverse::bloomAndPost(const Frame& f, GLuint fbo, float world) {
     // ---- Bloom: the living lights, blurred down and back up.
     glUseProgram(progDown_);
     set1i(progDown_, "uTex", 0);
