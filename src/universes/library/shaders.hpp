@@ -73,9 +73,11 @@ void main() {
         C.y = iE.y + (C.y - iE.y) * k;
     } else if (iE.x > 6.5 && iE.x < 7.5) {
         // the back wall's bookcase: rising in height only, no overshoot, below the walls rising with it
-        float k = smoothstep(0.0, 1.0, uFeat[7]);
+        // (not there yet: collapsed whole, as a flat box's shading would be NaN, spread into black blocks by the blur)
+        float k = max(smoothstep(0.0, 1.0, uFeat[7]), 0.001);
         Y *= k;
         C.y = iE.y + (C.y - iE.y) * k;
+        if (uFeat[7] <= 0.0) { X *= 0.0; Y *= 0.0; Z *= 0.0; }
     } else if (iE.x > -0.5 && iE.x < 6.5) {
         // a part of a feature: grown in from its floor (a little overshoot)
         float g = uFeat[int(iE.x + 0.5)];
