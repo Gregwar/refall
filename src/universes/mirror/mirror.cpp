@@ -776,7 +776,12 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
         auto vivid = [](vec3 c) {
             const float l = (c.x + c.y + c.z) / 3.f;
             c = vec3(std::max(0.f, l + (c.x - l) * 1.6f), std::max(0.f, l + (c.y - l) * 1.6f), std::max(0.f, l + (c.z - l) * 1.6f));
-            return c * (1.f / std::max(0.05f, std::max({c.x, c.y, c.z})));
+            c = c * (1.f / std::max(0.05f, std::max({c.x, c.y, c.z})));
+            // (never a dark glass: a deep blue or red lifted toward white until it reads as light as the others)
+            const float lum = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
+            const float floorL = 0.42f;
+            if (lum < floorL) c = lerp(c, vec3(1.f), (floorL - lum) / (1.f - lum));
+            return c;
         };
         // each drop its own pair, drawn when it comes in (a warm and a cool one; the night's own pair among them)
         if (bichK_ <= 0.001f && (music.inDrop || dropK_ > 0.05f) && !bichDrawn_) {
@@ -785,8 +790,8 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
             bichPick_[1] = rng_.irange(0, 5);
         }
         if (bichK_ <= 0.001f && !music.inDrop && dropK_ <= 0.05f) bichDrawn_ = false;
-        static const unsigned WARM[5] = {0xff7a1a, 0xff3d8b, 0xff2e3a, 0xffc21a, 0xe23cff};   // orange, pink, red, gold, magenta
-        static const unsigned COOL[5] = {0x19d8ff, 0x2f5bff, 0x14e0b0, 0x7a4dff, 0x5effc8};   // cyan, blue, teal, violet, mint
+        static const unsigned WARM[5] = {0xff8a2a, 0xff5c9e, 0xff5a52, 0xffc83a, 0xec62ff};   // orange, pink, coral red, gold, magenta
+        static const unsigned COOL[5] = {0x3ce0ff, 0x5a8cff, 0x2ee8c0, 0x9a78ff, 0x6effd0};   // cyan, azure, teal, violet, mint
         const vec3 two[2] = {bichPick_[0] == 5 ? vivid(warm) : vivid(lin(WARM[bichPick_[0]])),
                              bichPick_[1] == 5 ? vivid(cool) : vivid(lin(COOL[bichPick_[1]]))};
         const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0 + 1e-4);   // (a bar)
