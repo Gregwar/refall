@@ -1105,7 +1105,7 @@ vec3 heroGalaxy(vec2 q, float px) {
     return col;
 }
 
-// ---- a star: the sun, its planets' orbits (the one we dive into crossing the focus)
+// ---- a star: the sun, its planets (the one we dive into on the orbit crossing the focus)
 const vec2 SUN = vec2(0.26, 0.56);
 vec4 starSystem(vec2 q, float px) {
     vec2 d = q - SUN;
@@ -1124,12 +1124,9 @@ vec4 starSystem(vec2 q, float px) {
         col = mix(col, sc * 5.0 * (0.35 + 0.65 * mu) * gran, disc);
         a = disc;
     }
-    // the orbits: fine threads of light; the planets on them, lit from the sun
-    float lw = max(px, 0.0011);
+    // the planets on their orbits (the orbits themselves not drawn), lit from the sun
     for (int i = 0; i < 5; i++) {
         float Ro = i == 0 ? 0.17 : i == 1 ? 0.33 : i == 2 ? length(SUN) : i == 3 ? 1.02 : 1.5;
-        float fade = i == 2 ? smoothstep(0.02, 0.2, length(q)) : 1.0;
-        col += mix(uCool, uLight, 0.45) * 0.2 * lineA(r - Ro, 0.0, lw) * fade * (1.0 - a);
         if (i == 2) continue;
         float pa = hash1(float(i) * 3.7 + 1.0) * TAU + gT * 0.004 / Ro;
         vec2 pc = SUN + Ro * vec2(cos(pa), sin(pa));
@@ -1481,6 +1478,8 @@ uniform sampler2D uWorld;
 uniform vec2 uTexel;
 uniform vec4 uHyper;    // the drop's hyperspace: the focus (uv), the streaks' length (uv), the light at the heart
 uniform float uAspect;
+uniform vec4 uWellUv;   // the well (uv: x0 y0 x1 y1): the world behind it softly frosted
+uniform float uFrost;   // the frost's radius there (uv of the height)
 void main() {
     vec2 uv = vUv;
     vec3 c;
@@ -1509,6 +1508,20 @@ void main() {
         vec3 n = texture(uWorld, uv + vec2(uTexel.x, 0.0)).rgb + texture(uWorld, uv - vec2(uTexel.x, 0.0)).rgb +
                  texture(uWorld, uv + vec2(0.0, uTexel.y)).rgb + texture(uWorld, uv - vec2(0.0, uTexel.y)).rgb;
         c = max(c + (c - n * 0.25) * 0.25, 0.0);
+    }
+    // behind the well: the world a little frosted (a light blur, as through thin ground glass)
+    if (uFrost > 0.0) {
+        vec2 e = min(uv - uWellUv.xy, uWellUv.zw - uv);
+        float inW = smoothstep(0.0, 0.004, min(e.x, e.y));
+        if (inW > 0.0) {
+            vec3 b = vec3(0.0);
+            float jit = fract(sin(dot(gl_FragCoord.xy, vec2(41.7, 289.3))) * 43758.5453) * 6.2831;
+            for (int i = 0; i < 8; i++) {
+                float a = float(i) * 2.39996 + jit, rr = sqrt((float(i) + 0.5) / 8.0);
+                b += texture(uWorld, uv + vec2(cos(a) / uAspect, sin(a)) * uFrost * rr).rgb;
+            }
+            c = mix(c, b / 8.0, inW);
+        }
     }
     frag = vec4(c, 1.0);
 }

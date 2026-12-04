@@ -974,6 +974,11 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         const float sp = std::min(1.f, (float)std::fabs(zVel_) / 1.2f);
         set4f(progComp_, "uHyper", fu.x, fu.y, k * (0.04f + 0.22f * sp), k * (0.15f + 0.3f * sp));
         set1f(progComp_, "uAspect", viewH_.x / viewH_.y);
+        // the well's ground glass: the world behind it lightly frosted (none in a break)
+        auto u = [&](float x, float y) { return V((x - viewC_.x) / viewH_.x * 0.5f + 0.5f, (y - viewC_.y) / viewH_.y * 0.5f + 0.5f); };
+        const vec2 a = u(-5.f, -10.f), b = u(5.f, 10.f);
+        set4f(progComp_, "uWellUv", a.x, a.y, b.x, b.y);
+        set1f(progComp_, "uFrost", f.bare ? 0.f : 0.006f);
     }
     ugl::drawFullscreen();
 
@@ -984,7 +989,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
         set3f(progVeil_, "uRail", lerp(lerp(pal_.light, pal_.glow, 0.5f) * 0.45f, bridge_.ink * 0.4f, bridge));
-        set1f(progVeil_, "uWellA", 0.8f);
+        set1f(progVeil_, "uWellA", 0.87f);
         set1f(progVeil_, "uColA", 0.55f * world);
         set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);
