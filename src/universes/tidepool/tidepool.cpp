@@ -39,6 +39,7 @@
 // loop at the very start), and after it the view drifts back out the same way.
 #include "universes/tidepool/tidepool.hpp"
 
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -174,19 +175,23 @@ int extraLines(double t) {
 // Setup
 // =====================================================================================================
 
-// The world's two programs of a stage (its own pass, and its pass as the next stage), built when first needed.
-// check = false: built in the background (the fifteen stages' thirty programs at once took the web's driver so long
-// that the browser gave the page's GPU up).
+// The world's program of a stage (its own pass, and with uNextPass its pass as the next stage): all built in init.
 void TidePoolUniverse::stagePrograms(int st, bool check) {
     if (!progWorld_[st]) progWorld_[st] = compile(ugl::FULLSCREEN_VS, shaders::worldPass(2, st).c_str(), "tidepool world", check);
-    if (!progNext_[st]) progNext_[st] = compile(ugl::FULLSCREEN_VS, shaders::worldPass(1, st).c_str(), "tidepool next stage", check);
 }
 
 bool TidePoolUniverse::init(int width, int height) {
-    static_assert(sizeof(progWorld_) / sizeof(progWorld_[0]) == STAGES && sizeof(progNext_) / sizeof(progNext_[0]) == STAGES);
-#ifndef __EMSCRIPTEN__
-    for (int st = 0; st < STAGES; st++) stagePrograms(st);
-#endif // (on the web, as the game goes: render())
+    static_assert(sizeof(progWorld_) / sizeof(progWorld_[0]) == STAGES);
+    // every stage's program now, while the universe loads (on the web under LOADING, the song held: some 4 s on an
+    // Intel iGPU the first time, less once the browser keeps them): a build stalls the page's GPU process, even with
+    // KHR_parallel_shader_compile (the drivers' GLSL compiler on its thread), so none of it in play, where a stage's
+    // build cost frames of up to a second (REFALL_TIDEPOOL_COMPILE_TIMES: each one's, ms)
+    static const bool times = std::getenv("REFALL_TIDEPOOL_COMPILE_TIMES") != nullptr;
+    for (int st = 0; st < STAGES; st++) {
+        const auto t0 = std::chrono::steady_clock::now();
+        stagePrograms(st);
+        if (times) std::printf("[tidepool] stage %d program: %.0f ms\n", st, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
     progLimp_ = compile(ugl::FULLSCREEN_VS, shaders::worldPass(3).c_str(), "tidepool limpets");
     {
         // the value noise's lattice, once (see NOISE_TABLE): the world's noises then fetch their cells' corners
@@ -295,7 +300,7 @@ TidePoolUniverse::~TidePoolUniverse() {
     for (ugl::Target* t : {&worldT_, &sceneT_}) t->destroy();
     for (int i = 0; i < 2; i++)
         if (limpFbo_[i]) { glDeleteFramebuffers(1, &limpFbo_[i]); glDeleteTextures(1, &limpTex_[i]); }
-    for (int st = 0; st < STAGES; st++) { glDeleteProgram(progWorld_[st]); glDeleteProgram(progNext_[st]); }
+    for (int st = 0; st < STAGES; st++) glDeleteProgram(progWorld_[st]);
     for (GLuint p : {progLimp_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_}) glDeleteProgram(p);
     if (noiseTex_) glDeleteTextures(1, &noiseTex_);
     if (nextFbo_) { glDeleteFramebuffers(1, &nextFbo_); glDeleteTextures(2, nextTex_); }
@@ -1015,31 +1020,25 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         const int nextStage = (int)layers[4];
         {
             wsplit::Direct direct;
-            stagePrograms((int)layers[0]);
+            stagePrograms((int)layers[0]); // (built in init: nothing to do here)
             stagePrograms(nextStage);
-#ifdef __EMSCRIPTEN__
-            // the stages after, long before they are reached (some 11 s a stage at the fastest)
-            buildT_ += dt;
-            if (buildT_ > 1.f) {
-                buildT_ = 0.f;
-                for (int k = 2; k < STAGES; k++) {
-                    const int s = ((int)layers[0] + k) % STAGES;
-                    if (progWorld_[s] && progNext_[s]) continue;
-                    stagePrograms(s, false);
-                    break;
-                }
-            }
-#endif
         }
         const bool hasThings = nextStage != 4 && nextStage != 6;
         const bool haveNext = (hasThings && smoothstepf(-4.f, -3.3f, layers[5]) > 0.f) || tau > 0.f;
         if (haveNext) {
             glBindFramebuffer(GL_FRAMEBUFFER, nextFbo_);
             glViewport(0, 0, worldT_.w, worldT_.h);
-            const GLuint pn = progNext_[nextStage];
+            const GLuint pn = progWorld_[nextStage];
             glUseProgram(pn);
             worldUniforms(pn);
             limpUniforms(pn);
+            set1f(pn, "uNextPass", 1.f);
+            // (its first pass's own targets off the units the second pass reads them from: no feedback loop)
+            glActiveTexture(GL_TEXTURE5);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glActiveTexture(GL_TEXTURE6);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glActiveTexture(GL_TEXTURE0);
             ugl::drawFullscreen();
         }
         // (at the scene's own size the composite would only copy it: the world drawn straight into the scene)
@@ -1050,6 +1049,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         worldUniforms(pw);
         limpUniforms(pw);
         set1f(pw, "uDirect", direct ? 1.f : 0.f);
+        set1f(pw, "uNextPass", 0.f);
         set1f(pw, "uHaveNext", haveNext ? 1.f : 0.f);
         glActiveTexture(GL_TEXTURE5);
         glBindTexture(GL_TEXTURE_2D, nextTex_[0]);

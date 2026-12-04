@@ -87,14 +87,12 @@ private:
     ugl::Target worldT_, sceneT_;
     // the next stage, drawn first (its things, its background): read by the world's second pass
     GLuint nextFbo_ = 0, nextTex_[2] = {0, 0};
-    GLuint progNext_[15] = {}; // (the world's two passes: a program for each stage)
     // the floor's limpets worked out a cell at a time (for the stage we are in and the next), and its program
     GLuint limpFbo_[2] = {0, 0}, limpTex_[2] = {0, 0};
     int limpW_[2] = {0, 0}, limpH_[2] = {0, 0};
     GLuint progLimp_ = 0;
     GLuint noiseTex_ = 0;
     void stagePrograms(int stage, bool check = true);
-    float buildT_ = 0.f;      // (the web: the next stages' programs built one a second)
     bool worldDirect_ = false; // the world drawn straight into the scene (at its size, not split)
     wsplit::World split_;     // the world's drawing over several frames (worldSplit)    // the value noise's lattice (see NOISE_TABLE)
     mat4 vp_;

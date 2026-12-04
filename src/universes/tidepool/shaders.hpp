@@ -48,9 +48,9 @@ vec3 hsv(float h, float s, float v) { vec3 k = clamp(abs(fract(h + vec3(0.0, 2.0
 )";
 
 // ------------------------------------------------------------------------------------------------ the world
-// (two passes, two programs from this source: WORLD_PASS 1 draws the next stage alone into its two targets, its
-// things and its background; 2 draws the stage we are in over them. One program drawing both held too much at once
-// for an integrated GPU: 75 ms for the rock pool where each pass alone takes 25 to 30.)
+// (two passes of one program (WORLD_PASS 2): with uNextPass it draws the next stage alone into its two targets, its
+// things and its background; then the stage we are in over them. One pass drawing both held too much at once for an
+// integrated GPU: 75 ms for the rock pool where each pass alone takes 25 to 30.)
 inline const std::string WORLD_FS_SRC = std::string(R"(#version 330 core
 in vec2 vUv;
 #if WORLD_PASS == 4
@@ -58,11 +58,12 @@ out vec4 frag;                         // the value noise's lattice: the hashes 
 #elif WORLD_PASS == 3
 out vec4 frag;                         // a limpet's cell (uLimpOrg + the texel): 1 if a limpet sits there on a stone
 uniform ivec2 uLimpOrg;
-#elif WORLD_PASS == 1
-layout(location = 0) out vec4 frag;    // the next stage's things (premultiplied)
-layout(location = 1) out vec4 fragBg;  // its background
 #else
-out vec4 frag;
+// (the stage we are in, or with uNextPass the next stage alone into its two targets: one program for both passes, its
+// stage's code compiled once, not twice: on the web each build stalls the page, see worldPass)
+layout(location = 0) out vec4 frag;
+layout(location = 1) out vec4 fragBg;  // (uNextPass: the next stage's background)
+uniform float uNextPass;               // 1: the first pass, the next stage's things and background
 uniform sampler2D uNextObj, uNextBg;   // what the first pass drew (texel for texel)
 uniform float uHaveNext;               // 0: the next stage not drawn (nothing of it shows yet)
 uniform float uDirect;                 // 1: drawn straight into the scene (as the composite would: no negatives)
@@ -1523,8 +1524,54 @@ World stageShore(vec2 q, float px) {
 
 World stage(int s, vec2 q, float px) {
 #ifdef ONLY_STAGE
-    s = ONLY_STAGE; // (a program of its own for each stage: the others' code left out, see worldPass)
+    // (a program of its own for each stage: only its own stage called, the others' code never compiled into it: the
+    // web's driver took seconds over each of the thirty programs with all fifteen stages in, see worldPass)
+#if ONLY_STAGE == 0
+    return stageWeb(q, px);
 #endif
+#if ONLY_STAGE == 1
+    return stageGalaxy(q, px);
+#endif
+#if ONLY_STAGE == 2
+    return stageStar(q, px);
+#endif
+#if ONLY_STAGE == 3
+    return stagePlanet(q, px);
+#endif
+#if ONLY_STAGE == 4
+    return stageCoast(q, px);
+#endif
+#if ONLY_STAGE == 5
+    return stageShore(q, px);
+#endif
+#if ONLY_STAGE == 6
+    return stagePool(q, px);
+#endif
+#if ONLY_STAGE == 7
+    return stageFloor(q, px);
+#endif
+#if ONLY_STAGE == 8
+    return stagePlankton(q, px);
+#endif
+#if ONLY_STAGE == 9
+    return stageDiatom(q, px);
+#endif
+#if ONLY_STAGE == 10
+    return stageCell(q, px);
+#endif
+#if ONLY_STAGE == 11
+    return stageMolecules(q, px);
+#endif
+#if ONLY_STAGE == 12
+    return stageAtom(q, px);
+#endif
+#if ONLY_STAGE == 13
+    return stageFoam(q, px);
+#endif
+#if ONLY_STAGE == 14
+    return stageStrings(q, px);
+#endif
+#else
     if (s == 0) return stageWeb(q, px);
     if (s == 1) return stageGalaxy(q, px);
     if (s == 2) return stageStar(q, px);
@@ -1540,6 +1587,7 @@ World stage(int s, vec2 q, float px) {
     if (s == 12) return stageAtom(q, px);
     if (s == 13) return stageFoam(q, px);
     return stageStrings(q, px);
+#endif
 }
 
 void main() {
@@ -1585,18 +1633,19 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
     vec4 L0 = uLayer[0], L1 = uLayer[1];
     gWebO = webNode() - webP(vec2(0.0));
     gTn = uLayerT1;
-#if WORLD_PASS == 1
-    gT = uLayerT1;
-    gNext = 1.0;
-    gWantBg = uTau > 0.0 ? 1.0 : 0.0;
+    bool nextPass = uNextPass > 0.5;
+    gT = nextPass ? uLayerT1 : uLayerT0;
+    gNext = nextPass ? 1.0 : 0.0;
+    gWantBg = !nextPass || uTau > 0.0 ? 1.0 : 0.0;
     gTop = 1.0;
-    World B = stage(int(L1.x + 0.5), rot(L1.w) * p * L1.z, (uPxP + blurP) * L1.z);
-    frag = B.obj;
-    fragBg = vec4(B.bg, 1.0);
-#else
-    gT = uLayerT0;
-    gTop = 1.0;
-    World A = stage(int(L0.x + 0.5), rot(L0.w) * p * L0.z, (uPxP + blurP) * L0.z);
+    vec4 L = nextPass ? L1 : L0;
+    World A = stage(int(L.x + 0.5), rot(L.w) * p * L.z, (uPxP + blurP) * L.z);
+    if (nextPass) {
+        frag = A.obj;
+        fragBg = vec4(A.bg, 1.0);
+        return;
+    }
+    fragBg = vec4(0.0);
     gTop = 0.0;
     World B = World(vec3(0.0), vec4(0.0), 0.0);
     if (uHaveNext > 0.5) {
@@ -1621,10 +1670,9 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
     c = mix(uBridgeCol, c, uWorldA);
     frag = vec4(uDirect > 0.5 ? max(c, 0.0) : c, 1.0);
 #endif
-#endif
 }
 )";
-// the source with its pass (1: the next stage, 2: the stage we are in, 3: the limpets' cells, 4: the noise's lattice)
+// the source with its pass (2: the world, the next stage with uNextPass, 3: the limpets' cells, 4: the noise's lattice)
 // defined after its #version line, and the one stage it draws (a program for each: one holding all fifteen needs so
 // many registers that an integrated GPU runs it on half as many pixels at once)
 inline std::string worldPass(int pass, int stage = -1) {

@@ -513,7 +513,11 @@ private:
     bool offline_ = false; // shots and clips: the song runs on simSongTime_, not on the audio's clock
     // The song reached its end: by the audio's clock when playing, by the simulated song time offline (a slow
     // offline render must not run past the song's real length and start the next one).
+    // Test hook: REFALL_TEST_SONG_CUT=S ends each song after S seconds (with REFALL_SCENE_LINES, a universe's whole
+    // growth and the transitions to the next ones in a few minutes: the web's frame times measured along a stage).
     bool songFinished() const {
+        static const double cut = std::getenv("REFALL_TEST_SONG_CUT") ? std::atof(std::getenv("REFALL_TEST_SONG_CUT")) : 0.0;
+        if (cut > 0 && track_ && songTime_ >= cut) return true;
         return offline_ ? (!track_ || simSongTime_ >= track_->duration()) : audio_.finished();
     }
     float trackAge_ = 0, sceneNameTimer_ = 0, runTime_ = 0;
