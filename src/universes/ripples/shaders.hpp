@@ -340,9 +340,9 @@ float shapeSdf(vec2 p, int m) {
 }
 bool ownCell(vec2 p, int m) {
     if (p.x < -0.5 && has(m, 0)) return false;
-    if (p.x > 0.5 && has(m, 1)) return false;
+    if (p.x > 0.501 && has(m, 1)) return false;
     if (p.y < -0.5 && has(m, 2)) return false;
-    if (p.y > 0.5 && has(m, 3)) return false;
+    if (p.y > 0.501 && has(m, 3)) return false;
     return true;
 }
 )";

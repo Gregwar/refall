@@ -1873,8 +1873,8 @@ void main() {
         bool vy = vLocal.y < 0.0 ? has(mk, 2) : has(mk, 3);
         // (a side joined across: no overlap sideways; up and down the cells may overlap a little, bridging rows that
         // are still closing up, the pebbles opaque)
-        if (hx && abs(vLocal.x) > 0.5) discard;
-        if (mode == 1 && vy && abs(vLocal.y) > 0.5) discard;   // (the ghost is see-through: no overlap at all)
+        if (hx && abs(vLocal.x - 0.0005) > 0.5005) discard;
+        if (mode == 1 && vy && abs(vLocal.y - 0.0005) > 0.5005) discard;   // (the ghost is see-through: no overlap at all)
     }
     float sd = shapeSdf(vLocal, mk, 0.06);
     float inside = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, sd);

@@ -200,7 +200,7 @@ void main() {
         frag = o * vB.w;
         return;
     }
-    if (abs(p.x) > 0.5 || abs(p.y) > 0.5) discard;
+    if (abs(p.x - 0.0005) > 0.5005 || abs(p.y - 0.0005) > 0.5005) discard;
     // 4 x 4 cross stitches
     vec2 g = (p + 0.5) * 4.0;
     vec2 gi = min(floor(g), vec2(3.0));

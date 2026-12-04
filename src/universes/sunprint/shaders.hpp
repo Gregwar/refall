@@ -85,9 +85,9 @@ float shapeSdf(vec2 p, int m) {
 // Each cell draws only its own square where it joins a cell of the same plate (no double coverage at the seams).
 bool ownCell(vec2 p, int m) {
     if (p.x < -0.5 && has(m, 0)) return false;
-    if (p.x > 0.5 && has(m, 1)) return false;
+    if (p.x > 0.501 && has(m, 1)) return false;
     if (p.y < -0.5 && has(m, 2)) return false;
-    if (p.y > 0.5 && has(m, 3)) return false;
+    if (p.y > 0.501 && has(m, 3)) return false;
     return true;
 }
 )";

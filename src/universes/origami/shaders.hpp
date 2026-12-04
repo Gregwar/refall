@@ -214,7 +214,7 @@ void main() {
         return;
     }
     // own square on the sides where the same piece continues (no double cover), an antialiased edge elsewhere
-    if ((has(m, 0) && p.x < -0.5) || (has(m, 1) && p.x > 0.5) || (has(m, 2) && p.y < -0.5) || (has(m, 3) && p.y > 0.5)) discard;
+    if ((has(m, 0) && p.x < -0.5) || (has(m, 1) && p.x > 0.501) || (has(m, 2) && p.y < -0.5) || (has(m, 3) && p.y > 0.501)) discard;
     float edgeD = 1.0;      // distance to the piece's outline
     float cov = 1.0;
     float rim = 0.0;        // + lit edge, - shaded edge

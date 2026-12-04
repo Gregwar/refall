@@ -297,9 +297,9 @@ void main() {
         vec2 q = l / sc;
         int mask = int(vC.y + 0.5);
         if ((mask & 1) != 0 && q.x < -0.5) discard;
-        if ((mask & 2) != 0 && q.x > 0.5) discard;
+        if ((mask & 2) != 0 && q.x > 0.501) discard;
         if ((mask & 4) != 0 && q.y < -0.5) discard;
-        if ((mask & 8) != 0 && q.y > 0.5) discard;
+        if ((mask & 8) != 0 && q.y > 0.501) discard;
         int type = int(vC.x + 0.5);
         float wet = vC.z, age = vD.x, dis = vD.y;
         vec2 n = vD.zw + q;

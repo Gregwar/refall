@@ -1946,7 +1946,7 @@ void main() {
     {
         bool hx = vLocal.x < 0.0 ? has(mk, 0) : has(mk, 1);
         bool vy = vLocal.y < 0.0 ? has(mk, 2) : has(mk, 3);
-        if ((hx && abs(vLocal.x) > 0.5) || (vy && abs(vLocal.y) > 0.5)) discard;
+        if ((hx && abs(vLocal.x - 0.0005) > 0.5005) || (vy && abs(vLocal.y - 0.0005) > 0.5005)) discard;
     }
     float sd = shapeSdf(vLocal, mk, 0.05);
     float inside = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, sd);

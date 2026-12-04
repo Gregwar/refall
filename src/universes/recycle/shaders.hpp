@@ -197,7 +197,7 @@ void main() {
         frag = vec4(0.0, 0.0, 0.0, a);
         return;
     }
-    if ((kind == 2 || kind == 3) && max(abs(vLocal.x), abs(vLocal.y)) > 0.5) discard; // each cell draws its own part
+    if ((kind == 2 || kind == 3) && max(abs(vLocal.x - 0.0005), abs(vLocal.y - 0.0005)) > 0.5005) discard; // each cell draws its own part
     if (kind == 2) {
         // a preview: the piece's silhouette printed flat on the table
         float sd = shapeSdf(vLocal, int(vC.w + 0.5));

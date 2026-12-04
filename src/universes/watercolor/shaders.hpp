@@ -445,7 +445,7 @@ void main() {
     // 16 LD, 32 RD, 64 LU, 128 RU)
     bool L = bit(m, 1.0), Rr = bit(m, 2.0), D = bit(m, 4.0), U = bit(m, 8.0);
     // beyond an open side belongs to the neighbor's own cell
-    if ((L && q.x < -0.5) || (Rr && q.x > 0.5) || (D && q.y < -0.5) || (U && q.y > 0.5)) discard;
+    if ((L && q.x < -0.5) || (Rr && q.x > 0.501) || (D && q.y < -0.5) || (U && q.y > 0.501)) discard;
     float d = 9.0;
     if (!L) d = min(d, q.x + 0.5);
     if (!Rr) d = min(d, 0.5 - q.x);
