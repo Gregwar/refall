@@ -132,7 +132,7 @@ constexpr float FX_T = 0.27f;        // a cleared row dissolves in this long (th
 // launched from three of the row's cells (1, 5, 8). The pace follows the song's length (sceneLines()): a line brings
 // BOOKS_LINE x 50 / sceneLines() books on average (1.5 in a 100-line scene, 7.5 in a 20-line one; a fraction carried
 // to the next line), each from its own cell of the row, so every book still comes from a cleared line.
-constexpr int BOOKS_LINE = 3;
+constexpr int BOOKS_LINE = 17;   // (a big library: the room, two storeys and the back wall's bookcase, filled over a song)
 // The k cells of a row that send its books, spread along it (k = 3: cells 1, 5 and 8).
 bool bookCell(int x, int k) {
     for (int j = 0; j < k; j++)
@@ -990,8 +990,10 @@ void LibraryUniverse::updateCamera(float dt) {
     const float sway = 0.4f * std::sin(worldTime_ * 0.045f), bob = 0.12f * std::sin(worldTime_ * 0.063f);
     // around a song the camera comes in to the room from further back, and draws back there
     const float away = std::max(1.f - smoothstepf(0.f, 0.9f, setup_), smoothstepf(0.f, 1.f, teardown_));
-    targetW_ = vec3(0.f, 2.3f, -1.0f);
-    eyeW_ = targetW_ + vec3(sway, 11.2f + bob, 25.f) * (1.f + 0.45f * away);
+    // as the library rises, the camera draws back and up to keep it all in view
+    const float lift = smoothstepf(0.f, 1.f, camLift_);
+    targetW_ = vec3(0.f, 2.3f + 5.6f * lift, -1.0f);
+    eyeW_ = targetW_ + vec3(sway, 11.2f + bob, 25.f) * (1.f + 0.45f * away + 0.62f * lift);
     fwdW_ = normalize(targetW_ - eyeW_);
     rightW_ = normalize(cross(fwdW_, UP));
     upW_ = cross(rightW_, fwdW_);
@@ -1121,6 +1123,17 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     // the features (grown in from the floor when first needed), the lights: the room's, the mezzanine's, the low
     // bookcase's
     for (int k = 0; k < F_COUNT_; k++) featGrow_[k] = approach(featGrow_[k], featUnlocked_[k] ? 1.f : 0.f, 0.8f, dt);
+    {
+        // the camera's pull back: a little as the room fills, the rest storey by storey
+        const float want = 0.18f * (featUnlocked_[3] ? 1.f : 0.f) + 0.41f * (featUnlocked_[4] ? 1.f : 0.f) + 0.41f * (featUnlocked_[5] || featUnlocked_[7] ? 1.f : 0.f);
+        camLift_ = approach(camLift_, want, 0.35f, dt);
+        // the walls' height: the room's, then rising whole storey by storey (a little ahead of the galleries); all the
+        // way up as soon as the back wall's bookcase comes (it reaches the top storey's)
+        const float rise = 0.5f * (featUnlocked_[4] ? 1.f : 0.f) + 0.5f * (featUnlocked_[5] || featUnlocked_[7] ? 1.f : 0.f);
+        wallRise_ = approach(wallRise_, rise, 0.9f, dt);
+        featGrow_[6] = (lib_world::WALL_H + wallRise_ * (lib_world::WALL_FULL - lib_world::WALL_H)) / lib_world::WALL_FULL;
+        spread_ = smoothstepf(0.f, 1.f, std::min(1.f, wallRise_ * 2.f)) * lib_world::SPREAD;   // (wide from the first storey)
+    }
     levelOn_[0] = 1.f;
     levelOn_[1] = smoothstepf(0.5f, 1.f, featGrow_[F_MEZZ]);
     levelOn_[2] = smoothstepf(0.5f, 1.f, featGrow_[F_LOW]);
@@ -1305,7 +1318,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
             const Lamp& l = lamps_[i];
             const float on = levelOn_[std::clamp(l.level, 0, 7)] * lampOn(i);
             if (on <= 0.01f) continue;
-            if (l.r > 0.f) sprites_.push_back({{l.p.x, l.p.y, l.p.z, l.r}, {l.col.x, l.col.y, l.col.z, l.k * lampLevel * on}});
+            if (l.r > 0.f) sprites_.push_back({{spreadX(l), l.p.y, l.p.z, l.r}, {l.col.x, l.col.y, l.col.z, l.k * lampLevel * on}});
             const float d = length(l.p - targetW_);
             cand.push_back({on / (1.f + d / std::max(2.f, camD_ * 0.4f)), i});
         }
@@ -1313,7 +1326,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         std::sort(cand.begin(), cand.end(), [](const std::pair<float, int>& a, const std::pair<float, int>& b) { return a.first > b.first; });
         for (int j = 0; j < (int)cand.size() && j < 16; j++) {
             const Lamp& l = lamps_[cand[j].second];
-            LP.push_back(vec4(l.p, l.range));
+            LP.push_back(vec4(spreadX(l), l.p.y, l.p.z, l.range));
             LC.push_back(vec4(l.col, l.k * lampLevel * levelOn_[std::clamp(l.level, 0, 7)] * lampOn(cand[j].second) * 0.9f));
         }
     }
@@ -1389,8 +1402,8 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         waveK = smoothstepf(0.f, 1.f, dropAmt_) * ((down ? 1.f : 0.68f) + 0.25f * kickK_) * (1.f - 0.6f * slow_);
     }
     // ---- The sun's shadow map, round what the camera sees.
-    const vec3 shC(0.f, 2.f, -1.5f);
-    const float shR = 11.f;
+    const vec3 shC(0.f, 2.f + 5.f * smoothstepf(0.f, 1.f, camLift_), -1.5f);
+    const float shR = 11.f + 7.f * smoothstepf(0.f, 1.f, camLift_);
     mat4 shVP;
     {
         const mat4 view = mat4::lookAt(keyDir * (shR * 2.f), vec3(0.f), std::fabs(keyDir.y) < 0.95f ? UP : vec3(1, 0, 0));
@@ -1410,6 +1423,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progShadow_, "uBeatPh", beatPh);
         set3f(progShadow_, "uOrigin", shC);
         glUniform1fv(ugl::U(progShadow_, "uFeat"), F_COUNT_, featGrow_);
+        ugl::set1f(progShadow_, "uSpread", spread_);
         if (!shelfInst_.empty()) {
             glBindVertexArray(shelfVao_);
             glDrawElementsInstanced(GL_TRIANGLES, meshN_[MESH_BOX], GL_UNSIGNED_INT, nullptr, (GLsizei)shelfInst_.size());
@@ -1463,6 +1477,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progSolid_, "uShelfLight", lampLevel);
     set1f(progSolid_, "uLevelH", SHELF_PITCH);
     glUniform1fv(ugl::U(progSolid_, "uFeat"), F_COUNT_, featGrow_);
+    ugl::set1f(progSolid_, "uSpread", spread_);
     set1f(progSolid_, "uBeat", beatPulse_);
     glUniform1fv(ugl::U(progSolid_, "uLevelOn"), 8, levelOn_);
     set1f(progSolid_, "uDropT", dropT);
@@ -1563,6 +1578,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progSolid_, "uBoard", 1.f);
         set1f(progSolid_, "uWorld", 0.f);
         set1f(progSolid_, "uStackA", 0.f);
+        set1f(progSolid_, "uSpread", 0.f);   // (the room's widening is the room's alone)
         drawInst(dynVao_[MESH_BOX], dynVbo_[MESH_BOX], MESH_BOX, &frame, frame.size());
         set1f(progSolid_, "uStackA", 1.f);
         if (!cells_.empty()) drawInst(dynVao_[MESH_BOX], dynVbo_[MESH_BOX], MESH_BOX, &cells_, cells_.size());

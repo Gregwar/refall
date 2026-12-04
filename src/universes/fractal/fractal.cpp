@@ -18,7 +18,9 @@
 //
 // The music: the zoom never stops, very slow in calm sections; a line clear makes it accelerate (a burst eased in and
 // out: about a level, x1.27, a line, more for a quad); a DROP section (music.inDrop only) zooms in steadily and
-// faster, eased in and to a stop after it, the bands cross-fading into the palette's drop colors. No beat pulses.
+// faster, eased in and to a stop after it, the bands cross-fading into the palette's drop colors, and punches on the
+// bars: on every bar a shove of zoom (the drop's steady zoom slow under it), the bands stepping to their next colors
+// straight away, and a swing of the turn.
 // Slow motion is dusk (the colors drained toward lilac, the zoom slowed); game over greys the stack from the top.
 //
 // Around a song: the setup dives from the whole flower, small on the paper, down into its point; the teardown pulls
@@ -157,7 +159,7 @@ const cplx JULIA_C(0.2822, 0.5301);
 constexpr double S0 = 0.08;        // complex units a board unit at depth 0
 constexpr double VIEW_EFOLDS = 7.1; // a target is drawn this many e-folds deep (self-similar to within a hair there)
 // The zoom's speeds, in e-folds (one level of the alpha point is 0.24: x1.27).
-constexpr float ZOOM_CALM = 0.012f, ZOOM_DROP = 0.17f, ZOOM_LINE = 0.24f, ZOOM_LINE_MORE = 0.1f;
+constexpr float ZOOM_CALM = 0.012f, ZOOM_DROP = 0.06f, ZOOM_LINE = 0.24f, ZOOM_LINE_MORE = 0.1f;
 
 struct Target {
     cplx p;          // the point
@@ -305,6 +307,11 @@ private:
     float burst_ = 0.f;       // the clears' zoom still to come (e-folds)
     float burstV_ = 0.f;      // its speed (e-folds a second)
     float dropV_ = 0.f;       // the drop's zoom speed (e-folds a second)
+    // the drop's punch on the bars (render): the shove of zoom still to come (e-folds), the bands' color steps (shown,
+    // quickly eased), the swing of the turn
+    long lastBeat_ = -1;
+    float kickZ_ = 0.f, swingV_ = 0.f, swingDir_ = 1.f;
+    double colStep_ = 0.0, colShow_ = 0.0;
     float holdHalo_ = 0.f;    // the hold preview's halo, shown while a piece is held
     // a glide to another target: from the view it left (frozen), 0..1
     bool gliding_ = false;
@@ -739,8 +746,28 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     burstV_ = approach(burstV_, burst_ * 1.6f, 3.f, wdt);
     const float burstStep = std::min(burst_, burstV_ * wdt);
     burst_ -= burstStep;
-    const float efolds = (ZOOM_CALM * (1.f + 0.5f * wm) + dropV_) * wdt + burstStep;
-    spin_ += wdt * (0.01 + 0.004 * wm);
+    // The drop's punch, on the bars: a shove of zoom (the drop's steady zoom slow under it), the bands stepping
+    // straight on to their next colors, and a swing of the flower's turn, one way then the other.
+    {
+        const long beat = (long)std::floor(music.beat + 1e-4);
+        if (inDrop && music.hasSong && !f.paused && beat != lastBeat_ && lastBeat_ >= 0) {
+            const bool bar = beat % 4 == 0;
+            if (bar) {
+                colStep_ += 1.0;
+                kickZ_ += 0.5f;
+                swingDir_ = -swingDir_;
+                swingV_ += 0.5f * swingDir_;
+            }
+        }
+        lastBeat_ = beat;
+    }
+    const float kickStep = kickZ_ * (1.f - std::exp(-wdt * 14.f));
+    kickZ_ -= kickStep;
+    colShow_ += (colStep_ - colShow_) * (1.0 - std::exp(-dt * 20.0));
+    swingV_ *= std::exp(-dt * 3.5f);
+    if (!inDrop) colStep_ = std::round(colShow_);   // (after the drop the colors stay where they stepped to)
+    const float efolds = (ZOOM_CALM * (1.f + 0.5f * wm) + dropV_) * wdt + burstStep + kickStep;
+    spin_ += wdt * (0.01 + 0.004 * wm) + swingV_ * wdt;
     sinceGlide_ += wdt;
     const Fractal& F = fractal();
     const Target& tg = F.targets[target_];
@@ -829,7 +856,7 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
             glUniform1i(ugl::U(progBg_, "uRefN"), 64);
         }
         set2f(progBg_, "uMul", (float)view.mul.real(), (float)view.mul.imag());
-        set1f(progBg_, "uColOff", (float)colOff_);
+        set1f(progBg_, "uColOff", (float)std::fmod(colOff_ + colShow_, 12.0));
         set2f(progBg_, "uSink", F.sink[0], F.sink[1]);
         set1f(progBg_, "uSinkGain", F.sinkGain);
         glUniform1i(ugl::U(progBg_, "uPeriod"), F.period);

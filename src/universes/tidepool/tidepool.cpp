@@ -28,12 +28,13 @@
 // The music is the tide: it swells slowly, once every two bars, at every scale (the galaxy's bulge and the sun's
 // corona breathing, the waterline creeping over the rock, the anemones opening, the plankton hopping every two beats, the light sweeping round the glass, the cytoplasm
 // streaming, the molecules' Brownian jitter, the orbitals breathing, the foam boiling, the strings ringing in
-// harmonics fed by the song's bands). The drop is a wave: a lace of foam drifting over the pool's floor,
-// and deeper down a slow ripple through the fabric. Kicks (in a peak only) light small things: a few bright stars
+// harmonics fed by the song's bands). The drop is a jump into hyperspace: the dive surges on every bar and the world
+// streaks out from the focus (a radial blur growing with the speed, a glow at its heart); with it a wave, a lace of
+// foam drifting over the pool's floor, and deeper down a slow ripple through the fabric. Kicks (in a peak only) light small things: a few bright stars
 // flaring, dinoflagellates sparking, glints in the diatom's pores, virtual pairs of particles, the strings plucked.
 //
-// The pieces are sea glass: frosted, worn round, the water's light moving through them. Cleared rows melt into
-// bubbles.
+// The pieces are wet pebbles: matte stone in a muted tint of each piece, speckled, domed by the light, a soft wet
+// glint, the water's light playing faintly over them. Cleared rows melt into bubbles.
 //
 // Before a song the view glides in toward the focus from an octave and a half out (from the scale before, round the
 // loop at the very start), and after it the view drifts back out the same way.
@@ -554,14 +555,16 @@ void TidePoolUniverse::buildBoard(const Game& g) {
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
                 if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
-                if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
+                // (still one piece while the rows close up, a little apart: the cells overlap over the gap, see
+                // CELL_FS, so no dark line opens between its parts)
+                if (std::fabs(g.rowOffset(ny) - off) > 0.12f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
             cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), 1.f, 0, 0.f);
         }
-    // game over: the glass dulls from the top down, like sea glass left to dry
+    // game over: the pebbles dull from the top down, left to dry
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float rowFrac = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
@@ -783,6 +786,13 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
     }
     wasDrop_ = isDrop;
     waveT_ += wdt;
+    // the drop is a jump into hyperspace: it builds up over a couple of seconds, and on every bar the dive surges on
+    {
+        hyperK_ = isDrop ? std::min(1.f, hyperK_ + dt / 2.f) : std::max(0.f, hyperK_ - dt / 2.f);
+        const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0);
+        if (isDrop && bar != hyperBar_ && hyperBar_ >= 0) zPush_ += 1.2;
+        hyperBar_ = bar;
+    }
     dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 1.5f : 0.4f, dt);
     swell_ = approach(swell_, 0.f, 0.5f, dt);
     {
@@ -833,8 +843,8 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         lines_ = lines;
         if (!f.paused && overT_ < 0.f) creep_ += wdt * (0.004 + 0.002 * wm + 0.004 * wp);
         breath_ = 0.06 * std::sin(time_ * 0.11) * (0.5 + 0.5 * wm);
-        double target = zTarget(lines);
-        if (overT_ >= 0.f) target = std::floor(z_ / LOOP + 0.02) * LOOP; // game over: all the way back out
+        double target = zTarget(lines) + zPush_;
+        if (overT_ >= 0.f) { target = std::floor(z_ / LOOP + 0.02) * LOOP; zPush_ = 0.0; } // game over: all the way back out
         if (debugZ_ >= 0.0) target = debugZ_;
         if (!zSet_) { z_ = target; zVel_ = 0.0; zSet_ = true; }
         linesShown_ = lines;
@@ -845,7 +855,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         const bool back = overT_ >= 0.f;
         // (at a third of an octave a second the strings take some 2.6 minutes at least: a song shorter than ~2:45
         // has a scene of fewer than 50 lines, and the cap rises with its pace, up to twice, so it can keep up)
-        const double vmax = back ? 2.4 : 0.36 * std::clamp((double)paceScale(), 1.0, 2.0);
+        const double vmax = back ? 2.4 : (hyperK_ > 0.5f ? 1.6 : 0.36 * std::clamp((double)paceScale(), 1.0, 2.0));
         const double want = std::clamp((target - z_) * (back ? 1.2 : 0.9), -vmax, vmax);
         zVel_ += (want - zVel_) * (1.0 - std::exp(-2.2 * wdt));
         z_ += zVel_ * wdt;
@@ -1051,8 +1061,8 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
             glActiveTexture(GL_TEXTURE0);
             ugl::drawFullscreen();
         }
-        // (at the scene's own size the composite would only copy it: the world drawn straight into the scene)
-        const bool direct = worldSplit() <= 1 && worldT_.w == sceneT_.w && worldT_.h == sceneT_.h;
+        // (into the world's target always: the composite adds the drop's hyperspace and the well's frosted glass)
+        const bool direct = false;
         (direct ? sceneT_ : worldT_).bind();
         const GLuint pw = progWorld_[(int)layers[0]];
         glUseProgram(pw);
@@ -1075,16 +1085,27 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
 
     // =========================================================== the scene (full resolution)
     sceneT_.bind();
-    if (!worldDirect_) { // (else the world is there already)
-        glUseProgram(progComp_);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
-        set1i(progComp_, "uWorld", 0);
-        // (sharpened only when upscaled, and FSR 1 not already: a texel of 0 leaves it as it is)
-        const bool up = worldT_.h < height_ && !ugl::fsrOn();
-        set2f(progComp_, "uTexel", up ? 1.f / worldT_.w : 0.f, up ? 1.f / worldT_.h : 0.f);
-        ugl::drawFullscreen();
+    glUseProgram(progComp_);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
+    set1i(progComp_, "uWorld", 0);
+    // (sharpened only when upscaled, and FSR 1 not already: a texel of 0 leaves it as it is)
+    const bool up = worldT_.h < height_ && !ugl::fsrOn();
+    set2f(progComp_, "uTexel", up ? 1.f / worldT_.w : 0.f, up ? 1.f / worldT_.h : 0.f);
+    {
+        // the drop's hyperspace: the streaks' length grows with the dive's speed, a glow at the heart
+        const float k = smoothstepf(0.f, 1.f, hyperK_);
+        const vec2 fu = V((focus_.x - viewC_.x) / viewH_.x * 0.5f + 0.5f, (focus_.y - viewC_.y) / viewH_.y * 0.5f + 0.5f);
+        const float sp = std::min(1.f, (float)std::fabs(zVel_) / 1.2f);
+        set4f(progComp_, "uHyper", fu.x, fu.y, k * (0.04f + 0.22f * sp), k * (0.15f + 0.3f * sp));
+        set1f(progComp_, "uAspect", viewH_.x / viewH_.y);
+        // the well's ground glass: the world behind it lightly frosted (none in a break)
+        auto u = [&](float x, float y) { return V((x - viewC_.x) / viewH_.x * 0.5f + 0.5f, (y - viewC_.y) / viewH_.y * 0.5f + 0.5f); };
+        const vec2 a = u(-5.f, -10.f), b = u(5.f, 10.f);
+        set4f(progComp_, "uWellUv", a.x, a.y, b.x, b.y);
+        set1f(progComp_, "uFrost", f.bare ? 0.f : 0.006f);
     }
+    ugl::drawFullscreen();
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -1093,7 +1114,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
         set3f(progVeil_, "uRail", lerp(lerp(pal_.light, pal_.glow, 0.5f) * 0.45f, bridge_.ink * 0.4f, bridge));
-        set1f(progVeil_, "uWellA", 0.8f);
+        set1f(progVeil_, "uWellA", 0.93f);
         set1f(progVeil_, "uColA", 0.55f * world);
         set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);

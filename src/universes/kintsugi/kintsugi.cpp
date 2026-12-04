@@ -831,6 +831,10 @@ void KintsugiUniverse::onEvent(const GameEvent& ev, const Game&) {
                     if (q.y == c.y && q.x == c.x + 1) mask |= 2;
                     if (q.x == c.x && q.y == c.y + 1) mask |= 4;
                     if (q.x == c.x && q.y == c.y - 1) mask |= 8;
+                    if (q.x == c.x - 1 && q.y == c.y + 1) mask |= 16;   // (the diagonals: an inner corner's notch)
+                    if (q.x == c.x + 1 && q.y == c.y + 1) mask |= 32;
+                    if (q.x == c.x - 1 && q.y == c.y - 1) mask |= 64;
+                    if (q.x == c.x + 1 && q.y == c.y - 1) mask |= 128;
                 }
             }
             Dying d;
@@ -1007,6 +1011,10 @@ void KintsugiUniverse::buildBoard(const Game& g) {
             if (joined(x + 1, y)) mask |= 2;
             if (joined(x, y + 1)) mask |= 4;
             if (joined(x, y - 1)) mask |= 8;
+            if (joined(x - 1, y + 1)) mask |= 16;   // (the diagonals: an inner corner's notch)
+            if (joined(x + 1, y + 1)) mask |= 32;
+            if (joined(x - 1, y - 1)) mask |= 64;
+            if (joined(x + 1, y - 1)) mask |= 128;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             // since it landed: its seams crack open from the contact (a piece of unknown origin is cracked already)
             const float age = known ? std::min(now_ - o.at, 60.f) : 60.f;
@@ -1033,6 +1041,10 @@ void KintsugiUniverse::buildBoard(const Game& g) {
             if (dx == 1 && dy == 0) m |= 2;
             if (dx == 0 && dy == 1) m |= 4;
             if (dx == 0 && dy == -1) m |= 8;
+            if (dx == -1 && dy == 1) m |= 16;   // (the diagonals: an inner corner's notch)
+            if (dx == 1 && dy == 1) m |= 32;
+            if (dx == -1 && dy == -1) m |= 64;
+            if (dx == 1 && dy == -1) m |= 128;
         }
         return m;
     };

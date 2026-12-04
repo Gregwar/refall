@@ -1604,7 +1604,9 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     dust_.erase(std::remove_if(dust_.begin(), dust_.end(), [](const Dust& d) { return d.t > d.life; }), dust_.end());
 
     // ---- The hour.
-    const float tod = saturate(p_ / as::L_DONE);
+    // (the drop brings the afternoon back for its while: late in the song, at dusk, its colored sky and its sunbeams
+    // would have no sun to work with)
+    const float tod = lerpf(saturate(p_ / as::L_DONE), std::min(saturate(p_ / as::L_DONE), 0.7f), smoothstepf(0.f, 1.f, dropSky_));
     Sky sky = skyAt(tod);
     night_ = smoothstepf(0.9f, 1.f, tod);
     // slow motion: a hushed, misty blue hour

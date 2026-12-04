@@ -56,7 +56,8 @@ layout(location = 6) in vec4 iCol;
 layout(location = 7) in vec4 iE;
 uniform mat4 uVP;
 uniform vec3 uOrigin;
-uniform float uFeat[4];   // the features' growth (0 not there .. 1 grown)
+uniform float uFeat[8];   // the features' growth (0 not there .. 1 grown); [6] the walls' height (a fraction)
+uniform float uSpread;    // the room's sides drawn apart (meters each; the back wall's bookcase stays put)
 out vec3 vP, vL, vLN, vN;
 flat out vec3 vHalf, vAX, vAY, vAZ;
 flat out vec4 vCol, vMat, vE;
@@ -65,7 +66,17 @@ void main() {
     vec3 X = iX.xyz, Y = iY.xyz, Z = iZ.xyz;
     vec3 C = iC.xyz;
     vWave = 0.0;
-    if (iE.x > -0.5 && iE.x < 3.5) {
+    if (iE.x > 5.5 && iE.x < 6.5) {
+        // the walls rising whole: only their height grows (from their foot), their top cut riding up with it
+        float k = uFeat[6];
+        Y *= k;
+        C.y = iE.y + (C.y - iE.y) * k;
+    } else if (iE.x > 6.5 && iE.x < 7.5) {
+        // the back wall's bookcase: rising in height only, no overshoot, below the walls rising with it
+        float k = smoothstep(0.0, 1.0, uFeat[7]);
+        Y *= k;
+        C.y = iE.y + (C.y - iE.y) * k;
+    } else if (iE.x > -0.5 && iE.x < 6.5) {
         // a part of a feature: grown in from its floor (a little overshoot)
         float g = uFeat[int(iE.x + 0.5)];
         float u = g - 1.0;
@@ -94,6 +105,13 @@ void main() {
             xy = dot(Y, up); xo = dot(Y, out_); Y += up * (xy * ca - xo * sa - xy) + out_ * (xo * ca + xy * sa - xo);
             xy = dot(Z, up); xo = dot(Z, out_); Z += up * (xy * ca - xo * sa - xy) + out_ * (xo * ca + xy * sa - xo);
         }
+    }
+    // the room widening: its sides slide apart rigidly (a smooth ramp near the middle, so books in flight
+    // don't jump), what spans the middle (the back wall, the floor) stretched across; the central bookcase and its
+    // books (feature 7, level 2) stay put
+    if (uSpread > 0.0 && !(iE.x > 6.5 && iE.x < 7.5) && !(iE.z > 1.5 && iE.z < 2.5)) {
+        if (abs(C.x) < 0.3 && abs(X.x) > 2.0) X *= (abs(X.x) + uSpread) / abs(X.x);
+        else C.x += uSpread * clamp(C.x / 2.0, -1.0, 1.0);
     }
     vec3 P = C + X * aPos.x + Y * aPos.y + Z * aPos.z;
     vHalf = vec3(length(X), length(Y), length(Z));

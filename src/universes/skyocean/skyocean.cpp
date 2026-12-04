@@ -22,7 +22,9 @@
 // tops, the creatures' light swelling softly on the beat and the stars twinkling on it. **The drop brings a giant
 // whale**: it rises at one edge of the sky and passes slowly across the whole of it, huge and glowing, its tail
 // beating once a bar, the cloud sea lit beneath it and motes streaming off it; when the drop ends it dives back into
-// the clouds (only on a real drop: a chorus rising into a peak brings no whale). Slow motion slows everything and
+// the clouds, fading as it sinks (only on a real drop: a chorus rising into a peak brings no whale). With it the night
+// turns to its drop colors (an aurora in two bright inks, the sky and the cloud tops tinted, the creatures lit in
+// them) and on every bar another creature breaks out of the clouds, one side then the other. Slow motion slows everything and
 // brightens the moon; game over sends every creature diving into the clouds and drains the stack's light from the
 // top. It leaves and enters through the bridge. Before a song the moon rises out of the sea of clouds, its light
 // spreading over the tops, and the stars and the aurora come out; after it the moon sets back into the clouds and
@@ -804,6 +806,29 @@ void SkyOceanUniverse::render(const Frame& f, GLuint fbo) {
         if (!palSet_) { basePal_ = target; palSet_ = true; }
         else lerpPalette(basePal_, target, 1.f - std::exp(-dt * 1.0f));
         pal_ = basePal_;
+        if (life > 0.001f) {
+            // the drop: the night turns to its drop colors: an aurora in two bright inks swells over the sky, the sky
+            // and the cloud tops take their tint, the creatures light up in them
+            struct DropNight { unsigned aur1, aur2, sky, life0, life1; };
+            static const DropNight DN[] = {
+                {0xff4fd8, 0x40e8ff, 0x3a1460, 0xff8ae8, 0x7ff0ff},   // MOONLIGHT: magenta and cyan
+                {0x30f0c8, 0x9a60ff, 0x0e3a4a, 0x7affd8, 0xc89aff},   // DAWN: teal and violet
+                {0xff5aa8, 0xffd04a, 0x3a1030, 0xff9ad0, 0xffe08a},   // AURORA: pink and gold
+                {0x4af0a0, 0x3ab8ff, 0x0a3030, 0x90ffc0, 0x80d8ff},   // AMETHYST: green and blue
+            };
+            const DropNight& d = DN[variant_ % 4];
+            const float k = life;
+            pal_.aurora = std::max(pal_.aurora, k);
+            pal_.aur1 = lerp(pal_.aur1, ugl::toLinear(hex(d.aur1)), k);
+            pal_.aur2 = lerp(pal_.aur2, ugl::toLinear(hex(d.aur2)), k);
+            pal_.skyMid = lerp(pal_.skyMid, ugl::toLinear(hex(d.sky)), 0.6f * k);
+            pal_.horizon = lerp(pal_.horizon, lerp(pal_.horizon, ugl::toLinear(hex(d.aur2)), 0.45f), k);
+            pal_.haze = lerp(pal_.haze, lerp(pal_.haze, ugl::toLinear(hex(d.aur1)), 0.35f), k);
+            pal_.cloudLit = lerp(pal_.cloudLit, lerp(pal_.cloudLit, ugl::toLinear(hex(d.aur2)), 0.4f), k);
+            pal_.cloudMid = lerp(pal_.cloudMid, lerp(pal_.cloudMid, ugl::toLinear(hex(d.aur1)), 0.35f), k);
+            pal_.life[0] = lerp(pal_.life[0], ugl::toLinear(hex(d.life0)), k);
+            pal_.life[1] = lerp(pal_.life[1], ugl::toLinear(hex(d.life1)), k);
+        }
         if (slow_ > 0.01f) {
             // slow motion: a hush, the moon brighter and cooler
             const float k = slow_;
@@ -827,6 +852,12 @@ void SkyOceanUniverse::render(const Frame& f, GLuint fbo) {
     if (!f.paused) {
         auto onBeat = [&](int beat) {
             beatCount_ = beat;
+            // the drop: on every bar a creature breaks out of the clouds, one side then the other (fish, jellyfish,
+            // mantas in turn), with the giant
+            if (dropAmt_ > 0.5f && beat % 4 == 0) {
+                static const int KINDS[] = {FISH, JELLY, MANTA, FISH, JELLY};
+                spawnCreature(KINDS[(beat / 4) % 5], (beat / 4) % 2 ? 1.f : -1.f, 1.f, false);
+            }
             if (wp > 0.5f) twinkleBeat_ = std::max(twinkleBeat_, 0.5f + 0.3f * life);
             else if (wm > 0.5f && beat % 2 == 0) twinkleBeat_ = std::max(twinkleBeat_, 0.3f);
         };
@@ -916,7 +947,7 @@ void SkyOceanUniverse::render(const Frame& f, GLuint fbo) {
         else g.phase += wdt * PI;
         const vec2 p = giantPos(g.age);
         if ((g.dir > 0.f ? p.x - g.size * 0.6f > hw : p.x + g.size * 0.6f < -hw) ||
-            (g.diveAt >= 0.f && p.y < horizon_ - g.size * 0.35f))
+            (g.diveAt >= 0.f && p.y < horizon_ - g.size * 0.6f))
             g.on = false;
     }
 
@@ -1037,7 +1068,9 @@ void SkyOceanUniverse::render(const Frame& f, GLuint fbo) {
         const vec2 d = sub(p, q);
         float ang = headingOf(d);
         const float flip = std::cos(ang) < 0.f ? -1.f : 1.f;
-        const float a = g.alpha * creatureA;
+        // (diving: it fades as it sinks into the clouds, gone well before it is taken away)
+        const float sink = g.diveAt >= 0.f ? smoothstepf(horizon_ + g.size * 0.05f, horizon_ - g.size * 0.45f, p.y) : 0.f;
+        const float a = g.alpha * creatureA * (1.f - sink);
         body(WHALE, p, g.size, ang, flip, lerp(pal_.life[0], pal_.life[2], 0.1f), a * std::min(1.2f, lifeB * 1.05f), g.phase, 0.37f,
              horizon_ - 0.6f, 1.f);
         for (int i = -1; i <= 1; i++)

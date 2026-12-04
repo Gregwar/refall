@@ -59,20 +59,22 @@ struct VariantDef {
     float shadowAmt, mottle, grain, lamp, trayDepth, dark, gloss, wood, woodPiece, lift, edge;
 };
 const VariantDef VARIANTS[] = {
-    // White porcelain: matte white cubes on a cool white table, pastel pieces; color only where the play is.
-    {"PORCELAIN", 0xedeef0, 0xe2e4e7, 0xa7aeb9, 0x2a2e35, 0x3f7fe0, 0xe6e7e9,
-     {0x4fb0cb, 0xf0bd45, 0x9f83d6, 0x6dbd84, 0xec7a6c, 0x5a82dc, 0xf19a50},
-     {0xff4f6d, 0x14b8a6, 0xffb000, 0x7c5cff, 0x2f9bff, 0xff7a3d, 0x2ec27e},
-     0.46f, 0.f, 0.022f, 0.10f, 0.45f, 0.f, 0.f, 0.f, 0.f, 0.10f, 1.f},
+    // White porcelain: matte pale grey cubes on a cool white table, the well a brighter white tray, deep colored
+    // pieces that stand out on it; color only where the play is.
+    {"PORCELAIN", 0xe6e8eb, 0xfafbfc, 0xa7aeb9, 0x2a2e35, 0x3f7fe0, 0xc6cbd3,
+     {0x2e8fb0, 0xdb9e1f, 0x7d5bc2, 0x439b60, 0xd75244, 0x3865c7, 0xde772c},
+     {0xe04660, 0x12a292, 0xe09b00, 0x6d51e0, 0x2988e0, 0xe06b36, 0x28ab6f},
+     0.6f, 0.f, 0.022f, 0.10f, 0.45f, 0.f, 0.f, 0.f, 0.f, 0.10f, 1.f},
     // Onyx: glossy graphite cubes on a black table, jewel pieces.
     {"ONYX", 0x111214, 0x0b0c0d, 0x202020, 0xd9dde3, 0xffd166, 0x2b2d32,
      {0x2ec4d6, 0xffd166, 0xb58cff, 0x52d996, 0xff6b81, 0x5b8cff, 0xff9f4a},
      {0xff3d7f, 0x00e0c6, 0xffe14d, 0x8f6bff, 0x3db4ff, 0xff8a3d, 0x9dff6b},
      0.75f, 0.f, 0.03f, 0.35f, 0.7f, 1.f, 1.f, 0.f, 0.f, 0.16f, 1.2f},
-    // Terrazzo: honey-oak blocks on a pale warm terrazzo floor under a window's light, painted pieces like a wooden toy's.
-    {"TERRAZZO", 0xddd8d1, 0xd3cec6, 0x9c9186, 0x2a2724, 0xc4552f, 0xb98f68,
-     {0x3d8fb3, 0xe5b53e, 0x8b5aa1, 0x5c9c5a, 0xcc553f, 0x2f4f8f, 0xdc7f2d},
-     {0xf25c54, 0x1fb5a4, 0xf7b538, 0x6c63ff, 0x3a86ff, 0xff6fa3, 0x8ac926},
+    // Terrazzo: honey-oak blocks on a pale warm terrazzo floor under a window's light, the well a lighter tray, deep
+    // painted pieces like a wooden toy's.
+    {"TERRAZZO", 0xddd8d1, 0xf2efea, 0x9c9186, 0x2a2724, 0xc4552f, 0xb98f68,
+     {0x297698, 0xcc9821, 0x7a4594, 0x458443, 0xb8402d, 0x2a4c94, 0xc7681e},
+     {0xd5514a, 0x1b9f90, 0xd99f31, 0x5f57e0, 0x3376e0, 0xe0628f, 0x79b121},
      0.5f, 1.f, 0.025f, 0.22f, 0.5f, 0.f, 0.f, 1.f, 0.45f, 0.06f, 1.f},
     // Night: slate-blue cubes on a navy table under a soft lamp, pastel pieces.
     {"NIGHT", 0x151b29, 0x10151f, 0x0a0d14, 0xc9d2e4, 0x9fb4f5, 0x3a4560,

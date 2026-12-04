@@ -74,7 +74,7 @@ uniform vec4 uUvRect;            // the part of the screen this pass covers (a m
 uniform vec3 uMirTint;
 uniform float uThrow;            // how bright the light thrown back by the mirrors is
 uniform vec4 uCol[10];           // each column's light (rgb) and the height of its top (w)
-uniform vec3 uPieceP, uPieceC, uStackAvg;
+uniform vec3 uPieceP, uPieceC, uPiece2P, uPiece2C, uStackAvg;
 uniform float uGlow;
 uniform vec3 uBridgeCol;
 uniform float uBridge, uGrain;
@@ -207,6 +207,13 @@ vec3 glassLight(vec3 p, vec3 n) {
         float d2 = dot(l, l);
         l *= inversesqrt(d2 + 1e-4);
         L += uPieceC * 2.0 * (max(dot(n, l), 0.0) * 0.8 + 0.2) / (1.0 + d2 / 6.0);
+    }
+    {
+        // the piece that has just settled: its light stays where it landed and fades as the stack's takes over
+        vec3 l = uPiece2P - p;
+        float d2 = dot(l, l);
+        l *= inversesqrt(d2 + 1e-4);
+        L += uPiece2C * 2.0 * (max(dot(n, l), 0.0) * 0.8 + 0.2) / (1.0 + d2 / 6.0);
     }
     for (int i = 0; i < NM; i++) {
         if (i >= uMirCount || uMirA[i] <= 0.0) continue;
@@ -463,12 +470,13 @@ void main() {
     float onEdge = smoothstep(1.4, 2.0, edgeness);
     float facing = max(dot(N, uKeyDir), 0.0);
     col += mix(tint, vec3(1.0), 0.7) * onEdge * uEdgeK * (0.08 + keyL * 0.9 * facing * facing);
-    // the glass glows from within: a brighter core, crisp brighter edges (the falling piece brightest)
-    float kk = kind > 1.5 && kind < 2.5 ? 1.45 : (kind > 2.5 && kind < 3.5 ? 0.85 : 1.0);
+    // the glass glows from within: a brighter core, crisp brighter edges
+    // (the falling piece glows as the locked ones do: nothing changes when it settles)
+    float kk = kind > 2.5 && kind < 3.5 ? 0.85 : 1.0;
     float core = 1.0 - smoothstep(0.2, 1.0, max(abs(lp.x), abs(lp.y)));
     col += tint * uEmit * kk * (0.5 + 0.35 * core + 0.25 * grad);
     col += mix(tint, vec3(1.0), 0.3) * uEmit * kk * (onEdge * 0.7 + backEdge * 0.55);
-    col += (tint * 0.6 + 0.4) * flash;
+    if (kind > 3.5) col += (tint * 0.6 + 0.4) * flash;   // (a shard's glint)
     // game over: frosted
     col = mix(col, (tint * 0.35 + 0.65) * (uAmbTop + uKeyCol * 0.3) * 0.9 + refl * F, frost * 0.85);
     float outA = 1.0;

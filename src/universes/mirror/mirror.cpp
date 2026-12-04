@@ -7,7 +7,7 @@
 // frame on either side (a warm / cool split, or one saturated hue), glowing in the haze and gleaming on the floor.
 //
 // v3: the room is dark, and the light comes from the glass: every cube glows from within in its own color (the
-// falling piece brightest), its light pooling on the glossy floor around the well's base (each column its own color,
+// falling piece no brighter than the rest, so nothing jumps when it settles), its light pooling on the glossy floor around the well's base (each column its own color,
 // a soft reflection of the cubes in the floor in front) and on the smoked panel behind it; the mirrors bounce the
 // stack's light into the room around them and their edges catch its color. The drop makes the light the star: the
 // pools bloom and the cubes swell every two beats while the mirrors turn in their rings.
@@ -325,7 +325,7 @@ void MirrorUniverse::setLevel(int level, float, float seconds, float) {
 void MirrorUniverse::drop(float strength) {
     if (level_ >= 2) inDrop_ = true;
     dropWait_ = 0.f;
-    swell_ = std::max(swell_, 0.6f + 0.4f * saturate(strength));
+    swellIn_ = std::max(swellIn_, 0.6f + 0.4f * saturate(strength));   // (eased in: see render)
     for (int i = 0; i < MIRRORS; i++) sheen(i, 0.7f);
 }
 
@@ -351,7 +351,12 @@ TransitionHints MirrorUniverse::hints() const {
     return h;
 }
 
-vec3 MirrorUniverse::tintOf(int t) const { return lin(VARIANTS[variant_].tint[std::clamp(t, 0, 6)]); }
+// A piece's glass; in the drop the pieces turn bichrome: half the types in a warm color, half in a cool one, the two
+// swapping on every bar (bich_, eased: see render).
+vec3 MirrorUniverse::tintOf(int t) const {
+    const vec3 base = lin(VARIANTS[variant_].tint[std::clamp(t, 0, 6)]);
+    return bichK_ > 0.001f ? lerp(base, bich_[std::clamp(t, 0, 6) % 2], bichK_) : base;
+}
 
 // =====================================================================================================
 // Play
@@ -361,7 +366,8 @@ void MirrorUniverse::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock:
     case GameEvent::HardDrop: {
-        const float k = ev.type == GameEvent::HardDrop ? 0.5f : 0.28f;
+        // (no glow on a lock: a settling piece looks exactly as it did falling)
+        const float k = 0.f;
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) flash_[c.y][c.x] = std::max(flash_[c.y][c.x], k);
         break;
@@ -419,6 +425,7 @@ void MirrorUniverse::buildCubes(const Game& g) {
     float colTop[Game::W];
     for (int x = 0; x < Game::W; x++) { colSum[x] = vec3(0.f); colN[x] = 0; colTop[x] = -99.f; }
     pieceP_ = vec3(0.f, -99.f, 0.f);
+    pieceC_ = vec3(0.f);
     auto mark = [&](int x, int y, const vec3& t) {
         const int j = Game::H - 1 - y;
         if (j < 0 || j >= 20 || x < 0 || x >= Game::W) return;
@@ -466,13 +473,26 @@ void MirrorUniverse::buildCubes(const Game& g) {
                 const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
                 pc += w * 0.25f;
             }
+            // a new piece (none the frame before, or far above the last): it comes in over a fifth of a second
+            if (lastPieceY_ < -50.f || pc.y > lastPieceY_ + 2.5f) spawnT_ = 0.f;
+            lastPieceY_ = pc.y;
+            const float born = smoothstepf(0.f, 0.2f, spawnT_);
             pieceP_ = vec3(pc.x, pc.y, CUBE_Z);
             pieceC_ = tint;
             for (int i = 0; i < 4; i++) {
                 if (cells[i][1] < Game::HIDDEN - 1) continue;
                 const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-                cube(world_, vec3(w.x, w.y, CUBE_Z), CUBE_HALF, QID, tint, 2.f, 1.f, 0.f, 0.f);
+                cube(world_, vec3(w.x, w.y, CUBE_Z), CUBE_HALF, QID, tint, 2.f, born, 0.f, 0.f);
                 mark(cells[i][0], (int)std::lround(cells[i][1] + dy), tint);
+                // its light in the room counted as the stack's, cell by cell, at its place: when it settles the light
+                // is the same (no separate light to go out or move away)
+                const int cx = cells[i][0];
+                if (cx >= 0 && cx < Game::W) {
+                    const float wgt = 1.f / (1.f + 0.25f * (w.y + 9.5f)) * born;
+                    colSum[cx] += tint * wgt;
+                    colN[cx]++;
+                    colTop[cx] = std::max(colTop[cx], w.y + 0.5f);
+                }
             }
         }
         auto preview = [&](int type, const vec3& center, float sc, float alpha) {
@@ -509,12 +529,20 @@ void MirrorUniverse::buildCubes(const Game& g) {
     for (int x = 0; x < Game::W; x++) {
         const float k = colN[x] > 0 ? std::min(1.f, 0.35f + 0.65f * std::sqrt(colN[x] / 6.f)) : 0.f;
         const vec3 c = colN[x] > 0 ? colSum[x] * (k / std::max(1e-3f, colSum[x].x + colSum[x].y + colSum[x].z) * 1.6f) : vec3(0.f);
-        colLight_[x * 4 + 0] = c.x; colLight_[x * 4 + 1] = c.y; colLight_[x * 4 + 2] = c.z;
-        colLight_[x * 4 + 3] = colTop[x];
-        avg += c;
+        // (eased: a piece settling, a row cleared change the light on the floor softly, never at once)
+        const float e = colInit_ ? 1.f - std::exp(-lightDt_ * 5.f) : 1.f;
+        colLight_[x * 4 + 0] += (c.x - colLight_[x * 4 + 0]) * e;
+        colLight_[x * 4 + 1] += (c.y - colLight_[x * 4 + 1]) * e;
+        colLight_[x * 4 + 2] += (c.z - colLight_[x * 4 + 2]) * e;
+        colLight_[x * 4 + 3] += (colTop[x] - colLight_[x * 4 + 3]) * e;
+        avg += vec3(colLight_[x * 4 + 0], colLight_[x * 4 + 1], colLight_[x * 4 + 2]);
         an += colN[x] > 0 ? 1.f : 0.f;
     }
-    stackAvg_ = an > 0.f ? avg * (1.f / an) * std::min(1.f, an / 5.f) : vec3(0.f);
+    {
+        const vec3 t = an > 0.f ? avg * (1.f / an) * std::min(1.f, an / 5.f) : vec3(0.f);
+        stackAvg_ = colInit_ ? lerp(stackAvg_, t, 1.f - std::exp(-lightDt_ * 5.f)) : t;
+        colInit_ = true;
+    }
     glBindTexture(GL_TEXTURE_2D, boardTex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, 20, GL_RGBA, GL_UNSIGNED_BYTE, board);
@@ -672,6 +700,7 @@ void MirrorUniverse::drawCubes(const std::vector<Inst>& v) {
 }
 
 void MirrorUniverse::render(const Frame& f, GLuint fbo) {
+    lightDt_ = std::min(f.dt, 0.1f);
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
@@ -705,7 +734,9 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
                                       : (music.hasSong ? music.speed > 1.33f || (inDrop_ && music.speed > 1.26f) : inDrop_);
     const bool hot = level_ >= 2 && dropWait_ <= 0.f && dropish;
     dropK_ = approach(dropK_, hot ? 1.f : 0.f, hot ? 0.9f : 0.35f, dt);
-    swell_ = approach(swell_, 0.f, 0.3f, dt);
+    // the drop's swell rises over a third of a second (never a jump of light), then settles slowly
+    swell_ = swellIn_ > swell_ ? approach(swell_, swellIn_, 7.f, dt) : approach(swell_, 0.f, 0.3f, dt);
+    if (swell_ >= swellIn_ - 0.02f) swellIn_ = 0.f;
     energy_ = approach(energy_, saturate(music.energy), 0.4f, dt);
     reach_ = approach(reach_, saturate(0.15f + 0.45f * energy_ + 0.25f * wm + 0.35f * wp), 0.15f, dt);
     const float kick = std::max(music.kick, kickIn_);
@@ -714,7 +745,7 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
         for (Mirror& m : mir_) m.glint = std::max(m.glint, 0.35f * kick * wp);
     kickPrev_ = kick;
     for (auto& row : flash_)
-        for (float& v : row) v = approach(v, 0.f, 1.6f, dt);
+        for (float& v : row) v = std::max(0.f, v - dt / 0.9f);   // (linear: eased in the shader)
     for (Shard& s : shards_) {
         s.t += dt;
         if (s.t < s.delay) continue;
@@ -728,13 +759,56 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The palette (eased per variant), the drop's scheme blended in.
     const VariantDef& V = VARIANTS[variant_];
     const float dk = smoothstepf(0.f, 1.f, dropK_);
-    const float accLevel = (0.62f + 0.25f * wm + 0.18f * wp) * (1.f + 0.35f * swell_);
-    // the glass's light: a steady level per section; the drop's pools bloom, and its cubes swell every two beats
+    // the drop's bichrome: the pieces in two colors, always one warm and one cool, a pair drawn for each drop (or the
+    // warmest and the coolest of the night's own accents), as bright as glass, swapping on every bar
     {
-        const float beat2 = music.hasSong ? (float)(music.beat * 0.5 - std::floor(music.beat * 0.5)) : 0.f;
-        const float pulse = dk * std::exp(-beat2 * 5.f) * (music.hasSong ? 1.f : 0.f);
-        emit_ = (0.34f + 0.04f * wm + 0.05f * wp) * (1.f + 0.25f * dk + 0.3f * pulse + 0.2f * swell_);
-        glow_ = (0.9f + 0.15f * wm + 0.15f * wp) * (1.f + 0.6f * dk + 0.5f * pulse + 0.3f * swell_);
+        auto glass = [](vec3 c) { return c * (1.f / std::max(0.05f, std::max({c.x, c.y, c.z}))); };
+        const unsigned cand[4] = {V.accA, V.accB, V.dAccA, V.dAccB};
+        vec3 warm = glass(lin(cand[0])), cool = warm;
+        float wBest = -9.f, cBest = -9.f;
+        for (unsigned u : cand) {
+            const vec3 c = glass(lin(u));
+            const float w = c.x - c.z;   // (red over blue: warm; blue over red: cool)
+            if (w > wBest) { wBest = w; warm = c; }
+            if (-w > cBest) { cBest = -w; cool = c; }
+        }
+        // (saturated further: on a pastel night's pale glass a pair of accents would wash out)
+        auto vivid = [](vec3 c) {
+            const float l = (c.x + c.y + c.z) / 3.f;
+            c = vec3(std::max(0.f, l + (c.x - l) * 1.6f), std::max(0.f, l + (c.y - l) * 1.6f), std::max(0.f, l + (c.z - l) * 1.6f));
+            c = c * (1.f / std::max(0.05f, std::max({c.x, c.y, c.z})));
+            // (never a dark glass: a deep blue or red lifted toward white until it reads as light as the others)
+            const float lum = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
+            const float floorL = 0.42f;
+            if (lum < floorL) c = lerp(c, vec3(1.f), (floorL - lum) / (1.f - lum));
+            return c;
+        };
+        // each drop its own pair, drawn when it comes in (a warm and a cool one; the night's own pair among them)
+        if (bichK_ <= 0.001f && (music.inDrop || dropK_ > 0.05f) && !bichDrawn_) {
+            bichDrawn_ = true;
+            bichPick_[0] = rng_.irange(0, 5);
+            bichPick_[1] = rng_.irange(0, 5);
+        }
+        if (bichK_ <= 0.001f && !music.inDrop && dropK_ <= 0.05f) bichDrawn_ = false;
+        static const unsigned WARM[5] = {0xff8a2a, 0xff5c9e, 0xff5a52, 0xffc83a, 0xec62ff};   // orange, pink, coral red, gold, magenta
+        static const unsigned COOL[5] = {0x3ce0ff, 0x5a8cff, 0x2ee8c0, 0x9a78ff, 0x6effd0};   // cyan, azure, teal, violet, mint
+        const vec3 two[2] = {bichPick_[0] == 5 ? vivid(warm) : vivid(lin(WARM[bichPick_[0]])),
+                             bichPick_[1] == 5 ? vivid(cool) : vivid(lin(COOL[bichPick_[1]]))};
+        const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0 + 1e-4);   // (a bar)
+        for (int g = 0; g < 2; g++) {
+            const vec3 to = two[(g + (int)(bar & 1)) % 2];
+            bich_[g] = bichK_ <= 0.001f ? to : lerp(bich_[g], to, 1.f - std::exp(-dt * 24.f));   // (crisp: a swap in about a tenth of a second)
+        }
+        // (in on the drop's very first beat, at once: the song's DROP section, else the drop's light)
+        const float bt = music.inDrop && overT_ < 0.f ? 1.f : smoothstepf(0.f, 1.f, dropK_);
+        bichK_ = bt > bichK_ ? std::min(bt, bichK_ + dt / 0.06f) : std::max(bt, bichK_ - dt / 1.2f);
+    }
+    const float accLevel = (0.62f + 0.25f * wm + 0.18f * wp) * (1.f + 0.35f * swell_);
+    // the glass's light: a steady level per section; the drop's pools bloom
+    {
+        // (no pulse on the beat: the drop's light blooms and holds)
+        emit_ = (0.34f + 0.04f * wm + 0.05f * wp) * (1.f + 0.25f * dk + 0.2f * swell_);
+        glow_ = (0.9f + 0.15f * wm + 0.15f * wp) * (1.f + 0.6f * dk + 0.3f * swell_);
     }
     vec3 keyT = lerp(lin(V.key) * V.keyK, lin(V.dKey) * V.dKeyK, dk) * (0.92f + 0.08f * wm);
     vec3 accT[2] = {lerp(lin(V.accA) * V.accAK, lin(V.dAccA) * V.dAccAK, dk) * accLevel,
@@ -766,7 +840,10 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
     lit_ = smoothstepf(0.f, 0.55f, f.setup) * (1.f - smoothstepf(0.35f, 0.95f, f.teardown));
     updateMirrors(dt, wdt, eye_);
     buildCubes(game);
-
+    // (the falling piece lights the room as the stack does, through the column lights: buildCubes)
+    spawnT_ += dt;
+    if (pieceP_.y < -50.f) lastPieceY_ = -99.f;
+    lightC_ = light2C_ = vec3(0.f);
     const float bridgeK = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const float mirVis = 1.f - smoothstepf(0.f, 0.6f, bridgeK);
     const float aspect = (float)width_ / height_;
@@ -831,8 +908,10 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
         set3f(p, "uMirTint", vec3(0.88f, 0.9f, 0.91f));
         set1f(p, "uThrow", 0.05f);
         glUniform4fv(ugl::U(p, "uCol"), Game::W, colLight_);
-        set3f(p, "uPieceP", pieceP_);
-        set3f(p, "uPieceC", bare_ ? vec3(0.f) : pieceC_);
+        set3f(p, "uPieceP", lightP_);
+        set3f(p, "uPieceC", bare_ ? vec3(0.f) : lightC_);
+        set3f(p, "uPiece2P", light2P_);
+        set3f(p, "uPiece2C", bare_ ? vec3(0.f) : light2C_);
         set3f(p, "uStackAvg", stackAvg_);
         set1f(p, "uGlow", bare_ ? 0.f : glow_ * (1.f - bridgeK));
         set1i(p, "uMirCount", mirCount);

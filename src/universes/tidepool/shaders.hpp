@@ -1204,7 +1204,7 @@ vec3 heroGalaxy(vec2 q, float px) {
     return col;
 }
 
-// ---- a star: the sun, its planets' orbits (the one we dive into crossing the focus)
+// ---- a star: the sun, its planets (the one we dive into on the orbit crossing the focus)
 const vec2 SUN = vec2(0.26, 0.56);
 vec4 starSystem(vec2 q, float px) {
     vec2 d = q - SUN;
@@ -1223,12 +1223,9 @@ vec4 starSystem(vec2 q, float px) {
         col = mix(col, sc * 5.0 * (0.35 + 0.65 * mu) * gran, disc);
         a = disc;
     }
-    // the orbits: fine threads of light; the planets on them, lit from the sun
-    float lw = max(px, 0.0011);
+    // the planets on their orbits (the orbits themselves not drawn), lit from the sun
     for (int i = 0; i < 5; i++) {
         float Ro = i == 0 ? 0.17 : i == 1 ? 0.33 : i == 2 ? length(SUN) : i == 3 ? 1.02 : 1.5;
-        float fade = i == 2 ? smoothstep(0.02, 0.2, length(q)) : 1.0;
-        col += mix(uCool, uLight, 0.45) * 0.2 * lineA(r - Ro, 0.0, lw) * fade * (1.0 - a);
         if (i == 2) continue;
         float pa = hash1(float(i) * 3.7 + 1.0) * TAU + gT * 0.004 / Ro;
         vec2 pc = SUN + Ro * vec2(cos(pa), sin(pa));
@@ -1688,12 +1685,53 @@ in vec2 vUv;
 out vec4 frag;
 uniform sampler2D uWorld;
 uniform vec2 uTexel;
+uniform vec4 uHyper;    // the drop's hyperspace: the focus (uv), the streaks' length (uv), the light at the heart
+uniform float uAspect;
+uniform vec4 uWellUv;   // the well (uv: x0 y0 x1 y1): the world behind it softly frosted
+uniform float uFrost;   // the frost's radius there (uv of the height)
 void main() {
-    // a light sharpening of the upscaled world
-    vec3 c = texture(uWorld, vUv).rgb;
-    vec3 n = texture(uWorld, vUv + vec2(uTexel.x, 0.0)).rgb + texture(uWorld, vUv - vec2(uTexel.x, 0.0)).rgb +
-             texture(uWorld, vUv + vec2(0.0, uTexel.y)).rgb + texture(uWorld, vUv - vec2(0.0, uTexel.y)).rgb;
-    c = max(c + (c - n * 0.25) * 0.25, 0.0);
+    vec2 uv = vUv;
+    vec3 c;
+    if (uHyper.z > 0.0005) {
+        // hyperspace: the world streaked out from the focus (a radial blur, longer farther out and faster), the colors
+        // parting a little along the streaks, the heart brightening, the edges darker
+        vec2 d = uv - uHyper.xy;
+        float r = length(d * vec2(uAspect, 1.0));
+        vec2 dir = d * uHyper.z * (0.4 + 1.6 * smoothstep(0.0, 0.6, r));
+        vec3 acc = vec3(0.0);
+        float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        const int N = 14;
+        for (int i = 0; i < N; i++) {
+            float t = (float(i) + jit) / float(N);
+            vec2 q = uv - dir * t;
+            acc += vec3(texture(uWorld, q - dir * 0.04).r, texture(uWorld, q).g, texture(uWorld, q + dir * 0.04).b);
+        }
+        c = acc / float(N);
+        // (the brightest of the streaks kept: stars stretch into lines instead of fading into the blur)
+        c = max(c, texture(uWorld, uv).rgb * 0.6);
+        c += vec3(0.7, 0.85, 1.0) * uHyper.w * exp(-r / 0.12);
+        c *= 1.0 - 0.35 * uHyper.w * smoothstep(0.35, 0.9, r);
+    } else {
+        // a light sharpening of the upscaled world
+        c = texture(uWorld, uv).rgb;
+        vec3 n = texture(uWorld, uv + vec2(uTexel.x, 0.0)).rgb + texture(uWorld, uv - vec2(uTexel.x, 0.0)).rgb +
+                 texture(uWorld, uv + vec2(0.0, uTexel.y)).rgb + texture(uWorld, uv - vec2(0.0, uTexel.y)).rgb;
+        c = max(c + (c - n * 0.25) * 0.25, 0.0);
+    }
+    // behind the well: the world a little frosted (a light blur, as through thin ground glass)
+    if (uFrost > 0.0) {
+        vec2 e = min(uv - uWellUv.xy, uWellUv.zw - uv);
+        float inW = smoothstep(0.0, 0.004, min(e.x, e.y));
+        if (inW > 0.0) {
+            vec3 b = vec3(0.0);
+            float jit = fract(sin(dot(gl_FragCoord.xy, vec2(41.7, 289.3))) * 43758.5453) * 6.2831;
+            for (int i = 0; i < 8; i++) {
+                float a = float(i) * 2.39996 + jit, rr = sqrt((float(i) + 0.5) / 8.0);
+                b += texture(uWorld, uv + vec2(cos(a) / uAspect, sin(a)) * uFrost * rr).rgb;
+            }
+            c = mix(c, b / 8.0, inW);
+        }
+    }
     frag = vec4(c, 1.0);
 }
 )";
@@ -1763,9 +1801,9 @@ void main() {
 }
 )";
 
-// ------------------------------------------------------------------------------------------------ pieces: sea glass
-// Each piece one pebble of sea glass (its cells merge): frosted, translucent, worn round, the light of the water
-// moving through it, a bright worn edge. The ghost is its edge alone; a cleared cell melts into bubbles.
+// ------------------------------------------------------------------------------------------------ pieces: wet pebbles
+// Each piece one wet pebble (its cells merge): matte speckled stone, worn round, domed by the light, a soft wet glint.
+// The ghost is its edge alone; a cleared cell melts into bubbles.
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, mask
@@ -1833,7 +1871,10 @@ void main() {
     {
         bool hx = vLocal.x < 0.0 ? has(mk, 0) : has(mk, 1);
         bool vy = vLocal.y < 0.0 ? has(mk, 2) : has(mk, 3);
-        if ((hx && abs(vLocal.x) > 0.5) || (vy && abs(vLocal.y) > 0.5)) discard;
+        // (a side joined across: no overlap sideways; up and down the cells may overlap a little, bridging rows that
+        // are still closing up, the pebbles opaque)
+        if (hx && abs(vLocal.x) > 0.5) discard;
+        if (mode == 1 && vy && abs(vLocal.y) > 0.5) discard;   // (the ghost is see-through: no overlap at all)
     }
     float sd = shapeSdf(vLocal, mk, 0.06);
     float inside = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, sd);
@@ -1848,20 +1889,22 @@ void main() {
         frag = vec4(c * a, a);
         return;
     }
-    // frosted glass: the body's tint deepening inward (thicker), worn edges brighter
-    float thick = smoothstep(0.0, 0.32, e);
-    vec3 col = tint * mix(1.05, 0.62, thick);
-    // the frost: a fine fixed grain, and the water's light moving through the glass
-    float grain = hash(floor(vWorld * 26.0)) * 0.5 + vnoise(vWorld * 9.0) * 0.5;
-    col *= 0.93 + 0.12 * grain;
-    float cst = exp(-vor(vWorld * 0.9 + vec2(0.0, uTime * 0.05)) / 0.09);
-    col += mix(tint, uLightC, 0.5) * cst * 0.16 * smoothstep(0.05, 0.25, e);
-    // a soft light from the upper left: brighter there, a little shade bottom right
+    // a wet pebble: matte stone in a muted tint of the piece, speckled, domed by the light from the upper left, a soft
+    // wet glint, its edge darker where it rounds away
     vec2 g = vec2(dFdx(sd), dFdy(sd));
     float lit = dot(normalize(g + 1e-6), normalize(vec2(-0.6, 0.7)));
-    col *= 1.0 + 0.18 * lit * (1.0 - thick);
-    col = mix(col, hi * 1.1, rim * 0.85);
-    col += hi * 0.12 * exp(-abs(e - 0.09) / 0.03);
+    vec3 st = mix(vec3(dot(tint, vec3(0.3, 0.5, 0.2))), tint, 0.72) * 0.8;
+    float dome = smoothstep(0.0, 0.4, e);
+    vec3 col = st * (0.7 + 0.35 * dome) * (1.0 + 0.22 * lit * (1.0 - dome));
+    float sp = hash(floor(vWorld * 40.0));
+    col *= sp > 0.93 ? 0.6 : sp < 0.06 ? 1.25 : 1.0;
+    col *= 0.92 + 0.16 * vnoise(vWorld * 5.0);
+    vec2 hl = vLocal - vec2(-0.18, 0.2);
+    col += vec3(1.0) * 0.12 * exp(-dot(hl, hl) / 0.02) * smoothstep(0.05, 0.2, e);
+    // the water's light playing over it, faintly
+    float cst = exp(-vor(vWorld * 0.9 + vec2(0.0, uTime * 0.05)) / 0.09);
+    col += mix(st, uLightC, 0.5) * cst * 0.06 * smoothstep(0.05, 0.25, e);
+    col = mix(col, st * 0.35, smoothstep(0.03, 0.0, e) * inside);
     float drain = vC.w;
     col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * 0.5, drain);
     float keep = 1.0;
@@ -1873,7 +1916,7 @@ void main() {
         col = mix(col, hi * 1.2, smoothstep(0.0, 0.5, erase) * 0.6);
     }
     col = mix(col, uBridgeInk, uBridge);
-    float a = inside * 0.95 * vB.a * keep;
+    float a = inside * vB.a * keep;
     frag = vec4(col * a, a);
 }
 )";

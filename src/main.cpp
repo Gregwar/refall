@@ -1089,6 +1089,15 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
     // Test hook: REFALL_BARE=1 shows the world alone (what a break leaves), e.g. in screenshots.
     static const bool bareTest = std::getenv("REFALL_BARE") != nullptr;
     if (bareTest && break_ == BREAK_OFF) b.play = 0.f;
+    // Test hook: REFALL_BARE_AT=T fades the game away at song time T (over a second), leaving the world alone, e.g.
+    // to end a time-lapse on the finished scene.
+    static const float bareAt = std::getenv("REFALL_BARE_AT") ? (float)std::atof(std::getenv("REFALL_BARE_AT")) : -1.f;
+    if (bareAt >= 0.f && break_ == BREAK_OFF) {
+        b.play = 1.f - smoothstepf(bareAt, bareAt + 1.f, (float)songTime_);
+        if (b.play < 1.f)
+            for (const HudText& h : hud)
+                if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_UNIVERSE) b.bareHud.push_back(h);
+    }
     // Test hook: REFALL_TEST_PHASES=T plays a scene's setup then its teardown around song time T, as a break would
     // (from black: the world alone, then the game for two seconds, then the game away and the world to black), for
     // clips of them (--clip-at T+5.5 --clip-before 5.5 --clip-after 6).

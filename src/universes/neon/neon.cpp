@@ -107,6 +107,7 @@ constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 // held), its hue turns by 0.45 radian per unit. The song starts on the variant's own colors, each new section moves on.
 const float SECTION_TURN[8] = {0.f, 0.36f, -0.3f, 0.2f, -0.4f, 0.3f, -0.16f, 0.4f};
 constexpr float DROP_TURN = 0.44f;
+constexpr float DROP_HUE = 2.5f;     // the drop turns every hue of the scene this far (radians), the stack's too
 
 constexpr float LIFT_T = 0.24f;      // a cleared row's pigment is gone in this long
 constexpr float RUN_T = 2.4f;        // game over: the stack's pigment runs down and fades
@@ -235,6 +236,21 @@ void NeonUniverse::setSpectrum(GLuint prog) {
     float v[15];
     for (int i = 0; i < 5; i++) { v[i * 3] = lab_[i].x; v[i * 3 + 1] = lab_[i].y; v[i * 3 + 2] = lab_[i].z; }
     glUniform3fv(ugl::U(prog, "uLab"), 5, v);
+    set1f(prog, "uDropHue", DROP_HUE * smoothstepf(0.f, 1.f, dropHue_));
+    set1f(prog, "uScatter", smoothstepf(0.f, 1.f, dropHue_));
+    {
+        // the pattern starts on the drop color farthest from the night's own hue (its middle stop): the drop shows
+        static const float HUES[6] = {1.05f, 2.45f, 5.3f, 3.5f, 6.1f, 1.75f};
+        const float own = std::atan2(lab_[2].z, lab_[2].y);
+        int best = 0;
+        float far = -1.f;
+        for (int i = 0; i < 6; i++) {
+            const float d = std::fabs(std::remainder(HUES[i] - own, TAU));
+            if (d > far) { far = d; best = i; }
+        }
+        set1f(prog, "uHue0", (float)best);
+    }
+    set3f(prog, "uDraw", vec3((float)(drawPrev_ - drawStart_), (float)(drawCur_ - drawStart_), smoothstepf(0.f, 1.f, drawK_)));
 }
 
 // =====================================================================================================
@@ -946,6 +962,20 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
     quadGlow_ = approach(quadGlow_, 0.f, 0.35f, dt);
     kickEnv_ = std::max(kickEnv_ * std::exp(-dt * 5.f), kickIn_ * wp);
     kickIn_ = 0.f;
+    // the drop (a DROP section): the whole scene's hues turn, in about half a second, back over a couple after it
+    dropHue_ = approach(dropHue_, music.inDrop && overT_ < 0.f ? 1.f : 0.f, music.inDrop ? 2.2f : 0.5f, dt);
+    // the drop's changes of color: one every bar, counted from the drop's start (see the pieces' shader), each eased
+    // over in under half a second
+    {
+        const long draw = (long)std::floor(beat_ / 4.0 + 1e-4);
+        if (dropHue_ <= 0.001f) drawStart_ = draw;   // (out of a drop: the count starts again at the next one)
+        if (draw != drawCur_) {
+            drawPrev_ = drawK_ >= 1.f ? drawCur_ : drawPrev_;
+            drawCur_ = draw;
+            drawK_ = 0.f;
+        }
+        drawK_ = std::min(1.f, drawK_ + dt / 0.35f);
+    }
     // the falling piece's colors follow the section, eased
     phase_ += (phaseTarget_ - phase_) * (1.f - std::exp(-dt * 1.4f));
 

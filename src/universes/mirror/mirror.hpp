@@ -33,14 +33,23 @@ public:
 private:
     struct Inst { float pos[4], rot[4], tint[4], fx[4]; };
     // the glass's light (the cubes glow): each column's color and height, the falling piece, the stack's average
-    float colLight_[Game::W * 4];
+    float colLight_[Game::W * 4] = {};
+    bool colInit_ = false;   // (the column lights eased from the second frame on)
+    float lightDt_ = 0.f;
     vec3 pieceP_{0.f, -99.f, 0.f}, pieceC_{0.f};
+    vec3 lightP_{0.f, -99.f, 0.f}, lightC_{0.f};   // its light as the room gets it
+    vec3 light2P_{0.f, -99.f, 0.f}, light2C_{0.f}; // the light of the piece that has just settled, fading where it landed
+    float spawnT_ = 9.f, lastPieceY_ = -99.f;      // since the piece came in; its height the frame before
     vec3 stackAvg_{0.f};
     std::vector<Inst> world_, ui_; // world_: seen in the mirrors too; ui_: the ghost, the previews
     void cube(std::vector<Inst>& out, const vec3& c, float half, const float q[4], const vec3& tint, float kind,
               float alpha, float flash, float frost);
     void buildCubes(const Game& g);
     vec3 tintOf(int t) const;
+    vec3 bich_[2] = {vec3(1.f), vec3(1.f)};   // the drop's two colors (eased), how far the pieces have turned to them
+    float bichK_ = 0.f;
+    int bichPick_[2] = {5, 5};   // this drop's warm and cool color (5: the night's own)
+    bool bichDrawn_ = false;
 
     // ---- The mirrors: a gallery of six, three in each side band, each reflecting the stack from its own place.
     static constexpr int MIRRORS = 6;
@@ -98,7 +107,8 @@ private:
     float dropWait_ = 0.f;
     float dropK_ = 0.f;        // the drop's state (0 .. 1, eased in, eased out after)
     float emit_ = 0.35f, glow_ = 1.f; // the cubes' own light, its pools in the room
-    float swell_ = 0.f;        // the drop's downbeat: one swell of the accents, settling
+    float swell_ = 0.f;
+    float swellIn_ = 0.f;   // the drop's swell to come (eased in)        // the drop's downbeat: one swell of the accents, settling
     float energy_ = 0.4f;
     float kickIn_ = 0.f, kickPrev_ = 0.f;
     float slow_ = 0.f;

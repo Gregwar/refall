@@ -366,7 +366,7 @@ layout(location = 1) in vec4 aA;
 layout(location = 2) in vec4 aB;
 layout(location = 3) in vec4 aC;
 uniform mat4 uVP;
-out vec2 vLocal;
+out vec2 vLocal, vBoard;
 flat out vec4 vA, vB, vC;
 void main() {
     float k = aA.w;
@@ -380,14 +380,17 @@ void main() {
         wp = aA.xy + l * 2.0 * aA.z * (1.0 - 0.18 * t) - vec2(0.0, fall * t * t);
     }
     vA = aA; vB = aB; vC = aC;
+    vBoard = wp;
     gl_Position = uVP * vec4(wp, 0.0, 1.0);
 }
 )";
 inline const char* PIECE_FS = R"(#version 330 core
-in vec2 vLocal;
+in vec2 vLocal, vBoard;
 flat in vec4 vA, vB, vC;
 out vec4 frag;
 uniform float uGlow, uTime;
+uniform float uScanY, uScanK; // the drop's scan beam: its height on the board, its strength
+uniform vec3 uScanCol;
 void main() {
     vec2 p = vLocal;
     int kind = int(vA.w + 0.5);
@@ -432,6 +435,20 @@ void main() {
         bub += ring * smoothstep(0.0, 0.15, y) * smoothstep(1.0, 0.8, y);
     }
     c += mix(col, vec3(1.0), 0.55) * 0.42 * min(bub, 1.0) * (1.0 - edge);
+    if (uScanK > 0.0 && kind == 0) {
+        // the drop's scan: the beam's band bright, the echo's dense rows of dots printed on the block below it,
+        // fading behind (the rows level, the dots on a board-wide grid: one texture across the stack)
+        float dy = uScanY - vBoard.y;
+        float band = exp(-dy * dy / 0.9);
+        float trail = dy > 0.0 ? exp(-dy / 5.0) : 0.0;
+        vec2 g = vBoard / 0.17;
+        vec2 cp = abs(fract(g) - 0.5);
+        float rowJ = hash12(vec2(floor(g.y), 3.0));
+        float dotv = (1.0 - smoothstep(0.2, 0.34, length(cp))) * step(0.2, hash12(floor(g) + rowJ));
+        float k = uScanK * max(band, trail);
+        c = mix(c, c * 0.25, 0.8 * k);                                   // the block darkened under its dots
+        c += uScanCol * (dotv * 2.4 * k + band * 0.9 * uScanK);
+    }
     float fl = vC.x;
     c *= 1.0 + 0.5 * fl;
     c *= vC.z;

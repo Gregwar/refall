@@ -113,10 +113,10 @@ struct VariantDef {
     float fogK, gap;
 };
 // The HUD's panes (board space x0, y0, x1, y1): fitted round its columns, level with the well's top, the same gap to
-// it on both sides
+// it on both sides; the left one round HOLD alone (the score's column stands on the world)
 // (the layout's columns: wide, 8.6 +- 1.9; compact, nearer the well and narrower)
 static float paneHw() { return layout::PANE_HW + 0.2f; }
-static std::array<float, 4> paneL() { return {-layout::COL_X - paneHw(), -6.0f, -layout::COL_X + paneHw(), 10.f}; }
+static std::array<float, 4> paneL() { return {-layout::COL_X - paneHw(), layout::HOLD_CENTER.y - 2.1f, -layout::COL_X + paneHw(), 10.f}; }
 static std::array<float, 4> paneR() { return {layout::COL_X - paneHw(), -6.0f, layout::COL_X + paneHw(), 10.f}; }
 
 const VariantDef VARIANTS[] = {
@@ -1381,7 +1381,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progVeil_, "uColA", 0.86f * world);
         set1f(progVeil_, "uPx", pxPerUnit_);
         // the HUD's panes fitted round its columns, level with the well's top, the same gap to it on both sides (the
-        // HOLD preview and the score's column; NEXT, its previews and the bonus ring)
+        // HOLD preview; NEXT, its previews and the bonus ring)
         const auto pl = paneL(), pr = paneR();
         set4f(progVeil_, "uColL", pl[0], pl[1], pl[2], pl[3]);
         set4f(progVeil_, "uColR", pr[0], pr[1], pr[2], pr[3]);

@@ -85,6 +85,28 @@ void LibraryUniverse::buildRuns() {
         for (const CaseSpec& cs : MEZZ_CASE) shelf(cs, j, 1, F_MEZZ);
     for (int j = 0; j < LOW_SHELVES; j++)
         for (const CaseSpec& cs : LOW_CASE) shelf(cs, j, 0, F_LOW);
+    // then the storeys above, storey by storey
+    for (int k = 0; k < UP_TIERS; k++) {
+        const CaseSpec up[2] = {{1, 0.06f, 0.97f, WALL_H + k * UP_H, UP_SHELVES}, {-1, 0.06f, 0.97f, WALL_H + k * UP_H, UP_SHELVES}};
+        for (int j = 0; j < UP_SHELVES; j++)
+            for (const CaseSpec& cs : up) shelf(cs, j, 1, F_UP1 + k);
+        if (k == 0) {
+            // (once the room has widened: it spans the middle, its ends well out beside the well)
+        // the back wall's bookcase, shelf by shelf from the floor up
+        for (int j = 0; j < ISLAND_SHELVES; j++) {
+            Run r;
+            r.along = vec3(1.f, 0.f, 0.f);
+            r.out = vec3(0.f, 0.f, 1.f);
+            r.start = vec3(-ISLAND_X + SIDE_T, SHELF_Y0 + j * SHELF_PITCH, BACK_Z + CASE_D);   // (its shelves' front edge)
+            r.len = 2.f * (ISLAND_X - SIDE_T);
+            r.kind = 0;
+            r.level = 2;
+            r.feat = F_ISLAND;
+            r.maxH = SHELF_PITCH - BOARD - 0.04f;
+            runs_.push_back(r);
+        }
+        }
+    }
 }
 
 void LibraryUniverse::buildWorld() {
@@ -110,9 +132,14 @@ void LibraryUniverse::buildWorld() {
     box(vec3(0.f, -0.02f, zc), vec3(10.4f, 0.02f, hz), P.floor, M_FLOOR, P.floorKind);
     box(vec3(0.f, -0.04f - BASE_T * 0.5f, zc), vec3(10.4f, BASE_T * 0.5f, hz), P.cut, M_PLASTER);
 
-    // ---- the walls: thick, cut in section at the top and the front ends; a wainscot and a rail
-    box(vec3(0.f, WALL_H * 0.5f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, WALL_H * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
-    box(vec3(0.f, WALL_H + 0.03f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+    // ---- the walls: thick, cut in section at the top and the front ends; a wainscot and a rail. Built
+    // at their full height and drawn at the height of the moment (F_RISE: the room's, then rising whole with the
+    // storeys); a cornice rides on their top
+    feature(F_RISE, 0.f);
+    const float WH = WALL_FULL;
+    box(vec3(0.f, WH * 0.5f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, WH * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
+    box(vec3(0.f, WH + 0.03f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+    noFeature();
     box(vec3(0.f, 0.55f, BACK_Z + 0.02f), vec3(BACK_HALF, 0.55f, 0.02f), P.wall2, M_PLASTER);
     box(vec3(0.f, 1.12f, BACK_Z + 0.04f), vec3(BACK_HALF, 0.04f, 0.04f), P.oak, M_WOOD);
     for (int s = -1; s <= 1; s += 2) {
@@ -120,10 +147,12 @@ void LibraryUniverse::buildWorld() {
         const vec3 a = w0.p - w0.along * 0.7f, b = w1.p + w0.along * 0.3f;
         const vec3 mid = (a + b) * 0.5f - w0.out * (WALL_T * 0.5f);
         const float hl = length(b - a) * 0.5f;
-        obox(mid + UP * (WALL_H * 0.5f), w0.along, UP, w0.out, vec3(hl, WALL_H * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
-        obox(mid + UP * (WALL_H + 0.03f), w0.along, UP, w0.out, vec3(hl, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
-        obox(b - w0.out * (WALL_T * 0.5f) + UP * (WALL_H * 0.5f) + w0.along * 0.012f, w0.along, UP, w0.out,
-             vec3(0.012f, WALL_H * 0.5f + 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+        feature(F_RISE, 0.f);
+        obox(mid + UP * (WH * 0.5f), w0.along, UP, w0.out, vec3(hl, WH * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
+        obox(mid + UP * (WH + 0.03f), w0.along, UP, w0.out, vec3(hl, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+        obox(b - w0.out * (WALL_T * 0.5f) + UP * (WH * 0.5f) + w0.along * 0.012f, w0.along, UP, w0.out,
+             vec3(0.012f, WH * 0.5f + 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+        noFeature();
         const vec3 inner = (w0.p + w1.p) * 0.5f;
         obox(inner + w0.out * 0.02f + UP * 0.55f, w0.along, UP, w0.out, vec3(w0.len * 0.5f, 0.55f, 0.02f), P.wall2, M_PLASTER);
         obox(inner + w0.out * 0.04f + UP * 1.12f, w0.along, UP, w0.out, vec3(w0.len * 0.5f, 0.04f, 0.04f), P.oak, M_WOOD);
@@ -250,6 +279,71 @@ void LibraryUniverse::buildWorld() {
     // ---- the second bookcases at the back of the angled walls
     feature(F_LOW, 0.f);
     for (const CaseSpec& cs : LOW_CASE) bookcase(cs, 5.f + cs.side);
+    // ---- the back wall's bookcase: across the whole widened wall, tall (up to the top storey's bookcases), a rolling
+    // ladder on a rail
+    feature(F_ISLAND, 0.f);
+    {
+        const float H = SHELF_Y0 + ISLAND_SHELVES * SHELF_PITCH + 0.1f, z0 = BACK_Z, zm = BACK_Z + CASE_D * 0.5f;
+        box(vec3(0.f, H * 0.5f, z0 + 0.03f), vec3(ISLAND_X, H * 0.5f, 0.03f), P.bay, M_CASE, SHELF_PITCH, SHELF_Y0);
+        for (float x : {-ISLAND_X, ISLAND_X})
+            box(vec3(x, H * 0.5f, zm), vec3(SIDE_T * 0.5f, H * 0.5f, CASE_D * 0.5f), P.oak, M_WOOD);
+        box(vec3(0.f, SHELF_Y0 * 0.5f, zm), vec3(ISLAND_X, SHELF_Y0 * 0.5f, CASE_D * 0.5f), P.oak * 0.85f, M_WOOD);
+        for (int j = 1; j < ISLAND_SHELVES; j++)
+            box(vec3(0.f, SHELF_Y0 + j * SHELF_PITCH - BOARD * 0.5f, zm), vec3(ISLAND_X, BOARD * 0.5f, CASE_D * 0.5f - 0.01f), P.oak, M_WOOD);
+        box(vec3(0.f, H + 0.05f, zm + 0.05f), vec3(ISLAND_X + 0.15f, 0.12f, CASE_D * 0.5f + 0.1f), P.oak, M_WOOD);
+        // the ladder's rail, the ladder leaning on it
+        box(vec3(0.f, H - 0.9f, z0 + CASE_D + 0.06f), vec3(ISLAND_X, 0.03f, 0.03f), P.steel, M_STEEL);
+        const float lx = ISLAND_X * 0.55f, lz = z0 + CASE_D + 0.1f;
+        for (int e = -1; e <= 1; e += 2)
+            obox(vec3(lx + e * 0.25f, (H - 0.9f) * 0.5f, lz + 0.45f), vec3(1.f, 0.f, 0.f), normalize(vec3(0.f, H - 0.9f, -0.9f)),
+                 normalize(vec3(0.f, 0.9f, H - 0.9f)), vec3(0.03f, std::sqrt((H - 0.9f) * (H - 0.9f) + 0.81f) * 0.5f, 0.03f), P.oak, M_WOOD);
+        for (float y = 0.35f; y < H - 1.f; y += 0.4f) {
+            const float u = y / (H - 0.9f);
+            box(vec3(lx, y, lz + 0.9f * (1.f - u)), vec3(0.25f, 0.02f, 0.03f), P.oak, M_WOOD);
+        }
+    }
+    noFeature();
+    // ---- the storeys above: the walls rising on, cut in section, a gallery floor along each angled wall
+    // with its rail, long bookcases, a globe lamp at each end, a round window; a cornice on the last
+    stLevel_ = 1.f;
+    for (int k = 0; k < UP_TIERS; k++) {
+        const float y0 = WALL_H + k * UP_H;
+        feature(F_UP1 + k, y0);
+        for (int s = -1; s <= 1; s += 2) {
+            const WallFrame w0 = wallAt(s, 0.f), w1 = wallAt(s, 1.f);
+            // the gallery floor, its rail
+            const vec3 gm = (w0.p + w1.p) * 0.5f;
+            const float gl = w0.len * 0.5f;
+            obox(gm + w0.out * (MEZZ_D * 0.5f) + UP * (y0 - 0.16f), w0.along, UP, w0.out, vec3(gl, 0.16f, MEZZ_D * 0.5f), P.oak, M_WOOD);
+            const vec3 edge = w0.out * (MEZZ_D - 0.08f);
+            for (float u = 0.f; u <= gl * 2.f + 0.01f; u += gl * 2.f / 8.f)
+                obox(w0.p + w0.along * u + edge + UP * (y0 + 0.3f), w0.along, UP, w0.out, vec3(0.05f, 0.3f, 0.05f), P.oak, M_WOOD);
+            obox(gm + edge + UP * (y0 + 0.62f), w0.along, UP, w0.out, vec3(gl, 0.05f, 0.07f), P.oak, M_WOOD);
+            // its lamps, a round window high up
+            for (float t : {0.08f, 0.97f}) {
+                const WallFrame wl = wallAt(s, t);
+                cyl(wl.p + wl.out * 1.2f + UP * (y0 + 0.55f), 0.035f, 0.55f, P.steel, M_STEEL);
+                sphere(wl.p + wl.out * 1.2f + UP * (y0 + 1.22f), 0.17f, P.led, 1.6f);
+                lamp(wl.p + wl.out * 1.2f + UP * (y0 + 1.1f), P.led, 0.18f, 0.6f, 4.f, 1);
+            }
+            const WallFrame ww = wallAt(s, 0.5f);
+            const vec3 c = ww.p + UP * (y0 + UP_H - 0.6f);
+            put(MESH_CYL, c + ww.out * 0.05f, ww.along * 0.5f, ww.out * 0.05f, UP * 0.5f, P.oak, M_TOY);
+            put(MESH_CYL, c + ww.out * 0.08f, ww.along * 0.38f, ww.out * 0.05f, UP * 0.38f, P.oak * 0.9f, M_ROUNDWIN, 0.f, 0.f, 0.f, 0.3f * s);
+        }
+        for (int s = -1; s <= 1; s += 2) bookcase({s, 0.06f, 0.97f, y0, UP_SHELVES}, 7.f + 2.f * k + s);
+    }
+    // a cornice riding on the walls' top as they rise
+    feature(F_RISE, 0.f);
+    // (each run stops just past the corner, under a square block capping the joint)
+    box(vec3(0.f, WALL_FULL + 0.18f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.3f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
+    for (int s = -1; s <= 1; s += 2) {
+        const WallFrame w0 = wallAt(s, 0.f), w1 = wallAt(s, 1.f);
+        const vec3 mid = (w0.p + w1.p) * 0.5f - w0.out * (WALL_T * 0.5f) + w0.along * 0.15f;
+        obox(mid + UP * (WALL_FULL + 0.18f), w0.along, UP, w0.out, vec3(w0.len * 0.5f + 0.35f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
+        box(vec3(s * (BACK_HALF + 0.25f), WALL_FULL + 0.2f, BACK_Z - 0.25f), vec3(0.56f, 0.19f, 0.56f), P.oak, M_WOOD);
+    }
+    stLevel_ = 0.f;
     noFeature();
     worldDirty_ = false;
 }

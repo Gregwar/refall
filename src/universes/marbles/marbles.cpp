@@ -344,7 +344,7 @@ void MarblesUniverse::refresh(float strength) {
         Marble& m = marbles_[rng_.irange(0, (int)marbles_.size() - 1)];
         if (!m.asleep || m.retiring) continue;
         m.twT = 0.f;
-        if (drive_ > 0.5f) glint(v2(m.p.x - 0.36f * m.r, m.p.y + 0.42f * m.r), 0.45f, lerp(pal_.piece[m.type], vec3(1.f), 0.6f));
+        if (drive_ > 0.5f) glint(v2(m.p.x - 0.36f * m.r, m.p.y + 0.42f * m.r), 0.45f, lerp(mcol(m.type), vec3(1.f), 0.6f));
         n--;
     }
 }
@@ -572,7 +572,7 @@ void MarblesUniverse::stepPhysics(float h, bool stains) {
             if (stains && std::fabs(m.p.y) < WELL_TOP && rng_.chance(0.3f)) {
                 const float sx = m.p.x < 0.f ? -1.f : 1.f;
                 spark(v2(sx * (WELL_HALF + 0.12f), m.p.y), nrm2(v2(sx, m.v.y / std::max(sp, 1.f))), rng_.irange(2, 4), 0.7f * sp,
-                      pal_.piece[m.type]);
+                      mcol(m.type));
             }
         }
         // under the pane it glides on out, touching nothing (nothing ever comes to rest there, hidden)
@@ -588,7 +588,7 @@ void MarblesUniverse::stepPhysics(float h, bool stains) {
             m.trail += sp * h;
             if (m.trail > 0.28f) {
                 m.trail = 0.f;
-                stain(m.p, m.r * 0.7f, pal_.piece[m.type], 0.014f * std::min(1.f, sp / 6.f), m.v * (0.5f / sp));
+                stain(m.p, m.r * 0.7f, mcol(m.type), 0.014f * std::min(1.f, sp / 6.f), m.v * (0.5f / sp));
             }
         }
         if (m.p.x < xL - m.r || m.p.x > xR + m.r || m.p.y < yB - m.r || m.p.y > yT + m.r) m.fade = -1.f;
@@ -596,7 +596,7 @@ void MarblesUniverse::stepPhysics(float h, bool stains) {
     buildGrid();
     auto hitStain = [&](const Marble& m, vec2 toward, float v, float k) {
         const float s = saturate((v - STAIN_V) / 9.f);
-        stain(m.p + toward * (0.3f * m.r), m.r * (1.f + 1.9f * s), pal_.piece[m.type], k * (0.075f + 0.3f * s), toward * (0.35f * s));
+        stain(m.p + toward * (0.3f * m.r), m.r * (1.f + 1.9f * s), mcol(m.type), k * (0.075f + 0.3f * s), toward * (0.35f * s));
     };
     for (int iter = 0; iter < 2; iter++)
         for (int i = 0; i < n; i++) {
@@ -642,12 +642,12 @@ void MarblesUniverse::stepPhysics(float h, bool stains) {
                             if (stains && -vn > STAIN_V) {
                                 hitStain(a, nn * -1.f, -vn, 1.f);
                                 hitStain(b, nn, -vn, 1.f);
-                                if (-vn > 6.f) glint(b.p + nn * b.r, 0.3f + 0.04f * std::min(-vn, 10.f), lerp(lerp(pal_.piece[a.type], pal_.piece[b.type], 0.5f), vec3(1.f), 0.6f));
+                                if (-vn > 6.f) glint(b.p + nn * b.r, 0.3f + 0.04f * std::min(-vn, 10.f), lerp(lerp(mcol(a.type), mcol(b.type), 0.5f), vec3(1.f), 0.6f));
                                 // a hard knock throws sparks off the contact, sideways
                                 if (-vn > 3.5f) {
                                     const vec2 cp = b.p + nn * b.r, side = v2(-nn.y, nn.x) * (rng_.chance(0.5f) ? 1.f : -1.f);
                                     spark(cp, side, std::min(6, 1 + (int)((-vn - 3.5f) * 0.7f)), 0.8f * -vn,
-                                          lerp(pal_.piece[a.type], pal_.piece[b.type], 0.5f), 1.4f);
+                                          lerp(mcol(a.type), mcol(b.type), 0.5f), 1.4f);
                                 }
                             }
                         }
@@ -732,7 +732,7 @@ void MarblesUniverse::seedMarbles(int n) {
         marbles_.push_back(m);
         placed++;
         // the dye of its hits and its way there
-        const vec3 c = pal_.piece[m.type];
+        const vec3 c = mcol(m.type);
         for (int h = r.irange(1, 3); h > 0; h--) {
             const float a = r.range(0.f, TAU), v = r.range(1.f, 9.f), sk = saturate((v - STAIN_V) / 9.f);
             const vec2 dir = v2(std::cos(a), std::sin(a));
@@ -926,7 +926,7 @@ void MarblesUniverse::simulate(const Game& game, const MusicState& music, float 
             }
         m.light = std::min(L, 1.6f);
         if (m.light >= 0.55f && m.prevLight < 0.55f && rng_.chance(0.55f))
-            glint(v2(m.p.x - 0.36f * m.r, m.p.y + 0.42f * m.r), 0.42f, lerp(pal_.wave, pal_.piece[m.type], 0.25f));
+            glint(v2(m.p.x - 0.36f * m.r, m.p.y + 0.42f * m.r), 0.42f, lerp(pal_.wave, mcol(m.type), 0.25f));
         // a swell of light in its glass: up and down over a second and a half (never a flash)
         m.twT += dt;
         m.twinkle = m.twT < 1.6f ? 0.6f * std::sin(PI * m.twT / 1.6f) : 0.f;
@@ -1061,7 +1061,7 @@ void MarblesUniverse::traceRay(const Ray& first) {
             acc_[mi] += r.c * (chord * r.gi);
             accDir_[mi] = accDir_[mi] + t * (lum3(r.c) * r.gi * chord);
             {
-                const vec3 tn = pal_.piece[m.type];
+                const vec3 tn = mcol(m.type);
                 const float mx = std::max(0.02f, std::max(tn.x, std::max(tn.y, tn.z)));
                 const float a = std::min(1.f, 0.35f + 0.5f * chord);
                 r.c = vec3(r.c.x * (1.f - a * (1.f - tn.x / mx)), r.c.y * (1.f - a * (1.f - tn.y / mx)), r.c.z * (1.f - a * (1.f - tn.z / mx))) * 0.93f;
@@ -1264,7 +1264,7 @@ void MarblesUniverse::drawWorld(float world) {
     for (const Marble& m : marbles_) {
         if (m.delay > 0.f || m.under) continue;
         const float a = saturate(m.fade) * world * (1.f - hudShade(m.p)) * (1.f - 0.6f * slow_);
-        putFx(m.p.x + 0.55f * m.r, m.p.y - 0.62f * m.r, m.r * 1.45f, 0.f, pal_.piece[m.type], 0.12f * a, 0);
+        putFx(m.p.x + 0.55f * m.r, m.p.y - 0.62f * m.r, m.r * 1.45f, 0.f, mcol(m.type), 0.12f * a, 0);
     }
     flushFx();
     for (const Marble& m : marbles_) {
@@ -1278,7 +1278,7 @@ void MarblesUniverse::drawWorld(float world) {
         vec2 blur = m.asleep || m.under ? v2(0.f, 0.f) : m.v * SHUTTER;
         if (len2(blur) > 3.f * m.r) blur = nrm2(blur) * (3.f * m.r);
         // in a drop the highlights and rims burn brighter (flare)
-        put(m.p.x, m.p.y, 0.f, m.r, pal_.piece[m.type], a, m.rot, base + 0.55f * lit + 0.12f * vivid_, mseed(m.type, m.seed), 0, blur.x, blur.y,
+        put(m.p.x, m.p.y, 0.f, m.r, mcol(m.type), a, m.rot, base + 0.55f * lit + 0.12f * vivid_, mseed(m.type, m.seed), 0, blur.x, blur.y,
             0.6f * lit + 0.3f * drive_, 0.f, &m.lit, ang);
     }
     flush();
@@ -1288,7 +1288,7 @@ void MarblesUniverse::drawWorld(float world) {
     for (const Marble& m : marbles_) {
         if (m.delay > 0.f) continue;
         const float hud = saturate(m.fade) * world * (1.f - hudShade(m.p));
-        const vec3 c = pal_.piece[m.type];
+        const vec3 c = mcol(m.type);
         const float lit = m.light + m.twinkle * 0.8f + (slow_ > 0.01f ? 0.25f * slow_ : 0.f);
         if (lit >= 0.03f) putFx(m.p.x, m.p.y, m.r * 1.9f, 0.f, c, 0.2f * lit * pal_.halo * hud, 0);
         if (drive_ > 0.02f) {
@@ -1344,7 +1344,7 @@ void MarblesUniverse::drawBoard(const Game& g, float world) {
             for (auto& c : gc) {
                 if (c[1] < Game::HIDDEN) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                put(w.x, w.y, TILE_H, TILE_R, lerp(pal_.piece[std::clamp(p.type, 0, 6)], pal_.ink, 0.25f), 0.5f, 0.f, 0.f, 0.f, 2);
+                put(w.x, w.y, TILE_H, TILE_R, lerp(mcol(std::clamp(p.type, 0, 6)), pal_.ink, 0.25f), 0.5f, 0.f, 0.f, 0.f, 2);
             }
         }
     }
@@ -1355,12 +1355,12 @@ void MarblesUniverse::drawBoard(const Game& g, float world) {
             if (c.type < 0) continue;
             const Slot& s = slots_[y][x];
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            put(p.x, p.y, TILE_H, TILE_R, pal_.piece[std::clamp((int)c.type, 0, 6)], 1.f, s.rot, glow, mseed(c.type, s.seed), 1, 0.f, bounceOf(s), s.flare);
+            put(p.x, p.y, TILE_H, TILE_R, mcol(std::clamp((int)c.type, 0, 6)), 1.f, s.rot, glow, mseed(c.type, s.seed), 1, 0.f, bounceOf(s), s.flare);
         }
     // Tiles popping (their marble is gone), or waiting for their turn at game over.
     for (const Pop& p : pops_) {
         if (p.t < p.delay) {
-            put(p.x, p.y, TILE_H, TILE_R, pal_.piece[p.type], 1.f, 0.f, glow, mseed(p.type, hashf(p.x, p.y)), 1);
+            put(p.x, p.y, TILE_H, TILE_R, mcol(p.type), 1.f, 0.f, glow, mseed(p.type, hashf(p.x, p.y)), 1);
             continue;
         }
         const float k = saturate((p.t - p.delay) / POP);
@@ -1376,7 +1376,7 @@ void MarblesUniverse::drawBoard(const Game& g, float world) {
         for (int i = 0; i < 4; i++) {
             if (cells[i][1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            put(w.x, w.y, TILE_H, TILE_R, pal_.piece[type], 1.f, hashf((float)nextId_, i + 10.f) * TAU, glow, mseed(type, hashf((float)nextId_, (float)i)), 1);
+            put(w.x, w.y, TILE_H, TILE_R, mcol(type), 1.f, hashf((float)nextId_, i + 10.f) * TAU, glow, mseed(type, hashf((float)nextId_, (float)i)), 1);
         }
     }
     (void)world;
@@ -1487,6 +1487,16 @@ void MarblesUniverse::render(const Frame& f, GLuint fbo) {
         const Palette target = paletteOf(variant_);
         if (!palSet_) { pal_ = target; palSet_ = true; }
         else lerpPalette(pal_, target, 1.f - std::exp(-dt * 1.0f));
+    }
+    // The drop (only): every marble takes one of the palette's colors, all together, a new one on every bar of the
+    // music (never the same twice running), gliding over in about half a second; in about a second at the drop's
+    // start, back over two after it.
+    {
+        const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0 + 1e-4);
+        const vec3 to = pal_.piece[(int)(((bar * 3 + (long)(seed_ % 7)) % 7 + 7) % 7)];
+        dropCol_ = dropK_ <= 0.001f ? to : lerp(dropCol_, to, 1.f - std::exp(-dt * 4.5f));
+        const float k = smoothstepf(0.35f, 0.9f, drive_) * (overT_ >= 0.f ? 0.f : 1.f);
+        dropK_ = approach(dropK_, k * 0.9f, k > dropK_ ? 1.6f : 0.6f, dt);
     }
     // Where the HUD lies (board space): its columns and its other lines of text, where the marbles rolling under it
     // are dimmed.
@@ -1613,8 +1623,16 @@ void MarblesUniverse::render(const Frame& f, GLuint fbo) {
         set1i(progSky_, "uStain", 1);
         glActiveTexture(GL_TEXTURE0);
         set4f(progSky_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-        set3f(progSky_, "uFelt", pal_.felt);
-        set3f(progSky_, "uFiber", pal_.fiber);
+        {
+            // in the drop the table turns to a deep shade of the complement of the marbles' color
+            const vec3 c = dropCol_;
+            const float hi = std::max({c.x, c.y, c.z}), lo = std::min({c.x, c.y, c.z});
+            vec3 comp = vec3(hi + lo) - c;
+            comp = comp * (0.07f / std::max(0.02f, 0.3f * comp.x + 0.59f * comp.y + 0.11f * comp.z));
+            const float k = smoothstepf(0.f, 0.9f, dropK_);
+            set3f(progSky_, "uFelt", lerp(pal_.felt, comp * 0.55f, k));
+            set3f(progSky_, "uFiber", lerp(pal_.fiber, comp, k));
+        }
         set3f(progSky_, "uNight", pal_.night);
         set3f(progSky_, "uBridgeCol", bridge_.color);
         set1f(progSky_, "uKind", pal_.surface);

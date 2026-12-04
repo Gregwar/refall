@@ -3,7 +3,8 @@
 // back wall (behind the well) and two long walls angled toward us, all cut in section at the top and the front; two
 // big bookcases on the angled walls, a round window on each, a reading nook at the front left, a big plant at the
 // front right. As the books come: a ladder, piles on the floor, then a mezzanine
-// along both angled walls with its own bookcases, and two more bookcases at the back.
+// along both angled walls with its own bookcases, two more bookcases at the back; then the library rises two storeys
+// and widens, a tall bookcase filling the back wall.
 #include <cmath>
 
 #include "mathutil.hpp"
@@ -25,8 +26,22 @@ constexpr float MEZZ_Y = 4.2f, MEZZ_D = 1.5f, MEZZ_T0 = 0.3f;
 constexpr int MEZZ_SHELVES = 2;
 constexpr float MEZZ_CASE_H = SHELF_Y0 + MEZZ_SHELVES * SHELF_PITCH + 0.1f;
 
+// the library rising: two more storeys stacked on the room once it is full, each a gallery along both
+// angled walls with long bookcases, its walls cut in section above the room's
+constexpr float UP_H = 3.9f;                         // a storey's height
+constexpr int UP_SHELVES = 3;
+constexpr int UP_TIERS = 2;
+
 // Things that appear as the collection grows (each grows in from the floor when it is first needed).
-enum Feature { F_LADDER = 0, F_PILES = 1, F_LOW = 2, F_MEZZ = 3, F_COUNT = 4 };
+// (F_RISE: the walls themselves, rising whole as the storeys come: only their height grows, see BOX_VS)
+enum Feature { F_LADDER = 0, F_PILES = 1, F_LOW = 2, F_MEZZ = 3, F_UP1 = 4, F_UP2 = 5, F_RISE = 6, F_ISLAND = 7, F_COUNT = 8 };
+// as it rises the room widens: its two sides drawn apart (each by up to SPREAD, rigidly: see BOX_VS), the
+// back wall and the floor stretched across; then a big bookcase fills the back wall, across its widened width, tall (built
+// at that width: it stays put)
+constexpr float SPREAD = 3.f;
+constexpr float ISLAND_X = 4.2f;                    // the back wall's bookcase: its half width
+constexpr int ISLAND_SHELVES = 14;  // (its top level with the top storey's bookcases)
+constexpr float WALL_FULL = 6.6f + 2 * UP_H;          // the walls' height once the library has risen
 
 // A point on an angled wall's inner face at height 0: side +1 right, -1 left; t 0 at the back corner .. 1 at its
 // front end. `along` runs from the back corner toward us, `out` points into the room.
