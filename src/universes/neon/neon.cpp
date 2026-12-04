@@ -711,7 +711,7 @@ void NeonUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 for (int x = 0; x < Game::W; x++) {
                     nb[dst][x] = ids_[y][x];
                     nl[dst][x] = look_[y][x];
-                    if (ids_[y][x]) nl[dst][x].ny += (float)(drop[y] - least[ids_[y][x]]);
+                    if (ids_[y][x]) nl[dst][x].ny -= (float)(drop[y] - least[ids_[y][x]]);   // (ny runs up: lookOf)
                 }
                 dst--;
             }
