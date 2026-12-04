@@ -208,6 +208,8 @@ uniform vec3 uSkyA, uSkyB, uOutside, uLed, uPaper, uFloorB, uLineCol, uRimCol, u
 uniform float uLampK, uNight, uWorld, uShelfLight, uLevelH, uBeat, uLineW;
 uniform float uLevelOn[8];
 uniform float uDropT, uDropK, uDropSpan, uGroupN;
+uniform float uGradeK;     // the drop's recoloring of the room (0 none)
+uniform vec3 uGradeA, uGradeB;   // its two inks: the shadows', the lights' 
 
 float levelOn(float k) { int i = int(clamp(k, 0.0, 7.0) + 0.5); return uLevelOn[i]; }
 
@@ -577,6 +579,14 @@ R"(            float seam = smoothstep(0.0, 0.04 + px / w, min(pl.x, 1.0 - pl.x)
     }
     c = mix(c, inkOver.rgb, inkOver.a);
     if (uBoard < 0.5) c = applyFog(c, vP);
+    if (uBoard < 0.5 && uGradeK > 0.001) {
+        // the drop: the room recolored in two inks (its shadows in a deep one, its lights in a pale one), a pair
+        // a bar; its lightness kept
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        float t = smoothstep(0.04, 0.95, max(l, 0.0));
+        vec3 g = mix(uGradeA, uGradeB, t);
+        c = mix(c, g, uGradeK);
+    }
     if (uPremul > 0.5) frag = vec4(c * outA, outA);
     else frag = vec4(c, uStackA);
 }
