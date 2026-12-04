@@ -425,7 +425,9 @@ void main() {
     col = mix(col, alb * mix(uShadeC, uSunC, 0.3 + 0.3 * max(nn.x * 0.6 + 0.5, 0.0)), far * (1.0 - smoothstep(0.35, 0.8, n.y)) * 0.55);
     if (uMark.w > 0.0) col += uMarkC * uMark.w * exp(-sq(length(p - uMark.xy) / (uMark.z * 0.6))) * 0.35;
     float lit = toonBand(dot(nn, uSunDir));
-    float caustK = (1.0 - smoothstep(0.3, 2.0, px)) * step(0.0, depth);
+    // (on what faces up only, as on the corals and the fish: the web is cast from above, so on a steep flank (the
+    // tower's) its cells drew out into streaks down the wall)
+    float caustK = (1.0 - smoothstep(0.3, 2.0, px)) * step(0.0, depth) * smoothstep(0.3, 0.75, n.y);
     if (caustK > 0.0) col += uCausticC * caustic(wp) * (0.3 + 0.7 * lit) * mix(0.75, 0.55, rock) * caustK;
     col = waterFog(col, wp);
     frag = vec4(col, length(wp - uEye));
