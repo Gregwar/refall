@@ -317,10 +317,8 @@ void AbyssUniverse::setLevel(int level, float energy, float seconds, float impac
     lvTo_ = (float)level;
     lvT_ = 0.f;
     lvDur_ = std::clamp(seconds, rising ? 0.6f : 1.5f, 5.f);
-    if (rising) {
-        flash_ = std::max(flash_, 0.4f + 0.6f * impact);
-        if (level >= 2) bloom_ = std::max(bloom_, 0.5f + 0.5f * impact);
-    }
+    // (no flash of the whole sea: a phase's light glides in with its level; the plankton flares a little)
+    if (rising) bloom_ = std::max(bloom_, level >= 2 ? 0.5f + 0.5f * impact : 0.3f + 0.3f * impact);
 }
 
 // The drop's first downbeat: the bioluminescence surges through the water, then settles to the peak's bloom.
@@ -332,8 +330,7 @@ void AbyssUniverse::drop(float strength) {
 }
 
 void AbyssUniverse::refresh(float strength) {
-    flash_ = std::max(flash_, 0.5f * strength);
-    if (strength > 0.4f) bloom_ = std::max(bloom_, 0.4f * strength);
+    if (strength > 0.4f) bloom_ = std::max(bloom_, 0.4f * strength); // (the plankton alone: no flash of the whole sea)
 }
 
 void AbyssUniverse::setBonus(bool on) {
@@ -1258,7 +1255,8 @@ void AbyssUniverse::render(const Frame& f, GLuint fbo) {
             for (int i = 0; i < 7; i++) target.piece[i] = jellies.piece[i];
         }
         if (!palSet_) { pal_ = target; palSet_ = true; }
-        else lerpPalette(pal_, target, 1.f - std::exp(-dt * 1.4f));
+        // (slow: into and out of a drop the whole water changes hue, gliding over a couple of seconds)
+        else lerpPalette(pal_, target, 1.f - std::exp(-dt * (inDrop_ ? 0.7f : 0.45f)));
     }
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, slowOn_ ? 1.2f : 0.8f, dt);
     slowT_ += dt;
