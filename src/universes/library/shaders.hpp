@@ -56,7 +56,7 @@ layout(location = 6) in vec4 iCol;
 layout(location = 7) in vec4 iE;
 uniform mat4 uVP;
 uniform vec3 uOrigin;
-uniform float uFeat[6];   // the features' growth (0 not there .. 1 grown)
+uniform float uFeat[7];   // the features' growth (0 not there .. 1 grown); [6] the walls' height (a fraction)
 out vec3 vP, vL, vLN, vN;
 flat out vec3 vHalf, vAX, vAY, vAZ;
 flat out vec4 vCol, vMat, vE;
@@ -65,7 +65,12 @@ void main() {
     vec3 X = iX.xyz, Y = iY.xyz, Z = iZ.xyz;
     vec3 C = iC.xyz;
     vWave = 0.0;
-    if (iE.x > -0.5 && iE.x < 5.5) {
+    if (iE.x > 5.5 && iE.x < 6.5) {
+        // the walls rising whole: only their height grows (from their foot), their top cut riding up with it
+        float k = uFeat[6];
+        Y *= k;
+        C.y = iE.y + (C.y - iE.y) * k;
+    } else if (iE.x > -0.5 && iE.x < 5.5) {
         // a part of a feature: grown in from its floor (a little overshoot)
         float g = uFeat[int(iE.x + 0.5)];
         float u = g - 1.0;

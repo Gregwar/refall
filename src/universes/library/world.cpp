@@ -116,9 +116,14 @@ void LibraryUniverse::buildWorld() {
     box(vec3(0.f, -0.02f, zc), vec3(10.4f, 0.02f, hz), P.floor, M_FLOOR, P.floorKind);
     box(vec3(0.f, -0.04f - BASE_T * 0.5f, zc), vec3(10.4f, BASE_T * 0.5f, hz), P.cut, M_PLASTER);
 
-    // ---- the walls: thick, cut in section at the top and the front ends; a wainscot and a rail
-    box(vec3(0.f, WALL_H * 0.5f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, WALL_H * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
-    box(vec3(0.f, WALL_H + 0.03f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+    // ---- the walls: thick, cut in section at the top and the front ends; a wainscot and a rail. (prototype) Built
+    // at their full height and drawn at the height of the moment (F_RISE: the room's, then rising whole with the
+    // storeys); a cornice rides on their top
+    feature(F_RISE, 0.f);
+    const float WH = WALL_FULL;
+    box(vec3(0.f, WH * 0.5f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, WH * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
+    box(vec3(0.f, WH + 0.03f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+    noFeature();
     box(vec3(0.f, 0.55f, BACK_Z + 0.02f), vec3(BACK_HALF, 0.55f, 0.02f), P.wall2, M_PLASTER);
     box(vec3(0.f, 1.12f, BACK_Z + 0.04f), vec3(BACK_HALF, 0.04f, 0.04f), P.oak, M_WOOD);
     for (int s = -1; s <= 1; s += 2) {
@@ -126,10 +131,12 @@ void LibraryUniverse::buildWorld() {
         const vec3 a = w0.p - w0.along * 0.7f, b = w1.p + w0.along * 0.3f;
         const vec3 mid = (a + b) * 0.5f - w0.out * (WALL_T * 0.5f);
         const float hl = length(b - a) * 0.5f;
-        obox(mid + UP * (WALL_H * 0.5f), w0.along, UP, w0.out, vec3(hl, WALL_H * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
-        obox(mid + UP * (WALL_H + 0.03f), w0.along, UP, w0.out, vec3(hl, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
-        obox(b - w0.out * (WALL_T * 0.5f) + UP * (WALL_H * 0.5f) + w0.along * 0.012f, w0.along, UP, w0.out,
-             vec3(0.012f, WALL_H * 0.5f + 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+        feature(F_RISE, 0.f);
+        obox(mid + UP * (WH * 0.5f), w0.along, UP, w0.out, vec3(hl, WH * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
+        obox(mid + UP * (WH + 0.03f), w0.along, UP, w0.out, vec3(hl, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+        obox(b - w0.out * (WALL_T * 0.5f) + UP * (WH * 0.5f) + w0.along * 0.012f, w0.along, UP, w0.out,
+             vec3(0.012f, WH * 0.5f + 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
+        noFeature();
         const vec3 inner = (w0.p + w1.p) * 0.5f;
         obox(inner + w0.out * 0.02f + UP * 0.55f, w0.along, UP, w0.out, vec3(w0.len * 0.5f, 0.55f, 0.02f), P.wall2, M_PLASTER);
         obox(inner + w0.out * 0.04f + UP * 1.12f, w0.along, UP, w0.out, vec3(w0.len * 0.5f, 0.04f, 0.04f), P.oak, M_WOOD);
@@ -262,15 +269,8 @@ void LibraryUniverse::buildWorld() {
     for (int k = 0; k < UP_TIERS; k++) {
         const float y0 = WALL_H + k * UP_H;
         feature(F_UP1 + k, y0);
-        box(vec3(0.f, y0 + UP_H * 0.5f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, UP_H * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
-        box(vec3(0.f, y0 + UP_H + 0.03f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.7f, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
         for (int s = -1; s <= 1; s += 2) {
             const WallFrame w0 = wallAt(s, 0.f), w1 = wallAt(s, 1.f);
-            const vec3 a = w0.p - w0.along * 0.7f, b = w1.p + w0.along * 0.3f;
-            const vec3 mid = (a + b) * 0.5f - w0.out * (WALL_T * 0.5f);
-            const float hl = length(b - a) * 0.5f;
-            obox(mid + UP * (y0 + UP_H * 0.5f), w0.along, UP, w0.out, vec3(hl, UP_H * 0.5f, WALL_T * 0.5f), P.wall, M_PLASTER);
-            obox(mid + UP * (y0 + UP_H + 0.03f), w0.along, UP, w0.out, vec3(hl, 0.03f, WALL_T * 0.5f + 0.02f), P.cut, M_PLASTER);
             // the gallery floor, its rail
             const vec3 gm = (w0.p + w1.p) * 0.5f;
             const float gl = w0.len * 0.5f;
@@ -292,15 +292,14 @@ void LibraryUniverse::buildWorld() {
             put(MESH_CYL, c + ww.out * 0.08f, ww.along * 0.38f, ww.out * 0.05f, UP * 0.38f, P.oak * 0.9f, M_ROUNDWIN, 0.f, 0.f, 0.f, 0.3f * s);
         }
         for (int s = -1; s <= 1; s += 2) bookcase({s, 0.06f, 0.97f, y0, UP_SHELVES}, 7.f + 2.f * k + s);
-        if (k == UP_TIERS - 1) {
-            // a cornice crowning the walls
-            box(vec3(0.f, y0 + UP_H + 0.18f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.9f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
-            for (int s = -1; s <= 1; s += 2) {
-                const WallFrame w0 = wallAt(s, 0.f), w1 = wallAt(s, 1.f);
-                const vec3 mid = (w0.p + w1.p) * 0.5f - w0.out * (WALL_T * 0.5f);
-                obox(mid + UP * (y0 + UP_H + 0.18f), w0.along, UP, w0.out, vec3(w0.len * 0.5f + 0.5f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
-            }
-        }
+    }
+    // a cornice riding on the walls' top as they rise
+    feature(F_RISE, 0.f);
+    box(vec3(0.f, WALL_FULL + 0.18f, BACK_Z - WALL_T * 0.5f), vec3(BACK_HALF + 0.9f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
+    for (int s = -1; s <= 1; s += 2) {
+        const WallFrame w0 = wallAt(s, 0.f), w1 = wallAt(s, 1.f);
+        const vec3 mid = (w0.p + w1.p) * 0.5f - w0.out * (WALL_T * 0.5f);
+        obox(mid + UP * (WALL_FULL + 0.18f), w0.along, UP, w0.out, vec3(w0.len * 0.5f + 0.5f, 0.15f, WALL_T * 0.5f + 0.15f), P.oak, M_WOOD);
     }
     stLevel_ = 0.f;
     noFeature();

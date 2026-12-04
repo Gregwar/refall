@@ -36,8 +36,9 @@ public:
     struct Sprite { float p[4], c[4]; };
     struct Line { float a[4], b[4], c[4]; };
     enum Mesh { MESH_BOX = 0, MESH_CYL = 1, MESH_DOME = 2, MESH_COUNT = 3 };
-    static constexpr int F_COUNT_ = 6; // the features that grow in (world.hpp's Feature)
+    static constexpr int F_COUNT_ = 7; // the features that grow in (world.hpp's Feature)
     float camLift_ = 0.f;              // (prototype) the camera drawn back and up as the library rises (0 .. 1)
+    float wallRise_ = 0.f;             // (prototype) the walls risen (0 the room's height .. 1 the full one)
     enum Mat {
         M_PLASTER = 0, M_WOOD = 1, M_CASE = 2, M_BOOK = 3, M_FLOOR = 4, M_CONCRETE = 5, M_STEEL = 6, M_EMIT = 7, M_WINDOW = 8,
         M_GLASS = 9, M_SKY = 10, M_TOY = 11, M_BACKDROP = 13, M_ROUNDWIN = 14

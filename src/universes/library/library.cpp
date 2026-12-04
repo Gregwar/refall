@@ -1127,6 +1127,10 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         // (prototype) the camera's pull back: a little as the room fills, the rest storey by storey
         const float want = 0.18f * (featUnlocked_[3] ? 1.f : 0.f) + 0.41f * (featUnlocked_[4] ? 1.f : 0.f) + 0.41f * (featUnlocked_[5] ? 1.f : 0.f);
         camLift_ = approach(camLift_, want, 0.35f, dt);
+        // the walls' height: the room's, then rising whole storey by storey (a little ahead of the galleries)
+        const float rise = 0.5f * (featUnlocked_[4] ? 1.f : 0.f) + 0.5f * (featUnlocked_[5] ? 1.f : 0.f);
+        wallRise_ = approach(wallRise_, rise, 0.9f, dt);
+        featGrow_[6] = (lib_world::WALL_H + wallRise_ * (lib_world::WALL_FULL - lib_world::WALL_H)) / lib_world::WALL_FULL;
     }
     levelOn_[0] = 1.f;
     levelOn_[1] = smoothstepf(0.5f, 1.f, featGrow_[F_MEZZ]);
