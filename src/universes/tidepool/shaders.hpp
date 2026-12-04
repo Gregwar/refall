@@ -1662,7 +1662,9 @@ void main() {
     {
         bool hx = vLocal.x < 0.0 ? has(mk, 0) : has(mk, 1);
         bool vy = vLocal.y < 0.0 ? has(mk, 2) : has(mk, 3);
-        if ((hx && abs(vLocal.x) > 0.5) || (vy && abs(vLocal.y) > 0.5)) discard;
+        // (a side joined across: no overlap sideways; up and down the cells may overlap a little, bridging rows that
+        // are still closing up, the pebbles opaque)
+        if (hx && abs(vLocal.x) > 0.5) discard;
     }
     float sd = shapeSdf(vLocal, mk, 0.06);
     float inside = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, sd);
@@ -1681,7 +1683,7 @@ void main() {
     // wet glint, its edge darker where it rounds away
     vec2 g = vec2(dFdx(sd), dFdy(sd));
     float lit = dot(normalize(g + 1e-6), normalize(vec2(-0.6, 0.7)));
-    vec3 st = mix(vec3(dot(tint, vec3(0.3, 0.5, 0.2))), tint, 0.55) * 0.8;
+    vec3 st = mix(vec3(dot(tint, vec3(0.3, 0.5, 0.2))), tint, 0.72) * 0.8;
     float dome = smoothstep(0.0, 0.4, e);
     vec3 col = st * (0.7 + 0.35 * dome) * (1.0 + 0.22 * lit * (1.0 - dome));
     float sp = hash(floor(vWorld * 40.0));

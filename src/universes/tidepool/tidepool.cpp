@@ -509,7 +509,9 @@ void TidePoolUniverse::buildBoard(const Game& g) {
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
                 if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
-                if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
+                // (still one piece while the rows close up, a little apart: the cells overlap over the gap, see
+                // CELL_FS, so no dark line opens between its parts)
+                if (std::fabs(g.rowOffset(ny) - off) > 0.12f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
             };
