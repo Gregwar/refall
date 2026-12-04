@@ -33,7 +33,12 @@ constexpr int UP_TIERS = 2;
 
 // Things that appear as the collection grows (each grows in from the floor when it is first needed).
 // (F_RISE: the walls themselves, rising whole as the storeys come: only their height grows, see BOX_VS)
-enum Feature { F_LADDER = 0, F_PILES = 1, F_LOW = 2, F_MEZZ = 3, F_UP1 = 4, F_UP2 = 5, F_RISE = 6, F_COUNT = 7 };
+enum Feature { F_LADDER = 0, F_PILES = 1, F_LOW = 2, F_MEZZ = 3, F_UP1 = 4, F_UP2 = 5, F_RISE = 6, F_ISLAND = 7, F_COUNT = 8 };
+// (prototype) as it rises the room widens: its two sides drawn apart (each by up to SPREAD, rigidly: see BOX_VS), the
+// back wall and the floor stretched across; a long central bookcase stays put in the middle
+constexpr float SPREAD = 3.f;
+constexpr float ISLAND_Z = -0.7f, ISLAND_X = 7.8f;   // the central bookcase: its middle's depth, its half length
+constexpr int ISLAND_SHELVES = 2;
 constexpr float WALL_FULL = 6.6f + 2 * UP_H;          // the walls' height once the library has risen
 
 // A point on an angled wall's inner face at height 0: side +1 right, -1 left; t 0 at the back corner .. 1 at its

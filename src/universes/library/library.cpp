@@ -132,7 +132,7 @@ constexpr float FX_T = 0.27f;        // a cleared row dissolves in this long (th
 // launched from three of the row's cells (1, 5, 8). The pace follows the song's length (sceneLines()): a line brings
 // BOOKS_LINE x 50 / sceneLines() books on average (1.5 in a 100-line scene, 7.5 in a 20-line one; a fraction carried
 // to the next line), each from its own cell of the row, so every book still comes from a cleared line.
-constexpr int BOOKS_LINE = 8;   // (prototype: a library twice as tall, filled over the same song)
+constexpr int BOOKS_LINE = 10;   // (prototype: a bigger library, filled over the same song)   // (prototype: a library twice as tall, filled over the same song)
 // The k cells of a row that send its books, spread along it (k = 3: cells 1, 5 and 8).
 bool bookCell(int x, int k) {
     for (int j = 0; j < k; j++)
@@ -1131,6 +1131,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         const float rise = 0.5f * (featUnlocked_[4] ? 1.f : 0.f) + 0.5f * (featUnlocked_[5] ? 1.f : 0.f);
         wallRise_ = approach(wallRise_, rise, 0.9f, dt);
         featGrow_[6] = (lib_world::WALL_H + wallRise_ * (lib_world::WALL_FULL - lib_world::WALL_H)) / lib_world::WALL_FULL;
+        spread_ = smoothstepf(0.f, 1.f, wallRise_) * lib_world::SPREAD;
     }
     levelOn_[0] = 1.f;
     levelOn_[1] = smoothstepf(0.5f, 1.f, featGrow_[F_MEZZ]);
@@ -1316,7 +1317,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
             const Lamp& l = lamps_[i];
             const float on = levelOn_[std::clamp(l.level, 0, 7)] * lampOn(i);
             if (on <= 0.01f) continue;
-            if (l.r > 0.f) sprites_.push_back({{l.p.x, l.p.y, l.p.z, l.r}, {l.col.x, l.col.y, l.col.z, l.k * lampLevel * on}});
+            if (l.r > 0.f) sprites_.push_back({{spreadX(l), l.p.y, l.p.z, l.r}, {l.col.x, l.col.y, l.col.z, l.k * lampLevel * on}});
             const float d = length(l.p - targetW_);
             cand.push_back({on / (1.f + d / std::max(2.f, camD_ * 0.4f)), i});
         }
@@ -1324,7 +1325,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         std::sort(cand.begin(), cand.end(), [](const std::pair<float, int>& a, const std::pair<float, int>& b) { return a.first > b.first; });
         for (int j = 0; j < (int)cand.size() && j < 16; j++) {
             const Lamp& l = lamps_[cand[j].second];
-            LP.push_back(vec4(l.p, l.range));
+            LP.push_back(vec4(spreadX(l), l.p.y, l.p.z, l.range));
             LC.push_back(vec4(l.col, l.k * lampLevel * levelOn_[std::clamp(l.level, 0, 7)] * lampOn(cand[j].second) * 0.9f));
         }
     }
@@ -1421,6 +1422,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progShadow_, "uBeatPh", beatPh);
         set3f(progShadow_, "uOrigin", shC);
         glUniform1fv(ugl::U(progShadow_, "uFeat"), F_COUNT_, featGrow_);
+        ugl::set1f(progShadow_, "uSpread", spread_);
         if (!shelfInst_.empty()) {
             glBindVertexArray(shelfVao_);
             glDrawElementsInstanced(GL_TRIANGLES, meshN_[MESH_BOX], GL_UNSIGNED_INT, nullptr, (GLsizei)shelfInst_.size());
@@ -1474,6 +1476,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progSolid_, "uShelfLight", lampLevel);
     set1f(progSolid_, "uLevelH", SHELF_PITCH);
     glUniform1fv(ugl::U(progSolid_, "uFeat"), F_COUNT_, featGrow_);
+    ugl::set1f(progSolid_, "uSpread", spread_);
     set1f(progSolid_, "uBeat", beatPulse_);
     glUniform1fv(ugl::U(progSolid_, "uLevelOn"), 8, levelOn_);
     set1f(progSolid_, "uDropT", dropT);
@@ -1574,6 +1577,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progSolid_, "uBoard", 1.f);
         set1f(progSolid_, "uWorld", 0.f);
         set1f(progSolid_, "uStackA", 0.f);
+        set1f(progSolid_, "uSpread", 0.f);   // (the room's widening is the room's alone)
         drawInst(dynVao_[MESH_BOX], dynVbo_[MESH_BOX], MESH_BOX, &frame, frame.size());
         set1f(progSolid_, "uStackA", 1.f);
         if (!cells_.empty()) drawInst(dynVao_[MESH_BOX], dynVbo_[MESH_BOX], MESH_BOX, &cells_, cells_.size());

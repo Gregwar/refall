@@ -36,7 +36,8 @@ public:
     struct Sprite { float p[4], c[4]; };
     struct Line { float a[4], b[4], c[4]; };
     enum Mesh { MESH_BOX = 0, MESH_CYL = 1, MESH_DOME = 2, MESH_COUNT = 3 };
-    static constexpr int F_COUNT_ = 7; // the features that grow in (world.hpp's Feature)
+    static constexpr int F_COUNT_ = 8; // the features that grow in (world.hpp's Feature)
+    float spread_ = 0.f;               // (prototype) the room's sides drawn apart (meters, each)
     float camLift_ = 0.f;              // (prototype) the camera drawn back and up as the library rises (0 .. 1)
     float wallRise_ = 0.f;             // (prototype) the walls risen (0 the room's height .. 1 the full one)
     enum Mat {
@@ -47,8 +48,11 @@ public:
         vec3 p, col;
         float r = 0.1f, k = 1.f;     // its glow's radius (0: no glow), intensity
         float range = 0.f;           // > 0: a light for the shading
+        bool fixed = false;          // (prototype) the central bookcase's: it stays put as the room widens
         int level = 0;               // 0: always; 1: the mezzanine's, 2: the low bookcase's (on once it is there)
     };
+    // (a lamp where the room's widening puts it, as BOX_VS does; the central bookcase's stay put)
+    float spreadX(const Lamp& l) const { return l.fixed ? l.p.x : l.p.x + spread_ * std::max(-1.f, std::min(1.f, l.p.x / 2.f)); }
 
 private:
     // ---- The world (world.cpp).

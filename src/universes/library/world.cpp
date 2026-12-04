@@ -90,6 +90,22 @@ void LibraryUniverse::buildRuns() {
         const CaseSpec up[2] = {{1, 0.06f, 0.97f, WALL_H + k * UP_H, UP_SHELVES}, {-1, 0.06f, 0.97f, WALL_H + k * UP_H, UP_SHELVES}};
         for (int j = 0; j < UP_SHELVES; j++)
             for (const CaseSpec& cs : up) shelf(cs, j, 1, F_UP1 + k);
+        if (k == 0) {
+            // (once the room has widened: it spans the middle, its ends well out beside the well)
+        // (prototype) the central bookcase's two shelves, on its side facing us
+        for (int j = 0; j < ISLAND_SHELVES; j++) {
+            Run r;
+            r.along = vec3(1.f, 0.f, 0.f);
+            r.out = vec3(0.f, 0.f, 1.f);
+            r.start = vec3(-ISLAND_X + SIDE_T, SHELF_Y0 + j * SHELF_PITCH, ISLAND_Z + 2.f * CASE_D);   // (its shelves' front edge)
+            r.len = 2.f * (ISLAND_X - SIDE_T);
+            r.kind = 0;
+            r.level = 2;
+            r.feat = F_ISLAND;
+            r.maxH = SHELF_PITCH - BOARD - 0.04f;
+            runs_.push_back(r);
+        }
+        }
     }
 }
 
@@ -263,6 +279,28 @@ void LibraryUniverse::buildWorld() {
     // ---- the second bookcases at the back of the angled walls
     feature(F_LOW, 0.f);
     for (const CaseSpec& cs : LOW_CASE) bookcase(cs, 5.f + cs.side);
+    // ---- (prototype) the central bookcase: long and low across the middle of the room, double-sided (its back to the
+    // back wall), its shelves facing us
+    feature(F_ISLAND, 0.f);
+    {
+        const float H = SHELF_Y0 + ISLAND_SHELVES * SHELF_PITCH + 0.1f, zc = ISLAND_Z + CASE_D;
+        box(vec3(0.f, H * 0.5f, zc), vec3(ISLAND_X, H * 0.5f, 0.03f), P.bay, M_CASE, SHELF_PITCH, SHELF_Y0);
+        box(vec3(0.f, H * 0.5f, ISLAND_Z + CASE_D * 0.5f), vec3(ISLAND_X, H * 0.5f, CASE_D * 0.5f), P.bay * 0.9f, M_CASE, SHELF_PITCH, SHELF_Y0);   // (its back half, solid)
+        for (int e = -1; e <= 1; e += 2)
+            box(vec3(e * (ISLAND_X - SIDE_T * 0.5f), H * 0.5f, zc + CASE_D * 0.5f), vec3(SIDE_T * 0.5f, H * 0.5f, CASE_D), P.oak, M_WOOD);
+        box(vec3(0.f, SHELF_Y0 * 0.5f, zc + CASE_D * 0.5f), vec3(ISLAND_X - SIDE_T, SHELF_Y0 * 0.5f, CASE_D * 0.5f), P.oak * 0.85f, M_WOOD);
+        for (int j = 1; j < ISLAND_SHELVES; j++)
+            box(vec3(0.f, SHELF_Y0 + j * SHELF_PITCH - BOARD * 0.5f, zc + CASE_D * 0.5f), vec3(ISLAND_X - SIDE_T, BOARD * 0.5f, CASE_D * 0.5f - 0.01f), P.oak, M_WOOD);
+        box(vec3(0.f, H - 0.04f, zc + CASE_D * 0.5f), vec3(ISLAND_X + 0.07f, 0.07f, CASE_D + 0.05f), P.oak, M_WOOD);
+        // a reading lamp at each end
+        for (int e = -1; e <= 1; e += 2) {
+            sphere(vec3(e * (ISLAND_X - 0.5f), H + 0.35f, zc + 0.2f), 0.16f, P.led, 1.4f);
+            cyl(vec3(e * (ISLAND_X - 0.5f), H + 0.12f, zc + 0.2f), 0.03f, 0.14f, P.steel, M_STEEL);
+            lamp(vec3(e * (ISLAND_X - 0.5f), H + 0.3f, zc + 0.3f), P.led, 0.16f, 0.5f, 3.2f, 0);
+            lamps_.back().fixed = true;
+        }
+    }
+    noFeature();
     // ---- (prototype) the storeys above: the walls rising on, cut in section, a gallery floor along each angled wall
     // with its rail, long bookcases, a globe lamp at each end, a round window; a cornice on the last
     stLevel_ = 1.f;
