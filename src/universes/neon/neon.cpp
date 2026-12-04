@@ -33,6 +33,7 @@
 #include "universes/neon/neon.hpp"
 
 #include <algorithm>
+#include <map>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -687,10 +688,31 @@ void NeonUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 if (c.y >= 0 && c.y < Game::H) cleared[c.y] = true;
             int nb[Game::H][Game::W] = {};
             CellLook nl[Game::H][Game::W];
+            // a piece cut by a cleared row comes back together: its upper part's place in the piece moves down
+            // with it (by the rows it dropped more than the piece's lowest part), so its pattern runs on across the
+            // join with no seam
+            int drop[Game::H] = {};
+            for (int y = Game::H - 1, n = 0; y >= 0; y--) {
+                drop[y] = n;
+                if (cleared[y]) n++;
+            }
+            std::map<int, int> least;
+            for (int y = 0; y < Game::H; y++)
+                for (int x = 0; x < Game::W; x++) {
+                    const int id = ids_[y][x];
+                    if (!id || cleared[y]) continue;
+                    auto it = least.find(id);
+                    if (it == least.end()) least[id] = drop[y];
+                    else it->second = std::min(it->second, drop[y]);
+                }
             int dst = Game::H - 1;
             for (int y = Game::H - 1; y >= 0; y--) {
                 if (cleared[y]) continue;
-                for (int x = 0; x < Game::W; x++) { nb[dst][x] = ids_[y][x]; nl[dst][x] = look_[y][x]; }
+                for (int x = 0; x < Game::W; x++) {
+                    nb[dst][x] = ids_[y][x];
+                    nl[dst][x] = look_[y][x];
+                    if (ids_[y][x]) nl[dst][x].ny += (float)(drop[y] - least[ids_[y][x]]);
+                }
                 dst--;
             }
             std::memcpy(ids_, nb, sizeof(ids_));
