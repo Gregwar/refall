@@ -25,8 +25,14 @@ constexpr float MEZZ_Y = 4.2f, MEZZ_D = 1.5f, MEZZ_T0 = 0.3f;
 constexpr int MEZZ_SHELVES = 2;
 constexpr float MEZZ_CASE_H = SHELF_Y0 + MEZZ_SHELVES * SHELF_PITCH + 0.1f;
 
+// (prototype) the library rising: two more storeys stacked on the room once it is full, each a gallery along both
+// angled walls with long bookcases, its walls cut in section above the room's
+constexpr float UP_H = 3.9f;                         // a storey's height
+constexpr int UP_SHELVES = 3;
+constexpr int UP_TIERS = 2;
+
 // Things that appear as the collection grows (each grows in from the floor when it is first needed).
-enum Feature { F_LADDER = 0, F_PILES = 1, F_LOW = 2, F_MEZZ = 3, F_COUNT = 4 };
+enum Feature { F_LADDER = 0, F_PILES = 1, F_LOW = 2, F_MEZZ = 3, F_UP1 = 4, F_UP2 = 5, F_COUNT = 6 };
 
 // A point on an angled wall's inner face at height 0: side +1 right, -1 left; t 0 at the back corner .. 1 at its
 // front end. `along` runs from the back corner toward us, `out` points into the room.
