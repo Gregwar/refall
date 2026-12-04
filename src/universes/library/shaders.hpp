@@ -71,7 +71,12 @@ void main() {
         float k = uFeat[6];
         Y *= k;
         C.y = iE.y + (C.y - iE.y) * k;
-    } else if (iE.x > -0.5 && iE.x < 7.5) {
+    } else if (iE.x > 6.5 && iE.x < 7.5) {
+        // the back wall's bookcase: rising in height only, no overshoot, below the walls rising with it
+        float k = smoothstep(0.0, 1.0, uFeat[7]);
+        Y *= k;
+        C.y = iE.y + (C.y - iE.y) * k;
+    } else if (iE.x > -0.5 && iE.x < 6.5) {
         // a part of a feature: grown in from its floor (a little overshoot)
         float g = uFeat[int(iE.x + 0.5)];
         float u = g - 1.0;
