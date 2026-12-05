@@ -100,6 +100,7 @@ void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget&
 bool fsrOn();
 GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H);
 void fsrSharpen(GLuint upscaled, GLuint depth = 0);
+void prebuild(); // FSR's and the upscale's programs built and drawn once (at the start: not at their first use in play)
 // A world's texture (w x h) for a universe's own composite at the full resolution (W x H): FSR 1's upscale and sharpening
 // into a texture of the full resolution (its alpha kept), or the texture itself where it is already whole or FSR is off.
 // The caller's framebuffer, viewport, program, blending, depth test and textures 0, 1 are given back.

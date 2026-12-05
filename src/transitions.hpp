@@ -56,6 +56,9 @@ public:
     bool init();
     // Draws the composite into the bound framebuffer (viewport set by the caller).
     void draw(int kind, const Inputs& in);
+    // each transition drawn once into a small target (at the start: the driver's work done then, not at a change's
+    // first frame, with the song playing)
+    void warm(GLuint tex);
 
 private:
     GLuint progs_[COUNT] = {};

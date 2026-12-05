@@ -714,6 +714,35 @@ const ugl::Target& World::target(const ugl::Target& made) const {
         if (w.outs[i].tex == made.tex) return w.warpOn && i < w.warped.size() ? w.warped[i] : w.outs[i].copy;
     return made;
 }
+// The warp's program built and drawn once at the start (not at a split world's first frame, in play).
+void prebuild() {
+    if (!g_warpProg) g_warpProg = ugl::program(ugl::FULLSCREEN_VS, WARP_FS, "world split warp");
+    ugl::Target t;
+    t.create(4, 4, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(g_warpProg);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, t.tex);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, t.tex);
+    glUniform1i(glGetUniformLocation(g_warpProg, "uTex"), 0);
+    glUniform1i(glGetUniformLocation(g_warpProg, "uDepth"), 1);
+    const float I[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    glUniformMatrix4fv(glGetUniformLocation(g_warpProg, "uM"), 1, GL_FALSE, I);
+    ugl::Target o;
+    o.create(4, 4, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    glBindFramebuffer(GL_FRAMEBUFFER, o.fbo);
+    glViewport(0, 0, 4, 4);
+    static GLuint empty = 0;
+    if (!empty) glGenVertexArrays(1, &empty);
+    glBindVertexArray(empty);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    t.destroy();
+    o.destroy();
+}
+
 GLuint World::tex(const ugl::Target& made) const { return target(made).tex; }
 GLuint World::depth(const ugl::Target& made) const {
     const Impl& w = *p_;

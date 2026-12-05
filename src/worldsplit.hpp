@@ -22,6 +22,9 @@ namespace ugl { struct Target; }
 
 namespace wsplit {
 
+// The warp's program built and drawn once (at the start: not at a split world's first frame, in play).
+void prebuild();
+
 class World {
 public:
     World();

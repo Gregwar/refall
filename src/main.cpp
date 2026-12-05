@@ -676,8 +676,9 @@ int App::songUniverse(int* variant) {
 
 void App::changeUniverse(int index, int variant, transitions::Reason why, bool instant) {
 #ifdef REFALL_WEB
+    // (the first one too: made at once, its programs were built by the GPU while its song started)
     auto known = universeMs_.find(index);
-    if (R_.universe() >= 0 && (known == universeMs_.end() || known->second > 40.0)) {
+    if (known == universeMs_.end() || known->second > 40.0) {
         pendingUniverse_ = {index, variant, why, instant, clock(), 0};
         audio_.setHeld(true);
         web::showLoading(true);

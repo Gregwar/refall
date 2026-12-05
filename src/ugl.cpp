@@ -284,14 +284,17 @@ void main() {
 Target g_fsrTmp;
 } // namespace
 
+// (built at the start, see prebuild: made at their first use they stalled a frame in play, the web's sound with it)
+GLuint g_easuProg = 0, g_rcasProg = 0, g_upDepthProg = 0;
+
 bool fsrOn() {
     static const bool on = !(std::getenv("REFALL_FSR") && std::atoi(std::getenv("REFALL_FSR")) == 0);
     return on;
 }
 
 GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H) {
-    static GLuint prog = 0;
-    if (!prog) prog = program(FULLSCREEN_VS, EASU_FS, "fsr easu");
+    if (!g_easuProg) g_easuProg = program(FULLSCREEN_VS, EASU_FS, "fsr easu");
+    const GLuint prog = g_easuProg;
     if (g_fsrTmp.w != W || g_fsrTmp.h != H || !g_fsrTmp.fbo) g_fsrTmp.create(W, H, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_NEAREST);
     g_fsrTmp.bind();
     glUseProgram(prog);
@@ -305,8 +308,8 @@ GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H) {
 }
 
 void fsrSharpen(GLuint upscaled, GLuint depth) {
-    static GLuint prog = 0;
-    if (!prog) prog = program(FULLSCREEN_VS, RCAS_FS, "fsr rcas");
+    if (!g_rcasProg) g_rcasProg = program(FULLSCREEN_VS, RCAS_FS, "fsr rcas");
+    const GLuint prog = g_rcasProg;
     glUseProgram(prog);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, depth);
@@ -386,8 +389,8 @@ void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget&
         if (depth) glDepthFunc(func);
         else glClear(GL_DEPTH_BUFFER_BIT);
     } else if (depth) {
-        static GLuint prog = 0;
-        if (!prog) prog = program(FULLSCREEN_VS, UPSAMPLE_DEPTH_FS, "upsample with depth");
+        if (!g_upDepthProg) g_upDepthProg = program(FULLSCREEN_VS, UPSAMPLE_DEPTH_FS, "upsample with depth");
+        const GLuint prog = g_upDepthProg;
         glUseProgram(prog);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, low.depthTex);
@@ -659,6 +662,36 @@ void main() {
     gl_FragDepth = texture(uDepth, vUv).r;
 }
 )";
+
+// The programs used only once a world is drawn smaller than the screen, built and drawn once at the start: the
+// driver's (the browser's GPU process') work done then, not at their first use in play. (Their inputs: any texture.)
+void prebuild() {
+    Target a, b;
+    a.create(4, 4, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true, GL_LINEAR);
+    b.create(8, 8, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true, GL_LINEAR);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_ALWAYS);
+    const GLuint easu = fsrUpscale(a.tex, 4, 4, 8, 8);
+    b.bind();
+    fsrSharpen(easu, a.tex);
+    fsrSharpen(easu, 0);
+    if (!g_upDepthProg) g_upDepthProg = program(FULLSCREEN_VS, UPSAMPLE_DEPTH_FS, "upsample with depth");
+    glUseProgram(g_upDepthProg);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, a.tex);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, a.tex);
+    glUniform1i(glGetUniformLocation(g_upDepthProg, "uColor"), 0);
+    glUniform1i(glGetUniformLocation(g_upDepthProg, "uDepth"), 1);
+    drawFullscreen();
+    glDepthFunc(GL_LESS);
+    glDisable(GL_DEPTH_TEST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    a.destroy();
+    b.destroy();
+}
 
 void Target::bind() const {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);

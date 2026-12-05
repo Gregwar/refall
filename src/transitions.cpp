@@ -368,4 +368,16 @@ void Compositor::draw(int kind, const Inputs& in) {
     drawFullscreen();
 }
 
+void Compositor::warm(GLuint tex) {
+    ugl::Target t;
+    t.create(8, 8, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    t.bind();
+    Inputs in;
+    in.texA = in.texB = in.cells = tex;
+    in.width = in.height = 8;
+    for (int k = 0; k < COUNT; k++) draw(k, in);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    t.destroy();
+}
+
 } // namespace transitions

@@ -1,4 +1,5 @@
 #include "renderer.hpp"
+#include "worldsplit.hpp"
 
 #include <algorithm>
 #include <array>
@@ -201,7 +202,16 @@ bool Renderer::init(int width, int height) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, Game::W, Game::H - Game::HIDDEN, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    return glGetError() == GL_NO_ERROR;
+    const bool ok = glGetError() == GL_NO_ERROR;
+    // the programs used only later (a change of universe, a world drawn smaller or spread over frames) built and drawn
+    // once now: at their first use in play they stalled a frame, and on the web the sound looped while it lasted
+    comp_.warm(cellsTex_);
+    ugl::prebuild();
+    wsplit::prebuild();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, w_, h_);
+    while (glGetError() != GL_NO_ERROR) {}
+    return ok;
 }
 
 void Renderer::resize(int width, int height) {
