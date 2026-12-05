@@ -1161,8 +1161,8 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, glowA_.tex);
     set1i(progMap_, "uGlow", 2);
-    set1f(progMap_, "uGlowAmt", (0.55f + 0.25f * saturate(warm)) * (1.f - over_));
-    set1f(progMap_, "uBloom", (1.5f + 0.3f * saturate(warm)) * (1.f - 0.45f * dropAmt_ * wp) * (1.f - over_));
+    set1f(progMap_, "uGlowAmt", (0.45f + 0.2f * saturate(warm)) * (1.f - over_));
+    set1f(progMap_, "uBloom", (1.2f + 0.25f * saturate(warm)) * (1.f - 0.45f * dropAmt_ * wp) * (1.f - over_));
     glActiveTexture(GL_TEXTURE0);
     set1f(progMap_, "uLo", lo_);
     set1f(progMap_, "uHi", hi_ - 0.08f * flare_);
