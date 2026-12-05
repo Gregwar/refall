@@ -3,6 +3,28 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.20
+
+### Game
+
+- Web version at 60 fps on integrated GPUs (thanks to cgaspard3333): the 3D worlds upscaled with AMD FSR 1 (sharp edges instead of a blur), the heaviest universes lighter for the same picture (TIDE POOL, ORBITAL STATION, TERRARIUM, ARCHITECT, MEGACITY, ISLANDS, SKY WHALE, GLOWING FOREST...), and no more freezes in play
+- Web version: the music no longer stutters or repeats a bit of the song as a universe starts (every shader is built under LOADING, the song held, the run's first universe included)
+- The pieces are kept across a change of universe: a stack built in one universe comes into the next as the pieces it was, no longer as single cells
+- Drops placed better on the music: a false drop becomes a chorus, a drop starts where its drums and loudness land and ends where they thin out
+- Web version: `?diag` shows on a panel what the browser offers and what goes wrong, for devices without developer tools
+- Fixes: no more dark line down the pieces on some phones (odd-width screens); DOCKS and LOST PANDA draw again on Mesa (Intel, Linux); SKY WHALE's Moon works again on the web
+
+### Universes
+
+- Stronger drops in many universes, right on the drop's first beat: MIRROR (a warm and a cool color swapping on every bar), NEON (the colors changing in a pattern on every bar), FRACTAL (shoves of zoom and color steps on the bars), TIDE POOL (a jump into hyperspace), PLANKS (the village bursts, whirls, rings and fireworks into the sky and builds itself again, the colors mixed), ABYSS (irregular waves of bubbles crossing the sea), LIBRARY (the room in two inks, a new pair on every bar), SONAR, GIANT TREE (3D leaves and comets), MARBLES, CELESTIAL OCEAN (an aurora and a creature on every bar), LASER SHOW, RISOGRAPH
+- LIBRARY: a bigger library: once the room is full it rises two storeys and widens, galleries of bookcases along its walls and a tall bookcase across the back wall; the well's ground frosted glass, the cleared books seen leaving
+- TIDE POOL: the pieces are wet pebbles; the well's backing more opaque, the world behind it lightly frosted
+- MIRROR and ABYSS: no more jumps of light (pieces settling, phase changes, the drop: all eased)
+- RECYCLE: the light tables' wells a bright white tray, deep saturated pieces on them
+- RAIN: the heaps pile up into mounds, the tiles free to slide down the slopes
+- HEAT: the blocks' glow a little softer; TERRARIUM: the ghost no longer flickers on hard drops, the city's windows steadier as the camera pulls back; ABYSS: the motes under a piece on hard drops only
+- Fixes: RUINS's and GIANT TREE's left pane around HOLD alone again (the score's column on the world); LASER SHOW's well black again (gray in AMBER); PLANKS's ghost outline closed at every corner; FRACTAL's end of song no longer glitches when it ends in a drop; ABYSS's bubbles no longer hidden by an empty rectangle as a song ends; LIBRARY's black blocks beside the well gone; NEON's line across a rejoined piece gone; KINTSUGI's inner corners clean; LOST PANDA's ears no longer glitch as the head turns; SWISS POSTER's houses no longer over the lake; TIDE POOL's ghost without seams; CORAL REEF's caustics no longer streak down the tower; CELESTIAL OCEAN's sea of clouds without seams; ORBITAL STATION's spokes and cables no longer broken into dots
+
 ## 1.0.19
 
 ### Game
