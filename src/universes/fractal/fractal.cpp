@@ -738,7 +738,8 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     // ---- Staging: the level eased, the drop (music.inDrop only).
     lv_ = approach(lv_, (float)level_, 0.5f, dt);
     const float wm = smoothstepf(0.2f, 1.f, lv_);
-    const bool inDrop = music.inDrop && overT_ < 0.f;
+    // (not in the teardown: the camera pulls back out, still; a drop running at the song's end is let go)
+    const bool inDrop = music.inDrop && overT_ < 0.f && f.teardown <= 0.f;
     dropMix_ = approach(dropMix_, inDrop ? 1.f : 0.f, inDrop ? 3.f : 0.6f, dt);   // the drop's palette, in ~1 s
 
     // ---- The zoom (e-folds a second): always a little; the clears' bursts eased in and out; the drop's steady pace.
@@ -766,7 +767,9 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     colShow_ += (colStep_ - colShow_) * (1.0 - std::exp(-dt * 20.0));
     swingV_ *= std::exp(-dt * 3.5f);
     if (!inDrop) colStep_ = std::round(colShow_);   // (after the drop the colors stay where they stepped to)
-    const float efolds = (ZOOM_CALM * (1.f + 0.5f * wm) + dropV_) * wdt + burstStep + kickStep;
+    // the zoom stops as the teardown starts (a level wrapping under the pull-back would jump)
+    const float efolds = ((ZOOM_CALM * (1.f + 0.5f * wm) + dropV_) * wdt + burstStep + kickStep) *
+                         (1.f - smoothstepf(0.f, 0.15f, f.teardown));
     spin_ += wdt * (0.01 + 0.004 * wm) + swingV_ * wdt;
     sinceGlide_ += wdt;
     const Fractal& F = fractal();
