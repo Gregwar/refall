@@ -143,6 +143,17 @@ private:
     double beat_ = 0.0;
     bool hasBeat_ = false;
     float rippleT_ = 9.f, rippleA_ = 0.f;   // a wave running up the constructions
+    // The drop's shake-up: in cycles of two bars, the village's planks burst off their builds, tumble in the air and
+    // build them again, from the bottom up; every other time each lands in another plank's place (the colors mixed),
+    // the next time back in its own. It stops once a cycle has put them all back in their own places after the drop.
+    bool shake_ = false, songDrop_ = false;
+    double shakeBeat0_ = 0.0;
+    int shakeCycle_ = -1;
+    float shakeU_ = 0.f;                     // within the cycle (0..1)
+    std::vector<int> shakeFrom_[2], shakeTo_[2]; // a slot's plank: from / to which slot's place (-1: it stays)
+    void shakeMap(int cycle, int side, std::vector<int>& out) const;
+    void shakePose(int side, int i, planks_build::PDef& d) const;
+    vec4 keepOut_[3];                        // the well and the HUD's columns on the screen (pixels): no plank thrown there
     float glowAll_ = 0.f;
     float time_ = 0.f, worldTime_ = 0.f;
 
