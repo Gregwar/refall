@@ -123,6 +123,7 @@ private:
     float wCalm_ = 0.f, wMid_ = 1.f, wChorus_ = 0.f, wDrop_ = 0.f; // the moment, eased
     float dropColor_ = 0.f;   // the drop's lasers (0 the song's)
     bool inDrop_ = false;     // the drop look holds (until the peak ends)
+    bool songDrop_ = false; // the song is in a DROP section (MusicState::inDrop, last frame)
     float dropWait_ = -1.f;   // rising into a peak: seconds waiting for the drop's downbeat
     float dropT_ = 99.f;      // seconds since the drop opened
     float tension_ = 0.f;     // a build: more projectors switch on as the pace rises

@@ -374,7 +374,7 @@ void LaserUniverse::drop(float strength) {
     if (level_ < 2) return;
     dropWait_ = -1.f;
     const float s = saturate(strength);
-    if (sig_ > 1.33f) {
+    if (songDrop_ || sig_ > 1.33f) {
         inDrop_ = true;
         dropT_ = 0.f;
         swell_ = std::max(swell_, 0.8f * s);
@@ -754,10 +754,21 @@ void LaserUniverse::simulate(const Game& game, const MusicState& music, float dt
     worldTime_ += wdt;
     // the section's pace and glow: a drop runs faster and brighter than a chorus
     sig_ = 0.5f * (music.speed + music.glow);
+    songDrop_ = music.hasSong && music.inDrop;
     if (level_ >= 2) {
         if (dropWait_ >= 0.f) {
             dropWait_ += dt;
             if (dropWait_ > 1.2f) drop(0.6f); // no downbeat came (a seek, no beat grid): open anyway
+        } else if (music.hasSong) {
+            // the song's own DROP sections (its analysis): on at the drop's first beat, off as it ends (the pace alone
+            // crossed its threshold seconds late, the colors changing after the drop had hit)
+            if (!inDrop_ && music.inDrop) {
+                inDrop_ = true;
+                dropT_ = 0.f;
+                swell_ = std::max(swell_, 0.8f);
+            } else if (inDrop_ && !music.inDrop) {
+                inDrop_ = false;
+            }
         } else if (!inDrop_ && sig_ > 1.36f) {
             inDrop_ = true;
             dropT_ = 0.f;
@@ -1278,7 +1289,7 @@ void LaserUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progWell_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set1f(progWell_, "uPx", px_);
         set4f(progWell_, "uWell", -WELL_X, -WELL_Y, WELL_X, WELL_Y);
-        set3f(progWell_, "uGlass", pal_.haze * 0.25f + vec3(0.004f, 0.004f, 0.005f));
+        set3f(progWell_, "uGlass", pal_.haze * 0.25f); // (black: a floor of its own showed it gray on the darkest rooms)
         set3f(progWell_, "uRim", lerp(pal_.rim, pal_.dropLaser[0], dropColor_ * 0.6f));
         set1f(progWell_, "uGlassAlpha", lerpf(0.975f, 0.0f, saturate(bridge_.amount)));
         set1f(progWell_, "uRimBase", 0.10f * (1.f - over_ * 0.7f));
