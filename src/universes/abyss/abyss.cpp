@@ -844,7 +844,8 @@ void AbyssUniverse::buildWaves() {
         const float form = smoothstepf(0.f, 0.15f, b.t);
         // behind the well and its columns only a hint of them
         auto outOf = [&](float x0, float y0, float x1, float y1) { return std::max(std::max(x0 - b.x, b.x - x1), std::max(y0 - b.y, b.y - y1)); };
-        const float behind = lerpf(0.05f, 1.f, smoothstepf(-0.2f, 0.6f, outOf(-WELL_X, WELL_BOT, WELL_X, WELL_TOP))) *
+        // (a break's frame: no well, no columns, nothing to hide them behind)
+        const float behind = bare_ ? 1.f : lerpf(0.05f, 1.f, smoothstepf(-0.2f, 0.6f, outOf(-WELL_X, WELL_BOT, WELL_X, WELL_TOP))) *
                              lerpf(0.25f, 1.f, smoothstepf(-0.8f, 0.4f, outOf(layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]))) *
                              lerpf(0.25f, 1.f, smoothstepf(-0.8f, 0.4f, outOf(layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3])));
         const vec3 c = lerp(b.hue ? pal_.glow2 : pal_.glow, vec3(1.f), 0.25f) * (1.f + 0.6f * beatGlow_);
