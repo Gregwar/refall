@@ -1270,10 +1270,18 @@ void TerrariumUniverse::syncCells(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool full = g.cell(x, y).type >= 0;
-            // (a cell of no known piece, or not the one locked there (the board filled anew): alone)
+            // (a cell not seen locked, or not the one locked there (the board filled anew): its piece as the game knows it)
             if (full && (ids_[y][x] == 0 || (ids_[y][x] > 0 && ids_[y][x] % 8 != g.cell(x, y).type + 1))) {
-                ids_[y][x] = -1 - (y * Game::W + x);
-                lx_[y][x] = ly_[y][x] = 0;
+                ids_[y][x] = foreignPieceId(g, x, y);
+                // (its place in the piece: from the piece's cells still there)
+                int mx = x, my = y;
+                const int32_t pc = g.cell(x, y).piece;
+                if (pc > 0)
+                    for (int yy = 0; yy < Game::H; yy++)
+                        for (int xx = 0; xx < Game::W; xx++)
+                            if (g.cell(xx, yy).piece == pc) { mx = std::min(mx, xx); my = std::min(my, yy); }
+                lx_[y][x] = (signed char)(x - mx);
+                ly_[y][x] = (signed char)(y - my);
             }
             if (!full) ids_[y][x] = 0;
         }

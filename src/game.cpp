@@ -264,8 +264,9 @@ void Game::lockPiece(bool dropped) {
     pieceCells(cur_, c);
     GameEvent lockEv{GameEvent::Lock};
     float mx = 0;
+    const int32_t serial = ++pieceSerial_;
     for (auto& q : c) {
-        if (q[1] >= 0) board_[q[1]][q[0]] = Cell{(int8_t)cur_.type, 1.f, dropped};
+        if (q[1] >= 0) board_[q[1]][q[0]] = Cell{(int8_t)cur_.type, 1.f, dropped, serial};
         lockEv.cells.push_back({q[0], q[1], cur_.type});
         mx += q[0];
     }
@@ -419,8 +420,10 @@ void Game::debugFillBoard(uint64_t seed) {
         int cs[4][2];
         pieceCells(best, cs);
         GameEvent ev{GameEvent::Fill};
+        const int32_t serial = ++pieceSerial_;
         for (auto& c : cs) {
             board_[c[1]][c[0]].type = (int8_t)type;
+            board_[c[1]][c[0]].piece = serial;
             ev.cells.push_back({c[0], c[1], type});
         }
         events_.push_back(ev);

@@ -546,7 +546,7 @@ void EmbroideryUniverse::syncIds(const Game& g) {
                 for (auto& dd : d) {
                     const int nx = cx + dd[0], ny = cy + dd[1];
                     if (nx < 0 || ny < 0 || nx >= Game::W || ny >= Game::H || ids_[ny][nx]) continue;
-                    if (g.cell(nx, ny).type != g.cell(x, y).type || sp >= 8 || count + sp >= 4) continue;
+                    if (!g.samePiece(nx, ny, x, y) || sp >= 8 || count + sp >= 4) continue;
                     ids_[ny][nx] = id;
                     stack[sp][0] = nx; stack[sp][1] = ny; sp++;
                 }

@@ -1467,12 +1467,13 @@ void DioramaUniverse::collect(const Game& g, const MusicState& music, double tim
     collectSprites();
 }
 
-// The pieces of the stack: a cell of no known piece (or not the one locked there: the board filled anew) stays alone.
+// The pieces of the stack: a cell not seen locked (or not the one locked there: the board filled anew) takes its piece
+// as the game knows it.
 void DioramaUniverse::syncCells(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
-            if (t >= 0 && (ids_[y][x] == 0 || (ids_[y][x] > 0 && ids_[y][x] % 8 != t + 1))) ids_[y][x] = -1 - (y * Game::W + x);
+            if (t >= 0 && (ids_[y][x] == 0 || (ids_[y][x] > 0 && ids_[y][x] % 8 != t + 1))) ids_[y][x] = foreignPieceId(g, x, y);
             if (t < 0) ids_[y][x] = 0;
         }
 }

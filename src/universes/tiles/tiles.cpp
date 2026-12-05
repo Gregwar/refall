@@ -44,6 +44,7 @@
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
 #include "universes/tiles/tiles.hpp"
 
+#include <unordered_map>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -555,10 +556,18 @@ vec3 TilesUniverse::pieceColor(int type) const { return lin(VARIANTS[variant_].p
 // =====================================================================================================
 
 void TilesUniverse::syncIds(const Game& g) {
+    std::unordered_map<int32_t, int> known; // (cells not seen locked: one id for each piece the game knows)
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool has = g.cell(x, y).type >= 0;
-            if (has && !ids_[y][x]) ids_[y][x] = nextId_++;
+            if (has && !ids_[y][x]) {
+                const int32_t pc = g.cell(x, y).piece;
+                if (pc <= 0) ids_[y][x] = nextId_++;
+                else {
+                    auto it = known.find(pc);
+                    ids_[y][x] = it != known.end() ? it->second : (known[pc] = nextId_++);
+                }
+            }
             if (!has) ids_[y][x] = 0;
         }
 }

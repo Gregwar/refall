@@ -15,6 +15,9 @@ struct Cell {
     int8_t type = -1;   // -1 empty, else PieceType
     float flash = 0.f;  // 1 when the cell locks, down to 0 over Game::LOCK_FX_SECONDS (lock effects)
     bool dropped = false; // locked by a hard drop (an impact), not after resting through the lock delay
+    // the piece that laid it (a serial, 0 none): it moves with the cell as the rows come down, so a universe meeting a
+    // stack it did not see built (a change of universe) still knows which cells were one piece (Game::samePiece)
+    int32_t piece = 0;
 };
 
 struct GameEvent {
@@ -83,6 +86,12 @@ public:
 
     // Queries
     const Cell& cell(int x, int y) const { return board_[y][x]; }
+    // two cells laid by the same piece (either without a serial: the same type, as a guess)
+    bool samePiece(int x0, int y0, int x1, int y1) const {
+        const Cell &a = board_[y0][x0], &b = board_[y1][x1];
+        if (a.type < 0 || b.type < 0 || a.type != b.type) return false;
+        return a.piece && b.piece ? a.piece == b.piece : true;
+    }
     bool hasPiece() const { return active_; }
     bool grounded() const { return active_ && grounded_; } // the piece rests on the stack (as of the last update)
     const Piece& piece() const { return cur_; }
@@ -202,6 +211,7 @@ private:
     Piece cur_;
     bool active_ = false;
     int holdType_ = -1;
+    int32_t pieceSerial_ = 0; // the last piece laid (Cell::piece)
     bool holdUsed_ = false;
     std::deque<int> next_;
     std::vector<int> bag_;
@@ -228,3 +238,13 @@ private:
     void endBonus();
     std::vector<GameEvent> events_;
 };
+
+// For a universe whose pieces are ids of the form n * 8 + type + 1 (n its own lock count), the id of a stack's cell it
+// did not see locked (a change of universe): one for all the cells of that piece, out of the range of its own ids; a
+// cell of no known piece: alone (-1 - its index).
+inline int foreignPieceId(const Game& g, int x, int y) {
+    const Cell& c = g.cell(x, y);
+    if (c.type < 0 || c.piece <= 0) return -1 - (y * Game::W + x);
+    return ((1 << 22) + (c.piece & ((1 << 22) - 1))) * 8 + c.type + 1;
+}
+

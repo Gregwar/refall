@@ -54,6 +54,7 @@
 // of GPU a frame at 900p (1 ms at 1080p).
 #include "universes/glacier/glacier.hpp"
 
+#include <unordered_map>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -391,10 +392,18 @@ void GlacierUniverse::splash(vec2 p, const vec3& col, int n, float strength) {
 // =====================================================================================================
 
 void GlacierUniverse::syncIds(const Game& g) {
+    std::unordered_map<int32_t, int> known; // (cells not seen locked: one id for each piece the game knows)
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool full = g.cell(x, y).type >= 0;
-            if (full && !ids_[y][x]) ids_[y][x] = nextId_++;
+            if (full && !ids_[y][x]) {
+                const int32_t pc = g.cell(x, y).piece;
+                if (pc <= 0) ids_[y][x] = nextId_++;
+                else {
+                    auto it = known.find(pc);
+                    ids_[y][x] = it != known.end() ? it->second : (known[pc] = nextId_++);
+                }
+            }
             else if (!full) { ids_[y][x] = 0; flash_[y][x] = 0.f; }
         }
 }

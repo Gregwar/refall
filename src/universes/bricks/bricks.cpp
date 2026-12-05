@@ -811,7 +811,7 @@ void BricksUniverse::syncIds(const Game& g) {
                 for (auto& dd : d) {
                     const int nx = cx + dd[0], ny = cy + dd[1];
                     if (nx < 0 || ny < 0 || nx >= Game::W || ny >= Game::H || ids_[ny][nx]) continue;
-                    if (g.cell(nx, ny).type != g.cell(x, y).type || sp >= 8 || count + sp >= 4) continue;
+                    if (!g.samePiece(nx, ny, x, y) || sp >= 8 || count + sp >= 4) continue;
                     ids_[ny][nx] = id;
                     stack[sp][0] = nx; stack[sp][1] = ny; sp++;
                 }
@@ -1023,7 +1023,7 @@ void BricksUniverse::buildBoard(const Game& g) {
         if (std::fabs(g.rowOffset(ny) - g.rowOffset(y)) > 0.02f) return false;
         if (std::fabs(press_[ny][nx] - press_[y][x]) > 0.02f) return false;
         if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
-        return g.cell(nx, ny).type == g.cell(x, y).type;
+        return g.samePiece(nx, ny, x, y);
     };
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, -1, 1, -1, -1, 1, 1};

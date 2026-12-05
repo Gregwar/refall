@@ -1720,8 +1720,8 @@ void IslandsUniverse::syncCells(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool full = g.cell(x, y).type >= 0;
-            // (a cell of no known piece, or not the one locked there (the board filled anew): alone)
-            if (full && (ids_[y][x] == 0 || (ids_[y][x] > 0 && ids_[y][x] % 8 != g.cell(x, y).type + 1))) ids_[y][x] = -1 - (y * Game::W + x);
+            // (a cell not seen locked, or not the one locked there (the board filled anew): its piece as the game knows it)
+            if (full && (ids_[y][x] == 0 || (ids_[y][x] > 0 && ids_[y][x] % 8 != g.cell(x, y).type + 1))) ids_[y][x] = foreignPieceId(g, x, y);
             if (!full) ids_[y][x] = 0;
         }
 }

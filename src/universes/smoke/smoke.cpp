@@ -714,7 +714,7 @@ void SmokeUniverse::syncIds(const Game& g) {
             ids_[y][x] = id;
             // from the bottom up, a square of four on a pair of columns first (the test fill's blobs), else the first
             // four reached
-            auto freeOf = [&](int cx, int cy) { return cx < Game::W && cy >= 0 && !ids_[cy][cx] && g.cell(cx, cy).type == type; };
+            auto freeOf = [&](int cx, int cy) { return cx < Game::W && cy >= 0 && !ids_[cy][cx] && g.samePiece(cx, cy, x, y); };
             if (x % 2 == 0 && freeOf(x + 1, y) && freeOf(x, y - 1) && freeOf(x + 1, y - 1))
                 for (int k = 1; k < 4; k++) {
                     group[n][0] = x + (k & 1); group[n][1] = y - (k >> 1); n++;
@@ -723,7 +723,7 @@ void SmokeUniverse::syncIds(const Game& g) {
             for (int i = 0; i < n && n < 4; i++)
                 for (int d = 0; d < 4 && n < 4; d++) {
                     const int nx = group[i][0] + LDX[d], ny = group[i][1] + LDY[d];
-                    if (nx < 0 || ny < 0 || nx >= Game::W || ny >= Game::H || ids_[ny][nx] || g.cell(nx, ny).type != type) continue;
+                    if (nx < 0 || ny < 0 || nx >= Game::W || ny >= Game::H || ids_[ny][nx] || !g.samePiece(nx, ny, x, y)) continue;
                     ids_[ny][nx] = id;
                     group[n][0] = nx; group[n][1] = ny; n++;
                 }

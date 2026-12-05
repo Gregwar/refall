@@ -317,7 +317,7 @@ void LightsourceUniverse::syncBoard(const Game& g) {
                 const int nb[4][2] = {{cx + 1, cy}, {cx - 1, cy}, {cx, cy + 1}, {cx, cy - 1}};
                 for (auto& q : nb)
                     if (q[0] >= 0 && q[0] < Game::W && q[1] >= 0 && q[1] < Game::H && nt < 8 && ids_[q[1]][q[0]] == 0 &&
-                        g.cell(q[0], q[1]).type == type) { todo[nt][0] = q[0]; todo[nt][1] = q[1]; nt++; }
+                        g.samePiece(q[0], q[1], x, y)) { todo[nt][0] = q[0]; todo[nt][1] = q[1]; nt++; }
             }
         }
 }

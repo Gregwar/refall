@@ -42,6 +42,7 @@
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
 #include "universes/forest/forest.hpp"
 
+#include <unordered_map>
 #include <algorithm>
 #include <cctype>
 #include <functional>
@@ -771,11 +772,17 @@ void ForestUniverse::syncIds(const Game& g) {
         for (int x = 0; x < Game::W; x++)
             if ((g.cell(x, y).type >= 0) != (ids_[y][x] != 0)) wrong++;
     if (!wrong) return;
+    std::unordered_map<int32_t, int> known; // (cells not seen locked: one id for each piece the game knows)
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             if (g.cell(x, y).type < 0) { ids_[y][x] = 0; continue; }
             if (ids_[y][x]) continue;
-            ids_[y][x] = nextId_++;
+            const int32_t pc = g.cell(x, y).piece;
+            if (pc <= 0) ids_[y][x] = nextId_++;
+            else {
+                auto it = known.find(pc);
+                ids_[y][x] = it != known.end() ? it->second : (known[pc] = nextId_++);
+            }
             look_[y][x] = lookOf(ids_[y][x], (float)x, (float)y);
         }
 }
