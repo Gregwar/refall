@@ -153,7 +153,13 @@ private:
     std::vector<int> shakeFrom_[2], shakeTo_[2]; // a slot's plank: from / to which slot's place (-1: it stays)
     void shakeMap(int cycle, int side, std::vector<int>& out) const;
     void shakePose(int side, int i, planks_build::PDef& d) const;
-    vec4 keepOut_[3];                        // the well and the HUD's columns on the screen (pixels): no plank thrown there
+    vec4 keepOut_[5];                        // the well, the HUD's columns and its corners' text on the screen (pixels): no plank thrown there
+    bool keptOut(const vec3& p) const;       // a point that would show over one of them
+    // each cycle its own dance in the air (0 a burst, 1 a whirlwind bursting open, 2 a ring turning in the sky, 3 a
+    // firework), around a center for each side (placed clear of the well and the HUD) and its size
+    int shakeMode_ = 0;
+    vec3 shakeF_[2];
+    float shakeR_[2] = {6.f, 6.f};
     float glowAll_ = 0.f;
     float time_ = 0.f, worldTime_ = 0.f;
 

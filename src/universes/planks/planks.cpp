@@ -715,6 +715,13 @@ void PlanksUniverse::shakeMap(int cycle, int side, std::vector<int>& out) const 
     for (size_t n = 0; n < in.size(); n++) out[in[n]] = to[n];
 }
 
+bool PlanksUniverse::keptOut(const vec3& p) const {
+    const vec2 sp = layout::project(vp_, p, width_, height_);
+    for (const vec4& r : keepOut_)
+        if (sp.x > r.x && sp.x < r.z && sp.y > r.y && sp.y < r.w) return true;
+    return false;
+}
+
 // A plank in the drop's shake-up, within a cycle of two bars: it bursts off its place (away from the well and the
 // camera, up, tumbling) on the downbeat, drifts round in the air, then flies to its next place, the builds rising
 // again from the bottom up, and lands with a little bounce before the next downbeat.
@@ -728,8 +735,9 @@ void PlanksUniverse::shakePose(int side, int i, pb::PDef& d) const {
     const float h1 = hashf(k), h2 = hashf(k + 1), h3 = hashf(k + 2), h4 = hashf(k + 3), h5 = hashf(k + 4), h6 = hashf(k + 5);
     const float sx = side ? 1.f : -1.f;
     // where it is thrown: away from the well and back, up, farther for the higher planks
-    const vec3 out = normalize(vec3(sx * (0.3f + 1.2f * h1), 0.f, -(0.4f + 1.2f * h2))) * (1.f + 3.f * h3 + 0.08f * A.h);
-    vec3 S = A.c + out + vec3(0.f, 0.8f + 2.8f * h4 + 0.1f * A.h, 0.f);
+    const int mode = shakeMode_;
+    const vec3 out = normalize(vec3(sx * (0.3f + 1.2f * h1), 0.f, -(0.4f + 1.2f * h2) + 1.1f * h5)) * (2.f + 6.f * h3 + 0.12f * A.h);
+    vec3 S = A.c + out + vec3(0.f, 1.5f + 5.f * h4 + 0.15f * A.h, 0.f);
     // never thrown in front of the well or the HUD's columns (pushed on away from the well until clear)
     // (its whole reach as it tumbles: half a plank's length around its center)
     for (int n = 0; n < 16; n++) {
@@ -748,20 +756,51 @@ void PlanksUniverse::shakePose(int side, int i, pb::PDef& d) const {
     const float spinA = (1.f + 2.5f * h6) * PI, spinW = (1.5f + 3.f * h2) * (h5 > 0.5f ? 1.f : -1.f);
     const float u = shakeU_;
     // the burst (a touch earlier for the top planks), the drift, the build again (bottom up), the bounce
-    const float b0 = 0.02f * h1, b1 = 0.13f + 0.03f * h3;
-    const float r0 = std::min(0.3f + 0.008f * B.h + 0.04f * h4, 0.5f), r1 = std::min(r0 + 0.12f, 0.62f);
+    const float b0 = 0.02f * h1, b1 = 0.11f + 0.03f * h3;
+    const float r0 = std::min(0.5f + 0.006f * B.h + 0.03f * h4, 0.64f), r1 = std::min(r0 + 0.12f, 0.76f);
+    const vec3 F = shakeF_[side];
+    const float R = shakeR_[side];
+    // the air: where it is at uu (b1 .. r0), as this cycle's dance has it
     auto drift = [&](float uu) {
-        const float t = std::max(0.f, uu - b1);
-        const float ang = t * (2.f + 3.f * h2) * (h6 > 0.5f ? 1.f : -1.f);
-        return S + vec3(std::sin(ang + h3 * 6.f) * 0.7f, 0.35f * std::sin(t * 9.f + h4 * 6.f), std::cos(ang + h3 * 6.f) * 0.7f) -
-               vec3(std::sin(h3 * 6.f) * 0.7f, 0.f, std::cos(h3 * 6.f) * 0.7f);
+        const float t = saturate((uu - b1) / std::max(0.01f, r0 - b1));
+        if (mode == 1) {
+            // a whirlwind: up and round a column, wider and higher, then it bursts open
+            const float th = 6.2832f * h1 + 6.2832f * (2.2f + 0.8f * h2) * t * sx;
+            float r = R * (0.2f + 0.8f * t) * (0.55f + 0.45f * h3);
+            float y = F.y - 0.5f * R + R * 1.6f * h4 * (0.35f + 0.65f * t);
+            if (t > 0.78f) { const float e = (t - 0.78f) / 0.22f; r *= 1.f + 2.2f * e * e; y += 2.f * e; }
+            return F + vec3(std::cos(th) * r, y - F.y, std::sin(th) * r * 0.7f);
+        }
+        if (mode == 2) {
+            // a ring in the sky, turning
+            const float th = 6.2832f * h1 + 2.4f * t * sx;
+            const float r = R * (0.85f + 0.15f * h3) * smoothstepf(0.f, 0.25f, t + 0.05f);
+            return F + vec3(std::cos(th) * r, std::sin(th) * r + 0.5f * R, 0.6f * std::sin(th * 2.f + h2 * 6.f));
+        }
+        if (mode == 3) {
+            // a firework: up in a column, then a sheaf bursting out and falling a little
+            const float ang = 6.2832f * h1, el = 0.2f + 1.2f * h2;
+            const vec3 dir(std::cos(ang) * std::cos(el), std::sin(el), std::sin(ang) * std::cos(el) * 0.6f);
+            const vec3 top = F + vec3(0.f, 0.6f * R, 0.f);
+            if (t < 0.3f) {
+                const float e = t / 0.3f;
+                return lerp(F - vec3(0.f, 0.6f * R, 0.f), top, 1.f - (1.f - e) * (1.f - e)) + vec3((h3 - 0.5f) * 0.8f, 0.f, (h4 - 0.5f) * 0.8f);
+            }
+            const float e = (t - 0.3f) / 0.7f;
+            return top + dir * (R * (0.6f + 0.4f * h3)) * (1.f - (1.f - e) * (1.f - e) * (1.f - e)) - vec3(0.f, 0.35f * R * e * e, 0.f);
+        }
+        // a burst: thrown out, drifting round where it landed in the air
+        const float tt = std::max(0.f, uu - b1);
+        const float ang = tt * (2.f + 3.f * h2) * (h6 > 0.5f ? 1.f : -1.f);
+        return S + vec3(std::sin(ang + h3 * 6.f) * 0.9f, 0.45f * std::sin(tt * 9.f + h4 * 6.f), std::cos(ang + h3 * 6.f) * 0.9f) -
+               vec3(std::sin(h3 * 6.f) * 0.9f, 0.f, std::cos(h3 * 6.f) * 0.9f);
     };
     vec3 p;
     float spin, tq = 0.f;
     if (u < b0) { p = A.c; spin = 0.f; }
     else if (u < b1) {
         const float t = 1.f - std::pow(1.f - (u - b0) / (b1 - b0), 3.f);
-        p = lerp(A.c, S, t) + vec3(0.f, 1.2f * std::sin(PI * t) * (1.f - t), 0.f);
+        p = lerp(A.c, drift(b1), t) + vec3(0.f, 1.2f * std::sin(PI * t) * (1.f - t), 0.f);
         spin = spinA * t;
     } else if (u < r0) {
         p = drift(u);
@@ -1277,6 +1316,9 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
             const vec2 b = layout::project(vp_, vec3(boxes[n][2], boxes[n][3], 0.f), width_, height_);
             keepOut_[n] = vec4(std::min(a.x, b.x), std::min(a.y, b.y), std::max(a.x, b.x), std::max(a.y, b.y));
         }
+        // (the corners' text: the song's title at the top left, the section and the universe at the bottom left)
+        keepOut_[3] = vec4(0.f, 0.f, 0.34f * width_, 0.1f * height_);
+        keepOut_[4] = vec4(0.f, 0.85f * height_, 0.27f * width_, (float)height_);
         const double rel = (beat_ - shakeBeat0_) / 8.0;
         const int k = (int)std::floor(std::max(0.0, rel));
         if (rel < -0.5 || overT_ >= 0.f || bare_ || k > shakeCycle_ + 2) shake_ = false;
@@ -1289,6 +1331,42 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
                     for (int s = 0; s < 2; s++) {
                         shakeMap(k, s, shakeFrom_[s]);
                         shakeMap(k + 1, s, shakeTo_[s]);
+                    }
+                    // this cycle's dance: never the same twice in a row, a burst first
+                    {
+                        const int prev = shakeMode_;
+                        if (k == 0) shakeMode_ = 0;
+                        else {
+                            const uint32_t h = (uint32_t)(seed_ * 2654435761u) ^ (uint32_t)(k * 40503u);
+                            shakeMode_ = (prev + 1 + (int)(hashf(h) * 2.999f)) % 4;
+                        }
+                    }
+                    // each side's center for it: over its builds, nearer the camera, as large as fits clear of the well
+                    // and the HUD (pushed away from the well until its whole reach is clear)
+                    for (int s = 0; s < 2; s++) {
+                        const float sx = s ? 1.f : -1.f;
+                        vec3 c(0.f, 0.f, 0.f);
+                        int n = 0;
+                        for (size_t i = 0; i < shakeFrom_[s].size(); i++)
+                            if (shakeFrom_[s][i] >= 0) { c += prog_[s][i].c; n++; }
+                        if (n) c = c * (1.f / (float)n);
+                        else c = vec3(sx * 18.f, TABLE + 4.f, -20.f);
+                        float R = 7.f + 0.02f * (float)n;
+                        R = std::min(R, 11.f);
+                        vec3 F = vec3(c.x + sx * 2.f, TABLE + 9.f + 0.4f * R, c.z + 8.f);
+                        // (pushed out, or made smaller and lower, in turn: the corners' text spans the screen's edge)
+                        for (int it = 0; it < 60; it++) {
+                            bool hit = false;
+                            for (int a = 0; a < 12 && !hit; a++) {
+                                const float an = a * 0.5236f;
+                                hit = keptOut(F + vec3(std::cos(an) * (R + 1.5f), std::sin(an) * (R + 1.5f) + 0.3f * R, 0.f));
+                            }
+                            if (!hit) break;
+                            if (it % 2 == 0) F.x += sx * 1.f;
+                            else { R = std::max(3.f, R - 0.4f); F.y -= 0.3f; }
+                        }
+                        shakeF_[s] = F;
+                        shakeR_[s] = R;
                     }
                 }
             }
