@@ -419,9 +419,15 @@ void PlanksUniverse::setLevel(int level, float energy, float seconds, float impa
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 3.f, 6.f);
 }
 
-// The drop: the train sets off fast, the village ripples higher, the light warms once.
+// The drop: the train sets off fast, the village bursts apart and builds itself again (see shakePose), the light
+// warms once.
 void PlanksUniverse::drop(float strength) {
     dropMode_ = true;
+    if (!shake_ && overT_ < 0.f) {
+        shake_ = true;
+        shakeBeat0_ = std::floor(beat_ + 0.5);
+        shakeCycle_ = -1;
+    }
     dropRelease_ = 1.f;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
     rippleT_ = 0.f;
@@ -680,6 +686,104 @@ bool PlanksUniverse::trainBuilt() const {
     return true;
 }
 
+// The places of a cycle's boundary: each placed plank (not the train's) in its own (an even boundary) or in another's,
+// shuffled (an odd one); -1 for the slots not taking part.
+void PlanksUniverse::shakeMap(int cycle, int side, std::vector<int>& out) const {
+    out.assign(slots_[side].size(), -1);
+    // (not the train's, nor those behind the well or the HUD's columns, e.g. the track's: their way would cross them)
+    auto clear = [&](const vec3& c) {
+        const float R = pb::LC * 0.55f;
+        const vec3 around[5] = {c, c + vec3(R, 0.f, 0.f), c - vec3(R, 0.f, 0.f), c + vec3(0.f, R, 0.f), c - vec3(0.f, R, 0.f)};
+        for (const vec3& q : around) {
+            const vec2 sp = layout::project(vp_, q, width_, height_);
+            for (const vec4& r : keepOut_)
+                if (sp.x > r.x && sp.x < r.z && sp.y > r.y && sp.y < r.w) return false;
+        }
+        return true;
+    };
+    std::vector<int> in;
+    for (size_t i = 0; i < slots_[side].size(); i++)
+        if (slots_[side][i].state == 2 && prog_[side][i].group == 0 && clear(prog_[side][i].c)) in.push_back((int)i);
+    std::vector<int> to = in;
+    if (cycle % 2 == 1) {
+        uint32_t h = (uint32_t)(seed_ * 2654435761u) ^ (uint32_t)(cycle * 7919 + side * 104729);
+        for (size_t n = to.size(); n > 1; n--) {
+            h = h * 1664525u + 1013904223u;
+            std::swap(to[n - 1], to[(h >> 8) % n]);
+        }
+    }
+    for (size_t n = 0; n < in.size(); n++) out[in[n]] = to[n];
+}
+
+// A plank in the drop's shake-up, within a cycle of two bars: it bursts off its place (away from the well and the
+// camera, up, tumbling) on the downbeat, drifts round in the air, then flies to its next place, the builds rising
+// again from the bottom up, and lands with a little bounce before the next downbeat.
+void PlanksUniverse::shakePose(int side, int i, pb::PDef& d) const {
+    if (i >= (int)shakeFrom_[side].size() || i >= (int)shakeTo_[side].size()) return;
+    const int a = shakeFrom_[side][i], b = shakeTo_[side][i];
+    if (a < 0 || b < 0) return;
+    const pb::PDef& A = prog_[side][a];
+    const pb::PDef& B = prog_[side][b];
+    const uint32_t k = (uint32_t)(i * 7919 + side * 31337 + shakeCycle_ * 104729);
+    const float h1 = hashf(k), h2 = hashf(k + 1), h3 = hashf(k + 2), h4 = hashf(k + 3), h5 = hashf(k + 4), h6 = hashf(k + 5);
+    const float sx = side ? 1.f : -1.f;
+    // where it is thrown: away from the well and back, up, farther for the higher planks
+    const vec3 out = normalize(vec3(sx * (0.3f + 1.2f * h1), 0.f, -(0.4f + 1.2f * h2))) * (1.f + 3.f * h3 + 0.08f * A.h);
+    vec3 S = A.c + out + vec3(0.f, 0.8f + 2.8f * h4 + 0.1f * A.h, 0.f);
+    // never thrown in front of the well or the HUD's columns (pushed on away from the well until clear)
+    // (its whole reach as it tumbles: half a plank's length around its center)
+    for (int n = 0; n < 16; n++) {
+        bool in = false;
+        const float R = pb::LC * 0.55f;
+        const vec3 around[5] = {S, S + vec3(R, 0.f, 0.f), S - vec3(R, 0.f, 0.f), S + vec3(0.f, R, 0.f), S - vec3(0.f, R, 0.f)};
+        for (const vec3& q : around) {
+            const vec2 sp = layout::project(vp_, q, width_, height_);
+            for (const vec4& r : keepOut_) in = in || (sp.x > r.x && sp.x < r.z && sp.y > r.y && sp.y < r.w);
+        }
+        if (!in) break;
+        S.x += sx * 1.2f;
+        S.y -= 0.3f;
+    }
+    const vec3 axis = normalize(vec3(h5 - 0.5f, h6 - 0.3f, h1 - 0.5f) + vec3(0.f, 0.f, 0.01f));
+    const float spinA = (1.f + 2.5f * h6) * PI, spinW = (1.5f + 3.f * h2) * (h5 > 0.5f ? 1.f : -1.f);
+    const float u = shakeU_;
+    // the burst (a touch earlier for the top planks), the drift, the build again (bottom up), the bounce
+    const float b0 = 0.02f * h1, b1 = 0.13f + 0.03f * h3;
+    const float r0 = std::min(0.3f + 0.008f * B.h + 0.04f * h4, 0.5f), r1 = std::min(r0 + 0.12f, 0.62f);
+    auto drift = [&](float uu) {
+        const float t = std::max(0.f, uu - b1);
+        const float ang = t * (2.f + 3.f * h2) * (h6 > 0.5f ? 1.f : -1.f);
+        return S + vec3(std::sin(ang + h3 * 6.f) * 0.7f, 0.35f * std::sin(t * 9.f + h4 * 6.f), std::cos(ang + h3 * 6.f) * 0.7f) -
+               vec3(std::sin(h3 * 6.f) * 0.7f, 0.f, std::cos(h3 * 6.f) * 0.7f);
+    };
+    vec3 p;
+    float spin, tq = 0.f;
+    if (u < b0) { p = A.c; spin = 0.f; }
+    else if (u < b1) {
+        const float t = 1.f - std::pow(1.f - (u - b0) / (b1 - b0), 3.f);
+        p = lerp(A.c, S, t) + vec3(0.f, 1.2f * std::sin(PI * t) * (1.f - t), 0.f);
+        spin = spinA * t;
+    } else if (u < r0) {
+        p = drift(u);
+        spin = spinA + spinW * (u - b1);
+    } else if (u < r1) {
+        const float t = smoother((u - r0) / (r1 - r0));
+        const vec3 from = drift(r0);
+        p = lerp(from, B.c, t) + vec3(0.f, 1.5f * std::sin(PI * t), 0.f);
+        spin = (spinA + spinW * (r0 - b1)) * (1.f - t);
+        tq = t;
+    } else {
+        p = B.c;
+        const float t = saturate((u - r1) / 0.06f);
+        p.y += 0.25f * (1.f - easeOutBack(t, 1.4f)) * (t < 1.f ? 1.f : 0.f);
+        spin = 0.f;
+        tq = 1.f;
+    }
+    d.c = p;
+    d.q = qMul(qAxis(axis, spin), qSlerp(A.q, B.q, tq));
+    d.h = lerpf(A.h, B.h, tq);
+}
+
 // A plank's pose now: the train's planks ride their car along the track; the landing's settle and the ripples.
 pb::PDef PlanksUniverse::placed(int side, int i, bool withMotion) const {
     pb::PDef d = prog_[side][i];
@@ -693,6 +797,7 @@ pb::PDef PlanksUniverse::placed(int side, int i, bool withMotion) const {
         d.q = qMul(q, d.q);
         d.h += 0.3f;
     }
+    if (withMotion && shake_ && !d.group) shakePose(side, i, d);
     if (withMotion) {
         const Slot& sl = slots_[side][i];
         if (sl.t < 0.45f) d.c.y += SNAP * (1.f - easeOutBack(saturate(sl.t / 0.45f), 1.2f));
@@ -1159,6 +1264,36 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
     swell_ = approach(swell_, 0.f, 0.35f, dt);
     glowAll_ = approach(glowAll_, 0.f, 1.5f, dt);
     if (!dropMode_) dropRelease_ = std::max(0.f, dropRelease_ - dt / 6.f);
+    // the drop's shake-up: its cycle, its places at the cycle's ends; it ends where a cycle puts the planks back in
+    // their own places once the drop is over (or at once on a game over, a seek back)
+    songDrop_ = music.hasSong && music.inDrop;
+    if (shake_) {
+        // (the keep-out boxes on the screen: the well, the columns, a margin around each)
+        const float boxes[3][4] = {{-5.6f, -10.6f, 5.6f, 10.6f},
+                                   {layout::LEFT_COLUMN[0] - 1.f, layout::LEFT_COLUMN[1] - 1.f, layout::LEFT_COLUMN[2] + 1.f, layout::LEFT_COLUMN[3] + 1.f},
+                                   {layout::RIGHT_COLUMN[0] - 1.f, layout::RIGHT_COLUMN[1] - 1.f, layout::RIGHT_COLUMN[2] + 1.f, layout::RIGHT_COLUMN[3] + 1.f}};
+        for (int n = 0; n < 3; n++) {
+            const vec2 a = layout::project(vp_, vec3(boxes[n][0], boxes[n][1], 0.f), width_, height_);
+            const vec2 b = layout::project(vp_, vec3(boxes[n][2], boxes[n][3], 0.f), width_, height_);
+            keepOut_[n] = vec4(std::min(a.x, b.x), std::min(a.y, b.y), std::max(a.x, b.x), std::max(a.y, b.y));
+        }
+        const double rel = (beat_ - shakeBeat0_) / 8.0;
+        const int k = (int)std::floor(std::max(0.0, rel));
+        if (rel < -0.5 || overT_ >= 0.f || bare_ || k > shakeCycle_ + 2) shake_ = false;
+        else {
+            shakeU_ = (float)std::clamp(rel - k, 0.0, 1.0);
+            if (k != shakeCycle_) {
+                if (k % 2 == 0 && k > 0 && !(music.hasSong ? songDrop_ : dropMode_)) shake_ = false;
+                else {
+                    shakeCycle_ = k;
+                    for (int s = 0; s < 2; s++) {
+                        shakeMap(k, s, shakeFrom_[s]);
+                        shakeMap(k + 1, s, shakeTo_[s]);
+                    }
+                }
+            }
+        }
+    }
     if (!f.paused) {
         for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
