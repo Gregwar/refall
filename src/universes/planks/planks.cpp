@@ -918,10 +918,15 @@ void PlanksUniverse::buildBoard(const Game& g) {
             const bool lightBoard = ugl::luma(bc) > 0.2f;
             const vec3 ink = lightBoard ? mixDisplay(bc, lin(0x1a1a1e), 0.55f) : mixDisplay(bc, lin(0xf4ead8), 0.42f);
             const float a = 0.85f, wdt = 0.05f, in = 0.07f;
-            auto seg = [&](float x0, float y0, float x1, float y1) {
+            // (each end of a segment: through to the next cell's (none added), or a corner, where it reaches past by
+            // half the line's width so the two lines meet square; a concave corner is further on, across the inset)
+            auto seg = [&](float x0, float y0, float x1, float y1, bool e0, bool e1) {
                 const float ex = (x1 - x0), ey = (y1 - y0);
                 const float l = std::sqrt(ex * ex + ey * ey);
-                const float nx = -ey / l * wdt * 0.5f, ny = ex / l * wdt * 0.5f;
+                const float ux = ex / l, uy = ey / l;
+                if (e0) { x0 -= ux * wdt * 0.5f; y0 -= uy * wdt * 0.5f; }
+                if (e1) { x1 += ux * wdt * 0.5f; y1 += uy * wdt * 0.5f; }
+                const float nx = -uy * wdt * 0.5f, ny = ux * wdt * 0.5f;
                 const float zz = BOARD_Z + 0.005f;
                 const float v[6][3] = {{x0 - nx, y0 - ny, zz}, {x1 - nx, y1 - ny, zz}, {x1 + nx, y1 + ny, zz},
                                        {x0 - nx, y0 - ny, zz}, {x1 + nx, y1 + ny, zz}, {x0 + nx, y0 + ny, zz}};
@@ -932,14 +937,42 @@ void PlanksUniverse::buildBoard(const Game& g) {
             };
             for (auto& c : gc) {
                 if (c[1] < Game::HIDDEN) continue;
-                const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
+                const int cx = c[0], cy = c[1];
+                const vec3 w = layout::cellPos((float)cx, (float)cy);
                 const float l = w.x - 0.5f + in, r = w.x + 0.5f - in, t = w.y + 0.5f - in, b = w.y - 0.5f + in;
-                const bool L = inG(c[0] - 1, c[1]), R = inG(c[0] + 1, c[1]), U = inG(c[0], c[1] - 1), D = inG(c[0], c[1] + 1);
-                const float l2 = L ? w.x - 0.5f : l, r2 = R ? w.x + 0.5f : r, t2 = U ? w.y + 0.5f : t, b2 = D ? w.y - 0.5f : b;
-                if (!L) seg(l, b2, l, t2);
-                if (!R) seg(r, b2, r, t2);
-                if (!U) seg(l2, t, r2, t);
-                if (!D) seg(l2, b, r2, b);
+                const bool L = inG(cx - 1, cy), R = inG(cx + 1, cy), U = inG(cx, cy - 1), D = inG(cx, cy + 1);
+                // an end along x (toward side s: -1 left, +1 right) of a horizontal edge on the side v (-1 up, +1 down
+                // in the grid): its x, and whether it is a corner
+                auto endX = [&](int s, int v, float& x, bool& corner) {
+                    const bool nb = s < 0 ? L : R;
+                    if (!nb) { x = s < 0 ? l : r; corner = true; return; }
+                    if (inG(cx + s, cy + v)) { x = w.x + s * (0.5f + in); corner = true; return; } // concave
+                    x = w.x + s * 0.5f; corner = false;
+                };
+                auto endY = [&](int v, int s, float& y, bool& corner) { // v: -1 up (t), +1 down (b); s the edge's side
+                    const bool nb = v < 0 ? U : D;
+                    if (!nb) { y = v < 0 ? t : b; corner = true; return; }
+                    if (inG(cx + s, cy + v)) { y = w.y - v * (0.5f + in); corner = true; return; } // concave
+                    y = w.y - v * 0.5f; corner = false;
+                };
+                if (!U || !D) {
+                    for (int v : {-1, 1}) {
+                        if (v < 0 ? U : D) continue;
+                        float x0, x1; bool c0, c1;
+                        endX(-1, v, x0, c0);
+                        endX(1, v, x1, c1);
+                        const float y = v < 0 ? t : b;
+                        seg(x0, y, x1, y, c0, c1);
+                    }
+                }
+                for (int s : {-1, 1}) {
+                    if (s < 0 ? L : R) continue;
+                    float yb, yt; bool cb, ct;
+                    endY(1, s, yb, cb);
+                    endY(-1, s, yt, ct);
+                    const float x = s < 0 ? l : r;
+                    seg(x, yb, x, yt, cb, ct);
+                }
             }
         }
     }
