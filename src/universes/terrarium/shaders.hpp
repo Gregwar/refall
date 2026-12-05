@@ -1007,15 +1007,19 @@ R"(        if (p.y < 1.8) {
                 if (style < 8.5) {
                     float waa = max(aa * 1.2, 0.05);
                     vec4 w = windows(u, v, storey, style, seed, f.w > 0.5 && n.z > 0.5, waa);
-                    // far away, the pattern melts into its average
+                    // far away, the pattern melts into its average: the glass, the frames, and which windows are lit
+                    // (each lit or not at random: a pixel spanning several caught one, then another, as the camera
+                    // moved, the street twinkling)
                     float far = smoothstep(0.6, 2.0, waa);
+                    float fine = smoothstep(0.2, 0.7, waa); // (the thin things first: the head's shade, the frames)
                     vec3 glass = mix(uHaze * 0.4, uSkyZ * 0.35, 0.5 + 0.5 * reflect(rd, n).y) * 0.55 + vec3(0.012);
                     vec3 litC = mix(vec3(1.0, 0.58, 0.24), vec3(0.55, 0.78, 1.0), step(0.7, hash(vec2(floor(u / 9.0), floor(v / storey)) + 1.3))) * 1.1;
                     float wx = mix(w.x, 0.45, far);
                     alb = mix(alb, glass, wx);
-                    alb *= 1.0 - 0.45 * w.z * (1.0 - far);
-                    emit += litC * w.y * mix(w.x, 0.45, far) * uLitWin;
-                    alb = mix(alb, vec3(0.12, 0.13, 0.13), w.w * 0.4 * (1.0 - far));
+                    alb *= 1.0 - 0.45 * w.z * (1.0 - fine);
+                    float litMean = uLitWin * ((f.w > 0.5 && n.z > 0.5 && v < storey) ? 0.8 : 0.2) * 0.65;
+                    emit += litC * mix(w.y * w.x, litMean * 0.45, far) * uLitWin;
+                    alb = mix(alb, vec3(0.12, 0.13, 0.13), w.w * 0.4 * (1.0 - fine));
                     spec = 0.6 * wx;
                     mossK = 1.0 - 0.7 * wx;
                 } else mossK = 1.0;

@@ -151,6 +151,7 @@ private:
     int ids_[Game::H][Game::W] = {};
     signed char lx_[Game::H][Game::W] = {}, ly_[Game::H][Game::W] = {};   // each cell's place in its piece
     int lockCount_ = 0;
+    float ghostT_ = 9.f; // since the piece came: its ghost fades in (hard drops in a row: no flicker)
     void syncCells(const Game& g);
     int gridMask(const Game& g, int x, int y) const;
     struct SpriteInst { float a[4], b[4], c[4]; };

@@ -1127,6 +1127,9 @@ void TerrariumUniverse::updateBeetle(float dt, float wm, float wp) {
 void TerrariumUniverse::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
+    case GameEvent::Spawn:
+        ghostT_ = 0.f;
+        break;
     case GameEvent::HardDrop: {
         // a puff of soil pushed out from under the piece
         float yLo = 99.f, xs = 0.f;
@@ -1333,7 +1336,7 @@ void TerrariumUniverse::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < Game::HIDDEN) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, tintOf(p.type), 0.55f, 1, 0.f, 0.f, pieceMask(gc, c[0], c[1]), 0.f, 0.f);
+                cell(w.x, w.y, 0.5f, tintOf(p.type), 0.55f * smoothstepf(0.04f, 0.22f, ghostT_), 1, 0.f, 0.f, pieceMask(gc, c[0], c[1]), 0.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
@@ -1492,6 +1495,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     over_ = approach(over_, overT_ >= 0.f ? saturate(overT_ / 3.f) : 0.f, overT_ >= 0.f ? 10.f : 0.8f, dt);
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.35f, slow_);
     time_ += wdt;
+    ghostT_ += dt;
 
     // ---- Staging.
     if (lvT_ < 1.f) {
