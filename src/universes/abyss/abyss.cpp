@@ -9,7 +9,7 @@
 // brings jellyfish and siphonophores drifting and pulsing their light on the beat and schools of fish as specks of
 // light, peak brings a giant whale with bioluminescent spots passing slowly behind the well and the bioluminescence
 // blooming through the water (the water lit in its accent, dense plankton, brightness pulsing with the kicks; a
-// drop's peak floods it more than a chorus', and its first downbeat surges the light). A lock makes the jelly quiver and stirs a few motes from under
+// drop's peak floods it more than a chorus', and its first downbeat surges the light). A lock makes the jelly quiver; a hard drop also stirs a few motes from under
 // it; a cleared row's jelly breaks into points of light (a brief burst of sparks); a quad makes the plankton bloom
 // all through the water at once; slow motion puts every light out but the pieces' (long slow glows) and an anglerfish's lure; game over
 // sinks the stack into the dark, its lights going out one by one. It leaves and enters by the water closing over it,
@@ -467,9 +467,10 @@ void AbyssUniverse::spawnSiphon(bool anywhere) {
 
 void AbyssUniverse::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
-    case GameEvent::Lock: {
+    case GameEvent::HardDrop: {
         if (ev.cells.empty()) break;
-        // The jelly quivers (in the shader, no glow); at the contact, a few motes of plankton stirred up from under it.
+        // A hard drop (the piece where it lands): at the contact, a few motes of plankton stirred up from under it (not
+        // when a piece settles otherwise: the jelly quivers alone, in the shader).
         {
             int bottom = -1;
             for (auto& q : ev.cells) bottom = std::max(bottom, q.y);
