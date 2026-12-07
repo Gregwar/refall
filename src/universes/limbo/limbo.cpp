@@ -1221,7 +1221,8 @@ void LimboUniverse::render(const Frame& f, GLuint fbo) {
     partMid_ = approach(partMid_, partGoal_, partRate, dt);
     part_ = approach(part_, partMid_, partRate, dt);
     // the negative belongs to the DROP section alone (not a chorus's peak, nor the parting's hold): from the HUD's
-    // section, else from the music's pace; it flips in quickly (no grey midway) and eases out as the drop ends
+    // section, else from the music's pace; it flips quickly both ways (no grey midway: eased out slowly, the whole
+    // scene sat in a grey for a moment as the drop ended, the stack unreadable)
     bool sectionKnown = false, sectionDrop = false;
     for (const HudText& h : f.hud)
         if (h.role == HUD_SECTION) {
@@ -1229,7 +1230,7 @@ void LimboUniverse::render(const Frame& f, GLuint fbo) {
             sectionDrop = h.text == "DROP";
         }
     const bool realDrop = overT_ < 0.f && (sectionKnown ? sectionDrop : partGoal_ > 0.5f && (!music.hasSong || music.speed > 1.26f));
-    invert_ = approach(invert_, realDrop ? 1.f : 0.f, realDrop ? 9.f : 1.2f, dt);
+    invert_ = approach(invert_, realDrop ? 1.f : 0.f, 9.f, dt);
     gust_ = approach(gust_, gustGoal_, 1.6f, dt);
     gustGoal_ = approach(gustGoal_, 0.f, 0.3f, dt);
     gearSpin_ += dt * 1.4f * part_;
