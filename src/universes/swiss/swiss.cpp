@@ -1041,11 +1041,14 @@ void SwissUniverse::render(const Frame& f, GLuint fbo) {
     const VariantDef& V = VARIANTS[variant_];
     bare_ = f.bare;
     if (!bare_) syncIds(game); // the world alone: the pieces' ids kept for the whole frame
-    // the setup lays the depths out back to front (each slides up into place), the teardown sinks them front to back
+    // the setup lays the depths out back to front (each slides up into place), the teardown sinks them front to back;
+    // the farther a depth, the less it sinks: the far range only settles a little, so the poster never shows an
+    // empty sky down to its foot (the nearer depths sink farther, the range behind always covering what they leave)
+    static const float SINK[7] = {0.f, 4.f, 7.f, 10.f, 13.f, 16.f, 16.f};
     for (int i = 1; i < 7; i++) {
         const float in = 1.f - smoothstepf(0.04f + 0.08f * (i - 1), 0.36f + 0.08f * (i - 1), f.setup);
         const float out = smoothstepf(0.06f * (6 - i), 0.3f + 0.06f * (6 - i), f.teardown);
-        sink_[i] = 16.f * (in * in + out * out);
+        sink_[i] = SINK[i] * (in * in + out * out);
     }
     dusk_ = smoothstepf(0.3f, 1.f, f.teardown);
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.5f, dt);

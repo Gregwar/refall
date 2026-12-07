@@ -532,7 +532,8 @@ void main() {
             // the lake's stretches (two a period, or everywhere in the lake scenes); between them the shore runs back
             // in perspective and the valley's floor takes over, in fields
             float xs = x + (ly - p.y) * 1.6;
-            float lk = max(uP2.y, smoothstep(0.1, 0.25, sin(xs * (TAU * 2.0 / 140.0) + uSeed * 1.7)));
+            // (a crisp shore, antialiased: a smoothstep across the sine blurred it into a wide band of gradient)
+            float lk = max(uP2.y, fill(sin(xs * (TAU * 2.0 / 140.0) + uSeed * 1.7) - 0.17));
             vec3 floorC = mix(mix(uMeadow, uMid3, 0.55), uHaze, 0.15);
             float fieldB = step(0.5, fract((p.y + 0.3 * sin(x * (TAU * 9.0 / 140.0))) * 1.4));
             floorC = mix(floorC, mix(floorC, uMeadowLit, 0.14), fieldB);
@@ -656,7 +657,11 @@ R"(            vec3 w = mix(uLake, uLakeLit, glint * 0.9);
     col = clamp(mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 1.0 + 0.2 * uGrade.w), 0.0, 1.0);
     float l = dot(col, vec3(0.3, 0.59, 0.11));
     col = mix(col, l * vec3(0.84, 0.93, 1.12), uGrade.z * 0.55);
-    col = mix(col, col * vec3(0.2, 0.24, 0.42), uDusk);
+    // the dusk: a warm sunset glow first, then the blue of the night (straight to blue, the poster went a muddy grey)
+    {
+        vec3 tint = mix(vec3(1.08, 0.78, 0.7), vec3(0.2, 0.24, 0.42), smoothstep(0.3, 1.0, uDusk));
+        col = mix(col, col * tint, smoothstep(0.0, 0.35, uDusk));
+    }
     col += (H2(floor(gl_FragCoord.xy) * 0.913 + 0.5) - 0.5) * 0.022;
     frag = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
