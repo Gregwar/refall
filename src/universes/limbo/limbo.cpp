@@ -15,7 +15,7 @@
 // banks drifting faster, the lanterns brighten on the kicks). The drop tears the fog open, eased in over a beat or two:
 // the banks part from the middle and roll away, the whole scene turns to negative, the light sinks into a big low sun
 // with occluded light shafts through the trees, rim-lit silhouettes, a gust, a large flock taking off, every
-// lantern lit, the gears spinning, herons, crows, a far train and a balloon passing; it holds for the peak (16 s for a drop outside one) and closes slowly. A cleared
+// lantern lit, the gears spinning, herons, crows and a balloon passing; it holds for the peak (16 s for a drop outside one) and closes slowly. A cleared
 // row dissolves into the fog (its edges erode into mist, a few motes drift off); a quad sends a flock up from the
 // forest. Slow motion is a still, moonlit fog; game over dissolves the stack from the top down as the fog closes in.
 // Before a song the world comes out of a white-out of fog (the nearest shapes first, the far planes last) as the light
@@ -630,11 +630,6 @@ void LimboUniverse::spawnPassers() {
     // herons on both sides
     spawnFlyer(P_HERON, 1.f);
     spawnFlyer(P_HERON, -1.f);
-    // a far train crossing the plain behind everything
-    {
-        const float d = rng_.chance(0.5f) ? 1.f : -1.f;
-        passers_.push_back({P_TRAIN, L_FAR, V2(-d * (W + 9.f), Y_FAR + 0.2f), V2(d * 1.4f, 0.f), 0.f, 2.f * (W + 9.f) / 1.4f, 0.8f, 0.f, d});
-    }
     // a balloon rising in the right sky
     passers_.push_back({P_BALLOON, L_MID, V2(rng_.range(17.5f, std::max(17.6f, W - 1.f)), -2.f), V2(0.f, 0.2f), 0.f, 45.f,
                         rng_.range(0.9f, 1.1f), rng_.range(0.f, TAU), 1.f});
@@ -694,19 +689,6 @@ void LimboUniverse::buildPassers() {
             disc(0.25f, 0.04f, 0.055f);
             cap(0.28f, 0.04f, 0.38f, 0.02f, 0.025f, 0.005f);
             cap(-0.22f, 0.f, -0.42f, -0.02f, 0.05f, 0.02f);
-            break;
-        }
-        case P_TRAIN: {
-            box(0.f, 0.35f, 0.6f, 0.28f, 0.f);                                  // engine
-            box(-0.45f, 0.62f, 0.22f, 0.26f, 0.f);                              // cab
-            box(0.38f, 0.78f, 0.07f, 0.16f, 0.f);                               // chimney
-            for (int k = 0; k < 5; k++) box(-1.35f - k * 1.25f, 0.33f, 0.55f, 0.26f, 0.f);
-            // its smoke: a puff every two beats, rising and spreading behind it
-            for (int k = 0; k < 8; k++) {
-                const float age = std::fmod((float)(beat_ * 0.5) + k, 8.f) / 8.f;
-                const float r = 0.14f + 0.5f * age;
-                L.push_back({{p.p.x + d * (0.38f - 3.2f * age) * s, p.p.y + (1.f + 1.6f * age) * s, 0, 0}, {r * s, 0.f, 1.f, std::min(0.97f, fog + 0.35f * age + 0.15f)}, {a * (1.f - age), 0.f, 0.f, 0.f}});
-            }
             break;
         }
         case P_BALLOON: {

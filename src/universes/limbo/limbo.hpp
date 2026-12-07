@@ -78,8 +78,8 @@ private:
     struct Bird { vec2 p, v; float flap, t, size; };
     std::vector<Bird> flock_;
     // What passes through the scene during a drop, in black against the bright fog: herons gliding across the side
-    // skies, crows, a far train, a balloon rising, leaves in the gust.
-    enum PassKind { P_HERON, P_CROW, P_TRAIN, P_BALLOON, P_LEAF };
+    // skies, crows, a balloon rising, leaves in the gust.
+    enum PassKind { P_HERON, P_CROW, P_BALLOON, P_LEAF };
     struct Passer { int kind, layer; vec2 p, v; float t, life, size, phase, dir; };
     std::vector<Passer> passers_;
     long passBar_ = -1;
