@@ -406,7 +406,12 @@ void CityUniverse::drop(float strength) {
 
 void CityUniverse::refresh(float strength) {
     // a new section: the city's windows are put out and lit again elsewhere (the same number of them)
-    if (strength > 0.2f) cityShift_ += 97.f;
+    // (spread window by window over a few seconds in render: all at once, the whole city changed in a frame)
+    if (strength > 0.2f) {
+        shiftOld_ = shiftNew_;
+        shiftNew_ += 97.f;
+        shiftT_ = 0.f;
+    }
 }
 
 void CityUniverse::forceFx(int slow, int quadClear) {
@@ -1030,7 +1035,8 @@ void CityUniverse::render(const Frame& f, GLuint fbo) {
     const float crown = std::max(0.f, 0.55f * chorus_ * lvp + 1.1f * drop_ + 0.6f * tet) * worldOn * (1.f - black);
     const vec3 crownCol = lerp(pal_.accent, dropA_, smoothstepf(0.f, 0.5f, drop_)) * (1.f + 0.5f * kickK * drop_ + 1.2f * flash);
     const float litFrac = (lerpf(0.07f, 0.2f, lvm) + 0.12f * chorus_ * lvp) * lerpf(1.f, 0.45f, slow_);
-    const float cityTime = world_ + cityShift_;
+    const float cityTime = world_;
+    shiftT_ = std::min(1.f, shiftT_ + dt / 5.f);
     const float bri = smoothstepf(0.f, 1.f, bridge);
     // slow motion, a long exposure: a colder, deeper night
     const vec3 cold = lin(0x0a1a48);
@@ -1159,6 +1165,8 @@ void CityUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progBox_, "uCrownCol", crownCol);
     set3f(progBox_, "uSnowCol", lin(0xdfe6f4) * 0.4f);
     set1f(progBox_, "uTime", cityTime);
+    set3f(progBox_, "uShift", vec3(shiftOld_, shiftNew_, shiftT_));
+    set1f(progBox_, "uBgDim", 0.6f);
     set1f(progBox_, "uLitFrac", litFrac);
     set1f(progBox_, "uDropK", smoothstepf(0.f, 0.4f, drop_) * (1.f - black));
     set1f(progBox_, "uPatEpoch", patEpoch_);

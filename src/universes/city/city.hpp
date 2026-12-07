@@ -113,7 +113,7 @@ private:
     bool inDrop_ = false, sectionKnown_ = false, sectionDrop_ = false;
     float dropWait_ = 0.f, dropT_ = 99.f, dropAmp_ = 0.f;
     float drop_ = 0.f, chorus_ = 0.f;
-    float quadT_ = 99.f, overT_ = 99.f, cityShift_ = 0.f;
+    float quadT_ = 99.f, overT_ = 99.f, shiftOld_ = 0.f, shiftNew_ = 0.f, shiftT_ = 1.f;
     float slow_ = 0.f;
     bool slowOn_ = false;
     float time_ = 0.f, world_ = 0.f;

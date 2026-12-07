@@ -179,6 +179,8 @@ in vec3 vN;
 flat in vec4 vA0, vA1, vA2, vA3;
 out vec4 frag;
 uniform vec3 uEye, uMoonDir, uMoonCol, uAmb, uUpCol, uFogCol, uCityLight, uDropA, uDropB, uCrownCol, uSnowCol;
+uniform vec3 uShift;            // a new section's relighting: the old shift, the new one, how far it has spread (0..1)
+uniform float uBgDim;           // the city a little dimmer than the tower's facade (the play area)
 uniform float uFogD, uTime, uLitFrac, uDropK, uPatEpoch, uPatPhase, uBlack, uFlash, uSnow, uGroundY;
 uniform float uWake; // the scene's setup and teardown: the share of the city's lights on (0 .. 1)
 uniform float uWallK; // the night's light on the walls
@@ -321,7 +323,9 @@ void main() {
         vec2 lkey = office ? vec2(floor(id.x / (2.0 + floor(s11 * 4.0))), id.y) * vec2(1.0, 1.0) + vec2(seed * 37.0, seed * 11.0) + n.xz * 13.0 : key;
         float h = hash12(lkey);
         float per = 22.0 + 55.0 * h;
-        float ep = floor((uTime + h * per) / per);
+        // (a new section relights the city window by window over a few seconds, each its own moment, not all at once)
+        float shf = hash12(lkey * 0.53 + 1.9) < uShift.z ? uShift.y : uShift.x;
+        float ep = floor((uTime + shf + h * per) / per);
         float frac = uLitFrac * vA2.x;
         float lit = mix(step(hash12(lkey * 1.37 + ep * 3.7), frac), frac, tiny);
         // waking or going to sleep: the windows switched on, or put out, one by one
@@ -520,7 +524,7 @@ R"(            // brick courses (half a brick offset), each brick its own tone, 
     }
     float fog = 1.0 - exp(-dist * uFogD);
     c = mix(c, uFogCol, fog) + emit * (1.0 - 0.7 * fog);
-    frag = vec4(c, 1.0);
+    frag = vec4(c * uBgDim, 1.0);
 }
 )";
 
