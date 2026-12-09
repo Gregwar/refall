@@ -3,6 +3,19 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.21
+
+### Game
+
+- No changes to the whole game in this release: the changes are in single universes
+
+### Universes
+
+- SWISS POSTER: a prettier setup and teardown: the far mountains always cover the poster's foot (no more empty sky as the depths slide in or out), and the evening falls through a warm sunset into the night's blue instead of a muddy grey
+- CITY: the city behind the tower a little dimmer than the facade the game is played on; a new section relights its windows one by one over a few seconds instead of all at once
+- LIMBO: no more far train crossing the plain in the drop
+- Fixes: LIMBO's end of a drop no longer leaves the whole scene grey and the stack unreadable for a moment; SWISS POSTER's lake shore a crisp line instead of a blurred gradient into the fields
+
 ## 1.0.20
 
 ### Game
