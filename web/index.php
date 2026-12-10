@@ -2,8 +2,11 @@
 // Refall, the web version's page. Its threads need a cross-origin isolated page: these headers make it one (the
 // service worker, sw.js, adds them where PHP's headers don't reach, e.g. a host serving only static files; it also
 // keeps the game on the device, so it installs as an app and starts offline).
+// Cross-Origin-Resource-Policy: cross-origin lets another site's isolated page frame the game (the itch.io page,
+// tools/itch.sh: its frame then needs allow="cross-origin-isolated"; the opener policy only counts at the top level).
 header('Cross-Origin-Opener-Policy: same-origin');
 header('Cross-Origin-Embedder-Policy: require-corp');
+header('Cross-Origin-Resource-Policy: cross-origin');
 // PHP's own server (php -S HOST:PORT -t SITE SITE/index.php) runs this for every request: the other files go out
 // from here with the headers too (the workers' refall.js needs them; Apache's come from .htaccess).
 if (PHP_SAPI === 'cli-server') {
@@ -15,7 +18,7 @@ if (PHP_SAPI === 'cli-server') {
                   'mp3' => 'audio/mpeg', 'png' => 'image/png', 'html' => 'text/html',
                   'webmanifest' => 'application/manifest+json'];
         $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
-        header('Cross-Origin-Resource-Policy: same-origin');
+        header('Cross-Origin-Resource-Policy: cross-origin');
         header('Content-Type: ' . ($types[$ext] ?? 'application/octet-stream'));
         header('Content-Length: ' . filesize($file));
         readfile($file);

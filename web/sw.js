@@ -27,7 +27,7 @@ function isolated(r) {
   const h = new Headers(r.headers);
   h.set("Cross-Origin-Opener-Policy", "same-origin");
   h.set("Cross-Origin-Embedder-Policy", "require-corp");
-  h.set("Cross-Origin-Resource-Policy", "same-origin");
+  h.set("Cross-Origin-Resource-Policy", "cross-origin");
   return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
 }
 
