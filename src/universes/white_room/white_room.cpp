@@ -1,7 +1,7 @@
 // WHITE ROOM: a seamless white studio, matte blocks and soft shadows.
 //
 // One world: an endless white cyclorama (the floor curving up into the back wall, no corner, no horizon). The well
-// is a frosted matte pane standing on a low white plinth; the blocks are matte cubes (soft plastic, unglazed
+// is a pane of frosted glass standing on a low white plinth (the room shows through it, blurred); the blocks are matte cubes (soft plastic, unglazed
 // ceramic) standing just in front of it. A lamp in front of the well throws the stack's shadow onto the wall behind,
 // enlarged and soft, a shadow play: the tetrominoes themselves, in shade, beside the well (the pane casts nothing and
 // no shadow falls on it: it hides what lies behind it, so the real stack always reads on a calm, even ground).
@@ -137,6 +137,8 @@ bool WhiteRoomUniverse::init(int width, int height) {
     progCube_ = compile(shaders::CUBE_VS, shaders::CUBE_FS, "white room cube", true);
     progShadow_ = compile(shaders::SHADOW_VS, shaders::SHADOW_FS, "white room shadow");
     progCopy_ = compile(ugl::FULLSCREEN_VS, shaders::COPY_FS, "white room copy");
+    progDown_ = compile(ugl::FULLSCREEN_VS, shaders::DOWN_FS, "white room down");
+    progBlur_ = compile(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "white room blur");
     progOcc_ = compile(shaders::OCC_VS, shaders::OCC_FS, "white room occupancy");
     progTile_ = compile(shaders::TILE_VS, shaders::TILE_FS, "white room tile");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "white room shape");
@@ -337,13 +339,15 @@ void WhiteRoomUniverse::createTargets() {
     glDrawBuffers(2, bufs);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
         std::fprintf(stderr, "[gl] white room room FBO incomplete\n");
+    for (ugl::Target& t : frostT_) t.create(std::max(1, wW_ / 4), std::max(1, wH_ / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 WhiteRoomUniverse::~WhiteRoomUniverse() {
     delete world_;
     sceneT_.destroy();
-    for (GLuint p : {progRoom_, progOcc_, progTile_, progShape_, progPost_, progCube_, progShadow_, progCopy_})
+    for (ugl::Target& t : frostT_) t.destroy();
+    for (GLuint p : {progRoom_, progOcc_, progTile_, progShape_, progPost_, progCube_, progShadow_, progCopy_, progDown_, progBlur_})
         glDeleteProgram(p);
     for (GLuint v : {tileVao_, occVao_, shapeVao_, cubeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, tileVbo_, occVbo_, shapeVbo_, cubeMeshVbo_, cubeVbo_}) glDeleteBuffers(1, &b);
@@ -1322,6 +1326,25 @@ void WhiteRoomUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progRoom_, "uSpot", open >= 1.f ? 2.f : 0.01f + 1.3f * open * open * open);
         ugl::drawFullscreen();
     }
+    // ... taken down and blurred (what the frosted pane shows of it)
+    {
+        glActiveTexture(GL_TEXTURE0);
+        frostT_[0].bind();
+        glUseProgram(progDown_);
+        glBindTexture(GL_TEXTURE_2D, roomTex_);
+        set1i(progDown_, "uSrc", 0);
+        set2f(progDown_, "uTexel", 2.f / wW_, 2.f / wH_);
+        ugl::drawFullscreen();
+        glUseProgram(progBlur_);
+        set1i(progBlur_, "uSrc", 0);
+        for (int it = 0; it < 2; it++)
+            for (int pass = 0; pass < 2; pass++) {
+                frostT_[1 - pass].bind();
+                glBindTexture(GL_TEXTURE_2D, frostT_[pass].tex);
+                set2f(progBlur_, "uDir", pass == 0 ? 1.f / frostT_[0].w : 0.f, pass == 0 ? 0.f : 1.f / frostT_[0].h);
+                ugl::drawFullscreen();
+            }
+    }
     // ... copied into the multisampled scene
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glViewport(0, 0, width_, height_);
@@ -1333,9 +1356,12 @@ void WhiteRoomUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, roomTex_);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, roomZTex_);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, frostT_[0].tex);
     glActiveTexture(GL_TEXTURE0);
     set1i(progCopy_, "uRoom", 0);
     set1i(progCopy_, "uRoomZ", 1);
+    set1i(progCopy_, "uBlur", 2);
     ugl::drawFullscreen();
 
     // ---- The cubes: the thrown ones, the blocks, the piece, the previews (opaque, then the fading ones).

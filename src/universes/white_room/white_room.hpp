@@ -82,6 +82,8 @@ private:
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
     // the room, shaded once per pixel: its color and its depth (copied into the multisampled scene)
     GLuint roomFbo_ = 0, roomTex_ = 0, roomZTex_ = 0, progCopy_ = 0;
+    GLuint progDown_ = 0, progBlur_ = 0;
+    ugl::Target frostT_[2]; // the room at a quarter of its resolution, blurred: what the frosted pane shows
     int samples_ = 0;
     static constexpr int OCC_N = 384;      // the occupancy map's texels (square)
     static constexpr float OCC_SIZE = 25.6f; // board units it covers (centered on the board)

@@ -262,7 +262,9 @@ void main() {
     vec4 cp = uVP * vec4(ro + rd * min(t, 700.0), 1.0);
     fragZ = vec4(clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0));
     // the well: a pane of frosted glass standing on the plinth; it veils what lies behind it (the stack reads on a
-    // calm ground); a hairline marks its edge
+    // calm ground), the room showing through it blurred (the copy blurs where the alpha says: the pane, not its
+    // hairline edge)
+    float paneA = 0.0;
     float tp = (PANE_Z - ro.z) / rd.z;
     vec3 pp = ro + rd * tp;
     float sd = sdBox(pp.xy - PANEL_C.xy, PANEL_H.xy);
@@ -270,9 +272,10 @@ void main() {
         // an even, calm ground behind the blocks: no shadow, no gradient
         // in the panel's own color at one steady level, whatever the lamps and the gels do
         float inside = 1.0 - smoothstep(-uPx * 0.5, uPx * 0.5, sd);
-        col = mix(col, uPanel, 0.8 * inside); // the room shows faintly through it
+        col = mix(col, uPanel, 0.5 * inside); // the room shows through it (blurred by the copy)
         float line = 1.0 - smoothstep(0.0, uPx * 1.2, abs(sd));
         col *= 1.0 - 0.22 * line;
+        paneA = inside * (1.0 - line);
     }
     if (uSpot < 2.0) {
         // the setup and the teardown: the room is dark but for a spot on the wall, opening onto it or closing
@@ -281,18 +284,44 @@ void main() {
         col *= mix(0.01, 1.0, smoothstep(uSpot, uSpot * 0.72 - 0.004, tg));
     }
     col = mix(col, uBridgeCol, uBridge);
-    frag = vec4(col, 1.0);
+    frag = vec4(col, paneA);
 }
 )";
 
-// The room (shaded once per pixel) into the multisampled scene, with its depth.
+// The room taken down (four taps) and blurred (a gaussian along uDir): what the frosted pane shows of it.
+inline const char* DOWN_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+void main() {
+    vec3 c = vec3(0.0);
+    for (int i = 0; i < 4; i++) c += texture(uSrc, vUv + (vec2(i & 1, i >> 1) - 0.5) * uTexel).rgb;
+    frag = vec4(c * 0.25, 1.0);
+}
+)";
+inline const char* BLUR_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uSrc;
+uniform vec2 uDir;
+void main() {
+    const float W[5] = float[5](0.227, 0.194, 0.122, 0.054, 0.016);
+    vec3 c = texture(uSrc, vUv).rgb * W[0];
+    for (int i = 1; i < 5; i++) c += (texture(uSrc, vUv + uDir * float(i)).rgb + texture(uSrc, vUv - uDir * float(i)).rgb) * W[i];
+    frag = vec4(c, 1.0);
+}
+)";
+
+// The room (shaded once per pixel) into the multisampled scene, with its depth; through the pane, blurred.
 inline const char* COPY_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
-uniform sampler2D uRoom, uRoomZ;
+uniform sampler2D uRoom, uRoomZ, uBlur;
 void main() {
     // (the room may be at a share of the resolution: its color filtered, its depth the nearest texel's)
-    frag = texture(uRoom, vUv);
+    vec4 r = texture(uRoom, vUv);
+    frag = vec4(mix(r.rgb, texture(uBlur, vUv).rgb, r.a), 1.0);
     gl_FragDepth = texelFetch(uRoomZ, ivec2(vUv * vec2(textureSize(uRoomZ, 0))), 0).r;
 }
 )";
