@@ -186,6 +186,7 @@ private:
     std::unique_ptr<biome::World> worlds_[2];
     biome::World* w_ = nullptr;
     int variant_ = 0;           // over both worlds
+    int mask_ = 0; bool fuse_ = false; // the next cube's sides joined to its piece's (the sea's cubes are joined)
     int worldOf(int v) const;   // 0 sea, 1 land
     int localOf(int v) const;   // its index in its world
     int pickVariant(const SongLook& look) const;

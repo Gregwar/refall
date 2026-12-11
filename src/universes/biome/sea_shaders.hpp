@@ -462,9 +462,12 @@ void main() {
 // ---------------------------------------------------------------- the water inside the glass cubes (the stack's and
 // the thrown ones): a rounded box of water, a clear band of glass around it (GLASS_GLSL's cube, shaders.hpp)
 inline const char* WATER_GLSL = R"(
-const float WT = 0.11;   // the glass's thickness: a clear band of glass around the water on every face
+const float WT = 0.05;   // the glass's thickness: a clear band of glass around the water on every face (none where joined)
 const float RI = 0.02;   // the water's rounded corners
-float sdIn(vec3 p) { return sdBox(p, vec3(H - WT), RI) - bul * bulge(p, H - WT); }
+float sdIn(vec3 p) {
+    vec3 lo = bLo + WT * (1.0 - cLo), hi = bHi - WT * (1.0 - cHi);
+    return sdBox(p - (lo + hi) * 0.5, (hi - lo) * 0.5, RI) - bul * bulge(p, H - WT);
+}
 vec3 nIn(vec3 p) {
     const vec2 k = vec2(1.0, -1.0) * 0.0015;
     return normalize(k.xyy * sdIn(p + k.xyy) + k.yyx * sdIn(p + k.yyx) + k.yxy * sdIn(p + k.yxy) + k.xxx * sdIn(p + k.xxx));
@@ -503,7 +506,7 @@ float enterIn(vec3 p, vec3 d, float tMax) {
 )";
 
 // ---------------------------------------------------------------- the stack's cubes: solid glass full to the brim
-// with water, under pressure, traced through the glass and the water (CELL_HEAD + this + CELL_MAIN, shaders.hpp)
+// with water, under pressure, each piece one block (its cubes joined: one water, no walls inside), traced through the glass and the water (CELL_HEAD + this + CELL_MAIN, shaders.hpp)
 inline const char* CELL_FILL = R"(
 vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
     bool lightP = uLightPanel > 0.5;
@@ -568,6 +571,9 @@ vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
     }
     // the water's outline seen through the clear glass
     gInner = waterLen > 0.0 ? 0.0 : smoothstep(px * 1.6, 0.0, minIn);
+    // the water clearer and brighter toward the top, where the light comes in
+    vec3 tB = tint / max(max(tint.r, tint.g), max(tint.b, 1e-3));
+    col = mix(col, mix(tB * 0.5, mix(tB, vec3(1.0), 0.3), smoothstep(-0.45, 0.45, p1.y)), 0.45 * inW);
     return col;
 }
 )";

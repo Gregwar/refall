@@ -329,11 +329,25 @@ void BiomeUniverse::setCamera() {
 // The stack's cubes
 // =====================================================================================================
 
+// A piece's cube i: which of its neighbours (left, right, below, above) are the same piece's
+static int pieceMask(const int (&cells)[4][2], int i) {
+    int m = 0;
+    for (int j = 0; j < 4; j++) {
+        const int ox = cells[j][0] - cells[i][0], oy = cells[j][1] - cells[i][1];
+        if (ox == -1 && oy == 0) m |= 1;
+        if (ox == 1 && oy == 0) m |= 2;
+        if (ox == 0 && oy == 1) m |= 4;
+        if (ox == 0 && oy == -1) m |= 8;
+    }
+    return m;
+}
+
+// (mask_: the sides joined to its piece's neighbours, bits left, right, below, above)
 void BiomeUniverse::cube(float x, float y, float size, int type, float alpha, bool ghost, float seed, float crack) {
     if (alpha <= 0.003f) return;
     type = std::clamp(type, 0, 6);
     const vec3 col = c_.pal.cell[type];
-    cells_.push_back({{x, y, size, (float)type}, {col.x, col.y, col.z, alpha}, {ghost ? 1.f : 0.f, crack, 0.f, 0.f}, {seed, 0.f, 0.1f, -0.13f}});
+    cells_.push_back({{x, y, size, (float)type}, {col.x, col.y, col.z, alpha}, {ghost ? 1.f : 0.f, crack, 0.f, 0.f}, {seed, (float)mask_, 0.1f, -0.13f}});
 }
 
 void BiomeUniverse::flushCells() {
@@ -620,7 +634,10 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    // ---- The ghost, the stack, the falling piece: every cell its own glass cube (none in a break's frame).
+    // ---- The ghost, the stack, the falling piece: every cell its own glass cube, joined to its piece's in the sea
+    //      (none in a break's frame).
+    // (the sea's cubes: a piece is one block of glass holding one water, its cubes joined; the land's stay apart)
+    fuse_ = worldOf(variant_) == 0;
     if (!c_.bare) {
         if (game.hasPiece() && !game.over()) {
             const Piece& p = game.piece();
@@ -641,7 +658,18 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
                 const int t = game.cell(x, y).type;
                 if (t < 0) continue;
                 const vec3 p = layout::cellPos((float)x, y - game.rowOffset(y));
+                mask_ = 0;
+                if (fuse_) {
+                    const int pc = game.cell(x, y).piece;
+                    const int dxs[4] = {-1, 1, 0, 0}, dys[4] = {0, 0, 1, -1};
+                    for (int k = 0; k < 4; k++) {
+                        const int nx = x + dxs[k], ny = y + dys[k];
+                        if (pc <= 0 || nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
+                        if (game.cell(nx, ny).type >= 0 && game.cell(nx, ny).piece == pc && game.rowOffset(ny) == game.rowOffset(y)) mask_ |= 1 << k;
+                    }
+                }
                 cube(p.x, p.y, 1.f, t, 1.f, false, std::fmod((float)(x * 7 + y * 13 + t), 50.f));
+                mask_ = 0;
             }
         for (const Dying& d : dying_) cube(d.x, d.y, 1.f, d.type, 1.f, false, d.x * 3.f + d.y, smoothstepf(d.delay - 0.15f, d.delay, d.t));
         if (game.hasPiece() && !game.over()) {
@@ -653,7 +681,9 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
                 const auto& c = cells[i];
                 if (c[1] < Game::HIDDEN - 1) continue;
                 const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
+                mask_ = fuse_ ? pieceMask(cells, i) : 0;
                 cube(w.x, w.y, 1.f, p.type, 1.f, false, (float)(p.type * 7 + i * 13));
+                mask_ = 0;
             }
         }
         // ---- Previews: four small cubes each.
@@ -670,7 +700,9 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
             for (int i = 0; i < 4; i++) {
                 const auto& c = cells[i];
                 const vec2 pos = v2(center.x + (c[0] - (minx + maxx) * 0.5f) * sc, center.y - (c[1] - (miny + maxy) * 0.5f) * sc);
+                mask_ = fuse_ ? pieceMask(cells, i) : 0;
                 cube(pos.x, pos.y, sc, type, alpha, false, (float)(type * 3 + i * 11));
+                mask_ = 0;
             }
         };
         preview(game.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), game.holdUsed() ? 0.35f : 1.f);

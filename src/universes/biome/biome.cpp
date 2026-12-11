@@ -6,7 +6,7 @@
 // its layers; the stack a clean grid of small glass cubes traced per pixel in front of it, behind the calm pane of
 // the well. A clear sends the row's cubes into the world behind, and the world answers:
 //
-//   the sea (sea.cpp): the cubes hold the sea's water. Thrown out tumbling, they crack where they land and their water
+//   the sea (sea.cpp): the cubes hold the sea's water (each piece one block of glass, its cubes joined). Thrown out tumbling, they crack where they land and their water
 //   jets out; the sea rises from dry dunes into a deep sea with boats and life in its layers. A drop is a storm.
 //
 //   the land (land.cpp): the cubes hold seeds of the piece's color. They break open, the seeds fly into the parched,
