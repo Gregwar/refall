@@ -66,9 +66,10 @@ private:
     float ambientAcc_ = 0.f;
 
     // ---- Cubes: each locked cell keeps its own id (its cracks and bubbles go with it as rows fall).
-    struct CellInst { float a[4], b[4], c[4]; };
+    struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
     int ids_[22][10] = {};
+    int nbMask_ = 0; // (the next cube's neighbours)
     float flash_[22][10] = {};
     int nextId_ = 1;
     void syncIds(const Game& g);

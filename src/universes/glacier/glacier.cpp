@@ -19,14 +19,14 @@
 // lines, then barely more), eased, a surge running out from the well with every clear; a new game drains it.
 //
 // The well is a case of frosted ice (a back of dark smoked glass with a fine grid, rime creeping in from its edges, a
-// thick white rim of frosted ice, bright at its bevels), the previews sit on frosted ice panels. The pieces are chunky
-// cubes of glossy ice, one per cell: rounded edges frosted almost white, a top cut into a pyramid of four facets
-// meeting at the middle (the upper one lit, the lower one in shade, bright ridges, a frosted bevel all round), a
+// thick white rim of frosted ice, bright at its bevels), the previews sit on frosted ice panels. The pieces are frosted
+// stained glass: each one block of deep-coloured ice over its cells (its cubes run on into each other, no gaps), a
+// dark lead line round it with a frosted lip inside, a
 // translucent body (the colour deepening toward the centre, cloudy inner frost, a fine grain of rime, scratches,
 // trapped bubbles) whose marks go with it as rows fall, a glossy highlight; under the water a deeper, saturated teal;
 // seven icy tints that stay apart (cyan, frost white, pale blue, jade, blue, violet, sky in ICE). The falling piece is
 // clean ice moving down (no trail); the ghost is a frosted outline. A lock frosts the cubes white for a moment; a hard
-// drop breathes a little mist out at the contact. A cleared row melts in 1.2 s, with a stagger from the middle out: wet
+// drop breathes a little mist out at the contact. A cleared row melts in 0.85 s, with a stagger from the middle out: wet
 // at once (clear, glossy, a bright rim, water running down its own faces), the cubes soften, round off and slump from
 // the top, their feet spreading, drips swelling and letting go at their feet, down into a thin film that fades, kept
 // under the cubes settling above (column by column: a free column melts all the way; in a clear's rows each rests on
@@ -160,7 +160,7 @@ void lerpPalette(Palette& a, const Palette& b, float k) {
 
 // A cleared cube melts in MELT_T (real time): MELT_U of its own after a stagger from the middle out (MELT_STAGGER a
 // column). Its water runs down at up to STREAM_V (board units a second, STREAM_G its acceleration).
-constexpr float MELT_T = 1.4f, MELT_U = 1.2f, MELT_STAGGER = 0.03f;
+constexpr float MELT_T = 1.f, MELT_U = 0.85f, MELT_STAGGER = 0.025f;
 constexpr float STREAM_G = 22.f, STREAM_V = 9.f;
 constexpr float WELL_FLOOR = -10.f;
 // Where the drop's sun bursts from the opening: just past the well's left edge (board units).
@@ -214,7 +214,7 @@ bool GlacierUniverse::init(int width, int height) {
             glVertexAttribDivisor(1 + i, 1);
         }
     };
-    instanced(cellVao_, cellVbo_, 3, sizeof(CellInst));
+    instanced(cellVao_, cellVbo_, 4, sizeof(CellInst));
     instanced(spriteVao_, spriteVbo_, 3, sizeof(SpriteInst));
     glGenVertexArrays(1, &shapeVao_);
     glGenBuffers(1, &shapeVbo_);
@@ -538,7 +538,21 @@ void GlacierUniverse::onEvent(const GameEvent& ev, const Game& game) {
 void GlacierUniverse::cube(float x, float y, float half, float seed, const vec3& tint, float alpha, int mode, float erase,
                            float flash, float frost) {
     if (alpha <= 0.003f) return;
-    cells_.push_back({{x, y, half, seed}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, flash, frost}});
+    cells_.push_back({{x, y, half, seed}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, flash, frost}, {(float)nbMask_, 0.f, 0.f, 0.f}});
+}
+
+// A piece's cube i: which of its neighbours (left, right, below, above) are the same piece's (the cubes of a piece
+// are one block of ice)
+static int pieceMask(const int (&cells)[4][2], int i) {
+    int m = 0;
+    for (int j = 0; j < 4; j++) {
+        const int ox = cells[j][0] - cells[i][0], oy = cells[j][1] - cells[i][1];
+        if (ox == -1 && oy == 0) m |= 1;
+        if (ox == 1 && oy == 0) m |= 2;
+        if (ox == 0 && oy == 1) m |= 4;
+        if (ox == 0 && oy == -1) m |= 8;
+    }
+    return m;
 }
 
 void GlacierUniverse::buildBoard(const Game& g) {
@@ -581,7 +595,16 @@ void GlacierUniverse::buildBoard(const Game& g) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
+            // its neighbours of the same piece (left, right, below, above; where both rows rest still): one block
+            nbMask_ = 0;
+            const int dxs[4] = {-1, 1, 0, 0}, dys[4] = {0, 0, 1, -1};
+            for (int k = 0; k < 4; k++) {
+                const int nx = x + dxs[k], ny = y + dys[k];
+                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H || g.cell(nx, ny).type < 0) continue;
+                if (g.rowOffset(ny) == g.rowOffset(y) && ids_[ny][nx] == ids_[y][x]) nbMask_ |= 1 << k;
+            }
             cube(p.x, p.y, 0.5f, (float)(ids_[y][x] % 997) * 0.731f, tintOf(c.type), 1.f, 0, 0.f, flash_[y][x], 0.f);
+            nbMask_ = 0;
         }
     // game over: rime creeps down the stack from the top
     if (overT_ >= 0.f)
@@ -608,7 +631,9 @@ void GlacierUniverse::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             if (cells[i][1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
+            nbMask_ = pieceMask(cells, i);
             cube(w.x, w.y, 0.5f, 400.f + p.type * 7.f + i * 1.9f, tintOf(p.type), 1.f, 0, 0.f, 0.f, 0.f);
+            nbMask_ = 0;
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -623,7 +648,9 @@ void GlacierUniverse::buildBoard(const Game& g) {
         }
         for (int i = 0; i < 4; i++) {
             const float px = center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, py = center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc;
+            nbMask_ = pieceMask(cells, i);
             cube(px, py, 0.5f * sc, 600.f + type * 7.f + i * 1.9f, tintOf(type), alpha, 0, 0.f, 0.f, 0.f);
+            nbMask_ = 0;
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);

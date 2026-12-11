@@ -540,10 +540,10 @@ void main() {
 )";
 
 // ------------------------------------------------------------------------------------------------ the ice cubes
-// One chunky cube of glossy ice per cell: rounded edges and corners frosted almost white, a top cut into a pyramid of
-// four facets meeting at the middle (the upper one lit, the lower one in shade, bright ridges, a frosted bevel all
-// round), a translucent body: the colour deepening toward the centre, cloudy inner frost, a fine grain of rime, a few
-// scratches, tiny trapped bubbles, a glossy highlight at the top left; in the drop the sun's warm light on it (its
+// Frosted stained glass: each piece one block of deep-coloured ice filling its cells (its cubes run on into each other),
+// a dark lead line round the block with a frosted lip inside it, a translucent body: the colour deepening toward the
+// centre, cloudy inner frost, a fine grain of rime, a few scratches, tiny trapped bubbles, a glossy highlight at the
+// top left of each cell; in the drop the sun's warm light on it (its
 // tint turned to the sun's pastels by the caller). Under the water a cube goes a deeper, more saturated teal. The ghost is a frosted outline. A cleared cube melts (mode 2: its progress 0..1, the
 // height left free above it, where its drip hangs): wet at once (clear, glossy, a bright rim, water running down its
 // faces), it softens, rounds off and slumps from the top, its foot spreading into a puddle, its top wobbling; drips
@@ -553,18 +553,20 @@ layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, seed
 layout(location = 2) in vec4 aB; // tint rgb, alpha
 layout(location = 3) in vec4 aC; // mode (0 cube, 1 ghost, 2 melting), melt progress, flash (melting: the room above), frost (melting: its drip's x)
+layout(location = 4) in vec4 aD; // its piece's neighbours (bits: left, right, below, above)
 uniform mat4 uVP;
 out vec2 vLocal;
 out vec2 vWorld;
 flat out vec4 vA;
 flat out vec4 vB;
 flat out vec4 vC;
+flat out vec4 vD;
 void main() {
     float ext = aA.z * (int(aC.x + 0.5) == 2 ? 1.36 : 1.04); // (a melting cube's puddle and drips reach out of its cell)
     vec2 wp = aA.xy + aPos * ext;
     vLocal = aPos * ext / (2.0 * aA.z);
     vWorld = wp;
-    vA = aA; vB = aB; vC = aC;
+    vA = aA; vB = aB; vC = aC; vD = aD;
     gl_Position = uVP * vec4(wp, 0.0, 1.0);
 }
 )";
@@ -574,6 +576,7 @@ in vec2 vWorld;
 flat in vec4 vA;
 flat in vec4 vB;
 flat in vec4 vC;
+flat in vec4 vD;
 out vec4 frag;
 uniform float uTime, uBridge, uDrop, uLevel, uWaterA;
 uniform vec3 uBridgeInk, uSunC, uDeepTint;
@@ -597,6 +600,17 @@ void main() {
     }
     vec2 q = pm - vec2(0.0, -0.47 + hs.y);
     float r = min(min(mix(0.15, 0.26, gloss) + 0.14 * s, hs.y), hs.x);
+    // a resting cube (stained glass): the whole cell, run on into its piece's neighbours (one block per piece)
+    bool glass = mode == 0;
+    if (glass) {
+        int conn = int(vD.x + 0.5);
+        vec2 lo = vec2((conn & 1) != 0 ? -0.9 : -0.5, (conn & 4) != 0 ? -0.9 : -0.5);
+        vec2 hi = vec2((conn & 2) != 0 ? 0.9 : 0.5, (conn & 8) != 0 ? 0.9 : 0.5);
+        if (((conn & 1) != 0 && p.x < -0.5) || ((conn & 2) != 0 && p.x > 0.5) || ((conn & 4) != 0 && p.y < -0.5) || ((conn & 8) != 0 && p.y > 0.5)) discard;
+        hs = (hi - lo) * 0.5;
+        q = p - (hi + lo) * 0.5;
+        r = 0.06;
+    }
     float sd = rbox(q, hs, r);
     if (mode == 2) {
         // the soft top wobbles; drips swell at the foot, let go and swell again
@@ -617,7 +631,13 @@ void main() {
     float inside = 1.0 - smoothstep(-aa, aa, sd);
     if (inside <= 0.0) discard;
     float e = -sd;
-    vec3 light = mix(tint, vec3(1.0), 0.3);
+    // the glass's colour: deeper and more saturated than the tint (a melting cube too: it melts in its colour)
+    float RIMK = mode != 1 ? 0.5 : 1.0;
+    if (mode != 1) {
+        float tl = dot(tint, vec3(0.2126, 0.7152, 0.0722));
+        tint = max(mix(vec3(tl), tint, 1.45), 0.0) * 0.92;
+    }
+    vec3 light = mix(tint, vec3(1.0), 0.3 * RIMK);
     if (mode == 1) {
         // the ghost: a frosted outline and a faint fill
         float rim = smoothstep(0.075 + aa, 0.05 - aa, e);
@@ -627,7 +647,7 @@ void main() {
         frag = vec4(col * a, a);
         return;
     }
-    vec2 n = q / hs; // -1..1 over the cube, whatever its height
+    vec2 n = glass ? p * 2.0 : q / hs; // -1..1 over the cell (a melting cube: whatever its height)
     // a chunky cube of glossy ice: bright and clear near the faces, the colour deepening toward the centre
     float depth = smoothstep(0.0, 0.3, e);
     float centre = 1.0 - smoothstep(0.0, 1.0, length(n));
@@ -641,7 +661,7 @@ void main() {
     // frosted bevel all round
     vec2 m = n - (hash2(vec2(seed, 2.7)) - 0.5) * 0.06;
     float ax = abs(m.x), ay = abs(m.y), mxa = max(ax, ay);
-    float pyr = smoothstep(0.8, 0.7, mxa) * (1.0 - 0.6 * gloss);
+    float pyr = smoothstep(0.8, 0.7, mxa) * (1.0 - 0.6 * gloss) * (glass ? 0.0 : 1.0);
     float tb = smoothstep(-0.025, 0.025, ay - ax);
     float facet = mix(mix(0.05, -0.08, smoothstep(-0.02, 0.02, m.x)), mix(-0.16, 0.17, smoothstep(-0.02, 0.02, m.y)), tb);
     col *= 1.0 + facet * pyr;
@@ -651,7 +671,7 @@ void main() {
     col += light * exp(-abs(mxa - 0.73) / 0.018) * 0.13 * (1.0 - gloss);
     col *= 1.0 - 0.1 * exp(-abs(mxa - 0.79) / 0.03) * (1.0 - gloss);
     float frost = vnoise(q * 28.0 + seed * 7.0) * 0.5 + vnoise(q * 10.0 + seed) * 0.5;
-    col = mix(col, mix(light, vec3(1.0), 0.45 + 0.3 * frost), smoothstep(0.72, 0.84, mxa) * 0.32 * (1.0 - 0.8 * gloss));
+    col = mix(col, mix(light, vec3(1.0), 0.45 + 0.3 * frost), smoothstep(0.72, 0.84, mxa) * 0.32 * (1.0 - 0.8 * gloss) * (glass ? 0.0 : 1.0));
     // a fine frost grain all over, rime clouding the middle a little
     float grain = vnoise(q * 70.0 + seed * 11.0);
     col *= 0.93 + 0.14 * grain * (1.0 - 0.7 * gloss);
@@ -681,7 +701,13 @@ void main() {
     float rimW = 0.075 + 0.04 * max(nb.y, 0.0);
     float rim = exp(-e / rimW);
     vec3 rimC = mix(light, vec3(1.0), 0.6 + 0.25 * frost + 0.12 * lit) * (0.95 + 0.15 * lit);
-    col = mix(col, rimC, sat(rim * (0.85 + 0.35 * frost)) * (1.0 - 0.75 * gloss));
+    col = mix(col, rimC, sat(rim * (0.85 + 0.35 * frost)) * (1.0 - 0.75 * gloss) * RIMK);
+    if (glass) {
+        // stained glass: a dark lead line round each piece, the colour glowing inside it
+        col *= 1.0 - 0.9 * smoothstep(0.065, 0.03, e);
+        col += vec3(0.9, 0.97, 1.0) * exp(-abs(e - 0.085) / 0.015) * 0.3;
+        col += tint * 0.25 * (1.0 - centre);
+    }
     float speck = smoothstep(0.62, 0.86, vnoise(q * 30.0 + seed * 5.0));
     col += vec3(1.0) * speck * (0.25 * sat(rim * 1.2) + 0.1 * depth) * (0.4 + 0.6 * max(nb.y, 0.0)) * (1.0 - gloss);
     col += vec3(0.9, 0.97, 1.0) * smoothstep(0.02, 0.0, e) * 0.2 * (1.0 - gloss);
