@@ -73,7 +73,6 @@ if (PHP_SAPI === 'cli-server') {
   #cover img { width: 128px; }
   #cover .title { font-size: 44px; letter-spacing: .35em; font-weight: 300; margin: -12px 0 8px .35em; }
   #cover .go { letter-spacing: .3em; font-size: 18px; }
-  #cover .note { opacity: .55; max-width: 560px; padding: 0 16px; }
   #cover.loading { cursor: progress; }
   #cover .install { letter-spacing: .25em; font-size: 13px; padding: 10px 22px; border: 1px solid rgba(255,255,255,.45);
                     border-radius: 22px; opacity: .8; }
@@ -108,8 +107,6 @@ if (PHP_SAPI === 'cli-server') {
   <img src="icon.png" alt=""><div class="title">REFALL</div>
   <div class="go" id="status">LOADING...</div>
   <div class="install" id="install" hidden>INSTALL AS AN APP</div>
-  <div class="note">The Voyage, in your browser. Keyboard, gamepad, or the touch pad on a phone; F for full screen.<br>
-  Best in Chrome or Edge.</div>
 </div>
 <div id="pad">
   <div id="dpad"><div class="u">&#9650;</div><div class="l">&#9664;</div><div class="r">&#9654;</div><div class="d">&#9660;</div></div>
