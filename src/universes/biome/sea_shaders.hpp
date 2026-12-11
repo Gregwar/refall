@@ -918,7 +918,7 @@ void main() {
 }
 )";
 
-// The submarine seen through the water: drawn on its own at half the resolution (premultiplied), softened (rgba, a
+// The fish and the submarine seen through the water: drawn on their own at half the resolution (premultiplied), softened (rgba, a
 // gaussian along uDir), laid back over the world wavering a little as through moving water (it reads as in the
 // water, not pasted in front of it).
 inline const char* SUB_BLUR_FS = R"(#version 330 core

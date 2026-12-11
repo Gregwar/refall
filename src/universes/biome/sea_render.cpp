@@ -693,10 +693,11 @@ void SeaWorld::drawCreatures(const CreatureDraw& d, int first, int last) {
     }
 }
 
-// The submarine, soft in the water: drawn alone at half the resolution, blurred, laid over the world (premultiplied).
-// Leaves the creature program bound, the depth test and its writes on, no blending.
-void SeaWorld::drawSubBlurred(const CreatureDraw& d) {
-    if (d.inst[M_SUB].empty()) return;
+// The fish, the anglerfish, the submarine and the jellyfish, soft in the water: drawn on their own at half the
+// resolution, blurred a little, laid over the world (premultiplied). Leaves the creature program bound (solid mode),
+// the depth test and its writes on, no blending.
+void SeaWorld::drawLifeBlurred(const CreatureDraw& d) {
+    if (d.inst[M_FISH].empty() && d.inst[M_SUB].empty() && d.inst[M_ANGLER].empty() && d.inst[M_JELLY].empty()) return;
     const int w = std::max(1, ctx.width / 2), h = std::max(1, ctx.height / 2);
     if (subLayer_[0].w != w || subLayer_[0].h != h) {
         subLayer_[0].create(w, h, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true);
@@ -705,7 +706,16 @@ void SeaWorld::drawSubBlurred(const CreatureDraw& d) {
     subLayer_[0].bind();
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    drawCreatures(d, M_SUB, M_SUB);
+    drawCreatures(d, M_FISH, M_ANGLER);
+    if (!d.inst[M_JELLY].empty()) {
+        glEnable(GL_BLEND);
+        glDepthMask(GL_FALSE);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        set1i(progCreature_, "uMode", 1);
+        drawCreatures(d, M_JELLY, M_JELLY);
+        set1i(progCreature_, "uMode", 0);
+        glDisable(GL_BLEND);
+    }
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glActiveTexture(GL_TEXTURE0);
@@ -714,7 +724,7 @@ void SeaWorld::drawSubBlurred(const CreatureDraw& d) {
     for (int pass = 0; pass < 2; pass++) {
         subLayer_[1 - pass].bind();
         glBindTexture(GL_TEXTURE_2D, subLayer_[pass].tex);
-        set2f(progSubBlur_, "uDir", pass == 0 ? 0.6f / w : 0.f, pass == 0 ? 0.f : 0.6f / h);
+        set2f(progSubBlur_, "uDir", pass == 0 ? 0.42f / w : 0.f, pass == 0 ? 0.f : 0.42f / h);
         ugl::drawFullscreen();
     }
     glBindFramebuffer(GL_FRAMEBUFFER, ctx.msFbo);
@@ -838,14 +848,10 @@ void SeaWorld::drawWorld() {
         worldUniforms(progCreature_);
         set3f(progCreature_, "uSubLit", d.subLit);
         set1i(progCreature_, "uMode", 0);
-        drawCreatures(d, M_FISH, M_FISH);
-        drawCreatures(d, M_ANGLER, M_ANGLER);
-        drawSubBlurred(d);
+        drawLifeBlurred(d);
         glEnable(GL_BLEND);
         glDepthMask(GL_FALSE);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        set1i(progCreature_, "uMode", 1);
-        drawCreatures(d, M_JELLY, M_JELLY);
         set1i(progCreature_, "uMode", 2);
         drawCreatures(d, M_BEAM, M_BEAM);
         if (!d.quads.empty()) {
