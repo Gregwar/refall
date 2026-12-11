@@ -62,6 +62,7 @@ private:
     Slot slots_[Game::H][Game::W];
     int nextId_ = 1;
     int lastDrop_ = 0;
+    bool hardDrop_ = false; // (the next lock comes from a hard drop: the marbles jolt)
     void syncSlots(const Game& game);
     float bounceOf(const Slot& s) const;
 

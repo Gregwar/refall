@@ -416,12 +416,12 @@ R"(    float dJoin = 1e3;
         // the marble's shadow on the back face
         float onFront = smoothstep(px, -px, sdRoundBox(pf, vec2(hf), 0.02));
         vec3 base = mix(bgAt(v0.xy), c0, 0.25) * 0.6 + edgeCol * 0.06 * (1.0 - onFront);
-        float ta = 0.16 + 0.1 * (1.0 - onFront);
+        float ta = 0.12 + 0.075 * (1.0 - onFront);
         if (kind == 1) {
             vec2 sp = (p - mo - vec2(0.06, 0.04)) / R;
             float sh = exp(-dot(sp, sp) * 1.4);
             base *= 1.0 - 0.6 * sh;
-            ta = mix(ta, 0.6, sh * 0.5);
+            ta = mix(ta, 0.45, sh * 0.5);
         }
         base = mix(base, edgeCol, eBack * 0.5);
         ta = max(ta, eBack * 0.35);

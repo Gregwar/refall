@@ -372,12 +372,13 @@ void MarblesUniverse::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::HardDrop:
         lastDrop_ = ev.count;
+        hardDrop_ = true;
         break;
     case GameEvent::Lock: {
         if (ev.cells.empty()) break;
         // the marbles keep the look they fell with (the falling piece's seeds)
         const int id = nextId_++;
-        const bool hard = lastDrop_ >= 2;
+        const bool hard = hardDrop_;
         const float k = std::min(1.f, 0.55f + lastDrop_ / 14.f);
         for (size_t i = 0; i < ev.cells.size(); i++) {
             const auto& c = ev.cells[i];
@@ -387,8 +388,8 @@ void MarblesUniverse::onEvent(const GameEvent& ev, const Game& game) {
             s.type = std::clamp(c.type, 0, 6);
             s.seed = hashf((float)id, (float)i);
             s.rot = hashf((float)id, i + 10.f) * TAU;
-            // the impact: the marbles jolt in their tiles (hard), or settle (soft)
-            s.bounce = hard ? 0.11f * k : 0.035f;
+            // the impact: the marbles jolt in their tiles (a hard drop only; a soft lock leaves them still)
+            s.bounce = hard ? 0.11f * k : 0.f;
             s.bounceT = 0.f;
         }
         if (hard) {
@@ -408,6 +409,7 @@ void MarblesUniverse::onEvent(const GameEvent& ev, const Game& game) {
             }
         }
         lastDrop_ = 0;
+        hardDrop_ = false;
         break;
     }
     case GameEvent::Clear: {
