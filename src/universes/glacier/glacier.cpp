@@ -3,7 +3,7 @@
 //
 // The cave (one full-screen pass at a reduced resolution): an ice cave of sculpted, translucent blue ice receding to a
 // bright tunnel opening behind the well, front to back the near arch framing the screen (its sides and top, icicles
-// hanging along its underside), a middle arch with smaller icicles, a snowy mound rising under the well, a far arch
+// hanging along its underside), a middle arch with smaller icicles, a low snowy floor, a far arch
 // and the opening, glowing white in its mist. The ice is dark and deep where it is thick, great bulging masses with
 // deep creases between them, its face cut into a honeycomb of shallow melt facets (a glossy crescent of light on each,
 // a fine ridge between them), glassy at the grazing angles, glowing in its thin rims where the light of the opening
@@ -26,14 +26,11 @@
 // trapped bubbles) whose marks go with it as rows fall, a glossy highlight; under the water a deeper, saturated teal;
 // seven icy tints that stay apart (cyan, frost white, pale blue, jade, blue, violet, sky in ICE). The falling piece is
 // clean ice moving down (no trail); the ghost is a frosted outline. A lock frosts the cubes white for a moment; a hard
-// drop breathes a little mist out at the contact. A cleared row melts in 0.85 s, with a stagger from the middle out: wet
-// at once (clear, glossy, a bright rim, water running down its own faces), the cubes soften, round off and slump from
-// the top, their feet spreading, drips swelling and letting go at their feet, down into a thin film that fades, kept
-// under the cubes settling above (column by column: a free column melts all the way; in a clear's rows each rests on
-// the one below as it slumps). No water runs down over the rest of the stack: a drip lands on the cube under it (a
-// tiny splash) or the well's floor, and the melt reaches the pool as a sheet spilling from each end of the rows down
-// the outside of the glass; droplets and a little crown splash where they land, rings where they reach the pool, and
-// the water rises (with the clear's surge) when the first sheet gets there.
+// drop breathes a little mist out at the contact. A cleared row sublimates in 0.85 s, with a stagger from the middle
+// out: the cubes frost white, then are eaten away into powder from their edges behind a bright rim of rime, a breath of frost
+// mist and glints of powder lifting off them. The melt reaches the pool as a sheet spilling from each end of the rows
+// down the outside of the glass; droplets and a little crown splash where they land, rings where they reach the pool,
+// and the water rises (with the clear's surge) when the first sheet gets there.
 //
 // The music: the cave's light breathes slowly with the energy (never with the beats), the water's swell grows with the
 // level, a ripple spreads every two beats at mid and peak, and at a peak the kicks shake frost loose from the icicles
@@ -455,34 +452,23 @@ void GlacierUniverse::onEvent(const GameEvent& ev, const Game& game) {
             yLo = std::min(yLo, p.y);
             yHi = std::max(yHi, p.y);
             const int id = ids_[cl.y][cl.x] ? ids_[cl.y][cl.x] : nextId_++;
-            int low = cl.y;
-            while (low + 1 < Game::H && rows[low + 1]) low++;
             const float delay = MELT_STAGGER * std::fabs(cl.x - 4.5f);
             const float seed = (float)(id % 997) * 0.731f;
-            const float dripX = rng_.range(0.12f, 0.3f) * (rng_.uniform() < 0.5f ? -1.f : 1.f);
-            melting_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), seed, 0.f, delay, cl.y, low, cl.x, dripX});
+            melting_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), seed, 0.f, delay});
             const vec3 water = lerp(pal_.piece[std::clamp(cl.type, 0, 6)], pal_.open, 0.5f);
-            if (cl.y == low && rng_.uniform() < 0.55f && (int)motes_.size() < MAX_MOTES) {
-                // the drip hanging at its foot lets go: onto the stack under it (no water running down the cubes), or
-                // the well's floor, or into the water
-                float stop = WELL_FLOOR;
-                for (int y = low + 1; y < Game::H; y++)
-                    if (!rows[y] && game.cell(cl.x, y).type >= 0) {
-                        stop = layout::cellPos((float)cl.x, (float)y).y + 0.47f;
-                        break;
-                    }
-                Mote d;
-                d.kind = 1;
-                d.p = V(p.x + dripX, p.y - 0.62f);
-                d.v = V(0.f, -0.4f);
-                d.age = -(delay + MELT_U * 0.47f);
-                d.life = 3.f;
-                d.size = 0.085f;
-                d.col = water;
-                d.alpha = 0.95f;
-                d.seed = (cl.x % 2) * 0.7f; // (every other one rings the water where it falls)
-                d.stop = stop;
-                motes_.push_back(d);
+            // it sublimates: a breath of frost mist and a few glints of powder lifting off it as it is eaten away
+            for (int i = 0; i < 3 && (int)motes_.size() < MAX_MOTES; i++) {
+                Mote m;
+                m.kind = i == 0 ? 4 : 0;
+                m.p = V(p.x + rng_.range(-0.3f, 0.3f), p.y + rng_.range(-0.3f, 0.3f));
+                m.v = V(rng_.range(-0.35f, 0.35f), rng_.range(0.25f, 0.8f));
+                m.age = -(delay + MELT_U * rng_.range(0.2f, 0.6f));
+                m.life = i == 0 ? rng_.range(0.8f, 1.2f) : rng_.range(0.9f, 1.6f);
+                m.size = i == 0 ? rng_.range(0.4f, 0.6f) : rng_.range(0.05f, 0.09f);
+                m.col = i == 0 ? lerp(pal_.edge, pal_.open, 0.6f) : lerp(water, vec3(1.f), 0.6f);
+                m.alpha = i == 0 ? 0.1f : 0.85f;
+                m.seed = rng_.uniform();
+                motes_.push_back(m);
             }
         }
         if (yLo <= yHi) {
@@ -559,37 +545,9 @@ void GlacierUniverse::buildBoard(const Game& g) {
     // (the drop's sun turns the cubes to its pastels, all at once: a cube's look never depends on when it locked)
     const float warm = warm_;
     auto tintOf = [&](int t) { return lerp(pal_.piece[std::clamp(t, 0, 6)], pal_.warm[std::clamp(t, 0, 6)], warm); };
-    // the melting cubes first (the rows falling into their room cover their films), each kept under the rows above
-    // (the room: down to the nearest cube above it in its column, wherever it is on its way down; a free column
-    // lets it melt all the way)
-    // (in a column of a clear's rows, bottom up, each rests on the one below as that one slumps: its height as the
-    // cube shader makes it)
-    std::vector<int> order(melting_.size());
-    for (int i = 0; i < (int)order.size(); i++) order[i] = i;
-    std::sort(order.begin(), order.end(), [&](int a, int b) {
-        return melting_[a].col != melting_[b].col ? melting_[a].col < melting_[b].col : melting_[a].row > melting_[b].row;
-    });
-    int lastCol = -1, lastRow = -1, lastLow = -1;
-    float lastTop = 0.f;
-    for (int i : order) {
-        const Melting& m = melting_[i];
-        const float u = saturate((m.t - m.delay) / MELT_U);
-        float room = 1.f;
-        for (int y = std::min(m.low, Game::H - 1); y >= 0; y--)
-            if (g.cell(m.col, y).type >= 0) {
-                room = m.row - (y - g.rowOffset(y));
-                break;
-            }
-        const float ownFoot = m.y - 0.47f;
-        float foot = ownFoot;
-        if (m.col == lastCol && m.low == lastLow && m.row == lastRow - 1) foot = std::min(ownFoot, lastTop + 0.03f);
-        room = std::clamp(room + (ownFoot - foot), 0.f, 1.f);
-        const float s = smoothstepf(0.06f, 0.92f, u);
-        const float hgt = std::min(lerpf(1.f, 0.09f, s * s * (3.f - 2.f * s) * 0.4f + s * 0.6f), std::max(room, 0.09f));
-        lastCol = m.col; lastRow = m.row; lastLow = m.low;
-        lastTop = foot + 0.94f * hgt;
-        cube(m.x, foot + 0.47f, 0.5f, m.seed, tintOf(m.type), 1.f, 2, u, room, m.dripX);
-    }
+    // the sublimating cubes first (the rows coming down cover them), where they were
+    for (const Melting& m : melting_)
+        cube(m.x, m.y, 0.5f, m.seed, tintOf(m.type), 1.f, 2, saturate((m.t - m.delay) / MELT_U), 0.f, 0.f);
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);

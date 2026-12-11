@@ -75,9 +75,8 @@ private:
     void syncIds(const Game& g);
     void cube(float x, float y, float half, float seed, const vec3& tint, float alpha, int mode, float erase, float flash, float frost);
     void buildBoard(const Game& g);
-    // a melting cube: where, its type and seed, its time, its stagger, its row and the lowest row of its clear (the
-    // rows above fall into the room it leaves), its column, where its drip hangs (local x)
-    struct Melting { float x, y; int type; float seed, t, delay; int row, low, col; float dripX; };
+    // a sublimating cube: where, its type and seed, its time, its stagger
+    struct Melting { float x, y; int type; float seed, t, delay; };
     std::vector<Melting> melting_;
     // The melt's water flowing (real time): a sheet spilling from the row's end down the outside of the glass into
     // the pool (never over the stack). Its top (y0) leaves when the cubes have run dry, its head (y1) runs down; both

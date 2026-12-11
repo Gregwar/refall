@@ -1,6 +1,6 @@
 #pragma once
-// GLACIER's shaders: the ice cave (arches of sculpted translucent ice receding to a bright tunnel, icicles, a snowy
-// mound, ice chunks in the foreground, light shafts, the drop's sun bursting from the tunnel), the water that fills the
+// GLACIER's shaders: the ice cave (arches of sculpted translucent ice receding to a bright tunnel, icicles, a low snowy
+// floor, ice chunks in the foreground, light shafts, the drop's sun bursting from the tunnel), the water that fills the
 // cave (its body mirroring the ice, its rippled surface), the frosted ice case of the well and the frosted panels of
 // the previews, the ice cubes, the particles, and the post (the water in front: what is under it looks submerged, its
 // surface a thin bright line across the whole screen; the sun's lens glow).
@@ -267,7 +267,7 @@ vec4 caveAt(vec2 p, out float nearMask, out float edge) {
         float sh0 = exp(d0 * 0.9) * 0.45;
         float d1 = archD(p, vec2(12.8, 10.0), -0.5, 5.3, 2.6);
         vec3 i1 = icicle(p, d1, 0.7, 2.8, 2.0, smoothstep(1.0, 7.0, p.y));
-        float floorTop = -6.6 - 0.025 * p.x * p.x + (fbm3(vec2(p.x * 0.22, 3.0)) - 0.5) * 1.2;
+        float floorTop = -9.4 + 0.012 * p.x * p.x + (fbm3(vec2(p.x * 0.22, 3.0)) - 0.5) * 0.8;
         edge = min(edge, min(abs(d1), i1.x > -0.5 ? abs(i1.x) * 0.7 : 1e3));
         if (d1 > 0.0 || i1.x > 0.0) {
             col = d1 > 0.0 ? iceWall(p, d1, 1.0, 5.3) : icicleCol(i1, p, 1.0);
@@ -280,7 +280,7 @@ vec4 caveAt(vec2 p, out float nearMask, out float edge) {
                 float far = smoothstep(-11.5, -6.0, p.y);
                 // snow: soft drifts, lit from the opening, sparkling
                 float dr = fbm3(vec2(p.x * 0.5, p.y * 2.4));
-                float lift = exp(-abs(p.x) * 0.12);
+                float lift = 0.0;
                 col = uFloor * (0.3 + 0.45 * far + 0.25 * lift) * (0.78 + 0.3 * dr) * uBreath;
                 col += uFloor * smoothstep(0.55, 0.85, vnoise(vec2(p.x * 1.4, p.y * 5.0))) * 0.12;
                 col += uOpen * exp(-(floorTop - p.y) * 3.0) * 0.2;
@@ -544,15 +544,14 @@ void main() {
 // a dark lead line round the block with a frosted lip inside it, a translucent body: the colour deepening toward the
 // centre, cloudy inner frost, a fine grain of rime, a few scratches, tiny trapped bubbles, a glossy highlight at the
 // top left of each cell; in the drop the sun's warm light on it (its
-// tint turned to the sun's pastels by the caller). Under the water a cube goes a deeper, more saturated teal. The ghost is a frosted outline. A cleared cube melts (mode 2: its progress 0..1, the
-// height left free above it, where its drip hangs): wet at once (clear, glossy, a bright rim, water running down its
-// faces), it softens, rounds off and slumps from the top, its foot spreading into a puddle, its top wobbling; drips
-// swell at its foot and let go; down to a thin film that fades.
+// tint turned to the sun's pastels by the caller). Under the water a cube goes a deeper, more saturated teal. The ghost
+// is a frosted outline. A cleared cube sublimates (mode 2: its progress 0..1): frosted white, then eaten away into
+// powder from its edges, a bright rim of rime along the front.
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, seed
 layout(location = 2) in vec4 aB; // tint rgb, alpha
-layout(location = 3) in vec4 aC; // mode (0 cube, 1 ghost, 2 melting), melt progress, flash (melting: the room above), frost (melting: its drip's x)
+layout(location = 3) in vec4 aC; // mode (0 cube, 1 ghost, 2 sublimating), its progress, flash, frost
 layout(location = 4) in vec4 aD; // its piece's neighbours (bits: left, right, below, above)
 uniform mat4 uVP;
 out vec2 vLocal;
@@ -562,7 +561,7 @@ flat out vec4 vB;
 flat out vec4 vC;
 flat out vec4 vD;
 void main() {
-    float ext = aA.z * (int(aC.x + 0.5) == 2 ? 1.36 : 1.04); // (a melting cube's puddle and drips reach out of its cell)
+    float ext = aA.z * 1.04;
     vec2 wp = aA.xy + aPos * ext;
     vLocal = aPos * ext / (2.0 * aA.z);
     vWorld = wp;
@@ -583,23 +582,26 @@ uniform vec3 uBridgeInk, uSunC, uDeepTint;
 void main() {
     int mode = int(vC.x + 0.5);
     vec2 p = vLocal;
+    // a cleared cube sublimates (mode 2, its progress 0..1): frosted white, then eaten away into powder from its
+    // edges, a bright rim of rime along the front; otherwise shaded as a resting cube
+    bool cleared = mode == 2;
+    float um = cleared ? vC.y : 0.0;
+    float subWhite = 0.0, subRim = 0.0;
+    if (cleared) {
+        float e0 = 0.5 - max(abs(p.x), abs(p.y));
+        float n = fbm3(p * 5.0 + vA.w) * 0.6 + e0 * 0.9;
+        float th = (um - 0.2) * 1.5;
+        if (n < th) discard;
+        subWhite = smoothstep(0.0, 0.35, um) * 0.6;
+        subRim = smoothstep(0.05, 0.0, n - th) * step(0.2, um);
+        mode = 0;
+    }
     float aa = max(length(fwidth(p)) * 0.7071, 1e-4);
     float seed = vA.w;
     vec3 tint = vB.rgb;
-    // the melt: wet and glossy first, then softening and slumping from the top into a puddle, then gone
-    float u = mode == 2 ? vC.y : 0.0;
-    float gloss = smoothstep(0.0, 0.22, u);
-    float s = smoothstep(0.06, 0.92, u);
-    float hgt = mode == 2 ? min(mix(1.0, 0.09, s * s * (3.0 - 2.0 * s) * 0.4 + s * 0.6), max(vC.z, 0.09)) : 1.0;
-    vec2 hs = vec2(mix(0.47, 0.43, s), 0.47 * hgt);
-    vec2 pm = p;
-    if (mode == 2) {
-        // the foot spreads as it slumps (a puddle), the top narrows
-        float yl = sat((p.y + 0.47) / max(2.0 * hs.y, 1e-3));
-        pm.x /= 1.0 + 0.16 * s * (1.0 - yl) * (1.0 - yl);
-    }
-    vec2 q = pm - vec2(0.0, -0.47 + hs.y);
-    float r = min(min(mix(0.15, 0.26, gloss) + 0.14 * s, hs.y), hs.x);
+    vec2 hs = vec2(0.47);
+    vec2 q = p;
+    float r = 0.15;
     // a resting cube (stained glass): the whole cell, run on into its piece's neighbours (one block per piece)
     bool glass = mode == 0;
     if (glass) {
@@ -612,22 +614,6 @@ void main() {
         r = 0.06;
     }
     float sd = rbox(q, hs, r);
-    if (mode == 2) {
-        // the soft top wobbles; drips swell at the foot, let go and swell again
-        sd += 0.014 * gloss * sin(p.x * 17.0 + uTime * 6.0 + seed * 9.0) * sat(q.y / hs.y + 0.3);
-        for (int i = 0; i < 2; i++) {
-            float dx = i == 0 ? vC.w : -0.62 * vC.w;
-            float ph = u - 0.1 * float(i);
-            float g1 = smoothstep(0.1, 0.46, ph) * step(ph, 0.47), g2 = smoothstep(0.52, 0.86, ph) * step(ph, 0.87);
-            float len = (0.15 * g1 + 0.11 * g2) * (i == 0 ? 1.0 : 0.7);
-            float rad = 0.022 + 0.22 * len;
-            vec2 dc = vec2(dx * (1.0 + 0.16 * s), -0.47 - len + rad);
-            float dd = length((p - dc) * vec2(1.0, 0.85)) - rad;
-            float k = 0.06;
-            float hmix = sat(0.5 + 0.5 * (dd - sd) / k);
-            sd = mix(dd, sd, hmix) - k * hmix * (1.0 - hmix) * step(0.001, len);
-        }
-    }
     float inside = 1.0 - smoothstep(-aa, aa, sd);
     if (inside <= 0.0) discard;
     float e = -sd;
@@ -655,34 +641,34 @@ void main() {
     // inner frost: cloudy, warped, lighter frosty clouds
     vec2 w = n * 1.25 + seed * 2.13;
     float cloud = fbm3(w + 1.4 * vec2(fbm3(w * 1.7 + 3.1), fbm3(w * 1.7 + 7.3)));
-    col *= mix(1.0, 0.8 + 0.42 * cloud, depth * (1.0 - 0.7 * gloss));
-    col += vec3(0.92, 0.97, 1.0) * smoothstep(0.5, 0.85, cloud) * 0.2 * depth * (1.0 - gloss);
+    col *= mix(1.0, 0.8 + 0.42 * cloud, depth);
+    col += vec3(0.92, 0.97, 1.0) * smoothstep(0.5, 0.85, cloud) * 0.2 * depth;
     // the top: a pyramid of four facets meeting at the middle (the upper one lit, the lower one in shade), inside a
     // frosted bevel all round
     vec2 m = n - (hash2(vec2(seed, 2.7)) - 0.5) * 0.06;
     float ax = abs(m.x), ay = abs(m.y), mxa = max(ax, ay);
-    float pyr = smoothstep(0.8, 0.7, mxa) * (1.0 - 0.6 * gloss) * (glass ? 0.0 : 1.0);
+    float pyr = smoothstep(0.8, 0.7, mxa) * (glass ? 0.0 : 1.0);
     float tb = smoothstep(-0.025, 0.025, ay - ax);
     float facet = mix(mix(0.05, -0.08, smoothstep(-0.02, 0.02, m.x)), mix(-0.16, 0.17, smoothstep(-0.02, 0.02, m.y)), tb);
     col *= 1.0 + facet * pyr;
     float ridge = exp(-abs(ax - ay) / 0.03) * smoothstep(0.76, 0.6, mxa);
-    col += light * ridge * (0.06 + 0.14 * smoothstep(-0.1, 0.1, m.y)) * (1.0 - 0.6 * gloss);
-    col += vec3(1.0) * exp(-dot(m, m) / 0.006) * 0.22 * (1.0 - 0.6 * gloss);
-    col += light * exp(-abs(mxa - 0.73) / 0.018) * 0.13 * (1.0 - gloss);
-    col *= 1.0 - 0.1 * exp(-abs(mxa - 0.79) / 0.03) * (1.0 - gloss);
+    col += light * ridge * (0.06 + 0.14 * smoothstep(-0.1, 0.1, m.y));
+    col += vec3(1.0) * exp(-dot(m, m) / 0.006) * 0.22;
+    col += light * exp(-abs(mxa - 0.73) / 0.018) * 0.13;
+    col *= 1.0 - 0.1 * exp(-abs(mxa - 0.79) / 0.03);
     float frost = vnoise(q * 28.0 + seed * 7.0) * 0.5 + vnoise(q * 10.0 + seed) * 0.5;
-    col = mix(col, mix(light, vec3(1.0), 0.45 + 0.3 * frost), smoothstep(0.72, 0.84, mxa) * 0.32 * (1.0 - 0.8 * gloss) * (glass ? 0.0 : 1.0));
+    col = mix(col, mix(light, vec3(1.0), 0.45 + 0.3 * frost), smoothstep(0.72, 0.84, mxa) * 0.32 * (glass ? 0.0 : 1.0));
     // a fine frost grain all over, rime clouding the middle a little
     float grain = vnoise(q * 70.0 + seed * 11.0);
-    col *= 0.93 + 0.14 * grain * (1.0 - 0.7 * gloss);
-    col += vec3(0.9, 0.96, 1.0) * smoothstep(0.7, 0.95, grain) * 0.08 * (1.0 - gloss);
+    col *= 0.93 + 0.14 * grain;
+    col += vec3(0.9, 0.96, 1.0) * smoothstep(0.7, 0.95, grain) * 0.08;
     // scratches: one or two thin bright lines inside (not in every cube)
     for (int i = 0; i < 2; i++) {
         vec2 cd = normalize(hash2(vec2(seed * 3.7, 1.3 + float(i) * 5.1)) - 0.5);
         vec2 co = (hash2(vec2(seed * 5.9, 2.1 + float(i) * 3.3)) - 0.5) * 0.7;
         float cl = abs(dot(n - co, cd));
         float k = step(0.2 + 0.35 * float(i), hash(vec2(seed, 9.1 + float(i)))) * smoothstep(0.5, 0.05, length(n - co));
-        col += vec3(0.92, 0.98, 1.0) * (exp(-cl / 0.02) * 0.22 + exp(-cl / 0.12) * 0.04) * k * depth * (1.0 - gloss);
+        col += vec3(0.92, 0.98, 1.0) * (exp(-cl / 0.02) * 0.22 + exp(-cl / 0.12) * 0.04) * k * depth;
     }
     // tiny trapped bubbles
     for (int i = 0; i < 4; i++) {
@@ -701,7 +687,7 @@ void main() {
     float rimW = 0.075 + 0.04 * max(nb.y, 0.0);
     float rim = exp(-e / rimW);
     vec3 rimC = mix(light, vec3(1.0), 0.6 + 0.25 * frost + 0.12 * lit) * (0.95 + 0.15 * lit);
-    col = mix(col, rimC, sat(rim * (0.85 + 0.35 * frost)) * (1.0 - 0.75 * gloss) * RIMK);
+    col = mix(col, rimC, sat(rim * (0.85 + 0.35 * frost)) * RIMK);
     if (glass) {
         // stained glass: a dark lead line round each piece, the colour glowing inside it
         col *= 1.0 - 0.9 * smoothstep(0.065, 0.03, e);
@@ -709,26 +695,20 @@ void main() {
         col += tint * 0.25 * (1.0 - centre);
     }
     float speck = smoothstep(0.62, 0.86, vnoise(q * 30.0 + seed * 5.0));
-    col += vec3(1.0) * speck * (0.25 * sat(rim * 1.2) + 0.1 * depth) * (0.4 + 0.6 * max(nb.y, 0.0)) * (1.0 - gloss);
-    col += vec3(0.9, 0.97, 1.0) * smoothstep(0.02, 0.0, e) * 0.2 * (1.0 - gloss);
-    // a glossy highlight at the top left, sharper and brighter as the cube melts into gloss
+    col += vec3(1.0) * speck * (0.25 * sat(rim * 1.2) + 0.1 * depth) * (0.4 + 0.6 * max(nb.y, 0.0));
+    col += vec3(0.9, 0.97, 1.0) * smoothstep(0.02, 0.0, e) * 0.2;
+    // a glossy highlight at the top left
     vec2 hp = n - vec2(-0.5, 0.55);
-    col += vec3(1.0) * exp(-dot(hp, hp) / mix(0.03, 0.02, gloss)) * mix(0.3, 0.45, gloss);
+    col += vec3(1.0) * exp(-dot(hp, hp) / 0.03) * 0.3;
     // the drop: the sun's warm light on it, its upper facet golden, a warm glow inside
     float upper = tb * smoothstep(-0.02, 0.02, m.y) * pyr;
     col += uSunC * uDrop * (0.05 + 0.1 * centre + 0.16 * upper + 0.12 * ridge + 0.1 * rim);
     // a fresh lock frosts it white for a moment; game over: rime creeps over it
-    col = mix(col, mix(tint, vec3(1.0), 0.75), (mode == 2 ? 0.0 : vC.z) * 0.4);
-    col = mix(col, vec3(0.86, 0.91, 0.95) * (0.78 + 0.22 * frost), (mode == 2 ? 0.0 : vC.w) * 0.8);
-    // melting: clear water, a bright meniscus along the top, a wet specular rim, water running down the faces
-    col = mix(col, mix(tint, vec3(1.0), 0.3) * 1.05, gloss * 0.45);
-    col += vec3(1.0) * exp(-sq((n.y - 0.7) / 0.12)) * 0.22 * gloss * smoothstep(0.0, 0.03, e);
-    if (mode == 2) {
-        col += vec3(1.0) * exp(-e / 0.018) * 0.55 * gloss;
-        col += vec3(0.95, 0.99, 1.0) * exp(-sq((n.x + 0.55 - 0.1 * n.y) / 0.09)) * 0.3 * gloss * smoothstep(0.0, 0.04, e);
-        float run = vnoise(vec2(p.x * 26.0 + seed * 3.0, p.y * 3.0 + uTime * 2.5));
-        col += vec3(0.9, 0.97, 1.0) * smoothstep(0.68, 0.9, run) * 0.22 * gloss;
-    }
+    col = mix(col, mix(tint, vec3(1.0), 0.75), (cleared ? 0.0 : vC.z) * 0.4);
+    col = mix(col, vec3(0.86, 0.91, 0.95) * (0.78 + 0.22 * frost), (cleared ? 0.0 : vC.w) * 0.8);
+    // sublimating: frosted white, a bright rim of rime along the front eating it away
+    col = mix(col, vec3(0.93, 0.97, 1.0), subWhite);
+    col = mix(col, vec3(1.0), subRim * 0.85);
     // under the water: a deeper, more saturated teal
     float under = smoothstep(uLevel + 0.04, uLevel - 0.04, vWorld.y) * uWaterA;
     float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -736,7 +716,7 @@ void main() {
     col = mix(col, sat2, under * 0.75);
     col = mix(col, uBridgeInk, uBridge);
     // translucent: the well's grid shows faintly through the clear middle
-    float a = inside * vB.a * (0.86 + 0.12 * sat(rim) - 0.32 * gloss + 0.3 * gloss * exp(-e / 0.03)) * (1.0 - smoothstep(0.8, 1.0, u));
+    float a = inside * vB.a * (0.86 + 0.12 * sat(rim));
     frag = vec4(col * a, a);
 }
 )";
