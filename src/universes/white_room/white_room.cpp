@@ -1379,6 +1379,11 @@ void WhiteRoomUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progCube_, "uBridgeCol", bridge_.color);
         set1f(progCube_, "uBridgeK", smoothstepf(0.2f, 0.85f, bridge));
         set1f(progCube_, "uBridgeRoom", smoothstepf(0.05f, 0.9f, bridge));
+        glActiveTexture(GL_TEXTURE8);
+        glBindTexture(GL_TEXTURE_2D, frostT_[0].tex);
+        glActiveTexture(GL_TEXTURE0);
+        set1i(progCube_, "uFrost", 8);
+        set2f(progCube_, "uScreen", (float)width_, (float)height_);
         drawCubes(0, n0);
         drawCubes(n0 + n1, n2);
         glEnable(GL_BLEND);

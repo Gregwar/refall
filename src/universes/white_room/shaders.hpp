@@ -360,6 +360,8 @@ flat in vec3 vX, vY, vZ;
 flat in vec4 vC, vF;
 out vec4 frag;
 uniform vec3 uEye, uPanel, uPlaster, uBridgeInk, uBridgeCol;
+uniform sampler2D uFrost;     // what the frosted pane shows (the room blurred), over the screen
+uniform vec2 uScreen;
 uniform float uBridgeK, uBridgeRoom;
 
 // A matte cube (soft plastic, unglazed ceramic): flat faces, edges softly rounded that turn toward the lights, a
@@ -400,7 +402,7 @@ void main() {
         // a block of the well (or a preview): its sides in its own shade toward the back
         float back = clamp(-vWorld.z / (2.0 * vF.z), 0.0, 1.0);
         col *= 1.0 - 0.3 * back * (1.0 - abs(fN.z));
-        col = mix(col, uPanel, 0.8 * behind); // seen through the pane
+        col = mix(col, texture(uFrost, gl_FragCoord.xy / uScreen).rgb, 0.85 * behind); // seen through the pane
         col = mix(col, uBridgeInk, uBridgeK);
     } else {
         col = mix(col, uBridgeCol, uBridgeRoom);
