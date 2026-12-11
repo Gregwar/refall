@@ -282,6 +282,8 @@ bool SeaWorld::init() {
     progCube_ = compile(shaders::CUBE_VS, shaders::CUBE_FS, "sea thrown cube", {W, shaders::WORLD_GLSL, G, shaders::WATER_GLSL});
     progLife_ = compile(shaders::LIFE_VS, shaders::LIFE_FS, "sea life", {W, shaders::WORLD_GLSL});
     progCreature_ = compile(shaders::CREATURE_VS, shaders::CREATURE_FS, "sea creature", {W, shaders::WORLD_GLSL});
+    progSubBlur_ = compile(ugl::FULLSCREEN_VS, shaders::SUB_BLUR_FS, "sea sub blur", {});
+    progSubComp_ = compile(ugl::FULLSCREEN_VS, shaders::SUB_COMP_FS, "sea sub comp", {});
     progPart_ = compile(common::PART_VS, common::PART_FS, "sea particle", {W, shaders::WORLD_GLSL});
     progCell_ = compile(common::CELL_VS, std::string(common::CELL_HEAD) + shaders::CELL_FILL + common::CELL_MAIN, "sea cube",
                         {G, shaders::WATER_GLSL});
@@ -504,9 +506,11 @@ void SeaWorld::buildMeshes() {
 }
 
 SeaWorld::~SeaWorld() {
-    for (GLuint p : {progSky_, progSand_, progSurf_, progFront_, progBoat_, progDepth_, progPass_, progCube_, progLife_, progPart_, progCell_, progCreature_})
+    for (GLuint p : {progSky_, progSand_, progSurf_, progFront_, progBoat_, progDepth_, progPass_, progCube_, progLife_, progPart_, progCell_, progCreature_,
+                     progSubBlur_, progSubComp_})
         glDeleteProgram(p);
     passT_.destroy();
+    for (ugl::Target& t : subLayer_) t.destroy();
     glDeleteTextures(1, &pudTex_);
     for (Mesh* m : {&sand_, &surf_, &front_}) {
         glDeleteVertexArrays(1, &m->vao);
@@ -689,6 +693,45 @@ void SeaWorld::drawCreatures(const CreatureDraw& d, int first, int last) {
     }
 }
 
+// The submarine, soft in the water: drawn alone at half the resolution, blurred, laid over the world (premultiplied).
+// Leaves the creature program bound, the depth test and its writes on, no blending.
+void SeaWorld::drawSubBlurred(const CreatureDraw& d) {
+    if (d.inst[M_SUB].empty()) return;
+    const int w = std::max(1, ctx.width / 2), h = std::max(1, ctx.height / 2);
+    if (subLayer_[0].w != w || subLayer_[0].h != h) {
+        subLayer_[0].create(w, h, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true);
+        subLayer_[1].create(w, h, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    }
+    subLayer_[0].bind();
+    glClearColor(0.f, 0.f, 0.f, 0.f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    drawCreatures(d, M_SUB, M_SUB);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glActiveTexture(GL_TEXTURE0);
+    glUseProgram(progSubBlur_);
+    set1i(progSubBlur_, "uSrc", 0);
+    for (int pass = 0; pass < 2; pass++) {
+        subLayer_[1 - pass].bind();
+        glBindTexture(GL_TEXTURE_2D, subLayer_[pass].tex);
+        set2f(progSubBlur_, "uDir", pass == 0 ? 0.6f / w : 0.f, pass == 0 ? 0.f : 0.6f / h);
+        ugl::drawFullscreen();
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, ctx.msFbo);
+    glViewport(0, 0, ctx.width, ctx.height);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram(progSubComp_);
+    glBindTexture(GL_TEXTURE_2D, subLayer_[0].tex);
+    set1i(progSubComp_, "uSrc", 0);
+    set1f(progSubComp_, "uTime", ctx.time);
+    ugl::drawFullscreen();
+    glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glUseProgram(progCreature_);
+}
+
 // =====================================================================================================
 // Passes
 // =====================================================================================================
@@ -795,7 +838,9 @@ void SeaWorld::drawWorld() {
         worldUniforms(progCreature_);
         set3f(progCreature_, "uSubLit", d.subLit);
         set1i(progCreature_, "uMode", 0);
-        drawCreatures(d, M_FISH, M_ANGLER);
+        drawCreatures(d, M_FISH, M_FISH);
+        drawCreatures(d, M_ANGLER, M_ANGLER);
+        drawSubBlurred(d);
         glEnable(GL_BLEND);
         glDepthMask(GL_FALSE);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

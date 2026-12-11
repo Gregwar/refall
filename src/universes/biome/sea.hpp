@@ -217,8 +217,11 @@ private:
     struct CreatureDraw { std::vector<float> inst[M_COUNT], quads; vec3 subLit{1.f}; };
     void buildCreatures(std::vector<float>& v);
     void creatureInstances(CreatureDraw& d) const;
+    void drawSubBlurred(const CreatureDraw& d);
     void drawCreatures(const CreatureDraw& d, int first, int last);
     GLuint progCreature_ = 0, creatureVao_ = 0, creatureInstVbo_ = 0;
+    GLuint progSubBlur_ = 0, progSubComp_ = 0;
+    ugl::Target subLayer_[2];   // the submarine on its own (half the resolution), blurred: seen through the water
     int creatureFirst_[M_COUNT] = {}, creatureCount_[M_COUNT] = {};
 };
 

@@ -918,6 +918,32 @@ void main() {
 }
 )";
 
+// The submarine seen through the water: drawn on its own at half the resolution (premultiplied), softened (rgba, a
+// gaussian along uDir), laid back over the world wavering a little as through moving water (it reads as in the
+// water, not pasted in front of it).
+inline const char* SUB_BLUR_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uSrc;
+uniform vec2 uDir;
+void main() {
+    const float W[5] = float[5](0.227, 0.194, 0.122, 0.054, 0.016);
+    vec4 c = texture(uSrc, vUv) * W[0];
+    for (int i = 1; i < 5; i++) c += (texture(uSrc, vUv + uDir * float(i)) + texture(uSrc, vUv - uDir * float(i))) * W[i];
+    frag = c;
+}
+)";
+inline const char* SUB_COMP_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uSrc;
+uniform float uTime;
+void main() {
+    vec2 w = vec2(sin(vUv.y * 70.0 + uTime * 1.9), cos(vUv.x * 55.0 + uTime * 1.5) * 0.6) * 0.0011;
+    frag = texture(uSrc, vUv + w);
+}
+)";
+
 // The lights of the deep, one quad each facing the view: a siphonophore (a chain of lit beads), a point of light, a
 // halo (the glow around a creature's light: a jellyfish, the anglerfish's lure, the submarine's lamp), veiled by the
 // water between it and the eye.
