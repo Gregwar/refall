@@ -1,8 +1,8 @@
 // WHITE ROOM: a seamless white studio, matte blocks and soft shadows.
 //
 // One world: an endless white cyclorama (the floor curving up into the back wall, no corner, no horizon). The well
-// is a pane of frosted glass standing on a low white plinth (the room shows through it, blurred); the blocks are matte cubes (soft plastic, unglazed
-// ceramic) standing just in front of it. A lamp in front of the well throws the stack's shadow onto the wall behind,
+// is a pane of frosted glass standing on a low white plinth (the room shows through it, blurred); the blocks are
+// matte cubes (soft plastic, unglazed ceramic) standing just in front of it. A lamp in front of the well throws the stack's shadow onto the wall behind,
 // enlarged and soft, a shadow play: the tetrominoes themselves, in shade, beside the well (the pane casts nothing and
 // no shadow falls on it: it hides what lies behind it, so the real stack always reads on a calm, even ground).
 // Nothing else but the cleared blocks lying on the floor and the lettering set on the wall like a gallery's. Each
