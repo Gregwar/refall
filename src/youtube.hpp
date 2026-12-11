@@ -6,7 +6,9 @@
 
 // Songs played when none are given (refall and refall-scope).
 inline constexpr const char* DEFAULT_PLAYLIST = "https://www.youtube.com/playlist?list=PLPWC9IDC1n_Q";
-// Free play's other built-in playlist, offered after the game's own (it can't be removed).
+// Free play's built-in playlists, offered first (they can't be removed): the chillout one, its default, then the electro one.
+inline constexpr const char* CHILL_PLAYLIST = "https://www.youtube.com/playlist?list=PLfkTMEJBC-QloNdxNaWDZ4YtJwdknSm2C";
+inline constexpr const char* CHILL_PLAYLIST_TITLE = "Chillout 2026";
 inline constexpr const char* ELECTRO_PLAYLIST = "https://www.youtube.com/playlist?list=PLa1E0oX0lRB9N1s0k6wK3oVI2WYYJu5HQ";
 inline constexpr const char* ELECTRO_PLAYLIST_TITLE = "Electro House 2026";
 

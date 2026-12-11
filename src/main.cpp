@@ -3504,8 +3504,8 @@ static int start(int argc, char** argv) {
     o.menu = o.menuEnabled && o.stage.empty();
     if (!o.universe.empty() && !universes::check(o.universe)) return 1;
     if (!o.toUniverse.empty() && !universes::check(o.toUniverse)) return 1;
-    // No songs given: the default playlist (free play: the electro one, thousands of songs)
-    if (o.paths.empty()) o.paths.push_back(freePlay ? ELECTRO_PLAYLIST : DEFAULT_PLAYLIST);
+    // No songs given: the default playlist (free play: the chillout one)
+    if (o.paths.empty()) o.paths.push_back(freePlay ? CHILL_PLAYLIST : DEFAULT_PLAYLIST);
 #ifdef REFALL_WEB
     (new App(o))->run(); // (kept: the browser calls its frames once this returns)
     return 0;

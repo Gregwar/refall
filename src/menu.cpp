@@ -157,17 +157,19 @@ void Menu::enterVoyage(std::string id) {
 }
 
 std::vector<PlaylistEntry> Menu::plChoices() const {
-    // the two built-in playlists first, both featured (the electro one, free play's default, then the game's own), then the
-    // player's, the most recent first
+    // the built-in playlists first, all featured (the chillout one, free play's default, then the electro one, then the
+    // game's own), then the player's, the most recent first
     std::vector<PlaylistEntry> v;
-    PlaylistEntry featured{DEFAULT_PLAYLIST, GAME_TITLE, 0, 0}, electro{ELECTRO_PLAYLIST, ELECTRO_PLAYLIST_TITLE, 0, 0};
+    PlaylistEntry featured{DEFAULT_PLAYLIST, GAME_TITLE, 0, 0}, chill{CHILL_PLAYLIST, CHILL_PLAYLIST_TITLE, 0, 0},
+        electro{ELECTRO_PLAYLIST, ELECTRO_PLAYLIST_TITLE, 0, 0};
     if (playlists_)
         for (const PlaylistEntry& e : playlists_->list()) {
             if (e.url == DEFAULT_PLAYLIST) featured.count = e.count;
+            else if (e.url == CHILL_PLAYLIST) chill.count = e.count;
             else if (e.url == ELECTRO_PLAYLIST) electro.count = e.count;
             else v.push_back(e);
         }
-    v.insert(v.begin(), {electro, featured});
+    v.insert(v.begin(), {chill, electro, featured});
     return v;
 }
 
@@ -280,7 +282,7 @@ void Menu::resetPlace() {
     row_ = 1;
     petal_ = false;
     freeRow_ = lvlSel_ = 0;
-    plSel_ = 0; // (the electro playlist, free play's default)
+    plSel_ = 0; // (the chillout playlist, free play's default)
     voyageStage_.clear();
     snap();
 }
@@ -526,7 +528,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
             if (dy < 0) freeRow_ = 0;
             if (dy > 0 && freeDiff_ != DIFF_MASTER) freeRow_ = 2; // (MASTER starts at the top level: no choice)
             if (in.pressed(A_UI_DELETE) && plSel_ < (int)choices.size() && choices[plSel_].url != DEFAULT_PLAYLIST &&
-                choices[plSel_].url != ELECTRO_PLAYLIST) {
+                choices[plSel_].url != CHILL_PLAYLIST && choices[plSel_].url != ELECTRO_PLAYLIST) {
                 playlists_->remove(choices[plSel_].url);
                 playlists_->save();
                 plMsg_ = "REMOVED " + asciiFold(choices[plSel_].title);
