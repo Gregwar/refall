@@ -88,7 +88,9 @@ constexpr float STAIN_V = 0.6f;                        // a hit at least this ha
 // the marble's own seed in one float for the shader
 const int CORE_STYLE[7] = {0, 1, 2, 1, 0, 2, 1};
 float mseed(int type, float seed) { return (float)CORE_STYLE[std::clamp(type, 0, 6)] + std::fmod(std::fabs(seed), 1.f) * 0.999f; }
-constexpr float POP = 0.14f;
+// A cleared block breaks: its shell (the cube around the marble) cracks and flies apart in CARVE, the marble cut out of
+// it leaving after RELEASE.
+constexpr float CARVE = 0.55f, RELEASE = 0.28f;
 constexpr float SHUTTER = 0.035f;                      // the motion blur of a rolling marble (s)
 constexpr float WORLD_K = 0.74f;                       // the marbles on the table, dimmer than the board's
 const vec3 SPEC_FX[3] = {{1.15f, 0.22f, 0.12f}, {0.25f, 1.05f, 0.35f}, {0.12f, 0.3f, 1.2f}};   // red, green, blue                          // a tile pops in this long (s, real time)
@@ -426,8 +428,9 @@ void MarblesUniverse::onEvent(const GameEvent& ev, const Game& game) {
             // where the row was: the board is already compacted, so rowOffset(c.y) is the slide of the row that took
             // its place, not this one's
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            pops_.push_back({p.x, p.y, 0.f, 0.f, type});
-            launch(v2(p.x, p.y), type, s.known ? s.seed : hashf((float)c.x, (float)c.y), s.known ? s.rot : 0.f, 0.f, quadClear ? 1.25f : 1.f);
+            const float seed = s.known ? s.seed : hashf((float)c.x, (float)c.y), rot = s.known ? s.rot : 0.f;
+            pops_.push_back({p.x, p.y, 0.f, 0.f, type, seed, rot});
+            launch(v2(p.x, p.y), type, seed, rot, RELEASE, quadClear ? 1.25f : 1.f);
         }
         // the rows above come down
         Slot next[Game::H][Game::W];
@@ -453,8 +456,9 @@ void MarblesUniverse::onEvent(const GameEvent& ev, const Game& game) {
             const int type = std::clamp(c.type, 0, 6);
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const float delay = 0.25f + (c.y - top) * 0.06f + std::fabs(c.x - 4.5f) * 0.012f;
-            pops_.push_back({p.x, p.y, 0.f, delay, type});
-            launch(v2(p.x, p.y), type, s.known ? s.seed : hashf((float)c.x, (float)c.y), s.known ? s.rot : 0.f, delay, 1.f);
+            const float seed = s.known ? s.seed : hashf((float)c.x, (float)c.y), rot = s.known ? s.rot : 0.f;
+            pops_.push_back({p.x, p.y, 0.f, delay, type, seed, rot});
+            launch(v2(p.x, p.y), type, seed, rot, delay + RELEASE, 1.f);
         }
         for (auto& row : slots_)
             for (auto& c : row) c = Slot{};
@@ -955,7 +959,7 @@ void MarblesUniverse::simulate(const Game& game, const MusicState& music, float 
     simulateMarbles(dt);
 
     for (Pop& p : pops_) p.t += dt;
-    pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.t > p.delay + POP; }), pops_.end());
+    pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.t > p.delay + CARVE; }), pops_.end());
     for (auto& row : slots_)
         for (Slot& s : row) {
             s.bounceT += dt;
@@ -1378,14 +1382,14 @@ void MarblesUniverse::drawBoard(const Game& g, float world) {
             put(p.x, p.y, TILE_H, TILE_R, mcol(std::clamp((int)c.type, 0, 6)), 1.f, s.rot, glow, mseed(c.type, s.seed), 1, 0.f, bounceOf(s), s.flare);
             if (dropK_ > 0.01f) putFx(p.x, p.y + bounceOf(s), TILE_R * 2.4f, 0.f, multiGlow(mseed(c.type, s.seed)), 0.32f * dropK_ / 0.9f, 0);
         }
-    // Tiles popping (their marble is gone), or waiting for their turn at game over.
+    // Blocks breaking (the marble cut out of them, then gone), or waiting for their turn at game over.
     for (const Pop& p : pops_) {
         if (p.t < p.delay) {
-            put(p.x, p.y, TILE_H, TILE_R, mcol(p.type), 1.f, 0.f, glow, mseed(p.type, hashf(p.x, p.y)), 1);
+            put(p.x, p.y, TILE_H, TILE_R, mcol(p.type), 1.f, p.rot, glow, mseed(p.type, p.seed), 1);
             continue;
         }
-        const float k = saturate((p.t - p.delay) / POP);
-        put(p.x, p.y, TILE_H * (1.f + 0.16f * k), TILE_R, pal_.piece[p.type], (1.f - k) * (1.f - k), 0.f, 0.f, 0.f, 3);
+        const float k = saturate((p.t - p.delay) / CARVE);
+        put(p.x, p.y, TILE_H, TILE_R, mcol(p.type), 1.f, p.rot, k, mseed(p.type, p.seed), 3);
     }
     // The falling piece.
     if (g.hasPiece() && !g.over()) {

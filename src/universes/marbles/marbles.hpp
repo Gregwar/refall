@@ -67,7 +67,7 @@ private:
     float bounceOf(const Slot& s) const;
 
     // A tile popping (its marble already thrown out): it swells a little and is gone (real time).
-    struct Pop { float x, y, t, delay; int type; };
+    struct Pop { float x, y, t, delay; int type; float seed, rot; };
     std::vector<Pop> pops_;
 
     // ---- The marbles on the table (under the well and the HUD): shot out, rolling, colliding, at rest.
