@@ -568,6 +568,27 @@ void MarblesUniverse::breakShell(vec2 at, const vec3& col, float delay, float vi
         sh.delay = delay + 0.05f;   // (a beat cracked in place)
         shards_.push_back(std::move(sh));
     }
+    // the cube's front over the marble: a disc of glass that tips forward and falls away, uncovering the marble
+    // behind it (the last, over the shell's shards)
+    {
+        Shard sh;
+        sh.col = col;
+        const int N = 20;
+        for (int j = 0; j < N; j++) {
+            const float a0 = TAU * j / N, a1 = TAU * (j + 1) / N;
+            const vec2 p0 = v2(std::cos(a0) * R, std::sin(a0) * R), p1 = v2(std::cos(a1) * R, std::sin(a1) * R);
+            for (float f : {0.f, 0.f, p0.x, p0.y, p1.x, p1.y}) sh.tris.push_back(f);
+            vec2 n = v2(std::cos(0.5f * (a0 + a1)), std::sin(0.5f * (a0 + a1)));
+            for (float f : {p0.x, p0.y, p1.x, p1.y, n.x, n.y, 1.f}) sh.edges.push_back(f);
+        }
+        sh.pivot = at;
+        sh.v = v2(rng_.range(-0.6f, 0.6f), rng_.range(-0.5f, 0.5f) * vigor);
+        sh.axis = normalize(vec3(1.f, rng_.range(-0.25f, 0.25f), 0.f));
+        sh.spin = -rng_.range(5.f, 7.f);   // (its top tipping toward the camera)
+        sh.delay = delay + 0.1f;
+        sh.front = true;
+        shards_.push_back(std::move(sh));
+    }
 }
 
 // The shards as triangles on the board: each turned in 3D about its axis (Rodrigues) and seen straight on, its walls
@@ -604,7 +625,9 @@ void MarblesUniverse::drawShards() {
             put3(a0, c); put3(b1, c); put3(a1, c);
         }
         const vec3 nf = nFront * zs;
-        const vec3 fc = s.col * (0.55f + 0.5f * std::max(0.f, dot(nf, Ld))) + vec3(0.08f) * std::pow(std::max(0.f, dot(nf, Ld)), 8.f);
+        // (at rest, as the block's face: the disc over the marble a little brighter, the uncut marble glowing in it)
+        const vec3 fc = s.col * ((0.35f + 0.47f * std::max(0.f, dot(nf, Ld))) * (s.front ? 1.18f : 1.f)) +
+                        vec3(0.08f) * std::pow(std::max(0.f, dot(nf, Ld)), 8.f);
         for (size_t i = 0; i + 2 <= s.tris.size(); i += 2) put3(vec3(s.tris[i], s.tris[i + 1], SHARD_HALF * zs), fc);
     }
     if (shardVerts_.empty()) return;

@@ -77,6 +77,7 @@ private:
         vec2 pivot, v;
         vec3 axis{0.f, 0.f, 1.f}, col;
         float rot = 0, spin = 0, t = 0, delay = 0;
+        bool front = false;   // the disc over the marble (its face shaded as the block's, the uncut marble in it)
     };
     std::vector<Shard> shards_;
     std::vector<Vert> shardVerts_;
