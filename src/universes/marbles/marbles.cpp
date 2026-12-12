@@ -11,9 +11,9 @@
 // marbles (glass balls refracting, reflecting, tinting and focusing the light: caustics opening behind them, colored
 // shadows, a marble lighting its neighbors), each marble shaded by the light that actually crosses it.
 //
-// A cleared row breaks: each block's shell (the cube around its marble) cracks into eight shards of glass thrown out
-// and tumbling in 3D (their fracture walls bright, fading out as they fall), the marble cut out of it shining a moment
-// in their midst; then it drops onto the table under the well and is shot out
+// A cleared row breaks: each block cracks along random cracks of its own into a few irregular slabs of glass thrown
+// out and tumbling in 3D (their fracture walls bright, fading out as they fall), uncovering the marble cut out of it,
+// shining a moment in their midst; then it drops onto the table under the well and is shot out
 // along its row to its own side, rolling out from under the pane across the table, slowing on the felt,
 // knocking into the marbles already lying there (elastic collisions, billiard chains; a marble at rest sleeps until
 // it is hit). Pushed off the edge of the picture, a marble is gone. Every hit spreads the marbles' colors into the
@@ -92,7 +92,7 @@ constexpr float STAIN_V = 0.6f;                        // a hit at least this ha
 // the marble's own seed in one float for the shader
 const int CORE_STYLE[7] = {0, 1, 2, 1, 0, 2, 1};
 float mseed(int type, float seed) { return (float)CORE_STYLE[std::clamp(type, 0, 6)] + std::fmod(std::fabs(seed), 1.f) * 0.999f; }
-// A cleared block breaks: its shell (the cube around the marble) cracks and flies apart in CARVE, the marble cut out of
+// A cleared block breaks: its pieces fly apart (the block's place drawn for CARVE), the marble cut out of
 // it leaving after RELEASE.
 constexpr float CARVE = 0.55f, RELEASE = 0.28f, SHARD_LIFE = 1.1f, SHARD_HALF = 0.2f; // (a shard's half thickness)
 constexpr float SHUTTER = 0.035f;                      // the motion blur of a rolling marble (s)
@@ -517,76 +517,65 @@ vec3 MarblesUniverse::multiGlow(float seed) const {
 // The shell's shards
 // =====================================================================================================
 
-// A cleared block's shell (the cube around its marble) breaks into eight shards, one per eighth of a turn around the
-// marble: each a slab of glass (its face between the marble's sphere and the cube's outline, its fracture walls the
-// sphere's arc and the two cuts, its outer wall the cube's side), thrown out from the marble and tumbling.
+// A cleared block breaks along random cracks (its own each time, never following the marble inside): its face cut
+// into seven or so irregular pieces (a Voronoi diagram of random points), each a slab of glass (its fracture walls
+// fresh, its outer walls the cube's sides) thrown out from the block and tumbling, uncovering the marble cut out of it.
 void MarblesUniverse::breakShell(vec2 at, const vec3& col, float delay, float vigor) {
-    const float hf = TILE_H * 0.985f, R = TILE_R;
-    for (int i = 0; i < 8; i++) {
-        const int N = 4;
-        vec2 in[N + 1], out[N + 1];
+    const float hf = TILE_H * 0.985f;
+    const int n = rng_.irange(6, 8);
+    std::vector<vec2> sites;
+    for (int i = 0; i < n; i++) sites.push_back(v2(rng_.range(-hf, hf) * 0.85f, rng_.range(-hf, hf) * 0.85f));
+    struct PV { vec2 p; bool crack; };   // a vertex; crack: the edge from it to the next is a fracture
+    for (int i = 0; i < n; i++) {
+        std::vector<PV> poly = {{v2(-hf, -hf), false}, {v2(hf, -hf), false}, {v2(hf, hf), false}, {v2(-hf, hf), false}};
+        for (int j = 0; j < n && poly.size() >= 3; j++) {
+            if (j == i) continue;
+            // keep the side of the bisector nearer site i
+            const vec2 m = v2(0.5f * (sites[i].x + sites[j].x), 0.5f * (sites[i].y + sites[j].y));
+            const vec2 d = v2(sites[j].x - sites[i].x, sites[j].y - sites[i].y);
+            auto side = [&](vec2 p) { return (p.x - m.x) * d.x + (p.y - m.y) * d.y; };   // > 0: beyond, cut away
+            std::vector<PV> out;
+            for (size_t k = 0; k < poly.size(); k++) {
+                const PV& A = poly[k];
+                const PV& B = poly[(k + 1) % poly.size()];
+                const float sa = side(A.p), sb = side(B.p);
+                if (sa <= 0.f) out.push_back(A);
+                if ((sa <= 0.f) != (sb <= 0.f)) {
+                    const float t = sa / (sa - sb);
+                    const vec2 x = v2(A.p.x + (B.p.x - A.p.x) * t, A.p.y + (B.p.y - A.p.y) * t);
+                    // entering the kept side: the edge from x runs along B's edge; leaving: along the cut
+                    if (sa <= 0.f) out.push_back({x, true});
+                    else out.push_back({x, A.crack});
+                }
+            }
+            poly = out;
+        }
+        if (poly.size() < 3) continue;
         vec2 cen = v2(0.f, 0.f);
-        for (int j = 0; j <= N; j++) {
-            const float a = (i + (float)j / N) * (PI / 4.f);
-            const float c = std::cos(a), s = std::sin(a);
-            in[j] = v2(c * R, s * R);
-            const float t = hf / std::max(std::fabs(c), std::fabs(s));
-            out[j] = v2(c * t, s * t);
-            cen = v2(cen.x + in[j].x + out[j].x, cen.y + in[j].y + out[j].y);
-        }
-        cen = v2(cen.x / (2.f * (N + 1)), cen.y / (2.f * (N + 1)));
+        for (const PV& v : poly) cen = v2(cen.x + v.p.x, cen.y + v.p.y);
+        cen = v2(cen.x / poly.size(), cen.y / poly.size());
         Shard sh;
         sh.col = col;
-        auto L = [&](vec2 p) { return v2(p.x - cen.x, p.y - cen.y); };
-        auto tri = [&](vec2 a, vec2 b, vec2 c) {
-            for (vec2 p : {L(a), L(b), L(c)}) { sh.tris.push_back(p.x); sh.tris.push_back(p.y); }
-        };
-        auto edge = [&](vec2 a, vec2 b, float fracture) {
-            const vec2 la = L(a), lb = L(b);
-            vec2 n = v2(lb.y - la.y, -(lb.x - la.x));
-            const float nl = std::max(1e-5f, std::sqrt(n.x * n.x + n.y * n.y));
-            n = v2(n.x / nl, n.y / nl);
-            if ((la.x + lb.x) * n.x + (la.y + lb.y) * n.y < 0.f) n = v2(-n.x, -n.y);   // (away from the shard's middle)
-            for (float f : {la.x, la.y, lb.x, lb.y, n.x, n.y, fracture}) sh.edges.push_back(f);
-        };
-        for (int j = 0; j < N; j++) {
-            tri(in[j], out[j], out[j + 1]);
-            tri(in[j], out[j + 1], in[j + 1]);
-            edge(in[j], in[j + 1], 1.f);    // the sphere's arc
-            edge(out[j], out[j + 1], 0.f);  // the cube's side
+        for (size_t k = 0; k < poly.size(); k++) {
+            const vec2 a = v2(poly[k].p.x - cen.x, poly[k].p.y - cen.y);
+            const vec2 b = v2(poly[(k + 1) % poly.size()].p.x - cen.x, poly[(k + 1) % poly.size()].p.y - cen.y);
+            for (float f : {0.f, 0.f, a.x, a.y, b.x, b.y}) sh.tris.push_back(f);
+            vec2 nr = v2(b.y - a.y, -(b.x - a.x));
+            const float nl = std::max(1e-5f, std::sqrt(nr.x * nr.x + nr.y * nr.y));
+            nr = v2(nr.x / nl, nr.y / nl);
+            if ((a.x + b.x) * nr.x + (a.y + b.y) * nr.y < 0.f) nr = v2(-nr.x, -nr.y);
+            for (float f : {a.x, a.y, b.x, b.y, nr.x, nr.y, poly[k].crack ? 1.f : 0.f}) sh.edges.push_back(f);
         }
-        edge(in[0], out[0], 1.f);
-        edge(in[N], out[N], 1.f);
         sh.pivot = v2(at.x + cen.x, at.y + cen.y);
-        // thrown out from the marble (and a little up), then falling; tumbling about an axis mostly in the plane
-        const float mid = (i + 0.5f) * (PI / 4.f) + rng_.range(-0.25f, 0.25f);
-        const float sp = rng_.range(2.5f, 4.5f) * vigor;
-        sh.v = v2(std::cos(mid) * sp, std::sin(mid) * sp + rng_.range(1.f, 3.f));
+        // thrown out from the block's middle (and a little up), then falling; tumbling, mostly tipping out of the face
+        const float cl = std::sqrt(cen.x * cen.x + cen.y * cen.y);
+        const float ang = cl > 0.02f ? std::atan2(cen.y, cen.x) + rng_.range(-0.3f, 0.3f) : rng_.range(0.f, TAU);
+        const float sp = rng_.range(2.f, 4.f) * vigor;
+        sh.v = v2(std::cos(ang) * sp, std::sin(ang) * sp + rng_.range(0.5f, 2.5f));
         const float aa = rng_.range(0.f, TAU);
-        sh.axis = normalize(vec3(std::cos(aa), std::sin(aa), rng_.range(-0.5f, 0.5f)));
-        sh.spin = (rng_.chance(0.5f) ? 1.f : -1.f) * rng_.range(5.f, 10.f);
-        sh.delay = delay + 0.05f;   // (a beat cracked in place)
-        shards_.push_back(std::move(sh));
-    }
-    // the cube's front over the marble: a disc of glass that tips forward and falls away, uncovering the marble
-    // behind it (the last, over the shell's shards)
-    {
-        Shard sh;
-        sh.col = col;
-        const int N = 20;
-        for (int j = 0; j < N; j++) {
-            const float a0 = TAU * j / N, a1 = TAU * (j + 1) / N;
-            const vec2 p0 = v2(std::cos(a0) * R, std::sin(a0) * R), p1 = v2(std::cos(a1) * R, std::sin(a1) * R);
-            for (float f : {0.f, 0.f, p0.x, p0.y, p1.x, p1.y}) sh.tris.push_back(f);
-            vec2 n = v2(std::cos(0.5f * (a0 + a1)), std::sin(0.5f * (a0 + a1)));
-            for (float f : {p0.x, p0.y, p1.x, p1.y, n.x, n.y, 1.f}) sh.edges.push_back(f);
-        }
-        sh.pivot = at;
-        sh.v = v2(rng_.range(-0.6f, 0.6f), rng_.range(-0.5f, 0.5f) * vigor);
-        sh.axis = normalize(vec3(1.f, rng_.range(-0.25f, 0.25f), 0.f));
-        sh.spin = -rng_.range(5.f, 7.f);   // (its top tipping toward the camera)
-        sh.delay = delay + 0.1f;
-        sh.front = true;
+        sh.axis = normalize(vec3(std::cos(aa), std::sin(aa), rng_.range(-0.4f, 0.4f)));
+        sh.spin = (rng_.chance(0.5f) ? 1.f : -1.f) * rng_.range(4.f, 9.f);
+        sh.delay = delay + rng_.range(0.03f, 0.1f);   // (not all at once)
         shards_.push_back(std::move(sh));
     }
 }
@@ -625,8 +614,8 @@ void MarblesUniverse::drawShards() {
             put3(a0, c); put3(b1, c); put3(a1, c);
         }
         const vec3 nf = nFront * zs;
-        // (at rest, as the block's face: the disc over the marble a little brighter, the uncut marble glowing in it)
-        const vec3 fc = s.col * ((0.35f + 0.47f * std::max(0.f, dot(nf, Ld))) * (s.front ? 1.18f : 1.f)) +
+        // (at rest, as the block's face)
+        const vec3 fc = s.col * (0.35f + 0.47f * std::max(0.f, dot(nf, Ld))) +
                         vec3(0.08f) * std::pow(std::max(0.f, dot(nf, Ld)), 8.f);
         for (size_t i = 0; i + 2 <= s.tris.size(); i += 2) put3(vec3(s.tris[i], s.tris[i + 1], SHARD_HALF * zs), fc);
     }
