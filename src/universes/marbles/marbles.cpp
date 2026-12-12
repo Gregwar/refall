@@ -492,6 +492,15 @@ void MarblesUniverse::syncSlots(const Game& g) {
 
 float MarblesUniverse::bounceOf(const Slot& s) const { return jolt(s.bounce, s.bounceT); }
 
+// The drop's glow around a many-colored marble: its colors in turn on the beats (as inside it: the shader's multiCol)
+vec3 MarblesUniverse::multiGlow(float seed) const {
+    const double st = std::floor(beatNow_) + std::floor((seed - std::floor(seed)) * 7.f);
+    const float g = smoothstepf(0.f, 0.3f, (float)(beatNow_ - std::floor(beatNow_)));
+    const int a = (int)std::fmod(st, 7.0), b = (a + 1) % 7, c = (a + 2) % 7;
+    // (the three colors it shows, the glow a blend of them)
+    return (lerp(pal_.piece[a], pal_.piece[b], g) + lerp(pal_.piece[b], pal_.piece[c], g) + lerp(pal_.piece[c], pal_.piece[(c + 1) % 7], g)) * (1.f / 3.f);
+}
+
 // =====================================================================================================
 // The marbles on the table
 // =====================================================================================================
@@ -1300,6 +1309,7 @@ void MarblesUniverse::drawWorld(float world) {
         const vec3 c = mcol(m.type);
         const float lit = m.light + m.twinkle * 0.8f + (slow_ > 0.01f ? 0.25f * slow_ : 0.f);
         if (lit >= 0.03f) putFx(m.p.x, m.p.y, m.r * 1.9f, 0.f, c, 0.2f * lit * pal_.halo * hud, 0);
+        if (dropK_ > 0.01f) putFx(m.p.x, m.p.y, m.r * 2.4f, 0.f, multiGlow(mseed(m.type, m.seed)), 0.32f * dropK_ / 0.9f * hud, 0);
         if (drive_ > 0.02f) {
             const float through = std::min(1.f, 3.f * lum3(m.lit) + 0.8f * m.light);
             const float k = drive_ * through * hud;
@@ -1365,6 +1375,7 @@ void MarblesUniverse::drawBoard(const Game& g, float world) {
             const Slot& s = slots_[y][x];
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             put(p.x, p.y, TILE_H, TILE_R, mcol(std::clamp((int)c.type, 0, 6)), 1.f, s.rot, glow, mseed(c.type, s.seed), 1, 0.f, bounceOf(s), s.flare);
+            if (dropK_ > 0.01f) putFx(p.x, p.y + bounceOf(s), TILE_R * 2.4f, 0.f, multiGlow(mseed(c.type, s.seed)), 0.32f * dropK_ / 0.9f, 0);
         }
     // Tiles popping (their marble is gone), or waiting for their turn at game over.
     for (const Pop& p : pops_) {
@@ -1386,6 +1397,7 @@ void MarblesUniverse::drawBoard(const Game& g, float world) {
             if (cells[i][1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
             put(w.x, w.y, TILE_H, TILE_R, mcol(type), 1.f, hashf((float)nextId_, i + 10.f) * TAU, glow, mseed(type, hashf((float)nextId_, (float)i)), 1);
+            if (dropK_ > 0.01f) putFx(w.x, w.y, TILE_R * 2.4f, 0.f, multiGlow(mseed(type, hashf((float)nextId_, (float)i))), 0.32f * dropK_ / 0.9f, 0);
         }
     }
     (void)world;

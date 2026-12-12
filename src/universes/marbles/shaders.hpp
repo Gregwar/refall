@@ -314,6 +314,8 @@ vec3 glassMarble(vec2 q, vec2 center, float R, vec3 col, float rot, float seed, 
     m += (c0 * 0.9 + 0.05) * exp(-dot(gq, gq) * 3.0) * 0.42 * uGloss * (0.6 + 0.4 * z);
     // a thin dark line at the very edge: the ball's silhouette
     m *= 1.0 - 0.45 * smoothstep(0.86, 1.0, rl) * uGloss;
+    // the drop: lit from within, its colors glowing (the core brightest)
+    m += c0 * uMulti * (0.22 + 0.3 * z + 0.9 * core);
 
     // tiny bubbles trapped in the glass
     for (int k = 0; k < 3; k++) {

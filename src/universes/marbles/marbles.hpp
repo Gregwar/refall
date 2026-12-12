@@ -196,6 +196,7 @@ private:
     float dropK_ = 0.f;
     vec3 mcol(int t) const { return pal_.piece[t]; }   // (the drop's many colors: the shader, uMulti)
     double beatNow_ = 0.0;
+    vec3 multiGlow(float seed) const;
     float vivid_ = 0.f;   // 0 the soft colors of the song .. 1 the drop's rich, glowing ones
 
     // ---- Scene level: continuous 0 calm .. 2 peak.
