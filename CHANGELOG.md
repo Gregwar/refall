@@ -3,6 +3,21 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.22
+
+### Game
+
+- Free play: the Chillout 2026 playlist is the default (the menu's first card, and `--free`'s when no songs are given); Electro House 2026 is the next card, then the game's own, all three featured
+- Web version: no more note under the loading screen; the game can be framed by another isolated page, and `tools/itch.sh` makes an itch.io zip whose page frames the self-hosted site
+
+### Universes
+
+- MARBLES: blocks of colored glass, each holding a marble still uncut inside; a cleared block's shell cracks along random cracks of its own and its slabs tumble away in 3D, freeing the marble; the cubes more transparent, the marbles flatter out of the drop and glossy in it, jolting in their tiles only on a hard drop
+- GLACIER: the pieces in frosted stained glass (one block of deep-coloured ice per piece, a dark lead line around it); a cleared row sublimates into frost powder and mist instead of melting, and faster; no more snowy mound under the well
+- BIOME: in the sea each piece is one block of glass holding one water, clearer toward the top; the submarine, the fish, the anglerfish and the jellyfish soft and wavering in the water
+- WHITE ROOM: the well's pane translucent frosted glass, the room and the shadow play showing through it
+- Fixes: GLACIER's top of a tall screen (a phone held upright) no longer black; BIOME's hold and next panes follow the HUD on a narrow screen; WHITE ROOM's light rim along the blocks' tops behind the pane gone; MARBLES's blocks no longer lay their sides over a neighbour's face
+
 ## 1.0.21
 
 ### Game
