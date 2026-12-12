@@ -581,11 +581,14 @@ R"(            float seam = smoothstep(0.0, 0.04 + px / w, min(pl.x, 1.0 - pl.x)
     if (uBoard < 0.5) c = applyFog(c, vP);
     if (uBoard < 0.5 && uGradeK > 0.001) {
         // the drop: the room recolored in two inks (its shadows in a deep one, its lights in a pale one), a pair
-        // a bar; its lightness kept
+        // a bar; its lightness kept. The books keep their own colors, a little more saturated
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        float t = smoothstep(0.04, 0.95, max(l, 0.0));
-        vec3 g = mix(uGradeA, uGradeB, t);
-        c = mix(c, g, uGradeK);
+        if (mat == 3) c = max(mix(vec3(l), c, 1.0 + 0.3 * uGradeK), 0.0);
+        else {
+            float t = smoothstep(0.04, 0.95, max(l, 0.0));
+            vec3 g = mix(uGradeA, uGradeB, t);
+            c = mix(c, g, uGradeK);
+        }
     }
     if (uPremul > 0.5) frag = vec4(c * outA, outA);
     else frag = vec4(c, uStackA);
