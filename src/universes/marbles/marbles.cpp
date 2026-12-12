@@ -1380,6 +1380,11 @@ void MarblesUniverse::flush() {
     glBindVertexArray(marbleVao_);
     glBindBuffer(GL_ARRAY_BUFFER, marbleVbo_);
     glBufferData(GL_ARRAY_BUFFER, inst_.size() * sizeof(MarbleInst), inst_.data(), GL_STREAM_DRAW);
+    // the blocks' sides first (all of them), then everything else: a block's side, in perspective, lies behind every
+    // front face, its neighbours' included
+    set1i(progMarble_, "uSides", 1);
+    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)inst_.size());
+    set1i(progMarble_, "uSides", 0);
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)inst_.size());
     inst_.clear();
 }

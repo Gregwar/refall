@@ -193,7 +193,8 @@ uniform vec4 uPanel;           // the well's pane: rgb, opacity (what a marble i
 uniform vec4 uView;            // board center x, y, half width, half height (to sample the background)
 uniform sampler2D uBg;         // the sky and the land, as drawn this frame
 uniform vec3 uPieces[7];       // the seven marbles' colors (the drop's many-colored marbles)
-uniform float uMulti, uBeat;   // how far the marbles are many-colored (the drop), the music's beat
+uniform float uMulti, uBeat;
+uniform int uSides;            // 1: only the blocks' sides (drawn first, behind every front face); 0: all but them   // how far the marbles are many-colored (the drop), the music's beat
 // The drop: a marble in three colors (three sectors around its middle, turning with it), each sector taking the next
 // color on every beat (gliding over in a fraction of it), so the colors run around inside it in turn.
 vec3 multiCol(vec2 v, float sd) {
@@ -334,6 +335,7 @@ vec3 glassMarble(vec2 q, vec2 center, float R, vec3 col, float rot, float seed, 
 }
 void main() {
     int kind = int(v2.w + 0.5);
+    if (uSides == 1 && kind != 1) discard;
     vec3 col = v1.rgb;
     float alpha = v1.a;
     vec2 p = vP;
@@ -453,7 +455,9 @@ R"(    float dJoin = 1e3;
             bool hit = false;
             if (kind == 1) { hq = p - v3.xy; hit = true; }   // (the block jolts on a hard drop)
             vec4 sh = vec4(0.0);
-            if (hit && max(abs(hq.x), abs(hq.y)) <= hf) {
+            bool front = hit && max(abs(hq.x), abs(hq.y)) <= hf;
+            if (uSides == 1 && (kind != 1 || front)) discard;
+            if (front) {
                 // the block: colored glass lit from up left, a bright bevel on the lit edges, the uncut marble glowing
                 // faintly inside it
                 float e = hf - max(abs(hq.x), abs(hq.y));
@@ -468,7 +472,7 @@ R"(    float dJoin = 1e3;
                 bc += cb * uMulti * 0.25;
                 float sa = smoothstep(px, -px, -e) * 0.97;
                 sh = vec4(mix(bc, uBridgeInk, bb), sa);
-            } else if (kind == 1 && hull > 0.5) {
+            } else if (kind == 1 && hull > 0.5 && uSides == 1) {
                 // the block's sides, in perspective
                 sh = vec4(mix(cb * 0.3, uBridgeInk, bb), 0.95);
             }
