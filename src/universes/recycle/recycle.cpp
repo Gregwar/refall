@@ -545,6 +545,12 @@ vec3 RecycleUniverse::targetPos(const Flight& fl, const Game& g) const {
         }
         return fl.last;
     }
+    if (fl.target == T_SPAWN) {
+        int c[4][2];
+        g.pieceCells(Piece{fl.b, 0, fl.b == O ? 4 : 3, 1}, c);
+        const vec3 w = layout::cellPos((float)c[fl.a & 3][0], (float)c[fl.a & 3][1]);
+        return {w.x, w.y, HOVER};
+    }
     if (fl.target == T_CELL) {
         const vec3 w = layout::cellPos((float)fl.a, fl.b - g.rowOffset(fl.b));
         return {w.x, w.y, 0.f};
@@ -584,6 +590,21 @@ void RecycleUniverse::assemblePiece(const Game& g, bool instant) {
         }
         return;
     }
+    // the cubes already sent to the top for it (preassemble) carry on to it
+    bool pre = false;
+    for (Flight& fl : flights_)
+        if (fl.target == T_SPAWN && fl.a >= 0) {
+            if (fl.b == pieceType_) { fl.target = T_PIECE; pre = true; }
+        }
+    if (pre) return;
+    sendSpawnHome();
+    // the cubes land within about two rows of the piece's fall (0.45 s at a calm pace, down to 0.09 s); in a hyperdrop
+    // (no fall to measure) in 0.2 s, to the piece already on the stack, its place drawn dotted until they are there
+    const float pace = g.twentyG() ? 0.4f : std::clamp(2.f / (std::max(fallRate_, 0.1f) * 0.45f), 0.2f, 1.f);
+    launchCubes(g, g.piece(), T_PIECE, pace);
+}
+
+void RecycleUniverse::launchCubes(const Game& g, const Piece& piece, Target target, float pace) {
     // from the fuller side (both sides take turns when they are even)
     int nl = 0, nr = 0;
     for (const Pile& p : piles_)
@@ -592,13 +613,10 @@ void RecycleUniverse::assemblePiece(const Game& g, bool instant) {
     alt ^= 1;
     const int side = std::abs(nl - nr) > 6 ? (nl > nr ? -1 : 1) : (alt ? -1 : 1);
     int c[4][2];
-    g.pieceCells(g.piece(), c);
+    g.pieceCells(piece, c);
     // the cell nearest the heaps gets the first cube
     int order[4] = {0, 1, 2, 3};
     std::sort(order, order + 4, [&](int a, int b) { return c[a][0] * side > c[b][0] * side; });
-    // the cubes land within about two rows of the piece's fall (0.45 s at a calm pace, down to 0.09 s); in a hyperdrop
-    // (no fall to measure) in 0.12 s, the piece then shown whole at the top for a moment (spawnPause)
-    const float pace = g.twentyG() ? 0.27f : std::clamp(2.f / (std::max(fallRate_, 0.1f) * 0.45f), 0.2f, 1.f);
     for (int j = 0; j < 4; j++) {
         const int k = order[j];
         Flight fl;
@@ -608,18 +626,41 @@ void RecycleUniverse::assemblePiece(const Game& g, bool instant) {
             fl.from = vec3(side * 16.f, 0.f, 6.f); // (never: the world holds more cubes than the well)
         fl.rotFrom = rot;
         fl.spin = (rng_.chance(0.5f) ? 1.f : -1.f) * PI * 0.5f;
-        fl.target = T_PIECE;
+        fl.target = target;
         fl.a = k;
+        fl.b = piece.type;
         fl.delay = 0.03f * j * pace;
         fl.dur = (0.36f + 0.02f * j) * pace;
         fl.arc = 1.3f * (0.5f + 0.5f * pace);
-        fl.type = pieceType_;
+        fl.type = piece.type;
         fl.fromType = tint;
         fl.fromTint = 1.f;
         fl.realTime = true;
         fl.last = fl.from;
         flights_.push_back(fl);
     }
+}
+
+// The next piece: its cubes leave the heaps as a piece locks, to its place at the top, so it appears whole (a line's
+// clear leaves them half a second).
+void RecycleUniverse::preassemble(const Game& g, float window) {
+    sendSpawnHome();
+    const int type = g.next(0);
+    if (type < 0 || g.over()) return;
+    const float fit = std::clamp(0.85f * window / 0.51f, 0.2f, 1.f); // (the flights take 0.51 s at pace 1)
+    const float pace = g.twentyG() ? fit : std::min(fit, std::clamp(2.f / (std::max(fallRate_, 0.1f) * 0.45f), 0.2f, 1.f));
+    launchCubes(g, Piece{type, 0, type == O ? 4 : 3, 1}, T_SPAWN, pace);
+}
+
+void RecycleUniverse::sendSpawnHome() {
+    for (Flight& fl : flights_)
+        if (fl.target == T_SPAWN && fl.a >= 0) {
+            int pi, si;
+            const int side = fl.last.x < 0 ? -1 : 1;
+            if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
+                fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f; fl.dur = 0.5f;
+            } else fl.a = -1;
+        }
 }
 
 // The stack as the game has it vs as we know it (a board filled behind our back, a universe entering mid-game):
@@ -690,7 +731,7 @@ void RecycleUniverse::reconcile(const Game& g) {
                             const int side = fl.last.x < 0 ? -1 : 1;
                             if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
                                 fl.target = T_PILE; fl.a = pi; fl.b = si;
-                                fl.from = fl.last; fl.t = 0.f; fl.delay = 0.f;
+                                fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                             }
                         }
                     incoming_[y][x] = false;
@@ -698,6 +739,13 @@ void RecycleUniverse::reconcile(const Game& g) {
             }
         }
     if (g.hasPiece() && !g.over() && !pieceIn_) assemblePiece(g, false);
+    // no piece in play (one just locked, a line clearing, the level starting): the next one's cubes leave for the top
+    if (!g.hasPiece() && !g.over() && !pieceIn_) {
+        bool sent = false;
+        for (const Flight& fl : flights_) sent = sent || (fl.target == T_SPAWN && fl.a >= 0);
+        if (!sent) preassemble(g, g.spawnIn());
+    }
+    if (g.over()) sendSpawnHome();
     if ((!g.hasPiece() || g.over()) && pieceIn_) {
         // the piece went away without locking (game over): its cubes go back
         for (Flight& fl : flights_)
@@ -705,7 +753,7 @@ void RecycleUniverse::reconcile(const Game& g) {
                 int pi, si;
                 const int side = fl.last.x < 0 ? -1 : 1;
                 if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
-                    fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.t = 0.f; fl.delay = 0.f;
+                    fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                 } else fl.a = -1;
             }
         if (lastPieceOk_)
@@ -806,7 +854,7 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
                     int pi, si;
                     const int side = fl.last.x < 0 ? -1 : 1;
                     if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
-                        fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.t = 0.f; fl.delay = 0.f;
+                        fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                         fl.dur = 0.5f;
                     } else fl.a = -1;
                 }
@@ -828,7 +876,7 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
                     else {
                         int pi, si;
                         if (reserveSlot(fl.last.x < 0 ? -1 : 1, fl.last, pi, si)) {
-                            fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.t = 0.f; fl.delay = 0.f;
+                            fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                         } else fl.a = -1;
                     }
                 }
@@ -852,7 +900,7 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
                         int pi, si;
                         const int side = c.x < 5 ? -1 : 1;
                         if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
-                            fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.t = 0.f; fl.delay = 0.f;
+                            fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                             fl.dur = 0.6f;
                         } else fl.a = -1;
                     }
@@ -899,7 +947,7 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
             if (fl.target == T_CELL) {
                 int pi, si;
                 if (reserveSlot(fl.last.x < 0 ? -1 : 1, fl.last, pi, si)) {
-                    fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.t = 0.f; fl.delay = 0.f;
+                    fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                 } else fl.a = -1;
             }
         std::memset(mirror_, 0, sizeof(mirror_));
@@ -1065,6 +1113,19 @@ void RecycleUniverse::buildScene(const Game& g, bool bare) {
             if (cells[k][1] < Game::HIDDEN - 1) continue;
             addCube(vec3(w.x, w.y, HOVER), 0.f, pieceCol(p.type), 1.f, 0.f, (float)(k * 29 % 97), true);
         }
+        // its cubes still coming (a fast fall, a hyperdrop): the piece's place drawn dotted, where they are going
+        if (pending_ > 0.003f) {
+            auto inPiece = [&](int x, int y) {
+                for (auto& c : cells)
+                    if (c[0] == x && c[1] == y) return true;
+                return false;
+            };
+            for (auto& c : cells) {
+                if (c[1] < Game::HIDDEN - 1) continue;
+                const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
+                flat(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), pieceCol(p.type), 0.9f * pending_, 4);
+            }
+        }
         lastPieceOk_ = true;
         lastPieceType_ = p.type;
     }
@@ -1073,7 +1134,7 @@ void RecycleUniverse::buildScene(const Game& g, bool bare) {
         if (fl.a < 0 || (bare && fl.target != T_PILE)) continue;
         const vec3 to = targetPos(fl, g);
         const float u = saturate((fl.t - fl.delay) / fl.dur);
-        const float e = ease(u);
+        const float e = fl.coast ? easeOut(u) : ease(u);
         vec3 q = lerp(fl.from, to, e);
         q.z += fl.arc * 4.f * u * (1.f - u);
         fl.last = q;
@@ -1230,6 +1291,12 @@ void RecycleUniverse::render(const Frame& f, GLuint fbo) {
     // the fall speed, from the piece's own motion in its first half second (the time the cubes take to come;
     // hard drops and new pieces left out)
     fallAge_ += rdt;
+    {
+        bool missing = false;
+        if (pieceIn_ && game.hasPiece())
+            for (bool a : pieceArrived_) missing = missing || !a;
+        pending_ = missing ? 1.f : std::max(0.f, pending_ - rdt / 0.12f);
+    }
     // (a break's blank board neither moves the piece nor brings the cubes: the stack stays as it is)
     if (!f.bare && game.hasPiece() && rdt > 0.f) {
         const float y = game.pieceVisualY(), dy = std::abs(y - fallY_);
@@ -1305,6 +1372,7 @@ void RecycleUniverse::render(const Frame& f, GLuint fbo) {
     // landed
     for (Flight& fl : flights_) {
         if (fl.t < fl.delay + fl.dur || fl.a < 0) continue;
+        if (fl.target == T_SPAWN) { fl.t = fl.delay + fl.dur; continue; } // (waiting at the top for its piece)
         if (fl.target == T_PIECE) {
             if (fl.a >= 0 && fl.a < 4) pieceArrived_[fl.a] = true;
         } else if (fl.target == T_CELL) {

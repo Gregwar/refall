@@ -52,10 +52,6 @@ public:
     // The fall as gravity runs it this frame, for the drawn piece: how far toward its next row the piece has got (0..1)
     // and the rows per second it falls at (0: no steady fall, the drawn piece slides after each step).
     void setFallGlide(float frac, float rowsPerSec) { fallFrac_ = frac; fallSpeed_ = rowsPerSec; }
-    float fallSpeed() const { return fallSpeed_; }
-    // A wait after each new piece appears before gravity moves it (seconds; the universe's, see Universe::spawnPause)
-    void setSpawnPause(float s) { spawnPause_ = s; }
-    bool spawnWaiting() const { return active_ && gravityWait_ > 0.f; }
     bool rotate(int dir); // +1 CW, -1 CCW
     bool softDrop();      // one row
     // The bonus: a piece resting on the stack set down (by a fresh press of down, as a hard drop would); false if
@@ -97,6 +93,7 @@ public:
         return a.piece && b.piece ? a.piece == b.piece : true;
     }
     bool hasPiece() const { return active_; }
+    float spawnIn() const { return active_ ? 0.f : std::max(0.f, spawnDelay_); } // seconds until the next piece appears
     bool grounded() const { return active_ && grounded_; } // the piece rests on the stack (as of the last update)
     const Piece& piece() const { return cur_; }
     void pieceCells(const Piece& p, int out[4][2]) const;
@@ -232,7 +229,6 @@ private:
     bool over_ = false;
     float visX_ = 0, visY_ = 0;
     float fallFrac_ = 0, fallSpeed_ = 0;
-    float spawnPause_ = 0, gravityWait_ = 0; // (see setSpawnPause)
     float seenY_ = 0; // the row the lock delay waits for (see update)
     int score_ = 0, lines_ = 0, best_ = 0, combo_ = -1;
     int bonusLines_ = 0; // gauge steps charged

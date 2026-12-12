@@ -18,10 +18,6 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void levelUp() override;
-    // a fast fall (and a hyperdrop) waits a moment for the new piece's cubes to come together at the top
-    float spawnPause(float rowsPerSec, bool twentyG) const override {
-        return 0.17f * (twentyG ? 1.f : smoothstepf(12.f, 30.f, rowsPerSec));
-    }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     vec2 project(const vec3& p) const override;
@@ -75,17 +71,18 @@ private:
     vec3 slotPos(const Pile& p, int i) const;
 
     // ---- Cubes in the air: from the heaps to the piece or the stack, from a cleared row back to the heaps.
-    enum Target { T_PIECE, T_CELL, T_PILE };
+    enum Target { T_PIECE, T_CELL, T_PILE, T_SPAWN }; // T_SPAWN: the next piece's place at the top, before it appears
     struct Flight {
         vec3 from{};
         float rotFrom = 0.f, spin = 0.f;
         Target target = T_PILE;
-        int a = 0, b = 0;      // T_PIECE: the piece's cell index; T_CELL: x, y; T_PILE: pile, slot
+        int a = 0, b = 0;      // T_PIECE: the piece's cell index; T_CELL: x, y; T_PILE: pile, slot; T_SPAWN: cell, type
         float t = 0.f, dur = 0.4f, delay = 0.f, arc = 1.f;
         int type = -1;         // the color it flies with (piece type), -1 neutral
         int fromType = -1;     // its color at the start
         float fromTint = 0.f;
         bool realTime = true;
+        bool coast = false;    // sent elsewhere mid-flight: it carries on at speed (no easing in from rest)
         vec3 last{};
     };
     std::vector<Flight> flights_;
@@ -94,6 +91,7 @@ private:
     bool pieceIn_ = false;         // we have assembled the current piece
     int pieceType_ = -1;
     bool pieceArrived_[4] = {};
+    float pending_ = 0.f;          // the dotted outline of a piece whose cubes are still coming (0 .. 1)
     vec3 lastPiece_[4];            // where the piece's cubes were drawn last frame
     bool lastPieceOk_ = false;
     int lastPieceType_ = -1;
@@ -103,6 +101,11 @@ private:
     float fallY_ = 0.f, fallAge_ = 9.f; // fallAge_: seconds since the piece spawned
     bool fallOk_ = false;
     void assemblePiece(const Game& g, bool instant);
+    // the four cubes of a piece flying from a heap to it (T_PIECE: the current piece; T_SPAWN: the next one's place)
+    void launchCubes(const Game& g, const Piece& p, Target target, float pace);
+    // the next piece's cubes, sent to its place at the top as a piece locks (they get there in `window` seconds)
+    void preassemble(const Game& g, float window);
+    void sendSpawnHome(); // the next piece's cubes back to the heaps (it did not come)
     void sendHome(const vec3& from, int type, float delay, float dur, float arc, bool realTime);
     void reconcile(const Game& g);
     vec3 targetPos(const Flight& fl, const Game& g) const;

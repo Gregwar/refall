@@ -197,7 +197,7 @@ void main() {
         frag = vec4(0.0, 0.0, 0.0, a);
         return;
     }
-    if ((kind == 2 || kind == 3) && max(abs(vLocal.x - 0.0005), abs(vLocal.y - 0.0005)) > 0.5005) discard; // each cell draws its own part
+    if ((kind == 2 || kind == 3 || kind == 4) && max(abs(vLocal.x - 0.0005), abs(vLocal.y - 0.0005)) > 0.5005) discard; // each cell draws its own part
     if (kind == 2) {
         // a preview: the piece's silhouette printed flat on the table
         float sd = shapeSdf(vLocal, int(vC.w + 0.5));
@@ -205,11 +205,12 @@ void main() {
         frag = vec4(base * a, a);
         return;
     }
-    if (kind == 3) {
-        // the ghost: the silhouette's outline, a fine line on the tray
+    if (kind == 3 || kind == 4) {
+        // the ghost: the silhouette's outline, a fine line on the tray; 4: dotted, a piece whose cubes are coming
         float sd = shapeSdf(vLocal, int(vC.w + 0.5));
-        float lw = uLineW * aa;
+        float lw = uLineW * aa * (kind == 4 ? 1.6 : 1.0);
         float band = 1.0 - smoothstep(lw * 0.5, lw * 0.5 + aa, abs(sd + lw));
+        if (kind == 4) band *= smoothstep(-0.12, 0.12, abs(fract((vLocal.x + vLocal.y) * 5.0) - 0.5) - 0.2);
         float a = band * vB.a;
         frag = vec4(base * a, a);
         return;

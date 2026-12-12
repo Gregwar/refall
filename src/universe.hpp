@@ -250,10 +250,6 @@ public:
     // whole page's; REFALL_WORLD_SCALE=x sets it natively (testing). A universe reads it in render() and resizes its
     // world's buffers when it changed.
     virtual bool scalableWorld() const { return false; }
-    // A short wait after each new piece appears before gravity moves it (seconds; 0: none), given the fall's speed
-    // (rows per second) and whether it is a hyperdrop: a world whose pieces are put together where they appear
-    // (RECYCLE's cubes flying in) lets a fast fall show them whole for a moment. The player can move, turn and drop it.
-    virtual float spawnPause(float rowsPerSec, bool twentyG) const { (void)rowsPerSec; (void)twentyG; return 0.f; }
     void setWorldScale(float s) { worldScale_ = std::clamp(s, 0.2f, 1.f); }
     float worldScale() const { return worldScale_; }
     // A world drawn apart (splittableWorld() true), that may be spread over several frames (worldsplit.hpp), the pieces

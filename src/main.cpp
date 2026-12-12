@@ -1042,9 +1042,7 @@ void App::autoplay(float dt) {
     }
     // 20G: the piece is on the stack the moment it appears, so it is turned and slid into place at once (an expert's
     // reflexes), before the lock delay runs out
-    // (after the universe's wait for a new piece, if any: the piece shown whole at the top for that moment)
     if (game_.twentyG()) {
-        if (game_.spawnWaiting()) return;
         for (int i = 0; i < 12; i++) {
             const Piece& p = game_.piece();
             bool ok = true;
@@ -2154,7 +2152,6 @@ bool App::frame() {
             } else {
                 updateGravity(songTime_, dt);
             }
-            game_.setSpawnPause(R_.spawnPause(game_.fallSpeed(), game_.twentyG()));
             game_.setHeldShift(opt_.autoplay || shotMode || paused_ || waiting ? 0 : input_.heldDirection());
             game_.update(dt);
             handleEvents();
