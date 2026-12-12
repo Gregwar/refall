@@ -192,6 +192,18 @@ uniform vec3 uTileCol, uLightCol, uHazeCol, uBridgeInk, uPanelEdge;
 uniform vec4 uPanel;           // the well's pane: rgb, opacity (what a marble in a tile sees behind it)
 uniform vec4 uView;            // board center x, y, half width, half height (to sample the background)
 uniform sampler2D uBg;         // the sky and the land, as drawn this frame
+uniform vec3 uPieces[7];       // the seven marbles' colors (the drop's many-colored marbles)
+uniform float uMulti, uBeat;   // how far the marbles are many-colored (the drop), the music's beat
+// The drop: a marble in three colors (three sectors around its middle, turning with it), each sector taking the next
+// color on every beat (gliding over in a fraction of it), so the colors run around inside it in turn.
+vec3 multiCol(vec2 v, float sd) {
+    float f = (atan(v.y, v.x) / 6.2832 + 0.5) * 3.0;
+    float j = floor(f), e = fract(f);
+    float st = floor(uBeat) + floor(sd * 7.0), g = smoothstep(0.0, 0.3, fract(uBeat));
+    vec3 a = mix(uPieces[int(mod(j + st, 7.0))], uPieces[int(mod(j + st + 1.0, 7.0))], g);
+    vec3 b = mix(uPieces[int(mod(j + 1.0 + st, 7.0))], uPieces[int(mod(j + st + 2.0, 7.0))], g);
+    return mix(a, b, smoothstep(0.9, 1.0, e));
+}
 float sdRoundBox(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -247,6 +259,10 @@ vec3 glassMarble(vec2 q, vec2 center, float R, vec3 col, float rot, float seed, 
     float z = sqrt(max(1.0 - r2, 0.0));
     float fres = pow(1.0 - z, 2.5);
     vec3 c0 = saturateCol(col, uSat);
+    if (uMulti > 0.001) {
+        vec2 qm = mat2(cos(rot), sin(rot), -sin(rot), cos(rot)) * q;
+        c0 = mix(c0, saturateCol(multiCol(qm, fract(seed)), uSat), uMulti);
+    }
     // what is behind, refracted: inverted and shrunk through the lens (behind a tile: its back, lighter low where the
     // light from above comes out)
     vec3 env = inTile ? tileEnv * (1.0 - 0.35 * q.y) : bgAt(center - q * R * 1.4) * 1.15 + 0.004;

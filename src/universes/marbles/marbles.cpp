@@ -1227,6 +1227,13 @@ void MarblesUniverse::flush() {
     // the marbles' colors: rich through the song, richer at a drop (never below their own saturation)
     set1f(progMarble_, "uSat", lerpf(1.f, 1.2f, vivid_));
     set1f(progMarble_, "uCore", lerpf(1.f, 1.15f, vivid_));
+    {
+        float pc[21];
+        for (int i = 0; i < 7; i++) { pc[i * 3] = pal_.piece[i].x; pc[i * 3 + 1] = pal_.piece[i].y; pc[i * 3 + 2] = pal_.piece[i].z; }
+        glUniform3fv(ugl::U(progMarble_, "uPieces"), 7, pc);
+        set1f(progMarble_, "uMulti", dropK_ / 0.9f);
+        set1f(progMarble_, "uBeat", (float)std::fmod(beatNow_, 7000.0));
+    }
     set1f(progMarble_, "uWorldK", WORLD_K * (1.f + 0.25f * slow_));
     set1f(progMarble_, "uGloss", 1.f - bb);
     set4f(progMarble_, "uPanel", pal_.panel.x, pal_.panel.y, pal_.panel.z, pal_.panelAlpha);
@@ -1490,11 +1497,11 @@ void MarblesUniverse::render(const Frame& f, GLuint fbo) {
         if (!palSet_) { pal_ = target; palSet_ = true; }
         else lerpPalette(pal_, target, 1.f - std::exp(-dt * 1.0f));
     }
-    // The drop (only): every marble takes one of the palette's colors, all together, a new one on every bar of the
-    // music (never the same twice running), gliding over in about half a second; in about a second at the drop's
-    // start, back over two after it.
+    // The drop (only): every marble many-colored, its colors running around inside it in turn on the beats (the
+    // shader); in about a second at the drop's start, back over two after it.
     {
-        const long bar = (long)std::floor((music.hasSong ? music.beat : time_ * 2.0) / 4.0 + 1e-4);
+        beatNow_ = music.hasSong ? music.beat : time_ * 2.0;
+        const long bar = (long)std::floor(beatNow_ / 4.0 + 1e-4);
         const vec3 to = pal_.piece[(int)(((bar * 3 + (long)(seed_ % 7)) % 7 + 7) % 7)];
         dropCol_ = dropK_ <= 0.001f ? to : lerp(dropCol_, to, 1.f - std::exp(-dt * 4.5f));
         const float k = smoothstepf(0.35f, 0.9f, drive_) * (overT_ >= 0.f ? 0.f : 1.f);

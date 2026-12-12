@@ -194,7 +194,8 @@ private:
     // of its complement
     vec3 dropCol_{1.f, 1.f, 1.f};
     float dropK_ = 0.f;
-    vec3 mcol(int t) const { return pal_.piece[t] * (1.f - dropK_) + dropCol_ * dropK_; }
+    vec3 mcol(int t) const { return pal_.piece[t]; }   // (the drop's many colors: the shader, uMulti)
+    double beatNow_ = 0.0;
     float vivid_ = 0.f;   // 0 the soft colors of the song .. 1 the drop's rich, glowing ones
 
     // ---- Scene level: continuous 0 calm .. 2 peak.
