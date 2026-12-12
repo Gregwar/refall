@@ -58,7 +58,10 @@ uniform mat4 uVP;
 uniform vec3 uOrigin;
 uniform float uFeat[8];   // the features' growth (0 not there .. 1 grown); [6] the walls' height (a fraction)
 uniform float uSpread;    // the room's sides drawn apart (meters each; the back wall's bookcase stays put)
+uniform int uNL;          // the lamps (as LIGHTING): those that can reach this instance, in vLamps
+uniform vec4 uLP[16];
 out vec3 vP, vL, vLN, vN;
+flat out uint vLamps;
 flat out vec3 vHalf, vAX, vAY, vAZ;
 flat out vec4 vCol, vMat, vE;
 flat out float vWave;
@@ -117,6 +120,16 @@ void main() {
     }
     vec3 P = C + X * aPos.x + Y * aPos.y + Z * aPos.z;
     vHalf = vec3(length(X), length(Y), length(Z));
+    // the lamps whose reach touches its bounding sphere (the shading loops over those alone)
+    uint lamps = 0u;
+    float br = vHalf.x + vHalf.y + vHalf.z;
+    for (int i = 0; i < 16; i++) {
+        if (i >= uNL) break;
+        vec3 d = uLP[i].xyz - C;
+        float r = uLP[i].w + br;
+        if (dot(d, d) < r * r) lamps |= 1u << uint(i);
+    }
+    vLamps = lamps;
     vAX = X / max(vHalf.x, 1e-6);
     vAY = Y / max(vHalf.y, 1e-6);
     vAZ = Z / max(vHalf.z, 1e-6);
@@ -137,7 +150,9 @@ uniform int uNL;
 uniform vec4 uLP[16];
 uniform vec4 uLC[16];
 uniform float uShadowOn, uShadowTexel, uShadowBias;
-uniform sampler2DShadow uShadow;
+flat in uint vLamps;
+uniform sampler2DShadow uShadow, uShadowMoving;
+uniform float uShadowMovingOn;
 uniform mat4 uShadowVP;
 uniform vec3 uShadowO;
 uniform float uFogD, uFogStart;
@@ -151,7 +166,10 @@ float shadowAt(vec3 P, vec3 N) {
     float r = 0.0;
     for (int i = -1; i <= 1; i++)
         for (int j = -1; j <= 1; j++) r += texture(uShadow, vec3(q.xy + vec2(i, j) * t * 1.2, q.z));
-    return r / 9.0;
+    r /= 9.0;
+    // the books on the move (their own map, when there are some)
+    if (uShadowMovingOn > 0.5) r *= texture(uShadowMoving, q);
+    return r;
 }
 // Toon light: the sun in crisp bands (full, a half-lit band, the shade), the shade a cool colored light (the sky's)
 // rather than a grey; a crisp highlight; the downlights in two soft-edged pools.
@@ -172,6 +190,7 @@ vec3 shade(vec3 P, vec3 N, vec3 alb, float spec, float rough, float ao) {
     }
     for (int i = 0; i < 16; i++) {
         if (i >= uNL) break;
+        if ((vLamps & (1u << uint(i))) == 0u) continue;
         vec3 L = uLP[i].xyz - P;
         float d2 = dot(L, L);
         float r = uLP[i].w;
@@ -629,9 +648,7 @@ in vec3 vP;
 flat in vec4 vMat;
 out vec4 frag;
 void main() {
-    // the skylight's glazing and the lights let the sun through
-    int mat = int(vMat.x + 0.5);
-    if (mat == 10 || mat == 7) discard;
+    // (depth only, no discard: the depth test stays early)
     frag = vec4(1.0);
 }
 )";

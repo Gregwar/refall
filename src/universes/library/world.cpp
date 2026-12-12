@@ -368,5 +368,19 @@ void LibraryUniverse::buildWorld() {
     }
     stLevel_ = 0.f;
     noFeature();
+    // drawn small first, the big surfaces behind them (the walls, the floor, the backdrop) last: the depth test then
+    // spares them the pixels the furniture and the books cover (built in the other order, the room was shaded some
+    // three times over)
+    for (auto& v : stat_)
+        std::stable_sort(v.begin(), v.end(), [](const Inst& a, const Inst& b) {
+            auto ext = [](const Inst& in) {
+                const float lx = std::sqrt(in.x[0] * in.x[0] + in.x[1] * in.x[1] + in.x[2] * in.x[2]);
+                const float ly = std::sqrt(in.y[0] * in.y[0] + in.y[1] * in.y[1] + in.y[2] * in.y[2]);
+                const float lz = std::sqrt(in.z[0] * in.z[0] + in.z[1] * in.z[1] + in.z[2] * in.z[2]);
+                // (the area of its two biggest sides' face)
+                return lx * ly + ly * lz + lz * lx;
+            };
+            return ext(a) < ext(b);
+        });
     worldDirty_ = false;
 }

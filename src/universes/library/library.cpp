@@ -323,22 +323,27 @@ bool LibraryUniverse::init(int width, int height) {
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 6, (void*)(sizeof(float) * 2));
     glBindVertexArray(0);
 
-    // ---- The sun's shadow map.
-    glGenTextures(1, &shadowTex_);
-    glBindTexture(GL_TEXTURE_2D, shadowTex_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowSize_, shadowSize_, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-    glGenFramebuffers(1, &shadowFbo_);
-    glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowTex_, 0);
-    glDrawBuffer(GL_NONE);
-    glReadBuffer(GL_NONE);
+    // ---- The sun's shadow maps: the room's, kept, and the books' on the move.
+    for (int k = 0; k < 2; k++) {
+        GLuint& tex = k ? shadowKeptTex_ : shadowTex_;
+        GLuint& fb = k ? shadowKeptFbo_ : shadowFbo_;
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowSize_, shadowSize_, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+        glGenFramebuffers(1, &fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, tex, 0);
+        glDrawBuffer(GL_NONE);
+        glReadBuffer(GL_NONE);
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    shadowStale_ = true;
 
     resize(width, height);
     std::memset(typeGrid_, -1, sizeof(typeGrid_));
@@ -425,6 +430,8 @@ LibraryUniverse::~LibraryUniverse() {
     if (msDepth_) glDeleteRenderbuffers(1, &msDepth_);
     if (shadowFbo_) glDeleteFramebuffers(1, &shadowFbo_);
     if (shadowTex_) glDeleteTextures(1, &shadowTex_);
+    if (shadowKeptFbo_) glDeleteFramebuffers(1, &shadowKeptFbo_);
+    if (shadowKeptTex_) glDeleteTextures(1, &shadowKeptTex_);
 }
 
 // =====================================================================================================
@@ -1158,6 +1165,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     }
     if (worldDirty_) {
         buildWorld();
+        shadowStale_ = true;
         for (int m = 0; m < MESH_COUNT; m++) {
             glBindBuffer(GL_ARRAY_BUFFER, statVbo_[m]);
             glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(stat_[m].size() * sizeof(Inst)), stat_[m].empty() ? nullptr : stat_[m].data(), GL_STATIC_DRAW);
@@ -1203,6 +1211,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         shelfDirty_ = true;
     }
     if (shelfDirty_) {
+        shadowStale_ = true;
         glBindBuffer(GL_ARRAY_BUFFER, shelfVbo_);
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(shelfInst_.size() * sizeof(Inst)), shelfInst_.empty() ? nullptr : shelfInst_.data(),
                      GL_STATIC_DRAW);
@@ -1452,44 +1461,72 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         const bool down = ((long long)std::floor(b) % 4 + 4) % 4 == 0;
         waveK = smoothstepf(0.f, 1.f, dropAmt_) * ((down ? 1.f : 0.68f) + 0.25f * kickK_) * (1.f - 0.6f * slow_);
     }
-    // ---- The sun's shadow map, round what the camera sees.
-    const vec3 shC(0.f, 2.f + 5.f * smoothstepf(0.f, 1.f, camLift_), -1.5f);
-    const float shR = 11.f + 7.f * smoothstepf(0.f, 1.f, camLift_);
-    mat4 shVP;
-    {
-        const mat4 view = mat4::lookAt(keyDir * (shR * 2.f), vec3(0.f), std::fabs(keyDir.y) < 0.95f ? UP : vec3(1, 0, 0));
-        shVP = mat4::ortho(-shR, shR, -shR, shR, 0.01f * shR, shR * 4.f) * view;
-        glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
-        glViewport(0, 0, shadowSize_, shadowSize_);
-        glClearDepth(1.0);
-        glClear(GL_DEPTH_BUFFER_BIT);
-        glEnable(GL_DEPTH_TEST);
-        glDepthFunc(GL_LESS);
-        glDepthMask(GL_TRUE);
-        glDisable(GL_BLEND);
-        glDisable(GL_CULL_FACE);
-        glUseProgram(progShadow_);
-        setMat(progShadow_, "uVP", shVP);
-        set1f(progShadow_, "uWaveK", waveK);
-        set1f(progShadow_, "uBeatPh", beatPh);
-        set3f(progShadow_, "uOrigin", shC);
-        glUniform1fv(ugl::U(progShadow_, "uFeat"), F_COUNT_, featGrow_);
-        ugl::set1f(progShadow_, "uSpread", spread_);
-        if (!shelfInst_.empty()) {
-            glBindVertexArray(shelfVao_);
-            glDrawElementsInstanced(GL_TRIANGLES, meshN_[MESH_BOX], GL_UNSIGNED_INT, nullptr, (GLsizei)shelfInst_.size());
+    // ---- The sun's shadow map, round what the camera sees. The room and its shelved books go in a map kept from frame
+    // to frame (drawn again only when they move: the drop's wave, a book shelved, a feature growing, the room's
+    // widening, the camera's pull back; those that ease in for ever, within a thousandth); the books on their way or
+    // settling in a second one, drawn each frame they are there, which the scene reads too (one more tap). The scene
+    // reads them in the frame they were drawn in.
+    for (int m = 0; m < MESH_COUNT; m++)
+        if (!dyn_[m].empty()) {
+            glBindBuffer(GL_ARRAY_BUFFER, dynVbo_[m]);
+            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(dyn_[m].size() * sizeof(Inst)), dyn_[m].data(), GL_STREAM_DRAW);
         }
-        for (int m = 0; m < MESH_COUNT; m++) {
-            if (statCount_[m]) {
-                glBindVertexArray(statVao_[m]);
-                glDrawElementsInstanced(GL_TRIANGLES, meshN_[m], GL_UNSIGNED_INT, nullptr, (GLsizei)statCount_[m]);
+    bool anyDyn = false;
+    for (int m = 0; m < MESH_COUNT; m++) anyDyn = anyDyn || !dyn_[m].empty();
+    {
+        const float key = keyDir.x + 2.f * keyDir.y + 3.f * keyDir.z;
+        auto near = [](float a, float b) { return std::fabs(a - b) < 1e-3f; };
+        bool still = !shadowStale_ && waveK <= 0.f && near(shadowSpread_, spread_) && near(shadowLift_, camLift_) && shadowKey_ == key;
+        for (int k = 0; k < F_COUNT_; k++) still = still && near(shadowFeat_[k], featGrow_[k]);
+        auto begin = [&](GLuint fbo, bool clear) {
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+            glViewport(0, 0, shadowSize_, shadowSize_);
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(GL_LESS);
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+            glDisable(GL_CULL_FACE);
+            if (clear) {
+                glClearDepth(1.0);
+                glClear(GL_DEPTH_BUFFER_BIT);
             }
-            if (!dyn_[m].empty()) {
-                glBindVertexArray(dynVao_[m]);
-                glBindBuffer(GL_ARRAY_BUFFER, dynVbo_[m]);
-                glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(dyn_[m].size() * sizeof(Inst)), dyn_[m].data(), GL_STREAM_DRAW);
-                glDrawElementsInstanced(GL_TRIANGLES, meshN_[m], GL_UNSIGNED_INT, nullptr, (GLsizei)dyn_[m].size());
+            glUseProgram(progShadow_);
+            setMat(progShadow_, "uVP", shadowVP_);
+            set1f(progShadow_, "uWaveK", waveK);
+            set1f(progShadow_, "uBeatPh", beatPh);
+            set3f(progShadow_, "uOrigin", shadowC_);
+            glUniform1fv(ugl::U(progShadow_, "uFeat"), F_COUNT_, featGrow_);
+            ugl::set1f(progShadow_, "uSpread", spread_);
+        };
+        if (!still) {
+            shadowStale_ = false;
+            shadowSpread_ = spread_;
+            shadowLift_ = camLift_;
+            shadowKey_ = key;
+            std::copy(featGrow_, featGrow_ + F_COUNT_, shadowFeat_);
+            shadowC_ = vec3(0.f, 2.f + 5.f * smoothstepf(0.f, 1.f, camLift_), -1.5f);
+            shadowR_ = 11.f + 7.f * smoothstepf(0.f, 1.f, camLift_);
+            const float shR = shadowR_;
+            const mat4 view = mat4::lookAt(keyDir * (shR * 2.f), vec3(0.f), std::fabs(keyDir.y) < 0.95f ? UP : vec3(1, 0, 0));
+            shadowVP_ = mat4::ortho(-shR, shR, -shR, shR, 0.01f * shR, shR * 4.f) * view;
+            begin(shadowKeptFbo_, true);
+            if (!shelfInst_.empty()) {
+                glBindVertexArray(shelfVao_);
+                glDrawElementsInstanced(GL_TRIANGLES, meshN_[MESH_BOX], GL_UNSIGNED_INT, nullptr, (GLsizei)shelfInst_.size());
             }
+            for (int m = 0; m < MESH_COUNT; m++)
+                if (statCount_[m]) {
+                    glBindVertexArray(statVao_[m]);
+                    glDrawElementsInstanced(GL_TRIANGLES, meshN_[m], GL_UNSIGNED_INT, nullptr, (GLsizei)statCount_[m]);
+                }
+        }
+        if (anyDyn) {
+            begin(shadowFbo_, true);
+            for (int m = 0; m < MESH_COUNT; m++)
+                if (!dyn_[m].empty()) {
+                    glBindVertexArray(dynVao_[m]);
+                    glDrawElementsInstanced(GL_TRIANGLES, meshN_[m], GL_UNSIGNED_INT, nullptr, (GLsizei)dyn_[m].size());
+                }
         }
     }
 
@@ -1541,12 +1578,16 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progSolid_, "uBeatPh", beatPh);
     set1f(progSolid_, "uGroupN", (float)std::max<size_t>(1, groups_.size()));
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, shadowTex_);
+    glBindTexture(GL_TEXTURE_2D, shadowKeptTex_);
     set1i(progSolid_, "uShadow", 1);
-    setMat(progSolid_, "uShadowVP", shVP);
-    set3f(progSolid_, "uShadowO", shC);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, shadowTex_);
+    set1i(progSolid_, "uShadowMoving", 2);
+    set1f(progSolid_, "uShadowMovingOn", anyDyn ? 1.f : 0.f);
+    setMat(progSolid_, "uShadowVP", shadowVP_);
+    set3f(progSolid_, "uShadowO", shadowC_);
     set1f(progSolid_, "uShadowTexel", 1.f / (float)shadowSize_);
-    set1f(progSolid_, "uShadowBias", 2.f * shR / (float)shadowSize_ * 4.f);
+    set1f(progSolid_, "uShadowBias", 2.f * shadowR_ / (float)shadowSize_ * 4.f);
     glActiveTexture(GL_TEXTURE0);
     if (!shelfInst_.empty()) drawInst(shelfVao_, shelfVbo_, MESH_BOX, nullptr, shelfInst_.size());
     for (int m = 0; m < MESH_COUNT; m++) {
@@ -1590,11 +1631,22 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (!f.bare) {
-        // the world resolved (sceneT_, free till the frame's own), for the well's frosted ground
+        // the world resolved, for the well's frosted ground: at its share of the resolution, that one (lowT_: it is
+        // blurred anyway); at the full one, the well's rectangle alone resolved (into sceneT_, free till the frame's own)
+        GLuint frostTex = lowT_.tex;
         glDisable(GL_BLEND);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, low ? upT_.fbo : msFbo_);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
-        glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (!low) {
+            // (the well's ground as the veil maps it, and the blur's reach round it; GL pixels)
+            const float mx = 5.05f + 0.2f + 2.f * 0.007f * viewH_.y, my = 10.55f + 0.2f + 2.f * 0.007f * viewH_.y;
+            auto px = [&](float w) { return (w - viewC_.x) / viewH_.x * 0.5f * width_ + 0.5f * width_; };
+            auto py = [&](float w) { return (w - viewC_.y) / viewH_.y * 0.5f * height_ + 0.5f * height_; };
+            const int x0 = std::clamp((int)std::floor(px(-mx)) - 2, 0, width_), x1 = std::clamp((int)std::ceil(px(mx)) + 2, 0, width_);
+            const int y0 = std::clamp((int)std::floor(py(-my)) - 2, 0, height_), y1 = std::clamp((int)std::ceil(py(my)) + 2, 0, height_);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneT_.fbo);
+            glBlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            frostTex = sceneT_.tex;
+        }
         if (low) upT_.bind();
         else {
             glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
@@ -1604,7 +1656,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glUseProgram(progVeil_);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
+        glBindTexture(GL_TEXTURE_2D, frostTex);
         set1i(progVeil_, "uFrostTex", 0);
         set1f(progVeil_, "uFrost", 0.007f);
         set1f(progVeil_, "uAspect", aspect_);

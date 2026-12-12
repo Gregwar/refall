@@ -195,7 +195,13 @@ private:
     ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
     ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
     int wW_ = 1, wH_ = 1;
-    GLuint shadowFbo_ = 0, shadowTex_ = 0;
+    GLuint shadowFbo_ = 0, shadowTex_ = 0, shadowKeptFbo_ = 0, shadowKeptTex_ = 0;
+    // the room's shadow map is drawn again only when what it holds moved (see render): what it was drawn with
+    bool shadowStale_ = true;
+    float shadowSpread_ = -1.f, shadowLift_ = -1.f, shadowKey_ = 0.f, shadowFeat_[F_COUNT_] = {};
+    mat4 shadowVP_ = mat4::identity();
+    vec3 shadowC_{0.f};
+    float shadowR_ = 11.f;
     ugl::Target sceneT_, bloomA_, bloomB_;
     void setupInstVao(GLuint vao, GLuint vbo, int mesh);
     void drawInst(GLuint vao, GLuint vbo, int mesh, const std::vector<Inst>* data, size_t count);
