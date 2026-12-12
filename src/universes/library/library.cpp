@@ -545,26 +545,11 @@ void LibraryUniverse::pushCell(std::vector<Inst>& out, int type, const vec3& c, 
         in.e[0] = -100.f; in.e[1] = (float)(edges | same << 2); in.e[2] = -1.f; in.e[3] = covered ? -20.f : -10.f;
         out.push_back(in);
     };
-    // the books, left to right: two (more often) or three, of a little uneven widths, all of one height and depth (their
-    // tops one clean line: the rows read at a glance), a little short of the cell's height (seen from above, their
-    // tops show under the cell above: the cream page block between the boards)
-    Rng r(0x5E1F0ull ^ ((uint64_t)seed * 2654435761ull));
-    const int n = r.chance(0.6f) ? 2 : 3;
-    float w[3], tot = 0.f;
-    for (int i = 0; i < n; i++) tot += (w[i] = r.range(0.78f, 1.22f));
-    const float gap = 0.01f * sw;
-    float x0 = -H;
-    for (int i = 0; i < n; i++) {
-        const float bw = (2.f * H - gap * (n - 1)) * w[i] / tot;
-        const float bh = 2.f * H * 0.88f, bd = D;
-        // (the room's spine designs; more of the labels, bands and caps)
-        const int style = (int)"0001144423"[r.next() % 10] - '0';
-        const vec3 bc = col * r.range(0.96f, 1.04f);   // (close shades: the cell reads as one block)
-        const float bs = (float)(r.next() % 1000) / 97.f;
-        put(c + along * (x0 + bw * 0.5f) + up * (bh * 0.5f - H) - outD * (bd * 0.5f), along * (bw * 0.5f), up * (bh * 0.5f),
-            outD * (bd * 0.5f), bc, M_BOOK, (float)style, bs, (i == 0 ? 1 : 0) | (i == n - 1 ? 2 : 0));
-        x0 += bw + gap;
-    }
+    // a tin box, the cell's whole: painted in the piece's color, an embossed rim round its front, a rivet at each corner
+    // (style 12; its seed unused)
+    (void)seed;
+    const float bh = 2.f * H * 0.94f, bd = D;
+    put(c + up * (bh * 0.5f - H) - outD * (bd * 0.5f), along * H, up * (bh * 0.5f), outD * (bd * 0.5f), col, M_BOOK, 12.f, 0.f, 3);
 }
 
 uint32_t LibraryUniverse::cellSeed(int x, int y, int type) {

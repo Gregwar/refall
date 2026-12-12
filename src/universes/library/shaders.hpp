@@ -351,7 +351,25 @@ void main() {
             // toy-bright designs: cream or gold bands, a dark title, a dot
             vec3 light = mix(alb, vec3(1.0, 0.94, 0.82), 0.6);
             vec3 band = r > 0.8 ? mix(alb, gold, 0.7) : light;
-            if (sty == 0) {
+            if (sty == 12) {
+                // a board's cell: a tin box, painted in the piece's color. An embossed rim round its front (lit along
+                // its top and left, shaded along its bottom and right), a groove inside it, the panel within a little
+                // deeper, a rivet at each corner
+                float ar = h.y / max(h.x, 1e-3);
+                float e = min(1.0 - abs(u), (1.0 - abs(v)) * ar);   // to the front's edge (in half widths)
+                float pe = pu * 1.5;
+                float rimK = 1.0 - smoothstep(0.15 - pe, 0.15 + pe, e);
+                float litSide = smoothstep(-0.15, 0.15, v / ar - u);   // the top-left half of the rim
+                alb = mix(alb * 0.9, mix(alb * 0.8, alb * 1.3 + 0.05, litSide), rimK);
+                alb = mix(alb, alb * 0.5, (1.0 - smoothstep(0.0, 0.025 + pe, abs(e - 0.165))) * detail);
+                alb *= 1.0 + 0.06 * v;   // (the panel's sheen, lighter toward its top)
+                vec2 rc = vec2(abs(u) - 0.8, (abs(v) - (1.0 - 0.2 / ar)) * ar);
+                float rv = length(rc);
+                float rivet = 1.0 - smoothstep(0.065 - pu, 0.065 + pu, rv);
+                vec3 steel = mix(vec3(0.55, 0.57, 0.62), vec3(0.95, 0.96, 0.98), smoothstep(0.03, -0.04, rc.x - rc.y));
+                alb = mix(alb, steel, rivet * detail);
+                spec = 0.55; rough = 40.0;
+            } else if (sty == 0) {
                 alb = mix(alb, band, RECT(0.55, 0.7, 2.0) * detail);
                 alb = mix(alb, band, RECT(-0.7, -0.55, 2.0) * detail);
             } else if (sty == 1) {
@@ -372,9 +390,13 @@ void main() {
                 alb = mix(alb, light, RECT(-0.84, -0.76, 2.0) * detail);
             }
             // (on the board, quieter: a cell reads as one block first, as books second)
-            if (cellBook) alb = mix(base, alb, 0.4);
-            spec = 0.15; rough = 18.0;
+            if (cellBook && sty != 12) alb = mix(base, alb, 0.4);
+            if (sty != 12) { spec = 0.15; rough = 18.0; }
             emit += alb * vMat.z * 1.2 + uLed * vMat.z * 0.25;
+        } else if (sty == 12) {
+            // the tin's top and sides: painted, plain (its sides a little darker)
+            alb *= face == 1 ? 1.0 : 0.85;
+            spec = 0.5; rough = 40.0;
         } else if (face == 1 || (face == 2 && vLN.z < 0.0)) {
             // the page block (head, tail, fore-edge), the boards' edges around it
             float ax = h.x - abs(L.x * h.x);
