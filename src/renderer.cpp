@@ -301,6 +301,10 @@ bool Renderer::scalableWorld() const {
     const Slot& s = next_.u ? next_ : cur_;
     return s.u && s.u->scalableWorld();
 }
+float Renderer::spawnPause(float rowsPerSec, bool twentyG) const {
+    const Slot& s = next_.u ? next_ : cur_;
+    return s.u ? s.u->spawnPause(rowsPerSec, twentyG) : 0.f;
+}
 bool Renderer::splittableWorld() const {
     const Slot& s = next_.u ? next_ : cur_;
     return s.u && s.u->splittableWorld();

@@ -48,6 +48,7 @@ public:
     // Whether the universe shown draws its world at a share of the resolution (Universe::scalableWorld), and that
     // share, for the universes on screen
     bool scalableWorld() const;
+    float spawnPause(float rowsPerSec, bool twentyG) const; // the universe shown's (Universe::spawnPause)
     bool splittableWorld() const;
     void setWorldSplit(int n) { each([n](Universe& u) { u.setWorldSplit(n); }); }
     void setWorldScale(float s) { each([s](Universe& u) { u.setWorldScale(s); }); }

@@ -18,6 +18,10 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void levelUp() override;
+    // a fast fall (and a hyperdrop) waits a moment for the new piece's cubes to come together at the top
+    float spawnPause(float rowsPerSec, bool twentyG) const override {
+        return 0.17f * (twentyG ? 1.f : smoothstepf(12.f, 30.f, rowsPerSec));
+    }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     vec2 project(const vec3& p) const override;

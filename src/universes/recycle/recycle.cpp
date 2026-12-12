@@ -596,8 +596,9 @@ void RecycleUniverse::assemblePiece(const Game& g, bool instant) {
     // the cell nearest the heaps gets the first cube
     int order[4] = {0, 1, 2, 3};
     std::sort(order, order + 4, [&](int a, int b) { return c[a][0] * side > c[b][0] * side; });
-    // the cubes land within about two rows of the piece's fall (0.45 s at a calm pace, down to 0.09 s)
-    const float pace = std::clamp(2.f / (std::max(fallRate_, 0.1f) * 0.45f), 0.2f, 1.f);
+    // the cubes land within about two rows of the piece's fall (0.45 s at a calm pace, down to 0.09 s); in a hyperdrop
+    // (no fall to measure) in 0.12 s, the piece then shown whole at the top for a moment (spawnPause)
+    const float pace = g.twentyG() ? 0.27f : std::clamp(2.f / (std::max(fallRate_, 0.1f) * 0.45f), 0.2f, 1.f);
     for (int j = 0; j < 4; j++) {
         const int k = order[j];
         Flight fl;

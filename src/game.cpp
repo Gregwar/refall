@@ -133,6 +133,7 @@ void Game::spawn(int type) {
     if (heldShift_) move(heldShift_); // the initial shift (see setHeldShift)
     visX_ = (float)cur_.x;
     visY_ = seenY_ = (float)cur_.y;
+    gravityWait_ = spawnPause_;
 }
 
 void Game::respawn() {
@@ -253,7 +254,7 @@ void Game::hold() {
 }
 
 void Game::gravityStep() {
-    if (!active_) return;
+    if (!active_ || gravityWait_ > 0.f) return;
     Piece p = cur_;
     p.y++;
     if (tryPlace(p)) onMoved();
@@ -489,6 +490,7 @@ void Game::update(float dt) {
         }
         return;
     }
+    gravityWait_ = std::max(0.f, gravityWait_ - dt);
     visX_ = (float)cur_.x; // sideways moves are instant (smoothing them reads as input lag)
     Piece below = cur_;
     below.y++;
