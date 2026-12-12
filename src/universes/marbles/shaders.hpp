@@ -256,8 +256,10 @@ vec3 glassMarble(vec2 q, vec2 center, float R, vec3 col, float rot, float seed, 
                  vec3 Lc, vec2 ld) {
     float r2 = dot(q, q);
     float rl = sqrt(r2);
-    float z = sqrt(max(1.0 - r2, 0.0));
-    float fres = pow(1.0 - z, 2.5);
+    // flat out of the drop (an even disc of glass, little relief), round and glossy in it
+    float flt = 1.0 - uMulti;
+    float z = mix(sqrt(max(1.0 - r2, 0.0)), 0.8, 0.75 * flt);
+    float fres = pow(1.0 - z, 2.5) * (1.0 - 0.6 * flt);
     vec3 c0 = saturateCol(col, uSat);
     if (uMulti > 0.001) {
         vec2 qm = mat2(cos(rot), sin(rot), -sin(rot), cos(rot)) * q;
@@ -286,7 +288,7 @@ vec3 glassMarble(vec2 q, vec2 center, float R, vec3 col, float rot, float seed, 
     // the glass lit from within: the core glows first
     m += c0 * core * glow * 1.7 + c0 * glow * 0.3 * z + vec3(0.05) * glow * near.x * fade;
     // the rim: dark where the light is bent away, then the sky caught at the very edge (darker low: the ground)
-    m *= 1.0 - mix(0.32, 0.2, uLightGround) * smoothstep(0.6, 1.0, rl);
+    m *= 1.0 - mix(0.32, 0.2, uLightGround) * smoothstep(0.6, 1.0, rl) * (1.0 - 0.7 * flt);
     vec3 rimCol = mix(uLightCol, uLightCol * c0 * 1.3, 0.5);   // the sky caught in colored glass
     m = mix(m, rimCol * mix(0.1, 0.45, smoothstep(-0.6, 0.8, q.y)), fres * 0.45);
     // The light it receives (traced through the heaps: Lc, travelling along ld). Glass is a ball lens: the light
@@ -304,16 +306,16 @@ vec3 glassMarble(vec2 q, vec2 center, float R, vec3 col, float rot, float seed, 
     vec2 hp = -ld * vec2(0.42, 0.46);
     vec2 dh = (q - hp) * vec2(1.0, 1.4);
     float hs = mix(0.75 + 2.0 * min(Ll, 1.2), 1.6 * max(Ll - 0.35, 0.0), uGloss);   // (the overhead window takes over)
-    m += uLightCol * exp(-dot(dh, dh) * 110.0) * (hs + 3.0 * flare);
-    m += uLightCol * exp(-dot(dh, dh) * 7.0) * (0.04 + 0.1 * min(Ll, 1.0) + 0.25 * flare);
+    m += uLightCol * exp(-dot(dh, dh) * 110.0) * (hs + 3.0 * flare) * (1.0 - 0.5 * flt);
+    m += uLightCol * exp(-dot(dh, dh) * 7.0) * (0.04 + 0.1 * min(Ll, 1.0) + 0.25 * flare) * (1.0 - 0.6 * flt);
     // the room's soft overhead light: a crisp window up left on the glass, a soft sheen around it, and the light it
     // focuses glowing inside on the far side (low right), so that every marble reads as a glossy ball
     vec2 wq = (q - vec2(-0.34, 0.4)) * vec2(1.0, 1.25);
-    m += uLightCol * (exp(-dot(wq, wq) * 90.0) * 1.6 + exp(-dot(wq, wq) * 9.0) * 0.07) * uGloss;
+    m += uLightCol * (exp(-dot(wq, wq) * 90.0) * 1.6 * (1.0 - 0.5 * flt) + exp(-dot(wq, wq) * 9.0) * 0.07 * (1.0 - flt)) * uGloss;
     vec2 gq = (q - vec2(0.3, -0.36)) * vec2(1.0, 1.15);
-    m += (c0 * 0.9 + 0.05) * exp(-dot(gq, gq) * 3.0) * 0.42 * uGloss * (0.6 + 0.4 * z);
+    m += (c0 * 0.9 + 0.05) * exp(-dot(gq, gq) * 3.0) * 0.42 * uGloss * (0.6 + 0.4 * z) * (1.0 - 0.8 * flt);
     // a thin dark line at the very edge: the ball's silhouette
-    m *= 1.0 - 0.45 * smoothstep(0.86, 1.0, rl) * uGloss;
+    m *= 1.0 - 0.45 * smoothstep(0.86, 1.0, rl) * uGloss * (1.0 - 0.5 * flt);
     // the drop: lit from within, its colors glowing (the core brightest)
     m += c0 * uMulti * (0.22 + 0.3 * z + 0.9 * core);
 
@@ -430,6 +432,7 @@ R"(    float dJoin = 1e3;
             frag = vec4(mix(c0, uBridgeInk, bb), max(eFront, eBack * 0.7) * 0.5 * alpha);
             return;
         }
+        eFront *= 0.75; eBack *= 0.75;   // (the cube's lines a little faint: the marbles read first)
         // the glass: a faint tint, the top and right side faces a little lighter; the back edges seen through it;
         // the marble's shadow on the back face
         float onFront = smoothstep(px, -px, sdRoundBox(pf, vec2(hf), 0.02));

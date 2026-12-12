@@ -3,8 +3,8 @@
 // One world, seen from above: a dark table (felt, slate or brushed metal, one per variant, a fine grain, never busy)
 // with the well standing on it as a clear glass box (dark glass floor, a fine grid, thick bevelled walls): everything on the table (the marbles, the dye, the light)
 // lies under the well and the HUD, never over the game (under the pane a marble is at most a dim shape). Each cell of a piece is a big glass marble held in a
-// faint glass box: colored glass, the table under it seen through it upside down and tinted, a core in two layers (ribbon, cat's eye or swirl,
-// one per piece type), tiny bubbles. Each variant's palette is seven saturated jewel colors, rich through the song
+// faint glass box: colored glass, rather flat (an even disc, little relief), the table under it seen through it upside
+// down and tinted, a core in two layers (ribbon, cat's eye or swirl, one per piece type), tiny bubbles. Each variant's palette is seven saturated jewel colors, rich through the song
 // and richer in a drop. Real light: two slow beams grazing the table from its sides, their rays traced in 2D through the
 // marbles (glass balls refracting, reflecting, tinting and focusing the light: caustics opening behind them, colored
 // shadows, a marble lighting its neighbors), each marble shaded by the light that actually crosses it.
@@ -20,7 +20,8 @@
 // makes the marbles glimmer (a few glint on the kicks) under a soft glow around the well; a drop splits the beams into
 // spectra and sends waves of light flowing through the marbles every two beats (each drop its own shape: out from the
 // well, in from the edges, sweeping across, rising, rings from a marble, diagonal bands), the marbles lighting up in
-// sequence from within, and the kicks nudge the lit marbles into their neighbors (more color). Before a song the
+// sequence from within, and the kicks nudge the lit marbles into their neighbors (more color); in the drop every
+// marble is round, glowing and many-colored, three colors running around inside it in turn on the beats. Before a song the
 // lamps come on one after the other, each band of light swinging in from its side of the table; after it they go out
 // in the reverse order, swinging away, and leave the table in the dark.
 //
