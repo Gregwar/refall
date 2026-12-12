@@ -106,7 +106,7 @@ void lerpPalette(Palette& a, const Palette& b, float k) {
     for (int i = 0; i < PAL_FLOATS; i++) pa[i] += (pb[i] - pa[i]) * k;
 }
 
-constexpr float CUBE = 0.9f;      // a cube's side (cells are one unit: a fine gap between cubes)
+constexpr float CUBE = 0.96f;     // a cube's side (cells are one unit: a hairline gap between cubes)
 constexpr float HOVER = 0.35f;    // the falling piece's height above the tray
 constexpr float PERSP = 85.f;     // the camera's height (board units): the parallax of cubes above the table
 const vec2 LIGHT = {-0.555f, 0.832f}; // toward the light (upper left)
