@@ -69,7 +69,7 @@ private:
     // A tile popping (its marble already thrown out): it swells a little and is gone (real time).
     struct Pop { float x, y, t, delay; int type; float seed, rot; };
     std::vector<Pop> pops_;
-    // (experiment) the shards of a cleared block's shell: a slab of glass (its face: triangles around its pivot; its
+    // the shards of a cleared block's shell: a slab of glass (its face: triangles around its pivot; its
     // walls: edges with their outward normal, fracture or outer face), thrown out and tumbling in 3D
     struct Shard {
         std::vector<float> tris;    // x, y (local, around the pivot)

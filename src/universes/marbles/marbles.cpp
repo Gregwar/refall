@@ -1,15 +1,19 @@
-// MARBLES: square glass tiles, each holding one glass marble.
+// MARBLES: blocks of colored glass, each a marble waiting to be cut out of it.
 //
 // One world, seen from above: a dark table (felt, slate or brushed metal, one per variant, a fine grain, never busy)
 // with the well standing on it as a clear glass box (dark glass floor, a fine grid, thick bevelled walls): everything on the table (the marbles, the dye, the light)
-// lies under the well and the HUD, never over the game (under the pane a marble is at most a dim shape). Each cell of a piece is a big glass marble held in a
-// faint glass box: colored glass, rather flat (an even disc, little relief), the table under it seen through it upside
-// down and tinted, a core in two layers (ribbon, cat's eye or swirl, one per piece type), tiny bubbles. Each variant's palette is seven saturated jewel colors, rich through the song
+// lies under the well and the HUD, never over the game (under the pane a marble is at most a dim shape). Each cell of a piece is a block of colored
+// glass (lit from up left, a bright bevel, its sides in perspective), the marble still uncut inside it (a faint sphere
+// glowing in it). Cut out, a marble is colored glass, rather flat (an even disc, little relief), the table under it
+// seen through it upside down and tinted, a core in two layers (ribbon, cat's eye or swirl, one per piece type), tiny
+// bubbles. Each variant's palette is seven saturated jewel colors, rich through the song
 // and richer in a drop. Real light: two slow beams grazing the table from its sides, their rays traced in 2D through the
 // marbles (glass balls refracting, reflecting, tinting and focusing the light: caustics opening behind them, colored
 // shadows, a marble lighting its neighbors), each marble shaded by the light that actually crosses it.
 //
-// A cleared row pops: its tiles vanish at once and each marble drops onto the table under the well and is shot out
+// A cleared row breaks: each block's shell (the cube around its marble) cracks into eight shards of glass thrown out
+// and tumbling in 3D (their fracture walls bright, fading out as they fall), the marble cut out of it shining a moment
+// in their midst; then it drops onto the table under the well and is shot out
 // along its row to its own side, rolling out from under the pane across the table, slowing on the felt,
 // knocking into the marbles already lying there (elastic collisions, billiard chains; a marble at rest sleeps until
 // it is hit). Pushed off the edge of the picture, a marble is gone. Every hit spreads the marbles' colors into the
@@ -510,7 +514,7 @@ vec3 MarblesUniverse::multiGlow(float seed) const {
 }
 
 // =====================================================================================================
-// The shell's shards (experiment)
+// The shell's shards
 // =====================================================================================================
 
 // A cleared block's shell (the cube around its marble) breaks into eight shards, one per eighth of a turn around the
@@ -1852,7 +1856,7 @@ void MarblesUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_marbles() {
     static const UniverseEntry e{
-        "MARBLES", "glass marbles in square tiles, shot out across a dark table where they collide and stain the felt",
+        "MARBLES", "glass marbles cut out of colored blocks, shot out across a dark table where they collide and stain the felt",
         [] { return std::unique_ptr<Universe>(new MarblesUniverse()); },
         // Songs with a real drop and some density suit it best (the table fills up and the waves have a stage).
         [](const SongLook& l) { return 0.75f + 0.25f * l.density + 0.2f * l.dynamics; },

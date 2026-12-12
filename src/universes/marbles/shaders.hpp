@@ -433,7 +433,7 @@ R"(    float dJoin = 1e3;
             return;
         }
         eFront *= 0.75; eBack *= 0.75;   // (the cube's lines a little faint: the marbles read first)
-        // (experiment) carved: a tile is a block of colored glass, its marble still uncut inside it; cleared (kind 3),
+        // carved: a tile is a block of colored glass, its marble still uncut inside it; cleared (kind 3),
         // only the marble cut out of it, a moment in its place (its shell's shards: SHARD_VS, tumbling in 3D)
         if (kind == 1 || kind == 3) {
             float k = kind == 3 ? v2.y : 0.0;
