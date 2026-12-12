@@ -491,6 +491,7 @@ uniform sampler2D uScene, uFrost, uBloom;   // the world (encoded), blurred (lin
 uniform vec4 uView;                         // the board plane: center x, y, half extents x, y
 uniform float uPx, uAspect, uWorld, uPane;  // a pixel (board units), the picture's aspect, the world shown, the glass
 uniform float uGrid;                        // how bright the well's grid
+uniform vec2 uCol;                          // the HUD columns: their centers' x (+-), a pane's half width
 uniform vec2 uSunP;                         // the sun on the picture (-1 .. 1, out of it too)
 uniform vec4 uGlare;                        // the glare's strength, the bloom's, the glass's tint, the deep's veil
 uniform vec3 uGlareCol, uFrostCol, uPanel;
@@ -530,8 +531,8 @@ void main() {
         float grid = smoothstep(uPx * 1.2, 0.0, min(g.x, g.y)) * smoothstep(uPx, -uPx, dw + 0.06);
         c = mix(c, mix(uFrostCol, vec3(1.0), 0.6), grid * uGrid);
         // the held piece's panel, the next pieces' panel
-        float dh = sdRound(w - vec2(-8.6, 7.2), vec2(1.6, 1.35), 0.22);
-        float dn = sdRound(w - vec2(8.6, 4.1), vec2(1.6, 4.45), 0.22);
+        float dh = sdRound(w - vec2(-uCol.x, 7.2), vec2(uCol.y, 1.35), 0.22);
+        float dn = sdRound(w - vec2(uCol.x, 4.1), vec2(uCol.y, 4.45), 0.22);
         c = frosted(c, fr, min(dh, dn), w.y, uGlare.z, 0.8);
         c = mix(c0, c, uPane);
         glass = smoothstep(uPx, -uPx, min(dw, min(dh, dn))) * uPane;
