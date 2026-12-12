@@ -867,7 +867,8 @@ void main() {
         hide = max(hide, 1.0 - smoothstep(0.0, 14.0, length(dd)));
     }
     float line = exp(-sq(depth / (px * 1.0))) * 0.75 + exp(-abs(depth) / (px * 5.0)) * 0.12;
-    line += step(0.0, depth) * exp(-depth / (px * 16.0)) * 0.06;
+    // (under the surface only: above it, far up a tall screen, the exponential overflowed and 0 * inf blacked it out)
+    if (depth > 0.0) line += exp(-depth / (px * 16.0)) * 0.06;
     c += uLine * line * (1.0 - 0.9 * hide) * uWaterA;
     // the cave a little darker at rest; the drop (its warm rays are the cave's): a modest lift on the lit ice and the
     // shadows behind deeper: light and shade, not a white-out
