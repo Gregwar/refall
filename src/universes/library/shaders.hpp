@@ -211,6 +211,11 @@ uniform float uDropT, uDropK, uDropSpan, uGroupN;
 uniform float uGradeK;     // the drop's recoloring of the room (0 none)
 uniform vec3 uGradeA, uGradeB;   // its two inks: the shadows', the lights' 
 
+// the tin boxes' paint: the piece's color toward a pastel (less saturated, lighter)
+vec3 tinPastel(vec3 c) {
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return mix(mix(c, vec3(l), 0.19), vec3(0.97, 0.96, 0.94), 0.33);
+}
 float levelOn(float k) { int i = int(clamp(k, 0.0, 7.0) + 0.5); return uLevelOn[i]; }
 
 
@@ -358,6 +363,7 @@ void main() {
                 float ar = h.y / max(h.x, 1e-3);
                 float e = min(1.0 - abs(u), (1.0 - abs(v)) * ar);   // to the front's edge (in half widths)
                 float pe = pu * 1.5;
+                alb = tinPastel(alb);
                 float rimK = 1.0 - smoothstep(0.15 - pe, 0.15 + pe, e);
                 float litSide = smoothstep(-0.15, 0.15, v / ar - u);   // the top-left half of the rim
                 alb = mix(alb * 0.9, mix(alb * 0.8, alb * 1.3 + 0.05, litSide), rimK);
@@ -395,7 +401,7 @@ void main() {
             emit += alb * vMat.z * 1.2 + uLed * vMat.z * 0.25;
         } else if (sty == 12) {
             // the tin's top and sides: painted, plain (its sides a little darker)
-            alb *= face == 1 ? 1.0 : 0.85;
+            alb = tinPastel(alb) * (face == 1 ? 1.0 : 0.85);
             spec = 0.5; rough = 40.0;
         } else if (face == 1 || (face == 2 && vLN.z < 0.0)) {
             // the page block (head, tail, fore-edge), the boards' edges around it
@@ -405,7 +411,8 @@ void main() {
             float pages = (1.0 - covers) * (1.0 - spineSide);
             // (a hint of its leaves: fine lines along the boards, while they are a few pixels apart)
             float lf = 0.5 + 0.5 * cos(L.x * h.x * 6.2832 / 0.075);
-            vec3 paper = cellBook ? mix(uPaper, base, 0.45) * 0.88 : uPaper;   // (on the board, tinted: quieter)
+)"
+R"(            vec3 paper = cellBook ? mix(uPaper, base, 0.45) * 0.88 : uPaper;   // (on the board, tinted: quieter)
             alb = mix(alb, paper * (1.0 - (cellBook ? 0.05 : 0.12) * lf * (1.0 - smoothstep(0.025, 0.04, px))), pages);
             emit += uPaper * vMat.z * 0.4 * pages;
         } else {

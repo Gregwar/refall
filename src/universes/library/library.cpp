@@ -816,7 +816,8 @@ void LibraryUniverse::buildBoard(const Game& g) {
                      hash32(((uint64_t)spawnN_ << 3) + (uint64_t)i), inPiece(cells[i][0], cells[i][1] - 1),
                      (inPiece(cells[i][0] - 1, cells[i][1]) ? SAME_L : 0) | (inPiece(cells[i][0] + 1, cells[i][1]) ? SAME_R : 0) |
                          (inPiece(cells[i][0], cells[i][1] + 1) ? SAME_D : 0) | (inPiece(cells[i][0], cells[i][1] - 1) ? SAME_U : 0));
-        // the ghost: a fine outline where it lands
+        // the ghost: the landing piece's box in 3D wire, as the tin boxes stand (their front on the board, their depth
+        // behind it): its outline in front, fainter behind, and the edges in depth at the outline's corners
         Piece gp = p;
         gp.y = g.ghostY();
         if (gp.y > p.y) {
@@ -829,18 +830,41 @@ void LibraryUniverse::buildBoard(const Game& g) {
             };
             const vec3 col = lerp(pieceColor(p.type), vec3(1.f), 0.2f);
             const float wpx = std::max(1.5f, 2.6f * height_ / 1080.f);
+            const float h = 0.47f, zf = 0.01f, zb = -0.62f;
+            auto L = [&](const vec3& a, const vec3& b, float alpha, float w) {
+                cellLines_.push_back({{a.x, a.y, a.z, w}, {b.x, b.y, b.z, alpha}, {col.x, col.y, col.z, 0.f}});
+            };
+            // the outline's corners: a vertex with an outline edge across it and one up or down it
+            struct V { int x, y; float wx, wy; int hz, vt; };
+            std::vector<V> verts;
+            auto vert = [&](int x, int y, float wx, float wy) -> V& {
+                for (V& v : verts)
+                    if (v.x == x && v.y == y) return v;
+                verts.push_back({x, y, wx, wy, 0, 0});
+                return verts.back();
+            };
             for (auto& c : gc) {
                 if (c[1] < Game::HIDDEN) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                const float h = 0.47f, z = 0.01f;
-                auto L = [&](const vec3& a, const vec3& b) {
-                    cellLines_.push_back({{a.x, a.y, a.z, wpx}, {b.x, b.y, b.z, 0.85f}, {col.x, col.y, col.z, 0.f}});
+                // (a cell's corners in doubled cell units: its column and row times 2, +- 1)
+                const int vx = 2 * c[0], vy = 2 * c[1];
+                auto edge = [&](int sx0, int sy0, int sx1, int sy1, bool across) {
+                    // (sx, sy: -1 or +1, the corner's side: x right, y up on screen)
+                    const vec3 a(w.x + h * sx0, w.y + h * sy0, zf), b(w.x + h * sx1, w.y + h * sy1, zf);
+                    L(a, b, 0.85f, wpx);
+                    L(vec3(a.x, a.y, zb), vec3(b.x, b.y, zb), 0.4f, wpx * 0.7f);
+                    V& v0 = vert(vx + sx0, vy - sy0, a.x, a.y);
+                    (across ? v0.hz : v0.vt)++;
+                    V& v1 = vert(vx + sx1, vy - sy1, b.x, b.y);
+                    (across ? v1.hz : v1.vt)++;
                 };
-                if (!has(c[0], c[1] - 1)) L(vec3(w.x - h, w.y + h, z), vec3(w.x + h, w.y + h, z));
-                if (!has(c[0], c[1] + 1)) L(vec3(w.x - h, w.y - h, z), vec3(w.x + h, w.y - h, z));
-                if (!has(c[0] - 1, c[1])) L(vec3(w.x - h, w.y - h, z), vec3(w.x - h, w.y + h, z));
-                if (!has(c[0] + 1, c[1])) L(vec3(w.x + h, w.y - h, z), vec3(w.x + h, w.y + h, z));
+                if (!has(c[0], c[1] - 1)) edge(-1, 1, 1, 1, true);
+                if (!has(c[0], c[1] + 1)) edge(-1, -1, 1, -1, true);
+                if (!has(c[0] - 1, c[1])) edge(-1, -1, -1, 1, false);
+                if (!has(c[0] + 1, c[1])) edge(1, -1, 1, 1, false);
             }
+            for (const V& v : verts)
+                if (v.hz && v.vt) L(vec3(v.wx, v.wy, zf), vec3(v.wx, v.wy, zb), 0.6f, wpx * 0.8f);
         }
     }
     // the previews: a next piece in the books it will fall with (the seeds of the spawn to come), the held one in its
