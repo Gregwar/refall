@@ -1464,8 +1464,9 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
         }
     const bool isDrop = dropMode_ && (sectionKnown ? sectionDrop : !music.hasSong || music.speed > 1.26f);
     dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 4.f : 0.5f, dt);
-    // the print changes on the drop's downbeat (quickly, so the pieces never sit long in between), back slowly
-    colAmt_ = approach(colAmt_, isDrop ? 1.f : 0.f, isDrop ? 10.f : 0.6f, dt);
+    // the print changes on the drop's downbeat (quickly), and back at once as it ends, a cut: half way between the two
+    // prints the pieces' lines nearly match the paper (a fade back, however short, hid the game for a moment)
+    colAmt_ = isDrop ? approach(colAmt_, 1.f, 10.f, dt) : 0.f;
     {
         const Palette target = basePalette(variant_);
         if (!palSet_) { basePal_ = target; palSet_ = true; }
