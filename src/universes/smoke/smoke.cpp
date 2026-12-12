@@ -1134,6 +1134,7 @@ void SmokeUniverse::render(const Frame& f, GLuint fbo) {
         set1i(progComp_, "uSmokeT", 0);
         set1i(progComp_, "uNoise", 1);
         set2f(progComp_, "uSmokeTexel", 1.f / smokeT_.w, 1.f / smokeT_.h);
+        set1f(progComp_, "uSmokeSoft", spill_);
         set4f(progComp_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set1f(progComp_, "uPx", px_);
         set1f(progComp_, "uTime", worldTime_);
