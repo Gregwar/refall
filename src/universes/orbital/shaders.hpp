@@ -645,6 +645,7 @@ void main() {
         float a0 = iY.w, al = iZ.w;
         float a = a0 + u * al;
         vec3 e = ux * cos(a) + uz * sin(a);
+        pl = vec3(a, R, 0.0); // (the ring's own angle and radius: its land one pattern round it, across the arcs)
         if (reg == 1) {
             float y = t * 2.0 - 1.0;
             P = iA.xyz + e * R + uy * (y * hw);
@@ -724,6 +725,11 @@ uniform vec3 uWindowC, uLandA, uLandB, uLake, uRock, uTownC, uCloudC;
 uniform float uRingDay;
 uniform vec4 uChase;     // the drop's heads of light: wheel's head - its turn, great ring's head - its turn, strength, base
 uniform vec3 uChaseC;
+// the ring's land round its angle: its noise at q blended, near the wrap, with the noise one turn back (q.x - the turn's
+// length times the noise's scale k), so the end meets the start
+float gWrapC = 0.0, gWrapW = 0.0;
+float fbmW(vec2 p, float k) { float a = fbm(p); return gWrapW > 0.0 ? mix(a, fbm(p - vec2(gWrapC * k, 0.0)), gWrapW) : a; }
+float vnoiseW(vec2 p, float k) { float a = vnoise(p); return gWrapW > 0.0 ? mix(a, vnoise(p - vec2(gWrapC * k, 0.0)), gWrapW) : a; }
 // the chase at a ring's local angle (heads of light sweeping round, each with a tail)
 float chase(float a, float head, float heads) {
     float x = (head - a) / TAU * heads;
@@ -856,23 +862,30 @@ void main() {
         // the ring's land (inside), its hull (outside), its rim walls
         float reg = mod(vExt.w - 4.0, 10.0);
         if (reg > 0.5 && reg < 1.5 && inner) {
-            vec2 w = uv;
             float hw = sz.y;
-            float across = w.y / hw;
-            vec2 q = w / hw;
+            float across = uv.y / hw;
+            // along the ring by its own angle (not the arc's): one land round the whole ring, no seams between its arcs;
+            // the noise's last stretch blended into its start where the angle wraps
+            float ang = mod(vLoc.x, TAU), Rr = vLoc.y;
+            vec2 q = vec2(ang * Rr / hw, across);
+            gWrapC = TAU * Rr / hw;
+            gWrapW = smoothstep(TAU - 0.6, TAU, ang);
+            float rs = fract(hw * 0.0137) * 10.0; // (each ring its own land)
             float foot = px / hw;
             float k1 = 1.0 - smoothstep(0.01, 0.04, foot);
-            float n = fbm(q * 0.7 + seed * 10.0) * 0.7 + fbm(q * 2.9) * 0.3;
-            // a river winding along the ring, lakes, meadows and forests, rocks and snow up the walls
-            float riv = abs(across - 0.3 * sin(q.x * 0.9 + 1.3 * sin(q.x * 0.31)) - 0.05);
+            float n = fbmW(q * 0.7 + rs, 0.7) * 0.7 + fbmW(q * 2.9, 2.9) * 0.3;
+            // a river winding along the ring (whole numbers of bends round it), lakes, meadows and forests, rocks and
+            // snow up the walls
+            float f1 = max(1.0, floor(0.9 * Rr / hw + 0.5)), f2 = max(1.0, floor(0.31 * Rr / hw + 0.5));
+            float riv = abs(across - 0.3 * sin(ang * f1 + 1.3 * sin(ang * f2)) - 0.05);
             float river = 1.0 - smoothstep(0.018, 0.03 + foot * 1.5, riv);
-            float lake = smoothstep(0.64, 0.67, fbm(q * 0.7 + 7.0)) * (1.0 - smoothstep(0.5, 0.75, abs(across)));
+            float lake = smoothstep(0.71, 0.74, fbmW(q * 0.7 + 7.0, 0.7)) * (1.0 - smoothstep(0.5, 0.75, abs(across)));
             float meadow = smoothstep(0.3, 0.72, n);
             vec3 land = mix(uLandA, uLandB, meadow);
-            land *= 0.9 + 0.2 * fbm(q * 9.0) * k1;
-            float rock = smoothstep(0.86, 0.95, abs(across) + 0.04 * fbm(q * 3.0));
+            land *= 0.9 + 0.2 * fbmW(q * 9.0, 9.0) * k1;
+            float rock = smoothstep(0.86, 0.95, abs(across) + 0.04 * fbmW(q * 3.0, 3.0));
             land = mix(land, uRock, rock);
-            land = mix(land, vec3(0.92, 0.95, 1.0), smoothstep(0.93, 0.98, abs(across) + 0.04 * fbm(q * 5.0)));
+            land = mix(land, vec3(0.92, 0.95, 1.0), smoothstep(0.93, 0.98, abs(across) + 0.04 * fbmW(q * 5.0, 5.0)));
             float wat = max(river * (1.0 - rock), lake);
             alb = mix(land, uLake, wat);
             spec = mix(0.05, 1.2, wat);
@@ -880,11 +893,11 @@ void main() {
             refl = 0.25 * wat;
             // its own daylight (mirrored in), and towns lighting up as it fills
             emit = alb * vExt.x * uRingDay;
-            float town = smoothstep(0.7, 0.82, vnoise(q * 4.0 + 3.0)) * (1.0 - wat) * (1.0 - rock);
-            float dots = smoothstep(0.6, 0.9, vnoise(q * 40.0)) * k1 + (1.0 - k1) * 0.08;
+            float town = smoothstep(0.7, 0.82, vnoiseW(q * 4.0 + 3.0, 4.0)) * (1.0 - wat) * (1.0 - rock);
+            float dots = smoothstep(0.6, 0.9, vnoiseW(q * 40.0, 40.0)) * k1 + (1.0 - k1) * 0.08;
             emit += uTownC * town * dots * vMat.w * (0.3 + 0.7 * uLights) * 1.6;
             // a few clouds drifting inside
-            float cl = smoothstep(0.66, 0.8, fbm(q * vec2(0.5, 0.9) + vec2(uTime * 0.003, 0.0) + 3.0)) * (1.0 - smoothstep(0.5, 0.8, abs(across)));
+            float cl = smoothstep(0.66, 0.8, fbmW(q * vec2(0.5, 0.9) + vec2(uTime * 0.003, 0.0) + 3.0, 0.5)) * (1.0 - smoothstep(0.5, 0.8, abs(across)));
             alb = mix(alb, uCloudC, cl * 0.75);
             emit = mix(emit, uCloudC * vExt.x * uRingDay, cl * 0.75);
         } else if (reg > 0.5 && reg < 1.5) {
