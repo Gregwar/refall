@@ -69,6 +69,20 @@ private:
     // A tile popping (its marble already thrown out): it swells a little and is gone (real time).
     struct Pop { float x, y, t, delay; int type; float seed, rot; };
     std::vector<Pop> pops_;
+    // (experiment) the shards of a cleared block's shell: a slab of glass (its face: triangles around its pivot; its
+    // walls: edges with their outward normal, fracture or outer face), thrown out and tumbling in 3D
+    struct Shard {
+        std::vector<float> tris;    // x, y (local, around the pivot)
+        std::vector<float> edges;   // ax, ay, bx, by, nx, ny, fracture (1) / outer (0)
+        vec2 pivot, v;
+        vec3 axis{0.f, 0.f, 1.f}, col;
+        float rot = 0, spin = 0, t = 0, delay = 0;
+    };
+    std::vector<Shard> shards_;
+    std::vector<Vert> shardVerts_;
+    GLuint progShard_ = 0;
+    void breakShell(vec2 at, const vec3& col, float delay, float vigor);
+    void drawShards();
 
     // ---- The marbles on the table (under the well and the HUD): shot out, rolling, colliding, at rest.
     struct Marble {

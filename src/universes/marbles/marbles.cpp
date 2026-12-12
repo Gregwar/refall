@@ -90,7 +90,7 @@ const int CORE_STYLE[7] = {0, 1, 2, 1, 0, 2, 1};
 float mseed(int type, float seed) { return (float)CORE_STYLE[std::clamp(type, 0, 6)] + std::fmod(std::fabs(seed), 1.f) * 0.999f; }
 // A cleared block breaks: its shell (the cube around the marble) cracks and flies apart in CARVE, the marble cut out of
 // it leaving after RELEASE.
-constexpr float CARVE = 0.55f, RELEASE = 0.28f;
+constexpr float CARVE = 0.55f, RELEASE = 0.28f, SHARD_LIFE = 1.1f, SHARD_HALF = 0.2f; // (a shard's half thickness)
 constexpr float SHUTTER = 0.035f;                      // the motion blur of a rolling marble (s)
 constexpr float WORLD_K = 0.74f;                       // the marbles on the table, dimmer than the board's
 const vec3 SPEC_FX[3] = {{1.15f, 0.22f, 0.12f}, {0.25f, 1.05f, 0.35f}, {0.12f, 0.3f, 1.2f}};   // red, green, blue                          // a tile pops in this long (s, real time)
@@ -161,6 +161,7 @@ bool MarblesUniverse::init(int width, int height) {
     progMarble_ = compile(shaders::MARBLE_VS, shaders::MARBLE_FS, "marbles marble");
     progFx_ = compile(shaders::FX_VS, shaders::FX_FS, "marbles fx");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "marbles shape");
+    progShard_ = compile(shaders::SHARD_VS, shaders::SHAPE_FS, "marbles shard");
     progPost_ = compile(ugl::FULLSCREEN_VS, shaders::POST_FS, "marbles post");
     progLight_ = compile(shaders::LIGHT_VS, shaders::LIGHT_FS, "marbles light");
     progStain_ = compile(shaders::STAIN_VS, shaders::STAIN_FS, "marbles stain");
@@ -244,7 +245,7 @@ MarblesUniverse::~MarblesUniverse() {
     lightT_.destroy();
     lightNowT_.destroy();
     stainT_.destroy();
-    for (GLuint p : {progSky_, progMarble_, progFx_, progShape_, progPost_, progLight_, progStain_, progWash_, progEase_}) glDeleteProgram(p);
+    for (GLuint p : {progSky_, progMarble_, progFx_, progShape_, progPost_, progLight_, progStain_, progWash_, progEase_, progShard_}) glDeleteProgram(p);
     for (GLuint v : {marbleVao_, fxVao_, shapeVao_, lightVao_, stainVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, marbleVbo_, fxVbo_, shapeVbo_, lightVbo_, stainVbo_}) glDeleteBuffers(1, &b);
 }
@@ -430,6 +431,7 @@ void MarblesUniverse::onEvent(const GameEvent& ev, const Game& game) {
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const float seed = s.known ? s.seed : hashf((float)c.x, (float)c.y), rot = s.known ? s.rot : 0.f;
             pops_.push_back({p.x, p.y, 0.f, 0.f, type, seed, rot});
+            breakShell(v2(p.x, p.y), mcol(type), 0.f, quadClear ? 1.25f : 1.f);
             launch(v2(p.x, p.y), type, seed, rot, RELEASE, quadClear ? 1.25f : 1.f);
         }
         // the rows above come down
@@ -458,6 +460,7 @@ void MarblesUniverse::onEvent(const GameEvent& ev, const Game& game) {
             const float delay = 0.25f + (c.y - top) * 0.06f + std::fabs(c.x - 4.5f) * 0.012f;
             const float seed = s.known ? s.seed : hashf((float)c.x, (float)c.y), rot = s.known ? s.rot : 0.f;
             pops_.push_back({p.x, p.y, 0.f, delay, type, seed, rot});
+            breakShell(v2(p.x, p.y), mcol(type), delay, 1.f);
             launch(v2(p.x, p.y), type, seed, rot, delay + RELEASE, 1.f);
         }
         for (auto& row : slots_)
@@ -504,6 +507,110 @@ vec3 MarblesUniverse::multiGlow(float seed) const {
     const int a = (int)std::fmod(st, 7.0), b = (a + 1) % 7, c = (a + 2) % 7;
     // (the three colors it shows, the glow a blend of them)
     return (lerp(pal_.piece[a], pal_.piece[b], g) + lerp(pal_.piece[b], pal_.piece[c], g) + lerp(pal_.piece[c], pal_.piece[(c + 1) % 7], g)) * (1.f / 3.f);
+}
+
+// =====================================================================================================
+// The shell's shards (experiment)
+// =====================================================================================================
+
+// A cleared block's shell (the cube around its marble) breaks into eight shards, one per eighth of a turn around the
+// marble: each a slab of glass (its face between the marble's sphere and the cube's outline, its fracture walls the
+// sphere's arc and the two cuts, its outer wall the cube's side), thrown out from the marble and tumbling.
+void MarblesUniverse::breakShell(vec2 at, const vec3& col, float delay, float vigor) {
+    const float hf = TILE_H * 0.985f, R = TILE_R;
+    for (int i = 0; i < 8; i++) {
+        const int N = 4;
+        vec2 in[N + 1], out[N + 1];
+        vec2 cen = v2(0.f, 0.f);
+        for (int j = 0; j <= N; j++) {
+            const float a = (i + (float)j / N) * (PI / 4.f);
+            const float c = std::cos(a), s = std::sin(a);
+            in[j] = v2(c * R, s * R);
+            const float t = hf / std::max(std::fabs(c), std::fabs(s));
+            out[j] = v2(c * t, s * t);
+            cen = v2(cen.x + in[j].x + out[j].x, cen.y + in[j].y + out[j].y);
+        }
+        cen = v2(cen.x / (2.f * (N + 1)), cen.y / (2.f * (N + 1)));
+        Shard sh;
+        sh.col = col;
+        auto L = [&](vec2 p) { return v2(p.x - cen.x, p.y - cen.y); };
+        auto tri = [&](vec2 a, vec2 b, vec2 c) {
+            for (vec2 p : {L(a), L(b), L(c)}) { sh.tris.push_back(p.x); sh.tris.push_back(p.y); }
+        };
+        auto edge = [&](vec2 a, vec2 b, float fracture) {
+            const vec2 la = L(a), lb = L(b);
+            vec2 n = v2(lb.y - la.y, -(lb.x - la.x));
+            const float nl = std::max(1e-5f, std::sqrt(n.x * n.x + n.y * n.y));
+            n = v2(n.x / nl, n.y / nl);
+            if ((la.x + lb.x) * n.x + (la.y + lb.y) * n.y < 0.f) n = v2(-n.x, -n.y);   // (away from the shard's middle)
+            for (float f : {la.x, la.y, lb.x, lb.y, n.x, n.y, fracture}) sh.edges.push_back(f);
+        };
+        for (int j = 0; j < N; j++) {
+            tri(in[j], out[j], out[j + 1]);
+            tri(in[j], out[j + 1], in[j + 1]);
+            edge(in[j], in[j + 1], 1.f);    // the sphere's arc
+            edge(out[j], out[j + 1], 0.f);  // the cube's side
+        }
+        edge(in[0], out[0], 1.f);
+        edge(in[N], out[N], 1.f);
+        sh.pivot = v2(at.x + cen.x, at.y + cen.y);
+        // thrown out from the marble (and a little up), then falling; tumbling about an axis mostly in the plane
+        const float mid = (i + 0.5f) * (PI / 4.f) + rng_.range(-0.25f, 0.25f);
+        const float sp = rng_.range(2.5f, 4.5f) * vigor;
+        sh.v = v2(std::cos(mid) * sp, std::sin(mid) * sp + rng_.range(1.f, 3.f));
+        const float aa = rng_.range(0.f, TAU);
+        sh.axis = normalize(vec3(std::cos(aa), std::sin(aa), rng_.range(-0.5f, 0.5f)));
+        sh.spin = (rng_.chance(0.5f) ? 1.f : -1.f) * rng_.range(5.f, 10.f);
+        sh.delay = delay + 0.05f;   // (a beat cracked in place)
+        shards_.push_back(std::move(sh));
+    }
+}
+
+// The shards as triangles on the board: each turned in 3D about its axis (Rodrigues) and seen straight on, its walls
+// that face the camera first, then its face; lit from up left; fading out at the end of their flight.
+void MarblesUniverse::drawShards() {
+    if (shards_.empty()) return;
+    shardVerts_.clear();
+    const vec3 Ld = normalize(vec3(-0.5f, 0.6f, 0.8f));
+    auto lightOf = [&](const vec3& n) { return 0.35f + 0.75f * std::max(0.f, dot(n, Ld)); };
+    for (const Shard& s : shards_) {
+        const float t = std::max(0.f, s.t - s.delay);
+        const float a = 0.97f * (1.f - smoothstepf(SHARD_LIFE * 0.55f, SHARD_LIFE, s.t - s.delay));
+        if (a <= 0.003f) continue;
+        const float rot = s.t < s.delay ? 0.f : s.rot;
+        const float ca = std::cos(rot), sa = std::sin(rot);
+        const vec3 k = s.axis;
+        auto R = [&](const vec3& v) { return v * ca + cross(k, v) * sa + k * (dot(k, v) * (1.f - ca)); };
+        auto put3 = [&](const vec3& lp, const vec3& c) {
+            const vec3 w = R(lp);
+            shardVerts_.push_back({s.pivot.x + w.x, s.pivot.y + w.y, c.x, c.y, c.z, a});
+        };
+        (void)t;
+        const vec3 nFront = R(vec3(0.f, 0.f, 1.f));
+        const float zs = nFront.z >= 0.f ? 1.f : -1.f;
+        for (size_t i = 0; i + 7 <= s.edges.size(); i += 7) {
+            const float* e = &s.edges[i];
+            const vec3 n = R(vec3(e[4], e[5], 0.f));
+            if (n.z <= 0.f) continue;
+            // a fracture: fresh glass, bright; the cube's side: its color, darker
+            const vec3 c = e[6] > 0.5f ? lerp(s.col, vec3(1.f), 0.45f) * lightOf(n) : s.col * 0.55f * lightOf(n);
+            const vec3 a0(e[0], e[1], SHARD_HALF * zs), b0(e[2], e[3], SHARD_HALF * zs);
+            const vec3 a1(e[0], e[1], -SHARD_HALF * zs), b1(e[2], e[3], -SHARD_HALF * zs);
+            put3(a0, c); put3(b0, c); put3(b1, c);
+            put3(a0, c); put3(b1, c); put3(a1, c);
+        }
+        const vec3 nf = nFront * zs;
+        const vec3 fc = s.col * (0.55f + 0.5f * std::max(0.f, dot(nf, Ld))) + vec3(0.08f) * std::pow(std::max(0.f, dot(nf, Ld)), 8.f);
+        for (size_t i = 0; i + 2 <= s.tris.size(); i += 2) put3(vec3(s.tris[i], s.tris[i + 1], SHARD_HALF * zs), fc);
+    }
+    if (shardVerts_.empty()) return;
+    glUseProgram(progShard_);
+    setMat(progShard_, "uVP", vp_);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBindVertexArray(shapeVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, shapeVbo_);
+    glBufferData(GL_ARRAY_BUFFER, shardVerts_.size() * sizeof(Vert), shardVerts_.data(), GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)shardVerts_.size());
 }
 
 // =====================================================================================================
@@ -959,6 +1066,14 @@ void MarblesUniverse::simulate(const Game& game, const MusicState& music, float 
     simulateMarbles(dt);
 
     for (Pop& p : pops_) p.t += dt;
+    for (Shard& s : shards_) {
+        s.t += dt;
+        if (s.t < s.delay) continue;
+        s.v.y -= 18.f * dt;
+        s.pivot = v2(s.pivot.x + s.v.x * dt, s.pivot.y + s.v.y * dt);
+        s.rot += s.spin * dt;
+    }
+    shards_.erase(std::remove_if(shards_.begin(), shards_.end(), [](const Shard& s) { return s.t > s.delay + SHARD_LIFE; }), shards_.end());
     pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.t > p.delay + CARVE; }), pops_.end());
     for (auto& row : slots_)
         for (Slot& s : row) {
@@ -1689,6 +1804,7 @@ void MarblesUniverse::render(const Frame& f, GLuint fbo) {
     if (!f.bare) drawBoard(game, world);
     flush();
     flushFx();   // (the falling piece's glow, over the glass)
+    drawShards();
     // ---- Previews: small tiles and marbles.
     if (!f.bare) {
         auto preview = [&](int type, vec2 center, float sc, float alpha) {

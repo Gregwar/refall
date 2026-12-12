@@ -433,8 +433,8 @@ R"(    float dJoin = 1e3;
             return;
         }
         eFront *= 0.75; eBack *= 0.75;   // (the cube's lines a little faint: the marbles read first)
-        // (experiment) carved: a tile is a block of colored glass, its marble still uncut inside it; cleared, the
-        // shell (the cube around the marble) cracks and flies apart in eight shards, freeing the marble cut out of it
+        // (experiment) carved: a tile is a block of colored glass, its marble still uncut inside it; cleared (kind 3),
+        // only the marble cut out of it, a moment in its place (its shell's shards: SHARD_VS, tumbling in 3D)
         if (kind == 1 || kind == 3) {
             float k = kind == 3 ? v2.y : 0.0;
             vec3 cb = c0;
@@ -449,19 +449,9 @@ R"(    float dJoin = 1e3;
                     res = vec4(m, smoothstep(1.0, 1.0 - px / R * 1.6, rl));
                 }
             }
-            float t = smoothstep(0.12, 1.0, k);
             vec2 hq = vec2(0.0);
             bool hit = false;
             if (kind == 1) { hq = p - v3.xy; hit = true; }   // (the block jolts on a hard drop)
-            else for (int i = 0; i < 8 && !hit; i++) {
-                float a = (float(i) + 0.5) * 0.7854;
-                float sp = 0.8 + 0.6 * fract(sin(float(i) * 12.9 + v2.z * 7.1) * 4375.5);
-                vec2 qi = p - (vec2(cos(a), sin(a)) * sp * 1.3 * t + vec2(0.0, -1.1 * t * t)) * h * 2.0;
-                if (max(abs(qi.x), abs(qi.y)) > hf || length(qi) < R) continue;
-                float an = atan(qi.y, qi.x);
-                if (an < 0.0) an += 6.28318;
-                if (int(floor(an / 0.7854)) == i) { hit = true; hq = qi; }
-            }
             vec4 sh = vec4(0.0);
             if (hit && max(abs(hq.x), abs(hq.y)) <= hf) {
                 // the block: colored glass lit from up left, a bright bevel on the lit edges, the uncut marble glowing
@@ -476,15 +466,7 @@ R"(    float dJoin = 1e3;
                 bc *= 1.0 - 0.22 * exp(-abs(rl - 1.0) * 14.0);
                 bc = mix(bc, lt > 0.0 ? mix(cb, vec3(1.0), 0.45) : cb * 0.35, bev * 0.75);
                 bc += cb * uMulti * 0.25;
-                if (kind == 3) {
-                    // the cracks running out from the marble, then the fresh fracture faces lit as they part
-                    float an = mod(atan(hq.y, hq.x) + 6.28318, 0.7854);
-                    float cd = min(an, 0.7854 - an) * length(hq);
-                    float crack = max(smoothstep(0.015, 0.0, cd), smoothstep(0.015, 0.0, abs(length(hq) - R)));
-                    bc = mix(bc, vec3(1.0), crack * smoothstep(0.0, 0.1, k) * 0.8);
-                    bc += vec3(1.0) * exp(-(length(hq) - R) / 0.025) * 0.4 * step(0.01, t);
-                }
-                float sa = smoothstep(px, -px, -e) * (kind == 3 ? 1.0 - smoothstep(0.55, 1.0, k) : 0.97);
+                float sa = smoothstep(px, -px, -e) * 0.97;
                 sh = vec4(mix(bc, uBridgeInk, bb), sa);
             } else if (kind == 1 && hull > 0.5) {
                 // the block's sides, in perspective
@@ -663,6 +645,17 @@ void main() {
 }
 )";
 
+// The shards of a cleared block's shell: flat-shaded triangles on the board (their 3D tumbling projected on the CPU).
+inline const char* SHARD_VS = R"(#version 330 core
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec4 aCol;
+uniform mat4 uVP;
+out vec4 vCol;
+void main() {
+    vCol = aCol;
+    gl_Position = uVP * vec4(aPos, 0.0, 1.0);
+}
+)";
 inline const char* SHAPE_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aCol;
