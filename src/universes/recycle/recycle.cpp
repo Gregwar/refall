@@ -647,8 +647,9 @@ void RecycleUniverse::preassemble(const Game& g, float window) {
     sendSpawnHome();
     const int type = g.next(0);
     if (type < 0 || g.over()) return;
-    const float fit = std::clamp(0.85f * window / 0.51f, 0.2f, 1.f); // (the flights take 0.51 s at pace 1)
-    const float pace = g.twentyG() ? fit : std::min(fit, std::clamp(2.f / (std::max(fallRate_, 0.1f) * 0.45f), 0.2f, 1.f));
+    // (timed to the piece's coming, whatever the fall's speed: they land as it appears, a line's clear done; the
+    // flights take 0.51 s at pace 1)
+    const float pace = std::clamp(0.95f * window / 0.51f, 0.2f, 1.2f);
     launchCubes(g, Piece{type, 0, type == O ? 4 : 3, 1}, T_SPAWN, pace);
 }
 
