@@ -255,6 +255,7 @@ private:
     float energy_ = 0.5f;
     bool dropMode_ = false, wasDrop_ = false;
     float dropAmt_ = 0.f, swell_ = 0.f;
+    float lightWm_ = 0.f, lightWp_ = 0.f, lightSwell_ = 0.f; // the light's own, slower, level and swell
     float kickIn_ = 0.f, kickK_ = 0.f, causticPhase_ = 0.f;
     float melody_ = 0.5f, energyS_ = 0.5f;
     float surge_ = 0.f;

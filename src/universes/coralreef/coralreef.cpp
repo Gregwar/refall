@@ -1504,6 +1504,12 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
+    // (the light follows the music's level and swell slowly: a chorus coming in, or a drop announced, brightened the
+    // shafts, the sun and the caustics within a second or at once, a jolt)
+    lightWm_ = approach(lightWm_, wm, 0.45f, dt);
+    lightWp_ = approach(lightWp_, wp, 0.45f, dt);
+    lightSwell_ = approach(lightSwell_, swell_, 0.8f, dt);
+    const float lwm = lightWm_, lwp = lightWp_, lsw = lightSwell_;
     bool sectionKnown = false, sectionDrop = false;
     for (const HudText& h : f.hud)
         if (h.role == HUD_SECTION) {
@@ -1800,7 +1806,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const vec3 sunDir = normalize(vec3(std::sin(pal_.sunAz) * std::cos(pal_.sunEl), std::sin(pal_.sunEl),
                                        std::cos(pal_.sunAz) * std::cos(pal_.sunEl) * -0.6f));
-    const float lightK = (1.f + 0.08f * wm + 0.15f * wp + 0.12f * life + 0.08f * swell_) * (1.f + 0.2f * smoothstepf(30.f, 37.f, camL_));
+    const float lightK = (1.f + 0.08f * lwm + 0.15f * lwp + 0.12f * life + 0.08f * lsw) * (1.f + 0.2f * smoothstepf(30.f, 37.f, camL_));
     auto setReef = [&](GLuint p) {
         set3f(p, "uEye", eye_);
         set3f(p, "uSunDir", sunDir);
@@ -1810,15 +1816,15 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         set3f(p, "uWaterC", pal_.water);
         set3f(p, "uDeepC", pal_.deep);
         set3f(p, "uHazeC", pal_.haze);
-        set3f(p, "uCausticC", pal_.caustic * (0.9f + 0.25f * wp));
+        set3f(p, "uCausticC", pal_.caustic * (0.9f + 0.25f * lwp));
         // (the water's clarity grows with the scale: the reef's whole size reads through its haze)
-        set1f(p, "uFogD", pal_.fog * (1.f + 0.06f * wp) * std::pow(std::max(1.f, camD_ / 15.6f), 1.f));
+        set1f(p, "uFogD", pal_.fog * (1.f + 0.06f * lwp) * std::pow(std::max(1.f, camD_ / 15.6f), 1.f));
         set1f(p, "uTime", time_);
         set1f(p, "uCaustK", pal_.caustics * (1.f + 0.25f * kickK_));
         set1f(p, "uCaustPhase", causticPhase_);
         set1f(p, "uBridge", bridge);
         set1f(p, "uNight", pal_.night);
-        set1f(p, "uGlowK", pal_.glow * (1.f + 0.3f * wp + 0.3f * life));
+        set1f(p, "uGlowK", pal_.glow * (1.f + 0.3f * lwp + 0.3f * life));
         set3f(p, "uBridgeCol", bridge_.color);
         set1f(p, "uLensD", 0.04f * camD_);
         set1f(p, "uSurfY", surfY_);
@@ -2110,7 +2116,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     set2f(progComp_, "uTan", tanH_ * aspect_, tanH_);
     set3f(progComp_, "uRayC", pal_.ray * (1.f - bridge));
     set2f(progComp_, "uSunVP", 0.5f + 0.35f * std::sin(pal_.sunAz) * std::cos(pal_.sunEl) * 2.f, 1.f + 1.6f * std::tan(pal_.sunEl) * 0.5f);
-    set1f(progComp_, "uRays", pal_.rays * (0.75f + 0.15f * wm + 0.3f * wp + 0.3f * life + 0.15f * swell_));
+    set1f(progComp_, "uRays", pal_.rays * (0.75f + 0.15f * lwm + 0.3f * lwp + 0.3f * life + 0.15f * lsw));
     set1f(progComp_, "uSat", pal_.sat);
     set1f(progComp_, "uFocus", camD_);
     set1f(progComp_, "uDof", 9.f * (1.f - smoothstepf(0.35f, 4.f, camD_)) * worldT_.h / 720.f);
