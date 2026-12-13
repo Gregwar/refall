@@ -219,7 +219,8 @@ void main() {
     }
     if (kind == 4) {
         // the well's glass: the fine grid of the cells' lines etched in it, light threads frosted here and there with
-        // a glint, over a faint haze dimming the night behind it a little
+        // a glint, over a dark haze dimming the night behind it (about 20% darker to the eye: the lanterns stand out
+        // from the water and the far lights behind the well)
         if (face != 0) discard;
         vec2 gd = abs(fract(vW.xy) - 0.5);
         gd = 0.5 - gd; // the distance to the nearest cell line
@@ -228,7 +229,7 @@ void main() {
         float glint = smoothstep(0.8, 0.97, vnoise(vW.xy * 47.0 + 5.0));
         float grain = vnoise(vW.xy * 80.0);
         vec3 c = vC.rgb * (line * (frost + 2.0 * glint) * 0.12 + 0.004 * grain);
-        frag = vec4(c, 0.12) * vC.w;
+        frag = vec4(c, 0.42) * vC.w;
         return;
     }
     if (kind == 0 || kind == 1) {
