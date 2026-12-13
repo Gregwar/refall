@@ -1530,7 +1530,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     dropT_ += dt;
     dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 0.8f : 0.3f, dt);
     const float life = smoothstepf(0.f, 1.f, dropAmt_);
-    dropLight_ = approach(dropLight_, isDrop ? 1.f : 0.f, isDrop ? 0.45f : 0.16f, dt);
+    dropLight_ = approach(dropLight_, isDrop ? 1.f : 0.f, isDrop ? 1.6f : 0.25f, dt);
     swell_ = approach(swell_, 0.f, 0.4f, dt);
 
     // ---- The lines -> the reef.
@@ -1618,22 +1618,30 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         } else if (s.startT < 0.f) s.grow = approach(s.grow, 0.f, 0.35f, wdt);
     }
 
-    // ---- The palette: the variant, slow motion's deep blue, game over's dusk, the drop's swell.
+    // ---- The palette: the variant, slow motion's deep blue, game over's dusk, the drop's night.
     {
         const Palette target = paletteOf(variant_);
         if (!palSet_) { basePal_ = target; palSet_ = true; }
         else lerpPalette(basePal_, target, 1.f - std::exp(-dt * 1.0f));
         pal_ = basePal_;
-        // the drop: a magical dusky blue-violet, so the spawn glows
+        // the drop: night falls on the reef at once, the water near black, a faint moonlight from the surface,
+        // and the reef lights up in the dark (the corals fluorescent, the polyps and the blocks glowing, the
+        // spawn's eggs glowing points)
         const float dusk = smoothstepf(0.f, 1.f, dropLight_) * (1.f - slow_);
         if (dusk > 0.01f) {
             Palette d = pal_;
-            d.water = lin(0x2c3aa8); d.deep = lin(0x0e0c48); d.haze = lin(0x7a68d8); d.surface = lin(0x9a8af0);
-            d.sun = pal_.sun * vec3(0.8f, 0.72f, 1.f); d.shade = lin(0x2a2878); d.rim = lin(0xb08aff);
-            d.caustic = lin(0xd0b8ff); d.ray = lin(0xc4a8ff);
-            d.sand = pal_.sand * vec3(0.8f, 0.78f, 0.95f); d.sand2 = pal_.sand2 * vec3(0.8f, 0.78f, 0.95f);
-            d.rays = pal_.rays * 1.15f; d.caustics = pal_.caustics * 0.8f; d.glow = std::max(pal_.glow, 0.35f);
-            lerpPalette(pal_, d, dusk * 0.8f);
+            d.water = lin(0x020a1e); d.deep = lin(0x000208); d.haze = lin(0x040c24); d.surface = lin(0x081634);
+            d.sun = lin(0x22305c); d.shade = lin(0x020412); d.rim = lin(0x3a62d8);
+            d.caustic = lin(0x2a4488); d.ray = lin(0x2a3c78);
+            d.sand = pal_.sand * vec3(0.2f, 0.22f, 0.34f); d.sand2 = pal_.sand2 * vec3(0.2f, 0.22f, 0.34f);
+            d.rock = pal_.rock * vec3(0.22f, 0.24f, 0.36f); d.rock2 = pal_.rock2 * vec3(0.22f, 0.24f, 0.36f);
+            d.fog = pal_.fog * 0.8f;
+            d.rays = pal_.rays * 0.3f; d.caustics = pal_.caustics * 0.15f;
+            d.glow = 1.4f; d.night = 1.f; d.sat = 1.2f;
+            // the fluorescent corals (MOONLIT's)
+            const unsigned fluo[8] = {0xff5a8a, 0xb060ff, 0xffe040, 0xffa030, 0x30ffe0, 0xff40d0, 0xa0ff40, 0x6a7aff};
+            for (int i = 0; i < 8; i++) d.reef[i] = lin(fluo[i]);
+            lerpPalette(pal_, d, dusk);
             for (int i = 0; i < 7; i++) pal_.piece[i] = basePal_.piece[i];
             pal_.ink = basePal_.ink; pal_.accent = basePal_.accent; pal_.veil = basePal_.veil;
         }

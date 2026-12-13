@@ -143,7 +143,7 @@ private:
     float swirl_ = 0.f, swirlT_ = -1.f, swirlSide_ = 1.f; // a quad: the schools swirl together for a while
 
     // ---- The drop: mass coral spawning, a pair of mantas looping through a side band, the schools in one
-    // great bait ball on the other side, the light turning dusky blue-violet.
+    // great bait ball on the other side, night falling at once (the reef lit up in fluorescence).
     struct Egg { vec3 p; float r, age, life, seed, fade; vec3 col; };
     std::vector<Egg> eggs_;
     float spawnAcc_ = 0.f, dropT_ = 0.f, dropLight_ = 0.f, mantaK_ = 0.f, pulse_ = 0.f;
