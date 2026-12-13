@@ -3,6 +3,21 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.23
+
+### Game
+
+- No changes to the whole game in this release: the changes are in single universes
+
+### Universes
+
+- LIBRARY: the blocks are tin boxes painted in pastels of their pieces' colors (an embossed rim, a groove, a rivet at each corner, a little sheen) instead of books; the ghost is the landing piece's box in 3D wire; the room's books keep their own colors in the drop; lighter on the GPU (about 30% less a frame, in the browser too)
+- RECYCLE: bigger cubes with a hairline gap; the next piece's cubes leave the heaps as a piece locks and come together at the top, timed to its coming whatever the fall's speed (a clear leaves them the time: the piece appears whole); a piece whose cubes are still coming (a fast fall, a hyperdrop) is drawn as a dotted outline in its color
+- BAUHAUS: the grey pieces green (a Bauhaus green, an olive in ALBERS)
+- ORBITAL: the rings' land one pattern round each whole ring, no longer broken at every arc
+- SMOKE: the smoke no longer grainy and pixelated in the drop
+- Fixes: BLUEPRINT's print comes back at once as a drop ends (half way through its fade the game was all but gone for a moment); RECYCLE's cube sent elsewhere mid-flight no longer hangs in the air
+
 ## 1.0.22
 
 ### Game
