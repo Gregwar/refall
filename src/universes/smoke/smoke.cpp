@@ -19,7 +19,7 @@
 // iris opens while the smoke rises in; after one the iris closes, the lamp cools back down and dies, the smoke thinning.
 //
 // Cost: the smoke (a slab of noise ray-marched through the beam, with a few steps toward the lamp for the shafts)
-// is drawn at a reduced resolution (at most 400 lines); only the well, the blocks, the sprites and the text are
+// is drawn at a reduced resolution (at most 540 lines); only the well, the blocks, the sprites and the text are
 // drawn at full resolution.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane, so the well, the
@@ -317,8 +317,9 @@ void SmokeUniverse::resize(int width, int height) {
 }
 
 void SmokeUniverse::createTargets() {
-    // The smoke at most 400 lines (soft; the beam's edge stays crisp enough once upsampled).
-    const int sh = std::max(90, std::min(400, height_ / 2));
+    // The smoke at most 540 lines (soft; the beam's edge stays crisp enough once upsampled; at 400 its grain showed
+    // as small squares on a big screen).
+    const int sh = std::max(90, std::min(540, height_ / 2));
     const int sw = std::max(160, (int)std::lround((float)sh * width_ / height_));
     smokeT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);

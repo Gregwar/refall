@@ -195,14 +195,15 @@ void main() {
     sm += texture(uSmokeT, uv + uSmokeTexel * vec2(-0.4, 0.7)) * 0.15;
     sm += texture(uSmokeT, uv + uSmokeTexel * vec2(-0.7, -0.4)) * 0.15;
     sm += texture(uSmokeT, uv + uSmokeTexel * vec2(0.4, -0.7)) * 0.15;
-    if (uSmokeSoft > 0.01) {
-        // a drop: a wider ring too (the smoke's sampling grain, thick and bright then, blurred away)
+    {
+        // a wider ring too, always (the smoke's sampling grain, upscaled, showed as small squares; thicker and
+        // brighter in a drop, it is blurred a little more then)
         vec4 r = vec4(0.0);
         for (int i = 0; i < 6; i++) {
             float a = float(i) * 1.0472 + 0.3;
             r += texture(uSmokeT, uv + uSmokeTexel * vec2(cos(a), sin(a)) * 1.7);
         }
-        sm = mix(sm, sm * 0.4 + r / 6.0 * 0.6, uSmokeSoft);
+        sm = mix(sm, sm * 0.4 + r / 6.0 * 0.6, 0.65 + 0.35 * uSmokeSoft);
     }
     // the far wall of the stage: black, with the pool of the beam where it lands
     vec3 back = uFill * 0.15 + uWallCol * uLCol * uGain * uWall * spot(vec3(p, -24.0), 0.35);
