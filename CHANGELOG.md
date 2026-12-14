@@ -3,6 +3,19 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.24
+
+### Game
+
+- Campaign: CORAL REEF (stage 13, song 1) plays Crunkz - Hurt You (was The Bausa - Magnetic); ARCHITECT (stage 13, song 2) plays oskar med k, Haley Joelle - i think i'm addicted (was CloZee - Koto)
+
+### Universes
+
+- CORAL REEF: the drop makes night fall on the reef at once (the water near black, a faint moonlight from the surface) and the reef lights up in the dark: fluorescent corals, glowing polyps and blocks; the day comes back over a few seconds after it
+- LANTERNS: a dark haze on the well's glass (about 20% darker behind the well): the lanterns stand out from the water and the far lights
+- SMOKE: the smoke no longer pixelated on a big screen (drawn at up to 540 lines, softer when upscaled)
+- Fixes: CORAL REEF's light follows the music's swell slowly, no more sudden brightening as a chorus comes in
+
 ## 1.0.23
 
 ### Game
