@@ -205,6 +205,7 @@ bool BauhausUniverse::init(int width, int height) {
     progCard_ = ugl::program(shaders::CARD_VS, (common + shaders::CARD_FS).c_str(), "bauhaus cards");
     progShadow_ = ugl::program(shaders::SHADOW_VS, (common + shaders::SHADOW_FS).c_str(), "bauhaus shadows");
     progSheet_ = ugl::program(ugl::FULLSCREEN_VS, (common + shaders::SHEET_FS).c_str(), "bauhaus sheet light");
+    progInvert_ = ugl::program(ugl::FULLSCREEN_VS, shaders::INVERT_FS, "bauhaus invert");
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
@@ -334,7 +335,7 @@ void BauhausUniverse::resize(int width, int height) {
 
 BauhausUniverse::~BauhausUniverse() {
     posterT_.destroy();
-    for (GLuint p : {progShape_, progText_, progComp_, progCard_, progShadow_, progSheet_}) glDeleteProgram(p);
+    for (GLuint p : {progShape_, progText_, progComp_, progCard_, progShadow_, progSheet_, progInvert_}) glDeleteProgram(p);
     for (GLuint v : {shapeVao_, textVao_, cubeVao_, quadVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, shapeVbo_, textVbo_, cubeVbo_}) glDeleteBuffers(1, &b);
     for (Font* f : {&med_, &light_}) {
@@ -1832,6 +1833,8 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
         if (dropLift_ <= 0.f && up) dropClock_ = 0.0;
         if (up && !f.paused) dropClock_ += std::clamp(beat - lastBeat_, 0.0, 0.5) * (double)lerpf(1.f, 0.4f, slow_);
         lastBeat_ = beat;
+        // the drop inverts the whole picture at once (a print's negative), back over half a second after it
+        invert_ = up ? std::min(1.f, invert_ + dt / 0.12f) : std::max(0.f, invert_ - dt / 0.5f);
         if (up) dropLift_ = std::min(1.f, dropLift_ + dt / 1.1f);
         else dropLift_ = std::max(0.f, dropLift_ - dt / 1.8f);
         hop_ = std::min(1.f, hop_ + dt / 0.8f);
@@ -1952,6 +1955,16 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
         flushShapes();
     }
     drawHud(f);
+
+    // ---- The drop's negative: every color inverted (the paper black, the ink white, the primaries their
+    // complements), the pieces and the HUD too. One pass blending 1 - dst over the frame.
+    if (invert_ > 0.001f) {
+        glUseProgram(progInvert_);
+        set1f(progInvert_, "uK", smoothstepf(0.f, 1.f, invert_));
+        glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA);
+        ugl::drawFullscreen();
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    }
     glDisable(GL_BLEND);
 }
 

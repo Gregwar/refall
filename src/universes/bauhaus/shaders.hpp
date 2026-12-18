@@ -385,4 +385,11 @@ void main() {
 }
 )";
 
+// The drop's negative: drawn with the blend (1 - dst) * k + dst * (1 - k).
+inline const char* INVERT_FS = R"(#version 330 core
+out vec4 frag;
+uniform float uK;
+void main() { frag = vec4(uK); }
+)";
+
 } // namespace bauhaus_shaders

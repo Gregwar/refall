@@ -139,7 +139,7 @@ private:
     void drawBoard(const Game& g);
 
     // ---- GL.
-    GLuint progShape_ = 0, progText_ = 0, progComp_ = 0, progCard_ = 0, progShadow_ = 0, progSheet_ = 0;
+    GLuint progShape_ = 0, progText_ = 0, progComp_ = 0, progCard_ = 0, progShadow_ = 0, progSheet_ = 0, progInvert_ = 0;
     GLuint quadVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0, textVao_ = 0, textVbo_ = 0;
     GLuint cubeVao_ = 0, cubeVbo_ = 0, quadVao_ = 0;
     ugl::Target posterT_;
@@ -167,6 +167,7 @@ private:
     bool dropMode_ = false, dropPending_ = false;
     bool realDrop_ = false;
     bool wasReal_ = false;
+    float invert_ = 0.f;      // the drop's negative (in over 0.12 s, out over 0.5 s)
     float dropLift_ = 0.f;    // the drop's sculpture (0 flat .. 1 every card lifted; up over 1.1 s, down over 1.8 s)
     double dropClock_ = 0.0;  // beats since the cards lifted (held while they fold back)
     double lastBeat_ = 0.0;
