@@ -3,6 +3,16 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.25
+
+### Game
+
+- No changes to the whole game in this release: the changes are in single universes
+
+### Universes
+
+- BAUHAUS: the drop turns the whole picture into its negative at once (the paper black, the ink white, the forms, the pieces and the HUD in their complementary colors), back over half a second after it
+
 ## 1.0.24
 
 ### Game
