@@ -402,8 +402,9 @@ void ensureTools() {
 void standaloneStart() { // (no console: the log is a file, read with xbox/portal.py)
     std::error_code ec;
     fs::create_directories(appCacheDir(), ec);
+    fs::remove(appCacheDir() / "refall.log", ec);
     const std::wstring log = (appCacheDir() / "refall.log").wstring();
-    _wfreopen(log.c_str(), L"w", stdout);
+    _wfreopen(log.c_str(), L"a", stdout); // (both appended: neither writes over the other)
     _wfreopen(log.c_str(), L"a", stderr);
     std::setvbuf(stderr, nullptr, _IONBF, 0);
 }

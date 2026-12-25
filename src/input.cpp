@@ -380,10 +380,12 @@ void Input::init(GLFWwindow* w) {
     // Letter shortcuts follow the keyboard layout (e.g. Z is Z on AZERTY): find which physical key
     // produces each letter; default to the US position.
     for (int c = 0; c < 26; c++) letter_[c] = GLFW_KEY_A + c;
+#ifndef REFALL_XBOX // (no keyboard layout to ask there)
     for (int k = GLFW_KEY_SPACE; k <= GLFW_KEY_GRAVE_ACCENT; k++) {
         const char* name = glfwGetKeyName(k, 0);
         if (name && name[0] && !name[1] && name[0] >= 'a' && name[0] <= 'z') letter_[name[0] - 'a'] = k;
     }
+#endif
     g_input = this;
     glfwSetJoystickCallback(joystickCallback);
     applepad::init([] { g_joystickEvent = true; });

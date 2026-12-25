@@ -420,7 +420,11 @@ private:
     int headW_ = 0, headH_ = 0;
     void fbSize(int& w, int& h) {
         if (headless_) { w = headW_; h = headH_; }
+#ifdef REFALL_XBOX
+        else { w = opt_.width; h = opt_.height; } // (the whole screen: this GLFW can't tell)
+#else
         else glfwGetFramebufferSize(win_, &w, &h);
+#endif
     }
     // --stream: the frames' and the sound's pipes, and the clock pacing the frames (headless, no vsync)
     int streamVideo_ = -1, streamAudio_ = -1;
