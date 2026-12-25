@@ -134,6 +134,9 @@ void main() {
     if (uDecor > 0.01) {
         const float G = 4.6;
         vec2 q = p + vec2(0.0, -uTime * 0.18);
+        // (taken here, out of the cells' own branch: in it, a cell's edge has no neighbour to compare with, and drew a
+        // white line on some GPUs)
+        float AAl = fwidth(q.x) * 0.8;
         vec2 gc = floor(q / G);
         float h = hash12(gc);
         if (h > 0.8) {
@@ -147,7 +150,6 @@ void main() {
             vis *= uDecor * laid * (1.0 - dusk);
             float tw = 0.75 + 0.25 * sin(uTime * 0.9 + h * 31.0);
             const vec3 PEARL = vec3(1.0, 0.97, 0.96);
-            float AAl = fwidth(q.x) * 0.8;
             float kind = fract(h * 17.0);
             if (kind < 0.4) {
                 // a sparkle and its soft halo
