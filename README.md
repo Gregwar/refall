@@ -64,7 +64,11 @@ executable (`chmod +x Refall-linux-x86_64.AppImage`) and run it.
 Refall to Applications. It is not signed by an Apple developer: the first time, right-click it and choose Open (or
 System Settings > Privacy & Security > Open Anyway).
 
-These three fetch yt-dlp, ffmpeg and Deno (about 100 MB, into the game's cache) at the first YouTube song.
+**Xbox Series S / X** (experimental), on a console in developer mode:
+[Refall-xbox-series.zip](https://github.com/Gregwar/refall/releases/latest/download/Refall-xbox-series.zip), see
+[xbox/README.md](xbox/README.md). It downloads no songs itself: they are sent to it from a computer.
+
+The first three fetch yt-dlp, ffmpeg and Deno (about 100 MB, into the game's cache) at the first YouTube song.
 
 Packages for Linux, macOS and Windows are on [PyPI](https://pypi.org/project/refall/). Run them with
 [uv](https://docs.astral.sh/uv/) as above, or install them:

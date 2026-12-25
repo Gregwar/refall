@@ -95,10 +95,13 @@ class Portal:
             sys.exit(f"{name}: {code} {out[:300]!r}")
 
     def songs(self, which):
-        cache = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache") / "refall/youtube"
+        home = pathlib.Path.home()
+        cache = pathlib.Path(os.environ.get("LOCALAPPDATA", home) if os.name == "nt" else home / "Library/Caches" if sys.platform == "darwin"
+                             else os.environ.get("XDG_CACHE_HOME") or home / ".cache") / "refall/youtube"
         files = sorted(cache.glob("*.mp3"))
         if which == "campaign":
-            tsv = (pathlib.Path(__file__).resolve().parent.parent / "data/campaign.tsv").read_text()
+            here = pathlib.Path(__file__).resolve().parent  # (beside it in a release's zip)
+            tsv = next(p for p in (here / "campaign.tsv", here.parent / "data/campaign.tsv") if p.exists()).read_text(encoding="utf-8")
             ids = set(re.findall(r"^\d+\t\d+\t([\w-]{11})\t", tsv, re.M))
             files = [f for f in files if f.stem in ids]
             for i in sorted(ids - {f.stem for f in files}):

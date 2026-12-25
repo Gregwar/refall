@@ -7,10 +7,10 @@ code as everywhere else (`-DREFALL_XBOX=ON` in the main `CMakeLists.txt`): OpenG
 [worleydl/uwp-dep](https://github.com/worleydl/uwp-dep), downloaded at build time (`fix_mesa.py` corrects one value in
 that Mesa).
 
-- **Build:** each push to the `xbox` branch makes the package on GitHub Actions (the run's `refall-xbox` artifact).
-  It holds no songs.
+- **Get it:** `Refall-xbox-series.zip` in each [release](https://github.com/Gregwar/refall/releases) (or build it: a
+  push to the `xbox` branch makes the package on GitHub Actions). It holds no songs.
 - **Install:** with remote access on in the console's Dev Home, its address in `~/.config/refall/xbox.json` (see
-  `portal.py`): `portal.py install refall-xbox.msix Microsoft.VCLibs*`, or the console's own page. Then, once, in Dev
+  `portal.py`, which needs only Python): `python3 portal.py install refall-xbox.msix Microsoft.VCLibs.x64.14.00.appx`, or the console's own page. Then, once, in Dev
   Home, set the app's type to **Game** (as an App it only gets a share of the GPU and of the memory).
 - **Songs:** the console downloads nothing itself. `portal.py songs campaign` (or `all`) copies the songs this computer
   has already downloaded into the game's own folder there; they stay from one version to the next.
