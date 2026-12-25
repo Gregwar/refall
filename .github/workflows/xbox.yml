@@ -34,7 +34,12 @@ jobs:
         run: |
           Add-Type -A System.IO.Compression.FileSystem
           $f = Get-ChildItem out\refall-xbox.* | Select-Object -First 1
-          [IO.Compression.ZipFile]::OpenRead($f.FullName).Entries | Select-Object FullName, Length | Format-Table
+          $entries = [IO.Compression.ZipFile]::OpenRead($f.FullName).Entries
+          $entries | Select-Object FullName, Length | Format-Table
+          Select-String -Path build\refall.vcxproj -Pattern "\.dll|MinVersion" -Context 0,4
+          foreach ($d in "dxil", "libgallium_wgl", "glfw3", "libuwp", "opengl32", "z-1") {
+            if ($entries.FullName -notcontains "$d.dll") { throw "$d.dll is not in the package" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: refall-xbox

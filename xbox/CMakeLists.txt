@@ -2,6 +2,7 @@
 cmake_minimum_required(VERSION 3.16)
 set(CMAKE_SYSTEM_NAME WindowsStore)
 set(CMAKE_SYSTEM_VERSION 10.0)
+set(CMAKE_VS_WINDOWS_TARGET_PLATFORM_MIN_VERSION 10.0.17763.0) # (else the SDK's own, newer than the console's system)
 project(RefallXbox C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +21,7 @@ set(UWP ${uwpdep_SOURCE_DIR}/x64)
 
 set(DLLS ${UWP}/bin/dxil.dll ${UWP}/bin/libgallium_wgl.dll ${UWP}/bin/glfw3.dll ${UWP}/bin/libuwp.dll
          ${UWP}/bin/opengl32.dll ${UWP}/bin/z-1.dll)
-set_source_files_properties(${DLLS} PROPERTIES VS_DEPLOYMENT_CONTENT TRUE VS_DEPLOYMENT_LOCATION ".")
+set_source_files_properties(${DLLS} PROPERTIES VS_COPY_TO_OUT_DIR Always VS_DEPLOYMENT_CONTENT TRUE VS_DEPLOYMENT_LOCATION ".")
 file(GLOB LOGOS ${CMAKE_CURRENT_SOURCE_DIR}/assets/*.png)
 set_source_files_properties(${LOGOS} PROPERTIES VS_DEPLOYMENT_CONTENT TRUE VS_DEPLOYMENT_LOCATION "assets")
 
