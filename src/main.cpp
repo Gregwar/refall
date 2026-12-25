@@ -109,55 +109,69 @@ private:
 
 // The console's adaptive resolution (the web's, web::adaptResolution, on a GPU whose time is known): where a frame
 // takes the GPU more than it has, the world of the universes that can (Universe::scalableWorld) is drawn at a share of
-// the resolution, then the heaviest ones' also over two frames; the pieces, the well and the HUD stay whole and sharp.
-// Each universe keeps its step for the next time it is played.
+// the resolution; the pieces, the well and the HUD stay whole and sharp. A change remakes the world's buffers, a frame
+// lost: so it goes straight to the share the GPU's time asks for, comes back up rarely, and each universe's is kept from
+// one run to the next (<data>/world-scale.tsv), to start there. (The world over two frames, as on the web, trembled at the
+// screen's edges as the camera moves, and its frames came unevenly.)
 class WorldPace {
 public:
     float scale = 1.f;
-    int split = 1;
-    void update(double now, int universe, bool scalable, bool splittable, bool busy, FramePace& pace) {
+    void update(double now, const char* universe, bool scalable, bool busy, FramePace& pace) {
+        if (!loaded_) load();
         if (universe != universe_) {
             universe_ = universe;
-            level_ = steps_.count(universe) ? steps_[universe] : 0;
-            apply(now, scalable, splittable, 0);
+            const auto it = levels_.find(universe_);
+            level_ = scalable && it != levels_.end() ? it->second : 0;
+            scale = SCALES[level_];
+            since_ = changed_ = calm_ = now;
+            wait_ = 12.0;
             pace.takeGpu();
             return;
         }
+        if (!scalable) return;
         if (busy || now - changed_ < 0.4) { pace.takeGpu(); looked_ = now; return; }
         if (now - looked_ < 0.35) return;
         looked_ = now;
         const double gpu = pace.takeGpu();
         if (gpu < 0) return;
-        if (gpu > 14.5) {
+        if (gpu > 14.8) {
             calm_ = now;
-            if (now - up_ < 4.0) wait_ = std::min(wait_ * 2.0, 120.0); // (the step up just tried was too much)
-            level_ += gpu > 22.0 ? 2 : 1;
-            apply(now, scalable, splittable, gpu);
-        } else if (level_ == 0 || gpu > 10.0) calm_ = now;
-        else if (now - calm_ > wait_) {
-            level_--;
+            if (now - up_ < 6.0) wait_ = std::min(wait_ * 3.0, 600.0); // (the step up just tried was too much)
+            int l = level_ + 1;
+            while (l < COUNT - 1 && gpu * share(l) / share(level_) > 12.5) l++;
+            if (l < COUNT) set(l, now, gpu);
+        } else if (level_ == 0 || gpu * share(level_ - 1) / share(level_) > 11.5) calm_ = now;
+        else if (now - calm_ > wait_ && now - since_ > 20.0) { // (a song's calm start tells nothing of its drop)
             up_ = calm_ = now;
-            apply(now, scalable, splittable, gpu);
+            set(level_ - 1, now, gpu);
         }
     }
 private:
-    void apply(double now, bool scalable, bool splittable, double gpu) {
-        struct Step { float scale; int split; };
-        static const Step WHOLE[] = {{1.f, 1}, {0.85f, 1}, {0.72f, 1}, {0.61f, 1}, {0.52f, 1}, {0.44f, 1}},
-                          SPLIT[] = {{1.f, 1}, {0.85f, 1}, {0.72f, 1}, {0.72f, 2}, {0.61f, 2}, {0.52f, 2}, {0.44f, 2}};
-        const int n = !scalable ? 1 : splittable ? (int)std::size(SPLIT) : (int)std::size(WHOLE);
-        level_ = std::clamp(level_, 0, n - 1);
-        steps_[universe_] = level_;
-        const Step s = splittable ? SPLIT[level_] : WHOLE[level_];
-        if (s.scale != scale || s.split != split)
-            std::printf("[pace] world x%.2f, over %d frame%s (GPU %.1f ms)\n", s.scale, s.split, s.split > 1 ? "s" : "", gpu);
-        scale = s.scale;
-        split = s.split;
+    static constexpr int COUNT = 7;
+    static constexpr float SCALES[COUNT] = {1.f, 0.85f, 0.72f, 0.61f, 0.52f, 0.44f, 0.37f};
+    static double share(int l) { return SCALES[l] * SCALES[l]; }
+    static std::string file() { return (platform::appDataDir() / "world-scale.tsv").string(); }
+    void set(int level, double now, double gpu) {
+        level_ = levels_[universe_] = level;
+        scale = SCALES[level];
         changed_ = now;
+        std::printf("[pace] world x%.2f (GPU %.1f ms)\n", scale, gpu);
+        std::ofstream f(file());
+        for (const auto& [u, l] : levels_) f << u << '\t' << l << '\n';
     }
-    int universe_ = -2, level_ = 0;
-    double changed_ = 0, looked_ = 0, calm_ = 0, up_ = -1e9, wait_ = 5.0;
-    std::map<int, int> steps_;
+    void load() {
+        loaded_ = true;
+        std::ifstream f(file());
+        for (std::string line; std::getline(f, line);) {
+            const size_t tab = line.find('\t');
+            if (tab != std::string::npos) levels_[line.substr(0, tab)] = std::clamp(std::atoi(line.c_str() + tab + 1), 0, COUNT - 1);
+        }
+    }
+    bool loaded_ = false;
+    std::string universe_;
+    int level_ = 0;
+    double since_ = 0, changed_ = 0, looked_ = 0, calm_ = 0, up_ = -1e9, wait_ = 12.0;
+    std::map<std::string, int> levels_;
 };
 #endif
 
@@ -2001,17 +2015,13 @@ bool App::frame() {
         float autoScale = worldScale; // (REFALL_WORLD_SCALE: held there)
 #ifdef REFALL_XBOX
         if (!std::getenv("REFALL_WORLD_SCALE") && mode_ != MODE_MENU) {
-            worldPace_.update(runTime_, R_.universe(), R_.scalableWorld(), R_.splittableWorld(), R_.changing() || pendingUniverse_.index >= 0, framePace_);
+            worldPace_.update(runTime_, universes::entry(R_.universe()).name, R_.scalableWorld(), R_.changing() || pendingUniverse_.index >= 0, framePace_);
             autoScale = worldPace_.scale;
         }
 #endif
         R_.setWorldScale(gfx::resolution() > 0.f ? gfx::resolution() : autoScale); // (OPTIONS > GRAPHICS > RESOLUTION)
         static const int worldSplit = std::getenv("REFALL_SPLIT") ? std::atoi(std::getenv("REFALL_SPLIT")) : 1;
-#ifdef REFALL_XBOX
-        R_.setWorldSplit(std::getenv("REFALL_SPLIT") || gfx::resolution() > 0.f || mode_ == MODE_MENU ? worldSplit : worldPace_.split);
-#else
         R_.setWorldSplit(worldSplit);
-#endif
         wsplit::setTimers(!std::getenv("REFALL_GPU_PROFILE") && !std::getenv("REFALL_GPUTIME"), nullptr);
 #endif
 
