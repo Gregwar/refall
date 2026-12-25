@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <windows.h>
+#include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.Foundation.h>
 
 int refallMain(int argc, char** argv); // main.cpp
@@ -36,30 +37,25 @@ static std::vector<std::string> arguments() {
     return args;
 }
 
-// The OpenGL driver's DLLs, opened before GLFW does. Now and then the system refuses to open one from the package for a
-// while ("cross-partition private file/section access"), in this process and the next ones alike: a copy in the app's
-// own folder is opened instead (what needs a DLL by its name takes the one already there).
-extern "C" __declspec(dllimport) HMODULE WINAPI LoadLibraryExW(LPCWSTR, HANDLE, DWORD);
-static void openDriver() {
-    const std::filesystem::path from = platform::executableDir(), copies = platform::appCacheDir() / "driver";
-    std::error_code ec;
-    for (const wchar_t* name : {L"z-1.dll", L"dxil.dll", L"libgallium_wgl.dll", L"opengl32.dll"}) {
-        if (LoadPackagedLibrary(name, 0)) continue;
-        const DWORD why = GetLastError();
-        std::filesystem::create_directories(copies, ec);
-        std::filesystem::copy_file(from / name, copies / name, std::filesystem::copy_options::overwrite_existing, ec);
-        const bool ok = !ec && LoadLibraryExW((copies / name).c_str(), nullptr, 0x00000008); // (LOAD_WITH_ALTERED_SEARCH_PATH)
-        std::printf("[xbox] %ls refused (error %lu); its copy: %s (%lu)\n", name, why, ok ? "opened" : ec ? ec.message().c_str() : "refused", ok ? 0 : GetLastError());
-    }
+// Now and then, started right after a long game was closed, the app is refused its own DLLs ("cross-partition private
+// file/section access"), all of them and for as long as it runs; the next start is fine. So it asks for one.
+static bool refused() {
+    if (LoadPackagedLibrary(L"z-1.dll", 0)) return false;
+    std::printf("[xbox] the DLLs are refused (error %lu): starting again\n", GetLastError());
+    std::fflush(stdout);
+    Sleep(1500);
+    winrt::Windows::ApplicationModel::Core::CoreApplication::RequestRestartAsync(L"");
+    for (int i = 0; i < 40; i++) { uwp_ProcessEvents(); Sleep(100); }
+    return true;
 }
 
 static int game() {
     try {
-        static std::vector<std::string> args = arguments();
+        platform::standaloneStart(); // (the log)
+        if (refused()) return 1;
+        static std::vector<std::string> args = arguments(); // (after: a new start still finds them)
         int w = 1920, h = 1080;
         uwp_GetScreenSize(&w, &h);
-        platform::standaloneStart(); // (the log)
-        openDriver();
         args.insert(args.begin() + 1, {"--size", std::to_string(w) + "x" + std::to_string(h)});
         static std::vector<char*> argv;
         for (std::string& a : args) argv.push_back(a.data());

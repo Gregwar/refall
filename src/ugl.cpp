@@ -123,6 +123,31 @@ void warm(GLuint prog, GLuint fbo) {
     if (depth0) glEnable(GL_DEPTH_TEST);
 }
 
+// (REFALL_XBOX, or REFALL_MASK_DISCARD=1 anywhere, to check that the shaders still compile)
+// On this console a fragment shader with a `discard` anywhere in it gets its derivatives (fwidth) wrong along its
+// triangles' edges: stray lines across the blocks. An empty sample mask removes the pixel just as well (its depth too).
+static std::string maskForDiscard(const char* src) {
+    std::string s = src;
+    if (s.find("discard;") == std::string::npos) return s;
+    const size_t eol = s.find('\n', s.find("#version"));
+    if (eol == std::string::npos) return s;
+    s.insert(eol + 1, "#extension GL_ARB_sample_shading : require\n");
+    size_t m = s.find("void main()");
+    if (m == std::string::npos || (m = s.find('{', m)) == std::string::npos) return src;
+    s.insert(m + 1, " gl_SampleMask[0] = -1; ");
+    const size_t last = std::max({(long)s.rfind("fwidth("), (long)s.rfind("dFdx("), (long)s.rfind("dFdy("), (long)s.rfind("texture("), 0L});
+    long moved = 0;
+    for (size_t p = 0; (p = s.find("discard;", p)) != std::string::npos;) {
+        // (main goes on where a derivative is still to come: its neighbours need this pixel's value)
+        const bool leave = p > m && (long)p > (long)last + moved;
+        const std::string by = leave ? "{ gl_SampleMask[0] = 0; return; }" : "{ gl_SampleMask[0] = 0; }";
+        s.replace(p, 8, by);
+        if (p < last + moved) moved += (long)by.size() - 8;
+        p += by.size();
+    }
+    return s;
+}
+
 static GLuint stage(GLenum type, const char* src, const char* name, bool check = true) {
     GLuint s = glCreateShader(type);
     shaderSource(s, type, src);
@@ -462,6 +487,13 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
         fsEdit = fs;
         if (editShaders(name, vsEdit, fsEdit)) { vs = vsEdit.c_str(); fs = fsEdit.c_str(); }
     }
+#ifdef REFALL_XBOX
+    static const bool mask = true;
+#else
+    static const bool mask = std::getenv("REFALL_MASK_DISCARD") != nullptr;
+#endif
+    std::string masked;
+    if (mask) { masked = maskForDiscard(fs); fs = masked.c_str(); }
     // REFALL_COMPILE_TIMES: each program's build (compile and link, waited for), ms
     static const bool times = std::getenv("REFALL_COMPILE_TIMES") != nullptr;
     const auto t0 = std::chrono::steady_clock::now();
