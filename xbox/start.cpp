@@ -11,7 +11,6 @@
 #include <vector>
 
 #include <windows.h>
-#include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.Foundation.h>
 
 int refallMain(int argc, char** argv); // main.cpp
@@ -37,15 +36,21 @@ static std::vector<std::string> arguments() {
     return args;
 }
 
-void xboxRestart() {
-    const std::filesystem::path mark = platform::appCacheDir() / "restarted";
+// The OpenGL driver's DLLs, opened before GLFW does. Now and then the system refuses to open one from the package for a
+// while ("cross-partition private file/section access"), in this process and the next ones alike: a copy in the app's
+// own folder is opened instead (what needs a DLL by its name takes the one already there).
+extern "C" __declspec(dllimport) HMODULE WINAPI LoadLibraryExW(LPCWSTR, HANDLE, DWORD);
+static void openDriver() {
+    const std::filesystem::path from = platform::executableDir(), copies = platform::appCacheDir() / "driver";
     std::error_code ec;
-    if (std::filesystem::exists(mark, ec)) { std::filesystem::remove(mark, ec); return; }
-    std::ofstream(mark) << "1";
-    std::printf("[xbox] starting again\n");
-    std::fflush(stdout);
-    winrt::Windows::ApplicationModel::Core::CoreApplication::RequestRestartAsync(L"");
-    for (int i = 0; i < 50; i++) { uwp_ProcessEvents(); Sleep(100); }
+    for (const wchar_t* name : {L"z-1.dll", L"dxil.dll", L"libgallium_wgl.dll", L"opengl32.dll"}) {
+        if (LoadPackagedLibrary(name, 0)) continue;
+        const DWORD why = GetLastError();
+        std::filesystem::create_directories(copies, ec);
+        std::filesystem::copy_file(from / name, copies / name, std::filesystem::copy_options::overwrite_existing, ec);
+        const bool ok = !ec && LoadLibraryExW((copies / name).c_str(), nullptr, 0x00000008); // (LOAD_WITH_ALTERED_SEARCH_PATH)
+        std::printf("[xbox] %ls refused (error %lu); its copy: %s (%lu)\n", name, why, ok ? "opened" : ec ? ec.message().c_str() : "refused", ok ? 0 : GetLastError());
+    }
 }
 
 static int game() {
@@ -53,6 +58,8 @@ static int game() {
         static std::vector<std::string> args = arguments();
         int w = 1920, h = 1080;
         uwp_GetScreenSize(&w, &h);
+        platform::standaloneStart(); // (the log)
+        openDriver();
         args.insert(args.begin() + 1, {"--size", std::to_string(w) + "x" + std::to_string(h)});
         static std::vector<char*> argv;
         for (std::string& a : args) argv.push_back(a.data());

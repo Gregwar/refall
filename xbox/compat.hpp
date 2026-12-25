@@ -5,7 +5,6 @@
 #include <string>
 
 const char* xboxGetenv(const char* name);
-void xboxRestart(); // the app closed and started again (once: not when it has just been)
 void xboxSetenv(const std::string& name, const std::string& value);
 inline const char* xboxStdGetenv(const char* n) { return xboxGetenv(n); }
 namespace std { using ::xboxStdGetenv; }

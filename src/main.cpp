@@ -1735,10 +1735,6 @@ int App::run() {
         if (win_) break;
         glfwTerminate();
         if (discrete) { undoDiscreteGpu(); discrete = false; continue; }
-#ifdef REFALL_XBOX // (now and then the app's own DLL can't be opened for a moment, as it starts)
-        // (another try in the same process never helps, a new start does: the app asks for its own)
-        xboxRestart();
-#endif
         std::fprintf(stderr, "could not create an OpenGL 3.3 window\n");
         return 1;
     }
@@ -3698,7 +3694,9 @@ int refallMain(int argc, char** argv) { // (called by xbox/start.cpp)
 int main(int argc, char** argv) {
 #endif
     g_startTime = std::chrono::steady_clock::now();
+#ifndef REFALL_XBOX // (there since its own start, xbox/start.cpp)
     platform::standaloneStart();
+#endif
     platform::lineBufferStdout();
 #ifdef REFALL_WEB
     // the player's folders first, filled from IndexedDB in the background: the game starts once they are
