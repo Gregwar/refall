@@ -87,6 +87,7 @@ private:
     ugl::Target worldT_, sceneT_;
     // the next stage, drawn first (its things, its background): read by the world's second pass
     GLuint nextFbo_ = 0, nextTex_[2] = {0, 0};
+    GLuint world2Fbo_ = 0, world2Tex_ = 0; // (the Xbox: the world drawn to two targets, the second one unused)
     // the floor's limpets worked out a cell at a time (for the stage we are in and the next), and its program
     GLuint limpFbo_[2] = {0, 0}, limpTex_[2] = {0, 0};
     int limpW_[2] = {0, 0}, limpH_[2] = {0, 0};

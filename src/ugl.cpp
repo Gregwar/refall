@@ -597,9 +597,16 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
 #endif
     std::string masked;
     if (mask) { masked = maskForDiscard(fs); fs = masked.c_str(); }
-    // (testing: REFALL_ROLL=name,name...: these programs' loops kept)
+    // On the Xbox the driver takes seconds over some big shaders (13 s for MEGACITY's sky), two to four times less with
+    // their loops kept as loops. (REFALL_ROLL=name,name...: these programs' instead, anywhere, for testing; "none")
     std::string rolled;
-    static const char* roll = std::getenv("REFALL_ROLL");
+    static const char* roll = std::getenv("REFALL_ROLL") ? std::getenv("REFALL_ROLL")
+#ifdef REFALL_XBOX
+        : "megacity sky,mycelium sky,orbital sky,gianttree sky,coralreef cell,coralreef ground,shadow model,tidepool world,"
+          "lostpanda world,lostpanda world (city),lostpanda world (country)";
+#else
+        : nullptr;
+#endif
     if (roll && name && (std::string(",") + roll + ",").find(std::string(",") + name + ",") != std::string::npos) {
         rolled = rolledLoops(fs);
         fs = rolled.c_str();

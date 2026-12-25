@@ -291,6 +291,20 @@ void TidePoolUniverse::resize(int width, int height) {
         }
         const GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
         glDrawBuffers(2, bufs);
+#ifdef REFALL_XBOX
+        // the world's own target with a second one beside it, never read: the stages' programs draw to two targets as the
+        // next stage, and the driver builds each again for one alone (twice the wait at the start)
+        if (world2Fbo_) { glDeleteFramebuffers(1, &world2Fbo_); glDeleteTextures(1, &world2Tex_); }
+        glGenFramebuffers(1, &world2Fbo_);
+        glGenTextures(1, &world2Tex_);
+        glBindTexture(GL_TEXTURE_2D, world2Tex_);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, ww, wh, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, world2Fbo_);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, worldT_.tex, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, world2Tex_, 0);
+        glDrawBuffers(2, bufs);
+#endif
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -303,7 +317,11 @@ void TidePoolUniverse::resize(int width, int height) {
     }
     glActiveTexture(GL_TEXTURE0);
     for (int st = 0; st < STAGES; st++)
+#ifdef REFALL_XBOX // (built for each kind of target: one alone there, see world2Fbo_)
+        ugl::warm(progWorld_[st], nextFbo_);
+#else
         for (GLuint fbo : {nextFbo_, worldT_.fbo, sceneT_.fbo}) ugl::warm(progWorld_[st], fbo);
+#endif
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
@@ -315,6 +333,7 @@ TidePoolUniverse::~TidePoolUniverse() {
     for (GLuint p : {progLimp_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_}) glDeleteProgram(p);
     if (noiseTex_) glDeleteTextures(1, &noiseTex_);
     if (nextFbo_) { glDeleteFramebuffers(1, &nextFbo_); glDeleteTextures(2, nextTex_); }
+    if (world2Fbo_) { glDeleteFramebuffers(1, &world2Fbo_); glDeleteTextures(1, &world2Tex_); }
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
 }
@@ -1064,6 +1083,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         // (into the world's target always: the composite adds the drop's hyperspace and the well's frosted glass)
         const bool direct = false;
         (direct ? sceneT_ : worldT_).bind();
+        if (world2Fbo_ && !direct) glBindFramebuffer(GL_FRAMEBUFFER, world2Fbo_);
         const GLuint pw = progWorld_[(int)layers[0]];
         glUseProgram(pw);
         worldUniforms(pw);
