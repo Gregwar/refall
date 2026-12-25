@@ -7,7 +7,7 @@
   <Identity Name="Refall.XboxTest" Publisher="CN=Refall" Version="@REFALL_XBOX_VERSION@" ProcessorArchitecture="x64" />
   <mp:PhoneIdentity PhoneProductId="6f0a5a0e-6a0c-4c0b-9b7e-2f6f3f6f1a11" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
   <Properties>
-    <DisplayName>Refall (test)</DisplayName>
+    <DisplayName>Refall</DisplayName>
     <PublisherDisplayName>Refall</PublisherDisplayName>
     <Logo>assets\StoreLogo.png</Logo>
   </Properties>
@@ -19,7 +19,7 @@
   </Resources>
   <Applications>
     <Application Id="App" Executable="refall.exe" EntryPoint="refall.App">
-      <uap:VisualElements DisplayName="Refall (test)" Description="Refall's Xbox test" BackgroundColor="#080A18"
+      <uap:VisualElements DisplayName="Refall" Description="A minimalist, music-driven falling-block puzzle game" BackgroundColor="#080A18"
                           Square150x150Logo="assets\Square150x150Logo.png" Square44x44Logo="assets\Square44x44Logo.png">
         <uap:SplashScreen Image="assets\SplashScreen.png" BackgroundColor="#080A18" />
       </uap:VisualElements>

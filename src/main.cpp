@@ -43,7 +43,7 @@
 
 namespace fs = std::filesystem;
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(REFALL_XBOX)
 // Laptops with two GPUs: ask the NVIDIA and AMD drivers for the discrete one.
 extern "C" {
 __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
@@ -1588,7 +1588,7 @@ int App::run() {
         return 1;
     }
     Input::loadMappings();
-#ifndef REFALL_WEB
+#if !defined(REFALL_WEB) && !defined(REFALL_XBOX)
     { // the window's icon: the REFALL logo (where the platform takes one; Wayland uses the desktop file's)
         std::vector<GLFWimage> icons;
         for (const IconImage& ic : ICON_IMAGES) icons.push_back({ic.size, ic.size, const_cast<unsigned char*>(ic.rgba)});
@@ -1774,7 +1774,9 @@ bool App::frame() {
 #endif
         if (win_) {
             glfwPollEvents();
+#ifndef REFALL_XBOX // (no mouse)
             hideIdleCursor(dt);
+#endif
         }
         if (!shotMode && (win_ || opt_.stream)) input_.update(dt); // offline renders ignore the keyboard and gamepads: they must be reproducible
         const bool still = win_ && !shotMode && !testPlay() && !viewer_ && mode_ != MODE_MENU && paused_ &&
@@ -3517,7 +3519,11 @@ static int start(int argc, char** argv) {
     std::_Exit(rc);
 }
 
+#ifdef REFALL_XBOX
+int refallMain(int argc, char** argv) { // (called by xbox/start.cpp)
+#else
 int main(int argc, char** argv) {
+#endif
     g_startTime = std::chrono::steady_clock::now();
     platform::standaloneStart();
     platform::lineBufferStdout();

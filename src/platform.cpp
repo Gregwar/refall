@@ -13,6 +13,11 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef REFALL_XBOX
+#include <map>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Storage.h>
+#endif
 #elif defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -22,7 +27,28 @@
 
 namespace fs = std::filesystem;
 
+#ifdef REFALL_XBOX
+// (see xbox/compat.hpp; set before the game starts, only read after)
+static std::map<std::string, std::string>& xboxVars() {
+    static std::map<std::string, std::string> vars;
+    return vars;
+}
+const char* xboxGetenv(const char* name) {
+    const auto it = xboxVars().find(name);
+    return it == xboxVars().end() ? nullptr : it->second.c_str();
+}
+void xboxSetenv(const std::string& name, const std::string& value) { xboxVars()[name] = value; }
+#endif
+
 namespace platform {
+
+#ifdef REFALL_XBOX
+// The app's own folder on the console (its LocalState): kept from one version to the next, gone when it is uninstalled.
+static const fs::path& xboxFolder() {
+    static const fs::path dir = std::wstring(winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path());
+    return dir;
+}
+#endif
 
 fs::path executableDir() {
     std::error_code ec;
@@ -52,7 +78,9 @@ fs::path homeDir() {
 }
 
 fs::path cacheDir() {
-#if defined(_WIN32)
+#if defined(REFALL_XBOX)
+    return xboxFolder();
+#elif defined(_WIN32)
     if (const char* p = std::getenv("LOCALAPPDATA")) return p;
     return homeDir() / "AppData" / "Local";
 #elif defined(__APPLE__)
@@ -64,7 +92,9 @@ fs::path cacheDir() {
 }
 
 fs::path dataDir() {
-#if defined(_WIN32)
+#if defined(REFALL_XBOX)
+    return xboxFolder();
+#elif defined(_WIN32)
     if (const char* p = std::getenv("APPDATA")) return p;
     return homeDir() / "AppData" / "Roaming";
 #elif defined(__APPLE__)
@@ -144,8 +174,8 @@ static const char* NUL_OUT = " >/dev/null 2>&1";
 static const char* NUL_ERR = " 2>/dev/null";
 #endif
 
-#if defined(__EMSCRIPTEN__)
-// The web build runs no other programs.
+#if defined(__EMSCRIPTEN__) || defined(REFALL_XBOX)
+// The web build and the Xbox one run no other programs.
 int run(const std::string&) { return -1; }
 FILE* openRead(const std::string&) { return nullptr; }
 FILE* openWrite(const std::string&) { return nullptr; }
@@ -368,6 +398,16 @@ void ensureTools() {
         std::fflush(stdout);
     });
 }
+#elif defined(REFALL_XBOX)
+void standaloneStart() { // (no console: the log is a file, read with xbox/portal.py)
+    std::error_code ec;
+    fs::create_directories(appCacheDir(), ec);
+    const std::wstring log = (appCacheDir() / "refall.log").wstring();
+    _wfreopen(log.c_str(), L"w", stdout);
+    _wfreopen(log.c_str(), L"a", stderr);
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+}
+void ensureTools() {}
 #else
 void standaloneStart() {}
 void ensureTools() {}
