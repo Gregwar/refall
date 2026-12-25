@@ -94,6 +94,18 @@ template <class F> void watched(F&& call) {
     call();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (ms > 80.0) std::printf("[pace] %s: %.0f ms to its draw\n", programKey().c_str(), ms);
+    // REFALL_FIRST_DRAWS=1: each draw waited for, those over 40 ms told (the driver finishes a program behind our back,
+    // at its first draw: which ones take it long)
+    static const bool first = std::getenv("REFALL_FIRST_DRAWS") != nullptr;
+    if (!first) return;
+    glFinish();
+    const double all = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (all > 40.0) {
+        GLint fmt = 0, bufs = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fmt);
+        glGetIntegerv(GL_DRAW_BUFFER1, &bufs);
+        std::printf("[first] %.0f ms %s (framebuffer %d, second target %x)\n", all, programKey().c_str(), fmt, bufs);
+    }
 }
 void GLAD_API_PTR sw_drawArrays(GLenum m, GLint f, GLsizei c) { watched([&] { s_drawArrays(m, f, c); }); }
 void GLAD_API_PTR sw_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { watched([&] { s_drawElements(m, c, t, i); }); }
