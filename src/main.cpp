@@ -873,13 +873,16 @@ void App::runPendingUniverse() {
     p.index = -1;
     const double t0 = clock();
     doChangeUniverse(go.index, go.variant, go.why, go.instant);
+    const double t1 = clock();
     // (drawn once as in play and as in a break: its programs built again by the driver for those targets now, not at
     // their first draw in play; see Renderer::warm)
     R_.warm(game_, music_, runTime_);
     // (and the browser's GPU process done with it, its programs built and drawn once: it runs the commands after us,
     // and would stall the first frames in play instead, under LOADING no longer)
+    const double t2 = clock();
     glFinish();
     const double ms = (clock() - t0) * 1000.0;
+    std::printf("[app] its making %.0f ms, its first drawing %.0f ms, the GPU %.0f ms\n", (t1 - t0) * 1000.0, (t2 - t1) * 1000.0, (clock() - t2) * 1000.0);
     universeMs_[go.index] = ms;
     std::printf("[app] universe made in %.0f ms (the song held %.0f ms)\n", ms, (clock() - go.since) * 1000.0);
     audio_.setHeld(false);

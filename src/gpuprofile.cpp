@@ -99,7 +99,112 @@ void GLAD_API_PTR sw_drawArrays(GLenum m, GLint f, GLsizei c) { watched([&] { s_
 void GLAD_API_PTR sw_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { watched([&] { s_drawElements(m, c, t, i); }); }
 void GLAD_API_PTR sw_drawArraysInstanced(GLenum m, GLint f, GLsizei c, GLsizei n) { watched([&] { s_drawArraysInstanced(m, f, c, n); }); }
 void GLAD_API_PTR sw_drawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n) { watched([&] { s_drawElementsInstanced(m, c, t, i, n); }); }
+// REFALL_SLOW_CALLS=1: any other GL call over 40 ms too.
+template <class F> void called(const char* name, F&& call) {
+    const auto t0 = std::chrono::steady_clock::now();
+    call();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (ms > 40.0) std::printf("[slow] %s: %.0f ms (%s)\n", name, ms, programKey().c_str());
+}
+PFNGLFINISHPROC s_Finish;
+void GLAD_API_PTR sw_Finish() { called("glFinish", [&] { s_Finish(); }); }
+PFNGLFLUSHPROC s_Flush;
+void GLAD_API_PTR sw_Flush() { called("glFlush", [&] { s_Flush(); }); }
+PFNGLCLEARPROC s_Clear;
+void GLAD_API_PTR sw_Clear(GLbitfield mask) { called("glClear", [&] { s_Clear(mask); }); }
+PFNGLBLITFRAMEBUFFERPROC s_BlitFramebuffer;
+void GLAD_API_PTR sw_BlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter) { called("glBlitFramebuffer", [&] { s_BlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter); }); }
+PFNGLGENERATEMIPMAPPROC s_GenerateMipmap;
+void GLAD_API_PTR sw_GenerateMipmap(GLenum target) { called("glGenerateMipmap", [&] { s_GenerateMipmap(target); }); }
+PFNGLCOPYTEXSUBIMAGE2DPROC s_CopyTexSubImage2D;
+void GLAD_API_PTR sw_CopyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height) { called("glCopyTexSubImage2D", [&] { s_CopyTexSubImage2D(target, level, xoffset, yoffset, x, y, width, height); }); }
+PFNGLTEXIMAGE2DPROC s_TexImage2D;
+void GLAD_API_PTR sw_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void * pixels) { called("glTexImage2D", [&] { s_TexImage2D(target, level, internalformat, width, height, border, format, type, pixels); }); }
+PFNGLTEXSUBIMAGE2DPROC s_TexSubImage2D;
+void GLAD_API_PTR sw_TexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void * pixels) { called("glTexSubImage2D", [&] { s_TexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels); }); }
+PFNGLTEXIMAGE3DPROC s_TexImage3D;
+void GLAD_API_PTR sw_TexImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void * pixels) { called("glTexImage3D", [&] { s_TexImage3D(target, level, internalformat, width, height, depth, border, format, type, pixels); }); }
+PFNGLBUFFERDATAPROC s_BufferData;
+void GLAD_API_PTR sw_BufferData(GLenum target, GLsizeiptr size, const void * data, GLenum usage) { called("glBufferData", [&] { s_BufferData(target, size, data, usage); }); }
+PFNGLBUFFERSUBDATAPROC s_BufferSubData;
+void GLAD_API_PTR sw_BufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void * data) { called("glBufferSubData", [&] { s_BufferSubData(target, offset, size, data); }); }
+PFNGLGETERRORPROC s_GetError;
+GLenum GLAD_API_PTR sw_GetError() { GLenum r{}; called("glGetError", [&] { r = s_GetError(); }); return r; }
+PFNGLGETQUERYOBJECTUI64VPROC s_GetQueryObjectui64v;
+void GLAD_API_PTR sw_GetQueryObjectui64v(GLuint id, GLenum pname, GLuint64 * params) { called("glGetQueryObjectui64v", [&] { s_GetQueryObjectui64v(id, pname, params); }); }
+PFNGLGETQUERYOBJECTIVPROC s_GetQueryObjectiv;
+void GLAD_API_PTR sw_GetQueryObjectiv(GLuint id, GLenum pname, GLint * params) { called("glGetQueryObjectiv", [&] { s_GetQueryObjectiv(id, pname, params); }); }
+PFNGLMAPBUFFERRANGEPROC s_MapBufferRange;
+void * GLAD_API_PTR sw_MapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access) { void * r{}; called("glMapBufferRange", [&] { r = s_MapBufferRange(target, offset, length, access); }); return r; }
+PFNGLREADPIXELSPROC s_ReadPixels;
+void GLAD_API_PTR sw_ReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void * pixels) { called("glReadPixels", [&] { s_ReadPixels(x, y, width, height, format, type, pixels); }); }
+PFNGLGETTEXIMAGEPROC s_GetTexImage;
+void GLAD_API_PTR sw_GetTexImage(GLenum target, GLint level, GLenum format, GLenum type, void * pixels) { called("glGetTexImage", [&] { s_GetTexImage(target, level, format, type, pixels); }); }
+PFNGLUSEPROGRAMPROC s_UseProgram;
+void GLAD_API_PTR sw_UseProgram(GLuint program) { called("glUseProgram", [&] { s_UseProgram(program); }); }
+PFNGLBINDFRAMEBUFFERPROC s_BindFramebuffer;
+void GLAD_API_PTR sw_BindFramebuffer(GLenum target, GLuint framebuffer) { called("glBindFramebuffer", [&] { s_BindFramebuffer(target, framebuffer); }); }
+PFNGLGETINTEGERVPROC s_GetIntegerv;
+void GLAD_API_PTR sw_GetIntegerv(GLenum pname, GLint * data) { called("glGetIntegerv", [&] { s_GetIntegerv(pname, data); }); }
+PFNGLCHECKFRAMEBUFFERSTATUSPROC s_CheckFramebufferStatus;
+GLenum GLAD_API_PTR sw_CheckFramebufferStatus(GLenum target) { GLenum r{}; called("glCheckFramebufferStatus", [&] { r = s_CheckFramebufferStatus(target); }); return r; }
+PFNGLCLIENTWAITSYNCPROC s_ClientWaitSync;
+GLenum GLAD_API_PTR sw_ClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout) { GLenum r{}; called("glClientWaitSync", [&] { r = s_ClientWaitSync(sync, flags, timeout); }); return r; }
+PFNGLLINKPROGRAMPROC s_LinkProgram;
+void GLAD_API_PTR sw_LinkProgram(GLuint program) { called("glLinkProgram", [&] { s_LinkProgram(program); }); }
+PFNGLCOMPILESHADERPROC s_CompileShader;
+void GLAD_API_PTR sw_CompileShader(GLuint shader) { called("glCompileShader", [&] { s_CompileShader(shader); }); }
+PFNGLGETPROGRAMIVPROC s_GetProgramiv;
+void GLAD_API_PTR sw_GetProgramiv(GLuint program, GLenum pname, GLint * params) { called("glGetProgramiv", [&] { s_GetProgramiv(program, pname, params); }); }
+PFNGLGETSHADERIVPROC s_GetShaderiv;
+void GLAD_API_PTR sw_GetShaderiv(GLuint shader, GLenum pname, GLint * params) { called("glGetShaderiv", [&] { s_GetShaderiv(shader, pname, params); }); }
+PFNGLDELETEPROGRAMPROC s_DeleteProgram;
+void GLAD_API_PTR sw_DeleteProgram(GLuint program) { called("glDeleteProgram", [&] { s_DeleteProgram(program); }); }
+PFNGLDELETETEXTURESPROC s_DeleteTextures;
+void GLAD_API_PTR sw_DeleteTextures(GLsizei n, const GLuint * textures) { called("glDeleteTextures", [&] { s_DeleteTextures(n, textures); }); }
+PFNGLDELETEFRAMEBUFFERSPROC s_DeleteFramebuffers;
+void GLAD_API_PTR sw_DeleteFramebuffers(GLsizei n, const GLuint * framebuffers) { called("glDeleteFramebuffers", [&] { s_DeleteFramebuffers(n, framebuffers); }); }
+PFNGLFENCESYNCPROC s_FenceSync;
+GLsync GLAD_API_PTR sw_FenceSync(GLenum condition, GLbitfield flags) { GLsync r{}; called("glFenceSync", [&] { r = s_FenceSync(condition, flags); }); return r; }
+PFNGLUNMAPBUFFERPROC s_UnmapBuffer;
+GLboolean GLAD_API_PTR sw_UnmapBuffer(GLenum target) { GLboolean r{}; called("glUnmapBuffer", [&] { r = s_UnmapBuffer(target); }); return r; }
+PFNGLGETUNIFORMLOCATIONPROC s_GetUniformLocation;
+GLint GLAD_API_PTR sw_GetUniformLocation(GLuint program, const GLchar * name) { GLint r{}; called("glGetUniformLocation", [&] { r = s_GetUniformLocation(program, name); }); return r; }
 void watch() {
+    if (std::getenv("REFALL_SLOW_CALLS")) {
+        s_Finish = glad_glFinish; glad_glFinish = sw_Finish;
+        s_Flush = glad_glFlush; glad_glFlush = sw_Flush;
+        s_Clear = glad_glClear; glad_glClear = sw_Clear;
+        s_BlitFramebuffer = glad_glBlitFramebuffer; glad_glBlitFramebuffer = sw_BlitFramebuffer;
+        s_GenerateMipmap = glad_glGenerateMipmap; glad_glGenerateMipmap = sw_GenerateMipmap;
+        s_CopyTexSubImage2D = glad_glCopyTexSubImage2D; glad_glCopyTexSubImage2D = sw_CopyTexSubImage2D;
+        s_TexImage2D = glad_glTexImage2D; glad_glTexImage2D = sw_TexImage2D;
+        s_TexSubImage2D = glad_glTexSubImage2D; glad_glTexSubImage2D = sw_TexSubImage2D;
+        s_TexImage3D = glad_glTexImage3D; glad_glTexImage3D = sw_TexImage3D;
+        s_BufferData = glad_glBufferData; glad_glBufferData = sw_BufferData;
+        s_BufferSubData = glad_glBufferSubData; glad_glBufferSubData = sw_BufferSubData;
+        s_GetError = glad_glGetError; glad_glGetError = sw_GetError;
+        s_GetQueryObjectui64v = glad_glGetQueryObjectui64v; glad_glGetQueryObjectui64v = sw_GetQueryObjectui64v;
+        s_GetQueryObjectiv = glad_glGetQueryObjectiv; glad_glGetQueryObjectiv = sw_GetQueryObjectiv;
+        s_MapBufferRange = glad_glMapBufferRange; glad_glMapBufferRange = sw_MapBufferRange;
+        s_ReadPixels = glad_glReadPixels; glad_glReadPixels = sw_ReadPixels;
+        s_GetTexImage = glad_glGetTexImage; glad_glGetTexImage = sw_GetTexImage;
+        s_UseProgram = glad_glUseProgram; glad_glUseProgram = sw_UseProgram;
+        s_BindFramebuffer = glad_glBindFramebuffer; glad_glBindFramebuffer = sw_BindFramebuffer;
+        s_GetIntegerv = glad_glGetIntegerv; glad_glGetIntegerv = sw_GetIntegerv;
+        s_CheckFramebufferStatus = glad_glCheckFramebufferStatus; glad_glCheckFramebufferStatus = sw_CheckFramebufferStatus;
+        s_ClientWaitSync = glad_glClientWaitSync; glad_glClientWaitSync = sw_ClientWaitSync;
+        s_LinkProgram = glad_glLinkProgram; glad_glLinkProgram = sw_LinkProgram;
+        s_CompileShader = glad_glCompileShader; glad_glCompileShader = sw_CompileShader;
+        s_GetProgramiv = glad_glGetProgramiv; glad_glGetProgramiv = sw_GetProgramiv;
+        s_GetShaderiv = glad_glGetShaderiv; glad_glGetShaderiv = sw_GetShaderiv;
+        s_DeleteProgram = glad_glDeleteProgram; glad_glDeleteProgram = sw_DeleteProgram;
+        s_DeleteTextures = glad_glDeleteTextures; glad_glDeleteTextures = sw_DeleteTextures;
+        s_DeleteFramebuffers = glad_glDeleteFramebuffers; glad_glDeleteFramebuffers = sw_DeleteFramebuffers;
+        s_FenceSync = glad_glFenceSync; glad_glFenceSync = sw_FenceSync;
+        s_UnmapBuffer = glad_glUnmapBuffer; glad_glUnmapBuffer = sw_UnmapBuffer;
+        s_GetUniformLocation = glad_glGetUniformLocation; glad_glGetUniformLocation = sw_GetUniformLocation;
+    }
     s_drawArrays = glad_glDrawArrays; glad_glDrawArrays = sw_drawArrays;
     s_drawElements = glad_glDrawElements; glad_glDrawElements = sw_drawElements;
     s_drawArraysInstanced = glad_glDrawArraysInstanced; glad_glDrawArraysInstanced = sw_drawArraysInstanced;
