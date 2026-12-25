@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -388,11 +389,80 @@ GLuint fsrWorld(GLuint tex, int w, int h, int W, int H) {
     return out.tex;
 }
 
-void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth) {
-#ifdef REFALL_XBOX // (a multisampled depth copied into a plain one comes out all 0 there: the world hid the well and the pieces.
-                   // Its depth left out, they are always over it)
-    depth = false;
+#ifdef REFALL_XBOX
+// A multisampled depth blitted into a plain one comes out all 0 on this console (the enlarged world then hid the well, the
+// pieces, and the skies drawn after it): it is read by a shader instead. That takes a texture where the universes
+// have a renderbuffer: at a framebuffer's first call its depth is changed for one, used from the next frame on (this
+// one's depth: the far plane). False then.
+static bool readMsDepth(GLuint msFbo, int w, int h, const Target& low) {
+    static std::map<GLuint, GLuint> made; // framebuffer -> the depth texture given to it
+    GLint type = 0;
+    glBindFramebuffer(GL_FRAMEBUFFER, msFbo);
+    glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+    if (type == GL_RENDERBUFFER) {
+        GLint rb = 0, rb0 = 0, samples = 0, format = 0, tex0 = 0;
+        glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &rb);
+        glGetIntegerv(GL_RENDERBUFFER_BINDING, &rb0);
+        glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)rb);
+        glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &samples);
+        glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_INTERNAL_FORMAT, &format);
+        glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)rb0);
+        if (samples < 2) { // (not multisampled: a plain copy)
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, low.fbo);
+            glBlitFramebuffer(0, 0, w, h, 0, 0, low.w, low.h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+            return true;
+        }
+        for (auto it = made.begin(); it != made.end();) { // (those of framebuffers gone since, or made again)
+            if (it->first != msFbo && glIsFramebuffer(it->first)) { ++it; continue; }
+            glDeleteTextures(1, &it->second);
+            it = made.erase(it);
+        }
+        GLuint tex = 0;
+        glGenTextures(1, &tex);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D_MULTISAMPLE, &tex0);
+        glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, tex);
+        glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, samples, (GLenum)format, w, h, GL_TRUE);
+        glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, (GLuint)tex0);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, tex, 0);
+        const bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        std::printf("[gl] a depth to read, %dx%d x%d: %s\n", w, h, samples, ok ? "made" : "refused");
+        made[msFbo] = tex;
+        return false;
+    }
+    const auto it = made.find(msFbo);
+    if (it == made.end()) return false;
+    static const GLuint prog = program(FULLSCREEN_VS, R"(#version 330 core
+uniform sampler2DMS uMs;
+out vec4 frag;
+void main() { frag = vec4(0.0); gl_FragDepth = texelFetch(uMs, ivec2(gl_FragCoord.xy), 0).r; }
+)", "depth read");
+    GLint func = GL_LESS, vp[4];
+    glGetIntegerv(GL_DEPTH_FUNC, &func);
+    glGetIntegerv(GL_VIEWPORT, vp);
+    glBindFramebuffer(GL_FRAMEBUFFER, low.fbo);
+    glViewport(0, 0, low.w, low.h);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_ALWAYS);
+    glDepthMask(GL_TRUE);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, it->second);
+    glUseProgram(prog);
+    glUniform1i(glGetUniformLocation(prog, "uMs"), 0);
+    drawFullscreen();
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthFunc(func);
+    glViewport(vp[0], vp[1], vp[2], vp[3]);
+    return true;
+}
 #endif
+
+void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth) {
     const GLboolean blendOn = glIsEnabled(GL_BLEND), depthOn = glIsEnabled(GL_DEPTH_TEST), cullOn = glIsEnabled(GL_CULL_FACE);
     GLboolean mask = GL_TRUE;
     glGetBooleanv(GL_DEPTH_WRITEMASK, &mask);
@@ -408,7 +478,12 @@ void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget&
     }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, low.fbo);
+#ifdef REFALL_XBOX
+    glBlitFramebuffer(0, 0, w, h, 0, 0, low.w, low.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (depth) depth = readMsDepth(msFbo, w, h, low);
+#else
     glBlitFramebuffer(0, 0, w, h, 0, 0, low.w, low.h, depth ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT, GL_NEAREST);
+#endif
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_TRUE);
