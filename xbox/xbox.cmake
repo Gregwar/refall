@@ -20,7 +20,7 @@ if(FIXED)
   message(FATAL_ERROR "Mesa could not be fixed")
 endif()
 
-add_compile_definitions(REFALL_XBOX NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+add_compile_definitions(REFALL_XBOX NOMINMAX _CRT_SECURE_NO_WARNINGS)
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/EHsc> $<$<COMPILE_LANGUAGE:CXX>:/FI${CMAKE_SOURCE_DIR}/xbox/compat.hpp>)
 
 add_library(glfw INTERFACE)
