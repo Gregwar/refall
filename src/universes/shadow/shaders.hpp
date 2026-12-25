@@ -541,7 +541,11 @@ void main() {
     vec3 acc = vec3(0.0), tr = vec3(1.0);
     bool opaque = false;
     float travelled = 0.0;
+#ifdef REFALL_XBOX // (its compiler, given a loop it can't unroll here, mixed up neighbouring pixels: patches of glass on the wood)
+    for (int layer = 0; layer < 4; layer++) {
+#else
     for (int layer = uZero; layer < 4; layer++) {
+#endif
         bool glass = layer < 3;
         float t = 0.0;
         bool hit = false;

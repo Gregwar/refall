@@ -129,6 +129,9 @@ void warm(GLuint prog, GLuint fbo) {
 static std::string maskForDiscard(const char* src) {
     std::string s = src;
     if (s.find("discard;") == std::string::npos) return s;
+    // (not where the shader writes the depth itself: the mask leaves that written, and a sky or a sea drawn over the
+    // whole screen then hid all that came after it, SKY WHALE's whale first)
+    if (s.find("gl_FragDepth") != std::string::npos) return s;
     const size_t eol = s.find('\n', s.find("#version"));
     if (eol == std::string::npos) return s;
     s.insert(eol + 1, "#extension GL_ARB_sample_shading : require\n");
@@ -494,6 +497,13 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
 #endif
     std::string masked;
     if (mask) { masked = maskForDiscard(fs); fs = masked.c_str(); }
+#ifdef REFALL_XBOX // (for the shaders that have a way of their own there)
+    if (const size_t eol = std::strchr(fs, '\n') ? (size_t)(std::strchr(fs, '\n') - fs) : std::string::npos;
+        eol != std::string::npos && std::strstr(fs, "REFALL_XBOX")) {
+        masked = std::string(fs).insert(eol + 1, "#define REFALL_XBOX\n");
+        fs = masked.c_str();
+    }
+#endif
     // REFALL_COMPILE_TIMES: each program's build (compile and link, waited for), ms
     static const bool times = std::getenv("REFALL_COMPILE_TIMES") != nullptr;
     const auto t0 = std::chrono::steady_clock::now();
