@@ -81,9 +81,39 @@ void GLAD_API_PTR w_copyTex(GLenum t, GLint l, GLint xo, GLint yo, GLint x, GLin
 
 } // namespace
 
+#ifdef REFALL_XBOX
+#include <chrono>
+// The console's driver builds a program at its first draw, waited for: each draw over 80 ms told in the log.
+namespace {
+PFNGLDRAWARRAYSPROC s_drawArrays;
+PFNGLDRAWELEMENTSPROC s_drawElements;
+PFNGLDRAWARRAYSINSTANCEDPROC s_drawArraysInstanced;
+PFNGLDRAWELEMENTSINSTANCEDPROC s_drawElementsInstanced;
+template <class F> void watched(F&& call) {
+    const auto t0 = std::chrono::steady_clock::now();
+    call();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (ms > 80.0) std::printf("[pace] %s: %.0f ms to its draw\n", programKey().c_str(), ms);
+}
+void GLAD_API_PTR sw_drawArrays(GLenum m, GLint f, GLsizei c) { watched([&] { s_drawArrays(m, f, c); }); }
+void GLAD_API_PTR sw_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { watched([&] { s_drawElements(m, c, t, i); }); }
+void GLAD_API_PTR sw_drawArraysInstanced(GLenum m, GLint f, GLsizei c, GLsizei n) { watched([&] { s_drawArraysInstanced(m, f, c, n); }); }
+void GLAD_API_PTR sw_drawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n) { watched([&] { s_drawElementsInstanced(m, c, t, i, n); }); }
+void watch() {
+    s_drawArrays = glad_glDrawArrays; glad_glDrawArrays = sw_drawArrays;
+    s_drawElements = glad_glDrawElements; glad_glDrawElements = sw_drawElements;
+    s_drawArraysInstanced = glad_glDrawArraysInstanced; glad_glDrawArraysInstanced = sw_drawArraysInstanced;
+    s_drawElementsInstanced = glad_glDrawElementsInstanced; glad_glDrawElementsInstanced = sw_drawElementsInstanced;
+}
+} // namespace
+#endif
+
 namespace gpuprofile {
 
 void install() {
+#ifdef REFALL_XBOX
+    watch();
+#endif
     const char* v = std::getenv("REFALL_GPU_PROFILE");
     if (!v) return;
     g_every = std::max(1, std::atoi(v));
