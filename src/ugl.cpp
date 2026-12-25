@@ -108,8 +108,11 @@ void warm(GLuint prog, GLuint fbo) {
     const GLboolean scissor0 = glIsEnabled(GL_SCISSOR_TEST), blend0 = glIsEnabled(GL_BLEND), depth0 = glIsEnabled(GL_DEPTH_TEST);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, 1, 1);
+#ifndef REFALL_XBOX // (Mesa's Direct3D 12 driver builds a program apart for each set of states, the scissor test among
+                    // them: warmed with it on, each was built again in play, seconds of it in TIDE POOL)
     glEnable(GL_SCISSOR_TEST);
     glScissor(0, 0, 1, 1);
+#endif
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glUseProgram(prog);
