@@ -147,6 +147,43 @@ static void probe() {
     }
 }
 
+// How large a multisampled buffer it gives: 256 x 256 passes in every format, 1080p RGBA16F x4 did not.
+static void probeSizes() {
+    struct F { const char* name; GLenum internal, at; };
+    for (const F& f : {F{"RGBA16F", GL_RGBA16F, GL_COLOR_ATTACHMENT0}, F{"R11F_G11F_B10F", GL_R11F_G11F_B10F, GL_COLOR_ATTACHMENT0},
+                       F{"RGBA8", GL_RGBA8, GL_COLOR_ATTACHMENT0}, F{"DEPTH32F", GL_DEPTH_COMPONENT32F, GL_DEPTH_ATTACHMENT}})
+        for (int n : {2, 4}) {
+            std::string line;
+            for (int h : {540, 720, 900, 1080, 1440, 2160})
+                for (int kind = 0; kind < 2; kind++) {
+                    GLuint fb, o;
+                    glGenFramebuffers(1, &fb);
+                    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+                    if (f.at != GL_COLOR_ATTACHMENT0) { glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE); }
+                    if (kind) {
+                        glGenTextures(1, &o);
+                        glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, o);
+                        glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, n, f.internal, h * 16 / 9, h, GL_TRUE);
+                        glFramebufferTexture2D(GL_FRAMEBUFFER, f.at, GL_TEXTURE_2D_MULTISAMPLE, o, 0);
+                    } else {
+                        glGenRenderbuffers(1, &o);
+                        glBindRenderbuffer(GL_RENDERBUFFER, o);
+                        glRenderbufferStorageMultisample(GL_RENDERBUFFER, n, f.internal, h * 16 / 9, h);
+                        glFramebufferRenderbuffer(GL_FRAMEBUFFER, f.at, GL_RENDERBUFFER, o);
+                    }
+                    const GLenum e = glGetError(), st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+                    char t[48];
+                    if (st == GL_FRAMEBUFFER_COMPLETE && !e) snprintf(t, sizeof t, "%s ok", kind ? "/" : "");
+                    else snprintf(t, sizeof t, "%s %04x (error %04x)", kind ? "/" : "", st, e);
+                    line += (kind ? "" : "  " + std::to_string(h) + "p:") + std::string(t);
+                    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                    glDeleteFramebuffers(1, &fb);
+                    if (kind) glDeleteTextures(1, &o); else glDeleteRenderbuffers(1, &o);
+                }
+            say("%s x%d (renderbuffer / texture)%s", f.name, n, line.c_str());
+        }
+}
+
 struct Scene { // where the world is drawn: multisampled (or not), resolved into a texture
     int w = 0, h = 0, samples = 0;
     bool direct = false;
@@ -219,6 +256,7 @@ static int run(const char* shot) {
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 8, nullptr);
 
     probe();
+    probeSizes();
     static const int HEIGHTS[] = {720, 1080, 1440, 2160};
     int res = 1, samples = std::min(4, (int)maxSamples);
     Scene scene;
