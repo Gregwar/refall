@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "miniaudio.h"
 
@@ -23,6 +24,9 @@ bool AudioEngine::init(bool silent) {
     cfg.sampleRate = 48000;
     cfg.dataCallback = [](ma_device* d, void* o, const void* i, ma_uint32 n) { dataCallback(d, o, i, n); };
     cfg.pUserData = this;
+#ifdef REFALL_XBOX // (10 ms blocks left gaps there: the app's threads have no audio priority)
+    cfg.periodSizeInMilliseconds = std::getenv("REFALL_AUDIO_MS") ? (ma_uint32)std::atoi(std::getenv("REFALL_AUDIO_MS")) : 20;
+#endif
     if (ma_device_init(context_, &cfg, device_) != MA_SUCCESS) {
         std::fprintf(stderr, "[audio] could not open playback device\n");
         delete device_;
@@ -30,6 +34,10 @@ bool AudioEngine::init(bool silent) {
         return false;
     }
     sampleRate_ = device_->sampleRate;
+#ifdef REFALL_XBOX
+    std::printf("[audio] %u Hz, %u channels, format %d, %u x %u frames\n", device_->playback.internalSampleRate, device_->playback.internalChannels,
+                (int)device_->playback.internalFormat, device_->playback.internalPeriods, device_->playback.internalPeriodSizeInFrames);
+#endif
     if (ma_device_start(device_) != MA_SUCCESS) {
         std::fprintf(stderr, "[audio] could not start playback device\n");
         ma_device_uninit(device_);
@@ -240,6 +248,10 @@ bool AudioEngine::finished() const {
 
 void AudioEngine::dataCallback(ma_device* dev, void* out, const void*, unsigned int frameCount) {
     AudioEngine* e = static_cast<AudioEngine*>(dev->pUserData);
+    const int64_t now = steadyNs();
+    const double room = 1e9 * dev->playback.internalPeriodSizeInFrames * std::max(1u, dev->playback.internalPeriods) / std::max(1u, dev->playback.internalSampleRate);
+    if (e->lastBlockNs_ && (double)(now - e->lastBlockNs_) > room) e->late_++;
+    e->lastBlockNs_ = now;
     e->render(static_cast<float*>(out), frameCount);
     if (e->tap_) e->tap_(static_cast<const float*>(out), frameCount);
 }

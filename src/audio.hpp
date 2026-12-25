@@ -34,6 +34,7 @@ public:
     void setTap(std::function<void(const float*, unsigned int)> tap) { tap_ = std::move(tap); }
     void shutdown();
     uint32_t sampleRate() const { return sampleRate_; }
+    int takeLate() { return late_.exchange(0); } // blocks asked for too late since the last call (a gap heard, most likely)
 
     // crossfades from the current track; fadeIn false: the song starts at full level on its first frame
     void play(std::shared_ptr<Track> track, bool fadeIn = true);
@@ -85,6 +86,8 @@ private:
     ma_device* device_ = nullptr;
     ma_context* context_ = nullptr; // the null backend's (silent)
     std::function<void(const float*, unsigned int)> tap_;
+    std::atomic<int> late_{0};
+    int64_t lastBlockNs_ = 0;
     uint32_t sampleRate_ = 48000;
     std::mutex mutex_;
     std::shared_ptr<Track> current_, previous_;

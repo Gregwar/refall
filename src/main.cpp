@@ -43,6 +43,57 @@
 
 namespace fs = std::filesystem;
 
+#ifdef REFALL_XBOX
+// The frames' times on the console, in the log: every 10 s the share of late ones, what the CPU then the GPU took (its
+// own clock, read a few frames later: nothing waits), the sound's late blocks; and at once a frame over 60 ms.
+class FramePace {
+public:
+    void drawn() { // the frame's commands are all sent
+        const auto now = std::chrono::steady_clock::now();
+        if (n_ > 0 || late_) cpu_ += std::chrono::duration<double, std::milli>(now - shown_).count();
+        if (!q_[0][0]) glGenQueries(2 * RING, &q_[0][0]);
+        if (begun_) { glQueryCounter(q_[at_][1], GL_TIMESTAMP); full_[at_] = true; at_ = (at_ + 1) % RING; }
+        for (int i = 0; i < RING; i++) {
+            GLint ready = 0;
+            if (!full_[i]) continue;
+            glGetQueryObjectiv(q_[i][1], GL_QUERY_RESULT_AVAILABLE, &ready);
+            if (!ready) continue;
+            GLuint64 a = 0, b = 0;
+            glGetQueryObjectui64v(q_[i][0], GL_QUERY_RESULT, &a);
+            glGetQueryObjectui64v(q_[i][1], GL_QUERY_RESULT, &b);
+            full_[i] = false;
+            gpu_ += (b - a) / 1e6;
+            gpuN_++;
+        }
+    }
+    void shown(const char* scene, double song, int lateSound) {
+        const auto now = std::chrono::steady_clock::now();
+        const double ms = std::chrono::duration<double, std::milli>(now - shown_).count();
+        shown_ = now;
+        begun_ = !full_[at_] && q_[0][0];
+        if (begun_) glQueryCounter(q_[at_][0], GL_TIMESTAMP);
+        if (n_++ == 0) { since_ = now; return; }
+        sum_ += ms;
+        worst_ = std::max(worst_, ms);
+        late_ += ms > 20.0;
+        sound_ += lateSound;
+        if (ms > 60.0) std::printf("[pace] a frame of %.0f ms (%s, song %.1f s)\n", ms, scene, song);
+        if (std::chrono::duration<double>(now - since_).count() < 10.0) return;
+        std::printf("[pace] %s, song %.0f s: %.1f fps, %.0f%% late, worst %.0f ms; CPU %.1f ms, GPU %.1f ms; sound late %d\n", scene, song,
+                    1000.0 * (n_ - 1) / sum_, 100.0 * late_ / (n_ - 1), worst_, cpu_ / n_, gpuN_ ? gpu_ / gpuN_ : -1.0, sound_);
+        n_ = late_ = gpuN_ = sound_ = 0;
+        sum_ = worst_ = cpu_ = gpu_ = 0;
+    }
+private:
+    static constexpr int RING = 6;
+    GLuint q_[RING][2] = {};
+    bool full_[RING] = {}, begun_ = false;
+    int at_ = 0, n_ = 0, late_ = 0, gpuN_ = 0, sound_ = 0;
+    double sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0;
+    std::chrono::steady_clock::time_point shown_{}, since_{};
+};
+#endif
+
 #if defined(_WIN32) && !defined(REFALL_XBOX)
 // Laptops with two GPUs: ask the NVIDIA and AMD drivers for the discrete one.
 extern "C" {
@@ -467,12 +518,21 @@ private:
         return;
 #endif
         if (held_) { glfwWaitEventsTimeout(1.0 / 30.0); return; }
+#ifdef REFALL_XBOX
+        framePace_.drawn();
+#endif
         glfwSwapBuffers(win_);
         // Wait for the frame to be shown: otherwise the driver queues up to a few frames ahead under vsync (more
         // through PRIME offload), and every key press waits behind them. REFALL_FRAME_QUEUE=1 lets it queue.
         static const bool queue = std::getenv("REFALL_FRAME_QUEUE") != nullptr;
         if (!queue) glFinish();
+#ifdef REFALL_XBOX
+        framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate());
+#endif
     }
+#ifdef REFALL_XBOX
+    FramePace framePace_; // (the frames' times, told in the log)
+#endif
     AudioEngine audio_;
     Library lib_;
     Game game_;
@@ -1588,6 +1648,10 @@ int App::run() {
         if (win_) break;
         glfwTerminate();
         if (discrete) { undoDiscreteGpu(); discrete = false; continue; }
+#ifdef REFALL_XBOX // (now and then the app's own DLL can't be opened for a moment, as it starts)
+        static int tries = 0;
+        if (tries++ < 20) { std::this_thread::sleep_for(std::chrono::milliseconds(300)); continue; }
+#endif
         std::fprintf(stderr, "could not create an OpenGL 3.3 window\n");
         return 1;
     }
@@ -1797,6 +1861,13 @@ bool App::frame() {
 #ifndef REFALL_WEB
             gpuprofile::setTime(runTime_);
 #endif
+            // Test hook: REFALL_TEST_SONG_FROM=S: each song jumps to S seconds as soon as it is played (its drop, at once)
+            static const double from = std::getenv("REFALL_TEST_SONG_FROM") ? std::atof(std::getenv("REFALL_TEST_SONG_FROM")) : 0.0;
+            static int fromSong = -1;
+            if (from > 0 && track_ && mode_ != MODE_MENU && fromSong != songSerial_ && songTime_ > 1.0 && songTime_ < from && break_ == BREAK_OFF) {
+                fromSong = songSerial_;
+                seekSong(std::min(from, track_->duration() - 5.0));
+            }
             if (fxEnv && !loop_.shotMode && mode_ != MODE_MENU && runTime_ - dt < fxAt && runTime_ >= fxAt) {
                 playFx(fxEnv, std::atoi(std::strchr(fxEnv, ':') ? std::strchr(fxEnv, ':') + 1 : "0"));
                 std::printf("[test] %.2f s: %s\n", runTime_, fxEnv);
