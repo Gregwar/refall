@@ -99,7 +99,29 @@ void GLAD_API_PTR sw_drawArrays(GLenum m, GLint f, GLsizei c) { watched([&] { s_
 void GLAD_API_PTR sw_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { watched([&] { s_drawElements(m, c, t, i); }); }
 void GLAD_API_PTR sw_drawArraysInstanced(GLenum m, GLint f, GLsizei c, GLsizei n) { watched([&] { s_drawArraysInstanced(m, f, c, n); }); }
 void GLAD_API_PTR sw_drawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n) { watched([&] { s_drawElementsInstanced(m, c, t, i, n); }); }
+// A multisampled depth copied into a plain one: Mesa's Direct3D 12 driver asks Direct3D to resolve it, which gives nothing
+// usable here (PLANKS', BRICKS', BRUTALIST's and DOCKS' pieces all hidden behind their enlarged world). With the scissor
+// test on, over the whole target, it draws the copy itself instead.
+PFNGLBLITFRAMEBUFFERPROC s_blit;
+void GLAD_API_PTR sw_blit(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield mask, GLenum filter) {
+    const GLbitfield depth = mask & (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    if (mask & ~depth) s_blit(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, mask & ~depth, filter);
+    if (!depth) return;
+    const GLboolean on = glIsEnabled(GL_SCISSOR_TEST);
+    GLint box[4];
+    glGetIntegerv(GL_SCISSOR_BOX, box);
+    if (!on) {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, 0, 16384, 16384);
+    }
+    s_blit(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, depth, filter);
+    if (!on) {
+        glDisable(GL_SCISSOR_TEST);
+        glScissor(box[0], box[1], box[2], box[3]);
+    }
+}
 void watch() {
+    s_blit = glad_glBlitFramebuffer; glad_glBlitFramebuffer = sw_blit;
     s_drawArrays = glad_glDrawArrays; glad_glDrawArrays = sw_drawArrays;
     s_drawElements = glad_glDrawElements; glad_glDrawElements = sw_drawElements;
     s_drawArraysInstanced = glad_glDrawArraysInstanced; glad_glDrawArraysInstanced = sw_drawArraysInstanced;
