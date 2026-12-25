@@ -21,6 +21,7 @@
 
 #ifdef REFALL_XBOX
 #include <windows.h>
+#include <share.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.System.h>
@@ -80,8 +81,75 @@ static GLuint compile(const char* vs, std::string fs, const char* name) {
     return p;
 }
 
+// What the driver takes as a framebuffer, in the formats the game draws to: as a texture, then as renderbuffers and as
+// multisampled textures of 2, 4 and 8 samples ("ok", or the reason).
+static void probe() {
+    struct F { const char* name; GLenum internal, format, type, at; };
+    static const F FORMATS[] = {
+        {"RGBA8", GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_COLOR_ATTACHMENT0},
+        {"SRGB8_A8", GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_COLOR_ATTACHMENT0},
+        {"RGBA16F", GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, GL_COLOR_ATTACHMENT0},
+        {"RGB16F", GL_RGB16F, GL_RGB, GL_HALF_FLOAT, GL_COLOR_ATTACHMENT0},
+        {"R11F_G11F_B10F", GL_R11F_G11F_B10F, GL_RGB, GL_FLOAT, GL_COLOR_ATTACHMENT0},
+        {"RGBA32F", GL_RGBA32F, GL_RGBA, GL_FLOAT, GL_COLOR_ATTACHMENT0},
+        {"RG16F", GL_RG16F, GL_RG, GL_HALF_FLOAT, GL_COLOR_ATTACHMENT0},
+        {"R16F", GL_R16F, GL_RED, GL_HALF_FLOAT, GL_COLOR_ATTACHMENT0},
+        {"R8", GL_R8, GL_RED, GL_UNSIGNED_BYTE, GL_COLOR_ATTACHMENT0},
+        {"DEPTH24", GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GL_DEPTH_ATTACHMENT},
+        {"DEPTH32F", GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, GL_DEPTH_ATTACHMENT},
+        {"DEPTH24_S8", GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, GL_DEPTH_STENCIL_ATTACHMENT},
+    };
+    auto why = [] {
+        const GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER), e = glGetError();
+        char t[40];
+        if (st == GL_FRAMEBUFFER_COMPLETE && !e) return std::string("ok");
+        snprintf(t, sizeof t, "%04x/%04x", st, e);
+        return std::string(t);
+    };
+    while (glGetError() != GL_NO_ERROR) {}
+    for (const F& f : FORMATS) {
+        std::string line;
+        GLuint fb, tex, rb;
+        glGenFramebuffers(1, &fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        if (f.at != GL_COLOR_ATTACHMENT0) { glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE); }
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, (GLint)f.internal, 256, 256, 0, f.format, f.type, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, f.at, GL_TEXTURE_2D, tex, 0);
+        line = "texture " + why();
+        glDeleteTextures(1, &tex);
+        for (int kind = 0; kind < 2; kind++) {
+            line += kind ? " | multisampled texture" : " | renderbuffer";
+            for (int n : {0, 2, 4, 8}) {
+                if (kind && !n) continue;
+                GLint got = -1;
+                if (kind) {
+                    glGenTextures(1, &tex);
+                    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, tex);
+                    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, n, f.internal, 256, 256, GL_TRUE);
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, f.at, GL_TEXTURE_2D_MULTISAMPLE, tex, 0);
+                } else {
+                    glGenRenderbuffers(1, &rb);
+                    glBindRenderbuffer(GL_RENDERBUFFER, rb);
+                    glRenderbufferStorageMultisample(GL_RENDERBUFFER, n, f.internal, 256, 256);
+                    glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &got);
+                    glFramebufferRenderbuffer(GL_FRAMEBUFFER, f.at, GL_RENDERBUFFER, rb);
+                }
+                line += " x" + std::to_string(n) + (got >= 0 && got != n ? "(got " + std::to_string(got) + ")" : "") + " " + why();
+                if (kind) glDeleteTextures(1, &tex); else glDeleteRenderbuffers(1, &rb);
+            }
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fb);
+        say("%-15s %s", f.name, line.c_str());
+    }
+}
+
 struct Scene { // where the world is drawn: multisampled (or not), resolved into a texture
     int w = 0, h = 0, samples = 0;
+    bool direct = false;
     GLuint fbo = 0, rb = 0, outFbo = 0, tex = 0;
     void make(int W, int H, int s) {
         if (fbo) { glDeleteFramebuffers(1, &fbo); glDeleteRenderbuffers(1, &rb); glDeleteFramebuffers(1, &outFbo); glDeleteTextures(1, &tex); }
@@ -102,7 +170,14 @@ struct Scene { // where the world is drawn: multisampled (or not), resolved into
         glRenderbufferStorageMultisample(GL_RENDERBUFFER, s, GL_RGBA16F, w, h);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
         const GLenum b = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-        say("scene %dx%d, %d samples: framebuffers %s", w, h, s, a == GL_FRAMEBUFFER_COMPLETE && b == a ? "complete" : "INCOMPLETE");
+        say("scene %dx%d, %d samples: resolved 0x%04x, drawn 0x%04x (0x8cd5: complete)", w, h, s, a, b);
+        if (b != GL_FRAMEBUFFER_COMPLETE && a == GL_FRAMEBUFFER_COMPLETE) { // drawn straight into the texture instead
+            say("  no multisampling then");
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+            samples = 0;
+            direct = true;
+        } else direct = false;
     }
 };
 
@@ -143,6 +218,7 @@ static int run(const char* shot) {
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 8, nullptr);
 
+    probe();
     static const int HEIGHTS[] = {720, 1080, 1440, 2160};
     int res = 1, samples = std::min(4, (int)maxSamples);
     Scene scene;
@@ -214,7 +290,7 @@ static int run(const char* shot) {
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, scene.fbo);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, scene.outFbo);
-        glBlitFramebuffer(0, 0, scene.w, scene.h, 0, 0, scene.w, scene.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (!scene.direct) glBlitFramebuffer(0, 0, scene.w, scene.h, 0, 0, scene.w, scene.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         // to the screen
         int fw = sw, fh = sh;
         glfwGetFramebufferSize(win, &fw, &fh);
@@ -270,7 +346,7 @@ static int run(const char* shot) {
             glDrawArrays(GL_TRIANGLES, nText + i * 6, 6);
         }
         for (GLenum e; (e = glGetError()) != GL_NO_ERROR;)
-            if (frame < 200) say("GL error 0x%04x at frame %ld", e, frame);
+            if (frame < 5) say("GL error 0x%04x at frame %ld", e, frame);
         if (now - loggedAt > 5.0) {
             loggedAt = now;
             say("%dx%d %d samples: GPU %.2f ms, frame %.2f ms, worst %.1f ms", scene.w, scene.h, scene.samples, gpuMs, frameMs, worst);
@@ -296,7 +372,7 @@ static int run(const char* shot) {
 static int start() {
     try {
         const std::wstring dir(winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path());
-        _wfopen_s(&g_log, (dir + L"\\refall.log").c_str(), L"w");
+        g_log = _wfsopen((dir + L"\\refall.log").c_str(), L"w", _SH_DENYNO); // (readable while the test runs)
         say("memory limit %.0f MB", winrt::Windows::System::MemoryManager::AppMemoryUsageLimit() / 1048576.0); // (about 5 GB as a game, less as an app)
     } catch (const winrt::hresult_error&) {}
     try {
