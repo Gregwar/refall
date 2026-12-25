@@ -125,6 +125,8 @@ public:
             scale = SCALES[level_];
             since_ = changed_ = calm_ = now;
             wait_ = 12.0;
+            before_ = 0;
+            floor_ = COUNT - 1;
             pace.takeGpu();
             return;
         }
@@ -134,13 +136,19 @@ public:
         looked_ = now;
         const double gpu = pace.takeGpu();
         if (gpu < 0) return;
-        if (gpu > 14.8) {
+        if (before_ > 0) { // the first look after a step down: did it help?
+            const bool helped = gpu < 0.93 * before_;
+            before_ = 0;
+            if (!helped && gpu > 14.8) floor_ = level_; // (its geometry, not its pixels: no lower in this song)
+        }
+        if (gpu > 14.8 && level_ < floor_) {
             calm_ = now;
             if (now - up_ < 6.0) wait_ = std::min(wait_ * 3.0, 600.0); // (the step up just tried was too much)
             int l = level_ + 1;
             while (l < COUNT - 1 && gpu * share(l) / share(level_) > 12.5) l++;
-            if (l < COUNT) set(l, now, gpu);
-        } else if (level_ == 0 || gpu * share(level_ - 1) / share(level_) > 11.5) calm_ = now;
+            before_ = gpu;
+            set(std::min(l, COUNT - 1), now, gpu);
+        } else if (gpu > 14.8 || level_ == 0 || gpu * share(level_ - 1) / share(level_) > 11.5) calm_ = now;
         else if (now - calm_ > wait_ && now - since_ > 20.0) { // (a song's calm start tells nothing of its drop)
             up_ = calm_ = now;
             set(level_ - 1, now, gpu);
@@ -170,7 +178,8 @@ private:
     bool loaded_ = false;
     std::string universe_;
     int level_ = 0;
-    double since_ = 0, changed_ = 0, looked_ = 0, calm_ = 0, up_ = -1e9, wait_ = 12.0;
+    int floor_ = COUNT - 1;
+    double before_ = 0, since_ = 0, changed_ = 0, looked_ = 0, calm_ = 0, up_ = -1e9, wait_ = 12.0;
     std::map<std::string, int> levels_;
 };
 #endif
