@@ -265,6 +265,8 @@ static int run(const char* shot) {
     auto u = [&](const char* n) { return glGetUniformLocation(pWorld, n); };
     float lx = 0.f, ly = 0.f, gpuMs = 0.f, frameMs = 16.7f, worst = 0.f, worstNow = 0.f;
     double last = glfwGetTime(), worstAt = last, loggedAt = last;
+    int tour = 0;
+    double tourAt = last;
     bool wasA = false, wasX = false, hadPad = false;
     for (long frame = 0; !glfwWindowShouldClose(win); frame++) {
         glfwPollEvents();
@@ -285,6 +287,15 @@ static int run(const char* shot) {
             ly = std::clamp(ly - dead(pad.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]) * dt * 12.f, -9.f, 9.f);
         }
         const bool a = pad.buttons[GLFW_GAMEPAD_BUTTON_A], x = pad.buttons[GLFW_GAMEPAD_BUTTON_X];
+        if (a || x) tour = -1;
+        if (tour >= 0 && !shot && now - tourAt > 6.0) { // (measured by itself, until a button takes over)
+            say("tour: %dp, %d samples: GPU %.2f ms, frame %.2f ms, worst %.1f ms", scene.h, scene.samples, gpuMs, frameMs, worst);
+            tour = tour + 1 < 8 ? tour + 1 : -1;
+            res = tour < 0 ? 1 : tour % 4;
+            samples = tour < 0 || tour >= 4 ? std::min(4, (int)maxSamples) : 0;
+            tourAt = now;
+            scene.make(HEIGHTS[res] * 16 / 9, HEIGHTS[res], samples);
+        }
         if (a && !wasA) res = (res + 1) % 4;
         if (x && !wasX) samples = samples ? 0 : std::min(4, (int)maxSamples);
         if ((a && !wasA) || (x && !wasX)) scene.make(HEIGHTS[res] * 16 / 9, HEIGHTS[res], samples);

@@ -19,7 +19,15 @@ if(NOT uwpdep_POPULATED)
 endif()
 set(UWP ${uwpdep_SOURCE_DIR}/x64)
 
-set(DLLS ${UWP}/bin/dxil.dll ${UWP}/bin/libgallium_wgl.dll ${UWP}/bin/glfw3.dll ${UWP}/bin/libuwp.dll
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/fix_mesa.py
+                        ${UWP}/bin/libgallium_wgl.dll ${CMAKE_CURRENT_BINARY_DIR}/libgallium_wgl.dll
+                RESULT_VARIABLE FIXED)
+if(FIXED)
+  message(FATAL_ERROR "Mesa could not be fixed")
+endif()
+
+set(DLLS ${UWP}/bin/dxil.dll ${CMAKE_CURRENT_BINARY_DIR}/libgallium_wgl.dll ${UWP}/bin/glfw3.dll ${UWP}/bin/libuwp.dll
          ${UWP}/bin/opengl32.dll ${UWP}/bin/z-1.dll)
 set_source_files_properties(${DLLS} PROPERTIES VS_COPY_TO_OUT_DIR Always VS_DEPLOYMENT_CONTENT TRUE VS_DEPLOYMENT_LOCATION ".")
 file(GLOB LOGOS ${CMAKE_CURRENT_SOURCE_DIR}/assets/*.png)
