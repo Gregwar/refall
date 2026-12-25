@@ -1,0 +1,41 @@
+# The Xbox test's package (xbox/), on every push to the xbox branch; nothing is published.
+name: Xbox test
+on:
+  push:
+    branches: [xbox]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S xbox -B build -G "Visual Studio 17 2022" -A x64 "-DREFALL_XBOX_VERSION=0.1.${{ github.run_number }}.0"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config Release -- /p:AppxPackageSigningEnabled=false /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:GenerateAppxPackageOnBuild=true "/p:AppxPackageDir=$PWD\package\"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem -Recurse package | Select-Object FullName, Length | Format-Table -Wrap
+      # (a certificate made for this run: the console's developer mode asks for a signature, not for whose)
+      - name: Sign
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Refall" -KeyUsage DigitalSignature -FriendlyName Refall -CertStoreLocation Cert:\CurrentUser\My -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          New-Item -ItemType Directory out | Out-Null
+          $pkg = Get-ChildItem -Recurse package -Include *.msix, *.appx | Where-Object { $_.FullName -notmatch "Dependencies" } | Select-Object -First 1
+          if (-not $pkg) { throw "no package was built" }
+          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $pkg.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item $pkg.FullName "out\refall-xbox$($pkg.Extension)"
+          Get-ChildItem -Recurse package -Include *.appx, *.msix | Where-Object { $_.FullName -match "Dependencies\\x64" } | Copy-Item -Destination out
+          Get-ChildItem out
+      - name: What is inside
+        run: |
+          Add-Type -A System.IO.Compression.FileSystem
+          $f = Get-ChildItem out\refall-xbox.* | Select-Object -First 1
+          [IO.Compression.ZipFile]::OpenRead($f.FullName).Entries | Select-Object FullName, Length | Format-Table
+      - uses: actions/upload-artifact@v4
+        with:
+          name: refall-xbox
+          path: out
