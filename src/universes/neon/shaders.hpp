@@ -424,9 +424,15 @@ void main() {
     float ju = u + vD.y + (mid - 0.5) * 0.1 + (big - 0.5) * 0.06;
     gOwnHue = ownHue(seed);   // (the drop: each piece in one of the two colors)
     vec3 c = spectrum(ju, vB.w);
+    // the deep blues and violets are far darker than the greens at the same strength: lifted to a light of their own
+    // (brighter, then a little paler), so every piece reads on the night
+    float Lc = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+    float lack = clamp(1.0 - Lc / 0.24, 0.0, 1.0);
+    c *= 1.0 + 0.7 * lack;
+    c += (0.05 + 0.5 * max(max(c.r, c.g), c.b)) * 0.3 * lack;
     // luminous where the pigment is thin, deep and saturated where it pooled (never toward grey)
     float k = clamp(dens / 1.2, 0.0, 1.0);
-    float lum = mix(1.45, 0.3, pow(k, 0.85));
+    float lum = mix(1.45, 0.42 + 0.2 * lack, pow(k, 0.85));
     vec3 deep = c * c * 1.15;   // pooled pigment: deeper and more saturated
     vec3 col = mix(c * lum, deep * lum * 1.6, k * 0.5);
     float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
