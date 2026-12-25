@@ -24,6 +24,9 @@ bool AudioEngine::init(bool silent) {
     cfg.sampleRate = 48000;
     cfg.dataCallback = [](ma_device* d, void* o, const void* i, ma_uint32 n) { dataCallback(d, o, i, n); };
     cfg.pUserData = this;
+    // left and right to the front speakers alone: copied to all six of a 5.1 output, as miniaudio does otherwise, the
+    // music comes back too loud once mixed down (a console set to 5.1 on a TV), and distorts
+    cfg.playback.channelMixMode = ma_channel_mix_mode_simple;
 #ifdef REFALL_XBOX // (10 ms blocks left gaps there: the app's threads have no audio priority)
     cfg.periodSizeInMilliseconds = std::getenv("REFALL_AUDIO_MS") ? (ma_uint32)std::atoi(std::getenv("REFALL_AUDIO_MS")) : 20;
 #endif

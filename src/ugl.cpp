@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -432,7 +433,35 @@ const char* programName(GLuint p) {
     return it == g_names.end() ? nullptr : it->second.c_str();
 }
 
+// Test hook: REFALL_SHADER_EDIT=FILE edits a program's shaders as they are built (tried on a console without a build):
+// the program's name on the first line, then for each edit the text to find, a line "===", its replacement, a line "---".
+static bool editShaders(const char* name, std::string& vs, std::string& fs) {
+    static const char* path = std::getenv("REFALL_SHADER_EDIT");
+    if (!path || !name) return false;
+    std::ifstream f(path, std::ios::binary);
+    std::string line, from, to;
+    if (!std::getline(f, line) || line != name) return false;
+    bool second = false;
+    while (std::getline(f, line)) {
+        if (line == "===") { second = true; continue; }
+        if (line != "---") { (second ? to : from) += line + "\n"; continue; }
+        int n = 0;
+        for (std::string* s : {&vs, &fs})
+            for (size_t p = 0; !from.empty() && (p = s->find(from, p)) != std::string::npos; p += to.size(), n++) s->replace(p, from.size(), to);
+        std::printf("[gl] %s: an edit applied %d times\n", name, n);
+        from.clear(); to.clear();
+        second = false;
+    }
+    return true;
+}
+
 GLuint program(const char* vs, const char* fs, const char* name, bool check) {
+    std::string vsEdit, fsEdit;
+    if (static const bool edits = std::getenv("REFALL_SHADER_EDIT") != nullptr; edits) {
+        vsEdit = vs;
+        fsEdit = fs;
+        if (editShaders(name, vsEdit, fsEdit)) { vs = vsEdit.c_str(); fs = fsEdit.c_str(); }
+    }
     // REFALL_COMPILE_TIMES: each program's build (compile and link, waited for), ms
     static const bool times = std::getenv("REFALL_COMPILE_TIMES") != nullptr;
     const auto t0 = std::chrono::steady_clock::now();

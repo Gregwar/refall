@@ -1649,8 +1649,8 @@ int App::run() {
         glfwTerminate();
         if (discrete) { undoDiscreteGpu(); discrete = false; continue; }
 #ifdef REFALL_XBOX // (now and then the app's own DLL can't be opened for a moment, as it starts)
-        static int tries = 0;
-        if (tries++ < 20) { std::this_thread::sleep_for(std::chrono::milliseconds(300)); continue; }
+        // (another try in the same process never helps, a new start does: the app asks for its own)
+        xboxRestart();
 #endif
         std::fprintf(stderr, "could not create an OpenGL 3.3 window\n");
         return 1;

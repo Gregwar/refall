@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <windows.h>
+#include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.Foundation.h>
 
 int refallMain(int argc, char** argv); // main.cpp
@@ -34,6 +35,17 @@ static std::vector<std::string> arguments() {
     std::error_code ec;
     std::filesystem::remove(p, ec);
     return args;
+}
+
+void xboxRestart() {
+    const std::filesystem::path mark = platform::appCacheDir() / "restarted";
+    std::error_code ec;
+    if (std::filesystem::exists(mark, ec)) { std::filesystem::remove(mark, ec); return; }
+    std::ofstream(mark) << "1";
+    std::printf("[xbox] starting again\n");
+    std::fflush(stdout);
+    winrt::Windows::ApplicationModel::Core::CoreApplication::RequestRestartAsync(L"");
+    for (int i = 0; i < 50; i++) { uwp_ProcessEvents(); Sleep(100); }
 }
 
 static int game() {
