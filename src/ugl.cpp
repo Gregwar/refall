@@ -565,6 +565,24 @@ static bool editShaders(const char* name, std::string& vs, std::string& fs) {
     return true;
 }
 
+// Loops the compiler can't unroll: their start given by a uniform never set (0). Unrolled, a big shader's code grows by
+// their turns, and with it the time it takes to build.
+static std::string rolledLoops(const char* src) {
+    std::string s = src;
+    int n = 0;
+    for (size_t p = 0; (p = s.find("for (int ", p)) != std::string::npos; p += 9) {
+        const size_t eq = s.find(" = ", p), semi = s.find(';', p);
+        if (eq == std::string::npos || semi == std::string::npos || eq > semi) continue;
+        const std::string from = s.substr(eq + 3, semi - eq - 3);
+        if (from.empty() || from.find_first_not_of("0123456789") != std::string::npos) continue; // (a plain number only)
+        s.insert(semi, " + refallZero");
+        n++;
+    }
+    const size_t eol = s.find('\n', s.find("#version"));
+    if (!n || eol == std::string::npos) return src;
+    return s.insert(eol + 1, "uniform int refallZero;\n");
+}
+
 GLuint program(const char* vs, const char* fs, const char* name, bool check) {
     std::string vsEdit, fsEdit;
     if (static const bool edits = std::getenv("REFALL_SHADER_EDIT") != nullptr; edits) {
@@ -579,6 +597,13 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
 #endif
     std::string masked;
     if (mask) { masked = maskForDiscard(fs); fs = masked.c_str(); }
+    // (testing: REFALL_ROLL=name,name...: these programs' loops kept)
+    std::string rolled;
+    static const char* roll = std::getenv("REFALL_ROLL");
+    if (roll && name && (std::string(",") + roll + ",").find(std::string(",") + name + ",") != std::string::npos) {
+        rolled = rolledLoops(fs);
+        fs = rolled.c_str();
+    }
 #ifdef REFALL_XBOX // (for the shaders that have a way of their own there)
     if (const size_t eol = std::strchr(fs, '\n') ? (size_t)(std::strchr(fs, '\n') - fs) : std::string::npos;
         eol != std::string::npos && std::strstr(fs, "REFALL_XBOX")) {
