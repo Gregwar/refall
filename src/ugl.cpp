@@ -389,6 +389,10 @@ GLuint fsrWorld(GLuint tex, int w, int h, int W, int H) {
 }
 
 void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth) {
+#ifdef REFALL_XBOX // (a multisampled depth copied into a plain one comes out all 0 there: the world hid the well and the pieces.
+                   // Its depth left out, they are always over it)
+    depth = false;
+#endif
     const GLboolean blendOn = glIsEnabled(GL_BLEND), depthOn = glIsEnabled(GL_DEPTH_TEST), cullOn = glIsEnabled(GL_CULL_FACE);
     GLboolean mask = GL_TRUE;
     glGetBooleanv(GL_DEPTH_WRITEMASK, &mask);
