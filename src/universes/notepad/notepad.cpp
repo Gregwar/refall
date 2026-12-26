@@ -945,7 +945,13 @@ void NotepadUniverse::buildDrawing(const Frame& f, std::vector<Item>& out) {
             // drawing, the game no longer changing)
             const float dy = g.ghostY() == p.y ? 0.f : std::round((vis - (float)p.y) * 4.f) * 0.25f;
             const vec3 oh = cellPos(0.f, dy);
+            fallFrom_ = out.size();
             addPiece(out, mix(activeId_, 0x5C21), all, m, v2(oh.x, oh.y), 1.f, p.type, 1.f, false, 0.36f, 0.26f);
+            fallTo_ = out.size();
+            fallId_ = activeId_;
+            fallX_ = p.x;
+            fallRot_ = p.rot;
+            fallRow_ = (float)p.y + dy;
         }
     }
 
@@ -1597,6 +1603,9 @@ void NotepadUniverse::tick(const Frame& f, float since) {
 
     std::vector<Item> next;
     next.reserve(items_.size() + 16);
+    fallFrom_ = fallTo_ = 0;
+    fallId_ = 0;
+    slide_ = 0.f;
     buildDrawing(f, next);
     std::unordered_map<uint64_t, size_t> nextIndex;
     nextIndex.reserve(next.size() * 2);
@@ -1681,7 +1690,10 @@ void NotepadUniverse::tick(const Frame& f, float since) {
     items_.swap(next);
     index_.swap(nextIndex);
     marks_.clear();
-    for (const Item& it : items_) emit(it, drawing_ - it.born, false, marks_, nullptr);
+    for (size_t i = 0; i < items_.size(); i++)
+        if (i < fallFrom_ || i >= fallTo_) emit(items_[i], drawing_ - items_[i].born, false, marks_, nullptr);
+    fallMarks_ = marks_.size();
+    for (size_t i = fallFrom_; i < fallTo_; i++) emit(items_[i], drawing_ - items_[i].born, false, marks_, nullptr);
     glBindBuffer(GL_ARRAY_BUFFER, markVbo_);
     glBufferData(GL_ARRAY_BUFFER, marks_.size() * sizeof(Mark), marks_.data(), GL_DYNAMIC_DRAW);
     markCount_ = marks_.size();
@@ -1697,6 +1709,8 @@ void NotepadUniverse::drawMarks(const std::vector<Mark>& m, bool residue, vec2 s
     set1f(progMark_, "uWorldFade", 1.f - saturate(bridge_.amount * 1.6f));
     set4f(progMark_, "uWipe", wipe_.x, wipe_.y, wipe_.z, wipe_.w);
     set2f(progMark_, "uRes", (float)width_, (float)height_);
+    const bool page = !residue && &m == &marks_;
+    set2f(progMark_, "uSlide", page && fallTo_ > fallFrom_ ? (float)fallMarks_ : 1e9f, page ? slide_ : 0.f);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_DST_COLOR, GL_ZERO, GL_ONE, GL_ONE);
     glBindVertexArray(markVao_);
@@ -1807,6 +1821,13 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
         // (rounded up, steadily: never more than 24 a second, and no flicker between two counts at 60 Hz's 2.5)
         if (falling && lastTick_ >= 0) due = framesSinceTick_ >= std::max(1, (int)std::ceil(1.0 / 24.0 / std::max(1e-3f, frameDt_) - 0.05));
         if (due) tick(f, (float)std::min(since, 0.5));
+        // (the piece goes on falling between two drawings, its last one sliding with it, and lies exactly where it is on
+        // the drawing itself, drawn by quarter cells; locked or gone, it stays where it was until the next one)
+        if (fallId_ != 0 && fallId_ == activeId_ && game.hasPiece()) {
+            const Piece& p = game.piece();
+            const float to = (game.ghostY() == p.y ? (float)p.y : std::max(game.pieceVisualY(), (float)p.y - 1.f)) - fallRow_;
+            if (p.x == fallX_ && p.rot == fallRot_) slide_ = due ? to : std::max(slide_, to);
+        }
     } else if (lastTick_ < 0 && !f.bare) {
         tick(f, 0.f);
     }

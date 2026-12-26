@@ -65,7 +65,7 @@ private:
 
     // ---- Lights for the light pass.
     static constexpr int MAXL = 12, MAXP = 96, MAXG = 48;
-    static constexpr int SYNTH_ID = 10000000; // ids given to pieces of unknown origin (grouped by color, drawn apart)
+    static constexpr int SYNTH_ID = 10000000; // ids given to pieces of unknown origin (grouped by what the game knows of them)
     int nextSynth_ = SYNTH_ID;
     struct LightDef {
         vec3 color{0.f};
@@ -88,6 +88,7 @@ private:
     struct DFlare { int id; float t; };
     std::vector<DFlare> dflares_;
     float waveT_ = 99.f;
+    float colorT_ = 99.f; // since the drop's hues were picked
     void buildPieces(const Game& g, float dropK);
     float pieceLevel(int id) const;
     float rowY_[Game::H];

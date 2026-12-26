@@ -87,7 +87,8 @@ const VariantDef VARIANTS[] = {
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
 constexpr float FLOOR_Y = -10.06f;
-constexpr float EMIT = 0.85f;
+constexpr float EMIT = 0.56f;
+constexpr float FACE = 1.25f; // the falling piece's face, against a lamp's
 constexpr float FADE = 1.8f; // a lamp dimming to its ember
 // Which side of the palette each piece type is on (I O T S Z J L): 0 = A, 1 = B.
 const int SIDE[7] = {0, 1, 0, 1, 0, 1, 0};
@@ -100,6 +101,29 @@ constexpr int DROP_PAIR_COUNT = (int)(sizeof(DROP_PAIRS) / sizeof(DROP_PAIRS[0])
 // each piece type's value within its side (I O T S Z J L), and how much it whitens at full light
 const float SHADE[7] = {1.f, 1.f, 0.74f, 0.42f, 0.52f, 0.68f, 0.34f};
 const float SHADE_WHITE[7] = {0.12f, 0.1f, 0.f, 0.f, 0.f, 0.f, 0.f}; // (HDR, before the shoulder)
+
+// Two colors mixed by their hue (OKLCH, the short way round), never through the grey between them.
+struct Lch { float l, c, h; };
+Lch toLch(const vec3& v) {
+    const float l = std::cbrt(0.4122214708f * v.x + 0.5363325363f * v.y + 0.0514459929f * v.z),
+                m = std::cbrt(0.2119034982f * v.x + 0.6806995451f * v.y + 0.1073969566f * v.z),
+                s = std::cbrt(0.0883024619f * v.x + 0.2817188376f * v.y + 0.6299787005f * v.z);
+    const float a = 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s, b = 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s;
+    return {0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s, std::sqrt(a * a + b * b), std::atan2(b, a)};
+}
+float hueGap(float from, float to) { return std::remainder(to - from, TAU); }
+vec3 mixHue(const vec3& x, const vec3& y, float k) {
+    if (k <= 0.f) return x;
+    if (k >= 1.f) return y;
+    const Lch p = toLch(x), q = toLch(y);
+    // (a grey has no hue of its own: it takes the other's)
+    const float hp = p.c < 0.02f ? q.h : p.h, hq = q.c < 0.02f ? p.h : q.h;
+    const float L = lerpf(p.l, q.l, k), C = lerpf(p.c, q.c, k), h = hp + hueGap(hp, hq) * k, a = C * std::cos(h), b = C * std::sin(h);
+    float l = L + 0.3963377774f * a + 0.2158037573f * b, m = L - 0.1055613458f * a - 0.0638541728f * b, s = L - 0.0894841775f * a - 1.2914855480f * b;
+    l = l * l * l; m = m * m * m; s = s * s * s;
+    return {std::max(0.f, 4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s), std::max(0.f, -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s),
+            std::max(0.f, -0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s)};
+}
 
 float hashf(float x) {
     const float s = std::sin(x * 127.1f + 311.7f) * 43758.5453f;
@@ -267,10 +291,15 @@ void LightsourceUniverse::pickHue() {
     int h = r.irange(0, DROP_PAIR_COUNT - 1);
     if (h == lastHue_) h = (h + 1 + r.irange(0, DROP_PAIR_COUNT - 3)) % DROP_PAIR_COUNT;
     lastHue_ = h;
-    // (which hue goes to which side: from the song too)
-    const bool swap = r.uniform() < 0.5f;
-    dropHue_ = FLUO[DROP_PAIRS[h][swap ? 1 : 0]];
-    dropHue2_ = FLUO[DROP_PAIRS[h][swap ? 0 : 1]];
+    // each side takes the hue nearer its own: the two sides swapping their colors read as a glitch
+    const VariantDef& d = VARIANTS[variant_];
+    const float hA = toLch(ugl::toLinear(hex(d.piece[2]))).h, hB = toLch(ugl::toLinear(hex(d.piece[5]))).h;
+    const vec3 a = FLUO[DROP_PAIRS[h][0]], b = FLUO[DROP_PAIRS[h][1]];
+    const float ha = toLch(a).h, hb = toLch(b).h;
+    const bool swap = std::fabs(hueGap(hA, hb)) + std::fabs(hueGap(hB, ha)) < std::fabs(hueGap(hA, ha)) + std::fabs(hueGap(hB, hb));
+    dropHue_ = swap ? b : a;
+    dropHue2_ = swap ? a : b;
+    colorT_ = 0.f;
     dropIndex_++;
     huePicked_ = true;
 }
@@ -364,7 +393,8 @@ void LightsourceUniverse::buildPieces(const Game& g, float dropK) {
         const float wt = waveT_ - 0.045f * dist;
         const float wave = wt > 0.f ? smoothstepf(0.f, 0.12f, wt) * std::exp(-std::max(0.f, wt - 0.12f) / 0.9f) : 0.f;
         // the drop's color comes with the ripple, and leaves with the drop
-        q.mono = smoothstepf(0.f, 0.45f, wt) * smoothstepf(0.f, 0.6f, dropK);
+        // (on a clock of its own, started with the hues: the drop's downbeat, a little after them, doesn't send the colors back)
+        q.mono = smoothstepf(0.f, 0.8f, colorT_ - 0.045f * dist) * smoothstepf(0.f, 0.6f, dropK);
         float flare = 0.f;
         for (const DFlare& d : dflares_)
             if (d.id == q.id) flare += smoothstepf(0.f, 0.5f, d.t) * std::exp(-std::max(0.f, d.t - 0.5f) / 1.1f); // a slow swell, no flash
@@ -561,7 +591,7 @@ vec3 LightsourceUniverse::lightOf(int type, float m) const {
     vec3 c = lerp(light_, p, tintK_);
     c = lerp(c, lerp(dropLight_, p, tintK_ * 0.5f), 0.55f * drop_);
     // a drop's colors: the light takes its side's hue (lightly whitened like the piece's shade)
-    if (m > 0.f) c = lerp(c, monoTint(type) * (1.f / std::max(0.05f, std::max(monoTint(type).x, std::max(monoTint(type).y, monoTint(type).z)))), m);
+    if (m > 0.f) c = mixHue(c, monoTint(type) * (1.f / std::max(0.05f, std::max(monoTint(type).x, std::max(monoTint(type).y, monoTint(type).z)))), m);
     c = lerp(c, vec3(0.62f, 0.76f, 1.f), 0.55f * slow_);
     return c * (0.6f / std::max(0.05f, lum(c)));
 }
@@ -585,7 +615,7 @@ vec3 LightsourceUniverse::monoTint(int type) const {
 vec3 LightsourceUniverse::pieceCol(int type, float m) const {
     const vec3 own = piece_[type < 0 ? 0 : type > 6 ? 6 : type];
     if (m <= 0.f) return own;
-    return lerp(own, monoTint(type) * 0.62f, m);
+    return mixHue(own, monoTint(type) * 0.62f, m);
 }
 
 float LightsourceUniverse::monoOf(int id) const {
@@ -678,7 +708,7 @@ void LightsourceUniverse::buildBlocks(const Game& g, float ember) {
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const int id = ids_[y][x];
             int conn = 0;
-            if (id > 0 && id < SYNTH_ID) {
+            if (id > 0) {
                 if (x > 0 && ids_[y][x - 1] == id) conn |= 1;
                 if (x < Game::W - 1 && ids_[y][x + 1] == id) conn |= 2;
                 if (y > 0 && ids_[y - 1][x] == id && std::fabs(g.rowOffset(y - 1) - g.rowOffset(y)) < 0.02f) conn |= 4;
@@ -705,7 +735,7 @@ void LightsourceUniverse::buildBlocks(const Game& g, float ember) {
                 const float cool = l->relight ? 0.f : smoothstepf(l->hold, l->hold + 1.8f, l->age);
                 // fresh from its fall it is still the falling piece's bright face, easing into a lamp's
                 const float fr = l->relight ? 0.f : 1.f - smoothstepf(0.f, l->hold, l->age);
-                em = mulv(lerp(lc, mulv(lc, vec3(1.f, 0.6f, 0.38f)), cool), vec3(EMIT * on * lerpf(1.f, 1.7f, fr)));
+                em = mulv(lerp(lc, mulv(lc, vec3(1.f, 0.6f, 0.38f)), cool), vec3(EMIT * on * lerpf(1.f, FACE, fr)));
                 hot = lerpf(0.25f, 0.6f, fr) * saturate(on) * (1.f - mo);
             }
             // relit by a drop
@@ -752,7 +782,7 @@ void LightsourceUniverse::buildBlocks(const Game& g, float ember) {
         for (int i = 0; i < 4; i++) {
             if (cells[i][1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            block(v2(w.x, w.y), 1.f, pieceCol(p.type, pm) * albK, 0.f, lc * (EMIT * 1.7f), connOf(cells, i), 1.f, 0.f, 0.f, lerpf(0.6f, 0.55f, pm));
+            block(v2(w.x, w.y), 1.f, pieceCol(p.type, pm) * albK, 0.f, lc * (EMIT * FACE), connOf(cells, i), 1.f, 0.f, 0.f, lerpf(0.6f, 0.55f, pm));
         }
     }
     // the burning cells of a cleared row (or of the game over)
@@ -985,6 +1015,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         }
         burns_.erase(std::remove_if(burns_.begin(), burns_.end(), [](const Burn& b) { return b.delay <= 0.f && b.t >= b.life; }), burns_.end());
         waveT_ += dt;
+        colorT_ += dt;
         afterT_ += dt;
         pieceOn_ = std::min(1.f, pieceOn_ + dt / 0.35f);
         for (DFlare& d : dflares_) d.t += dt;
@@ -1002,8 +1033,8 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The staging: the light's power, its softness and reach, the room's fill.
     const float lvm = smoothstepf(0.f, 1.f, lv_), lvp = smoothstepf(1.f, 2.f, lv_);
     const float worldOn = (1.f - smoothstepf(0.f, 0.8f, bridge)) * (1.f - 0.35f * dimT_);
-    const float power = (lerpf(0.75f, 1.f, lvm) + 0.1f * chorus_ * lvp + 0.3f * drop_ + 0.45f * swell) * worldOn;
-    const float spread = lerpf(lerpf(1.0f, 0.75f, lvm), 0.6f, lvp * chorus_) * (1.f - 0.62f * drop_);
+    const float power = (lerpf(0.75f, 1.f, lvm) + 0.1f * chorus_ * lvp + 0.18f * drop_ + 0.3f * swell) * worldOn;
+    const float spread = lerpf(lerpf(1.0f, 0.75f, lvm), 0.6f, lvp * chorus_) * (1.f - 0.4f * drop_);
     const float reach = lerpf(3.5f, 5.f, lvm) + 1.f * chorus_ * lvp + 0.5f * drop_;
     const float ambK = lerpf(0.8f, 1.f, lvm) * (1.f - 0.12f * drop_) * (1.f - 0.25f * slow_) *
                        lerpf(0.2f, 1.f, smoothstepf(0.25f, 0.9f, f.setup) * (1.f - smoothstepf(0.2f, 0.9f, f.teardown)));
@@ -1011,7 +1042,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The lights.
     buildRows(game);
-    monoG_ = smoothstepf(0.f, 0.6f, drop_) * (waveT_ < 0.45f ? smoothstepf(0.f, 0.45f, waveT_) : 1.f);
+    monoG_ = smoothstepf(0.f, 0.6f, drop_) * smoothstepf(0.f, 0.8f, colorT_);
     buildPieces(game, drop_ * worldOn);
     lights_.clear();
     glows_.clear();
@@ -1040,7 +1071,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         }
         // the room's one real light: stronger and farther-reaching than any lamp, a smaller source (crisper shadows),
         // its energy more in the far term than in the close pool (the cells beside it do not burn out)
-        L.color = lightOf(p.type, monoG_) * (1.45f * power * smoothstepf(0.f, 1.f, pieceOn_));
+        L.color = lightOf(p.type, monoG_) * (1.05f * power * smoothstepf(0.f, 1.f, pieceOn_));
         L.reach = reach * 1.35f;
         L.spread = spread * 0.7f;
         L.nearW = 0.6f + 0.1f * drop_;
@@ -1061,7 +1092,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         // a fresh lamp is exactly the falling piece's light it takes over (the same power, reach and softness: the
         // room does not dim on the lock), then eases into a lamp's
         const float fr = l.relight ? 0.f : 1.f - smoothstepf(0.f, l.hold, l.age);
-        L.color = lerp(lc, mulv(lc, vec3(1.f, 0.6f, 0.38f)), cool) * (l.level * power * (l.relight ? 0.8f : lerpf(1.f, 1.45f, fr)));
+        L.color = lerp(lc, mulv(lc, vec3(1.f, 0.6f, 0.38f)), cool) * (l.level * power * (l.relight ? 0.8f : lerpf(0.85f, 1.05f, fr)));
         L.reach = reach * (l.relight ? 0.8f : lerpf(1.f, 1.35f, fr));
         L.spread = spread * lerpf(1.f, 0.7f, fr);
         L.nearW = lerpf(0.8f, 0.6f, fr) + 0.1f * drop_;
@@ -1098,7 +1129,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         // (it takes over as the burning rows die out: the burns carry the first instants)
         LightDef L;
         for (int k = 0; k < 4; k++) L.pts.push_back(afterPts_[k]);
-        L.color = afterCol_ * (1.45f * power * smoothstepf(0.05f, 0.35f, afterT_) * (1.f - smoothstepf(0.35f, 1.4f, afterT_)));
+        L.color = afterCol_ * (1.05f * power * smoothstepf(0.05f, 0.35f, afterT_) * (1.f - smoothstepf(0.35f, 1.4f, afterT_)));
         L.reach = reach * 1.35f;
         L.spread = spread * 0.7f;
         L.nearW = 0.6f + 0.1f * drop_;
@@ -1252,7 +1283,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
     const float ltx = 1.f / lightW_, lty = 1.f / lightH_;
     // (in a drop the room's fill takes the drop's color too)
     const vec3 ambC = lerp(ambient_ * (1.f / std::max(0.02f, lum(ambient_))), (dropHue_ * (1.f / std::max(0.05f, lum(dropHue_))) + dropHue2_ * (1.f / std::max(0.05f, lum(dropHue2_)))) * 0.5f, 0.55f * monoG_);
-    const vec3 amb = ambC * (0.08f * ambK); // (the darkest places never crushed: holes and shadowed blocks read)
+    const vec3 amb = ambC * (0.19f * ambK); // (the darkest places never crushed: holes and shadowed blocks read)
     sceneT_.bind();
     glUseProgram(progScene_);
     glActiveTexture(GL_TEXTURE0);
@@ -1290,7 +1321,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
     setMat(progBlock_, "uVP", vp_);
     set1f(progBlock_, "uPx", px_);
     set3f(progBlock_, "uAmbient", amb);
-    set1f(progBlock_, "uAmbBlock", 3.4f);
+    set1f(progBlock_, "uAmbBlock", 2.7f);
     set3f(progBlock_, "uGhost", ghost_);
     set1f(progBlock_, "uBridge", smoothstepf(0.f, 1.f, bridge));
     set3f(progBlock_, "uBridgeInk", bridge_.ink);
@@ -1304,7 +1335,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         game.pieceCells(p, cells);
         const float dx = game.pieceVisualX() - p.x, dy = game.pieceVisualY() - p.y;
         // its bloom: a tight bright halo on each cell and a wide faint one around the piece
-        const vec3 c = lightOf(p.type, monoG_) * (0.09f * power * pieceOn_);
+        const vec3 c = lightOf(p.type, monoG_) * (0.05f * power * pieceOn_);
         vec2 ctr = v2(0.f, 0.f);
         for (int i = 0; i < 4; i++) {
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);

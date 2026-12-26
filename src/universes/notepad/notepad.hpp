@@ -174,6 +174,12 @@ private:
     long lastBeatI_ = -1;
     int beatsSeen_ = 0, lastDoodleBeat_ = 0;
     int drawing_ = 0;
+    // the falling piece slides between two drawings (at 24 a second a fast one jumped by a row at each): its things among
+    // items_, its marks (the last ones), the row it was drawn at, how far it slid since (rows)
+    size_t fallFrom_ = 0, fallTo_ = 0, fallMarks_ = 0;
+    uint64_t fallId_ = 0;
+    int fallX_ = 0, fallRot_ = 0;
+    float fallRow_ = 0, slide_ = 0;
     bool dirty_ = true;
     bool clearPage_ = true;
     uint64_t sig_ = 0;

@@ -151,6 +151,7 @@ layout(location = 5) in vec4 aE;
 layout(location = 6) in vec4 aF;
 uniform mat4 uVP;
 uniform float uPx, uSmearLen;
+uniform vec2 uSlide;   // the falling piece's marks: the first one, how far they slid down since they were drawn
 out vec2 vW;
 flat out vec4 vHead, vP, vQ, vC, vE, vF;
 void main() {
@@ -171,6 +172,7 @@ void main() {
     }
     vW = w;
     vHead = aHead; vP = aP; vQ = aQ; vC = aC; vE = aE; vF = aF;
+    if (float(gl_InstanceID) >= uSlide.x) w.y -= uSlide.y;
     gl_Position = uVP * vec4(w, 0.0, 1.0);
 }
 )";
