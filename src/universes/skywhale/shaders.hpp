@@ -398,7 +398,13 @@ R"(    float c0 = dot(uEye.xz, uEye.xz) + uEye.y * (uEye.y + 2.0 * R);   // |oc|
         float kLocal = 1.0 - smoothstep(3.0e4, 8.0e4, dist0);
         float wdepth, calm;
         float e = waterE(p.xz, wdepth, calm);
-        float cont = fbm3x(n * 2.6 + 11.0) - 0.75 * smoothstep(-2.0e5, 2.0e5, p.x - uCoastX) * (1.0 - smoothstep(1.5e6, 3.0e6, dist0));
+        // the sea east of the pond, on the continents' scale: its shore runs straight by the pond only, then wanders by
+        // gulfs and capes, more and more with the distance (straight, it cut a continent as with a ruler on the globe)
+        float wander = smoothstep(1.0e5, 1.2e6, dist0);
+        float east = p.x - uCoastX + wander * ((vnoise3(n * 5.0 + 3.7) - 0.5) * 3.2e6 + (vnoise3(n * 13.0 + 8.1) - 0.5) * 1.1e6
+                                                      + (vnoise3(n * 31.0 + 1.9) - 0.5) * 6.0e5 + (vnoise3(n * 70.0 + 5.3) - 0.5) * 3.5e5);
+        float shoreW = mix(2.0e5, 6.0e5, wander);
+        float cont = fbm3x(n * 2.6 + 11.0) - 0.75 * smoothstep(-shoreW, shoreW, east) * (1.0 - smoothstep(1.2e6, 3.4e6, dist0));
         // (the far coasts' finer outline; none around the pond, its own geography)
         cont += contDetail(n, foot) * smoothstep(1.0e5, 6.0e5, dist0);
         float cw = max(foot / 3.0e6, 0.004);
