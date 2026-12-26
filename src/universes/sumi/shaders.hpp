@@ -249,6 +249,7 @@ uniform vec3 uVerm, uVermDark; // the accent (vermilion on the classic paper)
 uniform vec3 uPiece[7];          // the seven piece inks
 uniform vec2 uWell;
 uniform float uPx; // world units per pixel
+uniform float uOnDark; // shown as light ink on lacquer (0 .. 1): the pale washes laid thicker, or they would be black on black
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float aaStep(float d, float soft) { float w = max(uPx * 0.9, soft); return 1.0 - smoothstep(-w, w, d); }
@@ -324,8 +325,9 @@ void main() {
             // ghost: a faint, broken graphite outline
             float line = 1.0 - smoothstep(0.012, 0.03, abs(d + 0.05));
             float brk = smoothstep(0.25, 0.45, vnoise(n * 7.0 + seed));
-            dens = line * brk * 0.42 + aaStep(d, px) * 0.035;
-            fragColor = inkOut(dens * alpha, mix(uInk, vec3(0.5), 0.45));
+            float lineD = 1.0 - smoothstep(0.022, 0.042, abs(d + 0.05));
+            dens = mix(line * brk * 0.42 + aaStep(d, px) * 0.035, lineD * mix(0.55, 0.85, brk) + aaStep(d, px) * 0.15, uOnDark);
+            fragColor = inkOut(dens * alpha, mix(uInk, vec3(0.5), 0.45 * (1.0 - uOnDark)));
             return;
         }
         // dissolving (cleared rows): the ink spreads into water, softens and fades
@@ -342,7 +344,7 @@ void main() {
         if (type == 0) { // I: solid sumi
             dens = 0.88 + 0.10 * (mott - 0.5) + 0.10 * pool - 0.55 * dryGap;
         } else if (type == 1) { // O: dilute wash with a tide line
-            dens = 0.26 + 0.20 * (mott - 0.5) + 0.42 * pool2 + 0.06 * hair;
+            dens = mix(0.26, 0.64, uOnDark) + 0.20 * (mott - 0.5) + 0.42 * pool2 + 0.06 * hair;
         } else if (type == 2) { // T: vermilion, the seal's red
             dens = 0.86 + 0.10 * (mott - 0.5) + 0.10 * pool - 0.4 * dryGap;
             ink = mix(pc, pc * vec3(0.62, 0.55, 0.6), 0.65 * pool2 + 0.2 * (1.0 - mott));
@@ -351,18 +353,18 @@ void main() {
             float lineW = 0.17 + 0.08 * (vnoise(n * 3.0 + 7.0) - 0.5);
             float line = smoothstep(lineW + 0.07, lineW - 0.02, abs(h - 0.5));
             float brk = smoothstep(0.18, 0.35, vnoise(vec2((n.x - n.y) * 4.0, (n.x + n.y) * 1.3) + seed));
-            dens = 0.12 + 0.06 * mott + 0.6 * pool2 + 0.72 * line * brk;
+            dens = mix(0.12, 0.36, uOnDark) + 0.06 * mott + 0.6 * pool2 + 0.72 * line * brk;
         } else if (type == 4) { // Z: indigo wash
             dens = 0.70 + 0.20 * (mott - 0.5) + 0.28 * pool2 + 0.05 * hair;
         } else if (type == 5) { // J: stippled dots in a pale wash
             vec2 g = fract(n * 3.0 + 0.5) - 0.5;
             float dd = length(g) / 3.0 + (vnoise(n * 9.0 + seed) - 0.5) * 0.02;
             float dt = smoothstep(0.075, 0.055, dd);
-            dens = 0.10 + 0.05 * mott + 0.55 * pool2 + 0.85 * dt;
+            dens = mix(0.10, 0.36, uOnDark) + 0.05 * mott + 0.55 * pool2 + 0.85 * dt;
         } else { // L: brush outline, nearly blank inside
             float band = smoothstep(-0.19, -0.13, d);
             float brk = smoothstep(0.2, 0.4, vnoise(vec2(n.x * 5.0 + n.y * 5.0, seed)));
-            dens = 0.07 + 0.05 * mott + band * (0.86 - 0.3 * (1.0 - brk));
+            dens = mix(0.07, 0.32, uOnDark) + 0.05 * mott + band * (0.86 - 0.3 * (1.0 - brk));
         }
         dens = clamp(dens, 0.0, 1.0) * (1.0 + 0.06 * wet);
         dens *= inside;

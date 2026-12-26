@@ -98,8 +98,8 @@ const Variant VARIANTS[] = {
      {{0.090f, 0.090f, 0.095f}, {0.25f, 0.25f, 0.26f}, {0.80f, 0.26f, 0.17f}, {0.090f, 0.090f, 0.095f},
       {0.30f, 0.36f, 0.50f}, {0.090f, 0.090f, 0.095f}, {0.090f, 0.090f, 0.095f}}, true,
      {0.040f, 0.040f, 0.042f}, {0.900f, 0.900f, 0.895f}},
-    {"YORU & GOLD", {0.930f, 0.930f, 0.925f}, {0.095f, 0.090f, 0.085f}, {0.35f, 0.33f, 0.30f}, {0.82f, 0.64f, 0.26f},
-     {{0.095f, 0.090f, 0.085f}, {0.26f, 0.25f, 0.24f}, {0.82f, 0.64f, 0.26f}, {0.095f, 0.090f, 0.085f},
+    {"YORU & GOLD", {0.930f, 0.930f, 0.925f}, {0.095f, 0.090f, 0.085f}, {0.35f, 0.33f, 0.30f}, {0.60f, 0.43f, 0.08f},
+     {{0.095f, 0.090f, 0.085f}, {0.26f, 0.25f, 0.24f}, {0.58f, 0.41f, 0.06f}, {0.095f, 0.090f, 0.085f},
       {0.45f, 0.30f, 0.26f}, {0.095f, 0.090f, 0.085f}, {0.095f, 0.090f, 0.085f}}, true,
      {0.035f, 0.035f, 0.038f}, {0.900f, 0.900f, 0.895f}},
 };
@@ -1280,6 +1280,10 @@ void SumiUniverse::render(const Frame& f, GLuint fbo) {
         float pc[21];
         for (int i = 0; i < 7; i++) { pc[i * 3] = piece_[i].x; pc[i * 3 + 1] = piece_[i].y; pc[i * 3 + 2] = piece_[i].z; }
         glUniform3fv(U(progSprite_, "uPiece"), 7, pc);
+    }
+    {
+        const float k = smoothstepf(0.f, 0.6f, invT_);
+        set1f(progSprite_, "uOnDark", std::fabs(neg_ - (inverted_ ? k : 1.f - k)));
     }
     set3f(progSprite_, "uVermDark", verm_ * vec3(0.62f, 0.55f, 0.6f));
     if (f.bare) set2f(progSprite_, "uWell", -1.f, -1.f);
