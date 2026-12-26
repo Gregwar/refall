@@ -5,6 +5,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/polar/corona.hpp"
 
 class PolarUniverse : public Universe {
 public:
@@ -13,6 +14,8 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
+    void drop(float strength) override { corona_.hit(strength); }
+    void dropEnd() override { corona_.leave(); }
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override;
@@ -127,6 +130,7 @@ private:
     bool worldPaused_ = false;
     float dimT_ = 0.f;
     bool bare_ = false; // this frame is a break's: the night alone, no ice sheet, no blocks
+    PolarCorona corona_; // the drop
     Bridge bridge_;
     Rng rng_{808};
 };

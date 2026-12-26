@@ -11,7 +11,8 @@
 // Calm is a still night (one faint ribbon low on the horizon, the stars, a few flakes drifting), mid wakes the
 // aurora (several curtains, folds drifting with the tempo, a light ripple on each beat) and the snow falls, peak
 // fills the sky (curtains overhead, tall rays converging upward, the kicks sending surges of light along them,
-// blowing snow skimming over the drifts). A lock freezes the piece (a front of frost crystallising from where it
+// blowing snow skimming over the drifts). In the drop the aurora bursts straight overhead: crowns of rays rush out
+// from one point behind the board, a new one on every beat, and the snow gives them back (corona.hpp). A lock freezes the piece (a front of frost crystallising from where it
 // touched down, the water turning to ice behind it); a cleared row cracks and shatters into falling shards; a quad
 // is an auroral substorm (the whole sky flares and dances); slow motion freezes time (the falling snow hangs in the
 // air and glints, the aurora barely moves, the colors drain to silver, frost creeps in from the edges of the screen);
@@ -185,6 +186,7 @@ const int RIB_BANDS[6][2] = {{0, 3}, {3, 3}, {6, 3}, {9, 2}, {11, 2}, {13, 3}};
 // =====================================================================================================
 
 bool PolarUniverse::init(int width, int height) {
+    corona_.init();
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "polar sky");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMPOSITE_FS, "polar composite");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "polar shape");
@@ -334,6 +336,7 @@ void PolarUniverse::createTargets() {
 }
 
 PolarUniverse::~PolarUniverse() {
+    corona_.destroy();
     skyT_.destroy();
     sceneT_.destroy();
     for (auto& t : bloomT_) t.destroy();
@@ -1013,6 +1016,7 @@ void PolarUniverse::drawSky() {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float world = 1.f - smoothstepf(0.1f, 0.85f, bridge_.amount);
     const float aspect = (float)width_ / height_;
+    const float open = corona_.amount(); // the drop: the usual aurora gives way to the crowns, the camera looks up a little
 
     glBindFramebuffer(GL_FRAMEBUFFER, skyT_.fbo);
     glViewport(0, 0, skyT_.w, skyT_.h);
@@ -1023,7 +1027,7 @@ void PolarUniverse::drawSky() {
     set2f(progSky_, "uRes", (float)skyT_.w, (float)skyT_.h);
     set1f(progSky_, "uTanH", TAN_H);
     set1f(progSky_, "uAspect", aspect);
-    set1f(progSky_, "uPitch", pitch_ + look_);
+    set1f(progSky_, "uPitch", pitch_ + look_ + 0.05f * open);
     set1f(progSky_, "uEye", EYE);
     set1f(progSky_, "uTime", worldTime_);
     set1f(progSky_, "uSeed", seedF_);
@@ -1063,7 +1067,7 @@ void PolarUniverse::drawSky() {
         glUniform4fv(ugl::U(progSky_, "uRib"), 6, rib);
     }
     set1f(progSky_, "uAurTime", aurTime_);
-    set1f(progSky_, "uAurGain", cur_.aurora * (1.f - 0.6f * overFade_));
+    set1f(progSky_, "uAurGain", cur_.aurora * (1.f - 0.6f * overFade_) * (1.f - open));
     set1f(progSky_, "uSurge", surge_);
     set1f(progSky_, "uSurgeX", surgeX_);
     set1f(progSky_, "uStorm", storm_);
@@ -1101,6 +1105,8 @@ void PolarUniverse::render(const Frame& f, GLuint fbo) {
     worldPaused_ = f.paused;
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.1f, smoothstepf(0.f, 1.f, slow_));
     if (!f.paused) simulate(game, music, dt, wdt);
+    if (!f.paused) corona_.step(music, dt, wdt);
+    const float open = corona_.amount(); // the drop: the usual aurora gives way to the crowns, the camera looks up a little
     timeGlint_ += dt;
     const float world = 1.f - saturate(bridge_.amount);
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
@@ -1127,6 +1133,14 @@ void PolarUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The world (reduced resolution).
     drawSky();
+    GLuint sky = skyT_.tex;
+    float lod = 0.f;
+    if (open > 0.f) { // the drop: the world with the crowns in it, at the full resolution
+        const PolarCorona::View v{width_, height_, skyT_.h, TAN_H, (float)width_ / height_, pitch_ + look_ + 0.05f * open, seedF_, slow_,
+                                  skyT_.tex, noiseTex_, cur_.snow, cur_.aurA, cur_.aurB, cur_.aurC};
+        sky = corona_.draw(v);
+        lod = PolarCorona::lod(v);
+    }
 
     // ---- Geometry.
     tiles_.clear();
@@ -1142,7 +1156,7 @@ void PolarUniverse::render(const Frame& f, GLuint fbo) {
     {
         glUseProgram(progComp_);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, skyT_.tex);
+        glBindTexture(GL_TEXTURE_2D, sky);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, noiseTex_);
         set1i(progComp_, "uSky", 0);
@@ -1160,7 +1174,9 @@ void PolarUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progComp_, "uTime", worldTime_);
         set1f(progComp_, "uTanH", TAN_H);
         set1f(progComp_, "uAspect", (float)width_ / height_);
-        set1f(progComp_, "uPitch", pitch_ + look_);
+        set1f(progComp_, "uPitch", pitch_ + look_ + 0.05f * open);
+        set1f(progComp_, "uColShade", 0.28f + 0.2f * open);
+        set1f(progComp_, "uLod", lod);
         set1f(progComp_, "uGlitter", (0.5f + 0.5f * cur_.moon + 0.4f * wp) * world);
         set1f(progComp_, "uFrost", smoothstepf(0.f, 1.f, slow_) * world);
         set1f(progComp_, "uOver", overDrift_ * 0.75f);
@@ -1194,9 +1210,10 @@ void PolarUniverse::render(const Frame& f, GLuint fbo) {
         glBindTexture(GL_TEXTURE_2D, noiseTex_);
         set1i(progTile_, "uNoise", 0);
         glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, skyT_.tex);
+        glBindTexture(GL_TEXTURE_2D, sky);
         glActiveTexture(GL_TEXTURE0);
         set1i(progTile_, "uSky", 1);
+        set1f(progTile_, "uLod", lod);
         set2f(progTile_, "uRes", (float)width_, (float)height_);
         setMat(progTile_, "uVP", vp_);
         set1f(progTile_, "uPx", px_);

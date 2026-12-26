@@ -161,7 +161,7 @@ void main() {
     float az = atan(rd.x, -rd.z), el = asin(clamp(rd.y, -1.0, 1.0));
     float jitter = hash12(floor(gl_FragCoord.xy));
     vec3 col;
-    float aurFall = 0.0;
+    float aurFall = 0.0;   // the alpha: 0 the sky, 0.5 the ranges, 1 the snowfield (the drop reads it)
     if (rd.y >= 0.0) {
         col = skyCol(rd, az);
         float starVis = smoothstep(0.0, 0.1, rd.y);
@@ -212,6 +212,7 @@ void main() {
             hill = mix(hill, uHorizon * 1.2 + uAurLight * 0.2, hz);
             if (tree > 0.0) hill = uZenith * 0.6 + uShade * 0.12 + uAurLight * 0.04;
             col = hill;
+            aurFall = 0.5;
         } else if (el < rFar) {
             // broad faces: lit on the side turned toward the light (the moon, or the aurora ahead), the ridge lines
             // leaning outward from the summits as they come down
@@ -227,6 +228,7 @@ void main() {
             face *= (0.85 + 0.3 * snowy) * (0.55 + 0.45 * el / max(rFar, 1e-3));
             float h = clamp(uHaze * 0.8 + 0.3 * (1.0 - el / max(rFar, 1e-3)), 0.0, 0.92);
             col = mix(face, skyCol(vec3(rd.x, 0.015, rd.z), az) * 1.1 + uAurLight * 0.3, h * 0.7);
+            aurFall = 0.5;
         }
     } else {
         // the snowfield
@@ -276,6 +278,7 @@ uniform vec4 uWell, uColL, uColR; // the well's sheet of ice, the HUD columns (b
 uniform vec3 uRim, uIce, uFrostCol, uAurLight, uSnow;
 uniform float uTime, uTanH, uAspect, uPitch;
 uniform float uGlitter, uFrost, uOver, uBridge, uDrift, uCornerShade, uWellAlpha;
+uniform float uColShade, uLod;  // the shade behind the HUD; uSky's extra mip levels (a sharper world: the drop's)
 uniform vec3 uBridgeCol, uCornerCol, uMoonCol;
 
 float paneSd(vec2 p, vec4 r, float rad) {
@@ -317,14 +320,14 @@ void main() {
     {
         float sL = paneSd(p, uColL, 1.2), sR = paneSd(p, uColR, 1.2);
         float m = 1.0 - smoothstep(-1.5, 1.4, min(sL, sR));
-        col = mix(col, uCornerCol, m * 0.28 * uWellAlpha);
+        col = mix(col, uCornerCol, m * uColShade * uWellAlpha);
     }
     // the well: a sheet of dark ice, the world blurred behind it, frost along its foot, a hairline rim
     {
         float sW = paneSd(p, uWell, 0.18);
         float inW = 1.0 - smoothstep(-1.0 * uPx, 1.0 * uPx, sW);
         if (inW > 0.0) {
-            vec3 blur = textureLod(uSky, uv, 4.0).rgb * 0.55 + textureLod(uSky, uv, 2.5).rgb * 0.45;
+            vec3 blur = textureLod(uSky, uv, 4.0 + uLod).rgb * 0.55 + textureLod(uSky, uv, 2.5 + uLod).rgb * 0.45;
             blur = mix(blur, vec3(dot(blur, vec3(0.2126, 0.7152, 0.0722))), 0.6);   // the glass mutes the sky
             float k = clamp((p.y - uWell.y) / (uWell.w - uWell.y), 0.0, 1.0);
             vec3 ice = blur * 0.32 + uIce * (0.65 + 0.35 * k);
@@ -423,7 +426,7 @@ uniform sampler2D uNoise, uSky;
 uniform vec2 uRes;
 uniform float uPx;
 uniform vec3 uAurLight, uMoonLight, uFrostCol;
-uniform float uBridge, uTime, uBeat, uGlint;
+uniform float uBridge, uTime, uBeat, uGlint, uLod;
 uniform vec3 uBridgeInk;
 
 // A piece is one body of ice: its outline is computed from the cell's 8 neighbours of the same piece (mask bits: 1 left,
@@ -457,7 +460,7 @@ vec2 rot2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x -
 vec3 behind(vec2 w) {
     vec2 suv = gl_FragCoord.xy / uRes;
     vec2 o = (vec2(texture(uNoise, w * 0.09).r, texture(uNoise, w * 0.09 + 0.5).b) - 0.5) * 0.03;
-    vec3 bg = textureLod(uSky, suv + o, 3.5).rgb;
+    vec3 bg = textureLod(uSky, suv + o, 3.5 + uLod).rgb;
     return mix(bg, vec3(dot(bg, vec3(0.2126, 0.7152, 0.0722))), 0.4) * 0.45;
 }
 
