@@ -551,7 +551,7 @@ private:
     static constexpr float CALM_START_SECONDS = 20.f, CALM_START_SECONDS_EXPERT = 8.f;
     static constexpr float OUT_HIDE = 1.6f;  // the game fades away
     static constexpr float OUT_DARK = 2.0f;  // the world fades to black, ending with the song
-    static constexpr float IN_CARD = 0.4f, IN_HOLD = 1.4f, IN_SHRINK = 3.2f, IN_WORLD = 5.2f, IN_SHOW = 6.8f, IN_END = 8.4f;
+    static constexpr float IN_CARD = 0.2f, IN_HOLD = 0.8f, IN_SHRINK = 2.1f, IN_WORLD = 3.5f, IN_SHOW = 4.4f, IN_END = 5.6f;
     bool gameFrozen() const { return break_ != BREAK_OFF; }
 
     Options opt_;
@@ -1260,7 +1260,7 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
     b.blank = &blank_;
     float t = breakT_;
     // Test hook: REFALL_TEST_CARD=<seconds> holds the break's intro (the title card) at that moment, e.g. in a review
-    // shot (0.4 the card comes up, 1.4 .. 3.2 held big, 5.2 landed in the corners).
+    // shot (0.2 the card comes up, 0.8 .. 2.1 held big, 3.5 landed in the corners).
     static const float testCard = std::getenv("REFALL_TEST_CARD") ? std::atof(std::getenv("REFALL_TEST_CARD")) : -1.f;
     const bool cardTest = testCard >= 0.f && break_ == BREAK_OFF;
     if (cardTest) t = std::min(testCard, IN_SHOW - 0.01f);
