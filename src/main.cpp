@@ -1368,7 +1368,8 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         ti.y = lerpf(h * 0.42f - capBig, 24.f * s + 2.f * s, e);
         ti.alpha = a;
         TitleCard::Line& un = b.card[1];
-        un.text = fold(R_.label());
+        un.text = R_.label(); // (its middle dot drawn as a slash, as in the HUD)
+        if (const size_t i = un.text.find("\xC2\xB7"); i != std::string::npos) un.text.replace(i, 2, "/");
         un.face = TitleCard::SANS;
         un.track = lerpf(0.45f, 0.12f, e);
         const float uBig = h * 0.022f, uSmall = 1.3f * s * 8.f;

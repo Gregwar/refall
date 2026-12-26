@@ -99,12 +99,12 @@ void line(const HudText& h, const HudInk& ink, const Backdrop& back, text::Line&
     const float q = 1.f - a0, kept = corner ? q * q * q * q * q : q * q * q;
     const float a = (lift ? 1.f - kept : a0) * st.opacity;
     if (h.role == HUD_UNIVERSE) {
-        // the universe in Regular, its variant after a middle dot in Light, a little dimmer
+        // the universe in Regular, its variant after a slash in Light, a little dimmer
         std::string name, variant;
         text::splitUniverse(h.text, name, variant);
         out.add(text::upper(name), regular, size, col, st.track, a);
         if (!variant.empty()) {
-            out.add(" · ", regular, size, col, 0.3f, a * 0.8f);
+            out.add(" / ", light, size, col, 0.3f, a * 0.8f);
             out.add(text::upper(variant), light, size, col, st.track, a * 0.9f);
         }
     } else {
