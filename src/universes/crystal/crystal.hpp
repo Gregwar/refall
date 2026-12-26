@@ -127,7 +127,8 @@ private:
     bool dropOn_ = false;          // the drop's mineral is up
     double dropBeat_ = 0.0;        // when it came (beats)
     float dropStart_ = 0.f;        // (seconds, without a song)
-    float dropT_ = 0.f, dropA_ = 0.f, dropEnv_ = 0.f; // the drop's illumination (two eased stages: no jump)
+    bool burst_ = false;           // the crystals are out of the walls (from the drop's first beat)
+    float dropEnv_ = 0.f, dropHit_ = 0.f, dropKick_ = 0.f; // the burst 0..1, its first flash, the kicks in it
     float ring_ = -1.f;            // a quad: a ring of light running through the cave's crystals (seconds)
     float kickIn_ = 0.f, kickPrev_ = 0.f;
     float time_ = 0.f, worldTime_ = 0.f;
