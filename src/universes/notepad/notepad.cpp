@@ -1766,9 +1766,6 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
             if (overT_ > 3.f && game.over()) dead_.clear();
         }
         // the stage
-        const bool peak = level_ >= 2;
-        drive_ = approach(drive_, peak ? smoothstepf(1.27f, 1.42f, music.hasSong ? music.speed : 1.4f) : 0.f, 1.5f, dt);
-        if (peak && drive_ > 0.6f) dropOn_ = true;
         int st = level_ == 0 ? 0 : level_ == 1 ? 1 : (dropOn_ || dropHeld_ > 0.f) ? 3 : 2;
         if (st != stage_) { stage_ = st; dirty_ = true; }
         // the hand's style: a lift is at once (a chorus, a drop hit), calming down takes a few seconds

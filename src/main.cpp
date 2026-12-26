@@ -654,7 +654,7 @@ private:
     // Song phases: detected sections, with long sections split into sub-phases so the scene keeps evolving.
     SongPlan plan_;
     int lastPhase_ = 0;
-    double dropAt_ = -1; // song time of the next drop hit (the first downbeat of a peak), -1 none
+    int dropSeg_ = -1; // the DROP section playing (its index in the analysis), -1 none
     float skipToast_ = 0;
     float hit_ = 0;
     float kickLevel_ = 0; // how much kick the music has right now (slow: over a few beats)
@@ -2504,9 +2504,6 @@ bool App::frame() {
                         R_.refresh(strength);
                         std::printf("[app] refresh (%s)\n", segmentName(sg.kind));
                     }
-                    // A DROP section inside a scene that was already at its peak (after a loud build or chorus)
-                    // lands too: its drop hit, on its first beat.
-                    if (!phaseStart && sg.kind == SEG_DROP && ph.level >= 2) dropAt_ = sg.start;
                     lastSeg_ = seg;
                 } else if (seg < lastSeg_) {
                     lastSeg_ = seg; // seeked back
@@ -2524,10 +2521,8 @@ bool App::frame() {
                     double lead = rising ? 0.45 : 1.2;
                     if (songTime_ + lead >= to.start || nxt < cur) {
                         lastPhase_ = nxt;
-                        float impact = rising ? (to.level >= 2 ? 1.f : 0.5f) : 0.f;
+                        float impact = rising ? (an.segments[to.seg].kind == SEG_DROP ? 1.f : 0.5f) : 0.f;
                         R_.setLevel(to.level, to.energy, rising ? 1.8f : 4.5f, impact);
-                        // (a peak that starts on a loud BUILD has no drop hit: its DROP section brings it, see above)
-                        dropAt_ = rising && to.level >= 2 && an.segments[to.seg].kind != SEG_BUILD ? to.start : -1.0;
                         // Optional (--universe-on-peak): a long song may also move to another universe when it
                         // rises into a peak, after a minute in the current one.
                         if (opt_.universeOnPeak && rising && to.level >= 2 && universeAge_ > 60.f && forcedUniverse_ < 0 &&
@@ -2542,14 +2537,6 @@ bool App::frame() {
                                     sg.energy, rising ? " rising" : "");
                     }
                 }
-                // The drop hit, on the peak's first downbeat (a seek past it or back cancels it).
-                if (dropAt_ >= 0 && songTime_ >= dropAt_) {
-                    if (songTime_ - dropAt_ < 0.25) {
-                        R_.drop(1.f);
-                        std::printf("[app] drop\n");
-                    }
-                    dropAt_ = -1;
-                }
             }
         } else {
             music_.intensity = 0.2f;
@@ -2558,6 +2545,16 @@ bool App::frame() {
             music_.beat = runTime_ * 2.0;
             music_.hasSong = false;
             music_.inDrop = false;
+        }
+        // The drop hit, on the first beat of every DROP section (or where a jump lands in one), and its end.
+        {
+            const int seg = music_.inDrop ? track_->analysis.segmentAt(songTime_) : -1;
+            if (seg != dropSeg_) {
+                if (seg >= 0) R_.drop(1.f);
+                else R_.dropEnd();
+                std::printf(seg >= 0 ? "[app] drop\n" : "[app] drop's end\n");
+                dropSeg_ = seg;
+            }
         }
         universeAge_ += dt;
 
@@ -3012,7 +3009,6 @@ void App::beginSession(const Menu::Choice& c) {
     gameRate_ = 1.f;
     bonusFall_ = 0.f;
     pace_ = -1;
-    dropAt_ = -1;
     look_ = makeSongLook(nullptr, runSeed_ ^ splitmix64(sceneCounter_ * 31));
     int variant = -1;
     changeUniverse(songUniverse(&variant), variant, transitions::NEW_SCENE, true);
@@ -3259,8 +3255,7 @@ void App::viewerSeek(double t) {
     seekSong(std::clamp(t, 0.0, std::max(0.0, track_->duration() - 1.0)));
 }
 
-// A jump in the song: the scene is set to where it lands at once (into a peak, with its drop hit, which a jump past
-// the peak's first beat would otherwise miss: the universes would never take their drop look).
+// A jump in the song: the scene is set to where it lands at once.
 void App::seekSong(double t) {
     audio_.seek(t);
     songTime_ = simSongTime_ = t;
@@ -3269,15 +3264,11 @@ void App::seekSong(double t) {
     lastSeg_ = track_->analysis.segmentAt(t);
     if (plan_.phases.empty()) return;
     const int ph = plan_.phaseAt(t);
-    dropAt_ = -1;
+    dropSeg_ = -1; // (landing in a DROP hits, see update)
     if (ph == lastPhase_) return;
     lastPhase_ = ph;
     const ScenePhase& to = plan_.phases[ph];
     R_.setLevel(to.level, to.energy, 1.f, to.level >= 2 ? 1.f : 0.f);
-    if (to.level >= 2) {
-        R_.drop(1.f);
-        std::printf("[app] drop (landed in the peak)\n");
-    }
 }
 
 // A song starts: its title, velocity and universe, from the campaign.

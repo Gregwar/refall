@@ -201,11 +201,14 @@ public:
     virtual void setSong(const SongLook& look, float seconds) = 0;
     // Song phase: scene level 0 calm, 1 mid, 2 peak, with that phase's energy. seconds <= 0.1: instant (first
     // frame, viewer); else the universe performs its own in-universe transition, in about `seconds`. impact 0..1:
-    // how strongly a rising change hits (1: into a drop).
+    // how strongly a rising change hits (1: into a DROP section; a chorus's peak less).
     virtual void setLevel(int level, float energy, float seconds, float impact) = 0;
-    // The first downbeat of a drop (the song rises into a peak), on the beat itself (setLevel came ~0.5 s before):
-    // the universe's signature hit, 0..1. The peak that follows should stay alive and punchy with the music.
+    // The first downbeat of a DROP section (never of a chorus, however loud), on the beat itself (setLevel came ~0.5 s
+    // before): the universe's signature hit, 0..1. The section that follows should stay alive and punchy with the music.
     virtual void drop(float strength) { (void)strength; }
+    // The DROP section ends (MusicState::inDrop falls, DROP_OUT_LEAD before its last beat), whatever comes next: the
+    // drop's look leaves.
+    virtual void dropEnd() {}
     // A new section inside the same level (chorus -> chorus...), or a level up: a light refresh, 0..1.
     virtual void refresh(float strength) { (void)strength; }
     virtual void onEvent(const GameEvent& ev, const Game& game) = 0;

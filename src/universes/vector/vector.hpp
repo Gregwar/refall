@@ -15,6 +15,11 @@ public:
     void setLevel(int level, float energy, float seconds, float impact) override;
     void refresh(float strength) override;
     void drop(float strength) override;
+    void dropEnd() override {
+        if (!inDrop_) return;
+        inDrop_ = false;
+        retune(tube(), 1.1f); // (back to the song's tube)
+    }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override;
     void levelUp() override;

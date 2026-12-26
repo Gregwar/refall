@@ -13,9 +13,10 @@ SongPlan planSong(const Analysis& an) {
     for (size_t i = 0; i < an.segments.size(); i++) {
         const Segment& sg = an.segments[i];
         int level = 1;
-        if (((sg.kind == SEG_CHORUS || sg.kind == SEG_DROP) && sg.energy >= 0.7f) || sg.energy >= 0.85f) level = 2;
+        // (a DROP is always a peak, even a softer or a short one: the universes' drop goes with the section)
+        if (sg.kind == SEG_DROP || (sg.kind == SEG_CHORUS && sg.energy >= 0.7f) || sg.energy >= 0.85f) level = 2;
         else if (sg.kind == SEG_INTRO || sg.kind == SEG_BREAK || sg.kind == SEG_OUTRO || sg.energy < 0.45f) level = 0;
-        bool shortSeg = sg.end - sg.start < 8.0;
+        bool shortSeg = sg.end - sg.start < 8.0 && sg.kind != SEG_DROP;
         if (!plan.phases.empty() && (shortSeg || plan.phases.back().level == level))
             plan.phases.back().end = sg.end;
         else

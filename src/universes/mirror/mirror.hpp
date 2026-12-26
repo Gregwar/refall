@@ -14,6 +14,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
+    void dropEnd() override { inDrop_ = false; }
     void refresh(float strength) override;
     void levelUp() override { sheen(0, 0.8f); }
     void onEvent(const GameEvent& ev, const Game& game) override;

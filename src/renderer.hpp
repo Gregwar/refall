@@ -61,6 +61,7 @@ public:
     void setLevel(int level, float energy, float seconds, float impact);
     void refresh(float strength);
     void drop(float strength);
+    void dropEnd();
     void onEvent(const GameEvent& ev, const Game& game);
     void kick(float amount);
     void levelUp();
@@ -140,6 +141,7 @@ private:
     transitions::Compositor comp_;
     GLuint cellsTex_ = 0;
     int level_ = 1;
+    bool inDrop_ = false; // between drop() and dropEnd()
     float energy_ = 0.5f;
     bool bonus_ = false, dim_ = false;
     std::vector<HudRect> panels_;

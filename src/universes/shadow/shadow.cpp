@@ -239,8 +239,7 @@ void ShadowUniverse::setSong(const SongLook& t, float seconds) {
 void ShadowUniverse::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
-    // the second projector: on for the whole peak (the drop), off when it ends
-    dropMode_ = level >= 2;
+    // (the second projector: a DROP section's only, on in drop() and off in dropEnd())
     if (seconds < 0.1f) {
         drop_ = dropMode_ ? 1.f : 0.f;
         level_ = level;
@@ -257,7 +256,6 @@ void ShadowUniverse::setLevel(int level, float energy, float seconds, float impa
 }
 
 void ShadowUniverse::drop(float strength) {
-    if (level_ < 2) return;
     dropMode_ = true;
     dropSwell_ = std::max(dropSwell_, 0.5f + 0.5f * saturate(strength));
     swirlAmp_ = std::max(swirlAmp_, 1.2f);

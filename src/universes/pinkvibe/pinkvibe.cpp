@@ -107,6 +107,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override { dropMode_ = true; swell_ = std::max(swell_, 0.4f + 0.4f * strength); }
+    void dropEnd() override { dropMode_ = false; }
     void refresh(float strength) override { swell_ = std::max(swell_, 0.25f * strength); }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }

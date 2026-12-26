@@ -237,6 +237,7 @@ Renderer::Slot Renderer::make(int index, const SongLook& look, int level, float 
     s.u->setSceneLines(sceneLinesFor(look));
     s.u->setSong(look, 0.f);
     s.u->setLevel(level, energy, 0.f, 0.f);
+    if (inDrop_) s.u->drop(0.6f); // (it comes in during a DROP section: in its look)
     if (bonus_) s.u->setBonus(true);
     return s;
 }
@@ -321,7 +322,14 @@ void Renderer::setLevel(int level, float energy, float seconds, float impact) {
     each([&](Universe& u) { u.setLevel(level, energy, seconds, impact); });
 }
 void Renderer::refresh(float strength) { each([&](Universe& u) { u.refresh(strength); }); }
-void Renderer::drop(float strength) { each([&](Universe& u) { u.drop(strength); }); }
+void Renderer::drop(float strength) {
+    inDrop_ = true;
+    each([&](Universe& u) { u.drop(strength); });
+}
+void Renderer::dropEnd() {
+    inDrop_ = false;
+    each([&](Universe& u) { u.dropEnd(); });
+}
 void Renderer::onEvent(const GameEvent& ev, const Game& game) { each([&](Universe& u) { u.onEvent(ev, game); }); }
 void Renderer::kick(float amount) { each([&](Universe& u) { u.kick(amount); }); }
 void Renderer::levelUp() { each([&](Universe& u) { u.levelUp(); }); }
