@@ -892,7 +892,7 @@ void TopographyUniverse::buildBoard(const Game& g) {
         return m;
     };
     const float form = 0.15f;
-    // Locked cells: plateaus. A new piece's form lines spring out from its middle as it settles.
+    // Locked cells: plateaus, exactly the falling piece's from the lock on.
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -905,15 +905,12 @@ void TopographyUniverse::buildBoard(const Game& g) {
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : 9.f;
-            const float k = smoothstepf(0.f, 0.45f, age);
-            const float inset = lerpf(0.42f, form, k);
             float alpha = 1.f;
             if (overT_ >= 0.f) {
                 const float rowFrac = (Game::H - 1 - y) / (float)(Game::H - Game::HIDDEN);
                 alpha = 1.f - smoothstepf(rowFrac * 0.8f, rowFrac * 0.8f + 0.2f, over_);
             }
-            cell(p.x, p.y, 0.5f, maskOf(x, y, same), pieceCol(c.type), alpha, 0, inset, 1.f, 0.f, lineOf(pieceCol(c.type)));
+            cell(p.x, p.y, 0.5f, maskOf(x, y, same), pieceCol(c.type), alpha, 0, form, 1.f, 0.f, lineOf(pieceCol(c.type)));
         }
     // Cleared cells sinking into the map (real time, under half a second).
     for (const Fading& f : fading_) {
