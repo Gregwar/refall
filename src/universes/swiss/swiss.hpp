@@ -106,7 +106,6 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float dropAmt_ = 0.f;            // the drop's look, eased (only while music.inDrop)
     bool dropHit_ = false;
-    float lockLine_ = 0.f, lockX0_ = 0.f, lockX1_ = 0.f, lockY_ = 0.f;
     float time_ = 0.f, sceneT_ = 0.f;
     double beat_ = 0.0;
     bool slowOn_ = false;

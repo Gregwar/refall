@@ -39,8 +39,8 @@
 // foreground most), eased in and out with its light; the clouds speed up, the pieces' colors
 // deepen, and flocks of birds cross the sky every two bars (a big flock rises from both sides on the downbeat). A
 // cleared row closes into a flat bar and slides out of the well sideways in 0.3 s, and a small flock of birds takes
-// off from the meadow on one side and flies away outward (more birds for more lines); a hard drop leaves a thin rule
-// at the contact. Slow motion stills the scene (the pan, the clouds and the birds slow down) and cools its light.
+// off from the meadow on one side and flies away outward (more birds for more lines).
+// Slow motion stills the scene (the pan, the clouds and the birds slow down) and cools its light.
 // Game over slides the stack out row by row from the top. Before a song the poster is laid out depth by depth: each
 // range, the meadow, then the foreground slides up into place, back to front, under the sky; after it they sink away
 // again, front to back, and the sky goes to dusk.
@@ -628,18 +628,6 @@ void SwissUniverse::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) ids_[c.y][c.x] = id;
         break;
     }
-    case GameEvent::HardDrop: {
-        // a thin rule at the contact, closing toward the middle
-        float x0 = 99, x1 = -99, yl = 99;
-        for (auto& c : ev.cells) {
-            const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            x0 = std::min(x0, p.x - 0.5f);
-            x1 = std::max(x1, p.x + 0.5f);
-            yl = std::min(yl, p.y - 0.5f);
-        }
-        if (x1 > x0) { lockLine_ = 1.f; lockX0_ = x0; lockX1_ = x1; lockY_ = yl; }
-        break;
-    }
     case GameEvent::Clear: {
         bool rows[Game::H] = {};
         for (auto& c : ev.cells)
@@ -938,15 +926,6 @@ void SwissUniverse::drawBoard(const Game& g) {
         }
     }
 
-    // the hard drop's rule at the contact
-    if (lockLine_ > 0.f) {
-        const float k = 1.f - lockLine_;
-        const float cx = 0.5f * (lockX0_ + lockX1_), hw = (0.5f * (lockX1_ - lockX0_) + 0.4f) * (1.f - ease(k));
-        const float th = std::max(1.f, height_ / 1080.f * 2.f);
-        const vec2 a = px(cx - hw, lockY_), b = px(cx + hw, lockY_);
-        rectPx(a.x, a.y + th, b.x, a.y + 2.f * th, tone(ink), 0.9f);
-    }
-
     // previews: small flat pieces on their plates
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
         if (type < 0) return;
@@ -1121,7 +1100,6 @@ void SwissUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     updateBirds(sdt);
-    lockLine_ = std::max(0.f, lockLine_ - dt / 0.28f);
     for (Wipe& w : wipes_) w.t += dt;
     wipes_.erase(std::remove_if(wipes_.begin(), wipes_.end(), [](const Wipe& w) { return w.t > w.delay + WIPE_S; }), wipes_.end());
 
