@@ -15,6 +15,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
+    void dropEnd() override { dropMode_ = false; }
     void refresh(float strength) override { (void)strength; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }

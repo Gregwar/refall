@@ -19,6 +19,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
+    void dropEnd() override { dropOn_ = false; }
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; dirty_ = true; }
@@ -143,7 +144,6 @@ private:
     // the song and its staging
     int variant_ = 0;
     int level_ = 1;
-    float drive_ = 0.f;      // a drop's peak (against a chorus' one)
     float dropHeld_ = 0.f;   // after drop(): the drop look before the level settles
     bool dropOn_ = false;    // the drop's look, until the peak ends
     int markerBorn_ = -100;  // the drawing the well's marker retrace started on

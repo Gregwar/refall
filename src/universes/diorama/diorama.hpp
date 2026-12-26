@@ -16,6 +16,7 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { inverted_ = on; }
     void drop(float strength) override;
+    void dropEnd() override { inDrop_ = false; }
     void levelUp() override; // a ring on the water and a flock of birds
     void kick(float amount) override { kick_ = std::max(kick_, amount); }
     void render(const Frame& f, GLuint fbo) override;
