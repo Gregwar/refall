@@ -16,7 +16,7 @@
 // drops running on the beat grid, every two beats; a peak is a downpour (runs of several drops every two beats, the
 // rain thick on the glass, the mist washed off) and its kicks light a few of the city's lights. The drop shifts the
 // whole city to its night's other colors (sodium to neon...) on the downbeat and lets every hanging drop go at once;
-// the colors come back slowly after the peak. A cleared row melts: its glass runs down in drips and clears to water
+// the colors come back as the DROP section ends (a chorus never has them). A cleared row melts: its glass runs down in drips and clears to water
 // in a third of a second, the water running down over the stack. A quad lets every drop go and sends the rows'
 // colors into the city as four lanterns of light rising away. Slow motion is a later, colder hour: the rain almost
 // still, the city drained to blue. Game over melts the stack from the top and the pane mists over. Before a song the
@@ -344,7 +344,6 @@ void RainyUniverse::setSong(const SongLook& t, float seconds) {
 void RainyUniverse::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
-    if (level < 2) dropMode_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
@@ -361,11 +360,10 @@ void RainyUniverse::setLevel(int level, float energy, float seconds, float impac
     (void)impact;
 }
 
-// The drop: the city's lights shift to the night's other colors, every hanging drop lets go, the rain thickens.
+// A peak's first downbeat (a chorus's too): every hanging drop lets go. The city's colors shift in a DROP section only,
+// see render.
 void RainyUniverse::drop(float strength) {
-    dropMode_ = true;
-    (void)strength; // (no swell of light: only the colors change)
-    waveT_ = 0.f; // (the fade, see render)
+    (void)strength;
     for (Drop& d : drops_)
         if (d.st == STUCK && d.r > 0.17f) { d.st = RUN; d.vy = 0.5f; }
     releaseRuns(12, true);
@@ -1145,7 +1143,10 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    // the city's colors shift on the drop's downbeat (in a second) and come back slowly after the peak
+    // the city's colors shift on a DROP section's downbeat and come back as it ends (never in a chorus)
+    if (music.inDrop && !dropMode_) waveT_ = 0.f;
+    if (!music.inDrop) waveT_ = -1.f;
+    dropMode_ = music.inDrop;
     if (waveT_ >= 0.f) { // the drop's fade: eased, no longer the exponential's sudden start
         waveT_ += dt;
         const float t = saturate(waveT_ / FADE_SECONDS);
@@ -1155,7 +1156,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
             for (int n = (int)(70.f * dt + rng_.uniform()); n > 0; n--)
                 spawnBead(rng_.range(-viewH_.x, viewH_.x), rng_.range(-10.f, viewC_.y + viewH_.y), 0.05f + 0.09f * rng_.uniform(), 0.f);
         if (waveT_ > BURST_SECONDS) waveT_ = -1.f;
-    } else dev_ = approach(dev_, dropMode_ ? 1.f : 0.f, dropMode_ ? 8.f : 0.25f, dt);
+    } else dev_ = approach(dev_, dropMode_ ? 1.f : 0.f, dropMode_ ? 8.f : 2.5f, dt);
     // the swell rises in a tenth of a second (no longer a jump), then fades
     swell_ = swellAim_ > swell_ ? approach(swell_, swellAim_, 14.f, dt) : approach(swell_, 0.f, 0.45f, dt);
     swellAim_ = approach(swellAim_, 0.f, 3.f, dt);
