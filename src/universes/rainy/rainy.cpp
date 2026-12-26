@@ -15,9 +15,11 @@
 // Staging: a calm part is a light rain (a drop lets go every two bars, a thick mist, a few lights out); mid sets the
 // drops running on the beat grid, every two beats; a peak is a downpour (runs of several drops every two beats, the
 // rain thick on the glass, the mist washed off) and its kicks light a few of the city's lights. The drop shifts the
-// whole city to its night's other colors (sodium to neon...) on the downbeat and lets every hanging drop go at once;
-// the colors come back as the DROP section ends (a chorus never has them). A cleared row melts: its glass runs down in drips and clears to water
-// in a third of a second, the water running down over the stack. A quad lets every drop go and sends the rows'
+// whole city to its night's other colors (sodium to neon...) on the downbeat and shatters the two side panes from the
+// board out: each shard shows its own piece of the city, every beat jolts them all, a few come loose and fall,
+// leaving the clear night (half of them at most); the middle pane holds, dry, its lights down. The panes close and
+// the colors come back as the DROP section ends (a chorus never has them). A cleared row melts: its glass runs down
+// in drips and clears to water in a third of a second. A quad lets every drop go and sends the rows'
 // colors into the city as four lanterns of light rising away. Slow motion is a later, colder hour: the rain almost
 // still, the city drained to blue. Game over melts the stack from the top and the pane mists over. Before a song the
 // city's lights come on one by one behind the glass (and the glow over it with them); after it they go out one by
@@ -120,6 +122,17 @@ bool RainyUniverse::init(int width, int height) {
     progFinal_ = ugl::program(ugl::FULLSCREEN_VS, shaders::FINAL_FS, "rainy final");
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "rainy shape");
 
+    progBroken_ = ugl::program(ugl::FULLSCREEN_VS, shaders::breakShader(shaders::BROKEN_FS).c_str(), "rainy broken");
+    progShard_ = ugl::program(shaders::SHARD_VS, shaders::breakShader(shaders::SHARD_FS).c_str(), "rainy shards");
+    glGenVertexArrays(1, &shardVao_);
+    glGenBuffers(1, &shardVbo_);
+    glBindVertexArray(shardVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, shardVbo_);
+    for (int i = 0; i < 3; i++) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribPointer(i, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 12, (void*)(sizeof(float) * 4 * i));
+    }
+
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
     glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
@@ -177,6 +190,7 @@ void RainyUniverse::resize(int width, int height) {
     blurB_.create(std::max(1, width_ / 4), std::max(1, height_ / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     waterT_.create(width_, height_, GL_R16F, GL_RED, GL_HALF_FLOAT);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    brokenT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     // the mist: a coarse grid over the whole view
     mw_ = 400;
     mh_ = std::max(16, (int)std::lround(400.f / aspect));
@@ -185,11 +199,11 @@ void RainyUniverse::resize(int width, int height) {
 }
 
 RainyUniverse::~RainyUniverse() {
-    for (ugl::Target* t : {&cityT_, &blurA_, &blurB_, &waterT_, &sceneT_}) t->destroy();
-    for (GLuint p : {progSky_, progBokeh_, progBlur_, progWater_, progGlass_, progCell_, progFinal_, progShape_})
+    for (ugl::Target* t : {&cityT_, &blurA_, &blurB_, &waterT_, &sceneT_, &brokenT_}) t->destroy();
+    for (GLuint p : {progSky_, progBokeh_, progBlur_, progWater_, progGlass_, progCell_, progFinal_, progShape_, progBroken_, progShard_})
         glDeleteProgram(p);
-    for (GLuint v : {cellVao_, waterVao_, bokehVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
-    for (GLuint b : {quadVbo_, cellVbo_, waterVbo_, bokehVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
+    for (GLuint v : {cellVao_, waterVao_, bokehVao_, shapeVao_, shardVao_}) glDeleteVertexArrays(1, &v);
+    for (GLuint b : {quadVbo_, cellVbo_, waterVbo_, bokehVbo_, shapeVbo_, shardVbo_}) glDeleteBuffers(1, &b);
     if (mistTexId_) glDeleteTextures(1, &mistTexId_);
 }
 
@@ -268,47 +282,12 @@ vec3 RainyUniverse::lamp(int i) const {
     return mixDisplay(V.lamp[i & 3], V.dropLamp[i & 3], dev_);
 }
 
-// The drop: right on its downbeat the city's lights, the pieces' glass and the glow cross over to the drop's colors
-// (in a third of a second, from the first frame, the light itself unchanged); a burst of rain follows for 1.4 s.
-constexpr float FADE_SECONDS = 0.35f, BURST_SECONDS = 1.4f;
+// The drop: right on its downbeat the city's lights and the glow cross over to the drop's colors
+// (in a third of a second, from the first frame, the light itself unchanged).
+constexpr float FADE_SECONDS = 0.35f;
 
-// A color's hue turned by `turn` (0..1 of a turn) and lightened toward a pastel (display space).
-static vec3 pastelTurn(unsigned v, float turn) {
-    const vec3 c = hex(v);
-    const float mx = std::max(c.x, std::max(c.y, c.z)), mn = std::min(c.x, std::min(c.y, c.z)), d = mx - mn;
-    float h = 0.f;
-    if (d > 1e-5f) {
-        if (mx == c.x) h = std::fmod((c.y - c.z) / d + 6.f, 6.f);
-        else if (mx == c.y) h = (c.z - c.x) / d + 2.f;
-        else h = (c.x - c.y) / d + 4.f;
-        h /= 6.f;
-    }
-    h = std::fmod(h + turn + 1.f, 1.f);
-    const float sat = 0.42f, val = 1.f; // (a pastel: light and soft)
-    auto ch = [&](float n) { const float k = std::fmod(n + h * 6.f, 6.f); return val - val * sat * std::max(0.f, std::min({k, 4.f - k, 1.f})); };
-    return {ch(5.f), ch(3.f), ch(1.f)};
-}
-
-static float hueOf(unsigned v) {
-    const vec3 c = hex(v);
-    const float mx = std::max(c.x, std::max(c.y, c.z)), mn = std::min(c.x, std::min(c.y, c.z)), d = mx - mn;
-    if (d < 1e-5f) return 0.f;
-    float h = mx == c.x ? std::fmod((c.y - c.z) / d + 6.f, 6.f) : mx == c.y ? (c.z - c.x) / d + 2.f : (c.x - c.y) / d + 4.f;
-    return h / 6.f;
-}
-
-// The pieces' glass: the night's own colors, turned on the drop to pastels of another hue (as far round the wheel as
-// the city's lights turn), cross-faded with the city.
-vec3 RainyUniverse::tint(int i) const {
-    const VariantDef& V = VARIANTS[variant_];
-    const unsigned g = V.glass[std::clamp(i, 0, 6)];
-    const float d = dev_;
-    if (d <= 0.f) return lin(g);
-    float turn = hueOf(V.dropLamp[0]) - hueOf(V.lamp[0]);
-    turn -= std::floor(turn + 0.5f);              // (the short way round)
-    if (std::fabs(turn) < 0.15f) turn = 0.33f;    // (at least a third of a turn: a change one sees)
-    return ugl::toLinear(lerp(hex(g), pastelTurn(g, turn), d));
-}
+// The pieces' glass: the same all along, the drop included.
+vec3 RainyUniverse::tint(int i) const { return lin(VARIANTS[variant_].glass[std::clamp(i, 0, 6)]); }
 
 vec3 RainyUniverse::accent() const {
     const VariantDef& V = VARIANTS[variant_];
@@ -507,9 +486,6 @@ void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int m = maskAt(c.x, c.y, rows);
             melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.f, noise_[c.y][c.x][0], noise_[c.y][c.x][1]});
-            if (rng_.chance(0.55f))
-                splash_.push_back({p.x + rng_.range(-0.3f, 0.3f), p.y - 0.2f, rng_.range(0.1f, 0.17f), rng_.range(0.5f, 1.5f), 0.f,
-                                   rng_.range(0.45f, 0.6f)});
         }
         {
             int nb[Game::H][Game::W] = {};
@@ -685,7 +661,7 @@ void RainyUniverse::stepWater(const Game& g, float dt) {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float top = viewC_.y + viewH_.y;
     // the rain: new beads landing on the glass (feeding the hanging drops they hit)
-    const float rate = (5.f + 13.f * wm + 30.f * wp + 35.f * (dropMode_ ? 1.f : 0.f)) * (1.f - 0.85f * over_);
+    const float rate = (5.f + 13.f * wm + 30.f * wp) * (1.f - 0.85f * over_);
     rainAcc_ += rate * dt;
     while (rainAcc_ >= 1.f) {
         rainAcc_ -= 1.f;
@@ -870,6 +846,7 @@ void RainyUniverse::stepWater(const Game& g, float dt) {
 void RainyUniverse::buildWater(const Game& g) {
     water_.clear();
     auto push = [&](float x, float y, float r, float elong, float h) {
+        if (std::fabs(x) < 5.f) r *= 1.f - brkDry_; // (the board stays dry while the panes are broken)
         if (r <= 0.01f || h <= 0.01f) return;
         water_.push_back({{x, y, r, elong}, {h, 0.f, 0.f, 0.f}});
     };
@@ -984,11 +961,6 @@ void RainyUniverse::buildBoard(const Game& g) {
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tint(p.type), 1.f, 0, 0.f, 0.1f, 7.f, pieceNoise(cells, 4, nextId_, c[0], c[1]));
         }
-    }
-    // Water running over the tiles (a melted row).
-    for (const Splash& s : splash_) {
-        const float a = 1.f - smoothstepf(0.55f, 1.f, s.t / s.life);
-        push(s.x, s.y, s.r, 0, vec3(0.f), a, 4, 0.f, 0.f, 0.f, vec2{0.f, 0.f});
     }
     // Previews.
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -1113,6 +1085,250 @@ void RainyUniverse::hudLine(const HudText& h, text::Line& out) {
 }
 
 // =====================================================================================================
+// The drop: the side panes shatter
+// =====================================================================================================
+
+void RainyUniverse::stepBreak(const MusicState& music, float wdt) {
+    if (dropMode_) {
+        if (brkOut_ > 0.f) { // its first beat
+            brkAge_ = brkBeat_ = 0.f;
+            brkBeat0_ = std::round(music.beat);
+            breakPanes();
+        }
+        brkOut_ = 0.f;
+    } else brkOut_ = std::min(1.f, brkOut_ + wdt);
+    brkAge_ += wdt;
+    if (music.hasSong) brkBeat_ = std::max(brkBeat_, (float)(music.beat - brkBeat0_)); // (on the song's own beats)
+    else brkBeat_ += wdt * 2.f;
+    brkEnv_ = approach(brkEnv_, dropMode_ ? 1.f : 0.f, dropMode_ ? 34.f : 4.f, wdt);
+    brkDry_ = approach(brkDry_, dropMode_ ? 1.f : 0.f, dropMode_ ? 9.f : 3.5f, wdt);
+    stepShards(wdt);
+}
+
+void RainyUniverse::breakUniforms(GLuint p, float seedU, const float* hudBoxes) {
+    const VariantDef& V = VARIANTS[variant_];
+    float a[12], b[12];
+    for (int i = 0; i < 4; i++) {
+        const vec3 u = lin(V.lamp[i]), v = lin(V.dropLamp[i]);
+        a[i * 3] = u.x; a[i * 3 + 1] = u.y; a[i * 3 + 2] = u.z;
+        b[i * 3] = v.x; b[i * 3 + 1] = v.y; b[i * 3 + 2] = v.z;
+    }
+    glUseProgram(p);
+    glUniform4fv(ugl::U(p, "uHud"), 4, hudBoxes);
+    glUniform3fv(ugl::U(p, "uA"), 4, a);
+    glUniform3fv(ugl::U(p, "uB"), 4, b);
+    set1f(p, "uSeed", seedU);
+    set4f(p, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    set2f(p, "uRes", (float)width_, (float)height_);
+    set3f(p, "uTop", sky(0));
+    set3f(p, "uLow", sky(1));
+    set1f(p, "uAge", brkAge_);
+    set1f(p, "uOut", brkOut_);
+    set1f(p, "uDry", brkDry_);
+    set1f(p, "uT", std::fmod(worldTime_, 3600.f));
+    set1i(p, "uCity", 0);
+}
+
+// The city seen through the broken panes, into brokenT_: what is behind them, then the shards.
+void RainyUniverse::drawBreak(float seedU, const float* hudBoxes) {
+    brokenT_.bind();
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, cityT_.tex);
+    breakUniforms(progBroken_, seedU, hudBoxes);
+    ugl::drawFullscreen();
+    breakUniforms(progShard_, seedU, hudBoxes);
+    setMat(progShard_, "uVP", vp_);
+    drawShards();
+}
+
+// The two side panes cut in shards, along rays out of the board and chords across them.
+void RainyUniverse::breakPanes() {
+    shards_.clear();
+    shardBeat_ = 0;
+    const vec2 o{0.f, -1.f};
+    const float X0 = 5.2f, X1 = viewH_.x + 0.6f, Y0 = -10.1f, Y1 = viewC_.y + viewH_.y + 0.6f;
+    using Poly = std::vector<vec2>;
+    // the part of a polygon where a.x * x + a.y * y >= d
+    auto cut = [](const Poly& in, vec2 a, float d) {
+        Poly out;
+        for (size_t i = 0; i < in.size(); i++) {
+            const vec2 p = in[i], q = in[(i + 1) % in.size()];
+            const float dp = a.x * p.x + a.y * p.y - d, dq = a.x * q.x + a.y * q.y - d;
+            if (dp >= 0.f) out.push_back(p);
+            if ((dp >= 0.f) != (dq >= 0.f)) {
+                const float t = dp / (dp - dq);
+                out.push_back({p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t});
+            }
+        }
+        return out;
+    };
+    auto add = [&](const Poly& p) {
+        if (p.size() < 3) return;
+        float area = 0.f;
+        vec2 c{0.f, 0.f};
+        for (size_t i = 0; i < p.size(); i++) {
+            const vec2 a = p[i], b = p[(i + 1) % p.size()];
+            const float k = a.x * b.y - b.x * a.y;
+            area += k; c.x += (a.x + b.x) * k; c.y += (a.y + b.y) * k;
+        }
+        if (std::fabs(area) < 0.02f) return;
+        c = {c.x / (3.f * area), c.y / (3.f * area)};
+        Shard s;
+        s.c = s.pos = c;
+        for (const vec2& v : p) s.p.push_back({v.x - c.x, v.y - c.y});
+        s.far = std::hypot(c.x - o.x, c.y - o.y);
+        s.out = {(c.x - o.x) / s.far, (c.y - o.y) / s.far};
+        s.seed = rng_.uniform() * 97.f;
+        s.lean = {rng_.range(-0.16f, 0.16f), rng_.range(-0.16f, 0.16f)};
+        s.hit = s.far / 230.f;
+        s.hitK = 2.2f;
+        shards_.push_back(std::move(s));
+    };
+    const int N = 26;
+    float rays[N];
+    for (int i = 0; i < N; i++) rays[i] = (i + rng_.range(-0.4f, 0.4f)) * TAU / N;
+    for (int i = 0; i < N; i++) {
+        const float a0 = rays[i], a1 = i + 1 < N ? rays[i + 1] : rays[0] + TAU, am = 0.5f * (a0 + a1);
+        const vec2 m{std::cos(am), std::sin(am)}, t{-m.y, m.x};
+        const float side = m.x < 0.f ? -1.f : 1.f;
+        Poly slice = side > 0.f ? Poly{{X0, Y0}, {X1, Y0}, {X1, Y1}, {X0, Y1}} : Poly{{-X1, Y0}, {-X0, Y0}, {-X0, Y1}, {-X1, Y1}};
+        for (vec2& v : slice) { v.x -= o.x; v.y -= o.y; }
+        slice = cut(slice, {-std::sin(a0), std::cos(a0)}, 0.f);
+        slice = cut(slice, {std::sin(a1), -std::cos(a1)}, 0.f);
+        float r = 4.2f * rng_.range(1.f, 1.35f);
+        while (slice.size() >= 3) {
+            // the next chord out, at its own slant; what is inside it is a shard
+            const float sl = rng_.range(-0.7f, 0.7f);
+            const vec2 n{m.x + t.x * sl, m.y + t.y * sl};
+            Poly in = cut(slice, {-n.x, -n.y}, -r);
+            slice = cut(slice, n, r);
+            for (vec2& v : in) { v.x += o.x; v.y += o.y; }
+            if (in.size() >= 3 && rng_.chance(0.55f)) {
+                // broken again across, from side to side
+                vec2 c{0.f, 0.f};
+                for (const vec2& v : in) { c.x += v.x / in.size(); c.y += v.y / in.size(); }
+                const float a = am + rng_.range(0.4f, 2.7f);
+                const vec2 k{std::cos(a), std::sin(a)};
+                const float d = k.x * c.x + k.y * c.y;
+                add(cut(in, k, d));
+                add(cut(in, {-k.x, -k.y}, -d));
+            } else add(in);
+            r *= rng_.range(1.25f, 1.75f);
+            if (r > 90.f) { for (vec2& v : slice) { v.x += o.x; v.y += o.y; } add(slice); break; }
+        }
+    }
+    // some are blown out by the blow itself
+    for (Shard& s : shards_)
+        if (rng_.chance(0.16f)) s.hitK = 9.f;
+}
+
+void RainyUniverse::stepShards(float dt) {
+    if (shards_.empty() || dt <= 0.f) return;
+    if (!dropMode_ && brkOut_ >= 1.f) { shards_.clear(); return; }
+    size_t gone = 0;
+    for (const Shard& s : shards_) gone += s.st != 0;
+    const int beat = (int)brkBeat_;
+    if (dropMode_ && beat > shardBeat_) {
+        // each beat a shock from the board through the glass; a few shards come loose, more on the bar
+        shardBeat_ = beat;
+        const bool bar = beat % 4 == 0;
+        for (Shard& s : shards_)
+            if (s.st == 0) { s.hit = s.far / 110.f; s.hitK = bar ? 1.15f : 0.7f; }
+        const float left = 1.f - (float)gone / (0.5f * shards_.size());
+        for (int k = (int)((bar ? 5.f : 1.6f) * std::max(0.f, left) + rng_.uniform()); k > 0; k--) {
+            Shard& s = shards_[(size_t)rng_.irange(0, (int)shards_.size() - 1)];
+            if (s.st == 0) s.hitK = 5.f;
+        }
+    }
+    const float back = dropMode_ ? 0.f : 1.f;
+    for (Shard& s : shards_) {
+        if (s.st == 2) continue;
+        if (s.hit >= 0.f && (s.hit -= dt) < 0.f) {
+            const float k = std::min(s.hitK, 3.f), a = rng_.range(-1.f, 1.f);
+            s.vtilt.x += k * (s.out.x * 2.2f + a);
+            s.vtilt.y += k * (s.out.y * 2.2f - a);
+            s.vpush += k * 5.f;
+            s.light = std::min(1.f, s.light + 0.42f * k);
+            if (s.hitK >= 5.f && s.st == 0 && dropMode_) {
+                const bool blown = s.hitK > 8.f;
+                s.st = 1;
+                s.vel = blown ? vec2{s.out.x * rng_.range(6.f, 14.f), s.out.y * 8.f + rng_.range(3.f, 9.f)}
+                              : vec2{s.out.x * rng_.range(0.5f, 2.5f), rng_.range(0.f, 2.f)};
+                s.vtilt = {rng_.range(-1.f, 1.f) * (blown ? 7.f : 3.5f), rng_.range(-1.f, 1.f) * (blown ? 7.f : 3.5f)};
+                s.vrot = rng_.range(-1.f, 1.f) * (blown ? 4.f : 1.8f);
+            }
+        }
+        s.light = approach(s.light, 0.f, 6.f, dt);
+        if (s.st == 1) {
+            s.vel.y -= 26.f * dt;
+            s.pos.x += s.vel.x * dt; s.pos.y += s.vel.y * dt;
+            s.tilt.x += s.vtilt.x * dt; s.tilt.y += s.vtilt.y * dt;
+            s.rot += s.vrot * dt;
+            s.push += (6.f - s.push) * std::min(1.f, 2.f * dt);
+            if (s.pos.y < -15.f) s.st = 2;
+            continue;
+        }
+        // on its spring (small steps: stable at any frame rate)
+        const int n = std::max(1, (int)std::ceil(dt / 0.006f));
+        const float h = dt / n;
+        for (int i = 0; i < n; i++) {
+            const vec2 to = s.hit >= 0.f && brkAge_ < 0.2f ? vec2{0.f, 0.f} : vec2{s.lean.x * (1.f - back), s.lean.y * (1.f - back)};
+            s.vtilt.x += ((to.x - s.tilt.x) * 170.f - s.vtilt.x * 11.f) * h;
+            s.vtilt.y += ((to.y - s.tilt.y) * 170.f - s.vtilt.y * 11.f) * h;
+            s.vpush += (-s.push * 150.f - s.vpush * 13.f) * h;
+            s.tilt.x += s.vtilt.x * h; s.tilt.y += s.vtilt.y * h;
+            s.push += s.vpush * h;
+        }
+    }
+}
+
+void RainyUniverse::drawShards() {
+    std::vector<float> v[2]; // in the pane, falling (drawn over it)
+    const float shut = 1.f - smoothstepf(0.f, 0.9f, brkOut_);
+    for (const Shard& s : shards_) {
+        if (s.st == 2) continue;
+        const float open = shut * smoothstepf(0.f, 1.5f, 4.f + brkAge_ * 230.f - s.far);
+        const float phi = std::hypot(s.tilt.x, s.tilt.y), cr = std::cos(s.rot), sr = std::sin(s.rot);
+        const vec2 ax = phi > 1e-4f ? vec2{s.tilt.x / phi, s.tilt.y / phi} : vec2{1.f, 0.f};
+        const float cp = std::cos(phi), sp = std::sin(phi);
+        const float apart = open * (0.006f + 0.012f * s.push) * s.far * (s.st == 0 ? 1.f : 0.f);
+        auto put = [&](vec2 p) {
+            const vec2 r{p.x * cr - p.y * sr, p.x * sr + p.y * cr};
+            const float along = r.x * ax.x + r.y * ax.y, z = along * sp + s.push;
+            const float k = 1.f / (1.f - std::min(0.6f, 0.035f * z * open));
+            const vec2 q{r.x + ax.x * along * (cp - 1.f), r.y + ax.y * along * (cp - 1.f)};
+            return vec2{s.pos.x + s.out.x * apart + q.x * k, s.pos.y + s.out.y * apart + q.y * k};
+        };
+        std::vector<float>& o = v[s.st];
+        const float a = s.st == 1 ? shut : 1.f;
+        auto vert = [&](vec2 p, float d) {
+            const vec2 w = put(p);
+            for (float f : {w.x, w.y, s.c.x + p.x, s.c.y + p.y, d, s.seed, s.st == 1 ? std::max(open, 0.01f) : open, s.light, ax.x * sp, ax.y * sp, s.c.x, s.c.y})
+                o.push_back(f);
+        };
+        if (a < 0.02f) continue;
+        for (size_t i = 0; i < s.p.size(); i++) {
+            const vec2 p = s.p[i], q = s.p[(i + 1) % s.p.size()];
+            const float len = std::max(1e-4f, std::hypot(q.x - p.x, q.y - p.y));
+            vert({0.f, 0.f}, std::fabs(p.x * q.y - q.x * p.y) / len);
+            vert(p, 0.f);
+            vert(q, 0.f);
+        }
+    }
+    glBindVertexArray(shardVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, shardVbo_);
+    glEnable(GL_BLEND);
+    for (int k = 0; k < 2; k++) {
+        if (v[k].empty()) continue;
+        // (the alpha kept: 1 where there is a pane, 0 under a falling shard, which carries no water)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, k == 0 ? GL_ONE : GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+        glBufferData(GL_ARRAY_BUFFER, v[k].size() * sizeof(float), v[k].data(), GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(v[k].size() / 12));
+    }
+    glDisable(GL_BLEND);
+}
+
+// =====================================================================================================
 // Frame
 // =====================================================================================================
 
@@ -1151,11 +1367,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
         waveT_ += dt;
         const float t = saturate(waveT_ / FADE_SECONDS);
         dev_ = std::max(dev_, 1.f - (1.f - t) * (1.f - t)); // (eased out: it starts on the downbeat, not after)
-        // a burst of rain over the whole pane along the fade
-        if (!f.paused)
-            for (int n = (int)(70.f * dt + rng_.uniform()); n > 0; n--)
-                spawnBead(rng_.range(-viewH_.x, viewH_.x), rng_.range(-10.f, viewC_.y + viewH_.y), 0.05f + 0.09f * rng_.uniform(), 0.f);
-        if (waveT_ > BURST_SECONDS) waveT_ = -1.f;
+        if (t >= 1.f) waveT_ = -1.f;
     } else dev_ = approach(dev_, dropMode_ ? 1.f : 0.f, dropMode_ ? 8.f : 2.5f, dt);
     // the swell rises in a tenth of a second (no longer a jump), then fades
     swell_ = swellAim_ > swell_ ? approach(swell_, swellAim_, 14.f, dt) : approach(swell_, 0.f, 0.45f, dt);
@@ -1181,7 +1393,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
             int n;
             if (level_ == 0) n = idx % 4 == 0 ? 1 : 0;
             else if (level_ == 1) n = 1 + (int)(idx % 2);
-            else n = dropMode_ ? 8 : 3;
+            else n = 3;
             if (slowOn_) n = std::min(n, 1);
             releaseRuns(n, true);
         }
@@ -1202,18 +1414,12 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     }
 
     // ---- The water.
+    stepBreak(music, wdt);
     stepWater(game, wdt);
     for (Melt& u : melt_) u.t += dt;
     melt_.erase(std::remove_if(melt_.begin(), melt_.end(),
                                [](const Melt& u) { return u.t > u.delay + (u.delay > 0.f ? 0.52f : 0.36f); }),
                 melt_.end());
-    for (Splash& s : splash_) {
-        s.t += dt;
-        s.vy += 16.f * dt;
-        s.y -= s.vy * dt;
-    }
-    splash_.erase(std::remove_if(splash_.begin(), splash_.end(), [](const Splash& s) { return s.t > s.life; }), splash_.end());
-
     if (!mist_.empty()) {
         // (half floats: 8 bits stepped the slow fog over the whole pane at once, a visible stutter)
         glBindTexture(GL_TEXTURE_2D, mistTexId_);
@@ -1284,13 +1490,17 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)bokeh_.size());
         glDisable(GL_BLEND);
     }
+    // the drop's broken panes, over the city
+    const bool broken = brkEnv_ > 0.004f;
+    if (broken) drawBreak(seedU, hudBoxes);
+    const GLuint cityTex = broken ? brokenT_.tex : cityT_.tex;
     // the city through the mist: blurred at a quarter
     glUseProgram(progBlur_);
     set1i(progBlur_, "uTex", 0);
     glActiveTexture(GL_TEXTURE0);
     for (int pass = 0; pass < 2; pass++) {
         blurA_.bind();
-        glBindTexture(GL_TEXTURE_2D, pass == 0 ? cityT_.tex : blurB_.tex);
+        glBindTexture(GL_TEXTURE_2D, pass == 0 ? cityTex : blurB_.tex);
         set2f(progBlur_, "uDir", 1.5f / blurA_.w, 0.f);
         ugl::drawFullscreen();
         blurB_.bind();
@@ -1325,7 +1535,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     set4f(progGlass_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
     set2f(progGlass_, "uRes", (float)width_, (float)height_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, cityT_.tex);
+    glBindTexture(GL_TEXTURE_2D, cityTex);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, blurB_.tex);
     glActiveTexture(GL_TEXTURE2);
@@ -1339,7 +1549,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progGlass_, "uMistTint", lin(V.mist) * 0.35f);
     set3f(progGlass_, "uFrame", lin(V.skyTop) * 0.5f + vec3(0.004f));
     set3f(progGlass_, "uFrameRim", lamp(0) * 0.08f);
-    set1f(progGlass_, "uMistA", 0.85f);
+    set1f(progGlass_, "uMistA", 0.85f * (1.f - 0.75f * brkEnv_)); // (the shards are clearer than the misted pane)
     set1f(progGlass_, "uFog", 0.75f * smoothstepf(0.15f, 0.9f, f.teardown));
     set1f(progGlass_, "uLens", 0.9f);
     set1f(progGlass_, "uSpec", 0.5f + 0.2f * wp);
@@ -1358,7 +1568,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
         set2f(progCell_, "uRes", (float)width_, (float)height_);
         set1f(progCell_, "uPxCell", 2.f * viewH_.y / height_);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, cityT_.tex);
+        glBindTexture(GL_TEXTURE_2D, cityTex);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, blurB_.tex);
         set1i(progCell_, "uCity", 0);

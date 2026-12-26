@@ -69,8 +69,6 @@ private:
     std::vector<Drop> drops_;
     struct Bead { float x, y, r, grow, dry, dryMax; }; // dry > 0: a trail bead drying away
     std::vector<Bead> beads_;
-    struct Splash { float x, y, r, vy, t, life; };     // water running over the tiles (a melted row)
-    std::vector<Splash> splash_;
     std::vector<float> mist_;
     int mw_ = 0, mh_ = 0;
     float rainAcc_ = 0.f, stuckAcc_ = 0.f;
@@ -108,6 +106,33 @@ private:
     std::vector<float> shapes_;
     void flushShapes();
     void disc(float cx, float cy, float r, const vec3& c, float a);
+
+    // ---- The drop: the side panes shatter from the board out.
+    void stepBreak(const MusicState& music, float wdt);
+    void drawBreak(float seedU, const float* hudBoxes);
+    float brkEnv_ = 0.f, brkAge_ = 0.f, brkOut_ = 1.f, brkDry_ = 0.f, brkBeat_ = 0.f; // presence, s since it, its end 0..1, the board dry, beats
+    double brkBeat0_ = 0.0;
+    // a shard: a polygon of a side pane around its center, its tilt on a spring, or falling
+    struct Shard {
+        std::vector<vec2> p;             // from its center
+        vec2 c, out;                     // its center, the way out from the board
+        float far = 0.f, seed = 0.f;     // its distance from the board
+        vec2 lean, tilt, vtilt;          // the tilt it settles at, now, its speed
+        float push = 0.f, vpush = 0.f;   // toward us
+        float hit = -1.f, hitK = 0.f;    // the shock on its way: seconds left, strength
+        float light = 0.f;
+        int st = 0;                      // 0 in the pane, 1 falling, 2 gone
+        vec2 pos, vel;
+        float rot = 0.f, vrot = 0.f;
+    };
+    std::vector<Shard> shards_;
+    int shardBeat_ = 0;
+    void breakPanes();
+    void stepShards(float dt);
+    void drawShards();
+    void breakUniforms(GLuint p, float seedU, const float* hudBoxes);
+    GLuint progBroken_ = 0, progShard_ = 0, shardVao_ = 0, shardVbo_ = 0;
+    ugl::Target brokenT_;
 
     // ---- GL.
     GLuint progSky_ = 0, progBokeh_ = 0, progBlur_ = 0, progWater_ = 0, progGlass_ = 0, progCell_ = 0, progFinal_ = 0,

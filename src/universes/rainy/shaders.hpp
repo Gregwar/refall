@@ -5,7 +5,7 @@
 // BLUR_FS blurs it (the city through the mist); WATER_* writes the water on the glass as a height field (one dome
 // per drop, max-blended); GLASS_FS composes the pane: the city refracted by the water, misted where the glass is
 // fogged, the window frame; CELL_FS the stained glass tiles (one slab of tinted glass per piece, leaded around),
-// the ghost, the tiles melting into water and the water running over them; FINAL_FS grades and encodes the frame.
+// the ghost, the tiles melting into water; BROKEN_FS and SHARD_* the drop's shattered side panes, over the city; FINAL_FS grades and encodes the frame.
 #include <string>
 
 namespace rainy_shaders {
@@ -156,7 +156,12 @@ void main() {
 
     // the glass: the city, veiled where the pane is misted
     float m = mix(texture(uMist, vUv).r, 1.0, uFog) * uMistA;
-    vec3 city = texture(uCity, vUv).rgb;
+    vec4 back = texture(uCity, vUv);
+    vec3 city = back.rgb;
+    // (no glass where a shard is gone: neither mist nor water)
+    float pane = clamp(back.a, 0.0, 1.0);
+    m *= pane;
+    wet *= pane;
     vec3 blur = texture(uBlur, vUv).rgb;
     vec3 c = mix(city, blur * 0.8 + uMistTint, m);
 
@@ -289,17 +294,6 @@ void main() {
     int kind = int(vC.x + 0.5);
     int m = int(vA.w + 0.5);
     float aa = uPxCell / max(vA.z * 2.0, 1e-3);
-    if (kind == 4) {
-        // water running over the tiles: a bead with a dark rim and a highlight (no color of its own)
-        vec2 p = vLocal * 2.0;
-        p.x /= 1.0 - 0.25 * max(p.y, 0.0);
-        float d = length(p);
-        if (d >= 1.0) discard;
-        float rimA = smoothstep(0.55, 1.0, d) * 0.45 * (1.0 - smoothstep(0.96, 1.0, d));
-        float spec = exp(-dot(p - vec2(-0.3, 0.38), p - vec2(-0.3, 0.38)) * 28.0) * 0.8;
-        frag = vec4(vec3(spec), rimA + spec * 0.3) * vB.w;
-        return;
-    }
     vec2 p = vLocal;
     float d = outline(p, m);
     if (kind == 1) {
@@ -333,6 +327,104 @@ void main() {
     c = mix(c, lc, lead);
     float a = alpha * edge;
     frag = vec4(c * a, a);
+}
+)";
+
+// ---------------------------------------------------------------- the drop: the side panes shattered
+inline const char* BREAK_COMMON = R"(
+out vec4 frag;
+uniform vec4 uView;
+uniform vec2 uRes;
+uniform sampler2D uCity;
+uniform float uAge;        // seconds since the drop's first beat
+uniform float uOut;        // its end: 0, rising to 1 in a second
+uniform float uDry;        // the board's water and lights gone, 0..1
+uniform float uT;          // the world's time (s)
+uniform vec3 uA[4], uB[4]; // the city's lights, the drop's
+uniform vec3 uTop, uLow;
+float px() { return 2.0 * uView.w / uRes.y; }
+float inWell(vec2 w) { return 1.0 - smoothstep(5.0, 5.2, abs(w.x)); }
+// what the world keeps of its light behind the pieces and behind the HUD
+// (a wide feather there: no dark box in an even sky)
+float calm(vec2 w, float well, float hud) {
+    float m = 0.0;
+    for (int i = 0; i < 4; i++) { float b = boxMask(w, uHud[i], 4.5); m = max(m, b * b); }
+    return mix(1.0, well, inWell(w)) * (1.0 - hud * m);
+}
+vec3 lampAt(float h) { int i = int(h * 7.99); return i < 4 ? uB[i] : uA[i - 4]; }
+vec3 haze(float y) { return mix(uB[0], uB[1], 0.4) * 0.10 * exp(-pow((y + 8.0) / 6.0, 2.0)); } // (the city's glow, SKY_FS)
+vec3 deep(vec3 c) { float m = max(c.r, max(c.g, c.b)); return pow(c / m, vec3(1.7)) * m; }
+
+)";
+// What is behind the side panes once broken: the city, clear and brighter where a shard is gone (no glass there, so
+// no water nor mist: alpha 0); the middle pane holds, its lights turned down, so that the pieces stand alone on it.
+inline const char* BROKEN_FS = R"(
+in vec2 vUv;
+void main() {
+    vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+    vec3 city = texture(uCity, vUv).rgb;
+    float front = smoothstep(0.0, 1.5, 4.0 + uAge * 230.0 - length(w - vec2(0.0, -1.0)));
+    float open = front * (1.0 - smoothstep(0.0, 0.9, uOut));
+    float well = inWell(w);
+    vec3 lights = max(city - uLow * 1.6 - haze(w.y), 0.0);     // (the lights without the haze around them)
+    vec3 night = max(mix(vec3(dot(lights, vec3(0.33))), lights, 1.4), 0.0);
+    vec3 c = mix(city, (night * 2.4 + deep(uA[1]) * 0.05 * exp(-(w.y + 10.0) / 7.0) + uTop * 0.4) * calm(w, 1.0, 0.7), open);
+    vec3 plain = mix(uLow, uTop, smoothstep(-13.0, 13.0, w.y));
+    c = mix(c, mix(city, plain * 0.85 + max(city - plain, 0.0) * 0.04, uDry), well);
+    frag = vec4(c, mix(1.0 - open, 1.0, well));
+}
+)";
+// the shards: polygons moved on the CPU (stepShards), each its own piece of the city, its faces catching the lamps
+inline const char* SHARD_VS = R"(#version 330 core
+layout(location = 0) in vec4 aA; // where it is drawn, where it was in the pane
+layout(location = 1) in vec4 aB; // the distance to its cut edge, its seed, broken 0..1, light
+layout(location = 2) in vec4 aC; // its normal's x, y, its center in the pane
+uniform mat4 uVP;
+out vec2 vW;
+out vec2 vQ;
+out float vD;
+flat out vec4 vB;
+flat out vec4 vC;
+void main() {
+    vW = aA.xy; vQ = aA.zw; vD = aB.x; vB = aB; vC = aC;
+    gl_Position = uVP * vec4(aA.xy, 0.0, 1.0);
+}
+)";
+inline const char* SHARD_FS = R"(
+in vec2 vW;
+in vec2 vQ;
+in float vD;
+flat in vec4 vB;
+flat in vec4 vC;
+void main() {
+    if (abs(vW.x) < 5.2) discard; // (never over the board)
+    float open = vB.z, seed = vB.y, light = vB.w;
+    float h1 = hash(vec2(seed, 3.0)), h2 = hash(vec2(seed, 11.0)), h3 = hash(vec2(seed, 23.0));
+    vec2 n = vC.xy, q = vQ - vC.zw;
+    // tilted, it shows another part of the city, larger
+    vec2 sw = vQ + open * (n * 9.0 + (vec2(h1, h2) * 2.0 - 1.0) * 4.0 - q * 0.5);
+    sw.y = mix(sw.y, -5.0 + 0.6 * (sw.y + 5.0), open);
+    vec2 suv = (sw - uView.xy) / uView.zw * 0.5 + 0.5;
+    suv = abs(suv); suv = 1.0 - abs(1.0 - suv);
+    vec3 seen = texture(uCity, suv).rgb;
+    // (its lights kept, the brown haze around them out)
+    vec3 clear = max(seen - uLow - 0.6 * haze(sw.y), 0.0);
+    clear = max(mix(vec3(dot(clear, vec3(0.33))), clear, 1.35), 0.0) * 2.0;
+    vec3 c = mix(seen, clear, open);
+    // the lamps sweeping across its face as it turns
+    vec3 lamp = deep(lampAt(h3)), other = deep(lampAt(fract(h3 * 7.3)));
+    float reach = 0.6 + 0.10 * length(vC.zw);
+    vec2 dir = normalize(vec2(h1 - 0.5, h2 - 0.5) + 0.01);
+    float face = dot(q, dir) / reach;
+    float sweep = dot(n, dir) * 5.0 + 0.35 * sin(uT * 0.8 + h1 * 6.283);
+    c += open * mix(lamp, other, smoothstep(-0.8, 0.8, face)) * (0.05 + 0.60 * exp(-pow((face - sweep) / 0.75, 2.0))) * (0.55 + 0.9 * light) * mix(0.25, 1.0, step(0.25, h2));
+    c += open * vec3(0.88, 0.94, 1.0) * (0.10 + 0.55 * light) * exp(-pow((face - sweep * 1.3 + 0.35) / 0.13, 2.0));
+    // the cut edge: a thin band where the light splits, a bright line on it
+    float e = vD - open * 0.012, bev = 0.035 + 0.0035 * length(vC.zw);
+    c += open * (uB[0] * exp(-pow((e - bev * 0.5) / (bev * 0.45), 2.0)) + uB[1] * exp(-pow((e - bev * 1.5) / (bev * 0.5), 2.0))) * (0.05 + 0.6 * light);
+    c += open * vec3(0.85, 0.95, 1.0) * (0.10 + 0.55 * h1 * h1 + 0.9 * light) * exp(-max(e, 0.0) / (0.5 * px() + 0.010));
+    c *= mix(1.0, calm(vW, 1.0, 0.84), open);
+    frag = vec4(c, mix(1.0, smoothstep(0.0, 2.0 * px(), e), open));
 }
 )";
 
@@ -375,6 +467,8 @@ in vec4 vCol;
 out vec4 frag;
 void main() { frag = vec4(vCol.rgb * vCol.a, vCol.a); }
 )";
+
+inline std::string breakShader(const char* body) { return std::string("#version 330 core\n") + COMMON + BREAK_COMMON + body; }
 
 // A fragment shader with the common functions inserted after its version line.
 inline std::string withCommon(const char* fs) {
