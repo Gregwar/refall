@@ -98,6 +98,7 @@ private:
     float energy_ = 0.5f;
     bool dropMode_ = false;
     float dropAmt_ = 0.f, colAmt_ = 0.f, flare_ = 0.f, quadFlash_ = 0.f;
+    float riseT_ = 1.f, riseK_ = 0.f; // the drop's flare coming up: its way 0..1, its strength
     float lo_ = 0.f, hi_ = 1.f; // the camera's range (temperature image units)
     double lastBeat_ = -1.0;
     int beatCount_ = 0, bubbleSide_ = 1;

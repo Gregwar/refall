@@ -528,15 +528,14 @@ void HeatUniverse::setLevel(int level, float energy, float seconds, float impact
     (void)impact;
 }
 
+constexpr float DROP_RISE = 0.8f; // (s)
+
 // The drop: the stack flares, the camera switches its colormap, a sheet of hot air leaves the stack.
 void HeatUniverse::drop(float strength) {
     dropMode_ = true;
-    flare_ = std::max(flare_, 0.6f + 0.4f * strength);
-    for (int y = 0; y < Game::H; y++)
-        for (int x = 0; x < Game::W; x++)
-            if (ids_[y][x]) heat_[y][x] = std::min(1.3f, heat_[y][x] + (0.1f + 0.08f * strength) * (0.6f + 0.4f * rng_.uniform()));
-    // the far shapes swell
-    for (auto& b : blobs_) b.temp = std::max(b.temp, 0.16f);
+    // (the stack's heat, the flare and the far shapes rise over DROP_RISE, see render: all at once, the picture jumped)
+    riseT_ = 0.f;
+    riseK_ = strength;
     // a sheet of hot air over the stack's top
     int top = Game::H;
     for (int y = Game::HIDDEN; y < Game::H && top == Game::H; y++)
@@ -963,6 +962,18 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
     // the drop's colormap comes in on the downbeat, quickly (no muddy in-between), and leaves slowly
     colAmt_ = approach(colAmt_, dropMode_ ? wp : 0.f, dropMode_ ? 7.f : 0.5f, dt);
     flare_ = approach(flare_, 0.f, 0.35f, dt);
+    if (riseT_ < 1.f) {
+        // the drop's flare coming up, eased
+        const float k0 = smoothstepf(0.f, 1.f, riseT_);
+        riseT_ = std::min(1.f, riseT_ + dt / DROP_RISE);
+        const float k = smoothstepf(0.f, 1.f, riseT_);
+        flare_ = std::max(flare_, (0.3f + 0.2f * riseK_) * k);
+        const float add = (0.05f + 0.04f * riseK_) * (k - k0);
+        for (int y = 0; y < Game::H; y++)
+            for (int x = 0; x < Game::W; x++)
+                if (ids_[y][x]) heat_[y][x] = std::min(std::max(1.3f, heat_[y][x]), heat_[y][x] + add);
+        for (auto& b : blobs_) b.temp += std::max(0.f, 0.16f - b.temp) * std::min(1.f, 6.f * dt);
+    }
     quadFlash_ = approach(quadFlash_, 0.f, 0.6f, dt);
     const float warm = saturate(0.45f * wm + 0.55f * wp) + 0.2f * dropAmt_ * wp;
     hi_ = approach(hi_, lerpf(1.12f, 0.93f, saturate(warm)) - 0.03f * dropAmt_ * wp, 1.f, dt);
