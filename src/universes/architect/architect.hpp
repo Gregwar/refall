@@ -6,6 +6,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/architect/ground.hpp"
 #include "universes/architect/site.hpp"
 
 class ArchitectUniverse : public Universe {
@@ -97,10 +98,10 @@ private:
     vec3 hiddenYard(int i) const;
     vec3 approachOf(int e) const;                  // the shift that clears the descent of what stands above
 
-    // ---- Life on the site: sparks on the beat, the mixer's drum, the floodlights.
+    // ---- Life on the site: sparks on the beat, the mixer's drum.
     struct Spark { vec3 p, v; float t, life, size; };
     std::vector<Spark> sparks_;
-    float drum_ = 0.f, flood_ = 0.f;
+    float drum_ = 0.f;
     std::vector<float> glows_;                    // x y z size, r g b soft
     void glow(const vec3& p, float size, const vec3& col, float soft = 0.3f);
     struct PLight { vec3 p; float r; vec3 col; };
@@ -131,7 +132,7 @@ private:
     // ---- GL.
     GLuint progBg_ = 0, progInst_ = 0, progShadow_ = 0, progPre_ = 0, progDepth_ = 0, progPreGround_ = 0, progSsao_ = 0, progBlur_ = 0,
            progGlow_ = 0, progBlock_ = 0, progFlat_ = 0, progFinal_ = 0, progShape_ = 0, progPane_ = 0, progFrost_ = 0,
-           progDof_ = 0, progDofComp_ = 0, progRays_ = 0;
+           progDof_ = 0, progDofComp_ = 0;
     GLuint paneVao_ = 0, paneVbo_ = 0;
     ugl::Target halfT_, frostA_, frostB_; // the panes' frosted glass: the world halved, quartered, blurred
     ugl::Target dofRes_, dofA_, dofB_;    // the depth of field: the world resolved, blurred at half resolution
@@ -169,9 +170,9 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
     bool dropMode_ = false;
-    float dropRelease_ = 0.f, swell_ = 0.f, kickIn_ = 0.f;
-    float dropSky_ = 0.f; // the drop's sky: the day's light turned to another hue (0 .. 1)
-    int dropHue_ = -1;     // which (one after the other, from drop to drop)
+    float swell_ = 0.f, kickIn_ = 0.f;
+    arch_ground::Land land_; // the drop (ground.hpp)
+    void liftLand(float dt);
     double lastHalf_ = -1.0;
     float beatClock_ = 0.f;
     float time_ = 0.f, worldTime_ = 0.f;

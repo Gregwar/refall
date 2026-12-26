@@ -16,8 +16,8 @@
 // moving, slowly.
 //
 // The song: calm is a still site; mid and peak bring the cement mixer's drum turning, soft welding sparks on the
-// beat grid (every two beats), and at a peak the cranes' beacons blink; the drop switches the site's floodlights on
-// (a warm swell, settling over the bars). A quad lights every crane lamp and sends a shower of sparks. Slow
+// beat grid (every two beats), and at a peak the cranes' beacons blink; in the drop the land breaks into
+// columns of turf and rock that heave on every beat, a new figure on each bar (ground.hpp). A quad lights every crane lamp and sends a shower of sparks. Slow
 // motion is a hushed, misty blue hour. Game over: the pieces grey out from the top; the next game starts from the
 // field again (the villa sinks back). Around a song the camera comes down onto the site from high and far, swinging
 // round to it, and rises and draws back after it.
@@ -216,7 +216,12 @@ bool ArchitectUniverse::init(int width, int height) {
     using shaders::with;
     const std::string common = std::string(shaders::COMMON) + shaders::SHADOW_GLSL + shaders::LIGHTS_GLSL;
     progBg_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::WORLD_BG_FS, common.c_str(), shaders::PIT_GLSL).c_str(), "architect world");
-    progInst_ = ugl::program(shaders::INST_VS, with(shaders::INST_FS, common.c_str(), shaders::INST_COMMON).c_str(), "architect solids");
+    {
+        // (the land's own colors, for the drop's columns of it)
+        std::string fs = with(shaders::INST_FS, common.c_str(), shaders::INST_COMMON);
+        fs.insert(fs.find("in vec3 vWorld"), arch_ground::EARTH_GLSL);
+        progInst_ = ugl::program(shaders::INST_VS, fs.c_str(), "architect solids");
+    }
     progShadow_ = ugl::program(shaders::INST_VS, with(shaders::SHADOW_FS, shaders::INST_COMMON).c_str(), "architect shadow");
     progPre_ = ugl::program(shaders::INST_VS, with(shaders::PRE_FS, shaders::INST_COMMON).c_str(), "architect prepass");
     progDepth_ = ugl::program(shaders::INST_VS, with(shaders::DEPTH_FS, shaders::INST_COMMON).c_str(), "architect depth");
@@ -230,7 +235,6 @@ bool ArchitectUniverse::init(int width, int height) {
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "architect shape");
     progPane_ = ugl::program(shaders::PANE_VS, shaders::PANE_FS, "architect panes");
     progFrost_ = ugl::program(ugl::FULLSCREEN_VS, shaders::FROST_FS, "architect frost");
-    progRays_ = ugl::program(ugl::FULLSCREEN_VS, shaders::RAYS_FS, "architect rays");
     progDof_ = ugl::program(ugl::FULLSCREEN_VS, shaders::DOF_FS, "architect dof");
     progDofComp_ = ugl::program(ugl::FULLSCREEN_VS, shaders::DOF_COMP_FS, "architect dof comp");
 
@@ -476,7 +480,7 @@ ArchitectUniverse::~ArchitectUniverse() {
     for (GLuint t : {prePos_, preNrm_, shadowTex_})
         if (t) glDeleteTextures(1, &t);
     for (GLuint p : {progBg_, progInst_, progShadow_, progPre_, progDepth_, progPreGround_, progSsao_, progBlur_, progGlow_, progBlock_,
-                     progFlat_, progFinal_, progShape_, progPane_, progFrost_, progDof_, progDofComp_, progRays_})
+                     progFlat_, progFinal_, progShape_, progPane_, progFrost_, progDof_, progDofComp_})
         glDeleteProgram(p);
     for (int m = 0; m < as::MESH_COUNT; m++) {
         glDeleteVertexArrays(1, &meshVao_[m]);
@@ -552,11 +556,9 @@ void ArchitectUniverse::setLevel(int level, float energy, float seconds, float i
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 3.f, 6.f);
 }
 
-// The drop: the site's floodlights come on, a warm swell.
+// The drop: the land heaves up in columns (ground.hpp), a warm swell.
 void ArchitectUniverse::drop(float strength) {
-    if (!dropMode_ && dropSky_ < 0.3f) dropHue_ = (dropHue_ + 1) % 4; // (the first drop violet)
     dropMode_ = true;
-    dropRelease_ = 1.f;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
 }
 
@@ -657,13 +659,17 @@ void ArchitectUniverse::pushRaw(int mesh, const vec3& c, const vec3& s, const Q&
 }
 
 void ArchitectUniverse::drawElements() {
-    for (const Part& p : scenery_) push(p);
+    const bool lifted = land_.live(); // (the drop: the trees ride on the land)
+    for (Part p : scenery_) {
+        if (lifted && p.fx < 1e8f) p.c.y += land_.lift(p.fx, p.fz);
+        push(p);
+    }
     const float tk = tilesK();
     for (size_t i = 0; i < prog_.size(); i++) {
         const as::Element& e = prog_[i];
         const ElState& st = els_[i];
         auto lit = [&](const Part& p) {
-            if (p.light == as::GARDEN_LAMP) return lampK() * 3.f + flood_ * 0.f;
+            if (p.light == as::GARDEN_LAMP) return lampK() * 3.f;
             if (p.light >= 0) return lightK(p.light);
             return 0.f;
         };
@@ -707,6 +713,8 @@ void ArchitectUniverse::drawElements() {
         }
         const float k = elementK(e);
         if (k <= 0.001f) continue;
+        const float up = lifted && e.kind == as::TREE ? land_.lift((e.lo.x + e.hi.x) * 0.5f, (e.lo.z + e.hi.z) * 0.5f) : 0.f;
+        const bool stakes = lifted && i == 0; // (the surveyor's stakes ride each on its own ground)
         for (const Part& p0 : e.parts) {
             Part p = p0;
             switch (e.kind) {
@@ -742,9 +750,11 @@ void ArchitectUniverse::drawElements() {
             }
             default: break;
             }
+            p.c.y += stakes ? land_.lift(p0.c.x, p0.c.z) : up;
             push(p, lit(p0), p0.tiles ? tk : 0.f);
         }
     }
+    for (const Part& p : land_.out) push(p);
 }
 
 // =====================================================================================================
@@ -1109,8 +1119,8 @@ void ArchitectUniverse::drawCranes() {
             pushRaw(as::BOX, head, vec3(2.0f, 0.35f, 0.2f), aim, as::STEEL, dark);
             for (int k = 0; k < 4; k++) {
                 const vec3 lp = head + qRot(aim, vec3(-0.75f + 0.5f * k, 0.38f, 0.12f));
-                pushRaw(as::BOX, lp, vec3(0.42f, 0.42f, 0.12f), aim, as::LAMP, vec3(1.f, 0.92f, 0.78f), 0.f, 4.f * flood_);
-                if (flood_ > 0.02f) glow(lp + qRot(aim, vec3(0, 0, 0.3f)), 1.6f, vec3(1.f, 0.9f, 0.75f) * (1.5f * flood_), 0.2f);
+                pushRaw(as::BOX, lp, vec3(0.42f, 0.42f, 0.12f), aim, as::LAMP, vec3(1.f, 0.92f, 0.78f), 0.f, 4.f * land_.k);
+                if (land_.k > 0.02f) glow(lp + qRot(aim, vec3(0, 0, 0.3f)), 1.6f, vec3(1.f, 0.9f, 0.75f) * (1.5f * land_.k), 0.2f);
             }
         }
     }
@@ -1378,8 +1388,11 @@ void ArchitectUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
 void ArchitectUniverse::drawPanes() {
     const VariantDef& V = VARIANTS[variant_];
     const float hw = layout::PANE_HW + 0.3f, top = 10.12f;
+    // (the drop: HOLD's comes down behind the numbers too, the world behind them changing too much to read them on)
+    // (lower on a small screen, where the letters are larger against the well)
+    const float holdY = lerpf(layout::HOLD_CENTER.y - 2.1f, -6.3f - 4.2f * std::pow(saturate((1080.f - height_) / 540.f), 3.f), land_.k);
     const float R[3][5] = {{-5.12f, -10.12f, 5.12f, top, 1.f},
-                           {-layout::COL_X - hw, layout::HOLD_CENTER.y - 2.1f, -layout::COL_X + hw, top, 0.f}, // (HOLD alone)
+                           {-layout::COL_X - hw, holdY, -layout::COL_X + hw, top, 0.f}, // (HOLD alone)
                            {layout::COL_X - hw, layout::RIGHT_COLUMN[1] - 0.5f, layout::COL_X + hw, top, 0.f}};
     std::vector<float> v;
     for (const auto& r : R) {
@@ -1483,6 +1496,28 @@ void ArchitectUniverse::drawInstances(GLuint prog, bool shadowPass) {
     (void)shadowPass;
 }
 
+// The drop's columns of land, but under what is built, the cranes and what they pick up (they keep their ground).
+void ArchitectUniverse::liftLand(float dt) {
+    if (!land_.live()) return;
+    land_.holdNone();
+    for (size_t i = 1; i < prog_.size(); i++) { // (all but the stakes and the trees, which ride)
+        const as::Element& e = prog_[i];
+        if (e.kind == as::TREE) continue;
+        if (!(e.kind == as::CRANE ? els_[i].state == 3 : elementK(e) > 0.01f)) continue;
+        for (const Part& p : e.parts)
+            if (p.c.y - p.s.y * 0.5f < 0.7f) land_.hold(p.c.x - p.s.x * 0.5f, p.c.z - p.s.z * 0.5f, p.c.x + p.s.x * 0.5f, p.c.z + p.s.z * 0.5f);
+    }
+    if (p_ > as::L_POOL - 1.5f) land_.hold(as::POOL[0] - 1.6f, as::POOL[1] - 1.6f, as::POOL[2] + 1.6f, as::POOL[3] + 1.6f);
+    if (p_ > as::L_WALLS) land_.hold(-24.f, -8.f, 19.f, 6.f);
+    for (int i = 0; i < 2; i++) {
+        const Crane& c = cranes_[i];
+        if (c.erect * (1.f - c.depart) > 0.001f) land_.hold(as::CRANE_X[i] - 2.2f, as::CRANE_Z[i] - 2.2f, as::CRANE_X[i] + 2.2f, as::CRANE_Z[i] + 2.2f);
+        if (c.job >= 0 && c.phase < 5) land_.hold(c.yard.x - 4.f, c.yard.z - 4.f, c.yard.x + 4.f, c.yard.z + 4.f);
+    }
+    if (cranes_[0].erect > 0.01f) land_.hold(-35.f, 3.f, -33.f, 5.f), land_.hold(29.f, 1.f, 31.f, 3.f); // (the light towers)
+    land_.ground((uint32_t)(seed_ % 100000u), dt, eye_);
+}
+
 void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
@@ -1509,13 +1544,8 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     swell_ = approach(swell_, 0.f, 0.3f, dt);
-    if (!dropMode_) dropRelease_ = std::max(0.f, dropRelease_ - dt / 8.f);
     kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
-    // the floodlights: on with the drop, held through the peak, off slowly after it
-    const float floodT = overT_ >= 0.f ? 0.f : std::max(dropRelease_, dropMode_ ? 1.f : 0.f);
-    flood_ = floodT > flood_ ? std::min(floodT, flood_ + dt / 1.4f) : approach(flood_, floodT, 0.5f, dt);
-    // the drop's sky: in at once with it (under a second), back slowly after
-    dropSky_ = floodT > dropSky_ ? std::min(floodT, dropSky_ + dt / 0.8f) : approach(dropSky_, floodT, 0.4f, dt);
+    land_.update(f.paused ? 0.f : dt, music, dropMode_ && overT_ < 0.f);
     // the beat grid (every two beats): sparks at the work, the beacons at a peak
     bool tick = false;
     if (!f.paused) {
@@ -1604,33 +1634,15 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     dust_.erase(std::remove_if(dust_.begin(), dust_.end(), [](const Dust& d) { return d.t > d.life; }), dust_.end());
 
     // ---- The hour.
-    // (the drop brings the afternoon back for its while: late in the song, at dusk, its colored sky and its sunbeams
-    // would have no sun to work with)
-    const float tod = lerpf(saturate(p_ / as::L_DONE), std::min(saturate(p_ / as::L_DONE), 0.7f), smoothstepf(0.f, 1.f, dropSky_));
+    // (the drop brings the golden hour back for its while: at dusk its columns would be nearly black)
+    float tod = saturate(p_ / as::L_DONE);
+    tod = lerpf(tod, std::min(tod, 0.78f), smoothstepf(0.f, 1.f, land_.k));
     Sky sky = skyAt(tod);
     night_ = smoothstepf(0.9f, 1.f, tod);
     // slow motion: a hushed, misty blue hour
     sky.sunCol = lerp(sky.sunCol, sky.sunCol * vec3(0.55f, 0.62f, 0.85f) * 0.7f, slow_);
     sky.hor = lerp(sky.hor, mixDisplay(sky.hor, lin(0x8a9ab8), 0.6f), slow_);
     sky.top = lerp(sky.top, mixDisplay(sky.top, lin(0x4a5a88), 0.5f), slow_);
-    // the drop: the day's light turned to another hue, as an unusual evening would (a violet sky, a jade one, a
-    // rose one, one after the other from drop to drop), the sun tinted to match, its height kept
-    if (dropSky_ > 0.001f) {
-        struct DropSky { unsigned top, hor, low, sun; };
-        static const DropSky DS[] = {
-            {0x2a1670, 0xc47ed6, 0x9070b0, 0xff98d0}, // violet
-            {0x0c4458, 0x74d8b8, 0x6aa898, 0x9cffcc}, // jade
-            {0x4a1e6a, 0xff9482, 0xc07c84, 0xff8a70}, // rose
-            {0x16257e, 0x78a8f0, 0x8090d0, 0xa8beff}, // cobalt
-        };
-        const DropSky& d = DS[std::max(0, dropHue_) % 4];
-        const float k = smoothstepf(0.f, 1.f, dropSky_) * 0.9f;
-        const float sunK = ugl::luma(sky.sunCol);
-        sky.top = mixDisplay(sky.top, lin(d.top), k);
-        sky.hor = mixDisplay(sky.hor, lin(d.hor), k);
-        sky.low = mixDisplay(sky.low, lin(d.low), k);
-        sky.sunCol = lerp(sky.sunCol, lin(d.sun) * (sunK / std::max(0.05f, ugl::luma(lin(d.sun)))) * 0.95f, k * 0.75f);
-    }
     const VariantDef& V = VARIANTS[variant_];
     const vec3 skyAmb = mixDisplay(sky.top, sky.hor, 0.45f);
     const vec3 ambSky = mixDisplay(skyAmb, vec3(ugl::luma(skyAmb)) * vec3(1.05f, 1.f, 0.92f), 0.45f) * (0.42f + 0.1f * swell_);
@@ -1652,6 +1664,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     // ---- Geometry.
     for (auto& v : inst_) v.clear();
     glows_.clear();
+    liftLand(f.paused ? 0.f : dt);
     drawElements();
     drawCranes();
     for (const Spark& s : sparks_) {
@@ -1687,10 +1700,6 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
             const vec3 wg = lin(V.waterGlow);
             for (int k = 0; k < 3; k++)
                 lights_.push_back({vec3(lerpf(as::POOL[0], as::POOL[2], (k + 0.5f) / 3.f), 0.2f, (as::POOL[1] + as::POOL[3]) * 0.5f), 7.f, wg * (0.7f * pl)});
-        }
-        if (flood_ > 0.01f) {
-            lights_.push_back({vec3(-26.f, 9.f, 2.f), 40.f, vec3(1.f, 0.9f, 0.75f) * (1.6f * flood_)});
-            lights_.push_back({vec3(22.f, 9.f, 0.f), 40.f, vec3(1.f, 0.9f, 0.75f) * (1.6f * flood_)});
         }
     }
 
@@ -1734,14 +1743,10 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_POLYGON_OFFSET_FILL);
 
     const float seedU = (float)(seed_ % 1000) * 0.137f;
-    // the drop's sunbeams: with its sky, off during the setup and teardown
-    const float rays = smoothstepf(0.f, 1.f, dropSky_) * (1.f - smoothstepf(0.f, 0.6f, camRise_)) * (night_ < 0.5f ? 1.f - night_ * 2.f : 0.f);
     auto common = [&](GLuint p) {
         set1f(p, "uSeed", seedU);
         set1f(p, "uTime", worldTime_);
         set3f(p, "uSunDir", sky.sunDir);
-        set1f(p, "uRays", rays);
-        set1f(p, "uRayT", worldTime_);
         set3f(p, "uSunCol", sky.sunCol * (1.f + 0.08f * swell_));
         set3f(p, "uSkyTop", sky.top);
         set3f(p, "uSkyHor", sky.hor);
@@ -1772,6 +1777,14 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
             glUniform4fv(ugl::U(p, "uLightPos"), n, pos);
             glUniform3fv(ugl::U(p, "uLightCol"), n, col);
         }
+        set3f(p, "uGrassA", lin(V.grassA));
+        set3f(p, "uGrassB", lin(V.grassB));
+        set3f(p, "uDry", lin(V.dry));
+        set3f(p, "uSoil", lin(V.soil));
+        set3f(p, "uLawn", lin(V.lawn));
+        ugl::set4f(p, "uSite", as::SITE[0], as::SITE[1], as::SITE[2], as::SITE[3]);
+        set1f(p, "uLevel", smoother((p_ - as::L_LEVEL) / 1.8f));
+        set1f(p, "uLawnK", smoother((p_ - as::L_GARDEN) / 4.f));
         glActiveTexture(GL_TEXTURE3);
         glBindTexture(GL_TEXTURE_2D, aoT_[0].tex);
         set1i(p, "uAO", 3);
@@ -1915,28 +1928,6 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)(glows_.size() / 8));
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
-    }
-
-    // ---- The drop's sunbeams in the air.
-    if (rays > 0.001f) {
-        vec4 c = vp_ * vec4(eye_.x + sky.sunDir.x * 1000.f, eye_.y + sky.sunDir.y * 1000.f, eye_.z + sky.sunDir.z * 1000.f, 1.f);
-        if (c.w < 0.f) c = vp_ * vec4(eye_.x - sky.sunDir.x * 1000.f, eye_.y - sky.sunDir.y * 1000.f, eye_.z - sky.sunDir.z * 1000.f, 1.f);
-        const float iw = 1.f / std::max(std::fabs(c.w), 1e-4f);
-        glDisable(GL_DEPTH_TEST);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        glUseProgram(progRays_);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, prePos_);
-        set1i(progRays_, "uPos", 0);
-        ugl::set2f(progRays_, "uSunUv", c.x * iw * 0.5f + 0.5f, c.y * iw * 0.5f + 0.5f);
-        ugl::set2f(progRays_, "uAspect", (float)wW_ / wH_, 1.f);
-        set3f(progRays_, "uCol", sky.sunCol * 0.32f);
-        set1f(progRays_, "uK", rays);
-        set1f(progRays_, "uRayT", worldTime_);
-        ugl::drawFullscreen();
-        glDisable(GL_BLEND);
-        glEnable(GL_DEPTH_TEST);
     }
 
     // ---- The depth of field: the trees soft, the cranes a little (the prepass's mask), the rest sharp.

@@ -67,16 +67,6 @@ inline const char* SHADOW_GLSL = R"(
 uniform mat4 uLightVP;
 uniform sampler2DShadow uShadow;
 uniform float uSoft;
-uniform float uRays, uRayT; // the drop's sunbeams: their strength (0: none), their clock
-// The drop's sunbeams: broad shafts of sun through a broken sky crawling over the site (a drifting pattern seen
-// along the sun's rays, so a tall thing and its shadow are lit alike), the light between them dimmed.
-float sunbeams(vec3 p) {
-    if (uRays < 0.001) return 1.0;
-    vec2 q = p.xz - uSunDir.xz / max(uSunDir.y, 0.15) * p.y;
-    float f = fbm2(q * 0.022 + vec2(uRayT * 0.07, uRayT * 0.03));
-    float lit = smoothstep(0.44, 0.58, f);
-    return mix(1.0, mix(0.3, 1.55, lit), uRays);
-}
 float shadowMapAt(vec3 p, int taps) {
     vec4 l = uLightVP * vec4(p, 1.0);
     vec3 s = l.xyz / l.w * 0.5 + 0.5;
@@ -93,7 +83,7 @@ float shadowMapAt(vec3 p, int taps) {
     return sum / float(taps);
 }
 float shadowAt(vec3 p, int taps) {
-    return shadowMapAt(p, taps) * sunbeams(p);
+    return shadowMapAt(p, taps);
 }
 )";
 
@@ -579,7 +569,11 @@ void main() {
     vec3 emit = vec3(0.0);
     int m = int(vMat + 0.5);
     float s1 = fract(vSeed * 7.13);
-    if (m == 0) {
+    if (m == 20) { // the drop's columns of land (ground.hpp)
+        alb = earthCol(vWorld, vObj, vSize, face);
+        rough = 1.0;
+        spec = 0.0;
+    } else if (m == 0) {
         // render: smooth plaster, a faint trowel cloud
         alb *= 0.96 + 0.06 * n3(vWorld * 1.3 + s1 * 9.0) + 0.02 * n3(vWorld * 7.0);
         rough = 0.75;
@@ -921,33 +915,6 @@ void main() {
     if (vQ.z > 0.0) a *= smoothstep(1.0, 1.0 - vQ.z, q.x);
     if (vQ.w > 0.0) a *= smoothstep(1.0, 1.0 - vQ.w, q.y);
     frag = vec4(vCol.rgb, vCol.a * a);
-}
-)";
-
-// ---------------------------------------------------------------- the drop's sunbeams in the air
-// Shafts of sun fanning from the sun (or, with the sun behind the camera, converging to the point opposite it), lit
-// air in the gaps of a broken sky, swinging slowly round as the sky drifts; deeper where more air is seen (the sky,
-// the distance), faint over what stands near.
-inline const char* RAYS_FS = R"(#version 330 core
-in vec2 vUv;
-out vec4 frag;
-uniform sampler2D uPos;
-uniform vec2 uSunUv, uAspect;
-uniform vec3 uCol;
-uniform float uK, uRayT;
-float h(float x) { return fract(sin(x * 127.1) * 43758.5453); }
-float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(i), h(i + 1.0), f); }
-void main() {
-    vec4 P = texture(uPos, vUv);
-    float dist = P.w > 0.5 ? length(P.xyz) : 400.0;
-    float air = 1.0 - exp(-dist / 110.0);
-    vec2 d = (vUv - uSunUv) * uAspect;
-    float a = atan(d.y, d.x) * 7.0;
-    float t = uRayT * 0.11;
-    float b = n1(a + t) * 0.6 + n1(a * 2.3 - t * 1.3 + 5.0) * 0.4;
-    float shaft = smoothstep(0.5, 0.78, b);
-    float fall = 1.0 / (1.0 + length(d) * 1.2);
-    frag = vec4(uCol * shaft * fall * air * uK, 0.0);
 }
 )";
 
