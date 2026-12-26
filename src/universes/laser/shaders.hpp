@@ -333,6 +333,11 @@ void main() {
     vec2 p = vLocal / s;
     int m = int(v2.y + 0.5);
     float bridgeK = smoothstep(0.2, 0.85, uBridge);
+    // The quads run past their cell: on a side shared with the piece's next cell, each keeps to its own half (both
+    // drawn there, the ghost's line showed brighter dashes). The seam a hair off the cell's edge, never on a pixel's center.
+    vec2 cell = p - 0.003;
+    if (((m & 1) != 0 && cell.x < -0.5) || ((m & 2) != 0 && cell.x >= 0.5) ||
+        ((m & 4) != 0 && cell.y >= 0.5) || ((m & 8) != 0 && cell.y < -0.5)) discard;
     if (kind == 0) {
         // a block: v3.x its light (1 on, 0 off at game over)
         float sd = pieceSd(p, m);
