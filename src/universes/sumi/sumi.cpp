@@ -109,6 +109,11 @@ constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 const vec3 SKY[VARIANT_COUNT] = {
     {0.784f, 0.251f, 0.165f}, {0.22f, 0.40f, 0.62f}, {0.33f, 0.58f, 0.48f}, {0.50f, 0.27f, 0.55f},
     {0.68f, 0.30f, 0.14f}, {0.90f, 0.44f, 0.16f}, {0.80f, 0.26f, 0.17f}, {0.82f, 0.64f, 0.26f}};
+// The ink that floods the sheet in a drop, light enough for the black ink (and the HUD) to read on it. The two
+// lacquers' are given as printed: shown reversed, they come out a deep vermilion and an old gold.
+const vec3 FLOOD[VARIANT_COUNT] = {
+    {0.86f, 0.25f, 0.16f}, {0.90f, 0.61f, 0.18f}, {0.40f, 0.70f, 0.58f}, {0.92f, 0.70f, 0.26f},
+    {0.85f, 0.41f, 0.19f}, {0.93f, 0.47f, 0.15f}, {1.00f, 0.56f, 0.52f}, {0.73f, 0.565f, 0.235f}};
 
 vec3 cellPos(float x, float y) { return layout::cellPos(x, y); }
 
@@ -270,6 +275,7 @@ void SumiUniverse::setSong(const SongLook& look, float seconds) {
 
 void SumiUniverse::setLevel(int level, float, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
+    if (level < 2) flooded_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
         level_ = level;
         hasLevel_ = true;
@@ -303,7 +309,8 @@ void SumiUniverse::setLevel(int level, float, float seconds, float impact) {
 
 // The drop's first downbeat: the enso is brushed in one breath, a plum branch is painted in from the edge of
 // the paper, its blossoms open and a flurry of petals blows across, the sky takes its colored wash (one swell
-// that settles to the drop's steady level) and two drops of ink bloom in the paper.
+// that settles to the drop's steady level), two drops of ink bloom in the paper and a flood of color bursts out of
+// the board over the whole sheet, the sun left in white paper, until the drop ends.
 void SumiUniverse::drop(float strength) {
     if (level_ < 2 && !(hasPending_ && pendingLevel_ == 2)) return;
     strength = saturate(strength);
@@ -319,6 +326,8 @@ void SumiUniverse::drop(float strength) {
     petalBurst_ = std::max(petalBurst_, strength);
     gust_ = std::max(gust_, strength);
     skySwell_ = std::max(skySwell_, strength);
+    if (!flooded_) floodT_ = 0.f;
+    flooded_ = true;
     for (int i = 0; i < 2; i++) spawnBloom(randomSidePoint(), rng_.range(2.4f, 3.2f), 0.9f, i ? verm_ : inkC_);
 }
 
@@ -768,7 +777,7 @@ void SumiUniverse::collectScenery(const MusicState& music, std::vector<Sprite>& 
         const float R = std::clamp((x1 - x0) * 0.5f - 0.5f, 2.f, 4.4f), cx = (x0 + x1) * 0.5f, cy = 4.4f;
         if (sunPresence_ > 0.01f) {
             float r = R * 0.46f * (1.f + 0.015f * music.beatPulse);
-            put(cx + R * 0.16f, cy + R * 0.14f, r, r, 0, K_SUN + K_BEHIND, 4.f, 0.88f * sunPresence_, verm_, 0, 0, 0, 0, 0);
+            put(cx + R * 0.16f, cy + R * 0.14f, r, r, 0, K_SUN + K_BEHIND, 4.f, 0.88f * sunPresence_ * (1.f - flood_), verm_, 0, 0, 0, 0, 0);
         }
         if (ensoPresence_ > 0.01f) {
             const float W = 0.36f * R / 4.4f + 0.12f, sweep = TAU - 0.6f, start = 2.0f;
@@ -1060,7 +1069,9 @@ void SumiUniverse::hudLine(const HudText& h, text::Line& out) {
     case HUD_VALUE: spacing = 1.f; alpha *= 0.98f; break;
     default: break;
     }
-    const vec3 ink = h.accent ? verm_ * 0.85f : lerp(inkC_, paperCol_, 0.06f);
+    // (in the drop's flood the accent would not show on its own color: the ink, or the paper on the darkest flood)
+    const vec3 onFlood = luminance(FLOOD[variant_]) < 0.45f ? paperCol_ : inkC_;
+    const vec3 ink = h.accent ? lerp(verm_ * 0.85f, onFlood, flood_) : lerp(inkC_, paperCol_, 0.06f);
     // how far the print is turned to its negative where the line is (slow motion's front sweeps from the well)
     float inv = inverted_ ? 1.f : 0.f;
     if (invT_ < 0.9f) {
@@ -1149,6 +1160,11 @@ void SumiUniverse::render(const Frame& f, GLuint fbo) {
     drive_ = approach(drive_, peak * smoothstepf(1.27f, 1.42f, music.hasSong ? music.speed : 1.4f), 0.8f, dt);
     skySwell_ = approach(skySwell_, 0.f, 0.3f, dt);
     skyWash_ = approach(skyWash_, peak * (0.45f + 0.55f * drive_), peak > 0.f ? 1.2f : 0.4f, dt);
+    // The drop's flood: the ink bursts out of the board and covers the sheet in a third of a second, and dries away
+    // in a second as the drop ends.
+    floodT_ += dt;
+    flood_ = flooded_ ? 1.f : approach(flood_, 0.f, 3.5f, dt);
+    if (flood_ < 0.004f) flood_ = 0.f;
     // The song's ink variant; its colors ease in (a new song arrives with its wash).
     {
         const Variant& V = VARIANTS[variant_];
@@ -1213,6 +1229,8 @@ void SumiUniverse::render(const Frame& f, GLuint fbo) {
         const float R = std::clamp((x1 - x0) * 0.5f - 0.5f, 2.f, 4.4f);
         set3f(progBg_, "uSun", vec3((x0 + x1) * 0.5f + R * 0.16f, 4.4f + R * 0.14f, R * 0.46f));
     }
+    set4f(progBg_, "uFlood", FLOOD[variant_].x, FLOOD[variant_].y, FLOOD[variant_].z, flood_);
+    set2f(progBg_, "uFloodFront", 40.f * (1.f - std::exp(-floodT_ * 5.f)), 1.35f + 0.12f * music.beatPulse);
     glBindVertexArray(emptyVao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 

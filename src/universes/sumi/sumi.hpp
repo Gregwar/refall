@@ -13,6 +13,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
+    void dropEnd() override { flooded_ = false; }
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override;
@@ -98,6 +99,8 @@ private:
     float gust_ = 0;       // the drop's gust: the petals hurled down on the drop, slowing over a few seconds
     float drive_ = 0;      // a drop's peak (the song driving harder) against a chorus' one
     float skyWash_ = 0, skySwell_ = 0; // the drop's colored wash in the sky: steady, one swell on the drop
+    bool flooded_ = false; // the drop: the sheet flooded with color, out of the board
+    float floodT_ = 10.f, flood_ = 0.f; // since the burst (s), how much of it is left
     vec3 skyCol_{0.784f, 0.251f, 0.165f};
 
     std::vector<Bloom> blooms_;

@@ -233,6 +233,10 @@ void main() {
         float arms = exp(-q.x * 28.0) * exp(-q.y * 3.2) + exp(-q.y * 28.0) * exp(-q.x * 3.2);
         k = exp(-r2 * 30.0) + 0.55 * arms;
         k *= 1.0 - smoothstep(0.8, 1.0, max(q.x, q.y));
+    } else if (kind == 3) {
+        // a ray of light, opening out along +x and dying away
+        float t = vQ.x * 0.5 + 0.5, w = 0.18 + 0.8 * t;
+        k = exp(-vQ.y * vQ.y / (w * w) * 5.0) * smoothstep(0.0, 0.06, t) * (1.0 - t) * (1.0 - t) * (1.0 - smoothstep(0.8, 1.0, abs(vQ.y)));
     } else {
         // a falling drop of water: a bright bead, a faint streak above it
         float bead = exp(-dot(vQ * vec2(1.0, 4.0) + vec2(0.0, 3.0), vQ * vec2(1.0, 4.0) + vec2(0.0, 3.0)) * 1.6);

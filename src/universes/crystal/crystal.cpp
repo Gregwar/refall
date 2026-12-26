@@ -18,8 +18,8 @@
 // Staging: a calm part is a dim, still cave (a drop of water every four beats); mid lights the crystals more and
 // the water drips every two beats; a peak lights the whole cave, two drops every two beats, the kicks make one
 // cluster glow. The highs make crystals glint (a small star on a crystal's point, a soft flash on a gem's crown).
-// The drop turns the mineral to the drop's stone and lights the cave in it, eased in over a beat or two and
-// settling after. A cleared row shatters into shards that tumble, flashing, and fall into the pool, where they
+// The drop puts the rock out and its crystals burst out of the walls at once, half as long again, blazing in the
+// drop's stone, a ray out of each point, on the kicks, until its section ends. A cleared row shatters into shards that tumble, flashing, and fall into the pool, where they
 // sink (the row is empty in under half a second); a quad rings every crystal of the cave, a ring of light running
 // outward from the well. Slow motion stills the cave in a cold, silver light. Game over puts the light out of the
 // stack's stones, row by row from the top. Around a song the crystals grow out of the walls cluster after cluster,
@@ -116,8 +116,8 @@ vec3 typeTint(const vec3& linCol, int type) {
 
 // Water falls this fast (board units / s^2), shards this fast.
 constexpr float G_WATER = 26.f, G_SHARD = 34.f;
-// The drop's mineral stays this many beats, then the peak's own comes back.
-constexpr double DROP_BEATS = 32.0;
+// Without a song, a drop ends after this long (with one, dropEnd() tells it).
+constexpr float DROP_SECONDS = 16.f;
 
 void instAttribs(GLuint vao, GLuint vbo, GLuint quadVbo, int vec4s, size_t stride) {
     glBindVertexArray(vao);
@@ -379,7 +379,7 @@ void CrystalUniverse::setLevel(int level, float energy, float seconds, float imp
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 3.f, 6.f);
 }
 
-// The drop: its stone (if it is not up yet) and the cave lit in it, eased in.
+// The drop: its stone (if it is not up yet), the crystals' burst and a ring of light.
 void CrystalUniverse::drop(float strength) {
     if (!dropOn_ || std::fabs(beat_ - dropBeat_) > 2.0) {
         dropOn_ = true;
@@ -387,7 +387,9 @@ void CrystalUniverse::drop(float strength) {
         dropStart_ = time_;
         enterMineral(3);
     }
-    dropT_ = std::max(dropT_, 0.6f + 0.4f * strength);
+    burst_ = true;
+    dropHit_ = std::max(dropHit_, strength);
+    ring_ = 0.f;
 }
 
 // A mineral coming back later in the song (a second verse, a second drop) takes its next tone, so that the two
@@ -854,10 +856,7 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
 
     // ---- The mineral of the moment (the drop's for its first bars), and its color easing there.
-    if (dropOn_) {
-        const bool over = hasSong_ ? (beat_ - dropBeat_ > DROP_BEATS) : (time_ - dropStart_ > DROP_BEATS * 0.5f);
-        if (over) dropOn_ = false;
-    }
+    if (dropOn_ && !hasSong_ && time_ - dropStart_ > DROP_SECONDS) dropOn_ = false;
     mineral_ = dropOn_ ? 3 : level_;
     {
         const vec3 target = ugl::toSrgb(mineralColor(mineral_, tone_[mineral_]));
@@ -865,23 +864,25 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
             cur_ = target;
             curSet_ = true;
         } else {
-            const float k = 1.f - std::exp(-1.7f * dt);
+            const float k = 1.f - std::exp(-(dropOn_ ? 9.f : 1.7f) * dt);
             cur_ = lerp(cur_, target, k);
         }
     }
     const vec3 curLin = currentColor();
 
-    // ---- The drop's illumination: two eased stages, so it swells in over a beat or two and settles slowly.
-    {
-        float target = 0.f;
-        if (dropOn_ && dropT_ > 0.f) {
-            const float since = hasSong_ ? (float)((beat_ - dropBeat_) / bps_) : time_ - dropStart_;
-            target = dropT_ * (since < 4.f ? 1.f : lerpf(1.f, 0.5f, smoothstepf(4.f, 10.f, since)));
-        } else dropT_ = 0.f;
-        dropA_ = approach(dropA_, target, 1.7f, dt);
-        dropEnv_ = approach(dropEnv_, dropA_, 1.7f, dt);
-    }
-    const float glow = (0.5f + 0.28f * wm + 0.32f * wp) * (1.f - 0.45f * slow_) + 0.35f * dropEnv_;
+    // ---- The drop: the cave goes dark and its crystals burst out of the walls, blazing in the drop's stone, from
+    // its first beat (a tenth of a second) to its section's end (gone in a second).
+    if (!dropOn_) burst_ = false;
+    dropEnv_ = approach(dropEnv_, burst_ ? 1.f : 0.f, burst_ ? 11.f : 3.f, dt);
+    dropHit_ = approach(dropHit_, 0.f, 3.f, dt);
+    const float kick = std::max(music.kick, kickIn_);
+    dropKick_ = std::max(approach(dropKick_, 0.f, 7.f, dt), burst_ ? kick : 0.f);
+    const float blaze = dropEnv_ * (0.75f + 0.45f * dropKick_ + 0.5f * dropHit_);
+    // a crystal's color: its share of the stack's minerals; in the drop, one of the drop's stone's tones
+    auto crysCol = [&](const Crys& c) {
+        return lerp(c.col, mineralColor(3, tone_[3] + (int)(c.u * 21.f) % 3), dropEnv_);
+    };
+    const float glow = (0.5f + 0.28f * wm + 0.32f * wp) * (1.f - 0.45f * slow_) + 1.5f * blaze;
 
     // ---- The stack's minerals: what the cave's crystals echo.
     float bins[4][3] = {};
@@ -911,15 +912,12 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
                 if (acc > pick) { bm = m; bt = t; break; }
             }
         c.target = mineralColor(bm, bt);
-        // the drop lights them in its stone
-        c.target = lerp(c.target, curLin, 0.55f * dropEnv_);
         const float k = 1.f - std::exp(-0.45f * dt);
         c.col = lerp(c.col, c.target, k);
         c.glint = approach(c.glint, 0.f, 3.f, dt);
     }
 
     // ---- The highs: crystals glint (small stars on their points), a gem's crown flashes now and then.
-    const float kick = std::max(music.kick, kickIn_);
     kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
     if (!f.paused && overT_ < 0.f && !crys_.empty()) {
         float highs = 0.f;
@@ -1028,7 +1026,7 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
         std::vector<float> cnt(clusters_.size(), 0.f);
         for (const Crys& c : crys_) {
             if (c.cluster < 0 || c.cluster >= (int)clusters_.size()) continue;
-            clusters_[c.cluster].col += c.col * (1.f + 2.f * c.glint);
+            clusters_[c.cluster].col += crysCol(c) * (1.f + 2.f * c.glint);
             cnt[c.cluster] += 1.f;
         }
         for (size_t i = 0; i < clusters_.size(); i++)
@@ -1075,7 +1073,7 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
         // the section's light, tinted by the stack's minerals
         const float l = luminance(stackAvg_);
         const vec3 tint = l > 1e-4f ? stackAvg_ / (l * 3.f + 0.05f) : vec3(1.f);
-        const vec3 amb = lerp(vec3(1.f), tint, 0.45f) * (0.85f + 0.5f * wm + 0.75f * wp) * (1.f - 0.35f * slow_) * worldK *
+        const vec3 amb = lerp(vec3(1.f), tint, 0.45f) * (0.85f + 0.5f * wm + 0.75f * wp) * (1.f - 0.35f * slow_) * (1.f - 0.8f * dropEnv_) * worldK *
                          lerpf(0.25f, 1.f, std::min(smoothstepf(0.f, 0.8f, f.setup), 1.f - smoothstepf(0.2f, 1.f, f.teardown)));
         set3f(progBg_, "uAmb", amb);
     }
@@ -1083,7 +1081,7 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
         const float l = luminance(curLin);
         set3f(progBg_, "uDropCol", curLin / (l * 2.f + 0.05f));
     }
-    set1f(progBg_, "uDrop", dropEnv_ * 1.6f * worldK);
+    set1f(progBg_, "uDrop", dropEnv_ * dropHit_ * 1.4f * worldK);
     {
         float L[8 * 4] = {};
         float C[8 * 3] = {};
@@ -1092,7 +1090,7 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
             const Cluster& cl = clusters_[i];
             L[i * 4 + 0] = cl.c.x;
             L[i * 4 + 1] = cl.c.y;
-            L[i * 4 + 2] = cl.r * 1.4f;
+            L[i * 4 + 2] = cl.r * (1.4f + 0.7f * dropEnv_);
             L[i * 4 + 3] = glow * 1.5f * worldK * lit(clusterTurn(i));
             C[i * 3 + 0] = cl.col.x;
             C[i * 3 + 1] = cl.col.y;
@@ -1115,10 +1113,11 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
         const float sh = 0.04f * std::sin(worldTime_ * 0.3f + c.phase); // a very slow breath of inner light
         const float g = grown(turn(c)), l = lit(turn(c));
         if (g <= 0.f) continue;
-        const vec3 col = c.col * lerpf(0.2f, 1.f, l);
-        crysInst_.push_back({{c.base.x, c.base.y, c.angle, c.len * g},
-                             {c.width * lerpf(0.5f, 1.f, g), c.tip, c.depth, c.alpha * worldK * lerpf(0.3f, 1.f, l)},
-                             {col.x, col.y, col.z, (c.glint + sh + 0.04f) * l}});
+        const vec3 col = crysCol(c) * lerpf(0.2f, 1.f, l);
+        const float out = dropEnv_ * (0.5f + 0.3f * c.u + 0.08f * dropKick_); // the drop: they shoot out of the walls
+        crysInst_.push_back({{c.base.x, c.base.y, c.angle, c.len * g * (1.f + out)},
+                             {c.width * lerpf(0.5f, 1.f, g) * (1.f + 0.35f * out), c.tip, c.depth, c.alpha * worldK * lerpf(0.3f, 1.f, l)},
+                             {col.x, col.y, col.z, (c.glint + sh + 0.04f + 0.55f * blaze) * l}});
     }
     if (!crysInst_.empty()) {
         glUseProgram(progCrys_);
@@ -1144,7 +1143,14 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
         const vec2 p{c.base.x + dir.x * c.len * 0.72f, c.base.y + dir.y * c.len * 0.72f};
         const float rr = c.len * 0.55f;
         const float in = (0.05f * glow + 0.25f * c.glint) * worldK * lit(turn(c));
-        glows_.push_back({{p.x, p.y, rr, rr}, {c.col.x, c.col.y, c.col.z, in}, {0.f, 0.f, 0.f, 0.f}});
+        const vec3 col = crysCol(c);
+        glows_.push_back({{p.x, p.y, rr, rr}, {col.x, col.y, col.z, in}, {0.f, 0.f, 0.f, 0.f}});
+        // the drop: a ray of its light out of its point
+        if (dropEnv_ > 0.01f && c.len > 1.6f) {
+            const float tip = c.len * (1.45f + 0.3f * c.u), half = c.len * (0.9f + 0.35f * dropKick_);
+            glows_.push_back({{c.base.x + dir.x * (tip + half), c.base.y + dir.y * (tip + half), half, c.len * 0.3f},
+                              {col.x, col.y, col.z, 0.3f * blaze * worldK * lit(turn(c))}, {3.f, c.angle, 0.f, 0.f}});
+        }
     }
     {
         const vec3 water = lerp(curLin, vec3(1.f), 0.6f) * 0.9f;
@@ -1282,7 +1288,7 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, bloomA_.tex);
     set1i(progFinal_, "uBloom", 1);
     glActiveTexture(GL_TEXTURE0);
-    set1f(progFinal_, "uBloomK", (0.16f + 0.08f * wp + 0.2f * dropEnv_) * worldK);
+    set1f(progFinal_, "uBloomK", (0.16f + 0.08f * wp + 0.4f * dropEnv_) * worldK);
     set1f(progFinal_, "uSlow", slow_ * 0.85f);
     set1f(progFinal_, "uDim", dimT_);
     set1f(progFinal_, "uFade", saturate(f.fade));
