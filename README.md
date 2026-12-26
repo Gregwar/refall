@@ -10,6 +10,12 @@ playlists.
 uvx refall
 ```
 
+Straight into a YouTube playlist of yours, each song in its universe:
+
+```sh
+uvx refall "https://www.youtube.com/playlist?list=..."
+```
+
 Or download the game itself, nothing to install: the
 [Windows .exe](https://github.com/Gregwar/refall/releases/latest/download/Refall-windows-x64.exe), the
 [Linux AppImage](https://github.com/Gregwar/refall/releases/latest/download/Refall-linux-x86_64.AppImage) or the
