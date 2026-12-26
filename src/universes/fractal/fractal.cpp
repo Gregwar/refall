@@ -17,10 +17,9 @@
 // sits in a free zone beside the HUD columns, left or right by point.
 //
 // The music: the zoom never stops, very slow in calm sections; a line clear makes it accelerate (a burst eased in and
-// out: about a level, x1.27, a line, more for a quad); a DROP section (music.inDrop only) zooms in steadily and
-// faster, eased in and to a stop after it, the bands cross-fading into the palette's drop colors, and punches on the
-// bars: on every bar a shove of zoom (the drop's steady zoom slow under it), the bands stepping to their next colors
-// straight away, and a swing of the turn.
+// out: about a level, x1.27, a line, more for a quad); a DROP section (music.inDrop only) zooms in much
+// faster, one continuous dive, eased in and to its calm pace after it, and turns to neon: the bands go nearly black and
+// the lines between them light up, a color each, turning slowly.
 // Slow motion is dusk (the colors drained toward lilac, the zoom slowed); game over greys the stack from the top.
 //
 // Around a song: the setup dives from the whole flower, small on the paper, down into its point; the teardown pulls
@@ -35,8 +34,7 @@
 // inside one thin line of it, around the piece's shape.
 //
 // Seven palettes (SUNSHINE, APRICOT, SAGE, MIDNIGHT: a deep pastel night, RAINBOW, and two near-black ones, OBSIDIAN:
-// black and graphite bands, silver lines turning opal in the drop, EMBERS: brown-black and oxblood bands, ember lines
-// that glow like blown coals in the drop), from the key, mode, brightness and air: the darkest minor songs take the
+// black and graphite bands, silver lines, EMBERS: brown-black and oxblood bands, ember lines), from the key, mode, brightness and air: the darkest minor songs take the
 // near-black ones (EMBERS for a warm key's hue, OBSIDIAN for a cool one). Cost: one
 // fullscreen pass (the fractal: under a millisecond of GPU at 1080p; REFALL_GPUTIME=1 prints it), the blocks as
 // instanced quads.
@@ -74,70 +72,57 @@ using cplx = std::complex<double>;
 
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 
-// A palette's colors (sRGB), by slot: the gradient's six stops and its drop colors, the lines between bands, the
+// A palette's colors (sRGB), by slot: the gradient's six stops, the lines between bands, the
 // wash (the contour, too fine to band), the shadows' tint, the well and its line, the accent, the HUD's two inks, the
-// seven pieces. A near-black palette also has drop lines: in the drop, the lines cycle through its three colors
-// (every dropCycle seconds), an opal sheen, or embers breathing; and its petals' inside, which takes the line's color,
-// takes it darkened (by inside), so that its lines can be bright.
+// seven pieces. A near-black palette's petals take the line's color darkened (by inside), so that
+// its lines can be bright.
 enum Slot {
-    BAND0, DROP0 = BAND0 + 6, LINE = DROP0 + 6, WASH, SHADE, WELL, WELL_LINE, ACCENT, HUD_PALE, HUD_DEEP, PIECE0,
+    BAND0, LINE = BAND0 + 6, WASH, SHADE, WELL, WELL_LINE, ACCENT, HUD_PALE, HUD_DEEP, PIECE0,
     SLOTS = PIECE0 + 7
 };
 struct VariantDef {
     const char* name;
     unsigned c[SLOTS];
-    unsigned dropLine[3];   // (none: 0, the line stays)
-    float dropCycle;
     float inside;           // (none: 0, the line's color itself)
 };
 const VariantDef VARIANTS[] = {
-    // peach, butter, coral, sky, pink; the drop: a sunset, saturated but still pastel
+    // peach, butter, coral, sky, pink
     {"SUNSHINE",
      {0xfbe2a4, 0xf9c7a3, 0xf5b0a5, 0xfbead7, 0xbddcec, 0xf6cad6,
-      0xffd166, 0xffa25e, 0xff7f7a, 0xf47fb5, 0xb98be6, 0xffc2a8,
       0xfff8ee, 0xfff8ee, 0xc58f86, 0xfffaf2, 0xe0ad94, 0xd9573a, 0xfff7e8, 0x55392f,
       // I O T S Z J L
       0x7fb2d3, 0xedae2c, 0xa47aa6, 0x3f9a84, 0xe2553b, 0x3f6c9c, 0xf0893c}},
-    // dusk: apricot, rose, lilac, sand; the drop: rose, violet, teal
+    // dusk: apricot, rose, lilac, sand
     {"APRICOT",
      {0xf8c8a8, 0xf1b0b2, 0xd8bade, 0xf8dcc4, 0xf4bf9e, 0xe6c6df,
-      0xf58fa8, 0xc48be0, 0x6fc9c2, 0xffb3a1, 0x9b8ef0, 0xf7c6d9,
       0xfff3ec, 0xfff3ec, 0xb07f8e, 0xfff6f0, 0xd7a3a3, 0xc4515b, 0xfff4ec, 0x4b2c37,
       0x93b0d8, 0xe6a43a, 0x9a7fc0, 0x6aa38d, 0xcf5a5e, 0x5a6ba4, 0xe8875c}},
-    // sage, butter, seafoam, sand; the drop: turquoise, lime, lemon
+    // sage, butter, seafoam, sand
     {"SAGE",
      {0xcfe3c6, 0xf2e5bd, 0xb7d7d1, 0xf5eddb, 0xe5cba8, 0xc8dcb2,
-      0x5fd3c7, 0xb5e36b, 0xfbe97a, 0x8fe0b0, 0x43b8d1, 0xe3f59a,
       0xfbfaf0, 0xfbfaf0, 0x8c9c87, 0xfbfbf3, 0xa9bfa2, 0xb4572f, 0xfbf9ef, 0x2f3a31,
       0x7cb3ae, 0xd99f2b, 0x977aa0, 0x6a9a5a, 0xc0473a, 0x46708a, 0xe8894a}},
-    // a deep pastel night: dusty indigo, violet, mauve, rose on a night wash; the drop: neon pastels between night bands
+    // a deep pastel night: dusty indigo, violet, mauve, rose on a night wash
     {"MIDNIGHT",
      {0x4a4275, 0x5f4f86, 0x7c6594, 0x3f4b78, 0x8a6c95, 0x585a8b,
-      0x241d45, 0x62c9dc, 0x2e2556, 0xf27fc2, 0x2a2350, 0xa995f2,
       0x8f80b4, 0x2b2347, 0x3c3160, 0x221c35, 0x8f80b4, 0xf3b6a0, 0xf6ead6, 0x221c35,
       0x7fb0d0, 0xeabb52, 0xc49ad4, 0x59ac8e, 0xe0604a, 0x6f8fd6, 0xf0904a}},
-    // a pastel rainbow: peach, pink, lilac, sky, mint, butter; the drop: the same, a little richer
+    // a pastel rainbow: peach, pink, lilac, sky, mint, butter
     {"RAINBOW",
      {0xf9c6a8, 0xf4adc4, 0xcdb5ea, 0xaed4f0, 0xb8e6d0, 0xf8e3a6,
-      0xffb48f, 0xf795bb, 0xbb9ef0, 0x92c6f2, 0x99e0c0, 0xffd982,
       0xfff9f2, 0xfff9f2, 0xb8919c, 0xfffaf4, 0xd8b2bd, 0xd0566e, 0xfff7ee, 0x4a3242,
       0x7fb2d3, 0xedae2c, 0xa47aa6, 0x3f9a84, 0xe2553b, 0x3f6c9c, 0xf0893c}},
-    // near black: black, charcoal, graphite (a faint warm / cool shift), pearl lines; the drop: an opal sheen (pink,
-    // green, gold) between black bands, the lines shimmering through it; jewel tones, softened, for the pieces
+    // near black: black, charcoal, graphite (a faint warm / cool shift), pearl lines; jewel tones,
+    // softened, for the pieces
     {"OBSIDIAN",
      {0x0c0c0d, 0x1c1b1a, 0x2b2a2b, 0x111111, 0x232120, 0x1a1b1b,
-      0x0a0a0b, 0x2c2228, 0x0c0c0c, 0x202a26, 0x0b0b0b, 0x2c281e,
       0xcdc9c3, 0x1f1e1f, 0x3a3838, 0x0f0f10, 0x8a8682, 0xe6c2cc, 0xf0ece6, 0x0f0f10,
-      0x8fbcc6, 0xdcc488, 0xb79ccb, 0x86bc9e, 0xd98c90, 0x939fd2, 0xe3a77c},
-     {0xf2c4d6, 0xc4ead6, 0xf0dca8}, 3.5f, 0.42f},
-    // near black, warm: black, brown-black, oxblood, aubergine-brown, thin ember lines; the drop: the coals blown on
-    // (the bands warm up, the lines brighten and breathe); warm pieces
+      0x8fbcc6, 0xdcc488, 0xb79ccb, 0x86bc9e, 0xd98c90, 0x939fd2, 0xe3a77c}, 0.42f},
+    // near black, warm: black, brown-black, oxblood, aubergine-brown, thin ember lines; warm pieces
     {"EMBERS",
      {0x0b0807, 0x1d120e, 0x2b1315, 0x140c0b, 0x25151b, 0x1f140f,
-      0x100706, 0x3a1209, 0x170a08, 0x50200b, 0x130807, 0x3a1215,
       0xe8823a, 0x26140e, 0x3c2620, 0x100b0a, 0x9a4f2c, 0xf2a04c, 0xf6e4d0, 0x100b0a,
-      0xe6c792, 0xf0b23c, 0xd48ca2, 0xa6b86c, 0xe45e46, 0xa79ac2, 0xf28e4c},
-     {0xf08a38, 0xffc472, 0xd85a26}, 1.7f, 0.45f},
+      0xe6c792, 0xf0b23c, 0xd48ca2, 0xa6b86c, 0xe45e46, 0xa79ac2, 0xf28e4c}, 0.45f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 constexpr int V_SUNSHINE = 0, V_APRICOT = 1, V_SAGE = 2, V_MIDNIGHT = 3, V_RAINBOW = 4, V_OBSIDIAN = 5, V_EMBERS = 6;
@@ -273,7 +258,6 @@ private:
     std::vector<CellInst> cells_;
     void cell(float x, float y, int type, float alpha, int mode, float scale, float k, int mask);
     void buildBoard(const Game& g);
-    vec3 lineColor() const;
     struct Pop { float x, y; int type; float t; int mask; float cx, cy; };   // (cx, cy: its shape's center)
     std::vector<Pop> pops_;
     // each cell's piece (its lock's number * 8 + its type + 1; 0 empty, < 0 alone): the cells of a piece one shape
@@ -307,11 +291,6 @@ private:
     float burst_ = 0.f;       // the clears' zoom still to come (e-folds)
     float burstV_ = 0.f;      // its speed (e-folds a second)
     float dropV_ = 0.f;       // the drop's zoom speed (e-folds a second)
-    // the drop's punch on the bars (render): the shove of zoom still to come (e-folds), the bands' color steps (shown,
-    // quickly eased), the swing of the turn
-    long lastBeat_ = -1;
-    float kickZ_ = 0.f, swingV_ = 0.f, swingDir_ = 1.f;
-    double colStep_ = 0.0, colShow_ = 0.0;
     float holdHalo_ = 0.f;    // the hold preview's halo, shown while a piece is held
     // a glide to another target: from the view it left (frozen), 0..1
     bool gliding_ = false;
@@ -325,7 +304,7 @@ private:
     int level_ = 1;
     float lv_ = 1.f;
     float dropMix_ = 0.f;
-    float fxT_ = 0.f, waveR_ = 0.f, waveN_ = 1.f, eq_[6] = {}, eqTop_[6] = {}, eqLow_[6] = {}; // the drop's colors (see grad)
+    float neonT_ = 0.f;       // the drop's own clock: its lines' colors turn with it
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, over_ = 0.f;
@@ -611,17 +590,6 @@ void FractalUniverse::buildBoard(const Game& g) {
     }
 }
 
-// The lines between bands: the palette's, or in the drop (a near-black palette) cycling through its drop lines.
-vec3 FractalUniverse::lineColor() const {
-    const VariantDef& V = VARIANTS[variant_];
-    const float m = ease(dropMix_);
-    if (!V.dropLine[0] || m <= 0.f) return col_[LINE];
-    const float t = std::fmod(time_ / V.dropCycle, 3.f);
-    const int i = (int)t;
-    const vec3 c = lerp(hex(V.dropLine[i]), hex(V.dropLine[(i + 1) % 3]), ease(t - i));
-    return lerp(col_[LINE], c, m);
-}
-
 void FractalUniverse::solid(float r, float g, float b, float a) {
     if (a <= 0.002f) return;
     glUseProgram(progSolid_);
@@ -740,44 +708,22 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     const float wm = smoothstepf(0.2f, 1.f, lv_);
     // (not in the teardown: the camera pulls back out, still; a drop running at the song's end is let go)
     const bool inDrop = music.inDrop && overT_ < 0.f && f.teardown <= 0.f;
-    dropMix_ = approach(dropMix_, inDrop ? 1.f : 0.f, inDrop ? 3.f : 0.6f, dt);   // the drop's palette, in ~1 s
+    dropMix_ = approach(dropMix_, inDrop ? 1.f : 0.f, inDrop ? 3.f : 2.4f, dt);   // the drop's neon, in and out in ~1 s
 
     // ---- The zoom (e-folds a second): always a little; the clears' bursts eased in and out; the drop's steady pace.
     dropV_ = approach(dropV_, inDrop ? ZOOM_DROP : 0.f, inDrop ? 0.8f : 0.5f, dt);
     burstV_ = approach(burstV_, burst_ * 1.6f, 3.f, wdt);
     const float burstStep = std::min(burst_, burstV_ * wdt);
     burst_ -= burstStep;
-    // The drop's punch, on the bars: a shove of zoom (the drop's steady zoom slow under it), the bands stepping
-    // straight on to their next colors, and a swing of the flower's turn, one way then the other.
-    {
-        const long beat = (long)std::floor(music.beat + 1e-4);
-        if (inDrop && music.hasSong && !f.paused && beat != lastBeat_ && lastBeat_ >= 0) {
-            if (beat % 4 == 0) { waveN_ += 1.f; waveR_ = 0.01f; } // (WAVES)
-        }
-        lastBeat_ = beat;
-    }
-    if (dropMix_ > 0.f) {
-        fxT_ += wdt * dropMix_;
-        if (waveR_ > 0.f) waveR_ += wdt * 17.f;
-        for (int k = 0; k < 6; k++) {
-            float m = 0.f;
-            for (int b = k * NUM_BANDS / 6; b < (k + 1) * NUM_BANDS / 6; b++) m = std::max(m, music.bandsFast[b]);
-            // (between that range's own recent quietest and loudest: each lights up on its own hits, whatever its level)
-            eqTop_[k] = std::max(m, eqTop_[k] + (m - eqTop_[k]) * std::min(1.f, dt / 3.f));
-            eqLow_[k] = std::min(m, eqLow_[k] + (m - eqLow_[k]) * std::min(1.f, dt / 3.f));
-            const float v = smoothstepf(0.45f, 0.95f, (m - eqLow_[k]) / std::max(0.04f, eqTop_[k] - eqLow_[k]));
-            eq_[k] = v > eq_[k] ? approach(eq_[k], v, 30.f, dt) : approach(eq_[k], v, 6.f, dt);
-        }
-    } else { waveN_ = std::fmod(waveN_, 100.f); waveR_ = 0.f; }
-    const float kickStep = kickZ_ * (1.f - std::exp(-wdt * 14.f));
-    kickZ_ -= kickStep;
-    colShow_ += (colStep_ - colShow_) * (1.0 - std::exp(-dt * 20.0));
-    swingV_ *= std::exp(-dt * 3.5f);
-    if (!inDrop) colStep_ = std::round(colShow_);   // (after the drop the colors stay where they stepped to)
+    neonT_ += wdt * dropMix_;
+    // (the well and the previews' halos of a pale palette go to the night too: white, they glared in the dark)
+    const float night = darkVariant(variant_) ? 0.f : ease(dropMix_);
+    const vec3 wellFill = lerp(col_[WELL], hex(VARIANTS[V_MIDNIGHT].c[WELL]), night);
+    const vec3 wellLine = lerp(col_[WELL_LINE], hex(VARIANTS[V_MIDNIGHT].c[WELL_LINE]), night);
     // the zoom stops as the teardown starts (a level wrapping under the pull-back would jump)
-    const float efolds = ((ZOOM_CALM * (1.f + 0.5f * wm) + dropV_) * wdt + burstStep + kickStep) *
+    const float efolds = ((ZOOM_CALM * (1.f + 0.5f * wm) + dropV_) * wdt + burstStep) *
                          (1.f - smoothstepf(0.f, 0.15f, f.teardown));
-    spin_ += wdt * (0.01 + 0.004 * wm) + swingV_ * wdt;
+    spin_ += wdt * (0.01 + 0.004 * wm);
     sinceGlide_ += wdt;
     const Fractal& F = fractal();
     const Target& tg = F.targets[target_];
@@ -834,29 +780,22 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     {
         glUseProgram(progBg_);
         set4f(progBg_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-        float bands[36];
-        for (int i = 0; i < 12; i++) {
+        float bands[18];
+        for (int i = 0; i < 6; i++) {
             bands[i * 3] = col_[BAND0 + i].x;
             bands[i * 3 + 1] = col_[BAND0 + i].y;
             bands[i * 3 + 2] = col_[BAND0 + i].z;
         }
         glUniform3fv(ugl::U(progBg_, "uBand"), 6, bands);
-        glUniform3fv(ugl::U(progBg_, "uDropBand"), 6, bands + 18);
         set1f(progBg_, "uDropMix", ease(dropMix_));
-        static const int fx = std::getenv("REFALL_FRACTAL_DROP") ? std::atoi(std::getenv("REFALL_FRACTAL_DROP")) : 0;
-        glUniform1i(ugl::U(progBg_, "uFx"), fx);
-        set1f(progBg_, "uFxT", fxT_);
-        set1f(progBg_, "uFxDark", darkVariant(variant_) || variant_ == 3 ? 1.f : 0.f);
-        glUniform1fv(ugl::U(progBg_, "uEq"), 6, eq_);
-        set1f(progBg_, "uWaveR", waveR_);
-        set1f(progBg_, "uWaveN", waveN_);
-        const vec3 line = lineColor();
+        set1f(progBg_, "uNeonT", neonT_);
+        const vec3 line = col_[LINE];
         set3f(progBg_, "uLine", line);
         set3f(progBg_, "uInside", line * (VARIANTS[variant_].inside > 0.f ? VARIANTS[variant_].inside : 1.f));
         set3f(progBg_, "uWash", col_[WASH]);
         set3f(progBg_, "uShade", col_[SHADE]);
-        set3f(progBg_, "uWellFill", col_[WELL]);
-        set3f(progBg_, "uWellLine", col_[WELL_LINE]);
+        set3f(progBg_, "uWellFill", wellFill);
+        set3f(progBg_, "uWellLine", wellLine);
         set2f(progBg_, "uCenter", view.screen.x, view.screen.y);
         set2f(progBg_, "uC", (float)JULIA_C.real(), (float)JULIA_C.imag());
         set2f(progBg_, "uFix", (float)view.center.real(), (float)view.center.imag());
@@ -873,7 +812,7 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
             glUniform1i(ugl::U(progBg_, "uRefN"), 64);
         }
         set2f(progBg_, "uMul", (float)view.mul.real(), (float)view.mul.imag());
-        set1f(progBg_, "uColOff", (float)std::fmod(colOff_ + colShow_, 12.0));
+        set1f(progBg_, "uColOff", (float)std::fmod(colOff_, 12.0));
         set2f(progBg_, "uSink", F.sink[0], F.sink[1]);
         set1f(progBg_, "uSinkGain", F.sinkGain);
         glUniform1i(ugl::U(progBg_, "uPeriod"), F.period);
