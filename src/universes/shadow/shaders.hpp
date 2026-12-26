@@ -94,9 +94,9 @@ inline const char* WALL_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
 uniform vec2 uViewC, uViewH;
-uniform vec3 uLight1, uLight2, uWall, uAmbient;
-uniform vec4 uCircle1, uCircle2;   // center, radii
-uniform float uDrop, uWallKind, uBare, uTime;
+uniform vec3 uLight1, uWall, uAmbient;
+uniform vec4 uCircle1;             // center, radii
+uniform float uWallKind, uBare, uTime;
 uniform vec3 uGel[7];              // what each piece's glass lets through (linear)
 uniform vec4 uGhost[4];            // x, y, mask, on
 uniform float uGhostA;
@@ -104,7 +104,9 @@ uniform vec4 uPrev[16];            // the previews' cells: x, y, size, type
 uniform int uPrevN;
 uniform vec4 uClr[40];             // cleared cells shrinking: x, y, scale, type
 uniform int uClrN;
-uniform vec2 uEchoOff, uEchoScale; // the second projector's shadow: offset, stretch (from the table's line)
+uniform float uStorm;              // the drop (storm.hpp): its look, 0 .. 1
+uniform vec3 uWide;                // the lamp's light, opened wide
+uniform sampler2D uCast;           // the glass pieces' shadows
 uniform vec2 uLens;                // where the beam comes from (board space, on screen)
 uniform vec4 uWarp, uWarpS;        // the setup's misaligned projector: keystone (xy), turn; shift (xy), stretch (zw)
 uniform float uBlur;               // and its focus (added to the penumbra)
@@ -119,7 +121,7 @@ float lightCircle(vec2 p, vec4 c, float spread) {
 // The transmission at p of what stands between the projector and the wall: the model's frame and table (opaque
 // wood), its gel blocks (colored light, a darker rim where the glass bends it away, a brighter heart), the ghost
 // (a faint outline), the previews, the cleared blocks lifted away. pen: the penumbra's half width.
-vec3 transmit(vec2 p, float pen, bool previews) {
+vec3 transmit(vec2 p, float pen) {
     vec3 T = vec3(1.0);
     // the frame: two posts and the base, and the table's edge under it
     if (uBare < 0.5) {
@@ -147,7 +149,7 @@ vec3 transmit(vec2 p, float pen, bool previews) {
         T *= mix(vec3(1.0), t, cov);
     }
     // the ghost: the outline of the landing place
-    if (uGhostA > 0.001 && previews) {
+    if (uGhostA > 0.001) {
         float gd = 1e3;
         for (int i = 0; i < 4; i++) {
             if (uGhost[i].w < 0.5) continue;
@@ -165,29 +167,54 @@ vec3 transmit(vec2 p, float pen, bool previews) {
             T *= mix(vec3(1.0), uGel[int(uClr[i].w)] * mix(1.0, 0.4, smoothstep(-0.12 * s, -0.04 * s, e)), cov);
         }
     }
-    if (previews) {
-        // small shadows of the pieces, the same as the falling one's (the cells joined into one glass shape)
-        for (int i = 0; i < uPrevN; i++) {
-            float s = uPrev[i].z;
-            vec2 c = uPrev[i].xy;
-            if (sdBox2(p - c, vec2(0.5 * s)) > 0.35 * s) continue;
-            float pt = mod(uPrev[i].w, 8.0);
-            float e = 1e3;
-            for (int j = 0; j < uPrevN; j++) {
-                if (abs(uPrev[j].z - s) > 1e-3 || mod(uPrev[j].w, 8.0) != pt || length(uPrev[j].xy - c) > 4.0 * s) continue;
-                e = min(e, cellShape(uPrev[j].xy + (p - uPrev[j].xy) / s, uPrev[j].xy, floor(uPrev[j].w / 8.0), 0.07) * s);
-            }
-            if (e < 0.35 * s) T *= 1.0 - 0.16 * smoothstep(0.35 * s, 0.0, e) * step(pen, e);
-            if (e < pen) {
-                float cov = smoothstep(pen, -pen, e);
-                float rim = smoothstep(-0.15 * s, -0.07 * s, e);
-                float wav = vnoise(p * 2.7 / s + pt * 3.1) * 0.6 + vnoise(p * 6.3 / s - pt) * 0.4;
-                T *= mix(vec3(1.0), uGel[int(pt)] * mix(1.0, 0.3, rim) * (0.88 + 0.24 * wav), cov);
-            }
-            break;
+    // small shadows of the pieces, the same as the falling one's (the cells joined into one glass shape)
+    for (int i = 0; i < uPrevN; i++) {
+        float s = uPrev[i].z;
+        vec2 c = uPrev[i].xy;
+        if (sdBox2(p - c, vec2(0.5 * s)) > 0.35 * s) continue;
+        float pt = mod(uPrev[i].w, 8.0);
+        float e = 1e3;
+        for (int j = 0; j < uPrevN; j++) {
+            if (abs(uPrev[j].z - s) > 1e-3 || mod(uPrev[j].w, 8.0) != pt || length(uPrev[j].xy - c) > 4.0 * s) continue;
+            e = min(e, cellShape(uPrev[j].xy + (p - uPrev[j].xy) / s, uPrev[j].xy, floor(uPrev[j].w / 8.0), 0.07) * s);
         }
+        if (e < 0.35 * s) T *= 1.0 - 0.16 * smoothstep(0.35 * s, 0.0, e) * step(pen, e);
+        if (e < pen) {
+            float cov = smoothstep(pen, -pen, e);
+            float rim = smoothstep(-0.15 * s, -0.07 * s, e);
+            float wav = vnoise(p * 2.7 / s + pt * 3.1) * 0.6 + vnoise(p * 6.3 / s - pt) * 0.4;
+            T *= mix(vec3(1.0), uGel[int(pt)] * mix(1.0, 0.3, rim) * (0.88 + 0.24 * wav), cov);
+        }
+        break;
     }
     return T;
+}
+
+// the well, up to the middle of its posts; above them, where no post hides the seam, a soft one
+float seam(vec2 p) {
+    float ax = abs(p.x);
+    return p.y < 10.28 ? step(ax, 5.36) : smoothstep(11.2, 10.28, p.y) * smoothstep(5.4, 4.6, ax);
+}
+// the lit circle, holding the HUD: what falls there is washed out by the lamp's own light
+float quiet(vec2 p) { return smoothstep(1.03, 0.96, length((p - uCircle1.xy) / uCircle1.zw)); }
+// L, the drop's light, outside the well; a piece out there (HOLD, NEXT, one coming in) keeps the lamp's own, its colors
+vec3 lay(vec2 p, vec3 light, vec3 L, vec3 T1, float env) {
+    float piece = p.y > -9.9 && (abs(p.x) > 5.75 || p.y > 10.4) ? smoothstep(0.2, 0.32, 1.0 - min(T1.r, min(T1.g, T1.b))) : 0.0;
+    return mix(light, mix(L, uLight1 * 0.85, piece) * T1, env * (1.0 - seam(p)));
+}
+void storm(vec2 p, vec3 T1, inout vec3 light) {
+    float q = quiet(p);
+    vec3 T = texture(uCast, vUv).rgb;
+    T = mix(T, vec3(1.0), 0.80 * q);
+    // the lamp opened wide: the whole wall lit, falling off toward the corners
+    vec2 e = (p - uCircle1.xy) / vec2(24.0, 19.0);
+    float r = length(e);
+    vec3 wide = uWide * (1.0 - 0.55 * smoothstep(0.35, 1.1, r));
+    float in1 = lightCircle(p, uCircle1, 0.03);
+    vec3 L = mix(wide, uLight1 * (1.0 - 0.22 * r * r), clamp(in1, 0.0, 1.0)) * T;
+    // (the glass gathers the light: brighter than the bare wall, in its own color)
+    L *= 1.0 + 5.0 * (max(T.r, max(T.g, T.b)) - min(T.r, min(T.g, T.b))) * (1.0 - q);
+    light = lay(p, light, L, T1, uStorm);
 }
 
 void main() {
@@ -213,18 +240,9 @@ void main() {
                    lightCircle(p, uCircle1 * vec4(1, 1, 1.0 - 0.008 * ca, 1.0 - 0.008 * ca), sp));
     // the penumbra widens a little with the distance from the model (higher up the wall)
     float pen = 0.045 + 0.03 * clamp((p.y + 10.0) / 20.0, 0.0, 1.0) + uBlur;
-    vec3 T1 = transmit(p, pen, true);
+    vec3 T1 = transmit(p, pen);
     vec3 light = uLight1 * c1 * side * T1;
-    if (uDrop > 0.002) {
-        // the second projector: its own circle, the model's shadow cast again, offset and stretched
-        vec2 base = vec2(0.0, -10.8);
-        vec2 q = base + (p - base - uEchoOff) / uEchoScale;
-        vec3 T2 = mix(vec3(1.0), transmit(q, pen * 3.5, false), 0.8);
-        float c2 = lightCircle(p, uCircle2, 0.05);
-        // (inside the main shadows its light is held back: the playfield keeps its colors)
-        float keep = 1.0 - 0.85 * smoothstep(0.0, 0.5, 1.0 - dot(T1, vec3(0.333)));
-        light += uLight2 * c2 * T2 * uDrop * keep;
-    }
+    if (uStorm > 0.0005) storm(pw, T1, light);
     vec3 col = alb * (light + uAmbient * (0.6 + 0.4 * n));
     p = pw;
     frag = vec4(col, 1.0);

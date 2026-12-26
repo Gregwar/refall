@@ -9,9 +9,9 @@
 // haze and dust drifting near the lamp (never over the well or the HUD).
 //
 // Staging: calm is a dimmer lamp and a few motes; mid brightens it; a peak warms it, the dust swirls on the kicks
-// and the lens glints. A drop turns on a second projector of another color for the whole drop: its light floods
-// the wall too and casts a second, stretched shadow of the model beside the first (colored shadows), held until the
-// drop ends, then eased back. The lamp breathes with the energy and flickers very slightly, never pulses.
+// and the lens glints. In a drop glass pieces tumble between the lamp, opened wide and turned to another color, and the
+// wall: their giant see-through shadows rush out over the sides on the beats (storm.hpp), never over the well. The lamp
+// breathes with the energy and flickers very slightly, never pulses.
 // A cleared row's shadow shrinks away while, on the model, its blocks are lifted out and set aside on the table,
 // sorted on stacks by color: the table fills up with spent blocks over the song. Slow motion turns the lamp to a cool
 // moonlight; game over dims it.
@@ -67,15 +67,15 @@ struct VariantDef {
     unsigned inkDark, inkLight, accent;
 };
 const VariantDef VARIANTS[] = {
-    // a tungsten lamp on a plaster wall, walnut and birch, jewel-colored glass; the drop: a cold blue lamp
+    // a tungsten lamp on a plaster wall, walnut and birch, jewel-colored glass; the drop: a cold blue light
     {"CINEMA", 0xffd29c, 0x6aa8ff, 0xcfc4b2, 0x0c0907,
      {0x3cc0cc, 0xeedc3a, 0xa45ad2, 0x66c447, 0xe8413a, 0x3a6ee0, 0xf3801e},
      0xc89a64, 0x7a5034, 0x1f1c1a, 0x070504, 0.f, 0.f, 0x2b2119, 0xeadcc6, 0xffcf8a},
-    // a cold daylight lamp on pale drafting paper, a blue-grey board; the drop: an amber lamp
+    // a cold daylight lamp on pale drafting paper, a blue-grey board; the drop: an amber light
     {"BLUEPRINT", 0xd2e6ff, 0xffaa55, 0xc9d3da, 0x07090c,
      {0x2ac8e2, 0xf6dc40, 0xa47ae8, 0x40cc98, 0xf2605a, 0x3460d6, 0xf89a3c},
      0xd9c9a8, 0x5f7686, 0x9cadb9, 0x040608, 1.f, 0.4f, 0x1b2733, 0xdde8f2, 0xa8d4ff},
-    // a white stage lamp on a cinema screen, black velvet, theatre gels; the drop: a magenta lamp
+    // a white stage lamp on a cinema screen, black velvet, theatre gels; the drop: a magenta light
     {"COLOR GEL", 0xfff3e4, 0xff4fb4, 0xd8d6d2, 0x080708,
      {0x00ccd8, 0xffd600, 0xc42ccc, 0x4cd63a, 0xff2a3c, 0x2a4cff, 0xff7a00},
      0xb89870, 0x2c2930, 0x6a1c1a, 0x050405, 2.f, 1.f, 0x1d1a1f, 0xeee8e2, 0xffb0dc},
@@ -118,6 +118,7 @@ float joinMask(const int cells[4][2], int i) {
 // =====================================================================================================
 
 bool ShadowUniverse::init(int width, int height) {
+    storm_.init();
     progWall_ = compile(ugl::FULLSCREEN_VS, shaders::WALL_FS, "shadow wall", true);
     progModel_ = compile(shaders::RECT_VS, shaders::MODEL_FS, "shadow model", true);
     progHaze_ = compile(ugl::FULLSCREEN_VS, shaders::HAZE_FS, "shadow haze", false);
@@ -179,6 +180,7 @@ void ShadowUniverse::resize(int width, int height) {
     modelT_.destroy();
     modelT_.create(mw, mh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     setupModelCamera();
+    storm_.resize(width_, height_, viewC_, viewH_);
 }
 
 void ShadowUniverse::setupModelCamera() {
@@ -208,6 +210,7 @@ void ShadowUniverse::placeLens(const vec3& pos, const vec3& dir) {
 }
 
 ShadowUniverse::~ShadowUniverse() {
+    storm_.destroy();
     sceneT_.destroy();
     modelT_.destroy();
     for (GLuint p : {progWall_, progModel_, progHaze_, progFinal_, progCompose_, progPanel_}) glDeleteProgram(p);
@@ -239,9 +242,7 @@ void ShadowUniverse::setSong(const SongLook& t, float seconds) {
 void ShadowUniverse::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
-    // (the second projector: a DROP section's only, on in drop() and off in dropEnd())
     if (seconds < 0.1f) {
-        drop_ = dropMode_ ? 1.f : 0.f;
         level_ = level;
         lv_ = lvFrom_ = lvTo_ = (float)level;
         lvT_ = 1.f;
@@ -256,7 +257,7 @@ void ShadowUniverse::setLevel(int level, float energy, float seconds, float impa
 }
 
 void ShadowUniverse::drop(float strength) {
-    dropMode_ = true;
+    storm_.hit();
     dropSwell_ = std::max(dropSwell_, 0.5f + 0.5f * saturate(strength));
     swirlAmp_ = std::max(swirlAmp_, 1.2f);
 }
@@ -691,8 +692,7 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     }
     energyS_ = approach(energyS_, saturate(0.5f * energy_ + 0.5f * music.energy), 0.8f, dt);
     const float peak = saturate(lv_ - 1.f);
-    // the drop's second projector: up over ~2 s, held, eased back over ~3 s
-    drop_ += ((dropMode_ ? 1.f : 0.f) - drop_) * std::min(1.f, dt * (dropMode_ ? 1.3f : 0.8f));
+    storm_.step(music, wdt, seed_);
     dropSwell_ = approach(dropSwell_, 0.f, 0.35f, dt);
     // the kicks: the dust swirls, the lens glints (peaks only)
     if (!f.paused) {
@@ -783,10 +783,7 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
         gelShadow[i] = vec3(std::min(gelShadow[i].x, 1.1f), std::min(gelShadow[i].y, 1.1f), std::min(gelShadow[i].z, 1.1f));
     }
     const float circle1[4] = {0.f, 0.3f, 13.6f * iris, 12.9f * iris};
-    const float circle2[4] = {2.6f, -0.2f, 14.6f * iris, 13.6f * iris};
-    const float sway = std::sin((float)(music.hasSong ? music.beat : worldTime_ * 2.0) * TAU / 32.f);
-    const vec2 echoOff{(2.1f + 0.3f * sway) * drop_, 0.15f * drop_};
-    const vec2 echoScale{1.f + 0.05f * drop_, 1.f + 0.1f * drop_};
+    storm_.cast(light1, light2, gelModel);
 
     // ---- The wall.
     sceneT_.bind();
@@ -797,12 +794,9 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     set2f(progWall_, "uViewC", viewC_.x, viewC_.y);
     set2f(progWall_, "uViewH", viewH_.x, viewH_.y);
     set3f(progWall_, "uLight1", light1);
-    set3f(progWall_, "uLight2", light2);
     set3f(progWall_, "uWall", lin(V.wall));
     set3f(progWall_, "uAmbient", lin(V.ambient) * (1.f + 1.5f * su.fill) + light1 * 0.075f);
     set4f(progWall_, "uCircle1", circle1[0], circle1[1], circle1[2], circle1[3]);
-    set4f(progWall_, "uCircle2", circle2[0], circle2[1], circle2[2], circle2[3]);
-    set1f(progWall_, "uDrop", drop_);
     set1f(progWall_, "uWallKind", V.wallKind);
     set1f(progWall_, "uBare", model ? 0.f : 1.f);
     set4f(progWall_, "uWarp", su.key.x, su.key.y, su.rot, 0.f);
@@ -818,8 +812,7 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     const int clrN = std::min(40, (int)clr.size() / 4);
     if (clrN) glUniform4fv(ugl::U(progWall_, "uClr"), clrN, clr.data());
     set1i(progWall_, "uClrN", clrN);
-    set2f(progWall_, "uEchoOff", echoOff.x, echoOff.y);
-    set2f(progWall_, "uEchoScale", echoScale.x, echoScale.y);
+    storm_.wallUniforms(progWall_);
     set2f(progWall_, "uLens", lensScreen_.x, lensScreen_.y);
     ugl::drawFullscreen();
 
@@ -841,9 +834,9 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progModel_, "uLensS", lensS);
     set3f(progModel_, "uLensU", cross(lensS, lensDir_));
     set3f(progModel_, "uLight1", light1);
-    set3f(progModel_, "uLight2", light2 * 1.6f);
+    set3f(progModel_, "uLight2", storm_.col);
     set3f(progModel_, "uL2Pos", vec3(22.f, 8.f, 18.f));
-    set1f(progModel_, "uDrop", drop_);
+    set1f(progModel_, "uDrop", storm_.env);
     set1f(progModel_, "uBare", model ? 0.f : 1.f);
     set1f(progModel_, "uTime", worldTime_);
     glUniform3fv(ugl::U(progModel_, "uGelC"), 7, &gelModel[0].x);

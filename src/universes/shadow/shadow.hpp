@@ -6,6 +6,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/shadow/storm.hpp"
 
 class ShadowUniverse : public Universe {
 public:
@@ -15,7 +16,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
-    void dropEnd() override { dropMode_ = false; }
+    void dropEnd() override { storm_.end(); }
     void refresh(float strength) override { glowIn_ = std::max(glowIn_, 0.4f * strength); }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
@@ -87,8 +88,7 @@ private:
     int level_ = 1;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f, energyS_ = 0.5f;
-    bool dropMode_ = false;
-    float drop_ = 0.f;          // the second projector, held through the drop
+    shadow_storm::Storm storm_; // the drop (storm.hpp)
     float dropSwell_ = 0.f;
     float kickIn_ = 0.f, glowIn_ = 0.f, lensGlow_ = 0.f;
     float swirl_ = 0.f, swirlAmp_ = 0.f;
