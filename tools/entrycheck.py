@@ -26,7 +26,7 @@ names = [n.strip() for n in a.only.split(",") if n.strip()]
 if not names:
     for l in subprocess.run([a.exe, "--list"], capture_output=True, text=True).stdout.splitlines():
         if m := re.match(r"([A-Z0-9][A-Z0-9 ]*?) +[a-z]", l): names.append(m[1])
-at = a.skip_at + 1.8 + 5.5  # the game just back, before its first piece lands
+at = a.skip_at + 1.8 + 4.7  # the game just back, before its first piece lands
 
 def run(job):
     name, src = job
