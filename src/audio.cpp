@@ -75,6 +75,14 @@ void AudioEngine::play(std::shared_ptr<Track> track, bool fadeIn) {
     atomicPos_ = 0;
     gen_++;
     fade_ = fadeIn ? 0.f : 1.f;
+    leaving_ = 0.f;
+    // (a song starting at once waits for its moment, paused: the last one's tail would wait with it and come back over it)
+    if (!fadeIn) previous_.reset();
+}
+
+void AudioEngine::fadeOut(float seconds) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    leaving_ = std::max(0.01f, seconds);
 }
 
 void AudioEngine::seek(double seconds) {
@@ -288,11 +296,12 @@ void AudioEngine::render(float* out, unsigned int frames) {
     }
 
     const float fadeStep = 1.0f / (1.2f * sampleRate_);
-    auto mixTrack = [&](Track* t, uint64_t& pos, float& fade, bool fadingIn) {
+    const float leaveStep = leaving_ > 0.f ? 1.f / (leaving_ * sampleRate_) : 0.f;
+    auto mixTrack = [&](Track* t, uint64_t& pos, float& fade, bool fadingIn, float outStep) {
         if (!t) return;
         const uint64_t n = t->frames();
         for (unsigned int i = 0; i < frames && pos < n; i++, pos++) {
-            fade = fadingIn ? std::min(1.f, fade + fadeStep) : std::max(0.f, fade - fadeStep);
+            fade = fadingIn ? std::min(1.f, fade + fadeStep) : std::max(0.f, fade - outStep);
             // Equal-power-ish curve.
             float g = std::sin(fade * 1.5707963f);
             out[i * 2] += t->pcm[pos * 2] * g;
@@ -303,14 +312,14 @@ void AudioEngine::render(float* out, unsigned int frames) {
     float speed = curSpeed_;
     if (glide <= 0.f) speed = target;
     const float glideStep = glide > 0.f ? 0.5f / (glide * sampleRate_) : 0.f;
-    if ((speed == 1.f && target == 1.f && bendPos_ >= bendLen_) || !current_) mixTrack(current_.get(), pos_, fade_, true);
+    if ((speed == 1.f && target == 1.f && bendPos_ >= bendLen_) || !current_) mixTrack(current_.get(), pos_, fade_, leaving_ <= 0.f, leaveStep);
     else {
         // Slowed down: read between frames with linear interpolation.
         const Track* t = current_.get();
         const uint64_t n = t->frames();
         for (unsigned int i = 0; i < frames && pos_ < n; i++) {
             if (speed != target) speed = speed < target ? std::min(target, speed + glideStep) : std::max(target, speed - glideStep);
-            fade_ = std::min(1.f, fade_ + fadeStep);
+            fade_ = leaving_ > 0.f ? std::max(0.f, fade_ - leaveStep) : std::min(1.f, fade_ + fadeStep);
             float g = std::sin(fade_ * 1.5707963f), a = (float)frac_;
             uint64_t q = std::min(pos_ + 1, n - 1);
             out[i * 2] += (t->pcm[pos_ * 2] * (1 - a) + t->pcm[q * 2] * a) * g;
@@ -330,7 +339,7 @@ void AudioEngine::render(float* out, unsigned int frames) {
     }
     curSpeed_ = speed;
     if (previous_) {
-        mixTrack(previous_.get(), prevPos_, prevFade_, false);
+        mixTrack(previous_.get(), prevPos_, prevFade_, false, fadeStep);
         if (prevFade_ <= 0.f || prevPos_ >= previous_->frames()) previous_.reset();
     }
     atomicPos_ = pos_;

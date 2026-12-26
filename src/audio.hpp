@@ -36,8 +36,10 @@ public:
     uint32_t sampleRate() const { return sampleRate_; }
     int takeLate() { return late_.exchange(0); } // blocks asked for too late since the last call (a gap heard, most likely)
 
-    // crossfades from the current track; fadeIn false: the song starts at full level on its first frame
+    // crossfades from the current track; fadeIn false: the song starts at full level on its first frame, alone
     void play(std::shared_ptr<Track> track, bool fadeIn = true);
+    // The current song fades out to silence over `seconds` (it plays on, silent, until the next play()).
+    void fadeOut(float seconds);
     std::shared_ptr<Track> current() const { return current_; }
     double position() const;                 // seconds into the current track (where the mix has got to: it moves by whole audio blocks)
     // The song's clock for the game (main thread only): the position carried on in real time between the audio blocks
@@ -106,6 +108,7 @@ private:
     int64_t clockNs_ = 0;
     uint32_t clockGen_ = ~0u;
     float fade_ = 1.f, prevFade_ = 0.f;
+    float leaving_ = 0.f; // the current song's fade out, in seconds (0: none)
     struct Voice {
         std::shared_ptr<const std::vector<float>> pcm;
         size_t pos = 0;

@@ -2130,6 +2130,7 @@ bool App::frame() {
                 break_ = BREAK_OUT;
                 breakT_ = 0;
                 breakSkip_ = wantSkip_ || songFinished();
+                if (breakSkip_) audio_.fadeOut(OUT_HIDE + 0.8f); // (the song goes with the picture)
                 wantSkip_ = false;
                 skipToast_ = 0;
                 std::printf("[app] break: outro at %.2f s\n", songTime_);
