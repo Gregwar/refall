@@ -48,7 +48,7 @@ uniform float uTanH, uAspect, uTime, uPx;
 uniform int uKind;
 uniform vec3 uSunDir, uSunCol, uSkyZ, uSkyH, uAmb, uFog;
 uniform vec3 uStone, uStone2, uMoss, uMoss2, uLeaf, uLeafLit, uBark, uGround;
-uniform float uGap, uSway, uGold, uWorldA;
+uniform float uGap, uSway, uWorldA;
 uniform float uHaze; // the flat haze's strength (the variant's, thicker in the calm parts)
 uniform float uLineK; // the world's pixels per screen pixel (1, or its share of the resolution): the lines' widths
                       // are the screen's, the same whatever the world's resolution
@@ -107,7 +107,7 @@ float sunThrough(vec3 p) {
     // (a low sun comes in under the canopy's edge: its light is cut by the leaves nearer by)
     float tc = min((CAN_Y - p.y) / max(uSunDir.y, 0.08), 40.0);
     vec2 q = p.xz + uSunDir.xz * tc;
-    return 1.0 - 0.94 * canopy(q, 0.6) * (1.0 - 0.45 * uGold);
+    return 1.0 - 0.94 * canopy(q, 0.6);
 }
 
 // ---- the sky: a flat gradient, flat clouds with an inked rim, a crisp pale sun, the far hills one flat silhouette
@@ -311,8 +311,9 @@ void main() {
         float fd = length(wp - uFocus.xyz) / uFocusR;
         col += vec3(1.0, 0.72, 0.38) * uFocus.w * 0.45 * pStep(0.6, exp(-fd * fd));
     }
+    if (id == 1.0 || id == 3.0) col += coreLight(alb, nW0, wp);
     col = mix(col, INK, ln * 0.9 * (1.0 - paneMask(gl_FragCoord.xy / uWorldRes)));
-    col += vec3(1.6, 1.05, 0.5) * edge * (1.0 + uGold);
+    col += vec3(1.6, 1.05, 0.5) * edge;
     frag = vec4(max(inkHaze(col, t), 0.0), 1.0);
 }
 )";
@@ -321,7 +322,9 @@ void main() {
 inline const char* SKY_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
-void main() { frag = vec4(sky(rayDir(vUv), 1.0 - paneMask(vUv)), 1.0); }
+void main() {
+    frag = vec4(sky(rayDir(vUv), 1.0 - paneMask(vUv)), 1.0);
+}
 )";
 
 // ---- the foliage: cards (the far jungle's walls, the lianas), their outlines computed where they are, at the full
@@ -557,6 +560,7 @@ void main() {
             cre = max(cre, smoothstep(0.75, 0.45, dot(normalAt(q, px), Nc)) * smoothstep(0.02, 0.0, abs(tn - t) / max(t, 0.5) - 0.02));
     }
     col = mix(col, INK, max(sil, cre * 0.8 * (1.0 - smoothstep(20.0, 70.0, t))) * (1.0 - paneMask(uv)));
+    if (uDk > 0.0) { vec4 h = heart(rayDir(uv), t); col = mix(col, h.rgb, h.a); }
     // the braziers' flames
     vec3 rd = rayDir(uv);
     if (uPrime > 0.01) {
@@ -673,6 +677,8 @@ uniform vec4 uView;
 uniform vec3 uVeil;
 uniform float uWellA, uColA, uPx;
 uniform vec4 uColL, uColR;
+uniform vec4 uColS;   // the score's column, on a pane of its own while the drop's world goes by behind it
+uniform float uColSA;
 uniform sampler2D uFrost; // the scene blurred
 float rect(vec2 w, vec4 r) { vec2 c = (r.xy + r.zw) * 0.5, h = (r.zw - r.xy) * 0.5; return max(abs(w.x - c.x) - h.x, abs(w.y - c.y) - h.y); }
 void main() {
@@ -683,6 +689,7 @@ void main() {
     // inside a pane: the blurred world under the pane's tint, replacing the sharp one (opaque); the HUD's panes fade
     // out with the bridge (uColA 0)
     float k = max(inW, inC * uColA / max(uWellA, 1e-3));
+    k = max(k, (1.0 - smoothstep(-px, px, rect(w, uColS))) * uColSA);
     vec3 c = mix(texture(uFrost, vUv).rgb, uVeil, uWellA);
     frag = vec4(c * k, k);
 }

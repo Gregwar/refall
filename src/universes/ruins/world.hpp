@@ -87,6 +87,12 @@ struct State {
     float col[8] = {};
 };
 
+// A move laid over the pieces' own (the drop's, see burst.hpp): c is where the piece's middle is now
+struct Mover {
+    virtual ~Mover() = default;
+    virtual Aff move(const vec3& c, float seed, bool column) const = 0;
+};
+
 // One instance, as the shaders read it: the model (rows of a 3x4, rest -> now, the kit's placement included), the
 // rest placement (center, seed; scale, dissolve), params (glow, material override, -, -).
 struct Inst { float m[12], c[4], s[4], p[4]; };
@@ -97,7 +103,9 @@ public:
     void build(int kind);
     int kind() const { return kind_; }
     // the instances and their draws for this state; snap: the dissolves jump to their targets (no dust)
-    void animate(const State& st, float dt, bool snap, std::vector<Inst>& inst, std::vector<Draw>& draws);
+    // over: the stones moved by it, the temple's solid mass drawn as blocks (buildBlocks)
+    void animate(const State& st, float dt, bool snap, std::vector<Inst>& inst, std::vector<Draw>& draws, const Mover* over = nullptr);
+    void buildBlocks();
     const std::vector<Vtx>& verts() const { return verts_; }
     // the fig's roots, rebuilt as they withdraw (KHMER); true when they changed
     bool figChanged() const { return figChanged_; }
@@ -123,6 +131,9 @@ private:
     bool figChanged_ = false;
     int instTris_ = 0;
     void buildFig(float rk);
+    std::vector<Piece> blocks_;            // the temple's solid mass in blocks (a: MAYA's place in the crater)
+    int staticIdx_ = -1;                   // the static mesh's piece
+    Range mass_;                           // its triangles in the static mesh
 };
 
 } // namespace ruins

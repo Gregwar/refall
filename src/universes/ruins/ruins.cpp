@@ -7,7 +7,8 @@
 // camera drifts slowly around it, keeping it beside the well. The pieces are stone blocks drawn in ink, one per
 // cell: a flat colour, a bold outline, a frame and a glyph (I three bars, O a sun disc, T a cross, S a spiral, Z two
 // waves, J a stepped pyramid, L an eye); a cleared row cracks and crumbles behind the well and sends dust to the next
-// repairs. The drop turns the sun to golden hour for the whole drop section (and the dust glows). Before a song the
+// repairs. In the drop the temple bursts into its blocks around a heart of gold; they hang in the
+// air, kicked by every beat, and fly back at its end (burst.hpp). Before a song the
 // camera comes in from a step back onto the inked ruins; after it the camera pulls back as the sun weakens. The well
 // and the HUD's two columns sit on panes of frosted glass.
 //
@@ -61,7 +62,7 @@ using ugl::setMat;
 using Palette = RuinsUniverse::Palette;
 
 GLuint compile(const char* vs, const char* fs, const char* name, bool scene = false) {
-    const std::string common = std::string(shaders::COMMON_GLSL) + (scene ? shaders::SCENE_GLSL : "");
+    const std::string common = std::string(shaders::COMMON_GLSL) + (scene ? std::string(shaders::SCENE_GLSL) + ruins_burst::GLSL : "");
     std::string f(fs);
     f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + common);
     // (the shared code's derivatives, for its fragment shaders, mean nothing in a vertex shader, and GLSL ES refuses
@@ -831,9 +832,9 @@ void RuinsUniverse::hudLine(const HudText& h, text::Line& out) {
     };
     switch (h.role) {
     case HUD_UNIVERSE: {
-        // the name in spaced capitals, then the variant and the hour of the light in italics, higher
+        // the name in spaced capitals, then the variant and the moment in italics, higher
         const char* hour = slow_ > 0.5f ? "blue hour"
-                           : gold_ > 0.5f ? "golden hour"
+                           : clock_.on ? "stones aloft"
                            : linesEased_ < 12.f ? "overgrown"
                            : prime_ > 0.5f ? "in its prime"
                                            : "time rewinding";
@@ -913,15 +914,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    bool sectionKnown = false, sectionDrop = false;
-    for (const HudText& h : f.hud)
-        if (h.role == HUD_SECTION) {
-            sectionKnown = true;
-            sectionDrop = h.text == "DROP";
-        }
-    const bool isDrop = overT_ < 0.f && (sectionKnown ? sectionDrop : dropMode_ && (!music.hasSong || music.speed > 1.26f));
-    // the golden hour: in over a few seconds when the drop lands, held for the whole drop, out slowly after it
-    gold_ = approach(gold_, isDrop ? 1.f : 0.f, isDrop ? 0.9f : 0.3f, dt);
     swell_ = approach(swell_, 0.f, 0.5f, dt);
     {
         const Palette target = paletteOf(variant_);
@@ -939,8 +931,9 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         kickS_ = approach(kickS_, k, k > kickS_ ? 5.f : 1.2f, dt);
     }
     kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
+    stepBurst(dropMode_ && overT_ < 0.f && !f.bare, beat, f.paused ? 0.f : dt);
     // the leaves sway more as the music rises (slow envelopes; the phase runs a little faster too)
-    swayAmp_ = approach(swayAmp_, 0.35f + 0.4f * wm + 0.35f * wp + 0.2f * gold_, 0.5f, dt);
+    swayAmp_ = approach(swayAmp_, 0.35f + 0.4f * wm + 0.35f * wp, 0.5f, dt);
     sway_ += wdt * (0.6f + 0.5f * wm + 0.4f * wp);
     // the drift
     if (!f.paused) camPhase_ += wdt * (1.f + 0.25f * wm + 0.2f * wp);
@@ -988,7 +981,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         const float target = f.bare ? lines_ : paceLines(game, (float)extraLines(time_));
         if (linesEased_ < 0.f) linesEased_ = target;
         lines_ = target;
-        const float cap = (target < linesEased_ ? 10.f : 0.9f * (1.f + 0.5f * gold_)) * std::clamp(paceScale(), 1.f, 2.5f);
+        const float cap = (target < linesEased_ ? 10.f : 0.9f) * std::clamp(paceScale(), 1.f, 2.5f);
         const bool reset = linesEased_ >= 0.f && target < linesEased_ - 6.f; // a new game: time forward again
         const bool first = planFor_ < 0;
         linesEased_ += std::clamp((target - linesEased_) * 1.4f * wdt, -cap * wdt, cap * wdt);
@@ -1089,20 +1082,22 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const float world = 1.f - smoothstepf(0.f, 0.7f, bridge);
 
-    // ---- The light: late morning, high sun behind the temple; the drop's golden hour, a
-    // low warm sun on the left raking across the stones; slow motion a cool blue hush.
+    // ---- The light: late morning, high sun behind the temple; slow motion a cool blue hush.
     const int kind = VARIANTS[wrapV(variant_)].kind;
-    const float g = smoothstepf(0.f, 1.f, gold_);
-    vec3 sunDir = normalize(lerp(normalize(vec3(-0.5f, 0.76f, 0.3f)), normalize(vec3(-0.82f, 0.2f, 0.36f)), g));
-    vec3 sunC = lerp(pal_.sun * 2.5f, vec3(3.8f, 1.85f, 0.6f), g);
-    vec3 skyZ = lerp(pal_.skyZ, vec3(0.42f, 0.42f, 0.52f), g);
-    vec3 skyH = lerp(pal_.skyH, vec3(1.25f, 0.78f, 0.34f), g);
-    vec3 amb = lerp(pal_.amb * 0.9f, pal_.amb * vec3(0.95f, 0.66f, 0.5f) * 0.7f, g);
+    const vec3 sunDir = normalize(vec3(-0.5f, 0.76f, 0.3f));
+    vec3 sunC = pal_.sun * 2.5f, skyZ = pal_.skyZ, skyH = pal_.skyH, amb = pal_.amb * 0.9f;
     // the flat haze: the variant's own (its humid mist or its clear air), thicker in the calm parts (the setup and the
     // teardown show the inked ruins as they are: no haze rising over them)
     const float hazeK = std::sqrt(VARIANTS[wrapV(variant_)].fogK / 0.004f) * (1.f + 0.2f * (1.f - wm));
     sunC = sunC * (1.2f * (1.f - 0.5f * smoothstepf(0.15f, 1.f, f.teardown)));
-    float gap = VARIANTS[wrapV(variant_)].gap + 0.16f * g;
+    float gap = VARIANTS[wrapV(variant_)].gap;
+    if (clock_.live()) { // the drop: its heart of gold outshines the day
+        const float k = clock_.k;
+        sunC = lerp(sunC, sunC * vec3(0.5f, 0.42f, 0.5f), k);
+        amb = lerp(amb, vec3(0.2f, 0.17f, 0.32f), k);
+        skyZ = lerp(skyZ, vec3(0.05f, 0.06f, 0.2f), k);
+        skyH = lerp(skyH, vec3(0.62f, 0.3f, 0.26f), k);
+    }
     {
         const vec3 hush(0.55f, 0.7f, 1.15f);
         sunC = lerp(sunC, sunC * hush * 0.45f, slow_);
@@ -1116,7 +1111,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     // ---- Sprites.
     back_.clear();
     front_.clear();
-    const vec3 birdC = lerp(pal_.leaf * 0.25f, vec3(0.05f, 0.03f, 0.02f), g);
+    const vec3 birdC = pal_.leaf * 0.25f;
     if (!f.bare) {
         for (const Bit& b : chips_) {
             if (b.age < 0.f) continue;
@@ -1135,7 +1130,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     {
-        const vec3 dc = lerp(vec3(1.0f, 0.82f, 0.55f), vec3(1.4f, 0.9f, 0.45f), g);
+        const vec3 dc = vec3(1.0f, 0.82f, 0.55f);
         for (const Swirl& s : swirls_) {
             if (s.age < 0.f) continue;
             const float t = s.age / s.life, e = smoothstepf(0.f, 1.f, t);
@@ -1152,7 +1147,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     {
         static const unsigned FLY_C[4] = {0x5aa8ff, 0xffd060, 0xff8a40, 0xf4f0e0};
         for (const Fly& fl : flies_) {
-            const vec3 c = ugl::toLinear(hex(FLY_C[(int)fl.hue & 3])) * lerpf(0.8f, 1.1f, g);
+            const vec3 c = ugl::toLinear(hex(FLY_C[(int)fl.hue & 3])) * 0.8f;
             sprite(back_, fl.p, 0.2f, c, 0.85f * world * (1.f - over_), 4, time_ * 9.f + fl.phase);
         }
     }
@@ -1171,7 +1166,8 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         st.wear = wear_;
         st.prime = prime_;
         for (int i = 0; i < 8; i++) st.col[i] = col_[i];
-        scene_.animate(st, f.paused ? 0.f : wdt, snapNext_ || f.bare, inst_, draws_);
+        scene_.buildBlocks();
+        scene_.animate(st, f.paused ? 0.f : wdt, snapNext_ || f.bare, inst_, draws_, clock_.live() ? &burst_ : nullptr);
         snapNext_ = false;
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
         glBufferData(GL_ARRAY_BUFFER, inst_.size() * sizeof(ruins::Inst), inst_.data(), GL_STREAM_DRAW);
@@ -1244,7 +1240,6 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set2f(P, "uWorldRes", (float)msW_, (float)msH_);
         set1f(P, "uGap", gap);
         set1f(P, "uSway", swayAmp_);
-        set1f(P, "uGold", g);
         set1f(P, "uWorldA", world);
         set1f(P, "uJungle", jungle_);
         set1f(P, "uWear", wear_);
@@ -1257,6 +1252,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set1i(P, "uCornerTex", 4);
         set1f(P, "uSoft", 1.7f / shadowSize_);
         set2f(P, "uNF", NEAR, FAR);
+        burstUniforms(P);
     };
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
@@ -1385,6 +1381,9 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         const auto pl = paneL(), pr = paneR();
         set4f(progVeil_, "uColL", pl[0], pl[1], pl[2], pl[3]);
         set4f(progVeil_, "uColR", pr[0], pr[1], pr[2], pr[3]);
+        // (the score's column on a pane of its own while the stones fly behind it)
+        set4f(progVeil_, "uColS", pl[0], -8.f, pl[2], 2.4f);
+        set1f(progVeil_, "uColSA", clock_.k * world);
         ugl::drawFullscreen();
     }
     if (!cells_.empty()) {
@@ -1425,6 +1424,35 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progPost_, "uFade", saturate(f.fade));
     set1f(progPost_, "uDim", dimT_);
     ugl::drawFullscreen();
+}
+
+// =====================================================================================================
+// The drop (burst.hpp)
+// =====================================================================================================
+
+void RuinsUniverse::stepBurst(bool want, double beat, float dt) {
+    clock_.step(want, beat, dt);
+    if (!clock_.live()) return;
+    // the heart: in the temple, off the score's column
+    const vec3 at(0.f, VARIANTS[wrapV(variant_)].kind == 2 ? 9.f : 13.f, -52.f);
+    burst_.core = at;
+    const float z = std::max(1.f, dot(at - eye_, fwd_)), nx = dot(at - eye_, right_) / (z * tanH_ * aspect_);
+    const float w = (nx < 0.f ? -1.f : 1.f) * std::clamp(std::fabs(nx), 0.74f, 0.78f);
+    heart_ = at + right_ * ((w - nx) * z * tanH_ * aspect_);
+    burst_.k = clock_.on ? clock_.k * (1.f + 0.35f * std::exp(-clock_.age * 5.f)) : clock_.k;
+    burst_.kick = clock_.kick(3.5f, 0.6f) * clock_.k;
+    burst_.t = time_;
+    // a slow turn, a notch each bar
+    const float b = clock_.beat;
+    burst_.turn = (0.10f * b + 0.22f * (std::floor(b * 0.25f) + ruins_burst::outBack(std::min(1.f, clock_.bar() * 4.f)) - 1.f)) * clock_.k;
+    heartAng_ += dt * 0.35f;
+}
+
+void RuinsUniverse::burstUniforms(GLuint P) const {
+    const float beatK = clock_.kick(3.5f, 0.6f);
+    set1f(P, "uDk", clock_.k);
+    set4f(P, "uDb", clock_.beat, beatK, clock_.on && clock_.n() % 4 == 0 ? beatK : 0.f, heartAng_);
+    set3f(P, "uCore", heart_);
 }
 
 // The world's meshes for a variant (world.cpp), uploaded, and its foliage cards (planes whose leafy masks the
@@ -1626,7 +1654,7 @@ void RuinsUniverse::drawMeshes(GLuint) {
 
 const UniverseEntry& universe_ruins() {
     static const UniverseEntry e{
-        "RUINS", "time runs backwards over the song: the jungle recedes from overgrown ruins that repair themselves, fallen drums flying back onto their columns and stones re-forming from dust, until the temple stands in its prime, all drawn and inked like a comic; the blocks are drawn in ink with a glyph each, and the drop turns the sun to golden hour",
+        "RUINS", "time runs backwards over the song: the jungle recedes from overgrown ruins that repair themselves, fallen drums flying back onto their columns and stones re-forming from dust, until the temple stands in its prime, all drawn and inked like a comic; the blocks are drawn in ink with a glyph each, and on the drop the temple bursts into its stones, hanging around a heart of gold",
         [] { return std::unique_ptr<Universe>(new RuinsUniverse()); },
         // Fits most songs; the calm, contemplative ones a little better.
         [](const SongLook& l) { return 0.8f + 0.25f * (1.f - l.density) + 0.1f * (1.f - l.dynamics); },

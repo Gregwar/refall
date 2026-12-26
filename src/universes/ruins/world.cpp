@@ -658,6 +658,7 @@ void Scene::build(int kind) {
         }
 
     // ---------------------------------------------------------------- the temple
+    mass_.first = (int)verts_.size();
     b.mat = 1.f; b.flag = 0.f; b.o = TC;
     auto blockAt = [&](const vec3& lo, const vec3& hi, float seed, int role, int group, float a = 0.f, float bb = 0.f) {
         const int pi = addKit(K_BLOCK, TC + (lo + hi) * 0.5f, (hi - lo) * 0.5f, seed, role);
@@ -1108,6 +1109,9 @@ void Scene::build(int kind) {
     }
     b.o = vec3(0, 0, 0);
 
+    mass_.count = (int)verts_.size() - mass_.first;
+    blocks_.clear();
+
     // ---------------------------------------------------------------- the braziers
     for (int i = 0; i < 4; i++) {
         const int pi = addKit(K_BRAZIER, BRZ[kind * 4 + i], V3(1, 1, 1), (float)i, R_BRAZIER);
@@ -1151,12 +1155,85 @@ void Scene::build(int kind) {
     const int off = (int)verts_.size();
     verts_.insert(verts_.end(), pv.begin(), pv.end());
     for (size_t i = 1; i < parts.size(); i++) parts[i].r.first += off;
+    staticIdx_ = (int)pieces_.size();
     for (Piece& p : parts) pieces_.push_back(p);
     vis_.assign(pieces_.size(), -1.f);
     instTris_ = 0;
     for (const Piece& p : pieces_) instTris_ += (p.kit >= 0 ? kit_[p.kit].count : p.r.count) / 3;
     if (kind == 1) buildFig(0.4f);
     else { fig_.clear(); figChanged_ = true; }
+}
+
+// The temple's solid mass (what the static mesh draws of it) as blocks laid in courses, for a drop that takes it apart
+void Scene::buildBlocks() {
+    if (!blocks_.empty()) return;
+    int n = 0;
+    auto put = [&](const vec3& c, const vec3& h, float yaw = 0.f) {
+        Piece p;
+        p.kit = K_BLOCK;
+        p.c = TC + c;
+        p.s = h;
+        p.seed = ghash(n * 0.77f, 3.1f) * 9.f;
+        p.rot = V3(0.f, yaw, 0.f);
+        p.a = kind_ == 0 && c.x > 4.f && c.z > 4.f && c.y < 15.f ? craterRho(c) : 9.f;
+        blocks_.push_back(p);
+        n++;
+    };
+    // a course round a rectangle (hx, hz: its half size), d deep, y0..y1, in blocks about bl long, off: its joints' shift
+    auto ring = [&](float hx, float hz, float d, float y0, float y1, float bl, float off) {
+        for (int s = 0; s < 4; s++) {
+            const bool ax = s < 2;
+            const float sg = s % 2 ? -1.f : 1.f, L = ax ? hx : hz - d, F = ax ? hz : hx;
+            for (float u = -L - off * bl; u < L - 0.05f; u += bl) {
+                const float a = std::max(u, -L), e = std::min(u + bl, L);
+                if (e - a < 0.15f) continue;
+                const vec3 c = ax ? V3((a + e) * 0.5f, (y0 + y1) * 0.5f, sg * (F - d * 0.5f)) : V3(sg * (F - d * 0.5f), (y0 + y1) * 0.5f, (a + e) * 0.5f);
+                const vec3 h = ax ? V3((e - a) * 0.5f, (y1 - y0) * 0.5f, d * 0.5f) : V3(d * 0.5f, (y1 - y0) * 0.5f, (e - a) * 0.5f);
+                put(c, h);
+            }
+        }
+    };
+    auto floorAt = [&](float hx, float hz, float y, float th, float st) {
+        for (float x = -hx; x < hx - 0.05f; x += st)
+            for (float z = -hz; z < hz - 0.05f; z += st)
+                put(V3(x + st * 0.5f, y - th * 0.5f, z + st * 0.5f), V3(st * 0.5f, th * 0.5f, st * 0.5f));
+    };
+    if (kind_ == 0) {
+        for (int k = 0; k < 7; k++) {
+            const float s = 22.f - k * 2.6f, y0 = 3.f * k;
+            ring(s - 0.1f, s - 0.1f, 2.2f, y0, y0 + 1.05f, 2.5f, 0.3f);
+            ring(s - 0.45f, s - 0.45f, 2.2f, y0 + 1.05f, y0 + 2.1f, 2.5f, 0.8f);
+            ring(s - 0.6f, s - 0.6f, 2.9f, y0 + 2.1f, y0 + 3.f, 2.9f, 0.5f);
+        }
+        for (int k = 0; k < 34; k++) {
+            const float z = 26.f - (k + 1) * 0.58f, y = (k + 0.5f) * 0.6f;
+            for (int i = 0; i < 3; i++) put(V3(-2.4f + 2.4f * i, y, z), V3(1.2f, 0.3f, 0.6f));
+            if (k % 2 == 0)
+                for (float sx : {-1.f, 1.f}) put(V3(sx * 4.15f, y + 0.8f, z), V3(0.55f, 0.75f, 0.75f));
+        }
+    } else if (kind_ == 1) {
+        ring(25.f, 16.f, 1.8f, 0.f, 1.2f, 2.6f, 0.2f);
+        ring(25.f, 16.f, 1.8f, 1.2f, 2.4f, 2.6f, 0.7f);
+        ring(25.f, 16.f, 1.8f, 2.4f, 3.5f, 2.6f, 0.4f);
+        for (float x = -25.4f; x < 25.3f; x += 2.54f)
+            for (float z = 9.f; z < 14.3f; z += 2.7f) put(V3(x + 1.27f, 3.75f, z + 1.35f), V3(1.27f, 0.25f, 1.35f));
+        for (int k = 0; k < 8; k++)
+            for (int i = 0; i < 4; i++) put(V3(-3.f + 2.f * i, 0.5f * k + 0.25f, 18.1f - 0.55f * k), V3(1.f, 0.25f, 0.5f));
+        const vec4 T3[3] = {vec4(0.f, 4.f, -6.f, 1.35f), vec4(-15.f, 4.f, -1.f, 0.85f), vec4(15.f, 4.f, -1.f, 0.85f)};
+        for (const vec4& t : T3) {
+            const float w = t.w, R = 4.7f * w;
+            for (int c = 0; c < 4; c++)
+                for (int i = 0; i < 12; i++) {
+                    const float a = (i + 0.5f * (c & 1)) * TAU / 12.f;
+                    put(V3(t.x + std::cos(a) * R, t.y + (c + 0.5f) * 1.5f * w, t.z + std::sin(a) * R), V3(1.35f, 0.74f, 0.8f) * w, 1.5708f - a);
+                }
+        }
+    } else {
+        ring(15.6f, 11.6f, 1.8f, 0.f, 0.9f, 2.4f, 0.2f);
+        ring(14.8f, 10.8f, 1.8f, 0.9f, 1.8f, 2.4f, 0.7f);
+        ring(14.f, 10.f, 1.8f, 1.8f, 2.7f, 2.4f, 0.4f);
+        floorAt(12.f, 8.f, 2.7f, 0.5f, 2.f);
+    }
 }
 
 // KHMER's strangler fig: its trunk straddling the gallery, its roots pouring over it, each withdrawing from its tip
@@ -1216,7 +1293,7 @@ void Scene::buildFig(float rk) {
 // The restoration, each frame
 // =====================================================================================================
 
-void Scene::animate(const State& st, float dt, bool snap, std::vector<Inst>& inst, std::vector<Draw>& draws) {
+void Scene::animate(const State& st, float dt, bool snap, std::vector<Inst>& inst, std::vector<Draw>& draws, const Mover* over) {
     inst.clear();
     draws.clear();
     const float T = st.temple;
@@ -1387,6 +1464,20 @@ void Scene::animate(const State& st, float dt, bool snap, std::vector<Inst>& ins
         if (snap || v < 0.f || p.role == R_SINK || p.role == R_BRAZIER) v = target;
         else v = v < target ? std::min(target, v + rate) : std::max(target, v - rate);
         if (v >= 0.999f) continue;
+        if (over) {
+            if (i == (size_t)staticIdx_) {
+                // (the static mesh around the temple's mass)
+                emit(p, D, v, 0.f);
+                const int at = (int)inst.size() - 1, end = mass_.first + mass_.count;
+                draws.push_back({Range{p.r.first, mass_.first - p.r.first}, at, 1, false});
+                draws.push_back({Range{end, p.r.first + p.r.count - end}, at, 1, false});
+                kitFirst = (int)inst.size();
+                continue;
+            }
+            if (p.role == R_CORE) continue;
+            const bool column = p.kit >= 0 && p.c.z > -29.f && p.mat == 3.f;
+            if (p.role != R_SINK && p.role != R_MOUND && (column || p.c.z < -30.f)) D = over->move(D(p.c), p.seed, column) * D;
+        }
         const float glow = p.role == R_SHOW || p.role == R_GONE || p.role == R_FLYIN || p.role == R_CHUNK ? v * (1.f - v) * 4.f : 0.f;
         if (p.kit < 0) {
             emit(p, D, v, glow);
@@ -1395,6 +1486,12 @@ void Scene::animate(const State& st, float dt, bool snap, std::vector<Inst>& ins
         } else emit(p, D, v, glow);
     }
     flush();
+    if (over && !blocks_.empty()) {
+        const int first = (int)inst.size();
+        for (const Piece& p : blocks_)
+            if (p.a >= open) emit(p, over->move(p.c, p.seed, false) * Aff::tr(p.c) * tumble(p.rot, 1.f) * Aff::tr(p.c * -1.f), 0.f, 0.f);
+        draws.push_back({kit_[K_BLOCK], first, (int)inst.size() - first, false});
+    }
     // the fig's roots, withdrawing (rebuilt when they changed enough)
     figChanged_ = false;
     if (kind_ == 1) {

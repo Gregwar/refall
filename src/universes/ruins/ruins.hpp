@@ -6,6 +6,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/ruins/burst.hpp"
 #include "universes/ruins/world.hpp"
 
 class RuinsUniverse : public Universe {
@@ -138,6 +139,13 @@ private:
     void drawMeshes(GLuint prog);
 
     // ---- Song, variant, staging.
+    ruins_burst::Clock clock_; // the drop (burst.hpp)
+    ruins_burst::Burst burst_;
+    float heartAng_ = 0.f;
+    vec3 heart_{0, 12, -52};
+    void stepBurst(bool want, double beat, float dt);
+    void burstUniforms(GLuint p) const;
+
     int variant_ = 0;
     uint64_t seed_ = 1;
     Rng rng_{0x2B1E5};
@@ -146,7 +154,7 @@ private:
     int level_ = 1;
     bool hasLevel_ = false, dropMode_ = false, slowOn_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f, energy_ = 0.5f;
-    float gold_ = 0.f, swell_ = 0.f, kickIn_ = 0.f, kickS_ = 0.f, slow_ = 0.f, dimT_ = 0.f;
+    float swell_ = 0.f, kickIn_ = 0.f, kickS_ = 0.f, slow_ = 0.f, dimT_ = 0.f;
     float time_ = 0.f, sway_ = 0.f, swayAmp_ = 0.3f;
     Bridge bridge_;
     const int shadowSize_ = gfx::shadowSize(2048); // its shadow map's size (OPTIONS > GRAPHICS > SHADOWS)
