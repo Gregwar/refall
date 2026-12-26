@@ -550,6 +550,7 @@ private:
     // A song's section pace is at most x1 over its first seconds (EXPERT: fewer).
     static constexpr float CALM_START_SECONDS = 20.f, CALM_START_SECONDS_EXPERT = 8.f;
     static constexpr float OUT_HIDE = 1.6f;  // the game fades away
+    static constexpr float SKIP_HIDE = 0.6f, SKIP_BLACK = 1.6f, SKIP_END = 1.8f; // "next song": the game gone, the black, the next title
     static constexpr float OUT_DARK = 2.0f;  // the world fades to black, ending with the song
     static constexpr float IN_CARD = 0.2f, IN_HOLD = 0.8f, IN_SHRINK = 2.1f, IN_WORLD = 3.5f, IN_SHOW = 4.4f, IN_END = 5.6f;
     bool gameFrozen() const { return break_ != BREAK_OFF; }
@@ -1314,14 +1315,13 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
     }
     if (break_ == BREAK_OUT) {
         b.leaving = true;
-        const float hide = breakSkip_ ? 1.f : OUT_HIDE;
+        const float hide = breakSkip_ ? SKIP_HIDE : OUT_HIDE;
         // the teardown runs from the song's last game frame to the end of the black (with the song when it plays on)
-        float tEnd = hide + 1.6f;
+        float tEnd = SKIP_BLACK;
         if (!breakSkip_ && track_) tEnd = std::max(OUT_HIDE + 1.f, t + (float)(track_->duration() - 0.2 - songTime_));
         b.teardown = saturate(t / std::max(0.1f, tEnd));
         b.play = 1.f - smoothstepf(0.f, hide, t);
-        const float dark0 = hide + 0.4f;
-        float black = smoothstepf(dark0, dark0 + 1.2f, t);
+        float black = smoothstepf(SKIP_HIDE, SKIP_BLACK, t);
         if (!breakSkip_ && track_) {
             // ends with the song, but never before the game is gone
             const float songBlack = smoothstepf((float)track_->duration() - OUT_DARK - 0.2f, (float)track_->duration() - 0.2f, (float)songTime_);
@@ -2130,12 +2130,12 @@ bool App::frame() {
                 break_ = BREAK_OUT;
                 breakT_ = 0;
                 breakSkip_ = wantSkip_ || songFinished();
-                if (breakSkip_) audio_.fadeOut(OUT_HIDE + 0.8f); // (the song goes with the picture)
+                if (breakSkip_) audio_.fadeOut(SKIP_BLACK); // (the song goes with the picture)
                 wantSkip_ = false;
                 skipToast_ = 0;
                 std::printf("[app] break: outro at %.2f s\n", songTime_);
             }
-            const bool outroDone = breakSkip_ ? breakT_ >= OUT_HIDE + 0.4f + 1.2f : songFinished() && breakT_ >= OUT_HIDE + 1.f;
+            const bool outroDone = breakSkip_ ? breakT_ >= SKIP_END : songFinished() && breakT_ >= OUT_HIDE + 1.f;
             if (break_ == BREAK_OUT && outroDone && mode_ == MODE_CAMPAIGN && run_.finishing) {
                 campaignEnd();
                 swap();
@@ -2146,6 +2146,16 @@ bool App::frame() {
                 breakT_ = 0;
                 startTrack(std::move(nextTrack_));
                 std::printf("[app] break: intro\n");
+            } else if (break_ == BREAK_IN && wantSkip_ && !viewer_) {
+                // "next song" again on the title's black: straight to the one after (not once its world comes up: it
+                // would wait, start the song and cut it at once)
+                if (breakT_ >= IN_SHRINK) wantSkip_ = false;
+                else if (nextTrack_) {
+                    wantSkip_ = false;
+                    breakT_ = 0;
+                    startTrack(std::move(nextTrack_));
+                    std::printf("[app] break: intro (skipped again)\n");
+                }
             }
         } else if (mode_ == MODE_CAMPAIGN && track_ && songFinished() && !game_.over()) { // no breaks (REFALL_NO_BREAK)
             campaignSongSurvived();
@@ -2268,7 +2278,9 @@ bool App::frame() {
             std::printf("[input] next song pressed (%zu songs, next %s)\n", lib_.size(),
                         nextTrack_ ? ("ready: " + nextTrack_->title).c_str() : ("loading: " + lib_.loadingTitle()).c_str());
         // (not on a game over: Enter, "next song", is one of the keys that start a new game there)
-        if ((input_.pressed(A_NEXT_SONG) || testSkipNow) && lib_.size() > 1 && mode_ != MODE_CAMPAIGN && !viewer_ && !game_.over()) {
+        // (nor while a song is already leaving, or the next one's world comes up)
+        const bool canSkip = break_ == BREAK_OFF || (break_ == BREAK_IN && breakT_ < IN_SHRINK);
+        if ((input_.pressed(A_NEXT_SONG) || testSkipNow) && canSkip && lib_.size() > 1 && mode_ != MODE_CAMPAIGN && !viewer_ && !game_.over()) {
             wantSkip_ = true;
             skipToast_ = 2.5f;
         }
