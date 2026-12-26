@@ -173,6 +173,11 @@ tools/universesheet.sh <id> sheet.png 2      # every variant in one contact shee
 
 - Review every variant side by side (`tools/universesheet.sh`) at calm, mid and peak.
 - Check a few transitions with a dark and a light universe, both ways (`--universe A --to B` and back).
+- A universe is often entered with a stack on the board it never saw built (no Lock event for it). A universe that
+  joins the cells of a piece must take those in by the piece that laid them (`Cell::piece`, `Game::samePiece()`), never
+  by their color nor as loose cells. `tools/entrycheck.py SONGS_DIR OUT_DIR --only "my universe" --seed 2 --skip-at 45`
+  plays the same game twice, built there and met there, and puts the two wells side by side (no `--only`: every
+  universe); run it for every new universe.
 - `REFALL_TEST_OVER=9` before a shot command hard-drops every piece from 9 s into the shot's settle (the shot then
   shows the game over).
 - `REFALL_WARMUP=60` before a shot or `--clip` command plays 60 s (default 12) before the picture is taken or the

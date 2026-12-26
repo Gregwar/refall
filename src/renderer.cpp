@@ -1009,7 +1009,9 @@ void Renderer::backdrop(const HudText& h, float x0, float y0, float x1, float y1
     } else if (sd.seen != smp_.frame) {
         if (out.luma > 0.56f) sd.target = 1.f;
         if (out.luma < 0.44f) sd.target = 0.f;
-        const float k = 1.f - std::exp(-std::max(0.f, hudDt_) * 5.f);
+        // (at once when the world has gone clearly to the other side, a drop's night: the letters would be lost on it)
+        const float far = saturate((std::fabs(out.luma - 0.5f) - 0.12f) / 0.18f);
+        const float k = 1.f - std::exp(-std::max(0.f, hudDt_) * (5.f + 20.f * far));
         sd.deep += (sd.target - sd.deep) * k;
         sd.seen = smp_.frame;
     }

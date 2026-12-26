@@ -860,6 +860,29 @@ void SumiUniverse::collectScenery(const MusicState& music, std::vector<Sprite>& 
     }
 }
 
+// The cells not seen locked (a change of universe): brushed as the pieces the game knows.
+void SumiUniverse::adoptStack(const Game& g) {
+    for (int y = 0; y < Game::H; y++)
+        for (int x = 0; x < Game::W; x++) {
+            const Cell& c = g.cell(x, y);
+            auto unknown = [&](int xx, int yy) { return g.cell(xx, yy).type >= 0 && !(ink_[yy][xx].id >= 0 && ink_[yy][xx].type == g.cell(xx, yy).type); };
+            if (!unknown(x, y)) continue;
+            auto mine = [&](int xx, int yy) { return (xx == x && yy == y) || (c.piece && g.cell(xx, yy).piece == c.piece && unknown(xx, yy)); };
+            int minX = x;
+            for (int yy = y; yy < Game::H; yy++)
+                for (int xx = 0; xx < Game::W; xx++)
+                    if (mine(xx, yy)) minX = std::min(minX, xx);
+            const int id = pieceCounter_++;
+            const vec2 shift = v2(hashf(id * 1.31f) * 40.f, hashf(id * 2.17f) * 40.f);
+            bool take[Game::H][Game::W] = {};
+            for (int yy = y; yy < Game::H; yy++)
+                for (int xx = 0; xx < Game::W; xx++) take[yy][xx] = mine(xx, yy);
+            for (int yy = y; yy < Game::H; yy++)
+                for (int xx = 0; xx < Game::W; xx++)
+                    if (take[yy][xx]) ink_[yy][xx] = {id, g.cell(xx, yy).type, add(shift, v2((float)(xx - minX), (float)-(yy - y)))};
+        }
+}
+
 void SumiUniverse::collectBoard(const Game& g, const MusicState&, std::vector<Sprite>& out) {
     auto valid = [](int x, int y) { return x >= 0 && x < Game::W && y >= 0 && y < Game::H; };
     // Locked cells: the cells of one piece join into one brushed shape.
@@ -876,7 +899,7 @@ void SumiUniverse::collectBoard(const Game& g, const MusicState&, std::vector<Sp
                 if (ny != y && std::fabs(g.rowOffset(ny) - g.rowOffset(y)) > 0.01f) return false;
                 const InkCell& oc = ink_[ny][nx];
                 const bool oknown = oc.type == o.type && oc.id >= 0;
-                return known && oknown && oc.id == ic.id; // cells of unknown pieces (a stack inherited from another universe) stay apart
+                return known && oknown && oc.id == ic.id;
             };
             int mask = 0;
             if (joined(x - 1, y)) mask |= 1;
@@ -1245,7 +1268,7 @@ void SumiUniverse::render(const Frame& f, GLuint fbo) {
             const float rim = std::hypot((s.x - viewC_.x) / viewH_.x, (s.y - viewC_.y) / viewH_.y);
             s.alpha *= smoothstepf(0.5f, 0.85f, f.setup) * saturate((1.8f * (1.f - tear) - 0.1f - rim) / 0.2f + 0.5f);
         }
-    if (!f.bare) collectBoard(game, music, sprites);
+    if (!f.bare) { adoptStack(game); collectBoard(game, music, sprites); }
     glEnable(GL_BLEND);
     glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR);
     glUseProgram(progSprite_);

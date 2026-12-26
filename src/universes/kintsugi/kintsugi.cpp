@@ -992,6 +992,20 @@ void KintsugiUniverse::buildBoard(const Game& g) {
         blocks_.push_back({{x, y, 0.5f * s, s}, {c.x, c.y, c.z, alpha}, {(float)kind, (float)mask, 0.f, heat}, {px, py, age, extra}});
     };
     auto valid = [](int x, int y) { return x >= 0 && x < Game::W && y >= Game::HIDDEN && y < Game::H; };
+    // the cells not seen locked (a change of universe): the vessels of the pieces the game knows, cracked already
+    for (int y = 0; y < Game::H; y++)
+        for (int x = 0; x < Game::W; x++) {
+            const Cell& c = g.cell(x, y);
+            auto unknown = [&](int xx, int yy) { return g.cell(xx, yy).type >= 0 && !(own_[yy][xx].id >= 0 && own_[yy][xx].type == g.cell(xx, yy).type); };
+            if (!unknown(x, y)) continue;
+            std::vector<std::pair<int, int>> cs{{x, y}};
+            for (int yy = y; yy < Game::H; yy++)
+                for (int xx = 0; xx < Game::W; xx++)
+                    if ((xx != x || yy != y) && c.piece && g.cell(xx, yy).piece == c.piece && unknown(xx, yy)) cs.push_back({xx, yy});
+            const int id = nextId_++, bottom = cs.back().second;
+            const float sx = rng_.range(0.f, 50.f), sy = rng_.range(0.f, 50.f);
+            for (auto [xx, yy] : cs) own_[yy][xx] = {g.cell(xx, yy).type, id, sx, sy, bottom, now_ - 60.f};
+        }
     // the stack: the cells of one piece join into one vessel
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {

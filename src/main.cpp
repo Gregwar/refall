@@ -778,6 +778,13 @@ void App::startTrack(std::shared_ptr<Track> t) {
     int variant = -1;
     const bool offline = !opt_.shotPrefix.empty() || !opt_.clipPath.empty();
     const bool keep = first && !offline && opt_.reviewPath.empty() && !viewer_;
+    // Test hook: REFALL_TEST_FROM=NAME plays the first song in that universe, the next ones in --universe's: a stack met
+    // on the way in, next to one built there, must show the same pieces (tools/entrycheck.py)
+    if (const char* from = first ? std::getenv("REFALL_TEST_FROM") : nullptr) {
+        int fv = -1;
+        const int fu = universes::parse(from, &fv);
+        if (fu >= 0) doChangeUniverse(fu, fv, transitions::SONG_CHANGE, true);
+    }
     const int u = keep ? R_.universe() : songUniverse(&variant);
     if (keep) variant = forcedVariant_ >= 0 ? forcedVariant_ : R_.variant();
     if ((forcedUniverse_ >= 0 || keep) && u == R_.universe() && !offline) {
@@ -1946,7 +1953,9 @@ bool App::frame() {
         const auto frameStart = std::chrono::steady_clock::now();
         float dt = shotMode ? 1.f / 60.f : (float)std::min(0.1, now - last);
         last = now;
-        runTime_ += dt;
+        // (a tested run's clock waits for its first song, whatever its loading takes: the same game each time)
+        const bool loadingTest = testPlay() && mode_ != MODE_MENU && !track_ && runTime_ > 0.0;
+        if (!loadingTest) runTime_ += dt;
 #if defined(REFALL_WEB) || defined(REFALL_XBOX)
         runPendingUniverse();
 #endif

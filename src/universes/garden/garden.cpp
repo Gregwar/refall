@@ -676,7 +676,7 @@ void GardenUniverse::syncSoil(const Game& g, float gdt) {
             Soil& s = soil_[y][x];
             if (c.type < 0) { s = Soil{}; continue; }
             if (s.id < 0 || s.type != c.type) {
-                s.id = 1000000 + c.type;
+                s.id = 1000000 + (c.piece ? (int)c.piece : c.type); // (its piece's clod)
                 s.type = std::clamp((int)c.type, 0, 6);
                 s.nc = v2((float)x + c.type * 5.1f, -(float)y + c.type * 2.3f);
                 s.seed = hashf((float)x, (float)y * 7.f + c.type) * 100.f;

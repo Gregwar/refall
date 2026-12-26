@@ -920,7 +920,7 @@ void LaserUniverse::tile(float x, float y, float h, const vec3& c, float alpha, 
 
 void LaserUniverse::buildBoard(const Game& g) {
     // Cells whose piece is unknown (a stack inherited from another universe, a prefilled board): grouped into shapes
-    // by kind, at most four cells each, so they read as pieces rather than loose tiles.
+    // by the piece that laid them (Game::samePiece), so they read as pieces rather than loose tiles.
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
@@ -936,7 +936,7 @@ void LaserUniverse::buildBoard(const Game& g) {
                 for (int k = 0; k < 4 && n < 4; k++) {
                     const int nx = cx + dx[k], ny = cy + dy[k];
                     if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) continue;
-                    if (g.cell(nx, ny).type != t || own_[ny][nx].type == t) continue;
+                    if (!g.samePiece(nx, ny, cx, cy) || own_[ny][nx].type == t) continue;
                     own_[ny][nx] = {id, t};
                     qx[n] = nx; qy[n] = ny; n++;
                 }

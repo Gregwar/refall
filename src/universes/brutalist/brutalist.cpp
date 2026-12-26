@@ -611,6 +611,20 @@ void BrutalistUniverse::buildBoard(const Game& g) {
         box(cells_, vec3(c.x + (rr - l) * 0.5f, c.y + (u - d) * 0.5f, c.z - dz), vec3((l + rr) * 0.5f, (u + d) * 0.5f, dz), pieceColor(type), M_BLOCK,
             (float)join, 0.f, (float)type, seed);
     };
+    // a stack not seen built (a change of universe): the pieces the game knows, each one cast
+    for (int y = 0; y < Game::H; y++)
+        for (int x = 0; x < Game::W; x++) {
+            const Cell& c = g.cell(x, y);
+            if (c.type < 0) pid_[y][x] = 0;
+            if (c.type < 0 || pid_[y][x]) continue;
+            const int id = nextPid_++;
+            for (int yy = y; yy < Game::H; yy++)
+                for (int xx = 0; xx < Game::W; xx++)
+                    if (!pid_[yy][xx] && ((xx == x && yy == y) || (c.piece && g.cell(xx, yy).piece == c.piece && g.cell(xx, yy).type >= 0))) {
+                        pid_[yy][xx] = id;
+                        seeds_[yy][xx] = rng_.uniform();
+                    }
+        }
     // the stack
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {

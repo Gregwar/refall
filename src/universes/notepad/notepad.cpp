@@ -555,7 +555,7 @@ void NotepadUniverse::onEvent(const GameEvent& ev, const Game& game) {
 
 // Cells of the board the drawing doesn't know yet (a stack inherited from another universe) become pieces of
 // their own; emptied cells are forgotten.
-// Unknown cells of a colour are grouped four at most, like pieces.
+// Unknown cells are grouped by the piece that laid them.
 void NotepadUniverse::syncInk(const Game& g) {
     bool unknown[Game::H][Game::W] = {};
     for (int y = 0; y < Game::H; y++)
@@ -577,7 +577,7 @@ void NotepadUniverse::syncInk(const Game& g) {
                 for (auto& o : d) {
                     const int nx = qx[h] + o[0], ny = qy[h] + o[1];
                     if (n >= 4 || nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) continue;
-                    if (!unknown[ny][nx] || g.cell(nx, ny).type != type) continue;
+                    if (!unknown[ny][nx] || !g.samePiece(nx, ny, qx[h], qy[h])) continue;
                     unknown[ny][nx] = false;
                     qx[n] = nx; qy[n] = ny; n++;
                 }

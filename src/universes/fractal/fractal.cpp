@@ -708,7 +708,7 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     const float wm = smoothstepf(0.2f, 1.f, lv_);
     // (not in the teardown: the camera pulls back out, still; a drop running at the song's end is let go)
     const bool inDrop = music.inDrop && overT_ < 0.f && f.teardown <= 0.f;
-    dropMix_ = approach(dropMix_, inDrop ? 1.f : 0.f, inDrop ? 3.f : 2.4f, dt);   // the drop's neon, in and out in ~1 s
+    dropMix_ = approach(dropMix_, inDrop ? 1.f : 0.f, inDrop ? 14.f : 11.f, dt);   // the drop's neon, in and out in a quarter of a second
 
     // ---- The zoom (e-folds a second): always a little; the clears' bursts eased in and out; the drop's steady pace.
     dropV_ = approach(dropV_, inDrop ? ZOOM_DROP : 0.f, inDrop ? 0.8f : 0.5f, dt);

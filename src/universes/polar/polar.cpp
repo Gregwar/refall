@@ -703,7 +703,7 @@ float PolarUniverse::freezeAge(const Game& g, int x, int y) const {
 
 void PolarUniverse::buildBoard(const Game& g) {
     // Cells whose piece is unknown (a stack inherited from another universe, a prefilled board): grouped into bodies
-    // of ice by kind, at most four cells each (a piece's size), so they read as pieces rather than loose tiles.
+    // of ice by the piece that laid them (Game::samePiece), so they read as pieces rather than loose tiles.
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
@@ -719,7 +719,7 @@ void PolarUniverse::buildBoard(const Game& g) {
                 for (int k = 0; k < 4 && n < 4; k++) {
                     const int nx = cx + dx[k], ny = cy + dy[k];
                     if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) continue;
-                    if (g.cell(nx, ny).type != t || ice_[ny][nx].type == t) continue;
+                    if (!g.samePiece(nx, ny, cx, cy) || ice_[ny][nx].type == t) continue;
                     ice_[ny][nx] = {id, t, -99.f, (float)x, y + 0.5f};
                     qx[n] = nx; qy[n] = ny; n++;
                 }

@@ -407,13 +407,15 @@ void GlacierUniverse::syncIds(const Game& g) {
 
 void GlacierUniverse::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
-    case GameEvent::Lock:
+    case GameEvent::Lock: {
+        const int id = nextId_++; // (one block of ice)
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) {
-                ids_[c.y][c.x] = nextId_++;
+                ids_[c.y][c.x] = id;
                 flash_[c.y][c.x] = 1.f;
             }
         break;
+    }
     case GameEvent::HardDrop: {
         // a breath of mist pushed out at the contact, under the piece
         float yLo = 99.f, xLo = 99.f, xHi = -99.f;

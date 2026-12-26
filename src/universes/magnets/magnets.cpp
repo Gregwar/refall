@@ -505,7 +505,7 @@ void MagnetsUniverse::onEvent(const GameEvent& ev, const Game& game) {
 }
 
 // Cells of the board the stack doesn't know (a stack inherited from another universe) become magnets of their own,
-// vertical, by type; emptied cells are forgotten.
+// vertical, one per piece; emptied cells are forgotten.
 void MagnetsUniverse::syncStack(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -518,16 +518,16 @@ void MagnetsUniverse::syncStack(const Game& g) {
                 m.axis = v2(0, 1);
                 m.sign = TYPE_SIGN[c.type];
                 m.shown = m.sign * pol_;
-                // grouped with the same type to its left or above, four cells at most (one magnet per piece)
+                // grouped with its piece's cell to its left or above, four cells at most (one magnet per piece)
                 auto count = [&](uint64_t id) {
                     int n = 0;
                     for (int yy = 0; yy < Game::H; yy++)
                         for (int xx = 0; xx < Game::W; xx++) n += mag_[yy][xx].id == id;
                     return n;
                 };
-                if (x > 0 && mag_[y][x - 1].type == c.type && (mag_[y][x - 1].id >> 63) && count(mag_[y][x - 1].id) < 4)
+                if (x > 0 && g.samePiece(x - 1, y, x, y) && (mag_[y][x - 1].id >> 63) && count(mag_[y][x - 1].id) < 4)
                     m.id = mag_[y][x - 1].id;
-                else if (y > 0 && mag_[y - 1][x].type == c.type && (mag_[y - 1][x].id >> 63) && count(mag_[y - 1][x].id) < 4)
+                else if (y > 0 && g.samePiece(x, y - 1, x, y) && (mag_[y - 1][x].id >> 63) && count(mag_[y - 1][x].id) < 4)
                     m.id = mag_[y - 1][x].id;
             }
         }

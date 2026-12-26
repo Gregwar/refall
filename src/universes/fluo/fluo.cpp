@@ -585,7 +585,7 @@ void FluoUniverse::adoptUnknown(const Game& g) {
                 for (int k = 0; k < 4 && n < 4; k++) {
                     const int nx = cx + dx[k], ny = cy + dy[k];
                     if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
-                    if (g.cell(nx, ny).type != t || (cells_[ny][nx].type == t && cells_[ny][nx].id >= 0)) continue;
+                    if (!g.samePiece(nx, ny, cx, cy) || (cells_[ny][nx].type == t && cells_[ny][nx].id >= 0)) continue;
                     if (std::fabs(g.rowOffset(ny) - g.rowOffset(cy)) > 0.01f) continue;
                     cells_[ny][nx] = {id, t, -9.f};
                     qx[n] = nx; qy[n] = ny; n++;

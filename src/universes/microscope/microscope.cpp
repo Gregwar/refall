@@ -110,7 +110,7 @@ constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
 constexpr float DIE_T = 2.2f;        // game over: a cell's plasmolysis
 constexpr float BURST_T = 0.95f;     // a cleared cell's burst (the rows above wait 0.3 s, then fall in over it)
-constexpr int FREE_COLONY = 1 << 20; // the colony of cells found on the board (inherited): joined by type
+constexpr int FREE_COLONY = 1 << 20; // the colony of cells found on the board (inherited): joined by piece
 
 // The kinds of life: paramecium, amoeba, pennate diatom, centric diatom, rotifer, volvox.
 enum { K_PARA, K_AMOEBA, K_PENNATE, K_CENTRIC, K_ROTIFER, K_VOLVOX, K_COUNT };
@@ -404,14 +404,14 @@ MicroscopeUniverse::CellLook MicroscopeUniverse::lookOf() {
 }
 
 // Keeps the looks in step with the board (a new board, a stack inherited from another universe or played while this
-// one was away: its cells joined by type).
+// one was away: its cells joined by piece).
 void MicroscopeUniverse::syncLooks(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int type = g.cell(x, y).type;
             if (type >= 0 && has_[y][x] != type) {
                 look_[y][x] = lookOf();
-                look_[y][x].colony = FREE_COLONY + type;
+                look_[y][x].colony = FREE_COLONY + (g.cell(x, y).piece ? (int)g.cell(x, y).piece : type);
             }
             has_[y][x] = (int8_t)std::max(type, -1);
         }

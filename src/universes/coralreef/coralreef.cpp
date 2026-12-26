@@ -1263,7 +1263,7 @@ void CoralReefUniverse::buildBoard(const Game& g) {
         return std::clamp(cs[i][0] - minx, 0, 7) + 8 * std::clamp(maxy - cs[i][1], 0, 7);
     };
     // the blocks it never saw lock (the stack a song before left, a board filled for a test): taken in once, gathered
-    // in colonies of up to four touching blocks of a type, as pieces would be; their seeds are theirs from then on
+    // in the colonies of the pieces that laid them; their seeds are theirs from then on
     // (kept through the falls and the clears, as the others')
     auto known = [&](int x, int y) { return blockSeeds_[y][x] > 0.f && seedType_[y][x] == g.cell(x, y).type + 1; };
     for (int y = Game::HIDDEN; y < Game::H; y++)
@@ -1281,7 +1281,7 @@ void CoralReefUniverse::buildBoard(const Game& g) {
             for (int k = 0; k < n && n < 4; k++)
                 for (int dir = 0; dir < 4 && n < 4; dir++) {
                     const int xx = qx[k] + (dir == 0) - (dir == 1), yy = qy[k] + (dir == 2) - (dir == 3);
-                    if (xx < 0 || xx >= Game::W || yy < Game::HIDDEN || yy >= Game::H || g.cell(xx, yy).type != type ||
+                    if (xx < 0 || xx >= Game::W || yy < Game::HIDDEN || yy >= Game::H || !g.samePiece(xx, yy, qx[k], qy[k]) ||
                         known(xx, yy) || g.rowOffset(yy) != g.rowOffset(y))
                         continue;
                     take(xx, yy);
