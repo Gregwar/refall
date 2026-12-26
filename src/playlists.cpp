@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "platform.hpp"
+#include "youtube.hpp"
 
 namespace fs = std::filesystem;
 
@@ -62,16 +63,10 @@ std::string playlistIdOf(const std::string& url) {
 }
 
 std::string youtubeTitle(const std::string& url) {
-    platform::ensureTools();
-    std::string tool = platform::findExecutable("yt-dlp");
-    if (tool.empty()) {
-        std::error_code ec;
-        const fs::path p = platform::homeDir() / ".local" / "bin" / "yt-dlp";
-        if (fs::exists(p, ec)) tool = p.string();
-    }
+    const std::string tool = ytdlpCommand();
     if (tool.empty()) return "";
     const bool list = url.find("list=") != std::string::npos;
-    const std::string cmd = platform::quoteArg(tool) + " --flat-playlist --playlist-items 1 --no-warnings --print " +
+    const std::string cmd = tool + " --flat-playlist --playlist-items 1 --no-warnings --print " +
                             platform::quoteArg(list ? "%(playlist_title)s" : "%(title)s") + " " + platform::quoteArg(url);
     FILE* f = platform::openRead(cmd);
     if (!f) return "";

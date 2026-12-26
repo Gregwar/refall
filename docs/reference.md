@@ -189,7 +189,9 @@ icon for the current user, so the taskbar and Alt+Tab show it.
 
 YouTube playlists (or single videos) work too, through [yt-dlp](https://github.com/yt-dlp/yt-dlp)
 (install it with `pipx install "yt-dlp[default]"`; YouTube also needs a JavaScript runtime such as Deno or
-Node.js, and Node.js is picked up automatically). Songs are downloaded when queued and cached as MP3 in
+Node.js, and Node.js is picked up automatically). YouTube changes often and an old yt-dlp stops working: when it
+fails, the game downloads the latest one for itself into `~/.cache/refall/tools/` (yours is left as it is), tries
+again, and from then on uses that one, updated once a week. Songs are downloaded when queued and cached as MP3 in
 `~/.cache/refall/youtube/`. Downloading from YouTube is against its terms of service: personal use only.
 
 ```sh

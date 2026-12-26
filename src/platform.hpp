@@ -33,11 +33,19 @@ FILE* openWrite(const std::string& cmd);
 void lineBufferStdout();
 
 // The standalone build (REFALL_STANDALONE: the releases' single files that need no Python: the Windows .exe, the Linux
-// AppImage, the macOS app); both do nothing in other builds. standaloneStart: stdout and stderr to
+// AppImage, the macOS app). standaloneStart (nothing in other builds): stdout and stderr to
 // <cache>/refall/refall.log (on Windows always, with a hidden console the tools it runs share; elsewhere when not
 // started from a terminal). ensureTools: yt-dlp, ffmpeg and deno fetched into <cache>/refall/tools when missing, that
-// folder put first in PATH (once; the first caller waits while they download, a few minutes at most).
+// folder put first in PATH (once; the first caller waits while they download, a few minutes at most). In other builds it only updates the game's own yt-dlp (below), when there is one.
 void standaloneStart();
 void ensureTools();
+
+// The game's own yt-dlp (<cache>/refall/tools), in every build but the web's: it comes before the system's, which
+// may be too old for YouTube, and is updated once a week. ownYtdlp: its path, "" when there is none.
+// renewYtdlp, after yt-dlp failed: downloads it, or updates it (once per run; other callers wait for it).
+// ytdlpGeneration changes when that brought another version, so when trying again is worth it.
+std::string ownYtdlp();
+void renewYtdlp();
+int ytdlpGeneration();
 
 } // namespace platform

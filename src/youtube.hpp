@@ -13,6 +13,8 @@ inline constexpr const char* ELECTRO_PLAYLIST = "https://www.youtube.com/playlis
 inline constexpr const char* ELECTRO_PLAYLIST_TITLE = "Electro House 2026";
 
 // True for http(s) URLs.
+// The yt-dlp to run, quoted for the shell with its options for this system ("" when there is none).
+std::string ytdlpCommand();
 bool isUrl(const std::string& s);
 
 // Library entries for remote songs look like "ytdl:<id>\t<title>".

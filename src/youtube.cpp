@@ -25,20 +25,32 @@ namespace {
 
 std::string shellQuote(const std::string& s) { return platform::quoteArg(s); }
 
-// yt-dlp: the one installed alongside the pip/pipx/uvx package, else from PATH, else the usual
-// pipx/pip user location. YouTube extraction needs a JavaScript runtime: yt-dlp uses deno by
+// yt-dlp: the game's own copy when there is one (fetched once another failed, see renewed), else the one installed
+// alongside the pip/pipx/uvx package, else from PATH, else the usual pipx/pip user location. YouTube extraction needs a JavaScript runtime: yt-dlp uses deno by
 // default; if only node is installed, tell it to use node.
 std::string ytdlp() {
-    platform::ensureTools(); // (the standalone build fetches it on first use)
+    platform::ensureTools(); // (the standalone build fetches it on first use; the game's own copy is kept up to date)
     std::string tool;
     const char* bundled = std::getenv("REFALL_YTDLP");
     std::error_code ec;
-    if (bundled && *bundled && fs::exists(bundled, ec)) tool = shellQuote(bundled);
+    if (std::string own = platform::ownYtdlp(); !own.empty()) tool = shellQuote(own);
+    else if (bundled && *bundled && fs::exists(bundled, ec)) tool = shellQuote(bundled);
     else if (std::string p = platform::findExecutable("yt-dlp"); !p.empty()) tool = shellQuote(p);
     else if (fs::path p = platform::homeDir() / ".local" / "bin" / "yt-dlp"; fs::exists(p, ec)) tool = shellQuote(p.string());
     if (tool.empty()) return "";
     if (platform::findExecutable("deno").empty() && !platform::findExecutable("node").empty()) tool += " --js-runtimes node";
     return tool;
+}
+
+// yt-dlp failed, or is missing: it may be too old for YouTube, which changes often. Gets the latest one; true when
+// that is another version than the failed one (`gen`: platform::ytdlpGeneration() before it ran).
+[[maybe_unused]] bool renewed(int gen) {
+    if (platform::ytdlpGeneration() == gen) {
+        std::printf("[youtube] yt-dlp failed: it may be out of date, looking for a newer one ...\n");
+        std::fflush(stdout);
+        platform::renewYtdlp();
+    }
+    return platform::ytdlpGeneration() != gen;
 }
 
 std::string cacheDir() {
@@ -56,6 +68,8 @@ bool safeId(const std::string& id) {
 }
 
 } // namespace
+
+std::string ytdlpCommand() { return ytdlp(); }
 
 bool isUrl(const std::string& s) { return s.rfind("http://", 0) == 0 || s.rfind("https://", 0) == 0; }
 
@@ -126,7 +140,7 @@ int youtubeDuration(const std::string& entry) {
 
 // Runs yt-dlp to list a playlist / video; ok is false when yt-dlp is missing or fails. (The videos' lengths come with
 // the listing, at no cost: kept for youtubeDuration.)
-static std::vector<std::string> listYoutube(const std::string& url, bool quiet, bool& ok) {
+static std::vector<std::string> listYoutubeOnce(const std::string& url, bool quiet, bool& ok) {
     std::vector<std::string> out;
     ok = false;
 #ifdef __EMSCRIPTEN__
@@ -168,6 +182,19 @@ static std::vector<std::string> listYoutube(const std::string& url, bool quiet, 
     }
     ok = platform::closeRead(p) == 0 && !out.empty();
     addDurations(got);
+    return out;
+}
+
+// The same, tried again with the latest yt-dlp when it fails (not for a quiet listing, a refresh in the background).
+static std::vector<std::string> listYoutube(const std::string& url, bool quiet, bool& ok) {
+    const int gen = platform::ytdlpGeneration();
+    std::vector<std::string> out = listYoutubeOnce(url, quiet, ok);
+#ifndef __EMSCRIPTEN__
+    if (!ok && !quiet) {
+        if (renewed(gen)) out = listYoutubeOnce(url, quiet, ok);
+        if (!ok) std::fprintf(stderr, "[youtube] could not list %s%s\n", url.c_str(), out.empty() ? "" : " entirely");
+    }
+#endif
     return out;
 }
 
@@ -320,28 +347,32 @@ bool download(const std::string& id, const std::string& title) {
 }
 #else
 bool download(const std::string& id, const std::string& title) {
-    std::string tool = ytdlp();
-    if (tool.empty()) return false;
     std::printf("[youtube] downloading %s ...\n", title.c_str());
     std::fflush(stdout);
-    std::string out = (fs::path(cacheDir()) / "%(id)s.%(ext)s").string();
-    std::string cmd = tool + " -q --no-warnings --no-playlist -f bestaudio -x --audio-format mp3 --audio-quality 2 -o " +
-                      shellQuote(out);
-    // ffmpeg converts the audio: the launcher points to a bundled one when the system has none.
-    if (const char* ff = std::getenv("REFALL_FFMPEG"); ff && *ff) cmd += " --ffmpeg-location " + shellQuote(ff);
-    cmd += " -- " + id;
+    const std::string out = (fs::path(cacheDir()) / "%(id)s.%(ext)s").string();
     // The song counts as there when its file is (yt-dlp may report a passing error after it), and a failed
-    // download is tried once more (YouTube refuses a first request now and then).
+    // download is tried once more (YouTube refuses a first request now and then),
+    // then once more if a newer yt-dlp can be had.
     const fs::path file = fs::path(cacheDir()) / (id + ".mp3");
     auto there = [&] {
         std::error_code ec;
         return fs::exists(file, ec) && fs::file_size(file, ec) > 0;
     };
-    for (int attempt = 0; attempt < 2; attempt++) {
+    auto attempt = [&] {
+        const std::string tool = ytdlp();
+        if (tool.empty()) return false;
+        std::string cmd = tool + " -q --no-warnings --no-playlist -f bestaudio -x --audio-format mp3 --audio-quality 2 -o " +
+                          shellQuote(out);
+        // ffmpeg converts the audio: the launcher points to a bundled one when the system has none.
+        if (const char* ff = std::getenv("REFALL_FFMPEG"); ff && *ff) cmd += " --ffmpeg-location " + shellQuote(ff);
+        cmd += " -- " + id;
         const int rc = platform::run(cmd);
         if (there()) return true;
-        std::fprintf(stderr, "[youtube] %s: yt-dlp failed (%d)%s\n", id.c_str(), rc, attempt == 0 ? ", trying again" : "");
-    }
+        std::fprintf(stderr, "[youtube] %s: yt-dlp failed (%d)\n", id.c_str(), rc);
+        return false;
+    };
+    const int gen = platform::ytdlpGeneration();
+    if (attempt() || attempt() || (renewed(gen) && attempt())) return true;
     std::fprintf(stderr, "[youtube] could not download %s (%s)\n", title.c_str(), id.c_str());
     return false;
 }

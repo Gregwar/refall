@@ -1,5 +1,6 @@
 #include "platform.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <mutex>
@@ -242,7 +243,7 @@ void standaloneStart() {
 }
 #endif
 
-#if defined(REFALL_STANDALONE)
+#if !defined(__EMSCRIPTEN__)
 namespace {
 #if defined(_WIN32)
 // Windows 10 and later ship curl and tar (bsdtar, which also reads zip files).
@@ -250,10 +251,10 @@ std::string systemTool(const char* name) {
     const char* root = std::getenv("SystemRoot");
     return quoteArg((fs::path(root ? root : "C:\\Windows") / "System32" / name).string());
 }
-const char PATH_SEP = ';';
+[[maybe_unused]] const char PATH_SEP = ';';
 const char* EXE = ".exe";
 #else
-const char PATH_SEP = ':';
+[[maybe_unused]] const char PATH_SEP = ':';
 const char* EXE = "";
 #endif
 
@@ -313,10 +314,10 @@ bool fetch(const std::string& url, const fs::path& to) {
     const fs::path part = to.string() + ".part";
     fs::remove(part, ec);
 #if defined(_WIN32)
-    const std::string cmd = systemTool("curl.exe") + " -L --fail --retry 2 -s -o " + quoteArg(part.string()) + " " + quoteArg(url);
+    const std::string cmd = systemTool("curl.exe") + " -L --fail --connect-timeout 10 --retry 2 -s -o " + quoteArg(part.string()) + " " + quoteArg(url);
 #else
     const std::string cmd = !findExecutable("curl").empty()
-        ? "curl -L --fail --retry 2 -s -o " + quoteArg(part.string()) + " " + quoteArg(url)
+        ? "curl -L --fail --connect-timeout 10 --retry 2 -s -o " + quoteArg(part.string()) + " " + quoteArg(url)
         : "wget -q -O " + quoteArg(part.string()) + " " + quoteArg(url);
 #endif
     const int rc = run(cmd);
@@ -329,6 +330,7 @@ bool fetch(const std::string& url, const fs::path& to) {
     return !ec;
 }
 
+#if defined(REFALL_STANDALONE)
 // One file out of a zip (or the whole zip when `member` is empty) into `dir`.
 bool unzip(const fs::path& zip, const fs::path& dir, const std::string& member = "") {
     const std::string z = quoteArg(zip.string()), d = quoteArg(dir.string()), m = member.empty() ? "" : " " + quoteArg(member);
@@ -351,8 +353,80 @@ bool unzip(const fs::path& zip, const fs::path& dir, const std::string& member =
     return rc == 0;
 }
 
+#endif
+
+std::atomic<int> ytdlpGen{0};
+
+fs::path ownYtdlpFile() { return appCacheDir() / "tools" / (std::string("yt-dlp") + EXE); }
+
+// The game's own yt-dlp, downloaded beside its place and put there only once it is seen to run on this system.
+bool fetchYtdlp() {
+    const fs::path file = ownYtdlpFile(), fresh = file.parent_path() / (std::string("yt-dlp-new") + EXE);
+    std::error_code ec;
+    fs::create_directories(file.parent_path(), ec);
+    if (!fetch(DOWNLOADS.ytdlp, fresh)) return false;
+    makeExecutable(fresh);
+    if (run(quoteArg(fresh.string()) + " --version") != 0) {
+        std::printf("[tools] the downloaded yt-dlp does not run on this system\n");
+        fs::remove(fresh, ec);
+        return false;
+    }
+    fs::rename(fresh, file, ec);
+    if (ec) return false;
+    ytdlpGen++;
+    return true;
+}
+
+std::string ytdlpVersion() {
+    std::string v;
+    if (FILE* f = openRead(quoteArg(ownYtdlpFile().string()) + " --version")) {
+        char line[128];
+        if (std::fgets(line, sizeof(line), f)) v = line;
+        closeRead(f);
+    }
+    return v;
+}
+
+void updateYtdlp() {
+    std::printf("[tools] updating yt-dlp\n");
+    std::fflush(stdout);
+    const std::string before = ytdlpVersion();
+    run(quoteArg(ownYtdlpFile().string()) + " -U");
+    if (ytdlpVersion() != before) ytdlpGen++;
+    std::error_code ec;
+    fs::last_write_time(ownYtdlpFile(), fs::file_time_type::clock::now(), ec);
+}
+
+// YouTube changes often: the game's own yt-dlp, when there is one, updates itself once a week.
+void updateYtdlpWeekly() {
+    std::error_code ec;
+    const auto written = fs::last_write_time(ownYtdlpFile(), ec);
+    if (!ec && fs::file_time_type::clock::now() - written > std::chrono::hours(24 * 7)) updateYtdlp();
+}
+
 } // namespace
 
+std::string ownYtdlp() {
+    std::error_code ec;
+    return fs::exists(ownYtdlpFile(), ec) ? ownYtdlpFile().string() : "";
+}
+
+int ytdlpGeneration() { return ytdlpGen; }
+
+void renewYtdlp() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        if (!ownYtdlp().empty()) updateYtdlp();
+        else fetchYtdlp();
+    });
+}
+#else
+std::string ownYtdlp() { return ""; }
+int ytdlpGeneration() { return 0; }
+void renewYtdlp() {}
+#endif
+
+#if defined(REFALL_STANDALONE)
 void ensureTools() {
     static std::once_flag once;
     std::call_once(once, [] {
@@ -366,18 +440,9 @@ void ensureTools() {
 #else
         setenv("PATH", newPath.c_str(), 1);
 #endif
-        // yt-dlp: its own release (one file); YouTube changes often, so it updates itself once a week
-        const fs::path ytdlp = dir / (std::string("yt-dlp") + EXE);
-        if (findExecutable("yt-dlp").empty()) {
-            if (fetch(DOWNLOADS.ytdlp, ytdlp)) makeExecutable(ytdlp);
-        } else if (fs::exists(ytdlp, ec)) {
-            const auto age = fs::file_time_type::clock::now() - fs::last_write_time(ytdlp, ec);
-            if (!ec && age > std::chrono::hours(24 * 7)) {
-                std::printf("[tools] updating yt-dlp\n");
-                run(quoteArg(ytdlp.string()) + " -U");
-                fs::last_write_time(ytdlp, fs::file_time_type::clock::now(), ec);
-            }
-        }
+        // yt-dlp: its own release (one file)
+        if (findExecutable("yt-dlp").empty()) fetchYtdlp();
+        else updateYtdlpWeekly();
         // ffmpeg (yt-dlp converts the songs with it)
         if (findExecutable("ffmpeg").empty()) {
             const fs::path whl = dir / "ffmpeg.whl";
@@ -411,7 +476,12 @@ void standaloneStart() { // (no console: the log is a file, read with xbox/porta
 void ensureTools() {}
 #else
 void standaloneStart() {}
-void ensureTools() {}
+void ensureTools() {
+#if !defined(__EMSCRIPTEN__)
+    static std::once_flag once;
+    std::call_once(once, updateYtdlpWeekly);
+#endif
+}
 #endif
 
 } // namespace platform
