@@ -159,7 +159,7 @@ const cplx JULIA_C(0.2822, 0.5301);
 constexpr double S0 = 0.08;        // complex units a board unit at depth 0
 constexpr double VIEW_EFOLDS = 7.1; // a target is drawn this many e-folds deep (self-similar to within a hair there)
 // The zoom's speeds, in e-folds (one level of the alpha point is 0.24: x1.27).
-constexpr float ZOOM_CALM = 0.012f, ZOOM_DROP = 0.06f, ZOOM_LINE = 0.24f, ZOOM_LINE_MORE = 0.1f;
+constexpr float ZOOM_CALM = 0.012f, ZOOM_DROP = 0.42f, ZOOM_LINE = 0.24f, ZOOM_LINE_MORE = 0.1f;
 
 struct Target {
     cplx p;          // the point
@@ -325,6 +325,7 @@ private:
     int level_ = 1;
     float lv_ = 1.f;
     float dropMix_ = 0.f;
+    float fxT_ = 0.f, waveR_ = 0.f, waveN_ = 1.f, eq_[6] = {}, eqTop_[6] = {}, eqLow_[6] = {}; // the drop's colors (see grad)
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, over_ = 0.f;
@@ -393,7 +394,6 @@ int FractalUniverse::otherTarget() {
 // Glides from the view on screen to target t: out until both points are in view, across, and back in.
 void FractalUniverse::glideTo(int t) {
     if (gliding_) return;   // (one glide at a time: it ends where it was going)
-    if (std::getenv("REFALL_FRACTAL_LOG")) std::fprintf(stderr, "[fractal] glide to point %d\n", t);   // (REFALL_FRACTAL_LOG=1)
     from_ = targetView(fractal().targets[target_], frac_, spin_);
     target_ = t;
     gliding_ = true;
@@ -752,16 +752,23 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     {
         const long beat = (long)std::floor(music.beat + 1e-4);
         if (inDrop && music.hasSong && !f.paused && beat != lastBeat_ && lastBeat_ >= 0) {
-            const bool bar = beat % 4 == 0;
-            if (bar) {
-                colStep_ += 1.0;
-                kickZ_ += 0.5f;
-                swingDir_ = -swingDir_;
-                swingV_ += 0.5f * swingDir_;
-            }
+            if (beat % 4 == 0) { waveN_ += 1.f; waveR_ = 0.01f; } // (WAVES)
         }
         lastBeat_ = beat;
     }
+    if (dropMix_ > 0.f) {
+        fxT_ += wdt * dropMix_;
+        if (waveR_ > 0.f) waveR_ += wdt * 17.f;
+        for (int k = 0; k < 6; k++) {
+            float m = 0.f;
+            for (int b = k * NUM_BANDS / 6; b < (k + 1) * NUM_BANDS / 6; b++) m = std::max(m, music.bandsFast[b]);
+            // (between that range's own recent quietest and loudest: each lights up on its own hits, whatever its level)
+            eqTop_[k] = std::max(m, eqTop_[k] + (m - eqTop_[k]) * std::min(1.f, dt / 3.f));
+            eqLow_[k] = std::min(m, eqLow_[k] + (m - eqLow_[k]) * std::min(1.f, dt / 3.f));
+            const float v = smoothstepf(0.45f, 0.95f, (m - eqLow_[k]) / std::max(0.04f, eqTop_[k] - eqLow_[k]));
+            eq_[k] = v > eq_[k] ? approach(eq_[k], v, 30.f, dt) : approach(eq_[k], v, 6.f, dt);
+        }
+    } else { waveN_ = std::fmod(waveN_, 100.f); waveR_ = 0.f; }
     const float kickStep = kickZ_ * (1.f - std::exp(-wdt * 14.f));
     kickZ_ -= kickStep;
     colShow_ += (colStep_ - colShow_) * (1.0 - std::exp(-dt * 20.0));
@@ -836,6 +843,13 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
         glUniform3fv(ugl::U(progBg_, "uBand"), 6, bands);
         glUniform3fv(ugl::U(progBg_, "uDropBand"), 6, bands + 18);
         set1f(progBg_, "uDropMix", ease(dropMix_));
+        static const int fx = std::getenv("REFALL_FRACTAL_DROP") ? std::atoi(std::getenv("REFALL_FRACTAL_DROP")) : 0;
+        glUniform1i(ugl::U(progBg_, "uFx"), fx);
+        set1f(progBg_, "uFxT", fxT_);
+        set1f(progBg_, "uFxDark", darkVariant(variant_) || variant_ == 3 ? 1.f : 0.f);
+        glUniform1fv(ugl::U(progBg_, "uEq"), 6, eq_);
+        set1f(progBg_, "uWaveR", waveR_);
+        set1f(progBg_, "uWaveN", waveN_);
         const vec3 line = lineColor();
         set3f(progBg_, "uLine", line);
         set3f(progBg_, "uInside", line * (VARIANTS[variant_].inside > 0.f ? VARIANTS[variant_].inside : 1.f));

@@ -52,12 +52,55 @@ vec3 stopc(float i) {
     int k = int(mod(i, 6.0));
     return mix(uBand[k], uDropBand[k], uDropMix);
 }
-vec3 grad(float t) {
+vec3 grad0(float t) {
     float i = floor(t);
     return mix(stopc(i), stopc(i + 1.0), smoothstep(0.0, 1.0, t - i));
 }
+// ---- The drop's colors (uFx, eased in by uDropMix; proposals, REFALL_FRACTAL_DROP=1..5):
+uniform int uFx;
+uniform float uFxT;          // the drop's own clock (seconds in it, never back)
+uniform float uFxDark;       // 1 on a night palette
+uniform float uEq[6];        // the music's six bands, 0..1
+uniform float uWaveR, uWaveN; // the last bar's wave: how far it has come (board units), how many there were
+vec3 spectrum(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + vec3(0.0, 0.33, 0.67))); }
+float gR = 0.0;              // this pixel's distance to the flower's heart
+vec3 grad(float t) {
+    vec3 c = grad0(t);
+    if (uFx == 1 && uFxDark > 0.5) {
+        // STREAM on a night palette, whose own bands are nearly black: an opal's colors, every other band deep
+        vec3 v = mix(spectrum(t / 6.0), vec3(0.85, 0.82, 0.9), 0.35);
+        c = mix(c, v * mix(0.16, 0.62, step(0.5, fract(t))), 0.9 * uDropMix);
+    } else if (uFx == 2) {
+        // PRISM: the whole spectrum laid over the bands, one hue each, turning slowly
+        vec3 v = spectrum(t / 9.0 - uFxT * 0.11);
+        v = mix(v, vec3(1.0), uFxDark > 0.5 ? 0.0 : 0.3) * mix(1.0, 0.62 + 0.3 * step(0.5, fract(t)), uFxDark);
+        c = mix(c, v, 0.88 * uDropMix);
+    } else if (uFx == 3) {
+        // NEON: the bands go dark, the lines take the light (below)
+        c = mix(c, mix(vec3(0.03, 0.02, 0.06), spectrum(t / 12.0 - uFxT * 0.06) * 0.16, 0.6), uDropMix);
+    } else if (uFx == 4) {
+        // WAVES: every bar a front leaves the flower's heart, and leaves the next pair of colors behind it
+        float behind = smoothstep(1.2, -1.2, gR - uWaveR);
+        float n = uWaveN - 1.0 + behind;
+        vec3 a = spectrum(floor(uWaveN - 1.0) * 0.27 + 0.05), b = spectrum(floor(uWaveN) * 0.27 + 0.05);
+        vec3 a2 = spectrum(floor(uWaveN - 1.0) * 0.27 + 0.42), b2 = spectrum(floor(uWaveN) * 0.27 + 0.42);
+        float k = step(0.5, fract(t));
+        vec3 v = mix(mix(a, a2, k), mix(b, b2, k), behind);
+        v = mix(v, vec3(1.0), uFxDark > 0.5 ? 0.0 : 0.35) * mix(1.0, 0.42 + 0.38 * k, uFxDark);
+        c = mix(c, v, 0.85 * uDropMix);
+        c += v * 0.5 * exp(-(gR - uWaveR) * (gR - uWaveR) / 0.8) * uDropMix * step(0.01, uWaveR);
+    } else if (uFx == 5) {
+        // SPECTRUM: each family of bands is one range of the music (bass to treble) and lights up with it alone
+        int k = int(mod(floor(t * 2.0 + 0.01), 6.0));
+        vec3 v = spectrum(float(k) / 6.0 + 0.02);
+        vec3 low = mix(c * 0.55, v * 0.18, 0.5 + 0.5 * uFxDark), high = mix(v, vec3(1.0), uFxDark > 0.5 ? 0.08 : 0.25);
+        c = mix(c, mix(low, high, uEq[k]), 0.92 * uDropMix);
+    }
+    return c;
+}
 void main() {
     vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+    gR = length(p - uCenter);
     // Deep in the zoom the point is uFix plus a tiny offset: iterated as is, each step's rounding (relative to the point)
     // grows into the offset and the picture turns to pixels. So the offset is iterated against uFix's exact orbit
     // (perturbation: (r + d)^2 + c - (r^2 + c) = (2r + d) d, its error relative to d itself) until it is large enough.
@@ -115,7 +158,8 @@ void main() {
         }
     }
     vec3 col;
-    if (g < 0.0) col = uWash;                 // (no answer within MAXIT: on the contour itself)
+    vec3 wash = uFx == 3 ? mix(uWash, vec3(0.03, 0.02, 0.06), uDropMix) : uWash;   // (NEON: the contour goes dark too)
+    if (g < 0.0) col = wash;                 // (no answer within MAXIT: on the contour itself)
     else {
         // the bands: an iteration each outside; a period each inside (where the orbit squares its way in), shifted
         // by uColOff in the gradient (the band count in the world)
@@ -124,21 +168,28 @@ void main() {
         float w = max(gw / unit, 1e-4);       // bands a pixel
         // each band one flat color, its edges filtered over the pixel (the next band's color over the last w)
         float io = uColOff * 0.5 + (inside ? 3.0 : 0.0);
+        if (uFx == 1) io += (inside ? -1.0 : 1.0) * uFxT * 1.1; // STREAM: the colors run along the bands, out and in
+        vec3 lineC = uLine;
+        float glow = 0.0;
+        if (uFx == 3) {
+            lineC = mix(uLine, spectrum((bi * unit * 0.5 + io) / 7.0 - uFxT * 0.12), uDropMix);
+            glow = uDropMix * 0.85 * exp(-min(f, 1.0 - f) / (w * 5.0));
+        }
         col = grad(bi * unit * 0.5 + io);
         col = mix(col, grad((bi - 1.0) * unit * 0.5 + io), clamp(0.5 - f / w, 0.0, 0.5));
         col = mix(col, grad((bi + 1.0) * unit * 0.5 + io), clamp(0.5 - (1.0 - f) / w, 0.0, 0.5));
         float edge = 0.8 * (1.0 - smoothstep(0.6, 1.4, min(f, 1.0 - f) / w));
         if (inside) {
             // the petals pale (the line's color over a shaded band), a fine line of the wash between their bands
-            col = mix(col * mix(vec3(1.0), uShade, 0.22), uInside, 0.8);
-            col = mix(col, uWash, edge);
+            col = mix(col * mix(vec3(1.0), uShade, 0.22), uInside, uFx > 0 ? mix(0.8, 0.12, uDropMix) : 0.8);
+            col = mix(col, uFx == 3 ? mix(uWash, lineC, uDropMix) : uWash, max(edge, glow * 0.6));
         } else {
             // cut paper: the band inside lies over this one (its soft shadow), a fine line between them
             col = mix(col, col * uShade, 0.22 * exp(-f / (w * 9.0)));
-            col = mix(col, uLine, edge);
+            col = mix(col, lineC, max(edge, glow * 0.6));
         }
         // finer than a pixel (along the contour): the wash, still
-        col = mix(col, uWash, smoothstep(0.15, 0.5, w));
+        col = mix(col, wash, smoothstep(0.15, 0.5, w));
     }
     col *= 1.0 + uGrain * (hash(floor(gl_FragCoord.xy)) - 0.5);
     AA = max(fwidth(p.x), 1e-4) * 0.75;
