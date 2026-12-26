@@ -533,10 +533,10 @@ private:
     // The outro starts on a piece landing, so the game never fades out mid-fall: from OUT_EARLY s before outLead() to
     // OUT_LATE s after it the first lock starts it, and at the window's end it starts anyway.
     // A lock clearing lines waits for the stack to settle (up to OUT_SETTLE s more at the window's end).
-    static constexpr float OUT_EARLY = 2.5f, OUT_LATE = 2.f, OUT_SETTLE = 1.5f;
+    static constexpr float OUT_EARLY = 1.25f, OUT_LATE = 0.75f, OUT_SETTLE = 0.75f;
     bool landed_ = false; // a piece locked since the last check (or since its clear, until the stack settled)
     static float outLead() {
-        static const float lead = std::getenv("REFALL_OUT_LEAD") ? (float)std::atof(std::getenv("REFALL_OUT_LEAD")) : 7.5f;
+        static const float lead = std::getenv("REFALL_OUT_LEAD") ? (float)std::atof(std::getenv("REFALL_OUT_LEAD")) : 3.75f;
         return lead;
     }
     // A Voyage run's first song starts at this share of its velocity, reached after WARMUP_SECONDS; the next songs
@@ -549,9 +549,9 @@ private:
     static constexpr float FREE_WARMUP_VELOCITY_EXPERT = 0.8f, FREE_WARMUP_SECONDS_EXPERT = 8.f;
     // A song's section pace is at most x1 over its first seconds (EXPERT: fewer).
     static constexpr float CALM_START_SECONDS = 20.f, CALM_START_SECONDS_EXPERT = 8.f;
-    static constexpr float OUT_HIDE = 1.6f;  // the game fades away
+    static constexpr float OUT_HIDE = 0.9f;  // the game fades away
     static constexpr float SKIP_HIDE = 0.6f, SKIP_BLACK = 1.6f, SKIP_END = 1.8f; // "next song": the game gone, the black, the next title
-    static constexpr float OUT_DARK = 2.0f;  // the world fades to black, ending with the song
+    static constexpr float OUT_DARK = 1.4f;  // the world fades to black, ending with the song
     static constexpr float IN_CARD = 0.2f, IN_HOLD = 0.8f, IN_SHRINK = 2.1f, IN_WORLD = 3.5f, IN_SHOW = 4.4f, IN_END = 5.6f;
     bool gameFrozen() const { return break_ != BREAK_OFF; }
 

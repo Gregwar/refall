@@ -650,9 +650,9 @@ Four variants, each with its own ice, light, water, drop light and seven cubes: 
 
 ## The break between songs
 
-A new song comes in through a break (`src/main.cpp`, `App::updateBreak`). 7.5 s before a song ends the game freezes,
-and the HUD and the game fade away over 1.6 s: each universe then draws its world alone (`Frame::bare`: no well,
-previews, gauge or blocks, on a blank board), which stays a few seconds and fades to black as the song ends. The
+A new song comes in through a break (`src/main.cpp`, `App::updateBreak`). Some 4 s before a song ends (on a piece
+landing, from 5 to 3 s before the end) the game freezes, and the HUD and the game fade away over 0.9 s: each universe then draws its world alone (`Frame::bare`: no well,
+previews, gauge or blocks, on a blank board), which stays a moment and fades to black as the song ends. The
 next song starts on the black, its title and universe lettered big in the middle by the host (`src/titlecard.*`,
 Cormorant Garamond Italic and Tenor Sans, SIL Open Font License, `src/embed/`); they shrink into their corners as
 the new world fades in, where the universe's own HUD takes them over; the game comes back last, its falling piece
