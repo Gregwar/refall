@@ -3,6 +3,24 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.0.26
+
+### Game
+
+- Xbox Series X|S: a first native version, experimental, for a console in developer mode (`Refall-xbox-series.zip`: the package, how to install it, and the script that sends it your songs from a computer; no song is included)
+- YouTube: the game keeps its own yt-dlp up to date: when the system's one can no longer read a video, the latest is fetched into the game's cache and used instead
+- Fixes: on a 5.1 output, the music plays on the front speakers only (it came out of all six, too loud and distorted)
+
+### Universes
+
+- FRACTAL: the drop turns to neon (dark bands, the lines between them lit, each in its own color) over a fast continuous zoom, and is gone within a second after it
+- LIGHTSOURCE: the drop turns each side to a hue near its own, through vivid colors, never grey; the lamp's shadows are half as hard
+- RAINY WINDOW: the city's other colors come with the drops only, no longer with a chorus, and leave as the drop ends
+- NOTEPAD: the falling piece slides smoothly instead of jumping from drawing to drawing
+- NEON: the deep blue and violet pieces brighter
+- SKY WHALE: the planet's continent has a winding shore, with gulfs and capes, no longer a coast cut straight
+- Fixes: LIGHTSOURCE keeps the pieces of a stack come from another universe joined; PINK VIBE's white lines at the edges of the background's cells on some GPUs
+
 ## 1.0.25
 
 ### Game
