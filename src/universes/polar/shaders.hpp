@@ -464,28 +464,37 @@ vec3 behind(vec2 w) {
     return mix(bg, vec3(dot(bg, vec3(0.2126, 0.7152, 0.0722))), 0.4) * 0.45;
 }
 
-// Feathery frost crystals (ridges of layered noise), 0..1.
-float fern(vec2 w) {
-    float a = texture(uNoise, w * 0.21).r, b = texture(uNoise, w * 0.57 + 0.3).b, c = texture(uNoise, w * 1.6 + 0.7).r;
-    float f = 1.0 - abs(fract((a * 0.6 + b * 0.3 + c * 0.1) * 6.0) - 0.5) * 2.0;
-    return pow(f, 4.0);
+// The crystals of a body of ice: random regions (Voronoi). xy: the point from the nearest one's heart, z: that
+// crystal's number (0..1), w: the distance to its border.
+vec4 crystal(vec2 p) {
+    vec2 g = floor(p), c1 = vec2(0.0), c2 = vec2(0.0), id = vec2(0.0);
+    float d1 = 99.0, d2 = 99.0;
+    for (int j = -1; j <= 1; j++)
+        for (int i = -1; i <= 1; i++) {
+            vec2 q = g + vec2(float(i), float(j));
+            vec2 c = q + 0.12 + 0.76 * vec2(hash12(q + 3.1), hash12(q + 17.7)) - p;
+            float dd = dot(c, c);
+            if (dd < d1) { d2 = d1; c2 = c1; d1 = dd; c1 = c; id = q; }
+            else if (dd < d2) { d2 = dd; c2 = c; }
+        }
+    return vec4(-c1, hash12(id + 41.3), (d2 - d1) * 0.5 / max(length(c2 - c1), 1e-3));
 }
+// A hairline: x the distance to it.
+float hair(float x, float w, float aa) { return 1.0 - smoothstep(w, w + aa, abs(x)); }
 
-// An ice cube freezing. The falling piece is clear colored water: transparent, saturated. Once it lands it freezes
-// over FREEZE s like a cube in a freezer: frost creeps in from its outside faces (a feathery front of white crystals
-// moving inward, a frosted rim thickening behind it), the body clouds over to a milky core, the color going pastel.
-// Old ice: a matte frosted cube, whitish but clearly tinted. No outline, no relief, no gloss.
-// wl: the point in the piece's own frame (board units; its frost travels with it), d: depth inside the body (cell
-// units), pc: the piece's color, k: 0 water .. 1 frozen through, seed: the piece.
-// frozen through (the end of the freeze); the frost only reaches REACH of the way in, and the core clouds over only
-// a little: the old ice keeps its colored heart
+// Water turning to ice. The falling piece is clear colored water: transparent, saturated. Once it lands it freezes over
+// FREEZE s: fine needles of frost shoot in from its outside faces, first where it touched down, and behind them the
+// water sets into clear ice, a few big crystals each with its own depth of the piece's colour. The needles fade into
+// the mass, each crystal catches the light once, bubbles stay trapped in the heart.
+// Old ice: a deep, saturated block of the piece's colour, a hairline fracture here and there. White is only in the
+// lines, never in an area. No outline, no relief, no gloss.
+// wl: the point in the piece's own frame (board units, from where it touched down; its ice travels with it), d: depth
+// inside the body (cell units), pc: the piece's color, k: 0 water .. 1 frozen through, seed: the piece.
 const float FROZEN = 1.0;
-const float REACH = 0.62;
 const float FREEZE = 7.0; // seconds (polar.cpp FREEZE_SECONDS)
 
 vec4 iceCube(vec2 wl, float d, vec3 pc, float k, float seed) {
     vec3 bg = behind(wl);
-    vec2 wv = wl + seed * 3.7;
     float lum = dot(pc, vec3(0.2126, 0.7152, 0.0722));
     // water: clear and saturated, the night through it, a caustic drifting in it (in world space, so nothing jumps
     // when the piece lands; it fades out as the water sets)
@@ -496,38 +505,52 @@ vec4 iceCube(vec2 wl, float d, vec3 pc, float k, float seed) {
     vec3 vivid = clamp(mix(vec3(lum), pc, 1.3), 0.0, 1.0);
     float wet = exp(-d / 0.035);
     vec3 water = bg * vivid * 0.5 + vivid * 0.82 * glow + mix(vivid, vec3(1.0), 0.5) * (caus * 0.2 + 0.04 + wet * 0.3);
-    // the frost: needles of crystals reaching in from the faces, ahead of a frosted band that thickens inward
-    float fe = fern(wv * 0.55), fe2 = fern(wv * 1.2 + 1.7);
-    float n = texture(uNoise, wv * 0.35).r, n2 = texture(uNoise, wv * 0.9 + 0.4).b;
-    float grain = texture(uNoise, wv * 2.7 + 0.2).a;
-    float front = 0.02 + 0.6 * pow(k * REACH, 0.85);
-    float reach = d - (n - 0.5) * 0.12;
-    float band = 1.0 - smoothstep(front - 0.12, front + 0.02, reach + fe * 0.06);
-    float needles = (1.0 - smoothstep(front - 0.02, front + 0.16, reach)) * smoothstep(0.35, 0.8, max(fe, fe2 * 0.8));
-    float frosted = max(band, needles * 0.9) * step(0.001, k);
-    // the cloudy core: the body clouds over to milk as it freezes, densest in the middle
-    float milk = smoothstep(0.2, 0.9, k * 0.55) * (0.5 + 0.5 * smoothstep(0.05, 0.4, d));
-    vec3 pastel = mix(pc, vec3(lum) * 0.5 + 0.5, 0.15);
-    float core = smoothstep(0.08, 0.5, d + (n - 0.5) * 0.15);
-    vec3 cloudy = mix(water, mix(pastel * (0.85 + 0.1 * n), mix(pastel, vec3(1.0), 0.08) * 0.95, core), milk);
-    // frosted surface: coloured ice, not white: the piece's colour, a little deeper, glassier and cooler, with
-    // the frost drawn as thin bright crystal lines (white only in lines and highlights, never in flat areas)
-    vec3 cool = vec3(0.86, 0.95, 1.12);
-    vec3 tinted = mix(pc, vec3(lum), 0.18) * cool * (0.82 + 0.12 * n2);
-    float lines = smoothstep(0.6, 0.9, max(fe, fe2 * 0.85));
-    vec3 frost = mix(tinted, vec3(0.9, 0.96, 1.0), lines * 0.55) + vec3(0.08) * smoothstep(0.6, 0.85, grain);
-    vec3 col = mix(cloudy, frost, frosted * 0.7);
-    // the frosted rim: a bright white-blue line at the faces, growing in as soon as the piece lands
-    float rim = exp(-d / (0.01 + 0.012 * k)) * smoothstep(0.0, 0.12, k);
-    col = mix(col, vec3(0.92, 0.97, 1.0), rim * 0.55);
-    // a glint: one sheen sweeping diagonally across the ice as it sets, then sparkles held on the crystals
-    float sweep = mix(-1.5, 5.0, smoothstep(0.15, 0.85, k));
-    float diag = (wl.x + wl.y) * 0.7 - sweep;
-    float sheen = exp(-diag * diag / 0.05) * smoothstep(0.1, 0.25, k) * (1.0 - smoothstep(0.8, 0.95, k));
-    float spark = smoothstep(0.93, 0.99, grain) * frosted * (0.5 + 0.5 * sin(uTime * 2.0 + seed * 9.0 + n * 20.0));
-    col += vec3(0.85, 0.95, 1.0) * (sheen * 0.45 + spark * 0.6);
-    float a = mix(0.9, 0.98, max(max(frosted, milk), rim));
-    return vec4(col, a);
+    if (k <= 0.0) return vec4(water, 0.9);
+    vec2 wv = wl + seed * 3.7;
+    float aa = uPx * 1.3;
+    float n = texture(uNoise, wv * 0.12).r, n2 = texture(uNoise, wv * 0.31 + 0.4).b, n3 = texture(uNoise, wv * 0.31 + 0.9).r;
+    // the needles: ferns of frost, each a stem and its barbs at 60 degrees, a little bent
+    vec4 f = crystal((wv + 0.18 * (vec2(n2, n3) - 0.5)) * 1.35);
+    vec2 q = rot2(f.xy, floor(f.z * 6.0) * 1.0472 + seed) / 1.35;
+    float s = step(0.0, q.y);
+    float barb = (q.x - abs(q.y) * 0.577) * 9.0 + 0.7 * n2 + 0.4 * s;
+    float bh = hash12(vec2(floor(barb) + 31.0 * s, f.z * 91.0));
+    float needle = max(hair(q.y, 0.003, aa) * 0.8,
+                       hair(abs(fract(barb) - 0.5) * 0.096, 0.001, aa) * (1.0 - smoothstep(0.0, 0.08 + 0.4 * bh, abs(q.y))) * (0.35 + 0.6 * bh));
+    // the mass: big crystals, darker with the thickness; what is dark is more saturated (light absorbed), never grey.
+    // Kept under the post's shoulder, which would wash it out
+    vec3 deep = max(mix(vec3(lum), pc, 1.22), 0.0);
+    float top = max(max(deep.r, deep.g), max(deep.b, 1e-3));
+    vec3 hue = deep / top;
+    deep *= min(1.0, 1.0 / top);
+    vec3 pale = mix(pc, vec3(0.85, 0.95, 1.0), 0.4);
+    vec4 c = crystal(wv * vec2(1.0, 0.8) + 2.0);
+    float a = c.z * 6.2832;
+    float tilt = dot(c.xy, vec2(cos(a), sin(a)));
+    float tone = 0.95 - 0.18 * smoothstep(0.02, 0.42, d) + (0.18 * (c.z - 0.5) + 0.26 * tilt) * smoothstep(0.0, aa, c.w)
+               + 0.4 * (n - 0.5) + 0.25 * (n2 - 0.5);
+    tone = clamp(tone, 0.55, 1.05);
+    vec3 ice = deep * (tone * mix(vec3(1.0), hue, (1.0 - tone) * 0.4) + bg * 0.5);
+    // fractures along some of the borders, bubbles trapped in the heart
+    float crack = exp(-c.w * c.w / (uPx * uPx)) * smoothstep(0.5, 0.62, n2) + exp(-c.w / 0.06) * step(0.0, tilt) * 0.22;
+    vec2 g = wv * 5.0 + n * 3.0, gi = floor(g);
+    float br = hash12(gi);
+    vec2 bc = gi + 0.2 + 0.6 * vec2(hash12(gi + 5.3), hash12(gi + 9.1));
+    float bub = step(0.8, hash12(gi + 2.2)) * hair(length(g - bc), 0.05 + 0.13 * br * br, uPx * 6.0) * smoothstep(0.12, 0.3, d);
+    float setk = smoothstep(0.55, 1.0, k);
+    ice = mix(ice, pale, crack * 0.55 + bub * 0.3 * setk);
+    // the front: the depth it has reached (e > 0: ice), the needles ahead of it
+    float front = -0.1 + 1.45 * k - 0.1 * min(length(wl), 3.5) + 0.3 * setk;
+    float e = front + (n2 - 0.5) * 0.25 + (c.z - 0.5) * 0.1 - d;
+    float frozen = smoothstep(-0.03, 0.03, e);
+    float fresh = smoothstep(-0.26, -0.16, e) * (1.0 - smoothstep(0.0, 0.5, e)) * (1.0 - setk);
+    vec3 col = mix(water, ice, frozen);
+    col = mix(col, mix(pc, vec3(0.9, 0.97, 1.0), 0.5), needle * (fresh * 0.85 + 0.1 * frozen));
+    // a thin frosted rim, then each crystal catching the light once as it sets
+    col = mix(col, pale, exp(-d / 0.02) * smoothstep(0.0, 0.08, k) * 0.5);
+    float fl = (k - 0.5 - 0.4 * c.z) / 0.035;
+    col += mix(pc, pale, 0.5) * exp(-fl * fl) * smoothstep(-0.2, 0.35, tilt) * 0.25;
+    return vec4(col, mix(0.9, 0.96, frozen));
 }
 // The contact of a cleared or topped-out cell, packed above its neighbour mask (polar.cpp: packContact).
 vec2 unpackContact(float m) {
@@ -568,7 +591,7 @@ void main() {
             wl = vWorld - (v0.xy + v3.yz);
             fr = age >= 0.0 ? clamp(age / FREEZE, 0.0, FROZEN) : FROZEN;
         }
-        // fused faces (kind 0): the ice grows into its frozen neighbours, the seam closing under a bridge of frost
+        // fused faces (kind 0): the ice grows into its frozen neighbours, the seam closing under a bridge of ice
         float fuse = 0.0;
         if (kind == 0) {
             int fb = int(v3.w + 0.5);
@@ -588,7 +611,7 @@ void main() {
             cov = 1.0 - smoothstep(-px * 0.7, px * 0.7, (SEAM - d) * s);
         }
         vec4 ic = iceCube(wl, max(d - SEAM, 0.0), pc, fr, seed);
-        ic.rgb = mix(ic.rgb, mix(pc, vec3(1.0), 0.45) * 0.9, fuse * 0.35);
+        ic.rgb = mix(ic.rgb, pc * 0.75, fuse * 0.35);
         // frozen over (game over): snow white
         float n = texture(uNoise, vWorld * 0.11 + 0.37).r;
         vec3 col = mix(ic.rgb, uFrostCol * (0.9 + 0.15 * n) + uAurLight * 0.3, frost);
