@@ -293,7 +293,7 @@ void main() {
         float hd = length(vW.xy - vE.xy) / max(vE.w, 0.1);
         float hot = exp(-hd * hd * 1.2);
         float core = exp(-dot(q, q) * 5.0);
-        float paper = 0.26 + 0.56 * pow(g, 0.7) + 0.2 * hot * g + 0.4 * core * g;
+        float paper = 0.24 + 0.36 * pow(g, 0.7) + 0.08 * hot * g + 0.12 * core * g; // (soft: a color, never a white heart)
         // the ribs seen through the paper (between the cells' junctions, never on them), a fine fiber
         float rib = abs(fract(vW.y * 2.0 + 0.5) - 0.5) * 0.5;
         paper *= 1.0 - 0.07 * (1.0 - smoothstep(0.0, 0.025 + uPx, rib));
@@ -325,7 +325,7 @@ void main() {
             float fd = length(vec2(fp.x / fw, fp.y / fh));
             float flame = 1.0 - smoothstep(0.75, 1.15, fd);
             float glow = exp(-dot(fp, fp) * 26.0);
-            c += (uFlame * vec3(1.0, 0.82, 0.45) * flame * 1.8 + mix(tint, uFlame, 0.6) * glow * 0.4) * light;
+            c += (uFlame * vec3(1.0, 0.82, 0.45) * flame * 1.5 + mix(tint, uFlame, 0.6) * glow * 0.2) * light;
         }
         if (uMirror > 0.5) c *= uStackA; // the stack's reflection: faint
         frag = vec4(c, uStackA * vC.w);
@@ -422,7 +422,10 @@ uniform vec2 uTexel; // of the scene
 void main() {
     vec3 c = vec3(0.0);
     for (int j = -1; j <= 1; j += 2)
-        for (int i = -1; i <= 1; i += 2) c += texture(uScene, vUv + vec2(i, j) * uTexel).rgb;
+        for (int i = -1; i <= 1; i += 2) {
+            vec4 s = texture(uScene, vUv + vec2(i, j) * uTexel);
+            c += s.rgb * (1.0 - 0.6 * clamp(s.a, 0.0, 1.0)); // (the pieces glow less than the lake's lanterns)
+        }
     c *= 0.25;
     float l = max(c.r, max(c.g, c.b));
     c *= smoothstep(0.6, 1.4, l);
