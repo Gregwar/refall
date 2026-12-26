@@ -165,12 +165,16 @@ jobs:
     permissions:
       id-token: write  # trusted publishing: no API token needed
     steps:
+      # (only the Python packages go to PyPI: the wheels and the sdist, by their names)
       - uses: actions/download-artifact@v4
         with:
+          pattern: wheels-*
           path: dist
           merge-multiple: true
-      - name: Only the Python packages go to PyPI
-        run: rm -f dist/*.exe dist/*.AppImage dist/*.dmg
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdist
+          path: dist
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   xbox:

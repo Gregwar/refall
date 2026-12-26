@@ -48,7 +48,9 @@ jobs:
           foreach ($d in "dxil", "libgallium_wgl", "glfw3", "libuwp", "opengl32", "z-1") {
             if ($entries.FullName -notcontains "$d.dll") { throw "$d.dll is not in the package" }
           }
+      # (not in a release, whose files are every artifact: Refall-xbox-series.zip alone there)
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.release }}
         with:
           name: refall-xbox
           path: out
