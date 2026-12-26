@@ -5,6 +5,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/heat/tube.hpp"
 
 class HeatUniverse : public Universe {
 public:
@@ -14,7 +15,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
-    void dropEnd() override { dropMode_ = false; }
+    void dropEnd() override { tube_.end(); }
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
@@ -87,7 +88,7 @@ private:
     // ---- Song, variant.
     int variant_ = 0;
     uint64_t seed_ = 1;
-    float lutBase_[256][3] = {}, lutDrop_[256][3] = {};
+    float lut_[256][3] = {};
     void buildLuts();
     vec3 lutAt(float t) const; // the colormap on screen (sRGB)
 
@@ -96,9 +97,8 @@ private:
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
-    bool dropMode_ = false;
-    float dropAmt_ = 0.f, colAmt_ = 0.f, flare_ = 0.f, quadFlash_ = 0.f;
-    float riseT_ = 1.f, riseK_ = 0.f; // the drop's flare coming up: its way 0..1, its strength
+    HeatTube tube_; // the drop
+    float quadFlash_ = 0.f;
     float lo_ = 0.f, hi_ = 1.f; // the camera's range (temperature image units)
     double lastBeat_ = -1.0;
     int beatCount_ = 0, bubbleSide_ = 1;

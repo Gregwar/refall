@@ -16,10 +16,9 @@
 //
 // The song is the room's weather. Calm parts and breaks are cold and quiet (the camera's range wide, the far shapes
 // cold, the air still). Choruses are warmer (the range narrows, the far shapes warm up, the air rises faster, a
-// bubble of hot air leaves the stack with the kicks). The drop flares: the whole stack flashes hot and cools over
-// seconds, the camera switches to another colormap, the far shapes swell with the bars; its highlights are compressed
-// (the stack tops out bright orange, its texture and seams still showing) and the cave takes the energy: lava
-// glows in the cracks of the rock, the smoke is lit warm, the sparks thicken. A cleared row vents its heat:
+// bubble of hot air leaves the stack with the kicks). In the drop the cave opens
+// into a lava tube and the camera flies down it, lunging on the beats, banking on the bars (tube.hpp); the stack and
+// the colormap stay as they are. A cleared row vents its heat:
 // its blocks fade out as they cool, the cells above it are warmed by the passing heat and a plume of hot air rises
 // out of the stack. A quad is an updraft. Slow motion is the camera's isotherm mode (grey but the hottest band),
 // game over the stack cooling into the room from the top down. Before a song the camera comes on: the image pulls
@@ -81,21 +80,15 @@ const Colormap MAPS[] = {
     {"LAVA", {{0.f, 0x020406}, {0.06f, 0x0b1217}, {0.12f, 0x293a41}, {0.18f, 0x2b2c31}, {0.26f, 0x48222a},
               {0.36f, 0x7c1b1e}, {0.46f, 0xb82a18}, {0.58f, 0xe55616}, {0.72f, 0xf28e22}, {0.86f, 0xf6bc52},
               {1.f, 0xfbe0a4}}, 11},
-    // 4: blaze: ironbow burning, its cold end lifted into glowing violet and magenta (the cave lit by the heat).
-    {"BLAZE", {{0.f, 0x14061f}, {0.08f, 0x2c0c4e}, {0.18f, 0x561478}, {0.3f, 0x8c1d82}, {0.42f, 0xc4305e},
-               {0.55f, 0xe8602a}, {0.7f, 0xf7981c}, {0.85f, 0xfdd050}, {1.f, 0xfffbea}}, 9},
-    // 5: glow (hot metal): black, smoky brown red, deep red, red, orange, yellow, white.
-    {"GLOW", {{0.f, 0x030102}, {0.1f, 0x1c1416}, {0.2f, 0x4a1c16}, {0.3f, 0x7a1a14}, {0.42f, 0xb02a12}, {0.55f, 0xdc4a10},
-              {0.68f, 0xf07818}, {0.8f, 0xf4a42c}, {0.92f, 0xf8d27a}, {1.f, 0xfbe6b4}}, 10},
 };
 
-// The variants: the camera's palette, the drop's palette, the room's temperature and its grain.
-struct VariantDef { const char* name; int map, dropMap; float wall, grain; };
+// The variants: the camera's palette, the room's temperature and its grain.
+struct VariantDef { const char* name; int map; float wall, grain; };
 const VariantDef VARIANTS[] = {
-    {"IRONBOW", 0, 4, 0.03f, 0.008f},
-    {"ARCTIC", 1, 3, 0.035f, 0.008f},
-    {"WHITE HOT", 2, 0, 0.04f, 0.010f},
-    {"LAVA", 3, 5, 0.03f, 0.008f},
+    {"IRONBOW", 0, 0.03f, 0.008f},
+    {"ARCTIC", 1, 0.035f, 0.008f},
+    {"WHITE HOT", 2, 0.04f, 0.010f},
+    {"LAVA", 3, 0.03f, 0.008f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
@@ -177,6 +170,7 @@ bool HeatUniverse::init(int width, int height) {
     mkTex(airTex_);
     mkTex(lutTex_);
 
+    tube_.init();
     text_.init();
     buildLuts();
     resize(width, height);
@@ -196,10 +190,12 @@ void HeatUniverse::resize(int width, int height) {
     tempT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glowA_.create(std::max(1, width_ / 4), std::max(1, height_ / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glowB_.create(std::max(1, width_ / 4), std::max(1, height_ / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    tube_.resize(width_, height_, viewC_, viewH_);
     buildAir();
 }
 
 HeatUniverse::~HeatUniverse() {
+    tube_.destroy();
     tempT_.destroy();
     glowA_.destroy();
     glowB_.destroy();
@@ -212,35 +208,27 @@ HeatUniverse::~HeatUniverse() {
 
 void HeatUniverse::buildLuts() {
     const VariantDef& v = VARIANTS[variant_];
-    auto fill = [&](const Colormap& m, float (*out)[3]) {
-        for (int i = 0; i < 256; i++) {
-            const float t = i / 255.f;
-            int k = 0;
-            while (k < m.n - 2 && t > m.s[k + 1].t) k++;
-            const float u = saturate((t - m.s[k].t) / std::max(1e-4f, m.s[k + 1].t - m.s[k].t));
-            const vec3 a = ugl::toLinear(hex(m.s[k].c)), b = ugl::toLinear(hex(m.s[k + 1].c));
-            const vec3 c = ugl::toSrgb(lerp(a, b, u)); // blend in linear light, store display colors
-            out[i][0] = c.x; out[i][1] = c.y; out[i][2] = c.z;
-        }
-    };
-    fill(MAPS[v.map], lutBase_);
-    fill(MAPS[v.dropMap], lutDrop_);
-    std::vector<unsigned char> px(256 * 2 * 3);
-    for (int i = 0; i < 256; i++)
-        for (int c = 0; c < 3; c++) {
-            px[i * 3 + c] = (unsigned char)std::lround(saturate(lutBase_[i][c]) * 255.f);
-            px[(256 + i) * 3 + c] = (unsigned char)std::lround(saturate(lutDrop_[i][c]) * 255.f);
-        }
+    const Colormap& m = MAPS[v.map];
+    std::vector<unsigned char> px(256 * 3);
+    for (int i = 0; i < 256; i++) {
+        const float t = i / 255.f;
+        int k = 0;
+        while (k < m.n - 2 && t > m.s[k + 1].t) k++;
+        const float u = saturate((t - m.s[k].t) / std::max(1e-4f, m.s[k + 1].t - m.s[k].t));
+        const vec3 a = ugl::toLinear(hex(m.s[k].c)), b = ugl::toLinear(hex(m.s[k + 1].c));
+        const vec3 c = ugl::toSrgb(lerp(a, b, u)); // blend in linear light, store display colors
+        lut_[i][0] = c.x; lut_[i][1] = c.y; lut_[i][2] = c.z;
+        for (int n = 0; n < 3; n++) px[i * 3 + n] = (unsigned char)std::lround(saturate(lut_[i][n]) * 255.f);
+    }
     glBindTexture(GL_TEXTURE_2D, lutTex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 256, 2, 0, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 256, 1, 0, GL_RGB, GL_UNSIGNED_BYTE, px.data());
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 }
 
 vec3 HeatUniverse::lutAt(float t) const {
     const int i = std::clamp((int)std::lround(saturate(t) * 255.f), 0, 255);
-    const float k = smoothstepf(0.f, 1.f, colAmt_);
-    return lerp(vec3(lutBase_[i][0], lutBase_[i][1], lutBase_[i][2]), vec3(lutDrop_[i][0], lutDrop_[i][1], lutDrop_[i][2]), k);
+    return {lut_[i][0], lut_[i][1], lut_[i][2]};
 }
 
 // =====================================================================================================
@@ -339,7 +327,7 @@ void HeatUniverse::updateAir(const Game& g, float dt) {
     for (const Blob& b : blobs_) splatAir(b.x, b.y + b.ry * 0.5f, 0.6f, b.temp * 1.6f * dt);
 
     // ---- advection: the air rises and sways (semi-Lagrangian), spreads a little and fades
-    const float up = 1.9f + 1.1f * wm + 1.4f * wp * (0.6f + 0.6f * dropAmt_) + 1.5f * quadFlash_;
+    const float up = 1.9f + 1.1f * wm + 1.4f * wp * 0.6f + 1.5f * quadFlash_;
     const float swayA = 0.5f + 0.4f * wp;
     const uint64_t s = seed_ ^ 0xA1Bull;
     for (int j = 0; j < ah_; j++) {
@@ -511,7 +499,7 @@ void HeatUniverse::setSong(const SongLook& t, float seconds) {
 void HeatUniverse::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
-    if (level < 2) dropMode_ = false;
+    if (level < 2) tube_.end();
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
@@ -528,21 +516,10 @@ void HeatUniverse::setLevel(int level, float energy, float seconds, float impact
     (void)impact;
 }
 
-constexpr float DROP_RISE = 0.8f; // (s)
-
-// The drop: the stack flares, the camera switches its colormap, a sheet of hot air leaves the stack.
+// The drop: the cave opens into a lava tube, the camera flying down it (tube.hpp).
 void HeatUniverse::drop(float strength) {
-    dropMode_ = true;
-    // (the stack's heat, the flare and the far shapes rise over DROP_RISE, see render: all at once, the picture jumped)
-    riseT_ = 0.f;
-    riseK_ = strength;
-    // a sheet of hot air over the stack's top
-    int top = Game::H;
-    for (int y = Game::HIDDEN; y < Game::H && top == Game::H; y++)
-        for (int x = 0; x < Game::W; x++)
-            if (ids_[y][x]) { top = y; break; }
-    const float wy = layout::cellPos(0.f, (float)std::min(top, Game::H - 1)).y + 0.6f;
-    vents_.push_back({-4.8f, 4.8f, wy, 1.4f * (0.6f + 0.4f * strength), 0.f, 0.6f});
+    (void)strength;
+    tube_.hit(seed_);
 }
 
 void HeatUniverse::refresh(float strength) {
@@ -559,7 +536,7 @@ vec2 HeatUniverse::project(const vec3& p) const { return layout::project(vp_, p,
 
 TransitionHints HeatUniverse::hints() const {
     TransitionHints h;
-    auto L = [&](int i) { return ugl::toLinear(vec3(lutBase_[i][0], lutBase_[i][1], lutBase_[i][2])); };
+    auto L = [&](int i) { return ugl::toLinear(vec3(lut_[i][0], lut_[i][1], lut_[i][2])); };
     h.background = L(14);
     h.ink = L(200);
     h.accent = L(235);
@@ -876,7 +853,7 @@ void HeatUniverse::drawOverlay(float shown) {
             const text::Box b = text_.measure(l);
             text_.draw(l, x1 - b.x1, y, width_, height_, worldTime_);
         };
-        reading(degrees(hi_ - 0.08f * flare_), y0 - ts * 1.9f);
+        reading(degrees(hi_), y0 - ts * 1.9f);
         reading(degrees(lo_), y1 + ts * 0.9f);
     }
 }
@@ -958,26 +935,9 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    dropAmt_ = approach(dropAmt_, dropMode_ ? 1.f : 0.f, dropMode_ ? 3.f : 0.4f, dt);
-    // the drop's colormap comes in on the downbeat, quickly (no muddy in-between), and leaves slowly
-    colAmt_ = approach(colAmt_, dropMode_ ? wp : 0.f, dropMode_ ? 7.f : 0.5f, dt);
-    flare_ = approach(flare_, 0.f, 0.35f, dt);
-    if (riseT_ < 1.f) {
-        // the drop's flare coming up, eased
-        const float k0 = smoothstepf(0.f, 1.f, riseT_);
-        riseT_ = std::min(1.f, riseT_ + dt / DROP_RISE);
-        const float k = smoothstepf(0.f, 1.f, riseT_);
-        flare_ = std::max(flare_, (0.3f + 0.2f * riseK_) * k);
-        const float add = (0.05f + 0.04f * riseK_) * (k - k0);
-        for (int y = 0; y < Game::H; y++)
-            for (int x = 0; x < Game::W; x++)
-                if (ids_[y][x]) heat_[y][x] = std::min(std::max(1.3f, heat_[y][x]), heat_[y][x] + add);
-        for (auto& b : blobs_) b.temp += std::max(0.f, 0.16f - b.temp) * std::min(1.f, 6.f * dt);
-    }
     quadFlash_ = approach(quadFlash_, 0.f, 0.6f, dt);
-    const float warm = saturate(0.45f * wm + 0.55f * wp) + 0.2f * dropAmt_ * wp;
-    hi_ = approach(hi_, lerpf(1.12f, 0.93f, saturate(warm)) - 0.03f * dropAmt_ * wp, 1.f, dt);
-    lo_ = approach(lo_, 0.012f * dropAmt_ * wp, 1.f, dt);
+    const float warm = saturate(0.45f * wm + 0.55f * wp);
+    hi_ = approach(hi_, lerpf(1.12f, 0.93f, saturate(warm)), 1.f, dt);
     const float kick = std::max(music.kick, kickIn_);
     kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
     if (!f.paused && overT_ < 0.f) {
@@ -989,7 +949,7 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
             for (int y = Game::HIDDEN; y < Game::H; y++)
                 if (game.cell(col, y).type >= 0) { top = y; break; }
             const vec3 p = layout::cellPos((float)col, (float)top);
-            splatAir(p.x, p.y + 0.4f, 0.55f, kick * (0.5f + 0.7f * dropAmt_));
+            splatAir(p.x, p.y + 0.4f, 0.55f, kick * 0.5f);
         }
         // the bars of a peak: one far shape warms, the others cool (slowly)
         if (music.hasSong) {
@@ -1000,7 +960,7 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
                 beatCount_++;
                 if (std::fmod(beat, 4.0) < 0.5 && wp > 0.5f && !blobs_.empty()) {
                     const int i = (int)(std::fmod(beat / 4.0, (double)blobs_.size()));
-                    blobs_[std::clamp(i, 0, (int)blobs_.size() - 1)].temp += 0.04f + 0.05f * dropAmt_;
+                    blobs_[std::clamp(i, 0, (int)blobs_.size() - 1)].temp += 0.04f;
                 }
             }
         }
@@ -1009,7 +969,7 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
     // the setup: as the camera comes on, the far shapes warm into view and a warm draft rises off the floor
     const float waking = smoothstepf(0.1f, 0.4f, f.setup) * (1.f - smoothstepf(0.6f, 1.f, f.setup));
     {
-        const float target = 0.035f + 0.05f * wm + 0.06f * wp + 0.04f * dropAmt_ * wp + 0.08f * waking;
+        const float target = 0.035f + 0.05f * wm + 0.06f * wp + 0.08f * waking;
         for (auto& b : blobs_) b.temp = approach(b.temp, target * (overT_ >= 0.f ? 0.3f : 1.f), 0.5f, wdt);
     }
     for (auto& fd : fading_)
@@ -1023,7 +983,7 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
             splatAir(x + 0.6f * std::sin(x * 1.7f + worldTime_), viewC_.y - viewH_.y + 0.5f, 0.7f,
                      waking * 5.f * (0.6f + 0.4f * std::sin(x * 0.9f + worldTime_ * 0.8f)) * wdt);
     updateAir(game, wdt);
-    const float gain = (0.92f + 0.12f * saturate(warm) + 0.1f * flare_) * (1.f - over_);
+    const float gain = (0.92f + 0.12f * saturate(warm)) * (1.f - over_);
 
     // ---- Upload the heat map (12 x 23: the walls left and right, the floor below; empty cells take their
     // neighbours' heat so the pieces' edges sample cleanly) and the air.
@@ -1078,16 +1038,14 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBg_, "uTime", worldTime_);
     set1f(progBg_, "uSeed", (float)(seed_ % 1000) * 0.137f);
     set1f(progBg_, "uWall", V.wall * (1.f - 0.25f * (1.f - wm)) + 0.01f * wp);
-    set1f(progBg_, "uAirGain", (0.03f + 0.03f * saturate(warm) + 0.06f * flare_ + 0.06f * quadFlash_) * (1.f - 0.5f * over_));
+    set1f(progBg_, "uAirGain", (0.03f + 0.03f * saturate(warm) + 0.06f * quadFlash_) * (1.f - 0.5f * over_));
     set1f(progBg_, "uShimmer", 0.5f + 0.7f * saturate(warm));
     set1f(progBg_, "uGrain", V.grain);
     set1f(progBg_, "uWallHeat", 0.45f);
     set1f(progBg_, "uWell", bare ? 0.f : 1.f);
     set1f(progBg_, "uVig", 0.32f);
-    // (no stronger in a drop: the drop's extra hot air is offset, the drop burns in the cave instead)
-    set1f(progBg_, "uFlame", (0.16f + 0.05f * saturate(warm)) * (1.f - 0.5f * dropAmt_ * wp) * (1.f - over_));
-    set1f(progBg_, "uEmbers", (0.55f + 0.45f * saturate(warm) + 0.8f * dropAmt_ * wp) * (1.f - 0.7f * over_));
-    set1f(progBg_, "uLava", dropAmt_ * wp * (1.f - over_));
+    set1f(progBg_, "uFlame", (0.16f + 0.05f * saturate(warm)) * (1.f - over_));
+    set1f(progBg_, "uEmbers", (0.55f + 0.45f * saturate(warm)) * (1.f - 0.7f * over_));
     {
         // the previews' boxes (the hold, the three next) and the HUD columns
         const float box[16] = {layout::HOLD_CENTER.x, layout::HOLD_CENTER.y, 1.42f, 1.31f,
@@ -1112,6 +1070,8 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progBg_, "uBlobT", bt[0], bt[1], bt[2], bt[3]);
     }
     ugl::drawFullscreen();
+    tube_.update(music, wdt);
+    tube_.render(tempT_, bare ? 0.f : 1.f);
 
     // ---- The pieces, ghost, previews.
     cells_.clear();
@@ -1126,9 +1086,7 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
         set1i(progCell_, "uHeat", 0);
         set1f(progCell_, "uRim", 1.f);
         set1f(progCell_, "uGain", gain + 0.0001f);
-        // the drop: the stack's highlights compressed to the colormap's bright orange (no white-out)
-        const float hiShown = hi_ - 0.08f * flare_;
-        set1f(progCell_, "uCap", lerpf(1.6f, lo_ + 0.84f * (hiShown - lo_), smoothstepf(0.f, 1.f, dropAmt_)));
+        set1f(progCell_, "uCap", 1.6f);
         set1f(progCell_, "uTime", worldTime_);
         glBindVertexArray(cellVao_);
         glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
@@ -1173,11 +1131,10 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, glowA_.tex);
     set1i(progMap_, "uGlow", 2);
     set1f(progMap_, "uGlowAmt", (0.45f + 0.2f * saturate(warm)) * (1.f - over_));
-    set1f(progMap_, "uBloom", (1.2f + 0.25f * saturate(warm)) * (1.f - 0.45f * dropAmt_ * wp) * (1.f - over_));
+    set1f(progMap_, "uBloom", (1.2f + 0.25f * saturate(warm)) * (1.f - over_));
     glActiveTexture(GL_TEXTURE0);
     set1f(progMap_, "uLo", lo_);
-    set1f(progMap_, "uHi", hi_ - 0.08f * flare_);
-    set1f(progMap_, "uMix", smoothstepf(0.f, 1.f, colAmt_));
+    set1f(progMap_, "uHi", hi_);
     set1f(progMap_, "uIso", slow_);
     set1f(progMap_, "uIsoThr", 0.62f);
     set1f(progMap_, "uDim", dimT_);
@@ -1207,7 +1164,7 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_heat() {
     static const UniverseEntry e{
-        "HEAT", "a thermal camera: pieces land white hot and cool down, the heat conducts and rises, the drop flares",
+        "HEAT", "a thermal camera: pieces land white hot and cool down, the heat conducts and rises, the drop flies down a lava tube",
         [] { return std::unique_ptr<Universe>(new HeatUniverse()); },
         // Energetic, bass-heavy songs suit the heat best; it fits most songs.
         [](const SongLook& l) { return 0.75f + 0.25f * l.bassWeight + 0.2f * l.dynamics; },

@@ -19,7 +19,6 @@ uniform vec4 uView;      // center, half extents (board units)
 uniform vec2 uRes;
 uniform float uTime, uWall, uAirGain, uShimmer, uGrain, uWallHeat, uVig, uWell;
 uniform float uFlame, uEmbers; // the flames over the hot stack, the sparks in the air (0 .. 1)
-uniform float uLava;           // the drop: lava light in the rock (0 .. 1)
 uniform vec4 uBlob[4];   // x, y, rx, ry
 uniform vec4 uBlobT;     // their temperatures
 uniform vec4 uBox[4];    // the preview boxes: center, half extents
@@ -171,13 +170,6 @@ void main() {
     float tongue = fbm(fp + vec2(0.9 * fbm(fp * 0.7 + vec2(0.0, uTime * 0.3)), 0.0));
     float fire = smoothstep(0.55, 1.05, (1.0 - exp(-a * 6.0)) * (0.1 + 1.3 * tongue));
     float light = min(uFlame * fire * (0.6 + 0.6 * fire), 0.2); // (capped: a sudden plume never flares)
-    // the drop wakes the cave: lava glows in the cracks between the rock's facets, slowly breathing, and the smoke
-    // is lit warm from below
-    float vein = (1.0 - smoothstep(0.0, 0.05, f2 - f1)) * rock * smoothstep(0.48, 0.62, mass)
-               * smoothstep(0.45, 0.65, fbm(ws * 0.12 + 11.0));
-    float breath = 0.6 + 0.4 * sin(uTime * 0.7 + 3.0 * fbm(ws * 0.1));
-    light += uLava * (0.3 * vein * breath + 0.14 * smoothstep(0.45, 0.85, smoke) * smoothstep(12.0, -10.0, ws.y))
-           * (1.0 - inWell) * (1.0 - 0.8 * quiet);
     // sparks
     light += sparks(w, px) * 1.3;
     // the lens: colder corners, a fine still grain
@@ -319,12 +311,12 @@ in vec2 vUv;
 out vec4 frag;
 uniform sampler2D uTemp, uLut, uGlow;
 uniform float uGlowAmt, uBloom;
-uniform float uLo, uHi, uMix, uIso, uIsoThr, uDim, uFade, uBridge;
+uniform float uLo, uHi, uIso, uIsoThr, uDim, uFade, uBridge;
 uniform vec3 uBridgeCol, uBridgeInk; // display colors
 uniform float uFocus;  // the setup's focus pull: the blur's radius (uv height)
 uniform float uCool;   // the teardown: the image drains to the cold end of the scale
 uniform float uAspect; // width / height
-vec3 lut(float t, float row) { return texture(uLut, vec2(t * (255.0 / 256.0) + 0.5 / 256.0, row)).rgb; }
+vec3 lut(float t) { return texture(uLut, vec2(t * (255.0 / 256.0) + 0.5 / 256.0, 0.5)).rgb; }
 void main() {
     vec4 T = texture(uTemp, vUv);
     if (uFocus > 0.0005) { // out of focus: a disc of taps (a golden-angle spiral)
@@ -339,16 +331,16 @@ void main() {
     float gl = G.r * (0.3 + 0.7 * G.r) * uGlowAmt * (1.0 - 0.8 * clamp(T.g, 0.0, 1.0));
     T.r += gl;
     float t = clamp((T.r - uLo) / max(uHi - uLo, 1e-3), 0.0, 1.0) * (1.0 - uCool);
-    vec3 c = mix(lut(t, 0.25), lut(t, 0.75), uMix);
+    vec3 c = lut(t);
     // the lens's bloom: hot things bleed their own color around them
     float tg = clamp((G.r / max(G.g, 1e-3) - uLo) / max(uHi - uLo, 1e-3), 0.0, 1.0) * (1.0 - uCool);
     float bloom = G.g * smoothstep(0.45, 0.9, tg) * uBloom * (1.0 - 0.85 * clamp(T.g, 0.0, 1.0));
     bloom *= 1.0 - 0.7 * smoothstep(0.55, 0.95, G.g); // (inside the stack the seams between pieces stay dark)
-    c += mix(lut(tg, 0.25), lut(tg, 0.75), uMix) * bloom;
+    c += lut(tg) * bloom;
     // the flames and the sparks: light in the hot colors, the brightest the hottest
     float l = clamp(T.b, 0.0, 1.5) * (1.0 - uCool);
     float tl = 0.5 + 0.42 * smoothstep(0.0, 1.2, l);
-    c += mix(lut(tl, 0.25), lut(tl, 0.75), uMix) * min(l, 1.0);
+    c += lut(tl) * min(l, 1.0);
     // slow motion: the isotherm mode, everything grey but the hottest band
     float g = dot(c, vec3(0.299, 0.587, 0.114));
     vec3 grey = vec3(pow(t, 0.9) * 0.82 + 0.02);
