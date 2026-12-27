@@ -42,7 +42,7 @@ void Menu::openDebrief(const Debrief& d) {
     debT_ = 0;
     leaveT_ = -1;
     debItems_.clear();
-    if (d.retry.kind != Choice::NONE) debItems_.push_back({d.free ? "PLAY AGAIN" : "RETRY LEVEL", d.retry});
+    if (d.retry.kind != Choice::NONE) debItems_.push_back({d.free ? (freemodes::timed(d.mode) ? "AGAIN" : "PLAY AGAIN") : "RETRY LEVEL", d.retry});
     debItems_.push_back({"MENU", Choice{}});
     debSel_ = 0;
     msgT_ = 0;
@@ -327,6 +327,24 @@ float Menu::drawPath(const PathLayout& l, float t, float out) {
 
 // ---- the debrief
 
+// A timed mode of free play's: its time, large, when it was won (gold for a new record), else GAME OVER; under it what the
+// run was made of. The same places and hand as the score's.
+void Menu::drawTimed(float cx, float base, float size, float room, float u, float ws, float out) {
+    Painter& p = paint_;
+    const Debrief& d = debrief_;
+    const float t = debT_, gold = d.newBest ? sstep((t - 0.55f) / 0.4f) : 0.f;
+    const auto at = [&](float t0) { return sstep((t - t0) / 0.35f) * out; };
+    const std::string big = d.won ? freemodes::clock(d.time) : "GAME OVER";
+    const float track = d.won ? 0.f : 0.12f;
+    if (!d.won) size *= 0.62f;
+    size *= std::min(1.f, room / std::max(1.f, p.width(F::JOSEFIN_LIGHT, big, size, track)));
+    p.big(F::JOSEFIN_LIGHT, big, cx + 0.5f * track * size, base, size, size, withA(mixc(INK, GOLD, gold), at(0.1f)), 0, track);
+    const float cap = p.capHeight(F::JOSEFIN_LIGHT, size);
+    const std::string word = std::string(freemodes::name(d.mode)) + (d.newBest ? "   NEW RECORD" : "");
+    p.text(F::JOSEFIN, word, cx, base - cap - 62.f * u, ws, d.newBest ? withA(GOLD, gold * out) : withA(INK, QUIET * at(0.f)), 0, 0.35f);
+    if (d.newBest) drawLight(cx, base + 58 * u, 760 * u, (t - 0.6f) / 1.6f, GOLD, u);
+}
+
 void Menu::drawDebrief(int w, int h) {
     Painter& p = paint_;
     const Debrief& d = debrief_;
@@ -343,6 +361,7 @@ void Menu::drawDebrief(int w, int h) {
         const float dark = path ? 0.f : std::min(0.5f, WORLD_LUMA / std::max(0.01f, backLuma_));
         float b = 1.f + (dark - 1.f) * easeOut(t / (path ? 0.6f : 0.9f));
         if (joy && !path) b += std::max(0.f, std::min(0.85f, 0.3f / std::max(0.05f, backLuma_)) - dark) * sstep((t - 0.3f) / 0.5f) * (1.f - sstep((t - COUNT_AT - 0.5f) / 1.4f));
+        if (d.free && freemodes::timed(d.mode)) b *= 1.f + (0.62f - 1.f) * sstep(t / 0.9f); // (thinner words over it than the score's)
         b *= out;
         if (b > 0.002f) p.image(backdrop_, (w - bw) * 0.5f, (h - bh) * 0.5f, bw, bh, Col{b, b, b, 1.f}, true);
     }
@@ -370,19 +389,26 @@ void Menu::drawDebrief(int w, int h) {
     const float gold = d.newBest ? sstep((t - c0 - cf * 0.55f) / 0.4f) : 0.f;
     size *= std::min(1.f, room / std::max(1.f, p.width(F::JOSEFIN_FIGURES, text::thousands(d.score), size)));
     const float cap = p.capHeight(F::JOSEFIN_FIGURES, size);
-    drawFigures(shown, d.score, cx, base, size, withA(mixc(INK, GOLD, gold), at(joy ? c0 - 0.1f : 0.1f)), joy ? sstep((k - 0.97f) / 0.03f) : 1.f);
+    const bool timed = d.free && freemodes::timed(d.mode);
+    if (timed) drawTimed(cx, base, SCORE * u, room, u, ws, out);
+    else drawFigures(shown, d.score, cx, base, size, withA(mixc(INK, GOLD, gold), at(joy ? c0 - 0.1f : 0.1f)), joy ? sstep((k - 0.97f) / 0.03f) : 1.f);
     // the word over it
     const bool bestWord = d.newBest && d.end != Debrief::COMPLETE;
     const char* word = bestWord ? "NEW BEST" : d.end == Debrief::OVER ? "GAME OVER" : d.end == Debrief::COMPLETE ? "VOYAGE COMPLETE" : "";
-    p.text(F::JOSEFIN, word, cx, base - cap - (path ? 52.f : 62.f) * u, ws, bestWord ? withA(GOLD, gold * out) : withA(INK, QUIET * at(0.f)), 0, 0.35f);
-    if (joy && !path) drawLight(cx, base + 58 * u, 760 * u, (t - COUNT_AT - COUNT_FOR * 0.55f) / 1.6f, d.newBest ? GOLD : INK, u);
+    if (!timed) p.text(F::JOSEFIN, word, cx, base - cap - (path ? 52.f : 62.f) * u, ws, bestWord ? withA(GOLD, gold * out) : withA(INK, QUIET * at(0.f)), 0, 0.35f);
+    if (joy && !path && !timed) drawLight(cx, base + 58 * u, 760 * u, (t - COUNT_AT - COUNT_FOR * 0.55f) / 1.6f, d.newBest ? GOLD : INK, u);
     float y = path ? drawPath(l, t, out) + (portrait_ ? 100.f : l.rows > 1 ? 74.f : 92.f) * u : base + 128 * u;
     // the quiet line: the lines, the difficulty, the best, free play's level (on two lines when it doesn't fit)
     std::vector<std::pair<std::string, bool>> bits;
-    if (d.free) bits.push_back({"LEVEL " + std::to_string(d.last), false});
-    bits.push_back({text::thousands(d.lines) + (d.lines == 1 ? " LINE" : " LINES"), false});
-    bits.push_back({difficultyName(d.difficulty), false});
-    if (d.newBest && !bestWord) bits.push_back({"NEW BEST", true});
+    if (d.free && !timed) bits.push_back({"LEVEL " + std::to_string(d.last), false});
+    if (timed && d.mode == FREE_FORTY && !d.won) bits.push_back({std::to_string(d.lines) + " / " + std::to_string(freemodes::FORTY) + " LINES", false});
+    else if (!timed || d.mode != FREE_FORTY) bits.push_back({text::thousands(d.lines) + (d.lines == 1 ? " LINE" : " LINES"), false});
+    if (timed) bits.push_back({text::thousands(d.pieces) + (d.pieces == 1 ? " PIECE" : " PIECES"), false});
+    if (!timed || freemodes::levels(d.mode)) bits.push_back({difficultyName(d.difficulty), false});
+    if (timed && !d.won) bits.push_back({freemodes::clock(d.time), false});
+    if (timed && d.record > 0) bits.push_back({(d.newBest ? "BEFORE " : "BEST ") + freemodes::clock(d.record), false});
+    if (timed) {} // (its record said above)
+    else if (d.newBest && !bestWord) bits.push_back({"NEW BEST", true});
     else if (!d.newBest && d.best > 0) bits.push_back({"BEST " + text::thousands(d.best), false});
     const float sp = 56 * u, a1 = at(0.25f);
     auto widthOf = [&](size_t i) { return p.width(F::JOSEFIN, bits[i].first, ws, TRACK); };
@@ -392,7 +418,7 @@ void Menu::drawDebrief(int w, int h) {
         while (e < bits.size() && (e == i || lw + sp + widthOf(e) <= room)) { lw += (e > i ? sp : 0.f) + widthOf(e); e++; }
         float x = cx - lw * 0.5f;
         for (; i < e; i++) {
-            p.text(F::JOSEFIN, bits[i].first, x, y, ws, bits[i].second ? withA(GOLD, gold * out) : withA(INK, QUIET * a1), -1, TRACK);
+            p.text(F::JOSEFIN, bits[i].first, x, y, ws, bits[i].second ? withA(GOLD, gold * out) : withA(INK, (timed ? 0.8f : QUIET) * a1), -1, TRACK);
             x += widthOf(i) + sp;
         }
         y += 62 * u;

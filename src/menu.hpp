@@ -6,6 +6,7 @@
 #include <future>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,6 +15,7 @@
 
 #include "audio.hpp"
 #include "campaign.hpp"
+#include "freemodes.hpp"
 #include "input.hpp"
 #include "menubeat.hpp"
 #include "menupaint.hpp"
@@ -23,6 +25,7 @@
 #include "title.hpp"
 #include "ugl.hpp"
 #include "voyages.hpp"
+#include "universes/registry.hpp"
 
 inline std::string gameTitle(bool upperCase) {
     std::string s = GAME_TITLE;
@@ -41,7 +44,8 @@ public:
     // DEBRIEF: the end of a run (a game over, the voyage finished, or left by the player), before the menu's screen comes back.
     // VOYAGES: the voyages (the game's own first, then the player's) and the making of one from a playlist; the one
     // chosen then shows as CAMPAIGN. SLOTS: the save slots (saveslots.hpp), one to use or erase.
-    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS };
+    // WORLDS: free play's universes, those it plays in switched on and off (menufree.cpp).
+    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS, WORLDS };
     struct Choice {
         // SLOT_USE, SLOT_ERASE: the save slots' (`slot` the one: put in use, forgotten); PAD_REMAP, PAD_DEFAULT: the gamepad's (a remap started, its own mapping back); the menu stays
         enum Kind { NONE, QUIT, PLAY_FREE, PLAY_CAMPAIGN, SLOT_USE, SLOT_ERASE, PAD_REMAP, PAD_DEFAULT } kind = NONE;
@@ -50,6 +54,8 @@ public:
         int level = 0;           // PLAY_CAMPAIGN: the level the run starts from (numbered through the voyage)
         std::string playlist;    // PLAY_FREE: the playlist chosen ("" : the command line's songs or the default)
         int freeLevel = 1;       // PLAY_FREE: the (speed) level the game starts at
+        int mode = FREE_CONTINUOUS; // PLAY_FREE: its mode (freemodes.hpp)
+        std::vector<char> universes; // PLAY_FREE: those it plays in, by their registry index (empty: all)
     };
 
     Menu();
@@ -73,6 +79,10 @@ public:
         std::vector<char> firsts; // each level survived, from `from` on: 1 when beaten for the first time
         struct Perfect { int first, last; bool isNew; };
         std::vector<Perfect> perfect; // the levels of each PERFECT CLEAR made
+        int mode = FREE_CONTINUOUS; // free play's; a timed one is told by its time:
+        bool won = false;
+        int64_t time = 0, record = 0; // hundredths of a second: this run's, the best before it (0: none)
+        int pieces = 0;
         std::string news;      // a song that couldn't be loaded ("" nothing)
         Choice retry;          // RETRY LEVEL: a run from the level the game ended on; free play's PLAY AGAIN (NONE: not offered)
     };
@@ -91,6 +101,11 @@ public:
     static constexpr int FREE_LEVEL_COUNT = sizeof(FREE_LEVELS) / sizeof(FREE_LEVELS[0]);
     void setFreeLevel(int level, bool focus = false);
     int freeLevel() const { return FREE_LEVELS[lvlSel_]; }
+    void setFreeMode(int mode) { freeMode_ = mode; }
+    void setRecords(const freemodes::Records* r) { records_ = r; } // (the app's: the save slot's in use)
+    // The universes switched on, by their registry index (empty: all of them); switched on alone, by their names.
+    std::vector<char> universesOn() const;
+    void setUniversesOn(const std::vector<char>& on);
     void setCampaignDifficulty(int d) { diff_ = d; }
     // The Voyage's screen on a level and a difficulty (where a run left the player: what it changed then shows there).
     void showLevel(int level, int diff);
@@ -101,10 +116,12 @@ public:
         int titleItem = -1, voyageDiff = -1, freeDiff = -1, freeLevel = -1;
         int music = -1, sounds = -1; // the menu's music, its small sounds: 1 on, 0 off (-1: not said)
         gfx::Settings graphics; // OPTIONS > GRAPHICS (all AUTO when not said)
+        int freeMode = -1;
+        std::string universesOff; // free play's universes switched off, by their ids ("a,b": one it doesn't know yet is on)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   music == o.music && sounds == o.sounds && graphics == o.graphics && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && universesOff == o.universesOff && music == o.music && sounds == o.sounds && graphics == o.graphics && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -193,6 +210,7 @@ private:
     int debSel_ = 0;
     bool updateDebrief(const Input& in, float dt, Choice& out); // true while it shows
     void drawDebrief(int w, int h);
+    void drawTimed(float cx, float base, float size, float room, float u, float ws, float out);
     void drawEnterFade();
     std::shared_ptr<const MenuBeat> beat_;
     double beatT_ = 0;
@@ -205,7 +223,7 @@ private:
 
     // ---- what can be touched on the screen as last drawn: the box an entry has (pixels), whatever its size a finger's
     // breadth across, and what it is
-    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE };
+    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL };
     struct Target { float x0, y0, x1, y1; What what; int i; };
     std::vector<Target> targets_;
     float touch_ = 0.f, dragged_ = 0.f;
@@ -240,6 +258,24 @@ private:
     float okAt_ = -9.f;         // when OK was last pressed on a level (shown: a pulse, or a lock that holds)
     // free play
     PlaylistStore* playlists_ = nullptr;
+    enum FreeRow { FR_MODE, FR_DIFFICULTY, FR_PLAYLIST, FR_LEVEL, FR_WORLDS, FREE_ROWS }; // (from the top)
+    bool freeRowShown(int row) const { return freemodes::levels(freeMode_) || (row != FR_DIFFICULTY && row != FR_LEVEL); }
+    int freeMode_ = FREE_CONTINUOUS;
+    const freemodes::Records* records_ = nullptr;
+    void updateFree(const Input& in, int dx, int dy, Choice& ch);
+    // the universes as planets, the Voyage's first, in its order (each with the face it has there), in rows
+    struct World { int universe = 0, face = 0; };
+    std::vector<World> worlds_;
+    const std::vector<World>& worlds();
+    struct WorldRows { std::vector<int> first; int row(int i) const; float x(int i) const; int rows() const { return (int)first.size() - 1; } };
+    WorldRows worldRows();
+    void updateWorlds(const Input& in, int dx, int dy, float dt);
+    bool worldOn(int i) { return !worldsOff_.count(universes::id(worlds()[(size_t)i].universe)); }
+    int worldsOnCount();
+    std::set<std::string> worldsOff_; // (ids)
+    int worldSel_ = 0;
+    float worldsNo_ = 0; // (seconds left of a word: the last one on stays on)
+    bool refusedNow_ = false;
     int freeRow_ = 0, plSel_ = 0, lvlSel_ = 0; // (plSel_ 0: the chillout playlist, free play's default)
     bool editing_ = false, plMsgBad_ = false;
     std::string editText_, plMsg_;

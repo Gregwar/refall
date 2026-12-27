@@ -367,7 +367,7 @@ void MenuLook::face(int i) {
     p.beginCustom();
     glActiveTexture(GL_TEXTURE0);
     if (!facesTex_ || (n() > (int)faces_.size() && faces_.size() < 256)) { // (256: what every GPU can hold)
-        faces_.assign((size_t)std::clamp(std::max(n(), i + 1), 60, 256), -1);
+        faces_.assign((size_t)std::clamp(std::max(n(), i + 1), 64, 256), -1);
         if (!facesTex_) glGenTextures(1, &facesTex_);
         if (!facesFbo_) glGenFramebuffers(1, &facesFbo_);
         glBindTexture(GL_TEXTURE_2D_ARRAY, facesTex_);
@@ -423,7 +423,7 @@ void MenuLook::stars() {
         for (int i = 0; i < 40; i++) { const float x = rnd(), y = rnd(); stars_.push_back({x, y}); }
     }
     const float dx = cam_.now.x / VW - 0.5f - 0.10f * drift_, dy = cam_.now.y / VH - 0.4f + 0.03f * drift_, on = there(Menu::CAMPAIGN), home = there(Menu::TITLE);
-    const float page = std::max({there(Menu::VOYAGES), there(Menu::FREE), there(Menu::SLOTS), there(Menu::OPTIONS)});
+    const float page = std::max({there(Menu::VOYAGES), there(Menu::FREE), there(Menu::WORLDS), there(Menu::SLOTS), there(Menu::OPTIONS)});
     for (size_t i = 0; i < stars_.size(); i++) {
         const bool near = i % 4 == 0;
         const float d = near ? 0.16f : 0.045f;

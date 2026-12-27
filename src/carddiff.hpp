@@ -1,7 +1,8 @@
 #pragma once
 // The difficulty on the title card (before each song): a fine line low on the screen, lit up to the speed of the level
 // about to start, on a log scale of all the game's speeds, in their colours; a mark at each difficulty's own at this level; at the lit
-// end, the difficulty and the speed ("EXPERT x13"). It comes in after the title and goes as the card leaves the middle.
+// end, the difficulty and the speed ("EXPERT x13"). A mode of free play's says its name before them, or alone in the middle, with
+// its record, when it has no difficulty. It comes in after the title and goes as the card leaves the middle.
 #include <string>
 #include <vector>
 
@@ -33,6 +34,9 @@ std::string ratio(float speed);
 struct State {
     float lo = 1.f, hi = 1.f; // the slowest and the fastest speeds of the difficulty played: the colours' ends
     int diff = DIFF_NORMAL;
+    std::string mode;     // "GARBAGE" ("": nothing said of it)
+    bool scale = true;    // false: the mode alone, no difficulty, no line
+    std::string record;   // and its best time ("": none)
     float speeds[DIFF_COUNT] = {1, 1, 1, 1, 1}; // this level's on each difficulty
     float t = 0;                                // seconds since it began to come in
     float out = 0;                              // 0 .. 1: gone

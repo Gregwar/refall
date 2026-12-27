@@ -148,6 +148,33 @@ void MenuLook::fill(int w, int h) {
         add.add = true;
         v.playlists.push_back(add);
     }
+    v.freeMode = m.freeMode_;
+    for (int r = 0; r < Menu::FREE_ROWS; r++) v.freeShown[r] = m.freeRowShown(r);
+    for (int q = 0; q < FREE_MODE_COUNT; q++) v.record[q] = m.records_ ? m.records_->best(q, m.freeDiff_) : 0;
+    {
+        const auto& ws = m.worlds();
+        v.worlds.resize(ws.size());
+        v.worldsOn = 0;
+        std::string alone;
+        for (size_t i = 0; i < ws.size(); i++) {
+            View::World& w = v.worlds[i];
+            if (w.name.empty()) { // (once: they don't change)
+                const UniverseEntry& e = universes::entry(ws[i].universe);
+                w.name = text::upper(e.name);
+                w.col = palette(universeCol(w.name));
+                w.face = ws[i].face;
+                for (const std::string& q : e.variants) w.variants += (w.variants.empty() ? "" : "   ") + q;
+            }
+            w.on = m.worldOn((int)i);
+            if (w.on) { v.worldsOn++; alone = w.name; }
+        }
+        const std::string all = std::to_string(ws.size());
+        v.worldsState = v.worldsOn == (int)ws.size() ? "ALL " + all : v.worldsOn == 1 ? alone : std::to_string(v.worldsOn) + " OF " + all;
+        v.world = m.worldSel_;
+        v.worldsNo = m.worldsNo_;
+        v.worldAge = lastWorld_ == v.world ? v.worldAge + v.dt : 0.f;
+        lastWorld_ = v.world;
+    }
     v.freeDiff = m.freeDiff_;
     v.freeRow = m.freeRow_;
     v.playlist = std::clamp(m.plSel_, 0, std::max(0, (int)v.playlists.size() - 1));
@@ -167,7 +194,7 @@ void MenuLook::fill(int w, int h) {
     hint("", "");
     if (v.screen == Menu::FREE) {
         if (m.editing_) hint("CTRL+V", "PASTE");
-        else if (m.freeRow_ == 1 && m.plSel_ >= 3 && m.plSel_ + 1 < (int)v.playlists.size()) hint("DEL", "REMOVE");
+        else if (m.freeRow_ == Menu::FR_PLAYLIST && m.plSel_ >= 3 && m.plSel_ + 1 < (int)v.playlists.size()) hint("DEL", "REMOVE");
     } else if (v.screen == Menu::VOYAGES) {
         if (v.step == 1) hint("CTRL+V", "PASTE");
         else if (v.step == 2) v.onShuffle ? hint("SPACE", v.shuffle ? "IN THE PLAYLIST'S ORDER" : "SHUFFLE") : hint("v", "SHUFFLE SONGS");
@@ -221,7 +248,7 @@ void MenuLook::frame(int w, int h) {
     fill(w, h);
     draw();
     { // the large letters made ahead, one a frame: none to make while the camera moves
-        static const std::string B = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ%-:().", L = "0123456789REFAL";
+        static const std::string B = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ%-:().", L = "0123456789REFALGMOV:.";
         if (warm_ < B.size()) p.warm(BOLD, B[warm_]);
         else if (warm_ < B.size() + L.size()) p.warm(LIGHT, L[warm_ - B.size()]);
         warm_++;
@@ -354,7 +381,8 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
         switch (s) {
         case Menu::CAMPAIGN: return {1080 + 620, VH + 420, 1.7f};
         case Menu::VOYAGES: return {540, TOP + 0.80f * H, 1.25f};
-        case Menu::FREE: return {900, BOT + 40, 1.5f};
+        case Menu::FREE: return {960, BOT + 200, 1.5f};
+        case Menu::WORLDS: return {1010, TOP - 60, 1.15f};
         case Menu::SLOTS: return {170, BOT + 60, 1.5f};
         case Menu::OPTIONS: return {540, TOP + 0.80f * H, 1.6f};
         default: return {540, TOP + 0.24f * H, 1.45f};
@@ -364,6 +392,7 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
     case Menu::CAMPAIGN: return {VW + 780, 1500, 2.1f};
     case Menu::VOYAGES: return {VW - 205, 885, 1.65f};
     case Menu::FREE: return {VW - 120, 60, 1.35f};
+    case Menu::WORLDS: return {VW - 60, -40, 1.6f};
     case Menu::SLOTS: return {VW - 200, 1080, 1.6f};
     case Menu::OPTIONS: return {VW - 190, 860, 2.1f};
     default: return {VW * 0.5f, 345, 1.f};
@@ -377,7 +406,7 @@ void MenuLook::draw() {
     wasH_ = VH;
     cam_.go(rest(s), s == Menu::CAMPAIGN || v.from == Menu::CAMPAIGN ? 1.35f : 1.15f, v.dt);
     p.rrect(-10.f, -10.f, VW * U + 20.f, VH * U + 20.f, 0.f, GROUND, 1.f);
-    for (int i = 0, some = 2; i < n() && some > 0; i++) // (the planets' faces made ahead of the Voyage, two a frame)
+    for (int i = 0, some = 2; i < std::max(n(), (int)v.worlds.size()) && some > 0; i++) // (the planets' faces made ahead of the Voyage and of free play's universes, two a frame)
         if (faces_.empty() || faces_[(size_t)i % faces_.size()] < 0) { face(i); some--; }
     nebula();
     stars();
@@ -394,6 +423,8 @@ void MenuLook::draw() {
     if (const float a = near_(Menu::VOYAGES); a > 0.f) voyages(a);
     shows(Menu::FREE);
     if (const float a = near_(Menu::FREE); a > 0.f) freePlay(a);
+    shows(Menu::WORLDS);
+    if (const float a = near_(Menu::WORLDS); a > 0.f) worlds(a);
     shows(Menu::SLOTS);
     if (const float a = near_(Menu::SLOTS); a > 0.f) slots(a);
     shows(Menu::OPTIONS);
@@ -463,88 +494,6 @@ void MenuLook::voyages(float a) {
         }
         said(x, (pt ? BOT : VH) - 60, w);
     }
-    fade(1.f);
-}
-
-void MenuLook::freePlay(float a) {
-    pagePlane(cam_.now, rest(Menu::FREE));
-    fade(a);
-    const bool pt = v.portrait;
-    const float x0 = pt ? 70.f : 150.f, w0 = VW - 2 * x0, x = x0 + 44, w = w0 - 88, y0 = pt ? TOP + 170 : 190, gap = pt ? 36.f : 22.f; // (its three rows, a frame round each)
-    text(LIGHT, "FREE PLAY", x0 - 3, y0, 84, WHITE, -1, 0.2f);
-    auto head = [&](int row, const char* t, float y, float tall) {
-        const float on = ease(6240 + row, v.freeRow == row ? 1.f : 0.f, 14.f);
-        card(x0, y - 52, w0, tall, on);
-        text(REG, t, x, y, 30, hex(0xffffff, lerpf(0.75f, 1.f, on)), -1, 0.2f);
-    };
-    // an entry of a row: white when it is the one, underlined in gold where the cursor is
-    auto entry = [&](int id, const std::string& t, const std::string& sub, float xx, float y, float sz, bool sel, bool focus) {
-        const float on = ease(id, sel ? 1.f : 0.f, 14.f), fo = ease(id + 60, sel && focus ? 1.f : 0.f, 14.f);
-        const float tw = text(REG, t, xx, y, sz, hex(0xffffff, lerpf(DIM, 1.f, on)), -1, 0.08f);
-        rect(xx, y + sz * 0.36f, tw, 6, withA(mixc(WHITE, GOLD, fo), on * lerpf(0.55f, 1.f, fo)));
-        if (!sub.empty()) text(REG, sub, xx, y + sz * 0.36f + 44, 30, hex(0xffffff, lerpf(DIM, 0.95f, on)), -1, 0.04f);
-    };
-    const float tall0 = pt ? 372.f : 217.f, tall1 = 217.f, tall2 = 217.f;
-    float y = y0 + (pt ? 122.f : 128.f);
-    head(0, "DIFFICULTY", y, tall0);
-    const int per = pt ? 3 : 5;
-    for (int d = 0; d < DIFF_COUNT; d++) {
-        char b[16];
-        const float mul = freePlayMultiplier(d);
-        std::snprintf(b, sizeof(b), std::fabs(mul * 10.f - std::round(mul * 10.f)) < 1e-3f ? "x%.1f" : "x%.2f", mul);
-        entry(6250 + d, difficultyName(d), std::string("SPEED ") + b, x + (float)(d % per) * w / (float)per, y + 74 + (float)(d / per) * 150, pt ? 50 : 54, d == v.freeDiff, v.freeRow == 0);
-    }
-    if (v.playlists.empty()) { fade(1.f); return; }
-    y += tall0 + gap;
-    head(1, "PLAYLIST", y, tall1);
-    if (v.typing) {
-        typed(x, y + 92, w, 48, "");
-        said(x + w * 0.4f, y, w * 0.6f, 1);
-    } else {
-        const float sz = pt ? 50.f : 54.f, between = 90;
-        std::vector<float> xs;
-        float t = 0;
-        auto wid = [&](const Card& q) { return std::max(width(REG, q.name, sz, 0.08f), 130.f); };
-        for (const Card& q : v.playlists) { xs.push_back(t); t += wid(q) + between; }
-        const float sw = wid(v.playlists[(size_t)v.playlist]);
-        const float scroll = ease(6245, std::clamp(xs[(size_t)v.playlist] + sw * 0.5f - w * 0.5f, 0.f, std::max(0.f, t - between - w)), 9.f);
-        bool before = false, after = false;
-        // the names slide as a whole; near the frame's sides, where there are more, their letters go one after the other
-        const float last = std::max(0.f, t - between - w), more[2] = {ss(0.f, 60.f, scroll), ss(0.f, 60.f, last - scroll)};
-        before = more[0] > 0.5f, after = more[1] > 0.5f;
-        const auto there = [&](float at) { return lerpf(1.f, ss(-20.f, 90.f, at), more[0]) * lerpf(1.f, ss(-20.f, 90.f, w - at), more[1]); };
-        const auto letters = [&](const std::string& s, float at, float yy, float size, float track, Col c) {
-            for (size_t n = 0; n < s.size(); n++) {
-                const float l = at + width(REG, s.substr(0, n), size, track), r = at + width(REG, s.substr(0, n + 1), size, track), k = there(0.5f * (l + r));
-                if (k > 0.004f) text(REG, s.substr(n, 1), x + l, yy, size, withA(c, c.a * k), -1, track);
-            }
-        };
-        for (int i = 0; i < (int)v.playlists.size(); i++) {
-            const Card& q = v.playlists[(size_t)i];
-            const float at = xs[(size_t)i] - scroll;
-            if (at + wid(q) < -20.f || at > w + 20.f) continue;
-            const float on = ease(6320 + i, i == v.playlist ? 1.f : 0.f, 14.f), fo = ease(6380 + i, i == v.playlist && v.freeRow == 1 ? 1.f : 0.f, 14.f);
-            letters(q.name, at, y + 74, sz, 0.08f, hex(0xffffff, lerpf(DIM, 1.f, on)));
-            rect(x + at, y + 74 + sz * 0.36f, width(REG, q.name, sz, 0.08f), 6, withA(mixc(WHITE, GOLD, fo), on * lerpf(0.55f, 1.f, fo) * there(at + 0.5f * wid(q))));
-            if (q.songs > 0) letters(std::to_string(q.songs) + " SONGS", at, y + 74 + sz * 0.36f + 44, 30, 0.04f, hex(0xffffff, lerpf(DIM, 0.95f, on)));
-        }
-        fade(a);
-        for (const int s : {-1, 1}) // (more that way)
-            if (s < 0 ? before : after) {
-                const float cx = s < 0 ? x0 + 20 : x0 + w0 - 20, cy = y + 56;
-                line(cx - 5.f * s, cy - 13, cx + 5.f * s, cy, 4, hex(0xffffff, 0.7f));
-                line(cx + 5.f * s, cy, cx - 5.f * s, cy + 13, 4, hex(0xffffff, 0.7f));
-            }
-        said(x + w * 0.4f, y, w * 0.6f, 1);
-    }
-    y += tall1 + gap;
-    head(2, "STARTING LEVEL", y, tall2);
-    const float st = w / (float)Menu::FREE_LEVEL_COUNT;
-    for (int i = 0; i < Menu::FREE_LEVEL_COUNT; i++)
-        entry(6440 + i, std::to_string(Menu::FREE_LEVELS[i]), "", x + (float)i * st, y + 74, pt ? 50 : 54, i == v.freeLevel, v.freeRow == 2);
-    if (v.hyperFrom < Menu::FREE_LEVEL_COUNT) // (from there on, the pieces fall at once)
-        text(REG, "HYPERDROP", x + (float)v.hyperFrom * st, y + 74 + 64, 30, GOLD, -1, 0.08f);
-    say(x0, (pt ? BOT : VH) - 62, 46, v.pad ? "A" : "ENTER", v.typing ? "READ IT" : v.freeRow == 1 && v.playlist + 1 == (int)v.playlists.size() ? "ADD A PLAYLIST" : "PLAY");
     fade(1.f);
 }
 

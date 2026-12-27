@@ -18,6 +18,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #ifndef _WIN32
 #include <fcntl.h>
@@ -28,6 +29,9 @@
 #include "campaign.hpp"
 #include "carddiff.hpp"
 #include "game.hpp"
+#include "freemodes.hpp"
+#include "goalline.hpp"
+#include "runclip.hpp"
 #include "input.hpp"
 #include "library.hpp"
 #include "menu.hpp"
@@ -252,6 +256,9 @@ struct Options {
     bool menuEnabled = false;  // game overs and Q go back to the menu (the title screen or --voyage-level, when playing)
     int difficulty = DIFF_HARD; bool difficultyGiven = false;
     int level = 1; bool levelGiven = false; // --level: free play's starting level
+    int mode = FREE_CONTINUOUS; bool modeGiven = false; // --mode: free play's
+    std::string universes;     // --universes A,B: free play in these alone
+    std::string runClip;       // --clip with --mode 40 or garbage: the whole run
     float speedMul = 1.f;      // free play's gravity multiplier (--difficulty: HARD 1, or a number)
     std::string stage;         // a Voyage run straight away: --zone Z[:K], or "L<n>" for --voyage-level n
     std::string campaignPath, progressPath, playlistsPath;
@@ -354,6 +361,9 @@ static void usage() {
         "  --difficulty D       easy, normal, hard (default; the menu's: normal), expert or master (e/n/h/x/m), or a gravity multiplier (e.g. 0.7):\n"
         "                       free play's speed (EASY x0.45, NORMAL x0.6, HARD x1, EXPERT x1.4, MASTER x1.4 from the top\n"
         "                       level), the voyage's difficulty\n"
+        "  --mode M             free play's mode: continuous, 40 (40 lines against the clock) or garbage (clean the well);\n"
+        "                       with --clip (and no --clip-at), the whole run, the computer playing, to its end screen\n"
+        "  --universes A,B,...  free play in these universes alone\n"
         "  --level N            free play's starting level (1..40, default 1; the menu picks the nearest of its steps)\n"
         "  --voyage-level N     a voyage run straight away, from its level N (1..60)\n"
         "  --zone Z[:K]         the same from zone Z (1..15), its level K (default 1); --stage too\n"
@@ -516,6 +526,19 @@ private:
     // free play from the menu: what to play again, and the best score of each difficulty since the game was started
     Menu::Choice lastFree_;
     int freeBest_[DIFF_COUNT] = {};
+    // free play's modes (freemodes.hpp): the run, the save slot's records, the universes it may play in (empty: all)
+    freemodes::Run freeRun_;
+    freemodes::Records records_;
+    std::vector<char> universesOn_;
+    GoalLine goalLine_;
+    RunClip runClip_;
+    float clipTail_ = 0;
+    void startMode(int mode); // (on the game just reset)
+    void drawGoalLine(int w, int h, float dt);
+    bool timedMode() const { return mode_ == MODE_FREE && freemodes::timed(freeRun_.mode); }
+    // whether the fall goes faster and slower with the song (its sections, its drops): not in 40 LINES
+    bool fallFollowsSong() const { return !(mode_ == MODE_FREE && freeRun_.mode == FREE_FORTY); }
+    float goalA_ = 0; // the line's presence (eased)
     void freeGameOver();
     void toDebrief(const Menu::Debrief& d);
     int runMenuShot();
@@ -621,6 +644,11 @@ private:
         gpuprofile::frame();
 #endif
         if (streamVideo_ >= 0) streamFrame();
+        if (runClip_.on() && (track_ || mode_ == MODE_MENU)) { // (once its first song is there)
+            int w, h;
+            fbSize(w, h);
+            runClip_.frame(w, h, audio_, headless_ && headless::nvidia());
+        }
         if (headless_) return;
 #ifdef REFALL_WEB
         web::endFrame(); // (the browser shows the canvas once frame() returns, and calls it again at its next frame)
@@ -760,6 +788,7 @@ void App::startTrack(std::shared_ptr<Track> t) {
     // the last one's full well)
     if (mode_ == MODE_FREE && !menuEnabled_ && !viewer_ && game_.over()) {
         game_.restart();
+        startMode(freeRun_.mode);
         overTime_ = 0;
         std::printf("[app] game over: a new game with the new song\n");
     }
@@ -884,7 +913,7 @@ bool App::songHasIntro() const {
 int App::songUniverse(int* variant) {
     *variant = forcedVariant_;
     if (forcedUniverse_ >= 0) return forcedUniverse_;
-    return universes::pick(look_, look_.seed, R_.universe(), recentUniverses_);
+    return universes::pick(look_, look_.seed, R_.universe(), recentUniverses_, mode_ == MODE_FREE ? universesOn_ : std::vector<char>{});
 }
 
 void App::changeUniverse(int index, int variant, transitions::Reason why, bool instant) {
@@ -944,6 +973,7 @@ void App::runPendingUniverse() {
 void App::doChangeUniverse(int index, int variant, transitions::Reason why, bool instant) {
     SongLook l = look_;
     l.variant = variant;
+    if (mode_ == MODE_FREE && variant < 0 && index == R_.universe()) l.avoidVariant = R_.variant(); // (free play's one universe on: another of its variants)
     if (track_) l.remaining = (float)std::max(0.0, track_->duration() - songTime_); // mid-song: the time left
     const int lv = phaseLevel(lastPhase_);
     const float en = phaseEnergy(lastPhase_);
@@ -974,7 +1004,7 @@ void App::newScene(bool instant) {
         }
         changeUniverse(forcedUniverse_, variant, transitions::NEW_SCENE, instant);
     } else {
-        changeUniverse(universes::next(R_.universe()), -1, transitions::NEW_SCENE, instant);
+        changeUniverse(universes::next(R_.universe(), false, mode_ == MODE_FREE ? universesOn_ : std::vector<char>{}), -1, transitions::NEW_SCENE, instant);
     }
     sceneNameTimer_ = 6.f;
     printScene();
@@ -1136,6 +1166,7 @@ void App::toggleFullscreen() {
 // Game events only drive visuals: the song is the only thing you hear.
 void App::handleEvents() {
     for (const GameEvent& ev : game_.events()) {
+        if (mode_ == MODE_FREE) freeRun_.event(ev, game_);
         if (!preroll_) R_.onEvent(ev, game_);
         // --clip: the line clears with their song time (tools/demo.py keeps the shots that show one)
         // (REFALL_CLIP_ALL_CLEARS=1: all of them, from the song's start: tools/demo.py's seed search for a continuous game)
@@ -1152,6 +1183,11 @@ void App::handleEvents() {
         if (ev.type == GameEvent::Spawn) planned_ = false; // (a clip's autoplay lets its piece land: plan the next)
     }
     game_.events().clear();
+    if (freeRun_.won && freeRun_.wonFor <= 0.f && mode_ == MODE_FREE) {
+        freeRun_.wonFor = 1e-3f;
+        game_.halt();
+        std::printf("[app] %s: %s, %d pieces, %d lines\n", freemodes::name(freeRun_.mode), freemodes::clock(freeRun_.hundredths()).c_str(), freeRun_.pieces, game_.lines());
+    }
 }
 
 // Gravity: the song section sets the pace in rows per beat (x0.4 in a break .. x1.3 in a drop), beats of a fixed
@@ -1166,7 +1202,9 @@ void App::updateGravity(double songTime, float dt) {
     }
     // Gravity slows right down during a change of universe (the stack can be hard to read while two worlds
     // blend) and the slow-motion bonus (20G lets go meanwhile); it eases back over about a second.
-    const float rateGoal = std::min(game_.bonusActive() ? BONUS_GAME_SPEED : 1.f, R_.changeProgress() >= 0.f ? TRANSITION_GAME_SPEED : 1.f);
+    // 40 LINES: one slow fall all along, whatever the song does.
+    const bool constant = !fallFollowsSong();
+    const float rateGoal = constant ? 1.f : std::min(game_.bonusActive() ? BONUS_GAME_SPEED : 1.f, R_.changeProgress() >= 0.f ? TRANSITION_GAME_SPEED : 1.f);
     gameRate_ = approach(gameRate_, rateGoal, 3.f, dt);
     if (gameRate_ > 0.999f) gameRate_ = 1.f;
     bonusFall_ = game_.bonusActive() ? 1.f : approach(bonusFall_, 0.f, 3.f, dt); // (still at once, the fall eased back)
@@ -1218,6 +1256,7 @@ void App::updateGravity(double songTime, float dt) {
     // (8 s on EXPERT).
     float want = gravityPace(an, songTime + 0.25, expert);
     if (trackAge_ < (expert ? CALM_START_SECONDS_EXPERT : CALM_START_SECONDS)) want = std::min(want, 1.f);
+    if (constant) want = pace_ = 1.f;
     pace_ = pace_ < 0 ? want : approach(pace_, want, 4.f, dt);
     // Velocity scaling: x10 at 20, x19.5 at 40 (the top velocity), capped at 60 rows per second.
     const float MAX_ROWS_PER_SEC = 60.f;
@@ -1254,13 +1293,13 @@ void App::autoplay(float dt) {
     if (!game_.hasPiece()) { planned_ = false; return; }
     // Recording a clip: a calm, human pace (a moment to think, unhurried moves, the piece falls visibly).
     // Test hook: REFALL_CLIP_PACE=K plays a clip K times faster (tools/demo.py speeds the trailer up toward its end).
-    const bool calm = !opt_.clipPath.empty();
+    const bool calm = !opt_.clipPath.empty() || !opt_.runClip.empty();
     const float pace = std::max(0.2f, clipRamp("REFALL_CLIP_PACE", songTime_, 1.f));
     // (and hurries as the fall gets faster: no time to think once a piece reaches the stack in a second or two)
     const float rush = smoothstepf(4.f, 22.f, gravityV_);
     const float k = (calm ? 1.f / pace : 1.f) * (1.f - 0.85f * rush);
     if (!planned_) {
-        planned_ = game_.planMove(planRot_, planX_);
+        planned_ = mode_ == MODE_FREE && freeRun_.mode == FREE_GARBAGE ? freemodes::planDig(game_, planRot_, planX_) : game_.planMove(planRot_, planX_);
         botTimer_ = (calm ? 0.45f : 0.25f) * k;
         if (!planned_) return;
     }
@@ -1351,6 +1390,8 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         b.play = 1.f - smoothstepf(1.f, 1.8f, overTime_);
         if (!menuEnabled_) b.black = 0.74f * smoothstepf(1.f, 2.f, overTime_); // (told over the game, no debrief: see drawGameOver)
     }
+    if (freeRun_.won && !loop_.shotMode && break_ == BREAK_OFF) // (a run won: the same, a little sooner)
+        b.play = 1.f - smoothstepf(freemodes::WON_FADE, freemodes::WON_END - 0.1f, freeRun_.wonFor);
     if (ending_ != END_NONE) {
         b = Renderer::Break{};
         b.blank = &blank_;
@@ -1480,6 +1521,11 @@ void App::drawCardDifficulty() {
     const bool voyage = mode_ == MODE_CAMPAIGN && voyageRun_.active();
     carddiff::State s;
     s.diff = voyage ? voyageRun_.diff() : freeDiff_;
+    if (timedMode()) { // (the mode's name; 40 LINES has no difficulty: its record instead)
+        s.mode = freemodes::name(freeRun_.mode);
+        s.scale = freemodes::levels(freeRun_.mode);
+        if (const int64_t best = records_.best(freeRun_.mode, freeDiff_); !s.scale && best > 0) s.record = freemodes::clock(best);
+    }
     for (int d = 0; d < DIFF_COUNT; d++)
         s.speeds[d] = voyage ? carddiff::levelSpeed(campaign_.level(voyageRun_.level()), d)
                              : carddiff::speed(d == DIFF_MASTER ? Game::MAX_VELOCITY : game_.velocity(), freePlayMultiplier(d));
@@ -1531,6 +1577,30 @@ std::vector<HudText> App::buildHud(float dt) {
     vec2 sc = R_.project(layout::SCORE_ANCHOR);
     hud.push_back({"HOLD", hold.x, hold.y, 1.6f * s, 0.62f, false, true, HUD_LABEL});
     hud.push_back({"NEXT", next.x, next.y, 1.6f * s, 0.62f, false, true, HUD_LABEL});
+    if (timedMode()) {
+        // a timed mode's: the time, large, the lines (40 LINES: of how many), the record; GARBAGE has its level too
+        const vec2 l = R_.project(vec3(layout::LEFT_COLUMN[0], 0.f, 0.f)), r = R_.project(vec3(layout::LEFT_COLUMN[2], 0.f, 0.f));
+        const bool forty = freeRun_.mode == FREE_FORTY;
+        const auto fit = [&](HudText t) { // (inside its column)
+            t.scale *= std::min(1.f, 0.96f * std::fabs(r.x - l.x) / std::max(1.f, R_.hudWidth(t)));
+            hud.push_back(t);
+        };
+        hud.push_back({"TIME", sc.x, sc.y - 2 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
+        fit({freemodes::clock(freeRun_.hundredths()), sc.x, sc.y + 20 * s, 3.9f * s, 0.95f, freeRun_.won, true, HUD_VALUE, true});
+        hud.push_back({"LINES", sc.x, sc.y + 74 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
+        fit({forty ? std::to_string(std::min(game_.lines(), freemodes::FORTY)) + " / " + std::to_string(freemodes::FORTY) : std::to_string(game_.lines()), sc.x,
+             sc.y + 94 * s, 2.8f * s, 0.9f, false, true, HUD_VALUE});
+        float y = 136;
+        if (!forty) {
+            hud.push_back({"LEVEL", sc.x, sc.y + y * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
+            hud.push_back({std::to_string(game_.level()) + (game_.level() >= Game::MAX_LEVEL ? " MAX" : ""), sc.x, sc.y + (y + 20) * s, 2.8f * s, 0.9f, false, true, HUD_VALUE});
+            y += 58;
+        }
+        if (const int64_t best = records_.best(freeRun_.mode, freeDiff_); best > 0) {
+            hud.push_back({"BEST", sc.x, sc.y + y * s, 1.6f * s, 0.5f, false, true, HUD_LABEL});
+            hud.push_back({freemodes::clock(best), sc.x, sc.y + (y + 19) * s, 2.f * s, 0.6f, false, true, HUD_VALUE});
+        }
+    } else {
     hud.push_back({"SCORE", sc.x, sc.y - 2 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
     hud.push_back({text::thousands(game_.score()), sc.x, sc.y + 18 * s, 2.8f * s, 0.9f, false, true, HUD_VALUE});
     hud.push_back({"LINES", sc.x, sc.y + 60 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
@@ -1552,10 +1622,12 @@ std::vector<HudText> App::buildHud(float dt) {
         hud.push_back({"BEST", sc.x, sc.y + 184 * s, 1.6f * s, 0.5f, false, true, HUD_LABEL});
         hud.push_back({text::thousands(best), sc.x, sc.y + 204 * s, 2.f * s, 0.6f, false, true, HUD_VALUE});
     }
+    }
     // The speed gauge under the panel: the velocity on a log scale (level 1 .. MAX_VELOCITY, so the slow ones still
     // fill some of it), the hyperdrop's zone from where it can happen on (HARD 30, EXPERT 24), "SPEED" under it and
-    // "HYPERDROP" in the accent while it is on.
-    {
+    // "HYPERDROP" in the accent while it is on. (none in the timed modes)
+    if (timedMode()) R_.setSpeed(Renderer::Speed{});
+    else {
         const float lnMax = std::log(Game::MAX_VELOCITY);
         const float pos = std::log(std::clamp(gravityV_, 1.f, Game::MAX_VELOCITY)) / lnMax;
         speedPos_ = speedPos_ < 0.f ? pos : approach(speedPos_, pos, 4.f, dt);
@@ -1605,7 +1677,7 @@ std::vector<HudText> App::buildHud(float dt) {
                        std::min(1.f, failedToast_), true, false, HUD_HINT});
 
     // Bonus gauge (a ring below the "next" previews): the key to press in its center once it's full.
-    {
+    if (game_.bonusAllowed()) {
         const vec3 gc = Renderer::gaugeCenter();
         vec2 g = R_.project(gc), lbl = R_.project(gc - vec3(0, layout::GAUGE_R + 0.55f, 0));
         const bool pad = input_.active() == Input::Gamepad;
@@ -1903,6 +1975,8 @@ int App::run() {
     campaign_.load(opt_.campaignPath);
     slots_.init(opt_.progressPath, campaign_);
     menu_.setSlots(&slots_);
+    records_.load(slots_.recordsPath(slots_.active()));
+    menu_.setRecords(&records_);
     progress_.load(slots_.progressPath(slots_.active()), &campaign_);
 #ifndef REFALL_WEB // (the web build: the campaign only, no voyages of the player's own, no free play)
     voyages_.load(VoyageStore::defaultDir(opt_.progressPath));
@@ -1919,6 +1993,18 @@ int App::run() {
 #endif
     menu_.setFreeDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     menu_.setFreeLevel(opt_.level);
+    if (!opt_.universes.empty()) { // (--universes)
+        std::vector<char> on((size_t)universes::count(), 0);
+        for (size_t a = 0; a < opt_.universes.size();) {
+            const size_t b = std::min(opt_.universes.find(',', a), opt_.universes.size());
+            if (const int u = universes::find(opt_.universes.substr(a, b - a)); u >= 0) on[(size_t)u] = 1;
+            else std::fprintf(stderr, "[app] unknown universe '%s'\n", opt_.universes.substr(a, b - a).c_str());
+            a = b + 1;
+        }
+        if (std::count(on.begin(), on.end(), 1) > 0) menu_.setUniversesOn(on);
+        universesOn_ = menu_.universesOn();
+    }
+    if (opt_.modeGiven) menu_.setFreeMode(opt_.mode);
     menu_.setCampaignDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     if (!opt_.menuShot.empty() || !opt_.menuClip.empty()) return runMenuShot();
     menuEnabled_ = opt_.menuEnabled;
@@ -1939,18 +2025,20 @@ int App::run() {
     menu_.setInput(&input_);
 
     if (opt_.stream) startStream();
-    if (!audio_.init(opt_.stream)) std::fprintf(stderr, "[audio] continuing without sound\n");
-    audio_.setMuted(opt_.mute || shotMode);
+    if (!opt_.runClip.empty()) { runClip_.open(opt_.runClip); audio_.setMuted(false); } // (its sound is mixed for the clip, no device)
+    else if (!audio_.init(opt_.stream)) std::fprintf(stderr, "[audio] continuing without sound\n");
+    audio_.setMuted((opt_.mute || shotMode) && !runClip_.on());
     lib_.setSampleRate(audio_.sampleRate());
     lib_.setShuffle(opt_.shuffle);
     menu_.init(&campaign_, &progress_);
-    if (mode_ != MODE_MENU && opt_.stage.empty() && !viewer_) { // the menu's sessions (and --stage, the viewer) scan their own songs
+    if (mode_ != MODE_MENU && opt_.stage.empty() && !viewer_ && !opt_.menuEnabled) { // the menu's sessions (and --stage, the viewer) scan their own songs
         lib_.scan(opt_.paths);
         std::printf("[app] %zu songs found\n", lib_.size());
         lib_.prefetch(runSeed_);
     }
 
     game_.reset(runSeed_);
+    startMode(opt_.mode);
     blank_.makeBlank();
     breaks_ = !std::getenv("REFALL_NO_BREAK") && (!shotMode || clipMode) && !viewer_; // (the viewer goes straight from song to song)
     introAtStart_ = breaks_ && (!shotMode || std::getenv("REFALL_INTRO_TEST"));
@@ -1982,6 +2070,14 @@ int App::run() {
             return 1;
         }
         beginSession(c);
+    } else if (opt_.menuEnabled && !opt_.menu) { // --free (or songs given) with --mode: such a run straight away
+        Menu::Choice c;
+        c.kind = Menu::Choice::PLAY_FREE;
+        c.mode = opt_.mode;
+        c.difficulty = opt_.difficulty;
+        c.freeLevel = opt_.level;
+        c.universes = universesOn_;
+        beginSession(c);
     }
     if (mode_ == MODE_MENU) menu_.open(Menu::TITLE);
     if (menuEnabled_) { // back where the menu was last time (the command line's difficulty wins)
@@ -1993,6 +2089,8 @@ int App::run() {
         if (known) {
             if (!pl.voyage.empty()) menu_.selectVoyage(pl.voyage); // (unless it was deleted since)
             if (opt_.levelGiven) pl.freeLevel = -1; // (--level wins)
+            if (opt_.modeGiven) pl.freeMode = -1;   // (--mode, --universes too)
+            if (!opt_.universes.empty()) pl.universesOff = menu_.place().universesOff;
             menu_.restore(pl, !opt_.difficultyGiven);
         }
         savedPlace_ = lastPlace_ = menu_.place();
@@ -2098,7 +2196,7 @@ bool App::frame() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1)); // background loads keep up with the simulated clock
             static const std::pair<const char*, Action> NAMES[] = {{"up", A_UI_UP}, {"down", A_UI_DOWN}, {"left", A_UI_LEFT},
                 {"right", A_UI_RIGHT}, {"ok", A_UI_OK}, {"back", A_UI_BACK}, {"alt", A_UI_ALT}, {"pause", A_PAUSE}, {"quit", A_QUIT},
-                {"skip", A_CHEAT_SKIP}, {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"del", A_UI_DELETE}};
+                {"skip", A_CHEAT_SKIP}, {"scene", A_NEW_SCENE}, {"song", A_NEXT_SONG}, {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"del", A_UI_DELETE}};
             for (auto& [t, k] : keys)
                 if (runTime_ - dt < t && runTime_ >= t)
                     for (auto& [n, a] : NAMES)
@@ -2164,6 +2262,7 @@ bool App::frame() {
             }
             const bool remapped = remapKeys(); // (a remap takes the keys)
             if (input_.remapDone()) menu_.note(Menu::GAMEPAD, "GAMEPAD REMAPPED");
+            if (runClip_.on() && (clipTail_ += dt) > 6.f) quit_ = true; // (the end screen seen)
             const Menu::Choice c = remapped ? Menu::Choice{} : menu_.update(input_, dt);
             playMenuSounds(runTime_);
             const bool plays = c.kind == Menu::Choice::PLAY_FREE || c.kind == Menu::Choice::PLAY_CAMPAIGN;
@@ -2229,7 +2328,7 @@ bool App::frame() {
         if (breaks_ && track_) {
             // The break: the outro starts before the song's end (or at once for "next song"), the next song on its black.
             const double left = songEnd_ - songTime_;
-            const bool lost = (mode_ == MODE_CAMPAIGN || menuEnabled_) && game_.over(); // (its debrief is on its way)
+            const bool lost = ((mode_ == MODE_CAMPAIGN || menuEnabled_) && game_.over()) || (mode_ == MODE_FREE && freeRun_.won); // (its debrief is on its way)
             // (a lock that clears lines: once the rows above have fallen, so that the next song never opens on them falling)
             const bool rest = game_.settled();
             const bool outroDue = (left <= outLead() + OUT_EARLY && landed_ && rest) || (left <= outLead() - OUT_LATE && rest) ||
@@ -2368,7 +2467,7 @@ bool App::frame() {
             }
             if (input_.pressed(A_QUIT)) quitNow = true;
             if (!paused_) audio_.setPaused(songHeld_);
-        } else if (input_.pressed(A_PAUSE) && !game_.over() && !waiting) {
+        } else if (input_.pressed(A_PAUSE) && !game_.over() && !(freeRun_.won && mode_ == MODE_FREE) && !waiting) {
             paused_ = true;
             pauseSel_ = 0;
             pauseControls_ = false;
@@ -2400,7 +2499,7 @@ bool App::frame() {
         // (not on a game over: Enter, "next song", is one of the keys that start a new game there)
         // (nor while a song is already leaving, or the next one's world comes up)
         const bool canSkip = break_ == BREAK_OFF || (break_ == BREAK_IN && breakT_ < IN_SHRINK);
-        if ((input_.pressed(A_NEXT_SONG) || testSkipNow) && canSkip && lib_.size() > 1 && mode_ != MODE_CAMPAIGN && !viewer_ && !game_.over()) {
+        if ((input_.pressed(A_NEXT_SONG) || testSkipNow) && canSkip && lib_.size() > 1 && mode_ != MODE_CAMPAIGN && !viewer_ && !game_.over() && !freeRun_.won) {
             wantSkip_ = true;
             skipToast_ = 2.5f;
         }
@@ -2436,7 +2535,14 @@ bool App::frame() {
             }
         } else if (!paused_ && !waiting) {
             trackAge_ += dt;
-            if (opt_.autoplay || shotMode) {
+            const bool won = freeRun_.won && mode_ == MODE_FREE; // (a timed mode's run won: what was cleared settles, then the end screen)
+            if (won) {
+                freeRun_.wonFor += dt;
+                if (shotMode ? freeRun_.wonFor > 4.f : freeRun_.wonFor > freemodes::WON_END) {
+                    if (shotMode) { game_.restart(); startMode(freeRun_.mode); } // (offline renders play on)
+                    else ending_ = END_OVER;
+                }
+            } else if (opt_.autoplay || shotMode) {
                 // Test hook: REFALL_TEST_OVER=T hard-drops every piece from T seconds into a shot's settle (a game
                 // over in screenshots, to check each universe's top out).
                 // REFALL_TEST_OVER_LEVEL=N: the computer's Voyage run (--autoplay) is lost so on level N, and its free play after
@@ -2475,9 +2581,10 @@ bool App::frame() {
                 const bool any = anyKeyPressed() || input_.pressed(A_NEXT_SONG); // (Enter too)
                 if ((any && overTime_ > 2.5f) || ((opt_.autoplay || shotMode) && overTime_ > 4.f)) {
                     game_.restart();
+                    startMode(freeRun_.mode);
                     overTime_ = 0;
                 }
-            } else {
+            } else if (!won) {
                 updateGravity(songTime_, dt);
             }
             game_.setHeldShift(opt_.autoplay || shotMode || paused_ || waiting ? 0 : input_.heldDirection());
@@ -2500,13 +2607,17 @@ bool App::frame() {
                 audio_.setMuffled(muffle, over ? 1.2f : 0.6f);
             }
             // after a game over the muffled song fades out to silence (from 2.5 s on, over 3 s)
-            audio_.setSongGain(!over ? 1.f : overTime_ < 2.5f ? 0.45f : 0.f, !over ? 0.6f : overTime_ < 2.5f ? 1.5f : 3.f);
+            if (won && freeRun_.wonFor > freemodes::WON_FADE) audio_.setSongGain(0.f, 1.1f); // (it leaves with the game)
+            else audio_.setSongGain(!over ? 1.f : overTime_ < 2.5f ? 0.45f : 0.f, !over ? 0.6f : overTime_ < 2.5f ? 1.5f : 3.f);
             if (game_.bonusActive() != slowWas_) {
                 slowWas_ = game_.bonusActive();
                 // The screen's colors are reversed for the whole bonus (a front sweeps it in and out).
                 R_.setBonus(slowWas_);
             }
         }
+
+        // a timed mode's clock: real time, only while the game is played
+        if (mode_ == MODE_FREE) freeRun_.tick(now, !paused_ && !waiting && !gameFrozen() && !game_.over());
 
         // Test hook: REFALL_DEBUG_FALL=<file> logs each frame (wall time, song time, the audio's raw position,
         // gravity steps, the piece's row and its drawn row) to look at the fall's regularity
@@ -2675,7 +2786,9 @@ bool App::frame() {
                             opt_.shotPrefix.empty() && opt_.clipPath.empty()) {
                             sceneCounter_++;
                             look_.seed = splitmix64(look_.seed ^ sceneCounter_);
-                            changeUniverse(universes::pick(look_, look_.seed, R_.universe(), recentUniverses_), -1, transitions::PHASE_PEAK, false);
+                            int variant = -1;
+                            const int to = songUniverse(&variant);
+                            changeUniverse(to, variant, transitions::PHASE_PEAK, false);
                         }
                         lastSeg_ = to.seg;
                         const Segment& sg = an.segments[to.seg];
@@ -2728,6 +2841,7 @@ bool App::frame() {
             static const bool spawnTest = std::getenv("REFALL_TEST_SPAWN") != nullptr;
             if (spawnTest && reviewFilled_) game_.respawn();
             if (!preroll_ && !held_) R_.render(game_, music_, runTime_, dt, paused_ || waiting, hud, shotMode ? 1.f : fade);
+            if (!preroll_ && !held_) drawGoalLine(fbw, fbh, dt);
             if (!preroll_ && !held_) drawCardDifficulty();
             if (stats) {
                 glEndQuery(GL_TIME_ELAPSED);
@@ -2843,7 +2957,8 @@ bool App::frame() {
                 return true;
             }
             if (reviewMode && !reviewFilled_ && shotSettle > warmup() - 1.5) {
-                game_.debugFillBoard(runSeed_);
+                if (freeRun_.mode == FREE_GARBAGE) { game_.reset(runSeed_); startMode(FREE_GARBAGE); } // (its own stack, as it starts)
+                else game_.debugFillBoard(runSeed_);
                 reviewFilled_ = true;
             }
             shotSettle += dt;
@@ -2893,6 +3008,7 @@ int App::finish() {
                     R_.label().c_str(), statFrames_, statUpd_ / statFrames_, statCpu_ / statFrames_, statCpuMax_,
                     statGpu_ / statFrames_, statGpuMax_);
     if (mode_ == MODE_MENU) keepPlace(true);
+    if (runClip_.on()) runClip_.close();
     if (mode_ == MODE_CAMPAIGN && voyageRun_.active()) voyageRun_.end(game_.score(), game_.lines()); // (its record kept)
     std::printf("[app] end of the run (quit %d, %.1f s)\n", (int)quit_, runTime_);
     audio_.shutdown();
@@ -3014,6 +3130,7 @@ void App::useSlot(int slot) {
     voyages_.setProgressDirs(dirs, slot);
     voyages_.setMain(campaign_, path);
     progress_.load(path, &campaign_);
+    records_.load(slots_.recordsPath(slot));
     menu_.resetPlace();
     if (placePath_.empty()) return; // (no menu place kept: shots)
     placePath_ = slots_.placePath(slot);
@@ -3048,6 +3165,7 @@ void App::applyOption(const Menu::Choice& c) {
         if (c.slot == slots_.active()) { // (the main voyage open, its progress forgotten, the menu as on a first launch)
             menu_.selectVoyage("");
             progress_.reset();
+            records_.clear();
             slots_.erase(c.slot);
             menu_.resetPlace();
             savedPlace_ = lastPlace_ = menu_.place();
@@ -3163,6 +3281,8 @@ void App::beginSession(const Menu::Choice& c) {
     lib_.setOnce(camp);
     std::vector<std::string> paths;
     float fixed = 0.f;
+    int diff = c.difficulty;
+    universesOn_ = camp ? std::vector<char>{} : c.universes;
     forcedUniverse_ = forcedVariant_ = -1;
     if (!opt_.universe.empty()) forcedUniverse_ = universes::parse(opt_.universe, &forcedVariant_);
     if (camp) {
@@ -3179,9 +3299,10 @@ void App::beginSession(const Menu::Choice& c) {
         lastFree_ = c;
         paths = c.playlist.empty() ? opt_.paths : std::vector<std::string>{c.playlist};
         if (!c.playlist.empty()) std::printf("[app] free play on %s\n", c.playlist.c_str());
-        speedMul_ = opt_.difficultyGiven && c.difficulty == opt_.difficulty ? opt_.speedMul : freePlayMultiplier(c.difficulty);
-        freeDiff_ = c.difficulty;
-        std::printf("[app] free play on %s (gravity x%.2f)\n", difficultyName(c.difficulty), speedMul_);
+        if (c.mode == FREE_FORTY) { diff = DIFF_EASY; fixed = 1.f; } // (one slow fall: EASY's level 1)
+        speedMul_ = opt_.difficultyGiven && diff == opt_.difficulty ? opt_.speedMul : freePlayMultiplier(diff);
+        freeDiff_ = diff;
+        std::printf("[app] free play, %s, on %s (gravity x%.2f)\n", freemodes::name(c.mode), difficultyName(diff), speedMul_);
     }
     lib_.scan(paths);
     std::printf("[app] %zu songs found\n", lib_.size());
@@ -3192,9 +3313,10 @@ void App::beginSession(const Menu::Choice& c) {
     nextTrack_.reset();
     // (free play on MASTER: from the top level)
     game_.setStartLevel(camp ? 1 : c.difficulty == DIFF_MASTER ? Game::MAX_LEVEL : c.freeLevel);
-    game_.setRunDifficulty(c.difficulty);
+    game_.setRunDifficulty(diff);
     game_.reset(runSeed_ ^ splitmix64(sceneCounter_));
     game_.setFixedLevel(fixed);
+    startMode(camp ? FREE_CONTINUOUS : c.mode);
     lastLevel_ = game_.level();
     break_ = BREAK_OFF;
     breakT_ = 0;
@@ -3361,10 +3483,47 @@ void App::campaignEnd(RunEnd why, int score, int lines) {
     toDebrief(d);
 }
 
-// Free play's game over, from the menu.
+// A mode of free play's starts, on a game just reset: 40 LINES without the bonus, GARBAGE with its stack.
+void App::startMode(int mode) {
+    freeRun_.start(mode);
+    goalA_ = 0;
+    game_.setBonusAllowed(mode != FREE_FORTY);
+    if (mode == FREE_FORTY) game_.setFixedLevel(1.f);
+    if (mode != FREE_GARBAGE) return;
+    freemodes::layGarbage(game_, runSeed_ ^ splitmix64(sceneCounter_ * 101 + 7));
+    goalLine_.make(); // (now, on the black)
+}
+
+// GARBAGE's line, over the game, going with it in a break.
+void App::drawGoalLine(int w, int h, float dt) {
+    if (mode_ != MODE_FREE || freeRun_.mode != FREE_GARBAGE) return;
+    const bool there = break_ == BREAK_OFF && ending_ == END_NONE && track_ && !game_.over() && !(freeRun_.won && freeRun_.wonFor > freemodes::WON_FADE);
+    const float to = there ? (paused_ ? 0.35f : 1.f) : break_ == BREAK_IN ? smoothstepf(IN_SHOW, IN_END, breakT_) : 0.f;
+    goalA_ = break_ == BREAK_IN || loop_.shotMode ? to : approach(goalA_, to, 7.f, dt);
+    if (ending_ != END_NONE) return; // (that frame is the world alone)
+    const vec3 left = layout::cellPos(-0.5f, Game::H - freemodes::GOAL_ROWS - 0.5f), right = layout::cellPos(Game::W - 0.5f, Game::H - freemodes::GOAL_ROWS - 0.5f);
+    const vec2 a = R_.project(left), b = R_.project(right);
+    goalLine_.draw(a, b, (b.x - a.x) / Game::W, goalA_, freeRun_.won ? freeRun_.wonFor - 0.2f : -1.f, w, h);
+}
+
+// Free play's game over, from the menu, or a timed mode's run won.
 void App::freeGameOver() {
     Menu::Debrief d;
     d.free = true;
+    d.mode = freeRun_.mode;
+    if (freemodes::timed(d.mode)) {
+        d.won = freeRun_.won;
+        d.time = freeRun_.hundredths();
+        d.record = records_.best(d.mode, freeDiff_);
+        d.newBest = d.won && records_.add(d.mode, freeDiff_, d.time, !opt_.autoplay || testPlay());
+        d.pieces = freeRun_.pieces;
+        d.lines = game_.lines();
+        d.difficulty = freeDiff_;
+        d.retry = lastFree_;
+        std::printf("[app] %s %s: %s, %d pieces, %d lines%s\n", freemodes::name(d.mode), d.won ? "won" : "lost", freemodes::clock(d.time).c_str(), d.pieces, d.lines, d.newBest ? ", a new record" : "");
+        toDebrief(d);
+        return;
+    }
     d.score = game_.lastScore();
     d.lines = game_.lines();
     d.last = game_.level();
@@ -3881,6 +4040,14 @@ static int start(int argc, char** argv) {
             }
             o.difficultyGiven = true;
         }
+        else if (a == "--mode" && i + 1 < argc) {
+            if (!freemodes::parse(argv[++i], &o.mode)) {
+                std::fprintf(stderr, "unknown mode '%s': continuous, 40 or garbage\n", argv[i]);
+                return 1;
+            }
+            o.modeGiven = true;
+        }
+        else if (a == "--universes" && i + 1 < argc) o.universes = argv[++i];
         else if (a == "--level" && i + 1 < argc) {
             o.level = std::atoi(argv[++i]);
             if (o.level < 1 || o.level > Game::MAX_LEVEL) {
@@ -3908,12 +4075,25 @@ static int start(int argc, char** argv) {
         else if (a == "--menu-time" && i + 1 < argc) o.menuTime = std::stof(argv[++i]);
         else o.paths.push_back(a);
     }
+    // --clip with a timed mode: the run as it is played, on a simulated clock, the computer at the pieces
+    if (!o.clipPath.empty() && freemodes::timed(o.mode) && o.clipAt < 0.f && !o.clipBreak) {
+        o.runClip = std::exchange(o.clipPath, "");
+        o.autoplay = true;
+#ifdef _WIN32
+        _putenv_s("REFALL_TEST_PLAY", "1");
+#else
+        setenv("REFALL_TEST_PLAY", "1", 1);
+#endif
+    }
+    if (freemodes::timed(o.mode) && o.mode == FREE_FORTY && !o.difficultyGiven) { o.difficulty = DIFF_EASY; o.speedMul = freePlayMultiplier(DIFF_EASY); }
     // The title screen when the game is started for play with no songs; songs on the command line, --free and the
     // offline renders play straight away (free play), --zone and --voyage-level a Voyage run.
     const bool offline = !o.shotPrefix.empty() || !o.clipPath.empty() || !o.analysisPath.empty() || !o.reviewPath.empty() ||
                          !o.transitionShots.empty();
-    o.menuEnabled = !offline && !freePlay && o.paths.empty() && o.menuShot.empty() && o.menuClip.empty();
-    o.menu = o.menuEnabled && o.stage.empty();
+    // (--mode with --free or songs: such a run straight away, the menu behind it)
+    const bool direct = o.modeGiven && (freePlay || !o.paths.empty() || !o.runClip.empty());
+    o.menuEnabled = !offline && ((!freePlay && o.paths.empty()) || direct) && o.menuShot.empty() && o.menuClip.empty();
+    o.menu = o.menuEnabled && o.stage.empty() && !direct;
     if (!o.universe.empty() && !universes::check(o.universe)) return 1;
     if (!o.toUniverse.empty() && !universes::check(o.toUniverse)) return 1;
     // No songs given: the default playlist (free play: the chillout one)
