@@ -5,6 +5,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/sonar/ancient.hpp"
 #include "universes/sonar/scene.hpp"
 
 class SonarUniverse : public Universe {
@@ -14,8 +15,6 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void drop(float strength) override;
-    void dropEnd() override { dropMode_ = false; }
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
@@ -111,8 +110,8 @@ private:
 
     // ---- Song, variant.
     int variant_ = 0;
-    vec3 waterTop_, waterLow_, echo_, echoCity_, dropEcho_, stone_;
-    vec3 waterTopT_, waterLowT_, echoT_, echoCityT_, dropEchoT_, stoneT_;
+    vec3 waterTop_, waterLow_, echo_, echoCity_, ghost_, stone_;
+    vec3 waterTopT_, waterLowT_, echoT_, echoCityT_, ghostT_, stoneT_;
     vec3 pieceCol_[7], pieceColT_[7];
     bool colSet_ = false;
     uint64_t seed_ = 1;
@@ -122,8 +121,7 @@ private:
     int level_ = 1;
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
-    bool dropMode_ = false;
-    float dropT_ = 99.f, fest_ = 0.f, swell_ = 0.f, quadGlow_ = 0.f;
+    float quadGlow_ = 0.f;
     float kickIn_ = 0.f, kickEnv_ = 0.f;
     double time_ = 0.0;
     float worldTime_ = 0.f;
@@ -136,4 +134,7 @@ private:
     float dimT_ = 0.f;
     Bridge bridge_;
     Rng rng_{0x50A4};
+
+    // ---- The drop: what the ruins were.
+    AncientCity city_;
 };

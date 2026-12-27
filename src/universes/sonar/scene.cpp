@@ -101,8 +101,9 @@ float Scene::pathDist(float x, float z, float& y) const {
     float best = 1e9f;
     y = 5.f;
     const int N = 600;
-    for (int k = 0; k < N; k++) {
-        const vec3 p = path(len_ * k / N);
+    if (pathPts_.empty())
+        for (int k = 0; k < N; k++) pathPts_.push_back(path(len_ * k / N));
+    for (const vec3& p : pathPts_) {
         const float d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
         if (d < best) { best = d; y = p.y; }
     }
@@ -407,6 +408,7 @@ void Scene::buildCity() {
                 const bool broken = rng.chance(0.28f);
                 const float h = broken ? rng.range(1.4f, 4.2f) : 7.2f;
                 column(f, h, !broken);
+                ruins.push_back({R_COLUMN, f, frac, (float)s, h, 0.f, 0.f, broken});
                 const vec3 top = f.o + vec3(0, h + 0.3f, 0);
                 if (!broken && prevOk && rng.chance(0.75f)) {
                     Fr b;
@@ -424,13 +426,14 @@ void Scene::buildCity() {
         }
     }
     // 2. A tower with windows, on the right.
-    { const float fr = 0.165f; Fr f = site(fr, 11.5f, 0.f, 3.5f, 0.5f); tower(f, 2.6f, 17.f, 2.6f); facing(f, fr, 2.6f, 4.f); facing(f, fr, 2.6f, 10.f); facing(f, fr, 2.6f, 15.f); }
+    { const float fr = 0.165f; Fr f = site(fr, 11.5f, 0.f, 3.5f, 0.5f); tower(f, 2.6f, 17.f, 2.6f); ruins.push_back({R_TOWER, f, fr, 1.f, 2.6f, 17.f, 2.6f}); facing(f, fr, 2.6f, 4.f); facing(f, fr, 2.6f, 10.f); facing(f, fr, 2.6f, 15.f); }
     // 3. An obelisk on the left.
     {
         const float fr = 0.215f;
         Fr f = site(fr, -6.5f, 0.f, 1.5f, 0.4f);
         box(f.moved(vec3(0, 0.4f, 0)), 1.6f, 0.4f, 1.6f, CITY);
         const float b = 0.85f, t = 0.55f, h = 9.f;
+        ruins.push_back({R_OBELISK, f, fr, -1.f, b, t, h});
         const vec3 c0 = f.o + vec3(0, 0.8f, 0), c1 = c0 + vec3(0, h, 0);
         const vec3 X = f.x, Z = f.z;
         const vec3 lo[4] = {c0 - X * b - Z * b, c0 + X * b - Z * b, c0 + X * b + Z * b, c0 - X * b + Z * b};
@@ -445,12 +448,13 @@ void Scene::buildCity() {
         facing(f, fr, 1.f, 5.f);
     }
     // 4. An arch over the loop.
-    { const float fr = 0.29f; Fr f = site(fr, 0.f, 0.f, 4.5f, 0.3f); archway(f, 4.f, 7.f, 0); }
+    { const float fr = 0.29f; Fr f = site(fr, 0.f, 0.f, 4.5f, 0.3f); archway(f, 4.f, 7.f, 0); ruins.push_back({R_ARCH, f, fr, 0.f, 4.f, 7.f}); }
     // 5. A dome on its drum, on the left.
     {
         const float fr = 0.36f;
         Fr f = site(fr, -14.f, 0.f, 5.5f, 0.4f);
         const float r = 5.f, h = 4.2f;
+        ruins.push_back({R_DOME, f, fr, -1.f, r, h});
         cylinder(f, r, h, 24, CITY, true, false);
         cylinder(f.moved(vec3(0, h, 0)), r * 1.07f, 0.4f, 24, CITY, false, false);
         dome(f.moved(vec3(0, h + 0.4f, 0)), r, 16, 5, CITY);
@@ -465,11 +469,14 @@ void Scene::buildCity() {
         const float s = (k % 2) ? 1.f : -1.f;
         Fr f = site(fr, s * rng.range(5.5f, 8.f), 0.f, 2.f, 0.3f).rotY(rng.range(-0.3f, 0.3f));
         const float hgt = rng.range(1.2f, 3.4f);
-        box(f.moved(vec3(0, hgt * 0.5f, 0)), 0.3f, hgt * 0.5f, rng.range(1.2f, 2.4f), CITY);
+        const float along = rng.range(1.2f, 2.4f);
+        box(f.moved(vec3(0, hgt * 0.5f, 0)), 0.3f, hgt * 0.5f, along, CITY);
+        ruins.push_back({R_WALL, f, fr, s, along, hgt});
         if (k == 2) anchor(f.o + vec3(0, hgt + 0.8f, 0), CITY);
     }
     {
         Fr f = site(0.44f, 5.f, 0.f, 3.f, 0.15f).rotY(0.5f).rotZ(PI * 0.5f);
+        ruins.push_back({R_FALLEN, f, 0.44f, 1.f, 0.45f});
         for (int d = 0; d < 3; d++) cylinder(f.moved(vec3(0, -3.f + d * 1.65f, 0)), 0.45f, 1.45f, 12, CITY, true);
     }
     // 7. The wreck, beside the loop and under it.
@@ -479,12 +486,14 @@ void Scene::buildCity() {
         Fr f = st.moved(vec3(3.2f, 0.f, 0.f)).rotY(0.35f).rotZ(-0.42f);
         f.o.y = ground(st, 3.2f, 0.f, 4.f) + 0.6f;
         wreck(f);
+        ruins.push_back({R_WRECK, f, fr, 1.f});
     }
     // 8. A stepped pyramid on the left.
     {
         const float fr = 0.6f;
         Fr f = site(fr, -17.f, 0.f, 8.f, 0.6f).rotY(0.25f);
         const int N = 6;
+        ruins.push_back({R_PYRAMID, f, fr, -1.f});
         for (int i = 0; i < N; i++) box(f.moved(vec3(0, 0.75f + 1.5f * i, 0)), 7.5f - 1.15f * i, 0.75f, 7.5f - 1.15f * i, CITY);
         box(f.moved(vec3(0, 1.5f * N + 1.1f, 0)), 1.3f, 1.1f, 1.3f, CITY);
         facing(f, fr, 7.f, 2.f);
@@ -499,7 +508,9 @@ void Scene::buildCity() {
         const float ww[5] = {2.4f, 3.f, 2.2f, 3.2f, 2.6f};
         for (int i = 0; i < 5; i++) {
             Fr f = site(fr[i], off[i], 0.f, ww[i] * 1.4f, 0.5f).rotY(rng.range(-0.15f, 0.15f));
-            tower(f, ww[i], hh[i], ww[i] * rng.range(0.9f, 1.3f));
+            const float deep = ww[i] * rng.range(0.9f, 1.3f);
+            tower(f, ww[i], hh[i], deep);
+            ruins.push_back({R_TOWER, f, fr[i], 1.f, ww[i], hh[i], deep});
             facing(f, fr[i], ww[i], 3.f);
             facing(f, fr[i], ww[i], hh[i] * 0.7f);
         }
@@ -508,7 +519,15 @@ void Scene::buildCity() {
             const float f0 = 0.67f + 0.022f * i;
             Fr f = site(f0, -rng.range(8.5f, 10.5f), 0.f, 2.5f, 0.4f);
             const float h = rng.range(2.5f, 4.5f);
+            const size_t from = verts.size();
             box(f.moved(vec3(0, h * 0.5f, 0)), rng.range(1.5f, 2.2f), h * 0.5f, rng.range(1.6f, 2.4f), CITY, WINDOWS);
+            Ruin was{R_HOUSE, f, f0, -1.f, 0.f, h, 0.f};
+            for (size_t k = from; k < verts.size(); k++) {
+                const vec3 d(verts[k].p[0] - f.o.x, 0.f, verts[k].p[2] - f.o.z);
+                was.a = std::max(was.a, dot(d, f.x));
+                was.c = std::max(was.c, dot(d, f.z));
+            }
+            ruins.push_back(was);
             if (i % 2 == 0) facing(f, f0, 2.f, h * 0.6f);
         }
     }
@@ -517,6 +536,7 @@ void Scene::buildCity() {
         const float fr = 0.79f;
         Fr f = site(fr, 12.f, 0.f, 5.f, 0.3f);
         cylinder(f, 5.f, 0.7f, 28, CITY, false);
+        ruins.push_back({R_ROUND, f, fr, 1.f, 4.2f, 5.2f});
         const int N = 10;
         for (int i = 0; i < N; i++) {
             const float a = TAU * i / N;
@@ -529,7 +549,7 @@ void Scene::buildCity() {
         facing(f, fr, 4.f, 8.f);
     }
     // 11. A broken arch over the loop.
-    { const float fr = 0.865f; Fr f = site(fr, 0.f, 0.f, 4.5f, 0.3f).rotY(0.08f); archway(f, 4.f, 6.5f, 3); }
+    { const float fr = 0.865f; Fr f = site(fr, 0.f, 0.f, 4.5f, 0.3f).rotY(0.08f); archway(f, 4.f, 6.5f, 3); ruins.push_back({R_ARCH, f, fr, 0.f, 4.f, 6.5f, 0.f, true}); }
     // 12. Fallen columns.
     for (int k = 0; k < 3; k++) {
         const float fr = 0.92f + 0.018f * k;
@@ -546,12 +566,14 @@ void Scene::buildCity() {
             f.o = vec3(t.x, height(t.x, t.z) - 0.6f, t.z);
             f = f.rotY(t.x * 0.1f);
             tower(f, t.w, t.h, t.w);
+            ruins.push_back({R_TOWER, f, -1.f, 1.f, t.w, t.h, t.w});
             anchor(f.o + vec3(t.w + 1.f, t.h * 0.5f, 0), CITY);
             anchor(f.o + vec3(0, t.h * 0.8f, -t.w - 1.f), CITY);
         }
         Fr f;
         f.o = vec3(8.f, height(8.f, 8.f) - 0.5f, 8.f);
         cylinder(f, 6.f, 4.5f, 28, CITY, true, false);
+        ruins.push_back({R_HEART, f, -1.f, 1.f, 6.f, 4.5f});
         dome(f.moved(vec3(0, 4.5f, 0)), 6.f, 18, 6, CITY);
         anchor(f.o + vec3(-5.f, 8.f, -5.f), CITY);
     }
@@ -571,6 +593,7 @@ void Scene::build() {
     verts.clear();
     idx.clear();
     anchors.clear();
+    ruins.clear();
     buildPath();
     buildTerrain();
     buildCity();

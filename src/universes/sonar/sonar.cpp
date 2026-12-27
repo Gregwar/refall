@@ -21,13 +21,12 @@
 //
 // The song: calm is the dark sea, a slow glide and a slow ping now and then on the seabed; mid pings every two
 // beats, the wreck and the city among them; a peak pings both sides at once, mostly the city, which glows faintly
-// out of the black for the whole peak, its windows lit by the kicks, and the glide quickens a little. The drop,
-// eased in over two beats, raises the whole sunken world out of the dark in the drop's own echo color (its edges
-// and the seabed's contours) and the glide surges to about twice the peak's pace, eased up and down by a critically
-// damped spring over a couple of seconds, then settles back over the following bars. Slow motion is silent running
-// (the echoes linger, the glide slows, one cold light); game over sinks the stack into the dark from the top, the
-// chart fades and the glide drifts to a halt. Before a song the camera sinks down into its glide from above, the
-// seabed's contours glowing up softly as it nears them, then settling; after it the camera rises away into the dark
+// out of the black for the whole peak, its windows lit by the kicks, and the glide quickens a little. The drop is the
+// ancient city (ancient.hpp): a ping runs over the ruins a little ahead of it, and on its first beat all they were rises
+// over them, whole, drawn in fine lines of a paler, warmer light; the glide goes on, a little livelier. Slow motion is
+// silent running (the echoes linger, the glide slows, one cold light); game over sinks the stack into the dark from the
+// top, the chart fades and the glide drifts to a halt. Before a song the camera sinks down into its glide from above,
+// the seabed's contours glowing up softly as it nears them, then settling; after it the camera rises away into the dark
 // and the chart fades.
 //
 // Layout contract: the well, the blocks and the HUD are drawn through a flat orthographic view at the reference
@@ -66,25 +65,26 @@ using ugl::setMat;
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 vec3 lin(unsigned v) { return ugl::toLinear(hex(v)); }
 
-// A sea (sRGB): the water (top, low), the stone in its light, the echo (seabed, city), the drop's echo, the seven
-// pieces (I O T S Z J L). The water is always a teal murk, leaning toward the sea's own hue.
+// A sea (sRGB): the water (top, low), the stone in its light, the echo (seabed, city), the drop's ancient
+// city (the past's tint, paler and warmer), the seven pieces (I O T S Z J L). The water is always a teal murk, leaning
+// toward the sea's own hue.
 struct VariantDef {
     const char* name;
-    unsigned waterTop, waterLow, stone, echo, echoCity, dropEcho;
+    unsigned waterTop, waterLow, stone, echo, echoCity, ghost;
     unsigned pieces[7];
 };
 const VariantDef VARIANTS[] = {
-    {"TRENCH", 0x0e2c3c, 0x040b12, 0x34525e, 0x3ed6c6, 0x4aa2e6, 0xb46aff,
+    {"TRENCH", 0x0e2c3c, 0x040b12, 0x34525e, 0x3ed6c6, 0x4aa2e6, 0xfff6ea,
      {0x4fe0f0, 0xf2d36b, 0xa995ff, 0x5fe39a, 0xff7070, 0x4f8dff, 0xff9d4f}},
-    {"AMBER", 0x12353a, 0x051113, 0x3a5856, 0xffb25a, 0xe88a52, 0xb066ff,
+    {"AMBER", 0x12353a, 0x051113, 0x3a5856, 0xffb25a, 0xe88a52, 0xfff4de,
      {0x9fe3e0, 0xffe7a6, 0xe08fbe, 0xc9d97a, 0xff6a4a, 0x8f9cf0, 0xffb347}},
-    {"ICE", 0x15323f, 0x060f16, 0x405c66, 0xbfe2ff, 0x90b6ff, 0xff5fd0,
+    {"ICE", 0x15323f, 0x060f16, 0x405c66, 0xbfe2ff, 0x90b6ff, 0xffead2,
      {0x8ef0ff, 0xfff0a0, 0xd6b0ff, 0xa8f0c0, 0xffa0b2, 0x92b0ff, 0xffc492}},
-    {"VIOLET", 0x14223c, 0x060812, 0x3c4660, 0xa88cff, 0xd07ae8, 0xff4fa0,
+    {"VIOLET", 0x14223c, 0x060812, 0x3c4660, 0xa88cff, 0xd07ae8, 0xfff0e6,
      {0x3fd0ff, 0xffc94a, 0xff5fd8, 0x4fe0a8, 0xff4f6f, 0x7a6bff, 0xff8f4a}},
-    {"JADE", 0x0f3532, 0x04110e, 0x355a52, 0x6ef0a2, 0x40cfc0, 0xf0e070,
+    {"JADE", 0x0f3532, 0x04110e, 0x355a52, 0x6ef0a2, 0x40cfc0, 0xfff6e2,
      {0x7ff0e0, 0xf5f0b0, 0xc6a0ff, 0x9ff060, 0xff7a8a, 0x60a8ff, 0xffc060}},
-    {"CORAL", 0x123236, 0x061012, 0x3e5856, 0xff8c8c, 0xff9ac6, 0xffd282,
+    {"CORAL", 0x123236, 0x061012, 0x3e5856, 0xff8c8c, 0xff9ac6, 0xfff6ea,
      {0x6fe0e6, 0xffe0a0, 0xc8a8ff, 0xa4e6a8, 0xff5070, 0x8aa4ff, 0xff9a78}},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
@@ -152,6 +152,7 @@ bool SonarUniverse::init(int width, int height) {
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 6, (void*)(sizeof(float) * 2));
     // the sunken world: one static mesh
     scene_.build();
+    city_.init(scene_);
     glGenVertexArrays(1, &meshVao_);
     glGenBuffers(1, &meshVbo_);
     glGenBuffers(1, &meshIbo_);
@@ -243,6 +244,8 @@ void SonarUniverse::updateCamera(float wdt, float targetSpeed, float dt) {
     ahead.y += 0.55f * rise_;
     const vec3 up(0.f, 1.f, 0.f);
     camF_ = normalize(ahead - camPos_);
+    // (the drop's city: the eye raised a little to its cornices)
+    camF_ = normalize(camF_ * std::cos(city_.pitch()) + normalize(cross(cross(camF_, up), camF_)) * std::sin(city_.pitch()));
     camR_ = normalize(cross(camF_, up));
     camU_ = cross(camR_, camF_);
     const float aspect = (float)width_ / height_;
@@ -476,7 +479,7 @@ void SonarUniverse::setSong(const SongLook& t, float seconds) {
     stoneT_ = lin(V.stone);
     echoT_ = lin(V.echo);
     echoCityT_ = lin(V.echoCity);
-    dropEchoT_ = lin(V.dropEcho);
+    ghostT_ = lin(V.ghost);
     for (int i = 0; i < 7; i++) pieceColT_[i] = lin(V.pieces[i]);
     const bool instant = !colSet_ || seconds <= 0.1f;
     if (instant) {
@@ -485,7 +488,7 @@ void SonarUniverse::setSong(const SongLook& t, float seconds) {
         stone_ = stoneT_;
         echo_ = echoT_;
         echoCity_ = echoCityT_;
-        dropEcho_ = dropEchoT_;
+        ghost_ = ghostT_;
         for (int i = 0; i < 7; i++) pieceCol_[i] = pieceColT_[i];
         colSet_ = true;
     }
@@ -509,7 +512,6 @@ void SonarUniverse::setLevel(int level, float energy, float seconds, float impac
     level = std::clamp(level, 0, 2);
     (void)energy;
     (void)impact;
-    if (level < 2) dropMode_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
@@ -523,13 +525,6 @@ void SonarUniverse::setLevel(int level, float energy, float seconds, float impac
     lvTo_ = (float)level;
     lvT_ = 0.f;
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 3.f, 6.f);
-}
-
-// The drop: the whole sunken city rises out of the dark in the drop's echo color (eased in: see render).
-void SonarUniverse::drop(float strength) {
-    dropMode_ = true;
-    dropT_ = 0.f;
-    swell_ = std::max(swell_, 0.6f + 0.4f * strength);
 }
 
 void SonarUniverse::refresh(float strength) {
@@ -766,7 +761,7 @@ void SonarUniverse::flushShapes() {
 void SonarUniverse::drawHud(const std::vector<HudRect>& panels) {
     // the panels on a soft halo of the dark water; the accent is the echo
     const vec3 halo = ugl::toSrgb(waterLow_) * 0.6f;
-    const vec3 accent = lerp(ugl::toSrgb(lerp(echo_, dropEcho_, fest_)), vec3(1.f), 0.2f);
+    const vec3 accent = lerp(ugl::toSrgb(echo_), vec3(1.f), 0.2f);
     if (!panels.empty() && !bare_) {
         for (const HudRect& r : panels) {
             const vec3 c = r.custom ? r.color : r.accent ? accent : halo;
@@ -825,7 +820,7 @@ void SonarUniverse::drawSub(const Frame& f) {
         return R;
     };
     const vec3 ink(0.78f, 0.82f, 0.85f);
-    const vec3 ec = lerp(ugl::toSrgb(lerp(echo_, dropEcho_, fest_)), vec3(1.f), 0.15f);
+    const vec3 ec = lerp(ugl::toSrgb(echo_), vec3(1.f), 0.15f);
     const float scan = (float)std::fmod(beat_ / 4.0, 1.0) * 1.5f - 0.25f; // the sweep's position along the hull
     const float A = (1.f - smoothstepf(0.3f, 0.8f, bridge_.amount)) * (bare_ ? 0.6f : 1.f) * (1.f - 0.5f * dimT_);
     auto colAt = [&](float u, float& a) {
@@ -907,11 +902,11 @@ void SonarUniverse::drawSub(const Frame& f) {
 
 // The lettering, by the host (text.hpp): Tenor Sans in widely spaced capitals for the names, the numbers and the
 // celebrations, Cormorant Garamond Italic for the song and the notices; pale ink on a soft halo of the dark water,
-// the accent the echo (warming to the drop's echo).
+// the accent the echo.
 void SonarUniverse::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const vec3 ink = vec3(0.78f, 0.81f, 0.84f), halo = ugl::toSrgb(waterLow_) * 0.6f;
-    const vec3 accent = lerp(ugl::toSrgb(lerp(echo_, dropEcho_, fest_)), vec3(1.f), 0.2f);
+    const vec3 accent = lerp(ugl::toSrgb(echo_), vec3(1.f), 0.2f);
     text::Font* caps = text::font(FONT_CAPS);
     text::Font* it = text::font(FONT_IT);
     const float base = h.scale * 12.f, alpha = saturate(h.alpha);
@@ -964,10 +959,9 @@ void SonarUniverse::setWorldUniforms(GLuint prog) {
     set1f(prog, "uDecay", decay_);
     set4f(prog, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
     set2f(prog, "uRes", (float)width_, (float)height_);
-    // the sea darker than its own color but in a drop, which lights it up
-    const float dark = lerpf(0.5f, 1.05f, fest_);
-    set3f(prog, "uWaterTop", waterTop_ * dark);
-    set3f(prog, "uWaterLow", waterLow_ * dark);
+    // the sea darker than its own color
+    set3f(prog, "uWaterTop", waterTop_ * 0.5f);
+    set3f(prog, "uWaterLow", waterLow_ * 0.5f);
     const float aspect = (float)width_ / height_;
     set3f(prog, "uCamF", camF_);
     set3f(prog, "uCamR", camR_ * (wTan_ * aspect));
@@ -989,7 +983,7 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
         stone_ = lerp(stone_, stoneT_, k);
         echo_ = lerp(echo_, echoT_, k);
         echoCity_ = lerp(echoCity_, echoCityT_, k);
-        dropEcho_ = lerp(dropEcho_, dropEchoT_, k);
+        ghost_ = lerp(ghost_, ghostT_, k);
         for (int i = 0; i < 7; i++) pieceCol_[i] = lerp(pieceCol_[i], pieceColT_[i], k);
     }
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.0f, dt);
@@ -1010,12 +1004,8 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
     if (music.hasSong) beat_ = music.beat;
     else if (!f.paused) beat_ += wdt * 2.0;
     const float spb = 60.f / std::max(60.f, music.bpm);
-    // the drop: eased in over two beats after its downbeat, held through the first bars, then settling
-    dropT_ += dt;
-    float festT = 0.f;
-    if (dropMode_) festT = smoothstepf(0.f, 2.f * spb, dropT_) * (1.f - 0.8f * smoothstepf(16.f * spb, 40.f * spb, dropT_));
-    fest_ = approach(fest_, festT, festT > fest_ ? 1.6f : 0.3f, dt);
-    swell_ = approach(swell_, 0.f, 0.22f, dt);
+    // the drop: the ancient city (a game over sends it off with the rest)
+    city_.update(f.paused ? 0.f : dt, beat_, spb, music, overT_ < 0.f);
     quadGlow_ = approach(quadGlow_, 0.f, 0.45f, dt);
     kickEnv_ = std::max(kickEnv_ * std::exp(-dt * 4.f), kickIn_ * wp);
     kickIn_ = 0.f;
@@ -1023,7 +1013,7 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The glide: calm and slow, a little livelier from a chorus on, a clear surge of travel on the drop that
     // eases in over a couple of seconds and settles over the following bars; game over drifts to a halt.
     {
-        float target = lerpf(0.8f, 1.1f, wm) + 0.4f * wp + 1.4f * fest_;
+        float target = lerpf(0.8f, 1.1f, wm) + 0.4f * wp + city_.speed();
         if (overT_ >= 0.f) target = 0.25f;
         // the setup sinks the camera down into its glide, the teardown lets it rise away into the dark
         rise_ = 16.f * (1.f - smoothstepf(0.f, 0.9f, f.setup)) + 16.f * smoothstepf(0.1f, 1.f, f.teardown);
@@ -1041,11 +1031,11 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
             if (!first && (!calm || slot % 2 == 0)) {
                 pingSide_ = -pingSide_;
                 const float str = lerpf(0.6f, 0.85f, wm) + 0.15f * wp;
-                const float reach = (lerpf(2.8f, 3.4f, wm) + 1.f * wp + 1.f * fest_) * 1.4f;
+                const float reach = (lerpf(2.8f, 3.4f, wm) + 1.f * wp) * 1.4f;
                 const int maxLayer = wm > 0.5f ? 2 : 0;
                 const float cityChance = 0.15f * wm + 0.6f * wp;
                 pingSomewhere(pingSide_, str, reach, maxLayer, cityChance);
-                if (wp > 0.5f || fest_ > 0.3f) pingSomewhere(-pingSide_, str * 0.85f, reach * 0.9f, 2, cityChance);
+                if (wp > 0.5f) pingSomewhere(-pingSide_, str * 0.85f, reach * 0.9f, 2, cityChance);
             }
         }
     }
@@ -1102,7 +1092,6 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
     const float aaW = 2.f * viewH_.y / (float)height_;
     const float bridgeK = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const float quietSlow = 1.f - 0.5f * slow_;
-    const vec3 ech = lerp(echo_, dropEcho_, fest_), echC = lerp(echoCity_, dropEcho_, fest_);
     sceneT_.bind();
     glClear(GL_DEPTH_BUFFER_BIT);
     glDisable(GL_CULL_FACE);
@@ -1134,22 +1123,28 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
         }
         set1i(progMesh_, "uCharts", n);
     }
-    set3f(progMesh_, "uEcho", ech);
-    set3f(progMesh_, "uEchoCity", echC);
+    set3f(progMesh_, "uEcho", echo_);
+    set3f(progMesh_, "uEchoCity", echoCity_);
     set3f(progMesh_, "uStone", stone_);
-    set1f(progMesh_, "uAmb", lerpf(0.5f, 0.9f, fest_) * (1.f - 0.35f * slow_));
-    set1f(progMesh_, "uPaths", fest_);
+    set1f(progMesh_, "uAmb", 0.5f * (1.f - 0.35f * slow_));
     // (the setup: the seabed's contours glowing up softly as the camera sinks to them, then settling; the teardown:
     // the chart fading into the dark)
     const float sink = smoothstepf(0.15f, 0.55f, f.setup) * (1.f - smoothstepf(0.6f, 1.f, f.setup));
     const float away = 1.f - smoothstepf(0.25f, 0.95f, f.teardown);
-    set1f(progMesh_, "uBed", (0.004f + 0.03f * wp + 0.3f * fest_ + 0.15f * swell_ + 0.2f * quadGlow_ + 0.12f * sink) * quietSlow);
-    set1f(progMesh_, "uCity", (0.2f * wp + 0.7f * fest_ + 0.25f * swell_ + 0.55f * quadGlow_) * quietSlow);
-    set1f(progMesh_, "uWin", (0.6f * kickEnv_ + 0.3f * fest_) * quietSlow);
+    set1f(progMesh_, "uBed", (0.004f + 0.03f * wp + 0.2f * quadGlow_ + 0.12f * sink) * quietSlow);
+    set1f(progMesh_, "uCity", (0.2f * wp + 0.55f * quadGlow_) * quietSlow);
+    set1f(progMesh_, "uWin", 0.6f * kickEnv_ * quietSlow);
     set1f(progMesh_, "uSlow", slow_);
     set1f(progMesh_, "uFade", (1.f - bridgeK) * away);
+    city_.mesh(progMesh_);
     glBindVertexArray(meshVao_);
     glDrawElements(GL_TRIANGLES, meshCount_, GL_UNSIGNED_INT, nullptr);
+    if (city_.stands()) {
+        AncientCity::View v{wvp_, camPos_, height_ * 0.5f / wTan_, vec2{0.5f * width_, 0.5f * height_}, ghost_, (1.f - bridgeK) * away,
+                            [this](GLuint p) { setWorldUniforms(p); }};
+        city_.draw(v);
+        glUseProgram(progMesh_);
+    }
     // the particles in the water
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
@@ -1159,9 +1154,9 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
     setWorldUniforms(progSnow_);
     setMat(progSnow_, "uWVP", wvp_);
     set3f(progSnow_, "uCam", camPos_);
-    set1f(progSnow_, "uBase", (0.05f + 0.03f * wm + 0.05f * fest_) * quietSlow);
+    set1f(progSnow_, "uBase", (0.05f + 0.03f * wm) * quietSlow);
     set1f(progSnow_, "uFocal", height_ * 0.5f / wTan_);
-    set3f(progSnow_, "uEcho", lerp(ech, vec3(1.f), 0.3f));
+    set3f(progSnow_, "uEcho", lerp(echo_, vec3(1.f), 0.3f));
     set3f(progSnow_, "uMote", lerp(waterTop_, vec3(1.f), 0.35f) * 4.f);
     set1f(progSnow_, "uFade", 1.f - bridgeK);
     set1f(progSnow_, "uBubbles", 0.f);
@@ -1181,7 +1176,7 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progFish_, "uFU", camU_);
         set3f(progFish_, "uCam", camPos_);
         set3f(progFish_, "uFishCol", lerp(waterTop_, vec3(0.8f, 0.9f, 0.95f), 0.18f) * 0.8f * quietSlow);
-        set3f(progFish_, "uEcho", ech);
+        set3f(progFish_, "uEcho", echo_);
         set1f(progFish_, "uFade", 1.f - bridgeK);
         glBindVertexArray(fishVao_);
         glBindBuffer(GL_ARRAY_BUFFER, fishVbo_);
@@ -1235,14 +1230,14 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glUseProgram(progPiece_);
     set1f(progPiece_, "uTime", (float)time_);
-    set1f(progPiece_, "uGlow", (1.f + 0.04f * wp + 0.04f * fest_) * (1.f - 0.2f * slow_));
+    set1f(progPiece_, "uGlow", (1.f + 0.04f * wp) * (1.f - 0.2f * slow_));
     {
-        // the drop's scans: a broad beam sweeping up the well every two beats, printing the echo's rows of dots on
-        // the blocks, which fade behind it
-        const float ph = (float)std::fmod(beat_ / 2.0, 1.0);
-        set1f(progPiece_, "uScanY", -12.f + 26.f * ph);
-        set1f(progPiece_, "uScanK", smoothstepf(0.15f, 0.7f, fest_));
-        set3f(progPiece_, "uScanCol", lerp(dropEcho_, vec3(1.f), 0.2f));
+        // the drop's light on the blocks: the sea's echo from the left, the ancient city's from the right, on the beats
+        const float a = city_.light();
+        const vec3 l = lerp(echo_, vec3(1.f), 0.25f), r = lerp(ghost_, vec3(1.f), 0.25f);
+        const float lv[8] = {-9.f, -2.f, a, 0.f, 9.f, -2.f, a, 0.f}, lc[6] = {l.x, l.y, l.z, r.x, r.y, r.z};
+        glUniform4fv(ugl::U(progPiece_, "uLamp"), 2, lv);
+        glUniform3fv(ugl::U(progPiece_, "uLampCol"), 2, lc);
     }
     drawInst(progPiece_, pieceVao_, pieceVbo_, cells_.data(), cells_.size() * sizeof(Inst), cells_.size());
     glDisable(GL_BLEND);
@@ -1258,7 +1253,7 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, bloomA_.tex);
     set1i(progFinal_, "uBloom", 1);
     glActiveTexture(GL_TEXTURE0);
-    set1f(progFinal_, "uBloomK", (0.5f + 0.1f * wp + 0.15f * fest_) * (1.f - 0.3f * slow_));
+    set1f(progFinal_, "uBloomK", (0.5f + 0.1f * wp) * (1.f - 0.3f * slow_) * city_.halo());
     set1f(progFinal_, "uSlow", slow_ * 0.85f);
     set3f(progFinal_, "uSlowTint", lin(0x9ab8ff));
     set1f(progFinal_, "uDim", dimT_);

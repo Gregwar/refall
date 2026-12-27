@@ -27,21 +27,29 @@ struct Fr {
     Fr rotZ(float a) const;
 };
 
+// What a building was, as it is built: its frame on the seabed (o the ground under it, y up), its place on the loop (a
+// fraction; its side: -1 left, 1 right) and its sizes; for the ghost that completes it (ancient.cpp).
+enum RuinKind { R_COLUMN, R_TOWER, R_OBELISK, R_ARCH, R_DOME, R_WALL, R_FALLEN, R_WRECK, R_PYRAMID, R_HOUSE, R_ROUND, R_HEART };
+struct Ruin { int kind; Fr f; float frac, side; float a = 0, b = 0, c = 0; bool broken = false; };
+
 class Scene {
 public:
     void build();
     std::vector<Vtx> verts;
     std::vector<uint32_t> idx;
     std::vector<Anchor> anchors;
+    std::vector<Ruin> ruins;
     float height(float x, float z) const; // the seabed (bilinear on the terrain grid)
     float loopLength() const { return len_; }
     vec3 path(float s) const;             // the camera's loop by arc length (wraps)
+    Fr station(float frac) const;         // a frame on the seabed at a fraction of the loop (x to the right)
 
 private:
     // the loop
     std::vector<vec3> ctrl_;
     std::vector<float> tabS_, tabU_;
     float len_ = 1.f;
+    mutable std::vector<vec3> pathPts_; // (pathDist's samples of it)
     vec3 spline(float u) const;
     void buildPath();
     float pathDist(float x, float z, float& y) const;
@@ -61,7 +69,6 @@ private:
     void wreck(const Fr& f);
     void anchor(const vec3& p, int layer) { anchors.push_back({p, layer}); }
     // the city, placed along the loop
-    Fr station(float frac) const;           // a frame on the seabed at a fraction of the loop (x to the right)
     float ground(const Fr& f, float x, float z, float r) const; // lowest seabed under a footprint
     void buildCity();
 };

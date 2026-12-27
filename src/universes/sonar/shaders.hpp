@@ -63,6 +63,8 @@ float quietAt(vec2 frag) {
     float corner = 1.0 - smoothstep(-0.4, 1.4, sdBox(w - vec2(-uView.z + 3.6, uView.y - uView.w + 2.6), vec2(3.4, 1.7)));
     return (1.0 - 0.86 * well) * (1.0 - 0.68 * max(max(colL, colR), corner));
 }
+// The same under a drop, a little quieter still.
+float quietDrop(vec2 frag) { float q = quietAt(frag); return q * (0.45 + 0.55 * q); }
 // The water: a teal murk, lighter far above, soft shafts of light slanting down from the surface.
 vec3 waterAt(vec2 frag) {
     vec2 ndc = frag / uRes * 2.0 - 1.0;
@@ -114,7 +116,9 @@ uniform vec4 uChart[64];        // x, y, z, radius
 uniform float uChartA[64];      // amount
 uniform int uCharts;
 uniform vec3 uEcho, uEchoCity, uStone;
-uniform float uBed, uCity, uWin, uSlow, uFade, uAmb, uPaths;
+uniform float uBed, uCity, uWin, uSlow, uFade, uAmb;
+// the ancient city's drop (ancient.hpp): its presence, how far from the glide it stands, the sonar's wave (how far, how bright)
+uniform float uCityK, uFront, uRing, uRingK;
 void main() {
     vec3 V = uCam - vP;
     float dist = length(V);
@@ -156,10 +160,10 @@ void main() {
         chart = max(chart, uChartA[i] * smoothstep(-fw, fw, f) * (0.5 + 0.5 * smoothstep(0.0, 0.5, f)));
         chartRim = max(chartRim, uChartA[i] * (1.0 - smoothstep(0.6 * fw, 2.2 * fw, abs(f))));
     }
-    // the drop, a peak, a quad: the whole world surfacing. On the seabed, as winding paths of light (sharp-edged,
+    // a peak, a quad: the whole world surfacing. On the seabed, as winding paths of light (sharp-edged,
     // a bright rim); on everything else, the faces and edges.
     float base = layer == 3 ? uCity : uBed;
-    float pf = fbm(vP.xz * 0.075 + vec2(uSeed * 0.3, 7.0)) - (0.62 - 0.04 * uPaths);
+    float pf = fbm(vP.xz * 0.075 + vec2(uSeed * 0.3, 7.0)) - 0.62;
     float pfw = max(fwidth(pf), 1e-5);
     if (layer == 0) {
         float fw = pfw;
@@ -233,7 +237,19 @@ void main() {
     col *= exp(-dist / 46.0) * smoothstep(0.4, 2.0, dist);
     float fog = exp(-dist / 30.0);
     vec3 w = waterAt(gl_FragCoord.xy);
-    vec3 c = mix(w, uStone * amb * uAmb, fog * smoothstep(0.3, 1.5, dist)) + col * quietAt(gl_FragCoord.xy);
+    float q = quietAt(gl_FragCoord.xy);
+    vec3 c = mix(w, uStone * amb * uAmb, fog * smoothstep(0.3, 1.5, dist)) + col * q;
+    if (uCityK > 0.0 || uRingK > 0.0) {
+        // the drop: the sonar's wave over the seabed and up the ruins, a bright front, its rows of dots behind it; under
+        // the ancient city the pings go quieter and the ruins, solid, keep the sea's own echo
+        float in_ = (1.0 - smoothstep(uFront - 3.0, uFront, dist)) * uCityK;
+        c *= 1.0 - 0.4 * in_;
+        float r = dist - uRing, solid = layer == 0 ? 0.0 : 1.0;
+        vec3 add = uEcho * uRingK * exp(-dist / 55.0) * smoothstep(2.0, 14.0, dist) *
+                   (exp(-r * r / 0.5) * (0.35 + 1.3 * pat + 0.8 * line) + (r < 0.0 ? exp(r / 9.0) : 0.0) * (mix(0.45, 0.9, solid) * pat + 0.9 * solid * line + 0.3 * soft));
+        add += uEcho * (layer == 0 ? 0.03 * pat : 0.40 * line + 0.13 * pat + 0.12 * soft) * in_ * exp(-dist / 40.0);
+        c += add * quietDrop(gl_FragCoord.xy);
+    }
     c = mix(c, c * vec3(0.7, 0.8, 1.15), uSlow * 0.5);
     frag = vec4(c * uFade, 0.0);
 }
@@ -389,8 +405,8 @@ in vec2 vLocal, vBoard;
 flat in vec4 vA, vB, vC;
 out vec4 frag;
 uniform float uGlow, uTime;
-uniform float uScanY, uScanK; // the drop's scan beam: its height on the board, its strength
-uniform vec3 uScanCol;
+uniform vec4 uLamp[2];     // the drop's lights on the blocks, one on each side of the well: x, y (board), amount
+uniform vec3 uLampCol[2];
 void main() {
     vec2 p = vLocal;
     int kind = int(vA.w + 0.5);
@@ -435,19 +451,15 @@ void main() {
         bub += ring * smoothstep(0.0, 0.15, y) * smoothstep(1.0, 0.8, y);
     }
     c += mix(col, vec3(1.0), 0.55) * 0.42 * min(bub, 1.0) * (1.0 - edge);
-    if (uScanK > 0.0 && kind == 0) {
-        // the drop's scan: the beam's band bright, the echo's dense rows of dots printed on the block below it,
-        // fading behind (the rows level, the dots on a board-wide grid: one texture across the stack)
-        float dy = uScanY - vBoard.y;
-        float band = exp(-dy * dy / 0.9);
-        float trail = dy > 0.0 ? exp(-dy / 5.0) : 0.0;
-        vec2 g = vBoard / 0.17;
-        vec2 cp = abs(fract(g) - 0.5);
-        float rowJ = hash12(vec2(floor(g.y), 3.0));
-        float dotv = (1.0 - smoothstep(0.2, 0.34, length(cp))) * step(0.2, hash12(floor(g) + rowJ));
-        float k = uScanK * max(band, trail);
-        c = mix(c, c * 0.25, 0.8 * k);                                   // the block darkened under its dots
-        c += uScanCol * (dotv * 2.4 * k + band * 0.9 * uScanK);
+    if (kind == 0 && uLamp[0].z + uLamp[1].z > 0.0) {
+        vec2 nb = sign(p) * max(abs(p) - 0.30, 0.0);
+        nb = length(nb) > 1e-4 ? normalize(nb) : vec2(0.0);
+        for (int i = 0; i < 2; i++) {
+            vec2 to = uLamp[i].xy - vBoard;
+            float fall = 1.0 / (1.0 + dot(to, to) / 160.0);
+            float side = max(dot(nb, normalize(to)), 0.0) * exp(-inside / 0.06);
+            c += mix(uLampCol[i], col, 0.45) * uLamp[i].z * fall * (1.5 * side + 0.13);
+        }
     }
     float fl = vC.x;
     c *= 1.0 + 0.5 * fl;
