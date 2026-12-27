@@ -7,10 +7,13 @@
 // into one wash, they granulate in the paper's valleys, land wet (softer, darker, no rim) and dry with a dark rim,
 // and two colors overlapping glaze darker. The ghost is the pencil underdrawing of where the wash will go.
 //
-// The song paints: calm is a quick sketch (a pale sky band and a far range on a mostly white sheet), mid fills the
-// painting in (the middle range, the foreground and the trees come in as washes spreading, the sky reaches higher)
-// and the beats drop pigment into the wet sky where it blooms; peak glazes everything deeper and more saturated,
-// the sky up to the top of the sheet, bigger drops, and the kicks flick spatter. A cleared row's pigment dissolves
+// The song paints: a calm start is a quick sketch (a pale sky band and a far range on a mostly white sheet) painted in
+// little by little, whole and at its full size by the verse at the latest, and so for the rest of the song. What changes
+// then is its colour and its life: calm thins the washes; from mid the beats drop pigment into the wet sky where it
+// blooms; peak glazes everything deeper and more saturated, with bigger drops, the kicks flicking spatter and the scene
+// swaying a little in depth. A drop is the way in (wayin.hpp): the planes of the painting stand apart, the eye goes
+// down between its hills and on over its fields or its water, pushed by the beats, other hills of the same kind coming
+// one after the other, until the painting is met again as the drop ends. A cleared row's pigment dissolves
 // back into the paper in a moment (nothing painted over the row, nothing left behind), a quad floods the sheet with
 // water (a great backrun blooming out from the well) and a fresh glaze, slow motion is a night glaze of indigo
 // with the moon lifted out of it, game over tilts the wet sheet (the stack runs down in drips and the painting is
@@ -20,8 +23,8 @@
 // Around a song: in the setup one loaded brush lays the washes down the white sheet from the top, a wet bead at its
 // front; in the teardown the sheet tilts like at a game over, the washes running down and lifted back to paper.
 //
-// Cost: the landscape is drawn at a reduced resolution (at most 540 lines), the wet layer is a small pigment and
-// water simulation at most 360 lines high, a few steps a frame; the paper is rendered once per size.
+// Cost: the landscape and the wet layer are drawn at a reduced resolution (at most 540 lines); the paper is rendered
+// once per size.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI).
 #include "universes/watercolor/watercolor.hpp"
@@ -295,6 +298,18 @@ void WatercolorUniverse::createTargets() {
     const int ww = std::max(160, (int)std::lround((float)wh * width_ / height_));
     wetT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    // the landscape's second picture, drawn with it
+    if (!hideTex_) glGenTextures(1, &hideTex_);
+    glBindTexture(GL_TEXTURE_2D, hideTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindFramebuffer(GL_FRAMEBUFFER, landT_.fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, hideTex_, 0);
+    const GLenum two[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    glDrawBuffers(2, two);
     // the paper, once
     paperT_.bind();
     glDisable(GL_BLEND);
@@ -315,6 +330,7 @@ WatercolorUniverse::~WatercolorUniverse() {
     for (GLuint v : {cellVao_, lineVao_, bloomVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, cellVbo_, lineVbo_, bloomVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
     if (noiseTex_) glDeleteTextures(1, &noiseTex_);
+    if (hideTex_) glDeleteTextures(1, &hideTex_);
 }
 
 // =====================================================================================================
@@ -360,6 +376,7 @@ void WatercolorUniverse::setLevel(int level, float energy, float seconds, float 
         hasLevel_ = true;
         level_ = level;
         lv_ = lvFrom_ = lvTo_ = (float)level;
+        if (level > 0) laid_ = 1.f;
         lvT_ = 1.f;
         return;
     }
@@ -369,9 +386,9 @@ void WatercolorUniverse::setLevel(int level, float energy, float seconds, float 
     lvTo_ = (float)level;
     lvT_ = 0.f;
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 2.5f, 6.f);
-    if (rising && impact > 0.3f) {
-        // into a drop: a splash of water and pigment on both sides
-        for (int i = 0; i < 3; i++) drop(skySpot(true), rng_.range(1.2f, 2.0f) * (0.7f + 0.5f * impact), 16.f, dropColor(1.f), 0.7f);
+    if (rising && impact > 0.3f && way_.away()) {
+        // into a chorus: water and pigment on both sides
+        for (int i = 0; i < 3; i++) drop(skySpot(true), rng_.range(1.2f, 2.0f) * (0.7f + 0.5f * impact), 16.f, dropColor(1.f), 0.45f);
     }
 }
 
@@ -415,8 +432,7 @@ vec3 WatercolorUniverse::dropColor(float wp) {
 
 // Somewhere in the painted sky, away from the well and the HUD columns: beside the columns, or above them.
 vec2 WatercolorUniverse::skySpot(bool big) {
-    const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    const float top = std::min(viewC_.y + viewH_.y - 1.f, pal_.horizon + pal_.reach * (0.42f + 0.33f * wm + 0.25f * wp) - 1.f);
+    const float top = std::min(viewC_.y + viewH_.y - 1.f, pal_.horizon + pal_.reach * (0.42f + 0.58f * smoothstepf(0.f, 1.f, laid_)) - 2.2f);
     const float edge = viewH_.x - (big ? 2.2f : 1.6f);
     for (int tries = 0; tries < 8; tries++) {
         const float side = rng_.chance(0.5f) ? -1.f : 1.f;
@@ -506,6 +522,10 @@ void WatercolorUniverse::simulate(const Game& game, const MusicState& music, flo
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
+    // the painting comes in: in a dozen seconds of a calm start, in two with a verse; whole, it stays
+    laid_ = std::min(1.f, laid_ + dt * (0.08f + 0.5f * wm));
+    sway_ += dt * (music.hasSong ? 0.25f + 0.2f * wm + 0.35f * wp * (0.6f + 0.8f * music.beatPulse) : 0.2f);
+    way_.update(music, dt, bridge_.amount < 0.5f && overT_ < 0.f && !bare_);
 
     // The beats drop pigment into the wet sky: a pale drop on each bar when calm, every beat from mid, bigger and
     // more saturated at the peak.
@@ -550,7 +570,12 @@ void WatercolorUniverse::simulate(const Game& game, const MusicState& music, flo
     lifted_.erase(std::remove_if(lifted_.begin(), lifted_.end(), [](const Lifted& l) { return l.t > l.delay + 0.45f; }), lifted_.end());
     for (auto& r : running_) r.t += dt;
     running_.erase(std::remove_if(running_.begin(), running_.end(), [](const Running& r) { return r.t > r.delay + 3.2f; }), running_.end());
-    for (auto& b : blooms_) b.t += wdt;
+    for (auto& b : blooms_) {
+        b.t += wdt;
+        if (way_.away()) continue;
+        const vec2 d = way_.drift(b.p, pal_.horizon);
+        b.p.x += d.x * dt; b.p.y += d.y * dt;
+    }
     blooms_.erase(std::remove_if(blooms_.begin(), blooms_.end(), [](const Bloom& b) { return b.t > b.life; }), blooms_.end());
     for (auto& d : dots_) d.t += wdt;
     dots_.erase(std::remove_if(dots_.begin(), dots_.end(), [](const Dot& d) { return d.t > d.life; }), dots_.end());
@@ -794,6 +819,7 @@ void WatercolorUniverse::drawPanels(const std::vector<HudRect>& panels) {
 
 void WatercolorUniverse::drawLand() {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
+    const float full = smoothstepf(0.f, 1.f, laid_);
     const Palette& P = pal_;
     const vec3 paper = P.paper;
     auto K = [&](const vec3& c) { return absorb(c, paper); };
@@ -804,9 +830,9 @@ void WatercolorUniverse::drawLand() {
     set4f(progLand_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
     set1f(progLand_, "uSeed", seedF_);
     set1f(progLand_, "uHorizon", P.horizon);
-    set1f(progLand_, "uReach", P.reach * (0.42f + 0.33f * wm + 0.25f * wp));
-    set1f(progLand_, "uSpread", 0.3f + 0.4f * wm + 0.3f * wp);
-    set1f(progLand_, "uSkyDens", 0.32f + 0.1f * wm + 0.08f * wp);
+    set1f(progLand_, "uReach", P.reach * (0.42f + 0.58f * full));
+    set1f(progLand_, "uSpread", 0.3f + 0.7f * full);
+    set1f(progLand_, "uSkyDens", 0.31f + 0.09f * wm + 0.1f * wp);
     set1f(progLand_, "uGlaze", wp);
     set1f(progLand_, "uWet", P.wet);
     set1f(progLand_, "uGran", P.gran);
@@ -818,13 +844,19 @@ void WatercolorUniverse::drawLand() {
     set3f(progLand_, "uNearK", K(P.near));
     set3f(progLand_, "uTreeK", K(P.tree));
     set3f(progLand_, "uAccentK", K(P.accent));
-    set4f(progLand_, "uSun", P.sunX, P.sunY, P.sunR * (1.f + 0.15f * wp), P.sunLift);
+    set4f(progLand_, "uSun", P.sunX, P.sunY, P.sunR * 1.15f, P.sunLift);
     set1f(progLand_, "uSunPaint", P.sunPaint * (0.5f + 0.25f * wm + 0.5f * wp));
-    set4f(progLand_, "uFar", P.farH, P.farRough, 0.42f + 0.1f * wm + 0.15f * wp, 1.3f);
-    set4f(progLand_, "uMid", P.midH, P.midRough, 0.55f + 0.15f * wp, 0.15f + 1.1f * wm);
-    set4f(progLand_, "uNear", P.nearType, 0.45f + 0.15f * wp, 0.25f + 1.1f * wm, 0.f);
-    set4f(progLand_, "uTrees", P.treeType, 0.7f + 0.2f * wp, smoothstepf(0.3f, 1.f, wm) * 1.3f, 0.f);
+    set4f(progLand_, "uFar", P.farH, P.farRough, 0.36f + 0.14f * wm + 0.17f * wp, 1.3f);
+    set4f(progLand_, "uMid", P.midH, P.midRough, 0.42f + 0.12f * wm + 0.16f * wp, 0.15f + 1.1f * full);
+    set4f(progLand_, "uNear", P.nearType, 0.34f + 0.1f * wm + 0.16f * wp, 0.25f + 1.1f * full, 0.f);
+    set4f(progLand_, "uTrees", P.treeType, 0.52f + 0.16f * wm + 0.22f * wp, smoothstepf(0.3f, 1.f, full) * 1.3f, 0.f);
     glUniform4fv(ugl::U(progLand_, "uBloom"), 3, &backruns_[0].x);
+    set1f(progLand_, "uWay", way_.amount());
+    set1f(progLand_, "uRound", way_.round());
+    const vec4 eye = way_.eye();
+    set4f(progLand_, "uCam", eye.x, eye.y + (2.f + 2.f * wm + 3.f * wp) * std::sin(sway_), eye.z, eye.w);
+    set4f(progLand_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]);
+    set4f(progLand_, "uColR", layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3]);
     set1f(progLand_, "uLpx", 2.f * viewH_.y / landT_.h);
     set1f(progLand_, "uNight", slow_);
     set3f(progLand_, "uNightK", absorb(ugl::toLinear(hex(0x3a4466)), vec3(1.f)) * 0.8f);
@@ -894,6 +926,9 @@ void WatercolorUniverse::render(const Frame& f, GLuint fbo) {
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, wetT_.tex);
         bindNoise(progComp_, 3);
+        glActiveTexture(GL_TEXTURE4);
+        glBindTexture(GL_TEXTURE_2D, hideTex_);
+        set1i(progComp_, "uHide", 4);
         set1i(progComp_, "uPaper", 0);
         set1i(progComp_, "uLand", 1);
         set1i(progComp_, "uWet", 2);

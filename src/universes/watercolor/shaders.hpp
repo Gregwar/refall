@@ -4,7 +4,7 @@
 // Everything is pigment on paper: colors are absorbances (K, per channel) and the paper shows through as
 // paper * exp(-K) (Beer-Lambert), so washes glaze over each other like transparent watercolor. The background is
 // built in three layers: the paper (cold-press relief, rendered once per size), the painted landscape (LAND_FS,
-// reduced resolution, its absorbance and how much it granulates) and the wet layer (BLOOM_FS, the blooms of the pigment
+// reduced resolution, its absorbance and how much it granulates, seen from inside it in a drop) and the wet layer (BLOOM_FS, the blooms of the pigment
 // the beats drop, at a reduced resolution). COMPOSITE_FS lays them on the paper at full
 // resolution (granulation in the paper's valleys, the relief, the slow motion's night glaze, the game over's run,
 // the bridge). Pieces, pencil lines and the HUD are then glazed over it with dual-source blending (dst * mul + add):
@@ -53,10 +53,19 @@ void main() {
 )";
 
 // ---------------------------------------------------------------- the painted landscape (reduced resolution)
-// Output: rgb the absorbance, a how much it granulates (0 smooth .. 1 dry brush skipping the paper's hills).
+// Output: rgb the absorbance, a how much it granulates (0 smooth .. 1 dry brush skipping the paper's hills); and where
+// something stands before the sky's blooms (the wet layer, laid over it by the composite).
+//
+// Each wash has its place in depth (Z_*, the ground running from under the eye to the shore), so that in a drop the eye
+// can go into the painting (uCam): a plane at depth Z seen from c further on is its own paint magnified by Z / (Z - c)
+// round the end of the valley. With uCam at zero every wash lies where it was painted. The land comes round again every
+// LOOP, its ranges drawn anew at each round while the eye is in it (uRound), and the painting is met again at the end of
+// the way. Between its planes, hidden behind them until the eye moves, two more ranges and three stands of trees, cut
+// from its own.
 inline const char* LAND_FS = R"(#version 330 core
 in vec2 vUv;
-out vec4 frag;
+layout(location = 0) out vec4 frag;
+layout(location = 1) out vec4 fragHide;
 uniform vec4 uView;          // center xy, half extents (board)
 uniform float uSeed;
 uniform float uHorizon, uReach, uSpread, uSkyDens, uGlaze, uWet, uGran;
@@ -74,47 +83,36 @@ uniform vec3 uNightK;
 uniform vec3 uMoon;          // x, y, radius (board)
 uniform float uFlood;        // A quad: a fresh glaze of the accent
 uniform vec3 uFloodK;
+uniform float uWay;          // the way in: 0 the painting as it hangs .. 1 the eye in it
+uniform vec4 uCam;           // how far on (in this round), aside, down, banked
+uniform float uRound;        // how many times the land has come round
+uniform vec4 uColL, uColR;   // the lettering's columns
+
+const float Z_TREE = 6.0, Z_MID = 10.0, Z_FAR = 20.0, LOOP = 20.0, EYE = 5.1; // depths; the eye's height
 
 vec3 K; float G, W;
+float paint, edgeRim, shore, dBot;
 void lay(vec3 k, float d, float gran) {
     float w = d * dot(k, vec3(0.333));
     K += k * d; G += gran * w; W += w;
 }
+// what stands behind a plane come near does not glaze through it any more
+void hide(float a) { if (a <= 0.0) return; K *= 1.0 - a; G *= 1.0 - a; W = W * (1.0 - a) + 1e-4; }
 // a wash coming in with the level: a blotchy front rather than a fade
 float presence(vec2 p, float pres, float s) {
     float n = fbm(p * 0.22 + s) * 0.8 + 0.1;
     return smoothstep(n - 0.12, n + 0.12, pres);
 }
-void main() {
-    vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
-    float sd = uSeed;
-    K = vec3(0.0); G = 0.0; W = 1e-4;
 
-    // ---- the painting's footprint on the sheet: an organic vignette with ragged edges, white paper around it
-    float big = (fbm(p * 0.06 + sd) - 0.5) * 2.0;
-    float topY = uHorizon + uReach + 2.4 * big + 0.7 * (fbm(vec2(p.x * 0.3, sd + 4.0)) - 0.5) * 2.0;
-    float tUp = clamp((p.y - uHorizon) / max(uReach, 1.0), 0.0, 1.5);
-    float botY = uView.y - uView.w + 0.4 + 1.2 * (fbm(vec2(p.x * 0.16, sd + 9.0)) - 0.5) * 2.0;
-    float sideX = uView.z * (0.8 + 0.17 * uSpread) + 2.2 * (fbm(vec2(p.y * 0.08, sd + 7.0 + sign(p.x) * 3.0)) - 0.5) * 2.0
-                - 3.5 * tUp * tUp - 2.5 * smoothstep(botY + 3.5, botY, p.y);
-    float dTop = topY - p.y, dSide = sideX - abs(p.x), dBot = p.y - botY;
-    // one ragged edge around the painting: wet and feathery, a little pigment pooled where it dried
-    float disp = 0.55 * (fbm(p * 0.45 + sd + 2.0) - 0.5) * 2.0 + 0.2 * (fbm(p * 1.6 + 5.0) - 0.5) * 2.0 + 0.06 * (nz(p * 6.0) - 0.5);
-    float E = min(min(dTop, dSide), dBot * 1.2) + disp;
-    float paint = smoothstep(0.0, 0.1 + 0.35 * uWet, E);
-    float edgeRim = exp(-max(E, 0.0) / (0.18 + 0.2 * uWet)) * paint * (1.0 - 0.5 * uWet);
-    float lpx = uLpx;
-    float shore = uHorizon - 0.75 + 0.1 * (fbm(vec2(p.x * 0.5, 40.0)) - 0.5);
-
-    // ---- the sky: a graded, variegated wet-in-wet wash down to the shore
+// ---- the sky: a graded, variegated wet-in-wet wash down to the shore
+void sky(vec2 p, float mask) {
     float t = clamp((p.y - uHorizon) / max(uReach, 1.0), 0.0, 1.0);
-    float v1 = fbm(p * 0.11 + sd);
+    float v1 = fbm(p * 0.11 + uSeed);
     vec3 skyK = mix(uSkyLowK, uSkyTopK, smoothstep(0.0, 1.0, t * 1.15 + (v1 - 0.5) * 1.1));
-    float skyM = paint * smoothstep(shore - 0.1, shore + 0.15, p.y);
-    float skyD = uSkyDens * (0.5 + 1.0 * fbm(p * 0.17 + sd * 1.7)) * (1.0 - 0.3 * t);
+    float skyD = uSkyDens * (0.5 + 1.0 * fbm(p * 0.17 + uSeed * 1.7)) * (1.0 - 0.3 * t);
     skyD += uSkyDens * 0.9 * edgeRim;
     // the sun: lifted out of the wash (a soft clean disc, a halo), or painted
-    float sunN = (fbm(p * 1.3 + sd) - 0.5) * 0.12;
+    float sunN = (fbm(p * 1.3 + uSeed) - 0.5) * 0.12;
     float ds = length(p - uSun.xy) / max(uSun.z, 0.01) - 1.0 + sunN;
     float lift = mix(1.0, smoothstep(-0.05, 1.4, ds), uSun.w) * mix(1.0, smoothstep(0.0, 0.35, ds) * 0.5 + 0.5, uSun.w);
     skyD *= lift;
@@ -129,105 +127,277 @@ void main() {
         skyD += uSkyDens * 0.55 * exp(-abs(e - 0.03) / 0.07) * uBloom[i].w * (0.4 + 0.8 * fbm(p * 2.0 + 3.0));
     }
     skyD *= sdBloom;
-    lay(skyK, skyD * skyM, uGran * 0.6);
+    lay(skyK, skyD * mask, uGran * 0.6);
     // a painted sun: a wet disc, darker rim
     float disc = smoothstep(0.08, -0.06, ds) * paint * uSunPaint * smoothstep(shore, shore + 0.3, p.y);
     lay(uSunK, disc * (0.5 + 0.35 * fbm(p * 0.8 + 2.0) + 0.6 * exp(-abs(ds) / 0.06)), 0.1);
+}
 
-    // ---- the far range: a wet edge into the sky, graded down into mist
-    float edgeLift = smoothstep(4.0, 17.0, abs(p.x));
-    float r1 = fbm(vec2(p.x * 0.07, sd + 20.0));
-    float r2 = 1.0 - abs(fbm(vec2(p.x * 0.17, sd + 21.0)) - 0.5) * 2.0;
-    float farTop = uHorizon + uFar.x * (0.3 + 0.7 * edgeLift) * (0.25 + mix(r1, r2 * r2, uFar.y) * 1.2);
-    float f = farTop - p.y + 0.18 * (fbm(p * 1.4) - 0.5);
-    float farA = smoothstep(-0.1, 0.12 + 0.35 * uWet, f) * paint * presence(p, uFar.w, 3.0);
-    float farD = uFar.z * (0.45 + 0.75 * exp(-max(f, 0.0) / 1.6)) * (0.75 + 0.5 * fbm(p * 0.35 + 5.0));
-    farD *= (1.0 - 0.75 * smoothstep(-0.2, -1.2, p.y - uHorizon)) * smoothstep(shore - 0.05, shore + 0.2, p.y);
-    lay(uFarK, farD * farA, uGran);
-
-    // ---- the middle range: a crisp edge with a dried rim, lighter toward its foot
-    float m1 = fbm(vec2(p.x * 0.1, sd + 30.0));
-    float m2 = 1.0 - abs(fbm(vec2(p.x * 0.24, sd + 31.0)) - 0.5) * 2.0;
-    float baseY = uHorizon - 0.7;
-    float midTop = baseY + uMid.x * (0.35 + 0.65 * edgeLift) * (0.2 + mix(m1, m2, uMid.y) * 1.1);
-    float f2 = midTop - p.y + 0.07 * (fbm(p * 2.6) - 0.5) + 0.025 * (nz(p * 6.0) - 0.5);
-    float midA = smoothstep(-0.6 * lpx, 0.6 * lpx + 0.01, f2) * paint * presence(p, uMid.w, 11.0);
-    float midD = uMid.z * (0.5 + 0.55 * fbm(p * 0.45 + 9.0)) * (1.0 - 0.55 * smoothstep(0.2, 2.5, f2));
+// ---- the ranges. near: 0 as painted .. 1 close by, its slopes drawn up on both sides of the way and the brush seen in
+// them; other: 0 its own ridge, else another one of its kind; open: how far its middle has opened; cut, mask: how much it
+// hides, where it stands. Each returns its cover.
+float slopes(float x, float near) { return near <= 0.0 ? smoothstep(4.0, 17.0, abs(x)) : smoothstep(mix(4.0, 1.0, near), mix(17.0, 7.5, near), abs(x)); }
+// the brush seen close: strokes down the slope, pools where the wash stood, a backrun or two
+float brushed(vec2 q, float side) {
+    float st = nz(vec2(q.x * 1.5 + side * q.y * 1.1, q.y * 4.5 - side * q.x * 1.2)) * 0.65 + nz(vec2(q.x * 3.7 + side * q.y * 2.6, q.y * 11.0 - side * q.x * 2.9)) * 0.35;
+    float pool = fbm(q * 0.62 + 40.0);
+    return 1.2 * (st - 0.5) + 1.5 * (pool - 0.5) + 0.34 * exp(-abs(pool - 0.44) / 0.012);
+}
+// the far range: a wet edge into the sky, graded down into mist
+float farRidge(float x) {
+    float r1 = fbm(vec2(x * 0.07, uSeed + 20.0));
+    float r2 = 1.0 - abs(fbm(vec2(x * 0.17, uSeed + 21.0)) - 0.5) * 2.0;
+    return 0.25 + mix(r1, r2 * r2, uFar.y) * 1.2;
+}
+float farPlane(vec2 q, float other, float open, float near, float pres, float cut) {
+    float ridge = farRidge(q.x);
+    if (other > 0.0 && uWay > 0.0) ridge = mix(ridge, farRidge(q.x + 41.0 * other), uWay);
+    float farTop = uHorizon + uFar.x * (0.3 + 0.7 * slopes(q.x, near)) * ridge;
+    farTop = mix(farTop, uHorizon - 2.5, open) + 0.5 * near * (fbm(q * 0.9 + 7.0) - 0.5);
+    float f = farTop - q.y + 0.18 * (fbm(q * 1.4) - 0.5);
+    float farA = smoothstep(-0.1, 0.12 + 0.35 * uWet, f) * paint * presence(q, uFar.w, 3.0);
+    float farD = uFar.z * (0.45 + 0.75 * exp(-max(f, 0.0) / 1.6)) * (0.75 + 0.5 * fbm(q * 0.35 + 5.0));
+    farD *= 1.0 - 0.75 * smoothstep(-0.2, -1.2, q.y - uHorizon);
+    if (near > 0.0) farD *= max(1.0 + 0.7 * near * brushed(q, sign(q.x)), 0.2);
+    hide(farA * cut * pres);
+    lay(uFarK, farD * farA * pres, uGran);
+    return farA * pres;
+}
+// the middle range: a crisp edge with a dried rim, lighter toward its foot
+float midRidge(float x) {
+    float m1 = fbm(vec2(x * 0.1, uSeed + 30.0));
+    float m2 = 1.0 - abs(fbm(vec2(x * 0.24, uSeed + 31.0)) - 0.5) * 2.0;
+    return 0.2 + mix(m1, m2, uMid.y) * 1.1;
+}
+float midTop(float x, float other, float near) {
+    float ridge = midRidge(x);
+    if (other > 0.0 && uWay > 0.0) ridge = mix(ridge, midRidge(x + 37.0 * other), uWay);
+    return uHorizon - 0.7 + uMid.x * (0.35 + 0.65 * slopes(x, near)) * ridge * (1.0 + 0.45 * near);
+}
+float midPlane(vec2 q, float other, float open, float near, float k, float pres, float cut, float mask) {
+    float top = mix(midTop(q.x, other, near), uHorizon - 3.5, open) + 0.55 * near * (fbm(q * 1.1 + 3.0) - 0.5);
+    float f2 = top - q.y + 0.07 * (fbm(q * 2.6) - 0.5) + 0.025 * (nz(q * 6.0) - 0.5);
+    float lpx = uLpx / k;
+    float midA = smoothstep(-0.6 * lpx, 0.6 * lpx + 0.01, f2) * paint * presence(q, uMid.w, 11.0) * mask;
+    float midD = uMid.z * (0.5 + 0.55 * fbm(q * 0.45 + 9.0)) * (1.0 - 0.55 * smoothstep(0.2, 2.5, f2));
+    if (near > 0.0) midD *= max(1.0 + 0.85 * near * brushed(q, sign(q.x)), 0.2);
     midD += uMid.z * 0.5 * exp(-max(f2, 0.0) / max(0.09, lpx * 1.2));
-    lay(uMidK, midD * midA, uGran * 0.5);
+    hide(midA * cut * pres);
+    lay(uMidK, midD * midA * pres, uGran * (0.5 + 0.5 * near));
+    return midA * pres;
+}
 
-    // ---- the foreground
-    float nearP = presence(p, uNear.z, 17.0) * paint;
+// ---- nine trees standing on the shore, outside the well, each at its own depth; cam: how far they are from where they
+// were painted; stand 0: the painting's own, else one of those met on the way. The wash (x), the blossom in it (y).
+vec2 trees(vec2 p, float cam, float pres0, float stand, out float cover) {
+    cover = 0.0;
+    if (uTrees.x < 0.5) return vec2(0.0);
+    float best = 0.0, blossom = 0.0;
+    for (int i = 0; i < 9; i++) {
+        float fi = float(i);
+        if (stand > 0.0 && hash11(fi * 2.9 + stand * 5.3) < 0.35) continue;
+        float side = mod(fi, 2.0) < 0.5 ? -1.0 : 1.0;
+        float x0 = side * (11.5 + fi * 1.15 + hash11(fi + uSeed) * 1.4) * (stand > 0.0 ? 0.55 + 0.35 * hash11(fi + stand * 3.0) : 1.0);
+        float hgt = (1.2 + 1.6 * hash11(fi * 3.1 + uSeed + stand)) * (0.8 + 0.4 * smoothstep(11.0, 20.0, abs(x0)));
+        float Z = Z_TREE + 2.4 * (hash11(fi * 5.3 + 1.0 + stand) - 0.4), d = Z + cam;
+        if (d <= 0.25) continue;
+        vec2 vp = vec2(0.0, uHorizon);
+        vec2 pt = vp + ((p - vp) * d + vec2(uCam.y, -uCam.z)) / Z;
+        float seen = pres0 * smoothstep(25.0, 20.0, d) * smoothstep(0.25, 1.4, d), k = Z / d;
+        float sh = uHorizon - 0.75 + 0.1 * (fbm(vec2(pt.x * 0.5, 40.0)) - 0.5);
+        vec2 q = pt - vec2(x0, sh - 0.1);
+        if (abs(q.x) > hgt || q.y < -0.2 || q.y > hgt * 1.4) continue;
+        if (uTrees.x < 1.5) {
+            // a conifer: a jagged narrow triangle
+            float w = (hgt - q.y) / hgt * 0.42 * hgt * 0.45;
+            float e = w - abs(q.x) + 0.12 * (nz(vec2(q.y * 6.0, fi)) - 0.5) * (q.y / hgt);
+            float in1 = smoothstep(-0.02 / k, 0.03 / k, e) * step(0.0, q.y) * step(q.y, hgt);
+            best = max(best, seen * in1 * (1.0 + 0.6 * exp(-max(e, 0.0) / 0.06)));
+            cover = max(cover, in1 * seen);
+        } else {
+            // a round tree: a blotted crown on a thin trunk
+            vec2 c = q - vec2(0.0, hgt * 0.62);
+            float rr = hgt * 0.42;
+            float e = rr * (1.0 + 0.28 * (fbm(pt * 1.3 + fi) - 0.5) * 2.0) - length(c * vec2(1.0, 1.25));
+            float crown = smoothstep(-0.02 / k, 0.04 / k, e);
+            float trunk = smoothstep(0.06, 0.02, abs(q.x + 0.04 * sin(q.y * 3.0))) * step(0.0, q.y) * step(q.y, hgt * 0.5);
+            best = max(best, seen * max(crown * (0.85 + 0.5 * exp(-max(e, 0.0) / 0.08)), trunk * 1.2));
+            blossom = max(blossom, seen * crown * smoothstep(0.55, 0.75, nz(pt * 3.5 + fi)));
+            cover = max(cover, max(crown, trunk) * seen);
+        }
+    }
+    return vec2(best, blossom);
+}
+void layTrees(vec2 r, vec2 p) {
+    if (uTrees.x < 0.5) return;
+    float pres = presence(p, uTrees.z, 23.0) * paint;
+    lay(uTrees.x > 2.5 ? uAccentK : uTreeK, r.x * uTrees.y * pres, 0.3);
+    if (uTrees.x > 2.5) lay(uAccentK, r.y * uTrees.y * 0.8 * pres, 0.2);
+}
+
+// ---- the foreground: p where it is on the sheet, t the paint that is there, o how much of it is seen, ref the hills
+// seen in the water on the way
+void ground(vec2 p, vec2 t, float o, float ref) {
+    float nearP = presence(t, uNear.z, 17.0) * paint * o;
     if (uNear.x > 0.5 && uNear.x < 1.5) {
         // water: the sky and the hills reflected, broken by lifted horizontal streaks
-        float yw = shore;
-        if (p.y < yw) {
-            float depth = yw - p.y;
-            float rip = (nz(vec2(p.x * 0.6, p.y * 9.0)) - 0.5) * 0.6;
-            vec2 m = vec2(p.x + rip, 2.0 * yw - p.y);
-            float mf2 = baseY + uMid.x * (0.35 + 0.65 * smoothstep(4.0, 17.0, abs(m.x))) * (0.2 + mix(fbm(vec2(m.x * 0.1, sd + 30.0)), 1.0 - abs(fbm(vec2(m.x * 0.24, sd + 31.0)) - 0.5) * 2.0, uMid.y) * 1.1) - m.y;
-            float refl = smoothstep(-0.05, 0.1, mf2) * uMid.w;
-            float streak = smoothstep(0.6, 0.72, nz(vec2(p.x * 0.18 + sd, p.y * 6.0)));
+        if (p.y < shore) {
+            float depth = shore - p.y;
+            float rip = (nz(vec2(t.x * 0.6, t.y * 9.0)) - 0.5) * 0.6;
+            vec2 m = vec2(p.x + rip, 2.0 * shore - p.y);
+            float refl = mix(smoothstep(-0.05, 0.1, midTop(m.x + uCam.y / Z_MID, 0.0, 0.0) - m.y), ref, uWay) * uMid.w;
+            float streak = smoothstep(0.6, 0.72, nz(vec2(t.x * 0.18 + uSeed, t.y * 6.0)));
             // the sun's glitter: a broken column of lifted light under it
             float col = (1.0 - smoothstep(0.4, 1.1, abs(p.x - uSun.x + rip * 2.0) / max(uSun.z, 0.01))) * step(0.3, uSun.z)
-                      * smoothstep(0.35, 0.6, nz(vec2(p.x * 0.3, p.y * 5.0 + sd)));
+                      * smoothstep(0.35, 0.6, nz(vec2(t.x * 0.3, t.y * 5.0 + uSeed)));
             float wd = uNear.y * (0.4 + 0.5 * smoothstep(0.0, 4.5, depth)) * (1.0 - 0.75 * streak) * (1.0 - 0.8 * col * (uSun.w + uSunPaint));
             vec3 wk = mix(mix(uSkyLowK, uSkyTopK, 0.3), uNearK, smoothstep(0.0, 5.0, depth) * 0.8 + 0.1);
             lay(wk, wd * nearP, uGran * 0.3);
             lay(uMidK, refl * uMid.z * 0.55 * (1.0 - 0.85 * streak) * (1.0 - smoothstep(1.0, 5.0, depth)) * nearP, 0.2);
         }
     } else {
-        float gy = shore;
-        float g = gy - p.y + 0.1 * (fbm(p * 1.8 + 3.0) - 0.5);
+        float g = shore - p.y + 0.1 * (fbm(t * 1.8 + 3.0) - 0.5);
         float ga = smoothstep(-0.02, 0.05, g) * nearP;
-        float gd = uNear.y * (0.55 + 0.6 * fbm(p * vec2(0.12, 0.9) + 13.0));
+        float gd = uNear.y * (0.55 + 0.6 * fbm(t * vec2(0.12, 0.9) + 13.0));
         if (uNear.x > 1.5) {
             // rows converging to the horizon (lavender): stripes of color between pale green lanes
-            float a = atan(p.x, max(g + 0.6, 0.05) * 3.0);
-            float s = 0.5 + 0.5 * sin(a * 26.0 + (fbm(p * 0.8) - 0.5) * 2.0);
+            float gt = shore - t.y + 0.1 * (fbm(t * 1.8 + 3.0) - 0.5);
+)"
+R"(            float a = atan(t.x, max(gt + 0.6, 0.05) * 3.0);
+            float s = 0.5 + 0.5 * sin(a * 26.0 + (fbm(t * 0.8) - 0.5) * 2.0);
             float row = smoothstep(0.35, 0.75, s) * smoothstep(0.0, 0.6, g);
+            if (uWay > 0.0) {
+                // the bushes of the rows, coming one by one
+                float dg = EYE / max(uHorizon - p.y, 0.3), id = floor(a * 26.0 / 6.2832 + 0.25);
+                float b = 0.5 + 0.5 * cos(((dg + uCam.x) * 1.6 + hash11(id * 1.7) * 3.0) * 6.2832);
+                row *= 1.0 + uWay * smoothstep(4.0, 1.6, dg) * (0.65 * b - 0.35);
+            }
             lay(uMidK * 0.6 + uNearK * 0.2, gd * 0.6 * ga, 0.4);
             lay(uNearK, gd * 1.3 * row * ga, 0.55);
         } else {
             lay(uNearK, gd * ga, 0.35);
         }
         // dry brush toward the bottom of the painting
-        float dry = smoothstep(2.0, 0.0, dBot);
-        G += dry * 1.2 * W;
+        G += smoothstep(2.0, 0.0, dBot) * 1.2 * W * o;
     }
+}
 
-    // ---- trees standing on the shore, outside the well
-    if (uTrees.x > 0.5) {
-        float pres = presence(p, uTrees.z, 23.0) * paint;
-        float best = 0.0;
-        float blossom = 0.0;
-        for (int i = 0; i < 9; i++) {
-            float fi = float(i);
-            float side = mod(fi, 2.0) < 0.5 ? -1.0 : 1.0;
-            float x0 = side * (11.5 + fi * 1.15 + hash11(fi + sd) * 1.4);
-            float hgt = (1.2 + 1.6 * hash11(fi * 3.1 + sd)) * (0.8 + 0.4 * smoothstep(11.0, 20.0, abs(x0)));
-            vec2 q = p - vec2(x0, shore - 0.1);
-            if (uTrees.x < 1.5) {
-                // a conifer: a jagged narrow triangle
-                float w = (hgt - q.y) / hgt * 0.42 * hgt * 0.45;
-                float e = w - abs(q.x) + 0.12 * (nz(vec2(q.y * 6.0, fi)) - 0.5) * (q.y / hgt);
-                float in1 = smoothstep(-0.02, 0.03, e) * step(0.0, q.y) * step(q.y, hgt);
-                best = max(best, in1 * (1.0 + 0.6 * exp(-max(e, 0.0) / 0.06)));
-            } else {
-                // a round tree: a blotted crown on a thin trunk
-                vec2 c = q - vec2(0.0, hgt * 0.62);
-                float rr = hgt * 0.42;
-                float e = rr * (1.0 + 0.28 * (fbm(p * 1.3 + fi) - 0.5) * 2.0) - length(c * vec2(1.0, 1.25));
-                float crown = smoothstep(-0.02, 0.04, e);
-                float trunk = smoothstep(0.06, 0.02, abs(q.x + 0.04 * sin(q.y * 3.0))) * step(0.0, q.y) * step(q.y, hgt * 0.5);
-                best = max(best, max(crown * (0.85 + 0.5 * exp(-max(e, 0.0) / 0.08)), trunk * 1.2));
-                blossom = max(blossom, crown * smoothstep(0.55, 0.75, nz(p * 3.5 + fi)));
+// a plane's paint, seen from further on
+vec2 seenFrom(vec2 p, float Z, float d) { return vec2(0.0, uHorizon) + ((p - vec2(0.0, uHorizon)) * d + vec2(uCam.y, -uCam.z)) / Z; }
+// a plane close by slows as it slides out of the picture, its wash drawing back to the sides behind a soft wet edge
+float passing(float d) { return d + uWay * 1.5 * exp(-max(d, 0.0) / 1.7); }
+float left(float d, vec2 p) {
+    float e = mix(-5.0, uView.z + 5.0, clamp(1.0 - d / 3.4, 0.0, 1.0));
+    return mix(1.0, smoothstep(e - 3.2, e + 3.2, abs(p.x) + 3.0 * (fbm(p * 0.3 + 21.0) - 0.5)), uWay);
+}
+
+// The whole scene from the farthest: two rounds of the painting, one after the other; returns what hides the sky
+float scene(vec2 p0) {
+    // banked a little, round the end of the valley
+    vec2 vp = vec2(0.0, uHorizon), p = p0;
+    if (uCam.w != 0.0) { float cb = cos(uCam.w), sb = sin(uCam.w); p = vp + mat2(cb, sb, -sb, cb) * (p0 - vp); }
+    float eye = EYE - uCam.z, below = uHorizon - p.y, c = uCam.x;
+    // (the shore stays close under the horizon as the eye goes down)
+    shore = uHorizon + (shore - uHorizon) * mix(1.0, eye / EYE, 0.75);
+    sky(p, paint * smoothstep(shore - 0.1, shore + 0.15, p.y));
+    float hidden = 0.0, refl = 0.0, front = 0.0;
+    vec2 m = vec2(p.x + (nz(vec2(p.x * 0.6, p.y * 9.0)) - 0.5) * 0.6, 2.0 * shore - p.y);
+    float farCut = smoothstep(shore - 0.05, shore + 0.2, p.y);
+    float past = smoothstep(0.0, 6.0, min(c, LOOP - c)) * uWay, met = smoothstep(0.1, 0.6, uWay);
+    for (int n = 1; n >= 0; n--) {
+        float o = float(n) * LOOP - c, rd = mod(uRound + float(n), 16.0);
+        for (int i = 0; i < 4; i++) {
+            float Z = i == 0 ? Z_FAR : i == 1 ? 17.0 : i == 2 ? 13.5 : Z_MID, d0 = Z + o;
+            bool own = i == 0 || i == 3;
+            if (d0 > 0.0 && d0 < 26.0 && (own || uWay > 0.0)) {
+                float d = passing(d0), k = d / Z, near = smoothstep(1.0, 0.35, k) * uWay;
+                float pres = smoothstep(25.5, 20.5, d) * left(d0, p) * (own ? 1.0 : met);
+                vec2 q = seenFrom(p, Z, d);
+                float open = smoothstep(0.75, 0.22, k) * (1.0 - smoothstep(0.4, 3.2, abs(q.x)));
+                // it stands on the ground, over it down to its foot, which stays wet and soft close by
+                float stood = uHorizon - eye / d;
+                float foot = min(stood, shore - 0.2) + near * 0.9 * (fbm(vec2(p.x * 0.45, d * 0.1 + 5.0)) - 0.5);
+                float over = smoothstep(foot - 0.06 - 0.45 * near, foot + 0.08 + 0.5 * near, p.y);
+                bool before = stood < shore;
+                float a, other = own ? rd : rd * 2.0 + float(i);
+                if (i == 0) {
+                    float cut = before ? over : farCut;
+                    a = farPlane(q, other, open, near, pres * cut, 0.95 * uWay) * cut;
+                } else {
+                    // (as painted, its wash runs on under the foreground's)
+                    a = midPlane(q, other, open, near, 1.0 / k, pres, 0.97 * uWay * over, mix(1.0, over, own ? past : 1.0)) * over;
+                    vec2 qm = seenFrom(m, Z, d);
+                    float om = smoothstep(0.75, 0.22, k) * (1.0 - smoothstep(0.4, 3.2, abs(qm.x)));
+                    refl = max(refl, pres * smoothstep(-0.05, 0.1, mix(midTop(qm.x, other, near), uHorizon - 3.5, om) - qm.y));
+                }
+                if (before) front = max(front, a);
+                hidden = max(hidden, a);
+            }
+            // the trees: the painting's next round, and three stands between its ranges
+            bool next = n == 1 && i == 3;
+            if (next && c > 0.0 || n == 0 && i < 3 && uWay > 0.0) {
+                float e = next ? 0.0 : i == 0 ? 12.6 : i == 1 ? 9.0 : 5.0, cv;
+                vec2 r = trees(p, o + e, next ? 1.0 : met, next ? 0.0 : float(i) + 1.0 + 3.0 * rd, cv);
+                hide(cv * 0.95 * uWay * paint);
+                layTrees(r, p);
+                hidden = max(hidden, cv);
+                front = max(front, cv * paint * step(Z_TREE + o + e, 6.0));
             }
         }
-        vec3 tk = uTrees.x > 2.5 ? uAccentK : uTreeK;
-        lay(tk, best * uTrees.y * pres, 0.3);
-        if (uTrees.x > 2.5) lay(uAccentK, blossom * uTrees.y * 0.8 * pres, 0.2);
     }
+    // the ground under the eye, its paint coming on: two stretches of it by turns, each drawn toward the eye, the
+    // strongest where it lies as painted
+    float vis = 1.0 - front;
+    if (below > 0.2) {
+        const float L = 2.0;
+        float dg = eye / below, X = p.x * dg + uCam.y;
+        float f1 = fract(c / L + 0.5) - 0.5, f2 = fract(c / L) - 0.5, w1 = 1.0 - 2.0 * abs(f1);
+        vec2 tb = vec2(p.x + uCam.y / dg, -EYE / dg);
+        ground(p, vp + tb * exp(-0.67 * L * f1), vis * w1, refl);
+        if (w1 < 1.0) ground(p, vp + tb * exp(-0.67 * L * f2), vis * (1.0 - w1), refl);
+        // touches of the brush on it: grass, glints
+        float fine = uWay * smoothstep(5.0, 2.0, dg) * vis * paint;
+        if (fine > 0.0 && uNear.x < 1.5) {
+            vec2 u = vec2(X * 0.34, (dg + c) * 4.0), id = floor(u);
+            id.y = mod(id.y, LOOP * 4.0);
+            float h = hash12(id + 3.7), h2 = hash12(id + 9.1);
+            vec2 q = (fract(u) - 0.5 - (vec2(h, h2) - 0.5) * vec2(0.5, 0.4)) / vec2(0.10 + 0.12 * h2, 0.17);
+            float dab = smoothstep(0.0, 0.5, 1.0 - length(q) + 0.5 * (nz(u * 3.0) - 0.5)) * step(0.45, h);
+            if (uNear.x > 0.5) K *= 1.0 - 0.45 * dab * fine;
+            else lay(mix(uNearK, uTreeK, 0.35), 0.24 * dab * fine * smoothstep(shore, shore - 0.6, p.y), 0.3);
+        }
+    }
+    float cv;
+    vec2 r = trees(p, -c, 1.0, 0.0, cv);
+    hide(cv * 0.95 * uWay * paint);
+    layTrees(r, p);
+    return max(max(hidden, cv), smoothstep(0.0, 0.3, shore - p.y));
+}
+
+void main() {
+    vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+    float sd = uSeed;
+    K = vec3(0.0); G = 0.0; W = 1e-4;
+
+    // ---- the painting's footprint on the sheet: an organic vignette with ragged edges, white paper around it
+    float big = (fbm(p * 0.06 + sd) - 0.5) * 2.0;
+    float topY = uHorizon + uReach + 2.4 * big + 0.7 * (fbm(vec2(p.x * 0.3, sd + 4.0)) - 0.5) * 2.0;
+    topY = min(topY, uView.y + uView.w - 0.75 + 0.8 * (fbm(vec2(p.x * 0.22, sd + 14.0)) - 0.5));
+    float tUp = clamp((p.y - uHorizon) / max(uReach, 1.0), 0.0, 1.5);
+    float botY = uView.y - uView.w + 0.4 + 1.2 * (fbm(vec2(p.x * 0.16, sd + 9.0)) - 0.5) * 2.0;
+    float sideX = uView.z * (0.8 + 0.17 * uSpread) + 2.2 * (fbm(vec2(p.y * 0.08, sd + 7.0 + sign(p.x) * 3.0)) - 0.5) * 2.0
+                - 3.5 * tUp * tUp - 2.5 * smoothstep(botY + 3.5, botY, p.y);
+    sideX = min(sideX, uView.z - 0.6);
+    float dTop = topY - p.y, dSide = sideX - abs(p.x);
+    dBot = p.y - botY;
+    // one ragged edge around the painting: wet and feathery, a little pigment pooled where it dried
+    float disp = 0.55 * (fbm(p * 0.45 + sd + 2.0) - 0.5) * 2.0 + 0.2 * (fbm(p * 1.6 + 5.0) - 0.5) * 2.0 + 0.06 * (nz(p * 6.0) - 0.5);
+    float E = min(min(dTop, dSide), dBot * 1.2) + disp;
+    paint = smoothstep(0.0, 0.1 + 0.35 * uWet, E);
+    edgeRim = exp(-max(E, 0.0) / (0.18 + 0.2 * uWet)) * paint * (1.0 - 0.5 * uWet);
+    shore = uHorizon - 0.75 + 0.1 * (fbm(vec2(p.x * 0.5, 40.0)) - 0.5);
+
+    float hidden = scene(p);
 
     // ---- the peak's glaze: deeper, more saturated
     float avgK = dot(K, vec3(0.3333));
@@ -241,7 +411,15 @@ void main() {
     float nightD = (0.7 + 0.5 * fbm(p * 0.2 + 9.0)) * (1.0 - moon) + exp(-max(dm, 0.0) / 0.12) * 0.35 * (1.0 - moon);
     K *= 1.0 - 0.6 * moon * nightFront;
     lay(uNightK, nightD * nightFront * paint * 0.62, 0.35);
+    // ---- calmer under the lettering while the scene moves
+    if (uWay > 0.0) {
+        vec2 q = p + (vec2(fbm(p * 0.33 + 31.0), fbm(p * 0.33 + 47.0)) - 0.5) * 3.0;
+        float cl = min(sdBox(q - (uColL.xy + uColL.zw) * 0.5, (uColL.zw - uColL.xy) * 0.5 - 1.6),
+                       sdBox(q - (uColR.xy + uColR.zw) * 0.5, (uColR.zw - uColR.xy) * 0.5 - 1.6)) - 1.0;
+        K *= 1.0 - uWay * 0.28 * smoothstep(1.4, -0.4, cl);
+    }
     frag = vec4(K, clamp(G / W, 0.0, 1.5));
+    fragHide = vec4(hidden * uWay, 0.0, 0.0, 1.0);
 }
 )";
 
@@ -314,6 +492,7 @@ inline const char* COMPOSITE_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
 uniform sampler2D uPaper, uLand, uWet;
+uniform sampler2D uHide;     // what stands before the sky's blooms (LAND_FS)
 uniform vec4 uView;
 uniform vec2 uRes;
 uniform vec3 uPaperCol;
@@ -335,7 +514,7 @@ void main() {
     float runN = nz(vec2(p.x * 1.4 + uSeed, 3.0));
     uv.y += uRun * (0.02 + 0.12 * runN * runN) * smoothstep(0.0, 0.3, uRun);
     vec4 land = texture(uLand, uv);
-    vec4 wet = texture(uWet, uv);
+    vec4 wet = texture(uWet, uv) * (1.0 - texture(uHide, uv).r);
     vec3 K = land.rgb * uLift;
     // the setup: one loaded brush laying the washes down the sheet, a wet bead (a little darker) at its front
     float front = 0.2 + 0.65 * uPaint - (1.0 - vUv.y) - (fbm(p * 0.25 + 5.0) - 0.5) * 0.12;

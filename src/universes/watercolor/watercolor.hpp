@@ -6,6 +6,7 @@
 #include "text.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/watercolor/wayin.hpp"
 
 class WatercolorUniverse : public Universe {
 public:
@@ -69,6 +70,7 @@ private:
     GLuint quadVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, lineVao_ = 0, lineVbo_ = 0, bloomVao_ = 0, bloomVbo_ = 0,
            shapeVao_ = 0, shapeVbo_ = 0, noiseTex_ = 0;
     ugl::Target paperT_, landT_, wetT_, sceneT_;
+    GLuint hideTex_ = 0;             // the landscape's second picture: what stands before the sky's blooms
     void createTargets();
     void buildNoise();
     void bindNoise(GLuint prog, int unit);
@@ -89,6 +91,9 @@ private:
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
+    float laid_ = 0.f;               // how much of the painting is painted in (0 a sketch .. 1 whole): it only grows
+    WayIn way_;                      // the drop
+    float sway_ = 0.f;               // the scene's slow breathing in the livelier parts
 
     // ---- Music.
     double lastBeat_ = -1.0;
