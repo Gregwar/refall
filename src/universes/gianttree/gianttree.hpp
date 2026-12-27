@@ -7,6 +7,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/gianttree/flight.hpp"
 
 // The tree's growth is G = ln(the trunk's height in meters): from a sapling of about a meter (G ~ 0.3) to a tree
 // reaching past the moon (G ~ 21). Its shape is parametric (the same functions on the CPU and in the shaders, see
@@ -67,7 +68,7 @@ public:
     struct Palette {
         vec3 zenith, horizon, space, nebula, nebula2, sun, sunGlow, lit, shadow, haze, rim;
         vec3 groundA, groundB, ocean, land, desert, flower;
-        vec3 bark, barkDark, leaf, leaf2, leafShade, blossom, fruit, glow, cloudLit, cloudShade, petal;
+        vec3 bark, barkDark, leaf, leaf2, leafShade, blossom, fruit, glow, cloudLit, cloudShade, petal, flyTop, flyUnder;
         vec3 ink, accent, veil;
         vec3 piece[7];
         float sunAz, sunEl, sunSize, night, stars, leafGlow, blossomAmt, bloom;
@@ -82,7 +83,9 @@ private:
     float growthOf(float lines) const;  // lines (on the 50-line reference scale) -> G
     float lines_ = 0, linesShown_ = -1; // paceLines(): 50 at scene completion
     float gTarget_ = 0.f, g_ = 0.f, gVel_ = 0.f;   // the growth shown chases its target (a spurt)
-    float gBonus_ = 0.f;                             // the drops' extra growth
+    float gBonus_ = 0.f, gLeft_ = 0.f;               // the drops' extra growth, what of it is still to come
+    LeafFlight flight_;                              // the drop: the leaves' flight
+    std::vector<vec4> clear_; std::vector<float> clearSoft_; // (what it leaves clear: the panels, the lettering)
     float spurt_ = 0.f, bloomBurst_ = 0.f;          // a clear's spurt; a quad's burst
     float jelly_ = 0.f, jellyV_ = 0.f;              // the crown's squash and stretch
     float shed_ = 0.f;                               // game over: the leaves fall (0..1+)
@@ -101,6 +104,8 @@ private:
     float gc_ = -99.f, gcVel_ = 0.f;   // the growth the camera frames (lagging behind: the tree shoots up first)
     float alt_ = 1.f;
     void updateCamera(float dt);
+    float camD_ = 1.f;                     // its distance to its anchor
+    float gFeed_ = 0.f, gAcc_ = 0.f;       // the growth's speed and acceleration as it sees them (it keeps with the crown)
     vec2 toBoard(const vec3& world) const; // a world point on the board plane (for the motes)
     vec3 crownCenter(float G) const;       // meters
     float crownRadius(float G) const;      // meters
@@ -108,8 +113,7 @@ private:
     // ---- Particles in the world: petals, sparkles, streaks.
     struct Petal { vec3 p, v; float age, life, size, seed, spin; int kind; vec3 col; };
     std::vector<Petal> petals_;
-    float petalAcc_ = 0.f, sporeAcc_ = 0.f, streakAcc_ = 0.f, leafAcc_ = 0.f, cometAcc_ = 0.f;
-    vec3 lastEye_{0, 0, 0};   // (the drop's leaves and comets ride with the camera)
+    float petalAcc_ = 0.f, sporeAcc_ = 0.f, streakAcc_ = 0.f;
     std::vector<float> pinst_;
     // ---- Clouds: toon cumulus in a layer the tree grows through.
     struct Puff { vec3 p; float r, seed; };
@@ -179,10 +183,8 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
     bool dropMode_ = false, wasDrop_ = false;
-    float dropAmt_ = 0.f, swell_ = 0.f;
-    float flowT_ = 99.f, flowK_ = 0.f, flowDur_ = 2.f; // light flowing up from the root (drop, quad)
-    float beam_ = 0.f;                                    // the drop's light rushing up into space
-    float gust_ = 0.f;
+    float swell_ = 0.f;
+    float flowT_ = 99.f, flowK_ = 0.f, flowDur_ = 2.f; // light flowing up from the root (a clear, a quad)
     float kickIn_ = 0.f, kickGlow_ = 0.f;
     float windPhase_ = 0.f;
     float quadGlow_ = 0.f;

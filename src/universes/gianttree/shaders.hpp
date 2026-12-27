@@ -68,7 +68,7 @@ vec3 toonLight(float ndl, float ao) { return mix(uShadowC * mix(0.7, 1.0, ao), u
 // The tree's shape against the growth (the same functions as gtree:: in gianttree.hpp).
 inline const char* TREE_GLSL = R"(
 uniform vec4 uWob;
-uniform float uG, uWind, uWindPhase, uGust, uJelly;
+uniform float uG, uWind, uWindPhase, uJelly;
 float crownW(float G) { return exp(G) * (0.05 + 1.1 * exp(-G / 3.0)); }
 vec3 trunkCenter(float y) {
     float l = log(max(y, 0.0) + 0.05);
@@ -86,11 +86,11 @@ float trunkRadius(float y) {
 const vec3 WIND_DIR = vec3(0.94, 0.0, 0.33);
 vec3 swayAt(float q) {
     float w = crownW(uG);
-    return WIND_DIR * w * q * q * ((uWind * 0.025 + uGust * 0.08) * sin(uWindPhase * 0.6) + uGust * 0.05);
+    return WIND_DIR * w * q * q * (uWind * 0.025 * sin(uWindPhase * 0.6));
 }
 vec3 crownToWorld(vec3 c) {
     vec3 cs = c * vec3(1.0 - 0.4 * uJelly, 1.0 + uJelly, 1.0 - 0.4 * uJelly);
-    float sw = (uWind * 0.03 + uGust * 0.1) * sin(uWindPhase * 0.6 + 0.4) + uGust * 0.05;
+    float sw = uWind * 0.03 * sin(uWindPhase * 0.6 + 0.4);
     cs.xz += cs.y * sw * WIND_DIR.xz * 0.5;
     return trunkCenter(exp(uG)) + swayAt(1.0) + cs * crownW(uG);
 }
@@ -115,8 +115,6 @@ uniform vec3 uGroundA, uGroundB, uOceanC, uLandC, uDesertC, uFlowerC;
 uniform vec4 uMoon;               // center (meters), radius
 uniform vec4 uCrownW;             // the crown's center and radius (meters): its shadow on the meadow
 uniform vec3 uPlanetDir, uGalaxyDir;
-uniform float uBeam;              // the drop's light rushing up into space
-uniform vec3 uBeamPos;
 uniform float uPlanetR;           // the planet's radius as drawn (the closing shot swells it into a visible dot)
 uniform float uDot;               // 0..1: how far it is swollen (its atmosphere's halo, its day side kept lit)
 #define R uPlanetR
@@ -337,19 +335,6 @@ R"(                vec3 cp = mn * (4.0 + 5.0 * float(i));
             stars = 0.0;
         }
     }
-    // the drop's light: a beam rushing from the crown up into space
-    if (uBeam > 0.0) {
-        vec3 rel = uBeamPos - uEye;
-        float tb = max(dot(rel, d), 0.0);
-        vec3 cpos = uEye + d * tb;
-        float dx = length((cpos - uBeamPos) - vec3(0.0, dot(cpos - uBeamPos, vec3(0, 1, 0)), 0.0));
-        float above = smoothstep(0.0, uCrownW.w * 0.5, cpos.y - uBeamPos.y);
-        float wdt = uCrownW.w * 0.4;
-        float beam = (exp(-sq(dx / wdt)) * 0.8 + exp(-sq(dx / (wdt * 0.25))) * 0.8) * above * uBeam;
-        float hue = cpos.y / (uCrownW.w * 6.0) - uTime * 0.8;
-        col += mix(rainbow(fract(hue)), vec3(1.0), 0.15 + 0.5 * exp(-sq(dx / (wdt * 0.25)))) * beam * 1.6;
-        stars *= 1.0 - clamp(beam, 0.0, 1.0);
-    }
     col = mix(col, uBridgeCol, uBridge);
     fragD = depth;
     fragC = vec4(col, clamp(stars, 0.0, 1.0) * (1.0 - uBridge) * (depth < 1.0 ? 0.0 : 1.0));
@@ -403,7 +388,7 @@ void main() {
 // The trunk's rings are placed on its axis with the radius it has at the current growth (the rings above the tip
 // gathered into it); the crown's limbs and twigs grow from their base to their tip (crown space, scaled on the
 // crown); the meadow's trees stand in meters. Toon: two bands of light, a cool shade, a warm rim, grooves winding
-// up the wood, the drop's light running up it in rainbow colors.
+// up the wood, a quad's light running up it in rainbow colors.
 inline const char* BARK_VS = R"(#version 330 core
 uniform float uBarkMinPx;   // the closing shot: the trunk's least radius (radians: a pixel's angle times some)
 layout(location = 0) in vec4 a0; // center, radius
@@ -492,7 +477,7 @@ void main() {
     col += uRimC * rim * 0.45 * alb * 2.0;
     // the night trees: glowing grooves
     col += uGlowC * groove * uLeafGlow * 0.35 * (0.6 + 0.4 * sin(vBark.y * 3.0 - uTime * 1.2));
-    // the drop's light running up from the roots, in rainbow colors
+    // a clear's light running up from the roots, in rainbow colors
     float front = exp(-sq((vPath - uFlow) / 0.05));
     float trail = smoothstep(uFlow + 0.02, uFlow - 0.3, vPath) * 0.4;
     vec3 rc = mix(rainbow(fract(vPath * 2.0 - uTime * 0.7)), vec3(1.0), 0.3);
@@ -517,6 +502,7 @@ layout(location = 4) in vec4 i3; // death, tint, sway, -
 uniform mat4 uVP;
 uniform vec3 uCamR, uCamU;
 uniform float uShed, uBurst, uMinPx;
+uniform vec3 uCrown;   // the drop's flight: how much of the leaves is gone, how the crown shivers, swells
 out vec2 vLocal;
 out vec3 vCtr;
 out vec3 vClumpN;
@@ -560,11 +546,24 @@ void main() {
         path = -9.0;
     }
     // a flutter
-    c += (uCamR * sin(uWindPhase * 2.6 + seed * 40.0) + uCamU * cos(uWindPhase * 2.2 + seed * 31.0)) * r * 0.05 * (uWind + uGust) * i3.z;
+    c += (uCamR * sin(uWindPhase * 2.6 + seed * 40.0) + uCamU * cos(uWindPhase * 2.2 + seed * 31.0)) * r * 0.05 * uWind * i3.z;
     // game over: every leaf falls, tumbling and drifting
     float sh = clamp(uShed * 1.6 - seed * 0.6, 0.0, 1.0) * step(space, 1.5);
     c += vec3(sh * 0.6 * (seed - 0.5), -sh * sh * 1.8, sh * 0.4 * sin(seed * 30.0)) * scale;
     r *= pop * (1.0 - fall) * (1.0 - sh * 0.6) * (1.0 + 0.18 * uBurst * step(space, 0.5) * step(look, 0.5));
+    // the drop's flight: the clumps open one after the other, a tuft of some left on its bough (a sapling has no boughs
+    // yet: a thin little crown stays on its stem), the fruits by theirs
+    if (space < 0.5) {
+        float s = fract(seed * 7.13), young = 1.0 - smoothstep(1.0, 3.6, uG);
+        if (look < 0.5) {
+            float gone = smoothstep(s * 0.45, s * 0.45 + 0.55, uCrown.x);
+            r *= mix(1.0 + 0.09 * uCrown.z, mix(fract(seed * 31.7) < 0.4 ? 0.34 : 0.0, 0.5, young), gone);
+            c = mix(c, crownToWorld(i2.xyz), gone * mix(0.75, 0.3, young));
+        } else {
+            c = mix(c, crownToWorld(i2.xyz), uCrown.x * 0.8);
+        }
+        c += (uCamR * sin(uTime * 31.0 + seed * 60.0) + uCamU * sin(uTime * 27.0 + seed * 90.0)) * r * 0.045 * uCrown.y;
+    }
     float dist = length(c - uEye);
     float px = r / max(uMinPx * dist / 0.8, 1e-20);
     if (px < 0.3 || r <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -652,7 +651,7 @@ void main() {
         col += uGlowC * (uLeafGlow + uSpace * 0.25) * (0.25 + 0.75 * smoothstep(0.55, 1.0, rn)) * tw * 0.7;
         col += uGlowC * uShimmer * stroke * pow(max(sin(uTime * 2.3 + seed * 70.0 + ci.x * 3.0), 0.0), 10.0) * 0.8;
     }
-    // the drop's light reaching the leaves (rainbow), then the crown blooming
+    // a clear's light reaching the leaves (rainbow), then the crown blooming
     float path = vInfo.z;
     if (path > -1.0) {
         float front = exp(-sq((path - uFlow) / 0.08));
@@ -664,6 +663,63 @@ void main() {
     // falling at game over: autumn colors
     col = mix(col, col * vec3(1.25, 0.75, 0.35), clamp(uShed * 1.5, 0.0, 1.0));
     frag = vec4(atmos(col, vCtr) * cover, cover);
+}
+)";
+
+// ---------------------------------------------------------------- the leaves in flight (the drop: see flight.hpp)
+// A leaf: a pointed blade from its stalk along a direction, bending toward its normal as an arc, its sides cupped; two
+// faces of two colors, a rib, a darker edge, toon lit from either side, the sun showing through. Positions relative to
+// the eye.
+inline const char* FLIGHT_VS = R"(#version 330 core
+layout(location = 0) in vec2 aPos;   // along 0..1, across 0..1
+layout(location = 1) in vec4 i0;     // stalk, length
+layout(location = 2) in vec4 i1;     // direction, bend (radians over its length)
+layout(location = 3) in vec4 i2;     // normal, -
+layout(location = 4) in vec4 i3;     // its top's color, -
+layout(location = 5) in vec4 i4;     // its underside's, -
+uniform mat4 uVP;
+out vec3 vW;
+out vec3 vN;
+out vec2 vL;                         // along, across -1..1
+flat out vec3 vTop;
+flat out vec3 vUnder;
+void main() {
+    float y = aPos.x, x = aPos.y * 2.0 - 1.0;
+    vec3 D = normalize(i1.xyz);
+    vec3 N = normalize(i2.xyz - D * dot(i2.xyz, D));
+    vec3 S = cross(D, N);
+    float b = max(i1.w, 1e-3), hw = 0.3 * i0.w * pow(max(sin(3.1416 * pow(y, 0.72)), 0.0), 0.85);
+    vec3 M = N * cos(b * y) - D * sin(b * y);
+    vec3 p = i0.xyz + (D * sin(b * y) + N * (1.0 - cos(b * y))) / b * i0.w + S * x * hw + M * (x * x * 0.3 * hw);
+    vN = normalize(M - S * (0.6 * x));
+    vL = vec2(y, x);
+    vW = p + uEye;
+    vTop = i3.rgb;
+    vUnder = i4.rgb;
+    gl_Position = uVP * vec4(p, 1.0);
+}
+)";
+inline const char* FLIGHT_FS = R"(#version 330 core
+in vec3 vW;
+in vec3 vN;
+in vec2 vL;
+flat in vec3 vTop;
+flat in vec3 vUnder;
+out vec4 frag;
+uniform float uLeafGlow;
+void main() {
+    vec3 v = normalize(uEye - vW), n = normalize(vN);
+    bool top = dot(n, v) >= 0.0;
+    if (!top) n = -n;
+    float x = abs(vL.y);
+    vec3 alb = (top ? vTop : vUnder) * (0.88 + 0.2 * vL.x);
+    float fine = clamp(1.3 - fwidth(vL.y) * 2.5, 0.0, 1.0);
+    alb = mix(alb, mix(vUnder, vec3(1.0), 0.35), smoothstep(0.16, 0.06, x) * 0.6 * fine);
+    alb *= mix(1.0, 0.72, smoothstep(0.72, 0.9, x) * fine);
+    float ndl = dot(n, uSunDir), thru = max(-ndl, 0.0) * 0.75;
+    vec3 col = alb * mix(uShadowC * 0.7 + 0.2, uSunC, toonBand(max(ndl, thru - 0.02)) * (ndl < 0.0 ? 0.8 : 1.0));
+    col += uRimC * smoothstep(0.65, 0.9, 1.0 - abs(dot(n, v))) * 0.12 + alb * uLeafGlow * 0.5;
+    frag = vec4(atmos(col, vW), 0.0);
 }
 )";
 
@@ -682,39 +738,12 @@ out vec2 vLocal;
 flat out vec4 vB;
 flat out vec4 vC;
 out float vDim;
-flat out vec3 vN;
 void main() {
     float d = length(i0.xyz - uEye);
     vLocal = aPos;
     vB = i1;
     vC = i2;
-    vN = vec3(0.0, 1.0, 0.0);
     int mode = int(i2.x + 0.5);
-    if (mode == 10) {
-        // a leaf tumbling in 3D: its blade turned about an axis of its own (i2.w) by its spin (i2.z)
-        vDim = 1.0;
-        float h = i2.w * 6.2832;
-        vec3 ax = normalize(vec3(cos(h), 0.7 * sin(i2.y * 17.0), sin(h)));
-        float c = cos(i2.z), sn = sin(i2.z);
-        vec3 e1 = vec3(1.0, 0.0, 0.0), e2 = vec3(0.0, 0.2, 1.0);
-        e1 = e1 * c + cross(ax, e1) * sn + ax * dot(ax, e1) * (1.0 - c);
-        e2 = normalize(e2 * c + cross(ax, e2) * sn + ax * dot(ax, e2) * (1.0 - c));
-        vN = normalize(cross(e1, e2));
-        vec3 w = i0.xyz + (e1 * aPos.x * 0.55 + e2 * aPos.y) * i0.w;
-        gl_Position = uVP * vec4(w - uEye, 1.0);
-        return;
-    }
-    if (mode == 11) {
-        // a comet: its head at i0.xyz, its tail along the direction (azimuth i2.z, elevation i2.w), 30 widths long,
-        // widening, a ribbon turned toward the eye
-        vDim = 1.0;
-        vec3 T = vec3(cos(i2.w) * cos(i2.z), sin(i2.w), cos(i2.w) * sin(i2.z));
-        vec3 side = normalize(cross(T, i0.xyz - uEye));
-        float L = i0.w * 30.0, t = aPos.y * 0.5 + 0.5;
-        vec3 w = i0.xyz + T * (t * 1.06 - 0.06) * L + side * aPos.x * i0.w * (1.0 + 2.2 * t);
-        gl_Position = uVP * vec4(w - uEye, 1.0);
-        return;
-    }
     float px = i0.w / max(uMinPx * d / 0.8, 1e-20);
     if (mode == 5 || mode == 6 || mode == 7) {
         vDim = smoothstep(0.6, 2.0, px);
@@ -750,40 +779,10 @@ in vec2 vLocal;
 flat in vec4 vB;
 flat in vec4 vC;
 in float vDim;
-flat in vec3 vN;
-uniform vec3 uSunDir;
 out vec4 frag;
 void main() {
     int mode = int(vC.x + 0.5);
     float r = length(vLocal);
-    if (mode == 10) {
-        // the leaf: a pointed blade on a short stalk, a midrib and veins, toon lit from either side by the sun
-        vec2 q = vLocal;
-        float y = clamp(q.y * 0.5 + 0.5, 0.0, 1.0);         // 0 stalk .. 1 tip
-        float hw = 0.95 * pow(max(sin(3.1416 * pow(y, 0.8)), 0.0), 0.75) * step(0.08, y);
-        float blade = smoothstep(hw, hw - 0.12, abs(q.x));
-        float stalk = step(abs(q.x), 0.05) * step(y, 0.12);
-        float rib = smoothstep(0.05, 0.0, abs(q.x)) * step(0.08, y);
-        float vein = smoothstep(0.04, 0.0, abs(fract((y - abs(q.x) * 0.6) * 4.0) - 0.5) - 0.42) * step(0.1, abs(q.x)) * 0.5;
-        float l = abs(dot(vN, normalize(uSunDir)));
-        vec3 c = vB.rgb * (l > 0.35 ? 1.25 : 0.7) * (0.9 + 0.25 * smoothstep(0.7, 1.0, l));
-        c = mix(c, c * 0.72, max(rib, vein) * blade);
-        c = mix(c, vB.rgb * 0.35, smoothstep(hw - 0.22, hw - 0.12, abs(q.x)) * step(0.08, y));   // the toon outline
-        float a = max(blade, stalk) * vB.a;
-        frag = vec4(c * a, a);
-        return;
-    }
-    if (mode == 11) {
-        // the comet: a white-hot head, an ice-blue core trail fading into its colored dust tail (additive)
-        float t = clamp(vLocal.y * 0.5 + 0.5, 0.0, 1.0);  // (pow of a hair below 0: NaN, spread by the bloom)
-        float x = vLocal.x;
-        float head = exp(-sq((t - 0.06) / 0.03) - sq(x) * 12.0) * 4.0;
-        float core = exp(-sq(x) * 20.0) * pow(1.0 - t, 1.4) * smoothstep(0.0, 0.06, t) * 1.6;
-        float dust = exp(-sq(x) * 5.0) * pow(1.0 - t, 2.4) * smoothstep(0.0, 0.15, t) * 0.55;
-        vec3 c = vec3(1.0, 0.98, 0.95) * head + vec3(0.65, 0.85, 1.0) * core + vB.rgb * dust;
-        frag = vec4(c * vB.a, 0.0);
-        return;
-    }
     if (mode == 5) {
         // a bird: two wings beating
         float fl = sin(vC.z);
@@ -1174,6 +1173,7 @@ uniform float uTime;
 uniform vec3 uLightC;
 uniform float uBridge;
 uniform vec3 uBridgeInk;
+uniform vec4 uLit;   // the drop's light on the pieces, from both sides: its color, how much
 
 bool has(int m, int b) { return ((m >> b) & 1) != 0; }
 float shapeSdf(vec2 p, int m, float g) {
@@ -1225,6 +1225,7 @@ void main() {
     col += uLightC * sheen * 0.14 * smoothstep(0.0, 0.25, e);
     col += tint * exp(-abs(e - 0.1) / 0.025) * 0.2;
     col = mix(col, hi * 1.15, rim);
+    col += (tint * 0.16 + uLit.rgb * 0.1 * smoothstep(0.35, 0.05, e)) * uLit.w * (0.6 + 0.4 * smoothstep(1.0, 5.0, abs(vWorld.x)));
     float drain = vC.w;
     col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * 0.35, drain);
     float keep = 1.0;
