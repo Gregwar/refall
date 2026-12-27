@@ -13,7 +13,7 @@
 // Staging: a break draws the light in, a verse shows the clouds close by, a chorus lights them nearly twice as far; the
 // sea drifts ahead and heaves with the bass and the bars. Before a drop the light draws in; on its first beat it runs
 // out over the clouds to the horizon while we rise above them, and rolls on in long swells, one a bar; the stack shines
-// brighter, in its own colors; then it all comes back. A cleared row's blocks flare into white light and burn out
+// brighter, in its own colors; then it all comes back. A cleared row's blocks flare up into white light and burn out
 // inside the well (at the real speed even in slow motion), a quad warms the stack's embers, slow motion turns the light
 // cold and lets the lamps linger. Game over puts the stack's lights out from the top.
 //
@@ -96,6 +96,9 @@ float hashf(float x) {
     return s - std::floor(s);
 }
 
+// the burn starts at the row's middle and runs to its ends (seconds, a column)
+float burnDelay(int x) { return std::fabs(x - 4.5f) * 0.008f; }
+
 } // namespace
 
 // =====================================================================================================
@@ -141,6 +144,7 @@ bool LightsourceUniverse::init(int width, int height) {
 
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) { ids_[y][x] = 0; lockAt_[y][x] = -99.f; }
+    for (int y = 0; y < Game::H; y++) { rowLive_[y] = y; rowT_[y] = 0.f; rowY_[y] = layout::cellPos(0.f, (float)y).y; }
     clouds_.init(compile);
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
@@ -293,35 +297,55 @@ void LightsourceUniverse::syncBoard(const Game& g) {
         }
 }
 
+// The rows shown this frame: the game's own, or for a clear's first instants the board as it was before it.
+void LightsourceUniverse::showRows(const Game& g) {
+    held_ = goneT_ < GONE_FADE && !g.over();
+    int r = Game::H - 1;
+    for (int d = Game::H - 1; d >= 0 && held_; d--) {
+        rowLive_[d] = gone_[d] ? -1 : r--;
+        // (the rows above still where they were: else the stack is already falling, or is another one)
+        if (!gone_[d] && g.rowOffset(r + 1) < (r + 1 - d) - 0.02f) held_ = false;
+    }
+    if (!held_) goneT_ = 99.f;
+    for (int d = 0; d < Game::H; d++) {
+        if (!held_) rowLive_[d] = d;
+        rowT_[d] = rowLive_[d] < 0 ? smoothstepf(0.f, GONE_FADE, goneT_) : 0.f;
+        // (a gone row stays at the height it was last seen at)
+        if (rowLive_[d] >= 0) rowY_[d] = layout::cellPos(0.f, rowLive_[d] - g.rowOffset(rowLive_[d])).y;
+    }
+}
+
 // The stack's pieces and, in a drop, how much each one shines.
 void LightsourceUniverse::buildPieces(const Game& g, float dropK) {
     pieces_.clear();
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
-            const int id = ids_[y][x];
-            if (id <= 0 || g.cell(x, y).type < 0) continue;
+            const int id = shownId(x, y);
+            if (id <= 0 || shownType(g, x, y) < 0) continue;
             PieceInfo* pi = nullptr;
             for (PieceInfo& q : pieces_)
                 if (q.id == id) { pi = &q; break; }
             if (!pi) {
                 PieceInfo q{};
                 q.id = id;
-                q.type = g.cell(x, y).type;
+                q.type = shownType(g, x, y);
                 pieces_.push_back(q);
                 pi = &pieces_.back();
             }
             if (pi->n < 4) {
                 pi->cells[pi->n][0] = x;
                 pi->cells[pi->n][1] = y;
+                pi->w[pi->n] = shownLight(y);
+                pi->sum += pi->w[pi->n];
                 pi->n++;
             }
         }
     for (PieceInfo& q : pieces_) {
         vec2 c = v2(0.f, 0.f);
         for (int i = 0; i < q.n; i++) {
-            const vec3 w = layout::cellPos((float)q.cells[i][0], q.cells[i][1] - g.rowOffset(q.cells[i][1]));
-            c.x += w.x / q.n;
-            c.y += w.y / q.n;
+            const float k = q.w[i] / std::max(1e-4f, q.sum);
+            c.x += layout::cellPos((float)q.cells[i][0], 0.f).x * k;
+            c.y += rowY_[q.cells[i][1]] * k;
         }
         q.c = c;
         q.level = 0.f;
@@ -422,14 +446,22 @@ void LightsourceUniverse::onEvent(const GameEvent& ev, const Game& g) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) cleared[c.y] = true;
         const bool quadClear = ev.count >= 4;
+        // the rows as they were, for the first instants (see gone_)
+        for (int y = 0; y < Game::H; y++) {
+            gone_[y] = cleared[y];
+            for (int x = 0; x < Game::W; x++) { goneId_[y][x] = ids_[y][x]; goneLock_[y][x] = lockAt_[y][x]; goneType_[y][x] = -1; }
+        }
+        goneT_ = 0.f;
         for (auto& c : ev.cells) {
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            goneType_[c.y][c.x] = c.type;
             Burn b;
             const vec3 w = layout::cellPos((float)c.x, (float)c.y);
-            b.p = v2(w.x, w.y);
+            b.p = v2(w.x, rowY_[c.y]); // (where it is seen: the stack may still be settling from the clear before)
             b.type = c.type;
             b.row = c.y;
             b.life = quadClear ? 0.55f : 0.42f;
-            b.delay = std::fabs(c.x - 4.5f) * 0.008f;
+            b.delay = burnDelay(c.x);
             b.power = quadClear ? 1.3f : 1.f;
             b.seed = rng_.uniform();
             burns_.push_back(b);
@@ -456,6 +488,7 @@ void LightsourceUniverse::onEvent(const GameEvent& ev, const Game& g) {
         break;
     }
     case GameEvent::TopOut: {
+        goneT_ = 99.f;
         // game over: the stack's lights go out, row by row from the top
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
@@ -510,10 +543,9 @@ vec3 LightsourceUniverse::pieceCol(int type) const { return piece_[type < 0 ? 0 
 void LightsourceUniverse::buildRows(const Game& g) {
     rowMin_ = Game::H;
     for (int r = 0; r < Game::H; r++) {
-        rowY_[r] = layout::cellPos(0.f, r - g.rowOffset(r)).y;
         int m = 0;
         for (int x = 0; x < Game::W; x++)
-            if (g.cell(x, r).type >= 0) m |= 1 << x;
+            if (shownType(g, x, r) >= 0) m |= 1 << x;
         rowMask_[r] = m;
         if (m && rowMin_ == Game::H) rowMin_ = r;
     }
@@ -522,16 +554,16 @@ void LightsourceUniverse::buildRows(const Game& g) {
         for (int x = 0; x < Game::W; x++) {
             int* o = own_[r][x];
             o[0] = r; o[1] = 1 << x; o[2] = 0; o[3] = 0;
-            const int id = ids_[r][x];
-            if (id == 0 || g.cell(x, r).type < 0) continue;
+            const int id = shownId(x, r);
+            if (id == 0 || shownType(g, x, r) < 0) continue;
             int r0 = r;
             for (int y = std::max(0, r - 3); y < r; y++)
                 for (int c = 0; c < Game::W; c++)
-                    if (ids_[y][c] == id && g.cell(c, y).type >= 0 && y < r0) r0 = y;
+                    if (shownId(c, y) == id && shownType(g, c, y) >= 0 && y < r0) r0 = y;
             o[0] = r0; o[1] = 0;
             for (int y = r0; y < std::min(Game::H, r0 + 4); y++)
                 for (int c = 0; c < Game::W; c++)
-                    if (ids_[y][c] == id && g.cell(c, y).type >= 0) o[1 + (y - r0) / 2] |= 1 << (c + 10 * ((y - r0) & 1));
+                    if (shownId(c, y) == id && shownType(g, c, y) >= 0) o[1 + (y - r0) / 2] |= 1 << (c + 10 * ((y - r0) & 1));
             o[(r - r0) / 2 + 1] |= 1 << (x + 10 * ((r - r0) & 1));
         }
     glBindTexture(GL_TEXTURE_2D, ownTex_);
@@ -541,6 +573,7 @@ void LightsourceUniverse::buildRows(const Game& g) {
 void LightsourceUniverse::setRowUniforms(GLuint prog) {
     glUniform1fv(ugl::U(prog, "uRowY"), Game::H, rowY_);
     glUniform1iv(ugl::U(prog, "uRowMask"), Game::H, rowMask_);
+    glUniform1fv(ugl::U(prog, "uRowT"), Game::H, rowT_);
     set1i(prog, "uRowMin", rowMin_);
     set1f(prog, "uTopY", rowMin_ < Game::H ? rowY_[rowMin_] + 0.5f : -99.f);
 }
@@ -586,29 +619,32 @@ void LightsourceUniverse::buildBlocks(const Game& g, float ember) {
     const float albK = 0.85f;
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
-            const Cell& c = g.cell(x, y);
-            if (c.type < 0) continue;
-            const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            const int id = ids_[y][x];
-            int conn = 0;
+            const int type = shownType(g, x, y);
+            if (type < 0) continue;
+            const vec3 p(layout::cellPos((float)x, 0.f).x, rowY_[y], 0.f);
+            const int id = shownId(x, y);
+            const bool gone = rowLive_[y] < 0;
+            int conn = 0, cut = 0; // (cut: the sides joined to a gone cell)
             if (id > 0) {
-                if (x > 0 && ids_[y][x - 1] == id) conn |= 1;
-                if (x < Game::W - 1 && ids_[y][x + 1] == id) conn |= 2;
-                if (y > 0 && ids_[y - 1][x] == id && std::fabs(g.rowOffset(y - 1) - g.rowOffset(y)) < 0.02f) conn |= 4;
-                if (y < Game::H - 1 && ids_[y + 1][x] == id && std::fabs(g.rowOffset(y + 1) - g.rowOffset(y)) < 0.02f) conn |= 8;
+                if (x > 0 && shownId(x - 1, y) == id) conn |= 1;
+                if (x < Game::W - 1 && shownId(x + 1, y) == id) conn |= 2;
+                if (y > 0 && shownId(x, y - 1) == id && std::fabs(rowY_[y - 1] - rowY_[y] - 1.f) < 0.02f) conn |= 4;
+                if (y < Game::H - 1 && shownId(x, y + 1) == id && std::fabs(rowY_[y] - rowY_[y + 1] - 1.f) < 0.02f) conn |= 8;
                 // the diagonals (a concave corner of the piece is carved where both sides are the piece and the
                 // diagonal is not)
                 auto same = [&](int xx, int yy) {
-                    return xx >= 0 && xx < Game::W && yy >= 0 && yy < Game::H && ids_[yy][xx] == id;
+                    return xx >= 0 && xx < Game::W && yy >= 0 && yy < Game::H && shownId(xx, yy) == id;
                 };
                 if (same(x - 1, y - 1)) conn |= 16;
                 if (same(x + 1, y - 1)) conn |= 32;
                 if (same(x - 1, y + 1)) conn |= 64;
                 if (same(x + 1, y + 1)) conn |= 128;
+                if (!gone && y > 0 && rowLive_[y - 1] < 0) cut |= conn & (4 | 16 | 32);
+                if (!gone && y < Game::H - 1 && rowLive_[y + 1] < 0) cut |= conn & (8 | 64 | 128);
             }
             vec3 em(0.f);
             float hot = 0.f;
-            const vec3 lc = emitOf(c.type);
+            const vec3 lc = emitOf(type);
             const Lamp* l = lampOf(id);
             float on = 0.f;
             if (l) {
@@ -629,13 +665,17 @@ void LightsourceUniverse::buildBlocks(const Game& g, float ember) {
                 }
             }
             // the ember: a faint glow kept for a while after the lamp went out
-            const float age = time_ - lockAt_[y][x];
+            const float age = time_ - (gone ? goneLock_[y][x] : lockAt_[rowLive_[y]][x]);
             if (id > 0 && age > 0.f) {
                 const float e = ember * 0.07f * std::exp(-std::max(0.f, age - 4.f) / 16.f);
                 const vec3 ec = mulv(lc, vec3(1.f, 0.7f, 0.5f)) * e;
                 if (lum(ec) > lum(em)) em = ec;
             }
-            block(v2(p.x, p.y), 1.f, pieceCol(c.type) * albK, 0.f, em, conn, 1.f, hashf(y * 13.f + x), 0.f, hot);
+            // a gone cell stays under its burning one until that covers it; a piece cut by the clear gets its new edge softly
+            const float over = smoothstepf(0.f, RISE, goneT_ - (gone ? burnDelay(x) : 0.f));
+            const float alpha = gone ? 1.f - smoothstepf(0.5f, 1.f, over) : 1.f;
+            block(v2(p.x, p.y), 1.f, pieceCol(type) * albK, 0.f, em, conn & ~cut, alpha, 0.f, 0.f, hot);
+            if (cut) block(v2(p.x, p.y), 1.f, pieceCol(type) * albK, 0.f, em, conn, 1.f - over, 0.f, 0.f, hot);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -671,7 +711,7 @@ void LightsourceUniverse::buildBlocks(const Game& g, float ember) {
             if (b.over) block(b.p, 1.f, pieceCol(b.type) * albK, 0.f, vec3(0.f), 0, 1.f);
             continue;
         }
-        const float u = saturate(b.t / b.life);
+        const float u = b.progress();
         const vec3 lc = emitOf(b.type);
         if (b.over) {
             // the light goes out: the block fades into the dark
@@ -679,7 +719,7 @@ void LightsourceUniverse::buildBlocks(const Game& g, float ember) {
             block(b.p, 1.f, pieceCol(b.type) * albK * (1.f - u), 0.f, lc * (EMIT * 0.7f * fl * (1.f - u)), 0, 1.f - smoothstepf(0.6f, 1.f, u));
             continue;
         }
-        block(b.p, 1.f, vec3(0.f), 3.f, lc * (EMIT * 1.9f * b.power), 0, 1.f, b.seed, u, 0.35f);
+        block(b.p, 1.f, vec3(0.f), 3.f, lc * (EMIT * 1.9f * b.power), 0, b.rise(), b.seed, u, 0.35f);
     }
     // the previews: unlit lamps waiting, the next one warming up
     auto preview = [&](int type, vec2 center, float sc, float alpha, float warm) {
@@ -856,8 +896,9 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
             if (b.delay > 0.f) b.delay -= dt;
             else b.t += dt;
         }
-        burns_.erase(std::remove_if(burns_.begin(), burns_.end(), [](const Burn& b) { return b.delay <= 0.f && b.t >= b.life; }), burns_.end());
+        burns_.erase(std::remove_if(burns_.begin(), burns_.end(), [](const Burn& b) { return b.delay <= 0.f && b.t >= b.end(); }), burns_.end());
         afterT_ += dt;
+        goneT_ += dt;
         pieceOn_ = std::min(1.f, pieceOn_ + dt / 0.35f);
         for (Contact& c : contacts_) c.t += dt;
         contacts_.erase(std::remove_if(contacts_.begin(), contacts_.end(), [](const Contact& c) { return c.t >= c.life; }), contacts_.end());
@@ -878,6 +919,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
     const float ember = (1.f + 2.f * swell + 4.f * tet) * worldOn;
 
     // ---- The lights.
+    showRows(game);
     buildRows(game);
     buildPieces(game, drop_ * worldOn);
     lights_.clear();
@@ -886,9 +928,8 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         int n = 0;
         for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++)
-                if (ids_[y][x] == id && n < 4) {
-                    const vec3 w = layout::cellPos((float)x, y - game.rowOffset(y));
-                    L.pts.push_back(v2(w.x, w.y));
+                if (shownId(x, y) == id && shownType(game, x, y) >= 0 && n < 4) {
+                    L.pts.push_back(vec3(layout::cellPos((float)x, 0.f).x, rowY_[y], shownLight(y)));
                     L.own[n][0] = x;
                     L.own[n][1] = y;
                     n++;
@@ -903,7 +944,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         LightDef L;
         for (int i = 0; i < 4; i++) {
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            L.pts.push_back(v2(w.x, w.y));
+            L.pts.push_back(vec3(w.x, w.y, 1.f));
         }
         // the well's first light: stronger and farther-reaching than any lamp, a smaller source (crisper shadows),
         // its energy more in the far term than in the close pool (the cells beside it do not burn out)
@@ -937,17 +978,17 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         lights_.push_back(L);
     }
     {
-        // the cleared rows burning: each row a line of light
-        for (int r = 0; r < Game::H && !bare; r++) {
+        // the cleared rows burning: one light for them all (r = -1: a light a row would take the slots of a drop's
+        // pieces, whose shadows would jump), rising as the light of the blocks they were goes; a game over's: a row each
+        for (int r = -1; r < Game::H && !bare; r++) {
             LightDef L;
             vec3 c(0.f);
             float I = 0.f;
             for (const Burn& b : burns_) {
-                if (b.row != r || (b.over && b.delay > 0.f) || L.pts.size() >= 10) continue;
-                // (a cleared row's light is there at once, from the very frame its blocks vanish: no dark frame)
-                const float u = b.delay > 0.f ? 0.f : b.t / b.life;
-                const float k = b.over ? 0.35f * (1.f - u) : b.power * (1.f - smoothstepf(0.15f, 1.f, u));
-                L.pts.push_back(b.p);
+                if ((b.over ? b.row : -1) != r || (b.over && b.delay > 0.f) || L.pts.size() >= (b.over ? 10 : 40)) continue;
+                const float u = b.progress();
+                const float k = b.over ? 0.35f * (1.f - u) : b.power * b.rise() * (1.f - smoothstepf(0.15f, 1.f, u));
+                L.pts.push_back(vec3(b.p.x, b.p.y, 1.f));
                 c += lightOf(b.type) * k;
                 I = std::max(I, k);
             }
@@ -964,7 +1005,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
     if (afterT_ < 1.4f && !game.over() && !bare) {
         // (it takes over as the burning rows die out: the burns carry the first instants)
         LightDef L;
-        for (int k = 0; k < 4; k++) L.pts.push_back(afterPts_[k]);
+        for (int k = 0; k < 4; k++) L.pts.push_back(vec3(afterPts_[k].x, afterPts_[k].y, 1.f));
         L.color = afterCol_ * (1.05f * power * smoothstepf(0.05f, 0.35f, afterT_) * (1.f - smoothstepf(0.35f, 1.4f, afterT_)));
         L.reach = reach * 1.35f;
         L.spread = spread * 0.7f;
@@ -999,8 +1040,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
             if (w > 0.01f) {
                 LightDef L;
                 for (int k = 0; k < q->n; k++) {
-                    const vec3 wp = layout::cellPos((float)q->cells[k][0], q->cells[k][1] - game.rowOffset(q->cells[k][1]));
-                    L.pts.push_back(v2(wp.x, wp.y));
+                    L.pts.push_back(vec3(layout::cellPos((float)q->cells[k][0], 0.f).x, rowY_[q->cells[k][1]], q->w[k]));
                     L.own[k][0] = q->cells[k][0];
                     L.own[k][1] = q->cells[k][1];
                 }
@@ -1013,7 +1053,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
                 L.rank = 0.01f; // last: if the slots run out, these become glows
                 lights_.push_back(L);
             }
-            if (w < 0.99f && (int)glows_.size() < MAXG) glows_.push_back({q->c, lc * ((float)q->n * 0.85f * (1.f - w)), 1.1f});
+            if (w < 0.99f && (int)glows_.size() < MAXG) glows_.push_back({q->c, lc * (q->sum * 0.85f * (1.f - w)), 1.1f});
         }
     }
     std::stable_sort(lights_.begin(), lights_.end(), [](const LightDef& a, const LightDef& b) { return a.rank > b.rank; });
@@ -1032,7 +1072,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
     set1i(progLight_, "uOwn", 3);
     glActiveTexture(GL_TEXTURE0);
     {
-        float col[MAXL * 4] = {}, par[MAXL * 4] = {}, par2[MAXL * 4] = {}, own[MAXL * 8], pts[MAXP * 2] = {};
+        float col[MAXL * 4] = {}, par[MAXL * 4] = {}, par2[MAXL * 4] = {}, own[MAXL * 8], pts[MAXP * 3] = {};
         for (float& o : own) o = -1.f;
         int nl = 0, np = 0;
         for (const LightDef& L : lights_) {
@@ -1041,8 +1081,9 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
                 // no slot left: it still shines, without shadows (never dropped: that would pop)
                 if ((int)glows_.size() < MAXG && !L.pts.empty()) {
                     vec2 c = v2(0.f, 0.f);
-                    for (const vec2& p : L.pts) { c.x += p.x / L.pts.size(); c.y += p.y / L.pts.size(); }
-                    glows_.push_back({c, L.color * ((float)L.pts.size() * L.nearW), L.height});
+                    float sum = 1e-4f;
+                    for (const vec3& p : L.pts) { c.x += p.x * p.z; c.y += p.y * p.z; sum += p.z; }
+                    glows_.push_back({v2(c.x / sum, c.y / sum), L.color * (sum * L.nearW), L.height});
                 }
                 continue;
             }
@@ -1050,7 +1091,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
             par[nl * 4 + 0] = (float)np; par[nl * 4 + 1] = (float)L.pts.size(); par[nl * 4 + 2] = (float)L.sub; par[nl * 4 + 3] = L.spread;
             par2[nl * 4 + 0] = L.height; par2[nl * 4 + 1] = L.nearW;
             for (int k = 0; k < 4; k++) { own[nl * 8 + k * 2] = (float)L.own[k][0]; own[nl * 8 + k * 2 + 1] = (float)L.own[k][1]; }
-            for (const vec2& p : L.pts) { pts[np * 2] = p.x; pts[np * 2 + 1] = p.y; np++; }
+            for (const vec3& p : L.pts) { pts[np * 3] = p.x; pts[np * 3 + 1] = p.y; pts[np * 3 + 2] = p.z; np++; }
             nl++;
         }
         set1i(progLight_, "uNL", nl);
@@ -1058,7 +1099,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         glUniform4fv(ugl::U(progLight_, "uLParam"), MAXL, par);
         glUniform4fv(ugl::U(progLight_, "uLParam2"), MAXL, par2);
         glUniform4fv(ugl::U(progLight_, "uLOwn"), MAXL * 2, own);
-        glUniform2fv(ugl::U(progLight_, "uPts"), MAXP, pts);
+        glUniform3fv(ugl::U(progLight_, "uPts"), MAXP, pts);
         float gp[MAXG * 4] = {}, gc[MAXG * 4] = {};
         const int ng = std::min((int)glows_.size(), (int)MAXG);
         for (int i = 0; i < ng; i++) {
@@ -1154,6 +1195,22 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
         }
         const vec3 c2 = c * 0.45f;
         fx_.push_back({{ctr.x, ctr.y, 0.f, 0.f}, {3.6f, 1.f, 0.f, 0.f}, {c2.x, c2.y, c2.z, 0.f}, {0.f, 0.f, 0.f, 0.f}});
+    }
+    // (a piece just locked keeps that bloom an instant: it goes out softly, not at once)
+    for (const Lamp& l : lamps_) {
+        const float k = 1.f - smoothstepf(0.f, 0.3f, l.age);
+        if (k <= 0.f || bare || game.over()) continue;
+        const vec3 c = lightOf(l.type) * (0.05f * power * k);
+        vec3 ctr(0.f);
+        for (int y = 0; y < Game::H; y++)
+            for (int x = 0; x < Game::W; x++) {
+                if (shownId(x, y) != l.id) continue;
+                const float wx = layout::cellPos((float)x, 0.f).x, s = shownLight(y);
+                ctr += vec3(wx * s, rowY_[y] * s, s);
+                fx_.push_back({{wx, rowY_[y], 0.f, 0.f}, {1.25f, 1.f, 0.f, 0.f}, {c.x * s, c.y * s, c.z * s, 0.f}, {0.f, 0.f, 0.f, 0.f}});
+            }
+        const vec3 c2 = c * (0.45f * std::min(1.f, ctr.z * 0.25f));
+        if (ctr.z > 0.01f) fx_.push_back({{ctr.x / ctr.z, ctr.y / ctr.z, 0.f, 0.f}, {3.6f, 1.f, 0.f, 0.f}, {c2.x, c2.y, c2.z, 0.f}, {0.f, 0.f, 0.f, 0.f}});
     }
     for (const Contact& ct : contacts_) {
         if (bare) break;
