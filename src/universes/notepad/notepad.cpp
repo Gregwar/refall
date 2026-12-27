@@ -32,6 +32,7 @@
 #include <cstdlib>
 
 #include "layout.hpp"
+#include "universes/notepad/scratch.hpp"
 #include "universes/notepad/shaders.hpp"
 #include "universes/registry.hpp"
 
@@ -340,6 +341,7 @@ vec4 letter(Letter L) {
 )";
     labelHand_.move = hand_.move;
     if (!ghostText_.init()) std::fprintf(stderr, "[gl] notepad: the residue's lettering failed\n");
+    scratch_ = std::make_shared<notepad_scratch::Scratch>(compile, sh::FULLSCREEN_VS, progMark_);
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -427,6 +429,39 @@ void NotepadUniverse::drop(float strength) {
     markerBorn_ = drawing_ + 1;
     dirty_ = true;
     lastTick_ = -1; // draw now
+    dropNow_ = true;
+}
+
+void NotepadUniverse::dropEnd() {
+    dropOn_ = false;
+    if (scratch_) scratch_->end();
+}
+
+// What of the page the drop leaves in place, on scraps of paper (board units, x0, y0, x1, y1): the well, the
+// HUD's columns, the corners' words.
+void NotepadUniverse::scraps(const Frame& f, vec4 out[5]) const {
+    const float L = viewC_.x - viewH_.x, B = viewC_.y - viewH_.y, T = viewC_.y + viewH_.y;
+    out[0] = vec4{-5.7f, B - 2.f, 5.7f, T + 2.f};
+    out[1] = vec4{layout::LEFT_COLUMN[0] + 0.5f, B - 2.f, -5.f, T + 2.f};
+    out[2] = vec4{5.f, -5.1f, layout::RIGHT_COLUMN[2] + 0.35f, T + 2.f};
+    out[3] = out[4] = vec4{0.f, 0.f, 0.f, 0.f};
+    if (!f.hudBoxes) return;
+    for (size_t i = 0; i < f.hudBoxes->size() && i < f.hud.size(); i++) {
+        if (f.hud[i].alpha <= 0.03f || f.hud[i].text.empty()) continue;
+        const vec4& b = (*f.hudBoxes)[i];
+        if (b.z <= b.x) continue;
+        const vec4 q{L + b.x * px_, T - b.w * px_, L + b.z * px_, T - b.y * px_};
+        if (q.x > layout::LEFT_COLUMN[0] - 1.f) continue; // (the columns' own)
+        vec4& o = out[q.y > viewC_.y ? 3 : 4];
+        if (o.z <= o.x) o = q;
+        else o = vec4{std::min(o.x, q.x), std::min(o.y, q.y), std::max(o.z, q.z), std::max(o.w, q.w)};
+    }
+    for (int i = 3; i < 5; i++)
+        if (out[i].z > out[i].x) {
+            float x1 = out[i].z + 0.9f;
+            if (x1 > out[1].x - 2.6f) x1 = out[1].x + 1.f; // (no sliver between it and the column)
+            out[i] = vec4{L - 2.f, i == 3 ? out[i].y - 0.75f : B - 2.f, x1, i == 3 ? T + 2.f : out[i].w + 0.75f};
+        }
 }
 
 void NotepadUniverse::refresh(float strength) { refreshPending_ = std::max(refreshPending_, strength); }
@@ -1534,6 +1569,7 @@ void NotepadUniverse::emitStory(const Item& it, std::vector<Mark>& out) {
 // The story's words, lettered by hand over the page (multiplied in like the marks: felt or graphite on the
 // paper, chalk on the board).
 void NotepadUniverse::drawLabels() {
+    if (scratch_ && scratch_->full()) return; // (its things are hidden by the drop)
     bool any = false;
     for (const Item& it : items_) {
         if (it.kind != IT_TEXT || it.i0 >= 0) continue;
@@ -1691,7 +1727,8 @@ void NotepadUniverse::tick(const Frame& f, float since) {
     index_.swap(nextIndex);
     marks_.clear();
     for (size_t i = 0; i < items_.size(); i++)
-        if (i < fallFrom_ || i >= fallTo_) emit(items_[i], drawing_ - items_[i].born, false, marks_, nullptr);
+        if ((i < fallFrom_ || i >= fallTo_) && !(items_[i].kind == IT_STORY && scratch_ && (dropNow_ || scratch_->full()))) // (hidden by the drop)
+            emit(items_[i], drawing_ - items_[i].born, false, marks_, nullptr);
     fallMarks_ = marks_.size();
     for (size_t i = fallFrom_; i < fallTo_; i++) emit(items_[i], drawing_ - items_[i].born, false, marks_, nullptr);
     glBindBuffer(GL_ARRAY_BUFFER, markVbo_);
@@ -1829,6 +1866,15 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
         tick(f, 0.f);
     }
 
+    // ---- the drop
+    if (scratch_ && dropNow_ && !f.bare) {
+        dropNow_ = false;
+        notepad_scratch::Look lk;
+        lk.variant = variant_;
+        lk.light = V.light;
+        scratch_->start(sceneT_.w, sceneT_.h, music.beat, lk);
+    }
+
     // ---- the page: the paper, the residue, the drawing, the words
     sceneT_.bind();
     glDisable(GL_DEPTH_TEST);
@@ -1877,12 +1923,28 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
     }
     glDisable(GL_BLEND);
 
+    const bool dropping = scratch_ && scratch_->on() && !f.bare;
+    if (dropping) scratch_->render(sceneT_.w, sceneT_.h, music, f.paused ? 0.f : dt, vec4{viewC_.x, viewC_.y, viewH_.x, viewH_.y}, px_);
+
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
     glUseProgram(progPost_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
     set1i(progPost_, "uScene", 0);
+    set1f(progPost_, "uDrop", dropping ? 1.f : 0.f);
+    set1i(progPost_, "uDropTex", 1);
+    if (dropping) {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, scratch_->texture());
+        glActiveTexture(GL_TEXTURE0);
+        vec4 r[5];
+        scraps(f, r);
+        static const char* const N[5] = {"uScrap[0]", "uScrap[1]", "uScrap[2]", "uScrap[3]", "uScrap[4]"};
+        for (int i = 0; i < 5; i++) set4f(progPost_, N[i], r[i].x, r[i].y, r[i].z, r[i].w);
+        set4f(progPost_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+        set2f(progPost_, "uDropP", px_, scratch_->edge());
+    }
     set1f(progPost_, "uLight", V.light ? 1.f : 0.f);
     set1f(progPost_, "uFade", saturate(f.fade));
     set1f(progPost_, "uDim", pauseFade_);

@@ -2,6 +2,7 @@
 // NOTEPAD: a page of a squared notebook, drawn by hand in stop motion (see notepad.cpp).
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -11,6 +12,8 @@
 #include "ugl.hpp"
 #include "universe.hpp"
 
+namespace notepad_scratch { class Scratch; } // the drop (scratch.hpp)
+
 class NotepadUniverse : public Universe {
 public:
     ~NotepadUniverse() override;
@@ -19,7 +22,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
-    void dropEnd() override { dropOn_ = false; }
+    void dropEnd() override;
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; dirty_ = true; }
@@ -206,5 +209,9 @@ private:
     std::unordered_map<uint64_t, size_t> index_; // key -> item
     std::vector<Mark> marks_;                    // its marks
     size_t markCount_ = 0;
+    std::shared_ptr<notepad_scratch::Scratch> scratch_; // the drop: what goes on round the game, torn out of the page
+    bool dropNow_ = false; // it starts on the next frame
+    void scraps(const Frame& f, vec4 out[5]) const;
+
     Rng rng_{777};
 };

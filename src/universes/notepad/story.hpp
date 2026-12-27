@@ -33,6 +33,9 @@ struct Elem {
 // The free page: left of the HUD's left column, right of its right column (board units).
 struct Panel { float x0 = 0, x1 = 0, y0 = 0, y1 = 0; };
 
+// The little figure dancing, as lines (the drop's: scratched in the wax): on a beat, its feet at `at`, its size.
+void dancer(float beat, vec2 at, float s, std::vector<std::vector<vec2>>& out);
+
 class Story {
 public:
     // A new song: a new run of adventures.

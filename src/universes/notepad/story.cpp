@@ -3769,4 +3769,13 @@ void Story::build(int variant, double beat, const Panel P[2], std::vector<Elem>&
     }
 }
 
+void dancer(float beat, vec2 at, float s, std::vector<std::vector<vec2>>& out) {
+    Skel S = toprock(beat);
+    auto W = [&](int j) { return at + S.j[j] * s; };
+    out.push_back({W(FT0), W(KN0), W(HIP), W(KN1), W(FT1)});
+    out.push_back({W(HIP), W(NECK)});
+    out.push_back({W(HA0), W(EL0), W(NECK), W(EL1), W(HA1)});
+    out.push_back(ellipse(W(HEAD), HEADR * s, HEADR * s));
+}
+
 } // namespace notepad_story

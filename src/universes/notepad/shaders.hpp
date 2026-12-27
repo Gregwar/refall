@@ -391,10 +391,40 @@ out vec4 frag;
 uniform sampler2D uScene;
 uniform float uLight, uFade, uDim, uBridge;
 uniform vec3 uBridgeCol, uBridgeInk;
+// the drop (scratch.hpp): its picture round the scraps of the page the game stays on
+uniform float uDrop;
+uniform sampler2D uDropTex;
+uniform vec4 uScrap[5], uView;
+uniform vec2 uDropP; // board units per pixel, the torn edge (1) or healed (0)
+float scraps(vec2 p) {
+    float d = 1e3;
+    for (int i = 0; i < 5; i++) {
+        vec4 r = uScrap[i];
+        if (r.z <= r.x) continue;
+        vec2 q = abs(p - 0.5 * (r.xy + r.zw)) - 0.5 * (r.zw - r.xy);
+        d = min(d, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0));
+    }
+    return d;
+}
 void main() {
     vec4 s = texture(uScene, vUv);
     vec3 c = uLight > 0.5 ? s.rgb : 1.0 - s.rgb;
     float cov = clamp(s.a, 0.0, 1.0);
+    if (uDrop > 0.5) {
+        vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+        vec4 o = texture(uDropTex, vUv);
+        o.rgb /= max(o.a, 1e-3);
+        // torn by hand: a ragged line, the paper's core showing along it
+        float d = scraps(p) + 0.42 * (vnoise(p * 0.85 + 3.0) - 0.4) + 0.22 * (vnoise(p * 3.7) - 0.5) + 0.07 * (vnoise(p * 15.0) - 0.5);
+        float a = 1.0 - smoothstep(-0.7 * uDropP.x, 0.7 * uDropP.x, d);
+        float core = 0.06 + 0.24 * vnoise(p * 1.5 + 20.0) + 0.06 * vnoise(p * 13.0);
+        vec3 fibre = (uLight > 0.5 ? vec3(0.985, 0.98, 0.96) : vec3(0.4, 0.43, 0.41)) * (0.88 + 0.12 * vnoise(p * vec2(33.0, 27.0)));
+        vec3 sheet = mix(c, fibre, uDropP.y * smoothstep(-core - uDropP.x, -core + uDropP.x, d));
+        float sh = 1.0 - smoothstep(-0.5, 1.25, scraps(p - vec2(0.3, -0.45)));
+        vec3 under = mix(c, o.rgb, clamp(o.a, 0.0, 1.0)) * (1.0 - 0.5 * sh * uDropP.y);
+        c = mix(under, sheet, a);
+        cov *= a;
+    }
     if (uWipe.x > 0.0) {
         vec2 q = vec2(vUv.x * uWipe.w, vUv.y);
         bool board = uWipe.z > 0.5;
