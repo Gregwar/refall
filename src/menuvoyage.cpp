@@ -393,11 +393,11 @@ void MenuLook::hints(float x, float y, float a) {
             fade(a * near);
             struct B { const char* s; bool main; Menu::What what; };
             std::vector<B> row;
-            if (open) row.push_back({"PLAY", true, Menu::T_PLAY});
             if (n() > 1) row.push_back({"ALL LEVELS", false, Menu::T_WIDE});
             const bool beat = v.level != v.next;
             if (beat && v.portrait) row.push_back({"LEVEL TO BEAT", false, Menu::T_TO_BEAT}); // (upright, all on one line, closer together if need be)
             float gap = 34, pad = 46, size = 40, words = 0;
+            if (open && v.portrait) row.push_back({"PLAY", true, Menu::T_PLAY}); // (at the right, under the thumb)
             for (const B& b : row) words += width(REG, b.s, size, 0.12f);
             const float room = VW - 2 * x, k = (float)row.size();
             if (words + 2 * pad * k + gap * (k - 1) > room) {
@@ -406,7 +406,11 @@ void MenuLook::hints(float x, float y, float a) {
                 size *= std::min(1.f, (room - 2 * pad * k - gap * (k - 1)) / words);
             }
             float bx = x;
-            for (const B& b : row) bx += button(bx, yb, b.s, b.main, b.what, size, pad) + gap;
+            const auto play = [&](float y) { button(VW - x - width(REG, "PLAY", size, 0.12f) - 2 * pad, y, "PLAY", true, Menu::T_PLAY, size, pad); };
+            for (const B& b : row)
+                if (b.main) play(yb);
+                else bx += button(bx, yb, b.s, false, b.what, size, pad) + gap;
+            if (open && !v.portrait) play(yb + apart(116));
             if (beat && !v.portrait) button(x, yb + apart(116), "LEVEL TO BEAT", false, Menu::T_TO_BEAT);
         }
         live_ = was && far > 0.6f;
