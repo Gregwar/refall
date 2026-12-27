@@ -97,7 +97,25 @@ void slowCall(const char* name, double ms) {
     std::snprintf(b, sizeof(b), "%s: %.1f ms (%s)", name, ms, programKey().c_str());
     if (g_slowCalls.size() < 40) g_slowCalls.push_back(b);
 }
-template <class F> void watched(F&& call) {
+GLuint g_bound = 0;               // the framebuffer drawn into
+bool g_windowed = true;           // already drawn into the window in this frame
+void (*g_beforeWindow)() = nullptr;
+void (*g_afterWindow)() = nullptr;
+template <class F> void toWindow(F&& call) {
+    if (g_bound != 0 || g_windowed || !g_beforeWindow) { call(); return; }
+    g_windowed = true;
+    g_beforeWindow();
+    call();
+    g_afterWindow();
+}
+PFNGLBINDFRAMEBUFFERPROC w0_Bind;
+void GLAD_API_PTR w0w_Bind(GLenum t, GLuint f) { if (t != GL_READ_FRAMEBUFFER) g_bound = f; w0_Bind(t, f); }
+PFNGLCLEARPROC w0_Clear;
+void GLAD_API_PTR w0w_Clear(GLbitfield m) { toWindow([&] { w0_Clear(m); }); }
+PFNGLBLITFRAMEBUFFERPROC w0_Blit;
+void GLAD_API_PTR w0w_Blit(GLint a, GLint b, GLint c, GLint d, GLint e, GLint f, GLint g, GLint h, GLbitfield m, GLenum fl) { toWindow([&] { w0_Blit(a, b, c, d, e, f, g, h, m, fl); }); }
+template <class F> void watched(F&& draw) {
+    auto call = [&] { toWindow(draw); };
     const auto t0 = std::chrono::steady_clock::now();
     call();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -193,6 +211,9 @@ GLboolean GLAD_API_PTR sw_UnmapBuffer(GLenum target) { GLboolean r{}; called("gl
 PFNGLGETUNIFORMLOCATIONPROC s_GetUniformLocation;
 GLint GLAD_API_PTR sw_GetUniformLocation(GLuint program, const GLchar * name) { GLint r{}; called("glGetUniformLocation", [&] { r = s_GetUniformLocation(program, name); }); return r; }
 void watch() {
+    w0_Bind = glad_glBindFramebuffer; glad_glBindFramebuffer = w0w_Bind;
+    w0_Clear = glad_glClear; glad_glClear = w0w_Clear;
+    w0_Blit = glad_glBlitFramebuffer; glad_glBlitFramebuffer = w0w_Blit;
     if (std::getenv("REFALL_SLOW_CALLS")) {
         s_Finish = glad_glFinish; glad_glFinish = sw_Finish;
         s_Flush = glad_glFlush; glad_glFlush = sw_Flush;
@@ -333,6 +354,11 @@ void tellKeys() {
 } // namespace
 
 namespace gpuprofile {
+
+#ifdef REFALL_XBOX
+void onWindow(void (*before)(), void (*after)()) { g_beforeWindow = before; g_afterWindow = after; }
+void windowFrame() { g_windowed = false; }
+#endif
 
 void rehearsing(bool on) {
     g_rehearsing = on;

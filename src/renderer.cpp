@@ -953,7 +953,40 @@ void Renderer::sampleFrame() {
             if (f) { glDeleteSync(f); f = nullptr; }
         smp_.cur = 0;
     }
-#ifdef REFALL_WEB
+#ifdef REFALL_XBOX
+    // (every other frame, and each read taken once the GPU is done with it, never waited for: that wait held the next
+    // frame back, one in two then missed where the GPU takes most of the time)
+    for (int k = 0; k < 3; k++) {
+        const int i = (smp_.cur + k) % 3; // (the oldest first)
+        if (!smp_.fence[i]) continue;
+        const GLenum done = glClientWaitSync(smp_.fence[i], 0, 0);
+        if (done != GL_ALREADY_SIGNALED && done != GL_CONDITION_SATISFIED) break;
+        glDeleteSync(smp_.fence[i]);
+        smp_.fence[i] = nullptr;
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, smp_.pbo[i]);
+        if (const void* m = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)sw * sh * 4, GL_MAP_READ_BIT)) {
+            smp_.px.assign((const unsigned char*)m, (const unsigned char*)m + (size_t)sw * sh * 4);
+            smp_.pw = sw;
+            smp_.ph = sh;
+            glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+        }
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    }
+    if (smp_.frame % 2 == 0 && !smp_.fence[smp_.cur]) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, smp_.tex);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w_, h_);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, smp_.fbo);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, smp_.pbo[smp_.cur]);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        smp_.fence[smp_.cur] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        smp_.cur = (smp_.cur + 1) % 3;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+#elif defined(REFALL_WEB)
     // (20 times a second: the copy, its mipmaps and the read are not free on a small GPU; see takeSample)
     if ((smp_.wait -= hudDt_) <= 0.f && !smp_.fence[smp_.cur]) {
         smp_.wait = SAMPLE_EVERY;

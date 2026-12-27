@@ -13,5 +13,11 @@ void mark(const char* text);
 // left for the play. hitch(): on the Xbox, after a late frame, with REFALL_HITCH: what was new in it, its slow calls.
 void rehearsing(bool on);
 void hitch();
+#ifdef REFALL_XBOX
+// The frame's first drawing into the window: before() just before it, after() just after (once a frame, from
+// windowFrame() on). There the GPU may wait for the screen to be done with that image: a time taken over it says nothing.
+void onWindow(void (*before)(), void (*after)());
+void windowFrame();
+#endif
 } // namespace gpuprofile
 #endif

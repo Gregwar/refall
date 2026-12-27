@@ -49,25 +49,33 @@ namespace fs = std::filesystem;
 // own clock, read a few frames later: nothing waits), the sound's late blocks; and at once a frame over 60 ms.
 class FramePace {
 public:
+    // The GPU's time: from the frame's start to its first drawing into the window, and from after that one to its end. (That
+    // one waits for the screen to let the image go, where the next frame is prepared while this one is drawn: the whole
+    // frame timed gave 16 ms for 8.)
+    FramePace() {
+        at() = this;
+        gpuprofile::onWindow([] { at()->stamp(1); glFlush(); }, [] { at()->stamp(2); });
+    }
     void drawn() { // the frame's commands are all sent
         const auto now = std::chrono::steady_clock::now();
         if (n_ > 0 || late_) cpu_ += std::chrono::duration<double, std::milli>(now - shown_).count();
-        if (!q_[0][0]) glGenQueries(2 * RING, &q_[0][0]);
-        if (begun_) { glQueryCounter(q_[at_][1], GL_TIMESTAMP); full_[at_] = true; at_ = (at_ + 1) % RING; }
+        if (!q_[0][0]) glGenQueries(4 * RING, &q_[0][0]);
+        if (begun_) { stamp(3); full_[at_] = marks_; at_ = (at_ + 1) % RING; begun_ = false; }
         for (int i = 0; i < RING; i++) {
             GLint ready = 0;
             if (!full_[i]) continue;
-            glGetQueryObjectiv(q_[i][1], GL_QUERY_RESULT_AVAILABLE, &ready);
+            glGetQueryObjectiv(q_[i][3], GL_QUERY_RESULT_AVAILABLE, &ready);
             if (!ready) continue;
-            GLuint64 a = 0, b = 0;
-            glGetQueryObjectui64v(q_[i][0], GL_QUERY_RESULT, &a);
-            glGetQueryObjectui64v(q_[i][1], GL_QUERY_RESULT, &b);
-            full_[i] = false;
-            gpu_ += (b - a) / 1e6;
-            gpuWorst_ = std::max(gpuWorst_, (b - a) / 1e6);
+            GLuint64 t[4] = {};
+            for (int k = 0; k < 4; k++)
+                if (full_[i] >> k & 1) glGetQueryObjectui64v(q_[i][k], GL_QUERY_RESULT, &t[k]);
+            const double ms = (full_[i] == 15 ? (double)(t[1] - t[0]) + (double)(t[3] - t[2]) : (double)(t[3] - t[0])) / 1e6;
+            full_[i] = 0;
+            gpu_ += ms;
+            gpuWorst_ = std::max(gpuWorst_, ms);
             gpuN_++;
-            mean_ += ((b - a) / 1e6 - mean_) * 0.15;
-            recent_ += (b - a) / 1e6;
+            mean_ += (ms - mean_) * 0.15;
+            recent_ += ms;
             recentN_++;
         }
     }
@@ -76,7 +84,9 @@ public:
         const double ms = std::chrono::duration<double, std::milli>(now - shown_).count();
         shown_ = now;
         begun_ = !full_[at_] && q_[0][0];
-        if (begun_) glQueryCounter(q_[at_][0], GL_TIMESTAMP);
+        marks_ = 0;
+        stamp(0);
+        gpuprofile::windowFrame();
         if (n_++ == 0) { since_ = now; return; }
         if (paused_) { paused_ = false; n_--; return; }
         sum_ += ms;
@@ -95,7 +105,7 @@ public:
         n_ = late_ = gpuN_ = sound_ = 0;
         sum_ = worst_ = cpu_ = gpu_ = gpuWorst_ = 0;
     }
-    void pause() { paused_ = true; } // the frame under way isn't counted
+    void pause() { paused_ = true; begun_ = false; } // the frame under way isn't counted
     // After a frame is given to the screen: waits until the GPU is done with it, so that nothing queues behind a key
     // press; where the GPU takes most of the frame, until it is done with the one before instead: the next frame is
     // prepared while it draws this one. One after the other, 2.5 ms of preparing and 14.3 of drawing missed one frame in
@@ -133,8 +143,15 @@ private:
     int recentN_ = 0;
     bool paused_ = false;
     static constexpr int RING = 6;
-    GLuint q_[RING][2] = {};
-    bool full_[RING] = {}, begun_ = false;
+    GLuint q_[RING][4] = {};
+    int full_[RING] = {}, marks_ = 0; // the timestamps taken (bits)
+    bool begun_ = false;
+    static FramePace*& at() { static FramePace* p = nullptr; return p; }
+    void stamp(int k) {
+        if (!begun_) return;
+        glQueryCounter(q_[at_][k], GL_TIMESTAMP);
+        marks_ |= 1 << k;
+    }
     int at_ = 0, n_ = 0, late_ = 0, gpuN_ = 0, sound_ = 0;
     double sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0, gpuWorst_ = 0;
     std::chrono::steady_clock::time_point shown_{}, since_{};
@@ -143,8 +160,9 @@ private:
 // The console's adaptive resolution (the web's, web::adaptResolution, on a GPU whose time is known): where a frame
 // takes the GPU more than it has, the world of the universes that can (Universe::scalableWorld) is drawn at a share of
 // the resolution; the pieces, the well and the HUD stay whole and sharp. A change remakes the world's buffers, a frame
-// lost: so it goes straight to the share the GPU's time asks for, comes back up rarely, and each universe's is kept from
-// one run to the next (<data>/world-scale.tsv), to start there. (The world over two frames, as on the web, trembled at the
+// lost: so each universe starts at the share its heaviest moments were measured to need on a Series S (STARTS), goes
+// straight to the one the GPU's time asks for if that is not enough, comes back up rarely, never with a drop near, and
+// keeps it from one run to the next (<data>/world-share.tsv). (The world over two frames, as on the web, trembled at the
 // screen's edges as the camera moves, and its frames came unevenly.)
 class WorldPace {
 public:
@@ -154,7 +172,8 @@ public:
         const auto it = levels_.find(universe);
         return it != levels_.end() ? SCALES[it->second] : 1.f;
     }
-    void update(double now, const char* universe, bool scalable, bool busy, FramePace& pace) {
+    // toDrop: the seconds to the next drop (-1: none), inDrop: in one
+    void update(double now, const char* universe, bool scalable, bool busy, float toDrop, bool inDrop, FramePace& pace) {
         if (!loaded_) load();
         if (universe != universe_) {
             universe_ = universe;
@@ -169,11 +188,12 @@ public:
             return;
         }
         if (!scalable) return;
-        if (busy || now - changed_ < 0.4) { pace.takeGpu(); looked_ = now; return; }
-        if (now - looked_ < 0.35) return;
+        if (busy || now - changed_ < 0.3) { pace.takeGpu(); looked_ = now; return; }
+        if (now - looked_ < 0.15) return;
         looked_ = now;
-        const double gpu = pace.takeGpu();
+        const double gpu = pace.takeGpu(); // (over the last 8 frames at least)
         if (gpu < 0) return;
+        if (inDrop || (toDrop >= 0.f && toDrop < 25.f)) calm_ = now; // (lighter now than it soon will be)
         if (before_ > 0) { // the first look after a step down: did it help?
             const bool helped = gpu < 0.93 * before_;
             before_ = 0;
@@ -195,18 +215,23 @@ public:
 private:
     static constexpr int COUNT = 7;
     static constexpr float SCALES[COUNT] = {1.f, 0.85f, 0.72f, 0.61f, 0.52f, 0.44f, 0.37f};
+    static constexpr std::pair<const char*, int> STARTS[] = {{"BIOME", 5}, {"LIBRARY", 3}};
     static double share(int l) { return SCALES[l] * SCALES[l]; }
-    static std::string file() { return (platform::appDataDir() / "world-scale.tsv").string(); }
+    static std::string file() { return (platform::appDataDir() / "world-share.tsv").string(); }
     void set(int level, double now, double gpu) {
         level_ = levels_[universe_] = level;
         scale = SCALES[level];
         changed_ = now;
         std::printf("[pace] world x%.2f (GPU %.1f ms)\n", scale, gpu);
+        if (std::getenv("REFALL_PACE_FRESH")) return;
         std::ofstream f(file());
         for (const auto& [u, l] : levels_) f << u << '\t' << l << '\n';
     }
     void load() {
         loaded_ = true;
+        if (gfx::gpuName().find("arden") != std::string::npos) // (the Series S; a Series X finds its own)
+            for (const auto& [u, l] : STARTS) levels_[u] = l;
+        if (std::getenv("REFALL_PACE_FRESH")) return; // (testing: nothing kept from before)
         std::ifstream f(file());
         for (std::string line; std::getline(f, line);) {
             const size_t tab = line.find('\t');
@@ -2178,7 +2203,7 @@ bool App::frame() {
         float autoScale = worldScale; // (REFALL_WORLD_SCALE: held there)
 #ifdef REFALL_XBOX
         if (!std::getenv("REFALL_WORLD_SCALE") && mode_ != MODE_MENU) {
-            worldPace_.update(runTime_, universes::entry(R_.universe()).name, R_.scalableWorld(), R_.changing() || pendingUniverse_.index >= 0, framePace_);
+            worldPace_.update(runTime_, universes::entry(R_.universe()).name, R_.scalableWorld(), R_.changing() || pendingUniverse_.index >= 0, music_.toDrop, music_.inDrop, framePace_);
             autoScale = worldPace_.scale;
         }
 #endif
