@@ -223,7 +223,7 @@ inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 iA; // x, y, half, rotation
 layout(location = 2) in vec4 iB; // the same-piece neighbours' mask, alpha, mode (0 block, 1 ghost), scale
-layout(location = 3) in vec4 iC; // color, k (< 0 a lock's brightening, > 0 the game over's greying)
+layout(location = 3) in vec4 iC; // color, k (< 0 a cleared cell's brightening, > 0 the game over's greying)
 uniform mat4 uVP;
 out vec2 vU;
 flat out vec4 vB, vC;
@@ -274,7 +274,7 @@ void main() {
         // the ghost: a faint wash of the piece's color inside a thin line of it (one line around the piece's shape)
         float W = uLine / sc;
         a = max(a * 0.16, cov(abs(d + W * 0.5) - W * 0.5) * 0.7);
-    } else if (vC.w < 0.0) c = mix(c, uShine, -vC.w);   // a lock's brief brightening
+    } else if (vC.w < 0.0) c = mix(c, uShine, -vC.w);   // a cleared cell's brightening
     else {
         float l = dot(c, vec3(0.299, 0.587, 0.114));     // the game over's greying
         c = mix(c, vec3(l) * 0.8 + 0.1, vC.w);
