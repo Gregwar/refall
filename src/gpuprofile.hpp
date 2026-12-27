@@ -8,5 +8,10 @@ void frame();   // once a frame, when it is done
 // given by setTime), and "# text" lines from mark(): the frames' spread (min, max, median), not only their mean
 void setTime(double seconds);
 void mark(const char* text);
+// REFALL_DRAW_KEYS=1: every program with each set of states it draws in (what a driver may finish it again for), told the
+// first time it comes up in play, "[keys]"; those seen while rehearsing (Renderer::rehearse) only counted: none should be
+// left for the play. hitch(): on the Xbox, after a late frame, with REFALL_HITCH: what was new in it, its slow calls.
+void rehearsing(bool on);
+void hitch();
 } // namespace gpuprofile
 #endif

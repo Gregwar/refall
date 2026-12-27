@@ -671,6 +671,87 @@ static std::string rolledLoops(const char* src) {
     return s.insert(eol + 1, "uniform int refallZero;\n");
 }
 
+#ifndef REFALL_WEB
+// ---- The programs kept (see keepPrograms)
+namespace {
+struct KeptUniform { GLint at; GLenum type; float f[16]; GLint i[4]; };
+struct Kept { GLuint p; bool used; std::vector<KeptUniform> start; };
+bool g_keep = false;
+std::mutex g_keepMutex; // (a worker thread's context makes programs too)
+std::unordered_map<std::string, std::vector<Kept>> g_kept; // by their shaders
+std::unordered_map<GLuint, std::string> g_keptKey;
+PFNGLDELETEPROGRAMPROC g_deleteProgram = nullptr;
+
+int uniformFloats(GLenum t) {
+    switch (t) {
+    case GL_FLOAT: return 1; case GL_FLOAT_VEC2: return 2; case GL_FLOAT_VEC3: return 3; case GL_FLOAT_VEC4: return 4;
+    case GL_FLOAT_MAT2: return 4; case GL_FLOAT_MAT3: return 9; case GL_FLOAT_MAT4: return 16;
+    default: return 0; // (integers, samplers)
+    }
+}
+void readUniforms(Kept& k) {
+    GLint n = 0;
+    glGetProgramiv(k.p, GL_ACTIVE_UNIFORMS, &n);
+    for (GLint i = 0; i < n; i++) {
+        char name[256];
+        GLint size = 0;
+        GLsizei len = 0;
+        GLenum type = 0;
+        glGetActiveUniform(k.p, (GLuint)i, sizeof(name) - 16, &len, &size, &type, name);
+        if (size > 1) if (char* b = std::strrchr(name, '['); b && !std::strcmp(b, "[0]")) *b = 0;
+        for (GLint e = 0; e < size; e++) {
+            KeptUniform u{};
+            const std::string one = size > 1 ? std::string(name) + "[" + std::to_string(e) + "]" : std::string(name);
+            u.at = glGetUniformLocation(k.p, one.c_str());
+            if (u.at < 0) continue;
+            u.type = type;
+            if (uniformFloats(type)) glGetUniformfv(k.p, u.at, u.f);
+            else glGetUniformiv(k.p, u.at, u.i);
+            k.start.push_back(u);
+        }
+    }
+}
+void resetUniforms(const Kept& k) {
+    GLint prog0 = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &prog0);
+    glUseProgram(k.p);
+    for (const KeptUniform& u : k.start) switch (u.type) {
+        case GL_FLOAT: glUniform1fv(u.at, 1, u.f); break;
+        case GL_FLOAT_VEC2: glUniform2fv(u.at, 1, u.f); break;
+        case GL_FLOAT_VEC3: glUniform3fv(u.at, 1, u.f); break;
+        case GL_FLOAT_VEC4: glUniform4fv(u.at, 1, u.f); break;
+        case GL_FLOAT_MAT2: glUniformMatrix2fv(u.at, 1, GL_FALSE, u.f); break;
+        case GL_FLOAT_MAT3: glUniformMatrix3fv(u.at, 1, GL_FALSE, u.f); break;
+        case GL_FLOAT_MAT4: glUniformMatrix4fv(u.at, 1, GL_FALSE, u.f); break;
+        case GL_INT_VEC2: case GL_BOOL_VEC2: glUniform2iv(u.at, 1, u.i); break;
+        case GL_INT_VEC3: case GL_BOOL_VEC3: glUniform3iv(u.at, 1, u.i); break;
+        case GL_INT_VEC4: case GL_BOOL_VEC4: glUniform4iv(u.at, 1, u.i); break;
+        case GL_UNSIGNED_INT: glUniform1ui(u.at, (GLuint)u.i[0]); break;
+        default: glUniform1iv(u.at, 1, u.i); break;
+    }
+    glUseProgram(prog0 > 0 && glIsProgram((GLuint)prog0) ? (GLuint)prog0 : 0);
+}
+void GLAD_API_PTR keepDeleted(GLuint p) {
+    {
+        std::lock_guard<std::mutex> lock(g_keepMutex);
+        if (const auto it = g_keptKey.find(p); it != g_keptKey.end()) {
+            for (Kept& k : g_kept[it->second])
+                if (k.p == p) k.used = false;
+            return;
+        }
+    }
+    g_deleteProgram(p);
+}
+} // namespace
+
+void keepPrograms() {
+    if (g_keep) return;
+    g_keep = true;
+    g_deleteProgram = glad_glDeleteProgram;
+    glad_glDeleteProgram = keepDeleted;
+}
+#endif
+
 GLuint program(const char* vs, const char* fs, const char* name, bool check) {
     std::string vsEdit, fsEdit;
     if (static const bool edits = std::getenv("REFALL_SHADER_EDIT") != nullptr; edits) {
@@ -684,7 +765,14 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
     static const bool mask = std::getenv("REFALL_MASK_DISCARD") != nullptr;
 #endif
     std::string masked;
-    if (mask) { masked = maskForDiscard(fs); fs = masked.c_str(); }
+    static const char* early = std::getenv("REFALL_EARLY"); // (testing: these programs' depth test before their shader)
+    if (early && name && (std::string(",") + early + ",").find(std::string(",") + name + ",") != std::string::npos) {
+        fsEdit = fs;
+        fsEdit.insert(fsEdit.find('\n') + 1, "#extension GL_ARB_shader_image_load_store : require\nlayout(early_fragment_tests) in;\n");
+        fs = fsEdit.c_str();
+    }
+    static const bool real = std::getenv("REFALL_REAL_DISCARD") != nullptr; // (testing)
+    if (mask && !real) { masked = maskForDiscard(fs); fs = masked.c_str(); }
     // On the Xbox the driver takes seconds over some big shaders (13 s for MEGACITY's sky), two to four times less with
     // their loops kept as loops. (REFALL_ROLL=name,name...: these programs' instead, anywhere, for testing; "none")
     std::string rolled;
@@ -704,6 +792,19 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
         eol != std::string::npos && std::strstr(fs, "REFALL_XBOX")) {
         masked = std::string(fs).insert(eol + 1, "#define REFALL_XBOX\n");
         fs = masked.c_str();
+    }
+#endif
+#ifndef REFALL_WEB
+    const std::string key = g_keep ? std::string(name ? name : "") + '\n' + vs + '\n' + fs : std::string();
+    if (g_keep) {
+        std::lock_guard<std::mutex> lock(g_keepMutex);
+        if (const auto it = g_kept.find(key); it != g_kept.end())
+            for (Kept& k : it->second)
+                if (!k.used) {
+                    k.used = true;
+                    resetUniforms(k);
+                    return k.p;
+                }
     }
 #endif
     // REFALL_COMPILE_TIMES: each program's build (compile and link, waited for), ms
@@ -727,6 +828,15 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
         glDeleteShader(a);
         glDeleteShader(b);
     }
+#ifndef REFALL_WEB
+    if (g_keep) {
+        Kept k{p, true, {}};
+        readUniforms(k);
+        std::lock_guard<std::mutex> lock(g_keepMutex);
+        g_keptKey[p] = key;
+        g_kept[key].push_back(std::move(k));
+    }
+#endif
     return p;
 }
 

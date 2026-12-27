@@ -27,6 +27,9 @@ void drawTexture(GLuint tex);
 // Compiles and links a program; errors go to stderr, prefixed by `name`.
 // check = false: the driver isn't asked for the result, so it may build the program in the background (the web).
 GLuint program(const char* vs, const char* fs, const char* name, bool check = true);
+// The programs kept once deleted (the console, whose driver builds each at its first draws, again for every set of
+// states, and forgets it all with it): one asked again with the same shaders is the same program, its uniforms as new.
+void keepPrograms(); // (not on the web)
 // What a program just linked (from its vertex and fragment shaders) gave: its errors to stderr, its shaders deleted. On
 // the web later (settlePrograms): a status asked waits for that program's build, one after the other, while the browser
 // builds side by side those asked in a row.

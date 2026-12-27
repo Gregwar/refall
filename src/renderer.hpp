@@ -109,6 +109,11 @@ public:
     // host's textures), nothing of it kept (the next frame draws over it): the drivers build their programs again for
     // each target at its first draw, up to a second for a big world's, so while it loads (on the web under LOADING)
     void warm(const Game& game, const MusicState& music, double time);
+    // A universe about to be made, played through beforehand by a copy of it then thrown away: the scene at each stage,
+    // the drop, a clear of each size, the bonus, the game over, drawn a few frames each and never shown. For the console,
+    // whose driver finishes a program at its first draw with each set of states, up to a fifth of a second in the middle
+    // of a drop: with the programs kept (ugl::keepPrograms), the universe made next finds them all ready.
+    void rehearse(int index, const SongLook& look, double time, float worldScale);
     // Board space -> window pixels, through the universe shown (blended during a change).
     vec2 project(const vec3& p) const;
     bool screenshot(const std::string& path);

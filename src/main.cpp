@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <random>
 #include <string>
 #include <thread>
@@ -63,6 +64,7 @@ public:
             glGetQueryObjectui64v(q_[i][1], GL_QUERY_RESULT, &b);
             full_[i] = false;
             gpu_ += (b - a) / 1e6;
+            gpuWorst_ = std::max(gpuWorst_, (b - a) / 1e6);
             gpuN_++;
             recent_ += (b - a) / 1e6;
             recentN_++;
@@ -80,12 +82,17 @@ public:
         worst_ = std::max(worst_, ms);
         late_ += ms > 20.0;
         sound_ += lateSound;
-        if (ms > 60.0) std::printf("[pace] a frame of %.0f ms (%s, song %.1f s)\n", ms, scene, song);
+        // (REFALL_HITCH=ms: from that long on, and what it had to do, see gpuprofile::hitch)
+        static const double hitch = std::getenv("REFALL_HITCH") ? std::atof(std::getenv("REFALL_HITCH")) : 60.0;
+        if (ms > hitch) {
+            std::printf("[pace] a frame of %.0f ms (%s, song %.2f s)\n", ms, scene, song);
+            gpuprofile::hitch();
+        }
         if (std::chrono::duration<double>(now - since_).count() < 10.0) return;
-        std::printf("[pace] %s, song %.0f s: %.1f fps, %.0f%% late, worst %.0f ms; CPU %.1f ms, GPU %.1f ms; sound late %d\n", scene, song,
-                    1000.0 * (n_ - 1) / sum_, 100.0 * late_ / (n_ - 1), worst_, cpu_ / n_, gpuN_ ? gpu_ / gpuN_ : -1.0, sound_);
+        std::printf("[pace] %s, song %.0f s: %.1f fps, %.0f%% late, worst %.0f ms; CPU %.1f ms, GPU %.1f ms, worst %.1f; sound late %d\n", scene, song,
+                    1000.0 * (n_ - 1) / sum_, 100.0 * late_ / (n_ - 1), worst_, cpu_ / n_, gpuN_ ? gpu_ / gpuN_ : -1.0, gpuWorst_, sound_);
         n_ = late_ = gpuN_ = sound_ = 0;
-        sum_ = worst_ = cpu_ = gpu_ = 0;
+        sum_ = worst_ = cpu_ = gpu_ = gpuWorst_ = 0;
     }
     void pause() { paused_ = true; } // the frame under way isn't counted
     // The GPU's time a frame since the last call, ms (-1: too few frames to tell).
@@ -103,7 +110,7 @@ private:
     GLuint q_[RING][2] = {};
     bool full_[RING] = {}, begun_ = false;
     int at_ = 0, n_ = 0, late_ = 0, gpuN_ = 0, sound_ = 0;
-    double sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0;
+    double sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0, gpuWorst_ = 0;
     std::chrono::steady_clock::time_point shown_{}, since_{};
 };
 
@@ -116,6 +123,11 @@ private:
 class WorldPace {
 public:
     float scale = 1.f;
+    float at(const char* universe) { // (the share a universe starts at)
+        if (!loaded_) load();
+        const auto it = levels_.find(universe);
+        return it != levels_.end() ? SCALES[it->second] : 1.f;
+    }
     void update(double now, const char* universe, bool scalable, bool busy, FramePace& pace) {
         if (!loaded_) load();
         if (universe != universe_) {
@@ -384,6 +396,8 @@ private:
     int songUniverse(int* variant);
     void changeUniverse(int index, int variant, transitions::Reason why, bool instant);
     void doChangeUniverse(int index, int variant, transitions::Reason why, bool instant);
+    void rehearse(int index, int variant);
+    std::set<std::pair<int, int>> rehearsed_; // the universes (and variants) played through since the start
 #if defined(REFALL_WEB) || defined(REFALL_XBOX)
     // The web (and the Xbox, whose driver takes seconds over a heavy shader's first draw): a universe's start (its shaders compiled and linked, its meshes built) stalls the page, and the
     // browser, short of audio blocks, repeats the song's last one. So a change waits: the song fades out and a
@@ -914,6 +928,9 @@ void App::runPendingUniverse() {
     if (++p.frames < 2 || (!audio_.heldSilent() && clock() - p.since < 0.25)) return;
     const PendingUniverse go = p;
     p.index = -1;
+#ifdef REFALL_XBOX
+    rehearse(go.index, go.variant);
+#endif
     const double t0 = clock();
     doChangeUniverse(go.index, go.variant, go.why, go.instant);
     ugl::settlePrograms();
@@ -938,7 +955,31 @@ void App::runPendingUniverse() {
 }
 #endif
 
+#ifndef REFALL_WEB
+// The console: a universe not seen yet is played through first, unseen (Renderer::rehearse), so that its drop finds its
+// programs ready. (REFALL_REHEARSE=0: not; =1 on a PC: too, before each universe, to check it with REFALL_DRAW_KEYS)
+void App::rehearse(int index, int variant) {
+    static const char* v = std::getenv("REFALL_REHEARSE");
+    if (v && v[0] == '0') return;
+    if (!rehearsed_.insert({index, variant}).second) return;
+    ugl::keepPrograms();
+    SongLook l = look_;
+    l.variant = variant;
+    float scale = 1.f;
+#ifdef REFALL_XBOX
+    if (!std::getenv("REFALL_WORLD_SCALE")) scale = worldPace_.at(universes::entry(index).name);
+#endif
+    gpuprofile::rehearsing(true);
+    R_.rehearse(index, l, runTime_, scale);
+    gpuprofile::rehearsing(false);
+}
+#endif
+
 void App::doChangeUniverse(int index, int variant, transitions::Reason why, bool instant) {
+#if !defined(REFALL_XBOX) && !defined(REFALL_WEB)
+    static const bool check = std::getenv("REFALL_REHEARSE") && std::getenv("REFALL_REHEARSE")[0] == '1';
+    if (check) rehearse(index, variant);
+#endif
     SongLook l = look_;
     l.variant = variant;
     if (track_) l.remaining = (float)std::max(0.0, track_->duration() - songTime_); // mid-song: the time left

@@ -82,6 +82,8 @@ public:
     // Testing (scene reviews): replaces the board with a mid-game stack that uses every piece color, with a
     // well so no row is full, a held piece and a fresh piece at the top.
     void debugFillBoard(uint64_t seed);
+    // The host's rehearsal of a universe (Renderer::rehearse): lines cleared, with no play.
+    void debugAddLines(int n) { lines_ += n; }
     // Debugging: add the lines needed to reach the next level.
     void skipToNextLevel() {
         if (fixedLevel_ <= 0.f && level() < MAX_LEVEL) lines_ += LINES_PER_LEVEL - lines_ % LINES_PER_LEVEL;

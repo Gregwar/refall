@@ -2,9 +2,11 @@
 
 #ifndef REFALL_WEB
 #include <algorithm>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -89,11 +91,18 @@ PFNGLDRAWARRAYSPROC s_drawArrays;
 PFNGLDRAWELEMENTSPROC s_drawElements;
 PFNGLDRAWARRAYSINSTANCEDPROC s_drawArraysInstanced;
 PFNGLDRAWELEMENTSINSTANCEDPROC s_drawElementsInstanced;
+std::vector<std::string> g_slowCalls;
+void slowCall(const char* name, double ms) {
+    char b[200];
+    std::snprintf(b, sizeof(b), "%s: %.1f ms (%s)", name, ms, programKey().c_str());
+    if (g_slowCalls.size() < 40) g_slowCalls.push_back(b);
+}
 template <class F> void watched(F&& call) {
     const auto t0 = std::chrono::steady_clock::now();
     call();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (ms > 80.0) std::printf("[pace] %s: %.0f ms to its draw\n", programKey().c_str(), ms);
+    else if (ms > 3.0) slowCall("draw", ms);
     // REFALL_FIRST_DRAWS=1: each draw waited for, those over 40 ms told (the driver finishes a program behind our back,
     // at its first draw: which ones take it long)
     static const bool first = std::getenv("REFALL_FIRST_DRAWS") != nullptr;
@@ -111,12 +120,13 @@ void GLAD_API_PTR sw_drawArrays(GLenum m, GLint f, GLsizei c) { watched([&] { s_
 void GLAD_API_PTR sw_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { watched([&] { s_drawElements(m, c, t, i); }); }
 void GLAD_API_PTR sw_drawArraysInstanced(GLenum m, GLint f, GLsizei c, GLsizei n) { watched([&] { s_drawArraysInstanced(m, f, c, n); }); }
 void GLAD_API_PTR sw_drawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n) { watched([&] { s_drawElementsInstanced(m, c, t, i, n); }); }
-// REFALL_SLOW_CALLS=1: any other GL call over 40 ms too.
+// REFALL_SLOW_CALLS=ms: any other GL call over that long too, told with the late frame it is in (REFALL_HITCH).
 template <class F> void called(const char* name, F&& call) {
+    static const double over = std::max(1.0, std::atof(std::getenv("REFALL_SLOW_CALLS")));
     const auto t0 = std::chrono::steady_clock::now();
     call();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    if (ms > 40.0) std::printf("[slow] %s: %.0f ms (%s)\n", name, ms, programKey().c_str());
+    if (ms > over) slowCall(name, ms);
 }
 PFNGLFINISHPROC s_Finish;
 void GLAD_API_PTR sw_Finish() { called("glFinish", [&] { s_Finish(); }); }
@@ -225,12 +235,123 @@ void watch() {
 } // namespace
 #endif
 
+// ---- REFALL_DRAW_KEYS (see gpuprofile.hpp)
+namespace {
+PFNGLDRAWARRAYSPROC k_drawArrays;
+PFNGLDRAWELEMENTSPROC k_drawElements;
+PFNGLDRAWARRAYSINSTANCEDPROC k_drawArraysInstanced;
+PFNGLDRAWELEMENTSINSTANCEDPROC k_drawElementsInstanced;
+bool g_keys = false, g_rehearsing = false;
+std::set<std::string> g_seen;
+std::vector<std::string> g_new; // since the last frame
+int g_rehearsed = 0;
+
+void appendf(std::string& s, const char* f, ...) {
+    char b[160];
+    va_list a;
+    va_start(a, f);
+    std::vsnprintf(b, sizeof(b), f, a);
+    va_end(a);
+    s += b;
+}
+GLint geti(GLenum e) { GLint v = 0; glGetIntegerv(e, &v); return v; }
+void drawKey(GLenum mode) {
+    std::string k = programKey();
+    appendf(k, " #%d mode %d", geti(GL_CURRENT_PROGRAM), (int)mode);
+    if (glIsEnabled(GL_BLEND)) appendf(k, " blend %x,%x,%x,%x/%x", geti(GL_BLEND_SRC_RGB), geti(GL_BLEND_DST_RGB), geti(GL_BLEND_SRC_ALPHA), geti(GL_BLEND_DST_ALPHA), geti(GL_BLEND_EQUATION_RGB));
+    if (glIsEnabled(GL_DEPTH_TEST)) appendf(k, " depth %x w%d", geti(GL_DEPTH_FUNC), geti(GL_DEPTH_WRITEMASK));
+    if (glIsEnabled(GL_CULL_FACE)) appendf(k, " cull %x/%x", geti(GL_CULL_FACE_MODE), geti(GL_FRONT_FACE));
+    if (glIsEnabled(GL_STENCIL_TEST)) appendf(k, " stencil %x", geti(GL_STENCIL_FUNC));
+    if (glIsEnabled(GL_SCISSOR_TEST)) k += " scissor";
+    if (glIsEnabled(GL_POLYGON_OFFSET_FILL)) k += " offset";
+    for (int i = 0; i < 4; i++) if (glIsEnabled(GL_CLIP_DISTANCE0 + i)) appendf(k, " clip%d", i);
+    if (glIsEnabled(GL_SAMPLE_ALPHA_TO_COVERAGE)) k += " a2c";
+    GLboolean cm[4];
+    glGetBooleanv(GL_COLOR_WRITEMASK, cm);
+    if (!(cm[0] && cm[1] && cm[2] && cm[3])) appendf(k, " mask %d%d%d%d", cm[0], cm[1], cm[2], cm[3]);
+    // the target: its formats and samples
+    const GLint fb = geti(GL_DRAW_FRAMEBUFFER_BINDING);
+    if (!fb) k += " | window";
+    else {
+        appendf(k, " | x%d", geti(GL_SAMPLES));
+        for (int i = 0; i < 5; i++) {
+            const GLenum at = i < 4 ? GL_COLOR_ATTACHMENT0 + i : GL_DEPTH_ATTACHMENT;
+            GLint type = 0, name = 0, fmt = 0;
+            glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, at, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+            if (type == GL_NONE) continue;
+            glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, at, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
+            if (type == GL_RENDERBUFFER) {
+                const GLint r0 = geti(GL_RENDERBUFFER_BINDING);
+                glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)name);
+                glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_INTERNAL_FORMAT, &fmt);
+                glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)r0);
+            } else {
+                const GLint t0 = geti(GL_TEXTURE_BINDING_2D);
+                while (glGetError() != GL_NO_ERROR) {}
+                glBindTexture(GL_TEXTURE_2D, (GLuint)name);
+                if (glGetError() == GL_NO_ERROR) {
+                    GLint lv = 0;
+                    glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, at, GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL, &lv);
+                    glGetTexLevelParameteriv(GL_TEXTURE_2D, lv, GL_TEXTURE_INTERNAL_FORMAT, &fmt);
+                    glBindTexture(GL_TEXTURE_2D, (GLuint)t0);
+                } else fmt = -1; // (layered, multisampled)
+            }
+            appendf(k, " %s%x", i < 4 ? "c" : "d", fmt);
+        }
+    }
+    k += " |";
+    for (GLuint i = 0; i < 16; i++) {
+        GLint on = 0, n = 0, type = 0, norm = 0, div = 0;
+        glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &on);
+        if (!on) continue;
+        glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_SIZE, &n);
+        glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_TYPE, &type);
+        glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, &norm);
+        glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_DIVISOR, &div);
+        appendf(k, " %u:%dx%x%s/%d", i, n, type, norm ? "n" : "", div);
+    }
+    if (!g_seen.insert(k).second) return;
+    if (g_rehearsing) g_rehearsed++;
+    else g_new.push_back(k);
+}
+void GLAD_API_PTR kw_drawArrays(GLenum m, GLint f, GLsizei c) { drawKey(m); k_drawArrays(m, f, c); }
+void GLAD_API_PTR kw_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { drawKey(m); k_drawElements(m, c, t, i); }
+void GLAD_API_PTR kw_drawArraysInstanced(GLenum m, GLint f, GLsizei c, GLsizei n) { if (n > 0) drawKey(m); k_drawArraysInstanced(m, f, c, n); }
+void GLAD_API_PTR kw_drawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n) { if (n > 0) drawKey(m); k_drawElementsInstanced(m, c, t, i, n); }
+void watchKeys() {
+    if (!std::getenv("REFALL_DRAW_KEYS")) return;
+    g_keys = true;
+    k_drawArrays = glad_glDrawArrays; glad_glDrawArrays = kw_drawArrays;
+    k_drawElements = glad_glDrawElements; glad_glDrawElements = kw_drawElements;
+    k_drawArraysInstanced = glad_glDrawArraysInstanced; glad_glDrawArraysInstanced = kw_drawArraysInstanced;
+    k_drawElementsInstanced = glad_glDrawElementsInstanced; glad_glDrawElementsInstanced = kw_drawElementsInstanced;
+}
+void tellKeys() {
+    for (const std::string& k : g_new) std::printf("[keys] %.2f s new: %s\n", g_time, k.c_str());
+    g_new.clear();
+}
+} // namespace
+
 namespace gpuprofile {
+
+void rehearsing(bool on) {
+    g_rehearsing = on;
+    if (!on && g_keys) std::printf("[keys] rehearsed: %d\n", g_rehearsed);
+}
+
+void hitch() {
+    tellKeys();
+#ifdef REFALL_XBOX
+    for (const std::string& c : g_slowCalls) std::printf("[hitch]   %s\n", c.c_str());
+    g_slowCalls.clear();
+#endif
+}
 
 void install() {
 #ifdef REFALL_XBOX
     watch();
 #endif
+    watchKeys();
     const char* v = std::getenv("REFALL_GPU_PROFILE");
     if (!v) return;
     g_every = std::max(1, std::atoi(v));
@@ -255,6 +376,10 @@ void mark(const char* text) {
 }
 
 void frame() {
+#ifdef REFALL_XBOX // (told if the frame comes late, forgotten else, a few frames on: the lateness is known after the next)
+    if (static int n = 0; !g_slowCalls.empty() && ++n > 2) { n = 0; g_slowCalls.clear(); }
+#endif
+    if (g_keys) tellKeys();
     if (!g_every) return;
     double frameMs = 0;
     for (const Pending& p : g_pending) { // (waits for the GPU: profiling only)
