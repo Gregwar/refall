@@ -19,9 +19,9 @@
 //
 // The song: calm is a quiet port at rest (few lamps, cranes idle, thicker haze); mid wakes it up (more lamps, the
 // cranes work on the beat grid, a move every two beats); a peak lights every mast, the cranes work faster, their red
-// beacons blink with the grid and the kicks spark their trolleys' lamps. The drop switches the port to full light:
-// the masts come on in a sequence from the well outward, the colors deepen and the sky glows (one swell that settles
-// over seconds). A quad flashes the cranes' and masts' lamps in a wave and the ships' decks light up. Slow motion is
+// beacons blink with the grid and the kicks spark their trolleys' lamps. In the drop the shutter
+// opens (shutter.hpp): a long exposure, the stars drawn into arcs, every light at work drawing its path in the air, a
+// sheaf of them thrown over the basin on each beat, while the masts come on in a sequence from the well outward. A quad flashes the cranes' and masts' lamps in a wave and the ships' decks light up. Slow motion is
 // a sea fog rolling in (the lamps haloed, the port cooled); game over lifts the stack away, container by container,
 // from the top, row by row as the cranes take a cleared one. Before a song, in the dark, the port's lamps come on mast by mast from the well outward (the cranes'
 // and the ships' after them), then the sky's light comes up; after it the sky's light sinks first, then the lamps go
@@ -39,6 +39,7 @@
 
 #include "layout.hpp"
 #include "universes/docks/shaders.hpp"
+#include "universes/docks/shutter.hpp"
 #include "universes/docks/world.hpp"
 #include "universes/registry.hpp"
 
@@ -175,6 +176,7 @@ void DocksUniverse::setupBoxVao(GLuint& vao, GLuint& vbo) {
 bool DocksUniverse::init(int width, int height) {
     using shaders::withCommon;
     if (const char* b = std::getenv("REFALL_DOCKS_BLOCK")) blockStyle_ = std::clamp(std::atoi(b), 0, 5);
+    shutter_ = std::make_unique<DocksShutter>();
     progSky_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::SKY_FS).c_str(), "docks sky");
     progWater_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::WATER_FS).c_str(), "docks water");
     progBox_ = ugl::program(shaders::BOX_VS, withCommon(shaders::BOX_FS, true).c_str(), "docks solids");
@@ -498,11 +500,12 @@ void DocksUniverse::setLevel(int level, float energy, float seconds, float impac
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-// The drop: the port switches to full light, the masts in a sequence from the well outward.
+// The drop: the shutter opens on the port (shutter.hpp), its masts coming on in a sequence from the well outward.
 void DocksUniverse::drop(float strength) {
     dropMode_ = true;
     dropT_ = 0.f;
-    swellPeak_ = std::max(swellPeak_, 0.7f + 0.3f * strength);
+    swellPeak_ = std::max(swellPeak_, 0.2f * (0.7f + 0.3f * strength));
+    shutter_->hit();
 }
 
 void DocksUniverse::refresh(float strength) { refreshK_ = std::max(refreshK_, strength); }
@@ -1023,6 +1026,10 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
     if (music.hasSong) beat_ = (float)music.beat;
     else beat_ += wdt * 2.f;
     const float spb = 60.f / std::max(60.f, music.bpm);
+    shutter_->spb = spb;
+    shutter_->eye = eye_;
+    shutter_->update(*this, f.paused ? 0.f : dt);
+    const float dropK = shutter_->live() ? shutter_->k() : 0.f;
     dropT_ += dt;
     quadT_ += dt;
     float festT = 0.f;
@@ -1156,8 +1163,8 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- Lights: the masts on by level, all on (in a sequence from the well) on the drop.
     const float lampLevel = pal_.lampK * (0.55f + 0.25f * wm + 0.2f * wp + 0.35f * fest_) * (1.f + 0.25f * slow_);
-    // the light cones in the haze: none when calm, faint at mid, full at a peak and on the drop
-    const float coneK = (0.15f * wm + 0.5f * wp + 0.8f * fest_ + 0.5f * swell_) * (1.f + 0.6f * slow_);
+    // the light cones in the haze: none when calm, faint at mid, full at a peak, held back in the drop
+    const float coneK = (0.15f * wm + 0.5f * wp + 0.8f * fest_ + 0.5f * swell_) * (1.f + 0.6f * slow_) * (1.f - 0.75f * dropK);
     cones_.clear();
     pointP_.clear();
     pointC_.clear();
@@ -1288,6 +1295,7 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
                 line(lines_, top + vec3(s * h.x * 0.6f, 0.f, 0.f), vec3(fl.cur.x + s * 0.25f, topY, fl.cur.z), wpx, cc, 0.24f * a);
         }
     }
+    if (dropK > 0.f) shutter_->build(*this);
     if (!bare_) {
         buildBoard(game);
         buildSpreader(game, dt);
@@ -1320,14 +1328,15 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
     const vec3 keyDir = normalize(vec3(-0.25f, 0.8f, 0.55f));
     const float keyK = (0.9f + 0.06f * wm + 0.08f * wp + 0.1f * fest_) * (1.f - 0.6f * night);
     const vec3 fogCol = lerp(P.fog, lerp(P.fog, vec3(0.55f, 0.6f, 0.68f), 0.5f) * 0.6f, slow_) * (1.f - 0.65f * night);
+    const float skyK = 1.f - (0.35f + 0.35f * (1.f - saturate(P.stars * 2.f))) * dropK; // (the drop's own dark, deeper under a light sky)
     auto common = [&](GLuint p) {
         set3f(p, "uEye", eye_);
-        set3f(p, "uZen", P.zen * (1.f - 0.6f * night));
-        set3f(p, "uMid", P.mid * (1.f - 0.65f * night));
-        set3f(p, "uHor", P.hor * (0.9f + 0.1f * glowK) * (1.f - 0.7f * night));
-        set3f(p, "uGlow", P.glow * glowK * 0.55f);
+        set3f(p, "uZen", P.zen * (1.f - 0.6f * night) * skyK);
+        set3f(p, "uMid", P.mid * (1.f - 0.65f * night) * skyK);
+        set3f(p, "uHor", P.hor * (0.9f + 0.1f * glowK) * (1.f - 0.7f * night) * skyK);
+        set3f(p, "uGlow", P.glow * glowK * 0.55f * skyK);
         set3f(p, "uSunDir", sunDir);
-        set3f(p, "uFogCol", fogCol);
+        set3f(p, "uFogCol", fogCol * skyK);
         set1f(p, "uFogD", fogD);
         set1f(p, "uHaze", haze);
         set1f(p, "uTime", worldTime_);
@@ -1360,11 +1369,13 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
         common(progSky_);
         setMat(progSky_, "uInvVP", inverse(vp));
         set1f(progSky_, "uMirror", mirror ? 1.f : 0.f);
-        set1f(progSky_, "uStars", P.stars * (1.f - 0.6f * slow_));
+        set1f(progSky_, "uStars", P.stars * (1.f - 0.6f * slow_) * (1.f - dropK));
+        set1f(progSky_, "uArc", shutter_->arc());
+        set1f(progSky_, "uDark", 0.8f * dropK);
         set1f(progSky_, "uMoon", P.moon * (1.f - 0.7f * slow_));
         set3f(progSky_, "uMoonDir", normalize(vec3(0.4f, 0.21f, -1.f)));
         set1f(progSky_, "uSeed", seedF_);
-        set1f(progSky_, "uShoreLights", 0.5f + 0.3f * wm + 0.3f * fest_);
+        set1f(progSky_, "uShoreLights", (0.5f + 0.3f * wm + 0.3f * fest_) * skyK);
         set1f(progSky_, "uClouds", variant_ == 4 ? 0.9f : 0.55f);
         set3f(progSky_, "uShore", lerp(P.zen, P.fog, 0.5f) * 0.55f);
         set3f(progSky_, "uTown", lerp(P.lampA, vec3(1.f, 0.9f, 0.7f), 0.3f) * 1.4f);
@@ -1390,6 +1401,11 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
         setMat(progBox_, "uVP", vp);
         set1f(progBox_, "uClipY", clipY);
         set1f(progBox_, "uStackA", 0.f);
+        if (dropK > 0.f) {
+            set3f(progBox_, "uAmbSky", P.amb * (1.f - 0.55f * dropK));
+            set3f(progBox_, "uAmbGround", P.ground * (1.f - 0.55f * dropK));
+            set3f(progBox_, "uKeyCol", P.key * keyK * (1.f - 0.6f * dropK));
+        }
         if (staticDirty_) {
             // nearest first, so that the depth test rejects most of what is hidden before it is shaded
             std::vector<Box> sorted = static_;
@@ -1464,6 +1480,7 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
         glBlendFunc(GL_ONE, GL_ONE);
         drawSpriteList(vpM, Y_W, true);
         drawConeList(vpM, Y_W);
+        if (dropK > 0.f) shutter_->draw(vpM, Y_W, true);
         glDisable(GL_BLEND);
         glDepthMask(GL_TRUE);
     }
@@ -1536,6 +1553,7 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
     glBlendFunc(GL_ONE, GL_ONE);
     drawSpriteList(vp_, -1e9f, false);
     drawConeList(vp_, -1e9f);
+    if (dropK > 0.f) shutter_->draw(vp_, -1e9f, false);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     drawLineList(lines_, vp_, width_, height_);
     glDisable(GL_DEPTH_TEST);

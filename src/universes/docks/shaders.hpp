@@ -114,6 +114,29 @@ vec3 rayDir(vec2 uv) {
     vec4 a = uInvVP * vec4(uv * 2.0 - 1.0, -1.0, 1.0), b = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
     return normalize(b.xyz / b.w - a.xyz / a.w);
 }
+// the drop's open shutter (shutter.hpp): the stars drawn into arcs about the pole, uArc long; uDark how far in
+uniform float uArc, uDark;
+vec3 starArcs(vec3 d) {
+    vec3 pole = normalize(vec3(0.0, 0.3, -1.0));
+    vec3 X = normalize(cross(pole, vec3(0.0, 1.0, 0.0))), Y = cross(X, pole);
+    float rho = acos(clamp(dot(d, pole), -1.0, 1.0));
+    float phi = atan(dot(d, Y), dot(d, X)) / 6.2831853 + 0.5;
+    vec3 c = vec3(0.0);
+    for (int i = 0; i < 2; i++) {
+        float g = rho * (i == 0 ? 260.0 : 170.0) + float(i) * 0.37;
+        float id = floor(g);
+        float n = 4.0 + float(i) * 2.0;
+        float ph = phi * n + hash12(vec2(id, 3.0 + float(i))) * 7.0;
+        float seg = floor(ph), f = fract(ph);
+        float h = hash12(vec2(id, mod(seg, n) + 17.0 * float(i)));
+        float len = clamp(uArc * n * (0.6 + 0.5 * h), 0.004, 0.92);
+        float on = step(0.62, h) * smoothstep(0.0, 0.02, f) * (1.0 - smoothstep(len * 0.9, len, f));
+        float across = exp(-pow((fract(g) - 0.5) / 0.17, 2.0));
+        vec3 tint = mix(vec3(0.7, 0.82, 1.0), vec3(1.0, 0.85, 0.65), hash12(vec2(id, 9.0)));
+        c += tint * on * across * (0.25 + 0.75 * hash12(vec2(id, seg + 5.0)));
+    }
+    return c;
+}
 void main() {
     vec3 d = rayDir(vUv);
     if (uMirror > 0.5) d.y = -d.y;
@@ -130,6 +153,7 @@ void main() {
         float tw = 0.75 + 0.25 * sin(uTime * (1.0 + 3.0 * hash12(cell)) + h * 30.0);
         c += vec3(0.85, 0.9, 1.0) * s * uStars * tw;
     }
+    if (uDark > 0.0) c = c * (1.0 - uDark) + starArcs(d) * smoothstep(0.0, 0.1, e) * uDark;
     // the moon, low over the shore
     if (uMoon > 0.0) {
         float m = dot(d, uMoonDir);

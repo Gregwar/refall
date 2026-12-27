@@ -1,10 +1,13 @@
 #pragma once
 // DOCKS: a container port at dusk or night, in 3D; the blocks are shipping containers (see docks.cpp).
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "ugl.hpp"
 #include "universe.hpp"
+
+struct DocksShutter; // the drop (shutter.hpp)
 
 class DocksUniverse : public Universe {
 public:
@@ -35,6 +38,9 @@ public:
     struct Line { float a[4], b[4], c[4]; };              // a cable: from (+ width px) to (+ alpha), color
 
 private:
+    friend struct DocksShutter;
+    std::unique_ptr<DocksShutter> shutter_;
+
     // ---- Materials (mirrored in the shaders).
     enum Mat { M_STEEL = 0, M_BOX = 1, M_CONCRETE = 2, M_BUILDING = 3, M_EMIT = 4, M_HULL = 5, M_HOUSE = 6, M_DARK = 7,
                M_CAB = 8, M_DECK = 9 };
