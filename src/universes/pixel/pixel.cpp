@@ -157,7 +157,7 @@ void PixelUniverse::setLevel(int level, float, float seconds, float impact) {
         return;
     }
     levelRate_ = 3.f / std::max(0.6f, seconds);
-    if (rising && impact > 0.3f) {
+    if (rising && impact > 0.3f && impact < 0.95f) { // (a drop has its rings, not a flash)
         impactIn_ = 0.45f; // the boundary: the host anticipates rising changes by about this
         impact_ = impact;
     }
@@ -166,6 +166,8 @@ void PixelUniverse::setLevel(int level, float, float seconds, float impact) {
 void PixelUniverse::refresh(float strength) {
     world_.gust(strength);
 }
+
+void PixelUniverse::drop(float) { rings_.start(beat_); }
 
 void PixelUniverse::setBonus(bool on) { bonus_ = on; }
 
@@ -918,7 +920,7 @@ void PixelUniverse::compose(const Frame& f) {
         bi[0] = (uint8_t)(saturate(k.x) * 255); bi[1] = (uint8_t)(saturate(k.y) * 255); bi[2] = (uint8_t)(saturate(k.z) * 255);
     }
     const float bt = smoothstepf(0.f, 1.f, b);
-    const float lightning = world_.lightning();
+    const float lightning = rings_.any() ? 0.f : world_.lightning(); // (the drop's sky keeps its light steady)
     // the setup is a dawn (out of the dark, through the night palette, to the place's own light), the teardown a
     // dusk (the night palette and its stars dissolving in, then the dark)
     const float dawn = std::min(f.setup, 1.f - f.teardown);
@@ -997,6 +999,23 @@ void PixelUniverse::render(const Frame& f, GLuint fbo) {
     }
     ws.bass = m.audio.bass;
     ws.high = m.audio.high;
+    const int colIn = layout::compact ? 15 : 19; // (the side cards' half width)
+    ws.cardL = lx(-layout::COL_X) - colIn;
+    ws.cardR = lx(layout::COL_X) + colIn + 1;
+    beat_ = m.beat;
+    rings_.step(m.beat, wdt);
+    std::vector<HudItem> items;
+    layoutHud(f.hud, items);
+    if (rings_.any()) {
+        ws.rings = &rings_;
+        if (f.hudBoxes) // the lines as the host letters them, else as they are here
+            for (const vec4& b : *f.hudBoxes) {
+                if (b.z - b.x < 2.f) continue;
+                ws.letters.push_back({iround((b.x - ox_) / s_), iround((b.y - oy_) / s_), iround((b.z - ox_) / s_), iround((b.w - oy_) / s_)});
+            }
+        else
+            for (const HudItem& it : items) ws.letters.push_back({it.x, it.y, it.x + it.w, it.y + it.h});
+    }
     if (!f.paused) {
         world_.update(ws, wdt);
         if (wipeT_ >= 0) prevWorld_.update(ws, wdt);
@@ -1022,10 +1041,9 @@ void PixelUniverse::render(const Frame& f, GLuint fbo) {
     if (!f.bare) {
         drawWell(g);
         drawStack(g);
+        rings_.light(cv_, VAR(variant_), pal_, bx0_, by0_, bx0_ + 10 * CELL, by0_ + 20 * CELL);
     }
     const int hop = ws.bounce > 0 ? 1 : 0;
-    std::vector<HudItem> items;
-    layoutHud(f.hud, items);
     if (!f.bare) drawSide(g, items, hop);
     world_.drawFront(cv_, ws);
     drawFx();

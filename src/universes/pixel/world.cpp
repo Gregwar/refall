@@ -363,6 +363,14 @@ int pmod(int a, int m) { return ((a % m) + m) % m; }
 
 int slideOf(float presence, int dist) { return iround((1.f - smoothstepf(0.f, 1.f, presence)) * dist); }
 
+// The sun's place across the sky: the variant's, or just clear of the HUD's column when that would hide it (if the screen
+// has room there).
+int sunColumn(const Variant& V, const WorldState& s, int r) {
+    const int x = iround(V.sunX * s.W), room = r + 12;
+    if (V.sunX < 0.5f) return x + r > s.cardL && s.cardL >= 2 * room ? s.cardL - room : x;
+    return x - r <= s.cardR && s.W - s.cardR >= 2 * room ? s.cardR + room : x;
+}
+
 } // namespace
 
 // ================================================================== World
@@ -604,8 +612,8 @@ void World::drawBack(Canvas& cv, const WorldState& s) {
     const Palette& P = pal_;
     Ctx c{cv, V, s, (uint32_t)(seed_ & 0xFFFFFFFF), s.W, s.H, s.hz, V.sunX < 0.5f ? -1 : 1};
     const int b1 = s.bounce, b2 = s.bounce > 0 ? s.bounce : 0;
-    const int sunX = iround(V.sunX * s.W), sunY = s.hz - V.sunUp + s.sunDip;
-    const int sunR = (V.theme == TH_CITY ? 6 : 8) + (s.peak > 0.5f ? s.bounce : 0);
+    const int sunR0 = V.theme == TH_CITY ? 6 : 8, sunR = sunR0 + (s.peak > 0.5f ? s.bounce : 0);
+    const int sunX = sunColumn(V, s, sunR0), sunY = s.hz - V.sunUp + s.sunDip;
     const int sway = (s.mid > 0.5f && ((s.beatIndex() & 1) == 0)) ? 1 : 0;
     const float cloudSpeed = 0.3f + 1.5f * s.mid + 2.5f * s.peak;
     const int clouds = 2 + (int)(s.mid * 1.5f + s.peak * 2.5f);
@@ -669,7 +677,8 @@ void World::drawBack(Canvas& cv, const WorldState& s) {
         }
     }
 
-    drawSun(c, sunX, sunY - (V.theme == TH_SNOW ? iround(s.peak * 14) : 0), sunR, V.sun, V.glow, 0.5f + 0.5f * s.mid);
+    const int sunTop = sunY - (V.theme == TH_SNOW ? iround(s.peak * 14) : 0);
+    drawSun(c, sunX, sunTop, sunR, V.sun, V.glow, 0.5f + 0.5f * s.mid);
     if (V.theme == TH_CITY) { // moon craters
         cv.set(sunX - 2, sunY - 1, 4, K_SKY);
         cv.set(sunX + 2, sunY + 2, 4, K_SKY);
@@ -687,6 +696,8 @@ void World::drawBack(Canvas& cv, const WorldState& s) {
             if (bolt_.age < 0.07f) cv.set(bolt_.xs[y] + 1, y, V.glow, K_SKY);
         }
     }
+
+    if (s.rings) s.rings->draw(cv, V.theme, sunX, sunTop, s.hz, s.letters);
 
     // ---- The place.
     const int bot = s.H;

@@ -5,6 +5,7 @@
 
 #include "mathutil.hpp"
 #include "universes/pixel/canvas.hpp"
+#include "universes/pixel/rings.hpp"
 #include "universes/pixel/variants.hpp"
 
 namespace pixu {
@@ -25,6 +26,9 @@ struct WorldState {
     float night = 0;              // slow motion
     int sunDip = 0;               // pixels the sun sits below its place (the setup's dawn, the teardown's dusk)
     float bass = 0, high = 0;     // smoothed bands
+    int cardL = 0, cardR = 0;     // the outer edges of the HUD's columns: the sun keeps clear of them
+    const Rings* rings = nullptr; // the drop's rings round the sun, and the letters they thin out under
+    std::vector<Box> letters;
     int beatIndex() const { return (int)std::floor(beat); }
     int step(float fps) const { return (int)std::floor(t * fps); } // stepped animation frames
 };

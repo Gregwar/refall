@@ -5,6 +5,7 @@
 
 #include "universe.hpp"
 #include "universes/pixel/canvas.hpp"
+#include "universes/pixel/rings.hpp"
 #include "universes/pixel/variants.hpp"
 #include "universes/pixel/world.hpp"
 
@@ -16,6 +17,8 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void refresh(float strength) override;
+    void drop(float strength) override;
+    void dropEnd() override { rings_.stop(); }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override;
     void levelUp() override;
@@ -83,6 +86,7 @@ private:
     float kick_ = 0;
     float dimT_ = 0;
     float worldT_ = 0, realT_ = 0;
+    double beat_ = 0; // the last frame's
     int lastBeat_ = -1;
     int forcedQuad_ = -1;
     Bridge bridge_;
@@ -93,6 +97,7 @@ private:
     std::vector<Dying> dying_;
     std::vector<Grain> grains_;
     float crumbleT_ = -1;
+    pixu::Rings rings_; // the drop
     int pile_[10 * pixu::CELL] = {};
     float pileSink_ = 0;
     LockFx lock_{};
