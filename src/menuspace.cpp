@@ -18,14 +18,14 @@ layout(location = 1) in vec4 iA; // x, y, r, kind
 layout(location = 2) in vec4 iB; // seed, lit, ringed, turn
 layout(location = 3) in vec4 iC; // alpha, c1
 layout(location = 4) in vec3 iD; // c2
-layout(location = 5) in vec2 iE; // gold, glint
+layout(location = 5) in vec3 iE; // gold, glint, its tilt when ringed
 uniform vec2 uRes;
 out vec2 vL;
 flat out vec4 vA, vB, vC;
 flat out vec3 vD;
-flat out vec2 vE;
+flat out vec3 vE;
 void main() {
-    float m = iA.w < 0.5 ? iA.z + 1.5 : iA.w < 1.5 ? iA.z + 2.0 : iA.z * max(mix(mix(1.60, 1.10, iB.y), 2.08, iB.z), 1.0 + 0.55 * iE.x) + 3.0;
+    float m = iA.w < 0.5 ? iA.z + 1.5 : iA.w < 1.5 ? iA.z + 2.0 : iA.z * max(mix(mix(1.60, 1.10, iB.y), 1.72, iB.z), 1.0 + 0.55 * iE.x) + 3.0;
     vL = aP * m;
     vA = iA; vB = iB; vC = iC; vD = iD; vE = iE;
     vec2 p = iA.xy + vL;
@@ -36,7 +36,7 @@ const char* BODY_FS = R"(#version 330 core
 in vec2 vL;
 flat in vec4 vA, vB, vC;
 flat in vec3 vD;
-flat in vec2 vE;
+flat in vec3 vE;
 out vec4 o;
 void main() {
     float R = vA.z, d = length(vL), alpha = vC.x;
@@ -68,7 +68,7 @@ void main() {
         #define H(k) fract(sin(sd * 12.9898 + (k) * 78.233) * 43758.5453)
         #define EDGE(x) smoothstep(-0.7, 0.7, (x) / max(fwidth(x), 1e-5))
         const vec3 CREAM = vec3(1.0, 0.953, 0.863), DARK = vec3(0.150, 0.112, 0.390);
-        float tilt = (H(1.0) < 0.5 ? -1.0 : 1.0) * (0.16 + 0.40 * H(2.0)), ct = cos(tilt), st = sin(tilt);
+        float tilt = vB.z > 0.5 ? vE.z : (H(1.0) < 0.5 ? -1.0 : 1.0) * (0.16 + 0.40 * H(2.0)), ct = cos(tilt), st = sin(tilt);
         vec2 e = vec2(l.x * ct + l.y * st, l.y * ct - l.x * st); // (its own upright)
         float z = sqrt(max(0.0, 1.0 - dot(l, l))), cover = clamp(R - d + 0.5, 0.0, 1.0);
         vec3 n = vec3(e.x, -e.y, z), g = vec3(n.x, n.y * 0.951 + n.z * 0.309, n.z * 0.951 - n.y * 0.309);
@@ -136,7 +136,7 @@ void main() {
         c = mix(c, vec3(1.0, 0.94, 0.70), 0.85 * pass);
         vec4 back = vec4(0.0), front = vec4(0.0);
         if (vB.z > 0.5) {
-            float qy = 0.20 + 0.16 * H(3.0), ro = 1.72 + 0.26 * H(4.0), ri = max(1.24, ro - 0.24 - 0.30 * H(5.0));
+            float qy = 0.20 + 0.16 * H(3.0), ro = 1.50 + 0.12 * H(4.0), ri = max(1.20, ro - 0.20 - 0.16 * H(5.0));
             vec2 k = vec2(e.x, e.y / qy);
             float r = length(k), w = max(fwidth(r), 1e-5);
             float a = smoothstep(-0.6, 0.6, (r - ri) / w) * smoothstep(-0.6, 0.6, (ro - r) / w);
@@ -260,7 +260,7 @@ void MenuLook::make() {
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (void*)0);
     glBindBuffer(GL_ARRAY_BUFFER, inst_);
-    static const GLint SIZE[5] = {4, 4, 4, 3, 2};
+    static const GLint SIZE[5] = {4, 4, 4, 3, 3};
     size_t at = 0;
     for (GLuint i = 0; i < 5; i++) {
         glEnableVertexAttribArray(1 + i);
@@ -293,16 +293,26 @@ void MenuLook::flush() {
     p.endCustom();
 }
 
-// A level's planet: its face, its size's ring and its moon go by its number, so that it never changes.
+MenuLook::PlanetBody MenuLook::PlanetBody::of(int i) {
+    PlanetBody b;
+    b.ringed = (i * 7 + 3) % 9 < 2;
+    b.mooned = !b.ringed && (i * 5 + 2) % 7 == 0;
+    b.tilt = (i * 13 % 8 < 4 ? -1.f : 1.f) * (0.16f + 0.05f * (float)(i * 11 % 9));
+    b.size = b.ringed ? 0.90f : b.mooned ? 0.94f : 1.f;
+    return b;
+}
+
+// A level's planet: its face, its ring and its moon go by its number, so that it never changes.
 void MenuLook::planet(int i, Col own, float x, float y, float r, float lit, float alpha, float gold, float glint) {
-    const bool ringed = (i * 7 + 3) % 9 < 2, mooned = !ringed && (i * 5 + 2) % 7 == 0;
+    const PlanetBody b = PlanetBody::of(i);
+    r *= b.size;
     const Col pair = pairOf(own), mc = mixc(hex(0x3a2f86), hex(0xe9e2f5), lit);
     const float turn = v.t * 0.10f * (i % 2 ? 1.f : -1.f) + (float)i * 1.7f, th = v.t * 0.25f + (float)i * 2.f;
-    const Body moon{x + 1.62f * r * std::cos(th), y - 0.35f * r * std::cos(th) + 0.42f * r * std::sin(th), 0.21f * r, BALL, 0, 1, 0, 0, alpha,
-                    {mc.r, mc.g, mc.b}, {mc.r, mc.g, mc.b}, 0, -1};
-    if (mooned && std::sin(th) < 0.f) body(moon); // (gone behind)
-    body({x, y, r, PLANET, (float)(i * 6 + (i * 5 + i / 6 * 2) % 6), lit, ringed ? 1.f : 0.f, turn, alpha, {own.r, own.g, own.b}, {pair.r, pair.g, pair.b}, gold, glint});
-    if (mooned && std::sin(th) >= 0.f) body(moon);
+    const Body moon{x + PlanetBody::MOON_WAY * r * std::cos(th), y - 0.30f * r * std::cos(th) + 0.36f * r * std::sin(th), PlanetBody::MOON * r, BALL, 0, 1, 0, 0, alpha,
+                    {mc.r, mc.g, mc.b}, {mc.r, mc.g, mc.b}, 0, -1, 0};
+    if (b.mooned && std::sin(th) < 0.f) body(moon); // (gone behind)
+    body({x, y, r, PLANET, (float)(i * 6 + (i * 5 + i / 6 * 2) % 6), lit, b.ringed ? 1.f : 0.f, turn, alpha, {own.r, own.g, own.b}, {pair.r, pair.g, pair.b}, gold, glint, b.tilt});
+    if (b.mooned && std::sin(th) >= 0.f) body(moon);
 }
 
 void MenuLook::levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha, float gold, float glint) {
@@ -336,7 +346,7 @@ void MenuLook::stars() {
                                      : v.portrait ? y > TOP + 0.24f * (BOT - TOP) + 270 : std::fabs(x - VW * 0.5f) < 340 && y > 520;
         const float a = page > 0.5f ? 1.f - 0.75f * ss(0.5f, 1.f, page) * (y > 90 && (v.portrait || (x > 100 && x < 1500)) ? 1.f : 0.f) : words ? 1.f - ss(0.5f, 1.f, on > 0.5f ? on : home) : 1.f;
         const Col c = near ? hex(0xfff3dc) : hex(0x8d80e0);
-        body({x * U, y * U, (near ? 3.4f : 1.7f) * U, STAR, 0, 1, 0, 0, a, {c.r, c.g, c.b}, {c.r, c.g, c.b}, 0, -1});
+        body({x * U, y * U, (near ? 3.4f : 1.7f) * U, STAR, 0, 1, 0, 0, a, {c.r, c.g, c.b}, {c.r, c.g, c.b}, 0, -1, 0});
     }
     flush();
 }
@@ -394,7 +404,7 @@ void MenuLook::ringedPlanet(float cx, float cy, float s, float opening) {
     ring(cx, cy, s, false, sweep);
     riders(true);
     const Col a = hex(0x4f6dff), b = hex(0x86a3ff);
-    body({cx, cy, R * s * U * lerpf(0.92f, 1.f, come), BALL, 0, 1, 1, TILT, come, {a.r, a.g, a.b}, {b.r, b.g, b.b}, 0, -1});
+    body({cx, cy, R * s * U * lerpf(0.92f, 1.f, come), BALL, 0, 1, 1, TILT, come, {a.r, a.g, a.b}, {b.r, b.g, b.b}, 0, -1, 0});
     flush();
     ring(cx, cy, s, true, sweep);
     riders(false);

@@ -38,7 +38,7 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
 #endif
                 {"GPU", GPU[g.gpu]}};
     }
-    return {{"GAMEPAD", ""}, {"GRAPHICS", ""}, {"MENU MUSIC", m.music_ ? "ON" : "OFF"}};
+    return {{"GAMEPAD", ""}, {"GRAPHICS", ""}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}};
 }
 
 void MenuLook::fill(int w, int h) {
@@ -184,7 +184,7 @@ void MenuLook::fill(int w, int h) {
         else if (v.screen == Menu::GAMEPAD && m.input_ && m.input_->remapping()) {
             const int st = m.input_->remapStep();
             v.note = {std::string("PRESS ") + Input::remapName(st),
-                      std::string(Input::remapUse(st)) + "   " + std::to_string(st + 1) + " / " + std::to_string(Input::REMAP_COUNT),
+                      std::string(Input::remapUse(st)) + "\t" + std::to_string(st + 1) + " / " + std::to_string(Input::REMAP_COUNT),
                       m.input_->gamepadConnected() ? "SPACE SKIPS   ESC CANCELS" : "CONNECT A GAMEPAD   ESC CANCELS"};
         }
     }
@@ -282,6 +282,10 @@ void MenuLook::said(float x, float y, float w, int align) {
         const float cw = v.hintKey.size() == 1 ? h : width(BOLD, v.hintKey, h * 0.56f, 0.06f) + h * 0.62f;
         say(align > 0 ? x + w - cw - 0.36f * h - width(REG, v.hint, h * 0.76f, 0.1f) : x, y - 0.27f * h, h, v.hintKey, v.hint);
     }
+}
+
+void MenuLook::value(const std::string& s, float x, float y, float size, float on, bool off, F f) {
+    text(f, s, x, y, size, withA(GOLD, lerpf(0.70f, 1.f, on) * (off ? 0.6f : 1.f)), -1, 0.06f);
 }
 
 // ---- what moves
@@ -414,10 +418,12 @@ void MenuLook::voyages(float a) {
             const float on = ease(6220 + i, i == v.voyageSel ? 1.f : 0.f, 14.f), y = y0 + 160 + r * st;
             const Col ink = hex(0xffffff, f * lerpf(DIM, 1.f, on));
             rect(x - 40, y - 44, 8, q.add ? 58 : 98, withA(GOLD, f * on), 4);
-            text(REG, dots(REG, q.name, 54, 0.08f, w * 0.8f), x, y, 54, ink, -1, 0.08f);
+            const float nw = text(REG, dots(REG, q.name, 54, 0.08f, w * 0.8f), x, y, 54, ink, -1, 0.08f);
             if (q.add) continue;
             text(REG, std::to_string(q.songs) + (q.songs == 1 ? " LEVEL" : " LEVELS"), x, y + 48, 32, ink, -1, 0.08f);
-            text(BOLD, std::to_string(q.percent) + "%", x + w, y, 54, ink, 1);
+            fade(a * f);
+            value(std::to_string(q.percent) + "%", x + nw + VALUE_GAP * 54, y, 54, on, false, BOLD);
+            fade(a);
         }
         said(x, (pt ? BOT : VH) - 60, w);
     }
@@ -494,17 +500,26 @@ void MenuLook::options(float a) {
     const float in = ss(0.f, 0.25f, v.rowsAge);
     text(LIGHT, v.rowsTitle, x - 3, y0, 84, hex(0xffffff, lerpf(0.4f, 1.f, in)), -1, 0.2f);
     if (!v.note.empty()) {
-        for (size_t i = 0; i < v.note.size(); i++) text(REG, fit(REG, v.note[i], i ? 38 : 54, 0.08f, w), x, y0 + 190 + (float)i * 90, i ? 38 : 54, hex(0xffffff, i ? 0.8f : 1.f), -1, 0.08f);
+        for (size_t i = 0; i < v.note.size(); i++) { // (after a tab: its value)
+            const float size = i ? 38 : 54, y = y0 + 190 + (float)i * 90;
+            const size_t tab = v.note[i].find('\t');
+            const float nw = text(REG, fit(REG, v.note[i].substr(0, tab), size, 0.08f, w), x, y, size, hex(0xffffff, i ? 0.8f : 1.f), -1, 0.08f);
+            if (tab != std::string::npos) value(v.note[i].substr(tab + 1), x + nw + VALUE_GAP * size, y, size, 1.f);
+        }
         fade(1.f);
         return;
     }
+    const float sz = pt ? 46.f : 50.f;
+    float names = 0.f; // (the longest name with a value)
+    for (const Row& q : v.rows) if (!q.value.empty()) names = std::max(names, width(REG, q.label, sz, 0.08f));
     for (int i = 0; i < (int)v.rows.size(); i++) {
         const float on = ease(6460 + i, i == v.row ? 1.f : 0.f, 14.f), y = y0 + 170 + (float)i * st;
         const Col ink = hex(0xffffff, in * lerpf(DIM, 1.f, on));
-        const float sz = pt ? 46.f : 50.f;
         rect(x - 40, y - 42, 8, 56, withA(GOLD, in * on), 4);
         text(REG, v.rows[(size_t)i].label, x, y, sz, ink, -1, 0.08f);
-        text(REG, v.rows[(size_t)i].value, x + w, y, sz, ink, 1, 0.06f);
+        fade(a * in);
+        value(v.rows[(size_t)i].value, x + names + VALUE_GAP * sz, y, sz, on, v.rows[(size_t)i].off);
+        fade(a);
     }
     fade(1.f);
 }

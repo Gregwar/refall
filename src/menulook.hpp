@@ -44,7 +44,7 @@ private:
         int best = 0;
         Col col; // its universe's
     };
-    struct Row { std::string label, value; };
+    struct Row { std::string label, value; bool off = false; };
     struct Card { std::string name; int percent = 0, songs = 0; bool add = false; };
     struct Slot { std::string name, points, played; bool unlocked = false, empty = true, inUse = false; int percent = 0; };
     struct View {
@@ -110,6 +110,9 @@ private:
     float cap(float x, float y, float h, const std::string& s, float a = 1.f); // a key's cap; its width
     float say(float x, float y, float h, const std::string& key, const std::string& what, float a = 1.f); // keys, what they do; its width
     void said(float x, float y, float w, int align = -1); // the message, else the hint and its key
+    // a row's value, next to its name in another colour: right after it, or in a column just after the longest name of the list
+    static constexpr float VALUE_GAP = 0.9f; // (in ems)
+    void value(const std::string& s, float x, float y, float size, float on, bool off = false, F f = F::JOSEFIN);
     void lock(float x, float y, float s, Col c) { p.lock(X(x), Y(y), s * k, c); }
     size_t warm_ = 0;
 
@@ -159,10 +162,18 @@ private:
     // STAR a plain one; BALL lit, two bands across it (`bands`); PLANET a little planet with its own face, drawn from its
     // seed, `ringed` or not, `turn` how far it has turned, `lit`, gold and glint as levelPlanet's
     enum Kind { STAR, BALL, PLANET };
-    struct Body { float x, y, r, kind, seed, lit, ringed, turn, alpha, c1[3], c2[3], gold, glint; };
+    struct Body { float x, y, r, kind, seed, lit, ringed, turn, alpha, c1[3], c2[3], gold, glint, tilt; };
     std::vector<Body> bodies_;
     void body(const Body& b);
     void flush();
+    // what a level's planet has round it, by its number: a ring (its half-length and how much it leans, in the planet's radius)
+    // or a moon (its way's half-length, its radius); such a planet is a little smaller (`size`)
+    struct PlanetBody {
+        static constexpr float RING = 1.62f, RING_LEAN = 0.36f, MOON_WAY = 1.36f, MOON = 0.20f;
+        bool ringed = false, mooned = false;
+        float tilt = 0.f, size = 1.f;
+        static PlanetBody of(int level);
+    };
     void planet(int level, Col own, float x, float y, float r, float lit, float alpha, float gold = 0.f, float glint = -1.f);
     void shadow(float x, float y, float r, float a); // a soft one, on the ground
     void piece(int shape, float cx, float cy, float size, float turn, Col c, float alpha); // a piece of the game, a slab
@@ -194,13 +205,27 @@ private:
     int diffWas_ = -1;
     float diffT_ = 9.f, since_ = 0.f;
     struct At { float x, y, s; };
-    struct Whole {
-        vec2 c; float r, squash, at, step; int n;
-        float warp(float level) const;
+    struct Measure { // an arm's lengths, by how far round it they are (radians from its start)
+        static constexpr float STEP = 0.02f;
+        float squash = 0, at = 0, tight = 0, thin = 0, from = 0;
+        std::vector<float> len;
+        void of(const Arm& a, float thin, float from, float to);
+        float length(float round) const;
+        float round(float length) const;
+    } closeM_, wideM_;
+    float closeStep_ = 0.f, wideStep_ = 0.f;
+    void measure();
+    struct Seat { // a level's planet this frame
+        float x = 0, y = 0, r = 0, locked = 0, circle = 0, open = 0, chosen = 0, deep = 0;
+        bool comes = false; // (its colours are coming)
+        PlanetBody body;
+        float reach(float x, float y) const;
     };
+    std::vector<Seat> seats_;
+    void seat(float here);
     int n() const { return (int)v.levels.size(); }
     Arm close() const;
-    Whole whole() const;
+    Arm whole() const;
     float planetSize() const { return v.portrait ? 38.f : 45.f; }
     float go() const;
     At place(float d) const; // a level `d` from the one chosen

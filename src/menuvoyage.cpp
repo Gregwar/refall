@@ -10,8 +10,11 @@
 
 namespace {
 const Col WHITE = hex(0xffffff), GOLD = hex(0xffcf6b), GREY = hex(0x8d8d98);
-constexpr float STEP = 0.292f, TIGHT = 0.185f; // the angle from a level to the next, how fast the arm winds in
-constexpr float WIDE_TIGHT = 0.112f;           // the same, the whole voyage in view
+constexpr float TIGHT = 0.185f, WIDE_TIGHT = 0.10f; // how fast the arm winds in, close and with the whole voyage in view
+constexpr float APART = 132.f / 45.f;               // close, from a level to the next: in planets' radii, as seen
+constexpr float WIDE_TURNS = 14.f, WIDE_APART = 100.f; // the whole voyage: how far round it winds (radians), the most from a level to the next
+constexpr float WIDE_THIN = 0.25f;                  // ...a little less toward the heart: as a power of the distance to it
+constexpr float ASIDE = 0.32f;                      // the chosen level's neighbours a little farther from it (levels)
 constexpr float OPENING = 2.6f, TRAVEL = 1.25f; // seconds: the whole voyage shown as one comes in, the camera's way to it or back
 } // namespace
 
@@ -19,30 +22,57 @@ MenuLook::Arm MenuLook::close() const {
     return v.portrait ? Arm{{600, TOP + 590}, 385, 0.88f, 1.96f, TIGHT, 58.f} : Arm{{0.5f * VW + 465, 488}, 490, 0.67f, 2.10f, TIGHT, 73.f};
 }
 
-MenuLook::Whole MenuLook::whole() const {
-    const float step = std::min(0.30f, 11.9f / (float)std::max(1, n() - 1)); // (under two turns)
-    return v.portrait ? Whole{{545, TOP + 640}, 455, 0.92f, 2.15f, step, n()} : Whole{{0.5f * VW + 330, 528}, 560, 0.72f, 2.35f, step, n()};
+MenuLook::Arm MenuLook::whole() const {
+    return v.portrait ? Arm{{545, TOP + 640}, 455, 0.92f, 2.15f, WIDE_TIGHT, 74.f} : Arm{{0.5f * VW + 330, 528}, 560, 0.72f, 2.35f, WIDE_TIGHT, 92.f};
 }
 
-// Where along that spiral a level is, in steps: between even angles and even lengths.
-float MenuLook::Whole::warp(float level) const {
-    const float N = (float)std::max(1, n - 1), in = 1.f - std::exp(-WIDE_TIGHT * step * N);
-    return 0.30f * level - 0.70f * std::log(std::max(0.02f, 1.f - in * level / N)) / (WIDE_TIGHT * step);
+// How far round an arm each length along it is, the length measured as seen (the spiral leans away: at equal angles its
+// levels would crowd on its sides). `thin`: lengths count for less toward the heart, as that power of the distance to it.
+void MenuLook::Measure::of(const Arm& a, float thin_, float from_, float to) {
+    if (a.squash == squash && a.at == at && a.tight == tight && thin_ == thin && from_ == from && !len.empty()) return;
+    squash = a.squash; at = a.at; tight = a.tight; thin = thin_; from = from_;
+    const int N = (int)std::ceil((to - from) / STEP);
+    len.assign((size_t)N + 1, 0.f);
+    double sum = 0, zero = 0;
+    for (int i = 0; i < N; i++) {
+        const float w = from + ((float)i + 0.5f) * STEP, th = at - w, c = std::cos(th), n = std::sin(th);
+        sum += STEP * std::exp(-tight * w * (1.f - thin)) * std::hypot(n - tight * c, squash * (c + tight * n));
+        len[(size_t)i + 1] = (float)sum;
+        if (from + (float)(i + 1) * STEP <= 1e-4f) zero = sum;
+    }
+    for (float& l : len) l -= (float)zero; // (from the arm's start on)
+}
+float MenuLook::Measure::length(float round) const {
+    const float x = std::clamp((round - from) / STEP, 0.f, (float)(len.size() - 1) - 1e-3f);
+    const size_t i = (size_t)x;
+    return lerpf(len[i], len[i + 1], x - (float)i);
+}
+float MenuLook::Measure::round(float length) const {
+    const size_t i = (size_t)std::clamp((int)(std::upper_bound(len.begin(), len.end(), length) - len.begin()) - 1, 0, (int)len.size() - 2);
+    return from + STEP * ((float)i + (length - len[i]) / std::max(1e-9f, len[i + 1] - len[i])); // (past its ends: straight on)
+}
+
+// The two arms measured, and the distance from a level to the next on each (in their first radius).
+void MenuLook::measure() {
+    // close, planets and distances grow alike along the arm: the lengths are counted in the planets' own size
+    closeM_.of(close(), 1.f, -9.f, 40.f);
+    closeStep_ = APART * planetSize() / close().r;
+    wideM_.of(whole(), WIDE_THIN, -1.f, WIDE_TURNS + 1.f);
+    wideStep_ = std::min(WIDE_APART / whole().r, wideM_.length(WIDE_TURNS) / ((float)std::max(1, n() - 1) + 2.f * ASIDE));
 }
 
 float MenuLook::go() const { return go_.set ? std::clamp(go_.x, 0.f, (float)std::max(0, n() - 1)) * ss(0.25f, 0.95f, there(Menu::CAMPAIGN)) : 0.f; }
 
 MenuLook::At MenuLook::place(float d) const {
     const Arm f = close();
-    const float a = f.at - STEP * d, s = std::exp(-TIGHT * STEP * d);
-    if (wideE_ <= 0.f) return {f.c.x + f.r * s * std::cos(a), f.c.y + f.r * f.squash * s * std::sin(a), s};
-    const Whole q = whole();
-    const float at = d + go(), W = q.warp(at), E = wideE_;
-    const float th = lerpf(a, q.at + turns_ - q.step * W, E), r = std::exp(lerpf(std::log(f.r * s), std::log(q.r) - WIDE_TIGHT * q.step * W, E));
-    const float gap = q.r * std::exp(-WIDE_TIGHT * q.step * W) * q.step * (q.warp(at + 0.5f) - q.warp(at - 0.5f)); // (from a level to the next)
+    const float a = closeM_.round(d * closeStep_), s = std::exp(-TIGHT * a);
+    if (wideE_ <= 0.f) return {f.c.x + f.r * s * std::cos(f.at - a), f.c.y + f.r * f.squash * s * std::sin(f.at - a), s};
+    const Arm q = whole();
+    const float E = wideE_, w = wideM_.round((d + go() + ASIDE) * wideStep_);
+    const float th = lerpf(f.at - a, q.at + turns_ - w, E), r = std::exp(lerpf(std::log(f.r * s), std::log(q.r) - WIDE_TIGHT * w, E));
+    const float size = std::min(38.f, 0.355f * q.r * wideStep_ * std::exp(-WIDE_TIGHT * WIDE_THIN * w)) / planetSize();
     const float cx = lerpf(f.c.x, q.c.x, E), cy = lerpf(f.c.y, q.c.y, E), sq = lerpf(f.squash, q.squash, E);
-    const float most = n() > 30 ? 25.f : n() > 10 ? 34.f : 42.f; // (few levels: larger)
-    return {cx + r * std::cos(th), cy + r * sq * std::sin(th), std::exp(lerpf(std::log(s), std::log(std::min(most, 0.36f * gap) / planetSize()), E))};
+    return {cx + r * std::cos(th), cy + r * sq * std::sin(th), std::exp(lerpf(std::log(s), std::log(size), E))};
 }
 
 // What is left behind goes out (all of it is there in the whole voyage).
@@ -51,6 +81,7 @@ float MenuLook::past(float d) const { return lerpf(1.f - ss(4.6f, 6.8f, -d), 1.f
 // How far back the camera is.
 void MenuLook::widen() {
     if (n() == 0) return;
+    measure();
     const bool here = v.screen == Menu::CAMPAIGN;
     if (here && (was_ != Menu::CAMPAIGN || v.first)) { // one comes in: all of it for a moment, unless nothing has changed since
         const std::string now = v.voyage + "/" + std::to_string(v.diff) + "/" + std::to_string(v.cleared);
@@ -69,8 +100,7 @@ void MenuLook::widen() {
     const float far = std::fabs(go_.x - (float)v.level); // (the cursor's own pace: gentler over a long way)
     go_.to((float)v.level, far > 6.f ? 5.f : 8.f, v.dt);
     if (wideT_ <= 0.f || wideT_ >= 1.f) { // (which way round it turns: settled while still)
-        const Whole q = whole();
-        turns_ = TAU * std::round((close().at - (q.at - q.step * q.warp((float)v.level))) / TAU);
+        turns_ = TAU * std::round((close().at - whole().at + wideM_.round(((float)v.level + ASIDE) * wideStep_)) / TAU);
     }
     wideT_ = std::clamp(wideT_ + (wide_ ? 1.f : -1.f) * v.dt / TRAVEL, 0.f, 1.f);
     wideE_ = wideT_ * wideT_ * wideT_ * (wideT_ * (wideT_ * 6.f - 15.f) + 10.f);
@@ -83,18 +113,19 @@ void MenuLook::behind() {
     const float on = ss(0.30f, 1.f, there(Menu::CAMPAIGN));
     if (on <= 0.f || n() == 0) return;
     Arm f = close();
-    const Whole q = whole();
+    const Arm q = whole();
     const float r0 = f.r, E = wideE_, g = go();
     if (E > 0.f) { // (the same turn from one spiral to the other as the levels', taken at the cursor)
-        const float W = q.warp(g), dw = q.warp(g + 0.5f) - q.warp(g - 0.5f), step = lerpf(STEP, q.step * dw, E);
-        f.at = lerpf(f.at, q.at + turns_ - q.step * W, E);
-        f.r = std::exp(lerpf(std::log(f.r), std::log(q.r) - WIDE_TIGHT * q.step * W, E));
+        const auto wide = [&](float level) { return wideM_.round((level + ASIDE) * wideStep_); };
+        const float w = wide(g), dw = wide(g + 0.5f) - wide(g - 0.5f), dc = closeM_.round(0.5f * closeStep_) - closeM_.round(-0.5f * closeStep_);
+        f.at = lerpf(f.at, q.at + turns_ - w, E);
+        f.r = std::exp(lerpf(std::log(f.r), std::log(q.r) - WIDE_TIGHT * w, E));
         f.c = {lerpf(f.c.x, q.c.x, E), lerpf(f.c.y, q.c.y, E)};
         f.squash = lerpf(f.squash, q.squash, E);
-        f.tight = lerpf(TIGHT * STEP, WIDE_TIGHT * q.step * dw, E) / step;
-        f.heart = lerpf(f.heart, v.portrait ? 74.f : 92.f, E);
+        f.tight = lerpf(TIGHT * dc, WIDE_TIGHT * dw, E) / lerpf(dc, dw, E);
+        f.heart = lerpf(f.heart, q.heart, E);
     }
-    galaxy(f, lerpf(r0 * 1.15f, q.r * 1.10f, E), lerpf(r0 * 2.2f, q.r * 1.7f, E), 0.9f + 0.42f * STEP * g * (1.f - E), on);
+    galaxy(f, lerpf(r0 * 1.15f, q.r * 1.10f, E), lerpf(r0 * 2.2f, q.r * 1.7f, E), 0.9f + 0.123f * g * (1.f - E), on);
 }
 
 // The way: white where one has been, faint after, lit a little just ahead of the cursor, where RIGHT leads.
@@ -173,35 +204,87 @@ void MenuLook::light() {
     }
 }
 
-void MenuLook::planets(float on, float here) {
-    light();
+// How far a level's planet reaches toward (x, y), a unit vector: its disc, the white circle round the one chosen, its ring,
+// its moon's way round it.
+float MenuLook::Seat::reach(float x, float y) const {
+    float d = std::max(r, circle);
+    const float q = r * open;
+    if (body.ringed) {
+        const float c = std::cos(body.tilt), n = std::sin(body.tilt);
+        d = std::max(d, q * body.size * PlanetBody::RING * std::hypot(x * c + y * n, PlanetBody::RING_LEAN * (y * c - x * n)));
+    } else if (body.mooned)
+        d = std::max(d, q * body.size * (std::hypot(PlanetBody::MOON_WAY * x - 0.30f * y, 0.36f * y) + PlanetBody::MOON));
+    return d;
+}
+
+// The levels' planets where they stand this frame, each as large as it can be with a clear gap to all the others.
+void MenuLook::seat(float here) {
     const float E = wideE_, b0 = planetSize();
-    for (int i = n() - 1; i >= 0; i--) { // from the farthest
-        const float d = (float)i - here;
-        if (E <= 0.f && d < -13.f) break;
-        const At w = place(d);
+    seats_.assign((size_t)n(), Seat{});
+    for (int i = 0; i < n(); i++) {
+        Seat& q = seats_[(size_t)i];
         const Level& l = v.levels[(size_t)i];
         const Lit& a = lit_[(size_t)i];
-        const float s = ease(6700 + i, i == v.level ? 1.f : 0.f, 16.f), deep = ss(0.16f, 0.24f, w.s), shrink = past(d);
-        if (deep <= 0.f || shrink <= 0.02f) continue;
-        const float big = b0 * w.s, sz = lerpf(1.f, 1.42f, s * (1.f - 0.6f * E)) * shrink, x = X(w.x), y = Y(w.y);
-        if (s > 0.01f) { // the one chosen: a thin white circle round it, under its own ring
-            fade(on * s);
-            const float pulse = l.open ? 0.30f * std::sin(PI * std::min(1.f, v.press / 0.35f)) : 0.f;
-            p.ring(x, y, (lerpf(b0 * 1.42f + 21.f, big * sz + 11.f, E) + 1.5f * std::sin(v.t * 2.f)) * (1.f + pulse) * k, 3.4f * k, WHITE);
+        const float d = (float)i - here;
+        q.chosen = ease(6700 + i, i == v.level ? 1.f : 0.f, 16.f);
+        if (E <= 0.f && d < -13.f) continue;
+        const At w = place(d + ASIDE * std::sin(0.5f * PI * std::clamp(d, -1.f, 1.f)));
+        q.x = w.x;
+        q.y = w.y;
+        q.deep = ss(0.16f, 0.24f, w.s);
+        const float shrink = past(d);
+        if (q.deep <= 0.f || shrink <= 0.02f) continue;
+        const float big = b0 * w.s, sz = lerpf(1.f, 1.42f, q.chosen * (1.f - 0.6f * E)) * shrink, own = 0.88f + 0.06f * (float)((i * 7 + 2) % 5);
+        q.body = PlanetBody::of(i);
+        q.open = a.open;
+        q.comes = l.cleared && a.lit < 1.f && quick_ <= 0.f;
+        // (a little apart in size; the locked ones all the same)
+        q.locked = std::max(2.4f, big * 0.52f * sz);
+        q.r = std::max(3.f, big * own * sz) * (1.035f + (q.comes ? 0.16f * std::sin(PI * a.lit) : 0.f)) * lerpf(0.6f, 1.f, a.open);
+        q.r = lerpf(q.locked, std::max(q.r, q.locked), a.open);
+        q.circle = q.chosen > 0.01f ? q.chosen * lerpf(b0 * 1.42f + 21.f, big * sz + 8.f, E) + 2.f : 0.f;
+    }
+    // no two of them touch
+    std::vector<float> fit((size_t)n(), 1.f);
+    for (int i = 0; i < n(); i++)
+        for (int j = i + 1; j < n(); j++) {
+            const Seat &a = seats_[(size_t)i], &b = seats_[(size_t)j];
+            if (a.r <= 0.f || b.r <= 0.f) continue;
+            const float x = b.x - a.x, y = b.y - a.y, d = std::max(1e-3f, std::hypot(x, y)), need = a.reach(x / d, y / d) + b.reach(-x / d, -y / d);
+            const float most = std::max(0.f, d - 1.5f - 0.09f * (a.r + b.r)) / need;
+            if (most < 1.f) for (int k_ : {i, j}) fit[(size_t)k_] = std::min(fit[(size_t)k_], most);
         }
-        fade(on * deep);
-        const float own = 0.88f + 0.06f * (float)((i * 7 + 2) % 5); // (a little apart in size; the locked ones all the same)
-        const float r = std::max(3.f, big * own * sz), rl = std::max(2.4f, big * 0.52f * sz);
-        shadow(x + 0.30f * r * k, y + 0.42f * r * k, (a.open > 0.5f ? r : rl) * 1.05f * k, 0.55f * fade_);
-        if (a.open < 1.f) disc(w.x, w.y, rl, withA(GREY, 1.f - a.open));
+    for (int i = 0; i < n(); i++) {
+        Seat& q = seats_[(size_t)i];
+        q.r *= fit[(size_t)i];
+        q.locked *= fit[(size_t)i];
+        q.circle *= fit[(size_t)i];
+    }
+}
+
+void MenuLook::planets(float on, float here) {
+    light();
+    seat(here);
+    for (int i = n() - 1; i >= 0; i--) { // from the farthest
+        const Seat& q = seats_[(size_t)i];
+        if (q.r <= 0.f) continue;
+        const Level& l = v.levels[(size_t)i];
+        const Lit& a = lit_[(size_t)i];
+        const float x = X(q.x), y = Y(q.y);
+        if (q.circle > 0.f) { // the one chosen: a thin white circle round it, under its own ring
+            fade(on * q.chosen);
+            const float pulse = l.open ? 0.30f * std::sin(PI * std::min(1.f, v.press / 0.35f)) : 0.f;
+            p.ring(x, y, (q.circle / q.chosen - 2.f + 1.5f * std::sin(v.t * 2.f)) * (1.f + pulse) * k, 3.4f * k, WHITE);
+        }
+        fade(on * q.deep);
+        shadow(x + 0.30f * q.r * k, y + 0.42f * q.r * k, q.r * 1.05f * k, 0.55f * fade_);
+        if (a.open < 1.f) disc(q.x, q.y, q.locked, withA(GREY, 1.f - a.open));
         if (a.open <= 0.f) continue;
-        const bool comes = l.cleared && a.lit < 1.f && quick_ <= 0.f;
-        const float beat = 1.f + 0.035f * a.lit * band[(i * 4) % MenuBeat::BANDS] + (comes ? 0.16f * std::sin(PI * a.lit) : 0.f);
-        planet(i, palette(l.col), x, y, r * lerpf(0.6f, 1.f, a.open) * beat * k, ss(0.f, 1.f, a.lit), fade_ * a.open, a.gold, a.glint);
+        const float beat = (1.f + 0.035f * a.lit * band[(i * 4) % MenuBeat::BANDS]) / 1.035f; // (its most: what was made room for)
+        planet(i, palette(l.col), x, y, q.r * beat * k, ss(0.f, 1.f, a.lit), fade_ * a.open, a.gold, a.glint);
         flush();
-        if (comes) // its colours come: a ring of light goes out from it
-            p.ring(x, y, r * (1.2f + 1.5f * a.lit) * k, 3.f * k, withA(mixc(palette(l.col), WHITE, 0.5f), 0.8f * std::sin(PI * a.lit)));
+        if (q.comes) // its colours come: a ring of light goes out from it
+            p.ring(x, y, q.r * (1.2f + 1.5f * a.lit) * k, 3.f * k, withA(mixc(palette(l.col), WHITE, 0.5f), 0.8f * std::sin(PI * a.lit)));
     }
     fade(on);
 }
