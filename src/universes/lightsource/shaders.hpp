@@ -26,6 +26,7 @@ float vnoise(vec2 p) {
 // the stack, row by row: the visual height of each game row (they fall after a clear) and its occupied columns
 uniform float uRowY[22];
 uniform int uRowMask[22];
+uniform float uRowT[22];  // the light it lets through (0; a cleared row burning away: up to 1)
 uniform int uRowMin;     // the first row holding a block (22: none)
 uniform float uTopY;     // the top of that row
 // the cell (column, row) holding p, or (-1, -1)
@@ -63,7 +64,7 @@ uniform vec4 uLColor[MAXL];   // rgb power, a: reach (the far term's length)
 uniform vec4 uLParam[MAXL];   // x: first point, y: points, z: samples per point (1 or 4), w: spread
 uniform vec4 uLParam2[MAXL];  // x: height above the plane, y: near weight (the close pool vs the far reach)
 uniform vec4 uLOwn[MAXL * 2]; // its own cells (column, row) x 4, ignored as occluders (-1: none)
-uniform vec2 uPts[MAXP];
+uniform vec3 uPts[MAXP];      // x, y, weight
 #define MAXG 48
 uniform int uNG;
 uniform vec4 uGPos[MAXG];     // unshadowed glows: position, radius
@@ -73,9 +74,10 @@ uniform highp isampler2D uOwn; // a cell's piece: first row, then 10-bit masks (
 
 ivec4 ownP; // the lamp's own cells, as selfP: first row, 10-bit masks
 ivec4 selfP; // the piece of the pixel's cell: never its own shadow (its cells light each other as one block)
-bool blocked(vec2 a, vec2 b, ivec2 self) {
+float through(vec2 a, vec2 b) { // the light passing from b to a
+    float T = 1.0;
     float y0 = min(a.y, b.y), y1 = max(a.y, b.y);
-    if (y0 > uTopY) return false;
+    if (y0 > uTopY) return 1.0;
     float dx = b.x - a.x, dy = b.y - a.y;
     // (a row is at its slot, 11.5 - r, or above it while it falls: those whose slot is above the segment are skipped)
     for (int r = max(uRowMin, int(ceil(10.99 - y1))); r < 22; r++) {
@@ -100,9 +102,12 @@ bool blocked(vec2 a, vec2 b, ivec2 self) {
         if (hi < 0.0 || lo >= 10.0) continue;
         int c0 = clamp(int(floor(lo)), 0, 9), c1 = clamp(int(floor(hi)), 0, 9);
         int bits = ((2 << c1) - 1) & ~((1 << c0) - 1);
-        if ((m & bits) != 0) return true;
+        if ((m & bits) != 0) {
+            T *= uRowT[r];
+            if (T <= 0.0) return 0.0;
+        }
     }
-    return false;
+    return T;
 }
 
 void main() {
@@ -137,18 +142,20 @@ void main() {
         vec2 dacc = vec2(0.0);
         float h2 = h * h;
         for (int k = 0; k < pc; k++) {
-            vec2 c = uPts[p0 + k];
+            vec2 c = uPts[p0 + k].xy;
+            float w = uPts[p0 + k].z;
             // the whole cell too faint here: skip its shadow tests
             vec2 dc = c - p;
             float dd0 = dot(dc, dc);
             float est = nearW * h2 * h / ((dd0 + h2) * sqrt(dd0 + h2)) + (1.0 - nearW) * exp(-sqrt(dd0) / reach);
-            if (est < 0.0015) continue;
+            if (est * w < 0.0015) continue;
             for (int s = 0; s < sub; s++) {
                 vec2 sp = sub == 1 ? c : c + rot * OFF[s] * (spread * 2.0);
                 vec2 d = sp - p;
                 float dd = dot(d, d);
                 float fall = nearW * h2 * h / ((dd + h2) * sqrt(dd + h2)) + (1.0 - nearW) * exp(-sqrt(dd) / reach);
-                if (blocked(p, sp, self)) continue;
+                fall *= w * through(p, sp);
+                if (fall <= 0.0) continue;
                 acc += fall;
                 dacc += d * inversesqrt(dd + 1e-4) * fall;
             }
@@ -203,8 +210,11 @@ void main() {
         // the well: a smoked air before them, lit by the blocks; a gap between two blocks, their contact shadow; a thin
         // frame round it
         vec3 irr = soft(uLight, vUv, uLightTexel).rgb;
-        if (cellAt(p).x >= 0) { c = uAir * uAmbient * 0.35; irr *= 0.0; }
-        else if (abs(p.x) < 5.09 && p.y > uFloorY && p.y < 10.02) c = c * 0.4 + uAir * (uAmbient * 0.3 + irr * 0.11);
+        ivec2 cell = cellAt(p);
+        float air = cell.x >= 0 ? uRowT[cell.y] : 1.0; // (a cleared row opens on the air behind it as it burns)
+        if (abs(p.x) < 5.09 && p.y > uFloorY && p.y < 10.02) c = c * 0.4 + uAir * (uAmbient * 0.3 + irr * 0.11);
+        c = mix(uAir * uAmbient * 0.35, c, air);
+        irr *= air;
         float rail = min(abs(abs(p.x) - 5.09) + step(10.02, abs(p.y + 0.02)) * 9.0, abs(p.y - uFloorY) + step(5.12, abs(p.x)) * 9.0);
         c += uRail * 0.05 * (1.0 - smoothstep(0.03, 0.03 + uPx * 1.2, rail)) * (1.0 + 6.0 * irr);
     }
@@ -219,7 +229,7 @@ void main() {
 // kind 0: a block (the stack, the lamps, the falling piece), lit by the light buffer, plus its emission
 // kind 1: the ghost: the piece's outline only, unlit
 // kind 2: a preview (hold, next): lit by a soft light of its own
-// kind 3: a burning cell (a cleared row): flaring into light, eaten from its edges, gone
+// kind 3: a burning cell (a cleared row): flaring into light over the block it was (its alpha), eaten from its edges, gone
 inline const char* BLOCK_VS = R"(#version 330 core
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aA0;
@@ -291,7 +301,7 @@ void main() {
         return;
     }
     if (kind > 2.5) {
-        // a burning cell: white-hot at once, then eaten from its edges by a ragged front while it cools
+        // a burning cell: white-hot, then eaten from its edges by a ragged front while it cools
         float t = vA3.y;
         float n = vnoise(q * 7.0 + vA3.x * 31.0) * 0.6 + vnoise(q * 15.0 + vA3.x * 17.0) * 0.4;
         float eat = smoothstep(0.1, 1.0, t) * 0.5;

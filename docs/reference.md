@@ -79,16 +79,18 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
     name; any key ends the telling, Enter or Esc acts at once. A game over offers RETRY LEVEL (a new run from the level
     lost) and MENU. A run left before its first level is survived goes back to the menu at once. A song that can't be
     loaded ends the run after the level being played.
-  - **The screen**: the levels are little planets along a galaxy's arm, each with its own face (bands, storms, craters, lands,
-    ice caps; some ringed, some with a moon) in a colour of its universe's. The levels beaten are in their colours, those of a
-    **PERFECT CLEAR** rimmed in gold, the one to beat still in shadow, its edge alight, the locked ones all the same grey. It
+  - **The screen**: the levels are little planets along a galaxy's arm, each with its own face (gas giants and their storms,
+    seas and lands, craters, deserts, ice, fire under a crust; some ringed, some with a moon) in a colour of its universe's.
+    The levels beaten are in their colours, those of a **PERFECT CLEAR** rimmed in gold; the others open are in grey, like
+    moons, a slow light round the one to beat; the locked ones are small dots; the way is bright between two levels beaten. It
     opens on the whole voyage for a moment (when something changed since it was last seen; any key cuts it short), then goes
     down to the level to beat. Left / right goes from level to level (a locked one can be looked at, not played), up or down
     (or Page Up / Down, gamepad LB / RB) shows the whole voyage again, where up / down go 10 levels on or back and Enter or Esc
     comes close. **Enter starts a run from the level chosen**, Space (or Tab, gamepad X) takes the next difficulty, End (gamepad
     Y) goes to the level to beat. A line of marks along the foot of the screen says how far the voyage has come; the best run
-    is at the top, with the number of perfect clears when the whole voyage shows. Back from a run, the planets of the levels
-    beaten take their colours one after the other, then the next one wakes. The zones are not named on it.
+    is at the top, with how many levels are beaten, and the number of perfect clears when the whole voyage shows. Back from a
+    run, the planets of the levels beaten take their colours one after the other, then the next one wakes. The zones are not
+    named on it.
   - **The file**: `campaign-progress.tsv` in the user data folder (`~/.local/share/refall/` on Linux). It keys levels by video
     id and zone clears by their songs, so regrouping the Voyage keeps the levels beaten: a clear of a zone that no longer
     exists is dropped, and the zones it had opened (and every zone with a beaten level) stay open. A file from before
@@ -129,7 +131,7 @@ saves a menu screen (`--menu-level`: the Voyage on that level; `REFALL_TEST_KEYS
 `--menu-clip OUT.mp4` records a 34 s walk through the menu with its sound, the music and the small sounds as the game mixes them (`--mute`: none; needs ffmpeg; `REFALL_MENU_CLIP_SECONDS` changes its
 length), printing the menu's average CPU and GPU time per frame; both can show made-up progress and playlists
 (`--menu-demo`, always on in clips, never saved; `--menu-demo normal-done`: every zone cleared on NORMAL, the first
-five on EASY, none on HARD; `start`, `middle` or `late`: how far the voyage went). `--menu-screen debrief-over`, `debrief-first`, `debrief-new`, `debrief-clear`, `debrief-long`, `debrief-all`,
+five on EASY, none on HARD; `start`, `middle` or `late`: how far the voyage went; `unlocked`: all of it open, little beaten). `--menu-screen debrief-over`, `debrief-first`, `debrief-new`, `debrief-clear`, `debrief-long`, `debrief-all`,
 `debrief-complete` or `debrief-free` shows the debrief that ends a run (nothing new; levels beaten for the first time and
 one unlocked; a perfect clear and a new best; left after a perfect clear; 30 levels; all 60; the voyage's end; free play's), for a made-up run, `--menu-time S` taking the shot S seconds into it (with `--menu-clip`, the clip is
 its animation, no key pressed). The menu's font, Josefin Sans, is OFL, in `src/embed/`

@@ -50,8 +50,30 @@ private:
     float lampLevel(const Lamp& l) const;
     bool lampAlive(const Lamp& l) const;
 
+    // ---- A clear's first instants: the rows gone from the board are still drawn, light and cast shadows where they were,
+    // giving way to their burning cells. Meanwhile everything here works on "shown" rows: the board as it was before the
+    // clear (the rows above have not started to fall), else the game's rows.
+    static constexpr float RISE = 0.09f;     // a burning cell flaring up over the block it was
+    static constexpr float GONE_FADE = 0.24f; // a gone row's shadow giving way (over before the stack falls)
+    float goneT_ = 99.f;
+    bool gone_[Game::H] = {}, held_ = false;
+    int goneId_[Game::H][Game::W], goneType_[Game::H][Game::W];
+    float goneLock_[Game::H][Game::W];
+    int rowLive_[Game::H]; // a shown row's row in the game (-1: a gone one)
+    float rowT_[Game::H];  // what a shown row lets through (0: its blocks stop the light)
+    void showRows(const Game& g);
+    int shownId(int x, int d) const { return rowLive_[d] < 0 ? goneId_[d][x] : ids_[rowLive_[d]][x]; }
+    int shownType(const Game& g, int x, int d) const { return rowLive_[d] < 0 ? goneType_[d][x] : g.cell(x, rowLive_[d]).type; }
+    // how much of its former light a shown row's cell still gives
+    float shownLight(int d) const { return rowLive_[d] < 0 ? 1.f - smoothstepf(0.f, 0.15f, goneT_) : 1.f; }
+
     // ---- Effects: the burning cells of a cleared row (and of a game over), the contact glows of the locks.
-    struct Burn { vec2 p; int type; int row; float t = 0.f, life = 0.45f, delay = 0.f, power = 1.f, seed = 0.f; bool over = false; };
+    struct Burn { vec2 p; int type; int row; float t = 0.f, life = 0.45f, delay = 0.f, power = 1.f, seed = 0.f; bool over = false;
+        // (a cleared row's cell flares up over the block it was, then burns out)
+        float rise() const { return over ? 1.f : delay > 0.f ? 0.f : smoothstepf(0.f, RISE, t); }
+        float progress() const { return delay > 0.f ? 0.f : saturate((over ? t : t - 0.5f * RISE) / life); }
+        float end() const { return over ? life : life + 0.5f * RISE; }
+    };
     std::vector<Burn> burns_;
     // a clear's afterlight: the light of the piece that vanished with the rows, lingering where they were
     float afterT_ = 99.f;
@@ -69,7 +91,7 @@ private:
         vec3 color{0.f};
         float reach = 6.f, height = 1.1f, nearW = 0.8f, spread = 0.3f;
         int sub = 4;
-        std::vector<vec2> pts;
+        std::vector<vec3> pts; // x, y, weight
         int own[4][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
         float rank = 0.f;
     };
@@ -78,7 +100,7 @@ private:
     std::vector<Glow> glows_; // unshadowed lights (the stack's dimmer pieces in a drop)
 
     // ---- In a drop the whole stack shines, each piece breathing at its own pace, back to embers when it ends.
-    struct PieceInfo { int id, type, n; int cells[4][2]; vec2 c; float level; };
+    struct PieceInfo { int id, type, n; int cells[4][2]; float w[4]; float sum; vec2 c; float level; }; // (cells: shown rows; w: their light)
     std::vector<PieceInfo> pieces_;
     void buildPieces(const Game& g, float dropK);
     float pieceLevel(int id) const;

@@ -121,7 +121,7 @@ struct Options {
     float menuTime = 0.f;      // --menu-time: the shot taken this many seconds into the screen (a debrief's animation)
     std::string menuClip;      // --menu-clip: a video of the menus walked through, then exit
     bool menuDemo = false;
-    std::string menuDemoKind; // --menu-demo start, middle, late: how far the Voyage went; normal-done: all of it cleared on NORMAL, some on EASY, none on HARD
+    std::string menuDemoKind; // --menu-demo start, middle, late: how far the Voyage went; unlocked: all of it open, little beaten; normal-done: all of it cleared on NORMAL, some on EASY, none on HARD
     bool menuMusic = true;     // --no-menu-music: the menu stays silent (no music bed)
     // refall-voyage-viewer: a campaign reviewed (its songs in their universes, the computer playing), from a song
     bool viewer = false;
@@ -3478,9 +3478,10 @@ int App::runMenuShot() {
                 progress_.setCleared(s, DIFF_NORMAL, run, runLines);
                 if (s < 5) progress_.setCleared(s, DIFF_EASY, run * 3 / 4, runLines - 4 * n);
             }
-        } else if (opt_.menuDemoKind == "start" || opt_.menuDemoKind == "middle" || opt_.menuDemoKind == "late") {
+        } else if (opt_.menuDemoKind == "start" || opt_.menuDemoKind == "middle" || opt_.menuDemoKind == "late" || opt_.menuDemoKind == "unlocked") {
             // nothing yet; six stages cleared (two of them perfect) and the seventh begun; thirteen and the fourteenth
-            const int done = opt_.menuDemoKind == "start" ? 0 : opt_.menuDemoKind == "middle" ? 6 : 13;
+            const int done = opt_.menuDemoKind == "start" ? 0 : opt_.menuDemoKind == "middle" ? 6 : opt_.menuDemoKind == "unlocked" ? 2 : 13;
+            if (opt_.menuDemoKind == "unlocked") progress_.unlockAll(); // (a slot's UNLOCK ALL: two stages cleared, all of it open)
             for (int s = 0; done > 0 && s <= done && s < campaign_.size(); s++) {
                 const int n = (int)campaign_.stages()[s].songs.size(), upTo = s < done ? n : std::min(n, 2);
                 int run = 0, runLines = 0;
@@ -3851,7 +3852,7 @@ static int start(int argc, char** argv) {
         else if (a == "--menu-demo") {
             o.menuDemo = true;
             if (i + 1 < argc)
-                for (const char* k : {"normal-done", "start", "middle", "late"}) // (how far the made-up voyage went)
+                for (const char* k : {"normal-done", "start", "middle", "late", "unlocked"}) // (how far the made-up voyage went)
                     if (std::string(argv[i + 1]) == k) { o.menuDemoKind = argv[++i]; break; }
         }
         else if (a == "--no-menu-music") o.menuMusic = false;

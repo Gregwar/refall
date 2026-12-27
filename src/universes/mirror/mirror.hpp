@@ -64,7 +64,7 @@ private:
     vec3 edgeAt(int side, double beat) const; // the light in the glass's edges at a beat of the song
 
     // ---- Clears: shards of glass drifting back and dissolving.
-    struct Shard { vec3 p, v, axis, tint; float spin, ang, t, life, size, delay; };
+    struct Shard { vec3 p, v, axis, tint; float spin, ang, t, life, size, delay; int col, row; }; // (col, row: its cube's, -1 but for one of its shards)
     std::vector<Shard> shards_;
     float overT_ = -1.f;
     int overTop_ = 0;

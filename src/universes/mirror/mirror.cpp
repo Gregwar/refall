@@ -354,6 +354,8 @@ void MirrorUniverse::onEvent(const GameEvent& ev, const Game&) {
                 s.life = rng_.range(0.38f, 0.5f);
                 s.size = rng_.range(0.1f, 0.2f);
                 s.delay = std::fabs(c.x - 4.5f) * 0.008f;
+                s.col = k == 0 ? c.x : -1;
+                s.row = c.y;
                 shards_.push_back(s);
             }
         }
@@ -483,7 +485,15 @@ void MirrorUniverse::buildCubes(const Game& g) {
     }
     // the shards
     for (const Shard& s : shards_) {
-        if (s.t < s.delay) continue;
+        if (s.t < s.delay) {
+            // (whole until it shatters: the row breaks from its middle to its ends)
+            if (s.col >= 0 && !bare_) {
+                const vec3 w = layout::cellPos((float)s.col, (float)s.row);
+                cube(world_, vec3(w.x, w.y, CUBE_Z), CUBE_HALF, QID, s.tint, 0.f, 1.f, 0.f, 0.f);
+                mark(s.col, s.row, s.tint, 255);
+            }
+            continue;
+        }
         const float u = saturate((s.t - s.delay) / s.life);
         float q[4];
         quatAxis(s.axis, s.ang, q);

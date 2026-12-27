@@ -117,11 +117,13 @@ void main() {
     // ---- The contours (index contours every fifth line), drawn in the water's ink under the lakes.
     float d = abs(fract(h + 0.5) - 0.5) / fw;
     float idx = abs(mod(floor(h + 0.5), 5.0)) < 0.5 ? 1.0 : 0.0;
-    float lw = uLineW * mix(1.0, 2.1, idx);
+    float lw = uLineW * mix(1.0, 1.5, idx);
     float lwp = max(lw, 0.9);
     float line = stroke(d, lwp) * min(1.0, lw / 0.9);
     float spacing = 1.0 / fw; // pixels between two lines
     line *= mix(smoothstep(2.5, 6.0, spacing), smoothstep(1.2, 2.5, spacing), idx);
+    line *= mix(0.55, 1.0, smoothstep(5.0, 26.0, spacing)); // (soft: the closer together, the fainter, the well and the columns quieter still)
+    line *= (uDark > 0.5 ? mix(0.36, 0.5, idx) : mix(0.55, 0.66, idx)) * mix(1.0, 0.6, max(inWell, 0.7 * inCols));
     vec3 lc = mix(uLine, uIndex, idx);
     float la = uLineAlpha * quiet * mix(1.0, 0.8, uSlow) * drawn;
     col = mix(col, mix(lc, uWaterLine, wet), line * la * mix(1.0, 0.22, wet));
@@ -132,7 +134,7 @@ void main() {
     float wfw = max(fwidth(wd), 1e-5);
     float wl = stroke(abs(fract(wd + 0.5) - 0.5) / wfw, max(uLineW, 0.85)) * smoothstep(0.05, 0.2, depth) *
                exp(-depth * 1.1) * smoothstep(2.5, 6.0, 1.0 / wfw);
-    col = mix(col, uWaterLine, clamp(shore * 0.9 + wl * wet, 0.0, 1.0) * mix(1.0, 0.55, inWell) * (1.0 - 0.85 * hud));
+    col = mix(col, uWaterLine, clamp((shore * 0.9 + wl * wet) * (uDark > 0.5 ? 0.43 : 0.61), 0.0, 1.0) * mix(1.0, 0.55, inWell) * (1.0 - 0.85 * hud));
 
     // ---- Map furniture: the well's neat line with ticks, a scale bar and a north arrow.
     {
