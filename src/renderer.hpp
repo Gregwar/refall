@@ -9,7 +9,7 @@
 
 #include <glad/gl.h>
 
-#include "dropglow.hpp"
+#include "dropedge.hpp"
 #include "layout.hpp"
 #include "hud.hpp"
 #include "text.hpp"
@@ -83,8 +83,8 @@ public:
     void setUnifiedHud(bool on) { unified_ = on; }
     bool unifiedHud() const { return unified_; }
 
-    // The drop's glow (dropglow.hpp): where the song is round its drops, every frame; dropglow::State{}: none.
-    void setDropGlow(const dropglow::State& s) { glow_.set(s); }
+    // The drop's cue round the screen (dropedge.hpp): where the song is round its drops, every frame; dropedge::State{}: none.
+    void setDropEdge(const dropedge::State& s) { edge_.set(s); }
 
     // ---- A break between songs (the app's timeline): the game and its HUD fade away, leaving the world alone,
     // the frame fades to black, the host's title card shows the new song, and everything comes back in turn.
@@ -183,15 +183,11 @@ private:
     GLuint bonusProg_ = 0;
     float bonusK_ = 0.f;
     void bonusLook(const Game& game, double time);
-    // ---- The drop's glow, drawn under the HUD's letters; and over the bonus's look, as much as that one is on (it keeps its
-    // color there).
-    dropglow::Glow glow_;
-    bool glowShows_ = false, glowPiece_ = false;
-    dropglow::Ground glowGround_;
-    vec2 glowCells_[4];
-    void dropGlowUnder(const Game& game, bool paused, float alpha);
-    void dropGlowOver(bool paused, float alpha);
-    void dropGlow(float alpha, float apart);
+    // ---- The drop's cue round the screen's edge, over the whole frame (the bonus's look too: a silver world, in negative
+    // at its edges). `hud`, `boxes`: the lines there and where each is (none for a universe that letters its own).
+    dropedge::Edge edge_;
+    dropedge::Place edgePlace_;
+    void dropEdge(const Game& game, bool paused, const std::vector<HudText>& hud, const std::vector<vec4>& boxes, float amount);
     // ---- The bonus gauge, the same in every universe: a fine ring round layout::GAUGE_CENTER in the label ink, its
     // charge running clockwise from 12 o'clock; full, it takes the accent and a soft glow; in the bonus it drains.
     GLuint ringProg_ = 0;

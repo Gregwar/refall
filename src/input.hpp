@@ -3,6 +3,7 @@
 // Unified keyboard / gamepad input. Both always work; the "active" device (the one used last)
 // decides which control hints are shown. Gamepads are detected at startup and hot-plugged.
 #include "gamepad_apple.hpp"
+#include "handling.hpp"
 
 #include <cstring>
 #include <map>
@@ -50,6 +51,16 @@ public:
         return (down_[A_RIGHT] ? 1 : 0) - (down_[A_LEFT] ? 1 : 0);
     }
 
+    // OPTIONS > HANDLING: how left, right and the soft drop repeat; the fall's own speed (rows a second), which the soft drop
+    // may go by; a piece appeared or turned (DCD); the direction a piece appearing now takes at once (Game::setHeldShift).
+    void setHandling(const Handling& h) { keys_.set(h); }
+    void setFall(float rowsPerSec) { fall_ = rowsPerSec; }
+    void cutShift() { keys_.cut(); }
+    int heldShift() const {
+        const int d = heldDirection();
+        return d && keys_.shiftsAtOnce(d < 0 ? HeldKeys::LEFT : HeldKeys::RIGHT) ? d : 0;
+    }
+
     Device active() const { return active_; }
     bool gamepadConnected() const { return jid_ >= 0 || !apple_.empty(); }
     const std::string& gamepadName() const { return padName_; }
@@ -59,6 +70,7 @@ public:
         typed_.clear();
     }
     void testPress(Action a) { down_[a] = true; repeat_[a] = 1; }
+    void testHold(Action a, float dt) { down_[a] = true; repeat_[a] = steps(a, dt); } // (held: every frame, before the next testFrame)
     // The same in play: what a touch means, pressed for this frame (`steps` at once for a selection).
     void press(Action a, int steps = 1) { down_[a] = true; repeat_[a] = steps; }
     void testType(const std::string& s) { typed_ += s; }
@@ -130,6 +142,9 @@ private:
     bool cheatSkip_ = false;
     int repeat_[A_COUNT] = {};
     float held_[A_COUNT] = {}, acc_[A_COUNT] = {};
+    HeldKeys keys_; // left, right, the soft drop
+    float fall_ = 1.f;
+    int steps(int a, float dt);
     int jid_ = -1;
     bool mapped_ = true; // false: raw joystick without a known mapping (generic layout)
     std::string padName_;

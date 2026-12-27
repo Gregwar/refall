@@ -39,6 +39,7 @@
 #include "menuworlds.hpp"
 #include "pace.hpp"
 #include "platform.hpp"
+#include "playkeys.hpp"
 #include "renderer.hpp"
 #include "saveslots.hpp"
 #include "songplan.hpp"
@@ -147,6 +148,17 @@ static bool testPlay() {
     static const bool on = std::getenv("REFALL_TEST_PLAY") != nullptr;
     return on;
 }
+static std::vector<std::pair<double, std::string>> testList(const char* env);
+// "T:hold-left-0.6" among a test's keys: held as a player does, 0.6 s from T on (left, right, down: the menu's and the game's).
+static void testHolds(const std::vector<std::pair<double, std::string>>& keys, double now, float dt, Input& in) {
+    static const struct { const char* name; Action game, menu; } HOLD[] = {{"left", A_LEFT, A_UI_LEFT}, {"right", A_RIGHT, A_UI_RIGHT}, {"down", A_SOFT, A_UI_DOWN}};
+    for (const auto& [t, k] : keys) {
+        const size_t dash = k.rfind("hold-", 0) == 0 ? k.find('-', 5) : std::string::npos;
+        if (dash == std::string::npos || now < t || now >= t + std::atof(k.c_str() + dash + 1)) continue;
+        for (const auto& h : HOLD)
+            if (k.substr(5, dash - 5) == h.name) { in.testHold(h.game, dt); in.testHold(h.menu, dt); }
+    }
+}
 static std::vector<std::pair<double, std::string>> testList(const char* env) {
     std::vector<std::pair<double, std::string>> out;
     const char* v = std::getenv(env);
@@ -233,7 +245,7 @@ static void usage() {
         "                       folder); slots 2 and 3 in slot2/ and slot3/ next to it\n"
         "  --playlists FILE     free play's remembered playlists (default: playlists.tsv in the user data folder)\n"
         "  --no-menu-music      no music on the menu's screens\n"
-        "  --menu-shot OUT.png  a screenshot of a menu (--menu-screen title|voyages|campaign|free|slots|options|debrief-over|\n"
+        "  --menu-shot OUT.png  a screenshot of a menu (--menu-screen title|voyages|campaign|free|slots|options|handling|debrief-over|\n"
         "                       debrief-first|debrief-new|debrief-clear|debrief-long|debrief-all|debrief-complete|\n"
         "                       debrief-free, --menu-level N, --menu-time SECONDS into the screen), then exit (testing)\n"
         "  --menu-clip OUT.mp4  a video walking through the menus (needs ffmpeg), then exit; --menu-demo shows\n"
@@ -608,6 +620,7 @@ private:
     std::string ctrlNote_; // what the controls page just did ("GAMEPAD REMAPPED"), for a few seconds
     float ctrlNoteT_ = 0;
     double songTime_ = 0, simSongTime_ = 0;
+    float fall_ = 1.f;  // the fall's own speed, rows a second (no slow-down counted): what the soft drop may go by (HANDLING)
     int fallSteps_ = 0; // gravity steps taken this frame (the REFALL_DEBUG_FALL log)
     bool offline_ = false; // shots and clips: the song runs on simSongTime_, not on the audio's clock
     // The song reached its end: by the audio's clock when playing, by the simulated song time offline (a slow
@@ -1125,6 +1138,7 @@ void App::handleEvents() {
         }
         if (ev.type == GameEvent::BonusStart) slowToast_ = 2.f;
         if (ev.type == GameEvent::Lock) landed_ = true;
+        if (ev.type == GameEvent::Spawn || ev.type == GameEvent::Rotate) input_.cutShift();
         if (ev.type == GameEvent::Spawn) planned_ = false; // (a clip's autoplay lets its piece land: plan the next)
     }
     game_.events().clear();
@@ -1188,6 +1202,7 @@ void App::updateGravity(double songTime, float dt) {
         return;
     }
     if (!track_ || songFinished()) {
+        fall_ = speedMul_ / (0.9f * (1.f - 0.45f * diff));
         fallbackTimer_ += dt * gameRate_;
         const float every = 0.9f * (1.f - 0.45f * diff) / speedMul_ / std::max(1e-3f, 1.f - bonusFall_);
         if (fallbackTimer_ > every) { fallbackTimer_ = 0; game_.gravityStep(); }
@@ -1208,6 +1223,7 @@ void App::updateGravity(double songTime, float dt) {
     const float beatsPerSec = GRAVITY_BPM / 60.f;
     // Free play's difficulty scales every level's speed (HARD x1); a campaign song's level is set by the data (EXPERT x1.15).
     const float rowsPerBeat = std::min(pace_ * (1.f + 9.f * diff) * speedMul_, MAX_ROWS_PER_SEC / beatsPerSec);
+    fall_ = rowsPerBeat * beatsPerSec;
     // Rows accumulate with the song's time (scaled during the bonus so gravity runs at gameRate_ in real time).
     double dBeat = 0;
     if (lastGravityTime_ < 0 || songTime < lastGravityTime_ || songTime - lastGravityTime_ > 4.0) rowAcc_ = 0; // start, seek, new song
@@ -2076,6 +2092,9 @@ bool App::frame() {
             hideIdleCursor(dt);
 #endif
         }
+        // (the touch pad, that the page gives as a gamepad, keeps the usual handling)
+        input_.setHandling(layout::touchPx > 0.f ? Handling{} : menu_.handling());
+        input_.setFall(mode_ == MODE_MENU ? Menu::TRY_FALL : fall_);
         if (!shotMode && (win_ || opt_.stream)) input_.update(dt); // offline renders ignore the keyboard and gamepads: they must be reproducible
 #ifdef REFALL_WEB
         touchFrame();
@@ -2125,10 +2144,11 @@ bool App::frame() {
             static const auto keys = testList("REFALL_TEST_KEYS"), shots = testList("REFALL_TEST_SHOTS");
             static const double quitAt = std::getenv("REFALL_TEST_QUIT") ? std::atof(std::getenv("REFALL_TEST_QUIT")) : 1e9;
             input_.testFrame();
+            testHolds(keys, runTime_, dt, input_);
             std::this_thread::sleep_for(std::chrono::milliseconds(1)); // background loads keep up with the simulated clock
             static const std::pair<const char*, Action> NAMES[] = {{"up", A_UI_UP}, {"down", A_UI_DOWN}, {"left", A_UI_LEFT},
                 {"right", A_UI_RIGHT}, {"ok", A_UI_OK}, {"back", A_UI_BACK}, {"alt", A_UI_ALT}, {"pause", A_PAUSE}, {"quit", A_QUIT},
-                {"skip", A_CHEAT_SKIP}, {"scene", A_NEW_SCENE}, {"song", A_NEXT_SONG}, {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"del", A_UI_DELETE}};
+                {"skip", A_CHEAT_SKIP}, {"scene", A_NEW_SCENE}, {"song", A_NEXT_SONG}, {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"del", A_UI_DELETE}, {"cw", A_CW}, {"hard", A_HARD}};
             for (auto& [t, k] : keys)
                 if (runTime_ - dt < t && runTime_ >= t)
                     for (auto& [n, a] : NAMES)
@@ -2195,6 +2215,7 @@ bool App::frame() {
             if (input_.remapDone()) menu_.note(Menu::GAMEPAD, "GAMEPAD REMAPPED");
             if (runClip_.on() && (clipTail_ += dt) > 6.f) quit_ = true; // (the end screen seen)
             const Menu::Choice c = remapped ? Menu::Choice{} : menu_.update(input_, dt);
+            if (menu_.takeCut()) input_.cutShift();
             playMenuSounds(runTime_);
             const bool plays = c.kind == Menu::Choice::PLAY_FREE || c.kind == Menu::Choice::PLAY_CAMPAIGN;
             // an option's choice before this frame is drawn (its "done" shows at once, the rows not seen again)
@@ -2486,17 +2507,7 @@ bool App::frame() {
                     if (game_.hasPiece()) game_.hardDrop();
                 } else if (!reviewFilled_) autoplay(dt); // a review's filled board is left as it is
             } else {
-                for (int i = 0; i < input_.repeatSteps(A_LEFT); i++) game_.move(-1);
-                for (int i = 0; i < input_.repeatSteps(A_RIGHT); i++) game_.move(1);
-                // (the bonus: down pressed again on a piece already resting sets it down; held, it only brings it there)
-                const bool rested = game_.bonusActive() && game_.grounded();
-                for (int i = 0; i < input_.repeatSteps(A_SOFT); i++) game_.softDrop();
-                if (rested && input_.pressed(A_SOFT)) game_.settle();
-                if (input_.pressed(A_CW)) game_.rotate(1);
-                if (input_.pressed(A_CCW)) game_.rotate(-1);
-                if (input_.pressed(A_HOLD)) game_.hold();
-                if (input_.pressed(A_HARD)) game_.hardDrop();
-                if (input_.pressed(A_BONUS)) game_.activateBonus();
+                playKeys(game_, input_);
             }
             if (game_.over() && viewer_) { // the review goes on: a new board at once
                 game_.restart();
@@ -2518,7 +2529,7 @@ bool App::frame() {
             } else if (!won) {
                 updateGravity(songTime_, dt);
             }
-            game_.setHeldShift(opt_.autoplay || shotMode || paused_ || waiting ? 0 : input_.heldDirection());
+            game_.setHeldShift(opt_.autoplay || shotMode || paused_ || waiting ? 0 : input_.heldShift());
             game_.update(dt);
             handleEvents();
             if (game_.level() > lastLevel_ && !game_.over() && mode_ != MODE_CAMPAIGN && !viewer_) {
@@ -2748,8 +2759,8 @@ bool App::frame() {
             }
         }
         universeAge_ += dt;
-        // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
-        R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
+        // The drop's cue round the screen: where the song is round a drop (none in 40 LINES, where nothing speeds up)
+        R_.setDropEdge(fallFollowsSong() && track_ && !songFinished() ? dropedge::at(track_->analysis, songTime_) : dropedge::State{});
 
         fbSize(fbw, fbh);
         static int lastW = 0, lastH = 0;
@@ -3048,6 +3059,7 @@ bool App::loadPlace(Menu::Place& pl) const {
         pl.music = g.music;
         pl.sounds = g.sounds;
         pl.graphics = g.graphics;
+        pl.handling = g.handling;
     }
     return known;
 }
@@ -3109,6 +3121,8 @@ void App::applyOption(const Menu::Choice& c) {
                 Menu::Place g;
                 g.music = menu_.place().music;
                 g.sounds = menu_.place().sounds;
+                g.graphics = menu_.place().graphics;
+                g.handling = menu_.place().handling;
                 Menu::savePlace(slots_.globalPlacePath(), g);
             }
         }
@@ -3134,7 +3148,7 @@ void App::touchFrame() {
     const bool waiting = !track_;
     using M = web::TouchMode;
     const Menu::Screen sc = menu_.screen();
-    const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS;
+    const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::HANDLING;
     const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingUniverse_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
     web::setTouchMode(mode_ == MODE_MENU ? (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
                       mode_ != MODE_MENU && game_.bonusReady());
@@ -3189,12 +3203,13 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics))) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling)) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
             g.sounds = pl.sounds;
             g.graphics = pl.graphics;
+            g.handling = pl.handling;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
         savedPlace_ = pl;
@@ -3671,7 +3686,7 @@ int App::runMenuShot() {
     menu_.init(&campaign_, &progress_);
     const std::string& sc = opt_.menuScreen;
     menu_.open(sc == "campaign" || sc.rfind("debrief", 0) == 0 ? Menu::CAMPAIGN : sc == "free" ? Menu::FREE
-               : sc == "slots" ? Menu::SLOTS : sc == "options" ? Menu::OPTIONS : sc == "voyages" ? Menu::VOYAGES : Menu::TITLE);
+               : sc == "slots" ? Menu::SLOTS : sc == "options" ? Menu::OPTIONS : sc == "handling" ? Menu::HANDLING : sc == "voyages" ? Menu::VOYAGES : Menu::TITLE);
     if (sc == "free" && opt_.levelGiven) menu_.setFreeLevel(opt_.level, true); // (the level's row in focus)
     // The debriefs, of made-up runs on NORMAL that end as the game's do, then the Voyage's screen with what they opened:
     // debrief-over (a game over, nothing new), debrief-first (levels beaten for the first time),
@@ -3739,7 +3754,7 @@ int App::runMenuShot() {
         if (!pipe) { std::fprintf(stderr, "[clip] could not start ffmpeg\n"); return 1; }
         static const std::pair<const char*, Action> NAMES[] = {{"up", A_UI_UP}, {"down", A_UI_DOWN}, {"left", A_UI_LEFT},
             {"right", A_UI_RIGHT}, {"ok", A_UI_OK}, {"back", A_UI_BACK}, {"enter", A_UI_ENTER}, {"alt", A_UI_ALT},
-            {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"del", A_UI_DELETE}};
+            {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"del", A_UI_DELETE}, {"cw", A_CW}, {"hard", A_HARD}};
         std::vector<unsigned char> px((size_t)w * h * 3);
         const int frames = (int)(END * 60);
         // its sound: the menu's song and its small sounds, mixed by the game's own mixer (--mute: none)
@@ -3755,6 +3770,9 @@ int App::runMenuShot() {
         for (int f = 0; f < frames; f++) {
             const double t0 = f / 60.0, t1 = (f + 1) / 60.0;
             input_.testFrame();
+            input_.setHandling(menu_.handling());
+            input_.setFall(Menu::TRY_FALL);
+            testHolds(keys, t0, 1.f / 60.f, input_);
             for (auto& [t, k] : keys)
                 if (t >= t0 && t < t1) {
                     if (k.rfind("type:", 0) == 0) input_.testType(k.substr(5));
@@ -3767,6 +3785,7 @@ int App::runMenuShot() {
             menu_.setBeatTime(sound.empty() || songPath.empty() ? t0 : audio_.bedPosition(), 1.f);
             const auto c0 = std::chrono::steady_clock::now();
             const Menu::Choice c = menu_.update(input_, 1.f / 60.f);
+            if (menu_.takeCut()) input_.cutShift();
             (void)c; // a choice (PLAY) is not followed: the walk stays in the menus
             if (!opt_.mute) playMenuSounds(t0);
             if (menu_.screen() == Menu::DEBRIEF) leaving = false;
@@ -3834,6 +3853,7 @@ int App::runMenuShot() {
         for (int f = 0; f < frames; f++) {
             const double t0 = f / 60.0, t1 = (f + 1) / 60.0;
             input_.testFrame();
+            testHolds(keys, t0, 1.f / 60.f, input_);
             for (auto& [t, k] : keys)
                 if (t >= t0 && t < t1)
                     for (auto& [n, a] : NAMES)

@@ -72,6 +72,7 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
     }
     if (s == GAMEPAD && message.empty()) padSel_ = 0;
     if (s == GRAPHICS && message.empty()) gfxSel_ = 0;
+    if (s == HANDLING && message.empty()) { hdSel_ = 0; trying_ = false; emptyTry(); }
     if (s == VOYAGES) {
         editing_ = false;
         vStep_ = 0;
@@ -153,6 +154,7 @@ Menu::Place Menu::place() const {
     p.music = music_ ? 1 : 0;
     p.sounds = sounds_ ? 1 : 0;
     p.graphics = gfx_;
+    p.handling = hd_;
     return p;
 }
 
@@ -173,6 +175,7 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (p.music >= 0) music_ = p.music != 0;
     if (p.sounds >= 0) sounds_ = p.sounds != 0;
     gfx_ = p.graphics;
+    hd_ = p.handling;
     if (!p.playlist.empty()) {
         const auto ch = plChoices();
         for (int i = 0; i < (int)ch.size(); i++)
@@ -205,9 +208,14 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "graphics-shadows") p.graphics.shadows = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "graphics-effects") p.graphics.effects = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "graphics-resolution") p.graphics.resolution = std::clamp(std::atoi(v.c_str()), 0, 3);
+        else if (k == "handling-das") p.handling.das = std::atoi(v.c_str());
+        else if (k == "handling-arr") p.handling.arr = std::atoi(v.c_str());
+        else if (k == "handling-dcd") p.handling.dcd = std::atoi(v.c_str());
+        else if (k == "handling-sdf") p.handling.sdf = std::atoi(v.c_str());
         else if (k == "graphics-gpu") p.graphics.gpu = std::clamp(std::atoi(v.c_str()), 0, 2);
     }
     std::fclose(f);
+    p.handling.clamp();
     return true;
 }
 
@@ -219,9 +227,11 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     if (!f) return false;
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
                     "free-difficulty\t%d\nfree-mode\t%d\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
-                    "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n",
+                    "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n"
+                    "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\n",
                  p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.universesOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
-                 p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu);
+                 p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu,
+                 p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf);
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
     return !ec;
@@ -300,6 +310,11 @@ Menu::Focus Menu::focus() {
     case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0); break;
     case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
     case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * gfx_.gpu))); break;
+    case HANDLING:
+        f.step = trying_ ? 1 : 0;
+        f.row = hdSel_;
+        f.value = hdSel_ < Handling::ROWS ? (int)std::lround(hd_.place((Handling::Row)hdSel_) * 400.f) : hd_.das + 401 * (hd_.arr + 101 * (hd_.dcd + 7 * hd_.sdf));
+        break;
     case GAMEPAD: f.row = padSel_; break;
     case FREE: f.step = editing_ ? 1 : 0; f.row = freeRow_; f.value = freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : freeRow_ == FR_PLAYLIST ? plSel_ : lvlSel_; break;
     case WORLDS: f.col = worldSel_; f.value = worldsOnCount(); break;
@@ -380,6 +395,8 @@ Action Menu::tap(float x, float y) {
     case T_WIDE: return A_UI_UP;
     case T_TO_BEAT: case T_ALL: return A_UI_LAST;
     case T_ALONE: return A_UI_ALT;
+    case T_LESS: return A_UI_LEFT;
+    case T_MORE: return A_UI_RIGHT;
     case T_WORLD: return aimedAt_ == worldSel_ ? A_UI_OK : A_COUNT; // (once to choose it, again to switch it)
     case T_DIFFICULTY: return aimedAt_ == diff_ ? A_UI_ALT : A_COUNT; // (the one chosen: the next)
     case T_SLOT: return slots_ && aimedAt_ != slots_->active() ? A_UI_OK : A_COUNT;
@@ -398,6 +415,7 @@ void Menu::applyAim() {
         else if (screen_ == OPTIONS) optSel_ = i;
         else if (screen_ == GAMEPAD) padSel_ = i;
         else if (screen_ == GRAPHICS) gfxSel_ = i;
+        else if (screen_ == HANDLING) hdSel_ = i;
         break;
     case T_SLOT: slotSel_ = i; slotConfirm_ = false; break;
     case T_ERASE: slotSel_ = slots_ ? slots_->active() : 0; break;
@@ -410,6 +428,7 @@ void Menu::applyAim() {
         break;
     case T_CHOICE: if (leaveT_ < 0.f) debSel_ = i; break;
     case T_WORLD: worldSel_ = i; break;
+    case T_LESS: case T_MORE: hdSel_ = i; break;
     default: break;
     }
 }
@@ -520,9 +539,10 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         if (noteT_ > 0.f) { if (ok || back || dx || dy) noteT_ = 0.f; break; } // (a key: back to the rows)
         optSel_ = (optSel_ + dy + OPTION_ITEMS * 8) % OPTION_ITEMS;
         if (ok && optSel_ == 0) open(GAMEPAD);
-        else if (ok && optSel_ == 1) open(GRAPHICS);
-        else if (ok && optSel_ == 2) music_ = !music_; // (at once, no question)
-        else if (ok && optSel_ == 3) sounds_ = !sounds_;
+        else if (ok && optSel_ == 1) open(HANDLING);
+        else if (ok && optSel_ == 2) open(GRAPHICS);
+        else if (ok && optSel_ == 3) music_ = !music_; // (at once, no question)
+        else if (ok && optSel_ == 4) sounds_ = !sounds_;
         if (back) open(TITLE);
         break;
     case SLOTS: {
@@ -553,9 +573,10 @@ Menu::Choice Menu::step(const Input& in, float dt) {
             int* v[GFX_ITEMS] = {&gfx_.aa, &gfx_.shadows, &gfx_.effects, &gfx_.resolution, &gfx_.gpu};
             *v[gfxSel_] = (*v[gfxSel_] + step + COUNT[gfxSel_]) % COUNT[gfxSel_];
         }
-        if (back) { open(OPTIONS); optSel_ = 1; }
+        if (back) { open(OPTIONS); optSel_ = 2; }
         break;
     }
+    case HANDLING: updateHandling(in, dx, dy, dt); break;
     case GAMEPAD:
         if (input_ && input_->remapping()) break; // (its keys are the app's: Esc cancels, Space skips)
         if (noteT_ > 0.f) { if (ok || back || dx || dy) noteT_ = 0.f; break; }

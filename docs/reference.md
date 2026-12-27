@@ -147,7 +147,7 @@ command line it is told over the world, and a key plays again.
 Songs or playlists given on the command line play free play straight away, as before; so do the offline renders
 (`--review-shot`, `--clip`, `--analysis`, ...).
 
-Without a display, `--menu-shot OUT.png [--menu-screen title|voyages|campaign|free|options|slots] [--menu-level N]`
+Without a display, `--menu-shot OUT.png [--menu-screen title|voyages|campaign|free|options|handling|slots] [--menu-level N]`
 saves a menu screen (`--menu-level`: the Voyage on that level; `REFALL_TEST_KEYS` presses keys before it) and
 `--menu-clip OUT.mp4` records a 34 s walk through the menu with its sound, the music and the small sounds as the game mixes them (`--mute`: none; needs ffmpeg; `REFALL_MENU_CLIP_SECONDS` changes its
 length), printing the menu's average CPU and GPU time per frame; both can show made-up progress and playlists
@@ -203,6 +203,21 @@ and the controls page in the pause menu follows whichever device you used last.
 Controllers are recognised through the bundled [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)
 (`third_party/gamecontrollerdb.txt`; extra mappings can be given in `SDL_GAMECONTROLLERCONFIG`). A controller
 missing from it still works with a generic layout.
+
+**OPTIONS > HANDLING** (`src/handling.hpp`, `src/menuhandling.cpp`; the main menu only, not the pause menu) says how held keys
+repeat, for the keyboard and the gamepad (D-pad and stick), in every mode, at once. Left / right changes a value, faster as it is held:
+
+| | | Default | Range |
+|---|---|---|---|
+| **ARR** | from a repeated move to the next; 0: straight to the wall | 33 ms | 0 to 100, by 1 |
+| **SDF** | the soft drop: 30 rows a second whatever the fall, on top of it, or so many times the fall's speed, or INSTANT: to the floor at once, not locked | 30 rows/s | x5 to x40, INSTANT |
+| **DAS** | how long left or right is held before it repeats | 150 ms | 30 to 400, by 5 |
+| **DCD** | how long a direction already repeating waits when a piece appears (after a drop or a hold) or is turned; one just pressed never waits | 0 ms | 0 to 200, by 5 |
+
+**TRY IT** plays in the small well beside them with the values as they stand (Esc or B leaves it), RESET TO DEFAULTS brings back the game's
+own, which are to the frame what it always did. A step is due at a time of its own, not at a count of frames, and taken by the first frame past it.
+Kept with the menu's other options, the same on every save slot (`handling-*` in slot 1's `menu-state.tsv`; out of range: the nearest).
+The web's touch pad keeps the defaults.
 
 Testing and debugging keys:
 
@@ -272,7 +287,7 @@ levels as JSON), the test hook `REFALL_CLIP_FILL=1` (a clip's warm-up starts on 
 
 Test hook for the menus and Voyage: `REFALL_TEST_PLAY=1` runs the game as when played (title screen, breaks, game
 overs) without a window, the songs on a simulated clock, with `REFALL_TEST_KEYS="T:KEY,..."` (up, down, left, right, ok,
-back, alt (Space), pause, quit, prev, next (Page Up / Down), last (End), del, skip (S with `--cheat-skip`) pressed at T seconds), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
+back, alt (Space), pause, quit, prev, next (Page Up / Down), last (End), del, skip (S with `--cheat-skip`), cw, hard pressed at T seconds; `hold-left-0.6`, `hold-right-...`, `hold-down-...` held as long), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
 (each song starts S seconds before its end), e.g. a few zones run through with `--autoplay`, lost on level N with
 `REFALL_TEST_OVER_LEVEL=N`. In real play (`--stream` too) `REFALL_TEST_SONG_FROM=S` jumps each song to S seconds, or, negative, to
 that long before its end. Measuring the menu:
@@ -355,7 +370,7 @@ Each song is decoded and analyzed in the background (under 1 s):
 - **Tempo, brightness, bass/air balance, dynamics, density**: weigh which universe suits the song.
 - **Song structure**: the song is split at bar lines into labelled segments (intro, verse, build, chorus, drop, break, outro), and segments that sound alike are grouped. A section that gets louder starts where it lands, on the first beat where its bass and loudness are back (after the gap, bass cut or riser before a drop), and a drop is the song's most intense material entered by a rise. That rise is measured against the section before it, or, when the section starts on a bass return, against how the one before it ended (a loud section that thins out into a breakdown keeps a high mean: the drop after it is no louder than it on average, only than its end). A drop is heard where the full bass comes back after a cut, so a bass return (a beat whose bass reaches the next two bars' level after a bar or more of clearly lower bass, into loud material) places a section boundary on that beat; a cut of a bar or so inside a section that already had the full bass is a fill and is ignored. A drop can also come out of a loud chorus without getting louder on average: after a gap of a beat or two, its hits land clearly harder (bass and loudness peaks above those of the steady full-bass bars before it, as in a pumping, sidechained drop); that landing starts a drop too. The gap may be shallower (a beat or two at 60% rather than cut) between two stretches of steady full bass: a pre-drop that already has the bass, then the drop itself. When two loud sections follow each other and the second is clearly fuller, the first is its build and the second the drop; a section's energy leaves out the fade at its tail (the song ending), so a final drop still counts. Then the drops are placed on their beat, the bass, the loudness and the drums (the transients) at the drop's own level: a drop whose drums are much thinner (under 65%) than a later drop's, counting the loud sections that carry it on, is a false drop (a vocal chorus over the full bass) and becomes a chorus; a drop whose boundary is not a full landing (no jump from the bars before it, or still clearly quieter than its body) starts where its drums and loudness reach its level for two bars, up to eight bars later, as after a pre-drop riding on the bass; a drop already full a bar or so before its boundary starts there, and one that landed out of a breakdown before a fill of a bar or two (the drums going on, the highs still filtered) starts on that landing, up to ten bars earlier; a drop ends where its drums thin out for four bars, even if the bass goes on; and the song's drop texture landing out of a breakdown inside a long section, for eight bars or more and not right before a drop, is a drop too. Each segment eases the scene's density, speed, glow and saturation (builds ramp up, breaks thin out).
 - **One universe per song**: at most three intensity levels (calm, mid, peak) are staged by the universe itself (VECTOR: a dim, slow butterfly, then more beams, then wider wings beating faster). Rising changes are quick and anticipated so they land on the boundary, falling ones slow and soft; a new section inside the same level gets a light refresh.
-- **The drop's glow** (`src/dropglow.cpp`), the same over every universe: about 4.5 s before a drop an orange light climbs behind the well's sides and closes over its top on the hit, then swells on every second beat (every one under 80 BPM) through the drop. Over the drop's last bars each beat is dimmer, until the light is out as the drop, and its faster fall, ends.
+- **The drop's cue round the screen** (`src/dropedge.cpp`), the same over every universe: about 4.5 s before a drop a band comes in along the screen's four edges, which turns what is there into its negative (so it shows on any world), and long thin shards grow out of it towards the middle, one after another from the middle of both sides, harder on every beat; the tour closes at the top and the bottom on the hit. Through the drop the shards shoot inwards on every second beat (every one under 80 BPM) and draw back, one in three always there, the others somewhere else each time. Over the drop's last bars they are shorter and rarer, until none is left as the drop, and its faster fall, ends. They stop short of the well, the HUD's columns and its lines.
 - **Calm by design**: visuals follow slow (~1 s) envelopes of the music and there is no camera shake or flashing. Beat pulses appear only during peak sections (choruses, drops), stronger for faster songs; songs above ~110 BPM also get soft hits on strong transients there.
 - **Live bands and loudness**, heavily smoothed, drive particle motion and glow.
 

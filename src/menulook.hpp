@@ -164,7 +164,7 @@ private:
     } cam_;
     float wasW_ = 0, wasH_ = 0; // (the frame last drawn)
     // (the options' pages are one place, as the camera goes)
-    static Menu::Screen placeOf(Menu::Screen s) { return s == Menu::GAMEPAD || s == Menu::GRAPHICS ? Menu::OPTIONS : s; }
+    static Menu::Screen placeOf(Menu::Screen s) { return s == Menu::GAMEPAD || s == Menu::GRAPHICS || s == Menu::HANDLING ? Menu::OPTIONS : s; }
     float there(Menu::Screen s) const; // how far the camera is at a place
     float near_(Menu::Screen s) const; // how much its words show on the way (the ones left first, then the ones reached)
     Pose rest(Menu::Screen s) const;   // where the ringed planet is on a screen
@@ -186,6 +186,8 @@ private:
     void slots(float a);
     void voyages(float a);
     void options(float a);
+    void handling(float a, float y0); // (menuhandling.cpp)
+    void tryWell(float x, float y, float cell);
     void typed(float x, float y, float w, float size, const char* what); // the line typed
 
     // ---- colours: eight that go together on the ground, and cream; a universe's nearest among them

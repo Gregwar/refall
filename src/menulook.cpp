@@ -39,7 +39,7 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
 #endif
                 {"GPU", GPU[g.gpu]}};
     }
-    return {{"GAMEPAD", ""}, {"GRAPHICS", ""}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_}};
+    return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_}};
 }
 
 void MenuLook::fill(int w, int h) {
@@ -206,9 +206,9 @@ void MenuLook::fill(int w, int h) {
         if (rowsScreen_ != v.screen) v.rowsAge = 0.f;
         rowsScreen_ = v.screen;
     }
-    v.rowsTitle = rowsScreen_ == Menu::GAMEPAD ? "GAMEPAD" : rowsScreen_ == Menu::GRAPHICS ? "GRAPHICS" : "OPTIONS";
+    v.rowsTitle = rowsScreen_ == Menu::GAMEPAD ? "GAMEPAD" : rowsScreen_ == Menu::GRAPHICS ? "GRAPHICS" : rowsScreen_ == Menu::HANDLING ? "HANDLING" : "OPTIONS";
     v.rows = rowsOf(rowsScreen_);
-    v.row = rowsScreen_ == Menu::GAMEPAD ? m.padSel_ : rowsScreen_ == Menu::GRAPHICS ? m.gfxSel_ : m.optSel_;
+    v.row = rowsScreen_ == Menu::GAMEPAD ? m.padSel_ : rowsScreen_ == Menu::GRAPHICS ? m.gfxSel_ : rowsScreen_ == Menu::HANDLING ? m.hdSel_ : m.optSel_;
     v.note.clear();
     if (v.screen == rowsScreen_) {
         if (m.noteT_ > 0.f) v.note = {m.note_};
@@ -384,7 +384,7 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
         case Menu::FREE: return {960, BOT + 200, 1.5f};
         case Menu::WORLDS: return {1010, TOP - 60, 1.15f};
         case Menu::SLOTS: return {170, BOT + 60, 1.5f};
-        case Menu::OPTIONS: return {540, TOP + 0.80f * H, 1.6f};
+        case Menu::OPTIONS: return rowsScreen_ == Menu::HANDLING ? Pose{1010, TOP - 60, 1.15f} : Pose{540, TOP + 0.80f * H, 1.6f}; // (its well stands there)
         default: return {540, TOP + 0.24f * H, 1.45f};
         }
     }
@@ -394,7 +394,7 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
     case Menu::FREE: return {VW - 120, 60, 1.35f};
     case Menu::WORLDS: return {VW - 60, -40, 1.6f};
     case Menu::SLOTS: return {VW - 200, 1080, 1.6f};
-    case Menu::OPTIONS: return {VW - 190, 860, 2.1f};
+    case Menu::OPTIONS: return rowsScreen_ == Menu::HANDLING ? Pose{VW - 40, -110, 1.35f} : Pose{VW - 190, 860, 2.1f};
     default: return {VW * 0.5f, 345, 1.f};
     }
 }
@@ -505,6 +505,11 @@ void MenuLook::options(float a) {
     const float in = ss(0.f, 0.25f, v.rowsAge);
     text(LIGHT, v.rowsTitle, x - 3, y0, 84, hex(0xffffff, lerpf(0.4f, 1.f, in)), -1, 0.2f);
     back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
+    if (rowsScreen_ == Menu::HANDLING) {
+        handling(a * in, y0);
+        fade(1.f);
+        return;
+    }
     if (!v.note.empty()) {
         for (size_t i = 0; i < v.note.size(); i++) { // (after a tab: its value)
             const float size = i ? 38 : 54, y = y0 + 190 + (float)i * 90;

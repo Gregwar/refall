@@ -30,9 +30,6 @@ bool g_joystickEvent = false;
 void joystickCallback(int, int) { g_joystickEvent = true; }
 void charCallback(GLFWwindow*, unsigned int cp) { if (g_input) g_input->onChar(cp); }
 
-// Auto-repeat: delay before repeating, then the repeat interval (close to modern guideline handling).
-constexpr float DAS = 0.13f, ARR = 0.033f, SOFT_RATE = 0.033f;
-
 // The remap's controls, in the order they are asked for: what each sets in the gamepad state (a button, or 100 + a
 // trigger's axis), its name and what it does.
 const int REMAP_TARGET[Input::REMAP_COUNT] = {
@@ -632,24 +629,31 @@ void Input::update(float dt) {
     prevKeyAny_ = keyAny;
 
     // Auto-repeat.
-    for (int i = 0; i < A_COUNT; i++) {
-        repeat_[i] = 0;
-        if (!down_[i]) { held_[i] = 0; acc_[i] = 0; continue; }
-        if (!prev_[i]) { repeat_[i] = 1; held_[i] = 0; acc_[i] = 0; continue; }
-        held_[i] += dt;
-        const bool seek = i == A_SEEK_BACK || i == A_SEEK_FWD;
-        const bool ui = (i >= A_UI_UP && i <= A_UI_RIGHT) || i == A_UI_ERASE;
-        float delay = (i == A_SOFT) ? 0.f : seek ? 0.35f : ui ? 0.32f : DAS;
-        float rate = (i == A_SOFT) ? SOFT_RATE : seek ? 0.2f : ui ? 0.09f : ARR;
-        if (held_[i] >= delay) {
-            acc_[i] += dt;
-            while (acc_[i] >= rate) { acc_[i] -= rate; repeat_[i]++; }
-        }
-    }
+    for (int i = 0; i < A_COUNT; i++) repeat_[i] = steps(i, dt);
     // Opposite directions: latest wins.
     if (down_[A_LEFT] && down_[A_RIGHT]) {
         if (held_[A_LEFT] < held_[A_RIGHT]) repeat_[A_RIGHT] = 0; else repeat_[A_LEFT] = 0;
     }
+}
+
+// An action's steps this frame: left, right and the soft drop as OPTIONS > HANDLING says, the others after a delay of their own.
+int Input::steps(int i, float dt) {
+    if (i == A_LEFT || i == A_RIGHT || i == A_SOFT) {
+        const HeldKeys::Key k = i == A_LEFT ? HeldKeys::LEFT : i == A_RIGHT ? HeldKeys::RIGHT : HeldKeys::DOWN;
+        const int n = keys_.step(k, down_[i], prev_[i], dt, fall_);
+        held_[i] = keys_.held(k);
+        return n;
+    }
+    if (!down_[i] || !prev_[i]) { held_[i] = acc_[i] = 0; return down_[i] ? 1 : 0; }
+    held_[i] += dt;
+    const bool seek = i == A_SEEK_BACK || i == A_SEEK_FWD, ui = (i >= A_UI_UP && i <= A_UI_RIGHT) || i == A_UI_ERASE;
+    const float delay = seek ? 0.35f : ui ? 0.32f : 0.13f, each = seek ? 0.2f : ui ? 0.09f : 0.033f;
+    int n = 0;
+    if (held_[i] >= delay) {
+        acc_[i] += dt;
+        while (acc_[i] >= each) { acc_[i] -= each; n++; }
+    }
+    return n;
 }
 
 void Input::setRemotePad(const unsigned char* buttons, const float* axes) {

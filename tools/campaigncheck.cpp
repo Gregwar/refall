@@ -11,6 +11,7 @@
 
 #include "campaign.hpp"
 #include "freemodes.hpp"
+#include "handling.hpp"
 #include "saveslots.hpp"
 #include "universe.hpp"
 #include "universes/registry.hpp"
@@ -55,6 +56,36 @@ static bool allOpen(const Campaign& c, const fs::path& file) {
             good = good && e.from == l && e.survived == 1 && q.levelBeaten(l, d) && ("\n" + read(copy)).find("\nunlock\tall\n") != std::string::npos;
         }
     return good;
+}
+
+// The repeat as it was before OPTIONS > HANDLING, word for word (src/input.cpp): what its defaults must give.
+struct OldKeys {
+    float held[3] = {}, acc[3] = {};
+    int step(int i, bool down, bool was, float dt) {
+        if (!down) { held[i] = 0; acc[i] = 0; return 0; }
+        if (!was) { held[i] = 0; acc[i] = 0; return 1; }
+        held[i] += dt;
+        const float delay = i == 2 ? 0.f : 0.13f, rate = 0.033f;
+        int n = 0;
+        if (held[i] >= delay) {
+            acc[i] += dt;
+            while (acc[i] >= rate) { acc[i] -= rate; n++; }
+        }
+        return n;
+    }
+};
+
+// A key held from 0 on, at `fps`: the times (ms) of its steps, one entry each, over `seconds`; cut at `cutAt` (s; < 0: never).
+static std::vector<double> held(const Handling& h, HeldKeys::Key key, double fps, double seconds, float fall = 1.f, double cutAt = -1) {
+    HeldKeys k;
+    k.set(h);
+    std::vector<double> at;
+    bool cut = false;
+    for (int f = 0; f / fps <= seconds; f++) {
+        for (int n = k.step(key, true, f > 0, (float)(1.0 / fps), fall); n > 0; n--) at.push_back(1000.0 * f / fps);
+        if (!cut && cutAt >= 0 && f / fps >= cutAt - 1e-9) { k.cut(); cut = true; }
+    }
+    return at;
 }
 
 int main(int argc, char** argv) {
@@ -417,6 +448,98 @@ int main(int argc, char** argv) {
                     if ((int)recent.size() > universes::RECENT_UNIVERSES) recent.erase(recent.begin());
                 }
             }
+    }
+    { // the handling: its defaults are the game's as it was, step for step, whatever the frames, the keys tapped, held, both at once
+        for (double fps : {60.0, 144.0, 75.0, 120.0, 165.0, 240.0, 30.0, 0.0}) { // (0: uneven frames)
+            Rng rng((uint64_t)fps + 5);
+            HeldKeys now;
+            OldKeys old;
+            now.set(Handling{});
+            bool down[3] = {}, was[3] = {};
+            double left[3] = {};
+            for (int f = 0; f < 200000; f++) {
+                const float dt = fps > 0 ? (float)(1.0 / fps) : 0.004f + 0.03f * rng.uniform();
+                for (int i = 0; i < 3; i++) {
+                    was[i] = down[i];
+                    if ((left[i] -= dt) <= 0) { down[i] = !down[i]; left[i] = rng.uniform() < 0.5f ? 0.02 + 0.1 * rng.uniform() : 1.5 * rng.uniform(); }
+                    const int a = now.step((HeldKeys::Key)i, down[i], was[i], dt, 1.f + 60.f * rng.uniform()), b = old.step(i, down[i], was[i], dt);
+                    CHECK(a == b && now.held((HeldKeys::Key)i) == old.held[i]);
+                }
+                if (f % 7 == 0) now.cut(); // (no DCD: a piece appearing changes nothing)
+                CHECK(now.shiftsAtOnce(HeldKeys::LEFT));
+            }
+        }
+        for (double fps : {60.0, 144.0}) {
+            const double frame = 1000.0 / fps;
+            for (int das : {30, 85, 100, 167, 400})
+                for (int arr : {1, 5, 10, 17, 40, 100}) { // each step in the first frame past its time, none lost, none early
+                    Handling h;
+                    h.das = das, h.arr = arr;
+                    const auto t = held(h, HeldKeys::LEFT, fps, 1.0);
+                    CHECK(t[0] == 0.0 && (int)t.size() == 2 + (int)std::floor((std::floor(1000.0 / frame + 1e-6) * frame - das + 1e-2) / arr));
+                    for (size_t i = 1; i < t.size(); i++) CHECK(t[i] >= das + (double)(i - 1) * arr - 0.02 && t[i] < das + (double)(i - 1) * arr + frame + 0.02);
+                }
+            { // ARR 0: to the wall in the frame DAS is up, and at every one after (as the piece falls past what stopped it)
+                Handling h;
+                h.das = 100, h.arr = 0;
+                const auto t = held(h, HeldKeys::RIGHT, fps, 0.3);
+                CHECK(t[1] >= 100 - 0.02 && t[1] < 100 + frame && t[10] == t[1] && t[11] > t[1]);
+            }
+            for (int dcd : {5, 50, 120}) { // DCD: a repeating direction waits, then goes on at its pace; one not repeating yet doesn't
+                Handling h;
+                h.das = 100, h.arr = 20, h.dcd = dcd;
+                const double cut = std::ceil(300 / frame - 1e-6) * frame;
+                const auto t = held(h, HeldKeys::LEFT, fps, 0.8, 1.f, cut / 1000);
+                for (size_t i = 0; i < t.size(); i++) CHECK(t[i] <= cut + 0.01 || t[i] >= cut + dcd - 0.02);
+                size_t n = 0;
+                while (n < t.size() && t[n] <= cut + 0.01) n++;
+                CHECK(n < t.size() && t[n] < cut + std::max(dcd, 20) + frame + 0.02 && t[n + 1] < t[n] + 20 + frame + 0.02);
+                CHECK(held(h, HeldKeys::LEFT, fps, 0.8, 1.f, 0.05) == held(h, HeldKeys::LEFT, fps, 0.8));
+                HeldKeys k;
+                k.set(h);
+                k.step(HeldKeys::LEFT, true, false, (float)(frame / 1000), 1.f);
+                CHECK(k.shiftsAtOnce(HeldKeys::LEFT)); // (just pressed: the piece takes it at once)
+                for (int f = 0; f < 60; f++) k.step(HeldKeys::LEFT, true, true, (float)(frame / 1000), 1.f);
+                CHECK(!k.shiftsAtOnce(HeldKeys::LEFT));
+            }
+            for (int sdf : {5, 12, 40}) // SDF: with the fall itself, so many times as fast
+                for (float fall : {0.6f, 1.5f, 6.f}) {
+                    Handling h;
+                    h.sdf = sdf;
+                    const double rows = (double)held(h, HeldKeys::DOWN, fps, 4.0, fall).size() - 1;
+                    CHECK(std::fabs(rows / 4.0 + fall - sdf * fall) < 0.3 + 0.01 * sdf * fall);
+                }
+            Handling h;
+            h.sdf = Handling::SDF_INSTANT;
+            CHECK(held(h, HeldKeys::DOWN, fps, 0.0).size() >= 20);
+        }
+        { // many steps at once in a well: stopped by the walls and the stack, a point a row, not locked
+            Game g;
+            g.reset(3);
+            g.setBonusAllowed(false);
+            for (int f = 0; f < 60 && !g.hasPiece(); f++) g.update(1.f / 60);
+            const int score = g.score(), y = g.piece().y, floor = g.ghostY();
+            for (int i = 0; i < HeldKeys::WALL; i++) g.move(1);
+            int c[4][2], most = 0;
+            g.pieceCells(g.piece(), c);
+            for (const auto& q : c) most = std::max(most, q[0]);
+            CHECK(most == Game::W - 1);
+            for (int i = 0; i < HeldKeys::FLOOR; i++) g.softDrop();
+            CHECK(g.piece().y == floor && g.score() == score + floor - y && g.hasPiece() && g.pieceVisualY() <= (float)floor);
+            g.update(1.f / 60);
+            CHECK(g.hasPiece());
+        }
+        Handling h; // the values: kept in their ranges, read back from any file
+        for (int i = 0; i < 400; i++) for (int r = 0; r < Handling::ROWS; r++) h.change((Handling::Row)r, 1, i % 2);
+        CHECK(h.das == 400 && h.arr == 100 && h.dcd == 200 && h.sdf == Handling::SDF_INSTANT && h.place(Handling::SDF) == 1.f);
+        for (int i = 0; i < 400; i++) for (int r = 0; r < Handling::ROWS; r++) h.change((Handling::Row)r, -1, i % 2);
+        CHECK(h.das == 30 && h.arr == 0 && h.dcd == 0 && h.sdf == Handling::SDF_STEADY);
+        h.das = -5, h.arr = 9999, h.dcd = 1000, h.sdf = 2;
+        h.clamp();
+        CHECK(h.das == 30 && h.arr == 100 && h.dcd == 200 && h.sdf == Handling::SDF_LEAST);
+        h = Handling{};
+        h.clamp();
+        CHECK(h == Handling{});
     }
     std::printf("%d checks, %d failed\n", done, failed);
     return failed ? 1 : 0;
