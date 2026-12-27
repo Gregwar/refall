@@ -184,11 +184,12 @@ bool CityUniverse::init(int width, int height) {
         progDepth_ = ugl::program(vs.c_str(), s::THING_DEPTH_FS, "city depth");
         progMirrorDepth_ = ugl::program(vs.c_str(), cut.c_str(), "city depth upside down");
     }
-    progThing_ = ugl::program(vs.c_str(), (w + s::THING_FS).c_str(), "city towers");
+    auto fsOf = [&](std::string f) { return progDepth_ ? f.insert(f.find('\n') + 1, "#define FIRST\n") : f; };
+    progThing_ = ugl::program(vs.c_str(), fsOf(w + s::THING_FS).c_str(), "city towers");
     // (what shows upside down is cut at the ground, a program of its own: one that may drop a pixel is run on those
     // hidden too)
     std::string mirrored = w + s::THING_FS;
-    mirrored.insert(mirrored.find('\n') + 1, std::string("#define MIRROR\n") + (progDepth_ ? "#define EARLY_DEPTH\n" : ""));
+    mirrored.insert(mirrored.find('\n') + 1, std::string("#define MIRROR\n") + (progDepth_ ? "#define EARLY_DEPTH\n#define FIRST\n" : ""));
     progMirror_ = ugl::program(vs.c_str(), mirrored.c_str(), "city towers upside down");
     progSky_ = ugl::program(s::SKY_VS, (c + s::SKY_FS).c_str(), "city sky");
     progGround_ = ugl::program(s::GROUND_VS, (c + s::GROUND_FS).c_str(), "city streets");

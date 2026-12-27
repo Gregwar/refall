@@ -270,7 +270,11 @@ void main() {
             } else a *= 1.15; // long bands
             a = mix(a, vec3(0.80, 0.86, 1.0), 0.7 * uSnow * cov(max(abs(p.x) - h.x, abs(p.y + h.y + 0.025) - 0.022), px)); // snow on the sills
             float c = cov(d, px);
+#ifdef FIRST // (a light machine: the rooms behind the panes of the nearer towers only)
+            if (px < 0.05) {
+#else
             if (px < 0.10) {
+#endif
                 vec3 v = vec3(side ? vec2(0.0) : vV.xy, 0.0);
                 float dz = max(1e-3, -(side ? -abs(vV.x) : vV.z * vNL.z));
                 v = vec3(side ? -vNL.x * vV.z : vNL.z * vV.x, vV.y, 0.0) / dz;
