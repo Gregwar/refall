@@ -216,6 +216,9 @@ public:
     // The DROP section ends (MusicState::inDrop falls, DROP_OUT_LEAD before its last beat), whatever comes next: the
     // drop's look leaves.
     virtual void dropEnd() {}
+    // A copy played through unseen while the universe loads (Renderer::rehearse), before each of its drops, k = 0, 1...: a
+    // universe with several, each too long to be done with there, brings the kth on.
+    virtual void rehearseDrop(int k) { (void)k; }
     // A new section inside the same level (chorus -> chorus...), or a level up: a light refresh, 0..1.
     virtual void refresh(float strength) { (void)strength; }
     virtual void onEvent(const GameEvent& ev, const Game& game) = 0;

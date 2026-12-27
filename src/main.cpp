@@ -815,7 +815,7 @@ void App::runPendingUniverse() {
     const double t1 = clock();
     // (drawn once as in play and as in a break: its programs built again by the driver for those targets now, not at
     // their first draw in play; see Renderer::warm)
-    R_.warm(game_, music_, runTime_);
+    R_.warm(game_, music_, runTime_, introAtStart_ || break_ != BREAK_OFF ? &blank_ : nullptr);
     // (and the browser's GPU process done with it, its programs built and drawn once: it runs the commands after us,
     // and would stall the first frames in play instead, under LOADING no longer)
     const double t2 = clock();

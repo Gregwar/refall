@@ -399,7 +399,7 @@ static void unbindInputs(int n) {
     }
 }
 
-void Renderer::warm(const Game& game, const MusicState& music, double time) {
+void Renderer::warm(const Game& game, const MusicState& music, double time, const Game* blank) {
     if (!texA_.fbo) {
         texA_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
         texB_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
@@ -413,6 +413,13 @@ void Renderer::warm(const Game& game, const MusicState& music, double time) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, w_, h_);
         draw(*u, f, 0);
+        if (blank) { // (then as it comes out of the black before a song: what it builds for that, now)
+            Frame b{*blank, music, time, 0.f, false, dim_, 1.f, none, panels_, true};
+            b.setup = 0.f;
+            b.live = &game;
+            texB_.bind();
+            draw(*u, b, texB_.fbo);
+        }
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, w_, h_);

@@ -127,7 +127,7 @@ public:
     // The universe(s) just made drawn once, as in play (into the window) and as in a break or a change (into the
     // host's textures), nothing of it kept (the next frame draws over it): the drivers build their programs again for
     // each target at its first draw, up to a second for a big world's, so while it loads (on the web under LOADING)
-    void warm(const Game& game, const MusicState& music, double time);
+    void warm(const Game& game, const MusicState& music, double time, const Game* blank = nullptr);
     // A universe about to be made, played through beforehand by a copy of it then thrown away: the scene at each stage,
     // the drop, a clear of each size, the bonus, the game over, drawn a few frames each and never shown. For the console,
     // whose driver finishes a program at its first draw with each set of states, up to a fifth of a second in the middle

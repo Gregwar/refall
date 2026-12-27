@@ -128,7 +128,7 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
     r.into = 0;
     r.play(2, 0.05f);
     // the scene, stage by stage; a clear of each size
-    const int STAGES = 6;
+    const int STAGES = 5;
     for (int k = 0; k < STAGES; k++) {
         const int want = scene * (k + 1) / STAGES, more = want - r.game.lines();
         const int n = std::clamp(k % 4 + 1, 1, 4);
@@ -138,8 +138,8 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         if (k == 1) u.setLevel(1, 0.6f, 1.8f, 0.5f);
         if (k == 3) u.refresh(0.5f);
         if (k == 4) u.levelUp();
-        r.play(3, 0.05f);
-        r.play(5, 0.1f);
+        r.play(2, 0.05f);
+        r.play(2, 0.1f);
         r.play(2, 0.5f);
         if (k == 0 && u.scalableWorld()) { // (its world at another share of the resolution, as it may be brought to in play)
             u.setWorldScale(worldScale < 1.f ? 1.f : 0.72f);
@@ -147,25 +147,27 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
             u.setWorldScale(worldScale);
             r.play(1, 0.05f);
         }
-        if (k != 2 && k != STAGES - 1) continue;
-        // a drop, coming then there, then gone: half way, and with the scene complete
+        if (!k) continue;
+        // a drop, coming then there, then gone (at each stage: many universes have several, one after the other)
+        u.rehearseDrop(k - 1);
         r.music.toDrop = 1.2f;
-        r.play(4, 0.1f);
+        r.play(2, 0.2f);
         u.setLevel(2, 0.95f, 1.8f, 1.f);
-        r.play(4, 0.1f);
+        r.play(3, 0.2f);
         r.music.inDrop = true;
         r.music.dropFor = 4.f;
         r.music.toDrop = -1.f;
         u.drop(1.f);
-        r.play(3, 0.03f);
-        r.play(16, 0.1f);
+        r.play(2, 0.03f);
+        r.play(5, 0.1f);
+        r.play(2, 0.4f);
         r.clear(4);
-        r.play(4, 0.1f);
+        r.play(2, 0.1f);
         r.play(4, 0.5f);
         r.music.inDrop = false;
         r.music.dropFor = -1.f;
         u.dropEnd();
-        r.play(6, 0.1f);
+        r.play(2, 0.1f);
         r.play(2, 0.5f);
         u.setLevel(k == 2 ? 0 : 1, 0.4f, 1.f, 0.f);
     }
@@ -174,9 +176,9 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
     r.play(1, 0.05f);
     r.game.activateBonus();
     u.setBonus(true);
-    r.play(6, 0.1f);
-    u.setBonus(false);
     r.play(3, 0.1f);
+    u.setBonus(false);
+    r.play(2, 0.1f);
     r.into = texA_.fbo;
     r.play(1, 0.1f);
     r.teardown = 0.5f;
