@@ -43,7 +43,8 @@ strobing (one soft flash on the drop is fine).
 known (a song not analysed, no DROP section left). Use it to have the scene in place on the first beat instead of starting
 to change there: a move eased over `toDrop` lands on the beat whatever the clock does, since it is song time (slow motion
 stretches it, a pause holds it). Keep the case where nothing was announced (react from `drop()`), and expect it to jump when
-the player seeks or the song changes: take the move back from where it is. ORBITAL STATION's `drops.cpp` does all of this.
+the player seeks or the song changes: take the move back from where it is. `src/dropmove.hpp` (`DropMove`) does all of this,
+and `nextDrop` there draws one drop among several, never the same twice running: see ORBITAL STATION's and ABYSS's.
 
 **Priorities.** Living, clearly different looks for the song's sections (a DROP, a CHORUS and a BREAK must each be
 noticeable at a glance) matter far more than the slow motion bonus or the game over: spend the effort there first.

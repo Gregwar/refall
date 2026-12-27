@@ -13,6 +13,8 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
+    void drop(float) override { inDrop_ = true; }
+    void dropEnd() override { inDrop_ = false; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override;
     void levelUp() override;
@@ -78,6 +80,7 @@ private:
     Palette pal_{};
     uint64_t seed_ = 0;
     AbyssCreatures creatures_;
+    bool inDrop_ = false;
 
     // ---- Scene level: continuous 0 calm .. 2 peak.
     int level_ = 1;

@@ -97,9 +97,188 @@ void main() {
 }
 )";
 
-// ---------------------------------------------------------------- the medusa
+// ---------------------------------------------------------------- the octopus (LIT ARMS)
 
-// The bell: x round it, y from its top to its margin; the same shape on the CPU (bell() in drops.cpp).
+// the web between two arms: x from one arm to the next, y from the mouth out
+inline const char* WEB_VS = R"(
+layout(location = 0) in vec2 aUv;
+uniform int uFirst;
+out vec3 vP, vN;
+out vec2 vUv;
+flat out int vI;
+vec3 at(vec2 p, int k) {
+    float hang = sin(PI * p.x);
+    float t = p.y * 0.74 * (1.0 - 0.3 * hang);              // (its edge hangs between the arms)
+    int i = uFirst + k, j = uFirst + (k + 1) % 8;
+    vec4 a = curveAt(t, i), b = curveAt(t, j);
+    vec3 na = normAt(t, i).xyz, nb = normAt(t, j).xyz;
+    vec3 q = mix(a.xyz - na * a.w * 0.2, b.xyz - nb * b.w * 0.2, p.x);
+    q.xy *= 1.0 + 0.13 * hang * p.y;
+    // it billows behind the arms, a ripple running out through it
+    q -= normalize(mix(na, nb, p.x)) * hang * (3.2 * p.y + 0.7 * p.y * sin(p.y * 11.0 - uT * 2.4 + float(k) * 1.7));
+    return q;
+}
+void main() {
+    int k = gl_InstanceID;
+    vP = at(aUv, k);
+    vec3 dx = at(aUv + vec2(0.02, 0.0), k) - at(aUv - vec2(0.02, 0.0), k), dy = at(aUv + vec2(0.0, 0.02), k) - at(aUv - vec2(0.0, 0.02), k);
+    vN = normalize(cross(dx, dy));
+    vUv = aUv; vI = k;
+    gl_Position = uVP * vec4(vP, 1.0);
+}
+)";
+inline const char* WEB_FS = R"(
+in vec3 vP, vN;
+in vec2 vUv;
+flat in int vI;
+out vec4 frag;
+void main() {
+    vec3 V = normalize(uEye - vP), N = normalize(vN);
+    if (dot(N, V) < 0.0) N = -N;
+    float x = vUv.x, y = vUv.y, side = min(x, 1.0 - x);
+    vec2 q = vec2((x + float(vI)) * 9.0, y * 10.0);
+    // muscle fibers fanning out, and hoops across them
+    float w = fbm(q * vec2(0.6, 0.5) + 3.0);
+    float fib = pow(abs(sin((x * 26.0 + w * 3.0) * PI)), 0.6);
+    float hoop = pow(0.5 + 0.5 * sin((y * 46.0 + w * 5.0) * 2.0), 2.0);
+    // vessels, branching toward the edge
+    vec2 c1 = cells(q * vec2(0.7, 0.55) + w * 1.3), c2 = cells(q * 1.7 + w);
+    float ves = smoothstep(0.09, 0.0, c1.y - c1.x) * 0.8 + smoothstep(0.07, 0.0, c2.y - c2.x) * 0.35;
+    N = bump(N, vP, fib * 0.05 + hoop * 0.04 - ves * 0.05, 1.0);
+    // color cells in the skin, opening as the light goes by
+    float run = wave(y, 1.5, 5.0);
+    vec2 sp = cells(q * 4.2);
+    float spots = smoothstep(0.2 + 0.24 * run, 0.05 + 0.2 * run, sp.x);
+    float fres = pow(1.0 - abs(dot(N, V)), 2.5);
+    vec3 skin = mix(vec3(0.34, 0.2, 0.3), vec3(0.5, 0.34, 0.42), w);
+    vec3 col = body(skin * (0.42 + 0.3 * fib) * (1.0 - 0.45 * spots), N, V, 0.35);
+    float thin = smoothstep(0.02, 0.4, side);
+    float glow = wave(y, 1.5, 3.0);
+    col += mix(uG2, uG1, 0.25 + 0.5 * w) * (0.03 + (0.10 + 0.20 * glow) * thin * y) * (0.35 + fib * 0.9);  // light through the thin skin
+    col += uG2 * ves * (0.16 + 0.9 * run) + uG1 * spots * (0.05 + 0.6 * run);
+    col += mix(uG1, uSnow, 0.3) * smoothstep(0.955, 0.985, y) * (0.5 + 0.8 * run); // the rim of the web
+    col += uG1 * fres * 0.22;
+    col *= mix(0.25, 0.95, smoothstep(0.1, 0.9, y)) * (0.55 + 0.45 * thin);
+    float a = mix(0.95, 0.62, thin * y) * smoothstep(1.0, 0.994, y);
+    a *= uEnv;
+    col *= 0.72 * lightAt(0.74 * vUv.y) * exp(-murk(vP) * 2.2);
+    frag = vec4(col * a, a);
+}
+)";
+inline const char* ARM_FS = R"(
+in vec3 vP, vN;
+in vec2 vUv;
+flat in int vI;
+in float vR;
+out vec4 frag;
+void main() {
+    vec3 V = normalize(uEye - vP), N = normalize(vN);
+    float a = (vUv.x - 0.5) * 2.0;                 // -1 .. 1, 0 at the back
+    float under = smoothstep(0.62, 0.8, abs(a));   // the side of the suckers: paler
+    vec2 q = vec2(vUv.x * 14.0, vUv.y * 60.0);
+    float w = fbm(q * 0.5 + float(vI) * 7.0);
+    vec2 c = cells(q * vec2(0.9, 1.0) + w);
+    float wart = smoothstep(0.35, 0.0, c.x);
+    float ring = 0.5 + 0.5 * sin(vUv.y * 330.0 + w * 5.0);
+    N = bump(N, vP, (wart * 0.07 * (1.0 - under) + ring * 0.025) * min(vR, 1.0), 1.0);
+    float run = wave(vUv.y, 1.5, 5.0);
+    float spots = smoothstep(0.26 + 0.2 * run, 0.1 + 0.2 * run, cells(q * 2.1).x) * (1.0 - under);
+    vec3 skin = mix(vec3(0.36, 0.15, 0.26), vec3(0.8, 0.52, 0.64), under) * (0.45 + 0.8 * w);
+    vec3 col = body(skin * (1.0 - 0.4 * spots) * 1.15, N, V, 0.9);
+    col += uG2 * spots * run * 0.5 + uG1 * under * (0.03 + 0.3 * run);
+    col *= lightAt(vUv.y) * exp(-murk(vP) * 2.2);
+    frag = vec4(col * uEnv, uEnv);
+}
+)";
+// the suckers, one after the other along each arm: x round, y from the rim's outside to the bottom of the cup
+inline const char* SUCKER_VS = R"(
+layout(location = 0) in vec2 aUv;
+uniform int uPer, uFirst;
+out vec3 vP, vN;
+out vec2 vUv;
+flat out float vS;
+void main() {
+    int arm = uFirst + gl_InstanceID / uPer, i = gl_InstanceID % uPer;
+    float s = float(i) + 0.8;
+    float t = 0.985 * (1.0 - pow(1.0 - s / (float(uPer) + 1.0), 1.25));
+    vec4 q = curveAt(t, arm);
+    vec3 n = normalize(normAt(t, arm).xyz), tg = tangentAt(t, arm), b = cross(tg, n);
+    float R = q.w * 0.60;
+    // the profile: up the outside, over the rim, down into the cup
+    float y = aUv.y;
+    float r = y < 0.35 ? mix(0.62, 1.0, sqrt(y / 0.35)) : mix(1.0, 0.0, pow((y - 0.35) / 0.65, 0.8));
+    float h = y < 0.35 ? mix(0.0, 0.5, y / 0.35) : 0.5 + 0.12 * sin(min((y - 0.35) / 0.2, 1.0) * PI) - 0.42 * smoothstep(0.42, 0.8, y);
+    float a = aUv.x * 2.0 * PI;
+    vec3 rad = tg * cos(a) + b * sin(a);
+    vP = q.xyz + n * (q.w * 0.84 + h * R) + rad * r * R;
+    float slope = y < 0.3 ? 0.1 : y < 0.42 ? 0.9 : 0.55;
+    vN = normalize(mix(rad * (y < 0.36 ? 1.0 : -1.0), n, slope));
+    vUv = aUv; vS = t;
+    gl_Position = uVP * vec4(vP, 1.0);
+}
+)";
+inline const char* SUCKER_FS = R"(
+in vec3 vP, vN;
+in vec2 vUv;
+flat in float vS;
+out vec4 frag;
+void main() {
+    vec3 V = normalize(uEye - vP), N = normalize(vN);
+    float y = vUv.y;
+    float ridge = 0.5 + 0.5 * cos(vUv.x * 2.0 * PI * 18.0);
+    float run = wave(vS, 1.5, 4.0);
+    vec3 col = body(vec3(0.95, 0.72, 0.8) * (0.75 + 0.25 * ridge), N, V, 0.7);
+    // the light sits in the cup, round its bottom
+    float cup = smoothstep(0.5, 0.72, y), core = smoothstep(0.78, 0.95, y);
+    col *= 1.0 - 0.7 * cup;
+    float on = 0.9 + 1.5 * run + 0.25 * sin(uT * 1.7 + vS * 90.0);
+    col += uG1 * cup * (0.5 + 0.5 * ridge) * 1.1 * on + mix(uG1, uSnow, 0.4) * core * 2.4 * on;
+    col += uG1 * smoothstep(0.3, 0.4, y) * smoothstep(0.52, 0.42, y) * (0.15 + 0.5 * run);
+    col *= lightAt(vS) * exp(-murk(vP) * 2.0);
+    frag = vec4(col * uEnv, uEnv);
+}
+)";
+// the cirri: soft fingers in pairs between the suckers
+inline const char* CIRRUS_VS = R"(
+layout(location = 0) in vec2 aUv;
+uniform int uPer, uFirst;
+out vec3 vP;
+out vec2 vUv;
+flat out float vS;
+void main() {
+    int side = gl_InstanceID % 2, j = gl_InstanceID / 2, arm = uFirst + j / uPer, i = j % uPer;
+    float s = float(i) + 1.3;
+    float t = 0.985 * (1.0 - pow(1.0 - s / (float(uPer) + 1.0), 1.25));
+    vec4 q = curveAt(t, arm);
+    vec3 n = normalize(normAt(t, arm).xyz), tg = tangentAt(t, arm), b = cross(tg, n) * (side == 0 ? 1.0 : -1.0);
+    float l = aUv.y, len = q.w * 1.7 + 0.5;
+    float wav = sin(uT * 2.1 + s * 0.7 + l * 2.5 + float(arm)) * 0.35;
+    vec3 d = normalize(b + n * 0.35);
+    vec3 p = q.xyz + n * q.w * 0.55 + b * q.w * 0.7 + (d * l + n * 0.5 * l * l + tg * wav * l * l) * len;
+    vec3 sd = normalize(cross(d, uEye - p));
+    p += sd * (aUv.x - 0.5) * q.w * 0.2 * (1.0 - 0.75 * l);
+    vP = p; vUv = aUv; vS = t;
+    gl_Position = uVP * vec4(p, 1.0);
+}
+)";
+inline const char* CIRRUS_FS = R"(
+in vec3 vP;
+in vec2 vUv;
+flat in float vS;
+out vec4 frag;
+void main() {
+    float x = vUv.x * 2.0 - 1.0;
+    float run = wave(vS, 1.5, 5.0);
+    vec3 col = (uG1 * 0.25 + uG2 * 0.2 + uWater * 0.3) * (0.5 + 0.5 * sqrt(max(1.0 - x * x, 0.0)));
+    col += mix(uG1, uSnow, 0.4) * smoothstep(0.8, 1.0, vUv.y) * (0.6 + 2.0 * run);
+    col *= lightAt(vS) * exp(-murk(vP) * 2.2);
+    frag = vec4(col * uEnv, uEnv);
+}
+)";
+
+// ---------------------------------------------------------------- the medusa (UNDER THE BELL, and small ones passing)
+
+// The bell: x round it, y from its top to its margin; its margin on the CPU too (marginAt in creatures.cpp).
 inline const char* BELL_GLSL = R"(
 uniform vec4 uBell;      // its height, its radius, its lean (about z, about x)
 uniform vec4 uAt;        // where it is, its size

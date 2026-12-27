@@ -8,7 +8,8 @@
 // The song sets how much light there is, never how many things: calm is deep silence (one of them, barely lit, god rays
 // far above), a verse brings the second one, a chorus lights them, the colonies and the water. A lock makes the jelly
 // quiver; a hard drop also stirs a few motes from under it; a cleared row's jelly breaks into bubbles that gather, rise
-// a little and go; a quad makes the plankton bloom all through the water at once. Slow motion puts every light out but the pieces' (long
+// a little and go; a quad makes the plankton bloom all through the water at once. In the drop a giant comes up out of the
+// dark, all but unlit, and lights up on the hit (creatures.hpp). Slow motion puts every light out but the pieces' (long
 // slow glows) and an anglerfish's lure; game over sinks the stack into the dark, its lights going out one by one. It
 // leaves and enters by the water closing over it. Before a song the scene sinks in from the surface (its light overhead
 // fading, the snow streaming up), then the living lights come on; after it they go out and the water closes to black.
@@ -880,7 +881,7 @@ void AbyssUniverse::render(const Frame& f, GLuint fbo) {
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.35f, slow_);
     if (!f.paused) {
         simulate(dt, wdt);
-        creatures_.step(music, 0.5f * life_ + 0.5f * peak_, descent_, dt, wdt);
+        creatures_.step(inDrop_, !game.over(), music, 0.5f * life_ + 0.5f * peak_, descent_, dt, wdt);
     }
     const float world = 1.f - saturate(bridge_.amount);
 
@@ -928,6 +929,8 @@ void AbyssUniverse::drawTiles(const std::vector<Tile>& tiles) {
         setMat(progTile_, "uVP", vp_);
         set1f(progTile_, "uPx", px_);
         set1f(progTile_, "uTime", worldTime_);
+        const vec4 lit = creatures_.lit();
+        set4f(progTile_, "uLit", lit.x, lit.y, lit.z, lit.w);
         set1f(progTile_, "uSlow", slow_);
         set1f(progTile_, "uBridge", saturate(bridge_.amount));
         set3f(progTile_, "uBridgeInk", bridge_.ink);

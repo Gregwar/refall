@@ -46,12 +46,6 @@ void OrbitalUniverse::Drop::init() {
     makeIce(1);
 }
 
-void OrbitalUniverse::Drop::pick() {
-    static const int forced = std::getenv("REFALL_ORBITAL_DROP") ? std::atoi(std::getenv("REFALL_ORBITAL_DROP")) : 0;
-    if (forced >= 1 && forced <= COUNT) which = forced - 1;
-    else which = which < 0 ? draw.irange(0, COUNT - 1) : (which + draw.irange(1, COUNT - 1)) % COUNT;
-}
-
 // The boulders: a ball (an icosahedron, cut finer for the big ones), thrown over their field once.
 void OrbitalUniverse::Drop::makeIce(int m) {
     const float g = 1.618034f;
@@ -92,50 +86,19 @@ void OrbitalUniverse::Drop::makeIce(int m) {
 void OrbitalUniverse::Drop::update(bool drop, const MusicState& m, bool playing, float step, bool planetScale) {
     dt = step;
     if (dt <= 0.f) return;
-    const bool known = m.hasSong && m.toDrop >= 0.f && playing;
-    const float to = known ? m.toDrop : -1.f;
-    const bool jumped = known && lastTo >= 0.f && std::fabs(lastTo - to - dt * rate) > 0.25f;
-    if (known && lastTo >= 0.f && !jumped) rate = approach(rate, std::clamp((lastTo - to) / dt, 0.1f, 2.f), 6.f, dt);
-    lastTo = to;
     if (drop && !on) {
         b0 = std::round(m.beat);
         lastBeat = -1;
-        since = 0.f;
     }
-    on = drop;
-    if (on) since += dt;
-
-    // how long the way there is: about 2.8 s, whole pairs of beats
-    const float pair = 120.f / std::clamp(m.bpm, 40.f, 220.f), way = pair * std::max(1.f, std::round(2.8f / pair));
-    const float stay = way + BACK_T + 0.4f; // (another one so close: no point in going back)
-    const bool wanted = on || (known && to <= ((how == THERE || how == SPRING) ? stay : way + 0.01f));
-    if (wanted) {
-        if (how == AWAY || how == BACK || (how == COMING && jumped && !on)) {
-            if (how == AWAY) { pick(); whole = planetScale; reach = -1.f; go = 0.f; sunk = lit = 0.f; turned = vec4(); }
-            if (how != COMING) { v /= rate; a /= rate * rate; }
-            if (!on && to >= 1.2f) { course(1.f, to + dt * rate); how = COMING; } // (from where it was a frame ago)
-            else { v *= rate; how = SPRING; }
-        }
-    } else if (how != AWAY && how != BACK) {
-        if (how == COMING) { v *= rate; a *= rate * rate; }
-        course(0.f, std::max(1.3f, BACK_T * std::sqrt(std::max(s, 0.f))));
-        how = BACK;
+    // (test hook: REFALL_ORBITAL_DROP=1..3 keeps to one, in the order of Which)
+    if (move(drop, m, playing, dt)) {
+        which = nextDrop(draw, which, COUNT, "REFALL_ORBITAL_DROP");
+        whole = planetScale;
+        reach = -1.f;
+        go = 0.f;
+        sunk = lit = 0.f;
+        turned = vec4();
     }
-    if (how == COMING) {
-        if (on) { s = 1.f; v = a = 0.f; how = THERE; } // (the song's clock has brought it there)
-        else along(len - to);
-    } else if (how == BACK) {
-        along(at + dt);
-        if (at >= len) { s = v = a = 0.f; how = AWAY; }
-    } else if (how == SPRING) {
-        const int n = std::max(1, (int)std::ceil(dt / 0.004f));
-        for (int i = 0; i < n; i++) {
-            a = 3.6f * 3.6f * (1.f - s) - 2.f * 3.6f * v;
-            v += a * dt / n;
-            s += v * dt / n;
-        }
-    }
-    s = std::clamp(s, 0.f, 1.f);
     if (how == AWAY) return;
 
     // the scene's own answer to the hit: from a moment before it to a moment after (once there, for one not foreseen)

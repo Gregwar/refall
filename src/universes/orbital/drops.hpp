@@ -12,22 +12,16 @@
 //
 // While the station is small by the planet, it travels with its camera: the planet, the sun and the stars move (the
 // sky's camera, Drop::cam). Once it reaches over the planet (the elevator, the rings round it), the camera itself goes.
-#include <algorithm>
-#include <cmath>
-#include <cstdlib>
-
+#include "dropmove.hpp"
 #include "ugl.hpp"
 #include "universes/orbital/orbital.hpp"
 
-struct OrbitalUniverse::Drop {
+struct OrbitalUniverse::Drop : DropMove {
     enum Which { RING_OF_DAWN, ICE_RINGS, EYE_OF_THE_STORM, COUNT };
     struct Cam { vec3 E, L, R, U; };  // the sky's camera, from the planet's center (meters)
     int which = -1;                   // the one on its way, on, or going back; else the last one seen
     Rng draw{1};                      // (seeded by the song: the same drops each time it is replayed)
-    // the move, 0 the usual view .. 1 there
-    float s = 0.f, v = 0.f;
-    bool on = false, whole = false;   // whole: the station's own camera goes (chosen as a move starts)
-    static constexpr float BACK_T = 2.4f; // the way back (seconds)
+    bool whole = false;               // the station's own camera goes (chosen as a move starts)
     float sunk = 0.f, lit = 0.f;      // the hit's own event, 0 .. 1: the sun gone behind the planet, the light come
     float pace = 0.3f;
     double b0 = 0.0;
@@ -62,36 +56,7 @@ struct OrbitalUniverse::Drop {
         }
     }
     void init();
-    // the next one: any but the last (test hook: REFALL_ORBITAL_DROP=1..3 keeps to one, in the order above)
-    void pick();
-
     void makeIce(int m);
-
-    // ---- The move. Foreseen (MusicState::toDrop), it leaves on a beat and eases in and out to be there on the hit, by
-    // the song's clock; a drop not foreseen sends it off from the hit, on a spring. Whatever calls it back or on takes it
-    // over at the place, the speed and the push it has.
-    enum How { AWAY, COMING, SPRING, THERE, BACK };
-    How how = AWAY;
-    float a = 0.f;                                  // its push (with s and v, by the clock it runs on)
-    float p[6] = {}, len = 1.f, at = 0.f;           // the eased course: s along it, its length, where on it
-    float rate = 1.f, lastTo = -1.f;                // the song's seconds in one of ours; toDrop the frame before
-    float since = 0.f;                              // since the hit
-    void course(float to, float T) {
-        const float d = to - s, T2 = T * T, T3 = T2 * T;
-        p[0] = s; p[1] = v; p[2] = 0.5f * a;
-        p[3] = (20.f * d - 12.f * v * T - 3.f * a * T2) / (2.f * T3);
-        p[4] = (-30.f * d + 16.f * v * T + 3.f * a * T2) / (2.f * T3 * T);
-        p[5] = (12.f * d - 6.f * v * T - a * T2) / (2.f * T3 * T2);
-        len = T;
-        at = 0.f;
-    }
-    void along(float t) {
-        at = std::clamp(t, 0.f, len);
-        const float t1 = at, t2 = t1 * t1, t3 = t2 * t1;
-        s = p[0] + p[1] * t1 + p[2] * t2 + p[3] * t3 + p[4] * t2 * t2 + p[5] * t3 * t2;
-        v = p[1] + 2.f * p[2] * t1 + 3.f * p[3] * t2 + 4.f * p[4] * t3 + 5.f * p[5] * t2 * t2;
-        a = 2.f * p[2] + 6.f * p[3] * t1 + 12.f * p[4] * t2 + 20.f * p[5] * t3;
-    }
 
     void update(bool drop, const MusicState& m, bool playing, float step, bool planetScale);
 };

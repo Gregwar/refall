@@ -242,6 +242,7 @@ flat in vec4 v0, v1, v2, v3;
 out vec4 frag;
 uniform float uPx, uTime, uSlow, uBridge, uWave;
 uniform vec3 uBridgeInk, uGlow, uDeep;
+uniform vec4 uLit;   // the light of the drop's giant on the pieces: where from (y: 1 above, 0 both sides), how much, the beat
 
 // Each piece carries its own pattern inside the jelly, so pieces read apart by pattern as well as by hue.
 float motif(int type, vec2 q) {
@@ -326,10 +327,15 @@ void main() {
         float core = exp(-dot(q, q) / 0.16);
         float vein = caustic(vWorld * 1.6 + v2.z * 3.0, uTime);
         float mot = motif(int(v2.z + 0.5), q);
+        // what goes on round the well lights the jelly from its side, a little more on the beat
+        float litK = uLit.z * mix(exp(-(5.0 - abs(vWorld.x)) * 0.25), smoothstep(-13.0, 9.0, vWorld.y), uLit.y);
+        vec2 from = normalize(vec2(sign(vWorld.x) * (1.0 - 0.7 * uLit.y), uLit.y) + 1e-4);
+        light *= 1.0 + uLit.z * 0.10;
         vec3 col = pc * (0.34 + 0.26 * core) * light * (1.0 - 0.45 * under);
         col += pc * vein * 0.07 * light;
         col += mix(pc, vec3(1.0), 0.16) * rim * (0.78 * light + 0.12);
         col += mix(pc, vec3(1.0), 0.30) * min(mot, 1.0) * 0.50 * light;
+        col += mix(pc, uGlow, 0.35) * litK * (0.7 + 0.5 * uLit.w) * smoothstep(-0.1, 0.5, dot(q, from)) * (0.16 + 0.45 * rim);
         float a = 0.93;
         // the bridge: a plain block in the bridge's ink
         float b = smoothstep(0.2, 0.85, uBridge);

@@ -1,16 +1,21 @@
 #pragma once
 // ABYSS's living things, in 3D behind the board: the seabed and its few lights, the marine snow, one or two animals
-// passing far off. Drawn into a multisampled layer of its own, then laid over the
+// passing far off, and the giant that comes for a drop. Drawn into a multisampled layer of its own, then laid over the
 // water, quiet behind the well and the columns.
+//
+// The drops: two, one drawn for each drop of the song (nextDrop). Either comes up out of the dark ahead of the hit,
+// all but unlit; on the hit its light spreads along it; at the end the light goes out and it sinks back.
+//   UNDER THE BELL  a medusa wider than the sea comes down over the board: her canals, her frilled mouth arms, her
+//                   tentacles; the light goes round her margin and down them
+//   LIT ARMS        an octopus of the deep opens its web behind the board; the light runs out along its suckers
 #include <vector>
 
-#include "mathutil.hpp"
+#include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
 
 class AbyssCreatures {
 public:
-    enum Kind { MEDUSA, PARASOL, SQUID, OARFISH, WHALE };
+    enum Kind { MEDUSA, PARASOL, SQUID, OARFISH, WHALE, BELL, ARMS }; // (the last two: the drops' giants)
     // Where a variant takes place: who passes there, the seabed's shape, what grows on it.
     struct Scene {
         Kind a, b;
@@ -28,16 +33,19 @@ public:
     void destroy();
     void setScene(const Scene& s, uint64_t seed);
     // descent: how fast the water goes by (the dive of a song's setup)
-    void step(const MusicState& m, float level, float descent, float dt, float wdt);
+    void step(bool drop, bool playing, const MusicState& m, float level, float descent, float dt, float wdt);
     void draw(const Look& k, GLuint sceneFbo);
+    float drop() const { return drop_.s; }             // how much the drop's giant is there
+    // The giant's light on the board: where from (y 1: above, 0: both sides), how much, the beat.
+    vec4 lit() const { return {0.f, which_ == 0 ? 1.f : 0.f, shown_, pulse_}; }
 
     static constexpr int W = 128;                      // nodes along a curve
 
 private:
     struct Grid { GLuint vao = 0, vbo = 0, ibo = 0; int n = 0; };
-    enum { G_BELL, G_TENTACLE, G_FRILL, G_OAR, G_DORSAL, G_PLUME, G_SQUID, G_FIN, G_EYE,
+    enum { G_BELL, G_TENTACLE, G_FRILL, G_WEB, G_ARM, G_SUCKER, G_CIRRUS, G_OAR, G_DORSAL, G_PLUME, G_SQUID, G_FIN, G_EYE,
            G_SQUIDARM, G_WHALE, G_GROUND, G_LIFE, G_QUAD, G_COUNT };
-    enum { P_BELL, P_TENTACLE, P_FRILL, P_OAR, P_DORSAL, P_PLUME, P_SQUID, P_FIN, P_EYE,
+    enum { P_BELL, P_TENTACLE, P_FRILL, P_WEB, P_ARM, P_SUCKER, P_CIRRUS, P_OAR, P_DORSAL, P_PLUME, P_SQUID, P_FIN, P_EYE,
            P_SQUIDARM, P_WHALE, P_GROUND, P_LIFE, P_SNOW, P_COUNT };
     // One of them this frame: its curves (the first, how many of its first sort), the beats it swims by, its light.
     struct Body {
@@ -59,6 +67,8 @@ private:
     void addSquid(const Passer& p, Body b);
     void addOarfish(const Passer& p, Body b);
     void addWhale(const Passer& p, Body b);
+    void addBell();
+    void addArms();
     void drawBody(const Body& b, bool clear);          // what is solid of it, then what is clear
 
     Scene scene_{MEDUSA, SQUID, -13.f, 1.f, 10.f, 4.f, 1, 5};
@@ -69,6 +79,13 @@ private:
     float col_[8][4] = {}, colAt_[8] = {};             // (colAt_: how far across the screen, -1 .. 1)
     Passer pass_[2];
     Rng rng_{1};
+
+    // ---- The drop.
+    DropMove drop_;
+    Rng draw_{1};
+    int which_ = -1;
+    double base_ = 0;                                  // the beat of its hit
+    float beats_ = 0.f, front_ = -1.f, glow_ = 0.f, shown_ = 0.f, pulse_ = 0.f, open_ = 0.f;
 
     int width_ = 1, height_ = 1;
     vec3 eye_;

@@ -1,8 +1,6 @@
 // ABYSS's living things (see creatures.hpp).
 #include "universes/abyss/creatures.hpp"
 
-#include <algorithm>
-#include <cmath>
 #include <string>
 
 #include "universes/abyss/creature_shaders.hpp"
@@ -63,6 +61,8 @@ vec3 marginAt(float phi, float beat, const float* bell, float t, float lag) {
     const float y = bell[0] * std::cos(a) * (1.f + 0.12f * c) - 0.7f * lap;
     return leaning(vec3(r * std::sin(phi), y, r * std::cos(phi)), bell);
 }
+// (the way the light goes round the margin: rimWay in BELL_FS)
+float rimWay(float phi) { return 0.75f * std::fabs(std::atan2(std::sin(phi - PI), std::cos(phi - PI))) / PI; }
 vec3 xyz(const vec4& v) { return {v.x, v.y, v.z}; }
 // The same strength of light whatever the palette (the pale ones would wash the deep out), a pale one given back its hue.
 vec3 even(vec3 c, float want) {
@@ -110,6 +110,10 @@ bool AbyssCreatures::init() {
     progs_[P_BELL] = make(bell + sh::BELL_VS, sh::BELL_FS, "abyss bell");
     progs_[P_TENTACLE] = make(sh::TUBE_VS, sh::TENTACLE_FS, "abyss tentacle");
     progs_[P_FRILL] = make(sh::FRILL_VS, sh::FRILL_FS, "abyss frill");
+    progs_[P_WEB] = make(sh::WEB_VS, sh::WEB_FS, "abyss web");
+    progs_[P_ARM] = make(sh::TUBE_VS, sh::ARM_FS, "abyss arm");
+    progs_[P_SUCKER] = make(sh::SUCKER_VS, sh::SUCKER_FS, "abyss sucker");
+    progs_[P_CIRRUS] = make(sh::CIRRUS_VS, sh::CIRRUS_FS, "abyss cirrus");
     progs_[P_OAR] = make(spline + sh::OAR_VS, sh::OAR_FS, "abyss oarfish");
     progs_[P_DORSAL] = make(spline + sh::DORSAL_VS, sh::DORSAL_FS, "abyss dorsal");
     progs_[P_PLUME] = make(sh::TUBE_VS, sh::PLUME_FS, "abyss plume");
@@ -121,7 +125,7 @@ bool AbyssCreatures::init() {
     progs_[P_GROUND] = make(ground + sh::GROUND_VS, sh::GROUND_FS, "abyss seabed", sh::GROUND_GLSL);
     progs_[P_LIFE] = make(ground + sh::LIFE_VS, sh::LIFE_FS, "abyss colony", sh::GROUND_GLSL);
     progs_[P_SNOW] = make(sh::SNOW_VS, sh::SNOW_FS, "abyss snow");
-    static const int SIZE[G_COUNT][2] = {{224, 48}, {8, 254}, {12, 380}, {28, 300}, {6, 700},
+    static const int SIZE[G_COUNT][2] = {{224, 48}, {8, 254}, {12, 380}, {28, 72}, {20, 127}, {20, 12}, {1, 8}, {28, 300}, {6, 700},
                                          {8, 127}, {28, 60}, {8, 24}, {20, 14}, {8, 64}, {48, 72}, {170, 80}, {22, 40}, {1, 1}};
     for (int i = 0; i < G_COUNT; i++) grids_[i] = grid(SIZE[i][0], SIZE[i][1]);
     return glGetError() == GL_NO_ERROR;
@@ -159,6 +163,8 @@ void AbyssCreatures::setScene(const Scene& s, uint64_t seed) {
     seed_ = seed;
     seedF_ = (float)(seed % 97) * 0.31f;
     rng_ = Rng(seed ^ 0xC2EA7ull);
+    draw_ = Rng(seed ^ 0xD20Full);
+    which_ = -1;
     // the colonies: in sight on either side of the well, more of them up the slope, none crowded together
     for (auto& c : col_) c[0] = c[1] = c[2] = c[3] = 0.f;
     for (int i = 0; i < std::min(scene_.count, 8); i++) {
@@ -200,7 +206,7 @@ void AbyssCreatures::enter(Passer& p, int lane, float at) {
     p.x = p.dir * reach * (2.f * at - 1.f);
 }
 
-void AbyssCreatures::step(const MusicState& m, float level, float descent, float dt, float wdt) {
+void AbyssCreatures::step(bool drop, bool playing, const MusicState& m, float level, float descent, float dt, float wdt) {
     if (dt <= 0.f) return;
     t_ += wdt;
     level_ = level;
@@ -216,6 +222,40 @@ void AbyssCreatures::step(const MusicState& m, float level, float descent, float
         p.x += p.dir * reach / 40.f * wdt * (0.85f + 0.3f * level);
         if (p.dir * p.x > reach) enter(p, i, 0.f);
     }
+
+    // ---- The drop's giant.
+    if (drop_.how == DropMove::AWAY) { drop_.lead = 3.6f; drop_.back = 2.6f; drop_.spring = 8.f; }
+    // (test hook: REFALL_ABYSS_DROP=1 UNDER THE BELL, 2 LIT ARMS)
+    if (drop_.move(drop, m, playing, dt)) {
+        which_ = nextDrop(draw_, which_, 2, "REFALL_ABYSS_DROP");
+        base_ = std::round(m.beat + std::max(drop_.to, 0.f) * m.bpm / 60.f);
+        front_ = -1.f;
+        glow_ = 1.f;
+        open_ = 0.f;
+    }
+    if (drop_.how == DropMove::AWAY) { shown_ = pulse_ = 0.f; return; }
+    // its own beats, one every two of the song's (on each one so great an animal looks nervous), counted from the hit
+    // (kept above zero, over a length that all its slow turns divide)
+    const double b = (m.beat - base_) * 0.5;
+    beats_ = 16.f + (float)(b - 16.0 * std::floor(b / 16.0));
+    const float f = (float)(m.beat - std::floor(m.beat));
+    pulse_ = approach(pulse_, drop_.on ? (1.f - std::exp(-f * 20.f)) * std::exp(-f * 3.2f) : 0.f, 30.f, dt);
+    if (drop_.on) {
+        // the light spreads along it from the hit on, in a second and a half (for one not foreseen, once it is near enough)
+        const float h = drop_.how == DropMove::SPRING ? drop_.since - 0.12f : drop_.since;
+        const float u = saturate(h / 1.6f);
+        front_ = std::max(front_, h <= 0.f ? -1.f : 1.9f * (1.f - std::pow(1.f - u, 1.6f)));
+        glow_ = approach(glow_, 1.f, 8.f, dt);
+        open_ = approach(open_, 1.f, 4.5f, dt);
+    } else if (drop_.how == DropMove::BACK) {
+        glow_ = approach(glow_, 0.f, 2.6f, dt);
+        open_ = approach(open_, 0.f, 1.4f, dt);
+    } else if (front_ > 0.f) { // (another one so close that it has stayed: it goes dark again before it)
+        glow_ = approach(glow_, drop_.to > 0.8f ? 0.f : 0.25f, 2.6f, dt);
+        open_ = approach(open_, 0.f, 1.4f, dt);
+        if (glow_ < 0.02f) { front_ = -1.f; glow_ = 1.f; }
+    }
+    shown_ = saturate(front_) * glow_ * drop_.s;
 }
 
 // =====================================================================================================
@@ -381,6 +421,107 @@ void AbyssCreatures::addWhale(const Passer& s, Body b) {
     bodies_.push_back(b);
 }
 
+// UNDER THE BELL.
+void AbyssCreatures::addBell() {
+    const float in = drop_.s, near = in * in * (3.f - 2.f * in);
+    // where the bell is at a beat: it sinks a little between the pulses, each lifts it; it leans from side to side
+    auto bellAt = [&](float b, Body& o) {
+        const float f = wrap(b);
+        o.at = {0.f, 8.8f + 27.f * (1.f - near) + 0.45f * (1.f - std::cos(TAU * f)), -11.f - 34.f * (1.f - near), 1.f};
+        o.bell[0] = 15.f; o.bell[1] = 27.f;
+        o.bell[2] = 0.14f * std::sin(b * PI / 8.f + 0.5f);
+        o.bell[3] = -0.34f + 0.05f * std::sin(b * PI / 4.f);
+    };
+    std::vector<vec3> p(W);
+    std::vector<float> r(W);
+    const int TENT = 60, FRILLS = 6;
+    Body b, o;
+    b.first = (int)(texels_.size() / (8 * W));
+    for (int i = 0; i < TENT; i++) {
+        const float phi = (i + 0.35f * (hashf(i * 1.3f) - 0.5f)) * TAU / TENT;
+        if (std::cos(phi) > 0.3f && std::fabs(std::sin(phi)) < 0.68f) continue; // (none between us and the board)
+        b.n++;
+        const float h = hashf(i * 2.7f), len = lerpf(20.f, 34.f, h);
+        for (int j = 0; j < W; j = next(j)) {
+            const float t = j / (W - 1.f);
+            // each point follows where the margin was a moment ago: the pulse runs down the tentacle
+            bellAt(beats_ - 1.1f * t, o);
+            vec3 q = marginAt(phi, beats_ - 1.1f * t, o.bell, t_ - t, 1.1f * t) + xyz(o.at);
+            q.y -= t * len;
+            q.x += std::sin(phi) * 2.5f * t * (1.f + 1.3f * t) + (0.9f * std::sin(t * 6.f - t_ * 1.2f + i * 1.7f) + 0.35f * std::sin(t * 15.f - t_ * 2.f + i)) * t;
+            q.z += std::cos(phi) * 1.5f * t + 0.9f * std::cos(t * 5.f - t_ * 1.f + i * 2.3f) * t;
+            p[j] = q;
+            r[j] = (i % 4 == 1 ? 0.22f : 0.10f) * (1.f - 0.75f * t) + 0.02f;
+        }
+        between(p, r);
+        addCurve(p, r, vec3(0, 0, 1), rimWay(phi));
+    }
+    for (int i = 0; i < FRILLS; i++) {
+        const float side = i % 2 ? 1.f : -1.f, row = (float)(i / 2);
+        const float reach = 13.4f + 2.2f * row, z = 7.f - 7.f * row, len = 27.f - 3.f * row;
+        for (int j = 0; j < W; j = next(j)) {
+            const float t = j / (W - 1.f);
+            bellAt(beats_ - 1.5f * t, o);
+            const float x = side * (2.f + reach * std::sin(std::min(t * 2.3f, 1.f) * PI * 0.5f) - 1.6f * t * t);
+            p[j] = vec3(x + (1.5f * std::sin(t * 5.5f - t_ * 0.7f + i * 1.9f)) * t + o.bell[2] * -9.f, o.at.y + 6.f - t * len - 1.f * shut(beats_ - 1.5f * t) * t,
+                        o.at.z + z + 1.8f * std::cos(t * 4.6f - t_ * 0.6f + i) * t);
+            r[j] = (1.75f - 0.2f * row) * smoothstepf(0.f, 0.2f, t + 0.05f) * (1.f - 0.75f * t * t);
+        }
+        between(p, r);
+        // (the ribbon turns as it hangs: its face, then its edge)
+        const float ang = 0.5f + i * 1.1f + 0.4f * std::sin(t_ * 0.4f + i);
+        addCurve(p, r, vec3(std::sin(ang), 0.f, std::cos(ang)), 0.f);
+    }
+    bellAt(beats_, o);
+    b.kind = BELL;
+    b.at = o.at;
+    for (int i = 0; i < 4; i++) b.bell[i] = o.bell[i];
+    b.len = (float)FRILLS;
+    bodies_.push_back(b);
+}
+
+// LIT ARMS.
+void AbyssCreatures::addArms() {
+    const float in = drop_.s, near = in * in * (3.f - 2.f * in);
+    // the arms' bases, four a side so that none hides behind the board
+    static const float BASE[8] = {-14.f, 17.f, 47.f, 133.f, 163.f, 194.f, 224.f, 316.f};
+    std::vector<vec3> p(W);
+    std::vector<float> r(W);
+    Body b;
+    b.first = (int)(texels_.size() / (8 * W));
+    for (int a = 0; a < 8; a++) {
+        const float a0 = BASE[a] * PI / 180.f + 0.03f * std::sin(t_ * 0.6f + a);
+        const float len = 30.f + 3.f * hashf(a + 2.f), ds = len / (W - 1);
+        const float way = hashf(a * 3.f) > 0.5f ? 1.f : -1.f;
+        vec3 q(std::cos(a0) * 1.8f, std::sin(a0) * 1.8f, 0.f);
+        for (int i = 0, to; i < W; i = to) {
+            to = next(i);
+            const float t = i / (W - 1.f);
+            p[i] = q;
+            r[i] = 1.5f * std::pow(1.f - t, 0.85f) + 0.05f;
+            // how far shut: behind it as it comes, half so until the hit flings it open; then open on each of its beats,
+            // closing slowly in between, wider every other time; it runs out along the arm
+            const float bt = beats_ - 0.4f * t, f = wrap(bt), f2 = wrap(bt * 0.5f);
+            const float breathe = 0.20f * (smoothstepf(0.1f, 0.94f, f) - smoothstepf(0.94f, 1.f, f)) + 0.20f * (smoothstepf(0.5f, 0.97f, f2) - smoothstepf(0.97f, 1.f, f2));
+            const float lift = -0.05f + (breathe * open_ + 0.42f * (1.f - open_)) * (0.6f + 0.8f * t) - (1.f - near) * 1.35f + 0.25f * std::sin(PI * t);
+            const float sw = 0.26f * std::sin(t * 4.4f - beats_ * PI * 0.5f + a * 1.9f) * t;
+            const float curl = way * std::pow(saturate((t - 0.62f) / 0.38f), 1.6f) * (5.2f + 1.4f * std::sin(beats_ * PI * 0.25f + a * 2.3f) + 2.f * (1.f - open_));
+            const float h = a0 + sw + curl;
+            q = q + vec3(std::cos(h) * std::cos(lift), std::sin(h) * std::cos(lift), std::sin(lift)) * (ds * (to - i));
+        }
+        between(p, r);
+        // (the whole animal leans about, slowly)
+        const float ly = 0.18f * std::sin(beats_ * PI / 8.f), lx = 0.12f * std::cos(beats_ * PI / 8.f);
+        const vec3 mid(0.f, viewC_.y - 5.f * (1.f - near), lerpf(-88.f, -10.f, near));
+        auto lean = [&](vec3 v) { return rotate(rotate(v, vec3(0, 1, 0), ly), vec3(1, 0, 0), lx); };
+        for (vec3& v : p) v = lean(v) + mid;
+        addCurve(p, r, lean(vec3(0, 0, 1)), 0.f);
+    }
+    b.kind = ARMS;
+    b.n = 8;
+    bodies_.push_back(b);
+}
+
 // =====================================================================================================
 // Drawing
 // =====================================================================================================
@@ -410,7 +551,7 @@ GLuint AbyssCreatures::use(int i, const Body& b) {
     set3f(p, "uSnow", snowC_);
     set1f(p, "uT", std::fmod(t_, 3600.f));
     set1f(p, "uBeat", b.beat);
-    set1f(p, "uPulse", 0.f);
+    set1f(p, "uPulse", pulse_);
     set1f(p, "uSeed", seedF_);
     set1f(p, "uEnv", b.there * look_.there);
     set1f(p, "uLife", b.life * look_.light);
@@ -425,7 +566,7 @@ GLuint AbyssCreatures::use(int i, const Body& b) {
 void AbyssCreatures::drawBody(const Body& b, bool clear) {
     GLuint p = 0;
     switch (b.kind) {
-    case MEDUSA: case PARASOL: {
+    case MEDUSA: case PARASOL: case BELL: {
         if (!clear) {
             p = use(P_TENTACLE, b);
             set1i(p, "uFirst", b.first);
@@ -437,11 +578,12 @@ void AbyssCreatures::drawBody(const Body& b, bool clear) {
             set4f(p, "uBell", b.bell[0], b.bell[1], b.bell[2], b.bell[3]);
             set4f(p, "uAt", b.at.x, b.at.y, b.at.z, b.at.w);
             set1f(p, "uInner", inner);
-            set1f(p, "uFine", 0.25f);
+            set1f(p, "uFine", b.kind == BELL ? 1.f : 0.25f);
             drawGrid(G_BELL, 1);
         };
-        if (clear) {
-            bell(1.f);
+        // (the giant's underside is solid; a small one is clear all through)
+        if (clear != (b.kind == BELL)) bell(1.f);
+        if (clear == (b.kind != BELL)) {
             p = use(P_FRILL, b);
             set1i(p, "uFirst", b.first + b.n);
             drawGrid(G_FRILL, (int)b.len);
@@ -449,6 +591,26 @@ void AbyssCreatures::drawBody(const Body& b, bool clear) {
         if (clear) bell(0.f);
         break;
     }
+    case ARMS:
+        if (!clear) {
+            p = use(P_ARM, b);
+            set1i(p, "uFirst", b.first);
+            set2f(p, "uFlat", 0.82f, 1.f);
+            drawGrid(G_ARM, 8);
+            p = use(P_SUCKER, b);
+            set1i(p, "uPer", 36);
+            set1i(p, "uFirst", b.first);
+            drawGrid(G_SUCKER, 8 * 36);
+            p = use(P_CIRRUS, b);
+            set1i(p, "uPer", 36);
+            set1i(p, "uFirst", b.first);
+            drawGrid(G_CIRRUS, 8 * 36 * 2);
+        } else {
+            p = use(P_WEB, b);
+            set1i(p, "uFirst", b.first);
+            drawGrid(G_WEB, 8);
+        }
+        break;
     case SQUID: {
         auto part = [&](int prog, int g, int which, int count) {
             p = use(prog, b);
@@ -516,15 +678,16 @@ void AbyssCreatures::draw(const Look& k, GLuint sceneFbo) {
     // ---- Who is there.
     texels_.clear();
     bodies_.clear();
-    for (int i = 0; i < 2; i++) {
+    const float s = drop_.s, small = 1.f - smoothstepf(0.35f, 0.95f, s); // (they are gone from sight as the giant fills it)
+    for (int i = 0; i < 2 && small > 0.01f; i++) {
         const Passer& q = pass_[i];
         const float room = q.kind == OARFISH || q.kind == WHALE ? q.size * 0.55f : 8.f;
         if (std::fabs(q.x) > halfWidth(q.z) + room) continue;
         Body b;
         b.beat = 8.f + clock_;
         // brighter with the song, the second one only from the verses on
-        b.life = lerpf(0.65f, 1.8f, level_) * (q.kind == WHALE ? 1.5f : 1.f) * (i ? smoothstepf(0.f, 0.35f, level_) : 1.f);
-        b.there = i ? smoothstepf(0.f, 0.35f, level_) : 1.f;
+        b.life = small * lerpf(0.65f, 1.8f, level_) * (q.kind == WHALE ? 1.5f : 1.f) * (i ? smoothstepf(0.f, 0.35f, level_) : 1.f);
+        b.there = std::min(1.f, small * 2.f) * (i ? smoothstepf(0.f, 0.35f, level_) : 1.f);
         if (b.life < 0.01f) continue;
         if (q.kind == SQUID) addSquid(q, b);
         else if (q.kind == OARFISH) addOarfish(q, b);
@@ -540,6 +703,16 @@ void AbyssCreatures::draw(const Look& k, GLuint sceneFbo) {
             b.len = q.seed;
             addMedusa(b, parasol);
         }
+    }
+    if (drop_.how != DropMove::AWAY && s > 0.f) {
+        const size_t at = bodies_.size();
+        if (which_ == 0) addBell(); else addArms();
+        Body& b = bodies_[at];
+        b.beat = beats_;
+        b.dim = 0.10f;
+        b.front = front_;
+        b.life = lerpf(b.dim, 1.f, glow_) * (1.f + 0.10f * pulse_);
+        b.there = smoothstepf(0.f, 0.22f, s);
     }
     upload();
 
@@ -564,7 +737,7 @@ void AbyssCreatures::draw(const Look& k, GLuint sceneFbo) {
         return p;
     };
     for (const Body& b : bodies_) {
-        glDepthMask(b.there > 0.99f ? GL_TRUE : GL_FALSE); // (one fading away hides nothing behind it)
+        glDepthMask(b.there > 0.99f || b.kind >= BELL ? GL_TRUE : GL_FALSE); // (one fading away hides nothing behind it)
         drawBody(b, false);
     }
     glDepthMask(GL_TRUE);
@@ -592,7 +765,7 @@ void AbyssCreatures::draw(const Look& k, GLuint sceneFbo) {
     set4f(comp_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
     const char* names[3] = {"uWell", "uColL", "uColR"};
     for (int i = 0; i < 3; i++) set4f(comp_, names[i], k.boxes[i][0], k.boxes[i][1], k.boxes[i][2], k.boxes[i][3]);
-    set1f(comp_, "uWellK", 0.022f);
-    set1f(comp_, "uColK", 0.30f);
+    set1f(comp_, "uWellK", lerpf(0.022f, 0.028f, s));
+    set1f(comp_, "uColK", lerpf(0.30f, 0.11f, s));
     ugl::drawFullscreen();
 }
