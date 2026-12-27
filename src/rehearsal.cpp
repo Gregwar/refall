@@ -191,13 +191,11 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         r.events();
     }
     r.play(6, 0.1f);
-    // the host's own passes over it: the bonus's look, its ring, the speed gauge
+    // the host's own passes over it: the bonus's look, its ring
     {
         std::swap(cur_, s);
         const float bonusK = bonusK_;
-        const Speed speed = speed_;
         bonusK_ = 1.f;
-        speed_ = Speed{0.4f * w_, 0.9f * h_, 0.1f * w_, 0.5f, 0.5f, 0.5f, 1.f};
         r.game.restart();
         const float x = 0.3f * w_, y = 0.5f * h_, size = 1.4f * layout::hudScale(w_, h_);
         // (every letter the game may write in play: a new one is drawn into the letters' texture, which waits for the GPU)
@@ -206,11 +204,9 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
             for (const char* t : {"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789 +-x:.,/&'()!%#", "abcdefghijklmnopqrstuvwxyz"})
                 all.push_back({t, x, y, size, 0.01f, role == HUD_TOAST, true, role});
         letter(u, all, 1.f, time);
-        speedGauge(u);
         bonusRing(u, r.game, time);
         bonusLook(r.game, time);
         bonusK_ = bonusK;
-        speed_ = speed;
         std::swap(cur_, s);
     }
     const double drawn = since();
