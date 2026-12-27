@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdio>
 
-#include "campaign.hpp"
 #include "game.hpp"
 #include "layout.hpp"
 
@@ -12,6 +11,7 @@ namespace carddiff {
 
 namespace {
 constexpr float SLOWEST = 0.3f, TOP = 27.7f; // the scale's ends (under EASY's x0.45; the gravity's cap: 60 rows a second)
+constexpr float COOL = 1.2f, HOT = 14.f; // the heat's: about the Voyage's first level on EASY, its last ones on HARD
 
 float easeOut(float k) { k = 1.f - saturate(k); return 1.f - k * k * k; }
 float place(float speed) { return saturate(std::log(std::max(speed, SLOWEST) / SLOWEST) / std::log(TOP / SLOWEST)); }
@@ -19,6 +19,24 @@ float place(float speed) { return saturate(std::log(std::max(speed, SLOWEST) / S
 
 float speed(float velocity, float multiplier) {
     return std::min((1.f + 9.f * Game::speedDifficulty(velocity)) * multiplier, TOP);
+}
+
+float levelSpeed(const CampaignSong& level, int diff) {
+    return speed(level.level[diff], expertRules(diff) ? EXPERT_VOYAGE_SPEED : 1.f);
+}
+
+Col heat(float v) {
+    const float k = saturate(std::log(std::max(v, 0.01f) / COOL) / std::log(HOT / COOL));
+    return k < 0.5f ? mixc(hex(0xffbd6b), hex(0xff8638), k * 2.f) : mixc(hex(0xff8638), hex(0xff3c36), k * 2.f - 1.f);
+}
+
+void strip(Painter& p, float x0, float x1, float y, float width, const std::vector<Col>& c) {
+    const float h = std::max(1.f, std::round(width)), top = std::round(y - h * 0.5f), step = (x1 - x0) / (float)std::max<size_t>(1, c.size() - 1);
+    for (size_t i = 0; i + 1 < c.size(); i++) {
+        const float a = x0 + step * (float)i, b = a + step;
+        p.tri(a, top, b, top, b, top + h, c[i], c[i + 1], c[i + 1]);
+        p.tri(a, top, b, top + h, a, top + h, c[i], c[i + 1], c[i]);
+    }
 }
 
 std::string ratio(float v) {

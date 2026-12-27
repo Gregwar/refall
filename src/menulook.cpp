@@ -1,5 +1,6 @@
 // The menu's look (menulook.hpp): the view of its state, its words, the camera, and its screens but the Voyage's.
 #include "menulook.hpp"
+#include "carddiff.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -97,6 +98,7 @@ void MenuLook::fill(int w, int h) {
         l.perfect = pr && pr->perfect(group, v.diff);
         if (l.cleared) { l.best = pr->levelBest(i, v.diff); v.cleared++; }
         if (l.perfect && i == m.camp_->levelAt(group)) v.perfects++;
+        l.speed = carddiff::levelSpeed(g, v.diff);
         l.col = universeCol(l.universe);
         v.levels.push_back(l);
     }

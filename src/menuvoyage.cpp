@@ -6,6 +6,8 @@
 #include <cmath>
 
 #include "menulook.hpp"
+#include "carddiff.hpp"
+#include "layout.hpp"
 #include "text.hpp"
 
 namespace {
@@ -284,12 +286,31 @@ void MenuLook::planets(float on, float here) {
     fade(on);
 }
 
-// How far the voyage has come: a mark to a level along the frame's foot (the whole of it, once in view, says it itself).
+// The speed's size under the marks: never too small to read; where the marks stand, the line and the speed under them.
+float MenuLook::figure() const { return std::clamp(12.f * std::max(layout::touchPx, layout::renderShare) / U, 30.f, 46.f); }
+float MenuLook::marksAt() const {
+    const float under = 19.f + 9.f + 0.72f * figure() + (v.portrait ? 24.f : 16.f);
+    return v.portrait ? std::min(VH - under, std::max(BOT - 50.f, TOP + 1750.f)) : VH - under; // (upright, always under the words)
+}
+
+// How far the voyage has come: a mark to a level along the frame's foot (the whole of it, once in view, says it itself). Under
+// them a line warms from orange to red as the levels go faster, and the chosen one's speed stands under its mark.
 void MenuLook::marks(float on) {
     const float a = on * (1.f - ss(0.f, 0.4f, wideE_));
     if (a <= 0.f) return;
     fade(a);
-    const float x0 = v.portrait ? 70.f : 110.f, g = std::min(30.f, (VW - 2.f * x0) / (float)std::max(1, n() - 1)), y = v.portrait ? std::min(VH - 30.f, std::max(BOT - 50.f, TOP + 1750.f)) : VH - 34.f; // (upright, always under the words)
+    const float x0 = v.portrait ? 70.f : 110.f, g = std::min(30.f, (VW - 2.f * x0) / (float)std::max(1, n() - 1)), y = marksAt();
+    // the line, each level's heat (going softly to another difficulty's)
+    const auto heat = [&](int i) { return carddiff::heat(ease(8000 + i, v.levels[(size_t)i].speed, 9.f)); };
+    const float under = y + 19.f;
+    std::vector<Col> heats;
+    for (int i = 0; i < n(); i++) heats.push_back(heat(i));
+    carddiff::strip(p, X(x0), X(x0 + g * (float)(n() - 1)), Y(under), 3.5f * k, heats);
+    { // the speed, sliding with the cursor, inside the frame
+        const std::string x = carddiff::ratio(v.levels[(size_t)v.level].speed);
+        const float size = figure(), half = 0.5f * width(BOLD, x, size, 0.04f), at = x0 + g * std::clamp(go(), 0.f, (float)(n() - 1));
+        text(BOLD, x, std::clamp(at, 24.f + half, VW - 24.f - half), under + 9.f + 0.72f * size, size, heat(v.level), 0, 0.04f);
+    }
     for (int i = 0; i < n(); i++) {
         const Level& l = v.levels[(size_t)i];
         const float s = ease(6700 + i, i == v.level ? 1.f : 0.f, 16.f), x = x0 + g * (float)i, r = std::min(5.f, 0.3f * g);
@@ -353,7 +374,11 @@ void MenuLook::words(float x, float y, float w) {
     const Level& l = v.levels[(size_t)v.level];
     const float in = lerpf(0.5f, 1.f, ss(0.f, 0.16f, v.levelAge)), f0 = fade_;
     const float nw = text(LIGHT, "LEVEL " + std::to_string(v.level + 1), x - 4, y, 92, WHITE, -1, 0.06f);
-    text(LIGHT, "/ " + std::to_string(n()), x + nw + 24, y, 54, hex(0xffffff, 0.8f), -1, 0.04f);
+    const float of = text(LIGHT, "/ " + std::to_string(n()), x + nw + 24, y, 54, hex(0xffffff, 0.8f), -1, 0.04f);
+    if (wideE_ > 0.f) { // (the marks gone, the speed is here)
+        fade(f0 * ss(0.4f, 0.9f, wideE_));
+        text(BOLD, carddiff::ratio(l.speed), x + nw + 24 + of + 40, y, 50, carddiff::heat(l.speed), -1, 0.04f);
+    }
     fade(f0 * in);
     fitText(BOLD, l.universe, x, y + 122, 74, w * lerpf(1.f, 0.88f, wideE_), palette(l.col), 0.04f, 0.55f);
     fitText(REG, l.song, x, y + 190, 46, w, WHITE, 0.01f, 0.7f);
@@ -368,7 +393,7 @@ void MenuLook::hints(float x, float y, float a) {
     since_ = there(Menu::CAMPAIGN) < 0.5f ? 0.f : since_ + v.dt;
     const float h = 38;
     if (touch()) { // (no keys: what they do, to be touched; the levels themselves are)
-        const float yb = v.portrait ? y + 40 : 806, near = hold_ > 0.f ? 0.f : 1.f - ss(0.f, 0.45f, wideE_), far = wide_ && hold_ <= 0.f ? ss(0.55f, 1.f, wideE_) : 0.f;
+        const float yb = v.portrait ? y + 40 : 790, near = hold_ > 0.f ? 0.f : 1.f - ss(0.f, 0.45f, wideE_), far = wide_ && hold_ <= 0.f ? ss(0.55f, 1.f, wideE_) : 0.f;
         const bool was = live_;
         live_ = was && near > 0.6f;
         if (near > 0.f) {
@@ -436,6 +461,6 @@ void MenuLook::voyage(float a) {
     top(a);
     if (v.portrait) words(70, TOP + 1210, 940);
     else words(110, 372, touch() ? 700 : 560); // (its buttons under it)
-    hints(v.portrait ? 70.f : 110.f, v.portrait ? TOP + 1596 : VH - 100, a);
+    hints(v.portrait ? 70.f : 110.f, v.portrait ? TOP + 1596 : marksAt() - 62.f, a);
     fade(1.f);
 }

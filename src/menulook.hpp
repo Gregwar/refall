@@ -44,6 +44,7 @@ private:
         std::string universe, song, artist;
         bool cleared = false, next = false, perfect = false; // (perfect: one of a perfect clear's)
         int best = 0;
+        float speed = 1.f; // how fast it falls on the difficulty chosen, as the card before its song says it (carddiff.hpp)
         Col col; // its universe's
     };
     struct Row { std::string label, value; bool off = false; };
@@ -265,6 +266,8 @@ private:
     void way(float on);
     void planets(float on, float here);
     void marks(float on);
+    float marksAt() const;
+    float figure() const;
     void words(float x, float y, float w);
     void top(float a);
     void hints(float x, float y, float a);

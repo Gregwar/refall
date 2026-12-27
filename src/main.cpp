@@ -443,7 +443,6 @@ private:
     PlaylistStore playlists_;
     Menu menu_;
     float speedMul_ = 1.f;     // gravity multiplier: free play's difficulty, the Voyage's EXPERT
-    static constexpr float EXPERT_VOYAGE_SPEED = 1.15f;
     int freeDiff_ = DIFF_HARD; // free play: the difficulty (20G is HARD's and EXPERT's)
     // The Voyage's run (campaign.hpp): from a level on, zone after zone; what it records is there, how it plays here.
     CampaignRun voyageRun_;
@@ -1481,7 +1480,7 @@ void App::drawCardDifficulty() {
     carddiff::State s;
     s.diff = voyage ? voyageRun_.diff() : freeDiff_;
     for (int d = 0; d < DIFF_COUNT; d++)
-        s.speeds[d] = voyage ? carddiff::speed(campaign_.level(voyageRun_.level()).level[d], expertRules(d) ? EXPERT_VOYAGE_SPEED : 1.f)
+        s.speeds[d] = voyage ? carddiff::levelSpeed(campaign_.level(voyageRun_.level()), d)
                              : carddiff::speed(d == DIFF_MASTER ? Game::MAX_VELOCITY : game_.velocity(), freePlayMultiplier(d));
     s.speeds[s.diff] = carddiff::speed(voyage ? run_.velTo : game_.velocity(), speedMul_);
     s.t = cardT_ - IN_CARD - 0.25f; // (after the title)
@@ -3167,7 +3166,7 @@ void App::beginSession(const Menu::Choice& c) {
         for (int l = c.level; l < campaign_.levels(); l++) paths.push_back(campaign_.level(l).entry());
         fixed = first.level[c.difficulty];
         // EXPERT's fall is a little faster again on top of its velocities (which stop at the top, 40), MASTER's too
-        speedMul_ = expertRules(c.difficulty) ? EXPERT_VOYAGE_SPEED : 1.f;
+        speedMul_ = expertRules(c.difficulty) ? carddiff::EXPERT_VOYAGE_SPEED : 1.f;
         if (opt_.universe.empty() && !first.universe.empty()) forcedUniverse_ = universes::parse(first.universe, &forcedVariant_);
         std::printf("[campaign] a run from level %d (zone %d) on %s, best %d\n", c.level + 1, campaign_.zoneOf(c.level) + 1,
                     difficultyName(c.difficulty), voyageRun_.best());
