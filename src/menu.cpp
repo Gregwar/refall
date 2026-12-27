@@ -10,6 +10,7 @@
 #include <random>
 
 #include "library.hpp"
+#include "menulook.hpp"
 #include "stb_image_write.h"
 #include "ugl.hpp"
 #include "youtube.hpp"
@@ -17,7 +18,7 @@
 namespace {
 
 // The squares' colours, an 8-bit palette: each universe takes the next one in the order it first appears in the
-// campaign, so the songs of a stage (up to 12) never share one unless they share their universe.
+// campaign, so that neighbours never share one unless they share their universe.
 const unsigned char PALETTE[12][3] = {{255, 0, 77},   {255, 163, 0},  {255, 236, 39}, {0, 228, 54},
                                       {41, 173, 255}, {255, 119, 168}, {131, 118, 230}, {0, 200, 180},
                                       {255, 204, 170}, {190, 90, 60},  {170, 60, 220},  {160, 220, 60}};
@@ -45,10 +46,6 @@ void menuUniverseColor(const Campaign* camp, const std::string& spec, unsigned c
     std::memcpy(out, PALETTE[0], 3);
 }
 
-namespace {
-
-} // namespace
-
 Menu::Menu() = default;
 
 Menu::~Menu() {
@@ -67,17 +64,15 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
     msgBad_ = bad;
     msgT_ = message.empty() ? 0.f : 5.f;
     if (s == FREE) { freeRow_ = 0; editing_ = false; plMsg_.clear(); }
-    if (s == OPTIONS && message.empty()) { optSel_ = 0; aOpt_ = 0; }
+    if (s == OPTIONS && message.empty()) optSel_ = 0;
     if (s == SLOTS && message.empty()) {
         slotSel_ = slots_ ? slots_->active() : 0;
         slotRow_ = 0;
-        aSlot_ = (float)slotSel_;
-        aSlotRow_ = 0;
         slotConfirm_ = false;
         slotsChanged();
     }
-    if (s == GAMEPAD && message.empty()) { padSel_ = 0; aPad_ = 0; }
-    if (s == GRAPHICS && message.empty()) { gfxSel_ = 0; aGfx_ = 0; }
+    if (s == GAMEPAD && message.empty()) padSel_ = 0;
+    if (s == GRAPHICS && message.empty()) gfxSel_ = 0;
     if (s == VOYAGES) {
         editing_ = false;
         vStep_ = 0;
@@ -91,8 +86,6 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
             for (int i = 0; i < (int)voyages_->list().size(); i++)
                 if (voyages_->list()[i].id == voyageId_) vSel_ = i + 1;
         }
-        aV_ = (float)vSel_;
-        aVRow_ = (float)(vSel_ / voyageCols());
     }
 }
 
@@ -104,43 +97,21 @@ void Menu::slotsChanged() {
 
 bool Menu::selectVoyage(const std::string& id) {
     if (openVoyage_ && !openVoyage_(id)) return false;
-    if (id == voyageId_) return true; // (its focus stays)
-    voyageStage_[voyageId_] = stage_;
+    if (id == voyageId_) return true; // (on the level it was)
+    voyageLevel_[voyageId_] = level_;
     voyageId_ = id;
     const CustomVoyage* v = voyages_ && !id.empty() ? voyages_->find(id) : nullptr;
     voyageTitle_ = v ? v->title : "";
-    const int n = camp_ ? camp_->size() : 0;
-    auto it = voyageStage_.find(id);
-    if (it != voyageStage_.end()) stage_ = it->second;
-    else { // the zone of the next level to play
-        const int l = progress_ ? progress_->nextLevel(diff_) : 0;
-        stage_ = camp_ && l < camp_->levels() ? camp_->zoneOf(l) : 0;
-    }
-    stage_ = std::clamp(stage_, 0, std::max(0, n - 1));
-    song_ = 0;
-    row_ = 1;
-    petal_ = false;
-    celebrate_ = -1;
-    unlock_ = -1;
-    lit_ = -1;
-    unlocks_.clear(); // (they were the other voyage's)
-    aStage_ = (float)stage_;
-    aOpen_ = 0;
+    const auto it = voyageLevel_.find(id);
+    levelPlaced_ = it != voyageLevel_.end();
+    level_ = levelPlaced_ ? it->second : 0;
     return true;
 }
 
-void Menu::celebrateUnlock(int level, int diff, bool newZone) {
-    if (!camp_ || level < 0 || level >= camp_->levels()) return;
-    // (one to a difficulty: the furthest level)
-    unlocks_.erase(std::remove_if(unlocks_.begin(), unlocks_.end(), [&](const Unlock& x) { return x.diff == diff; }), unlocks_.end());
-    unlocks_.push_back({camp_->zoneOf(level), diff, level, newZone});
-}
-
-bool Menu::unlockToPlay(int stage, int diff) const {
-    if (unlock_ == stage && unlockDiff_ == diff && unlockT_ < UNLOCK_OPEN) return true;
-    for (const Unlock& x : unlocks_)
-        if (x.zone && x.stage == stage && x.diff == diff) return true;
-    return false;
+void Menu::showLevel(int level, int diff) {
+    level_ = level;
+    diff_ = diff;
+    levelPlaced_ = true;
 }
 
 void Menu::enterVoyage(std::string id) {
@@ -169,25 +140,16 @@ std::vector<PlaylistEntry> Menu::plChoices() const {
     return v;
 }
 
-const CampaignSong* Menu::hovered() const {
-    if (screen_ != CAMPAIGN || row_ != 1 || !camp_ || stage_ >= camp_->size()) return nullptr;
-    if (!petal_) return nullptr; // a closed petal: no song in focus
-    const auto& songs = camp_->stages()[stage_].songs;
-    return song_ < (int)songs.size() ? &songs[song_] : nullptr;
-}
-
 Menu::Place Menu::place() const {
     Place p;
     p.titleItem = titleItem_;
     p.voyageDiff = diff_;
-    p.stage = stage_;
     p.freeDiff = freeDiff_;
     p.freeLevel = freeLevel();
     const auto ch = plChoices();
     if (plSel_ < (int)ch.size()) p.playlist = ch[plSel_].url;
     p.voyage = voyageId_;
     p.music = music_ ? 1 : 0;
-    p.theme = theme_;
     p.graphics = gfx_;
     return p;
 }
@@ -199,26 +161,15 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (difficulties && p.freeDiff >= 0 && p.freeDiff < DIFF_COUNT) freeDiff_ = p.freeDiff;
     if (p.freeLevel >= 1) setFreeLevel(p.freeLevel);
     if (p.music >= 0) music_ = p.music != 0;
-    if (p.theme >= 0) theme_ = p.theme == 1 ? 1 : 0;
     gfx_ = p.graphics;
-    if (p.stage >= 0 && camp_ && camp_->size() > 0) {
-        int last = 0; // the last open zone: the saved one if it still is, else that one
-        for (int s = 0; s < camp_->size(); s++)
-            if (!progress_ || progress_->zoneOpen(s, diff_)) last = s;
-        stage_ = std::min(p.stage, last);
-        song_ = 0;
-        row_ = 1;
-        petal_ = false;
-    }
     if (!p.playlist.empty()) {
         const auto ch = plChoices();
         for (int i = 0; i < (int)ch.size(); i++)
             if (ch[i].url == p.playlist) plSel_ = i;
     }
-    snap(); // the rosette already turned to the stage
 }
 
-// One "key<TAB>value" per line.
+// One "key<TAB>value" per line (one of another version of the game, voyage-stage or menu-theme, is passed over).
 bool Menu::loadPlace(const std::string& path, Place& p) {
     FILE* f = std::fopen(path.c_str(), "r");
     if (!f) return false;
@@ -231,13 +182,11 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         const std::string k = l.substr(0, tab), v = l.substr(tab + 1);
         if (k == "title") p.titleItem = std::atoi(v.c_str());
         else if (k == "voyage-difficulty") p.voyageDiff = std::atoi(v.c_str());
-        else if (k == "voyage-stage") p.stage = std::atoi(v.c_str()) - 1;
         else if (k == "free-difficulty") p.freeDiff = std::atoi(v.c_str());
         else if (k == "free-level") p.freeLevel = std::atoi(v.c_str());
         else if (k == "free-playlist") p.playlist = v;
         else if (k == "voyage") p.voyage = v;
         else if (k == "menu-music") p.music = std::atoi(v.c_str());
-        else if (k == "menu-theme") p.theme = std::atoi(v.c_str());
         else if (k == "graphics-aa") p.graphics.aa = std::clamp(std::atoi(v.c_str()), 0, gfx::AA_COUNT - 1);
         else if (k == "graphics-shadows") p.graphics.shadows = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "graphics-effects") p.graphics.effects = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -254,10 +203,10 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     const std::string tmp = path + ".tmp";
     FILE* f = std::fopen(tmp.c_str(), "w");
     if (!f) return false;
-    std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\nvoyage-stage\t%d\n"
-                    "free-difficulty\t%d\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-theme\t%d\n"
+    std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
+                    "free-difficulty\t%d\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n",
-                 p.titleItem, p.voyageDiff, p.stage + 1, p.freeDiff, p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.theme < 0 ? 0 : p.theme,
+                 p.titleItem, p.voyageDiff, p.freeDiff, p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu);
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
@@ -274,92 +223,64 @@ void Menu::resetPlace() {
     titleItem_ = TI_VOYAGE;
     freeDiff_ = DIFF_NORMAL;
     diff_ = DIFF_NORMAL;
-    stage_ = song_ = 0;
-    row_ = 1;
-    petal_ = false;
+    level_ = 0;
+    levelPlaced_ = false;
     freeRow_ = lvlSel_ = 0;
     plSel_ = 0; // (the chillout playlist, free play's default)
-    voyageStage_.clear();
-    snap();
+    voyageLevel_.clear();
 }
 
-void Menu::snap() {
-    aTitle_ = (float)titleItem_;
-    aFree_ = (float)freeDiff_;
-    aDiff_ = (float)diff_;
-    aStage_ = (float)stage_;
-    aSong_ = (float)song_;
-    aRow_ = (float)row_;
-    aOpen_ = petal_ ? 1.f : 0.f;
-    aFreeRow_ = (float)freeRow_;
-    aPl_ = (float)plSel_;
-    aLvl_ = (float)lvlSel_;
+MenuLook& Menu::look() {
+    if (!look_) look_ = std::make_shared<MenuLook>(*this);
+    return *look_;
+}
+
+// The Voyage: left / right a level, up / down (or the bumpers, Page Up / Down) the whole of it and back, there ten levels
+// at a time; Space the next difficulty, End the level to beat, OK a run from the level chosen.
+void Menu::updateVoyage(const Input& in, Choice& ch) {
+    const int n = camp_ ? camp_->levels() : 0;
+    const bool ok = in.pressed(A_UI_OK), back = in.pressed(A_UI_BACK);
+    if (n <= 0) { if (back) open(voyages_ ? VOYAGES : TITLE); return; }
+    const int next = progress_ ? std::clamp(progress_->nextLevel(diff_), 0, n - 1) : 0;
+    if (!levelPlaced_) { level_ = next; levelPlaced_ = true; }
+    MenuLook& l = look();
+    int to = std::clamp(level_, 0, n - 1) + in.repeatSteps(A_UI_RIGHT) - in.repeatSteps(A_UI_LEFT);
+    const int page = (in.pressed(A_UI_NEXT) ? 1 : 0) - (in.pressed(A_UI_PREV) ? 1 : 0);
+    const bool wide = in.pressed(A_UI_UP) || in.pressed(A_UI_DOWN) || page;
+    if (l.opening()) { // (any key cuts it short, and does its own work too, but OK's, for the level it plays, and up's)
+        if (!back && (ok || wide || to != level_ || in.pressed(A_UI_LAST) || in.pressed(A_UI_ALT))) {
+            l.setWide(false);
+            wideHeld_ = true;
+            if (ok || wide) return;
+        }
+    } else if (l.wide()) {
+        if (ok || back) { l.setWide(false); return; }
+        if (!in.down(A_UI_UP) && !in.down(A_UI_DOWN)) wideHeld_ = false;
+        // (up: further on)
+        to += (page + (wideHeld_ ? 0 : in.repeatSteps(A_UI_UP) - in.repeatSteps(A_UI_DOWN))) * MenuLook::WIDE_STEP;
+    } else if (wide && n > 1) {
+        l.setWide(true);
+        wideHeld_ = true;
+        return;
+    }
+    if (in.pressed(A_UI_LAST)) to = next;
+    else if (in.pressed(A_UI_ALT)) diff_ = (diff_ + 1) % DIFF_COUNT;
+    level_ = std::clamp(to, 0, n - 1);
+    if (ok) {
+        okAt_ = time_;
+        if (!progress_ || progress_->levelOpen(level_, diff_)) {
+            ch.kind = Choice::PLAY_CAMPAIGN;
+            ch.level = level_;
+            ch.difficulty = diff_;
+        }
+    } else if (back) open(voyages_ ? VOYAGES : TITLE);
 }
 
 Menu::Choice Menu::update(const Input& in, float dt) {
     time_ += dt;
-    {
-        const float k = 1.f - std::exp(-dt * 11.f);
-        aTitle_ += (titleItem_ - aTitle_) * k;
-        aOpt_ += (optSel_ - aOpt_) * k;
-        aPad_ += (padSel_ - aPad_) * k;
-        aGfx_ += (gfxSel_ - aGfx_) * k;
-        aYes_ += (optYes_ - aYes_) * k;
-        aSlot_ += (slotSel_ - aSlot_) * k;
-        aSlotRow_ += (slotRow_ - aSlotRow_) * k;
-        noteT_ = std::max(0.f, noteT_ - dt);
-        aFree_ += (freeDiff_ - aFree_) * k;
-        aDiff_ += (diff_ - aDiff_) * k;
-        aStage_ += (stage_ - aStage_) * k;
-        aSong_ += (song_ - aSong_) * k;
-        aRow_ += (row_ - aRow_) * k;
-        aFreeRow_ += (freeRow_ - aFreeRow_) * k;
-        aPl_ += (plSel_ - aPl_) * k;
-        aLvl_ += (lvlSel_ - aLvl_) * k;
-        aV_ += (vSel_ - aV_) * k;
-        aVRow_ += ((float)(vSel_ / voyageCols()) - aVRow_) * k;
-        aOpen_ += ((petal_ ? 1.f : 0.f) - aOpen_) * (1.f - std::exp(-dt * 5.f)); // a petal opens a little slower
-    }
+    noteT_ = std::max(0.f, noteT_ - dt);
     enterT_ += dt;
     if (Choice r; updateDebrief(in, dt, r)) return r;
-    if (celebrate_ >= 0 && screen_ == CAMPAIGN) {
-        celebrateT_ += dt;
-        if (stage_ != celebrate_ || row_ != 1 || petal_) { // the player moved: it ends (cleared), and the unlocks it led to
-            celebrate_ = -1;
-            unlocks_.erase(std::remove_if(unlocks_.begin(), unlocks_.end(), [&](const Unlock& x) { return x.diff == diff_; }), unlocks_.end());
-        } else if (celebrateT_ >= CELEBRATE_MOVE) {
-            if (celebrateNext_ >= 0) stage_ = celebrateNext_;
-            celebrate_ = -1;
-        }
-    }
-    if (screen_ == CAMPAIGN && unlock_ >= 0) {
-        unlockT_ += dt;
-        // (the player moved: it ends, the petal open)
-        if (stage_ != unlock_ || row_ != unlockRow_ || petal_ || diff_ != unlockDiff_ || unlockT_ >= UNLOCK_END) unlock_ = -1;
-    }
-    if (screen_ == CAMPAIGN && lit_ >= 0 && (litT_ += dt) >= LIT_FOR) lit_ = -1;
-    if (screen_ == CAMPAIGN && celebrate_ < 0 && unlock_ < 0) // the next unlock to play on this difficulty
-        for (size_t i = 0; i < unlocks_.size(); i++) {
-            if (unlocks_[i].diff != diff_) continue;
-            const Unlock x = unlocks_[i];
-            unlocks_.erase(unlocks_.begin() + i);
-            if (!x.zone) { // (a level more in a zone open before)
-                stage_ = x.stage;
-                song_ = camp_->songOf(x.level);
-                lit_ = x.level;
-                litT_ = 0;
-                break;
-            }
-            unlock_ = x.stage;
-            unlockDiff_ = diff_;
-            // (the wheel turns to it first, unless it stands there)
-            unlockT_ = std::fabs(std::remainder(aStage_ - (float)unlock_, (float)std::max(1, camp_ ? camp_->size() : 1))) > 0.2f ? -UNLOCK_LEAD : 0.f;
-            stage_ = unlock_;
-            song_ = 0;
-            petal_ = false;
-            unlockRow_ = row_;
-            break;
-        }
     // a playlist being read: its result
     if (fetch_.valid() && fetch_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const Fetched r = fetch_.get();
@@ -390,9 +311,9 @@ Menu::Choice Menu::update(const Input& in, float dt) {
             editText_ = asciiFold(r.title);
             if (editText_.size() > 60) editText_.resize(60);
             char b[160];
-            const int n = std::min((int)r.entries.size(), VoyageStore::MAX_SONGS), st = (n + VoyageStore::STAGE_SONGS - 1) / VoyageStore::STAGE_SONGS;
-            if ((int)r.entries.size() > n) std::snprintf(b, sizeof(b), "%d OF ITS %d SONGS   /   %d ZONES", n, (int)r.entries.size(), st);
-            else std::snprintf(b, sizeof(b), "%d SONGS   /   %d ZONE%s", n, st, st > 1 ? "S" : "");
+            const int n = std::min((int)r.entries.size(), VoyageStore::MAX_SONGS);
+            if ((int)r.entries.size() > n) std::snprintf(b, sizeof(b), "%d OF ITS %d SONGS", n, (int)r.entries.size());
+            else std::snprintf(b, sizeof(b), "%d SONG%s", n, n == 1 ? "" : "S");
             plMsg_ = b;
             plMsgBad_ = false;
         } else {
@@ -404,7 +325,6 @@ Menu::Choice Menu::update(const Input& in, float dt) {
     auto steps = [&](Action a) { return in.repeatSteps(a); };
     const int dy = steps(A_UI_DOWN) - steps(A_UI_UP), dx = steps(A_UI_RIGHT) - steps(A_UI_LEFT);
     const bool ok = in.pressed(A_UI_OK), back = in.pressed(A_UI_BACK);
-    if (dx || dy || ok || back || in.pressed(A_UI_ALT) || in.pressed(A_UI_ENTER) || !in.typed().empty()) lastInput_ = time_;
     if (introT_ >= 0.f) { // the opening: no menu yet (a key hurries it)
         introT_ += dt;
         if (ok || back || dx || dy) introT_ = std::max(introT_, INTRO_END - 0.6f);
@@ -420,7 +340,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
     case TITLE:
         titleItem_ = (titleItem_ + dy + TITLE_ITEMS * 8) % TITLE_ITEMS;
         if (ok) {
-            if (titleItem_ == TI_VOYAGE) open(voyages_ ? VOYAGES : CAMPAIGN);
+            if (titleItem_ == TI_VOYAGE) open(voyages_ && !newcomer() ? VOYAGES : CAMPAIGN);
             else if (titleItem_ == TI_FREE) open(FREE);
             else if (titleItem_ == TI_SLOTS) open(SLOTS);
             else if (titleItem_ == TI_OPTIONS) open(OPTIONS);
@@ -434,7 +354,6 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         if (ok && optSel_ == 0) open(GAMEPAD);
         else if (ok && optSel_ == 1) open(GRAPHICS);
         else if (ok && optSel_ == 2) music_ = !music_; // (at once, no question)
-        else if (ok && optSel_ == 3) theme_ = 1 - theme_;
         if (back) open(TITLE);
         break;
     case SLOTS: {
@@ -451,7 +370,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         // slot puts it in use (its choices then open under it); on the slot in use, up / down and OK its choices
         slotSel_ = std::clamp(slotSel_ + dx, 0, SaveSlots::COUNT - 1);
         if (slotSel_ != slots_->active()) {
-            if (ok) { ch.kind = Choice::SLOT_USE; ch.slot = slotSel_; slotRow_ = 0; aSlotRow_ = 0; }
+            if (ok) { ch.kind = Choice::SLOT_USE; ch.slot = slotSel_; slotRow_ = 0; }
             break;
         }
         slotRow_ = (slotRow_ + dy + 2 * 8) % 2;
@@ -459,7 +378,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         const SaveSlots::Summary sm = slotSel_ < (int)slotSum_.size() ? slotSum_[slotSel_] : SaveSlots::Summary{};
         if (slotRow_ == 0 && sm.allUnlocked) note(SLOTS, "ALREADY UNLOCKED");
         else if (slotRow_ == 1 && sm.empty) note(SLOTS, "NOTHING TO ERASE");
-        else { slotConfirm_ = true; optYes_ = 0; aYes_ = 0; }
+        else { slotConfirm_ = true; optYes_ = 0; }
         break;
     }
     case GRAPHICS: {
@@ -471,7 +390,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
             int* v[GFX_ITEMS] = {&gfx_.aa, &gfx_.shadows, &gfx_.effects, &gfx_.resolution, &gfx_.gpu};
             *v[gfxSel_] = (*v[gfxSel_] + step + COUNT[gfxSel_]) % COUNT[gfxSel_];
         }
-        if (back) { open(OPTIONS); optSel_ = 1; aOpt_ = 1; }
+        if (back) { open(OPTIONS); optSel_ = 1; }
         break;
     }
     case GAMEPAD:
@@ -479,7 +398,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         if (noteT_ > 0.f) { if (ok || back || dx || dy) noteT_ = 0.f; break; }
         padSel_ = (padSel_ + dy + PAD_ITEMS * 8) % PAD_ITEMS;
         if (ok) ch.kind = padSel_ == 0 ? Choice::PAD_REMAP : Choice::PAD_DEFAULT;
-        if (back) { open(OPTIONS); optSel_ = 0; aOpt_ = 0; }
+        if (back) { open(OPTIONS); optSel_ = 0; }
         break;
     case FREE: {
         if (!playlists_) { // no playlist store: a difficulty only
@@ -557,54 +476,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         if (back) { if (freeRow_ > 0) freeRow_ = 0; else open(TITLE); }
         break;
     }
-    case CAMPAIGN: {
-        const int n = camp_ ? camp_->size() : 0;
-        if (n > 0) {
-            // two layers: the zones' petals (left / right), then the levels of the opened petal
-            if (row_ == 0) {
-                diff_ = std::clamp(diff_ + dx, 0, DIFF_COUNT - 1);
-                if (dy > 0 || ok) row_ = 1;
-                else if (back) open(voyages_ ? VOYAGES : TITLE);
-            } else if (!petal_) {
-                // round the wheel: past the last stage comes the first again, and back (the animated position
-                // jumps a whole turn with it, so the wheel takes the short way round)
-                if (dx) {
-                    const int to = ((stage_ + dx) % n + n) % n;
-                    if (to - stage_ != dx) { aStage_ += (float)(to - stage_ - dx); aStageTurns_ -= (float)(to - stage_ - dx); }
-                    stage_ = to;
-                }
-                if (dy < 0) row_ = 0;
-                const bool unlocked = progress_ && progress_->zoneOpen(stage_, diff_);
-                // its first level open (the zone's own first one, but in odd saves), and the one to play next in it
-                const int first = camp_->levelAt(stage_), size = camp_->zoneSize(stage_);
-                int start = -1, next = -1;
-                for (int l = first; unlocked && l < first + size; l++) {
-                    if (!progress_->levelOpen(l, diff_)) continue;
-                    if (start < 0) start = l;
-                    if (next < 0 && !progress_->levelBeaten(l, diff_)) next = l;
-                }
-                if (ok && start >= 0) { // a run from the zone's start
-                    ch.kind = Choice::PLAY_CAMPAIGN;
-                    ch.difficulty = diff_;
-                    ch.level = start;
-                } else if (in.pressed(A_UI_ALT) && unlocked) {
-                    petal_ = true; // its levels, to start from a later one
-                    song_ = (next >= 0 ? next : start) - first;
-                } else if (back) open(voyages_ ? VOYAGES : TITLE);
-            } else {
-                song_ = std::clamp(song_ + dx + dy, 0, (int)camp_->stages()[stage_].songs.size() - 1);
-                if (ok && hovered() && progress_ && progress_->levelOpen(camp_->levelAt(stage_, song_), diff_)) {
-                    ch.kind = Choice::PLAY_CAMPAIGN;
-                    ch.difficulty = diff_;
-                    ch.level = camp_->levelAt(stage_, song_);
-                }
-                if (back || in.pressed(A_UI_ALT)) petal_ = false;
-            }
-            break;
-        }
-        if (back) open(voyages_ ? VOYAGES : TITLE);
-        break;
-    }
+    case CAMPAIGN: updateVoyage(in, ch); break;
     case VOYAGES: {
         if (!voyages_) { if (back) open(TITLE); break; }
         auto type = [&](size_t max) {
@@ -668,13 +540,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         const auto& vs = voyages_->list();
         const int nCards = (int)vs.size() + 2; // the main voyage first, then the player's, then "add a playlist"
         const int was = vSel_;
-        // a grid: left / right one card, up / down one row
-        if (dx) vSel_ = std::clamp(vSel_ + dx, 0, nCards - 1);
-        if (dy) {
-            const int to = vSel_ + dy * voyageCols();
-            if (to >= 0 && to < nCards) vSel_ = to;
-            else if (dy > 0 && vSel_ / voyageCols() < (nCards - 1) / voyageCols()) vSel_ = nCards - 1; // a shorter last row
-        }
+        vSel_ = std::clamp(vSel_ + dy, 0, nCards - 1);
         if (vSel_ != was) { vDelete_.clear(); plMsg_.clear(); }
         if (in.pressed(A_UI_DELETE) && vSel_ >= 1 && vSel_ <= (int)vs.size()) {
             const CustomVoyage v = vs[vSel_ - 1];
@@ -684,7 +550,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
                 plMsgBad_ = true;
             } else {
                 if (voyageId_ == v.id) selectVoyage("");
-                voyageStage_.erase(v.id);
+                voyageLevel_.erase(v.id);
                 voyages_->remove(v.id);
                 if (vSel_ < (int)vProg_.size()) vProg_.erase(vProg_.begin() + vSel_);
                 vDelete_.clear();
@@ -705,51 +571,20 @@ Menu::Choice Menu::update(const Input& in, float dt) {
     return ch;
 }
 
+// Nothing beaten yet and no voyage of one's own: VOYAGE goes straight to level 1 (Esc from there: the voyages).
+bool Menu::newcomer() const {
+    if (!progress_ || !voyages_ || !voyages_->list().empty() || !voyageId_.empty() || progress_->allUnlocked()) return false;
+    for (int l = 0; camp_ && l < camp_->levels(); l++)
+        for (int d = 0; d < DIFF_COUNT; d++)
+            if (progress_->levelBeaten(l, d)) return false;
+    return true;
+}
+
 // ---- drawing
-
-namespace {
-float sstep(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
-// The stages' own colours (the petals, the kaleidoscope's tint): 15 vivid hues 24 degrees apart on the perceptual
-// (OKLCH) wheel (hue is what survives the kaleidoscope's grading), each halfway between its most saturated and a calmer
-// lightness, the teal and the aqua set apart in lightness too; ordered so that neighbouring stages are at least 120
-// degrees apart. Stage 12 keeps its electric indigo.
-const unsigned char STAGE_COL[][3] = {
-    {72, 164, 254}, {250, 150, 24}, {174, 90, 253}, {144, 222, 54},  {232, 84, 242}, {39, 226, 147}, {252, 80, 127},
-    {0, 178, 160},  {250, 78, 185}, {22, 191, 244}, {204, 203, 20},  {92, 60, 255},  {240, 176, 16}, {120, 232, 245},
-    {252, 114, 64}};
-const int STAGE_COLS = (int)(sizeof(STAGE_COL) / sizeof(STAGE_COL[0]));
-
-} // namespace
-
-void Menu::stageColor(int stage, unsigned char out[3]) const {
-    for (int i = 0; i < 3; i++) out[i] = STAGE_COL[((stage % STAGE_COLS) + STAGE_COLS) % STAGE_COLS][i];
-}
-
-Menu::SongView Menu::songView() const {
-    SongView v;
-    const CampaignSong* h = hovered();
-    if (!h) return v;
-    v.has = true;
-    v.stage = stage_;
-    v.song = song_;
-    v.level = camp_->levelAt(stage_, song_);
-    v.locked = progress_ && !progress_->levelOpen(v.level, diff_);
-    v.beaten = progress_ && progress_->beaten(stage_, song_, diff_);
-    v.best = progress_ ? progress_->best(stage_, song_, diff_) : 0;
-    v.lines = progress_ ? progress_->lines(stage_, song_, diff_) : -1;
-    v.title = asciiFold(h->title);
-    v.universe = h->universe.empty() ? "A UNIVERSE PICKED BY THE SONG" : h->universe;
-    v.velocity = h->level[diff_];
-    menuUniverseColor(camp_, h->universe, v.col);
-    return v;
-}
 
 void Menu::render(int w, int h) {
     fw_ = (float)w;
     fh_ = (float)h;
-    u_ = std::min(w / 1920.f, h / 1080.f);
-    sx_ = (w - 1920.f * u_) * 0.5f;
-    sy_ = (h - 1080.f * u_) * 0.5f;
     portrait_ = h > w;
     pk_ = w / 1080.f;
     ph_ = h / pk_;
@@ -763,29 +598,24 @@ void Menu::render(int w, int h) {
         paint_.end();
         return;
     }
-    renderWorlds(w, h);
+    paint_.begin(w, h);
+    look().frame(w, h);
     drawMessage();
     drawEnterFade();
     paint_.end();
 }
 
-// The message over a screen (NO SONG): a frosted glass card.
+// The message over a screen (NO SONG), on the menu's ground.
 void Menu::drawMessage() {
     if (msgT_ <= 0 || msg_.empty()) return;
     using F = Painter::Font;
     Painter& p = paint_;
-    const float a = sstep(std::min(msgT_, 5.f - msgT_) * 3.f);
-    if (portrait_) place(960, 520, 540, 0.5f * (pTop_ + pBottom_), 1.f); // (across the column)
-    const float cx = X(960), cy = Y(520);
-    const Col ink = hex(0xffffff), sub = hex(0xd8dcf0), edge = msgBad_ ? hex(0xff8a9a) : hex(0xe8c06a);
-    const float tw = std::max(p.width(F::JOSEFIN_LIGHT, msg_, 110 * u_, 0.05f), p.width(F::JOSEFIN, msgSub_, 26 * u_, 0.1f));
-    const float bw = tw + 140 * u_, bh = 250 * u_;
-    p.setFade(a);
-    p.glass(cx - bw / 2, cy - bh / 2, bw, bh, 24 * u_, u_, 0.f, 0.8f);
-    p.setFade(1.f);
-    p.rrectLine(cx - bw / 2, cy - bh / 2, bw, bh, 24 * u_, 2 * u_, withA(edge, edge.a * a));
-    p.text(F::JOSEFIN_LIGHT, msg_, cx, cy + 20 * u_, 110 * u_, withA(ink, a), 0, 0.05f);
-    p.text(F::JOSEFIN, msgSub_, cx, cy + 85 * u_, 26 * u_, withA(sub, sub.a * a), 0, 0.1f);
+    const float a = smoothstepf(0.f, 1.f, std::min(msgT_, 5.f - msgT_) * 3.f), u = portrait_ ? pk_ : std::min(fw_ / 1920.f, fh_ / 1080.f);
+    const float cx = fw_ * 0.5f, cy = fh_ * 0.5f, room = fw_ - 160 * u;
+    const auto fits = [&](F f, const std::string& s, float size, float track) { return size * std::min(1.f, room / std::max(1.f, p.width(f, s, size, track))); };
+    p.rrect(0, 0, fw_, fh_, 0, hex(0x1c1450, 0.92f * a), 0);
+    p.text(F::JOSEFIN_LIGHT, msg_, cx, cy, fits(F::JOSEFIN_LIGHT, msg_, 120 * u, 0.2f), hex(msgBad_ ? 0xffcf6b : 0xffffff, a), 0, 0.2f);
+    p.text(F::JOSEFIN, msgSub_, cx, cy + 90 * u, fits(F::JOSEFIN, msgSub_, 38 * u, 0.1f), hex(0xffffff, 0.9f * a), 0, 0.1f);
 }
 
 bool Menu::screenshot(const std::string& path, int w, int h) {

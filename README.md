@@ -49,7 +49,7 @@ Every universe, its variants and the transitions: [docs/universes.md](https://gi
 
 ## Modes
 
-- **Voyage**: a campaign of 60 levels, each a song in its universe, in 15 zones, faster and faster. Survive a level to open the next, play on from zone to zone for the best run; on EASY, NORMAL, HARD, EXPERT or MASTER (every song at the top velocity).
+- **Voyage**: a campaign of 60 levels, each a song in its universe, a little planet along a galaxy's arm, faster and faster. Survive a level to open the next, play on from level to level for the best run; on EASY, NORMAL, HARD, EXPERT or MASTER (every song at the top velocity).
 - **Free play**: any folders, files or YouTube playlists, at the difficulty and starting level you pick.
 
 Menu details and the Voyage file format: [docs/reference.md](https://github.com/Gregwar/refall/blob/main/docs/reference.md#menu-and-modes).

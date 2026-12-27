@@ -1,0 +1,220 @@
+#pragma once
+// How the menu looks (Menu: its state, its keys): a flat galaxy under a soft light. One deep violet ground, a few stars,
+// the game's ringed planet and plain words; the camera leaves the planet for each screen. The Voyage is the galaxy's arm:
+// every level a little planet on it, the camera close to the one chosen, or back far enough to hold them all (`wide`).
+// It only draws, from a View of the menu filled each frame, and moves with the menu's music.
+//   menulook.cpp   the view, the words, the screens but the Voyage's
+//   menuspace.cpp  the planets, the ringed one, the stars, the galaxy (OpenGL)
+//   menuvoyage.cpp the Voyage's screen
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "menu.hpp"
+#include "menubeat.hpp"
+
+class MenuLook {
+public:
+    explicit MenuLook(Menu& menu);
+    ~MenuLook();
+    void frame(int w, int h);
+    // ---- the whole voyage at once: opened by up / down (or the bumpers, Page Up / Down), or for a moment as one comes in
+    // (any key ends it: `opening`); up / down there go WIDE_STEP levels at a time
+    static constexpr int WIDE_STEP = 10;
+    bool wide() const { return wide_; }
+    bool opening() const { return hold_ > 0.f; }
+    void setWide(bool on) { wide_ = on; hold_ = 0.f; }
+    // A level's planet anywhere (the debrief's path; pixels, the frame w x h). `lit`: 0 in shadow, its edge alight, to 1 in
+    // its colours; `gold` 0 .. 1: one of a perfect clear's, a thin gold rim and a close halo; `glint` 0 .. 1: the light that
+    // goes over it as it takes them, once (< 0: none).
+    void levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha,
+                     float gold = 0.f, float glint = -1.f);
+    static Col levelColor(const std::string& universe) { return palette(universeCol(universeName(universe))); } // its planet's
+
+private:
+    using F = Painter::Font;
+    static constexpr F LIGHT = F::JOSEFIN_LIGHT, REG = F::JOSEFIN, BOLD = F::JOSEFIN_BOLD;
+    Menu& m;
+    Painter& p;
+
+    // ---- the menu as it stands
+    struct Level {
+        std::string universe, song, artist;
+        bool open = false, cleared = false, next = false, perfect = false; // (perfect: one of a perfect clear's)
+        int best = 0;
+        Col col; // its universe's
+    };
+    struct Row { std::string label, value; };
+    struct Card { std::string name; int percent = 0, songs = 0; bool add = false; };
+    struct Slot { std::string name, points, played; bool unlocked = false, empty = true, inUse = false; int percent = 0; };
+    struct View {
+        Menu::Screen screen = Menu::TITLE;
+        Menu::Screen from = Menu::TITLE; // the place left for this one
+        float t = 0, dt = 0;
+        bool first = true, portrait = false;
+        float intro = 99.f, enter = 99.f; // (since the game opened; since the menu came back from a run)
+        bool pad = false;                 // the gamepad used last (its buttons' names)
+        int title = 0;
+        std::vector<std::string> titles;
+        // the voyage open: its levels on the difficulty chosen
+        std::string voyage;
+        std::vector<Level> levels;
+        int level = 0, next = 0, cleared = 0, perfects = 0, diff = 0;
+        int bestRun = 0;
+        float press = 9.f;     // since OK was pressed on a level
+        float levelAge = 99.f; // since this one was chosen (what replaces what fades in)
+        // the voyages, free play's playlists; what is typed, said
+        std::vector<Card> voyages, playlists;
+        int voyageSel = 0, step = 0;
+        bool shuffle = false, onShuffle = false, typing = false, msgBad = false;
+        std::string text, msg, hintKey, hint;
+        int freeDiff = 0, freeRow = 0, playlist = 0, freeLevel = 0, hyperFrom = 99;
+        // OPTIONS, GAMEPAD, GRAPHICS: rows (kept while the camera leaves them); a note or a question in their place
+        std::string rowsTitle;
+        std::vector<Row> rows;
+        int row = 0;
+        float rowsAge = 99.f;
+        std::vector<std::string> note;
+        std::vector<Slot> slots;
+        int slot = 0, slotRow = 0;
+        bool confirm = false, yes = false;
+        std::string slotNote;
+    } v;
+    void fill(int w, int h);
+    std::vector<Row> rowsOf(Menu::Screen s) const;
+    Menu::Screen rowsScreen_ = Menu::OPTIONS;
+    float lastT_ = -1.f;
+    int lastLevel_ = -1;
+    // the music: each band 0 .. 1, everything (a slow sway without music)
+    float band[MenuBeat::BANDS] = {}, loud = 0;
+
+    // ---- the plane drawn in: the frame in units, 1080 high (landscape; at least 1920 across) or 1080 across (portrait),
+    // U pixels each; units (x, y) at the pixels ox + x k, oy + y k
+    float U = 1, VW = 1920, VH = 1080, TOP = 0, BOT = 1080;
+    float ox = 0, oy = 0, k = 1;
+    void screenPlane() { ox = oy = 0.f; k = U; }
+    float X(float x) const { return ox + x * k; }
+    float Y(float y) const { return oy + y * k; }
+    void rect(float x, float y, float w, float h, Col c, float r = 0.f) { p.rrect(X(x), Y(y), w * k, h * k, r * k, c, 1.f); }
+    void disc(float x, float y, float r, Col c) { p.circle(X(x), Y(y), r * k, c, 1.f); }
+    void line(float x0, float y0, float x1, float y1, float w, Col c) { p.line(X(x0), Y(y0), X(x1), Y(y1), w * k, c); }
+    float fade_ = 1.f;
+    void fade(float a) { fade_ = a; p.setFade(a); } // (the planets' too)
+
+    // ---- words (sharp at any size: the large ones from their own glyphs)
+    float text(F f, const std::string& s, float x, float y, float size, Col c, int align = -1, float track = 0.f);
+    float width(F f, const std::string& s, float size, float track = 0.f) { return p.width(f, s, 100.f, track) * size / 100.f; }
+    std::string fit(F f, std::string s, float size, float track, float w);                // cut to a width
+    std::string dots(F f, const std::string& s, float size, float track, float w);        // the same, with dots
+    float fitText(F f, const std::string& s, float x, float y, float size, float w, Col c, float track, float least = 0.75f); // smaller to fit, then cut
+    float cap(float x, float y, float h, const std::string& s, float a = 1.f); // a key's cap; its width
+    float say(float x, float y, float h, const std::string& key, const std::string& what, float a = 1.f); // keys, what they do; its width
+    void said(float x, float y, float w, int align = -1); // the message, else the hint and its key
+    void lock(float x, float y, float s, Col c) { p.lock(X(x), Y(y), s * k, c); }
+    size_t warm_ = 0;
+
+    // ---- what moves
+    std::unordered_map<int, float> eased_;
+    float ease(int id, float target, float rate = 12.f); // a value easing to its target (`id` its own); the first time it is there at once
+    static Col lighten(Col c, float a) { return mixc(c, Col{1, 1, 1, c.a}, a); }
+    static float ss(float a, float b, float x) { return smoothstepf(a, b, x); }
+    struct Spring {
+        float x = 0, vel = 0;
+        bool set = false;
+        void to(float target, float omega, float dt);
+    };
+    // the camera's travel over a plane: a point of it (x, y on screen, units) and its scale; it zooms about the one point
+    // that stays put, with a soft start and a soft end
+    struct Pose { float x = 0, y = 0, s = 1; };
+    struct Travel {
+        Pose from, to, now;
+        float t = 1;
+        bool set = false;
+        void go(Pose target, float seconds, float dt);
+    } cam_;
+    // (the options' pages are one place, as the camera goes)
+    static Menu::Screen placeOf(Menu::Screen s) { return s == Menu::GAMEPAD || s == Menu::GRAPHICS ? Menu::OPTIONS : s; }
+    float there(Menu::Screen s) const; // how far the camera is at a place
+    float near_(Menu::Screen s) const; // how much its words show on the way (the ones left first, then the ones reached)
+    Pose rest(Menu::Screen s) const;   // where the ringed planet is on a screen
+    // the plane in which a page laid out for the camera at `at` shows, the camera being at `now`
+    void pagePlane(const Pose& now, const Pose& at) { k = U * now.s / at.s; ox = U * now.x - at.x * k; oy = U * now.y - at.y * k; }
+
+    // ---- the screens
+    void draw();
+    void title(float a);
+    void freePlay(float a);
+    void slots(float a);
+    void voyages(float a);
+    void options(float a);
+    void typed(float x, float y, float w, float size, const char* what); // the line typed
+
+    // ---- colours: eight that go together on the ground, and cream; a universe's nearest among them
+    static Col universeCol(const std::string& name);
+    static Col palette(Col c);
+    static Col pairOf(Col c); // the colour that goes with one of them on a planet
+    static std::string universeName(const std::string& spec); // as it is said (spec: its id, a variant after it)
+
+    // ---- discs, drawn together: flush() sends them out, the painter's shapes then go over them (pixels)
+    // STAR a plain one; BALL lit, two bands across it (`bands`); PLANET a little planet with its own face, drawn from its
+    // seed, `ringed` or not, `turn` how far it has turned, `lit`, gold and glint as levelPlanet's
+    enum Kind { STAR, BALL, PLANET };
+    struct Body { float x, y, r, kind, seed, lit, ringed, turn, alpha, c1[3], c2[3], gold, glint; };
+    std::vector<Body> bodies_;
+    void body(const Body& b);
+    void flush();
+    void planet(int level, Col own, float x, float y, float r, float lit, float alpha, float gold = 0.f, float glint = -1.f);
+    void shadow(float x, float y, float r, float a); // a soft one, on the ground
+    void piece(int shape, float cx, float cy, float size, float turn, Col c, float alpha); // a piece of the game, a slab
+    void ring(float cx, float cy, float s, bool front, float sweep);
+    void ringedPlanet(float cx, float cy, float s, float opening); // the game's logo
+    void stars();
+    struct Arm { vec2 c; float r, squash, at, tight, heart; }; // the galaxy: its heart, the chosen level's distance and angle, how fast it winds in
+    void galaxy(const Arm& a, float farFrom, float farTo, float slide, float show);
+    void make(); // (the programs, once)
+    GLuint bodyP_ = 0, ringP_ = 0, galaxyP_ = 0, vao_ = 0, quad_ = 0, inst_ = 0;
+    struct Star { float x, y; };
+    std::vector<Star> stars_;
+
+    // ---- the voyage (menuvoyage.cpp)
+    bool wide_ = false;
+    float hold_ = 0.f;                   // (seconds left of the opening)
+    float wideT_ = 0.f, wideE_ = 0.f;    // how far back the camera is, 0 .. 1; the same eased
+    float turns_ = 0.f;                  // whole turns, so that it takes the short way
+    std::string seen_;                   // the voyage, the difficulty and the levels cleared as last opened
+    Menu::Screen was_ = Menu::TITLE;
+    float drawnAt_ = -9.f;
+    Spring go_;                          // the cursor as it goes, in levels
+    float drift_ = 0.f;                  // how far the stars have slid with the cursor
+    struct Lit { float lit = 0, open = 0, gold = 0, glint = -1.f; }; // a planet's colours come, its lock gone, its gold
+    std::vector<Lit> lit_;
+    std::string litOf_;
+    int litDiff_ = -1;
+    float quick_ = 0.f; // (seconds left of a change of difficulty)
+    int diffWas_ = -1;
+    float diffT_ = 9.f, since_ = 0.f;
+    struct At { float x, y, s; };
+    struct Whole {
+        vec2 c; float r, squash, at, step; int n;
+        float warp(float level) const;
+    };
+    int n() const { return (int)v.levels.size(); }
+    Arm close() const;
+    Whole whole() const;
+    float planetSize() const { return v.portrait ? 38.f : 45.f; }
+    float go() const;
+    At place(float d) const; // a level `d` from the one chosen
+    float past(float d) const;
+    Pose seen(const Pose& q);
+    void widen();
+    float unlit(int level) const;
+    void light();
+    void behind();
+    void way(float on);
+    void planets(float on, float here);
+    void marks(float on);
+    void words(float x, float y, float w);
+    void top(float a);
+    void hints(float x, float y, float a);
+    void voyage(float a);
+};

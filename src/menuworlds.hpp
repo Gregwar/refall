@@ -1,7 +1,6 @@
 #pragma once
-// Live previews of the game's universes for the menus (WINDOWS and KALEIDO styles): real universe instances rendering
-// their bare world (no board, no HUD) into small textures, at a low resolution and their own frame rate, plus a
-// snapshot per universe (kept on disk) shown while an instance isn't live.
+// The universes in miniature, for the voyage viewer's strip: a snapshot of each one's bare world (no board, no HUD), kept on
+// disk, made once on a worker thread; or real instances rendered live, at a low resolution and their own frame rate.
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>

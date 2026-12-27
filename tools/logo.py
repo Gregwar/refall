@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The REFALL logo drawn at any size, as the game draws it (Menu::drawOrbitLogo, src/menuwin.cpp): a banded blue
+"""The REFALL logo drawn at any size, for the icons and the README (the game's menu draws its own, flatter: src/menuspace.cpp): a banded blue
 planet lit from the top left, a tilted gold ring round it (its far half behind the planet, its near half in front),
 pieces of the game riding the ring, the word letter-spaced under it. Two looks: "color" (the logo) and "outline" (its
 white contours only, to lay over a picture). The window icon is the planet and its ring alone, steeper, to fill the
@@ -124,7 +124,7 @@ def _draw(N, word, outline, icon=False, t=0.0, ss=SS):
         cv.over(col, edge)
 
     def piece(cells, colour, th, rot, hidden=None, tumble=(0.6, 0.9)):
-        """A piece of cubes, as the menu draws it (Menu::drawOrbitLogo): turned in 3D (`tumble`: its turns about x and y,
+        """A piece of cubes, turned in 3D (`tumble`: its turns about x and y,
         `rot` about the view), seen straight on, its faces drawn far to near, each lit from the top left and the front
         with a sheen, a lighter rim and a thin dark edge; the faces between two of its cells left out. `hidden`: where
         the planet covers it (a piece behind the planet, drawn as contours)."""

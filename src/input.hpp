@@ -24,7 +24,8 @@ enum Action {
     A_UI_UP, A_UI_DOWN, A_UI_LEFT, A_UI_RIGHT, A_UI_OK, A_UI_BACK,
     // Text fields: Enter alone (Space types a space), Backspace (with auto-repeat), Delete, Ctrl+V.
     A_UI_ENTER, A_UI_ERASE, A_UI_DELETE, A_UI_PASTE,
-    A_UI_ALT, // the menu's second action (open a stage's petal): Space / Tab, gamepad X / Y
+    A_UI_PREV, A_UI_NEXT, A_UI_LAST, // the voyage's: ten levels back, on, in the whole of it (Page Up / Down, the bumpers), the level to beat (End, Y)
+    A_UI_ALT, // the menu's second action (the next difficulty, a box ticked): Space / Tab, gamepad X / Y
     A_COUNT
 };
 

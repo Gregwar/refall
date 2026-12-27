@@ -1,7 +1,7 @@
 #pragma once
 // The save slots (SAVE SLOTS on the title screen): three players' runs side by side, one of them in use. A slot holds
 // the main voyage's progress (stages cleared, songs beaten, best scores, the "every stage unlocked" mark), the menu's
-// place and the custom voyages' progress; the options (the menu's music and theme), the gamepad's mapping, the
+// place and the custom voyages' progress; the options (the menu's music, the graphics), the gamepad's mapping, the
 // playlists and the custom voyages themselves are the game's, shared by every slot.
 // Slot 1 is the files of before the slots, where they were: <user data>/refall/campaign-progress.tsv,
 // menu-state.tsv and voyages/<id>-progress.tsv (an older save simply is slot 1, and an older game still reads it).

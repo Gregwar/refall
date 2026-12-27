@@ -4,37 +4,25 @@ Everything beyond the [README](../README.md): command-line options, tools, how t
 
 ## Menu and modes
 
-Started with no songs, the game opens on its menu, a crystal kaleidoscope (the game is called **Refall** for
-now: `GAME_TITLE` in `src/menu.hpp`, shown on the title screen and as the window title): **VOYAGE**, **FREE PLAY**,
-**SAVE SLOTS**, OPTIONS or QUIT (arrows or D-pad, Enter / A to choose, Esc / B to go back). On the first launch the title opens with a short, sober
-animation. The game's own universes are folded into the
-kaleidoscope: on the title and in free play they turn in turn, on Voyage it shows the most colourful of the focused zone's
-universes (the focused level's in an open petal), graded toward the zone's hue: a saturation boost, a contrast stretch
-from the snapshot's own luminance range and a duotone between a deep and a bright shade of the zone's colour (greyed and
-dimmed for a locked zone); free play takes the
-focused playlist's hue. The world is then cut into gem: read through a ramp in that hue (from a near black of it to a pale light, drawn toward the world's own colours, each shard leaning to a neighbouring hue: magenta, amber, green, teal, violet... as the universes and zones change), small
-facets and larger shards each lit from its own side and meeting edge to edge (no lead lines), a prism's rainbow on some, glints
-twinkling and a soft light flare in the top right corner. The rosettes (the title's, Voyage's zones) are kept quiet:
-a soft shade and one fine ring round the petals, a
-polished dark disc in a gold ring at the middle; petals are faceted gems (dark ones with padlocks while locked), and
-the panels are frosted glass over the kaleidoscope. They come from snapshots of each universe cached in `~/.cache/refall/menu-worlds/` (640x360);
-the missing ones are made one at a time on a worker thread with its own OpenGL context, only while no key has been
-pressed for a moment (the first launch fills the cache in about a minute on the title), and until a snapshot is ready
-its place is procedural glass in the universe's colours, cross-fading to the image when it arrives. The menu remembers
-where it was (`menu-state.tsv` next to the progress: the title entry, Voyage's difficulty, the voyage open and its focused zone, free
-play's difficulty and playlist) and opens there on the next launch (per save slot; ERASE forgets it). The menu has its own music,
-[`data/menu_music.mp3`](data/menu_music.mp3), looping seamlessly (a 1 s crossfade at its loop point) at about 70% of a
+Started with no songs, the game opens on its menu: a flat galaxy under a soft light, the game's ringed planet, plain words
+(the game is called **Refall** for now: `GAME_TITLE` in `src/menu.hpp`, shown on the title screen and as the window title):
+**VOYAGE**, **FREE PLAY**, **SAVE SLOTS**, OPTIONS or QUIT (arrows or D-pad, Enter / A to choose, Esc / B to go back). On the
+first launch the title opens with a short, sober animation. The camera leaves the planet for each screen, and the planets move a
+little with the menu's music. The code: `src/menu.cpp` (the state, the keys), `src/menulook.cpp` (the words, the screens),
+`src/menuspace.cpp` (the planets, the stars, the galaxy), `src/menuvoyage.cpp` (the Voyage's screen). The menu remembers
+where it was (`menu-state.tsv` next to the progress: the title entry, the voyage open and its difficulty, free play's
+difficulty, starting level and playlist) and opens there on the next launch (per save slot; ERASE forgets it). The menu has
+its own music, [`data/menu_music.mp3`](data/menu_music.mp3), looping seamlessly (a 1 s crossfade at its loop point) at about 70% of a
 game song's level: it fades in when the menu appears, fades out (0.8 s) when a game starts and starts over from the top
 back on the menu (`--no-menu-music` keeps the menu silent; `--mute` silences everything; offline renders never play it).
 The file is found in the sources' `data/`, else next to the executable (installed builds ship it there). The menu plays
 no song previews.
 
-- **Voyage** first shows the voyages as free play shows its playlists: glass cards of one size, two per row (the grid
-  scrolls to the focused row, three rows in view), the game's own first (**Refall**, featured: a gold rim), then the ones made from the player's playlists (the last played first), then
-  **+ ADD A PLAYLIST**: paste a YouTube playlist link or a bare playlist ID (`PL...`), Enter reads it, then its name
-  (the playlist's title to start with, editable), Enter registers the voyage and opens it. Each card has a small
-  rosette, a kite per zone, the cleared ones lit, and how far the voyage went (its songs beaten on any difficulty,
-  in %); Delete twice deletes a player's voyage with its progress. A voyage
+- **Voyage** first shows the voyages (on a new save with none of the player's own, it goes straight to level 1): the game's own first (**Refall**), then the ones made from the
+  player's playlists (the last played first), each with its levels and how far it went (its songs beaten on any difficulty, in
+  %), then **ADD A PLAYLIST**: paste a YouTube playlist link or a bare playlist ID (`PL...`), Enter reads it, then its name
+  (the playlist's title to start with, editable) and whether its songs are shuffled, Enter registers the voyage and opens it.
+  Delete twice deletes a player's voyage with its progress. A voyage
   made from a playlist takes up to 60 of its songs (60 drawn at random, in the playlist's order, from a longer one) in
   zones of 4, each in a universe of the main campaign dealt at random (each once before any comes back, never twice in
   a zone) with a random variant, at the velocity the main campaign has at the same point of its journey: the same curve
@@ -48,10 +36,9 @@ no song previews.
   EASY, NORMAL, HARD or EXPERT, a multiplier on the gravity of every level (x0.45, x0.6, x1, x1.4: HARD is the full
   speed, and goes 20G as the Voyage does: the drops from level 30 on, the choruses too at level 40; EXPERT falls 1.4
   times as fast, goes 20G from level 24 on and has a shorter lock delay, see below), a **starting level** (the
-  strip at the bottom of the screen: 1, then every 5 up to 40; `--level N` on the command line, any level from 1 to 40), and a **playlist**: down to the PLAYLIST row of glass cards, the built-in
-  ones first (featured: larger, a gold rim; they can't be removed): **Chillout 2026**, the default (also `--free`'s
-  when no songs are given), **Electro House 2026**, then the game's own; then the ones used before (most recent first), each with its own hue and
-  small rosette drawn from its playlist ID; **+ ADD A PLAYLIST** opens a field where a YouTube playlist link, a bare
+  row at the bottom of the screen: 1, then every 5 up to 40; `--level N` on the command line, any level from 1 to 40), and a **playlist**: down to the PLAYLIST row, the built-in
+  ones first (they can't be removed): **Chillout 2026**, the default (also `--free`'s
+  when no songs are given), **Electro House 2026**, then the game's own; then the ones used before (most recent first); **ADD ONE** opens a field where a YouTube playlist link, a bare
   playlist ID (`PL...`) or a single video link is typed or pasted (Ctrl+V); Enter reads it (its song count, and its
   title through yt-dlp) and keeps it. Delete forgets the selected one (not a built-in one). They are remembered in `playlists.tsv` in the
   user data folder (url, title, songs, last use; `--playlists FILE` for another file). A game over has the
@@ -59,7 +46,7 @@ no song previews.
 - **Voyage** (the campaign) is 60 **levels**, each a song in its universe, in 15 **zones** of 4 (`src/campaign.hpp`). Each
   level has its velocity (on the scale of free play's own levels, its speed; fixed for the whole song) and its universe
   set by the voyage, higher with each zone and level, and with the difficulty (EASY, NORMAL, HARD, EXPERT, MASTER, chosen
-  at the top of the Voyage screen, the best run on it under them).
+  on the Voyage's screen).
   - **Unlocking**: level 1 is open; surviving a level to its end beats it and opens the next one, across the zones, on
     that difficulty and every easier one. On EXPERT a level beaten on HARD is open too, on MASTER one beaten on EXPERT.
     A run starts from any open level.
@@ -67,7 +54,7 @@ no song previews.
     player leaving. The stack, the score, the lines and the bonus carry on from song to song (`REFALL_ZONE_STACK=empty`:
     a new zone starts on an empty board; `ZONE_EMPTIES_STACK` in `src/main.cpp`). After a **PERFECT CLEAR**
     the world fades to black a little ahead of the song's end and those two words come up there, over the planets of its
-    levels and their gold arc, as in the debrief; the next song starts as soon as the last one is heard no more (Enter or Space, gamepad A: at once); nothing else is said of the zones during a run. The pause menu
+    levels taking their gold, as in the debrief; the next song starts as soon as the last one is heard no more (Enter or Space, gamepad A: at once); nothing else is said of the zones during a run. The pause menu
     leaves it.
   - A zone is **cleared** once all its levels are beaten, in one run or several, and a **PERFECT CLEAR** once they were all
     survived in one run from its first level on, a run come in from the zone before included.
@@ -78,18 +65,21 @@ no song previews.
     ringed; the voyage's levels before and after it on either side, the locked ones grey; a long run in up to three lines,
     seven in portrait), and one line under it (the lines, the difficulty, the best). What is new on the path is told once,
     in under two seconds: its line goes along, the levels beaten for the first time rise a little as they take their
-    colours, a gold arc runs under the four of a perfect clear, the level unlocked opens with its number and its universe's
+    colours, a light goes over the four of a perfect clear and leaves them a gold rim and halo (those of the perfect clears
+    of before have them already), the level unlocked opens with its number and its universe's
     name; any key ends the telling, Enter or Esc acts at once. A game over offers RETRY LEVEL (a new run from the level
     lost) and MENU. A run left before its first level is survived goes back to the menu at once. A song that can't be
     loaded ends the run after the level being played.
-  - **The screen**: the zones are 15 glass petals in a rosette, numbered 1 to 15, each in its own hue, a gold arc with arrows
-    showing the order and the next zone to clear glowing. Left / right moves between the petals (the rosette turns the focused
-    one to the right, where its levels are listed), up reaches the difficulty. **Enter plays from the zone's first level**;
-    **Space** (or Tab, gamepad X / Y) opens the petal, fanning out its levels, on the next one to play: left / right chooses
-    one, Enter starts the run there, Esc or Space closes the petal. A locked zone or level can be focused, not played. A
-    cleared zone's petal is rimmed in gold with a gold number disc, a perfect one's is a plate of polished gold, its number
-    on a domed gold coin. Back from a run that opened a new zone, its petal's lock springs open; a new level in a zone open
-    before has its row lit a moment.
+  - **The screen**: the levels are little planets along a galaxy's arm, each with its own face (bands, storms, craters, lands,
+    ice caps; some ringed, some with a moon) in a colour of its universe's. The levels beaten are in their colours, those of a
+    **PERFECT CLEAR** rimmed in gold, the one to beat still in shadow, its edge alight, the locked ones all the same grey. It
+    opens on the whole voyage for a moment (when something changed since it was last seen; any key cuts it short), then goes
+    down to the level to beat. Left / right goes from level to level (a locked one can be looked at, not played), up or down
+    (or Page Up / Down, gamepad LB / RB) shows the whole voyage again, where up / down go 10 levels on or back and Enter or Esc
+    comes close. **Enter starts a run from the level chosen**, Space (or Tab, gamepad X) takes the next difficulty, End (gamepad
+    Y) goes to the level to beat. A line of marks along the foot of the screen says how far the voyage has come; the best run
+    is at the top, with the number of perfect clears when the whole voyage shows. Back from a run, the planets of the levels
+    beaten take their colours one after the other, then the next one wakes. The zones are not named on it.
   - **The file**: `campaign-progress.tsv` in the user data folder (`~/.local/share/refall/` on Linux). It keys levels by video
     id and zone clears by their songs, so regrouping the Voyage keeps the levels beaten: a clear of a zone that no longer
     exists is dropped, and the zones it had opened (and every zone with a beaten level) stay open. A file from before
@@ -100,12 +90,12 @@ no song previews.
     bare `EXPERT` is HARD's former name, which files written before it still use and which is read as HARD.
     `cmake --build build --target campaigncheck` then `./build/campaigncheck FOLDER` (an empty one) checks the rules and
     the files.
-- **SAVE SLOTS** (`src/saveslots.cpp`): three slots, one in use. Each card shows its main voyage's progress (a small
-  rosette, the songs beaten in %, the zones cleared, the best scores summed, when it was last played) and an
-  **UNLOCKED** tag once UNLOCK ALL was used on it. Left / right chooses a slot; in a box under its card, USE puts it in use (the
-  main voyage opens with its progress, the menu where it was on that slot), UNLOCK ALL LEVELS opens every level of its
+- **SAVE SLOTS** (`src/saveslots.cpp`): three slots, one in use. Each shows its main voyage's progress (the songs
+  beaten in %, the best scores summed, when it was last played) and an
+  **UNLOCKED** tag once UNLOCK ALL was used on it. Left / right chooses a slot; Enter puts it in use (the
+  main voyage opens with its progress, the menu where it was on that slot); under the one in use, UNLOCK ALL LEVELS opens every level of its
   main voyage (the tag stays: the file keeps `unlock all`) and ERASE forgets it; both ask "are you sure?" first. A slot
-  holds the campaign progress, the menu's place and the custom voyages' progress; the menu's music and theme, the
+  holds the campaign progress, the menu's place and the custom voyages' progress; the menu's music, the graphics, the
   gamepad mapping, the playlists and the custom voyages themselves are shared. Slot 1 is the files where they always
   were (`campaign-progress.tsv`, `menu-state.tsv`, `voyages/<id>-progress.tsv`), so a save from before the slots is
   slot 1 as it is; slots 2 and 3 are the same files in `slot2/` and `slot3/`, and `save-slot.tsv` says which one is in
@@ -125,15 +115,14 @@ command line it is told over the world, and a key plays again.
 Songs or playlists given on the command line play free play straight away, as before; so do the offline renders
 (`--review-shot`, `--clip`, `--analysis`, ...).
 
-Without a display, `--menu-shot OUT.png [--menu-screen title|campaign|free] [--menu-hover S:SONG] [--menu-petal]`
-saves a menu screen (`--menu-petal`: the hovered zone's petal open; `REFALL_TEST_KEYS` presses keys before it) and
+Without a display, `--menu-shot OUT.png [--menu-screen title|voyages|campaign|free|options|slots] [--menu-level N]`
+saves a menu screen (`--menu-level`: the Voyage on that level; `REFALL_TEST_KEYS` presses keys before it) and
 `--menu-clip OUT.mp4` records a 34 s walk through the menu (needs ffmpeg; `REFALL_MENU_CLIP_SECONDS` changes its
 length), printing the menu's average CPU and GPU time per frame; both can show made-up progress and playlists
 (`--menu-demo`, always on in clips, never saved; `--menu-demo normal-done`: every zone cleared on NORMAL, the first
-five on EASY, none on HARD). `--menu-screen debrief-over`, `debrief-first`, `debrief-new`, `debrief-clear`, `debrief-long`, `debrief-all`,
+five on EASY, none on HARD; `start`, `middle` or `late`: how far the voyage went). `--menu-screen debrief-over`, `debrief-first`, `debrief-new`, `debrief-clear`, `debrief-long`, `debrief-all`,
 `debrief-complete` or `debrief-free` shows the debrief that ends a run (nothing new; levels beaten for the first time and
-one unlocked; a perfect clear and a new best; left after a perfect clear; 30 levels; all 60; the voyage's end; free play's) and `unlock` or `unlock-level` the Voyage's screen as
-a zone or a level opens, for a made-up run, `--menu-time S` taking the shot S seconds into it (with `--menu-clip`, the clip is
+one unlocked; a perfect clear and a new best; left after a perfect clear; 30 levels; all 60; the voyage's end; free play's), for a made-up run, `--menu-time S` taking the shot S seconds into it (with `--menu-clip`, the clip is
 its animation, no key pressed). The menu's font, Josefin Sans, is OFL, in `src/embed/`
 with its licence.
 
@@ -227,7 +216,7 @@ the same universe again), `--universe-on-peak` (a long song may also change univ
 `--transition-shots PREFIX N` (at `--shot-time` in the song, with a filled board, changes from `--universe` to `--to NAME`
 with `--transition NAME`, saves N frames across the change and exits),
 `--free`, `--difficulty`, `--voyage-level`, `--zone`, `--campaign FILE`, `--progress FILE`, `--playlists FILE`,
-`--no-menu-music`, `--menu-shot`, `--menu-screen`, `--menu-hover`, `--menu-time`, `--menu-petal`, `--menu-demo` and `--menu-clip` (the kaleidoscope menu, Voyage and
+`--no-menu-music`, `--menu-shot`, `--menu-screen`, `--menu-level`, `--menu-time`, `--menu-demo` and `--menu-clip` (the menu, Voyage and
 modes: see [the README](../README.md#modes)),
 `--clip OUT.mp4` (records a video with sound, via ffmpeg, from 4 s before the first drop of the song to 6 s after it,
 with the game played at a calm pace; `--clip-before` / `--clip-after SEC` change the span).
@@ -250,13 +239,12 @@ levels as JSON), the test hook `REFALL_CLIP_FILL=1` (a clip's warm-up starts on 
 
 Test hook for the menus and Voyage: `REFALL_TEST_PLAY=1` runs the game as when played (title screen, breaks, game
 overs) without a window, the songs on a simulated clock, with `REFALL_TEST_KEYS="T:KEY,..."` (up, down, left, right, ok,
-back, alt (Space), pause, quit, skip (S with `--cheat-skip`) pressed at T seconds), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
+back, alt (Space), pause, quit, prev, next (Page Up / Down), last (End), del, skip (S with `--cheat-skip`) pressed at T seconds), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
 (each song starts S seconds before its end), e.g. a few zones run through with `--autoplay`, lost on level N with
 `REFALL_TEST_OVER_LEVEL=N`. In real play (`--stream` too) `REFALL_TEST_SONG_FROM=S` jumps each song to S seconds, or, negative, to
 that long before its end. Measuring the menu:
 `--menu-clip` prints its CPU and GPU time per frame; `REFALL_MENU_FINISH=1` adds the wall time with `glFinish` (software
-renderers, whose timer queries mean nothing), `REFALL_MENU_KALEIDO_DIV=N` draws the kaleidoscope at 1/N of the resolution (it is full resolution by default),
-`REFALL_MENU_SLOW=1` lists the frames over 30 ms; the clip also prints the worst frame within 0.6 s of a key.
+renderers, whose timer queries mean nothing), `REFALL_MENU_SLOW=1` lists the frames over 30 ms; the clip also prints the worst frame within 0.6 s of a key.
 
 ## refall-scope: see what the game hears
 

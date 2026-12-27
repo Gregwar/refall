@@ -216,8 +216,11 @@ set(REFALL_GAME_SOURCES
   src/voyages.cpp
   src/menu.cpp
   src/menupaint.cpp
+  src/menulook.cpp
+  src/menuspace.cpp
+  src/menuvoyage.cpp
+  src/menubeat.cpp
   src/menuworlds.cpp
-  src/menuwin.cpp
   src/debrief.cpp
   src/web.cpp
   src/gpuprofile.cpp
