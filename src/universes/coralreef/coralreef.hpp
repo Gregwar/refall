@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "dropmove.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
 
@@ -45,8 +46,8 @@ inline float towerH(float x, float z, float floorY) {
     const float t = r / towerE(a) - TOP_R;
     const float top = -1.6f + 0.4f * std::sin(0.21f * x + 0.4f) * std::sin(0.17f * z + 1.1f);
     if (t <= 0.f) return top;
-    float zz = t * TOWER_SLOPE;
-    zz = zz + 5.6f * std::sin(zz * 6.2831f / 38.f + a * 0.6f);
+    float zz = t * t / (t + 7.f) * TOWER_SLOPE; // (its edge rounded off)
+    zz = zz + 5.6f * std::sin(zz * 6.2831f / 38.f + a * 0.6f) * smoothstepf(0.f, 16.f, zz);
     zz += 4.f * std::sin(a * 7.f + zz * 0.05f) * smoothstepf(0.f, 20.f, zz);
     const float h = top - std::max(zz, 0.f);
     const float k = 12.f;
@@ -68,7 +69,6 @@ public:
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
     void dropEnd() override { dropMode_ = false; }
-    void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
@@ -85,7 +85,7 @@ public:
 
     // A variant's colors (linear RGB) and light: floats only (palettes are blended float by float).
     struct Palette {
-        vec3 water, deep, haze, surface, sun, shade, rim, caustic, ray;
+        vec3 water, deep, haze, surface, sun, shade, rim, ray;
         vec3 sand, sand2, rock, rock2, crust, crust2;
         vec3 reef[8];
         vec3 ink, accent, veil, rail;
@@ -147,11 +147,13 @@ private:
     // great bait ball on the other side, night falling at once (the reef lit up in fluorescence).
     struct Egg { vec3 p; float r, age, life, seed, fade; vec3 col; };
     std::vector<Egg> eggs_;
-    float spawnAcc_ = 0.f, dropT_ = 0.f, dropLight_ = 0.f, mantaK_ = 0.f, pulse_ = 0.f;
+    float spawnAcc_ = 0.f, dropLight_ = 0.f, mantaK_ = 0.f, pulse_ = 0.f;
     float mantaT_ = 0.f;
     float mantaSide_ = -1.f;  // the band the mantas loop in (the bait ball takes the other)
+    bool mantaGone_ = true;   // out of view: the next ones come on the other side
     bool dropOn_ = false;
     vec3 mantaAt(float t, float enter) const;
+    void eggInView(float delay);
     void spawnEgg(const Slot& sl, float delay); // the leader's place (world) at time t of its loop
 
     // ---- Particles in the world: bubbles, coral seeds, specks.
@@ -243,6 +245,18 @@ private:
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};
     float pxPerUnit_ = 20.f;
 
+    // ---- The light: the caustics' sheet and tile, the sun's shadow map round what the camera frames, the shafts and
+    // the lens' blur at half the resolution; the drop's night coming down ahead of it.
+    void initLight();
+    bool low_ = false;                  // low effects (gfx::effectsLow, as it is made)
+    GLuint progShadow_ = 0, progShaft_ = 0, progBlur_ = 0, progSoft_ = 0, progHalf_ = 0, shadowTex_ = 0, shadowFbo_ = 0, brainTex_ = 0, randTex_ = 0, causVao_ = 0, causVbo_ = 0, causIbo_ = 0;
+    GLsizei causCount_ = 0;
+    int shadowN_ = 1536;
+    float shadowR_ = 1.f;               // its half extent (meters)
+    mat4 shadowVP_;
+    ugl::Target blurT_, shaftT_, softT_, halfT_;
+    DropMove dusk_;
+
     // ---- Song, variant.
     int variant_ = 0;
     bool palSet_ = false;
@@ -255,9 +269,9 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
     bool dropMode_ = false, wasDrop_ = false;
-    float dropAmt_ = 0.f, swell_ = 0.f;
-    float lightWm_ = 0.f, lightWp_ = 0.f, lightSwell_ = 0.f; // the light's own, slower, level and swell
-    float kickIn_ = 0.f, kickK_ = 0.f, causticPhase_ = 0.f;
+    float dropAmt_ = 0.f;
+    float lightWm_ = 0.f, lightWp_ = 0.f; // the light's own, slower, level
+    float kickIn_ = 0.f, causticPhase_ = 0.f;
     float melody_ = 0.5f, energyS_ = 0.5f;
     float surge_ = 0.f;
     bool slowOn_ = false;

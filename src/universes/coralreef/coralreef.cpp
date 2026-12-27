@@ -1,33 +1,38 @@
 // CORAL REEF: a coral reef growing with the cleared lines, in one continuous camera pull-back that never leaves
-// the water, under a sunny toon light (caustics, shafts of light, a rippling surface). It opens under a macro lens on
-// a single polyp a centimetre tall on a pebble (the sand's grains big, a shallow depth of field); the polyp buds
-// into a coral head with its goby, boulders rise into a bommie with its colonies and little fish, the camera pulls
-// back to the patch reef (its schools, its clownfish), colonies spread over the floor into a barrier reef as the
-// camera draws back; then the reef grows up, not out: the ground around it sinks away while it stacks up into a
-// coral tower, the place it began its sunlit summit (glowing softly, a great school circling above it), its flanks
-// built of colonies on colonies plunging in terraces and ledges into the blue. The camera is keyed on the lines
-// (CAMKEYS); its depth range follows its scale and the world is drawn relative to the eye. The stages: 0 the polyp,
-// 5 the coral head, 9 the bommie, 17 the// reef, 31 a mound, 36 a coral stack, 42 a coral tower, 47 a coral mountain, 50 completion (paceLines()). Every cleared
-// row bursts into bubbles behind the well and its glowing seeds settle where the next corals grow.
+// the water, filmed as an underwater film would. It opens under a macro lens on a single polyp a centimetre tall on a
+// stone (the sand's grains big, a shallow depth of field); the polyp buds into a coral head with its goby, boulders rise
+// into a bommie with its colonies and little fish, the camera pulls back to the patch reef (its schools, its clownfish);
+// then the reef grows up, not out: the ground around it sinks away while it stacks up into a coral tower, the place it
+// began its sunlit summit (glowing softly, a great school circling above it), its flanks built of colonies on colonies
+// plunging in terraces and ledges into the blue. The camera is keyed on the lines (CAMKEYS) and travels slowly round what
+// it frames; its depth range follows its scale and the world is drawn relative to the eye. The stages: 0 the polyp, 5 the
+// coral head, 9 the bommie, 17 the reef, 31 a mound, 36 a coral stack, 42 a coral tower, 47 a coral mountain, 50
+// completion (paceLines()). Every cleared row bursts into bubbles behind the well and its glowing seeds settle where the
+// next corals grow.
 //
-// The music: calm is still, slow water; mid stirs the fish and the surge; a peak brightens the light shafts, the
-// schools swim fast and tight and the kicks pulse the caustics (a little brighter, the water surging on). The drop
-// brings a manta ray gliding past behind the well, its wings beating slowly. A quad: the schools gather and
-// swirl together behind the well for a while. Slow motion turns the light deep blue. Game over: the light sinks
-// to the deep, the reef recedes for the next game. Around a song the camera dives down onto its view as the light
-// comes down from the surface, and after it drifts back as the light sinks to the deep.
+// The light: the sun comes through the rippling surface and is broken into caustics (a sheet of light bent by the waves,
+// drawn into a tile each frame, always about as fine on screen whatever the scale); that light falls on everything,
+// shadowed by the reef (a shadow map round what the camera frames), and hangs in the water as shafts; the water takes
+// each color at its own pace with the distance; a lens blurs what is out of focus, the world behind the well and, lightly,
+// behind the HUD's columns; a film's response at the end (see shaders.hpp).
 //
-// The pieces: each cell a chunk of living coral filling it, its edges soft, rounded and irregular, a species per
-// piece type (staghorn, star coral, porous coral, plate coral, tube coral, sponge, brain coral; each in two forms, a
-// colony's one or the other), its relief lit softly from above with a faint ripple of light. A piece is one colony
-// (its blocks grow into each other, a dark seam between two colonies), each block its own variation, both kept
-// through the falls and the clears (see CELL_FS). The ghost is a thin crust of coral along the piece's outline. A
-// cleared row shrinks away in place; its bubbles and seeds travel in the world behind.
+// The music: calm is still, slow water; mid stirs the fish and the surge; at a peak the schools swim fast and tight.
+// The drop: night comes down on the reef over the few seconds before it (dusk_), to be there on its first beat, the same
+// water in moonlight; on the hit the corals light up in fluorescent colors, waves of that light run out over the floor
+// with the beat, the corals let go their eggs (fine glowing grains rising slowly), the schools gather into a ball and a
+// pair of mantas glides by; the day comes back as slowly. A quad: the schools gather and swirl together for a while.
+// Slow motion turns the light deep blue. Game over: the light sinks to the deep, the reef recedes for the next game.
+// Around a song the camera dives down onto its view as the light comes down from the surface, and after it drifts back as
+// the light sinks to the deep.
 //
-// Cost: the world at a reduced resolution (at most 720 lines) with depth (the water, ~115k triangles of seabed, the
-// corals instanced per form, the fish, the billboards); the composite at full resolution integrates the light
-// shafts in ten steps a pixel. The blocks' relief is sampled three times a pixel (a full board: about 0.05 ms of an
-// RTX 4090 at 1080p, 0.16 ms at 4K).
+// The pieces: each one body, smooth, its edges crisp and rounded, its blocks welded, one clear color, its species of coral
+// a pattern pressed lightly into its skin (see CELL_FS). The ghost is the piece's outline. A cleared row bursts into chunks
+// of it; its bubbles and seeds travel in the world behind.
+//
+// Cost: the world 4x multisampled at the full resolution (up to 1440 lines), the seabed's mesh, the corals instanced per
+// form and level of detail, then the shafts (360 lines at most) and the lens (half the resolution): about 0.5 ms a frame of
+// an RTX 4090 at 1080p, 0.65 ms with the full tower. Low effects (low_, the shaders' LOW): 0.35 to 0.45 ms, a coarser tile
+// of caustics and seabed, simpler corals sooner, softer shafts, no depth of field, no shadow map round the tower.
 #include "universes/coralreef/coralreef.hpp"
 
 #include <algorithm>
@@ -58,17 +63,17 @@ using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
 
+// `world`: with the reef's place (both stages) and its light (the fragments').
 GLuint compile(const char* vs, const char* fs, const char* name, bool world) {
     const std::string pre = std::string(shaders::COMMON_GLSL) + (world ? shaders::REEF_GLSL : "");
-    std::string f(fs);
-    f.insert(f.find('\n') + 1, pre);
-    std::string v(vs);
-    v.insert(v.find('\n') + 1, pre);
+    const std::string low = gfx::effectsLow() ? "#define LOW 1\n" : ""; // (OPTIONS > GRAPHICS > EFFECTS)
+    std::string f(fs), v(vs);
+    f.insert(f.find('\n') + 1, low + pre + (world ? shaders::LIGHT_GLSL : ""));
+    v.insert(v.find('\n') + 1, low + pre);
     const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
-    // (the noise lattice's unit; worked out exactly but where setReef says otherwise: the pieces, the HUD)
-    glUseProgram(p);
+    glUseProgram(p); // (the noises' units)
     ugl::set1i(p, "uNoiseTex", 4);
-    ugl::set1f(p, "uNoiseExact", 1.f);
+    ugl::set1i(p, "uRandTex", 7);
     return p;
 }
 
@@ -85,7 +90,7 @@ float sqf(float x) { return x * x; }
 // shafts, the caustics, the corals' glow (fluorescence), night, saturation.
 struct VariantDef {
     const char* name;
-    unsigned water, deep, haze, surface, sun, shade, rim, caustic, ray;
+    unsigned water, deep, haze, surface, sun, shade, rim, ray;
     unsigned sand, sand2, rock, rock2, crust, crust2;
     unsigned reef[8];
     unsigned ink, accent, veil, rail;
@@ -94,29 +99,29 @@ struct VariantDef {
 };
 const VariantDef VARIANTS[] = {
     // A lagoon at midday: turquoise water over white sand, a high sun, the reef in every color.
-    {"LAGOON", 0x0fb8cc, 0x0646a0, 0x6ce4ee, 0xc4fcff, 0xfff6dc, 0x6a8ee0, 0xa8f6ff, 0xfffbe8, 0xeafff8,
-     0xf2e0bc, 0xe0c294, 0xa47c6c, 0x6e5470, 0xf07aa0, 0x66c45a,
-     {0xff5f8a, 0xa45cff, 0xffd02a, 0xff8a2a, 0x2fe0a8, 0xff3fd0, 0x9cf03a, 0x3a9cff},
-     0xffffff, 0xffd84a, 0x022a56, 0x86ecf2,
-     {0x7cc4b4, 0xf2c050, 0xf0a890, 0x9aa04c, 0xd0605c, 0x6a9cd0, 0xe87c48}, 0.55f, 1.18f, 27.f, 1.f, 1.f, 0.08f, 0.f, 1.1f},
+    {"LAGOON", 0x0a9cbe, 0x043f7c, 0x5ce4e0, 0xd2fff8, 0xffefd0, 0x58a4c0, 0xa8f6ff, 0xc8fff0,
+     0xeadfc6, 0xd2bc98, 0x8f7768, 0x5d5061, 0xe0608c, 0x5fae58,
+     {0xff5f8a, 0x9a58f0, 0xffc62a, 0xff7a2a, 0x2fdcb0, 0xf03cc0, 0x9ce046, 0x3a90ff},
+     0xffffff, 0xffd84a, 0x03203f, 0x86ecf2,
+     {0x2fd3d0, 0xffcb2e, 0xb566f0, 0x79d23c, 0xf2445a, 0x3b7df2, 0xff8a2c}, 1.15f, 0.95f, 20.f, 1.f, 1.f, 0.05f, 0.f, 1.08f},
     // A reef at golden hour: green-gold water, the sun low on one side, long warm shafts, warm corals.
-    {"GOLDEN HOUR", 0x1aa2b4, 0x0a3a7c, 0xffc890, 0xffe2b0, 0xffcf88, 0x7a76c8, 0xffcc88, 0xffe2a4, 0xffcf84,
-     0xf0dcc0, 0xdcb894, 0x8c6e6c, 0x6a5868, 0xff6a7a, 0xa0c048,
-     {0xff5a5a, 0xa060ff, 0xffd23a, 0xff8a2a, 0x3ad0a0, 0xe048a8, 0xb0e048, 0x5a8cff},
-     0xfff6e8, 0xffb84a, 0x0a1e46, 0xffcf84,
-     {0x8cb8a8, 0xffcc44, 0xe8ac88, 0x989c4e, 0xd88474, 0x5a80a0, 0xe87c4c}, -1.15f, 0.62f, 23.f, 1.35f, 0.85f, 0.06f, 0.f, 1.12f},
+    {"GOLDEN HOUR", 0x0a7278, 0x04384e, 0xffa02a, 0xffd88a, 0xffb44c, 0x44888e, 0xffcc88, 0xffa42e,
+     0xe2c08e, 0xbc905e, 0x86665e, 0x584a5c, 0xf0605e, 0x93a844,
+     {0xff5a5a, 0x9a5cf0, 0xffce3a, 0xff842a, 0x3accA0, 0xe048a0, 0xb0dc48, 0x5a88f4},
+     0xfff6e8, 0xffb84a, 0x0c1c3a, 0xffcf84,
+     {0x3accc0, 0xffc62e, 0xb468e4, 0x8ccb3c, 0xee4850, 0x4a80e6, 0xff8630}, -1.2f, 0.56f, 19.f, 1.05f, 1.f, 0.04f, 0.f, 1.22f},
     // The outer reef: deep cobalt water, crystal clear, a white sun high above.
-    {"OUTER REEF", 0x1478d8, 0x062a80, 0x62bcff, 0xa4dcff, 0xf4fbff, 0x5a74d0, 0x90d4ff, 0xf0f8ff, 0xd8f0ff,
-     0xd4deec, 0xb0bed6, 0x7c6c8a, 0x5a4c74, 0xd060c8, 0x48b890,
-     {0xff6a7a, 0x9a5aff, 0xffd23a, 0xff7a30, 0x3ae0d0, 0xff4aa0, 0x8cf060, 0x4a8cff},
-     0xffffff, 0x7af0ff, 0x02164a, 0x90d4ff,
-     {0x7ab8c0, 0xe8c060, 0xe8a49a, 0x8c9a58, 0xc05a6a, 0x6a90d8, 0xe0784e}, 0.3f, 1.3f, 31.f, 1.1f, 1.f, 0.08f, 0.f, 1.1f},
+    {"OUTER REEF", 0x1262c8, 0x041f62, 0x52acf4, 0xc8ecff, 0xf4f8ff, 0x3a68b8, 0x90d4ff, 0xb8deff,
+     0xbcc4cc, 0x909cb0, 0x70647e, 0x4c4264, 0xc058c0, 0x42a884,
+     {0xff6a7a, 0x945af8, 0xffce3a, 0xff7030, 0x3ae0d0, 0xff4aa0, 0x8cec60, 0x4a88ff},
+     0xffffff, 0x7af0ff, 0x03143e, 0x90d4ff,
+     {0x36d0e0, 0xffd034, 0xb46cf6, 0x74d448, 0xf4465e, 0x4a86fa, 0xff8634}, 0.85f, 1.1f, 25.f, 1.f, 1.f, 0.06f, 0.f, 1.08f},
     // A moonlit night dive: indigo water, moonlight shafts, the corals glowing in fluorescent colors.
-    {"MOONLIT", 0x0c3a7a, 0x03102e, 0x2a5ab8, 0x3a6ad8, 0xb8ccff, 0x2a3a88, 0x6aa0ff, 0xa8c8ff, 0x8ab0ff,
-     0x8a9ac8, 0x6a78a8, 0x3a3c5a, 0x2a2c48, 0xc04aa0, 0x2a9a7a,
+    {"MOONLIT", 0x0f3a7e, 0x030f2c, 0x3068c4, 0x9cc4ff, 0xa4c0ff, 0x1c3a7c, 0x6aa0ff, 0x86b0ff,
+     0x8a98b8, 0x5e6c90, 0x424462, 0x2c2e4a, 0xa8449a, 0x2a9076,
      {0xff5a8a, 0xb060ff, 0xffe040, 0xffa030, 0x30ffe0, 0xff40d0, 0xa0ff40, 0x6a7aff},
-     0xeef4ff, 0x6affe8, 0x01061a, 0x4a80ff,
-     {0x60e0c8, 0xf0d860, 0xff9cb0, 0xa8d860, 0xff6a8a, 0x7a9cff, 0xffa060}, 0.9f, 1.05f, 21.f, 0.75f, 0.7f, 0.9f, 1.f, 1.1f},
+     0xeef4ff, 0x6affe8, 0x020a22, 0x4a80ff,
+     {0x3ae4d8, 0xffd640, 0xc07aff, 0x86e04c, 0xff5068, 0x5a90ff, 0xff9440}, 1.05f, 0.9f, 17.f, 0.9f, 1.f, 0.55f, 1.f, 1.08f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 int wrapV(int v) { return ((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT; }
@@ -129,7 +134,7 @@ Palette paletteOf(int v) {
     const VariantDef& d = VARIANTS[wrapV(v)];
     Palette p;
     p.water = lin(d.water); p.deep = lin(d.deep); p.haze = lin(d.haze); p.surface = lin(d.surface);
-    p.sun = lin(d.sun); p.shade = lin(d.shade); p.rim = lin(d.rim); p.caustic = lin(d.caustic); p.ray = lin(d.ray);
+    p.sun = lin(d.sun); p.shade = lin(d.shade); p.rim = lin(d.rim); p.ray = lin(d.ray);
     p.sand = lin(d.sand); p.sand2 = lin(d.sand2); p.rock = lin(d.rock); p.rock2 = lin(d.rock2);
     p.crust = lin(d.crust); p.crust2 = lin(d.crust2);
     for (int i = 0; i < 8; i++) p.reef[i] = lin(d.reef[i]);
@@ -149,7 +154,7 @@ constexpr float CLEAR_T = 0.36f;     // a cleared row shrinks away in this long 
 constexpr float GROW_T = 3.2f;       // a coral grows in this long once its seed has settled
 constexpr int N_SLOTS = 176;         // corals at scene completion (and a few more, slowly, after it)
 constexpr int MAX_BUBBLES = 1400;
-constexpr int MAX_EGGS = 3200;      // the drop's coral spawn
+constexpr int MAX_EGGS = 600;       // the drop's coral spawn
 constexpr float CAM_FOV = 56.f;      // degrees, vertical
 const vec3 EYE0(0.f, 3.1f, 15.5f), TARGET0(0.f, 1.3f, 0.f);
 
@@ -289,17 +294,20 @@ void CoralReefUniverse::upload(MeshGL& m, const reef::Mesh& mesh, int instFloats
 
 bool CoralReefUniverse::init(int width, int height) {
     progWater_ = compile(shaders::WATER_VS, shaders::WATER_FS, "coralreef water", true);
-    progCaustic_ = ugl::program(ugl::FULLSCREEN_VS, shaders::CAUSTIC_FS, "coralreef caustics");
+    low_ = gfx::effectsLow();
+    initLight();
     noiseTex_ = ugl::bakeNoise("float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }");
-    caustT_.create(1024, 1024, GL_RG16F, GL_RG, GL_HALF_FLOAT);
+    caustT_.create(low_ ? 384 : 768, low_ ? 384 : 768, GL_R16F, GL_RED, GL_HALF_FLOAT);
     glBindTexture(GL_TEXTURE_2D, caustT_.tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5); // (its levels remade each frame: the ones that show)
     progGround_ = compile(shaders::GROUND_VS, shaders::GROUND_FS, "coralreef ground", true);
     progCoral_ = compile(shaders::CORAL_VS, shaders::CORAL_FS, "coralreef coral", true);
     progFish_ = compile(shaders::FISH_VS, shaders::FISH_FS, "coralreef fish", true);
     progGlow_ = compile(shaders::GLOW_VS, shaders::GLOW_FS, "coralreef glow", true);
-    progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "coralreef comp", true);
+    progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "coralreef comp", false);
     progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "coralreef veil", false);
     progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "coralreef cell", false);
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "coralreef sprite", false);
@@ -339,7 +347,7 @@ bool CoralReefUniverse::init(int width, int height) {
     // the seabed: a log-polar mesh around the view (rings log-spaced from a fraction of the camera's scale out to
     // the horizon), placed each frame where the camera looks: fine where it looks, the whole planet beyond
     {
-        const int NR = 700, NA = 288;
+        const int NR = low_ ? 380 : 600, NA = low_ ? 160 : 256;
         std::vector<float> g;
         g.reserve((NR + 1) * (NA + 1) * 2);
         for (int j = 0; j <= NR; j++)
@@ -380,6 +388,119 @@ bool CoralReefUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
+// The light's own passes: the caustics' tile, the reef's shadow, the shafts, the lens; the brain corals' texture.
+void CoralReefUniverse::initLight() {
+    dusk_.lead = 4.4f; dusk_.back = 4.6f; dusk_.spring = 2.6f;
+    progCaustic_ = ugl::program(shaders::CAUSTIC_VS, shaders::CAUSTIC_FS, "coralreef caustics");
+    progShadow_ = compile(shaders::CORAL_VS, shaders::SHADOW_FS, "coralreef shadow", true);
+    progShaft_ = compile(ugl::FULLSCREEN_VS, shaders::SHAFT_FS, "coralreef shafts", true);
+    progSoft_ = ugl::program(ugl::FULLSCREEN_VS, shaders::SOFT_FS, "coralreef shafts' step");
+    progHalf_ = ugl::program(ugl::FULLSCREEN_VS, shaders::HALF_FS, "coralreef half");
+    std::string blur(shaders::BLUR_FS);
+    blur.insert(blur.find('\n') + 1, shaders::LENS_GLSL);
+    progBlur_ = ugl::program(ugl::FULLSCREEN_VS, blur.c_str(), "coralreef lens");
+    {   // the caustics' sheet of light: a grid over the tile and a margin
+        const int N = low_ ? 120 : 176;
+        std::vector<float> g;
+        std::vector<uint32_t> idx;
+        for (int j = 0; j <= N; j++)
+            for (int i = 0; i <= N; i++) { g.push_back(-0.14f + 1.28f * i / N); g.push_back(-0.14f + 1.28f * j / N); }
+        for (int j = 0; j < N; j++)
+            for (int i = 0; i < N; i++) {
+                const uint32_t a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+                idx.insert(idx.end(), {a, b, c, b, d, c});
+            }
+        glGenVertexArrays(1, &causVao_);
+        glGenBuffers(1, &causVbo_);
+        glGenBuffers(1, &causIbo_);
+        glBindVertexArray(causVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, causVbo_);
+        glBufferData(GL_ARRAY_BUFFER, g.size() * sizeof(float), g.data(), GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, causIbo_);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx.size() * sizeof(uint32_t), idx.data(), GL_STATIC_DRAW);
+        causCount_ = (GLsizei)idx.size();
+        glBindVertexArray(0);
+    }
+    {   // the brain corals' labyrinth: ridges that grow side by side (each point helped by its near ones, held back by the
+        // ones a little further off, over and over), on a tile that repeats
+        const int N = 256;
+        std::vector<float> a(N * N), t(N * N);
+        Rng r(77);
+        for (float& v : a) v = r.uniform() - 0.5f;
+        auto blur = [&](std::vector<float> v, int R, int times) {
+            for (int k = 0; k < 2 * times; k++) {
+                const bool across = k & 1;
+                for (int j = 0; j < N; j++) {
+                    auto at = [&](int i) -> float& { i = (i + N) % N; return across ? v[j * N + i] : v[i * N + j]; };
+                    float sum = 0.f;
+                    for (int i = -R; i <= R; i++) sum += at(i);
+                    for (int i = 0; i < N; i++) {
+                        (across ? t[j * N + i] : t[i * N + j]) = sum / (2 * R + 1);
+                        sum += at(i + R + 1) - at(i - R);
+                    }
+                }
+                v.swap(t);
+            }
+            return v;
+        };
+        for (int it = 0; it < 24; it++) {
+            const std::vector<float> n = blur(a, 2, 2), f = blur(a, 5, 2);
+            for (int i = 0; i < N * N; i++) a[i] = std::clamp((n[i] - f[i]) * 14.f, -1.f, 1.f);
+        }
+        a = blur(a, 1, 2);
+        std::vector<unsigned char> px(N * N);
+        for (int i = 0; i < N * N; i++) px[i] = (unsigned char)std::lround(255.f * saturate(0.5f + 0.5f * a[i]));
+        glGenTextures(1, &brainTex_);
+        glBindTexture(GL_TEXTURE_2D, brainTex_);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, N, N, 0, GL_RED, GL_UNSIGNED_BYTE, px.data());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
+    {   // random numbers for the noises in space (see lattice4): a value, then its neighbours' at x + 1, z + 1, both
+        const int N = 256;
+        std::vector<unsigned char> v(N * N), px(N * N * 4);
+        Rng r(4711);
+        for (auto& x : v) x = (unsigned char)r.irange(0, 255);
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+                for (int k = 0; k < 4; k++) {
+                    const int xx = x + (k & 1) + (k >> 1) * 37, yy = y + (k >> 1) * 17;
+                    px[(y * N + x) * 4 + k] = v[(yy & 255) * N + (xx & 255)];
+                }
+        glGenTextures(1, &randTex_);
+        glBindTexture(GL_TEXTURE_2D, randTex_);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, N, N, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
+    shadowN_ = gfx::shadowSize(low_ ? 768 : 1536);
+    glGenTextures(1, &shadowTex_);
+    glBindTexture(GL_TEXTURE_2D, shadowTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowN_, shadowN_, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glGenFramebuffers(1, &shadowFbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowTex_, 0);
+    const GLenum none = GL_NONE;
+    glDrawBuffers(1, &none);
+    glReadBuffer(GL_NONE);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 void CoralReefUniverse::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
@@ -393,7 +514,16 @@ void CoralReefUniverse::resize(int width, int height) {
     lowH_ = std::max(180, std::min(720, (int)(worldLines(height_) * 0.7f)));
     const int wh = std::max(180, std::min(1440, worldLines(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * aspect_));
-    msT_.create(ww, wh, 4);
+    msT_.create(ww, wh, std::max(1, gfx::msaa(4)));
+    {
+        const float k = std::min(1.f, 540.f / (wh * 0.5f)) * (low_ ? 0.5f : 1.f);
+        blurT_.create(std::max(1, (int)(ww * 0.5f * k)), std::max(1, (int)(wh * 0.5f * k)), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+        halfT_.create(blurT_.w, blurT_.h, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+        // (the shafts are soft: 360 lines at most)
+        const float ks = std::min(1.f, 360.f / blurT_.h);
+        shaftT_.create(std::max(1, (int)(blurT_.w * ks)), std::max(1, (int)(blurT_.h * ks)), GL_R16F, GL_RED, GL_HALF_FLOAT);
+        softT_.create(shaftT_.w, shaftT_.h, GL_R16F, GL_RED, GL_HALF_FLOAT);
+    }
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     if (worldSplit() > 1) worldT_.attachDepthTexture();
     split_.reset();
@@ -406,12 +536,18 @@ void CoralReefUniverse::resize(int width, int height) {
 }
 
 CoralReefUniverse::~CoralReefUniverse() {
-    for (ugl::Target* t : {&worldT_, &sceneT_, &caustT_}) t->destroy();
+    for (ugl::Target* t : {&worldT_, &sceneT_, &caustT_, &blurT_, &shaftT_, &softT_, &halfT_}) t->destroy();
     if (noiseTex_) glDeleteTextures(1, &noiseTex_);
     msT_.destroy();
     for (GLuint p : {progWater_, progCaustic_, progGround_, progCoral_, progFish_, progGlow_, progComp_, progVeil_, progCell_, progSprite_,
-                     progShape_, progPost_})
-        glDeleteProgram(p);
+                     progShape_, progPost_, progShadow_, progShaft_, progBlur_, progSoft_, progHalf_})
+        if (p) glDeleteProgram(p);
+    if (shadowFbo_) glDeleteFramebuffers(1, &shadowFbo_);
+    for (GLuint t : {shadowTex_, brainTex_, randTex_})
+        if (t) glDeleteTextures(1, &t);
+    if (causVao_) glDeleteVertexArrays(1, &causVao_);
+    for (GLuint b : {causVbo_, causIbo_})
+        if (b) glDeleteBuffers(1, &b);
     auto freeMesh = [](MeshGL& m) {
         if (m.vao) glDeleteVertexArrays(1, &m.vao);
         for (GLuint b : {m.vbo, m.ibo, m.inst})
@@ -445,7 +581,8 @@ void CoralReefUniverse::poseAt(float L, float t, vec3* eyeOut, vec3* anchorOut, 
                                    : lerp(mark, mid, smoothstepf(0.f, 1.f, k.anchor - 2.f));
     const float pitch = (k.pitch + 0.5f * std::sin(t * 0.061f + 1.f)) * PI / 180.f;
     // (late, the camera drifts slowly round the place it began)
-    const float yaw = 0.02f * std::sin(t * 0.043f) + 0.55f * smoothstepf(31.f, 52.f, L);
+    // (and a slow travelling round what it frames, all along)
+    const float yaw = 0.11f * std::sin(t * 0.09f) * (1.f - 0.6f * smoothstepf(16.f, 30.f, L)) + 0.55f * smoothstepf(31.f, 52.f, L);
     const float tanH = std::tan(CAM_FOV * 0.5f * PI / 180.f);
     const vec3 fwd(-std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch));
     const vec3 right = normalize(cross(fwd, vec3(0, 1, 0)));
@@ -585,7 +722,7 @@ void CoralReefUniverse::buildReef() {
         Rock peb;
         peb.p = P0_ - vec3(0.f, 0.003f, 0.f);
         peb.p = P0_ - vec3(0.f, 0.005f, 0.f);
-        peb.size = 0.022f; peb.yaw = 0.7f; peb.seed = 0.3f; peb.tmpl = 1; peb.birth = -1.f; peb.grow = 1.f;
+        peb.size = 0.022f; peb.yaw = 0.7f; peb.seed = 0.74f; peb.tmpl = 1; peb.birth = -1.f; peb.grow = 1.f;
         rocks_.push_back(peb);
         auto micro = [&](int kind, vec3 at, float size, float birth, int pair) {
             Slot sl;
@@ -739,7 +876,7 @@ void CoralReefUniverse::buildReef() {
             w[reef::K_SOFT] = 0.3f;
             Slot sl;
             sl.kind = r.weighted(w);
-            sl.size = r.range(2.6f, 5.5f) * (1.f + depth / 55.f) * (sl.kind == reef::K_TABLE ? 1.25f : 1.f);
+            sl.size = r.range(2.6f, 5.5f) * (1.f + depth / 55.f) * (sl.kind == reef::K_TABLE ? (depth < 14.f ? 0.6f : 1.25f) : 1.f);
             if (clash(x, z, y, sl.size)) continue;
             sl.tmpl = r.irange(0, reef::TEMPLATES - 1);
             // (half sunk in the rock, so the stack reads as colonies grown on colonies)
@@ -753,6 +890,54 @@ void CoralReefUniverse::buildReef() {
             sl.startT = -1.f; sl.grow = 0.f; sl.awaiting = false;
             slots_.push_back(sl);
             made++;
+        }
+    }
+    // the summit round the first reef, seen as the camera draws back over it (lines 31 to 36): patches of coral with
+    // channels of sand between them, none in the camera's way
+    {
+        std::vector<vec3> way;
+        for (int i = 0; i <= 24; i++) {
+            vec3 e, a, fw, rt, up;
+            poseAt(27.f + 11.f * i / 24.f, 0.f, &e, &a, &fw, &rt, &up);
+            way.push_back(e);
+        }
+        auto summitY = [&](float x, float z) {
+            const float d = length(vec3(x - reef::TOWER_CX, 0.f, z - reef::TOWER_CZ));
+            const float top = -1.6f + 0.4f * std::sin(0.21f * x + 0.4f) * std::sin(0.17f * z + 1.1f);
+            return lerpf(std::max(reef::groundH(x, z, mounds_, moundCount_), -1.6f), top, smoothstepf(34.f, 46.f, d));
+        };
+        std::vector<vec4> near; // (what stands there: x, z, size)
+        for (const Slot& o : slots_)
+            if (o.birth < 34.f) near.push_back(vec4(o.p.x, o.p.z, o.size, 0.f));
+        const float w[reef::K_COUNT] = {1.3f, 0.8f, 0.7f, 0.7f, 0.45f, 0.f, 0.6f};
+        for (int k = 0; k < 72; k++) {
+            const float a = r.range(0.f, TAU), d = lerpf(17.f, 41.f, std::sqrt(r.uniform())) * reef::towerE(a);
+            const float cx = reef::TOWER_CX + std::cos(a) * d, cz = reef::TOWER_CZ + std::sin(a) * d;
+            const int n = r.irange(4, 9), pr = r.irange(0, 3);
+            for (int i = 0; i < n; i++) {
+                Slot sl;
+                const float b = r.range(0.f, TAU), e = 4.2f * std::sqrt(r.uniform());
+                const float x = cx + std::cos(b) * e, z = cz + std::sin(b) * e;
+                sl.kind = r.weighted(w);
+                sl.size = r.range(1.1f, 2.7f) * (1.15f - 0.09f * e) * (sl.kind == reef::K_TABLE ? 0.8f : 1.f);
+                bool ok = true;
+                for (const vec4& o : near)
+                    if (length(vec3(o.x - x, 0.f, o.y - z)) < (o.z + sl.size) * 0.4f) { ok = false; break; }
+                for (const vec3& o : way)
+                    if (length(vec3(o.x - x, 0.f, o.z - z)) < 4.5f + sl.size) { ok = false; break; }
+                if (!ok) continue;
+                near.push_back(vec4(x, z, sl.size, 0.f));
+                sl.tmpl = r.irange(0, reef::TEMPLATES - 1);
+                sl.p = vec3(x, summitY(x, z) - 0.08f * sl.size, z);
+                sl.yaw = r.range(0.f, TAU);
+                sl.seed = r.uniform();
+                const int q = r.chance(0.7f) ? pr : r.irange(0, 3);
+                sl.colIdx[0] = PAIRS[sl.kind][q][0];
+                sl.colIdx[1] = PAIRS[sl.kind][q][1];
+                sl.birth = r.range(28.5f, 31.5f);
+                sl.startT = -1.f; sl.grow = 0.f; sl.awaiting = false;
+                slots_.push_back(sl);
+            }
         }
     }
     std::sort(slots_.begin(), slots_.end(), [](const Slot& a, const Slot& b) { return a.birth < b.birth; });
@@ -837,10 +1022,8 @@ void CoralReefUniverse::setLevel(int level, float energy, float seconds, float i
 
 void CoralReefUniverse::drop(float strength) {
     dropMode_ = true;
-    swell_ = std::max(swell_, 0.5f + 0.5f * strength);
+    (void)strength;
 }
-
-void CoralReefUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
 
 vec2 CoralReefUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
@@ -1203,13 +1386,26 @@ void CoralReefUniverse::spawnEgg(const Slot& sl, float delay) {
     Egg e;
     const float a = rng_.range(0.f, TAU), d = rng_.range(0.f, 0.35f) * sl.size;
     e.p = sl.p + vec3(std::cos(a) * d, sl.size * rng_.range(0.35f, 0.75f), std::sin(a) * d);
-    e.r = rng_.range(0.06f, 0.1f) * std::clamp(camD_ / 15.6f, 0.002f, 1.f) * (camL_ > 36.f ? std::max(1.f, std::pow(camD_ / 15.6f, 0.85f)) : 1.f);
+    e.r = rng_.range(0.0035f, 0.0075f) * camD_;
     e.age = delay;
     e.life = rng_.range(18.f, 30.f);
     e.seed = rng_.uniform();
     e.fade = 1.f;
     e.col = lin(COLS[rng_.irange(0, 4)]);
     eggs_.push_back(e);
+}
+
+// One rising through the water in view, at any scale: from low in the picture, near or far.
+void CoralReefUniverse::eggInView(float delay) {
+    Slot sl{};
+    const float d = camD_ * (camD_ < 5.f ? rng_.range(0.88f, 1.2f) : rng_.range(0.55f, 2.2f));
+    const vec3 dir = normalize(look_ + camR_ * (rng_.range(-1.05f, 1.05f) * tanH_ * aspect_) + camU_ * (rng_.range(-0.75f, 0.6f) * tanH_));
+    sl.p = eye_ + dir * d;
+    const float gy = camL_ > 30.f ? reef::towerH(sl.p.x, sl.p.z, -std::max(2.f, towerH_)) : reef::groundH(sl.p.x, sl.p.z, mounds_, moundCount_);
+    sl.p.y = std::max(sl.p.y, gy);
+    if (sl.p.y > surfY_ - 0.4f) return;
+    sl.size = 0.02f * camD_;
+    spawnEgg(sl, delay);
 }
 
 // The mantas' loop: a slow, wide figure in one side band and the open water above it, seen from the side, coming
@@ -1508,8 +1704,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     // shafts, the sun and the caustics within a second or at once, a jolt)
     lightWm_ = approach(lightWm_, wm, 0.45f, dt);
     lightWp_ = approach(lightWp_, wp, 0.45f, dt);
-    lightSwell_ = approach(lightSwell_, swell_, 0.8f, dt);
-    const float lwm = lightWm_, lwp = lightWp_, lsw = lightSwell_;
+    const float lwm = lightWm_, lwp = lightWp_;
     bool sectionKnown = false, sectionDrop = false;
     for (const HudText& h : f.hud)
         if (h.role == HUD_SECTION) {
@@ -1517,27 +1712,27 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
             sectionDrop = h.text == "DROP";
         }
     const bool isDrop = dropMode_ && overT_ < 0.f && (sectionKnown ? sectionDrop : !music.hasSong || music.speed > 1.26f);
+    dusk_.move(isDrop, music, overT_ < 0.f && !f.bare, f.paused ? 0.0001f : dt);
     if (isDrop && !wasDrop_) {
         // the drop's downbeat: every coral releases its eggs at once; the mantas come in on one side, the
         // schools gather on the other
-        dropT_ = 0.f;
-        mantaT_ = 0.f;
-        mantaSide_ = -mantaSide_;
+        if (mantaK_ < 0.05f) mantaT_ = 0.f;
         dropOn_ = true;
         for (const Slot& sl : slots_) {
             if (sl.grow < 0.5f) continue;
-            const int n = 5 + (int)(sl.size * 4.f);
+            const int n = rng_.chance(std::min(1.f, 150.f / (float)std::max(1, (int)slots_.size()))) ? 1 + (sl.size > 0.5f) : 0;
             for (int i = 0; i < n; i++) spawnEgg(sl, -rng_.range(0.f, 1.2f));
         }
+        for (int i = 0; i < 110; i++) eggInView(-rng_.range(0.f, 2.2f));
         if (std::getenv("REFALL_GPUTIME")) std::fprintf(stderr, "[coralreef] the drop at %.1f s: %d eggs\n", time_, (int)eggs_.size());
     }
     if (!isDrop && wasDrop_) dropOn_ = false;
+    if (mantaGone_ && mantaK_ > 0.01f) mantaGone_ = false;
+    if (!mantaGone_ && mantaK_ < 0.004f) { mantaGone_ = true; mantaSide_ = -mantaSide_; }
     wasDrop_ = isDrop;
-    dropT_ += dt;
     dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 0.8f : 0.3f, dt);
     const float life = smoothstepf(0.f, 1.f, dropAmt_);
-    dropLight_ = approach(dropLight_, isDrop ? 1.f : 0.f, isDrop ? 1.6f : 0.25f, dt);
-    swell_ = approach(swell_, 0.f, 0.4f, dt);
+    dropLight_ = approach(dropLight_, isDrop ? 1.f : 0.f, isDrop ? 2.6f : 0.6f, dt);
 
     // ---- The lines -> the reef.
     if (reefSeed_ == 0) { reefSeed_ = seed_ ? seed_ : 1; reefDirty_ = true; }
@@ -1630,33 +1825,35 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         if (!palSet_) { basePal_ = target; palSet_ = true; }
         else lerpPalette(basePal_, target, 1.f - std::exp(-dt * 1.0f));
         pal_ = basePal_;
-        // the drop: night falls on the reef at once, the water near black, a faint moonlight from the surface,
-        // and the reef lights up in the dark (the corals fluorescent, the polyps and the blocks glowing, the
-        // spawn's eggs glowing points)
-        const float dusk = smoothstepf(0.f, 1.f, dropLight_) * (1.f - slow_);
-        if (dusk > 0.01f) {
-            Palette d = pal_;
-            d.water = lin(0x020a1e); d.deep = lin(0x000208); d.haze = lin(0x040c24); d.surface = lin(0x081634);
-            d.sun = lin(0x22305c); d.shade = lin(0x020412); d.rim = lin(0x3a62d8);
-            d.caustic = lin(0x2a4488); d.ray = lin(0x2a3c78);
-            d.sand = pal_.sand * vec3(0.2f, 0.22f, 0.34f); d.sand2 = pal_.sand2 * vec3(0.2f, 0.22f, 0.34f);
-            d.rock = pal_.rock * vec3(0.22f, 0.24f, 0.36f); d.rock2 = pal_.rock2 * vec3(0.22f, 0.24f, 0.36f);
-            d.fog = pal_.fog * 0.8f;
-            d.rays = pal_.rays * 0.3f; d.caustics = pal_.caustics * 0.15f;
-            d.glow = 1.4f; d.night = 1.f; d.sat = 1.2f;
-            // the fluorescent corals (MOONLIT's)
-            const unsigned fluo[8] = {0xff5a8a, 0xb060ff, 0xffe040, 0xffa030, 0x30ffe0, 0xff40d0, 0xa0ff40, 0x6a7aff};
-            for (int i = 0; i < 8; i++) d.reef[i] = lin(fluo[i]);
-            lerpPalette(pal_, d, dusk);
-            for (int i = 0; i < 7; i++) pal_.piece[i] = basePal_.piece[i];
-            pal_.ink = basePal_.ink; pal_.accent = basePal_.accent; pal_.veil = basePal_.veil;
+        {
+            // the drop: the night comes down ahead of it, slowly, to be there on its first beat: the same water at night,
+            // its blue kept, the moon's shafts in it
+            const float k = dusk_.s * (1.f - slow_);
+            if (k > 0.001f) {
+                Palette d = pal_;
+                const vec3 blue = lin(0x0b3a86), deepB = lin(0x04133a);
+                d.water = lerp(pal_.water * 0.22f, blue, 0.55f) * 0.8f; d.deep = lerp(pal_.deep * 0.25f, deepB, 0.6f) * 0.7f;
+                d.haze = lerp(pal_.haze * 0.2f, lin(0x2c70c8), 0.7f) * 0.8f; d.surface = lerp(pal_.surface * 0.3f, lin(0x7ab0ff), 0.7f) * 0.7f;
+                d.sun = lerp(pal_.sun, lin(0x8ab4ff), 0.8f) * 0.34f; d.shade = lin(0x143068) * 0.6f;
+                d.ray = lerp(pal_.ray, lin(0x7ab0ff), 0.7f) * 0.55f;
+                // (a night dive has further down to go: its moon nearly out)
+                const float n = 1.f - 0.42f * pal_.night;
+                d.water = d.water * n; d.deep = d.deep * n; d.haze = d.haze * n; d.sun = d.sun * n; d.shade = d.shade * n; d.surface = d.surface * n; d.ray = d.ray * n;
+                d.glow = pal_.glow + 0.12f; d.night = 1.f;
+                lerpPalette(pal_, d, k);
+                // (on the hit the corals light up in their night colors)
+                const unsigned fluo[8] = {0xff4a86, 0xa850ff, 0xffd838, 0xff9428, 0x28ffd8, 0xff38c8, 0x98ff3c, 0x4a78ff};
+                for (int i = 0; i < 8; i++) pal_.reef[i] = lerp(pal_.reef[i], lin(fluo[i]), 0.8f * dropLight_);
+                for (int i = 0; i < 7; i++) pal_.piece[i] = basePal_.piece[i];
+                pal_.ink = basePal_.ink; pal_.accent = basePal_.accent; pal_.veil = basePal_.veil;
+            }
         }
         const float deep = std::max({slow_, 0.7f * over_, 1.f - smoothstepf(0.05f, 0.65f, f.setup), smoothstepf(0.3f, 0.95f, f.teardown)});
         if (deep > 0.01f) {
             Palette d = pal_;
             d.water = lin(0x0c2c8c); d.deep = lin(0x030c3a); d.haze = lin(0x2a52c8); d.surface = lin(0x4a7ae8);
             d.sun = pal_.sun * vec3(0.45f, 0.6f, 1.f); d.shade = lin(0x0c1650); d.rim = lin(0x4a7aff);
-            d.caustic = lin(0x7aa8ff); d.ray = lin(0x6a9aff);
+            d.ray = lin(0x6a9aff);
             d.rays = pal_.rays * 0.8f; d.caustics = pal_.caustics * 0.6f; d.sat = 1.05f;
             lerpPalette(pal_, d, deep);
             // (the pieces and the HUD keep their colors)
@@ -1676,8 +1873,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     }
     const float kick = std::max(music.kick, kickIn_) * (0.35f * wm + 0.65f * wp);
     kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
-    kickK_ = std::max(approach(kickK_, 0.f, 2.5f, dt), kick);
-    causticPhase_ += wdt * (0.55f + 0.15f * wm + 0.25f * wp) + kick * dt * 1.2f;
+    causticPhase_ += wdt * (0.55f + 0.15f * wm + 0.25f * wp) + kick * dt * 0.3f;
     surge_ += wdt * (0.6f + 0.25f * wm + 0.35f * wp);
 
     // ---- Fish.
@@ -1695,7 +1891,10 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The drop: the mantas' loop, the eggs (a burst on the downbeat, then the corals keep spawning while the
     // drop lasts; at its end they thin out over several seconds), the corals breathing with the beat.
     const float enter = smoothstepf(0.f, 1.f, mantaK_);
-    mantaK_ = approach(mantaK_, dropOn_ ? 1.f : 0.f, dropOn_ ? 0.18f : 0.12f, dt);
+    // (on their way a little ahead of the drop: in view on its first beats)
+    const bool mantaCome = dropOn_ || (dusk_.how == DropMove::COMING && dusk_.to < 2.5f);
+    if (mantaCome && mantaK_ < 0.004f && !dropOn_) mantaT_ = 0.f;
+    mantaK_ = approach(mantaK_, mantaCome ? 1.f : 0.f, mantaCome ? 0.5f : 0.3f, dt);
     mantaT_ += wdt;
     vec3 mantaP[2], mantaD[2];
     float mantaBank[2] = {0.f, 0.f};
@@ -1710,10 +1909,11 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     const bool mantaOn = mantaK_ > 0.01f && overT_ < 0.f && camD_ > 7.f;
     if (!f.paused) {
         if (dropOn_) {
-            spawnAcc_ += dt * (40.f + 0.5f * (float)slots_.size());
+            spawnAcc_ += dt * 20.f;
             spawnAcc_ = std::min(spawnAcc_, 40.f);
             while (spawnAcc_ >= 1.f && !slots_.empty()) {
                 spawnAcc_ -= 1.f;
+                if (rng_.chance(0.7f)) { eggInView(0.f); continue; }
                 const Slot& sl = slots_[rng_.irange(0, (int)slots_.size() - 1)];
                 if (camL_ > 36.f) {
                     // (at the tower's scale: a pink haze of eggs rising from the colonies all along its flanks)
@@ -1742,12 +1942,12 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         for (Egg& e : eggs_) {
             e.age += wdt;
             if (e.age < 0.f) continue;
-            const float es = e.r / 0.08f;
+            const float es = e.r / 0.08f * 1.6f;
             const float rise = (0.28f + 0.18f * e.seed) * es;
             e.p += vec3(0.18f * std::sin(time_ * 0.7f + e.seed * 40.f) * es, rise, 0.12f * std::cos(time_ * 0.6f + e.seed * 30.f) * es) * wdt;
             if (!dropOn_) e.fade = approach(e.fade, 0.f, 0.15f + 0.2f * e.seed, wdt);
             if (e.p.y > surfY_ - 0.2f) e.life = std::min(e.life, e.age);
-            if (camL_ <= 36.f && e.r > 0.4f) e.fade = approach(e.fade, 0.f, 0.3f, wdt); // (a new game: back to the reef)
+            if (e.r > 0.02f * camD_) e.fade = approach(e.fade, 0.f, 0.3f, wdt); // (a new game: back to the reef)
         }
         eggs_.erase(std::remove_if(eggs_.begin(), eggs_.end(), [](const Egg& e) { return e.age >= e.life || e.fade <= 0.f; }), eggs_.end());
     }
@@ -1805,28 +2005,30 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     // =========================================================== the world (multisampled, at the full resolution)
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const vec3 sunDir = normalize(vec3(std::sin(pal_.sunAz) * std::cos(pal_.sunEl), std::sin(pal_.sunEl),
-                                       std::cos(pal_.sunAz) * std::cos(pal_.sunEl) * -0.6f));
-    const float lightK = (1.f + 0.08f * lwm + 0.15f * lwp + 0.12f * life + 0.08f * lsw) * (1.f + 0.2f * smoothstepf(30.f, 37.f, camL_));
+                                       std::cos(pal_.sunAz) * std::cos(pal_.sunEl) *
+                                           lerpf(-0.6f, 1.7f, smoothstepf(30.f, 41.f, camL_))));
+    {
+        // the sun's view of what the camera frames
+        shadowR_ = camD_ * (camD_ < 15.6f ? 1.25f : 1.05f);
+        const vec3 c = lerp(eye_ + look_ * camD_, anchor_, 0.5f) - eye_;
+        const vec3 up = normalize(cross(sunDir, camR_));
+        shadowVP_ = mat4::ortho(-shadowR_, shadowR_, -shadowR_, shadowR_, 0.f, 6.f * shadowR_) *
+                    mat4::lookAt(c + sunDir * (3.f * shadowR_), c, up);
+    }
+    // (low effects: no shadow map round the tower, its thousands of colonies drawn once)
+    const float shadowK = low_ ? 1.f - smoothstepf(31.f, 35.f, camL_) : 1.f;
     auto setReef = [&](GLuint p) {
         set3f(p, "uEye", eye_);
         set3f(p, "uSunDir", sunDir);
-        set3f(p, "uSunC", pal_.sun * (1.08f * lightK));
-        set3f(p, "uShadeC", pal_.shade * 1.1f);
-        set3f(p, "uRimC", pal_.rim);
         set3f(p, "uWaterC", pal_.water);
         set3f(p, "uDeepC", pal_.deep);
         set3f(p, "uHazeC", pal_.haze);
-        set3f(p, "uCausticC", pal_.caustic * (0.9f + 0.25f * lwp));
-        // (the water's clarity grows with the scale: the reef's whole size reads through its haze)
-        set1f(p, "uFogD", pal_.fog * (1.f + 0.06f * lwp) * std::pow(std::max(1.f, camD_ / 15.6f), 1.f));
+        // (a warm glow in a blue water: it takes the blue out of it as it comes in, or the two would make a gray)
+        set1f(p, "uWarm", saturate((pal_.haze.x - pal_.haze.z) / std::max(pal_.haze.x, 0.01f)));
         set1f(p, "uTime", time_);
-        set1f(p, "uCaustK", pal_.caustics * (1.f + 0.25f * kickK_));
         set1f(p, "uCaustPhase", causticPhase_);
         set1f(p, "uBridge", bridge);
-        set1f(p, "uNight", pal_.night);
-        set1f(p, "uGlowK", pal_.glow * (1.f + 0.3f * lwp + 0.3f * life));
         set3f(p, "uBridgeCol", bridge_.color);
-        set1f(p, "uLensD", 0.04f * camD_);
         set1f(p, "uSurfY", surfY_);
         set1f(p, "uTowerH", towerH_);
         float mv[reef::MAX_MOUNDS * 4], ms[reef::MAX_MOUNDS];
@@ -1839,7 +2041,67 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         glUniform1fv(ugl::U(p, "uMoundSeed"), reef::MAX_MOUNDS, ms);
         glUniform1i(ugl::U(p, "uMoundN"), moundCount_);
         glUniform1i(ugl::U(p, "uCaustTex"), 3);
-        set1f(p, "uNoiseExact", camD_ < 0.5f ? 1.f : 0.f);
+        // (up close the water closes in too, more slowly than the scale: the floor melts into the blue)
+        set1f(p, "uFogD", pal_.fog * (camD_ < 15.6f ? std::pow(camD_ / 15.6f, 0.77f) : std::pow(camD_ / 15.6f, 0.98f) * (1.f + 0.6f * smoothstepf(36.f, 44.f, camL_))));
+        set3f(p, "uSunC", pal_.sun * (1.75f * (1.f + 0.05f * lwm + 0.08f * lwp) * (1.f + 0.25f * smoothstepf(30.f, 40.f, camL_))));
+        set3f(p, "uShadeC", pal_.shade * 1.4f);
+        set1f(p, "uCaustK", pal_.caustics);
+        set1f(p, "uGlowK", pal_.glow);
+        set3f(p, "uExt", vec3(1.55f, 0.95f, 0.8f));
+        set3f(p, "uBounceC", pal_.sand * pal_.sun * 0.3f);
+        set2f(p, "uCausO", P0_.x, P0_.z);
+        {   // the threads of light keep about the same size on screen: two octaves of scale, one fading into the other
+            const float o = std::log2(1.f / (std::max(camD_, 0.03f) * (camD_ < 15.6f ? 0.5f : 0.5f * std::pow(15.6f / camD_, 0.35f)))), i = std::floor(o), k = o - i;
+            set3f(p, "uCausS", vec3(std::exp2(i), std::exp2(i + 1.f), smoothstepf(0.f, 1.f, k)));
+        }
+        glUniform1i(ugl::U(p, "uShadowTex"), 5);
+        glUniform1i(ugl::U(p, "uBrainTex"), 6);
+        setMat(p, "uShadowVP", shadowVP_);
+        set1f(p, "uShadowOn", shadowK);
+        set1f(p, "uShadowTx", 1.f / shadowN_);
+        set1f(p, "uShadowBias", 2.5f * shadowR_ / shadowN_);
+        set4f(p, "uWave", (float)std::fmod(music.beat * 0.25, 1.0), dropLight_, 0.95f * camD_, dropLight_ * 2.1f);
+        set3f(p, "uWaveA", pal_.reef[4] * 0.9f);
+        set3f(p, "uWaveB", lerp(pal_.reef[1], pal_.reef[7], 0.5f) * 1.1f);
+        set3f(p, "uWaveO", anchor_);
+    };
+
+    // the reef's shadow, in the sun's view, the world's target then bound again
+    auto drawShadows = [&](const std::vector<float> (&inst)[reef::K_COUNT][reef::TEMPLATES][reef::LODS]) {
+        glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
+        glViewport(0, 0, shadowN_, shadowN_);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(1.5f, 3.f);
+        glUseProgram(progShadow_);
+        setReef(progShadow_);
+        setMat(progShadow_, "uVP", shadowVP_);
+        const float sa = 0.18f + 0.1f * wm + 0.12f * wp;
+        set2f(progShadow_, "uSurge", sa * std::cos(0.4f), sa * std::sin(0.4f));
+        auto draw = [&](const MeshGL& m, const std::vector<float>& v) {
+            glBindVertexArray(m.vao);
+            glBindBuffer(GL_ARRAY_BUFFER, m.inst);
+            glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
+            glDrawElementsInstanced(GL_TRIANGLES, m.count, GL_UNSIGNED_INT, nullptr, (GLsizei)(v.size() / 16));
+        };
+        for (int k = 0; k < reef::K_COUNT; k++)
+            for (int t = 0; t < reef::TEMPLATES; t++) {
+                // (what is near a level simpler than it is drawn, the rest the simplest, all in one draw)
+                if (!low_ && !inst[k][t][0].empty()) draw(coral_[k][t][1], inst[k][t][0]);
+                std::vector<float> rest;
+                for (int l = low_ ? 0 : 1; l < reef::LODS; l++) rest.insert(rest.end(), inst[k][t][l].begin(), inst[k][t][l].end());
+                if (!rest.empty()) draw(coral_[k][t][low_ ? 2 : 3], rest);
+            }
+        std::vector<float> rv[reef::TEMPLATES];
+        for (const Rock& b : rocks_) {
+            if (b.grow <= 0.002f || b.size > 6.f * shadowR_ || length(b.p - anchor_) > 3.f * shadowR_ + b.size) continue;
+            const float q[16] = {b.p.x, b.p.y - (1.f - b.grow) * 0.3f * b.size, b.p.z, b.size, b.yaw, b.grow, b.seed, 7.f, 0, 0, 0, 0.f, 0, 0, 0, 0.f};
+            rv[b.tmpl].insert(rv[b.tmpl].end(), q, q + 16);
+        }
+        for (int t = 0; t < reef::TEMPLATES; t++)
+            if (!rv[t].empty()) draw(rockM_[t][1], rv[t]);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        msT_.bind();
     };
 
     // the caustics' tile
@@ -1848,9 +2110,26 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
     glUseProgram(progCaustic_);
     set1f(progCaustic_, "uPhase", causticPhase_);
-    ugl::drawFullscreen();
+    {
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glBindVertexArray(causVao_);
+        glDrawElements(GL_TRIANGLES, causCount_, GL_UNSIGNED_INT, nullptr);
+        glDisable(GL_BLEND);
+    }
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, caustT_.tex);
+    {
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glActiveTexture(GL_TEXTURE5);
+        glBindTexture(GL_TEXTURE_2D, shadowTex_);
+        glActiveTexture(GL_TEXTURE6);
+        glBindTexture(GL_TEXTURE_2D, brainTex_);
+        glActiveTexture(GL_TEXTURE7);
+        glBindTexture(GL_TEXTURE_2D, randTex_);
+    }
     glActiveTexture(GL_TEXTURE4);
     glBindTexture(GL_TEXTURE_2D, noiseTex_);
     glActiveTexture(GL_TEXTURE0);
@@ -1864,13 +2143,14 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
     glDepthMask(GL_TRUE);
-    const float pixK = 2.f * tanH_ / (float)lowH_ * 1.6f; // (what is under a couple of pixels is not drawn)
+    const float pixK = 2.f * tanH_ / (float)lowH_ * (low_ ? 3.f : 1.6f); // (what is under a couple of pixels is not drawn)
     auto tiny = [&](const vec3& p, float size) { return size < length(p - eye_) * pixK; };
     // the corals (their level of detail by their size on screen)
     const float lodK = 2.f * tanH_ / (float)worldT_.h;
+    const float lodF = low_ ? 1.8f : 1.f; // (low effects: simpler sooner)
     auto lodOf = [&](const vec3& p, float size) {
         const float px = size / std::max(length(p - eye_) * lodK, 1e-9f);
-        return px > 220.f ? 0 : px > 80.f ? 1 : px > 26.f ? 2 : 3;
+        return px > 220.f * lodF ? 0 : px > 80.f * lodF ? 1 : px > 26.f * lodF ? 2 : 3;
     };
     // (out of the view, a margin for the size around its foot and its sway)
     auto unseen = [&](const vec3& p, float size) {
@@ -1889,6 +2169,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
             std::vector<float>& to = inst[s.kind][s.tmpl][lodOf(s.p, s.size)];
             to.insert(to.end(), q, q + 16);
         }
+        if (shadowK > 0.f) drawShadows(inst);
         glUseProgram(progCoral_);
         setReef(progCoral_);
         setMat(progCoral_, "uVP", vp3_);
@@ -1940,6 +2221,22 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
                                  (float)sp, 0.35f + 0.25f * saturate(fi.speed / 2.f), fi.bank, 1.f};
             inst[sp].insert(inst[sp].end(), q, q + 12);
         }
+        if (mantaK_ > 0.01f && overT_ < 0.f && camD_ <= 7.f) {
+            // (at the scale of the polyp, of the bommie, a few fish pass in the blue behind instead of the mantas)
+            const float in = smoothstepf(0.f, 1.f, mantaK_);
+            auto at = [&](float t, int i) {
+                const float a = i * 2.39996f, u = std::fmod(t * 0.075f + 0.12f, 1.f);
+                const float nx = mantaSide_ * (1.45f - 2.9f * u) + 0.16f * std::cos(a) * std::sqrt((float)i / 7.f) + 0.02f * std::sin(t * 0.8f + a);
+                const float ny = 0.42f + 0.07f * std::sin(t * 0.5f) + 0.13f * std::sin(a) * std::sqrt((float)i / 7.f) + 0.9f * (1.f - in);
+                const vec3 d = normalize(look_ + camR_ * (nx * tanH_ * aspect_) + camU_ * (ny * tanH_));
+                return eye_ + d * (camD_ * (1.5f + 0.1f * (i % 3)));
+            };
+            for (int i = 0; i < 7; i++) {
+                const vec3 p = at(mantaT_, i), d = normalize(at(mantaT_ + 0.1f, i) - p);
+                const float q[12] = {p.x, p.y, p.z, camD_ * (0.1f + 0.01f * (i % 4)), d.x, d.y, d.z, time_ * 7.f + i * 1.7f, (float)reef::F_CHROMIS, 0.5f, 0.f, 1.f};
+                inst[reef::F_CHROMIS].insert(inst[reef::F_CHROMIS].end(), q, q + 12);
+            }
+        }
         glUseProgram(progFish_);
         setReef(progFish_);
         setMat(progFish_, "uVP", vp3_);
@@ -1955,7 +2252,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         if (mantaOn) {
             float q[24];
             for (int k = 0; k < 2; k++) {
-                const float v[12] = {mantaP[k].x, mantaP[k].y, mantaP[k].z, (k == 0 ? 2.1f : 1.8f) * std::min(camD_ / 15.6f, 6.f), mantaD[k].x, mantaD[k].y, mantaD[k].z,
+                const float v[12] = {mantaP[k].x, mantaP[k].y, mantaP[k].z, (k == 0 ? 2.1f : 1.8f) * 1.4f * std::min(camD_ / 15.6f, 6.f), mantaD[k].x, mantaD[k].y, mantaD[k].z,
                                      time_ * TAU / 4.6f - 1.3f * k, 7.f, 0.f, mantaBank[k], 1.f};
                 std::copy(v, v + 12, q + 12 * k);
             }
@@ -1976,17 +2273,16 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progGround_, "uCrustC", pal_.crust);
     set3f(progGround_, "uCrust2C", pal_.crust2);
     set1f(progGround_, "uCover", smoothstepf(9.f, 40.f, shownLines_));
-    set1f(progGround_, "uSpread", 0.f);
+    set1f(progGround_, "uCausFine", 1.f);
     {
         // the place it began glows softly from afar
         const float mk = smoothstepf(38.f, 46.f, camL_);
         set4f(progGround_, "uMark", P0_.x, P0_.z, 2.f + 0.045f * camD_, mk * (1.1f + 0.4f * pal_.night));
         set3f(progGround_, "uMarkC", lerp(pal_.accent, vec3(1.f, 0.85f, 0.7f), 0.4f));
     }
-    set3f(progGround_, "uReefA", pal_.reef[0]);
-    set3f(progGround_, "uReefB", pal_.reef[2]);
-    set3f(progGround_, "uReefC", pal_.reef[4]);
-    set3f(progGround_, "uReefD", pal_.reef[1]);
+
+
+
     {
         // the mesh's centre, between the eye and what it looks at (snapped to the scale's own steps)
         const float step = std::exp2(std::round(std::log2(std::max(camD_ * 0.01f, 1e-4f))));
@@ -2005,6 +2301,10 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progWater_, "uCamU", camU_);
     set2f(progWater_, "uTan", tanH_ * aspect_, tanH_);
     set3f(progWater_, "uSurfC", pal_.surface);
+    { // (the waves about as fine on screen at every scale, as the caustics)
+        const float o = std::log2(20.f / std::max(camD_, 8.f)), i = std::floor(o);
+        set3f(progWater_, "uSeaS", vec3(std::exp2(i), std::exp2(i + 1.f), smoothstepf(0.f, 1.f, o - i)));
+    }
     ugl::drawFullscreen();
     glDepthFunc(GL_LESS);
     // the billboards: bubbles, seeds, specks (blended, the distance in alpha kept)
@@ -2044,14 +2344,14 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
                 vec3 c;
                 float R, H;
                 int n;
-                if (sc == 0) { c = mark; R = 0.09f * S + 4.f; H = 0.06f * S + 2.f; n = 700; }
+                if (sc == 0) { c = mark; R = 0.09f * S + 4.f; H = 0.06f * S + 2.f; n = 420; }
                 else {
                     // round the tower's flanks, at all heights
                     const float a = sr.range(0.f, TAU) + time_ * 0.006f * (sc % 2 ? 1.f : -1.f);
                     const float dep = towerH_ * sr.range(0.08f, 0.8f);
                     const float d = reef::towerR(dep, a) + S * sr.range(0.04f, 0.12f) + 6.f;
                     c = vec3(reef::TOWER_CX + std::cos(a) * d, -dep, reef::TOWER_CZ + std::sin(a) * d);
-                    R = S * sr.range(0.025f, 0.05f) + 3.f; H = S * sr.range(0.01f, 0.03f) + 1.f; n = 200;
+                    R = S * sr.range(0.025f, 0.05f) + 3.f; H = S * sr.range(0.01f, 0.03f) + 1.f; n = 110;
                 }
                 const vec3 colA = sc % 3 == 0 ? vec3(0.75f, 0.92f, 1.f) : sc % 3 == 1 ? lerp(pal_.reef[3], vec3(1.f), 0.3f) : lerp(pal_.reef[7], vec3(1.f), 0.4f);
                 const float spin = (sc % 2 ? 1.f : -1.f) * (0.18f + 0.06f * sc / 9.f);
@@ -2059,9 +2359,13 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
                     const float a = sr.range(0.f, TAU) + time_ * spin * (0.8f + 0.4f * sr.uniform());
                     const float rr = R * std::sqrt(sr.range(0.15f, 1.f));
                     const vec3 p = c + vec3(std::cos(a) * rr, H * (1.f + 0.35f * sr.range(-1.f, 1.f)) + 0.08f * R * std::sin(a * 2.f + i), std::sin(a) * rr);
-                    // each fish catches the light as it turns: a shimmer running round the school
-                    const float sh = 0.55f + 0.45f * std::sin(a * 3.f + time_ * 2.f + sr.uniform() * 6.f);
-                    glow(p, std::max(0.25f, S * (sc == 0 ? 0.0032f : 0.0026f)), colA * (1.f + 0.8f * sh), bigK * (0.6f + 0.4f * sh), 2, sr.uniform());
+                    // (little silver bodies along their way round, each flashing as it turns to the sun)
+                    const float dir = spin > 0.f ? 1.f : -1.f, fl = std::pow(0.5f + 0.5f * std::sin(a * 2.f + time_ * 0.9f + sc), 6.f);
+                    const vec3 t(-std::sin(a) * dir, 0.f, std::cos(a) * dir);
+                    const vec3 col = lerp(pal_.water * 0.45f, lerp(colA, vec3(1.f), 0.3f), 0.15f + 0.85f * fl);
+                    const float k = bigK * (0.75f + 0.25f * fl);
+                    const float q[12] = {p.x, p.y, p.z, std::max(0.32f, S * 0.0052f) * (0.75f + 0.5f * sr.uniform()), col.x, col.y, col.z, k, 4.f, 0.f, dot(t, camR_), dot(t, camU_)};
+                    pinst_.insert(pinst_.end(), q, q + 12);
                 }
             }
         }
@@ -2074,7 +2378,10 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
             if (e.age < 0.f) continue;
             const float a = smoothstepf(0.f, 0.6f, e.age) * (1.f - smoothstepf(e.life - 1.5f, e.life, e.age)) * e.fade *
                             (0.75f + 0.25f * std::sin(time_ * 2.f + e.seed * 50.f));
-            glow(e.p, e.r * (1.f + 0.4f * dropLight_), e.col, a, 3, e.seed);
+            // (under the macro lens, those near its focus only: beads, not wide soft discs)
+            const float ed = length(e.p - eye_) / camD_;
+            const float keep = camD_ < 7.f ? smoothstepf(0.7f, 0.85f, ed) * (1.f - smoothstepf(1.25f, 1.6f, ed)) : 1.f;
+            glow(e.p, e.r * (1.f + 0.4f * dropLight_), e.col, a * keep, 3, e.seed);
         }
         for (const Seed& s : seeds_) {
             if (s.age < 0.f || f.bare) continue;
@@ -2082,7 +2389,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
             const vec3 a = lerp(s.from, s.ctl, t), b = lerp(s.ctl, s.to, t);
             const vec3 p = lerp(a, b, t) + vec3(0.15f * std::sin(time_ * 2.f + s.seed * 30.f), 0.f, 0.f) * (1.f - t);
             const float al = smoothstepf(0.f, 0.15f, s.age / s.life) * (1.f - 0.5f * smoothstepf(0.85f, 1.f, s.age / s.life));
-            glow(p, 0.34f * camD_ / 15.6f, s.col, al, 1, s.seed);
+            glow(p, 0.13f * camD_ / 15.6f, s.col, al, 1, s.seed);
         }
         if (!pinst_.empty()) {
             glUseProgram(progGlow_);
@@ -2104,31 +2411,86 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     split_.end({&worldT_}, &vp3_, &eye_);
 
     // =========================================================== the scene (full resolution)
+    {
+        // the shafts, the lens, at half the resolution
+        const GLuint world = split_.tex(worldT_);
+        const float u0 = (-5.f - (viewC_.x - viewH_.x)) / (2.f * viewH_.x), u1 = (5.f - (viewC_.x - viewH_.x)) / (2.f * viewH_.x);
+        const float v0 = (-10.f - (viewC_.y - viewH_.y)) / (2.f * viewH_.y), v1 = (10.f - (viewC_.y - viewH_.y)) / (2.f * viewH_.y);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, world);
+        halfT_.bind();
+        glUseProgram(progHalf_);
+        set1i(progHalf_, "uWorld", 0);
+        ugl::drawFullscreen();
+        glBindTexture(GL_TEXTURE_2D, halfT_.tex);
+        shaftT_.bind();
+        glUseProgram(progShaft_);
+        setReef(progShaft_);
+        if (worldSplit() > 1) set1f(progShaft_, "uShadowOn", 0.f); // (its map is being drawn, over several frames)
+        set1i(progShaft_, "uWorld", 0);
+        set3f(progShaft_, "uLook", look_);
+        set3f(progShaft_, "uCamR", camR_);
+        set3f(progShaft_, "uCamU", camU_);
+        set2f(progShaft_, "uTan", tanH_ * aspect_, tanH_);
+        {
+            const float reach = 3.2f * std::max(camD_, 0.3f), o = std::log2(0.45f / std::max(camD_, 0.03f)), i = std::floor(o);
+            set4f(progShaft_, "uShaft", reach, std::exp2(i), low_ ? 6.f : 12.f, smoothstepf(0.f, 1.f, o - i));
+        }
+        ugl::drawFullscreen();
+        softT_.bind();
+        glUseProgram(progSoft_);
+        set1i(progSoft_, "uTex", 0);
+        glBindTexture(GL_TEXTURE_2D, shaftT_.tex);
+        ugl::drawFullscreen();
+        glBindTexture(GL_TEXTURE_2D, halfT_.tex);
+        if (!low_) {
+        const float px = blurT_.h / 360.f; // (the radii as at 720 lines)
+        const float macro = 1.f - smoothstepf(0.3f, 9.f, camD_), wide = 1.f - smoothstepf(14.f, 26.f, camD_);
+        auto lens = [&](GLuint p) {
+            set1f(p, "uFocus", camD_);
+            set3f(p, "uLens", vec3((1.2f * wide + 6.5f * macro) * px, (2.6f * wide + 6.f * macro) * px, 0.12f + 0.25f * (1.f - macro)));
+        };
+        blurT_.bind();
+        glUseProgram(progBlur_);
+        set1i(progBlur_, "uWorld", 0);
+        lens(progBlur_);
+        set4f(progBlur_, "uWellUv", u0, v0, u1, v1);
+        set1f(progBlur_, "uWell", f.bare ? 0.f : 7.f * px * (1.f - bridge));
+        set1f(progBlur_, "uTaps", macro > 0.1f ? 24.f : 12.f);
+        {
+            const float L[4] = {-9.6f, -6.6f, -5.4f, 1.9f}, N[4] = {5.4f, -3.6f, 7.8f, 9.f};
+            float c[8];
+            for (int k = 0; k < 2; k++)
+                for (int i = 0; i < 4; i++)
+                    c[k * 4 + i] = ((k ? N : L)[i] - (i & 1 ? viewC_.y - viewH_.y : viewC_.x - viewH_.x)) / (2.f * (i & 1 ? viewH_.y : viewH_.x));
+            glUniform4fv(ugl::U(progBlur_, "uCalm"), 2, c);
+        }
+        ugl::drawFullscreen();
+        }
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, low_ ? halfT_.tex : blurT_.tex);
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, softT_.tex);
+        glActiveTexture(GL_TEXTURE0);
+        glUseProgram(progComp_);
+        set1i(progComp_, "uBlurT", 1);
+        set1i(progComp_, "uShaftT", 2);
+        set4f(progComp_, "uWellUv", u0, v0, u1, v1);
+        set1f(progComp_, "uWell", f.bare ? 0.f : 1.f);
+        set1f(progComp_, "uExpo", 1.15f);
+        set1f(progComp_, "uContrast", 1.14f);
+        set3f(progComp_, "uLift", lerp(vec3(1.f), pal_.water * (1.f / std::max(0.05f, dot(pal_.water, vec3(0.3f, 0.5f, 0.2f)))), 0.22f));
+        set3f(progComp_, "uGain", lerp(vec3(1.f), pal_.sun * (1.f / std::max(0.05f, dot(pal_.sun, vec3(0.3f, 0.5f, 0.2f)))), 0.35f));
+    }
     sceneT_.bind();
     glUseProgram(progComp_);
-    setReef(progComp_);
+    set1f(progComp_, "uBridge", bridge);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
-    set3f(progComp_, "uLook", look_);
-    set3f(progComp_, "uCamR", camR_);
-    set3f(progComp_, "uCamU", camU_);
-    set2f(progComp_, "uTan", tanH_ * aspect_, tanH_);
     set3f(progComp_, "uRayC", pal_.ray * (1.f - bridge));
-    set2f(progComp_, "uSunVP", 0.5f + 0.35f * std::sin(pal_.sunAz) * std::cos(pal_.sunEl) * 2.f, 1.f + 1.6f * std::tan(pal_.sunEl) * 0.5f);
-    set1f(progComp_, "uRays", pal_.rays * (0.75f + 0.15f * lwm + 0.3f * lwp + 0.3f * life + 0.15f * lsw));
     set1f(progComp_, "uSat", pal_.sat);
-    set1f(progComp_, "uFocus", camD_);
-    set1f(progComp_, "uDof", 9.f * (1.f - smoothstepf(0.35f, 4.f, camD_)) * worldT_.h / 720.f);
-    set1f(progComp_, "uBlurPx", (float)worldT_.h / lowH_); // (the well's blur as wide as it was)
-    set1f(progComp_, "uRayScale", std::clamp(camD_ / 15.6f, 0.01f, 8.f));
-    {
-        // the well's rectangle in uv (the world is blurred behind it)
-        const float u0 = (-5.3f - (viewC_.x - viewH_.x)) / (2.f * viewH_.x), u1 = (5.3f - (viewC_.x - viewH_.x)) / (2.f * viewH_.x);
-        const float v0 = (-10.3f - (viewC_.y - viewH_.y)) / (2.f * viewH_.y), v1 = (10.3f - (viewC_.y - viewH_.y)) / (2.f * viewH_.y);
-        set4f(progComp_, "uWellUv", u0, v0, u1, v1);
-        set1f(progComp_, "uBlur", f.bare ? 0.f : 1.f - bridge);
-    }
+    set1f(progComp_, "uRays", pal_.rays * 1.1f);
     ugl::drawFullscreen();
 
     glEnable(GL_BLEND);
@@ -2138,8 +2500,8 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
         set3f(progVeil_, "uRail", lerp(pal_.rail * 0.5f, bridge_.ink * 0.4f, bridge));
-        set1f(progVeil_, "uWellA", 0.93f);
-        set1f(progVeil_, "uColA", 0.5f * (1.f - bridge));
+        set1f(progVeil_, "uWellA", 0.95f);
+        set1f(progVeil_, "uColA", 0.45f * (1.f - bridge));
         set1f(progVeil_, "uRailA", 0.45f);
         set1f(progVeil_, "uPx", pxPerUnit_);
         set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], -5.f, layout::LEFT_COLUMN[3]);
@@ -2167,6 +2529,10 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
             glUseProgram(progCell_);
             setMat(progCell_, "uVP", vp_);
             set1f(progCell_, "uTime", time_);
+            set1i(progCell_, "uBrainTex", 6);
+            glActiveTexture(GL_TEXTURE6);
+            glBindTexture(GL_TEXTURE_2D, brainTex_);
+            glActiveTexture(GL_TEXTURE0);
             set1f(progCell_, "uShimmer", 1.f - pal_.night * 0.5f);
             set3f(progCell_, "uLightC", pal_.sun);
             set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));

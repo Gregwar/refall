@@ -300,25 +300,28 @@ void anemone(Mesh& m, Rng& r, int variant) {
                 return vec3(std::cos(th) * rr, 0.12f + 0.025f * std::sin(t * PI), std::sin(th) * rr);
             },
             [&](float, float v) { return vec4(0.f, v, 0.f, 0.f); }, true);
-    const int n = 44 + 10 * variant;
-    for (int i = 0; i < n; i++) {
-        const float a = r.range(0.f, TAU), d = 0.03f + 0.14f * std::sqrt(r.uniform());
-        vec3 p(std::cos(a) * d, 0.13f, std::sin(a) * d);
-        vec3 dir = normalize(vec3(std::cos(a) * (0.25f + d * 3.f), 1.f, std::sin(a) * (0.25f + d * 3.f)));
-        const float len = r.range(0.17f, 0.25f) * (variant == 2 ? 1.2f : 1.f);
+    // (slender tentacles in three rings, each arching out its own way, a small bead at its tip)
+    const int total = 58 + 10 * variant;
+    for (int i = 0; i < total; i++) {
+        const float ring = i < total * 0.24f ? 0.f : i < total * 0.58f ? 1.f : 2.f;
+        const float a = i * 2.39996f + r.range(-0.25f, 0.25f), d = 0.05f + 0.05f * ring + r.range(-0.012f, 0.012f);
+        vec3 p(std::cos(a) * d, 0.125f, std::sin(a) * d);
+        const float lean = 0.18f + 0.36f * ring + r.range(-0.12f, 0.12f), side = r.range(-0.5f, 0.5f);
+        vec3 dir = normalize(vec3(std::cos(a + side) * std::sin(lean), std::cos(lean), std::sin(a + side) * std::sin(lean)));
+        const float len = r.range(0.2f, 0.29f) * (1.f - 0.07f * ring) * (variant == 2 ? 1.15f : 1.f);
+        const vec3 bend = vec3(std::cos(a - side), r.range(-0.35f, 0.15f), std::sin(a - side)) * r.range(0.05f, 0.13f);
         std::vector<vec3> pts;
         std::vector<float> rad, al;
-        const int seg = 6;
+        const int seg = 10;
         for (int s = 0; s <= seg; s++) {
             const float t = (float)s / seg;
             pts.push_back(p);
-            // a fat tentacle swelling into a bulb at its tip (a bubble-tip anemone)
-            rad.push_back(0.026f * (1.f - 0.3f * t) + 0.012f * smoothstepf(0.6f, 1.f, t));
+            rad.push_back(0.0185f * (1.f - 0.5f * t) + 0.0075f * std::exp(-sq((t - 0.97f) / 0.07f)));
             al.push_back(t);
-            dir = normalize(dir + vec3(std::cos(a), -0.3f, std::sin(a)) * 0.1f);
+            dir = normalize(dir + bend);
             p = p + dir * (len / seg);
         }
-        tube(m, pts, rad, al, 7, 1.f, r.uniform(), true);
+        tube(m, pts, rad, al, 10, 1.f, r.uniform(), true);
     }
 }
 
