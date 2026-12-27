@@ -720,7 +720,7 @@ vec3 gC, gN;   // the grid's cells, how many across a cube (even: each row half 
 // (0 long grains, 1 round peas, 2 flat almonds, 3 big kidney beans, 4 striped sunflower seeds, 5 fine millet, 6 lentils)
 int gType;
 float gTop, gSeed;
-float topAt(vec2 xz) { return gTop + 0.025 * sin(xz.x * 11.0 + gSeed) * sin(xz.y * 9.0 + gSeed * 1.7); }
+float topAt(vec2 xz) { return gTop + 0.025 * sin(xz.x * 12.5664 + gSeed) * sin(xz.y * 9.0 + gSeed * 1.7); }
 float rowOff(float y, float z) { return 0.5 * mod(y + z, 2.0); }
 // the cell holding p; its grain: its center, its radii, its turn and tilt (the same in every cube of the kind, so that
 // a piece's cubes are one bed)
@@ -769,9 +769,9 @@ float sdBed(vec3 p, out vec3 hitC, out vec3 hitR, out float hitA, out float hitT
     grain(id, c, r, ang, tilt);
     hitC = c; hitR = r; hitA = ang; hitT = tilt;
     // only under the bed's top, and not through the glass
-    if (c.y > topAt(c.xz) || any(greaterThan(c, inHi)) || any(lessThan(c, inLo))) return 1e3;
+    if (c.y > topAt(c.xz) || sdPiece(c, inLo, inHi, HI, 0.0) > 0.0) return 1e3;
     // pressed flat against the glass where they touch it
-    return max(sdGrain(toLocal(p - c, ang, tilt), r), sdBox(p - (inLo + inHi) * 0.5, (inHi - inLo) * 0.5 - 0.004, 0.0));
+    return max(sdGrain(toLocal(p - c, ang, tilt), r), sdPiece(p, inLo, inHi, HI, 0.0) + 0.004);
 }
 vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
     // ---- through the thin glass into the cube (its faces parallel: the ray keeps its way), to the inner box
@@ -783,13 +783,21 @@ vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
     vec3 t0 = (inLo - p) * inv, t1 = (inHi - p) * inv;
     vec3 tmin = min(t0, t1), tmax = max(t0, t1);
     float tN = max(max(tmin.x, tmin.y), max(tmin.z, 0.0)), tF = min(min(tmax.x, tmax.y), tmax.z);
+    if (cross2) { // (through either bar)
+        vec2 a0 = (vec2(-HI) - p.xy) * inv.xy, a1 = (vec2(HI) - p.xy) * inv.xy, lo = min(a0, a1), hi = max(a0, a1);
+        float n1x = max(max(tmin.x, lo.y), max(tmin.z, 0.0)), f1x = min(min(tmax.x, hi.y), tmax.z);
+        float n1y = max(max(lo.x, tmin.y), max(tmin.z, 0.0)), f1y = min(min(hi.x, tmax.y), tmax.z);
+        bool inX = f1x > n1x, inY = f1y > n1y;
+        tN = inX && inY ? min(n1x, n1y) : inX ? n1x : n1y;
+        tF = inX && inY ? max(f1x, f1y) : inX ? f1x : f1y;
+    }
     vec3 col;
     gType = int(v0.w + 0.5);
     gSeed = v3.x;
     gTop = 0.25;
     gN = gType == 5 ? vec3(8.0) : gType == 1 || gType == 3 ? vec3(6.0) : vec3(6.0, 10.0, 6.0);
     gC = 1.0 / gN;
-    if (cHi.y > 0.5) gTop = 2.0;
+    if (pRows.y > 0.5) gTop = 2.0; // (full to the brim but in the piece's top row)
     bool seedHit = false;
     vec3 hp = vec3(0.0), hc, hr;
     float ha, ht;
@@ -814,11 +822,11 @@ vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
         // a lit grain: its own shade, darker deep in the bed (the light reaches it less)
         vec3 lq = toLocal(hp - hc, ha, ht);
         vec3 n = fromLocal(normalize(lq / (hr * hr)), ha, ht);
-        float h = hash13(cellOf(hp) + gSeed);
+        float h = hash13(mod(cellOf(hp) + gN * 4.0, gN) + gSeed);
         vec3 alb = tint * (0.78 + 0.4 * h);
         if (gType == 4) alb *= 0.62 + 0.38 * smoothstep(0.25, 0.6, abs(fract(lq.z / hr.z * 1.6 + 0.5) - 0.5) * 2.0);   // stripes
         if (gType == 3) alb = mix(alb, vec3(1.0), smoothstep(0.012, 0.0, length(lq.xz - vec2(0.0, hr.z * 0.6)) - 0.006) * 0.5);
-        float depth = max(min(topAt(hp.xz), 0.25) - hp.y, 0.0) * 0.55;
+        float depth = max(0.75 - pieceUp(hp.y), 0.0) * 0.55; // (in the whole piece)
         float ao = mix(0.32, 1.0, exp(-depth * 5.5)) * (0.75 + 0.25 * smoothstep(-0.6, 0.6, n.y));
         float ndl = max(dot(n, sunDir), 0.0);
         col = alb * (0.38 + 0.8 * ndl) * ao;
@@ -832,7 +840,7 @@ vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
         col *= vec3(0.96, 0.98, 0.97);   // through the glass
         // the bed glowing through its grains, full of its color: brighter toward the top of the cube
         vec3 tB = tint / max(max(tint.r, tint.g), max(tint.b, 1e-3));
-        col = mix(col, mix(tB * tint * 0.55, tB, mix(cLo.y > 0.5 ? 0.62 : 0.0, cHi.y > 0.5 ? 0.62 : 1.0, smoothstep(-0.5, 0.5, p1.y))), 0.34) * 1.12;
+        col = mix(col, mix(tB * tint * 0.55, tB, smoothstep(0.0, 1.0, pieceUp(p1.y))), 0.34) * 1.12;
     } else {
         // the air above the seeds: the world through the glass, darkened and bent, the seeds' glow rising in it
         vec2 off = (d.xy - D.xy) * 1.4;

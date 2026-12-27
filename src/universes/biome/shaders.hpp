@@ -250,7 +250,18 @@ float bulge(vec3 p, float h) {
 }
 // the box's bounds: a stack's cube runs on into its piece's neighbours (cLo / cHi: the sides joined, 1), one block
 vec3 bLo = vec3(-H), bHi = vec3(H), cLo = vec3(0.0), cHi = vec3(0.0);
-float sdOut(vec3 p) { return sdBox(p - (bLo + bHi) * 0.5, (bHi - bLo) * 0.5, RO) - bul * bulge(p, H); }
+bool cross2 = false;    // joined on two sides round an inner corner of the piece: two bars crossing, the corner left open
+vec2 pRows = vec2(0.0); // the piece's rows below this cube, and above
+float sdBar(vec3 p, vec3 lo, vec3 hi, float r) { return sdBox(p - (lo + hi) * 0.5, (hi - lo) * 0.5, r); }
+// (h: half a bar's width)
+float sdPiece(vec3 p, vec3 lo, vec3 hi, float h, float r) {
+    if (!cross2) return sdBar(p, lo, hi, r);
+    return min(sdBar(p, vec3(lo.x, -h, lo.z), vec3(hi.x, h, hi.z), r), sdBar(p, vec3(-h, lo.y, lo.z), vec3(h, hi.y, hi.z), r));
+}
+float sdOut(vec3 p) { return sdPiece(p, bLo, bHi, H, RO) - bul * bulge(p, H); }
+// the height in the whole piece, 0 at its foot, 1 at its top; the distance under its top
+float pieceUp(float y) { return clamp((y + 0.5 + pRows.x) / (1.0 + pRows.x + pRows.y), 0.0, 1.0); }
+float underTop(float y) { return pRows.y + 0.5 - y; }
 vec3 nOut(vec3 p) {
     const vec2 k = vec2(1.0, -1.0) * 0.0015;
     return normalize(k.xyy * sdOut(p + k.xyy) + k.yyx * sdOut(p + k.yyx) + k.yxy * sdOut(p + k.yxy) + k.xxx * sdOut(p + k.xxx));
@@ -286,6 +297,12 @@ vec3 sort3(vec3 a) {
     float lo = min(a.x, min(a.y, a.z)), hi = max(a.x, max(a.y, a.z));
     return vec3(lo, a.x + a.y + a.z - lo - hi, hi);
 }
+// how far a point of the surface is from the nearest edge
+float barEdge(vec3 p, vec3 lo, vec3 hi) { return sort3((hi - lo) * 0.5 - abs(p - (lo + hi) * 0.5)).y; }
+float edgeDist(vec3 p) {
+    if (!cross2) return barEdge(p, bLo, bHi);
+    return max(barEdge(p, vec3(bLo.x, -H, bLo.z), vec3(bHi.x, H, bHi.z)), barEdge(p, vec3(-H, bLo.y, bLo.z), vec3(H, bHi.y, bHi.z)));
+}
 )";
 
 // ---------------------------------------------------------------- the stack's cubes (at the board plane)
@@ -298,7 +315,7 @@ layout(location = 0) in vec2 aQ;
 layout(location = 1) in vec4 a0;   // x, y, size, piece type
 layout(location = 2) in vec4 a1;   // linear rgb (its fill's color), alpha
 layout(location = 3) in vec4 a2;   // ghost, crack, -, -
-layout(location = 4) in vec4 a3;   // seed, the sides joined to its piece's cubes (bits: left, right, below, above), the crack's point (the front face's frame)
+layout(location = 4) in vec4 a3;   // seed, how it is joined to its piece's cubes (bits: left, right, below, above, an inner corner; then the piece's rows below, above: 2 bits each), the crack's point (the front face's frame)
 uniform mat4 uVP;
 uniform float uTiltY;
 out vec2 vP;
@@ -352,6 +369,8 @@ vec4 shade(vec2 sP) {
     if ((msk & 2) != 0) { bHi.x = 0.9; cHi.x = 1.0; }
     if ((msk & 4) != 0) { bLo.y = -0.9; cLo.y = 1.0; }
     if ((msk & 8) != 0) { bHi.y = 0.9; cHi.y = 1.0; }
+    cross2 = (msk & 16) != 0;
+    pRows = vec2(float((msk >> 5) & 3), float((msk >> 7) & 3));
     // ---- the ray: the pixel is where it crosses the front face's plane
     vec3 o = vec3(sP, H) - D * 0.8;
     float t = 0.0, md = 1e9;
@@ -372,8 +391,7 @@ vec4 shade(vec2 sP) {
     vec3 n1 = nOut(p1);
     if (v2.x > 0.5) {
         // the ghost: an empty glass cube, its edges bright, a faint tint of its fill's color inside
-        vec3 a = sort3(abs(p1 - (bLo + bHi) * 0.5) + (H - (bHi - bLo) * 0.5));
-        float edge = smoothstep(px * 2.5 + RO * 0.5, RO * 0.3, H - a.y);
+        float edge = smoothstep(px * 2.5 + RO * 0.5, RO * 0.3, edgeDist(p1));
         vec3 ec = mix(tint, vec3(1.0), 0.6);
         return vec4(mix(ec, uBridgeInk, uBridge), (edge * 0.8 + 0.12) * cover * v1.a);
     }
@@ -388,8 +406,7 @@ vec4 shade(vec2 sP) {
     col += uSunCol * pow(max(dot(refl, sunDir), 0.0), 220.0) * uSurf.z;
     // ---- crisp bright lines: the glass's outer edges, and the fill's outline seen through the clear glass
     {
-        vec3 a = sort3(abs(p1 - (bLo + bHi) * 0.5) + (H - (bHi - bLo) * 0.5));
-        float edge = smoothstep(max(RO * 0.8, RO * 0.35 + px * 1.6), RO * 0.35, H - a.y);
+        float edge = smoothstep(max(RO * 0.8, RO * 0.35 + px * 1.6), RO * 0.35, edgeDist(p1));
         vec3 lc = lightP ? vec3(1.0) : mix(uSkyLow, vec3(1.0), 0.7);
         col = mix(col, lc, clamp(edge * uSurf.w + gInner * (lightP ? 0.6 : 0.7), 0.0, 1.0));
     }
