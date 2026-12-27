@@ -1,12 +1,18 @@
 #pragma once
-// ORIGAMI: folded paper pieces on a sheet, cleared rows folded into paper cranes that gather around the well
-// (see origami.cpp).
-#include <string>
+// ORIGAMI: a landscape folded out of dyed paper that rises with the lines, strings of paper cranes filling its sky, a
+// paper dragon bursting out of its sun in the drops (see origami.cpp).
+#include <functional>
+#include <memory>
 #include <vector>
 
 #include "ugl.hpp"
 #include "universe.hpp"
-#include "universes/origami/ring.hpp"
+#include "universes/origami/crane.hpp"
+
+namespace origami {
+struct Mountain;
+struct Range;
+}
 
 class OrigamiUniverse : public Universe {
 public:
@@ -16,122 +22,141 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
-    void dropEnd() override { dropMode_ = false; }
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
-    void levelUp() override;
-    void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
+    void levelUp() override { refresh(1.f); }
     void render(const Frame& f, GLuint fbo) override;
-    vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
+    bool hostText() const override { return true; }
+    void hudLine(const HudText& h, text::Line& out) override;
+    HudInk hudInk(const HudText& h) override;
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
-    bool hostText() const override { return true; }
-    void hudLine(const HudText& h, text::Line& out) override;
 
 private:
-    // ---- Pieces: folded cells (instanced quads, board units).
-    // x, y, half, mask | color, alpha | kind, progress, fold, lift | ridge mask (folding away), 0, 0, 0
-    struct CellInst { float a[4], b[4], c[4], d[4]; };
-    std::vector<CellInst> cells_, shadows_;
-    int ids_[22][10] = {};
-    float fold_[22][10] = {};   // how tightly the cell is folded (1 falling .. rest when settled)
-    int nextId_ = 1;
-    void syncIds(const Game& g);
+    struct Vtx { vec3 p, n, c; float d[4]; float ao, layers, mat; vec2 uv; };
+    using Mesh = std::vector<Vtx>;
+    struct Rot { // a turn: roll about z, then yaw about y, then pitch about x
+        vec3 x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1};
+        vec3 operator*(const vec3& p) const { return x * p.x + y * p.y + z * p.z; }
+    };
+    static Rot rotation(float yaw, float pitch, float roll);
+
+    // ---- Facets of paper: a corner, its color and how open to the sky it is.
+    struct Pt { vec3 p, c; float ao = 1.f; };
+    // (open: a bit per edge ab, bc, ca without a crease; cut: the corners' distances to the sheet's own edge)
+    void tri(Mesh& o, const Pt& a, const Pt& b, const Pt& c, float mat, float layers = 1.f, int open = 0, const float* cut = nullptr) const;
+    void quad(Mesh& o, const Pt& a, const Pt& b, const Pt& c, const Pt& d, float mat, float layers = 1.f, int open = 0) const;
+    void flat(Mesh& o, float x0, float y0, float x1, float y1, float z, const vec3& col, float mat) const; // seen at these places
+
+    // ---- The landscape.
+    Mesh land_, world_, board_;
+    float landKey_[3] = {-1.f, -1.f, -1.f};       // what the land was last built for
+    float grown_ = 0.f, growV_ = 0.f;             // the lines the landscape shows (eased), 50 the whole
+    float landLines_ = 0.f, open_ = 1.f;
+    void buildLand(float lines, float open);
+    void mountain(const origami::Mountain& m, float g, float open);
+    void range(const origami::Range& r, float g, float open);
+    void pine(const vec3& foot, float h, float g, int seed);
+    void buildWater(float open);
+    void buildSun(float open);
+    vec2 sunAt() const;
+    void buildClouds(float open);
+
+    // ---- The drop (dragon.cpp).
+    struct Spring {
+        float x = 0.f, v = 0.f;
+        void step(float to, float freq, float damp, float dt);
+    };
+    struct Drop {
+        bool on = false, ending = false;
+        float t = 0.f, out = 0.f, amt = 0.f;    // since the hit, since the end; 0 .. 1 the drop
+        float beatT = 0.f, barT = 0.f, clock = 0.f, along = 0.f;
+        long beat = -1;
+        int beats = 0, bars = 0;                // (the hit begins the first bar)
+        Spring kick, turn, barTurn;
+    } drop_;
+    vec3 glow_{0, 0, 0}, glowDir_{0, 0, 1};     // the dragon's light on the pieces
+    vec3 sunGlow_{0, 0, 0};                     // the sun's, from its side
+    void dropStart();
+    void dropUpdate(const MusicState& m, float dt);
+    void buildDrop();
+    struct Dragon {
+        std::function<vec4(float)> way; // its way, 0..1 round: a point, how large it is there
+        float head, length, show;       // where its head is, how much of the way its body takes; 1 .. 0 gone
+        vec3 back, belly, fin;
+    };
+    void drawDragon(const Dragon& d);
+
+    // ---- The board.
+    int32_t ids_[22][10] = {};
+    void buildWell();
     void buildBoard(const Game& g);
-    struct Folding { float x, y; int type, mask, ridge; float t, delay; }; // a cell folding away (a clear, game over)
+    void cell(float x, float y, float z, float sc, int mask, bool square, const vec3& col);
+    struct Folding { float x, y; int type, mask; bool square; float t, delay; }; // a cell folding away (game over)
     std::vector<Folding> folding_;
 
-    // ---- The cranes: one per cleared row, gathered around the well for the whole song.
+    // ---- The cranes: one a cleared row, on their threads for the rest of the song.
+    struct Slot { vec2 at; float z, scale; int strand; bool used; };
+    struct Strand { float x, z; float bottom, low; };
     struct Crane {
-        vec2 home{0, 0}, pos{0, 0}, from{0, 0};
-        float scale = 1.f;
-        int color = 0;           // 0..6 a piece's paper, 7 the accent (a quad)
-        int slot = -1;
-        float age = 0.f;         // since its row was cleared (the row slides out, is folded into a crane, flies off)
-        float arrive = 4.f;      // when it is in its place (the folding, then the flight)
-        int strip[10] = {};      // the row's papers (0..6), from the left
-        float stripY = 0.f;      // the row's height
-        float side = 1.f;        // the side the row slides out to
-        vec2 spot{0, 0};         // where it is folded, outside the well
-        float fold0 = 0.85f, foldEnd = 2.95f; // the folding starts, ends
-        float wingT = 1.f;       // a wing beat in progress (0..1)
-        float wingDelay = 0.f;
-        float hop = 0.f, hopV = 0.f;
-        float fly = 0.f;         // 0 perched .. 1 in the flock
-        float flyDelay = 0.f;
-        float orbit = 0.f, rx = 3.f, ry = 8.f, speed = 0.1f, phase = 0.f;
-        float face = 1.f;        // +1 facing right
+        int slot = -1, color = 0;
+        int strip[10] = {};
+        float rowY = 0.f, side = 1.f;
+        vec2 spot, at;           // where it is folded; where it is now (on screen, board units)
+        float z = 0.f, scale = 1.f;
+        float age = 0.f;         // since its row was cleared
+        float yaw = 0.f, pitch = 0.f, roll = 0.f;
+        float phase = 0.f, turn = 0.f;
+        float wing = 9.f;        // since its last wing beat began
+        float fly = 0.f;         // 1 in flight .. 0 on its thread
         bool leaving = false;
         float leaveT = 0.f;
-        vec2 vel{0, 0};
+        vec2 vel;
+        bool quad = false;
     };
+    std::vector<Slot> slots_;
+    std::vector<Strand> strands_;
     std::vector<Crane> cranes_;
-    std::vector<vec2> slots_;
-    std::vector<int> slotUsed_;   // crane count per slot (0 free)
+    float lastSide_ = -1.f, swayT_ = 0.f, foldZ_ = 7.f;
+    bool flownOff_ = false, prefilled_ = false;
     void planSlots();
     int takeSlot(float side);
-    void addCrane(float rowY, float side, const int* strip, int color, float scale);
-    void flockAway();            // every crane flies off (a new song, the teardown)
-    bool flownOff_ = false;      // the teardown sent the flock away
-    float lastSide_ = -1.f;      // the wall the last row left by
-    // The paper model: a face of folded paper (local units, z toward the viewer), its two sides' colours.
-    struct PFace { vec3 v[3]; vec3 front, back; float key; };
-    void craneModel(float F, float flap, const vec3& col, std::vector<PFace>& out) const;
-    void stripFaces(const Crane& c, float t, float flipX, std::vector<PFace>& out) const;
-    void emitFaces(std::vector<PFace>& faces, vec2 pos, float scale, float face, float alpha, float shadowOff,
-                   float shadowA, bool outline);
+    void addCrane(float rowY, const int* strip, int color, bool quad);
+    void flockAway();
+    vec2 sway(int strand, float y) const;
     void updateCranes(const MusicState& m, float dt, float wdt, bool paused);
-    void buildCranes();
-    std::vector<float> craneTris_, craneShadow_; // x, y, r, g, b, a (board space)
-
-    // ---- The HUD (its lettering: hudLine, the host letters it).
-    void drawHud(const std::vector<HudRect>& panels);
-    void hudInks(vec3& ink, vec3& halo, vec3& accent) const;
-    std::vector<float> shapes_;
-    void flushShapes();
+    void buildCranes(const MusicState& m);
+    void buildStrip(const Crane& c);
+    void drawCrane(Mesh& o, vec2 at, float z, float scale, const Rot& r, const paper_crane::Pose& k, const vec3& front, const vec3& back);
+    vec3 fromScreen(vec2 at, float z) const { // the point at depth z seen at `at` on the board's plane
+        const float k = 1.f - z / eye_.z;
+        return {eye_.x + (at.x - eye_.x) * k, eye_.y + (at.y - eye_.y) * k, z};
+    }
 
     // ---- GL.
-    GLuint progPaper_ = 0, progCell_ = 0, progTri_ = 0, progFinal_ = 0, progShape_ = 0;
-    GLuint quadVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, triVao_ = 0, triVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
-    ugl::Target sceneT_, shadowT_;
-    mat4 vp_;
+    GLuint prog_ = 0, progDepth_ = 0, progFinal_ = 0, fibre_ = 0;
+    GLuint vao_[2] = {}, vbo_[2] = {}, shTex_[2] = {}, shFbo_[2] = {};
+    int shSize_ = 2048;
+    ugl::MsTarget ms_;
+    ugl::Target flat_;
     vec2 viewC_{0, 0}, viewH_{22, 12.4f};
-    void drawCells(const std::vector<CellInst>& v);
-    void drawTris(const std::vector<float>& v);
+    vec3 eye_{0, -4, 30};
+    std::vector<paper_crane::Facet> facets_;
 
-    // ---- Song, variant.
+    // ---- Song, staging.
     int variant_ = 0;
-    uint64_t seed_ = 1;
-    vec3 sheet() const;        // the sheet now (linear), between its two sides
-    vec3 paper(int i) const;   // a piece's paper now (linear): 0..6, 7 the accent
-    vec3 lightDir() const;
-
-    // ---- Staging: continuous level 0 calm .. 2 peak.
-    int level_ = 1;
+    vec3 paper(int i) const; // 0..6 a piece's, 7 the accent
     bool hasLevel_ = false;
+    int level_ = 1;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
-    float energy_ = 0.5f;
-    bool dropMode_ = false;
-    float swell_ = 0.f;        // the drop's light swell
-    float flock_ = 0.f;        // the cranes asked to fly
-    int pattern_ = 0;          // the sheet's crease pattern
-    float patternA_ = 1.f;
-    bool patternOut_ = false;
-    float kickIn_ = 0.f, kickPrev_ = 0.f;
+    float lamp_ = 0.4f, sun_ = 0.4f, sunV_ = 0.f, hush_ = 0.f, wave_ = 0.f;
     double lastHalf_ = -1.0;
-    float beatClock_ = 0.f, flapPhase_ = 0.f;
-    int beatCount_ = 0;
-    float time_ = 0.f;
-
-    bool slowOn_ = false;
-    float slow_ = 0.f;
-    float overT_ = -1.f, over_ = 0.f;
-    float dimT_ = 0.f;
-    bool bare_ = false; // this frame is a break's: the sheet and its cranes alone
+    float beatClock_ = 0.f, time_ = 0.f;
+    bool slowOn_ = false, bare_ = false;
+    float slow_ = 0.f, overT_ = -1.f, over_ = 0.f, dim_ = 0.f;
     Bridge bridge_;
-    OrigamiRing ring_;  // the drop
     Rng rng_{321};
 };

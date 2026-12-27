@@ -1,350 +1,174 @@
 #pragma once
-// ORIGAMI's shaders (see origami.cpp).
-//
-// PAPER_FS draws the sheet (a soft light, a fine grain, the soft shadows of everything lying on it from a small
-// target) and the well, a shallow folded tray; CELL_VS / CELL_FS the folded pieces (a lattice of diamond facets lit
-// by the light, its creases), their shadows, the ghost (a dashed valley-fold line, as in folding diagrams) and the
-// cells folding away; TRI_FS the cranes' facets; FINAL_FS encodes the frame.
+// ORIGAMI's shaders (see origami.cpp): one paper for everything, a finishing pass.
 #include <string>
 
 namespace origami_shaders {
 
-inline const char* COMMON = R"(
-uniform float uSeed;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
-float vnoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-)";
-
-// ---------------------------------------------------------------- the sheet and the well
-inline const char* PAPER_FS = R"(#version 330 core
-in vec2 vUv;
-out vec4 frag;
-uniform vec4 uView;           // center, half extents (board units)
-uniform vec2 uRes;
-uniform vec3 uSheet;          // linear
-uniform float uLight, uDark;  // the light's level; 1 on a dark sheet
-uniform vec2 uLightXY;        // where the light comes from (screen direction)
-uniform sampler2D uShadow;    // r: shadow coverage
-uniform vec2 uShadowTexel;
-uniform float uCrease, uPattern, uWarm;
-uniform float uWell;          // 0 at a break: no tray
-// The sheet was folded before: a giant crease pattern over the whole view, each facet tilted a little and lit by the
-// light (pattern 0: a square base, 1: a sixteen-fold star, 2: a square base set lower and turned, and so on).
-vec2 creaseTilt(vec2 w, out float edge) {
-    float k = mod(uPattern, 3.0);
-    vec2 cen = k < 0.5 ? vec2(0.0, 0.4) : k < 1.5 ? vec2(0.0, -3.0) : vec2(0.0, 2.5);
-    float rot = k < 1.5 ? 0.0 : 0.3927;
-    vec2 d = w - cen;
-    d = vec2(d.x * cos(rot) - d.y * sin(rot), d.x * sin(rot) + d.y * cos(rot));
-    vec2 q = d / 21.0;
-    float n = k > 0.5 && k < 1.5 ? 16.0 : 8.0;
-    float a = atan(q.y, q.x) + 3.14159265;
-    float sw = 6.2831853 / n;
-    float sec = floor(a / sw);
-    float ac = (sec + 0.5) * sw - 3.14159265;
-    float sg = mod(sec, 2.0) < 1.0 ? 1.0 : -1.0;
-    // rings: the pleats turn over at a square around the centre and again further out
-    vec2 r45 = vec2(q.x + q.y, q.x - q.y) * 0.7071;
-    float ring = max(abs(r45.x), abs(r45.y));
-    float band = floor(ring / 0.42);
-    if (mod(band, 2.0) > 0.5) sg = -sg;
-    float fa = fract(a / sw);
-    edge = min(min(fa, 1.0 - fa) * sw * length(q) * 21.0, abs(fract(ring / 0.42 + 0.5) - 0.5) * 0.42 * 21.0);
-    return vec2(cos(ac), sin(ac)) * sg;
-}
-void main() {
-    vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
-    vec3 c = uSheet;
-    // the paper's fibres: a fine, soft grain (no visible pattern)
-    float grain = (vnoise(w * 9.0) - 0.5) * 0.018 + (vnoise(w * 1.3 + 7.0) - 0.5) * 0.03 + (hash(floor(w * 60.0)) - 0.5) * 0.008;
-    c *= 1.0 + grain;
-    // the old creases: facets catching the light, a fine pressed line between them
-    {
-        float edge;
-        vec2 tilt = creaseTilt(w, edge);
-        vec2 ld = normalize(uLightXY);
-        float inWell = (abs(w.x) < 5.0 && w.y > -10.0 && uWell > 0.5) ? 0.5 : 1.0;
-        float lit = uCrease * inWell * dot(tilt, ld);
-        c *= 1.0 + lit * 1.6;
-        c += uDark * lit * 0.12 * (uSheet + vec3(0.05)); // a dark sheet: the facets catch a little light of their own
-        float pxw = 2.0 * uView.w / uRes.y;
-        float line = 1.0 - smoothstep(0.4 * pxw, 1.4 * pxw, edge);
-        c *= 1.0 - line * uCrease * inWell * 1.2;
-        c += uDark * line * uCrease * inWell * 0.25 * (uSheet + vec3(0.05));
-    }
-    // the well: a shallow tray folded into the sheet, open at the top
-    float inX = 5.0 - abs(w.x), inY = w.y + 10.0;
-    if (inX > 0.0 && inY > 0.0 && uWell > 0.5) {
-        c *= mix(0.955, 1.08, uDark);
-        // the inner walls in the light's shade: the wall facing away from it shades the floor near it
-        float sl = exp(-max(0.0, w.x + 5.0) * 3.2) * (uLightXY.x < 0.0 ? 1.0 : 0.3) + exp(-max(0.0, 5.0 - w.x) * 3.2) * (uLightXY.x < 0.0 ? 0.3 : 1.0);
-        c *= 1.0 - 0.06 * sl * smoothstep(-0.2, 0.4, w.y + 10.0) - 0.05 * exp(-inY * 3.5);
-    }
-    // the creases of the tray: a valley line and its lit lip
-    float px = 2.0 * uView.w / uRes.y;
-    float dSide = abs(abs(w.x) - 5.0), dFloor = abs(w.y + 10.0);
-    float side = (w.y > -10.0 && w.y < 10.6) ? dSide : 1e3;
-    float floor_ = abs(w.x) < 5.0 ? dFloor : 1e3;
-    if (w.y < -10.0 && abs(w.x) > 5.0) side = min(side, length(vec2(abs(w.x) - 5.0, w.y + 10.0)));
-    float d = min(side, floor_);
-    float topFade = 1.0 - smoothstep(9.6, 10.6, w.y);
-    float line = (1.0 - smoothstep(0.5 * px, 1.6 * px, d)) * topFade * uWell;
-    c *= 1.0 - line * mix(0.26, 0.0, uDark);
-    c += line * uDark * 0.1 * (vec3(1.0) - c);
-    // a lip of light just outside the crease
-    float outX = abs(w.x) - 5.0;
-    float lip = (outX > 0.0 && w.y > -10.0 ? exp(-outX / (3.0 * px)) * (1.0 - smoothstep(0.0, 1.5 * px, -outX)) : 0.0) + (w.y < -10.0 && abs(w.x) < 5.0 ? exp(-(-10.0 - w.y) / (3.0 * px)) : 0.0);
-    c *= 1.0 + 0.05 * lip * topFade * (1.0 - line) * uWell;
-    // the soft shadows of what lies on the sheet
-    vec2 st = vUv;
-    float sh = texture(uShadow, st).r * 0.4;
-    sh += (texture(uShadow, st + vec2(uShadowTexel.x, 0.0) * 1.5).r + texture(uShadow, st - vec2(uShadowTexel.x, 0.0) * 1.5).r
-         + texture(uShadow, st + vec2(0.0, uShadowTexel.y) * 1.5).r + texture(uShadow, st - vec2(0.0, uShadowTexel.y) * 1.5).r) * 0.15;
-    c *= 1.0 - sh * mix(0.32, 0.5, uDark);
-    // a soft light across the sheet, from its side
-    vec2 v = vUv * 2.0 - 1.0;
-    float light = uLight * (1.0 + 0.06 * dot(v, uLightXY)) * (1.0 - 0.14 * dot(v * vec2(0.7, 1.0), v * vec2(0.7, 1.0)));
-    // a two-tone light: warm where it comes from, cool across the sheet, warmer at a peak
-    float lside = clamp(0.5 + 0.45 * dot(v, normalize(uLightXY)), 0.0, 1.0);
-    vec3 tint = mix(vec3(0.965, 0.985, 1.03), vec3(1.04, 1.0, 0.95), lside);
-    c *= mix(vec3(1.0), tint, uWarm);
-    frag = vec4(c * light, 0.0);
-}
-)";
-
-// ---------------------------------------------------------------- the pieces (instanced cells)
-inline const char* CELL_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec4 aA; // x, y, half, mask
-layout(location = 2) in vec4 aB; // color (linear), alpha
-layout(location = 3) in vec4 aC; // kind, progress, fold, lift
-layout(location = 4) in vec4 aD; // ridge mask (cells folding away), 0, 0, 0
+inline const char* PAPER_VS = R"(#version 330 core
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNrm;
+layout(location = 2) in vec3 aCol;
+layout(location = 3) in vec4 aEdge; // the distances to the creases (3) and to the paper's cut edge
+layout(location = 4) in vec3 aMisc; // open to the sky, sheets thick, material
+layout(location = 5) in vec2 aUv;   // on the paper
 uniform mat4 uVP;
-uniform float uPx;               // board units per pixel
-out vec2 vLocal;
-flat out vec4 vA;
-flat out vec4 vB;
-flat out vec4 vC;
-flat out vec4 vD;
+out vec3 vPos;
+out vec3 vNrm;
+out vec4 vEdge;
+out vec2 vAo;
+out vec2 vUv;
+out vec3 vCol;
+flat out float vMat;
 void main() {
-    int kind = int(aC.x + 0.5);
-    float ext = aA.z + (kind == 2 ? aA.z * 0.6 : 1.5 * uPx);
-    vec2 wp = aA.xy + aPos * ext;
-    vLocal = aPos * ext / (2.0 * aA.z);
-    vA = aA; vB = aB; vC = aC; vD = aD;
-    gl_Position = uVP * vec4(wp, 0.0, 1.0);
-}
-)";
-inline const char* CELL_FS = R"(#version 330 core
-in vec2 vLocal;
-flat in vec4 vA;
-flat in vec4 vB;
-flat in vec4 vC;
-flat in vec4 vD;
-out vec4 frag;
-uniform float uPx;
-uniform vec3 uLightDir;  // toward the light (x right, y up, z toward the viewer)
-uniform vec3 uInk, uBack;
-uniform float uFoil;
-bool has(int m, int b) { return ((m >> b) & 1) != 0; }
-// The fold: every piece is a strip of paper folded along its length, a ridge running through its cells' centres
-// from neighbour to neighbour (mitred where the strip turns, a valley crease in the inner corner), its two sides
-// sloping down to the cut edges. r: the cell's neighbours of the same piece (bits: left, right, down, up); fold: the
-// slope (tight when falling, flatter once settled).
-vec3 facetNormal(vec2 p, int r, float fold, out float dist, out vec2 g) {
-    bool L = has(r, 0), R = has(r, 1), D = has(r, 2), U = has(r, 3);
-    // a strip's end: the ridge runs through to the cut
-    if ((L || R) && !(D || U)) { L = true; R = true; }
-    if ((D || U) && !(L || R)) { D = true; U = true; }
-    float best = 1e3;
-    g = vec2(0.0);
-    if ((R && p.x >= 0.0) || (L && p.x <= 0.0)) { best = abs(p.y); g = vec2(0.0, sign(p.y)); }
-    if (((U && p.y >= 0.0) || (D && p.y <= 0.0)) && abs(p.x) < best) { best = abs(p.x); g = vec2(sign(p.x), 0.0); }
-    if (best > 1e2) {
-        // no ridge over this corner: two flat facets down to the corner (a mitre); a lone cell is a square folded
-        // on its diagonal
-        best = max(abs(p.x), abs(p.y));
-        if (r == 0) g = (p.x - p.y > 0.0 ? vec2(0.7071, -0.7071) : vec2(-0.7071, 0.7071));
-        else g = abs(p.x) > abs(p.y) ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y));
-    }
-    dist = best;
-    return normalize(vec3(g * fold * 0.75, 1.0));
-}
-vec3 litPaper(vec3 col, vec3 n, float foil) {
-    vec3 L = normalize(uLightDir);
-    float k = 1.0 + 1.25 * (dot(n, L) - L.z);
-    vec3 c = col * max(k, 0.15);
-    // foil paper: a metallic glint on the facets turned to the light
-    vec3 h = normalize(L + vec3(0.0, 0.0, 1.0));
-    float sp = pow(max(dot(n, h), 0.0), 60.0);
-    c += foil * (col * 0.6 + 0.25) * sp * 1.4;
-    return c;
-}
-void main() {
-    int kind = int(vC.x + 0.5);
-    int m = int(vA.w + 0.5);
-    vec2 p = vLocal;
-    float aa = uPx / max(vA.z * 2.0, 1e-3);
-    if (kind == 2) {
-        // a shadow on the sheet (into the shadow target, max blended): a soft square
-        vec2 q = abs(p) - 0.44;
-        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-        float a = (1.0 - smoothstep(-0.06, 0.06 + vC.w * 0.5, d)) * vB.w;
-        frag = vec4(a, 0.0, 0.0, a);
-        return;
-    }
-    if (kind == 1) {
-        // the ghost: a dashed valley-fold line around the outline (the sides with no cell of the piece)
-        vec4 o = vec4(0.0);
-        for (int s = 0; s < 4; s++) {
-            if (has(m, s)) continue;
-            float across = s == 0 ? p.x + 0.46 : s == 1 ? p.x - 0.46 : s == 2 ? p.y + 0.46 : p.y - 0.46;
-            float along = (s < 2 ? p.y : p.x);
-            if (abs(along) > 0.54) continue;
-            float f = fract((along + 0.5) * 3.0 + 0.25);
-            float dash = smoothstep(0.0, 0.06, f) * smoothstep(0.62, 0.56, f);
-            float cov = (1.0 - smoothstep(0.022 - aa, 0.022 + aa, abs(across))) * dash;
-            o = max(o, vec4(uInk * cov, cov));
-        }
-        frag = o * vB.w;
-        return;
-    }
-    // own square on the sides where the same piece continues (no double cover), an antialiased edge elsewhere
-    if ((has(m, 0) && p.x < -0.5) || (has(m, 1) && p.x > 0.501) || (has(m, 2) && p.y < -0.5) || (has(m, 3) && p.y > 0.501)) discard;
-    float edgeD = 1.0;      // distance to the piece's outline
-    float cov = 1.0;
-    float rim = 0.0;        // + lit edge, - shaded edge
-    for (int s = 0; s < 4; s++) {
-        if (has(m, s)) continue;
-        float d = s == 0 ? p.x + 0.5 : s == 1 ? 0.5 - p.x : s == 2 ? p.y + 0.5 : 0.5 - p.y;
-        cov = min(cov, smoothstep(-aa, aa, d));
-        edgeD = min(edgeD, d);
-        float e = 1.0 - smoothstep(aa * 0.5, aa * 2.2, d);
-        // the paper's cut edge: lit on the sides toward the light, in shade on the others
-        vec2 nrm = s == 0 ? vec2(-1, 0) : s == 1 ? vec2(1, 0) : s == 2 ? vec2(0, -1) : vec2(0, 1);
-        float facing = dot(nrm, normalize(uLightDir.xy));
-        rim += e * (facing > 0.0 ? 0.5 : -1.0) * (0.4 + 0.6 * abs(facing));
-    }
-    if (cov <= 0.0) discard;
-    vec3 col = vB.rgb;
-    float fold = vC.z;
-    if (kind == 3) {
-        // folding away: the cell's upper half folds down over its lower half (its white back turning up), then the
-        // folded half closes toward the crease
-        float k = vC.y;
-        float a = k * 3.14159;
-        float top = 0.5 * cos(min(a, 3.14159)); // projected height of the flap above the crease
-        float squash = 1.0 - smoothstep(0.55, 1.0, k);
-        float y = p.y / max(squash, 1e-3);
-        if (abs(y) > 0.5) discard;
-        if (y > 0.0 && y > top) discard;
-        bool flap = y > 0.0 || (k > 0.5 && y > top);
-        float dd; vec2 gg;
-        vec3 n = facetNormal(vec2(p.x, y), int(vD.x + 0.5), fold, dd, gg);
-        vec3 c = litPaper(col, n, uFoil);
-        if (flap) {
-            if (k > 0.5) c = uBack * (0.8 + 0.25 * (1.0 - k));
-            else c *= 0.8 + 0.2 * cos(a);
-        }
-        frag = vec4(c * cov, cov) * vB.w;
-        return;
-    }
-    float dist; vec2 g;
-    vec3 n = facetNormal(p, m, fold, dist, g);
-    // the paper's width across its fold: a tightly folded strip is narrower, it widens as it opens
-    float w = vD.y;
-    if (w < 0.999) {
-        float e = 0.5 * w - dist;
-        float cw = smoothstep(-aa, aa, e);
-        if (cw <= 0.0) discard;
-        cov = min(cov, cw);
-        float facing = dot(g, normalize(uLightDir.xy));
-        rim = min(rim, 0.0) + (1.0 - smoothstep(aa * 0.5, aa * 2.2, e)) * (facing > 0.0 ? 0.5 : -1.0) * (0.4 + 0.6 * abs(facing));
-    }
-    vec3 c = litPaper(col, n, uFoil * (0.4 + 0.6 * fold));
-    // the creases themselves: a fine pressed line where the facets meet
-    float cl = clamp(length(fwidth(n.xy)) * 4.0, 0.0, 1.0);
-    c *= 1.0 - 0.1 * cl;
-    // the cut edge
-    c *= 1.0 + clamp(rim, -1.0, 1.0) * 0.16;
-    frag = vec4(c * cov, cov) * vB.w;
-}
-)";
-
-// ---------------------------------------------------------------- the cranes' facets (board space triangles)
-inline const char* TRI_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec4 aCol;
-uniform mat4 uVP;
-out vec4 vCol;
-void main() {
+    vPos = aPos;
+    vNrm = aNrm;
+    vEdge = aEdge;
+    vAo = aMisc.xy;
+    vUv = aUv;
     vCol = aCol;
-    gl_Position = uVP * vec4(aPos, 0.0, 1.0);
+    vMat = aMisc.z;
+    gl_Position = uVP * vec4(aPos, 1.0);
 }
 )";
-inline const char* TRI_FS = R"(#version 330 core
-in vec4 vCol;
+inline const char* PAPER_FS = R"(#version 330 core
+in vec3 vPos;
+in vec3 vNrm;
+in vec4 vEdge;
+in vec2 vAo;
+in vec2 vUv;
+in vec3 vCol;
+flat in float vMat; // the material: 0 the world, 0.25 the sky, the cranes (no air before them),
+                    // 1 the pieces, 2 the well, 3 a plain line
 out vec4 frag;
-uniform float uShadowPass;
+uniform mat4 uLightVP;
+uniform vec3 uSun, uSunCol, uSky, uGround, uLampPos, uLampCol, uSheet, uHaze;
+uniform vec4 uWell;    // the well's window in pixels
+uniform vec4 uHazeAt;  // from this depth, to that one, how much; how quiet behind the HUD's columns
+uniform vec4 uLeft, uRight; // the HUD's columns, in pixels
+uniform float uQuiet;
+uniform vec3 uGlow, uGlowDir, uSunGlow; // the drop's own light on the pieces: the dragon's, the sun's
+uniform float uPx, uSoft, uDark, uFoil, uEyeZ;
+uniform sampler2DShadow uShadow;
+uniform sampler2D uFibre;
+const vec2 TAPS[12] = vec2[12](vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
+    vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893), vec2(0.507, 0.064), vec2(0.896, 0.412),
+    vec2(-0.322, -0.933), vec2(-0.792, -0.598));
+float box(vec2 p, vec4 r, float soft) {
+    vec2 d = max(r.xy - p, p - r.zw);
+    return 1.0 - smoothstep(-0.6 * soft, soft, max(d.x, d.y));
+}
+float lit(vec3 p) {
+    vec4 q = uLightVP * vec4(p, 1.0);
+    vec3 s = q.xyz * 0.5 + 0.5;
+    if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
+    float a = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
+    mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a)) * uSoft;
+    float v = 0.0;
+    for (int i = 0; i < 12; i++) v += texture(uShadow, vec3(s.xy + r * TAPS[i], s.z));
+    return v / 12.0;
+}
 void main() {
-    if (uShadowPass > 0.5) { frag = vec4(vCol.a, 0.0, 0.0, vCol.a); return; }
-    frag = vec4(vCol.rgb * vCol.a, vCol.a);
+    if (vMat < 0.5 && gl_FragCoord.x > uWell.x && gl_FragCoord.x < uWell.z && gl_FragCoord.y > uWell.y && gl_FragCoord.y < uWell.w)
+        discard; // the well: nothing of the world ever crosses it
+    if (vMat > 2.5) { frag = vec4(vCol, 0.0); return; }
+    vec4 f = texture(uFibre, vUv * 0.16); // r: fibres, g: the pulp's clouds, ba: its relief
+    vec3 n = normalize(vNrm);
+    n = normalize(n + vec3((f.ba - 0.5) * 0.22, 0.0));
+    float d = dot(n, uSun);
+    vec3 face = d >= 0.0 ? n : -n;
+    float s = lit(vPos + face * 0.07);
+    vec3 col = vCol * (1.0 + (f.r - 0.35) * 0.16 + (f.g - 0.5) * 0.10);
+    float px = uPx * max(0.2, (uEyeZ - vPos.z) / uEyeZ);
+    float sky = vAo.x;
+    vec3 amb = mix(uGround, uSky, 0.5 + 0.5 * n.y * 0.7 + 0.15 * n.z) * sky;
+    vec3 c = col * (amb + uSunCol * max(d, 0.0) * s);
+    // thin paper: the light of the other side comes through, fewer sheets, more of it
+    float thin = exp(-0.75 * (vAo.y - 1.0)) * (0.78 + 0.5 * (f.g - 0.5) - 0.55 * f.r);
+    c += col * sqrt(col) * uSunCol * vec3(1.0, 0.88, 0.72) * max(-d, 0.0) * s * 0.55 * thin;
+    vec3 tl = uLampPos - vPos;
+    float r2 = dot(tl, tl);
+    float back = max(dot(-n, tl) / sqrt(r2), 0.0);
+    c += sqrt(col) * uLampCol * thin * (0.25 + 0.75 * back) / (1.0 + r2 * 0.0006) * step(vMat, 0.5);
+    c += col * uGlow * (0.35 + 1.1 * max(dot(n, uGlowDir), 0.0));
+    c += col * uSunGlow * (0.35 + 1.1 * max(dot(n, vec3(-0.75, 0.25, 0.61)), 0.0));
+    // foil: a glint
+    float sheen = pow(max(dot(n, normalize(uSun + vec3(0.0, 0.0, 1.0))), 0.0), 26.0);
+    c += uFoil * (col + 0.05) * sheen * (0.35 + 0.65 * s) * 0.9;
+    // the creases, pressed: a fine worn line; the cut edge, the paper's white core
+    float e = min(vEdge.x, min(vEdge.y, vEdge.z));
+    float line = 1.0 - smoothstep(0.35 * px, 1.5 * px, e);
+    c *= 1.0 + line * mix(-0.10, 0.22, uDark);
+    float cut = 1.0 - smoothstep(0.7 * px + 0.012, 1.7 * px + 0.012, vEdge.w);
+    c = mix(c, (uSheet * 0.5 + col * 0.5 + 0.12) * (amb + uSunCol * (0.35 + 0.5 * max(d, 0.0) * s)), cut * 0.75);
+    // the air between the far folds
+    float h = clamp((uHazeAt.x - vPos.z) / (uHazeAt.x - uHazeAt.y), 0.0, 1.0) * uHazeAt.z * step(vMat, 0.1);
+    // (and a calmer light behind the HUD's columns)
+    c = mix(c, uHaze, h);
+    if (vMat < 0.1) {
+        float q = max(box(gl_FragCoord.xy, uLeft, 2.0 / uPx), box(gl_FragCoord.xy, uRight, 2.0 / uPx)) * uHazeAt.w;
+        c = mix(c, uHaze * uQuiet, q);
+    }
+    frag = vec4(max(c, 0.0), vMat > 0.5 && vMat < 1.5 ? 1.0 : 0.0);
 }
 )";
-
-// ---------------------------------------------------------------- the frame
+inline const char* DEPTH_VS = R"(#version 330 core
+layout(location = 0) in vec3 aPos;
+uniform mat4 uLightVP;
+void main() { gl_Position = uLightVP * vec4(aPos, 1.0); }
+)";
+inline const char* DEPTH_FS = R"(#version 330 core
+out vec4 frag;
+void main() { frag = vec4(1.0); }
+)";
 inline const char* FINAL_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
 uniform sampler2D uScene;
 uniform float uSlow, uDim, uFade, uBridge, uOver;
 uniform vec3 uBridgeCol, uBridgeInk, uSheet; // linear
+uniform vec4 uBox[24], uWell; // the HUD's lines, the well (pixels)
+uniform int uBoxes;
+uniform vec2 uRes;
+uniform float uDark, uHold; // (uHold: 0 as the set opens out of the black before a song)
+uniform vec3 uTone; // the air's color (sRGB)
+// The ground of the lettering: its lightness bent to one side (dark behind pale letters, light behind deep ones), its folds
+// kept.
+vec3 ground(vec3 c, float a) {
+    vec2 p = vUv * uRes;
+    if (p.x > uWell.x && p.x < uWell.z && p.y > uWell.y && p.y < uWell.w) return c;
+    float reach = uRes.y * 0.10, q = 0.0;
+    for (int i = 0; i < uBoxes; i++) {
+        vec2 d = max(max(uBox[i].xy - p, p - uBox[i].zw), vec2(0.0)) / reach;
+        q = 1.0 - (1.0 - q) * (1.0 - exp(-4.2 * dot(d, d))); // (the lines' veils run together, no edge to them)
+    }
+    q *= (1.0 - a) * uHold;
+    if (q < 0.01) return c;
+    vec3 v = uDark > 0.5 ? c : 1.0 - c;
+    float l = dot(v, vec3(0.2126, 0.7152, 0.0722)) + 1e-4, r = l / mix(0.41, 0.37, uDark);
+    float k = mix(1.0, 1.0 / sqrt(sqrt(1.0 + r * r * r * r)), q);
+    v *= k;
+    // what is bent takes the air's own color, a mist over the folds
+    return mix(uDark > 0.5 ? v : 1.0 - v, uTone, mix(0.32, 0.65, uDark) * smoothstep(0.0, 0.5, 1.0 - k));
+}
 void main() {
     vec4 s = texture(uScene, vUv);
     vec3 c = s.rgb;
-    // slow motion: the blue hour, a low light from the side
-    vec2 v = (vUv - vec2(0.62, 0.5)) * vec2(1.4, 1.0);
-    float glow = 0.55 + 0.6 * exp(-dot(v, v) * 1.6);
-    vec3 dusk = c * glow * vec3(0.55, 0.64, 0.92);
+    vec2 v = vUv * 2.0 - 1.0;
+    c *= 1.0 - 0.16 * dot(v * vec2(0.8, 0.9), v * vec2(0.8, 0.9)) * (1.0 - s.a);
+    // slow motion: the blue hour
+    vec3 dusk = c * vec3(0.42, 0.55, 0.95) * 0.85;
     c = mix(c, dusk, uSlow);
     float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(c, vec3(g) * 0.92, uOver * 0.45);
+    c = mix(c, vec3(g) * 0.92, uOver * 0.5);
     c = mix(c, mix(uBridgeCol, uBridgeInk, clamp(s.a, 0.0, 1.0)), uBridge);
-    // dimmed (paused, behind the game over): the world fades into the sheet, the text over it stays readable
-    c = mix(c, uSheet, uDim * 0.7);
+    c = mix(c, uSheet, uDim * 0.6);
     c *= (1.0 - uDim * 0.15) * uFade;
-    c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+    // the highlights rolled off, the rest as it is
+    c = mix(c, 0.7 + 0.3 * (1.0 - exp(-(c - 0.7) / 0.3)), step(vec3(0.7), c));
+    c = ground(pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)), s.a);
     c += (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     frag = vec4(c, 1.0);
 }
 )";
-
-// ---------------------------------------------------------------- the HUD
-inline const char* SHAPE_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec4 aCol;
-uniform vec2 uRes;
-out vec4 vCol;
-void main() {
-    vCol = aCol;
-    gl_Position = vec4(aPos.x / uRes.x * 2.0 - 1.0, 1.0 - aPos.y / uRes.y * 2.0, 0.0, 1.0);
-}
-)";
-inline const char* SHAPE_FS = R"(#version 330 core
-in vec4 vCol;
-out vec4 frag;
-void main() { frag = vec4(vCol.rgb * vCol.a, vCol.a); }
-)";
-
-// A fragment shader with the common functions inserted after its version line.
-inline std::string withCommon(const char* fs) {
-    std::string s(fs);
-    const size_t nl = s.find('\n');
-    return s.substr(0, nl + 1) + COMMON + s.substr(nl + 1);
-}
 
 } // namespace origami_shaders
