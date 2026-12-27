@@ -9,7 +9,7 @@
 #include "text.hpp"
 
 namespace {
-const Col WHITE = hex(0xffffff), GOLD = hex(0xffcf6b), GREY = hex(0xaeacc4);
+const Col WHITE = hex(0xffffff), GOLD = hex(0xffcf6b), GREY = hex(0x706e88);
 constexpr float TIGHT = 0.185f, WIDE_TIGHT = 0.10f; // how fast the arm winds in, close and with the whole voyage in view
 constexpr float APART = 132.f / 45.f;               // close, from a level to the next: in planets' radii, as seen
 constexpr float WIDE_TURNS = 14.f, WIDE_APART = 100.f; // the whole voyage: how far round it winds (radians), the most from a level to the next
