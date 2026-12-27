@@ -49,7 +49,7 @@ private:
     // ---- The forest: its big trees, and the glowing life placed among them (it stays for the universe's life).
     struct Trunk {
         float x, H, rad, lean, ph;  // its foot, height, radius at the foot, lean, its bends' phase
-        float cx, open;             // the x whose neon it takes; the side its crown opens to (-1 left .. 1 right)
+        float cx, open;             // its own x; the side its crown opens to (-1 left .. 1 right)
         int limbs;
         bool leafy;                 // its last twigs end in sprays of leaves
     };
@@ -67,17 +67,14 @@ private:
     std::vector<Plant> plants_;
     void buildTrunks();
     void buildForest();
-    void buildNeon();
+    void buildStrokes();
     vec2 plantTop(const Plant& p) const;
 
     // ---- Light in the air: fireflies, spores.
     struct Mote {
         vec2 p, v, p0, target;
         float t = 0, life = 8.f, delay = 0, r = 0.3f, a = 1.f, seed = 0;
-        int kind = 0;               // 0 firefly, 1 spore rising, 2 a chip at a hard drop, 3 a moth, 4 a pollen grain,
-                                    // 5 a neon spore burst on the drop (drawn in the neon forest only)
-        int mode = 0;               // a neon spore's neon (the strokes' modes)
-        float cx = 0.f;             // a neon spore's x on the gradient
+        int kind = 0;               // 0 firefly, 1 spore rising, 2 a chip at a hard drop, 3 a moth, 4 a pollen grain
         float inkB = 0.f;           // its glow ink: 0 the first .. 1 the second
         vec2 trail[8];              // a firefly's recent places (its fading trail)
         int trailN = 0;
@@ -106,21 +103,16 @@ private:
 
     // ---- GL.
     GLuint progBg_ = 0, progHalo_ = 0, progPlant_ = 0, progMote_ = 0, progPiece_ = 0, progDown_ = 0, progBlur_ = 0,
-           progFinal_ = 0, progShape_ = 0, progNeon_ = 0;
+           progFinal_ = 0, progShape_ = 0, progStroke_ = 0,
+           progLamp_ = 0, progTrees_ = 0;
     GLuint quadVbo_ = 0, plantVao_ = 0, plantVbo_ = 0, haloVao_ = 0, haloVbo_ = 0, pieceVao_ = 0, pieceVbo_ = 0,
            shapeVao_ = 0, shapeVbo_ = 0;
     wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target plateT_, lightT_, bloomA_, bloomB_;
-    ugl::Target sceneT_;            // the drop's neon forest (its light, how much it hides of what is behind)
-    // the forest's strokes, carved in the print and lit in neon on the drop: the dark fills, the tubes; then the drop's
-    // moving lights (spores burst on the kicks, the fireflies), rebuilt each frame
-    GLuint neonVao_[3] = {}, neonVbo_[3] = {};
-    int neonN_[3] = {};
-    std::vector<Inst> neonDyn_;
-    // the floor's life on the drop, where its spores burst from: x, y, its x on the gradient, its neon mode
-    struct SporeSrc { float x, y, cx, mode; };
-    std::vector<SporeSrc> sporeSrc_;
-    float aura_[3] = {-19.f, -2.f, 4.5f};      // the violet aura behind the left's trees: center, radius
+    ugl::Target sceneT_;            // the drop's sheet
+    // the forest's strokes, carved in the print: the dark fills, the lines
+    GLuint strokeVao_[2] = {}, strokeVbo_[2] = {};
+    int strokeN_[2] = {};
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 12};
 
@@ -129,8 +121,6 @@ private:
     // linear: the paper, the key block's ink, the world's two glow inks, the drop's third ink, slow motion's ink, the
     // seven blocks
     vec3 paper_, paperT_, key_, keyT_, glow_[2], glowT_[2], dropInk_, dropInkT_, slowInk_, slowInkT_, piece_[7], pieceT_[7];
-    vec3 neon_[8], neonT_[8];       // the drop's neons: the left's gradient (from the column out), the right's, warm, moon
-    void setNeon(GLuint prog) const;
     bool colSet_ = false;
     uint64_t seed_ = 1, trunkSeed_ = 0x7F0E57ull, forestSeed_ = 0;
     float seedF_ = 0.f, groundSeed_ = 0.f;
@@ -148,15 +138,13 @@ private:
     float energy_ = 0.5f;
     bool dropMode_ = false;
     float dropT_ = 99.f, fest_ = 0.f, waveT_ = 99.f, waveK_ = 0.f;
-    float dropInkK_ = 0.f;          // the drop's third ink on the print (0..1)
-    float blaze_ = 0.f;             // the drop's neon forest (0..1)
+    float lampK_ = 0.f, lampBeat0_ = 0.f; // the drop's sheet: how far it covers the print, the beat it came on
+    void drawLamp(float bass);
+    void drawTrees(float k, float dx, const vec3& solid, const vec3& line, bool flat, float grow);
     float jolt_ = 0.f;              // the glow plates knocked out of register on the drop, settling back
     float kickIn_ = 0.f;
-    // the drop's light: waves of light out from the well (their ages and
-    // strengths, one per beat), a flicker on the backbeat (the snare), the palette's cycle, the light's slow breath
-    float flick_ = 0.f, flickSeed_ = 0.f, cycle_ = 0.f, breath_ = 0.f, seqEnv_ = 0.f;
-    float waveAge_[4] = {99.f, 99.f, 99.f, 99.f}, waveAmp_[4] = {};
-    int lastBeatI_ = -1 << 30, seqStep_ = 0;
+    float breath_ = 0.f;            // the light's slow breath with the song
+    int lastBeatI_ = -1 << 30;
     float mothAcc_ = 0.f, pollenAcc_ = 0.f;
     double time_ = 0.0;
     float worldTime_ = 0.f, beat_ = 0.f;

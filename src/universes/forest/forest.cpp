@@ -7,7 +7,7 @@
 // the trunks; three depths of trunks stand against it, cut in vertical strokes, the farther the more carved away (the
 // forest recedes by carving, not by grey); the canopy hangs over the top in black masses whose edges are cut into fans
 // of leaves, vines at the sides; the big trees frame the view (three a side), solid ink with bark cut along them, their
-// edges and bare crowns forking into twigs cut in white lines (the same strokes the drop lights in neon). The floor is solid ink nicked with U-gouge dabs, grass tufts standing black against the light; stones with
+// edges and bare crowns forking into twigs cut in white lines (the same strokes throw the drop's shadows). The floor is solid ink nicked with U-gouge dabs, grass tufts standing black against the light; stones with
 // contour cuts, a large rock in the bottom-left corner (the HUD's corner text on its solid face) and a pool on the
 // right, its surface cut in long strokes that mirror the print above it. The well and the HUD's text sit on solid,
 // uncut ink.
@@ -29,12 +29,9 @@
 // swaying, mist drifting, moonlight shafts shifting, pollen, moths circling the plants, a few fireflies (sparks cut
 // in ink); mid lights the plants on the beat grid, a quarter of them every two beats (the cuts around them
 // widening, local and eased), more fireflies; a peak cuts the light wider, the pulses swell with the bass, a kick
-// lights a single plant and spores rise. The drop turns the forest to neon: on its downbeat a wave runs out from the
-// well and the print gives way to a clean night where the same strokes (the big trees and their crowns, the moon, the
-// mushrooms, ferns and young firs) glow as neon tubes, colored by a gradient on each side, with an aura, a glow on the
-// ground, specks and drifting dots, neon tubes up the well's sides; for the whole drop it plays with the music (each beat lights
-// the next band of the floor's life out from the well, each kick sends a wave of light out from the well's foot and up
-// the trees and bursts spores out of the plants, the palette cycles; never a swell of the whole forest), then goes out. A quad makes the whole forest flare and breathe out spores. Slow motion pulls the glow inks into one cold
+// lights a single plant and spores rise. In the drop a lamp swings behind the well: the sheet
+// is cut in rays around it, in one ink, and the trees' giant shadows sweep over it, black and in a second ink; it reaches
+// an end every two beats, and each bar changes the inks and the lamp's height; then the print comes back in strokes. A quad makes the whole forest flare and breathe out spores. Slow motion pulls the glow inks into one cold
 // ink; game over drains the stack's ink to the paper from the top, the roller then inking it over in black. Before a
 // song the print is pulled: the key's cuts, then the glow inks, the plants cut in and lit one by one; after it the
 // light goes out plant by plant and the sheet sinks into the dark. A new song in the same forest only changes its inks.
@@ -77,9 +74,8 @@ vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255
 vec3 lin(unsigned v) { return ugl::toLinear(hex(v)); }
 
 // A print (sRGB): its paper, the key block's ink, the three drums (a yellow, a pink, a blue), the drums inking the
-// world's two glow inks (bits 1, 2, 4: two bits print an overprint; the drum left over is the drop's ink, which takes
-// the second glow ink's place for a drop), the one cold ink of slow motion, the seven blocks' inks (I O T S Z J L;
-// J white) and the drop's neons (a gradient on each side from the HUD's column out, the caps' warm neon, the moon's).
+// world's two glow inks (bits 1, 2, 4: two bits print an overprint; the drum left over is the drop's third ink), the one cold ink of slow motion, the seven blocks' inks (I O T S Z J L;
+// J white).
 struct VariantDef {
     const char* name;
     unsigned paper, key;
@@ -87,24 +83,23 @@ struct VariantDef {
     int glowA, glowB;
     unsigned slow;
     unsigned pieces[7];
-    unsigned neon[8];
 };
 const VariantDef VARIANTS[] = {
     // foxfire: chartreuse and cyan on black, the drop in pink
     {"FOXFIRE", 0xf1efe9, 0x0a0b0d, {0xd2ff3a, 0xff4fa6, 0x3cc8f4}, 1, 4, 0xa8bccc,
-     {0x3cc8f4, 0xd8ff3a, 0xa274f4, 0x58d86c, 0xff5a5e, 0xf1efe9, 0xff9a3c}, {0x2ad8ff, 0x2cff9a, 0xd8ff2a, 0xffb01e, 0xff3f8c, 0xb84cff, 0xff6a3a, 0x4a7cff}},
+     {0x3cc8f4, 0xd8ff3a, 0xa274f4, 0x58d86c, 0xff5a5e, 0xf1efe9, 0xff9a3c}},
     // moonshade: cyan and pink on an indigo key, the drop in yellow
     {"MOONSHADE", 0xeef0f2, 0x0b1029, {0xfff04a, 0xff62c0, 0x4aa8ff}, 4, 2, 0xb4bed8,
-     {0x4aa8ff, 0xfff04a, 0xb07cff, 0x64e0a4, 0xff5c7c, 0xeef0f2, 0xffa244}, {0x5a6bff, 0x2ad8ff, 0x3cffd2, 0xb44cff, 0xff3fd2, 0xff6a8a, 0xffb02a, 0x3cd8ff}},
+     {0x4aa8ff, 0xfff04a, 0xb07cff, 0x64e0a4, 0xff5c7c, 0xeef0f2, 0xffa244}},
     // honeycap: yellow and orange (yellow over pink) on a warm black, the drop in blue
     {"HONEYCAP", 0xf3f0ea, 0x110d0b, {0xffe838, 0xff5a9a, 0x40b8f0}, 1, 3, 0xbcc0cc,
-     {0x40b8f0, 0xffe838, 0xb07ae8, 0x8cd850, 0xff4f5a, 0xf3f0ea, 0xff962a}, {0x3a6bff, 0x9a4cff, 0xff2fb4, 0x1ee8ff, 0x2cff7a, 0xd8ff2a, 0xff7a3a, 0x9a5cff}},
+     {0x40b8f0, 0xffe838, 0xb07ae8, 0x8cd850, 0xff4f5a, 0xf3f0ea, 0xff962a}},
     // sporebloom: pink and lemon on a plum black, the drop in cyan
     {"SPOREBLOOM", 0xf2eff0, 0x140a19, {0xf4ff50, 0xff3d8c, 0x52d2f8}, 2, 1, 0xc4b8d4,
-     {0x52d2f8, 0xf4ff50, 0xb46cff, 0x7ce870, 0xff3d6c, 0xf2eff0, 0xffa050}, {0xff3fd2, 0xff6a4a, 0xffd22a, 0xb44cff, 0x5a6bff, 0x2ad8ff, 0xff8a3a, 0xff5ad2}},
+     {0x52d2f8, 0xf4ff50, 0xb46cff, 0x7ce870, 0xff3d6c, 0xf2eff0, 0xffa050}},
     // verdigris: green (yellow over teal) and teal on a verdigris black, the drop in pink
     {"VERDIGRIS", 0xeef0ec, 0x0b1e1b, {0xe6ff4a, 0xff4fb0, 0x30b4d0}, 5, 4, 0xb0c4c0,
-     {0x30c4cc, 0xe6ff4a, 0x9c7cf4, 0x6ce070, 0xff5c6a, 0xeef0ec, 0xffa848}, {0x1ef0e0, 0x2cff7a, 0xc8ff2a, 0x3a8bff, 0x9a4cff, 0xff3fb0, 0xff7a4a, 0x3cffc8}},
+     {0x30c4cc, 0xe6ff4a, 0x9c7cf4, 0x6ce070, 0xff5c6a, 0xeef0ec, 0xffa848}},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
@@ -188,8 +183,10 @@ bool ForestUniverse::init(int width, int height) {
     progBlur_ = ugl::program(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "forest blur");
     progFinal_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::FINAL_FS, lat).c_str(), "forest print");
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "forest shape");
-    progNeon_ = ugl::program(withCommon(shaders::NEON_VS).c_str(), withCommon(shaders::NEON_FS, lat).c_str(), "forest neon");
-    for (GLuint p : {progBg_, progPlant_, progMote_, progPiece_, progDown_, progFinal_, progNeon_}) ugl::Lattice::use(p);
+    progStroke_ = ugl::program(withCommon(shaders::STROKE_VS).c_str(), withCommon(shaders::STROKE_FS, lat).c_str(), "forest strokes");
+    progLamp_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::LAMP_FS, lat).c_str(), "forest lamp");
+    progTrees_ = ugl::program(withCommon(shaders::STROKE_VS).c_str(), withCommon(shaders::TREES_FS, lat).c_str(), "forest shadows");
+    for (GLuint p : {progBg_, progPlant_, progMote_, progPiece_, progDown_, progFinal_, progStroke_, progLamp_, progTrees_}) ugl::Lattice::use(p);
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
@@ -198,7 +195,7 @@ bool ForestUniverse::init(int width, int height) {
     instVao(quadVbo_, plantVao_, plantVbo_, 4, sizeof(Inst));
     instVao(quadVbo_, pieceVao_, pieceVbo_, 4, sizeof(Inst));
     instVao(quadVbo_, haloVao_, haloVbo_, 2, sizeof(Inst2));
-    for (int i = 0; i < 3; i++) instVao(quadVbo_, neonVao_[i], neonVbo_[i], 4, sizeof(Inst));
+    for (int i = 0; i < 2; i++) instVao(quadVbo_, strokeVao_[i], strokeVbo_[i], 4, sizeof(Inst));
     glGenVertexArrays(1, &shapeVao_);
     glGenBuffers(1, &shapeVbo_);
     glBindVertexArray(shapeVao_);
@@ -240,7 +237,7 @@ void ForestUniverse::resize(int width, int height) {
     }
     if (std::fabs(rock_[0] + rock_[1] + rock_[2] - oldRock) > 0.05f) rebuild = true;
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
-    // the plates and the neon forest at the world's share of the resolution (the web's steps: worldScale), the print
+    // the plates and the drop's sheet at the world's share of the resolution (the web's steps: worldScale), the print
     // at the full one (the plates upscaled to it by FSR 1)
     const int ph = worldLines(height_), pw = std::max(1, (int)std::lround((float)ph * width_ / height_));
     plateT_.create(pw, ph, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
@@ -255,7 +252,7 @@ void ForestUniverse::resize(int width, int height) {
         buildTrunks();
         if (forestSeed_) {
             buildForest();
-            buildNeon();
+            buildStrokes();
         }
     }
 }
@@ -263,9 +260,9 @@ void ForestUniverse::resize(int width, int height) {
 ForestUniverse::~ForestUniverse() {
     lattice_.destroy();
     for (ugl::Target* t : {&plateT_, &lightT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
-    glDeleteVertexArrays(3, neonVao_);
-    glDeleteBuffers(3, neonVbo_);
-    for (GLuint p : {progBg_, progHalo_, progPlant_, progMote_, progPiece_, progDown_, progBlur_, progFinal_, progShape_, progNeon_})
+    glDeleteVertexArrays(2, strokeVao_);
+    glDeleteBuffers(2, strokeVbo_);
+    for (GLuint p : {progBg_, progHalo_, progPlant_, progMote_, progPiece_, progDown_, progBlur_, progFinal_, progShape_, progStroke_, progLamp_, progTrees_})
         glDeleteProgram(p);
     for (GLuint v : {plantVao_, haloVao_, pieceVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, plantVbo_, haloVbo_, pieceVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
@@ -429,12 +426,10 @@ void ForestUniverse::buildForest() {
 // The forest's strokes, laid out with the forest (they stay for the universe's life): the big trees (their trunks and
 // limbs a tinted fill between two bright edges, their limbs curving up and forking into ever thinner twigs, most of
 // them in the crown), young trees, a dense floor (mushroom clusters, coral bushes, ferns), the moon's rim
-// and strokes of cloud, a path of steps at the far right, drifting dots. The print carves them (black, their edges and
-// lines cut), the drop lights them as neon tubes, each tree in the neon of its place (on the left magenta, violet,
-// blue; on the right cyan, green, lime). Strokes in board units.
-void ForestUniverse::buildNeon() {
+// and strokes of cloud, a path of steps at the far right. The print carves them (black, their edges and
+// lines cut), the drop throws their shadows. Strokes in board units.
+void ForestUniverse::buildStrokes() {
     std::vector<Inst> fill, tube;
-    sporeSrc_.clear();
     Rng r(forestSeed_ ^ 0x4E30ull);
     const Rock rock{rock_[0], rock_[1], rock_[2]};
     const float W = viewH_.x, room = std::max(W - 11.8f, 3.f), top = viewC_.y + viewH_.y;
@@ -444,8 +439,7 @@ void ForestUniverse::buildNeon() {
     auto heading = [](float a) { return vec2{std::sin(a), std::cos(a)}; };
     // the song's title, top left: kept clear
     auto inTitle = [&](vec2 p) { return p.x < -W + 7.5f && p.y > top - 2.8f; };
-    // a stroke: kind 0 a tube, 1 a tinted fill, 3 a drifting dot; mode 0 the neon of the gradient
-    // at cx, 1 the warm neon, 2 the moon's, 3 a coral
+    // a stroke: kind 0 a cut line, 1 a fill; mode 2 the moon's (it doesn't sway)
     // (in the print: a tree's cut edges bare paper, a plant's lines inked in a glow ink)
     float ink = 0.f;
     auto stroke = [&](std::vector<Inst>& v, vec2 a, vec2 b, float r0, float r1, int kind, int mode, float light, float tint,
@@ -546,7 +540,6 @@ void ForestUniverse::buildNeon() {
             }
             line(c + vec2{-cr, 0.f}, c + vec2{cr, 0.f}, 0.018f, mode, mx, 0.8f);
             for (int j = 0; j < 4; j++) dotAt(c + vec2{r.range(-0.6f, 0.6f) * cr, r.range(0.12f, 0.45f) * cr}, 0.026f * s, mode, mx, 1.4f);
-            sporeSrc_.push_back({c.x, c.y + cr * 0.5f, mx, (float)mode});
         }
     };
     // a coral bush: stems branching twice out of the floor, a bead of light at each tip
@@ -562,7 +555,6 @@ void ForestUniverse::buildNeon() {
                 dotAt(e, 0.04f, 1, x, 1.4f);
             }
         }
-        sporeSrc_.push_back({x, g + sc * 0.9f, x, 3.f});
     };
     // a fern: fronds fanning out and curling over, dots of spores along them
     auto fern = [&](float x, float sc, float cx) {
@@ -578,7 +570,6 @@ void ForestUniverse::buildNeon() {
                 prev = q;
             }
         }
-        sporeSrc_.push_back({x, g + sc * 0.8f, cx, 0.f});
     };
     // ---- the big trees, each kept within its strip (out to its neighbours' trunks)
     for (size_t i = 0; i < trunks_.size(); i++) {
@@ -633,21 +624,12 @@ void ForestUniverse::buildNeon() {
         line({xa, y}, {W + 0.5f, y + 0.05f}, 0.025f, 0, W, 0.9f);
         line({xa, y}, {xa, y - 0.42f}, 0.02f, 0, W, 0.7f);
     }
-    // drifting dots of light
-    for (int k = 0; k < 30; k++) {
-        const float side = k % 2 ? 1.f : -1.f, x = side * r.range(12.f, W - 0.3f), y = r.range(-8.f, 9.f);
-        const float w = r.range(0.03f, 0.06f);
-        if (!inTitle({x, y})) stroke(tube, {x, y}, {x, y}, w, w, 3, 0, 1.2f, 0.f, x, r.uniform() * 10.f);
-    }
     const std::vector<Inst>* sets[2] = {&fill, &tube};
     for (int i = 0; i < 2; i++) {
-        glBindBuffer(GL_ARRAY_BUFFER, neonVbo_[i]);
+        glBindBuffer(GL_ARRAY_BUFFER, strokeVbo_[i]);
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sets[i]->size() * sizeof(Inst)), sets[i]->data(), GL_STATIC_DRAW);
-        neonN_[i] = (int)sets[i]->size();
+        strokeN_[i] = (int)sets[i]->size();
     }
-    aura_[0] = -11.8f - room * 0.8f;
-    aura_[1] = -2.f;
-    aura_[2] = room * 0.5f;
 }
 
 vec2 ForestUniverse::plantTop(const Plant& p) const {
@@ -688,13 +670,11 @@ void ForestUniverse::setSong(const SongLook& t, float seconds) {
     dropInkT_ = glowInk(7 & ~(V.glowA | V.glowB));
     slowInkT_ = lin(V.slow);
     for (int i = 0; i < 7; i++) pieceT_[i] = lin(V.pieces[i]);
-    for (int i = 0; i < 8; i++) neonT_[i] = lin(V.neon[i]);
     const bool instant = !colSet_ || seconds <= 0.1f;
     if (instant) {
         paper_ = paperT_; key_ = keyT_; dropInk_ = dropInkT_; slowInk_ = slowInkT_;
         glow_[0] = glowT_[0]; glow_[1] = glowT_[1];
         for (int i = 0; i < 7; i++) piece_[i] = pieceT_[i];
-        for (int i = 0; i < 8; i++) neon_[i] = neonT_[i];
         colSet_ = true;
     }
     seed_ = t.seed ? t.seed : 1;
@@ -705,7 +685,7 @@ void ForestUniverse::setSong(const SongLook& t, float seconds) {
         seedF_ = (float)((seed_ >> 20) % 1000) * 0.137f;
         groundSeed_ = (float)((seed_ >> 12) % 628) * 0.01f;
         buildForest();
-        buildNeon();
+        buildStrokes();
     }
 }
 
@@ -729,15 +709,15 @@ void ForestUniverse::setLevel(int level, float energy, float seconds, float impa
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-// The drop: the blacklight comes on and the fluorescent inks blaze, the third ink rolls out from the well, the glow
-// plates are knocked out of register on the downbeat, a wave of light runs through the forest.
+// The drop: the lamp comes on behind the well, the glow plates are knocked out of register on the downbeat, a wave of light
+// runs through the forest.
 void ForestUniverse::drop(float strength) {
     dropMode_ = true;
     dropT_ = 0.f;
     waveT_ = 0.f;
     waveK_ = 0.75f + 0.25f * strength;
     jolt_ = 0.6f + 0.4f * strength;
-    cycle_ = 0.f; // (the drop's downbeat shows the forest's own gradient, then the palette cycles)
+    lampBeat0_ = std::round(beat_);
 }
 
 vec2 ForestUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
@@ -1032,15 +1012,6 @@ void ForestUniverse::readBoxes(const Frame& f) {
     }
 }
 
-void ForestUniverse::setNeon(GLuint prog) const {
-    float nv[24];
-    for (int i = 0; i < 8; i++) { nv[i * 3] = neon_[i].x; nv[i * 3 + 1] = neon_[i].y; nv[i * 3 + 2] = neon_[i].z; }
-    glUniform3fv(ugl::U(prog, "uNeonL"), 3, nv);
-    glUniform3fv(ugl::U(prog, "uNeonR"), 3, nv + 9);
-    glUniform3fv(ugl::U(prog, "uNeonWarm"), 1, nv + 18);
-    glUniform3fv(ugl::U(prog, "uNeonMoon"), 1, nv + 21);
-}
-
 void ForestUniverse::setBoxes(GLuint prog) const {
     glUniform4fv(ugl::U(prog, "uBox"), MAX_BOXES, boxes_);
     set1i(prog, "uBoxes", boxN_);
@@ -1090,6 +1061,64 @@ void ForestUniverse::hudLine(const HudText& h, text::Line& out) {
 }
 
 // =====================================================================================================
+// The drop's sheet: the lamp's rays, the trees' shadows
+// =====================================================================================================
+
+// The forest's own strokes, scaled by k from the ground, moved by dx.
+void ForestUniverse::drawTrees(float k, float dx, const vec3& solid, const vec3& line, bool flat, float grow) {
+    mat4 m = vp_;
+    m.at(0, 3) += m.at(0, 0) * dx;
+    m.at(1, 3) += m.at(1, 1) * -11.f * (1.f - k);
+    m.at(0, 0) *= k;
+    m.at(1, 1) *= k;
+    glUseProgram(progTrees_);
+    setMat(progTrees_, "uVP", m);
+    set4f(progTrees_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    set1f(progTrees_, "uTime", worldTime_);
+    set1f(progTrees_, "uAA", 1.5f * viewH_.y / (float)sceneT_.h / k);
+    set1f(progTrees_, "uSway", std::min(wind_, 0.9f));
+    set1f(progTrees_, "uGS", groundSeed_);
+    set3f(progTrees_, "uRock", vec3(rock_[0], rock_[1], rock_[2]));
+    set4f(progTrees_, "uPool", pool_[0], pool_[1], pool_[2], 0.f);
+    set3f(progTrees_, "uSolid", solid);
+    set3f(progTrees_, "uLine", line);
+    set1f(progTrees_, "uFlat", flat ? 1.f : 0.f);
+    set1f(progTrees_, "uGrow", grow);
+    for (int i = 0; i < 2; i++) {
+        glBindVertexArray(strokeVao_[i]);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)strokeN_[i]);
+    }
+}
+
+void ForestUniverse::drawLamp(float bass) {
+    const float bt = std::max(0.f, beat_ - lampBeat0_);
+    const int bar = (int)(bt / 4.f);
+    const vec3 inks[3] = {glow_[1], dropInk_, glow_[0]};
+    // the lamp: a pendulum behind the well, at its ends every second beat, another height each bar
+    const vec2 lamp{7.f * std::cos(bt * PI * 0.5f + 0.35f) + 14.f * std::exp(-dropT_ * 9.f), -2.5f + 1.5f * std::cos(bt * PI) + 2.f * std::sin(bar * 2.1f)};
+    sceneT_.bind();
+    glDisable(GL_BLEND);
+    glUseProgram(progLamp_);
+    set4f(progLamp_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    set3f(progLamp_, "uKey", key_);
+    set3f(progLamp_, "uInk", paper_ * inks[bar % 3]);
+    set1f(progLamp_, "uSeed", seedF_);
+    set1f(progLamp_, "uAA", 1.5f * viewH_.y / (float)sceneT_.h);
+    set3f(progLamp_, "uLamp", vec3(lamp.x, lamp.y, 0.8f + 0.15f * bass));
+    ugl::drawFullscreen();
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    // the shadows: the trees thrown larger on the sheet, swinging against the lamp (each side's brought back in view),
+    // the far ones in the next bar's ink
+    const vec3 deep = key_ * 0.7f + paper_ * inks[(bar + 1) % 3] * 0.3f, cut = paper_ * 0.9f;
+    for (int s = -1; s <= 1; s += 2) drawTrees(2.f, -s * 15.f - lamp.x * 0.95f, deep, deep, true, 0.03f);
+    for (int s = -1; s <= 1; s += 2) drawTrees(1.45f, -s * 6.5f - lamp.x * 0.5f, key_, key_, true, 0.02f);
+    drawTrees(1.f, 0.f, key_, key_, true, 0.07f);
+    drawTrees(1.f, 0.f, key_, cut, false, -0.015f);
+    glDisable(GL_BLEND);
+}
+
+// =====================================================================================================
 // Frame
 // =====================================================================================================
 
@@ -1111,7 +1140,6 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
         dropInk_ = lerp(dropInk_, dropInkT_, k);
         slowInk_ = lerp(slowInk_, slowInkT_, k);
         for (int i = 0; i < 7; i++) piece_[i] = lerp(piece_[i], pieceT_[i], k);
-        for (int i = 0; i < 8; i++) neon_[i] = lerp(neon_[i], neonT_[i], k);
     }
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.0f, dt);
     dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
@@ -1136,13 +1164,8 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     float festT = 0.f;
     if (dropMode_) festT = smoothstepf(0.f, 2.f * spb, dropT_) * (1.f - 0.6f * smoothstepf(16.f * spb, 48.f * spb, dropT_));
     fest_ = approach(fest_, festT, festT > fest_ ? 1.2f : 0.3f, dt);
-    // the drop's third ink: in as it rolls out, lifted over a couple of seconds after the drop; the blacklight on
-    // the downbeat (a swell over the first bars, then a steady level for the whole drop), off over a few seconds after
-    dropInkK_ = approach(dropInkK_, dropMode_ ? 1.f : 0.f, dropMode_ ? 2.f : 0.6f, dt);
-    {
-        const float want = dropMode_ ? 0.8f + 0.2f * (1.f - smoothstepf(4.f * spb, 16.f * spb, dropT_)) : 0.f;
-        blaze_ = approach(blaze_, want, dropMode_ ? 2.5f : 0.4f, dt);
-    }
+    // the drop's sheet: at once (its front runs out from the well), out over a second
+    lampK_ = dropMode_ ? 1.f : std::max(0.f, lampK_ - dt);
     jolt_ *= std::exp(-dt * 1.1f);
     quadGlow_ = approach(quadGlow_, 0.f, 0.45f, dt);
     float bass = 0.f;
@@ -1156,71 +1179,22 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
         return smoothstepf(0.65f * h, 0.65f * h + 0.35f, w);
     };
     const float cutIn = smoothstepf(0.25f, 0.9f, f.setup);
-    // ---- The beat: the drop's pulse (and, outside it, the light breathing slowly with the song).
-    // Each beat lights the next band of the floor's life out from the well (no swell of the whole forest); each kick (every two
-    // beats) starts a wave of light out from the well's foot and up the trees (the bar's downbeat the strongest) and
-    // bursts spores out of the plants; the backbeat (the snare) makes a few of the tubes flicker; the palette cycles slowly through the drop.
-    const float dropK = smoothstepf(0.2f, 0.75f, blaze_) * (1.f - slow_);
+    // ---- The beat: a kick at a peak (every two beats) lights a single plant of the print.
     const float kickNow = music.hasSong ? music.kick : 0.f;
     {
-        const float bph = beat_ - std::floor(beat_);
         const int beatI = (int)std::floor(beat_);
-        for (int k = 0; k < 4; k++) waveAge_[k] += wdt;
         if (beatI != lastBeatI_) {
             const bool fresh = lastBeatI_ != (-1 << 30) && beatI > lastBeatI_ && beatI - lastBeatI_ < 3;
             lastBeatI_ = beatI;
-            if (fresh && !f.paused) {
-                const bool down = (beatI & 3) == 0, kickBeat = (beatI & 1) == 0;
-                if (kickBeat) {
-                    for (int k = 3; k > 0; k--) { waveAge_[k] = waveAge_[k - 1]; waveAmp_[k] = waveAmp_[k - 1]; }
-                    waveAge_[0] = bph * spb;
-                    waveAmp_[0] = (down ? 1.f : 0.6f) * (0.75f + 0.25f * bass);
-                }
-                seqStep_ = beatI & 3;
-                seqEnv_ = 1.f;
-                // (now and then only, a single object or two, faint: never a beat-locked dip)
-                if (!kickBeat && rng_.chance(0.35f)) {
-                    flick_ = 0.55f + 0.45f * saturate(music.audio.high * 1.5f);
-                    flickSeed_ = rng_.uniform() * 97.f;
-                }
-                // a kick at a peak lights a single plant of the print
-                if (kickBeat && music.hasSong) kickIn_ = std::max(kickIn_, 0.4f + 0.6f * std::max(kickNow, bass));
-                // the kick bursts spores out of a few of the neon forest's plants
-                if (kickBeat && dropK > 0.3f && !sporeSrc_.empty()) {
-                    const int bursts = down ? 4 : 2;
-                    for (int b = 0; b < bursts; b++) {
-                        const SporeSrc& s = sporeSrc_[rng_.irange(0, (int)sporeSrc_.size() - 1)];
-                        const int n = rng_.irange(5, 8);
-                        for (int k = 0; k < n; k++) {
-                            Mote m;
-                            m.kind = 5;
-                            m.p = m.p0 = vec2{s.x + rng_.range(-0.2f, 0.2f), s.y + rng_.range(-0.1f, 0.2f)};
-                            const float a = rng_.range(-1.1f, 1.1f);
-                            m.v = vec2{std::sin(a), std::cos(a)} * rng_.range(1.2f, 2.6f);
-                            m.life = rng_.range(1.2f, 2.2f);
-                            m.r = rng_.range(0.04f, 0.07f);
-                            m.a = 1.f;
-                            m.seed = rng_.uniform() * 10.f;
-                            m.mode = (int)s.mode;
-                            m.cx = s.cx;
-                            motes_.push_back(m);
-                        }
-                    }
-                }
-            }
+            if (fresh && !f.paused && (beatI & 1) == 0 && music.hasSong) kickIn_ = std::max(kickIn_, 0.4f + 0.6f * std::max(kickNow, bass));
         }
-        flick_ = approach(flick_, 0.f, 5.f, dt);
-        seqEnv_ = approach(seqEnv_, 0.f, 2.2f, dt);
-        // the palette's cycle: once around in sixteen beats on the drop, steady
-        cycle_ += wdt / spb / 16.f * dropK;
-        if (cycle_ > 1000.f) cycle_ -= 1000.f;
-        // outside the drop: the light breathes slowly with the song's energy and its bass (a bar-long swell)
+        // the light breathes slowly with the song's energy and its bass (a bar-long swell)
         const float want = music.hasSong ? 0.5f * saturate(music.energy) + 0.5f * bass : 0.3f;
         breath_ = approach(breath_, want, 1.2f, dt);
     }
     // the life's overall level: a steady step per section, breathing slowly with the music (never pulsing on the beat)
     const float barPh = std::sin((beat_ / 8.f) * TAU) * 0.5f + 0.5f;
-    const float life = (0.55f + 0.2f * wm + 0.3f * wp + 0.25f * fest_ + 0.4f * blaze_) * (1.f - 0.3f * slow_) *
+    const float life = (0.55f + 0.2f * wm + 0.3f * wp + 0.25f * fest_) * (1.f - 0.3f * slow_) *
                        (0.9f + 0.12f * breath_ + 0.06f * barPh);
     // the beat grid: a quarter of the plants glow on each two beats
     const float half = beat_ * 0.5f;
@@ -1277,7 +1251,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
         int moths = 0;
         for (const Mote& m : motes_)
             if (m.kind == 3) moths++;
-        const float want = (2.5f - 0.8f * wp) * (1.f - blaze_) * smoothstepf(0.5f, 0.9f, wake);
+        const float want = (2.5f - 0.8f * wp) * smoothstepf(0.5f, 0.9f, wake);
         mothAcc_ += wdt;
         if (moths < want && mothAcc_ > 0.f) {
             mothAcc_ = -rng_.range(1.5f, 4.f);
@@ -1301,7 +1275,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     }
     // pollen drifting in the light low in the forest, slowly, a little more as the song lifts
     {
-        pollenAcc_ += wdt * (3.f + 2.f * wm) * (1.f - 0.7f * blaze_) * smoothstepf(0.4f, 0.8f, wake);
+        pollenAcc_ += wdt * (3.f + 2.f * wm) * smoothstepf(0.4f, 0.8f, wake);
         while (pollenAcc_ > 1.f) {
             pollenAcc_ -= 1.f;
             const float side = rng_.chance(0.5f) ? -1.f : 1.f;
@@ -1351,10 +1325,6 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
         } else if (m.kind == 4) {
             // a grain of pollen, swaying on the air
             m.p = m.p + vec2{m.v.x + 0.08f * std::sin(m.t * 0.9f + m.seed), m.v.y + 0.06f * std::sin(m.t * 0.6f + m.seed * 2.f)} * mdt;
-        } else if (m.kind == 5) {
-            // a neon spore burst out of a plant: thrown out, slowed by the air, then drifting up
-            m.p = m.p + m.v * mdt;
-            m.v = m.v * std::exp(-mdt * 2.4f) + vec2{0.15f * std::sin(m.t * 3.f + m.seed), 0.5f} * mdt;
         } else {
             // a chip: knocked out, falling back
             const float s = saturate(tt / m.life);
@@ -1421,7 +1391,6 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
         const float tt = m.t - m.delay;
         if (tt <= 0.f) continue;
         if (bare_ && m.kind == 2) continue; // (a hard drop's chips)
-        if (m.kind == 5) continue;           // (the drop's spores are lit in the neon forest)
         const float s = saturate(tt / m.life);
         float a = m.a, r = m.r, shape = 1.f, ang = 0.f;
         if (m.kind == 0) {
@@ -1495,9 +1464,9 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBg_, "uWind", wind_);
     set1f(progBg_, "uTime", worldTime_);
     set1f(progBg_, "uSeed", seedF_);
-    set1f(progBg_, "uMistK", (0.3f + 0.1f * wm + 0.14f * wp + 0.1f * fest_ + 0.16f * blaze_) * (1.f - 0.3f * slow_) * wake);
+    set1f(progBg_, "uMistK", (0.3f + 0.1f * wm + 0.14f * wp + 0.1f * fest_) * (1.f - 0.3f * slow_) * wake);
     set1f(progBg_, "uMoonK", 0.85f + 0.15f * slow_);
-    set1f(progBg_, "uShaftK", (0.55f + 0.35f * breath_ + 0.2f * wm) * (1.f - blaze_) * wake);
+    set1f(progBg_, "uShaftK", (0.55f + 0.35f * breath_ + 0.2f * wm) * wake);
     set1f(progBg_, "uLife", life * wake);
     set1f(progBg_, "uWaveR", waveR);
     set1f(progBg_, "uWaveK", waveK_);
@@ -1507,30 +1476,20 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     glEnable(GL_BLEND);
     // the forest's strokes, carved: the fills black with bark cut along them, the edges and lines cut (swaying)
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(progNeon_);
-    setMat(progNeon_, "uVP", vp_);
-    set4f(progNeon_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-    set1f(progNeon_, "uTime", worldTime_);
-    set1f(progNeon_, "uAA", aaW * 0.75f);
-    set1f(progNeon_, "uPrint", 1.f);
-    set3f(progNeon_, "uMoon", vec3(moon_[0], moon_[1], moon_[2]));
-    set1f(progNeon_, "uSway", std::min(wind_, 0.9f));
-    set1f(progNeon_, "uGS", groundSeed_);
-    set3f(progNeon_, "uRock", vec3(rock_[0], rock_[1], rock_[2]));
-    set4f(progNeon_, "uPool", pool_[0], pool_[1], pool_[2], 0.f);
-    set1f(progNeon_, "uCycle", cycle_);
-    set1f(progNeon_, "uDropK", dropK);
-    set4f(progNeon_, "uWaveAge", waveAge_[0], waveAge_[1], waveAge_[2], waveAge_[3]);
-    set4f(progNeon_, "uWaveAmp", waveAmp_[0], waveAmp_[1], waveAmp_[2], waveAmp_[3]);
-    set1f(progNeon_, "uFlick", flick_);
-    set1f(progNeon_, "uFlickSeed", flickSeed_);
-    set1f(progNeon_, "uSeq", (float)seqStep_);
-    set1f(progNeon_, "uSeqEnv", seqEnv_);
-    setBoxes(progNeon_);
-    setNeon(progNeon_);
+    glUseProgram(progStroke_);
+    setMat(progStroke_, "uVP", vp_);
+    set4f(progStroke_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    set1f(progStroke_, "uTime", worldTime_);
+    set1f(progStroke_, "uAA", aaW * 0.75f);
+    set3f(progStroke_, "uMoon", vec3(moon_[0], moon_[1], moon_[2]));
+    set1f(progStroke_, "uSway", std::min(wind_, 0.9f));
+    set1f(progStroke_, "uGS", groundSeed_);
+    set3f(progStroke_, "uRock", vec3(rock_[0], rock_[1], rock_[2]));
+    set4f(progStroke_, "uPool", pool_[0], pool_[1], pool_[2], 0.f);
+    setBoxes(progStroke_);
     for (int i = 0; i < 2; i++) {
-        glBindVertexArray(neonVao_[i]);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)neonN_[i]);
+        glBindVertexArray(strokeVao_[i]);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)strokeN_[i]);
     }
     // the life, cut over it
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -1555,49 +1514,13 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     glBlendEquation(GL_FUNC_ADD);
     glDisable(GL_BLEND);
 
-    // ---- The drop's neon forest: the dark fills, the tubes adding their light over them, then its moving lights
-    // (the spores the kicks burst out of the plants, the fireflies), all pulsing with the music.
-    if (blaze_ > 0.001f) {
-        neonDyn_.clear();
-        for (const Mote& m : motes_) {
-            const float tt = m.t - m.delay;
-            if (tt <= 0.f || (m.kind != 5 && m.kind != 0)) continue;
-            const float s = saturate(tt / m.life);
-            float a = m.kind == 5 ? (1.f - smoothstepf(0.35f, 1.f, s)) * smoothstepf(0.f, 0.05f, s)
-                                  : smoothstepf(0.f, 0.15f, s) * (1.f - smoothstepf(0.8f, 1.f, s)) * (0.6f + 0.4f * std::sin(m.t * 1.1f + m.seed));
-            a *= smoothstepf(5.9f, 6.8f, std::fabs(m.p.x));
-            if (inHud(m.p.x, m.p.y) || a < 0.03f) continue;
-            const float r = m.kind == 5 ? m.r : 0.05f;
-            const float cx = m.kind == 5 ? m.cx : m.p.x;
-            const float mode = m.kind == 5 ? (float)m.mode : 0.f;
-            neonDyn_.push_back({{m.p.x, m.p.y, m.p.x, m.p.y}, {r, r, 0.f, mode}, {m.seed, 1.5f * a, 0.f, cx}, {1.f, 1.f, 0.f, 0.f}});
-        }
-        sceneT_.bind();
-        glClearColor(0.f, 0.f, 0.f, 0.f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glEnable(GL_BLEND);
-        glUseProgram(progNeon_);
-        set1f(progNeon_, "uPrint", 0.f);
-        for (int i = 0; i < 2; i++) {
-            if (i == 1) glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
-            else glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-            glBindVertexArray(neonVao_[i]);
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)neonN_[i]);
-        }
-        if (!neonDyn_.empty()) {
-            glBindVertexArray(neonVao_[2]);
-            glBindBuffer(GL_ARRAY_BUFFER, neonVbo_[2]);
-            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(neonDyn_.size() * sizeof(Inst)), neonDyn_.data(), GL_STREAM_DRAW);
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)neonDyn_.size());
-        }
-        glDisable(GL_BLEND);
-    }
+    const float lampK = lampK_ * (1.f - slow_); // (slow motion shows the cold print)
+    if (lampK > 0.001f) drawLamp(bass);
 
     split_.end({&plateT_, &sceneT_});
 
     // ---- The fluorescence.
     const float inkK = smoothstepf(0.3f, 0.8f, f.setup);
-    const float rollR = waveT_ * WAVE_SPEED * 1.3f + 1.f;
     bloomA_.bind();
     glUseProgram(progDown_);
     glActiveTexture(GL_TEXTURE0);
@@ -1606,16 +1529,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     set2f(progDown_, "uTexel", 1.5f / plateT_.w, 1.5f / plateT_.h);
     set3f(progDown_, "uInkA", glow_[0]);
     set3f(progDown_, "uInkB", glow_[1]);
-    set3f(progDown_, "uInkC", dropInk_);
-    set1f(progDown_, "uC", dropInkK_ * (1.f - slow_));
-    set1f(progDown_, "uRollR", rollR);
     set1f(progDown_, "uInkK", inkK);
-    set4f(progDown_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-    set1f(progDown_, "uBlaze", blaze_ * (1.f - slow_));
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, split_.tex(sceneT_));
-    glActiveTexture(GL_TEXTURE0);
-    set1i(progDown_, "uNeon", 1);
     ugl::drawFullscreen();
     glUseProgram(progBlur_);
     set1i(progBlur_, "uSrc", 0);
@@ -1660,21 +1574,14 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progFinal_, "uInkB", glow_[1]);
     set3f(progFinal_, "uInkC", dropInk_);
     set3f(progFinal_, "uSlowInk", slowInk_);
-    set1f(progFinal_, "uC", dropInkK_ * (1.f - slow_));
-    set1f(progFinal_, "uRollR", rollR);
     set1f(progFinal_, "uInkK", inkK);
     set1f(progFinal_, "uKeyK", 0.9f + 0.1f * smoothstepf(0.f, 0.4f, f.setup));
-    set1f(progFinal_, "uBloomK", ((0.08f + 0.04f * wp) * (1.f - blaze_) + 0.22f * blaze_) * (1.f - 0.5f * slow_));
-    set1f(progFinal_, "uBlaze", blaze_ * (1.f - slow_));
-    set1f(progFinal_, "uDropK", dropK);
-    set4f(progFinal_, "uWaveAge", waveAge_[0], waveAge_[1], waveAge_[2], waveAge_[3]);
-    set4f(progFinal_, "uWaveAmp", waveAmp_[0], waveAmp_[1], waveAmp_[2], waveAmp_[3]);
+    set1f(progFinal_, "uBloomK", (0.08f + 0.04f * wp) * (1.f - 0.5f * slow_));
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, split_.tex(sceneT_));
     glActiveTexture(GL_TEXTURE0);
-    set1i(progFinal_, "uNeon", 2);
-    setNeon(progFinal_);
-    set3f(progFinal_, "uAura", vec3(aura_[0], aura_[1], aura_[2]));
+    set1i(progFinal_, "uSheet", 2);
+    set2f(progFinal_, "uDrop", lampK, dropT_ * 220.f);
     set1f(progFinal_, "uSlow", slow_);
     set1f(progFinal_, "uDim", dimT_);
     set1f(progFinal_, "uFade", saturate(f.fade) * smoothstepf(0.f, 0.35f, f.setup) * (1.f - 0.75f * smoothstepf(0.4f, 1.f, f.teardown)));
@@ -1709,7 +1616,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_forest() {
     static const UniverseEntry e{
-        "GLOWING FOREST", "a night forest as a relief print in black ink and fluorescent inks, neon-tube blocks; on the drop the forest turns to neon line art",
+        "GLOWING FOREST", "a night forest as a relief print in black ink and fluorescent inks, neon-tube blocks; in the drop a lamp swings behind it and throws the trees' giant shadows",
         [] { return std::unique_ptr<Universe>(new ForestUniverse()); },
         // A night world: fits most songs, a little more the slower, airy ones.
         [](const SongLook& l) { return 0.75f + 0.2f * l.airWeight + 0.15f * (1.f - l.density); },
