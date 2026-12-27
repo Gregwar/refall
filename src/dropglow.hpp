@@ -1,7 +1,7 @@
 #pragma once
 // The drop's glow, the same over every universe: an orange light behind the well that says a drop is coming, that it is
 // on, and that it ends. In the last bars before the hit it climbs the well's sides and closes over its top on the hit;
-// through the drop it swells on the beats; over the drop's last bars each beat is dimmer, until it is out as it ends.
+// through the drop it swells on every second beat; over the drop's last bars each beat is dimmer, until it is out as it ends.
 // Nothing inside the well: strongest at its very edge, gone about two cells away. Added over a dark world, laid like a warm
 // tint over a light one. All of it is told from the song's clock: a pause holds it, a jump in the song brings it gently to
 // where it should be. One ring of three quads, no pass, no texture; its program is made with the renderer.

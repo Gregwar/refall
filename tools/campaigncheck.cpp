@@ -1,6 +1,8 @@
 // Checks of the Voyage's rules (src/campaign.hpp) and of its save files, without the game: runs made of numbers.
 // cmake --build build --target campaigncheck && ./build/campaigncheck FOLDER (an empty folder for its files)
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -8,7 +10,10 @@
 #include <vector>
 
 #include "campaign.hpp"
+#include "freemodes.hpp"
 #include "saveslots.hpp"
+#include "universe.hpp"
+#include "universes/registry.hpp"
 #include "voyages.hpp"
 
 namespace fs = std::filesystem;
@@ -293,6 +298,125 @@ int main(int argc, char** argv) {
         const std::string once = read(vd / "old1.tsv");
         vs.climb();
         CHECK(read(vd / "old1.tsv") == once);
+    }
+    { // free play's modes: the garbage, always one that can be cleaned
+        using namespace freemodes;
+        std::string first;
+        for (int seed = 0; seed < 300; seed++) {
+            Game g, again;
+            layGarbage(g, seed);
+            layGarbage(again, seed);
+            CHECK(g.stackHeight() == GARBAGE_ROWS && (int)g.events().size() == (int)again.events().size());
+            std::string is;
+            for (int y = Game::H - GARBAGE_ROWS; y < Game::H; y++) {
+                int holes = 0;
+                for (int x = 0; x < Game::W; x++) {
+                    const Cell& q = g.cell(x, y);
+                    holes += q.type < 0;
+                    CHECK(q.type == again.cell(x, y).type && (q.type < 0 || q.piece > 0));
+                    CHECK(q.type >= 0 || y == Game::H - GARBAGE_ROWS || g.cell(x, y - 1).type >= 0); // (never two holes in a column)
+                    is += (char)('0' + q.type + 1);
+                }
+                CHECK(holes == 1 || holes == 2);
+            }
+            if (seed == 0) first = is;
+            else CHECK(is != first);
+            for (const GameEvent& e : g.events()) { // (each a piece, or what is left of one, all of a touch)
+                CHECK(e.type == GameEvent::Fill && !e.cells.empty() && e.cells.size() <= 4);
+                int touch = 0;
+                for (const auto& a : e.cells) {
+                    CHECK(a.type == e.cells[0].type);
+                    for (const auto& b : e.cells) touch += std::abs(a.x - b.x) + std::abs(a.y - b.y) == 1;
+                }
+                CHECK(touch >= 2 * ((int)e.cells.size() - 1));
+            }
+        }
+        // a run of each, played by the computer: its clock from the first piece on, stopped in a pause, its end
+        for (int mode : {(int)FREE_FORTY, (int)FREE_GARBAGE})
+            for (int seed = 1; seed <= 6; seed++) {
+                Game g;
+                g.reset(seed);
+                g.setBonusAllowed(mode != FREE_FORTY);
+                if (mode == FREE_GARBAGE) layGarbage(g, seed);
+                g.events().clear();
+                Run r;
+                r.start(mode);
+                double now = 100, played = 0;
+                bool ended = false;
+                for (int f = 0; f < 60 * 1200 && !r.won && !g.over(); f++) {
+                    now += 1.0 / 60;
+                    const bool paused = f % 600 > 500;
+                    if (!paused) {
+                        int rot = 0, x = 0;
+                        if (g.hasPiece() && f % 20 == 0 && (mode == FREE_GARBAGE ? planDig(g, rot, x) : g.planMove(rot, x))) {
+                            for (int i = 0; i < 4 && g.piece().rot != rot; i++) g.rotate(1);
+                            for (int i = 0; i < 12 && g.piece().x != x; i++) g.move(g.piece().x < x ? 1 : -1);
+                            g.hardDrop();
+                        }
+                        g.update(1.f / 60);
+                        for (const GameEvent& e : g.events()) r.event(e, g);
+                        g.events().clear();
+                        if (r.started && !r.won) played += 1.0 / 60;
+                    }
+                    r.tick(now, !paused);
+                    CHECK(mode != FREE_FORTY || (!g.bonusReady() && g.bonusGauge() == 0.f));
+                    CHECK(r.won || (mode == FREE_FORTY ? g.lines() < FORTY : true));
+                }
+                ended = r.won;
+                CHECK(ended && std::fabs(r.seconds - played) < 0.05 * (1 + played / 8) && r.pieces > 10);
+                CHECK(mode == FREE_FORTY ? g.lines() >= FORTY : g.stackHeight() <= GOAL_ROWS);
+                g.halt(); // (no piece comes any more, until the next game)
+                for (int f = 0; f < 200; f++) g.update(1.f / 60);
+                CHECK(!g.hasPiece());
+                g.reset(seed);
+                for (int f = 0; f < 60; f++) g.update(1.f / 60);
+                CHECK(g.hasPiece());
+            }
+        CHECK(clock(0) == "0:00.00" && clock(8345) == "1:23.45" && clock(60000) == "10:00.00");
+        // the records: a slot's own, the best alone kept, unknown lines too, erased with it
+        const fs::path rd = dir / "records";
+        SaveSlots slots;
+        slots.init((rd / "campaign-progress.tsv").string(), c);
+        const std::string f = slots.recordsPath(0);
+        Records r;
+        r.load(f);
+        CHECK(r.best(FREE_FORTY, E) == 0 && slots.summary(0).empty);
+        CHECK(r.add(FREE_FORTY, E, 9000) && !r.add(FREE_FORTY, E, 9000) && !r.add(FREE_FORTY, E, 9500) && r.add(FREE_FORTY, H, 8345));
+        CHECK(r.add(FREE_GARBAGE, H, 4000) && r.add(FREE_GARBAGE, N, 3000) && !r.add(FREE_CONTINUOUS, N, 10));
+        std::ofstream(f, std::ios::app) << "sprint-of-later\t12\n";
+        Records q;
+        q.load(f);
+        CHECK(q.best(FREE_FORTY, N) == 8345 && q.best(FREE_GARBAGE, H) == 4000 && q.best(FREE_GARBAGE, N) == 3000 && q.best(FREE_GARBAGE, X) == 0);
+        CHECK(!q.add(FREE_GARBAGE, X, 100, false) == false && read(f).find("EXPERT") == std::string::npos); // (a computer's isn't written)
+        CHECK(q.add(FREE_FORTY, E, 8000) && read(f).find("sprint-of-later\t12\n") != std::string::npos);
+        CHECK(!slots.summary(0).empty && slots.summary(0).played > 0 && slots.summary(1).empty && !Records::any(slots.recordsPath(1)));
+        slots.erase(0);
+        CHECK(!fs::exists(f) && slots.summary(0).empty);
+    }
+    { // free play's universes: only those switched on, whatever the song, never the same twice running when there are more
+        for (int n : {1, 2, 3, 7, 30})
+            for (int go = 0; go < 40; go++) {
+                Rng rng((uint64_t)(n * 1000 + go));
+                std::vector<char> on((size_t)universes::count(), 0);
+                for (int k = 0; k < n;)
+                    if (const int u = (int)(rng.next() % (uint64_t)universes::count()); !on[(size_t)u] && !universes::entry(u).hidden) { on[(size_t)u] = 1; k++; }
+                int at = 0;
+                std::vector<int> recent;
+                for (int song = 0; song < 40; song++) {
+                    Footprint fp;
+                    fp.hash = rng.next() | 1;
+                    fp.bpm = 60.f + 120.f * rng.uniform();
+                    fp.key = rng.irange(0, 11);
+                    fp.brightness = rng.uniform();
+                    fp.density = rng.uniform();
+                    const SongLook look = makeSongLook(&fp, rng.next());
+                    const int u = universes::pick(look, look.seed, at, recent, on);
+                    CHECK(on[(size_t)u] && (n == 1 || u != at));
+                    CHECK(on[(size_t)universes::next(at, false, on)]);
+                    recent.push_back(at = u);
+                    if ((int)recent.size() > universes::RECENT_UNIVERSES) recent.erase(recent.begin());
+                }
+            }
     }
     std::printf("%d checks, %d failed\n", done, failed);
     return failed ? 1 : 0;

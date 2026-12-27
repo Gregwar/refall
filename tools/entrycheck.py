@@ -4,7 +4,7 @@
 The same game (same seed, same moves) is played twice: once in the universe from the start, once in another one first,
 changing to it with "next song". The two pictures of the well must show the same pieces.
 
-  tools/entrycheck.py SONGS_DIR OUT_DIR [--from "polar night"] [--skip-at 28] [--seed 3] [--only NAME,NAME] [-j 6]
+  tools/entrycheck.py SONGS_DIR OUT_DIR [--from "polar night"] [--skip-at 28] [--seed 3] [--only NAME,NAME] [--mode garbage] [-j 6]
 
 writes OUT_DIR/sheet-N.png (each universe: built there on the left, met on the right) and prints how much each pair
 differs (moving scenes always do a little: look at the sheets). Needs Pillow.
@@ -20,6 +20,7 @@ ap.add_argument("--only", default="")
 ap.add_argument("--skip-at", type=float, default=28)
 ap.add_argument("--seed", default="3")
 ap.add_argument("-j", type=int, default=6)
+ap.add_argument("--mode", default="continuous", help="free play's mode (garbage: its stack, laid and not played)")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 names = [n.strip() for n in a.only.split(",") if n.strip()]
@@ -34,7 +35,7 @@ def run(job):
     env = dict(os.environ, REFALL_TEST_PLAY="1", REFALL_TEST_SKIP=str(a.skip_at), REFALL_TEST_BONUS="0", REFALL_TEST_QUIT=str(at + 0.3),
                REFALL_TEST_SHOTS=f"{at}:{out}", XDG_DATA_HOME=out + ".xdg", XDG_CONFIG_HOME=out + ".xdg")
     if src: env["REFALL_TEST_FROM"] = src
-    subprocess.run([a.exe, "--free", "--seed", a.seed, "--in-order", "--autoplay", "--size", "1280x720", "--universe", name, a.songs], env=env,
+    subprocess.run([a.exe, "--free", *(["--mode", a.mode] if a.mode != "continuous" else []), "--seed", a.seed, "--in-order", "--autoplay", "--size", "1280x720", "--universe", name, a.songs], env=env,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
     return out
 

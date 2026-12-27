@@ -78,6 +78,7 @@ struct HudText {
     bool accent = false;
     bool center = false;
     HudRole role = HUD_PLAIN;
+    bool clock = false; // a running time: every figure as wide as any other (it doesn't shiver)
 };
 
 // The unified HUD (hud.hpp, the default): the host letters every universe's HUD in one typographic system and

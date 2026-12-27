@@ -5,7 +5,7 @@
 // playlists and the custom voyages themselves are the game's, shared by every slot.
 // Slot 1 is the files of before the slots, where they were: <user data>/refall/campaign-progress.tsv,
 // menu-state.tsv and voyages/<id>-progress.tsv (an older save simply is slot 1, and an older game still reads it).
-// Slots 2 and 3 are the same files in slot2/ and slot3/ of that folder. The slot in use: save-slot.tsv there.
+// free-records.tsv, free play's records, came later: an older game leaves it alone. Slots 2 and 3 are the same files in slot2/ and slot3/ of that folder. The slot in use: save-slot.tsv there.
 // (With --progress FILE, FILE is slot 1's progress and the slots sit round it the same way.)
 #include <cstdint>
 #include <string>
@@ -21,19 +21,20 @@ public:
     void setActive(int slot);              // (remembered)
     std::string progressPath(int slot) const;
     std::string placePath(int slot) const;       // the menu's place
+    std::string recordsPath(int slot) const;     // free play's records (freemodes.hpp)
     std::string voyagesDir(int slot) const;      // where the custom voyages' progress files are
     std::string globalPlacePath() const { return placePath(0); } // (the options the menu's place keeps: slot 1's)
 
     // What a slot holds, on the main voyage (any difficulty).
     struct Summary {
-        bool empty = true;      // nothing recorded (no song beaten, no stage cleared)
+        bool empty = true;      // nothing recorded (no song beaten, no stage cleared, no record of free play's)
         int cleared = 0, stages = 0, beaten = 0, songs = 0;
         int64_t score = 0;      // the songs' best scores, summed (each song's best on any difficulty)
         int64_t played = 0;     // last played (seconds since the epoch; 0 unknown)
         int percent() const { return songs > 0 ? (beaten * 100 + songs / 2) / songs : 0; }
     };
     Summary summary(int slot) const;
-    // Forgets a slot: its progress, its menu place and its voyages' progress (files removed).
+    // Forgets a slot: its progress, its free play records, its menu place and its voyages' progress (files removed).
     void erase(int slot) const;
 
 private:

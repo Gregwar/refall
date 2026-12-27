@@ -111,6 +111,21 @@ void line(const HudText& h, const HudInk& ink, const Backdrop& back, text::Line&
             out.add(" / ", light, size, col, 0.3f, a * 0.8f);
             out.add(text::upper(variant), light, size, col, st.track, a * 0.9f);
         }
+    } else if (h.clock) {
+        const auto wide = [&](const std::string& c) {
+            text::Line l;
+            l.add(c, regular, size, col);
+            return text::measure(l).width() / size;
+        };
+        static const float cell = wide("0"); // (em)
+        float after = 0.f;
+        for (char c : h.text) {
+            const std::string one(1, c);
+            const float own = wide(one), pad = c >= '0' && c <= '9' ? std::max(0.f, 0.5f * (cell - own)) : 0.03f;
+            out.add(one, regular, size, col, 0.f, a).gap = after + pad;
+            after = pad;
+        }
+        out.add("", regular, size, col, 0.f, a).gap = after;
     } else {
         out.add(st.caps ? text::upper(h.text) : h.text, st.regular ? regular : light, size, col, st.track, a);
     }

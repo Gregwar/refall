@@ -72,7 +72,14 @@ private:
         int voyageSel = 0, step = 0;
         bool shuffle = false, onShuffle = false, typing = false, msgBad = false;
         std::string text, msg, hintKey, hint;
-        int freeDiff = 0, freeRow = 0, playlist = 0, freeLevel = 0, hyperFrom = 99;
+        int freeMode = 0, freeDiff = 0, freeRow = 0, playlist = 0, freeLevel = 0, hyperFrom = 99;
+        bool freeShown[Menu::FREE_ROWS] = {};
+        int64_t record[FREE_MODE_COUNT] = {}; // (hundredths of a second; 0: none)
+        struct World { std::string name, variants; Col col; int face = 0; bool on = true; };
+        std::vector<World> worlds; // free play's universes
+        std::string worldsState;   // "ALL 61", "12 OF 61", the one on alone
+        int world = 0, worldsOn = 0;
+        float worldAge = 99.f, worldsNo = 0; // (since this one was chosen; the word when the last one stays on)
         // OPTIONS, GAMEPAD, GRAPHICS: rows (kept while the camera leaves them); a note or a question in their place
         std::string rowsTitle;
         std::vector<Row> rows;
@@ -168,6 +175,14 @@ private:
     void draw();
     void title(float a);
     void freePlay(float a);
+    void worlds(float a);
+    // words sliding sideways in a frame `w` wide at x: near its sides, where there are more (`more` 0 .. 1: left, right),
+    // their letters go one after the other
+    static float sideways(float at, float w, const float more[2]);
+    void letters(const std::string& s, float x, float at, float y, float size, float track, Col c, float w, const float more[2]);
+    int lastWorld_ = -1;
+    int worldsWere_ = -1;    // how many were on
+    float wave_ = 99.f;      // seconds since many changed at once (ALL, ALONE): it goes out from the one chosen
     void slots(float a);
     void voyages(float a);
     void options(float a);

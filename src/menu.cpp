@@ -145,6 +145,8 @@ Menu::Place Menu::place() const {
     p.voyageDiff = diff_;
     p.freeDiff = freeDiff_;
     p.freeLevel = freeLevel();
+    p.freeMode = freeMode_;
+    for (const std::string& id : worldsOff_) p.universesOff += (p.universesOff.empty() ? "" : ",") + id;
     const auto ch = plChoices();
     if (plSel_ < (int)ch.size()) p.playlist = ch[plSel_].url;
     p.voyage = voyageId_;
@@ -160,6 +162,14 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (difficulties && p.voyageDiff >= 0 && p.voyageDiff < DIFF_COUNT) diff_ = p.voyageDiff;
     if (difficulties && p.freeDiff >= 0 && p.freeDiff < DIFF_COUNT) freeDiff_ = p.freeDiff;
     if (p.freeLevel >= 1) setFreeLevel(p.freeLevel);
+    if (p.freeMode >= 0 && p.freeMode < FREE_MODE_COUNT) freeMode_ = p.freeMode;
+    worldsOff_.clear();
+    for (size_t a = 0; a < p.universesOff.size();) {
+        const size_t b = std::min(p.universesOff.find(',', a), p.universesOff.size());
+        if (b > a) worldsOff_.insert(p.universesOff.substr(a, b - a));
+        a = b + 1;
+    }
+    if (worldsOnCount() == 0) worldsOff_.clear(); // (none left that this version has: all of them)
     if (p.music >= 0) music_ = p.music != 0;
     if (p.sounds >= 0) sounds_ = p.sounds != 0;
     gfx_ = p.graphics;
@@ -174,7 +184,7 @@ void Menu::restore(const Place& p, bool difficulties) {
 bool Menu::loadPlace(const std::string& path, Place& p) {
     FILE* f = std::fopen(path.c_str(), "r");
     if (!f) return false;
-    char line[1024];
+    char line[4096];
     while (std::fgets(line, sizeof(line), f)) {
         std::string l = line;
         while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
@@ -185,6 +195,8 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "voyage-difficulty") p.voyageDiff = std::atoi(v.c_str());
         else if (k == "free-difficulty") p.freeDiff = std::atoi(v.c_str());
         else if (k == "free-level") p.freeLevel = std::atoi(v.c_str());
+        else if (k == "free-mode") p.freeMode = std::atoi(v.c_str());
+        else if (k == "free-universes-off") p.universesOff = v;
         else if (k == "free-playlist") p.playlist = v;
         else if (k == "voyage") p.voyage = v;
         else if (k == "menu-music") p.music = std::atoi(v.c_str());
@@ -206,9 +218,9 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     FILE* f = std::fopen(tmp.c_str(), "w");
     if (!f) return false;
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
-                    "free-difficulty\t%d\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
+                    "free-difficulty\t%d\nfree-mode\t%d\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n",
-                 p.titleItem, p.voyageDiff, p.freeDiff, p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
+                 p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.universesOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu);
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
@@ -218,7 +230,7 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
 void Menu::setFreeLevel(int level, bool focus) {
     for (int i = 0; i < FREE_LEVEL_COUNT; i++)
         if (std::abs(FREE_LEVELS[i] - level) < std::abs(FREE_LEVELS[lvlSel_] - level)) lvlSel_ = i;
-    if (focus) freeRow_ = 2;
+    if (focus) freeRow_ = FR_LEVEL;
 }
 
 void Menu::resetPlace() {
@@ -228,6 +240,9 @@ void Menu::resetPlace() {
     level_ = 0;
     levelPlaced_ = false;
     freeRow_ = lvlSel_ = 0;
+    freeMode_ = FREE_CONTINUOUS;
+    worldsOff_.clear();
+    worldSel_ = 0;
     plSel_ = 0; // (the chillout playlist, free play's default)
     voyageLevel_.clear();
 }
@@ -286,7 +301,8 @@ Menu::Focus Menu::focus() {
     case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
     case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * gfx_.gpu))); break;
     case GAMEPAD: f.row = padSel_; break;
-    case FREE: f.step = editing_ ? 1 : 0; f.row = freeRow_; f.value = freeRow_ == 0 ? freeDiff_ : freeRow_ == 1 ? plSel_ : lvlSel_; break;
+    case FREE: f.step = editing_ ? 1 : 0; f.row = freeRow_; f.value = freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : freeRow_ == FR_PLAYLIST ? plSel_ : lvlSel_; break;
+    case WORLDS: f.col = worldSel_; f.value = worldsOnCount(); break;
     case CAMPAIGN: f.col = level_; f.value = diff_; f.wide = look().wide(); break;
     case VOYAGES: f.step = vStep_; f.row = vStep_ == 2 ? vRow_ : vSel_; f.value = vShuffle_ ? 1 : 0; break;
     case DEBRIEF: f.step = leaveT_ >= 0.f ? 1 : 0; f.col = debSel_; break;
@@ -320,6 +336,11 @@ void Menu::sayChanges(const Focus& was, const Input& in, const Choice& c, bool r
         else if (!look().opening()) say(S::WIDE);
     }
     else if (is.screen == OPTIONS && is.value != was.value) say(is.value > was.value ? S::ON : S::OFF);
+    else if (is.screen == WORLDS && is.value != was.value) say(is.value > was.value ? S::ON : S::OFF);
+    else if (is.screen == WORLDS && is.col != was.col) { // (up the scale and down again, along the rows)
+        const int k = is.col % 14;
+        say(S::MOVE, k > 7 ? 14 - k : k);
+    }
     else if (is.screen == VOYAGES && is.value != was.value) say(is.value ? S::ON : S::OFF);
     else if (is.row != was.row) say(S::MOVE, 5 - is.row); // (the higher, the higher)
     else if (is.screen == CAMPAIGN && is.col != was.col) {
@@ -357,7 +378,9 @@ Action Menu::tap(float x, float y) {
     switch (best->what) {
     case T_BACK: return A_UI_BACK;
     case T_WIDE: return A_UI_UP;
-    case T_TO_BEAT: return A_UI_LAST;
+    case T_TO_BEAT: case T_ALL: return A_UI_LAST;
+    case T_ALONE: return A_UI_ALT;
+    case T_WORLD: return aimedAt_ == worldSel_ ? A_UI_OK : A_COUNT; // (once to choose it, again to switch it)
     case T_DIFFICULTY: return aimedAt_ == diff_ ? A_UI_ALT : A_COUNT; // (the one chosen: the next)
     case T_SLOT: return slots_ && aimedAt_ != slots_->active() ? A_UI_OK : A_COUNT;
     case T_LEVEL: return aimedAt_ == level_ && !look().wide() ? A_UI_OK : A_COUNT; // (once to choose it, again to play)
@@ -386,6 +409,7 @@ void Menu::applyAim() {
         level_ = i;
         break;
     case T_CHOICE: if (leaveT_ < 0.f) debSel_ = i; break;
+    case T_WORLD: worldSel_ = i; break;
     default: break;
     }
 }
@@ -414,7 +438,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
     const Choice c = step(in, dt);
     // refused: nothing to do (NOTHING TO ERASE), a playlist that can't be read
     const bool nothing = noteT_ > noted && c.kind == Choice::NONE, unread = plMsgBad_ && !plMsg_.empty() && !bad && vDelete_.empty();
-    sayChanges(was, in, c, nothing || unread);
+    sayChanges(was, in, c, std::exchange(refusedNow_, false) || nothing || unread);
     wideSeen_ = was.screen == CAMPAIGN && screen_ == CAMPAIGN ? (look().wide() ? 1 : 0) : -1;
     if (screen_ == DEBRIEF && was.screen == DEBRIEF && leaveT_ < 0.f) sayDebrief(told, debT_);
     return c;
@@ -539,82 +563,8 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         if (ok) ch.kind = padSel_ == 0 ? Choice::PAD_REMAP : Choice::PAD_DEFAULT;
         if (back) { open(OPTIONS); optSel_ = 0; }
         break;
-    case FREE: {
-        if (!playlists_) { // no playlist store: a difficulty only
-            freeDiff_ = std::clamp(freeDiff_ + dy + dx, 0, DIFF_COUNT - 1);
-            if (ok) { ch.kind = Choice::PLAY_FREE; ch.difficulty = freeDiff_; ch.freeLevel = freeLevel(); }
-            if (back) open(TITLE);
-            break;
-        }
-        const auto choices = plChoices();
-        const int nCh = (int)choices.size() + 1; // the last: add a playlist
-        if (editing_) { // typing or pasting a playlist link
-            if (!fetch_.valid()) {
-                editText_ += in.typed();
-                if (in.pressed(A_UI_PASTE))
-                    for (char c : in.clipboard())
-                        if (c >= 32 && c < 127) editText_ += c;
-                for (int i = 0; i < in.repeatSteps(A_UI_ERASE) && !editText_.empty(); i++) editText_.pop_back();
-                if (editText_.size() > 300) editText_.resize(300);
-                if (in.pressed(A_UI_ENTER)) {
-                    std::string err;
-                    const std::string url = normalizePlaylistInput(editText_, &err);
-                    if (url.empty()) { plMsg_ = err; plMsgBad_ = true; }
-                    else {
-                        plMsg_ = "READING THE PLAYLIST...";
-                        plMsgBad_ = false;
-                        fetch_ = std::async(std::launch::async, [url]() {
-                            Fetched f;
-                            f.url = url;
-                            const std::vector<std::string> entries = resolveYoutube(url);
-                            if (entries.empty()) { f.error = "Couldn't read it: offline, private, or empty?"; return f; }
-                            f.count = (int)entries.size();
-                            f.title = url == DEFAULT_PLAYLIST ? std::string(GAME_TITLE) + " playlist" : youtubeTitle(url);
-                            if (f.title.empty()) f.title = playlistIdOf(url).empty() ? "YouTube video" : "Playlist " + playlistIdOf(url);
-                            f.ok = true;
-                            return f;
-                        });
-                    }
-                }
-            }
-            if (in.pressed(A_UI_BACK) && !in.down(A_UI_ERASE) && !fetch_.valid()) { editing_ = false; plMsg_.clear(); }
-            break;
-        }
-        if (freeRow_ == 0) {
-            freeDiff_ = std::clamp(freeDiff_ + dx, 0, DIFF_COUNT - 1);
-            if (dy > 0) freeRow_ = 1;
-        } else if (freeRow_ == 2) { // the starting level
-            lvlSel_ = std::clamp(lvlSel_ + dx, 0, FREE_LEVEL_COUNT - 1);
-            if (dy < 0) freeRow_ = 1;
-        } else {
-            plSel_ = std::clamp(plSel_ + dx, 0, nCh - 1);
-            if (dy < 0) freeRow_ = 0;
-            if (dy > 0 && freeDiff_ != DIFF_MASTER) freeRow_ = 2; // (MASTER starts at the top level: no choice)
-            if (in.pressed(A_UI_DELETE) && plSel_ < (int)choices.size() && choices[plSel_].url != DEFAULT_PLAYLIST &&
-                choices[plSel_].url != CHILL_PLAYLIST && choices[plSel_].url != ELECTRO_PLAYLIST) {
-                playlists_->remove(choices[plSel_].url);
-                playlists_->save();
-                plMsg_ = "REMOVED " + asciiFold(choices[plSel_].title);
-                plMsgBad_ = false;
-                plSel_ = std::min(plSel_, (int)plChoices().size());
-            }
-        }
-        plSel_ = std::clamp(plSel_, 0, nCh - 1);
-        if (ok) {
-            if (freeRow_ == 1 && plSel_ == nCh - 1) { editing_ = true; editText_.clear(); plMsg_.clear(); }
-            else {
-                const PlaylistEntry e = choices[std::min(plSel_, (int)choices.size() - 1)];
-                ch.kind = Choice::PLAY_FREE;
-                ch.difficulty = freeDiff_;
-                ch.freeLevel = freeLevel();
-                ch.playlist = e.url;
-                playlists_->use(e);
-                playlists_->save();
-            }
-        }
-        if (back) { if (freeRow_ > 0) freeRow_ = 0; else open(TITLE); }
-        break;
-    }
+    case FREE: updateFree(in, dx, dy, ch); break;
+    case WORLDS: updateWorlds(in, dx, dy, dt); break;
     case CAMPAIGN: updateVoyage(in, ch); break;
     case VOYAGES: {
         if (!voyages_) { if (back) open(TITLE); break; }

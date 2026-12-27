@@ -37,12 +37,15 @@ inline constexpr int RECENT_UNIVERSES = 10;
 // A universe for a song: weighted by affinity times weight, hidden universes left out. `recent` lists the last universes
 // played (oldest first): none of them plays again while another one can, then only the oldest come back (and never
 // `current` while another one can).
-int pick(const SongLook& look, uint64_t seed, int current, const std::vector<int>& recent = {});
+// `on`: the universes it may pick (one entry each, 0 not that one; empty: all): free play's own choice of them.
+int pick(const SongLook& look, uint64_t seed, int current, const std::vector<int>& recent = {}, const std::vector<char>& on = {});
+// Its registry id ("white_room"), the same from one version of the game to the next: what a saved choice names it by.
+const char* id(int i);
 // "VECTOR · MONARCH": a universe and one of its variants, as the HUD shows them (UTF-8 middle dot).
 std::string label(int universe, int variant);
 // Checks a --universe spec ("NAME" or "NAME:VARIANT"): true if it names a universe (and, when one is given, a
 // variant of it); otherwise prints what is unknown and what exists (the universes, or that universe's variants).
 bool check(const std::string& spec);
-// The next universe in the registry order after `current` (hidden ones skipped unless `withHidden`).
-int next(int current, bool withHidden = false);
+// The next universe in the registry order after `current` (hidden ones skipped unless `withHidden`, those not `on` too).
+int next(int current, bool withHidden = false, const std::vector<char>& on = {});
 } // namespace universes
