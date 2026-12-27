@@ -66,6 +66,7 @@ public:
             gpu_ += (b - a) / 1e6;
             gpuWorst_ = std::max(gpuWorst_, (b - a) / 1e6);
             gpuN_++;
+            mean_ += ((b - a) / 1e6 - mean_) * 0.15;
             recent_ += (b - a) / 1e6;
             recentN_++;
         }
@@ -95,6 +96,27 @@ public:
         sum_ = worst_ = cpu_ = gpu_ = gpuWorst_ = 0;
     }
     void pause() { paused_ = true; } // the frame under way isn't counted
+    // After a frame is given to the screen: waits until the GPU is done with it, so that nothing queues behind a key
+    // press; where the GPU takes most of the frame, until it is done with the one before instead: the next frame is
+    // prepared while it draws this one. One after the other, 2.5 ms of preparing and 14.3 of drawing missed one frame in
+    // five, and every other one from 14.5 on. (REFALL_FRAME_DEEP=0 or 1: held there)
+    void wait() {
+        static const int held = std::getenv("REFALL_FRAME_DEEP") ? std::atoi(std::getenv("REFALL_FRAME_DEEP")) : -1;
+        const double load = mean_;
+        if (load > 9.0) { deep_ = true; light_ = 0; }
+        else if (load < 7.0 && ++light_ > 180) deep_ = false;
+        if (held >= 0 ? held == 0 : !deep_) {
+            if (fence_) { glDeleteSync(fence_); fence_ = nullptr; }
+            glFinish();
+            return;
+        }
+        const GLsync now = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (fence_) {
+            glClientWaitSync(fence_, GL_SYNC_FLUSH_COMMANDS_BIT, 200000000ull);
+            glDeleteSync(fence_);
+        } else glFlush();
+        fence_ = now;
+    }
     // The GPU's time a frame since the last call, ms (-1: too few frames to tell).
     double takeGpu() {
         const double v = recentN_ >= 8 ? recent_ / recentN_ : -1.0;
@@ -103,6 +125,10 @@ public:
         return v;
     }
 private:
+    GLsync fence_ = nullptr;
+    bool deep_ = false;
+    int light_ = 0;
+    double mean_ = 0;
     double recent_ = 0;
     int recentN_ = 0;
     bool paused_ = false;
@@ -659,9 +685,11 @@ private:
         // Wait for the frame to be shown: otherwise the driver queues up to a few frames ahead under vsync (more
         // through PRIME offload), and every key press waits behind them. REFALL_FRAME_QUEUE=1 lets it queue.
         static const bool queue = std::getenv("REFALL_FRAME_QUEUE") != nullptr;
-        if (!queue) glFinish();
 #ifdef REFALL_XBOX
+        if (!queue) framePace_.wait();
         framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate());
+#else
+        if (!queue) glFinish();
 #endif
     }
 #ifdef REFALL_XBOX
