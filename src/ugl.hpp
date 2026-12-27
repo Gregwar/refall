@@ -26,6 +26,16 @@ void drawTexture(GLuint tex);
 // Compiles and links a program; errors go to stderr, prefixed by `name`.
 // check = false: the driver isn't asked for the result, so it may build the program in the background (the web).
 GLuint program(const char* vs, const char* fs, const char* name, bool check = true);
+// What a program just linked (from its vertex and fragment shaders) gave: its errors to stderr, its shaders deleted. On
+// the web later (settlePrograms): a status asked waits for that program's build, one after the other, while the browser
+// builds side by side those asked in a row.
+void checkProgram(GLuint p, GLuint vs, GLuint fs, const char* name);
+// The web: the programs not checked yet, waited for (a universe made, before its first drawing).
+void settlePrograms();
+#ifdef REFALL_WEB
+extern bool g_building;     // some are waiting
+void beforeUse(GLuint p);   // (every glUseProgram: see Lattice::use)
+#endif
 // glShaderSource for one string, which every shader goes through: the web build turns the game's GLSL 3.30 into
 // GLSL ES 3.00 there (its #version, default precisions, the extensions it needs). REFALL_GLSL_DUMP=<folder> writes
 // each shader as given to a file there (to check them all against GLSL ES offline).

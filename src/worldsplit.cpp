@@ -757,6 +757,9 @@ GLuint World::depth(const ugl::Target& made) const {
 // =====================================================================================================
 
 void UseProgram(GLuint p) {
+#ifdef REFALL_WEB
+    if (ugl::g_building && p) ugl::beforeUse(p);
+#endif
     g_t.program = p;
     if (!routed(K_STATE, [=](const uint8_t*) { glUseProgram(p); })) glUseProgram(p);
 }

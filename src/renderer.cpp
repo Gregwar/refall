@@ -208,6 +208,7 @@ bool Renderer::init(int width, int height) {
     comp_.warm(cellsTex_);
     ugl::prebuild();
     wsplit::prebuild();
+    ugl::settlePrograms();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, w_, h_);
     while (glGetError() != GL_NO_ERROR) {}

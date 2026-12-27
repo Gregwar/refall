@@ -39,17 +39,10 @@ using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
 
-GLuint compileStage(GLenum type, const char* src, const char* name) {
+GLuint compileStage(GLenum type, const char* src) {
     GLuint s = glCreateShader(type);
     ugl::shaderSource(s, type, src);
     glCompileShader(s);
-    GLint ok = 0;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[4096];
-        glGetShaderInfoLog(s, sizeof(log), nullptr, log);
-        std::fprintf(stderr, "[gl] %s %s shader error:\n%s\n", name, type == GL_VERTEX_SHADER ? "vertex" : "fragment", log);
-    }
     return s;
 }
 
@@ -128,19 +121,11 @@ GLuint SumiUniverse::compile(const char* vs, const char* fs, const char* name) {
     size_t nl = f.find('\n');
     f.insert(nl + 1, shaders::NOISE_GLSL);
     GLuint p = glCreateProgram();
-    GLuint a = compileStage(GL_VERTEX_SHADER, vs, name), b = compileStage(GL_FRAGMENT_SHADER, f.c_str(), name);
+    GLuint a = compileStage(GL_VERTEX_SHADER, vs), b = compileStage(GL_FRAGMENT_SHADER, f.c_str());
     glAttachShader(p, a);
     glAttachShader(p, b);
     glLinkProgram(p);
-    GLint ok = 0;
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        char log[4096];
-        glGetProgramInfoLog(p, sizeof(log), nullptr, log);
-        std::fprintf(stderr, "[gl] %s link error:\n%s\n", name, log);
-    }
-    glDeleteShader(a);
-    glDeleteShader(b);
+    ugl::checkProgram(p, a, b, name);
     return p;
 }
 

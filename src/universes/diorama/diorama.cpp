@@ -34,18 +34,11 @@ using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
 
-GLuint compileStage(GLenum type, const std::string& src, const char* name) {
+GLuint compileStage(GLenum type, const std::string& src) {
     GLuint s = glCreateShader(type);
     const char* c = src.c_str();
     ugl::shaderSource(s, type, c);
     glCompileShader(s);
-    GLint ok = 0;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[4096];
-        glGetShaderInfoLog(s, sizeof(log), nullptr, log);
-        std::fprintf(stderr, "[gl] %s %s shader error:\n%s\n", name, type == GL_VERTEX_SHADER ? "vertex" : "fragment", log);
-    }
     return s;
 }
 
@@ -482,19 +475,11 @@ void cellsMin(const int (*k)[2], int& minx, int& miny) {
 
 GLuint DioramaUniverse::compile(const char* vs, const char* fs, const char* name) {
     GLuint p = glCreateProgram();
-    GLuint a = compileStage(GL_VERTEX_SHADER, vs, name), b = compileStage(GL_FRAGMENT_SHADER, fs, name);
+    GLuint a = compileStage(GL_VERTEX_SHADER, vs), b = compileStage(GL_FRAGMENT_SHADER, fs);
     glAttachShader(p, a);
     glAttachShader(p, b);
     glLinkProgram(p);
-    GLint ok = 0;
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        char log[4096];
-        glGetProgramInfoLog(p, sizeof(log), nullptr, log);
-        std::fprintf(stderr, "[gl] %s link error:\n%s\n", name, log);
-    }
-    glDeleteShader(a);
-    glDeleteShader(b);
+    ugl::checkProgram(p, a, b, name);
     return p;
 }
 

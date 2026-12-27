@@ -894,6 +894,7 @@ void App::changeUniverse(int index, int variant, transitions::Reason why, bool i
     }
     const double t0 = clock();
     doChangeUniverse(index, variant, why, instant);
+    ugl::settlePrograms();
     universeMs_[index] = (clock() - t0) * 1000.0;
     return;
 #endif
@@ -911,6 +912,7 @@ void App::runPendingUniverse() {
     p.index = -1;
     const double t0 = clock();
     doChangeUniverse(go.index, go.variant, go.why, go.instant);
+    ugl::settlePrograms();
     const double t1 = clock();
     // (drawn once as in play and as in a break: its programs built again by the driver for those targets now, not at
     // their first draw in play; see Renderer::warm)

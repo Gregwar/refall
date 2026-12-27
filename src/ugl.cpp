@@ -14,6 +14,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace ugl {
 
@@ -155,20 +156,77 @@ static std::string maskForDiscard(const char* src) {
     return s;
 }
 
-static GLuint stage(GLenum type, const char* src, const char* name, bool check = true) {
+static GLuint stage(GLenum type, const char* src) {
     GLuint s = glCreateShader(type);
     shaderSource(s, type, src);
     glCompileShader(s);
-    if (!check) return s;
-    GLint ok = 0;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[4096];
-        glGetShaderInfoLog(s, sizeof(log), nullptr, log);
-        std::fprintf(stderr, "[gl] %s %s shader error:\n%s\n", name, type == GL_VERTEX_SHADER ? "vertex" : "fragment",
-                     log);
-    }
     return s;
+}
+
+static void setLattice(GLuint prog);
+static void checkNow(GLuint p, GLuint vs, GLuint fs, const char* name) {
+    char log[4096];
+    for (GLuint s : {vs, fs}) {
+        GLint ok = 0;
+        glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+        if (ok) continue;
+        glGetShaderInfoLog(s, sizeof(log), nullptr, log);
+        std::fprintf(stderr, "[gl] %s %s shader error:\n%s\n", name, s == vs ? "vertex" : "fragment", log);
+    }
+    GLint ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        glGetProgramInfoLog(p, sizeof(log), nullptr, log);
+        std::fprintf(stderr, "[gl] %s link error:\n%s\n", name, log);
+    }
+}
+
+#ifdef REFALL_WEB
+namespace {
+struct Unchecked { GLuint p, vs, fs; std::string name; bool lattice = false; };
+std::vector<Unchecked> g_unchecked;
+} // namespace
+bool g_building = false;
+
+// (a program about to be used: what was put off to its first use, see Lattice::use)
+void beforeUse(GLuint p) {
+    for (Unchecked& u : g_unchecked)
+        if (u.p == p && u.lattice) {
+            u.lattice = false;
+            setLattice(p);
+            return;
+        }
+}
+#endif
+
+void checkProgram(GLuint p, GLuint vs, GLuint fs, const char* name) {
+#ifdef REFALL_WEB
+    g_unchecked.push_back({p, vs, fs, name ? name : "?"});
+    g_building = true;
+#else
+    checkNow(p, vs, fs, name);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+#endif
+}
+
+void settlePrograms() {
+#ifdef REFALL_WEB
+    for (Unchecked& u : g_unchecked) {
+        // (one deleted meanwhile, a table's, once baked: nothing to say. Its link alone first: right in almost all cases)
+        GLint ok = GL_TRUE;
+        if (glIsProgram(u.p)) glGetProgramiv(u.p, GL_LINK_STATUS, &ok);
+        if (!ok) checkNow(u.p, u.vs, u.fs, u.name.c_str());
+        else if (u.lattice && glIsProgram(u.p)) {
+            u.lattice = false;
+            setLattice(u.p);
+        }
+        glDeleteShader(u.vs);
+        glDeleteShader(u.fs);
+    }
+    g_unchecked.clear();
+    g_building = false;
+#endif
 }
 
 void drawTexture(GLuint tex) {
@@ -630,19 +688,15 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
         std::lock_guard<std::mutex> lock(g_namesMutex);
         g_names[p] = name;
     }
-    GLuint a = stage(GL_VERTEX_SHADER, vs, name, check), b = stage(GL_FRAGMENT_SHADER, fs, name, check);
+    GLuint a = stage(GL_VERTEX_SHADER, vs), b = stage(GL_FRAGMENT_SHADER, fs);
     glAttachShader(p, a);
     glAttachShader(p, b);
     glLinkProgram(p);
-    GLint ok = 0;
-    if (check) glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (check && !ok) {
-        char log[4096];
-        glGetProgramInfoLog(p, sizeof(log), nullptr, log);
-        std::fprintf(stderr, "[gl] %s link error:\n%s\n", name, log);
+    if (check) checkProgram(p, a, b, name);
+    else {
+        glDeleteShader(a);
+        glDeleteShader(b);
     }
-    glDeleteShader(a);
-    glDeleteShader(b);
     return p;
 }
 
@@ -788,12 +842,21 @@ void Lattice::destroy() {
     tex2 = tex3 = 0;
 }
 
-void Lattice::use(GLuint prog) {
+static void setLattice(GLuint prog) {
     glUseProgram(prog);
     const GLint a = glGetUniformLocation(prog, "uLat2"), b = glGetUniformLocation(prog, "uLat3");
     if (a >= 0) glUniform1i(a, LAT2_UNIT);
     if (b >= 0) glUniform1i(b, LAT3_UNIT);
     glUseProgram(0);
+}
+
+void Lattice::use(GLuint prog) {
+#ifdef REFALL_WEB
+    // (a program just asked: using it would wait for its build; at its first use then, or once all are built)
+    for (Unchecked& u : g_unchecked)
+        if (u.p == prog) { u.lattice = true; return; }
+#endif
+    setLattice(prog);
 }
 
 void MsTarget::create(int width, int height, int want, GLenum internal) {

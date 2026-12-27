@@ -41,6 +41,11 @@ static inline void refallRenderbufferStorageMultisample(GLenum target, GLsizei s
 }
 #define glRenderbufferStorageMultisample refallRenderbufferStorageMultisample
 
+// (only ever asked to print a message, and in a browser the answer waits for all the GPU process has to do, the programs
+// being built among it; ?diag tells of the incomplete ones)
+static inline GLenum refallFramebufferStatus(GLenum) { return GL_FRAMEBUFFER_COMPLETE; }
+#define glCheckFramebufferStatus refallFramebufferStatus
+
 static inline void glClearDepth(double d) { glClearDepthf((float)d); }
 static inline void glDrawBuffer(GLenum b) { glDrawBuffers(1, &b); }
 static inline void glDepthRange(double n, double f) { glDepthRangef((float)n, (float)f); }
@@ -64,7 +69,13 @@ extern "C" void glGetBufferSubData(GLenum target, GLintptr offset, GLsizeiptr si
 
 // Textures: ES pairs each sized format with fewer types (a 24-bit depth is UNSIGNED_INT, never FLOAT), and a depth
 // texture can't be filtered linearly unless it compares (a shadow sampler): those read their nearest texel instead.
-inline std::unordered_set<GLuint> refallDepthTextures;
+// (Whether one compares is remembered here: asked of WebGL, the answer waits for all the GPU process has to do.)
+inline std::unordered_set<GLuint> refallDepthTextures, refallCompareTextures;
+static inline void refallDeleteTextures(GLsizei n, const GLuint* t) {
+    for (GLsizei i = 0; i < n; i++) { refallDepthTextures.erase(t[i]); refallCompareTextures.erase(t[i]); }
+    glDeleteTextures(n, t);
+}
+#define glDeleteTextures refallDeleteTextures
 static inline GLuint refallBoundTexture2D() {
     GLint t = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &t);
@@ -81,9 +92,7 @@ static inline void refallTexImage2D(GLenum target, GLint level, GLint internal, 
     const GLuint t = refallBoundTexture2D();
     if (depth) {
         refallDepthTextures.insert(t);
-        GLint cmp = GL_NONE;
-        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, &cmp);
-        if (cmp == GL_NONE) {
+        if (!refallCompareTextures.count(t)) {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         }
@@ -94,12 +103,15 @@ static inline void refallTexImage2D(GLenum target, GLint level, GLint internal, 
 #define glTexImage2D refallTexImage2D
 static inline void refallTexParameteri(GLenum target, GLenum pname, GLint v) {
     if (target == GL_TEXTURE_2D && (pname == GL_TEXTURE_MIN_FILTER || pname == GL_TEXTURE_MAG_FILTER) && v != GL_NEAREST &&
-        !refallDepthTextures.empty() && refallDepthTextures.count(refallBoundTexture2D())) {
-        GLint cmp = GL_NONE;
-        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, &cmp);
-        if (cmp == GL_NONE) v = GL_NEAREST;
+        !refallDepthTextures.empty()) {
+        const GLuint t = refallBoundTexture2D();
+        if (refallDepthTextures.count(t) && !refallCompareTextures.count(t)) v = GL_NEAREST;
     }
     glTexParameteri(target, pname, v);
+    if (target == GL_TEXTURE_2D && pname == GL_TEXTURE_COMPARE_MODE) {
+        if (v != GL_NONE) refallCompareTextures.insert(refallBoundTexture2D());
+        else refallCompareTextures.erase(refallBoundTexture2D());
+    }
     // a depth texture turned into a shadow sampler may filter again
     if (target == GL_TEXTURE_2D && pname == GL_TEXTURE_COMPARE_MODE && v != GL_NONE && !refallDepthTextures.empty() &&
         refallDepthTextures.count(refallBoundTexture2D())) {
