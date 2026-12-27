@@ -1,6 +1,6 @@
 #pragma once
 // The difficulty on the title card (before each song): a fine line low on the screen, lit up to the speed of the level
-// about to start, on a log scale of all the game's speeds; a mark at each difficulty's own at this level; at the lit
+// about to start, on a log scale of all the game's speeds, in their colours; a mark at each difficulty's own at this level; at the lit
 // end, the difficulty and the speed ("EXPERT x13"). It comes in after the title and goes as the card leaves the middle.
 #include <string>
 #include <vector>
