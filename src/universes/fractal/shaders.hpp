@@ -14,152 +14,200 @@ float dBox(vec2 p, vec2 b, float r) {
 }
 )";
 
-// ---------------------------------------------------------------- the fractal
-// The filled Julia set of z -> z^2 + c in flat pastel bands, seen through w = uFix + uMul * (p - uCenter): the host
-// zooms for ever into a self-similar point of it (a repelling periodic point or one of its preimages), drawing it at
-// a depth between D0 and D0 + 1 so that the picture loops seamlessly, and the contour keeps revealing finer petals.
-// The bands are the smooth escape count outside and the smooth convergence count inside (toward the attracting
-// cycle), plus uColOff, which the host raises by the iterations of a level each time it wraps the depth: each band
-// keeps one flat color of the gradient while it grows, and the new ones bloom with the next colors. A fine line
-// between bands and a soft shadow under each, like cut paper; the bands' edges filtered over their width on screen
-// (from the orbit's derivative), and where they get finer than a pixel (along the contour) they melt into the wash
-// color, so the endless detail never shimmers nor frays into dots.
-inline const char* FRACTAL_FS = R"(
+// ---------------------------------------------------------------- the paper flower
+// The filled Julia set of z -> z^2 + uC, seen through w = uFix + uMul * (p - uCenter), its bands cut out of sheets of paper laid one over the other. A pixel's orbit ends on a sheet: in
+// a petal, the first time it comes within uR of the attracting cycle (each sheet holds the smaller ones, which lie on it,
+// the last one a flower's heart: three soft rosettes); outside, by its escape count (the farther sheets over the nearer: one
+// looks down into the flower). The orbit's derivative gives the distances on screen, in pixels, to the sheet's own edge and
+// to the one over it, and which way they face: hence the shadows (a light from the upper left), the edge that catches the
+// light, the white line of the cut, all smooth at any depth; what is finer than some pixels melts into the contour's color.
+// The night (uNight, the drop): the same sheets in their deep tones, lit from behind through their cuts, spreading from the
+// well; the light runs slowly from sheet to sheet, toward the contour.
+inline const char* PAPER_FS = R"(
 in vec2 vUv;
 out vec4 frag;
 uniform vec4 uView;          // center, half extents (board units)
-uniform vec3 uBand[6];       // the gradient's stops
-uniform float uDropMix;      // the drop, eased in
-uniform vec3 uLine, uWash, uShade, uWellFill, uWellLine;
-uniform vec3 uInside;        // the petals' inside (the line's color, darker on a near-black palette)
-uniform vec2 uCenter;        // where uFix sits on screen (board units)
-uniform vec2 uC;             // the Julia parameter
-uniform vec2 uFix;           // the view's center in the complex plane
-uniform vec2 uMul;           // board units -> the complex plane (scale and turn)
-uniform float uColOff;       // the bands' count offset (the levels zoomed so far, in iterations)
-uniform vec2 uSink;          // the attracting cycle's point by the critical point (the inside), where the distance to
-uniform float uSinkGain;     // it squares each period (e -> uSinkGain e^2), and the period
-uniform int uPeriod;
+uniform float uH;            // the frame's height, pixels
+uniform vec3 uBand[6], uNBand[6];     // the outer sheets' six tones, by day, by night
+uniform vec3 uPetal[3], uNPetal[3];   // the petals'
+uniform vec3 uHeart[3], uGlow[3];     // the rosettes' (outer .. inner), the night's lights
+uniform vec3 uWash, uNWash, uLine, uShade, uWellFill, uWellLine;
+uniform vec2 uCenter, uC, uFix, uMul; // where uFix sits on screen, the parameter, the view's center in the
+                                      // plane, board units -> the plane (scale and turn)
+uniform vec2 uSink;          // the attracting cycle's point by the critical one
+uniform float uColOff, uR, uTurn, uHeartK, uNight, uT;
+uniform int uMax, uLooks;     // the most iterations; the looks a pixel where the paper is finer than one
+const vec2 JIT[4] = vec2[4](vec2(-0.125, -0.375), vec2(0.375, -0.125), vec2(0.125, 0.375), vec2(-0.375, 0.125));
 uniform float uDesat, uGrain;
-uniform vec4 uWell;          // the well's half extents, its corner, 1 shown / 0 not (a break between songs)
-uniform vec4 uPrev[4];       // the hold and next previews: center, half size, strength (a soft pale halo behind each)
-uniform vec2 uRef[65];       // the exact orbit of uFix (its first uRefN + 1 points; uRefN 0: none)
-uniform int uRefN;
-const int MAXIT = 200;
+uniform vec4 uWell, uPrev[4];
+uniform vec4 uCalm[2];       // the HUD's columns: center, half extents (nothing small behind the letters)
+uniform vec2 uRef[113];
+const int REFN = 112;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 cmul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
-vec3 stopc(float i) {
-    int k = int(mod(i, 6.0));
-    return uBand[k];
+vec2 conj(vec2 a) { return vec2(a.x, -a.y); }
+float night;
+vec3 dusk;   // the night by channel: the red goes last, a sunset on the way
+vec3 band(float t) {
+    float i = floor(t), f = smoothstep(0.0, 1.0, t - i);
+    int a = int(mod(i, 6.0)), b = int(mod(i + 1.0, 6.0));
+    return mix(mix(uBand[a], uBand[b], f), mix(uNBand[a], uNBand[b], f), dusk);
 }
-// The drop is NEON: the bands go nearly black and the lines between them light up, a color each, turning slowly
-// (uNeonT: the drop's own clock, seconds).
-uniform float uNeonT;
-const vec3 NIGHT = vec3(0.03, 0.02, 0.06);
-vec3 spectrum(float h) { return 0.5 + 0.5 * cos(6.2831853 * (h + vec3(0.0, 0.33, 0.67))); }
-vec3 grad(float t) {
+vec3 petal(float t) {
+    float i = floor(t), f = t - i;
+    int a = int(mod(i, 3.0)), b = int(mod(i + 1.0, 3.0));
+    return mix(mix(uPetal[a], uPetal[b], f), mix(uNPetal[a], uNPetal[b], f), dusk);
+}
+vec3 glow(float t) {
     float i = floor(t);
-    vec3 c = mix(stopc(i), stopc(i + 1.0), smoothstep(0.0, 1.0, t - i));
-    return mix(c, mix(NIGHT, spectrum(t / 12.0 - uNeonT * 0.06) * 0.16, 0.6), uDropMix);
+    return mix(uGlow[int(mod(i, 3.0))], uGlow[int(mod(i + 1.0, 3.0))], smoothstep(0.0, 1.0, t - i));
 }
-void main() {
-    vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+// The paper at p (board units); rough: finer things there than a pixel's one look tells.
+vec3 paper(vec2 p, out bool rough) {
+    float px = 2.0 * uView.w / uH, S = uH / 720.0, pix = length(uMul) * px;   // a pixel in board units, in the plane
+    night = smoothstep(0.0, 1.0, uNight * 2.2 - length(p * vec2(1.0, 0.8)) / 21.0);
+    dusk = pow(vec3(night), vec3(1.7, 1.0, 0.85));
     // Deep in the zoom the point is uFix plus a tiny offset: iterated as is, each step's rounding (relative to the point)
     // grows into the offset and the picture turns to pixels. So the offset is iterated against uFix's exact orbit
-    // (perturbation: (r + d)^2 + c - (r^2 + c) = (2r + d) d, its error relative to d itself) until it is large enough.
-    // Along with z, its derivative dz (by the point in the plane, as dz * 2^lz: it outgrows a float near the contour),
-    // for the bands' width on screen, a pixel's own (fwidth's, by 2x2 pixels, would break the finest into blocks).
+    // (perturbation: (r + d)^2 + c - (r^2 + c) = (2r + d) d, its error relative to d itself) until it is large enough;
+    // along with it, its derivative (by the point in the plane, as dz * 2^lz: it outgrows a float near the contour).
     vec2 d = cmul(uMul, p - uCenter), dz = vec2(1.0, 0.0);
     float lz = 0.0;
     int i0 = 0;
-    if (uRefN > 0) {
-        while (i0 < uRefN && dot(d, d) < 1e-4) {
-            dz = 2.0 * cmul(uRef[i0] + d, dz);
-            d = cmul(2.0 * uRef[i0] + d, d);
-            i0++;
-        }
+    while (i0 < REFN && dot(d, d) < 1e-4) {
+        dz = 2.0 * cmul(uRef[i0] + d, dz);
+        d = cmul(2.0 * uRef[i0] + d, d);
+        i0++;
     }
-    vec2 z = (uRefN > 0 ? uRef[i0] : uFix) + d;
-    float pix = 1.27 * length(uMul) * abs(dFdx(p.x));   // the plane's units a pixel (x 4/pi: as wide as fwidth's)
-    float gw = 0.0;                              // the count's change a pixel
-    float g = -1.0;
-    bool inside = false;
-    // the inside: once the orbit comes within R of uSink, it converges, squaring (gain times) its distance each period:
-    // u = log(gain e) doubles each period, so i - period log2(u / log(gain R)) is a smooth count (a whole count steps
-    // from pixel to pixel, its bands' width unknown, and frays into dashes and dots where they crowd), held about the
-    // preimages of the cycle (where u plunges); + 6: the bands then fall about where the orbit's first step within
-    // 1e-3 of the cycle drew them (the look the palettes were tuned on)
-    const float R = 0.05;
-    float uR = log(uSinkGain * R);
-    for (int i = i0; i < MAXIT; i++) {
+    vec2 z = uRef[i0] + d;
+    int kind = 0;                     // 0 the contour, 1 a petal, 2 outside
+    float n = 0.0, g = 0.0;           // the sheet
+    float size = 0.0, dist = 0.0;     // a sheet's size, the signed distance to the petal's edge (pixels)
+    float over = 1e9, os = 0.0;       // the distance to the sheet over this one, that one's size
+    vec2 N = vec2(0.0, 1.0), oN = N, E = N;   // the ways the own edge and the one over face
+    float most = 10.0 - 2.0 * log2(pix);      // (log2 of |dz|^2: past it, some 32 of the orbit's world a pixel: the contour)
+    float lim = exp2(clamp(most - 2.0 * lz, -100.0, 100.0));
+    for (int i = i0; i < uMax; i++) {
+        vec2 e = z - uSink;
+        float r2 = dot(e, e);
+        if (r2 < uR * uR * 8.0) {
+            float a = exp2(log2(length(dz)) + lz) * pix;
+            dist = (sqrt(r2) - uR) / a;
+            vec2 v = cmul(conj(uMul), cmul(conj(dz), e)) * 1e-6;
+            v = v / max(length(v), 1e-30);
+            if (dist < 0.0) { kind = 1; E = e; n = float(i); size = uR / a; N = v; break; }
+            if (dist < over) { over = dist; oN = v; os = uR / a; }
+        }
+        if (r2 > 1e4) {
+            float a = exp2(log2(length(dz)) + lz) * pix, m = dot(z, z), lm = 0.5 * log(m);
+            kind = 2; n = float(i); g = log2(lm / log(100.0)); size = sqrt(m) * lm * log(2.0) / a;
+            vec2 v = cmul(conj(uMul), cmul(conj(dz), z) * 1e-6);
+            N = -v / max(length(v), 1e-30);
+            break;
+        }
         dz = 2.0 * cmul(z, dz);
         float dm = dot(dz, dz);
         if (dm > 1e20 || dm < 1e-20) {
             float s = dm > 1e20 ? -32.0 : 32.0;
             dz *= exp2(s);
             lz -= s;
+            lim = exp2(clamp(most - 2.0 * lz, -100.0, 100.0));
+            dm = dot(dz, dz);
         }
+        if (dm > lim && dot(z, z) < 4.0) break;
         z = cmul(z, z) + uC;
-        float m = dot(z, z);
-        if (m > 1e4) {
-            float lm = 0.5 * log(m);              // log |z|
-            g = float(i) + 1.0 - log2(lm / log(100.0));
-            gw = exp2(log2(length(dz) * pix / (sqrt(m) * lm * log(2.0))) + lz);
-            break;
-        }
-        vec2 e = z - uSink;
-        float e2 = dot(e, e);
-        if (e2 < R * R) {
-            inside = true;
-            float u = log(uSinkGain) + 0.5 * log(max(e2, 1e-30));
-            float q = log2(u / uR);
-            g = float(i) + 6.0 - float(uPeriod) * min(q, 1.0);
-            // (where the count is held, about a preimage of the cycle, still its width as if not: a petal finer
-            // than a pixel goes to the wash with the rest)
-            gw = exp2(log2(float(uPeriod) * length(dz) * pix / (sqrt(e2) * abs(u) * log(2.0))) + lz);
-            break;
-        }
     }
-    vec3 col;
-    vec3 wash = mix(uWash, NIGHT, uDropMix);   // (in the drop the contour goes dark too)
-    if (g < 0.0) col = wash;                 // (no answer within MAXIT: on the contour itself)
-    else {
-        // the bands: an iteration each outside; a period each inside (where the orbit squares its way in), shifted
-        // by uColOff in the gradient (the band count in the world)
-        float unit = inside ? float(uPeriod) : 1.0;
-        float t = g / unit, bi = floor(t), f = t - bi;
-        float w = max(gw / unit, 1e-4);       // bands a pixel
-        // each band one flat color, its edges filtered over the pixel (the next band's color over the last w)
-        float io = uColOff * 0.5 + (inside ? 3.0 : 0.0);
-        vec3 lineC = mix(uLine, spectrum((bi * unit * 0.5 + io) / 7.0 - uNeonT * 0.12), uDropMix);
-        float glow = 0.5 * uDropMix * exp(-min(f, 1.0 - f) / (w * 5.0));   // (their light on the bands beside them)
-        col = grad(bi * unit * 0.5 + io);
-        col = mix(col, grad((bi - 1.0) * unit * 0.5 + io), clamp(0.5 - f / w, 0.0, 0.5));
-        col = mix(col, grad((bi + 1.0) * unit * 0.5 + io), clamp(0.5 - (1.0 - f) / w, 0.0, 0.5));
-        float edge = 0.8 * (1.0 - smoothstep(0.6, 1.4, min(f, 1.0 - f) / w));
-        if (inside) {
-            // the petals pale (the line's color over a shaded band), a fine line of the wash between their bands
-            col = mix(col * mix(vec3(1.0), uShade, 0.22), uInside, mix(0.8, 0.12, uDropMix));
-            col = mix(col, mix(uWash, lineC, uDropMix), max(edge, glow));
+    rough = kind == 0;
+    vec3 wash = mix(uWash, uNWash, dusk), col = wash;
+    // behind the HUD's columns, the paper out of the way: hardly a cut, its tones close, nothing small; it comes back
+    // over a good width
+    float calm = max(1.0 - smoothstep(0.0, 5.5, dBox(p - uCalm[0].xy, uCalm[0].zw, 2.5)),
+                     1.0 - smoothstep(0.0, 5.5, dBox(p - uCalm[1].xy, uCalm[1].zw, 2.5))) * uWell.w;
+    const vec2 L = vec2(-0.6, 0.8);
+    if (kind > 0) {
+        // up, own: pixels to the sheet over this one, to this one's own edge; w its width; k its count
+        float k = n + uColOff, up, own, w, fine;
+        vec3 c;
+        if (kind == 1) {
+            c = mix(petal(k * 0.5), (petal(0.0) + petal(1.0) + petal(2.0)) / 3.0, 0.7 * calm);
+            up = over; own = -dist; w = size * 0.5; fine = size * 0.4;
+            // the heart: rosettes of five petals, each turned half a petal over the one under it, the first two in the
+            // petal's own tones
+            float r = size + dist, th = atan(E.y, E.x);
+            for (int j = 0; j < 5; j++) {
+                float fj = float(j), q = th * 2.5 + fj * 1.5708 + uTurn * (1.0 - 0.4 * fj);
+                float R0 = uHeartK * size * (0.84 - 0.165 * fj - (j == 4 ? 0.02 : 0.0)), am = 0.22 - 0.02 * fj;
+                float cq = cos(q), rt = sqrt(cq * cq + 0.035), ed = R0 * (1.0 - am + am * rt * 0.983);
+                float sl = R0 * am * 2.5 * cq * sin(q) / rt / max(r, 0.5 * R0), dd = (r - ed) / sqrt(1.0 + sl * sl);
+                if (dd > 0.0) {
+                    if (dd < up) { up = dd; oN = N; }
+                    break;
+                }
+                own = -dd; up = 1e9; w = size * 0.17;
+                k += 1.0;
+                vec3 day = j == 0 ? mix(uPetal[0], uPetal[2], 0.35) : j == 1 ? mix(uPetal[2], uHeart[0], 0.4) : uHeart[j - 2];
+                c = mix(mix(day, uNPetal[2] * (0.9 + 0.3 * fj), dusk), c, 0.62 * calm);
+            }
         } else {
-            // cut paper: the band inside lies over this one (its soft shadow), a fine line between them
-            col = mix(col, col * uShade, 0.22 * exp(-f / (w * 9.0)));
-            col = mix(col, lineC, max(edge, glow));
+            float t = n + 1.0 - g, b = floor(t), f = t - b;
+            k = b + uColOff;
+            c = mix(band(k * 0.5), band((t - 0.5 + uColOff) * 0.5), 0.8 * calm);
+            up = f * size; own = (1.0 - f) * size; w = size; fine = size * 0.72;
+            oN = N;
         }
-        // finer than a pixel (along the contour): the wash, still
-        col = mix(col, wash, smoothstep(0.15, 0.5, w));
+        float sw = min(w * 0.30, 20.0 * S), e = dot(N, L), rel = 1.0 - 0.72 * calm;   // (rel: the relief)
+        c = mix(c, c * uShade, 0.62 * rel * (1.0 - night) * exp(-up / (sw * mix(1.25, 0.35, dot(oN, L) * 0.5 + 0.5) + 0.5)));
+        c = mix(c, c * uShade, 0.20 * rel * exp(-up / (w * 0.6 + 1.0)));
+        c *= 1.0 + 0.10 * rel * e * exp(-own / (sw * 0.8 + 0.5));
+        c = mix(c, mix(uLine, c * 1.6, night), 0.25 * rel * max(e, 0.0) * exp(-own / (sw * 0.35 + 0.5)));
+        // the night's light, through the cut from behind, a slow wave from sheet to sheet
+        float wave = 0.66 + 0.34 * sin(k * 1.0472 - uT);
+        vec3 lu = glow(k * 0.25 - uT * 0.04), ld = glow((k + 1.0) * 0.25 - uT * 0.04);
+        c += night * rel * lu * wave * (0.62 * exp(-up / (sw * 0.55 + 0.6)) + 0.20 * exp(-up / (sw * 2.2 + 1.0)));
+        // the cut's line
+        float lw = 0.75 * S * (1.0 + 0.25 * night);
+        vec3 lit = mix(up < own ? lu : ld, vec3(1.0), 0.35) * mix(0.8, 1.0, wave);
+        c = mix(c, mix(uLine, lit, night), (0.95 - 0.72 * calm) * (1.0 - smoothstep(lw - 0.6, lw + 0.6, min(own, up))));
+        // the contour itself, a sheet at the bottom: what is nearer to it than some pixels is cut away, cleanly (`fine` is
+        // that distance, or nearly), the sheets over it casting their shadow
+        c = mix(c, wash, 0.30 * calm);
+        float cut = mix(2.6, kind == 1 ? 9.0 : 24.0, calm) * S, ed = fine - cut, aa = min(1.0 + 0.25 * cut, 2.5) + 5.0 * calm * S;
+        vec3 floor_ = mix(wash, wash * uShade, 0.30 * rel * (1.0 - night) * exp(min(ed, 0.0) / (0.22 * cut + 0.5)));
+        rough = fine < 9.0 * S;
+        c = mix(c, mix(uLine, lit, night), 0.9 * (1.0 - 0.8 * calm) * exp(-max(ed, 0.0) / (0.7 * S)) * smoothstep(3.0, 6.0, cut / S));
+        col = mix(floor_, c, kind == 1 ? smoothstep(-aa * 0.5, aa * 0.5 + 3.0 * calm * cut, ed) : smoothstep(-aa * 0.5, aa * 0.5, ed));
+    }
+    // a petal's edge on the bare contour: its shadow there, and the half of its line that falls outside it
+    rough = rough || (over < 1.5 && os > 1.5);
+    if (kind != 1 && over < 40.0 * S && os > 7.0 * S) {
+        float big = smoothstep(7.0 * S, 16.0 * S, os) * max(1.0 - 1.3 * calm, 0.0);
+        col = mix(col, col * uShade, 0.30 * big * (1.0 - night) * exp(-over / (5.0 * S)));
+        col = mix(col, mix(uLine, mix(glow(n * 0.25 - uT * 0.04 + uColOff * 0.25), vec3(1.0), 0.35), night), 0.9 * big * (1.0 - smoothstep(0.2, 1.2, over)));
+    }
+    return col;
+}
+void main() {
+    vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+    float px = 2.0 * uView.w / uH, dw = dBox(p, uWell.xy, uWell.z);
+    vec3 col = uWellFill;
+    if (uWell.w < 0.5 || dw > -0.2) {   // (nothing to draw under the well)
+        bool rough;
+        col = paper(p + JIT[0] * px, rough);
+        if (rough && uLooks > 1) {
+            for (int i = 1; i < uLooks; i++) col += paper(p + JIT[i] * px, rough);
+            col /= float(uLooks);
+        }
     }
     col *= 1.0 + uGrain * (hash(floor(gl_FragCoord.xy)) - 0.5);
-    AA = max(fwidth(p.x), 1e-4) * 0.75;
+    AA = px * 0.75;
     if (uWell.w > 0.5) {
-        // the previews: a soft pale halo behind each, so the small pieces read over the flower (no edge, no panel)
+        // the previews: a soft halo behind each, so the small pieces read over the flower (no edge, no panel)
         for (int i = 0; i < 4; i++) {
             float dp = dBox(p - uPrev[i].xy, vec2(uPrev[i].z * 1.35, uPrev[i].z * 0.8), uPrev[i].z * 0.8);
-            col = mix(col, uWellFill, 0.78 * uPrev[i].w * (1.0 - smoothstep(-0.5, 0.9, dp)));
+            col = mix(col, uWellFill, 0.66 * uPrev[i].w * (1.0 - smoothstep(-1.0, 1.7, dp)));
         }
         float ds = dBox(p - vec2(0.18, -0.3), uWell.xy, uWell.z);
-        col = mix(col, col * uShade, 0.35 * (1.0 - smoothstep(-0.3, 1.1, ds)));
-        float dw = dBox(p, uWell.xy, uWell.z);
+        col = mix(col, col * uShade, 0.45 * (1.0 - smoothstep(-0.3, 1.1, ds)));
         col = mix(col, uWellLine, cov(dw));
         col = mix(col, uWellFill, cov(dw + 0.07));
     }
@@ -199,6 +247,7 @@ out vec4 frag;
 uniform vec3 uShine;
 uniform float uGap;        // the hairline between pieces (board units, the same at any scale)
 uniform float uLine;       // the ghost's line (board units)
+uniform vec4 uInk;         // the outline inside the shape's edge while the well turns, and its strength
 void main() {
     vec2 u = vU;
     AA = max(fwidth(u.x), 1e-4) * 0.6;
@@ -220,7 +269,7 @@ void main() {
     if ((m & 73) == 73) d = min(d, dBox(u - vec2(-0.5, -0.5), vec2(0.5), 0.0));
     if ((m & 138) == 138) d = min(d, dBox(u - vec2(0.5, -0.5), vec2(0.5), 0.0));
     float a = cov(d);
-    vec3 c = col;
+    vec3 c = mix(col, uInk.rgb, uInk.a * smoothstep(-0.055 / sc - AA, -0.055 / sc + AA, d));
     if (abs(vB.z - 1.0) < 0.5) {
         // the ghost: a faint wash of the piece's color inside a thin line of it (one line around the piece's shape)
         float W = uLine / sc;

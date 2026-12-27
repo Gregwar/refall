@@ -1,54 +1,50 @@
-// FRACTAL: an infinite pastel flower, a Julia set zoomed for ever.
+// FRACTAL: an infinite flower of cut paper, a Julia set zoomed for ever.
 //
 // The whole screen is the filled Julia set of z -> z^2 + c for c at the center of the Mandelbrot set's 1/4 bulb (a
-// flower of four petals meeting at every pinch point), in flat pastel bands: the smooth convergence count inside the
-// petals (pale, a fine line between them), the smooth escape count outside (one gradient step a band, every band one
-// flat color). A fine line between bands and a soft shadow under each, like cut paper; the bands' edges filtered over
-// their width on screen, and where they get finer than a pixel (along the frilled contour) they melt into the wash
-// color, so the endless detail never shimmers nor frays into dots.
+// flower of four petals meeting at every pinch point), its bands cut out of sheets of paper laid one over the other: the
+// petals' sheets hold smaller and smaller ones, the last a rosette of five petals; outside, one looks down into the flower
+// from sheet to sheet. Each has its shadow, an edge that catches the light, a white line along the cut; what is finer than
+// some pixels, along the frilled contour, is a sheet of its own at the bottom, so the endless detail never shimmers
+// (shaders.hpp, PAPER_FS). Behind the HUD's columns the paper calms down: no small thing, little contrast.
 //
-// The camera zooms for ever into a self-similar point of the set: a repelling periodic point (the alpha fixed point
-// where four petals meet, the beta fixed point, a 2-cycle point) or one of its preimages. Near it the next level of
-// zoom (K iterations, its exact multiplier) is the very same picture, so the view is drawn at a depth between D0 and
-// D0 + 1 and loops seamlessly while the contour keeps revealing finer petals; the bands' count follows the levels
-// zoomed, so each band keeps its flat color as it grows and the new ones bloom with the next colors of the gradient.
-// Each song picks its point; now and then (a change of section) the camera glides to another one: it zooms out
-// until both are in view, pans across, and zooms back in (the colors stay continuous all along). The flower's heart
-// sits in a free zone beside the HUD columns, left or right by point.
+// The camera goes down into the flower for ever and never comes back out (descent.hpp): into a point of the set round
+// which every level is the same picture, then, now and then (a change of section), into another one in view. The bands'
+// count follows the levels, so a sheet keeps its color as it grows.
 //
-// The music: the zoom never stops, very slow in calm sections; a line clear makes it accelerate (a burst eased in and
-// out: about a level, x1.27, a line, more for a quad); a DROP section (music.inDrop only) zooms in much
-// faster, one continuous dive, eased in and to its calm pace after it, and turns to neon: the bands go nearly black and
-// the lines between them light up, a color each, turning slowly.
-// Slow motion is dusk (the colors drained toward lilac, the zoom slowed); game over greys the stack from the top.
+// The music: the descent never stops, very slow in calm sections; a line clear makes it accelerate (a burst eased in and
+// out, more for a quad). The drop is the night (DropMove): it falls on the paper over the bars before, from the well
+// outward, the red going last like a sunset, the descent holding its breath; the light comes through the cuts from behind,
+// three colors a palette; on the hit the descent surges then glides on, the light runs from sheet to sheet, and the whole
+// flower sways, its parameter going round its rest, the petals turning one inside the other. It goes back as smoothly.
+// Slow motion is dusk (the colors drained toward lilac, the descent slowed); game over greys the stack from the top.
 //
-// Around a song: the setup dives from the whole flower, small on the paper, down into its point; the teardown pulls
-// the camera back out to the whole flower.
+// Around a song: the setup dives from the whole flower down to its point; the teardown pulls back out to the whole flower,
+// in the middle of the picture.
 //
-// The well is a calm pale panel inside a slim line, a soft shadow under it. The blocks are truly flat: a single flat
-// color (no outline, no shading, no highlight), the cells of a piece one joined shape (each locked cell keeps its
-// piece, its ids following the rows down on a clear; a side shared with a cell of the same piece runs on into it, an
-// inner corner fills only where the diagonal cell is in the piece too), a hairline gap between pieces, only the
-// shape's outer corners barely rounded; the falling piece, the previews and the cleared cells (which shrink away
-// together) the same. Seven soft retro colors, one per piece type. The ghost is a faint wash of the piece's color
-// inside one thin line of it, around the piece's shape.
+// The well is a calm panel inside a slim line, a soft shadow under it, pale by day in the pale palettes, dark by night. The
+// blocks are truly flat: a single flat color (no shading, no highlight), the cells of a piece one joined shape (each locked
+// cell keeps its piece, its ids following the rows down on a clear; a side shared with a cell of the same piece runs on
+// into it, an inner corner fills only where the diagonal cell is in the piece too), a hairline gap between pieces, only the
+// shape's outer corners barely rounded; the falling piece, the previews and the cleared cells (which shrink away together)
+// the same. Seven colors a palette, one per piece type; an outline while the well goes from pale to dark (setNight). The
+// ghost is a faint wash of the piece's color inside one thin line of it, around the piece's shape.
 //
-// Seven palettes (SUNSHINE, APRICOT, SAGE, MIDNIGHT: a deep pastel night, RAINBOW, and two near-black ones, OBSIDIAN:
-// black and graphite bands, silver lines, EMBERS: brown-black and oxblood bands, ember lines), from the key, mode, brightness and air: the darkest minor songs take the
-// near-black ones (EMBERS for a warm key's hue, OBSIDIAN for a cool one). Cost: one
-// fullscreen pass (the fractal: under a millisecond of GPU at 1080p; REFALL_GPUTIME=1 prints it), the blocks as
-// instanced quads.
+// Seven palettes (SUNSHINE, APRICOT, SAGE, MIDNIGHT: a deep night, RAINBOW, and two near-black ones, OBSIDIAN: graphite
+// sheets and silver lines, EMBERS: brown-black and oxblood, ember lines), from the key, mode, brightness and air: the
+// darkest minor songs take the near-black ones (EMBERS for a warm key's hue, OBSIDIAN for a cool one). Cost: one
+// fullscreen pass, 0.3 ms of GPU at 1080p on an RTX 4090 (0.1 in low effects), the blocks as instanced quads.
 #include <algorithm>
 #include <cmath>
-#include <complex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 
+#include "dropmove.hpp"
 #include "layout.hpp"
 #include "ugl.hpp"
+#include "universes/fractal/descent.hpp"
 #include "universes/fractal/shaders.hpp"
 #include "universes/registry.hpp"
 
@@ -68,61 +64,71 @@ using ugl::set1f;
 using ugl::set2f;
 using ugl::set3f;
 using ugl::set4f;
-using cplx = std::complex<double>;
+using fractal_descent::cplx;
 
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 
-// A palette's colors (sRGB), by slot: the gradient's six stops, the lines between bands, the
-// wash (the contour, too fine to band), the shadows' tint, the well and its line, the accent, the HUD's two inks, the
-// seven pieces. A near-black palette's petals take the line's color darkened (by inside), so that
-// its lines can be bright.
+// A palette's colors (sRGB), by slot: the outer sheets' six tones by day and by night, the petals' three, the rosettes' in
+// their hearts (outer .. inner), the night's three lights, the contour's by day and by night, the cuts' line, the shadows'
+// tint, the well and its line by day and by night, the seven pieces (I O T S Z J L), the accent, the HUD's two inks.
 enum Slot {
-    BAND0, LINE = BAND0 + 6, WASH, SHADE, WELL, WELL_LINE, ACCENT, HUD_PALE, HUD_DEEP, PIECE0,
-    SLOTS = PIECE0 + 7
+    DAY = 0, NIGHT = 6, PETAL = 12, NPETAL = 15, HEART = 18, GLOW = 21, WASH = 24, NWASH, LINE, SHADE, WELL, NWELL,
+    WELL_LINE, NWELL_LINE, PIECE0, ACCENT = PIECE0 + 7, HUD_PALE, HUD_DEEP, SLOTS
 };
 struct VariantDef {
     const char* name;
     unsigned c[SLOTS];
-    float inside;           // (none: 0, the line's color itself)
 };
 const VariantDef VARIANTS[] = {
-    // peach, butter, coral, sky, pink
+    // butter, apricot, coral, sky, pink round white and yellow flowers; the night: coral and gold light in plum
     {"SUNSHINE",
-     {0xfbe2a4, 0xf9c7a3, 0xf5b0a5, 0xfbead7, 0xbddcec, 0xf6cad6,
-      0xfff8ee, 0xfff8ee, 0xc58f86, 0xfffaf2, 0xe0ad94, 0xd9573a, 0xfff7e8, 0x55392f,
-      // I O T S Z J L
-      0x7fb2d3, 0xedae2c, 0xa47aa6, 0x3f9a84, 0xe2553b, 0x3f6c9c, 0xf0893c}},
-    // dusk: apricot, rose, lilac, sand
+     {0xfbd06a, 0xf79a6b, 0xef6f6c, 0xf9e0b8, 0x7cc3df, 0xf29fb5, 0x5a2440, 0x4a1b3d, 0x3a1638, 0x6b2b41, 0x2a2a52, 0x502048,
+      0xfffdf6, 0xfff4dd, 0xffeccb, 0x4a2040, 0x5a2845, 0x6e3048, 0xffe3a0, 0xffc861, 0xf79a3c, 0xffb84d, 0xff7d5e, 0xff8fb0,
+      0xfffaf0, 0x5c2138, 0xfffbf2, 0xb36b73, 0xfffaf1, 0x2a1428, 0xe0ad94, 0xc46a6a,
+      0x3aa5d8, 0xf5b120, 0xa765b8, 0x2fa37f, 0xe2483d, 0x3565ad, 0xf6812f,
+      0xd9573a, 0xfff7e8, 0x55392f}},
+    // apricot, rose, lilac, sand; the night: rose and lilac light in aubergine
     {"APRICOT",
-     {0xf8c8a8, 0xf1b0b2, 0xd8bade, 0xf8dcc4, 0xf4bf9e, 0xe6c6df,
-      0xfff3ec, 0xfff3ec, 0xb07f8e, 0xfff6f0, 0xd7a3a3, 0xc4515b, 0xfff4ec, 0x4b2c37,
-      0x93b0d8, 0xe6a43a, 0x9a7fc0, 0x6aa38d, 0xcf5a5e, 0x5a6ba4, 0xe8875c}},
-    // sage, butter, seafoam, sand
+     {0xf7a56e, 0xe8707c, 0xb88ad2, 0xfbd6a8, 0xf0895c, 0xdc9ccb, 0x45204a, 0x521f3e, 0x2e2152, 0x5a2a3e, 0x4d2036, 0x3a2656,
+      0xfff5ec, 0xffe6d8, 0xfcd5cc, 0x3f2048, 0x522644, 0x662c46, 0xffd3a4, 0xf58a5e, 0xcf4f6e, 0xff9a62, 0xff7fa6, 0xc99cff,
+      0xfff4ec, 0x4a1f42, 0xfff8f2, 0xa36180, 0xfff6f0, 0x26142a, 0xd7a3a3, 0xa86a9a,
+      0x5aa2dc, 0xf0a42a, 0x9561c2, 0x3f9e86, 0xd63f5a, 0x47549f, 0xf0793c,
+      0xc4515b, 0xfff4ec, 0x4b2c37}},
+    // sage, lagoon, cream, honey, leaf, mint; the night: mint, lime and gold light in a deep forest green
     {"SAGE",
-     {0xcfe3c6, 0xf2e5bd, 0xb7d7d1, 0xf5eddb, 0xe5cba8, 0xc8dcb2,
-      0xfbfaf0, 0xfbfaf0, 0x8c9c87, 0xfbfbf3, 0xa9bfa2, 0xb4572f, 0xfbf9ef, 0x2f3a31,
-      0x7cb3ae, 0xd99f2b, 0x977aa0, 0x6a9a5a, 0xc0473a, 0x46708a, 0xe8894a}},
-    // a deep pastel night: dusty indigo, violet, mauve, rose on a night wash
+     {0x8fcba3, 0x4fb3ad, 0xf6efd0, 0xf2cf6e, 0xa6d06c, 0x5fb98f, 0x15423e, 0x103a4a, 0x2c4a3a, 0x44461f, 0x264a2a, 0x14463c,
+      0xfcfbee, 0xeff6de, 0xdcedd0, 0x15403a, 0x1e4a3c, 0x2a5640, 0xf7e58e, 0xf0b63c, 0xe2733a, 0x7fe6c4, 0xd6e87c, 0xffcf78,
+      0xfbfaf0, 0x123a34, 0xfdfdf4, 0x628278, 0xfbfbf3, 0x0e2422, 0xa9bfa2, 0x4f9a86,
+      0x36a9b4, 0xe3a41e, 0x9367b2, 0x5a9c3e, 0xcc3f2f, 0x2f6595, 0xea7f34,
+      0xb4572f, 0xfbf9ef, 0x2f3a31}},
+    // indigo, violet, mauve, blue, rose; the night: cyan, violet and pink light in midnight blue
     {"MIDNIGHT",
-     {0x4a4275, 0x5f4f86, 0x7c6594, 0x3f4b78, 0x8a6c95, 0x585a8b,
-      0x8f80b4, 0x2b2347, 0x3c3160, 0x221c35, 0x8f80b4, 0xf3b6a0, 0xf6ead6, 0x221c35,
-      0x7fb0d0, 0xeabb52, 0xc49ad4, 0x59ac8e, 0xe0604a, 0x6f8fd6, 0xf0904a}},
-    // a pastel rainbow: peach, pink, lilac, sky, mint, butter
+     {0x443f88, 0x6a4c9e, 0x9a64a8, 0x34508f, 0xb56c92, 0x5560ac, 0x16143a, 0x221747, 0x2f1a4c, 0x122046, 0x351a42, 0x1c1f50,
+      0xaea2dc, 0x978bcc, 0x8078bc, 0x251f55, 0x30265f, 0x3c2d6a, 0xc69ede, 0xdb7fae, 0xf4a184, 0x6cd6f2, 0xb49aff, 0xff8ccb,
+      0x1f1a3c, 0x191540, 0xcdc2f2, 0x5c5280, 0x221c35, 0x15112a, 0x8f80b4, 0x8a7ad0,
+      0x6cc6f0, 0xf7c44a, 0xc48eea, 0x4cc296, 0xf0594f, 0x5f86f2, 0xff9448,
+      0xf3b6a0, 0xf6ead6, 0x221c35}},
+    // peach, pink, lilac, sky, mint, butter; the night: coral, violet and cyan light
     {"RAINBOW",
-     {0xf9c6a8, 0xf4adc4, 0xcdb5ea, 0xaed4f0, 0xb8e6d0, 0xf8e3a6,
-      0xfff9f2, 0xfff9f2, 0xb8919c, 0xfffaf4, 0xd8b2bd, 0xd0566e, 0xfff7ee, 0x4a3242,
-      0x7fb2d3, 0xedae2c, 0xa47aa6, 0x3f9a84, 0xe2553b, 0x3f6c9c, 0xf0893c}},
-    // near black: black, charcoal, graphite (a faint warm / cool shift), pearl lines; jewel tones,
-    // softened, for the pieces
+     {0xfaa070, 0xf07fa8, 0xa98ce2, 0x6cb8ee, 0x7cd6ae, 0xfadb6c, 0x5a2838, 0x4c1e4c, 0x2a2466, 0x16406a, 0x154c4a, 0x4c4226,
+      0xfffdf8, 0xfdf0f4, 0xe9effc, 0x34245a, 0x402a62, 0x4e306a, 0xffe492, 0xff9fb0, 0xa98ce2, 0xff9a70, 0xc08cff, 0x5fd4ea,
+      0xfffaf4, 0x33204e, 0xfffcf8, 0x947594, 0xfffaf4, 0x1d1630, 0xd8b2bd, 0x9a70c4,
+      0x35b0e4, 0xf7b717, 0x975fd6, 0x2caf79, 0xe9435e, 0x3a62c6, 0xf98429,
+      0xd0566e, 0xfff7ee, 0x4a3242}},
+    // black, graphite, silver flowers; the night: an opal light (pink, green, gold)
     {"OBSIDIAN",
-     {0x0c0c0d, 0x1c1b1a, 0x2b2a2b, 0x111111, 0x232120, 0x1a1b1b,
-      0xcdc9c3, 0x1f1e1f, 0x3a3838, 0x0f0f10, 0x8a8682, 0xe6c2cc, 0xf0ece6, 0x0f0f10,
-      0x8fbcc6, 0xdcc488, 0xb79ccb, 0x86bc9e, 0xd98c90, 0x939fd2, 0xe3a77c}, 0.42f},
-    // near black, warm: black, brown-black, oxblood, aubergine-brown, thin ember lines; warm pieces
+     {0x121214, 0x29292e, 0x404046, 0x1a1a1d, 0x33323a, 0x222328, 0x09090b, 0x17161b, 0x201e26, 0x0d0d10, 0x1b1a20, 0x121216,
+      0x66656c, 0x55545b, 0x45444b, 0x1c1b21, 0x24222a, 0x2d2a34, 0x807d80, 0xa8a3a0, 0xe6c2cc, 0xf2bcd2, 0xb8ead2, 0xf0d9a0,
+      0x0b0b0c, 0x121116, 0xd8d4ce, 0x4d4d54, 0x0f0f10, 0x0b0b0d, 0x8a8682, 0x9c9894,
+      0x8fd2e0, 0xecca74, 0xc29ce0, 0x7ccb9c, 0xec7f86, 0x8b9cec, 0xf4a566,
+      0xe6c2cc, 0xf0ece6, 0x0f0f10}},
+    // brown black, oxblood, flowers like coals; the night: the coals blown on
     {"EMBERS",
-     {0x0b0807, 0x1d120e, 0x2b1315, 0x140c0b, 0x25151b, 0x1f140f,
-      0xe8823a, 0x26140e, 0x3c2620, 0x100b0a, 0x9a4f2c, 0xf2a04c, 0xf6e4d0, 0x100b0a,
-      0xe6c792, 0xf0b23c, 0xd48ca2, 0xa6b86c, 0xe45e46, 0xa79ac2, 0xf28e4c}, 0.45f},
+     {0x160c0a, 0x38180f, 0x561b1a, 0x220f0d, 0x451a20, 0x30190f, 0x0d0605, 0x2a0e08, 0x3e120c, 0x160807, 0x331013, 0x210e08,
+      0x6e3018, 0x5a2418, 0x481b1a, 0x2a0e08, 0x38130a, 0x4a190c, 0xa8501f, 0xdb762c, 0xffc06a, 0xff9238, 0xffc870, 0xea4a26,
+      0x0e0807, 0x190a07, 0xe08a4a, 0x5c4242, 0x100b0a, 0x0c0605, 0x9a4f2c, 0xb8602e,
+      0xefe2c4, 0xf4b72c, 0xd8709e, 0x9dc05a, 0xe23f2f, 0x9188dc, 0xf6842f,
+      0xf2a04c, 0xf6e4d0, 0x100b0a}},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 constexpr int V_SUNSHINE = 0, V_APRICOT = 1, V_SAGE = 2, V_MIDNIGHT = 3, V_RAINBOW = 4, V_OBSIDIAN = 5, V_EMBERS = 6;
@@ -138,83 +144,8 @@ float ease(float t) {
     return t * t * (3.f - 2.f * t);
 }
 
-// ---- The fractal and the points the camera zooms into.
-// The Julia parameter: the center of the 1/4 bulb (a super-attracting 4-cycle: four petals at every pinch point).
-const cplx JULIA_C(0.2822, 0.5301);
-constexpr double S0 = 0.08;        // complex units a board unit at depth 0
-constexpr double VIEW_EFOLDS = 7.1; // a target is drawn this many e-folds deep (self-similar to within a hair there)
-// The zoom's speeds, in e-folds (one level of the alpha point is 0.24: x1.27).
-constexpr float ZOOM_CALM = 0.012f, ZOOM_DROP = 0.42f, ZOOM_LINE = 0.24f, ZOOM_LINE_MORE = 0.1f;
-
-struct Target {
-    cplx p;          // the point
-    cplx m;          // the multiplier of a level (f^k's derivative at the periodic point it lands on)
-    int k = 1;       // iterations a level
-    double d0 = 0.0; // the depth drawn (levels)
-    vec2 screen;     // where it sits on screen (board units)
-};
-struct Fractal {
-    std::vector<Target> targets;
-    // the attracting cycle (the petals' inside): its point by the critical point 0, where it squares the distance
-    // each period (e -> gain e^2, gain the derivative over the rest of the cycle), and its period
-    float sink[2] = {};
-    float sinkGain = 1.f;
-    int period = 0;
-};
-const Fractal& fractal() {
-    static const Fractal F = [] {
-        Fractal fr;
-        const cplx c = JULIA_C;
-        const cplx root = std::sqrt(1.0 - 4.0 * c);
-        const cplx alpha = 0.5 * (1.0 - root), beta = 0.5 * (1.0 + root);
-        const cplx r2 = std::sqrt(-3.0 - 4.0 * c);
-        const cplx q1 = 0.5 * (-1.0 + r2);
-        auto add = [&](cplx p, cplx m, int k, vec2 screen) {
-            Target t;
-            t.p = p;
-            t.m = m;
-            t.k = k;
-            t.d0 = std::ceil(VIEW_EFOLDS / std::log(std::abs(m)));
-            t.screen = screen;
-            fr.targets.push_back(t);
-        };
-        const vec2 L{-15.f, 1.f}, R{15.f, 1.f};
-        const cplx la4 = std::pow(2.0 * alpha, 4), lb = 2.0 * beta, l2 = 4.0 * (c + 1.0);
-        add(alpha, la4, 4, L);   // where four petals meet (alpha: f^4 nearly without a turn)
-        add(-alpha, la4, 4, R);  // the same junction elsewhere (f maps it onto alpha)
-        add(beta, lb, 1, R);     // the tip at the end of the external ray 0 (a slow spiral)
-        add(-beta, lb, 1, L);
-        add(q1, l2, 2, L);       // a point of the 2-cycle (two arms)
-        // the attracting cycle (the petals' inside)
-        cplx z = 0.0;
-        for (int i = 0; i < 4000; i++) z = z * z + c;
-        std::vector<cplx> cyc{z};
-        for (cplx q = z * z + c; std::abs(q - z) > 1e-7 && cyc.size() < 8; q = q * q + c) cyc.push_back(q);
-        fr.period = (int)cyc.size();
-        size_t k0 = 0;
-        for (size_t k = 1; k < cyc.size(); k++)
-            if (std::abs(cyc[k]) < std::abs(cyc[k0])) k0 = k;
-        double gain = 1.0;
-        for (size_t j = 1; j < cyc.size(); j++) gain *= std::abs(2.0 * cyc[(k0 + j) % cyc.size()]);
-        fr.sink[0] = (float)cyc[k0].real();
-        fr.sink[1] = (float)cyc[k0].imag();
-        fr.sinkGain = (float)gain;
-        return fr;
-    }();
-    return F;
-}
-
-// A view of the complex plane: w = center + mul * (p - screen).
-struct View {
-    cplx center, mul;
-    vec2 screen;
-};
-// The view of target t at depth t.d0 + frac, turned by spin.
-View targetView(const Target& t, double frac, double spin) {
-    const double depth = t.d0 + frac;
-    const cplx mul = S0 * std::exp(-depth * std::log(t.m)) * std::polar(1.0, spin);
-    return {t.p, mul, t.screen};
-}
+// The zoom, in e-folds: a second in the calm, a cleared line, each line more at once.
+constexpr float ZOOM_CALM = 0.012f, ZOOM_LINE = 0.24f, ZOOM_LINE_MORE = 0.1f;
 
 // The neighbours of a cell of the same piece, as the blocks' mask (1 left, 2 right, 4 up, 8 down, 16 up left, 32 up
 // right, 64 down left, 128 down right; up on screen: the row above).
@@ -271,7 +202,7 @@ private:
     void drawHud(const std::vector<HudRect>& panels);
 
     // ---- GL.
-    GLuint progBg_ = 0, progCell_ = 0, progSolid_ = 0;
+    GLuint progPaper_ = 0, progCell_ = 0, progSolid_ = 0;
     GLuint quadVbo_ = 0, cellVao_ = 0, cellVbo_ = 0;
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};
@@ -282,34 +213,37 @@ private:
     vec3 col_[SLOTS];
     bool colSet_ = false;
     Rng rng_{0xF2AC7u};
+    vec3 piece_[7], well_, ink_;   // as the night has them: the pieces, the well, the pieces' outline while the well turns
+    float inkA_ = 0.f;
 
-    // ---- The zoom.
-    int target_ = 0;
-    double frac_ = 0.0;       // the depth past the target's D0 (levels), wrapped at 1 between glides
-    double colOff_ = 0.0;     // the bands' count offset (iterations: K more at each wrap)
-    double spin_ = 0.0;       // the flower's slow turn
+    // ---- The descent.
+    fractal_descent::Descent way_;
     float burst_ = 0.f;       // the clears' zoom still to come (e-folds)
     float burstV_ = 0.f;      // its speed (e-folds a second)
-    float dropV_ = 0.f;       // the drop's zoom speed (e-folds a second)
+    double rock_ = 0.0;       // the slow rocking's clock
+    float slide_ = 0.f;       // on the way to another point: quicker
+    float sinceLeave_ = 0.f;
+    int weighing_ = -1;       // the point whose ways are being weighed (leave), -1 none
+    double weighed_ = 0.0;    // the bands' count then
+    fractal_descent::Descent::Leave best_;
+    void leave();
+    void weigh();
+    void setNight(float night);
+    void paper(const Frame& f, const MusicState& music, float dt, float wdt, bool inDrop);
+
+    // ---- The drop: the night's move, the breath held before it, the surge after the hit, the flower's sway and its
+    // clock, the rosettes' turn, the light's.
+    DropMove move_;
+    float lead_ = 0.f, surge_ = 0.f, sway_ = 0.f, swayT_ = 0.f, turnH_ = 0.f, light_ = 0.f;
     float holdHalo_ = 0.f;    // the hold preview's halo, shown while a piece is held
-    // a glide to another target: from the view it left (frozen), 0..1
-    bool gliding_ = false;
-    float glide_ = 0.f;
-    View from_{};
-    float sinceGlide_ = 0.f;
-    void glideTo(int target);
-    int otherTarget();
 
     // ---- Staging.
     int level_ = 1;
     float lv_ = 1.f;
-    float dropMix_ = 0.f;
-    float neonT_ = 0.f;       // the drop's own clock: its lines' colors turn with it
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, over_ = 0.f;
     float dimT_ = 0.f;
-    float time_ = 0.f;
 };
 
 // =====================================================================================================
@@ -318,7 +252,7 @@ private:
 
 bool FractalUniverse::init(int width, int height) {
     const std::string head = "#version 330 core\n";
-    progBg_ = ugl::program(ugl::FULLSCREEN_VS, (head + sh::PAINT_GLSL + sh::FRACTAL_FS).c_str(), "fractal julia");
+    progPaper_ = ugl::program(ugl::FULLSCREEN_VS, (head + sh::PAINT_GLSL + sh::PAPER_FS).c_str(), "fractal paper");
     progCell_ = ugl::program(sh::CELL_VS, (head + sh::PAINT_GLSL + sh::CELL_FS).c_str(), "fractal blocks");
     progSolid_ = ugl::program(ugl::FULLSCREEN_VS, sh::SOLID_FS, "fractal solid");
 
@@ -356,7 +290,7 @@ void FractalUniverse::resize(int width, int height) {
 }
 
 FractalUniverse::~FractalUniverse() {
-    for (GLuint p : {progBg_, progCell_, progSolid_}) glDeleteProgram(p);
+    for (GLuint p : {progPaper_, progCell_, progSolid_}) glDeleteProgram(p);
     glDeleteVertexArrays(1, &cellVao_);
     for (GLuint b : {quadVbo_, cellVbo_}) glDeleteBuffers(1, &b);
 }
@@ -364,21 +298,6 @@ FractalUniverse::~FractalUniverse() {
 // =====================================================================================================
 // Song, level, events
 // =====================================================================================================
-
-int FractalUniverse::otherTarget() {
-    const int n = (int)fractal().targets.size();
-    return (target_ + 1 + rng_.irange(0, n - 2)) % n;
-}
-
-// Glides from the view on screen to target t: out until both points are in view, across, and back in.
-void FractalUniverse::glideTo(int t) {
-    if (gliding_) return;   // (one glide at a time: it ends where it was going)
-    from_ = targetView(fractal().targets[target_], frac_, spin_);
-    target_ = t;
-    gliding_ = true;
-    glide_ = 0.f;
-    sinceGlide_ = 0.f;
-}
 
 void FractalUniverse::setSong(const SongLook& t, float seconds) {
     int v;
@@ -399,36 +318,34 @@ void FractalUniverse::setSong(const SongLook& t, float seconds) {
     }
     variant_ = v;
     rng_ = Rng((t.seed ? t.seed : 1) ^ 0xF2AC7ull);
-    const int n = (int)fractal().targets.size();
     if (seconds <= 0.f) {
-        // the first song: straight in, at its own point
+        // the first song: straight in, at its own point (test hook: REFALL_FRACTAL_TARGET=i starts at point i)
         colSet_ = false;
-        target_ = rng_.irange(0, n - 1);
-        // (test hook: REFALL_FRACTAL_TARGET=i starts at point i)
-        if (const char* e = std::getenv("REFALL_FRACTAL_TARGET")) target_ = std::clamp(std::atoi(e), 0, n - 1);
-        frac_ = 0.0;
-        gliding_ = false;
-    } else glideTo(otherTarget()); // a new song in the same universe: off to another point
+        const int n = (int)fractal_descent::cycles().size();
+        int c = rng_.irange(0, n - 1);
+        if (const char* e = std::getenv("REFALL_FRACTAL_TARGET")) c = std::clamp(std::atoi(e), 0, n - 1);
+        way_.start(c);
+    } else leave();   // a new song in the same universe: off to another point
 }
 
 void FractalUniverse::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     (void)impact;
     level = std::clamp(level, 0, 2);
-    // a change of section (not into a drop, which zooms in instead): now and then, a glide to another point
-    if (level != level_ && level < 2 && seconds > 0.1f && !gliding_ && sinceGlide_ > 30.f) glideTo(otherTarget());
+    // a change of section (not into a drop): now and then, off to another point
+    if (level != level_ && level < 2 && seconds > 0.1f && sinceLeave_ > 30.f) leave();
     level_ = level;
 }
 
 void FractalUniverse::refresh(float strength) {
     (void)strength;
-    if (level_ < 2 && !gliding_ && sinceGlide_ > 50.f) glideTo(otherTarget());
+    if (level_ < 2 && sinceLeave_ > 50.f) leave();
 }
 
 TransitionHints FractalUniverse::hints() const {
     const VariantDef& V = VARIANTS[variant_];
     TransitionHints h;
-    h.background = ugl::toLinear(lerp(hex(V.c[WASH]), hex(V.c[BAND0 + 2]), 0.35f));
+    h.background = ugl::toLinear(lerp(hex(V.c[WASH]), hex(V.c[DAY + 2]), 0.35f));
     h.ink = ugl::toLinear(hex(V.c[darkVariant(variant_) ? HUD_PALE : HUD_DEEP]));
     h.accent = ugl::toLinear(hex(V.c[ACCENT]));
     h.light = !darkVariant(variant_);
@@ -526,7 +443,7 @@ int FractalUniverse::gridMask(const Game& g, int x, int y) const {
 
 void FractalUniverse::cell(float x, float y, int type, float alpha, int mode, float scale, float k, int mask) {
     if (alpha <= 0.003f || scale <= 0.f) return;
-    const vec3 c = col_[PIECE0 + std::clamp(type, 0, 6)];
+    const vec3 c = piece_[std::clamp(type, 0, 6)];
     cells_.push_back({{x, y, 0.5f, 0.f}, {(float)mask, alpha, (float)mode, scale}, {c.x, c.y, c.z, k}});
 }
 
@@ -607,7 +524,7 @@ void FractalUniverse::drawHud(const std::vector<HudRect>& panels) {
     glUseProgram(progSolid_);
     glEnable(GL_SCISSOR_TEST);
     for (const HudRect& r : panels) {
-        const vec3 c = r.custom ? r.color : r.accent ? col_[ACCENT] : col_[WELL];
+        const vec3 c = r.custom ? r.color : r.accent ? col_[ACCENT] : well_;
         glScissor((GLint)r.x, (GLint)(height_ - r.y - r.h), (GLsizei)std::max(0.f, r.w), (GLsizei)std::max(0.f, r.h));
         solid(c.x, c.y, c.z, std::min(1.f, r.alpha));
     }
@@ -670,10 +587,162 @@ void FractalUniverse::hudLine(const HudText& h, text::Line& out) {
         break;
     default: put(round, h.text, base * 0.85f, base * 0.08f, h.accent ? acc : ink, alpha); break;
     }
-    out.look.halo = darkVariant(variant_) ? col_[WELL] : col_[HUD_PALE];
+    out.look.halo = darkVariant(variant_) ? well_ : col_[HUD_PALE];
     out.look.haloA = 0.6f;
     out.look.haloW = 0.14f;
     out.alpha = saturate(fade_);
+}
+
+// =====================================================================================================
+// The flower
+// =====================================================================================================
+
+// Off to another point of the flower (descent.hpp): the ways to each are weighed, one a frame (weigh), then the best taken,
+// a little at random.
+void FractalUniverse::leave() {
+    if (weighing_ >= 0) return;
+    weighing_ = 0;
+    best_ = {};
+    sinceLeave_ = 0.f;
+}
+void FractalUniverse::weigh() {
+    if (weighing_ < 0) return;
+    if (way_.count != weighed_) { weighing_ = 0; best_ = {}; weighed_ = way_.count; }   // (a level passed: begin again)
+    fractal_descent::Descent::Leave l = way_.look(weighing_);
+    if (l.cost < 1e8) l.cost += rng_.range(0.f, 0.5f);
+    if (l.cost < best_.cost) best_ = l;
+    if (++weighing_ < (int)fractal_descent::cycles().size()) return;
+    weighing_ = -1;
+    if (best_.cost > 2.2) { sinceLeave_ = 25.f; return; }   // (no fair way from here: again before long)
+    const fractal_descent::Descent::Leave now = way_.look(best_.next);   // (as the view is now)
+    if (now.cost > 1e8) return;
+    if (std::getenv("REFALL_FRACTAL_LOG")) std::fprintf(stderr, "[fractal] off to point %d (cost %.2f)\n", now.next, now.cost);
+    way_.take(now);
+}
+
+// The well's share of the night, of the paper's: it turns in the thick of the dusk, in about two thirds of a second.
+float wellNight(float night) { return smoothstepf(0.32f, 0.57f, night); }
+
+// The well and the pieces at this hour. A pale palette's well has to cross every tone the pieces have: while it does, each
+// piece wears a crisp outline in the coming night's ink, drawn before the well moves and gone once it is dark, and the
+// pieces lighten with it.
+void FractalUniverse::setNight(float night) {
+    const float w = wellNight(night);
+    // (the red goes last, as on the paper: a sunset on the way)
+    const vec3 a = col_[WELL], b = col_[NWELL];
+    well_ = vec3(lerpf(a.x, b.x, std::pow(w, 1.2f)), lerpf(a.y, b.y, w), lerpf(a.z, b.z, std::pow(w, 0.85f)));
+    const float pale = darkVariant(variant_) ? 0.f : 1.f;
+    ink_ = b * 0.4f;
+    inkA_ = pale * smoothstepf(0.22f, 0.36f, night) * (1.f - smoothstepf(0.57f, 0.74f, night));
+    for (int i = 0; i < 7; i++) {
+        const vec3 c = col_[PIECE0 + i] * (1.f + 0.07f * pale * w);
+        piece_[i] = lerp(vec3(std::min(c.x, 1.f), std::min(c.y, 1.f), std::min(c.z, 1.f)), vec3(1.f), (0.06f * pale + 0.17f * inkA_) * w);
+    }
+}
+
+void FractalUniverse::paper(const Frame& f, const MusicState& music, float dt, float wdt, bool inDrop) {
+    // ---- The drop: night falls on the paper over the last bars before it, from the well outward, the descent holding its
+    // breath, and the light comes through the cuts; on the hit the descent surges, then glides on, and the whole flower
+    // sways: its parameter goes round its rest, the petals turning one inside the other.
+    const bool playing = overT_ < 0.f && f.teardown <= 0.f && f.setup >= 1.f;
+    if (!f.paused) move_.move(inDrop, music, playing, dt);
+    // (the night at an even pace: the move's own ease in and out undone)
+    const float s = move_.s, night = 0.5f - std::sin(std::asin(std::clamp(1.f - 2.f * s, -1.f, 1.f)) / 3.f);
+    setNight(night);
+    lead_ = approach(lead_, !move_.on && move_.how != DropMove::BACK ? s : 0.f, 6.f, dt);
+    const float goal = move_.on ? 0.22f + 0.28f * std::exp(-move_.since * 0.8f) : 0.f;
+    surge_ = approach(surge_, goal, move_.on ? 5.f : 1.1f, dt);
+    sway_ = approach(sway_, move_.on ? 1.f : 0.f, move_.on ? 1.6f : 0.8f, dt);
+    const float beat = std::clamp(music.hasSong ? music.bpm : 110.f, 60.f, 200.f) / 60.f;
+    swayT_ += wdt * beat * TAU / 16.f;
+    light_ = std::fmod(light_ + wdt * beat * TAU / 4.f, TAU * 25.f);
+    turnH_ += wdt * (0.05f + 0.35f * sway_);
+
+    // ---- The descent.
+    const float wm = smoothstepf(0.2f, 1.f, lv_);
+    burstV_ = approach(burstV_, burst_ * 1.6f, 3.f, wdt);
+    float step = std::min(burst_, burstV_ * wdt);
+    burst_ -= step;
+    step *= 1.f - 0.6f * sway_;   // (the drop is fast enough)
+    const float stop = 1.f - smoothstepf(0.f, 0.15f, f.teardown);
+    // (on the way to another point, quicker: there it is all wide sheets, until the flower closes round it again)
+    slide_ = approach(slide_, way_.crossing(), 0.8f, dt);
+    const float slide = 0.11f * slide_ * (1.f - s);
+    rock_ += wdt;
+    way_.turn = 0.16 * std::sin(0.1 * rock_);   // (to and fro: each point has the turn that suits it)
+    const double zoom = (((ZOOM_CALM * (1.3f + 0.7f * wm) + slide) * (1.f - 0.7f * lead_) + surge_) * wdt + step) * stop;
+    const double sw = 0.019 * ease(sway_);
+    way_.update(zoom, wdt * stop, fractal_descent::C0 + std::polar(sw, (double)swayT_));
+    sinceLeave_ += wdt;
+    if (!move_.on && f.teardown <= 0.f && f.setup >= 1.f) weigh();   // (not in a drop: the camera has its own way there)
+    fractal_descent::cplx mul = way_.mul;
+    vec2 eye = way_.screen;
+    {
+        const float away = std::max(1.f - smoothstepf(0.f, 0.8f, f.setup), smoothstepf(0.f, 1.f, f.teardown));
+        if (away > 0.f) {
+            const double la = std::log(std::abs(mul)), lo = std::max(la, std::log(0.15));
+            mul *= std::exp((lo - la) * ease(away) * way_.spiral());   // (turning as the levels do: each looks its best)
+            // (and, near the end of it, the whole flower to the middle of the picture)
+            const fractal_descent::cplx o = way_.center / mul;
+            const float w = smoothstepf(std::log(0.02f), std::log(0.15f), (float)std::log(std::abs(mul)));
+            eye.x += (viewC_.x + (float)o.real() - eye.x) * w;
+            eye.y += (viewC_.y + (float)o.imag() - eye.y) * w;
+        }
+    }
+
+    // ---- The frame.
+    const GLuint g = progPaper_;
+    glUseProgram(g);
+    set4f(g, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    set1f(g, "uH", (float)height_);
+    float v[WASH * 3];
+    for (int i = 0; i < WASH; i++) { v[i * 3] = col_[i].x; v[i * 3 + 1] = col_[i].y; v[i * 3 + 2] = col_[i].z; }
+    glUniform3fv(ugl::U(g, "uBand"), 6, v + DAY * 3);
+    glUniform3fv(ugl::U(g, "uNBand"), 6, v + NIGHT * 3);
+    glUniform3fv(ugl::U(g, "uPetal"), 3, v + PETAL * 3);
+    glUniform3fv(ugl::U(g, "uNPetal"), 3, v + NPETAL * 3);
+    glUniform3fv(ugl::U(g, "uHeart"), 3, v + HEART * 3);
+    glUniform3fv(ugl::U(g, "uGlow"), 3, v + GLOW * 3);
+    set3f(g, "uWash", col_[WASH]);
+    set3f(g, "uNWash", col_[NWASH]);
+    set3f(g, "uLine", col_[LINE]);
+    set3f(g, "uShade", col_[SHADE]);
+    set3f(g, "uWellFill", well_);
+    set3f(g, "uWellLine", lerp(col_[WELL_LINE], col_[NWELL_LINE], wellNight(night)));
+    set2f(g, "uCenter", eye.x, eye.y);
+    set2f(g, "uC", (float)way_.c.real(), (float)way_.c.imag());
+    set2f(g, "uFix", (float)way_.center.real(), (float)way_.center.imag());
+    set2f(g, "uMul", (float)mul.real(), (float)mul.imag());
+    set2f(g, "uSink", (float)way_.sink.real(), (float)way_.sink.imag());
+    float ref[(fractal_descent::REF + 1) * 2];
+    way_.orbit(ref);
+    glUniform2fv(ugl::U(g, "uRef"), fractal_descent::REF + 1, ref);
+    set1f(g, "uColOff", (float)way_.count);
+    set1f(g, "uR", 0.3f);
+    set1f(g, "uTurn", turnH_);
+    set1f(g, "uHeartK", 1.f - 0.4f * way_.open);
+    set1f(g, "uNight", night);
+    set1f(g, "uT", light_);
+    glUniform1i(ugl::U(g, "uMax"), gfx::effectsLow() ? 130 : 200);
+    glUniform1i(ugl::U(g, "uLooks"), gfx::effectsLow() ? 1 : 4);
+    set1f(g, "uDesat", 0.45f * slow_ + 0.2f * over_);
+    set1f(g, "uGrain", darkVariant(variant_) ? 0.045f : 0.02f);
+    set4f(g, "uWell", 5.15f, 10.15f, 0.3f, f.bare ? 0.f : 1.f);
+    holdHalo_ = approach(holdHalo_, f.game.holdType() >= 0 ? 1.f : 0.f, 4.f, dt);
+    float pv[16] = {layout::HOLD_CENTER.x, layout::HOLD_CENTER.y, 1.15f, holdHalo_};
+    for (int i = 0; i < 3; i++) {
+        const vec3 c = layout::nextCenter(i);
+        pv[4 + i * 4] = c.x; pv[5 + i * 4] = c.y; pv[6 + i * 4] = i == 0 ? 1.15f : 0.95f; pv[7 + i * 4] = 1.f;
+    }
+    glUniform4fv(ugl::U(g, "uPrev"), 4, pv);
+    float cm[8];
+    for (int i = 0; i < 2; i++) {
+        const float* b = i ? layout::RIGHT_COLUMN : layout::LEFT_COLUMN;
+        cm[i * 4] = 0.5f * (b[0] + b[2]); cm[i * 4 + 1] = 0.5f * (b[1] + b[3]);
+        cm[i * 4 + 2] = 0.5f * (b[2] - b[0]); cm[i * 4 + 3] = 0.5f * (b[3] - b[1]);
+    }
+    glUniform4fv(ugl::U(g, "uCalm"), 2, cm);
+    ugl::drawFullscreen();
 }
 
 // =====================================================================================================
@@ -693,7 +762,6 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
     }
     over_ = approach(over_, overT_ >= 0.f ? saturate(overT_ / 2.5f) : 0.f, overT_ >= 0.f ? 3.f : 1.f, dt);
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.35f, slow_);
-    time_ += wdt;
 
     // ---- The colors: the palette's, eased in on a change of song.
     {
@@ -705,151 +773,18 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- Staging: the level eased, the drop (music.inDrop only).
     lv_ = approach(lv_, (float)level_, 0.5f, dt);
-    const float wm = smoothstepf(0.2f, 1.f, lv_);
-    // (not in the teardown: the camera pulls back out, still; a drop running at the song's end is let go)
+    // (not in the teardown: the camera pulls back out; a drop running at the song's end is let go)
     const bool inDrop = music.inDrop && overT_ < 0.f && f.teardown <= 0.f;
-    dropMix_ = approach(dropMix_, inDrop ? 1.f : 0.f, inDrop ? 14.f : 11.f, dt);   // the drop's neon, in and out in a quarter of a second
 
-    // ---- The zoom (e-folds a second): always a little; the clears' bursts eased in and out; the drop's steady pace.
-    dropV_ = approach(dropV_, inDrop ? ZOOM_DROP : 0.f, inDrop ? 0.8f : 0.5f, dt);
-    burstV_ = approach(burstV_, burst_ * 1.6f, 3.f, wdt);
-    const float burstStep = std::min(burst_, burstV_ * wdt);
-    burst_ -= burstStep;
-    neonT_ += wdt * dropMix_;
-    // (the well and the previews' halos of a pale palette go to the night too: white, they glared in the dark)
-    const float night = darkVariant(variant_) ? 0.f : ease(dropMix_);
-    const vec3 wellFill = lerp(col_[WELL], hex(VARIANTS[V_MIDNIGHT].c[WELL]), night);
-    const vec3 wellLine = lerp(col_[WELL_LINE], hex(VARIANTS[V_MIDNIGHT].c[WELL_LINE]), night);
-    // the zoom stops as the teardown starts (a level wrapping under the pull-back would jump)
-    const float efolds = ((ZOOM_CALM * (1.f + 0.5f * wm) + dropV_) * wdt + burstStep) *
-                         (1.f - smoothstepf(0.f, 0.15f, f.teardown));
-    spin_ += wdt * (0.01 + 0.004 * wm);
-    sinceGlide_ += wdt;
-    const Fractal& F = fractal();
-    const Target& tg = F.targets[target_];
-    frac_ += efolds / std::log(std::abs(tg.m));
-    View view;
-    if (gliding_) {
-        // out until both points are in view, across, back in (no wrap meanwhile: the colors stay continuous)
-        glide_ = std::min(1.f, glide_ + wdt / 9.f);
-        const View to = targetView(tg, frac_, spin_);
-        const double la = std::log(std::abs(from_.mul)), lb = std::log(std::abs(to.mul));
-        const double out = std::max({la, lb, std::log(std::max(std::abs(to.center - from_.center), 1e-3) / 9.0)});
-        const double s = glide_;
-        double lm;
-        double pan = 0.0;
-        if (s < 0.35) lm = la + (out - la) * ease((float)(s / 0.35));
-        else if (s < 0.65) { lm = out; pan = ease((float)((s - 0.35) / 0.3)); }
-        else { lm = out + (lb - out) * ease((float)((s - 0.65) / 0.35)); pan = 1.0; }
-        double aa = std::arg(from_.mul), ab = std::arg(to.mul);
-        ab = aa + std::remainder(ab - aa, 2.0 * 3.14159265358979);
-        view.center = from_.center + (to.center - from_.center) * pan;
-        view.mul = std::polar(std::exp(lm), aa + (ab - aa) * ease((float)s));
-        view.screen = vec2{lerpf(from_.screen.x, to.screen.x, (float)pan), lerpf(from_.screen.y, to.screen.y, (float)pan)};
-        if (glide_ >= 1.f) gliding_ = false;
-    }
-    if (!gliding_) {
-        // a level deeper is the same picture: wrap, and count its iterations into the bands
-        while (frac_ >= 1.0) {
-            frac_ -= 1.0;
-            colOff_ += tg.k;
-        }
-        colOff_ = std::fmod(colOff_, 12.0);   // (the gradient's period: 6 stops, half a stop a band)
-        view = targetView(tg, frac_, spin_);
-    }
-    // ---- The scene's setup and teardown: the camera dives from the whole flower down to its point, and pulls back
-    // out to the whole flower on the paper after the song.
-    {
-        const float away = std::max(1.f - smoothstepf(0.f, 0.8f, f.setup), smoothstepf(0.f, 1.f, f.teardown));
-        if (away > 0.f) {
-            const double la = std::log(std::abs(view.mul)), lo = std::max(la, std::log(0.15));
-            view.mul *= std::exp((lo - la) * ease(away));
-        }
-    }
-
-    // ---- Pops.
     for (Pop& p : pops_) p.t += dt;
     pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.t > CLEAR_T; }), pops_.end());
 
-    // =========================================================== the fractal
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
-    {
-        glUseProgram(progBg_);
-        set4f(progBg_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-        float bands[18];
-        for (int i = 0; i < 6; i++) {
-            bands[i * 3] = col_[BAND0 + i].x;
-            bands[i * 3 + 1] = col_[BAND0 + i].y;
-            bands[i * 3 + 2] = col_[BAND0 + i].z;
-        }
-        glUniform3fv(ugl::U(progBg_, "uBand"), 6, bands);
-        set1f(progBg_, "uDropMix", ease(dropMix_));
-        set1f(progBg_, "uNeonT", neonT_);
-        const vec3 line = col_[LINE];
-        set3f(progBg_, "uLine", line);
-        set3f(progBg_, "uInside", line * (VARIANTS[variant_].inside > 0.f ? VARIANTS[variant_].inside : 1.f));
-        set3f(progBg_, "uWash", col_[WASH]);
-        set3f(progBg_, "uShade", col_[SHADE]);
-        set3f(progBg_, "uWellFill", wellFill);
-        set3f(progBg_, "uWellLine", wellLine);
-        set2f(progBg_, "uCenter", view.screen.x, view.screen.y);
-        set2f(progBg_, "uC", (float)JULIA_C.real(), (float)JULIA_C.imag());
-        set2f(progBg_, "uFix", (float)view.center.real(), (float)view.center.imag());
-        {
-            // the view center's exact orbit (in double) for the shader's perturbation
-            float ref[130];
-            cplx z = view.center;
-            for (int i = 0; i <= 64; i++) {
-                ref[i * 2] = (float)z.real();
-                ref[i * 2 + 1] = (float)z.imag();
-                z = z * z + JULIA_C;
-            }
-            glUniform2fv(ugl::U(progBg_, "uRef"), 65, ref);
-            glUniform1i(ugl::U(progBg_, "uRefN"), 64);
-        }
-        set2f(progBg_, "uMul", (float)view.mul.real(), (float)view.mul.imag());
-        set1f(progBg_, "uColOff", (float)std::fmod(colOff_, 12.0));
-        set2f(progBg_, "uSink", F.sink[0], F.sink[1]);
-        set1f(progBg_, "uSinkGain", F.sinkGain);
-        glUniform1i(ugl::U(progBg_, "uPeriod"), F.period);
-        set1f(progBg_, "uDesat", 0.45f * slow_ + 0.2f * over_);
-        set1f(progBg_, "uGrain", darkVariant(variant_) ? 0.045f : 0.022f);
-        set4f(progBg_, "uWell", 5.15f, 10.15f, 0.3f, f.bare ? 0.f : 1.f);
-        {
-            float pv[16];
-            const vec3 h = layout::HOLD_CENTER;
-            // (the hold's halo only while a piece is held, fading in and out)
-            holdHalo_ = approach(holdHalo_, game.holdType() >= 0 ? 1.f : 0.f, 4.f, dt);
-            pv[0] = h.x; pv[1] = h.y; pv[2] = 1.15f; pv[3] = holdHalo_;
-            for (int i = 0; i < 3; i++) {
-                const vec3 c = layout::nextCenter(i);
-                pv[4 + i * 4] = c.x; pv[5 + i * 4] = c.y; pv[6 + i * 4] = i == 0 ? 1.15f : 0.95f; pv[7 + i * 4] = 1.f;
-            }
-            glUniform4fv(ugl::U(progBg_, "uPrev"), 4, pv);
-        }
-        // REFALL_GPUTIME: the fractal's GPU time, printed every 120 frames
-        static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;
-        static GLuint query = 0;
-        static int queries = 0;
-        static double queryMs = 0.0;
-        if (gpuTime && !query) glGenQueries(1, &query);
-        if (query) glBeginQuery(GL_TIME_ELAPSED, query);
-        ugl::drawFullscreen();
-        if (query) {
-            glEndQuery(GL_TIME_ELAPSED);
-            GLuint64 ns = 0;
-            glGetQueryObjectui64v(query, GL_QUERY_RESULT, &ns);
-            queryMs += ns / 1e6;
-            if (++queries % 120 == 0) {
-                std::fprintf(stderr, "[fractal] gpu %.2f ms/frame (%dx%d)\n", queryMs / 120.0, width_, height_);
-                queryMs = 0.0;
-            }
-        }
-    }
+    paper(f, music, dt, wdt, inDrop);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
@@ -863,6 +798,7 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
             set3f(progCell_, "uShine", vec3(1.f, 0.98f, 0.94f));
             set1f(progCell_, "uGap", 0.06f);
             set1f(progCell_, "uLine", 0.05f);
+            set4f(progCell_, "uInk", ink_.x, ink_.y, ink_.z, inkA_);
             glBindVertexArray(cellVao_);
             glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
             glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellInst), cells_.data(), GL_STREAM_DRAW);
@@ -884,7 +820,7 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_fractal() {
     static const UniverseEntry e{
-        "FRACTAL", "an infinite pastel flower: a Julia set zoomed for ever, its contour revealing finer petals",
+        "FRACTAL", "an infinite flower of cut paper: a Julia set zoomed for ever, its contour revealing finer petals",
         [] { return std::unique_ptr<Universe>(new FractalUniverse()); },
         // Bright, happy, easy songs suit it best.
         [](const SongLook& l) { return 0.65f + 0.35f * l.brightness + (l.minor ? 0.f : 0.15f) + 0.1f * (1.f - l.bassWeight); },
