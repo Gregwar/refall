@@ -534,6 +534,9 @@ void main() {
 // the ring, Y: the tube radius, p0/p1: the arc's start and length), 5 band arc (an open cylinder of radius |X|, half
 // width |Y|, p0/p1 the arc, p2 its rim walls' height).
 inline const char* PART_HEAD = R"(
+#ifdef FIRST
+invariant gl_Position;
+#endif
 layout(location = 1) in vec4 iA;
 layout(location = 2) in vec4 iX;
 layout(location = 3) in vec4 iY;
@@ -1002,6 +1005,26 @@ R"(        vec2 g = vec2(lon * 18.0 / TAU, lat * 12.0 / PI);
 }
 )";
 
+// (a light machine: what PART_FS covers of a pixel alone, for the depth of the lattices laid before they are lit)
+inline const char* COVER_FS = R"(#version 330 core
+in vec3 vP, vN;
+in vec2 vUV;
+in vec3 vLoc;
+flat in vec4 vMat;
+flat in vec4 vCol;
+flat in vec4 vExt;
+out vec4 frag;
+uniform vec3 uEye;
+uniform vec2 uNear;
+void main() {
+    float alpha = int(vMat.x + 0.5) == 4 ? lattice(vUV, vExt.yz, max(length(fwidth(vUV)), 1e-6)) : 1.0;
+    if (uNear.y > 0.0) {
+        float nk = smoothstep(uNear.x, uNear.y, length(vP - uEye));
+        if (nk < 1.0) alpha = clamp(alpha * nk + (hash(gl_FragCoord.xy) - 0.5) * 0.24 * step(0.02, nk), 0.0, 1.0);
+    }
+    frag = vec4(vec3(0.0), alpha);
+}
+)";
 inline const char* SHADOW_FS = R"(#version 330 core
 in vec3 vP, vN;
 in vec2 vUV;

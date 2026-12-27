@@ -82,7 +82,7 @@ GLuint compile(const char* vs, const char* fs, const char* name) {
     return ugl::program(withHead(vs, shaders::COMMON_GLSL).c_str(), withHead(fs, shaders::COMMON_GLSL).c_str(), name);
 }
 GLuint compilePart(const char* vs, const char* fs, const char* name) {
-    const std::string vh = std::string(shaders::COMMON_GLSL) + shaders::PART_HEAD;
+    const std::string vh = std::string(gfx::light() ? "#define FIRST\n" : "") + shaders::COMMON_GLSL + shaders::PART_HEAD;
     const std::string fh = std::string(shaders::COMMON_GLSL) + shaders::LATTICE_GLSL;
     return ugl::program(withHead(vs, vh).c_str(), withHead(fs, fh).c_str(), name);
 }
@@ -250,6 +250,13 @@ bool OrbitalUniverse::init(int width, int height) {
     progParamSh_ = compilePart(shaders::PARAM_VS, shaders::SHADOW_FS, "orbital param shadow");
     if (gfx::light()) {
         auto solid = [](const char* f) { std::string fs = f; return fs.insert(fs.find('\n') + 1, "#define SOLID\n"); };
+        // (what has holes: its depth first, as much of each pixel as it covers, then lit where it is the one that shows)
+        auto early = [](const char* f) { std::string fs = f; return fs.insert(fs.find('\n') + 1, "#define EARLY_DEPTH\n"); };
+        for (GLuint p : {progBox_, progParam_}) glDeleteProgram(p);
+        progBox_ = compilePart(shaders::BOX_VS, early(shaders::PART_FS).c_str(), "orbital box");
+        progParam_ = compilePart(shaders::PARAM_VS, early(shaders::PART_FS).c_str(), "orbital param");
+        progBoxC_ = compilePart(shaders::BOX_VS, shaders::COVER_FS, "orbital box cover");
+        progParamC_ = compilePart(shaders::PARAM_VS, shaders::COVER_FS, "orbital param cover");
         progBoxS_ = compilePart(shaders::BOX_VS, solid(shaders::PART_FS).c_str(), "orbital box solid");
         progParamS_ = compilePart(shaders::PARAM_VS, solid(shaders::PART_FS).c_str(), "orbital param solid");
         progBoxShS_ = compilePart(shaders::BOX_VS, solid(shaders::SHADOW_FS).c_str(), "orbital box shadow solid");
@@ -443,7 +450,7 @@ void OrbitalUniverse::resize(int width, int height) {
 
 OrbitalUniverse::~OrbitalUniverse() {
     for (ugl::Target* t : {&skyT_, &resolveT_, &bloomA_, &bloomB_, &bloomC_, &bloomD_, &sceneT_}) t->destroy();
-    for (GLuint p : {progBoxS_, progParamS_, progBoxShS_, progParamShS_, progSky_, progBg_, progBox_, progParam_, progBoxSh_, progParamSh_, progGlow_, progBright_, progBlur_,
+    for (GLuint p : {progBoxC_, progParamC_, progBoxS_, progParamS_, progBoxShS_, progParamShS_, progSky_, progBg_, progBox_, progParam_, progBoxSh_, progParamSh_, progGlow_, progBright_, progBlur_,
                      progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_})
         glDeleteProgram(p);
     for (GLuint v : {boxVao_, fineVao_, coarseVao_, glowVao_, spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
@@ -1577,8 +1584,22 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         if (progBoxS_) {
             glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
             drawParts(progBoxS_, progParamS_, 1);
+            for (GLuint p : {progBoxC_, progParamC_}) {
+                glUseProgram(p);
+                set2f(p, "uNear", nearA, nearA * 2.f);
+                setMat(p, "uVP", vp3_);
+                set3f(p, "uEye", eye_);
+            }
             if (msSamples_ > 1) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            drawParts(progBoxC_, progParamC_, 2);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            glDepthMask(GL_FALSE);
+            glDepthFunc(GL_EQUAL);
             drawParts(progBox_, progParam_, 2);
+            glDepthFunc(GL_LESS);
+            glDepthMask(GL_TRUE);
         } else drawParts(progBox_, progParam_, 0);
     }
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
