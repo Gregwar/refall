@@ -191,7 +191,7 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         r.events();
     }
     r.play(6, 0.1f);
-    // the host's own passes over it: the bonus's look, its ring
+    // the host's own passes over it: the bonus's look, its ring, the drop's cue
     {
         std::swap(cur_, s);
         const float bonusK = bonusK_;
@@ -206,6 +206,19 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         letter(u, all, 1.f, time);
         bonusRing(u, r.game, time);
         bonusLook(r.game, time);
+        // (and the drop's cue, over the finished frame)
+        const dropedge::Edge edge = edge_;
+        dropedge::State hit;
+        hit.on = true;
+        hit.left = 64.f;
+        for (const float tau : {-1.f, 0.5f}) {
+            hit.tau = tau;
+            hit.beat = tau / hit.beatSec;
+            edge_.set(hit);
+            edge_.step(10.f, true);
+            dropEdge(r.game, false, all, {}, 1.f);
+        }
+        edge_ = edge;
         bonusK_ = bonusK;
         std::swap(cur_, s);
     }
