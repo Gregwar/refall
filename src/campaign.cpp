@@ -205,34 +205,11 @@ Progress::StageRec& Progress::at(int stage) {
     return stages_[stage];
 }
 
-bool Progress::levelOpen(int level, int diff) const {
-    if (unlockAll_ || level == 0) return true;
-    if (!camp_ || level < 0 || level >= camp_->levels()) return false;
-    const int zone = camp_->zoneOf(level);
-    if (zone <= reach_ && reach_ > 0) return true;
-    if (opened_[diff].count(level)) return true;
-    for (int d = diff; d < DIFF_COUNT; d++) {
-        if (levelBeaten(level - 1, d) || levelBeaten(level, d)) return true;
-        if (zone > 0 && camp_->songOf(level) == 0 && cleared(zone - 1, d)) return true;
-    }
-    // EXPERT: a level beaten on HARD opens there too (MASTER: beaten on EXPERT)
-    return diff >= DIFF_EXPERT && levelBeaten(level, diff - 1);
-}
-bool Progress::zoneOpen(int zone, int diff) const {
-    if (zone == 0) return true;
-    if (!camp_ || zone < 0 || zone >= camp_->size()) return false;
-    for (int k = 0, l = camp_->levelAt(zone); k < camp_->zoneSize(zone); k++)
-        if (levelOpen(l + k, diff)) return true;
-    return false;
-}
 int Progress::nextLevel(int diff) const {
-    int last = 0;
-    for (int l = 0; camp_ && l < camp_->levels(); l++) {
-        if (!levelOpen(l, diff)) continue;
+    const int n = camp_ ? camp_->levels() : 0;
+    for (int l = 0; l < n; l++)
         if (!levelBeaten(l, diff)) return l;
-        last = l;
-    }
-    return last;
+    return std::max(0, n - 1);
 }
 bool Progress::levelBeaten(int level, int diff) const {
     return camp_ && level >= 0 && level < camp_->levels() && beaten(camp_->zoneOf(level), camp_->songOf(level), diff);
@@ -242,14 +219,6 @@ int Progress::levelBest(int level, int diff) const {
 }
 int Progress::levelLines(int level, int diff) const {
     return camp_ && level >= 0 && level < camp_->levels() ? lines(camp_->zoneOf(level), camp_->songOf(level), diff) : -1;
-}
-// The former rule: zone N + 1 opened whole on a difficulty once zone N was cleared on it or on a harder one (or its
-// songs all beaten there), and on EXPERT (MASTER) once itself cleared on HARD (EXPERT).
-bool Progress::stageWasOpen(int stage, int diff) const {
-    if (unlockAll_ || stage <= reach_) return true;
-    for (int d = std::max(0, diff); d < DIFF_COUNT; d++)
-        if (cleared(stage - 1, d) || allBeaten(stage - 1, d)) return true;
-    return diff >= DIFF_EXPERT && (cleared(stage, diff - 1) || allBeaten(stage, diff - 1));
 }
 bool Progress::cleared(int stage, int diff) const { const StageRec* r = get(stage); return r && r->cleared[diff]; }
 bool Progress::perfect(int stage, int diff) const { const StageRec* r = get(stage); return r && r->cleared[diff] && r->perfect[diff]; }
@@ -324,16 +293,13 @@ std::string Progress::stageKey(int stage) const {
 }
 
 // The file, one record per line (tabs):
-//   unlock	all	(UNLOCK ALL used on the save slot)
+//   unlock	all	(always: a version of the game that locks levels then has them all open too)
 //   played	<seconds since the epoch>	(the last song beaten or stage cleared)
-//   reach	<stage 1..>	(stages up to it open)
 //   stage	<stage 1..>	<DIFF>	<best run score>	<its lines>	<its songs' ids, comma separated>	[perfect]
 //   songid	<video id>	<DIFF>	<best score>	<its lines>	<most lines>
-//   levels	1	(written since the levels unlock one by one: without it, the zones open by the former rule stay open)
 //   songid	@run	<DIFF>	<score>	<its lines>	<levels survived>	<the first one's video id>	(the best run)
-//   songid	@open:<video id>	<DIFF>	0	(a level kept open from before)
-// (The last two are written as songs of no campaign: an older version keeps such lines as they are when it saves, and
-// drops "levels", so that what it opened its way stays open too.)
+// (The last one is written as a song of no campaign: an older version keeps such a line as it is when it saves.)
+// Lines of files written while levels were locked, passed over: "reach", "levels", "songid	@open:<video id>".
 // DIFF is EASY, NORMAL, HARD, EXPERT2 or MASTER (EXPERT: a bare EXPERT is HARD's former name, read as HARD, so that files
 // written before EXPERT existed keep their HARD results). Lines are -1 when unknown. Older files: "song <stage> <song> <diff> <best> [<lines> <most>]" and stage lines
 // without the ids (the 12 x 5 layout), migrated on load.
@@ -342,10 +308,8 @@ void Progress::load(const std::string& path, const Campaign* camp) {
     camp_ = camp && camp->size() > 0 ? camp : nullptr;
     stages_.clear();
     keep_.clear();
-    unlockAll_ = false;
     played_ = 0;
-    reach_ = 0;
-    for (int d = 0; d < DIFF_COUNT; d++) { runs_[d] = RunRecord{}; opened_[d].clear(); }
+    for (RunRecord& r : runs_) r = RunRecord{};
     std::map<std::string, std::vector<int>> where; // video id -> its levels (a playlist's voyage may hold a song twice)
     if (camp_)
         for (int l = 0; l < camp_->levels(); l++) where[camp_->level(l).id].push_back(l);
@@ -354,7 +318,6 @@ void Progress::load(const std::string& path, const Campaign* camp) {
             if (const size_t i = ids.find(was); i != std::string::npos && !where.count(was) && where.count(is)) ids.replace(i, std::strlen(was), is);
         return ids;
     };
-    auto stageOf = [&](const std::string& id) { auto it = where.find(now(id)); return it == where.end() ? -1 : camp_->zoneOf(it->second.back()); };
     const std::string text = readFile(path_);
     std::istringstream in(text);
     std::string line;
@@ -365,7 +328,7 @@ void Progress::load(const std::string& path, const Campaign* camp) {
         return s == "EXPERT" ? (int)DIFF_HARD : -1;   // (HARD's former name, in older progress files)
     };
     auto num = [](const std::vector<std::string>& c, size_t i) { return c.size() > i && !c[i].empty() ? std::atoi(c[i].c_str()) : -1; };
-    bool legacy = false, byLevel = false, any = false; // (byLevel: written since the levels unlock one by one)
+    bool legacy = false;
     int dropped = 0;
     int64_t played = 0;
     auto song = [&](const std::string& id, int d, const std::vector<std::string>& c, size_t i, const std::string& raw) {
@@ -381,11 +344,7 @@ void Progress::load(const std::string& path, const Campaign* camp) {
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         std::vector<std::string> c = splitTabs(line);
-        any = any || (c.size() > 1 && c[0][0] != '#');
-        if (c[0] == "unlock") unlockAll_ = true;
-        else if (c[0] == "levels") byLevel = true;
-        else if (c[0] == "played" && c.size() >= 2) played = std::atoll(c[1].c_str());
-        else if (c[0] == "reach" && c.size() >= 2) reach_ = std::max(reach_, std::atoi(c[1].c_str()) - 1);
+        if (c[0] == "played" && c.size() >= 2) played = std::atoll(c[1].c_str());
         else if (c[0] == "stage" && c.size() >= 4) {
             const int s = std::atoi(c[1].c_str()) - 1, d = diffOf(c[2]);
             if (s < 0 || s >= 100 || d < 0) continue;
@@ -395,12 +354,8 @@ void Progress::load(const std::string& path, const Campaign* camp) {
                 if (perf) setPerfect(s, d);
                 continue;
             }
-            // a clear of a stage that is no longer one (regrouped): dropped, but the stage after it stays open
-            std::string last;
-            if (c.size() >= 6) last = c[5].substr(c[5].rfind(',') == std::string::npos ? 0 : c[5].rfind(',') + 1);
-            else if (s < 12) { legacy = true; last = LEGACY_12x5[s][4]; }
-            if (stageOf(last) >= 0) reach_ = std::max(reach_, std::min(camp_->size() - 1, stageOf(last) + 1));
-            dropped++;
+            legacy = legacy || (c.size() < 6 && s < 12);
+            dropped++; // (a clear of a stage that is no longer one, regrouped)
         } else if (c[0] == "songid" && c.size() >= 4) {
             const int d = diffOf(c[2]);
             if (d < 0) continue;
@@ -409,11 +364,7 @@ void Progress::load(const std::string& path, const Campaign* camp) {
                 if (c.size() > 6)
                     if (auto it = where.find(now(c[6])); it != where.end()) r.from = it->second.front();
                 setRun(d, r);
-            } else if (c[1].rfind("@open:", 0) == 0) { // a level the rule wouldn't open
-                auto it = where.find(now(c[1].substr(6)));
-                if (it == where.end()) keep_.push_back(line);
-                else opened_[d].insert(it->second.begin(), it->second.end());
-            } else song(c[1], d, c, 3, line);
+            } else if (c[1].rfind("@open:", 0) != 0) song(c[1], d, c, 3, line);
         } else if (c[0] == "song" && c.size() >= 5) {
             const int s = std::atoi(c[1].c_str()) - 1, k = std::atoi(c[2].c_str()) - 1, d = diffOf(c[3]);
             if (s < 0 || s >= 100 || k < 0 || k >= 20 || d < 0) continue;
@@ -433,19 +384,7 @@ void Progress::load(const std::string& path, const Campaign* camp) {
             played_ = std::chrono::duration_cast<std::chrono::seconds>(
                           (t - fs::file_time_type::clock::now() + std::chrono::system_clock::now()).time_since_epoch()).count();
     }
-    // the stages where songs were beaten are open (they were reached)
-    if (legacy || dropped)
-        for (int s = 0; s < (int)stages_.size(); s++)
-            for (int d = 0; d < DIFF_COUNT; d++)
-                for (auto& r : stages_[s].songs[d])
-                    if (r.beaten) reach_ = std::max(reach_, s);
     keep_.erase(std::remove(keep_.begin(), keep_.end(), std::string()), keep_.end());
-    // a file from before the levels unlocked one by one (or that an older version has written since): the zones it had
-    // open stay so, whole
-    if (camp_ && any && !byLevel)
-        for (int l = 0; l < camp_->levels(); l++)
-            for (int d = 0; d < DIFF_COUNT; d++)
-                if (stageWasOpen(camp_->zoneOf(l), d) && !levelOpen(l, d)) opened_[d].insert(l);
     // the global best is at least the best of what one run did: a level, a zone (a whole run, before the runs went on
     // through the zones)
     for (int s = 0; s < (int)stages_.size(); s++)
@@ -462,8 +401,8 @@ void Progress::load(const std::string& path, const Campaign* camp) {
         for (auto& r : stages_)
             for (int d = 0; d < DIFF_COUNT; d++)
                 for (auto& x : r.songs[d]) songs += x.beaten;
-        std::printf("[campaign] progress regrouped to %d stages: %d beaten songs kept, %d stage clears dropped, stages 1-%d open%s\n",
-                    camp_->size(), songs, dropped, reach_ + 1, legacy ? " (from the 12 x 5 layout)" : "");
+        std::printf("[campaign] progress regrouped to %d stages: %d beaten songs kept, %d stage clears dropped%s\n",
+                    camp_->size(), songs, dropped, legacy ? " (from the 12 x 5 layout)" : "");
         if (legacy) { // the old file kept aside, once
             std::error_code ec;
             if (!fs::exists(path_ + ".bak", ec)) {
@@ -483,10 +422,8 @@ bool Progress::save() const {
     FILE* f = std::fopen(tmp.c_str(), "w");
     if (!f) { std::fprintf(stderr, "[campaign] could not save %s\n", path_.c_str()); return false; }
     std::fprintf(f, "# %s campaign progress (SAVE SLOTS > ERASE forgets it)\n", GAME_TITLE);
-    if (unlockAll_) std::fprintf(f, "unlock\tall\n");
-    std::fprintf(f, "levels\t1\n");
+    std::fprintf(f, "unlock\tall\n");
     if (played_ > 0) std::fprintf(f, "played\t%lld\n", (long long)played_);
-    if (reach_ > 0) std::fprintf(f, "reach\t%d\n", reach_ + 1);
     for (int s = 0; s < (int)stages_.size(); s++)
         for (int d = 0; d < DIFF_COUNT; d++) {
             if (stages_[s].cleared[d])
@@ -506,9 +443,6 @@ bool Progress::save() const {
         if (r.score > 0)
             std::fprintf(f, "songid\t@run\t%s\t%d\t%d\t%d%s%s\n", fileName(d), r.score, r.lines, r.levels, r.from >= 0 ? "\t" : "",
                          camp_ && r.from >= 0 && r.from < camp_->levels() ? camp_->level(r.from).id.c_str() : "");
-        if (camp_)
-            for (int l : opened_[d])
-                if (l < camp_->levels()) std::fprintf(f, "songid\t@open:%s\t%s\t0\n", camp_->level(l).id.c_str(), fileName(d));
     }
     for (auto& l : keep_) std::fprintf(f, "%s\n", l.c_str());
     std::fclose(f);
@@ -524,14 +458,11 @@ void Progress::reset() {
             cleared += r.cleared[d];
             for (auto& s : r.songs[d]) songs += s.beaten;
         }
-    std::printf("[campaign] progress reset: %d zone clears and %d beaten levels forgotten%s (%s)\n", cleared, songs,
-                unlockAll_ ? ", levels locked again" : "", path_.c_str());
+    std::printf("[campaign] progress reset: %d zone clears and %d beaten levels forgotten (%s)\n", cleared, songs, path_.c_str());
     stages_.clear();
     keep_.clear();
-    unlockAll_ = false;
     played_ = 0;
-    reach_ = 0;
-    for (int d = 0; d < DIFF_COUNT; d++) { runs_[d] = RunRecord{}; opened_[d].clear(); }
+    for (RunRecord& r : runs_) r = RunRecord{};
     std::error_code ec;
     fs::remove(path_, ec);
 }
@@ -545,9 +476,6 @@ void CampaignRun::start(const Campaign* camp, Progress* progress, int level, int
     diff_ = diff;
     from_ = level_ = std::clamp(level, 0, std::max(0, camp->levels() - 1));
     bestBefore_ = progress->runBest(diff).score;
-    openBefore_.assign((size_t)camp->levels() * DIFF_COUNT, 0);
-    for (int l = 0; l < camp->levels(); l++)
-        for (int d = 0; d < DIFF_COUNT; d++) openBefore_[l * DIFF_COUNT + d] = progress->levelOpen(l, d);
 }
 
 void CampaignRun::levelStarted(int level, int score, int lines) {
@@ -621,17 +549,6 @@ CampaignRun::End CampaignRun::end(int score, int lines) {
     e.complete = complete();
     progress_->setRun(diff_, record(score, lines));
     progress_->save();
-    for (int l = 0; l < camp_->levels(); l++)
-        for (int d = 0; d < DIFF_COUNT; d++) {
-            if (openBefore_[l * DIFF_COUNT + d] || !progress_->levelOpen(l, d)) continue;
-            if (d == diff_) { e.opened = l; e.openedCount++; }
-            else if (d > diff_ && d >= DIFF_EXPERT) { e.harder = d; e.harderCount++; }
-        }
-    if (e.opened >= 0) { // (was its zone open before?)
-        const int z = camp_->zoneOf(e.opened);
-        e.openedZone = true;
-        for (int k = 0; k < camp_->zoneSize(z); k++) e.openedZone = e.openedZone && !openBefore_[(camp_->levelAt(z) + k) * DIFF_COUNT + diff_];
-    }
     camp_ = nullptr; // (over: a second end() can't happen, active() says so)
     return e;
 }

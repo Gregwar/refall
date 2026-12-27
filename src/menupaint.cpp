@@ -314,11 +314,6 @@ void Painter::check(float cx, float cy, float s, float width, Col c) {
     line(cx - s * 0.12f, cy + s * 0.32f, cx + s * 0.5f, cy - s * 0.38f, width, c);
 }
 
-void Painter::lock(float cx, float cy, float s, Col c) {
-    rrectLine(cx - s * 0.3f, cy - s * 0.62f, s * 0.6f, s * 0.75f, s * 0.3f, s * 0.13f, c);
-    rrect(cx - s * 0.45f, cy - s * 0.15f, s * 0.9f, s * 0.7f, s * 0.12f, c);
-}
-
 float Painter::width(Font id, const std::string& s, float size, float tracking) {
     FontData& f = font(id);
     if (!f.ok) return 0.f;

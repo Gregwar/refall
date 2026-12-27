@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <map>
 #include <algorithm>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,13 +66,10 @@ private:
 // best points made during it, and "perfect" once they were all survived in one run, from its first level on (a run
 // come in from the zone before counts). The run's record: the best score of a whole run.
 //
-// What is open: level 1; the level after a beaten one, across the zones, on that difficulty and every easier one; a
-// beaten level itself; on EXPERT also a level beaten on HARD, on MASTER one beaten on EXPERT; everything once UNLOCK
-// ALL was used on the save slot (saveslots.hpp). A file from before the levels unlocked one by one (a whole zone at a
-// time) keeps all it had open.
+// Every level is open, always: a run starts from any of them, on any difficulty.
 //
 // The file keys levels by video id and zone clears by their songs, so that regrouping the campaign keeps the levels
-// beaten (a clear whose zone no longer exists is dropped, and the zones it had opened stay open). A file of the
+// beaten (a clear whose zone no longer exists is dropped). A file of the
 // first layout (12 stages of 5, keyed by index) is migrated on load, its old copy kept as <file>.bak.
 // Difficulties are written by name; EXPERT is written "EXPERT2" because files of before it say "EXPERT" for HARD (its
 // former name), which they still read as HARD.
@@ -85,20 +81,16 @@ public:
     bool save() const;
     // Forgets everything (the file is removed); prints what it held.
     void reset();
-    void unlockAll() { unlockAll_ = true; }
     int64_t played() const { return played_; } // when a level was last beaten or a zone cleared (0 unknown)
     void setCampaign(const Campaign* camp) { camp_ = camp; } // (an in-memory progress: the made-up one of shots)
-    bool allUnlocked() const { return unlockAll_; }
 
     // ---- Levels, numbered through the voyage (Campaign::levelAt).
-    bool levelOpen(int level, int diff) const;
     bool levelBeaten(int level, int diff) const;
     int levelBest(int level, int diff) const;      // 0 when never beaten
     int levelLines(int level, int diff) const;     // during its best-scoring run (-1 unknown)
-    // The level to play next: the first open one not beaten, else the last open one.
+    // The level to play next: the first one not beaten, else the last one.
     int nextLevel(int diff) const;
     // ---- Zones.
-    bool zoneOpen(int zone, int diff) const;       // one of its levels is
     bool cleared(int zone, int diff) const;
     bool perfect(int zone, int diff) const;        // a PERFECT CLEAR
     bool allBeaten(int zone, int diff) const;      // every level of the zone beaten on that difficulty (not in one run)
@@ -135,18 +127,14 @@ private:
     const StageRec* get(int stage) const { return stage >= 0 && stage < (int)stages_.size() ? &stages_[stage] : nullptr; }
     std::vector<StageRec> stages_;
     RunRecord runs_[DIFF_COUNT];
-    std::set<int> opened_[DIFF_COUNT]; // levels open that the rule doesn't open (a file from before the levels' unlocks)
-    bool unlockAll_ = false;
     int64_t played_ = 0;             // seconds since the epoch
-    int reach_ = 0;                  // zones up to this one are open, whole (kept from clears a regrouping dropped)
     std::string path_;
     const Campaign* camp_ = nullptr;
     std::vector<std::string> keep_;  // records of songs the campaign doesn't have (kept as they were)
     std::string stageKey(int stage) const; // its songs' ids, joined by commas
-    bool stageWasOpen(int stage, int diff) const; // by the former rule, a whole zone at a time
 };
 
-// A run through the voyage: it starts at an open level and goes on, level after level, zone after zone, up to the
+// A run through the voyage: it starts at any level and goes on, level after level, zone after zone, up to the
 // voyage's last level, a game over or the player leaving; its score runs on throughout. The game tells it what happens
 // (a level starts, is survived, the run ends) with the game's score and lines so far; it records what that does to
 // the progress and saves it.
@@ -187,14 +175,9 @@ public:
         bool newBest = false;             // the global best (`best`: the one before it)
         int best = 0;
         bool complete = false;            // the voyage's last level survived
-        int opened = -1;                  // the furthest level it opened on its difficulty (-1 none)
-        int openedCount = 0;
-        bool openedZone = false;          // ... in a zone that wasn't open
         std::vector<char> firsts;         // each level survived, from `from` on: 1 when beaten for the first time
         struct Perfect { int zone; bool first; };
         std::vector<Perfect> perfect;     // the PERFECT CLEARs made (`first`: the first one of that zone)
-        int harder = -1;                  // a harder difficulty it opened levels on (-1 none), how many
-        int harderCount = 0;
     };
     End end(int score, int lines);
 
@@ -210,6 +193,5 @@ private:
     int zoneBest_ = 0;
     std::vector<char> firsts_;
     std::vector<End::Perfect> perfect_;
-    std::vector<char> openBefore_;        // as the run started (level * DIFF_COUNT + difficulty)
     Progress::RunRecord record(int score, int lines) const;
 };

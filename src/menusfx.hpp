@@ -13,7 +13,7 @@ struct MenuSound {
         MOVE, VALUE, PLANET, GOLD, // one a note (0 .. NOTES - 1): the focus moved; a value changed; the debrief: a level beaten for the first time, a perfect clear's light on a planet
         CONFIRM, BACK, ON, OFF, REFUSED,
         WIDE, DIVE,                // the whole voyage opens; the camera goes down to a level
-        START, UNLOCK, BEST,       // a run starts; the debrief's level unlocked, its new best
+        START, BEST,               // a run starts; the debrief's new best
         KINDS
     };
     static constexpr int NOTES = 8, NOTED = GOLD + 1;

@@ -260,7 +260,7 @@ struct Options {
     float menuTime = 0.f;      // --menu-time: the shot taken this many seconds into the screen (a debrief's animation)
     std::string menuClip;      // --menu-clip: a video of the menus walked through, then exit
     bool menuDemo = false;
-    std::string menuDemoKind; // --menu-demo start, middle, late: how far the Voyage went; unlocked: all of it open, little beaten; normal-done: all of it cleared on NORMAL, some on EASY, none on HARD
+    std::string menuDemoKind; // --menu-demo start, middle, late: how far the Voyage went; normal-done: all of it cleared on NORMAL, some on EASY, none on HARD
     bool menuMusic = true;     // --no-menu-music: the menu stays silent (no music bed)
     // refall-voyage-viewer: a campaign reviewed (its songs in their universes, the computer playing), from a song
     bool viewer = false;
@@ -2148,19 +2148,17 @@ bool App::frame() {
             // --cheat-skip: S on a level clears it and the others of its zone as a run would (then the debrief), with no score
             if (opt_.cheatSkip && input_.pressed(A_CHEAT_SKIP) && menu_.screen() == Menu::CAMPAIGN && !menu_.editing()) {
                 const int zone = campaign_.zoneOf(std::min(menu_.level(), campaign_.levels() - 1)), diff = menu_.place().voyageDiff;
-                if (progress_.zoneOpen(zone, diff)) {
-                    run_ = Run{};
-                    const int first = campaign_.levelAt(zone);
-                    voyageRun_.start(&campaign_, &progress_, first, diff);
-                    for (int k = 0; k < campaign_.zoneSize(zone); k++) {
-                        voyageRun_.levelStarted(first + k, 0, 0);
-                        run_.zone = voyageRun_.levelSurvived(0, 0);
-                    }
-                    std::printf("[cheat] levels %d-%d cleared\n", first + 1, first + campaign_.zoneSize(zone));
-                    campaignEnd(voyageRun_.complete() ? RUN_COMPLETE : RUN_LEFT, 0, 0);
-                    swap();
-                    return true;
+                run_ = Run{};
+                const int first = campaign_.levelAt(zone);
+                voyageRun_.start(&campaign_, &progress_, first, diff);
+                for (int k = 0; k < campaign_.zoneSize(zone); k++) {
+                    voyageRun_.levelStarted(first + k, 0, 0);
+                    run_.zone = voyageRun_.levelSurvived(0, 0);
                 }
+                std::printf("[cheat] levels %d-%d cleared\n", first + 1, first + campaign_.zoneSize(zone));
+                campaignEnd(voyageRun_.complete() ? RUN_COMPLETE : RUN_LEFT, 0, 0);
+                swap();
+                return true;
             }
             const bool remapped = remapKeys(); // (a remap takes the keys)
             if (input_.remapDone()) menu_.note(Menu::GAMEPAD, "GAMEPAD REMAPPED");
@@ -2981,7 +2979,7 @@ void App::playMenuSounds(double now) {
     if (!sfx_) sfx_ = std::make_unique<MenuSfx>(audio_.sampleRate());
     for (const MenuSound& s : sounds) {
         static const bool log = std::getenv("REFALL_MENU_SOUNDS_LOG") != nullptr; // (testing: each one, when)
-        static const char* KIND[MenuSound::KINDS] = {"move", "value", "planet", "gold", "confirm", "back", "on", "off", "refused", "wide", "dive", "start", "unlock", "best"};
+        static const char* KIND[MenuSound::KINDS] = {"move", "value", "planet", "gold", "confirm", "back", "on", "off", "refused", "wide", "dive", "start", "best"};
         if (log) std::printf("[menu sounds] %.3f %s %d\n", now, KIND[s.kind], MenuSfx::fold(s.note));
         sfx_->play(audio_, s, now);
     }
@@ -3036,22 +3034,12 @@ bool App::openVoyage(const std::string& id) {
     return true;
 }
 
-// The menu's choices that stay on it: the save slots' (one put in use; every level of its main voyage unlocked, the
-// slot marked so; one forgotten: its progress and its menu place), the gamepad's.
+// The menu's choices that stay on it: the save slots' (one put in use; one forgotten: its progress and its menu place), the gamepad's.
 void App::applyOption(const Menu::Choice& c) {
     const std::string slot = "SLOT " + std::to_string(c.slot + 1);
     if (c.kind == Menu::Choice::SLOT_USE) {
         if (c.slot != slots_.active()) useSlot(c.slot);
         menu_.slotsChanged(); // (the box under it says SELECTED)
-    } else if (c.kind == Menu::Choice::SLOT_UNLOCK) {
-        // (the voyage open, main or custom, unlocked in memory and saved first, then every voyage's file on that slot)
-        if (c.slot == slots_.active()) {
-            progress_.unlockAll();
-            progress_.save();
-        }
-        slots_.unlockAll(c.slot);
-        menu_.slotsChanged();
-        menu_.note(Menu::SLOTS, "ALL LEVELS UNLOCKED");
     } else if (c.kind == Menu::Choice::SLOT_ERASE) {
         if (c.slot == slots_.active()) { // (the main voyage open, its progress forgotten, the menu as on a first launch)
             menu_.selectVoyage("");
@@ -3341,8 +3329,8 @@ void App::campaignEnd(RunEnd why, int score, int lines) {
     std::printf("[campaign] the run is over (%s): levels %d-%d on %s, %d survived, %d zones cleared, %d perfect, %d points, %d lines%s\n",
                 why == RUN_OVER ? "game over" : why == RUN_COMPLETE ? "the voyage's end" : why == RUN_LEFT ? "left" : "no song", e.from + 1,
                 e.last + 1, difficultyName(diff), e.survived, e.zones, e.perfects, e.score, e.lines, e.newBest ? ", a new best" : "");
-    menu_.showLevel(e.opened >= 0 ? e.opened : e.last, diff); // the one to play next: the furthest opened, else where the run stopped
-    if (e.opened >= 0 && !e.complete) std::printf("[campaign] %d levels opened, up to level %d\n", e.openedCount, e.opened + 1);
+    const bool survived = e.survived > e.last - e.from; // (the level it stopped at)
+    menu_.showLevel(survived && !e.complete ? e.last + 1 : e.last, diff); // the one to play next: where the run stopped, or the one after
     if (why == RUN_LEFT && e.survived == 0 && !(e.newBest && e.best > 0)) { // (nothing to tell)
         toMenu(Menu::CAMPAIGN);
         return;
@@ -3356,12 +3344,11 @@ void App::campaignEnd(RunEnd why, int score, int lines) {
     d.best = e.best;
     d.from = e.from;
     d.last = e.last;
-    d.lastSurvived = e.survived > e.last - e.from;
+    d.lastSurvived = survived;
     if (why == RUN_NO_SONG) d.news = "COULD NOT LOAD " + text::upper(asciiFold(run_.failed));
     d.firsts = e.firsts;
     for (const CampaignRun::End::Perfect& f : e.perfect)
         d.perfect.push_back({campaign_.levelAt(f.zone), campaign_.levelAt(f.zone) + campaign_.zoneSize(f.zone) - 1, f.first});
-    if (!e.complete && (e.opened > e.last || (e.opened == e.last && !d.lastSurvived))) d.unlocked = e.opened;
     if (why == RUN_OVER) {
         d.retry.kind = Menu::Choice::PLAY_CAMPAIGN; // RETRY LEVEL: a new run from the level lost
         d.retry.difficulty = diff;
@@ -3513,8 +3500,8 @@ void App::viewerSongStarted() {
 // built-in key sequence, or REFALL_TEST_KEYS), then exit.
 int App::runMenuShot() {
     if (opt_.menuDemo || !opt_.menuClip.empty()) {
-        // made-up progress, in memory only (never saved): by default stages 1 and 2 cleared, stage 3 started, the rest
-        // locked; "normal-done": every stage cleared on NORMAL
+        // made-up progress, in memory only (never saved): by default stages 1 and 2 cleared, stage 3 started;
+        // "normal-done": every stage cleared on NORMAL
         progress_ = Progress{};
         progress_.setCampaign(&campaign_); // (its songs resolved: a stage whose songs are all beaten counts)
         playlists_.demo();
@@ -3535,10 +3522,9 @@ int App::runMenuShot() {
                 progress_.setCleared(s, DIFF_NORMAL, run, runLines);
                 if (s < 5) progress_.setCleared(s, DIFF_EASY, run * 3 / 4, runLines - 4 * n);
             }
-        } else if (opt_.menuDemoKind == "start" || opt_.menuDemoKind == "middle" || opt_.menuDemoKind == "late" || opt_.menuDemoKind == "unlocked") {
+        } else if (opt_.menuDemoKind == "start" || opt_.menuDemoKind == "middle" || opt_.menuDemoKind == "late") {
             // nothing yet; six stages cleared (two of them perfect) and the seventh begun; thirteen and the fourteenth
-            const int done = opt_.menuDemoKind == "start" ? 0 : opt_.menuDemoKind == "middle" ? 6 : opt_.menuDemoKind == "unlocked" ? 2 : 13;
-            if (opt_.menuDemoKind == "unlocked") progress_.unlockAll(); // (a slot's UNLOCK ALL: two stages cleared, all of it open)
+            const int done = opt_.menuDemoKind == "start" ? 0 : opt_.menuDemoKind == "middle" ? 6 : 13;
             for (int s = 0; done > 0 && s <= done && s < campaign_.size(); s++) {
                 const int n = (int)campaign_.stages()[s].songs.size(), upTo = s < done ? n : std::min(n, 2);
                 int run = 0, runLines = 0;
@@ -3591,7 +3577,7 @@ int App::runMenuShot() {
                : sc == "slots" ? Menu::SLOTS : sc == "options" ? Menu::OPTIONS : sc == "voyages" ? Menu::VOYAGES : Menu::TITLE);
     if (sc == "free" && opt_.levelGiven) menu_.setFreeLevel(opt_.level, true); // (the level's row in focus)
     // The debriefs, of made-up runs on NORMAL that end as the game's do, then the Voyage's screen with what they opened:
-    // debrief-over (a game over, nothing new), debrief-first (levels beaten for the first time, the last one opened too),
+    // debrief-over (a game over, nothing new), debrief-first (levels beaten for the first time),
     // debrief-new (a perfect clear, a new best), debrief-clear (left after a perfect clear), debrief-long (30 levels),
     // debrief-all (all 60), debrief-complete (the voyage's last level survived), debrief-free (free play's)
     const auto demoRun = [&](int from, int survived, RunEnd why, bool good) {
@@ -3630,7 +3616,7 @@ int App::runMenuShot() {
     int w, h;
     fbSize(w, h);
     if (!opt_.menuClip.empty()) {
-        // the walk: the Voyage, from the whole of it to a level, a few levels, a locked one, the difficulties, all of it again;
+        // the walk: the Voyage, from the whole of it to a level, a few levels, one farther on, the difficulties, all of it again;
         // then free play: a difficulty, the playlists, a playlist link typed and read
         static const std::pair<double, const char*> WALK[] = {
             {1.2, "down"}, {1.9, "up"}, {2.7, "ok"}, {3.8, "ok"}, {8.6, "left"}, {9.2, "left"}, {9.8, "left"}, {10.9, "last"},
@@ -3909,7 +3895,7 @@ static int start(int argc, char** argv) {
         else if (a == "--menu-demo") {
             o.menuDemo = true;
             if (i + 1 < argc)
-                for (const char* k : {"normal-done", "start", "middle", "late", "unlocked"}) // (how far the made-up voyage went)
+                for (const char* k : {"normal-done", "start", "middle", "late"}) // (how far the made-up voyage went)
                     if (std::string(argv[i + 1]) == k) { o.menuDemoKind = argv[++i]; break; }
         }
         else if (a == "--no-menu-music") o.menuMusic = false;

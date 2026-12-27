@@ -33,6 +33,25 @@ static CampaignRun::End play(const Campaign& c, Progress& p, int from, int n, in
     return r.end(score + more, lines);
 }
 
+// The rule: whatever the save, a run may start at any level, on any difficulty, and its file says so to the versions of the
+// game that lock levels. Tried on a copy: a run of one level from each of some.
+static bool allOpen(const Campaign& c, const fs::path& file) {
+    const fs::path copy = file.string() + ".open";
+    bool good = true;
+    for (int d = 0; d < DIFF_COUNT; d++)
+        for (int l : {0, 1, c.levels() / 2, c.levels() - 1}) {
+            std::error_code ec;
+            fs::remove(copy, ec);
+            if (fs::exists(file)) fs::copy_file(file, copy);
+            Progress p, q;
+            p.load(copy.string(), &c);
+            const auto e = play(c, p, l, 1, d);
+            q.load(copy.string(), &c);
+            good = good && e.from == l && e.survived == 1 && q.levelBeaten(l, d) && ("\n" + read(copy)).find("\nunlock\tall\n") != std::string::npos;
+        }
+    return good;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) { std::printf("usage: campaigncheck FOLDER\n"); return 2; }
     const fs::path dir = argv[1];
@@ -44,29 +63,34 @@ int main(int argc, char** argv) {
     const int N = DIFF_NORMAL, H = DIFF_HARD, X = DIFF_EXPERT, M = DIFF_MASTER, E = DIFF_EASY;
     const std::string id0 = c.level(0).id;
 
-    { // a new save, on each difficulty: one level open, then the next, across the zones
+    { // a new save, on each difficulty: every level open, the next one to beat after those beaten
         for (int d = 0; d < DIFF_COUNT; d++) {
             const std::string f = (dir / ("new" + std::to_string(d) + ".tsv")).string();
             Progress p;
             p.load(f, &c);
-            CHECK(p.levelOpen(0, d) && !p.levelOpen(1, d) && p.nextLevel(d) == 0 && p.runBest(d).score == 0);
+            CHECK(allOpen(c, f) && p.nextLevel(d) == 0 && p.runBest(d).score == 0);
             std::vector<CampaignRun::ZoneEnd> z;
             const auto e = play(c, p, 0, 5, d, 300, &z); // through zone 1, lost on level 6
             CHECK(z.size() == 1 && z[0].zone == 0 && z[0].perfect && z[0].cleared && z[0].first && z[0].score == 4000 && z[0].levels == 4);
             CHECK(e.survived == 5 && e.from == 0 && e.last == 5 && e.zones == 1 && e.perfects == 1 && e.newBest && e.best == 0 && !e.complete);
-            CHECK(e.opened == 5 && e.openedCount == 5 && e.openedZone);
-            CHECK((e.harder >= 0) == (d == H || d == X));
             Progress q; // (read again)
             q.load(f, &c);
-            for (int l = 0; l < c.levels(); l++) {
-                CHECK(q.levelOpen(l, d) == (l <= 5));
-                for (int d2 = 0; d2 < d; d2++) CHECK(q.levelOpen(l, d2) == (l <= 5));
-                if (d == H || d == X) CHECK(q.levelOpen(l, d + 1) == (l <= 4)); // (those beaten)
-                else if (d < H) CHECK(q.levelOpen(l, d + 1) == (l == 0));
-            }
-            CHECK(q.perfect(0, d) && !q.cleared(1, d) && q.nextLevel(d) == 5 && q.zoneOpen(1, d) && !q.zoneOpen(2, d));
+            for (int l = 0; l < c.levels(); l++)
+                for (int d2 = 0; d2 < DIFF_COUNT; d2++) CHECK(q.levelBeaten(l, d2) == (d2 == d && l < 5));
+            CHECK(q.perfect(0, d) && !q.cleared(1, d) && q.nextLevel(d) == 5);
+            CHECK(allOpen(c, f));
             CHECK(q.runBest(d).score == 5300 && q.runBest(d).lines == 50 && q.runBest(d).from == 0 && q.runBest(d).levels == 5);
         }
+    }
+    { // a run from the middle: the ones before it still to beat, then the first of those not beaten
+        Progress p;
+        p.load((dir / "middle.tsv").string(), &c);
+        auto e = play(c, p, 30, 3, N, 10);
+        CHECK(e.from == 30 && e.last == 33 && e.survived == 3 && p.levelBeaten(32, N) && !p.levelBeaten(29, N) && p.nextLevel(N) == 0 && p.nextLevel(H) == 0);
+        play(c, p, 0, 30, N);
+        CHECK(p.nextLevel(N) == 33);
+        e = play(c, p, 59, 1, N);
+        CHECK(e.complete && p.nextLevel(N) == 33 && !p.cleared(14, N)); // (the last level alone)
     }
     { // perfect: come in from the zone before, yes; entered in the middle, no
         Progress p;
@@ -82,7 +106,7 @@ int main(int argc, char** argv) {
         CHECK(e.perfect.size() == 1 && e.perfect[0].zone == 2 && e.perfect[0].first);
         z.clear();
         e = play(c, p, 0, 8, N, 0, &z); // zone 2 again, from zone 1: perfect now, its best points beaten
-        CHECK(e.firsts == std::vector<char>(8, 0) && e.perfect.size() == 2 && !e.perfect[0].first && e.perfect[1].first && e.opened == -1);
+        CHECK(e.firsts == std::vector<char>(8, 0) && e.perfect.size() == 2 && !e.perfect[0].first && e.perfect[1].first);
         { // PERFECT CLEAR ahead: on a zone's last level, all the ones before it survived in this run
             CampaignRun r;
             Progress q;
@@ -101,9 +125,9 @@ int main(int argc, char** argv) {
         CHECK(p.perfect(1, N) && p.stageBest(1, N) == 4000 && p.runBest(N).score == 8000);
         // a retry of the level lost, then of the zone: runs of their own
         e = play(c, p, 12, 1, N, 200);
-        CHECK(e.opened == 13 && !e.openedZone && e.openedCount == 1 && !e.newBest);
+        CHECK(e.survived == 1 && e.last == 13 && !e.newBest);
         e = play(c, p, 13, 0, N, 100); // lost at once
-        CHECK(e.survived == 0 && e.opened == -1 && e.from == 13 && e.last == 13);
+        CHECK(e.survived == 0 && e.from == 13 && e.last == 13);
     }
     { // the whole voyage
         Progress p;
@@ -111,7 +135,6 @@ int main(int argc, char** argv) {
         std::vector<CampaignRun::ZoneEnd> z;
         const auto e = play(c, p, 0, 60, M, 0, &z);
         CHECK(e.complete && z.size() == 15 && e.perfects == 15 && e.survived == 60 && p.runBest(M).levels == 60 && p.nextLevel(M) == 59);
-        for (int d = 0; d < DIFF_COUNT; d++) CHECK(p.levelOpen(59, d));
     }
     std::string ids[3];
     for (int z = 0; z < 3; z++)
@@ -124,38 +147,56 @@ int main(int argc, char** argv) {
         write(f, s);
         Progress p;
         p.load(f.string(), &c);
-        for (int l = 0; l < 60; l++) {
-            CHECK(p.levelOpen(l, N) == (l < 12) && p.levelOpen(l, E) == (l < 12)); // (zone 3 whole, as it was)
-            CHECK(p.levelOpen(l, H) == (l < 4) && p.levelOpen(l, X) == (l < 4) && p.levelOpen(l, M) == (l < 4));
-        }
+        CHECK(allOpen(c, f) && p.nextLevel(N) == 9 && p.nextLevel(H) == 1 && p.nextLevel(X) == 0);
         CHECK(p.perfect(0, N) && p.cleared(1, N) && !p.perfect(1, N) && p.stageBest(1, N) == 30500 && p.stageLines(1, N) == 95);
         CHECK(p.levelBest(8, N) == 5008 && p.mostLines(2, 0, N) == 30 && p.played() == 1790000000);
         CHECK(p.runBest(N).score == 30500 && p.runBest(N).from == 4 && p.runBest(N).levels == 4 && p.runBest(H).score == 9000 && p.runBest(E).score == 0);
         CHECK(read(f) == s); // (only read)
-        play(c, p, 9, 1, N, 0); // a run saved: what was open still is
+        play(c, p, 9, 1, N, 0); // a run saved: all of it kept
         Progress q;
         q.load(f.string(), &c);
-        for (int l = 0; l < 60; l++) CHECK(q.levelOpen(l, N) == (l < 12) && q.levelOpen(l, H) == (l < 4));
+        for (int l = 0; l < 60; l++) CHECK(q.levelBeaten(l, N) == (l < 10) && q.levelBeaten(l, H) == (l == 0));
         CHECK(q.levelBeaten(9, N) && q.runBest(N).score == 30500 && read(f).find("songid\tnotinthere1\tNORMAL\t100") != std::string::npos);
         q.save();
-        CHECK(read(f).find("levels\t1") != std::string::npos);
         const std::string once = read(f);
         q.load(f.string(), &c);
         q.save();
         CHECK(read(f) == once); // (stable)
-        // UNLOCK ALL, then ERASE, on that slot
+        // the slots; ERASE on that one
         SaveSlots slots;
         slots.init(f.string(), c);
-        CHECK(slots.summary(0).beaten == 10 && slots.summary(0).cleared == 2 && !slots.summary(0).unlocked && slots.summary(1).empty);
-        slots.unlockAll(1);
-        q.load(slots.progressPath(1), &c);
-        CHECK(q.levelOpen(59, M) && slots.summary(1).unlocked);
-        slots.unlockAll(0);
-        q.load(f.string(), &c);
-        CHECK(q.levelOpen(59, M) && q.levelBeaten(9, N) && q.runBest(N).score == 30500);
+        CHECK(slots.summary(0).beaten == 10 && slots.summary(0).cleared == 2 && !slots.summary(0).empty && slots.summary(1).empty);
+        for (int i = 0; i < SaveSlots::COUNT; i++) CHECK(allOpen(c, slots.progressPath(i)));
         slots.erase(0);
+        CHECK(!fs::exists(f) && slots.summary(0).empty);
         q.load(f.string(), &c);
-        CHECK(!q.levelOpen(1, N) && q.runBest(N).score == 0);
+        CHECK(!q.levelBeaten(0, N) && q.runBest(N).score == 0 && allOpen(c, f));
+    }
+    { // a save of when the levels unlocked one by one, with all its lines: its records kept, the locks' passed over
+        const fs::path f = dir / "locks.tsv";
+        std::string s = "# Refall campaign progress\nlevels\t1\nplayed\t1800000000\nreach\t3\nstage\t1\tHARD\t21000\t88\t" + ids[0] + "\tperfect\n";
+        for (int l = 0; l < 6; l++) s += "songid\t" + c.level(l).id + "\tHARD\t" + std::to_string(5000 + l) + "\t21\t30\n";
+        s += "songid\t@run\tHARD\t34000\t120\t6\t" + id0 + "\nsongid\t@open:" + c.level(20).id + "\tNORMAL\t0\nsongid\t@open:notinthere1\tNORMAL\t0\nsongid\tnotinthere1\tHARD\t100\t1\t1\n";
+        for (const char* all : {"", "unlock\tall\n"}) {
+            write(f, all + s);
+            CHECK(allOpen(c, f));
+            for (int again = 0; again < 2; again++) {
+                Progress p;
+                p.load(f.string(), &c);
+                for (int l = 0; l < 60; l++) CHECK(p.levelBeaten(l, H) == (l < 6) && p.levelBest(l, H) == (l < 6 ? 5000 + l : 0) && !p.levelBeaten(l, N));
+                CHECK(p.perfect(0, H) && p.stageBest(0, H) == 21000 && p.played() == 1800000000 && p.nextLevel(H) == 6 && p.nextLevel(N) == 0);
+                CHECK(p.runBest(H).score == 34000 && p.runBest(H).lines == 120 && p.runBest(H).levels == 6 && p.runBest(H).from == 0 && p.runBest(N).score == 0);
+                p.save();
+            }
+            const std::string now = read(f);
+            CHECK(now.find("reach") == std::string::npos && now.find("@open") == std::string::npos && now.find("levels\t") == std::string::npos);
+            CHECK(now.find("songid\tnotinthere1\tHARD\t100\t1\t1\n") != std::string::npos);
+        }
+        // a slot where nothing was done but UNLOCK ALL is an empty one
+        write(dir / "bare" / "campaign-progress.tsv", "unlock\tall\nlevels\t1\n");
+        SaveSlots slots;
+        slots.init((dir / "bare" / "campaign-progress.tsv").string(), c);
+        CHECK(slots.summary(0).empty && slots.summary(0).beaten == 0);
     }
     { // level 1's song replaced: what was done on the old one counts for the level
         const std::string was = "H_9xqc084UA";
@@ -169,8 +210,8 @@ int main(int argc, char** argv) {
             write(f, byLevel + s);
             Progress p;
             p.load(f.string(), &c);
-            CHECK(p.levelBeaten(0, N) && p.levelBest(0, N) == 5100 && p.cleared(0, N) && p.perfect(0, N) && p.levelOpen(4, N) && p.nextLevel(N) == 4);
-            CHECK(p.runBest(N).from == 0 && p.levelOpen(5, N) == (*byLevel == 0));
+            CHECK(p.levelBeaten(0, N) && p.levelBest(0, N) == 5100 && p.cleared(0, N) && p.perfect(0, N) && p.nextLevel(N) == 4);
+            CHECK(p.runBest(N).from == 0 && p.runBest(N).score == (*byLevel ? 22000 : 21000));
             p.save();
             CHECK(read(f).find(was) == std::string::npos && read(f).find(id0) != std::string::npos);
         }
@@ -190,11 +231,13 @@ int main(int argc, char** argv) {
         Progress p;
         p.load(f.string(), &c);
         CHECK(p.levelBest(0, H) == 4000 && p.levelBest(1, H) == 4100); // (EXPERT was HARD's name)
-        CHECK(p.levelOpen(4, N) && fs::exists(f.string() + ".bak"));
+        int normal = 0;
+        for (int l = 0; l < 60; l++) normal += p.levelBest(l, N);
+        CHECK(normal == 5000 && fs::exists(f.string() + ".bak") && allOpen(c, f));
         Progress q;
         q.load(f.string(), &c);
         for (int l = 0; l < 60; l++)
-            for (int d = 0; d < DIFF_COUNT; d++) CHECK(p.levelOpen(l, d) == q.levelOpen(l, d));
+            for (int d = 0; d < DIFF_COUNT; d++) CHECK(p.levelBeaten(l, d) == q.levelBeaten(l, d) && p.levelBest(l, d) == q.levelBest(l, d));
     }
     { // a voyage of 7 songs, one of them twice
         std::vector<std::string> songs;
@@ -207,10 +250,10 @@ int main(int argc, char** argv) {
         p.load((dir / "seven-progress.tsv").string(), &s);
         std::vector<CampaignRun::ZoneEnd> z;
         auto e = play(s, p, 0, 5, N, 0, &z);
-        CHECK(e.opened == 5 && z.size() == 1);
+        CHECK(e.last == 5 && z.size() == 1 && allOpen(s, dir / "seven-progress.tsv"));
         Progress q;
         q.load((dir / "seven-progress.tsv").string(), &s);
-        CHECK(q.levelOpen(5, N) && q.levelBeaten(4, N));
+        CHECK(q.levelBeaten(4, N) && !q.levelBeaten(6, N));
         z.clear();
         e = play(s, q, 4, 3, N, 0, &z);
         CHECK(e.complete && z.size() == 1 && z[0].perfect && z[0].score == 3000 && q.cleared(1, N) && e.last == 6);
