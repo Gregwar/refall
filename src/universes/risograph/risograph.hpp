@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "dropmove.hpp"
 #include "text.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
@@ -32,25 +33,40 @@ public:
 
 private:
     // One instanced quad (see MARK_FS for the meaning of each field by kind).
-    struct Inst { float a0[4], a1[4], a2[4], a3[4], a4[4]; };
+    struct Inst { float a0[4], a1[4], a2[4], a3[4]; };
     std::vector<Inst> inst_;
-    std::vector<Inst> cellInst_; // the pieces' cells: their own ink buffer (the drop prints them in other inks)
     void rule(vec2 a, vec2 b, float width, const vec4& ink);
     void ring(vec2 c, float r, float width, const vec4& ink);
-    void cell(vec2 pos, float scale, float rot, int type, int mask, float alpha, vec2 offA, vec2 offB, float tear = 0.f,
-              float starve = 0.f, bool ghost = false, float seed = 0.f);
+    void cell(vec2 pos, float scale, float rot, int type, int mask, float alpha, float tear = 0.f, float starve = 0.f,
+              bool ghost = false, float seed = 0.f);
     void buildBoard(const Game& g);
-    void drawPanels(const std::vector<HudRect>& panels, bool eraseOnly);
+    void drawPanels(const std::vector<HudRect>& panels);
     void simulate(const Game& game, const MusicState& music, float dt, float wdt);
+    void drawForms();
     int pickVariant(const SongLook& look) const;
 
     // ---- Text: lettered by the host (hudLine), as ink with the drums' grain.
     text::Lettering riso_;
 
+    // ---- The print: a few flat forms, each a drum's (see FORMS).
+    static constexpr int FORM_COUNT = 7;
+    float lay_[FORM_COUNT] = {};          // each form's ink: 0 not laid .. 1
+    float full_ = 0.f;                    // the inks full: a chorus, a drop
+    float stampT_ = 9.f;                  // since the last quad's stamp
+    float skew_ = 0.f;                    // the screens' own slow turn (radians)
+    float bass_ = 0.f, loose_ = 0.f;      // the dots breathing with the bass; the drums sliding out of register
+    float dirB_ = 0.6f, dirC_ = 2.4f;     // which way they slide (radians)
+    vec2 off_[3]{};                       // the drums' registration (board units)
+    // The drop: 0 the usual sheet .. 1 the screens open, the forms of each side turning round one another.
+    DropMove move_;
+    float turn_ = 0.f, turnV_ = 0.f;      // the forms' turn (radians), its speed
+    float swell_ = 0.f;                   // the phase of the swell of bigger dots running out of the forms
+    float dropBeats_ = 0.f;               // how long it has lasted (see dropTurnover)
+
     // ---- GL.
-    GLuint progWorld_ = 0, progMark_ = 0, progPanel_ = 0, progComp_ = 0;
+    GLuint progForms_ = 0, progMark_ = 0, progPanel_ = 0, progComp_ = 0;
     GLuint quadVbo_ = 0, markVao_ = 0, markVbo_ = 0, panelVao_ = 0, panelVbo_ = 0;
-    ugl::Target inkT_, bgT_, pieceT_;
+    ugl::Target inkT_, formsT_;
     mat4 vp_;
     vec2 viewC_{0, 0.4f}, viewH_{22, 12.4f};
     float px_ = 0.05f;
@@ -58,54 +74,28 @@ private:
     // ---- Song, variant, inks (linear, easing toward the variant's).
     int variant_ = 0;
     bool palSet_ = false;
-    vec3 paper_{0.9f}, inkA_{0.f}, inkB_{0.f}, inkC_{0.f}, inkD_{0.f};
+    vec3 paper_{0.9f}, inkA_{0.f}, inkB_{0.f}, inkC_{0.f};
     float dark_ = 0.f;
-    // The drop's inks: for the whole drop (not a chorus), the pieces print from another pair of drums.
-    vec3 dropA_{0.f}, dropB_{0.f};
-    bool inDrop_ = false;
-    float dropInk_ = 0.f; // 0 the variant's pair .. 1 the drop's pair (linear; eased when used)
+    bool inDrop_ = false;  // a drop with no song to tell it (MusicState::inDrop otherwise)
     float dropWait_ = 0.f; // a peak announced, its downbeat (drop()) not hit yet
-    // the main shapes print on the right, where the sheet is free (the title, the section and the universe's name
-    // are on the left)
-    int side_ = 1;
-    float dirB_ = 0.6f, dirC_ = 2.4f; // the drums' misregistration directions (radians)
 
     // ---- Scene level: continuous 0 calm .. 2 peak.
     int level_ = 1;
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
 
-    // ---- The world: three big flat shapes (B, A, C) and the quad stamp.
-    struct Shape { float x, y, sx, sy, rot, type; };
-    Shape shape_[3]{}, next_[3]{};
-    float reprint_[3] = {1.f, 1.f, 1.f}; // a shape re-printed elsewhere (a new song): fades out, then in at the new place
-    int reprintState_[3] = {0, 0, 0};    // 0 idle, 1 shrinking, 2 growing
-    float pres_[3] = {1.f, 0.f, 0.f};    // presence of each shape (follows the level)
-    int comp_ = 0;
-    float stampT_ = 9.f;
-    float drift_ = 0.f;
-    void composition(int comp, Shape out[3]) const;
-
     // ---- Music.
     float worldTime_ = 0.f;
-    double lastBeat_ = -1.0;
-    int beatCount_ = 0;
     float kickIn_ = 0.f, prevKick_ = 0.f;
     float kickTgt_ = 0.f, kickEnv_ = 0.f; // the kicks, smoothed into a slow breath of ink density
-    float layer_ = 0.f, layerT_ = 9.f; // the drop's print: presence, time since it started inking in
-    float bloom_ = 0.f, dropT_ = 9.f, dropAmp_ = 0.f; // the third ink's gradient (the peak), the drop's swell of it
-    // The background's current: a clock (flow_) running at a speed that follows the section, eased twice so the
-    // forms never change speed abruptly; glide_ is the gliders' clock, restarted while they are not printed.
-    float flow_ = 0.f, speed_ = 0.f, speedMid_ = 0.f, glide_ = 0.f, glideIn_ = 0.f, breathS_ = 0.f;
-    vec2 offB_{0.f, 0.f}, offC_{0.f, 0.f};       // the background's registration (never the stack's)
-    vec2 blotPos_{0.f, 0.f};
-    float blotT_ = 9.f, blotK_ = 0.f;             // the last lock's soft blot
+    float dropT_ = 9.f, dropAmp_ = 0.f;
+    // What the forms float on: a clock running at a speed that follows the section and gathers on the drop, eased twice.
+    float flow_ = 0.f, speed_ = 0.f, speedMid_ = 0.f;
 
-    // ---- Board bookkeeping: which lock each cell came from (one piece = one shape) and how hard it landed.
-    struct InkCell { int id = -1, type = -1; float hard = 0.f; };
+    // ---- Board bookkeeping: which lock each cell came from (one piece = one shape).
+    struct InkCell { int id = -1, type = -1; };
     InkCell ink_[Game::H][Game::W];
     int pieceCounter_ = 1;
-    float lastHard_ = 0.f;
     int maskAt(const Game& g, int x, int y) const;
     void adoptUnknown(const Game& g);
 

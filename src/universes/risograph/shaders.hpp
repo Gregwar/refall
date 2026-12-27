@@ -1,13 +1,11 @@
 #pragma once
 // RISOGRAPH's shaders (see risograph.cpp).
 //
-// The frame is a print. The stack and the well's marks are drawn as ink coverage into one buffer, one channel per
-// drum: r = ink A (the key), g = ink B, b = ink C (the third ink of the peaks), a = the structure (the stack, solid,
-// for the bridge); the pieces' tints are screened where they are drawn. The background
-// (big flat shapes, the sheet's gradients) goes into a second buffer as continuous ink densities, a soft riso
-// gradient with no visible screen. COMPOSITE_FS prints both on the paper: the background's drums slightly out of
-// register (only the background: the stack and the HUD never move), a riso grain in the ink, and the inks
-// multiplied over white paper (overprints darken) or laid like light over black paper.
+// The frame is a print. Two buffers of ink coverage, one channel per drum: r = ink A (the key), g = ink B, b = ink C
+// (the third ink of the peaks). The picture's forms go into the first (FORMS_FS), each drum's through its own screen of
+// round dots and a little out of register; the pieces, the well's marks and the menus' panels into the second (MARK_FS,
+// PANEL_FS; a = the structure: the stack, solid, for the bridge). COMPOSITE_FS prints both on the paper with the drums'
+// grain, the inks multiplied over white paper (overprints darken) or laid like light over black paper.
 
 namespace risograph_shaders {
 
@@ -19,116 +17,84 @@ float vnoise(vec2 p) {
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
 }
-// Halftone screens, p in board units (one cell = one unit). A spot function (0 at a dot's center, 1 between
-// dots) thresholded by the density: dots below half, holes above, a line screen when lines is set. The screens'
-// lattices repeat every cell, so a piece's cells tile into one seamless tint.
-//   drum 0 (A): dots at 45 degrees, drum 1 (B): dots at 0 degrees, drum 2 (C): 26.6 degrees.
-float spot(vec2 p, int drum, bool lines) {
-    vec2 uv;
-    if (drum == 0) uv = vec2(p.x + p.y, p.x - p.y) * 3.0;
-    else if (drum == 1) uv = p * 4.0;
-    else uv = vec2(2.0 * p.x + p.y, -p.x + 2.0 * p.y) * 1.6;
-    if (lines) return 0.5 - 0.5 * cos(6.2831853 * (drum == 1 ? (p.x - p.y) * 3.0 : uv.x));
-    return 0.5 - 0.25 * (cos(6.2831853 * uv.x) + cos(6.2831853 * uv.y));
-}
-float screenAt(vec2 p, float d, int drum, bool lines) {
-    if (d <= 0.004) return 0.0;
-    if (d >= 0.996) return 1.0;
-    float s = spot(p, drum, lines);
-    float w = max(fwidth(s) * 0.75, 0.02);
-    return clamp((d - s) / w + 0.5, 0.0, 1.0);
-}
 )";
 
-// ---------------------------------------------------------------- the world: soft gradients of ink
-// The background is printed in continuous densities (a riso gradient: no visible screen), into its own buffer, so
-// that the registration only ever moves the background, never the stack or the HUD. r = A, g = B, b = C.
-inline const char* WORLD_FS = R"(#version 330 core
-#define NSHAPES 16
+// ---------------------------------------------------------------- the picture's forms
+// A few flat shapes, each laid by one drum: solid at one end, going down to dots toward the other; the shapes of a drum
+// share its screen (a lattice of round dots at the drum's own angle). Near the well and the HUD's columns the dots shrink
+// to nothing: the play area is bare paper. In the drop the screens open up: the dots twice as big, a swell running out
+// through them.
+inline const char* FORMS_FS = R"(#version 330 core
+#define NSHAPES 8
 in vec2 vUv;
 out vec4 frag;
 uniform vec4 uView;            // center xy, half extents xy (board units)
-uniform vec4 uShapeA[NSHAPES]; // center xy, size xy (disc / half disc: radius in x)
-uniform vec4 uShapeB[NSHAPES]; // rotation, type (0 disc, 1 rectangle, 2 half disc, 3 crescent, 4 arc, 5 zigzag),
-                               // drum (3: D), density
-uniform vec4 uShapeC[NSHAPES]; // gradient angle, gradient amount, clearing (how much it fades behind the well and the
-                               // HUD's columns, 0..1), parameter (crescent: bite offset; arc: half angle; zigzag:
-                               // amplitude)
+uniform vec4 uShapeA[NSHAPES]; // center xy, size xy
+uniform vec4 uShapeB[NSHAPES]; // rotation, type (0 disc, 1 block, 2 half disc), drum, density
+uniform vec4 uShapeC[NSHAPES]; // gradient: angle, density kept at its far end (0..1), how far its ink is laid (0..1), half length
+uniform int uCount;
 uniform float uPx;             // board units per pixel
-uniform vec4 uWell;            // the well: center xy, half extents xy (the sheet's gradients keep clear of it)
-uniform vec4 uCols;            // the HUD's columns, as one rect: center xy, half extents xy
-uniform float uSide;           // +1: the shapes (and the gradients) are on the right
-uniform vec4 uSheet;           // C's bloom (density), B's wash (density), wash angle, slow drift phase
-uniform vec4 uBlot;            // a lock's soft blot of B: center xy, age 0..1, strength
-float wellDist(vec2 p) { vec2 e = abs(p - uWell.xy) - uWell.zw; return length(max(e, 0.0)); }
-float colsDist(vec2 p) { vec2 e = abs(p - uCols.xy) - uCols.zw; return length(max(e, 0.0)); }
+uniform vec4 uWell, uColL, uColR; // kept bare: center xy, half extents xy
+uniform float uReach;          // how far from them the ink is at full density
+uniform vec2 uOff[3];          // the drums' registration (board units)
+uniform vec3 uScreen[3];       // each drum's screen: angle (as cos, sin), dots per board unit
+uniform vec4 uFocus;           // what the screens open up from: right xy, left xy
+uniform vec4 uOpen;            // the drop: how far the screens are open 0..1, the swell's phase, its depth, the bass
+float roundd(vec2 p, vec4 b, float r) { vec2 e = abs(p - b.xy) - b.zw + r; return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - r; }
+float boxd(vec2 p, vec4 b) { vec2 e = abs(p - b.xy) - b.zw; return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0); }
+
+float shapeDist(int type, vec2 q, vec2 sz) {
+    if (type == 1) { vec2 e = abs(q) - sz; return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0); } // a block
+    if (type == 2) return max(length(q) - sz.x, -q.y); // a half disc
+    return length(q) - sz.x; // a disc
+}
+
 void main() {
-    vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
-    // the play area (the well and the HUD's columns): forms crossing it print there only faintly
-    float playClear = smoothstep(0.0, 2.2, min(wellDist(p), colsDist(p)));
-    vec4 ink = vec4(0.0); // A, B, C and the peak's hot ink D
-    for (int i = 0; i < NSHAPES; i++) {
+    vec2 p0 = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+    vec3 ink = vec3(0.0);
+    float spots[3];
+    float soft[3];
+    for (int k = 0; k < 3; k++) {
+        vec2 p = p0 - uOff[k];
+        vec2 l = p - (p.x > uView.x ? uFocus.xy : uFocus.zw);
+        vec2 c = uScreen[k].xy;
+        l = vec2(c.x * l.x + c.y * l.y, c.x * l.y - c.y * l.x) * uScreen[k].z;
+        vec2 f = fract(l) - 0.5;
+        spots[k] = length(f);
+        soft[k] = uPx * uScreen[k].z;
+    }
+    float open = uOpen.x;
+    for (int i = 0; i < uCount; i++) {
         float dens = uShapeB[i].w;
-        if (dens <= 0.003) continue;
+        int k = int(uShapeB[i].z + 0.5);
+        if (dens <= 0.003 || uShapeC[i].z <= 0.003) continue;
+        vec2 p = p0 - uOff[k];
+        float bare = min(boxd(p, uWell), min(roundd(p, uColL, 2.0), roundd(p, uColR, 2.0)));
+        if (bare <= 0.0) continue;
         vec2 q = p - uShapeA[i].xy;
         float c = cos(uShapeB[i].x), s = sin(uShapeB[i].x);
         q = vec2(c * q.x + s * q.y, -s * q.x + c * q.y);
-        int type = int(uShapeB[i].y + 0.5);
-        float d;
-        float r = uShapeA[i].z, prm = uShapeC[i].w;
-        if (type == 1) { vec2 e = abs(q) - uShapeA[i].zw; d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0); }
-        else if (type == 3) { // a crescent: a disc with a bite out of it
-            d = max(length(q) - r, -(length(q - vec2(r * prm, 0.0)) - r * 0.92));
-        } else if (type == 4) { // an arc of a ring, round ends: radius, half thickness in y, half angle
-            vec2 sc = vec2(sin(prm), cos(prm));
-            vec2 a = vec2(abs(q.x), q.y);
-            d = (sc.y * a.x > sc.x * a.y ? length(a - sc * r) : abs(length(a) - r)) - uShapeA[i].w;
-        } else if (type == 5) { // a zigzag ribbon: half length, half thickness in y, amplitude
-            float per = 2.6 * prm;
-            float tri = abs(fract(q.x / per + 0.25) - 0.5) * 4.0 - 1.0;
-            float sl = 4.0 * prm / per;
-            d = max(abs(q.y - prm * tri) / sqrt(1.0 + sl * sl) - uShapeA[i].w, abs(q.x) - r);
-        } else {
-            d = length(q) - uShapeA[i].z;
-            if (type == 2) d = max(d, -q.y);
-        }
+        float d = shapeDist(int(uShapeB[i].y + 0.5), q, uShapeA[i].zw);
         float inside = clamp(0.5 - d / uPx, 0.0, 1.0);
         if (inside <= 0.0) continue;
-        // a linear gradient across the shape: full density on one side, fading smoothly toward the other
-        float ga = uShapeC[i].x;
-        vec2 gd = vec2(cos(ga), sin(ga));
-        float ext = type == 1 ? dot(abs(gd), uShapeA[i].zw) : r;
-        float t = clamp(0.5 + 0.5 * dot(p - uShapeA[i].xy, gd) / max(ext, 0.01), 0.0, 1.0);
-        float de = dens * mix(1.0, 1.0 - uShapeC[i].y, t * t * (3.0 - 2.0 * t));
-        int drum = int(uShapeB[i].z + 0.5);
-        float cov = inside * de * (1.0 - uShapeC[i].z * (1.0 - playClear));
-        ink[drum] = 1.0 - (1.0 - ink[drum]) * (1.0 - cov);
+        // the ink along the shape: solid at one end, the dots smaller and smaller toward the other
+        vec2 gd = vec2(cos(uShapeC[i].x), sin(uShapeC[i].x));
+        float t = clamp(0.36 + 0.64 * dot(p - uShapeA[i].xy, gd) / uShapeC[i].w, 0.0, 1.0);
+        float de = dens * mix(1.0, uShapeC[i].y, t);
+        de *= clamp(uShapeC[i].z * 1.7 - 0.7 * t, 0.0, 1.0);
+        // the drop: a swell of bigger dots runs out from the shape's heart
+        de *= 1.0 + open * uOpen.z * sin(d * 0.75 - uOpen.y);
+        de *= 1.0 + 0.22 * uOpen.w;
+        de *= smoothstep(0.0, uReach, bare);
+        de = clamp(de, 0.0, 1.0);
+        if (de < 0.004) continue;
+        // round dots growing until they merge
+        float r = 0.7071 * pow(de, 0.56);
+        float cov = clamp((r - spots[k]) / soft[k] + 0.5, 0.0, 1.0);
+        if (de > 0.985) cov = 1.0;
+        ink[k] = max(ink[k], inside * cov);
     }
-    // the sheet: large soft gradients, kept off the well and the text's side
-    float wd = wellDist(p);
-    float clear = smoothstep(0.6, 5.0, wd);
-    vec2 n = (p - uView.xy) / uView.zw; // -1..1
-    // a slow cloud in the ink, so the gradient reads as printed (very low frequency, not a pattern)
-    float cloud = 0.75 + 0.5 * vnoise(p * 0.11 + vec2(uSheet.w, 0.3 * uSheet.w));
-    if (uSheet.y > 0.0) {
-        vec2 gd = vec2(cos(uSheet.z), sin(uSheet.z));
-        float t = clamp(0.5 + 0.5 * dot(n, gd), 0.0, 1.0);
-        float de = uSheet.y * smoothstep(0.3, 1.0, t) * clear * cloud;
-        ink.g = 1.0 - (1.0 - ink.g) * (1.0 - de);
-    }
-    if (uSheet.x > 0.0) {
-        // the bloom of the third ink: a broad glow rising from the shapes' edge of the sheet
-        float edge = smoothstep(-0.1, 1.05, uSide * n.x) * (1.0 - 0.35 * n.y * n.y);
-        float de = uSheet.x * edge * clear * cloud;
-        ink.b = 1.0 - (1.0 - ink.b) * (1.0 - de);
-    }
-    if (uBlot.w > 0.0) {
-        // a lock: a small soft blot of the second ink pressed out under the piece
-        vec2 q = (p - uBlot.xy) / vec2(1.1 + 0.5 * uBlot.z, 0.45 + 0.15 * uBlot.z);
-        float de = uBlot.w * (1.0 - uBlot.z) * (1.0 - uBlot.z) * exp(-2.5 * dot(q, q)) * step(p.y, uBlot.y + 0.2);
-        ink.g = 1.0 - (1.0 - ink.g) * (1.0 - de);
-    }
-    frag = ink;
+    frag = vec4(ink, 0.0);
 }
 )";
 
@@ -139,14 +105,12 @@ layout(location = 1) in vec4 a0;  // center xy, half extents xy
 layout(location = 2) in vec4 a1;  // rotation, kind, p, q
 layout(location = 3) in vec4 a2;
 layout(location = 4) in vec4 a3;
-layout(location = 5) in vec4 a4;
 uniform mat4 uVP;
 out vec2 vLocal;
 out vec2 vWorld;
 flat out vec4 v1;
 flat out vec4 v2;
 flat out vec4 v3;
-flat out vec4 v4;
 flat out vec2 vHalf;
 void main() {
     vec2 l = aPos * a0.zw;
@@ -155,16 +119,15 @@ void main() {
     vLocal = l;
     vWorld = w;
     vHalf = a0.zw;
-    v1 = a1; v2 = a2; v3 = a3; v4 = a4;
+    v1 = a1; v2 = a2; v3 = a3;
     gl_Position = uVP * vec4(w, 0.0, 1.0);
 }
 )";
 
 // Kinds:
 //   0 a piece's cell. v1.z: 8-bit mask of the same piece's neighbors (L R D U, LD RD LU RU; y up), v1.w: alpha.
-//     v2: density of ink A, of ink B, line screen (0 none, 1 on A, 2 on B), keyline (0 none, 1 A, 2 B).
-//     v3: torn edges 0..1, ink starvation 0..1, ghost (0 / 1), seed. v4: offsets of drums A and B (board units).
-//     The cell's shape is its square inset at the piece's outline, so a piece is one clean shape and two pieces
+//     v2: density of ink A, of ink B, lines (0 none, 1 on A, 2 on B; 3: printed in C instead of A), keyline (0 none, 1 A, 2 B).
+//     v3: torn edges 0..1, ink starvation 0..1, ghost (0 / 1), seed. The cell's shape is its square inset at the piece's outline, so a piece is one clean shape and two pieces
 //     always keep a hairline of paper between them.
 //   1 a rule (a filled rectangle). v2: coverage of A, B, C, structure; v3.xy: its half extents.
 //   2 a ring. v2: coverage of A, B, C, structure; v3.xy: radius, width.
@@ -174,12 +137,24 @@ in vec2 vWorld;
 flat in vec4 v1;
 flat in vec4 v2;
 flat in vec4 v3;
-flat in vec4 v4;
 flat in vec2 vHalf;
 out vec4 frag;
 uniform float uPx;
 const float IN = 0.055;   // inset at a piece's outline
 const float KEY = 0.075;  // keyline width
+// The pieces' screens, drawn for small cells: 4 or 9 round dots a cell, or broad lines; both tile from cell to cell.
+float screen(vec2 p, float d, int drum, bool lines) {
+    if (d <= 0.004) return 0.0;
+    if (d >= 0.996) return 1.0;
+    if (lines) {
+        float u = drum == 0 ? (p.x + p.y) * 2.0 : p.x - p.y;
+        return clamp((0.5 * d - abs(fract(u) - 0.5)) / (uPx * (drum == 0 ? 2.83 : 1.41)) + 0.5, 0.0, 1.0);
+    }
+    vec2 c = fract(p * 2.0) - 0.5;
+    float r = sqrt(d / 3.14159);
+    if (drum == 1) { c = fract(p * 3.0) - 0.5; return clamp((r - length(c)) / (uPx * 3.0) + 0.5, 0.0, 1.0); }
+    return clamp((r - length(c)) / (uPx * 2.0) + 0.5, 0.0, 1.0);
+}
 bool has(int m, int b) { return ((m >> b) & 1) != 0; }
 // Signed distance to the cell's part of its piece (negative inside), joined sides running on past the cell.
 float cellDist(vec2 p, int m) {
@@ -238,8 +213,7 @@ void main() {
         bool key = keyMode > 0.5 && int(keyMode + 0.5) == k + 1;
         if (ghost) { key = (k == 0) == (v2.x >= 0.5); dens = key ? 0.14 : 0.0; }
         if (dens <= 0.0 && !key) continue;
-        vec2 off = k == 0 ? v4.xy : v4.zw;
-        vec2 p = (vLocal - off) / sc; // cell units
+        vec2 p = vLocal / sc; // cell units
         float d = cellDist(p, m);
         // torn edges: a strip ripped off raggedly at its top and bottom
         if (tear > 0.0) {
@@ -255,12 +229,17 @@ void main() {
         bool lines = (k == 0 && lineMode > 0.5 && lineMode < 1.5) || (k == 1 && lineMode > 1.5);
         // a strip being torn off fades by its dots shrinking
         float shrink = tear > 0.0 ? alpha : 1.0;
-        float cov = screenAt(p, dens * shrink, k, lines);
+        float cov = screen(p, dens * shrink, k, lines);
         if (key) {
             float kw = ghost ? 0.05 : KEY;
             cov = max(cov, clamp(0.5 - (-d - kw) / pxc, 0.0, 1.0) * shrink);
         }
         o[k] = inside * cov;
+    }
+    if (lineMode > 2.5) o.brg = o.rgb; // a recipe in the third ink
+    if (!ghost) { // the patterned ink prints alone where it prints, the solid one round it
+        if (v2.x > 0.99 && v2.y < 0.99) o.r *= 1.0 - o.g;
+        else if (v2.y > 0.99 && v2.x < 0.99 && keyMode < 0.5) o.g *= 1.0 - o.r;
     }
     if (tear > 0.0) alpha = 1.0;
     // the structure: the piece's whole shape, solid
@@ -295,54 +274,39 @@ void main() { frag = uColor; }
 inline const char* COMPOSITE_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
-uniform sampler2D uInk;              // the well's marks: always in register
-uniform sampler2D uPiece;            // the pieces (A and B drums, structure): always in register
-uniform vec3 uPieceA, uPieceB;       // the pieces' inks: the variant's A and B, or the drop's pair (linear)
-uniform sampler2D uBg;               // the background's gradients
-uniform vec2 uOffA, uOffB, uOffC;    // registration of each drum on the background only (uv)
-uniform vec3 uPaper, uInkA, uInkB, uInkC, uInkD; // linear (D: the peak's hot ink, background only)
+uniform sampler2D uInk;              // the pieces, the well's marks (drums A, B, C, the structure)
+uniform sampler2D uForms;            // the picture's forms (drums A, B, C)
+uniform vec3 uPaper, uInkA, uInkB, uInkC; // linear
 uniform float uDark;                 // black paper: the inks laid like light
 uniform vec4 uView;                  // board space of the frame (center, half extents)
-uniform float uGrain;
 uniform float uBridge;
 uniform vec3 uBridgeColor, uBridgeInk;
 uniform float uDim, uFade;
-uniform vec2 uPress;                 // the setup / teardown: the print's front (from the top, 0..1.2), the
-                                     // background's ink running dry (0..1)
+uniform vec2 uPress;                 // the setup / teardown: the print's front (from the top, 0..1.2), the forms' ink
+                                     // running dry (0..1)
 void main() {
     vec2 uv = vUv;
     vec2 bp = uView.xy + (uv * 2.0 - 1.0) * uView.zw; // board units
-    vec4 fg = texture(uInk, uv);
-    vec4 fp = texture(uPiece, uv);
-    float a = fg.r, b = fg.g, c = fg.b, s = max(fg.a, fp.a);
-    float pa = fp.r, pb = fp.g;
-    // the riso grain: the ink laid unevenly (a soft mottle, a fine tooth, the odd missing speck), fixed in the paper
+    vec4 ink = texture(uInk, uv);
+    // the grain, fixed in the paper: on the pieces only a breath of it (a soft mottle, a fine tooth, the odd speck)
     vec2 g = bp * 34.0;
     float mott = vnoise(bp * 1.3) * 0.5 + vnoise(bp * 3.7 + 7.0) * 0.5;
     float tooth = vnoise(g) * 0.6 + vnoise(g * 2.3 + 3.1) * 0.4;
-    float spk = step(0.93, vnoise(g * 0.71 + 11.0));
-    float ga = 1.0 - uGrain * (0.10 * mott + 0.16 * smoothstep(0.45, 0.95, tooth) + 0.35 * spk);
-    float gb = 1.0 - uGrain * (0.10 * (1.0 - mott) + 0.16 * smoothstep(0.45, 0.95, vnoise(g + 17.0)) + 0.35 * step(0.93, vnoise(g * 0.67 + 29.0)));
-    float gc = 1.0 - uGrain * (0.08 * mott + 0.14 * smoothstep(0.45, 0.95, vnoise(g + 41.0)));
-    a *= ga; b *= gb; c *= gc; pa *= ga; pb *= gb;
-    // the background's gradients, slightly out of register, with a fine grain (a pixel-scale tooth, nearly
-    // invisible: the gradient stays smooth at viewing size)
-    float ba = texture(uBg, uv - uOffA).r;
-    float bb = texture(uBg, uv - uOffB).g;
-    float bc = texture(uBg, uv - uOffC).b;
-    float bd = texture(uBg, uv + uOffB).a;
-    vec2 pp = gl_FragCoord.xy;
-    float fine = (hash12(pp) - 0.5) * 0.5 + (vnoise(bp * 9.0) - 0.5) * 0.5;
-    float bg = 1.0 + 0.16 * fine;
-    // the press: the drum lays the background's ink from the top down (a ragged front), and runs it dry in streaks
+    ink.r *= 1.0 - 0.45 * (0.10 * mott + 0.16 * smoothstep(0.45, 0.95, tooth) + 0.35 * step(0.93, vnoise(g * 0.71 + 11.0)));
+    ink.g *= 1.0 - 0.45 * (0.10 * (1.0 - mott) + 0.16 * smoothstep(0.45, 0.95, vnoise(g + 17.0)) + 0.35 * step(0.93, vnoise(g * 0.67 + 29.0)));
+    ink.b *= 1.0 - (0.08 * mott + 0.14 * smoothstep(0.45, 0.95, vnoise(g + 41.0)));
+    // on the forms, a drum's: uneven like a roller's, the paper's tooth pricking through
+    vec3 forms = texture(uForms, uv).rgb;
+    float tone = 1.0 - 0.03 * mott - 0.04 * vnoise(vec2(bp.x * 0.9, bp.y * 7.0) + 5.0);
+    float ga = tone - 0.5 * smoothstep(0.62, 0.92, vnoise(bp * 26.0) * 0.55 + vnoise(bp * 47.0 + 9.0) * 0.45);
+    float gb = tone - 0.5 * smoothstep(0.62, 0.92, vnoise(bp * 26.0 + 31.0) * 0.55 + vnoise(bp * 47.0 + 57.0) * 0.45);
+    forms *= vec3(ga, gb, 0.5 * (ga + gb));
+    // the press: the drum lays the forms from the top down (a ragged front), and runs dry in streaks
     float rag = vnoise(vec2(bp.x * 1.7, 3.0)) * 0.6 + vnoise(vec2(bp.x * 9.0, 5.0)) * 0.4;
     float streak = vnoise(vec2(bp.x * 2.3, bp.y * 0.12) + 21.0) * 0.7 + vnoise(vec2(bp.x * 11.0, 1.0)) * 0.3;
-    bg *= 1.0 - smoothstep(uPress.x - 0.12, uPress.x, 1.0 - uv.y + 0.05 * rag);
-    bg *= 1.0 - smoothstep(streak * 0.6, streak * 0.6 + 0.4, uPress.y);
-    ba = clamp(ba * bg, 0.0, 1.0); bb = clamp(bb * bg, 0.0, 1.0); bc = clamp(bc * bg, 0.0, 1.0); bd = clamp(bd * bg, 0.0, 1.0);
-    a = 1.0 - (1.0 - a) * (1.0 - ba);
-    b = 1.0 - (1.0 - b) * (1.0 - bb);
-    c = 1.0 - (1.0 - c) * (1.0 - bc);
+    forms *= 1.0 - smoothstep(uPress.x - 0.12, uPress.x, 1.0 - uv.y + 0.05 * rag);
+    forms *= 1.0 - smoothstep(streak * 0.6, streak * 0.6 + 0.4, uPress.y);
+    vec3 d = 1.0 - (1.0 - ink.rgb) * (1.0 - forms);
     // the paper: a stock of its own tone, with a tooth, a slow cloudy formation and fibers (short hairs, a few
     // darker, a few lighter), all fixed in the sheet
     float form = vnoise(bp * 0.35 + 3.0) * 0.6 + vnoise(bp * 1.1 + 9.0) * 0.4;
@@ -358,13 +322,11 @@ void main() {
     float tex = 0.03 * (form - 0.5) + 0.018 * (toothP - 0.5) - 0.015 * fibers;
     vec3 col = uPaper * (1.0 + tex * mix(1.0, 4.0, uDark));
     // white paper: the inks multiply (overprints darken); black paper: the inks lie like light
-    vec3 w = col * (vec3(1.0) - a * (vec3(1.0) - uInkA)) * (vec3(1.0) - b * (vec3(1.0) - uInkB)) * (vec3(1.0) - c * (vec3(1.0) - uInkC)) * (vec3(1.0) - bd * (vec3(1.0) - uInkD))
-           * (vec3(1.0) - pa * (vec3(1.0) - uPieceA)) * (vec3(1.0) - pb * (vec3(1.0) - uPieceB));
-    vec3 k = vec3(1.0) - (vec3(1.0) - col) * (vec3(1.0) - a * uInkA) * (vec3(1.0) - b * uInkB) * (vec3(1.0) - c * uInkC) * (vec3(1.0) - bd * uInkD)
-                              * (vec3(1.0) - pa * uPieceA) * (vec3(1.0) - pb * uPieceB);
+    vec3 w = col * (1.0 - d.r * (1.0 - uInkA)) * (1.0 - d.g * (1.0 - uInkB)) * (1.0 - d.b * (1.0 - uInkC));
+    vec3 k = 1.0 - (1.0 - col) * (1.0 - d.r * uInkA) * (1.0 - d.g * uInkB) * (1.0 - d.b * uInkC);
     col = mix(w, k, uDark);
     // the bridge: the world gone, the stack plain
-    vec3 plain = mix(uBridgeColor, uBridgeInk, s);
+    vec3 plain = mix(uBridgeColor, uBridgeInk, ink.a);
     col = mix(col, plain, uBridge);
     col *= 1.0 - uDim * 0.5;
     col *= uFade;

@@ -1,33 +1,28 @@
 // RISOGRAPH: a two-ink risograph print.
 //
-// One world: the whole frame is a print of two spot inks on a paper stock (a third ink joins at the peaks). The
-// pieces are flat ink shapes and screened tints; the background is soft: big flat shapes and broad gradients of
-// ink density on the paper (a riso gradient, a fine grain, no visible screen), kept off the well and the text's
-// side. Calm is a pale gradient disc on the paper; mid deepens it and the second ink's gradient across the sheet,
-// and prints a half sun of the second ink; the peak brings the third ink's shape, a broad bloom of it from the
-// shapes' edge and the drop's print: cut-paper forms in a fourth, hot ink (see DROP_FORMS) that ink in on the drop,
-// stay for the peak and breathe with the kicks. The background floats on a slow current (still at calm, drifting at
-// mid, clearly moving at the peak, gathering pace on the drop): the forms wander and turn, and smaller printed forms
-// (see GLIDERS) glide across the sheet, faint behind the play area. Only the background's
-// drums are out of register, slightly and slowly: the stack, the pieces and the HUD never move with the music.
-// Lots of paper, little else; no scenery.
+// One world: the whole frame is a print of two spot inks on a paper stock, a third ink joining at the peaks: a few big
+// flat forms on much paper (FORMS), discs, a half sun, a block. Each is laid by one drum, solid at one end and going down
+// to round halftone dots at the other, with the drum's grain; where two inks cross they give a third colour. The drums
+// slip slightly out of register, slowly; the crop marks show it, the pieces and the HUD never move. Near the well and the
+// HUD's columns the dots shrink to nothing: the play area is bare paper.
+// The song: calm prints two discs in light tints, the verse adds the half sun and a small disc over the first, still
+// light, the peak has the inks full and the third one joining; a form's ink comes and goes by its dots growing and
+// shrinking along it, and the dots swell with the kicks. In the drop (made ready ahead of the hit, dropmove.hpp) the dots
+// are twice as big and the forms of each side turn slowly round one another, pushed on by the kicks, so that every ink
+// crosses every other; a drop that lasts changes quietly now and then (dropTurnover).
 //
-// The pieces are flat ink shapes, each type its own ink recipe (a solid ink, the overprint of both, a solid with
-// the other ink's dots, a hatched tint with a keyline...), so the seven types read by color and pattern in every
-// variant; the cells of one piece print as one clean shape and two pieces always keep a hairline of paper between
-// them. A lock presses a soft blot of the second ink out under the piece; a cleared row is torn off as a strip of
-// paper (ragged edges, its dots shrinking away); a quad stamps the third ink in one huge soft disc over the sheet;
-// slow motion is a monotone print (one ink, the drums locked in register); game over runs the drum dry, the stack
-// fading in streaks. A change of universe lifts the ink off the paper, leaving the stack plain. Before a song a blank
-// drum prints the background on the blank sheet from the top down; after it, the drum runs dry (the background
-// fading in streaks), leaving the bare sheet. A real drop prints
-// the pieces from another pair of drums (the variant's da / db) for its whole length, eased in and out: the pieces
-// get an ink buffer of their own so that the HUD keeps the variant's inks.
+// The pieces are flat ink shapes, each type its own ink recipe (a solid ink, the overprint of both, a solid with the
+// other ink's dots, a hatched tint with a keyline...), so the seven types read by color and pattern in every variant; a
+// pattern's ink is knocked out of the solid one, so that both stay clean side by side. The cells of one piece print as
+// one clean shape and two pieces always keep a hairline of paper between them. A cleared row is torn off as a strip of
+// paper (ragged edges, its dots shrinking away); a quad stamps the third ink's dots over the whole sheet; slow motion is a
+// monotone print (one ink, the drums locked in register); game over runs the drum dry, the stack fading in streaks. A
+// change of universe lifts the ink off the paper, leaving the stack plain. Before a song a blank drum prints the forms on
+// the blank sheet from the top down; after it, the drum runs dry, leaving the bare sheet.
 //
-// Rendering: the background goes into its own buffer (continuous densities), the stack and the marks into the ink
-// buffer (one channel per drum, screened where drawn); COMPOSITE_FS prints both on the paper, only the background
-// with a registration offset (see shaders.hpp). The HUD is lettered by the host over the print, in the drums' inks
-// and grain (hudLine).
+// Rendering: the forms go into a buffer, the pieces and the marks into another (one channel per drum, screened where
+// drawn); COMPOSITE_FS prints both on the paper (see shaders.hpp). The HUD is lettered by the host over the print, in the
+// drums' inks and grain (hudLine).
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI); the
 // stack and the HUD are always printed in register.
@@ -70,111 +65,81 @@ vec2 v2(float x, float y) { return vec2{x, y}; }
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 
 // The variants: an ink pair (A, the key: the darker or stronger ink, the HUD's; B, the second) and the third ink
-// of the peaks (C), on white paper or, for two, on black paper where the inks lie like light. weakB: B alone does
-// not stand out from the paper (yellow on white, purple on black), so the pieces always back it with A.
-// Inks after the riso ink library (blue, fluorescent pink, yellow, teal, bright red, federal blue, sunflower...).
-// D is the peak's hot ink: a fourth drum, fluorescent, that only prints the drop's forms in the background.
-// da, db: the drop's drums. For the whole drop (not a chorus) the pieces print from another ink pair, chosen for
-// the paper and away from the variant's inks and the peak's C and D (which fill the background then); the same
-// recipes, so the seven types keep their patterns: only the inks change.
+// of the peaks (C), on white paper or, for two, on black paper where the inks lie like light. recipes: the pieces' table
+// (see RECIPE). Inks after the riso ink library (blue, fluorescent pink, yellow, teal, red, federal blue, sunflower...).
 struct VariantDef {
     const char* name;
-    unsigned paper, a, b, c, d;
-    bool dark, weakB;
-    unsigned da, db;
+    unsigned paper, a, b, c;
+    bool dark;
+    int recipes;
 };
 const VariantDef VARIANTS[] = {
     // papers: neutral stocks, never cream (a cool white, light grey, pale blue, pink and mint, two blacks)
-    {"FLUO PINK & BLUE", 0xeef0f1, 0x0078bf, 0xff48b0, 0xffe800, 0xff7477, false, false, 0x00838a, 0xff6c2f},
-    {"TEAL & YELLOW", 0xe9eaeb, 0x00838a, 0xffe800, 0xff48b0, 0xff6c2f, false, true, 0x3255a4, 0xff48b0},
-    {"RED & FEDERAL BLUE", 0xe3eaf0, 0x3d5588, 0xf15060, 0xffb511, 0xff48b0, false, false, 0x914e72, 0xff6c2f},
-    {"BLACK & FLUO PINK", 0xf3e5ea, 0x222222, 0xff48b0, 0x0078bf, 0xffe800, false, false, 0x00a95c, 0xff6c2f},
-    {"VIOLET & GREEN", 0xe2eee8, 0x765ba7, 0x00a95c, 0xff7477, 0xff48b0, false, false, 0x0078bf, 0xf15060},
-    {"BURGUNDY & MINT", 0xe6e6e9, 0x914e72, 0x82d8d5, 0xffb511, 0xff48b0, false, true, 0x3255a4, 0xff7477},
-    {"YELLOW & PURPLE", 0x15161c, 0xffe800, 0x9d7ad2, 0xff48b0, 0xff6c2f, true, true, 0x5ec8e5, 0x44d62c},
-    {"AQUA & ORANGE", 0x1a1a1a, 0x5ec8e5, 0xff6c2f, 0xffe800, 0xff48b0, true, false, 0xff48b0, 0x44d62c},
+    {"FLUO PINK & BLUE", 0xf3f4f5, 0x0078bf, 0xff48b0, 0xffe800, false, 0},
+    {"TEAL & YELLOW", 0xf1f3f1, 0x008089, 0xffe800, 0xff48b0, false, 1},
+    {"RED & FEDERAL BLUE", 0xe8f0f6, 0x2a4d9e, 0xff4b57, 0xffb511, false, 0},
+    {"BLACK & FLUO PINK", 0xf7e9ee, 0x222222, 0xff48b0, 0x0078bf, false, 2},
+    {"VIOLET & GREEN", 0xe9f5ee, 0x6a4cb4, 0x1cbd68, 0xff7477, false, 0},
+    {"BURGUNDY & MINT", 0xf1f0f3, 0xa0386c, 0x62d8cf, 0xffb511, false, 1},
+    {"YELLOW & PURPLE", 0x15161c, 0xffe800, 0x9d7ad2, 0xff48b0, true, 1},
+    {"AQUA & ORANGE", 0x1a1a1a, 0x5ec8e5, 0xff6c2f, 0xffe800, true, 0},
 };
-
-// The drop's print: a new layer of big flat forms that inks in on the drop (each a beat-ish after the other,
-// growing a little as it inks), stays for the whole peak and breathes with the kicks by density and a smooth swell.
-// anchor: +1/-1 x is the distance from the shapes' / the free side's edge of the screen (board units).
-// drum: 0 A, 1 B, 2 C, 3 D (the hot ink); gradient angle and amount as the world's shapes; delay after the drop;
-// from / until: the levels it prints in (1 mid, 2 peak; until 2: lifted when the peak comes, 3: stays).
-// The forms float like paper cut-outs on a slow current: they wander around their place (amplitudes ax, ay, at
-// rates wx, wy per unit of the current's clock, phase ph) and turn (a sway of rsw at the rate wr, plus a steady
-// spin rs), the gradient across them turning too (gs). The current runs with the section (still at calm, slow at
-// mid, clearly moving at the peak, gathering pace on the drop), so every motion is smooth.
-struct DropForm {
-    float anchor, x, y, sx, sy, rot, type, drum, dens, gang, gamt, delay;
-    int from, until;
-    float ax, ay, wx, wy, ph, rsw, wr, rs, gs;
-};
-// Cut paper: a big circle of the hot ink and a tall block of the third ink on the free side of the sheet (between
-// the title and the bottom lines of text, clear of the score's column), a half
-// sun rising from the bottom edge on the shapes' side, overprinting the world's discs: printed in the second ink
-// from mid on, it turns to the hot ink on the drop.
-const DropForm DROP_FORMS[] = {
-    {1, 5.5f, -12.4f, 8.5f, 0, 0, 2, 1, 0.6f, PI * 0.5f, 0.5f, 0.f, 1, 2, // mid: the half sun in the second ink
-     3.2f, 1.4f, 0.31f, 0.43f, 0.6f, 0.30f, 0.37f, 0.f, 0.f},
-    {-1, 2.5f, 1.f, 6.6f, 0, 0, 0, 3, 0.8f, -0.3f, 0.5f, 0.f, 2, 3, // the hot circle
-     3.0f, 1.5f, 0.36f, 0.29f, 0.f, 0.f, 0.f, 0.f, 0.32f},
-    {-1, 8.5f, 0.3f, 2.2f, 6.7f, 0.1f, 1, 2, 0.75f, PI * 0.5f, 0.5f, 0.12f, 2, 3, // the tilted block
-     2.6f, 2.0f, 0.27f, 0.41f, 2.2f, 0.42f, 0.23f, 0.05f, 0.f},
-    {1, 5.5f, -12.4f, 8.5f, 0, 0, 2, 3, 0.8f, PI * 0.5f, 0.5f, 0.f, 2, 3, // the peak: the half sun turns hot
-     3.2f, 1.4f, 0.31f, 0.43f, 0.6f, 0.30f, 0.37f, 0.f, 0.f},
-};
-// Smaller printed forms gliding across the sheet at the peak, entering from an edge and leaving by the other (then
-// coming round again), at their own pace and heading, turning slowly; they overprint the big forms and each other
-// as they cross, and pass behind the well and the HUD's columns only faintly. lane: a point of the path (x as a
-// fraction of the half width, y in board units), heading (radians), speed (board units per unit of the current),
-// start: how far before the edge it starts (board units), the meander across its path (amplitude, rate).
-struct Glider {
-    float type, drum, dens, sx, sy, prm, rot0, spin, gang, gamt;
-    float lx, ly, heading, speed, start, mAmp, mRate;
-};
-const Glider GLIDERS[] = {
-    // a long strip of the third ink along the upper sheet, left to right
-    {1, 2, 0.7f, 4.2f, 0.42f, 0, 0.1f, 0.03f, 0.f, 0.45f, 0.f, 4.6f, -0.04f, 4.2f, 0.5f, 0.8f, 0.31f},
-    // a crescent of the hot ink across the lower sheet, right to left
-    {3, 3, 0.75f, 2.5f, 0, 0.5f, 0.6f, -0.22f, PI * 0.5f, 0.4f, 0.f, -4.2f, PI + 0.06f, 3.4f, 3.f, 0.9f, 0.27f},
-    // a small disc of the second ink rising on the shapes' side
-    {0, 1, 0.65f, 1.5f, 0, 0, 0, 0, -PI * 0.5f, 0.5f, 0.74f, 0.f, PI * 0.5f + 0.05f, 2.6f, 1.f, 1.3f, 0.23f},
-    // a zigzag ribbon of the hot ink, right to left through the middle (behind the well, faint)
-    {5, 3, 0.7f, 3.6f, 0.26f, 0.55f, -0.1f, 0.04f, 0.f, 0.3f, 0.f, 0.8f, PI - 0.1f, 3.0f, 14.f, 0.8f, 0.29f},
-};
-constexpr int GLIDER_COUNT = (int)(sizeof(GLIDERS) / sizeof(GLIDERS[0]));
-constexpr int DROP_FORM_COUNT = (int)(sizeof(DROP_FORMS) / sizeof(DROP_FORMS[0]));
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-// The seven pieces (I O T S Z J L) as ink recipes: density of A, density of B, line screen (0 none, 1 on A, 2 on
-// B), keyline (0 none, 1 in A, 2 in B). Two tables: both inks strong, or B backed by A (weakB).
-const float RECIPE[2][7][4] = {
+// The seven pieces (I O T S Z J L) as ink recipes: density of A, density of B, lines (0 none, 1 on A, 2 on B; 3: printed
+// in C instead of A), keyline (0 none, 1 in A, 2 in B). Three tables: both inks strong; B alone not standing out from the
+// paper (yellow on white, purple on black), backed by A; A black, on which nothing overprints.
+const float RECIPE[3][7][4] = {
     {{0.f, 1.f, 0, 0},      // I: B solid
      {1.f, 0.f, 0, 0},      // O: A solid
      {1.f, 1.f, 0, 0},      // T: the overprint
-     {0.42f, 1.f, 0, 0},    // S: B with A's dots
-     {0.5f, 0.f, 1, 1},     // Z: A hatched, keyline
-     {0.f, 0.55f, 0, 2},    // J: B dotted, keyline
-     {1.f, 0.42f, 2, 0}},   // L: A with B's lines
+     {0.34f, 1.f, 0, 0},    // S: B with A's dots
+     {0.36f, 0.f, 1, 1},    // Z: A hatched, keyline
+     {0.f, 0.30f, 0, 2},    // J: B dotted, keyline
+     {1.f, 0.32f, 2, 0}},   // L: A with B's lines
     {{0.f, 1.f, 0, 1},      // I: B solid, an A keyline
      {1.f, 0.f, 0, 0},      // O: A solid
      {1.f, 1.f, 0, 0},      // T: the overprint
-     {0.42f, 1.f, 0, 0},    // S: B with A's dots
-     {0.5f, 0.f, 1, 1},     // Z: A hatched, keyline
-     {0.62f, 0.f, 0, 0},    // J: A tint
-     {1.f, 0.5f, 2, 0}},    // L: A with B's lines
+     {0.34f, 1.f, 0, 0},    // S: B with A's dots
+     {0.36f, 0.f, 1, 1},    // Z: A hatched, keyline
+     {0.f, 0.30f, 0, 1},    // J: B dotted, an A keyline
+     {1.f, 0.32f, 2, 0}},   // L: A with B's lines
+    {{0.f, 1.f, 0, 0},      // (as the first, but T)
+     {1.f, 0.f, 0, 0},
+     {1.f, 0.f, 3, 0},      // T: C solid
+     {0.34f, 1.f, 0, 0},
+     {0.36f, 0.f, 1, 1},
+     {0.f, 0.30f, 0, 2},
+     {1.f, 0.32f, 2, 0}},
 };
 
-// Compositions of the world's three shapes (B's big disc, A's screened band, C's shape): side (+1 the right),
-// distance of the center from the screen's edge, y, size (radius or half extents),
-// rotation, type (0 disc, 1 band, 2 half disc). The peak re-prints them from one composition to the next.
-struct CompShape { float s, e, y, sx, sy, rot, type; };
-const CompShape COMPS[4][3] = {
-    {{1, 5.5f, 4.0f, 6.6f, 0, 0, 0}, {-1, 5.0f, 1.2f, 1.3f, 4.6f, 0.f, 1}, {1, 6.0f, -4.4f, 4.4f, 0, 0, 0}},
-    {{1, 6.0f, -2.0f, 6.8f, 0, 0, 0}, {-1, 5.6f, 1.6f, 1.3f, 4.2f, 0.32f, 1}, {1, 5.0f, 5.4f, 4.6f, 0, 0.f, 2}},
-    {{1, 5.2f, 2.6f, 6.4f, 0, 0, 0}, {-1, 6.0f, 1.0f, 1.1f, 4.8f, -0.18f, 1}, {-1, 6.4f, 0.4f, 4.0f, 0, 0, 0}},
-    {{1, 5.8f, 4.2f, 6.6f, 0, 0, 0}, {-1, 4.8f, 0.8f, 1.4f, 4.4f, 0.14f, 1}, {1, 7.0f, -4.6f, 4.6f, 0, PI, 2}},
+// The forms of the print, on both sides of the sheet in both inks: type (0 disc, 1 block, 2 half disc), its drum (0 A, 1 B,
+// 2 C), dens at the full end, far the share of it left at the other, toward gang. Each stands at `e` board units from its
+// side's edge and floats there; in the drop the forms of a side turn round one another (orbit: its radius, at: its
+// angle, spin: how far it rocks), so that every ink crosses every other. from: the level its ink is laid at; verse: its
+// density up to there (and half of far), the chorus and the drop full.
+struct Form {
+    float side, e, y, sx, sy, rot, type, drum, dens, far, gang, from, orbit, at, spin, verse;
 };
+const Form FORMS[] = {
+    // the right: B's big disc, A's half sun rising over it, C's disc between them
+    {1, 3.7f, 4.4f, 6.6f, 0, 0, 0, 1, 1.f, 0.30f, -2.4f, 0, 2.7f, 2.1f, 0, 0.50f},
+    {1, 6.0f, -13.0f, 7.8f, 0, 0.1f, 2, 0, 1.f, 0.12f, 1.57f, 1, 2.9f, 4.2f, 0.5f, 0.68f},
+    {1, 7.4f, -3.6f, 3.5f, 0, 0, 0, 2, 1.f, 0.55f, 1.57f, 2, 3.2f, 0.f, 0, 0.68f},
+    // the left: A's disc, B's small one over it, C's block across
+    {-1, 3.4f, -2.2f, 4.9f, 0, 0, 0, 0, 1.f, 0.10f, 0.9f, 0, 2.6f, 0.6f, 0, 0.68f},
+    {-1, 7.0f, 2.6f, 2.7f, 0, 0, 0, 1, 1.f, 0.35f, -1.2f, 1, 3.4f, 2.7f, 0, 0.68f},
+    {-1, 5.2f, 2.2f, 1.5f, 6.2f, 0.35f, 1, 2, 1.f, 0.5f, 1.57f, 2, 1.2f, 4.7f, 1.f, 0.68f},
+    {0, 0, 0.6f, 30.f, 0, 0, 0, 2, 0.3f, 1.f, 1.57f, 9, 0, 0, 0, 1.f}, // a quad's stamp: a tint of C over the whole sheet
+};
+
+// A drop that lasts: from its 20th beat, one quiet change every 16 beats, each over 8 of them, then back the same way: the
+// screens turn a little, the forms' turn slows down and reverses, two forms of each side cross to each other's place.
+// Which of the three (0..2), beats since the hit -> 0 the first way .. 1 the other.
+float dropTurnover(int which, float beats) {
+    const float t = std::fmod(std::max(0.f, beats - 20.f - 16.f * which), 96.f);
+    return smoothstepf(0.f, 8.f, t) - smoothstepf(48.f, 56.f, t);
+}
 
 } // namespace
 
@@ -183,7 +148,7 @@ const CompShape COMPS[4][3] = {
 // =====================================================================================================
 
 bool RisographUniverse::init(int width, int height) {
-    progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "risograph world");
+    progForms_ = compile(ugl::FULLSCREEN_VS, shaders::FORMS_FS, "risograph forms");
     progMark_ = compile(shaders::MARK_VS, shaders::MARK_FS, "risograph marks");
     progPanel_ = compile(shaders::PANEL_VS, shaders::PANEL_FS, "risograph panel");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMPOSITE_FS, "risograph print");
@@ -199,7 +164,7 @@ bool RisographUniverse::init(int width, int height) {
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
     glBindBuffer(GL_ARRAY_BUFFER, markVbo_);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 4; i++) {
         glEnableVertexAttribArray(1 + i);
         glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, sizeof(Inst), (void*)(sizeof(float) * 4 * i));
         glVertexAttribDivisor(1 + i, 1);
@@ -231,8 +196,6 @@ vec4 letter(Letter L) {
 }
 )";
     resize(width, height);
-    composition(0, shape_);
-    for (int i = 0; i < 3; i++) next_[i] = shape_[i];
     return glGetError() == GL_NO_ERROR;
 }
 
@@ -247,30 +210,15 @@ void RisographUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     px_ = 2.f * hh / height_;
     inkT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    pieceT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    bgT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    // the compositions are placed from the screen's edges
-    composition(comp_, next_);
-    for (int i = 0; i < 3; i++)
-        if (reprintState_[i] == 0) shape_[i] = next_[i];
+    formsT_.create(width_, height_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
 }
 
 RisographUniverse::~RisographUniverse() {
     inkT_.destroy();
-    pieceT_.destroy();
-    bgT_.destroy();
-    for (GLuint p : {progWorld_, progMark_, progPanel_, progComp_}) glDeleteProgram(p);
+    formsT_.destroy();
+    for (GLuint p : {progForms_, progMark_, progPanel_, progComp_}) glDeleteProgram(p);
     for (GLuint v : {markVao_, panelVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, markVbo_, panelVbo_}) glDeleteBuffers(1, &b);
-}
-
-void RisographUniverse::composition(int comp, Shape out[3]) const {
-    for (int i = 0; i < 3; i++) {
-        const CompShape& c = COMPS[comp & 3][i];
-        const float s = c.s * side_;
-        out[i] = {s * (viewH_.x - c.e), c.y + viewC_.y, c.sx, c.sy, c.rot * s, c.type};
-        if (c.type == 2) out[i].rot = s > 0 ? c.rot + 0.4f : c.rot - 0.4f; // half discs lean toward the edge
-    }
 }
 
 // =====================================================================================================
@@ -300,34 +248,18 @@ void RisographUniverse::setSong(const SongLook& look, float seconds) {
     // the drums' misregistration: a direction of their own per song, roughly diagonal
     dirB_ = rng_.range(0.35f, 1.05f) + (rng_.chance(0.5f) ? PI : 0.f);
     dirC_ = dirB_ + rng_.range(1.6f, 2.4f);
-    if (seconds <= 0.f) {
-        palSet_ = false;
-        composition(comp_, next_);
-        for (int i = 0; i < 3; i++) { shape_[i] = next_[i]; reprintState_[i] = 0; reprint_[i] = 1.f; }
-    } else {
-        // a new song in the same print: the shapes are re-printed for it
-        composition(comp_, next_);
-        for (int i = 0; i < 3; i++) reprintState_[i] = 1;
-    }
+    if (seconds <= 0.f) palSet_ = false;
 }
 
 void RisographUniverse::setLevel(int level, float, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
-    if (level < 2) inDrop_ = false; // out of the peak: the pieces go back to the variant's inks
+    if (level < 2) inDrop_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
         dropWait_ = 0.f;
         lv_ = lvFrom_ = lvTo_ = (float)level;
         lvT_ = 1.f;
-        pres_[0] = 1.f;
-        pres_[1] = level >= 1 ? 1.f : 0.f;
-        pres_[2] = level >= 2 ? 1.f : 0.f;
-        if (level < 2 && comp_ != 0) {
-            comp_ = 0;
-            composition(0, shape_);
-            for (int i = 0; i < 3; i++) next_[i] = shape_[i];
-        }
         return;
     }
     const bool rising = level > level_;
@@ -337,15 +269,8 @@ void RisographUniverse::setLevel(int level, float, float seconds, float impact) 
     lvTo_ = (float)level;
     lvT_ = 0.f;
     lvDur_ = std::clamp(seconds, rising ? 1.0f + 0.8f * (1.f - impact) : 2.5f, 6.f);
-    if (level < 2 && comp_ != 0) { // leaving the peak: back to the calm composition, re-printed
-        comp_ = 0;
-        composition(0, next_);
-        for (int i = 0; i < 3; i++) reprintState_[i] = 1;
-    }
 }
 
-// The drop: the third ink's gradient blooms in over a third of a second and swells, then settles (nothing moves);
-// on a real drop the pieces change drums (see simulate).
 void RisographUniverse::drop(float strength) {
     if (level_ >= 2) inDrop_ = true;
     dropWait_ = 0.f;
@@ -399,27 +324,12 @@ int RisographUniverse::maskAt(const Game& g, int x, int y) const {
 
 void RisographUniverse::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
-    case GameEvent::HardDrop:
-        lastHard_ = std::min(1.f, 0.5f + ev.count * 0.05f);
-        break;
     case GameEvent::Lock: {
         const int id = pieceCounter_++;
-        float sx = 0.f, by = 1e9f;
-        int n = 0;
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
-            ink_[c.y][c.x] = {id, c.type, lastHard_};
-            const vec3 w = layout::cellPos((float)c.x, (float)c.y);
-            sx += w.x;
-            by = std::min(by, w.y);
-            n++;
+            ink_[c.y][c.x] = {id, c.type};
         }
-        if (n > 0) { // a soft blot of ink pressed out under the piece
-            blotPos_ = v2(sx / n, by - 0.5f);
-            blotT_ = 0.f;
-            blotK_ = 0.22f + 0.25f * lastHard_;
-        }
-        lastHard_ = 0.f;
         break;
     }
     case GameEvent::Clear: {
@@ -514,64 +424,18 @@ void RisographUniverse::simulate(const Game& game, const MusicState& music, floa
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 1.9f, lv_);
 
-    // The shapes follow the level: B's disc always, A's band from mid, C's shape at the peak. They come and go by
-    // their density, slowly; they never jump or re-compose.
     dropT_ += dt;
-    pres_[0] = approach(pres_[0], 1.f, 1.f, dt);
-    pres_[1] = approach(pres_[1], wm, 0.8f, dt);
-    pres_[2] = approach(pres_[2], level_ >= 2 ? wp : 0.f, dropT_ < 1.f ? 3.f : 0.8f, dt);
+    stampT_ += wdt;
+    dropWait_ = std::max(0.f, dropWait_ - dt);
 
-    // The drop's print: inks in when the peak comes (fast on a drop), stays for the whole peak, lifts slowly after.
-    if (level_ >= 2 || dropT_ < 2.f) {
-        if (layer_ <= 0.001f) layerT_ = 0.f;
-        layer_ = approach(layer_, 1.f, 20.f, dt);
-    } else layer_ = approach(layer_, 0.f, 0.7f, dt);
-    layerT_ += dt;
-
-    // The pieces' drums: on a real drop (the peak at a drop's pace, not a chorus) the pieces print from the drop's
-    // ink pair, inked in over a third of a second from the downbeat; back to the variant's pair over a second after it.
-    // A seek straight into a drop (no downbeat seen) goes by the pace alone.
-    {
-        dropWait_ = std::max(0.f, dropWait_ - dt);
-        // (the pace eases toward the drop's ~1.45 from a chorus's ~1.2: on the downbeat it is only on its way up)
-        // A DROP section (the song's own) turns the inks on its very first beat, without waiting for the pace.
-        const bool hot = music.inDrop ||
-                         (level_ >= 2 && dropWait_ <= 0.f &&
-                          (music.hasSong ? music.speed > 1.33f || (inDrop_ && music.speed > 1.26f) : inDrop_));
-        dropInk_ = hot ? std::min(1.f, dropInk_ + dt / 0.3f) : std::max(0.f, dropInk_ - dt / 1.0f);
-    }
-
-    // The third ink's gradient: in with the peak (a fast but smooth bloom on the drop), out slowly with it.
-    {
-        const float target = level_ >= 2 ? wp : 0.f;
-        const float hold = dropT_ < 3.f ? 1.f : 0.f;
-        const float tgt = std::max(target, hold);
-        bloom_ = approach(bloom_, tgt, tgt > bloom_ ? 6.f : 0.6f, dt);
-    }
-
-    for (int i = 0; i < 3; i++) { // a new song: the shapes fade out and back in at their new places
-        if (reprintState_[i] == 1) {
-            reprint_[i] = std::max(0.f, reprint_[i] - dt * 1.5f);
-            if (reprint_[i] <= 0.f) { shape_[i] = next_[i]; reprintState_[i] = 2; }
-        } else if (reprintState_[i] == 2) {
-            reprint_[i] = std::min(1.f, reprint_[i] + dt * 1.f);
-            if (reprint_[i] >= 1.f) reprintState_[i] = 0;
-        }
-    }
-    drift_ += wdt * (0.02f + 0.05f * wm); // the ink's cloud drifts very slowly
-
-    // The current: still at calm, a slow drift at mid, clearly moving at the peak; the drop gathers pace over its
-    // first second or so (a smooth swell of speed, settling over a few seconds). Eased twice: no jerk.
+    // What the forms float on: nearly still at calm, a slow drift at mid, clearly moving at the peak; the drop gathers
+    // pace over its first second or so. Eased twice: no jerk.
     {
         const float boost = dropT_ < 12.f ? 0.7f * smoothstepf(0.f, 1.2f, dropT_) * std::exp(-std::max(0.f, dropT_ - 1.2f) / 3.5f) * dropAmp_ : 0.f;
         const float tgt = (0.28f * wm + 0.72f * wp + boost) * (1.f - saturate(bridge_.amount));
         speedMid_ = approach(speedMid_, tgt, 2.2f, dt);
         speed_ = approach(speed_, speedMid_, 2.2f, dt);
         flow_ += speed_ * wdt;
-        // the gliders print at the peak; once gone, their clock restarts so that they enter from the edges again
-        glideIn_ = approach(glideIn_, level_ >= 2 || dropT_ < 2.f ? 1.f : 0.f, glideIn_ < 0.5f && level_ >= 2 ? 3.f : 0.8f, dt);
-        if (glideIn_ < 0.002f) glide_ = 0.f;
-        else glide_ += speed_ * wdt;
     }
 
     // The kicks breathe the ink's density (from mid, fully at the peak): ~0.2 s in, ~0.5 s out, never a jump.
@@ -581,19 +445,39 @@ void RisographUniverse::simulate(const Game& game, const MusicState& music, floa
     prevKick_ = kick;
     kickTgt_ *= std::exp(-dt * 6.f);
     kickEnv_ = approach(kickEnv_, kickTgt_, kickTgt_ > kickEnv_ ? 9.f : 2.5f, dt);
-    breathS_ = approach(breathS_, kickEnv_, 10.f, dt); // the forms' swell: the breath eased once more
-    stampT_ += wdt;
-    blotT_ += wdt;
+    bass_ = approach(bass_, saturate(kickEnv_ * 1.6f), 14.f, dt);
 
-    // The background's registration: a little off, drifting slowly (a period of several seconds); the stack and the
+    // The drop: under way ahead of its hit, all in place on it.
+    if (move_.move(music.hasSong ? music.inDrop && !game.over() : inDrop_, music, !game.over(), wdt)) turn_ = dropBeats_ = 0.f;
+    const float open = move_.s;
+    const float beats = std::clamp(music.bpm, 40.f, 220.f) / 60.f; // a second
+    if (move_.on) dropBeats_ += beats * wdt;
+    // the forms' turn: about a whole one in 24 beats, pushed on by each kick
+    const float way = 1.f - 2.f * dropTurnover(1, dropBeats_);
+    turnV_ = approach(turnV_, open * way * TAU / 24.f * beats * (0.7f + 0.9f * bass_), 6.f, wdt);
+    turn_ = std::fmod(turn_ + turnV_ * wdt, TAU);
+    swell_ = std::fmod(swell_ + PI * beats * wdt, TAU);
+    skew_ += (0.004f + 0.05f * open) * wdt;
+
+    // The forms' inks: laid by their dots growing, one drum after the other as the song rises. A peak's downbeat is waited
+    // for, its ink comes on it; a drop's comes with the way there.
+    for (int i = 0; i < FORM_COUNT; i++) {
+        const float from = FORMS[i].from;
+        if (from > 2.f) continue;
+        const bool peak = from >= 2.f, on = level_ >= (int)from || open > 0.02f;
+        const bool wait = peak && dropWait_ > 0.f && open <= 0.02f;
+        const float to = !on || wait ? 0.f : peak && level_ < 2 ? open : 1.f;
+        lay_[i] = lay_[i] < to ? std::min(to, lay_[i] + wdt / (peak ? 1.1f : 2.2f)) : std::max(to, lay_[i] - wdt / (on ? 1.2f : 2.6f));
+    }
+    full_ = approach(full_, level_ >= 2 && dropWait_ <= 0.f ? 1.f : 0.f, level_ >= 2 ? 4.f : 1.2f, wdt);
+
+    // The drums' registration: a little off, sliding slowly, more so as the song rises and in the drop; the stack and the
     // HUD always print in register.
-    const float world = 1.f - saturate(bridge_.amount);
-    const float lock = (1.f - slow_) * world;
-    const float sway = std::sin(worldTime_ * 0.35f);
-    const float mB = (0.03f + 0.015f * sway * wm) * lock;
-    const float mC = (0.035f - 0.015f * sway * wm) * lock;
-    offB_ = v2(std::cos(dirB_) * mB, std::sin(dirB_) * mB);
-    offC_ = v2(std::cos(dirC_) * mC, std::sin(dirC_) * mC);
+    loose_ = approach(loose_, level_ >= 1 ? 1.f : 0.5f, 0.5f, wdt);
+    const float m = (0.06f + 0.03f * std::sin(worldTime_ * 0.35f)) * loose_ * (1.f - slow_) * (1.f + 0.35f * open) * (1.f - saturate(bridge_.amount));
+    off_[0] = v2(-std::cos(dirB_) * m * 0.4f, -std::sin(dirB_) * m * 0.4f);
+    off_[1] = v2(std::cos(dirB_) * m, std::sin(dirB_) * m);
+    off_[2] = v2(std::cos(dirC_) * m, std::sin(dirC_) * m);
 
     // Effects age.
     // a line clear runs at the real speed, even in slow motion (the row must not hide the stack for long)
@@ -601,6 +485,85 @@ void RisographUniverse::simulate(const Game& game, const MusicState& music, floa
     strips_.erase(std::remove_if(strips_.begin(), strips_.end(), [](const Strip& s) { return s.t > s.delay + 0.45f; }), strips_.end());
     for (auto& d : dying_) d.t += dt;
     dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](const Dying& d) { return d.t > d.delay + 1.4f; }), dying_.end());
+}
+
+// The forms, as they float, turn in the drop, and stand on a phone held upright.
+void RisographUniverse::drawForms() {
+    static_assert(sizeof(FORMS) / sizeof(FORMS[0]) == FORM_COUNT, "a form a slot");
+    constexpr int NS = 8; // FORMS_FS's NSHAPES
+    float A[NS * 4] = {}, B[NS * 4] = {}, C[NS * 4] = {};
+    const float world = 1.f - saturate(bridge_.amount);
+    const float s = move_.s, wm = smoothstepf(0.2f, 1.f, lv_);
+    const float fl = flow_ * 0.6f + worldTime_ * 0.12f;
+    const float focus[2][2] = {{viewC_.x + viewH_.x - 5.2f, viewC_.y + 0.2f}, {viewC_.x - viewH_.x + 5.0f, viewC_.y - 0.2f}};
+    const float cross = dropTurnover(2, dropBeats_);
+    const bool tall = viewH_.x < viewH_.y;
+    for (int i = 0; i < FORM_COUNT; i++) {
+        const Form& f = FORMS[i];
+        float x = viewC_.x + f.side * (viewH_.x - f.e), y = viewC_.y + f.y, rot = f.rot, dens = f.dens, far = f.far, size = 1.f;
+        if (f.from < 9.f) {
+            // floating at its place, slowly
+            x += 0.7f * std::sin(fl * 0.5f + i * 2.1f);
+            y += 0.5f * std::sin(fl * 0.41f + i * 1.3f + 1.f);
+            rot += 0.10f * std::sin(fl * 0.33f + i);
+            const float* c = focus[f.side > 0.f ? 0 : 1];
+            // (a drop that lasts: the ones at i = 1 and 2, 4 and 5 cross to each other's place)
+            const float to = i == 1 ? FORMS[2].at + TAU : i == 2 ? FORMS[1].at - TAU : i == 4 ? FORMS[5].at : i == 5 ? FORMS[4].at : f.at;
+            const float an = lerpf(f.at, to, cross) + f.side * turn_;
+            x = lerpf(x, c[0] + f.orbit * std::cos(an), s);
+            y = lerpf(y, c[1] + 1.25f * f.orbit * std::sin(an), s);
+            rot += f.spin * std::sin(turn_ + f.at) * s;
+            if (tall) { // a phone held upright: the right's forms lie over the well, the left's under it, smaller
+                const float k = f.side > 0.f ? 0.56f : 0.6f, dx = (x - c[0]) * k, dy = (y - c[1]) * k;
+                size = k;
+                if (f.side > 0.f) {
+                    x = viewC_.x + viewH_.x * 0.52f + dy; y = viewC_.y + viewH_.y - 3.f + dx;
+                    rot = PI * -0.5f - rot;
+                } else { x = viewC_.x + viewH_.x * 0.66f + dx; y = viewC_.y - viewH_.y + 3.2f + dy; }
+            }
+            // calm: tints; the verse still light; the chorus and the drop with full inks
+            const float full = std::max(s, full_);
+            dens *= lerpf(lerpf(0.42f, f.verse, wm), 1.f, full);
+            far *= lerpf(0.5f, 1.f, full);
+        } else {
+            const float st = stampT_;
+            dens *= st < 0.25f ? smoothstepf(0.f, 0.25f, st) : 1.f - smoothstepf(0.45f, 2.2f, st);
+        }
+        const float grow = size * (1.f + 0.025f * bass_) * lerpf(1.f, f.type == 1.f ? 1.f : f.sx > 5.5f ? 0.8f : 1.f, s);
+        A[i * 4] = x; A[i * 4 + 1] = y; A[i * 4 + 2] = f.sx * grow; A[i * 4 + 3] = f.sy * size;
+        B[i * 4] = rot; B[i * 4 + 1] = f.type; B[i * 4 + 2] = f.drum; B[i * 4 + 3] = dens * world;
+        C[i * 4] = f.gang; C[i * 4 + 1] = far; C[i * 4 + 2] = f.from < 9.f ? smoothstepf(0.f, 1.f, lay_[i]) : 1.f;
+        C[i * 4 + 3] = (f.type == 1.f ? f.sy : f.sx) * size;
+    }
+    glUseProgram(progForms_);
+    set4f(progForms_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    glUniform4fv(ugl::U(progForms_, "uShapeA"), NS, A);
+    glUniform4fv(ugl::U(progForms_, "uShapeB"), NS, B);
+    glUniform4fv(ugl::U(progForms_, "uShapeC"), NS, C);
+    set1i(progForms_, "uCount", FORM_COUNT);
+    set1f(progForms_, "uPx", px_);
+    if (bare_) { // a break: the print right across the sheet
+        for (const char* n : {"uWell", "uColL", "uColR"}) set4f(progForms_, n, 1e4f, 1e4f, 1.f, 1.f);
+    } else {
+        const float* l = layout::LEFT_COLUMN;
+        const float* r = layout::RIGHT_COLUMN;
+        set4f(progForms_, "uWell", 0.f, 0.f, 5.4f, 11.5f);
+        set4f(progForms_, "uColL", 0.5f * (l[0] + l[2]) + 0.4f, 1.6f, 0.5f * (l[2] - l[0]) - 0.4f, 9.4f);
+        set4f(progForms_, "uColR", 0.5f * (r[0] + r[2]) - 0.4f, 2.f, 0.5f * (r[2] - r[0]) - 0.4f, 8.4f);
+    }
+    set1f(progForms_, "uReach", tall ? 1.4f : 2.4f);
+    glUniform2fv(ugl::U(progForms_, "uOff"), 3, &off_[0].x);
+    // the screens: 45, 15 and 75 degrees; in the drop the dots grow twice as big, each screen turning its way
+    const float n = 2.5f * std::exp(-0.75f * s);
+    float scr[9];
+    const float sk = skew_ + 0.4f * dropTurnover(0, dropBeats_) * s;
+    const float ang[3] = {0.785f + sk, 0.262f - sk, 1.309f + 0.5f * sk};
+    for (int k = 0; k < 3; k++) { scr[k * 3] = std::cos(ang[k]); scr[k * 3 + 1] = std::sin(ang[k]); scr[k * 3 + 2] = n; }
+    glUniform3fv(ugl::U(progForms_, "uScreen"), 3, scr);
+    if (tall) set4f(progForms_, "uFocus", viewC_.x, viewC_.y, viewC_.x, viewC_.y);
+    else set4f(progForms_, "uFocus", focus[0][0], focus[0][1], focus[1][0], focus[1][1]);
+    set4f(progForms_, "uOpen", s, swell_, 0.28f, bass_ * (1.f + 0.4f * s));
+    ugl::drawFullscreen();
 }
 
 // =====================================================================================================
@@ -612,23 +575,22 @@ void RisographUniverse::rule(vec2 a, vec2 b, float width, const vec4& ink) {
     Inst q{{(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, len * 0.5f + 2.f * px_, width * 0.5f + 2.f * px_},
            {std::atan2(dy, dx), 1.f, 0.f, 0.f},
            {ink.x, ink.y, ink.z, ink.w},
-           {len * 0.5f, width * 0.5f, 0.f, 0.f},
-           {0, 0, 0, 0}};
+           {len * 0.5f, width * 0.5f, 0.f, 0.f}};
     inst_.push_back(q);
 }
 
 void RisographUniverse::ring(vec2 c, float r, float width, const vec4& ink) {
     const float h = r + width + 2.f * px_;
-    inst_.push_back({{c.x, c.y, h, h}, {0.f, 2.f, 0.f, 0.f}, {ink.x, ink.y, ink.z, ink.w}, {r, width, 0.f, 0.f}, {0, 0, 0, 0}});
+    inst_.push_back({{c.x, c.y, h, h}, {0.f, 2.f, 0.f, 0.f}, {ink.x, ink.y, ink.z, ink.w}, {r, width, 0.f, 0.f}});
 }
 
-void RisographUniverse::cell(vec2 pos, float scale, float rot, int type, int mask, float alpha, vec2 offA, vec2 offB,
-                             float tear, float starve, bool ghost, float seed) {
+void RisographUniverse::cell(vec2 pos, float scale, float rot, int type, int mask, float alpha, float tear, float starve,
+                             bool ghost, float seed) {
     if (alpha <= 0.003f) return;
-    const float* r = RECIPE[VARIANTS[variant_].weakB ? 1 : 0][std::clamp(type, 0, 6)];
+    const float* r = RECIPE[VARIANTS[variant_].recipes][std::clamp(type, 0, 6)];
     const float h = 0.65f * scale;
-    cellInst_.push_back({{pos.x, pos.y, h, h}, {rot, 0.f, (float)mask, alpha}, {r[0], r[1], r[2], r[3]},
-                     {tear, starve, ghost ? 1.f : 0.f, seed}, {offA.x, offA.y, offB.x, offB.y}});
+    inst_.push_back({{pos.x, pos.y, h, h}, {rot, 0.f, (float)mask, alpha}, {r[0], r[1], r[2], r[3]},
+                     {tear, starve, ghost ? 1.f : 0.f, seed}});
 }
 
 // Cells this universe did not see lock (a stack inherited from another universe, a test board): grouped into
@@ -641,7 +603,7 @@ void RisographUniverse::adoptUnknown(const Game& g) {
             const int id = pieceCounter_++;
             int qx[4], qy[4], n = 0, head = 0;
             qx[n] = x; qy[n] = y; n++;
-            ink_[y][x] = {id, t, 0.f};
+            ink_[y][x] = {id, t};
             while (head < n && n < 4) {
                 const int cx = qx[head], cy = qy[head];
                 head++;
@@ -651,7 +613,7 @@ void RisographUniverse::adoptUnknown(const Game& g) {
                     if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
                     if (!g.samePiece(nx, ny, cx, cy) || (ink_[ny][nx].type == t && ink_[ny][nx].id >= 0)) continue;
                     if (std::fabs(g.rowOffset(ny) - g.rowOffset(cy)) > 0.01f) continue;
-                    ink_[ny][nx] = {id, t, 0.f};
+                    ink_[ny][nx] = {id, t};
                     qx[n] = nx; qy[n] = ny; n++;
                 }
             }
@@ -660,14 +622,13 @@ void RisographUniverse::adoptUnknown(const Game& g) {
 
 void RisographUniverse::buildBoard(const Game& g) {
     adoptUnknown(g);
-    const float wp = smoothstepf(1.1f, 1.9f, lv_);
-    // Locked cells, always in register (the lock's reaction is a soft blot of ink in the background).
+    // Locked cells, always in register.
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(v2(p.x, p.y), 1.f, 0.f, c.type, maskAt(g, x, y), 1.f, v2(0, 0), v2(0, 0));
+            cell(v2(p.x, p.y), 1.f, 0.f, c.type, maskAt(g, x, y), 1.f);
         }
     // Cleared rows torn off: each strip lifts from its trailing end, slides away, its edges ripped and its dots
     // shrinking; gone in under half a second.
@@ -675,7 +636,7 @@ void RisographUniverse::buildBoard(const Game& g) {
         const float t = s.t - s.delay;
         if (t < 0.f) {
             const vec3 p = layout::cellPos((float)s.x, (float)s.row);
-            cell(v2(p.x, p.y), 1.f, 0.f, s.type, s.mask, 1.f, v2(0, 0), v2(0, 0));
+            cell(v2(p.x, p.y), 1.f, 0.f, s.type, s.mask, 1.f);
             continue;
         }
         const float u = smoothstepf(0.f, 0.42f, t);
@@ -687,14 +648,14 @@ void RisographUniverse::buildBoard(const Game& g) {
         const vec2 pos = v2(pivot.x + ca * rx - sa * ry + s.dir * 0.9f * u, pivot.y + sa * rx + ca * ry + 0.12f * u);
         const float tear = smoothstepf(0.f, 0.1f, t);
         const float fade = 1.f - smoothstepf(0.06f, 0.42f, t);
-        cell(pos, 1.f, ang, s.type, s.mask, fade, v2(0, 0), v2(0.f, 0.f), std::max(tear, 0.01f), 0.f, false,
+        cell(pos, 1.f, ang, s.type, s.mask, fade, std::max(tear, 0.01f), 0.f, false,
              (float)s.x + s.row * 37.f);
     }
     // Game over: the drum runs dry.
     for (const Dying& d : dying_) {
         const float k = smoothstepf(d.delay, d.delay + 1.1f, d.t);
         const vec3 p = layout::cellPos((float)d.x, 0.f);
-        cell(v2(p.x, d.y), 1.f, 0.f, d.type, d.mask, 1.f, v2(0, 0), v2(0, 0), 0.f, 0.02f + k * 1.1f);
+        cell(v2(p.x, d.y), 1.f, 0.f, d.type, d.mask, 1.f, 0.f, 0.02f + k * 1.1f);
     }
     // The falling piece and its ghost (a keyline and a light tint of the piece's main ink).
     auto pieceMask = [](int cells[4][2], int i) {
@@ -717,14 +678,14 @@ void RisographUniverse::buildBoard(const Game& g) {
             for (int i = 0; i < 4; i++) {
                 if (gc[i][1] < Game::HIDDEN) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
-                cell(v2(w.x, w.y), 1.f, 0.f, p.type, pieceMask(gc, i), 0.85f, v2(0, 0), v2(0, 0), 0.f, 0.f, true);
+                cell(v2(w.x, w.y), 1.f, 0.f, p.type, pieceMask(gc, i), 0.85f, 0.f, 0.f, true);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
             if (cells[i][1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            cell(v2(w.x, w.y), 1.f, 0.f, p.type, pieceMask(cells, i), 1.f, v2(0, 0), v2(0, 0));
+            cell(v2(w.x, w.y), 1.f, 0.f, p.type, pieceMask(cells, i), 1.f);
         }
     }
     // Previews.
@@ -740,7 +701,7 @@ void RisographUniverse::buildBoard(const Game& g) {
         }
         for (int i = 0; i < 4; i++) {
             const vec2 pos = v2(center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc);
-            cell(pos, sc, 0.f, type, pieceMask(cells, i), alpha, v2(0, 0), v2(0, 0));
+            cell(pos, sc, 0.f, type, pieceMask(cells, i), alpha);
         }
     };
     preview(g.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -749,20 +710,21 @@ void RisographUniverse::buildBoard(const Game& g) {
         if (g.next(i) >= 0) preview(g.next(i), v2(c.x, c.y), layout::previewScale(i), 1.f);
     }
 
-    // The well: crop marks at its corners and a registration target under it, printed by every drum (so the
-    // misregistration shows right around the stack), the third drum only while its ink is on.
-    const vec4 all(1.f, 1.f, wp * pres_[2], 1.f);
+    // The well: crop marks at its corners and a registration target under it, each drum laying its own (where the slip of
+    // its sheet shows), the third one only while its ink is on.
     const float X = 5.f, Y = 10.f, gap = 0.28f, len = 0.85f, w = 0.04f;
-    for (int sx = -1; sx <= 1; sx += 2)
-        for (int sy = -1; sy <= 1; sy += 2) {
-            rule(v2(sx * (X + gap), sy * Y), v2(sx * (X + gap + len), sy * Y), w, all);
-            rule(v2(sx * X, sy * (Y + gap)), v2(sx * X, sy * (Y + gap + len * 0.6f)), w, all);
-        }
-    {
-        const vec2 c = v2(0.f, -Y - 0.95f);
-        ring(c, 0.26f, 0.035f, all);
-        rule(v2(c.x - 0.45f, c.y), v2(c.x + 0.45f, c.y), 0.03f, all);
-        rule(v2(c.x, c.y - 0.45f), v2(c.x, c.y + 0.45f), 0.03f, all);
+    for (int k = 0; k < 3; k++) {
+        const vec4 ink(k == 0 ? 1.f : 0.f, k == 1 ? 1.f : 0.f, k == 2 ? smoothstepf(0.f, 1.f, lay_[2]) : 0.f, 1.f);
+        const vec2 o = off_[k];
+        for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2) {
+                rule(v2(o.x + sx * (X + gap), o.y + sy * Y), v2(o.x + sx * (X + gap + len), o.y + sy * Y), w, ink);
+                rule(v2(o.x + sx * X, o.y + sy * (Y + gap)), v2(o.x + sx * X, o.y + sy * (Y + gap + len * 0.6f)), w, ink);
+            }
+        const vec2 c = v2(o.x, o.y - Y - 0.95f);
+        ring(c, 0.26f, 0.035f, ink);
+        rule(v2(c.x - 0.45f, c.y), v2(c.x + 0.45f, c.y), 0.03f, ink);
+        rule(v2(c.x, c.y - 0.45f), v2(c.x, c.y + 0.45f), 0.03f, ink);
     }
     // the trim lines of the well: hairlines in the key ink
     const vec4 trim(0.55f, 0.f, 0.f, 0.6f);
@@ -853,16 +815,14 @@ void RisographUniverse::hudLine(const HudText& h, text::Line& out) {
     out.lettering = &riso_;
 }
 
-// The menus' panels: paper (the ink under it lifted) or a screened patch of the second ink. eraseOnly: only the
-// lifting (the pieces' own buffer).
-void RisographUniverse::drawPanels(const std::vector<HudRect>& panels, bool eraseOnly) {
+// The menus' panels: paper (the ink under it lifted) or a screened patch of the second ink.
+void RisographUniverse::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     glUseProgram(progPanel_);
     set2f(progPanel_, "uRes", (float)width_, (float)height_);
     glBindVertexArray(panelVao_);
     glBindBuffer(GL_ARRAY_BUFFER, panelVbo_);
     for (const HudRect& r : panels) {
-        if (eraseOnly && r.accent) continue;
         const float q[12] = {r.x, r.y, r.x + r.w, r.y, r.x + r.w, r.y + r.h, r.x, r.y, r.x + r.w, r.y + r.h, r.x, r.y + r.h};
         glBufferData(GL_ARRAY_BUFFER, sizeof(q), q, GL_STREAM_DRAW);
         if (r.accent) { // a screened patch of the second ink
@@ -895,9 +855,6 @@ void RisographUniverse::render(const Frame& f, GLuint fbo) {
         inkA_ = lerp(inkA_, ugl::toLinear(hex(d.a)), k);
         inkB_ = lerp(inkB_, ugl::toLinear(hex(d.b)), k);
         inkC_ = lerp(inkC_, ugl::toLinear(hex(d.c)), k);
-        inkD_ = lerp(inkD_, ugl::toLinear(hex(d.d)), k);
-        dropA_ = lerp(dropA_, ugl::toLinear(hex(d.da)), k);
-        dropB_ = lerp(dropB_, ugl::toLinear(hex(d.db)), k);
         dark_ = k >= 1.f ? (d.dark ? 1.f : 0.f) : approach(dark_, d.dark ? 1.f : 0.f, 0.8f, dt);
     }
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.4f, dt);
@@ -905,120 +862,20 @@ void RisographUniverse::render(const Frame& f, GLuint fbo) {
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.35f, slow_);
     if (!f.paused) simulate(game, music, dt, wdt);
     const float bridge = saturate(bridge_.amount);
-    const float world = 1.f - bridge;
-    const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 1.9f, lv_);
 
-    // ---- The background: the world's shapes and the sheet's gradients, as soft ink densities, in their own buffer.
-    bgT_.bind();
+    // ---- The picture's forms.
+    formsT_.bind();
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
-    {
-        constexpr int NS = 16; // WORLD_FS's NSHAPES
-        float A[NS * 4] = {}, B[NS * 4] = {}, C[NS * 4] = {};
-        const float fl = flow_;
-        const float dropSwell = dropT_ < 9.f ? smoothstepf(0.f, 0.35f, dropT_) * std::exp(-std::max(0.f, dropT_ - 0.35f) * 0.45f) * dropAmp_ : 0.f;
-        const float tame = 1.f - 0.25f * dark_; // inks laid like light on black paper glow more: keep them lower
-        const float dens[3] = {(0.2f + 0.18f * wm + 0.14f * wp + 0.1f * dropSwell) * pres_[0] * tame,
-                               0.f, // A's band: retired (it read as a grey bar); the key ink stays for the stack and the HUD
-                               (0.55f + 0.15f * dropSwell) * pres_[2] * tame};
-        const float drum[3] = {1.f, 0.f, 2.f};
-        const float grad[3] = {0.95f, 0.7f, 0.85f};
-        for (int i = 0; i < 3; i++) {
-            const Shape& s = shape_[i];
-            // the shapes float on the current (still at calm, slowly from mid on)
-            const float fx = std::sin(fl * 0.19f + i * 2.7f) * 1.6f;
-            const float fy = std::sin(fl * 0.23f + i * 2.1f) * 1.1f + std::sin(worldTime_ * 0.21f + i * 2.1f) * 0.3f * wm;
-            // the shapes swell a little with the kicks' breath (smooth, a few percent)
-            const float sz = 1.f + 0.035f * breathS_ * wp;
-            A[i * 4] = s.x + fx; A[i * 4 + 1] = s.y + fy; A[i * 4 + 2] = s.sx * sz; A[i * 4 + 3] = (s.type == 1 ? s.sy : s.sx) * sz;
-            B[i * 4] = s.rot + 0.12f * std::sin(fl * 0.17f + i); B[i * 4 + 1] = s.type; B[i * 4 + 2] = drum[i];
-            B[i * 4 + 3] = std::min(1.f, dens[i]) * reprint_[i] * world;
-            // full density at the outer side, fading toward the well
-            C[i * 4] = std::atan2(-(s.y - viewC_.y) * 0.4f, -s.x); C[i * 4 + 1] = grad[i]; C[i * 4 + 2] = 0.f;
-            C[i * 4 + 3] = 0.f;
-        }
-        // the quad stamp: one huge soft disc of the third ink over the sheet, fading in and out
-        const float st = stampT_;
-        const float stamp = st < 0.25f ? smoothstepf(0.f, 0.25f, st) : 1.f - smoothstepf(0.45f, 2.2f, st);
-        A[12] = 0.f; A[13] = 0.6f; A[14] = 12.5f; A[15] = 12.5f;
-        B[12] = 0.f; B[13] = 0.f; B[14] = 2.f; B[15] = 0.4f * stamp * world * tame;
-        C[12] = -PI * 0.5f; C[13] = 0.8f; C[14] = 0.f; C[15] = 0.f;
-        // the drop's print (slots 4..)
-        for (int i = 0; i < DROP_FORM_COUNT; i++) {
-            const DropForm& d = DROP_FORMS[i];
-            const int k = 4 + i;
-            const float peakIn = smoothstepf(d.delay, d.delay + 0.3f, layerT_) * layer_;
-            const float in = d.from == 1 ? wm * (d.until == 2 ? 1.f - peakIn : 1.f) : peakIn;
-            const float grow = d.from == 1 ? 1.f : 0.9f + 0.1f * smoothstepf(d.delay, d.delay + 0.45f, layerT_);
-            const float x = d.anchor * side_ * (viewH_.x - d.x);
-            // floating on the current, and a smooth swell with the kicks
-            const float wx = d.ax * std::sin(fl * d.wx + d.ph), wy = d.ay * std::sin(fl * d.wy + d.ph * 1.7f + 1.3f);
-            const float sw = (d.from == 1 ? 1.f : grow) * (1.f + 0.06f * breathS_ * wp);
-            A[k * 4] = viewC_.x + x + wx * side_; A[k * 4 + 1] = viewC_.y + d.y + wy;
-            A[k * 4 + 2] = d.sx * (d.type == 1.f ? 1.f + 0.06f * breathS_ * wp : sw);
-            A[k * 4 + 3] = d.type == 1.f ? d.sy * sw : d.sy;
-            B[k * 4] = (d.rot + d.rsw * std::sin(fl * d.wr + d.ph) + d.rs * fl) * side_; B[k * 4 + 1] = d.type; B[k * 4 + 2] = d.drum;
-            B[k * 4 + 3] = std::min(1.f, d.dens * (0.82f)) * in * world * tame * (1.f - 0.7f * slow_);
-            C[k * 4] = (side_ > 0 ? d.gang : PI - d.gang) + d.gs * fl * side_; C[k * 4 + 1] = d.gamt;
-            C[k * 4 + 2] = 0.7f + 0.15f * dark_; // faint where it crosses the play area
-        }
-        // the gliders (slots 8..): along their lane, entering from one edge and leaving by the other
-        for (int i = 0; i < GLIDER_COUNT; i++) {
-            const Glider& g = GLIDERS[i];
-            const int k = 8 + i;
-            const float hd = side_ > 0 ? g.heading : PI - g.heading;
-            const vec2 dir = v2(std::cos(hd), std::sin(hd)), perp = v2(-dir.y, dir.x);
-            const vec2 lane = v2(g.lx * side_ * viewH_.x, g.ly);
-            // the run: from just off the screen to just off the other side (the size of the form beyond each edge)
-            const float m = std::max(g.sx, g.sy) + 1.5f;
-            float R = 1e9f;
-            if (std::fabs(dir.x) > 0.05f) R = std::min(R, (viewH_.x + std::fabs(lane.x) + m) / std::fabs(dir.x));
-            if (std::fabs(dir.y) > 0.05f) R = std::min(R, (viewH_.y + std::fabs(lane.y) + m) / std::fabs(dir.y));
-            const float run = std::fmod(g.speed * glide_, 2.f * R + g.start);
-            const float t = -R - g.start + run;
-            const float mea = g.mAmp * std::sin(fl * g.mRate + i * 1.9f);
-            const vec2 pos = v2(lane.x + dir.x * t + perp.x * mea, lane.y + dir.y * t + perp.y * mea);
-            const float sw = 1.f + 0.07f * breathS_ * wp;
-            A[k * 4] = viewC_.x + pos.x; A[k * 4 + 1] = viewC_.y + pos.y;
-            A[k * 4 + 2] = g.sx * sw; A[k * 4 + 3] = g.sy * (g.type == 1.f ? sw : 1.f);
-            B[k * 4] = (g.rot0 + g.spin * fl + 0.25f * std::sin(fl * 0.3f + i)) * side_; B[k * 4 + 1] = g.type; B[k * 4 + 2] = g.drum;
-            B[k * 4 + 3] = std::min(1.f, g.dens * (0.85f)) * glideIn_ * world * tame * (1.f - 0.7f * slow_);
-            C[k * 4] = (side_ > 0 ? g.gang : PI - g.gang) + 0.2f * fl; C[k * 4 + 1] = g.gamt;
-            C[k * 4 + 2] = 0.9f + 0.06f * dark_; C[k * 4 + 3] = g.prm; // nearly gone behind the play area
-        }
-        glUseProgram(progWorld_);
-        set4f(progWorld_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-        glUniform4fv(ugl::U(progWorld_, "uShapeA"), NS, A);
-        glUniform4fv(ugl::U(progWorld_, "uShapeB"), NS, B);
-        glUniform4fv(ugl::U(progWorld_, "uShapeC"), NS, C);
-        set1f(progWorld_, "uPx", px_);
-        // the sheet: B's faint gradient from the shapes' side (deeper from mid), and the peak's bloom of C, which
-        // swells on the drop and breathes with the kicks (density only)
-        const float bloom = (0.20f + 0.22f * dropSwell) * bloom_ * world * (1.f - 0.6f * slow_) * tame;
-        const float wash = (0.03f + 0.1f * wm) * world * tame;
-        set1f(progWorld_, "uSide", (float)side_);
-        if (bare_) { // a break: no play area to keep clear, the forms and the sheet print right across it
-            set4f(progWorld_, "uWell", 1e4f, 1e4f, 1.f, 1.f);
-            set4f(progWorld_, "uCols", 1e4f, 1e4f, 1.f, 1.f);
-        } else {
-            set4f(progWorld_, "uWell", 0.f, 0.f, 5.f, 10.f);
-            set4f(progWorld_, "uCols", 0.f, 0.5f * (layout::LEFT_COLUMN[1] + layout::LEFT_COLUMN[3]), layout::RIGHT_COLUMN[2],
-                  0.5f * (layout::LEFT_COLUMN[3] - layout::LEFT_COLUMN[1]));
-        }
-        set4f(progWorld_, "uSheet", bloom, wash, std::atan2(-0.35f, 1.f * side_), drift_);
-        const float bt = saturate(blotT_ / 0.45f);
-        set4f(progWorld_, "uBlot", blotPos_.x, blotPos_.y, bt, bt < 1.f && !bare_ ? blotK_ * world * (1.f - 0.5f * slow_) : 0.f);
-        ugl::drawFullscreen();
-    }
+    drawForms();
 
+    // ---- The pieces, the marks: each drum's coverage, the most ink wins; the menus' panels over them.
     inkT_.bind();
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    // ---- Marks and pieces, the HUD: each drum's coverage, the most ink wins.
     inst_.clear();
-    cellInst_.clear();
     if (!bare_) buildBoard(game);
     glEnable(GL_BLEND);
     glBlendEquation(GL_MAX);
@@ -1031,24 +888,7 @@ void RisographUniverse::render(const Frame& f, GLuint fbo) {
         glBufferData(GL_ARRAY_BUFFER, inst_.size() * sizeof(Inst), inst_.data(), GL_STREAM_DRAW);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)inst_.size());
     }
-    drawPanels(f.panels, false);
-
-    // ---- The pieces, in their own buffer (the same drums, printed in the drop's inks while it lasts), the menus'
-    // paper lifting them too.
-    pieceT_.bind();
-    glClearColor(0.f, 0.f, 0.f, 0.f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    if (!cellInst_.empty()) {
-        glBlendEquation(GL_MAX);
-        glUseProgram(progMark_);
-        setMat(progMark_, "uVP", vp_);
-        set1f(progMark_, "uPx", px_);
-        glBindVertexArray(markVao_);
-        glBindBuffer(GL_ARRAY_BUFFER, markVbo_);
-        glBufferData(GL_ARRAY_BUFFER, cellInst_.size() * sizeof(Inst), cellInst_.data(), GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)cellInst_.size());
-    }
-    drawPanels(f.panels, true);
+    drawPanels(f.panels);
     glBlendEquation(GL_FUNC_ADD);
     glDisable(GL_BLEND);
 
@@ -1060,32 +900,17 @@ void RisographUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, inkT_.tex);
     set1i(progComp_, "uInk", 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, bgT_.tex);
-    set1i(progComp_, "uBg", 1);
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, pieceT_.tex);
-    set1i(progComp_, "uPiece", 2);
+    glBindTexture(GL_TEXTURE_2D, formsT_.tex);
+    set1i(progComp_, "uForms", 1);
     glActiveTexture(GL_TEXTURE0);
-    const float ux = 0.5f / viewH_.x, uy = 0.5f / viewH_.y;
-    set2f(progComp_, "uOffA", 0.f, 0.f);
-    set2f(progComp_, "uOffB", offB_.x * ux, offB_.y * uy);
-    set2f(progComp_, "uOffC", offC_.x * ux, offC_.y * uy);
     // slow motion: a monotone print, everything in the key ink (the second drum a lighter tone of it)
     const vec3 monoB = lerp(paper_, inkA_, 0.45f), monoC = lerp(paper_, inkA_, 0.3f);
     set3f(progComp_, "uPaper", paper_);
     set3f(progComp_, "uInkA", inkA_);
     set3f(progComp_, "uInkB", lerp(inkB_, monoB, slow_));
     set3f(progComp_, "uInkC", lerp(inkC_, monoC, slow_));
-    set3f(progComp_, "uInkD", lerp(inkD_, monoB, slow_));
-    // the pieces' drums: the variant's pair, or the drop's (slow motion stays monotone)
-    {
-        const float e = smoothstepf(0.f, 1.f, dropInk_) * (1.f - slow_);
-        set3f(progComp_, "uPieceA", lerp(inkA_, dropA_, e));
-        set3f(progComp_, "uPieceB", lerp(lerp(inkB_, monoB, slow_), dropB_, e));
-    }
     set1f(progComp_, "uDark", dark_);
     set4f(progComp_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-    set1f(progComp_, "uGrain", 1.f);
     set1f(progComp_, "uBridge", smoothstepf(0.f, 1.f, bridge));
     set3f(progComp_, "uBridgeColor", bridge_.color);
     set3f(progComp_, "uBridgeInk", bridge_.ink);
