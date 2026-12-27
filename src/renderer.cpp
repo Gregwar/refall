@@ -729,6 +729,16 @@ void Renderer::renderBreak(const Frame& f) {
     // (both at once cost twice a frame: on a light machine the one fading away, a second at most, stays as it was)
     const bool both = bare && whole && gfx::light(), hold = both && faded_;
     faded_ = both;
+    // (in the black before a song nothing of the world is drawn, and after a second of it a driver puts its buffers away:
+    // 130 ms to have them back, as it comes up. On a light machine it is drawn now and then, unseen)
+    if (brk_.black >= 0.999f && !brk_.leaving && brk_.blank && gfx::light() && ++dark_ % 10 == 0) {
+        std::vector<HudText> none;
+        Frame fb{*brk_.blank, f.music, f.time, 0.f, false, false, f.fade, none, panels_, true};
+        fb.setup = f.setup;
+        fb.live = &f.game;
+        texB_.bind();
+        draw(*cur_.u, fb, texB_.fbo);
+    }
     if (brk_.black < 0.999f) {
         std::vector<text::Line> lines;
         std::vector<vec4> boxBare, boxWhole;
