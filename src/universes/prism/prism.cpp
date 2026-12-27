@@ -15,19 +15,14 @@
 // cross a face. The light each cube receives lights it (smoothed, so nothing flickers).
 //
 // Staging: calm is one beam in a light haze; mid brings a second from the other side, a glint on a lit cube every
-// bar; a chorus brings a third, low and raking, and the faintest fringes of color. A drop (the HUD's section, or
-// the song's drive) is a rainbow, calm on the eyes: the beams swell gently and turn white, and the glass
-// disperses them, each ray splitting into a spectrum that fans out of the cubes into rainbow bands across the room
-// and rainbow pools on the floor, for the whole drop; a soft glint every bar. And the light rig moves, slowly:
-// each beam glides to a new pose every two bars (the second a bar later, the third every four bars) in an even
-// eased move over six beats, so the paths through the glass re-route and the fans drift across the room; three
-// thin beams fade in from the dark and sway like stage lights over six bars (the two from above crossing like
-// scissors, one raking along the stack); the kick breathes the spectra only faintly. Nothing flashes. Nothing pulses the room with the beat, no move is jerky,
-// the stack and the HUD never move.
+// bar; a chorus brings a third, low and raking, and the faintest fringes of color. On the drop
+// a cut diamond as wide as the room flies in behind the well and turns a notch on every beat, its reflections
+// jumping from facet to facet (diamond.hpp), the shafts dimmer before it; the well stays black. Out of a drop
+// nothing pulses the room with the beat, no move is jerky; the stack and the HUD never move.
 //
 // A lock flashes a glint where the piece touched down (a hard drop a brighter one with a few sparks along the
 // contact); a cleared row's cubes vanish at once and the row becomes a short burst of light traced through the
-// same glass (lighting the cubes around it, pooling on the floor, dispersed in a drop; at the real speed, even in
+// same glass (lighting the cubes around it, pooling on the floor; at the real speed, even in
 // slow motion); a quad throws the light into a full spectrum for a few seconds; slow motion is
 // moonlight (cold beams, the haze and dust slowed); game over turns the stack to light, row by row from the top.
 // Before a song the beams open one by one out of the dark, each a thin line of light widening to its full width
@@ -121,22 +116,6 @@ const BeamDef BEAMS[3] = {
     {1.10f, 0.10f, -1.5f, 2.0f, -7.0f, 1.2f, 61.f, 4.0f},  // low and raking, from the left (the peaks)
 };
 
-// The drop's rig: three thin beams that swing in from out of frame on the drop's downbeat, each from its pivot,
-// swinging to and fro like stage lights over two bars (at rest on the bar lines), the two from above in
-// counter-phase (they cross like scissors), the low one raking up and down the stack.
-struct RigDef { float px, py, theta0, amp, phase, width; };
-const RigDef RIG[3] = {
-    {-15.f, 15.f, 0.62f, 0.34f, 0.f, 0.7f},        // from the upper left
-    {15.f, 15.f, -0.62f, 0.34f, 3.14159f, 0.7f},   // from the upper right, answering it
-    {21.f, -5.f, -1.42f, 0.11f, 1.5708f, 0.6f},    // low and raking, from the right
-};
-constexpr int RIG_RAYS = 6;       // rays per rig beam
-// a drop's beam moves: an eased swing (zero speed at both ends, most of the way covered early: decisive, soft settle)
-float swingEase(float x) {
-    x = std::clamp(x, 0.f, 1.f);
-    return x * x * x * (x * (x * 6.f - 15.f) + 10.f); // smootherstep: a slow, even glide
-}
-
 constexpr float FLOOR_Y = -10.06f;
 constexpr float WELL_VEIL = 0.25f;    // the light let through the black veil over the well's frame
 constexpr float WELL_LIT_GAIN = 1.6f; // the light the board's cubes receive, raised (the stack vivid under the veil)
@@ -209,6 +188,7 @@ bool PrismUniverse::init(int width, int height) {
     }
     for (auto& row : lockT_)
         for (auto& t : row) t = -9.f;
+    diamond_.init();
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -235,6 +215,7 @@ void PrismUniverse::resize(int width, int height) {
 }
 
 PrismUniverse::~PrismUniverse() {
+    diamond_.destroy();
     lightT_.destroy();
     sceneT_.destroy();
     for (GLuint p : {progLight_, progScene_, progCube_, progFinal_, progPanel_}) glDeleteProgram(p);
@@ -268,13 +249,11 @@ void PrismUniverse::setLevel(int level, float, float seconds, float impact) {
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
-        dropWait_ = 0.f;
         lv_ = lvFrom_ = lvTo_ = (float)level;
         lvT_ = 1.f;
         return;
     }
     const bool rising = level > level_;
-    if (rising && level >= 2) dropWait_ = 1.f; // the peak is announced just before its downbeat: wait for drop()
     level_ = level;
     lvFrom_ = lv_;
     lvTo_ = (float)level;
@@ -284,7 +263,6 @@ void PrismUniverse::setLevel(int level, float, float seconds, float impact) {
 
 void PrismUniverse::drop(float strength) {
     if (level_ >= 2) inDrop_ = true;
-    dropWait_ = 0.f;
     dropT_ = 0.f;
     dropAmp_ = 0.6f + 0.4f * saturate(strength);
 }
@@ -963,13 +941,6 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
         accent_ = lerp(accent_, ugl::toLinear(hex(d.accent)), k);
         for (int i = 0; i < 7; i++) tint_[i] = lerp(tint_[i], vivid(ugl::toLinear(hex(d.tint[i])), 1.55f), k);
     }
-    // the section, from the HUD (a drop is a rainbow, a chorus white light)
-    sectionKnown_ = false;
-    for (const HudText& h : f.hud)
-        if (h.role == HUD_SECTION) {
-            sectionKnown_ = true;
-            sectionDrop_ = h.text == "DROP";
-        }
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.2f, dt);
     dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.3f, slow_);
@@ -985,13 +956,7 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
         }
         dropT_ += dt;
         quadT_ += dt;
-        dropWait_ = std::max(0.f, dropWait_ - dt);
-        const bool dropish = sectionKnown_ ? sectionDrop_
-                                           : (music.hasSong ? music.speed > 1.33f || (inDrop_ && music.speed > 1.26f) : inDrop_);
-        const bool hot = level_ >= 2 && dropWait_ <= 0.f && dropish;
-        rainbow_ = hot ? std::min(1.f, rainbow_ + dt / 2.f) : std::max(0.f, rainbow_ - dt / 3.f);
-        chorus_ = approach(chorus_, level_ >= 2 && !hot ? 1.f : 0.f, 1.2f, dt);
-        kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
+        chorus_ = approach(chorus_, level_ >= 2 ? 1.f : 0.f, 1.2f, dt);
         // a glint on a lit cube, on the beat grid: every bar at mid, every two beats at a peak
         const float every = 4.f;
         if (music.hasSong && lv_ > 0.6f) {
@@ -1009,9 +974,8 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
                     if (best >= 0) {
                         const GBox& b = boxes_[best];
                         const float cx = rng_.chance(0.5f) ? 0.44f : -0.44f, cy = rng_.chance(0.5f) ? 0.44f : -0.44f;
-                        const vec3 c = rainbow_ > 0.5f ? SPEC[rng_.irange(0, SPECTRUM - 1)] * (float)SPECTRUM * 0.6f
-                                                       : lerp(tintOf(b.type), vec3(1.f), 0.6f);
-                        flares_.push_back({v2(b.c.x + cx, b.c.y + cy), c * (1.6f - 0.8f * rainbow_), 0.f, 0.6f, 0.75f + 0.75f * rainbow_, 0.f});
+                        const vec3 c = lerp(tintOf(b.type), vec3(1.f), 0.6f);
+                        flares_.push_back({v2(b.c.x + cx, b.c.y + cy), c * 1.6f, 0.f, 0.6f, 0.75f, 0.f});
                     }
                 }
                 lastHalfBeat_ = slot;
@@ -1043,19 +1007,14 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
     const float lvm = smoothstepf(0.2f, 1.f, lv_), lvp = smoothstepf(1.1f, 2.f, lv_);
     const float tet = std::exp(-quadT_ / 1.6f) * (quadT_ < 8.f ? 1.f : 0.f);
     {
-        // a drop is told by color (the dispersion), not by more light
         const float on[3] = {0.75f + 0.15f * lvm + 0.1f * lvp, 0.75f * lvm + 0.1f * lvp, 0.8f * lvp};
         for (int i = 0; i < 3; i++) beams_[i].on = approach(beams_[i].on, on[i], 1.2f, dt);
-        const float dispT = 0.035f * chorus_ * lvp + 0.24f * rainbow_ + 0.2f * tet;
-        dispBase_ = approach(dispBase_, dispT, 1.f, dt);
-        // in a drop the kick makes the spectra breathe: the fans widen on the hit and close again (only the light's
-        // paths change, the room's brightness does not)
-        kickFan_ = approach(kickFan_, std::max(kickIn_, music.kick), 1.5f, dt);
-        disp_ = dispBase_ + 0.025f * kickFan_ * rainbow_;
-        airK_ = 1.f - 0.72f * rainbow_;
-        // the rig snaps in on the drop's downbeat and fades out slowly after it
-        const bool rigOn = rainbow_ > 0.f && inDrop_ && level_ >= 2;
-        rig_ = rigOn ? std::min(1.f, rig_ + dt / 2.5f) : std::max(0.f, rig_ - dt / 3.f);
+        disp_ = approach(disp_, 0.035f * chorus_ * lvp + 0.2f * tet, 1.f, dt);
+        // the drop: the diamond, the beams' shafts dimmer before it
+        if (!f.paused)
+            diamond_.update(music.hasSong ? music.inDrop : inDrop_, music.hasSong ? music.beat : (double)time_ * 2.0,
+                            60.f / std::clamp(music.hasSong ? music.bpm : 120.f, 60.f, 200.f), dt);
+        airK_ = 1.f - 0.6f * diamond_.k;
     }
     buildGlass(game);
     if (game.hasPiece() && !game.over()) game.pieceCells(game.piece(), pieceCell_);
@@ -1065,33 +1024,6 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
     glow_.clear();
     segs_ = 0;
     const float worldOn = (1.f - smoothstepf(0.f, 0.7f, bridge)) * (1.f - 0.4f * dimT_);
-    // A drop sets the light rig moving on the bar grid: each beam swings to a new pose on its own bar line (the
-    // second answers the first two beats later, the third on the off bars), an eased move over most of a second,
-    // so the paths through the glass re-route and the rainbow fans sweep across the room.
-    const double beatNow = music.hasSong ? music.beat : (double)time_ * 2.0;
-    const float secPerBeat = 60.f / std::clamp(music.hasSong ? music.bpm : 120.f, 60.f, 200.f);
-    const float moveDur = 6.f * secPerBeat;
-    const float drive = smoothstepf(0.f, 1.f, rainbow_);
-    auto beamPose = [&](int bi, float& dth, float& dx) {
-        dth = dx = 0.f;
-        if (drive <= 0.f) return;
-        static const float OFF[3] = {0.f, 4.f, 8.f}; // beats after the bar line (the third moves every other bar)
-        const float period = bi == 2 ? 16.f : 8.f;
-        const double rel = beatNow - OFF[bi];
-        const double k = std::floor(rel / period);
-        const float e = swingEase((float)(rel - k * period) * secPerBeat / moveDur);
-        auto target = [&](double kk, float& th, float& x) {
-            const float kf = (float)std::fmod(kk, 977.0);
-            const float side = (((long long)kk + bi) & 1) ? 1.f : -1.f; // alternately to either side of the well
-            x = side * (1.f + 1.8f * hashf(kf * 3.17f + bi * 11.1f));
-            th = (hashf(kf * 5.31f + bi * 7.7f + 0.5f) - 0.5f) * (bi == 2 ? 0.14f : 0.3f) - side * 0.08f;
-        };
-        float th0, x0, th1, x1;
-        target(k - 1.0, th0, x0);
-        target(k, th1, x1);
-        dth = drive * lerpf(th0, th1, e);
-        dx = drive * lerpf(x0, x1, e);
-    };
     // the setup opens the beams one by one (a thin line widening), the teardown closes them, the first one last
     auto iris = [&](int bi) {
         return smoothstepf(0.05f + 0.15f * bi, 0.55f + 0.15f * bi, f.setup) *
@@ -1104,15 +1036,12 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
         if (on < 0.01f) continue;
         const float width = B.width * lerpf(0.06f, 1.f, open * open);
         const float w = TAU / B.period;
-        float dth, dx;
-        beamPose(bi, dth, dx);
-        const float th = B.theta0 + B.thetaAmp * std::sin(world_ * w * 0.73f + B.phase * 1.7f) * (1.f - drive) + dth;
-        const float ax = lerpf(B.xC + B.xAmp * std::sin(world_ * w + B.phase), 0.f, drive) + dx;
+        const float th = B.theta0 + B.thetaAmp * std::sin(world_ * w * 0.73f + B.phase * 1.7f);
+        const float ax = B.xC + B.xAmp * std::sin(world_ * w + B.phase);
         const vec2 d = v2(std::sin(th), -std::cos(th));
         const vec2 aim = v2(ax, B.yAim);
         const vec2 perp = v2(-d.y, d.x);
         vec3 col = bi == 1 ? light_b_ : light_a_;
-        col = lerp(col, vec3(1.f, 0.97f, 0.93f), 0.6f * rainbow_);
         col = lerp(col, vec3(0.45f, 0.62f, 1.f), 0.7f * slow_);
         for (int k = 0; k < RAYS; k++) {
             const float u = 2.f * k / (RAYS - 1) - 1.f;
@@ -1129,34 +1058,6 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
             r.n = N_GLASS;
             r.split = false;
             trace(r);
-        }
-    }
-    // the drop's rig: three thin white beams snapping in from the dark on the downbeat (a little stronger at
-    // first), swinging like stage lights on the two-bar grid, dispersed by the glass like the others
-    if (rig_ > 0.01f) {
-        const float entry = 1.f;
-        for (int ri = 0; ri < 3; ri++) {
-            const RigDef& R = RIG[ri];
-            const float on = rig_ * worldOn * 0.5f * entry * iris(0);
-            const float th = R.theta0 + 0.6f * R.amp * std::cos((float)(beatNow * (PI / 12.0)) + R.phase);
-            const vec2 d = v2(std::sin(th), -std::cos(th));
-            const vec2 perp = v2(-d.y, d.x);
-            const vec3 col = lerp(light_a_, vec3(1.f, 0.97f, 0.93f), 0.75f);
-            for (int k = 0; k < RIG_RAYS; k++) {
-                const float u = 2.f * k / (RIG_RAYS - 1) - 1.f;
-                Ray r;
-                r.o = add(v2(R.px, R.py), mul(perp, u * R.width * 0.5f));
-                r.d = d;
-                r.c = col * (on * std::exp(-u * u * 1.6f));
-                r.w = R.width / RIG_RAYS * 1.5f;
-                r.dw = 0.f;
-                r.depth = 0;
-                r.box = -1;
-                r.bounces = 0;
-                r.n = N_GLASS;
-                r.split = false;
-                trace(r);
-            }
         }
     }
     // the cleared rows' bursts of light, through the same glass (the game's: not in a break's frame)
@@ -1217,7 +1118,7 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progScene_, "uHair", lerp(text_, light_a_, 0.5f) * 0.05f);
     set1f(progScene_, "uFloorY", FLOOR_Y);
     set1f(progScene_, "uDust", (0.6f + 0.4f * lvm) * (1.f - bridge));
-    set1f(progScene_, "uHaze", 0.8f - 0.15f * rainbow_);
+    set1f(progScene_, "uHaze", 0.8f);
     set1f(progScene_, "uSpill", 0.05f);
     set1f(progScene_, "uWell", f.bare ? 0.f : 1.f);
     set4f(progScene_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]);
@@ -1231,6 +1132,9 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progScene_, "uBridge", smoothstepf(0.f, 1.f, bridge));
     set3f(progScene_, "uBridgeColor", bridge_.color);
     ugl::drawFullscreen();
+
+    // ---- The drop's diamond, over the room and under the cubes.
+    if (!f.bare) diamond_.draw(sceneT_, {viewC_, viewH_, layout::camera(width_, height_).dist, light_a_, light_b_, vec4(-5.08f, FLOOR_Y, 5.08f, 10.f)}, worldOn);
 
     // ---- The glass cubes over it (premultiplied), then the glints and sparks (additive).
     const float mul = 1.f;
@@ -1283,7 +1187,7 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
 const UniverseEntry& universe_prism() {
     static const UniverseEntry e{
         "PRISM", "glass cubes in the dark, crossed by slow beams of light", [] { return std::unique_ptr<Universe>(new PrismUniverse()); },
-        // Songs with air and contrast suit it best (the light in the dark, the rainbow on the drop).
+        // Songs with air and contrast suit it best (the light in the dark, the diamond on the drop).
         [](const SongLook& l) { return 0.65f + 0.25f * l.airWeight + 0.2f * (1.f - l.brightness) + 0.2f * l.dynamics; },
         [] {
             std::vector<std::string> v;

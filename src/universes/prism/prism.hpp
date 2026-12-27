@@ -5,6 +5,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/prism/diamond.hpp"
 
 class PrismUniverse : public Universe {
 public:
@@ -17,7 +18,6 @@ public:
     void dropEnd() override { inDrop_ = false; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
-    void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
@@ -54,11 +54,8 @@ private:
     vec2 accDir_[SLOTS];
     vec3 lit_[SLOTS];
     vec2 litDir_[SLOTS];
-    float airK_ = 1.f;        // how bright a white shaft is in the haze (dimmer on a drop: the colors lead)
+    float airK_ = 1.f;        // how bright a white shaft is in the haze (dimmer in a drop, before the diamond)
     float disp_ = 0.f;        // dispersion (0: white light through the glass .. a full spectrum fanning out)
-    float dispBase_ = 0.f;    // the dispersion before the kick's breath
-    float kickFan_ = 0.f;     // the kick's envelope, widening the spectra in a drop
-    float rig_ = 0.f;         // the drop's rig of thin beams (0 .. 1)
     vec3 tintOf(int type) const { return tint_[type < 0 ? 0 : type > 6 ? 6 : type]; }
 
     struct Beam { float on = 0.f; };
@@ -86,6 +83,8 @@ private:
     void drawHud(const std::vector<HudRect>& panels, float mul);
     float hudMul_ = 1.f; // the frame's fade, on the inks
 
+    prism_drop::Diamond diamond_; // the drop
+
     // ---- GL.
     GLuint progLight_ = 0, progScene_ = 0, progCube_ = 0, progFinal_ = 0, progPanel_ = 0;
     GLuint quadVbo_ = 0, instVao_ = 0, instVbo_ = 0, panelVao_ = 0, panelVbo_ = 0;
@@ -105,12 +104,10 @@ private:
     int level_ = 1;
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
-    bool inDrop_ = false, sectionKnown_ = false, sectionDrop_ = false;
-    float dropWait_ = 0.f, dropT_ = 99.f, dropAmp_ = 0.f;
-    float rainbow_ = 0.f;     // the drop's state (0 .. 1, eased)
-    float chorus_ = 0.f;      // a peak that is not a drop
+    bool inDrop_ = false;
+    float dropT_ = 99.f, dropAmp_ = 0.f;
+    float chorus_ = 0.f;      // a peak
     float quadT_ = 99.f;
-    float kickIn_ = 0.f;
     double lastHalfBeat_ = -1.0;
     float slow_ = 0.f;
     bool slowOn_ = false;
