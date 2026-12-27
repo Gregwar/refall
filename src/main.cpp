@@ -2802,8 +2802,10 @@ bool App::frame() {
                 const double upd = std::chrono::duration<double, std::milli>(r0 - frameStart).count();
                 statFrames_++; statUpd_ += upd; statCpu_ += cpu; statGpu_ += ns / 1e6;
                 statCpuMax_ = std::max(statCpuMax_, cpu); statGpuMax_ = std::max(statGpuMax_, ns / 1e6);
-                static const bool slow = std::string(std::getenv("REFALL_FRAME_STATS")) == "slow"; // =slow: each frame over 10 ms
-                if (slow && std::max(cpu, ns / 1e6) > 10.0)
+                static const std::string how = std::getenv("REFALL_FRAME_STATS"); // =slow (or slow:ms): each frame over 10 ms (or that long)
+                static const bool slow = how.rfind("slow", 0) == 0;
+                static const double over = how.size() > 5 ? std::atof(how.c_str() + 5) : 10.0;
+                if (slow && std::max(cpu, ns / 1e6) > over)
                     std::printf("[stats] slow frame at %.2f s (song %.2f s): drawing calls %.1f ms, GPU %.1f ms (%s%s)\n", runTime_,
                                 songTime_, cpu, ns / 1e6, R_.label().c_str(), R_.changing() ? ", changing" : "");
             }
