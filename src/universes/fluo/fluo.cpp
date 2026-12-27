@@ -1,35 +1,29 @@
 // FLUO: fluorescent paint splashed on a dark wall.
 //
-// One world: a dark, matte, textured wall (painted black, raw concrete, slate, a night-blue coat), a well marked
-// only by a calmer patch of it, and pieces of flashy fluorescent paint. When a line clears, its blocks vanish at
-// once and burst into gobs of their paint thrown out of the well, which fly to the wall on either side and splash
-// where they land: a ragged blob spreading from the impact, stretched along the flight, streaks and droplets
-// flung onward, sometimes a drip running down. The paint never goes away: every splash of the song stays on the
-// wall, the newest over the oldest, so the wall becomes the song's own painting. Behind the well and the stack the
-// paint sinks into the wall (the blocks read clearly), and it is held back under the HUD's columns and text.
+// The wall is matter seen under a lamp that moves slowly along it: old bricks under black paint, cast concrete, split
+// slate, trowelled plaster. When a line clears, its blocks burst into gobs of their paint, thrown out of the well
+// to one side; they land as one splash made of the line's own colors: a swollen body, rays, a long whip flung onward in
+// the direction it came from, fine drops, runs that drip slowly down. Each finds its place on the wall by what is
+// there already, so that a painting composes itself with calm between its parts. The paint is thick and glossy, gives
+// its light to the wall around it, blends where it meets paint still wet, and after half a minute has sunk into the
+// wall: a deep stain, the wall's relief on it. So the wall never fills up. Behind the well, the HUD's columns and its lines
+// the paint is held back.
 //
-// The paint is wet, with a relief (its thickness: thicker rims, domed droplets and drips, paint piled over paint)
-// lit by a light drifting slowly across the wall, so its highlights slide over the stains. No halo around them.
+// The drop is the light's: nothing new is laid on the wall. Foreseen (MusicState::toDrop: src/dropmove.hpp), the lamp goes
+// down first and leaves the wall all but dark; on the hit, and on each bar, a wave of black light (its hue the variant's own)
+// leaves the foot of the well and crosses the wall: the paint it reaches gives its color back in full, the stains sunk
+// into the wall of late give theirs again, and all of it floods the wall far around with its light. Where the wall is still
+// bare of the lines' paint, old splashes hidden in it show (layHidden); after the drop they sink slowly.
 //
-// Staging: the room's light is low at calm, fuller at mid, brightest at a chorus; under it the paint is dull and
-// matte-ish. A drop (a real one, not a chorus) turns the lights off and a blacklight on: the wall sinks into a deep
-// violet and the stains light up one region after another, saturated and fluorescent (swelling a little on the
-// drop, then settling: no pulse); the drop's kicks set the wet paint dripping here and there. After the drop the
-// lights come back and the stains go dull again. Slow motion drains the paint of its color (only the pieces keep
-// theirs). A lock flicks a few specks of paint from the impact; a quad throws two big gobs far onto the walls;
-// game over bursts the whole stack from the top down. A new song in FLUO fades the wall back to clean; a change of
-// universe arrives on a clean wall. Around a song: the room's light comes up on the clean wall (the setup); the
-// lights go off and the blacklight comes on, the painting glowing a last time (the teardown).
-//
-// Rendering: finished splashes are stamped once into a persistent pair of buffers (color, premultiplied "over";
-// thickness, added), so the cost stays constant however many there are; splashes still spreading and drips still
-// running are redrawn each frame into a "wet" pair over them. See shaders.hpp.
+// Slow motion drains the paint of its color; a game over throws the whole stack on the wall, clean again about six
+// seconds later; a new song in FLUO lets what is there sink; a change of universe arrives on a clean wall. Around a song:
+// the lamp comes up on the clean wall (the setup); it goes, and the painting glows a last time (the teardown).
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like RISOGRAPH).
 #include "universes/fluo/fluo.hpp"
 
 #include <algorithm>
-#include <cstdio>
+#include <cmath>
 #include <cstring>
 
 #include "layout.hpp"
@@ -53,6 +47,8 @@ using ugl::setMat;
 
 GLuint compile(const char* vs, const char* fs, const char* name) {
     std::string f(fs);
+    const size_t at = f.find("//FIELD");
+    if (at != std::string::npos) f.replace(at, 7, shaders::FIELD_GLSL);
     f.insert(f.find('\n') + 1, shaders::COMMON_GLSL);
     return ugl::program(vs, f.c_str(), name);
 }
@@ -60,34 +56,43 @@ GLuint compile(const char* vs, const char* fs, const char* name) {
 vec2 v2(float x, float y) { return vec2{x, y}; }
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 
-// The variants: a wall (two tones, its texture: blotches of the coat, grain, pores, mottle), the color it takes
-// under the blacklight, the HUD's text and accent, and the seven fluorescent paints of the pieces (I O T S Z J L).
+// The variants: the wall (two tones, its kind: see WALL_FS), the color it takes under the black light, the HUD's text
+// and accent, and the seven fluorescent paints of the pieces (I O T S Z J L).
 struct VariantDef {
     const char* name;
     unsigned wallA, wallB, uv, text, accent;
-    float blotch, grain, pores, mottle;
+    int kind;
     unsigned piece[7];
 };
 const VariantDef VARIANTS[] = {
-    // a matte black coat, a fine grain: the classic fluo set
-    {"BLACKLIGHT", 0x151517, 0x0f0f13, 0x0d0720, 0xe9e7ec, 0xff2d8a, 0.55f, 0.85f, 0.15f, 0.6f,
+    // old bricks painted black: the classic fluo set
+    {"BLACKLIGHT", 0x34343a, 0x1b1b21, 0x23105c, 0xe9e7ec, 0xff2d8a, 0,
      {0x00eaff, 0xfff200, 0xb44dff, 0x3dff2e, 0xff2d8a, 0x3a7dff, 0xff8a00}},
-    // raw dark concrete: blotchy, pitted; acid paints
-    {"CONCRETE", 0x2b2b2c, 0x1e1f21, 0x0c0a1e, 0xe7e5e0, 0xd4ff1f, 0.85f, 0.95f, 0.75f, 0.8f,
+    // raw cast concrete: acid paints
+    {"CONCRETE", 0x5c5a57, 0x37373a, 0x0c2266, 0xe7e5e0, 0xd4ff1f, 1,
      {0x19ffd1, 0xffe81a, 0xff3df0, 0x9cff1f, 0xff2e4d, 0x7375ff, 0xff7a1a}},
-    // green-black slate: warm paints
-    {"SLATE", 0x171f1c, 0x0f1513, 0x080d1f, 0xe2e9e5, 0xff4fd8, 0.5f, 0.75f, 0.3f, 0.7f,
+    // green-black split slate: warm paints
+    {"SLATE", 0x2f423c, 0x16211e, 0x053a3c, 0xe2e9e5, 0xff4fd8, 2,
      {0x29d8ff, 0xffef2e, 0xff4fd8, 0x45ff7a, 0xff4a3d, 0xa070ff, 0xff9a1f}},
-    // a night-blue coat: cool paints
-    {"NIGHT BLUE", 0x111729, 0x0a0e1b, 0x110726, 0xe4e9f4, 0x00ffe1, 0.55f, 0.75f, 0.12f, 0.6f,
+    // night-blue plaster: cool paints
+    {"NIGHT BLUE", 0x223766, 0x121d3c, 0x4e0e4c, 0xe4e9f4, 0x00ffe1, 3,
      {0x00ffe1, 0xfff700, 0xc05cff, 0x8aff2b, 0xff2e6e, 0x38b8ff, 0xff8a1a}},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
+
+const vec2 LIFE = {7.f, 32.f}; // the paint is fresh until, has sunk into the wall by (s)
+constexpr float STAIN = 110.f;  // and its stain is gone by
 
 float easeOut(float t) {
     t = saturate(t);
     return 1.f - (1.f - t) * (1.f - t) * (1.f - t);
 }
+// a drop of paint landing: it swells a little too far, and settles
+float swell(float t) {
+    if (t <= 0.f) return 0.f;
+    return 1.f - std::exp(-5.5f * t) * std::cos(4.2f * t);
+}
+float len2(vec2 a) { return std::sqrt(a.x * a.x + a.y * a.y); }
 
 } // namespace
 
@@ -97,8 +102,10 @@ float easeOut(float t) {
 
 bool FluoUniverse::init(int width, int height) {
     progWall_ = compile(ugl::FULLSCREEN_VS, shaders::WALL_FS, "fluo wall");
-    progPaint_ = compile(shaders::PAINT_VS, shaders::PAINT_FS, "fluo paint");
-    progFlat_ = compile(ugl::FULLSCREEN_VS, shaders::FLAT_FS, "fluo flat");
+    progField_ = compile(shaders::FIELD_VS, shaders::FIELD_FS, "fluo field");
+    progStamp_ = compile(ugl::FULLSCREEN_VS, shaders::STAMP_FS, "fluo stamp");
+    progGlow_ = compile(ugl::FULLSCREEN_VS, shaders::GLOW_FS, "fluo glow");
+    progBlur_ = compile(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "fluo blur");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMPOSITE_FS, "fluo composite");
     progPlay_ = compile(shaders::PLAY_VS, shaders::PLAY_FS, "fluo play");
     progPanel_ = compile(shaders::PANEL_VS, shaders::PANEL_FS, "fluo panel");
@@ -141,8 +148,9 @@ void FluoUniverse::resize(int width, int height) {
     viewC_ = v2(cam.target.x, cam.target.y);
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     px_ = 2.f * hh / height_;
-    wallT_.create(width_, height_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    for (ugl::Target& t : wall_) t.create(width_, height_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
     wallDirty_ = true;
+    wallMix_ = 1.f;
     // the paint is kept across a resize (scaled into the new buffers)
     auto remake = [&](ugl::Target& t, GLenum internal, GLenum format) {
         ugl::Target old = t;
@@ -159,19 +167,27 @@ void FluoUniverse::resize(int width, int height) {
         }
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     };
-    remake(paintT_, GL_RGBA16F, GL_RGBA);
-    remake(heightT_, GL_R16F, GL_RED);
-    wetT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    wetHT_.create(width_, height_, GL_R16F, GL_RED, GL_HALF_FLOAT);
+    for (int i = 0; i < 2; i++) {
+        remake(paint_[i], GL_RGBA16F, GL_RGBA);
+        remake(coat_[i], GL_RG16F, GL_RG);
+    }
+    for (ugl::Target* t : {&field_, &field2_}) t->create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    hidden_[0].create(width_, height_);
+    hidden_[1].create(width_, height_, GL_R16F, GL_RED, GL_HALF_FLOAT);
+    hiddenDue_ = true;
+    laidT_ = 1.f;
+    const int gh = std::max(24, std::min(135, height_ / 8)), gw = std::max(24, (int)(gh * aspect));
+    for (ugl::Target& t : flood_) t.create(gw, gh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    for (ugl::Target& t : glow_) t.create(gw, gh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    glowDirty_ = true;
 }
 
 FluoUniverse::~FluoUniverse() {
-    wallT_.destroy();
-    paintT_.destroy();
-    heightT_.destroy();
-    wetT_.destroy();
-    wetHT_.destroy();
-    for (GLuint p : {progWall_, progPaint_, progFlat_, progComp_, progPlay_, progPanel_}) glDeleteProgram(p);
+    for (auto* p : {wall_, paint_, coat_, glow_, flood_, hidden_})
+        for (int i = 0; i < 2; i++) p[i].destroy();
+    field_.destroy();
+    field2_.destroy();
+    for (GLuint p : {progWall_, progField_, progStamp_, progGlow_, progBlur_, progComp_, progPlay_, progPanel_}) glDeleteProgram(p);
     for (GLuint v : {instVao_, panelVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, instVbo_, panelVbo_}) glDeleteBuffers(1, &b);
 }
@@ -183,7 +199,7 @@ FluoUniverse::~FluoUniverse() {
 void FluoUniverse::setSong(const SongLook& t, float seconds) {
     if (t.variant >= 0) variant_ = t.variant % VARIANT_COUNT;
     else {
-        // the key's hue picks the wall; night songs (minor, dark) lean to the black or night-blue coats
+        // the key's hue picks the wall; night songs (minor, dark) lean to the black or night-blue ones
         float h = std::fmod(t.hue / TAU, 1.f);
         if (h < 0) h += 1.f;
         static const int BY_HUE[6] = {0, 1, 2, 3, 0, 2};
@@ -193,17 +209,18 @@ void FluoUniverse::setSong(const SongLook& t, float seconds) {
         variant_ = v;
     }
     rng_ = Rng(t.seed ^ 0xF1000ull);
+    hiddenSeed_ = t.seed ^ 0x41DDull;
+
+    side_ = rng_.chance(0.5f) ? 1.f : -1.f;
+    bpm_ = t.bpm > 1.f ? t.bpm : 120.f;
     if (seconds <= 0.f) {
         palSet_ = false;
         clearPaint();
     } else {
-        // a new song in the same room: the wall fades back to clean
+        // a new song in the same room: what is on the wall sinks into it, faster
         flies_.clear();
         dying_.clear();
-        splashes_.clear();
-        drips_.clear();
-        recent_.clear();
-        wipe_ = 1.4f;
+        wipe_ = 3.f;
     }
 }
 
@@ -211,10 +228,12 @@ void FluoUniverse::clearPaint() {
     flies_.clear();
     dying_.clear();
     splashes_.clear();
-    drips_.clear();
-    recent_.clear();
-    stamps_.clear();
-    wipe_ = -1.f; // done on the next frame (GL)
+    laid_.clear();
+    laidT_ = 1.f;
+    stay_ = 0.f;
+    over_ = 0.f;
+    marks_.clear();
+    cleared_ = true; // done on the next frame (GL)
 }
 
 void FluoUniverse::setLevel(int level, float, float seconds, float impact) {
@@ -223,26 +242,22 @@ void FluoUniverse::setLevel(int level, float, float seconds, float impact) {
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
-        dropWait_ = 0.f;
         lv_ = lvFrom_ = lvTo_ = (float)level;
         lvT_ = 1.f;
         return;
     }
     const bool rising = level > level_;
-    if (rising && level >= 2) dropWait_ = 1.f; // the peak is announced just before its downbeat: wait for drop()
     level_ = level;
     lvFrom_ = lv_;
     lvTo_ = (float)level;
     lvT_ = 0.f;
-    lvDur_ = std::clamp(seconds, rising ? 1.0f + 0.8f * (1.f - impact) : 2.5f, 6.f);
+    lvDur_ = std::clamp(seconds, rising ? 1.4f + 0.8f * (1.f - impact) : 2.5f, 6.f);
 }
 
-// The drop: the lights go off and the blacklight on (fast, a third of a second), the stains light up.
-void FluoUniverse::drop(float strength) {
-    if (level_ >= 2) inDrop_ = true;
-    dropWait_ = 0.f;
+void FluoUniverse::drop(float) {
+    inDrop_ = true;
+    waves_ = 0;
     dropT_ = 0.f;
-    dropAmp_ = 0.6f + 0.4f * saturate(strength);
 }
 
 vec2 FluoUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
@@ -250,7 +265,7 @@ vec2 FluoUniverse::project(const vec3& p) const { return layout::project(vp_, p,
 TransitionHints FluoUniverse::hints() const {
     const VariantDef& d = VARIANTS[variant_];
     TransitionHints h;
-    h.background = ugl::toLinear(hex(d.wallA));
+    h.background = ugl::toLinear(hex(d.wallB));
     h.ink = ugl::toLinear(hex(d.accent));
     h.accent = ugl::toLinear(hex(d.piece[0]));
     h.light = false;
@@ -259,286 +274,416 @@ TransitionHints FluoUniverse::hints() const {
 }
 
 // =====================================================================================================
-// Splashes
+// Paint
 // =====================================================================================================
 
-// A splash at c (board units): a ragged main blob with a few lobes, streaks and trails of droplets flung outward
-// (most of them along dir), a spray of fine droplets, and sometimes drips. stretch > 1: an oblique hit, the blob
-// elongated along dir. Everything appears as the burst's front passes it (a fraction of a second).
-void FluoUniverse::splash(vec2 c, vec3 color, float scale, vec2 dir, float delay, float stretch) {
-    Splash s;
-    s.c = c;
-    s.color = color;
-    s.delay = delay;
-    s.dur = 0.1f + 0.05f * std::min(scale, 2.f);
+void FluoUniverse::add(Splash& s, vec2 a, vec2 b, float ra, float rb, float at, float grow, const vec3& c, float rough) {
+    s.strokes.push_back({a, b, ra, rb, at, grow, c, rough});
+    const float r = std::max(ra, rb) * 1.4f + 0.3f;
+    s.lo = v2(std::min(s.lo.x, std::min(a.x, b.x) - r), std::min(s.lo.y, std::min(a.y, b.y) - r));
+    s.hi = v2(std::max(s.hi.x, std::max(a.x, b.x) + r), std::max(s.hi.y, std::max(a.y, b.y) + r));
+    s.end = std::max(s.end, at + std::max(grow * 2.5f, 0.5f));
+}
+
+// Paint running down from p: a thin trail, a bead at its end.
+void FluoUniverse::addRun(Splash& s, vec2 p, float w, float len, float at, const vec3& c) {
+    Run r{p, w, len, at, rng_.range(0.9f, 1.7f) * std::sqrt(std::max(len, 0.5f)), rng_.range(0.f, 100.f), c};
+    s.runs.push_back(r);
+    s.lo.y = std::min(s.lo.y, p.y - len - 0.6f);
+    s.end = std::max(s.end, at + r.tau * 3.f);
+}
+
+// A ray flung from p: a ligament tapering to a thread, a drop at its tip, others flown further on the same line.
+void FluoUniverse::ray(Splash& s, vec2 p, float ang, float len, float w, float at, float speed, const vec3& c, float sag) {
     Rng& r = rng_;
-    const float R0 = 0.66f * scale * r.range(0.85f, 1.15f);
-    const float dirA = std::atan2(dir.y, dir.x);
-    auto gauss = [&]() { return (r.uniform() + r.uniform() + r.uniform() - 1.5f) * 1.15f; };
-    auto angle = [&](float focus) { return r.chance(focus) ? dirA + gauss() * (stretch > 1.f ? 0.55f : 0.95f) : r.range(0.f, TAU); };
-    auto add = [&](vec2 a, vec2 b, float ra, float rb, float kind, float rough, float lobes, float st, float d0, float d1,
-                   bool capsule) {
-        SPrim p;
-        p.q = {{a.x, a.y, b.x, b.y}, {ra, rb, kind, r.uniform()}, {color.x, color.y, color.z, 1.f},
-               {rough, lobes, dirA, st}};
-        p.d0 = d0;
-        p.d1 = d1;
-        p.capsule = capsule;
-        s.prims.push_back(p);
-        s.reach = std::max(s.reach, std::max(d0, d1));
-    };
-    // the main blob and its lobes
-    add(c, c, R0, R0, 1.f, 0.35f, 1.f, stretch, 0.f, 0.f, false);
-    const int lobes = r.irange(3, 6);
-    for (int i = 0; i < lobes; i++) {
-        const float a = angle(0.5f), off = R0 * r.range(0.4f, 0.9f) * (stretch > 1.f ? 1.3f : 1.f);
-        const vec2 p = v2(c.x + std::cos(a) * off, c.y + std::sin(a) * off);
-        add(p, p, R0 * r.range(0.28f, 0.55f), 0.f, 1.f, 0.4f, 0.7f, 1.f, off * 0.5f, 0.f, false);
+    const vec2 d = v2(std::cos(ang), std::sin(ang));
+    auto on = [&](float l) { return v2(p.x + d.x * l, p.y + d.y * l - sag * l * l); };
+    const int n = std::clamp((int)(len / 0.45f), 2, 7);
+    const float bulge = r.range(0.3f, 0.7f);
+    vec2 prev = p;
+    float rp = w;
+    for (int i = 1; i <= n; i++) {
+        const float u = (float)i / n;
+        const vec2 q = on(len * u);
+        float rr = w * (0.16f + 0.84f * std::pow(1.f - u, 2.2f));
+        if (std::fabs(u - bulge) < 0.5f / n) rr *= 1.5f; // the thread gathers into a bead here and there
+        add(s, prev, q, rp, rr, at + len * (u - 1.f / n) / speed, len / n / speed, c, 0.25f);
+        prev = q;
+        rp = rr;
     }
-    // streaks and trails of droplets
-    const int rays = r.irange(4, 8);
-    for (int i = 0; i < rays; i++) {
-        const float a = angle(0.7f);
-        const float along = std::max(0.f, std::cos(a - dirA));
-        const float u = r.uniform();
-        const float L = scale * (0.7f + 1.9f * u * u) * (1.f + 0.6f * along) * (stretch > 1.f ? 0.7f + 0.5f * along : 1.f);
-        const vec2 d = v2(std::cos(a), std::sin(a));
-        const float w0 = R0 * r.range(0.2f, 0.36f);
-        const float start = R0 * 0.55f;
-        if (r.chance(0.4f)) {
-            const vec2 a0 = v2(c.x + d.x * start, c.y + d.y * start), b0 = v2(c.x + d.x * L, c.y + d.y * L);
-            add(a0, b0, w0, w0 * r.range(0.3f, 0.5f), 0.f, 0.6f, 0.f, 1.f, start, L, true);
-            const float e = L + w0 * 1.3f;
-            const vec2 tip = v2(c.x + d.x * e, c.y + d.y * e);
-            add(tip, tip, w0 * r.range(0.6f, 1.1f), w0, 0.f, 0.4f, 0.f, 1.f, L, 0.f, false);
-        } else {
-            const int k = r.irange(3, 5);
-            const vec2 perp = v2(-d.y, d.x);
-            for (int j = 0; j < k; j++) {
-                const float f = (j + 1.f) / k;
-                const float dist = R0 * 1.1f + (L - R0 * 1.1f) * std::pow(f, 0.8f);
-                const float jit = r.range(-0.08f, 0.08f) * scale;
-                const vec2 p = v2(c.x + d.x * dist + perp.x * jit, c.y + d.y * dist + perp.y * jit);
-                const float rr = w0 * lerpf(1.15f, 0.45f, f);
-                add(p, p, rr, rr, 0.f, 0.4f, 0.f, 1.f, dist, 0.f, false);
-            }
+    const float tip = std::max(0.045f, w * r.range(0.34f, 0.62f));
+    add(s, prev, on(len + tip * 0.7f), tip * 0.8f, tip, at + len / speed, 0.12f, c, 0.12f);
+    float l = len + tip * 2.f;
+    for (int k = r.irange(0, 4); k > 0; k--) {
+        l += r.range(0.18f, 0.7f) * (0.6f + 0.25f * len);
+        const float rr = tip * r.range(0.3f, 0.85f), st = rr * r.range(0.3f, 2.2f);
+        add(s, on(l), on(l + st), rr, rr * 0.8f, at + l / speed, 0.1f, c, 0.1f);
+    }
+}
+
+// Fine drops thrown about `ang`, thick near it and near the source, rare far away.
+void FluoUniverse::spatter(Splash& s, vec2 p, float ang, float cone, float reach, int n, float size, float at, float speed, const vec3& c) {
+    Rng& r = rng_;
+    for (int i = 0; i < n; i++) {
+        const float g = r.uniform() + r.uniform() + r.uniform() - 1.5f;
+        const float a = ang + g * cone, u = r.uniform();
+        const float l = reach * (0.12f + 0.88f * u * u);
+        const float v = r.uniform(), rr = size * (0.25f + 1.0f * v * v * v);
+        const vec2 q = v2(p.x + std::cos(a) * l, p.y + std::sin(a) * l);
+        const float st = rr * r.range(0.f, 1.6f);
+        add(s, q, v2(q.x + std::cos(a) * st, q.y + std::sin(a) * st), rr, rr * 0.8f, at + l / speed, 0.1f, c, 0.1f);
+    }
+}
+
+// Paint thrown along a path (0..1, L long) in `seconds`: several strands side by side, W wide in all at its fullest,
+// weaving, holes opening between them, thinning and breaking into drops at the end.
+void FluoUniverse::whip(Splash& s, const std::function<vec2(float)>& path, float seconds, float W, int strands,
+                     const std::vector<vec3>& colors, float at, float threads) {
+    Rng& r = rng_;
+    float L = 0.f;
+    for (int i = 0; i < 24; i++) { const vec2 a = path(i / 24.f), b = path((i + 1) / 24.f); L += len2(v2(b.x - a.x, b.y - a.y)); }
+    L = std::max(L, 0.2f);
+    const float speed = L / seconds;
+    auto way = [&](float u) { const vec2 a = path(u - 0.004f), b = path(u + 0.004f); const vec2 d = v2(b.x - a.x, b.y - a.y); const float l = std::max(1e-5f, len2(d)); return v2(d.x / l, d.y / l); };
+    // (it slows on its way: fast at first)
+    auto when = [&](float u) { return at + seconds * (0.72f * u + 0.28f * u * u); };
+    for (int k = 0; k < strands; k++) {
+        const float f = strands > 1 ? (float)k / (strands - 1) * 2.f - 1.f : 0.f;
+        const float w0 = W * (strands > 1 ? 0.62f : 1.f) * (1.f - 0.4f * std::fabs(f)) * r.range(0.8f, 1.15f);
+        const float ph = r.range(0.f, 50.f), waves = L / (5.f * (0.4f + W)), open_ = r.range(0.45f, 0.8f);
+        const vec3 c = colors[(size_t)k % colors.size()];
+        const float breaks = r.range(0.66f, 0.88f), end = r.range(0.88f, 1.f);
+        auto off = [&](float u) { // across the path: gathered at the start, opening, crossing
+            const float o = smoothstepf(0.02f, 0.45f, u) * (1.f - 0.35f * smoothstepf(0.6f, 1.f, u));
+            return W * (f * (0.25f + 1.15f * o) + open_ * o * std::sin(ph + u * waves * 3.f) + 0.25f * o * std::sin(ph * 2.f + u * waves * 7.1f));
+        };
+        auto pos = [&](float u) { const vec2 p = path(u), d = way(u); const float o = off(u); return v2(p.x - d.y * o, p.y + d.x * o); };
+        auto width = [&](float u) {
+            const float env = std::pow(std::max(0.f, 1.f - u), 0.7f) * (0.55f + 0.45f * smoothstepf(0.f, 0.16f, u)) + 0.04f;
+            const float beads = 1.f + 0.30f * std::sin(ph * 3.f + u * waves * 5.3f) + 0.22f * std::sin(ph * 5.f + u * waves * 12.7f);
+            return std::max(0.035f, w0 * env * beads);
+        };
+        vec2 prev = pos(0.f);
+        float rp = width(0.f), u = 0.f;
+        while (u < end) {
+            const float step = std::clamp(rp * 0.9f, 0.16f, 0.7f) / L;
+            const float u1 = std::min(end, u + step);
+            const vec2 q = pos(u1), d = way(u1);
+            const float rr = width(u1), dir = std::atan2(d.y, d.x), t = when(u), t1 = when(u1);
+            const bool gone = u1 > breaks && r.chance(0.35f + 0.6f * (u1 - breaks) / (1.f - breaks)); // it breaks into drops
+            if (!gone) add(s, prev, q, rp, rr, t, std::max(0.10f, (t1 - t) * 1.6f), c, 0.3f);
+            // threads leaving it, thrown outward
+            if (r.chance(threads) && u1 > 0.08f && rr > 0.07f)
+                ray(s, q, dir + (r.chance(0.5f) ? 1.f : -1.f) * r.range(0.2f, 0.8f), (0.6f + 2.6f * r.uniform() * r.uniform()) * (0.6f + W),
+                    std::min(rr * 0.5f, 0.17f), t1, std::max(6.f, 0.7f * speed), c, 0.02f);
+            if (r.chance(threads * 0.8f)) spatter(s, q, dir, 0.6f, 2.6f + 1.8f * W, r.irange(2, 6), 0.09f, t1, std::max(6.f, speed), c);
+            prev = q;
+            rp = rr;
+            u = u1;
+        }
+        // drops flown on, past its end
+        const vec2 d = way(end);
+        spatter(s, prev, std::atan2(d.y, d.x), 0.18f, 2.5f + 3.f * W, r.irange(5, 10), 0.13f, when(end), std::max(6.f, speed), c);
+    }
+}
+
+// A line's splash at c, coming in along dir, R its size, made of the line's colors (the first its main one). No two
+// alike: struck head on, a heavy body and its crown of rays; struck slantwise, drawn out, a long whip flung onward.
+void FluoUniverse::splash(vec2 c, vec2 dir, float R, const std::vector<vec3>& colors, float delay) {
+    Rng& r = rng_;
+    Splash s;
+    s.birth = clock_;
+    s.id = splashId_++;
+    const float l = std::max(1e-3f, len2(dir)), a0 = std::atan2(dir.y / l, dir.x / l);
+    const vec2 d = v2(std::cos(a0), std::sin(a0)), n = v2(-d.y, d.x);
+    const vec3 main = colors[0], second = colors.size() > 1 ? colors[1] : colors[0];
+    const float V = 26.f;                  // how fast the paint spreads
+    const float slant = r.uniform();       // 0 head on .. 1 slantwise
+    const float heavy = lerpf(1.f, 0.62f, slant);
+    // the body: a few heavy strokes, drawn out along the way it came
+    const int nb = r.irange(4, 6);
+    for (int i = 0; i < nb; i++) {
+        const float x = R * r.range(-0.6f, 0.8f) * (1.f + 0.9f * slant), y = R * 0.7f * heavy * (r.uniform() + r.uniform() - 1.f);
+        const vec2 a = v2(c.x + d.x * x + n.x * y, c.y + d.y * x + n.y * y);
+        const float L = R * r.range(0.4f, 1.1f) * (1.f + slant), da = a0 + r.range(-0.6f, 0.6f) * (1.2f - slant);
+        const float rr = R * r.range(0.30f, 0.55f) * heavy;
+        add(s, a, v2(a.x + std::cos(da) * L, a.y + std::sin(da) * L), rr, rr * r.range(0.4f, 0.8f), delay + std::fabs(x) / V, 0.22f,
+            i < nb - 1 ? main : second, 0.6f);
+    }
+    // the crown: in tufts, short behind, long ahead
+    const int tufts = r.irange(4, 6);
+    for (int k = 0; k < tufts; k++) {
+        const float mid = r.range(0.f, TAU), wide = r.range(0.25f, 0.7f), strong = r.uniform();
+        const int m = r.irange(2, 5);
+        for (int i = 0; i < m; i++) {
+            const float a = mid + wide * ((i + 0.5f) / m * 2.f - 1.f) + r.range(-0.08f, 0.08f);
+            const float ahead = std::cos(a - a0), u = r.uniform();
+            if (ahead < -0.2f && r.chance(0.75f * slant)) continue;
+            const float L = R * (0.25f + (0.5f + 1.3f * strong * strong) * u + 1.3f * std::max(0.f, ahead) * u * u);
+            const float base = R * (0.5f + 0.35f * std::fabs(ahead)) * (std::fabs(ahead) > 0.7f ? 1.f + 0.7f * slant : heavy);
+            const vec2 p = v2(c.x + std::cos(a) * base, c.y + std::sin(a) * base);
+            ray(s, p, a + 0.25f * std::sin(a0 - a) * ahead, L, R * r.range(0.09f, 0.24f) * (0.6f + 0.4f * heavy), delay + base / V, V, main, 0.012f);
         }
     }
-    // the spray
-    const int sats = r.irange(6, 12);
-    for (int i = 0; i < sats; i++) {
-        const float a = angle(0.6f);
-        const float dist = R0 * 1.15f + scale * 2.4f * std::pow(r.uniform(), 1.8f);
-        const vec2 p = v2(c.x + std::cos(a) * dist, c.y + std::sin(a) * dist);
-        const float rr = scale * r.range(0.02f, 0.07f);
-        add(p, p, rr, rr, 0.f, 0.3f, 0.f, 1.f, dist, 0.f, false);
+    // the whip flung onward, curving down as it goes
+    if (slant > 0.3f) {
+        const float len = R * lerpf(2.5f, 7.f, slant), a1 = a0 + r.range(-0.25f, 0.25f), fall = r.range(0.2f, 0.5f) * len;
+        const vec2 p0 = v2(c.x + d.x * R * 0.5f, c.y + d.y * R * 0.5f), v = v2(std::cos(a1) * len, std::sin(a1) * len);
+        whip(s, [=](float t) { return v2(p0.x + v.x * t, p0.y + v.y * t - fall * t * t); }, 0.25f + 0.25f * slant, R * r.range(0.30f, 0.42f),
+             slant > 0.6f ? 2 : 1, {main, second}, delay + 0.03f, 0.10f);
     }
-    // drips, from the blob's lower edge, once it has landed
-    if (r.chance(0.25f)) {
-        const int n = 1;
-        for (int i = 0; i < n; i++)
-            s.drips.push_back({v2(c.x + r.range(-0.6f, 0.6f) * R0, c.y - R0 * r.range(0.4f, 0.7f)), R0 * r.range(0.1f, 0.17f),
-                               scale * r.range(0.6f, 2.6f)});
+    spatter(s, c, a0, 0.8f, R * 4.6f, r.irange(12, 20), 0.075f, delay, V, main);
+    spatter(s, c, a0 + r.range(-0.5f, 0.5f), 0.3f, R * 5.5f, r.irange(6, 11), 0.07f, delay, V, second);
+    // the runs, from under it
+    const int nd = r.irange(1, slant > 0.6f ? 2 : 4);
+    for (int i = 0; i < nd; i++) {
+        const float x = R * r.range(-0.7f, 0.7f) * heavy;
+        const float len = R * (0.8f + 4.f * r.uniform() * r.uniform());
+        addRun(s, v2(c.x + x, c.y - R * r.range(0.2f, 0.45f) * heavy), 0.03f + R * r.range(0.06f, 0.11f), len, delay + r.range(0.5f, 2.2f), main);
     }
+    marks_.push_back({v2(c.x + d.x * R * slant * 1.5f, c.y + d.y * R * slant * 1.5f), R * (1.7f + 0.8f * slant), clock_});
     splashes_.push_back(std::move(s));
 }
 
-void FluoUniverse::addRecent(const Recent& rc) {
-    if (recent_.size() < 64) recent_.push_back(rc);
-    else recent_[recentNext_++ % recent_.size()] = rc;
-}
-
-// Where a gob flung from `from` toward `side` (+1 right, -1 left) lands: mostly on the free wall beyond the HUD's
-// columns, sometimes nearer, by the well or over a column (held back there); a little higher or lower than the row.
-vec2 FluoUniverse::landing(vec2 from, float side) {
-    Rng& r = rng_;
-    const float edge = std::min(viewC_.x * side + viewH_.x - 1.2f, 21.f);
-    const bool far = r.chance(0.85f);
-    const float tx = far ? r.range(11.8f, std::max(12.f, edge)) : r.range(6.6f, 11.f);
-    const float D = std::max(1.f, std::fabs(side * tx - from.x));
-    vec2 to = v2(side * tx, from.y + D * r.range(-0.2f, 0.7f) + r.range(-1.f, 1.f));
-    if (!far) { // under a HUD column, never over its text
-        const float bottom = side > 0.f ? layout::RIGHT_COLUMN[1] : layout::LEFT_COLUMN[1];
-        to.y = std::min(to.y, bottom - 1.f);
+// The old splashes hidden in the wall, of the same hand as the lines': the drop's black light shows them where the wall is
+// still bare.
+void FluoUniverse::layHidden() {
+    std::vector<Splash> kept;
+    std::vector<Mark> marks;
+    kept.swap(splashes_);
+    marks.swap(marks_);
+    const Rng keep = rng_;
+    rng_ = Rng(hiddenSeed_);
+    for (int k = 0; k < 2; k++) {
+        const float s = k ? 1.f : -1.f, edge = viewH_.x, wide = edge - 12.f;
+        static const float AT[4][4] = {{0.42f, 0.10f, 1.75f, 0.5f}, {0.30f, 0.66f, 1.15f, 0.8f}, {0.55f, -0.52f, 1.45f, -0.4f}, {0.86f, 0.46f, 0.85f, 0.6f}}; // across, up, size, its way
+        int c = rng_.irange(0, 6);
+        for (const auto& a : AT) {
+            const vec2 at = layout::compact ? v2((a[0] - 0.55f) * 2.f * edge * s, viewC_.y + s * (viewH_.y - 4.5f + a[1])) : v2(s * (12.f + wide * a[0]), viewC_.y + viewH_.y * (a[1] + 0.05f * s));
+            const int d = (c + rng_.irange(1, 6)) % 7;
+            splash(at, v2(s * 0.8f, a[3]), a[2] * (layout::compact ? 0.6f : 1.f), {pieceColor(c), pieceColor(d)}, 0.f);
+            c = d;
+        }
     }
-    to.x = std::clamp(to.x, viewC_.x - viewH_.x + 0.8f, viewC_.x + viewH_.x - 0.8f);
-    to.y = std::clamp(to.y, viewC_.y - viewH_.y + 0.8f, viewC_.y + viewH_.y - 0.8f);
-    return to;
+    std::vector<const Splash*> of;
+    for (Splash& s : splashes_) { s.t = 100.f; of.push_back(&s); }
+    std::vector<Inst> q;
+    buildWet(of, q);
+    drawField(field_, q);
+    glUseProgram(progStamp_);
+    setPaintTextures(progStamp_, true);
+    set1f(progStamp_, "uKeep", 0.f); // (alone)
+    set1f(progStamp_, "uBirth", 0.f);
+    for (int out = 0; out < 2; out++) {
+        hidden_[out].bind();
+        set1i(progStamp_, "uOut", out);
+        ugl::drawFullscreen();
+    }
+    rng_ = keep;
+    splashes_.swap(kept);
+    marks_.swap(marks);
 }
 
-// A gob of paint thrown from `from` to `to` along an arc (arc: how high it rises, relative to the distance); it
-// splashes where it lands, the splash stretched along its flight.
-void FluoUniverse::fling(vec2 from, vec2 to, vec3 color, float scale, float delay, float arc) {
+// Where a splash of size R goes, on this side, from a line at this height: beside what is fresh there, touching it at
+// times, never on it, out of the HUD's way, near the height it came from.
+vec2 FluoUniverse::landing(float side, float y, float R) {
     Rng& r = rng_;
-    Fly f;
-    f.a = from;
-    f.b = to;
-    const vec2 d = v2(to.x - from.x, to.y - from.y);
-    const float dist = std::sqrt(d.x * d.x + d.y * d.y);
-    f.ctrl = v2(from.x + d.x * 0.5f, from.y + d.y * 0.5f + dist * arc);
-    f.delay = delay;
-    f.dur = 0.2f + 0.015f * dist;
-    f.r0 = 0.4f * std::min(scale, 2.f) * r.range(0.9f, 1.1f);
-    f.r1 = f.r0 * 0.6f;
-    f.scale = scale;
-    f.stretch = 1.2f + 0.5f * r.uniform();
-    f.color = color;
-    f.recent = std::fabs(to.x) > 5.6f;
-    flies_.push_back(f);
+    const float edge = std::fabs(viewC_.x * side + viewH_.x);
+    const float x0 = std::min(12.6f + R * 0.4f, edge * 0.8f), x1 = std::max(x0 + 0.3f, edge - 1.2f - R * 0.5f);
+    const float y0 = viewC_.y - viewH_.y + 2.5f, y1 = viewC_.y + viewH_.y - 2.6f;
+    vec2 best = v2(side * (x0 + x1) * 0.5f, y);
+    float top = -1e9f;
+    for (int i = 0; i < 60; i++) {
+        vec2 p = v2(side * r.range(x0, x1), r.range(y0, y1));
+        if (layout::compact) { // an upright screen: over the well, or under it, the columns left alone
+            p.x = side * r.range(0.5f, std::max(1.f, edge - 1.f));
+            p.y = r.chance(0.6f) ? r.range(std::min(12.f + R, y1), y1 + 1.f) : r.range(y0 - 1.f, std::max(-12.f - R, y0));
+        }
+        float s = -0.035f * std::fabs(p.y - (0.5f * y + 5.5f)) + r.range(0.f, 0.35f);
+        if (p.x < -10.5f && (p.y > y1 - 1.5f || p.y < y0 + 3.f)) s -= 1.2f; // the song's name, the universe's
+        for (const Mark& m : marks_) {
+            const float age = clock_ - m.birth;
+            if (age > LIFE.y * 0.9f) continue;
+            const float d = len2(v2(p.x - m.p.x, p.y - m.p.y)) / (m.r + R);
+            s -= (1.f - age / LIFE.y) * (d < 1.f ? 2.4f * (1.f - d) : 0.25f * std::min(1.f, d - 1.f));
+        }
+        if (s > top) { top = s; best = p; }
+    }
+    return best;
 }
 
-// Cleared (or dying) cells bursting: each run of up to three cells of one color along a row becomes one gob of its
-// paint, thrown out of the well to the side it is on (the middle ones either way) and splashing onto the wall where
-// it lands. The cells themselves are gone at once (the board has dropped them); the gobs leave from the row, the
-// nearest ones to the completing piece first, the rows from the top down (rowDelay: game over, whose cells are kept
-// in `dying` until their gob leaves).
-void FluoUniverse::rowBurst(const std::vector<GameEvent::CellInfo>& cells, int fromX, float scale, float delay0, float rowDelay,
-                            std::vector<Dying>* dying) {
+// Cleared (or dying) cells bursting: the runs of one color along a row become gobs of paint, thrown together out of the
+// well, to land as one splash of their colors: one side, then the other; three lines or more, both.
+void FluoUniverse::burst(const std::vector<GameEvent::CellInfo>& cells, int lines, float delay0, float rowDelay) {
     Rng& r = rng_;
-    int top = Game::H;
-    for (auto& c : cells) top = std::min(top, c.y);
     std::vector<GameEvent::CellInfo> cs;
     for (auto& c : cells)
         if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) cs.push_back(c);
+    if (cs.empty()) return;
     std::sort(cs.begin(), cs.end(), [](const auto& a, const auto& b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
-    for (size_t i = 0; i < cs.size();) {
-        size_t j = i + 1;
-        while (j < cs.size() && j - i < 3 && cs[j].y == cs[i].y && cs[j].x == cs[j - 1].x + 1 && cs[j].type == cs[i].type) j++;
-        const int n = (int)(j - i);
-        const float mx = (cs[i].x + cs[j - 1].x) * 0.5f;
-        const vec3 p = layout::cellPos(mx, (float)cs[i].y);
-        const vec2 from = v2(p.x, p.y + r.range(-0.15f, 0.15f));
-        const float side = p.x + r.range(-1.2f, 1.2f) >= 0.f ? 1.f : -1.f;
-        const float delay = delay0 + (cs[i].y - top) * rowDelay + std::fabs(mx - fromX) * 0.01f + r.range(0.f, 0.03f);
-        const vec3 col = pieceColor(cs[i].type) * r.range(0.92f, 1.04f);
-        fling(from, landing(from, side), col, scale * (0.45f + 0.13f * n) * r.range(0.85f, 1.1f), delay, r.range(0.08f, 0.3f));
-        if (dying)
-            for (size_t k = i; k < j; k++) dying->push_back({cs[k].x, cs[k].y, cs[k].type, -1, 0.f, delay});
-        i = j;
+    const int top = cs.front().y;
+    const bool both = lines >= 3;
+    for (int k = 0; k < (both ? 2 : 1); k++) {
+        const float side = both ? (k ? 1.f : -1.f) : side_;
+        if (!both) side_ = -side_;
+        int count[7] = {};
+        float y = 0.f;
+        int n = 0;
+        std::vector<Fly> gobs;
+        for (size_t i = 0; i < cs.size();) {
+            size_t j = i + 1;
+            while (j < cs.size() && j - i < 4 && cs[j].y == cs[i].y && cs[j].x == cs[j - 1].x + 1 && cs[j].type == cs[i].type) j++;
+            const vec3 p = layout::cellPos((cs[i].x + cs[j - 1].x) * 0.5f, (float)cs[i].y);
+            if (!both || p.x * side >= -0.6f) {
+                const int m = (int)(j - i), ty = std::clamp(cs[i].type, 0, 6);
+                count[ty] += m;
+                y += p.y * m;
+                n += m;
+                Fly f;
+                f.a = v2(p.x, p.y);
+                f.delay = delay0 + (cs[i].y - top) * rowDelay + r.range(0.f, 0.02f) + 0.006f * std::fabs(side * 5.f - p.x);
+                f.r = 0.20f + 0.075f * m;
+                f.color = pieceColor(ty);
+                f.seed = r.range(0.f, 100.f);
+                gobs.push_back(f);
+            }
+            i = j;
+        }
+        if (!n) continue;
+        y /= n;
+        std::vector<vec3> colors;
+        for (int c = 0; c < 2; c++) { // the line's two main colors
+            const int m = (int)(std::max_element(count, count + 7) - count);
+            if (count[m] > 0) colors.push_back(pieceColor(m));
+            count[m] = 0;
+        }
+        const float u = r.uniform();
+        const float R = lines >= 4 ? r.range(1.8f, 2.2f) : lines >= 2 ? r.range(1.25f, 1.7f) : 0.72f + 0.85f * u * u;
+        const vec2 to = landing(side, y, R);
+        const float dist = std::fabs(to.x - side * 5.f);
+        const vec2 ctrl = v2(lerpf(side * 5.f, to.x, 0.5f), lerpf(std::max(y, to.y) + dist * 0.35f, std::min(y, to.y) - dist * 0.05f, r.uniform()));
+        for (Fly& f : gobs) {
+            f.ctrl = v2(ctrl.x, ctrl.y + r.range(-0.5f, 0.5f));
+            f.b = v2(to.x + r.range(-0.5f, 0.5f) * R, to.y + r.range(-0.4f, 0.4f) * R);
+            f.dur = (0.30f + 0.012f * dist) * r.range(0.88f, 1.f);
+            flies_.push_back(f);
+        }
+        const float D = std::max(1.f, len2(v2(to.x - ctrl.x, to.y - ctrl.y)));
+        splash(to, v2((to.x - ctrl.x) / D, (to.y - ctrl.y) / D), R, colors, delay0 + 0.30f + 0.012f * dist);
     }
 }
 
-// Splashes spread and drips run (in the wet buffers, see buildWet); the gobs in flight land. Whatever is done is
-// stamped once into the persistent buffers.
-void FluoUniverse::updatePaint(float dt, float wdt) {
-    // the gobs fly and splashes grow at the real speed (a clear never lingers, even in slow motion)
-    for (Fly& f : flies_) {
-        f.t += dt;
-        if (f.t < f.delay + f.dur) continue;
-        vec2 dir = v2(f.b.x - f.ctrl.x, f.b.y - f.ctrl.y);
-        const float l = std::max(1e-4f, std::sqrt(dir.x * dir.x + dir.y * dir.y));
-        dir = v2(dir.x / l, dir.y / l);
-        splash(f.b, f.color, f.scale, dir, 0.f, f.stretch);
-        if (f.recent) addRecent({f.b, 0.5f * f.scale, f.color});
-        f.dur = -1.f; // landed
-    }
-    flies_.erase(std::remove_if(flies_.begin(), flies_.end(), [](const Fly& f) { return f.dur < 0.f; }), flies_.end());
+void FluoUniverse::updatePaint(float dt) {
+    clock_ += dt;
+    for (Fly& f : flies_) f.t += dt;
+    flies_.erase(std::remove_if(flies_.begin(), flies_.end(), [](const Fly& f) { return f.t >= f.delay + f.dur; }), flies_.end());
     for (Dying& d : dying_) d.t += dt;
     dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](const Dying& d) { return d.t >= d.delay; }), dying_.end());
-    for (Splash& s : splashes_) {
-        s.t += dt;
-        if (s.t < s.delay + s.dur) continue;
-        for (const SPrim& p : s.prims) stampPrim(p.q); // spread out: stamped once, whole
-        for (const Splash::DripSeed& d : s.drips) {
-            Drip dr;
-            dr.p = d.p;
-            dr.w = d.w;
-            dr.maxLen = d.len;
-            dr.v = rng_.range(1.0f, 2.2f);
-            dr.color = s.color;
-            dr.seed = rng_.uniform();
-            drips_.push_back(dr);
+    for (Splash& s : splashes_) s.t += dt;
+    marks_.erase(std::remove_if(marks_.begin(), marks_.end(), [&](const Mark& m) { return clock_ - m.birth > LIFE.y; }), marks_.end());
+}
+
+bool FluoUniverse::touch(const Splash& a, const Splash& b) {
+    return a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.y < b.hi.y && b.lo.y < a.hi.y;
+}
+
+// The strokes and the runs of these splashes as they are now.
+void FluoUniverse::buildWet(const std::vector<const Splash*>& of, std::vector<Inst>& out) const {
+    out.clear();
+    float under = 0.f; // how many splashes came after this one, over it
+    auto put = [&](vec2 a, vec2 b, float ra, float rb, float rough, const vec3& c) {
+        out.push_back({{a.x, a.y, b.x, b.y}, {ra, rb, rough, 40.f * c.x + 23.f * c.y + 71.f * c.z}, {c.x, c.y, c.z, under}, {0.f, 0.f, 0.f, 0.f}});
+    };
+    for (size_t i = 0; i < of.size(); i++) {
+        const Splash* s = of[i];
+        under = 0.f;
+        for (size_t j = i + 1; j < of.size(); j++)
+            if (touch(*s, *of[j])) under += smoothstepf(0.f, 1.5f, of[j]->t);
+        under = std::min(under, 3.f);
+        for (const Stroke& k : s->strokes) {
+            const float u = (s->t - k.at) / k.grow;
+            if (u <= 0.f) continue;
+            const float e = easeOut(u), w = swell(u * 0.7f);
+            const vec2 b = v2(lerpf(k.a.x, k.b.x, e), lerpf(k.a.y, k.b.y, e));
+            put(k.a, b, k.ra * w, lerpf(k.ra, k.rb, e) * w, k.rough, k.color);
         }
-        s.prims.clear();
-    }
-    splashes_.erase(std::remove_if(splashes_.begin(), splashes_.end(), [](const Splash& s) { return s.prims.empty(); }),
-                    splashes_.end());
-    // drips run down the wall, slowing as the paint thins (the world's speed: slow motion slows them)
-    for (Drip& d : drips_) {
-        if (wdt <= 0.f) break;
-        d.v *= std::exp(-wdt / 0.9f);
-        d.len = std::min(d.maxLen, d.len + d.v * wdt);
-        if (d.len >= d.maxLen - 1e-3f || d.v < 0.06f) d.done = true;
-    }
-    for (Drip& d : drips_) {
-        if (!d.done) continue;
-        Inst q[2];
-        dripInst(d, q);
-        stampPrim(q[0]);
-        stampPrim(q[1]);
-    }
-    drips_.erase(std::remove_if(drips_.begin(), drips_.end(), [](const Drip& d) { return d.done; }), drips_.end());
-}
-
-// A drip as paint primitives: the trail, and the bead at its end.
-void FluoUniverse::dripInst(const Drip& d, Inst q[2]) const {
-    const vec2 tip = v2(d.p.x + 0.04f * std::sin(d.seed * 40.f + d.len * 1.7f) * d.len * 0.2f, d.p.y - d.len);
-    q[0] = {{d.p.x, d.p.y, tip.x, tip.y}, {d.w, d.w * 0.8f, 0.f, d.seed}, {d.color.x, d.color.y, d.color.z, 1.f},
-            {0.25f, 0.f, 0.f, 1.f}};
-    const float bead = d.w * lerpf(0.9f, 1.3f, saturate(d.len / std::max(0.1f, d.maxLen)));
-    q[1] = {{tip.x, tip.y - d.w * 0.3f, tip.x, tip.y - d.w * 0.3f}, {bead, bead, 0.f, d.seed},
-            {d.color.x, d.color.y, d.color.z, 1.f}, {0.2f, 0.f, 0.f, 1.f}};
-}
-
-// The wet paint as it is now: the splashes spreading from where they landed (each primitive appears as the burst's
-// front passes it, the streaks growing outward), the drips running.
-void FluoUniverse::buildWet() {
-    wet_.clear();
-    for (const Splash& s : splashes_) {
-        if (s.t < s.delay) continue;
-        const float k = (s.t - s.delay) / s.dur;
-        const float front = s.reach * easeOut(k) + 1e-3f;
-        for (const SPrim& p : s.prims) {
-            if (p.d0 > front) continue;
-            Inst q = p.q;
-            if (p.capsule && p.d1 > p.d0) {
-                const float f = saturate((front - p.d0) / (p.d1 - p.d0));
-                q.a0[2] = q.a0[0] + (q.a0[2] - q.a0[0]) * f;
-                q.a0[3] = q.a0[1] + (q.a0[3] - q.a0[1]) * f;
-                q.a1[1] = lerpf(q.a1[0], q.a1[1], f);
-            } else if (!p.capsule) {
-                // a blob or a droplet swells from where the paint hits
-                const float g = saturate((front - p.d0) / (0.3f * s.reach + 0.2f));
-                q.a1[0] *= 0.5f + 0.5f * g;
-                q.a1[1] *= 0.5f + 0.5f * g;
+        for (const Run& k : s->runs) {
+            const float t = s->t - k.at;
+            if (t <= 0.f) continue;
+            // it gathers, lets go, and slows as it thins, in small starts
+            const float u = t / k.tau;
+            float L = k.len * (1.f - std::exp(-u * u * 0.9f / (0.35f + u)));
+            L += 0.05f * k.len * std::sin(u * 5.f + k.seed) * u * std::exp(-u * 1.6f);
+            L = std::max(0.f, L);
+            const float frac = L / std::max(k.len, 1e-3f);
+            auto at = [&](float y) { return v2(k.p.x + 0.06f * std::sin(k.seed + y * 1.3f) + 0.03f * std::sin(k.seed * 2.f + y * 3.1f), k.p.y - y); };
+            const float gather = std::min(1.f, u * 2.5f);
+            const int n = std::clamp((int)std::ceil(L / 0.6f), 1, 12);
+            vec2 a = at(0.f);
+            float ra = k.w * 1.5f * gather;
+            for (int j = 1; j <= n; j++) {
+                const float v = (float)j / n;
+                const vec2 b = at(L * v);
+                const float rb = k.w * gather * (0.62f + 0.3f * v * v + 0.55f * std::exp(-L * v * 3.f));
+                put(a, b, ra, rb, 0.f, k.color);
+                a = b;
+                ra = rb;
             }
-            wet_.push_back(q);
+            const float bead = k.w * gather * (1.55f - 0.25f * frac);
+            const vec2 e = at(L + bead * 0.5f);
+            put(a, e, bead * 0.72f, bead, 0.f, k.color);
         }
-    }
-    for (const Drip& d : drips_) {
-        Inst q[2];
-        dripInst(d, q);
-        wet_.push_back(q[0]);
-        wet_.push_back(q[1]);
     }
 }
 
-// Paint primitives into a pair of buffers: the color ("over") and the coat's thickness (added: paint over paint is
-// thicker).
-void FluoUniverse::drawPaint(const std::vector<Inst>& q, const ugl::Target& color, const ugl::Target& height) {
+void FluoUniverse::drawField(const ugl::Target& to, const std::vector<Inst>& q) {
+    to.bind();
+    glClearColor(0.f, 0.f, 0.f, 0.f);
+    glClear(GL_COLOR_BUFFER_BIT);
     if (q.empty()) return;
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
-    glUseProgram(progPaint_);
-    setMat(progPaint_, "uVP", vp_);
-    set1f(progPaint_, "uPx", px_);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glUseProgram(progField_);
+    setMat(progField_, "uVP", vp_);
     glBindVertexArray(instVao_);
     glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
     glBufferData(GL_ARRAY_BUFFER, q.size() * sizeof(Inst), q.data(), GL_STREAM_DRAW);
-    color.bind();
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    set1i(progPaint_, "uOut", 0);
-    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)q.size());
-    height.bind();
-    glBlendFunc(GL_ONE, GL_ONE);
-    set1i(progPaint_, "uOut", 1);
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)q.size());
     glDisable(GL_BLEND);
 }
 
-void FluoUniverse::flushStamps() {
-    drawPaint(stamps_, paintT_, heightT_);
-    stamps_.clear();
+void FluoUniverse::setPaintTextures(GLuint prog, bool wet, bool before) {
+    const int k = before ? 1 - cur_ : cur_;
+    const GLuint tex[3] = {paint_[k].tex, coat_[k].tex, before ? field2_.tex : field_.tex};
+    const char* names[3] = {"uPaint", "uCoat", "uField"};
+    for (int i = 0; i < 3; i++) {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, tex[i]);
+        set1i(prog, names[i], i);
+    }
+    glActiveTexture(GL_TEXTURE0);
+    set1i(prog, "uWetOn", wet ? 1 : 0);
+    set1f(prog, "uPx", px_);
+    set1f(prog, "uClock", clock_);
+    set1f(prog, "uKeep", 1.f);
+    set4f(prog, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+}
+
+// These splashes, still, laid into the persistent coat over what is there.
+void FluoUniverse::lay(const std::vector<const Splash*>& of, float birth) {
+    std::vector<Inst> q;
+    buildWet(of, q);
+    drawField(field_, q);
+    glUseProgram(progStamp_);
+    setPaintTextures(progStamp_, true);
+    set1f(progStamp_, "uBirth", birth);
+    for (int out = 0; out < 2; out++) {
+        (out ? coat_ : paint_)[1 - cur_].bind();
+        set1i(progStamp_, "uOut", out);
+        ugl::drawFullscreen();
+    }
+    cur_ = 1 - cur_;
 }
 
 // =====================================================================================================
@@ -637,23 +782,15 @@ void FluoUniverse::onEvent(const GameEvent& ev, const Game&) {
         bool cleared[Game::H] = {};
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) cleared[c.y] = true;
-        const bool quadClear = ev.count >= 4;
-        // the blocks vanish at once (the board has dropped them) and burst into gobs of paint thrown out of the
-        // well, the nearest to the completing piece first; each splashes onto the wall where it lands
-        rowBurst(ev.cells, (int)std::lround(ev.x), quadClear ? 1.3f : 1.f, 0.f, 0.f);
-        if (quadClear) { // the quad: two big gobs thrown far onto the walls on either side
-            float my = 0.f;
-            int n = 0;
-            for (int y = 0; y < Game::H; y++)
-                if (cleared[y]) { my += layout::cellPos(0.f, (float)y).y; n++; }
-            my = n ? my / n : 0.f;
-            for (int s = -1; s <= 1; s += 2) {
-                const int type = ev.cells.empty() ? 0 : ev.cells[rng_.irange(0, (int)ev.cells.size() - 1)].type;
-                const float x = s * std::min(viewH_.x - 4.f, rng_.range(13.f, 17.f));
-                const vec2 to = v2(x, std::clamp(my + rng_.range(-1.5f, 2.5f), -8.f, 8.f));
-                fling(v2(s * 2.5f, my), to, pieceColor(type), 2.6f, 0.06f, 0.22f);
+        burst(ev.cells, ev.count, 0.f, 0.f);
+        // a few specks where each block was
+        for (auto& c : ev.cells)
+            for (int i = 0; i < 2 && c.y >= Game::HIDDEN; i++) {
+                const vec3 w = layout::cellPos((float)c.x, (float)c.y);
+                specks_.push_back({v2(w.x + rng_.range(-0.4f, 0.4f), w.y + rng_.range(-0.4f, 0.4f)),
+                                   v2(rng_.range(-1.5f, 1.5f) + 0.5f * w.x, rng_.range(0.5f, 3.f)), pieceColor(c.type), 0.f,
+                                   rng_.range(0.2f, 0.36f), rng_.range(0.04f, 0.09f)});
             }
-        }
         // collapse the bookkeeping like the board
         PCell next[Game::H][Game::W];
         int dst = Game::H - 1;
@@ -667,11 +804,23 @@ void FluoUniverse::onEvent(const GameEvent& ev, const Game&) {
         break;
     }
     case GameEvent::TopOut: {
-        // game over: the whole stack bursts onto the wall, from the top down, each cell staying on until its gob
-        // leaves (the board is already empty), one shape with its piece's cells
+        // game over: the whole stack goes onto the wall, from the top down, three rows a splash, each cell staying on
+        // until its gob leaves (the board is already empty), one shape with its piece's cells
         dying_.clear();
-        rowBurst(ev.cells, Game::W / 2, 0.9f, 0.25f, 0.07f, &dying_);
-        for (Dying& d : dying_) d.id = cells_[d.y][d.x].type == d.type ? cells_[d.y][d.x].id : -1;
+        over_ = 14.f;
+        int top = Game::H;
+        for (auto& c : ev.cells) top = std::min(top, c.y);
+        top = std::max(top, 0);
+        for (int y = top; y < Game::H; y += 3) {
+            std::vector<GameEvent::CellInfo> some;
+            for (auto& c : ev.cells)
+                if (c.y >= y && c.y < y + 3) some.push_back(c);
+            burst(some, 2, 0.25f + (y - top) * 0.07f, 0.07f);
+        }
+        for (auto& c : ev.cells)
+            if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W)
+                dying_.push_back({c.x, c.y, c.type, cells_[c.y][c.x].type == c.type ? cells_[c.y][c.x].id : -1, 0.f,
+                                  0.27f + (c.y - top) * 0.07f});
         for (auto& row : cells_)
             for (auto& c : row) c = PCell{};
         break;
@@ -789,27 +938,6 @@ void FluoUniverse::buildFlight() {
         play_.push_back({{s.p.x, s.p.y, s.r + 0.05f, s.r + 0.05f}, {s.color.x, s.color.y, s.color.z, a}, {3.f, 0.f, 0.f, 0.f},
                          {s.r * (1.f - 0.4f * s.t / s.life), 0.f, 0.f, 0.f}});
     }
-    // the paint in flight: each gob shrinking a little as it goes to the wall, stretched along its flight, a couple
-    // of droplets trailing it
-    for (const Fly& fl : flies_) {
-        const float u0 = (fl.t - fl.delay) / fl.dur;
-        if (u0 < 0.f || u0 >= 1.f) continue;
-        for (int k = 0; k < 3; k++) {
-            const float u = u0 - k * 0.07f;
-            if (u < 0.f) break;
-            const float w = 1.f - u;
-            const vec2 p = v2(w * w * fl.a.x + 2.f * w * u * fl.ctrl.x + u * u * fl.b.x,
-                              w * w * fl.a.y + 2.f * w * u * fl.ctrl.y + u * u * fl.b.y);
-            const vec2 v = v2((2.f * w * (fl.ctrl.x - fl.a.x) + 2.f * u * (fl.b.x - fl.ctrl.x)) / fl.dur,
-                              (2.f * w * (fl.ctrl.y - fl.a.y) + 2.f * u * (fl.b.y - fl.ctrl.y)) / fl.dur);
-            const float sp = std::sqrt(v.x * v.x + v.y * v.y);
-            const float R = lerpf(fl.r0, fl.r1, u) * (k == 0 ? 1.f : k == 1 ? 0.45f : 0.3f);
-            const float tail = std::min(sp * 0.022f, 1.2f) * (k == 0 ? 1.f : 0.5f);
-            const float ext = tail + R + 0.05f;
-            play_.push_back({{p.x, p.y, ext, ext}, {fl.color.x, fl.color.y, fl.color.z, 1.f},
-                             {5.f, 0.f, std::atan2(v.y, v.x), 0.f}, {R, tail, R * 0.3f, 0.f}});
-        }
-    }
 }
 
 // =====================================================================================================
@@ -899,8 +1027,8 @@ void FluoUniverse::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
+    const VariantDef& d = VARIANTS[variant_];
     {
-        const VariantDef& d = VARIANTS[variant_];
         const float k = palSet_ ? 1.f - std::exp(-dt * 1.2f) : 1.f;
         palSet_ = true;
         wallA_ = lerp(wallA_, ugl::toLinear(hex(d.wallA)), k);
@@ -909,59 +1037,58 @@ void FluoUniverse::render(const Frame& f, GLuint fbo) {
         text_ = lerp(text_, ugl::toLinear(hex(d.text)), k);
         accent_ = lerp(accent_, ugl::toLinear(hex(d.accent)), k);
         for (int i = 0; i < 7; i++) piece_[i] = lerp(piece_[i], ugl::toLinear(hex(d.piece[i])), k);
-        const float tx[4] = {d.blotch, d.grain, d.pores, d.mottle};
-        for (int i = 0; i < 4; i++) tex_[i] = lerpf(tex_[i], tx[i], k);
     }
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.4f, dt);
     dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
-    const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.35f, slow_);
     const float bridge = saturate(bridge_.amount);
 
     // a change of universe arrives on a clean wall
     if (bridge_.entering && bridge > 0.9f && !cleanedForEntry_) { clearPaint(); cleanedForEntry_ = true; }
     if (bridge < 0.01f) cleanedForEntry_ = false;
 
-    // the setup: the room's light comes up on the clean wall (the painting starts with the game's own clears); the
-    // teardown: the lights go off and the blacklight on, the painting glows a last time
+    // the setup: the lamp comes up on the clean wall; the teardown: the lamp goes, the painting glows a last time
     const float roomOn = lerpf(0.12f, 1.f, smoothstepf(0.f, 0.6f, f.setup)), uvOn = smoothstepf(0.f, 0.45f, f.teardown);
 
     if (!f.paused) {
-        time_ += wdt;
+        time_ += dt * lerpf(1.f, 0.35f, slow_);
         if (lvT_ < 1.f) {
             lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
             lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
         }
-        dropT_ += dt;
-        dropWait_ = std::max(0.f, dropWait_ - dt);
-        // a real drop (the peak at a drop's pace, not a chorus): the lights go off, the blacklight comes on; a seek
-        // straight into a drop goes by the pace alone
-        const bool hot = level_ >= 2 && dropWait_ <= 0.f &&
-                         (music.hasSong ? music.speed > 1.33f || (inDrop_ && music.speed > 1.26f) : inDrop_);
-        uv_ = hot ? std::min(1.f, uv_ + dt / 0.45f) : std::max(0.f, uv_ - dt / 2.8f);
-        ignite_ = hot ? std::min(1.f, ignite_ + dt / 1.8f) : std::max(0.f, ignite_ - dt / 3.f);
-        // the room's light: low at calm, fuller at mid, brightest at a chorus
-        const float lt = 0.78f + 0.17f * smoothstepf(0.f, 1.f, lv_) + 0.17f * smoothstepf(1.f, 2.f, lv_);
-        light_ = approach(light_, lt, 0.8f, dt);
-        // the drop's kicks set the wet paint dripping, here and there beside the well
-        const float kick = std::max(music.kick, kickIn_);
-        kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
-        dripCool_ -= dt;
-        if (kick > 0.5f && prevKick_ <= 0.5f && uv_ > 0.6f && dripCool_ <= 0.f && !recent_.empty()) {
-            const int n = rng_.irange(1, 2);
-            for (int i = 0; i < n; i++) {
-                const Recent& r = recent_[rng_.irange(0, (int)recent_.size() - 1)];
-                Drip d;
-                d.p = v2(r.p.x + rng_.range(-0.5f, 0.5f) * r.r, r.p.y - r.r * rng_.range(0.3f, 0.6f));
-                d.w = r.r * rng_.range(0.1f, 0.16f);
-                d.maxLen = rng_.range(1.2f, 3.5f);
-                d.v = rng_.range(1.2f, 2.2f);
-                d.color = r.color;
-                d.seed = rng_.uniform();
-                drips_.push_back(d);
-            }
-            dripCool_ = 0.6f;
+        light_ = approach(light_, 0.80f + 0.14f * smoothstepf(0.f, 1.f, lv_) + 0.16f * smoothstepf(1.f, 2.f, lv_), 0.8f, dt);
+        bpm_ = music.hasSong ? music.bpm : bpm_;
+        const bool playing = !f.dim && !f.bare;
+        if (move_.move(inDrop_, music, playing, dt)) {
+            // how bare the wall is, as the drop comes
+            float have[2] = {0.f, 0.f};
+            for (const Mark& m : marks_)
+                if (clock_ - m.birth < 40.f) have[layout::compact ? m.p.y > viewC_.y : m.p.x > 0.f] += std::min(m.r, 3.f);
+            for (int k = 0; k < 2; k++) lackTo_[k] = 1.f - smoothstepf(2.5f, 8.f, have[k]);
+            if (stay_ <= 0.f) for (int k = 0; k < 2; k++) lack_[k] = lackTo_[k];
+            for (int i = 0; i < 3; i++) waveT_[i] = -1.f;
+            waves_ = 0;
         }
-        prevKick_ = kick;
+        for (int k = 0; k < 2; k++) lack_[k] = approach(lack_[k], lackTo_[k], 1.5f, dt);
+        stay_ = std::max(move_.s, stay_ - dt / 26.f);
+        const float bar = 240.f / std::clamp(bpm_, 60.f, 200.f);
+        if (move_.on) {
+            // its waves: one on the hit, fast, then one on each bar
+            const double beat = music.hasSong ? music.beat : (double)(dropT_ * bpm_ / 60.f);
+            const bool hit = waves_ == 0;
+            if (hit) hitBeat_ = std::floor(beat + 0.5);
+            else if (beat < hitBeat_ - 1.0) hitBeat_ = std::floor(beat) - 4.0 * waves_ + 4.0; // (a seek)
+            if (hit || beat >= hitBeat_ + 4.0 * waves_) waveT_[waves_++ % 3] = 0.f;
+            dropT_ += dt;
+        }
+        for (int i = 0; i < 3; i++)
+            if (waveT_[i] >= 0.f) waveT_[i] += dt;
+        wave_[3] = 0.f;
+        for (int i = 0; i < 3; i++) {
+            const float reach = 1.35f * len2(viewH_), T = i == 0 && waves_ <= 3 ? 0.80f * bar : 0.90f * bar, u = waveT_[i] / T;
+            wave_[i] = waveT_[i] < 0.f ? 0.f : reach * (u < 1.f ? 1.f - (1.f - u) * (1.f - u) : 1.f) + std::max(0.f, u - 1.f) * 0.4f * reach;
+            wave_[3] = std::max(wave_[3], wave_[i]);
+        }
+        if (waves_ > 3) wave_[3] = 1e3f;
         for (Speck& s : specks_) {
             s.t += dt;
             s.v.y -= 14.f * dt;
@@ -969,101 +1096,203 @@ void FluoUniverse::render(const Frame& f, GLuint fbo) {
             s.p.y += s.v.y * dt;
         }
         specks_.erase(std::remove_if(specks_.begin(), specks_.end(), [](const Speck& s) { return s.t >= s.life; }), specks_.end());
-        updatePaint(dt, wdt);
+        updatePaint(dt);
+        if (over_ > 0.f) { // a game over's paint is not kept long
+            over_ -= dt;
+            if (over_ < 12.f) clock_ += dt * 9.f;
+        }
+        if (wipe_ > 0.f) { // a new song: what is there ages at once
+            wipe_ -= dt;
+            clock_ += dt * STAIN / 3.f;
+        }
     }
 
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
 
-    // ---- The wall's grain (once per size).
-    if (wallDirty_) {
-        wallT_.bind();
+    // ---- The wall (once per size and variant; a new variant's comes through the last one).
+    if (wallDirty_ || wallKind_ != d.kind) {
+        if (!wallDirty_ && wallKind_ >= 0) { wallCur_ = 1 - wallCur_; wallMix_ = 0.f; }
+        wallKind_ = d.kind;
+        wallDirty_ = false;
+        wall_[wallCur_].bind();
         glUseProgram(progWall_);
         set4f(progWall_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set2f(progWall_, "uRes", (float)width_, (float)height_);
+        set1i(progWall_, "uKind", wallKind_);
         ugl::drawFullscreen();
-        wallDirty_ = false;
+        glBindTexture(GL_TEXTURE_2D, wall_[wallCur_].tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glGenerateMipmap(GL_TEXTURE_2D);
     }
+    wallMix_ = std::min(1.f, wallMix_ + dt / 2.f);
 
-    // ---- The paint: cleaned, faded for a new song, the new stamps, the wet paint.
-    if (wipe_ < 0.f) {
+    // ---- The paint: cleaned; what is still laid for good; the rest drawn wet.
+    if (cleared_) {
         glClearColor(0.f, 0.f, 0.f, 0.f);
-        for (const ugl::Target* t : {&paintT_, &heightT_}) {
-            glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
+        for (int i = 0; i < 2; i++) {
+            paint_[i].bind();
+            glClear(GL_COLOR_BUFFER_BIT);
+            coat_[i].bind();
             glClear(GL_COLOR_BUFFER_BIT);
         }
-        wipe_ = 0.f;
-    } else if (wipe_ > 0.f && !f.paused) {
-        wipe_ -= dt;
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ZERO, GL_CONSTANT_ALPHA);
-        glBlendColor(0.f, 0.f, 0.f, wipe_ <= 0.f ? 0.f : std::exp(-dt * 3.2f));
-        glUseProgram(progFlat_);
-        set4f(progFlat_, "uColor", 0.f, 0.f, 0.f, 0.f);
-        for (const ugl::Target* t : {&paintT_, &heightT_}) {
-            t->bind();
+        cleared_ = false;
+        glowDirty_ = true;
+        clock_ = 0.f;
+        hiddenDue_ = true;
+    }
+    if (!f.paused && laidT_ < 1.f) {
+        laidT_ = std::min(1.f, laidT_ + dt / 0.6f);
+        if (laidT_ >= 1.f) laid_.clear();
+    }
+    if (hiddenDue_) { layHidden(); hiddenDue_ = false; }
+    if (laidT_ >= 1.f) {
+        // a splash is laid once all of it is still, and soon no other one still moving touches it (they are one liquid)
+        std::vector<const Splash*> done;
+        float age = LIFE.x;
+        std::vector<char> go(splashes_.size(), 0), over(splashes_.size(), 0);
+        for (size_t i = 0; i < splashes_.size(); i++) {
+            const Splash& a = splashes_[i];
+            over[i] = (wipe_ > 0.f || (over_ > 0.f && over_ < 12.f)) && a.t > 0.8f; // (sinking at once: laid, whatever still runs)
+            go[i] = a.t >= a.end || over[i];
+        }
+        for (bool again = true; again;) {
+            again = false;
+            for (size_t i = 0; i < splashes_.size(); i++)
+                for (size_t j = 0; go[i] && j < splashes_.size(); j++)
+                    if (!go[j] && !over[i] && splashes_[i].t < splashes_[i].end + 2.f && touch(splashes_[i], splashes_[j])) { go[i] = 0; again = true; }
+        }
+        for (size_t i = 0; i < splashes_.size(); i++)
+            if (go[i]) { done.push_back(&splashes_[i]); age = std::min(age, splashes_[i].t); }
+        if (!done.empty()) {
+            lay(done, clock_ - age);
+            std::vector<Splash> left;
+            for (size_t i = 0; i < splashes_.size(); i++)
+                (go[i] ? laid_ : left).push_back(std::move(splashes_[i]));
+            splashes_.swap(left);
+            laidT_ = 0.f;
+            glowDirty_ = true;
+        }
+    }
+    {
+        wet2_.clear();
+        // the gobs in flight, drawn out along their way, a drop behind each: under the well and the HUD like all the paint
+        for (const Fly& fl : flies_) {
+            const float u = (fl.t - fl.delay) / fl.dur;
+            if (u < 0.f || u >= 1.f) continue;
+            auto at = [&](float x) {
+                const float w = 1.f - x;
+                return v2(w * w * fl.a.x + 2.f * w * x * fl.ctrl.x + x * x * fl.b.x, w * w * fl.a.y + 2.f * w * x * fl.ctrl.y + x * x * fl.b.y);
+            };
+            const float sd = 40.f * fl.color.x + 23.f * fl.color.y + 71.f * fl.color.z;
+            auto put = [&](float x0, float x1, float r0, float r1) {
+                const vec2 a = at(x0), b = at(x1);
+                wet2_.push_back({{a.x, a.y, b.x, b.y}, {r0, r1, 0.15f, sd}, {fl.color.x, fl.color.y, fl.color.z, 0.f}, {}});
+            };
+            const float tail = 0.24f * smoothstepf(0.f, 0.3f, u);
+            put(std::max(0.f, u - tail * 0.45f), u, fl.r * 0.45f, fl.r);
+            put(std::max(0.f, u - tail), std::max(0.f, u - tail * 0.45f), fl.r * 0.12f, fl.r * 0.45f);
+            if (u > tail + 0.08f) put(u - tail - 0.06f, u - tail - 0.05f, fl.r * 0.2f, fl.r * 0.24f);
+        }
+        // (over them, the splashes, in the order they came)
+        const std::vector<Inst> flying = wet2_;
+        std::vector<const Splash*> all;
+        for (const Splash& s : splashes_) all.push_back(&s);
+        buildWet(all, wet_);
+        wet_.insert(wet_.end(), flying.begin(), flying.end());
+        if (!wet_.empty()) { drawField(field_, wet_); glowDirty_ = true; }
+        if (laidT_ < 1.f) {
+            for (const Splash& s : laid_) all.push_back(&s);
+            std::sort(all.begin(), all.end(), [](const Splash* a, const Splash* b) { return a->id < b->id; });
+            buildWet(all, wet2_);
+            wet2_.insert(wet2_.end(), flying.begin(), flying.end());
+            drawField(field2_, wet2_);
+        }
+    }
+
+    // ---- Its light on the wall: small, blurred.
+    if (glowDirty_ || move_.s > 0.f || clock_ - glowAt_ > 0.25f) {
+        glow_[0].bind();
+        glUseProgram(progGlow_);
+        setPaintTextures(progGlow_, !wet_.empty());
+        set2f(progGlow_, "uStep", 1.f / glow_[0].w, 1.f / glow_[0].h);
+        set2f(progGlow_, "uLife", LIFE.x, LIFE.y);
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, hidden_[0].tex);
+        set1i(progGlow_, "uHidden", 3);
+        glActiveTexture(GL_TEXTURE0);
+        set1f(progGlow_, "uUpright", layout::compact ? 1.f : 0.f);
+        set2f(progGlow_, "uLack", lack_[0], lack_[1]);
+        set1f(progGlow_, "uFlare", smoothstepf(0.f, 1.f, move_.s));
+        ugl::drawFullscreen();
+        glUseProgram(progBlur_);
+        set1i(progBlur_, "uTex", 0);
+        const float reach = 3.4f / 7.f / (2.f * viewH_.y); // (board units, a seventh each tap)
+        for (int i = 0; i < 2; i++) {
+            glow_[1 - i].bind();
+            glBindTexture(GL_TEXTURE_2D, glow_[i].tex);
+            set2f(progBlur_, "uDir", i ? 0.f : reach * viewH_.y / viewH_.x, i ? reach : 0.f);
             ugl::drawFullscreen();
         }
-        glDisable(GL_BLEND);
-        wipe_ = std::max(0.f, wipe_);
-    }
-    flushStamps();
-    buildWet();
-    if (!wet_.empty()) {
-        glClearColor(0.f, 0.f, 0.f, 0.f);
-        for (const ugl::Target* t : {&wetT_, &wetHT_}) {
-            glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
-            glClear(GL_COLOR_BUFFER_BIT);
+        if (move_.s > 0.f) { // the drop: it floods the wall far around
+            const float far = 9.5f / 7.f / (2.f * viewH_.y);
+            for (int i = 0; i < 2; i++) {
+                flood_[i].bind();
+                glBindTexture(GL_TEXTURE_2D, i ? flood_[0].tex : glow_[0].tex);
+                set2f(progBlur_, "uDir", i ? 0.f : far * viewH_.y / viewH_.x, i ? far : 0.f);
+                ugl::drawFullscreen();
+            }
         }
-        drawPaint(wet_, wetT_, wetHT_);
+        glowDirty_ = false;
+        glowAt_ = clock_;
     }
-
-    // ---- The fluorescence: on with the blacklight, swelling a little on the drop and settling (no pulse).
-    const float dropSwell = dropT_ < 12.f ? smoothstepf(0.f, 0.6f, dropT_) * std::exp(-std::max(0.f, dropT_ - 0.6f) / 2.2f) * dropAmp_ : 0.f;
-    const float uvE = std::max(smoothstepf(0.f, 1.f, uv_), uvOn) * (1.f - bridge);
-    const float glow = uvE * (1.f + 0.3f * dropSwell * (inDrop_ ? 1.f : 0.f)) * (1.f - 0.5f * smoothstepf(0.75f, 1.f, f.teardown));
-    // the drop's blacklight: one strong beam sweeping slowly across the wall, left to right and back, the stains
-    // blazing where it passes and sinking back to paint elsewhere; across and back in two bars
-    {
-        const double ph = f.music.hasSong ? f.music.beat * (3.14159265 / 8.0) : time_ * 0.55;
-        sweepX_ = viewH_.x * 1.05f * (float)std::sin(ph);
-        sweepA_ = uvE * ignite_;
-    }
-    // the light moving slowly over the wall (its reflections slide along the paint's relief)
-    if (!f.paused) lampT_ += dt;
-    const vec3 lamp(viewC_.x + viewH_.x * 0.8f * std::sin(lampT_ * 0.07f + 1.3f),
-                    viewC_.y + viewH_.y * (0.3f + 0.5f * std::sin(lampT_ * 0.047f + 0.4f)), 7.f);
 
     // ---- The wall and its paint.
+    const float dark = std::max(smoothstepf(0.f, 1.f, move_.s), uvOn) * (1.f - bridge);
+    if (!f.paused) lampT_ += dt;
+    const vec3 lamp(viewC_.x + viewH_.x * 0.85f * std::sin(lampT_ * 0.09f + 1.3f),
+                    viewC_.y + viewH_.y * (0.45f + 0.45f * std::sin(lampT_ * 0.061f + 0.4f)), 6.f);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
     glUseProgram(progComp_);
-    const ugl::Target* texs[5] = {&wallT_, &paintT_, &heightT_, &wetT_, &wetHT_};
-    const char* names[5] = {"uWall", "uPaint", "uHeight", "uWet", "uWetH"};
-    for (int i = 0; i < 5; i++) {
-        glActiveTexture(GL_TEXTURE0 + i);
-        glBindTexture(GL_TEXTURE_2D, texs[i]->tex);
-        set1i(progComp_, names[i], i);
+    setPaintTextures(progComp_, !wet_.empty());
+    const GLuint more[6] = {wall_[wallCur_].tex, wall_[1 - wallCur_].tex, glow_[0].tex, hidden_[0].tex, hidden_[1].tex, flood_[1].tex};
+    const char* names[6] = {"uWall", "uWall2", "uGlowTex", "uHidden", "uHiddenCoat", "uFlood"};
+    for (int i = 0; i < 6; i++) {
+        glActiveTexture(GL_TEXTURE3 + i);
+        glBindTexture(GL_TEXTURE_2D, more[i]);
+        set1i(progComp_, names[i], 3 + i);
     }
     glActiveTexture(GL_TEXTURE0);
-    set1i(progComp_, "uWetOn", wet_.empty() ? 0 : 1);
+    set1f(progComp_, "uWallMix", smoothstepf(0.f, 1.f, wallMix_));
+    set1f(progComp_, "uWallLod", std::max(0.f, std::log2(0.11f / px_)));
     set2f(progComp_, "uTexel", 1.f / width_, 1.f / height_);
-    set1f(progComp_, "uPx", px_);
     set3f(progComp_, "uLamp", lamp);
-    set4f(progComp_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
     set3f(progComp_, "uWallA", wallA_);
     set3f(progComp_, "uWallB", wallB_);
     set3f(progComp_, "uUvTint", uvTint_);
-    set4f(progComp_, "uTex", tex_[0], tex_[1], tex_[2], tex_[3]);
     set1f(progComp_, "uLight", light_ * (1.f - 0.15f * slow_) * roomOn);
-    set1f(progComp_, "uDark", uvE);
-    set1f(progComp_, "uGlow", glow);
-    set1f(progComp_, "uIgnite", std::max(ignite_, smoothstepf(0.1f, 0.75f, f.teardown)));
-    set2f(progComp_, "uSweep", sweepX_, sweepA_);
-    set1f(progComp_, "uSlow", slow_ * (1.f - uvE));
+    set1f(progComp_, "uDark", dark);
+    const float flare = smoothstepf(0.f, 1.f, move_.s) * (1.f - bridge);
+    set1f(progComp_, "uFlare", flare);
+    set4f(progComp_, "uWaves", wave_[0], wave_[1], wave_[2], wave_[3]);
+    {
+        float how[3];
+        for (int i = 0; i < 3; i++) how[i] = waveT_[i] < 0.f ? 0.f : i == 0 && waves_ <= 3 ? 1.4f : 1.f; // (the hit's own, stronger)
+        set3f(progComp_, "uWaveHow", vec3(how[0], how[1], how[2]));
+    }
+    set1f(progComp_, "uUpright", layout::compact ? 1.f : 0.f);
+    set2f(progComp_, "uWaveFrom", 0.f, viewC_.y - viewH_.y * 0.9f);
+    set1f(progComp_, "uStay", stay_ * (1.f - bridge));
+    set2f(progComp_, "uLack", lack_[0], lack_[1]);
+    set1f(progComp_, "uShiver", 0.16f * move_.s * (move_.on ? 1.f : 0.8f));
+    set1f(progComp_, "uTime", time_);
+    set4f(progComp_, "uLife", LIFE.x, LIFE.y, LIFE.y, STAIN);
+    set1f(progComp_, "uSlow", slow_ * (1.f - dark));
     set4f(progComp_, "uWell", 0.f, 0.f, 5.f, 10.f);
     set1f(progComp_, "uPanel", f.bare ? 0.f : 1.f);
+    set1f(progComp_, "uColHold", layout::compact ? 0.95f : 0.80f);
     set4f(progComp_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]);
     set4f(progComp_, "uColR", layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3]);
     {
@@ -1091,13 +1320,23 @@ void FluoUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progComp_, "uBridgeColor", bridge_.color);
     set1f(progComp_, "uDim", dimT_);
     set1f(progComp_, "uFade", saturate(f.fade));
+    if (laidT_ < 1.f) { // the paint just laid: the image before it, then this one through it
+        setPaintTextures(progComp_, true, true);
+        ugl::drawFullscreen();
+        setPaintTextures(progComp_, !wet_.empty());
+        glEnable(GL_BLEND);
+        glBlendEquation(GL_FUNC_ADD);
+        glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+        glBlendColor(0.f, 0.f, 0.f, smoothstepf(0.f, 1.f, laidT_));
+    }
     ugl::drawFullscreen();
+    glDisable(GL_BLEND);
 
     // ---- The play, over the wall.
     const float mul = (1.f - 0.55f * dimT_) * saturate(f.fade);
     play_.clear();
+    buildFlight(); // (under the pieces)
     if (!f.bare) buildPlay(game, time_); // a break: no stack, previews or well lines
-    buildFlight();
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -1105,17 +1344,13 @@ void FluoUniverse::render(const Frame& f, GLuint fbo) {
         glUseProgram(progPlay_);
         setMat(progPlay_, "uVP", vp_);
         set1f(progPlay_, "uPx", px_);
-        set1f(progPlay_, "uGlowK", (0.35f + 0.4f * uvE) * (1.f - bridge));
         set1f(progPlay_, "uMul", mul);
         set1f(progPlay_, "uBridge", smoothstepf(0.f, 1.f, bridge));
         set3f(progPlay_, "uBridgeInk", bridge_.ink);
         glBindVertexArray(instVao_);
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
         glBufferData(GL_ARRAY_BUFFER, play_.size() * sizeof(Inst), play_.data(), GL_STREAM_DRAW);
-        for (int pass = 0; pass < 2; pass++) {
-            set1i(progPlay_, "uPass", pass);
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)play_.size());
-        }
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)play_.size());
     }
     hudMul_ = mul;
     if (!f.bare) drawHud(f.panels, mul);
