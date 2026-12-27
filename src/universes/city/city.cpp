@@ -176,12 +176,20 @@ mat4 inverse(const mat4& M) {
 bool CityUniverse::init(int width, int height) {
     namespace s = city;
     const std::string c = s::COMMON, w = c + s::WINDOW;
-    progThing_ = ugl::program((c + s::THING_VS).c_str(), (w + s::THING_FS).c_str(), "city towers");
+    std::string vs = c + s::THING_VS;
+    if (gfx::console()) {
+        vs.insert(vs.find('\n') + 1, "#define FIRST\n");
+        std::string cut = s::THING_DEPTH_FS;
+        cut.insert(cut.find('\n') + 1, "#define MIRROR\n");
+        progDepth_ = ugl::program(vs.c_str(), s::THING_DEPTH_FS, "city depth");
+        progMirrorDepth_ = ugl::program(vs.c_str(), cut.c_str(), "city depth upside down");
+    }
+    progThing_ = ugl::program(vs.c_str(), (w + s::THING_FS).c_str(), "city towers");
     // (what shows upside down is cut at the ground, a program of its own: one that may drop a pixel is run on those
     // hidden too)
     std::string mirrored = w + s::THING_FS;
-    mirrored.insert(mirrored.find('\n') + 1, "#define MIRROR\n");
-    progMirror_ = ugl::program((c + s::THING_VS).c_str(), mirrored.c_str(), "city towers upside down");
+    mirrored.insert(mirrored.find('\n') + 1, std::string("#define MIRROR\n") + (progDepth_ ? "#define EARLY_DEPTH\n" : ""));
+    progMirror_ = ugl::program(vs.c_str(), mirrored.c_str(), "city towers upside down");
     progSky_ = ugl::program(s::SKY_VS, (c + s::SKY_FS).c_str(), "city sky");
     progGround_ = ugl::program(s::GROUND_VS, (c + s::GROUND_FS).c_str(), "city streets");
     progTower_ = ugl::program(s::TOWER_VS, (w + s::TOWER_FS).c_str(), "city front");
@@ -249,7 +257,7 @@ void CityUniverse::resize(int width, int height) {
     vp_ = P * v;
     inv_ = inverse(vp_);
     const float s = low_ ? 0.75f : 1.f;
-    const int w = std::max(8, (int)(width_ * s)), h = std::max(8, (int)(height_ * s));
+    const int lines = worldLines(height_), h = std::max(8, (int)(lines * s)), w = std::max(8, (int)((lines == height_ ? width_ : std::lround((double)width_ * lines / height_)) * s));
     ms_.create(w, h, gfx::msaa(4));
     auto make = [](ugl::Target& q, int a, int c, bool depth = false) { q.create(std::max(2, a), std::max(2, c), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, depth); };
     make(scene_, w, h);
@@ -263,7 +271,7 @@ void CityUniverse::resize(int width, int height) {
 CityUniverse::~CityUniverse() {
     ms_.destroy();
     for (ugl::Target* t : {&scene_, &refl_, &bloomA_, &bloomB_, &bloomC_, &bloomD_}) t->destroy();
-    for (GLuint p : {progThing_, progMirror_, progSky_, progGround_, progTower_, progCell_, progDot_, progDown_, progBlur_, progFinal_, progRing_, progPlain_})
+    for (GLuint p : {progThing_, progMirror_, progDepth_, progMirrorDepth_, progSky_, progGround_, progTower_, progCell_, progDot_, progDown_, progBlur_, progFinal_, progRing_, progPlain_})
         glDeleteProgram(p);
     for (GLuint b : {shapeVbo_, instVbo_, dotVbo_}) glDeleteBuffers(1, &b);
     for (GLuint a : {thingVao_, dotVao_, cellVao_, emptyVao_}) glDeleteVertexArrays(1, &a);
@@ -912,6 +920,7 @@ void CityUniverse::drawDots(const std::vector<Dot>& d, bool mirror) {
 
 void CityUniverse::render(const Frame& f, GLuint fbo) {
     const VariantDef& D = VARIANTS[variant_];
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const float real = f.paused ? 0.f : std::min(f.dt, 0.1f), dt = real;
     if (towers_.empty()) plan();
     beat_ = f.music.beat;
@@ -938,8 +947,17 @@ void CityUniverse::render(const Frame& f, GLuint fbo) {
     buildScene();
 
     auto town = [&](bool mirror) {
+        const bool first = progDepth_ != 0; // (a console: their depth, then only what shows of them)
+        if (first) {
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            common(mirror ? progMirrorDepth_ : progDepth_, mirror);
+            drawThings();
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glDepthMask(GL_FALSE);
+        }
         common(mirror ? progMirror_ : progThing_, mirror);
         drawThings();
+        glDepthMask(GL_TRUE);
     };
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -1006,10 +1024,11 @@ void CityUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The picture.
     const float bri = saturate(bridge_.amount), fade = f.fade * (1.f - 0.45f * dimT_), world = fade * (1.f - ease(0.f, 0.85f, bri));
+    const GLuint whole = worldScale() < 1.f ? ugl::fsrWorld(scene_.tex, scene_.w, scene_.h, width_, height_) : scene_.tex;
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
     glUseProgram(progFinal_);
-    const GLuint tex[3] = {scene_.tex, bloomA_.tex, bloomC_.tex};
+    const GLuint tex[3] = {whole, bloomA_.tex, bloomC_.tex};
     const char* names[3] = {"uScene", "uBloomA", "uBloomB"};
     for (int i = 2; i >= 0; i--) {
         glActiveTexture(GL_TEXTURE0 + i);

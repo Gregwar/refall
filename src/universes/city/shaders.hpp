@@ -160,6 +160,9 @@ layout(location = 6) in vec4 a4; // twist, the tower's foot, its height, how far
 layout(location = 7) in vec4 a5; // the tower's axis (x, z), -, light
 uniform mat4 uVP;
 uniform float uMirror;
+#ifdef FIRST
+invariant gl_Position;
+#endif
 out vec3 vL, vN, vW, vV;
 flat out vec3 vNL;
 flat out vec4 v1, v2, v3, v4, v5;
@@ -182,6 +185,16 @@ void main() {
     v1 = a1; v2 = a2; v3 = a3; v4 = a4; v5 = a5;
     if (uMirror > 0.5) w.y = 2.0 * uGround - w.y;
     gl_Position = uVP * vec4(w, 1.0);
+}
+)";
+// (their depth alone, laid first on a console: only what shows is then shaded)
+inline const char* THING_DEPTH_FS = R"(#version 330 core
+in vec3 vW;
+uniform float uGround;
+void main() {
+#ifdef MIRROR
+    if (vW.y < uGround) discard;
+#endif
 }
 )";
 inline const char* THING_FS = R"(

@@ -21,6 +21,7 @@ public:
     void render(const Frame& f, GLuint fbo) override;
     TransitionHints hints() const override;
     HudInk hudInk(const HudText& h) override;
+    bool scalableWorld() const override { return true; }
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
@@ -70,7 +71,7 @@ private:
     void previews(const Game& g);
 
     // ---- GL.
-    GLuint progThing_ = 0, progMirror_ = 0, progSky_ = 0, progGround_ = 0, progTower_ = 0, progCell_ = 0, progDot_ = 0, progDown_ = 0,
+    GLuint progThing_ = 0, progMirror_ = 0, progDepth_ = 0, progMirrorDepth_ = 0, progSky_ = 0, progGround_ = 0, progTower_ = 0, progCell_ = 0, progDot_ = 0, progDown_ = 0,
            progBlur_ = 0, progFinal_ = 0, progRing_ = 0, progPlain_ = 0;
     GLuint shapeVbo_ = 0, instVbo_ = 0, thingVao_ = 0, dotVao_ = 0, dotVbo_ = 0, cellVao_ = 0, emptyVao_ = 0;
     ugl::MsTarget ms_;
