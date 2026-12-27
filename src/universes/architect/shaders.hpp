@@ -428,6 +428,7 @@ vec3 objNormal(vec3 p, vec3 nrmO, vec3 size, float mat) {
 )";
 
 inline const char* SHADOW_FS = R"(#version 330 core
+#define DEPTH_ALONE
 in vec3 vWorld, vObj, vViewPos, vNrmO;
 flat in vec3 vSize, vCol;
 flat in vec4 vQuat, vE;
@@ -442,6 +443,7 @@ void main() {
 
 // the solids' depth alone (the world's own, before they are shaded: each pixel then shaded once, by what shows)
 inline const char* DEPTH_FS = R"(#version 330 core
+#define DEPTH_ALONE
 in vec3 vWorld, vObj, vViewPos, vNrmO;
 flat in vec3 vSize, vCol;
 flat in vec4 vQuat, vE;

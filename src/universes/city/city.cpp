@@ -177,7 +177,7 @@ bool CityUniverse::init(int width, int height) {
     namespace s = city;
     const std::string c = s::COMMON, w = c + s::WINDOW;
     std::string vs = c + s::THING_VS;
-    if (gfx::console()) {
+    if (gfx::light()) {
         vs.insert(vs.find('\n') + 1, "#define FIRST\n");
         std::string cut = s::THING_DEPTH_FS;
         cut.insert(cut.find('\n') + 1, "#define MIRROR\n");

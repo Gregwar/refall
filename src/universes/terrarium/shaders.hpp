@@ -362,6 +362,7 @@ void main() {
 }
 )";
 inline const char* SHADOW_FS = R"(#version 330 core
+#define DEPTH_ALONE
 in vec3 vW;
 in vec4 vM;
 uniform vec3 uCutEye;                    // (the world's depth: what grows right before the camera left out, as in LAB_FS)

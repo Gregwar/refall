@@ -50,7 +50,16 @@ public:
     bool scalableWorld() const;
     bool splittableWorld() const;
     void setWorldSplit(int n) { each([n](Universe& u) { u.setWorldSplit(n); }); }
-    void setWorldScale(float s) { each([s](Universe& u) { u.setWorldScale(s); }); }
+    // The whole universe at a share of the size, enlarged along its edges, under the host's lettering, gauges and card, at
+    // the whole one (WorldPace: a GPU that can't do better). A change remakes its buffers.
+    void setShare(float s, bool now = true); // (now = false: for the next universe made, the one there about to go)
+    float share() const { return share_; }
+    void setWorldScale(float s) {
+        worldScale_ = s;
+        each([s](Universe& u) { u.setWorldScale(s); });
+    }
+    float worldScale() const { return worldScale_; }
+    static bool scalable(int index); // whether that universe has a world of its own (Universe::scalableWorld)
     int variant() const;               // its variant
     std::string label() const;         // "VECTOR · MONARCH"
     bool changing() const { return state_ != IDLE; }
@@ -151,6 +160,11 @@ private:
     bool bonus_ = false, dim_ = false;
     std::vector<HudRect> panels_;
     int w_ = 1, h_ = 1;
+    float share_ = 1.f, worldScale_ = 1.f;
+    ugl::Target small_; // (the universe's frame at its share)
+    int uw() const { return share_ < 1.f ? std::max(1, (int)std::lround(w_ * share_)) : w_; } // the universes' size
+    int uh() const { return share_ < 1.f ? std::max(1, (int)std::lround(h_ * share_)) : h_; }
+    void draw(Universe& u, const Frame& f, GLuint fbo); // (its render(), at its share)
     Break brk_;
     TitleCard card_;
     GLuint mixProg_ = 0;

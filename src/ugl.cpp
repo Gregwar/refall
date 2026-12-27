@@ -190,6 +190,8 @@ static std::string withoutDeadDiscards(const char* src) {
 static std::string maskForDiscard(const char* src) {
     if (!std::strstr(src, "discard;")) return src;
     std::string s = withoutDeadDiscards(src);
+    // (a depth alone, no derivative in it: the discard itself, a little faster)
+    if (s.find("#define DEPTH_ALONE") != std::string::npos) return s;
     if (s.find("discard;") == std::string::npos) return s;
     // (not where the shader writes the depth itself: the mask leaves that written, and a sky or a sea drawn over the
     // whole screen then hid all that came after it, SKY WHALE's whale first)
@@ -816,10 +818,11 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
     // it says `#define EARLY_DEPTH`, and on the Xbox the depth test is made before it, which the driver then leaves for
     // after. REFALL_EARLY=name,name...: these programs too, testing)
     static const char* early = std::getenv("REFALL_EARLY");
-    if ((gfx::console() && std::strstr(fs, "#define EARLY_DEPTH")) ||
+    if ((gfx::light() && std::strstr(fs, "#define EARLY_DEPTH")) ||
         (early && name && (std::string(",") + early + ",").find(std::string(",") + name + ",") != std::string::npos)) {
         fsEdit = fs;
-        fsEdit.insert(fsEdit.find('\n') + 1, "#extension GL_ARB_shader_image_load_store : require\nlayout(early_fragment_tests) in;\n");
+        fsEdit.insert(fsEdit.find('\n') + 1, "#ifdef GL_ARB_shader_image_load_store\n#extension GL_ARB_shader_image_load_store : enable\n"
+                                              "layout(early_fragment_tests) in;\n#endif\n");
         fs = fsEdit.c_str();
     }
     static const bool real = std::getenv("REFALL_REAL_DISCARD") != nullptr; // (testing)
@@ -1180,13 +1183,12 @@ int shadowSize(int base) {
     return low ? std::max(256, base / 2) : base;
 }
 bool effectsLow() { return g_settings.effects == 2 || (g_settings.effects == 0 && g_integrated); }
-bool console() {
-#ifdef REFALL_XBOX
-    static const bool on = !(std::getenv("REFALL_CONSOLE") && std::getenv("REFALL_CONSOLE")[0] == '0');
-#else
-    static const bool on = std::getenv("REFALL_CONSOLE") && std::getenv("REFALL_CONSOLE")[0] == '1';
-#endif
-    return on;
+static bool g_light = false;
+void setLight(bool on) { g_light = on; }
+bool light() {
+    static const char* held = std::getenv("REFALL_LIGHT");
+    if (held) return held[0] == '1';
+    return g_settings.effects == 0 ? g_light : g_settings.effects == 2;
 }
 float resolution() {
     static const float R[] = {0.f, 1.f, 0.75f, 0.5f};

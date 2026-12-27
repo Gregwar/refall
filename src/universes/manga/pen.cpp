@@ -382,7 +382,7 @@ void MangaUniverse::sharp() {
 }
 
 bool MangaUniverse::init(int width, int height) {
-    if (gfx::console()) {
+    if (gfx::light()) {
         lattice_.make("float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }", "hash");
         std::string fs = manga_shaders::FS;
         fs.insert(fs.find('\n') + 1, std::string("#define LATTICE\n") + ugl::LATTICE_GLSL);
@@ -459,7 +459,7 @@ void MangaUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     for (int i = 0; i < 2; i++) {
         glBindRenderbuffer(GL_RENDERBUFFER, msColor_[i]);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(std::min(gfx::console() ? 2 : 4, (int)most)), GL_RGBA8, width_, height_);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(std::min(gfx::light() ? 2 : 4, (int)most)), GL_RGBA8, width_, height_);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_RENDERBUFFER, msColor_[i]);
     }
     const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};

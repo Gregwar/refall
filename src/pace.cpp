@@ -1,0 +1,387 @@
+#include "pace.hpp"
+
+#ifndef REFALL_WEB
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <utility>
+#include <vector>
+
+#include "gpuprofile.hpp"
+#include "platform.hpp"
+#include "ugl.hpp"
+
+using Clock = std::chrono::steady_clock;
+static double msSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
+
+// Test hook: REFALL_GPU_SLOW=K: this GPU taken for one K times slower: its times counted K times, and as much work added
+// to each frame (the probe's passes), so that frames come late as they would there.
+static double slowed() {
+    static const double k = std::getenv("REFALL_GPU_SLOW") ? std::max(1.0, std::atof(std::getenv("REFALL_GPU_SLOW"))) : 1.0;
+    return k;
+}
+
+// ---- The probe: a pass like the universes' own (noise from sines, blending, half floats), its time the GPU's measure
+namespace {
+struct Probe {
+    static constexpr int N = 1024;
+    GLuint prog = 0, q = 0;
+    ugl::Target t;
+    double passMs = 0;
+    void make() {
+        if (prog) return;
+        prog = ugl::program(ugl::FULLSCREEN_VS, R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform float uSeed;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+void main() {
+    vec2 p = vUv * 9.0 + uSeed;
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 6; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; }
+    frag = vec4(vec3(s) * 0.5, 0.5);
+}
+)", "gpu probe");
+        t.create(N, N, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+        glGenQueries(1, &q);
+    }
+    void draw(int passes) {
+        GLint fb = 0, vp[4], p0 = 0;
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
+        glGetIntegerv(GL_VIEWPORT, vp);
+        glGetIntegerv(GL_CURRENT_PROGRAM, &p0);
+        const GLboolean blend = glIsEnabled(GL_BLEND), depth = glIsEnabled(GL_DEPTH_TEST);
+        t.bind();
+        glDisable(GL_DEPTH_TEST);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(prog);
+        for (int i = 0; i < passes; i++) {
+            ugl::set1f(prog, "uSeed", (float)(i % 8));
+            ugl::drawFullscreen();
+        }
+        if (!blend) glDisable(GL_BLEND);
+        if (depth) glEnable(GL_DEPTH_TEST);
+        glUseProgram((GLuint)p0);
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb);
+        glViewport(vp[0], vp[1], vp[2], vp[3]);
+    }
+    double time(int passes) { // ms a pass
+        glBeginQuery(GL_TIME_ELAPSED, q);
+        draw(passes);
+        glEndQuery(GL_TIME_ELAPSED);
+        GLuint64 ns = 0;
+        glGetQueryObjectui64v(q, GL_QUERY_RESULT, &ns);
+        return ns * 1e-6 / passes;
+    }
+    void drop() {
+        if (prog) glDeleteProgram(prog);
+        if (q) glDeleteQueries(1, &q);
+        t.destroy();
+        prog = q = 0;
+    }
+} g_probe;
+} // namespace
+
+// ====================================================================================================
+// The frames' times
+// ====================================================================================================
+
+FramePace* FramePace::self_ = nullptr;
+
+void FramePace::start() {
+    self_ = this;
+    glGenQueries(4 * RING, &q_[0][0]);
+#ifdef REFALL_XBOX
+    log_ = true;
+#else
+    log_ = std::getenv("REFALL_PACE_LOG") != nullptr;
+#endif
+}
+
+void FramePace::stamp(int k) {
+    if (!begun_) return;
+    glQueryCounter(q_[at_][k], GL_TIMESTAMP);
+    marks_ |= 1 << k;
+}
+
+void FramePace::drawn() {
+    if (!q_[0][0]) return;
+    if (n_ > 0) cpu_ += msSince(shown_);
+    if (begun_) { stamp(3); full_[at_] = marks_; at_ = (at_ + 1) % RING; begun_ = false; }
+    for (int i = 0; i < RING; i++) {
+        GLint ready = 0;
+        if (!full_[i]) continue;
+        glGetQueryObjectiv(q_[i][3], GL_QUERY_RESULT_AVAILABLE, &ready);
+        if (!ready) continue;
+        GLuint64 t[4] = {};
+        for (int k = 0; k < 4; k++)
+            if (full_[i] >> k & 1) glGetQueryObjectui64v(q_[i][k], GL_QUERY_RESULT, &t[k]);
+        // (its first drawing into the window left out: it waits for the screen to let the image go, where the next frame
+        // is prepared while this one is drawn: the whole frame timed gave 16 ms for 8)
+        const double ms = slowed() * (full_[i] == 15 ? (double)(t[1] - t[0]) + (double)(t[3] - t[2]) : (double)(t[3] - t[0])) / 1e6;
+        full_[i] = 0;
+        gpu_ += ms;
+        gpuWorst_ = std::max(gpuWorst_, ms);
+        gpuN_++;
+        mean_ += (ms - mean_) * 0.15;
+        recent_ += ms;
+        recentN_++;
+        half_ += ms;
+        if (++halfN_ == 30) { songWorst_ = std::max(songWorst_, half_ / 30.0); half_ = 0; halfN_ = 0; }
+    }
+    if (slowed() > 1.0 && g_probe.prog && g_probe.passMs > 0) // (testing)
+        g_probe.draw((int)std::lround(std::min(60.0, mean_ * (1.0 - 1.0 / slowed())) / g_probe.passMs));
+}
+
+// Until the GPU is done with the frame, so that nothing queues behind a key press. Where the GPU takes most of the time
+// (or may at any moment, on a light machine), until it is done with the one before instead: the next frame is prepared
+// while it draws this one. One after the other, 2.5 ms of preparing and 14.3 of drawing missed one frame in five on an
+// Xbox Series S, and every other one from 14.5 on. (REFALL_FRAME_DEEP=0 or 1: held there)
+void FramePace::wait() {
+    static const int held = std::getenv("REFALL_FRAME_DEEP") ? std::atoi(std::getenv("REFALL_FRAME_DEEP")) : -1;
+    if (mean_ > 9.0 || gfx::light()) { deep_ = true; light_ = 0; }
+    else if (mean_ < 7.0 && ++light_ > 180) deep_ = false;
+    if (held >= 0) deep_ = held > 0;
+    if (!deep_ || !q_[0][0]) {
+        if (fence_) { glDeleteSync(fence_); fence_ = nullptr; }
+        glFinish();
+        return;
+    }
+    static bool hooked = false;
+    if (!hooked) {
+        hooked = true;
+        gpuprofile::onWindow([] { self_->stamp(1); glFlush(); }, [] { self_->stamp(2); });
+    }
+    const GLsync now = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (fence_) {
+        glClientWaitSync(fence_, GL_SYNC_FLUSH_COMMANDS_BIT, 200000000ull);
+        glDeleteSync(fence_);
+    } else glFlush();
+    fence_ = now;
+}
+
+void FramePace::shown(const char* scene, double song, int lateSound) {
+    if (!q_[0][0]) return;
+    const auto now = Clock::now();
+    const double ms = std::chrono::duration<double, std::milli>(now - shown_).count();
+    shown_ = now;
+    begun_ = !full_[at_];
+    marks_ = 0;
+    stamp(0);
+    gpuprofile::windowFrame();
+    if (n_++ == 0) { since_ = now; return; }
+    if (paused_) { paused_ = false; n_--; return; }
+    sum_ += ms;
+    worst_ = std::max(worst_, ms);
+    late_ += ms > 20.0;
+    sound_ += lateSound;
+    songN_++;
+    over17_ += ms > 17.7; // (a screen's own 16.7, a millisecond of the clock's grain)
+    over20_ += ms > 20.0;
+    over33_ += ms > 33.0;
+    songMax_ = std::max(songMax_, ms);
+    if (!log_) {
+        if (std::chrono::duration<double>(now - since_).count() >= 10.0) { n_ = 1; since_ = now; late_ = gpuN_ = sound_ = 0; sum_ = worst_ = cpu_ = gpu_ = gpuWorst_ = 0; }
+        return;
+    }
+    // (REFALL_HITCH=ms: from that long on, and what it had to do, see gpuprofile::hitch)
+    static const double hitch = std::getenv("REFALL_HITCH") ? std::atof(std::getenv("REFALL_HITCH")) : 25.0;
+    if (ms > hitch) {
+        std::printf("[pace] a frame of %.0f ms (%s, song %.2f s)\n", ms, scene, song);
+        gpuprofile::hitch();
+    }
+    if (std::chrono::duration<double>(now - since_).count() < 10.0) return;
+    std::printf("[pace] %s, song %.0f s: %.1f fps, %.0f%% late, worst %.0f ms; CPU %.1f ms, GPU %.1f ms, worst %.1f; sound late %d\n", scene, song,
+                1000.0 * (n_ - 1) / sum_, 100.0 * late_ / (n_ - 1), worst_, cpu_ / n_, gpuN_ ? gpu_ / gpuN_ : -1.0, gpuWorst_, sound_);
+    n_ = late_ = gpuN_ = sound_ = 0;
+    sum_ = worst_ = cpu_ = gpu_ = gpuWorst_ = 0;
+}
+
+void FramePace::pause() { paused_ = true; begun_ = false; }
+
+void FramePace::begin() {
+    songN_ = over17_ = over20_ = over33_ = halfN_ = 0;
+    songMax_ = songWorst_ = half_ = 0;
+}
+
+void FramePace::report(const char* scene) {
+    if (songN_ > 0 && log_)
+        std::printf("[pace] level done: %s: %d frames, %d over 17.7 ms, %d over 20, %d over 33, the worst %.0f ms; the GPU's heaviest %.1f ms\n",
+                    scene, songN_, over17_, over20_, over33_, songMax_, songWorst_);
+}
+
+double FramePace::takeGpu() {
+    const double v = recentN_ >= 8 ? recent_ / recentN_ : -1.0;
+    recent_ = 0;
+    recentN_ = 0;
+    return v;
+}
+
+// ====================================================================================================
+// The resolution
+// ====================================================================================================
+
+namespace {
+constexpr int SHARES = 7;
+constexpr float SHARE[SHARES] = {1.f, 0.85f, 0.72f, 0.61f, 0.52f, 0.44f, 0.37f};
+// A universe's level: its world's shares first, then (or at once, without a world of its own) the whole universe's.
+int levels(bool scalable) { return scalable ? 2 * SHARES - 2 : SHARES - 1; } // (the last one)
+void sharesAt(int level, bool scalable, float& world, float& whole) {
+    level = std::clamp(level, 0, levels(scalable));
+    world = scalable ? SHARE[std::min(level, SHARES - 1)] : 1.f;
+    whole = scalable ? SHARE[std::max(0, level - (SHARES - 1))] : SHARE[level];
+}
+double pixels(int level, bool scalable) {
+    float a, b;
+    sharesAt(level, scalable, a, b);
+    return (double)a * a * b * b;
+}
+// The heaviest half seconds measured on an Xbox Series S at 1080 lines (its drop, its late stage): at which level, ms.
+// A universe not here: light, or not measured.
+struct Cost { const char* name; int level; float ms; };
+constexpr Cost COSTS[] = {
+    {"ARCHITECT", 4, 12.f}, {"BIOME", 4, 9.5f}, {"BRICKS", 0, 11.f}, {"BRUTALIST", 1, 11.f}, {"CITY", 2, 12.f}, {"CORAL REEF", 3, 11.f},
+    {"DOCKS", 4, 8.5f}, {"ISLANDS", 1, 10.5f}, {"LIBRARY", 3, 11.f}, {"LOST PANDA", 2, 9.f}, {"MANGA", 0, 11.f},
+    {"MEGACITY", 1, 9.5f}, {"ORBITAL STATION", 4, 12.f}, {"ORIGAMI", 0, 9.f}, {"PRISM", 0, 5.f}, {"RUINS", 4, 12.f},
+    {"SHADOW", 0, 9.f}, {"SKY WHALE", 2, 8.f}, {"TERRARIUM", 2, 9.5f}, {"WHITE ROOM", 2, 10.f},
+};
+constexpr double PROBE_S = 0.60;     // the probe's pass on the Series S, ms
+constexpr double WANTED = 12.0;      // what a frame should take the GPU at most, ms, of the 16.7
+constexpr double TOO_MUCH = 14.2;    // more, and it goes a level down
+} // namespace
+
+void WorldPace::measure(int width, int height) {
+    gpu_ = gfx::gpuName();
+    fresh_ = std::getenv("REFALL_PACE_FRESH") != nullptr;
+    file_ = (platform::appDataDir() / "gpu-pace.tsv").string();
+    // Lines: "gpu <name> <ms of a pass>", "at <universe> <level>", "ready <version> <universe>"
+    double pass = 0;
+    const std::string build = __DATE__ " " __TIME__;
+    if (!fresh_) {
+        std::ifstream f(file_);
+        std::string line, name;
+        while (std::getline(f, line)) {
+            std::vector<std::string> c;
+            for (size_t a = 0; a <= line.size();) {
+                const size_t b = std::min(line.find('\t', a), line.size());
+                c.push_back(line.substr(a, b - a));
+                a = b + 1;
+            }
+            if (c.size() >= 3 && c[0] == "gpu") {
+                if (c[1] != gpu_) break; // (another GPU: nothing of it holds)
+                pass = std::atof(c[2].c_str());
+            } else if (c.size() >= 3 && c[0] == "at") known_[c[1]].level = std::atoi(c[2].c_str());
+            else if (c.size() >= 3 && c[0] == "ready" && c[1] == build) prepared_.insert(c[2]);
+        }
+    }
+    const auto t0 = Clock::now();
+    const bool measured = pass > 0;
+    if (!measured) {
+        g_probe.make();
+        g_probe.time(1); // (its program built)
+        pass = g_probe.time(8);
+        // (a GPU at rest runs slowly, and wakes up over a few tenths of a second of work: one that looks slow is given them)
+        for (double last = msSince(t0); pass / PROBE_S > 0.3 && last < 350.0; last = msSince(t0)) pass = std::min(pass, g_probe.time(8));
+    } else if (slowed() > 1.0) g_probe.make();
+    g_probe.passMs = pass;
+    if (slowed() <= 1.0) g_probe.drop();
+    speed_ = pass * slowed() / PROBE_S * ((double)width * height / (1920.0 * 1080.0));
+#ifdef REFALL_XBOX
+    gfx::setLight(true);
+#else
+    gfx::setLight(speed_ > 0.55 || gfx::integrated());
+#endif
+    std::printf("[pace] this GPU: %.3f ms a pass%s, %.2f times a Series S for this window: %s\n", pass, measured ? " (kept)" : "", speed_,
+                gfx::light() ? "the lighter ways of drawing" : "all at its best");
+    if (!measured) save();
+}
+
+int WorldPace::predicted(const char* universe) const {
+    for (const Cost& c : COSTS)
+        if (!std::strcmp(c.name, universe)) {
+            const auto it = known_.find(universe);
+            const bool scalable = it != known_.end() && it->second.scalable;
+            // (some of a frame's cost is not its pixels': its meshes, its shadows, its fixed buffers)
+            for (int l = 0; l <= levels(scalable); l++)
+                if (c.ms * speed_ * (0.4 + 0.6 * pixels(l, scalable) / pixels(c.level, scalable)) <= WANTED * 1.02) return l;
+            return levels(scalable);
+        }
+    return speed_ > 2.0 ? std::min(3, (int)std::ceil(speed_ - 1.0) / 2) : 0;
+}
+
+void WorldPace::apply(const Known& k) { sharesAt(std::max(0, k.level), k.scalable, world, whole); }
+
+void WorldPace::start(const char* universe, bool scalable) {
+    Known& k = known_[universe];
+    k.scalable = scalable;
+    if (k.level < 0) k.level = predicted(universe);
+    universe_ = universe;
+    before_ = 0;
+    stuck_ = 0;
+    apply(k);
+}
+
+void WorldPace::update(double now, const char* universe, bool busy, FramePace& pace) {
+    if (universe_ != universe) return;
+    if (busy || now - changed_ < 0.3) {
+        pace.takeGpu();
+        looked_ = now;
+        return;
+    }
+    if (now - looked_ < 0.15) return;
+    looked_ = now;
+    const double gpu = pace.takeGpu(); // (over the last 8 frames at least)
+    if (gpu < 0) return;
+    Known& k = known_[universe_];
+    if (before_ > 0) { // the first look after a step down: did it help?
+        // (its geometry, not its pixels: on, but by one level at a time, a few times)
+        if (gpu > 0.95 * before_) stuck_++;
+        before_ = 0;
+    }
+    if (gpu <= TOO_MUCH || k.level >= levels(k.scalable) || stuck_ > 3) return;
+    int l = k.level + 1;
+    while (stuck_ == 0 && l < levels(k.scalable) && gpu * pixels(l, k.scalable) / pixels(k.level, k.scalable) > WANTED) l++;
+    before_ = gpu;
+    k.level = l;
+    changed_ = now;
+    apply(k);
+    std::printf("[pace] %s: its world x%.2f, the whole x%.2f (GPU %.1f ms)\n", universe, world, whole, gpu);
+    if (!gfx::light()) { gfx::setLight(true); std::printf("[pace] the lighter ways of drawing from the next universe on\n"); }
+    save();
+}
+
+void WorldPace::songEnded(const char* universe, FramePace& pace) {
+    pace.report(universe);
+    const auto it = known_.find(universe);
+    if (it == known_.end() || it->second.level <= 0 || pace.worstGpu() <= 0) return;
+    Known& k = it->second;
+    // (all of it at ease where the level above would have been too: that one next time)
+    if (pace.worstGpu() * pixels(k.level - 1, k.scalable) / pixels(k.level, k.scalable) < WANTED * 0.95) {
+        k.level--;
+        std::printf("[pace] %s: a level higher next time (the GPU's heaviest %.1f ms)\n", universe, pace.worstGpu());
+        save();
+    }
+}
+
+void WorldPace::setPrepared(const char* universe) {
+    if (prepared_.insert(universe).second) save();
+}
+
+void WorldPace::save() const {
+    if (fresh_ || file_.empty()) return;
+    std::ofstream f(file_);
+    f << "gpu\t" << gpu_ << '\t' << g_probe.passMs << '\n';
+    for (const auto& [u, k] : known_)
+        if (k.level >= 0) f << "at\t" << u << '\t' << k.level << '\n';
+    for (const std::string& u : prepared_) f << "ready\t" << __DATE__ " " __TIME__ << '\t' << u << '\n';
+}
+#endif

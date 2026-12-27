@@ -83,9 +83,8 @@ void GLAD_API_PTR w_copyTex(GLenum t, GLint l, GLint xo, GLint yo, GLint x, GLin
 
 } // namespace
 
-#ifdef REFALL_XBOX
 #include <chrono>
-// The console's driver builds a program at its first draw, waited for: each draw over 80 ms told in the log.
+// (on the Xbox, or with REFALL_HITCH) The console's driver builds a program at its first draw, waited for: each draw over 80 ms told in the log.
 namespace {
 PFNGLDRAWARRAYSPROC s_drawArrays;
 PFNGLDRAWELEMENTSPROC s_drawElements;
@@ -97,25 +96,8 @@ void slowCall(const char* name, double ms) {
     std::snprintf(b, sizeof(b), "%s: %.1f ms (%s)", name, ms, programKey().c_str());
     if (g_slowCalls.size() < 40) g_slowCalls.push_back(b);
 }
-GLuint g_bound = 0;               // the framebuffer drawn into
-bool g_windowed = true;           // already drawn into the window in this frame
-void (*g_beforeWindow)() = nullptr;
-void (*g_afterWindow)() = nullptr;
-template <class F> void toWindow(F&& call) {
-    if (g_bound != 0 || g_windowed || !g_beforeWindow) { call(); return; }
-    g_windowed = true;
-    g_beforeWindow();
-    call();
-    g_afterWindow();
-}
-PFNGLBINDFRAMEBUFFERPROC w0_Bind;
-void GLAD_API_PTR w0w_Bind(GLenum t, GLuint f) { if (t != GL_READ_FRAMEBUFFER) g_bound = f; w0_Bind(t, f); }
-PFNGLCLEARPROC w0_Clear;
-void GLAD_API_PTR w0w_Clear(GLbitfield m) { toWindow([&] { w0_Clear(m); }); }
-PFNGLBLITFRAMEBUFFERPROC w0_Blit;
-void GLAD_API_PTR w0w_Blit(GLint a, GLint b, GLint c, GLint d, GLint e, GLint f, GLint g, GLint h, GLbitfield m, GLenum fl) { toWindow([&] { w0_Blit(a, b, c, d, e, f, g, h, m, fl); }); }
 template <class F> void watched(F&& draw) {
-    auto call = [&] { toWindow(draw); };
+    auto call = [&] { draw(); };
     const auto t0 = std::chrono::steady_clock::now();
     call();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -211,9 +193,6 @@ GLboolean GLAD_API_PTR sw_UnmapBuffer(GLenum target) { GLboolean r{}; called("gl
 PFNGLGETUNIFORMLOCATIONPROC s_GetUniformLocation;
 GLint GLAD_API_PTR sw_GetUniformLocation(GLuint program, const GLchar * name) { GLint r{}; called("glGetUniformLocation", [&] { r = s_GetUniformLocation(program, name); }); return r; }
 void watch() {
-    w0_Bind = glad_glBindFramebuffer; glad_glBindFramebuffer = w0w_Bind;
-    w0_Clear = glad_glClear; glad_glClear = w0w_Clear;
-    w0_Blit = glad_glBlitFramebuffer; glad_glBlitFramebuffer = w0w_Blit;
     if (std::getenv("REFALL_SLOW_CALLS")) {
         s_Finish = glad_glFinish; glad_glFinish = sw_Finish;
         s_Flush = glad_glFlush; glad_glFlush = sw_Flush;
@@ -254,7 +233,35 @@ void watch() {
     s_drawElementsInstanced = glad_glDrawElementsInstanced; glad_glDrawElementsInstanced = sw_drawElementsInstanced;
 }
 } // namespace
-#endif
+
+// ---- The frame's first drawing into the window (see gpuprofile::onWindow)
+namespace {
+GLuint g_bound = 0;               // the framebuffer drawn into
+bool g_windowed = true;           // already drawn into the window in this frame
+void (*g_beforeWindow)() = nullptr;
+void (*g_afterWindow)() = nullptr;
+template <class F> void toWindow(F&& call) {
+    if (g_bound != 0 || g_windowed || !g_beforeWindow) { call(); return; }
+    g_windowed = true;
+    g_beforeWindow();
+    call();
+    g_afterWindow();
+}
+PFNGLBINDFRAMEBUFFERPROC w0_Bind;
+void GLAD_API_PTR w0w_Bind(GLenum t, GLuint f) { if (t != GL_READ_FRAMEBUFFER) g_bound = f; w0_Bind(t, f); }
+PFNGLCLEARPROC w0_Clear;
+void GLAD_API_PTR w0w_Clear(GLbitfield m) { toWindow([&] { w0_Clear(m); }); }
+PFNGLBLITFRAMEBUFFERPROC w0_Blit;
+void GLAD_API_PTR w0w_Blit(GLint a, GLint b, GLint c, GLint d, GLint e, GLint f, GLint g, GLint h, GLbitfield m, GLenum fl) { toWindow([&] { w0_Blit(a, b, c, d, e, f, g, h, m, fl); }); }
+PFNGLDRAWARRAYSPROC w0_drawArrays;
+PFNGLDRAWELEMENTSPROC w0_drawElements;
+PFNGLDRAWARRAYSINSTANCEDPROC w0_drawArraysInstanced;
+PFNGLDRAWELEMENTSINSTANCEDPROC w0_drawElementsInstanced;
+void GLAD_API_PTR w0w_drawArrays(GLenum m, GLint f, GLsizei c) { toWindow([&] { w0_drawArrays(m, f, c); }); }
+void GLAD_API_PTR w0w_drawElements(GLenum m, GLsizei c, GLenum t, const void* i) { toWindow([&] { w0_drawElements(m, c, t, i); }); }
+void GLAD_API_PTR w0w_drawArraysInstanced(GLenum m, GLint f, GLsizei c, GLsizei n) { toWindow([&] { w0_drawArraysInstanced(m, f, c, n); }); }
+void GLAD_API_PTR w0w_drawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n) { toWindow([&] { w0_drawElementsInstanced(m, c, t, i, n); }); }
+} // namespace
 
 // ---- REFALL_DRAW_KEYS (see gpuprofile.hpp)
 namespace {
@@ -355,10 +362,23 @@ void tellKeys() {
 
 namespace gpuprofile {
 
-#ifdef REFALL_XBOX
-void onWindow(void (*before)(), void (*after)()) { g_beforeWindow = before; g_afterWindow = after; }
+void onWindow(void (*before)(), void (*after)()) {
+    if (!w0_Bind) { // (the GL calls watched from now on only: none of it where nobody asks)
+        GLint fb = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb);
+        g_bound = (GLuint)fb;
+        w0_Bind = glad_glBindFramebuffer; glad_glBindFramebuffer = w0w_Bind;
+        w0_Clear = glad_glClear; glad_glClear = w0w_Clear;
+        w0_Blit = glad_glBlitFramebuffer; glad_glBlitFramebuffer = w0w_Blit;
+        w0_drawArrays = glad_glDrawArrays; glad_glDrawArrays = w0w_drawArrays;
+        w0_drawElements = glad_glDrawElements; glad_glDrawElements = w0w_drawElements;
+        w0_drawArraysInstanced = glad_glDrawArraysInstanced; glad_glDrawArraysInstanced = w0w_drawArraysInstanced;
+        w0_drawElementsInstanced = glad_glDrawElementsInstanced; glad_glDrawElementsInstanced = w0w_drawElementsInstanced;
+    }
+    g_beforeWindow = before;
+    g_afterWindow = after;
+}
 void windowFrame() { g_windowed = false; }
-#endif
 
 void rehearsing(bool on) {
     g_rehearsing = on;
@@ -367,15 +387,15 @@ void rehearsing(bool on) {
 
 void hitch() {
     tellKeys();
-#ifdef REFALL_XBOX
     for (const std::string& c : g_slowCalls) std::printf("[hitch]   %s\n", c.c_str());
     g_slowCalls.clear();
-#endif
 }
 
 void install() {
 #ifdef REFALL_XBOX
     watch();
+#else
+    if (std::getenv("REFALL_HITCH")) watch();
 #endif
     watchKeys();
     const char* v = std::getenv("REFALL_GPU_PROFILE");
@@ -402,9 +422,8 @@ void mark(const char* text) {
 }
 
 void frame() {
-#ifdef REFALL_XBOX // (told if the frame comes late, forgotten else, a few frames on: the lateness is known after the next)
+    // (told if the frame comes late, forgotten else, a few frames on: the lateness is known after the next)
     if (static int n = 0; !g_slowCalls.empty() && ++n > 2) { n = 0; g_slowCalls.clear(); }
-#endif
     if (g_keys) tellKeys();
     if (!g_every) return;
     double frameMs = 0;

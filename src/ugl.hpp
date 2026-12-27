@@ -162,9 +162,12 @@ int msaa(int want, int integrated = 2);       // the samples for a multisampled 
 bool fxaa();              // the frame smoothed at its end (FXAA) instead
 int shadowSize(int base); // a shadow map's size asked `base`
 bool effectsLow();
-// An Xbox (or REFALL_CONSOLE=1 anywhere, to look at it on a PC): a GPU of 4 TFLOPS seen from a sofa. A pass that alone
-// takes more than its share of a frame there is drawn smaller, or simpler, where that does not show from so far.
-bool console();
+// A machine with little to spare: the lighter ways of drawing (the depth laid first, noises baked, a heavy pass drawn
+// smaller), the look the same or nearly. EFFECTS decides (HIGH: never, LOW: yes); AUTO: an Xbox, or a GPU measured slow for
+// its window (WorldPace::measure), or an integrated one. REFALL_LIGHT=0 or 1: held there (testing). A universe asks as it is made, and
+// keeps to it.
+bool light();
+void setLight(bool on);
 float resolution();       // 0: auto, else the share of the screen's resolution
 } // namespace gfx
 

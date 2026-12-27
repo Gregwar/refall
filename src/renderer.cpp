@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 
 #include "hud.hpp"
 #include "stb_image_write.h"
@@ -219,7 +220,7 @@ void Renderer::resize(int width, int height) {
     w_ = std::max(1, width);
     h_ = std::max(1, height);
     if (layout::setScreen(w_, h_)) std::printf("[layout] %s\n", layout::compact ? "compact (upright screen)" : "wide");
-    each([&](Universe& u) { u.resize(w_, h_); });
+    each([&](Universe& u) { u.resize(uw(), uh()); });
     if (texA_.fbo) {
         texA_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
         texB_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
@@ -234,7 +235,8 @@ Renderer::Slot Renderer::make(int index, const SongLook& look, int level, float 
     Slot s;
     s.index = std::clamp(index, 0, universes::count() - 1);
     s.u = universes::entry(s.index).make();
-    if (!s.u->init(w_ / share, h_ / share)) std::fprintf(stderr, "[gl] warning: universe %s init reported a GL error\n", universes::entry(s.index).name);
+    s.u->setWorldScale(worldScale_); // (its buffers made at that share at once)
+    if (!s.u->init(uw() / share, uh() / share)) std::fprintf(stderr, "[gl] warning: universe %s init reported a GL error\n", universes::entry(s.index).name);
     s.u->setSceneLines(sceneLinesFor(look));
     s.u->setSong(look, 0.f);
     s.u->setLevel(level, energy, 0.f, 0.f);
@@ -299,6 +301,12 @@ void Renderer::setSong(const SongLook& look, float seconds) {
 }
 
 int Renderer::universe() const { return next_.u ? next_.index : cur_.index; }
+bool Renderer::scalable(int index) {
+    static std::map<int, bool> known;
+    const auto it = known.find(index);
+    if (it != known.end()) return it->second;
+    return known[index] = universes::entry(index).make()->scalableWorld();
+}
 bool Renderer::scalableWorld() const {
     const Slot& s = next_.u ? next_ : cur_;
     return s.u && s.u->scalableWorld();
@@ -340,13 +348,42 @@ void Renderer::setBonus(bool on) {
 }
 void Renderer::forceFx(int slow, int quadClear) { each([&](Universe& u) { u.forceFx(slow, quadClear); }); }
 
+void Renderer::setShare(float s, bool now) {
+    s = std::clamp(s, 0.25f, 1.f);
+    if (s == share_) return;
+    share_ = s;
+    if (!now) return;
+    each([&](Universe& u) { u.resize(uw(), uh()); });
+}
+
+void Renderer::draw(Universe& u, const Frame& f, GLuint fbo) {
+    if (share_ >= 1.f) { u.render(f, fbo); return; }
+    if (small_.w != uw() || small_.h != uh()) small_.create(uw(), uh(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
+    Frame g = f;
+    std::vector<vec4> boxes;
+    if (f.hudBoxes) {
+        boxes = *f.hudBoxes;
+        for (vec4& b : boxes) b = vec4(b.x * share_, b.y * share_, b.z * share_, b.w * share_);
+        g.hudBoxes = &boxes;
+    }
+    small_.bind();
+    u.render(g, small_.fbo);
+    const GLuint whole = ugl::fsrWorld(small_.tex, small_.w, small_.h, w_, h_);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, w_, h_);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    ugl::drawTexture(whole);
+}
+
 vec2 Renderer::project(const vec3& p) const {
     if (!cur_.u) return layout::project(p, w_, h_);
-    const vec2 a = cur_.u->project(p);
+    const float k = 1.f / share_;
+    const vec2 a0 = cur_.u->project(p), a{a0.x * k, a0.y * k};
     if (state_ != RUNNING || !next_.u) return a;
-    const vec2 b = next_.u->project(p);
-    const float k = smoothstepf(0.f, 1.f, p_);
-    return {lerpf(a.x, b.x, k), lerpf(a.y, b.y, k)};
+    const vec2 b0 = next_.u->project(p), b{b0.x * k, b0.y * k};
+    const float m = smoothstepf(0.f, 1.f, p_);
+    return {lerpf(a.x, b.x, m), lerpf(a.y, b.y, m)};
 }
 
 // =====================================================================================================
@@ -372,10 +409,10 @@ void Renderer::warm(const Game& game, const MusicState& music, double time) {
     for (Universe* u : {cur_.u.get(), next_.u.get()}) {
         if (!u) continue;
         texA_.bind();
-        u->render(f, texA_.fbo);
+        draw(*u, f, texA_.fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, w_, h_);
-        u->render(f, 0);
+        draw(*u, f, 0);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, w_, h_);
@@ -441,7 +478,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             std::vector<HudText> mute;
             Frame fl = withHud(f, quiet(*cur_.u, hud, mute));
             fl.hudBoxes = &boxes;
-            cur_.u->render(fl, 0);
+            draw(*cur_.u, fl, 0);
             fxaa();
             if (unified_) sampleFrame();
             letter(*cur_.u, hud, 1.f, time);
@@ -450,7 +487,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             bonusLook(game, time);
             return;
         }
-        cur_.u->render(f, 0);
+        draw(*cur_.u, f, 0);
         fxaa();
         speedGauge(*cur_.u);
         bonusRing(*cur_.u, game, time);
@@ -475,9 +512,9 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     if (hosted(*cur_.u)) { hudLines(*cur_.u, hud, lines, boxA); fa.hudBoxes = &boxA; }
     if (hosted(*next_.u)) { hudLines(*next_.u, hud, lines, boxB); fb.hudBoxes = &boxB; }
     texA_.bind();
-    cur_.u->render(fa, texA_.fbo);
+    draw(*cur_.u, fa, texA_.fbo);
     texB_.bind();
-    next_.u->render(fb, texB_.fbo);
+    draw(*next_.u, fb, texB_.fbo);
 
     // The stack, for the bridge the host draws (rows from the bottom).
     unsigned char cells[(Game::H - Game::HIDDEN) * Game::W];
@@ -693,14 +730,14 @@ void Renderer::renderBreak(const Frame& f) {
             fb.live = &f.game;
             if (host) { hudLines(*cur_.u, brk_.bareHud, lines, boxBare); fb.hudBoxes = &boxBare; }
             texB_.bind();
-            cur_.u->render(fb, texB_.fbo);
+            draw(*cur_.u, fb, texB_.fbo);
         }
         if (whole) {
             std::vector<HudText> mute;
             Frame fw = withHud(f, quiet(*cur_.u, f.hud, mute));
             if (host) { hudLines(*cur_.u, f.hud, lines, boxWhole); fw.hudBoxes = &boxWhole; }
             texA_.bind();
-            cur_.u->render(fw, texA_.fbo);
+            draw(*cur_.u, fw, texA_.fbo);
         }
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1239,7 +1276,7 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
         fb.setup = f.setup;
         fb.teardown = f.teardown;
         texB_.bind();
-        cur_.u->render(fb, texB_.fbo);
+        draw(*cur_.u, fb, texB_.fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, texB_.fbo);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
         px.resize((size_t)w_ * h_ * 4);

@@ -228,6 +228,7 @@ set(REFALL_GAME_SOURCES
   src/web.cpp
   src/gpuprofile.cpp
   src/rehearsal.cpp
+  src/pace.cpp
   src/voyageviewer.cpp
 )
 # macOS: the controllers also read through Apple's GameController framework (src/gamepad_apple.hpp).

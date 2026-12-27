@@ -189,6 +189,7 @@ void main() {
 )";
 // (their depth alone, laid first on a console: only what shows is then shaded)
 inline const char* THING_DEPTH_FS = R"(#version 330 core
+#define DEPTH_ALONE
 in vec3 vW;
 uniform float uGround;
 void main() {

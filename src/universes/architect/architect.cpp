@@ -226,7 +226,7 @@ bool ArchitectUniverse::init(int width, int height) {
     progShadow_ = ugl::program(shaders::INST_VS, with(shaders::SHADOW_FS, shaders::INST_COMMON).c_str(), "architect shadow");
     progPre_ = ugl::program(shaders::INST_VS, with(shaders::PRE_FS, shaders::INST_COMMON).c_str(), "architect prepass");
     progDepth_ = ugl::program(shaders::INST_VS, with(shaders::DEPTH_FS, shaders::INST_COMMON).c_str(), "architect depth");
-    if (gfx::console()) {
+    if (gfx::light()) {
         // (what has no hole in it drawn by programs that drop no pixel: one that may is run on every pixel hidden too)
         auto whole = [](const char* f) {
             std::string fs = with(f, shaders::INST_COMMON);

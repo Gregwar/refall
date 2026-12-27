@@ -32,6 +32,7 @@
 #include "library.hpp"
 #include "menu.hpp"
 #include "menuworlds.hpp"
+#include "pace.hpp"
 #include "platform.hpp"
 #include "renderer.hpp"
 #include "saveslots.hpp"
@@ -43,209 +44,6 @@
 #include "youtube.hpp"
 
 namespace fs = std::filesystem;
-
-#ifdef REFALL_XBOX
-// The frames' times on the console, in the log: every 10 s the share of late ones, what the CPU then the GPU took (its
-// own clock, read a few frames later: nothing waits), the sound's late blocks; and at once a frame over 60 ms.
-class FramePace {
-public:
-    // The GPU's time: from the frame's start to its first drawing into the window, and from after that one to its end. (That
-    // one waits for the screen to let the image go, where the next frame is prepared while this one is drawn: the whole
-    // frame timed gave 16 ms for 8.)
-    FramePace() {
-        at() = this;
-        gpuprofile::onWindow([] { at()->stamp(1); glFlush(); }, [] { at()->stamp(2); });
-    }
-    void drawn() { // the frame's commands are all sent
-        const auto now = std::chrono::steady_clock::now();
-        if (n_ > 0 || late_) cpu_ += std::chrono::duration<double, std::milli>(now - shown_).count();
-        if (!q_[0][0]) glGenQueries(4 * RING, &q_[0][0]);
-        if (begun_) { stamp(3); full_[at_] = marks_; at_ = (at_ + 1) % RING; begun_ = false; }
-        for (int i = 0; i < RING; i++) {
-            GLint ready = 0;
-            if (!full_[i]) continue;
-            glGetQueryObjectiv(q_[i][3], GL_QUERY_RESULT_AVAILABLE, &ready);
-            if (!ready) continue;
-            GLuint64 t[4] = {};
-            for (int k = 0; k < 4; k++)
-                if (full_[i] >> k & 1) glGetQueryObjectui64v(q_[i][k], GL_QUERY_RESULT, &t[k]);
-            const double ms = (full_[i] == 15 ? (double)(t[1] - t[0]) + (double)(t[3] - t[2]) : (double)(t[3] - t[0])) / 1e6;
-            full_[i] = 0;
-            gpu_ += ms;
-            gpuWorst_ = std::max(gpuWorst_, ms);
-            gpuN_++;
-            mean_ += (ms - mean_) * 0.15;
-            recent_ += ms;
-            recentN_++;
-        }
-    }
-    void shown(const char* scene, double song, int lateSound) {
-        const auto now = std::chrono::steady_clock::now();
-        const double ms = std::chrono::duration<double, std::milli>(now - shown_).count();
-        shown_ = now;
-        begun_ = !full_[at_] && q_[0][0];
-        marks_ = 0;
-        stamp(0);
-        gpuprofile::windowFrame();
-        if (n_++ == 0) { since_ = now; return; }
-        if (paused_) { paused_ = false; n_--; return; }
-        sum_ += ms;
-        worst_ = std::max(worst_, ms);
-        late_ += ms > 20.0;
-        sound_ += lateSound;
-        // (REFALL_HITCH=ms: from that long on, and what it had to do, see gpuprofile::hitch)
-        static const double hitch = std::getenv("REFALL_HITCH") ? std::atof(std::getenv("REFALL_HITCH")) : 60.0;
-        if (ms > hitch) {
-            std::printf("[pace] a frame of %.0f ms (%s, song %.2f s)\n", ms, scene, song);
-            gpuprofile::hitch();
-        }
-        if (std::chrono::duration<double>(now - since_).count() < 10.0) return;
-        std::printf("[pace] %s, song %.0f s: %.1f fps, %.0f%% late, worst %.0f ms; CPU %.1f ms, GPU %.1f ms, worst %.1f; sound late %d\n", scene, song,
-                    1000.0 * (n_ - 1) / sum_, 100.0 * late_ / (n_ - 1), worst_, cpu_ / n_, gpuN_ ? gpu_ / gpuN_ : -1.0, gpuWorst_, sound_);
-        n_ = late_ = gpuN_ = sound_ = 0;
-        sum_ = worst_ = cpu_ = gpu_ = gpuWorst_ = 0;
-    }
-    void pause() { paused_ = true; begun_ = false; } // the frame under way isn't counted
-    // After a frame is given to the screen: waits until the GPU is done with it, so that nothing queues behind a key
-    // press; where the GPU takes most of the frame, until it is done with the one before instead: the next frame is
-    // prepared while it draws this one. One after the other, 2.5 ms of preparing and 14.3 of drawing missed one frame in
-    // five, and every other one from 14.5 on. (REFALL_FRAME_DEEP=0 or 1: held there)
-    void wait() {
-        static const int held = std::getenv("REFALL_FRAME_DEEP") ? std::atoi(std::getenv("REFALL_FRAME_DEEP")) : -1;
-        const double load = mean_;
-        if (load > 9.0) { deep_ = true; light_ = 0; }
-        else if (load < 7.0 && ++light_ > 180) deep_ = false;
-        if (held >= 0 ? held == 0 : !deep_) {
-            if (fence_) { glDeleteSync(fence_); fence_ = nullptr; }
-            glFinish();
-            return;
-        }
-        const GLsync now = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        if (fence_) {
-            glClientWaitSync(fence_, GL_SYNC_FLUSH_COMMANDS_BIT, 200000000ull);
-            glDeleteSync(fence_);
-        } else glFlush();
-        fence_ = now;
-    }
-    // The GPU's time a frame since the last call, ms (-1: too few frames to tell).
-    double takeGpu() {
-        const double v = recentN_ >= 8 ? recent_ / recentN_ : -1.0;
-        recent_ = 0;
-        recentN_ = 0;
-        return v;
-    }
-private:
-    GLsync fence_ = nullptr;
-    bool deep_ = false;
-    int light_ = 0;
-    double mean_ = 0;
-    double recent_ = 0;
-    int recentN_ = 0;
-    bool paused_ = false;
-    static constexpr int RING = 6;
-    GLuint q_[RING][4] = {};
-    int full_[RING] = {}, marks_ = 0; // the timestamps taken (bits)
-    bool begun_ = false;
-    static FramePace*& at() { static FramePace* p = nullptr; return p; }
-    void stamp(int k) {
-        if (!begun_) return;
-        glQueryCounter(q_[at_][k], GL_TIMESTAMP);
-        marks_ |= 1 << k;
-    }
-    int at_ = 0, n_ = 0, late_ = 0, gpuN_ = 0, sound_ = 0;
-    double sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0, gpuWorst_ = 0;
-    std::chrono::steady_clock::time_point shown_{}, since_{};
-};
-
-// The console's adaptive resolution (the web's, web::adaptResolution, on a GPU whose time is known): where a frame
-// takes the GPU more than it has, the world of the universes that can (Universe::scalableWorld) is drawn at a share of
-// the resolution; the pieces, the well and the HUD stay whole and sharp. A change remakes the world's buffers, a frame
-// lost: so each universe starts at the share its heaviest moments were measured to need on a Series S (STARTS), goes
-// straight to the one the GPU's time asks for if that is not enough, comes back up rarely, never with a drop near, and
-// keeps it from one run to the next (<data>/world-share.tsv). (The world over two frames, as on the web, trembled at the
-// screen's edges as the camera moves, and its frames came unevenly.)
-class WorldPace {
-public:
-    float scale = 1.f;
-    float at(const char* universe) { // (the share a universe starts at)
-        if (!loaded_) load();
-        const auto it = levels_.find(universe);
-        return it != levels_.end() ? SCALES[it->second] : 1.f;
-    }
-    // toDrop: the seconds to the next drop (-1: none), inDrop: in one
-    void update(double now, const char* universe, bool scalable, bool busy, float toDrop, bool inDrop, FramePace& pace) {
-        if (!loaded_) load();
-        if (universe != universe_) {
-            universe_ = universe;
-            const auto it = levels_.find(universe_);
-            level_ = scalable && it != levels_.end() ? it->second : 0;
-            scale = SCALES[level_];
-            since_ = changed_ = calm_ = now;
-            wait_ = 12.0;
-            before_ = 0;
-            floor_ = COUNT - 1;
-            pace.takeGpu();
-            return;
-        }
-        if (!scalable) return;
-        if (busy || now - changed_ < 0.3) { pace.takeGpu(); looked_ = now; return; }
-        if (now - looked_ < 0.15) return;
-        looked_ = now;
-        const double gpu = pace.takeGpu(); // (over the last 8 frames at least)
-        if (gpu < 0) return;
-        if (inDrop || (toDrop >= 0.f && toDrop < 25.f)) calm_ = now; // (lighter now than it soon will be)
-        if (before_ > 0) { // the first look after a step down: did it help?
-            const bool helped = gpu < 0.93 * before_;
-            before_ = 0;
-            if (!helped && gpu > 14.8) floor_ = level_; // (its geometry, not its pixels: no lower in this song)
-        }
-        if (gpu > 14.8 && level_ < floor_) {
-            calm_ = now;
-            if (now - up_ < 6.0) wait_ = std::min(wait_ * 3.0, 600.0); // (the step up just tried was too much)
-            int l = level_ + 1;
-            while (l < COUNT - 1 && gpu * share(l) / share(level_) > 12.5) l++;
-            before_ = gpu;
-            set(std::min(l, COUNT - 1), now, gpu);
-        } else if (gpu > 14.8 || level_ == 0 || gpu * share(level_ - 1) / share(level_) > 11.5) calm_ = now;
-        else if (now - calm_ > wait_ && now - since_ > 20.0) { // (a song's calm start tells nothing of its drop)
-            up_ = calm_ = now;
-            set(level_ - 1, now, gpu);
-        }
-    }
-private:
-    static constexpr int COUNT = 7;
-    static constexpr float SCALES[COUNT] = {1.f, 0.85f, 0.72f, 0.61f, 0.52f, 0.44f, 0.37f};
-    static constexpr std::pair<const char*, int> STARTS[] = {{"BIOME", 5}, {"LIBRARY", 3}};
-    static double share(int l) { return SCALES[l] * SCALES[l]; }
-    static std::string file() { return (platform::appDataDir() / "world-share.tsv").string(); }
-    void set(int level, double now, double gpu) {
-        level_ = levels_[universe_] = level;
-        scale = SCALES[level];
-        changed_ = now;
-        std::printf("[pace] world x%.2f (GPU %.1f ms)\n", scale, gpu);
-        if (std::getenv("REFALL_PACE_FRESH")) return;
-        std::ofstream f(file());
-        for (const auto& [u, l] : levels_) f << u << '\t' << l << '\n';
-    }
-    void load() {
-        loaded_ = true;
-        if (gfx::gpuName().find("arden") != std::string::npos) // (the Series S; a Series X finds its own)
-            for (const auto& [u, l] : STARTS) levels_[u] = l;
-        if (std::getenv("REFALL_PACE_FRESH")) return; // (testing: nothing kept from before)
-        std::ifstream f(file());
-        for (std::string line; std::getline(f, line);) {
-            const size_t tab = line.find('\t');
-            if (tab != std::string::npos) levels_[line.substr(0, tab)] = std::clamp(std::atoi(line.c_str() + tab + 1), 0, COUNT - 1);
-        }
-    }
-    bool loaded_ = false;
-    std::string universe_;
-    int level_ = 0;
-    int floor_ = COUNT - 1;
-    double before_ = 0, since_ = 0, changed_ = 0, looked_ = 0, calm_ = 0, up_ = -1e9, wait_ = 12.0;
-    std::map<std::string, int> levels_;
-};
-#endif
 
 #if defined(_WIN32) && !defined(REFALL_XBOX)
 // Laptops with two GPUs: ask the NVIDIA and AMD drivers for the discrete one.
@@ -447,9 +245,11 @@ private:
     int songUniverse(int* variant);
     void changeUniverse(int index, int variant, transitions::Reason why, bool instant);
     void doChangeUniverse(int index, int variant, transitions::Reason why, bool instant);
+    bool loadsApart(int index) const;
     void rehearse(int index, int variant);
+    void startPace(int index, bool instant);
+    void endPace();
     std::set<std::pair<int, int>> rehearsed_; // the universes (and variants) played through since the start
-#if defined(REFALL_WEB) || defined(REFALL_XBOX)
     // The web (and the Xbox, whose driver takes seconds over a heavy shader's first draw): a universe's start (its shaders compiled and linked, its meshes built) stalls the page, and the
     // browser, short of audio blocks, repeats the song's last one. So a change waits: the song fades out and a
     // LOADING hint is shown (a page element, web::showLoading; that frame returned to the browser), and once silent blocks have gone out the universe
@@ -458,7 +258,6 @@ private:
     PendingUniverse pendingUniverse_;
     std::map<int, double> universeMs_; // how long each universe took to make here (ms)
     void runPendingUniverse();
-#endif
     double firstDropTime() const;
     void printScene() const;
     std::string universeSpec() const; // "VECTOR:MONARCH": --universe gives it back
@@ -684,42 +483,58 @@ private:
         gpuprofile::frame();
 #endif
         if (streamVideo_ >= 0) streamFrame();
+#ifndef REFALL_WEB
+        if (headless_ && testVsync() > 0.0) {
+            framePace_.drawn();
+            framePace_.wait();
+            static auto last = std::chrono::steady_clock::now();
+            const std::chrono::duration<double> period(1.0 / testVsync());
+            const double turns = std::max(1.0, std::ceil((std::chrono::steady_clock::now() - last) / period));
+            last += std::chrono::duration_cast<std::chrono::steady_clock::duration>(period * turns);
+            std::this_thread::sleep_until(last);
+            framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate());
+            return;
+        }
+#endif
         if (headless_) return;
 #ifdef REFALL_WEB
         web::endFrame(); // (the browser shows the canvas once frame() returns, and calls it again at its next frame)
         return;
 #endif
         if (held_) { glfwWaitEventsTimeout(1.0 / 30.0); return; }
-#ifdef REFALL_XBOX
         if (pendingUniverse_.index >= 0) { // LOADING, top right, while the universe is made
+            int sw = 0, sh = 0;
+            fbSize(sw, sh);
             static TitleCard card;
             static const bool ok = card.init();
             TitleCard::Line l;
             l.text = "LOADING";
-            l.cap = 0.016f * opt_.height;
+            l.cap = 0.016f * sh;
             l.track = 0.35f;
             l.alpha = 0.8f;
-            l.x = opt_.width - 0.05f * opt_.height - card.width(l);
-            l.y = 0.05f * opt_.height;
+            l.x = sw - 0.05f * sh - card.width(l);
+            l.y = 0.05f * sh;
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            if (ok) card.draw(&l, 1, opt_.width, opt_.height, vec3(1.f), vec3(0.f));
+            if (ok) card.draw(&l, 1, sw, sh, vec3(1.f), vec3(0.f));
         }
         framePace_.drawn();
-#endif
         glfwSwapBuffers(win_);
         // Wait for the frame to be shown: otherwise the driver queues up to a few frames ahead under vsync (more
         // through PRIME offload), and every key press waits behind them. REFALL_FRAME_QUEUE=1 lets it queue.
         static const bool queue = std::getenv("REFALL_FRAME_QUEUE") != nullptr;
-#ifdef REFALL_XBOX
         if (!queue) framePace_.wait();
         framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate());
-#else
-        if (!queue) glFinish();
-#endif
     }
-#ifdef REFALL_XBOX
-    FramePace framePace_; // (the frames' times, told in the log)
+#ifndef REFALL_WEB
+    FramePace framePace_;
     WorldPace worldPace_;
+    bool paced() const { return testVsync() > 0.0 || (win_ && !offline_); } // (offline renders: always at their best)
+    // Test hook: REFALL_TEST_VSYNC=60 (with --hidden and REFALL_DEBUG_FALL: real play, in real time, with no window): the frames
+    // shown at that rate, as by a screen, one that isn't ready waiting for the next time
+    static double testVsync() {
+        static const double r = std::getenv("REFALL_TEST_VSYNC") ? std::atof(std::getenv("REFALL_TEST_VSYNC")) : 0.0;
+        return r;
+    }
 #endif
     AudioEngine audio_;
     Library lib_;
@@ -817,6 +632,7 @@ private:
 
 void App::startTrack(std::shared_ptr<Track> t) {
     bool first = !track_;
+    endPace();
     track_ = std::move(t);
     if (mode_ == MODE_CAMPAIGN) campaignSongStarted();
     if (viewer_) viewerSongStarted();
@@ -951,15 +767,25 @@ int App::songUniverse(int* variant) {
     return universes::pick(look_, look_.seed, R_.universe(), recentUniverses_);
 }
 
-void App::changeUniverse(int index, int variant, transitions::Reason why, bool instant) {
+// Whether a change of universe waits for the song to be held, under LOADING: always on the web, and on the Xbox, whose
+// drivers take seconds over its programs; elsewhere where they are not built yet (this machine's first time in it), or on a machine
+// with little to spare. A machine that has made it before changes at once.
+bool App::loadsApart(int index) const {
 #if defined(REFALL_WEB) || defined(REFALL_XBOX)
     // (the first one too: made at once, its programs were built by the GPU while its song started)
-    auto known = universeMs_.find(index);
-    if (known == universeMs_.end() || known->second > 40.0) {
+    const auto known = universeMs_.find(index);
+    return known == universeMs_.end() || known->second > 40.0;
+#else
+    return paced() && !rehearsed_.count({index, -1}) && (gfx::light() || !worldPace_.prepared(universes::entry(index).name));
+#endif
+}
+
+void App::changeUniverse(int index, int variant, transitions::Reason why, bool instant) {
+    if (loadsApart(index)) {
         pendingUniverse_ = {index, variant, why, instant, clock(), 0};
         audio_.setHeld(true);
 #ifdef REFALL_WEB
-        web::showLoading(true); // (the Xbox: written by swap())
+        web::showLoading(true); // (elsewhere: written by swap())
 #endif
         return;
     }
@@ -967,12 +793,8 @@ void App::changeUniverse(int index, int variant, transitions::Reason why, bool i
     doChangeUniverse(index, variant, why, instant);
     ugl::settlePrograms();
     universeMs_[index] = (clock() - t0) * 1000.0;
-    return;
-#endif
-    doChangeUniverse(index, variant, why, instant);
 }
 
-#if defined(REFALL_WEB) || defined(REFALL_XBOX)
 // A pending universe change: made once the frame with the LOADING hint has gone to the browser and the song's fade
 // has reached the speakers as silence (or after a quarter of a second, the audio stuck or blocked).
 void App::runPendingUniverse() {
@@ -981,7 +803,7 @@ void App::runPendingUniverse() {
     if (++p.frames < 2 || (!audio_.heldSilent() && clock() - p.since < 0.25)) return;
     const PendingUniverse go = p;
     p.index = -1;
-#ifdef REFALL_XBOX
+#ifndef REFALL_WEB
     rehearse(go.index, go.variant);
 #endif
     const double t0 = clock();
@@ -1006,32 +828,54 @@ void App::runPendingUniverse() {
     framePace_.pause(); // (not a frame late)
 #endif
 }
+
+// A level is over (or the first one starts): what its frames took.
+void App::endPace() {
+#ifndef REFALL_WEB
+    if (R_.universe() >= 0 && trackAge_ > 20.f) worldPace_.songEnded(universes::entry(R_.universe()).name, framePace_);
+    framePace_.begin();
 #endif
+}
 
 #ifndef REFALL_WEB
-// The console: a universe not seen yet is played through first, unseen (Renderer::rehearse), so that its drop finds its
-// programs ready. (REFALL_REHEARSE=0: not; =1 on a PC: too, before each universe, to check it with REFALL_DRAW_KEYS)
+// A universe about to be made for the first time is played through beforehand, unseen (Renderer::rehearse), so that its
+// drop finds its programs ready. (REFALL_REHEARSE=0: never; =1: before each universe, offline renders too, to check it
+// with REFALL_DRAW_KEYS)
 void App::rehearse(int index, int variant) {
     static const char* v = std::getenv("REFALL_REHEARSE");
     if (v && v[0] == '0') return;
     if (!rehearsed_.insert({index, variant}).second) return;
+    rehearsed_.insert({index, -1});
     ugl::keepPrograms();
     SongLook l = look_;
     l.variant = variant;
-    float scale = 1.f;
-#ifdef REFALL_XBOX
-    if (!std::getenv("REFALL_WORLD_SCALE")) scale = worldPace_.at(universes::entry(index).name);
-#endif
+    startPace(index, true);
     gpuprofile::rehearsing(true);
-    R_.rehearse(index, l, runTime_, scale);
+    R_.rehearse(index, l, runTime_, R_.worldScale());
     gpuprofile::rehearsing(false);
+    worldPace_.setPrepared(universes::entry(index).name);
+}
+
+// The shares of the resolution a universe starts at (WorldPace), set before it is made.
+void App::startPace(int index, bool instant) {
+    static const float held = std::getenv("REFALL_WORLD_SCALE") ? (float)std::atof(std::getenv("REFALL_WORLD_SCALE")) : 0.f;
+    float world = held > 0.f ? held : 1.f, whole = 1.f;
+    static const float heldWhole = std::getenv("REFALL_SHARE") ? (float)std::atof(std::getenv("REFALL_SHARE")) : 0.f; // (testing)
+    if (held <= 0.f && paced() && gfx::resolution() <= 0.f) {
+        worldPace_.start(universes::entry(index).name, R_.scalable(index));
+        world = worldPace_.world;
+        whole = worldPace_.whole;
+    } else if (gfx::resolution() > 0.f) world = gfx::resolution();
+    R_.setShare(heldWhole > 0.f ? heldWhole : whole, !instant);
+    R_.setWorldScale(world);
 }
 #endif
 
 void App::doChangeUniverse(int index, int variant, transitions::Reason why, bool instant) {
-#if !defined(REFALL_XBOX) && !defined(REFALL_WEB)
+#ifndef REFALL_WEB
     static const bool check = std::getenv("REFALL_REHEARSE") && std::getenv("REFALL_REHEARSE")[0] == '1';
     if (check) rehearse(index, variant);
+    startPace(index, instant);
 #endif
     SongLook l = look_;
     l.variant = variant;
@@ -2001,6 +1845,12 @@ int App::run() {
     int fbw, fbh;
     fbSize(fbw, fbh);
     if (!R_.init(fbw, fbh)) std::fprintf(stderr, "[gl] warning: renderer init reported a GL error\n");
+#ifndef REFALL_WEB
+    if (paced()) {
+        framePace_.start();
+        worldPace_.measure(fbw, fbh);
+    }
+#endif
     if (win_) input_.init(win_);
     input_.setCheatSkip(opt_.cheatSkip);
     // the player's gamepad remaps, next to the progress (slot 1's: the same on every slot)
@@ -2106,9 +1956,7 @@ bool App::frame() {
         // (a tested run's clock waits for its first song, whatever its loading takes: the same game each time)
         const bool loadingTest = testPlay() && mode_ != MODE_MENU && !track_ && runTime_ > 0.0;
         if (!loadingTest) runTime_ += dt;
-#if defined(REFALL_WEB) || defined(REFALL_XBOX)
         runPendingUniverse();
-#endif
         if (win_) {
             glfwPollEvents();
 #ifndef REFALL_XBOX // (no mouse)
@@ -2199,15 +2047,14 @@ bool App::frame() {
         R_.setWorldScale(web::worldScale());
         R_.setWorldSplit(web::worldSplit());
 #else
-        static const float worldScale = std::getenv("REFALL_WORLD_SCALE") ? (float)std::atof(std::getenv("REFALL_WORLD_SCALE")) : 1.f;
-        float autoScale = worldScale; // (REFALL_WORLD_SCALE: held there)
-#ifdef REFALL_XBOX
-        if (!std::getenv("REFALL_WORLD_SCALE") && mode_ != MODE_MENU) {
-            worldPace_.update(runTime_, universes::entry(R_.universe()).name, R_.scalableWorld(), R_.changing() || pendingUniverse_.index >= 0, music_.toDrop, music_.inDrop, framePace_);
-            autoScale = worldPace_.scale;
+        if (mode_ != MODE_MENU && paced()) {
+            static const bool held = std::getenv("REFALL_WORLD_SCALE") || std::getenv("REFALL_SHARE");
+            if (!held && gfx::resolution() <= 0.f && R_.universe() >= 0) {
+                worldPace_.update(runTime_, universes::entry(R_.universe()).name, R_.changing() || pendingUniverse_.index >= 0, framePace_);
+                R_.setShare(worldPace_.whole);
+                R_.setWorldScale(worldPace_.world);
+            } else if (gfx::resolution() > 0.f) R_.setWorldScale(gfx::resolution()); // (OPTIONS > GRAPHICS > RESOLUTION)
         }
-#endif
-        R_.setWorldScale(gfx::resolution() > 0.f ? gfx::resolution() : autoScale); // (OPTIONS > GRAPHICS > RESOLUTION)
         static const int worldSplit = std::getenv("REFALL_SPLIT") ? std::atoi(std::getenv("REFALL_SPLIT")) : 1;
         R_.setWorldSplit(worldSplit);
         wsplit::setTimers(!std::getenv("REFALL_GPU_PROFILE") && !std::getenv("REFALL_GPUTIME"), nullptr);
@@ -3299,6 +3146,7 @@ void App::beginSession(const Menu::Choice& c) {
 }
 
 void App::toMenu(Menu::Screen s, const std::string& msg, const std::string& sub, bool bad) {
+    endPace();
     std::printf("[app] menu%s%s (%.1f s)\n", msg.empty() ? "" : ": ", msg.c_str(), runTime_);
     songHeld_ = false;
     audio_.setPaused(false);

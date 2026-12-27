@@ -107,7 +107,7 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
     if (!s.u) return;
     s.u->setWorldScale(worldScale);
     const double made = since();
-    Rehearsal r(*s.u, w_ / SHARE, h_ / SHARE, time, look.seed ^ 0x5EEDull, look);
+    Rehearsal r(*s.u, uw() / SHARE, uh() / SHARE, time, look.seed ^ 0x5EEDull, look);
     Universe& u = *s.u;
     const int scene = (int)std::ceil(sceneLinesFor(look));
     // the world alone, the setup, then the game

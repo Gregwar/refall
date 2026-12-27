@@ -1,0 +1,77 @@
+#pragma once
+// The frames' pace: 60 a second held first, whatever the machine; the picture's fineness gives way before it, in steps
+// that are hardly seen. A machine with time to spare never sees any of this: its picture stays the full one. (The web
+// has its own, web::adaptResolution.)
+#ifndef REFALL_WEB
+#include <chrono>
+#include <map>
+#include <set>
+#include <string>
+
+#include <glad/gl.h>
+
+// The frames' times: what the GPU takes for each (its own clock, read a few frames later: nothing waits), the late ones
+// told in the log, on the Xbox or with REFALL_PACE_LOG=1.
+class FramePace {
+public:
+    void start();         // (the GL functions loaded)
+    void drawn();         // the frame's commands are all sent
+    void wait();          // it has been given to the screen: how long to wait before the next one is prepared
+    void shown(const char* scene, double song, int lateSound); // then
+    void pause();         // the frame under way isn't counted (a universe made in it)
+    void begin();         // the first frame of a level
+    double takeGpu();     // the GPU's time a frame since the last call, ms (-1: too few frames to tell)
+    double worstGpu() const { return songWorst_; } // the heaviest half second since begin(), ms a frame
+    void report(const char* scene); // the level's frames, told: how many over 17, 20 and 33 ms, the worst
+private:
+    static constexpr int RING = 6;
+    void stamp(int k);
+    static FramePace* self_;
+    GLuint q_[RING][4] = {};
+    int full_[RING] = {}, marks_ = 0, at_ = 0; // the timestamps taken (bits), by frame
+    bool begun_ = false, deep_ = false, paused_ = false, log_ = false;
+    GLsync fence_ = nullptr;
+    int light_ = 0, n_ = 0, late_ = 0, gpuN_ = 0, sound_ = 0, recentN_ = 0;
+    double mean_ = 0, recent_ = 0, sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0, gpuWorst_ = 0;
+    int songN_ = 0, over17_ = 0, over20_ = 0, over33_ = 0, halfN_ = 0;
+    double songMax_ = 0, songWorst_ = 0, half_ = 0;
+    std::chrono::steady_clock::time_point shown_{}, since_{};
+};
+
+// What the machine can do, and the resolution that follows from it: where a frame takes the GPU more than it has, a
+// universe's world is drawn at a share of the screen's, enlarged along its edges, the pieces, the well and the HUD
+// whole (Universe::scalableWorld); where that is not enough, or not to be had, the whole universe is, under the HUD
+// (Renderer::setShare). A change remakes buffers, a frame or two lost: so each universe starts at the share its
+// heaviest moments should need on this GPU (measured on an Xbox Series S, see COSTS, and this GPU's speed beside it),
+// goes straight to a lower one if that is not enough, and comes back up only from one song to the next. What was
+// learnt is kept (<data>/gpu-pace.tsv).
+class WorldPace {
+public:
+    // At the start, a GL context made, `lines` high: how fast this GPU is. Measured once (a hundredth of a second on a fast one),
+    // then kept. Sets gfx::setLight.
+    void measure(int width, int height);
+    float world = 1.f; // the share of the universe's world (Renderer::setWorldScale)
+    float whole = 1.f; // of the whole universe (Renderer::setShare)
+    // The shares a universe starts at (before it is made)
+    void start(const char* universe, bool scalable);
+    // Every frame. busy: a universe made, a change of universe; toDrop: seconds to the next drop (-1: none)
+    void update(double now, const char* universe, bool busy, FramePace& pace);
+    void songEnded(const char* universe, FramePace& pace); // it may start higher next time
+    // Universes whose programs this machine's driver has built already (with this version of the game)
+    bool prepared(const char* universe) const { return prepared_.count(universe) > 0; }
+    void setPrepared(const char* universe);
+private:
+    struct Known { int level = -1; bool scalable = false; };
+    int predicted(const char* universe) const;
+    void apply(const Known& k);
+    void save() const;
+    double speed_ = 0;      // times a Series S takes for a pixel's work, for this window (1: the same)
+    std::string gpu_, file_;
+    std::map<std::string, Known> known_;
+    std::set<std::string> prepared_;
+    std::string universe_;
+    bool fresh_ = false;    // (testing: nothing read nor kept)
+    double before_ = 0, changed_ = 0, looked_ = 0;
+    int stuck_ = 0;
+};
+#endif

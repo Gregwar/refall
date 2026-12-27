@@ -1267,7 +1267,7 @@ void OrigamiUniverse::render(const Frame& f, GLuint fbo) {
                 glClearDepth(1.0);
                 glDisable(GL_SCISSOR_TEST);
             }
-            if (gfx::console()) { // (the folds hide each other: only what shows is lit)
+            if (gfx::light()) { // (the folds hide each other: only what shows is lit)
                 glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
                 glUseProgram(progDepth_);
                 setMat(progDepth_, "uLightVP", vp);
