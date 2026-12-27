@@ -488,6 +488,9 @@ private:
     void startMenuMusic();
     std::future<std::shared_ptr<const MenuBeat>> beatLoad_; // (the menu's music listened to: the menu moves with it)
     void updateMenuMusic();
+    // The menu's small sounds (menusfx.hpp).
+    std::unique_ptr<MenuSfx> sfx_;
+    void playMenuSounds(double now);
     // A key or button meant to move on (a gameplay or a menu action), on a game over's screen.
     bool anyKeyPressed() const {
         for (Action a : {A_LEFT, A_RIGHT, A_SOFT, A_HARD, A_CW, A_CCW, A_HOLD, A_PAUSE, A_UI_LEFT, A_UI_RIGHT, A_UI_OK, A_UI_BACK})
@@ -2106,6 +2109,7 @@ bool App::frame() {
             const bool remapped = remapKeys(); // (a remap takes the keys)
             if (input_.remapDone()) menu_.note(Menu::GAMEPAD, "GAMEPAD REMAPPED");
             const Menu::Choice c = remapped ? Menu::Choice{} : menu_.update(input_, dt);
+            playMenuSounds(runTime_);
             const bool plays = c.kind == Menu::Choice::PLAY_FREE || c.kind == Menu::Choice::PLAY_CAMPAIGN;
             // an option's choice before this frame is drawn (its "done" shows at once, the rows not seen again)
             if (!plays && c.kind != Menu::Choice::NONE && c.kind != Menu::Choice::QUIT) applyOption(c);
@@ -2912,7 +2916,19 @@ void App::updateMenuMusic() {
     musicState_ = want;
 }
 
-// The menu's place on the save slot in use; the options it keeps (the menu's music, the graphics) are slot 1's file's,
+void App::playMenuSounds(double now) {
+    const std::vector<MenuSound> sounds = menu_.takeSounds();
+    if (opt_.mute || sounds.empty()) return;
+    if (!sfx_) sfx_ = std::make_unique<MenuSfx>(audio_.sampleRate());
+    for (const MenuSound& s : sounds) {
+        static const bool log = std::getenv("REFALL_MENU_SOUNDS_LOG") != nullptr; // (testing: each one, when)
+        static const char* KIND[MenuSound::KINDS] = {"move", "value", "planet", "gold", "confirm", "back", "on", "off", "refused", "wide", "dive", "start", "unlock", "best"};
+        if (log) std::printf("[menu sounds] %.3f %s %d\n", now, KIND[s.kind], MenuSfx::fold(s.note));
+        sfx_->play(audio_, s, now);
+    }
+}
+
+// The menu's place on the save slot in use; the options it keeps (the menu's music and sounds, the graphics) are slot 1's file's,
 // the same on every slot. False when none was kept (the game's first launch).
 bool App::loadPlace(Menu::Place& pl) const {
     bool known = Menu::loadPlace(placePath_, pl);
@@ -2920,6 +2936,7 @@ bool App::loadPlace(Menu::Place& pl) const {
     if (slots_.active() > 0 && Menu::loadPlace(slots_.globalPlacePath(), g)) {
         known = true;
         pl.music = g.music;
+        pl.sounds = g.sounds;
         pl.graphics = g.graphics;
     }
     return known;
@@ -2989,6 +3006,7 @@ void App::applyOption(const Menu::Choice& c) {
             if (c.slot == 0) { // (slot 1's place keeps every slot's options)
                 Menu::Place g;
                 g.music = menu_.place().music;
+                g.sounds = menu_.place().sounds;
                 Menu::savePlace(slots_.globalPlacePath(), g);
             }
         }
@@ -3025,10 +3043,11 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || !(pl.graphics == savedPlace_.graphics))) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics))) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
+            g.sounds = pl.sounds;
             g.graphics = pl.graphics;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
@@ -3536,6 +3555,12 @@ int App::runMenuShot() {
             {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"del", A_UI_DELETE}};
         std::vector<unsigned char> px((size_t)w * h * 3);
         const int frames = (int)(END * 60);
+        // its sound: the menu's song and its small sounds, mixed by the game's own mixer (--mute: none)
+        std::vector<float> sound;
+        bool leaving = false; // (a level started in the clip's last seconds or before a run's debrief: the song leaves, as it does then)
+        const std::string songPath = opt_.mute || !opt_.menuMusic ? std::string() : menuMusicPath();
+        if (!songPath.empty()) audio_.setBed(decodeAudio16(songPath, audio_.sampleRate()));
+        const unsigned block = audio_.sampleRate() / 60;
         // the menu's frame cost: CPU (update + drawing calls) and GPU (a timer query around the drawing)
         GLuint gpuQ = 0;
         glGenQueries(1, &gpuQ);
@@ -3547,13 +3572,22 @@ int App::runMenuShot() {
                 if (t >= t0 && t < t1) {
                     if (k.rfind("type:", 0) == 0) input_.testType(k.substr(5));
                     if (k == "run") demoRun(progress_.nextLevel(DIFF_NORMAL), 1, RUN_OVER, true); // (a made-up run from the level to beat, one survived: its debrief)
+                    if (k == "run6") demoRun(campaign_.levelAt(2), 6, RUN_OVER, true); // (six survived, a perfect clear on the way)
+                    if (k == "leave") leaving = true;
                     for (auto& [n, a] : NAMES)
                         if (k == n) input_.testPress(a);
                 }
-            menu_.setBeatTime(t0, 1.f);
+            menu_.setBeatTime(sound.empty() || songPath.empty() ? t0 : audio_.bedPosition(), 1.f);
             const auto c0 = std::chrono::steady_clock::now();
             const Menu::Choice c = menu_.update(input_, 1.f / 60.f);
             (void)c; // a choice (PLAY) is not followed: the walk stays in the menus
+            if (!opt_.mute) playMenuSounds(t0);
+            if (menu_.screen() == Menu::DEBRIEF) leaving = false;
+            const bool silent = leaving || menu_.screen() == Menu::DEBRIEF;
+            if (!silent && audio_.bedGain() <= 0.f) audio_.rewindBed();
+            audio_.setBedGain(silent ? 0.f : MENU_MUSIC_GAIN, silent ? 0.8f : 1.5f);
+            sound.resize(sound.size() + block * 2);
+            audio_.renderOffline(sound.data() + sound.size() - block * 2, block);
             double cpu = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c0).count();
             // a playlist being read: the video waits for it (up to 30 s)
             for (int i = 0; i < 1500 && menu_.fetching() && !menu_.fetchDone(); i++)
@@ -3585,7 +3619,18 @@ int App::runMenuShot() {
                     cpuSum / frames, cpuMax, gpuSum / frames, gpuMax);
         if (wallSum > 0) std::printf("[menu] drawing with glFinish: %.2f ms on average\n", wallSum / frames);
         std::printf("[menu] worst frame while navigating (within 0.6 s of a key): %.1f ms\n", navMax);
-        const int rc = platform::closeRead(pipe);
+        int rc = platform::closeRead(pipe);
+        if (rc == 0 && !opt_.mute) { // the sound laid in, the picture kept as it is
+            const std::string raw = opt_.menuClip + ".f32", mixed = opt_.menuClip + ".sound.mp4";
+            std::ofstream(raw, std::ios::binary).write((const char*)sound.data(), (std::streamsize)(sound.size() * sizeof(float)));
+            std::snprintf(spec, sizeof(spec), " -f f32le -ar %u -ac 2 -i ", audio_.sampleRate());
+            FILE* mux = platform::openWrite(platform::quoteArg(ff) + " -y -loglevel error -i " + platform::quoteArg(opt_.menuClip) + spec + platform::quoteArg(raw) +
+                                            " -c:v copy -c:a aac -b:a 256k -movflags +faststart " + platform::quoteArg(mixed));
+            rc = mux ? platform::closeRead(mux) : 1;
+            std::error_code ec;
+            if (rc == 0) fs::rename(mixed, opt_.menuClip, ec);
+            if (!std::getenv("REFALL_MENU_SOUNDS_LOG")) fs::remove(raw, ec); // (testing: the mix kept)
+        }
         std::printf("[clip] %s %s (%.0f s)\n", rc == 0 ? "wrote" : "FAILED", opt_.menuClip.c_str(), END);
         if (headless_) headless::shutdown();
         return rc == 0 ? 0 : 1;

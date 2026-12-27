@@ -150,6 +150,7 @@ Menu::Place Menu::place() const {
     if (plSel_ < (int)ch.size()) p.playlist = ch[plSel_].url;
     p.voyage = voyageId_;
     p.music = music_ ? 1 : 0;
+    p.sounds = sounds_ ? 1 : 0;
     p.graphics = gfx_;
     return p;
 }
@@ -161,6 +162,7 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (difficulties && p.freeDiff >= 0 && p.freeDiff < DIFF_COUNT) freeDiff_ = p.freeDiff;
     if (p.freeLevel >= 1) setFreeLevel(p.freeLevel);
     if (p.music >= 0) music_ = p.music != 0;
+    if (p.sounds >= 0) sounds_ = p.sounds != 0;
     gfx_ = p.graphics;
     if (!p.playlist.empty()) {
         const auto ch = plChoices();
@@ -187,6 +189,7 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "free-playlist") p.playlist = v;
         else if (k == "voyage") p.voyage = v;
         else if (k == "menu-music") p.music = std::atoi(v.c_str());
+        else if (k == "menu-sounds") p.sounds = std::atoi(v.c_str());
         else if (k == "graphics-aa") p.graphics.aa = std::clamp(std::atoi(v.c_str()), 0, gfx::AA_COUNT - 1);
         else if (k == "graphics-shadows") p.graphics.shadows = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "graphics-effects") p.graphics.effects = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -204,9 +207,9 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     FILE* f = std::fopen(tmp.c_str(), "w");
     if (!f) return false;
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
-                    "free-difficulty\t%d\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\n"
+                    "free-difficulty\t%d\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n",
-                 p.titleItem, p.voyageDiff, p.freeDiff, p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music,
+                 p.titleItem, p.voyageDiff, p.freeDiff, p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu);
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
@@ -276,7 +279,85 @@ void Menu::updateVoyage(const Input& in, Choice& ch) {
     } else if (back) open(voyages_ ? VOYAGES : TITLE);
 }
 
+// ---- the sounds
+
+Menu::Focus Menu::focus() {
+    Focus f{screen_, 0, 0, 0, 0, false};
+    switch (screen_) {
+    case TITLE: f.row = titleItem_; break;
+    case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0); break;
+    case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.row = slotRow_; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
+    case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * gfx_.gpu))); break;
+    case GAMEPAD: f.row = padSel_; break;
+    case FREE: f.step = editing_ ? 1 : 0; f.row = freeRow_; f.value = freeRow_ == 0 ? freeDiff_ : freeRow_ == 1 ? plSel_ : lvlSel_; break;
+    case CAMPAIGN: f.col = level_; f.value = diff_; f.wide = look().wide(); break;
+    case VOYAGES: f.step = vStep_; f.row = vStep_ == 2 ? vRow_ : vSel_; f.value = vShuffle_ ? 1 : 0; break;
+    case DEBRIEF: f.step = leaveT_ >= 0.f ? 1 : 0; f.col = debSel_; break;
+    }
+    return f;
+}
+
+// A level's note: up the scale through its zone, each zone starting a note above the one before, then back down, and so on.
+int Menu::levelNote(int level) const {
+    if (!camp_ || level < 0 || level >= camp_->levels()) return 0;
+    const int z = camp_->zoneOf(level), up = z % 8;
+    return (up > 4 ? 8 - up : up) + level - camp_->levelAt(z);
+}
+
+void Menu::sayChanges(const Focus& was, const Input& in, const Choice& c, bool refused) {
+    using S = MenuSound;
+    const Focus is = focus();
+    const bool back = in.pressed(A_UI_BACK);
+    if (c.kind == Choice::QUIT) return; // (the game is closing)
+    if (was.screen == DEBRIEF) { // (its moments: sayDebrief)
+        if (is.screen == DEBRIEF && is.step > was.step) say(debItems_[(size_t)debSel_].second.kind == Choice::NONE ? S::BACK : S::START);
+        else if (is.screen == DEBRIEF && is.col != was.col) say(S::MOVE, 3 + is.col);
+    } else if (c.kind == Choice::PLAY_FREE || c.kind == Choice::PLAY_CAMPAIGN) say(S::START);
+    else if (c.kind != Choice::NONE) say(S::CONFIRM);
+    else if (refused) say(S::REFUSED);
+    else if (is == was) return;
+    else if (is.screen != was.screen || is.step != was.step) // (a slot's question answered NO goes back too)
+        say(back || is.screen == TITLE || (is.screen == SLOTS && is.step < was.step) ? S::BACK : S::CONFIRM);
+    else if (is.wide != was.wide) { // (not as the Voyage opens on it: that is the key's that opened it)
+        if (!is.wide) say(S::DIVE);
+        else if (!look().opening()) say(S::WIDE);
+    }
+    else if (is.screen == OPTIONS && is.value != was.value) say(is.value > was.value ? S::ON : S::OFF);
+    else if (is.screen == VOYAGES && is.value != was.value) say(is.value ? S::ON : S::OFF);
+    else if (is.row != was.row) say(S::MOVE, 5 - is.row); // (the higher, the higher)
+    else if (is.screen == CAMPAIGN && is.col != was.col) {
+        if (wideSeen_ < 0) return; // (its first frame puts it on the level to beat)
+        // a long jump: its place along the voyage; a locked level, in the dark: softer
+        const bool far = std::abs(is.col - was.col) > 4;
+        say(S::MOVE, far ? (is.col * (S::NOTES - 1) + camp_->levels() / 2) / std::max(1, camp_->levels() - 1) : levelNote(is.col),
+            !progress_ || progress_->levelOpen(is.col, diff_) ? 1.f : 0.7f);
+    }
+    else if (is.col != was.col) say(S::MOVE, 2 + 2 * is.col);
+    else if (is.value != was.value) {
+        int v = is.value;
+        if (is.screen == GRAPHICS)
+            for (int i = 0; i < is.row; i++) v /= 8;
+        say(S::VALUE, 2 + v % 8);
+    }
+}
+
 Menu::Choice Menu::update(const Input& in, float dt) {
+    heard_.clear();
+    Focus was = focus();
+    if (screen_ == CAMPAIGN && wideSeen_ >= 0) was.wide = wideSeen_ != 0;
+    const float noted = noteT_, ok = okAt_, told = debT_;
+    const bool bad = plMsgBad_ && !plMsg_.empty();
+    const Choice c = step(in, dt);
+    // refused: a locked level, nothing to do (ALREADY UNLOCKED...), a playlist that can't be read
+    const bool locked = okAt_ != ok && c.kind == Choice::NONE, nothing = noteT_ > noted && c.kind == Choice::NONE,
+               unread = plMsgBad_ && !plMsg_.empty() && !bad && vDelete_.empty();
+    sayChanges(was, in, c, locked || nothing || unread);
+    wideSeen_ = was.screen == CAMPAIGN && screen_ == CAMPAIGN ? (look().wide() ? 1 : 0) : -1;
+    if (screen_ == DEBRIEF && was.screen == DEBRIEF && leaveT_ < 0.f) sayDebrief(told, debT_);
+    return c;
+}
+
+Menu::Choice Menu::step(const Input& in, float dt) {
     time_ += dt;
     noteT_ = std::max(0.f, noteT_ - dt);
     enterT_ += dt;
@@ -354,6 +435,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         if (ok && optSel_ == 0) open(GAMEPAD);
         else if (ok && optSel_ == 1) open(GRAPHICS);
         else if (ok && optSel_ == 2) music_ = !music_; // (at once, no question)
+        else if (ok && optSel_ == 3) sounds_ = !sounds_;
         if (back) open(TITLE);
         break;
     case SLOTS: {

@@ -77,9 +77,14 @@ public:
     // Back to the bed's start (taken by the audio thread at its next block; meant while it is silent).
     void rewindBed() { bedRewind_ = true; }
     float bedGain() const { return bedGainNow_; }
+    // How loud its music is just now (dB; what is played, whatever the bed's gain): it rises at once, falls over a second or so. 0: silent, no bed.
+    float bedLevel() const { return bedLevel_; }
     double bedPosition() const { return (double)bedPosAtomic_ / sampleRate_; }
     // One-shot sound mixed over the song (interleaved stereo at the engine rate); heard even when paused.
-    void playSample(std::shared_ptr<const std::vector<float>> pcm, float gain = 1.f);
+    // hush > 0: the one-shots still heard fade out over that many seconds as it starts.
+    void playSample(std::shared_ptr<const std::vector<float>> pcm, float gain = 1.f, float hush = 0.f);
+    // The mix's next `frames` frames, without a device (--menu-clip's sound).
+    void renderOffline(float* out, unsigned int frames) { render(out, frames); }
 
 private:
     static void dataCallback(ma_device* dev, void* out, const void* in, unsigned int frameCount);
@@ -113,6 +118,7 @@ private:
         std::shared_ptr<const std::vector<float>> pcm;
         size_t pos = 0;
         float gain = 1.f;
+        float level = 1.f, fall = 0.f; // fading out: what is left of it, what it loses each frame (0: it plays on)
     };
     std::vector<Voice> voices_;
     std::atomic<bool> paused_{false}, muted_{false};
@@ -133,6 +139,8 @@ private:
     float bedGain_ = 0;
     std::atomic<float> bedTarget_{0.f}, bedGlide_{1.f}, bedGainNow_{0.f};
     std::atomic<uint64_t> bedPosAtomic_{0};
+    float bedPower_ = 1.f;                    // (audio thread)
+    std::atomic<float> bedLevel_{0.f};
     std::atomic<bool> bedRewind_{false};
     void mixBed(float* out, unsigned int frames);
     float gain_ = 1.f;                        // current song gain (audio thread)

@@ -220,6 +220,7 @@ set(REFALL_GAME_SOURCES
   src/menuspace.cpp
   src/menuvoyage.cpp
   src/menubeat.cpp
+  src/menusfx.cpp
   src/menuworlds.cpp
   src/debrief.cpp
   src/web.cpp

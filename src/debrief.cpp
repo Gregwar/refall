@@ -106,6 +106,27 @@ bool Menu::updateDebrief(const Input& in, float dt, Choice& out) {
     return true;
 }
 
+// The moments of the debrief told between t0 and t1 (as drawPath and the score show them): each level beaten for the first
+// time as the line passes it, each planet of a new perfect clear as its light comes, the level unlocked, a new best. A key that tells it all at once:
+// the greatest of them alone.
+void Menu::sayDebrief(float t0, float t1) {
+    const Debrief& d = debrief_;
+    const bool path = !d.free && camp_ && d.last >= d.from && d.last < camp_->levels(), all = t1 - t0 > 0.25f;
+    const auto now = [&](float t) { return t > t0 && t <= t1; };
+    if (path && !all) {
+        const float span = (float)std::max(1, d.last - d.from);
+        const auto passed = [&](int i) { return PATH_AT + PATH_FOR * std::acos(1.f - 2.f * std::clamp((float)i / span, 0.f, 1.f)) / 3.14159265f; };
+        for (int i = 0; i < (int)d.firsts.size(); i++)
+            if (d.firsts[(size_t)i] && now(passed(i) + 0.01f)) say(MenuSound::PLANET, i);
+        for (const auto& f : d.perfect)
+            for (int l = f.first; f.isNew && l <= f.last; l++)
+                if (now(passed(f.last - d.from) + GOLD_AT + GOLD_EACH * (float)(l - f.first) + 0.01f)) say(MenuSound::GOLD, l - f.first);
+    }
+    if (d.newBest || d.end == Debrief::COMPLETE) { // (it covers the unlock's, which comes with it)
+        if (now(path ? PATH_AT + PATH_FOR + 0.05f : COUNT_AT + COUNT_FOR * 0.75f)) say(MenuSound::BEST);
+    } else if (path && d.unlocked >= 0 && now(PATH_AT + PATH_FOR + UNLOCK_AT)) say(MenuSound::UNLOCK);
+}
+
 void Menu::drawEnterFade() {
     if (enterT_ >= ENTER) return;
     paint_.rrect(0, 0, fw_, fh_, 0, hex(0x000000, 1.f - sstep(enterT_ / ENTER)), 0);

@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <glad/gl.h>
@@ -16,6 +17,7 @@
 #include "input.hpp"
 #include "menubeat.hpp"
 #include "menupaint.hpp"
+#include "menusfx.hpp"
 #include "playlists.hpp"
 #include "saveslots.hpp"
 #include "title.hpp"
@@ -99,12 +101,12 @@ public:
     // play's difficulty, starting level and playlist, the options. The Voyage always opens on the level to beat.
     struct Place {
         int titleItem = -1, voyageDiff = -1, freeDiff = -1, freeLevel = -1;
-        int music = -1; // the menu's music: 1 on, 0 off (-1: not said)
+        int music = -1, sounds = -1; // the menu's music, its small sounds: 1 on, 0 off (-1: not said)
         gfx::Settings graphics; // OPTIONS > GRAPHICS (all AUTO when not said)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   music == o.music && graphics == o.graphics && playlist == o.playlist && voyage == o.voyage;
+                   music == o.music && sounds == o.sounds && graphics == o.graphics && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -116,6 +118,9 @@ public:
     void resetPlace();
     void setInput(const Input* in) { input_ = in; } // (the gamepad page shows its remap)
     bool music() const { return music_; } // the menu's music wanted (OPTIONS > MENU MUSIC)
+    bool sounds() const { return sounds_; } // its small sounds wanted (OPTIONS > MENU SOUNDS)
+    // What the last update() has to be heard for (menusfx.hpp), once; nothing when they are off.
+    std::vector<MenuSound> takeSounds() { return std::exchange(heard_, {}); }
     const gfx::Settings& graphics() const { return gfx_; } // OPTIONS > GRAPHICS
     // An options page's "done", in the rows' place for a moment (instead of a message over the menu).
     void note(Screen s, const std::string& text) { screen_ = s; note_ = text; noteT_ = NOTE_TIME; }
@@ -192,6 +197,24 @@ private:
     bool portrait_ = false;
     float pk_ = 1, ph_ = 1920, pTop_ = 0, pBottom_ = 1920;
 
+    // ---- the sounds: what changed over an update, said (menu.cpp); the debrief's moments, by its clock (debrief.cpp)
+    struct Focus { // where the menu is
+        Screen screen;
+        int step;     // how deep in the screen (a link being typed, a question asked...)
+        int row, col; // what is chosen, up and down, left and right
+        int value;    // of a setting (or a sum of them)
+        bool wide;    // the whole voyage in view
+        bool operator==(const Focus& o) const { return screen == o.screen && step == o.step && row == o.row && col == o.col && value == o.value && wide == o.wide; }
+    };
+    Focus focus();
+    std::vector<MenuSound> heard_;
+    int wideSeen_ = -1; // the whole voyage in view at the end of the last update (it may end by itself since; -1: not on it)
+    void say(MenuSound::Kind k, int note = 0, float gain = 1.f) { if (sounds_) heard_.push_back({k, note, gain}); }
+    void sayChanges(const Focus& was, const Input& in, const Choice& c, bool refused);
+    void sayDebrief(float t0, float t1);
+    int levelNote(int level) const;
+    Choice step(const Input& in, float dt); // a frame of navigation
+
     // ---- the state
     void updateVoyage(const Input& in, Choice& ch);
     bool newcomer() const;
@@ -235,10 +258,10 @@ private:
     static constexpr int TITLE_ITEMS = 5;
     static constexpr int TI_VOYAGE = 0, TI_FREE = 1, TI_SLOTS = 2, TI_OPTIONS = 3, TI_QUIT = 4;
 #endif
-    // the options: 0 the gamepad's page, 1 the graphics' page, 2 the menu's music on or off (kept with the
-    // menu's place, the same on every save slot)
-    static constexpr int OPTION_ITEMS = 3;
-    bool music_ = true;
+    // the options: 0 the gamepad's page, 1 the graphics' page, 2 the menu's music on or off, 3 its sounds (kept
+    // with the menu's place, the same on every save slot)
+    static constexpr int OPTION_ITEMS = 4;
+    bool music_ = true, sounds_ = true;
     int optSel_ = 0, optYes_ = 0;
     // the save slots (left / right); under the one in use, what to do with it: 0 unlock every level, 1 erase it (either asks
     // first: YES / NO, NO focused); OK on another slot puts it in use; Esc leaves

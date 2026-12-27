@@ -18,6 +18,14 @@ back on the menu (`--no-menu-music` keeps the menu silent; `--mute` silences eve
 The file is found in the sources' `data/`, else next to the executable (installed builds ship it there). The menu plays
 no song previews.
 
+The menu's small sounds, wood and felt, a soft muted marimba (`src/menusfx.cpp`; OPTIONS > MENU SOUNDS, kept like MENU MUSIC, the same on every save slot) are made
+by the game, no file: a move, a value changed, OK, back, on and off, refused (a locked level), the whole voyage opening, the
+camera going down to a level, a run starting, and the debrief's moments (a level beaten for the first time, a perfect clear's
+light on each planet, the level unlocked, a new best). They are in the scale of the menu's song (G minor pentatonic; the song is in
+G minor, 72.5 / 145 BPM): along the planets the notes climb through a zone, each zone starting one note higher, and down
+the other way. Held keys are softer, one sound makes way for the next, and all are a few dB softer while the song is quiet. None
+plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUNDS_LOG=1` prints each one with its time (and keeps a clip's mix, `OUT.mp4.f32`).
+
 - **Voyage** first shows the voyages (on a new save with none of the player's own, it goes straight to level 1): the game's own first (**Refall**), then the ones made from the
   player's playlists (the last played first), each with its levels and how far it went (its songs beaten on any difficulty, in
   %), then **ADD A PLAYLIST**: paste a YouTube playlist link or a bare playlist ID (`PL...`), Enter reads it, then its name
@@ -117,7 +125,7 @@ Songs or playlists given on the command line play free play straight away, as be
 
 Without a display, `--menu-shot OUT.png [--menu-screen title|voyages|campaign|free|options|slots] [--menu-level N]`
 saves a menu screen (`--menu-level`: the Voyage on that level; `REFALL_TEST_KEYS` presses keys before it) and
-`--menu-clip OUT.mp4` records a 34 s walk through the menu (needs ffmpeg; `REFALL_MENU_CLIP_SECONDS` changes its
+`--menu-clip OUT.mp4` records a 34 s walk through the menu with its sound, the music and the small sounds as the game mixes them (`--mute`: none; needs ffmpeg; `REFALL_MENU_CLIP_SECONDS` changes its
 length), printing the menu's average CPU and GPU time per frame; both can show made-up progress and playlists
 (`--menu-demo`, always on in clips, never saved; `--menu-demo normal-done`: every zone cleared on NORMAL, the first
 five on EASY, none on HARD; `start`, `middle` or `late`: how far the voyage went). `--menu-screen debrief-over`, `debrief-first`, `debrief-new`, `debrief-clear`, `debrief-long`, `debrief-all`,

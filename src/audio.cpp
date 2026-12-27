@@ -110,16 +110,17 @@ void AudioEngine::setBedGain(float gain, float seconds) {
 // The bed loops over its first n - xf frames; from the second pass on, its first xf frames are mixed with its last xf
 // (the tail fading out as the head fades in, equal power), so the loop point is seamless.
 void AudioEngine::mixBed(float* out, unsigned int frames) {
-    if (!bed_) return;
+    if (!bed_) { bedLevel_ = 0.f; return; }
     if (bedRewind_.exchange(false)) { bedPos_ = 0; bedLooped_ = false; bedPosAtomic_ = 0; }
     const float target = bedTarget_, glide = bedGlide_;
-    if (bedGain_ == 0.f && target == 0.f) return; // silent: it waits where it was
+    if (bedGain_ == 0.f && target == 0.f) { bedPower_ = 1.f; bedLevel_ = 0.f; return; } // silent: it waits where it was
     const std::vector<int16_t>& pcm = *bed_;
     const uint64_t n = pcm.size() / 2;
     if (n < 4) return;
     const uint64_t xf = std::min<uint64_t>(sampleRate_, n / 4), L = n - xf;
     const float step = glide > 0.f ? 1.f / (glide * sampleRate_) : 1.f;
     constexpr float K = 1.f / 32768.f;
+    float power = 0.f;
     for (unsigned int i = 0; i < frames; i++) {
         bedGain_ = bedGain_ < target ? std::min(target, bedGain_ + step) : std::max(target, bedGain_ - step);
         if (bedGain_ <= 0.f) break;
@@ -131,17 +132,24 @@ void AudioEngine::mixBed(float* out, unsigned int frames) {
                 v = v * std::sin(k * 1.5707963f) + pcm[(L + bedPos_) * 2 + c] * K * std::cos(k * 1.5707963f);
             }
             out[i * 2 + c] += v * g;
+            power += v * v;
         }
         if (++bedPos_ >= L) { bedPos_ = 0; bedLooped_ = true; }
     }
+    power /= (float)std::max(1u, 2 * frames);
+    const float dt = (float)frames / sampleRate_;
+    bedPower_ += (power - bedPower_) * (1.f - std::exp(-dt / (power > bedPower_ ? 0.05f : 0.35f)));
+    bedLevel_ = 10.f * std::log10(bedPower_ + 1e-9f);
     bedGainNow_ = bedGain_;
     bedPosAtomic_ = bedPos_;
 }
 
-void AudioEngine::playSample(std::shared_ptr<const std::vector<float>> pcm, float gain) {
+void AudioEngine::playSample(std::shared_ptr<const std::vector<float>> pcm, float gain, float hush) {
     if (!pcm || pcm->empty()) return;
     std::lock_guard<std::mutex> lock(mutex_);
-    if (voices_.size() >= 4) voices_.erase(voices_.begin()); // drop the oldest
+    if (hush > 0.f)
+        for (Voice& v : voices_) v.fall = std::max(v.fall, 1.f / (hush * sampleRate_));
+    if (voices_.size() >= 8) voices_.erase(voices_.begin()); // drop the oldest
     voices_.push_back({std::move(pcm), 0, gain});
 }
 
@@ -276,13 +284,18 @@ void AudioEngine::render(float* out, unsigned int frames) {
     // One-shot sounds go on top of the song, after it is muffled.
     auto mixVoices = [&] {
         for (Voice& v : voices_)
-            for (unsigned int i = 0; i < frames * 2 && v.pos < v.pcm->size(); i++, v.pos++) out[i] += (*v.pcm)[v.pos] * v.gain;
-        voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [](const Voice& v) { return v.pos >= v.pcm->size(); }),
+            for (unsigned int i = 0; i + 1 < frames * 2 && v.pos + 1 < v.pcm->size() && v.level > 0.f; i += 2, v.pos += 2) {
+                for (int c = 0; c < 2; c++) out[i + c] += (*v.pcm)[v.pos + c] * v.gain * v.level;
+                v.level -= v.fall;
+            }
+        voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [](const Voice& v) { return v.pos + 1 >= v.pcm->size() || v.level <= 0.f; }),
                       voices_.end());
     };
+    const bool hushed = !voices_.empty();
     if (held_ && holdK_ <= 0.f) { // held, faded out: silence, the song where it was
         publishClock(startPos / sampleRate_, blockNs, 0.f, period, gen_.load());
         if (++holdSilent_ >= 3) heldSilent_ = true;
+        voices_.clear(); // (a one-shot faded out with the song is over: its rest must not come back with it)
         return;
     }
     holdSilent_ = 0;
@@ -364,9 +377,9 @@ void AudioEngine::render(float* out, unsigned int frames) {
 
     if (muted_)
         for (unsigned int i = 0; i < frames * 2; i++) out[i] = 0.f;
-    // the hold's fade (out over 12 ms, back in over 30 ms: no click)
+    // the hold's fade (out over 12 ms, 60 for a one-shot under way, a run's start in the menu; back in over 30 ms: no click)
     if (held_ || holdK_ < 1.f) {
-        const float to = held_ ? 0.f : 1.f, step = 1.f / ((held_ ? 0.012f : 0.03f) * sampleRate_);
+        const float to = held_ ? 0.f : 1.f, step = 1.f / ((held_ ? hushed ? 0.06f : 0.012f : 0.03f) * sampleRate_);
         for (unsigned int i = 0; i < frames; i++) {
             holdK_ = holdK_ < to ? std::min(to, holdK_ + step) : std::max(to, holdK_ - step);
             out[i * 2] *= holdK_;
