@@ -169,6 +169,9 @@ public:
         spb_ = secPerBeat;
     }
 
+    float sinceBeat() const { return (beat_ - std::floor(beat_)) * spb_; } // seconds
+    float turn() const { return step(1.f, 0.075f); }                      // the notches turned, eased
+
     struct View { vec2 c, h; float dist; vec3 lightA, lightB; vec4 veil; };
 
     // Over the room drawn in `scene`, under what comes next.

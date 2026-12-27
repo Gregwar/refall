@@ -774,6 +774,16 @@ void PrismUniverse::cubeInst(vec2 pos, float scale, int type, float alpha, float
         amb = 1.8f;
     }
     if (kind > 1.5f) amb = 1.5f;
+    if (diamond_.k > 0.f && (kind < 0.5f || kind > 1.5f)) {
+        // in the drop the diamond's light reaches every cube, wherever the beams are; it turns with the stone, a
+        // little stronger at each notch, running across the stack
+        const float wave = std::exp(-3.5f * std::max(0.f, diamond_.sinceBeat() - 0.012f * (pos.x + 5.f)));
+        const float want = diamond_.k * (0.85f + 0.3f * wave), have = lum(l);
+        l = l + light_a_ * (std::max(0.f, want - 0.5f * have) / std::max(0.2f, lum(light_a_)));
+        const float a = diamond_.turn() * 2.f + 0.15f * pos.x;
+        d = add(d, mul(v2(std::cos(a), -0.6f - 0.4f * std::sin(a)), want));
+        amb = std::max(amb, lerpf(1.f, 1.6f, diamond_.k));
+    }
     const float seed = slot >= 0 ? hashf(slot * 0.731f + 2.3f) : hashf(pos.x * 3.1f + pos.y);
     cubes_.push_back({{pos.x, pos.y, scale, alpha}, {t.x, t.y, t.z, kind}, {l.x, l.y, l.z, flash}, {d.x, d.y, seed, amb}});
 }
