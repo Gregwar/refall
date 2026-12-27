@@ -223,12 +223,12 @@ bool Glow::step(float dt, bool playing) {
     if (!shows) fresh_ = true;
 
     // The beats, from the hit on: up in the last 60 ms before each, down softly to the next one; a bar's first the strongest.
-    // Every second beat in a fast song.
+    // Every second beat (the kick, not the snare that answers it), every one in a very slow song.
     if (!s.on || s.tau < 0.f) {
         beat_ = approach(beat_, 0.f, 8.f, dt);
         swell_ = approach(swell_, 1.f, 8.f, dt);
     } else {
-        const float every = s.beatSec < 0.4f ? 2.f : 1.f, len = every * s.beatSec;
+        const float every = s.beatSec < 0.75f ? 2.f : 1.f, len = every * s.beatSec;
         const float n = std::floor(s.beat / every), since = (s.beat / every - n) * len, to = len - since;
         const auto peak = [&](float k) { return std::fmod(k * every, 4.f) < 0.5f ? 1.f : 0.9f; };
         const float fall = 0.36f * len, rest = std::exp(-len / fall);
