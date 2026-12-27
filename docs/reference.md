@@ -122,7 +122,7 @@ The campaign is [`data/campaign.tsv`](data/campaign.tsv), one song per line, tab
 
 ```
 # stage  song  id           universe             easy  normal  hard  expert  title
-1        1     H_9xqc084UA  PRISM:AURORA         1.6   2.2     7.0   16.0    Small Town Kid - Shards
+1        1     1QmPstAR070  PRISM:AURORA         1.6   2.2     7.0   16.0    nimino - Beside Of Me (feat. Maverick Sabre)
 15       4     9Sh9ZSecyFU  SKY WHALE:MOONLIGHT  7.2   14.4    32.8  40.0    callah x Laura Brehm - skyline
 ```
 
