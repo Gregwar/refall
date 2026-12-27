@@ -152,7 +152,7 @@ bool Renderer::init(int width, int height) {
     mixProg_ = ugl::program(ugl::FULLSCREEN_VS, BREAK_FS, "break");
     cardProg_ = ugl::program(ugl::FULLSCREEN_VS, CARD_FS, "card");
     bonusProg_ = ugl::program(ugl::FULLSCREEN_VS, BONUS_FS, "bonus look");
-    glow_.init();
+    edge_.init();
     ringProg_ = ugl::program(ugl::FULLSCREEN_VS, RING_FS, "bonus ring");
     glGenTextures(1, &cellsTex_);
     glBindTexture(GL_TEXTURE_2D, cellsTex_);
@@ -401,19 +401,17 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             cur_.u->render(fl, 0);
             fxaa();
             if (unified_) sampleFrame();
-            dropGlowUnder(game, paused, 1.f);
             letter(*cur_.u, hud, 1.f, time);
             bonusRing(*cur_.u, game, time);
             bonusLook(game, time);
-            dropGlowOver(paused, 1.f);
+            dropEdge(game, paused, hud, boxes, 1.f);
             return;
         }
         cur_.u->render(f, 0);
         fxaa();
-        dropGlowUnder(game, paused, 1.f);
         bonusRing(*cur_.u, game, time);
         bonusLook(game, time);
-        dropGlowOver(paused, 1.f);
+        dropEdge(game, paused, {}, {}, 1.f);
         return;
     }
 
@@ -477,7 +475,6 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     unbindInputs(3);
     fxaa();
     if (unified_) sampleFrame();
-    dropGlowUnder(game, paused, 1.f);
     // the lettering changes hands at the bridge
     const float handover = smoothstepf(0.35f, 0.65f, p);
     if (unified_) { // one lettering all along, its colors crossing over
@@ -491,7 +488,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     }
     bonusRing(handover < 0.5f ? *cur_.u : *next_.u, game, time);
     bonusLook(game, time);
-    dropGlowOver(paused, 1.f);
+    dropEdge(game, paused, hud, p < 0.5f || boxB.empty() ? boxA : boxB, 1.f);
 
     if (p_ >= 1.f) finishChange();
 }
@@ -555,50 +552,55 @@ void Renderer::bonusRing(Universe& u, const Game& game, double time) {
     glDisable(GL_BLEND);
 }
 
-void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
-    glowShows_ = glow_.step(paused ? 0.f : hudDt_, !game.over());
-    if (!glowShows_) return;
-    const auto spot = [&](float x0, float y0, float x1, float y1) {
+void Renderer::dropEdge(const Game& game, bool paused, const std::vector<HudText>& hud, const std::vector<vec4>& boxes, float amount) {
+    if (!edge_.step(paused ? 0.f : hudDt_, !game.over()) || amount <= 0.f) return;
+    dropedge::Place& p = edgePlace_;
+    p.w = w_;
+    p.h = h_;
+    const vec2 l = project({-5.f, 0.f, 0.f}), r = project({5.f, 0.f, 0.f}), up = project({0.f, 10.f, 0.f}), down = project({0.f, -10.f, 0.f});
+    p.cell = std::max((r.x - l.x) / 10.f, 1.f);
+    // the band as deep as there is room for, before the HUD's columns and the well
+    const float out = layout::RIGHT_COLUMN[2] * p.cell, x = 0.5f * (l.x + r.x);
+    const auto deep = [&](float room) { return std::clamp(room, 0.45f * p.cell, 3.2f * p.cell); };
+    p.band = vec4{deep(x - out), deep(w_ - x - out), deep(up.y - 0.2f * p.cell), deep(h_ - down.y - 0.4f * p.cell)};
+    // what the shards stop short of: the well and its frame, the HUD's columns, its lines
+    p.keep.clear();
+    const auto box = [&](float x0, float y0, float x1, float y1) {
         const vec2 a = project({x0, y1, 0.f}), b = project({x1, y0, 0.f});
-        hud::Backdrop back;
-        backdrop({"", a.x, a.y, 1.f, 1.f, false, false, HUD_PLAIN}, a.x, a.y, b.x, b.y, false, back);
-        return dropglow::Ground::spot(back.color);
+        return vec4{a.x, a.y, b.x, b.y};
     };
-    for (int i = 0; i < 4; i++) {
-        const float y = -7.5f + 5.f * i; // (short boxes: the margin round one is half its height, clear of the well)
-        glowGround_.left[i] = spot(-6.4f, y - 0.4f, -5.6f, y + 0.4f);
-        glowGround_.right[i] = spot(5.6f, y - 0.4f, 6.4f, y + 0.4f);
-    }
-    glowGround_.top = spot(-5.f, 10.6f, 5.f, 11.f);
-    glowGround_.pane = 0.5f * (spot(-4.6f, 6.9f, -3.6f, 7.3f).luma + spot(3.6f, 6.9f, 4.6f, 7.3f).luma);
-    glowPiece_ = game.hasPiece();
-    if (glowPiece_) {
+    p.keep.push_back(box(-5.3f, -10.4f, 5.3f, 10.3f));
+    for (const float* c : {layout::LEFT_COLUMN, layout::RIGHT_COLUMN}) p.keep.push_back(box(c[0], c[1], c[2], c[3]));
+    p.lines = p.keep.size();
+    for (size_t i = 0; i < hud.size() && i < boxes.size(); i++)
+        if (hud[i].alpha > 0.05f && !hud[i].text.empty() && hud[i].role != HUD_TOAST && hud[i].role != HUD_TOAST_SUB) p.keep.push_back(boxes[i]);
+    // the piece coming in over the well
+    p.piece = dropedge::Place{}.piece;
+    if (game.hasPiece()) {
         int pc[4][2];
         game.pieceCells(game.piece(), pc);
-        for (int i = 0; i < 4; i++) {
-            const vec3 p = layout::cellPos((float)pc[i][0], pc[i][1] + game.pieceVisualY() - game.piece().y);
-            glowCells_[i] = vec2{p.x, p.y};
+        vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
+        for (const auto& c : pc) {
+            const vec3 at = layout::cellPos((float)c[0], c[1] + game.pieceVisualY() - game.piece().y);
+            lo = vec2{std::min(lo.x, at.x - 0.5f), std::min(lo.y, at.y - 0.5f)};
+            hi = vec2{std::max(hi.x, at.x + 0.5f), std::max(hi.y, at.y + 0.5f)};
         }
+        if (hi.y > 10.f) p.piece = box(lo.x, lo.y, hi.x, hi.y);
     }
-    dropGlow(alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)), 0.f); // (dimmed with the world by a pause)
-}
-
-void Renderer::dropGlowOver(bool paused, float alpha) {
-    if (glowShows_) dropGlow(alpha * (paused ? 0.5f : 1.f) * smoothstepf(0.f, 1.f, bonusK_), 1.f);
-}
-
-void Renderer::dropGlow(float alpha, float apart) {
-    if (alpha <= 0.f || !cur_.u) return;
-    // the well's outer edge, from one universe's to the other's in a change
-    dropglow::WellEdge e = dropglow::wellEdge(universes::entry(cur_.index).name);
-    if (state_ == RUNNING && next_.u) {
-        const dropglow::WellEdge b = dropglow::wellEdge(universes::entry(next_.index).name);
-        const float t = smoothstepf(0.35f, 0.65f, p_);
-        const dropglow::WellEdge& nearer = t < 0.5f ? e : b;
-        e = {lerpf(e.side, b.side, t), lerpf(e.top, b.top, t), lerpf(e.round, b.round, t), nearer.shaft, nearer.steps, nearer.one};
+    // how light the picture is there
+    const auto luma = [&](float x0, float y0, float x1, float y1) {
+        hud::Backdrop back;
+        backdrop({"", x0 * w_, y0 * h_, 1.f, 1.f, false, false, HUD_PLAIN}, x0 * w_, y0 * h_, x1 * w_, y1 * h_, false, back);
+        return ugl::luma(back.color) * lerpf(1.f, 0.4f, bonusK_); // (the bonus's look darkens it)
+    };
+    for (int i = 0; i < 4; i++) {
+        const float y = 0.875f - 0.25f * i;
+        p.luma[i] = luma(0.f, y - 0.06f, 0.07f, y + 0.06f);
+        p.luma[4 + i] = luma(0.93f, y - 0.06f, 1.f, y + 0.06f);
     }
+    p.luma[8] = luma(0.3f, 0.f, 0.7f, 0.05f);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glow_.draw(w_, h_, [this](const vec3& p) { return project(p); }, e, glowGround_, glowPiece_ ? glowCells_ : nullptr, alpha, apart);
+    edge_.draw(p, amount);
 }
 
 void Renderer::bonusLook(const Game& game, double time) {
@@ -698,8 +700,10 @@ void Renderer::renderBreak(const Frame& f) {
     }
     if (whole) {
         const float shown = (bare ? play : 1.f) * (1.f - saturate(brk_.black));
-        dropGlowUnder(f.game, f.paused, shown);
-        dropGlowOver(f.paused, shown);
+        std::vector<text::Line> lines;
+        std::vector<vec4> boxes;
+        if (host) hudLines(*cur_.u, f.hud, lines, boxes);
+        dropEdge(f.game, f.paused, f.hud, boxes, shown);
     }
     if (host) {
         // the HUD over the mixed frame: the world alone's lines and the whole frame's, each line once; the card's

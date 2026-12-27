@@ -2807,8 +2807,8 @@ bool App::frame() {
             }
         }
         universeAge_ += dt;
-        // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
-        R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
+        // The drop's cue round the screen: where the song is round a drop (none in 40 LINES, where nothing speeds up)
+        R_.setDropEdge(fallFollowsSong() && track_ && !songFinished() ? dropedge::at(track_->analysis, songTime_) : dropedge::State{});
 
         fbSize(fbw, fbh);
         static int lastW = 0, lastH = 0;
