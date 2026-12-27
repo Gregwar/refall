@@ -22,6 +22,7 @@ uniform vec3 uSunDir, uSunCol, uSkyTop, uSkyHor, uSkyLow, uFogCol, uAmbSky, uAmb
 uniform vec3 uEye;
 uniform vec2 uInvRes;
 uniform float uFogDist, uNight, uSea, uSeaZ;
+uniform float uGlowK;   // the wide glow round the sun (1; less in the drop, the sun before the camera)
 uniform vec3 uSeaCol;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32 + uSeed * 0.01); return fract(p.x * p.y); }
 float h31(vec3 p) {
@@ -52,7 +53,7 @@ vec3 skyCol(vec3 rd) {
     c = mix(c, uSkyLow, smoothstep(0.02, -0.25, e));
     float sd = max(dot(rd, normalize(uSunDir)), 0.0);
     float low = 1.0 - smoothstep(0.0, 0.5, uSunDir.y);
-    c += uSunCol * (pow(sd, 6.0) * (0.12 + 0.35 * low) + pow(sd, 64.0) * 0.4) * (1.0 - smoothstep(0.1, -0.35, e));
+    c += uSunCol * (pow(sd, 6.0) * (0.12 + 0.35 * low) * uGlowK + pow(sd, 64.0) * 0.4) * (1.0 - smoothstep(0.1, -0.35, e));
     return c;
 }
 vec3 fogged(vec3 c, float dist, vec3 rd) {
@@ -151,6 +152,7 @@ uniform vec4 uSite;      // the levelled site: x0, z0, x1, z1
 uniform float uLevel, uLawnK, uPitMark, uHillK, uCloudK, uStarK, uFlowers;
 uniform vec4 uFoot[8];   // the buildings' footprints (the lawn keeps off them)
 uniform int uNumFoot;
+uniform vec2 uDisc;        // the sun's disc: the cosine of its edge, its strength
 float boxD(vec2 p, vec4 b) {
     vec2 c = (b.xy + b.zw) * 0.5, h = abs(b.zw - b.xy) * 0.5;
     vec2 d = abs(p - c) - h;
@@ -160,7 +162,7 @@ vec3 sky(vec3 rd) {
     vec3 c = skyCol(rd);
     // the sun's disc
     float sd = dot(rd, normalize(uSunDir));
-    c += uSunCol * smoothstep(0.99955, 0.9998, sd) * 6.0 * (1.0 - uNight * 0.8);
+    c += uSunCol * smoothstep(uDisc.x, uDisc.x + (1.0 - uDisc.x) * 0.5556, sd) * uDisc.y * (1.0 - uNight * 0.8);
     // soft clouds on a high layer
     if (rd.y > 0.0) {
         vec2 q = rd.xz / (rd.y + 0.08) * 1.4 + vec2(uTime * 0.004, 0.0);
@@ -515,6 +517,7 @@ in float vLump;
 uniform sampler2D uAO;
 uniform vec3 uRoomDay, uRoomNight, uWater, uWaterDeep, uWaterGlow;
 uniform float uPoolLight;
+uniform vec3 uFill;   // the drop: a soft light from behind the camera, on what the sun has its back to
 // the room seen through a glass pane: a box behind the pane (interior mapping), lit by the day or its lamps
 vec3 roomBehind(vec3 p, vec3 V, vec3 f, float depth, float lights, float seed) {
     // pane-local: x across, y up, z into the room
@@ -577,11 +580,7 @@ void main() {
     vec3 emit = vec3(0.0);
     int m = int(vMat + 0.5);
     float s1 = fract(vSeed * 7.13);
-    if (m == 20) { // the drop's columns of land (ground.hpp)
-        alb = earthCol(vWorld, vObj, vSize, face);
-        rough = 1.0;
-        spec = 0.0;
-    } else if (m == 0) {
+    if (m == 0) {
         // render: smooth plaster, a faint trowel cloud
         alb *= 0.96 + 0.06 * n3(vWorld * 1.3 + s1 * 9.0) + 0.02 * n3(vWorld * 7.0);
         rough = 0.75;
@@ -716,6 +715,7 @@ void main() {
     float wrap = m == 5 ? max((ndl + 0.45) / 1.45, 0.0) : max(ndl, 0.0);
     vec3 amb = mix(uAmbGround, uAmbSky, N.y * 0.5 + 0.5);
     vec3 col = alb * (uSunCol * wrap * sh * mix(1.0, ao, 0.3) + amb * ao + pointLights(vWorld, N) * mix(1.0, ao, 0.5));
+    col += alb * uFill * (0.25 + 0.75 * max(N.z, 0.0)) * ao;
     if (m == 5) col += alb * uSunCol * 0.35 * pow(max(dot(-V, L), 0.0), 3.0) * sh;   // light through the leaves
     vec3 H = normalize(L + V);
     float nh = max(dot(N, H), 0.0);

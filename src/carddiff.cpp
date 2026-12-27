@@ -1,0 +1,67 @@
+#include "carddiff.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "campaign.hpp"
+#include "game.hpp"
+#include "layout.hpp"
+
+namespace carddiff {
+
+namespace {
+constexpr float SLOWEST = 0.3f, TOP = 27.7f; // the scale's ends (under EASY's x0.45; the gravity's cap: 60 rows a second)
+
+float easeOut(float k) { k = 1.f - saturate(k); return 1.f - k * k * k; }
+float place(float speed) { return saturate(std::log(std::max(speed, SLOWEST) / SLOWEST) / std::log(TOP / SLOWEST)); }
+} // namespace
+
+float speed(float velocity, float multiplier) {
+    return std::min((1.f + 9.f * Game::speedDifficulty(velocity)) * multiplier, TOP);
+}
+
+std::string ratio(float v) {
+    char b[24];
+    std::snprintf(b, sizeof(b), v < 1.995f ? "x%.2f" : "x%.1f", v);
+    std::string s = b;
+    while (s.back() == '0') s.pop_back();
+    if (s.back() == '.') s.pop_back();
+    return s;
+}
+
+void draw(Painter& p, int w, int h, const Renderer::CardPlace& at, const State& s) {
+    const float gone = 1.f - saturate(s.out);
+    if (!at.ok || s.t <= 0.f || gone <= 0.f) return;
+    const float W = (float)w, H = (float)h, in = smoothstepf(0.f, 0.5f, s.t);
+    // the inks: the card's, and the menu's gold (deeper as a light world comes up)
+    const float day = 1.f - 0.5f * at.day;
+    auto ink = [&](float a) { return Col{at.ink.x, at.ink.y, at.ink.z, a * in}; };
+    auto gold = [&](float a) { return Col{day, 0.792f * day, 0.357f * day, a * in}; };
+    const float x0 = W * (layout::compact ? 0.08f : 0.16f), len = W - 2.f * x0, y = H * 0.84f;
+    const float lw = std::max(1.f, H / 720.f), to = len * place(s.speeds[s.diff]) * easeOut((s.t - 0.05f) / 0.8f);
+    p.begin(w, h);
+    p.setFade(gone);
+    p.line(x0, y, x0 + len, y, lw, ink(0.26f));
+    for (int d = 0; d < DIFF_COUNT; d++) {
+        if (d == s.diff) continue; // (the lit end)
+        const float mx = len * place(s.speeds[d]);
+        p.circle(x0 + mx, y, lw * 4.6f, Col{0.f, 0.f, 0.f, in * (1.f - at.day)}); // (the line stops short of it)
+        p.circle(x0 + mx, y, lw * 2.9f, mx <= to + 1.f ? gold(1.f) : ink(0.55f));
+    }
+    p.line(x0, y, x0 + to, y, lw * 1.9f, gold(1.f));
+    p.circle(x0 + to, y, lw * 5.f, gold(1.f));
+    // the words over its end, kept inside the line: a share of the universe's capitals, never too small to read on a phone
+    const Painter::Font f = Painter::JOSEFIN;
+    const float track = 0.3f, gap = 0.9f;
+    const float em = std::max({at.cap * 0.8f / p.capHeight(f, 1.f), std::min(W, H) * 0.022f, 12.f * std::max(layout::touchPx, layout::renderShare)});
+    const std::string name = difficultyName(s.diff), x = ratio(s.speeds[s.diff]);
+    const float nameW = p.width(f, name, em, track) + gap * em, half = (nameW + p.width(f, x, em, track)) * 0.5f;
+    const float left = std::clamp(x0 + to, x0 + half, x0 + len - half) - half, base = y - std::max(H * 0.032f, em * 0.9f);
+    p.text(f, name, left, base, em, ink(1.f), -1, track);
+    p.text(f, x, left + nameW, base, em, gold(1.f), -1, track);
+    p.setFade(1.f);
+    p.end();
+}
+
+} // namespace carddiff

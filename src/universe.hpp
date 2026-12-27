@@ -46,6 +46,8 @@ struct MusicState {
     // 0 as it hits, then to the one after; -1: none known (the song not analysed, no DROP section left). For a drop prepared, its scene in place on the beat.
     // A jump in the song makes it jump.
     float toDrop = -1.f;
+    // How long a drop is, in seconds of the song: what is left of this one (to the end of inDrop); before it, what the next one will last. -1: not known.
+    float dropFor = -1.f;
     bool hasSong = false;    // false while no song plays (no beat grid)
 };
 

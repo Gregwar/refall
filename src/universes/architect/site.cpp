@@ -683,10 +683,6 @@ std::vector<Element> program(const Palette& P, uint64_t seed) {
 std::vector<Part> scenery(const Palette& P, uint64_t seed) {
     std::vector<Part> o;
     const uint32_t sd = (uint32_t)(seed % 100000u);
-    size_t from = 0; // (each thing's parts know its foot)
-    auto foot = [&](float x, float z) {
-        for (; from < o.size(); from++) o[from].fx = x, o[from].fz = z;
-    };
     // a few big trees near the site
     struct T { float x, z, s; int k; };
     std::vector<T> near;
@@ -696,10 +692,7 @@ std::vector<Part> scenery(const Palette& P, uint64_t seed) {
     case 2: near = {{-40.f, -16.f, 1.3f, 5}, {36.f, -24.f, 1.2f, 5}, {-44.f, 4.f, 1.1f, 6}, {40.f, 2.f, 1.2f, 5}, {-33.f, -28.f, 1.1f, 5}}; break;
     default: near = {{-40.f, -18.f, 1.1f, 7}, {36.f, -24.f, 1.0f, 7}, {-44.f, 4.f, 1.0f, 8}, {40.f, 2.f, 1.0f, 8}, {-33.f, -30.f, 1.0f, 0}}; break;
     }
-    for (size_t i = 0; i < near.size(); i++) {
-        tree(o, P, near[i].k, vec3(near[i].x, 0.f, near[i].z), near[i].s, sd + (uint32_t)i * 7);
-        foot(near[i].x, near[i].z);
-    }
+    for (size_t i = 0; i < near.size(); i++) tree(o, P, near[i].k, vec3(near[i].x, 0.f, near[i].z), near[i].s, sd + (uint32_t)i * 7);
     // the far tree line (a band behind the site, thinner where the sea opens)
     const int far = P.flora == 3 ? 14 : 40;
     for (int i = 0; i < far; i++) {
@@ -715,7 +708,6 @@ std::vector<Part> scenery(const Palette& P, uint64_t seed) {
         }
         if ((P.flora == 0 || P.flora == 2) && std::fabs(x) < 70.f && w < 0.75f) continue;
         tree(o, P, k, vec3(x, 0.f, z), 0.9f + 0.6f * u, sd + 1000u + (uint32_t)i);
-        foot(x, z);
     }
     // bushes on the field's edges
     for (int i = 0; i < 10; i++) {
@@ -724,7 +716,6 @@ std::vector<Part> scenery(const Palette& P, uint64_t seed) {
         const vec3 b(side * (34.f + u * 20.f), 0.f, -20.f + v * 34.f);
         if (P.flora == 3) agave(o, P, b, 0.8f + u * 0.4f, sd + 300u + i);
         else bush(o, P, b, 0.8f + u * 0.5f, sd + 300u + i);
-        foot(b.x, b.z);
     }
     return o;
 }

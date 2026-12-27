@@ -762,6 +762,13 @@ void Renderer::renderBreak(const Frame& f) {
     const float day = hi.light ? 1.f - saturate(brk_.black) : 0.f;
     const vec3 white(0.96f, 0.95f, 0.92f), dark = ugl::toSrgb(hi.ink) * 0.8f;
     const vec3 cardInk = white + (dark - white) * day, cardHalo = white * day;
+    cardPlace_ = CardPlace{};
+    cardPlace_.ink = cardInk;
+    cardPlace_.day = day;
+    if (brk_.cardAlpha > 0.f && !brk_.card[1].text.empty()) { // (the host's own card: see the app; the others say theirs)
+        cardPlace_.ok = true;
+        cardPlace_.cap = h_ * 0.022f;
+    }
     if (host) {
         // the HUD over the mixed frame: the world alone's lines and the whole frame's, each line once; the card's
         // lines gliding home instead of the corner's own
@@ -1228,6 +1235,7 @@ void Renderer::letterCard(Universe& u, double time) {
     const float top = h_ * 0.45f - (tH + gap + uH) * 0.5f;
     bt.top = top;
     bu.top = top + tH + gap;
+    cardPlace_.cap = un ? bu.box.cap : under;
     std::vector<HudText> lines;
     for (const Big* g : {&bt, &bu}) {
         if (!g->h) continue;
@@ -1479,6 +1487,7 @@ void Renderer::drawCard() {
     const float gap = h_ * 0.035f;
     const float tH = t.y1 - t.y0, uH = u.y1 - u.y0;
     const float top = h_ * 0.45f - (tH + gap + uH) * 0.5f;
+    cardPlace_.cap = std::min(h_ * 0.022f, uH * 0.8f);
     for (int i = 0; i < 2; i++) {
         const CardLine& l = cardLines_[i];
         // big: centered; small: the capture shrunk by k about its corner

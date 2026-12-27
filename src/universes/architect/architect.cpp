@@ -16,8 +16,9 @@
 // moving, slowly.
 //
 // The song: calm is a still site; mid and peak bring the cement mixer's drum turning, soft welding sparks on the
-// beat grid (every two beats), and at a peak the cranes' beacons blink; in the drop the land breaks into
-// columns of turf and rock that heave on every beat, a new figure on each bar (ground.hpp). A quad lights every crane lamp and sends a shower of sparks. Slow
+// beat grid (every two beats), and at a peak the cranes' beacons blink; in the drop a day
+// goes by (day.hpp): the low sun rises on the hit, crosses the sky before the camera and sets as the drop ends, every
+// shadow turning over the ground; in a long one the moon follows, then the sun again. A quad lights every crane lamp and sends a shower of sparks. Slow
 // motion is a hushed, misty blue hour. Game over: the pieces grey out from the top; the next game starts from the
 // field again (the villa sinks back). Around a song the camera comes down onto the site from high and far, swinging
 // round to it, and rises and draws back after it.
@@ -203,6 +204,35 @@ Sky skyAt(float t) {
     return s;
 }
 
+// The drop's light: `at` as arch_day::Day's, the sun (or the moon, one crossing out of two) low before the camera.
+struct Light {
+    Sky sky;
+    vec3 fog;
+    float t;    // its hour
+    float high; // the sun: 0 at the horizon .. 1 at its height; 0 for the moon
+};
+Light dayLight(float at) {
+    const float x = at - std::floor(at), up = std::sin(PI * x);
+    const bool moon = ((int)std::floor(at) & 1) != 0;
+    const float az = lerpf(-31.f, 31.f, x) * PI / 180.f, el = (1.f + 14.5f * up) * PI / 180.f;
+    Light l;
+    l.high = moon ? 0.f : smoothstepf(0.05f, 0.85f, up);
+    l.t = moon ? 0.945f + 0.055f * smoothstepf(0.f, 0.35f, up) : lerpf(0.945f, 0.78f, l.high);
+    l.sky = skyAt(l.t);
+    // rose and violet as the sun rises, a clear blue at its height; a moonlit blue at night
+    const float night = moon ? smoothstepf(0.f, 0.5f, up) : 0.f;
+    const vec3 top = mixDisplay(l.sky.top, lin(0x5a4c9c), 0.6f), hor = mixDisplay(l.sky.hor, lin(0xf49a82), 0.5f),
+               low = mixDisplay(l.sky.low, lin(0x7a6a98), 0.7f);
+    l.sky.top = mixDisplay(mixDisplay(top, lin(0x2f78d4), l.high), lin(0x2c4a96), night);
+    l.sky.hor = mixDisplay(mixDisplay(hor, lin(0xb4d2ea), l.high), lin(0x7a80c0), night);
+    l.sky.low = mixDisplay(mixDisplay(low, lin(0xb0c2cc), l.high), lin(0x545c94), night);
+    l.fog = mixDisplay(mixDisplay(lin(0x9a7aa2), lin(0xc6d4d8), l.high), lin(0x6470aa), night);
+    const float in = smoothstepf(0.f, 0.16f, up); // (none at the horizon: the sun gone, the moon not yet there)
+    l.sky.sunCol = moon ? lin(0xa8c4ff) * (1.5f * in) : lerp(lin(0xff8a4c) * 2.2f, lin(0xffdcae) * 3.f, l.high) * in;
+    l.sky.sunDir = vec3(std::sin(az) * std::cos(el), std::sin(el), -std::cos(az) * std::cos(el));
+    return l;
+}
+
 constexpr float SLING = 2.4f;     // the hook block above a load's top
 constexpr float BACK_Z = -0.62f;  // the well's backing (board space)
 
@@ -217,9 +247,7 @@ bool ArchitectUniverse::init(int width, int height) {
     const std::string common = std::string(shaders::COMMON) + shaders::SHADOW_GLSL + shaders::LIGHTS_GLSL;
     progBg_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::WORLD_BG_FS, common.c_str(), shaders::PIT_GLSL).c_str(), "architect world");
     {
-        // (the land's own colors, for the drop's columns of it)
         std::string fs = with(shaders::INST_FS, common.c_str(), shaders::INST_COMMON);
-        fs.insert(fs.find("in vec3 vWorld"), arch_ground::EARTH_GLSL);
         fs.insert(fs.find('\n') + 1, "#define EARLY_DEPTH\n"); // (their depth is laid before them, see progDepth_)
         progInst_ = ugl::program(shaders::INST_VS, fs.c_str(), "architect solids");
     }
@@ -567,10 +595,10 @@ void ArchitectUniverse::setLevel(int level, float energy, float seconds, float i
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 3.f, 6.f);
 }
 
-// The drop: the land heaves up in columns (ground.hpp), a warm swell.
+// The drop: all is in place already (day.hpp), the sun rises.
 void ArchitectUniverse::drop(float strength) {
+    (void)strength;
     dropMode_ = true;
-    swell_ = std::max(swell_, 0.5f + 0.5f * strength);
 }
 
 void ArchitectUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.2f * strength); }
@@ -670,11 +698,7 @@ void ArchitectUniverse::pushRaw(int mesh, const vec3& c, const vec3& s, const Q&
 }
 
 void ArchitectUniverse::drawElements() {
-    const bool lifted = land_.live(); // (the drop: the trees ride on the land)
-    for (Part p : scenery_) {
-        if (lifted && p.fx < 1e8f) p.c.y += land_.lift(p.fx, p.fz);
-        push(p);
-    }
+    for (const Part& p : scenery_) push(p);
     const float tk = tilesK();
     for (size_t i = 0; i < prog_.size(); i++) {
         const as::Element& e = prog_[i];
@@ -724,8 +748,6 @@ void ArchitectUniverse::drawElements() {
         }
         const float k = elementK(e);
         if (k <= 0.001f) continue;
-        const float up = lifted && e.kind == as::TREE ? land_.lift((e.lo.x + e.hi.x) * 0.5f, (e.lo.z + e.hi.z) * 0.5f) : 0.f;
-        const bool stakes = lifted && i == 0; // (the surveyor's stakes ride each on its own ground)
         for (const Part& p0 : e.parts) {
             Part p = p0;
             switch (e.kind) {
@@ -761,11 +783,9 @@ void ArchitectUniverse::drawElements() {
             }
             default: break;
             }
-            p.c.y += stakes ? land_.lift(p0.c.x, p0.c.z) : up;
             push(p, lit(p0), p0.tiles ? tk : 0.f);
         }
     }
-    for (const Part& p : land_.out) push(p);
 }
 
 // =====================================================================================================
@@ -1117,7 +1137,7 @@ void ArchitectUniverse::drawCranes() {
             }
         }
     }
-    // the site's light towers (with the cranes): their lamps come on at the drop
+    // the site's light towers (with the cranes)
     const float tw = std::min(cranes_[0].erect * (1.f - cranes_[0].depart), 1.f);
     if (tw > 0.01f) {
         const vec3 pos[2] = {vec3(-34.f, 0.f, 4.f), vec3(30.f, 0.f, 2.f)};
@@ -1130,8 +1150,7 @@ void ArchitectUniverse::drawCranes() {
             pushRaw(as::BOX, head, vec3(2.0f, 0.35f, 0.2f), aim, as::STEEL, dark);
             for (int k = 0; k < 4; k++) {
                 const vec3 lp = head + qRot(aim, vec3(-0.75f + 0.5f * k, 0.38f, 0.12f));
-                pushRaw(as::BOX, lp, vec3(0.42f, 0.42f, 0.12f), aim, as::LAMP, vec3(1.f, 0.92f, 0.78f), 0.f, 4.f * land_.k);
-                if (land_.k > 0.02f) glow(lp + qRot(aim, vec3(0, 0, 0.3f)), 1.6f, vec3(1.f, 0.9f, 0.75f) * (1.5f * land_.k), 0.2f);
+                pushRaw(as::BOX, lp, vec3(0.42f, 0.42f, 0.12f), aim, as::LAMP, vec3(1.f, 0.92f, 0.78f), 0.f, 0.f);
             }
         }
     }
@@ -1388,7 +1407,7 @@ const char* ArchitectUniverse::stageName() const {
 // The HUD's inks (sRGB): a dark graphite by day, a warm white at dusk, the halo the other.
 void ArchitectUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     const VariantDef& V = VARIANTS[variant_];
-    const float dark = night_;
+    const float dark = inkDark_;
     ink = ugl::toSrgb(lerp(lin(0x22252a), lin(0xf4eee2), dark));
     halo = ugl::toSrgb(lerp(lin(0xf6f3ee), lin(0x0c0e14), dark));
     accent = ugl::toSrgb(dark > 0.5f ? lin(V.accent) : mixDisplay(lin(V.accent), lin(0x000000), 0.15f));
@@ -1401,7 +1420,7 @@ void ArchitectUniverse::drawPanes() {
     const float hw = layout::PANE_HW + 0.3f, top = 10.12f;
     // (the drop: HOLD's comes down behind the numbers too, the world behind them changing too much to read them on)
     // (lower on a small screen, where the letters are larger against the well)
-    const float holdY = lerpf(layout::HOLD_CENTER.y - 2.1f, -6.3f - 4.2f * std::pow(saturate((1080.f - height_) / 540.f), 3.f), land_.k);
+    const float holdY = lerpf(layout::HOLD_CENTER.y - 2.1f, -6.3f - 4.2f * std::pow(saturate((1080.f - height_) / 540.f), 3.f), day_.s);
     const float R[3][5] = {{-5.12f, -10.12f, 5.12f, top, 1.f},
                            {-layout::COL_X - hw, holdY, -layout::COL_X + hw, top, 0.f}, // (HOLD alone)
                            {layout::COL_X - hw, layout::RIGHT_COLUMN[1] - 0.5f, layout::COL_X + hw, top, 0.f}};
@@ -1519,28 +1538,6 @@ void ArchitectUniverse::drawInstances(GLuint prog, GLuint whole) {
     }
 }
 
-// The drop's columns of land, but under what is built, the cranes and what they pick up (they keep their ground).
-void ArchitectUniverse::liftLand(float dt) {
-    if (!land_.live()) return;
-    land_.holdNone();
-    for (size_t i = 1; i < prog_.size(); i++) { // (all but the stakes and the trees, which ride)
-        const as::Element& e = prog_[i];
-        if (e.kind == as::TREE) continue;
-        if (!(e.kind == as::CRANE ? els_[i].state == 3 : elementK(e) > 0.01f)) continue;
-        for (const Part& p : e.parts)
-            if (p.c.y - p.s.y * 0.5f < 0.7f) land_.hold(p.c.x - p.s.x * 0.5f, p.c.z - p.s.z * 0.5f, p.c.x + p.s.x * 0.5f, p.c.z + p.s.z * 0.5f);
-    }
-    if (p_ > as::L_POOL - 1.5f) land_.hold(as::POOL[0] - 1.6f, as::POOL[1] - 1.6f, as::POOL[2] + 1.6f, as::POOL[3] + 1.6f);
-    if (p_ > as::L_WALLS) land_.hold(-24.f, -8.f, 19.f, 6.f);
-    for (int i = 0; i < 2; i++) {
-        const Crane& c = cranes_[i];
-        if (c.erect * (1.f - c.depart) > 0.001f) land_.hold(as::CRANE_X[i] - 2.2f, as::CRANE_Z[i] - 2.2f, as::CRANE_X[i] + 2.2f, as::CRANE_Z[i] + 2.2f);
-        if (c.job >= 0 && c.phase < 5) land_.hold(c.yard.x - 4.f, c.yard.z - 4.f, c.yard.x + 4.f, c.yard.z + 4.f);
-    }
-    if (cranes_[0].erect > 0.01f) land_.hold(-35.f, 3.f, -33.f, 5.f), land_.hold(29.f, 1.f, 31.f, 3.f); // (the light towers)
-    land_.ground((uint32_t)(seed_ % 100000u), dt, eye_);
-}
-
 void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
@@ -1568,7 +1565,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     swell_ = approach(swell_, 0.f, 0.3f, dt);
     kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
-    land_.update(f.paused ? 0.f : dt, music, dropMode_ && overT_ < 0.f);
+    day_.update(dropMode_, music, overT_ < 0.f && !game.over(), f.paused ? 0.f : dt);
     // the beat grid (every two beats): sparks at the work, the beacons at a peak
     bool tick = false;
     if (!f.paused) {
@@ -1657,20 +1654,38 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     dust_.erase(std::remove_if(dust_.begin(), dust_.end(), [](const Dust& d) { return d.t > d.life; }), dust_.end());
 
     // ---- The hour.
-    // (the drop brings the golden hour back for its while: at dusk its columns would be nearly black)
     float tod = saturate(p_ / as::L_DONE);
-    tod = lerpf(tod, std::min(tod, 0.78f), smoothstepf(0.f, 1.f, land_.k));
     Sky sky = skyAt(tod);
-    night_ = smoothstepf(0.9f, 1.f, tod);
+    inkDark_ = night_ = smoothstepf(0.9f, 1.f, tod);
+    // the drop's: from the site's hour to it, the sun going high over the site between the two
+    const float day = day_.s;
+    vec3 dayFog(0.f), hillTint(1.f);
+    float lowSun = 0.f; // (or the moon)
+    if (day > 0.f) {
+        const Light l = dayLight(day_.at);
+        sky.sunDir = normalize(lerp(sky.sunDir, l.sky.sunDir, day) + vec3(0.f, 1.4f * day * (1.f - day), 0.f));
+        sky.sunCol = lerp(sky.sunCol, l.sky.sunCol, day);
+        sky.top = mixDisplay(sky.top, l.sky.top, day);
+        sky.hor = mixDisplay(sky.hor, l.sky.hor, day);
+        sky.low = mixDisplay(sky.low, l.sky.low, day);
+        const float dark = smoothstepf(0.9f, 1.f, l.t);
+        night_ = lerpf(night_, 0.75f * dark, day);
+        inkDark_ = lerpf(inkDark_, 0.f, smoothstepf(0.35f, 0.65f, day)); // (the scores are on their pane: one ink all along)
+        hillTint = lerp(vec3(1.f), lerp(vec3(1.f), vec3(0.28f, 0.32f, 0.5f), dark), day);
+        dayFog = l.fog;
+        lowSun = (1.f - l.high) * day;
+        tod = lerpf(tod, l.t, day);
+    }
     // slow motion: a hushed, misty blue hour
     sky.sunCol = lerp(sky.sunCol, sky.sunCol * vec3(0.55f, 0.62f, 0.85f) * 0.7f, slow_);
     sky.hor = lerp(sky.hor, mixDisplay(sky.hor, lin(0x8a9ab8), 0.6f), slow_);
     sky.top = lerp(sky.top, mixDisplay(sky.top, lin(0x4a5a88), 0.5f), slow_);
     const VariantDef& V = VARIANTS[variant_];
     const vec3 skyAmb = mixDisplay(sky.top, sky.hor, 0.45f);
-    const vec3 ambSky = mixDisplay(skyAmb, vec3(ugl::luma(skyAmb)) * vec3(1.05f, 1.f, 0.92f), 0.45f) * (0.42f + 0.1f * swell_);
+    const vec3 ambSky = mixDisplay(skyAmb, vec3(ugl::luma(skyAmb)) * vec3(1.05f, 1.f, 0.92f), 0.45f) * (0.42f + 0.1f * swell_) * (1.f + 0.5f * day + 1.1f * lowSun);
     const vec3 ambGround = lin(V.grassA) * (0.06f + 0.18f * saturate(sky.sunDir.y + 0.1f)) * (0.5f + 0.5f * sky.sunCol.x / 3.f);
-    const vec3 fogCol = lerp(sky.hor, mixDisplay(sky.hor, lin(0xc8ccd4), 0.4f), slow_);
+    const vec3 fogCol = lerp(lerp(sky.hor, dayFog, day), mixDisplay(sky.hor, lin(0xc8ccd4), 0.4f), slow_);
+    const vec3 fill = mixDisplay(sky.hor, lin(0xfff0e0), 0.5f) * (0.30f * day);
     const float fogDist = lerpf(450.f, 150.f, slow_) * (V.flora == 1 ? 0.75f : 1.f);
 
     // ---- The camera: a slow orbit (a few degrees each way), the yard's place follows it.
@@ -1687,7 +1702,6 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     // ---- Geometry.
     for (auto& v : inst_) v.clear();
     glows_.clear();
-    liftLand(f.paused ? 0.f : dt);
     drawElements();
     drawCranes();
     for (const Spark& s : sparks_) {
@@ -1731,7 +1745,8 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     {
         const vec3 center(-2.f, 6.f, -4.f);
         const mat4 lv = mat4::lookAt(center + L * 150.f, center, std::fabs(L.y) > 0.98f ? vec3(0, 0, 1) : vec3(0, 1, 0));
-        const float xs[2] = {-48.f, 44.f}, ys[2] = {-2.f, 34.f}, zs[2] = {-34.f, 22.f};
+        // (wider in the drop: a low sun's shadows run far)
+        const float xs[2] = {lerpf(-48.f, -66.f, day), lerpf(44.f, 62.f, day)}, ys[2] = {-2.f, 34.f}, zs[2] = {lerpf(-34.f, -72.f, day), lerpf(22.f, 30.f, day)};
         float mn[3] = {1e9f, 1e9f, 1e9f}, mx[3] = {-1e9f, -1e9f, -1e9f};
         for (int a = 0; a < 2; a++)
             for (int b = 0; b < 2; b++)
@@ -1788,6 +1803,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         ugl::set2f(p, "uInvRes", 1.f / wW_, 1.f / wH_); // (the world's programs: its resolution)
         set1f(p, "uFogDist", fogDist);
         set1f(p, "uNight", night_);
+        set1f(p, "uGlowK", lerpf(1.f, 0.22f, day));
         set1f(p, "uSea", V.sea ? 1.f : 0.f);
         set1f(p, "uSeaZ", -230.f);
         set3f(p, "uSeaCol", lin(V.seaCol) * (0.4f + 0.6f * saturate(sky.sunCol.x / 2.5f)));
@@ -1898,8 +1914,8 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progBg_, "uDry", lin(V.dry));
     set3f(progBg_, "uSoil", lin(V.soil));
     set3f(progBg_, "uLawn", lin(V.lawn));
-    set3f(progBg_, "uHill", lin(V.hill));
-    set3f(progBg_, "uHill2", lin(V.hill2));
+    set3f(progBg_, "uHill", lin(V.hill) * hillTint);
+    set3f(progBg_, "uHill2", lin(V.hill2) * hillTint);
     ugl::set4f(progBg_, "uSite", as::SITE[0], as::SITE[1], as::SITE[2], as::SITE[3]);
     ugl::set4f(progBg_, "uPool", as::POOL[0], as::POOL[1], as::POOL[2], as::POOL[3]);
     set1f(progBg_, "uLevel", level);
@@ -1912,6 +1928,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBg_, "uHillK", V.hillK);
     set1f(progBg_, "uCloudK", V.cloudK * (1.f - 0.4f * night_));
     set1f(progBg_, "uStarK", night_);
+    ugl::set2f(progBg_, "uDisc", lerpf(0.99955f, 0.99905f, day), lerpf(6.f, 3.f, day));
     {
         float fp[8 * 4];
         for (int i = 0; i < as::FOOTPRINT_COUNT; i++)
@@ -1940,6 +1957,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     setMat(progInst_, "uVP", vp_);
     setMat(progInst_, "uView", view_);
     set1f(progInst_, "uWind", worldTime_);
+    set3f(progInst_, "uFill", fill);
     set3f(progInst_, "uRoomDay", ambSky * 0.9f + sky.sunCol * 0.05f);
     set3f(progInst_, "uRoomNight", vec3(1.f, 0.62f, 0.32f) * 1.6f);
     set3f(progInst_, "uWater", lin(V.water));
@@ -2105,7 +2123,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
     set1i(progFinal_, "uScene", 0);
-    set1f(progFinal_, "uExposure", lerpf(0.82f, 1.4f, night_) * (1.f + 0.06f * swell_));
+    set1f(progFinal_, "uExposure", lerpf(0.82f, 1.4f, night_) * (1.f + 0.06f * swell_) * (1.f + 0.25f * lowSun));
     set1f(progFinal_, "uSlow", slow_ * 0.5f);
     set3f(progFinal_, "uSlowTint", vec3(0.82f, 0.9f, 1.08f));
     set1f(progFinal_, "uDim", dimT_);
