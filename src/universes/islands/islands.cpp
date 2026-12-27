@@ -232,6 +232,7 @@ constexpr float PANE_A = 0.982f, HUD_PANE_A = 0.88f;
 // =====================================================================================================
 
 bool IslandsUniverse::init(int width, int height) {
+    light_ = gfx::light();
     using sh::with;
     progSky_ = ugl::program(ugl::FULLSCREEN_VS, with(sh::SKY_FS, sh::COMMON, sh::STROKES).c_str(), "islands sky");
     progTerrain_ = ugl::program(sh::TERRAIN_VS, with(sh::TERRAIN_FS, sh::COMMON, sh::STROKES).c_str(), "islands terrain");
@@ -2054,6 +2055,32 @@ void IslandsUniverse::drawTerrain(GLuint prog, int mode, bool flying) {
     }
 }
 
+// A light machine: what is out of the view, or under a pixel, left out of the objects (their trees' outlines are worked out
+// at each vertex), the nearest first.
+void IslandsUniverse::sift() {
+    auto row = [&](int i) { return std::sqrt(vp_.at(i, 0) * vp_.at(i, 0) + vp_.at(i, 1) * vp_.at(i, 1) + vp_.at(i, 2) * vp_.at(i, 2)); };
+    const float sx = row(0), sy = row(1);
+    std::vector<std::pair<float, int>> order;
+    std::vector<Inst> kept;
+    for (std::vector<Inst>& all : inst_) {
+        order.clear();
+        for (int i = 0; i < (int)all.size(); i++) {
+            const Inst& in = all[i];
+            const float r = 0.8f * std::sqrt(in.b[0] * in.b[0] + in.b[1] * in.b[1] + in.b[2] * in.b[2]) + 0.3f;
+            vec3 c(in.a[0] - eye_.x, in.a[1] - eye_.y, in.a[2] - eye_.z);
+            c.y -= 0.5f * curv_ * (c.x * c.x + c.z * c.z);
+            const vec4 q = vp_ * vec4(c.x, c.y, c.z, 1.f);
+            if (q.w < -r || std::fabs(q.x) > std::max(q.w, 0.f) + r * (sx + 1.f) || std::fabs(q.y) > std::max(q.w, 0.f) + r * (sy + 1.f)) continue;
+            if (q.w > 0.f && r * sy * (float)wH_ < 0.9f * q.w) continue;
+            order.push_back({q.w, i});
+        }
+        std::sort(order.begin(), order.end());
+        kept.clear();
+        for (const auto& [w, i] : order) kept.push_back(all[i]);
+        all.swap(kept);
+    }
+}
+
 void IslandsUniverse::drawObjects(GLuint prog) {
     glUseProgram(prog);
     for (int m = 0; m < isl::M_COUNT; m++) {
@@ -2283,6 +2310,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
                 glow(b.p + qRot(q, vec3(-0.45f * b.len, 1.6f, 0.f) * b.scale), 1.4f * b.scale * far, vec3(1.f, 0.6f, 0.3f) * (1.8f * lights_ * fl), 0.5f);
             }
     }
+    if (light_) sift();
     split_.begin(worldSplit(), f.time);
     for (int m = 0; m < isl::M_COUNT; m++) {
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_[m]);

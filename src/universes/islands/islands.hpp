@@ -184,6 +184,8 @@ private:
     int wW_ = 1, wH_ = 1;
     GLuint seabedDepth_ = 0;
     int samples_ = 4;
+    void sift();
+    bool light_ = false; // (gfx::light, as it is made)
     void drawTerrain(int mode);
     void drawTerrain(GLuint prog, int mode, bool flying);
     void drawObjects(GLuint prog);
