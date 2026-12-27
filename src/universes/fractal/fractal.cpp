@@ -455,8 +455,7 @@ void FractalUniverse::buildBoard(const Game& g) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            float k = -0.3f * std::pow(saturate(c.flash), 8.f);
-            if (over_ > 0.f) k = 0.7f * saturate(overRows - (y - Game::HIDDEN));
+            const float k = over_ > 0.f ? 0.7f * saturate(overRows - (y - Game::HIDDEN)) : 0.f;
             cell(p.x, p.y, c.type, 1.f, 0, 1.f, k, gridMask(g, x, y));
         }
     for (const Pop& p : pops_) {

@@ -18,14 +18,20 @@ float speed(float velocity, float multiplier);
 // A level of the Voyage's, on a difficulty (EXPERT's gravity on the Voyage: a little more than HARD's).
 constexpr float EXPERT_VOYAGE_SPEED = 1.15f;
 float levelSpeed(const CampaignSong& level, int diff);
-// A speed's colour, on a log scale too: a gentle orange for the Voyage's slowest levels, red for the fastest.
-Col heat(float speed);
+// The slowest and the fastest of a voyage's levels on a difficulty.
+void range(const Campaign& voyage, int diff, float& lo, float& hi);
+// How far a speed is, 0 to 1, from the slowest to the fastest of its difficulty (`lo`, `hi`; log scale). One speed all along: 1 at the
+// very fast (MASTER), else 0.
+float share(float speed, float lo, float hi);
+// The colour of that: a gentle orange where a difficulty begins, red where it ends.
+Col heat(float share);
 // A line of those, level: its colours at places evenly apart, blended between them (one strip: it fades without a seam).
 void strip(Painter& p, float x0, float x1, float y, float width, const std::vector<Col>& colours);
 // "x0.45", "x1.4", "x9.3", "x22.4": two decimals under 2, one from there on, no trailing zeros.
 std::string ratio(float speed);
 
 struct State {
+    float lo = 1.f, hi = 1.f; // the slowest and the fastest speeds of the difficulty played: the colours' ends
     int diff = DIFF_NORMAL;
     float speeds[DIFF_COUNT] = {1, 1, 1, 1, 1}; // this level's on each difficulty
     float t = 0;                                // seconds since it began to come in

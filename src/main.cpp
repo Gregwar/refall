@@ -613,6 +613,7 @@ private:
     // Windowed geometry for fullscreen toggling.
     int winX_ = 100, winY_ = 100, winW_ = 1600, winH_ = 900;
     MusicState music_;
+    bool dropGlow_ = true; // the light behind the well round the drops (dropglow.hpp); false in a mode where they speed nothing up
     // --review-shot.
     int reviewPhase_ = -1;
     bool reviewFilled_ = false;
@@ -1422,6 +1423,8 @@ void App::drawCardDifficulty() {
         s.speeds[d] = voyage ? carddiff::levelSpeed(campaign_.level(voyageRun_.level()), d)
                              : carddiff::speed(d == DIFF_MASTER ? Game::MAX_VELOCITY : game_.velocity(), freePlayMultiplier(d));
     s.speeds[s.diff] = carddiff::speed(voyage ? run_.velTo : game_.velocity(), speedMul_);
+    if (voyage) carddiff::range(campaign_, s.diff, s.lo, s.hi);
+    else s.lo = carddiff::speed(s.diff == DIFF_MASTER ? Game::MAX_VELOCITY : 1.f, speedMul_), s.hi = carddiff::speed(Game::MAX_VELOCITY, speedMul_);
     s.t = cardT_ - IN_CARD - 0.25f; // (after the title)
     s.out = smoothstepf(IN_SHRINK, IN_SHRINK + 0.35f, cardT_);
     int w, h;
@@ -2643,6 +2646,8 @@ bool App::frame() {
             }
         }
         universeAge_ += dt;
+        // The drop's glow behind the well: where the song is round a drop (none where nothing speeds up)
+        R_.setDropGlow(dropGlow_ && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
         static int lastW = 0, lastH = 0;

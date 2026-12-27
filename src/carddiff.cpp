@@ -11,7 +11,6 @@ namespace carddiff {
 
 namespace {
 constexpr float SLOWEST = 0.3f, TOP = 27.7f; // the scale's ends (under EASY's x0.45; the gravity's cap: 60 rows a second)
-constexpr float COOL = 1.2f, HOT = 14.f; // the heat's: about the Voyage's first level on EASY, its last ones on HARD
 
 float easeOut(float k) { k = 1.f - saturate(k); return 1.f - k * k * k; }
 float place(float speed) { return saturate(std::log(std::max(speed, SLOWEST) / SLOWEST) / std::log(TOP / SLOWEST)); }
@@ -25,8 +24,20 @@ float levelSpeed(const CampaignSong& level, int diff) {
     return speed(level.level[diff], expertRules(diff) ? EXPERT_VOYAGE_SPEED : 1.f);
 }
 
-Col heat(float v) {
-    const float k = saturate(std::log(std::max(v, 0.01f) / COOL) / std::log(HOT / COOL));
+void range(const Campaign& c, int diff, float& lo, float& hi) {
+    lo = hi = c.levels() ? levelSpeed(c.level(0), diff) : 1.f;
+    for (int i = 1; i < c.levels(); i++) {
+        const float v = levelSpeed(c.level(i), diff);
+        lo = std::min(lo, v), hi = std::max(hi, v);
+    }
+}
+
+float share(float v, float lo, float hi) {
+    if (hi < lo * 1.05f) return lo > 15.f ? 1.f : 0.f;
+    return saturate(std::log(std::max(v, 0.01f) / lo) / std::log(hi / lo));
+}
+
+Col heat(float k) {
     return k < 0.5f ? mixc(hex(0xffbd6b), hex(0xff8638), k * 2.f) : mixc(hex(0xff8638), hex(0xff3c36), k * 2.f - 1.f);
 }
 
@@ -55,7 +66,7 @@ void draw(Painter& p, int w, int h, const Renderer::CardPlace& at, const State& 
     // the inks: the card's, and the speeds' colours (deeper as a light world comes up)
     const float day = 1.f - 0.5f * at.day;
     auto ink = [&](float a) { return Col{at.ink.x, at.ink.y, at.ink.z, a * in}; };
-    auto warm = [&](float speed) { const Col c = heat(speed); return Col{c.r * day, c.g * day, c.b * day, in}; };
+    auto warm = [&](float speed) { const Col c = heat(share(speed, s.lo, s.hi)); return Col{c.r * day, c.g * day, c.b * day, in}; };
     const float x0 = W * (layout::compact ? 0.08f : 0.16f), len = W - 2.f * x0, y = H * 0.84f;
     const float lw = std::max(1.f, H / 720.f), to = len * place(s.speeds[s.diff]) * easeOut((s.t - 0.05f) / 0.8f);
     p.begin(w, h);
