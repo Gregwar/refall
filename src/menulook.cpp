@@ -352,8 +352,12 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
 
 void MenuLook::draw() {
     const Menu::Screen s = placeOf(v.screen);
+    if (VW != wasW_ || VH != wasH_) cam_.set = false; // (the window resized or turned: the camera is at its new place at once)
+    wasW_ = VW;
+    wasH_ = VH;
     cam_.go(rest(s), s == Menu::CAMPAIGN || v.from == Menu::CAMPAIGN ? 1.35f : 1.15f, v.dt);
     p.rrect(-10.f, -10.f, VW * U + 20.f, VH * U + 20.f, 0.f, GROUND, 1.f);
+    nebula();
     stars();
     const bool voyaging = there(Menu::CAMPAIGN) > 0.f && n() > 0;
     if (voyaging) behind();

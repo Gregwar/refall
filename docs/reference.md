@@ -8,7 +8,8 @@ Started with no songs, the game opens on its menu: a flat galaxy under a soft li
 (the game is called **Refall** for now: `GAME_TITLE` in `src/menu.hpp`, shown on the title screen and as the window title):
 **VOYAGE**, **FREE PLAY**, **SAVE SLOTS**, OPTIONS or QUIT (arrows or D-pad, Enter / A to choose, Esc / B to go back). On the
 first launch the title opens with a short, sober animation. The camera leaves the planet for each screen, and the planets move a
-little with the menu's music. The code: `src/menu.cpp` (the state, the keys), `src/menulook.cpp` (the words, the screens),
+little with the menu's music. Behind the logo, one wide flat nebula falls from the top left to the bottom right: four tones close
+to the ground's, blue violet to plum, whose long contours hardly move (`src/menunebula.cpp`; none behind the Voyage's galaxy). The code: `src/menu.cpp` (the state, the keys), `src/menulook.cpp` (the words, the screens),
 `src/menuspace.cpp` (the planets, the stars, the galaxy), `src/menulogo.cpp` (the ringed planet), `src/menuvoyage.cpp` (the Voyage's screen). The menu remembers
 where it was (`menu-state.tsv` next to the progress: the title entry, the voyage open and its difficulty, free play's
 difficulty, starting level and playlist) and opens there on the next launch (per save slot; ERASE forgets it). The menu has

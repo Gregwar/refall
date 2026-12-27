@@ -6,6 +6,7 @@
 //   menulook.cpp   the view, the words, the screens but the Voyage's
 //   menuspace.cpp  the planets, the stars, the galaxy (OpenGL)
 //   menulogo.cpp   the game's logo, the ringed planet
+//   menunebula.cpp the flat nebula behind them
 //   menuvoyage.cpp the Voyage's screen
 #include <string>
 #include <unordered_map>
@@ -136,6 +137,7 @@ private:
         bool set = false;
         void go(Pose target, float seconds, float dt);
     } cam_;
+    float wasW_ = 0, wasH_ = 0; // (the frame last drawn)
     // (the options' pages are one place, as the camera goes)
     static Menu::Screen placeOf(Menu::Screen s) { return s == Menu::GAMEPAD || s == Menu::GRAPHICS ? Menu::OPTIONS : s; }
     float there(Menu::Screen s) const; // how far the camera is at a place
@@ -186,6 +188,10 @@ private:
     GLuint bodyP_ = 0, logoP_ = 0, galaxyP_ = 0, vao_ = 0, quad_ = 0, inst_ = 0;
     struct Star { float x, y; };
     std::vector<Star> stars_;
+    void nebula(); // the flat nebula over the ground (menunebula.cpp)
+    void nebulaField();
+    GLuint nebulaP_ = 0, nebulaTex_ = 0;
+    int nebulaUp_ = -1; // (the fields' texture: for a wide frame or an upright one)
 
     // ---- the voyage (menuvoyage.cpp)
     bool wide_ = false;

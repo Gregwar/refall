@@ -200,9 +200,10 @@ void main() {
 } // namespace
 
 MenuLook::~MenuLook() {
-    for (GLuint q : {bodyP_, logoP_, galaxyP_}) if (q) glDeleteProgram(q);
+    for (GLuint q : {bodyP_, logoP_, galaxyP_, nebulaP_}) if (q) glDeleteProgram(q);
     for (GLuint q : {quad_, inst_}) if (q) glDeleteBuffers(1, &q);
     if (vao_) glDeleteVertexArrays(1, &vao_);
+    if (nebulaTex_) glDeleteTextures(1, &nebulaTex_);
 }
 
 void MenuLook::make() {
