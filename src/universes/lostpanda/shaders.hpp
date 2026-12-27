@@ -1,2949 +1,2218 @@
 #pragma once
-#include <string>
-// LOST PANDA's shaders: the world (one continuous world along the way home, in a side view cut away like a
-// cross-section where it goes underground), the train, the pandas (kawaii stickers), the bamboo cells, the lights
-// and the snacks, the lettering.
+// LOST PANDA's paper theatre: the shaders. Every plane of the scenery is a sheet of cut paper, drawn alone
+// into a texture (its own program below), then laid over the ones behind it by LAY_FS, which casts its soft shadow on
+// them, lights its cut edge and gives it its fibres.
 
-namespace lostpanda_shaders {
+namespace panda_paper {
 
-inline const char* COMMON_GLSL = R"(
-float sq(float x) { return x * x; }
+inline const char* COMMON = R"(
+uniform vec2 uViewC, uViewH;          // the view: its center and half size (board units)
+uniform float uD, uCamY, uK, uPx;     // the camera's place along the way, its height, the layer's parallax, a pixel
+uniform float uTime, uBeat, uPeak, uDream, uDreamT;
+uniform vec3 uLight, uHaze, uSkyT, uSkyM, uSkyH, uWarm;
+uniform vec4 uLeaf[4];                // the season's leaves: dark, mid, light, blossom (w: 1 bare branches)
+uniform float uSnow;                  // the season's snow on roofs and ground
+uniform float uFold, uHome;           // the scenery folded flat (0..1: the setup, the drop); the family in the drop's moon
+uniform vec3 uDisc;                   // the drop's great moon: its center, its radius
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec2 hash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
-float hash1(float n) { return hash(vec2(n, n * 0.371 + 17.13)); }
 float vnoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
+    vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
 }
-float fbm(vec2 p) {
-    float s = 0.0, a = 0.5;
-    for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 1.7; a *= 0.5; }
-    return s / 0.9375;
-}
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
-float sdBox(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
-float sdSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = sat(dot(pa, ba) / dot(ba, ba)); return length(pa - ba * h); }
-float sdEll(vec2 p, vec2 r) { float k = length(p / r); return (k - 1.0) * min(r.x, r.y) * (k < 1.0 ? 1.0 : min(1.0, k)); }
+float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float rbox(vec2 p, vec2 b, float r) { return box(p, b - r) - r; }
+float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = sat(dot(pa, ba) / dot(ba, ba)); return length(pa - ba * h); }
+float ell(vec2 p, vec2 r) { float k = length(p / r); return (k - 1.0) * min(r.x, r.y); }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+vec3 C(int h) { vec3 c = vec3(float((h >> 16) & 255), float((h >> 8) & 255), float(h & 255)) / 255.0; return pow(c, vec3(2.2)); }
+// an arch: a box with a round top (its base's middle at the origin)
+float arch(vec2 p, float w, float h) { return p.y > h - w ? max(length(p - vec2(0.0, h - w)) - w, -p.y) : max(abs(p.x) - w, -p.y); }
+// a pointed leaf from the origin along +x, length L, half width w, drooping by c
+float leafD(vec2 q, float L, float w, float c) {
+    float s = q.x / L;
+    float y = q.y + c * s * s * L;
+    float ss = sat(s);
+    return max(abs(y) - w * 3.1 * sqrt(ss + 1e-4) * (1.0 - ss) * (0.55 + 0.45 * (1.0 - ss)), max(-q.x, q.x - L));
+}
+// ---- the sheet: premultiplied; a light adds itself with no coverage
+vec4 gA;
+float gP;                             // a pixel in this layer's units
+void put(float d, vec3 c) { gA = mix(gA, vec4(c, 1.0), sat(0.5 - d / gP)); }
+void puta(float d, vec3 c, float a) { float k = sat(0.5 - d / gP) * a; gA = vec4(mix(gA.rgb, c, k), gA.a + (1.0 - gA.a) * k * step(0.0, a)); }
+void shade(float d, float r, float s) { gA.rgb *= 1.0 - s * exp(-max(d, 0.0) / r); }
+// a piece of paper glued on the sheet: its soft shadow around it, its cut edge catching the light
+void cut(float d, vec3 c, float r, float s) {
+    shade(d, r, s * step(0.0, d + gP));
+    put(d, c * (1.0 + 0.30 * smoothstep(-2.2 * gP, -0.6 * gP, d)));
+}
+void ink(float d, vec3 c, float a) { float k = sat(0.5 - d / gP) * a; gA.rgb = mix(gA.rgb, c * gA.a, k); }   // on the paper only
+void glow(vec3 c, float a) { gA.rgb += c * a; }
+vec2 screenP(vec2 uv) { return uViewC + (uv * 2.0 - 1.0) * uViewH; }
+const float GY = -7.0;
+// a round tree of layered paper: rings from dark to light, offset toward the light
+void roundTree(vec2 q, float r, vec3 a, vec3 b, float seed) {
+    float an = atan(q.y, q.x);
+    float w = 0.055 * r * sin(an * 9.0 + seed * 20.0) + 0.035 * r * sin(an * 5.0 + seed * 7.0);
+    cut(length(q) - r - w, a, 0.12 * r, 0.35);
+    vec2 o = vec2(-0.12, 0.14) * r;
+    cut(length(q - o) - r * 0.72 - w, mix(a, b, 0.45), 0.1 * r, 0.3);
+    cut(length(q - o * 1.9) - r * 0.44 - w * 0.8, b, 0.08 * r, 0.25);
+}
+// paper lantern: round, ribbed, glowing
+void lantern(vec2 q, float r, vec3 c, float on) {
+    float d = ell(q, vec2(r, r * 0.86));
+    glow(c * exp(-max(d, 0.0) / (r * 0.9)) * 0.55, on);
+    vec3 col = c * (0.42 + on * 1.35 * exp(-dot(q, q) / (r * r) * 1.1));
+    col *= 0.86 + 0.14 * smoothstep(-0.2, 0.5, cos(q.y / r * 11.0));
+    put(d, col);
+    put(box(q - vec2(0.0, r * 0.88), vec2(r * 0.34, r * 0.11)), C(0x3a2030));
+    put(box(q + vec2(0.0, r * 0.88), vec2(r * 0.30, r * 0.10)), C(0x3a2030));
+    put(box(q + vec2(0.0, r * 1.3), vec2(r * 0.05, r * 0.36)), c * 0.6);
+}
+// a bamboo culm: x the distance across, y along it (units of its radius r); its rings, a lighter strip of paper on it
+void culm(vec2 q, float r, float segL, vec3 a, vec3 b, float seed, float ly) {
+    float sy = q.y / segL + seed * 7.0, n = floor(sy + 0.5), f = (sy - n) * segL;
+    float rr = r * (1.0 + 0.13 * exp(-abs(f) / (r * 0.35)));
+    float d = abs(q.x) - rr;
+    shade(d, r * 0.7, 0.35 * step(0.0, d));
+    vec3 c = mix(a, b, 0.25 * hash(vec2(n, seed * 91.0)));
+    put(d, c);
+    float in1 = max(abs(q.x + r * 0.28) - r * 0.42, 0.16 * r - abs(f));
+    puta(in1, mix(a, b, 0.75), 1.0);
+    puta(max(abs(q.x + r * 0.45) - r * 0.10, 0.5 * r - abs(f)), b * 1.25, 1.0);
+    puta(max(d, abs(f) - 0.05 * r), a * 0.45, 0.9);
+}
+// a spray of narrow leaves drooping from p0
+void spray(vec2 q, float size, float dir, vec3 a, vec3 b, float seed) {
+    if (dot(q, q) > size * size * 1.9) return;
+    float wv = 0.05 * sin(uTime * 0.9 + seed * 30.0);
+    for (int i = 0; i < 6; i++) {
+        float h = hash(vec2(seed * 57.0, float(i)));
+        float ang = (dir > 0.0 ? 0.0 : 3.14159) + dir * (0.55 - 0.33 * float(i) + 0.2 * h + wv);
+        vec2 lq = rot(-ang) * q;
+        float L = size * (0.75 + 0.45 * h);
+        float d = leafD(lq, L, 0.075 * size, 0.18 * dir);
+        cut(d, mix(a, b, 0.15 + 0.85 * h), 0.05 * size, 0.25);
+        ink(max(abs(lq.y + 0.18 * dir * lq.x * lq.x / L) - 0.5 * gP, max(-lq.x, lq.x - L * 0.8)), a * 0.7, 0.5);
+    }
+}
 )";
 
-// ------------------------------------------------------------------------------------------------ the train (shared)
-// Two cars on a track along the way (the subway's tunnel, a ramp up a cutting to the surface, the terminus), seen in a
-// cut-away: the back wall with its windows (the world behind through them), benches, poles, straps, the floor and the
-// roof cut; the low near-side wall and its doors are drawn by trainFront (over the cub when it rides).
-inline const char* TRAIN_GLSL = R"(
-const float GY0 = -7.4, PLAT_Y = -20.4;
-const float CAR = 17.0, CGAP = 0.6;
-uniform float uTrainX, uDoor, uTrainLit, uTrainBody, uSway, uTrainT;
-uniform float uDir;       // which way the train runs: +1 its front car leads (head lamps there), -1 backing away
-uniform float uHead;      // how much its head lamps light the walls around them
-uniform float uBlur;      // the camera's motion blur (world units over a shutter's time)
-uniform float uRunBlur;   // the train's own motion blur against the world (likewise)
-// the track: level through the station and the tunnel, then a steady grade under 7 degrees (eased at both ends) up
-// the cutting to the surface
-float trackY(float x) {
-    float t = clamp((x - 1182.0) / 112.0, 0.0, 1.0);
-    return mix(PLAT_Y, GY0, 0.95 * t + 0.05 * t * t * (3.0 - 2.0 * t));
+// ------------------------------------------------------------------------------------------------ the sky
+inline const char* SKY = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+//@COMMON
+uniform vec4 uSun;       // x, y, radius, 0 moon .. 1 sun
+uniform vec3 uSunC, uCloudA, uCloudB;
+uniform float uStars, uCloud, uSunA;
+// clouds: puffs of paper overlapping along a base line, each a lit rim over a softer body; `base` cuts them flat
+void puff(vec2 q, float r, vec3 a, vec3 b, float al, float lineY) {
+    q.x *= 0.84;
+    float d = max(length(q) - r, lineY);
+    gA.rgb *= 1.0 - 0.20 * al * exp(-max(d, 0.0) / (0.20 * r)) * step(0.0, d);
+    vec3 c = mix(a, b, smoothstep(-0.7 * r, 0.9 * r, q.y));
+    puta(d, c * (1.0 + 0.25 * smoothstep(-2.0 * gP, 0.0, d)), al);
+    float d2 = max(length(q - vec2(-0.10, 0.10) * r) - 0.70 * r, lineY + 0.10 * r);
+    puta(d2, mix(c, b, 0.38), al * 0.8);
 }
-// the tunnels' lamps (one every 9, near their ceiling) lighting the train as they sweep along it, smeared by its speed
-float tunnelPool(vec2 w) {
-    if (w.x < 10.0 || w.x > 1191.0 || (w.x > 88.0 && w.x < 146.0)) return 0.0;
-    float lx = mod(w.x, 9.0) - 4.5;
-    float sg = sqrt(1.4 * 1.4 + sq(uRunBlur * 0.5));
-    return exp(-sq(lx / sg)) * 1.4 / sg * smoothstep(trackY(w.x) + 1.0, trackY(w.x) + 6.5, w.y);
-}
-vec2 carLocal(vec2 w, float i) {
-    float x0 = uTrainX + i * (CAR + CGAP);
-    float y0 = trackY(x0) - 0.3, y1 = trackY(x0 + CAR) - 0.3;
-    return rot(-atan(y1 - y0, CAR)) * (w - vec2(x0, y0));
-}
-// a cab at an end of the train, one smooth shape flowing out of the car's body: the same top, bottom, outline and
-// shading as the car, a nose rounded generously at the top and a little at the bottom, the front leaning back; one
-// windscreen inset from that outline, the lamps inside its lower front corner (white ahead, red behind), a faint
-// amber strip at its top, the driver a soft rounded shape behind the glass in the leading cab. n: the distance
-// outward past the car's end (the cab starts 3 inside it)
-float sdRoundBox4(vec2 p, vec2 b, vec4 r) {
-    r.xy = p.x > 0.0 ? r.xy : r.zw;
-    float rr = p.y > 0.0 ? r.x : r.y;
-    vec2 q = abs(p) - b + rr;
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - rr;
-}
-const float NOSE = 1.5, CABIN = 3.0;
-float cabBody(float n, float y) {
-    vec2 q = vec2(n + (y - 3.75) * 0.09, y);
-    return sdRoundBox4(q - vec2((NOSE - 14.0) * 0.5, 3.75), vec2((NOSE + 14.0) * 0.5, 3.55), vec4(2.3, 0.7, 0.0, 0.0));
-}
-void cab(vec2 l, float n, bool lead, inout vec3 col, inout float a) {
-    if (l.y < -0.2 || l.y > 7.7 || n < -CABIN - 0.4 || n > NOSE + 0.6) return;
-    float d = cabBody(n, l.y);
-    float inCab = step(-CABIN, n);
-    // the outline round the outer shape only (not where the cab meets the car)
-    float bo = fillA(d - gPx * 1.5) * inCab, ba = fillA(d) * inCab;
-    vec3 bc = vec3(0.3, 0.32, 0.36) * uTrainBody * (0.8 + 0.3 * smoothstep(0.0, 8.0, l.y));
-    // the stripes the cars carry, following the nose
-    bc = mix(bc, vec3(0.5, 0.07, 0.07) * uTrainBody, fillA(abs(l.y - 1.95) - 0.12));
-    bc = mix(bc, vec3(0.45, 0.06, 0.06) * uTrainBody, fillA(abs(l.y - 6.75) - 0.08) * step(n, NOSE - 0.9));
-    // the windscreen: the body's outline inset, from behind the cab's middle to the nose
-    float wd = max(d + 0.32, max(abs(l.y - 4.55) - 1.45, -1.9 - n));
-    wd = max(wd, -(n + 1.9) + 0.0);
-    float wr = sdRoundBox4(vec2(n, l.y) - vec2(-0.4, 4.55), vec2(1.5, 1.45), vec4(1.2, 0.35, 0.35, 0.35));
-    wd = max(d + 0.32, wr);
-    float wo = fillA(wd - gPx * 1.5), wa = fillA(wd);
-    vec3 glass = mix(vec3(0.04, 0.06, 0.08), vec3(0.08, 0.1, 0.13), smoothstep(3.1, 6.0, l.y)) * (0.8 + 0.4 * uTrainLit);
-    glass += vec3(0.3, 0.26, 0.18) * 0.12 * uTrainLit;                       // the cab's own faint light
-    if (lead) {
-        // the driver: a soft head and shoulders, faintly lit, low in the glass
-        vec2 dq = vec2(n + 0.75, l.y - 3.1);
-        float drv = min(length(dq - vec2(0.0, 1.45)) - 0.48, sdRoundBox4(dq - vec2(0.0, 0.3), vec2(0.8, 0.75), vec4(0.6, 0.0, 0.6, 0.0)));
-        glass = mix(glass, glass * 0.6 + vec3(0.07, 0.055, 0.04) * uTrainLit, 1.0 - smoothstep(-0.05, 0.05, drv));
+void floating(vec2 p, float w, float y0, float sz, vec3 a, vec3 b, float seed, float dens) {
+    float i = floor(p.x / w);
+    for (int j = -1; j <= 1; j++) {
+        float id = i + float(j);
+        vec2 h = hash2(vec2(id, seed)), h2 = hash2(vec2(id, seed + 1.0));
+        if (h.x > dens) continue;
+        vec2 c = p - vec2((id + 0.5 + 0.4 * (h.y - 0.5)) * w, y0 + 3.2 * (h2.x - 0.5));
+        float s = sz * (0.7 + 0.6 * h2.y);
+        if (abs(c.x) > 4.2 * s || abs(c.y) > 3.0 * s) continue;
+        for (int k = 0; k < 6; k++) {
+            float fk = float(k), kk = k < 3 ? fk * 2.0 - 2.0 : (fk - 3.0) * 2.0 - 2.0;    // the back ones, then the front ones
+            float hh = hash(vec2(id * 7.0 + fk, seed));
+            vec2 o = k < 3 ? vec2(kk * 0.62 + 0.4 * (h2.x - 0.5), 0.42 + 0.30 * hh - 0.12 * abs(kk)) : vec2(kk * 0.98 + 0.5 * (hh - 0.5), 0.10 * hh - 0.05);
+            float r = k < 3 ? 0.86 + 0.24 * hh - 0.10 * abs(kk) : 0.92 + 0.2 * hh - 0.16 * abs(kk);
+            puff(c - o * s, r * s, a, b, 1.0, -(c.y + 0.22 * s + 0.07 * s * sin(c.x / s * 2.6 + id)));
+        }
     }
-    // a soft reflection across the glass, an amber strip at its top
-    glass += vec3(0.1) * smoothstep(0.3, 0.0, abs(n * 0.6 - (l.y - 4.5) * 0.5 + 0.1)) * 0.35;
-    // the lamps in the windscreen's lower front corner
-    vec2 hq = vec2(n - (NOSE - 0.75), l.y - 3.45);
-    float lamp = length(hq * vec2(1.2, 1.0)) - 0.2;
-    vec3 lc = lead ? vec3(1.0, 0.95, 0.82) * 2.4 : vec3(1.0, 0.12, 0.07) * 1.7;
-    glass = mix(glass, lc, fillA(lamp));
-    bc = mix(bc, vec3(0.02), wo);
-    bc = mix(bc, glass, wa);
-    col = mix(col, vec3(0.02), bo);
-    col = mix(col, bc, ba);
-    // the cab's wall on the cut-away side: like the cars' end walls
-    float wall = abs(n + CABIN + 0.15) - 0.15;
-    wall = max(wall, max(0.2 - l.y, l.y - 7.3));
-    col = mix(col, vec3(0.02), fillA(wall - gPx * 1.5) * step(n, -CABIN + 0.01));
-    col = mix(col, vec3(0.3, 0.32, 0.36) * uTrainBody * (0.8 + 0.3 * smoothstep(0.0, 8.0, l.y)), fillA(wall));
-    a = max(a, max(bo, fillA(wall - gPx * 1.5)));
-    // the lamp's glow
-    float gl = exp(-dot(hq, hq) / (lead ? 0.7 : 0.25)) * (lead ? 0.55 : 0.35);
-    col += (lead ? vec3(1.0, 0.9, 0.7) : vec3(1.0, 0.12, 0.06)) * gl;
-    a = max(a, sat(gl * 1.5));
 }
-// the head lamps' light on the walls ahead (and a little round them)
-vec3 headGlow(vec2 w) {
-    float x0 = uDir > 0.0 ? uTrainX + 2.0 * CAR + CGAP + 0.8 : uTrainX - 0.8;
-    vec2 hp = vec2(x0, trackY(x0) - 0.3 + 3.45);
-    vec2 d = w - hp;
-    float dx = d.x * sign(uDir);
-    float beam = dx > 0.0 ? exp(-dx / 11.0) * exp(-sq(d.y / (0.7 + dx * 0.32))) : 0.0;
-    float halo = exp(-dot(d, d) / 4.0);
-    return vec3(1.0, 0.92, 0.75) * (beam * 0.9 + halo * 0.25);
+void bank(vec2 p, float w, float y0, float amp, vec3 a, vec3 b, float seed, float al) {
+    float i = floor(p.x / w);
+    for (int k = 0; k < 6; k++) {
+        float id = i + (k < 3 ? float(k) * 2.0 - 2.0 : float(k) * 2.0 - 7.0) - mod(i, 2.0);
+        vec2 h = hash2(vec2(id, seed));
+        puff(p - vec2((id + 0.5 + 0.3 * (h.x - 0.5)) * w, y0 + amp * h.y * (0.5 + 0.5 * sin(id * 0.6 + seed)) - 0.4 * w), w * (0.80 + 0.35 * h.x), a, b, al, -99.0);
+    }
+    float f = p.y - y0 + 0.45 * w;
+    puta(f, a, al);
 }
-vec4 trainInside(vec2 w, vec3 behind) {
-    vec3 col = behind;
-    float a = 0.0;
-    for (int ci = 0; ci < 2; ci++) {
-        vec2 l = carLocal(w, float(ci));
-        if (l.x < -2.8 || l.x > CAR + 2.8 || l.y < -0.8 || l.y > 7.8) continue;
-        vec3 body = vec3(0.3, 0.32, 0.36) * uTrainBody;
-        vec3 inside = vec3(0.16, 0.15, 0.13);
-        // the gangway to the next car
-        if (ci == 0) {
-            float gw = min(sdBox(l - vec2(CAR + CGAP * 0.5, 3.6), vec2(CGAP * 0.5 + 0.05, 3.0)), sdBox(l - vec2(CAR + CGAP * 0.5, 0.45), vec2(CGAP * 0.5 + 0.25, 0.1)));
-            col = mix(col, vec3(0.03), fillA(gw));
-            a = max(a, fillA(gw));
+void main() {
+    vec2 p = screenP(vUv);
+    gP = uPx;
+    p.y += uCamY * 0.06;
+    float t = (p.y - GY) / 17.0;
+    // strips of paper from the horizon up, their edges cut by hand
+    float n = 7.0, wob = 0.05 * sin(p.x * 0.19 + 2.0) + 0.03 * sin(p.x * 0.43);
+    float tt = clamp(t + wob * 0.8, 0.0, 1.0) * n, ti = floor(tt), tf = tt - ti;
+    float tq = mix(t, (ti + 0.5) / n, 0.55);
+    vec3 col = tq < 0.45 ? mix(uSkyH, uSkyM, smoothstep(0.0, 0.45, tq)) : mix(uSkyM, uSkyT, smoothstep(0.45, 1.0, tq));
+    col *= 1.0 - 0.07 * smoothstep(0.75, 1.0, tf);
+    gA = vec4(col, 1.0);
+    // stars: pinholes in the paper, a light behind
+    if (uStars > 0.01) {
+        vec2 g = p * 0.62, id = floor(g);
+        vec2 h = hash2(id);
+        vec2 q = (fract(g) - 0.2 - 0.6 * h) / 0.62;
+        float s = hash(id + 7.7);
+        float tw = 0.65 + 0.35 * sin(uTime * (0.6 + s) + s * 40.0);
+        float r = 0.035 + 0.075 * s * s * s;
+        float on = step(0.45, h.x * h.y + 0.5 * s) * uStars * smoothstep(0.15, 0.6, t);
+        float d = length(q) - r;
+        if (s > 0.86) d = min(d, (abs(q.x) + abs(q.y)) * 0.75 + 1.6 * abs(q.x * q.y) / 0.1 - 0.2);
+        glow(vec3(1.0, 0.9, 0.7) * exp(-max(d, 0.0) * 7.0) * 0.25, on * tw);
+        puta(d, vec3(1.5, 1.35, 1.0) * tw, on);
+    }
+    // the moon or the sun in its rings: sheets with ever wider holes around it
+    {
+        vec2 q = p - uSun.xy;
+        float r = length(q), R = uSun.z;
+        float an = atan(q.y, q.x);
+        float drift = 0.02 * sin(uTime * 0.25);
+        for (int i = 4; i >= 1; i--) {
+            float fi = float(i);
+            float ri = R * (1.0 + fi * (0.52 + 0.05 * fi)) * (1.0 + drift * fi);
+            float d = r - ri - R * 0.03 * sin(an * (7.0 + fi * 2.0) + fi);
+            float a = uSunA * (0.62 - 0.11 * fi) * (1.0 - 0.45 * uDream);
+            vec3 rc = mix(gA.rgb, mix(uSunC, uSkyH * 1.25, mix(0.55 - 0.45 * uSun.w, 0.9, uDream)), 0.30 * a + 0.02);
+            float inside = sat(0.5 - d / gP);
+            rc *= 1.0 - 0.16 * exp(min(d, 0.0) / (R * 0.10));      // the shadow of the sheet around the hole
+            gA.rgb = mix(gA.rgb, rc, inside * uSunA);
         }
-        if ((ci == 0 && l.x > CAR + 0.1) || l.x < -0.3 || (ci == 1 && l.x > CAR + 0.1 && false)) {
-            if (ci == 0 && l.x < -0.3) cab(l, -l.x, uDir < 0.0, col, a);
-            continue;
+        float d = r - R;
+        glow(uSunC * exp(-max(d, 0.0) / (R * mix(1.4, 0.40, uDream))) * mix(0.30, 0.13, uDream), uSunA);
+        vec3 disc = uSunC * (1.25 + 0.35 * uSun.w);
+        // the moon's face: soft seas of thinner paper
+        float sea = min(length(q - vec2(-0.30, 0.25) * R) - 0.28 * R, min(length(q - vec2(0.32, -0.12) * R) - 0.19 * R, length(q - vec2(-0.12, -0.42) * R) - 0.15 * R));
+        disc *= mix(1.0 - 0.12 * smoothstep(gP, -gP, sea), 1.0, uSun.w);
+        puta(d, disc, uSunA);
+        if (uDream * uHome > 0.0) {       // home, in the drop's moon: its hill, its bamboo
+            float hl = max(q.y + 0.60 * R + 0.10 * R * (q.x / R) * (q.x / R), r - R);
+            for (int i = 0; i < 6; i++) {
+                float bx = (i < 3 ? -0.86 + 0.13 * float(i) : 0.60 + 0.13 * float(i - 3)) * R;
+                float cu = max(max(abs(q.x - bx - 0.02 * q.y) - 0.020 * R, r - R), q.y - (0.55 - 0.23 * mod(float(i) * 1.7, 2.0)) * R);
+                puta(cu, mix(disc, C(0x2f9a60), 0.55), uDream);
+                puta(max(leafD(rot(i % 2 == 0 ? -0.5 : -2.6) * (q - vec2(bx, 0.3 * R - 0.12 * R * float(i % 3))), 0.32 * R, 0.035 * R, 0.2), r - R), mix(disc, C(0x2f9a60), 0.65), uDream);
+            }
+            puta(hl, mix(disc * 0.5, C(0x2f9a60), 0.6), uDream);
+            puta(max(hl + 0.05 * R, r - R), mix(disc * 0.45, C(0x1f7a58), 0.7), uDream);
         }
-        if (ci == 1 && l.x > CAR + 0.1) { cab(l, l.x - CAR, uDir > 0.0, col, a); continue; }
-        // wheels and bogies
-        float wh = 1e3;
-        for (int k = 0; k < 4; k++) {
-            float wx = k == 0 ? 2.3 : (k == 1 ? 3.7 : (k == 2 ? CAR - 3.7 : CAR - 2.3));
-            wh = min(wh, length(l - vec2(wx, 0.0)) - 0.38);
+    }
+    if (uCloud > 0.01) {
+        float x = p.x + uD * 0.05 + uTime * 0.10;
+        floating(vec2(x, p.y), 13.0, 3.6, 0.95, mix(uCloudA, uSkyM, 0.35), mix(uCloudB, uSkyM, 0.25), 1.0, 0.75 * uCloud);
+        bank(vec2(x * 1.25 + 9.0, p.y), 2.7, -3.4, 2.2, mix(uCloudA, uSkyH, 0.40), mix(uCloudB, uSkyH, 0.30), 3.0, uCloud);
+        floating(vec2(x * 1.7 + uTime * 0.05, p.y), 19.0, 7.2, 1.25, uCloudA, uCloudB, 2.0, 0.65 * uCloud);
+    }
+    frag = vec4(gA.rgb, 1.0);
+}
+)";
+
+// ------------------------------------------------------------------------------------------------ the far and middle sheets
+// where each kind of scenery stands along the way (s: the way's x under it); things stand up like the pages of a
+// pop-up book as their place comes
+inline const char* ZONES = R"(
+float zCity(float s) { return 1.0 - smoothstep(590.0, 640.0, s); }
+float zShop(float s) { return smoothstep(34.0, 46.0, s) * (1.0 - smoothstep(110.0, 130.0, s)); }
+float zRiver(float s) { return smoothstep(600.0, 650.0, s) * (1.0 - smoothstep(1222.0, 1250.0, s)); }
+float zWorks(float s) { return smoothstep(1212.0, 1236.0, s) * (1.0 - smoothstep(1344.0, 1362.0, s)); }
+float zField(float s) { return smoothstep(1346.0, 1364.0, s) * (1.0 - smoothstep(1396.0, 1412.0, s)); }
+float zForest(float s) { return smoothstep(1384.0, 1408.0, s) * (1.0 - smoothstep(1456.0, 1472.0, s)); }
+float zGlade(float s) { return smoothstep(1456.0, 1476.0, s); }
+float pop0(float z) { z = sat(z); return z * z * (3.0 - 2.0 * z) * (1.0 + 0.12 * sin(z * 3.14159)); }
+float pop(float z) { return pop0(z) * (1.0 - uFold); }      // (folded flat by the drop)
+float popF(float z, float sx) { return pop0(z) * (1.0 - uDream * smoothstep(uDisc.z + 1.2, uDisc.z - 0.6, abs(sx - uDisc.x))); }   // (the forest opens on its moon)
+// a lit window: its frame, its warm glass, sometimes someone behind it
+void window(vec2 q, vec2 b, float h, float lit, vec3 frame, bool detail) {
+    float d = h > 0.55 ? arch(q + vec2(0.0, b.y), b.x, 2.0 * b.y) : box(q, b);
+    shade(d - 0.12, 0.12, 0.3);
+    put(d - 0.13, frame);
+    vec3 warm = mix(C(0xff9a3c), C(0xffe39a), sat(0.5 + 0.5 * q.y / b.y + 0.4 * (h - 0.5)));
+    vec3 g = mix(C(0x2b4a86) * uLight, warm * 1.25, lit);
+    glow(uWarm * exp(-max(d, 0.0) / 0.8) * 0.10, lit);
+    put(d, g);
+    if (detail) {
+        float k = fract(h * 17.0);
+        if (k < 0.16) {          // a cat on the sill
+            vec2 c = q + vec2(-0.1, b.y - 0.02);
+            float cat = min(ell(c - vec2(0.0, 0.28), vec2(0.26, 0.32)), length(c - vec2(0.05, 0.68)) - 0.19);
+            cat = min(cat, min(leafD(rot(-1.9) * (c - vec2(-0.05, 0.75)), 0.24, 0.08, 0.0), leafD(rot(-1.25) * (c - vec2(0.12, 0.75)), 0.24, 0.08, 0.0)));
+            cat = min(cat, seg(c, vec2(-0.2, 0.08), vec2(-0.42, 0.3 + 0.08 * sin(uTime * 1.3 + h * 40.0))) - 0.045);
+            ink(max(cat, d), C(0x2a1830), 1.0);
+        } else if (k < 0.34) {   // a plant
+            vec2 c = q + vec2(0.08, b.y);
+            float pl = box(c - vec2(0.0, 0.14), vec2(0.16, 0.15));
+            for (int i = 0; i < 4; i++) pl = min(pl, leafD(rot(-(0.7 + 0.55 * float(i))) * (c - vec2(0.0, 0.26)), 0.55, 0.07, 0.0));
+            ink(max(pl, d), C(0x2c4a3a), 0.9);
+        } else if (k < 0.55) {   // curtains
+            float cu = b.x * (0.45 + 0.35 * cos(q.y / b.y * 1.6 + 0.6));
+            ink(max(cu - abs(q.x), d), mix(C(0xc2446a), C(0xe8a04a), step(0.45, k)) * (0.35 + 0.8 * lit), 0.85);
         }
-        float bog = min(sdBox(l - vec2(3.0, 0.25), vec2(1.3, 0.14)), sdBox(l - vec2(CAR - 3.0, 0.25), vec2(1.3, 0.14)));
-        float wa = fillA(min(wh, bog));
-        col = mix(col, vec3(0.025), wa);
-        a = max(a, wa);
-        // sparks from the bogies now and then at speed, flying back
-        if (uRunBlur > 0.4) {
-            for (int k = 0; k < 2; k++) {
-                float ph = floor(uTrainT * 9.0 + float(ci) * 3.0 + float(k) * 7.0);
-                if (hash1(ph + float(k) * 13.0) > 0.3) continue;
-                float t = fract(uTrainT * 9.0);
-                vec2 sq0 = l - vec2(k == 0 ? 3.0 : CAR - 3.0, 0.0);
-                for (int j = 0; j < 5; j++) {
-                    float fj = float(j);
-                    vec2 sp = vec2(-(0.6 + 2.2 * hash1(ph + fj)) * t, (0.3 + 1.0 * hash1(ph + fj + 9.0)) * t - 1.4 * t * t);
-                    float g = exp(-dot(sq0 - sp, sq0 - sp) / 0.005) * (1.0 - t);
-                    col += vec3(1.0, 0.62, 0.22) * g * 1.6;
-                    a = max(a, g);
+        put(max(min(abs(q.x), abs(q.y - 0.15 * b.y)) - 0.045, d), frame);
+        cut(box(q + vec2(0.0, b.y + 0.18), vec2(b.x + 0.24, 0.09)), frame * 1.15, 0.1, 0.35);
+        if (k > 0.8) {           // a flower box
+            for (int i = 0; i < 6; i++) {
+                vec2 f = q + vec2(b.x * (1.0 - 0.4 * float(i)), b.y - 0.13 - 0.08 * hash(vec2(h, float(i))));
+                cut(length(f) - 0.16, (i % 2 == 0 ? uLeaf[1].rgb : uLeaf[3].rgb) * uLight * 1.1, 0.08, 0.3);
+            }
+            cut(box(q + vec2(0.0, b.y + 0.30), vec2(b.x + 0.18, 0.18)), C(0x8a4630) * uLight, 0.1, 0.4);
+        }
+    }
+}
+)";
+
+inline const char* FAR = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+//@COMMON
+//@ZONES
+void skyline(vec2 p, float row) {
+    float w = 3.1 - 0.6 * row, u = p.x + uD * uK * (1.0 - 0.3 * row) + row * 37.0;
+    float i0 = floor(u / w);
+    vec3 col = mix(uHaze, uSkyM, 0.18 + 0.30 * row) * (0.72 - 0.10 * row);
+    if (row < 0.5) col = mix(uHaze, uSkyM, 0.45) * 0.95;
+    for (int j = -1; j <= 1; j++) {
+        float id = i0 + float(j);
+        vec2 h = hash2(vec2(id, 3.0 + row));
+        float cx = (id + 0.5 + 0.3 * (h.y - 0.5)) * w, sx = cx - uD * uK * (1.0 - 0.3 * row) - row * 37.0;
+        float z = pop(zCity(uD + sx));
+        if (z < 0.02) continue;
+        float H = (6.0 + 8.5 * h.x * h.x - 2.0 * row) * z, W = w * (0.36 + 0.16 * h.y);
+        vec2 q = vec2(u - cx, p.y - GY);
+        float d = box(q - vec2(0.0, H * 0.5 - 4.0), vec2(W, H * 0.5 + 4.0));
+        float k = fract(h.x * 13.0), top = q.y - H;
+        if (k < 0.25) d = min(d, max(abs(q.x) * 1.7 + top - W * 1.7, -top));                                  // a pointed roof
+        else if (k < 0.45) { d = min(d, max(length(vec2(q.x, top)) - W * 0.92, -top)); d = min(d, max(abs(q.x) - 0.05, abs(top - W) - 1.3)); }   // a dome and its spire
+        else if (k < 0.7) { d = min(d, box(q - vec2(0.0, H + 0.6), vec2(W * 0.66, 0.6))); d = min(d, box(q - vec2(0.0, H + 1.6), vec2(W * 0.34, 0.9))); }   // steps
+        else d = min(d, max(q.x * 0.55 + top - W * 0.3, max(abs(q.x) - W, -top)));
+        cut(d, col * (0.92 + 0.16 * h.y) * mix(1.0, 0.8, smoothstep(0.0, 10.0, q.y)), 0.35, 0.22);
+        vec2 g = vec2(q.x / 0.62, q.y / 0.78), gi = floor(g), gf = fract(g) - 0.5;
+        float on = step(0.80 - 0.1 * row, hash(gi + id * 3.1)) * step(abs(q.x), W - 0.25) * step(q.y, H - 0.4);
+        float wd = box(gf * vec2(0.62, 0.78), vec2(0.12, 0.19));
+        vec3 wc = mix(C(0xffb050), C(0xffe6a8), hash(gi + 5.0));
+        puta(max(wd, d), wc * 0.9, on);
+    }
+}
+// mountains: folded paper peaks, one face in the light, their crests pale
+void peaks(vec2 p, float row, float z) {
+    float w = 11.0 - 2.5 * row, off = uD * uK * (0.6 + 0.35 * row) + row * 23.0, u = p.x + off;
+    float i0 = floor(u / w);
+    vec3 lit = mix(uHaze, mix(uSkyM, C(0x8a78c8), 0.35), 0.25 + 0.22 * row), dark = mix(lit, uSkyT, 0.45) * 0.86;
+    for (int j = 0; j < 4; j++) {
+        float id = i0 + float(j == 0 ? -1 : j == 1 ? 1 : j == 2 ? 0 : 2) ;
+        vec2 h = hash2(vec2(id, 40.0 + row));
+        float cx = (id + 0.5 + 0.5 * (h.y - 0.5)) * w, H = (12.0 - 2.7 * row) * (0.55 + 0.55 * h.x) * z;
+        vec2 q = vec2(u - cx, p.y - GY + 1.0);
+        float sl = H / (w * (0.62 + 0.2 * h.y));
+        float jag = 0.16 * sin(q.y * 2.3 + id * 3.0) + 0.08 * sin(q.y * 5.1);
+        float d = (abs(q.x + jag) * sl + q.y - H) / sqrt(1.0 + sl * sl);
+        float ridge = q.x + 0.55 * sin(q.y * 0.9 + id * 5.0) * sat((H - q.y) * 0.25) + jag;
+        vec3 c = mix(lit, dark, smoothstep(-0.04, 0.04, ridge));
+        float cap = q.y - H * 0.72 + 0.45 * sin(q.x * 2.6 + id) - 0.2 * abs(fract(q.x * 0.9) - 0.5);
+        c = mix(c, mix(c, vec3(1.0, 0.95, 0.9) * (0.25 + 0.75 * uLight), 0.75 - 0.35 * step(0.0, ridge)), step(0.0, cap) * step(row, 1.5) * (0.4 + 0.6 * h.x));
+        c = mix(c, uHaze, 0.55 * smoothstep(6.0, 0.0, q.y));
+        cut(d, c, 0.6, 0.18);
+    }
+}
+void main() {
+    vec2 p = screenP(vUv);
+    gP = uPx; gA = vec4(0.0);
+    p.y += uCamY * uK;
+    float s = uD + p.x;
+    float m = max(max(zRiver(uD), 0.85 * zWorks(uD)), max(zField(uD), max(zGlade(uD), 0.6 * zForest(uD))));
+    if (m > 0.01) for (int r = 0; r < 3; r++) peaks(p, float(r), pop(m));
+    if (zCity(uD - 25.0) > 0.0) { skyline(p, 0.0); skyline(p, 1.0); }
+    // the forest's far wall: pale culms and crowns dissolving in the light
+    float f = max(zForest(uD - 21.0), max(zForest(uD), zForest(uD + 21.0)));
+    if (f > 0.01) {
+        for (int r = 0; r < 2; r++) {
+            float w = 1.25 + 0.55 * float(r), u = p.x + uD * uK * (1.0 + float(r)) + float(r) * 9.0, i0 = floor(u / w);
+            for (int j = -1; j <= 1; j++) {
+                float id = i0 + float(j);
+                vec2 h = hash2(vec2(id, 70.0 + float(r)));
+                float cx = (id + 0.5 + 0.7 * (h.x - 0.5)) * w, sx = cx - uD * uK * (1.0 + float(r)) - float(r) * 9.0;
+                float z = popF(zForest(uD + sx), sx), top = GY + 26.0 * z - 1.0;
+                vec2 q = vec2(u - cx - 0.02 * (h.y - 0.5) * (p.y - GY) * (p.y - GY) * 0.2, p.y);
+                float rr = 0.10 + 0.09 * h.y + 0.05 * float(r);
+                float nd = abs(fract(p.y / 2.1 + h.x * 9.0) - 0.5) * 2.1;
+                float d = max(abs(q.x) - rr * (1.0 + 0.25 * exp(-(1.05 - nd) * 12.0)), p.y - top);
+                put(d, mix(uHaze, mix(uLeaf[1].rgb, uLeaf[2].rgb, h.y), 0.22 + 0.2 * float(r)) * (0.95 + 0.2 * h.x));
+            }
+        }
+    }
+    frag = gA;
+}
+)";
+
+inline const char* MID = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+//@COMMON
+//@ZONES
+void town(vec2 p) {
+    float w = 5.2, off = uD * uK, u = p.x + off, i0 = floor(u / w);
+    for (int pass = 0; pass < 2; pass++)
+    for (int j = -1; j <= 1; j++) {
+        float id = i0 + float(j);
+        if (int(mod(id, 2.0)) != pass) continue;
+        vec2 h = hash2(vec2(id, 11.0)), h2 = hash2(vec2(id, 12.0));
+        float cx = (id + 0.5 + 0.3 * (h.x - 0.5)) * w, z = pop(zCity(uD + cx - off));
+        if (z < 0.02) continue;
+        float W = 2.0 + 1.3 * h.y, H = (pass == 0 ? 11.0 : 8.5) + 4.5 * h2.x;
+        vec2 q = vec2(u - cx, p.y - GY + (1.0 - z) * 20.0);
+        q.x += (h2.y - 0.5) * 0.09 * q.y;
+        vec3 wall = mix(uHaze, mix(C(0x5a3f9a), C(0x2f5f9a), h2.y), 0.55) * mix(0.62, 0.86, float(pass)) * (0.55 + 0.5 * uLight);
+        float d = box(q - vec2(0.0, H * 0.5 - 6.0), vec2(W, H * 0.5 + 6.0));
+        bool clock = h.x > 0.88;
+        float k = fract(h.y * 9.0), top = q.y - H, rf;
+        if (clock) { rf = max(abs(q.x) * 2.6 + top - W * 2.8, -top); }
+        else if (k < 0.5) rf = max((abs(q.x) * 1.15 + top - (W + 0.35) * 1.15) * 0.66, -top);
+        else if (k < 0.75) rf = max(abs(q.x) + top * 0.35 - W - 0.3, max(-top, top - 1.9));
+        else rf = max(ell(vec2(q.x, top), vec2(W + 0.2, 2.2)), -top);
+        vec3 roof = mix(wall, C(0x2a1a52), 0.5);
+        cut(min(rf, d), wall, 0.4, 0.3);
+        cut(rf, roof, 0.2, 0.25);
+        ink(max(rf, 0.05 - abs(fract(top * 1.7) - 0.5) * 0.3), roof * 1.35, 0.6);
+        if (k < 0.5 && !clock) cut(box(q - vec2(W * 0.5, H + 1.6), vec2(0.28, 1.0)), wall * 0.8, 0.15, 0.3);
+        vec2 g = vec2((q.x + W) / (2.0 * W) * 3.0, q.y / 2.1), gi = floor(g);
+        vec2 wq = (fract(g) - 0.5) * vec2(2.0 * W / 3.0, 2.1);
+        float on = step(0.42, hash(gi + id * 7.3)) * step(gi.y, floor(H / 2.1) - 1.0) * step(0.0, gi.x) * step(gi.x, 2.0) * step(0.0, gi.y);
+        float wd = arch(wq + vec2(0.0, 0.55), 0.32, 1.1);
+        puta(wd, mix(C(0xff9c40), C(0xffdc90), hash(gi + 3.0 + id)) * 1.0, on);
+        glow(uWarm * exp(-max(wd, 0.0) * 3.0) * 0.10 * sat(-d * 4.0), on);
+        if (clock) {
+            vec2 c = q - vec2(0.0, H - 1.6);
+            float cd = length(c) - 1.15;
+            glow(uWarm * exp(-max(cd, 0.0) * 0.9) * 0.25, 1.0);
+            cut(cd - 0.16, roof, 0.1, 0.3);
+            put(cd, C(0xfff0c0) * 1.2);
+            float a1 = uTime * 0.05, a2 = uTime * 0.6;
+            put(min(seg(c, vec2(0.0), 0.55 * vec2(sin(a1), cos(a1))), seg(c, vec2(0.0), 0.85 * vec2(sin(a2), cos(a2)))) - 0.07, roof * 0.6);
+        }
+    }
+}
+// smoke: a scroll of rings rising from (0, 0), leaning with the wind
+void smoke(vec2 q, float r0, vec3 a, vec3 b, float seed) {
+    if (q.y < -1.0 || abs(q.x - 0.45 * q.y) > 5.0) return;
+    float ph = fract(uTime * 0.16 + seed);
+    for (int i = 8; i >= 0; i--) {
+        float t = (float(i) + ph) / 9.0;
+        float r = r0 * (0.8 + 4.2 * t);
+        vec2 c = vec2(t * t * 5.5 + 0.35 * sin(t * 9.0 + seed * 20.0), t * 9.0);
+        float d = length(q - c) - r, al = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.55, 1.0, t));
+        gA.rgb *= 1.0 - 0.15 * al * exp(-max(d, 0.0) / 0.25) * step(0.0, d);
+        float k = floor(clamp(-d / r * 3.2, 0.0, 2.0));
+        puta(d, mix(b, a, k * 0.5) * (1.0 + 0.2 * smoothstep(-2.0 * gP, 0.0, d)), al);
+    }
+}
+void works(vec2 p) {
+    float w = 8.5, off = uD * uK, u = p.x + off, i0 = floor(u / w);
+    for (int pass = 0; pass < 2; pass++)
+    for (int j = -1; j <= 1; j++) {
+        float id = i0 + float(j);
+        if (int(mod(id, 2.0)) != pass) continue;
+        vec2 h = hash2(vec2(id, 21.0));
+        float cx = (id + 0.5) * w, z = pop(zWorks(uD + cx - off));
+        if (z < 0.02) continue;
+        vec2 q = vec2(u - cx, p.y - GY + (1.0 - z) * 22.0);
+        vec3 a = mix(uHaze, C(0x3a5f8a), 0.62) * (0.35 + 0.65 * uLight), b = mix(uHaze, C(0xd8604a), 0.75) * (0.35 + 0.65 * uLight);
+        if (pass == 0) {      // a pair of tall chimneys and their smoke
+            for (int c = 0; c < 2; c++) {
+                float fc = float(c), H = 13.0 + 4.0 * h.x - 4.5 * fc;
+                vec2 cq = q - vec2(-1.6 + 3.4 * fc, 0.0);
+                float W = 0.85 - 0.028 * cq.y;
+                smoke(cq - vec2(0.0, H), 0.55, mix(uHaze, vec3(1.0), 0.55), mix(uHaze, uSkyM, 0.35), h.y + fc * 0.37);
+                float d = max(abs(cq.x) - W, cq.y - H);
+                cut(d, mix(b, a, 0.15), 0.3, 0.3);
+                float bd = fract(cq.y / 2.6 + 0.1);
+                ink(max(d, 0.5 - bd), mix(uHaze, vec3(1.0, 0.92, 0.85), 0.8) * (0.4 + 0.6 * uLight), 1.0);
+                ink(max(d, W * 0.25 - cq.x), a * 0.7, 0.28);
+                cut(box(cq - vec2(0.0, H), vec2(W + 0.18, 0.2)), a * 0.8, 0.15, 0.3);
+            }
+        } else if (h.x < 0.5) {   // a gas holder in its frame
+            float W = 3.3, H = 6.5 + 1.5 * h.y, rise = 4.6 + 1.2 * sin(uTime * 0.12 + h.y * 9.0);
+            float d = box(q - vec2(0.0, rise * 0.5), vec2(W - 0.3, rise * 0.5));
+            d = min(d, max(ell(q - vec2(0.0, rise), vec2(W - 0.3, 0.9)), rise - q.y));
+            cut(d, mix(uHaze, C(0x2f9a94), 0.75) * (0.35 + 0.65 * uLight), 0.3, 0.3);
+            ink(max(d, abs(fract(q.y / 1.5) - 0.5) * 1.5 - 0.07), a * 0.6, 0.5);
+            ink(max(d, q.x + W * 0.35), vec3(1.0), 0.12);
+            float fx = abs(fract(q.x / 1.65 + 0.5) - 0.5) * 1.65;
+            float fr = max(fx - 0.08, max(abs(q.x) - W - 0.1, q.y - H));
+            fr = min(fr, max(abs(abs(q.y - H * 0.5) - H * 0.5 + 0.1) - 0.09, abs(q.x) - W - 0.1));
+            cut(fr, a * 0.62, 0.12, 0.2);
+        } else {                  // halls with saw-tooth roofs
+            float W = 4.3, H = 4.2 + 1.6 * h.y;
+            float tx = fract((q.x + W) / 2.15), top = H + 1.7 * (1.0 - tx) * step(abs(q.x), W);
+            float d = max(abs(q.x) - W, q.y - top);
+            cut(d, mix(uHaze, C(0xa8486a), 0.7) * (0.35 + 0.65 * uLight), 0.3, 0.3);
+            float gl = max(d, max(H + 0.12 - q.y, tx - 0.55));
+            ink(gl + 0.1, mix(C(0xffd890), uSkyH, 0.4) * 1.05, 0.85);
+            vec2 g = vec2(q.x / 1.4, q.y - H * 0.55);
+            puta(max(box(vec2((fract(g.x) - 0.5) * 1.4, g.y), vec2(0.42, 0.75)), abs(q.x) - W + 0.3), mix(C(0xffc870) * 1.1, C(0x35588a) * uLight, step(0.45, hash(vec2(floor(g.x), id)))), 1.0);
+        }
+    }
+}
+// a hill of paper strips: fields in stripes following the slope
+void hill(vec2 p, float y0, float amp, float freq, float seed, vec3 a, vec3 b, vec3 c3, float z, float stripes) {
+    float x = p.x + seed * 17.0;
+    float f = y0 + amp * (sin(x * freq) + 0.45 * sin(x * freq * 2.3 + seed)) - (1.0 - z) * 12.0;
+    float sl = amp * freq * (cos(x * freq) + 1.03 * cos(x * freq * 2.3 + seed));
+    float d = (p.y - f) / sqrt(1.0 + sl * sl);
+    float dep = f - p.y;
+    float fx = x + dep * (1.4 + 0.8 * sin(seed * 3.0)) ;             // furrows running down toward us
+    float fld = floor(fx / 7.5), ff = fract(fx / 7.5);
+    float hh = hash(vec2(fld, seed));
+    vec3 c = hh < 0.36 ? a : hh < 0.7 ? b : c3;
+    float per = 0.55 + 0.5 * hash(vec2(fld, seed + 2.0));
+    float st = abs(fract((fx + dep * (hh - 0.5) * 2.0) / per / (1.0 + dep * 0.12)) - 0.5) * 2.0;
+    c *= 1.0 - 0.20 * stripes * smoothstep(0.42, 0.58, st);
+    c *= 1.0 - 0.28 * smoothstep(0.06, 0.0, min(ff, 1.0 - ff)) * stripes;
+    c = mix(c, uHaze, 0.25 * smoothstep(3.0, 0.0, dep) );
+    cut(d, c * uLight, 0.7, 0.28);
+}
+void main() {
+    vec2 p = screenP(vUv);
+    gP = uPx; gA = vec4(0.0);
+    p.y += uCamY * uK;
+    float off = uD * uK;
+    if (zCity(uD - 26.0) > 0.0) town(p);
+    if (max(zWorks(uD - 26.0), max(zWorks(uD), zWorks(uD + 26.0))) > 0.0) works(p);
+    float zh = max(zField(uD), max(zGlade(uD), max(0.75 * zRiver(uD), 0.5 * zForest(uD))));
+    if (zh > 0.01) {
+        float zz = pop(zh);
+        vec3 g1 = uLeaf[1].rgb, g2 = uLeaf[2].rgb, g3 = mix(C(0xf2c23a), uLeaf[3].rgb, 0.25);
+        vec2 q = vec2(p.x + off * 0.75, p.y);
+        hill(q, GY + 5.2, 1.3, 0.13, 1.0, mix(g1, uHaze, 0.35), mix(g2, uHaze, 0.35), mix(g3, uHaze, 0.35), zz, 0.5);
+        // round trees and cypresses on the crest, a farm, a windmill
+        float w = 5.0, u = p.x + off, i0 = floor(u / w);
+        for (int j = -1; j <= 1; j++) {
+            float id = i0 + float(j);
+            vec2 h = hash2(vec2(id, 31.0));
+            float cx = (id + 0.5 + 0.5 * (h.x - 0.5)) * w;
+            float gy = GY + 2.6 + 1.1 * (sin((cx + 34.0) * 0.17) + 0.45 * sin((cx + 34.0) * 0.17 * 2.3 + 2.0)) - (1.0 - zz) * 14.0;
+            vec2 t = vec2(u - cx, p.y - gy + 0.2);
+            if (h.y < 0.13) {       // a windmill
+                float d = max(abs(t.x) - 0.95 + 0.09 * t.y, abs(t.y - 1.8) - 2.6);
+                cut(d, C(0xf6e6cc) * uLight, 0.3, 0.3);
+                cut(max(abs(t.x) * 1.1 + t.y - 5.4, 4.2 - t.y), C(0xc0483a) * uLight, 0.2, 0.3);
+                put(arch(t - vec2(0.0, 0.4), 0.3, 1.0), C(0x5a3040) * uLight);
+                vec2 s = rot(uTime * 0.5 + h.x * 9.0) * (t - vec2(0.0, 4.1));
+                vec2 as = abs(s);
+                if (as.x < as.y) s = vec2(s.y, -s.x);
+                s.x *= sign(s.x) ; 
+                cut(max(box(s - vec2(1.75, 0.22), vec2(1.35, 0.26)), 0.0 - 1.0), C(0xfff4dc) * uLight, 0.2, 0.25);
+                put(box(s - vec2(1.5, 0.0), vec2(1.5, 0.05)), C(0x6a3a3a) * uLight);
+                put(length(t - vec2(0.0, 4.1)) - 0.18, C(0x6a3a3a) * uLight);
+            } else if (h.y < 0.30) { // a farm
+                cut(max(abs(t.x) - 1.5, abs(t.y - 0.9) - 1.1), C(0xfae8d0) * uLight, 0.3, 0.3);
+                cut(max(abs(t.x) * 0.8 + t.y - 3.3, 1.9 - t.y), C(0xd2523a) * uLight, 0.2, 0.3);
+                put(box(t - vec2(-0.6, 1.1), vec2(0.24, 0.32)), C(0x5a3a50) * uLight);
+                put(box(t - vec2(0.55, 0.8), vec2(0.3, 0.7)), C(0x8a4a3a) * uLight);
+            } else if (h.y < 0.62) {
+                put(box(t - vec2(0.0, 0.8), vec2(0.13, 1.1)), C(0x5a3a3a) * uLight);
+                roundTree(t - vec2(0.0, 2.2), 1.15 + 0.6 * h.x, mix(uLeaf[0].rgb, uHaze, 0.2) * uLight, mix(uLeaf[2].rgb, uHaze, 0.1) * uLight, h.x);
+            } else if (h.y < 0.78) {
+                cut(ell(t - vec2(0.0, 1.9), vec2(0.55, 2.3)), mix(uLeaf[0].rgb, uHaze, 0.2) * uLight, 0.2, 0.3);
+                ink(ell(t - vec2(-0.15, 2.1), vec2(0.28, 1.8)), mix(uLeaf[1].rgb, uHaze, 0.1) * uLight, 0.9);
+            }
+        }
+        hill(vec2(p.x + off, p.y), GY + 2.6, 1.1, 0.17, 2.0, g1, g2, g3, zz, 1.0);
+    }
+    // the forest's middle culms
+    if (max(zForest(uD - 21.0), max(zForest(uD), zForest(uD + 21.0))) > 0.0) {
+        for (int r = 0; r < 2; r++) {
+            float fr = float(r), w = 2.5 + 0.8 * fr, u = p.x + off * (1.0 + 0.35 * fr) + 5.0 * fr, i0 = floor(u / w);
+            for (int j = -2; j <= 2; j++) {
+                float id = i0 + float(j);
+                vec2 h = hash2(vec2(id, 50.0 + fr));
+                float cx = (id + 0.5 + 0.6 * (h.x - 0.5)) * w, z = popF(zForest(uD + cx - off * (1.0 + 0.35 * fr) - 5.0 * fr), cx - off * (1.0 + 0.35 * fr) - 5.0 * fr);
+                if (z < 0.02) continue;
+                float bend = (h.y - 0.5) * 0.010 + 0.0012 * sin(uTime * 0.5 + id);
+                float y = p.y - GY + (1.0 - z) * 24.0;
+                vec2 q = vec2(u - cx - bend * y * y, y);
+                float hz = 0.30 - 0.14 * fr;
+                vec3 a = mix(uLeaf[0].rgb, uHaze, hz + 0.1) * uLight, b = mix(uLeaf[2].rgb, uHaze, hz) * uLight;
+                culm(q, 0.20 + 0.12 * h.y + 0.05 * fr, 2.3 + h.x, a * 1.25, b, h.x, 0.0);
+                for (int k = 0; k < 2; k++) {
+                    float yy = 7.5 + 7.0 * float(k) + 5.0 * h.y;
+                    spray(q - vec2(0.0, yy), 1.8 + 0.7 * h.x, (k == 0) == (h.x > 0.5) ? 1.0 : -1.0, a, b, h.y + float(k));
                 }
             }
         }
-        // the back wall: windows (the world behind), doors, benches, adverts, the light strip, poles, straps
-        float wallA = fillA(sdBox(l - vec2(CAR * 0.5, 3.7), vec2(CAR * 0.5 - 0.3, 2.9)));
-        if (wallA > 0.0) {
-            vec3 wc = inside * (0.85 + 0.35 * smoothstep(0.8, 7.0, l.y));
-            wc += vec3(1.0, 0.85, 0.6) * 0.06 * exp(-sq((l.y - 6.3) / 1.6));
-            float dr = min(sdBox(l - vec2(4.6, 3.6), vec2(0.9, 2.8)), sdBox(l - vec2(12.4, 3.6), vec2(0.9, 2.8)));
-            wc = mix(wc, inside * 0.72, fillA(dr));
-            float win = min(sdBox(l - vec2(2.0, 4.2), vec2(0.95, 1.0)), min(sdBox(l - vec2(8.5, 4.2), vec2(2.4, 1.0)), sdBox(l - vec2(15.0, 4.2), vec2(0.95, 1.0)))) - 0.3;
-            win = min(win, min(sdBox(l - vec2(4.6, 4.4), vec2(0.45, 0.8)), sdBox(l - vec2(12.4, 4.4), vec2(0.45, 0.8))) - 0.1);
-            wc = mix(wc, vec3(0.05), fillA(win - 0.14));
-            vec3 glass = behind * 0.85 + vec3(0.03, 0.035, 0.04) + vec3(0.05) * smoothstep(-1.0, 1.0, l.x * 0.3 + l.y - 4.2);
-            wc = mix(wc, glass, fillA(win));
-            float bench = min(sdBox(l - vec2(8.5, 1.45), vec2(2.7, 0.62)), min(sdBox(l - vec2(1.95, 1.45), vec2(1.35, 0.62)), sdBox(l - vec2(15.05, 1.45), vec2(1.35, 0.62)))) - 0.12;
-            wc = mix(wc, mix(vec3(0.05, 0.08, 0.2), vec3(0.09, 0.14, 0.3), smoothstep(0.8, 2.1, l.y)), fillA(bench));
-            float ad = sdBox(vec2(mod(l.x - 1.0, 3.6) - 1.8, l.y - 5.75), vec2(1.3, 0.25));
-            vec3 adC = (0.4 + 0.35 * cos(6.2831 * (hash1(floor((l.x - 1.0) / 3.6) + float(ci) * 7.0) + vec3(0.0, 0.33, 0.67)))) * 0.35;
-            wc = mix(wc, adC, fillA(ad) * step(1.0, l.x) * step(l.x, CAR - 1.0));
-            wc = mix(wc, vec3(1.0, 0.9, 0.7) * 1.5, fillA(sdBox(l - vec2(CAR * 0.5, 6.4), vec2(CAR * 0.5 - 1.0, 0.08))));
-            float pole = 1e3;
-            for (int k = 0; k < 4; k++) {
-                float px = k == 0 ? 3.5 : (k == 1 ? 5.7 : (k == 2 ? 11.3 : 13.5));
-                pole = min(pole, abs(l.x - px) - 0.06);
-            }
-            wc = mix(wc, vec3(0.75, 0.62, 0.18) * 0.6, fillA(max(pole, l.y - 6.15)));
-            float inRange = step(0.6, l.x) * step(l.x, CAR - 0.6);
-            wc = mix(wc, vec3(0.3, 0.3, 0.28), fillA(abs(l.y - 6.15) - 0.04) * inRange);
-            float sx = mod(l.x, 1.5) - 0.75, sid = floor(l.x / 1.5);
-            vec2 s0 = rot(-0.07 * sin(uTrainT * 0.9 + sid * 0.7) * uSway) * vec2(sx, l.y - 6.15);
-            float strap = min(sdBox(s0 - vec2(0.0, -0.3), vec2(0.035, 0.3)), abs(length(s0 - vec2(0.0, -0.74)) - 0.13) - 0.035);
-            wc = mix(wc, vec3(0.45, 0.43, 0.38), fillA(strap) * inRange);
-            wc *= uTrainLit;
-            col = mix(col, wc, wallA);
-            a = max(a, wallA);
-        }
-        // the floor, the roof, the ends: the cut, outlined (not under the cabs, which are one shape of their own)
-        bool cabSide = (ci == 1 && l.x > CAR - 3.15) || (ci == 0 && l.x < 3.15);
-)"
-R"(        float sh = cabSide ? 1e3 : min(sdBox(l - vec2(CAR * 0.5, 0.5), vec2(CAR * 0.5, 0.3)), sdBox(l - vec2(CAR * 0.5, 6.95), vec2(CAR * 0.5, 0.35)));
-        sh = min(sh, min(sdBox(l - vec2(0.15, 3.75), vec2(0.15, 3.55)), sdBox(l - vec2(CAR - 0.15, 3.75), vec2(0.15, 3.55))));
-        float so = fillA(sh - gPx * 1.5), sa = fillA(sh);
-        col = mix(col, vec3(0.02), so);
-        col = mix(col, body * (0.8 + 0.3 * smoothstep(0.0, 8.0, l.y)), sa);
-        col = mix(col, vec3(0.45, 0.06, 0.06) * uTrainBody, fillA(abs(l.y - 6.75) - 0.08) * sa * step(abs(l.x - CAR * 0.5), CAR * 0.5 - 0.3));
-        a = max(a, so);
-        // the cabs at the train's two ends
-        if (ci == 1) cab(l, l.x - CAR, uDir > 0.0, col, a);
-        else cab(l, -l.x, uDir < 0.0, col, a);
+        // a bank of ferns at their feet
+        float z = zForest(uD), x = p.x + off * 1.4, f = GY + 1.6 + 0.5 * sin(x * 0.5) + 0.35 * sin(x * 1.3) - (1.0 - pop0(z)) * 10.0;
+        cut(p.y - f - 0.35 * abs(sin(x * 2.4)), mix(uLeaf[0].rgb, uHaze, 0.12) * uLight, 0.5, 0.3);
     }
-    col += col * vec3(1.0, 0.8, 0.55) * tunnelPool(w) * 1.3 * a;
-    return vec4(col, a);
-}
-vec4 trainFront(vec2 w) {
-    vec4 o = vec4(0.0);
-    for (int ci = 0; ci < 2; ci++) {
-        vec2 l = carLocal(w, float(ci));
-        if (l.x < -0.3 || l.x > CAR + 0.3 || l.y < 0.4 || l.y > 2.8) continue;
-        float p0 = ci == 0 ? 3.3 : 0.15, p1 = ci == 0 ? CAR - 0.15 : CAR - 3.3;   // (the cabs at the ends are solid)
-        float panel = sdBox(l - vec2((p0 + p1) * 0.5, 1.55), vec2((p1 - p0) * 0.5, 0.75));
-        float open = uDoor * 0.95;
-        panel = max(panel, -sdBox(l - vec2(4.6, 1.55), vec2(open, 1.0)));
-        panel = max(panel, -sdBox(l - vec2(12.4, 1.55), vec2(open, 1.0)));
-        float a = fillA(panel - gPx * 1.5);
-        if (a <= 0.0) continue;
-        vec3 c = vec3(0.34, 0.36, 0.4) * (0.85 + 0.3 * smoothstep(0.8, 2.3, l.y)) * uTrainBody;
-        c = mix(c, vec3(0.5, 0.07, 0.07) * uTrainBody, fillA(abs(l.y - 1.95) - 0.12));
-        for (int k = 0; k < 2; k++) {
-            float dx = abs(l.x - (k == 0 ? 4.6 : 12.4));
-            float seam = min(abs(dx - 0.95), abs(dx - open)) - 0.025;
-            c = mix(c, vec3(0.03), fillA(seam) * step(dx, 0.98));
-        }
-        c = mix(vec3(0.02), c, fillA(panel));
-        c += c * vec3(1.0, 0.8, 0.55) * tunnelPool(w) * 1.3;
-        o = vec4(mix(o.rgb, c, a), max(o.a, a));
-    }
-    return o;
+    frag = gA;
 }
 )";
 
-// ------------------------------------------------------------------------------------------------ the world
-// One continuous world in a side view, its near plane cut away like a cross-section where it goes underground:
-// world x along the way (0 the rainy street .. ~570 the glade), world y up (the street at GY0, the subway's platform
-// at PLAT_Y). The camera (uD, uCamY: the world point at the screen's origin) follows the cub. Layers behind the near
-// plane scroll at their own parallax k (x and y); what stands on the near plane (lamps, the stairs, the train, the
-// ground and the earth's cut) moves with the world. Where each kind of scenery stands is a density along the way,
-// evaluated at the object's own place (no popping): the city thins out into the industrial district, then the fields,
-// the bamboo, the glade.
-inline const std::string WORLD_FS_SRC = std::string(R"(#version 330 core
-// the parts of the way the world draws (a variant leaves out the city or the countryside where neither shows)
-#ifndef ZONES
-#define CITY true
-#define COUNTRY true
-#endif
+// ------------------------------------------------------------------------------------------------ the near sheet: the street's houses...
+inline const char* NEAR = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
-uniform vec2 uViewC, uViewH;
-uniform float uPxP;          // board units per pixel of this target
-uniform float uD, uCamY;     // the camera: the world point at the screen's origin
-uniform float uTime, uBeat, uPeak, uDrop, uKick, uRain, uStars, uClouds, uOver, uWorldA, uSlow, uMid, uLamp, uDawn;
-uniform float uWorldSat; // the world's saturation (muted while lost, full in a drop and at the family)
-uniform vec3 uSkyTop, uSkyHor, uFog, uSunCol, uBridgeCol;
-uniform vec4 uSun;           // screen x, y, radius, strength
-uniform float uSubLight;     // the station's light (it comes on as the cub nears)
-
-const float PI = 3.14159265, TAU = 6.2831853;
-float gPx = 0.02;
-float gGlow = 0.0;           // the light of lamps at the pixel (it lights the rain)
-vec3 gGlowC = vec3(1.0);
-
-float fillA(float d) { return 1.0 - smoothstep(-gPx, gPx, d); }
-float fillS(float d, float s) { return 1.0 - smoothstep(-s, s, d); }
-float lod(float cell) { return smoothstep(2.0, 5.0, cell / gPx); }
-vec3 lay(vec3 c, vec3 col, float a) { return mix(c, col, sat(a)); }
-vec3 haze(vec3 c, float h) { return mix(c, uFog, h); }
-vec2 layerP(vec2 p, float k) { return vec2(p.x, p.y + uCamY * k); }
-//@TRAIN
-
-// ---- where things are along the way (world x)
-float zCity(float x) { return 1.0 - smoothstep(1241.0, 1286.0, x); }
-float zShop(float x) { return smoothstep(24.0, 50.0, x) * (1.0 - smoothstep(1226.0, 1251.0, x)); }
-float zInd(float x) { return smoothstep(1251.0, 1286.0, x) * (1.0 - smoothstep(1366.0, 1391.0, x)); }
-float zNature(float x) { return smoothstep(1336.0, 1386.0, x); }
-float zField(float x) { return smoothstep(1364.0, 1388.0, x) * (1.0 - smoothstep(1428.0, 1454.0, x)); }
-float zBamboo(float x) { return smoothstep(1396.0, 1436.0, x) * (1.0 - 0.8 * smoothstep(1472.0, 1490.0, x)); }
-float zGlade(float x) { return smoothstep(1472.0, 1490.0, x); }
-// the place far layers show at an object's screen x (sx): far things fade in and out with the way, gently
-float xFar(float sx) { return uD + sx * 1.3; }
-
-// ---------------------------------------------------------------- the sky (its colors follow the time of day)
-vec3 sky(vec2 p) {
-    float py = p.y + uCamY * 0.08;
-    float h = sat((py - GY0) / 19.4);
-    vec3 c = mix(uSkyHor, uSkyTop, pow(h, 0.65));
-    if (uStars > 0.0) {
-        vec2 q = vec2(p.x + uD * 0.01, py) * 1.7;
-        vec2 i = floor(q), f = fract(q) - 0.5;
-        vec2 o = hash2(i) - 0.5;
-        float on = step(0.86, hash(i + 3.1));
-        float d = length(f - o * 0.6);
-        float tw = 0.6 + 0.4 * sin(uTime * (0.7 + hash(i + 9.0)) + hash(i) * 20.0);
-        c += vec3(0.9, 0.92, 1.0) * on * exp(-d * d * 500.0) * uStars * smoothstep(0.25, 0.8, h) * tw * 0.8;
+//@COMMON
+//@ZONES
+vec3 wallOf(float h) {
+    return h < 0.17 ? C(0xb03a5a) : h < 0.34 ? C(0x2c8496) : h < 0.5 ? C(0xd8743c) : h < 0.67 ? C(0x5a4cb4) : h < 0.84 ? C(0xe0a03c) : C(0x3c8a68);
+}
+void shop(vec2 q, float W, vec2 h, vec3 wall) {
+    float k = floor(h.x * 5.0);
+    vec3 wood = mix(C(0x5a2440), C(0x204a5c), step(0.5, h.y)) * uLight * 1.2;
+    cut(box(q - vec2(0.0, 2.3), vec2(W - 0.15, 2.45)), wood, 0.2, 0.3);
+    // the shop window, glowing, its goods on two shelves
+    vec2 g = q - vec2(-0.9, 2.35);
+    float gw = W - 1.75, d = rbox(g, vec2(gw, 1.55), 0.25);
+    glow(uWarm * exp(-max(d, 0.0) / 1.6) * 0.22, 1.0);
+    put(d - 0.14, C(0xe8c890) * uLight * 1.2);
+    put(d, mix(C(0xff8a30), C(0xffe2a0), sat(0.62 + 0.3 * g.y)) * 1.35);
+    for (int s = 0; s < 2; s++) {
+        float sy = -1.5 + 1.45 * float(s);
+        ink(max(box(g - vec2(0.0, sy), vec2(gw, 0.07)), d), C(0x7a3a2a), 1.0);
+        float sp = 0.86, gx = g.x / sp, gi = floor(gx);
+        vec2 c = vec2((fract(gx) - 0.5) * sp, g.y - sy - 0.07);
+        float r = hash(vec2(gi + 9.0 * float(s), h.y * 50.0));
+        vec3 gc = r < 0.25 ? C(0xc22f4a) : r < 0.5 ? C(0x2a7f86) : r < 0.75 ? C(0x8a3f9a) : C(0xe06a2a);
+        float it;
+        if (k < 1.0) it = min(ell(c - vec2(0.0, 0.24), vec2(0.36, 0.25)), 9.0);                                       // loaves
+        else if (k < 2.0) it = min(max(abs(c.x) - 0.10 - 0.1 * c.y, abs(c.y - 0.2) - 0.2), length(c - vec2(0.0, 0.66)) - 0.27);   // flowers in pots
+        else if (k < 3.0) it = max(abs(fract(c.x * 4.6) - 0.5) / 4.6 - 0.085, max(abs(c.x) - 0.40, abs(c.y - 0.42) - 0.42 + 0.14 * hash(vec2(floor(c.x * 4.6 + gi * 4.0), r))));   // books
+        else if (k < 4.0) it = min(ell(c - vec2(0.0, 0.3), vec2(0.27, 0.27)), min(abs(length(c - vec2(0.3, 0.34)) - 0.13) - 0.04, box(c - vec2(0.0, 0.62), vec2(0.06, 0.06))));   // teapots
+        else it = min(length(c - vec2(0.0, 0.26)) - 0.26, min(length(c - vec2(-0.15, 0.6)) - 0.11, min(length(c - vec2(0.15, 0.6)) - 0.11, length(c - vec2(0.0, 0.5)) - 0.18)));   // little bears
+        ink(max(it, d + 0.05), gc * 0.75, 1.0);
+        ink(max(it + 0.12, max(d + 0.05, c.x + 0.05)), gc * 1.5, 0.7);
     }
-    // over the city at night: a soft violet haze, and the crescent moon (fixed on the screen)
-    float moon = zCity(uD + 20.0) * (1.0 - uDawn) * uLamp;
-    if (moon > 0.0) {
-        c += vec3(0.22, 0.1, 0.36) * smoothstep(0.4, 0.85, fbm(vec2(p.x * 0.05 + uD * 0.004, py * 0.12))) * 0.3 * moon * (1.0 - h * 0.5);
-        vec2 mq = p - (uViewC + uViewH * vec2(0.55, 0.64));
-        float disc = length(mq) - 0.95;
-        float cres = max(disc, -(length(mq - vec2(0.4, 0.22)) - 0.85));
-        c += vec3(0.45, 0.85, 1.0) * exp(-max(disc, 0.0) * 1.1) * 0.13 * moon;
-        c = mix(c, vec3(0.82, 0.97, 1.0), fillS(cres, gPx * 1.5) * moon);
+    put(max(abs(g.x) - 0.05, d), C(0x7a3a2a) * uLight * 1.4);
+    // the door, its panes lit
+    vec2 dq = q - vec2(W - 1.25, 0.0);
+    cut(arch(dq, 0.72, 3.5), C(0x8a3048) * uLight * 1.3, 0.15, 0.4);
+    put(arch(dq - vec2(0.0, 1.35), 0.48, 1.85), C(0xffc468) * 1.2);
+    put(length(dq - vec2(-0.5, 1.2)) - 0.08, C(0xffe0a0));
+    // the awning: strips of two papers, scalloped
+    float ay = q.y - 4.25, ax = q.x * (1.0 - 0.06 * ay), aw = W + 0.35;
+    float str = ax / 0.62, si = floor(str), sf = fract(str) - 0.5;
+    float sc = -0.02 - 0.32 * sqrt(max(0.0, 1.0 - 4.0 * sf * sf));
+    float ad = max(abs(ax) - aw, max(ay - 1.25, sc - ay));
+    vec3 ac = mix(wallOf(fract(h.y * 7.3)), C(0xfff0d8), step(0.5, fract(si * 0.5) * 2.0)) * uLight * 1.35;
+    ac += uWarm * 0.10 * smoothstep(0.8, -0.3, ay);
+    cut(ad, ac, 0.35, 0.5);
+    ink(max(ad, abs(ay - 0.02) - 0.03), C(0x301030), 0.35);
+    // a sign hung on its bracket
+    vec2 sq = q - vec2(-W - 0.25, 6.7);
+    sq = rot(0.05 * sin(uTime * 1.1 + h.x * 20.0)) * (sq - vec2(0.0, 0.9)) + vec2(0.0, 0.9);
+    put(box(sq - vec2(0.35, 1.05), vec2(0.85, 0.06)), C(0x20142c));
+    float sd = length(sq) - 0.86;
+    glow(uWarm * exp(-max(sd, 0.0)) * 0.2, 1.0);
+    cut(sd, C(0xffe8b8) * 1.05, 0.3, 0.4);
+    float ic;
+    if (k < 1.0) ic = max(length(sq) - 0.55, 0.42 - length(sq - vec2(0.3, 0.12)));                    // a croissant (or the moon)
+    else if (k < 2.0) { float an = atan(sq.y, sq.x); ic = min(length(sq) - 0.36 - 0.16 * cos(an * 5.0), 9.0); }   // a flower
+    else if (k < 3.0) ic = max(abs(abs(sq.x) - 0.27) - 0.23, abs(sq.y - 0.12 * abs(sq.x)) - 0.34);     // an open book
+    else if (k < 4.0) ic = min(max(length(sq - vec2(-0.08, 0.12)) - 0.42, sq.y - 0.12), abs(length(sq - vec2(0.36, 0.0)) - 0.15) - 0.05);   // a cup
+    else ic = min(max(ell(sq - vec2(-0.1, 0.0), vec2(0.45, 0.26)), -1.0), max(abs(sq.y) - (sq.x - 0.22) * 0.9, sq.x - 0.58));   // a fish
+    ink(ic, wallOf(fract(h.x * 5.0 + 0.3)) * 0.8, 1.0);
+}
+void house(vec2 q, float id, vec2 h, float shopZ) {
+    vec2 h2 = hash2(vec2(id, 5.0)), h3 = hash2(vec2(id, 6.0));
+    float W = 3.1 + 1.2 * h.x, H = 7.4 + 5.0 * h.y + (shopZ > 0.5 ? 1.4 : 0.0);
+    float ln = (h2.x - 0.5) * 0.085;
+    q.x += ln * q.y + 0.14 * sin(q.y * 0.42 + h.y * 9.0);                      // it leans, like a house drawn by hand
+    vec3 wall = wallOf(h2.y) * uLight;
+    wall *= 0.92 + 0.16 * sat(q.y / H);
+    float top = q.y - H, k = h3.x, rf;
+    float d = box(q - vec2(0.0, H * 0.5 - 2.0), vec2(W, H * 0.5 + 2.0));
+    float eave = W + 0.45;
+    if (k < 0.34) rf = max((abs(q.x) * 1.35 + top - eave * 1.35) * 0.6, -top - 0.1);                                          // a steep gable
+    else if (k < 0.55) rf = max(abs(q.x) + top * 0.28 - eave, max(-top - 0.1, top - 3.0));      // a mansard
+    else if (k < 0.75) rf = max(ell(vec2(q.x, top), vec2(eave, 3.4)), -top - 0.1);                                             // a barrel
+    else { float st = floor((eave - abs(q.x)) / 0.85) * 0.95; rf = max(abs(q.x) - W, max(top - min(st, 3.4), -top - 0.1)); }    // a stepped gable
+    vec3 roof = (h2.x < 0.5 ? C(0x3a2f7a) : h2.x < 0.75 ? C(0x8a2f4a) : C(0x1f5a6e)) * uLight * 1.05;
+    // chimney, its smoke
+    vec2 cq = q - vec2(W * (h3.y > 0.5 ? 0.55 : -0.5), H + 2.0);
+    cut(box(cq, vec2(0.42, 1.7)), wall * 0.75, 0.2, 0.3);
+    cut(box(cq - vec2(0.0, 1.75), vec2(0.58, 0.18)), wall * 1.1, 0.12, 0.3);
+    cut(d, wall, 0.5, 0.4);
+    if (k >= 0.75) cut(rf, wall * 1.12, 0.3, 0.3);
+    else {
+        cut(rf, roof, 0.3, 0.4);
+        float ty = top / 0.62, ti = floor(ty), tx = q.x / 0.72 + 0.5 * mod(ti, 2.0);                                            // paper scales
+        vec2 tq = vec2((fract(tx) - 0.5) * 0.72, (fract(ty)) * 0.62);
+        float sc = 0.60 - length(vec2(tq.x, (tq.y - 0.62) * 0.75)) * 1.4;
+        ink(rf + 0.12, roof * (0.86 + 0.35 * hash(vec2(ti, floor(tx) + id))), 0.55);
+        ink(max(abs(length(vec2(tq.x, tq.y - 0.60)) - 0.42) - 0.035, rf + 0.05), roof * 0.55, 0.7);
     }
-    if (uSun.w > 0.0) {
-        float r = length(p - uSun.xy);
-        c += uSunCol * (exp(-r * r / sq(uSun.z * 3.0)) * 0.45 + exp(-r / (uSun.z * 6.0)) * 0.35) * uSun.w;
-        c = mix(c, uSunCol * 1.5 + 0.2, fillS(r - uSun.z, gPx * 1.5) * uSun.w * 0.9);
-    }
-    if (uClouds > 0.0) {
-        for (int i = 0; i < 2; i++) {
-            float fi = float(i);
-            float x = p.x + uD * (0.03 + 0.03 * fi) + uTime * (0.1 + 0.06 * fi) + fi * 37.0;
-            float cw = 15.0 - fi * 4.0;
-            float id = floor(x / cw);
-            if (hash1(id + fi * 9.0) > 0.7) continue;
-            vec2 ctr = vec2((id + 0.5 + (hash1(id + 2.0) - 0.5) * 0.4) * cw, 3.0 + 4.0 * fi + 2.5 * hash1(id + 4.0));
-            float sc = (0.8 + 0.5 * hash1(id + 6.0)) * (1.0 - 0.3 * fi);
-            vec2 q = (vec2(x, py) - ctr) / sc;
-            float d = 1e3;
-            for (int k = 0; k < 5; k++) {
-                float fk = float(k);
-                float mid = 2.0 - abs(fk - 2.0);
-                vec2 o = vec2((fk - 2.0) * 1.05, 0.25 * sin(fk * 2.3 + id) + mid * 0.42);
-                d = min(d, length(q - o) - (0.75 + 0.35 * mid + 0.2 * hash1(id + fk)));
-            }
-            d = max(d, -(q.y + 0.55));
-            // flat, in two tones (the sunlit tops, the shaded bellies), a soft inked edge
-            float a = fillS(d * sc, gPx) * uClouds * (0.95 - 0.2 * fi);
-            vec3 shd = mix(mix(uSkyHor, uSkyTop, 0.35) * 0.95, mix(uSunCol, vec3(1.0), 0.55), 0.25);
-            vec3 lit = mix(uSunCol, vec3(1.0), 0.6) * 1.05;
-            float tone = smoothstep(-0.03, 0.03, q.y + 0.05 - 0.25 * sin(q.x * 1.3 + id));
-            vec3 cc = mix(shd, lit, tone);
-            cc = mix(cc, mix(shd, uSkyTop, 0.5) * 0.8, fillS(abs(d * sc) - 0.025, gPx) * 0.7);
-            c = mix(c, cc, a);
+    // snow lying on the roof
+    if (uSnow > 0.01) cut(max(rf - 0.14, -(rf + 0.42 + 0.16 * sin(q.x * 2.7 + id * 3.0))) + (1.0 - uSnow) * 2.0 + 9.0 * step(top, 0.10), C(0xeaf2ff) * mix(uLight, vec3(0.75), 0.25), 0.2, 0.35);
+    // the eave, string courses, a stone base
+    cut(box(q - vec2(0.0, H), vec2(eave, 0.16)), wall * 1.35, 0.18, 0.4);
+    // a round window in the gable
+    if (k < 0.34 || k >= 0.75) window(q - vec2(0.0, H + 1.5), vec2(0.55), 0.9, step(0.35, h3.y), C(0xfff0d8) * uLight, false);
+    else if (k < 0.55) { vec2 w = vec2(abs(q.x) - 1.5, top - 1.45); cut(max(abs(w.x) + w.y - 1.35, 0.9 - w.y), roof * 1.4, 0.15, 0.3); window(w, vec2(0.5, 0.75), 0.9, step(0.5, h3.y), C(0xfff0d8) * uLight, false); }
+    // the windows
+    float base = shopZ > 0.5 ? 6.0 : 1.2, st = 3.35, n = floor((H - base) / st), y = (q.y - base) / st, fi = floor(y);
+    float nc = W > 3.7 ? 3.0 : 2.0, cw = 2.0 * W / nc, cx = (q.x + W) / cw, ci = floor(cx);
+    if (fi >= 0.0 && fi < n && ci >= 0.0 && ci < nc) {
+        vec2 wh = hash2(vec2(id * 3.0 + ci, fi + 20.0));
+        bool door = shopZ < 0.5 && fi < 0.5 && ci == floor(h3.y * nc);
+        vec2 wq = vec2((cx - ci - 0.5) * cw, (y - fi - 0.52) * st);
+        if (!door && wh.y > 0.08) window(wq, vec2(0.60 + 0.12 * h.x, 0.98), h2.x > 0.4 ? 0.9 * wh.x + 0.1 * step(0.5, h2.x) : wh.x * 0.5, step(0.42, wh.y), C(0xffecd0) * uLight * 1.05, true);
+        if (!door && h2.x < 0.4 && wh.y > 0.08) {                              // shutters
+            float sh = box(vec2(abs(wq.x) - 1.02, wq.y), vec2(0.24, 0.98));
+            cut(sh, roof * 1.5, 0.12, 0.35);
+            ink(max(sh + 0.06, abs(fract(wq.y * 3.2) - 0.5) - 0.18), roof * 0.7, 0.6);
         }
     }
-    return c;
-}
-
-// ---------------------------------------------------------------- pieces of scenery
-float windowsLit(vec2 q, vec2 cell, vec2 hsz, float seed, float prob, out float glass) {
-    vec2 g = q / cell;
-    vec2 gi = floor(g), gf = (fract(g) - 0.5) * cell;
-    float w = fillA(sdBox(gf, hsz));
-    float lit = step(hash(gi + seed), prob) * (0.55 + 0.45 * hash(gi + seed + 4.7));
-    float l = lod(min(cell.x, cell.y));
-    glass = mix(hsz.x * hsz.y * 4.0 / (cell.x * cell.y), w, l);
-    return mix(prob * 0.75 * glass, w * lit, l);
-}
-
-// a street lamp every `sp` (world, layer 1): `on` its light; exists where `zone` says
-vec3 lampAt(vec2 w, vec3 c, float lx, vec3 lc, float hgt, float on) {
-    vec2 head = vec2(0.7, GY0 + hgt);
-    float d = sdBox(vec2(lx, w.y - (GY0 + hgt * 0.5)), vec2(0.07, hgt * 0.5));
-    d = min(d, sdSeg(vec2(lx, w.y), vec2(0.0, GY0 + hgt - 0.1), vec2(0.35, GY0 + hgt + 0.32)) - 0.05);
-    d = min(d, sdSeg(vec2(lx, w.y), vec2(0.35, GY0 + hgt + 0.32), head + vec2(0.0, 0.2)) - 0.05);
-    d = min(d, sdBox(vec2(lx, w.y - (GY0 + 0.25)), vec2(0.13, 0.25)));
-    float dh = sdBox(vec2(lx - head.x, w.y - head.y - 0.12), vec2(0.28 - (w.y - head.y) * 0.25, 0.1));
-    c = lay(c, vec3(0.03, 0.035, 0.05) + lc * 0.04 * on, fillA(min(d, dh)));
-    vec2 lp = vec2(lx - head.x, w.y - head.y);
-    float r = length(lp * vec2(1.0, 1.3));
-    float glass = fillA(sdEll(lp + vec2(0.0, 0.02), vec2(0.22, 0.09)));
-    float halo = exp(-r * r / 0.5) * 0.9 + exp(-r / 1.8) * 0.35;
-    float coneX = abs(lp.x) / max(0.2, -lp.y * 0.55 + 0.25);
-    float cone = (1.0 - smoothstep(0.6, 1.0, coneX)) * step(lp.y, 0.0) * smoothstep(GY0 - 0.5, GY0 + 1.5, w.y) * 0.12 * exp(lp.y * 0.08);
-    float g = (halo + cone) * on;
-    c += lc * g;
-    c = mix(c, lc * 2.2 + 0.3, glass * on);
-    gGlow += g; gGlowC = lc;
-    return c;
-}
-float lampReflectAt(float lx, float my) {
-    return exp(-lx * lx / 0.08) * exp(-my / 3.2) * 0.55 + exp(-lx * lx / 3.0) * exp(-my * 1.2) * 0.25;
-}
-
-vec3 rain(vec2 p, vec3 c, float amt) {
-    if (amt <= 0.0) return c;
-    float acc = 0.0;
-    for (int i = 0; i < 3; i++) {
-        float fi = float(i);
-        float sc = 1.0 + fi * 0.55;
-        vec2 q = p;
-        q.x += q.y * 0.12 + uD * (0.6 + 0.3 * fi);
-        q.y += uCamY * (0.6 + 0.3 * fi);
-        float cw = 0.33 * sc;
-        float ci = floor(q.x / cw);
-        float fx = q.x / cw - ci - 0.5;
-        float h = hash1(ci * 1.37 + fi * 11.0);
-        float len = 0.9 * sc, per = 5.5 * sc + h * 3.0;
-        float y = q.y + uTime * (16.0 + 5.0 * fi) * (1.0 - 0.6 * uSlow) + h * 97.0;
-        float fy = mod(y, per) / len;
-        float s = smoothstep(0.0, 0.25, fy) * (1.0 - smoothstep(0.7, 1.0, fy));
-        float wid = max(0.012 * sc, gPx * 0.7);
-        float xo = (h - 0.5) * 0.6;
-        float line = 1.0 - smoothstep(wid, wid + gPx * 1.2, abs(fx - xo) * cw);
-        acc += line * s * (0.45 + 0.25 * fi) * step(hash1(ci + fi * 5.0), 0.75 * amt + 0.1);
+    if (shopZ > 0.5) shop(q, W, hash2(vec2(id, 8.0)), wall);
+    else {                                                                      // the door, up two steps, a lamp over it
+        float dc = -W + (floor(h3.y * nc) + 0.5) * cw;
+        vec2 dq = q - vec2(dc, 0.0);
+        cut(arch(dq - vec2(0.0, 0.5), 1.02, 4.0), C(0xffe6c0) * uLight, 0.2, 0.35);
+        put(arch(dq - vec2(0.0, 0.5), 0.82, 3.75), wallOf(fract(h2.y + 0.45)) * uLight * 0.9);
+        put(max(length(dq - vec2(0.0, 3.4)) - 0.66, 3.45 - dq.y), C(0xffc060) * 1.3);
+        ink(min(box(vec2(abs(dq.x) - 0.36, dq.y - 2.55), vec2(0.22, 0.42)), box(vec2(abs(dq.x) - 0.36, dq.y - 1.35), vec2(0.22, 0.42))), vec3(0.0), 0.22);
+        put(length(dq - vec2(0.55, 1.9)) - 0.09, C(0xffe0a0));
+        glow(uWarm * exp(-length(dq - vec2(0.0, 3.9)) * 0.9) * 0.35, 1.0);
+        cut(box(dq - vec2(0.0, 0.15), vec2(1.5, 0.18)), C(0xc8b8d8) * uLight, 0.15, 0.3);
+        cut(box(dq - vec2(0.0, 0.42), vec2(1.2, 0.12)), C(0xd8c8e8) * uLight, 0.15, 0.3);
     }
-    vec3 rc = mix(uFog * 1.6 + 0.04, gGlowC * 1.4, sat(gGlow * 1.2));
-    return c + rc * acc * amt * (0.25 + 1.4 * sat(gGlow));
-}
-
-float puddleRings(vec2 w) {
-    vec2 q = vec2(w.x, (w.y - GY0) * 3.2);
-    float acc = 0.0;
-    for (int i = 0; i < 2; i++) {
-        vec2 g = q / 1.1 + float(i) * 0.5;
-        vec2 gi = floor(g), gf = fract(g) - 0.5;
-        float h = hash(gi + float(i) * 7.0);
-        float t = fract(uTime * 0.7 + h);
-        vec2 o = (hash2(gi) - 0.5) * 0.5;
-        float r = length(gf - o) * 1.1;
-        acc += (1.0 - smoothstep(0.0, 0.03 + gPx, abs(r - t * 0.45))) * (1.0 - t) * 0.6;
+    // ivy climbing a corner
+    if (h2.x > 0.7) for (int i = 0; i < 9; i++) {
+        vec2 v = vec2(W - 0.15 + 0.22 * sin(float(i) * 2.1), 0.6 + float(i) * 0.72);
+        float a = float(i) * 2.4 + id;
+        cut(length(q - v - 0.12 * vec2(cos(a), sin(a))) - 0.34 + 0.02 * float(i), mix(uLeaf[0].rgb, uLeaf[2].rgb, hash(vec2(id, float(i)))) * uLight, 0.1, 0.3);
     }
-    return acc;
 }
-
-vec3 bokeh(vec2 p, vec3 c, float amt, vec3 c1, vec3 c2) {
-    if (amt <= 0.0) return c;
-    for (int i = 0; i < 2; i++) {
-        float fi = float(i);
-        vec2 q = vec2(p.x + uD * (1.4 + 0.3 * fi) + fi * 3.0, p.y + uCamY * 1.4);
-        float cw = 6.5;
-        float id = floor(q.x / cw);
-        float h = hash1(id + fi * 31.0);
-        if (h > 0.55) continue;
-        vec2 ctr = vec2((id + 0.2 + 0.6 * hash1(id + 3.0)) * cw, mix(-10.0, 9.0, hash1(id + 7.0)) + sin(uTime * 0.2 + h * 9.0) * 0.4);
-        float r = 0.7 + 1.1 * hash1(id + 9.0);
-        float d = length(q - ctr) - r;
-        float disc = 1.0 - smoothstep(-0.15, 0.05, d);
-        float rim = exp(-sq(d / 0.08)) * 0.5;
-        vec3 bc = mix(c1, c2, step(0.5, hash1(id + 13.0)));
-        c += bc * (disc * 0.1 + rim * 0.06) * amt;
+void street(vec2 p) {
+    float w = 7.0, off = uD * uK, u = p.x + off, i0 = floor(u / w);
+    for (int pass = 0; pass < 2; pass++)
+    for (int j = -1; j <= 1; j++) {
+        float id = i0 + float(j);
+        if (int(mod(id, 2.0)) != pass) continue;
+        vec2 h = hash2(vec2(id, 4.0));
+        float cx = (id + 0.5) * w, s = uD + cx - off, z = pop(zCity(s));
+        if (z < 0.02) continue;
+        house(vec2(u - cx, p.y - GY - 0.45 + (1.0 - z) * 26.0), id, h, zShop(s));
     }
-    return c;
+    // strings of lanterns over the shopping street
+    float z = max(zShop(uD - 12.0), max(zShop(uD), zShop(uD + 12.0)));
+    if (z > 0.01) for (int r = 0; r < 2; r++) {
+        float span = 13.0 + 4.0 * float(r), x = u * (1.0 + 0.12 * float(r)) + 5.0 * float(r), si = floor(x / span), f = fract(x / span) - 0.5;
+        float y0 = GY + 12.6 + 2.6 * float(r) + hash(vec2(si, 3.0));
+        float line = y0 - 2.6 * (1.0 - 4.0 * f * f);
+        put(abs(p.y - line) - 0.035 + 9.0 * step(0.3, uFold), C(0x180c24));
+        float lp = 1.62, li = floor(x / lp), lx = (li + 0.5) * lp, lf = fract(lx / span) - 0.5;
+        float ly = y0 - 2.6 * (1.0 - 4.0 * lf * lf) - 0.75;
+        float on = zShop(uD + p.x) * (1.0 - uFold), sw = 0.10 * sin(uTime * 0.9 + li * 1.3);
+        vec3 lc = hash(vec2(li, 9.0)) < 0.4 ? C(0xff5a3a) : hash(vec2(li, 9.0)) < 0.7 ? C(0xffb03a) : C(0xff7a9a);
+        if (on > 0.4 && floor(lx / span) == si) lantern(vec2(x - lx - sw, p.y - ly), 0.56, lc * 1.25, 1.0);
+    }
 }
+)" R"(
+// ...the terminus's warehouses, crates and crane...
+void yard(vec2 p) {
+    float w = 10.5, off = uD * uK, u = p.x + off, i0 = floor(u / w);
+    for (int j = -1; j <= 1; j++) {
+        float id = i0 + float(j);
+        vec2 h = hash2(vec2(id, 61.0));
+        float cx = (id + 0.5) * w, z = pop(zWorks(uD + cx - off));
+        if (z < 0.02) continue;
+        vec2 q = vec2(u - cx, p.y - GY - 0.45 + (1.0 - z) * 22.0);
+        if (h.x < 0.55) {      // a brick warehouse, its great arched windows, a gantry
+            float W = 4.7, H = 6.2 + 2.0 * h.y, top = q.y - H;
+            vec3 b = (h.y < 0.5 ? C(0xc2503a) : C(0xa83e58)) * uLight;
+            float d = min(box(q - vec2(0.0, H * 0.5), vec2(W, H * 0.5)), max((abs(q.x) * 0.62 + top - W * 0.62) * 0.85, -top));
+            cut(d, b, 0.5, 0.4);
+            vec2 br = vec2(q.x / 0.9 + 0.5 * mod(floor(q.y / 0.42), 2.0), q.y / 0.42);
+            ink(max(d + 0.1, 0.5 - step(0.82, hash(floor(br)))), b * 1.45, 0.5);
+            cut(max(abs(abs(q.x) * 0.62 + top - W * 0.62) - 0.16, abs(q.x) - W - 0.3), b * 0.45, 0.2, 0.4);
+            float cxw = q.x / 2.6, ci = floor(cxw + 0.5);
+            vec2 wq = vec2((cxw - ci) * 2.6, q.y - 2.2);
+            if (abs(ci) < 1.5) {
+                float a = arch(wq, 0.85, 3.4);
+                put(a - 0.16, C(0xf4e0c8) * uLight);
+                put(a, mix(C(0x2a6a8a) * uLight, C(0xffcf80) * 1.15, step(0.4, hash(vec2(ci, id)))));
+                put(max(min(abs(wq.x), abs(fract(wq.y / 0.9) - 0.5) * 0.9) - 0.045, a), C(0x5a2a3a) * uLight);
+            }
+            window(q - vec2(0.0, H + 1.15), vec2(0.6), 0.9, 1.0, C(0xf4e0c8) * uLight, false);
+        } else {               // containers stacked by a crane
+            for (int c = 0; c < 5; c++) {
+                float fc = float(c);
+                vec2 cc = c < 3 ? vec2(-3.1 + 3.2 * fc, 1.05) : vec2(-1.7 + 3.3 * (fc - 3.0), 3.15);
+                vec2 b = q - cc;
+                float d = rbox(b, vec2(1.52, 1.0), 0.1), hh = hash(vec2(id, fc));
+                vec3 k = (hh < 0.25 ? C(0x2a8a94) : hh < 0.5 ? C(0xe0903a) : hh < 0.75 ? C(0xc2405a) : C(0x5a5ab4)) * uLight;
+                cut(d, k, 0.3, 0.45);
+                ink(max(d + 0.16, abs(fract(b.x * 2.4) - 0.5) - 0.2), k * 0.62, 0.8);
+            }
+            vec3 st = C(0xf0b030) * uLight;
+            vec2 k = q - vec2(4.2, 0.0);
+            cut(box(k - vec2(0.0, 5.5), vec2(0.28, 5.5)), st, 0.2, 0.35);
+            cut(seg(k, vec2(-6.4, 11.2), vec2(2.4, 11.2)) - 0.26, st, 0.2, 0.35);
+            put(min(seg(k, vec2(0.0, 12.6), vec2(-6.0, 11.2)), seg(k, vec2(0.0, 12.6), vec2(2.2, 11.2))) - 0.05, st * 0.5);
+            float hy = 6.8 + 1.2 * sin(uTime * 0.23 + id);
+            put(max(abs(k.x + 5.2) - 0.04, abs(k.y - 0.5 * (11.0 + hy)) - 0.5 * (11.0 - hy)), st * 0.4);
+            cut(rbox(k - vec2(-5.2, hy - 0.8), vec2(1.2, 0.7), 0.1), C(0x2a8a94) * uLight, 0.2, 0.4);
+        }
+    }
+}
+// ...the fields' last rise, sunflowers and haystacks...
+void meadow(vec2 p, float z, float gl) {
+    float x = p.x + uD * uK, zz = pop(z);
+    float f = GY + 1.5 + 0.5 * sin(x * 0.21) + 0.25 * sin(x * 0.53) - (1.0 - zz) * 8.0;
+    float w = 3.4, i0 = floor(x / w);
+    for (int j = -1; j <= 1; j++) {
+        float id = i0 + float(j);
+        vec2 h = hash2(vec2(id, 71.0));
+        float cx = (id + 0.5 + 0.4 * (h.x - 0.5)) * w;
+        vec2 q = vec2(x - cx, p.y - f);
+        if (gl < 0.5 && h.y < 0.22) {          // a haystack in rolls
+            float d = length(q - vec2(0.0, 1.0)) - 1.15;
+            cut(d, C(0xf0b83a) * uLight, 0.3, 0.4);
+            ink(max(d, abs(fract((length(q - vec2(0.0, 1.0)) - 0.12 * atan(q.y - 1.0, q.x) / 3.14159) * 3.2) - 0.5) - 0.2), C(0xc07a24) * uLight, 0.75);
+        } else if (gl < 0.5 && h.y < 0.7) {    // sunflowers
+            for (int s = 0; s < 3; s++) {
+                float fs = float(s), hh = 1.9 + 0.9 * hash(vec2(id, fs + 3.0)), sx = -0.9 + 0.9 * fs;
+                vec2 st = q - vec2(sx + 0.05 * sin(uTime * 0.8 + id + fs) * q.y, 0.0);
+                put(max(abs(st.x) - 0.055, abs(st.y - hh * 0.5) - hh * 0.5), uLeaf[0].rgb * uLight);
+                cut(leafD(rot(-0.6) * (st - vec2(0.0, hh * 0.4)), 0.75, 0.16, 0.2), uLeaf[1].rgb * uLight, 0.1, 0.3);
+                vec2 c = st - vec2(0.0, hh);
+                float an = atan(c.y, c.x), r = length(c);
+                cut(r - 0.52 - 0.09 * cos(an * 13.0), C(0xffc022) * uLight, 0.15, 0.35);
+                cut(r - 0.25, C(0x7a3418) * uLight, 0.1, 0.4);
+            }
+        } else if (h.y > (gl > 0.5 ? 0.45 : 0.86)) {
+            put(box(q - vec2(0.0, 0.9), vec2(0.14, 1.2)), C(0x6a3a3a) * uLight);
+            vec3 a = gl > 0.5 ? mix(uLeaf[0].rgb, uLeaf[3].rgb, 0.65) : uLeaf[0].rgb, b = gl > 0.5 ? uLeaf[3].rgb : uLeaf[2].rgb;
+            roundTree(q - vec2(0.0, 2.9), 1.5 + 0.7 * h.x, a * uLight, b * uLight, h.x);
+        }
+    }
+    cut(p.y - f - 0.18 * abs(sin(x * 3.1)), uLeaf[1].rgb * uLight * 0.95, 0.5, 0.35);
+    cut(p.y - f + 0.75 - 0.15 * abs(sin(x * 2.3 + 1.0)), uLeaf[1].rgb * uLight * 0.72, 0.4, 0.3);
+}
+// ...the forest's big culms, its stone lanterns
+void forest(vec2 p) {
+    float w = 4.6, off = uD * uK, u = p.x + off, i0 = floor(u / w);
+    for (int j = -2; j <= 2; j++) {
+        float id = i0 + float(j);
+        vec2 h = hash2(vec2(id, 81.0));
+        float cx = (id + 0.5 + 0.55 * (h.x - 0.5)) * w, z = popF(zForest(uD + cx - off), cx - off);
+        if (z < 0.02) continue;
+        float y = p.y - GY + (1.0 - z) * 25.0, bend = (h.y - 0.5) * 0.007 + 0.0008 * sin(uTime * 0.45 + id * 2.0);
+        vec2 q = vec2(u - cx - bend * y * y, y);
+        vec3 a = uLeaf[0].rgb * uLight, b = uLeaf[2].rgb * uLight;
+        culm(q, 0.42 + 0.16 * h.y, 3.2 + 1.2 * h.x, mix(uLeaf[0].rgb, uLeaf[1].rgb, 0.45) * uLight, uLeaf[2].rgb * uLight, h.x, 0.0);
+        for (int k = 0; k < 3; k++) {
+            float yy = 5.5 + 5.6 * float(k) + 2.5 * h.y;
+            spray(q - vec2(0.0, yy), 2.5 + 0.9 * h.x, (k % 2 == 0) == (h.x > 0.5) ? 1.0 : -1.0, a, b, h.y + 1.7 * float(k));
+        }
+    }
+    float z = max(zForest(uD), 0.0), x = u, f = GY + 0.8 + 0.35 * sin(x * 0.6) - (1.0 - pop0(z)) * 8.0;
+    // ferns
+    float fw = 2.6, fi = floor(x / fw);
+    for (int j = -1; j <= 1; j++) {
+        float id = fi + float(j);
+        vec2 h = hash2(vec2(id, 91.0));
+        vec2 q = vec2(x - (id + 0.5) * fw, p.y - f);
+        for (int k = 0; k < 7; k++) {
+            float a = 0.35 + 2.45 * float(k) / 6.0;
+            cut(leafD(rot(-a) * q, 1.3 + 0.7 * h.x, 0.13, a < 1.57 ? 0.35 : -0.35), mix(uLeaf[0].rgb, uLeaf[2].rgb, 0.15 + 0.5 * hash(vec2(id, float(k)))) * uLight, 0.12, 0.3);
+        }
+    }
+    cut(p.y - f - 0.15 * abs(sin(x * 2.6)), uLeaf[0].rgb * uLight * 0.9, 0.4, 0.35);
+}
+void main() {
+    vec2 p = screenP(vUv);
+    gP = uPx; gA = vec4(0.0);
+    p.y += uCamY * uK;
+    if (zCity(uD - 30.0) > 0.0) street(p);
+    if (max(zWorks(uD - 26.0), max(zWorks(uD), zWorks(uD + 26.0))) > 0.0) yard(p);
+    float zf = zField(uD), zg = zGlade(uD);
+    if (max(zf, zg) > 0.0) meadow(p, max(zf, zg), step(zf, zg));
+    if (max(zForest(uD - 25.0), max(zForest(uD), zForest(uD + 25.0))) > 0.0) forest(p);
+    // a chorus: paper lanterns let go into the sky, rising slowly, one in four glowing up on each beat
+    if (uPeak > 0.01 && uDream < 0.99) {
+        for (int r = 0; r < 2; r++) {
+            float fr = float(r), cw = 4.6 + 2.0 * fr;
+            vec2 q = vec2(p.x + uD * uK * (0.8 + 0.3 * fr) + 7.0 * fr, p.y - uTime * (0.55 + 0.25 * fr));
+            vec2 id = floor(q / cw), h = hash2(id + 40.0 * fr);
+            if (h.x > 0.72) continue;
+            vec2 c = (fract(q / cw) - 0.5) * cw - (h - 0.5) * vec2(0.5, 0.3) * cw - vec2(0.25 * sin(uTime * 0.5 + h.y * 30.0), 0.0);
+            float on = uPeak * (1.0 - uDream) * smoothstep(-6.0, 1.0, p.y);
+            float beat = exp(-fract(uBeat) * 3.5) * step(0.75, fract(h.y * 5.0 + 0.25 * floor(uBeat)));
+            vec3 lc = h.y < 0.4 ? C(0xff9a40) : h.y < 0.7 ? C(0xffc860) : C(0xff7a70);
+            vec4 k = gA;
+            float rr = (0.42 + 0.22 * fr) * (0.8 + 0.4 * h.y);
+            // a tapered lantern, its flame low inside
+            float d = max(abs(c.x) - rr * (0.78 + 0.18 * c.y / rr), abs(c.y) - rr * 0.95) - 0.08 * rr;
+            d = min(d, max(ell(c - vec2(0.0, 0.9 * rr), vec2(1.03 * rr, 0.5 * rr)), 0.85 * rr - c.y));
+            glow(lc * exp(-max(d, 0.0) / (rr * 0.8)) * (0.35 + 0.35 * beat), smoothstep(0.5, 0.26, abs(fract(q.x / cw) - 0.5)) * smoothstep(0.5, 0.26, abs(fract(q.y / cw) - 0.5)));
+            put(d, lc * (0.80 + 0.75 * exp(-length(c + vec2(0.0, 0.55 * rr)) / rr * 1.5) + 0.35 * beat));
+            put(max(d, abs(c.y + rr * 1.0) - 0.05 * rr), lc * 0.45);
+            gA = mix(k, gA, on);
+        }
+    }
+    frag = gA;
+}
+)";
 
-// ---- the city: a cartoon night city in layers (thin dark outlines, flat shading, warm windows, glowing neon): far
-// misty skyscrapers, a denser middle row of towers, an elevated line on a viaduct, the street's brick buildings with
-// their shops and signs, power lines, and black silhouettes at the very front. Each layer is a row of cells along
-// its own parallax (u = p.x + uD * k), every cell its own hashes: the city never repeats.
-const vec3 INK = vec3(0.018, 0.014, 0.04);
-const vec3 WARM = vec3(0.95, 0.56, 0.2);
-// one of the neon colors: pink, cyan, violet, orange
-vec3 neonCol(float h) {
-    return h < 0.3 ? vec3(1.0, 0.3, 0.72) : (h < 0.58 ? vec3(0.3, 0.9, 1.0) : (h < 0.8 ? vec3(0.72, 0.42, 1.0) : vec3(1.0, 0.56, 0.22)));
+// ------------------------------------------------------------------------------------------------ the train
+inline const char* TRAIN = R"(
+uniform float uTrainX, uDoor;         // its rear's place, its doors open 0..1
+const float PLAT = -20.4;
+float trackY(float x) { float t = sat((x - 500.0) / 140.0); return PLAT + (GY - PLAT) * t * t * (3.0 - 2.0 * t); }
+const float TL = 37.0;                // its length; the cub's door is 30 from the rear
+// its outline: rounded ends, the front one a nose
+float trainBody(vec2 l) {
+    float d = rbox(l - vec2(TL * 0.5, 3.9), vec2(TL * 0.5, 3.45), 1.5);
+    return max(d, (l.x - TL + 1.3) * 0.8 + (l.y - 6.0) * 0.42);
 }
-// a neon tube (d: its distance): a bright core and a soft bloom
-vec3 neonTube(vec3 c, float d, vec3 nc, float on) {
-    c = mix(c, nc * 1.5 + 0.3, fillS(d - 0.03, gPx) * on);
-    return c + nc * exp(-max(d, 0.0) * 6.0) * 0.32 * on;
-}
-// an abstract letter in a box of half size b: a few strokes picked by a hash (a distance)
-float glyph(vec2 g, vec2 b, float h) {
+float carGap(vec2 l) { return abs(l.x - 17.6); }
+// the big round-cornered windows of the near side; the door's opening
+float winHoles(vec2 l) {
     float d = 1e3;
-    if (fract(h * 3.0) < 0.7) d = min(d, sdSeg(g, -b, vec2(-b.x, b.y)));
-    if (fract(h * 7.0) < 0.55) d = min(d, sdSeg(g, vec2(b.x, -b.y), b));
-    if (fract(h * 13.0) < 0.6) d = min(d, sdSeg(g, vec2(-b.x, b.y), b));
-    if (fract(h * 17.0) < 0.45) d = min(d, sdSeg(g, vec2(-b.x, 0.0), vec2(b.x, 0.0)));
-    if (fract(h * 23.0) < 0.55) d = min(d, sdSeg(g, -b, vec2(b.x, -b.y)));
-    if (fract(h * 29.0) < 0.2) d = min(d, sdSeg(g, vec2(-b.x, b.y), vec2(b.x, -b.y)));
-    if (d > 1e2) d = sdSeg(g, vec2(0.0, -b.y), vec2(0.0, b.y));
+    float c = (l.x - 2.4) / 4.05, i = clamp(floor(c), 0.0, 7.0);
+    float cx = 2.4 + (i + 0.5) * 4.05;
+    if (i != 3.0 && i < 6.0) d = rbox(l - vec2(cx, 4.55), vec2(1.72, 1.55), 0.55);
     return d;
 }
-// a row of n letters across a sign (q centered, half size hs); `vert` stacks them
-float lettering(vec2 q, vec2 hs, float n, float seed, bool vert) {
-    if (vert) { q = q.yx; hs = hs.yx; }
-    float gw = 2.0 * hs.x / n;
-    float gi = clamp(floor((q.x + hs.x) / gw), 0.0, n - 1.0);
-    vec2 g = vec2(q.x + hs.x - (gi + 0.5) * gw, q.y);
-    if (vert) g = g.yx;
-    vec2 b = vert ? vec2(hs.y * 0.62, gw * 0.3) : vec2(gw * 0.3, hs.y * 0.62);
-    return glyph(g, b, hash1(gi * 7.13 + seed));
-}
+float doorHole(vec2 l) { return rbox(l - vec2(30.0, 3.7), vec2(2.15, 2.95), 0.5); }
+)";
 
-// far skyscrapers (layer k): misty silhouettes, setbacks, spires and antennas with red lights, sparse windows, a few
-)") +
-R"(// cyan neon strips; two rows, the back one mistier
-vec3 cityFar(vec2 p, vec3 c, float k) {
-    vec3 mist = mix(uFog, vec3(0.1, 0.05, 0.2), 0.4) * (1.0 + 0.5 * uDawn);
-    for (int r = 0; r < 2; r++) {
-        float fr = float(r);
-        float cw = 3.6 - 0.8 * fr;
-        float u = p.x + uD * k + fr * 11.7;
-        float id = floor(u / cw);
-        float dens = zCity(xFar((id + 0.5) * cw - fr * 11.7 - uD * k));
-        if (dens <= 0.005) continue;
-        float sd = id + fr * 101.0;
-        float lx = (u / cw - id) * cw;
-        float h = (r == 0 ? 8.0 : 4.5) + (r == 0 ? 9.0 : 6.0) * pow(hash1(sd), 1.3);
-        float w = cw * (0.55 + 0.4 * hash1(sd + 1.0));
-        float cx = (cw - w) * hash1(sd + 2.0) + w * 0.5;
-        float base = GY0 + 2.0;
-        vec2 q = vec2(lx - cx, p.y - base);
-        float d = max(abs(q.x) - w * 0.5, q.y - h);
-        float st = hash1(sd + 3.0);
-        if (st > 0.45) d = min(d, max(abs(q.x) - w * 0.32, q.y - h - 1.4));                  // a setback
-        if (st > 0.75) d = min(d, max(abs(q.x) - 0.05 - 0.25 * sat((h + 4.0 - q.y) / 2.6), q.y - h - 4.0)); // a spire
-        float ant = hash1(sd + 4.0) > 0.6 ? max(abs(q.x - w * 0.2) - 0.04, q.y - h - (st > 0.45 ? 3.0 : 1.8)) : 1e3;
-        float a = fillA(min(d, ant)) * dens;
-        if (a > 0.0) {
-            vec3 b = mix(vec3(0.02, 0.022, 0.06), mist, r == 0 ? 0.45 : 0.2);
-            b *= 0.9 + 0.2 * hash1(sd + 5.0);
-            float gl;
-            float lit = windowsLit(vec2(q.x + w * 0.5, q.y), vec2(0.4, 0.6), vec2(0.1, 0.14), sd * 3.1, 0.13, gl) * step(d, 0.0);
-            vec3 wc = hash1(sd + 6.0) > 0.8 ? vec3(0.35, 0.85, 1.0) : WARM;
-            b += wc * lit * (r == 0 ? 0.35 : 0.55) * uLamp;
-            if (hash1(sd + 7.0) > 0.82) b = neonTube(b, max(abs(q.x - w * 0.3) - 0.03, abs(q.y - h * 0.5) - h * 0.35), vec3(0.3, 0.9, 1.0), 0.6 * uLamp);
-            c = mix(c, b, a);
-        }
-        // the red lights atop the spires and antennas, blinking
-        if (st > 0.75 || hash1(sd + 4.0) > 0.6) {
-            float ty = st > 0.75 ? h + 4.0 : h + (st > 0.45 ? 3.0 : 1.8);
-            vec2 rl = vec2(q.x - (st > 0.75 ? 0.0 : w * 0.2), q.y - ty);
-            c += vec3(1.0, 0.15, 0.12) * exp(-dot(rl, rl) / 0.012) * (0.5 + 0.5 * step(0.5, fract(uTime * 0.6 + hash1(sd)))) * dens * uLamp;
-        }
-        // a purple mist between the rows, thicker low down
-        c = mix(c, mist, 0.18 * dens * (1.0 - smoothstep(GY0 + 2.0, GY0 + 12.0, p.y)));
+// ------------------------------------------------------------------------------------------------ the way itself (the near plane)
+inline const char* STAGE = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+//@COMMON
+//@ZONES
+//@TRAIN
+uniform sampler2D uBack;              // what stands behind, to be mirrored in the wet ground and the water
+uniform vec3 uHall;                   // the subway's light
+vec3 mirror(vec2 p, float line, float amp, float str) {
+    float dy = line - p.y;
+    float wob = amp * (sin(p.y * 7.0 + uTime * 1.6 + 2.0 * sin(p.x * 0.6)) * 0.6 + sin(p.y * 15.0 - uTime * 2.1 + p.x) * 0.4) * (0.4 + dy * 0.25);
+    vec2 q = vec2(p.x + wob, line + dy * str + 0.4);
+    vec2 uv = (q - uViewC) / uViewH * 0.5 + 0.5;
+    return textureLod(uBack, clamp(uv, 0.001, 0.999), 1.0).rgb;
+}
+// the earth's cut: strips of paper, things asleep in them
+void earth(vec2 w, float top) {
+    float dep = top - w.y;
+    float wv = 0.35 * sin(w.x * 0.21) + 0.22 * sin(w.x * 0.57 + 1.0);
+    float k = (dep + wv) / 1.75, i = floor(k), f = fract(k);
+    vec3 a = C(0x8a4a3c), b = C(0x3a2350);
+    vec3 c = mix(a, b, sat(i / 7.0));
+    c = mix(c, C(0xc07a48), 0.30 * step(0.6, hash(vec2(i, 2.0))));
+    c *= 1.0 - 0.35 * exp(-f * 1.75 / 0.22) * step(0.5, i);                  // each strip under the shadow of the one above
+    c *= 1.0 + 0.22 * smoothstep(2.0 * gP / 1.75, 0.0, 1.0 - f);
+    put(-1.0, c * mix(uLight, vec3(0.75, 0.68, 0.8), 0.55));
+    // pebbles, shells, bones, a pot
+    vec2 g = vec2(w.x / 3.3, (w.y + wv) / 2.1), id = floor(g);
+    vec2 h = hash2(id + 17.0);
+    vec2 q = (fract(g) - 0.5) * vec2(3.3, 2.1) - (h - 0.5) * vec2(1.6, 0.7);
+    vec3 pc = mix(C(0xe8c090), C(0xb87ab0), h.y) * mix(uLight, vec3(0.75, 0.68, 0.8), 0.6) * 0.8;
+    float r = length(q), an = atan(q.y, q.x), kd = hash(id + 3.0);
+    if (dep > 1.2) {
+        if (kd < 0.16) {                                                     // an ammonite
+            cut(r - 0.52, pc, 0.12, 0.35);
+            ink(max(r - 0.48, abs(fract(log(max(r, 0.02)) * 1.6 - an / 6.28318) - 0.5) - 0.13), pc * 0.45, 0.9);
+        } else if (kd < 0.30) {                                              // a bone
+            vec2 b2 = rot(h.x * 3.0) * q; b2.x = abs(b2.x);
+            cut(min(box(b2, vec2(0.5, 0.09)), length(vec2(b2.x - 0.52, abs(b2.y) - 0.11)) - 0.14), pc * 1.15, 0.1, 0.35);
+        } else if (kd < 0.62) cut(ell(rot(h.y * 3.0) * q, vec2(0.2 + 0.26 * h.x, 0.16 + 0.12 * h.y)), pc * 0.72, 0.1, 0.35);
+        else if (kd < 0.68) { cut(min(ell(q, vec2(0.42, 0.40)), box(q - vec2(0.0, 0.42), vec2(0.22, 0.10))), C(0xd86a3a) * 0.62, 0.12, 0.35); ink(max(ell(q, vec2(0.42, 0.40)), abs(abs(q.y) - 0.1) - 0.03), C(0xffe0b0), 0.7); }
+    }
+}
+// the cavity under the street: the stairs, the hall, the tunnel (< 0 inside)
+const float SX = 80.0, TRD = 1.3, NST = 11.0;
+float stairY(float x) { return GY - (GY - PLAT) / NST * clamp(floor((x - SX) / TRD) + 1.0, 0.0, NST); }
+float cavity(vec2 w) {
+    float slope = (GY - PLAT) / (NST * TRD);
+    float fl = GY - (w.x - SX) * slope;
+    float d = max(max(SX - 1.0 - w.x, w.x - 96.0), max(PLAT - w.y, w.y - fl - 8.6 / (0.7 + 0.3)));
+    d = max(d, -(w.y - (fl - 1.4)));
+    float bay = abs(fract((w.x - 95.0) / 13.0) - 0.5) * 13.0;
+    float hall = max(max(93.0 - w.x, w.x - 160.0), max(PLAT - 1.4 - w.y, w.y - PLAT - 9.4 + 0.045 * bay * bay));
+    float ty = w.x < 500.0 ? PLAT : trackY(w.x);
+    float tun = max(max(-60.0 - w.x, w.x - 640.0), max(ty - 1.4 - w.y, w.y - ty - 7.9));
+    return min(min(d, hall), tun);
+}
+vec3 poster(vec2 q, vec2 b, float h) {
+    // a poster of home: a bamboo grove, a big sun, two round ears behind the hill
+    vec3 c = mix(C(0xffb04a), C(0xff6a5a), sat(q.y / b.y * 0.5 + 0.5));
+    if (h < 0.5) {
+        c = mix(c, C(0xfff0c0), sat(0.5 - (length(q - vec2(0.1, 0.35)) - 0.6) / gP));
+        float ear = min(min(length(q - vec2(-0.32, -0.02)) - 0.17, length(q - vec2(0.32, -0.02)) - 0.17), 9.0);
+        c = mix(c, C(0x2a2038), sat(0.5 - ear / gP));
+        c = mix(c, C(0xfff6e4), sat(0.5 - (ell(q - vec2(0.0, -0.35), vec2(0.48, 0.42))) / gP));
+        c = mix(c, C(0x2f9a64), sat(0.5 - (q.y + 0.62 - 0.12 * sin(q.x * 3.0)) / gP));
+        float cu = min(abs(q.x + 0.78) - 0.07, abs(q.x - 0.82) - 0.09);
+        c = mix(c, C(0x1f7a54), sat(0.5 - cu / gP));
+    } else {
+        c = mix(C(0x2a5aa0), C(0x6ac0d0), sat(0.5 - q.y / b.y * 0.5));
+        c = mix(c, C(0xffe8b0), sat(0.5 - (length(q - vec2(-0.3, 0.7)) - 0.26) / gP));
+        c = mix(c, C(0x7a5ab0), sat(0.5 - (abs(q.x - 0.2) * 1.1 + q.y - 0.5) / gP));
+        c = mix(c, C(0xe85a48), sat(0.5 - rbox(q - vec2(0.0, -0.62), vec2(0.8, 0.24), 0.14) / gP));
+        c = mix(c, C(0xffe8b0), sat(0.5 - max(abs(fract(q.x * 2.4) - 0.5) - 0.28, abs(q.y + 0.56) - 0.08) / gP));
     }
     return c;
 }
-
-// the middle row of towers (layer k): denser and darker, more windows, water tanks and boxes on the roofs
-vec3 cityMid(vec2 p, vec3 c, float k) {
-    float cw = 2.7;
-    float u = p.x + uD * k + 5.3;
-    float id = floor(u / cw);
-    float dens = zCity(xFar((id + 0.5) * cw - 5.3 - uD * k));
-    if (dens <= 0.005) return c;
-    float lx = (u / cw - id) * cw;
-    float h = 4.0 + 7.0 * pow(hash1(id + 31.0), 1.2);
-    float w = cw * (0.7 + 0.3 * hash1(id + 32.0));
-    vec2 q = vec2(lx - cw * 0.5, p.y - (GY0 + 1.2));
-    float d = max(abs(q.x) - w * 0.5, q.y - h);
-    float rt = hash1(id + 33.0);
-    vec2 tq = q - vec2(w * (rt - 0.5) * 0.5, h + 0.55);
-    float tank = rt > 0.55 ? min(sdBox(tq, vec2(0.32, 0.32)) - 0.06, max(abs(abs(tq.x) - 0.22) - 0.04, abs(tq.y + 0.5) - 0.25)) : 1e3;
-    float box = rt < 0.35 ? sdBox(q - vec2(-w * 0.2, h + 0.18), vec2(0.35, 0.2)) : 1e3;
-    float dd = min(d, min(tank, box));
-    float a = fillA(dd) * dens;
-    if (a <= 0.0) return c;
-    vec3 b = mix(vec3(0.015, 0.016, 0.045), uFog, 0.15) * (0.85 + 0.3 * hash1(id + 34.0)) * (1.0 + 0.6 * uDawn);
-    float gl;
-    float lit = windowsLit(vec2(q.x + w * 0.5 - 0.1, q.y - 0.3), vec2(0.42, 0.62), vec2(0.11, 0.15), id * 5.7, 0.26, gl) * step(d, -0.08);
-    vec3 wc = hash1(id + 35.0) > 0.8 ? vec3(0.35, 0.85, 1.0) : WARM;
-    b += wc * lit * 0.75 * uLamp;
-    b = mix(b, INK, fillA(abs(dd) - 0.03) * 0.6);
-    return mix(c, b, a);
-}
-
-// the elevated line (layer k): stretches of a viaduct on pillars, a lit train running along its deck now and then,
-// cars with their lights on its lower deck
-vec3 viaduct(vec2 p, vec3 c, float k) {
-    float u = p.x + uD * k;
-    float sl = 96.0;
-    float sid = floor(u / sl);
-    float dens = zCity(xFar((sid + 0.5) * sl - uD * k)) * step(0.4, hash1(sid + 61.0));
-    if (dens <= 0.005) return c;
-    float sx = u - (sid + 0.5) * sl;
-    float ends = abs(sx) - sl * 0.42;
-    float deckY = GY0 + 5.4, lowY = GY0 + 2.9;
-    float px = mod(u, 8.0) - 4.0;
-    float d = max(abs(p.y - deckY) - 0.34, ends);
-    d = min(d, max(abs(p.y - lowY) - 0.16, ends));
-    d = min(d, max(sdBox(vec2(px, p.y - (GY0 + 3.0)), vec2(0.3, 2.4)), ends - 1.0));
-    vec3 vc = mix(vec3(0.02, 0.024, 0.06), uFog, 0.2) * (1.0 + 0.6 * uDawn);
-    // the train on the upper deck: four cars, its windows lit, passing every so often
-    float tx = mod(u - uTime * 10.0 + hash1(sid) * 300.0, 300.0);
-    vec2 tq = vec2(mod(tx, 5.2) - 2.6, p.y - deckY - 1.0);
-    float car = step(tx, 20.8);
-    float body = car > 0.0 ? sdBox(tq, vec2(2.45, 0.62)) - 0.08 : 1e3;
-    float wins = sdBox(vec2(mod(tq.x + 2.6, 0.75) - 0.375, tq.y + 0.05), vec2(0.22, 0.2));
-    float a = fillA(min(d, body)) * dens;
-    if (a > 0.0) {
-        vec3 b = vc;
-        b = mix(b, mix(vec3(0.07, 0.075, 0.11), uFog, 0.2), fillA(body));
-        b = mix(b, WARM * (0.6 + 0.6 * uLamp), fillA(wins) * fillA(body + 0.12) * car);
-        b = mix(b, INK, fillA(abs(min(d, body)) - 0.03) * 0.7);
-        // lamps under the deck
-        b += vec3(0.6, 0.5, 1.0) * exp(-sq(mod(u, 4.0) - 2.0) * 6.0 - sq(p.y - deckY + 0.4) * 30.0) * 0.4 * uLamp * step(ends, 0.0);
-        c = mix(c, b, a);
-    }
-    // the cars on the lower deck: head and tail lights going both ways
-    float cx = mod(u + uTime * 6.0, 13.0) - 6.5, cx2 = mod(u - uTime * 5.0 + 4.0, 17.0) - 8.5;
-    float onDeck = step(ends, 0.0) * dens * uLamp;
-    vec2 h1 = vec2(cx, p.y - lowY - 0.35), h2 = vec2(cx2, p.y - lowY - 0.35);
-    c += vec3(1.0, 0.95, 0.8) * exp(-dot(h1, h1) / 0.02) * onDeck + vec3(1.0, 0.15, 0.1) * exp(-dot(h2, h2) / 0.02) * onDeck;
-    return c;
-}
-
-// the street's buildings (layer k): brick corner buildings of three to five storeys, warm windows (some with blinds),
-// a cyan-lit one now and then, cornices, fire escapes, water tanks and boxes on the roofs; shopfronts with awnings,
-// neon shop signs and tall vertical neon signs where the shopping street is, arcade cabinets glowing in some shops;
-// power lines sagging between poles in front of them
-vec3 cityStreet(vec2 p, vec3 c, float k) {
-    float cw = 6.6;
-    float u = p.x + uD * k + 3.1;
-    float id = floor(u / cw);
-    float xe = ((id + 0.5) * cw - 3.1) / k;              // where it stands along the way
-    float city = zCity(xe);
-    if (city > 0.005 && hash1(id + 0.7) > 0.1) {
-        float shop = zShop(xe);
-        float lx = (u / cw - id) * cw;
-        float bw = cw * (0.86 + 0.13 * hash1(id + 1.0));
-        float x0 = (cw - bw) * 0.5;
-        float base = GY0 + 0.6;
-        float nfl = 2.0 + floor(hash1(id + 2.0) * 3.0);
-        const float GF = 2.7, FH = 1.7;
-        float top = GF + nfl * FH + 0.3;
-        vec2 q = vec2(lx - x0, p.y - base);                // building space: 0..bw across, 0 at its foot
-        float d = sdBox(q - vec2(bw * 0.5, top * 0.5), vec2(bw * 0.5, top * 0.5));
-        d = min(d, sdBox(q - vec2(bw * 0.5, top + 0.12), vec2(bw * 0.5 + 0.12, 0.14)));      // the cornice
-        // on the roof: a water tank on legs, boxes, a chimney
-        float rh = hash1(id + 3.0);
-        vec2 tq = q - vec2(bw * (0.25 + 0.5 * hash1(id + 4.0)), top + 1.05);
-        float roof = 1e3;
-        if (rh > 0.5) roof = min(sdBox(tq, vec2(0.45, 0.45)) - 0.08, max(abs(abs(tq.x) - 0.32) - 0.05, abs(tq.y + 0.7) - 0.3));
-        if (rh < 0.6) roof = min(roof, sdBox(q - vec2(bw * 0.18, top + 0.42), vec2(0.42, 0.24)));
-        if (fract(rh * 7.0) < 0.4) roof = min(roof, sdBox(q - vec2(bw * 0.85, top + 0.6), vec2(0.16, 0.45)));
-        float sil = min(d, roof);
-        float a = fillA(sil) * city;
-        if (a > 0.0) {
-            float pal = hash1(id + 5.0);
-            vec3 bc = pal < 0.3 ? vec3(0.075, 0.032, 0.05) : (pal < 0.55 ? vec3(0.035, 0.035, 0.085) : (pal < 0.8 ? vec3(0.025, 0.05, 0.065) : vec3(0.055, 0.03, 0.08)));
-            bc *= (1.0 + 0.7 * uDawn) * (0.9 + 0.2 * hash1(id + 6.0));
-            // brick courses, a soft light from the street below, the cornice lighter
-            vec3 b = bc * (1.0 - 0.12 * (1.0 - smoothstep(0.02, 0.05, abs(fract(q.y / 0.24) - 0.5) * 0.24)) * lod(0.24));
-            b *= 0.85 + 0.3 * vnoise(q * vec2(2.0, 5.0)) * 0.5;
-            b += vec3(0.25, 0.14, 0.22) * exp(-q.y * 0.6) * 0.25 * uLamp;
-            b = mix(b, bc * 1.7, fillA(sdBox(q - vec2(bw * 0.5, top + 0.12), vec2(bw * 0.5 + 0.12, 0.14))));
-            b = mix(b, bc * 1.35, fillA(abs(q.y - GF) - 0.09) * step(q.x, bw) * step(0.0, q.x));   // the ledge over the shops
-            b = mix(b, mix(bc * 0.6, uFog * 0.6, 0.3), fillA(roof));
-            // the windows: three or four a floor, warm or cyan when lit (some with blinds), dark glass when not
-            if (q.y > GF && q.y < top - 0.2) {
-                float nw = bw > 6.0 ? 4.0 : 3.0;
-                float wcw = bw / nw;
-                float wi = floor(q.x / wcw), fi = floor((q.y - GF) / FH);
-                vec2 wq = vec2(q.x - (wi + 0.5) * wcw, q.y - GF - (fi + 0.5) * FH + 0.05);
-                float wd = sdBox(wq, vec2(0.3, 0.46));
-                float hw = hash1(id * 13.0 + wi * 3.0 + fi * 7.0);
-                float litW = step(hw, 0.58) * uLamp;
-                vec3 wc = hash1(id + 7.0) > 0.78 ? vec3(0.3, 0.9, 1.0) : mix(WARM, vec3(1.0, 0.86, 0.55), fract(hw * 9.0));
-                vec3 glass = mix(vec3(0.03, 0.04, 0.09) + uFog * 0.15, wc * (1.0 + 0.2 * (wq.y + 0.46)), litW);
-                glass *= 1.0 - 0.45 * step(0.6, fract(hw * 31.0)) * litW * step(0.5, fract(wq.y / 0.13)) * lod(0.13);   // blinds
-                b = mix(b, INK, fillA(wd - 0.06));
-                b = mix(b, glass, fillA(wd));
-                b = mix(b, bc * 1.6, fillA(sdBox(wq - vec2(0.0, -0.52), vec2(0.36, 0.05))));      // the sill
-                b += wc * exp(-max(wd, 0.0) * 4.0) * 0.08 * litW;
+// the hall and the tunnel's back walls
+void under(vec2 w) {
+    float hall = smoothstep(94.0, 94.2, w.x) * (1.0 - smoothstep(159.8, 160.0, w.x)) + step(w.x, 94.2) * step(SX - 2.0, w.x);
+    float ty = w.x < 500.0 ? PLAT : trackY(w.x);
+    float y = w.y - ty;
+    if (hall > 0.5) {
+        float up = w.x < 94.2 ? w.y - max(PLAT, GY - (w.x - SX) * 0.937) : y;
+        // glazed tiles, teal and cream
+        vec2 g = vec2(w.x / 0.62 + 0.5 * mod(floor(up / 0.31), 2.0), up / 0.31);
+        float t = hash(floor(g));
+        vec3 c = mix(C(0x2a8a8c), C(0x1f6a80), smoothstep(0.0, 8.0, up)) * (0.90 + 0.22 * t);
+        if (up < 2.1) c = C(0xc4503c) * (0.88 + 0.2 * t);
+        if (abs(up - 2.25) < 0.17) c = C(0xffe2b0);
+        if (abs(up - 6.35) < 0.10) c = C(0xffe2b0) * 0.9;
+        vec2 e = abs(fract(g) - 0.5);
+        c *= 1.0 - 0.18 * step(0.5 - 1.4 * gP / 0.31, e.y) - 0.14 * step(0.5 - 1.4 * gP / 0.62, e.x);
+        put(-1.0, c * uHall);
+        if (w.x > 94.2) {
+            float b = (w.x - 95.0) / 13.0, bi = floor(b), bx = (fract(b) - 0.5) * 13.0;
+            // posters in their frames; a clock; the station's roundel
+            vec2 q = vec2(abs(bx) - 2.75, y - 4.25);
+            float ps = sign(bx);
+            float d = box(q, vec2(1.05, 1.42));
+            cut(d - 0.16, C(0xffe8c0) * uHall, 0.2, 0.45);
+            vec2 pq = vec2(q.x * ps, q.y);
+            gA.rgb = mix(gA.rgb, poster(pq, vec2(1.05, 1.42), hash(vec2(bi, ps + 3.0))) * uHall * 1.15, sat(0.5 - d / gP));
+            vec2 r = vec2(bx, y - 5.0);
+            if (mod(bi, 2.0) < 0.5) {
+                float cd = length(r) - 1.0;
+                cut(cd - 0.2, C(0x5a2038) * uHall, 0.25, 0.5);
+                put(cd, C(0xfff6dc) * 1.15 * uHall);
+                float an = atan(r.x, r.y);
+                ink(max(abs(length(r) - 0.82) - 0.08, abs(fract(an / 6.28318 * 12.0 + 0.5) - 0.5) - 0.07), C(0x3a2040), 1.0);
+                float a2 = uTime * 0.105;
+                put(min(seg(r, vec2(0.0), vec2(0.42, 0.18)) - 0.065, seg(r, vec2(0.0), 0.72 * vec2(sin(a2), cos(a2))) - 0.045), C(0x3a2040));
+            } else {
+                cut(abs(length(r) - 0.92) - 0.22, C(0xf0b040) * uHall * 1.2, 0.25, 0.5);
+                cut(box(r, vec2(1.55, 0.27)), C(0xfff2d8) * uHall * 1.1, 0.2, 0.4);
+                ink(max(box(r, vec2(1.3, 0.09)), abs(fract(r.x * 2.6) - 0.5) - 0.34), C(0x30406a), 1.0);
             }
-            // the ground floor: a shop (a lit front, a door, an awning, its neon sign) or a front door and a shutter
-            bool isShop = hash1(id + 8.0) < 0.3 + 0.65 * shop;
-            if (q.y < GF) {
-                float fw = bw * 0.6;
-                vec2 sq0 = q - vec2(0.35 + fw * 0.5, 1.0);
-                float front = sdBox(sq0, vec2(fw * 0.5, 0.8));
-                vec2 dq = q - vec2(bw * 0.8, 0.9);
-                float door = sdBox(dq, vec2(0.38, 0.9));
-                if (isShop) {
-                    vec3 inC = mix(WARM, vec3(1.0, 0.9, 0.7), 0.3) * (0.5 + 0.5 * uLamp);
-                    inC *= 0.75 + 0.25 * step(0.5, fract(sq0.y * 1.6 + 0.3));                  // shelves inside
-                    if (hash1(id + 9.0) > 0.7) {
-                        // two arcade cabinets, their screens glowing
-                        float cab = abs(mod(sq0.x + fw * 0.5, 1.1) - 0.55);
-                        vec2 cq = vec2(cab, sq0.y + 0.1);
-                        inC = mix(inC, vec3(0.05, 0.04, 0.1), fillA(sdBox(cq, vec2(0.28, 0.65))));
-                        inC = mix(inC, neonCol(hash1(id + floor((sq0.x + fw * 0.5) / 1.1))) * 1.3, fillA(sdBox(cq - vec2(0.0, 0.25), vec2(0.18, 0.15))));
-                    }
-                    b = mix(b, INK, fillA(front - 0.08));
-                    b = mix(b, inC, fillA(front));
-                    b = mix(b, INK, fillA(door - 0.07));
-                    b = mix(b, inC * 0.9, fillA(door));
-                    b += inC * exp(-max(min(front, door), 0.0) * 2.5) * 0.1;
-                    // an awning (striped), or a neon shop sign across the front
-                    if (hash1(id + 10.0) < 0.45) {
-                        vec2 aq = q - vec2(0.35 + fw * 0.5, 1.98);
-)" +
-R"(                        float aw = sdBox(vec2(aq.x, aq.y), vec2(fw * 0.5 + 0.2 - aq.y * 0.3, 0.17));
-                        vec3 ac = neonCol(hash1(id + 11.0)) * 0.45;
-                        ac = mix(ac, vec3(0.85), 0.5 * step(0.5, fract(aq.x * 1.4)));
-                        b = mix(b, INK, fillA(aw - 0.05));
-                        b = mix(b, ac * (0.4 + 0.6 * uLamp), fillA(aw));
-                    } else {
-                        vec2 nq = q - vec2(bw * 0.5, 2.25);
-                        vec2 ns = vec2(bw * 0.38, 0.27);
-                        float sb = sdBox(nq, ns) - 0.05;
-                        vec3 nc = neonCol(hash1(id + 12.0));
-                        float on = uLamp * (0.85 + 0.15 * step(0.03, fract(uTime * 0.23 + hash1(id))));
-                        b = mix(b, vec3(0.02, 0.015, 0.04), fillA(sb));
-                        b = neonTube(b, abs(sb) - 0.0, nc, on * 0.8);
-                        b = neonTube(b, lettering(nq, ns - vec2(0.15, 0.06), 4.0 + floor(hash1(id + 13.0) * 4.0), id, false), neonCol(hash1(id + 14.0)), on);
-                    }
-                } else {
-                    b = mix(b, INK, fillA(door - 0.07));
-                    b = mix(b, vec3(0.06, 0.05, 0.08) + WARM * 0.25 * uLamp * step(0.5, hash1(id + 15.0)), fillA(door));
-                    float sh = sdBox(sq0, vec2(fw * 0.5, 0.8));
-                    vec3 shut = bc * 0.7 * (0.85 + 0.15 * step(0.5, fract(sq0.y * 4.0)));
-                    b = mix(b, INK, fillA(sh - 0.06));
-                    b = mix(b, shut, fillA(sh));
+            // a bench
+            vec2 s = vec2(abs(bx) - 5.0, y);
+            if (ps > 0.0) {
+                cut(rbox(s - vec2(0.0, 1.05), vec2(1.35, 0.15), 0.1), C(0xe0a050) * uHall, 0.2, 0.4);
+                cut(rbox(s - vec2(0.0, 1.95), vec2(1.35, 0.33), 0.12), C(0xd08a40) * uHall, 0.2, 0.4);
+                put(box(vec2(abs(s.x) - 0.95, s.y - 0.5), vec2(0.09, 0.5)), C(0x3a2040) * uHall);
+            }
+            // the ribs of the vault, their globes
+            float rb = 6.5 - abs(bx);
+            cut(rb - 0.42 - 0.10 * step(y, 0.7) - 0.5 * smoothstep(6.4, 9.4, y), mix(C(0xf4d8b0), C(0xe8b888), smoothstep(0.42, 0.0, rb)) * uHall, 0.35, 0.5);
+            vec2 gl = vec2(rb, y - 5.6);
+            float gd = length(gl) - 0.52;
+            glow(C(0xffd890) * exp(-max(gd, 0.0) * 0.45) * 0.34, 1.0);
+            put(gd, C(0xfff0c8) * 1.6);
+            put(box(gl - vec2(0.0, 0.6), vec2(0.2, 0.09)), C(0x5a2a3a));
+        }
+    } else {
+        // the tunnel: rings of brick, niches, a lamp every nine
+        float b = w.x / 9.0, bx = (fract(b) - 0.5) * 9.0;
+        vec2 g = vec2(w.x / 0.95 + 0.5 * mod(floor(y / 0.42), 2.0), y / 0.42);
+        float day = smoothstep(505.0, 575.0, w.x);
+        vec3 base = mix(C(0x4a2f7a), C(0x2a1f5a), smoothstep(0.0, 8.0, y));
+        base = mix(base, C(0xe08a5a), day * 0.6);
+        vec3 c = base * (0.85 + 0.3 * hash(floor(g)));
+        vec2 e = abs(fract(g) - 0.5);
+        c *= 1.0 - 0.22 * step(0.5 - 1.4 * gP / 0.42, e.y);
+        put(-1.0, c * 0.75);
+        cut(abs(bx) - 0.5, C(0x6a4aa0) * 0.62, 0.35, 0.5);
+        cut(arch(vec2(abs(bx) - 2.7, y), 0.85, 3.4), C(0x1a1238), 0.2, 0.3);
+        vec2 l = vec2(bx, y - 6.3);
+        glow(C(0xffb050) * exp(-length(l) * 0.55) * 0.85, 1.0 - 0.6 * day);
+        put(length(l) - 0.34, C(0xffe0a0) * 1.7);
+        for (int i = 0; i < 3; i++) put(abs(y - 7.15 - 0.22 * float(i) + 0.16 * cos(bx / 4.5 * 3.14159)) - 0.05, C(0x180f34));
+    }
+    // the light falling, the floor
+    gA.rgb *= 0.62 + 0.38 * smoothstep(0.0, 5.0, y) + 0.1;
+}
+)" R"(
+void lamp(vec2 q, float on, vec3 lc) {
+    // a street lamp: a curled post, its cone of light, its pool
+    float cone = max(abs(q.x - 0.0) - 0.35 - 0.30 * (6.4 - q.y), max(q.y - 6.4, -q.y));
+    glow(lc * 0.17 * smoothstep(0.35, -0.7, cone) * smoothstep(-1.0, 6.4, q.y), on);
+    glow(lc * 0.55 * exp(-length(q - vec2(0.0, 6.7)) * 0.75), on);
+    vec3 post = C(0x1c1a3c) * (0.6 + uLight * 0.6);
+    cut(box(q - vec2(1.25, 3.7), vec2(0.11, 3.7)), post, 0.2, 0.3);
+    put(max(abs(length(q - vec2(0.62, 7.4)) - 0.63) - 0.08, 7.4 - q.y), post);
+    cut(rbox(q - vec2(1.25, 0.4), vec2(0.27, 0.45), 0.08), post, 0.15, 0.3);
+    cut(max(abs(q.x) - 0.35 - 0.35 * (7.2 - q.y), abs(q.y - 7.0) - 0.25), post * 1.4, 0.15, 0.3);
+    put(ell(q - vec2(0.0, 6.62), vec2(0.42, 0.30)), mix(C(0x8a9ac0) * uLight, lc * 2.0, on));
+}
+void grassEdge(vec2 w, float y0, float hgt, vec3 a, vec3 b, float seed) {
+    // tufts of blades along an edge
+    if (w.y < y0 - 0.2 || w.y > y0 + 1.5 * hgt) return;
+    for (int k = 0; k < 2; k++) {
+        float cw = 0.55 + 0.2 * float(k), x = w.x + seed + float(k) * 0.3, i = floor(x / cw);
+        for (int j = -1; j <= 1; j++) {
+            float id = i + float(j), h = hash(vec2(id, seed + float(k)));
+            vec2 q = vec2(x - (id + 0.5) * cw, w.y - y0);
+            float ln = (h - 0.5) * 1.2 + 0.10 * sin(uTime * 1.1 + id * 0.6);
+            put(leafD(rot(-(1.5708 + ln)) * q, hgt * (0.55 + 0.7 * fract(h * 7.0)), 0.075, 0.2 * sign(ln)), mix(a, b, fract(h * 13.0)));
+        }
+    }
+}
+void flowers(vec2 w, float y0, float dens, float seed) {
+    if (w.y < y0 - 0.1 || w.y > y0 + 1.5) return;
+    float cw = 0.9, x = w.x + seed, i = floor(x / cw);
+    for (int j = -1; j <= 1; j++) {
+        float id = i + float(j);
+        vec2 h = hash2(vec2(id, seed));
+        if (h.x > dens) continue;
+        float hh = 0.45 + 0.65 * h.y;
+        vec2 q = vec2(x - (id + 0.5) * cw - 0.06 * sin(uTime + id) * hh, w.y - y0);
+        put(max(abs(q.x) - 0.03, abs(q.y - hh * 0.5) - hh * 0.5), uLeaf[0].rgb * uLight);
+        vec2 c = q - vec2(0.0, hh);
+        float an = atan(c.y, c.x), k = fract(h.y * 11.0);
+        vec3 fc = k < 0.3 ? C(0xff5a5a) : k < 0.55 ? C(0xfff4e0) : k < 0.8 ? C(0xffc030) : C(0x9a6af0);
+        cut(length(c) - 0.17 - 0.06 * cos(an * 5.0 + id), fc * uLight, 0.06, 0.3);
+        put(length(c) - 0.065, C(0xffd040) * uLight);
+    }
+}
+// the ground out of the city: strips of earth and grass coming toward us
+void country(vec2 w, float zf, float zo, float zg) {
+    vec3 g1 = uLeaf[0].rgb * uLight, g2 = uLeaf[1].rgb * uLight, g3 = uLeaf[2].rgb * uLight;
+    vec3 sn = C(0xdceaff) * (0.12 + 0.88 * mix(uLight, vec3(0.72, 0.84, 1.10) * dot(uLight, vec3(0.33)), 0.6));
+    g2 = mix(g2, sn, 0.80 * uSnow); g3 = mix(g3, sn * 0.9, 0.45 * uSnow); g1 = mix(g1, sn * 0.72, 0.62 * uSnow);
+    vec3 path = mix(mix(C(0xf0c080), C(0xb08a5a), zo), C(0xf6b078), zg) * uLight;
+    grassEdge(w, GY + 0.42, 0.9, g2, g3, 1.0);
+    if (zo < 0.6) flowers(w, GY + 0.4, 0.45, 5.0);
+    cut(w.y - GY - 0.45 - 0.07 * sin(w.x * 0.9), g2 * 0.92, 0.3, 0.3);
+    cut(w.y - GY - 0.18 - 0.06 * sin(w.x * 0.7 + 1.0), path, 0.25, 0.4);
+    vec2 st = vec2(w.x / 1.7, (w.y - GY + 0.5) / 0.55), si = floor(st);
+    vec2 h = hash2(si + 3.0);
+    cut(ell((fract(st) - 0.5 - 0.3 * (h - 0.5)) * vec2(1.7, 0.55), vec2(0.30 + 0.22 * h.x, 0.10 + 0.05 * h.y)) + step(0.0, w.y - GY - 0.02) + step(w.y, GY - 0.95), path * (0.72 + 0.2 * h.y), 0.08, 0.3);
+    // strips in front, darker and darker
+    for (int i = 0; i < 4; i++) {
+        float fi = float(i), y0 = GY - 0.95 - 0.95 * fi + 0.12 * sin(w.x * (0.55 + 0.1 * fi) + fi * 2.0);
+        if (w.y > y0 + 2.2 || (i < 3 && w.y < y0 - 1.5)) continue;                          // (above it, or under the next one)
+        vec3 c = mix(g2, g1, 0.25 + 0.25 * fi) * (1.0 - 0.13 * fi);
+        grassEdge(w, y0 - 0.1, 0.85 + 0.12 * fi, c * 0.95, mix(c, g3, 0.35), 10.0 + fi * 7.0);
+        if (i < 3) flowers(w, y0, (zo > 0.5 ? 0.12 : 0.42) - 0.08 * fi, 20.0 + fi * 3.0);
+        cut(w.y - y0, c, 0.4, 0.4);
+    }
+}
+vec3 water(vec2 p, vec2 w, float line, vec3 tint) {
+    vec3 m = mirror(p, line - uCamY, 0.35, 1.0);
+    float k = (line - w.y);
+    float s = sin(w.x * 0.8 + uTime * 0.5 + 3.0 * sin(k * 2.3)) * sin(k * 5.2 - uTime * 0.7 + sin(w.x * 0.35));
+    vec3 c = mix(m, tint, 0.45 + 0.06 * k);
+    c = mix(c, uSkyH * 1.1 + vec3(0.05), 0.55 * smoothstep(0.62, 0.70, s));
+    c *= 1.0 - 0.10 * smoothstep(-0.55, -0.62, s);
+    return c;
+}
+void main() {
+    vec2 p = screenP(vUv);
+    gP = uPx; gA = vec4(0.0);
+    vec2 w = vec2(p.x + uD, p.y + uCamY);
+    float x = w.x;
+    vec3 stone = C(0x8f8ac8) * uLight;
+    if (x < 640.0) {
+        float cav = cavity(w);
+        // the station's kiosk behind the stairs: a fan of coloured glass, a lantern sign
+        if (x > 70.0 && x < 104.0) {
+            vec2 q = w - vec2(84.5, GY - 12.0 * uFold);
+            vec3 iron = C(0x1f4a4a) * (0.5 + uLight);
+            float fan = max(ell(q - vec2(0.0, 4.9), vec2(7.6, 3.6)), 4.9 - q.y);
+            float an = atan((q.y - 4.4) / 3.6, q.x / 7.6);
+            glow(C(0xffb050) * exp(-max(fan, 0.0) * 0.5) * 0.25, 1.0);
+            cut(fan - 0.22, iron, 0.4, 0.4);
+            float seg0 = an / 3.14159 * 11.0, rr = length((q - vec2(0.0, 4.4)) / vec2(7.6, 3.6));
+            vec3 gl = mix(C(0xffa03a), C(0xff5a4a), step(0.5, fract(floor(seg0) * 0.5)));
+            if (rr < 0.62) gl = mix(C(0xffe09a), C(0xffb84a), step(0.5, fract(floor(seg0) * 0.5)));
+            put(fan, gl * 1.1);
+            ink(max(fan, min(abs(fract(seg0) - 0.5) < 0.0 ? 0.0 : (0.5 - abs(fract(seg0) - 0.5)) * 0.8 - 0.05, abs(rr - 0.62) * 4.0 - 0.09)), iron, 1.0);
+            put(box(vec2(abs(q.x) - 7.1, q.y - 2.5), vec2(0.17, 2.5)), iron);
+            cut(rbox(q - vec2(0.0, 5.1), vec2(3.4, 0.62), 0.2), C(0x7a2038) * 1.0, 0.3, 0.5);
+            for (int i = 0; i < 5; i++) { vec2 o = q - vec2(-2.4 + 1.2 * float(i), 5.1); put(i == 2 ? min(length(o + vec2(0.0, 0.07)) - 0.28, length(vec2(abs(o.x) - 0.24, o.y - 0.2)) - 0.13) : length(o) - 0.17, C(0xffe2a0) * 1.4); }
+            // the railing in front of the houses
+            put(max(min(abs(fract(q.x * 1.1) - 0.5) / 1.1 - 0.05, abs(q.y - 1.9) - 0.09), max(abs(q.x) - 7.0, max(q.y - 2.0, -q.y))), iron);
+        }
+        // lamps, benches, post boxes along the pavement
+        if (x < 600.0) {
+            float lp = 19.0, li = floor(x / lp);
+            vec2 q = vec2(x - (li + 0.5) * lp, w.y - GY - 0.3 + 12.0 * uFold);
+            float lx = (li + 0.5) * lp;
+            if (lx < 72.0 || lx > 102.0) {
+                lamp(q, 1.0, uWarm);
+                float h = hash(vec2(li, 41.0));
+                vec2 b = q - vec2(-5.0, 0.0);
+                if (h < 0.4) {        // a bench under a small tree
+                    put(box(b - vec2(-2.4, 1.6), vec2(0.12, 1.6)), C(0x3a2050) * uLight);
+                    roundTree(b - vec2(-2.4, 4.1), 1.55, uLeaf[0].rgb * uLight, uLeaf[2].rgb * uLight, h);
+                    cut(rbox(b - vec2(-2.4, 0.4), vec2(0.7, 0.42), 0.1), C(0xb0603a) * uLight, 0.2, 0.4);
+                    cut(rbox(b - vec2(0.0, 1.0), vec2(1.3, 0.13), 0.08), C(0xd08048) * uLight, 0.2, 0.4);
+                    cut(rbox(b - vec2(0.0, 1.75), vec2(1.3, 0.24), 0.08), C(0xd08048) * uLight, 0.2, 0.4);
+                    put(box(vec2(abs(b.x) - 1.0, b.y - 0.5), vec2(0.08, 0.5)), C(0x1c1a3c) * (0.6 + uLight));
+                } else if (h < 0.65) {   // a post box
+                    cut(rbox(b - vec2(0.0, 1.55), vec2(0.62, 1.5), 0.5), C(0xe0403a) * uLight * 1.1, 0.25, 0.45);
+                    ink(box(b - vec2(0.0, 2.25), vec2(0.34, 0.06)), C(0x2a1030), 1.0);
+                    ink(box(b - vec2(0.0, 1.6), vec2(0.26, 0.24)), C(0xffe8c0) * uLight, 1.0);
+                    ink(abs(b.y - 0.35) - 0.08, C(0x2a1030), 0.35);
+                } else if (h < 0.85) {   // a bicycle leaning on its stand
+                    vec3 bc = C(0x38c0b0) * uLight;
+                    put(abs(length(b - vec2(-0.85, 0.7)) - 0.62) - 0.06, C(0x17142e));
+                    put(abs(length(b - vec2(0.95, 0.7)) - 0.62) - 0.06, C(0x17142e));
+                    float fr = min(min(seg(b, vec2(-0.85, 0.7), vec2(-0.25, 1.6)), seg(b, vec2(-0.25, 1.6), vec2(0.72, 1.6))), min(seg(b, vec2(0.05, 0.7), vec2(0.72, 1.6)), min(seg(b, vec2(-0.85, 0.7), vec2(0.05, 0.7)), min(seg(b, vec2(0.95, 0.7), vec2(0.65, 2.0)), seg(b, vec2(0.05, 0.7), vec2(-0.32, 1.85))))));
+                    cut(fr - 0.07, bc, 0.1, 0.3);
+                    put(min(rbox(b - vec2(-0.35, 1.95), vec2(0.3, 0.09), 0.08), seg(b, vec2(0.65, 2.0), vec2(0.38, 2.12)) - 0.06), C(0x2a1838));
+                    cut(rbox(b - vec2(1.05, 1.75), vec2(0.36, 0.26), 0.06), C(0xe0a058) * uLight, 0.1, 0.35);
                 }
             }
-            // a fire escape up one side: a landing at each floor, a ladder between them
-            if (hash1(id + 16.0) < 0.3 && q.x < 1.7 && q.y > GF - 0.2) {
-                float fy = mod(q.y - GF, FH);
-                float landing = abs(fy - 0.05) - 0.04;
-                float rail = max(abs(fy - 0.5) - 0.025, 0.0);
-                float ladder = abs(q.x - 0.4 - fy * 0.55) - 0.04;
-                float fe = min(min(landing, rail + 0.0), ladder);
-                fe = max(fe, max(q.x - 1.6, 0.15 - q.x));
-                b = mix(b, INK, fillA(fe) * step(q.y, top - 0.3));
-            }
-            // a tall vertical neon sign at one corner
-            if (hash1(id + 17.0) < 0.15 + 0.55 * shop) {
-                float side = hash1(id + 18.0) < 0.5 ? bw - 0.2 : 0.2;
-                vec2 vq = q - vec2(side, GF + 1.2 + 1.3 * hash1(id + 19.0));
-                vec2 vs = vec2(0.32, 1.0 + 0.6 * hash1(id + 20.0));
-                float vb = sdBox(vq, vs) - 0.05;
-                vec3 nc = neonCol(hash1(id + 21.0));
-                b = mix(b, vec3(0.02, 0.015, 0.04), fillA(vb));
-                b = neonTube(b, abs(vb), nc, uLamp * 0.8);
-                b = neonTube(b, lettering(vq, vs - vec2(0.1, 0.12), 3.0 + floor(hash1(id + 22.0) * 3.0), id + 5.0, true), nc, uLamp);
-            }
-            b = mix(b, INK, fillA(abs(sil) - 0.045));     // the outline
-            c = mix(c, b, a);
+        }
+        // the pavement behind the cub
+        if (x < 606.0) cut(max(w.y - GY - 0.42, GY - 2.2 - w.y), stone * 0.62, 0.3, 0.35);
+        if (uSnow > 0.01 && x < 606.0) cut(max(w.y - GY - 0.50 - 0.10 * sin(x * 0.9) - 0.05 * sin(x * 2.3), GY - 0.1 - w.y) + (1.0 - uSnow), C(0xe4eeff) * (0.15 + 0.85 * uLight), 0.2, 0.35);
+        // underground
+        if (w.y < GY + 0.3 || x > 545.0) {
+            if (cav < 0.2 && w.y < GY - 0.0) under(w);
+            else if (cav < 0.2 && x > 540.0 && w.y < GY) under(w);
         }
     }
-    // under the buildings, down to the near pavement: the far pavement (its kerb catching the light) and the wet road
-    // (the buildings stand on it, never floating over the city behind)
-    float gz = zCity((p.x + uD * k) / k);
-    float gyq = p.y - (GY0 + 0.6);
-    if (gz > 0.005 && gyq < 0.02) {
-        vec3 pave = vec3(0.05, 0.04, 0.08) * (1.0 + 0.7 * uDawn);
-        vec3 road = vec3(0.026, 0.022, 0.05) * (1.0 + 0.7 * uDawn);
-        vec3 g = mix(road, pave, step(-0.5, gyq));
-        g = mix(g, pave * 2.2, fillA(abs(gyq + 0.5) - 0.04));                                          // the kerb
-        g += WARM * 0.05 * uLamp * smoothstep(-2.5, -0.5, gyq) * (0.6 + 0.4 * vnoise(vec2(p.x * 0.7, gyq * 6.0)));   // the shops' light on it
-        g = mix(g, INK, fillA(abs(gyq) - 0.03));
-        c = mix(c, g, gz);
+)" R"(
+    // the river under the viaduct, the canal along the works
+    float zr = smoothstep(603.0, 604.0, x) * (1.0 - smoothstep(1251.0, 1252.0, x));
+    if (x > 596.0 && x < 1256.0) {
+        float line = GY - 1.2;
+        if (w.y < line && zr > 0.0) {
+            put(-1.0, water(p, w, line, mix(uSkyT, C(0x2a78b8), 0.55) * 1.05));
+            // little paper sails
+            float bw = 23.0, sx = x - uD * 0.35 + uTime * 0.3, bi = floor(sx / bw);
+            vec2 q = vec2(sx - (bi + 0.5) * bw, w.y - line + 1.5 + 0.06 * sin(uTime + bi));
+            cut(max(abs(q.x) - 0.9 - 0.5 * q.y, abs(q.y - 0.12) - 0.16), C(0xc04a3a) * uLight, 0.15, 0.3);
+            cut(max(max(-q.x + 0.06, q.x * 1.5 + q.y - 2.3), 0.4 - q.y), C(0xfff2dc) * uLight * 1.05, 0.15, 0.3);
+            cut(max(max(q.x + 0.06, -q.x * 2.2 + q.y - 1.9), 0.4 - q.y), C(0xffb060) * uLight, 0.15, 0.3);
+        }
+        // the viaduct: arches of stone, a line of light on its edge
+        float sp = 15.0, ax = (fract(x / sp) - 0.5) * sp, y = w.y - GY;
+        float hole = ell(vec2(ax, y + 6.0), vec2(6.4, 4.7));
+        if (y < -6.0) hole = abs(ax) - 6.4;
+        float d = max(max(y, -hole), -(x - 600.0));
+        d = max(d, x - 1252.0);
+        vec3 vs = C(0xd88a78) * uLight;
+        vec2 g = vec2(x / 1.5 + 0.5 * mod(floor(y / 0.7), 2.0), y / 0.7);
+        cut(d, vs * (0.86 + 0.2 * hash(floor(g))), 0.6, 0.4);
+        ink(max(d + 0.05, min(abs(fract(g.y) - 0.5) < 0.0 ? 1.0 : (0.5 - abs(fract(g.y) - 0.5)) * 0.7 - 0.02, 1.0)), vs * 0.7, 0.6);
+        cut(max(abs(hole - 0.28) - 0.28, max(y + 0.6, 600.5 - x)), vs * 1.2, 0.25, 0.35);
+        cut(max(abs(y + 0.28) - 0.28, abs(x - 926.0) - 326.0), vs * 1.32, 0.3, 0.45);
+        // the wire's posts
+        float px = (fract(x / 30.0) - 0.5) * 30.0;
+        vec3 ir = C(0x4a3060) * uLight;
+        if (x < 1290.0) {
+            put(max(box(vec2(px, y - 5.0), vec2(0.13, 5.0)), 604.0 - x), ir);
+            put(max(min(seg(vec2(px, y), vec2(0.0, 8.9), vec2(-2.4, 9.4)), seg(vec2(px, y), vec2(0.0, 9.9), vec2(-2.4, 9.4))) - 0.07, 604.0 - x), ir);
+            put(max(abs(y - 9.3 + 0.35 * (1.0 - 4.0 * (px / 30.0) * (px / 30.0))) - 0.03, 604.0 - x), ir);
+        }
     }
-    // the power lines: a pole every 14, two wires sagging between them
-    float pu = p.x + uD * k + 0.7;
-    float pid = floor(pu / 14.0);
-    float pcity = zCity(((pid + 0.5) * 14.0 - 0.7) / k);
-    if (pcity > 0.005) {
-        float pt = pu / 14.0 - pid;
-        float top = GY0 + 11.2;
-        float pole = max(abs((pt - 0.5) * 14.0) - 0.08, p.y - top - 0.2);
-        float arm = max(abs((pt - 0.5) * 14.0) - 0.6, abs(p.y - top + 0.1) - 0.06);
-        float s = fract(pt + 0.5);
-        float w1 = abs(p.y - (top - 0.1 - 1.3 * 4.0 * s * (1.0 - s))) - 0.025;
-        float w2 = abs(p.y - (top - 0.6 - 1.0 * 4.0 * s * (1.0 - s))) - 0.025;
-        c = mix(c, INK, fillA(min(min(pole, arm), min(w1, w2))) * pcity * step(GY0 + 0.6, p.y));
+    // the terminus and the works' quay
+    if (x > 1246.0 && x < 1366.0) {
+        float y = w.y - GY;
+        float end = x - 1350.0 + 0.5 * sin(w.y * 2.0);
+        vec3 ir = C(0x2a4a6a) * uLight;
+        float yq = y;
+        y -= 14.0 * uFold;          // (it lifts away in the drop)
+        if (x > 1290.0 && x < 1340.0) {      // the platform's canopy
+            float cw = 9.0, cx = (fract((x - 1292.0) / cw) - 0.5) * cw;
+            float roof = max(max(y - 9.6, 8.05 - y), abs(x - 1314.5) - 22.5 + (y - 8.0) * 0.9);
+            cut(roof, C(0xd84a44) * uLight, 0.4, 0.4);
+            ink(max(roof, abs(fract((x + (x - 1314.5) * (y - 8.0) * -0.03) / 1.1) - 0.5) - 0.25), C(0xb8343c) * uLight, 0.8);
+            cut(max(abs(y - 9.62) - 0.14, abs(x - 1314.5) - 21.2), C(0xffd8a8) * uLight, 0.2, 0.3);
+            float fr = max(abs(y - 7.75) - 0.42 + 0.22 * abs(sin(x * 2.6)), abs(x - 1314.5) - 22.5);
+            cut(fr, C(0xffe8c8) * uLight, 0.2, 0.35);
+            put(max(box(vec2(cx, y - 3.9), vec2(0.14, 3.9)), abs(x - 1314.5) - 21.0), ir);
+            put(max(min(seg(vec2(abs(cx), y), vec2(0.0, 5.9), vec2(1.5, 7.4)), abs(length(vec2(abs(cx) - 0.72, y - 7.0)) - 0.3)) - 0.07, abs(x - 1314.5) - 21.0), ir);
+            vec2 l = vec2(abs(cx) - 4.5, y - 6.7);
+            if (abs(x - 1314.5) < 20.0) { glow(uWarm * exp(-length(l) * 0.8) * 0.35, 1.0); cut(length(l) - 0.34, C(0xffe0a0) * 1.4, 0.1, 0.3); put(box(l - vec2(0.0, 0.5), vec2(0.05, 0.3)), ir); }
+            vec2 s = vec2(x - 1318.0, y - 5.6);  // its board: an arrow to the hills
+            cut(rbox(s, vec2(2.6, 0.62), 0.15), C(0x2a6a7a) * uLight, 0.3, 0.45);
+            ink(min(box(s + vec2(0.5, 0.0), vec2(1.2, 0.08)), max(abs(s.y) - (1.5 - s.x) * 0.6, 0.75 - s.x)), C(0xfff0c8) * 1.1, 1.0);
+        }
+        y = yq;
+        // the quay's lamps and rails
+        float lx = (fract((x - 1340.0) / 14.0) - 0.5) * 14.0;
+        if (x > 1340.0 && x < 1354.0) lamp(vec2(lx, y - 0.3), 0.6, uWarm);
+        vec3 qs = C(0xe0a088) * uLight;
+        float line = GY - 2.0;
+        if (w.y < line && x < 1350.0) put(-1.0, water(p, w, line, mix(uSkyT, C(0x207a90), 0.5)));
+        float d = max(max(y - 0.36, -1.75 - y), max(1246.0 - x, end));
+        cut(d, qs * 0.78, 0.4, 0.4);
+        vec2 g = vec2(x / 1.15 + 0.5 * mod(floor(y / 0.55), 2.0), y / 0.55);
+        ink(max(d, y + 0.35), qs * (0.74 + 0.34 * hash(floor(g))) , 0.75);
+        cut(max(abs(y + 0.30) - 0.15, max(1246.0 - x, end)), qs * 1.25, 0.25, 0.4);
+        if (x < 1331.0) put(max(abs(y - 0.40) - 0.07, x - 1330.0), ir * 1.4);
+        cut(rbox(vec2(x - 1331.0, y - 0.95), vec2(0.45, 0.8), 0.1), C(0xe8503a) * uLight, 0.2, 0.4);
+        // bollards
+        vec2 b = vec2((fract(x / 8.0) - 0.5) * 8.0, y + 0.1);
+        if (x > 1334.0 && end < -1.0) { cut(min(box(b - vec2(0.0, 0.2), vec2(0.18, 0.4)), rbox(b - vec2(0.0, 0.6), vec2(0.32, 0.14), 0.1)), ir * 0.8, 0.15, 0.35); }
     }
-    return c;
-}
-
-// black silhouettes at the very front (layer k > 1): bins, sign posts, bollards, a traffic light, standing at the
-// pavement's front edge
-vec3 cityFront(vec2 p, vec2 w, vec3 c, float k) {
-    float cw = 15.0;
-    float u = p.x + uD * k;
-    float id = floor(u / cw);
-    float city = zCity(((id + 0.5) * cw) / k);
-    float ind = COUNTRY ? zInd(((id + 0.5) * cw) / k) * (1.0 - city) : 0.0;
-    if (max(city, ind) <= 0.005 || hash1(id + 71.0) > 0.6) return c;
-    float lx = u - (id + 0.5) * cw + (hash1(id + 72.0) - 0.5) * 8.0;
-    vec2 q = vec2(lx, w.y - (GY0 - 1.8));
-    float t = hash1(id + 73.0);
-    float d;
-    if (COUNTRY && ind > city) {
-        // the works: a stretch of chain-link fence (its mesh, barbed wire on top), drums, a stack of pallets and
-        // crates, a warning sign on its post
-        city = ind;
-        if (t < 0.35) {
-            float post = max(abs(mod(q.x + 1.2, 2.4) - 1.2) - 0.07, q.y - 3.0);
-            vec2 m = vec2(q.x + q.y, q.x - q.y) / 0.32;
-            float mesh = min(abs(fract(m.x) - 0.5), abs(fract(m.y) - 0.5)) * 0.32 * 0.7071 - 0.012;
-            mesh = mix(0.03, mesh, lod(0.32));
-            float fence = min(post, max(mesh, q.y - 2.7));
-            fence = min(fence, abs(q.y - 2.7) - 0.04);
-            fence = min(fence, max(abs(q.y - 3.05 - 0.08 * sin(q.x * 9.0)) - 0.025, abs(q.x) - 3.6));
-            d = max(max(fence, abs(q.x) - 3.6), -q.y);
-        } else if (t < 0.6) {
-            float bx = mod(q.x + 0.55, 1.1) - 0.55;
-            float n = floor((q.x + 0.55) / 1.1);
-            d = max(sdBox(vec2(bx, q.y - 0.75), vec2(0.42, 0.75)) - 0.04, abs(n) - 1.0 - step(0.5, hash1(id + 74.0)) * 0.0);
-            d = max(d, -max(abs(bx) - 0.48, abs(abs(q.y - 0.75) - 0.35) - 0.03) );
-            d = max(d, abs(q.x) - 1.65);
-        } else if (t < 0.85) {
-            d = sdBox(q - vec2(0.0, 0.12), vec2(1.2, 0.12));
-            d = min(d, sdBox(q - vec2(-0.3, 0.95), vec2(0.8, 0.7)));
-            d = min(d, sdBox(q - vec2(0.75, 0.55), vec2(0.45, 0.4)));
-            d = min(d, sdBox(q - vec2(-0.1, 2.0), vec2(0.5, 0.35)));
-            d = max(d, -max(abs(q.y - 0.12) - 0.05, abs(abs(q.x) - 0.6) - 0.15));
+    if (x > 1346.0) {
+        float zo = smoothstep(1392.0, 1406.0, x) * (1.0 - smoothstep(1462.0, 1474.0, x)), zg = smoothstep(1466.0, 1478.0, x);
+        vec4 keep = gA;
+        float y = w.y - GY;
+        // a wooden fence in the fields; stone lanterns in the forest and the glade
+        if (x < 1398.0) {
+            float fx = (fract(x / 3.4) - 0.5) * 3.4;
+            vec3 wd = C(0xd8915a) * uLight;
+            cut(max(abs(y - 1.25 - 0.06 * sin(x)) - 0.13, 1356.0 - x), wd, 0.2, 0.35);
+            cut(max(abs(y - 2.0 + 0.05 * sin(x * 1.3)) - 0.13, 1356.0 - x), wd, 0.2, 0.35);
+            cut(max(box(vec2(fx, y - 1.2), vec2(0.17, 1.4)), 1356.0 - x), wd * 1.12, 0.2, 0.35);
         } else {
-            d = sdBox(q - vec2(0.0, 1.6), vec2(0.07, 1.6));
-            vec2 tq = q - vec2(0.0, 3.4);
-            d = min(d, max(dot(vec2(abs(tq.x), tq.y), vec2(0.866, 0.5)) - 0.35, -tq.y - 0.45) - 0.04);
+            float lp = 15.0, li = floor(x / lp);
+            vec2 q = vec2(x - (li + 0.5) * lp, y - 0.2);
+            vec3 st = mix(C(0x9ab0a0), C(0xd8a8a0), zg) * uLight;
+            if ((li + 0.5) * lp < 1506.0) {
+            glow(uWarm * exp(-length(q - vec2(0.0, 2.55)) * 0.55) * 0.55, 1.0);
+            cut(box(q - vec2(0.0, 0.2), vec2(0.85, 0.25)), st * 0.8, 0.2, 0.4);
+            cut(max(abs(q.x) - 0.32 - 0.06 * abs(q.y - 1.1), abs(q.y - 1.1) - 0.8), st * 0.9, 0.2, 0.4);
+            cut(box(q - vec2(0.0, 1.98), vec2(0.78, 0.15)), st, 0.2, 0.4);
+            cut(box(q - vec2(0.0, 2.55), vec2(0.60, 0.46)), st * 0.7, 0.2, 0.4);
+            put(rbox(q - vec2(0.0, 2.55), vec2(0.38, 0.33), 0.1), C(0xffc050) * 1.9);
+            put(box(q - vec2(0.0, 2.55), vec2(0.04, 0.33)), st * 0.5);
+            cut(max(max(abs(q.x) * 0.55 + q.y - 3.75 - 0.10 * q.x * q.x, 3.0 - q.y), abs(q.x) - 1.55), st, 0.25, 0.45);
+            cut(length(q - vec2(0.0, 3.75)) - 0.2, st * 1.1, 0.1, 0.3);
+            cut(max(max(abs(q.x) * 0.55 + q.y - 3.75 - 0.10 * q.x * q.x, 3.32 - q.y + 0.1 * sin(q.x * 7.0)), abs(q.x) - 1.4), uLeaf[1].rgb * uLight, 0.1, 0.3);
+            }
         }
-    } else if (t < 0.3) {          // two bins
-        d = min(sdBox(q - vec2(0.0, 0.75), vec2(0.38 - q.y * 0.03, 0.75)), sdBox(q - vec2(0.0, 1.55), vec2(0.45, 0.07)));
-        d = min(d, sdBox(q - vec2(1.0, 0.65), vec2(0.34, 0.65)));
-    } else if (t < 0.6) {   // a sign post, its arrows
-        d = sdBox(q - vec2(0.0, 2.6), vec2(0.08, 2.6));
-        d = min(d, sdBox(q - vec2(0.6, 4.6), vec2(0.65, 0.22)) - 0.02);
-        d = min(d, sdBox(q - vec2(-0.5, 4.0), vec2(0.6, 0.2)) - 0.02);
-    } else if (t < 0.8) {   // bollards
-        float bx = mod(q.x + 0.75, 1.5) - 0.75;
-        d = max(sdBox(vec2(bx, q.y - 0.5), vec2(0.13, 0.5)) - 0.04, abs(q.x) - 2.3);
-    } else {                // a traffic light
-        d = min(sdBox(q - vec2(0.0, 2.8), vec2(0.09, 2.8)), sdBox(q - vec2(0.0, 5.3), vec2(0.28, 0.7)) - 0.06);
+        vec4 bk = gA;
+        float blend = x - 1350.0 + 0.5 * sin(w.y * 2.0);
+        // the stream and its bridge
+        float sd = abs(x - 1461.0 + 0.8 * sin(w.y * 0.7)) - 4.2;
+        country(w, 1.0 - zo - zg, zo, zg);
+        if (x < 1352.0) gA = mix(keep, gA, sat(0.5 + blend / gP));
+        if (abs(x - 1461.0) < 9.0) {
+            float bankY = GY + 0.1;
+            float dst = max(sd, w.y - bankY);
+            gA.rgb = mix(gA.rgb, water(p, w, bankY, mix(uLeaf[1].rgb, C(0x3a9ac0), 0.6) * uLight), sat(0.5 - dst / gP));
+            ink(max(dst, abs(fract((w.y) * 0.9 + 0.2 * sin(x * 2.0)) - 0.5) - 0.03), vec3(1.0) * uLight, 0.5);
+            cut(max(abs(sd - 0.25) - 0.3 - 0.12 * sin(w.y * 5.0), w.y - bankY + 0.5), C(0x8a9a98) * uLight, 0.25, 0.4);
+            // the bridge: a red arch of planks
+            float by = GY - 0.12 , bx = x - 1461.0;
+            vec3 rd = C(0xe04a34) * uLight;
+            cut(max(abs(w.y - by + 0.28 ) - 0.28, abs(bx) - 6.0), rd, 0.4, 0.5);
+            cut(max(abs(w.y - by - 1.75) - 0.12, abs(bx) - 6.2), rd * 1.15, 0.2, 0.4);
+            float pq = (fract(bx / 2.0 + 0.5) - 0.5) * 2.0;
+            cut(max(box(vec2(pq, w.y - by - 0.9), vec2(0.13, 1.05)), abs(bx) - 6.2), rd * 1.1, 0.2, 0.4);
+        }
     }
-    vec3 sc = vec3(0.012, 0.01, 0.02) + uFog * 0.08 * uDawn;
-    return mix(c, sc, fillA(d) * city);
-}
-
-// ---- out of the city, in the same drawn style: thin inked outlines (a dark shade of each thing's own color, hazed
-// with its layer), flat shading in two tones, small details, layers of parallax (the far ones slowest, the silhouettes
-// at the very front fastest); the light of the hour on all of it (dawn, morning, gold, sunset)
-vec3 inkOf(vec3 col) { return col * 0.3 + INK * 0.6; }
-// a shape (distance d) filled with b, its outline (half width t) in ink, at alpha a
-vec3 drawn(vec3 c, float d, vec3 b, vec3 ink, float t, float a) {
-    float al = fillA(d - t) * a;
-    if (al <= 0.0) return c;
-    return mix(c, mix(b, ink, fillA(abs(d) - t)), al);
-}
-// a daylight color under the hour's light (dim before the dawn, warmed by the sun)
-vec3 dayLit(vec3 col) { return col * mix(vec3(1.0), uSunCol, 0.3) * (0.45 + 0.55 * uDawn); }
-float ridgeN(float x) { return 1.0 - abs(2.0 * vnoise(vec2(x, 0.37)) - 1.0); }
-// the place a middle layer shows at a cell's screen x
-float xMid(float sx) { return uD + sx * 2.0; }
-
-// misty mountains far away, three rows (the furthest palest and slowest): ridged peaks, the slopes facing the sun lit
-// and the others shaded in flat tones, a soft inked crest, mist banks at their feet; they sink into the horizon where
-// the city still stands
-vec3 mountains(vec2 p, vec3 c) {
-    float dens = max(zNature(xFar(p.x)), 0.55 * zInd(xFar(p.x)));
-    if (dens <= 0.01) return c;
-    for (int i = 0; i < 3; i++) {
-        float fi = float(i);
-        float k = 0.02 + 0.03 * fi;
-        vec2 q = layerP(p, k);
-        float u = q.x + uD * k + fi * 61.0;
-        float base = GY0 + 1.6 - 0.5 * fi;
-)" +
-R"(        float amp = (11.0 - 3.5 * fi) * dens;
-        float f = 0.045 + 0.03 * fi;
-        float r0 = ridgeN(u * f + fi * 7.0);
-        float d = q.y - (base + amp * (0.68 * r0 + 0.32 * ridgeN(u * f * 2.3 + 5.0 + fi)));
-        if (d > gPx * 2.0) continue;
-        float s = ridgeN((u + 0.3) * f + fi * 7.0) - r0;
-        vec3 mc = mix(mix(uSkyTop, uFog, 0.5), uFog, 0.5 - 0.2 * fi) * (0.94 - 0.08 * fi);
-        vec3 b = mix(mc * 0.93, mix(mc, uSunCol, 0.18) * 1.07, smoothstep(-0.002, 0.002, -s));
-        float mist = 1.0 - smoothstep(base - 1.0, base + amp * 0.5, q.y);
-        mist = sat(mist + (vnoise(vec2(u * 0.05 + uTime * 0.01, q.y * 0.3 + fi * 3.0)) - 0.5) * 0.9);
-        b = mix(b, uFog, mist * (0.7 - 0.15 * fi));
-        b = mix(b, mix(mc, INK, 0.3), fillA(abs(d) - 0.02) * (0.25 + 0.15 * fi));
-        c = mix(c, b, fillA(d));
-    }
-    return c;
-}
-
-// the rolling hills of the countryside, two rows: a patchwork of fields down their slopes (meadows, young crops,
-// wheat, furrows), hedgerows between them, round trees along the crests (two tones, inked), a farmhouse or a barn now
-// and then on the near row
-float hillH(float u, float fi, float dens) {
-    return GY0 + 1.0 - 0.6 * fi + dens * ((2.2 - 0.9 * fi) + (1.2 - 0.3 * fi) * sin(u * (0.07 + 0.04 * fi) + fi * 2.0)
-        + 0.7 * sin(u * (0.19 + 0.1 * fi) + 1.0) + 0.35 * vnoise(vec2(u * 0.45, fi)));
-}
-vec3 hills(vec2 p, vec3 c) {
-    float dens = zNature(xFar(p.x)) * (1.0 - 0.85 * zBamboo(xFar(p.x)));
-    if (dens <= 0.01) return c;
-    for (int i = 0; i < 2; i++) {
-        float fi = float(i);
-        float k = 0.13 + 0.11 * fi;
-        vec2 q = layerP(p, k);
-        float u = q.x + uD * k + fi * 37.0;
-        float hgt = hillH(u, fi, dens);
-        float hz = 0.42 - 0.2 * fi;
-        if (q.y > hgt + 2.4) continue;
-        float d = q.y - hgt;
-        if (d < gPx * 2.0) {
-            float bh = 0.7 + 0.15 * fi;
-            float dy = hgt - q.y;
-            float bi = floor(dy / bh);
-            float pw = 3.0 + 2.5 * hash1(bi + fi * 13.0);
-            float px = u + hash1(bi + 2.0) * 9.0;
-            float pid = floor(px / pw);
-            float ph = hash1(pid * 1.7 + bi * 5.3 + fi * 11.0);
-            vec3 fc = ph < 0.35 ? vec3(0.42, 0.6, 0.26) : (ph < 0.6 ? vec3(0.6, 0.7, 0.32) : (ph < 0.82 ? vec3(0.86, 0.74, 0.4) : vec3(0.3, 0.5, 0.24)));
-            fc *= 1.0 - 0.1 * step(0.5, fract(px * 2.2)) * step(0.6, ph) * lod(0.45);       // furrows
-            float hedge = min(min(fract(dy / bh), 1.0 - fract(dy / bh)) * bh, min(fract(px / pw), 1.0 - fract(px / pw)) * pw);
-            fc = mix(fc, vec3(0.2, 0.36, 0.16), fillA(hedge - 0.045) * step(0.0, dy));
-            fc = mix(fc, inkOf(fc), fillA(abs(d) - 0.025));
-            c = mix(c, haze(dayLit(fc), hz), fillA(d));
+    // the earth's cut under the street, the stairs, the floors; the train between the hall's wall and them
+    if (x < 640.0) {
+        float cav = cavity(w);
+        float street = GY - 0.0;
+        float solid = max(w.y - street, -cav);
+        if (x > 598.0) solid = max(solid, x - 600.0);
+        // the road, wet: it mirrors the street
+        if (solid < 0.7) {
+            shade(solid, 0.55, 0.55 * step(w.y, GY));
+            vec4 b = gA;
+            earth(w, GY - 1.9);
+            if (w.y > GY - 2.25) {
+                float ry = GY - w.y;
+                vec3 m = mirror(p, GY + 0.35 - uCamY, 0.10, 1.35);
+                vec3 rc = mix(stone * 0.42, m * 0.95, 0.62);
+                // paving joints, the wet sheen broken into strips
+                float pj = min(abs(fract(x / 2.4 + 0.18 * ry) - 0.5) * 2.4, 9.0);
+                rc *= 1.0 - 0.25 * smoothstep(0.05, 0.02, 1.2 - pj);
+                put(GY - 1.75 - w.y, rc);
+                cut(max(abs(w.y - GY + 1.86) - 0.17, -9.0), stone * 1.15, 0.2, 0.5);
+                put(abs(w.y - GY + 0.03) - 0.05, stone * 0.9);
+            }
+            gA = mix(b, gA, sat(0.5 - solid / gP));
         }
-        if (q.y < hgt - 0.8) continue;   // (below the trees and the farms on the crest)
-        // trees on the crest
-        float tw = 2.3 - 0.4 * fi;
-        float tid = floor(u / tw);
-        if (hash1(tid + 5.0 + fi * 3.0) < 0.45 * dens) {
-            float tc = (tid + 0.3 + 0.4 * hash1(tid + fi * 7.0)) * tw;
-            float tr = (0.36 + 0.26 * hash1(tid + 3.0)) * (0.8 + 0.3 * fi);
-            vec2 tq = vec2(u - tc, q.y - hillH(tc, fi, dens) - tr * 0.95);
-            float td = min(length(tq) - tr, min(length(tq - vec2(tr * 0.55, -tr * 0.35)), length(tq + vec2(tr * 0.55, tr * 0.35))) - tr * 0.68);
-            td = min(td, sdBox(tq - vec2(0.0, -tr * 1.0), vec2(0.05 + 0.02 * fi, tr * 0.5)));
-            vec3 tcol = mix(vec3(0.2, 0.38, 0.16), vec3(0.36, 0.56, 0.22), smoothstep(-0.03, 0.03, dot(tq, vec2(0.7, 0.7)) - tr * 0.1));
-            c = drawn(c, td, haze(dayLit(tcol), hz), haze(dayLit(inkOf(tcol)), hz), 0.022, 1.0);
+        // the stairs: steps of stone in section, their edge lit
+        if (x > SX - 1.0 && x < SX + TRD * NST + 0.2 && w.y < GY) {
+            float sy = stairY(x);
+            float d = max(w.y - sy, sy - 2.2 - w.y);
+            cut(d, C(0xe0b898) * uHall, 0.3, 0.45);
+            ink(max(d, sy - 0.14 - w.y), C(0xfff0d0) * uHall * 1.1, 0.9);
+            ink(max(d, fract((x - SX) / TRD) * TRD - 0.08), C(0xa06a5a) * uHall, 0.5);
+            float ry = GY - (x - SX) * 0.937 + 2.6;   // the handrail
+            put(abs(w.y - ry) * 0.73 - 0.09, C(0xf0b040) * uHall);
         }
-        // a farmhouse (white walls, a red roof) or a barn (red, its white trim) on the near row
-        if (i == 1) {
-            float fw = 17.0;
-            float fid = floor(u / fw);
-            if (hash1(fid + 77.0) < 0.5 * dens) {
-                float fx = (fid + 0.3 + 0.4 * hash1(fid + 78.0)) * fw;
-                vec2 fq = vec2(u - fx, q.y - hillH(fx, fi, dens) + 0.15);
-                bool barn = hash1(fid + 79.0) < 0.4;
-                vec2 hs = barn ? vec2(0.7, 0.5) : vec2(0.6, 0.38);
-                float wall = sdBox(fq - vec2(0.0, hs.y), hs);
-                float roof = max(fq.y - hs.y * 2.0 - (hs.x + 0.12 - abs(fq.x)) * (barn ? 0.7 : 0.55), -(fq.y - hs.y * 2.0 + 0.02));
-                roof = max(roof, abs(fq.x) - hs.x - 0.15);
-                vec3 wc = barn ? vec3(0.7, 0.24, 0.18) : vec3(0.92, 0.88, 0.8);
-                vec3 rc = barn ? vec3(0.42, 0.34, 0.32) : vec3(0.75, 0.28, 0.2);
-                vec3 b = wc * (0.85 + 0.2 * step(0.0, fq.x));
-                b = mix(b, barn ? vec3(0.95) : vec3(0.18, 0.2, 0.26), fillA(sdBox(fq - vec2(barn ? 0.0 : -0.25, barn ? 0.35 : 0.42), barn ? vec2(0.22, 0.35) : vec2(0.1, 0.1))));
-                c = drawn(c, wall, haze(dayLit(b), hz), haze(dayLit(inkOf(wc)), hz), 0.02, 1.0);
-                c = drawn(c, roof, haze(dayLit(rc * (0.85 + 0.25 * step(0.0, fq.x))), hz), haze(dayLit(inkOf(rc)), hz), 0.02, 1.0);
+        // the platform's edge, the track
+        float ty = x < 500.0 ? PLAT : trackY(x);
+        if (cav < 0.6 && w.y < ty && x > 60.0) {
+            bool hall = x > SX + TRD * NST - 0.2 && x < 160.0;
+            if (hall) {
+                float y = w.y - PLAT;
+                vec3 m = mirror(p, PLAT - uCamY, 0.03, 1.2);
+                float d = max(y, -1.4 - y);
+                cut(d, mix(C(0xd8b0a0) * uHall * 0.8, m, 0.4), 0.2, 0.3);
+                cut(max(abs(y + 0.25) - 0.16, -9.0), C(0xffc030) * uHall, 0.15, 0.35);
+                ink(max(abs(y + 0.25) - 0.16, abs(fract(x / 0.9) - 0.5) - 0.25), C(0x2a1838), 0.8);
+            } else {
+                float y = w.y - ty, tx = (fract(x / 1.7) - 0.5) * 1.7;
+                cut(box(vec2(tx, y + 1.05), vec2(0.42, 0.16)), C(0x9a5a48) * 0.7, 0.15, 0.4);
+                cut(abs(y + 0.75) - 0.10, C(0xffc890) * 0.9, 0.15, 0.4);
             }
         }
     }
-    return c;
-}
-
-// ---- the industrial district far away (layer k): chimneys banded red and white and their smoke, gas holders in
-// their frames, cranes, the long roofs of the works with a few lit windows; misty, in two tones, inked
-vec3 industry(vec2 p, vec3 c, float k) {
-    float u = p.x + uD * k;
-    float cw = 9.0;
-    float id = floor(u / cw);
-    float dens = zInd(xFar((id + 0.5) * cw - uD * k));
-    if (max(dens, zInd(xFar((id - 1.5) * cw - uD * k))) <= 0.005) return c;   // (no plant here or two upwind: no smoke)
-    float lx = (u / cw - id) * cw - cw * 0.5;
-    float base = GY0 + 2.5;
-    // the smoke: each chimney's plume leans downwind and widens as it rises, gone within two cells; summed over this
-    // cell's chimney and the two upwind of it, so that no plume is cut off at a cell's edge (each plume's own noise)
-    float smoke = 0.0;
-    for (int j = 0; j < 3; j++) {
-        float fj = float(j), idj = id - fj;
-        float dj = zInd(xFar((idj + 0.5) * cw - uD * k));
-        vec2 sp = vec2(lx + fj * cw - 1.5, p.y - base - (6.0 + 6.0 * hash1(idj + 2.0)));
-        if (dj <= 0.005 || sp.y <= 0.0 || sp.y > 16.0) continue;
-        float pl = smoothstep(0.0, 0.5, sp.y) * exp(-sq((sp.x - sp.y * 0.5) / (0.4 + sp.y * 0.22))) * exp(-sp.y * 0.14);
-        pl *= (1.0 - smoothstep(9.0, 16.0, sp.y)) * dj;
-        if (pl < 0.004) continue;
-        smoke = max(smoke, pl * fbm(vec2(sp.x * 0.5 - uTime * 0.12 + idj * 7.3, sp.y * 0.35 - uTime * 0.08)));
+    // the drop underground: the paper torn open on the sky of home
+    if (uDream > 0.0 && uCamY < -1.0) {
+        vec2 q = p - uDisc.xy;
+        float an = atan(q.y, q.x), e = uDream * (2.0 - uDream);
+        float jag = 0.30 * (vnoise(vec2(an * 5.0 + 9.0, 1.0)) - 0.5) + 0.22 * (vnoise(vec2(an * 17.0 + 60.0, 2.0)) - 0.5);
+        float R = (uDisc.z * 1.22 + jag * 1.6) * e;
+        float d = length(q) - R;
+        put(max(d - 0.32 - 0.25 * vnoise(vec2(an * 23.0, 5.0)), -d), C(0xfff0dc) * 0.85);      // its torn white edge
+        gA *= sat(0.5 + d / gP);
     }
-    vec3 smokeC = mix(uFog, vec3(1.0, 0.85, 0.8), 0.25);
-    float sa = sat(smoke * 1.6) * 0.6;
-    if (dens <= 0.005) return mix(c, smokeC, sa);
-    vec3 sil = mix(mix(vec3(0.16, 0.11, 0.17), uFog, 0.42), uFog, 1.0 - dens);
-    float ch = 6.0 + 6.0 * hash1(id + 2.0);
-    float chim = sdBox(vec2(lx - 1.5, p.y - base - ch * 0.5), vec2(0.28 - (p.y - base) * 0.01, ch * 0.5));
-    chim = min(chim, sdBox(vec2(lx - 1.5, p.y - base - ch + 0.1), vec2(0.36 - ch * 0.01, 0.1)));       // its lip
-    float d = chim;
-    float gh = 1e3;
-    if (hash1(id + 5.0) > 0.5) {
-        vec2 g = vec2(lx + 2.0, p.y - base - 1.6);
-        float lat = min(abs(fract(g.x * 1.2 + g.y * 0.6) - 0.5), abs(fract(g.x * 1.2 - g.y * 0.6) - 0.5)) / 1.2;
-        gh = sdBox(g, vec2(1.6, 1.4)) - 0.15;                                                       // the holder
-        d = min(d, max(sdBox(g, vec2(1.85, 1.62)), -(lat - 0.04)));
-        d = min(d, max(sdBox(g, vec2(1.9, 1.62)), -sdBox(g, vec2(1.75, 1.5))));
-    }
-    if (hash1(id + 8.0) > 0.55) {
-        vec2 g = vec2(lx + 3.4, p.y - base);
-        d = min(d, sdBox(g - vec2(0.0, 3.5), vec2(0.15, 3.5)));
-        d = min(d, sdSeg(g, vec2(-1.5, 7.0), vec2(4.0, 7.0)) - 0.09);
-        d = min(d, sdSeg(g, vec2(0.0, 7.6), vec2(3.6, 7.0)) - 0.03);
-        d = min(d, sdSeg(g, vec2(3.4, 7.0), vec2(3.4, 5.6)) - 0.02);                                  // its hook
-    }
-    float works = p.y - base - 1.0 - 0.6 * step(0.5, fract(u * 0.15)) - 0.35 * fract(u * 1.1) * step(0.6, hash1(floor(u * 0.15) + 3.0));
-    d = min(min(d, gh), works);
-    float a = fillA(d - 0.02) * dens;
-    if (a > 0.0) {
-        vec3 b = sil;
-        b = mix(b, sil * 1.18 + uSunCol * 0.04, fillA(gh) * step(0.0, lx + 2.0));                 // the holder's lit side
-        b = mix(b, sil * 1.15 + uSunCol * 0.03, fillA(chim) * step(1.5, lx));
-        float band = fillA(abs(p.y - base - ch + 0.75) - 0.22) + fillA(abs(p.y - base - ch + 1.6) - 0.22);
-        b = mix(b, mix(vec3(0.75, 0.22, 0.18), uFog, 0.45), fillA(chim) * fillA(abs(p.y - base - ch + 0.75) - 0.22));
-        b = mix(b, mix(vec3(0.92, 0.88, 0.85), uFog, 0.45), fillA(chim) * fillA(abs(p.y - base - ch + 1.18) - 0.2) * (1.0 - band));
-        float gl;
-        float wl = windowsLit(vec2(u, p.y - base - 0.2), vec2(0.7, 0.5), vec2(0.16, 0.1), 7.0, 0.3, gl) * fillA(works + 0.25);
-        b += WARM * wl * 0.6 * uLamp;
-        b = mix(b, mix(sil, INK, 0.45), fillA(abs(d) - 0.02) * 0.8);
-        c = mix(c, b, a);
-    }
-    c = mix(c, smokeC, sa);
-    vec2 rl = vec2(lx - 1.5, p.y - base - ch - 0.25);
-    c += vec3(1.0, 0.15, 0.1) * exp(-dot(rl, rl) / 0.03) * (0.5 + 0.5 * sin(uTime * 1.3 + id * 2.0)) * 0.8 * dens;
-    return c;
-}
-
-// the works nearer (layer k): halls with saw-tooth, gabled or flat roofs and their vents, rows of windows (a few lit
-// at dawn), short stacks banded red and white, pairs of silos or a water tower on its legs, pipes running between
-vec3 factories(vec2 p, vec3 c, float k) {
-    float cw = 8.0;
-    float u = p.x + uD * k + 2.3;
-    float id = floor(u / cw);
-    float dens = zInd(xMid((id + 0.5) * cw - 2.3 - uD * k));
-    if (dens <= 0.005 || hash1(id + 0.3) > 0.88) return c;
-    float lx = (u / cw - id) * cw;
-    float base = GY0 + 1.0;
-    float pal = hash1(id + 1.0);
-    vec3 wall = pal < 0.35 ? vec3(0.62, 0.4, 0.36) : (pal < 0.7 ? vec3(0.42, 0.47, 0.56) : vec3(0.66, 0.58, 0.48));
-    float hz = 0.36 + 0.4 * (1.0 - dens);
-    vec3 ink = haze(dayLit(inkOf(wall)), hz);
-    // on the right of the cell: two silos, or a water tower, or nothing
-    float yard = hash1(id + 9.0);
-    if (yard < 0.4) {
-        for (int s = 0; s < 2; s++) {
-            vec2 sq0 = vec2(lx - 6.45 - 0.82 * float(s), p.y - base);
-            float sh = 3.2 + 0.6 * float(s);
-            float sd = min(sdBox(sq0 - vec2(0.0, sh * 0.5), vec2(0.38, sh * 0.5)), length(vec2(sq0.x, (sq0.y - sh) * 1.8)) - 0.38);
-            vec3 sc = vec3(0.78, 0.76, 0.72) * (0.82 + 0.25 * step(0.05, sq0.x));
-            sc *= 1.0 - 0.1 * step(0.5, fract(sq0.y / 0.5)) * lod(0.5);
-            c = drawn(c, sd, haze(dayLit(sc), hz), ink, 0.022, dens);
-        }
-    } else if (yard < 0.65) {
-        vec2 tq = vec2(lx - 6.9, p.y - base);
-        float legs = max(abs(abs(tq.x + tq.y * 0.06 - 0.25) - 0.3) - 0.04, abs(tq.y - 1.6) - 1.6);
-        legs = min(legs, max(abs(tq.y - 1.6) - 0.03, abs(tq.x) - 0.65));
-        float tank = min(sdBox(tq - vec2(0.0, 3.85), vec2(0.75, 0.65)), max(length(vec2(tq.x, (tq.y - 4.5) * 2.0)) - 0.8, -(tq.y - 4.5)));
-        c = drawn(c, legs, ink, ink, 0.0, dens);
-        c = drawn(c, tank, haze(dayLit(vec3(0.5, 0.56, 0.6) * (0.82 + 0.25 * step(0.0, tq.x))), hz), ink, 0.022, dens);
-    }
-    // the hall
-    float hw = 2.0 + 0.8 * hash1(id + 2.0);
-    vec2 q = vec2(lx - 0.3 - hw, p.y - base);
-    float hh = 2.3 + 1.6 * hash1(id + 4.0);
-    float rt = hash1(id + 5.0);
-    float roof = rt < 0.4 ? hh + 0.7 * fract((q.x + hw) / 1.3) : (rt < 0.72 ? hh + 1.0 * (1.0 - abs(q.x) / hw) : hh);
-    float hall = max(abs(q.x) - hw, q.y - roof);
-    hall = max(hall, -q.y - 2.0);
-    // the stack
-    bool stack = hash1(id + 8.0) < 0.55;
-    float sx = hw * (hash1(id + 6.0) < 0.5 ? -0.65 : 0.65);
-    float sh = hh + 2.4 + 2.0 * hash1(id + 7.0);
-    float st = stack ? sdBox(vec2(q.x - sx, q.y - sh * 0.5), vec2(0.24 - q.y * 0.008, sh * 0.5)) : 1e3;
-)" +
-R"(    // vents on a flat roof
-    float vent = rt >= 0.72 ? min(sdBox(q - vec2(-hw * 0.4, hh + 0.25), vec2(0.3, 0.25)), sdBox(q - vec2(hw * 0.2, hh + 0.18), vec2(0.45, 0.18))) : 1e3;
-    float sil = min(min(hall, st), vent);
-    if (fillA(sil - 0.03) > 0.0) {
-        vec3 b = wall * (0.92 + 0.08 * step(0.5, fract(q.x / 0.3))) ;
-        b = mix(b, wall * 1.2, step(hh, q.y));                                                     // the roof catches the light
-        if (rt < 0.4) b = mix(b, mix(uSkyHor, vec3(1.0), 0.3), step(hh, q.y) * smoothstep(0.85, 0.95, fract((q.x + hw) / 1.3)));
-        float gl;
-        float wl = windowsLit(vec2(q.x + hw, q.y - 0.5), vec2(0.8, 0.9), vec2(0.24, 0.26), id * 3.3, 0.25, gl);
-        float inWall = step(0.35, q.y) * step(q.y, hh - 0.4) * step(abs(q.x), hw - 0.25);
-        b = mix(b, wall * 0.45, gl * inWall * lod(0.8));
-        b = mix(b, WARM * 1.1, wl * inWall * uLamp);
-        // a door
-        b = mix(b, wall * 0.55, fillA(sdBox(q - vec2(hw * 0.35, 0.8), vec2(0.45, 0.8))));
-        b = mix(b, wall * 0.8, fillA(st));
-        b = mix(b, vec3(0.92, 0.9, 0.86), fillA(st) * fillA(abs(q.y - sh + 0.55) - 0.18));
-        b = mix(b, vec3(0.78, 0.25, 0.2), fillA(st) * fillA(abs(q.y - sh + 0.95) - 0.18));
-        b = mix(b, wall * 0.75, fillA(vent));
-        c = drawn(c, sil, haze(dayLit(b), hz), ink, 0.024, dens);
-    }
-    // a pipe on its trestles along the yard (across the cells)
-    if (hash1(id + 11.0) < 0.6) {
-        float py = base + 1.5 + 0.4 * hash1(id + 12.0);
-        float pd = min(abs(p.y - py) - 0.12, max(abs(mod(lx, 2.0) - 1.0) - 0.05, max(p.y - py, base - p.y)));
-        c = drawn(c, pd, haze(dayLit(vec3(0.55, 0.5, 0.45)), hz), ink, 0.02, dens);
-    }
-    return c;
-}
-
-// warehouses (layer k): corrugated walls, saw-tooth roofs glazed on their steep faces, a roller door, a painted sign,
-// a high row of windows (a few lit), a downpipe; or stacks of shipping containers in faded colors, their ribs
-vec3 warehouses(vec2 p, vec3 c, float k) {
-    float u = p.x + uD * k + 7.0;
-    float cw = 11.0;
-    float id = floor(u / cw);
-    float dens = zInd(((id + 0.5) * cw - 7.0) / k);
-    if (hash1(id + 0.4) >= dens) return c;
-    float lx = (u / cw - id) * cw;
-    float base = GY0 + 1.3;
-    float hz = 0.2;
-    if (hash1(id + 1.4) < 0.3) {
-        // containers: two or three columns, one to three high
-        float col = floor((lx - 0.6) / 3.45);
-        if (col < 0.0 || col > 2.0) return c;
-        float n = 1.0 + floor(hash1(id + col * 3.0 + 2.0) * 3.0);
-        vec2 q = vec2(lx - 0.6 - (col + 0.5) * 3.45, p.y - base + 0.3);
-        float row = floor(q.y / 1.3);
-        if (row < 0.0 || row >= n) return c;
-        vec2 bq = vec2(q.x, q.y - (row + 0.5) * 1.3);
-        float d = sdBox(bq, vec2(1.66, 0.62));
-        float h = hash1(id + col * 7.0 + row * 13.0);
-        vec3 cc = h < 0.25 ? vec3(0.72, 0.32, 0.24) : (h < 0.5 ? vec3(0.28, 0.46, 0.62) : (h < 0.72 ? vec3(0.32, 0.56, 0.42) : (h < 0.88 ? vec3(0.88, 0.66, 0.26) : vec3(0.84, 0.48, 0.24))));
-        vec3 b = cc * (0.86 + 0.14 * step(0.5, fract(bq.x / 0.2)) * lod(0.2));
-        b = mix(b, cc * 0.6, fillA(abs(abs(bq.x) - 1.5) - 0.06));                           // the corner posts
-        b = mix(b, cc * 1.18, fillA(abs(bq.y - 0.52) - 0.05));                              // the top rail
-        c = drawn(c, d, haze(dayLit(b), hz), haze(dayLit(inkOf(cc)), hz), 0.03, 1.0);
-        return c;
-    }
-    float hgt = 2.6 + 1.4 * hash1(id);
-    float saw = fract(lx / 1.6);
-    float roofY = base + hgt + 0.9 * saw;
-    float x0 = 0.6, x1 = 10.4;
-    float d = max(p.y - roofY, max(x0 - lx, lx - x1));
-    float pal = hash1(id + 3.0);
-    vec3 wc = pal < 0.3 ? vec3(0.66, 0.38, 0.3) : (pal < 0.55 ? vec3(0.34, 0.52, 0.54) : (pal < 0.8 ? vec3(0.78, 0.7, 0.56) : vec3(0.42, 0.46, 0.6)));
-    if (fillA(d - 0.03) <= 0.0) return c;
-    vec2 q = vec2(lx, p.y - base);
-    vec3 b = wc * (0.88 + 0.12 * step(0.5, fract(lx / 0.22)) * lod(0.22));                  // the corrugations
-    b = mix(b, mix(uSkyHor, vec3(1.0), 0.35), step(hgt, q.y) * smoothstep(0.82, 0.9, saw));   // the glazed faces
-    b = mix(b, wc * 1.15, step(hgt, q.y) * (1.0 - smoothstep(0.82, 0.9, saw)));
-    b = mix(b, inkOf(wc), fillA(abs(q.y - hgt) - 0.03));
-    // the roller door, its slats; the painted sign over it
-    float dx = 2.2 + 5.0 * hash1(id + 4.0);
-    vec2 dq = vec2(lx - dx, q.y - 1.0);
-    float door = sdBox(dq, vec2(1.0, 1.0));
-    b = mix(b, inkOf(wc), fillA(door - 0.05));
-    b = mix(b, vec3(0.62, 0.62, 0.6) * (0.85 + 0.15 * step(0.5, fract(dq.y / 0.16))), fillA(door));
-    b = mix(b, vec3(0.95, 0.75, 0.15), fillA(sdBox(dq - vec2(0.0, -0.95), vec2(1.0, 0.05))) * step(0.5, fract(dq.x * 2.0 + dq.y)));
-    vec2 sq0 = vec2(lx - dx, q.y - 2.35);
-    vec2 ss = vec2(1.15, 0.24);
-    float sgn = sdBox(sq0, ss);
-    b = mix(b, INK, fillA(sgn - 0.03));
-    b = mix(b, vec3(0.92, 0.88, 0.78), fillA(sgn));
-    b = mix(b, vec3(0.2, 0.25, 0.42), fillA(lettering(sq0, ss - vec2(0.12, 0.06), 5.0, id * 3.0, false) - 0.025) * fillA(sgn));
-    // a row of windows high up (a few lit), a downpipe at one end
-    float gl;
-    float wl = windowsLit(vec2(lx - 0.1, q.y - 1.5), vec2(1.1, 1.2), vec2(0.3, 0.22), id * 9.0, 0.35, gl) ;
-    float wIn = step(q.y, hgt - 0.3) * step(1.3, q.y) * step(1.4, abs(lx - dx));
-    b = mix(b, wc * 0.42, gl * wIn * lod(1.1));
-    b = mix(b, WARM * 1.1, wl * wIn * uLamp);
-    b = mix(b, inkOf(wc), fillA(abs(lx - (x1 - 0.3)) - 0.05) * step(q.y, hgt));
-    c = drawn(c, d, haze(dayLit(b), hz), haze(dayLit(inkOf(wc)), hz), 0.03, 1.0);
-    return c;
-}
-
-// ---- the pylons striding over the fields (from the works), the wires sagging between them
-vec3 pylons(vec2 p, vec3 c) {
-    vec2 q0 = layerP(p, 0.45);
-    float u = q0.x + uD * 0.45;
-    float sp = 18.0;
-    float n = floor(u / sp + 0.5);
-    float dens = max(zField(n * sp / 0.45), zInd(n * sp / 0.45) * 0.5);
-    float lx = u - n * sp;
-    float base = GY0 + 1.0;
-    vec2 q = vec2(lx, q0.y - base);
-    vec3 pc = haze(dayLit(vec3(0.16, 0.17, 0.2)), 0.25);
-    if (dens > 0.5) {
-        float tw = 0.9 - q.y * 0.07;
-        float d = max(abs(abs(q.x) - tw * 0.5 * (1.0 - q.y / 12.0)) - 0.05, -q.y);
-        d = max(d, q.y - 8.5);
-        d = min(d, sdBox(q - vec2(0.0, 7.4), vec2(1.6, 0.07)));
-        d = min(d, sdBox(q - vec2(0.0, 6.3), vec2(1.2, 0.07)));
-        d = min(d, max(abs(abs(q.x) - 1.45) - 0.03, abs(q.y - 7.05) - 0.35));                         // the insulators
-        d = min(d, max(abs(abs(q.x) - 1.05) - 0.03, abs(q.y - 5.95) - 0.35));
-        float lat = min(abs(fract(q.y * 0.9 + q.x * 0.6) - 0.5), abs(fract(q.y * 0.9 - q.x * 0.6) - 0.5)) / 0.9;
-        d = min(d, max(lat - 0.03, abs(q.x) - tw * 0.5 * (1.0 - q.y / 12.0)));
-        d = max(max(d, -q.y), q.y - 8.6);
-        c = lay(c, pc, fillA(d) * 0.95);
-    }
-    // the wires between this pylon and the next
-    float nn = lx < 0.0 ? n - 1.0 : n;
-    float da = max(zField(nn * sp / 0.45), zInd(nn * sp / 0.45) * 0.5), db = max(zField((nn + 1.0) * sp / 0.45), zInd((nn + 1.0) * sp / 0.45) * 0.5);
-    if (da > 0.5 && db > 0.5) {
-        float fx2 = fract(u / sp);
-        for (int w = 0; w < 2; w++) {
-            float wy = base + 6.7 - float(w) * 1.1 - 1.4 * 4.0 * fx2 * (1.0 - fx2);
-            c = lay(c, pc, (1.0 - smoothstep(0.015, 0.015 + gPx, abs(q0.y - wy))) * 0.85);
-        }
-    }
-    return c;
-}
-
-// ---- bamboo (layer k, density by place): culms in two tones with a pale stripe, their nodes inked, leaf sprays of
-// narrow drooping leaves (some sunlit yellow-green, some in shade), each leaf outlined; `inkA` how much the layer is
-// inked (none for the far silhouettes dissolving in the mist)
-vec3 bambooClump(vec2 p, vec3 c, float k, float base, float scale, float dens0, vec3 col, vec3 leafLit, float hz, float seed, float inkA) {
-    float u = p.x + uD * k + seed * 17.0;
-    float cw = 1.25 * scale;
-    float id0 = floor(u / cw);
-    float t = 0.022 * inkA;
-    for (int o = -1; o <= 1; o++) {
-        float id = id0 + float(o);
-        float fade = 1.0;
-        float dens = dens0 * zBamboo(((id + 0.5) * cw - seed * 17.0) / k);
-        if (k < 0.6) {
-            float sx = (id + 0.5) * cw - seed * 17.0 - uD * k;
-            float xe = k < 0.3 ? xFar(sx) : uD + sx * 1.7;
-            float z = zBamboo(xe) * (1.0 - 0.85 * zGlade(xe));
-            fade = smoothstep(0.0, 0.3, z);                    // (thinning out where the forest ends, not ghostly)
-            dens = dens0 * sqrt(z);
-        }
-        float h = hash1(id + seed);
-        if (dens <= 0.0 || h > dens) continue;   // (a hash can be 0)
-        float x0 = (id + 0.5 + (hash1(id + seed + 1.0) - 0.5) * 0.6) * cw;
-        float w = (0.13 + 0.1 * hash1(id + seed + 2.0)) * scale;
-        float lean = (hash1(id + seed + 3.0) - 0.5) * 0.06;
-        float yy = p.y - base;
-        float sway = (0.15 * sin(uTime * 0.5 + id * 1.3) + 0.06 * sin(uTime * 1.1 + id)) * scale * sq(max(yy, 0.0) / 20.0);
-        float x = u - x0 - lean * yy - sway;
-        float d = max(abs(x) - w, base - p.y);
-        if (k < 0.25) d = max(d, yy - (12.0 + 2.0 * hash1(id + seed + 4.0)) * scale);   // (far ones: a line of tops)
-        if (d < t + gPx) {
-            float seg = 1.6 * scale;
-            float nyy = (fract((yy + hash1(id) * seg) / seg) - 0.5) * seg;
-            vec3 cc = mix(col * 0.8, col * 1.18, smoothstep(-gPx, gPx, x + w * 0.1));
-            cc = mix(cc, col * 1.45 + 0.03, fillA(abs(x - w * 0.5) - w * 0.12) * inkA);            // a pale stripe
-            cc = mix(cc, col * 1.35, fillA(abs(nyy + 0.09 * scale) - 0.04 * scale) * inkA);         // the ring under a node
-            cc = mix(cc, inkOf(col), fillA(abs(nyy) - max(0.025 * scale, gPx * 0.6)) * mix(0.6, 1.0, inkA));
-            cc = mix(cc, inkOf(col), fillA(abs(d) - t) * inkA);
-            c = mix(c, haze(dayLit(cc), hz), fillA(d - t) * fade);
-        }
-        if (yy < 3.6 * scale || yy > 13.4 * scale) continue;   // (above or below every spray)
-        for (int l = 0; l < 3; l++) {
-            float fl = float(l);
-            float ly = (6.0 + 5.0 * hash1(id + fl * 7.0 + seed)) * scale;
-            vec2 at = vec2(x0 + lean * ly + sway * 0.8, base + ly);
-            vec2 q = vec2(u, p.y) - at;
-            if (dot(q, q) > sq(2.4 * scale)) continue;
-            float side = hash1(id + fl * 3.0) < 0.5 ? -1.0 : 1.0;
-            q.x *= side;
-            vec3 lc = hash1(id + fl * 5.0 + seed + 0.5) < 0.45 ? leafLit : col * vec3(0.7, 0.95, 0.7);
-            q = rot(-0.2 + 0.05 * sin(uTime * 0.9 + id + fl)) * q;
-            const mat2 STEP = mat2(0.9553365, -0.2955202, 0.2955202, 0.9553365);   // rot(-0.3)
-            for (int b = 0; b < (inkA > 0.0 ? 4 : 3); b++) {
-                float fb = float(b);
-                vec2 r = q;
-                q = STEP * q;
-                float L = (1.15 + 0.25 * fb) * scale;
-                float tt = sat(r.x / L);
-                float lw = 0.15 * scale * sin(sqrt(tt) * PI) * (1.0 - tt * 0.3);
-                float ld = max(abs(r.y + 0.12 * scale * tt * tt) - lw, max(-r.x, r.x - L));
-                vec3 lcol = lc * (0.88 + 0.12 * fb / 3.0);
-                lcol = mix(lcol, inkOf(lc), fillA(abs(ld) - t) * inkA);
-                c = mix(c, haze(dayLit(lcol), hz), fillA(ld - t) * fade);
-            }
-        }
-    }
-    return c;
-}
-
-// the bamboo nearest of all (layer 1.7, in front of the way and the pandas: drawn in its own pass over them, its
-// coverage in a): a few big dark culms and their leaves framing the view, fastest of all; quieter behind the well
-vec3 nearBamboo(vec2 p, vec3 c, inout float a) {
-    float k = 1.7;
-    float u = p.x + uD * k;
-    float cw = 9.0;
-    float id0 = floor(u / cw);
-    float calm = mix(0.3, 1.0, smoothstep(5.0, 9.0, abs(p.x - uViewC.x)));
-    vec3 col = vec3(0.12, 0.19, 0.08);
-    for (int o = -1; o <= 1; o++) {
-        float id = id0 + float(o);
-        float xe = ((id + 0.5) * cw) / k;
-        float dens = zBamboo(xe) * (1.0 - zGlade(xe));
-)" +
-R"(        if (dens <= 0.0 || hash1(id + 0.5) > 0.6 * dens) continue;
-        float x0 = (id + 0.2 + 0.6 * hash1(id + 1.0)) * cw;
-        float wd = 0.5 + 0.3 * hash1(id + 2.0);
-        float lean = (hash1(id + 3.0) - 0.5) * 0.1;
-        float yy = p.y + 12.0;
-        float x = u - x0 - lean * yy - 0.15 * sin(uTime * 0.4 + id) * sq(yy / 25.0);
-        float d = abs(x) - wd;
-        if (d < 0.1) {
-            float seg = 3.4;
-            float nyy = (fract((yy + hash1(id) * seg) / seg) - 0.5) * seg;
-            vec3 cc = mix(col * 0.75, col * 1.25, smoothstep(-gPx, gPx, x + wd * 0.2));
-            cc = mix(cc, col * 1.6, fillA(abs(x - wd * 0.5) - wd * 0.1));
-            cc = mix(cc, col * 1.4, fillA(abs(nyy + 0.16) - 0.07));
-            cc = mix(cc, inkOf(col), fillA(abs(nyy) - 0.05));
-            cc = mix(cc, inkOf(col), fillA(abs(d) - 0.05));
-            float ca = fillA(d - 0.05) * calm;
-            c = mix(c, dayLit(cc), ca);
-            a = mix(a, 1.0, ca);
-        }
-        for (int l = 0; l < 2; l++) {
-            float fl = float(l);
-            float ly = 13.0 + 6.0 * hash1(id + fl * 7.0);
-            vec2 at = vec2(x0 + lean * ly, ly - 12.0);
-            vec2 q = vec2(u, p.y) - at;
-            if (dot(q, q) > 16.0) continue;
-            q.x *= hash1(id + fl * 3.0) < 0.5 ? -1.0 : 1.0;
-            vec3 lc = hash1(id + fl * 5.0 + 0.5) < 0.4 ? vec3(0.32, 0.42, 0.12) : vec3(0.1, 0.17, 0.07);
-            q = rot(-0.25 + 0.04 * sin(uTime * 0.8 + id + fl)) * q;
-            const mat2 STEP = mat2(0.9492, -0.3146, 0.3146, 0.9492);                // rot(-0.32)
-            for (int b = 0; b < 4; b++) {
-                float fb = float(b);
-                vec2 r = q;
-                q = STEP * q;
-                float L = 2.4 + 0.5 * fb;
-                float tt = sat(r.x / L);
-                float lw = 0.32 * sin(sqrt(tt) * PI) * (1.0 - tt * 0.3);
-                float ld = max(abs(r.y + 0.25 * tt * tt) - lw, max(-r.x, r.x - L));
-                vec3 lcol = mix(lc * (0.9 + 0.1 * fb), inkOf(lc), fillA(abs(ld) - 0.035));
-                float la = fillA(ld - 0.035) * calm;
-                c = mix(c, dayLit(lcol), la);
-                a = mix(a, 1.0, la);
-            }
-        }
-    }
-    return c;
-}
-
-// ---- along the way's edge (the near plane): stone lanterns grown with moss (lit at sunset), mossy rocks, ferns; in
-// the forest and the glade, rocks in the fields
-vec3 wayside(vec2 w, vec3 c) {
-    if (w.x < 1376.0 || w.y > GY0 + 3.6) return c;
-    float cw = 6.5;
-    float id = floor(w.x / cw);
-    float xe = (id + 0.5) * cw;
-    if (abs(xe - 1482.5) < 8.0) return c;                                  // (the bridge)
-    float fz = zBamboo(xe) + zGlade(xe);
-    float fld = zField(xe) * (1.0 - zBamboo(xe));
-    float h = hash1(id + 211.0);
-    vec2 q = vec2(w.x - xe - (hash1(id + 212.0) - 0.5) * 2.5, w.y - GY0 + 0.15);
-    float glow = 0.25 + 0.75 * zGlade(w.x) + 0.3 * uDrop;
-    if (h < 0.26 * fz) {
-        // a stone lantern (toro): a plinth, a post, the light box with its window, a wide roof, its eaves curling up,
-        // the jewel on top; moss on the roof and the plinth
-        q /= 0.9 + 0.2 * hash1(id + 213.0);
-        float d = sdBox(q - vec2(0.0, 0.15), vec2(0.5, 0.15)) - 0.03;
-        d = min(d, sdBox(q - vec2(0.0, 0.85), vec2(0.15 + 0.03 * sat(1.0 - q.y + 0.4), 0.6)));
-        d = min(d, sdBox(q - vec2(0.0, 1.5), vec2(0.4, 0.07)) - 0.02);
-        float box = sdBox(q - vec2(0.0, 1.88), vec2(0.3, 0.3));
-        vec2 rq = q - vec2(0.0, 2.2);
-        float yt = 0.42 - 0.5 * abs(rq.x), yb = 0.2 * sq(rq.x / 0.85);
-        float roof = max(max(rq.y - yt, yb - rq.y), abs(rq.x) - 0.85);
-        float top = length(q - vec2(0.0, 2.7)) - 0.12;
-        float all = min(min(d, box), min(roof, top));
-        if (all > 0.1) return c;
-        vec3 st = vec3(0.6, 0.6, 0.54) * (0.82 + 0.25 * smoothstep(-gPx, gPx, q.x - 0.05)) * (0.9 + 0.15 * vnoise(q * 6.0));
-        vec3 moss = vec3(0.36, 0.52, 0.16) * (0.85 + 0.3 * vnoise(q * 9.0));
-        float win = sdBox(q - vec2(0.0, 1.88), vec2(0.13, 0.17));
-        vec3 b = st;
-        b = mix(b, moss, step(roof, 0.0) * step(yt - 0.13 - 0.1 * vnoise(vec2(rq.x * 8.0, 0.0)), rq.y));
-        b = mix(b, moss, step(d, 0.0) * step(q.y, 0.34) * step(0.55, vnoise(q * vec2(5.0, 3.0) + id)));
-        b = mix(b, mix(vec3(0.1, 0.08, 0.06), vec3(1.0, 0.75, 0.35) * 1.3, glow), fillA(win));
-        c = drawn(c, all, dayLit(b), dayLit(inkOf(st)), 0.025, 1.0);
-        vec2 gq = q - vec2(0.0, 1.88);
-        c += vec3(1.0, 0.65, 0.3) * exp(-dot(gq, gq) / 0.6) * 0.35 * glow * zGlade(w.x);
-        return c;
-    }
-    if (h < 0.26 * fz + 0.32 * (fz + fld)) {
-        // mossy rocks: one or two, moss on their tops
-        float r = 0.4 + 0.3 * hash1(id + 214.0);
-        float d = sdEll(q - vec2(0.0, r * 0.5), vec2(r * 1.35, r));
-        if (hash1(id + 215.0) < 0.5) d = min(d, sdEll(q - vec2(r * 1.3, r * 0.25), vec2(r * 0.8, r * 0.55)));
-        if (d > 0.1) return c;
-        vec3 st = vec3(0.5, 0.5, 0.47) * (0.8 + 0.25 * smoothstep(-0.05, 0.05, dot(q, vec2(0.7, 0.7)) - r * 0.2));
-        vec3 b = mix(st, vec3(0.34, 0.5, 0.16) * (0.85 + 0.3 * vnoise(q * 8.0)), step(r * 0.55 + 0.25 * vnoise(vec2(q.x * 4.0, id)) - 0.1, q.y) * fz);
-        return drawn(c, d, dayLit(b), dayLit(inkOf(st)), 0.025, 1.0);
-    }
-    if (h < 0.26 * fz + 0.32 * (fz + fld) + 0.3 * fz) {
-        // a fern: five fronds curling out and down, their leaflets
-        if (abs(q.x) > 2.6 || q.y > 2.4) return c;
-        float dmin = 1e3;
-        for (int f = 0; f < 5; f++) {
-            float ff = float(f);
-            float a = (ff - 2.0) * 0.5 + (hash1(id + ff) - 0.5) * 0.2;
-            vec2 dir = vec2(sin(a), cos(a)), nrm = vec2(cos(a), -sin(a));
-            float L = 1.6 + 0.5 * hash1(id + ff + 9.0) - 0.25 * abs(ff - 2.0);
-            vec2 r = vec2(dot(q, dir), dot(q, nrm));
-            float tt = sat(r.x / L);
-            float dy = r.y - sign(a) * 0.4 * L * tt * tt;
-            float wdt = 0.26 * (1.0 - tt) * (0.45 + 0.55 * abs(sin(r.x * 13.0))) + 0.02;
-            dmin = min(dmin, max(abs(dy) - wdt, max(-r.x, r.x - L)));
-        }
-        vec3 fc = mix(vec3(0.18, 0.36, 0.12), vec3(0.4, 0.6, 0.2), step(0.0, q.x));
-        return drawn(c, dmin, dayLit(fc), dayLit(inkOf(fc)), 0.018, 1.0);
-    }
-    return c;
-}
-
-// the front of the scene in the countryside (layer k > 1): tall grass and wildflowers dark against the light, a
-// fence post now and then (the fields, the glade)
-vec3 grassFront(vec2 p, vec2 w, vec3 c, float k) {
-    float cw = 7.0;
-    float u = p.x + uD * k;
-    float id = floor(u / cw);
-    float xe = ((id + 0.5) * cw) / k;
-    float dens = zField(xe) * (1.0 - zBamboo(xe)) + zGlade(xe) * 0.8;
-    if (dens <= 0.01 || hash1(id + 81.0) > 0.7 * dens) return c;
-    float lx = u - (id + 0.5) * cw + (hash1(id + 82.0) - 0.5) * 3.0;
-    vec2 q = vec2(lx, w.y - (GY0 - 2.1));
-    if (abs(q.x) > 2.2 || q.y > 3.4) return c;
-    float d = 1e3;
-    for (int b = 0; b < 7; b++) {
-        float fb = float(b);
-        float hb = 1.2 + 1.6 * hash1(id + fb * 3.0);
-        float bx = (fb - 3.0) * 0.22 + (hash1(id + fb) - 0.5) * 0.2;
-        float lean = (fb - 3.0) * 0.12 + 0.08 * sin(uTime * 1.1 + fb + id);
-        float tt = sat(q.y / hb);
-        float x = q.x - bx - lean * tt * tt * hb;
-        d = min(d, max(abs(x) - 0.08 * (1.0 - tt) - 0.01, max(q.y - hb, -q.y)));
-    }
-    float fl = 1e3;
-    if (hash1(id + 83.0) < 0.6) {
-        vec2 fq = q - vec2(0.5, 2.4 + 0.5 * hash1(id + 84.0));
-        d = min(d, max(abs(q.x - 0.5) - 0.025, max(-q.y, q.y - (2.4 + 0.5 * hash1(id + 84.0)))));
-        float ang = atan(fq.y, fq.x);
-        fl = length(fq) - 0.26 - 0.08 * cos(ang * 8.0);
-    }
-    vec3 sc = mix(vec3(0.03, 0.06, 0.03), mix(uFog, uSunCol, 0.4) * 0.12, 0.4) * (0.6 + 0.4 * uDawn);
-    c = mix(c, sc, fillA(min(d, fl)));
-    c += uSunCol * 0.15 * fillA(min(d, fl)) * (1.0 - fillA(min(d, fl) + 0.04)) * zGlade(w.x);   // a rim of light at sunset
-    c = mix(c, mix(vec3(0.95, 0.85, 0.5), sc, 0.55), fillA(length(q - vec2(0.5, 2.4 + 0.5 * hash1(id + 84.0))) - 0.09) * step(fl, 0.5));
-    return c;
-}
-
-float grassTufts(vec2 w, float y0, float h, float dens, float seed) {
-    float cw = 0.22;
-    float id = floor(w.x / cw);
-    float lx = (w.x / cw - id) * cw - cw * 0.5;
-    float hh = h * (0.4 + 0.6 * hash1(id + seed)) * step(hash1(id * 1.7 + seed), dens);
-    float t = sat((w.y - y0) / max(hh, 1e-3));
-    float lean = (hash1(id + seed + 3.0) - 0.5) * 0.25 + 0.06 * sin(uTime * 1.2 + w.x * 0.3) * t;
-    float d = abs(lx - lean * t * hh) - 0.05 * (1.0 - t);
-    d = max(max(d, w.y - y0 - hh), y0 - w.y);
-    return fillA(d);
-}
-
-vec3 catenary(vec2 w, vec3 c);
-// =========================================================================== the air: everything above the ground
-vec3 airScene(vec2 p, vec2 w) {
-    vec3 c = sky(p);
-    if (COUNTRY) c = mountains(p, c);
-    if (CITY) c = cityFar(layerP(p, 0.06), c, 0.06);
-    if (COUNTRY) c = industry(layerP(p, 0.1), c, 0.1);
-    if (COUNTRY) c = hills(p, c);
-    // the forest's far bamboo, silhouettes dissolving into the mist; banks of mist drifting between the rows
-    const vec3 B_COL = vec3(0.5, 0.6, 0.26), B_LIT = vec3(0.8, 0.88, 0.34);
-    if (COUNTRY) c = bambooClump(layerP(p, 0.1), c, 0.1, GY0 + 2.6, 0.5, 0.9, mix(B_COL, uFog, 0.55), mix(B_LIT, uFog, 0.55), 0.6, 1.0, 0.0);
-    float fz = zBamboo(xFar(p.x));
-    if (COUNTRY && fz > 0.01) {
-        vec2 mq = vec2((p.x + uD * 0.14) * 0.06 + uTime * 0.015, p.y * 0.22);
-        float m = 0.67 * vnoise(mq) + 0.33 * vnoise(mq * 2.3 + 1.7);
-        c = mix(c, uFog * 1.04, fz * smoothstep(0.4, 0.75, m) * (1.0 - smoothstep(GY0 + 1.0, GY0 + 10.0, p.y)) * 0.6);
-    }
-    if (CITY) c = cityMid(layerP(p, 0.16), c, 0.16);
-    if (COUNTRY) c = bambooClump(layerP(p, 0.18), c, 0.18, GY0 + 2.0, 0.65, 0.85, mix(B_COL, uFog, 0.3), mix(B_LIT, uFog, 0.3), 0.4, 3.0, 0.35);
-    if (COUNTRY) c = factories(layerP(p, 0.22), c, 0.22);
-    if (CITY) c = viaduct(layerP(p, 0.28), c, 0.28);
-    if (COUNTRY) c = warehouses(layerP(p, 0.4), c, 0.4);
-    if (CITY) c = cityStreet(layerP(p, 0.5), c, 0.5);
-    if (COUNTRY) c = pylons(p, c);
-    if (COUNTRY) c = bambooClump(layerP(p, 0.3), c, 0.3, GY0 + 1.5, 0.8, 0.75 * (1.0 - 0.5 * zGlade(w.x)), B_COL * 0.9, B_LIT, 0.18, 2.0, 0.8);
-    // shafts of light in the forest
-    float shz = zBamboo(w.x) + 0.5 * zGlade(w.x);
-    if (COUNTRY && shz > 0.01) {
-        vec2 sq0 = rot(-0.45) * (p - vec2(-30.0, 14.0));
-        float sh = sq(sat(vnoise(vec2((sq0.x + uD * 0.15) * 0.35, uTime * 0.05)) * 1.4 - 0.45));
-        c += uSunCol * sh * 0.5 * shz * smoothstep(-12.0, 4.0, p.y);
-    }
-    if (COUNTRY) c = bambooClump(layerP(p, 0.5), c, 0.5, GY0 + 1.0, 1.0, 0.5, vec3(0.42, 0.55, 0.2), vec3(0.74, 0.84, 0.3), 0.06, 5.0, 1.0);
-    // the meadow behind the path: grass and flowers (fields, forest, glade), the stream coming to the little bridge
-    if (COUNTRY) {
-        float nat = smoothstep(1366.0, 1386.0, w.x);
-        if (nat > 0.01 && w.y < GY0 + 2.0) {
-            float top = GY0 + 0.5 + 0.25 * sin(w.x * 0.4);
-            vec3 mc = mix(vec3(0.36, 0.56, 0.2), vec3(0.46, 0.64, 0.24), step(0.55, vnoise(vec2(w.x * 0.3, w.y * 2.0))));
-            mc = mix(mc, vec3(0.3, 0.44, 0.15), zBamboo(w.x) * 0.6);
-            mc = mix(mc, vec3(0.52, 0.5, 0.22), zGlade(w.x) * 0.4);
-            c = drawn(c, w.y - top, dayLit(mc), dayLit(inkOf(mc)), 0.02, nat);
-            if (abs(w.x - 1482.5) < 6.0) {
-                float sy = sat((w.y - GY0) / 1.0);
-                float sd = max(abs(w.x - 1482.5 - 0.8 * sin(sy * 3.0)) - mix(3.8, 1.0, sy), w.y - top);
-                vec3 wc = mix(uSkyHor, vec3(0.55, 0.85, 0.85), 0.6);
-                wc *= 0.85 + 0.25 * step(0.62, vnoise(vec2(w.x * 2.0, w.y * 14.0 + uTime * 1.5)));
-                c = drawn(c, sd, dayLit(wc), dayLit(vec3(0.16, 0.26, 0.1)), 0.035, nat);
-            }
-)" +
-R"(            vec2 fq = vec2(w.x / 0.55, (w.y - GY0) / 0.5);
-            vec2 fi = floor(fq), ff = fract(fq) - 0.5;
-            vec2 fo = (hash2(fi) - 0.5) * 0.6;
-            float on = step(0.72, hash(fi + 2.0)) * step(w.y, top - 0.1) * nat * (1.0 - 0.7 * zBamboo(w.x)) * step(5.0, abs(w.x - 1482.5));
-            vec3 flc = hash(fi + 5.0) < 0.5 ? vec3(1.0, 0.95, 0.85) : (hash(fi + 6.0) < 0.5 ? vec3(1.0, 0.8, 0.25) : vec3(1.0, 0.55, 0.7));
-            float fd = length(ff - fo) * 0.5 - 0.06;
-            c = lay(c, dayLit(inkOf(flc)), fillS(fd - 0.015, gPx) * on);
-            c = lay(c, dayLit(flc), fillS(fd, gPx) * on);
-            c = lay(c, dayLit(vec3(0.3, 0.5, 0.18)), grassTufts(w, top - 0.15, 0.7 + 0.6 * zGlade(w.x), 0.55 * nat, 1.0));
-        }
-    }
-    if (COUNTRY) c = bambooClump(layerP(p, 0.8), c, 0.8, GY0 + 0.5, 1.35, 0.35 * (1.0 - 0.8 * zGlade(w.x)), vec3(0.24, 0.34, 0.12), vec3(0.5, 0.64, 0.2), 0.0, 9.0, 1.0);
-    if (COUNTRY) c = wayside(w, c);
-    // ---- on the near plane: lamps, the subway's entrance, the crossing's light, the station's canopy, bollards
-    if (CITY && w.x < 1196.0) {
-        float sp = 15.0, n = floor((w.x - 4.0) / sp + 0.5);
-        float lxw = n * sp + 4.0;
-        float lx = w.x - lxw;
-        if (abs(lxw - 86.5) > 9.0) c = lampAt(w, c, lx, vec3(1.0, 0.72, 0.38), 6.6, uLamp);
-    } else if (COUNTRY && w.x > 1332.0 && w.x < 1381.0) {
-        float sp = 13.0, n = floor((w.x - 2.0) / sp + 0.5);
-        c = lampAt(w, c, w.x - (n * sp + 2.0), vec3(1.0, 0.55, 0.2), 5.6, uLamp);
-    }
-    // the subway's entrance: railings round the stairwell, a lit sign on a post
-    if (CITY) {
-        vec2 q = w - vec2(79.0, GY0);
-        float rail = min(sdBox(q - vec2(0.7, 1.0), vec2(0.06, 1.0)), sdBox(q - vec2(14.2, 1.0), vec2(0.06, 1.0)));
-        rail = min(rail, sdBox(q - vec2(7.45, 1.95), vec2(6.75, 0.05)));
-        rail = min(rail, max(abs(mod(q.x - 0.7, 1.7) - 0.85) - 0.03, max(abs(q.y - 1.0) - 0.95, abs(q.x - 7.45) - 6.75)));
-        // the canopy: glass on a light frame, on two posts
-        float cp = min(sdBox(q - vec2(0.3, 2.8), vec2(0.08, 2.8)), sdBox(q - vec2(14.4, 2.4), vec2(0.08, 2.4)));
-        vec2 cq = q - vec2(7.35, 5.2 + (q.x - 7.35) * -0.03);
-        float roofF = sdBox(cq, vec2(7.4, 0.1));
-        c = mix(c, mix(c, vec3(0.5, 0.7, 0.8) * (0.2 + 0.3 * uLamp), 0.35), fillA(sdBox(cq - vec2(0.0, 0.25), vec2(7.3, 0.2))));
-        rail = min(rail, min(cp, roofF));
-        rail = min(rail, sdBox(q - vec2(-1.6, 2.4), vec2(0.07, 2.4)));
-        c = lay(c, vec3(0.06, 0.07, 0.06) + vec3(0.1, 0.12, 0.1) * uLamp * 0.3, fillA(rail));
-        vec2 sq0 = q - vec2(-1.6, 5.2);
-        float sg = sdBox(sq0, vec2(0.65, 0.65)) - 0.1;
-        c = lay(c, vec3(0.9, 0.95, 1.0) * (0.3 + 0.9 * uLamp), fillA(sg));
-        // an M: two legs, a V between them
-        float mx = abs(sq0.x);
-        float m = min(abs(mx - 0.32) - 0.065, abs(mx - (0.3 - 0.75 * (sq0.y + 0.4)) * 0.5 - 0.0) - 0.06);
-        m = max(m, abs(sq0.y) - 0.38);
-        c = lay(c, vec3(0.05, 0.2, 0.45), fillA(m));
-        c += vec3(0.7, 0.85, 1.0) * exp(-max(sg, 0.0) * 1.5) * 0.25 * uLamp;
-    }
-    // the crossing's pedestrian light
-    if (CITY) {
-        float lx = w.x - 58.0;
-        float d = min(sdBox(vec2(lx, w.y - GY0 - 2.6), vec2(0.07, 2.6)), sdBox(vec2(lx, w.y - GY0 - 5.6), vec2(0.32, 0.65)) - 0.06);
-        c = lay(c, vec3(0.025, 0.028, 0.035), fillA(d));
-        float red = step(fract(uTime / 14.0), 0.55), grn = 1.0 - red;
-        vec2 r1 = vec2(lx, w.y - GY0 - 5.9), r2 = vec2(lx, w.y - GY0 - 5.3);
-        c += vec3(1.0, 0.18, 0.12) * red * (fillA(length(r1) - 0.17) * 1.5 + exp(-dot(r1, r1) / 0.4) * 0.6);
-        c += vec3(0.2, 1.0, 0.6) * grn * (fillA(length(r2) - 0.17) * 1.5 + exp(-dot(r2, r2) / 0.4) * 0.6);
-    }
-    // the terminus: a canopy on posts over the platform (its fascia catching the dawn, knee braces), lamps hanging
-    // in each bay, the station's name board on its rods
-    if (COUNTRY && w.x > 1286.0 && w.x < 1348.0) {
-        vec2 q = w - vec2(1317.0, GY0);
-        float px = mod(q.x + 26.0, 6.5) - 3.25;
-        float roof = sdBox(q - vec2(0.0, 8.65), vec2(26.0, 0.24));
-        float post = max(abs(px) - 0.11, abs(q.y - 4.3) - 4.3);
-        post = min(post, max(abs(abs(px) - (q.y - 7.3)) * 0.7071 - 0.06, abs(q.y - 7.85) - 0.55));
-        post = max(post, abs(q.x) - 26.0);
-        vec3 pc = dayLit(vec3(0.26, 0.32, 0.38));
-        vec3 rc = dayLit(vec3(0.46, 0.54, 0.6));
-        c = drawn(c, post, pc * (0.85 + 0.3 * step(0.0, px)), INK, 0.03, 1.0);
-        c = drawn(c, roof, mix(rc * 0.7, mix(rc * 1.2, uSunCol, 0.2), step(8.68, q.y)), INK, 0.035, 1.0);
-        float bx = mod(q.x + 26.0 + 3.25, 6.5) - 3.25;
-        vec2 lq = vec2(bx, q.y - 7.75);
-        float shade = max(sdBox(lq, vec2(0.42 - lq.y * 0.35, 0.18)), -lq.y - 0.18);
-        shade = min(shade, max(abs(bx) - 0.025, abs(q.y - 8.15) - 0.25));
-        float inBay = step(abs(q.x), 25.0);
-        c = drawn(c, shade, dayLit(vec3(0.2, 0.3, 0.28)), INK, 0.025, inBay);
-        vec2 gq = lq + vec2(0.0, 0.22);
-        c += vec3(1.0, 0.85, 0.6) * (fillA(sdEll(gq, vec2(0.3, 0.07))) * 1.2 + exp(-dot(gq, gq) / 2.0) * 0.12) * inBay * (0.4 + 0.6 * uLamp);
-        // the station's name board
-        vec2 nq = q - vec2(16.0, 5.8);
-        c = drawn(c, max(abs(abs(nq.x) - 1.8) - 0.04, abs(nq.y - 1.4) - 1.0), INK, INK, 0.0, 1.0);
-        c = drawn(c, sdBox(nq, vec2(2.4, 0.5)) - 0.05, vec3(0.06, 0.12, 0.26) * (0.6 + 0.4 * uDawn), INK, 0.035, 1.0);
-        c = lay(c, vec3(0.88, 0.9, 0.95), fillA(lettering(nq, vec2(2.0, 0.32), 6.0, 41.0, false) - 0.04));
-    }
-    c = catenary(w, c);
-    // the terminus: the buffer stop at the end of the track (red and white, its red lamp), the way out to the street
-    // (a gate, a lit sign)
-    if (COUNTRY) {
-        vec2 q = w - vec2(1333.0, GY0);
-        float bs = min(sdBox(q - vec2(0.0, 1.0), vec2(0.38, 0.35)), sdBox(q - vec2(0.0, 0.4), vec2(0.13, 0.45)));
-        bs = min(bs, sdSeg(q, vec2(-0.2, 0.75), vec2(-0.9, 0.0)) - 0.07);
-        vec3 bc = mix(vec3(0.72, 0.14, 0.1), vec3(0.92, 0.9, 0.86), fillA(abs(q.y - 1.0) - 0.09) * step(abs(q.x), 0.38));
-        c = drawn(c, bs, dayLit(bc), INK, 0.03, 1.0);
-        c += vec3(1.0, 0.15, 0.1) * exp(-dot(q - vec2(0.0, 1.55), q - vec2(0.0, 1.55)) / 0.03) * 0.8;
-        vec2 g = w - vec2(1344.5, GY0);
-        float gate = min(min(sdBox(g - vec2(-1.6, 2.6), vec2(0.1, 2.6)), sdBox(g - vec2(1.6, 2.6), vec2(0.1, 2.6))), sdBox(g - vec2(0.0, 5.1), vec2(1.75, 0.12)));
-        gate = min(gate, max(abs(mod(g.x + 1.6, 0.4) - 0.2) - 0.03, max(abs(g.y - 0.75) - 0.75, abs(g.x) - 1.5)));      // its railings
-        gate = min(gate, max(abs(g.y - 1.45) - 0.04, abs(g.x) - 1.5));
-        c = drawn(c, gate, dayLit(vec3(0.24, 0.3, 0.34)), INK, 0.025, 1.0);
-        vec2 sq1 = g - vec2(0.0, 5.75);
-        float sgn = sdBox(sq1, vec2(1.1, 0.42)) - 0.05;
-        c = drawn(c, sgn, vec3(0.1, 0.55, 0.3) * (0.6 + 0.6 * uLamp), INK, 0.03, 1.0);
-        c = lay(c, vec3(0.95), fillA(sdBox(vec2(fract(sq1.x * 1.4 + 0.5) - 0.5, sq1.y), vec2(0.18, 0.2))) * step(abs(sq1.x), 0.8) * fillA(sgn));
-        c += vec3(0.3, 1.0, 0.6) * exp(-max(sgn, 0.0) * 2.0) * 0.12 * uLamp;
-    }
-    // a wooden fence where the town gives way to the fields
-    if (COUNTRY && w.x > 1366.0 && w.x < 1398.0) {
-        float fx = mod(w.x, 2.2) - 1.1;
-        float f = min(sdBox(vec2(fx, w.y - GY0 - 0.8), vec2(0.07, 0.8)), min(sdBox(vec2(fx, w.y - GY0 - 1.25), vec2(1.1, 0.05)), sdBox(vec2(fx, w.y - GY0 - 0.6), vec2(1.1, 0.05))));
-        f = min(f, max(length(vec2(fx, w.y - GY0 - 1.6)) - 0.1, -(w.y - GY0 - 1.6)) );
-        vec3 fc = vec3(0.5, 0.36, 0.24);
-        c = drawn(c, f, dayLit(fc * (0.85 + 0.2 * step(0.0, fx))), dayLit(inkOf(fc)), 0.022, (1.0 - smoothstep(1388.0, 1398.0, w.x)) * smoothstep(1366.0, 1372.0, w.x));
-    }
-    // the little bridge over the stream: its posts and its rail, in two tones of weathered wood, inked
-    if (COUNTRY && w.x > 1476.5 && w.x < 1488.5) {
-        vec2 q = w - vec2(1482.5, GY0);
-        float r = min(sdBox(q - vec2(0.0, 1.1), vec2(5.1, 0.08)), max(abs(mod(q.x + 5.0, 2.5) - 1.25) - 0.09, abs(q.y - 0.6) - 0.65));
-        r = max(r, abs(q.x) - 5.2);
-        vec3 wc = vec3(0.56, 0.4, 0.26);
-        c = drawn(c, r, dayLit(wc * (0.85 + 0.25 * step(0.0, mod(q.x + 5.0, 2.5) - 1.25)) * (1.0 + 0.15 * step(1.1, q.y))), dayLit(inkOf(wc)), 0.024, 1.0);
-    }
-    return c;
-}
-
-// =========================================================================== underground
-// The stairs: eleven steps down from the pavement's edge (a step a quarter of the cub's height), the station's
-// platform, the tunnels' track bed (the one ahead runs on level under the city for over a thousand units: the ride's
-// long run); then a grade (under 7 degrees) out of a portal up a walled cutting.
-const float STAIR_X = 80.0, TREAD = 1.3, NSTEPS = 11.0;
-const float RISE = (GY0 - PLAT_Y) / NSTEPS;
-const float STAIR_END = STAIR_X + TREAD * NSTEPS;
-float stairLine(float x) { return GY0 - (x - STAIR_X) / TREAD * RISE; }   // through the steps' noses
-float stepY(float x) { return GY0 - clamp(floor((x - STAIR_X) / TREAD) + 1.0, 0.0, NSTEPS) * RISE; }
-// cavities cut in the earth: 1 the stairs, 2 the station's hall, 3 the tunnel on the left, 4 the tunnel on the right,
-// 5 the cutting (open to the sky); floor and ceiling at w.x; the floor band (the solid in front, below the floor)
-// reaches `fb` below the floor
-int cavity(vec2 w, out float fl, out float ce) {
-    fl = -1e3; ce = -1e3;
-    if (w.x >= STAIR_X && w.x < STAIR_END + 0.4 && w.y < GY0) {
-        fl = w.x < STAIR_X ? GY0 : stepY(w.x); ce = stairLine(w.x) + 5.0;
-        if (w.y > stairLine(w.x) - RISE - 1.3 && w.y < ce) return 1;
-    }
-    if (w.x > 88.0 && w.x < 146.0) { fl = PLAT_Y; ce = PLAT_Y + 7.2; if (w.y > fl - 1.6 && w.y < ce) return 2; }
-    if (w.x > 10.0 && w.x <= 88.0) { fl = PLAT_Y - 0.4; ce = PLAT_Y + 7.4; if (w.y > fl - 1.6 && w.y < ce) return 3; }
-    if (w.x >= 146.0 && w.x < 1191.0) { fl = trackY(w.x) - 0.4; ce = trackY(w.x) + 7.4; if (w.y > fl - 1.6 && w.y < ce) return 4; }
-    if (w.x >= 1191.0 && w.x < 1298.0) { fl = trackY(w.x) - 0.4; ce = GY0; if (w.y > fl - 1.6 && w.y < GY0 + 0.01) return 5; }
-    return 0;
-}
-// the concrete lining round the cavities (0.5 thick), the street's slab
-float lining(vec2 w) {
-    float a = 0.0;
-    if (w.x > STAIR_X - 0.9 && w.x < STAIR_END + 0.9) {
-        float sl = stairLine(w.x);
-        a = max(a, step(sl - RISE - 1.8, w.y) * step(w.y, sl + 5.5));
-    }
-    if (w.x > 87.5 && w.x < 146.5) a = max(a, step(PLAT_Y - 2.1, w.y) * step(w.y, PLAT_Y + 7.7));
-    if (w.x > 10.0 && w.x <= 88.0) a = max(a, step(PLAT_Y - 2.0, w.y) * step(w.y, PLAT_Y + 7.9));
-    if (w.x >= 146.0 && w.x < 1191.6) a = max(a, step(trackY(w.x) - 2.0, w.y) * step(w.y, trackY(w.x) + 7.9));
-    a = max(a, step(GY0 - 2.3, w.y));   // the street's slab under the pavement
-    return a;
-}
-vec3 concrete(vec2 w) {
-    vec3 c = vec3(0.075, 0.074, 0.072) * (0.85 + 0.25 * vnoise(w * 3.0) + 0.1 * vnoise(w * 11.0));
-    c *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.04 + gPx, abs(fract(w.x / 3.0) - 0.5) * 3.0 - 1.45)) * lod(3.0);
-    return c * (0.8 + 0.4 * uDawn);
-}
-// a pipe across the earth (its axis at y, radius r): a lit top, a dark underside, an outline; a flange every `fl`
-vec3 pipeAt(vec2 w, vec3 c, float y, float r, vec3 col, float fl) {
-    float d = abs(w.y - y) - r;
-    if (d > gPx * 2.0 + 0.12) return c;
-    float t = (w.y - y) / r;
-    vec3 pc = col * (0.55 + 0.6 * smoothstep(-1.0, 0.7, t)) + col * 0.8 * exp(-sq((t - 0.45) / 0.18));
-    float fx = abs(mod(w.x, fl) - fl * 0.5) - 0.1;
-    float fd = max(fx, abs(w.y - y) - r - 0.1);
-    c = mix(c, INK, fillA(min(d, fd) - 0.04));
-    c = mix(c, pc, fillA(d));
-    return mix(c, col * 1.2, fillA(fd) * 0.8);
-}
-// the services in the earth under the street (as far as the tunnel runs): a big water main with its flanges, a bundle
-)" +
-R"(// of conduits, cables sagging between their hangers, a sewer pipe below (glowing green through its cracks here and
-// there), pipes dropping from the street now and then
-vec3 services(vec2 w, vec3 c) {
-    if (w.x > 1186.0 || w.y > GY0 - 2.3 || w.y < PLAT_Y + 7.6) return c;
-    float y0 = GY0 - 2.3;
-    // the drops: a pipe down from the street every so often, an elbow into the main
-    float vx = mod(w.x - 7.0, 23.0) - 11.5;
-    float vd = max(abs(vx) - 0.14, max(w.y - y0, (y0 - 0.75) - w.y));
-    c = mix(c, INK, fillA(vd - 0.04));
-    c = mix(c, vec3(0.09, 0.09, 0.085) * (0.7 + 0.5 * smoothstep(-0.14, 0.1, vx)), fillA(vd));
-    c = pipeAt(w, c, y0 - 0.9, 0.3, vec3(0.08, 0.085, 0.09), 6.0);
-    c = pipeAt(w, c, y0 - 1.48, 0.1, vec3(0.1, 0.06, 0.04), 9.0);
-    c = pipeAt(w, c, y0 - 1.72, 0.09, vec3(0.06, 0.08, 0.07), 9.0);
-    c = pipeAt(w, c, y0 - 1.94, 0.09, vec3(0.08, 0.08, 0.08), 9.0);
-    // cables sagging between hangers (a hanger every 5)
-    float s = fract(w.x / 5.0);
-    for (int i = 0; i < 2; i++) {
-        float fi = float(i);
-        float cy = y0 - 0.32 - 0.12 * fi - (0.35 + 0.1 * fi) * 4.0 * s * (1.0 - s);
-        c = mix(c, vec3(0.012, 0.01, 0.012), fillA(abs(w.y - cy) - 0.035));
-    }
-    c = mix(c, INK, fillA(max(abs(mod(w.x, 5.0) - 2.5) - 0.04, abs(w.y - (y0 - 0.25)) - 0.25)) * step(2.4, abs(mod(w.x, 5.0) - 2.5)));
-    // the sewer: a wide pipe below, its glow where it is cracked
-    float sy = y0 - 2.5;
-    c = pipeAt(w, c, sy, 0.38, vec3(0.07, 0.065, 0.06), 12.0);
-    float sid = floor(w.x / 40.0);
-    if (hash1(sid + 91.0) < 0.35 && abs(w.y - sy) < 0.36) {
-        float cr = abs(vnoise(vec2(w.x * 1.4, (w.y - sy) * 6.0 + sid)) - 0.5);
-        float span = 1.0 - smoothstep(6.0, 14.0, abs(w.x - (sid + 0.5) * 40.0));
-        vec3 g = vec3(0.25, 1.0, 0.5);
-        c = mix(c, g * 1.3, (1.0 - smoothstep(0.02, 0.05, cr)) * span);
-        c += g * exp(-cr * 18.0) * 0.18 * span;
-    }
-    return c;
-}
-vec3 earth(vec2 w) {
-    if (lining(w) > 0.5) return concrete(w);
-    float depth = GY0 - w.y;
-    float n = fbm(vec2(w.x * 0.08, w.y * 0.6 + fbm(vec2(w.x * 0.05, w.y * 0.1)) * 2.0));
-    vec3 c = mix(vec3(0.05, 0.032, 0.024), vec3(0.085, 0.055, 0.035), n);
-    // strata
-    c *= 0.88 + 0.16 * smoothstep(0.35, 0.65, vnoise(vec2(w.x * 0.03, w.y * 0.9)));
-    c = mix(c, vec3(0.03, 0.022, 0.02), smoothstep(4.0, 14.0, depth) * 0.5);
-    vec2 pq = w / vec2(0.9, 0.6);
-    vec2 pi = floor(pq), pf = fract(pq) - 0.5;
-    float pb = fillS(length(pf - (hash2(pi) - 0.5) * 0.5) - 0.12 * hash(pi + 3.0), 0.03) * step(0.7, hash(pi + 1.0));
-    c = mix(c, vec3(0.12, 0.1, 0.09), pb * 0.6 * lod(0.6));
-    c = services(w, c);
-    return c * (0.8 + 0.4 * uDawn);
-}
-vec3 tiles(vec2 w, vec3 tile) {
-    vec2 tq = vec2(w.x / 0.9, w.y / 0.45);
-    vec2 tf = abs(fract(tq + vec2(0.5 * step(0.5, fract(tq.y * 0.5)), 0.0)) - 0.5);
-    float grout = 1.0 - smoothstep(0.43, 0.48, max(tf.x * 0.5, tf.y));
-    return tile * mix(0.93, mix(0.82, 1.0, grout), lod(0.45)) * (0.9 + 0.1 * vnoise(tq * vec2(1.0, 0.5)));
-}
-// overhead line posts along the track out of the tunnel (a post every 12, its arm, the wire)
-vec3 catenary(vec2 w, vec3 c) {
-    if (w.x < 1191.0 || w.x > 1336.0) return c;
-    float ty = trackY(w.x);
-    float px = mod(w.x - 1193.0, 12.0) - 6.0;
-    float pole = max(abs(px) - 0.09, max(ty - 0.4 - w.y, w.y - (ty + 8.2)));
-    float arm = max(abs(w.y - (ty + 7.75)) - 0.05, max(px - 0.0, -px - 1.6));
-    vec3 pc = vec3(0.12, 0.12, 0.13) * (0.5 + 0.8 * uDawn);
-    c = mix(c, pc, fillA(min(pole, arm)));
-    float wire = abs(w.y - (ty + 7.35 + 0.18 * sq((px) / 6.0))) - 0.02;
-    c = mix(c, pc * 0.8, (1.0 - smoothstep(0.0, gPx * 1.5, wire)) * 0.8);
-    return c;
-}
-vec3 interior(int cv, vec2 w, float fl, float ce) {
-    float L = uSubLight;
-    vec3 lc = vec3(0.85, 1.0, 0.92);
-    if (cv == 1) {
-        // the stairwell: tiles, a darker dado along the steps, a handrail on posts, lamps under the ceiling
-        float sl = stairLine(w.x);
-        vec3 c = tiles(w, vec3(0.075, 0.085, 0.08));
-        float yy = w.y - sl;
-        c = mix(c, vec3(0.03, 0.06, 0.05), smoothstep(1.1, 1.0, yy));
-        c = mix(c, vec3(0.02, 0.07, 0.06), fillA(abs(yy - 3.2) - 0.25));
-        c *= 0.6 + 0.5 * smoothstep(-1.0, 4.0, yy);
-        float rail = abs(yy - 2.0) - 0.07;
-        float post = max(abs(mod(w.x - STAIR_X - 0.65, 2.6) - 1.3) - 0.06, max(yy - 2.0, 0.2 - (w.y - fl)));
-        c = mix(c, vec3(0.32, 0.34, 0.33), fillA(min(rail, post)));
-        c += vec3(0.5) * exp(-sq((yy - 2.07) / 0.03)) * 0.15;
-        float lx = mod(w.x - STAIR_X - 2.0, 4.5) - 2.25;
-        vec2 lq = vec2(lx, w.y - (ce - 0.35));
-        c = mix(c, vec3(1.0, 0.92, 0.75) * 1.4, fillA(length(lq * vec2(1.0, 1.6)) - 0.16) * L);
-        c += vec3(1.0, 0.85, 0.6) * exp(-dot(lq, lq) / 3.0) * 0.1 * L;
-        c = mix(c, vec3(0.02), smoothstep(ce - 0.4, ce, w.y));
-        return c * (0.35 + 0.65 * L);
-    }
-    if (cv == 2) {
-        // the hall: pale tiles (grimier low down), graffiti, a band of color, the station's name, posters, vending
-        // machines, benches, a ticket machine, strip lights hanging from the ceiling, the track bed
-        float yy = w.y - PLAT_Y;
-        vec3 c = tiles(w, vec3(0.3, 0.285, 0.24)) * (0.75 + 0.25 * smoothstep(0.8, 3.0, yy));
-        c = mix(c, vec3(0.025, 0.07, 0.07), fillA(abs(yy - 3.9) - 0.4));
-        c = mix(c, INK, fillA(abs(abs(yy - 3.9) - 0.4) - 0.03) * 0.6);
-        // graffiti: blobs of letters sprayed on the lower wall, outlined, here and there
-        float gid = floor(w.x / 9.0);
-        if (hash1(gid + 81.0) < 0.5 && yy > 0.9 && yy < 3.2) {
-            vec2 gq = vec2(w.x - (gid + 0.5) * 9.0, yy - 2.0);
-            float blob = fbm(vec2(w.x * 1.1, yy * 1.6) + gid * 3.7) - 0.5 + 0.22 * (1.0 - length(gq / vec2(2.6, 0.95)));
-            vec3 gc = neonCol(hash1(gid + 82.0)) * 0.42;
-            c = mix(c, INK, fillA(-blob + 0.035) * 0.8);
-            c = mix(c, gc, fillA(-blob + 0.07));
-        }
-        float nx = mod(w.x - 92.0, 26.0) - 13.0;
-        float nameB = fillA(sdBox(vec2(nx, yy - 5.4), vec2(3.0, 0.55)) - 0.05);
-        c = mix(c, vec3(0.03, 0.05, 0.12), nameB);
-        c = mix(c, vec3(0.85, 0.88, 0.95), fillA(sdBox(vec2(fract(nx * 0.9) - 0.5, yy - 5.4), vec2(0.24, 0.26))) * step(abs(nx), 2.4) * nameB * 0.9);
-        float px = mod(w.x - 92.0 + 6.5, 13.0) - 6.5;
-        vec2 pq = vec2(px, yy - 2.1);
-        float pid = floor((w.x - 92.0 + 6.5) / 13.0);
-        vec3 pc1 = 0.5 + 0.5 * cos(TAU * (hash1(pid) + vec3(0.0, 0.33, 0.67)));
-        vec3 pic = mix(pc1 * 0.5, (0.5 + 0.5 * cos(TAU * (hash1(pid + 3.0) + vec3(0.1, 0.4, 0.7)))) * 0.7, smoothstep(-1.0, 1.0, pq.y + sin(pq.x * 2.0 + pid) * 0.5));
-        pic += 0.25 * fillA(length(pq - vec2(0.3 * sin(pid), 0.4)) - 0.55);
-        float kind = hash1(pid + 51.0);
-        if (kind < 0.45) {
-            c = mix(c, INK, fillA(sdBox(pq, vec2(1.15, 1.35))));
-            c = mix(c, pic * 0.45, fillA(sdBox(pq, vec2(1.0, 1.2))));
-        } else if (kind < 0.75) {
-            // two vending machines, lit, their rows of cans
-            for (int i = 0; i < 2; i++) {
-                vec2 vq = pq - vec2(-0.75 + 1.5 * float(i), -0.3);
-                float vd = sdBox(vq, vec2(0.66, 1.75)) - 0.05;
-                vec3 vc = mix(vec3(0.35, 0.12, 0.18), vec3(0.12, 0.25, 0.22), float(i));
-                vec3 win = vec3(0.8, 0.85, 0.75) * 0.8;
-                vec2 cq = vec2(fract((vq.x + 0.42) / 0.21) - 0.5, fract((vq.y - 0.1) / 0.36) - 0.5);
-                win = mix(win, neonCol(hash1(pid + floor((vq.y - 0.1) / 0.36) + float(i) * 5.0)) * 0.5, fillA(sdBox(cq * vec2(0.21, 0.36), vec2(0.06, 0.1))));
-                c = mix(c, INK, fillA(vd - 0.05));
-                c = mix(c, vc, fillA(vd));
-                c = mix(c, win, fillA(sdBox(vq - vec2(-0.08, 0.55), vec2(0.42, 0.95))));
-                c += vec3(0.6, 0.7, 0.6) * exp(-max(vd, 0.0) * 2.0) * 0.06;
-            }
-        } else if (kind < 0.9) {
-            // a bench, a poster over it
-            c = mix(c, INK, fillA(sdBox(pq, vec2(1.0, 1.15)) - 0.05));
-            c = mix(c, pic * 0.45, fillA(sdBox(pq, vec2(0.9, 1.05))));
-            float bench = min(sdBox(pq - vec2(0.0, -1.35), vec2(1.6, 0.09)), max(abs(abs(pq.x) - 1.3) - 0.07, abs(pq.y + 1.75) - 0.4));
-            c = mix(c, INK, fillA(bench - 0.04));
-            c = mix(c, vec3(0.08, 0.13, 0.12), fillA(bench));
-        } else {
-            // a ticket machine
-            vec2 tq = pq - vec2(0.0, -0.75);
-            float td = sdBox(tq, vec2(0.45, 1.3)) - 0.05;
-            c = mix(c, INK, fillA(td - 0.05));
-            c = mix(c, vec3(0.16, 0.17, 0.19), fillA(td));
-            c = mix(c, vec3(0.3, 0.75, 0.9), fillA(sdBox(tq - vec2(0.0, 0.6), vec2(0.28, 0.22))));
-        }
-        float lx = mod(w.x, 8.0) - 4.0;
-        float tube = fillA(sdBox(vec2(lx, w.y - (ce - 0.45)), vec2(2.2, 0.11)));
-        c *= 0.55 + 0.6 * exp(-sq(lx / 3.5)) * smoothstep(PLAT_Y, ce, w.y);
-        c = mix(c, vec3(0.02, 0.025, 0.025), smoothstep(ce - 0.8, ce - 0.75, w.y));
-        c = mix(c, INK, fillA(max(abs(abs(lx) - 1.8) - 0.03, abs(w.y - (ce - 0.25)) - 0.2)));     // its rods
-        c = mix(c, lc * 1.8, tube);
-        c += lc * exp(-sq(sdBox(vec2(lx, w.y - (ce - 0.45)), vec2(2.2, 0.0)) / 0.5)) * 0.12;
-        c = mix(c, vec3(0.015, 0.016, 0.018), smoothstep(0.9, 0.7, yy));
-        return c * (0.3 + 0.7 * L);
-    }
-    if (cv == 5) {
-        // the cutting: the tunnel's portal; along the far side a retaining wall, a grassy bank above it; the posts
-        float depth = GY0 - fl;
-        float wallTop = fl + min(3.2, depth * 0.55);
-        float bankT = sat((w.y - wallTop) / max(GY0 - wallTop, 0.01));
-        vec3 bank = mix(vec3(0.09, 0.07, 0.045), vec3(0.16, 0.2, 0.08), smoothstep(0.2, 0.9, bankT));
-        bank *= 0.85 + 0.25 * vnoise(w * vec2(1.5, 3.0));
-        float tuft = step(0.6, vnoise(vec2(w.x * 4.0, 0.0))) * smoothstep(GY0 - 0.35, GY0 - 0.1, w.y);
-        bank = mix(bank, vec3(0.22, 0.32, 0.1), tuft);
-        vec3 c = bank;
-        vec3 rw = concrete(w) * 1.5;
-        rw *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.03 + gPx, abs(fract(w.x / 2.4) - 0.5) * 2.4 - 1.15));
-        rw = mix(rw, rw * 1.3, smoothstep(wallTop - 0.25, wallTop - 0.05, w.y));
-        c = mix(c, rw, 1.0 - smoothstep(wallTop - gPx, wallTop + gPx, w.y));
-        c *= 0.55 + 0.8 * uDawn;
-        // the portal: a concrete face with the tunnel's arch, where the cutting begins
-        float pf = max(abs(w.x - 1191.6) - 0.6, w.y - GY0);
-        vec3 pcc = concrete(w) * (1.2 + 0.6 * uDawn);
-        float arch = abs(length(vec2(w.x - 1191.0, (w.y - fl - 3.2) * 0.6)) - 3.3) - 0.12;
-        pcc = mix(pcc, pcc * 0.6, fillA(arch));
-        c = mix(c, pcc, fillA(pf));
-        return catenary(w, c);
-    }
-    // tunnels: dark concrete in rings (a joint every 3), a lamp every 9 and its pool of light on the wall, two cables
-    // on brackets, now and then a refuge niche or a signal: the rhythm that streams past the train as it runs. At
-)" +
-R"(    // speed the camera's motion blurs it (uBlur: the way the camera covers in a shutter's time): the joints, the
-    // brackets and the niches' edges smear (their contrast spread over the blur, never strobing), the lamps and the
-    // signals draw streaks behind them
-    float yy = w.y - fl;
-    float bl = uBlur;
-    vec3 c = mix(vec3(0.05, 0.048, 0.046), vec3(0.022, 0.021, 0.022), sat(yy / 7.5));
-    c *= 0.9 + 0.2 * hash1(floor(w.x / 3.0)) * 1.2 / (1.2 + bl);
-    float jx = (fract(w.x / 3.0 + 0.5) - 0.5) * 3.0;
-    c *= 1.0 - 0.45 * (1.0 - smoothstep(0.03, 0.03 + gPx * 1.5 + bl * 0.5, abs(jx))) * lod(3.0) * 0.1 / (0.1 + bl);
-    // the vault: ribs every 6 (outlined), a pillar every 18, a ventilation grille now and then, the contact wire under
-    // the crown on its hangers (each smeared by the blur in proportion to its width)
-    float es = gPx + bl * 0.5;
-    float rib = abs(mod(w.x, 6.0) - 3.0) - 0.28;
-    c = mix(c, c * 1.6 + 0.006, fillS(rib, es) * 0.56 / (0.56 + bl));
-    c = mix(c, INK, fillS(abs(rib) - 0.025, es) * 0.6 * 0.05 / (0.05 + bl));
-    float pcx = mod(w.x - 4.0, 18.0) - 9.0;
-    float pil = sdBox(vec2(pcx, yy - 3.9), vec2(0.5, 3.9));
-    vec3 pilC = vec3(0.075, 0.072, 0.068) * (0.65 + 0.5 * smoothstep(-0.5, 0.4, pcx));
-    c = mix(c, INK, fillS(pil - 0.05, es) * 0.8 * 1.1 / (1.1 + bl));
-    c = mix(c, pilC, fillS(pil, es) * 1.0 / (1.0 + bl));
-    float gx = mod(w.x - 13.0, 45.0) - 22.5;
-    vec2 gq = vec2(gx, yy - 5.6);
-    float gr = sdBox(gq, vec2(0.75, 0.42));
-    c = mix(c, INK, fillS(gr - 0.05, es) * 1.5 / (1.5 + bl));
-    c = mix(c, vec3(0.03) * (0.6 + 0.6 * step(0.5, fract(gq.y / 0.14))), fillS(gr, es) * 1.5 / (1.5 + bl));
-    float cwire = abs(yy - 7.05) - 0.03;
-    float hang = max(abs(mod(w.x, 4.0) - 2.0) - 0.025, abs(yy - 7.3) - 0.25);
-    c = mix(c, vec3(0.06, 0.05, 0.04), fillA(cwire));
-    c = mix(c, INK, fillS(hang, es) * 0.05 / (0.05 + bl));
-    float nx = mod(w.x - 22.0, 36.0) - 18.0;
-    float niche = sdBox(vec2(nx, yy - 2.1), vec2(0.75, 2.1));
-    c = mix(c, vec3(0.006, 0.006, 0.007), fillS(niche, gPx + bl * 0.5) * (0.4 + 0.6 * 1.5 / (1.5 + bl)));
-    c = mix(c, vec3(0.1, 0.1, 0.095), fillS(abs(niche) - 0.07, gPx + bl * 0.5) * step(0.0, yy) * 0.14 / (0.14 + bl));
-    float sx = mod(w.x - 40.0, 54.0) - 27.0;
-    vec2 sq0 = vec2(sx, yy - 3.0);
-    c = mix(c, vec3(0.012), fillA(sdBox(sq0, vec2(0.2, 0.45)) - 0.04));
-    vec2 sl = sq0 - vec2(0.0, 0.18);
-    float ss = sdSeg(sl, vec2(0.0), vec2(bl, 0.0));
-    c += vec3(0.25, 1.0, 0.55) * (fillS(ss - 0.1, gPx) * 1.2 * 0.2 / (0.2 + bl) + exp(-ss * ss / 0.12) * 0.25);
-    float lx = mod(w.x, 9.0) - 4.5;
-    vec2 lq = vec2(lx, yy - 5.4);
-    c += vec3(1.0, 0.75, 0.45) * (exp(-sq(lx / 2.0)) * exp(-sq((yy - 4.6) / 2.6)) * 0.035);
-    c = mix(c, vec3(0.05), fillA(sdBox(lq - vec2(bl * 0.5, 0.12), vec2(0.32 + bl * 0.5, 0.07))) * 0.64 / (0.64 + bl));
-    float ls = sdSeg(lq, vec2(0.0), vec2(bl, 0.0));      // the lamp's streak: where it shone over the shutter
-    c += vec3(1.0, 0.75, 0.45) * (exp(-ls * ls / 0.08) * 1.4 * (0.35 + 0.65 * 0.5 / (0.5 + bl)) + exp(-length(lq) / 1.5) * 0.06);
-    float br = max(abs(mod(w.x, 1.5) - 0.75) - 0.035, abs(yy - 3.8) - 0.32);
-    c = mix(c, vec3(0.055), fillS(br, gPx + bl * 0.5) * 0.6 * 0.07 / (0.07 + bl));
-    c = mix(c, vec3(0.06), fillA(abs(yy - 4.0 - 0.06 * sin(w.x * 0.5)) - 0.03) * 0.5);
-    c = mix(c, vec3(0.05), fillA(abs(yy - 3.6 - 0.06 * sin(w.x * 0.45 + 1.0)) - 0.025) * 0.5);
-    return c;
-}
-// the floor bands (the solids seen in front, below the floors), in front of the train
-vec3 floorBand(int cv, vec2 w, float fl, vec3 base, out float a) {
-    a = 0.0;
-    float my = fl - w.y;
-    if (cv == 1) {
-        // the flight of steps in section: concrete under the stepped profile, each tread's nose catching the light
-        if (w.y >= fl) return base;
-        a = 1.0;
-        float sl = stairLine(w.x);
-        vec3 c = concrete(w) * 1.6;
-        c *= 1.0 - 0.35 * smoothstep(0.0, 1.6, my);
-        c = mix(c, vec3(0.32, 0.31, 0.29) * (0.5 + 0.5 * uSubLight), 1.0 - smoothstep(0.1, 0.16, my));   // the tread
-        float nose = fract((w.x - STAIR_X) / TREAD);
-        c = mix(c, vec3(0.62, 0.5, 0.14), (1.0 - smoothstep(0.08, 0.12, nose * TREAD)) * (1.0 - smoothstep(0.1, 0.16, my)));
-        // the section's outline: along the steps, the stringer's underside
-        float e = min(my, abs(w.y - (sl - RISE - 1.3)));
-        float riser = abs(nose * TREAD) ;
-        e = min(e, max(riser, my - RISE));
-        c = mix(c, vec3(0.015), (1.0 - smoothstep(gPx * 0.8, gPx * 2.0, e)) * 0.8);
-        if (w.x < STAIR_X) { a = 0.0; }
-        return c * (0.35 + 0.65 * uSubLight);
-    }
-    if (my < 0.0 || my > 1.6) return base;
-    a = 1.0;
-    if (cv == 2) {
-        vec3 c = mix(vec3(0.07, 0.075, 0.075), vec3(0.03, 0.032, 0.033), sat(my / 1.6));
-        c += vec3(0.85, 1.0, 0.92) * exp(-sq(mod(w.x, 8.0) - 4.0) / 2.0) * exp(-my * 0.6) * 0.1;
-        c = mix(c, vec3(0.45, 0.33, 0.04), fillA(abs(my - 0.2) - 0.1) * 0.9);
-        return c * (0.3 + 0.7 * uSubLight);
-    }
-    // track beds: ballast, sleepers
-    vec3 c = mix(vec3(0.04, 0.035, 0.03), vec3(0.015, 0.014, 0.013), sat(my / 1.6));
-    c *= 0.85 + 0.3 * vnoise(w * 4.0);
-    c = mix(c, c * 0.6, (1.0 - smoothstep(0.0, gPx * 2.0, abs(fract(w.x / 1.2) - 0.5) * 1.2 - 0.12)) * step(my, 0.5));
-    if (cv == 5) c *= 0.6 + 0.9 * uDawn;
-    return c;
-}
-// the surface band: pavement, the terminus's platform, the towpath, the path through the fields, moss, the glade
-vec3 surfaceBand(vec2 w, vec2 p) {
-    float my = GY0 - w.y;
-    float x = w.x;
-    // the wet pavement (the street, the outskirts)
-    vec3 pv = mix(vec3(0.05, 0.055, 0.07), vec3(0.025, 0.028, 0.038), sat(my / 1.8));
-    pv = mix(pv, pv * 2.0 + uFog * 0.1, uDawn * 0.6);
-    float curb = fillA(abs(my - 0.06) - 0.06);
-    float pud = smoothstep(0.55, 0.62, fbm(vec2(x * 0.25, my * 1.4)));
-    float lxw = x - (floor((x - 4.0) / 15.0 + 0.5) * 15.0 + 4.0) - 0.7;
-    float refl = lampReflectAt(lxw + 0.04 * sin(w.y * 9.0 + uTime * 2.3), my) * (0.35 + 0.65 * pud) * uLamp * step(x, 1196.0);
-    pv += vec3(1.0, 0.72, 0.4) * refl;
-    pv += mix(uSkyHor, uSkyTop, 0.3) * pud * 0.4;
-    pv += vec3(0.6, 0.7, 0.8) * puddleRings(w) * smoothstep(0.62, 0.7, fbm(vec2(x * 0.25, my * 1.4))) * 0.12 * uRain;
-    pv = mix(pv, vec3(0.09, 0.09, 0.11) * (1.0 + uDawn), curb);
-    vec3 c = pv;
-    if (!COUNTRY) return c;
-    // the terminus's platform: concrete slabs, a yellow line along its edge, the edge inked
-    float term = smoothstep(1288.0, 1292.0, x) * (1.0 - smoothstep(1342.0, 1346.0, x));
-    vec3 pl = mix(vec3(0.22, 0.21, 0.21), vec3(0.11, 0.105, 0.11), sat(my / 1.6)) * (0.5 + 0.6 * uDawn);
-    pl = mix(pl, pl * 0.7, fillA(abs(fract(x / 2.4) - 0.5) * 2.4 - 1.17) * step(0.4, my));
-    pl = mix(pl, vec3(0.62, 0.47, 0.08) * (0.5 + 0.5 * uDawn), fillA(abs(my - 0.2) - 0.1));
-    pl = mix(pl, INK, fillA(abs(my - 1.5) - 0.025));
-    c = mix(c, pl, term);
-    // the towpath: cobbles (each inked, lit on top), the canal's coping stones along its front edge
-    float tow = smoothstep(1342.0, 1348.0, x) * (1.0 - smoothstep(1370.0, 1376.0, x));
-    float crow = floor(my / 0.3);
-    vec2 cq = vec2(x / 0.42 + hash1(crow + 5.0), my / 0.3);
-    vec2 cf = (fract(cq) - 0.5) * vec2(0.42, 0.3);
-    float ch = hash(floor(cq));
-    float cob = sdEll(cf + (hash2(floor(cq)) - 0.5) * 0.05, vec2(0.17 + 0.03 * ch, 0.1 + 0.02 * ch));
-    vec3 stc = mix(vec3(0.4, 0.35, 0.34), vec3(0.32, 0.29, 0.31), ch);
-    vec3 path = mix(stc * 0.7, stc * (0.95 + 0.15 * step(0.02, cf.y)), mix(0.8, fillA(cob), lod(0.3)));
-    path *= mix(1.0, 0.65, sat(my / 1.8));
-    float cope = step(1.25, my) * step(1346.0, x) * step(x, 1372.0);
-    vec3 cpc = vec3(0.52, 0.48, 0.44) * (1.0 - 0.3 * step(1.45, my));
-    cpc = mix(cpc, inkOf(cpc), fillA(min(0.65 - abs(fract(x / 1.3) - 0.5) * 1.3, abs(my - 1.27)) - 0.025));
-    path = mix(path, cpc, cope);
-    c = mix(c, path * (0.6 + 0.6 * uDawn), tow);
-    // the dirt path through the fields (pebbles), moss in the forest, grass in the glade
-    vec3 dirt = mix(vec3(0.62, 0.5, 0.33), vec3(0.44, 0.34, 0.22), sat(my / 1.6)) * (0.92 + 0.12 * vnoise(vec2(x * 1.5, my * 4.0)));
-    vec3 moss = mix(vec3(0.5, 0.42, 0.24), vec3(0.24, 0.32, 0.1), sat(my / 1.6)) * (0.85 + 0.25 * vnoise(vec2(x * 1.2, my * 3.0)));
-    vec3 grass = mix(vec3(0.5, 0.46, 0.18), vec3(0.3, 0.36, 0.12), sat(my / 1.6)) * (0.85 + 0.25 * vnoise(vec2(x * 1.2, my * 3.0)));
-    vec3 nat = mix(dirt, moss, smoothstep(1426.0, 1441.0, x));
-    nat = mix(nat, grass, smoothstep(1472.0, 1484.0, x));
-    // moss and grass creeping in from the edges of the path
-    float edge = smoothstep(0.35, 0.0, my + 0.15 * (vnoise(vec2(x * 1.3, 1.0)) - 0.5)) + smoothstep(1.3, 1.75, my + 0.2 * (vnoise(vec2(x * 1.1, 4.0)) - 0.5));
-    nat = mix(nat, vec3(0.32, 0.5, 0.16) * (0.8 + 0.3 * vnoise(vec2(x * 3.0, my * 6.0))), sat(edge) * 0.85);
-    vec2 pq = vec2(x / 0.5, my / 0.3);
-    vec2 pi = floor(pq), pf = fract(pq) - 0.5;
-    float peb = sdEll(pf - (hash2(pi) - 0.5) * 0.4, vec2(0.16, 0.13)) * 0.3;
-    float pon = step(0.86, hash(pi + 7.0)) * lod(0.3);
-    nat = mix(nat, inkOf(dirt), fillA(peb - 0.012) * pon);
-    nat = mix(nat, mix(dirt, vec3(0.85, 0.8, 0.7), 0.4), fillA(peb) * pon);
-    vec2 lq = vec2(x / 0.45, my / 0.25);
-    vec2 li = floor(lq), lf = fract(lq) - 0.5;
-    float leaf = fillS(sdEll(rot(hash(li) * 6.0) * lf, vec2(0.38, 0.12)), 0.08) * step(0.8, hash(li + 1.0)) * lod(0.25) * smoothstep(1428.0, 1441.0, x);
-    nat = mix(nat, mix(vec3(0.75, 0.6, 0.25), vec3(0.55, 0.45, 0.2), hash(li + 2.0)), leaf * 0.6);
-    c = mix(c, dayLit(nat), smoothstep(1372.0, 1380.0, x));
-    // the stream crossing the way toward us under the little bridge, mossy rocks at its sides; the bridge's deck of
-    // planks (inked, two tones), its front beam
-    if (x > 1476.0 && x < 1489.0) {
-        float sx = abs(x - 1482.5) - 4.0 - 0.3 * sin(my * 3.0);
-        vec3 wc = mix(mix(uSkyHor, vec3(0.5, 0.82, 0.85), 0.6), vec3(0.3, 0.6, 0.66), sat(my / 1.8));
-        float st = step(0.62, vnoise(vec2(x * 1.2, my * 4.0 - uTime * 2.2)));
-        wc = mix(wc, vec3(0.92, 0.97, 1.0), st * 0.45);
-        c = mix(c, dayLit(wc), fillA(sx));
-        c = mix(c, dayLit(vec3(0.16, 0.26, 0.1)), fillA(abs(sx) - 0.04));
-        float rk = sdEll(vec2(abs(x - 1482.5) - 4.1, my - 1.3), vec2(0.6, 0.35));
-        c = drawn(c, rk, dayLit(mix(vec3(0.5, 0.5, 0.46), vec3(0.34, 0.5, 0.16), step(my, 1.2))), dayLit(inkOf(vec3(0.5, 0.5, 0.46))), 0.022, 1.0);
-        float deck = max(abs(x - 1482.5) - 5.0, max(-my - 0.05, my - 0.85));
-        float pk = abs(fract((x - 1477.5) / 0.45) - 0.5) * 0.45 - 0.2;
-        vec3 wd = vec3(0.6, 0.43, 0.27) * (0.85 + 0.25 * hash1(floor((x - 1477.5) / 0.45))) * (1.0 - 0.25 * smoothstep(0.0, 0.85, my));
-        wd = mix(wd, inkOf(wd), fillA(-pk - 0.0) * step(my, 0.85));
-        wd = mix(wd, wd * 0.6, step(0.62, my));                                                   // the front beam
-        c = drawn(c, deck, dayLit(wd), dayLit(inkOf(vec3(0.6, 0.43, 0.27))), 0.025, 1.0);
-    }
-    return c;
-}
-
-void main() {
-    vec2 p = uViewC + (vUv * 2.0 - 1.0) * uViewH;
-    gPx = uPxP;
-    vec2 w = p + vec2(uD, uCamY);
-#ifdef NEAR_PASS
-    // the near bamboo alone, over the pandas (premultiplied)
-    float na = 0.0;
-    vec3 nc = nearBamboo(p, vec3(0.0), na);
-    if (na < 0.002) discard;
-    nc /= na;
-    nc = mix(nc, nc * vec3(0.3, 0.32, 0.4), uOver * 0.75);
-    nc = mix(uBridgeCol, nc, uWorldA);
-    frag = vec4(max(nc, 0.0) * na, na);
-    return;
-#endif
-    float fl, ce;
-    int cv = cavity(w, fl, ce);
-    vec3 c;
-    bool air = false;
-    vec3 bandC = vec3(0.0);
-    float bandA = 0.0;
-    if (cv > 0 && w.y >= fl) {
-        c = interior(cv, w, fl, ce);
-    } else if (cv > 0) {
-        bandC = floorBand(cv, w, fl, vec3(0.0), bandA);
-        c = bandC;
-    } else if (w.y >= GY0) {
-        c = airScene(p, w);
-        air = true;
-    } else if (w.y >= GY0 - 1.8) {
-)" +
-R"(        bandC = surfaceBand(w, p);
-        bandA = 1.0;
-        c = bandC;
-        air = true; // (rain falls on it)
-    } else {
-        c = earth(w);
-        // the canal under the towpath: its stone wall, the water (the sky's colors, ripples drifting, the sodium
-        // lamps' reflections wavering); the stream falling from under the little bridge over mossy rocks
-        if (COUNTRY && w.x > 1345.0 && w.x < 1373.0) {
-            float wy = GY0 - 1.8 - w.y;
-            vec3 wall = vec3(0.3, 0.27, 0.27) * (0.9 + 0.15 * hash(floor(vec2(w.x / 0.9 + 0.5 * step(0.5, fract(wy / 0.9)), wy / 0.45))));
-            vec2 bq = vec2(fract(w.x / 0.9 + 0.5 * step(0.5, fract(wy / 0.9))) - 0.5, fract(wy / 0.45) - 0.5) * vec2(0.9, 0.45);
-            wall = mix(wall, INK, fillA(min(0.45 - abs(bq.x), 0.225 - abs(bq.y)) - 0.02) * lod(0.45) * 0.8);
-            float lvl = 0.55 + 0.04 * sin(uTime * 1.3 + w.x * 0.7);
-            vec3 water = mix(mix(uSkyHor, uSkyTop, 0.35) * 0.8, vec3(0.04, 0.06, 0.08), sat((wy - lvl) / 2.2) * 0.6);
-            float rip = step(0.6, vnoise(vec2(w.x * 0.9 + uTime * 0.25, wy * 7.0)));
-            water = mix(water, mix(uSkyHor, vec3(1.0), 0.3), rip * 0.35 * (1.0 - sat((wy - lvl) / 1.5)));
-            float lx = w.x - (floor((w.x - 2.0) / 13.0 + 0.5) * 13.0 + 2.0) - 0.7 + 0.12 * sin(wy * 9.0 + uTime * 2.0);
-            water += vec3(1.0, 0.6, 0.25) * exp(-lx * lx / 0.06) * exp(-(wy - lvl) * 0.7) * 0.7 * uLamp * step(0.5, fract(wy * 5.0 + 0.3 * sin(w.x * 3.0)));
-            vec3 cc = mix(wall, water, step(lvl, wy));
-            cc = mix(cc, mix(uSkyHor, vec3(1.0), 0.5), fillA(abs(wy - lvl) - 0.025));
-            float side = min(w.x - 1346.0, 1372.0 - w.x);
-            cc = mix(cc, wall, step(side, 0.0));
-            cc = mix(cc, INK, fillA(abs(side) - 0.03));
-            c = mix(c, cc * (0.6 + 0.5 * uDawn), smoothstep(-0.6, 0.0, side + 0.6));
-        }
-        if (COUNTRY && w.x > 1476.0 && w.x < 1489.0) {
-            float wy = GY0 - 1.8 - w.y;
-            float sx = w.x - 1482.5;
-            float fall = abs(sx + 0.15 * sin(wy * 2.0)) - (3.6 - 0.2 * wy);
-            vec3 wc = mix(vec3(0.3, 0.6, 0.66), vec3(0.12, 0.3, 0.36), sat(wy / 2.5));
-            float streak = step(0.62, vnoise(vec2(sx * 5.0, wy * 0.5 - uTime * 2.5))) * step(0.3, vnoise(vec2(sx * 2.0, 3.0)));
-            wc = mix(wc, vec3(0.9, 0.97, 1.0), streak * 0.7);
-            wc = mix(wc, vec3(0.97), fillA(abs(wy - 2.1 - 0.12 * sin(sx * 4.0 + uTime * 3.0)) - 0.18));      // the foam below
-            c = mix(c, dayLit(wc), fillA(fall));
-            float rk = sdEll(vec2(abs(sx) - 3.9, wy - 1.0), vec2(0.9, 0.6));
-            rk = min(rk, sdEll(vec2(abs(sx) - 4.2, wy - 2.4), vec2(1.1, 0.7)));
-            vec3 rc = mix(vec3(0.46, 0.46, 0.42) * (0.85 + 0.2 * step(0.0, sx)), vec3(0.34, 0.5, 0.16), step(wy + 0.12 * sin(sx * 5.0), 0.75) + step(wy + 0.12 * sin(sx * 4.0), 2.0) * step(1.6, wy));
-            c = drawn(c, rk, dayLit(rc), dayLit(inkOf(vec3(0.42, 0.42, 0.38))), 0.025, 1.0);
-        }
-    }
-    // the head lamps light the walls and the floor ahead of the train (softly)
-    if (uHead > 0.0 && (cv > 0 || !air)) {
-        vec3 g = headGlow(w) * uHead;
-        c += c * g * 2.2 + g * 0.012;
-        if (bandA > 0.0) bandC += bandC * g * 2.2 + g * 0.012;
-    }
-    // the train, then the floor bands in front of it
-    vec4 tr = trainInside(w, c);
-    c = mix(c, tr.rgb, tr.a);
-    if (bandA > 0.0) c = mix(c, bandC, bandA);
-    // the cut's edges: a thin dark line where the earth meets the cavities and the surface
-    {
-        float e = abs(w.y - (GY0 - 1.8));
-        if (cv > 0) e = min(e, min(abs(w.y - ce), abs(w.y - (fl - 1.6))));
-        if (!(cv == 0 && w.y > GY0 - 1.8 && w.y < GY0)) c = mix(c, vec3(0.015, 0.01, 0.01), (1.0 - smoothstep(gPx * 0.8, gPx * 2.0, e)) * 0.7);
-    }
-    if (air) c = cityFront(p, w, c, 1.35);
-    if (COUNTRY && air) c = grassFront(p, w, c, 1.35);
-    if (air) c = rain(p, c, uRain);
-    if (CITY && air && w.x < 1251.0) c = bokeh(p, c, uRain * 0.9 + uDrop * 0.3, vec3(1.0, 0.7, 0.4), vec3(0.5, 0.7, 1.0));
-    // the drop: the scene's colours turn (its brightness kept), toward one rose palette
-    {
-        const mat3 toYIQ = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
-        const mat3 toRGB = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
-        vec3 yiq = toYIQ * c;
-        // a moderate turn (violets toward rose, ambers toward gold), then a split tone: the shadows a deep magenta
-        // blue, the lights a warm rose: one coherent palette, not a rainbow
-        float ang = uDrop * 0.55, cs = cos(ang), sn = sin(ang);
-        yiq.yz = mat2(cs, sn, -sn, cs) * yiq.yz * (1.0 + 0.15 * uDrop);
-        c = max(toRGB * yiq, 0.0);
-        float lum = dot(c, vec3(0.299, 0.587, 0.114));
-        vec3 tone = mix(vec3(0.62, 0.28, 0.72), vec3(1.0, 0.5, 0.62), smoothstep(0.02, 0.35, lum));
-        c = mix(c, lum * tone * 1.95, uDrop * 0.6);
-    }
-    // (the city greyer still: lost in its streets; full in a drop)
-    float sat = uWorldSat * mix(1.0, 0.55, zCity(w.x) * (1.0 - uDrop));
-    c = max(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, sat), 0.0);
-    c = mix(c, c * vec3(0.3, 0.32, 0.4), uOver * 0.75);
-    c = mix(uBridgeCol, c, uWorldA);
-    frag = vec4(max(c, 0.0), 1.0);
+    frag = gA;
 }
 )";
-inline const char* WORLD_FS = WORLD_FS_SRC.c_str();
 
-// ------------------------------------------------------------------------------------------------ the train's near side
-// The train's low near-side wall and its doors, drawn over the cub (who stands inside, behind it); full resolution.
-inline const char* FRONT_FS = R"(#version 330 core
+// the train in two sheets: its far side and seats (the scenery through its windows), then, over the cub, its near side
+inline const char* CARS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
-uniform vec2 uViewC, uViewH;
-uniform float uD, uCamY, uPxP, uWorldA, uOver;
-uniform vec3 uBridgeCol;
-float gPx;
-float fillA(float d) { return 1.0 - smoothstep(-gPx, gPx, d); }
+//@COMMON
 //@TRAIN
+uniform float uNear, uNight, uSway;
 void main() {
-    vec2 p = uViewC + (vUv * 2.0 - 1.0) * uViewH;
-    gPx = uPxP;
-    vec2 w = p + vec2(uD, uCamY);
-    vec4 f = trainFront(w);
-    f.rgb = mix(f.rgb, f.rgb * vec3(0.3, 0.32, 0.4), uOver * 0.75);
-    f.rgb = mix(uBridgeCol, f.rgb, uWorldA);
-    frag = vec4(f.rgb * f.a, f.a);
+    vec2 p = screenP(vUv);
+    gP = uPx; gA = vec4(0.0);
+    vec2 w = vec2(p.x + uD, p.y + uCamY);
+    vec2 l = vec2(w.x - uTrainX, w.y - trackY(w.x));
+    if (l.x < -3.0 || l.x > TL + 16.0 || l.y > 12.0 || l.y < -2.0) { frag = vec4(0.0); return; }
+    vec3 L = mix(uLight, vec3(0.80, 0.72, 0.85), uNight);
+    float body = trainBody(l), hole = winHoles(l);
+    float door = doorHole(l);
+    bool hall = w.x > 94.0 && w.x < 160.0;
+    if (uNear < 0.5) {
+        // the lit inside
+        float d = body + 0.12;
+        vec3 c = mix(C(0xffcf8a), C(0xff9a4a), sat(l.y / 9.0)) * 0.95;
+        float i = l.x / 4.05, fx = (fract((l.x - 2.4) / 4.05) - 0.5) * 4.05;
+        float fw = l.x > 26.6 && l.x < 33.0 ? rbox(l - vec2(30.0, 4.6), vec2(1.95, 1.6), 0.6) : rbox(vec2(fx, l.y - 4.7), vec2(1.45, 1.25), 0.5);
+        // the far windows stay open: the world goes by
+        vec4 g0 = gA;
+        put(d, c * (0.86 + 0.14 * smoothstep(0.42, 0.40, abs(fract(l.x / 1.35) - 0.5))));
+        cut(max(abs(l.y - 7.0) - 0.12, d), C(0xffe8b0) * 1.7, 0.2, 0.1);
+        cut(max(fw - 0.2, d), C(0xc84a3a) * 0.9, 0.2, 0.35);
+        float ho = sat(0.5 - max(fw, d) / gP);
+        gA *= 1.0 - ho;
+        // seats, back to back; poles and straps
+        float sx = (fract((l.x - 0.4) / 4.05) - 0.5) * 4.05;
+        bool seats = l.x < 27.0 || l.x > 32.6;
+        if (seats) {
+            cut(max(rbox(vec2(sx, l.y - 1.9), vec2(0.30, 1.35), 0.25), d), C(0x2a7f86), 0.2, 0.35);
+            cut(max(rbox(vec2(abs(sx) - 0.85, l.y - 1.25), vec2(0.75, 0.24), 0.2), d), C(0x38a09a), 0.2, 0.35);
+        }
+        vec2 st = vec2((fract(l.x / 1.35) - 0.5) * 1.35, l.y - 6.7);
+        st = rot(0.10 * uSway * sin(uTime * 2.1 + floor(l.x / 1.35) * 0.4)) * st;
+        put(max(max(abs(st.x) - 0.03, abs(st.y + 0.4) - 0.4), d), C(0x5a2a3a));
+        put(max(abs(length(st + vec2(0.0, 0.98)) - 0.17) - 0.045, d), C(0xfff0d0));
+        if (l.x > 27.6 && l.x < 32.4) put(max(abs(abs(l.x - 30.0) - 2.35) - 0.06, max(d, l.y - 7.0)), C(0xffd070) * 1.2);
+        cut(max(abs(l.y - 0.28) - 0.24, d), C(0x7a3a3a), 0.2, 0.3);
+    } else {
+        // wheels and skirts
+        float clipY = hall ? -l.y : -9.0;
+        float bx = l.x < 17.6 ? abs(l.x - 8.8) : abs(l.x - 27.2);
+        vec2 wq = vec2(abs(bx - 5.4) - 0.95, l.y + 0.05);
+        cut(max(length(wq) - 0.62, clipY), C(0x2a2040) * L, 0.2, 0.3);
+        cut(max(length(wq) - 0.3, clipY), C(0xffc890) * L, 0.1, 0.3);
+        // the near side: coral over cream, its big windows cut out
+        float shift = 4.2 * uDoor, leafEdge = l.x - 32.15 + shift;        // its one leaf slides back
+        float opening = min(hole, max(door, -leafEdge) + 9.0 * step(uDoor, 0.01));
+        float cab = rbox(l - vec2(35.0, 4.9), vec2(1.15, 1.35), 0.5);
+        cab = max(cab, (l.x - TL + 2.0) * 0.8 + (l.y - 6.0) * 0.42);
+        opening = min(opening, cab);
+                float lw = max(max(rbox(vec2(l.x - 30.0 + shift, l.y - 4.45), vec2(1.88, 1.90), 0.7), door + 0.1), leafEdge + 0.1);
+        opening = min(opening, lw);
+        float side = max(max(body, -opening), 0.34 - carGap(l));
+        side = max(side, clipY);
+        vec3 red = C(0xe8483c) * L, cream = C(0xffecd0) * L, dk = C(0x6a1f3a) * L;
+        shade(max(body, clipY), 0.4, 0.3);
+        vec3 c = red * (0.92 + 0.12 * smoothstep(0.0, 7.0, l.y));
+        c = mix(c, cream, smoothstep(gP, -gP, abs(l.y - 2.15) - 0.48));
+        c = mix(c, dk, smoothstep(gP, -gP, abs(l.y - 1.52) - 0.07));
+        c = mix(c, dk, smoothstep(gP, -gP, 0.75 - l.y) * 0.6);
+        c = mix(c, cream * 0.92, smoothstep(-gP, gP, l.y - 6.75));
+        float rim = opening;
+        c = mix(c, cream * 1.05, smoothstep(gP, -gP, rim - 0.15));
+        c *= 1.0 - 0.35 * exp(-max(rim - 0.15, 0.0) / 0.12) * step(0.15, rim);
+        c *= 1.0 + 0.25 * smoothstep(-2.5 * gP, 0.0, body);
+        put(side, c);
+        // the gangway between the cars
+        cut(max(max(carGap(l) - 0.34, abs(l.y - 3.8) - 3.0), clipY), C(0x2a2040) * L * (0.8 + 0.4 * step(0.5, fract(l.x * 7.0))), 0.1, 0.2);
+        ink(max(door - 0.02, min(max(abs(leafEdge) - 0.05, 0.02 - uDoor), abs(door + 0.04) - 0.04)), dk, 0.8);
+        // the glass: a slanting sheen, faint
+        float gl = max(opening, body);
+        float sh = smoothstep(0.15, 0.0, abs(fract((l.x + l.y * 0.5) / 4.05) - 0.35) - 0.10);
+        float k = sat(0.5 - gl / gP) * 0.10 * sh * (1.0 - uDoor * step(abs(l.x - 30.0), 1.75));
+        gA = vec4(gA.rgb + vec3(1.0, 0.95, 0.85) * k * L, gA.a + k * (1.0 - gA.a));
+        // the driver
+        vec2 q = l - vec2(34.7, 4.2);
+        if (cab < 0.0) { ink(-1.0, vec3(0.0), 0.0); put(max(min(length(q - vec2(0.0, 0.35)) - 0.42, ell(q - vec2(0.0, -0.75), vec2(0.62, 0.75))), cab + 0.08), C(0x3a2550)); put(max(rbox(q - vec2(0.05, 0.72), vec2(0.46, 0.13), 0.08), cab + 0.08), C(0x20406a)); }
+        // its lamp and the light it throws
+        vec2 h = l - vec2(TL - 0.55, 2.3);
+        cut(length(h) - 0.36, C(0xfff0c0) * 1.8, 0.15, 0.3);
+        glow(C(0xffd080) * exp(-length(h) * 0.7) * 0.7, 1.0);
+        float cone = max(abs(h.y + 0.05 * h.x) - 0.3 - 0.20 * h.x, -h.x);
+        glow(C(0xffd080) * 0.30 * smoothstep(0.3, -0.8, cone) * exp(-max(h.x, 0.0) * 0.16), 0.3 + 0.7 * uNight);
+        vec2 r = l - vec2(0.45, 2.3);
+        cut(length(r) - 0.24, C(0xff3a3a) * 1.5, 0.1, 0.3);
+        glow(C(0xff3030) * exp(-length(r) * 1.4) * 0.4, 1.0);
+    }
+    frag = gA;
 }
 )";
 
-// ------------------------------------------------------------------------------------------------ composite
-inline const char* COMP_FS = R"(#version 330 core
+// ------------------------------------------------------------------------------------------------ the nearest sheet: dark shapes framing the picture
+inline const char* FRONT = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
-uniform sampler2D uWorld;
-uniform vec2 uTexel;
+//@COMMON
+//@ZONES
+uniform float uKid;
 void main() {
-    vec3 c = texture(uWorld, vUv).rgb;
-    vec3 n = texture(uWorld, vUv + vec2(uTexel.x, 0.0)).rgb + texture(uWorld, vUv - vec2(uTexel.x, 0.0)).rgb +
-             texture(uWorld, vUv + vec2(0.0, uTexel.y)).rgb + texture(uWorld, vUv - vec2(0.0, uTexel.y)).rgb;
-    c = max(c + (c - n * 0.25) * 0.2, 0.0);
-    frag = vec4(c, 1.0);
+    vec2 p = screenP(vUv);
+    gP = uPx * 1.6; gA = vec4(0.0);
+    p.y += uCamY * uK;
+    float off = uD * uK, u = p.x + off;
+    vec3 dk = mix(uSkyT, C(0x140a28), 0.6) * 0.55;
+    float bot = uViewC.y - uViewH.y;
+    if (zCity(uD) > 0.0) {
+        float w = 21.0, i = floor(u / w);
+        for (int j = -1; j <= 1; j++) {
+            float id = i + float(j);
+            vec2 h = hash2(vec2(id, 101.0));
+            vec2 q = vec2(u - (id + 0.5 + 0.4 * (h.y - 0.5)) * w, p.y - bot);
+            // (out of the way of the cub; none over the earth's cut)
+            float z = pop(zCity(uD + p.x)) * smoothstep(-4.0, -0.5, uCamY), sx = u - q.x - off;
+            if (z < 0.02) continue;
+            q.y += 9.0 * (1.0 - z) + 8.5 * smoothstep(6.0, 3.2, abs(sx - uKid));
+            float d;
+            if (h.x < 0.35) {          // someone under an umbrella, passing by
+                float bob = 0.08 * sin(uTime * 2.0 + id);
+                vec2 b = q - vec2(0.0, bob);
+                d = min(max(abs(b.x) - 1.75 + 0.27 * max(b.y, 0.0), b.y - 3.6), ell(b - vec2(0.0, 3.2), vec2(0.95, 0.8)));
+                d = min(d, min(length(b - vec2(0.05, 4.55)) - 0.72, max(ell(b - vec2(0.05, 4.9), vec2(1.05, 0.75)), 4.75 - b.y)));
+                float um = max(length((b - vec2(0.5, 5.0)) * vec2(1.0, 1.25)) - 2.9, 5.0 + 0.22 * abs(sin((b.x - 0.5) * 2.2)) - b.y);
+                put(d, dk);
+                put(seg(b, vec2(0.5, 2.0), vec2(0.5, 8.0)) - 0.06, dk);
+                float seg0 = floor((b.x - 0.5) / 1.45 / max(0.35, 1.0) + 0.5);
+                put(um, mix(dk, C(0xb02a4a) * 0.45, 0.75) * (1.0 + 0.12 * mod(seg0, 2.0)));
+            } else if (h.x < 0.7) {    // potted shrubs
+                roundTree(q - vec2(0.0, 1.6), 1.9, dk, mix(dk, uLeaf[0].rgb * uLight, 0.35), h.y);
+                roundTree(q - vec2(2.3, 0.6), 1.4, dk, mix(dk, uLeaf[0].rgb * uLight, 0.35), h.y + 0.3);
+            } else {                   // a sign post
+                put(box(q - vec2(0.0, 2.6), vec2(0.16, 3.4)), dk);
+                cut(max(box(q - vec2(0.7, 5.2), vec2(1.7, 0.5)), abs(q.y - 5.2) + q.x - 2.5), dk * 1.5, 0.2, 0.3);
+                cut(max(box(q - vec2(-0.6, 3.9), vec2(1.7, 0.5)), abs(q.y - 3.9) - q.x - 2.4), dk * 1.8, 0.2, 0.3);
+            }
+        }
+    }
+    float zf = max(zField(uD), zGlade(uD));
+    if (zf > 0.01 && p.y < bot + 5.6) { // tall grass and poppies against the light
+        for (int k = 0; k < 2; k++) {
+            float cw = 1.15 + 0.5 * float(k), x = u + 3.0 * float(k), i = floor(x / cw);
+            for (int j = -2; j <= 2; j++) {
+                float id = i + float(j);
+                vec2 h = hash2(vec2(id, 111.0 + float(k)));
+                float patchy = smoothstep(0.35, 0.65, vnoise(vec2(id * 0.17, 3.0)));
+                vec2 q = vec2(x - (id + 0.5) * cw, p.y - bot + 0.8);
+                float ln = (h.x - 0.5) * 0.9 + 0.06 * sin(uTime * 0.9 + id * 0.5), L = (1.6 + 3.4 * h.y) * (0.45 + patchy) * pop(zf) * (1.0 - 0.6 * smoothstep(4.0, 1.5, abs((id + 0.5) * cw - 3.0 * float(k) - off - uKid)));
+                vec3 c = mix(dk, uLeaf[0].rgb * uLight, 0.35 + 0.2 * h.x);
+                put(leafD(rot(-(1.5708 + ln)) * q, L, 0.13, 0.25 * sign(ln)), c);
+                if (h.y > 0.72) {
+                    vec2 t = L * vec2(-sin(ln), cos(ln)) + vec2(0.0, -0.1);
+                    float an = atan(q.y - t.y, q.x - t.x);
+                    cut(length(q - t) - 0.42 - 0.08 * cos(an * 4.0), mix(C(0xe03a3a), uLeaf[3].rgb, step(0.5, h.x)) * uLight * 0.8, 0.15, 0.3);
+                    put(length(q - t) - 0.13, dk);
+                }
+            }
+        }
+    }
+    float zo = zForest(uD);
+    if (zo > 0.01) {                    // a few huge culms, their leaves hanging from above
+        float w = 19.0, i = floor(u / w);
+        for (int j = -1; j <= 1; j++) {
+            float id = i + float(j);
+            vec2 h = hash2(vec2(id, 121.0));
+            float cx = (id + 0.5 + 0.5 * (h.x - 0.5)) * w, z = popF(zForest(uD + cx - off), cx - off);
+            if (z < 0.05) continue;
+            z *= smoothstep(3.0, 5.0, abs(cx - off - uKid));
+            vec2 q = vec2(u - cx - 0.004 * (h.y - 0.5) * (p.y + 12.0) * (p.y + 12.0), p.y + 12.0 + (1.0 - z) * 27.0);
+            vec3 a = mix(dk, uLeaf[0].rgb * uLight, 0.45), b = mix(dk, uLeaf[1].rgb * uLight, 0.65);
+            culm(q, 0.95 + 0.25 * h.y, 6.5, a, b, h.x, 0.0);
+            float away = cx - off - uKid, dr = abs(away) < 10.0 ? sign(away) : h.x > 0.5 ? 1.0 : -1.0;      // (never over the cub)
+            spray(q - vec2(0.0, 15.0 + 4.0 * h.y), 5.0, dr, a, b, h.y);
+            spray(q - vec2(0.0, 21.0 - 2.0 * h.x), 5.5, abs(away) < 10.0 ? dr : -dr, a, b, h.y + 0.4);
+        }
+    }
+    frag = gA;
+}
+)";
+
+// ------------------------------------------------------------------------------------------------ the drop: home breaks through
+// Bamboo bursting out of whatever ground the cub stands on, lit from within, on three planes: giants behind the roofs,
+// culms through the way itself, the nearest at the picture's sides. uDreamT: the beats since the drop; most shoot up on
+// the first, more on each of the next ones; each bar unfurls another tier of leaves and lights its lanterns.
+inline const char* DREAM = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+//@COMMON
+uniform float uWhich, uFloor, uKidX, uKidTop;
+float grow(float t) { return t <= 0.0 ? 0.0 : 1.0 - exp(-9.0 * t) * cos(8.0 * t); }
+void main() {
+    vec2 p = screenP(vUv);
+    gP = uPx * (uWhich > 1.5 ? 1.5 : 1.0); gA = vec4(0.0);
+    float w = uWhich < 0.5 ? 2.7 : uWhich < 1.5 ? 4.3 : 7.0, base = uWhich < 0.5 ? GY - uCamY * uK : uWhich < 1.5 ? uFloor : uViewC.y - uViewH.y - 1.0;
+    float out1 = uDream * uDream * (3.0 - 2.0 * uDream), beat = uDreamT;
+    float u = p.x + uD * uK, i0 = floor(u / w);
+    vec3 L = mix(uLight, vec3(1.0, 0.98, 0.9), 0.55);
+    vec3 a = mix(uLeaf[0].rgb, C(0x1f9a5a), 0.35) * L, b = mix(uLeaf[2].rgb, C(0xffe070), 0.45) * L * 1.25;
+    if (uWhich < 0.5) { a = mix(a, uHaze, 0.25); b = mix(b, uHaze, 0.10); }
+    if (uWhich > 1.5) { a *= 0.45; b *= 0.55; }
+    float pulse = exp(-fract(beat) * 5.0);
+    for (int j = -2; j <= 2; j++) {
+        if (uWhich > 0.5 && abs(j) > 1) continue;
+        float id = i0 + float(j);
+        vec2 h = hash2(vec2(id, 201.0 + uWhich)), h2 = hash2(vec2(id, 202.0 + uWhich));
+        float cx = (id + 0.5 + 0.5 * (h.x - 0.5)) * w, sx = cx - uD * uK;
+        float room = smoothstep(uDisc.z - 0.2, uDisc.z + 0.9, abs(sx - uDisc.x));       // the moon stays clear
+        if (uWhich > 1.5) room *= step(uDisc.x, sx);
+        if (uWhich > 0.5 && uWhich < 1.5 && abs(sx - uKidX - 0.6) < 1.9) continue;
+        float birth = h.y < 0.72 ? 0.0 : 1.0 + floor((h.y - 0.72) * 25.0);
+        float g = grow(beat - birth) * out1 * room;
+        if (g < 0.01) continue;
+        float H = (uWhich < 0.5 ? 17.0 + 6.0 * h2.x : uWhich < 1.5 ? 13.0 + 10.0 * h2.x : 30.0) * g;
+        H += 0.35 * pulse * step(birth + 1.0, beat) * step(0.5, fract(0.5 * (id + floor(beat))) + 0.01) * out1;
+        float y = p.y - base, bend = (h2.y - 0.5) * 0.012 + 0.002 * sin(uTime * 1.3 + id * 2.0);
+        vec2 q = vec2(u - cx - bend * y * y, y);
+        if (abs(q.x) > 4.6 + 3.0 * step(1.5, uWhich)) continue;
+        float r = (uWhich < 0.5 ? 0.42 : uWhich < 1.5 ? 0.34 : 0.85) * (0.85 + 0.4 * h2.y);
+        if (y > -1.0 && y < H + 2.5) {
+            float nar = r * (1.0 - 0.45 * smoothstep(0.55, 1.0, y / max(H, 0.1)));
+            glow(b * exp(-abs(q.x) / (r * 2.2)) * 0.22 * smoothstep(H + 1.0, H - 1.0, y) * smoothstep(-0.5, 1.0, y), 1.0);
+            float tip = q.y - H + 1.6 * abs(q.x) / r * 0.5;
+            if (tip < 0.3 && y > 0.0) {
+                vec4 keep = gA;
+                culm(vec2(q.x, y - H), nar, 2.4 + h.x, a * 1.3, b, h.x, 0.0);
+                gA = mix(keep, gA, sat(0.5 - tip / gP));
+            }
+            // on every beat a light climbs the culms, one in two at a time
+            if (uWhich < 1.5) {
+                float tb = beat * 0.5 + 0.5 * mod(id, 2.0), k = fract(tb), ly = (k * 1.25 - 0.05) * H, on = step(birth + 0.5, beat) * out1 * smoothstep(1.0, 0.75, k);
+                float ld = abs(y - ly);
+                glow(C(0xffd870) * exp(-ld * 1.5) * exp(-abs(q.x) / (r * 1.8)) * 1.1, on);
+            }
+            // the tiers of leaves, one more each bar, each opening with a spring
+            for (int k = 0; k < 4; k++) {
+                float fk = float(k), ts = grow((beat - birth - 0.5 - fk * 4.0 + (k == 0 ? 0.35 : 0.0)) * 0.55) * out1;
+                float yy = H * (0.93 - 0.20 * fk) - 0.6 * h2.y;
+                if (ts < 0.02 || yy < 1.0) continue;
+                float sz = (uWhich < 0.5 ? 2.2 : uWhich < 1.5 ? 2.4 : 4.6) * ts * (1.0 + 0.10 * pulse);
+                float dr = uWhich > 1.5 || mod(fk + floor(h.x * 2.0), 2.0) < 0.5 ? 1.0 : -1.0;
+                spray(q - vec2(0.0, yy), sz, dr, a * 1.15, b * 1.05, h2.y + fk * 0.37);
+                if (k == 0 && uWhich < 1.5) spray(q - vec2(0.0, yy + 0.3), sz * 0.8, -dr, a * 1.15, b * 1.05, h2.x + 0.7);
+                if (k > 0 && uWhich < 1.5 && fract(h.y * 7.0 + fk * 0.4) < 0.7) {
+                    float lit = ts * (0.75 + 0.35 * pulse * step(0.5, fract(0.25 * (id + fk + floor(beat)))));
+                    vec2 lq = q - vec2(dr * sz * 0.62, yy - 1.35 - 0.1 * sin(uTime * 1.5 + id));
+                    put(max(abs(lq.x) - 0.03, abs(lq.y - 0.75) - 0.6), a * 0.4);
+                    lantern(lq, 0.55 * ts, (fract(h.x * 9.0 + fk * 0.5) < 0.5 ? C(0xff6a3a) : C(0xffc040)) * 1.3, lit);
+                }
+            }
+        }
+        // the ground torn open at its foot
+        if (uWhich > 0.5 && uWhich < 1.5) {
+            float m = max(ell(q, vec2(r * 3.2, 0.62 * sat(g * 1.4))), -0.1 - q.y);
+            float an = atan(q.y, q.x);
+            cut(m - 0.12 * abs(sin(an * 6.0 + id)) * sat(g), mix(C(0x8a5a4a), C(0x5a3a5a), h.x) * L, 0.2, 0.4);
+        }
+    }
+    // the cub's own shoot
+    if (uWhich > 0.5 && uWhich < 1.5 && uKidTop > uFloor + 0.05) {
+        vec2 q = vec2(p.x - uKidX - 0.06 * sin(uTime * 1.4) * (p.y - uFloor) * 0.25, p.y - uFloor);
+        float H = uKidTop - uFloor;
+        glow(b * exp(-abs(q.x) / 0.9) * 0.28 * smoothstep(H + 1.0, H - 1.0, q.y) * smoothstep(-0.5, 1.0, q.y), 1.0);
+        if (q.y > 0.0 && q.y < H) culm(vec2(q.x, q.y - H), 0.36, 2.2, a * 1.3, b, 0.3, 0.0);
+        spray(q - vec2(0.0, H - 0.1), 1.9, 1.0, a * 1.15, b, 0.21);
+        spray(q - vec2(0.0, H), 1.7, -1.0, a * 1.15, b, 0.63);
+        cut(max(ell(q, vec2(1.3, 0.6)), -0.1 - q.y) - 0.12 * abs(sin(atan(q.y, q.x) * 6.0)), C(0x7a4a4a) * L, 0.2, 0.4);
+    }
+    frag = gA;
+}
+)";
+
+// ------------------------------------------------------------------------------------------------ laying a sheet on the picture
+inline const char* LAY = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+//@COMMON
+uniform sampler2D uSheet, uSoft, uFib; // the sheet, its blurred small copy, the paper's fibres
+uniform vec2 uTexel, uDrop;            // a pixel; the shadow's offset
+uniform vec3 uHz;
+uniform float uHazeA, uShadow, uBlur, uSoftR, uAlpha, uGrain;
+uniform vec2 uGrainO;
+float fib(vec2 q) { return textureLod(uFib, q / 256.0, 0.0).r; }
+void main() {
+    vec2 uv = vUv;
+    vec2 gp = gl_FragCoord.xy * uTexel.y * 1080.0 + uGrainO;
+    vec4 t;
+    if (uBlur > 0.0005) {
+        t = vec4(0.0);
+        float j = hash(gl_FragCoord.xy);
+        for (int i = 0; i < 12; i++) t += textureLod(uSheet, uv + vec2((float(i) + j) / 12.0 - 0.5, 0.0) * uBlur, 0.0);
+        t /= 12.0;
+    } else t = textureLod(uSheet, uv, 0.0);
+    float a = t.a;
+    // fibres: a fine tooth, long soft flocks
+    float g = (fib(gp * 1.0) - 0.5) * 0.55 + (fib(gp * vec2(0.23, 0.31)) - 0.5) * 0.5 + (fib(gp * 0.05 + 30.0) - 0.5) * 0.45;
+    float g2 = (fib(gp * 1.0 + vec2(0.9, 0.9)) - 0.5) * 0.55 + (fib(gp * vec2(0.23, 0.31) + 0.3) - 0.5) * 0.5;
+    vec3 c = t.rgb;
+    float sh = 0.0;
+    c *= 1.0 + uGrain * (0.10 * g + 0.45 * (g2 - g * 0.78));
+    // the cut edge: lit from above on the left, dark under
+    float e1 = textureLod(uSheet, uv + vec2(-1.3, 1.3) * uTexel, 0.0).a, e2 = textureLod(uSheet, uv + vec2(1.3, -1.3) * uTexel, 0.0).a;
+    if (uBlur < 0.0005) c *= 1.0 + 0.45 * sat(a - e1) - 0.30 * sat(a - e2);
+    // its shadow on what is behind
+    vec2 r = uTexel * uSoftR;
+    vec2 su = vUv - uDrop;
+    sh = textureLod(uSoft, su, 0.0).a * 2.0 + textureLod(uSoft, su + r * vec2(1.0, 0.4), 0.0).a + textureLod(uSoft, su + r * vec2(-0.4, 1.0), 0.0).a
+       + textureLod(uSoft, su + r * vec2(-1.0, -0.4), 0.0).a + textureLod(uSoft, su + r * vec2(0.4, -1.0), 0.0).a
+       + textureLod(uSoft, su + r * vec2(1.4, -1.4), 0.0).a + textureLod(uSoft, su + r * vec2(-1.4, 1.4), 0.0).a;
+    sh = sh / 8.0 * uShadow;
+    c = mix(c, uHz * a, uHazeA);
+    float oa = 1.0 - (1.0 - a) * (1.0 - sh);
+    frag = vec4(c, oa) * uAlpha;
 }
 )";
 
 // ------------------------------------------------------------------------------------------------ the pandas
-// A kawaii chibi panda after the owner's reference image, measured against it (its silhouette, its black parts): a
-// sticker's flat fills (no shading) in a uniform thick dark outline; cream fur and pure black parts. A round head a
-// little wider than tall (round above, fuller below), round ears high on it and apart from it, big round black patches
-// each holding a big eye (a white crescent around its outer side, a big dot of light up toward the nose, a small one
-// down on the other side; ^ ^ in joy), a small rounded black nose, flat pink oval blush, an open D of a mouth with a w on
-// top and a pink tongue when happy (a w content, a frown sad, a little o surprised); a slim body narrower than the head,
-// a black band over the shoulders like a shawl, a white belly, arms hanging close to it, short black legs apart, a small
-// round black tail; little pink hearts by the head when it waves for joy, yellow sparkles when surprised. It turns from
-// facing us (the patches side by side, the arms at its sides) to a profile (one ear at the back of the crown over the
-// head, the other peeking over the top, one patch near the front of the face, the snout's little bump with the nose on
-// its tip, the mouth open at the front edge, the near arm hanging from the band, the legs one before the other, the
-// tail): uTurn sets how far, its sign to which side. Local units: its height is 1 (ears to feet), feet at the origin,
-// facing +x. One quad per panda; the reflection in a wet ground is the same panda mirrored under its feet.
-inline const char* PANDA_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;
-uniform mat4 uVP;
-uniform vec4 uRect; // x0, y0, x1, y1 (board units)
-out vec2 vP;
-void main() {
-    vec2 p = mix(uRect.xy, uRect.zw, aPos * 0.5 + 0.5);
-    vP = p;
-    gl_Position = uVP * vec4(p, 0.0, 1.0);
-}
-)";
-inline const char* PANDA_FS = R"(#version 330 core
-in vec2 vP;
+// A paper puppet: a big round head on a chubby body, its parts cut in cream and in night-blue paper, each laid on the
+// other with its little shadow. The face slides round the head as it turns; everything else is its pose.
+inline const char* PANDA = R"(#version 330 core
+in vec2 vUv;
 out vec4 frag;
-uniform vec2 uPos;           // feet (board)
-uniform float uH, uFace, uPx, uTime;
-uniform float uAdult;        // 0 the cub's proportions .. 1 a grown panda's
-uniform float uWalk, uPhase, uMood, uBreath, uTurn, uTilt, uBlink, uSit, uWipe, uTear, uHop, uLean, uArms, uJoyEyes;
-uniform vec2 uLook;
-uniform vec2 uEars;          // the ears' extra lift (secondary motion)
-uniform vec3 uAmb, uKey, uRimC;
-uniform vec2 uKeyDir;
-uniform float uReflect, uShadow, uAlpha, uHaze;
-uniform vec3 uHazeC;
-uniform float uHug;
-uniform int uPart;
-uniform float uMunch, uChew, uStrength;   // munching a bamboo snack; strength gained on the way
-uniform float uRoll;                      // the floor's tilt under it (a climbing car)
-uniform float uSurprise;                  // surprised: eyes wide, a little o of a mouth, sparkles
-
-float gAA, gLW, gS;
-vec3 gCol;
-float gA;
-const vec3 BLACK = vec3(0.03, 0.022, 0.02);    // the black parts and the outline, one soft black
-const vec3 FUR = vec3(0.9, 0.87, 0.775);       // cream
-const vec3 PINK = vec3(0.89, 0.38, 0.4);       // the blush
-const vec3 TONGUE = vec3(0.72, 0.19, 0.22);
-
-float fillP(float d) { return 1.0 - smoothstep(-gAA, gAA, d); }
-vec3 lit(vec3 c) { return c * (uAmb + uKey * 0.85); }
-// a part: its outline, then its flat fill
-void paint(float d, vec3 c) {
-    float o = fillP(d - gLW);
-    gCol = mix(gCol, lit(BLACK), o);
-    gA = max(gA, o);
-    gCol = mix(gCol, lit(c), fillP(d));
-}
-// an ellipse's distance, true near its edge (a uniform outline around a long one)
-float sdE(vec2 p, vec2 r) { float k = length(p / r); return (k - 1.0) * k / max(length(p / (r * r)), 1e-5); }
-// a superellipse (n 2 an ellipse, higher boxier), its distance near the edge
-float sdSE(vec2 p, vec2 r, float n) {
-    vec2 u = max(abs(p) / r, 1e-4);
-    float f = pow(pow(u.x, n) + pow(u.y, n), 1.0 / n);
-    vec2 g = pow(u / f, vec2(n - 1.0)) / r;
-    return (f - 1.0) / max(length(g), 1e-4);
-}
-float capsule(vec2 q, vec2 a, vec2 b, float r) { return sdSeg(q, a, b) - r; }
-float smin(float a, float b, float k) { float h = sat(0.5 + 0.5 * (b - a) / k); return mix(b, a, h) - k * h * (1.0 - h); }
-// a heart, its point at the origin, its lobes up (some 1.1 tall)
-float sdHeart(vec2 p) {
-    p.x = abs(p.x);
-    if (p.y + p.x > 1.0) return length(p - vec2(0.25, 0.75)) - 0.35355;
-    return sqrt(min(dot(p - vec2(0.0, 1.0), p - vec2(0.0, 1.0)), dot(p - 0.5 * max(p.x + p.y, 0.0), p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
-}
-// a limb, thicker at its end b (a paw)
+//@COMMON
+uniform vec2 uPos;
+uniform float uH, uFace, uAdult, uRoll;
+uniform vec4 uA, uB, uE, uF, uG;      // turn walk phase sit | mood tilt hop lean | blink joy surprise munch | arms wipe tear hug | look x y breath climb
+uniform vec2 uEars;
+uniform vec3 uRim;
+vec3 CR, CR2, NV, NV2;
 float limb(vec2 q, vec2 a, vec2 b, float ra, float rb) {
-    vec2 pa = q - a, ba = b - a;
-    float h = sat(dot(pa, ba) / dot(ba, ba));
+    vec2 pa = q - a, ba = b - a; float h = sat(dot(pa, ba) / dot(ba, ba));
     return length(pa - ba * h) - mix(ra, rb, h);
 }
-
-vec4 panda(vec2 q) {
-    gCol = vec3(0.0); gA = 0.0;
-    float A = uAdult, walk = uWalk, ph = uPhase, sit = uSit, mood = uMood;
-    float sad = (1.0 - mood) * (1.0 - 0.6 * uStrength);   // fed on the way, it stands straighter
-    // the turn: t 0 facing us .. 1 in profile, toward gS (mirrored: drawn turning to +x)
-    float tw = clamp(uTurn * 1.45, -1.0, 1.0);
-    gS = tw < 0.0 ? -1.0 : 1.0;
-    float t = abs(tw), ts = t * t * (3.0 - 2.0 * t);
-    q.x *= gS;
-    q.y -= uHop;
-    // the walk: facing us a waddle (rocking from foot to foot), in profile a bob; a little bounce
-    float rock = sin(ph) * 0.08 * walk * (1.0 - 0.75 * ts) - uLean * 0.06 + uRoll * gS;   // (leaning: forward)
-    vec2 qr = rot(-rock) * q;
-    qr.y -= walk * 0.03 * (1.0 + 0.8 * uStrength) * abs(cos(ph)) + 0.005 * sin(uBreath);
-    // Proportions measured on the owner's reference (of the height, ears to feet, facing us -> in profile): the head
-    // 0.63 wide, 0.55 tall (0.55 x 0.49 in profile), round above and fuller below; the body under it slim, 0.4 wide
-    // (0.37), boxy facing us and an egg in profile; the legs 0.1 tall, apart; the ears 0.24 across.
-    float sitD = 0.07 * sit;
-    vec2 Tc = vec2(-0.012 * ts, 0.27 - sitD);
-    float Ta = mix(0.198, 0.185, ts) * (1.0 + 0.04 * uStrength) * (1.0 + 0.06 * A) * mix(1.0, 1.06, sit);
-    float Tt = mix(0.27, 0.26, ts) * (1.0 + 0.012 * sin(uBreath)), Tb = mix(0.17, 0.146, ts) * mix(1.0, 0.85, sit);
-    float k = 1.0 - 0.08 * A;   // the head's scale (a grown panda's a little smaller for its body)
-    vec2 Hc = vec2(-0.0125 * ts, Tc.y + mix(0.385, 0.41, ts) + 0.02 * A - sad * 0.02);
-    vec3 Hr = k * vec3(mix(0.313, 0.27, ts), mix(0.312, 0.256, ts), mix(0.237, 0.23, ts));   // half width, above, below
-    Hc.y += Hr.z - mix(0.237, 0.23, ts);   // (a smaller head on the same neck)
-    float tilt = uTilt - sad * 0.04;
-    mat2 toHead = rot(-tilt), fromHead = rot(tilt);
-    vec2 qh = toHead * (qr - Hc);
-
-    // Near and far: facing us, its left side (-x) is the one that stays in view as it turns to +x (patch, ear, cheek,
-    // arm, leg); its right side turns away, behind the snout and the body.
-    // the face's places (head space), facing us -> in profile: the near patch comes to the front of the head, the far
-    // one slides on toward the snout and thins away, the nose comes to the snout's tip
-    vec2 pNc = k * mix(vec2(-0.163, -0.001), vec2(0.147, -0.004), ts);
-    vec2 pFc = k * vec2(mix(0.163, 0.34, ts), -0.001);
-    float wF = sat(1.0 - ts * 1.3);
-    vec2 eNc = k * mix(vec2(-0.153, 0.005), vec2(0.1585, -0.006), ts), eFc = k * vec2(mix(0.153, 0.36, ts), 0.005);
-    vec2 nC = k * mix(vec2(0.0, -0.033), vec2(0.285, -0.039), ts);
-    vec2 mC = k * mix(vec2(0.0, -0.083), vec2(0.26, -0.088), ts);
-    vec2 mouthP = Hc + fromHead * mC;
-
-    // legs: facing us apart, lifted in turn; in profile one in front of the other, striding
-    float legR = mix(0.052, 0.052, ts) * (1.0 + 0.06 * A), hipR = mix(0.05, 0.048, ts) * (1.0 + 0.06 * A);
-    float stride = sin(ph) * walk;
-    vec2 fN = vec2(mix(-0.089, 0.026 + 0.065 * stride, ts), legR + 0.016 + 0.02 * ts * (1.0 - walk) + max(0.0, mix(-sin(ph), cos(ph), ts)) * 0.045 * walk);
-    vec2 fF = vec2(mix(0.089, -0.058 - 0.065 * stride, ts), legR + 0.016 + max(0.0, mix(sin(ph), -cos(ph), ts)) * 0.045 * walk);
-    fN = mix(fN, vec2(mix(-0.15, 0.17, ts), legR + 0.016), sit);           // sitting: the legs out in front
-    fF = mix(fF, vec2(mix(0.15, 0.07, ts), legR + 0.026), sit);
-    vec2 hipN = vec2(mix(-0.11, 0.055, ts), mix(0.13, 0.15, ts) - sitD), hipF = vec2(mix(0.11, -0.085, ts), mix(0.13, 0.15, ts) - sitD);
-    // arms: facing us they hang at its sides, in profile the near one from the band, swinging as it walks
-    float armR = mix(0.034, 0.05, ts) * (1.0 + 0.08 * A), pawR = armR * mix(1.06, 1.0, ts);
-    vec2 shN = vec2(mix(-0.172, -0.062, ts), mix(0.39, 0.4, ts) - sitD), shF = vec2(mix(0.172, 0.04, ts), mix(0.39, 0.4, ts) - sitD);
-    float L = mix(0.153, 0.125, ts), sw = 0.1 * sin(ph) * walk;
-    vec2 hN = shN + rot(mix(-0.446 + sw, 0.41 - 0.55 * stride, ts)) * vec2(0.0, -L);
-    vec2 hF = shF + rot(mix(0.446 + sw, 0.15 + 0.55 * stride, ts)) * vec2(0.0, -L);
-    vec2 eyeN = Hc + fromHead * eNc;
-    hN = mix(hN, eyeN + vec2(mix(-0.035, 0.05, ts) + 0.01 * sin(uBreath * 7.0), -0.06), uWipe);
-    // arms up, waving (facing us), its surprised run (in profile)
-    float up3 = smoothstep(0.85, 1.0, ts);   // (in three-quarter view still beside the head, the paws out of its face)
-    hN = mix(hN, shN + mix(vec2(-0.2, 0.19), vec2(0.25, 0.08), up3), uArms);
-    hF = mix(hF, shF + mix(vec2(0.2, 0.19), vec2(-0.12, 0.16), up3), uArms);
-    // the hug: reaching out ahead
-    hN = mix(hN, shN + mix(vec2(0.12, 0.08), vec2(0.34, 0.03), ts), uHug);
-    hF = mix(hF, shF + vec2(0.26, 0.08), uHug * ts);
-    // munching: both paws at the mouth, holding the snack (in profile held up slanting in front of the mouth)
-    float sLen = 0.075 * (0.4 + 0.6 * uMunch);
-    vec2 sDir = rot(1.0 * ts) * vec2(1.0, 0.0), sc = mouthP + mix(vec2(0.0, -0.035), vec2(0.045, -0.04), ts);
-    hN = mix(hN, mix(mouthP + vec2(-0.06, -0.035), sc - sDir * sLen * 0.55 + vec2(0.0, -0.01), ts), uMunch);
-    hF = mix(hF, mix(mouthP + vec2(0.06, -0.035), sc - sDir * sLen * 0.1 + vec2(0.03, 0.0), ts), uMunch);
-    // ears, high on the head, apart from it (dropping when sad): facing us at its top corners; in profile the near
-    // one at the back of the crown (over the head), the far one peeking over the top
-    float earDrop = sad * 0.05;
-    vec2 eN = Hc + fromHead * (k * mix(vec2(-0.24, 0.233), vec2(-0.113, 0.2), ts) + vec2(-earDrop * 0.5 * (1.0 - ts), -earDrop + uEars.x * 0.05));
-    float erN = k * mix(0.094, 0.08, ts), erF = k * mix(0.094, 0.06, ts);
-    // (the far one kept peeking over the crown all along the turn: its center a little above the head's top where it
-    // sits, never brushing the outline, so it never flickers in and out behind it)
-    vec2 eFh = k * mix(vec2(0.24, 0.233), vec2(0.077, 0.243), ts);
-    float xr = clamp(eFh.x / Hr.x, -0.98, 0.98);
-    eFh.y = max(eFh.y, Hr.y * sqrt(1.0 - xr * xr) + erF * 0.3);
-    vec2 eF = Hc + fromHead * (eFh + vec2(earDrop * 0.5 * (1.0 - ts), -earDrop + uEars.y * 0.05));
-    // (in profile the near ear's base cut straight where it sits on the head)
-    float earN = max(length(qr - eN) - erN, mix(-1.0, dot(toHead * (qr - eN), vec2(0.682, -0.731)) - k * 0.038, ts));
-    float earF = length(qr - eF) - erF;
-    float earOver = smoothstep(0.2, 0.7, ts);   // (over a long part of the turn: no sudden swap over the head)
-    bool armOver = uWipe > 0.3 || uMunch > 0.3 || uArms > 0.4;
-    bool farOver = uMunch > 0.3;
-    bool farBehind = ts > 0.35;
-
-    // the body: facing us black, a white oval belly; in profile white under a black band, the near arm over it
-    vec2 tq = qr - Tc;
-    bool up = tq.y > 0.0;
-    float tA = Ta * mix(0.86 + 0.14 * sat((tq.y + 0.15) / 0.25), tq.x < 0.0 ? 1.0 - 0.08 * sat((tq.y - 0.12) / 0.06) : 1.0, ts);
-    float bodyD = sdSE(tq, vec2(tA, up ? Tt : Tb), mix(4.0, 2.0, ts));
-    vec2 bq = qr - vec2(0.0, 0.245 - sitD);
-    float bellyF = bq.y > 0.0 ? sdE(bq, vec2(0.176 * Ta / 0.198, 0.12)) : sdSE(bq, vec2(0.176 * Ta / 0.198, 0.138 * mix(1.0, 0.85, sit)), 2.3);
-    float bellyP = max(bodyD, qr.y - (Tc.y + 0.1 + 1.3 * tq.x * tq.x));
-    float belly = fillP(mix(bellyF, bellyP, ts));
-
-    // back to front: the far arm (behind the body in profile), ears, tail, legs, body, the near arm, head, face
-    if (!farOver && farBehind) paint(limb(qr, shF, hF, armR, pawR), BLACK);
-    paint(earF, BLACK);
-    paint(earN, BLACK);
-    float tail = smoothstep(0.25, 0.7, t);
-    if (tail > 0.0) {
-        vec2 tc = Tc + vec2(-0.209, -0.026);
-        paint(length(qr - tc) - 0.044 * tail, BLACK);
+void part(float d, vec3 c) { cut(d, c, 0.022, 0.42); }
+void foot(vec2 q, float sole, float s) {      // sitting, its sole toward us: the pads
+    float d = ell(q, vec2(0.082, 0.088) * s);
+    part(d, NV);
+    if (sole > 0.4) {
+        put(ell(q + vec2(0.0, 0.016), vec2(0.040, 0.033)), NV2 * 1.5);
+        put(min(length(q - vec2(0.0, 0.045)), min(length(q - vec2(-0.038, 0.030)), length(q - vec2(0.038, 0.030)))) - 0.014, NV2 * 1.5);
     }
-    paint(limb(qr, hipF, fF, hipR, legR), BLACK);
-    paint(limb(qr, hipN, fN, hipR, legR), BLACK);
-    paint(bodyD, BLACK);
-    gCol = mix(gCol, lit(FUR), belly);
-    if (!farOver && !farBehind) paint(limb(qr, shF, hF, armR, pawR), BLACK);
-    if (!armOver) paint(limb(qr, shN, hN, armR, pawR), BLACK);
-
-    // the head: round above, fuller below, a little snout in profile
-    float puff = uMunch * (0.6 + 0.4 * sin(uChew));
-    float headD = qh.y > 0.0 ? sdE(qh, Hr.xy * vec2(1.0 + 0.035 * puff, 1.0))
-                             : sdSE(qh, Hr.xz * vec2(1.0 + 0.035 * puff, 1.0), mix(2.2, qh.x > 0.0 ? 2.6 : 2.2, ts));   // (a jaw in profile)
-    if (qh.y > 0.0 && qh.x > 0.0) headD = sdSE(qh, Hr.xy * vec2(1.0 + 0.035 * puff, 1.0), mix(2.0, 2.15, ts));
-    headD = smin(headD, length(qh - k * vec2(0.235 * ts, -0.035)) - k * 0.03, 0.02 * k);   // the snout
-    headD = smin(headD, length(qh - k * vec2(0.225 * ts, -0.1)) - k * 0.04 * ts, 0.02 * k);   // the chin
-    paint(headD, FUR);
-    float headIn = fillP(headD + gLW * 0.2);
-    if (earOver > 0.0) {   // the near ear over the head in profile: it rolls over the crown's edge as it turns, the
-                           // part in front of the head growing in from the outline along its curve (solid black: no
-                           // fade, no straight line sweeping across it)
-        float o = fillP(max(earN - gLW, -(headD + earOver * 2.4 * erN)));
-        gCol = mix(gCol, lit(BLACK), o);
-    }
-
-    // the patches, black ovals leaning in (drooping outward when sad); in each a big eye: a white crescent around its
-    // outer side, a big dot of light up toward the nose, a small one down on the other side; a soft blink to a
-    // curved line; ^ ^ in joy
-    float lean = mix(0.5, 0.25, mood);
-    float open = 1.0 - max(uBlink, 0.0);
-    float o = smoothstep(0.2, 0.45, open);
-    float esz = k * mix(0.94, 1.0, mood) * (1.0 + 0.04 * uSurprise);
-    float joy = smoothstep(0.2, 0.4, uJoyEyes);   // (a little joy is enough for the happy ^ ^)
-    vec2 look = vec2(uLook.x * gS * 0.007, uLook.y * 0.006) * k;
-)"
-R"(    for (int i = 0; i < 2; i++) {
-        float vis = i == 0 ? 1.0 : wF;
-        if (vis < 0.02) continue;
-        float inner = i == 0 ? 1.0 : -1.0;
-        vec2 pc = i == 0 ? pNc : pFc;
-        float ang = i == 0 ? mix(lean, 0.42, ts) : -lean;
-        vec2 pr = k * mix(vec2(0.093, 0.11), vec2(0.069, 0.089), i == 0 ? ts : 0.0) * vec2(vis, 1.0);
-        float pd = sdE(rot(ang) * (qh - pc), pr);
-        gCol = mix(gCol, lit(BLACK), fillP(pd) * headIn);
-        float R = mix(0.068, 0.0485, i == 0 ? ts : 0.0) * esz;
-        vec2 eq = (qh - (i == 0 ? eNc : eFc) - look) / R;
-        eq.x *= inner / vis;
-        eq.y /= max(open, 0.15);
-        float kk = (1.0 - joy) * headIn * o;
-        float cres = max(length(eq) - 1.0, 0.942 - length(eq - vec2(0.204, 0.051)));
-        gCol = mix(gCol, lit(vec3(0.95, 0.94, 0.9)), fillP(cres * R) * kk);
-        float ti = i == 0 ? ts : 0.0;
-        float big = length(eq - mix(vec2(0.46, 0.35), vec2(0.4, 0.51), ti)) - mix(0.26, 0.36, ti) * mix(1.0, 0.85, sad);
-        float small = length(eq - mix(vec2(-0.24, -0.32), vec2(-0.16, -0.38), ti)) - mix(0.134, 0.2, ti);
-        gCol = mix(gCol, lit(vec3(1.0)), fillP(min(big, small) * R) * kk * smoothstep(0.45, 0.7, open));
-        // closed (blinking): a soft curved line
-        vec2 lq = (qh - (i == 0 ? eNc : eFc)) / R;
-        float line = abs(lq.y + 0.09 - 0.4 * lq.x * lq.x) - 0.1;
-        line = max(line, abs(lq.x) - 0.75);
-        gCol = mix(gCol, lit(vec3(0.6, 0.57, 0.56)), fillP(line * R) * (1.0 - joy) * headIn * (1.0 - o));
-        // joy: ^ ^
-        float arc = abs(length((lq + vec2(0.0, 0.4)) * vec2(1.0, 1.15)) - 0.62) - 0.15;
-        arc = max(arc, -lq.y);
-        gCol = mix(gCol, lit(FUR), fillP(arc * R) * joy * headIn);
-    }
-    // a single tear
-    if (uTear > 0.01) {
-        vec2 dq0 = qh - eNc - k * vec2(mix(-0.04, 0.03, ts), -0.1 - 0.05 * (1.0 - uTear));
-        float drop = min(length(dq0) - 0.015 * k, sdEll(dq0 - vec2(0.0, 0.014 * k), k * vec2(0.008, 0.018)));
-        gCol = mix(gCol, vec3(0.6, 0.82, 1.0) * (uAmb + uKey), fillP(drop) * smoothstep(0.0, 0.4, uTear) * headIn);
-    }
-    // blush, flat pink ovals under the patches
-    vec2 bN = k * mix(vec2(-0.19, -0.125), vec2(0.1125, -0.116), ts), bF = k * vec2(mix(0.19, 0.36, ts), -0.125);
-    vec2 br = k * mix(vec2(0.044, 0.025), vec2(0.041, 0.023), ts);
-    float ck = min(sdE(qh - bN, br), sdE(qh - bF, br * vec2(max(wF, 0.05), 1.0)) + (1.0 - wF) * 0.05);
-    gCol = mix(gCol, lit(PINK), fillP(ck - 0.01 * puff) * (0.75 + 0.25 * max(mood, puff)) * headIn);
-    // nose: a small rounded black triangle
-    vec2 nq = qh - nC;
-    float nose = sdE(nq, k * vec2(mix(0.027, 0.03, ts) * (1.0 + 9.0 * clamp(nq.y / k, -0.03, 0.03)), mix(0.017, 0.02, ts)));
-    gCol = mix(gCol, lit(BLACK), fillP(nose));   // (in profile on the snout's tip, over the outline)
-    gA = max(gA, fillP(nose));
-    // mouth: open (a little D, a pink tongue) when happy, a w when content, a small frown when sad, a little o when
-    // surprised; in profile under the snout, its back half
-    float km = k * 1.25;
-    vec2 mq = (qh - mC) / km;
-    float sw2 = gLW * 0.55 / km;
-    float happyM = max(smoothstep(0.35, 0.8, mood), uMunch);
-    mq.y += uMunch * 0.004 * sin(uChew);
-    float wArc = abs(length(vec2(abs(mq.x) - 0.014, mq.y - 0.022)) - 0.014) - sw2;
-    wArc = max(wArc, mq.y - 0.022);
-    float arcP = max(abs(length(mq - vec2(-0.012, 0.016)) - 0.016) - sw2, mq.y - 0.016);   // (in profile one curve)
-    wArc = mix(wArc, arcP, ts);
-    float frown = abs(length(vec2(mq.x, mq.y + 0.0)) - 0.02) - sw2;
-    frown = max(frown, -(mq.y + 0.005));
-    float mouth = mix(frown, wArc, happyM);
-    // (open: in joy, or happy facing us)
-    float openM = max(smoothstep(0.85, 1.0, mood) * (1.0 - uMunch), smoothstep(0.85, 1.0, mood) * uJoyEyes);
-    // (facing us a D, its top a little w under the nose; in profile round, open toward the front)
-    float mTop = 0.018 * (1.0 - ts);
-    vec2 mh = mix(vec2(0.0368, 0.0464), vec2(0.03, 0.052), ts);
-    float dM = max(sdE(mq - vec2(0.0, mTop * (1.0 - openM)), mh * vec2(1.0, openM) + 0.001), mq.y - mTop);
-    dM = max(dM, (0.0208 - min(length(mq - vec2(0.0192, 0.026)), length(mq - vec2(-0.0192, 0.026)))) * (1.0 - ts) - ts);
-    mouth = mix(mouth, dM, step(0.02, openM));
-    float oM = sdE(mq - vec2(-0.004 * ts, -0.0328), vec2(0.0148));
-    mouth = mix(mouth, oM, smoothstep(0.3, 0.6, uSurprise));
-    float mIn = fillP(mouth * km) * mix(headIn, step(0.02, openM) * (1.0 - smoothstep(0.3, 0.6, uSurprise)) + headIn, ts);   // (open in profile, at the front edge)
-    gCol = mix(gCol, lit(BLACK), sat(mIn));
-    gA = max(gA, sat(mIn));
-    vec2 tgq = mq - mix(vec2(0.0, -0.022), vec2(-0.004, -0.0264), ts);
-    float tongue = max(sdE(tgq, mix(vec2(0.0192, 0.0136), vec2(0.0136, 0.0112), ts) * openM), dM + gLW * 0.6 / km);
-    gCol = mix(gCol, lit(TONGUE), fillP(tongue * km) * headIn * step(0.02, openM) * (1.0 - smoothstep(0.3, 0.6, uSurprise)));
-    if (farOver) paint(limb(qr, shF, hF, armR, pawR), BLACK);
-    if (armOver) paint(limb(qr, shN, hN, armR, pawR), BLACK);
-    // the snack in its paws, shrinking as it is eaten
-    if (uMunch > 0.05) {
-        float st = capsule(qr, sc - sDir * sLen, sc + sDir * sLen, 0.02);
-        vec2 sl = vec2(dot(qr - sc, sDir), dot(qr - sc, vec2(-sDir.y, sDir.x)));
-        vec3 stc = mix(vec3(0.35, 0.55, 0.16), vec3(0.7, 0.85, 0.36), smoothstep(-0.02, 0.015, sl.y)) * (uAmb + uKey * 0.85);
-        stc = mix(stc, vec3(0.22, 0.38, 0.1) * (uAmb + uKey), 1.0 - smoothstep(0.004, 0.008, abs(sl.x - 0.02)));
-        gCol = mix(gCol, lit(BLACK), fillP(st - gLW) * smoothstep(0.05, 0.3, uMunch));
-        gCol = mix(gCol, stc, fillP(st) * smoothstep(0.05, 0.3, uMunch));
-    }
-    // around a joyful wave little pink hearts float up by the head; sparkles for a surprise
-    float hearts = uArms * smoothstep(0.6, 0.9, mood) * (1.0 - uHug);
-    if (hearts > 0.02 || uSurprise > 0.02) {
-        for (int i = 0; i < 3; i++) {
-            float fi = float(i), u = fract(uTime * 0.25 + fi * 0.37);
-            vec2 at = Hc + vec2(vec3(-0.4, 0.38, 0.28)[i] + 0.02 * sin(uTime * 2.0 + fi * 2.0), vec3(0.02, 0.1, 0.24)[i] + 0.1 * u);
-            float s = vec3(0.06, 0.068, 0.05)[i];
-            if (hearts > 0.02) {
-                float hd = sdHeart((qr - at) / s + vec2(0.0, 0.55));
-                float a = hearts * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.7, 1.0, u));
-                gCol = mix(gCol, lit(BLACK), fillP(hd * s - gLW) * a);
-                gA = max(gA, fillP(hd * s - gLW) * a);
-                gCol = mix(gCol, lit(vec3(1.0, 0.42, 0.5)), fillP(hd * s) * a);
-            }
-            if (uSurprise > 0.02 && i < 2) {
-                vec2 sq0 = qr - Hc - vec2(0.42 + 0.04 * fi, 0.08 + 0.14 * fi);
-                float an = atan(sq0.y, sq0.x) + uTime * 0.6, r = length(sq0);
-                float st = r - (0.04 - 0.01 * fi) * (0.55 + 0.45 * cos(an * 5.0));   // a little five-pointed star
-                float a = uSurprise * (0.75 + 0.25 * sin(uTime * 6.0 + fi * 2.0));
-                gCol = mix(gCol, lit(BLACK), fillP(st - gLW * 0.8) * a);
-                gA = max(gA, fillP(st - gLW * 0.8) * a);
-                gCol = mix(gCol, lit(vec3(1.0, 0.82, 0.25)) * 1.3, fillP(st) * a);
-            }
-        }
-    }
-    return vec4(gCol, gA);
 }
-
 void main() {
-    gAA = uPx / uH * 0.85;
-    gLW = max(uPx / uH * 1.5, 0.016);
-    vec2 q = (vP - uPos) / uH;
+    vec2 p = screenP(vUv);
+    vec2 q = (p - uPos) / uH;
+    gP = uPx / uH; gA = vec4(0.0);
+    if (abs(q.x) > 0.75 || q.y < -0.2 || q.y > 1.5) { frag = vec4(0.0); return; }
     q.x *= uFace;
-    vec4 c = vec4(0.0);
-    if (q.y >= -0.02) {
-        c = panda(q);
-        c.rgb = mix(c.rgb, uHazeC, uHaze);
+    float t = uA.x, at = abs(t), walk = uA.y, ph = uA.z, sit = uA.w, mood = uB.x, sad = 1.0 - mood, climb = uG.w, A = uAdult;
+    vec3 L = uLight * 1.05 + 0.03;
+    CR = C(0xfff4e2) * L; CR2 = C(0xffe4c6) * L; NV = C(0x33294e) * (0.35 + 0.75 * L) ; NV2 = C(0x8a6a92) * L;
+    q = rot(-uRoll) * q;
+    q.y -= uB.z;
+    // squash and stretch in a hop
+    float sq = clamp(uB.z * 0.9, 0.0, 0.05);
+    q.x *= 1.0 + sq; q.y *= 1.0 - sq * 0.6;
+    float rock = sin(ph) * 0.075 * walk - uB.w * 0.10;
+    float br = 0.010 * sin(uG.z);
+    // legs, on the ground (they do not rock)
+    float s1 = sin(ph), c1 = cos(ph);
+    vec2 fN = vec2(mix(-0.115, -0.075, at) + t * 0.13 * s1 * walk, 0.068 + 0.060 * max(0.0, c1) * walk);
+    vec2 fF = vec2(mix(0.115, 0.080, at) - t * 0.13 * s1 * walk, 0.068 + 0.060 * max(0.0, -c1) * walk);
+    fN = mix(fN, vec2(-0.165 + 0.05 * t, 0.085), sit); fF = mix(fF, vec2(0.165 + 0.05 * t, 0.085), sit);
+    fN = mix(fN, vec2(0.31, 0.07), climb); fF = mix(fF, vec2(0.37, 0.18), climb);
+    vec2 b = rot(-rock) * (q - vec2(0.0, 0.10)) + vec2(0.0, 0.10);
+    b.y -= walk * 0.022 * abs(s1);
+    float sd = 0.075 * sit;
+    b.y += sd;
+    vec2 hipN = vec2(-0.10, 0.20 - sd), hipF = vec2(0.10, 0.20 - sd);
+    // head
+    float hs = 1.0 - 0.10 * A;
+    vec2 neck = vec2(0.0, 0.47);
+    float tilt = uB.y + rock * 0.55;
+    vec2 h = rot(-tilt) * (b - neck - vec2(0.0, br * 0.8 - 0.012 * sad)) - vec2(0.035 * t, 0.185 * hs + 0.02 * A);
+    h /= hs;
+    // arms: hands from the pose
+    float sw = 0.10 * s1 * walk;
+    vec2 shN = vec2(-0.175 + 0.12 * max(climb, uF.w), 0.400), shF = vec2(0.180 - 0.05 * at, 0.405);
+    vec2 hN = vec2(-0.235 + 0.05 * at - t * sw * 1.4, 0.265 + 0.04 * abs(sw)), hF = vec2(0.235 - 0.02 * at + t * sw * 1.4, 0.265);
+    hN = mix(hN, vec2(-0.165, 0.19), sit * 0.7); hF = mix(hF, vec2(0.165, 0.19), sit * 0.7);
+    float wv = 0.03 * sin(uTime * 9.0);
+    hN = mix(hN, vec2(-0.41, 0.56 + wv), uF.x); hF = mix(hF, vec2(0.41, 0.56 - wv), uF.x);
+    hN = mix(hN, vec2(-0.13 + 0.17 * t, 0.63 + 0.012 * sin(uTime * 8.0)), uF.y);
+    hN = mix(hN, vec2(-0.075 + 0.20 * t, 0.475), uE.w); hF = mix(hF, vec2(0.085 + 0.18 * t, 0.485), uE.w);
+    hN = mix(hN, vec2(0.16, 0.345), uF.w); hF = mix(hF, vec2(0.33, 0.39), uF.w);
+    hN = mix(hN, vec2(0.37, 0.345), climb); hF = mix(hF, vec2(0.40, 0.47), climb);
+    bool over = uF.y > 0.35 || uE.w > 0.35 || climb > 0.3;
+    // ---- far arm, legs, tail
+    if (!over) part(limb(b, shF, hF, 0.070, 0.074), NV * 0.86);
+    if (at > 0.3) part(length(b - vec2(-0.255 * sign(t), 0.19)) - 0.052 * smoothstep(0.3, 0.6, at), CR2);
+    if (sit < 0.5) {
+        part(limb(q, hipF, fF, 0.090, 0.066), NV * 0.86);
+        part(ell(q - fF - vec2(0.022 * t, -0.012), vec2(0.096, 0.056)), NV * 0.86);
+        part(limb(q, hipN, fN, 0.090, 0.066), NV);
+        part(ell(q - fN - vec2(0.022 * t, -0.012), vec2(0.096, 0.056)), NV);
     }
-    // the reflection in a wet ground
-    if (q.y < 0.0 && uReflect > 0.0) {
-        vec2 r = vec2(q.x + 0.01 * sin(q.y * 60.0 + uBreath * 3.0), -q.y * 1.05);
-        vec4 m = panda(r);
-        c = vec4(m.rgb * 0.4, m.a * uReflect * exp(q.y * 3.5));
+    // ---- body: a pear of cream paper, its shoulders in blue, a paler belly
+    vec2 bw = vec2(0.250 + br * 0.6 + 0.018 * A, 0.225 - br * 0.3);
+    float body = smin(ell(b - vec2(0.0, 0.295), bw), length((b - vec2(0.0, 0.43)) * vec2(1.0, 1.1)) - 0.170, 0.12);
+    part(body, mix(CR2, CR, sat((b.y - 0.08) * 4.0)));
+    float belly = ell(b - vec2(0.035 * t, 0.255), vec2(0.165, 0.150));
+    ink(max(belly, body + 0.01), CR * 1.05, 0.8);
+    float band = max(body, 0.335 + 1.1 * (b.x - 0.02 * t) * (b.x - 0.02 * t) - b.y);
+    if (body < 0.0) gA.rgb *= 1.0 - 0.30 * exp(-max(band, 0.0) / 0.014) * step(0.0, band);
+    put(band, NV);
+    if (sit >= 0.5) { foot(q - fF, sit, 1.0); foot(q - fN, sit, 1.0); }
+    if (!over) part(limb(b, shN, hN, 0.070, 0.076), NV * 1.06);
+    // ---- ears
+    float drop1 = 0.05 * sad;
+    for (int i = 0; i < 2; i++) {
+        float sd2 = i == 0 ? -1.0 : 1.0;
+        vec2 e = vec2(sd2 * 0.232 - 0.055 * t, 0.212 - drop1) + vec2(sd2 * 0.10, 1.0) * (i == 0 ? uEars.x : uEars.y) * 0.05 + vec2(sd2 * drop1 * 0.4, 0.0);
+        float d = ell(rot(-sd2 * (0.2 + sad * 0.5)) * (h - e), vec2(0.100, 0.096));
+        part(d, NV);
+        put(ell(h - e - vec2(0.012 * t, -0.012), vec2(0.056, 0.052)), NV2);
     }
-    vec3 rgb = c.rgb * c.a;
-    float a = c.a;
-    float sh = exp(-sq(q.x / 0.3) - sq(q.y / 0.03)) * uShadow * (1.0 - 0.6 * sat(uHop * 10.0)) * (1.0 - a);
-    a += sh * 0.5;
-    frag = vec4(rgb, a) * uAlpha;
+    // ---- head: round, fuller at the cheeks, a tuft
+    float ta = 0.10 * sat(h.y / 0.27);
+    float hd = ell(h, vec2(0.335 * (1.0 - ta), 0.272));
+    hd = smin(hd, min(length(h - vec2(-0.195 + 0.03 * t, -0.085)), length(h - vec2(0.195 + 0.03 * t, -0.085))) - 0.158, 0.09);
+    hd = min(hd, min(leafD(rot(-1.75) * (h - vec2(-0.012 + 0.03 * t, 0.252)), 0.062, 0.020, 0.35), leafD(rot(-1.15) * (h - vec2(0.012 + 0.03 * t, 0.252)), 0.050, 0.018, 0.35)));
+    part(hd, mix(CR2, CR, sat(0.75 + h.y * 2.2)));
+    // light from the scene on one side
+    gA.rgb += uRim * 0.35 * CR * smoothstep(-0.045, 0.0, hd) * smoothstep(0.0, -0.004, hd) * sat(0.4 + h.x * 3.0) * gA.a;
+    float T = t * 0.66;
+    // the muzzle
+    float sx = 0.285 * sin(T), sc = cos(T);
+    // cheeks
+    for (int i = 0; i < 2; i++) {
+        float a = (i == 0 ? -0.93 : 0.93) + T, c = cos(a);
+        if (c > 0.1) puta(max(ell(h - vec2(0.300 * sin(a), -0.108), vec2(0.056 * (0.35 + 0.65 * c), 0.034)), hd + 0.004), C(0xff8a8a) * L, 0.60 + 0.25 * mood);
+    }
+    // eyes in their patches
+    float joy = uE.y, blink = uE.x, sur = uE.z;
+    for (int i = 0; i < 2; i++) {
+        float sd2 = i == 0 ? -1.0 : 1.0;
+        float a = sd2 * 0.50 + T, c = cos(a);
+        if (c < 0.12) continue;
+        vec2 ec = vec2(0.290 * sin(a), -0.002 - 0.012 * sad);
+        vec2 e = h - ec; e.x /= (0.30 + 0.70 * c);
+        vec2 pe = rot(sd2 * (0.52 + 0.30 * sad)) * (e - vec2(sd2 * 0.008, -0.010));
+        float pd = max(ell(pe, vec2(0.082, 0.108)), hd + 0.006);
+        shade(pd, 0.012, 0.18);
+        put(pd, NV);
+        vec2 g = e - vec2(-sd2 * 0.004, 0.010);
+        float r = 0.056 * (1.0 + 0.16 * sur);
+        if (joy > 0.5) {                      // ^ ^
+            float arc = max(abs(length(g + vec2(0.0, 0.030)) - 0.046) - 0.0105, -g.y - 0.018);
+            put(arc, C(0xfff4e2) * (0.3 + L * 0.8));
+        } else {
+            float open = 1.0 - blink;
+            float ew = length(g) - r;
+            float lid = (g.y - r * (2.2 * open - 1.0)) + sad * sd2 * g.x * 0.12;
+            float eye = max(ew, lid);
+            put(eye, C(0xfffaf0) * (0.35 + 0.75 * L));
+            vec2 lk = vec2(uG.x * 0.010, uG.y * 0.009);
+            vec2 pp = g - lk - vec2(-sd2 * 0.003, -0.001);
+            float pu = max(length(pp) - r * 0.88, lid);
+            put(pu, C(0x160d22) * (0.4 + L));
+            put(max(max(length(pp) - r * 0.76, abs(length(pp - vec2(0.0, 0.016)) - r * 0.80) - 0.010), max(lid, pp.y + 0.004)), C(0xa05a34) * (0.35 + L));   // a warm light low in the iris
+            put(max(length(pp - vec2(0.017, 0.019)) - 0.0175 * (1.0 + 0.2 * sur), lid), vec3(1.0) * (0.55 + 0.6 * L));
+            put(max(length(pp - vec2(-0.017, -0.020)) - 0.0085 * (1.0 + 0.7 * sad), lid), vec3(1.0) * (0.45 + 0.5 * L));
+            if (sad > 0.5) put(max(max(abs(length(g) - r * 0.93) - 0.006, g.y + 0.012), lid), C(0xa8e0ff) * (0.4 + L) * (sad));    // welling up
+            if (blink > 0.7) put(max(abs(length(g - vec2(0.0, 0.02)) - 0.045) - 0.006, g.y + 0.004), C(0xc8b8d8) * L);
+        }
+        // a brow, worried or lifted
+        vec2 bo = h - vec2(0.27 * sin(a), 0.150 + 0.018 * (mood + sur));
+        bo = rot(sd2 * mix(0.70, -0.10, mood)) * (bo + vec2(sd2 * 0.03, -0.012) * sad);
+        put(ell(bo, vec2(0.036 * c, 0.0115 + 0.004 * sad)), mix(CR2 * 0.45, NV, 0.45));
+    }
+    vec2 m = h - vec2(sx, -0.078); m.x /= sc;
+    ink(max(ell(m - vec2(0.0, -0.022), vec2(0.088, 0.058)), hd), CR * 1.10, 0.9);
+    float nose = smin(ell(m - vec2(0.0, 0.006), vec2(0.036, 0.022)), length(m + vec2(0.0, 0.010)) - 0.012, 0.02);
+    part(nose, C(0x2a1c38) * (0.45 + L));
+    put(ell(m - vec2(0.010, 0.013), vec2(0.011, 0.005)), vec3(0.75) * L + 0.05);
+    vec2 mo = m + vec2(0.0, 0.046);
+    vec3 mk = C(0x4a2438) * (0.45 + L);
+    float hap = max(joy, smoothstep(0.62, 0.9, mood)) * (1.0 - uE.w) * (1.0 - sur);
+    if (uE.w > 0.3) {
+        float ch = 0.006 * sin(uTime * 13.0);
+        put(ell(mo - vec2(0.0, ch), vec2(0.020, 0.012 + ch)), mk);
+    } else if (sur > 0.4) put(ell(mo + vec2(0.0, 0.006), vec2(0.018, 0.024)), mk);
+    else {
+        float w1 = abs(length(vec2(abs(mo.x) - 0.021, mo.y - 0.006)) - 0.021) - 0.0050;
+        if (mood > 0.35) {
+            if (hap > 0.3) {
+                float op = max(ell(mo - vec2(0.0, 0.0), vec2(0.034, 0.045 * hap)), mo.y + 0.004);
+                put(op, mk);
+                put(max(ell(mo + vec2(0.0, 0.040 * hap), vec2(0.022, 0.020)), op + 0.003), C(0xff7a86) * L * 1.1);
+            }
+            put(max(w1, mo.y - 0.006), mk);
+        } else put(max(abs(length(mo + vec2(0.0, 0.022)) - 0.021) - 0.0048, -mo.y - 0.014), mk);
+    }
+    // a tear
+    if (uF.z > 0.02) {
+        float a = -0.55 + T;
+        vec2 tr = h - vec2(0.29 * sin(a), -0.085 - 0.05 * fract(uTime * 0.6) * uF.z);
+        put(smin(length(tr) - 0.017 * uF.z, leafD(rot(-1.5708) * (tr - vec2(0.0, 0.004)), 0.045 * uF.z, 0.010, 0.0), 0.01), C(0xa8e4ff) * (0.5 + L));
+    }
+    // ---- arms in front of the face
+    if (over) {
+        if (uE.w > 0.35) {                    // a stick of bamboo between its paws
+            vec2 s0 = 0.5 * (hN + hF) + vec2(0.0, 0.035), sq2 = rot(-0.18) * (b - s0);
+            part(box(sq2, vec2(0.16, 0.021)), uLeaf[2].rgb * L * 1.1);
+            put(max(abs(abs(sq2.x) - 0.06) - 0.006, abs(sq2.y) - 0.021), uLeaf[0].rgb * L);
+            part(leafD(rot(-0.7) * (sq2 - vec2(0.15, 0.0)), 0.13, 0.024, 0.2), uLeaf[1].rgb * L * 1.2);
+        }
+        part(limb(b, shF, hF, 0.066, 0.070), NV * 0.95);
+        part(limb(b, shN, hN, 0.066, 0.070), NV * 1.06);
+    }
+    frag = gA;
 }
 )";
 
-// ----------------------------------------------------------------------------------------------------------- lights, butterflies
+// ------------------------------------------------------------------------------------------------ small things
 inline const char* SPRITE_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec4 aA; // x, y, size (radius, board units), mode
-layout(location = 2) in vec4 aB; // rgb, alpha
-layout(location = 3) in vec4 aC; // param, param2, -, -
+layout(location = 0) in vec2 aQ;
+layout(location = 1) in vec4 aA;      // x, y, size, mode
+layout(location = 2) in vec4 aB;      // color, alpha
+layout(location = 3) in vec4 aC;      // turn, flap, -, -
 uniform mat4 uVP;
-out vec2 vLocal;
-flat out vec4 vA;
-flat out vec4 vB;
-flat out vec4 vC;
+out vec2 vQ;
+flat out vec4 vCol;
+flat out vec4 vPar;
+flat out float vMode;
 void main() {
-    vLocal = aPos;
-    vA = aA; vB = aB; vC = aC;
-    gl_Position = uVP * vec4(aA.xy + aPos * aA.z, 0.0, 1.0);
+    vQ = aQ * 1.15; vCol = aB; vPar = vec4(aC.xy, aA.z, 0.0); vMode = aA.w;
+    float c = cos(aC.x), s = sin(aC.x);
+    vec2 r = vec2(c * vQ.x - s * vQ.y, s * vQ.x + c * vQ.y);
+    gl_Position = uVP * vec4(aA.xy + r * aA.z, 0.0, 1.0);
 }
 )";
 inline const char* SPRITE_FS = R"(#version 330 core
-in vec2 vLocal;
-flat in vec4 vA;
-flat in vec4 vB;
-flat in vec4 vC;
+in vec2 vQ;
+flat in vec4 vCol;
+flat in vec4 vPar;
+flat in float vMode;
 out vec4 frag;
-uniform float uPxPerUnit;
+//@COMMON
 void main() {
-    int mode = int(vA.w + 0.5);
-    float r = length(vLocal);
-    vec3 c = vB.rgb;
-    float px = 1.0 / max(vA.z * uPxPerUnit, 1e-3);
-    if (mode == 3) {
-        // a butterfly: two pairs of wings flapping (param: the flap 0 shut .. 1 open), a body
-        vec2 q = vLocal;
-        float open = 0.25 + 0.75 * vC.x;
-        vec2 w = vec2(abs(q.x) / max(open, 0.05), q.y);
-        float up = length((w - vec2(0.42, 0.22)) * vec2(1.0, 1.15)) - 0.38;
-        float lo = length((w - vec2(0.3, -0.25)) * vec2(1.0, 1.0)) - 0.25;
-        float wing = min(up, lo);
-        float body = length(q * vec2(4.0, 1.0)) - 0.32;
-        float aa = px * 1.5 / max(open, 0.3);
-        float wa = 1.0 - smoothstep(-aa, aa, wing);
-        float ba = 1.0 - smoothstep(-px, px, body);
-        vec3 col = c * (0.75 + 0.25 * smoothstep(0.6, 0.0, length(w - vec2(0.4, 0.2))));
-        col = mix(col, c * 0.5, (1.0 - smoothstep(-0.06, -0.02, wing)) * 0.0);
-        float edge = smoothstep(-0.08, -0.0, wing) * wa;
-        col = mix(col, c * 0.45, edge * 0.6);
-        col = mix(col, vec3(0.12, 0.1, 0.1), ba);
-        float a = max(wa, ba) * vB.a;
-        frag = vec4(col * a, a);
-        return;
+    vec2 q = vQ;
+    gP = uPx / vPar.z; gA = vec4(0.0);
+    if (vMode < 0.5) {                    // a soft light
+        float r = length(q);
+        gA = vec4(vCol.rgb * (exp(-r * r * 5.0) * 0.55 + smoothstep(0.24, 0.14, r)) * smoothstep(1.1, 0.7, r), 0.0);
+    } else if (vMode < 1.5) {             // a petal, a leaf
+        float w = max(0.15, abs(cos(vPar.y)));
+        float d = leafD(vec2(q.x + 0.8, q.y / w), 1.6, 0.42, 0.0) * w;
+        put(d, vCol.rgb * (0.8 + 0.35 * step(0.0, q.y)));
+    } else if (vMode < 2.5) {             // a paper bird: two wings, a folded body
+        float f = vPar.y;                 // the wings, -1 down .. 1 up
+        vec3 c = vCol.rgb;
+        float ang = f * 1.15;
+        put(leafD(rot(-1.75 - ang * 0.9) * (q - vec2(0.10, 0.06)) * vec2(1.0, sign(f + 0.001)), 0.80, 0.17, 0.18), c * 0.55);      // the far wing
+        put(min(leafD(rot(3.35) * (q + vec2(0.30, 0.0)), 0.62, 0.075, 0.12), leafD(rot(2.95) * (q + vec2(0.30, 0.0)), 0.62, 0.075, -0.12)), c * 0.72);     // the tail's fork
+        float bd = min(ell(rot(-0.10) * q, vec2(0.44, 0.185)), length(q - vec2(0.38, 0.085)) - 0.165);
+        cut(bd, c * 1.05, 0.05, 0.3);
+        ink(max(ell(q - vec2(0.05, -0.10), vec2(0.42, 0.13)), bd), vec3(1.0, 0.94, 0.82) * max(max(c.r, c.g), c.b), 0.75);
+        put(leafD(rot(0.15) * (q - vec2(0.50, 0.085)), 0.20, 0.045, 0.0), C(0xffb030) * max(max(c.r, c.g), c.b));
+        put(length(q - vec2(0.42, 0.125)) - 0.036, C(0x1a1028));
+        cut(leafD(rot(-1.95 - ang) * (q - vec2(0.06, 0.05)) * vec2(1.0, sign(f + 0.001)), 0.92, 0.19, 0.20), c * 1.22, 0.05, 0.35);                  // the near wing
+    } else if (vMode < 3.5) {             // a heart
+        vec2 h = vec2(abs(q.x), q.y + 0.15);
+        float d = h.x + h.y > 0.75 ? length(h - vec2(0.36, 0.40)) - 0.42 : max((h.x + abs(h.y - 0.0) * 1.0 - 0.72) * 0.707, -9.0);
+        d = h.y < 0.0 ? (h.x - h.y - 0.72) * 0.707 : d;
+        cut(d, vCol.rgb, 0.1, 0.3);
+        put(length(q - vec2(-0.32, 0.36)) - 0.10, vCol.rgb * 1.5 + 0.15);
+    } else {                              // a scrap of paper
+        float w = max(0.12, abs(cos(vPar.y)));
+        put(box(vec2(q.x, q.y / w), vec2(0.5)), vCol.rgb * (0.7 + 0.5 * w));
     }
-    if (mode == 6) {
-        // a heart, a sticker with a thin outline, swaying a little (param: its angle)
-        vec2 q = rot(vC.x) * vLocal * 1.25;
-        q.y += 0.55;
-        q.x = abs(q.x);
-        float d;
-        if (q.y + q.x > 1.0) d = length(q - vec2(0.25, 0.75)) - 0.3536;
-        else d = sqrt(min(dot(q - vec2(0.0, 1.0), q - vec2(0.0, 1.0)), dot(q - 0.5 * max(q.x + q.y, 0.0), q - 0.5 * max(q.x + q.y, 0.0)))) * sign(q.x - q.y);
-        d /= 1.25;
-        float edge = px * 1.6;
-        float a = 1.0 - smoothstep(-px, px, d - edge);
-        vec3 col = mix(vB.rgb, vec3(1.0, 0.85, 0.88), exp(-dot(q - vec2(0.3, 0.75), q - vec2(0.3, 0.75)) * 12.0) * 0.6);
-        col = mix(vec3(0.25, 0.04, 0.08), col, 1.0 - smoothstep(-px, px, d));
-        frag = vec4(col * a, a) * vB.a;
-        return;
-    }
-    if (mode == 7) {
-        // a sparkle: a four-pointed star of light, a bright core, a soft halo of its colour (param: its turn)
-        float a = vC.x;
-        vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * vLocal;
-        float star = exp(-abs(q.x) * 14.0) * max(0.0, 1.0 - abs(q.y)) + exp(-abs(q.y) * 14.0) * max(0.0, 1.0 - abs(q.x));
-        float core = exp(-r * r * 40.0), halo = exp(-r * r * 6.0) * 0.45;
-        float k = clamp(star * 0.9 + core + halo, 0.0, 1.5);
-        vec3 col = mix(c, vec3(1.0), clamp(core + star * 0.4, 0.0, 1.0) * 0.7);
-        frag = vec4(col * k * vB.a, clamp(k, 0.0, 1.0) * vB.a);
-        return;
-    }
-    if (mode == 5) {
-        // a snack: a short piece of bamboo with a node and a leaf, tumbling slowly (param: its angle)
-        vec2 q = rot(vC.x) * vLocal;
-        float d = sdSeg(q, vec2(-0.7, 0.0), vec2(0.7, 0.0)) - 0.2;
-        vec2 lq = rot(0.7) * (q - vec2(0.35, 0.28));
-        float leaf = sdEll(lq, vec2(0.32, 0.09));
-        float sh = min(d, leaf);
-        float a = 1.0 - smoothstep(-px * 1.2, px * 1.2, sh - px * 1.8);
-        vec3 col = mix(vec3(0.35, 0.55, 0.16), vec3(0.72, 0.85, 0.38), smoothstep(-0.2, 0.15, q.y));
-        col = mix(col, vec3(0.25, 0.4, 0.1), (1.0 - smoothstep(0.03, 0.06, abs(q.x - 0.12))) * step(d, 0.0));
-        col = mix(col, vec3(0.3, 0.6, 0.2), step(leaf, d));
-        col = mix(vec3(0.05, 0.04, 0.03), col, 1.0 - smoothstep(-px * 1.2, px * 1.2, sh));
-        col *= vB.rgb;
-        frag = vec4(col * a, a) * vB.a;
-        return;
-    }
-    if (mode == 4) {
-        // a firefly / a light of hope: a bright core, a warm halo, gently twinkling
-        float core = exp(-r * r * 60.0);
-        float halo = exp(-r * r * 6.0) * 0.45;
-        float v = (core + halo) * smoothstep(1.0, 0.75, r);
-        frag = vec4(c * v * vB.a, 0.0);
-        return;
-    }
-    // a mote of dust
-    float v = exp(-r * r * 9.0) * smoothstep(1.0, 0.7, r);
-    frag = vec4(c * v * vB.a, v * vB.a);
+    frag = gA * vCol.a;
 }
 )";
-
-// ------------------------------------------------------------------------------------------------ the veil
-inline const char* VEIL_FS = R"(#version 330 core
+// the weather: rain in threads, snow, leaves or petals, on three depths
+inline const char* WEATHER = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
-uniform vec4 uView;
-uniform vec3 uVeil, uRail;
-uniform float uWellA, uColA, uRailA, uPx;
-uniform vec4 uColL, uColR;
+//@COMMON
+uniform vec4 uRain;                   // rain, snow, leaves, how fast
+uniform vec3 uRainC;
 void main() {
-    vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
-    float dw = sdBox(w, vec2(5.0, 10.0));
-    float a = uWellA * (1.0 - smoothstep(-0.15, 0.9, dw));
-    for (int i = 0; i < 2; i++) {
-        vec4 r = i == 0 ? uColL : uColR;
-        float dc = sdBox(w - (r.xy + r.zw) * 0.5, (r.zw - r.xy) * 0.5);
-        a = max(a, uColA * (1.0 - smoothstep(-1.5, 2.2, dc)));
+    vec2 p = screenP(vUv);
+    gP = uPx; gA = vec4(0.0);
+    p += vec2(uD * 0.9, uCamY);
+    if (uRain.x > 0.01) for (int i = 0; i < 3; i++) {
+        float fi = float(i), z = 1.0 + 0.6 * fi;
+        vec2 q = p * z; q.x += q.y * 0.16; q += vec2(fi * 17.0, uTime * (26.0 + 5.0 * fi));
+        vec2 g = vec2(q.x / 1.05, q.y / 6.5); g.y += hash(vec2(floor(g.x), fi)) * 9.0;
+        vec2 id = floor(g); vec2 h = hash2(id + fi * 31.0);
+        vec2 f = (fract(g) - 0.5) * vec2(1.05, 6.5);
+        float len = 0.5 + 0.9 * h.y;
+        float d = max(abs(f.x - (h.x - 0.5) * 0.8) - 0.020 * z, abs(f.y) - len);
+        gA += vec4(uRainC, 0.25) * sat(0.5 - d / gP / z) * step(0.35, h.y) * uRain.x * (0.55 - 0.13 * fi) * smoothstep(-len, len, f.y);
     }
-    float rail = clamp(1.0 - abs(dw) * uPx * 0.9, 0.0, 1.0) * 0.5 + exp(-abs(dw) * 3.0) * 0.08;
-    vec3 c = uVeil * a + uRail * rail * uRailA;
-    frag = vec4(c, a);
+    if (uRain.y + uRain.z > 0.01) for (int i = 0; i < 4; i++) {
+        float fi = float(i), z = 0.62 + 0.34 * fi, cs = 2.6;
+        vec2 q = p * z; q += vec2(fi * 13.0 - uTime * (0.5 + 0.2 * fi), uTime * (uRain.y > 0.5 ? 1.7 : 1.35) * (1.0 + 0.2 * fi));
+        vec2 id = floor(q / cs), h = hash2(id + fi * 7.0);
+        float a = uTime * (0.7 + h.x) + h.y * 40.0;
+        vec2 f = (fract(q / cs) - 0.5) * cs - (h - 0.5) * 1.2 - 0.35 * vec2(sin(a), 0.5 * cos(a * 0.8));
+        float on = step(hash(id + 5.0 + fi), max(uRain.y * 0.75, uRain.z * 0.34));
+        if (on < 0.5) continue;
+        if (uRain.y > uRain.z) puta((length(f) - 0.06 - 0.11 * h.x) , C(0xf4f8ff) * mix(uLight, vec3(1.0), 0.45), uRain.y * 0.92);
+        else {
+            vec2 l = rot(a * 0.8) * f; float w = 0.3 + 0.7 * abs(cos(a * 1.3));
+            float d = leafD(vec2(l.x + 0.24, l.y / w), 0.52, 0.085, 0.15) * w;
+            puta(d, mix(uLeaf[3].rgb, uLeaf[2].rgb, step(0.75, h.x)) * mix(uLight, vec3(1.0), 0.15) * (0.85 + 0.3 * step(0.0, l.y)), uRain.z);
+        }
+    }
+    frag = gA;
 }
 )";
 
-// ------------------------------------------------------------------------------------------------ the cells
-// One cell per block, a real cube of bamboo wood in its piece's colour, ray cast in its quad (after the owner's
-// mockup: wooden cubes stacked on a shelf). The cube: its edges chamfered, its corners cut small (a convex solid, the
-// intersection of 26 half-spaces: 6 faces, 12 chamfers, 8 corners), seen in a slight perspective from a little above
-// (the eye over the well's middle, far off: the top chamfers show more than the bottom ones, the blocks off the middle
-// a hair of their inner side). Its fibres run up it all round (dense fine strands, bright and dark, in broad bands,
-// a row of node pores on some); the chamfers and the cut corners cut across them: the end grain,
-// stippled, lighter. Lit by a key from the front, above and a little left (the top chamfers catch it, the bottom ones
-// in shade), a fill; shaded in the grooves where it touches its neighbours; each block its own tone and grain.
-// The quads are drawn from the far ones to the near ones (the lowest rows first, the middle columns last), so a block
-// hides the top of the one under it. A first pass lays each block's soft contact shadow on what is behind. The ghost
-// is the front's outline alone; a cleared cell shrinks softly away.
+// ------------------------------------------------------------------------------------------------ the pieces
+// Each piece one shape cut out of thick card: a cream cut edge, a washi paper of its own colour pasted on, its pattern
+// tone on tone (waves, hemp leaves, rice grains...), a soft shadow under it.
 inline const char* CELL_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec4 aA; // x, y, half, the neighbours touching it (a mask: 1 above, 2 below, 4 left, 8 right)
-layout(location = 2) in vec4 aB; // tint rgb, alpha
-layout(location = 3) in vec4 aC; // mode (0 block, 1 ghost), erase 0..1, glow, seed
+layout(location = 0) in vec2 aQ;
+layout(location = 1) in vec4 aA;      // x, y, size, mask of the neighbours of its piece (8 bits)
+layout(location = 2) in vec4 aB;      // color, alpha
+layout(location = 3) in vec4 aC;      // mode, fold, kind, flash
 uniform mat4 uVP;
-uniform float uPass;   // 0 the blocks, 1 their contact shadows
-out vec2 vLocal;       // cell units from its centre, on the cube's front plane
-out float vWX;         // board x (the eye's perspective)
-flat out vec4 vA;
-flat out vec4 vB;
-flat out vec4 vC;
+uniform float uShadowPass;
+out vec2 vQ;
+out vec2 vW;
+flat out vec4 vB, vC;
+flat out float vN;
 void main() {
-    // (the quad wider than the cell: the cube's top and inner side seen past its front; the shadow's blur)
-    float m = 1.0 + 2.0 * (uPass > 0.5 ? 0.4 : 0.2);
-    vec2 wp = aA.xy + aPos * aA.z * m;
-    vLocal = aPos * 0.5 * m;
-    vWX = wp.x;
-    vA = aA; vB = aB; vC = aC;
-    gl_Position = uVP * vec4(wp, 0.0, 1.0);
+    vec2 q = aQ * (uShadowPass > 0.5 ? 0.78 : 0.5);
+    vQ = q; vB = aB; vC = aC; vN = aA.w; vW = aA.xy / aA.z + q;
+    vec2 k = q;
+    k.y *= max(0.0, 1.0 - aC.y);
+    gl_Position = uVP * vec4(aA.xy + k * aA.z, 0.0, 1.0);
 }
 )";
 inline const char* CELL_FS = R"(#version 330 core
-in vec2 vLocal;
-in float vWX;
-flat in vec4 vA;
-flat in vec4 vB;
-flat in vec4 vC;
+in vec2 vQ;
+in vec2 vW;
+flat in vec4 vB, vC;
+flat in float vN;
 out vec4 frag;
-uniform float uPass, uBridge, uEyeX, uEyeD, uTilt;
-uniform vec3 uBridgeInk, uLightC;
-// the cube (cell units): its half side, its chamfers' leg (across the fibres, at its top and bottom; along them, at
-// its upright edges: a hair), its corners' cut (|x| + |y| + |z| <= 3 B - CK)
-const float B = 0.478, CH = 0.11, CV = 0.04, CK = 0.2;
-// a 1D value noise (the fibres: irregular across, each block its own `s`)
-float n1(float x, float s) {
-    float i = floor(x), f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(fract(sin(i * 127.1 + s * 311.7) * 43758.5453), fract(sin((i + 1.0) * 127.1 + s * 311.7) * 43758.5453), f);
+uniform float uShadowPass, uCellPx, uBridge, uDimK;
+uniform vec3 uBridgeInk;
+uniform sampler2D uFib;
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float bit(float n, float b) { return mod(floor(n / b), 2.0); }
+// the piece's outline within this cell, moved in by e, its corners rounded by r
+float shape(vec2 q, float e, float r) {
+    float sx = q.x < 0.0 ? 4.0 : 8.0, sy = q.y > 0.0 ? 1.0 : 2.0;
+    float dg = q.y > 0.0 ? (q.x < 0.0 ? 16.0 : 32.0) : (q.x < 0.0 ? 64.0 : 128.0);
+    bool ox = bit(vN, sx) < 0.5, oy = bit(vN, sy) < 0.5, od = bit(vN, dg) < 0.5;
+    vec2 a = abs(q);
+    float m = 0.5 - e;
+    if (ox && oy) { vec2 d = a - (m - r); return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
+    if (ox) return a.x - m;
+    if (oy) return a.y - m;
+    if (od) { float rr = 0.06; return (rr + e) - length(max(vec2(0.5 + rr) - a, 0.0)); }
+    return -0.5;
 }
-float h21(vec2 p, float s) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + s * 91.7) * 43758.5453); }
-float vn2(vec2 p, float s) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(h21(i, s), h21(i + vec2(1, 0), s), f.x), mix(h21(i + vec2(0, 1), s), h21(i + vec2(1, 1), s), f.x), f.y);
+float S(float d, float w) { return smoothstep(w, -w, d); }
+float pattern(vec2 p, float kind, float w) {
+    if (kind < 0.5) {                     // bamboo joints
+        vec2 g = vec2(p.x * 3.0, p.y * 1.5 + 0.5 * mod(floor(p.x * 3.0), 2.0));
+        vec2 f = abs(fract(g) - 0.5);
+        return max(S((0.5 - f.x) / 3.0 - 0.018, w), S((0.5 - f.y) / 1.5 - 0.022, w));
+    }
+    if (kind < 1.5) {                     // waves
+        vec2 g = p * vec2(2.0, 4.0); float r = 0.0;
+        float row = floor(g.y);
+        float best = 0.0;
+        for (int k = 0; k <= 2; k++) {
+            float rw = row - float(k);
+            vec2 c = vec2(floor(g.x - 0.5 * mod(rw, 2.0)) + 0.5 + 0.5 * mod(rw, 2.0), rw);
+            vec2 d = (vec2(g.x, g.y) - c) / vec2(2.0, 4.0);
+            float l = length(d);
+            if (l < 0.25) best = max(S(abs(l - 0.232) - 0.018, w), max(S(abs(l - 0.155) - 0.016, w), S(l - 0.065, w)));
+            else continue;
+            if (l < 0.25) r = best;
+        }
+        return r;
+    }
+    if (kind < 2.5) {                     // checks of two small squares
+        vec2 f = abs(fract(p * 2.0) - 0.5) / 2.0;
+        return max(S(max(f.x, f.y) - 0.075, w), S(abs(f.x + f.y - 0.25) - 0.012, w));
+    }
+    if (kind < 3.5) {                     // hemp leaves
+        vec2 g = p * 2.0; vec2 f = fract(g) - 0.5;
+        float d = min(min(abs(f.x), abs(f.y)), min(abs(f.x + f.y), abs(f.x - f.y)) * 0.707);
+        d = min(d, 0.5 - max(abs(f.x), abs(f.y)));
+        return S(d / 2.0 - 0.012, w);
+    }
+    if (kind < 4.5) {                     // rice grains
+        vec2 g = p * vec2(3.0, 3.0); g.x += 0.5 * mod(floor(g.y), 2.0);
+        vec2 f = (fract(g) - 0.5) / 3.0;
+        return S(length(f) - 0.050, w);
+    }
+    if (kind < 5.5) {                     // arrow feathers
+        float x = p.x * 2.0, f = abs(fract(x) - 0.5);
+        float y = p.y * 2.0 + f * 1.4;
+        return max(S((abs(fract(y) - 0.5) - 0.25) / 2.6, w), S((0.5 - f) / 2.0 - 0.010, w) * 0.8);
+    }
+    vec2 g = p * 2.0; g.x += 0.5 * mod(floor(g.y), 2.0);   // blossoms
+    vec2 f = (fract(g) - 0.5) / 2.0;
+    float a = atan(f.y, f.x), l = length(f);
+    return max(S(l - 0.115 - 0.040 * cos(a * 5.0 + 1.57), w) - S(l - 0.030, w), 0.0);
 }
-// fades a detail of `f` periods per cell unit out before it is under ~1.5 pixels (aa: cell units per pixel)
-float lod(float f, float aa) { return smoothstep(0.8, 0.4, f * aa); }
-// a strand's value: one per period, its edges sharp (a fibre beside the next)
-float n1s(float x, float s) {
-    float i = floor(x), f = smoothstep(0.2, 0.8, fract(x));
-    return mix(fract(sin(i * 127.1 + s * 311.7) * 43758.5453), fract(sin((i + 1.0) * 127.1 + s * 311.7) * 43758.5453), f);
-}
-
-// the ray against one half-space n.x <= h: the entering (the two latest, for the facets' soft seams) and the leaving
-void plane(vec3 n, float h, vec3 o, vec3 d, inout float t1, inout vec3 n1v, inout float t2, inout vec3 n2v, inout float tOut) {
-    float dn = dot(n, d);
-    dn = abs(dn) < 1e-6 ? 1e-6 : dn;
-    float t = (h - dot(n, o)) / dn;
-    if (dn < 0.0) {
-        if (t > t1) { t2 = t1; n2v = n1v; t1 = t; n1v = n; }
-        else if (t > t2) { t2 = t; n2v = n; }
-    } else tOut = min(tOut, t);
-}
-
-// long grain: the fibres running up a face (u across, round the block; v up it)
-vec3 longGrain(vec3 t, float u, float v, float h0, float aa) {
-    float h1 = fract(h0 * 17.31), h2 = fract(h0 * 41.7), h3 = fract(h0 * 63.1), h4 = fract(h0 * 91.7), h5 = fract(h0 * 27.9);
-    float g = u + 0.012 * (n1(v * 2.3 + h0 * 9.0, h0) - 0.5);
-    // broad bands across (a few wide lighter and darker stripes), then strands ever finer
-    float broad = n1(g * 4.0 + h0 * 13.0, h0 + 2.0) - 0.5;
-    float s1 = n1s(g * 14.0 + 3.0, h0) - 0.5;
-    float s2 = n1s(g * 29.0 + 5.0, h0 + 1.0) - 0.5;
-    float s3 = n1s(g * 47.0 + 7.0, h0 + 3.0) - 0.5;
-    // (each strand's contrast wandering along it: they fade in and out, never ruled lines)
-    float w2 = 0.4 + 0.9 * n1(v * 3.5 + floor(g * 29.0) * 1.91, h0 + 11.0);
-    float w3 = 0.3 + 1.0 * n1(v * 5.0 + floor(g * 47.0) * 0.73, h0 + 12.0);
-    // (a green block is the cane's skin: smoother, its strands softer, lighter streaks in broad soft bands)
-    float skin = smoothstep(0.0, 0.05, t.g - t.r);
-    float sk = 1.0 - 0.45 * skin;
-    float k = 1.0 + (0.12 + 0.08 * skin) * broad + 0.1 * s1 * lod(14.0, aa) + sk * (0.18 * s2 * w2 * lod(29.0, aa) + 0.38 * s3 * w3 * lod(47.0, aa));
-    // (and short streaks among them: the fibres' flecks; more of them, darker, near its cut ends)
-    float ends = smoothstep(0.25, 0.42, abs(v));
-    float fl = vn2(vec2(g * 85.0, v * 7.0), h0 + 13.0) - 0.5;
-    k += (0.22 + 0.12 * ends) * sk * fl * lod(85.0, aa);
-    // (soft blotches over it, lighter and darker)
-    k *= 1.0 + 0.1 * (vn2(vec2(u * 3.0, v * 2.2), h0 + 15.0) - 0.5);
-    vec3 c = t * k;
-    float chk = smoothstep(0.62, 0.8, vn2(vec2(g * 40.0, v * 14.0), h0 + 14.0)) * ends;
-    c = mix(c, t * 0.5, chk * 0.5 * lod(40.0, aa));
-    // dark strands: thin, broken along their length
-    float df = 30.0 + 10.0 * h4;
-    float dk = smoothstep(0.7, 0.9, n1s(g * df + 11.0, h0 + 5.0)) * smoothstep(0.3, 0.55, n1(v * 2.6 + floor(g * df) * 1.37, h0 + 7.0));
-    c = mix(c, t * 0.48, dk * 0.55 * sk * lod(df, aa));
-    // bright strands, longer
-    float bk = smoothstep(0.8, 0.96, n1(g * 31.0 + 23.0, h0 + 9.0)) * smoothstep(0.25, 0.5, n1(v * 3.0 + floor(g * 31.0) * 2.1, h0 + 4.0));
-    c = mix(c, mix(t, vec3(1.0), 0.3) * 1.08, bk * 0.45 * lod(31.0, aa));
-    // the pores of a node: a row of small dark specks across, on some
-    // (pits of all sizes, a little taller than wide, strewn about the line, in clusters)
-    float ny = -0.25 + 0.5 * fract(h0 * 7.13);
-    float pc = floor(u * 40.0);
-    float ph = fract(sin(pc * 91.3 + h0 * 37.1) * 43758.5453), pj = fract(ph * 13.7) - 0.5;
-    vec2 pd = vec2((fract(u * 40.0) - 0.5 - 0.3 * (fract(ph * 3.3) - 0.5)) / 40.0, v - ny - pj * 0.035);
-    float pr = 0.003 + 0.007 * fract(ph * 7.1);
-    float pore = (1.0 - smoothstep(pr, pr + aa, length(pd * vec2(0.8 + 0.6 * fract(ph * 5.7), 0.7)))) * step(0.3, ph)
-                 * step(0.3, n1(u * 5.0, h0 + 8.0)) * step(0.78, h5);
-    c = mix(c, t * 0.3, pore * 0.75 * lod(34.0, aa));
-    return c;
-}
-// end grain: the fibres cut across (a fine stipple of pores on a paler ground)
-vec3 endGrain(vec3 t, vec2 p, float h0, float aa) {
-    vec3 g = mix(t, vec3(0.93, 0.86, 0.6), 0.25);
-    // (the pores: a dot in each cell of a fine grid, jittered, of all sizes)
-    float s = vn2(p * 18.0, h0) - 0.5, s2 = vn2(p * 40.0, h0 + 1.0) - 0.5;
-    vec2 pc = floor(p * 48.0), pf = fract(p * 48.0) - 0.5;
-    float ph = h21(pc, h0 + 2.0);
-    float pit = 1.0 - smoothstep(0.12 + 0.2 * ph, 0.12 + 0.2 * ph + aa * 48.0, length(pf - 0.25 * (vec2(ph, fract(ph * 7.3)) - 0.5)));
-    float f = (1.0 + 0.15 * s + 0.25 * s2 * lod(40.0, aa)) * (1.0 - 0.35 * pit * lod(48.0, aa));
-    return g * f;
-}
-
 void main() {
-    int mode = int(vC.x + 0.5);
-    float erase = vC.y;
-    float shrink = 1.0 - 0.6 * smoothstep(0.0, 1.0, erase);
-    vec2 q = vLocal / shrink;
-    int nb = int(vA.w + 0.5);
-    if (uPass > 0.5) {
-        // the contact shadow: a soft dark ground round the block, heavier under it
-        // (the gaps between touching blocks all but black)
-        float ds = sdBox(q - vec2(0.0, -0.06), vec2(0.44, 0.45));
-        float a = (0.88 * (1.0 - smoothstep(-0.05, 0.08, ds)) + 0.45 * (1.0 - smoothstep(-0.1, 0.32, ds)));
-        a = min(a, 0.92) * vB.a * (1.0 - smoothstep(0.3, 0.9, erase));
-        frag = vec4(0.0, 0.0, 0.0, a * float(mode == 0));
+    float w = 0.75 / uCellPx;
+    if (uShadowPass > 0.5) {              // the shadow under the piece, on the well and on its neighbours
+        if (vC.x > 0.5) discard;
+        vec2 d = abs(vQ - vec2(0.05, -0.06)) - 0.43;
+        float s = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+        frag = vec4(0.0, 0.0, 0.0, smoothstep(0.16, -0.05, s) * 0.45 * vB.a * (1.0 - vC.y) * (1.0 - uBridge));
         return;
     }
-    if (mode == 1) {
-        // the ghost: the cube's outline seen straight on (a square, its corners rounded), faint inside
-        float aa = max(length(fwidth(vLocal)) * 0.7071, 1e-4);
-        float d = sdBox(q, vec2(B - 0.15)) - 0.15;
-        float inside = 1.0 - smoothstep(-aa, aa, d);
-        float ring = 1.0 - smoothstep(0.02, 0.02 + aa * 1.5, abs(d + 0.03));
-        float a = (ring * 0.75 + inside * 0.06) * vB.a;
-        vec3 c = mix(mix(vB.rgb, vec3(1.0), 0.35), uBridgeInk, uBridge);
-        frag = vec4(c * a, a);
+    vec3 col = vB.rgb;                    // sRGB
+    float d = shape(vQ, 0.018, 0.15);
+    float a = S(d, w);
+    if (vC.x > 0.5) {                     // the ghost: the piece's place, a thin dashed cut
+        float line = S(abs(d + 0.045) - 0.030, w);
+        vec3 g = mix(col, vec3(1.0, 0.96, 0.88), 0.45);
+        float f = a * 0.24;
+        float o = max(line, f);
+        vec3 c = mix(g, uBridgeInk, uBridge);
+        frag = vec4(c * o, o) * vB.a * uDimK;
+        frag.a = o * vB.a;
         return;
     }
-    float aa = max(length(fwidth(q)) * 0.7071, 1e-4);
-    // ---- the ray, from the eye (over the well's middle, far off, a little above) through this point of the front
-    vec3 d = normalize(vec3((vWX - uEyeX) / uEyeD, -uTilt, -1.0));
-    vec3 o = vec3(q, B) - d * 2.0;
-    float t1 = -1e9, t2 = -1e9, tOut = 1e9;
-    vec3 n1v = vec3(0.0, 0.0, 1.0), n2v = n1v;
-    for (int i = 0; i < 3; i++)
-        for (int s = -1; s <= 1; s += 2) {
-            vec3 n = vec3(0.0); n[i] = float(s);
-            plane(n, B, o, d, t1, n1v, t2, n2v, tOut);
-        }
-    // (the chamfers across the fibres worn a little unevenly: their lines wander a hair, each block its own)
-    float wear = 0.014 * (n1(q.x * 23.0 + vC.w * 40.0, vC.w) - 0.5) + 0.008 * (n1(q.x * 61.0, vC.w + 1.0) - 0.5);
-    for (int i = 0; i < 3; i++)
-        for (int s = 0; s < 4; s++) {
-            vec3 n = vec3(0.0);
-            n[i] = (s & 1) == 0 ? 1.0 : -1.0;
-            n[(i + 1) % 3] = (s & 2) == 0 ? 1.0 : -1.0;
-            plane(n, 2.0 * B - (i == 2 ? CV : CH + wear), o, d, t1, n1v, t2, n2v, tOut);
-            if (i == 0) {
-                // (the edges from front to back, its outline's corners, rounded: two more facets either side of
-                // the chamfer, tangent to the arc of radius R it is tangent to)
-                const float R = 1.7071 * CH;
-                for (int k = 0; k < 2; k++) {
-                    vec2 cs = k == 0 ? vec2(0.9239, 0.3827) : vec2(0.3827, 0.9239);
-                    vec3 m = vec3(cs.x * n.x, cs.y * n.y, 0.0);
-                    plane(m, (B - R) * (cs.x + cs.y) + R, o, d, t1, n1v, t2, n2v, tOut);
-                }
-            }
-        }
-    for (int s = 0; s < 8; s++) {
-        vec3 n = vec3((s & 1) == 0 ? 1.0 : -1.0, (s & 2) == 0 ? 1.0 : -1.0, (s & 4) == 0 ? 1.0 : -1.0);
-        plane(n, 3.0 * B - CK, o, d, t1, n1v, t2, n2v, tOut);
-    }
-    // (the silhouette's coverage from the chord's length across a pixel; capped, as a face seen edge on, in the
-    // middle column, sends the chord's change through the roof)
-    float gap = tOut - t1;
-    float cover = clamp(gap / clamp(fwidth(gap), 1e-5, 30.0 * aa) + 0.5, 0.0, 1.0);
-    if (cover <= 0.0) discard;
-    vec3 x = o + d * t1;
-    // the facets' seams softened (over a pixel at least: the edges just rounded)
-    float sw = clamp((t1 - t2) / clamp(fwidth(t1 - t2), 0.028, 0.06) * 0.5 + 0.5, 0.5, 1.0);
-    vec3 n = normalize(mix(normalize(n2v), normalize(n1v), sw));
-
-    // ---- its tone, its grain
-    float h0 = abs(vC.w) > 0.0 ? abs(vC.w) : 0.5;
-    float h1 = fract(h0 * 17.31), h2 = fract(h0 * 41.7);
-    // (each block its own: lighter or darker, greyer (weathered) or warmer (honeyed))
-    vec3 t = vB.rgb * (0.86 + 0.24 * h1);
-    float h6 = fract(h0 * 53.3);
-    t = mix(t, vec3(dot(t, vec3(0.3, 0.55, 0.15))), 0.32 * h2 * h2);
-    t *= mix(vec3(1.0), vec3(1.04, 1.0, 0.86), smoothstep(0.6, 1.0, h6));
-    vec2 nh = normalize(n.xz + vec2(0.0, 1e-4));
-    float u = dot(x.xz, vec2(nh.y, -nh.x)) + 1.7 * nh.x;
-    vec3 alb = longGrain(t, u, x.y, h0, aa);
-    float endW = smoothstep(0.3, 0.5, abs(n.y));
-    alb = mix(alb, endGrain(t, x.xz + vec2(0.0, n.y > 0.0 ? 0.0 : 3.0), h0, aa), endW);
-
-    // ---- the light: a key from the front, above, a little left; a fill; a soft sheen
-    vec3 L = normalize(vec3(-0.28, 0.6, 1.0));
-    float ndl = max(dot(n, L), 0.0);
-    vec3 V = -d;
-    float spec = pow(max(dot(n, normalize(L + V)), 0.0), 16.0);
-    // the grooves: the faces turned to a touching neighbour in its shade; the front darker toward its foot
-    // (a face pressed to its neighbour, seen only down the narrow gap, in deep shade; a chamfer turned to it a little)
-    float ao = 1.0;
-    vec4 toward = vec4(n.y, -n.y, -n.x, n.x);
-    for (int i = 0; i < 4; i++) {
-        float f = float((nb & (1 << i)) != 0);
-        ao *= 1.0 - f * (0.9 * smoothstep(0.75, 0.98, toward[i]) + (i == 0 ? 0.05 : 0.1) * smoothstep(0.3, 0.7, toward[i]));
-    }
-    ao *= mix(0.84, 1.0, smoothstep(-0.5, -0.15, x.y)) * (0.95 + 0.08 * smoothstep(-0.2, 0.5, x.y));
-    // (the front not quite flat: a hair darker toward its upright edges, the right one most, away from the key)
-    ao *= 1.0 - smoothstep(0.7, 0.95, n.z) * (0.06 * smoothstep(0.15, 0.45, -x.x) + 0.12 * smoothstep(0.1, 0.45, x.x));
-    // (and the light thrown back up from below, on the bottom chamfers)
-    vec3 c = alb * (0.56 + 0.6 * ndl + 0.04 * smoothstep(0.2, 0.7, -n.y)) * ao + vec3(0.09) * spec * ao;
-    c *= uLightC;
-    c += t * vC.z * 0.6;
-    c = mix(c, mix(t, vec3(1.0), 0.5), smoothstep(0.0, 0.6, erase) * 0.5);
+    vec2 gp = vW * uCellPx * (45.0 / max(uCellPx, 1.0));
+    float g = textureLod(uFib, gp / 256.0, 0.0).r - 0.5, g2 = textureLod(uFib, (gp + 1.0) / 256.0, 0.0).r - 0.5, gl = textureLod(uFib, gp * 0.12 / 256.0, 0.0).r - 0.5;
+    vec3 card = vec3(1.0, 0.955, 0.87);
+    float lit = 0.5 + 0.5 * clamp((vQ.y - vQ.x) * 1.2, -1.0, 1.0);
+    vec3 c = card * (0.80 + 0.22 * lit);
+    float in1 = shape(vQ, 0.075, 0.105);
+    // the coloured paper set in its card, a hair of shadow round it
+    vec3 pc = col;
+    float pt = pattern(vW + vec2(0.5), vC.z, w * 1.1);
+    pc = mix(pc, mix(pc, vec3(1.0, 0.97, 0.9), 0.30), pt * 0.85);
+    pc *= 0.94 + 0.10 * lit;
+    pc *= 1.0 - 0.28 * smoothstep(-0.055, 0.0, shape(vQ + vec2(0.012, -0.012) * 1.4, 0.075, 0.105)) * S(in1, w);
+    c = mix(c, pc, S(in1, w));
+    c *= 1.0 + 0.10 * g + 0.30 * (g2 - g) + 0.08 * gl;
+    c *= 1.0 - 0.45 * vC.y;
+    c += vC.w * 0.18;
     c = mix(c, uBridgeInk, uBridge);
-    float a = cover * vB.a * (1.0 - smoothstep(0.55, 1.0, erase));
-    frag = vec4(c * a, a);
+    frag = vec4(c * a * uDimK, a) * vB.a;
 }
 )";
 
-// ------------------------------------------------------------------------------------------------ lettering
+// ------------------------------------------------------------------------------------------------ the last pass
+// The picture toned, its lights blooming; the well: a sheet of dark tracing paper set in the scenery (what is behind
+// it dimmed and blurred), a thin card frame; the two columns' own smaller sheets.
+inline const char* POST = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+//@COMMON
+uniform sampler2D uScene, uGlow, uFib;
+uniform vec3 uVeil, uFrame, uBridgeC, uBridgeInk;
+uniform vec4 uCardL, uCardR, uCardS;  // the hold's, the next pieces' and the score's sheets (x0 y0 x1 y1)
+uniform vec2 uTexel;
+uniform float uFade, uDim, uOver, uBare, uBridge, uWell, uSat, uSlow;
+vec3 tone(vec3 c) {
+    c = c / (1.0 + max(max(c.r, max(c.g, c.b)) - 0.80, 0.0) * 0.72);
+    return pow(max(c, 0.0), vec3(1.0 / 2.2));
+}
+void main() {
+    vec2 p = screenP(vUv);
+    vec3 c = textureLod(uScene, vUv, 0.0).rgb;
+    vec3 b1 = textureLod(uGlow, vUv, 1.0).rgb, b3 = textureLod(uGlow, vUv, 3.0).rgb, b5 = textureLod(uGlow, vUv, 5.0).rgb;
+    c += max(b3 - 0.50, 0.0) * 0.28 + max(b5 - 0.42, 0.0) * 0.30;
+    vec3 blur = b3;
+    if (uSlow > 0.001) c = mix(c, vec3(dot(c, vec3(0.25, 0.6, 0.15))) * vec3(0.50, 0.72, 1.25), 0.32 * uSlow) * mix(vec3(1.0), vec3(0.72, 0.86, 1.12), uSlow);
+    float l = dot(c, vec3(0.3, 0.59, 0.11));
+    c = max(mix(vec3(l), c, uSat), 0.0);
+    c = mix(c, vec3(l) * vec3(0.32, 0.38, 0.62), 0.75 * uOver);
+    vec2 v = vUv - 0.5;
+    c *= 1.0 - 0.42 * dot(v, v);
+    vec3 s = tone(c);
+    if (uBare < 0.999) {
+        float k = 1.0 - uBare, px = uPx;
+        // a soft shade in the two corners that hold lettering on the scenery
+        vec2 co = vec2(uViewC.x - uViewH.x, abs(p.y - uViewC.y) - uViewH.y);
+        float shade = smoothstep(11.0, 3.0, p.x - co.x) * smoothstep(-4.6, -1.2, co.y);
+        s *= mix(vec3(1.0), vec3(0.40, 0.36, 0.50), shade * k);
+        float dw = rbox(p, vec2(5.0, 10.0) + 0.16, 0.22);
+        float dl = rbox(p - 0.5 * (uCardL.xy + uCardL.zw), 0.5 * (uCardL.zw - uCardL.xy), 0.35);
+        float dr = rbox(p - 0.5 * (uCardR.xy + uCardR.zw), 0.5 * (uCardR.zw - uCardR.xy), 0.35);
+        float dt = rbox(p - 0.5 * (uCardS.xy + uCardS.zw), 0.5 * (uCardS.zw - uCardS.xy), 0.35);
+        float dc = min(dt, min(dl, dr));
+        // their shadows on the scenery
+        float ds = min(rbox(p - vec2(0.22, -0.28), vec2(5.0, 10.0) + 0.16, 0.3), min(rbox(p - vec2(0.16, -0.2) - 0.5 * (uCardL.xy + uCardL.zw), 0.5 * (uCardL.zw - uCardL.xy), 0.35), rbox(p - vec2(0.16, -0.2) - 0.5 * (uCardR.xy + uCardR.zw), 0.5 * (uCardR.zw - uCardR.xy), 0.35)));
+        ds = min(ds, rbox(p - vec2(0.16, -0.2) - 0.5 * (uCardS.xy + uCardS.zw), 0.5 * (uCardS.zw - uCardS.xy), 0.35));
+        s *= 1.0 - 0.42 * k * smoothstep(0.75, -0.1, ds) * (1.0 - uBridge);
+        float g = textureLod(uFib, gl_FragCoord.xy * uTexel.y * 1080.0 / 256.0, 0.0).r - 0.5, gg = textureLod(uFib, gl_FragCoord.xy * uTexel.y * 1080.0 * 0.06 / 256.0, 0.0).r - 0.5;
+        vec3 bl = tone(mix(blur, b5, 0.35));
+        vec3 deep = pow(uVeil, vec3(1.0 / 2.2));
+        vec3 wl = mix(deep, deep * 0.55 + bl * 0.42, 1.0 - uWell) * (1.0 + 0.05 * g + 0.10 * gg);
+        // the columns of the well, barely
+        float cx = abs(fract(p.x + 0.5) - 0.5);
+        if (dw < 0.0 && abs(p.x) < 4.7) wl += 0.014 * smoothstep(px * 1.3, 0.0, 0.5 - abs(fract(p.x) - 0.5));
+        vec3 cd = mix(deep * 0.8 + bl * 0.24, deep, 0.35) * (1.0 + 0.05 * g + 0.10 * gg);
+        float aw = sat(0.5 - dw / px), ac = sat(0.5 - dc / px);
+        s = mix(s, mix(cd, uBridgeC, uBridge), ac * 0.86 * k * (1.0 - 0.9 * uBridge));
+        s = mix(s, mix(wl, uBridgeC, uBridge), aw * 0.97 * k);
+        // the frame: a strip of card
+        float fr = max(dw, -dw - 0.085);
+        vec3 fc = uFrame * (0.92 + 0.16 * step(0.0, p.y - p.x * 0.4)) * (1.0 + 0.08 * g);
+        s = mix(s, mix(fc, uBridgeInk * 0.6, uBridge), sat(0.5 - fr / px) * k);
+        s *= 1.0 - 0.35 * k * aw * exp(-max(-dw - 0.085, 0.0) / 0.12) * step(0.085, -dw) * step(0.0, p.y - 9.0);
+        float cr = max(dc, -dc - 0.045);
+        s = mix(s, uFrame, 0.55 * sat(0.5 - cr / px) * k * (1.0 - uBridge));
+    }
+    s *= (1.0 - uDim * 0.5) * uFade;
+    s += (hash(gl_FragCoord.xy + 0.5) - 0.5) / 255.0;
+    frag = vec4(s, 1.0);
+}
+)";
+
+// the HUD's flat rectangles
 inline const char* SHAPE_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;
+layout(location = 0) in vec2 aP;
 layout(location = 1) in vec4 aCol;
 uniform vec2 uRes;
 out vec4 vCol;
-void main() {
-    vCol = aCol;
-    gl_Position = vec4(aPos.x / uRes.x * 2.0 - 1.0, 1.0 - aPos.y / uRes.y * 2.0, 0.0, 1.0);
-}
+void main() { vCol = aCol; gl_Position = vec4(aP.x / uRes.x * 2.0 - 1.0, 1.0 - aP.y / uRes.y * 2.0, 0.0, 1.0); }
 )";
 inline const char* SHAPE_FS = R"(#version 330 core
 in vec4 vCol;
 out vec4 frag;
 void main() { frag = vec4(vCol.rgb * vCol.a, vCol.a); }
 )";
-// The HUD's lettering (text::Lettering, the host letters it over the post): the letters as they were drawn in the
-// linear scene, over their halo of the veil (uP0: its color, sRGB, and amount): the field as baked then (64 px, 8 px
-// of reach); the fill's coverage and the halo's shaped as linear blending shaped them (light over dark, dark over
-// light).
-inline const char* LETTER_GLSL = R"(
+inline const char* LETTER = R"(
 vec4 letter(Letter L) {
     float d = 0.5 + L.dist / L.em * 4.0157;
     float w = max(fwidth(d), 1e-3) * 0.75;
@@ -2954,22 +2223,4 @@ vec4 letter(Letter L) {
 }
 )";
 
-// ------------------------------------------------------------------------------------------------ post
-inline const char* POST_FS = R"(#version 330 core
-in vec2 vUv;
-out vec4 frag;
-uniform sampler2D uScene;
-uniform float uFade, uDim;
-void main() {
-    vec3 c = texture(uScene, vUv).rgb;
-    c *= (1.0 - uDim * 0.5) * uFade;
-    vec2 q = vUv - 0.5;
-    c *= 1.0 - 0.3 * dot(q, q) * 2.0;
-    c = c / (1.0 + max(c - 0.8, 0.0) * 0.8);
-    c = pow(max(c, 0.0), vec3(1.0 / 2.2));
-    c += (hash(gl_FragCoord.xy + 0.5) - 0.5) / 255.0;
-    frag = vec4(c, 1.0);
-}
-)";
-
-} // namespace lostpanda_shaders
+} // namespace panda_paper
