@@ -1,4 +1,6 @@
 #pragma once
+#include <map>
+#include <utility>
 // RUINS: time running backwards from overgrown ruins to a temple in its prime, in 3D behind the well (meshes, see
 // world.hpp), drawn and inked; the pieces are stone blocks drawn in ink with a glyph each (see ruins.cpp).
 #include <string>
@@ -137,7 +139,11 @@ private:
     mat4 vp3_, lightVp_;
     bool lite_ = false;        // the light version (a modest GPU, see render)
     void buildScene(int kind);
-    void drawMeshes(GLuint prog);
+    // part: 0 all of them, 1 those with nothing dissolving nor cut, 2 the others
+    void drawMeshes(int part = 0);
+    bool whole(const ruins::Draw& d);
+    std::map<std::pair<int, int>, bool> wholeRange_; // (a range of the mesh: no stone in it that may dissolve on its own, or is cut)
+    GLuint progShadowW_ = 0;                          // (a light machine: the depth of the whole ones, no pixel dropped)
 
     // ---- Song, variant, staging.
     ruins_burst::Clock clock_; // the drop (burst.hpp)

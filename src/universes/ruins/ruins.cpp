@@ -180,6 +180,11 @@ bool RuinsUniverse::init(int width, int height) {
     auto early = [&](const char* fs) { return first + (std::strchr(fs, '\n') + 1); };
     progMesh_ = compile(shaders::MESH_VS, early(shaders::MESH_FS).c_str(), "ruins mesh", true);
     progShadow_ = compile(shaders::MESH_VS, shaders::SHADOW_FS, "ruins shadow", true);
+    if (gfx::light()) {
+        std::string whole = shaders::SHADOW_FS;
+        whole.insert(whole.find('\n') + 1, "#define WHOLE\n");
+        progShadowW_ = compile(shaders::MESH_VS, whole.c_str(), "ruins shadow whole", true);
+    }
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "ruins sky", true);
     progFol_ = compile(shaders::FOL_VS, shaders::FOL_FS, "ruins foliage", true);
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "ruins comp", true);
@@ -508,7 +513,7 @@ void RuinsUniverse::dustAt(const vec3& w, int n) {
 RuinsUniverse::~RuinsUniverse() {
     lattice_.destroy();
     for (ugl::Target* t : {&worldT_, &sceneT_, &lowT_, &halfT_, &frostA_, &frostB_}) t->destroy();
-    for (GLuint p : {progMesh_, progShadow_, progSky_, progFol_, progComp_, progSprite_, progVeil_, progBlur_, progCell_, progShape_, progPost_,
+    for (GLuint p : {progShadowW_, progMesh_, progShadow_, progSky_, progFol_, progComp_, progSprite_, progVeil_, progBlur_, progCell_, progShape_, progPost_,
                      progBush_, progBushShadow_})
         glDeleteProgram(p);
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_, meshVao_, figVao_, folVao_, bushVao_}) glDeleteVertexArrays(1, &v);
@@ -1279,7 +1284,16 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glUseProgram(progShadow_);
     setScene(progShadow_); // (MAYA's corner: its stones' dissolve, its bowl's clip)
     setMat(progShadow_, "uVP", lightVp_);
-    drawMeshes(progShadow_);
+    auto depths = [&](const mat4& vp) {
+        if (progShadowW_) {
+            glUseProgram(progShadowW_);
+            setMat(progShadowW_, "uVP", vp);
+            drawMeshes(1);
+            glUseProgram(progShadow_);
+        }
+        drawMeshes(progShadowW_ ? 2 : 0);
+    };
+    depths(lightVp_);
     glUseProgram(progBushShadow_);
     setScene(progBushShadow_);
     setMat(progBushShadow_, "uVP", lightVp_);
@@ -1302,7 +1316,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
         glUseProgram(progShadow_);
         setMat(progShadow_, "uVP", vp3_);
-        drawMeshes(progShadow_);
+        depths(vp3_);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glDepthMask(GL_FALSE);
         glDepthFunc(GL_LEQUAL);
@@ -1310,7 +1324,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glUseProgram(progMesh_);
     setScene(progMesh_);
     setMat(progMesh_, "uVP", vp3_);
-    drawMeshes(progMesh_);
+    drawMeshes();
     if (first_) {
         glDepthMask(GL_TRUE);
         glDepthFunc(GL_LESS);
@@ -1483,6 +1497,7 @@ void RuinsUniverse::burstUniforms(GLuint P) const {
 // shader computes where they are: the far jungle's walls, the lianas) and its bushes and canopy (instanced blobs)
 void RuinsUniverse::buildScene(int kind) {
     const auto t0 = std::chrono::steady_clock::now();
+    wholeRange_.clear();
     scene_.build(kind);
     const double buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
@@ -1659,8 +1674,21 @@ void RuinsUniverse::drawBushes(int first, int count) {
     glBindVertexArray(0);
 }
 
-void RuinsUniverse::drawMeshes(GLuint) {
+bool RuinsUniverse::whole(const ruins::Draw& d) {
+    if (d.dyn) return false;
+    for (int i = d.first; i < d.first + d.count; i++)
+        if (inst_[i].s[3] > 0.f) return false;
+    const auto [it, isNew] = wholeRange_.insert({{d.r.first, d.r.count}, true});
+    if (isNew) {
+        const std::vector<ruins::Vtx>& v = scene_.verts();
+        for (int i = d.r.first; i < d.r.first + d.r.count && it->second; i++) it->second = v[i].a[2] < 2.9f;
+    }
+    return it->second;
+}
+
+void RuinsUniverse::drawMeshes(int part) {
     for (const ruins::Draw& d : draws_) {
+        if (part && whole(d) != (part == 1)) continue;
         if (d.dyn && scene_.figVerts().empty()) continue;
         glBindVertexArray(d.dyn ? figVao_ : meshVao_);
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_);

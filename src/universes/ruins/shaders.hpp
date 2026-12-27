@@ -210,10 +210,12 @@ in vec3 vW, vP, vNP, vObj;
 flat in vec4 vAttr, vS, vInfo;
 out vec4 frag;
 void main() {
+#ifndef WHOLE
     float dis = vS.w, glow = 0.0;
     cornerStone(vAttr.z, dis, glow);
     if (dis > 0.0 && dissolveN(vP) < dis * 1.1 - 0.05) discard;
     if (vAttr.z > 2.9 && vAttr.z < 3.1 && outsidePyramid(vW)) discard;
+#endif
     frag = vec4(1.0);
 }
 )";
