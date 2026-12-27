@@ -77,6 +77,7 @@ HudInk mix(const HudInk& a, const HudInk& b, float t) {
     k.pale = lerp(a.pale, b.pale, t);
     k.deep = lerp(a.deep, b.deep, t);
     k.accent = lerp(a.accent, b.accent, t);
+    k.quick = a.quick || b.quick;
     return k;
 }
 

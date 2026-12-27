@@ -195,7 +195,7 @@ private:
     ugl::Target fxaaT_;
     GLuint fxaaProg_ = 0;
     void fxaa();
-    void backdrop(const HudText& h, float x0, float y0, float x1, float y1, hud::Backdrop& out);
+    void backdrop(const HudText& h, float x0, float y0, float x1, float y1, bool quick, hud::Backdrop& out);
     // the HUD handed to u's render(): in the unified HUD, a universe lettering its own gets its lines silent
     // (alpha 0, their text and roles kept for what it reads from them), so it draws no text of its own
     const std::vector<HudText>& quiet(const Universe& u, const std::vector<HudText>& hud, std::vector<HudText>& store) const;

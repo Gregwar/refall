@@ -818,7 +818,7 @@ void Renderer::style(Universe& u, const HudText& h, text::Line& out) {
     hud::line(h, k, back, probe);
     const text::Box b = text_.measure(probe);
     const float x = ugl::hudLeft(h, b.width(), w_);
-    backdrop(h, x + b.x0, h.y + b.y0, x + b.x1, h.y + b.y1, back);
+    backdrop(h, x + b.x0, h.y + b.y0, x + b.x1, h.y + b.y1, k.quick, back);
     hud::line(h, k, back, out);
 }
 
@@ -961,7 +961,7 @@ void Renderer::sampleFrame() {
             it = smp_.frame - it->second.seen > 60 ? smp_.lines.erase(it) : std::next(it);
 }
 
-void Renderer::backdrop(const HudText& h, float x0, float y0, float x1, float y1, hud::Backdrop& out) {
+void Renderer::backdrop(const HudText& h, float x0, float y0, float x1, float y1, bool quick, hud::Backdrop& out) {
     float lum = 0.f, lum2 = 0.f, n = 0.f;
     vec3 col(0.f);
     if (!smp_.px.empty()) {
@@ -1012,7 +1012,7 @@ void Renderer::backdrop(const HudText& h, float x0, float y0, float x1, float y1
         if (out.luma < 0.44f) sd.target = 0.f;
         // (at once when the world has gone clearly to the other side, a drop's night: the letters would be lost on it)
         const float far = saturate((std::fabs(out.luma - 0.5f) - 0.12f) / 0.18f);
-        const float k = 1.f - std::exp(-std::max(0.f, hudDt_) * (5.f + 20.f * far));
+        const float k = 1.f - std::exp(-std::max(0.f, hudDt_) * (quick ? 80.f : 5.f + 20.f * far));
         sd.deep += (sd.target - sd.deep) * k;
         sd.seen = smp_.frame;
     }
