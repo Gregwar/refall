@@ -181,10 +181,11 @@ private:
     int backW_ = 0, backH_ = 0;
     float backLuma_ = 0; // its mean lightness
     void drawFigures(int shown, int n, float x, float y, float size, Col c, float settled);
-    // A level's planet (pixels): `lit` from 0, open but still in shadow, its edge alight, to 1, beaten, in its colours.
+    // A level's planet (pixels): `lit` from 0, open but not beaten yet, in grey, to 1, beaten, in its colours.
+    // `next` 0 .. 1: the light of the one to beat.
     // `gold` 0 .. 1: one of a perfect clear's, a thin gold rim and a close halo; `glint` 0 .. 1: the light that goes over it as
     // it takes them, once (< 0: none).
-    void drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float gold = 0.f, float glint = -1.f);
+    void drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float gold = 0.f, float glint = -1.f, float next = 0.f);
     void drawLockedPlanet(float x, float y, float r, float alpha); // (all the same)
     struct PathLayout;
     PathLayout pathLayout(float cx, float cy, float u) const;

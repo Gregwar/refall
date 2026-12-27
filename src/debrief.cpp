@@ -165,9 +165,9 @@ void Menu::drawLight(float cx, float y, float half, float k, Col c, float u) {
 
 // ---- a level's planet, the menu's own
 
-void Menu::drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float gold, float glint) {
+void Menu::drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float gold, float glint, float next) {
     if (alpha <= 0.004f || r <= 0.5f || !camp_ || level < 0 || level >= camp_->levels()) return;
-    look().levelPlanet((int)std::lround(fw_), (int)std::lround(fh_), level, camp_->level(level).universe, x, y, r, lit, alpha, gold, glint);
+    look().levelPlanet((int)std::lround(fw_), (int)std::lround(fh_), level, camp_->level(level).universe, x, y, r, lit, alpha, gold, glint, next);
 }
 
 void Menu::drawLockedPlanet(float x, float y, float r, float alpha) { paint_.circle(x, y, r, withA(GREY, alpha)); }
@@ -313,7 +313,7 @@ float Menu::drawPath(const PathLayout& l, float t, float out) {
         }
         p.circle(x, ry, rr + 4.f * u, hex(0x000000, a)); // (the line stops short of it)
         if (come < 1.f) drawLockedPlanet(x, ry, rr, a * (1.f - come));
-        if (come > 0.f) drawLevelPlanet(level, x, ry, rr, run && !lost ? 1.f : 0.f, a * come, run && !lost ? gold : 0.f, glint);
+        if (come > 0.f) drawLevelPlanet(level, x, ry, rr, run && !lost ? 1.f : 0.f, a * come, run && !lost ? gold : 0.f, glint, i == open ? 0.75f + 0.25f * std::sin(t * 3.f) : 0.f);
         if (lost) p.ring(x, ry, rr + 9.f * u, 2.5f * u, withA(INK, 0.9f * a * come));
         if (i == open) { // the unlock: a ring of light, brief
             const float k = unlockT / UNLOCK_FOR;

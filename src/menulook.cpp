@@ -375,6 +375,8 @@ void MenuLook::draw() {
     wasH_ = VH;
     cam_.go(rest(s), s == Menu::CAMPAIGN || v.from == Menu::CAMPAIGN ? 1.35f : 1.15f, v.dt);
     p.rrect(-10.f, -10.f, VW * U + 20.f, VH * U + 20.f, 0.f, GROUND, 1.f);
+    for (int i = 0, some = 2; i < n() && some > 0; i++) // (the planets' faces made ahead of the Voyage, two a frame)
+        if (faces_.empty() || faces_[(size_t)i % faces_.size()] < 0) { face(i); some--; }
     nebula();
     stars();
     const bool voyaging = there(Menu::CAMPAIGN) > 0.f && n() > 0;
