@@ -18,9 +18,8 @@
 //
 // The camera pulls back as the city grows: low by the hut at the right of the well, then over the village and the
 // town, then low over the skyline, slowly circling the main downtown and framing its tallest towers, then up over
-// the continent, then the planet as a ball. **The drop** (a real one only) raises a whole new district (a wave of
-// towers in the skyscraper stage) out of the ground (the frontier jumps out by half), and its lights come on patch by
-// patch on the beat; lanterns rise over a town, searchlights sweep the sky over a modern city. A clear's cells
+// the continent, then the planet as a ball. **The drop** curls the land up into a tunnel, the city all
+// round us, rolling on the beats (tunnel.hpp); its sky turns to another hue. A clear's cells
 // dissolve into light that flows out of the well to the city; a quad adds fireworks. Slow motion slows the traffic
 // and cools the light; game over turns the lights off from the edge inward, and the next game starts again from a
 // hut (the camera dives back down). Around a song the camera eases in as the lights come on from the heart of the
@@ -39,6 +38,7 @@
 
 #include "layout.hpp"
 #include "universes/megacity/shaders.hpp"
+#include "universes/megacity/tunnel.hpp"
 #include "universes/registry.hpp"
 
 namespace {
@@ -62,10 +62,14 @@ using ugl::setMat;
 
 GLuint compile(const char* vs, const char* fs, const char* name, bool world = false) {
     const std::string pre = std::string(shaders::COMMON_GLSL) + (world ? shaders::LIGHT_GLSL : "");
-    std::string f(fs);
-    f.insert(f.find('\n') + 1, pre);
-    std::string v(vs);
-    v.insert(v.find('\n') + 1, pre);
+    std::string f(fs), v(vs);
+    for (std::string* x : {&f, &v}) {
+        x->insert(x->find('\n') + 1, pre);
+        for (auto& [mark, src] : {std::pair<const char*, const char*>{"//@TUBE\n", shaders::TUBE_GLSL}, {"//@TUBE_SKY\n", shaders::TUBE_SKY}}) {
+            const size_t at = x->find(mark);
+            if (at != std::string::npos) x->replace(at, std::strlen(mark), src);
+        }
+    }
     return ugl::program(v.c_str(), f.c_str(), name);
 }
 
@@ -303,6 +307,22 @@ bool MegaCityUniverse::init(int width, int height) {
             glVertexAttribDivisor(2 + i, 1);
         }
     }
+    // the drop's own houses: the buildings' mesh, their instances rewritten every frame
+    tunnel_ = std::make_shared<MegaCityDrop>();
+    glGenVertexArrays(1, &tunnelVao_);
+    glGenBuffers(1, &tunnelVbo_);
+    glBindVertexArray(tunnelVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
+    for (int i = 0; i < 2; i++) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribPointer(i, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 6, (void*)(sizeof(float) * 3 * i));
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, tunnelVbo_);
+    for (int i = 0; i < 5; i++) {
+        glEnableVertexAttribArray(2 + i);
+        glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 20, (void*)(sizeof(float) * 4 * i));
+        glVertexAttribDivisor(2 + i, 1);
+    }
     // shapes and text (pixels)
     glGenVertexArrays(1, &shapeVao_);
     glGenBuffers(1, &shapeVbo_);
@@ -354,8 +374,8 @@ MegaCityUniverse::~MegaCityUniverse() {
     for (GLuint p : {progSky_, progBld_, progBldDepth_, progGlow_, progComp_, progBright_, progBlur_, progSprite_, progVeil_, progCell_,
                      progShape_, progPost_, progUp_})
         glDeleteProgram(p);
-    for (GLuint v : {bldVao_, glowVao_, spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
-    for (GLuint b : {quadVbo_, meshVbo_, bldVbo_, glowVbo_, spriteVbo_, cellVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
+    for (GLuint v : {bldVao_, glowVao_, spriteVao_, cellVao_, shapeVao_, tunnelVao_}) glDeleteVertexArrays(1, &v);
+    for (GLuint b : {quadVbo_, meshVbo_, bldVbo_, glowVbo_, spriteVbo_, cellVbo_, shapeVbo_, tunnelVbo_}) glDeleteBuffers(1, &b);
 }
 
 // =====================================================================================================
@@ -373,6 +393,7 @@ float MegaCityUniverse::growthOf(float lines) const {
 }
 
 void MegaCityUniverse::uploadCity() {
+    if (tunnel_) tunnel_->forget();
     plan_ = buildMegaCity(citySeed_);
     glBindBuffer(GL_ARRAY_BUFFER, bldVbo_);
     glBufferData(GL_ARRAY_BUFFER, plan_.inst.size() * sizeof(float), plan_.inst.data(), GL_STATIC_DRAW);
@@ -511,7 +532,7 @@ void MegaCityUniverse::setLevel(int level, float energy, float seconds, float im
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-// The drop: a new district rises (only on a real drop: see render).
+// The drop: the land curls up into a tunnel (tunnel.hpp), the sky's hue turns (only on a real drop: see render).
 void MegaCityUniverse::drop(float strength) {
     dropMode_ = true;
     (void)strength; // (no swell of light on the drop: only the sky's color changes)
@@ -949,32 +970,20 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         if (linesShown_ >= 0 && lines < lines_ && !game.over()) {
             citySeed_ = splitmix64(citySeed_ + 0x9E37ull);
             cityDirty_ = true;
-            gBonus_ = 0.f;
             g_ = growthOf(lines);
             gVel_ = 0.f;
-            dropR0_ = dropR1_ = 0.f;
             sparks_.clear();
             resetT_ = 0.f;
         }
         lines_ = lines;
         if (cityDirty_) uploadCity();
-        if (isDrop && !wasDrop_ && g_ < G_MAX - 0.05f) {
-            // the drop raises a whole new district: the city's radius jumps out by half, its lights to come on
-            const float r0 = std::exp(g_);
-            gBonus_ += 0.42f;
-            const float r1 = std::exp(std::min(G_MAX, growthOf(lines) + gBonus_));
-            dropR0_ = r0 * 1.01f;
-            dropR1_ = r1 * 1.02f;
-            dropBeat0_ = std::floor(beat) + 1.0;
-            dropLit_ = false;
-        }
-        gTarget_ = std::min(G_MAX, growthOf(lines) + gBonus_);
-        const float over = lines - STAGES[STAGE_COUNT - 1].lines + gBonus_ * 3.f;
+        gTarget_ = std::min(G_MAX, growthOf(lines));
+        const float over = lines - STAGES[STAGE_COUNT - 1].lines;
         orbit_ = approach(orbit_, saturate(over / RING_LINES) * (gTarget_ >= G_MAX - 1e-3f ? 1.f : 0.f), 0.6f, wdt);
         if (linesShown_ < 0) { g_ = gTarget_; gVel_ = 0.f; }
         linesShown_ = lines;
-        // a spurt: a spring toward the target; a drop's district rises more slowly (a wave rolling outward)
-        const float w = dropR1_ > 0.f && std::exp(g_) < dropR1_ * 0.98f ? 1.2f : 3.6f;
+        // a spurt: a spring toward the target
+        const float w = 3.6f;
         gVel_ += (w * w * (gTarget_ - g_) - 2.f * w * gVel_) * wdt;
         // capped: in a short song a line is a bigger step (a quad in the meadow up to 2.5x the 50-line one), and it
         // takes a breath longer instead of jolting the view (the 50-line pace stays under it)
@@ -984,18 +993,6 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         resetT_ += dt;
     }
     spurt_ = approach(spurt_, 0.f, 1.0f, dt);
-    // the drop's district: its blocks' lights come on one beat after the other (a share of them each beat)
-    if (dropR1_ > 0.f) {
-        const float b = (float)(beat - dropBeat0_);
-        dropBeats_ = b < 0.f ? 0.f : std::floor(b) + smoothstepf(0.f, 0.35f, b - std::floor(b));
-        if (dropBeats_ > 20.f) dropLit_ = true;
-    }
-    const float dropShare = dropR1_ > 0.f ? saturate(dropBeats_ / 16.f) * 1.05f : 1.1f;
-
-    wasDrop_ = isDrop;
-    dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 1.5f : 0.4f, dt);
-    const float life = smoothstepf(0.f, 1.f, dropAmt_);
-    beams_ = approach(beams_, isDrop ? 1.f : 0.f, isDrop ? 0.8f : 0.5f, dt);
     {
         const Palette target = paletteOf(variant_);
         if (!palSet_) { basePal_ = target; palSet_ = true; }
@@ -1039,8 +1036,8 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const float world = 1.f - smoothstepf(0.f, 0.7f, bridge);
-    traffic_ = approach(traffic_, 0.35f + 0.3f * wm + 0.35f * wp + 0.3f * life, 0.8f, dt);
-    trafficPhase_ += wdt * (0.25f + 0.25f * wm + 0.35f * wp + 0.2f * life);
+    traffic_ = approach(traffic_, 0.35f + 0.3f * wm + 0.35f * wp, 0.8f, dt);
+    trafficPhase_ += wdt * (0.25f + 0.25f * wm + 0.35f * wp);
 
     // the setup: the camera eases in as the lights come on from the heart of the town out; the teardown: they go
     // out from the edge in (as at a game over) as the camera draws back
@@ -1055,7 +1052,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     const float gcv = std::min(gc_, G_MAX);
     const float nightK0 = smoothstepf(std::log(7.f), std::log(5000.f), gcv);
     const float nightK = nightK0 + pal_.nightBias * (1.f - nightK0);
-    const float glowK = smoothstepf(std::log(300.f), std::log(2.e4f), gcv) * (0.85f + 0.2f * life) * (1.f - 0.7f * over_) *
+    const float glowK = smoothstepf(std::log(300.f), std::log(2.e4f), gcv) * 0.85f * (1.f - 0.7f * over_) *
                         (0.3f + 0.7f * lightsOn);
     const float spaceK = smoothstepf(1.2e4f, 9.e4f, alt_);
     const float R = mcity::R_EARTH;
@@ -1065,7 +1062,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     const float sunElR = sunEl * PI / 180.f;
     const vec3 sunDir = normalize((fwdH * std::cos(pal_.sunAz) + rightH * std::sin(pal_.sunAz)) * std::cos(sunElR) + vec3(0.f, std::sin(sunElR), 0.f));
     const float sunUp = smoothstepf(-0.06f, 0.03f, std::sin(sunElR));
-    const float lit = saturate((0.42f + 0.14f * wm + 0.08f * life + 0.1f * swell_) * (0.75f + 0.25f * nightK)) * lightsOn;
+    const float lit = saturate((0.42f + 0.14f * wm + 0.1f * swell_) * (0.75f + 0.25f * nightK)) * lightsOn;
     const float overR = std::min(over_ > 0.001f ? cityR * 1.02f * (1.f - over_) : 1e30f, lightsOn < 1.f ? cityR * 1.02f * lightsOn : 1e30f);
     // the pixel's size at the anchor; lots smaller than a few of them are left to the ground's shader (in the ground's
     // pixels, at the reduced resolution)
@@ -1081,7 +1078,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         };
         if (!f.paused) {
             // flying traffic over the city once it is big (more at a peak, many on the drop)
-            if (cityR > 3000.f && cityR < 8.e6f) flyAcc_ += (6.f + 10.f * wm + 16.f * wp + 30.f * life) * wdt;
+            if (cityR > 3000.f && cityR < 8.e6f) flyAcc_ += (6.f + 10.f * wm + 16.f * wp) * wdt;
             // fireflies by the hut at dusk
             if (cityR < 150.f) fireflyAcc_ += 3.f * wdt;
         }
@@ -1101,27 +1098,6 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
             q.seed = rng_.uniform();
             q.kind = 0;
             q.col = rng_.chance(0.5f) ? lerp(pal_.winCool, vec3(1.f), 0.4f) * 1.3f : (rng_.chance(0.6f) ? pal_.traffic * 1.4f : pal_.winAccent * 1.4f);
-            sparks_.push_back(q);
-        }
-        // the drop over a town: sky lanterns rising from the new district (searchlights once it is a modern city)
-        const bool town = dropR1_ > 0.f && cityR < 6000.f;
-        if (!f.paused && beams_ > 0.01f && town) lanternAcc_ += 6.f * beams_ * wdt;
-        if (isDrop && !lanternBurst_ && town) lanternAcc_ += 35.f;
-        lanternBurst_ = isDrop;
-        lanternAcc_ = std::min(lanternAcc_, 40.f);
-        while (lanternAcc_ >= 1.f && (int)sparks_.size() < MAX_SPARKS) {
-            lanternAcc_ -= 1.f;
-            Spark q;
-            const float r = rng_.range(std::max(dropR0_ * 0.6f, 5.f), std::min(dropR1_, cityR)), ph = rng_.range(-1.4f, 1.4f);
-            const vec3 base = groundAt(r, ph);
-            q.p = base + vec3(0.f, rng_.range(2.f, 6.f) + cityR * 0.01f, 0.f);
-            q.v = vec3(rng_.range(-0.1f, 0.3f), 1.f, rng_.range(-0.15f, 0.15f)) * (1.f + cityR * 0.012f);
-            q.age = -rng_.range(0.f, 0.6f);
-            q.life = rng_.range(7.f, 11.f);
-            q.size = 0.3f + cityR * 0.005f;
-            q.seed = rng_.uniform();
-            q.kind = 3;
-            q.col = lerp(pal_.winWarm, vec3(1.f, 0.6f, 0.25f), rng_.uniform() * 0.5f) * 1.8f;
             sparks_.push_back(q);
         }
         fireflyAcc_ = std::min(fireflyAcc_, 10.f);
@@ -1145,8 +1121,6 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
                 q.v = q.v * std::exp(-1.6f * wdt);
                 const vec3 up = normalize(q.p + vec3(0.f, R, 0.f));
                 q.p += (q.v - up * (s * 0.006f + 1.5f) * q.age * 0.6f) * wdt;
-            } else if (q.kind == 3) {
-                q.p += (q.v + vec3(std::sin(time_ * 0.5f + q.seed * 20.f) * 0.15f, 0.f, 0.f) * (1.f + cityR * 0.012f)) * wdt;
             } else if (q.kind == 1) {
                 q.p += (q.v + vec3(std::sin(time_ * 1.3f + q.seed * 30.f) * 0.2f, std::sin(time_ * 0.9f + q.seed * 17.f) * 0.08f, 0.f)) * wdt;
             } else {
@@ -1423,32 +1397,18 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
                 glow(c0 + dir * R, 1500.f, lerp(pal_.winCool, vec3(1.f), 0.3f), 0.8f * k * world, 3, 0.f, 0.f, dir, RING_ALT * k);
             }
         }
-        // the drop's searchlights: slow beams sweeping the sky from the new district
-        if (beams_ > 0.01f && dropR1_ > 0.f && cityR > 4000.f && cityR < 3.e6f) {
-            for (int i = 0; i < 4; i++) {
-                // on the far side of the city, so they rise behind it, sweeping slowly
-                const float ph = -0.75f + i * 0.5f, r = lerpf(dropR0_, std::min(dropR1_, cityR), 0.35f + 0.15f * (i % 2));
-                const vec3 base = groundAt(r, ph);
-                const vec3 up = normalize(base + vec3(0.f, R, 0.f));
-                const vec3 t1 = normalize(cross(up, vec3(0.f, 0.f, 1.f))), t2 = cross(up, t1);
-                const float a = time_ * 0.22f + i * 1.9f;
-                const vec3 dir = normalize(up * 2.6f + t1 * std::cos(a) + t2 * std::sin(a));
-                const vec3 col = i % 2 ? lerp(pal_.winCool, vec3(1.f), 0.3f) : lerp(pal_.winWarm, vec3(1.f), 0.3f);
-                const float q[16] = {base.x, base.y, base.z, cityR * 0.004f, col.x, col.y, col.z, 0.16f * beams_ * world, 3.f, 0.f, 1.f, 12.f,
-                                     dir.x, dir.y, dir.z, cityR * 0.7f};
-                ginst_.insert(ginst_.end(), q, q + 16);
-                (void)glow;
-            }
-        }
         for (const Spark& q : sparks_) {
             if (q.age < 0.f) continue;
             const float t = q.age / q.life;
             float a = smoothstepf(0.f, 0.08f, t) * (1.f - smoothstepf(0.6f, 1.f, t));
             if (q.kind == 1) a *= 0.5f + 0.5f * std::sin(time_ * 3.f + q.seed * 40.f);
-            if (q.kind == 3) a *= 0.85f + 0.15f * std::sin(time_ * 2.3f + q.seed * 30.f);
             glow(q.p, q.size, q.col, a * world * (q.kind == 0 ? nightK : 1.f), q.kind == 2 ? 0 : 1, q.seed, 0.f);
         }
     }
+
+    // ---- The drop: the land curled up into a tunnel (tunnel.hpp).
+    tunnel_->frame({f.paused ? 0.f : dt, music.hasSong ? music.inDrop && overT_ < 0.f : isDrop, beat, eye_, look_, camD_, tanH_, alt_, cityR, nightK,
+                    lerp(pal_.duskHorizon, pal_.nightHorizon, nightK) + pal_.cityGlow * (0.25f * glowK), world}, ginst_);
 
     // ---- 2D motes over the board.
     for (Mote& m : motes_) {
@@ -1503,7 +1463,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         set1f(p, "uGlowK", glowK);
         set1f(p, "uOverR", overR);
         set1f(p, "uNeon", pal_.neon);
-        set4f(p, "uDrop", dropR0_, dropR1_, dropShare, 0.f);
+        tunnel_->uniforms(p);
         {
             float sv[mcity::SATS * 3];
             for (int j = 0; j < mcity::SATS; j++) { sv[j * 3] = plan_.sats[j].x; sv[j * 3 + 1] = plan_.sats[j].z; sv[j * 3 + 2] = plan_.sats[j].a; }
@@ -1602,6 +1562,17 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
                 glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 20, (void*)(sizeof(float) * (20 * (size_t)a + 4 * i)));
             glDrawArraysInstanced(GL_TRIANGLES, 0, meshCount_, b - a);
         };
+        const int own = (int)(tunnel_->inst.size() / 20);
+        if (own) {
+            glBindBuffer(GL_ARRAY_BUFFER, tunnelVbo_);
+            glBufferData(GL_ARRAY_BUFFER, tunnel_->inst.size() * sizeof(float), tunnel_->inst.data(), GL_STREAM_DRAW);
+        }
+        auto drawOwn = [&] {
+            if (!own) return;
+            glBindVertexArray(tunnelVao_);
+            glDrawArraysInstanced(GL_TRIANGLES, 0, meshCount_, own);
+            glBindVertexArray(bldVao_);
+        };
         // their depth first, then their shading where it shows (they overlap a lot, drawn in no order)
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
         glUseProgram(progBldDepth_);
@@ -1610,6 +1581,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progBldDepth_, "uMinPx", minPx);
         drawRange(first, last);
         if (cityR > 4.e5f) drawRange(fixedFirst, (int)B.size());
+        drawOwn();
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glDepthFunc(GL_LEQUAL);
         glDepthMask(GL_FALSE);
@@ -1630,6 +1602,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progBld_, "uMoonL", pal_.moonC * 0.045f + pal_.nightHorizon * 0.3f);
         drawRange(first, last);
         if (cityR > 4.e5f) drawRange(fixedFirst, (int)B.size());
+        drawOwn();
         glDepthMask(GL_TRUE);
         glDepthFunc(GL_LESS);
     }
@@ -1642,6 +1615,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
         glUseProgram(progGlow_);
         setMat(progGlow_, "uVP", vp3_);
         set3f(progGlow_, "uEye", eye_);
+        tunnel_->uniforms(progGlow_);
         set3f(progGlow_, "uCamR", camR_);
         set3f(progGlow_, "uCamU", camU_);
         set1f(progGlow_, "uMinPx", minPx);
@@ -1696,7 +1670,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progComp_, "uCamU", camU_);
     set2f(progComp_, "uTan", tanH_ * aspect_, tanH_);
     set2f(progComp_, "uRes", (float)width_, (float)height_);
-    set1f(progComp_, "uBloomK", (0.45f + 0.35f * nightK) * (1.f + 0.3f * life + 0.3f * quadGlow_) * world);
+    set1f(progComp_, "uBloomK", (0.45f + 0.35f * nightK) * (1.f + 0.3f * quadGlow_) * world);
     set1f(progComp_, "uTwinkle", 0.25f + 0.2f * wm + 0.2f * wp);
     set1f(progComp_, "uTime", time_);
     set1f(progComp_, "uSat", 1.12f);

@@ -2,6 +2,7 @@
 // MEGACITY: a hut on a riverbank grows into a city covering the whole planet with the cleared lines (see megacity.cpp).
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -125,6 +126,7 @@ struct MegaCityPlan {
     float downtown[2] = {1700.f, -350.f};   // the main downtown's center (x, z)
 };
 MegaCityPlan buildMegaCity(uint64_t seed);
+struct MegaCityDrop; // (tunnel.hpp)
 
 class MegaCityUniverse : public Universe {
 public:
@@ -171,16 +173,13 @@ private:
     float growthOf(float lines) const;    // lines -> G = ln(the city's radius)
     float lines_ = 0, linesShown_ = -1; // paceLines(): 50 at scene completion
     float gTarget_ = 0.f, g_ = 0.f, gVel_ = 0.f;   // the growth shown chases its target
-    float gBonus_ = 0.f;                             // the drops' extra growth
     float orbit_ = 0.f;                              // past the planet covered: the orbital ring's construction 0..1
     float spurt_ = 0.f;
     float overDark_ = 0.f;                           // game over: the lights go out from the edge in
     float resetT_ = 99.f;
 
-    // ---- The drop's district: the band of radii it raised, its lights coming on block by block on the beat.
-    float dropR0_ = 0.f, dropR1_ = 0.f, dropBeats_ = 0.f;
-    double dropBeat0_ = 0.0;
-    bool dropLit_ = false;
+    std::shared_ptr<MegaCityDrop> tunnel_; // the drop
+    GLuint tunnelVao_ = 0, tunnelVbo_ = 0;
 
     // ---- The camera (world: meters; drawn relative to the eye).
     vec3 eye_{0, 2, 10}, look_{0, 0, -1}, camR_{1, 0, 0}, camU_{0, 1, 0};
@@ -194,8 +193,7 @@ private:
     // ---- Lights in the air: sparks, flying traffic, the clear's light landing.
     struct Spark { vec3 p, v; float age, life, size, seed; int kind; vec3 col; };
     std::vector<Spark> sparks_;
-    float flyAcc_ = 0.f, fireflyAcc_ = 0.f, lanternAcc_ = 0.f;
-    bool lanternBurst_ = false;
+    float flyAcc_ = 0.f, fireflyAcc_ = 0.f;
     std::vector<float> ginst_;
 
     // ---- 2D motes over the board (the cleared rows flowing to the city).
@@ -254,11 +252,10 @@ private:
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
-    bool dropMode_ = false, wasDrop_ = false;
-    float dropAmt_ = 0.f, swell_ = 0.f;
+    bool dropMode_ = false;
+    float swell_ = 0.f;
     float dropSky_ = 0.f, dropSkyT_ = -1.f; // the drop's sky: its hue turned (0..1), the crossfade's clock on the downbeat
     bool skyWasDrop_ = false; // (a real drop's start: the sky's turn)
-    float beams_ = 0.f;
     float kickIn_ = 0.f;
     float quadGlow_ = 0.f;
     float traffic_ = 0.f, trafficPhase_ = 0.f;

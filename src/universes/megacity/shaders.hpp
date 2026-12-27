@@ -126,7 +126,6 @@ uniform vec3 uBridgeCol;
 // the windows' colors by the era of the ring (old: warm lamps, modern: cool white, arcologies: the accent)
 uniform vec3 uWinWarm, uWinCool, uWinAccent;
 uniform float uCityR, uLit, uGlowK, uOverR, uNeon;
-uniform vec4 uDrop;     // the drop's district: r0, r1, the share of its blocks lit, -
 float airDensity(float h0, float h1) {
     const float H = 8500.0;
     float x0 = max(h0, 0.0) / H, x1 = max(h1, 0.0) / H;
@@ -147,18 +146,103 @@ vec3 eraColor(float r, float seed) {
     c = mix(c, uWinAccent, smoothstep(30000.0, 90000.0, r) * smoothstep(0.45, 0.85, seed) * 0.6 + uNeon * 0.55 * smoothstep(5000.0, 20000.0, r) * step(0.75, seed));
     return c;
 }
-// how lit a district is: the staging, the night, the drop's blocks coming on, the game over's blackout
-float districtLit(float r, float key) {
-    float on = 1.0;
-    if (r > uDrop.x && r < uDrop.y) {
-        // the drop's district: its blocks come on one share a beat, each a little brighter as it comes on
-        float since = uDrop.z - key;
-        on = smoothstep(-0.02, 0.02, since) * (1.0 + 0.8 * exp(-max(since, 0.0) * 25.0));
-    }
-    on *= 1.0 - smoothstep(uOverR * 0.97, uOverR, r);
-    return on;
-}
+// how lit a district is: the staging, the game over's blackout
+float districtLit(float r) { return 1.0 - smoothstep(uOverR * 0.97, uOverR, r); }
 float toonBand(float ndl) { return smoothstep(-0.05, 0.05, ndl) * 0.6 + smoothstep(0.4, 0.5, ndl) * 0.4; }
+)";
+
+// ---------------------------------------------------------------- the drop's tunnel (tunnel.hpp)
+// A point of the world -> the same on the inside of a tube round the view's axis.
+inline const char* TUBE_GLSL = R"(
+uniform vec4 uTb;               // curvature (1/m), roll, the eye's height, how far in (0: not at all)
+uniform vec3 uTbA, uTbU, uTbR;  // the tube's axis (away from the eye), its up, its right
+uniform float uTbTall;          // the buildings made taller
+uniform vec4 uTbQ;              // the eye on the ground's map, the way it looks there
+vec3 dropMove(vec3 w) {
+    if (uTb.w <= 0.0) return w;
+    float hl = length(w.xz), th = atan(hl, R_EARTH + w.y);
+    float c0 = hl * hl + w.y * (w.y + 2.0 * R_EARTH);
+    float h = c0 / (sqrt(c0 + R_EARTH * R_EARTH) + R_EARTH);
+    vec2 dq = w.xz * (hl > 1e-3 ? th * R_EARTH / hl : 1.0) - uTbQ.xy;
+    float a = dot(dq, uTbQ.zw), s = dot(dq, vec2(-uTbQ.w, uTbQ.z));
+    float rc = 1.0 / uTb.x;
+    if (h > 0.0) {
+        // (nothing reaches past the axis; low right by the eye, which the roll brings anything to)
+        float hm = 0.85 * rc;
+        float side = abs(s * uTb.x + uTb.y);
+        side = min(side, abs(6.2831853 - side));
+        float k = hm * (1.0 - exp(-h * uTbTall / hm)) * mix(0.12, 1.0, max(smoothstep(0.1, 1.1, a * uTb.x), smoothstep(0.6, 1.3, side)));
+        h = mix(h, k, uTb.w) * step(abs(s) * uTb.x, 3.1416);
+    }
+    float ph = clamp(s * uTb.x, -3.1416, 3.1416) + uTb.y, ro = rc - h;
+    return uEye + uTbA * a + uTbR * (ro * sin(ph)) + uTbU * (rc - ro * cos(ph) - uTb.z);
+}
+vec3 dropUp(vec3 w) {
+    if (uTb.w <= 0.0) return normalize(w + vec3(0.0, R_EARTH, 0.0));
+    vec3 d = w - uEye;
+    return normalize(uTbU * (1.0 / uTb.x - uTb.z - dot(d, uTbU)) - uTbR * dot(d, uTbR));
+}
+)";
+// The picture's ray to the inside of the tube, the land there.
+inline const char* TUBE_SKY = R"(
+uniform vec3 uTbFog;
+uniform vec3 uTbLand;           // in the country: how much the land is a quilt of fields; the water's sheen; a field's size
+uniform float uTbWrap;          // the planet's: the map there and back along the tunnel, this far each way (0: as it is)
+uniform float uTbCut;           // from high up: the share of the picture already inside
+bool dropSky(vec3 d, out vec4 fragC, out float fragD) {
+    if (uTb.w <= 0.0) return false;
+    if (uTbCut < 1.0 && vnoise3(d * 7.0) * 0.8 + 0.1 > uTbCut) return false;
+    float da = dot(d, uTbA), ds = dot(d, uTbR), du = dot(d, uTbU), k = uTb.x, eh = uTb.z;
+    float A = max(k * (ds * ds + du * du), 1e-20), hB = du * (k * eh - 1.0), C = k * eh * eh - 2.0 * eh;
+    float q = sqrt(max(hB * hB - A * C, 0.0));
+    float t = hB > 0.0 ? -C / (hB + q) : (q - hB) / A;
+    float rc = 1.0 / k;
+    float x = ds * t, z = eh + du * t;
+    float ph = atan(x, rc - z) - uTb.y;
+    ph -= 6.2831853 * floor(ph / 6.2831853 + 0.5);
+    float far = 1.0 - exp(-pow(t * k / 8.0, 1.5));
+    vec3 col = uTbFog;
+    fragD = 1.0;
+    if (far < 0.995) {
+        vec2 sdv = vec2(-uTbQ.w, uTbQ.z);
+        float al = dot(uTbQ.xy, uTbQ.zw) + da * t;
+        if (uTbWrap > 0.0) al = (abs(fract(al / (4.0 * uTbWrap) + 0.25) - 0.5) * 4.0 - 1.0) * uTbWrap;
+        vec2 qq = uTbQ.zw * al + sdv * (dot(uTbQ.xy, sdv) + ph * rc);
+        float r = length(qq), th = r / R_EARTH;
+        vec3 n = vec3(sin(th) * qq.x / max(r, 1e-3), cos(th), sin(th) * qq.y / max(r, 1e-3));
+        vec3 nw = normalize(uTbU * (rc - z) - uTbR * x);
+        float foot = t * uPix / max(abs(dot(d, nw)), 0.08);
+        float water, built, Dg;
+        vec3 em = vec3(0.0);
+        vec3 alb = landColor(uEye + d * t, n, qq, r, t, foot, water, em, built, Dg);
+        if (uTbLand.x > 0.0 && water < 1.0) {
+            // the country's fields: strips and lanes, that show the land's curl
+            float fsz = uTbLand.z;
+            vec2 fq = mat2(0.94, 0.34, -0.34, 0.94) * qq / fsz, fc = floor(fq), ff = fract(fq);
+            float fh = hashLot(fc + 40.0), aa = foot / fsz;
+            float dl = min(min(ff.x, 1.0 - ff.x), min(ff.y, 1.0 - ff.y));
+            vec3 fcol = fh < 0.35 ? uGrass : fh < 0.6 ? mix(uGrass, uGrass2, 0.6) : fh < 0.85 ? mix(uFieldC, uGrass, 0.35) : uGrass2;
+            float rows = (fract(fh * 9.0) < 0.5 ? ff.x : ff.y) * 9.0;
+            fcol *= 1.0 - 0.3 * smoothstep(0.2, 0.3, abs(fract(rows) - 0.5)) * (1.0 - smoothstep(0.15, 0.4, aa * 9.0));
+            fcol = mix(fcol, vec3(0.5, 0.4, 0.27), 1.0 - smoothstep(0.03 - aa, 0.045 + aa, dl));
+            float riv = abs(qq.x - riverX(qq.y)) - riverHalfW(qq.y);
+            alb = mix(alb, fcol, uTbLand.x * (1.0 - built) * smoothstep(1.0, 1.6, riv));
+        }
+        // lit by the tunnel's far end, and by the land across
+        vec3 light = uSkyAmb * 1.1 + uTbFog * (0.6 + 0.9 * pow(max(dot(nw, normalize(uTbA + uTbU * 0.4)), 0.0), 1.0));
+        col = alb * light;
+        if (water > 0.0) {
+            vec3 rd = reflect(d, nw);
+            col = mix(col, mix(alb * light, uTbFog * 0.8 * uTbLand.y, 0.35 + 0.5 * smoothstep(-0.2, 1.0, dot(rd, uTbA))), water);
+        }
+        col += em;
+        col = mix(col, uTbFog, far);
+        vec4 clip = uVP * vec4(d * t, 1.0);
+        fragD = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
+    }
+    fragC = vec4(mix(col, uBridgeCol, uBridge), 0.0);
+    return true;
+}
 )";
 
 // ---------------------------------------------------------------- the sky, the planet, the city's carpet
@@ -243,7 +327,7 @@ vec3 cityGround(vec2 q, vec3 n, float r, float foot, vec3 base, float D, inout v
     vec3 pave = mix(vec3(0.3, 0.26, 0.22), vec3(0.08, 0.08, 0.09), smoothstep(1500.0, 6000.0, D));
     vec3 col = base;
     float ks = 0.12 * D + 40.0;
-    float lit = districtLit(D, vnL(q / ks));
+    float lit = districtLit(D);
     if (D < 300.0 && r < 300.0) {
         // the village: packed earth near the houses, the road lamps once it is a town
         float trod = smoothstep(0.35, 0.75, vnoise(q / 7.0)) * 0.5 + 0.5 * (1.0 - smoothstep(2.0, 4.0, abs(q.y - 2.0))) * step(q.x, 0.0)
@@ -504,7 +588,10 @@ vec3 landColor(vec3 p, vec3 n, vec2 q, float r, float t, float foot, out float w
     return mix(col, ocean, water);
 }
 
+//@TUBE
+//@TUBE_SKY
 void skyAt(vec3 d, out vec4 fragC, out float fragD) {
+    if (dropSky(d, fragC, fragD)) return;
     vec3 oc = vec3(uEye.x, uEye.y + R, uEye.z);
     float c0 = dot(uEye.xz, uEye.xz) + uEye.y * (uEye.y + 2.0 * R);
     float alt = c0 / (sqrt(c0 + R * R) + R);
@@ -697,6 +784,7 @@ flat out vec4 vK;      // kind, seed, key, birth
 flat out vec4 vS;      // half width, half depth, height (whole, with its base), face (0 side x, 1 side z, 2 roof)
 centroid out float vRoofY;
 flat out float vRoofH; // the roof's height (the gables' slopes)
+//@TUBE
 void main() {
     float birth = i0.w;
     float k = smoothstep(birth, birth * 1.06 + 1.5, uCityR) * (1.0 - smoothstep(i4.x, i4.x * 1.08, uCityR));
@@ -710,6 +798,7 @@ void main() {
     vec3 ax = i1.xyz;
     vec3 az = normalize(cross(ax, n));
     float hw = i1.w, hd = i2.x, h = i2.y, roofH = i2.z, taper = i2.w, y0 = i3.w;
+    float sc = i4.w > 0.0 ? i4.z : 1.0; // (the drop's own: at another scale, its details with it, of an era i4.w)
     bool roof = aPos.y > 1.0001;
     float yl = min(aPos.y, 1.0);
     float tw = 1.0 - taper * yl;
@@ -728,7 +817,7 @@ void main() {
     float rq = slope ? 1.0 - abs(aPos.z) : -1.0; // up the slope (0 at the walls' top, 1 at the ridge)
     int kd = int(i3.x + 0.5);
     if (slope && kd <= 2 && roofH > 0.0) {
-        float ovx = min(0.45, 0.12 * hw + 0.12), ovz = min(0.5, 0.14 * hd + 0.12);
+        float ovx = min(0.45, 0.12 * hw / sc + 0.12) * sc, ovz = min(0.5, 0.14 * hd / sc + 0.12) * sc;
         x *= (hw * tw + ovx) / max(hw * tw, 1e-3);
         if (aPos.y < 1.5) {
             z *= (hd * tw + ovz) / max(hd * tw, 1e-3);
@@ -738,6 +827,7 @@ void main() {
     }
     y *= rise;
     vec3 w = base + ax * x + n * y + az * z;
+    w = dropMove(w);
     vW = w - uEye;
     gl_Position = uVP * vec4(vW, 1.0);
     // (3: a gable, the roof's end under its slopes: across it and up it as a wall)
@@ -748,6 +838,7 @@ void main() {
     vRoofH = roofH * tw;
     vK = vec4(i3.x, i3.y, i3.z, birth);
     vS = vec4(hw, hd, y0 + h, face);
+    if (i4.w > 0.0) { vS = vec4(hw / sc, hd / sc, h / sc, face); vUV = vec2(vUV.x, vUV.y - y0) / sc; vRoofH /= sc; vK.w = i4.w; }
 }
 )";
 // the buildings' depth alone (drawn first: each pixel then shaded once, by the building that shows)
@@ -812,19 +903,21 @@ float windows(vec2 uv, float cw, float ch, float ww, float wh, float seed, float
 float boxA(vec2 d, vec2 hs, vec2 fw) { vec2 a = 1.0 - smoothstep(hs - fw, hs + fw, abs(d)); return a.x * a.y; }
 // a disc of radius rd at c (uv meters), antialiased
 float disc(vec2 uv, vec2 c, float rd) { float d = length(uv - c); float fw = fwidth(d); return 1.0 - smoothstep(rd - fw, rd + fw, d); }
+//@TUBE
+uniform vec3 uTbFog;
 void main() {
     int kind = int(vK.x + 0.5);
     float seed = vK.y;
     vec3 Nf = normalize(cross(dFdx(vW), dFdy(vW)));
     if (dot(Nf, vW) > 0.0) Nf = -Nf;
     vec3 wp = vW + uEye;
-    vec3 up = normalize(wp + vec3(0.0, R_EARTH, 0.0));
+    vec3 up = dropUp(wp);
     float ndl = dot(Nf, uSunDir);
     float nUp = dot(Nf, up);
     // (the hut's and the houses' gables as walls; the other buildings' with their roof)
     bool gableWall = vS.w > 2.5 && kind <= 2;
     bool roofFace = (vS.w > 1.5 || nUp > 0.7) && !gableWall;
-    float lit = districtLit(vK.w, vK.z);
+    float lit = districtLit(vK.w);
     float night = 0.2 + 0.8 * uNightK;
     vec3 win = eraColor(vK.w, seed);
     vec3 alb;
@@ -1209,7 +1302,7 @@ R"(        } else if (!roofFace) {
         col = mix(col, refl, gloss * fres * 0.7);
     }
     col += em * night;
-    col = atmos(col, wp);
+    col = uTb.w > 0.0 ? mix(mix(col, uTbFog, 1.0 - exp(-pow(length(vW) * uTb.x / 8.0, 1.5))), uBridgeCol, uBridge) : atmos(col, wp);
     frag = vec4(col, 0.0);
 }
 )";
@@ -1230,6 +1323,7 @@ out vec2 vLocal;
 flat out vec4 vB;
 flat out vec4 vC;
 out float vDim;
+//@TUBE
 void main() {
     float d = length(i0.xyz - uEye);
     vLocal = aPos;
@@ -1239,7 +1333,8 @@ void main() {
     if (mode == 3) {
         // a beam: from its foot along its direction, at least a pixel and a half wide
         vec3 dir = i3.xyz;
-        vec3 mid = i0.xyz + dir * (i3.w * (aPos.y * 0.5 + 0.5));
+        vec3 mid = dropMove(i0.xyz + dir * (i3.w * (aPos.y * 0.5 + 0.5)));
+        dir = normalize(dropMove(i0.xyz + dir * i3.w) - dropMove(i0.xyz));
         float dm = length(mid - uEye);
         vec3 side = normalize(cross(dir, mid - uEye));
         float wt = i0.w * mix(1.0, max(i2.w, 1.0), aPos.y * 0.5 + 0.5);
@@ -1253,16 +1348,17 @@ void main() {
         // a tree, standing on its foot, facing the camera across
         float px = i0.w / max(uMinPx * d / 0.8, 1e-20);
         vDim = smoothstep(0.5, 2.0, px);
-        vec3 up = normalize(i0.xyz + vec3(0.0, R_EARTH, 0.0));
-        vec3 side = normalize(cross(up, normalize(i0.xyz - uEye)));
-        vec3 w = i0.xyz + side * aPos.x * i0.w * 0.75 + up * (aPos.y + 1.0) * i0.w;
+        vec3 fp = dropMove(i0.xyz);
+        vec3 up = dropUp(fp);
+        vec3 side = normalize(cross(up, normalize(fp - uEye)));
+        vec3 w = fp + side * aPos.x * i0.w * 0.75 + up * (aPos.y + 1.0) * i0.w;
         gl_Position = uVP * vec4(w - uEye, 1.0);
         return;
     }
     float minS = uMinPx * d * (mode == 1 ? 1.8 : 2.2);
     float s = max(i0.w, minS);
     vDim = mode == 1 ? 1.0 : min(1.0, sq(i0.w / max(minS, 1e-20)) + 0.35);
-    vec3 w = i0.xyz + (uCamR * aPos.x + uCamU * aPos.y) * s;
+    vec3 w = dropMove(i0.xyz) + (uCamR * aPos.x + uCamU * aPos.y) * s;
     gl_Position = uVP * vec4(w - uEye, 1.0);
 }
 )";
