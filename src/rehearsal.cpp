@@ -198,7 +198,12 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         speed_ = Speed{0.4f * w_, 0.9f * h_, 0.1f * w_, 0.5f, 0.5f, 0.5f, 1.f};
         r.game.restart();
         const float x = 0.3f * w_, y = 0.5f * h_, size = 1.4f * layout::hudScale(w_, h_);
-        letter(u, {HudText{"SCORE 0123456789", x, y, size, 1.f, false, true, HUD_LABEL}, HudText{"+1200", x, y, size, 1.f, true, true, HUD_TOAST}}, 1.f, time);
+        // (every letter the game may write in play: a new one is drawn into the letters' texture, which waits for the GPU)
+        std::vector<HudText> all;
+        for (const HudRole role : {HUD_PLAIN, HUD_TITLE, HUD_INFO, HUD_SECTION, HUD_UNIVERSE, HUD_LABEL, HUD_VALUE, HUD_NOTICE, HUD_KEY, HUD_TOAST, HUD_TOAST_SUB, HUD_HINT})
+            for (const char* t : {"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789 +-x:.,/&'()!%#", "abcdefghijklmnopqrstuvwxyz"})
+                all.push_back({t, x, y, size, 0.01f, role == HUD_TOAST, true, role});
+        letter(u, all, 1.f, time);
         speedGauge(u);
         bonusRing(u, r.game, time);
         bonusLook(r.game, time);

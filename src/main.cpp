@@ -502,8 +502,7 @@ private:
         if (headless_) return;
 #ifdef REFALL_WEB
         web::endFrame(); // (the browser shows the canvas once frame() returns, and calls it again at its next frame)
-        return;
-#endif
+#else
         if (held_) { glfwWaitEventsTimeout(1.0 / 30.0); return; }
         if (pendingUniverse_.index >= 0) { // LOADING, top right, while the universe is made
             int sw = 0, sh = 0;
@@ -527,6 +526,7 @@ private:
         static const bool queue = std::getenv("REFALL_FRAME_QUEUE") != nullptr;
         if (!queue) framePace_.wait();
         framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate(), inPlay());
+#endif
     }
 #ifndef REFALL_WEB
     bool inPlay() const { return mode_ != MODE_MENU && track_ && break_ == BREAK_OFF && !paused_ && pendingUniverse_.index < 0 && trackAge_ > 0.5f; }

@@ -143,11 +143,11 @@ void GLAD_API_PTR sw_CopyTexSubImage2D(GLenum target, GLint level, GLint xoffset
 PFNGLTEXIMAGE2DPROC s_TexImage2D;
 void GLAD_API_PTR sw_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void * pixels) { called("glTexImage2D", [&] { s_TexImage2D(target, level, internalformat, width, height, border, format, type, pixels); }); }
 PFNGLTEXSUBIMAGE2DPROC s_TexSubImage2D;
-void GLAD_API_PTR sw_TexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void * pixels) { called("glTexSubImage2D", [&] { s_TexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels); }); }
+void GLAD_API_PTR sw_TexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void * pixels) { char what[64]; std::snprintf(what, sizeof(what), "glTexSubImage2D %dx%d %x", width, height, format); called(what, [&] { s_TexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels); }); }
 PFNGLTEXIMAGE3DPROC s_TexImage3D;
 void GLAD_API_PTR sw_TexImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void * pixels) { called("glTexImage3D", [&] { s_TexImage3D(target, level, internalformat, width, height, depth, border, format, type, pixels); }); }
 PFNGLBUFFERDATAPROC s_BufferData;
-void GLAD_API_PTR sw_BufferData(GLenum target, GLsizeiptr size, const void * data, GLenum usage) { called("glBufferData", [&] { s_BufferData(target, size, data, usage); }); }
+void GLAD_API_PTR sw_BufferData(GLenum target, GLsizeiptr size, const void * data, GLenum usage) { char what[64]; std::snprintf(what, sizeof(what), "glBufferData %lld", (long long)size); called(what, [&] { s_BufferData(target, size, data, usage); }); }
 PFNGLBUFFERSUBDATAPROC s_BufferSubData;
 void GLAD_API_PTR sw_BufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void * data) { called("glBufferSubData", [&] { s_BufferSubData(target, offset, size, data); }); }
 PFNGLGETERRORPROC s_GetError;
