@@ -218,6 +218,7 @@ set(REFALL_GAME_SOURCES
   src/menupaint.cpp
   src/menulook.cpp
   src/menuspace.cpp
+  src/menulogo.cpp
   src/menuvoyage.cpp
   src/menubeat.cpp
   src/menusfx.cpp

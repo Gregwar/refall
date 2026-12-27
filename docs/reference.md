@@ -9,7 +9,7 @@ Started with no songs, the game opens on its menu: a flat galaxy under a soft li
 **VOYAGE**, **FREE PLAY**, **SAVE SLOTS**, OPTIONS or QUIT (arrows or D-pad, Enter / A to choose, Esc / B to go back). On the
 first launch the title opens with a short, sober animation. The camera leaves the planet for each screen, and the planets move a
 little with the menu's music. The code: `src/menu.cpp` (the state, the keys), `src/menulook.cpp` (the words, the screens),
-`src/menuspace.cpp` (the planets, the stars, the galaxy), `src/menuvoyage.cpp` (the Voyage's screen). The menu remembers
+`src/menuspace.cpp` (the planets, the stars, the galaxy), `src/menulogo.cpp` (the ringed planet), `src/menuvoyage.cpp` (the Voyage's screen). The menu remembers
 where it was (`menu-state.tsv` next to the progress: the title entry, the voyage open and its difficulty, free play's
 difficulty, starting level and playlist) and opens there on the next launch (per save slot; ERASE forgets it). The menu has
 its own music, [`data/menu_music.mp3`](data/menu_music.mp3), looping seamlessly (a 1 s crossfade at its loop point) at about 70% of a

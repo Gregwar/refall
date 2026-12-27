@@ -1,5 +1,5 @@
-// What the menu draws with OpenGL (menulook.hpp): the levels' little planets, the game's ringed planet, the stars and the
-// galaxy; and its colours.
+// What the menu draws with OpenGL (menulook.hpp): the levels' little planets, the stars and the galaxy; and its
+// colours.
 #include <algorithm>
 #include <cmath>
 
@@ -46,21 +46,10 @@ void main() {
         o = vec4(c1 * a, a);
     } else if (vA.w < 1.5) { // a ball, a soft light on it from the top left
         vec2 l = vL / R;
-        float cv = clamp(R - d + 0.5, 0.0, 1.0), px = 0.7 / R, c_ = cos(vB.w), s_ = sin(vB.w), z = sqrt(max(0.0, 1.0 - dot(l, l)));
-        vec2 e = vec2(l.x * c_ + l.y * s_, l.y * c_ - l.x * s_); // (its own upright)
-        vec3 c = c1;
-        if (vB.z > 0.5) { // banded, seen from a little above
-            float y = e.y * 0.977 - 0.214 * z + 0.18;
-            c = mix(c, c2, max(smoothstep(px, -px, abs(y + 0.30) - 0.13), max(smoothstep(px, -px, abs(y - 0.12) - 0.075), smoothstep(px, -px, abs(y - 0.55) - 0.12))));
-        }
+        float cv = clamp(R - d + 0.5, 0.0, 1.0), z = sqrt(max(0.0, 1.0 - dot(l, l)));
         float ln = dot(vec3(l.x, -l.y, z), vec3(-0.50, 0.62, 0.60));
-        c *= mix(vec3(0.40, 0.31, 0.72), vec3(1.0), smoothstep(-0.30, 0.80, ln));
+        vec3 c = c1 * mix(vec3(0.40, 0.31, 0.72), vec3(1.0), smoothstep(-0.30, 0.80, ln));
         c = mix(c, vec3(1.0, 0.953, 0.863), 0.20 * smoothstep(0.72, 1.0, ln));
-        if (vB.z > 0.5) { // its ring's shadow
-            vec2 q = vec2(e.x, e.y - 0.15) / vec2(2.3, 0.493);
-            float r = length(q);
-            c *= mix(vec3(1.0), vec3(0.56, 0.45, 0.80), smoothstep(0.70, 0.80, r) * smoothstep(1.06, 0.96, r) * step(0.0, q.y));
-        }
         o = vec4(c * cv * alpha, cv * alpha);
     } else { // a little planet, its face, its ring
         vec2 l = vL / R;
@@ -167,28 +156,6 @@ void main() {
 }
 )";
 
-// The planet's ring, its far half or its near one: two plain bands lit round from the left, the planet's soft shadow over
-// its far side.
-const char* RING_FS = R"(#version 330 core
-out vec4 o;
-uniform vec2 uC, uAx, uR;  // its centre (pixels, from the top left), its long axis, its two radii
-uniform float uH, uFront, uPlanet, uSweep; // the frame's height, the half drawn, the planet's radius to its own, how far round it has opened
-void main() {
-    vec2 p = vec2(gl_FragCoord.x, uH - gl_FragCoord.y) - uC;
-    vec2 e = vec2(dot(p, uAx), dot(p, vec2(-uAx.y, uAx.x))) / uR;
-    float r = length(e), w = max(fwidth(r), 1e-5);
-    if (r < 0.70 || r > 1.02 || (e.y >= 0.0) != (uFront > 0.5)) discard;
-    float a = smoothstep(0.76 - w * 0.5, 0.76 + w * 0.5, r) * smoothstep(1.0 + w * 0.5, 1.0 - w * 0.5, r);
-    a *= step(fract((atan(e.y, e.x) + 3.14159265) / 6.2831853), uSweep);
-    vec3 c = mix(vec3(0.95, 0.55, 0.22), vec3(1.0, 0.80, 0.33), smoothstep(0.865 - w * 0.5, 0.865 + w * 0.5, r));
-    vec2 sd = vec2(0.80, -0.60);
-    float sh = smoothstep(uPlanet + 0.05, uPlanet - 0.05, abs(dot(e, vec2(sd.y, -sd.x)))) * smoothstep(0.0, 0.25, dot(e, sd));
-    c *= mix(vec3(1.0), vec3(0.90, 0.80, 0.84), 0.5 - 0.5 * cos(atan(e.y, e.x) + 2.3));
-    c *= mix(vec3(1.0), vec3(0.42, 0.30, 0.62), sh);
-    o = vec4(c * a, a);
-}
-)";
-
 // The galaxy: a spiral that is itself again once turned and grown (log r goes with the angle), so that the camera can go
 // along the arm with the cursor and the picture never changes: the level chosen always at the same place, as large, the
 // way ahead winding into the heart, the way done going out past the edge. Three sheets one over the other, each with its
@@ -230,16 +197,10 @@ void main() {
 }
 )";
 
-// The pieces that ride the ringed planet's ring, as cells (x, y).
-const int CELLS[5][4][2] = {{{-1, 0}, {0, 0}, {1, 0}, {0, 1}}, {{-1, 0}, {0, 0}, {1, 0}, {1, 1}}, {{-1, 0}, {0, 0}, {0, 1}, {1, 1}},
-                            {{0, 0}, {1, 0}, {0, 1}, {1, 1}}, {{-1, 0}, {0, 0}, {1, 0}, {2, 0}}};
-
-// The ringed planet: its radius, its ring's radii and tilt (units, at scale 1).
-constexpr float R = 150, RX = 345, RY = 74, TILT = -0.24f;
 } // namespace
 
 MenuLook::~MenuLook() {
-    for (GLuint q : {bodyP_, ringP_, galaxyP_}) if (q) glDeleteProgram(q);
+    for (GLuint q : {bodyP_, logoP_, galaxyP_}) if (q) glDeleteProgram(q);
     for (GLuint q : {quad_, inst_}) if (q) glDeleteBuffers(1, &q);
     if (vao_) glDeleteVertexArrays(1, &vao_);
 }
@@ -248,7 +209,6 @@ void MenuLook::make() {
     if (bodyP_) return;
     p.beginCustom();
     bodyP_ = ugl::program(BODY_VS, BODY_FS, "menu planets");
-    ringP_ = ugl::program(ugl::FULLSCREEN_VS, RING_FS, "menu ring");
     galaxyP_ = ugl::program(ugl::FULLSCREEN_VS, GALAXY_FS, "menu galaxy");
     const float Q[12] = {-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1};
     glGenBuffers(1, &quad_);
@@ -349,106 +309,6 @@ void MenuLook::stars() {
         body({x * U, y * U, (near ? 3.4f : 1.7f) * U, STAR, 0, 1, 0, 0, a, {c.r, c.g, c.b}, {c.r, c.g, c.b}, 0, -1, 0});
     }
     flush();
-}
-
-// ---- the ringed planet
-
-void MenuLook::ring(float cx, float cy, float s, bool front, float sweep) {
-    if (sweep <= 0.f) return;
-    const float rx = RX * s * U, ry = RY * s * U, c = std::cos(TILT), sn = std::sin(TILT), H = std::round(VH * U);
-    // (only the box round it)
-    const float ex = std::hypot(rx * c, ry * sn) * 1.02f + 2, ey = std::hypot(rx * sn, ry * c) * 1.02f + 2;
-    const int x0 = std::max(0, (int)(cx - ex)), x1 = std::min((int)(VW * U + 0.5f), (int)(cx + ex) + 1);
-    const int y0 = std::max(0, (int)(cy - ey)), y1 = std::min((int)H, (int)(cy + ey) + 1);
-    if (x1 <= x0 || y1 <= y0) return;
-    make();
-    p.beginCustom();
-    glUseProgram(ringP_);
-    ugl::set2f(ringP_, "uC", cx, cy);
-    ugl::set2f(ringP_, "uAx", c, sn);
-    ugl::set2f(ringP_, "uR", rx, ry);
-    ugl::set1f(ringP_, "uH", H);
-    ugl::set1f(ringP_, "uFront", front ? 1.f : 0.f);
-    ugl::set1f(ringP_, "uPlanet", R / RX);
-    ugl::set1f(ringP_, "uSweep", sweep);
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(x0, (int)H - y1, x1 - x0, y1 - y0);
-    ugl::drawFullscreen();
-    glDisable(GL_SCISSOR_TEST);
-    p.endCustom();
-}
-
-// The game's logo at (cx, cy) pixels: `opening`, the seconds since it began to come up.
-void MenuLook::ringedPlanet(float cx, float cy, float s, float opening) {
-    if (cx + 1.1f * RX * s * U < 0 || cx - 1.1f * RX * s * U > VW * U || cy - 1.3f * R * s * U > VH * U || cy + 1.3f * R * s * U < 0) return;
-    const float come = ss(0.5f, 1.7f, opening), sweep = ss(1.1f, 2.7f, opening), t = v.t, c = std::cos(TILT), sn = std::sin(TILT);
-    // The pieces riding the ring stand on its plane, seen from above: wherever one is, it hides the ring under it, and only
-    // the planet can hide it. So all are drawn over the whole ring, but those passing behind the planet, drawn before it.
-    static const struct { int shape; uint32_t col; float th, spin; } RIDE[5] = {
-        {0, 0x45c4ff, 0.35f, 0.5f}, {1, 0xff9142, 1.62f, -0.4f}, {2, 0xa27bff, 2.85f, 0.35f}, {4, 0x2fd6a6, 4.15f, -0.3f}, {3, 0xff5c5c, 5.35f, 0.45f}};
-    struct Rider { int i; float x, y, size, dep, a; bool behind; } q[5];
-    for (int i = 0; i < 5; i++) {
-        const float th = std::fmod(RIDE[i].th + t * 0.09f, TAU), dep = std::sin(th), size = 20.f + 4.f * dep;
-        const float ex = RX * 0.93f * std::cos(th), ey = RY * 0.93f * dep - size * 0.6f; // (lifted onto it)
-        q[i] = {i, cx + (ex * c - ey * sn) * s * U, cy + (ex * sn + ey * c) * s * U, size * s * U, dep,
-                ss(2.3f + 0.25f * (float)i, 3.0f + 0.25f * (float)i, opening), dep < 0.f && std::fabs(ex) < R + 2.3f * size};
-    }
-    std::sort(q, q + 5, [](const Rider& x, const Rider& y) { return x.dep < y.dep; });
-    auto riders = [&](bool behind) {
-        for (const Rider& r : q) // (their shadows on the ring, under all of them)
-            if (r.behind == behind)
-                for (int j = -1; j < 2; j++) shadow(r.x + (0.35f + 0.8f * (float)j) * r.size * c, r.y + (1.15f + 0.8f * (float)j * sn) * r.size, r.size * 0.72f, 0.42f * r.a);
-        for (const Rider& r : q)
-            if (r.behind == behind && r.a > 0.f) piece(RIDE[r.i].shape, r.x, r.y, r.size, t * RIDE[r.i].spin * 0.45f + (float)r.i, hex(RIDE[r.i].col), r.a);
-    };
-    ring(cx, cy, s, false, sweep);
-    riders(true);
-    const Col a = hex(0x4f6dff), b = hex(0x86a3ff);
-    body({cx, cy, R * s * U * lerpf(0.92f, 1.f, come), BALL, 0, 1, 1, TILT, come, {a.r, a.g, a.b}, {b.r, b.g, b.b}, 0, -1, 0});
-    flush();
-    ring(cx, cy, s, true, sweep);
-    riders(false);
-}
-
-// A piece: a slab with a little thickness, away from the light, its face lit from the top left, turned in its plane.
-void MenuLook::piece(int shape, float cx, float cy, float size, float turn, Col c, float alpha) {
-    const float cs = std::cos(turn), sn = std::sin(turn), e = 0.445f, hy = 0.30f * size, hx = 0.55f * hy;
-    float mx = 0, my = 0;
-    for (const auto& q : CELLS[shape]) { mx += (float)q[0] * 0.25f; my += (float)q[1] * 0.25f; }
-    c.a = alpha;
-    const Col low = mixc(c, withA(hex(0x2a1a6e), alpha), 0.42f), L[4] = {low, low, low, low};
-    const auto corners = [&](const int* q, float P[4][2]) {
-        for (int j = 0; j < 4; j++) {
-            const float a = (float)q[0] - mx + (j == 0 || j == 3 ? -e : e), b = (float)q[1] - my + (j < 2 ? -e : e);
-            P[j][0] = cx + (a * cs - b * sn) * size;
-            P[j][1] = cy + (a * sn + b * cs) * size;
-        }
-    };
-    const auto quad = [&](const float P[4][2], const Col C[4]) {
-        p.tri(P[0][0], P[0][1], P[1][0], P[1][1], P[2][0], P[2][1], C[0], C[1], C[2]);
-        p.tri(P[0][0], P[0][1], P[2][0], P[2][1], P[3][0], P[3][1], C[0], C[2], C[3]);
-        if (alpha > 0.98f) for (int j = 0; j < 4; j++) p.line(P[j][0], P[j][1], P[(j + 1) % 4][0], P[(j + 1) % 4][1], 0.9f, C[j], 1.f); // (smooth edges)
-    };
-    float A[4][2];
-    for (const auto& q : CELLS[shape]) { // its sides, its underside
-        corners(q, A);
-        for (int j = 0; j < 4; j++) {
-            const int i = (j + 1) % 4;
-            const float S[4][2] = {{A[j][0], A[j][1]}, {A[i][0], A[i][1]}, {A[i][0] + hx, A[i][1] + hy}, {A[j][0] + hx, A[j][1] + hy}};
-            quad(S, L);
-        }
-        const float B[4][2] = {{A[0][0] + hx, A[0][1] + hy}, {A[1][0] + hx, A[1][1] + hy}, {A[2][0] + hx, A[2][1] + hy}, {A[3][0] + hx, A[3][1] + hy}};
-        quad(B, L);
-    }
-    for (const auto& q : CELLS[shape]) {
-        corners(q, A);
-        Col C[4];
-        for (int j = 0; j < 4; j++) {
-            const float g = std::clamp(0.5f - 0.30f * ((A[j][0] - cx) * 0.55f + (A[j][1] - cy) * 0.83f) / size, 0.f, 1.f); // (1 toward the light)
-            C[j] = withA(mixc(mixc(c, hex(0x4a2f9e), 0.15f * (1.f - g)), hex(0xfff3dc), 0.26f * g), alpha);
-        }
-        quad(A, C);
-    }
 }
 
 // ---- the galaxy: `farFrom` .. `farTo` (pixels from its heart) where it goes fainter, `slide` the lowest sheet's turn

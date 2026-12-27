@@ -4,7 +4,8 @@
 // every level a little planet on it, the camera close to the one chosen, or back far enough to hold them all (`wide`).
 // It only draws, from a View of the menu filled each frame, and moves with the menu's music.
 //   menulook.cpp   the view, the words, the screens but the Voyage's
-//   menuspace.cpp  the planets, the ringed one, the stars, the galaxy (OpenGL)
+//   menuspace.cpp  the planets, the stars, the galaxy (OpenGL)
+//   menulogo.cpp   the game's logo, the ringed planet
 //   menuvoyage.cpp the Voyage's screen
 #include <string>
 #include <unordered_map>
@@ -159,7 +160,7 @@ private:
     static std::string universeName(const std::string& spec); // as it is said (spec: its id, a variant after it)
 
     // ---- discs, drawn together: flush() sends them out, the painter's shapes then go over them (pixels)
-    // STAR a plain one; BALL lit, two bands across it (`bands`); PLANET a little planet with its own face, drawn from its
+    // STAR a plain one; BALL a moon, lit; PLANET a little planet with its own face, drawn from its
     // seed, `ringed` or not, `turn` how far it has turned, `lit`, gold and glint as levelPlanet's
     enum Kind { STAR, BALL, PLANET };
     struct Body { float x, y, r, kind, seed, lit, ringed, turn, alpha, c1[3], c2[3], gold, glint, tilt; };
@@ -176,14 +177,13 @@ private:
     };
     void planet(int level, Col own, float x, float y, float r, float lit, float alpha, float gold = 0.f, float glint = -1.f);
     void shadow(float x, float y, float r, float a); // a soft one, on the ground
-    void piece(int shape, float cx, float cy, float size, float turn, Col c, float alpha); // a piece of the game, a slab
-    void ring(float cx, float cy, float s, bool front, float sweep);
-    void ringedPlanet(float cx, float cy, float s, float opening); // the game's logo
+    void ringedPlanet(float cx, float cy, float s, float opening); // the game's logo (menulogo.cpp)
+    void makeLogo();
     void stars();
     struct Arm { vec2 c; float r, squash, at, tight, heart; }; // the galaxy: its heart, the chosen level's distance and angle, how fast it winds in
     void galaxy(const Arm& a, float farFrom, float farTo, float slide, float show);
     void make(); // (the programs, once)
-    GLuint bodyP_ = 0, ringP_ = 0, galaxyP_ = 0, vao_ = 0, quad_ = 0, inst_ = 0;
+    GLuint bodyP_ = 0, logoP_ = 0, galaxyP_ = 0, vao_ = 0, quad_ = 0, inst_ = 0;
     struct Star { float x, y; };
     std::vector<Star> stars_;
 
