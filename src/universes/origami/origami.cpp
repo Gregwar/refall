@@ -18,8 +18,9 @@
 //
 // Staging: calm, the cranes are still, the light soft and the creases faint; at mid, every two beats a few cranes
 // beat their wings; at a peak, half the flock beats its wings in turn every two beats, the kicks make one hop, the
-// creases come up and the light warms. The drop turns the sheet over to its coloured side and sets every crane
-// flying in slow loops in the margins (wings on the two-beat grid), until the peak ends and they land back. Slow
+// creases come up and the light warms. In the drop a giant ring of hinged paper
+// pyramids turns inside out round the well, another colour on every beat (ring.hpp), and every crane flies slow loops in
+// front of it (wings on the two-beat grid), until it ends and they land back. Slow
 // motion is the blue hour, a low light from the right. Game over folds the stack away row by row from the top. A new
 // song sends the cranes away and starts a new flock. Around a song: the setup opens the sheet out flat from its
 // folds (its old creases relaxing) as the light comes up; the teardown sends the flock off and folds the sheet back
@@ -61,50 +62,42 @@ using ugl::setMat;
 
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 vec3 lin(unsigned v) { return ugl::toLinear(hex(v)); }
-// Two palette colours blended in display space (a blend in linear light looks washed at mid values), to linear.
-vec3 mixHex(unsigned a, unsigned b, float t) { return ugl::toLinear(lerp(hex(a), hex(b), t)); }
 
-// The papers: the sheet and its other side (the drop), the seven papers of the pieces and their drop papers, the
-// back of the paper (seen when a cell folds over), the accent (a quad crane) on each side; foil: a
+// The papers: the sheet and its other side (one of the drop's ring's), the seven papers of the pieces, the
+// back of the paper (seen when a cell folds over), the accent (a quad crane); foil: a
 // metallic glint on the facets.
 struct VariantDef {
     const char* name;
     unsigned sheet, dropSheet;
-    unsigned piece[7], dropPiece[7]; // I O T S Z J L
-    unsigned back, accent, dropAccent;
+    unsigned piece[7]; // I O T S Z J L
+    unsigned back, accent;
     float foil;
 };
 const VariantDef VARIANTS[] = {
     // white paper, classic kami colours; the drop turns the sheet to its deep blue side
     {"KAMI", 0xebeae7, 0x1e2536,
      {0x2f9bd6, 0xf0b52e, 0x8a55c4, 0x3ea65e, 0xe0443e, 0x2c4fa8, 0xee7a2f},
-     {0x5ec4f5, 0xffd35a, 0xb98bf2, 0x66d68a, 0xff6a5e, 0x7d9bf5, 0xffa257},
-     0xf7f6f3, 0xd23b36, 0xffd35a, 0.f},
+     0xf7f6f3, 0xd23b36, 0.f},
     // a cool snow-grey sheet, soft papers; the drop: black paper and bright ones
     {"SNOW", 0xe2e5e8, 0x16171b,
      {0x5aa7d6, 0xe6bb4c, 0x9c7fd0, 0x62b37a, 0xe0706a, 0x5272bd, 0xe68f50},
-     {0x8fd6ff, 0xffe07a, 0xc9adff, 0x9ae8ad, 0xff9d96, 0x9cb4ff, 0xffb57a},
-     0xf8f8f8, 0x4c6bb8, 0xffe07a, 0.f},
+     0xf8f8f8, 0x4c6bb8, 0.f},
     // a graphite sheet, bright papers; the drop: a deep crimson side and pale papers
     {"GRAPHITE", 0x2a2b2f, 0x561923,
      {0x4cb8ec, 0xf5cb48, 0xb07de8, 0x5cc97a, 0xf0605a, 0x5d82e6, 0xf5913f},
-     {0x9fe2ff, 0xffe58a, 0xdcbcff, 0xa8f0b8, 0xffb8a8, 0xb4c6ff, 0xffc887},
-     0xefeeea, 0xf5cb48, 0xffe58a, 0.f},
+     0xefeeea, 0xf5cb48, 0.f},
     // an indigo sheet, pale papers; the drop turns it to its white side, the papers saturated
     {"INDIGO", 0x1f2a48, 0xeceae6,
      {0x8fd0f2, 0xf6dc78, 0xc1a6f2, 0x9ddc9a, 0xf59a96, 0xeef1f6, 0xf8b679},
-     {0x2a8fc9, 0xe0a820, 0x7f4dbd, 0x3a9a50, 0xd23c3c, 0x24407e, 0xe0702a},
-     0xf4f2ee, 0xf4df8e, 0xd23c3c, 0.f},
+     0xf4f2ee, 0xf4df8e, 0.f},
     // black paper and foil papers (silver, gold, copper...); the drop: a deep teal side
     {"FOIL", 0x151517, 0x0e3438,
      {0xc3c8d0, 0xdcb45a, 0x9c78d4, 0x52b88c, 0xdc8aa2, 0x5c88dc, 0xcc7a4a},
-     {0xe2e6ee, 0xf2cf72, 0xbd9cf2, 0x7ad8ac, 0xf2a8bc, 0x86aaf2, 0xe8965e},
-     0xe8e8ea, 0xdcb45a, 0xf2cf72, 1.f},
+     0xe8e8ea, 0xdcb45a, 1.f},
     // a pale celadon-grey sheet, deep jewel papers; the drop: a forest-green side, the papers lighter
     {"CELADON", 0xdfe5e1, 0x16291f,
      {0x2b7fb8, 0xd99a1e, 0x7a4aa8, 0x2f8a52, 0xc23b3b, 0x2b3f86, 0xd2632a},
-     {0x6cc0ee, 0xf6c54e, 0xb58ae6, 0x74d494, 0xf27a70, 0x8ea2f0, 0xf6a060},
-     0xf7f8f6, 0xc23b3b, 0xf6c54e, 0.f},
+     0xf7f8f6, 0xc23b3b, 0.f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
@@ -154,6 +147,7 @@ bool OrigamiUniverse::init(int width, int height) {
     colored(shapeVao_, shapeVbo_);
     glBindVertexArray(0);
 
+    ring_.init();
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -169,6 +163,7 @@ void OrigamiUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     shadowT_.create(std::max(1, width_ / 2), std::max(1, height_ / 2), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    ring_.resize(width_, height_);
     // the cranes keep their order; their places move to the new layout
     planSlots();
     std::vector<int> used(slots_.size(), 0);
@@ -744,14 +739,12 @@ void OrigamiUniverse::buildCranes() {
 
 vec3 OrigamiUniverse::sheet() const {
     const VariantDef& V = VARIANTS[variant_];
-    return mixHex(V.sheet, V.dropSheet, smoothstepf(0.f, 1.f, dev_));
+    return lin(V.sheet);
 }
 
 vec3 OrigamiUniverse::paper(int i) const {
     const VariantDef& V = VARIANTS[variant_];
-    const float k = smoothstepf(0.f, 1.f, dev_);
-    if (i >= 0 && i < 7) return mixHex(V.piece[i], V.dropPiece[i], k);
-    return mixHex(V.accent, V.dropAccent, k);
+    return lin(i >= 0 && i < 7 ? V.piece[i] : V.accent);
 }
 
 vec3 OrigamiUniverse::lightDir() const {
@@ -829,6 +822,7 @@ void OrigamiUniverse::drop(float strength) {
         }
     }
     dropMode_ = true;
+    if (!bare_) ring_.drop();
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
 }
 
@@ -1235,9 +1229,8 @@ void OrigamiUniverse::render(const Frame& f, GLuint fbo) {
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    // the sheet turns over to its coloured side on a DROP section's first beat, and back as it ends
-    dev_ = approach(dev_, music.inDrop ? 1.f : 0.f, music.inDrop ? 1.2f : 2.5f, dt);
-    flock_ = dropMode_ && wp > 0.3f ? 1.f : 0.f;
+    ring_.update(music, wdt);
+    flock_ = music.inDrop && dropMode_ && wp > 0.3f ? 1.f : 0.f;
     swell_ = approach(swell_, 0.f, 0.4f, dt);
     if (patternOut_) {
         patternA_ = std::max(0.f, patternA_ - dt / 1.2f);
@@ -1306,6 +1299,23 @@ void OrigamiUniverse::render(const Frame& f, GLuint fbo) {
     set1i(progPaper_, "uShadow", 0);
     set2f(progPaper_, "uShadowTexel", 1.f / shadowT_.w, 1.f / shadowT_.h);
     ugl::drawFullscreen();
+
+    // ---- The drop: the ring.
+    if (ring_.active() && !bare_) {
+        OrigamiRing::Look k;
+        k.sheet = sheet();
+        k.other = lin(VARIANTS[variant_].dropSheet);
+        for (int i = 0; i < 8; i++) k.paper[i] = paper(i);
+        k.light = L;
+        k.dark = dark;
+        k.warm = 0.35f + 0.25f * wm + 0.4f * wp;
+        k.level = 0.95f + 0.03f * wm + 0.04f * wp + 0.04f * swell_;
+        k.viewC = viewC_;
+        k.viewH = viewH_;
+        k.variant = variant_;
+        k.shadows = shadowT_.tex;
+        ring_.draw(sceneT_, k);
+    }
 
     // ---- The pieces (their alpha is the stack's mask for the bridge), the ghost and the cranes (no mask).
     glEnable(GL_BLEND);

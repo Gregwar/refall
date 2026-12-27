@@ -6,6 +6,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/origami/ring.hpp"
 
 class OrigamiUniverse : public Universe {
 public:
@@ -114,7 +115,6 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
     bool dropMode_ = false;
-    float dev_ = 0.f;          // the sheet turned to its coloured side (the drop) 0..1
     float swell_ = 0.f;        // the drop's light swell
     float flock_ = 0.f;        // the cranes asked to fly
     int pattern_ = 0;          // the sheet's crease pattern
@@ -132,5 +132,6 @@ private:
     float dimT_ = 0.f;
     bool bare_ = false; // this frame is a break's: the sheet and its cranes alone
     Bridge bridge_;
+    OrigamiRing ring_;  // the drop
     Rng rng_{321};
 };
