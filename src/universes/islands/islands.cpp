@@ -8,32 +8,25 @@
 // Life: sailboats, catamarans, speedboats and kayaks with their wakes, a seaplane, flocks of seabirds, clouds.
 //
 // The camera flies it like a drone: one continuous flight along the route, its altitude, speed, heading, pitch
-// and bank each on a critically damped spring (smooth to the second order), its altitude in log space (a climb
-// to the clouds and a dive back to the waves are each one smooth move). It turns its view to keep the island it
-// passes in the band beside the well, banks into the route's turns, and follows the terrain and what stands on it
-// ahead (it rises over a hill, a palm, a roof well before it). The music: calm parts are high, wide, slow shots
-// (and now and then a climb above the clouds, the sea curving away); mid is cruising, dipping low past the islands;
-// a peak skims the waves a few meters up; a build climbs; the drop is one big dive from up there down to the waves.
-// The day passes over the song: midday, the afternoon, the golden hour, the sunset, dusk (the villas light up).
+// and bank each on a critically damped spring (smooth to the second order), its altitude in log space (a climb and a
+// dive are each one smooth move). The horizon stands in the upper part of the picture, the sea open under it. It turns
+// its view to keep the island it passes in the band beside the well, banks a little into the route's turns, and follows
+// the terrain and what stands on it ahead (it rises over a hill, a palm, a roof well before it). The music: calm parts
+// are high, wide, slow shots; mid is cruising, dipping low past the islands; a peak skims the waves.
 // Before a song the drone's camera tilts down from the sky onto the sea and its islands; after it the camera tilts
 // back up into the sky.
-// Every cleared row releases a flock of seabirds beside the well (at dusk, it lights lanterns along the shore too).
+// Every cleared row releases a flock of seabirds beside the well (at night, it lights lanterns along the shore too).
 //
-// The look is a flat vector illustration: each surface one flat fill in two tones by the sun (smooth normals, a crisp
-// terminator), every colour border antialiased over about a pixel: a white surf rim round the beaches, the sand, two
-// greens, slate peaks, the cliffs; the sea in broad slowly flowing strokes in close tints of blue, the lighter cyan
-// shallows round the islands, a pale lagoon band ringed with a fine line; a pastel sky with flat puffs and a huge
-// ringed sun in pale creams, a flat grey blue haze, the lights at dusk. The well a dense navy pane, the HUD in matching
-// panes, pale lettering; the pieces flat pastel tiles (a piece one shape, clean inner corners) over a small offset
-// shadow.
-// The drops: the same shapes take the variant's neon palette (the strokes, the land, the sky and its ringed sun, the
-// puffs, zebra palms), washing in from the horizon toward the eye in 1.5 s and receding the same way at the drop's
-// end, held against flip flops (updatePsy; one pass, a per pixel blend: psyK in shaders.hpp). Each palette is a few
-// hue families, every surface in close tones of its own (the sea's strokes neighbouring shades of one hue, the lagoon
-// band a lighter tone of it; the land one family against the sea; the sky another; the sun an accent): tonal waves,
-// not stripes of colour; the strokes flow and swell less in a drop than the music would have them.
-// The variants are palettes: each its natural colours and hours, its archipelago (cays and villas, atolls and
-// bungalows, or limestone and white villages) and its drop's neons.
+// The look is a flat vector illustration in large plain colours: each surface one flat fill in two tones by the sun
+// (smooth normals, a crisp terminator), every colour border antialiased over about a pixel: a white surf rim round the
+// beaches, the sand, two greens, slate peaks, cliffs in three broad strata, white cascades off them with round puffs of
+// foam at their feet (cascades.cpp); the sea in broad slowly flowing strokes in close tones of one hue, a pale lagoon
+// band ringed with a fine line; a strong sky with flat puffs and a huge ringed sun; the land far away one silhouette.
+// The well a dense navy pane, the HUD in matching panes, pale lettering; the pieces flat tiles, the most vivid thing on
+// the screen (a piece one shape, clean inner corners) over a small offset shadow.
+// The variants are palettes, the same from a song's start to its end: each its hour and its colours, its archipelago
+// (cays and villas, atolls and bungalows, or limestone and white villages). A palette is a few hue families, every
+// surface in close tones of its own: tonal waves on the sea, not stripes of colour.
 #include "universes/islands/islands.hpp"
 
 #include <algorithm>
@@ -107,114 +100,61 @@ mat4 inverse(const mat4& mm) {
     return r;
 }
 
-// ---------------------------------------------------------------- the hours: the day passes over the song
-struct Hour {
-    float t, elev;              // song progress, the sun's elevation (degrees)
-    unsigned sun;
-    float sunK;
-    unsigned top, hor, low, fog;
-    float haze;                 // per meter at sea level
-};
-// a pastel day: a pale sky (the sun's color only tints the flat light), the haze a grey blue, into a pink dusk
-const Hour PASTEL_DAY[] = {
-    {0.00f, 64.f, 0xffffff, 1.f, 0xa4d4ec, 0xb8e0f0, 0x9ccbe0, 0x92b6c8, 1.f / 5500.f},
-    {0.42f, 46.f, 0xfffaf0, 1.f, 0xa0d0ea, 0xbee0ee, 0x9ccbe0, 0x96b8c8, 1.f / 5500.f},
-    {0.66f, 24.f, 0xfff0d8, 1.f, 0x9cc8e6, 0xdce4d8, 0xb0c8d0, 0xb0bec4, 1.f / 5200.f},
-    {0.80f, 9.f, 0xffd8b0, 1.f, 0x9cb8dc, 0xf6d6b0, 0xd0bcb4, 0xc8b4b0, 1.f / 5000.f},
-    {0.90f, 2.5f, 0xffc0a0, 1.f, 0x8ca4d4, 0xf8b8a0, 0xc4a4b0, 0xc0a0b0, 1.f / 5500.f},
-    {0.955f, -1.f, 0xf0b0b0, 1.f, 0x6e7cbc, 0xe8a0a4, 0x9c8cb0, 0x9c8cb0, 1.f / 5500.f},
-    {1.00f, -5.f, 0xa8a0d0, 1.f, 0x3c4688, 0x8c7aa8, 0x5c5a8c, 0x60608c, 1.f / 5500.f},
-};
-// the late afternoon: a warm pastel light from the start, the sunset, then dusk
-const Hour GOLDEN_DAY[] = {
-    {0.00f, 30.f, 0xfff0d8, 1.f, 0x9cc8e6, 0xe6e2d2, 0xb4c8d0, 0xb4c0c4, 1.f / 5200.f},
-    {0.40f, 14.f, 0xffdcb4, 1.f, 0x9cbade, 0xf4d6b2, 0xccbcb4, 0xc6b6b0, 1.f / 5000.f},
-    {0.70f, 5.f, 0xffc8a4, 1.f, 0x90a8d6, 0xf8c0a4, 0xc8a8b2, 0xc4a6b2, 1.f / 5300.f},
-    {0.88f, 0.f, 0xf4b4ac, 1.f, 0x7884c0, 0xeca8a6, 0xa494b2, 0xa094b2, 1.f / 5500.f},
-    {1.00f, -4.f, 0xb0a4d0, 1.f, 0x48528e, 0x9c84ac, 0x666494, 0x6a6a92, 1.f / 5500.f},
-};
-// a cool day: bluer pastels, into a lilac blue hour
-const Hour COOL_DAY[] = {
-    {0.00f, 60.f, 0xf4f8ff, 1.f, 0x9cc8ec, 0xc4e0f2, 0x9cc4e0, 0x98b4cc, 1.f / 5500.f},
-    {0.50f, 40.f, 0xf0f4ff, 1.f, 0x94c0ea, 0xc8dcf0, 0xa0c0dc, 0x9cb4ce, 1.f / 5500.f},
-    {0.80f, 12.f, 0xe4e4ff, 1.f, 0x8aa6dc, 0xd4d0ec, 0xaab0d0, 0xa8acca, 1.f / 5300.f},
-    {0.93f, 1.f, 0xd8c8f0, 1.f, 0x6c78c0, 0xc8b4dc, 0x9090bc, 0x9494bc, 1.f / 5500.f},
-    {1.00f, -5.f, 0xa4a0d8, 1.f, 0x3a4488, 0x8a80b0, 0x5c5a8c, 0x60608c, 1.f / 5500.f},
-};
-
 // ---------------------------------------------------------------- the variants: palettes
-// The drop's neons (display colors), in the order of shaders.hpp's N_ indices: the sea's three strokes and its calm
-// tint, the line round the lagoon band, the band, the foam; the sky low and high, the ringed sun's core, its five
-// rings, its two arms, its halo; the land: the rim, the sand, the two greens, the slate, the peaks, the cliffs low
-// and high, the far silhouette; the puffs lit and in shade; the trees (two low, one up the mountains).
-constexpr int NEON_COUNT = 32;
+// Each its hour and its colours (display), the same from the song's start to its end, in the calm and in the drop, in the
+// order of shaders.hpp's P_ indices: the sea's three strokes and its calm tint, the line round the lagoon band, the
+// band, the foam; the sky low and high, the ringed sun's core, its five rings, its halo; the land: the rim,
+// the sand, the two greens, the slate, the peaks, the far silhouette; the puffs lit and in shade; the trees
+// (two low, one up the mountains); the rock's three strata from the top down (the cliffs, and what hangs under an
+// island in flight).
+constexpr int PAL_COUNT = 31;
 struct VariantDef {
     const char* name;
-    // the land
-    unsigned sand, sandWet, grass, jungle, rock, cliff;
-    // the water: the shallows and the deep (the strokes are close tints of the deep)
-    unsigned shallow, deep;
-    // the flora
-    unsigned leaf, leaf2, trunk, fol1, fol2;
+    const char* hour;
     float cloudP;
-    const Hour* hours;
-    int hourCount;
+    float sunElev;             // the light's height (degrees)
+    float lights, stars;       // the windows and the lanterns lit, the stars
     int world;                 // the archipelago: 0 cays and villas, 1 atolls and bungalows, 2 limestone and white villages
-    // the well: its panes, the seven pieces (I O T S Z J L: flat pastels), the accent (light: it letters the HUD's
-    // accented lines on the navy panes)
+    // the well: its panes, the seven pieces (I O T S Z J L: flat, the most vivid thing on the screen), the accent
     unsigned backing;
     unsigned piece[7];
     unsigned accent;
-    unsigned neon[NEON_COUNT];
+    unsigned pal[PAL_COUNT];
 };
-#define HOURS(h) h, (int)(sizeof(h) / sizeof(h[0]))
 const VariantDef VARIANTS[] = {
-    // LAGOON: white sand cays and villas over turquoise shallows; the drop neon turquoise and lime: the sea in
-    // turquoise, aqua and teal, a pale aqua lagoon band, the land in limes and acid greens, a violet sky with lilac
-    // puffs, a gold ringed sun
-    {"LAGOON", 0xe9d49d, 0xeeede9, 0x7cc256, 0x3f8c5c, 0x4c6a72, 0x787661,
-     0x45cdd9, 0x3db6d1,
-     0x4f9e22, 0x7cbc30, 0x6e6a4c, 0x4f9a3c, 0x3a7e40, 0.42f, HOURS(PASTEL_DAY), 0,
-     0x0c1c30, {0xa2e4f4, 0xffe39a, 0xd9b0fe, 0x94e9ca, 0xffa0a6, 0xaac0ff, 0xffc198}, 0xff9a4a,
-     {0x14bcbc, 0x1ccbc6, 0x30d9cf, 0x1fc8c4, 0x109ca6, 0x62e8da, 0xd6fff4, 0x7c46dc, 0x5a2cb4, 0xfff4b0,
-      0xffd84c, 0xffc844, 0xffe070, 0xffbc3c, 0xffd05a, 0xffcc50, 0xffe080, 0xffe8a0, 0xeaff9c, 0xccf064,
-      0x88e03c, 0x5cc232, 0x48a836, 0xa4ec50, 0x6cc838, 0x4ca834, 0x3ca878, 0xeee2ff, 0xbfa2f2, 0x48b432,
-      0x64cc3a, 0x3a9a30}},
-    // CORAL: atolls with a peak in their lagoon, bungalows of thatch over turquoise water, pinkish sand; the drop
-    // magenta and cyan: the sea in cyans and azure, an ice blue lagoon band, the land in pinks and magentas, a violet
-    // sky with pink white puffs, a pale pink ringed sun
-    {"CORAL", 0xf0d6b8, 0xf2eee8, 0x6cc46a, 0x2e8a62, 0x4c6670, 0x7a6a62,
-     0x4cd6cc, 0x38b8c6,
-     0x46a02a, 0x86c234, 0x6e604a, 0x3e9a48, 0x2a7a44, 0.5f, HOURS(PASTEL_DAY), 1,
-     0x0c1c30, {0xa2e4f4, 0xffe39a, 0xd9b0fe, 0x94e9ca, 0xffa0a6, 0xaac0ff, 0xffc198}, 0xff7ad8,
-     {0x1cb0e6, 0x26c0ee, 0x44d0f6, 0x2abcec, 0x1488c4, 0x86e6ff, 0xe8fbff, 0x9050e6, 0x5c2cc0, 0xfff0f8,
-      0xffb4e2, 0xff96d4, 0xffcaec, 0xff84cc, 0xffa8dc, 0xff9cd8, 0xffc0e6, 0xffd6f0, 0xffd2f0, 0xff9cd6,
-      0xec4ca8, 0xc8308e, 0xa6247e, 0xf878c8, 0xd23c98, 0xa82480, 0xb0449a, 0xffe6f6, 0xd8a6ec, 0xd03894,
-      0xe854ae, 0xa82682}},
-    // GOLDEN: pale limestone islands with white villages, olives and cypresses, a deeper blue sea, the late afternoon
-    // into the sunset; the drop gold and violet: the sea in violets and purples, a lilac lagoon band, the land in golds
-    // and ambers, a sunset sky orange to rose with peach puffs, a pale gold ringed sun
-    {"GOLDEN", 0xecd9ae, 0xf0ece4, 0x9cba5a, 0x5a8a4c, 0x6a6a6e, 0x8c7a62,
-     0x4cc8dc, 0x3aa6d0,
-     0x6a9a3a, 0x9cb848, 0x7a6650, 0x6a8a44, 0x4a6a38, 0.32f, HOURS(GOLDEN_DAY), 2,
-     0x0c1c30, {0xa2e4f4, 0xffe39a, 0xd9b0fe, 0x94e9ca, 0xffa0a6, 0xaac0ff, 0xffc198}, 0xffc030,
-     {0x7c3cd2, 0x8a4adc, 0x9c5ee6, 0x8646d8, 0x5e2cae, 0xbe8cfa, 0xf4e8ff, 0xff9458, 0xe0566a, 0xfff4c8,
-      0xffe084, 0xffd064, 0xffea9c, 0xffc654, 0xffdc7c, 0xffd474, 0xffe49c, 0xfff0b4, 0xfff0b4, 0xffd872,
-      0xf2b234, 0xd88e24, 0xb8701e, 0xffca50, 0xe49e34, 0xbc7824, 0xc0743c, 0xffdcae, 0xf4a282, 0xd89a2a,
-      0xeab43c, 0xb47c22}},
-    // ULTRAVIOLET: cays and villas on a cool day into a lilac blue hour; the drop under a black light: the sea in
-    // indigos and ultra blues, a periwinkle lagoon band, the land glowing mint and jade, a near black indigo sky with
-    // lilac puffs, a pink and violet ringed sun
-    {"ULTRAVIOLET", 0xe6dcc0, 0xeef0f2, 0x6cbc78, 0x347e6c, 0x4a5e74, 0x6c7080,
-     0x48c0dc, 0x3a9ed0,
-     0x449a46, 0x78b84a, 0x66645a, 0x3e8e54, 0x2e7050, 0.45f, HOURS(COOL_DAY), 0,
-     0x0c1c30, {0xa2e4f4, 0xffe39a, 0xd9b0fe, 0x94e9ca, 0xffa0a6, 0xaac0ff, 0xffc198}, 0xb48cff,
-     {0x3828d8, 0x4434e6, 0x5848f2, 0x4030e0, 0x24189e, 0x7c72ff, 0xdad6ff, 0x3c1c8e, 0x170c42, 0xffe2fa,
-      0xff74e2, 0xe456f2, 0xff94ec, 0xcc4cf0, 0xf26cea, 0xd454f2, 0xff7ce4, 0xf2a4ff, 0xd2fff0, 0x8cffd8,
-      0x34f0b2, 0x1cc292, 0x12927a, 0x64ffca, 0x22caa2, 0x169a80, 0x2a8aa4, 0xcaaaff, 0x7c5adc, 0x1ab28a,
-      0x2ad2a2, 0x128c72}},
+    // LAGOON, midday: the sea in turquoises, a pale aqua lagoon band, limes and greens over terracotta rock, a deep blue
+    // sky with white puffs, a gold sun
+    {"LAGOON", "midday", 0.3f, 52.f, 0.f, 0.f, 0,
+     0x0c1c30, {0x74e0fa, 0xffd95c, 0xcd94ff, 0x66eaae, 0xff8490, 0x86a8ff, 0xffae62}, 0xff9a4a,
+     {0x12b4ba, 0x1ac4c2, 0x30d4cc, 0x1cc0bf, 0x0f97a4, 0x6cead8, 0xf2fffb, 0x4fb4f4, 0x1d62d2, 0xfff4b0,
+      0xffd84c, 0xffc844, 0xffe070, 0xffbc3c, 0xffd05a, 0xffe8a0, 0xf6fff0, 0xffe49a, 0x86d83c, 0x4cb23a,
+      0x3f8f4c, 0xb4ec62, 0x2f9a62, 0xffffff, 0xb4d6ff, 0x3f9e36, 0x5cc03c, 0x348c40, 0xf0a060, 0xc8623e,
+      0x8c3f4c}},
+    // CORAL, the pink hour: the sea in cyans and azure, an ice blue lagoon band, pinks and magentas over violet rock, a
+    // violet sky with pink white puffs, a pale pink sun
+    {"CORAL", "the pink hour", 0.3f, 30.f, 0.f, 0.f, 1,
+     0x0c1c30, {0x74e0fa, 0xffd95c, 0xcd94ff, 0x66eaae, 0xff8490, 0x86a8ff, 0xffae62}, 0xff7ad8,
+     {0x1ca8e0, 0x26b8ea, 0x44caf4, 0x2ab4e6, 0x1480c0, 0x86e6ff, 0xf0fcff, 0x9454e8, 0x5629b4, 0xfff0f8,
+      0xffb4e2, 0xff96d4, 0xffcaec, 0xff84cc, 0xffa8dc, 0xffd6f0, 0xf4fbff, 0xffc2e4, 0xf060b0, 0xcc3892,
+      0xa82a84, 0xff8ccc, 0xa83c9a, 0xffe6f6, 0xd8a6ec, 0xc02c86, 0xe04aa4, 0xa02880, 0xb884f4, 0x7e4ed0,
+      0x522f9c}},
+    // GOLDEN, sunset: limestone islands with white villages; the sea in violets, a lilac lagoon band, golds and ambers
+    // over plum rock, an orange to rose sky with peach puffs, a pale gold sun
+    {"GOLDEN", "sunset", 0.26f, 18.f, 0.35f, 0.f, 2,
+     0x0c1c30, {0x74e0fa, 0xffd95c, 0xcd94ff, 0x66eaae, 0xff8490, 0x86a8ff, 0xffae62}, 0xffc030,
+     {0x7238c4, 0x8044d0, 0x9458dc, 0x7c40cc, 0x5a2aa6, 0xbe8cfa, 0xf6ecff, 0xff9a58, 0xdc5068, 0xfff4c8,
+      0xffe084, 0xffd064, 0xffea9c, 0xffc654, 0xffdc7c, 0xfff0b4, 0xfaf2ff, 0xffd888, 0xf0b236, 0xd28a26,
+      0xa86034, 0xffd060, 0xb2583e, 0xffdcae, 0xf4a282, 0xc88222, 0xe4a834, 0xa86a24, 0xd0708c, 0x984270,
+      0x642a5c}},
+    // ULTRAVIOLET, night: the sea in indigos and ultra blues, a periwinkle lagoon band, mint and jade over purple rock, a
+    // near black indigo sky, its stars, lilac puffs, a pink and violet moon ringed like the sun, the lights lit
+    {"ULTRAVIOLET", "night", 0.28f, 34.f, 1.f, 1.f, 0,
+     0x0c1c30, {0x74e0fa, 0xffd95c, 0xcd94ff, 0x66eaae, 0xff8490, 0x86a8ff, 0xffae62}, 0xb48cff,
+     {0x3a2cd2, 0x4638e0, 0x5a4cf0, 0x4234da, 0x281c9c, 0x7c72ff, 0xe2deff, 0x4a249c, 0x1a0e4a, 0xffe2fa,
+      0xff74e2, 0xe456f2, 0xff94ec, 0xcc4cf0, 0xf26cea, 0xf2a4ff, 0xe8f0ff, 0xa4f6dc, 0x34e4ac, 0x1cb48c,
+      0x167e7c, 0x70ffd0, 0x1f7a86, 0xcaaaff, 0x7c5adc, 0x179c80, 0x28c49a, 0x127a6c, 0xd884ec, 0x9a4cd2,
+      0x6632ae}},
 };
-#undef HOURS
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 // The variants' former names (saved settings, campaigns, --universe): each to the palette nearest its look.
 const std::vector<std::pair<std::string, int>> FORMER_VARIANTS = {
@@ -264,19 +204,9 @@ isl::Style styleFor(int v) {
     return s;
 }
 
-// Test hooks: REFALL_ISLANDS_TOD=T holds the hour (0 midday .. 1 dusk), REFALL_ISLANDS_ALT=A holds the altitude (m),
-// REFALL_ISLANDS_S=S starts the flight S meters along the route.
-float hookTod() {
-    static const float v = std::getenv("REFALL_ISLANDS_TOD") ? (float)std::atof(std::getenv("REFALL_ISLANDS_TOD")) : -1.f;
-    return v;
-}
+// Test hooks: REFALL_ISLANDS_ALT=A holds the altitude (m), REFALL_ISLANDS_S=S starts the flight S meters along the route.
 float hookAlt() {
     static const float v = std::getenv("REFALL_ISLANDS_ALT") ? (float)std::atof(std::getenv("REFALL_ISLANDS_ALT")) : -1.f;
-    return v;
-}
-// REFALL_ISLANDS_PSY=K holds the drop's paint at K (0 natural .. 1 all neon, between: the front on its way in).
-float hookPsy() {
-    static const float v = std::getenv("REFALL_ISLANDS_PSY") ? (float)std::atof(std::getenv("REFALL_ISLANDS_PSY")) : -1.f;
     return v;
 }
 float hookS() {
@@ -285,7 +215,7 @@ float hookS() {
 }
 
 constexpr float BACK_Z = -0.3f;
-// The well's pane, dense (a drop's neons barely through), and the HUD's, lighter (about 88 % and 62 % in
+// The well's pane, dense (the world barely through), and the HUD's, lighter (about 88 % and 62 % in
 // display terms), blended in the scene's linear light (the corner lines, the title and the section, have none)
 constexpr float PANE_A = 0.982f, HUD_PANE_A = 0.88f;
 
@@ -297,11 +227,13 @@ constexpr float PANE_A = 0.982f, HUD_PANE_A = 0.88f;
 
 bool IslandsUniverse::init(int width, int height) {
     using sh::with;
-    progSky_ = ugl::program(ugl::FULLSCREEN_VS, with(sh::SKY_FS, sh::COMMON, sh::PSY_GLSL).c_str(), "islands sky");
-    progTerrain_ = ugl::program(sh::TERRAIN_VS, with(sh::TERRAIN_FS, sh::COMMON, sh::PSY_GLSL).c_str(), "islands terrain");
-    progObj_ = ugl::program(sh::OBJ_VS, with(sh::OBJ_FS, sh::COMMON, sh::PSY_GLSL).c_str(), "islands objects");
-    progWater_ = ugl::program(ugl::FULLSCREEN_VS, with(sh::WATER_FS, sh::COMMON, sh::PSY_GLSL).c_str(), "islands water");
-    progCloud_ = ugl::program(sh::CLOUD_VS, with(sh::CLOUD_FS, sh::COMMON, sh::PSY_GLSL).c_str(), "islands clouds");
+    progSky_ = ugl::program(ugl::FULLSCREEN_VS, with(sh::SKY_FS, sh::COMMON, sh::STROKES).c_str(), "islands sky");
+    progTerrain_ = ugl::program(sh::TERRAIN_VS, with(sh::TERRAIN_FS, sh::COMMON, sh::STROKES).c_str(), "islands terrain");
+    progObj_ = ugl::program(sh::OBJ_VS, with(sh::OBJ_FS, sh::COMMON, sh::STROKES).c_str(), "islands objects");
+    progWater_ = ugl::program(ugl::FULLSCREEN_VS, with(sh::WATER_FS, sh::COMMON, sh::STROKES).c_str(), "islands water");
+    progCloud_ = ugl::program(sh::CLOUD_VS, with(sh::CLOUD_FS, sh::COMMON, sh::STROKES).c_str(), "islands clouds");
+    progFall_ = ugl::program(sh::FALL_VS, with(sh::FALL_FS, sh::COMMON, sh::STROKES).c_str(), "islands cascades");
+    progFoam_ = ugl::program(sh::FOAM_VS, with(sh::FOAM_FS, sh::COMMON).c_str(), "islands foam");
     progGlow_ = ugl::program(sh::GLOW_VS, sh::GLOW_FS, "islands glow");
     progFlat_ = ugl::program(sh::FLAT_VS, sh::FLAT_FS, "islands flat");
     progFinal_ = ugl::program(ugl::FULLSCREEN_VS, sh::FINAL_FS, "islands final");
@@ -369,6 +301,16 @@ bool IslandsUniverse::init(int width, int height) {
     };
     sprite(glowVao_, glowVbo_, 2);
     sprite(cloudVao_, cloudVbo_, 2);
+    sprite(foamVao_, foamVbo_, 2);
+    // the cascades: position, across, down (meters), seed
+    glGenVertexArrays(1, &fallVao_);
+    glGenBuffers(1, &fallVbo_);
+    glBindVertexArray(fallVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, fallVbo_);
+    for (int i = 0; i < 2; i++) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribPointer(i, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 6, (void*)(sizeof(float) * 3 * i));
+    }
 
     glGenVertexArrays(1, &flatVao_);
     glGenBuffers(1, &flatVbo_);
@@ -460,7 +402,7 @@ IslandsUniverse::~IslandsUniverse() {
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
     if (msColor_) glDeleteRenderbuffers(1, &msColor_);
     if (msDepth_) glDeleteRenderbuffers(1, &msDepth_);
-    for (GLuint p : {progSky_, progTerrain_, progObj_, progWater_, progCloud_, progGlow_, progFlat_, progFinal_, progShape_})
+    for (GLuint p : {progSky_, progTerrain_, progObj_, progWater_, progCloud_, progGlow_, progFall_, progFoam_, progFlat_, progFinal_, progShape_})
         glDeleteProgram(p);
     for (int m = 0; m < isl::M_COUNT; m++) {
         glDeleteVertexArrays(1, &meshVao_[m]);
@@ -468,15 +410,15 @@ IslandsUniverse::~IslandsUniverse() {
         glDeleteBuffers(1, &instVbo_[m]);
     }
     for (int l = 0; l < isl::LOD_COUNT; l++) glDeleteBuffers(1, &idx_[l]);
-    for (GLuint v : {glowVao_, cloudVao_, flatVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
-    for (GLuint b : {quadVbo_, glowVbo_, cloudVbo_, flatVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
+    for (GLuint v : {glowVao_, cloudVao_, foamVao_, fallVao_, flatVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
+    for (GLuint b : {quadVbo_, glowVbo_, cloudVbo_, foamVbo_, fallVbo_, flatVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
 }
 
 // =====================================================================================================
 // Song, level
 // =====================================================================================================
 
-vec3 IslandsUniverse::backdrop() const { return mixDisplay(sky_.hor, lin(VARIANTS[variant_].shallow), 0.35f); }
+vec3 IslandsUniverse::backdrop() const { return mixDisplay(lin(VARIANTS[variant_].pal[7]), lin(VARIANTS[variant_].pal[1]), 0.5f); }
 // the sea's strokes' size (world meters per unit of their field), from the altitude
 float IslandsUniverse::swirlScale() const { return std::min(35.f + alt_ * 0.85f, 2500.f); }
 vec3 IslandsUniverse::pieceCol(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
@@ -498,10 +440,6 @@ void IslandsUniverse::setSong(const SongLook& t, float seconds) {
     const bool changed = v != variant_ || builtVariant_ < 0;
     variant_ = v;
     seed_ = t.seed ? t.seed : 1;
-    songLen_ = t.duration > 20.f ? t.duration : 200.f;
-    const float remaining = t.remaining > 0.f ? t.remaining : songLen_;
-    songT_ = std::max(0.f, songLen_ - remaining);
-    if (seconds <= 0.f) todInit_ = false;
     if (changed && seconds > 0.f) builtVariant_ = -2; // rebuilt on the next frame (a new archipelago)
 }
 
@@ -509,7 +447,6 @@ void IslandsUniverse::setLevel(int level, float energy, float seconds, float imp
     (void)impact;
     level = std::clamp(level, 0, 2);
     energy_ = energy;
-    if (level < 2) dropMode_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
@@ -523,35 +460,6 @@ void IslandsUniverse::setLevel(int level, float energy, float seconds, float imp
     lvTo_ = (float)level;
     lvT_ = 0.f;
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 7.f);
-}
-
-// The drop: one big dive, from wherever the camera is down low over the waves.
-void IslandsUniverse::drop(float strength) {
-    dropMode_ = true;
-    diveT_ = 0.f;
-    (void)strength;
-}
-
-// The drops: the neons wash in from the horizon toward the eye in about 1.5 s, recede the same way (back out to
-// the horizon) at the drop's end. Held against flip flops: once in, at least 6 s; out only once the drop has been over
-// 1.5 s (a short gap between two drops stays neon); once out, at least 3 s before washing in again. The front moves
-// at a steady pace (eased at both ends), never jumps: a change of mind mid way turns it round smoothly.
-void IslandsUniverse::updatePsy(bool inDrop, float dt) {
-    psyHold_ += dt;
-    psyOff_ = inDrop ? 0.f : psyOff_ + dt;
-    if (!psyOn_ && inDrop && psyHold_ >= 3.f) {
-        psyOn_ = true;
-        psyHold_ = 0.f;
-    } else if (psyOn_ && overT_ >= 0.f) {
-        psyOn_ = false; // (game over: back to the plain look at once, no hold)
-        psyHold_ = 0.f;
-    } else if (psyOn_ && psyOff_ >= 1.5f && psyHold_ >= 6.f) {
-        psyOn_ = false;
-        psyHold_ = 0.f;
-    }
-    psyT_ = saturate(psyT_ + (psyOn_ ? dt : -dt) / 1.5f);
-    psy_ = smoothstepf(0.f, 1.f, psyT_);
-    if (hookPsy() >= 0.f) psy_ = hookPsy();
 }
 
 vec2 IslandsUniverse::project(const vec3& p) const { return layout::project(bvp_, p, width_, height_); }
@@ -594,8 +502,6 @@ void IslandsUniverse::buildWorld() {
         }
     }
     fleet_.clear();
-    pods_.clear();
-    sparks_.clear();
     // Test hook: REFALL_ISLANDS_FLEET=N starts with a fleet of N boats (as if N rows had been cleared)
     if (const char* fl = std::getenv("REFALL_ISLANDS_FLEET")) {
         const int n = std::atoi(fl);
@@ -745,7 +651,7 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
     // ---- the altitude wanted, always well above the sea (a drone looking down on it): calm wide (and only now and then
     // a climb above the clouds), mid cruising with climbs and dives, a peak at its lowest, still well above the water
     const float cyc = 0.5f - 0.5f * std::cos(calmPhase_ * TAU);
-    float aCalm = std::exp(lerpf(std::log(150.f), std::log(1700.f), smoothstepf(0.55f, 0.95f, cyc)) + 0.5f * std::sin(cruisePhase_ * TAU * 1.3f));
+    float aCalm = std::exp(lerpf(std::log(75.f), std::log(300.f), smoothstepf(0.55f, 0.95f, cyc)) + 0.2f * std::sin(cruisePhase_ * TAU * 1.3f));
     float aMid = std::max(32.f, 62.f * std::exp(0.75f * std::sin(cruisePhase_ * TAU) + 0.35f * std::sin(cruisePhase_ * TAU * 2.7f + 1.f)));
     float aPeak = 26.f + 6.f * std::sin(cruisePhase_ * TAU * 3.1f);
     if (hero && !hero->gap) {
@@ -757,14 +663,8 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
         aCalm = std::exp(lerpf(std::log(aCalm), std::log(hero->orbit ? 120.f : 50.f), k * 0.8f));
     }
     float target = wc * std::log(aCalm) + wm * std::log(aMid) + wp * std::log(aPeak);
-    float omega = 0.42f;
-    buildK_ = approach(buildK_, section == "BUILD" ? 1.f : 0.f, section == "BUILD" ? 0.35f : 0.6f, wdt);
-    target = lerpf(target, std::max(target, std::log(620.f)), buildK_);
-    if (diveT_ < 9.f) {
-        diveT_ += wdt;
-        target = std::log(20.f);
-        omega = 0.52f;
-    }
+    const float omega0 = 0.42f;
+    float omega = omega0;
     if (hookAlt() > 0.f) target = std::log(hookAlt());
     // ahead: the terrain and what stands on it
     float hard = 0.f;
@@ -800,7 +700,7 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
         alt_ += 0.5f * (x + std::sqrt(x * x + 1.f));
     }
     // ---- the speed: from the altitude (the same sense of speed high and low) and the music
-    float vT = (9.f + 3.f * std::sqrt(alt_)) * (0.62f + 0.42f * lv_ + 0.25f * energy_ + 0.2f * dropK_) * (hero && hero->orbit ? 0.85f : 1.f) * lerpf(1.f, 0.35f, slow_);
+    float vT = (9.f + 3.f * std::sqrt(alt_)) * (0.62f + 0.42f * lv_ + 0.25f * energy_) * (hero && hero->orbit ? 0.85f : 1.f) * lerpf(1.f, 0.35f, slow_);
     {
         // never a fast turn: the speed is capped by the route's curvature a little ahead (a turn rate under ~7 deg/s)
         float k = 0.f;
@@ -861,13 +761,12 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
     // the pitch: looking down on the sea and the islands at any height, the horizon kept in view high in the picture
     // (from very high, a little less: the curved sea's horizon dips)
     const float la = std::log(alt_);
-    float p = -lerpf(0.3f, 0.38f, smoothstepf(std::log(25.f), std::log(600.f), la));
-    p = lerpf(p, -0.3f, smoothstepf(std::log(1300.f), std::log(2200.f), la));
+    float p = -lerpf(0.13f, 0.2f, smoothstepf(std::log(30.f), std::log(300.f), la));
     if (wF > 0.f) p = lerpf(p, std::clamp(pitchF * 0.5f + p * 0.5f, -1.f, 0.f), wF * smoothstepf(std::log(400.f), std::log(30.f), la) * 0.6f);
     if (!camInit_) { pitch_.x = p; pitch_.v = 0.f; }
     pitch_.step(p, 0.55f, wdt);
     // the bank: into the route's turns, a coordinated turn's angle, gentle
-    const float bankT = std::clamp(std::atan(vel_ * vel_ * rp.curv / 9.81f) * 0.9f, -0.26f, 0.26f);
+    const float bankT = std::clamp(std::atan(vel_ * vel_ * rp.curv / 9.81f) * 0.5f, -0.12f, 0.12f);
     if (!camInit_) { bank_.x = bankT; bank_.v = 0.f; }
     bank_.step(bankT, 1.f, wdt);
     camInit_ = true;
@@ -876,8 +775,8 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
     dbgT += dt;
     if (dbg && dbgT > 1.f) {
         dbgT = 0.f;
-        std::fprintf(stderr, "[islands] s %.0f alt %.1f (target %.1f, floor %.1f) v %.1f pitch %.2f yawOff %.2f lv %.2f sec %s dive %.1f hero %d islands %zu\n",
-                     s_, alt_, std::exp(target), fl, vel_, pitch_.x, yawOff_.x, lv_, section.c_str(), diveT_, hero ? (hero->orbit ? 2 : 1) : 0,
+        std::fprintf(stderr, "[islands] s %.0f alt %.1f (target %.1f, floor %.1f) v %.1f pitch %.2f yawOff %.2f lv %.2f sec %s hero %d islands %zu\n",
+                     s_, alt_, std::exp(target), fl, vel_, pitch_.x, yawOff_.x, lv_, section.c_str(), hero ? (hero->orbit ? 2 : 1) : 0,
                      world_->islands.size());
     }
 
@@ -1407,8 +1306,7 @@ void IslandsUniverse::updateFleet(float dt) {
         b.launchT += dt;
         b.unfurl = b.launchT > 50.f ? 1.f : smoothstepf(0.3f, 2.8f, b.launchT);
         b.size = scaleT * (b.big ? 1.25f : 1.f);
-        // the regatta: faster through the drop
-        const float cruise = b.cruise * (1.f + 1.2f * dropK_);
+        const float cruise = b.cruise * (0.8f + 0.25f * lv_);
         // its place in the fleet sails along the route at its speed; the boat itself follows it (see the helm)
         b.sb += (double)(cruise * dt);
         const double rel = b.sb - s_;
@@ -1509,60 +1407,6 @@ void IslandsUniverse::popCheck(std::vector<Boat>& list, const char* what, float 
     }
 }
 
-// On the drop's beat grid (every two beats): dolphins leap, landing on the next beat; fireworks at dusk.
-void IslandsUniverse::dropBeat(double beatLen) {
-    if (dropK_ < 0.4f) return;
-    if (pods_.empty()) {
-        for (int side = -1; side <= 1; side += 2) {
-            Pod pod;
-            pod.relF = rng_.range(45.f, 80.f);
-            pod.relS = side * rng_.range(30.f, 48.f);
-            for (int i = 0; i < 5; i++) {
-                Dolphin d;
-                d.off = vec3(rng_.range(-9.f, 9.f), 0.f, rng_.range(-6.f, 6.f));
-                d.size = rng_.range(2.2f, 2.8f);
-                d.seed = rng_.uniform();
-                pod.d.push_back(d);
-            }
-            pods_.push_back(pod);
-        }
-    }
-    for (Pod& pod : pods_) {
-        int n = 2 + rng_.irange(0, 1); // two or three of the pod leap together
-        for (Dolphin& d : pod.d) {
-            if (n <= 0) break;
-            if (worldTime_ - d.t0 < d.dur + 0.3f || rng_.chance(0.3f)) continue;
-            d.t0 = worldTime_;
-            d.dur = (float)(2.0 * beatLen) * 0.98f;
-            n--;
-        }
-    }
-    if (lights_ > 0.3f) firework();
-}
-
-void IslandsUniverse::firework() {
-    // above a lit villa or village in view (else over the sea), beside the well
-    std::vector<vec3> spots;
-    for (const Draw& d : draws_) {
-        if (d.dist > 4500.f || d.dist < 150.f) continue;
-        if (d.I->type != isl::T_VILLA && d.I->type != isl::T_VILLAGE) continue;
-        const vec3 c(d.I->focus.x, 0.f, d.I->focus.z);
-        if (dot(normalize(c - eye_), fwd_) < 0.55f) continue;
-        spots.push_back(c);
-    }
-    if (spots.empty()) spots.push_back(seaPointInBand(rng_.chance(0.5f) ? 1 : -1, 900.f));
-    const vec3 c = spots[(size_t)rng_.irange(0, (int)spots.size() - 1)];
-    const float S = std::clamp(length(c - eye_) / 600.f, 0.8f, 3.f);
-    const vec3 at = c + vec3(rng_.range(-40.f, 40.f), rng_.range(70.f, 120.f) * S, rng_.range(-40.f, 40.f));
-    const vec3 col = lerp(pieceCol(rng_.irange(0, 6)), vec3(1.f, 0.85f, 0.6f), 0.12f);
-    for (int i = 0; i < 44; i++) {
-        const float a = rng_.range(0.f, TAU), z = rng_.range(-1.f, 1.f);
-        const float r = std::sqrt(1.f - z * z);
-        const vec3 dir(r * std::cos(a), z, r * std::sin(a));
-        sparks_.push_back({at, dir * (rng_.range(15.f, 19.f) * S), col, 0.f, rng_.range(1.8f, 2.6f)});
-    }
-}
-
 void IslandsUniverse::updateBirds(float dt) {
     for (Flock& f : flocks_) {
         f.age += dt;
@@ -1580,7 +1424,7 @@ void IslandsUniverse::updateBirds(float dt) {
 }
 
 void IslandsUniverse::lightLanterns(int n) {
-    // along the shore of the nearest island in view (the lights at dusk)
+    // along the shore of the nearest island in view (the lights at night)
     std::shared_ptr<isl::Island> best;
     float bd = 1e9f;
     for (const auto& I : world_->islands) {
@@ -1620,7 +1464,7 @@ void IslandsUniverse::buildClouds(float worldTime) {
             const float dx = cx - eye_.x, dz = cz - eye_.z;
             if (dx * dx + dz * dz > R * R) continue;
             const float base = 640.f + 280.f * isl::hashf(h + 3u);
-            const float S = 120.f + 300.f * isl::hashf(h + 4u) * isl::hashf(h + 5u) + 60.f;
+            const float S = 230.f + 330.f * isl::hashf(h + 4u) * isl::hashf(h + 5u);
             const int n = 5 + (int)(isl::hashf(h + 6u) * 9.f);
             for (int k = 0; k < n; k++) {
                 const uint32_t hk = h * 31u + (uint32_t)k * 977u;
@@ -1787,7 +1631,7 @@ void IslandsUniverse::onEvent(const GameEvent& ev, const Game& game) {
             dst--;
         }
         std::memcpy(ids_, ni, sizeof(ids_));
-        // the world: a flock of seabirds per clear (bigger with the rows), lanterns along the shore at dusk
+        // the world: a flock of seabirds per clear (bigger with the rows), lanterns along the shore at night
         // a sailboat launched for each cleared row (its sails in the row's colors), a big catamaran for a quad
         if (ev.count >= 4) {
             std::vector<int> all;
@@ -1850,7 +1694,7 @@ void IslandsUniverse::buildBoard(const Game& g) {
     if (bare_) return;
     const VariantDef& V = VARIANTS[variant_];
     const vec3 back = lin(V.backing);
-    // a plain deep navy pane, sharp cornered, no rule, no shade, dense (the drops' neons barely show through: the
+    // a plain deep navy pane, sharp cornered, no rule, no shade, dense (the world barely shows through: the
     // pieces read over them); HOLD and NEXT in the same panes (the score's column and the bonus gauge without), the
     // lettering pale. The same in the calm and in the drops: nothing fades, no ink turns over at a drop's edges.
     auto pane = [&](float x, float y, float hw, float hh, float a = HUD_PANE_A) { quad(vec3(x, y, BACK_Z), hw, hh, back, a, 0.f, 0.f); };
@@ -1942,7 +1786,7 @@ void IslandsUniverse::buildBoard(const Game& g) {
                     if (c[0] == x && c[1] == y) return true;
                 return false;
             };
-            // on the tiles' plane: the piece's pastel outline, a little lighter, over a light translucent fill
+            // on the tiles' plane: the piece's outline, a little lighter, over a light translucent fill
             const vec3 ink = mixDisplay(pieceCol(pc.type), vec3(1.f), 0.1f);
             const float in = 0.06f, w = 0.065f, zz = 0.002f;
             for (auto& c : gc)
@@ -2024,22 +1868,8 @@ void IslandsUniverse::flushShapes() {
     shapes_.clear();
 }
 
-const char* IslandsUniverse::hourName() const {
-    const float t = todShown_;
-    if (VARIANTS[variant_].hours == GOLDEN_DAY) {
-        if (t < 0.3f) return "golden hour";
-        if (t < 0.66f) return "sunset";
-        return "dusk";
-    }
-    if (t < 0.38f) return "midday";
-    if (t < 0.64f) return "afternoon";
-    if (t < 0.8f) return "golden hour";
-    if (t < 0.93f) return "sunset";
-    return "dusk";
-}
+const char* IslandsUniverse::hourName() const { return VARIANTS[variant_].hour; }
 
-// The HUD's inks (sRGB): the lettering on its navy panes, a warm white all along (a faint dark halo), the accent a
-// light cyan.
 void IslandsUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     ink = hex(0xf6f4ee);
     halo = hex(0x0c1c30);
@@ -2118,53 +1948,34 @@ void IslandsUniverse::hudLine(const HudText& h, text::Line& out) {
 
 void IslandsUniverse::setCommon(GLuint p) {
     const VariantDef& V = VARIANTS[variant_];
-    set3f(p, "uSunDir", sky_.sunDir);
-    set3f(p, "uSkyTop", sky_.top);
-    set3f(p, "uSkyHor", sky_.hor);
-    set3f(p, "uSkyLow", sky_.low);
-    set3f(p, "uFogCol", sky_.fog);
+    set3f(p, "uSunDir", sunDir_);
     set3f(p, "uEye", eye_);
     set1f(p, "uCurv", curv_);
     set1f(p, "uTime", worldTime_);
-    set1f(p, "uNight", night_);
-    set1f(p, "uHaze", sky_.haze);
-    set1f(p, "uHazeH", 950.f);
     set1f(p, "uDip", std::sqrt(2.f * alt_ * curv_));
-    set3f(p, "uFlatLit", flatLit_);
-    set3f(p, "uFlatShade", flatShade_);
-    // the strokes, the drop
-    set1f(p, "uPsy", psy_);
+    // the strokes
     set1f(p, "uFlow", flowT_);
     set1f(p, "uPulse", pulse_);
     set1f(p, "uSwirl", swirlScale());
     ugl::set2f(p, "uSwirlO", swirlO_.x, swirlO_.y);
-    float neon[NEON_COUNT * 3];
-    for (int i = 0; i < NEON_COUNT; i++) {
-        const vec3 c = lin(V.neon[i]);
-        neon[i * 3] = c.x; neon[i * 3 + 1] = c.y; neon[i * 3 + 2] = c.z;
+    float pal[PAL_COUNT * 3];
+    for (int i = 0; i < PAL_COUNT; i++) {
+        const vec3 c = lin(V.pal[i]);
+        pal[i * 3] = c.x; pal[i * 3 + 1] = c.y; pal[i * 3 + 2] = c.z;
     }
-    glUniform3fv(ugl::U(p, "uNeon"), NEON_COUNT, neon);
+    glUniform3fv(ugl::U(p, "uPal"), PAL_COUNT, pal);
 }
 
 void IslandsUniverse::drawTerrain(GLuint prog, int mode) {
-    const VariantDef& V = VARIANTS[variant_];
     glUseProgram(prog);
     set1i(prog, "uMode", mode);
-    set3f(prog, "uSand", lin(V.sand));
-    set3f(prog, "uSandWet", lin(V.sandWet));
-    set3f(prog, "uGrass", lin(V.grass));
-    set3f(prog, "uJungle", lin(V.jungle));
-    set3f(prog, "uRock", lin(V.rock));
-    set3f(prog, "uCliff", lin(V.cliff));
-    set3f(prog, "uFoam", vec3(0.95f, 0.97f, 1.f));
-    const GLint uOff = ugl::U(prog, "uOff"), uSeed = ugl::U(prog, "uSeed"), uFallA = ugl::U(prog, "uFallA"), uFallW = ugl::U(prog, "uFallW");
+    const GLint uOff = ugl::U(prog, "uOff"), uSeed = ugl::U(prog, "uSeed"), uCliffH = ugl::U(prog, "uCliffH");
     for (const Draw& d : draws_) {
         const isl::Island& I = *d.I;
         if (mode == 1 && I.type == isl::T_ISLET && d.dist > 6000.f) continue;
         glUniform3f(uOff, I.x - eye_.x, -eye_.y, I.z - eye_.z);
         glUniform1f(uSeed, (float)(I.seed % 997u) * 0.37f);
-        glUniform1f(uFallA, I.fallA);
-        glUniform1f(uFallW, I.fallW);
+        glUniform1f(uCliffH, isl::cliffHeight(I));
         glBindVertexArray(I.vao);
         glDrawElements(GL_TRIANGLES, idxCount_[I.lod], GL_UNSIGNED_INT, nullptr);
     }
@@ -2197,7 +2008,6 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.4f, slow_);
     time_ += f.paused ? 0.f : dt;
     worldTime_ += wdt;
-    if (!f.paused) songT_ += dt;
     const VariantDef& V = VARIANTS[variant_];
 
     // ---- Staging.
@@ -2205,70 +2015,14 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
-    // the drop's beat (every two beats: the dolphins' leaps)
-    if (!f.paused && music.hasSong) {
-        const double hb = std::floor(music.beat / 2.0 + 1e-4);
-        if (lastHalf_ < 0.0 || hb < lastHalf_ - 8.0) lastHalf_ = hb;
-        if (hb > lastHalf_) {
-            lastHalf_ = hb;
-            dropBeat(60.0 / std::max(60.f, music.bpm));
-        }
-    }
     std::string section;
     for (const HudText& h : f.hud)
         if (h.role == HUD_SECTION) section = h.text;
-    // the drop: the whole drop section (from the HUD's section, else the drop's peak), eased in, out over seconds
+    // ---- The light: the variant's hour, always the same.
     {
-        const bool inDrop = section.empty() ? dropMode_ : section == "DROP";
-        const float target = inDrop && overT_ < 0.f ? 1.f : 0.f;
-        dropK_ = approach(dropK_, target, target > dropK_ ? 1.2f : 0.4f, dt);
-        if (dropK_ < 0.03f) pods_.clear();
-        // (the neons: the song plan's drop, music.inDrop, which ends a little before the section does: they have
-        // receded by its end)
-        updatePsy((music.hasSong ? music.inDrop : dropMode_) && overT_ < 0.f && !f.paused, f.paused ? 0.f : dt);
-    }
-
-    // ---- The hour: the day passes over the song.
-    {
-        float t = saturate(songT_ / std::max(20.f, songLen_));
-        if (hookTod() >= 0.f) t = hookTod();
-        tod_ = t;
-        if (!todInit_) { todShown_ = tod_; todInit_ = true; }
-        todShown_ = std::fabs(tod_ - todShown_) > 0.2f ? approach(todShown_, tod_, 0.4f, dt) : approach(todShown_, tod_, 2.f, dt);
-        const Hour* H = V.hours;
-        const int HN = V.hourCount;
-        int i = 0;
-        while (i + 1 < HN - 1 && H[i + 1].t < todShown_) i++;
-        const Hour& a = H[i];
-        const Hour& b = H[i + 1];
-        const float u = smoothstepf(0.f, 1.f, saturate((todShown_ - a.t) / std::max(1e-4f, b.t - a.t)));
-        const float elev = lerpf(a.elev, b.elev, u) * PI / 180.f;
-        const float az = lerpf(1.25f, 0.42f, todShown_);
-        sky_.sunDir = normalize(vec3(std::cos(az) * std::cos(elev), std::sin(elev), std::sin(az) * std::cos(elev)));
-        sky_.sunCol = lerp(lin(a.sun) * a.sunK, lin(b.sun) * b.sunK, u);
-        sky_.top = mixDisplay(lin(a.top), lin(b.top), u);
-        sky_.hor = mixDisplay(lin(a.hor), lin(b.hor), u);
-        sky_.low = mixDisplay(lin(a.low), lin(b.low), u);
-        sky_.fog = mixDisplay(lin(a.fog), lin(b.fog), u);
-        sky_.haze = lerpf(a.haze, b.haze, u);
-        lights_ = smoothstepf(0.82f, 0.95f, todShown_);
-        night_ = smoothstepf(0.9f, 1.f, todShown_);
-        // slow motion: a glassy blue hour, the sea calm
-        sky_.sunCol = lerp(sky_.sunCol, sky_.sunCol * vec3(0.6f, 0.7f, 0.95f) * 0.75f, slow_);
-        sky_.hor = lerp(sky_.hor, mixDisplay(sky_.hor, lin(0x8aa8d0), 0.55f), slow_);
-        sky_.top = lerp(sky_.top, mixDisplay(sky_.top, lin(0x3a5a9a), 0.5f), slow_);
-        sky_.fog = lerp(sky_.fog, mixDisplay(sky_.fog, lin(0x9ab4d4), 0.5f), slow_);
-    }
-
-    // the two tones: the sun's color only tints them (a warm light late in the day), dimmer and bluer once the sun is
-    // down; the side away from the sun a cool shade of it
-    {
-        const vec3 sc = sky_.sunCol;
-        const vec3 tint = sc / std::max(std::max(sc.x, sc.y), std::max(sc.z, 1e-3f));
-        const float day = smoothstepf(-0.08f, 0.2f, sky_.sunDir.y);
-        flatLit_ = lerp(vec3(1.f), tint, 0.6f) * lerpf(0.72f, 1.f, day);
-        flatLit_ = lerp(flatLit_, vec3(0.42f, 0.46f, 0.66f), night_ * 0.8f);
-        flatShade_ = flatLit_ * lerp(vec3(0.74f, 0.8f, 0.9f), vec3(0.8f, 0.82f, 0.9f), night_);
+        const float az = 0.95f, elev = V.sunElev * PI / 180.f;
+        sunDir_ = normalize(vec3(std::cos(az) * std::cos(elev), std::sin(elev), std::sin(az) * std::cos(elev)));
+        lights_ = V.lights;
     }
 
     // ---- The flight, the world streaming around it.
@@ -2293,13 +2047,12 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     curv_ = lerpf(1.f / 6.4e6f, 1.f / 1.3e5f, smoothstepf(250.f, 2600.f, alt_));
     {
         // the strokes flow on their own clock (a little faster with the energy and the level, never fast); a soft
-        // swell on each beat (a smooth bump, no edge: the bands breathe, nothing flickers). In the drops' neons both
-        // calmer: the flow barely quicker than in the calm, the swell a quarter of its size (tonal waves, no pulse)
-        flowT_ += wdt * (0.55f + (0.35f * energy_ + 0.15f * lv_) * (1.f - 0.75f * psy_));
+        // swell on each beat (a smooth bump, no edge: the bands breathe, nothing flickers)
+        flowT_ += wdt * (0.55f + 0.2f * energy_ + 0.1f * lv_);
         float pk = 0.f;
         if (music.hasSong && !f.paused) {
             const float ph = (float)(music.beat - std::floor(music.beat));
-            pk = std::pow(0.5f + 0.5f * std::cos(TAU * ph), 6.f) * (0.35f + 0.65f * energy_) * (1.f - 0.75f * psy_);
+            pk = std::pow(0.5f + 0.5f * std::cos(TAU * ph), 6.f) * (0.2f + 0.4f * energy_);
         }
         pulse_ = approach(pulse_, pk, 6.f, dt);
         // the ringed sun: ahead and to the right, a little above the horizon, following the heading slowly (it
@@ -2338,12 +2091,6 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     updateFleet(wdt);
     popCheck(boats_, "boat", wdt);
     popCheck(fleet_, "fleet boat", wdt);
-    for (Spark& sp : sparks_) {
-        sp.t += wdt;
-        sp.v = sp.v * std::exp(-1.1f * wdt) + vec3(0, -4.f * wdt, 0);
-        sp.p = sp.p + sp.v * wdt;
-    }
-    sparks_.erase(std::remove_if(sparks_.begin(), sparks_.end(), [](const Spark& sp) { return sp.t > sp.life; }), sparks_.end());
     for (Lantern& l : lanterns_) l.t += dt;
     lanterns_.erase(std::remove_if(lanterns_.begin(), lanterns_.end(), [&](const Lantern& l) {
                         const float dx = l.p.x - eye_.x, dz = l.p.z - eye_.z;
@@ -2381,24 +2128,6 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
         const float dx = b.p.x - eye_.x, dz = b.p.z - eye_.z;
         if (dx * dx + dz * dz > 9000.f * 9000.f || b.scale < 0.02f) continue;
         boatParts(b);
-    }
-    // dolphins leaping beside the camera through the drop (each leap lands on the beat)
-    if (!pods_.empty()) {
-        const vec3 fh = normalize(vec3(fwd_.x, 0, fwd_.z)), rh(-fh.z, 0.f, fh.x);
-        const float head = std::atan2(fh.z, fh.x);
-        for (const Pod& pod : pods_) {
-            const vec3 c = vec3(eye_.x, 0, eye_.z) + fh * pod.relF + rh * pod.relS;
-            for (const Dolphin& d : pod.d) {
-                const float u = (worldTime_ - d.t0) / d.dur;
-                if (u < 0.f || u > 1.f) continue;
-                const float H = 1.6f + 1.2f * d.seed, Lr = 7.f + 3.f * d.seed;
-                const float y = -0.6f + (H + 0.6f) * 4.f * u * (1.f - u);
-                const float slope = (H + 0.6f) * 4.f * (1.f - 2.f * u) / Lr;
-                const vec3 p = c + fh * (d.off.x + Lr * (u - 0.5f)) + rh * d.off.z + vec3(0, y, 0);
-                const Q q = qMul(qYaw(-head), qAxis(vec3(0, 0, 1), std::atan(slope)));
-                inst_[isl::M_DOLPHIN].push_back(isl::inst(isl::MAT_HULL, p, vec3(d.size), q, lin(0x5c6e80), 0.f, d.seed));
-            }
-        }
     }
     if (plane_.on) {
         using namespace isl;
@@ -2438,9 +2167,10 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     buildClouds(worldTime_);
+    buildCascades();
     glows_.clear();
     {
-        // the lights at dusk: windows, lamps, the pools, the lighthouses and their beams; the lanterns lit by the clears
+        // the lights at night: windows, lamps, the pools, the lighthouses and their beams; the lanterns lit by the clears
         if (lights_ > 0.01f)
             for (const Draw& d : draws_) {
                 if (d.dist > 5000.f) continue;
@@ -2463,8 +2193,8 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
             const float fl = 0.85f + 0.15f * std::sin(worldTime_ * 7.f + l.seed * 40.f);
             glow(l.p, 1.2f, vec3(1.f, 0.62f, 0.3f) * (2.2f * on * fl), 0.45f);
         }
-        if (plane_.on) glow(plane_.p + vec3(0, -0.5f, 0), 0.6f, vec3(1.f, 0.2f, 0.15f) * (2.f * std::max(lights_, 0.3f)), 0.2f);
-        // the fleet's lanterns at dusk: at each masthead and over the stern, a field of warm lights on the sea
+        if (plane_.on) glow(plane_.p + vec3(0, -0.5f, 0), 0.6f, vec3(1.f, 0.2f, 0.15f) * (2.f * std::max(lights_, 0.2f)), 0.2f);
+        // the fleet's lanterns at night: at each masthead and over the stern, a field of warm lights on the sea
         if (lights_ > 0.01f)
             for (const Boat& b : fleet_) {
                 if (b.scale < 0.05f) continue;
@@ -2474,38 +2204,6 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
                 glow(b.p + qRot(q, vec3(0.08f * b.len, 0.9f + 1.3f * b.len, 0.f) * b.scale), 0.9f * b.scale * far, vec3(1.f, 0.7f, 0.4f) * (1.6f * lights_ * fl), 0.4f);
                 glow(b.p + qRot(q, vec3(-0.45f * b.len, 1.6f, 0.f) * b.scale), 1.4f * b.scale * far, vec3(1.f, 0.6f, 0.3f) * (1.8f * lights_ * fl), 0.5f);
             }
-        // fireworks: soft blooms, and their reflections on the sea (where the mirror image meets the surface)
-        for (const Spark& sp : sparks_) {
-            const float u = sp.t / sp.life;
-            const float a = (1.f - u) * (1.f - u) * smoothstepf(0.12f, 0.45f, sp.t); // (born dim: no white flash while they overlap)
-            const float far = std::max(1.f, length(sp.p - eye_) / 500.f);
-            glow(sp.p, 1.5f * far, sp.col * (0.75f * a), 0.6f);
-            const float h = std::max(sp.p.y, 1.f), A = std::max(eye_.y, 1.f);
-            const vec3 dh = vec3(sp.p.x - eye_.x, 0.f, sp.p.z - eye_.z);
-            const vec3 r = vec3(eye_.x, 0.15f, eye_.z) + dh * (A / (A + h));
-            glow(r, 1.8f * far, sp.col * (0.22f * a), 0.9f);
-        }
-        // the splashes of the dolphins' leaps
-        if (!pods_.empty()) {
-            const vec3 fh = normalize(vec3(fwd_.x, 0, fwd_.z)), rh(-fh.z, 0.f, fh.x);
-            for (const Pod& pod : pods_)
-                for (const Dolphin& d : pod.d) {
-                    const float u = (worldTime_ - d.t0) / d.dur;
-                    if (u < -0.02f || u > 1.25f) continue;
-                    const float Lr = 7.f + 3.f * d.seed;
-                    const vec3 c = vec3(eye_.x, 0.3f, eye_.z) + fh * (pod.relF + d.off.x) + rh * (pod.relS + d.off.z);
-                    const float k0 = std::exp(-u * u * 60.f), k1 = std::exp(-(u - 1.f) * (u - 1.f) * 40.f);
-                    const vec3 lum = (sky_.sunCol * 0.3f + vec3(0.5f)) * 0.35f;
-                    if (k0 > 0.02f) glow(c - fh * (Lr * 0.5f), 1.6f, lum * k0, 0.9f);
-                    if (k1 > 0.02f) glow(c + fh * (Lr * 0.5f), 1.8f, lum * k1, 0.9f);
-                }
-        }
-        // mist at the foot of the waterfalls
-        for (const Draw& d : draws_) {
-            if (d.I->fallW <= 0.f || d.dist > 3000.f) continue;
-            const vec3 b(d.I->x + std::cos(d.I->fallA) * d.I->R * 1.01f, 3.f, d.I->z + std::sin(d.I->fallA) * d.I->R * 1.01f);
-            glow(b, 14.f, vec3(0.5f, 0.55f, 0.6f) * (0.18f * saturate(sky_.sunCol.x)), 1.f);
-        }
     }
     split_.begin(worldSplit(), f.time);
     for (int m = 0; m < isl::M_COUNT; m++) {
@@ -2521,11 +2219,6 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     auto objUniforms = [&](GLuint p) {
         setCommon(p);
         set1f(p, "uWind", 0.4f + 0.6f * lv_ * 0.5f);
-        set3f(p, "uLeaf", lin(V.leaf));
-        set3f(p, "uLeaf2", lin(V.leaf2));
-        set3f(p, "uTrunk", lin(V.trunk));
-        set3f(p, "uFoliage", lin(V.fol1));
-        set3f(p, "uFoliage2", lin(V.fol2));
         set3f(p, "uWater", lin(0x36d6e0));
         set3f(p, "uWaterGlow", lin(0x20e8f0) * 0.8f);
         set3f(p, "uRoomNight", vec3(1.f, 0.66f, 0.34f) * 1.8f);
@@ -2559,7 +2252,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     glUseProgram(progSky_);
     setCommon(progSky_);
     setMat(progSky_, "uInvVP", invVp_);
-    set1f(progSky_, "uStars", night_);
+    set1f(progSky_, "uStars", V.stars);
     set3f(progSky_, "uRingSun", ringSun_);
     ugl::drawFullscreen();
     glEnable(GL_DEPTH_TEST);
@@ -2581,9 +2274,6 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, seabedT_.tex);
     set1i(progWater_, "uSeabed", 0);
     ugl::set2f(progWater_, "uInvRes", 1.f / wW_, 1.f / wH_);
-    set3f(progWater_, "uShallow", lin(V.shallow));
-    set3f(progWater_, "uDeep", lin(V.deep));
-    set3f(progWater_, "uFoam", lin(V.sandWet));
     {
         // the nearest boats' wakes
         std::vector<std::pair<float, const Boat*>> near;
@@ -2611,20 +2301,9 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
             glUniform4fv(ugl::U(progWater_, "uBoats"), n, A);
             glUniform4fv(ugl::U(progWater_, "uBoatsB"), n, B);
         }
-        float Fv[16];
-        int nf = 0;
-        for (const Draw& d : draws_) {
-            if (d.I->fallW <= 0.f || nf >= 4) continue;
-            Fv[nf * 4] = d.I->x + std::cos(d.I->fallA) * d.I->R * 1.012f;
-            Fv[nf * 4 + 1] = d.I->z + std::sin(d.I->fallA) * d.I->R * 1.012f;
-            Fv[nf * 4 + 2] = 12.f;
-            Fv[nf * 4 + 3] = 0.f;
-            nf++;
-        }
-        set1i(progWater_, "uNumFalls", nf);
-        if (nf) glUniform4fv(ugl::U(progWater_, "uFalls"), nf, Fv);
     }
     ugl::drawFullscreen();
+    drawCascades();
     // the clouds
     if (!puffs_.empty()) {
         std::vector<float> pv;
@@ -2642,10 +2321,6 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
         setMat(progCloud_, "uVP", vp_);
         set3f(progCloud_, "uRight", right_);
         set3f(progCloud_, "uUp", up_);
-        // white puffs in the flat light, their undersides a pale tone of the sky
-        const vec3 lit = lerp(vec3(1.f), flatLit_, 0.5f) * 0.97f;
-        set3f(progCloud_, "uCloudLit", lit);
-        set3f(progCloud_, "uCloudShade", mixDisplay(lit, sky_.top, 0.3f));
         glBindVertexArray(cloudVao_);
         glBindBuffer(GL_ARRAY_BUFFER, cloudVbo_);
         glBufferData(GL_ARRAY_BUFFER, pv.size() * sizeof(float), pv.data(), GL_STREAM_DRAW);
@@ -2750,7 +2425,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_islands() {
     static const UniverseEntry e{
-        "ISLANDS", "a flight over an endless tropical archipelago as a flat vector illustration, like drone footage, repainted in neons in the drops; the pieces flat pastel tiles",
+        "ISLANDS", "a flight over an endless tropical archipelago drawn in large flat colours, like drone footage: cliffs, cascades, a ringed sun; the pieces flat vivid tiles",
         [] { return std::unique_ptr<Universe>(new IslandsUniverse()); },
         // bright, airy, flowing songs suit the flight best; it fits most songs
         [](const SongLook& l) { return 0.85f + 0.2f * l.brightness + 0.1f * l.airWeight; },

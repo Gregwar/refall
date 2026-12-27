@@ -65,7 +65,7 @@ struct Style {
 enum Type { T_VOLCANO, T_CAY, T_ATOLL, T_ISLET, T_VILLAGE, T_VILLA, T_COUNT };
 
 struct Obst { float x, z, r, top; };   // what stands above the terrain (the camera passes over it)
-struct Light { vec3 p; float size; vec3 col; int kind; }; // the lights at dusk (0 window, 1 lamp, 2 pool, 3 lighthouse)
+struct Light { vec3 p; float size; vec3 col; int kind; }; // the lights at night (0 window, 1 lamp, 2 pool, 3 lighthouse)
 
 struct Island {
     int type = T_CAY;
@@ -78,7 +78,10 @@ struct Island {
     float cliffK = 0.5f, shelfW = 1.f;
     // the villa's pad (local, along the face): its center and half sizes, its height
     float padX = 0, padZ = 0, padA = 0, padHW = 0, padHD = 0, padH = 0;
-    float fallA = 0, fallW = 0;        // a waterfall: its angle and half width (radians); 0: none
+    // its cascades: from a point of its shore (the angle, the distance there, the height it leaves from), half as wide
+    // as w; always: off a cliff, there at any time (the others only pour while it flies)
+    struct Fall { float a, r, y, w, seed; bool always; };
+    std::vector<Fall> falls;
     vec3 focus{0, 0, 0};               // the spot the camera turns to (world)
     float top = 0;                     // the highest point (with the objects)
     std::vector<Part> parts;           // world coordinates
@@ -102,6 +105,8 @@ constexpr int TERRAIN_FLOATS = 11;     // pos 3, normal 3, attr 4 (sand, vegetat
 // The island's ground at a local point: its height and materials.
 struct Ground { float h, sand, veg, rock, reef; };
 Ground groundAt(const Island& I, float lx, float lz);
+// How high an island's cliffs stand (their brow over the sea).
+float cliffHeight(const Island& I);
 inline float heightAt(const Island& I, float lx, float lz) { return groundAt(I, lx, lz).h; }
 // The terrain grid of an island (N x N vertices over [-ext, ext]^2, local coordinates).
 std::vector<float> buildTerrain(const Island& I, int n);
@@ -171,6 +176,11 @@ private:
     void placeHero(int kind);
     std::shared_ptr<Island> makeIsland(int type, float x, float z, uint32_t seed, bool hero, float face, float sizeK, bool content = true);
     bool clearOf(float x, float z, float r, bool routeToo) const;
+    // (the islands beside the route: one every so often, on one side then the other, far apart: a calm frame has one
+    // or two of them, the well between)
+    double sideS_ = 0.0;
+    int sideN_ = 0;
+    void fillSides(double toS);
     std::set<std::pair<long long, long long>> cells_;
     void fillCells(const vec3& cam, float radius);
     uint32_t nextSeed();

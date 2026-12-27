@@ -1,6 +1,6 @@
 #pragma once
 // ISLANDS: one continuous flight over an endless tropical archipelago, like drone footage, behind the well, as a flat
-// vector illustration; its drops repainted in neons; the pieces flat pastel tiles (see islands.cpp).
+// vector illustration in large plain colours; the pieces flat tiles (see islands.cpp).
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,8 +16,6 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void drop(float strength) override;
-    void dropEnd() override { dropMode_ = false; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void render(const Frame& f, GLuint fbo) override;
@@ -48,7 +46,7 @@ private:
     double s_ = 0.0;                       // along the route
     Spring logAlt_, speed_, yawOff_, pitch_, bank_;
     float alt_ = 60.f, yaw_ = 0.f, vel_ = 20.f;
-    float calmPhase_ = 0.f, cruisePhase_ = 0.f, diveT_ = 99.f, buildK_ = 0.f, heroW_ = 0.f, offTgt_ = 0.f;
+    float calmPhase_ = 0.f, cruisePhase_ = 0.f, heroW_ = 0.f, offTgt_ = 0.f;
     bool camInit_ = false;
     vec3 eye_{0, 60, 0}, fwd_{1, 0, 0}, up_{0, 1, 0}, right_{0, 0, 1};
     float curv_ = 0.f, near_ = 0.5f, far_ = 40000.f, fov_ = 50.f;
@@ -88,15 +86,6 @@ private:
     void updateFleet(float dt);
     void popCheck(std::vector<Boat>& list, const char* what, float dt);
     vec3 seaPointInBand(int side, float dist) const;
-    // ---- The drop: the regatta (spinnakers, the fleet racing), dolphins, fireworks at dusk (and the neons).
-    float dropK_ = 0.f;
-    struct Dolphin { vec3 off; float t0 = -9.f, dur = 1.f, size = 2.4f, seed = 0.f; };
-    struct Pod { float relF = 60.f, relS = 30.f; std::vector<Dolphin> d; };
-    std::vector<Pod> pods_;
-    void dropBeat(double beatLen);
-    struct Spark { vec3 p, v, col; float t, life; };
-    std::vector<Spark> sparks_;
-    void firework();
     void releaseFlockAt(const vec3& c, int n);
     void updateBoats(float dt);
     void spawnBoat(bool initial);
@@ -136,6 +125,13 @@ private:
     void glow(const vec3& world, float size, const vec3& col, float soft = 0.3f);
     void push(const isl::Part& p);
     void gatherIslands();
+    // ---- The cascades off the cliffs, and the foam at their feet (cascades.cpp).
+    struct Foam { vec3 p; float r; float tone; }; // (relative to the eye; tone: how far its shade goes to the lagoon's)
+    std::vector<Foam> foam_;
+    std::vector<float> falls_;
+    void foamPuff(const vec3& p, float r, float tone = 0.5f);
+    void buildCascades();
+    void drawCascades();
     struct Draw { isl::Island* I; float dist; };
     std::vector<Draw> draws_;
 
@@ -166,13 +162,13 @@ private:
     const char* hourName() const;
 
     // ---- GL.
-    GLuint progSky_ = 0, progTerrain_ = 0, progObj_ = 0, progWater_ = 0, progCloud_ = 0, progGlow_ = 0, progFlat_ = 0,
+    GLuint progSky_ = 0, progTerrain_ = 0, progObj_ = 0, progWater_ = 0, progCloud_ = 0, progGlow_ = 0, progFall_ = 0, progFoam_ = 0, progFlat_ = 0,
            progFinal_ = 0, progShape_ = 0;
     GLuint meshVao_[isl::M_COUNT] = {}, meshVbo_[isl::M_COUNT] = {}, instVbo_[isl::M_COUNT] = {};
     int meshCount_[isl::M_COUNT] = {};
     GLuint idx_[isl::LOD_COUNT] = {};
     int idxCount_[isl::LOD_COUNT] = {};
-    GLuint quadVbo_ = 0, glowVao_ = 0, glowVbo_ = 0, cloudVao_ = 0, cloudVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0,
+    GLuint quadVbo_ = 0, glowVao_ = 0, glowVbo_ = 0, cloudVao_ = 0, cloudVbo_ = 0, foamVao_ = 0, foamVbo_ = 0, fallVao_ = 0, fallVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0,
            shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
     wsplit::World split_; // the world's drawing over several frames (worldSplit)
@@ -189,14 +185,9 @@ private:
     // ---- Song, variant, the hour.
     int variant_ = 0;
     uint64_t seed_ = 1;
-    float songLen_ = 200.f, songT_ = 0.f, tod_ = 0.f, todShown_ = 0.f;
-    bool todInit_ = false;
-    struct Sky { vec3 sunDir, sunCol, top, hor, low, fog; float haze; };
-    Sky sky_;
-    float lights_ = 0.f, night_ = 0.f;
+    vec3 sunDir_{0, 1, 0};
+    float lights_ = 0.f;                   // the windows and the lanterns lit (the variant's hour)
     vec3 backdrop() const;
-    // the two flat tones (lit, in shade)
-    vec3 flatLit_{1.f, 1.f, 1.f}, flatShade_{0.78f, 0.82f, 0.9f};
     // ---- The sea's strokes: their clock (faster with the energy), the soft beat swell, their field under the eye;
     // the ringed sun's heading
     float swirlScale() const;
@@ -204,19 +195,11 @@ private:
     float flowT_ = 0.f, pulse_ = 0.f, ringSunYaw_ = 0.f;
     bool ringSunInit_ = false;
     vec3 ringSun_{1, 0.1f, 0};
-    // ---- The drops: the variant's neons washing over the same shapes (psy_: the front, 0 natural .. 1 all neon;
-    // its state held a while against flip flops)
-    float psyT_ = 0.f, psy_ = 0.f, psyHold_ = 100.f, psyOff_ = 0.f;
-    bool psyOn_ = false;
-    void updatePsy(bool inDrop, float dt);
-
     // ---- Staging: continuous level 0 calm .. 2 peak.
     int level_ = 1;
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
-    bool dropMode_ = false;
-    double lastHalf_ = -1.0;
     float time_ = 0.f, worldTime_ = 0.f;
     bool slowOn_ = false;
     float slow_ = 0.f, dimT_ = 0.f;

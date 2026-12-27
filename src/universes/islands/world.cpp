@@ -419,8 +419,12 @@ void takeGraveyard(std::vector<unsigned>& vaos, std::vector<unsigned>& vbos) {
 namespace {
 // cliffs along some sectors of the coast (0..1), from the direction of a point
 float cliffAt(const Island& I, float ca, float sa) {
-    return ss(0.44f, 0.6f, fbm2(ca * 1.6f + 1.3f, sa * 1.6f + 9.1f, I.seed + 21u, 3)) * I.cliffK;
+    return std::min(1.f, ss(0.42f, 0.56f, fbm2(ca * 1.6f + 1.3f, sa * 1.6f + 9.1f, I.seed + 21u, 3)) * I.cliffK);
 }
+}
+
+float cliffHeight(const Island& I) {
+    return I.type == T_VOLCANO || I.type == T_VILLAGE ? I.H * 0.2f + 14.f : I.type == T_ISLET ? I.H * 0.9f : 16.f;
 }
 
 Ground groundAt(const Island& I, float lx, float lz) {
@@ -519,13 +523,14 @@ Ground groundAt(const Island& I, float lx, float lz) {
         const float cl = I.type == T_VILLA ? 0.f : cliffAt(I, ca, sa);
         const float beachW = I.type == T_VOLCANO ? 0.05f : 0.08f;
         const float beach = 2.2f * ss(1.f, 1.f - beachW, d);
-        const float cliffH = I.H * 0.14f + 14.f;
+        const float cliffH = cliffHeight(I);
         const float coast = lerpf(beach, cliffH * ss(1.f, 0.972f, d), cl);
         if (d < 1.f) {
             g.h = coast + hp * ss(1.f, 0.9f, d);
             g.rock = std::max(cl * ss(1.f, 0.965f, d) * ss(0.9f, 0.96f, d), ss(0.62f, 0.9f, hp / std::max(1.f, I.H)) * (I.type == T_VOLCANO ? 0.9f : 0.3f));
-            g.veg = ss(1.2f, 3.5f, g.h);
-            g.sand = (1.f - ss(1.6f, 3.4f, g.h)) * (1.f - cl);
+            // (their borders wide ramps: smooth curves once cut, not the vertices' teeth)
+            g.veg = ss(0.f, 4.7f, g.h);
+            g.sand = (1.f - ss(0.4f, 5.4f, g.h)) * (1.f - cl);
         } else {
             float w = I.shelfW * lerpf(0.34f, 0.07f, cl);
             if (I.type == T_VILLAGE || I.type == T_VILLA) {
@@ -1074,8 +1079,8 @@ void furnish(Island& I, const Style& st) {
     default: // T_VOLCANO
         f.beachRing(st.dry ? 14.f : 10.f, st.dry ? 0.f : 0.6f, 1.05f);
         f.jungle(st.dry ? 20.f : 15.f, st.dry ? 0.32f : 0.55f, st.dry);
-        if (I.fallW > 0.f) {
-            const float a = I.fallA;
+        if (!I.falls.empty()) {
+            const float a = I.falls[0].a;
             I.focus = vec3(I.x + std::cos(a) * I.R, I.H * 0.12f + 8.f, I.z + std::sin(a) * I.R);
         }
         break;
@@ -1164,6 +1169,8 @@ void World::reset(uint64_t seed, const Style& st) {
     heroes.clear();
     pts.clear();
     cells_.clear();
+    sideS_ = 700.0;
+    sideN_ = (int)(hashf((uint32_t)seed_ + 5u) * 2.f);
     ox = oz = 0;
     g_ = Gen{};
     g_.base = 0.f;
@@ -1214,6 +1221,45 @@ bool World::clearOf(float x, float z, float r, bool routeToo) const {
     return true;
 }
 
+// An island's cascades: one or two off its highest cliffs, on the side it shows the route, and, for when it flies, a few
+// more off its shores.
+static void findFalls(Island& I) {
+    if (I.type == T_ATOLL) return;
+    auto shore = [&](float a) {
+        const float ca = std::cos(a), sa = std::sin(a);
+        float r = I.R * 1.5f;
+        while (r > I.R * 0.3f && heightAt(I, ca * r, sa * r) < 0.f) r -= I.R * 0.02f;
+        return r;
+    };
+    auto add = [&](float a, bool always) {
+        for (const Island::Fall& f : I.falls)
+            if (std::fabs(std::remainder(f.a - a, TAU)) < 0.5f) return;
+        const float r = shore(a), h = hashf(I.seed * 17u + (uint32_t)(a * 100.f + 900.f));
+        const float in = always ? 0.95f : 1.f;
+        const float y = std::max(0.3f, heightAt(I, std::cos(a) * r * in, std::sin(a) * r * in));
+        if (always && y < cliffHeight(I) * 0.6f) return;
+        I.falls.push_back({a, r, y, std::min(I.R, 260.f) * (0.014f + 0.018f * h) + (always ? 1.8f : 1.f), h, always});
+    };
+    if (I.type == T_VOLCANO || I.type == T_VILLAGE) {
+        for (int n = 0; n < 2; n++) {
+            float best = 0.7f, ba = 0.f;
+            for (int k = -20; k <= 20; k++) {
+                const float a = I.face + k * 0.06f;
+                const float c = cliffAt(I, std::cos(a), std::sin(a)) - 0.12f * std::fabs(k * 0.06f);
+                bool taken = false;
+                for (const Island::Fall& f : I.falls) taken = taken || std::fabs(std::remainder(f.a - a, TAU)) < 0.55f;
+                if (!taken && c > best) { best = c; ba = a; }
+            }
+            if (best > 0.7f) add(ba, true);
+            if (I.type == T_VILLAGE) break;
+        }
+    }
+    for (int k = 0; k < 9; k++) {
+        const uint32_t h = I.seed * 53u + (uint32_t)k;
+        if (hashf(h) < 0.45f) add(TAU * (k + 0.6f * hashf(h + 1u)) / 9.f, false);
+    }
+}
+
 std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t seed, bool hero, float face, float sizeK, bool content) {
     auto I = std::make_shared<Island>();
     I->type = type;
@@ -1227,8 +1273,8 @@ std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t s
     switch (type) {
     case T_VOLCANO:
         I->R = lerpf(240.f, 520.f, r(1)) * sizeK;
-        I->H = lerpf(140.f, 380.f, r(2)) * sizeK * (st_.dry ? 0.55f : 1.f);
-        I->cliffK = st_.dry ? 1.2f : 0.95f;
+        I->H = lerpf(150.f, 380.f, r(2)) * sizeK * (st_.dry ? 0.75f : 1.f);
+        I->cliffK = 1.25f;
         I->shelfW = st_.dry ? 0.45f : 1.f;
         I->ext = I->R * 1.65f;
         break;
@@ -1251,7 +1297,7 @@ std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t s
     case T_VILLAGE:
         I->R = lerpf(150.f, 230.f, r(1)) * sizeK;
         I->H = lerpf(26.f, 60.f, r(2)) * (st_.dry ? 1.4f : 1.f);
-        I->cliffK = st_.dry ? 0.8f : 0.35f;
+        I->cliffK = 0.9f;
         I->shelfW = st_.dry ? 0.6f : 1.2f;
         I->ext = I->R * 1.85f;
         break;
@@ -1275,19 +1321,7 @@ std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t s
         I->padH = std::max(1.5f, heightAt(*I, I->padX, I->padZ));
         I->padHW = 21.f;
     }
-    if (type == T_VOLCANO) {
-        // a waterfall down the cliff nearest the face
-        float best = 0.f, ba = face;
-        for (int k = -16; k <= 16; k++) {
-            const float a = face + k * 0.045f;
-            const float c = cliffAt(*I, std::cos(a), std::sin(a));
-            if (c > best) { best = c; ba = a; }
-        }
-        if (best > 0.65f) {
-            I->fallA = ba;
-            I->fallW = 7.f / I->R;
-        }
-    }
+    findFalls(*I);
     if (content) furnish(*I, st_);
     return I;
 }
@@ -1565,11 +1599,38 @@ void World::fillCells(const vec3& cam, float radius) {
         }
 }
 
+void World::fillSides(double toS) {
+    int made = sideS_ > 5000.0 ? 0 : -64; // (all of them at once around the start, before the others take their place)
+    while (sideS_ < toS && made < 3) {
+        const uint32_t h = hashu((uint32_t)seed_ * 97u + (uint32_t)(sideS_ / 8.0));
+        const double s = sideS_;
+        sideS_ += 520.0 + 300.0 * hashf(h);
+        bool orbit = false;
+        for (const Hero& e : heroes) orbit = orbit || (e.orbit && s > e.s0 + 200.0 && s < e.s1);
+        if (orbit || s < pts.front().s) continue;
+        const RoutePt r = route(s);
+        const float K = 0.3f + 0.16f * hashf(h + 1u);
+        const float R = lerpf(240.f, 520.f, hashf(h * 31u + 1u)) * K; // (as makeIsland will have it)
+        const float off = R * 1.4f + 60.f + 70.f * hashf(h + 2u);
+        // (on its side, else on the other, where nothing stands)
+        for (int k = 0; k < 2; k++) {
+            const float side = (sideN_ + k) % 2 ? 1.f : -1.f;
+            const float x = r.x - std::sin(r.head) * off * side, z = r.z + std::cos(r.head) * off * side;
+            if (!clearOf(x, z, R * 1.35f + 40.f, true)) continue;
+            islands.push_back(makeIsland(T_VOLCANO, x, z, h, false, std::atan2(r.z - z, r.x - x), K));
+            sideN_ += k + 1;
+            break;
+        }
+        made++;
+    }
+}
+
 void World::update(const vec3& cam, double s, float viewDist) {
     extendRoute(s + 32000.0);
     // forget the route far behind
     while (pts.size() > 2 && pts.front().s < s - 4000.0) pts.pop_front();
     while (!heroes.empty() && heroes.front().s1 < s - 6000.0) heroes.erase(heroes.begin());
+    fillSides(s + 8500.0);
     fillCells(cam, std::max(9000.f, viewDist));
     // drop the islands far away (not the heroes ahead)
     const float far = std::max(12000.f, viewDist * 1.3f);
