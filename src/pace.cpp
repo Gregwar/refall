@@ -289,7 +289,7 @@ constexpr Cost COSTS[] = {
     {"ARCHITECT", 4, 8.f}, {"BIOME", 4, 9.5f}, {"BRICKS", 0, 11.f}, {"BRUTALIST", 1, 11.f}, {"CITY", 2, 14.f}, {"CORAL REEF", 2, 9.f},
     {"DOCKS", 3, 10.f}, {"ISLANDS", 1, 10.5f}, {"LIBRARY", 3, 11.f}, {"LOST PANDA", 2, 11.2f}, {"MANGA", 0, 10.f},
     {"MEGACITY", 1, 10.f}, {"ORBITAL STATION", 5, 13.8f}, {"ORIGAMI", 0, 9.4f}, {"PRISM", 0, 6.f}, {"RUINS", 4, 10.5f},
-    {"SHADOW", 0, 10.f}, {"SKY WHALE", 1, 7.f}, {"TERRARIUM", 1, 13.8f}, {"WHITE ROOM", 2, 10.f},
+    {"SHADOW", 0, 10.f}, {"SKY WHALE", 1, 7.f}, {"TERRARIUM", 2, 16.f}, {"WHITE ROOM", 2, 10.f},
 };
 constexpr double PROBE_S = 0.194;     // the probe's pass on the Series S, ms
 constexpr double WANTED = 12.0;      // what a frame should take the GPU at most, ms, of the 16.7

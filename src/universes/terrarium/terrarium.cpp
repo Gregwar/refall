@@ -402,10 +402,13 @@ bool TerrariumUniverse::init(int width, int height) {
         // Intel GPU to shade as many pixels together)
         const std::string fs = shaders::GLASS_FS;
         const size_t at = fs.find('\n') + 1;
-        progGlassBack_ = compile(shaders::MESH_VS, (fs.substr(0, at) + "#define GLASS_FRONT 0\n" + fs.substr(at)).c_str(), "terrarium glass back", true);
-        progGlass_ = compile(shaders::MESH_VS, (fs.substr(0, at) + "#define GLASS_FRONT 1\n" + fs.substr(at)).c_str(), "terrarium glass", true);
+        progGlassBack_ = compile(shaders::MESH_VS, (fs.substr(0, at) + "#define EARLY_DEPTH\n#define GLASS_FRONT 0\n" + fs.substr(at)).c_str(), "terrarium glass back", true);
+        progGlass_ = compile(shaders::MESH_VS, (fs.substr(0, at) + "#define EARLY_DEPTH\n#define GLASS_FRONT 1\n" + fs.substr(at)).c_str(), "terrarium glass", true);
     }
-    progTube_ = compile(shaders::MESH_VS, shaders::TUBE_FS, "terrarium glassware", true);
+    // (the glasses are drawn with no depth written: their test may come first)
+    std::string tube = shaders::TUBE_FS;
+    tube.insert(tube.find('\n') + 1, "#define EARLY_DEPTH\n");
+    progTube_ = compile(shaders::MESH_VS, tube.c_str(), "terrarium glassware", true);
     progGlow_ = compile(shaders::GLOW_VS, shaders::GLOW_FS, "terrarium glow");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "terrarium comp");
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "terrarium sprite");
