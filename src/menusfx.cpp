@@ -155,7 +155,6 @@ void compose(Sketch& s, K k, int note) {
     case K::WIDE: touches({{0, 5, 0.5f, 1.5f}, {1, 8, 0.6f, 1.5f}, {2, 10, 0.7f, 1.6f}, {3, 11, 0.7f, 1.8f}, {4, 13, 0.6f, 2.4f}}, w); break;
     case K::DIVE: touches({{0, 13, 0.45f, 1.2f}, {1, 10, 0.55f, 1.2f}, {2, 8, 0.7f, 1.4f}, {3, 5, 0.8f, 1.6f}, {4, 0, 1.f, 3.4f}}, w); break;
     case K::START: touches({{0, 5, 0.7f, 1.4f}, {1, 8, 0.7f, 1.4f}, {3, 0, 0.8f, 5.f}, {3.1f, 5, 0.9f, 5.f}, {3.3f, 8, 0.6f, 4.6f}, {3.6f, 11, 0.5f, 4.f}}, w); break;
-    case K::UNLOCK: touches({{0, 6, 0.7f, 1.6f}, {2, 8, 0.8f, 1.6f}, {4, 10, 1.f, 4.f}, {4.1f, 13, 0.4f, 3.f}}, w); break;
     default: touches({{0, 5, 0.7f, 1.5f}, {1, 6, 0.7f, 1.5f}, {2, 8, 0.8f, 1.8f}, {4, 10, 1.f, 4.4f}, {4.1f, 6, 0.6f, 4.4f}, {4.3f, 13, 0.4f, 3.f}}, w); break;
     }
 }
@@ -165,7 +164,7 @@ struct Level { float db, longest; };
 constexpr Level LEVEL[MenuSound::KINDS] = {
     {-37.f, 0.15f}, {-37.f, 0.17f}, {-36.f, 0.35f}, {-36.f, 0.45f},  // MOVE, VALUE, PLANET, GOLD
     {-33.f, 0.40f}, {-35.f, 0.32f}, {-35.f, 0.28f}, {-36.f, 0.26f}, {-35.f, 0.20f}, // CONFIRM, BACK, ON, OFF, REFUSED
-    {-34.f, 0.60f}, {-33.f, 0.60f}, {-31.f, 0.70f}, {-32.f, 0.65f}, {-31.f, 0.70f}, // WIDE, DIVE, START, UNLOCK, BEST
+    {-34.f, 0.60f}, {-33.f, 0.60f}, {-31.f, 0.70f}, {-31.f, 0.70f}, // WIDE, DIVE, START, BEST
 };
 // The song's level (dB) under which the sounds follow it, by how much, and the most they lose (dB).
 constexpr float QUIET = -25.f, SOFTER = 0.5f, SOFTEST = 6.f;

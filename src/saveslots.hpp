@@ -1,6 +1,6 @@
 #pragma once
 // The save slots (SAVE SLOTS on the title screen): three players' runs side by side, one of them in use. A slot holds
-// the main voyage's progress (stages cleared, songs beaten, best scores, the "every stage unlocked" mark), the menu's
+// the main voyage's progress (stages cleared, songs beaten, best scores), the menu's
 // place and the custom voyages' progress; the options (the menu's music, the graphics), the gamepad's mapping, the
 // playlists and the custom voyages themselves are the game's, shared by every slot.
 // Slot 1 is the files of before the slots, where they were: <user data>/refall/campaign-progress.tsv,
@@ -26,9 +26,7 @@ public:
 
     // What a slot holds, on the main voyage (any difficulty).
     struct Summary {
-        bool empty = true;      // nothing recorded (no song beaten, no stage cleared, not unlocked)
-        bool unlocked = false;  // UNLOCK ALL was used on it
-        bool allUnlocked = false; // and every custom voyage open too (one made since isn't: UNLOCK ALL again opens it)
+        bool empty = true;      // nothing recorded (no song beaten, no stage cleared)
         int cleared = 0, stages = 0, beaten = 0, songs = 0;
         int64_t score = 0;      // the songs' best scores, summed (each song's best on any difficulty)
         int64_t played = 0;     // last played (seconds since the epoch; 0 unknown)
@@ -37,8 +35,6 @@ public:
     Summary summary(int slot) const;
     // Forgets a slot: its progress, its menu place and its voyages' progress (files removed).
     void erase(int slot) const;
-    // Every stage open on that slot, the main voyage's and every custom voyage's, each marked so (saved).
-    void unlockAll(int slot) const;
 
 private:
     std::string base_; // slot 1's progress file
@@ -46,6 +42,4 @@ private:
     int active_ = 0;
     std::string dir(int slot) const;   // the folder of a slot's files
     std::string activePath() const;    // save-slot.tsv
-    // The custom voyages (their campaign files, in slot 1's folder): fn(its campaign, its progress file on `slot`).
-    template <class F> void forEachVoyage(int slot, F fn) const;
 };

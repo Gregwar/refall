@@ -20,9 +20,9 @@ The file is found in the sources' `data/`, else next to the executable (installe
 no song previews.
 
 The menu's small sounds, wood and felt, a soft muted marimba (`src/menusfx.cpp`; OPTIONS > MENU SOUNDS, kept like MENU MUSIC, the same on every save slot) are made
-by the game, no file: a move, a value changed, OK, back, on and off, refused (a locked level), the whole voyage opening, the
+by the game, no file: a move, a value changed, OK, back, on and off, refused (nothing to erase, a playlist that can't be read), the whole voyage opening, the
 camera going down to a level, a run starting, and the debrief's moments (a level beaten for the first time, a perfect clear's
-light on each planet, the level unlocked, a new best). They are in the scale of the menu's song (G minor pentatonic; the song is in
+light on each planet, a new best). They are in the scale of the menu's song (G minor pentatonic; the song is in
 G minor, 72.5 / 145 BPM): along the planets the notes climb through a zone, each zone starting one note higher, and down
 the other way. Held keys are softer, one sound makes way for the next, and all are a few dB softer while the song is quiet. None
 plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUNDS_LOG=1` prints each one with its time (and keeps a clip's mix, `OUT.mp4.f32`).
@@ -36,7 +36,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   zones of 4, each in a universe of the main campaign dealt at random (each once before any comes back, never twice in
   a zone) with a random variant, at the velocity the main campaign has at the same point of its journey: the same curve
   for 60 songs, the same climb in fewer steps for a shorter playlist. It plays like the main one (the runs,
-  unlocks, scores, the debriefs) with its own progress, in `voyages/` next to the campaign progress:
+  scores, the debriefs) with its own progress, in `voyages/` next to the campaign progress:
   `voyages.tsv` (the index), and per voyage `<id>.tsv` (`data/campaign.tsv`'s format, editable) and
   `<id>-progress.tsv` (the code: `src/voyages.cpp`).
 - **Free play** is the game as it always was: the playlist in a random order, a universe picked for each song, levels
@@ -56,9 +56,8 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   level has its velocity (on the scale of free play's own levels, its speed; fixed for the whole song) and its universe
   set by the voyage, higher with each zone and level, and with the difficulty (EASY, NORMAL, HARD, EXPERT, MASTER, chosen
   on the Voyage's screen).
-  - **Unlocking**: level 1 is open; surviving a level to its end beats it and opens the next one, across the zones, on
-    that difficulty and every easier one. On EXPERT a level beaten on HARD is open too, on MASTER one beaten on EXPERT.
-    A run starts from any open level.
+  - Every level is open from the first launch, on every difficulty: a run starts from any of them. Surviving a level to its
+    end **beats** it, on that difficulty; the first one not beaten is the **NEXT** one, where the Voyage's screen opens.
   - **A run** goes straight on, level after level and zone after zone, up to the voyage's last level, a game over or the
     player leaving. The stack, the score, the lines and the bonus carry on from song to song (`REFALL_ZONE_STACK=empty`:
     a new zone starts on an empty board; `ZONE_EMPTIES_STACK` in `src/main.cpp`). After a **PERFECT CLEAR**
@@ -70,42 +69,42 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   - **Scores**: per level (the points made during it), per zone (its best clear) and the **best run**, the best score of a
     whole run on each difficulty however it ended: in the game's BEST, on the Voyage screen, and on the debrief (NEW BEST).
   - **The end of a run** has its debrief (`src/debrief.cpp`), on black: the score, large (gold and counting up for a NEW
-    BEST), the run's path across the screen, a planet to a level in its universe's colour (the level lost in shadow,
-    ringed; the voyage's levels before and after it on either side, the locked ones grey; a long run in up to three lines,
+    BEST), the run's path across the screen, a planet to a level in its universe's colour (the level lost in grey,
+    ringed; the voyage's levels before and after it on either side; a long run in up to three lines,
     seven in portrait), and one line under it (the lines, the difficulty, the best). What is new on the path is told once,
     in under two seconds: its line goes along, the levels beaten for the first time rise a little as they take their
     colours, a light goes over the four of a perfect clear and leaves them a gold rim and halo (those of the perfect clears
-    of before have them already), the level unlocked opens with its number and its universe's
-    name; any key ends the telling, Enter or Esc acts at once. A game over offers RETRY LEVEL (a new run from the level
+    of before have them already); any key ends the telling, Enter or Esc acts at once. A game over offers RETRY LEVEL (a new run from the level
     lost) and MENU. A run left before its first level is survived goes back to the menu at once. A song that can't be
     loaded ends the run after the level being played.
   - **The screen**: the levels are little planets along a galaxy's arm, each with its own face (gas giants and their storms,
     seas and lands, craters, deserts, ice, fire under a crust; some ringed, some with a moon) in a colour of its universe's.
-    The levels beaten are in their colours, those of a **PERFECT CLEAR** rimmed in gold; the others open are in grey, like
-    moons, a slow light round the one to beat; the locked ones are small dots; the way is bright between two levels beaten. It
+    The levels beaten are in their colours, those of a **PERFECT CLEAR** rimmed in gold; the others are in grey, like moons, a
+    gold edge and a slow light round the one to beat; the way is bright between two levels beaten. It
     opens on the whole voyage for a moment (when something changed since it was last seen; any key cuts it short), then goes
-    down to the level to beat. Left / right goes from level to level (a locked one can be looked at, not played), up or down
+    down to the level to beat. Left / right goes from level to level, up or down
     (or Page Up / Down, gamepad LB / RB) shows the whole voyage again, where up / down go 10 levels on or back and Enter or Esc
     comes close. **Enter starts a run from the level chosen**, Space (or Tab, gamepad X) takes the next difficulty, End (gamepad
-    Y) goes to the level to beat. A line of marks along the foot of the screen says how far the voyage has come; the best run
+    Y) goes to the level to beat. A line of marks along the foot of the screen says how far the voyage has come; the speed
+    of the one chosen on the difficulty chosen (`x2.4`, the title card's own figure and colours, from orange to red as it goes
+    faster, `src/carddiff.cpp`) stands under its mark, beside its number in the whole view; the best run
     is at the top, with how many levels are beaten, and the number of perfect clears when the whole voyage shows. Back from a
-    run, the planets of the levels beaten take their colours one after the other, then the next one wakes. The zones are not
+    run, the planets of the levels beaten take their colours one after the other, then the light comes round the next one. The zones are not
     named on it.
   - **The file**: `campaign-progress.tsv` in the user data folder (`~/.local/share/refall/` on Linux). It keys levels by video
     id and zone clears by their songs, so regrouping the Voyage keeps the levels beaten: a clear of a zone that no longer
-    exists is dropped, and the zones it had opened (and every zone with a beaten level) stay open. A file from before
-    the levels unlocked one by one (no `levels` line) keeps every zone it had open, whole, and its best run starts as its
-    best zone; older versions of the game still read the files written now, and keep their new records. A file from the
+    exists is dropped. In a file from before the runs went on through the zones, the best run starts as its best zone. A
+    file written while levels were locked keeps its records, its `reach`, `levels` and `@open:` lines passed over; every
+    file is written with `unlock all`, so that such a version of the game, which still reads it whole, has all its levels
+    open too. A file from the
     first Voyage (12 stages of 5, keyed by index) is migrated on load, the old file kept as `campaign-progress.tsv.bak`.
     Records name their difficulty `EASY`, `NORMAL`, `HARD`, `EXPERT2` or `MASTER`: EXPERT is written `EXPERT2` because a
     bare `EXPERT` is HARD's former name, which files written before it still use and which is read as HARD.
     `cmake --build build --target campaigncheck` then `./build/campaigncheck FOLDER` (an empty one) checks the rules and
     the files.
 - **SAVE SLOTS** (`src/saveslots.cpp`): three slots, one in use. Each shows its main voyage's progress (the songs
-  beaten in %, the best scores summed, when it was last played) and an
-  **UNLOCKED** tag once UNLOCK ALL was used on it. Left / right chooses a slot; Enter puts it in use (the
-  main voyage opens with its progress, the menu where it was on that slot); under the one in use, UNLOCK ALL LEVELS opens every level of its
-  main voyage (the tag stays: the file keeps `unlock all`) and ERASE forgets it; both ask "are you sure?" first. A slot
+  beaten in %, the best scores summed, when it was last played). Left / right chooses a slot; Enter puts it in use (the main voyage opens
+  with its progress, the menu where it was on that slot); on the one in use, ERASE forgets it, once confirmed. A slot
   holds the campaign progress, the menu's place and the custom voyages' progress; the menu's music, the graphics, the
   gamepad mapping, the playlists and the custom voyages themselves are shared. Slot 1 is the files where they always
   were (`campaign-progress.tsv`, `menu-state.tsv`, `voyages/<id>-progress.tsv`), so a save from before the slots is
@@ -131,9 +130,9 @@ saves a menu screen (`--menu-level`: the Voyage on that level; `REFALL_TEST_KEYS
 `--menu-clip OUT.mp4` records a 34 s walk through the menu with its sound, the music and the small sounds as the game mixes them (`--mute`: none; needs ffmpeg; `REFALL_MENU_CLIP_SECONDS` changes its
 length), printing the menu's average CPU and GPU time per frame; both can show made-up progress and playlists
 (`--menu-demo`, always on in clips, never saved; `--menu-demo normal-done`: every zone cleared on NORMAL, the first
-five on EASY, none on HARD; `start`, `middle` or `late`: how far the voyage went; `unlocked`: all of it open, little beaten). `--menu-screen debrief-over`, `debrief-first`, `debrief-new`, `debrief-clear`, `debrief-long`, `debrief-all`,
-`debrief-complete` or `debrief-free` shows the debrief that ends a run (nothing new; levels beaten for the first time and
-one unlocked; a perfect clear and a new best; left after a perfect clear; 30 levels; all 60; the voyage's end; free play's), for a made-up run, `--menu-time S` taking the shot S seconds into it (with `--menu-clip`, the clip is
+five on EASY, none on HARD; `start`, `middle` or `late`: how far the voyage went). `--menu-screen debrief-over`, `debrief-first`, `debrief-new`, `debrief-clear`, `debrief-long`, `debrief-all`,
+`debrief-complete` or `debrief-free` shows the debrief that ends a run (nothing new; levels beaten for the first time;
+a perfect clear and a new best; left after a perfect clear; 30 levels; all 60; the voyage's end; free play's), for a made-up run, `--menu-time S` taking the shot S seconds into it (with `--menu-clip`, the clip is
 its animation, no key pressed). The menu's font, Josefin Sans, is OFL, in `src/embed/`
 with its licence.
 

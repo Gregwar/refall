@@ -40,12 +40,11 @@ class Menu {
 public:
     // DEBRIEF: the end of a run (a game over, the voyage finished, or left by the player), before the menu's screen comes back.
     // VOYAGES: the voyages (the game's own first, then the player's) and the making of one from a playlist; the one
-    // chosen then shows as CAMPAIGN. SLOTS: the save slots (saveslots.hpp), one to use, unlock or erase.
+    // chosen then shows as CAMPAIGN. SLOTS: the save slots (saveslots.hpp), one to use or erase.
     enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS };
     struct Choice {
-        // SLOT_USE, SLOT_UNLOCK, SLOT_ERASE: the save slots' (`slot` the one: put in use, every level unlocked on it,
-        // forgotten); PAD_REMAP, PAD_DEFAULT: the gamepad's (a remap started, its own mapping back); the menu stays
-        enum Kind { NONE, QUIT, PLAY_FREE, PLAY_CAMPAIGN, SLOT_USE, SLOT_UNLOCK, SLOT_ERASE, PAD_REMAP, PAD_DEFAULT } kind = NONE;
+        // SLOT_USE, SLOT_ERASE: the save slots' (`slot` the one: put in use, forgotten); PAD_REMAP, PAD_DEFAULT: the gamepad's (a remap started, its own mapping back); the menu stays
+        enum Kind { NONE, QUIT, PLAY_FREE, PLAY_CAMPAIGN, SLOT_USE, SLOT_ERASE, PAD_REMAP, PAD_DEFAULT } kind = NONE;
         int slot = 0;
         int difficulty = DIFF_HARD;
         int level = 0;           // PLAY_CAMPAIGN: the level the run starts from (numbered through the voyage)
@@ -61,7 +60,7 @@ public:
     Screen screen() const { return screen_; }
     // The debrief at the end of a run, the Voyage's or free play's (debrief.cpp): a word (NEW BEST, GAME OVER), the score,
     // large, a Voyage run's path, a planet to a level, what is new on it played once (the levels beaten for the first time,
-    // the perfect clears, the level unlocked), a quiet line (the lines, the difficulty, the best) and the choices. A key
+    // the perfect clears), a quiet line (the lines, the difficulty, the best) and the choices. A key
     // goes on to the menu's screen, or plays again.
     struct Debrief {
         enum End { OVER, LEFT, COMPLETE } end = OVER; // (COMPLETE: the voyage's last level survived)
@@ -74,7 +73,6 @@ public:
         std::vector<char> firsts; // each level survived, from `from` on: 1 when beaten for the first time
         struct Perfect { int first, last; bool isNew; };
         std::vector<Perfect> perfect; // the levels of each PERFECT CLEAR made
-        int unlocked = -1;     // the furthest level it opened (-1: none)
         std::string news;      // a song that couldn't be loaded ("" nothing)
         Choice retry;          // RETRY LEVEL: a run from the level the game ended on; free play's PLAY AGAIN (NONE: not offered)
     };
@@ -181,12 +179,11 @@ private:
     int backW_ = 0, backH_ = 0;
     float backLuma_ = 0; // its mean lightness
     void drawFigures(int shown, int n, float x, float y, float size, Col c, float settled);
-    // A level's planet (pixels): `lit` from 0, open but not beaten yet, in grey, to 1, beaten, in its colours.
+    // A level's planet (pixels): `lit` from 0, not beaten yet, in grey, to 1, beaten, in its colours.
     // `next` 0 .. 1: the light of the one to beat.
     // `gold` 0 .. 1: one of a perfect clear's, a thin gold rim and a close halo; `glint` 0 .. 1: the light that goes over it as
     // it takes them, once (< 0: none).
     void drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float gold = 0.f, float glint = -1.f, float next = 0.f);
-    void drawLockedPlanet(float x, float y, float r, float alpha); // (all the same)
     struct PathLayout;
     PathLayout pathLayout(float cx, float cy, float u) const;
     float drawPath(const PathLayout& l, float t, float out); // the lowest it goes
@@ -208,7 +205,7 @@ private:
 
     // ---- what can be touched on the screen as last drawn: the box an entry has (pixels), whatever its size a finger's
     // breadth across, and what it is
-    enum What { T_BACK, T_ROW, T_SLOT, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE };
+    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE };
     struct Target { float x0, y0, x1, y1; What what; int i; };
     std::vector<Target> targets_;
     float touch_ = 0.f, dragged_ = 0.f;
@@ -282,11 +279,11 @@ private:
     static constexpr int OPTION_ITEMS = 4;
     bool music_ = true, sounds_ = true;
     int optSel_ = 0, optYes_ = 0;
-    // the save slots (left / right); under the one in use, what to do with it: 0 unlock every level, 1 erase it (either asks
-    // first: YES / NO, NO focused); OK on another slot puts it in use; Esc leaves
+    // the save slots (left / right): OK on the one in use erases it (it asks first: YES / NO, NO focused), on another puts
+    // it in use; Esc leaves
     const SaveSlots* slots_ = nullptr;
     std::vector<SaveSlots::Summary> slotSum_;
-    int slotSel_ = 0, slotRow_ = 0;
+    int slotSel_ = 0;
     bool slotConfirm_ = false;
     // the gamepad's page: 0 remap it control by control, 1 its default mapping back; while a remap runs (`input_`
     // tells), the control asked for

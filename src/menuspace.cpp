@@ -89,8 +89,8 @@ flat in vec4 vA, vB, vC;
 flat in vec3 vD;
 flat in vec4 vE;
 uniform sampler2DArray uFaces; // FACE_FS's, a level to a layer
-// a colour as a cool light grey, lighter or darker than `mid`'s as it is
-vec3 grey(vec3 c, vec3 mid) { return clamp(0.66 + 0.80 * dot(c - mid, vec3(0.30, 0.59, 0.11)), 0.36, 0.96) * vec3(0.955, 0.935, 1.08); }
+// a colour as a cool dark grey, lighter or darker than `mid`'s as it is
+vec3 grey(vec3 c, vec3 mid) { return clamp(0.40 + 0.55 * dot(c - mid, vec3(0.30, 0.59, 0.11)), 0.22, 0.62) * vec3(0.955, 0.935, 1.08); }
 out vec4 o;
 void main() {
     float R = vA.z, d = length(vL), alpha = vC.x;

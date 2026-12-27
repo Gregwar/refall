@@ -67,7 +67,6 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
     if (s == OPTIONS && message.empty()) optSel_ = 0;
     if (s == SLOTS && message.empty()) {
         slotSel_ = slots_ ? slots_->active() : 0;
-        slotRow_ = 0;
         slotConfirm_ = false;
         slotsChanged();
     }
@@ -271,11 +270,9 @@ void Menu::updateVoyage(const Input& in, Choice& ch) {
     level_ = std::clamp(to, 0, n - 1);
     if (ok) {
         okAt_ = time_;
-        if (!progress_ || progress_->levelOpen(level_, diff_)) {
-            ch.kind = Choice::PLAY_CAMPAIGN;
-            ch.level = level_;
-            ch.difficulty = diff_;
-        }
+        ch.kind = Choice::PLAY_CAMPAIGN;
+        ch.level = level_;
+        ch.difficulty = diff_;
     } else if (back) open(voyages_ ? VOYAGES : TITLE);
 }
 
@@ -286,7 +283,7 @@ Menu::Focus Menu::focus() {
     switch (screen_) {
     case TITLE: f.row = titleItem_; break;
     case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0); break;
-    case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.row = slotRow_; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
+    case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
     case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * gfx_.gpu))); break;
     case GAMEPAD: f.row = padSel_; break;
     case FREE: f.step = editing_ ? 1 : 0; f.row = freeRow_; f.value = freeRow_ == 0 ? freeDiff_ : freeRow_ == 1 ? plSel_ : lvlSel_; break;
@@ -327,10 +324,9 @@ void Menu::sayChanges(const Focus& was, const Input& in, const Choice& c, bool r
     else if (is.row != was.row) say(S::MOVE, 5 - is.row); // (the higher, the higher)
     else if (is.screen == CAMPAIGN && is.col != was.col) {
         if (wideSeen_ < 0) return; // (its first frame puts it on the level to beat)
-        // a long jump: its place along the voyage; a locked level, in the dark: softer
+        // (a long jump: its place along the voyage)
         const bool far = std::abs(is.col - was.col) > 4;
-        say(S::MOVE, far ? (is.col * (S::NOTES - 1) + camp_->levels() / 2) / std::max(1, camp_->levels() - 1) : levelNote(is.col),
-            !progress_ || progress_->levelOpen(is.col, diff_) ? 1.f : 0.7f);
+        say(S::MOVE, far ? (is.col * (S::NOTES - 1) + camp_->levels() / 2) / std::max(1, camp_->levels() - 1) : levelNote(is.col));
     }
     else if (is.col != was.col) say(S::MOVE, 2 + 2 * is.col);
     else if (is.value != was.value) {
@@ -353,7 +349,7 @@ Action Menu::tap(float x, float y) {
         if (std::fabs(x - 0.5f * (t.x0 + t.x1)) > std::max(half, 0.5f * (t.x1 - t.x0)) || std::fabs(y - 0.5f * (t.y0 + t.y1)) > std::max(half, 0.5f * (t.y1 - t.y0))) continue;
         // (among round things, the levels' planets: the nearest centre)
         const float d = t.what == T_LEVEL ? std::hypot(x - 0.5f * (t.x0 + t.x1), y - 0.5f * (t.y0 + t.y1)) : std::hypot(dx, dy);
-        if (d < least) { least = d; best = &t; }
+        if (d <= least) { least = d; best = &t; } // (of two under it, the last drawn: a button on its card)
     }
     if (!best) return screen_ == DEBRIEF ? A_UI_ALT : A_COUNT; // (the debrief: all of it told at once)
     aimed_ = best->what;
@@ -379,9 +375,9 @@ void Menu::applyAim() {
         else if (screen_ == OPTIONS) optSel_ = i;
         else if (screen_ == GAMEPAD) padSel_ = i;
         else if (screen_ == GRAPHICS) gfxSel_ = i;
-        else if (screen_ == SLOTS) { slotSel_ = slots_ ? slots_->active() : 0; slotRow_ = i; }
         break;
     case T_SLOT: slotSel_ = i; slotConfirm_ = false; break;
+    case T_ERASE: slotSel_ = slots_ ? slots_->active() : 0; break;
     case T_YES: optYes_ = 1; break;
     case T_NO: optYes_ = 0; break;
     case T_DIFFICULTY: if (i != diff_) diff_ = i; break;
@@ -413,13 +409,12 @@ Menu::Choice Menu::update(const Input& in, float dt) {
     Focus was = focus();
     if (screen_ == CAMPAIGN && wideSeen_ >= 0) was.wide = wideSeen_ != 0;
     applyAim();
-    const float noted = noteT_, ok = okAt_, told = debT_;
+    const float noted = noteT_, told = debT_;
     const bool bad = plMsgBad_ && !plMsg_.empty();
     const Choice c = step(in, dt);
-    // refused: a locked level, nothing to do (ALREADY UNLOCKED...), a playlist that can't be read
-    const bool locked = okAt_ != ok && c.kind == Choice::NONE, nothing = noteT_ > noted && c.kind == Choice::NONE,
-               unread = plMsgBad_ && !plMsg_.empty() && !bad && vDelete_.empty();
-    sayChanges(was, in, c, locked || nothing || unread);
+    // refused: nothing to do (NOTHING TO ERASE), a playlist that can't be read
+    const bool nothing = noteT_ > noted && c.kind == Choice::NONE, unread = plMsgBad_ && !plMsg_.empty() && !bad && vDelete_.empty();
+    sayChanges(was, in, c, nothing || unread);
     wideSeen_ = was.screen == CAMPAIGN && screen_ == CAMPAIGN ? (look().wide() ? 1 : 0) : -1;
     if (screen_ == DEBRIEF && was.screen == DEBRIEF && leaveT_ < 0.f) sayDebrief(told, debT_);
     return c;
@@ -510,24 +505,18 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         if (noteT_ > 0.f) { if (ok || back || dx || dy) noteT_ = 0.f; break; }
         if (slotConfirm_) { // are you sure? YES / NO
             if (dx || dy) optYes_ = 1 - optYes_;
-            if (ok && optYes_) { ch.kind = slotRow_ == 0 ? Choice::SLOT_UNLOCK : Choice::SLOT_ERASE; ch.slot = slotSel_; }
+            if (ok && optYes_) { ch.kind = Choice::SLOT_ERASE; ch.slot = slotSel_; }
             if (ok || back) slotConfirm_ = false;
             break;
         }
         if (!slots_) { if (back) open(TITLE); break; }
         if (back) { open(TITLE); break; }
-        // left / right: the focus from card to card (the slot in use keeps its choices open under it); OK on another
-        // slot puts it in use (its choices then open under it); on the slot in use, up / down and OK its choices
-        slotSel_ = std::clamp(slotSel_ + dx, 0, SaveSlots::COUNT - 1);
-        if (slotSel_ != slots_->active()) {
-            if (ok) { ch.kind = Choice::SLOT_USE; ch.slot = slotSel_; slotRow_ = 0; }
-            break;
-        }
-        slotRow_ = (slotRow_ + dy + 2 * 8) % 2;
+        // the focus from card to card (upright, they are one under another); OK on another slot puts it in use, on the
+        // one in use erases it
+        slotSel_ = std::clamp(slotSel_ + dx + (portrait_ ? dy : 0), 0, SaveSlots::COUNT - 1);
         if (!ok) break;
-        const SaveSlots::Summary sm = slotSel_ < (int)slotSum_.size() ? slotSum_[slotSel_] : SaveSlots::Summary{};
-        if (slotRow_ == 0 && sm.allUnlocked) note(SLOTS, "ALREADY UNLOCKED");
-        else if (slotRow_ == 1 && sm.empty) note(SLOTS, "NOTHING TO ERASE");
+        if (slotSel_ != slots_->active()) { ch.kind = Choice::SLOT_USE; ch.slot = slotSel_; }
+        else if (slotSel_ >= (int)slotSum_.size() || slotSum_[slotSel_].empty) note(SLOTS, "NOTHING TO ERASE");
         else { slotConfirm_ = true; optYes_ = 0; }
         break;
     }
@@ -723,7 +712,7 @@ Menu::Choice Menu::step(const Input& in, float dt) {
 
 // Nothing beaten yet and no voyage of one's own: VOYAGE goes straight to level 1 (Esc from there: the voyages).
 bool Menu::newcomer() const {
-    if (!progress_ || !voyages_ || !voyages_->list().empty() || !voyageId_.empty() || progress_->allUnlocked()) return false;
+    if (!progress_ || !voyages_ || !voyages_->list().empty() || !voyageId_.empty()) return false;
     for (int l = 0; camp_ && l < camp_->levels(); l++)
         for (int d = 0; d < DIFF_COUNT; d++)
             if (progress_->levelBeaten(l, d)) return false;

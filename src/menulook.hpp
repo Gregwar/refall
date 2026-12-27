@@ -42,13 +42,14 @@ private:
     // ---- the menu as it stands
     struct Level {
         std::string universe, song, artist;
-        bool open = false, cleared = false, next = false, perfect = false; // (perfect: one of a perfect clear's)
+        bool cleared = false, next = false, perfect = false; // (perfect: one of a perfect clear's)
         int best = 0;
+        float speed = 1.f; // how fast it falls on the difficulty chosen, as the card before its song says it (carddiff.hpp)
         Col col; // its universe's
     };
     struct Row { std::string label, value; bool off = false; };
     struct Card { std::string name; int percent = 0, songs = 0; bool add = false; };
-    struct Slot { std::string name, points, played; bool unlocked = false, empty = true, inUse = false; int percent = 0; };
+    struct Slot { std::string name, points, played; bool empty = true, inUse = false; int percent = 0; };
     struct View {
         Menu::Screen screen = Menu::TITLE;
         Menu::Screen from = Menu::TITLE; // the place left for this one
@@ -78,7 +79,7 @@ private:
         float rowsAge = 99.f;
         std::vector<std::string> note;
         std::vector<Slot> slots;
-        int slot = 0, slotRow = 0;
+        int slot = 0;
         bool confirm = false, yes = false;
         std::string slotNote;
     } v;
@@ -98,6 +99,11 @@ private:
     float X(float x) const { return ox + x * k; }
     float Y(float y) const { return oy + y * k; }
     void rect(float x, float y, float w, float h, Col c, float r = 0.f) { p.rrect(X(x), Y(y), w * k, h * k, r * k, c, 1.f); }
+    // a frame round what goes together, gold as it is the chosen one (`on` 0 to 1)
+    void card(float x, float y, float w, float h, float on, float a = 1.f) {
+        rect(x, y, w, h, Col{1, 1, 1, a * (0.04f + 0.05f * on)}, 26);
+        p.rrectLine(X(x), Y(y), w * k, h * k, 26 * k, (3.f + 2.f * on) * k, mixc(Col{1, 1, 1, 0.22f * a}, hex(0xffcf6b, a), on), 1.f);
+    }
     void disc(float x, float y, float r, Col c) { p.circle(X(x), Y(y), r * k, c, 1.f); }
     void line(float x0, float y0, float x1, float y1, float w, Col c) { p.line(X(x0), Y(y0), X(x1), Y(y1), w * k, c); }
     float fade_ = 1.f;
@@ -127,7 +133,6 @@ private:
     // a row's value, next to its name in another colour: right after it, or in a column just after the longest name of the list
     static constexpr float VALUE_GAP = 0.9f; // (in ems)
     void value(const std::string& s, float x, float y, float size, float on, bool off = false, F f = F::JOSEFIN);
-    void lock(float x, float y, float s, Col c) { p.lock(X(x), Y(y), s * k, c); }
     size_t warm_ = 0;
 
     // ---- what moves
@@ -220,7 +225,7 @@ private:
     float drawnAt_ = -9.f;
     Spring go_;                          // the cursor as it goes, in levels
     float drift_ = 0.f;                  // how far the stars have slid with the cursor
-    struct Lit { float lit = 0, open = 0, gold = 0, glint = -1.f, next = 0; }; // a planet's colours come, its lock gone, its gold, the light of the one to beat
+    struct Lit { float lit = 0, gold = 0, glint = -1.f, next = 0; }; // a planet's colours come, its gold, the light of the one to beat
     std::vector<Lit> lit_;
     std::string litOf_;
     int litDiff_ = -1;
@@ -239,7 +244,7 @@ private:
     float closeStep_ = 0.f, wideStep_ = 0.f;
     void measure();
     struct Seat { // a level's planet this frame
-        float x = 0, y = 0, r = 0, locked = 0, circle = 0, open = 0, chosen = 0, deep = 0;
+        float x = 0, y = 0, r = 0, circle = 0, chosen = 0, deep = 0;
         bool comes = false; // (its colours are coming)
         PlanetBody body;
         float reach(float x, float y) const;
@@ -261,6 +266,8 @@ private:
     void way(float on);
     void planets(float on, float here);
     void marks(float on);
+    float marksAt() const;
+    float figure() const;
     void words(float x, float y, float w);
     void top(float a);
     void hints(float x, float y, float a);

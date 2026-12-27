@@ -798,6 +798,7 @@ void SonarUniverse::line(float x0, float y0, float x1, float y1, float w, const 
 // stern tapering to its cruciform fins and screw), its sail and masts, its longitudinal lines and ribs in a fine
 // pale ink. A sonar sweep runs along it on the beat grid, in the echo's color.
 void SonarUniverse::drawSub(const Frame& f) {
+    if (width_ < height_) return; // (upright: the lettering is close under the well, the submarine would run behind it)
     const float H = (float)height_;
     float bottom = 0.885f * H, left = 0.031f * H;
     if (f.hudBoxes && f.hudBoxes->size() == f.hud.size()) {

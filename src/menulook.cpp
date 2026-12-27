@@ -1,5 +1,6 @@
 // The menu's look (menulook.hpp): the view of its state, its words, the camera, and its screens but the Voyage's.
 #include "menulook.hpp"
+#include "carddiff.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -93,11 +94,11 @@ void MenuLook::fill(int w, int h) {
         const size_t cut = t.find(" - ");
         l.song = cut == std::string::npos ? t : t.substr(cut + 3);
         l.artist = cut == std::string::npos ? "" : t.substr(0, cut);
-        l.open = !pr || pr->levelOpen(i, v.diff);
         l.cleared = pr && pr->levelBeaten(i, v.diff);
         l.perfect = pr && pr->perfect(group, v.diff);
         if (l.cleared) { l.best = pr->levelBest(i, v.diff); v.cleared++; }
         if (l.perfect && i == m.camp_->levelAt(group)) v.perfects++;
+        l.speed = carddiff::levelSpeed(g, v.diff);
         l.col = universeCol(l.universe);
         v.levels.push_back(l);
     }
@@ -105,7 +106,7 @@ void MenuLook::fill(int w, int h) {
     v.next = pr ? std::clamp(pr->nextLevel(v.diff), 0, std::max(0, n() - 1)) : 0;
     if (pr && n() > 0) {
         Level& l = v.levels[(size_t)v.next];
-        l.next = l.open && !l.cleared;
+        l.next = !l.cleared;
         v.bestRun = pr->runBest(v.diff).score;
     }
     const int key = v.level * 8 + v.diff;
@@ -197,7 +198,6 @@ void MenuLook::fill(int w, int h) {
         s.empty = sm.empty;
         s.inUse = m.slots_ && m.slots_->active() == i;
         s.percent = sm.percent();
-        s.unlocked = sm.unlocked;
         if (sm.score > 0) s.points = text::thousands((int)std::min<int64_t>(sm.score, 2000000000)) + " POINTS";
         if (sm.played > 0) {
             static const char* MON[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
@@ -208,7 +208,6 @@ void MenuLook::fill(int w, int h) {
         v.slots.push_back(s);
     }
     v.slot = m.slotSel_;
-    v.slotRow = m.slotRow_;
     v.confirm = m.slotConfirm_;
     v.yes = m.optYes_ != 0;
     v.slotNote = v.screen == Menu::SLOTS && m.noteT_ > 0.f ? m.note_ : "";
@@ -426,7 +425,7 @@ void MenuLook::voyages(float a) {
     pagePlane(cam_.now, rest(Menu::VOYAGES));
     fade(a);
     const bool pt = v.portrait;
-    const float x = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, y0 = pt ? TOP + 170 : 190;
+    const float x = pt ? 80.f : 150.f, w = pt ? VW - 160 : 980.f, y0 = pt ? TOP + 170 : 190;
     text(LIGHT, "VOYAGE", x - 3, y0, 84, WHITE, -1, 0.2f);
     if (v.step > 0) {
         typed(x, y0 + 230, w, 48, v.step == 1 ? "PLAYLIST LINK" : "NAME");
@@ -443,19 +442,20 @@ void MenuLook::voyages(float a) {
         say(x, yk, 46, "ENTER", v.step == 1 ? "READ IT" : "START THIS VOYAGE");
     } else {
         const int n = (int)v.voyages.size(), shown = pt ? 7 : 5;
-        const float st = 138, scroll = ease(6219, std::clamp((float)v.voyageSel - (float)shown + 2.f, 0.f, (float)std::max(0, n - shown)), 9.f);
+        const float st = 146, scroll = ease(6219, std::clamp((float)v.voyageSel - (float)shown + 2.f, 0.f, (float)std::max(0, n - shown)), 9.f);
         for (int i = 0; i < n; i++) {
             const float r = (float)i - scroll, f = ss(-1.f, -0.1f, r) * (1.f - ss((float)shown - 0.9f, (float)shown, r));
             if (f <= 0.f) continue;
             const Card& q = v.voyages[(size_t)i];
-            const float on = ease(6220 + i, i == v.voyageSel ? 1.f : 0.f, 14.f), y = y0 + 160 + r * st;
+            const float on = ease(6220 + i, i == v.voyageSel ? 1.f : 0.f, 14.f), y = y0 + 134 + r * st, xx = x + 44;
             const Col ink = hex(0xffffff, f * lerpf(DIM, 1.f, on));
-            rect(x - 40, y - 44, 8, q.add ? 58 : 98, withA(GOLD, f * on), 4);
-            const float nw = text(REG, dots(REG, q.name, 54, 0.08f, w * 0.8f), x, y, 54, ink, -1, 0.08f);
+            card(x, y - 64, w, st - 18, on, f);
+            text(REG, dots(REG, q.name, 54, 0.08f, w * 0.72f), xx, y + (q.add ? 19 : 3), 54, ink, -1, 0.08f);
             if (q.add) continue;
-            text(REG, std::to_string(q.songs) + (q.songs == 1 ? " LEVEL" : " LEVELS"), x, y + 48, 32, ink, -1, 0.08f);
+            text(REG, std::to_string(q.songs) + (q.songs == 1 ? " LEVEL" : " LEVELS"), xx, y + 45, 32, ink, -1, 0.08f);
             fade(a * f);
-            value(std::to_string(q.percent) + "%", x + nw + VALUE_GAP * 54, y, 54, on, false, BOLD);
+            const std::string pc = std::to_string(q.percent) + "%";
+            value(pc, x + w - 44 - width(BOLD, pc, 54, 0.08f), y + 19, 54, on, false, BOLD);
             fade(a);
         }
         said(x, (pt ? BOT : VH) - 60, w);
@@ -467,11 +467,11 @@ void MenuLook::freePlay(float a) {
     pagePlane(cam_.now, rest(Menu::FREE));
     fade(a);
     const bool pt = v.portrait;
-    const float x = pt ? 70.f : 150.f, w = VW - 2 * x, y0 = pt ? TOP + 170 : 190;
-    text(LIGHT, "FREE PLAY", x - 3, y0, 84, WHITE, -1, 0.2f);
-    auto head = [&](int row, const char* t, float y) {
+    const float x0 = pt ? 70.f : 150.f, w0 = VW - 2 * x0, x = x0 + 44, w = w0 - 88, y0 = pt ? TOP + 170 : 190, gap = pt ? 36.f : 22.f; // (its three rows, a frame round each)
+    text(LIGHT, "FREE PLAY", x0 - 3, y0, 84, WHITE, -1, 0.2f);
+    auto head = [&](int row, const char* t, float y, float tall) {
         const float on = ease(6240 + row, v.freeRow == row ? 1.f : 0.f, 14.f);
-        rect(x - 40, y - 26, 8, 118, withA(GOLD, on), 4);
+        card(x0, y - 52, w0, tall, on);
         text(REG, t, x, y, 30, hex(0xffffff, lerpf(0.75f, 1.f, on)), -1, 0.2f);
     };
     // an entry of a row: white when it is the one, underlined in gold where the cursor is
@@ -481,8 +481,9 @@ void MenuLook::freePlay(float a) {
         rect(xx, y + sz * 0.36f, tw, 6, withA(mixc(WHITE, GOLD, fo), on * lerpf(0.55f, 1.f, fo)));
         if (!sub.empty()) text(REG, sub, xx, y + sz * 0.36f + 44, 30, hex(0xffffff, lerpf(DIM, 0.95f, on)), -1, 0.04f);
     };
-    float y = y0 + (pt ? 130.f : 115.f);
-    head(0, "DIFFICULTY", y);
+    const float tall0 = pt ? 372.f : 217.f, tall1 = 217.f, tall2 = 217.f;
+    float y = y0 + (pt ? 122.f : 128.f);
+    head(0, "DIFFICULTY", y, tall0);
     const int per = pt ? 3 : 5;
     for (int d = 0; d < DIFF_COUNT; d++) {
         char b[16];
@@ -491,37 +492,46 @@ void MenuLook::freePlay(float a) {
         entry(6250 + d, difficultyName(d), std::string("SPEED ") + b, x + (float)(d % per) * w / (float)per, y + 74 + (float)(d / per) * 150, pt ? 50 : 54, d == v.freeDiff, v.freeRow == 0);
     }
     if (v.playlists.empty()) { fade(1.f); return; }
-    y += pt ? 470.f : 270.f;
-    head(1, "PLAYLIST", y);
+    y += tall0 + gap;
+    head(1, "PLAYLIST", y, tall1);
     if (v.typing) {
-        typed(x, y + 80, w, 48, "");
-        said(x, y + 160, w);
+        typed(x, y + 92, w, 48, "");
+        said(x + w * 0.4f, y, w * 0.6f, 1);
     } else {
-        const float sz = pt ? 50.f : 54.f, gap = 90;
+        const float sz = pt ? 50.f : 54.f, between = 90;
         std::vector<float> xs;
         float t = 0;
         auto wid = [&](const Card& q) { return std::max(width(REG, q.name, sz, 0.08f), 130.f); };
-        for (const Card& q : v.playlists) { xs.push_back(t); t += wid(q) + gap; }
+        for (const Card& q : v.playlists) { xs.push_back(t); t += wid(q) + between; }
         const float sw = wid(v.playlists[(size_t)v.playlist]);
-        const float scroll = ease(6245, std::clamp(xs[(size_t)v.playlist] + sw * 0.5f - w * 0.5f, 0.f, std::max(0.f, t - gap - w)), 9.f);
+        const float scroll = ease(6245, std::clamp(xs[(size_t)v.playlist] + sw * 0.5f - w * 0.5f, 0.f, std::max(0.f, t - between - w)), 9.f);
+        bool before = false, after = false;
         for (int i = 0; i < (int)v.playlists.size(); i++) {
             const Card& q = v.playlists[(size_t)i];
-            const float at = xs[(size_t)i] - scroll, in = ss(-70.f, -2.f, at); // (scrolled past the left: gone)
-            if (in <= 0.f || at > VW) continue;
+            const float at = xs[(size_t)i] - scroll, out = at + wid(q) - w; // (inside the frame, or gone)
+            const float in = i == v.playlist ? 1.f : ss(-12.f, -2.f, at) * (1.f - ss(2.f, 12.f, out));
+            before |= at < -2.f && in < 0.5f, after |= out > 2.f && in < 0.5f;
+            if (in <= 0.f) continue;
             fade(a * in);
             entry(6320 + i, q.name, q.songs > 0 ? std::to_string(q.songs) + " SONGS" : "", x + at, y + 74, sz, i == v.playlist, v.freeRow == 1);
         }
         fade(a);
+        for (const int s : {-1, 1}) // (more that way)
+            if (s < 0 ? before : after) {
+                const float cx = s < 0 ? x0 + 20 : x0 + w0 - 20, cy = y + 56;
+                line(cx - 5.f * s, cy - 13, cx + 5.f * s, cy, 4, hex(0xffffff, 0.7f));
+                line(cx + 5.f * s, cy, cx - 5.f * s, cy + 13, 4, hex(0xffffff, 0.7f));
+            }
         said(x + w * 0.4f, y, w * 0.6f, 1);
     }
-    y += pt ? 300.f : 260.f;
-    head(2, "STARTING LEVEL", y);
+    y += tall1 + gap;
+    head(2, "STARTING LEVEL", y, tall2);
     const float st = w / (float)Menu::FREE_LEVEL_COUNT;
     for (int i = 0; i < Menu::FREE_LEVEL_COUNT; i++)
         entry(6440 + i, std::to_string(Menu::FREE_LEVELS[i]), "", x + (float)i * st, y + 74, pt ? 50 : 54, i == v.freeLevel, v.freeRow == 2);
     if (v.hyperFrom < Menu::FREE_LEVEL_COUNT) // (from there on, the pieces fall at once)
         text(REG, "HYPERDROP", x + (float)v.hyperFrom * st, y + 74 + 64, 30, GOLD, -1, 0.08f);
-    say(x, (pt ? BOT : VH) - 62, 46, v.pad ? "A" : "ENTER", v.typing ? "READ IT" : v.freeRow == 1 && v.playlist + 1 == (int)v.playlists.size() ? "ADD A PLAYLIST" : "PLAY");
+    say(x0, (pt ? BOT : VH) - 62, 46, v.pad ? "A" : "ENTER", v.typing ? "READ IT" : v.freeRow == 1 && v.playlist + 1 == (int)v.playlists.size() ? "ADD A PLAYLIST" : "PLAY");
     fade(1.f);
 }
 
@@ -567,45 +577,44 @@ void MenuLook::slots(float a) {
     text(LIGHT, "SAVE SLOTS", x - 3, y0, 84, WHITE, -1, 0.2f);
     back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
     const int n = (int)v.slots.size();
-    // each slot on a card of its own; the choices of the one in use under it (inside it, upright)
-    const float gap = 36, pad = 44, cw = pt ? w : (w + gap) / (float)std::max(1, n), st = apart(66);
-    float top = y0 + 70; // (upright, one under another: the one in use taller, its choices inside)
+    // each slot on a card of its own; ERASE, then its question, in one line under the one in use (inside it, upright)
+    const float gap = 36, pad = 44, cw = pt ? w : (w + gap) / (float)std::max(1, n);
+    float top = y0 + 70; // (upright, one under another: the one in use taller)
     for (int i = 0; i < n; i++) {
         const Slot& s = v.slots[(size_t)i];
-        const float cx = pt ? x : x + (float)i * cw, cy = top, wide = pt ? w : cw - gap, tall = !pt ? 422 : s.inUse ? 420 + st : 316;
+        const float cx = pt ? x : x + (float)i * cw, cy = top, wide = pt ? w : cw - gap, tall = !pt ? 372 : s.inUse ? (touch() ? 440 : 416) : 316;
         if (pt) top += tall + gap;
         const float xx = cx + pad, y = cy + 82;
         const float on = ease(6480 + i, i == v.slot ? 1.f : 0.f, 14.f);
         const Col ink = hex(0xffffff, lerpf(DIM, 1.f, on));
-        p.rrect(X(cx), Y(cy), wide * k, tall * k, 26 * k, hex(0xffffff, lerpf(0.04f, 0.09f, on)), 1.f);
-        p.rrectLine(X(cx), Y(cy), wide * k, tall * k, 26 * k, lerpf(3.f, 5.f, on) * k, mixc(hex(0xffffff, 0.22f), GOLD, on), 1.f);
+        card(cx, cy, wide, tall, on);
         hit(cx, cy, wide, tall, Menu::T_SLOT, i);
         const float nw = text(REG, s.name, xx, y, 44, ink, -1, 0.14f);
         if (s.inUse) text(BOLD, "IN USE", xx + nw + 36, y, 32, withA(GOLD, lerpf(0.8f, 1.f, on)), -1, 0.1f);
         text(LIGHT, s.empty ? "EMPTY" : std::to_string(s.percent) + "%", xx - 3, y + 128, 112, ink, -1, 0.02f);
         const float q = y + 190;
         text(REG, s.points, xx, q, 32, ink, -1, 0.06f);
-        text(REG, s.played, pt ? cx + 0.5f * wide : xx, pt ? q : q + 46, 32, ink, pt ? 0 : -1, 0.06f);
-        if (s.unlocked) text(REG, "UNLOCKED", pt ? cx + wide - pad : xx, pt ? q : q + 92, 32, ink, pt ? 1 : -1, 0.06f);
+        text(REG, s.played, pt ? cx + wide - pad : xx, pt ? q : q + 46, 32, ink, pt ? 1 : -1, 0.06f);
         if (!s.inUse) continue;
-        const float ay = pt ? q + 90 : cy + tall + 74;
-        const bool here = i == v.slot;
-        auto line = [&](const std::string& t, float lx, float ly, bool sel) {
-            const float tw = text(REG, t, lx, ly, 38, hex(0xffffff, sel && here ? 1.f : DIM), -1, 0.06f);
-            if (sel && here) rect(lx, ly + 14, tw, 5, GOLD);
-            return tw;
-        };
-        const auto reach = [&](float lx, float ly, float lw, Menu::What what, int at) { hit(lx - 20, ly - 12 - st * 0.5f, lw + 40, st, what, at); };
-        if (!v.slotNote.empty()) text(REG, v.slotNote, xx, ay, 38, WHITE, -1, 0.06f);
-        else if (v.confirm) {
-            text(REG, v.slotRow == 0 ? "UNLOCK ALL LEVELS?" : "ERASE IT?", xx, ay, 38, WHITE, -1, 0.06f);
-            const float no = touch() ? 230.f : 150.f;
-            reach(xx, ay + st, line("YES", xx, ay + st, v.yes), Menu::T_YES, 0);
-            reach(xx + no, ay + st, line("NO", xx + no, ay + st, !v.yes), Menu::T_NO, 0);
-        } else {
-            reach(xx, ay, line("UNLOCK ALL LEVELS", xx, ay, v.slotRow == 0), Menu::T_ROW, 0);
-            reach(xx, ay + st, line("ERASE", xx, ay + st, v.slotRow == 1), Menu::T_ROW, 1);
+        const bool here = i == v.slot, asks = here && v.confirm;
+        const float size = 38, ay = pt ? q + (touch() ? 104 : 90) : cy + tall + (touch() ? 88 : 76);
+        if (here && !v.slotNote.empty()) { text(REG, v.slotNote, xx, ay, size, WHITE, -1, 0.06f); continue; }
+        if (touch()) {
+            const float mid = ay - 0.35f * size;
+            if (!asks) { if (!s.empty) button(xx, mid, "ERASE", false, Menu::T_ERASE, size, 40); continue; }
+            const float lx = xx + text(REG, "ERASE IT?", xx, ay, size, WHITE, -1, 0.06f) + 34;
+            button(lx + button(lx, mid, "YES", false, Menu::T_YES, size, 34) + 24, mid, "NO", false, Menu::T_NO, size, 34);
+            continue;
         }
+        const auto word = [&](const char* t, float lx, bool sel, Menu::What what) {
+            const float tw = text(REG, t, lx, ay, size, hex(0xffffff, sel && here ? 1.f : DIM), -1, 0.06f);
+            if (sel && here) rect(lx, ay + 14, tw, 5, GOLD);
+            hit(lx - 20, ay - 45, tw + 40, 66, what);
+            return lx + tw;
+        };
+        if (!asks) { if (!s.empty) word("ERASE", xx, true, Menu::T_ERASE); continue; }
+        const float lx = xx + text(REG, "ERASE IT?", xx, ay, size, WHITE, -1, 0.06f) + 56;
+        word("NO", word("YES", lx, v.yes, Menu::T_YES) + 56, !v.yes, Menu::T_NO);
     }
     if (v.slot < n && !v.slots[(size_t)v.slot].inUse && !touch()) say(x, (pt ? BOT : VH) - 62, 46, v.pad ? "A" : "ENTER", "USE THIS SLOT");
     fade(1.f);

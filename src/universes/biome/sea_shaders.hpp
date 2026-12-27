@@ -539,7 +539,7 @@ const float WT = 0.05;   // the glass's thickness: a clear band of glass around 
 const float RI = 0.02;   // the water's rounded corners
 float sdIn(vec3 p) {
     vec3 lo = bLo + WT * (1.0 - cLo), hi = bHi - WT * (1.0 - cHi);
-    return sdBox(p - (lo + hi) * 0.5, (hi - lo) * 0.5, RI) - bul * bulge(p, H - WT);
+    return sdPiece(p, lo, hi, H - WT, RI) - bul * bulge(p, H - WT);
 }
 vec3 nIn(vec3 p) {
     const vec2 k = vec2(1.0, -1.0) * 0.0015;
@@ -633,7 +633,7 @@ vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
     // the water's own light, scattered in it (brighter toward the top where it comes in, the heart of the cube
     // glowing); on a dark scene it is luminous, well above the night behind it
     float inW = smoothstep(0.0, 0.04, waterLen);
-    float lit = (0.8 + 0.45 * smoothstep(-0.4, 0.4, p1.y)) * (1.0 - 0.25 * smoothstep(0.1, 0.42, max(abs(p1.x), abs(p1.y))));
+    float lit = (0.8 + 0.45 * smoothstep(0.1, 0.9, pieceUp(p1.y))) * 0.87;
     if (lightP) col = col * 0.8 + tint * (0.3 + 0.6 * waterLen) * lit * inW;
     else col = col * 0.7 + tint * (0.3 + 0.5 * waterLen) * lit * (1.0 + 0.2 * uNight) * inW;
     // light focused through the water onto the cube's bottom: a moving caustic sparkling
@@ -646,10 +646,10 @@ vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
     gInner = waterLen > 0.0 ? 0.0 : smoothstep(px * 1.6, 0.0, minIn);
     // a jewel of colored water: its hue full, deep at its foot, luminous toward the top
     vec3 tB = tint / max(max(tint.r, tint.g), max(tint.b, 1e-3));
-    // (one gradient over the whole piece: where it runs on into the next cube, the light runs on too)
-    float up = mix(cLo.y > 0.5 ? 0.62 : 0.0, cHi.y > 0.5 ? 0.62 : 1.0, smoothstep(-0.5, 0.5, p1.y));
+    // (one gradient over the whole piece, from its foot to its top)
+    float up = smoothstep(0.0, 1.0, pieceUp(p1.y));
     vec3 body = mix(tB * tB * 0.3 + tB * 0.12, tB * 0.98, up) * (0.92 + 0.12 * uNight);
-    body += mix(tB, vec3(1.0), 0.5) * 0.14 * smoothstep(0.2, 0.44, p1.y) * (1.0 - cHi.y);
+    body += mix(tB, vec3(1.0), 0.5) * 0.14 * smoothstep(0.3, 0.06, underTop(p1.y));
     return mix(col, body, 0.86 * inW);
 }
 )";

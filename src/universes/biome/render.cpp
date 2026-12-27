@@ -378,20 +378,33 @@ void BiomeUniverse::setCamera() {
 // The stack's cubes
 // =====================================================================================================
 
-// A piece's cube i: which of its neighbours (left, right, below, above) are the same piece's
+// How a cube is joined to its piece's: the bits CELL_VS's a3 tells. `has(dx, dy)`: a cube of the piece there (dy down)
+template <class Has>
+static int joins(const Has& has) {
+    const int l = has(-1, 0), r = has(1, 0), b = has(0, 1), a = has(0, -1);
+    int m = l | r << 1 | b << 2 | a << 3;
+    // an inner corner: joined on both its sides, no cube in it
+    if ((l && b && !has(-1, 1)) || (r && b && !has(1, 1)) || (l && a && !has(-1, -1)) || (r && a && !has(1, -1))) m |= 16;
+    // the piece's rows under it and over it
+    const auto rows = [&](int s) {
+        int n = 0;
+        for (bool on = true; on && n < 3;) {
+            on = false;
+            for (int dx = -3; dx <= 3 && !on; dx++) on = has(dx, s * (n + 1));
+            n += on;
+        }
+        return n;
+    };
+    return m | rows(1) << 5 | rows(-1) << 7;
+}
 static int pieceMask(const int (&cells)[4][2], int i) {
-    int m = 0;
-    for (int j = 0; j < 4; j++) {
-        const int ox = cells[j][0] - cells[i][0], oy = cells[j][1] - cells[i][1];
-        if (ox == -1 && oy == 0) m |= 1;
-        if (ox == 1 && oy == 0) m |= 2;
-        if (ox == 0 && oy == 1) m |= 4;
-        if (ox == 0 && oy == -1) m |= 8;
-    }
-    return m;
+    return joins([&](int dx, int dy) {
+        for (const auto& c : cells) if (c[0] == cells[i][0] + dx && c[1] == cells[i][1] + dy) return true;
+        return false;
+    });
 }
 
-// (mask_: the sides joined to its piece's neighbours, bits left, right, below, above)
+// (mask_: how it is joined to its piece's, joins)
 void BiomeUniverse::cube(float x, float y, float size, int type, float alpha, bool ghost, float seed, float crack) {
     if (alpha <= 0.003f) return;
     type = std::clamp(type, 0, 6);
@@ -708,17 +721,14 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
                 const int t = game.cell(x, y).type;
                 if (t < 0) continue;
                 const vec3 p = layout::cellPos((float)x, y - game.rowOffset(y));
-                mask_ = 0;
-                {
-                    const int pc = game.cell(x, y).piece;
-                    const int dxs[4] = {-1, 1, 0, 0}, dys[4] = {0, 0, 1, -1};
-                    for (int k = 0; k < 4; k++) {
-                        const int nx = x + dxs[k], ny = y + dys[k];
-                        if (pc <= 0 || nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
-                        if (game.cell(nx, ny).type >= 0 && game.cell(nx, ny).piece == pc && game.rowOffset(ny) == game.rowOffset(y)) mask_ |= 1 << k;
-                    }
-                }
-                cube(p.x, p.y, 1.f, t, 1.f, false, std::fmod((float)(x * 7 + y * 13 + t), 50.f));
+                const int pc = game.cell(x, y).piece;
+                mask_ = pc <= 0 ? 0 : joins([&](int dx, int dy) {
+                    const int nx = x + dx, ny = y + dy;
+                    if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                    return game.cell(nx, ny).type >= 0 && game.cell(nx, ny).piece == pc && game.rowOffset(ny) == game.rowOffset(y);
+                });
+                // (one seed for the piece's cubes: the same grains, the same sparkle across them)
+                cube(p.x, p.y, 1.f, t, 1.f, false, pc > 0 ? (float)(pc % 50) : std::fmod((float)(x * 7 + y * 13 + t), 50.f));
                 mask_ = 0;
             }
         for (const Dying& d : dying_) cube(d.x, d.y, 1.f, d.type, 1.f, false, d.x * 3.f + d.y, smoothstepf(d.delay - 0.15f, d.delay, d.t));
@@ -732,7 +742,7 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
                 if (c[1] < Game::HIDDEN - 1) continue;
                 const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
                 mask_ = pieceMask(cells, i);
-                cube(w.x, w.y, 1.f, p.type, 1.f, false, (float)(p.type * 7 + i * 13));
+                cube(w.x, w.y, 1.f, p.type, 1.f, false, (float)(p.type * 7));
                 mask_ = 0;
             }
         }
@@ -751,7 +761,7 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
                 const auto& c = cells[i];
                 const vec2 pos = v2(center.x + (c[0] - (minx + maxx) * 0.5f) * sc, center.y - (c[1] - (miny + maxy) * 0.5f) * sc);
                 mask_ = pieceMask(cells, i);
-                cube(pos.x, pos.y, sc, type, alpha, false, (float)(type * 3 + i * 11));
+                cube(pos.x, pos.y, sc, type, alpha, false, (float)(type * 3));
                 mask_ = 0;
             }
         };

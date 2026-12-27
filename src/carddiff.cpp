@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdio>
 
-#include "campaign.hpp"
 #include "game.hpp"
 #include "layout.hpp"
 
@@ -12,6 +11,7 @@ namespace carddiff {
 
 namespace {
 constexpr float SLOWEST = 0.3f, TOP = 27.7f; // the scale's ends (under EASY's x0.45; the gravity's cap: 60 rows a second)
+constexpr float COOL = 1.2f, HOT = 14.f; // the heat's: about the Voyage's first level on EASY, its last ones on HARD
 
 float easeOut(float k) { k = 1.f - saturate(k); return 1.f - k * k * k; }
 float place(float speed) { return saturate(std::log(std::max(speed, SLOWEST) / SLOWEST) / std::log(TOP / SLOWEST)); }
@@ -19,6 +19,24 @@ float place(float speed) { return saturate(std::log(std::max(speed, SLOWEST) / S
 
 float speed(float velocity, float multiplier) {
     return std::min((1.f + 9.f * Game::speedDifficulty(velocity)) * multiplier, TOP);
+}
+
+float levelSpeed(const CampaignSong& level, int diff) {
+    return speed(level.level[diff], expertRules(diff) ? EXPERT_VOYAGE_SPEED : 1.f);
+}
+
+Col heat(float v) {
+    const float k = saturate(std::log(std::max(v, 0.01f) / COOL) / std::log(HOT / COOL));
+    return k < 0.5f ? mixc(hex(0xffbd6b), hex(0xff8638), k * 2.f) : mixc(hex(0xff8638), hex(0xff3c36), k * 2.f - 1.f);
+}
+
+void strip(Painter& p, float x0, float x1, float y, float width, const std::vector<Col>& c) {
+    const float h = std::max(1.f, std::round(width)), top = std::round(y - h * 0.5f), step = (x1 - x0) / (float)std::max<size_t>(1, c.size() - 1);
+    for (size_t i = 0; i + 1 < c.size(); i++) {
+        const float a = x0 + step * (float)i, b = a + step;
+        p.tri(a, top, b, top, b, top + h, c[i], c[i + 1], c[i + 1]);
+        p.tri(a, top, b, top + h, a, top + h, c[i], c[i + 1], c[i]);
+    }
 }
 
 std::string ratio(float v) {
@@ -34,10 +52,10 @@ void draw(Painter& p, int w, int h, const Renderer::CardPlace& at, const State& 
     const float gone = 1.f - saturate(s.out);
     if (!at.ok || s.t <= 0.f || gone <= 0.f) return;
     const float W = (float)w, H = (float)h, in = smoothstepf(0.f, 0.5f, s.t);
-    // the inks: the card's, and the menu's gold (deeper as a light world comes up)
+    // the inks: the card's, and the speeds' colours (deeper as a light world comes up)
     const float day = 1.f - 0.5f * at.day;
     auto ink = [&](float a) { return Col{at.ink.x, at.ink.y, at.ink.z, a * in}; };
-    auto gold = [&](float a) { return Col{day, 0.792f * day, 0.357f * day, a * in}; };
+    auto warm = [&](float speed) { const Col c = heat(speed); return Col{c.r * day, c.g * day, c.b * day, in}; };
     const float x0 = W * (layout::compact ? 0.08f : 0.16f), len = W - 2.f * x0, y = H * 0.84f;
     const float lw = std::max(1.f, H / 720.f), to = len * place(s.speeds[s.diff]) * easeOut((s.t - 0.05f) / 0.8f);
     p.begin(w, h);
@@ -47,10 +65,13 @@ void draw(Painter& p, int w, int h, const Renderer::CardPlace& at, const State& 
         if (d == s.diff) continue; // (the lit end)
         const float mx = len * place(s.speeds[d]);
         p.circle(x0 + mx, y, lw * 4.6f, Col{0.f, 0.f, 0.f, in * (1.f - at.day)}); // (the line stops short of it)
-        p.circle(x0 + mx, y, lw * 2.9f, mx <= to + 1.f ? gold(1.f) : ink(0.55f));
+        p.circle(x0 + mx, y, lw * 2.9f, mx <= to + 1.f ? warm(s.speeds[d]) : ink(0.55f));
     }
-    p.line(x0, y, x0 + to, y, lw * 1.9f, gold(1.f));
-    p.circle(x0 + to, y, lw * 5.f, gold(1.f));
+    const auto speedAt = [&](float k) { return SLOWEST * std::pow(TOP / SLOWEST, k); }; // (the speed at a place along the line)
+    std::vector<Col> lit;
+    for (int i = 0; i <= 32; i++) lit.push_back(warm(speedAt(to / len * (float)i / 32.f)));
+    strip(p, x0, x0 + to, y, lw * 1.9f, lit);
+    p.circle(x0 + to, y, lw * 5.f, warm(speedAt(to / len)));
     // the words over its end, kept inside the line: a share of the universe's capitals, never too small to read on a phone
     const Painter::Font f = Painter::JOSEFIN;
     const float track = 0.3f, gap = 0.9f;
@@ -59,7 +80,7 @@ void draw(Painter& p, int w, int h, const Renderer::CardPlace& at, const State& 
     const float nameW = p.width(f, name, em, track) + gap * em, half = (nameW + p.width(f, x, em, track)) * 0.5f;
     const float left = std::clamp(x0 + to, x0 + half, x0 + len - half) - half, base = y - std::max(H * 0.032f, em * 0.9f);
     p.text(f, name, left, base, em, ink(1.f), -1, track);
-    p.text(f, x, left + nameW, base, em, gold(1.f), -1, track);
+    p.text(f, x, left + nameW, base, em, warm(s.speeds[s.diff]), -1, track);
     p.setFade(1.f);
     p.end();
 }

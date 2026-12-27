@@ -1,16 +1,17 @@
 // The Voyage's screen (menulook.hpp): along the galaxy's arm to its heart, a little planet to a level. The levels beaten
-// are in their colours, those of a perfect clear rimmed in gold; the others open are in grey, like
-// moons, a slow light round the one to beat; the locked ones are small dots, all the same. The camera goes with the cursor,
-// or stands back to hold the whole voyage: another spiral, all of its levels on it about as far apart one as the next. From
+// are in their colours, those of a perfect clear rimmed in gold; the others are in grey, like moons,
+// a slow light round the one to beat. The camera goes with the cursor, or stands back to hold the whole voyage: another spiral, all of its levels on it about as far apart one as the next. From
 // one to the other the arm unwinds.
 #include <algorithm>
 #include <cmath>
 
 #include "menulook.hpp"
+#include "carddiff.hpp"
+#include "layout.hpp"
 #include "text.hpp"
 
 namespace {
-const Col WHITE = hex(0xffffff), GOLD = hex(0xffcf6b), GREY = hex(0xaeacc4), LOCKED = hex(0x565278);
+const Col WHITE = hex(0xffffff), GOLD = hex(0xffcf6b), GREY = hex(0x706e88);
 constexpr float TIGHT = 0.185f, WIDE_TIGHT = 0.10f; // how fast the arm winds in, close and with the whole voyage in view
 constexpr float APART = 132.f / 45.f;               // close, from a level to the next: in planets' radii, as seen
 constexpr float WIDE_TURNS = 14.f, WIDE_APART = 100.f; // the whole voyage: how far round it winds (radians), the most from a level to the next
@@ -156,7 +157,7 @@ void MenuLook::way(float on) {
 float MenuLook::unlit(int i) const { return v.levels[(size_t)i].cleared ? 1.f : 0.f; }
 
 // The planets' lights: as they are, or, for what a run changed, one after the other once one is there to see it: a level
-// beaten takes its colours, a perfect clear's four their gold, the next one's lock goes.
+// beaten takes its colours, a perfect clear's four their gold, then the light comes round the one to beat.
 void MenuLook::light() {
     const bool fresh = litOf_ != v.voyage || (int)lit_.size() != n();
     if (fresh) {
@@ -164,12 +165,14 @@ void MenuLook::light() {
         litDiff_ = v.diff;
         quick_ = 0.f;
         lit_.assign((size_t)n(), Lit{});
-        for (int i = 0; i < n(); i++) lit_[(size_t)i] = {unlit(i), v.levels[(size_t)i].open ? 1.f : 0.f, v.levels[(size_t)i].perfect ? 1.f : 0.f, -1.f, v.levels[(size_t)i].next ? 1.f : 0.f};
+        for (int i = 0; i < n(); i++) lit_[(size_t)i] = {unlit(i), v.levels[(size_t)i].perfect ? 1.f : 0.f, -1.f, v.levels[(size_t)i].next ? 1.f : 0.f};
     } else if (litDiff_ != v.diff) { // another difficulty: they turn to it together, softly
         litDiff_ = v.diff;
         quick_ = 0.4f;
     }
-    for (int i = 0; i < n(); i++) lit_[(size_t)i].next = approach(lit_[(size_t)i].next, v.levels[(size_t)i].next && lit_[(size_t)i].open >= 1.f ? 1.f : 0.f, 5.f, v.dt);
+    bool still = true; // (no colours on their way)
+    for (int i = 0; i < n(); i++) still = still && !(v.levels[(size_t)i].cleared && lit_[(size_t)i].lit < 1.f);
+    for (int i = 0; i < n(); i++) lit_[(size_t)i].next = approach(lit_[(size_t)i].next, v.levels[(size_t)i].next && still ? 1.f : 0.f, 5.f, v.dt);
     if (quick_ > 0.f) {
         quick_ -= v.dt;
         const float q = quick_ > 0.f ? v.dt / 0.35f : 1.f;
@@ -177,7 +180,6 @@ void MenuLook::light() {
         for (int i = 0; i < n(); i++) {
             Lit& a = lit_[(size_t)i];
             to(a.lit, unlit(i));
-            to(a.open, v.levels[(size_t)i].open ? 1.f : 0.f);
             to(a.gold, v.levels[(size_t)i].perfect ? 1.f : 0.f);
             a.glint = -1.f;
         }
@@ -188,15 +190,10 @@ void MenuLook::light() {
         const Level& l = v.levels[(size_t)i];
         Lit& a = lit_[(size_t)i];
         if (!l.cleared) a.lit = unlit(i);
-        if (!l.open) a.open = 0.f;
         if (!l.perfect) a.gold = 0.f;
         if (l.cleared && a.lit < 1.f) {
-            a.open = 1.f;
             a.lit = std::min(1.f, a.lit + v.dt / 1.5f);
             if (a.lit < 0.45f) return;
-        } else if (l.open && a.open < 1.f) {
-            a.open = std::min(1.f, a.open + v.dt / 0.7f);
-            if (a.open < 1.f) return;
         } else if (l.perfect && (a.gold < 1.f || a.glint >= 0.f)) {
             a.gold = 1.f;
             a.glint = std::max(0.f, a.glint) + v.dt / 0.5f;
@@ -210,12 +207,11 @@ void MenuLook::light() {
 // its moon's way round it.
 float MenuLook::Seat::reach(float x, float y) const {
     float d = std::max(r, circle);
-    const float q = r * open;
     if (body.ringed) {
         const float c = std::cos(body.tilt), n = std::sin(body.tilt);
-        d = std::max(d, q * body.size * PlanetBody::RING * std::hypot(x * c + y * n, PlanetBody::RING_LEAN * (y * c - x * n)));
+        d = std::max(d, r * body.size * PlanetBody::RING * std::hypot(x * c + y * n, PlanetBody::RING_LEAN * (y * c - x * n)));
     } else if (body.mooned)
-        d = std::max(d, q * body.size * (std::hypot(PlanetBody::MOON_WAY * x - 0.30f * y, 0.36f * y) + PlanetBody::MOON));
+        d = std::max(d, r * body.size * (std::hypot(PlanetBody::MOON_WAY * x - 0.30f * y, 0.36f * y) + PlanetBody::MOON));
     return d;
 }
 
@@ -238,12 +234,9 @@ void MenuLook::seat(float here) {
         if (q.deep <= 0.f || shrink <= 0.02f) continue;
         const float big = b0 * w.s, sz = lerpf(1.f, 1.42f, q.chosen * (1.f - 0.6f * E)) * shrink, own = 0.88f + 0.06f * (float)((i * 7 + 2) % 5);
         q.body = PlanetBody::of(i);
-        q.open = a.open;
         q.comes = l.cleared && a.lit < 1.f && quick_ <= 0.f;
-        // (a little apart in size; the locked ones all the same)
-        q.locked = std::max(2.4f, big * 0.42f * sz);
-        q.r = std::max(3.f, big * own * sz) * (1.035f + (q.comes ? 0.16f * std::sin(PI * a.lit) : 0.f)) * lerpf(0.6f, 1.f, a.open);
-        q.r = lerpf(q.locked, std::max(q.r, q.locked), a.open);
+        // (a little apart in size)
+        q.r = std::max(3.f, big * own * sz) * (1.035f + (q.comes ? 0.16f * std::sin(PI * a.lit) : 0.f));
         q.circle = q.chosen > 0.01f ? q.chosen * lerpf(b0 * 1.42f + 21.f, big * sz + 8.f, E) + 2.f : 0.f;
     }
     // no two of them touch
@@ -259,7 +252,6 @@ void MenuLook::seat(float here) {
     for (int i = 0; i < n(); i++) {
         Seat& q = seats_[(size_t)i];
         q.r *= fit[(size_t)i];
-        q.locked *= fit[(size_t)i];
         q.circle *= fit[(size_t)i];
     }
 }
@@ -276,19 +268,17 @@ void MenuLook::planets(float on, float here) {
         const float x = X(q.x), y = Y(q.y);
         if (q.circle > 0.f) { // the one chosen: a thin white circle round it, under its own ring
             fade(on * q.chosen);
-            const float pulse = l.open ? 0.30f * std::sin(PI * std::min(1.f, v.press / 0.35f)) : 0.f;
+            const float pulse = 0.30f * std::sin(PI * std::min(1.f, v.press / 0.35f));
             p.ring(x, y, (q.circle / q.chosen - 2.f + 1.5f * std::sin(v.t * 2.f)) * (1.f + pulse) * k, 3.4f * k, WHITE);
         }
         fade(on * q.deep);
         shadow(x + 0.30f * q.r * k, y + 0.42f * q.r * k, q.r * 1.05f * k, 0.55f * fade_);
-        if (a.open < 1.f) disc(q.x, q.y, q.locked, withA(LOCKED, 1.f - a.open));
-        if (a.open <= 0.f) continue;
         const float beat = (1.f + 0.035f * a.lit * band[(i * 4) % MenuBeat::BANDS]) / 1.035f; // (its most: what was made room for)
-        planet(i, palette(l.col), x, y, q.r * beat * k, ss(0.f, 1.f, a.lit), fade_ * a.open, a.gold, a.glint, a.next * (0.72f + 0.28f * std::sin(v.t * 2.6f)));
+        planet(i, palette(l.col), x, y, q.r * beat * k, ss(0.f, 1.f, a.lit), fade_, a.gold, a.glint, a.next * (0.72f + 0.28f * std::sin(v.t * 2.6f)));
         flush();
-        if (a.next > 0.f) { // (a slow ring of light from the one to beat, now and then)
+        if (a.next > 0.f) { // (a slow ring of light from the one to beat, now and then; from the whole voyage, out past the white circle)
             const float w = std::fmod(v.t, 2.6f) / 2.6f;
-            p.ring(x, y, q.r * (1.02f + 0.62f * ss(0.f, 1.f, w)) * k, std::max(1.6f, 0.07f * q.r * (1.f - w)) * k, withA(hex(0xffdf8a), 0.75f * a.next * (1.f - w) * ss(0.f, 0.12f, w)));
+            p.ring(x, y, q.r * (1.02f + lerpf(0.62f, 2.3f, wideE_) * ss(0.f, 1.f, w)) * k, std::max(lerpf(1.6f, 3.2f, wideE_), 0.07f * q.r * (1.f - w)) * k, withA(hex(0xffdf8a), 0.75f * a.next * (1.f - w) * ss(0.f, 0.12f, w)));
         }
         if (q.comes) // its colours come: a ring of light goes out from it
             p.ring(x, y, q.r * (1.2f + 1.5f * a.lit) * k, 3.f * k, withA(mixc(palette(l.col), WHITE, 0.5f), 0.8f * std::sin(PI * a.lit)));
@@ -296,19 +286,31 @@ void MenuLook::planets(float on, float here) {
     fade(on);
 }
 
-// How far the voyage has come: a mark to a level along the frame's foot (the whole of it, once in view, says it itself).
+// The speed's size under the marks: never too small to read; where the marks stand, the speed under them.
+float MenuLook::figure() const { return std::clamp(12.f * std::max(layout::touchPx, layout::renderShare) / U, 30.f, 46.f); }
+float MenuLook::marksAt() const {
+    const float under = 22.f + 0.72f * figure() + (v.portrait ? 24.f : 16.f);
+    return v.portrait ? std::min(VH - under, std::max(BOT - 50.f, TOP + 1750.f)) : VH - under; // (upright, always under the words)
+}
+
+// How far the voyage has come: a mark to a level along the frame's foot (the whole of it, once in view, says it itself). Under
+// the chosen one's mark, its speed, from orange to red as the levels go faster.
 void MenuLook::marks(float on) {
     const float a = on * (1.f - ss(0.f, 0.4f, wideE_));
     if (a <= 0.f) return;
     fade(a);
-    const float x0 = v.portrait ? 70.f : 110.f, g = std::min(30.f, (VW - 2.f * x0) / (float)std::max(1, n() - 1)), y = v.portrait ? std::min(VH - 30.f, std::max(BOT - 50.f, TOP + 1750.f)) : VH - 34.f; // (upright, always under the words)
+    const float x0 = v.portrait ? 70.f : 110.f, g = std::min(30.f, (VW - 2.f * x0) / (float)std::max(1, n() - 1)), y = marksAt();
+    { // the speed, sliding with the cursor, inside the frame
+        const std::string x = carddiff::ratio(v.levels[(size_t)v.level].speed);
+        const float size = figure(), half = 0.5f * width(BOLD, x, size, 0.04f), at = x0 + g * std::clamp(go(), 0.f, (float)(n() - 1));
+        text(BOLD, x, std::clamp(at, 24.f + half, VW - 24.f - half), y + 22.f + 0.72f * size, size, carddiff::heat(ease(8000, v.levels[(size_t)v.level].speed, 12.f)), 0, 0.04f);
+    }
     for (int i = 0; i < n(); i++) {
         const Level& l = v.levels[(size_t)i];
         const float s = ease(6700 + i, i == v.level ? 1.f : 0.f, 16.f), x = x0 + g * (float)i, r = std::min(5.f, 0.3f * g);
         const Lit& a_ = lit_[(size_t)i];
         const Col own = palette(l.col);
-        if (!l.open) disc(x, y, r * 0.55f, hex(0x5d5a78));
-        else if (l.cleared) {
+        if (l.cleared) {
             if (a_.gold > 0.f) disc(x, y, r + 2.6f * a_.gold, GOLD);
             disc(x, y, r * lerpf(0.7f, 1.f, a_.lit), mixc(GREY, own, a_.lit));
         } else {
@@ -365,17 +367,17 @@ void MenuLook::top(float a) {
 void MenuLook::words(float x, float y, float w) {
     const Level& l = v.levels[(size_t)v.level];
     const float in = lerpf(0.5f, 1.f, ss(0.f, 0.16f, v.levelAge)), f0 = fade_;
-    const float nw = text(LIGHT, "LEVEL " + std::to_string(v.level + 1), x - 4, y, 92, WHITE, -1, 0.06f);
-    text(LIGHT, "/ " + std::to_string(n()), x + nw + 24, y, 54, hex(0xffffff, 0.8f), -1, 0.04f);
+    const float nw = text(LIGHT, std::to_string(v.level + 1), x - 4, y, 92, WHITE, -1, 0.06f);
+    const float of = text(LIGHT, "/ " + std::to_string(n()), x + nw + 24, y, 54, hex(0xffffff, 0.8f), -1, 0.04f);
+    if (wideE_ > 0.f) { // (the marks gone, the speed is here)
+        fade(f0 * ss(0.4f, 0.9f, wideE_));
+        text(BOLD, carddiff::ratio(l.speed), x + nw + 24 + of + 40, y, 50, carddiff::heat(l.speed), -1, 0.04f);
+    }
     fade(f0 * in);
-    fitText(BOLD, l.universe, x, y + 122, 74, w * lerpf(1.f, 0.88f, wideE_), l.open ? palette(l.col) : hex(0xb4b4be), 0.04f, 0.55f);
-    fitText(REG, l.song, x, y + 190, 46, w, hex(0xffffff, l.open ? 1.f : 0.8f), 0.01f, 0.7f);
+    fitText(BOLD, l.universe, x, y + 122, 74, w * lerpf(1.f, 0.88f, wideE_), palette(l.col), 0.04f, 0.55f);
+    fitText(REG, l.song, x, y + 190, 46, w, WHITE, 0.01f, 0.7f);
     fitText(REG, l.artist, x, y + 240, 36, w, hex(0xffffff, 0.75f), 0.02f);
-    const float held = l.open ? 0.f : 12.f * std::sin(v.press * 42.f) * std::exp(-7.f * v.press); // (OK on a locked one: its lock holds)
-    if (!l.open) {
-        lock(x + 14 + held, y + 312, 32, WHITE);
-        text(REG, "CLEAR LEVEL " + std::to_string(v.level) + " FIRST", x + 48 + held, y + 324, 34, WHITE, -1, 0.08f);
-    } else if (l.cleared) text(BOLD, "BEST " + text::thousands(l.best), x, y + 324, 36, l.perfect ? GOLD : WHITE, -1, 0.05f);
+    if (l.cleared) text(BOLD, "BEST " + text::thousands(l.best), x, y + 324, 36, l.perfect ? GOLD : WHITE, -1, 0.05f);
     else if (l.next) text(BOLD, "NEXT", x, y + 324, 36, GOLD, -1, 0.14f);
     else text(REG, "NOT CLEARED YET", x, y + 324, 34, hex(0xffffff, 0.75f), -1, 0.08f);
     fade(f0);
@@ -384,20 +386,19 @@ void MenuLook::words(float x, float y, float w) {
 void MenuLook::hints(float x, float y, float a) {
     since_ = there(Menu::CAMPAIGN) < 0.5f ? 0.f : since_ + v.dt;
     const float h = 38;
-    const bool open = v.levels[(size_t)v.level].open;
     if (touch()) { // (no keys: what they do, to be touched; the levels themselves are)
-        const float yb = v.portrait ? y + 40 : 806, near = hold_ > 0.f ? 0.f : 1.f - ss(0.f, 0.45f, wideE_), far = wide_ && hold_ <= 0.f ? ss(0.55f, 1.f, wideE_) : 0.f;
+        const float yb = v.portrait ? y + 40 : 790, near = hold_ > 0.f ? 0.f : 1.f - ss(0.f, 0.45f, wideE_), far = wide_ && hold_ <= 0.f ? ss(0.55f, 1.f, wideE_) : 0.f;
         const bool was = live_;
         live_ = was && near > 0.6f;
         if (near > 0.f) {
             fade(a * near);
             struct B { const char* s; bool main; Menu::What what; };
             std::vector<B> row;
-            if (open) row.push_back({"PLAY", true, Menu::T_PLAY});
             if (n() > 1) row.push_back({"ALL LEVELS", false, Menu::T_WIDE});
             const bool beat = v.level != v.next;
             if (beat && v.portrait) row.push_back({"LEVEL TO BEAT", false, Menu::T_TO_BEAT}); // (upright, all on one line, closer together if need be)
             float gap = 34, pad = 46, size = 40, words = 0;
+            if (v.portrait) row.push_back({"PLAY", true, Menu::T_PLAY}); // (at the right, under the thumb)
             for (const B& b : row) words += width(REG, b.s, size, 0.12f);
             const float room = VW - 2 * x, k = (float)row.size();
             if (words + 2 * pad * k + gap * (k - 1) > room) {
@@ -406,7 +407,11 @@ void MenuLook::hints(float x, float y, float a) {
                 size *= std::min(1.f, (room - 2 * pad * k - gap * (k - 1)) / words);
             }
             float bx = x;
-            for (const B& b : row) bx += button(bx, yb, b.s, b.main, b.what, size, pad) + gap;
+            const auto play = [&](float y) { button(VW - x - width(REG, "PLAY", size, 0.12f) - 2 * pad, y, "PLAY", true, Menu::T_PLAY, size, pad); };
+            for (const B& b : row)
+                if (b.main) play(yb);
+                else bx += button(bx, yb, b.s, false, b.what, size, pad) + gap;
+            if (!v.portrait) play(yb + apart(116));
             if (beat && !v.portrait) button(x, yb + apart(116), "LEVEL TO BEAT", false, Menu::T_TO_BEAT);
         }
         live_ = was && far > 0.6f;
@@ -425,13 +430,12 @@ void MenuLook::hints(float x, float y, float a) {
         float px = x, py = y;
         for (size_t i = 0; i < q.size(); i++) {
             const float w = say(px, py, h, q[i].first, q[i].second);
-            if (i == 0 && v.press < 0.3f && open) rect(px, py - h * 0.5f, cap(px, py, h, q[i].first, 0.f), h, withA(GOLD, 1.f - v.press / 0.3f), h * 0.24f);
+            if (i == 0 && v.press < 0.3f) rect(px, py - h * 0.5f, cap(px, py, h, q[i].first, 0.f), h, withA(GOLD, 1.f - v.press / 0.3f), h * 0.24f);
             if (v.portrait && i % 2 == 0 && i + 1 < q.size()) { px = x; py += 58; }
             else px += w + 40;
         }
     };
-    Hints q;
-    if (open) q.push_back({v.pad ? "A" : "ENTER", "PLAY FROM HERE"});
+    Hints q = {{v.pad ? "A" : "ENTER", "PLAY FROM HERE"}};
     if (n() > 1) q.push_back({"^", "ALL LEVELS"});
     if (since_ < 10.f) q.push_back({v.pad ? "X" : "SPACE", "DIFFICULTY"}); // (at first only)
     if (v.level != v.next) q.push_back({v.pad ? "Y" : "END", "LEVEL TO BEAT"});
@@ -451,6 +455,6 @@ void MenuLook::voyage(float a) {
     top(a);
     if (v.portrait) words(70, TOP + 1210, 940);
     else words(110, 372, touch() ? 700 : 560); // (its buttons under it)
-    hints(v.portrait ? 70.f : 110.f, v.portrait ? TOP + 1596 : VH - 100, a);
+    hints(v.portrait ? 70.f : 110.f, v.portrait ? TOP + 1596 : marksAt() - 62.f, a);
     fade(1.f);
 }
