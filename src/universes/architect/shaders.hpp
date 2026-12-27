@@ -433,8 +433,10 @@ flat in vec3 vSize, vCol;
 flat in vec4 vQuat, vE;
 flat in float vSeed, vMat, vParam;
 void main() {
+#ifndef WHOLE
     if (cutAway(vObj, vSize, vMat)) discard;
     if (vMat > 3.5 && vMat < 4.5) discard;   // water casts no shadow
+#endif
 }
 )";
 
@@ -445,7 +447,9 @@ flat in vec3 vSize, vCol;
 flat in vec4 vQuat, vE;
 flat in float vSeed, vMat, vParam;
 void main() {
+#ifndef WHOLE
     if (cutAway(vObj, vSize, vMat)) discard;
+#endif
 }
 )";
 
@@ -458,7 +462,9 @@ layout(location = 0) out vec4 oPos;
 layout(location = 1) out vec4 oNrm;
 uniform mat4 uView;
 void main() {
+#ifndef WHOLE
     if (cutAway(vObj, vSize, vMat)) discard;
+#endif
     vec3 N = normalize(qrot(vQuat, objNormal(vObj, vNrmO, vSize, vMat)));
     oPos = vec4(vViewPos, 1.0);
     // w: the depth of field's mask (the trees' foliage, bark, fronds and cacti; a little the cranes' lattice and cables)

@@ -157,7 +157,9 @@ private:
     float camYaw_ = 0.f;
     float camRise_ = 0.f; // the setup / teardown: the camera high and far, swung aside (0: its place; see render)
     void updateCamera();
-    void drawInstances(GLuint prog, bool shadowPass);
+    void drawInstances(GLuint prog, GLuint whole = 0);
+    size_t whole_[arch_site::MESH_COUNT] = {}; // (a console: the instances with no hole in them, put first)
+    GLuint progShadowW_ = 0, progPreW_ = 0, progDepthW_ = 0;
 
     // ---- Song, variant.
     int variant_ = 0;

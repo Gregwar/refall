@@ -226,6 +226,16 @@ bool ArchitectUniverse::init(int width, int height) {
     progShadow_ = ugl::program(shaders::INST_VS, with(shaders::SHADOW_FS, shaders::INST_COMMON).c_str(), "architect shadow");
     progPre_ = ugl::program(shaders::INST_VS, with(shaders::PRE_FS, shaders::INST_COMMON).c_str(), "architect prepass");
     progDepth_ = ugl::program(shaders::INST_VS, with(shaders::DEPTH_FS, shaders::INST_COMMON).c_str(), "architect depth");
+    if (gfx::console()) {
+        // (what has no hole in it drawn by programs that drop no pixel: one that may is run on every pixel hidden too)
+        auto whole = [](const char* f) {
+            std::string fs = with(f, shaders::INST_COMMON);
+            return fs.insert(fs.find('\n') + 1, "#define WHOLE\n");
+        };
+        progShadowW_ = ugl::program(shaders::INST_VS, whole(shaders::SHADOW_FS).c_str(), "architect shadow whole");
+        progPreW_ = ugl::program(shaders::INST_VS, whole(shaders::PRE_FS).c_str(), "architect prepass whole");
+        progDepthW_ = ugl::program(shaders::INST_VS, whole(shaders::DEPTH_FS).c_str(), "architect depth whole");
+    }
     progPreGround_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::PRE_GROUND_FS, shaders::PIT_GLSL).c_str(), "architect prepass ground");
     progSsao_ = ugl::program(ugl::FULLSCREEN_VS, shaders::SSAO_FS, "architect ssao");
     progBlur_ = ugl::program(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "architect blur");
@@ -480,7 +490,7 @@ ArchitectUniverse::~ArchitectUniverse() {
     if (shadowFbo_) glDeleteFramebuffers(1, &shadowFbo_);
     for (GLuint t : {prePos_, preNrm_, shadowTex_})
         if (t) glDeleteTextures(1, &t);
-    for (GLuint p : {progBg_, progInst_, progShadow_, progPre_, progDepth_, progPreGround_, progSsao_, progBlur_, progGlow_, progBlock_,
+    for (GLuint p : {progShadowW_, progPreW_, progDepthW_, progBg_, progInst_, progShadow_, progPre_, progDepth_, progPreGround_, progSsao_, progBlur_, progGlow_, progBlock_,
                      progFlat_, progFinal_, progShape_, progPane_, progFrost_, progDof_, progDofComp_})
         glDeleteProgram(p);
     for (int m = 0; m < as::MESH_COUNT; m++) {
@@ -1486,15 +1496,27 @@ void ArchitectUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void ArchitectUniverse::drawInstances(GLuint prog, bool shadowPass) {
-    glUseProgram(prog);
-    for (int m = 0; m < as::MESH_COUNT; m++) {
-        if (inst_[m].empty()) continue;
-        set1i(prog, "uMesh", m);
-        glBindVertexArray(meshVao_[m]);
-        glDrawArraysInstanced(GL_TRIANGLES, 0, meshCount_[m], (GLsizei)inst_[m].size());
+// (`whole`: the program for what has no hole in it, the first whole_[m] of each mesh, prog drawing the others)
+void ArchitectUniverse::drawInstances(GLuint prog, GLuint whole) {
+    for (const GLuint p : {whole, prog}) {
+        if (!p) continue;
+        glUseProgram(p);
+        for (int m = 0; m < as::MESH_COUNT; m++) {
+            const size_t from = whole && p == prog ? whole_[m] : 0, to = whole && p == whole ? whole_[m] : inst_[m].size();
+            if (to <= from) continue;
+            set1i(p, "uMesh", m);
+            glBindVertexArray(meshVao_[m]);
+            if (whole) {
+                glBindBuffer(GL_ARRAY_BUFFER, instVbo_[m]);
+                for (int i = 0; i < 5; i++)
+                    glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(Inst), (void*)(from * sizeof(Inst) + sizeof(float) * 4 * i));
+            }
+            glDrawArraysInstanced(GL_TRIANGLES, 0, meshCount_[m], (GLsizei)(to - from));
+            if (from)
+                for (int i = 0; i < 5; i++)
+                    glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(Inst), (void*)(sizeof(float) * 4 * i));
+        }
     }
-    (void)shadowPass;
 }
 
 // The drop's columns of land, but under what is built, the cranes and what they pick up (they keep their ground).
@@ -1722,6 +1744,10 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     }
     split_.begin(worldSplit(), f.time);
     for (int m = 0; m < as::MESH_COUNT; m++) {
+        if (progShadowW_) { // (lattices, fronds; the water, that casts no shadow)
+            auto holes = [&](const Inst& i) { const int mat = (int)(i.b[3] + 0.5f); return (mat == 7 && m == 0) || mat == 15 || mat == 4; };
+            whole_[m] = std::stable_partition(inst_[m].begin(), inst_[m].end(), [&](const Inst& i) { return !holes(i); }) - inst_[m].begin();
+        }
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_[m]);
         glBufferData(GL_ARRAY_BUFFER, inst_[m].size() * sizeof(Inst), inst_[m].data(), GL_STREAM_DRAW);
     }
@@ -1736,11 +1762,14 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.5f, 2.f);
-    glUseProgram(progShadow_);
-    setMat(progShadow_, "uVP", lightVp_);
-    setMat(progShadow_, "uView", view_);
-    set1f(progShadow_, "uWind", worldTime_);
-    drawInstances(progShadow_, true);
+    for (const GLuint p : {progShadow_, progShadowW_}) {
+        if (!p) continue;
+        glUseProgram(p);
+        setMat(p, "uVP", lightVp_);
+        setMat(p, "uView", view_);
+        set1f(p, "uWind", worldTime_);
+    }
+    drawInstances(progShadow_, progShadowW_);
     glDisable(GL_POLYGON_OFFSET_FILL);
 
     const float seedU = (float)(seed_ % 1000) * 0.137f;
@@ -1813,11 +1842,14 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progPreGround_, "uPitM", pitM);
     set1f(progPreGround_, "uShell", shell);
     ugl::drawFullscreen();
-    glUseProgram(progPre_);
-    setMat(progPre_, "uVP", vp_);
-    setMat(progPre_, "uView", view_);
-    set1f(progPre_, "uWind", worldTime_);
-    drawInstances(progPre_, false);
+    for (const GLuint p : {progPre_, progPreW_}) {
+        if (!p) continue;
+        glUseProgram(p);
+        setMat(p, "uVP", vp_);
+        setMat(p, "uView", view_);
+        set1f(p, "uWind", worldTime_);
+    }
+    drawInstances(progPre_, progPreW_);
     glDisable(GL_DEPTH_TEST);
     aoT_[0].bind();
     glUseProgram(progSsao_);
@@ -1893,11 +1925,14 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     // the solids' depth first (their cut's discard keeps the GPU from dropping what is hidden before shading it: with
     // the depth already there and not written again, it does)
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    glUseProgram(progDepth_);
-    setMat(progDepth_, "uVP", vp_);
-    setMat(progDepth_, "uView", view_);
-    set1f(progDepth_, "uWind", worldTime_);
-    drawInstances(progDepth_, false);
+    for (const GLuint p : {progDepth_, progDepthW_}) {
+        if (!p) continue;
+        glUseProgram(p);
+        setMat(p, "uVP", vp_);
+        setMat(p, "uView", view_);
+        set1f(p, "uWind", worldTime_);
+    }
+    drawInstances(progDepth_, progDepthW_);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthMask(GL_FALSE);
     glUseProgram(progInst_);
@@ -1911,7 +1946,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progInst_, "uWaterDeep", lin(V.waterDeep));
     set3f(progInst_, "uWaterGlow", lin(V.waterGlow) * 0.9f);
     set1f(progInst_, "uPoolLight", poolLightK());
-    drawInstances(progInst_, false);
+    drawInstances(progInst_);
     glDepthMask(GL_TRUE);
     if (!glows_.empty()) {
         glEnable(GL_BLEND);
