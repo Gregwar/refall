@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "dropmove.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
 
@@ -40,12 +41,14 @@ public:
         vec3 groundA, groundB, ocean, land, desert, flower, sand, pad, lotus, water, deep, tree, treeShade;
         vec3 koi, koiPatch, koiPatch2, back, belly, fin, glow, eye, aurora, aurora2, lantern;
         vec3 cloudLit, cloudShade, ink, accent, veil;
+        vec3 mid, shallow; // the sky between its horizon and its zenith; the lit water
         vec3 piece[7];
         float sunAz, sunEl, sunSize, night, stars, patch2, auroraSky, bloom, glowK;
     };
 
     // Where the creature is: its center, its axes (x forward, y up, z its right side), its length (meters).
-    struct Pose { vec3 c, fx, fy, fz; float L, bend; vec3 wo; }; // wo: the wandering's offset (meters)
+    // wo: the wandering's offset (meters); p0: its place on its path; h, up, side: the path's axes.
+    struct Pose { vec3 c, fx, fy, fz; float L, bend; vec3 wo, p0, h, up, side; };
 
 private:
     ugl::Lattice lattice_; // the noises' baked hashes
@@ -63,7 +66,6 @@ private:
     float hatchT_ = 99.f;         // a new game: a new koi
     float swimPh_ = 0.f, finPh_ = 0.f, singPh_ = 0.f;
     float breachPh_ = 0.f;        // the breaching cycle at sea (0..1)
-    float breachKick_ = 0.f;
     uint64_t koiSeed_ = 1;
     float koiSeedF_ = 0.3f;
     Pose pose_{};
@@ -88,6 +90,55 @@ private:
     bool burstOn_ = true;        // the koi's burst-and-coast
     float yaw_ = 0.f, yawRate_ = 0.f, pitch_ = 0.f, pitchRate_ = 0.f; // its heading off its line (radians, /s)
     float offS_ = 0.f, offU_ = 0.f;  // its offset off its line (body lengths: to the side, up)
+    // ---- A quad's hop: it gathers, dipping and falling back a little, bursts up, turns once on itself at the top and
+    // comes down again. hopT_: seconds from its rise.
+    float hopT_ = 99.f, hopW_ = 0.f, hopDir_ = 1.f;
+    bool hopOff_ = false;
+    vec3 hopAt(float t, float& roll) const; // ahead, up (body lengths), the turn (radians)
+    void splash(float n);
+    // ---- The two drops, one drawn each time, never the same twice running (REFALL_SKYWHALE_DROP=1 or 2 keeps to one).
+    enum { LEAP, SONG };
+    DropMove dm_;
+    int dropKind_ = -1;
+    Rng dropRng_{77};
+    bool dropRun_ = false;          // its clock runs (from the approach to the end of the return)
+    bool dropOff_ = false;          // called off (a seek, a game over): it goes back from where it is
+    float dropT_ = 0.f, dropW_ = 0.f; // seconds of the song from its hit; how much of its course is followed
+    float leapBase_ = 0.f, leapRel_ = 0.f; // THE LEAP: the hit it counts from (on the drop's clock), its return 0..1
+    float joinT_ = 9.f;             // seconds since it went over to the next leap under way: from here its place, the lens'
+    vec3 joinP_{0.f};
+    float joinZ_ = 0.f, joinA_ = 0.f; // (what they differed by, eased away: lengths, the lens' height, its tilt)
+    float dropCyc_ = 14.8f;         // a long one's next leap after this long (whole bars)
+    float dropEnd_ = -1.f;          // since its section ended (seconds), -1: not yet
+    double beat0_ = -1.0;           // the hit's beat
+    float beatS_ = 0.5f;            // a beat (seconds)
+    float kLeap_ = 0.f, kSong_ = 0.f; // how much each is there (0..1)
+    float leapClock() const;        // THE LEAP's own time (a long drop leaps again)
+    void leapLens(float t, float& z, float& tilt) const; // the lens over the surface (lengths), its tilt (radians)
+    void leapTo(float base);        // its clock moved to another hit, from where it is
+    void updateDrop(bool drop, const MusicState& m, bool playing, float dt);
+    struct Course { vec3 p, v; float roll; };
+    Course course(float t) const;   // THE LEAP's course (ahead, up: lengths, from the surface under its path)
+    float surfU(float G) const;     // the surface's height under its path (lengths)
+    vec3 stO_{0.f};                 // its place now (meters)
+    float soft_ = 0.f;              // the scene's contrast eased behind the HUD's columns as it passes them
+    float eyeZ_ = 9.f, lensY_ = -9.f; // the eye over it (lengths); the waterline across the lens (-1..1)
+    float swRun_ = 0.f, swT_ = 0.f, bright_ = 0.f;
+    int lastBar_ = -1000;
+    float leapWas_ = -9.f, runOff_ = 0.f; // (its clock a frame ago; the water running off it)
+    struct Throw { vec2 q; float age, h; };
+    std::vector<Throw> throws_;
+    struct Plume { vec3 p, v; float r, age, life, seed; int kind; }; // (in its path's axes, lengths) 0: a mass, 1: a drop
+    std::vector<Plume> plumes_;
+    void burst(vec2 q, float power, float along);
+    void updatePlumes(float dt);
+    GLuint progSwell_ = 0, swellVao_ = 0, swellVbo_ = 0, swellIbo_ = 0;
+    GLsizei swellCount_ = 0;
+    // ---- The wakes of its fins' tips: where they were, in its path's axes (body lengths), carried back as it swims.
+    struct Wake { vec3 p; float b; };
+    std::vector<Wake> wake_[4];
+    float wakeT_ = 0.f;
+    void updateWake(float G, float beat, float dt);
     float roll_ = 0.f, curv_ = 0.f, curvV_ = 0.f, finTurn_ = 0.f, pathTurn_ = 0.f;
     float rollEvT_ = 40.f, rollEvPh_ = -1.f; // a slow barrel roll now and then (in the air, in space)
     float steerT_ = 0.f;         // the steering goals' clock
@@ -108,7 +159,6 @@ private:
     vec3 pathPos(float G) const { return pathPosC(G, cr_); }
     vec3 travelDir(float G) const;      // the cruise's direction at G (unit)
     void advanceCruise(float G, float dt);
-    vec3 lastHead_{0.f}, lastTail_{0.f};
     vec3 splashC_{0.f};
     float splashAge_ = 99.f;
     float sink_ = 0.f;
@@ -122,21 +172,18 @@ private:
     float alt_ = 1.f;
     vec3 camAnchor_{0.f};
     bool camInit_ = false;
+    float rush_ = 0.f; // 0..1: the water running by on a surge
     void updateCamera(float dt);
     vec2 toBoard(const vec3& world) const;
 
-    // ---- Particles in the world: spray, sparkles, petals, streaks, rings of song.
+    // ---- Particles in the world: spray, glints, dust.
     struct Spark { vec3 p, v; float age, life, size, seed, spin; int kind; vec3 col; };
     std::vector<Spark> sparks_;
-    float sparkAcc_ = 0.f, streakAcc_ = 0.f, dustAcc_ = 0.f;
-    struct Ring { vec3 c, n; float age, life, r0, r1, hue; };
-    std::vector<Ring> rings_;
-    double lastRingBeat_ = -1e9;
-    float ringClock_ = 0.f;
+    float sparkAcc_ = 0.f, dustAcc_ = 0.f;
     std::vector<float> ginst_;
     std::vector<float> ribbon_;
     // ---- Clouds.
-    struct Puff { vec3 p; float r, seed, grp; }; // (grp: its cloud's own moment to dissolve on the way up, 0..1)
+    struct Puff { vec3 p; float r, seed, grp, top; }; // (grp: its cloud's own moment to dissolve on the way up, 0..1)
     std::vector<Puff> clouds_;
     std::vector<float> cinst_;
     float cloudDrift_ = 0.f, seaDrift_ = 0.f, flowT_ = 0.f;
@@ -154,6 +201,7 @@ private:
     GLuint whaleVao_ = 0, whaleVbo_ = 0, whaleIbo_ = 0;
     GLsizei whaleCount_ = 0;
     void buildWhale();
+    void buildSwell();
 
     // ---- 2D motes over the board (the cleared rows flowing to the creature).
     struct Mote {
@@ -218,8 +266,8 @@ private:
     float dropAmt_ = 0.f, swell_ = 0.f, sing_ = 0.f;
     float kickIn_ = 0.f;
     float levelGlow_ = 0.f;
-    float beatClock_ = 0.f;
 
+    bool lite_ = false; // low effects (or an integrated GPU): the sky at half the lines, fewer steps and layers
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, over_ = 0.f;

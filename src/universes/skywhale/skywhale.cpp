@@ -12,18 +12,23 @@
 // grow into a humpback's long flippers, the markings become soft lights), the swimming wave (side to side for the
 // koi, up and down for the whale) and the spine's bend (around the planet in orbit). Each clear is a slow, powerful
 // stroke of the tail: the growth springs to its new target (a critically damped spring), the creature surges ahead
-// along its path and the camera follows a moment later. A quad is a huge one, with a burst of light and spray.
+// along its path and the camera follows a moment later. A quad is a huge one: it leaps and turns once on itself.
 //
-// The world is GIANT TREE's, adapted: a ray-traced planet (the pond, the river and the sea at local scale, with
-// meadows, pebbles and caustics, lily pads; continents and oceans farther) under an exponential atmosphere, a cloud
-// layer and a shell of clouds, the moon, the stars, a galaxy. Toon look: crisp bands of light, cool tinted shades,
-// warm rims, scalloped toon trees on the banks, the creature glossy and painterly.
+// The world is GIANT TREE's, adapted: a ray-traced planet (the pond, the river and the sea at local scale, clear water
+// over pebbles with the light's net on them, lily pads; continents and oceans farther) under an exponential atmosphere,
+// painted skies (banks of cumulus, high veils), clouds, a sea of clouds in relief, the Moon, the stars, a galaxy. A
+// picture book: soft painted light, cool shades, the light low and warm through leaves, fins and clouds.
 //
-// The music: calm is a slow glide; mid and peak swim livelier with glints around it. The drop (a real one only, not
-// a chorus) is its song: it surges, its lights run from its head to its tail and soft rings of light ripple out of
-// it through the sky on the beat (every two beats), then it settles. Game over: it sinks into the deep, fading; the
-// next game hatches a new koi in the pond (the camera dives back). The pieces are koi-scale enamel. Before a song the
-// camera comes down out of the sky to the creature; after it, it rises away, looking down on it.
+// The music: calm is a slow glide; mid and peak swim livelier. Two drops (a real one only, not a chorus), one drawn at
+// random each time, never the same twice running, both made ready ahead of the hit (MusicState::toDrop):
+// - THE LEAP: the lens goes down with it under the surface (the water; higher, a sea of cloud, of light in orbit, of
+//   dust over the Moon), and on the hit both break out: it passes huge over the whole width behind the well and falls
+//   back, the masses it lifts falling after it, a great wave on every bar; in a long one it leaps again.
+// - THE SONG: night falls ahead of the hit, then waves of light leave it every two beats and what they cross glows on:
+//   the water to the horizon, the clouds opening on the aurora, the stars drawn together in figures, the Moon's ground.
+// Game over: it sinks into the deep, fading; the next game hatches a new koi in the pond (the camera dives back). The
+// pieces are koi-scale enamel. Before a song the camera comes down out of the sky to the creature; after it, it rises
+// away, looking down on it.
 //
 // Layout contract: the board is drawn flat (orthographic at the reference camera's scale); only the world behind it
 // has its own 3D camera.
@@ -93,38 +98,38 @@ vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255
 // bloom, how much the creature glows.
 struct VariantDef {
     const char* name;
-    unsigned c[40];
+    unsigned c[42];
     unsigned piece[7];
     float sunAz, sunEl, sunSize, night, stars, patch2, auroraSky, bloom, glowK;
 };
 const VariantDef VARIANTS[] = {
     // Dusk: an indigo sky over a peach horizon, the sun setting ahead, warm lanterns; a kohaku koi (red on white).
     {"DUSK",
-     {0x2c3a8c, 0xff9e72, 0x05061a, 0x6a3cd8, 0x2ab0ff, 0xffe2b0, 0xff8a4a, 0xffd6b0, 0x5a4ea0, 0xffa888, 0xffc27a,
-      0x8ab84e, 0x4f8a44, 0x1f5aa0, 0x5aa048, 0xe0c070, 0xff7ab8, 0xecd4b0, 0x3c9a4a, 0xff8ac0, 0x9ae0d8, 0x123a62,
+     {0x2b3a92, 0xffae70, 0x05061a, 0x6a3cd8, 0x2ab0ff, 0xffe2b0, 0xff8a4a, 0xffd6b0, 0x5a4ea0, 0xffa888, 0xffc27a,
+      0x8ab84e, 0x4f8a44, 0x1f5aa0, 0x5aa048, 0xe0c070, 0xff7ab8, 0xecd4b0, 0x3c9a4a, 0xff8ac0, 0x9ae0d8, 0x165a86,
       0x4caa48, 0x245a50, 0xfff6ee, 0xff4a1e, 0x1c1a26, 0x34467e, 0xf2e2d4, 0xfff0e4, 0xffcf6a, 0xffb030, 0x5affb0,
-      0xb070ff, 0xffb050, 0xffd2b8, 0x8a6ab0, 0xfff4ea, 0xffb27a, 0x161636},
-     {0xff5a3c, 0xffc23a, 0x5ad66a, 0x4ab4ff, 0xb48aff, 0xff86b8, 0xfff0dc}, -1.9f, 0.2f, 0.035f, 0.f, 0.f, 0.35f, 0.f, 0.45f, 0.35f},
+      0xb070ff, 0xffb050, 0xffd2b8, 0x8a6ab0, 0xfff4ea, 0xffb27a, 0x161636, 0xc46a96, 0x2c9aa4},
+     {0xff5a3c, 0xffc23a, 0x5ad66a, 0x4ab4ff, 0xb48aff, 0xff86b8, 0xfff0dc}, -0.6f, 0.12f, 0.042f, 0.f, 0.f, 0.35f, 0.f, 0.4f, 0.35f},
     // Moonlight: a deep blue night, cool light, the koi platinum and red, its lights cyan; the stars.
     {"MOONLIGHT",
-     {0x0a1648, 0x2a4e96, 0x02040e, 0x8a3cff, 0x18b0ff, 0xcfe0ff, 0x5a7cff, 0xa8c4ff, 0x262a70, 0x2a4aa0, 0x9ad8ff,
-      0x2a7a6a, 0x15485a, 0x0c3a8a, 0x1e6a60, 0x50609a, 0xffa0e0, 0x6a7aa0, 0x1e6a5a, 0xffa0e0, 0x6ab0d0, 0x061838,
+     {0x081344, 0x4e88c8, 0x02040e, 0x8a3cff, 0x18b0ff, 0xcfe0ff, 0x5a7cff, 0xa8c4ff, 0x262a70, 0x2a4aa0, 0x9ad8ff,
+      0x2a7a6a, 0x15485a, 0x0c3a8a, 0x1e6a60, 0x50609a, 0xffa0e0, 0x6a7aa0, 0x1e6a5a, 0xffa0e0, 0x6ab0d0, 0x08265a,
       0x1e6a6a, 0x102a50, 0xf0f0ff, 0xff5a3a, 0x20284a, 0x22386a, 0xc8d6f0, 0xe8f0ff, 0x7affe8, 0x8affff, 0x5affc0,
-      0xa070ff, 0xffb860, 0xa8bcf0, 0x34347a, 0xeef4ff, 0x8affea, 0x050a26},
-     {0x5ae8ff, 0xffe06a, 0xd080ff, 0x5effa8, 0xff6ab0, 0x6a8cff, 0xffa060}, 2.2f, 0.45f, 0.03f, 1.f, 1.f, 0.3f, 0.f, 0.6f, 1.f},
+      0xa070ff, 0xffb860, 0xa8bcf0, 0x34347a, 0xeef4ff, 0x8affea, 0x050a26, 0x1e408e, 0x2a80b4},
+     {0x5ae8ff, 0xffe06a, 0xd080ff, 0x5effa8, 0xff6ab0, 0x6a8cff, 0xffa060}, -0.62f, 0.3f, 0.055f, 1.f, 1.f, 0.3f, 0.f, 0.5f, 1.f},
     // Dawn: pastel pink and blue, cherry trees on the banks, a golden ogon koi, white lotus.
     {"DAWN",
-     {0x5e86d8, 0xffc6c8, 0x0a0820, 0xff6ad0, 0x7ae0ff, 0xfff6e6, 0xffb0a0, 0xfff0e0, 0x8a80d0, 0xffd0d8, 0xfff0b0,
-      0x9ce0a0, 0x5cb890, 0x3a8ad8, 0x8ad08a, 0xffe0a0, 0xffffff, 0xf0dcc8, 0x5ab878, 0xffffff, 0xb0f0f0, 0x2a5a9a,
+     {0x5a8ee0, 0xffd0b8, 0x0a0820, 0xff6ad0, 0x7ae0ff, 0xfff6e6, 0xffb0a0, 0xfff0e0, 0x8a80d0, 0xffd0d8, 0xfff0b0,
+      0x9ce0a0, 0x5cb890, 0x3a8ad8, 0x8ad08a, 0xffe0a0, 0xffffff, 0xf0dcc8, 0x5ab878, 0xffffff, 0xb0f0f0, 0x3a80bc,
       0xff9ac8, 0xb060a8, 0xffe27a, 0xff7a1a, 0x3a2a40, 0x5a6aa8, 0xfff0ec, 0xfff4d8, 0xff9ad8, 0x6a4a20, 0x7affd0,
-      0xff8ae0, 0xffc070, 0xffffff, 0xc0a8f0, 0xffffff, 0xfff0a0, 0x2a2058},
-     {0x6ae0ff, 0xffd84a, 0xd8a0ff, 0x7aee9a, 0xff7a8a, 0x7a96ff, 0xffaa60}, 2.0f, 0.16f, 0.032f, 0.f, 0.f, 0.2f, 0.f, 0.35f, 0.25f},
+      0xff8ae0, 0xffc070, 0xffffff, 0xc0a8f0, 0xffffff, 0xfff0a0, 0x2a2058, 0xc8b0ec, 0x78d4d8},
+     {0x6ae0ff, 0xffd84a, 0xd8a0ff, 0x7aee9a, 0xff7a8a, 0x7a96ff, 0xffaa60}, -0.7f, 0.17f, 0.04f, 0.f, 0.f, 0.2f, 0.f, 0.35f, 0.25f},
     // Aurora: a polar night, green curtains over the sky, snowy banks and pines, a showa koi (red, white, ink).
     {"AURORA",
-     {0x061830, 0x1a5470, 0x020610, 0x2aff9a, 0x8a4aff, 0xd0f0ff, 0x4affb0, 0xa0e0e8, 0x1a3060, 0x1a4a6a, 0x8affd0,
-      0xd0e4f0, 0x8aa8c4, 0x0a3060, 0x4a7a7a, 0xc8d0d8, 0xffffff, 0x8a9aa8, 0x2a7a6a, 0xc8a0ff, 0x70c0c8, 0x041a30,
+     {0x04122e, 0x2a7a82, 0x020610, 0x2aff9a, 0x8a4aff, 0xd0f0ff, 0x4affb0, 0xa0e0e8, 0x1a3060, 0x1a4a6a, 0x8affd0,
+      0xd0e4f0, 0x8aa8c4, 0x0a3060, 0x4a7a7a, 0xc8d0d8, 0xffffff, 0x8a9aa8, 0x2a7a6a, 0xc8a0ff, 0x70c0c8, 0x063648,
       0x1a5a50, 0x0c2a3a, 0xffffff, 0xff3a2a, 0x101820, 0x1c3448, 0xc0e0e4, 0xe8fff8, 0x6affb4, 0x6affb4, 0x5affa0,
-      0xc06aff, 0xffa860, 0x9ad8e0, 0x2a3a6a, 0xeafff6, 0x7affc4, 0x041422},
+      0xc06aff, 0xffa860, 0x9ad8e0, 0x2a3a6a, 0xeafff6, 0x7affc4, 0x041422, 0x0c3c58, 0x189a90},
      {0x5af0ff, 0xffe066, 0xd884ff, 0x6affa0, 0xff6a8a, 0x5a8cff, 0xffa05a}, 2.5f, 0.3f, 0.03f, 1.f, 1.f, 0.7f, 1.f, 0.6f, 0.9f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
@@ -138,13 +143,13 @@ Palette paletteOf(int v) {
     const VariantDef& d = VARIANTS[wrapV(v)];
     Palette p;
     vec3* c = reinterpret_cast<vec3*>(&p);
-    for (int i = 0; i < 40; i++) c[i] = ugl::toLinear(hex(d.c[i]));
+    for (int i = 0; i < 42; i++) c[i] = ugl::toLinear(hex(d.c[i]));
     for (int i = 0; i < 7; i++) p.piece[i] = ugl::toLinear(hex(d.piece[i]));
     p.sunAz = d.sunAz; p.sunEl = d.sunEl; p.sunSize = d.sunSize; p.night = d.night; p.stars = d.stars;
     p.patch2 = d.patch2; p.auroraSky = d.auroraSky; p.bloom = d.bloom; p.glowK = d.glowK;
     return p;
 }
-static_assert(offsetof(Palette, piece) == sizeof(vec3) * 40, "40 colors before the pieces");
+static_assert(offsetof(Palette, piece) == sizeof(vec3) * 42, "42 colors before the pieces");
 void lerpPalette(Palette& a, const Palette& b, float k) {
     float* pa = reinterpret_cast<float*>(&a);
     const float* pb = reinterpret_cast<const float*>(&b);
@@ -165,7 +170,7 @@ constexpr float COAST_X = 120.f, HEAD_Z = 70.f;
 inline float riverZ(float x) {
     return 0.16f * x * std::sin(0.95f * std::log(x + 4.f) + 0.6f) * (1.f - smoothstepf(COAST_X * 0.6f, COAST_X * 1.6f, x));
 }
-inline float riverHW(float x) { return 0.55f + 0.17f * x; }
+inline float riverHW(float x) { return 0.55f + 0.17f * x + 0.85f * std::exp(-x / 6.f); } // (wide where it leaves the pond: water under the lens there, not its bank)
 inline float coastX(float z) {
     return COAST_X + 14.f * std::sin(z / 37.f) + 6.f * std::sin(z / 11.f + 1.f) + 70.f * std::exp(-(z - HEAD_Z) * (z - HEAD_Z) / 900.f);
 }
@@ -234,6 +239,27 @@ float breachY(float p) {
     return -0.06f * std::sin((p - 0.94f) / 0.06f * PI);
 }
 
+// A quad's hop (body lengths; seconds from its rise): keys with their speeds, a cubic between.
+struct HopKey { float t, x, vx, y, vy; };
+const HopKey HOP[] = {{-2.7f, 0.f, 0.f, 0.f, 0.f},     {-1.0f, -0.16f, 0.f, -0.24f, 0.f}, {0.f, 0.f, 0.3f, 0.f, 0.62f},
+                      {1.3f, 0.2f, 0.06f, 0.5f, 0.f}, {2.6f, 0.16f, -0.08f, 0.f, -0.5f}, {3.5f, 0.06f, -0.08f, -0.15f, 0.f},
+                      {5.2f, 0.f, 0.f, 0.f, 0.f}};
+constexpr int HOP_N = (int)(sizeof(HOP) / sizeof(HOP[0]));
+constexpr float HOP_FROM = -1.4f, HOP_OUT = 5.2f, HOP_DOWN = 2.6f, NO_HOP = 99.f;
+
+constexpr float DROP_LEAD = 4.4f;     // about how long they are made ready ahead
+constexpr float LEAP_IN = 4.4f, LEAP_OUT = 10.5f, LEAP_FALL = 5.35f;
+struct CKey { float t, x, vx, z, vz; };
+// THE LEAP: down under the surface, falling back, a turn up in the deep, out on the hit, over the whole width, down
+// head first; it comes back under the surface.
+const CKey COURSE[] = {{-4.4f, 0.f, 0.f, 0.f, 0.f},      {-2.7f, -0.08f, -0.18f, -0.26f, -0.26f}, {-1.35f, -0.46f, -0.3f, -0.52f, 0.f},
+                       {-0.45f, -0.68f, 0.1f, -0.36f, 0.5f}, {0.f, -0.68f, 0.3f, -0.1f, 0.72f}, {1.5f, -0.24f, 0.29f, 0.5f, 0.2f},
+                       {2.7f, 0.1f, 0.28f, 0.6f, -0.05f}, {4.2f, 0.52f, 0.28f, 0.33f, -0.34f},  {5.35f, 0.82f, 0.22f, -0.16f, -0.44f},
+                       {6.5f, 0.86f, -0.12f, -0.5f, -0.08f}, {8.6f, 0.26f, -0.25f, -0.36f, 0.12f}, {10.5f, 0.f, 0.f, 0.f, 0.f}};
+constexpr int COURSE_N = (int)(sizeof(COURSE) / sizeof(COURSE[0]));
+float G_WATER(float G) { return 1.f - smoothstepf(std::log(150.f), std::log(400.f), G); }
+float ease5(float s) { s = saturate(s); return s * s * s * (s * (s * 6.f - 15.f) + 10.f); }
+
 // The creature's body in its own space (CPU mirror of WHALE_GLSL's bend, for the aurora's ribbons).
 vec3 bendBody(vec3 p, float k) {
     if (std::fabs(k) < 1e-3f) return p;
@@ -287,8 +313,20 @@ void lathe(const std::vector<ProfilePt>& prof, int segs, bool flat, float rock, 
 
 bool SkyWhaleUniverse::init(int width, int height) {
     lattice_.make(shaders::COMMON_GLSL, "hash", "hash3"); // (baked: the noises' hashes)
-    progSky_ = compileWorld(ugl::FULLSCREEN_VS, shaders::SKY_FS, "skywhale sky", false);
+    {
+        std::string fs = shaders::SKY_FS;
+        fs.insert(fs.find('\n') + 1, shaders::GEO_GLSL);
+        progSky_ = compileWorld(ugl::FULLSCREEN_VS, fs.c_str(), "skywhale sky", false);
+    }
     progWhale_ = compileWorld(shaders::WHALE_VS, shaders::WHALE_FS, "skywhale whale", true);
+    {
+        const std::string g = std::string(shaders::GEO_GLSL) + shaders::SWELL_GLSL;
+        auto with = [&](const char* s, const std::string& add) { std::string r(s); r.insert(r.find('\n') + 1, add); return r; };
+        const std::string pre = std::string(shaders::COMMON_GLSL) + shaders::LIGHT_GLSL;
+        progSwell_ = ugl::program(with(shaders::SWELL_VS, pre + shaders::SWELL_GLSL).c_str(),
+                                  with(shaders::SWELL_FS, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + pre + g).c_str(), "skywhale swell");
+        ugl::Lattice::use(progSwell_);
+    }
     progProp_ = compileWorld(shaders::PROP_VS, shaders::PROP_FS, "skywhale prop", false);
     progPuff_ = compileWorld(shaders::PUFF_VS, shaders::PUFF_FS, "skywhale puff", false);
     progCloud_ = compileWorld(shaders::CLOUD_VS, shaders::CLOUD_FS, "skywhale cloud", false);
@@ -355,6 +393,7 @@ bool SkyWhaleUniverse::init(int width, int height) {
     glBindVertexArray(0);
 
     buildWhale();
+    buildSwell();
     buildProps();
     buildWorld();
     pal_ = basePal_ = paletteOf(0);
@@ -385,10 +424,10 @@ void SkyWhaleUniverse::buildWhale() {
             }
     };
     grid(0, 120, 49, 0.f, 1.f, 0.f, TAU, 0.f, true);            // the body (u from the snout, theta around)
-    grid(1, 20, 27, 0.f, 1.f, -1.f, 1.f, 0.f, false);            // the tail fin
-    grid(2, 22, 7, 0.f, 1.f, 0.f, 1.f, 0.f, false);              // the dorsal fin
-    grid(3, 18, 8, 0.f, 1.f, -0.5f, 0.5f, 1.f, false);           // the pectoral fins
-    grid(3, 18, 8, 0.f, 1.f, -0.5f, 0.5f, -1.f, false);
+    grid(1, 30, 41, 0.f, 1.f, -1.f, 1.f, 0.f, false);            // the tail fin
+    grid(2, 30, 9, 0.f, 1.f, 0.f, 1.f, 0.f, false);              // the dorsal fin
+    grid(3, 22, 12, 0.f, 1.f, -0.5f, 0.5f, 1.f, false);           // the pectoral fins
+    grid(3, 22, 12, 0.f, 1.f, -0.5f, 0.5f, -1.f, false);
     grid(4, 8, 5, 0.f, 1.f, -0.5f, 0.5f, 1.f, false);            // the koi's pelvic fins
     grid(4, 8, 5, 0.f, 1.f, -0.5f, 0.5f, -1.f, false);
     glGenVertexArrays(1, &whaleVao_);
@@ -402,6 +441,37 @@ void SkyWhaleUniverse::buildWhale() {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, whaleIbo_);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx.size() * sizeof(uint32_t), idx.data(), GL_STATIC_DRAW);
     whaleCount_ = (GLsizei)idx.size();
+    glBindVertexArray(0);
+}
+
+// THE LEAP's surface: a grid (body lengths, ahead and to the side), closer round its middle.
+void SkyWhaleUniverse::buildSwell() {
+    std::vector<float> v;
+    std::vector<uint32_t> idx;
+    const int NA = 150, NS = 130;
+    for (int j = 0; j < NS; j++)
+        for (int i = 0; i < NA; i++) {
+            const float x = -1.f + 2.f * i / (NA - 1), y = (float)j / (NS - 1);
+            v.push_back(9.f * (0.45f * x + 0.55f * x * x * x));
+            v.push_back(-2.2f + 11.f * (0.4f * y + 0.6f * y * y));
+        }
+    for (int j = 0; j + 1 < NS; j++)
+        for (int i = 0; i + 1 < NA; i++) {
+            const uint32_t p = j * NA + i;
+            const uint32_t q[6] = {p, p + NA, p + 1, p + 1, p + NA, p + NA + 1};
+            idx.insert(idx.end(), q, q + 6);
+        }
+    glGenVertexArrays(1, &swellVao_);
+    glGenBuffers(1, &swellVbo_);
+    glGenBuffers(1, &swellIbo_);
+    glBindVertexArray(swellVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, swellVbo_);
+    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(float) * 2, nullptr);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, swellIbo_);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx.size() * sizeof(uint32_t), idx.data(), GL_STATIC_DRAW);
+    swellCount_ = (GLsizei)idx.size();
     glBindVertexArray(0);
 }
 
@@ -453,31 +523,35 @@ void SkyWhaleUniverse::buildProps() {
 void SkyWhaleUniverse::buildWorld() {
     Rng r(0x5EA1ull);
     trees_.clear();
-    auto puff = [&](const vec3& p, float rad, float tint, int kind, float h) {
-        const float q[16] = {p.x, p.y, p.z, rad, tint, 0.f, 0.f, r.uniform(), 0.f, 0.f, 0.f, (float)kind, h, 0.f, 0.f, 0.f};
+    auto puff = [&](const vec3& p, float rad, float tint, int kind, float h, const vec3& in = vec3(0.f)) { // (in: outward from the crown's middle)
+        const float q[16] = {p.x, p.y, p.z, rad, tint, 0.f, 0.f, r.uniform(), 0.f, 0.f, 0.f, (float)kind, h, in.x, in.y, in.z};
         trees_.insert(trees_.end(), q, q + 16);
     };
     auto tree = [&](const vec3& foot, float h) {
         const float tint = r.range(-1.f, 1.f);
-        puff(foot, h * 0.035f, tint, 1, h * 0.75f);
-        const vec3 top = foot + vec3(0.f, h * 0.68f, 0.f);
-        const int n = r.irange(5, 8);
+        puff(foot, h * 0.03f, tint, 1, h * 0.42f);
+        const vec3 top = foot + vec3(0.f, h * 0.56f, 0.f);
+        const int n = r.irange(8, 12);
         for (int i = 0; i < n; i++) {
-            const float a = r.range(0.f, TAU), d = h * r.range(0.05f, 0.2f);
-            puff(top + vec3(std::cos(a) * d, r.range(-0.08f, 0.14f) * h, std::sin(a) * d), h * r.range(0.16f, 0.24f), tint, 0, 0.f);
+            const float a = r.range(0.f, TAU), d = h * r.range(0.05f, 0.26f);
+            const vec3 o(std::cos(a) * d, r.range(-0.12f, 0.2f) * h, std::sin(a) * d);
+            puff(top + o, h * r.range(0.15f, 0.25f), tint, 0, 0.f, o * (1.f / (0.28f * h)));
         }
     };
     auto bush = [&](const vec3& foot, float s) {
         const float tint = r.range(-1.f, 1.f);
-        const int n = r.irange(2, 4);
-        for (int i = 0; i < n; i++)
-            puff(foot + vec3(r.range(-0.4f, 0.4f) * s, s * r.range(0.35f, 0.6f), r.range(-0.4f, 0.4f) * s), s * r.range(0.4f, 0.6f), tint, 0, 0.f);
+        const int n = r.irange(4, 6);
+        for (int i = 0; i < n; i++) {
+            const vec3 o(r.range(-0.45f, 0.45f) * s, s * r.range(0.25f, 0.55f), r.range(-0.45f, 0.45f) * s);
+            puff(foot + o, s * r.range(0.35f, 0.55f), tint, 0, 0.f, (o - vec3(0.f, 0.3f * s, 0.f)) * (1.4f / s));
+        }
     };
     // around the pond: bushes on the banks, three trees beyond (the far side, the camera looks across the pond)
     for (int i = 0; i < 26; i++) {
         const float a = r.range(0.f, TAU);
         if (std::fabs(std::remainder(a - 0.f, TAU)) < 0.5f) continue; // the river's outlet
         const float d = swgeo::pondR(std::cos(a), std::sin(a)) + r.range(0.35f, 1.2f);
+        if (std::cos(a) * d > 0.8f && std::fabs(std::sin(a) * d - swgeo::riverZ(std::cos(a) * d)) < swgeo::riverHW(std::cos(a) * d) + 0.4f) continue;
         bush(vec3(std::cos(a) * d, 0.f, std::sin(a) * d), r.range(0.25f, 0.5f));
     }
     const float ta[4] = {1.7f, 2.4f, 1.15f, 3.3f};
@@ -492,7 +566,8 @@ void SkyWhaleUniverse::buildWorld() {
         const float hw = swgeo::riverHW(x);
         const float z = swgeo::riverZ(x) + side * (hw + r.range(1.5f, 3.f + 0.6f * x));
         if (x > swgeo::coastX(z) - 8.f) continue;
-        if (r.chance(0.65f)) tree(vec3(x, 0.f, z), r.range(5.f, 11.f));
+        if (side < 0.f && x < 60.f && r.chance(0.8f)) continue; // (the near bank, on the camera's side: open)
+        if (r.chance(0.65f)) tree(vec3(x, 0.f, z), r.range(0.55f, 1.f) * (3.f + 9.f * smoothstepf(4.f, 70.f, x)));
         else bush(vec3(x, 0.f, z), r.range(0.6f, 1.6f));
     }
     // bushes on the headland around the lighthouse
@@ -511,21 +586,29 @@ void SkyWhaleUniverse::buildWorld() {
         const float d = pr + (reed ? r.range(-0.15f, 0.25f) : r.range(0.15f, 2.2f));
         if (std::fabs(std::remainder(a, TAU)) < 0.35f && d < pr + 0.3f) continue;
         t.p = vec3(std::cos(a) * d, 0.f, std::sin(a) * d);
+        if (t.p.x > 0.8f && std::fabs(t.p.z - swgeo::riverZ(t.p.x)) < swgeo::riverHW(t.p.x) + 0.05f) continue; // (none in the river's way)
         t.h = reed ? r.range(0.12f, 0.22f) : r.range(0.04f, 0.08f);
         t.seed = r.uniform();
         t.kind = reed ? 4 : 3;
         tufts_.push_back(t);
     }
-    for (int i = 0; i < 0; i++) {
-        Tuft t;
-        const float x = r.range(2.f, 14.f);
-        const float side = r.chance(0.5f) ? 1.f : -1.f;
-        const float z = swgeo::riverZ(x) + side * (swgeo::riverHW(x) + r.range(-0.1f, 0.6f));
-        t.p = vec3(x, 0.f, z);
-        t.h = r.range(0.25f, 0.5f) * (0.8f + 0.05f * x);
-        t.seed = r.uniform();
-        t.kind = r.chance(0.5f) ? 4 : 3;
-        tufts_.push_back(t);
+    // (and along the river: in clumps, taller as it widens; reeds at the water's edge)
+    for (int k = 0; k < 170; k++) {
+        const float x = std::exp(r.range(std::log(2.2f), std::log(70.f)));
+        const float side = r.chance(0.72f) ? 1.f : -1.f; // (more on the far bank, the one seen)
+        const float sc = 0.32f + 0.02f * x;
+        const int n = r.irange(3, 7);
+        const bool reeds = r.chance(0.45f);
+        for (int i = 0; i < n; i++) {
+            Tuft t;
+            const float xx = x + r.range(-1.f, 1.f) * sc * 2.2f;
+            const float z = swgeo::riverZ(xx) + side * (swgeo::riverHW(xx) + (reeds ? r.range(-0.25f, 0.35f) : r.range(0.2f, 1.6f)) * sc);
+            t.p = vec3(xx, 0.f, z);
+            t.kind = reeds && r.chance(0.7f) ? 4 : 3;
+            t.h = sc * (t.kind == 4 ? r.range(0.8f, 1.3f) : r.range(0.3f, 0.6f));
+            t.seed = r.uniform();
+            tufts_.push_back(t);
+        }
     }
     // the clouds: toon cumulus over the country, around where the creature crosses their layer (~12 km east)
     Rng c(0xC10Dull);
@@ -536,7 +619,7 @@ void SkyWhaleUniverse::buildWorld() {
         const float d = band == 0 ? c.range(500.f, 5000.f) : band == 1 ? c.range(5000.f, 18000.f) : c.range(18000.f, 45000.f);
         const float big = band == 0 ? c.range(90.f, 240.f) : band == 1 ? c.range(180.f, 420.f) : c.range(400.f, 900.f);
         const vec3 ctr(9000.f + std::cos(a) * d, CLOUD_Y + c.range(-250.f, 350.f), std::sin(a) * d);
-        const int n = c.irange(5, 8);
+        const int n = c.irange(8, 12);
         const float ca = c.range(0.f, TAU);
         const vec3 ax(std::cos(ca), 0.f, std::sin(ca)), az(-std::sin(ca), 0.f, std::cos(ca));
         // (its moment to dissolve into the sea of clouds on the way up: hashed, the field's layout untouched)
@@ -544,10 +627,11 @@ void SkyWhaleUniverse::buildWorld() {
         for (int i = 0; i < n; i++) {
             const float u = (i - (n - 1) * 0.5f) / std::max(1.f, (n - 1) * 0.5f);
             Puff p;
-            p.r = big * c.range(0.55f, 0.85f) * (1.f - 0.45f * std::fabs(u));
-            p.p = ctr + ax * (u * big * 1.5f) + az * (c.range(-0.4f, 0.4f) * big) + vec3(0.f, c.range(0.f, 0.5f) * big * (1.f - std::fabs(u)) + p.r * 0.3f, 0.f);
+            p.r = big * c.range(0.5f, 0.85f) * (1.f - 0.5f * std::fabs(u)) * 1.25f;
+            p.p = ctr + ax * (u * big * 1.45f) + az * (c.range(-0.4f, 0.4f) * big) + vec3(0.f, c.range(0.f, 0.95f) * big * (1.f - std::fabs(u)) + p.r * 0.3f, 0.f);
             p.seed = c.uniform();
             p.grp = grp;
+            p.top = saturate((p.p.y + 0.35f * p.r - ctr.y) / (1.25f * big));
             clouds_.push_back(p);
         }
     }
@@ -565,7 +649,8 @@ void SkyWhaleUniverse::resize(int width, int height) {
     pxPerUnit_ = height_ / (2.f * hh);
     // the ray-traced sky at two thirds of the resolution (at most 960 lines), with its depth in a texture (at the full
     // resolution it cost the Moon's end of the journey too much on modest GPUs)
-    const int sh = std::max(180, std::min(960, (int)(worldLines(height_) * 0.66f)));
+    lite_ = gfx::effectsLow();
+    const int sh = std::max(180, std::min(lite_ ? 600 : 960, (int)(worldLines(height_) * (lite_ ? 0.5f : 0.66f))));
     const int sw = std::max(320, (int)std::lround((float)sh * width_ / height_));
     skyT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
     if (!skyDepthTex_) glGenTextures(1, &skyDepthTex_);
@@ -583,7 +668,7 @@ void SkyWhaleUniverse::resize(int width, int height) {
     {
         GLint maxS = 1;
         glGetIntegerv(GL_MAX_SAMPLES, &maxS);
-        msSamples_ = gfx::msaa(std::min(4, (int)maxS));
+        msSamples_ = gfx::msaa(std::min(lite_ ? 2 : 4, (int)maxS));
         msW_ = ww;
         msH_ = wh;
         if (!msFbo_) { glGenFramebuffers(1, &msFbo_); glGenRenderbuffers(1, &msColor_); glGenRenderbuffers(1, &msDepth_); }
@@ -610,6 +695,9 @@ SkyWhaleUniverse::~SkyWhaleUniverse() {
     lattice_.destroy();
     hMap_.destroy();
     glDeleteProgram(progHBake_);
+    glDeleteProgram(progSwell_);
+    glDeleteVertexArrays(1, &swellVao_);
+    for (GLuint b : {swellVbo_, swellIbo_}) glDeleteBuffers(1, &b);
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     if (skyDepthTex_) glDeleteTextures(1, &skyDepthTex_);
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
@@ -713,7 +801,13 @@ vec3 SkyWhaleUniverse::pathPosC(float G, const Cruise& cr) const {
         const double hG = R_LUNAR * 0.016 + 0.2 * L;
         const double sH = kM * (0.85 + 0.15 * kM), sP = smoothstepf(0.35f, 1.f, kM);
         const double h0 = std::max(dist0 - R_LUNAR, hG);
-        const double dist = R_LUNAR + std::exp(std::log(h0) + (std::log(hG) - std::log(h0)) * sH);
+        double dist = R_LUNAR + std::exp(std::log(h0) + (std::log(hG) - std::log(h0)) * sH);
+        // (setting off: the way gone grows from the Earth's own scale up, so the Earth shrinks away behind it instead of
+        // being gone in a frame)
+        {
+            const double gone = dist0 - dist, soft = 2.e6 * (std::exp(std::min(70.0 * kM, 40.0)) - 1.0);
+            dist = dist0 - 1.0 / (1.0 / std::max(gone, 1.0) + 1.0 / std::max(soft, 1.0));
+        }
         const double phi = phi0 + (PI * 0.5 - phi0) * sP + (double)cr.moonA;
         p = vec3((float)(mc.x + dist * std::sin(phi) * std::sin(th)), (float)(mc.y + dist * std::sin(phi) * std::cos(th)),
                  (float)((double)mc.z - dist * std::cos(phi)));
@@ -905,6 +999,11 @@ SkyWhaleUniverse::Pose SkyWhaleUniverse::poseAt(float G) const {
     const float kWater = 1.f - smoothstepf(std::log(150.f), std::log(400.f), G);
     const float kSea = smoothstepf(std::log(10.f), std::log(18.f), G) * kWater;
     const float kSpace = smoothstepf(11.f, 13.f, G);
+    float leapRoll = 0.f, rollK = 1.f;
+    P.p0 = c;
+    P.h = h;
+    P.up = up0;
+    P.side = side0;
     P.wo = (side0 * offS_ + up0 * offU_) * L;
     vec3 offs = P.wo;
     const vec3 fh = h * std::cos(yaw_) + side0 * std::sin(yaw_);
@@ -912,14 +1011,40 @@ SkyWhaleUniverse::Pose SkyWhaleUniverse::poseAt(float G) const {
     // the depth: just under the surface in the pond and the river, the back out of the water at sea
     offs = offs + up0 * (L * lerpf(lerpf(-0.1f, -0.055f, smoothstepf(-0.5f, 1.5f, G)), 0.06f, kSea) * kWater);
     if (kSea > 0.f) {
-        const float b = breachY(breachPh_);
+        const float bk = 1.f - std::max(smoothstepf(0.f, 0.25f, kLeap_ + kSong_), hopT_ < HOP_OUT ? smoothstepf(0.f, 1.f, hopW_) : 0.f); // (a hop, a drop in its place)
+        const float b = breachY(breachPh_) * bk;
         const float eb = 0.01f;
-        const float db = (breachY(breachPh_ + eb) - breachY(breachPh_ - eb)) / (2.f * eb) / 11.f; // body lengths a second
+        const float db = (breachY(breachPh_ + eb) - breachY(breachPh_ - eb)) / (2.f * eb) / 11.f * bk; // body lengths a second
         offs = offs + up0 * (L * b * kSea);
         vel = vel + up0 * (db * kSea);
         const float p = breachPh_ - std::floor(breachPh_);
-        offs = offs + h * (L * 0.1f * kSea * smoothstepf(0.66f, 0.94f, p));
+        offs = offs + h * (L * 0.1f * kSea * smoothstepf(0.66f, 0.94f, p) * (1.f - smoothstepf(0.94f, 1.f, p)) * bk);
     }
+    // a quad's hop
+    if (hopW_ > 0.f && hopT_ < HOP_OUT) {
+        float r0, r1;
+        const vec3 a = hopAt(hopT_, r0), b = hopAt(hopT_ + 0.04f, r1);
+        const float kw = lerpf(lerpf(1.f, 0.8f, smoothstepf(-0.6f, 0.5f, G)), 0.62f, 1.f - kWater);
+        offs = offs + (h * a.x + up0 * a.y) * (L * kw);
+        vel = vel + (h * (b.x - a.x) + up0 * (b.y - a.y)) * (kw / 0.04f) * 0.9f;
+        leapRoll = r0;
+    }
+    // THE LEAP: its course in place of all that; THE SONG: its head lifted as it calls
+    if (dropRun_ && dropKind_ == LEAP) {
+        const float t = leapClock();
+        Course cs = course(t);
+        cs.p = cs.p + joinP_ * (1.f - ease5(joinT_ / 1.5f));
+        const float in = ease5((t + LEAP_IN) / 1.6f) * (1.f - ease5((t - 8.4f) / 2.1f)) * smoothstepf(0.f, 1.f, dropW_);
+        const float zk = kWater > 0.5f ? 1.f : 0.95f;
+        const vec3 at = h * (L * cs.p.x) + up0 * (L * (surfU(G) + cs.p.y * zk)) + side0 * (L * 0.05f);
+        offs = lerp(offs, at, in);
+        // (its heading: its way through the water, which it swims on through)
+        const vec3 v2 = h * std::max(cs.v.x + 0.16f, 0.12f) + up0 * cs.v.y;
+        vel = lerp(normalize(vel), normalize(v2), in);
+        leapRoll += cs.roll * (dropW_ > 0.5f ? 1.f : 0.f);
+        rollK = 1.f - in;
+    }
+    if (kSong_ > 0.f) vel = lerp(normalize(vel), normalize(h + up0 * 0.42f), 0.75f * smoothstepf(0.35f, 1.f, kSong_));
     // the game over: sinking into the deep
     offs = offs - up0 * (L * 0.9f * sink_ * (0.4f + 0.6f * kWater));
     P.c = c + offs;
@@ -927,7 +1052,7 @@ SkyWhaleUniverse::Pose SkyWhaleUniverse::poseAt(float G) const {
     vec3 side = side0 - f * dot(f, side0);
     side = length(side) > 1e-4f ? normalize(side) : normalize(cross(f, up0));
     const vec3 upv = cross(side, f);
-    const float rl = roll_ + (rollEvPh_ >= 0.f ? TAU * smoothstepf(0.f, 1.f, rollEvPh_) : 0.f);
+    const float rl = roll_ * rollK + (rollEvPh_ >= 0.f ? TAU * smoothstepf(0.f, 1.f, rollEvPh_) : 0.f) + leapRoll;
     const vec3 side2 = side * std::cos(rl) + upv * std::sin(rl);
     P.fx = f;
     P.fz = normalize(side2);
@@ -937,6 +1062,212 @@ SkyWhaleUniverse::Pose SkyWhaleUniverse::poseAt(float G) const {
     const float kMb = lunarK(G);
     P.bend = kSpace * (float)std::min(lerpf(lerpf(2.6f, 0.f, legK(kMb)), 0.35f, smoothstepf(0.9f, 1.f, kMb)), (float)((double)L / rho));
     return P;
+}
+
+// A quad's hop at t (seconds from its rise): ahead, up (body lengths), its turn.
+vec3 SkyWhaleUniverse::hopAt(float t, float& roll) const {
+    roll = 0.f;
+    if (hopW_ <= 0.f || t >= HOP_OUT) return vec3(0.f);
+    int i = 0;
+    while (i + 2 < HOP_N && HOP[i + 1].t <= t) i++;
+    const HopKey &a = HOP[i], &b = HOP[i + 1];
+    const float d = b.t - a.t, s = (t - a.t) / d, s2 = s * s, s3 = s2 * s;
+    const float h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s, h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
+    // (one ample turn over the top)
+    roll = hopDir_ * TAU * ease5((t + 0.35f) / 3.1f) * (hopW_ > 0.5f ? 1.f : 0.f);
+    const float k = hopW_ * hopW_ * (3.f - 2.f * hopW_) * 0.8f * (aspect_ < 0.95f ? 0.6f : 1.f);
+    return vec3((h00 * a.x + h10 * d * a.vx + h01 * b.x + h11 * d * b.vx) * k, (h00 * a.y + h10 * d * a.vy + h01 * b.y + h11 * d * b.vy) * k, 0.f);
+}
+
+// ---------------------------------------------------------------- the two drops
+SkyWhaleUniverse::Course SkyWhaleUniverse::course(float t) const {
+    Course r{vec3(0.f), vec3(0.f), 0.f};
+    if (t <= -LEAP_IN || t >= LEAP_OUT) return r;
+    int i = 0;
+    while (i + 2 < COURSE_N && COURSE[i + 1].t <= t) i++;
+    const CKey &a = COURSE[i], &b = COURSE[i + 1];
+    const float d = b.t - a.t, s = (t - a.t) / d, s2 = s * s, s3 = s2 * s;
+    const float h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s, h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
+    const float g00 = 6 * s2 - 6 * s, g10 = 3 * s2 - 4 * s + 1, g01 = -g00, g11 = 3 * s2 - 2 * s;
+    r.p = vec3(h00 * a.x + h10 * d * a.vx + h01 * b.x + h11 * d * b.vx, h00 * a.z + h10 * d * a.vz + h01 * b.z + h11 * d * b.vz, 0.f);
+    r.v = vec3((g00 * a.x + g01 * b.x) / d + g10 * a.vx + g11 * b.vx, (g00 * a.z + g01 * b.z) / d + g10 * a.vz + g11 * b.vz, 0.f);
+    // (it leans over at the top, its back and its spread fins turned to the lens)
+    r.roll = 0.8f * ease5((t + 0.1f) / 2.3f) * (1.f - ease5((t - 2.7f) / 2.6f));
+    return r;
+}
+
+float SkyWhaleUniverse::surfU(float G) const { return lerpf(-0.5f, 0.f, 1.f - smoothstepf(std::log(150.f), std::log(400.f), G)); }
+
+float SkyWhaleUniverse::leapClock() const { return dropT_ - leapBase_; }
+
+void SkyWhaleUniverse::leapLens(float t, float& z, float& tilt) const {
+    static const float KT[] = {-4.4f, -2.7f, -1.75f, -0.95f, -0.35f, 0.14f, 1.5f, 5.f, 6.2f, 10.5f};
+    static const float KZ[] = {0.36f, 0.32f, -0.28f, -0.4f, -0.24f, 0.2f, 0.26f, 0.23f, 0.3f, 0.36f};
+    static const float KP[] = {0.f, 1.f, 4.f, 9.f, 15.f, 14.f, 13.f, 6.f, 1.f, 0.f};
+    const int n = (int)(sizeof(KT) / sizeof(KT[0]));
+    z = keyed(t, KT, KZ, n);
+    tilt = keyed(t, KT, KP, n) * PI / 180.f;
+}
+
+void SkyWhaleUniverse::leapTo(float base) {
+    float z0, a0, z1, a1;
+    const float k = 1.f - ease5(joinT_ / 1.5f); // (one still easing goes on)
+    const vec3 p0 = course(leapClock()).p + joinP_ * k;
+    leapLens(leapClock(), z0, a0);
+    z0 += joinZ_ * k;
+    a0 += joinA_ * k;
+    leapBase_ = base;
+    leapLens(leapClock(), z1, a1);
+    joinP_ = p0 - course(leapClock()).p;
+    joinZ_ = z0 - z1;
+    joinA_ = a0 - a1;
+    joinT_ = 0.f;
+}
+
+// The drops, a frame: which one (drawn as it starts to be made ready), its clock by the song's (the approach counts
+// down to the hit, then its beats), how much it is there; a drop nobody announced goes off from the hit; one called off
+// goes back from where it is.
+void SkyWhaleUniverse::updateDrop(bool drop, const MusicState& m, bool playing, float dt) {
+    if (dt <= 0.f) return; // (a pause holds it all)
+    beatS_ = 60.f / std::clamp(m.bpm, 40.f, 220.f);
+    dm_.lead = DROP_LEAD;
+    dm_.back = 3.2f;
+    dm_.spring = 2.4f;
+    const bool hit = drop && !wasDrop_;
+    const bool started = dm_.move(drop, m, playing, dt);
+    if (started && !(dropRun_ && dropW_ > 0.3f)) {
+        dropKind_ = nextDrop(dropRng_, dropKind_, 2, "REFALL_SKYWHALE_DROP");
+        dropRun_ = true;
+        dropOff_ = false;
+        dropEnd_ = -1.f;
+        dropT_ = drop ? 0.f : -std::max(m.toDrop, 0.f);
+        dropW_ = drop ? 0.f : 1.f;
+        beat0_ = -1.0;
+        leapBase_ = leapRel_ = 0.f;
+        joinT_ = 9.f;
+    }
+    if (!dropRun_) { kLeap_ = kSong_ = 0.f; return; }
+    const float T0 = dropT_;
+    if (hit) {
+        // (another one while the last was still going back: it goes on from there, THE LEAP leaping again if it was done)
+        if (dropKind_ == LEAP && dropEnd_ >= 0.f) {
+            const float t = leapClock();
+            if (t > 8.6f) { leapBase_ = dropT_; joinT_ = 9.f; if (kLeap_ < 0.3f) dropW_ = 0.f; }
+            else if (t > 1.f) throws_.push_back({vec2{0.f, 0.6f}, 0.f, 0.34f}); // (too soon to leap again: a great wave)
+            if (throws_.size() > 5) throws_.erase(throws_.begin());
+        }
+        if (dropT_ < 0.f) dropT_ = 0.f;
+        dropEnd_ = -1.f;
+        dropOff_ = false;
+        beat0_ = m.hasSong ? m.beat - dropT_ / beatS_ : -1.0;
+    } else if (dropT_ < 0.f && !drop) {
+        const bool counts = m.hasSong && m.toDrop >= 0.f && playing;
+        if (counts && std::fabs(-m.toDrop - (T0 + dt)) < 0.5f) dropT_ = std::min(-m.toDrop, -1e-4f);
+        else if (counts && m.toDrop < DROP_LEAD + 0.5f && !dropOff_) dropT_ += std::clamp(-m.toDrop - dropT_, -2.f * dt, 3.f * dt); // (a small jump: caught up)
+        else {
+            dropT_ += dt;
+            if (dropT_ > -0.25f && dropT_ < 0.2f && playing) { if (dropT_ >= 0.f) dropT_ = -1e-4f; if (T0 >= -1e-3f) dropOff_ = true; }
+            else dropOff_ = true;
+        }
+    } else if (beat0_ >= 0.0 && m.hasSong && drop && m.beat >= beat0_ && std::fabs((float)(m.beat - beat0_) * beatS_ - dropT_ - dt) < 1.f)
+        dropT_ = std::max(dropT_, (float)(m.beat - beat0_) * beatS_);
+    else dropT_ += dt;
+    if (!drop && dropT_ > 0.f && dropEnd_ < 0.f && !hit) dropEnd_ = 0.f;
+    else if (dropEnd_ >= 0.f && !drop) dropEnd_ += dt;
+    if (!playing) dropOff_ = true;
+    {   // a long one's bars: the next leap once the last is done
+        float n = 16.f;
+        while (n * beatS_ < LEAP_IN + LEAP_OUT - 0.6f) n += 16.f;
+        dropCyc_ = n * beatS_;
+    }
+    dropW_ = std::clamp(dropW_ + (dropOff_ ? -dt / 1.6f : dt / 1.1f), 0.f, 1.f);
+    const float ws = smoothstepf(0.f, 1.f, dropW_);
+    kLeap_ = kSong_ = 0.f;
+    bool done = false;
+    if (dropKind_ == LEAP) {
+        // (it finishes its leap whatever the section does; in a long one it leaps again, on the bar)
+        joinT_ += dt;
+        if (drop && leapClock() > dropCyc_ - LEAP_IN) leapBase_ += dropCyc_;
+        // (another drop to come soon after: made ready as soon as it is back under the surface)
+        const bool soon = !drop && dropEnd_ >= 0.f && m.hasSong && m.toDrop >= 1.7f && m.toDrop < DROP_LEAD && playing;
+        if (soon && leapClock() > 6.4f) leapTo(dropT_ + m.toDrop);
+        const float t = leapClock();
+        // (a leap only being made ready as the section ends is given up)
+        if (dropEnd_ >= 0.f && t < -0.4f && !soon && !(m.hasSong && m.toDrop >= 0.f && m.toDrop < DROP_LEAD)) dropOff_ = true;
+        const bool back = dropEnd_ >= 0.f && t > 6.9f;
+        leapRel_ = std::clamp(leapRel_ + (back ? dt / 3.4f : -dt / 2.4f), 0.f, 1.f);
+        kLeap_ = ease5((dropT_ + LEAP_IN) / 2.4f) * (1.f - ease5(leapRel_)) * ws;
+        done = back && leapRel_ >= 1.f;
+    } else {
+        kSong_ = dm_.s * ws;
+        done = dm_.how == DropMove::AWAY;
+    }
+    if (done || (dropOff_ && dropW_ <= 0.f)) { dropRun_ = false; dropEnd_ = -1.f; kLeap_ = kSong_ = 0.f; }
+}
+
+// THE LEAP's masses thrown up where it breaks the surface: great soft ones, and drops.
+void SkyWhaleUniverse::burst(vec2 q, float power, float along) {
+    const bool wet = G_WATER(g_) > 0.5f; // (water: spray, finer; the seas of the sky: great soft masses)
+    const int nm = (lite_ ? 18 : 60) * (wet ? 2 : 1), nd = lite_ ? 120 : 330;
+    for (int i = 0; i < nm + nd; i++) {
+        if (plumes_.size() > 900) break;
+        Plume p;
+        const bool mass = i < nm;
+        const float a = rng_.range(0.f, TAU), r = std::sqrt(rng_.uniform()) * 0.34f;
+        const float up = std::pow(rng_.uniform(), mass ? 1.3f : 0.8f);
+        p.p = vec3(q.x + std::cos(a) * r * 1.5f, rng_.range(-0.1f, 0.02f), q.y + 0.2f + std::sin(a) * r * 0.9f); // (most of it behind it)
+        p.v = vec3(std::cos(a) * rng_.range(0.06f, 0.36f) + along * 0.16f, (0.16f + 0.78f * up) * power, 0.09f + std::sin(a) * rng_.range(0.05f, 0.24f));
+        p.r = mass ? rng_.range(0.07f, 0.17f) * (wet ? 0.8f : 1.f) * (1.f - 0.4f * up) : 0.0028f * std::pow(rng_.range(1.f, 5.f), 0.85f);
+        p.age = -rng_.range(0.f, mass ? 0.55f : 0.7f);
+        p.life = mass ? rng_.range(2.2f, 3.6f) * (wet ? 0.85f : 1.f) : rng_.range(1.8f, 3.4f);
+        p.seed = rng_.uniform();
+        p.kind = mass ? 0 : 1;
+        plumes_.push_back(p);
+    }
+    throws_.push_back({q, 0.f, 0.26f * power});
+    if (throws_.size() > 5) throws_.erase(throws_.begin());
+}
+
+void SkyWhaleUniverse::updatePlumes(float dt) {
+    for (Plume& p : plumes_) {
+        p.age += dt;
+        if (p.age < 0.f) continue;
+        p.v.y -= 0.36f * dt;                                        // (slow: it is huge)
+        if (p.kind == 0) { p.v.x *= std::exp(-0.5f * dt); p.v.z *= std::exp(-0.5f * dt); p.r += 0.03f * dt; }
+        p.p = p.p + p.v * dt;
+        p.p.x -= std::max(speedL_, 0.1f) * 0.35f * dt;
+        if (p.kind == 1 && p.p.y < 0.f && p.v.y < 0.f) p.life = std::min(p.life, p.age);
+    }
+    plumes_.erase(std::remove_if(plumes_.begin(), plumes_.end(), [](const Plume& p) { return p.age >= p.life; }), plumes_.end());
+    for (Throw& t : throws_) { t.age += dt; t.q.x -= std::max(speedL_, 0.1f) * 0.35f * dt; }
+    throws_.erase(std::remove_if(throws_.begin(), throws_.end(), [](const Throw& t) { return t.age > 11.f; }), throws_.end());
+}
+
+// Its fins' tips and where they were (updateWake), in its path's axes.
+void SkyWhaleUniverse::updateWake(float G, float beat, float dt) {
+    const float m = morphOf(G), tr = smoothstepf(0.35f, 0.7f, m) * PI * 0.5f;
+    const vec3 wd(0.f, std::sin(tr), std::cos(tr)), fs(0.f, std::cos(tr), -std::sin(tr));
+    const float amp = lerpf(0.075f, 0.06f, m) * (0.22f + 0.78f * std::min(effort_, 2.f) / 1.2f) * 1.1f;
+    const float tail = amp * std::sin(swimPh_ - lerpf(5.4f, 3.6f, m));
+    const float pf = 0.06f * std::sin(finPh_ - 1.1f);
+    const vec3 tips[4] = {vec3(lerpf(0.24f, 0.0f, m), lerpf(-0.13f, -0.34f, m), lerpf(0.17f, 0.2f, m) + pf),
+                          vec3(lerpf(0.24f, 0.0f, m), lerpf(-0.13f, -0.34f, m), -lerpf(0.17f, 0.2f, m) - pf),
+                          vec3(lerpf(-0.55f, -0.43f, m), 0.f, 0.f) + fs * lerpf(0.13f, 0.2f, m) + wd * tail,
+                          vec3(lerpf(-0.55f, -0.43f, m), 0.f, 0.f) - fs * lerpf(0.13f, 0.2f, m) + wd * tail};
+    const float back = (std::max(speedL_, 0.12f) + 0.08f) * dt;
+    wakeT_ += dt;
+    const bool put = wakeT_ >= 1.f / 40.f;
+    if (put) wakeT_ = std::fmod(wakeT_, 1.f / 40.f);
+    for (int i = 0; i < 4; i++) {
+        std::vector<Wake>& w = wake_[i];
+        for (Wake& k : w) { k.p.x -= back; k.p.y += 0.006f * dt * std::sin(k.p.x * 6.f + time_ + i); }
+        const vec3 b = bendBody(tips[i], pose_.bend);
+        const vec3 rel = (pose_.c - pose_.p0) * (1.f / pose_.L) + pose_.fx * b.x + pose_.fy * b.y + pose_.fz * b.z;
+        const Wake now{vec3(dot(rel, pose_.h), dot(rel, pose_.up), dot(rel, pose_.side)), beat};
+        if (w.empty() || put) w.insert(w.begin(), now);
+        else w.front() = now;
+        if (w.size() > 150) w.resize(150);
+    }
 }
 
 // Seabirds and balloons, a step. The birds fly in flocks of their own (boids: cohesion, alignment, separation, a
@@ -1107,29 +1438,43 @@ void SkyWhaleUniverse::updateCamera(float dt) {
     }
     const float G = gc_;
     const float L = std::exp(G);
-    static const float K[] = {-1.2f, 0.f, 1.6f, 2.7f, 3.9f, 5.0f, 6.5f, 7.6f, 10.f, 12.5f, 14.5f, 16.5f, 18.5f, 21.f};
-    static const float PITCH[] = {-50.f, -44.f, -30.f, -14.f, -11.f, -9.f, 2.f, 0.f, -14.f, -22.f, -15.f, -12.f, -12.f, -12.f};
-    static const float FR[] = {1.05f, 0.95f, 0.8f, 0.72f, 0.78f, 0.78f, 0.72f, 0.72f, 0.72f, 0.72f, 0.75f, 0.78f, 0.8f, 0.8f};
+    static const float K[] = {-1.2f, -0.7f, -0.02f, 2.7f, 3.9f, 5.0f, 6.5f, 7.6f, 10.f, 12.5f, 14.5f, 16.5f, 18.5f, 21.f};
+    static const float PITCH[] = {-52.f, -46.f, -20.f, -14.f, -12.f, -9.5f, 2.f, 0.f, -14.f, -22.f, -15.f, -12.f, -12.f, -12.f};
+    static const float FR[] = {0.9f, 0.86f, 0.77f, 0.72f, 0.74f, 0.74f, 0.71f, 0.71f, 0.71f, 0.71f, 0.72f, 0.74f, 0.76f, 0.76f};
     static const float PSI[] = {0.05f, -0.15f, -0.3f, -0.5f, -0.55f, -0.55f, -0.5f, -0.45f, -0.35f, -0.1f, -0.5f, -0.5f, -0.5f, -0.5f};
-    static const float SY[] = {-0.04f, 0.f, 0.f, 0.06f, 0.08f, 0.1f, 0.12f, 0.15f, 0.2f, 0.22f, 0.2f, 0.12f, 0.05f, 0.f};
+    static const float SY[] = {0.26f, 0.25f, 0.23f, 0.32f, 0.34f, 0.32f, 0.2f, 0.22f, 0.24f, 0.26f, 0.28f, 0.28f, 0.27f, 0.25f};
     const int n = (int)(sizeof(K) / sizeof(K[0]));
     // the finale: low over the Moon, looking ahead along the ground
     const float kLc = smoothstepf(16.9f, 17.25f, G);
-    const float pitch = lerpf(keyed(G, K, PITCH, n), -24.f, kLc) * PI / 180.f - camTilt_;
+    const float lowK = smoothstepf(1.15f, 0.8f, aspect_) * (1.f - smoothstepf(std::log(100.f), std::log(400.f), G));
+    const float pitch0 = keyed(G, K, PITCH, n); // (a tall screen: looking down more on the water, the whale over the well)
+    // (THE SONG: the lens lifts toward the sky it opens)
+    const float skyUp = smoothstepf(0.f, 1.f, kSong_) * std::max(0.f, -pitch0 * 0.62f + 2.f) * PI / 180.f * (1.f - 0.6f * lowK);
+    const float pitch = lerpf(lerpf(pitch0, std::min(pitch0, -27.f), lowK), -24.f, kLc) * PI / 180.f - camTilt_ + skyUp;
     // (psi > 0 looks ahead along the creature's heading, psi < 0 back toward its face: on the way out the camera looks
     // partly ahead: the Moon, straight ahead of the whale, in the free band right of the well, growing in place; over
     // the Moon a little ahead along its glide, so the whale glides on into the scene, its head where it goes, the ground
     // flowing back under it; looking back there, it faced the camera while the ground slid by sideways)
     const float psi = lerpf(lerpf(keyed(G, K, PSI, n), 1.f, legK(lunarK(G))), 0.3f, kLc) + 0.03f * std::sin(time_ * 0.021f);
     // (the world is drawn mirrored: the creature sits in the free band left of the HUD's left column)
-    const float sy = lerpf(keyed(G, K, SY, n), 0.1f, kLc);
+    const float tall = smoothstepf(1.15f, 0.8f, aspect_); // (a tall screen: it swims in the band over the well)
+    const float sy = lerpf(lerpf(keyed(G, K, SY, n), 0.25f, kLc), 0.68f, tall);
     tanH_ = std::tan(27.f * PI / 180.f);
     const float colEdge = -layout::LEFT_COLUMN[0]; // board units from the center
-    const float sx = std::clamp(0.5f * (colEdge / std::max(viewH_.x, 1.f) + 1.f) - 0.06f - 0.1f * kLc, 0.5f, 0.75f);
+    const float sx = std::clamp(0.5f * (colEdge / std::max(viewH_.x, 1.f) + 1.f) - 0.06f - 0.1f * kLc, 0.5f, 0.75f) * (1.f - tall) + 0.04f * tall;
     // the anchor: the path and its cruise (not the breaches: the creature leaps out of the frame and back), and a
     // part of its wandering, a moment behind
     // (on the way out to the Moon each line carries it far: the camera keeps up with it, not a moment behind)
-    vec3 anchor = pathPos(lerpf(G, g_, smoothstepf(15.5f, 15.95f, g_)));
+    // (and over the water it keeps nearly level with it: a line carries it many lengths ahead there, into the well)
+    vec3 anchor = pathPos(lerpf(G, g_, std::max(smoothstepf(15.5f, 15.95f, g_), 0.72f * smoothstepf(0.6f, 1.8f, g_))));
+    // how fast the water runs by (lengths a second): on a clear's surge its waves smooth out, its sparkles go: running
+    // that fast, they would only flicker
+    if (dt > 1e-4f && camInit_) {
+        const float v = length(anchor - camAnchor_) / dt / L, t = smoothstepf(1.f, 6.f, v);
+        rush_ += (t - rush_) * (1.f - std::exp(-dt * (t > rush_ ? 14.f : 2.f)));
+    }
+    camAnchor_ = anchor;
+    camInit_ = true;
     const float kWater = 1.f - smoothstepf(std::log(150.f), std::log(400.f), G);
     const float kSea = smoothstepf(std::log(10.f), std::log(18.f), G) * kWater;
     {
@@ -1139,7 +1484,7 @@ void SkyWhaleUniverse::updateCamera(float dt) {
         anchor = anchor + camWo_;
     }
     // pulled back: the creature smaller in a wider scene
-    float F = keyed(G, K, FR, n) * L * lerpf(lerpf(1.6f, 1.85f, smoothstepf(9.f, 12.f, G)), 1.9f, kLc);
+    float F = keyed(G, K, FR, n) * L * lerpf(lerpf(1.6f, 1.85f, smoothstepf(9.f, 12.f, G)), 1.9f, kLc) * (1.f + 0.4f * tall);
     // far out: the planet comes into the frame (and the moon's orbit at the end)
     {
         const float kE = smoothstepf(14.8f, 15.8f, G) * (1.f - smoothstepf(15.9f, 16.5f, G));
@@ -1176,16 +1521,39 @@ void SkyWhaleUniverse::updateCamera(float dt) {
         const float curve = (eye.x * eye.x + eye.z * eye.z) / (2.f * (float)R_EARTH);
         eye.y = std::max(eye.y, 0.06f + 0.12f * std::min(L, 300.f) * kWater - curve);
     }
+    // THE LEAP: the lens goes down with it, square to its way, close to the surface; through it, in the deep; out again
+    // with it on the hit, low over the waves, looking up at it as it passes over
+    lensY_ = -9.f;
+    {
+        const float sf = surfU(g_);
+        stO_ = pose_.p0 + pose_.up * (pose_.L * sf);
+        if (kLeap_ > 0.f) {
+            const float t = leapClock(), join = 1.f - ease5(joinT_ / 1.5f);
+            float zc, pc;
+            leapLens(t, zc, pc);
+            zc += joinZ_ * join;
+            pc += joinA_ * join;
+            const float dc = lerpf(1.08f, 1.75f, tall);
+            const vec3 e1 = stO_ + (pose_.up * zc - pose_.side * dc + pose_.h * (0.12f * (course(t).p.x + joinP_.x * join))) * pose_.L;
+            const vec3 f1 = pose_.side * std::cos(pc) + pose_.up * std::sin(pc);
+            eye = lerp(eye, e1, kLeap_);
+            fwd = normalize(lerp(fwd, f1, kLeap_));
+            right = normalize(cross(fwd, upL));
+            upv = cross(right, fwd);
+        }
+        eyeZ_ = dot(eye - stO_, pose_.up) / pose_.L;
+        if (kLeap_ > 0.05f && eyeZ_ < 0.8f) lensY_ = (-eyeZ_ / (0.32f * smoothstepf(0.04f, 0.8f, kLeap_)) - dot(fwd, pose_.up)) / (tanH_ * std::max(dot(upv, pose_.up), 0.2f));
+    }
     eye_ = eye;
     look_ = fwd;
     camR_ = right;
     camU_ = upv;
     {
-        const vec3 oc(eye.x, eye.y + (float)R_EARTH, eye.z);
-        alt_ = std::max(0.f, length(oc) - (float)R_EARTH);
-        if (length(oc) < 1e7f) alt_ = std::max(0.f, eye.y + (eye.x * eye.x + eye.z * eye.z) / (2.f * (float)R_EARTH));
+        // (exact at every scale and all around the planet)
+        const double c0 = (double)eye.x * eye.x + (double)eye.z * eye.z + (double)eye.y * ((double)eye.y + 2.0 * R_EARTH);
+        alt_ = (float)std::max(0.0, c0 / (std::sqrt(std::max(c0 + R_EARTH * R_EARTH, 0.0)) + R_EARTH));
     }
-    const float zn = std::max(0.01f, D * 0.02f), zf = std::max({1.6e5f, D * 80.f, L * 6.f});
+    const float zn = std::max(0.004f, D * lerpf(0.02f, 0.012f, kLeap_)), zf = std::max({1.6e5f, D * 80.f, L * 6.f});
     const mat4 view3 = mat4::lookAt(vec3(0.f), fwd, upL);
     proj3_ = mat4::perspective(2.f * std::atan(tanH_), aspect_, zn, zf);
     vp3_ = proj3_ * view3;
@@ -1220,6 +1588,7 @@ void SkyWhaleUniverse::setSong(const SongLook& t, float seconds) {
     variant_ = v;
     seed_ = t.seed ? t.seed : 1;
     rng_ = Rng(seed_ ^ 0x77EEull);
+    dropRng_ = Rng(seed_ ^ 0xD409ull);
     if (koiSeed_ == 1) { koiSeed_ = seed_; koiSeedF_ = (float)(splitmix64(koiSeed_) % 1000) / 1000.f; }
     if (seconds <= 0.f) palSet_ = false;
 }
@@ -1361,7 +1730,7 @@ void SkyWhaleUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 }
             }
             fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), m, 0.f});
-            for (int i = 0; i < 2; i++) {
+            {
                 Mote mt;
                 mt.kind = 1;
                 mt.from = V(p.x + rng_.range(-0.3f, 0.3f), p.y + rng_.range(-0.3f, 0.3f));
@@ -1390,20 +1759,12 @@ void SkyWhaleUniverse::onEvent(const GameEvent& ev, const Game& game) {
         // a stroke of the tail: the creature surges, glints scatter from it
         stroke_ = std::max(stroke_, 0.7f + 0.15f * lines);
         boost_ = std::min(5.f, boost_ + 1.5f + 0.5f * lines); // a few power strokes
-        sparkAcc_ += 6.f * lines;
+        sparkAcc_ += 2.f * lines;
         if (lines >= 4) {
             burst_ = 1.f;
             stroke_ = 1.6f;
-            // at sea: it breaches at once
-            const float p = breachPh_ - std::floor(breachPh_);
-            if (p < 0.55f || p > 0.96f) breachKick_ = 1.f;
-            // a ring of light, sparkles
-            Ring rg;
-            rg.c = pose_.c + pose_.fx * (pose_.L * 0.2f);
-            rg.n = normalize(lerp(pose_.fx, normalize(eye_ - rg.c), 0.6f));
-            rg.age = 0.f; rg.life = 3.f; rg.r0 = pose_.L * 0.2f; rg.r1 = pose_.L * 0.75f; rg.hue = rng_.uniform();
-            rings_.push_back(rg);
-            sparkAcc_ += 60.f;
+            // it hops at once (not in a drop, which is enough)
+            if (hopT_ >= HOP_OUT && !dropRun_) { hopT_ = HOP_FROM; hopW_ = 0.f; hopDir_ = -hopDir_; hopOff_ = false; }
         }
         break;
     }
@@ -1629,13 +1990,35 @@ void SkyWhaleUniverse::hudLine(const HudText& h, text::Line& out) {
     out.alpha = saturate(fade_);
 }
 
+// A splash and its spray where it bursts out of the water, or falls back into it.
+void SkyWhaleUniverse::splash(float n) {
+    const float L = pose_.L;
+    splashC_ = pose_.c;
+    splashAge_ = 0.f;
+    for (int i = 0; i < (int)n && (int)sparks_.size() < MAX_SPARKS; i++) {
+        Spark s;
+        const float a = rng_.range(0.f, TAU), d = rng_.range(0.f, 0.12f) * L, u = rng_.range(-0.3f, 0.45f);
+        s.p = vec3(pose_.c.x + std::cos(a) * d + pose_.fx.x * u * L, 0.f, pose_.c.z + std::sin(a) * d + pose_.fx.z * u * L);
+        const float up = rng_.range(0.25f, 0.85f);
+        s.v = (vec3(std::cos(a), 0.f, std::sin(a)) * rng_.range(0.04f, 0.26f) + vec3(pose_.h.x, 0.f, pose_.h.z) * 0.12f + vec3(0.f, up, 0.f)) * L;
+        s.age = -rng_.range(0.f, 0.22f);
+        s.life = rng_.range(1.1f, 1.9f);
+        s.size = L * 0.0035f * std::pow(rng_.range(1.f, 5.f), 0.8f);
+        s.seed = rng_.uniform();
+        s.spin = 0.f;
+        s.kind = 13;
+        s.col = lerp(vec3(1.f), pal_.water, 0.25f);
+        sparks_.push_back(s);
+    }
+}
+
 // =====================================================================================================
 // Frame
 // =====================================================================================================
 
 void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
     lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (worldRescaled() || lite_ != gfx::effectsLow()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     // REFALL_GPUTIME: the GPU time of a frame, printed every 240 frames
     static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;
     static GLuint gpuQ = 0;
@@ -1661,14 +2044,8 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    // a real drop, not a chorus (both rise into a peak): from the HUD's section, else from the music's pace
-    bool sectionKnown = false, sectionDrop = false;
-    for (const HudText& h : f.hud)
-        if (h.role == HUD_SECTION) {
-            sectionKnown = true;
-            sectionDrop = h.text == "DROP";
-        }
-    const bool isDrop = dropMode_ && overT_ < 0.f && (sectionKnown ? sectionDrop : !music.hasSong || music.speed > 1.26f);
+    // a real drop, not a chorus: from its hit to its section's end
+    const bool isDrop = dropMode_ && overT_ < 0.f && (!music.hasSong || music.inDrop);
 
     // ---- The game's lines -> the growth (a new game hatches a new koi).
     {
@@ -1689,12 +2066,16 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
             birds_.clear();
             balloons_.clear();
             sparks_.clear();
-            rings_.clear();
+            for (auto& w : wake_) w.clear();
+            hopT_ = NO_HOP;
+            dropRun_ = false;
+            plumes_.clear();
+            throws_.clear();
         }
         lines_ = lines;
         if (isDrop && !wasDrop_) {
             // the drop: a great stroke, a surge of growth
-            gBonus_ += 0.3f * (1.f - 0.85f * smoothstepf(15.2f, 15.8f, g_)); // (barely on the way to the Moon: it would leap at it)
+            gBonus_ += 0.2f * (1.f - 0.85f * smoothstepf(15.2f, 15.8f, g_)); // (barely on the way to the Moon: it would leap at it)
             stroke_ = std::max(stroke_, 1.5f);
             boost_ = std::min(5.f, boost_ + 3.f);
         }
@@ -1715,10 +2096,13 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
     stroke_ = approach(stroke_, 0.f, 0.8f, wdt);
     burst_ = approach(burst_, 0.f, 0.6f, dt);
     levelGlow_ = approach(levelGlow_, 0.f, 0.5f, dt);
-    wasDrop_ = isDrop;
     dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 1.5f : 0.35f, dt);
     const float life = smoothstepf(0.f, 1.f, dropAmt_);
-    sing_ = approach(sing_, isDrop ? 1.f : 0.f, isDrop ? 1.2f : 0.3f, dt);
+    // (its light wakes a little as it gathers, runs on the hit, sinks back slowly)
+    {
+        const float pre = dropRun_ && dropT_ < 0.f && !dropOff_ ? 0.3f * smoothstepf(-DROP_LEAD, 0.f, dropT_) : 0.f;
+        sing_ = approach(sing_, isDrop ? 1.f : pre, isDrop ? 5.f : sing_ < pre ? 3.f : 0.45f, dt);
+    }
     {
         const Palette target = paletteOf(variant_);
         if (!palSet_) { basePal_ = target; palSet_ = true; }
@@ -1746,37 +2130,19 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
     const float kSea = smoothstepf(std::log(10.f), std::log(18.f), G) * kWater;
     const float kSpace = smoothstepf(11.f, 13.f, G);
     {
-        const float omega = lerpf(3.2f, 1.5f, m) * (0.75f + 0.25f * wm + 0.4f * wp + 0.2f * life) * (1.f - 0.6f * sink_);
-        (void)omega;
-        singPh_ += wdt * 0.45f;
+        // (the light runs from its head to its tail every two beats, leaving on the beat)
+        if (music.hasSong) singPh_ = (float)(music.beat / 2.0 - std::floor(music.beat / 2.0)) * 2.1f;
+        else singPh_ = std::fmod(singPh_ + wdt * 1.9f, 2.1f);
         // the breaching cycle at sea (a quad starts a leap at once)
         if (kSea > 0.01f) {
             const float p0 = breachPh_ - std::floor(breachPh_);
-            breachPh_ += wdt / 11.f;
-            if (breachKick_ > 0.f) { breachPh_ = std::floor(breachPh_) + 0.6f; breachKick_ = 0.f; }
+            if (hopT_ >= HOP_OUT && !dropRun_) breachPh_ += wdt / 11.f;
+            else breachPh_ = std::floor(breachPh_);
             const float p1 = breachPh_ - std::floor(breachPh_);
-            // a splash and spray as it bursts out (and falls back)
-            auto splash = [&](float n) {
-                splashC_ = pose_.c;
-                splashAge_ = 0.f;
-                for (int i = 0; i < (int)n && (int)sparks_.size() < MAX_SPARKS; i++) {
-                    Spark s;
-                    const float a = rng_.range(0.f, TAU), d = rng_.range(0.f, 0.12f) * L;
-                    s.p = vec3(pose_.c.x + std::cos(a) * d + pose_.fx.x * rng_.range(-0.4f, 0.4f) * L, 0.f,
-                               pose_.c.z + std::sin(a) * d + pose_.fx.z * rng_.range(-0.4f, 0.4f) * L);
-                    s.v = vec3(std::cos(a) * rng_.range(0.05f, 0.3f), rng_.range(0.3f, 0.75f), std::sin(a) * rng_.range(0.05f, 0.3f)) * L;
-                    s.age = -rng_.range(0.f, 0.2f);
-                    s.life = rng_.range(1.0f, 1.8f);
-                    s.size = L * rng_.range(0.008f, 0.02f);
-                    s.seed = rng_.uniform();
-                    s.spin = 0.f;
-                    s.kind = 13;
-                    s.col = lerp(vec3(1.f), pal_.water, 0.2f);
-                    sparks_.push_back(s);
-                }
-            };
-            if (p0 < 0.69f && p1 >= 0.69f) splash(90.f * kSea);
-            if (p0 < 0.93f && p1 >= 0.93f) splash(140.f * kSea);
+            if (hopT_ >= HOP_OUT && !dropRun_) {
+                if (p0 < 0.69f && p1 >= 0.69f) splash(70.f * kSea);
+                if (p0 < 0.93f && p1 >= 0.93f) splash(100.f * kSea);
+            }
         }
         splashAge_ += wdt;
     }
@@ -1790,7 +2156,58 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         const float target = base * (0.6f + 0.7f * pace_ + 0.1f * wm + 0.15f * wp + 0.2f * life) * (1.f - 0.85f * sink_);
         if (wdt > 0.f) updateSwim(G, wdt, std::max(target, 0.03f));
     }
-    pose_ = poseAt(G);
+    {
+        const float t0 = hopT_;
+        updateDrop(isDrop, music, overT_ < 0.f, wdt);
+        // (a quad's hop: on its own clock, called off by a drop or a game over)
+        if (hopT_ < HOP_OUT) {
+            hopT_ += wdt;
+            if (dropRun_ || overT_ >= 0.f) hopOff_ = true;
+            hopW_ = std::clamp(hopW_ + (hopOff_ ? -wdt / 0.8f : wdt / 0.45f), 0.f, 1.f);
+            if (hopOff_ && hopW_ <= 0.f) hopT_ = NO_HOP;
+        }
+        pose_ = poseAt(G);
+        // (a splash out of the water, another back into it)
+        if (kWater > 0.3f && hopW_ > 0.4f && hopT_ < HOP_OUT) {
+            if (t0 < 0.f && hopT_ >= 0.f) splash(70.f + 40.f * kSea);
+            if (t0 < HOP_DOWN && hopT_ >= HOP_DOWN) splash(90.f + 40.f * kSea);
+        }
+        if (wdt > 0.f) wasDrop_ = isDrop;
+        // THE LEAP's surface: broken where it comes out and where it goes back in; a great wave on every bar
+        if (dropRun_ && dropKind_ == LEAP) {
+            const float t = leapClock();
+            if (leapWas_ < 0.f && t >= 0.f && t < 1.f) burst(vec2{-0.5f, 0.05f}, 1.f, 1.f);
+            if (leapWas_ < LEAP_FALL && t >= LEAP_FALL && t < LEAP_FALL + 1.f) burst(vec2{0.95f, 0.05f}, 1.12f, 0.4f);
+            // (the water it carries up runs off it)
+            if (t > 0.1f && t < 3.4f && wdt > 0.f) {
+                runOff_ += wdt * 70.f * (1.f - t / 3.6f);
+                while (runOff_ >= 1.f && plumes_.size() < 900) {
+                    runOff_ -= 1.f;
+                    const vec3 rel = (pose_.c + pose_.fx * (L * rng_.range(-0.5f, 0.4f)) - stO_) * (1.f / L);
+                    Plume p;
+                    p.p = vec3(dot(rel, pose_.h) + rng_.range(-0.05f, 0.05f), dot(rel, pose_.up) - 0.05f, dot(rel, pose_.side) + rng_.range(-0.09f, 0.09f));
+                    p.v = vec3(rng_.range(0.f, 0.14f), rng_.range(-0.02f, 0.1f), rng_.range(-0.05f, 0.05f));
+                    p.r = 0.004f * std::pow(rng_.range(1.f, 4.f), 0.85f);
+                    p.age = 0.f;
+                    p.life = 3.f;
+                    p.seed = rng_.uniform();
+                    p.kind = 1;
+                    plumes_.push_back(p);
+                }
+            }
+            const int bar = (int)std::floor(std::max(dropT_, -0.5f) / (4.f * beatS_));
+            if (isDrop && dropT_ > 0.5f && bar != lastBar_) {
+                const vec3 rel = (pose_.c - stO_) * (1.f / L);
+                throws_.push_back({vec2{dot(rel, pose_.h) * 0.6f, 1.3f}, 0.f, 0.17f});
+                if (throws_.size() > 5) throws_.erase(throws_.begin());
+            }
+            lastBar_ = bar;
+            leapWas_ = t;
+        } else leapWas_ = -9.f;
+        updatePlumes(wdt);
+        swRun_ += wdt * std::max(speedL_, 0.1f);
+        swT_ += wdt;
+    }
     // the setup: the camera comes down out of the sky to the creature; the teardown: it rises away, looking down
     {
         const float in = 1.f - smoothstepf(0.f, 0.9f, f.setup), out = smoothstepf(0.f, 1.f, f.teardown);
@@ -1798,19 +2215,18 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         camTilt_ = 0.3f * in * in + 0.25f * out * out;
     }
     updateCamera(dt);
-    if (wdt > 0.f) updateBirds(G, wdt);
+    if (wdt > 0.f) { updateBirds(G, wdt); updateWake(G, music.hasSong ? music.beatPulse : 0.5f, wdt); }
     const float spaceK = smoothstepf(1.2e4f, 9.e4f, alt_);
 
-    // ---- Particles in the world: glints around it, spray, streaks, rings of song.
+    // ---- Particles in the world: glints around it, spray, dust.
     {
         auto bodyPoint = [&](float spread) {
             const float u = rng_.range(-0.45f, 0.45f);
             return pose_.c + pose_.fx * (u * L) + pose_.fy * (rng_.range(-1.f, 1.f) * spread * L) + pose_.fz * (rng_.range(-1.f, 1.f) * spread * L);
         };
-        const float glintRate = (0.6f + 3.f * wm + 10.f * wp + 14.f * life) * (0.4f + 0.6f * std::max(pal_.night, std::max(spaceK, 1.f - kWater)));
+        const float glintRate = (0.4f + 1.2f * wm + 2.f * wp + 4.f * life) * (0.4f + 0.6f * std::max(pal_.night, std::max(spaceK, 1.f - kWater)));
         if (!f.paused) {
             sparkAcc_ += glintRate * wdt;
-            streakAcc_ += std::min(std::max(0.f, gVel_ - 0.08f) * 60.f, 40.f) * wdt;
         }
         sparkAcc_ = std::min(sparkAcc_, 160.f);
         while (sparkAcc_ >= 1.f && (int)sparks_.size() < MAX_SPARKS) {
@@ -1820,28 +2236,12 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
             s.v = (pose_.fy * rng_.range(0.0f, 0.05f) - pose_.fx * rng_.range(0.05f, 0.2f)) * L + (burst_ > 0.2f ? normalize(s.p - pose_.c) * (L * 0.4f * burst_) : vec3(0.f));
             s.age = 0.f;
             s.life = rng_.range(1.2f, 2.6f);
-            s.size = L * rng_.range(0.012f, 0.03f);
+            s.size = L * rng_.range(0.008f, 0.016f);
             s.seed = rng_.uniform();
             s.spin = 0.f;
-            s.kind = rng_.chance(0.35f) ? 9 : 2;
+            s.kind = 2;
             s.col = lerp(pal_.glow, vec3(1.f), rng_.range(0.1f, 0.5f)) * 1.3f;
             // in the water: glints are bubbles of light rising
-            sparks_.push_back(s);
-        }
-        // streaks rushing past a surge
-        streakAcc_ = std::min(streakAcc_, 30.f);
-        while (streakAcc_ >= 1.f && (int)sparks_.size() < MAX_SPARKS) {
-            streakAcc_ -= 1.f;
-            Spark s;
-            s.p = bodyPoint(1.2f) + pose_.fx * (L * rng_.range(-0.2f, 0.8f));
-            s.v = pose_.fx * (-L * 1.6f);
-            s.age = 0.f;
-            s.life = rng_.range(0.35f, 0.7f);
-            s.size = L * rng_.range(0.01f, 0.02f);
-            s.seed = rng_.uniform();
-            s.spin = 0.f;
-            s.kind = 8;
-            s.col = lerp(vec3(1.f), pal_.glow, 0.3f);
             sparks_.push_back(s);
         }
         // over the Moon: dust lifted from the ground in its wake, swirling slowly back down (no air: it hangs)
@@ -1874,41 +2274,9 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
                 if (s.p.y < 0.f && s.v.y < 0.f) s.life = std::min(s.life, s.age);
             } else if (s.kind == 14) {
                 s.v = s.v * std::exp(-0.35f * wdt) - normalize(s.p - moonPos()) * (0.015f * L * wdt); // settling back
-            } else if (s.kind != 8) s.v = s.v * std::exp(-0.8f * wdt);
+            } else s.v = s.v * std::exp(-0.8f * wdt);
         }
         sparks_.erase(std::remove_if(sparks_.begin(), sparks_.end(), [](const Spark& s) { return s.age >= s.life; }), sparks_.end());
-        // the song: a ring of light from its head every two beats (on the beat grid), slow and soft
-        if (isDrop && !f.paused) {
-            bool fire = false;
-            if (music.hasSong) {
-                const double half = std::floor(music.beat / 2.0);
-                if (half != lastRingBeat_) { fire = true; lastRingBeat_ = half; }
-            } else {
-                ringClock_ += dt;
-                if (ringClock_ > 1.f) { ringClock_ -= 1.f; fire = true; }
-            }
-            if (fire && rings_.size() < 24) {
-                Ring rg;
-                rg.c = pose_.c + pose_.fx * (L * 0.3f);
-                rg.n = normalize(lerp(pose_.fx, normalize(eye_ - rg.c), 0.55f));
-                rg.age = 0.f;
-                rg.life = 3.6f;
-                rg.r0 = L * 0.12f;
-                rg.r1 = L * lerpf(0.62f, 0.5f, kSpace);
-                rg.hue = std::fmod((float)rings_.size() * 0.13f + time_ * 0.05f, 1.f);
-                rings_.push_back(rg);
-            }
-        }
-        if (levelGlow_ > 0.99f) {
-            Ring rg;
-            rg.c = pose_.c;
-            rg.n = normalize(eye_ - rg.c);
-            rg.age = 0.f; rg.life = 3.f; rg.r0 = L * 0.25f; rg.r1 = L * 0.7f; rg.hue = 0.3f;
-            rings_.push_back(rg);
-            levelGlow_ = 0.98f;
-        }
-        for (Ring& r : rings_) r.age += wdt;
-        rings_.erase(std::remove_if(rings_.begin(), rings_.end(), [](const Ring& r) { return r.age >= r.life; }), rings_.end());
     }
 
     // ---- 2D motes over the board.
@@ -1940,7 +2308,6 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
 
     split_.begin(worldSplit(), f.time);
     // =========================================================== the world (the sky reduced, the geometry multisampled)
-    // the sun's azimuth is given from the camera's view (so each variant keeps its light whatever the stage)
     // the sun's azimuth is given from the view (0: straight ahead, behind the creature; negative: to the left), so each
     // variant keeps its light at every stage
     vec3 sunDir;
@@ -1949,12 +2316,28 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         const vec3 rh = normalize(cross(lh, camUp_));
         // (over the Moon: a low sun from the side, long shadows)
         const float kLs = lunarDraw(g_);
-        const float az = lerpf(lerpf(pal_.sunAz, pal_.sunAz < 0.f ? -2.1f : 2.1f, smoothstepf(10.f, 13.f, g_)), pal_.sunAz < 0.f ? -1.15f : 1.15f, kLs);
-        const float el = lerpf(lerpf(pal_.sunEl, 0.35f, smoothstepf(10.f, 13.f, g_)), 0.16f, kLs);
+        const float az = lerpf(lerpf(pal_.sunAz, pal_.sunAz < 0.f ? -2.1f : 2.1f, smoothstepf(10.f, 13.f, g_)), pal_.sunAz < 0.f ? -1.5f : 1.5f, kLs);
+        const float el = lerpf(lerpf(pal_.sunEl, 0.4f, smoothstepf(10.f, 13.f, g_)), 0.3f, kLs);
         sunDir = normalize((lh * std::cos(az) + rh * std::sin(az)) * std::cos(el) + camUp_ * std::sin(el));
     }
     const float glowK = (pal_.glowK * (0.6f + 0.4f * m) + 0.6f * spaceK + 0.15f * wm + 0.4f * wp + 1.1f * sing_ + 0.8f * burst_ + 0.4f * levelGlow_) * (1.f - 0.7f * sink_);
     const vec3 head = pose_.c + pose_.fx * (0.5f * L), tail = pose_.c - pose_.fx * (0.5f * L);
+    // the creature's own key light: the sun's, brought round to the camera's side and up (it reads against the light too)
+    const vec3 keyDir = normalize(sunDir * 0.55f + camUp_ * 0.75f - look_ * 0.55f + camR_ * (pal_.sunAz < 0.f ? -0.35f : 0.35f));
+    const float light = sing_; // its light on the world round it (the drop's)
+    // the medium THE LEAP dives in: water; higher, cloud; in orbit, light; over the Moon, dust
+    const float mW = kWater, mD = lunarDraw(G), mL = smoothstepf(11.5f, 13.f, G) * (1.f - mD), mC = std::max(0.f, 1.f - mW - mL - mD);
+    const vec3 medA = pal_.shallow * (0.78f * mW) + lerp(pal_.cloudShade, pal_.cloudLit, 0.45f) * (0.62f * mC) + (pal_.aurora * 0.085f + pal_.aurora2 * 0.05f + pal_.nebula2 * 0.06f) * mL + vec3(0.26f, 0.25f, 0.24f) * mD;
+    const vec3 medB = pal_.deep * (0.55f * mW) + pal_.cloudShade * (0.35f * mC) + (pal_.space + pal_.aurora2 * 0.07f) * mL + vec3(0.035f, 0.035f, 0.05f) * mD;
+    // the night THE SONG comes in
+    const float night = 0.92f * smoothstepf(0.f, 1.f, kSong_) * world;
+    // (its two hues, pure: a pastel's white taken out)
+    auto pure = [](const vec3& q) {
+        const float w = 0.75f * std::min({q.x, q.y, q.z});
+        const vec3 r = q - vec3(w);
+        return r * (std::max({q.x, q.y, q.z}) / std::max(std::max({r.x, r.y, r.z}), 1e-3f));
+    };
+    const vec3 songC = pure(pal_.aurora), songC2 = pure(pal_.aurora2);
     auto setLight = [&](GLuint p) {
         set3f(p, "uEye", eye_);
         set3f(p, "uSunDir", sunDir);
@@ -1973,9 +2356,26 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         set3f(p, "uHorizonC", pal_.horizon);
         set3f(p, "uWaterC", pal_.water);
         set3f(p, "uDeepC", pal_.deep);
+        set3f(p, "uMidC", pal_.mid);
+        set3f(p, "uShallowC", pal_.shallow);
+        set1f(p, "uLite", lite_ ? 1.f : 0.f);
+        set3f(p, "uKeyDir", keyDir);
+        set4f(p, "uWGlow", pose_.c.x - eye_.x, pose_.c.y - eye_.y, pose_.c.z - eye_.z, L * 1.1f);
+        set3f(p, "uWGlowC", pal_.glow * (0.12f * pal_.night + 1.1f * light * (0.7f + 0.3f * (music.hasSong ? music.beatPulse : 0.5f))));
+        set3f(p, "uLens", vec3(lensY_ > -1.3f ? (lensY_ * 0.5f + 0.5f) * msH_ : -1e6f, 0.006f * msH_, 9.f / msW_));
+        set3f(p, "uMedA", medA);
+        set3f(p, "uMedB", medB);
+        set3f(p, "uStN", pose_.up);
+        set3f(p, "uCamRL", normalize(cross(pose_.side, pose_.up)));
+        set1f(p, "uEyeZ", std::max(-eyeZ_, 0.02f));
+        set4f(p, "uWhaleR", pose_.c.x - eye_.x, pose_.c.y - eye_.y, pose_.c.z - eye_.z, L);
+        set4f(p, "uSong", night, dropRun_ && dropKind_ == SONG && dropT_ >= 0.f ? dropT_ : -1.f, 2.f * beatS_, kSong_ * world);
+        set3f(p, "uSongC", songC);
+        set3f(p, "uSongC2", songC2);
         set1f(p, "uWaterK", 1.2f / std::max(L * 0.5f, 0.6f));
         set1f(p, "uRippleS", std::max(0.05f, 0.2f * std::min(L, 400.f)));
-        set1f(p, "uRippleA", lerpf(0.12f, 0.45f, kSea) * (1.f + 0.3f * wp));
+        set1f(p, "uRippleA", lerpf(0.1f, 0.3f, kSea) * (1.f + 0.3f * wp) * (1.f - 0.7f * rush_));
+        set1f(p, "uRush", rush_);
         set1f(p, "uFlowT", flowT_);
         set1f(p, "uReflK", lerpf(0.65f, 1.f, kSea));
     };
@@ -2042,12 +2442,18 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
     glUseProgram(progSky_);
     setLight(progSky_);
     setMat(progSky_, "uVP", vp3_);
+    const vec3 lensS(lensY_ > -1.3f ? (lensY_ * 0.5f + 0.5f) * skyT_.h : -1e6f, 0.006f * skyT_.h, 9.f / skyT_.w);
+    set3f(progSky_, "uLens", lensS);
     set3f(progSky_, "uLook", look_);
     set3f(progSky_, "uCamR", camR_);
     set3f(progSky_, "uCamU", camU_);
     set2f(progSky_, "uTan", tanH_ * aspect_, tanH_);
     set1f(progSky_, "uPix", 2.f * tanH_ / skyT_.h);
     set1f(progSky_, "uSunSize", pal_.sunSize);
+    set1f(progSky_, "uDiscK", pal_.auroraSky > 0.5f ? 0.f : pal_.night > 0.5f ? 1.f - smoothstepf(1.5e4f, 4.e4f, alt_) : 1.f); // (at night the painted moon hands over to the real one, up high)
+    set3f(progSky_, "uCloudLitS", pal_.cloudLit);
+    set3f(progSky_, "uCloudShadeS", pal_.cloudShade);
+    set3f(progSky_, "uTreeShS", pal_.treeShade);
     set1f(progSky_, "uStars", pal_.stars);
     set1f(progSky_, "uHills", 1.f - smoothstepf(150.f, 2500.f, alt_));
     set1f(progSky_, "uDeep", smoothstepf(16.f, 18.f, gc_));
@@ -2080,7 +2486,7 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progSky_, "uShadowK", (1.f - smoothstepf(1.5f, 3.f, G)) * world);
         set1f(progSky_, "uFoamBody", smoothstepf(2.3f, 3.f, G));
     }
-    set4f(progSky_, "uSplash", splashC_.x, splashC_.y, splashC_.z, kSea > 0.01f ? splashAge_ : 99.f);
+    set4f(progSky_, "uSplash", splashC_.x, splashC_.y, splashC_.z, kWater > 0.01f ? splashAge_ : 99.f);
     for (int i = 0; i < 6; i++) {
         const std::string n = "uLant[" + std::to_string(i) + "]";
         set4f(progSky_, n.c_str(), lant[i].x, lant[i].y, lant[i].z, lant[i].w);
@@ -2108,6 +2514,7 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progLunar_, "uHExt", hExt);
         set1f(progLunar_, "uHN", (float)HN);
         setMat(progLunar_, "uVP", vp3_);
+        set3f(progLunar_, "uLens", lensS);
         set3f(progLunar_, "uLook", look_);
         set3f(progLunar_, "uCamR", camR_);
         set3f(progLunar_, "uCamU", camU_);
@@ -2121,7 +2528,7 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progLunar_, "uEarthR", 0.075f);
         set1f(progLunar_, "uEarthK", 0.f); // (the Earth is behind it, far)
         // (pale in the day's sky, bright in space)
-        set1f(progLunar_, "uMoonK", lerpf(0.75f, 1.f, smoothstepf(1.e4f, 2.e5f, alt_)));
+        set1f(progLunar_, "uMoonK", lerpf(0.75f, 1.f, smoothstepf(1.e4f, 2.e5f, alt_)) * (pal_.night > 0.5f && pal_.auroraSky < 0.5f ? smoothstepf(4.e4f, 1.2e5f, alt_) : smoothstepf(1500.f, 9000.f, alt_))); // (not on the horizon of the low stages)
         set1f(progLunar_, "uDay", (1.f - smoothstepf(2.e4f, 1.5e5f, alt_)) * (1.f - 0.6f * pal_.night));
         set3f(progLunar_, "uSpaceC", pal_.space);
         set3f(progLunar_, "uNebulaC", pal_.nebula);
@@ -2233,15 +2640,61 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progWhale_, "uEyeC", pal_.eye);
         set1f(progWhale_, "uPatch2", pal_.patch2);
         set1f(progWhale_, "uSeed", koiSeedF_);
+        set1f(progWhale_, "uLift", 0.55f * smoothstepf(0.6f, 1.f, kLeap_) * smoothstepf(-0.2f, 1.2f, dropT_));
         set1f(progWhale_, "uGlowK", glowK);
-        set1f(progWhale_, "uSing", sing_ * (0.7f + 0.3f * (music.hasSong ? music.beatPulse : 0.f)) + 0.6f * burst_);
+        set1f(progWhale_, "uSing", sing_ + 0.6f * burst_);
         set1f(progWhale_, "uSingPh", singPh_);
         set1f(progWhale_, "uSink", sink_ * 0.8f);
         set1f(progWhale_, "uFoam", kWater * world);
         set1f(progWhale_, "uGloss", lerpf(0.75f, 0.35f, m));
+        set1f(progWhale_, "uPixM", 2.f * tanH_ / msH_);
+        {   // a blink every few seconds (0.22 s)
+            const float bt = std::fmod(time_ + 3.7f * koiSeedF_, 5.3f);
+            set1f(progWhale_, "uBlink", bt < 0.22f ? std::sin(bt / 0.22f * PI) : 0.f);
+        }
         set1f(progWhale_, "uDark", std::max(std::max(pal_.night, spaceK), std::max(sing_, burst_)));
+        // (its fins' veils let what is behind them show)
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
         glBindVertexArray(whaleVao_);
         glDrawElements(GL_TRIANGLES, whaleCount_, GL_UNSIGNED_INT, nullptr);
+        glDisable(GL_BLEND);
+    }
+
+    // THE LEAP's surface, and the masses thrown out of it
+    const float swK = smoothstepf(mW > 0.5f ? 0.55f : 0.12f, mW > 0.5f ? 0.9f : 0.6f, kLeap_) * world;
+    if (swK > 0.f) {
+        glUseProgram(progSwell_);
+        setLight(progSwell_);
+        setMat(progSwell_, "uVP", vp3_);
+        set1f(progSwell_, "uCoastX", swgeo::COAST_X);
+        set1f(progSwell_, "uHeadZ", swgeo::HEAD_Z);
+        // (it comes up from below as the dive begins)
+        const vec3 o = stO_ - pose_.up * (L * 0.6f * (1.f - mW) * (1.f - smoothstepf(0.1f, 0.75f, kLeap_)));
+        set3f(progSwell_, "uStO", o - eye_);
+        set3f(progSwell_, "uStA", pose_.h * L);
+        set3f(progSwell_, "uStU", pose_.up * L);
+        set3f(progSwell_, "uStS", pose_.side * L);
+        set2f(progSwell_, "uStEye", dot(eye_ - stO_, pose_.h) / L, dot(eye_ - stO_, pose_.side) / L);
+        set1f(progSwell_, "uRun", swRun_);
+        set1f(progSwell_, "uSwT", swT_);
+        set1f(progSwell_, "uSwA", (0.1f + 0.1f * smoothstepf(-0.2f, 1.f, dropT_)) * (0.4f + 0.6f * kLeap_) * lerpf(1.f, 0.8f, mW));
+        for (int i = 0; i < 5; i++) {
+            const std::string n = "uWv[" + std::to_string(i) + "]";
+            if (i < (int)throws_.size()) set4f(progSwell_, n.c_str(), throws_[i].q.x, throws_[i].q.y, throws_[i].age, throws_[i].h * smoothstepf(0.f, 0.5f, throws_[i].age));
+            else set4f(progSwell_, n.c_str(), 0.f, 0.f, 0.f, 0.f);
+        }
+        set4f(progSwell_, "uMat", mW, mC, mL, mD);
+        set1f(progSwell_, "uSwK", swK);
+        set1f(progSwell_, "uPixM", 2.f * tanH_ / msH_);
+        set1f(progSwell_, "uEdge", mW > 0.5f ? 8.5f : 7.5f);
+        set3f(progSwell_, "uCloudLit", pal_.cloudLit);
+        set3f(progSwell_, "uCloudShade", pal_.cloudShade);
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+        glBindVertexArray(swellVao_);
+        glDrawElements(GL_TRIANGLES, swellCount_, GL_UNSIGNED_INT, nullptr);
+        glDisable(GL_BLEND);
     }
 
     // ---- Transparent: the clouds (far to near), the sea of clouds, the lights in the air, the aurora.
@@ -2263,6 +2716,11 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progSea_, "uCamU", camU_);
         set2f(progSea_, "uTan", tanH_ * aspect_, tanH_);
         set1f(progSea_, "uPix", 2.f * tanH_ / msH_);
+        set1f(progSea_, "uHead", std::clamp((alt_ - CLOUD_Y) * 0.8f, 1200.f, 70000.f));
+        // (from orbit: weather over the lands and the seas, no longer a whole sea of clouds)
+        const float orb = smoothstepf(5.e4f, 5.e5f, alt_);
+        set1f(progSea_, "uCover", lerpf(0.36f, 0.56f, orb));
+        set1f(progSea_, "uPuff", lerpf(0.75f, 0.2f, orb));
         set1f(progSea_, "uCloudY", CLOUD_Y);
         set1f(progSea_, "uDrift", seaDrift_);
         set1f(progSea_, "uFade", 0.92f * seaK);
@@ -2316,7 +2774,7 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
             const float a = smoothstepf(pf.r * 1.2f, pf.r * 4.f, dEye) * (1.f - 0.3f * pal_.night) * smoothstepf(0.f, 0.7f, fd) *
                             smoothstepf(0.5f, 2.f, rpx) * (1.f - smoothstepf(0.16f * msH_, 0.34f * msH_, rpx)) *
                             (1.f - smoothstepf(3.4e4f, 4.8e4f, hd));
-            const float q[8] = {p.x, p.y, p.z, r, pf.seed, a, 1.f - fd, 0.f};
+            const float q[8] = {p.x, p.y, p.z, r, pf.seed, a, 1.f - fd, pf.top};
             cinst_.insert(cinst_.end(), q, q + 8);
         }
         if (!cinst_.empty()) {
@@ -2325,6 +2783,8 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
             setMat(progCloud_, "uVP", vp3_);
             set3f(progCloud_, "uCamR", camR_);
             set3f(progCloud_, "uCamU", camU_);
+            set1f(progCloud_, "uOpen", 1.f);
+            set1f(progCloud_, "uSpray", 0.f);
             set3f(progCloud_, "uCloudLit", pal_.cloudLit * (1.f + 0.15f * life));
             set3f(progCloud_, "uCloudShade", pal_.cloudShade);
             glBindVertexArray(cloudVao_);
@@ -2334,6 +2794,36 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     glDepthMask(GL_FALSE);
+    if (!plumes_.empty() && kLeap_ > 0.01f) {
+        cinst_.clear();
+        std::vector<std::pair<float, const Plume*>> order;
+        for (const Plume& p : plumes_)
+            if (p.kind == 0 && p.age > 0.f) order.push_back({dot(stO_ + (pose_.h * p.p.x + pose_.up * p.p.y + pose_.side * p.p.z) * L - eye_, look_), &p});
+        std::sort(order.begin(), order.end(), [](const std::pair<float, const Plume*>& a, const std::pair<float, const Plume*>& b) { return a.first > b.first; });
+        for (auto& o : order) {
+            const Plume& p = *o.second;
+            const vec3 w = stO_ + (pose_.h * p.p.x + pose_.up * p.p.y + pose_.side * p.p.z) * L;
+            const float t = p.age / p.life;
+            const float a = smoothstepf(0.f, 0.06f, t) * (1.f - smoothstepf(0.35f, 1.f, t)) * smoothstepf(-0.25f, 0.02f, p.p.y + p.r) * lerpf(0.62f, 0.9f, mW) * kLeap_ * smoothstepf(0.5f, 1.f, o.first / L) * lerpf(1.f, 0.3f, mL);
+            const float q[8] = {w.x, w.y, w.z, p.r * L * (mW > 0.5f ? 1.5f : 2.1f), p.seed, a, 0.f, 0.62f};
+            if (a > 0.004f) cinst_.insert(cinst_.end(), q, q + 8);
+        }
+        if (!cinst_.empty()) {
+            glUseProgram(progCloud_);
+            setLight(progCloud_);
+            setMat(progCloud_, "uVP", vp3_);
+            set3f(progCloud_, "uCamR", camR_);
+            set3f(progCloud_, "uCamU", camU_);
+            set1f(progCloud_, "uOpen", 0.f);
+            set1f(progCloud_, "uSpray", mW > 0.5f ? 1.f : -1.f);
+            set3f(progCloud_, "uCloudLit", lerp(pal_.lit, vec3(1.f), 0.45f) * (1.05f * mW) + pal_.cloudLit * mC + lerp(pal_.aurora, pal_.aurora2, 0.35f) * (0.7f * mL) + vec3(0.62f, 0.6f, 0.585f) * mD);
+            set3f(progCloud_, "uCloudShade", lerp(pal_.shallow, pal_.mid, 0.4f) * mW + pal_.cloudShade * mC + pal_.aurora2 * (0.4f * mL) + vec3(0.12f, 0.12f, 0.15f) * mD);
+            glBindVertexArray(cloudVao_);
+            glBindBuffer(GL_ARRAY_BUFFER, cloudVbo_);
+            glBufferData(GL_ARRAY_BUFFER, cinst_.size() * sizeof(float), cinst_.data(), GL_STREAM_DRAW);
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)(cinst_.size() / 8));
+        }
+    }
     {
         ginst_.clear();
         auto glow = [&](const vec3& p, float size, const vec3& c, float a, int mode, float seed, float spin, const vec3& axis = vec3(0.f), float param = 0.f, float extra = 0.f) {
@@ -2345,9 +2835,11 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         if (gc_ < 3.f) {
             const vec3 gcol = lerp(pal_.groundB, pal_.pad, 0.5f) * (pal_.night > 0.5f ? 0.85f : 1.f);
             const float wind = 0.35f + 0.45f * wm + 0.7f * wp;
-            for (const Tuft& t : tufts_)
-                if (length(t.p - eye_) > t.h * 6.f) glow(t.p, t.h, t.kind == 4 ? gcol * 0.85f : gcol * (0.8f + 0.4f * t.seed), world, t.kind, t.seed,
-                     std::sin(time_ * 1.3f + t.p.x * 2.f + t.seed * 6.f) * (0.1f + 0.2f * wind));
+            for (const Tuft& t : tufts_) {
+                if (lite_ && t.seed > 0.6f) continue;
+                if (const float tf = smoothstepf(t.h * 4.5f, t.h * 9.f, length(t.p - eye_)); tf > 0.f) glow(t.p, t.h, t.kind == 4 ? gcol * 0.7f : gcol * (0.6f + 0.4f * t.seed), world * tf, t.kind, t.seed,
+                     std::sin(time_ * 1.3f + t.p.x * 2.f + t.seed * 6.f) * (0.05f + 0.12f * wind), pal_.sunGlow * (pal_.night > 0.5f ? 0.12f : 0.3f));
+            }
         }
         // the floating lanterns
         for (int i = 0; i < 6; i++)
@@ -2388,18 +2880,19 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
                 glow(p, 2200.f * std::sqrt(h / 4.e5f), vec3(1.f), world * smoothstepf(3.e4f, 1.5e5f, alt_) * (1.f - lunarK(G)), 6, sr.uniform(), time_ + i);
             }
         }
+        if (kLeap_ > 0.01f) {
+            const vec3 dc = lerp(vec3(1.f), pal_.water, 0.2f) * mW + pal_.cloudLit * mC + lerp(pal_.aurora, vec3(1.f), 0.5f) * mL + vec3(0.7f, 0.68f, 0.66f) * mD;
+            for (const Plume& p : plumes_)
+                if (p.kind == 1 && p.age > 0.f)
+                    glow(stO_ + (pose_.h * p.p.x + pose_.up * p.p.y + pose_.side * p.p.z) * L, std::min(p.r, 0.011f * std::max(p.p.z + 1.f, 0.05f)) * L, dc * lerp(pal_.lit, vec3(1.f), 0.5f),
+                         kLeap_ * (1.f - smoothstepf(0.7f, 1.f, p.age / p.life)), 13, p.seed, 0.f);
+        }
         for (const Spark& s : sparks_) {
             if (s.age < 0.f) continue;
             const float t = s.age / s.life;
             const float a = smoothstepf(0.f, 0.08f, t) * (1.f - smoothstepf(0.6f, 1.f, t));
             const vec3 col = s.kind == 13 || s.kind == 14 ? s.col * lerp(pal_.lit, vec3(1.f), 0.4f) : s.col;
-            glow(s.p, s.size, col, a * world * (s.kind == 13 ? 1.f : s.kind == 14 ? 0.35f : 0.85f), s.kind == 14 ? 13 : s.kind, s.seed, 0.f, s.kind == 8 ? s.v : vec3(0.f));
-        }
-        for (const Ring& r : rings_) {
-            const float t = r.age / r.life;
-            const float rad = lerpf(r.r0, r.r1, 1.f - (1.f - t) * (1.f - t));
-            const float a = smoothstepf(0.f, 0.15f, t) * (1.f - smoothstepf(0.25f, 1.f, t)) * world * 0.45f;
-            glow(r.c + pose_.fx * (L * 0.2f * t), rad, lerp(pal_.glow, vec3(1.f), 0.2f), a, 10, r.hue, time_ * 0.6f, r.n, 0.025f + 0.02f * t);
+            glow(s.p, s.size, col, a * world * (s.kind == 13 ? 1.f : s.kind == 14 ? 0.35f : 0.85f), s.kind, s.seed, 0.f);
         }
         if (!ginst_.empty()) {
             glUseProgram(progGlow_);
@@ -2408,44 +2901,54 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
             set3f(progGlow_, "uCamR", camR_);
             set3f(progGlow_, "uCamU", camU_);
             set1f(progGlow_, "uMinPx", minPx);
+            set3f(progGlow_, "uLens", vec3(lensY_ > -1.3f ? (lensY_ * 0.5f + 0.5f) * msH_ : -1e6f, 0.006f * msH_, 9.f / msW_));
+            set1f(progGlow_, "uTimeL", time_);
+            set1f(progGlow_, "uLite", lite_ ? 1.f : 0.f);
             glBindVertexArray(glowVao_);
             glBindBuffer(GL_ARRAY_BUFFER, glowVbo_);
             glBufferData(GL_ARRAY_BUFFER, ginst_.size() * sizeof(float), ginst_.data(), GL_STREAM_DRAW);
             glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)(ginst_.size() / 16));
         }
-        // the aurora trailing from its fins in orbit (and in the polar night's sky, faintly, from the start of the climb)
+        // the wakes of its fins' tips: curtains of aurora in orbit (faintly in the polar night's sky from the climb on), and
+        // in the drop fine threads of light, drawn by its leap and its turn, each beat a brighter stretch in them
         const float auroraK = std::max(kSpace, pal_.auroraSky * smoothstepf(5.f, 7.f, G) * 0.6f) * world * (1.f - sink_);
-        if (auroraK > 0.01f) {
+        const float threadK = sing_ * world * (1.f - sink_);
+        if (auroraK > 0.01f || threadK > 0.01f) {
             ribbon_.clear();
-            // the fin tips in the body's frame (the whale's: the pectoral flippers, the flukes' tips)
-            const float tips[4][3] = {{0.16f, -0.17f, 0.32f}, {0.16f, -0.17f, -0.32f}, {-0.41f, 0.f, 0.17f}, {-0.41f, 0.f, -0.17f}};
-            const int N = 48;
             for (int r = 0; r < 4; r++) {
-                const float seed = r * 1.7f;
-                auto at = [&](float k, float hgt) {
-                    const float x = tips[r][0] - k * (1.1f - 0.6f * lunarK(G));
-                    const float y = tips[r][1] + 0.05f * std::sin(k * 7.f - time_ * 1.1f + seed) + hgt;
-                    const float z = tips[r][2] * (1.f + 0.6f * k) + 0.06f * std::sin(k * 5.f - time_ * 0.8f + seed * 2.f);
-                    const vec3 b = bendBody(vec3(x, y, z), pose_.bend);
-                    return pose_.c + (pose_.fx * b.x + pose_.fy * b.y + pose_.fz * b.z) * L - eye_;
-                };
-                for (int i = 0; i < N; i++) {
-                    const float k0 = (float)i / N, k1 = (float)(i + 1) / N;
-                    const float h0 = 0.1f * (0.3f + 0.7f * k0), h1 = 0.1f * (0.3f + 0.7f * k1);
-                    const vec3 a0 = at(k0, 0.f), a1 = at(k1, 0.f), b0 = at(k0, h0), b1 = at(k1, h1);
-                    const float al = auroraK * (r < 2 ? 1.f : 0.7f) * (0.8f + 0.4f * sing_);
-                    auto put = [&](const vec3& p, float u, float v) {
+                const std::vector<Wake>& w = wake_[r];
+                const int N = (int)w.size();
+                if (N < 4) continue;
+                auto at = [&](int i) { return pose_.p0 - eye_ + (pose_.h * w[i].p.x + pose_.up * w[i].p.y + pose_.side * w[i].p.z) * L; };
+                auto strip = [&](const vec3& a0, const vec3& b0, const vec3& a1, const vec3& b1, float k0, float k1, float al0, float al1, float seed) {
+                    auto put = [&](const vec3& p, float u, float v, float al) {
                         const float q[8] = {p.x, p.y, p.z, u, v, al, seed, 0.f};
                         ribbon_.insert(ribbon_.end(), q, q + 8);
                     };
-                    put(a0, k0, 0.f); put(b0, k0, 1.f); put(b1, k1, 1.f);
-                    put(a0, k0, 0.f); put(b1, k1, 1.f); put(a1, k1, 0.f);
+                    put(a0, k0, 0.f, al0); put(b0, k0, 1.f, al0); put(b1, k1, 1.f, al1);
+                    put(a0, k0, 0.f, al0); put(b1, k1, 1.f, al1); put(a1, k1, 0.f, al1);
+                };
+                vec3 pa(0.f), pb(0.f), qa(0.f), qb(0.f);
+                float al = 0.f, k = 0.f;
+                for (int i = 0; i < N; i += i < 8 ? 1 : 2) {
+                    const float k1 = (float)i / 149.f;
+                    const vec3 p = at(i), t = at(std::min(i + 2, N - 1)) - at(std::max(i - 2, 0));
+                    const vec3 sd = normalize(cross(t + pose_.h * (1e-4f * L), p));
+                    // a thread, widening a little
+                    const float hw = L * (0.012f + 0.02f * k1);
+                    const vec3 a = p - sd * hw, b = p + sd * hw;
+                    const float al1 = threadK * (r < 2 ? 0.75f : 0.55f) * (0.35f + 0.9f * w[i].b);
+                    if (i > 0 && threadK > 0.01f) strip(pa, pb, a, b, k, k1, al, al1, 100.f + r);
+                    // a curtain, hanging up from it
+                    const vec3 c1 = p + pose_.up * (L * 0.12f * (0.25f + 0.75f * k1) * (0.8f + 0.2f * std::sin(k1 * 9.f + r)));
+                    if (i > 0 && auroraK > 0.01f) strip(qa, qb, p, c1, k, k1, auroraK * (r < 2 ? 0.9f : 0.6f), auroraK * (r < 2 ? 0.9f : 0.6f), r * 1.7f);
+                    pa = a; pb = b; qa = p; qb = c1; al = al1; k = k1;
                 }
             }
             glBlendFunc(GL_ONE, GL_ONE);
             glUseProgram(progRibbon_);
             setMat(progRibbon_, "uVP", vp3_);
-            set3f(progRibbon_, "uAuroraC", pal_.aurora);
+            set3f(progRibbon_, "uAuroraC", lerp(pal_.aurora, pal_.glow, 1.f - auroraK));
             set3f(progRibbon_, "uAurora2C", pal_.aurora2);
             set1f(progRibbon_, "uTime", time_);
             glBindVertexArray(ribbonVao_);
@@ -2506,6 +3009,21 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progComp_, "uTwinkle", 0.25f + 0.2f * wm + 0.25f * wp);
     set1f(progComp_, "uTime", time_);
     set1f(progComp_, "uSat", 1.1f);
+    set4f(progComp_, "uSong", night, dropRun_ && dropKind_ == SONG && dropT_ >= 0.f ? dropT_ : -1.f, 2.f * beatS_, kSong_ * world);
+    set3f(progComp_, "uSongC", lerp(pal_.aurora, vec3(0.8f, 0.9f, 1.f), 0.45f));
+    set3f(progComp_, "uWDir", normalize(pose_.c - eye_));
+    {   // the HUD's ground: the dawn's sky and clouds light, all the rest dark
+        const float to = variant_ == 2 && night < 0.3f && lensY_ < -0.6f ? smoothstepf(4.6f, 5.4f, G) * (1.f - smoothstepf(9.4f, 10.2f, G)) : 0.f;
+        bright_ = approach(bright_, to > 0.5f ? 1.f : 0.f, 1.2f, dt);
+        set4f(progComp_, "uCalm", f.bare ? 0.f : 0.92f * world, smoothstepf(0.f, 1.f, bright_), viewH_.x, viewH_.y);
+        const float lt = dropRun_ && dropKind_ == LEAP ? leapClock() : -9.f;
+        set1f(progComp_, "uLite", lite_ ? 1.f : 0.f);
+        soft_ = approach(soft_, kLeap_ * smoothstepf(-0.9f, 0.1f, lt) * (1.f - smoothstepf(5.6f, 7.4f, lt)), 5.f, dt);
+        set1f(progComp_, "uSoft", soft_ * world);
+        set1f(progComp_, "uSoftG", lerpf(pal_.night > 0.5f || G > 11.f ? 0.27f : 0.45f, 0.7f, bright_));
+        set4f(progComp_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]);
+        set4f(progComp_, "uColR", layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3]);
+    }
     ugl::drawFullscreen();
 
     glEnable(GL_BLEND);
@@ -2517,7 +3035,7 @@ void SkyWhaleUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
         set3f(progVeil_, "uRail", lerp(pal_.glow * 0.5f, bridge_.ink * 0.4f, bridge));
         set1f(progVeil_, "uWellA", pal_.night > 0.5f ? 0.8f : 0.72f);
-        set1f(progVeil_, "uColA", (pal_.night > 0.5f ? 0.4f : 0.62f + 0.08f * wp) * world);
+        set1f(progVeil_, "uColA", (pal_.night > 0.5f ? 0.16f : 0.16f) * world);
         set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);
         set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], -5.f, layout::LEFT_COLUMN[3]);
