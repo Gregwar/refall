@@ -1,24 +1,25 @@
 // RECYCLE: the pieces are assembled from heaps of cubes beside the well, and a cleared row goes back to them.
 //
-// One world: a table seen from straight above, lit from the upper left. The well is a shallow tray in it; on both
-// sides, in the margins, lie heaps of loose cubes (the same cubes the pieces are made of), neutral in color, their
-// height told by soft shadows and by the layers of a pyramid. Nothing is created or destroyed: the world holds a
-// fixed number of cubes. A new piece takes its four cubes from the top of a heap: they fly in (a short eased arc,
-// their shadow growing and shrinking with the height) and converge onto the piece, which is playable at once; they
-// take the piece's color on the way. A cleared row lifts out cube by cube and flies back to the heaps (left half to
-// the left, right half to the right), landing on top with a small bounce, still tinted by their piece for a moment.
-// The heaps shrink as the stack grows. The previews are printed silhouettes on the table (the plan, not the
-// material); holding a piece sends its cubes back.
+// One world: a table seen from straight above under one raking light, the well sunk in it, and on both sides stepped
+// heaps of loose cubes, the same cubes the pieces are made of, in the table's own neutral matter, more precious the higher
+// they stand (a blue glaze, gold, pale maple, a lamp's light). Nothing is created or destroyed: the world holds a fixed
+// number of cubes. A new piece takes its four cubes from the top of a heap: they go up along the margin and come in over
+// the well's open top, turning over on the way from their neutral face to the piece's color, and weld into it. A cleared
+// row slides out of the well along its own row, the outer cubes first, half to each side, and goes round the HUD's
+// columns to the heaps, low over the table; a moment after it has landed, each cube turns over to its neutral face. The
+// heaps shrink as the stack grows. The previews are small pieces laid on the table.
 //
-// The song: a break is still; mid parts move a cube from one heap to another every bar, the chorus every two beats
-// (the heaps get tidied); a drop throws every cube in the air on its downbeat and lands them in a new formation
-// (rows of colors, concentric rings, towers; a new one every four bars), the cubes take the drop's colors and hop in a wave
-// every two beats. Slow motion is a low evening light (long shadows), game over sends the whole stack back. Around a
-// song the heaps are rained in onto the bare table from above, bottom layer first, and lifted away after it, top first.
+// The song: a break is still; in mid parts a soft ripple goes through the heaps every bar; at a chorus they open into a
+// field of cubes, a low dome that breathes, a slow swell wandering through it. A drop is foreseen (DropMove): the cubes
+// are laid out in the field ahead of it, the light goes lower and the swell quiets; on the hit a wave leaves the well on
+// both sides, every cube rising and turning over to its color as it passes, then back; then a wave every bar on each
+// side, the right one answering the left two beats later, two bars each way (a spiral, rings, aslant), while the light
+// turns slowly about. The last waves go to their end. The pieces keep their colors throughout. Slow motion is a low
+// evening light, game over sends the whole stack back. Around a song the heaps are rained in onto the bare table, bottom
+// layer first, and lifted away after it, top first.
 //
-// Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI); a
-// cube above the table is drawn a little larger and further from the center (a long-lens parallax), cubes on the
-// table (the stack) stay exactly on the layout.
+// Layout contract: the eye is straight above the layout's center, high up (a long lens): the tops of the cubes at rest in
+// the well lie on z = 0, exactly on the layout; what stands higher leans away from the middle a little, as it should.
 #include "universes/recycle/recycle.hpp"
 
 #include <algorithm>
@@ -45,42 +46,51 @@ using ugl::set1f;
 using ugl::set1i;
 using ugl::set2f;
 using ugl::set3f;
+using ugl::set4f;
 using ugl::setMat;
 
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 
-// A table (sRGB): the table, the tray, the shadows' tint, HUD ink, accent, the heaps' cubes; the seven piece colors
-// (I O T S Z J L) and the drop's seven; shadow strength, concrete mottling, grain, the light's falloff, the tray's
-// depth, dark, gloss, wood grain on the heaps' cubes and on the pieces, brightening with height, edge shading.
+// A table (sRGB): the table, the well's floor, HUD ink, accent, the heaps' cubes, the light, the shade's light (their sum
+// about 1 on the table), the stone's veins; the seven piece colors (I O T S Z J L); the drop's waves (from, to); dark,
+// the table's polish, the cubes' gloss, veined stone, terrazzo's chips, wood on the heaps' cubes and on the pieces, light
+// through the matter, grain, the light's falloff, its softness, the glow of what stands high, of the pieces, of
+// the drop's waves; the color a cube takes as it stands high, how much.
 struct VariantDef {
     const char* name;
-    unsigned table, tray, shadowTint, ink, accent, pile;
-    unsigned piece[7], drop[7];
-    float shadowAmt, mottle, grain, lamp, trayDepth, dark, gloss, wood, woodPiece, lift, edge;
+    unsigned table, tray, ink, accent, pile;
+    vec3 key, amb;
+    unsigned vein;
+    unsigned piece[7], ramp[4][2];
+    float dark, tableGloss, gloss, stone, chips, wood, woodPiece, sheer, grain, lamp, soft, glow, glowPiece, waveGlow;
+    unsigned high;
+    float tone;
 };
 const VariantDef VARIANTS[] = {
-    // White porcelain: matte pale grey cubes on a cool white table, the well a brighter white tray, deep colored
-    // pieces that stand out on it; color only where the play is.
-    {"PORCELAIN", 0xe6e8eb, 0xfafbfc, 0xa7aeb9, 0x2a2e35, 0x3f7fe0, 0xc6cbd3,
-     {0x2e8fb0, 0xdb9e1f, 0x7d5bc2, 0x439b60, 0xd75244, 0x3865c7, 0xde772c},
-     {0xe04660, 0x12a292, 0xe09b00, 0x6d51e0, 0x2988e0, 0xe06b36, 0x28ab6f},
-     0.6f, 0.f, 0.022f, 0.10f, 0.45f, 0.f, 0.f, 0.f, 0.f, 0.10f, 1.f},
-    // Onyx: glossy graphite cubes on a black table, jewel pieces.
-    {"ONYX", 0x111214, 0x0b0c0d, 0x202020, 0xd9dde3, 0xffd166, 0x2b2d32,
-     {0x2ec4d6, 0xffd166, 0xb58cff, 0x52d996, 0xff6b81, 0x5b8cff, 0xff9f4a},
-     {0xff3d7f, 0x00e0c6, 0xffe14d, 0x8f6bff, 0x3db4ff, 0xff8a3d, 0x9dff6b},
-     0.75f, 0.f, 0.03f, 0.35f, 0.7f, 1.f, 1.f, 0.f, 0.f, 0.16f, 1.2f},
-    // Terrazzo: honey-oak blocks on a pale warm terrazzo floor under a window's light, the well a lighter tray, deep
-    // painted pieces like a wooden toy's.
-    {"TERRAZZO", 0xddd8d1, 0xf2efea, 0x9c9186, 0x2a2724, 0xc4552f, 0xb98f68,
-     {0x297698, 0xcc9821, 0x7a4594, 0x458443, 0xb8402d, 0x2a4c94, 0xc7681e},
-     {0xd5514a, 0x1b9f90, 0xd99f31, 0x5f57e0, 0x3376e0, 0xe0628f, 0x79b121},
-     0.5f, 1.f, 0.025f, 0.22f, 0.5f, 0.f, 0.f, 1.f, 0.45f, 0.06f, 1.f},
-    // Night: slate-blue cubes on a navy table under a soft lamp, pastel pieces.
-    {"NIGHT", 0x151b29, 0x10151f, 0x0a0d14, 0xc9d2e4, 0x9fb4f5, 0x3a4560,
-     {0x8fd6ea, 0xf6da8c, 0xc9a9f2, 0xa6e2a0, 0xf4a3ab, 0xa2b6f7, 0xf7bf8e},
-     {0xff9ecb, 0x7ff0e0, 0xfff07a, 0xb59cff, 0x7fc8ff, 0xffb37a, 0xb6ff8a},
-     0.7f, 0.f, 0.03f, 0.3f, 0.65f, 1.f, 0.35f, 0.f, 0.f, 0.12f, 1.1f},
+    // Porcelain: white glazed cubes on a powder-blue table in the morning sun, the well's floor white; glazes for the pieces.
+    {"PORCELAIN", 0xb9c6d2, 0xf1efe9, 0x222a35, 0x1f57c8, 0xe2dfd8,
+     {0.80f, 0.73f, 0.63f}, {0.24f, 0.29f, 0.37f}, 0xffffff,
+     {0x25b3c8, 0xf4b41a, 0x8d4ac8, 0x5cab35, 0xd8323c, 0x2348c0, 0xee7420},
+     {{0x1b3fae, 0x3fb4dc}, {0xe2453f, 0xf7bb3a}, {0x5a3bb8, 0xe85f9c}, {0x11808c, 0xc2d94a}},
+     0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 0.10f, 0.018f, 0.16f, 0.24f, 0.f, 0.f, 0.f, 0x5f9ddb, 0.85f},
+    // Onyx: polished black stone, veined in pale gold, a cold sharp light; jewels for the pieces.
+    {"ONYX", 0x141518, 0x0c0d10, 0xe3e2de, 0xf2c14e, 0x36373d,
+     {0.98f, 0.92f, 0.84f}, {0.22f, 0.25f, 0.32f}, 0xc9a468,
+     {0x35cfe6, 0xffcb2e, 0xa765ff, 0x62d143, 0xff3550, 0x3560ff, 0xff8524},
+     {{0xffb52e, 0xff4a36}, {0x16b7c9, 0x2f55e8}, {0xe23a78, 0x7a3bea}, {0x9bd63a, 0x0f9f8a}},
+     1.f, 0.55f, 1.9f, 1.f, 0.f, 0.f, 0.f, 0.35f, 0.02f, 0.30f, 0.16f, 0.f, 0.05f, 0.35f, 0xdda63e, 0.85f},
+    // Terrazzo: honey-oak blocks on a terrazzo floor in the late sun; painted wood for the pieces.
+    {"TERRAZZO", 0xded6c8, 0xf1ece2, 0x2c241c, 0xa83c1a, 0xc48a50,
+     {0.84f, 0.72f, 0.57f}, {0.24f, 0.28f, 0.35f}, 0xffffff,
+     {0x2f9fb0, 0xe8ae22, 0x7c3f9c, 0x6d9a2c, 0xc2331f, 0x21469c, 0xe2701a},
+     {{0x1c5f86, 0x58bfae}, {0x27459a, 0x74bfe2}, {0x7a2f58, 0xe5714a}, {0xb8321c, 0xf6c445}},
+     0.f, 0.f, 0.32f, 0.f, 1.f, 1.f, 0.42f, 0.04f, 0.022f, 0.20f, 0.20f, 0.f, 0.f, 0.f, 0xf3dcae, 0.75f},
+    // Night: frosted cubes on a deep blue table under the moon, lit from inside the higher they stand; the pieces lit too.
+    {"NIGHT", 0x1b2547, 0x0e1428, 0xdfe5f5, 0xffcf87, 0x52608f,
+     {0.58f, 0.68f, 0.92f}, {0.20f, 0.23f, 0.38f}, 0xffffff,
+     {0x5fdcf0, 0xffd755, 0xb884ff, 0x84dc5c, 0xff5f78, 0x5478ff, 0xff9d4d},
+     {{0xff7a3c, 0xffd36b}, {0x2fd3c4, 0x4a7dff}, {0xff5f9a, 0x9a6bff}, {0xffb347, 0xff5a7a}},
+     1.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.12f, 0.02f, 0.50f, 0.26f, 1.f, 0.25f, 0.6f, 0xffc27a, 0.87f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
@@ -92,11 +102,14 @@ Palette paletteOf(int v) {
     const VariantDef& d = VARIANTS[((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT];
     auto L = [](unsigned c) { return ugl::toLinear(hex(c)); };
     Palette p;
-    p.table = L(d.table); p.tray = L(d.tray); p.shadowTint = L(d.shadowTint); p.ink = L(d.ink); p.accent = L(d.accent);
-    p.pile = L(d.pile);
-    for (int i = 0; i < 7; i++) { p.piece[i] = L(d.piece[i]); p.drop[i] = L(d.drop[i]); }
-    p.shadowAmt = d.shadowAmt; p.mottle = d.mottle; p.grain = d.grain; p.lamp = d.lamp; p.trayDepth = d.trayDepth;
-    p.dark = d.dark; p.gloss = d.gloss; p.wood = d.wood; p.woodPiece = d.woodPiece; p.lift = d.lift; p.edge = d.edge;
+    p.table = L(d.table); p.tray = L(d.tray); p.ink = L(d.ink); p.accent = L(d.accent); p.pile = L(d.pile);
+    p.key = d.key; p.amb = d.amb; p.vein = L(d.vein);
+    for (int i = 0; i < 7; i++) p.piece[i] = L(d.piece[i]);
+    for (int i = 0; i < 4; i++)
+        for (int k = 0; k < 2; k++) p.ramp[i][k] = L(d.ramp[i][k]);
+    p.dark = d.dark; p.tableGloss = d.tableGloss; p.gloss = d.gloss; p.stone = d.stone; p.chips = d.chips; p.wood = d.wood;
+    p.woodPiece = d.woodPiece; p.sheer = d.sheer; p.grain = d.grain; p.lamp = d.lamp; p.soft = d.soft; p.glow = d.glow;
+    p.glowPiece = d.glowPiece; p.waveGlow = d.waveGlow; p.high = L(d.high); p.tone = d.tone;
     return p;
 }
 
@@ -106,14 +119,90 @@ void lerpPalette(Palette& a, const Palette& b, float k) {
     for (int i = 0; i < PAL_FLOATS; i++) pa[i] += (pb[i] - pa[i]) * k;
 }
 
-constexpr float CUBE = 0.96f;     // a cube's side (cells are one unit: a hairline gap between cubes)
-constexpr float HOVER = 0.35f;    // the falling piece's height above the tray
-constexpr float PERSP = 85.f;     // the camera's height (board units): the parallax of cubes above the table
-const vec2 LIGHT = {-0.555f, 0.832f}; // toward the light (upper left)
+// (heights are the cubes' centers')
+constexpr float EYE = 85.f;                 // the eye's height
+constexpr float TOP = -0.10f, FLOOR = -1.f; // the table, the well's floor
+constexpr float REST = -0.4825f;            // a cube at rest in the well: its top on the layout's plane
+constexpr float ON_TABLE = TOP + 0.4825f;   // a cube at rest on the table
+constexpr float COURSE = 0.968f;            // a cube laid on another
+constexpr float HOVER = REST + 0.30f;       // the falling piece
+constexpr float PITCH = 0.985f, FIELD_PITCH = 1.17f; // cubes side by side in a heap, in the field
+constexpr float DOME = 1.7f;                // the field's height in its middle
+constexpr float ROUND = 0.085f;             // the cubes' edges
+constexpr float CREST_BEATS = 2.5f;         // a wave lifts a cube, and puts it back
+const vec2 SUN = {-0.62f, 0.785f};          // the light's side (upper left)
+
+float u01(float v) { return saturate(v * 0.5f + 0.5f); }
+float ease2(float u) { return 0.5f - 0.5f * std::cos(PI * saturate(u)); }
+float smooth(float u) { u = saturate(u); return u * u * u * (u * (u * 6.f - 15.f) + 10.f); }
+
+// Who goes where: n things to n places, the sum of the costs the least (the Hungarian method). For each place, its thing.
+template <class Cost>
+std::vector<int> shortest(int n, Cost cost) {
+    std::vector<float> u(n + 1, 0.f), v(n + 1, 0.f), least(n + 1);
+    std::vector<int> p(n + 1, 0), way(n + 1, 0);
+    std::vector<char> used(n + 1);
+    for (int i = 1; i <= n; i++) {
+        p[0] = i;
+        int j0 = 0;
+        std::fill(least.begin(), least.end(), 1e18f);
+        std::fill(used.begin(), used.end(), (char)0);
+        do {
+            used[j0] = 1;
+            const int i0 = p[j0];
+            float delta = 1e18f;
+            int j1 = 0;
+            for (int j = 1; j <= n; j++) {
+                if (used[j]) continue;
+                const float c = cost(i0 - 1, j - 1) - u[i0] - v[j];
+                if (c < least[j]) { least[j] = c; way[j] = j0; }
+                if (least[j] < delta) { delta = least[j]; j1 = j; }
+            }
+            for (int j = 0; j <= n; j++)
+                if (used[j]) { u[p[j]] += delta; v[j] -= delta; }
+                else least[j] -= delta;
+            j0 = j1;
+        } while (p[j0] != 0);
+        do { const int j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+    }
+    std::vector<int> of(n);
+    for (int j = 1; j <= n; j++) of[j - 1] = p[j] - 1;
+    return of;
+}
 
 float ease(float u) {
     u = saturate(u);
     return u < 0.5f ? 4.f * u * u * u : 1.f - std::pow(-2.f * u + 2.f, 3.f) * 0.5f;
+}
+// A way through some points, its corners rounded, and a point a share of the way along it.
+float lengthOf(const std::vector<vec2>& p) {
+    float l = 0.f;
+    for (size_t i = 1; i < p.size(); i++) l += std::hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+    return l;
+}
+vec2 along(std::vector<vec2> p, float share) {
+    for (int k = 0; k < 3; k++) { // (Chaikin's cut corners)
+        std::vector<vec2> q{p.front()};
+        for (size_t i = 1; i < p.size(); i++) {
+            const vec2 a = p[i - 1], b = p[i];
+            // (a corner takes a unit and a half at most: the lanes stay straight)
+            const float l = std::max(1e-4f, std::hypot(b.x - a.x, b.y - a.y)), c = std::min(0.25f, 1.5f / (l * (1 << k)));
+            if (i > 1) q.push_back({lerpf(a.x, b.x, c), lerpf(a.y, b.y, c)});
+            if (i + 1 < p.size()) q.push_back({lerpf(b.x, a.x, c), lerpf(b.y, a.y, c)});
+        }
+        q.push_back(p.back());
+        p.swap(q);
+    }
+    float left = saturate(share) * lengthOf(p);
+    for (size_t i = 1; i < p.size(); i++) {
+        const float l = std::hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+        if (left <= l || i + 1 == p.size()) {
+            const float k = l > 1e-5f ? std::min(1.f, left / l) : 1.f;
+            return {lerpf(p[i - 1].x, p[i].x, k), lerpf(p[i - 1].y, p[i].y, k)};
+        }
+        left -= l;
+    }
+    return p.back();
 }
 float easeOut(float u) {
     u = saturate(u);
@@ -127,24 +216,52 @@ float easeOut(float u) {
 // =====================================================================================================
 
 bool RecycleUniverse::init(int width, int height) {
-    progTable_ = ugl::program(ugl::FULLSCREEN_VS, shaders::TABLE_FS, "recycle table");
-    progShadow_ = ugl::program(shaders::INST_VS, shaders::SHADOW_FS, "recycle shadow");
-    progCube_ = ugl::program(shaders::INST_VS, shaders::CUBE_FS, "recycle cube");
-    progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "recycle shape");
-    progPost_ = ugl::program(ugl::FULLSCREEN_VS, shaders::POST_FS, "recycle post");
+    progMatter_ = ugl::program(ugl::FULLSCREEN_VS, shaders::MATTER_FS.c_str(), "recycle matter");
+    progTable_ = ugl::program(ugl::FULLSCREEN_VS, shaders::TABLE_FS.c_str(), "recycle table");
+    progShadow_ = ugl::program(shaders::SHADOW_VS.c_str(), shaders::SHADOW_FS.c_str(), "recycle shadow");
+    progCube_ = ugl::program(shaders::CUBE_VS.c_str(), shaders::CUBE_FS.c_str(), "recycle cube");
+    progSpread_ = ugl::program(shaders::CUBE_VS.c_str(), shaders::SPREAD_FS.c_str(), "recycle spread");
+    progFlat_ = ugl::program(shaders::FLAT_VS.c_str(), shaders::FLAT_FS.c_str(), "recycle flat");
+    progShape_ = ugl::program(shaders::SHAPE_VS.c_str(), shaders::SHAPE_FS.c_str(), "recycle shape");
+    progPost_ = ugl::program(ugl::FULLSCREEN_VS, shaders::POST_FS.c_str(), "recycle post");
 
-    const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
-    glGenBuffers(1, &quadVbo_);
-    glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+    // a cube's box, cut finer along its edges (the shader rounds them); the top face first (the flat marks use it alone)
+    std::vector<float> v;
+    std::vector<unsigned short> ix;
+    const float cut[6] = {-0.5f, -0.5f + 0.586f * ROUND, -0.5f + ROUND, 0.5f - ROUND, 0.5f - 0.586f * ROUND, 0.5f};
+    for (int face = 0; face < 6; face++) {
+        const int axis = face < 2 ? 2 : (face < 4 ? 0 : 1);
+        const float s = (face & 1) ? -0.5f : 0.5f;
+        const int first = (int)v.size() / 3;
+        for (int j = 0; j < 6; j++)
+            for (int i = 0; i < 6; i++) {
+                float p[3];
+                p[axis] = s;
+                p[(axis + 1) % 3] = cut[i];
+                p[(axis + 2) % 3] = cut[j];
+                v.insert(v.end(), p, p + 3);
+            }
+        for (int j = 0; j < 5; j++)
+            for (int i = 0; i < 5; i++) {
+                const int a = first + j * 6 + i, b = a + 1, c = a + 6, d = c + 1;
+                const int t[6] = {a, b, d, a, d, c}, r[6] = {a, d, b, a, c, d}; // (seen from outside, counterclockwise)
+                for (int k = 0; k < 6; k++) ix.push_back((unsigned short)(s > 0.f ? t[k] : r[k]));
+            }
+    }
+    meshN_ = (int)ix.size();
     glGenVertexArrays(1, &instVao_);
+    glGenBuffers(1, &meshVbo_);
+    glGenBuffers(1, &meshIbo_);
     glGenBuffers(1, &instVbo_);
     glBindVertexArray(instVao_);
-    glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshIbo_);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, ix.size() * sizeof(ix[0]), ix.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
+    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
     glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         glEnableVertexAttribArray(1 + i);
         glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, sizeof(Inst), (void*)(sizeof(float) * 4 * i));
         glVertexAttribDivisor(1 + i, 1);
@@ -174,17 +291,48 @@ void RecycleUniverse::resize(int width, int height) {
     viewH_ = vec2{hw, hh};
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
+    ms_.create(width_, height_, gfx::effectsLow() ? 2 : 4, GL_RGBA16F);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    shadowT_.create(std::max(1, width_ / 2), std::max(1, height_ / 2), GL_R8, GL_RED, GL_UNSIGNED_BYTE);
+    matterT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    matterOf_[7] = 0.f; // (to be drawn)
+    // the heights and glows seen from above: 90 lines are enough for a shade
+    const int sh = 180, sw = std::max(1, (int)(sh * aspect));
+    spreadT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true, GL_LINEAR);
+    glBindTexture(GL_TEXTURE_2D, spreadT_.tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    // the shadow map: the view and a margin
+    if (shadowTex_) glDeleteTextures(1, &shadowTex_);
+    if (!shadowFbo_) glGenFramebuffers(1, &shadowFbo_);
+    const int big = gfx::shadowSize(2048);
+    shadowW_ = aspect >= 1.f ? big : std::max(1, (int)(big * aspect));
+    shadowH_ = aspect >= 1.f ? std::max(1, (int)(big / aspect)) : big;
+    glGenTextures(1, &shadowTex_);
+    glBindTexture(GL_TEXTURE_2D, shadowTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowW_, shadowH_, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowTex_, 0);
+    const GLenum none = GL_NONE;
+    glDrawBuffers(1, &none);
+    glReadBuffer(GL_NONE);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (changed && !piles_.empty()) switchForm(form_, 0.f); // the margins changed: lay the heaps out again
 }
 
 RecycleUniverse::~RecycleUniverse() {
+    ms_.destroy();
     sceneT_.destroy();
-    shadowT_.destroy();
-    for (GLuint p : {progTable_, progShadow_, progCube_, progShape_, progPost_}) glDeleteProgram(p);
+    spreadT_.destroy();
+    matterT_.destroy();
+    if (shadowFbo_) glDeleteFramebuffers(1, &shadowFbo_);
+    if (shadowTex_) glDeleteTextures(1, &shadowTex_);
+    for (GLuint p : {progMatter_, progTable_, progShadow_, progCube_, progSpread_, progFlat_, progShape_, progPost_}) glDeleteProgram(p);
     for (GLuint v : {instVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
-    for (GLuint b : {quadVbo_, instVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
+    for (GLuint b : {meshVbo_, meshIbo_, instVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
 }
 
 // =====================================================================================================
@@ -194,125 +342,60 @@ RecycleUniverse::~RecycleUniverse() {
 // The formations, in each margin (u: from the well's side outward, v: up), clear of the HUD's corners.
 void RecycleUniverse::buildForm(Form f, std::vector<Pile>& out) {
     out.clear();
-    const float X0 = 12.4f, W = std::max(5.f, std::min(viewH_.x - 0.9f, 21.8f) - X0);
-    const float V0 = -7.2f, V1 = 8.3f;
+    const float X0 = 12.4f, W = std::max(5.f, std::min(viewH_.x - 0.9f, 21.4f) - X0);
     Rng r(0xC0BEull + (uint64_t)f * 977u);
     for (int side = -1; side <= 1; side += 2) {
         auto pos = [&](float u, float v, float z) { return vec3(side * (X0 + u), v, z); };
         if (f == F_HEAPS) {
-            // stepped pyramids of cubes, each course sitting on the gaps of the one below, filled course by course
-            const float hu[4] = {2.9f, 6.6f, 2.3f, 6.8f}, hv[4] = {4.4f, -0.2f, -3.6f, -5.2f};
-            const int hb[4] = {5, 4, 4, 3};
-            for (int h = 0; h < 4; h++) {
+            // two stepped heaps, a great one and a small one, square courses a cube smaller all round each time; they
+            // face each other across the well, the great one high on the left, low on the right
+            const int base[2] = {7, 5};
+            const float cu[2] = {0.50f * W, 0.62f * W};
+            const float cv[2] = {side < 0 ? 3.5f : -2.9f, side < 0 ? -4.4f : 4.5f};
+            for (int h = 0; h < 2; h++) {
                 Pile p;
                 p.side = side;
-                p.colorIdx = (h * 2 + (side > 0 ? 3 : 0)) % 7;
-                const float cu = hu[h] * W / 8.9f, cv = hv[h];
-                for (int L = 0; L < hb[h]; L++) {
-                    const int nb = hb[h] - L;
+                for (int L = 0, nb = base[h]; nb > 0; L++, nb -= 2)
                     for (int j = 0; j < nb; j++)
                         for (int i = 0; i < nb; i++) {
                             const float du = i - (nb - 1) * 0.5f, dv = j - (nb - 1) * 0.5f;
                             Slot s;
-                            s.home = pos(cu + du + r.range(-0.03f, 0.03f), cv + dv + r.range(-0.03f, 0.03f), L * CUBE);
-                            s.rot = r.range(-0.045f, 0.045f);
-                            s.key = L * 100.f + std::sqrt(du * du + dv * dv) + r.range(0.f, 0.3f);
+                            s.home = pos(cu[h] + du * PITCH + r.range(-0.012f, 0.012f), cv[h] + dv * PITCH + r.range(-0.012f, 0.012f), ON_TABLE + L * COURSE);
+                            s.rot = r.range(-0.016f, 0.016f);
+                            // a course fills row by row, from the bottom, each row from the outside in
+                            s.key = L * 100.f + j * nb + (nb - 1 - i);
+                            s.u = du / 3.f;
+                            s.v = dv / 3.f;
                             p.slots.push_back(s);
                         }
-                }
                 std::sort(p.slots.begin(), p.slots.end(), [](const Slot& a, const Slot& b) { return a.key < b.key; });
-                p.weight = -(float)(h + 1); // the heaps fill one after the other (whole pyramids, one partial)
-                out.push_back(std::move(p));
-            }
-        } else if (f == F_TOWERS) {
-            // towers on a grid, their heights a slope rising toward the well
-            const int cols = W > 7.5f ? 3 : 2, rows = 4;
-            for (int cj = 0; cj < rows; cj++)
-                for (int ci = 0; ci < cols; ci++) {
-                    Pile p;
-                    p.side = side;
-                    p.colorIdx = (ci * 2 + cj * 3 + (side > 0 ? 1 : 0)) % 7;
-                    const float u = (ci + 0.5f) * W / cols, v = lerpf(V1 - 1.2f, V0 + 1.0f, cj / (float)(rows - 1));
-                    for (int L = 0; L < 7; L++) {
-                        Slot s;
-                        s.home = pos(u, v, L * CUBE);
-                        s.rot = 0.f;
-                        s.key = (float)L;
-                        p.slots.push_back(s);
-                    }
-                    p.weight = 0.45f + (cols - ci) * 0.45f + 0.35f * std::sin(cj * 1.7f + side);
-                    out.push_back(std::move(p));
-                }
-        } else if (f == F_WAVE) {
-            // rows of cubes with gaps between them, each row a color, a second course laid on the first
-            const float pitch = 1.45f;
-            const int rows = (int)((V1 - V0 - 1.f) / pitch) + 1;
-            const int n = std::max(3, (int)(W / 1.0f));
-            const float vtop = (V0 + V1) * 0.5f + (rows - 1) * pitch * 0.5f;
-            for (int j = 0; j < rows; j++) {
-                Pile p;
-                p.side = side;
-                p.colorIdx = (j + (side > 0 ? 3 : 0)) % 7;
-                const float v = vtop - j * pitch;
-                for (int L = 0; L < 2; L++)
-                    for (int i = 0; i < n; i++) {
-                        Slot sl;
-                        sl.home = pos(0.5f + i * (W - 1.f) / (n - 1), v, L * CUBE);
-                        sl.rot = 0.f;
-                        sl.key = i + L * 0.5f; // two courses as it goes: shorter rows, more air
-                        p.slots.push_back(sl);
-                    }
-                std::sort(p.slots.begin(), p.slots.end(), [](const Slot& a, const Slot& b2) { return a.key < b2.key; });
-                p.weight = 1.f;
+                p.weight = -(float)(h + 1); // the heaps fill one after the other
                 out.push_back(std::move(p));
             }
         } else {
-            // concentric rectangles drawn with cubes, a gap between the rings, each ring its own color; they fill
-            // from the middle outward, each ring two courses high before the next
+            // a field of cubes, room between them to turn over; it fills from its middle out, so whatever is on the
+            // board it keeps a whole, rounded shape; what is left lies on the middle, a second course
             Pile p;
             p.side = side;
-            p.colorIdx = -2;
-            const float cu = W * 0.5f, cv = (V0 + V1) * 0.5f, pitch = 1.45f;
-            const int K = std::max(1, (int)((W * 0.5f - 0.5f) / pitch));
-            const float E = std::max(1.f, (V1 - V0) * 0.5f - 0.5f - K * pitch);
-            auto ring = [&](int k, int L, float base) {
-                const float hx = k * pitch, hy = k * pitch + E;
-                std::vector<vec2> pts;
-                if (k == 0) {
-                    const int m = (int)std::lround(2.f * hy) + 1;
-                    for (int j = 0; j < m; j++) pts.push_back({0.f, -hy + 2.f * hy * j / (m - 1)});
-                } else {
-                    const int nx = (int)std::lround(2.f * hx) + 1, ny = (int)std::lround(2.f * hy) + 1;
-                    for (int i = 0; i < nx; i++) {
-                        const float x = -hx + 2.f * hx * i / (nx - 1);
-                        pts.push_back({x, hy});
-                        pts.push_back({x, -hy});
+            const int cols = std::clamp((int)((W + 0.2f) / FIELD_PITCH), 4, 6), rows = 14;
+            for (int L = 0; (int)p.slots.size() < 126; L++)
+                for (int j = 0; j < rows; j++)
+                    for (int i = 0; i < cols; i++) {
+                        const float du = i - (cols - 1) * 0.5f, dv = j - (rows - 1) * 0.5f;
+                        const float a = std::fabs(du) / (cols * 0.5f), b = std::fabs(dv) / (rows * 0.5f);
+                        const float out = std::pow(std::pow(a, 3.f) + std::pow(b, 3.f), 1.f / 3.f);
+                        if (i % (cols - 1) == 0 && j % (rows - 1) == 0) continue; // (its corners cut)
+                        Slot s;
+                        s.u = du / ((cols - 1) * 0.5f);
+                        s.v = dv / ((rows - 1) * 0.5f);
+                        // (wider at its waist, its rows bowed: a cushion, not a grid)
+                        const float bow = 0.75f * s.v * (1.f - s.u * s.u), wide = 1.055f - 0.115f * s.v * s.v;
+                        s.home = pos(W * 0.5f + du * FIELD_PITCH * wide, 0.35f + dv * FIELD_PITCH * 0.965f + bow, ON_TABLE + L * COURSE);
+                        s.rot = side * std::atan(-1.5f * s.v * s.u / ((cols - 1) * 0.5f * FIELD_PITCH)) * 0.8f;
+                        s.key = L * 100.f + out + (du + side * dv * 0.3f) * 1e-4f;
+                        p.slots.push_back(s);
                     }
-                    for (int j = 1; j < ny - 1; j++) {
-                        const float y = -hy + 2.f * hy * j / (ny - 1);
-                        pts.push_back({hx, y});
-                        pts.push_back({-hx, y});
-                    }
-                }
-                for (const vec2& q : pts) {
-                    Slot sl;
-                    sl.home = pos(cu + q.x, cv + q.y, L * CUBE);
-                    sl.rot = 0.f;
-                    sl.tag = k;
-                    // around the ring from the middle of its side facing the well, both ways at once (a partial
-                    // ring opens away from the well)
-                    const float ax = q.x, ay = std::fabs(q.y); // (u: outward from the well)
-                    float arc;
-                    if (ax <= -hx + 0.01f) arc = ay;
-                    else if (ay >= hy - 0.01f) arc = hy + (ax + hx);
-                    else arc = hy + 2.f * hx + (hy - ay);
-                    sl.key = base + arc * 0.1f;
-                    p.slots.push_back(sl);
-                }
-            };
-            for (int k = 0; k <= K; k++) ring(k, 0, k * 200.f);
-            for (int k = 0; k < K; k++) ring(k, 1, k * 200.f + 100.f); // each inner ring doubled before the next one
-            std::sort(p.slots.begin(), p.slots.end(), [](const Slot& a, const Slot& b2) { return a.key < b2.key; });
+            std::sort(p.slots.begin(), p.slots.end(), [](const Slot& a, const Slot& b) { return a.key < b.key; });
             p.weight = 1.f;
             out.push_back(std::move(p));
         }
@@ -320,89 +403,125 @@ void RecycleUniverse::buildForm(Form f, std::vector<Pile>& out) {
     for (Pile& p : out) p.occ.assign(p.slots.size(), Occ{});
 }
 
+// ---- The choreography.
+
+// The field's own relief: a low dome, 1 in its middle, 0 at its rim.
+static float dome(float u, float v) {
+    const float q = saturate(1.f - 0.62f * u * u - 0.92f * v * v);
+    return q * q * (3.f - 2.f * q);
+}
+
+// How late a wave reaches a slot, 0 .. 1: from the well outward, turning round the middle as a spiral, in rings, aslant.
+float RecycleUniverse::front(int way, float u, float v, int side) {
+    const float x = u * 2.9f, y = v * 7.6f, r = std::sqrt(x * x + y * y);
+    switch (way) {
+    case 0: return 0.85f * (u + 1.f) * 0.5f + 0.15f * std::fabs(v);
+    case 1: {
+        const float a = std::atan2(y, x) / TAU * side + 0.07f * r;
+        return a - std::floor(a);
+    }
+    case 2: return r / 7.8f;
+    default: return saturate((x * 1.2f + y + 9.2f) / 18.4f);
+    }
+}
+
+RecycleUniverse::Show RecycleUniverse::show(const Pile& p, int i) const {
+    const Slot& s = p.slots[i];
+    Show r;
+    r.up = r.under = pal_.pile;
+    if (form_ != F_FIELD) return r;
+    // the chorus: one slow swell through the field
+    const float t = (float)std::fmod(beat_ / 16.0, 1.0);
+    r.still = 0.8f * DOME * dome(s.u, s.v) + 0.6f * (s.home.z - ON_TABLE);
+    r.z = DOME * dome(s.u, s.v) + 2.f * swell_ * (1.f - still_) * (0.5f - 0.5f * std::cos(TAU * (1.1f * front(2, s.u, s.v, p.side) + 0.25f * s.u * p.side - t)));
+    // the drop's waves: as one passes, a cube rises and turns over to its color, stays a moment, and turns back
+    double free = -1e9; // when the wave before has done with it
+    for (const Wave& w : waves_) {
+        const float d = front(w.way, s.u, s.v, p.side);
+        const double start = std::max(free, w.start[p.side > 0] + w.cross * d);
+        free = start + CREST_BEATS;
+        const float x = (float)((beat_ - start) / CREST_BEATS);
+        if (x <= 0.f || x >= 1.f) continue;
+        const int far = p.side > 0;
+        const float along = w.way == 0 ? (u01(s.v)) : (w.way == 1 ? saturate(std::sqrt(s.u * s.u * 8.4f + s.v * s.v * 58.f) / 7.8f) : d);
+        const vec3 col = lerp(pal_.ramp[w.ramp][far], pal_.ramp[w.ramp][1 - far], smoothstepf(0.f, 1.f, along));
+        const float in = saturate(x / 0.36f), out = saturate((x - 0.64f) / 0.36f), k = out > 0.f ? 1.f - out : in; // (k: how far over)
+        const float h = std::sin(PI * std::min(1.f, x)), crest = h * h * (1.f + 0.25f * (1.f - h * h));
+        r.z = lerpf(r.z, w.high + 0.5f * DOME * dome(s.u, s.v), crest);
+        r.up = lerp(pal_.pile, col, smoothstepf(0.85f, 1.f, k)); // (what is under shows on the sides while it turns only)
+        r.under = lerp(pal_.pile, col, smoothstepf(0.f, 0.15f, k));
+        r.turn = k > 0.f && k < 1.f ? PI * smooth(k) * (out > 0.f ? -1.f : 1.f) : 0.f;
+        r.lit = smoothstepf(0.f, 0.8f, k);
+    }
+    return r;
+}
+
+float RecycleUniverse::toneAt(const Pile& p, int i, float z) const {
+    const Occ& o = p.occ[i];
+    return z - show(p, i).still * (o.dur > 0.f ? smooth((o.t - o.delay) / o.dur) : 1.f);
+}
+
 vec3 RecycleUniverse::slotPos(const Pile& p, int i) const {
     const Occ& o = p.occ[i];
-    const vec3 home = p.slots[i].home;
-    vec3 q = home;
+    vec3 q = p.slots[i].home;
+    q.z += show(p, i).z;
     if (o.t < o.delay + o.dur) {
         const float u = saturate((o.t - o.delay) / o.dur);
-        const float e = ease(u);
-        q = lerp(o.from, home, e);
-        q.z += o.arc * 4.f * u * (1.f - u);
+        q = lerp(o.from, q, smooth(u));
+        q.z += o.arc * 4.f * u * (1.f - u) * (1.f - 0.3f * (1.f - 4.f * u * (1.f - u)));
     }
-    const float h = o.hopT - o.hopDelay;
-    if (h > 0.f && h < 0.36f) q.z += o.hopA * std::sin(PI * h / 0.36f);
+    const float h = (o.hopT - o.hopDelay) / 0.46f;
+    if (h > 0.f && h < 1.f) q.z += o.hopA * std::sin(PI * h) * std::sin(PI * h);
     return q;
 }
 
-void RecycleUniverse::switchForm(Form f, float spread) {
+void RecycleUniverse::switchForm(Form f, float seconds) {
     std::vector<Pile> np;
     buildForm(f, np);
     for (int side = -1; side <= 1; side += 2) {
-        // the cubes on this side, top to bottom of the screen
-        struct C { vec3 p; float rot; int tint; float tintAge; };
+        // the cubes on this side, where they are and how they look
+        struct C { vec3 p; const Occ* o; };
         std::vector<C> cs;
         for (Pile& p : piles_)
             if (p.side == side)
                 for (size_t i = 0; i < p.slots.size(); i++)
-                    if (p.occ[i].state == FULL) cs.push_back({slotPos(p, (int)i), p.occ[i].rotShown, p.occ[i].tint, p.occ[i].tintAge});
-        const int n = (int)cs.size();
-        // each pile's share, by weight (largest remainders), within its capacity
-        std::vector<int> idx;
-        for (int k = 0; k < (int)np.size(); k++)
-            if (np[k].side == side) idx.push_back(k);
-        std::vector<int> cnt(idx.size(), 0);
-        int left = n;
-        if (!idx.empty() && np[idx[0]].weight < 0.f) {
-            // in order, each one full
-            std::vector<size_t> ord(idx.size());
-            for (size_t j = 0; j < ord.size(); j++) ord[j] = j;
-            std::sort(ord.begin(), ord.end(), [&](size_t a, size_t b) { return np[idx[a]].weight > np[idx[b]].weight; });
-            for (size_t j : ord) {
-                cnt[j] = std::min(left, (int)np[idx[j]].slots.size());
-                left -= cnt[j];
-            }
-        }
-        for (int round = 0; round < 4 && left > 0; round++) {
-            float ws = 0.f;
-            for (size_t j = 0; j < idx.size(); j++)
-                if (cnt[j] < (int)np[idx[j]].slots.size()) ws += np[idx[j]].weight;
-            if (ws <= 0.f) break;
-            const int pool = left;
-            for (size_t j = 0; j < idx.size() && left > 0; j++) {
-                const int cap = (int)np[idx[j]].slots.size() - cnt[j];
-                if (cap <= 0) continue;
-                const int add = std::min({cap, left, (int)std::floor(pool * np[idx[j]].weight / ws)});
-                cnt[j] += add;
-                left -= add;
-            }
-        }
-        for (size_t j = 0; left > 0 && j < idx.size() * 40; j++) {
-            const size_t k = j % idx.size();
-            if (cnt[k] < (int)np[idx[k]].slots.size()) { cnt[k]++; left--; }
-        }
-        // the target slots, matched to the cubes by height on screen (few crossings)
-        struct T { int pile, slot; float v; };
+                    if (p.occ[i].state == FULL) cs.push_back({slotPos(p, (int)i), &p.occ[i]});
+        // the places they take: heaps filling in order, each one full before the next
+        struct T { int pile, slot; };
         std::vector<T> ts;
-        for (size_t j = 0; j < idx.size(); j++)
-            for (int s = 0; s < cnt[j]; s++) ts.push_back({idx[j], s, np[idx[j]].slots[s].home.y});
-        std::sort(cs.begin(), cs.end(), [](const C& a, const C& b) { return a.p.y > b.p.y; });
-        std::sort(ts.begin(), ts.end(), [](const T& a, const T& b) { return a.v > b.v; });
-        for (size_t k = 0; k < ts.size() && k < cs.size(); k++) {
+        int left = (int)cs.size();
+        for (int k = 0; k < (int)np.size(); k++)
+            if (np[k].side == side)
+                for (int s = 0; s < (int)np[k].slots.size() && left > 0; s++, left--) ts.push_back({k, s});
+        // each to its place by the shortest ways taken together, so the ways never cross and the heap opens like a hand
+        const int n = (int)std::min(cs.size(), ts.size());
+        std::vector<int> of = shortest(n, [&](int c, int t) {
+            const vec3 d = cs[c].p - np[ts[t].pile].slots[ts[t].slot].home;
+            return d.x * d.x + d.y * d.y + 0.3f * d.z * d.z;
+        });
+        float far = 0.1f;
+        auto way = [&](int k) {
+            const vec3 d = cs[of[k]].p - np[ts[k].pile].slots[ts[k].slot].home;
+            return std::sqrt(d.x * d.x + d.y * d.y);
+        };
+        for (int k = 0; k < n; k++) far = std::max(far, way(k));
+        for (int k = 0; k < n; k++) {
+            const C& c = cs[of[k]];
             Occ& o = np[ts[k].pile].occ[ts[k].slot];
             const vec3 home = np[ts[k].pile].slots[ts[k].slot].home;
-            o.state = FULL;
-            o.from = cs[k].p;
-            o.rotFrom = cs[k].rot;
-            o.rotShown = cs[k].rot;
-            o.tint = cs[k].tint;
-            o.tintAge = cs[k].tintAge;
-            o.t = 0.f;
-            o.delay = spread > 0.f ? rng_.range(0.f, spread) : 0.f;
-            const float d = std::sqrt((home.x - o.from.x) * (home.x - o.from.x) + (home.y - o.from.y) * (home.y - o.from.y));
-            o.dur = spread > 0.f ? 0.5f + 0.04f * d + rng_.range(0.f, 0.15f) : 0.f;
-            o.arc = spread > 0.f ? 0.8f + 0.18f * d + std::fabs(home.z - o.from.z) * 0.3f : 0.f;
-            if (spread <= 0.f) o.t = 1.f, o.dur = 0.001f;
+            const float d = way(k);
+            o = *c.o;
+            o.hopT = 9.f;
+            o.from = c.p;
+            o.rotFrom = o.rotShown;
+            if (seconds > 0.f) {
+                // opening, the farthest leave first and make room; closing, the lowest course lands first
+                const float order = f == F_HEAPS ? 0.7f * (home.z - ON_TABLE) / (3.f * COURSE) + 0.3f * d / far : 1.f - d / far;
+                o.t = 0.f;
+                o.delay = 0.42f * seconds * saturate(order);
+                o.dur = 0.58f * seconds;
+                o.arc = 0.35f + 0.10f * d + 0.25f * std::fabs(home.z - o.from.z);
+            } else { o.t = 1.f; o.dur = 0.001f; o.delay = 0.f; o.arc = 0.f; }
             o.shown = o.from;
         }
     }
@@ -413,75 +532,51 @@ void RecycleUniverse::switchForm(Form f, float spread) {
         if (fl.target != T_PILE) continue;
         int pi, si;
         const int side = fl.last.x < 0.f ? -1 : 1;
-        if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
+        if (reserveSlot(side, pi, si) || reserveSlot(-side, pi, si)) {
             fl.a = pi; fl.b = si;
-            fl.from = fl.t > fl.delay ? fl.last : fl.from;
-            const float rest = std::max(0.25f, fl.dur - std::max(0.f, fl.t - fl.delay));
-            fl.t = 0.f; fl.delay = 0.f; fl.dur = rest;
+            if (fl.t > fl.delay) {
+                fl.from = fl.last;
+                fl.path = 0;
+                fl.coast = true;
+                fl.dur = std::max(0.35f, fl.dur - (fl.t - fl.delay));
+                fl.t = 0.f; fl.delay = 0.f;
+            }
         } else fl.a = -1;
     }
 }
 
-bool RecycleUniverse::takeCube(int side, vec3& pos, float& rot, int& tint) {
-    int best = -1;
-    float bf = -1.f;
-    for (int k = 0; k < (int)piles_.size(); k++) {
-        const Pile& p = piles_[k];
+bool RecycleUniverse::takeCube(int side, vec3& pos, float& rot, vec3& col) {
+    // from the last heap holding cubes, the last one laid
+    for (int k = (int)piles_.size() - 1; k >= 0; k--) {
+        Pile& p = piles_[k];
         if (p.side != side) continue;
-        int n = 0;
-        for (const Occ& o : p.occ) n += o.state == FULL;
-        if (n == 0) continue;
-        // the fullest (by share); heaps that fill in order: the last one holding cubes
-        const float fr = p.weight < 0.f ? -p.weight : n / std::max(0.1f, p.weight) + rng_.range(0.f, 0.02f);
-        if (fr > bf) { bf = fr; best = k; }
+        for (int i = (int)p.occ.size() - 1; i >= 0; i--)
+            if (p.occ[i].state == FULL) {
+                pos = slotPos(p, i);
+                rot = p.occ[i].rotShown;
+                const Show w = show(p, i);
+                col = p.occ[i].tintAge < 0.8f ? p.occ[i].tint : lerp(toned(w.up, toneAt(p, i, pos.z)), w.up, w.lit);
+                p.occ[i] = Occ{};
+                return true;
+            }
     }
-    if (best < 0) return false;
-    Pile& p = piles_[best];
-    for (int i = (int)p.occ.size() - 1; i >= 0; i--)
-        if (p.occ[i].state == FULL) {
-            pos = slotPos(p, i);
-            rot = p.occ[i].rotShown;
-            tint = p.occ[i].tint;
-            p.occ[i] = Occ{};
-            return true;
-        }
     return false;
 }
 
-bool RecycleUniverse::reserveSlot(int side, const vec3& near, int& pile, int& slot) {
-    int best = -1;
-    float bf = 1e9f;
+bool RecycleUniverse::reserveSlot(int side, int& pile, int& slot) {
     for (int k = 0; k < (int)piles_.size(); k++) {
-        const Pile& p = piles_[k];
+        Pile& p = piles_[k];
         if (p.side != side) continue;
-        int n = 0;
-        bool room = false;
-        for (const Occ& o : p.occ) { n += o.state != EMPTY; room |= o.state == EMPTY; }
-        if (!room) continue;
-        const vec3 c = p.slots[0].home;
-        const float d = std::sqrt((c.x - near.x) * (c.x - near.x) + (c.y - near.y) * (c.y - near.y));
-        // the emptiest, near; heaps that fill in order: the first one with room
-        const float fr = p.weight < 0.f ? -p.weight : n / std::max(0.1f, p.weight) + d * 0.004f;
-        if (fr < bf) { bf = fr; best = k; }
+        for (int i = 0; i < (int)p.occ.size(); i++)
+            if (p.occ[i].state == EMPTY) {
+                p.occ[i] = Occ{};
+                p.occ[i].state = RESERVED;
+                pile = k;
+                slot = i;
+                return true;
+            }
     }
-    if (best < 0) return false;
-    Pile& p = piles_[best];
-    for (int i = 0; i < (int)p.occ.size(); i++)
-        if (p.occ[i].state == EMPTY) {
-            p.occ[i] = Occ{};
-            p.occ[i].state = RESERVED;
-            pile = best;
-            slot = i;
-            return true;
-        }
     return false;
-}
-
-int RecycleUniverse::pileCubes() const {
-    int n = 0;
-    for (const Pile& p : piles_)
-        for (const Occ& o : p.occ) n += o.state == FULL;
-    return n;
 }
 
 int RecycleUniverse::boardCubes(const Game& g) const {
@@ -497,37 +592,11 @@ void RecycleUniverse::ripple(float amp, float spread, float delay) {
         for (size_t i = 0; i < p.occ.size(); i++) {
             Occ& o = p.occ[i];
             if (o.state != FULL) continue;
-            const vec3& h = p.slots[i].home;
+            const vec3 h = p.slots[i].home;
             o.hopT = 0.f;
-            o.hopDelay = delay + spread * saturate((std::fabs(h.x) - 12.f) / 9.f) + 0.03f * h.z;
-            o.hopA = amp * (0.85f + 0.3f * rng_.uniform()) * (1.f - 0.1f * std::min(h.z, 4.f));
+            o.hopDelay = delay + spread * saturate((std::fabs(h.x) - 12.f) / 9.f);
+            o.hopA = amp * (0.35f + 0.3f * h.z);
         }
-}
-
-// The heaps get tidied: a cube from the top of the fullest heap hops onto the emptiest one, on the same side.
-void RecycleUniverse::hopBetweenPiles() {
-    const int side = rng_.chance(0.5f) ? -1 : 1;
-    vec3 p;
-    float rot;
-    int tint;
-    int count = 0;
-    for (const Pile& q : piles_) count += q.side == side;
-    if (count < 2) return;
-    if (!takeCube(side, p, rot, tint)) return;
-    int pi, si;
-    if (!reserveSlot(side, p, pi, si)) return;
-    Flight fl;
-    fl.from = p;
-    fl.rotFrom = rot;
-    fl.target = T_PILE;
-    fl.a = pi; fl.b = si;
-    fl.dur = 0.55f;
-    fl.arc = 1.4f;
-    fl.type = fl.fromType = tint;
-    fl.fromTint = 0.f;
-    fl.realTime = false;
-    fl.last = p;
-    flights_.push_back(fl);
 }
 
 // =====================================================================================================
@@ -553,16 +622,34 @@ vec3 RecycleUniverse::targetPos(const Flight& fl, const Game& g) const {
     }
     if (fl.target == T_CELL) {
         const vec3 w = layout::cellPos((float)fl.a, fl.b - g.rowOffset(fl.b));
-        return {w.x, w.y, 0.f};
+        return {w.x, w.y, REST};
     }
-    if (fl.a >= 0 && fl.a < (int)piles_.size() && fl.b < (int)piles_[fl.a].slots.size()) return piles_[fl.a].slots[fl.b].home;
+    if (fl.a >= 0 && fl.a < (int)piles_.size() && fl.b < (int)piles_[fl.a].slots.size()) {
+        vec3 q = piles_[fl.a].slots[fl.b].home;
+        q.z += show(piles_[fl.a], fl.b).z;
+        return q;
+    }
     return fl.last;
 }
 
-void RecycleUniverse::sendHome(const vec3& from, int type, float delay, float dur, float arc, bool realTime) {
+// The way of a cube between the well and the heaps, seen from above: never over a HUD column, but along the lanes
+// beside it, under it or over it, and up or down the margin.
+std::vector<vec2> RecycleUniverse::way(const Flight& fl, const vec3& to) const {
+    const bool out = fl.path == 1;
+    const float s = (out ? to.x : fl.from.x) < 0.f ? -1.f : 1.f;
+    const float in = s * (5.05f + layout::COL_X - layout::PANE_HW) * 0.5f, off = s * (layout::COL_X + layout::PANE_HW + 1.9f);
+    const float low = (s < 0.f ? layout::LEFT_COLUMN[1] : layout::RIGHT_COLUMN[1] - 1.2f) - 1.5f, high = 11.1f;
+    const vec2 a{fl.from.x, fl.from.y}, b{to.x, to.y};
+    if (!out) return {a, {off, std::min(a.y + 2.f, high)}, {off, high}, {s * 5.f, high}, b};
+    if (a.y < low + 0.5f) return {a, {off, a.y}, b};
+    const float y = a.y - low < high - a.y + 4.f ? low : high; // (the nearer end)
+    return {a, {in, a.y}, {in, y}, {off, y}, b};
+}
+
+void RecycleUniverse::sendHome(const vec3& from, int type, float delay, float dur, float arc, bool realTime, int floor) {
     int side = from.x < -0.01f ? -1 : (from.x > 0.01f ? 1 : (rng_.chance(0.5f) ? -1 : 1));
     int pi, si;
-    if (!reserveSlot(side, from, pi, si) && !reserveSlot(-side, from, pi, si)) return; // no room: never (capacity > cubes)
+    if (!reserveSlot(side, pi, si) && !reserveSlot(-side, pi, si)) return; // no room: never (capacity > cubes)
     Flight fl;
     fl.from = from;
     fl.target = T_PILE;
@@ -570,8 +657,11 @@ void RecycleUniverse::sendHome(const vec3& from, int type, float delay, float du
     fl.delay = delay;
     fl.dur = dur;
     fl.arc = arc;
-    fl.type = fl.fromType = type;
-    fl.spin = (rng_.chance(0.5f) ? 1.f : -1.f) * PI * 0.5f;
+    fl.type = type;
+    fl.fromCol = pieceCol(type);
+    fl.path = 1;
+    fl.floor = floor;
+    fl.dur = std::max(dur, std::min(1.1f, 0.42f + lengthOf(way(fl, piles_[pi].slots[si].home)) / 42.f));
     fl.realTime = realTime;
     fl.last = from;
     flights_.push_back(fl);
@@ -585,8 +675,8 @@ void RecycleUniverse::assemblePiece(const Game& g, bool instant) {
     for (int k = 0; k < 4; k++) pieceArrived_[k] = instant;
     if (instant) {
         for (int k = 0; k < 4; k++) {
-            vec3 p; float rot; int tint;
-            if (!takeCube(1, p, rot, tint)) takeCube(-1, p, rot, tint);
+            vec3 p, col; float rot;
+            if (!takeCube(1, p, rot, col)) takeCube(-1, p, rot, col);
         }
         return;
     }
@@ -621,11 +711,10 @@ void RecycleUniverse::launchCubes(const Game& g, const Piece& piece, Target targ
         const int k = order[j];
         Flight fl;
         float rot = 0.f;
-        int tint = -1;
-        if (!takeCube(side, fl.from, rot, tint) && !takeCube(-side, fl.from, rot, tint))
+        vec3 col = pal_.pile;
+        if (!takeCube(side, fl.from, rot, col) && !takeCube(-side, fl.from, rot, col))
             fl.from = vec3(side * 16.f, 0.f, 6.f); // (never: the world holds more cubes than the well)
         fl.rotFrom = rot;
-        fl.spin = (rng_.chance(0.5f) ? 1.f : -1.f) * PI * 0.5f;
         fl.target = target;
         fl.a = k;
         fl.b = piece.type;
@@ -633,8 +722,8 @@ void RecycleUniverse::launchCubes(const Game& g, const Piece& piece, Target targ
         fl.dur = (0.36f + 0.02f * j) * pace;
         fl.arc = 1.3f * (0.5f + 0.5f * pace);
         fl.type = piece.type;
-        fl.fromType = tint;
-        fl.fromTint = 1.f;
+        fl.fromCol = col;
+        fl.path = 2;
         fl.realTime = true;
         fl.last = fl.from;
         flights_.push_back(fl);
@@ -658,7 +747,7 @@ void RecycleUniverse::sendSpawnHome() {
         if (fl.target == T_SPAWN && fl.a >= 0) {
             int pi, si;
             const int side = fl.last.x < 0 ? -1 : 1;
-            if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
+            if (reserveSlot(side, pi, si) || reserveSlot(-side, pi, si)) {
                 fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f; fl.dur = 0.5f;
             } else fl.a = -1;
         }
@@ -709,9 +798,9 @@ void RecycleUniverse::reconcile(const Game& g) {
             if (has) {
                 Flight fl;
                 float rot = 0.f;
-                int tint = -1;
+                vec3 col = pal_.pile;
                 const int side = x < 5 ? -1 : 1;
-                if (!takeCube(side, fl.from, rot, tint) && !takeCube(-side, fl.from, rot, tint)) continue;
+                if (!takeCube(side, fl.from, rot, col) && !takeCube(-side, fl.from, rot, col)) continue;
                 fl.rotFrom = rot;
                 fl.target = T_CELL;
                 fl.a = x; fl.b = y;
@@ -719,8 +808,7 @@ void RecycleUniverse::reconcile(const Game& g) {
                 fl.dur = 0.45f;
                 fl.arc = 1.5f;
                 fl.type = g.cell(x, y).type;
-                fl.fromType = tint;
-                fl.fromTint = 1.f;
+                fl.fromCol = col;
                 fl.last = fl.from;
                 flights_.push_back(fl);
                 incoming_[y][x] = true;
@@ -730,13 +818,13 @@ void RecycleUniverse::reconcile(const Game& g) {
                         if (fl.target == T_CELL && fl.a == x && fl.b == y) {
                             int pi, si;
                             const int side = fl.last.x < 0 ? -1 : 1;
-                            if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
+                            if (reserveSlot(side, pi, si) || reserveSlot(-side, pi, si)) {
                                 fl.target = T_PILE; fl.a = pi; fl.b = si;
                                 fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                             }
                         }
                     incoming_[y][x] = false;
-                } else sendHome(vec3(w.x, w.y, 0.f), g.cell(x, y).type, 0.006f * k++, 0.55f, 1.6f, true);
+                } else sendHome(vec3(w.x, w.y, REST), g.cell(x, y).type, 0.006f * k++, 0.55f, 1.6f, true);
             }
         }
     if (g.hasPiece() && !g.over() && !pieceIn_) assemblePiece(g, false);
@@ -753,7 +841,7 @@ void RecycleUniverse::reconcile(const Game& g) {
             if (fl.target == T_PIECE) {
                 int pi, si;
                 const int side = fl.last.x < 0 ? -1 : 1;
-                if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
+                if (reserveSlot(side, pi, si) || reserveSlot(-side, pi, si)) {
                     fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                 } else fl.a = -1;
             }
@@ -780,18 +868,13 @@ void RecycleUniverse::setSong(const SongLook& t, float seconds) {
         if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % VARIANT_COUNT;
     }
     variant_ = v;
-    seed_ = t.seed ? t.seed : 1;
-    rng_ = Rng(seed_ ^ 0x2EC7ull);
+    rng_ = Rng((t.seed ? t.seed : 1) ^ 0x2EC7ull);
     if (seconds <= 0.f) palSet_ = false;
 }
 
 void RecycleUniverse::setLevel(int level, float energy, float seconds, float impact) {
+    (void)energy;
     level = std::clamp(level, 0, 2);
-    energy_ = energy;
-    if (level < 2 && dropMode_) {
-        dropMode_ = false;
-        if (form_ != F_HEAPS && !piles_.empty()) switchForm(F_HEAPS, seconds < 0.1f ? 0.f : 1.0f);
-    }
     (void)impact;
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
@@ -808,19 +891,16 @@ void RecycleUniverse::setLevel(int level, float energy, float seconds, float imp
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-// The drop: every cube in the heaps leaps on the downbeat and lands in a new formation, in the drop's colors.
+// The drop: on the hit a wave leaves the well on both sides (see show()); the next ones, each bar, in render().
 void RecycleUniverse::drop(float strength) {
+    (void)strength;
     dropMode_ = true;
-    const Form forms[3] = {F_WAVE, F_RINGS, F_TOWERS};
-    if (!piles_.empty()) {
-        switchForm(forms[dropForm_ % 3], 0.12f);
-        for (Pile& p : piles_)
-            for (Occ& o : p.occ)
-                if (o.state == FULL) o.arc += 1.6f * (0.6f + 0.4f * strength);
-    }
-    dropForm_++;
-    lastTick_ = -1.0;
-    ticks_ = 0;
+    hit_ = true;
+}
+
+void RecycleUniverse::dropEnd() {
+    if (move_.to >= 0.f && move_.to < 4.f) return; // another one at once: the waves go on to it
+    dropMode_ = false;                             // (those on their way go to their end)
 }
 
 void RecycleUniverse::refresh(float strength) { ripple(0.25f + 0.3f * strength, 0.5f); }
@@ -854,7 +934,7 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 if (fl.target == T_PIECE) {
                     int pi, si;
                     const int side = fl.last.x < 0 ? -1 : 1;
-                    if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
+                    if (reserveSlot(side, pi, si) || reserveSlot(-side, pi, si)) {
                         fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                         fl.dur = 0.5f;
                     } else fl.a = -1;
@@ -876,7 +956,7 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
                     if (in) { fl.target = T_CELL; fl.a = c.x; fl.b = c.y; incoming_[c.y][c.x] = true; }
                     else {
                         int pi, si;
-                        if (reserveSlot(fl.last.x < 0 ? -1 : 1, fl.last, pi, si)) {
+                        if (reserveSlot(fl.last.x < 0 ? -1 : 1, pi, si)) {
                             fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                         } else fl.a = -1;
                     }
@@ -890,25 +970,30 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         const bool quadClear = ev.count >= 4;
+        auto below = [&](int y) { // the cleared rows under this one
+            int n = 0;
+            for (int k = y + 1; k < Game::H; k++) n += rows[k];
+            return n;
+        };
         // each cube lifts out of its row and flies back to the heaps on its side
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H) continue;
             const vec3 w = layout::cellPos((float)c.x, (float)c.y);
-            const float delay = 0.018f * std::fabs(c.x - 4.5f) + (quadClear ? 0.03f * (Game::H - 1 - c.y) : 0.f);
+            const float delay = 0.026f * (4.5f - std::fabs(c.x - 4.5f)) + (quadClear ? 0.03f * (Game::H - 1 - c.y) : 0.f);
             if (incoming_[c.y][c.x]) {
                 for (Flight& fl : flights_)
                     if (fl.target == T_CELL && fl.a == c.x && fl.b == c.y) {
                         int pi, si;
                         const int side = c.x < 5 ? -1 : 1;
-                        if (reserveSlot(side, fl.last, pi, si) || reserveSlot(-side, fl.last, pi, si)) {
+                        if (reserveSlot(side, pi, si) || reserveSlot(-side, pi, si)) {
                             fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                             fl.dur = 0.6f;
                         } else fl.a = -1;
                     }
                 incoming_[c.y][c.x] = false;
             } else {
-                sendHome(vec3(w.x - (c.x < 5 ? 0.001f : -0.001f), w.y, 0.f), c.type, delay,
-                         0.62f + rng_.range(0.f, 0.1f), quadClear ? 3.f : 2.1f, true);
+                sendHome(vec3(w.x - (c.x < 5 ? 0.001f : -0.001f), w.y, REST), c.type, delay,
+                         0.7f, quadClear ? 0.5f : 0.15f, true, below(c.y));
             }
         }
         // compact like the game did (our view of the stack, the cubes still flying to it)
@@ -933,7 +1018,6 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
         break;
     }
     case GameEvent::TopOut: {
-        overT_ = 0.f;
         // the whole stack is recycled, from the top down
         int k = 0;
         std::vector<GameEvent::CellInfo> cs = ev.cells;
@@ -942,12 +1026,12 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y < 0 || c.y >= Game::H) continue;
             if (incoming_[c.y][c.x]) continue;
             const vec3 w = layout::cellPos((float)c.x, (float)c.y);
-            sendHome(vec3(w.x, w.y, 0.f), c.type, 0.25f + 0.012f * k++, 0.8f, 1.8f, true);
+            sendHome(vec3(w.x, w.y, REST), c.type, 0.25f + 0.012f * k++, 0.8f, 1.8f, true);
         }
         for (Flight& fl : flights_)
             if (fl.target == T_CELL) {
                 int pi, si;
-                if (reserveSlot(fl.last.x < 0 ? -1 : 1, fl.last, pi, si)) {
+                if (reserveSlot(fl.last.x < 0 ? -1 : 1, pi, si)) {
                     fl.target = T_PILE; fl.a = pi; fl.b = si; fl.from = fl.last; fl.coast = true; fl.t = 0.f; fl.delay = 0.f;
                 } else fl.a = -1;
             }
@@ -963,78 +1047,17 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Drawing
 // =====================================================================================================
 
-vec3 RecycleUniverse::pileColor(const Pile& p, const Occ& o, int slot) const {
-    vec3 c = pal_.pile;
-    if (o.tint >= 0) {
-        const float k = 0.08f + 0.82f * std::exp(-o.tintAge / 1.1f);
-        c = lerp(c, pieceCol(o.tint), k);
-    }
-    if (colAmt_ > 0.001f) {
-        int ci = p.colorIdx;
-        if (ci == -2) {
-            ci = p.slots[slot].tag * 2 + (p.side > 0 ? 3 : 0);
-        }
-        else if (ci < 0) ci = (int)(slot * 7 / std::max<size_t>(1, p.slots.size()) + (p.side > 0 ? 3 : 0)) % 7;
-        c = lerp(c, pal_.drop[ci % 7], 0.92f * colAmt_);
-    }
-    return c;
+void RecycleUniverse::addCube(const vec3& p, float side, const vec3& up, const vec3& under, float split, float glow, float yaw,
+                              float turn, float axis, int mask, float seed, float squash, bool piece) {
+    if (side <= 0.02f) return;
+    cubes_.push_back({{p.x, p.y, p.z, side}, {up.x, up.y, up.z, glow}, {under.x, under.y, under.z, split}, {yaw, turn, axis, (float)mask},
+                      {seed, squash, piece ? 1.f : 0.f, 0.f}});
 }
 
-void RecycleUniverse::addCube(const vec3& p, float rot, const vec3& col, float alpha, float squash, float seed, bool piece) {
-    if (alpha <= 0.003f) return;
-    Drawn d;
-    d.p = p;
-    d.rot = rot;
-    d.half = CUBE * 0.5f;
-    d.col = col;
-    d.alpha = alpha;
-    d.squash = squash;
-    d.gloss = pal_.gloss;
-    d.wood = piece ? pal_.woodPiece : pal_.wood;
-    d.edge = pal_.edge;
-    d.seed = seed;
-    drawn_.push_back(d);
-}
-
-void RecycleUniverse::flushCubes() {
-    std::stable_sort(drawn_.begin(), drawn_.end(), [](const Drawn& a, const Drawn& b) { return a.p.z < b.p.z; });
-    // light tables get short, diffuse shadows and a delicate contact shade (airy); dark ones longer, crisper ones
-    const float dk = saturate(pal_.dark);
-    const float len = lerpf(0.36f, 0.62f, dk) * (1.f + 1.7f * slow_);
-    const vec2 sd = {-LIGHT.x * len, -LIGHT.y * len};
-    for (const Drawn& d : drawn_) {
-        // the long-lens parallax: higher cubes a little larger and further from the middle
-        const float z = std::max(0.f, d.p.z);
-        const float k = PERSP / (PERSP - std::min(z, PERSP * 0.5f));
-        const float x = viewC_.x + (d.p.x - viewC_.x) * k, y = viewC_.y + (d.p.y - viewC_.y) * k;
-        const float half = d.half * k;
-        // its shadow on the table
-        {
-            const float h = z + CUBE * 0.5f;
-            const float blur = lerpf(0.17f + 0.16f * z, 0.07f + 0.09f * z, dk);
-            Inst s{{d.p.x + sd.x * h, d.p.y + sd.y * h, d.half + 0.03f + 0.02f * z, d.rot},
-                   {0.f, d.alpha * lerpf(0.42f, 0.75f, dk) / (1.f + 0.25f * z), 0.f, 0.f}, {-1.f, z, 0.f, 0.f}, {0.f, 0.f, blur, 0.f}};
-            shadows_.push_back(s);
-            // the contact shade right around a cube resting on the table
-            const float ao = d.alpha * 0.6f * (1.f - smoothstepf(0.05f, 0.6f, z)) * (1.f - dk);
-            if (ao > 0.01f) {
-                Inst a{{d.p.x + sd.x * 0.1f, d.p.y + sd.y * 0.1f, d.half + 0.05f, d.rot}, {0.f, ao, 0.f, 0.f}, {-1.f, 0.f, 0.f, 0.f},
-                       {0.f, 0.f, 0.09f, 0.f}};
-                shadows_.push_back(a);
-            }
-        }
-        // its soft shadow on the cubes under it
-        if (z > 0.6f) {
-            const float h = std::min(z, 1.8f) * 0.55f;
-            Inst s{{x + sd.x * h, y + sd.y * h, half * (1.f + 0.04f * h), d.rot},
-                   {0.f, 0.f, 0.f, d.alpha * lerpf(0.3f, 0.5f, dk) * pal_.shadowAmt / (1.f + 0.2f * z)}, {1.f, z, 0.f, 0.f}, {0.f, 0.f, 0.f, 0.f}};
-            cubes_.push_back(s);
-        }
-        Inst c{{x, y, half, d.rot}, {d.col.x, d.col.y, d.col.z, d.alpha}, {0.f, z, d.seed, 0.f}, {d.gloss, d.wood, d.squash, d.edge}};
-        cubes_.push_back(c);
-    }
-    drawn_.clear();
-}
+// The higher a cube stands, the more it takes its table's precious color (a blue glaze, gold, pale maple, a lamp's light).
+static float rise(float z) { return smoothstepf(ON_TABLE + 0.35f, ON_TABLE + 3.1f, z); }
+vec3 RecycleUniverse::toned(const vec3& c, float z) const { return lerp(c, pal_.high, pal_.tone * rise(z)); }
+float RecycleUniverse::glowOf(float z) const { return pal_.glow * (0.02f + 0.85f * rise(z)); }
 
 void RecycleUniverse::buildScene(const Game& g, bool bare) {
     const float bridgeA = 1.f - smoothstepf(0.f, 0.8f, bridge_.amount);
@@ -1045,50 +1068,83 @@ void RecycleUniverse::buildScene(const Game& g, bool bare) {
             if (same(x + dx[i], y + dy[i])) m |= 1 << i;
         return m;
     };
-    auto flat = [&](float x, float y, float half, int mask, const vec3& col, float alpha, int kind) {
+    auto flat = [&](float x, float y, int mask, const vec3& col, float alpha, float fill) {
         if (alpha <= 0.003f) return;
-        flat_.push_back({{x, y, half, 0.f}, {col.x, col.y, col.z, alpha}, {(float)kind, 0.f, 0.f, (float)mask}, {0.f, 0.f, 0.f, 0.f}});
+        flat_.push_back({{x, y, 0.f, 0.5f}, {col.x, col.y, col.z, alpha}, {fill, (float)mask, 0.f, 0.f}, {}, {}});
     };
     // ---- The heaps.
     for (Pile& p : piles_)
         for (size_t i = 0; i < p.occ.size(); i++) {
             Occ& o = p.occ[i];
             if (o.state != FULL) continue;
+            const Slot& s = p.slots[i];
             vec3 q = slotPos(p, (int)i);
-            float rot = p.slots[i].rot;
+            Show w = show(p, (int)i);
+            float rot = s.rot;
             if (o.t < o.delay + o.dur) rot = lerpf(o.rotFrom, rot, ease(saturate((o.t - o.delay) / o.dur)));
+            // back from the board: a moment in its piece's color, then it turns over to its heap's
+            if (o.tintAge < 1.3f) {
+                const float x = saturate((o.tintAge - 0.5f) / 0.65f);
+                bool covered = false;
+                for (size_t j = i + 1; j < p.occ.size() && !covered; j++)
+                    covered = p.occ[j].state != EMPTY && p.slots[j].home.z > s.home.z + 0.5f && std::fabs(p.slots[j].home.x - s.home.x) < 1.2f &&
+                              std::fabs(p.slots[j].home.y - s.home.y) < 1.2f;
+                if (covered) {
+                    const float k = smoothstepf(0.f, 1.f, x);
+                    w.up = lerp(o.tint, w.up, k);
+                    w.under = lerp(o.tint, w.under, k);
+                } else {
+                    const vec3 own = w.up;
+                    w.up = lerp(o.tint, own, smoothstepf(0.85f, 1.f, x));
+                    w.under = lerp(o.tint, own, smoothstepf(0.f, 0.15f, x));
+                    w.turn = x > 0.f && x < 1.f ? PI * smooth(x) : 0.f;
+                    q.z += 1.15f * std::sin(PI * x) * std::sin(PI * x);
+                }
+            }
             o.shown = q;
             o.rotShown = rot;
             // the setup: the heaps are rained in from above, bottom layer first; the teardown: they are lifted away,
             // the top first (the cubes shown in the air, the heaps themselves untouched)
+            const float at = toneAt(p, (int)i, q.z);
             float a = bridgeA;
             {
                 const float u = (float)i / std::max<size_t>(1, p.occ.size()) + 0.08f * (float)((i * 37 + p.side * 11) % 97) / 97.f;
-                const float in = saturate((setup_ - 0.06f - 0.42f * u) / 0.12f);
-                const float out = saturate((teardown_ - 0.36f - 0.45f * (1.08f - u)) / 0.14f);
-                q.z += 30.f * ((1.f - in) * (1.f - in) + out * out);
-                a *= smoothstepf(0.f, 0.35f, in) * (1.f - smoothstepf(0.5f, 1.f, out));
+                const float in = saturate((setup_ - 0.06f - 0.42f * u) / 0.16f);
+                const float out = saturate((teardown_ - 0.36f - 0.45f * (1.08f - u)) / 0.16f);
+                q.z += 12.f * ((1.f - in) * (1.f - in) + out * out);
+                a *= smoothstepf(0.f, 0.5f, in) * (1.f - smoothstepf(0.4f, 1.f, out));
             }
-            addCube(q, rot, pileColor(p, o, (int)i), a, 0.f, (float)((i * 37 + p.side * 11) % 97), false);
+            // it turns over away from the well
+            const float lamp = glowOf(at);
+            const float own = (1.f - w.lit) * (o.tintAge < 1.3f ? smoothstepf(0.5f, 1.15f, o.tintAge) : 1.f);
+            w.up = lerp(w.up, toned(w.up, at), own);
+            w.under = lerp(w.under, toned(w.under, at), own);
+            addCube(q, a, w.up, w.under, 1.f, std::max(lamp, pal_.waveGlow * w.lit), rot, w.turn * p.side, PI * 0.5f, 0, (float)((i * 37 + (p.side + 1) * 11) % 97), 0.f, false);
         }
     // A break shows the table and its heaps alone (and the cubes moving between heaps): the rest is the game.
-    // ---- The stack: cubes resting in the tray (a hard drop squashes them a little as they land).
+    // ---- The stack: cubes resting in the well, those of a piece welded (a hard drop squashes them a little as they land).
     for (int y = Game::HIDDEN; y < Game::H && !bare; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0 || incoming_[y][x]) continue;
             const vec3 w = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : 9.f;
-            const float z = HOVER * (1.f - smoothstepf(0.f, 0.07f, age));
-            const float sq = c.dropped && age < 0.25f ? 0.06f * (1.f - age / 0.25f) * smoothstepf(0.f, 0.05f, age) : 0.f;
-            addCube(vec3(w.x, w.y, z), 0.f, pieceCol(c.type), 1.f, sq, (float)((x * 7 + y * 13) % 97), true);
+            const float z = lerpf(HOVER, REST, smoothstepf(0.f, 0.07f, age));
+            const float sq = c.dropped && age < 0.25f ? 0.035f * (1.f - age / 0.25f) * smoothstepf(0.f, 0.05f, age) : 0.f;
+            const int mask = maskOf(x, y, [&](int nx, int ny) {
+                return nx >= 0 && nx < Game::W && ny >= 0 && ny < Game::H && !incoming_[ny][nx] && g.samePiece(x, y, nx, ny) &&
+                       std::fabs(g.rowOffset(ny) - g.rowOffset(y)) < 0.01f;
+            });
+            const vec3 col = pieceCol(c.type);
+            addCube(vec3(w.x, w.y, z), 1.f, col, col, 0.f, pal_.glowPiece, 0.f, 0.f, 0.f, mask, (float)((x * 7 + y * 13) % 97), sq, true);
         }
-    // ---- The ghost (an outline on the tray) and the piece, hovering.
+    // ---- The ghost (an outline over the well) and the piece, hovering.
     if (!bare) lastPieceOk_ = false;
     if (!bare && g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         int cells[4][2];
         g.pieceCells(p, cells);
+        const vec3 col = pieceCol(p.type);
         Piece gp = p;
         gp.y = g.ghostY();
         if (gp.y > p.y) {
@@ -1102,8 +1158,7 @@ void RecycleUniverse::buildScene(const Game& g, bool bare) {
             for (auto& c : gc) {
                 if (c[1] < Game::HIDDEN) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                flat(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), lerp(pieceCol(p.type), pal_.ink, pal_.dark > 0.5f ? 0.f : 0.25f),
-                     pal_.dark > 0.5f ? 0.75f : 0.85f, 3);
+                flat(w.x, w.y, maskOf(c[0], c[1], inGhost), pal_.dark > 0.5f ? col : col * 0.8f, 0.95f, 0.13f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
@@ -1112,9 +1167,14 @@ void RecycleUniverse::buildScene(const Game& g, bool bare) {
             lastPiece_[k] = vec3(w.x, w.y, HOVER);
             if (!pieceIn_ || !pieceArrived_[k]) continue;
             if (cells[k][1] < Game::HIDDEN - 1) continue;
-            addCube(vec3(w.x, w.y, HOVER), 0.f, pieceCol(p.type), 1.f, 0.f, (float)(k * 29 % 97), true);
+            const int mask = maskOf(cells[k][0], cells[k][1], [&](int nx, int ny) {
+                for (int j = 0; j < 4; j++)
+                    if (cells[j][0] == nx && cells[j][1] == ny) return pieceArrived_[j];
+                return false;
+            });
+            addCube(lastPiece_[k], 1.f, col, col, 0.f, pal_.glowPiece, 0.f, 0.f, 0.f, mask, (float)(k * 29 % 97), 0.f, true);
         }
-        // its cubes still coming (a fast fall, a hyperdrop): the piece's place drawn dotted, where they are going
+        // its cubes still coming (a fast fall, a hyperdrop): the piece's place outlined, where they are going
         if (pending_ > 0.003f) {
             auto inPiece = [&](int x, int y) {
                 for (auto& c : cells)
@@ -1124,33 +1184,53 @@ void RecycleUniverse::buildScene(const Game& g, bool bare) {
             for (auto& c : cells) {
                 if (c[1] < Game::HIDDEN - 1) continue;
                 const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-                flat(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), pieceCol(p.type), 0.9f * pending_, 4);
+                flat(w.x, w.y, maskOf(c[0], c[1], inPiece), col, 0.9f * pending_, 0.25f);
             }
         }
         lastPieceOk_ = true;
         lastPieceType_ = p.type;
     }
-    // ---- Cubes in the air.
+    // ---- Cubes on their way.
     for (Flight& fl : flights_) {
         if (fl.a < 0 || (bare && fl.target != T_PILE)) continue;
         const vec3 to = targetPos(fl, g);
         const float u = saturate((fl.t - fl.delay) / fl.dur);
-        const float e = fl.coast ? easeOut(u) : ease(u);
+        const float e = fl.coast ? easeOut(u) : (fl.path == 1 ? 0.5f - 0.5f * std::cos(PI * std::pow(u, 0.85f)) : fl.path == 2 ? ease2(u) : smooth(u));
+        const float hump = 4.f * u * (1.f - u);
         vec3 q = lerp(fl.from, to, e);
-        q.z += fl.arc * 4.f * u * (1.f - u);
+        if (fl.path != 0 && !fl.coast) {
+            const vec2 p = along(way(fl, to), e);
+            q.x = p.x;
+            q.y = p.y;
+            if (fl.path == 1) { // low over the table, clear of the well's rim, each row at its own height
+                const float over = TOP + 0.62f + 1.02f * fl.floor;
+                q.z = std::max(lerpf(fl.from.z, over, smoothstepf(0.f, 0.12f, u)), lerpf(over, to.z, smoothstepf(0.6f, 1.f, e)));
+            }
+        }
+        q.z += fl.arc * hump;
         fl.last = q;
-        const float targetRot = fl.target == T_PILE && fl.a < (int)piles_.size() && fl.b < (int)piles_[fl.a].slots.size()
-                                    ? piles_[fl.a].slots[fl.b].rot : 0.f;
-        const float rot = lerpf(fl.rotFrom, targetRot + fl.spin, e);
-        // the color: a heap's cube takes its piece's color on the way; a returning one keeps it
-        vec3 from = pal_.pile;
-        if (fl.fromType >= 0) from = lerp(pal_.pile, pieceCol(fl.fromType), fl.target == T_PILE ? 1.f : 0.08f);
-        const vec3 toC = fl.type >= 0 ? pieceCol(fl.type) : pal_.pile;
-        const vec3 col = fl.target == T_PILE ? toC : lerp(from, toC, smoothstepf(0.f, 0.6f, u));
-        addCube(q, rot, col, fl.target == T_PILE ? bridgeA : 1.f, 0.f, (float)(((size_t)&fl - (size_t)flights_.data()) / sizeof(Flight) % 97), true);
+        float rot = 0.f, a = 1.f;
+        if (fl.target == T_PILE) {
+            a = bridgeA;
+            if (fl.a < (int)piles_.size() && fl.b < (int)piles_[fl.a].slots.size()) rot = piles_[fl.a].slots[fl.b].rot;
+        }
+        rot = lerpf(fl.rotFrom, rot, e);
+        const bool home = fl.target == T_PILE;
+        const bool turns = !home || (form_ == F_FIELD && fl.type >= 0); // (into the field: turned over on the way)
+        float high = to.z, homeGlow = glowOf(to.z);
+        vec3 toC = fl.type >= 0 ? pieceCol(fl.type) : fl.fromCol;
+        if (home && turns && fl.a < (int)piles_.size() && fl.b < (int)piles_[fl.a].slots.size()) {
+            const Show w = show(piles_[fl.a], fl.b);
+            high = to.z - w.still;
+            toC = lerp(toned(w.up, high), w.up, w.lit);
+            homeGlow = std::max(glowOf(high), pal_.waveGlow * w.lit);
+        }
+        const float glow = lerpf(home ? pal_.glowPiece * (fl.type >= 0 ? 1.f : 0.f) : glowOf(fl.from.z), home ? homeGlow : pal_.glowPiece, e);
+        addCube(q, a, turns ? lerp(fl.fromCol, toC, smoothstepf(0.85f, 1.f, u)) : toC, toC, 1.f, glow, rot, turns ? PI * smooth(u) : 0.f,
+                PI * 0.5f, 0, (float)(((size_t)&fl - (size_t)flights_.data()) / sizeof(Flight) % 97), 0.f, true);
     }
-    // ---- Previews: the pieces' silhouettes, printed on the table.
-    auto preview = [&](int type, vec2 center, float sc, float alpha) {
+    // ---- Previews: small pieces laid on the table.
+    auto preview = [&](int type, vec2 center, float sc, float fade) {
         if (type < 0 || bare) return;
         Piece p{type, 0, 0, 0};
         int cells[4][2];
@@ -1165,26 +1245,58 @@ void RecycleUniverse::buildScene(const Game& g, bool bare) {
                 if (c[0] == x && c[1] == y) return true;
             return false;
         };
+        const vec3 col = lerp(pal_.table, pieceCol(type), fade);
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            flat(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), lerp(pal_.table, pieceCol(type), alpha), 1.f, 2);
+            addCube(vec3(px, py, TOP + 0.4825f * sc), sc * bridgeA, col, col, 0.f, pal_.glowPiece * fade, 0.f, 0.f, 0.f, maskOf(c[0], c[1], inPiece),
+                    (float)((c[0] * 7 + c[1] * 13 + type * 5) % 97), 0.f, true);
         }
     };
-    preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 0.95f);
+    preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.3f : 1.f);
     for (int i = 0; i < 3; i++) {
         const vec3 c = layout::nextCenter(i);
-        if (g.next(i) >= 0) preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i), i == 0 ? 0.95f : 0.8f);
+        if (g.next(i) >= 0) preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i), 1.f);
     }
 }
 
-void RecycleUniverse::drawInst(GLuint prog, const std::vector<Inst>& v) {
+void RecycleUniverse::drawInst(GLuint prog, const std::vector<Inst>& v, int count) {
     if (v.empty()) return;
     glUseProgram(prog);
-    setMat(prog, "uVP", vp_);
+    set4f(prog, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    set1f(prog, "uEye", EYE);
+    set1f(prog, "uR", ROUND);
     glBindVertexArray(instVao_);
     glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
     glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(Inst), v.data(), GL_STREAM_DRAW);
-    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)v.size());
+    glDrawElementsInstanced(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr, (GLsizei)v.size());
+}
+
+// The light and its maps, for the table and the cubes.
+void RecycleUniverse::lightUniforms(GLuint p, float bridge) const {
+    glUseProgram(p);
+    const float ev = slow_;
+    set3f(p, "uL", light_);
+    // (the evening of the slow motion: a low, golden light, bluer shades)
+    set3f(p, "uKey", lerp(pal_.key, vec3(pal_.key.x * 1.02f, pal_.key.y * 0.72f, pal_.key.z * 0.42f), ev));
+    set3f(p, "uAmb", lerp(pal_.amb, vec3(pal_.amb.x * 0.8f, pal_.amb.y * 0.85f, pal_.amb.z * 1.1f), ev));
+    set1f(p, "uSoft", pal_.soft);
+    set4f(p, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    set1f(p, "uEye", EYE);
+    set1f(p, "uTop", TOP);
+    set1f(p, "uFloor", FLOOR);
+    set4f(p, "uMapView", viewC_.x, viewC_.y, viewH_.x + 2.5f, viewH_.y + 2.5f);
+    set1i(p, "uShadow", 0);
+    set1i(p, "uSpread", 1);
+    const bool low = gfx::effectsLow();
+    set1i(p, "uTaps", low ? 4 : 16);
+    set1i(p, "uSeek", low ? 3 : 8);
+    set1i(p, "uRing", low ? 3 : 10);
+    set1f(p, "uGlowAmt", std::max({pal_.glow, pal_.glowPiece, pal_.waveGlow}) > 0.001f ? 1.f : 0.f);
+    set3f(p, "uVein", pal_.vein);
+    set1f(p, "uStone", pal_.stone);
+    set1f(p, "uBridge", bridge);
+    set3f(p, "uBridgeCol", bridge_.color);
+    set3f(p, "uBridgeInk", bridge_.ink);
 }
 
 // =====================================================================================================
@@ -1280,15 +1392,11 @@ void RecycleUniverse::render(const Frame& f, GLuint fbo) {
         if (!palSet_) { basePal_ = target; palSet_ = true; }
         else lerpPalette(basePal_, target, 1.f - std::exp(-dt * 1.0f));
     }
+    pal_ = basePal_;
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 0.9f, dt);
     dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
-    if (overT_ >= 0.f) {
-        if (!game.over()) overT_ = -1.f;
-        else overT_ += dt;
-    }
     const float rdt = f.paused ? 0.f : dt;                       // real time (the play: clears, new pieces)
     const float wdt = rdt * lerpf(1.f, 0.4f, slow_);              // the world's time (slower in slow motion)
-    worldTime_ += wdt;
     // the fall speed, from the piece's own motion in its first half second (the time the cubes take to come;
     // hard drops and new pieces left out)
     fallAge_ += rdt;
@@ -1311,39 +1419,52 @@ void RecycleUniverse::render(const Frame& f, GLuint fbo) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
-    dropAmt_ = approach(dropAmt_, dropMode_ ? 1.f : 0.f, dropMode_ ? 3.f : 0.5f, dt);
-    colAmt_ = approach(colAmt_, dropMode_ ? 1.f : 0.f, dropMode_ ? 6.f : 0.6f, dt);
-    pal_ = basePal_;
-    for (int i = 0; i < 7; i++) pal_.piece[i] = lerp(basePal_.piece[i], basePal_.drop[i], smoothstepf(0.f, 1.f, colAmt_));
-    kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
+    const bool song = music.hasSong;
+    if (song) {
+        if (music.beat < beat_ - 0.5 || music.beat > beat_ + 8.0) { // a jump in the song: the waves go with it
+            const double jump = music.beat - beat_;
+            hitBeat_ += jump;
+            for (Wave& w : waves_) { w.start[0] += jump; w.start[1] += jump; }
+        }
+        beat_ = music.beat;
+    } else beat_ += wdt * 2.0;
+    move_.move(dropMode_, music, !game.over() || f.bare, f.paused ? 1e-5f : dt);
+    if (dropMode_ && !song) dropMode_ = false;
+    // the waves: on the hit, from the well, on both sides; then one a bar on each, the right two beats after the left,
+    // two bars each way
+    if (hit_) {
+        hit_ = false;
+        waves_.push_back({{beat_, beat_}, 0, 0, 1.9f, 3.4f});
+        hitBeat_ = beat_;
+        sent_ = 0;
+    }
+    while (dropMode_ && beat_ >= hitBeat_ + 4.0 * sent_ + 2.0) {
+        const double b = hitBeat_ + 4.0 * sent_ + 2.0;
+        const int n = sent_++ / 2, way = 1 + n % 3;
+        waves_.push_back({{b, b + 2.0}, way, (n + 1) % 4, 4.f, 3.0f});
+    }
+    // (kept a good while after: a wave late on a cube holds the next one back)
+    while (!waves_.empty() && beat_ > waves_.front().start[1] + 24.0) waves_.erase(waves_.begin());
+    // (the hush before the hit; a light swell under the waves)
+    still_ = approach(still_, dropMode_ ? 0.55f : 0.f, 0.8f, wdt);
+    if (move_.how == DropMove::COMING) still_ = std::max(still_, move_.s);
+    swell_ = approach(swell_, level_ == 2 ? 1.f : 0.f, 0.9f, wdt);
 
     if (!f.bare || fresh_) reconcile(game); // (the heaps are laid out on the first frame, even a bare one)
 
-    // ---- The beat: every two beats (half time).
-    if (!f.paused && music.hasSong && !piles_.empty()) {
-        const double tick = std::floor(music.beat / 2.0 + 1e-4);
+    // the field for a chorus and for a drop, ahead of it; the heaps otherwise
+    const bool coming = move_.how == DropMove::COMING;
+    const Form want = level_ == 2 || dropMode_ || coming || (!waves_.empty() && beat_ < waves_.back().start[1] + 9.5) ? F_FIELD : F_HEAPS;
+    if (want != form_ && !piles_.empty() && !f.paused && !game.over())
+        switchForm(want, want == F_HEAPS ? 2.6f : (coming ? std::clamp(move_.to - 0.35f, 0.7f, 2.4f) : 1.1f) * lerpf(1.f, 0.4f, coming ? slow_ : 0.f));
+
+    // ---- The heaps get tidied: a cube goes from one to another, every bar.
+    if (!f.paused && song && !piles_.empty()) {
+        const double tick = std::floor(music.beat / 4.0 + 1e-4);
         if (lastTick_ < 0.0 || tick < lastTick_ - 4.0) lastTick_ = tick;
         if (tick > lastTick_) {
             lastTick_ = tick;
-            ticks_++;
-            const bool bar = std::fmod(tick, 2.0) < 0.5;
-            if (dropMode_ && lv_ > 1.5f) {
-                if (ticks_ % 8 == 0) {
-                    // a new formation every four bars
-                    const Form forms[3] = {F_WAVE, F_RINGS, F_TOWERS};
-                    switchForm(forms[dropForm_ % 3], 0.5f);
-                    dropForm_++;
-                } else {
-                    // a hop rippling outward from the well, stronger with the kick, on every other beat
-                    const float k = saturate(std::max(music.kick, kickIn_));
-                    ripple((bar ? 0.7f : 0.48f) * (0.8f + 0.45f * k), 0.35f);
-                }
-            } else if (lv_ > 1.5f) {
-                hopBetweenPiles();
-                if (energy_ > 0.6f) hopBetweenPiles();
-            } else if (lv_ > 0.5f) {
-                if (bar) hopBetweenPiles();
-            }
+            if (form_ == F_HEAPS && lv_ > 0.5f && !coming) ripple(0.28f, 0.7f);
         }
     }
 
@@ -1359,7 +1480,7 @@ void RecycleUniverse::render(const Frame& f, GLuint fbo) {
         fl.t += fl.realTime ? rdt : wdt;
         // a cube coming back takes the lowest free place of its heap (cubes were taken meanwhile): no cube left
         // hanging over a gap
-        if (fl.target == T_PILE && fl.a >= 0 && fl.a < (int)piles_.size()) {
+        if (fl.target == T_PILE && fl.a >= 0 && fl.a < (int)piles_.size() && fl.t < fl.delay + 0.5f * fl.dur) {
             std::vector<Occ>& oc = piles_[fl.a].occ;
             for (int i = 0; i < fl.b && i < (int)oc.size(); i++)
                 if (oc[i].state == EMPTY) {
@@ -1382,88 +1503,141 @@ void RecycleUniverse::render(const Frame& f, GLuint fbo) {
             Occ& o = piles_[fl.a].occ[fl.b];
             o = Occ{};
             o.state = FULL;
-            o.tint = fl.type;
-            o.tintAge = 0.f;
-            o.hopT = 0.f;
-            o.hopDelay = 0.f;
-            o.hopA = 0.14f; // settling with a tiny bounce
+            o.tint = fl.type >= 0 ? pieceCol(fl.type) : fl.fromCol;
+            o.tintAge = form_ == F_FIELD ? 99.f : 0.f;
             o.rotShown = piles_[fl.a].slots[fl.b].rot;
         }
         fl.a = -1;
     }
     flights_.erase(std::remove_if(flights_.begin(), flights_.end(), [](const Flight& x) { return x.a < 0; }), flights_.end());
 
+    // a heap left short while others were still coming (its cubes taken meanwhile): the last cube of the side goes over
+    // to the gap, one after the other
+    for (int side = -1; side <= 1; side += 2) {
+        Pile *to = nullptr, *from = nullptr;
+        int gap = -1, last = -1;
+        bool busy = false;
+        for (Pile& p : piles_) {
+            if (p.side != side) continue;
+            for (int i = 0; i < (int)p.occ.size(); i++) {
+                const Occ& o = p.occ[i];
+                if (o.state == EMPTY && !to) { to = &p; gap = i; }
+                if (o.state == FULL) { from = &p; last = i; busy = busy || o.t < o.delay + 0.5f * o.dur; }
+                busy = busy || o.state == RESERVED;
+            }
+        }
+        if (busy || !to || !from || from < to || (from == to && last < gap)) continue;
+        Occ o = from->occ[last];
+        o.from = slotPos(*from, last);
+        o.rotFrom = o.rotShown;
+        o.t = 0.f;
+        o.delay = 0.f;
+        o.dur = from == to ? 0.5f : 0.7f;
+        o.arc = from == to ? 0.6f : 1.4f;
+        from->occ[last] = Occ{};
+        to->occ[gap] = o;
+    }
+
+    // ---- The light: raking; lower for a drop and turning slowly about all along it; lower still in slow motion.
+    {
+        const float d = smoothstepf(0.f, 1.f, move_.s);
+        const float b = dropMode_ ? (float)(beat_ - hitBeat_) : 0.f;
+        sweep_ = approach(sweep_, dropMode_ ? std::sin(TAU * b / 40.f) : 0.f, 1.2f, wdt);
+        const float turn = 0.30f * d - 0.75f * sweep_;
+        const float reach = lerpf(lerpf(0.78f, 1.0f, d), 1.7f, slow_); // a shadow's length per unit of height
+        const float c = std::cos(turn), s = std::sin(turn);
+        light_ = normalize(vec3((SUN.x * c - SUN.y * s) * reach, (SUN.x * s + SUN.y * c) * reach, 1.f));
+    }
+
     // ---- Geometry.
-    shadows_.clear();
-    flat_.clear();
     cubes_.clear();
+    flat_.clear();
     setup_ = f.setup;
     teardown_ = f.teardown;
     buildScene(game, f.bare);
-    flushCubes();
-
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
 
-    // ---- Shadows (coverage).
-    shadowT_.bind();
-    glClearColor(0.f, 0.f, 0.f, 0.f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glDisable(GL_DEPTH_TEST);
+    // ---- Shadows: the cubes along the light's rays.
+    glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_LESS);
     glDisable(GL_CULL_FACE);
-    if (!shadows_.empty()) {
-        glEnable(GL_BLEND);
-        glBlendEquation(GL_MAX);
-        glBlendFunc(GL_ONE, GL_ONE);
-        glUseProgram(progShadow_);
-        set1f(progShadow_, "uPad", 0.f);
-        set1f(progShadow_, "uBlurPad", 1.f);
-        drawInst(progShadow_, shadows_);
-        glBlendEquation(GL_FUNC_ADD);
-        glDisable(GL_BLEND);
+    glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
+    glViewport(0, 0, shadowW_, shadowH_);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glUseProgram(progShadow_);
+    set3f(progShadow_, "uL", light_);
+    set4f(progShadow_, "uMapView", viewC_.x, viewC_.y, viewH_.x + 2.5f, viewH_.y + 2.5f);
+    drawInst(progShadow_, cubes_, meshN_);
+
+    // ---- The heights and glows seen from above.
+    spreadT_.bind();
+    glClearColor(0.f, 0.f, 0.f, FLOOR);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    drawInst(progSpread_, cubes_, meshN_);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, spreadT_.tex);
+    if (std::max({pal_.glow, pal_.glowPiece, pal_.waveGlow}) > 0.001f) glGenerateMipmap(GL_TEXTURE_2D);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, shadowTex_);
+
+    // ---- The table's matter, when it changes.
+    {
+        const float now[8] = {pal_.table.x, pal_.table.y, pal_.table.z, pal_.vein.x, pal_.vein.y, pal_.stone, pal_.chips, 1.f};
+        float far = 0.f;
+        for (int i = 0; i < 8; i++) far = std::max(far, std::fabs(now[i] - matterOf_[i]));
+        if (far > 1e-4f) {
+            std::copy(now, now + 8, matterOf_);
+            matterT_.bind();
+            glDisable(GL_DEPTH_TEST);
+            lightUniforms(progMatter_, 0.f);
+            set2f(progMatter_, "uRes", (float)width_, (float)height_);
+            set3f(progMatter_, "uTable", pal_.table);
+            set1f(progMatter_, "uChips", pal_.chips);
+            ugl::drawFullscreen();
+        }
     }
 
-    // ---- The table.
-    sceneT_.bind();
-    glDisable(GL_BLEND);
-    glUseProgram(progTable_);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, shadowT_.tex);
-    set1i(progTable_, "uShadow", 0);
-    ugl::set4f(progTable_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    // ---- The table, the cubes.
+    ms_.bind();
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST);
+    lightUniforms(progTable_, bridge);
     set2f(progTable_, "uRes", (float)width_, (float)height_);
-    const float evening = slow_;
-    set3f(progTable_, "uTable", pal_.table * (1.f - 0.18f * evening));
-    set3f(progTable_, "uTray", pal_.tray * (1.f - 0.18f * evening));
-    set3f(progTable_, "uShadowTint", pal_.shadowTint);
-    set1f(progTable_, "uShadowAmt", pal_.shadowAmt * (1.f + 0.2f * evening));
-    set1f(progTable_, "uMottle", pal_.mottle);
+    set3f(progTable_, "uTray", pal_.tray);
+    set1f(progTable_, "uLamp", pal_.lamp);
+    set1f(progTable_, "uGloss", pal_.tableGloss);
+    set1i(progTable_, "uMatter", 2);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, matterT_.tex);
+    glActiveTexture(GL_TEXTURE0);
     set1f(progTable_, "uGrain", pal_.grain);
-    set1f(progTable_, "uLamp", pal_.lamp * (1.f + 1.5f * evening));
-    set1f(progTable_, "uTrayDepth", pal_.trayDepth);
-    set1f(progTable_, "uWell", f.bare ? 0.f : 1.f); // a break: no tray
-    set1f(progTable_, "uDark", pal_.dark);
-    set2f(progTable_, "uLight", LIGHT.x, LIGHT.y);
-    set1f(progTable_, "uBridge", bridge);
-    set3f(progTable_, "uBridgeCol", bridge_.color);
+    set1f(progTable_, "uWell", f.bare ? 0.f : 1.f); // a break: no well
     ugl::drawFullscreen();
+    glEnable(GL_DEPTH_TEST);
+    lightUniforms(progCube_, smoothstepf(0.2f, 0.9f, bridge));
+    set1f(progCube_, "uWell", f.bare ? 0.f : 1.f);
+    set1f(progCube_, "uGloss", pal_.gloss);
+    set1f(progCube_, "uWood", pal_.wood);
+    set1f(progCube_, "uWoodPiece", pal_.woodPiece);
+    set1f(progCube_, "uSheer", pal_.sheer);
+    drawInst(progCube_, cubes_, meshN_);
 
-    // ---- Things on the table: the previews, the ghost; then the cubes.
+    // ---- The ghost, over the well.
+    glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(progCube_);
-    set1f(progCube_, "uPad", 0.3f);
-    set1f(progCube_, "uBlurPad", 0.f);
-    set2f(progCube_, "uLight", LIGHT.x, LIGHT.y);
-    set1f(progCube_, "uLift", pal_.lift);
-    set1f(progCube_, "uLineW", std::max(1.f, 1.6f * height_ / 1080.f));
-    set3f(progCube_, "uSpec", lerp(vec3(1.f), vec3(1.f, 0.75f, 0.5f), evening));
-    set1f(progCube_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
-    set3f(progCube_, "uBridgeInk", bridge_.ink);
-    drawInst(progCube_, flat_);
-    drawInst(progCube_, cubes_);
+    glUseProgram(progFlat_);
+    setMat(progFlat_, "uVP", vp_);
+    set1f(progFlat_, "uLineW", std::max(1.2f, 2.f * height_ / 1080.f));
+    set1f(progFlat_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
+    set3f(progFlat_, "uBridgeInk", bridge_.ink);
+    drawInst(progFlat_, flat_, 150); // (the top face alone)
     drawHud(f.bare ? std::vector<HudRect>{} : f.panels);
     fade_ = saturate(f.fade);
     glDisable(GL_BLEND);
+    ms_.resolve(sceneT_);
 
     // ---- Post.
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -1477,6 +1651,7 @@ void RecycleUniverse::render(const Frame& f, GLuint fbo) {
     ugl::drawFullscreen();
 }
 
+
 // =====================================================================================================
 // Registry
 // =====================================================================================================
@@ -1485,7 +1660,7 @@ const UniverseEntry& universe_recycle() {
     static const UniverseEntry e{
         "RECYCLE", "a table seen from above: pieces assembled from heaps of cubes, cleared rows recycled into them",
         [] { return std::unique_ptr<Universe>(new RecycleUniverse()); },
-        // Rhythmic songs suit the hopping heaps best; it fits most songs.
+        // Rhythmic songs suit its waves best; it fits most songs.
         [](const SongLook& l) { return 0.8f + 0.25f * l.dynamics + 0.1f * l.density; },
         [] {
             std::vector<std::string> v;
