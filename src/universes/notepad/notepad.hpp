@@ -30,6 +30,8 @@ public:
     void kick(float amount) override { kick_ = std::max(kick_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     vec2 project(const vec3& p) const override;
+    void rehearseDrop(int) override { rehearsed_ = true; }
+    bool rehearsed_ = false;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }

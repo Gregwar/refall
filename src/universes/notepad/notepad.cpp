@@ -1569,6 +1569,24 @@ void NotepadUniverse::emitStory(const Item& it, std::vector<Mark>& out) {
 // The story's words, lettered by hand over the page (multiplied in like the marks: felt or graphite on the
 // paper, chalk on the board).
 void NotepadUniverse::drawLabels() {
+    if (rehearsed_) { // (both hands written once, unseen: their programs come up minutes into a song)
+        rehearsed_ = false;
+        Item it{};
+        it.kind = IT_TEXT;
+        it.text = "a";
+        it.x = it.y = 50.f;
+        it.s = 20.f;
+        it.alpha = 0.01f;
+        glEnable(GL_BLEND);
+        drawGhostWords({it});
+        glEnable(GL_BLEND);
+        text::Line l;
+        l.add(it.text, text::font(FONT_TTF), it.s, vec3(0.5f), 0.f, it.alpha);
+        l.blend = text::BLEND_MULTIPLY;
+        l.lettering = &labelHand_;
+        ghostText_.draw(l, it.x, it.y, width_, height_, 0.f);
+        glDisable(GL_BLEND);
+    }
     if (scratch_ && scratch_->full()) return; // (its things are hidden by the drop)
     bool any = false;
     for (const Item& it : items_) {
