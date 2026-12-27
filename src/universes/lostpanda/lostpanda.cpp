@@ -305,7 +305,8 @@ void LostPandaUniverse::resize(int width, int height) {
     disc_ = vec3(bandR0 + 0.53f * bandRW, 1.9f, mR);
     if (layout::compact) { const float r = std::clamp(0.42f * (viewC_.y + hh - 10.f), 1.f, 3.4f); disc_ = vec3(0.f, viewC_.y + hh - 1.15f * r + lift_, r); }
     vpWorld_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y + lift_ - hh, viewC_.y + lift_ + hh, -1.f, 1.f);
-    const int wh = std::max(180, std::min(1440, worldLines(height_)));
+    // (on a small GPU three quarters of it, enlarged by FSR: six sheets, each a whole screen's drawing, then as many laid)
+    const int wh = std::max(180, std::min(1440, worldLines(gfx::effectsLow() ? height_ * 3 / 4 : height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     sheet_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     world_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -313,6 +314,7 @@ void LostPandaUniverse::resize(int width, int height) {
     back_.create(std::max(1, ww / 2), std::max(1, wh / 2), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glBindTexture(GL_TEXTURE_2D, back_.tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5); // (the smallest read: the bloom, POST)
     glGenerateMipmap(GL_TEXTURE_2D);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
