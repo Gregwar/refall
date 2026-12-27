@@ -325,15 +325,16 @@ void MangaUniverse::compose(GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, atlas_);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    for (int pass = 0; pass < 2; pass++) {
-        glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
-        glViewport(0, 0, width_, height_);
-        glClearColor(0, 0, 0, 0);
-        glClear(GL_COLOR_BUFFER_BIT);
-        ugl::set1i(prog_, "uPass", pass);
-        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts_.size());
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, pass ? ink_.fbo : wash_.fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
+    glViewport(0, 0, width_, height_);
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    ugl::set1i(prog_, "uPass", 0);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts_.size());
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+    for (int i = 0; i < 2; i++) {
+        glReadBuffer(GL_COLOR_ATTACHMENT0 + i);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, i ? ink_.fbo : wash_.fbo);
         glBlitFramebuffer(0, 0, width_, height_, 0, 0, width_, height_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
     verts_.clear();
@@ -442,15 +443,20 @@ void MangaUniverse::resize(int width, int height) {
     unit_ = height_ / (2.f * hh);
     s_ = height_ / 1080.f;
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
-    if (msColor_) glDeleteRenderbuffers(1, &msColor_);
+    if (msColor_[0]) glDeleteRenderbuffers(2, msColor_);
     GLint most = 0;
     glGetIntegerv(GL_MAX_SAMPLES, &most);
-    glGenRenderbuffers(1, &msColor_);
-    glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(std::min(4, (int)most)), GL_RGBA8, width_, height_);
+    // (the strokes' two pictures in one drawing)
+    glGenRenderbuffers(2, msColor_);
     glGenFramebuffers(1, &msFbo_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
+    for (int i = 0; i < 2; i++) {
+        glBindRenderbuffer(GL_RENDERBUFFER, msColor_[i]);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(std::min(4, (int)most)), GL_RGBA8, width_, height_);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_RENDERBUFFER, msColor_[i]);
+    }
+    const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    glDrawBuffers(2, both);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) std::fprintf(stderr, "[gl] manga page: incomplete target\n");
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     for (ugl::Target* t : {&wash_, &ink_}) { t->destroy(); t->create(width_, height_); }
@@ -461,7 +467,7 @@ MangaUniverse::~MangaUniverse() {
     glDeleteVertexArrays(1, &vao_);
     glDeleteBuffers(1, &vbo_);
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
-    if (msColor_) glDeleteRenderbuffers(1, &msColor_);
+    if (msColor_[0]) glDeleteRenderbuffers(2, msColor_);
     if (atlas_) glDeleteTextures(1, &atlas_);
     wash_.destroy();
     ink_.destroy();

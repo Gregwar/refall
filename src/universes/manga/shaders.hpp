@@ -1,5 +1,5 @@
 #pragma once
-// MANGA: the pen's strokes, drawn once for their colors and once for their ink and tones, and the page made of both.
+// MANGA: the pen's strokes, their colors in one picture, their ink and tones in another, and the page made of both.
 namespace manga_shaders {
 
 inline const char* VS = R"(#version 330 core
@@ -30,8 +30,9 @@ in vec4 vP;
 in vec4 vA;
 in vec2 vB;
 flat in vec2 vK;
-out vec4 frag;
-uniform int uPass;       // 0 the colors, 1 the ink (r), the tones (g), how far its panel has come (b), 2 the colors straight
+layout(location = 0) out vec4 frag;  // the colors
+layout(location = 1) out vec4 frag1; // the ink (r), the tones (g), how far its panel has come (b)
+uniform int uPass;       // 0 the page's two pictures, 2 the colors straight
 uniform vec2 uRes;
 uniform float uUnit;
 uniform float uTime;
@@ -110,11 +111,8 @@ void main() {
         float d = (texture(uFont, vUv).r - 0.5019) * vP.x + vP.y;
         a *= clamp(d + 0.5, 0.0, 1.0);
     } else if (kind == 6) tone = vUv.x;
-    if (uPass == 0) {
-        if (vB.y > 0.5) discard; // (the pen leaves no color)
-        frag = vec4(c * a, a);
-    } else if (uPass == 1) frag = vec4(ink, tone, stage, 1.0) * a;
-    else frag = vec4(c * a, a);
+    frag = uPass == 0 && vB.y > 0.5 ? vec4(0.0) : vec4(c * a, a); // (the pen leaves no color)
+    frag1 = vec4(ink, tone, stage, 1.0) * a;
 }
 )";
 

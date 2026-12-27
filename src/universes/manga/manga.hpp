@@ -95,7 +95,7 @@ private:
     void brush(const V2& a, const V2& b, float w, uint64_t seed, float upTo = 1.f); // a frame's edge
     void compose(GLuint fbo);
     void sharp(); // what is on the page now, straight to the screen: the board
-    GLuint prog_ = 0, pageProg_ = 0, vao_ = 0, vbo_ = 0, msFbo_ = 0, msColor_ = 0, atlas_ = 0;
+    GLuint prog_ = 0, pageProg_ = 0, vao_ = 0, vbo_ = 0, msFbo_ = 0, msColor_[2] = {0, 0}, atlas_ = 0;
     ugl::Target wash_, ink_;
     struct Glyph { int cp; float u0, v0, u1, v1, w, h; };
     std::vector<Glyph> glyphs_;
