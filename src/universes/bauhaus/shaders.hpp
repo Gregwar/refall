@@ -1,8 +1,7 @@
 #pragma once
-// BAUHAUS shaders: flat, crisp shapes (rotated rectangles, disc sectors and rings, triangles) for the game, SDF type,
-// the poster's paper cut-outs (thick cards ray-cast in their box and lit by one light, with analytic soft shadows on
-// what lies under them), and the print: the slow motion's photogram, the paper's grain, the poster knocked back
-// behind the well and the HUD.
+// BAUHAUS shaders: flat, crisp shapes and the pieces' cells for the game, the poster's paper
+// cut-outs (thick cards ray-cast in their box, lit by one light, with analytic soft shadows on what lies under them and,
+// lifted, on one another), and the print: the slow motion's photogram, the paper, the strip the game is played on.
 
 namespace bauhaus_shaders {
 
@@ -46,8 +45,42 @@ float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
                  vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
     return -sqrt(d.x) * sign(d.y);
 }
+// A cell of a piece cut out of paper: its outline (the sides it does not share, inset by the gutter; the inner corners),
+// a thin edge lit on the upper left, shaded on the lower right, the paper's tooth. p1 the mask, p2 the gutter, p3 the
+// edge's width, then the paper's strength.
+vec4 cell(vec2 q) {
+    vec2 h = vGeom.zw;
+    if (abs(q.x) > h.x || abs(q.y) > h.y) return vec4(0.0);
+    int m = int(vKind.z + 0.5);
+    float g = vKind.w, B = 1e4;
+    float l = (m & 1) != 0 ? B : q.x + h.x - g, r = (m & 2) != 0 ? B : h.x - g - q.x;
+    float b = (m & 4) != 0 ? B : h.y - g - q.y, t = (m & 8) != 0 ? B : q.y + h.y - g;
+    float cl = q.x + h.x - g, cr = h.x - g - q.x, cb = h.y - g - q.y, ct = q.y + h.y - g;
+    float lit = min(l, t), dim = min(r, b);
+    if ((m & 5) == 5 && (m & 16) == 0) { float c = max(cl, cb); if (cl > cb) lit = min(lit, c); else dim = min(dim, c); }
+    if ((m & 6) == 6 && (m & 32) == 0) dim = min(dim, max(cr, cb));
+    if ((m & 9) == 9 && (m & 64) == 0) lit = min(lit, max(cl, ct));
+    if ((m & 10) == 10 && (m & 128) == 0) { float c = max(cr, ct); if (ct > cr) lit = min(lit, c); else dim = min(dim, c); }
+    float cov = clamp(min(lit, dim) + 0.5, 0.0, 1.0);
+    vec3 c = vCol.rgb;
+    float w = vExtra.x;
+    if (w > 0.0) {
+        c *= 1.0 + vExtra.y * (fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.045;
+        float a = clamp(w + 0.5 - lit, 0.0, 1.0), e = clamp(w + 0.5 - dim, 0.0, 1.0);
+        c = mix(c, c * 0.72, e * 0.85);
+        c = mix(c, mix(c, vec3(1.0), 0.42), a);
+    }
+    return vec4(c, cov);
+}
 void main() {
     vec2 d = vPix - vGeom.xy;
+    if (vKind.x > 2.5) {
+        vec4 c = cell(d);
+        float a = vCol.a * c.a * span(vPix.x, vClip.x, vClip.z) * span(vPix.y, vClip.y, vClip.w);
+        if (a < 0.002) discard;
+        frag = vec4(c.rgb * a, a);
+        return;
+    }
     float cr = cos(vKind.y), sr = sin(vKind.y);
     vec2 q = vec2(cr * d.x + sr * d.y, -sr * d.x + cr * d.y); // into the shape's frame (y down)
     vec2 h = vGeom.zw;
@@ -76,85 +109,56 @@ void main() {
 }
 )";
 
-// SDF type, one flat ink.
-inline const char* TEXT_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;   // pixels, top-left origin
-layout(location = 1) in vec2 aUv;
-uniform vec2 uRes;
-out vec2 vUv;
-void main() {
-    vUv = aUv;
-    gl_Position = vec4(aPos.x / uRes.x * 2.0 - 1.0, 1.0 - aPos.y / uRes.y * 2.0, 0.0, 1.0);
-}
-)";
-inline const char* TEXT_FS = R"(#version 330 core
-in vec2 vUv;
-out vec4 frag;
-uniform sampler2D uFont;
-uniform vec3 uInk;
-uniform float uAlpha;
-uniform float uSoft;        // > 0: the letters' soft shadow (its spread in SDF units)
-void main() {
-    float d = texture(uFont, vUv).r;
-    float w = max(fwidth(d), 1e-4) * 0.7;
-    float a = smoothstep(0.5 - w - uSoft, 0.5 + w + uSoft * 0.3, d) * uAlpha;
-    frag = vec4(uInk * a, a);
-}
+// The paper: a tile made once (makePulp in bauhaus.cpp): the slopes of its relief (r, g), its tone (b).
+inline const char* PAPER = R"(
+uniform sampler2D uPulp;
+vec3 pulp(vec2 u) { return texture(uPulp, u / 22.76).rgb * 2.0 - 1.0; }
+float paperOf(vec3 t) { return (t.g - t.r) * 0.085 + t.b * 0.04; } // lit from the upper left
 )";
 
-// The print. The poster's papers (and their shadows) are found by their distance to the sheet: in slow motion the
-// sheet becomes a photogram (a dark ground, the cut-outs left pale where they hid the light, the soft shadows of
-// their raised edges a grey halo, the darkest papers palest). Then the veil behind the well and the HUD (a union of
-// rectangles), the paper's grain and fibers, a faint mottle.
+// The print: in slow motion the poster becomes a photogram (its forms, known by the alpha, left pale on a dark ground,
+// their shadows a grey halo); the sheet's paper; then, over it all, the sheet the game is played on: a strip of paper
+// laid across the poster from edge to edge (the well and the HUD's columns), its two cut edges, its shadow on what
+// passes under it.
 inline const char* COMP_FS = R"(
 in vec2 vUv;
 out vec4 frag;
 uniform sampler2D uPoster;
 uniform vec2 uRes;
-uniform vec3 uPaper;        // the variant's paper (what is not ink)
-uniform vec3 uGround;       // the ground as shown (the veil's color)
+uniform vec3 uGround;       // the strip's paper as shown
+uniform float uSheetL;      // the sheet's lightness now
 uniform float uSlow;
 uniform float uGrain;
-uniform int uCount;
-uniform vec4 uRects[24];    // pixels, top-left origin
-uniform vec2 uSoft[24];     // feather (pixels), strength 0..1
+uniform vec4 uStrip;        // half width (board units), 1 across the height or 0 across the width, its opacity, its lift
+uniform vec4 uNotch;        // the strip's corners cut out for a corner line that runs on over it: the top left's right end and foot,
+                            // the bottom left's right end and top
 uniform vec2 uViewC;
 uniform float uUnitPx;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
+float away(vec2 q) { return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
 void main() {
-    vec3 c = texture(uPoster, vUv).rgb;
-    vec2 p = vec2(vUv.x * uRes.x, (1.0 - vUv.y) * uRes.y);
-    float ink = clamp(length(c - uPaper) * 2.2, 0.0, 1.0);
+    vec4 t = texture(uPoster, vUv);
+    vec3 c = t.rgb;
+    vec2 p = vec2(vUv.x * uRes.x - uRes.x * 0.5, vUv.y * uRes.y - uRes.y * 0.5) / uUnitPx + uViewC;
+    float px = 1.0 / uUnitPx;
     if (uSlow > 0.001) {
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        float g = ink * (0.45 + 0.5 * (1.0 - lum));
-        vec3 photo = mix(vec3(0.075, 0.075, 0.08), vec3(0.9, 0.89, 0.86), g);
-        c = mix(c, photo, uSlow);
+        float g = t.a * (0.45 + 0.5 * (1.0 - lum)) + (1.0 - t.a) * 0.3 * clamp(1.0 - lum / max(uSheetL, 0.05), 0.0, 1.0);
+        c = mix(c, mix(vec3(0.075, 0.075, 0.08), vec3(0.9, 0.89, 0.86), g), uSlow);
     }
-    float k = 0.0;
-    for (int i = 0; i < 24; i++) {
-        if (i >= uCount) break;
-        vec4 r = uRects[i];
-        vec2 q = max(max(r.xy - p, p - r.zw), vec2(0.0));
-        float m = 1.0 - smoothstep(0.0, max(uSoft[i].x, 1.0), length(q));
-        k = max(k, m * uSoft[i].y);
-    }
-    // the veil is paper too: in a drop the spotlight passes over it, more softly
-    if (uLit.w > 0.001) {
-        vec3 P = vec3(uViewC.x + (p.x - uRes.x * 0.5) / uUnitPx, uViewC.y - (p.y - uRes.y * 0.5) / uUnitPx, 0.0);
-        c = mix(c, uGround * mix(1.0, min(lightAt(P, vec3(0.0, 0.0, 1.0)), 1.0), 0.55), k);
-    } else c = mix(c, uGround, k);
-    // the sheet: a fine grain, long soft fibers, the ink a little uneven
-    float grain = hash(floor(p)) - 0.5;
-    float fiber = vnoise(p * vec2(0.012, 0.05)) - 0.5;
-    float mottle = vnoise(p * 0.035) + 0.5 * vnoise(p * 0.11) - 0.75;
-    c += uGrain * (grain * 0.022 + fiber * 0.018);
-    c *= 1.0 + uGrain * mottle * 0.05 * ink * (1.0 - k);
+    c *= 1.0 + uGrain * (1.0 - t.a) * paperOf(pulp(p));
+    float a = uStrip.y > 0.5 ? p.x : p.y, side = uStrip.y > 0.5 ? sign(a) : -sign(a);
+    float d = abs(a) - uStrip.x;
+    if (uStrip.y > 0.5) d = max(d, -min(away(vec2(p.x - uNotch.x, uNotch.y - p.y)), away(vec2(p.x - uNotch.z, p.y - uNotch.w))));
+    // its shadow: a contact line all along, a soft one cast to the right (under it when it lies across)
+    float far = side > 0.0 ? 0.34 + 0.9 * uStrip.w : 0.1 + 0.3 * uStrip.w;
+    float sh = 0.34 * exp(-max(d, 0.0) / 0.06) * (side > 0.0 ? 1.0 : 0.6);
+    float q = max(d, 0.0) / far;
+    sh = 1.0 - (1.0 - sh) * (1.0 - (side > 0.0 ? 0.4 : 0.22) * exp(-q * q));
+    c *= 1.0 - sh * uStrip.z;
+    vec3 s = uGround * (1.0 + uGrain * 0.55 * paperOf(pulp(p.yx + 7.3)));
+    float e = clamp(1.6 + d / px, 0.0, 1.0); // its cut edge, a pixel and a half
+    s = mix(s, side > 0.0 ? s * 0.86 : mix(s, vec3(1.0), 0.35), e * 0.8);
+    c = mix(c, s, clamp(0.5 - d / px, 0.0, 1.0) * uStrip.z);
     frag = vec4(c, 1.0);
 }
 )";
@@ -187,29 +191,57 @@ float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
     return -sqrt(d.x) * sign(d.y);
 }
 // the outline's signed distance at a local point (x right, y up)
-float outline(vec2 pl) {
+float outlineOf(vec2 pl, vec2 h, vec4 kd) {
     vec2 q = vec2(pl.x, -pl.y);
-    vec2 h = uHalf.xy;
-    if (uKind.x < 0.5) return sdBox(q, h, min(uKind.y, min(h.x, h.y)));
-    if (uKind.x < 1.5) {
+    if (kd.x < 0.5) return sdBox(q, h, min(kd.y, min(h.x, h.y)));
+    if (kd.x < 1.5) {
         float r = length(q);
-        float dist = uKind.y > 0.0 ? max(r - h.x, uKind.y - r) : r - h.x;
-        if (uKind.w < 3.14) {
-            float a = atan(q.x, -q.y) - uKind.z;
+        float dist = kd.y > 0.0 ? max(r - h.x, kd.y - r) : r - h.x;
+        if (kd.w < 3.14) {
+            float a = atan(q.x, -q.y) - kd.z;
             a = mod(a + 3.14159265, 6.2831853) - 3.14159265;
-            dist = max(dist, (abs(a) - uKind.w) * max(r, 0.02));
+            dist = max(dist, (abs(a) - kd.w) * max(r, 0.02));
         }
         return dist;
     }
-    if (uKind.y < 0.5) return sdTri(q, vec2(0.0, -h.y), vec2(h.x, h.y), vec2(-h.x, h.y));
+    if (kd.y < 0.5) return sdTri(q, vec2(0.0, -h.y), vec2(h.x, h.y), vec2(-h.x, h.y));
     return sdTri(q, vec2(-h.x, -h.y), vec2(-h.x, h.y), vec2(h.x, h.y));
 }
+float outline(vec2 pl) { return outlineOf(pl, uHalf.xy, uKind); }
 // the light a surface gets (1: a flat card in the sun)
 float lightAt(vec3 P, vec3 N) {
     vec3 l = normalize(uLight - P);
     float cone = mix(1.0, smoothstep(0.55, 0.92, dot(-l, uSpotDir)), uLit.w);
     float v = (uLit.x + uLit.y * max(dot(N, l), 0.0) * cone) / uLit.z;
     return v < 1.0 ? v : 1.0 + (v - 1.0) * 0.3; // the highlights held back
+}
+// the shadow the lifted cards throw on a point (one light: the darkest, not the sum), `self` left out
+const int OCC = 16;
+uniform int uOn;
+uniform vec4 uOC[OCC];      // center, half thickness
+uniform mat3 uOR[OCC];
+uniform vec4 uOH[OCC];      // half sizes, bounding radius, opacity
+uniform vec4 uOK[OCC];
+uniform vec4 uOT[OCC];      // what is left of the light behind it; 1: a transparent paper, the tints multiplying
+uniform float uLr;          // the light's radius (the penumbra)
+vec3 shadowAt(vec3 P, int self) {
+    vec3 left = vec3(1.0);
+    for (int i = 0; i < OCC; i++) {
+        if (i >= uOn) break;
+        if (i == self) continue;
+        vec3 C = uOC[i].xyz, z = uOR[i][2], D = uLight - P;
+        float den = dot(D, z);
+        if (abs(den) < 1e-4) continue;
+        float t = dot(C - P, z) / den;
+        if (t < 0.002 || t > 0.95) continue;
+        vec3 H = P + D * t - C;
+        float gap = t * length(D), w = uLr * gap / max(length(D) - gap, 0.5) + 0.02;
+        if (dot(H, H) > (uOH[i].z + w) * (uOH[i].z + w)) continue;
+        float s = 1.0 - smoothstep(-w, w, outlineOf(vec2(dot(H, uOR[i][0]), dot(H, uOR[i][1])), uOH[i].xy, uOK[i]));
+        vec3 T = mix(vec3(1.0), uOT[i].rgb, s * uOH[i].w);
+        left = uOT[i].w > 0.5 ? left * T : min(left, T);
+    }
+    return left;
 }
 )";
 
@@ -242,12 +274,8 @@ uniform vec3 uBack;         // its back
 uniform vec3 uEdge;         // its cut edge
 uniform float uSeed;
 uniform float uTex;         // the paper texture's strength
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
+uniform int uSelf;
+uniform float uCross;       // how much of the lifted cards' shadows it takes
 vec2 grad(vec2 p) {
     vec2 e = vec2(0.003, 0.0);
     return normalize(vec2(outline(p + e.xy) - outline(p - e.xy), outline(p + e.yx) - outline(p - e.yx)) + 1e-7);
@@ -296,10 +324,8 @@ void main() {
     vec3 c = wall ? uEdge : frontFace ? uCol.rgb : uBack;
     vec3 P = uC + uR * p;
     if (!wall) {
-        // the paper: long soft fibers and a fine tooth, fixed to the card
-        vec2 tp = p.xy * 45.0 + uSeed * 37.0;
-        float fib = vnoise(tp * vec2(0.03, 0.12)) - 0.5, tooth = vnoise(tp * 0.6) - 0.5;
-        c *= 1.0 + uTex * (fib * 0.07 + tooth * 0.035);
+        // the paper: its pulp's relief and fibers, fixed to the card
+        c *= 1.0 + uTex * 1.25 * paperOf(pulp(p.xy + uSeed * vec2(3.7, 5.3)));
         // the bevel along the outline: the cut's thickness, lit on the light's side
         float bev = 1.0 - smoothstep(0.0, 2.4 * pw, -outline(p.xy));
         if (bev > 0.001) {
@@ -310,7 +336,9 @@ void main() {
             c *= 1.0 - 0.3 * bev * max(-side, 0.0);
         }
     }
-    c *= lightAt(P, normalize(uR * n));
+    vec3 N = normalize(uR * n);
+    c *= lightAt(P, N);
+    if (uCross > 0.001) c *= mix(vec3(1.0), shadowAt(P + N * 0.03, uSelf), uCross);
     vec4 cp = uVP * vec4(P, 1.0);
     gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0);
     float a = uCol.a * cov;
@@ -336,7 +364,6 @@ void main() {
 inline const char* SHADOW_FS = R"(
 in vec3 vWorld;
 out vec4 frag;
-uniform float uLr;          // the light's radius (the penumbra)
 uniform vec3 uShade;        // the paper in full shadow (a multiplier)
 uniform vec2 uStrength;     // the cast shadow's, the contact shade's
 void main() {
@@ -378,18 +405,18 @@ out vec4 frag;
 uniform vec2 uRes;
 uniform vec2 uViewC;
 uniform float uUnitPx;
+uniform float uCross;
+uniform vec4 uLines[2];     // the corner lines' place: the shadows fainter behind the letters
 void main() {
     vec2 p = vec2(vUv.x * uRes.x, (1.0 - vUv.y) * uRes.y);
     vec3 P = vec3(uViewC.x + (p.x - uRes.x * 0.5) / uUnitPx, uViewC.y - (p.y - uRes.y * 0.5) / uUnitPx, 0.0);
-    frag = vec4(vec3(lightAt(P, vec3(0.0, 0.0, 1.0))), 1.0);
+    vec3 m = vec3(lightAt(P, vec3(0.0, 0.0, 1.0)));
+    float calm = 0.0;
+    for (int i = 0; i < 2; i++)
+        calm = max(calm, 1.0 - smoothstep(0.0, 2.2, length(max(max(uLines[i].xy - P.xy, P.xy - uLines[i].zw), 0.0))));
+    m *= mix(vec3(1.0), shadowAt(P, -1), uCross * (1.0 - 0.8 * calm));
+    frag = vec4(m, 1.0);
 }
-)";
-
-// The drop's negative: drawn with the blend (1 - dst) * k + dst * (1 - k).
-inline const char* INVERT_FS = R"(#version 330 core
-out vec4 frag;
-uniform float uK;
-void main() { frag = vec4(uK); }
 )";
 
 } // namespace bauhaus_shaders
