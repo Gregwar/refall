@@ -1014,7 +1014,7 @@ void OrbitalUniverse::sortParts(float nearTo) {
         for (int i = 0; i < (int)l.size(); i++) {
             const int mat = (int)(l[i].x[3] + 0.5f);
             const float at = away(l[i]);
-            order.push_back({mat == 4 || mat == 6 || at < nearTo ? 1e30f : at, i});
+            order.push_back({mat == 4 || mat == 6 || (nearTo > 0.f && at < nearTo) ? 1e30f : at, i});
         }
         std::stable_sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
         std::vector<Part> to;
