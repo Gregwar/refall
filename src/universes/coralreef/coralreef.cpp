@@ -509,6 +509,7 @@ void CoralReefUniverse::initLight() {
 }
 
 void CoralReefUniverse::resize(int width, int height) {
+    const bool framing = width != width_ || height != height_ || slots_.empty();
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     aspect_ = (float)width_ / height_;
@@ -539,7 +540,7 @@ void CoralReefUniverse::resize(int width, int height) {
     refVP_ = mat4::perspective(CAM_FOV * PI / 180.f, aspect_, 0.1f, 300.f) *
              mat4::lookAt(vec3(0.f), normalize(TARGET0 - EYE0), vec3(0, 1, 0));
     updateCamera();
-    reefDirty_ = true; // (the slots favor what the reef's framing sees)
+    if (framing) reefDirty_ = true; // (the slots favor what the reef's framing sees; not for a new share of the resolution: 80 ms)
 }
 
 CoralReefUniverse::~CoralReefUniverse() {
