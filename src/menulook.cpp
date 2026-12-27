@@ -506,14 +506,24 @@ void MenuLook::freePlay(float a) {
         const float sw = wid(v.playlists[(size_t)v.playlist]);
         const float scroll = ease(6245, std::clamp(xs[(size_t)v.playlist] + sw * 0.5f - w * 0.5f, 0.f, std::max(0.f, t - between - w)), 9.f);
         bool before = false, after = false;
+        // the names slide as a whole; near the frame's sides, where there are more, their letters go one after the other
+        const float last = std::max(0.f, t - between - w), more[2] = {ss(0.f, 60.f, scroll), ss(0.f, 60.f, last - scroll)};
+        before = more[0] > 0.5f, after = more[1] > 0.5f;
+        const auto there = [&](float at) { return lerpf(1.f, ss(-20.f, 90.f, at), more[0]) * lerpf(1.f, ss(-20.f, 90.f, w - at), more[1]); };
+        const auto letters = [&](const std::string& s, float at, float yy, float size, float track, Col c) {
+            for (size_t n = 0; n < s.size(); n++) {
+                const float l = at + width(REG, s.substr(0, n), size, track), r = at + width(REG, s.substr(0, n + 1), size, track), k = there(0.5f * (l + r));
+                if (k > 0.004f) text(REG, s.substr(n, 1), x + l, yy, size, withA(c, c.a * k), -1, track);
+            }
+        };
         for (int i = 0; i < (int)v.playlists.size(); i++) {
             const Card& q = v.playlists[(size_t)i];
-            const float at = xs[(size_t)i] - scroll, out = at + wid(q) - w; // (inside the frame, or gone)
-            const float in = i == v.playlist ? 1.f : ss(-12.f, -2.f, at) * (1.f - ss(2.f, 12.f, out));
-            before |= at < -2.f && in < 0.5f, after |= out > 2.f && in < 0.5f;
-            if (in <= 0.f) continue;
-            fade(a * in);
-            entry(6320 + i, q.name, q.songs > 0 ? std::to_string(q.songs) + " SONGS" : "", x + at, y + 74, sz, i == v.playlist, v.freeRow == 1);
+            const float at = xs[(size_t)i] - scroll;
+            if (at + wid(q) < -20.f || at > w + 20.f) continue;
+            const float on = ease(6320 + i, i == v.playlist ? 1.f : 0.f, 14.f), fo = ease(6380 + i, i == v.playlist && v.freeRow == 1 ? 1.f : 0.f, 14.f);
+            letters(q.name, at, y + 74, sz, 0.08f, hex(0xffffff, lerpf(DIM, 1.f, on)));
+            rect(x + at, y + 74 + sz * 0.36f, width(REG, q.name, sz, 0.08f), 6, withA(mixc(WHITE, GOLD, fo), on * lerpf(0.55f, 1.f, fo) * there(at + 0.5f * wid(q))));
+            if (q.songs > 0) letters(std::to_string(q.songs) + " SONGS", at, y + 74 + sz * 0.36f + 44, 30, 0.04f, hex(0xffffff, lerpf(DIM, 0.95f, on)));
         }
         fade(a);
         for (const int s : {-1, 1}) // (more that way)
