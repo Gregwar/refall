@@ -1,61 +1,31 @@
-// GLACIER: a frozen cave seen from inside, the blocks frozen cubes; cleared rows melt into water, and the water rises
-// in the cave over the run.
+// GLACIER: a hollow melted in the blue ice of a glacier. A low wide vault cut into broad scallops, a pillar left standing
+// on the left, one opening on the day on the right, its light travelling through the ice (white where it is thin, then
+// turquoise, then a blue near black), a still lake that mirrors it all.
 //
-// The cave (one full-screen pass at a reduced resolution): an ice cave of sculpted, translucent blue ice receding to a
-// bright tunnel opening behind the well, front to back the near arch framing the screen (its sides and top, icicles
-// hanging along its underside), a middle arch with smaller icicles, a low snowy floor, a far arch
-// and the opening, glowing white in its mist. The ice is dark and deep where it is thick, great bulging masses with
-// deep creases between them, its face cut into a honeycomb of shallow melt facets (a glossy crescent of light on each,
-// a fine ridge between them), glassy at the grazing angles, glowing in its thin rims where the light of the opening
-// comes through, frosted on the faces turned up, glinting here and there; the icicles are clear glass with bright
-// refracting edges; shafts of cold light fan down from the opening (never behind the well); a few ice chunks lie in
-// the foreground; snow drifts down through the cave. The HUD's columns are kept a little quieter.
+// The cave is worked out once for a size of the screen (BAKE_FS: where the ice is, its slope, how much light came through
+// it, how much falls from the opening; its matter: the scallops, the glacier's layers, the old breaks, the bubbles), then
+// only lit, each frame: it can be rich and still cost little (about 0.2 ms at 1080p on an RTX 4090). A rough one is made
+// at once, the fine one a band a frame behind it, so that a universe coming in makes no hitch.
 //
-// The water fills the bottom of the cave: a dark, still body mirroring the ice above it (rippled), the submerged floor
-// seen through it just under the surface, its surface a thin bright line running across the whole screen, behind and
-// through the well. Everything under it looks submerged (deeper, tinted: a pass over the finished scene), and the line
-// fades behind the HUD's text, which stays legible over the water. Its level is the run's melted ice: it starts as a
-// pool under the well and rises with the lines cleared (paceLines(): about a third of the screen at the scene's 50
-// lines, then barely more), eased, a surge running out from the well with every clear; a new game drains it.
+// The water: a lake whose edge crosses the picture, as if the well stood in it; the cleared rows melt into it and it
+// rises with the lines (paceLines(): a third of the screen at the scene's 50).
 //
-// The well is a case of frosted ice (a back of dark smoked glass with a fine grid, rime creeping in from its edges, a
-// thick white rim of frosted ice, bright at its bevels), the previews sit on frosted ice panels. The pieces are frosted
-// stained glass: each one block of deep-coloured ice over its cells (its cubes run on into each other, no gaps), a
-// dark lead line round it with a frosted lip inside, a
-// translucent body (the colour deepening toward the centre, cloudy inner frost, a fine grain of rime, scratches,
-// trapped bubbles) whose marks go with it as rows fall, a glossy highlight; under the water a deeper, saturated teal;
-// seven icy tints that stay apart (cyan, frost white, pale blue, jade, blue, violet, sky in ICE). The falling piece is
-// clean ice moving down (no trail); the ghost is a frosted outline. A lock frosts the cubes white for a moment; a hard
-// drop breathes a little mist out at the contact. A cleared row sublimates in 0.85 s, with a stagger from the middle
-// out: the cubes frost white, then are eaten away into powder from their edges behind a bright rim of rime, a breath of frost
-// mist and glints of powder lifting off them. The melt reaches the pool as a sheet spilling from each end of the rows
-// down the outside of the glass; droplets and a little crown splash where they land, rings where they reach the pool,
-// and the water rises (with the clear's surge) when the first sheet gets there.
+// The drop: the lake draws back over the last two beats (MusicState::toDrop), then on the hit takes the whole picture at
+// once, its edge passing the glass, and one is under water in the same cave. The sun comes in by the opening, gathered by
+// the waves outside into beams that fan out from it through the water, sway on the beats, open on every other one, and
+// glide over the ice where they land; the water has colors of its own, two hues drifting into one another. At the end it
+// goes down past the glass and the walls stream and shine for a few seconds. All of it behind the well.
 //
-// The music: the cave's light breathes slowly with the energy (never with the beats), the water's swell grows with the
-// level, a ripple spreads every two beats at mid and peak, and at a peak the kicks shake frost loose from the icicles
-// and catch glints in the walls. The drop: for the whole DROP section a sun bursts from the tunnel behind the well
-// (golden-orange in ICE, amber in SUNSET, aurora green in AURORA, the glacier's pale cold heart in DEEP): the opening
-// blazes, a lens glow and a few spikes where it peeks past the well's left edge, warm rays turning slowly round it
-// (about 9 degrees a second), the ice near the opening turned gold (warm reflections, its rims and icicles on fire)
-// while the outer cave stays cold and deepens; the cubes take the sun's pastels (peach, pink, yellow-green, lilac in
-// ICE: all at once, never by when they locked), their upper facets golden; easing back over a few seconds after. The
-// well stays dark, so the stack never washes out. Slow motion is a deep blue hush; game over is rime creeping down
-// the stack.
-//
-// Around a song the light reaches the cave from the opening outward (the far ice first, the near arch last) and leaves
-// it the other way. It leaves and enters through the bridge.
-//
-// Cost: the cave at up to 720 lines (a few fbm and the facets per pixel, two Voronoi more in a drop, four samples on
-// the silhouettes), the water at the full resolution, the case, instanced cubes and particles, the post: about 0.8 ms
-// of GPU a frame at 900p (1 ms at 1080p).
+// The music besides: the light of the ice is a level for each part of the song; in a chorus the day comes into the cave in
+// a few broad beams; a slow wave of light leaves the opening on the bars and runs through the ice; a ring now and then on
+// the lake.
 #include "universes/glacier/glacier.hpp"
 
-#include <unordered_map>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
+#include <cstdlib>
+#include <string>
 
 #include "layout.hpp"
 #include "universes/glacier/shaders.hpp"
@@ -63,7 +33,6 @@
 
 namespace {
 
-// Josefin Sans Light and Regular, SIL Open Font License, see OFL-JosefinSans.txt.
 const unsigned char FONT_LIGHT[] = {
 #include "universes/glacier/JosefinSans-Light.ttf.inc"
 };
@@ -77,100 +46,51 @@ using ugl::set1i;
 using ugl::set2f;
 using ugl::set3f;
 using ugl::set4f;
-using ugl::setMat;
 
-GLuint compile(const char* vs, const char* fs, const char* name, bool water = false) {
+GLuint compile(const char* vs, const char* fs, const char* name) {
     std::string f(fs);
-    f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + std::string(shaders::COMMON_GLSL) + (water ? shaders::WATER_GLSL : ""));
-    std::string v(vs);
-    v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
-    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
-    ugl::Lattice::use(p);
-    return p;
+    const std::string tag = "//COMMON";
+    const size_t i = f.find(tag);
+    if (i != std::string::npos) f.replace(i, tag.size(), shaders::COMMON);
+    return ugl::program(vs, f.c_str(), name);
 }
 
-vec2 V(float x, float y) { return vec2{x, y}; }
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
+vec3 lin(unsigned v) { return ugl::toLinear(hex(v)); }
 
-// A variant (sRGB): the thick ice, its glowing edge, the far ice, the opening; the floor; the water and its light; the
-// shafts; the drop's two lights; the well's back, its grid, the glass; the HUD's ink, accent and veil; the seven
-// cubes; the drop's sun and the cubes' tints in its light; night (a darker cave), aurora (the drop's light in curtains).
-struct VariantDef {
+// An hour and its light: the light in the ice (linear) and how fast each of its colors dies there; the day in the
+// opening, low and high; the sun under water; the lake; the sea of the flood, its two hues; a second light (the aurora's); the seven
+// blocks (I O T S Z J L); the HUD.
+struct Look {
     const char* name;
-    unsigned deep, edge, far, open, floor, water, waterHi, shaft, glowA, glowB, well, grid, frame;
-    unsigned ink, accent, veil;
+    vec3 glow, die;
+    unsigned sky, skyHi, sun, water, sea, sea2, glow2;
     unsigned piece[7];
-    unsigned sun, warm[7];
-    float night, aurora;
+    unsigned well, rim, ink, accent;
+    float gain, white, soft; // the ice's brightness; how much of the sun's own color is left under water
 };
-const VariantDef VARIANTS[] = {
-    // Steel-blue glacier ice, a white tunnel of daylight; the drop is a golden sun bursting from the tunnel, the cubes
-    // in pastels (peach, pink, yellow-green, lilac).
-    {"ICE", 0x0c4878, 0x6cbce8, 0x7cb6dc, 0xeef9ff, 0xd0e4f2, 0x061220, 0x5482a4, 0xdcefff, 0xffc070, 0x8cc8f0,
-     0x0a1830, 0x5c86ae, 0xdcecf8, 0xf2fbff, 0xcfe6ff, 0x08182a,
-     {0x44b0d4, 0xd8e2ea, 0xa2bae2, 0x4cae88, 0x4a72cc, 0x8680d6, 0x6ea8da},
-     0xffa850, {0x86d0c6, 0xf6ceac, 0xf0bccc, 0xc2d06c, 0x98aed0, 0xbca0dc, 0xf2d498}, 0.f, 0.f},
-    // A glacier at night: sapphire ice, moonlight at the opening; the drop is the glacier's cold heart lighting up, the
-    // cubes in pale moonlit tints.
-    {"DEEP", 0x0a1a48, 0x4f86d8, 0x24427e, 0x9cc4ff, 0x3a5288, 0x040a1a, 0x23447a, 0x9cc4ff, 0xc8ecff, 0x4aa8ff,
-     0x060c20, 0x3a5a96, 0x8fb8ff, 0xe6f0ff, 0x9fd0ff, 0x030818,
-     {0x52cdf0, 0xe0ecff, 0x92b8f6, 0x6edcc0, 0x3a62d8, 0x7a7ae0, 0x2a86d0},
-     0x8ccaff, {0x9ee8ff, 0xf0f6ff, 0xc4d8ff, 0xa8f0dc, 0x86a8ff, 0xb4b0ff, 0x8cc8ff}, 1.f, 0.f},
-    // Dark green-teal ice under the polar night; the drop pours aurora curtains through the walls, the cubes in mint and
-    // violet.
-    {"AURORA", 0x0a3434, 0x5cc8b4, 0x1c5258, 0x9ff0dc, 0x3a666c, 0x041414, 0x1f5654, 0xa8ffe6, 0x5cff9a, 0xc860ff,
-     0x061618, 0x3a7a78, 0x9ff0e0, 0xeafff8, 0x9affd8, 0x031010,
-     {0x56dce4, 0xe4f8f4, 0x98d0f0, 0x86eca0, 0x3c80d8, 0x8a7ce0, 0x28a4c4},
-     0x6cf0a8, {0x8cf0d8, 0xe8fff0, 0xc8b8f8, 0xb0f8a8, 0x9c8cf0, 0xd0a0f8, 0x84e8c8}, 0.7f, 1.f},
-    // Ice lit by a low sun: lilac walls, rose edges, a peach opening; the drop sets the ice ablaze in amber and rose.
-    {"SUNSET", 0x2e2a5c, 0xd898c0, 0xdcaabc, 0xfff0d8, 0xe2ccd8, 0x140e26, 0x6a4c7c, 0xffe0c0, 0xffb060, 0xff78a8,
-     0x120e26, 0x8a6aa4, 0xffe0ec, 0xfff6f0, 0xffd4b4, 0x140a1c,
-     {0x66d2e8, 0xf4f2f6, 0xa6c8f4, 0x8ee0b8, 0x4a7ce0, 0x9a88e0, 0x34a0cc},
-     0xff8a50, {0x9cd8d0, 0xffd0b0, 0xffb8c8, 0xd8d080, 0xb0a0e0, 0xd8a0d8, 0xffc890}, 0.f, 0.f},
+const Look LOOKS[] = {
+    // Noon: white day, turquoise ice, ultramarine shade.
+    {"ICE", {0.80f, 1.02f, 1.10f}, {3.4f, 1.55f, 0.78f}, 0xbfe6ff, 0xffffff, 0xffe6b4, 0x2a6f96, 0x0a78cc, 0x0696a4, 0x000000,
+     {0x35dcf5, 0xffd84a, 0xb072ff, 0x45e08c, 0xff5e78, 0x4a86ff, 0xff9c40}, 0x061426, 0xcdeeff, 0xf2fbff, 0x9fe4ff, 1.f, 0.48f, 0.f},
+    // Night: the moon in the opening, indigo ice, black water.
+    {"DEEP", {0.36f, 0.56f, 1.15f}, {2.9f, 2.0f, 0.95f}, 0x14265c, 0x24408c, 0xdcd6ff, 0x16265e, 0x1a3ce0, 0x6420c0, 0x000000,
+     {0x4fe0ff, 0xffe27a, 0xbd86ff, 0x62e6a4, 0xff6f92, 0x5f8cff, 0xffaa62}, 0x040a1e, 0x9db8ff, 0xeaf0ff, 0xa9c4ff, 0.95f, 0.30f, 0.15f},
+    // The aurora: emerald ice, violet in the heights of the light.
+    {"AURORA", {0.16f, 1.00f, 0.62f}, {2.4f, 1.10f, 1.35f}, 0x0a2c3c, 0x123a58, 0xb8ffd0, 0x0c4444, 0x0a9464, 0x0a6c72, 0xe044c0,
+     {0x48e2f8, 0xffe46a, 0xc27cff, 0x8cf26a, 0xff6a8c, 0x5a90ff, 0xffa656}, 0x031614, 0x9ff5d2, 0xecfff8, 0x9affd0, 0.95f, 0.32f, 0.8f},
+    // A low sun: gold at the opening, rose ice, violet shade.
+    {"SUNSET", {1.25f, 0.62f, 0.52f}, {1.15f, 2.3f, 1.05f}, 0xff9a5c, 0xffe2a8, 0xffb488, 0x4a2a66, 0x067c84, 0x0c4c80, 0x000000,
+     {0x45dcf0, 0xffdc58, 0xb884ff, 0x58e2a0, 0xff5470, 0x5c8cff, 0xff9838}, 0x150a22, 0xffd8c4, 0xfff6ee, 0xffc79a, 0.95f, 0.62f, 1.f},
 };
-constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
+constexpr int LOOKS_N = (int)(sizeof(LOOKS) / sizeof(LOOKS[0]));
 
-using Palette = GlacierUniverse::Palette;
-static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
-constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
+constexpr float MELT_T = 0.42f, MELT_STAGGER = 0.012f;
+int bandsOf() { return gfx::effectsLow() ? 120 : 60; } // the fine cave is worked out in so many frames
+constexpr float FLOOD_TOP = 15.f; // where the flood's surface stands (the world's units): over the picture
+vec4 boxHold() { return {layout::HOLD_CENTER.x, layout::HOLD_CENTER.y, layout::PANE_HW - 0.15f, 1.45f}; }
+vec4 boxNext() { return {layout::COL_X, 4.05f, layout::PANE_HW - 0.15f, 4.6f}; }
 
-int wrapV(int v) { return ((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT; }
-Palette paletteOf(int v) {
-    const VariantDef& d = VARIANTS[wrapV(v)];
-    auto L = [](unsigned c) { return ugl::toLinear(hex(c)); };
-    Palette p;
-    p.deep = L(d.deep); p.edge = L(d.edge); p.far = L(d.far); p.open = L(d.open); p.floor = L(d.floor);
-    p.water = L(d.water); p.waterHi = L(d.waterHi); p.shaft = L(d.shaft); p.glowA = L(d.glowA); p.glowB = L(d.glowB);
-    p.well = L(d.well); p.grid = L(d.grid); p.frame = L(d.frame);
-    p.ink = L(d.ink); p.accent = L(d.accent); p.veil = L(d.veil);
-    for (int i = 0; i < 7; i++) p.piece[i] = L(d.piece[i]);
-    p.sun = L(d.sun);
-    for (int i = 0; i < 7; i++) p.warm[i] = L(d.warm[i]);
-    p.night = d.night; p.aurora = d.aurora;
-    return p;
-}
-void lerpPalette(Palette& a, const Palette& b, float k) {
-    float* pa = reinterpret_cast<float*>(&a);
-    const float* pb = reinterpret_cast<const float*>(&b);
-    for (int i = 0; i < PAL_FLOATS; i++) pa[i] += (pb[i] - pa[i]) * k;
-}
-
-// A cleared cube melts in MELT_T (real time): MELT_U of its own after a stagger from the middle out (MELT_STAGGER a
-// column). Its water runs down at up to STREAM_V (board units a second, STREAM_G its acceleration).
-constexpr float MELT_T = 1.f, MELT_U = 0.85f, MELT_STAGGER = 0.025f;
-constexpr float STREAM_G = 22.f, STREAM_V = 9.f;
-constexpr float WELL_FLOOR = -10.f;
-// Where the drop's sun bursts from the opening: just past the well's left edge (board units).
-const vec2 SUN{-5.6f, 2.7f};
-constexpr int MAX_STREAMS = 48;
-constexpr int MAX_MOTES = 700;
-constexpr int MAX_RIPPLES = 16;
-// The previews' frosted frames (board units: center, half size).
-// (functions: the layout's anchors change with the screen, wide or compact)
-static vec4 boxHold() { return {layout::HOLD_CENTER.x, layout::HOLD_CENTER.y, layout::PANE_HW - 0.15f, 1.55f}; }
-static vec4 boxNext() { return {layout::COL_X, 4.05f, layout::PANE_HW - 0.15f, 4.7f}; }
-
-// Test hooks: REFALL_GLACIER_LINES=N adds N lines to the water, REFALL_GROW_RATE=R adds R lines a second.
 float extraLines(double t) {
     static const int n = std::getenv("REFALL_GLACIER_LINES") ? std::atoi(std::getenv("REFALL_GLACIER_LINES")) : 0;
     static const double rate = std::getenv("REFALL_GROW_RATE") ? std::atof(std::getenv("REFALL_GROW_RATE")) : 0.0;
@@ -184,20 +104,19 @@ float extraLines(double t) {
 // =====================================================================================================
 
 bool GlacierUniverse::init(int width, int height) {
-    lattice_.make(shaders::COMMON_GLSL, "hash", nullptr); // (baked: the noises' hashes)
-    progCave_ = compile(ugl::FULLSCREEN_VS, shaders::CAVE_FS, "glacier cave");
-    progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "glacier water", true);
-    progCase_ = compile(ugl::FULLSCREEN_VS, shaders::CASE_FS, "glacier case");
-    progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "glacier cube");
-    progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "glacier sprite");
+    progBake_ = compile(ugl::FULLSCREEN_VS, shaders::BAKE_FS, "glacier bake");
+    progCaustic_ = compile(ugl::FULLSCREEN_VS, shaders::CAUSTIC_FS, "glacier caustic");
+    progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "glacier world");
+    progTone_ = compile(ugl::FULLSCREEN_VS, shaders::TONE_FS, "glacier tone");
+    progCase_ = compile(ugl::FULLSCREEN_VS, shaders::CASE_FS, "glacier well");
+    progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "glacier block");
+    progSpeck_ = compile(shaders::SPECK_VS, shaders::SPECK_FS, "glacier speck");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "glacier shape");
-    progPost_ = compile(ugl::FULLSCREEN_VS, shaders::POST_FS, "glacier post", true);
-
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
     glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
     glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
-    auto instanced = [&](GLuint& vao, GLuint& vbo, int attribs, int stride) {
+    auto instanced = [&](GLuint& vao, GLuint& vbo, int attribs) {
         glGenVertexArrays(1, &vao);
         glGenBuffers(1, &vbo);
         glBindVertexArray(vao);
@@ -207,23 +126,31 @@ bool GlacierUniverse::init(int width, int height) {
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
         for (int i = 0; i < attribs; i++) {
             glEnableVertexAttribArray(1 + i);
-            glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 4 * i));
+            glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, attribs * 16, (void*)(size_t)(16 * i));
             glVertexAttribDivisor(1 + i, 1);
         }
     };
-    instanced(cellVao_, cellVbo_, 4, sizeof(CellInst));
-    instanced(spriteVao_, spriteVbo_, 3, sizeof(SpriteInst));
+    instanced(cellVao_, cellVbo_, 4);
+    instanced(speckVao_, speckVbo_, 2);
     glGenVertexArrays(1, &shapeVao_);
     glGenBuffers(1, &shapeVbo_);
     glBindVertexArray(shapeVao_);
     glBindBuffer(GL_ARRAY_BUFFER, shapeVbo_);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(float) * 6, nullptr);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 24, nullptr);
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 6, (void*)(sizeof(float) * 2));
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 24, (void*)8);
     glBindVertexArray(0);
-
-    pal_ = paletteOf(0);
+    for (Cave& c : caves_) {
+        glGenFramebuffers(1, &c.fbo);
+        glGenTextures(3, c.tex);
+    }
+    caustic_.create(256, 256, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    glBindTexture(GL_TEXTURE_2D, caustic_.tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glGenerateMipmap(GL_TEXTURE_2D);
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -236,30 +163,77 @@ void GlacierUniverse::resize(int width, int height) {
     viewH_ = vec2{hw, hh};
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
-    pxPerUnit_ = height_ / (2.f * hh);
-    // the water: a pool under the well at first, about a third of the screen at the scene's end
-    const float bottom = viewC_.y - hh;
-    waterBottom_ = bottom + 0.85f;
-    waterTop_ = bottom + 0.34f * 2.f * hh;
-    // the cave at up to 720 lines (soft ice: it upscales well), mipmapped for the frosted frames and the reflections
-    const int ch = std::max(180, std::min(720, height_));
-    const int cw = std::max(320, (int)std::lround((float)ch * width_ / height_));
-    caveT_.create(cw, ch, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    glBindTexture(GL_TEXTURE_2D, caveT_.tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    scale_ = hh / 11.9f;
+    // (the water at the run's start and at the scene's end)
+    bottom_ = viewC_.y - hh + 0.85f * scale_;
+    top_ = viewC_.y - hh + 0.34f * 2.f * hh;
+    eye_ = vec3(0.f, -2.f, 34.f);
+    const float aspect = (float)width_ / height_;
+    // (the opening: on the right; over the well on an upright screen)
+    open_ = aspect < 1.f ? vec4(9.f, 34.f, -72.f, 12.f) : vec4(60.f * std::min(1.f, aspect / 1.65f), 9.f, -72.f, 15.f);
+    const int h = std::max(180, gfx::effectsLow() ? std::min(540, height_) : std::min(1080, height_));
+    const int w = std::max(180, (int)std::lround((double)h * width_ / height_));
+    if (w != world_.w || h != world_.h || asked_ != open_.x) {
+        world_.create(w, h, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+        asked_ = open_.x;
+        // a rough one at once, the fine one a band a frame behind it
+        for (int i = 0; i < 2; i++) {
+            Cave& c = caves_[i];
+            c.w = i == 0 ? std::max(1, w / 4) : w;
+            c.h = i == 0 ? std::max(1, h / 4) : h;
+            c.done = 0;
+            glBindFramebuffer(GL_FRAMEBUFFER, c.fbo);
+            GLenum bufs[3];
+            for (int k = 0; k < 3; k++) {
+                glBindTexture(GL_TEXTURE_2D, c.tex[k]);
+                if (k < 2) glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, c.w, c.h, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+                else glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, c.w, c.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                bufs[k] = GL_COLOR_ATTACHMENT0 + k;
+                glFramebufferTexture2D(GL_FRAMEBUFFER, bufs[k], GL_TEXTURE_2D, c.tex[k], 0);
+            }
+            glDrawBuffers(3, bufs);
+        }
+        bake(caves_[0], 1);
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+// Works out one more band of `bands` of a cave.
+void GlacierUniverse::bake(Cave& c, int bands) {
+    if (c.done >= bands) return;
+    const bool rough = &c == &caves_[0];
+    glBindFramebuffer(GL_FRAMEBUFFER, c.fbo);
+    glViewport(0, 0, c.w, c.h);
+    glDisable(GL_BLEND);
+    glUseProgram(progBake_);
+    set2f(progBake_, "uViewC", viewC_.x, viewC_.y);
+    set2f(progBake_, "uViewH", viewH_.x / scale_, viewH_.y / scale_);
+    set3f(progBake_, "uEye", eye_);
+    set1f(progBake_, "uPx", 2.f * viewH_.y / scale_ / c.h);
+    set1i(progBake_, "uSamples", rough ? 1 : gfx::effectsLow() ? 2 : 4);
+    set4f(progBake_, "uOpenAt", open_.x, open_.y, open_.z, open_.w);
+    const int y0 = c.h * c.done / bands, y1 = c.h * (c.done + 1) / bands;
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, y0, c.w, y1 - y0);
+    ugl::drawFullscreen();
+    glDisable(GL_SCISSOR_TEST);
+    c.done++;
+}
+
 GlacierUniverse::~GlacierUniverse() {
-    lattice_.destroy();
-    for (ugl::Target* t : {&caveT_, &sceneT_}) t->destroy();
-    for (GLuint p : {progCave_, progComp_, progCase_, progCell_, progSprite_, progShape_, progPost_}) glDeleteProgram(p);
-    for (GLuint v : {cellVao_, spriteVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
-    for (GLuint b : {quadVbo_, cellVbo_, spriteVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
+    world_.destroy();
+    caustic_.destroy();
+    for (Cave& c : caves_) {
+        glDeleteFramebuffers(1, &c.fbo);
+        glDeleteTextures(3, c.tex);
+    }
+    for (GLuint p : {progBake_, progCaustic_, progWorld_, progTone_, progCase_, progCell_, progSpeck_, progShape_}) glDeleteProgram(p);
+    for (GLuint v : {cellVao_, speckVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
+    for (GLuint b : {quadVbo_, cellVbo_, speckVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
 }
 
 // =====================================================================================================
@@ -268,63 +242,44 @@ GlacierUniverse::~GlacierUniverse() {
 
 void GlacierUniverse::setSong(const SongLook& t, float seconds) {
     int v;
-    if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
+    if (t.variant >= 0) v = t.variant % LOOKS_N;
     else {
         float h = std::fmod(t.hue / TAU, 1.f);
         if (h < 0) h += 1.f;
-        if (t.hasSong && t.minor && t.brightness < 0.42f) v = 1;                 // the night glacier for dark songs
-        else if (t.hasSong && t.minor && t.airWeight > 0.55f) v = 2;            // the aurora for airy minor ones
-        else if (t.hasSong && !t.minor && t.brightness > 0.6f) v = 3;           // the low sun for bright major ones
-        else if (t.hasSong && t.brightness > 0.45f) v = 0;                      // daylight
+        if (t.hasSong && t.minor && t.brightness < 0.42f) v = 1;
+        else if (t.hasSong && t.minor && t.airWeight > 0.55f) v = 2;
+        else if (t.hasSong && !t.minor && t.brightness > 0.6f) v = 3;
+        else if (t.hasSong && t.brightness > 0.45f) v = 0;
         else {
             static const int BY_HUE[] = {0, 2, 1, 0, 3, 2};
             v = BY_HUE[(int)(h * 6.f) % 6];
         }
-        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % VARIANT_COUNT;
+        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % LOOKS_N;
     }
     variant_ = v;
     seed_ = t.seed ? t.seed : 1;
     rng_ = Rng(seed_ ^ 0x1CEC0DEull);
-    if (seconds <= 0.f) palSet_ = false;
+    (void)seconds;
 }
 
 void GlacierUniverse::setLevel(int level, float energy, float seconds, float impact) {
-    level = std::clamp(level, 0, 2);
+    lvl_ = std::clamp(level, 0, 2);
     energy_ = energy;
-    if (level < 2) dropMode_ = false;
+    if (seconds < 0.1f) { lv_ = (float)lvl_; energyS_ = energy; }
     (void)impact;
-    if (!hasLevel_ || seconds < 0.1f) {
-        hasLevel_ = true;
-        lvl_ = level;
-        lv_ = lvFrom_ = lvTo_ = (float)level;
-        lvT_ = 1.f;
-        energyS_ = energy;
-        return;
-    }
-    const bool rising = level > lvl_;
-    lvl_ = level;
-    lvFrom_ = lv_;
-    lvTo_ = (float)level;
-    lvT_ = 0.f;
-    lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void GlacierUniverse::drop(float strength) {
-    dropMode_ = true;
-    swell_ = std::max(swell_, 0.5f + 0.5f * strength);
-}
-
-void GlacierUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+void GlacierUniverse::drop(float strength) { (void)strength; drop_ = true; }
 
 vec2 GlacierUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
 TransitionHints GlacierUniverse::hints() const {
-    const Palette p = paletteOf(variant_);
+    const Look& k = LOOKS[variant_];
     TransitionHints h;
-    h.background = lerp(p.deep, p.edge, 0.35f);
-    h.light = false;
-    h.ink = lerp(p.piece[1], p.edge, 0.3f);
-    h.accent = p.edge;
+    const vec3 g = k.glow * k.gain;
+    h.background = {g.x * std::pow(0.3f, k.die.x) * 0.6f, g.y * std::pow(0.3f, k.die.y) * 0.6f, g.z * std::pow(0.3f, k.die.z) * 0.6f};
+    h.ink = lin(k.rim);
+    h.accent = lin(k.accent);
     h.styles = TS_RIPPLE | TS_INK | TS_LUMA;
     return h;
 }
@@ -336,379 +291,175 @@ TransitionHints GlacierUniverse::hints() const {
 float GlacierUniverse::levelFor(float lines) const {
     const float k = std::pow(std::clamp(lines, 0.f, SCENE_REF_LINES) / SCENE_REF_LINES, 0.85f);
     const float extra = lines > SCENE_REF_LINES ? 0.12f * (1.f - std::exp(-(lines - SCENE_REF_LINES) / 40.f)) : 0.f;
-    return waterBottom_ + (waterTop_ - waterBottom_) * (k + extra);
+    return bottom_ + (top_ - bottom_) * (k + extra);
 }
 
-void GlacierUniverse::ripple(float x, float amp, float width) {
-    if ((int)ripples_.size() >= MAX_RIPPLES) {
-        // the oldest gives way
-        auto it = std::max_element(ripples_.begin(), ripples_.end(), [](const Ripple& a, const Ripple& b) { return a.age < b.age; });
-        *it = {x, 0.f, amp, width};
-        return;
-    }
-    ripples_.push_back({x, 0.f, amp, width});
-}
-
-float GlacierUniverse::surface(float x) const {
-    float s = level_;
-    for (const Ripple& r : ripples_) {
-        const float d = std::fabs(x - r.x), front = 2.2f * r.age;
-        const float env = std::exp(-((d - front) / (r.width + 0.5f * r.age)) * ((d - front) / (r.width + 0.5f * r.age))) * std::exp(-1.4f * r.age);
-        s += r.amp * env * std::cos((d - front) * 3.f / r.width);
-    }
-    return s;
-}
-
-// water hitting water or the floor: a few droplets thrown up and a small crown
-void GlacierUniverse::splash(vec2 p, const vec3& col, int n, float strength) {
-    for (int i = 0; i < n && (int)motes_.size() < MAX_MOTES; i++) {
-        Mote m;
-        m.kind = 5;
-        m.p = p;
-        m.v = V(rng_.range(-1.4f, 1.4f) * strength, rng_.range(1.2f, 2.8f) * strength);
-        m.life = rng_.range(0.25f, 0.45f);
-        m.size = rng_.range(0.035f, 0.055f);
-        m.col = col;
-        m.alpha = 0.9f;
-        motes_.push_back(m);
-    }
-    if ((int)motes_.size() < MAX_MOTES) {
-        Mote c;
-        c.kind = 6;
-        c.p = p;
-        c.life = 0.3f;
-        c.size = 0.16f * strength;
-        c.col = col;
-        c.alpha = 0.8f;
-        motes_.push_back(c);
-    }
+void GlacierUniverse::ring(float x, float z, float k) {
+    if (rings_.size() >= 6) rings_.erase(rings_.begin());
+    rings_.push_back({x, z, 0.f, k});
 }
 
 // =====================================================================================================
-// Game events
+// Game events, blocks
 // =====================================================================================================
 
-void GlacierUniverse::syncIds(const Game& g) {
-    std::unordered_map<int32_t, int> known; // (cells not seen locked: one id for each piece the game knows)
-    for (int y = 0; y < Game::H; y++)
-        for (int x = 0; x < Game::W; x++) {
-            const bool full = g.cell(x, y).type >= 0;
-            if (full && !ids_[y][x]) {
-                const int32_t pc = g.cell(x, y).piece;
-                if (pc <= 0) ids_[y][x] = nextId_++;
-                else {
-                    auto it = known.find(pc);
-                    ids_[y][x] = it != known.end() ? it->second : (known[pc] = nextId_++);
-                }
-            }
-            else if (!full) { ids_[y][x] = 0; flash_[y][x] = 0.f; }
-        }
+namespace {
+// which neighbours of a cell belong to its piece: left, right, below, above, then the corners (below left, below right,
+// above left, above right)
+constexpr int NX[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, NY[8] = {0, 0, 1, -1, 1, 1, -1, -1}; // (rows count downward)
+int maskOf(const int (&c)[4][2], int i) {
+    int m = 0;
+    for (int k = 0; k < 8; k++)
+        for (int j = 0; j < 4; j++)
+            if (c[j][0] == c[i][0] + NX[k] && c[j][1] == c[i][1] + NY[k]) m |= 1 << k;
+    return m;
 }
+int maskAt(const Game& g, int x, int y) {
+    int m = 0;
+    for (int k = 0; k < 8; k++) {
+        const int nx = x + NX[k], ny = y + NY[k];
+        if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
+        if (g.samePiece(x, y, nx, ny) && std::fabs(g.rowOffset(ny) - g.rowOffset(y)) < 1e-3f) m |= 1 << k;
+    }
+    return m;
+}
+} // namespace
 
 void GlacierUniverse::onEvent(const GameEvent& ev, const Game& game) {
+    (void)game;
     switch (ev.type) {
-    case GameEvent::Lock: {
-        const int id = nextId_++; // (one block of ice)
-        for (auto& c : ev.cells)
-            if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) {
-                ids_[c.y][c.x] = id;
-                flash_[c.y][c.x] = 1.f;
-            }
-        break;
-    }
-    case GameEvent::HardDrop: {
-        // a breath of mist pushed out at the contact, under the piece
-        float yLo = 99.f, xLo = 99.f, xHi = -99.f;
-        for (auto& c : ev.cells) yLo = std::min(yLo, layout::cellPos((float)c.x, (float)c.y).y);
-        for (auto& c : ev.cells) {
-            const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            if (p.y > yLo + 0.01f) continue;
-            xLo = std::min(xLo, p.x);
-            xHi = std::max(xHi, p.x);
-        }
-        if (xLo > xHi) break;
-        for (int i = 0; i < 6 && (int)motes_.size() < MAX_MOTES; i++) {
-            Mote m;
-            const float side = i % 2 ? 1.f : -1.f;
-            m.p = V((side > 0 ? xHi + 0.4f : xLo - 0.4f) + rng_.range(-0.2f, 0.2f), yLo - 0.42f + rng_.range(0.f, 0.2f));
-            m.v = V(side * rng_.range(0.8f, 1.6f), rng_.range(0.1f, 0.4f));
-            m.life = rng_.range(0.7f, 1.1f);
-            m.size = rng_.range(0.35f, 0.55f);
-            m.col = lerp(pal_.edge, pal_.open, 0.6f);
-            m.alpha = 0.12f;
-            m.kind = 4;
-            m.seed = rng_.uniform();
-            motes_.push_back(m);
-        }
-        break;
-    }
     case GameEvent::Clear: {
-        bool rows[Game::H] = {};
-        for (auto& c : ev.cells)
-            if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
-        const int lines = std::max(1, ev.count);
-        float yLo = 99.f, yHi = -99.f;
-        for (auto& cl : ev.cells) {
-            if (cl.y < Game::HIDDEN || cl.y >= Game::H || cl.x < 0 || cl.x >= Game::W) continue;
-            const vec3 p = layout::cellPos((float)cl.x, (float)cl.y);
-            yLo = std::min(yLo, p.y);
-            yHi = std::max(yHi, p.y);
-            const int id = ids_[cl.y][cl.x] ? ids_[cl.y][cl.x] : nextId_++;
-            const float delay = MELT_STAGGER * std::fabs(cl.x - 4.5f);
-            const float seed = (float)(id % 997) * 0.731f;
-            melting_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), seed, 0.f, delay});
-            const vec3 water = lerp(pal_.piece[std::clamp(cl.type, 0, 6)], pal_.open, 0.5f);
-            // it sublimates: a breath of frost mist and a few glints of powder lifting off it as it is eaten away
-            for (int i = 0; i < 3 && (int)motes_.size() < MAX_MOTES; i++) {
-                Mote m;
-                m.kind = i == 0 ? 4 : 0;
-                m.p = V(p.x + rng_.range(-0.3f, 0.3f), p.y + rng_.range(-0.3f, 0.3f));
-                m.v = V(rng_.range(-0.35f, 0.35f), rng_.range(0.25f, 0.8f));
-                m.age = -(delay + MELT_U * rng_.range(0.2f, 0.6f));
-                m.life = i == 0 ? rng_.range(0.8f, 1.2f) : rng_.range(0.9f, 1.6f);
-                m.size = i == 0 ? rng_.range(0.4f, 0.6f) : rng_.range(0.05f, 0.09f);
-                m.col = i == 0 ? lerp(pal_.edge, pal_.open, 0.6f) : lerp(water, vec3(1.f), 0.6f);
-                m.alpha = i == 0 ? 0.1f : 0.85f;
-                m.seed = rng_.uniform();
-                motes_.push_back(m);
-            }
+        for (const auto& c : ev.cells) {
+            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            const vec3 p = layout::cellPos((float)c.x, (float)c.y);
+            int m = 0; // (a melting cube runs on into the one beside it of the same color)
+            for (const auto& o : ev.cells)
+                if (o.y == c.y && o.type == c.type) m |= o.x == c.x - 1 ? 1 : o.x == c.x + 1 ? 2 : 0;
+            melting_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, MELT_STAGGER * std::fabs(c.x - 4.5f)});
         }
-        if (yLo <= yHi) {
-            // a sheet spills from each end of the rows and runs down the outside of the glass into the pool; the first
-            // brings the surge
-            for (int side = -1; side <= 1; side += 2) {
-                Stream st;
-                st.sheet = true;
-                st.x = side * 5.52f;
-                st.y0 = st.y1 = 0.5f * (yLo + yHi) + 0.1f;
-                st.start = 0.12f + rng_.range(0.f, 0.08f);
-                st.stop = st.start + 0.6f + 0.12f * lines;
-                st.hw = 0.06f + 0.012f * lines;
-                st.seed = rng_.uniform();
-                st.col = lerp(pal_.edge, pal_.open, 0.5f);
-                st.surge = side < 0 ? 0.05f + 0.025f * lines : 0.f;
-                streams_.push_back(st);
-            }
-            riseHold_ = 2.5f; // (until the first sheet reaches the pool)
-        } else ripple(0.f, 0.05f + 0.025f * lines, 1.4f);
-        {
-            int nb[Game::H][Game::W] = {};
-            float nf[Game::H][Game::W] = {};
-            int dst = Game::H - 1;
-            for (int y = Game::H - 1; y >= 0; y--) {
-                if (rows[y]) continue;
-                std::memcpy(nb[dst], ids_[y], sizeof(ids_[y]));
-                std::memcpy(nf[dst], flash_[y], sizeof(flash_[y]));
-                dst--;
-            }
-            std::memcpy(ids_, nb, sizeof(ids_));
-            std::memcpy(flash_, nf, sizeof(flash_));
-        }
+        const float k = 0.7f + 0.25f * std::max(1, ev.count);
+        ring(-6.f, -3.f, k);
+        ring(6.f, -3.f, k);
         break;
     }
     case GameEvent::TopOut:
         overT_ = 0.f;
-        overCells_.clear();
-        for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
-            const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), (float)(ids_[c.y][c.x] % 997) * 0.731f, (float)c.y});
-        }
+        over_.clear();
+        for (const auto& c : ev.cells)
+            if (c.y >= Game::HIDDEN && c.y < Game::H && c.x >= 0 && c.x < Game::W) {
+                int m = 0;
+                for (const auto& o : ev.cells)
+                    if (o.type == c.type)
+                        for (int k = 0; k < 8; k++)
+                            if (o.x == c.x + NX[k] && o.y == c.y + NY[k]) m |= 1 << k;
+                over_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), m});
+            }
         break;
     default: break;
     }
 }
 
-// =====================================================================================================
-// Cubes
-// =====================================================================================================
-
-void GlacierUniverse::cube(float x, float y, float half, float seed, const vec3& tint, float alpha, int mode, float erase,
-                           float flash, float frost) {
+void GlacierUniverse::cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog, float flash, float frost) {
     if (alpha <= 0.003f) return;
-    cells_.push_back({{x, y, half, seed}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, flash, frost}, {(float)nbMask_, 0.f, 0.f, 0.f}});
-}
-
-// A piece's cube i: which of its neighbours (left, right, below, above) are the same piece's (the cubes of a piece
-// are one block of ice)
-static int pieceMask(const int (&cells)[4][2], int i) {
-    int m = 0;
-    for (int j = 0; j < 4; j++) {
-        const int ox = cells[j][0] - cells[i][0], oy = cells[j][1] - cells[i][1];
-        if (ox == -1 && oy == 0) m |= 1;
-        if (ox == 1 && oy == 0) m |= 2;
-        if (ox == 0 && oy == 1) m |= 4;
-        if (ox == 0 && oy == -1) m |= 8;
-    }
-    return m;
+    const vec3 c = hex(LOOKS[variant_].piece[std::clamp(type, 0, 6)]);
+    cells_.push_back({{x, y, half, 0.f}, {c.x, c.y, c.z, alpha}, {(float)mode, prog, flash, frost}, {(float)mask, 0.f, 0.f, 0.f}});
 }
 
 void GlacierUniverse::buildBoard(const Game& g) {
-    // (the drop's sun turns the cubes to its pastels, all at once: a cube's look never depends on when it locked)
-    const float warm = warm_;
-    auto tintOf = [&](int t) { return lerp(pal_.piece[std::clamp(t, 0, 6)], pal_.warm[std::clamp(t, 0, 6)], warm); };
-    // the sublimating cubes first (the rows coming down cover them), where they were
-    for (const Melting& m : melting_)
-        cube(m.x, m.y, 0.5f, m.seed, tintOf(m.type), 1.f, 2, saturate((m.t - m.delay) / MELT_U), 0.f, 0.f);
+    for (const Melting& m : melting_) cell(m.x, m.y, 0.5f, m.type, 1.f, 2, m.mask, saturate((m.t - m.delay) / (MELT_T - 6.f * MELT_STAGGER)));
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            // its neighbours of the same piece (left, right, below, above; where both rows rest still): one block
-            nbMask_ = 0;
-            const int dxs[4] = {-1, 1, 0, 0}, dys[4] = {0, 0, 1, -1};
-            for (int k = 0; k < 4; k++) {
-                const int nx = x + dxs[k], ny = y + dys[k];
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H || g.cell(nx, ny).type < 0) continue;
-                if (g.rowOffset(ny) == g.rowOffset(y) && ids_[ny][nx] == ids_[y][x]) nbMask_ |= 1 << k;
-            }
-            cube(p.x, p.y, 0.5f, (float)(ids_[y][x] % 997) * 0.731f, tintOf(c.type), 1.f, 0, 0.f, flash_[y][x], 0.f);
-            nbMask_ = 0;
+            cell(p.x, p.y, 0.5f, c.type, 1.f, 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash));
         }
-    // game over: rime creeps down the stack from the top
     if (overT_ >= 0.f)
-        for (const OverCell& o : overCells_) {
-            const float rowFrac = (o.row - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
-            cube(o.x, o.y, 0.5f, o.seed, tintOf(o.type), 1.f, 0, 0.f, 0.f, smoothstepf(rowFrac * 0.6f, rowFrac * 0.6f + 0.35f, over_));
+        for (const Over& o : over_) {
+            const vec3 p = layout::cellPos((float)o.x, (float)o.y);
+            const float r = (o.y - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
+            cell(p.x, p.y, 0.5f, o.type, 1.f, 0, o.mask, 0.f, 0.f, smoothstepf(r * 0.6f, r * 0.6f + 0.35f, overK_));
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
-        int cells[4][2];
-        g.pieceCells(p, cells);
+        int c[4][2];
+        g.pieceCells(p, c);
         Piece gp = p;
         gp.y = g.ghostY();
         if (gp.y > p.y) {
             int gc[4][2];
             g.pieceCells(gp, gc);
-            for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
-                const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cube(w.x, w.y, 0.5f, 0.f, tintOf(p.type), 0.85f, 1, 0.f, 0.f, 0.f);
+            for (int i = 0; i < 4; i++) {
+                if (gc[i][1] < Game::HIDDEN) continue;
+                const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
+                cell(w.x, w.y, 0.5f, p.type, 1.f, 1, maskOf(gc, i));
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
-            const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            nbMask_ = pieceMask(cells, i);
-            cube(w.x, w.y, 0.5f, 400.f + p.type * 7.f + i * 1.9f, tintOf(p.type), 1.f, 0, 0.f, 0.f, 0.f);
-            nbMask_ = 0;
+            if (c[i][1] < Game::HIDDEN - 1) continue;
+            const vec3 w = layout::cellPos(c[i][0] + dx, c[i][1] + dy);
+            cell(w.x, w.y, 0.5f, p.type, 1.f, 0, maskOf(c, i));
         }
     }
-    auto preview = [&](int type, vec2 center, float sc, float alpha) {
+    auto preview = [&](int type, vec2 at, float sc, float alpha) {
         if (type < 0) return;
-        Piece p{type, 0, 0, 0};
-        int cells[4][2];
-        g.pieceCells(p, cells);
-        float minx = 9, maxx = -9, miny = 9, maxy = -9;
-        for (auto& c : cells) {
-            minx = std::min(minx, (float)c[0]); maxx = std::max(maxx, (float)c[0]);
-            miny = std::min(miny, (float)c[1]); maxy = std::max(maxy, (float)c[1]);
+        int c[4][2];
+        g.pieceCells(Piece{type, 0, 0, 0}, c);
+        float x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+        for (auto& q : c) {
+            x0 = std::min(x0, (float)q[0]); x1 = std::max(x1, (float)q[0]);
+            y0 = std::min(y0, (float)q[1]); y1 = std::max(y1, (float)q[1]);
         }
-        for (int i = 0; i < 4; i++) {
-            const float px = center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, py = center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc;
-            nbMask_ = pieceMask(cells, i);
-            cube(px, py, 0.5f * sc, 600.f + type * 7.f + i * 1.9f, tintOf(type), alpha, 0, 0.f, 0.f, 0.f);
-            nbMask_ = 0;
-        }
+        for (int i = 0; i < 4; i++)
+            cell(at.x + (c[i][0] - (x0 + x1) * 0.5f) * sc, at.y - (c[i][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc, type, alpha, 0, maskOf(c, i));
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
     for (int i = 0; i < 3; i++) {
         const vec3 c = layout::nextCenter(i);
-        if (g.next(i) >= 0) preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i), 1.f);
+        preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i), 1.f);
     }
-}
-
-void GlacierUniverse::sprite(vec2 p, float size, const vec3& col, float alpha, int mode, float stretch, float seed) {
-    if (alpha <= 0.004f || size <= 0.f) return;
-    sprites_.push_back({{p.x, p.y, size, (float)mode}, {col.x, col.y, col.z, alpha}, {stretch, seed, 0.f, 0.f}});
 }
 
 // =====================================================================================================
 // Text
 // =====================================================================================================
 
-void GlacierUniverse::drawPanels(const std::vector<HudRect>& panels) {
-    if (panels.empty()) return;
-    std::vector<float> v;
-    for (const HudRect& r : panels) {
-        const vec3 c = r.custom ? ugl::toLinear(r.color) : r.accent ? pal_.accent : pal_.veil;
-        const float a = std::min(1.f, r.alpha);
-        const float qd[6][6] = {{r.x, r.y, c.x, c.y, c.z, a}, {r.x + r.w, r.y, c.x, c.y, c.z, a}, {r.x + r.w, r.y + r.h, c.x, c.y, c.z, a},
-                                {r.x, r.y, c.x, c.y, c.z, a}, {r.x + r.w, r.y + r.h, c.x, c.y, c.z, a}, {r.x, r.y + r.h, c.x, c.y, c.z, a}};
-        for (auto& p : qd) v.insert(v.end(), p, p + 6);
-    }
-    glUseProgram(progShape_);
-    set2f(progShape_, "uRes", (float)width_, (float)height_);
-    glBindVertexArray(shapeVao_);
-    glBindBuffer(GL_ARRAY_BUFFER, shapeVbo_);
-    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
-    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(v.size() / 6));
-}
-
-// The HUD in Josefin Sans: light, widely spaced capitals in an icy white, the numbers in its regular weight, the
-// variant's name in the ice's pale accent; a soft halo of the cave's shadow under every line, so it reads over the
-// bright ice as over the dark water.
+// Josefin Sans, light, widely spaced, in the ice's white.
 void GlacierUniverse::hudLine(const HudText& h, text::Line& out) {
     text::Font* light = text::font(FONT_LIGHT);
     text::Font* regular = text::font(FONT_REGULAR);
-    const float s = height_ / 1080.f, base = h.scale * 12.f, alpha = saturate(h.alpha);
-    const float br = smoothstepf(0.3f, 0.95f, bridge_.amount);
-    const vec3 ink = ugl::toSrgb(lerp(pal_.ink, bridge_.ink, br)), accent = ugl::toSrgb(lerp(pal_.accent, bridge_.ink, br));
-    float halo = 0.6f;
-    auto put = [&](text::Font* f, const std::string& t, float size, float track, const vec3& c, float a, float dy = 0.f) {
-        out.add(t, f, size, c, track / size, saturate(a));
-        out.dy = dy;
-    };
+    const float base = h.scale * 12.f, alpha = saturate(h.alpha), br = smoothstepf(0.3f, 0.95f, bridge_.amount);
+    const Look& k = LOOKS[variant_];
+    const vec3 bi = ugl::toSrgb(bridge_.ink), ink = lerp(hex(k.ink), bi, br), acc = lerp(hex(k.accent), bi, br);
+    auto put = [&](text::Font* f, const std::string& t, float size, float track, const vec3& c, float a) { out.add(t, f, size, c, track, saturate(a)); };
     switch (h.role) {
     case HUD_UNIVERSE: {
         std::string name, var;
         text::splitUniverse(h.text, name, var);
-        const float sz = base * 0.8f, vsz = base * 0.66f, a = 0.35f + h.alpha * 1.6f;
-        put(light, text::upper(name), sz, sz * 0.2f, ink, a);
-        if (!var.empty()) {
-            text::Span& v = out.add(var, regular, vsz, accent, 0.12f, saturate(a));
-            v.gap = (base * 0.6f - sz * 0.2f) / vsz;
-            v.dy = (sz - vsz) * 0.5f + 0.723f * vsz - 0.71f * sz;
-        }
-        halo = 0.7f;
+        put(light, text::upper(name), base * 0.8f, 0.2f, ink, 0.35f + h.alpha * 1.6f);
+        if (!var.empty()) out.add(var, regular, base * 0.66f, acc, 0.12f, saturate(0.35f + h.alpha * 1.6f)).gap = 0.8f;
         break;
     }
-    case HUD_SECTION: put(light, text::upper(h.text), base * 1.05f, base * 0.42f, ink, 0.2f + h.alpha * 1.9f); halo = 0.7f; break;
-    case HUD_TITLE: put(regular, h.text, base * 1.05f, base * 0.04f, ink, h.alpha * 1.3f, -base * 0.2f); halo = 0.7f; break;
-    case HUD_INFO: put(regular, text::upper(h.text), base * 0.66f, base * 0.25f, ink, saturate(alpha * 1.2f) * 0.8f); break;
-    case HUD_LABEL: put(regular, text::upper(h.text), base * 0.7f, base * 0.4f, ink, saturate(alpha * 1.2f) * 0.8f); break;
-    case HUD_VALUE: put(regular, h.text, base * 1.15f, base * 0.06f, ink, alpha); break;
-    case HUD_NOTICE: put(light, text::upper(h.text), base * 1.0f, base * 0.25f, accent, alpha); break;
-    case HUD_KEY: put(regular, h.text, base * 0.85f, base * 0.1f, ink, alpha); break;
-    case HUD_TOAST: put(light, text::upper(h.text), base * 1.3f, base * 0.5f, ink, alpha, -base * 0.1f); halo = 0.8f; break;
-    case HUD_TOAST_SUB: put(regular, h.text, base * 0.85f, base * 0.25f, accent, alpha * 0.95f); break;
-    case HUD_DIALOG:
-        if (h.scale >= 3.5f * s) put(light, text::upper(h.text), base * 1.15f, base * 0.4f, ink, alpha, -base * 0.08f);
-        else put(regular, h.text, base * 0.85f, base * 0.12f, h.accent ? accent : ink, alpha);
-        halo = 0.75f;
-        break;
-    default: put(regular, h.text, base * 0.82f, base * 0.1f, h.accent ? accent : ink, alpha); break;
+    case HUD_SECTION: put(light, text::upper(h.text), base * 1.05f, 0.4f, ink, 0.2f + h.alpha * 1.9f); break;
+    case HUD_TITLE: put(regular, h.text, base * 1.05f, 0.04f, ink, h.alpha * 1.3f); break;
+    case HUD_INFO: put(regular, text::upper(h.text), base * 0.66f, 0.36f, ink, alpha); break;
+    case HUD_LABEL: put(regular, text::upper(h.text), base * 0.7f, 0.5f, ink, alpha); break;
+    case HUD_VALUE: put(regular, h.text, base * 1.15f, 0.06f, ink, alpha); break;
+    case HUD_TOAST: put(light, text::upper(h.text), base * 1.3f, 0.4f, ink, alpha); break;
+    default: put(regular, h.text, base * 0.85f, 0.12f, h.accent ? acc : ink, alpha); break;
     }
-    text::Look& k = out.look;
-    k.weight = 0.012f + 0.25f / std::max(1.f, out.spans[0].size);
-    k.halo = ugl::toSrgb(lerp(pal_.veil, bridge_.color, br));
-    k.haloA = halo * (1.f - br);
-    k.haloW = 0.12f;
-    k.haloPow = 2.f;
     out.alpha = (1.f - dimT_ * 0.5f) * fade_;
 }
 
-// The unified HUD's inks: the icy white over the dark water and the deep ice, the cave's deep teal over the bright
-// ice, the pale accent.
 HudInk GlacierUniverse::hudInk(const HudText& h) {
     (void)h;
     const float br = smoothstepf(0.3f, 0.95f, bridge_.amount);
+    const vec3 bi = ugl::toSrgb(bridge_.ink);
     HudInk k;
-    k.pale = ugl::toSrgb(lerp(pal_.ink, bridge_.ink, br));
-    k.deep = k.pale; // (white over the bright ice too: the host's veil keeps it legible)
-    k.accent = ugl::toSrgb(lerp(pal_.accent, bridge_.ink, br));
+    k.pale = lerp(hex(LOOKS[variant_].ink), bi, br);
+    k.deep = k.pale;
+    k.accent = lerp(hex(LOOKS[variant_].accent), bi, br);
     return k;
 }
 
@@ -717,406 +468,303 @@ HudInk GlacierUniverse::hudInk(const HudText& h) {
 // =====================================================================================================
 
 void GlacierUniverse::render(const Frame& f, GLuint fbo) {
-    lattice_.bind();
     const Game& game = f.game;
     const MusicState& music = f.music;
-    const float dt = f.dt;
-    if (!f.bare) syncIds(game); // (a break's blank board keeps the stack's ids)
-    slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.2f, dt);
+    const Look& look = LOOKS[variant_];
+    const float dt = f.dt, adt = f.paused ? 0.f : dt;
+    slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.5f, dt);
     dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
+    fade_ = saturate(f.fade);
     if (overT_ >= 0.f && !f.bare) {
-        if (!game.over()) overT_ = -1.f;
+        if (!game.over()) { overT_ = -1.f; over_.clear(); }
         else overT_ += dt;
     }
-    over_ = approach(over_, overT_ >= 0.f ? saturate(overT_ / 3.f) : 0.f, overT_ >= 0.f ? 10.f : 0.8f, dt);
-    const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.35f, slow_);
+    overK_ = approach(overK_, overT_ >= 0.f ? saturate(overT_ / 3.f) : 0.f, overT_ >= 0.f ? 10.f : 0.8f, dt);
+    const float wdt = adt * lerpf(1.f, 0.35f, slow_);
     time_ += wdt;
-
-    // ---- Staging.
-    if (lvT_ < 1.f) {
-        lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
-        lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
-    }
-    const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    bool sectionKnown = false, sectionDrop = false;
-    for (const HudText& h : f.hud)
-        if (h.role == HUD_SECTION) {
-            sectionKnown = true;
-            sectionDrop = h.text == "DROP";
-        }
-    const bool isDrop = overT_ < 0.f && (sectionKnown ? sectionDrop : dropMode_ && (!music.hasSong || music.speed > 1.26f));
-    // (the light comes in at once with the drop, a burst first; it ebbs slowly after)
-    dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 3.f : 0.35f, dt);
-    if (isDrop && !wasDrop_) dropFlash_ = 1.f;
-    wasDrop_ = isDrop;
-    dropFlash_ = std::max(0.f, dropFlash_ - dt / 1.5f);
-    warm_ = dropAmt_ * (1.f - over_);
-    swell_ = approach(swell_, 0.f, 0.4f, dt);
+    lv_ = approach(lv_, (float)lvl_, 1.2f, dt);
     energyS_ = approach(energyS_, music.hasSong ? music.energy : energy_, 0.6f, dt);
-    {
-        const Palette target = paletteOf(variant_);
-        if (!palSet_) { pal_ = target; palSet_ = true; }
-        else lerpPalette(pal_, target, 1.f - std::exp(-dt * 1.0f));
-    }
-    double beat;
-    if (music.hasSong) beat = music.beat;
-    else {
-        if (!f.paused) ownBeat_ += dt * 2.0;
-        beat = ownBeat_;
-    }
-    // the kicks (at a peak): frost shaken loose from the icicles, glints in the walls
-    const float kickNow = std::max(music.kick, kickIn_) * wp;
-    kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
-    const bool kickHit = kickNow > 0.45f && kickPrev_ <= 0.45f;
-    kickPrev_ = kickNow;
-    glint_ = approach(glint_, kickNow, kickNow > glint_ ? 8.f : 1.5f, dt);
+    const float spb = 60.f / std::clamp(music.hasSong ? music.bpm : 120.f, 40.f, 220.f);
+    double beat = music.beat;
+    if (!music.hasSong) { ownBeat_ += adt * 2.0; beat = ownBeat_; }
 
-    // ---- The water's level: the lines melted (on the 50-line scale; a break: as it was).
+    // ---- The run's water.
     {
         const float lines = f.bare ? std::max(lines_, extraLines(time_) * paceScale()) : paceLines(game, extraLines(time_));
         lines_ = lines;
         float target = levelFor(lines);
-        // (the song's teardown keeps the water it melted: a new game drains it only once the next song plays)
-        if (f.teardown > 0.f) target = std::max(target, level_);
-        // (a clear's water rises once its sheets reach the pool)
-        riseHold_ = std::max(0.f, riseHold_ - dt);
-        if (riseHold_ > 0.f) target = std::min(target, level_);
-        if (!levelSet_) { level_ = target; levelVel_ = 0.f; levelSet_ = true; }
-        // eased: a clear is a soft rise, a quad a longer one; a new game drains it slowly
-        const float vmax = target > level_ ? 0.35f * std::clamp(paceScale(), 1.f, 2.f) : 0.8f;
-        const float want = std::clamp((target - level_) * 1.2f, -vmax, vmax);
-        levelVel_ += (want - levelVel_) * (1.f - std::exp(-3.f * dt));
-        level_ += levelVel_ * dt;
+        if (f.teardown > 0.f) target = std::max(target, runLevel_);
+        if (!levelSet_) { runLevel_ = target; levelSet_ = true; }
+        const float vmax = target > runLevel_ ? 0.35f * std::clamp(paceScale(), 1.f, 2.f) : 0.8f;
+        runVel_ += (std::clamp((target - runLevel_) * 1.2f, -vmax, vmax) - runVel_) * (1.f - std::exp(-3.f * adt));
+        runLevel_ += runVel_ * adt;
     }
-    // ripples: age, a ring every two beats at mid and peak
-    for (Ripple& r : ripples_) r.age += wdt;
-    ripples_.erase(std::remove_if(ripples_.begin(), ripples_.end(), [](const Ripple& r) { return r.age > 4.5f; }), ripples_.end());
+
+    // ---- The flood. The lake draws back over the last two beats; on the hit it is thrown up past the glass.
+    const float run = ws(runLevel_);
+    const bool down = !drop_ || overT_ >= 0.f;
+    const bool foreseen = down && overT_ < 0.f && music.hasSong && music.toDrop >= 0.f && !f.bare;
+    const float LEAD = 0.13f;
+    const bool rise = !down || (foreseen && music.toDrop < LEAD);
+    pull_ = approach(pull_, foreseen && music.toDrop < 2.f * spb && !rise ? 1.f : 0.f, rise ? 14.f : 1.6f / spb, adt);
+    const float base = run - 0.85f * pull_;
     {
-        const double b2 = std::floor(beat / 2.0);
-        if (b2 != lastRippleBeat_ && lastRippleBeat_ >= 0.0 && wm > 0.3f && !f.paused) {
-            float x = rng_.range(6.5f, viewH_.x - 1.f) * (rng_.uniform() < 0.5f ? -1.f : 1.f);
-            ripple(x, 0.015f + 0.02f * wp + 0.01f * dropAmt_, 0.5f);
+        float& y = flood_; // over `run`
+        const float topY = FLOOD_TOP - run;
+        if (rise) {
+            const float want = std::min(70.f, 3.f + (topY - y) * 7.f);
+            floodV_ += (want - floodV_) * (1.f - std::exp(-adt * 40.f));
+            y = std::min(topY, y + floodV_ * adt);
+        } else if (y > 0.f || floodV_ < 0.f) {
+            const float want = -std::min(34.f, 1.2f + y * 4.5f);
+            floodV_ = std::max(want, floodV_ - adt * 60.f - (floodV_ > 0.f ? adt * 260.f : 0.f));
+            y += floodV_ * adt;
+            if (y <= 0.f) { y = 0.f; floodV_ = 0.f; }
         }
-        lastRippleBeat_ = b2;
     }
+    const float level = (flood_ > 0.f ? run : base) + flood_ + (flood_ > 0.f && flood_ < 1.f ? (base - run) * (1.f - flood_) : 0.f);
+    const float share = saturate(flood_ / std::max(1.f, FLOOD_TOP - run));
+    const bool covered = level > 11.5f;
+    // the shafts open once under, over a second or so
+    const bool sunny = rise && share > 0.5f;
+    sunK_ = approach(sunK_, sunny ? 1.f : 0.f, sunny ? 2.8f : 3.2f, adt);
+    if (share > 0.8f) wet_ = 1.f;
+    else if (share <= 0.35f) wet_ = std::max(0.f, wet_ - adt / 5.f);
 
-    // ---- Particles.
-    const bool live = !f.bare && !f.paused;
-    if (live && kickHit) {
-        for (int i = 0; i < 8 && (int)motes_.size() < MAX_MOTES; i++) {
-            Mote m;
-            m.kind = 3;
-            float x = rng_.range(-viewH_.x + 1.f, viewH_.x - 1.f);
-            m.p = V(x, viewC_.y + viewH_.y - rng_.range(0.3f, 2.5f));
-            m.v = V(rng_.range(-0.2f, 0.2f), rng_.range(-1.2f, -0.6f));
-            m.life = rng_.range(3.f, 5.f);
-            m.size = rng_.range(0.05f, 0.1f);
-            m.col = lerp(pal_.open, vec3(1.f), 0.3f);
-            m.alpha = 0.7f;
-            m.seed = rng_.uniform();
-            motes_.push_back(m);
+    // ---- The beats: the shafts sway to one side then the other, open wider on every other one; rings on the lake, a wave
+    // of light through the ice on the bars.
+    const double b = std::floor(beat);
+    if (b != lastBeat_ && lastBeat_ >= 0.0 && !f.paused) {
+        const long n = (long)b;
+        swayTo_ += ((n >> 2) & 1 ? -1.f : 1.f) * 0.75f;
+        if (n % 2 == 0) openTo_ = 1.f;
+        const bool wave = lvl_ == 2 ? n % 4 == 0 : lvl_ == 1 ? n % 8 == 0 : n % 16 == 0;
+        if (wave) { run_ = -8.f; runK_ = 0.35f + 0.25f * lvl_; }
+        if (n % 4 == 0 && share < 0.1f && lvl_ > 0) ring(rng_.range(7.f, 24.f) * (rng_.uniform() < 0.5f ? -1.f : 1.f), rng_.range(-26.f, -4.f), 0.35f + 0.2f * lvl_);
+        if (n % 2 == 0 && covered && bubbles_.size() < 8) {
+            const float x = rng_.range(12.2f, 19.5f) * (rng_.uniform() < 0.5f ? -1.f : 1.f);
+            for (int i = 0; i < 2; i++) bubbles_.push_back({x + rng_.range(-0.6f, 0.6f), -13.f - 1.1f * i, rng_.range(0.10f, 0.24f), rng_.range(4.2f, 5.6f), rng_.range(0.f, TAU)});
         }
     }
-    if (!f.paused) {
-        // a slow fall of snow and frost through the cave, a little more with the energy
-        ambientAcc_ += wdt * (4.f + 4.f * energyS_ + 3.f * dropAmt_);
-        while (ambientAcc_ >= 1.f) {
-            ambientAcc_ -= 1.f;
-            if ((int)motes_.size() >= MAX_MOTES) continue;
-            Mote m;
-            m.kind = 3;
-            m.p = V(rng_.range(-viewH_.x, viewH_.x), viewC_.y + viewH_.y + 0.3f);
-            m.v = V(rng_.range(-0.15f, 0.15f), rng_.range(-0.7f, -0.35f));
-            m.life = rng_.range(8.f, 14.f);
-            m.size = rng_.range(0.035f, 0.1f);
-            m.col = lerp(pal_.open, vec3(1.f), 0.2f);
-            m.alpha = rng_.range(0.35f, 0.7f);
-            m.seed = rng_.uniform();
-            motes_.push_back(m);
-        }
-    }
-    for (Mote& m : motes_) {
-        const float mdt = m.kind == 1 || m.kind >= 5 ? dt : wdt; // (the melt's water at the real speed, like the melt)
-        m.age += mdt;
-        if (m.age < 0.f) continue;
-        if (m.kind == 5 || m.kind == 6) {
-            if (m.kind == 5) {
-                m.v.y -= 14.f * dt;
-                m.p = vec2{m.p.x + m.v.x * dt, m.p.y + m.v.y * dt};
-            }
-            continue;
-        }
-        if (m.kind == 1) {
-            m.v.y -= 16.f * mdt;
-            m.p = vec2{m.p.x + m.v.x * mdt, m.p.y + m.v.y * mdt};
-            const float water = surface(m.p.x);
-            if (m.p.y < std::max(water, m.stop)) {
-                if (water >= m.stop) {
-                    if (m.seed < 0.5f) ripple(m.p.x, 0.016f, 0.28f); // gone into the water
-                } else splash(V(m.p.x, m.stop), m.col, 2, 0.45f); // on the stack or the floor
-                m.age = m.life;
-            }
-            continue;
-        }
-        m.p = vec2{m.p.x + m.v.x * mdt, m.p.y + m.v.y * mdt};
-        if (m.kind == 3) m.p.x += std::sin(m.age * 1.3f + m.seed * 20.f) * 0.25f * mdt;
-        if (m.kind == 4) m.v = vec2{m.v.x * std::exp(-2.2f * mdt), m.v.y * std::exp(-1.f * mdt)};
-        // frost settles on the water: gone
-        if (m.kind == 3 && m.p.y < level_) m.age = m.life;
-    }
-    motes_.erase(std::remove_if(motes_.begin(), motes_.end(), [](const Mote& m) { return m.age >= m.life; }), motes_.end());
-    for (auto& md : melting_) md.t += dt;
-    melting_.erase(std::remove_if(melting_.begin(), melting_.end(), [](const Melting& x) { return x.t > MELT_T; }), melting_.end());
-    if ((int)streams_.size() > MAX_STREAMS) streams_.erase(streams_.begin(), streams_.end() - MAX_STREAMS);
-    for (Stream& st : streams_) {
-        st.t += dt;
-        if (st.t < st.start) continue;
-        const float end = surface(st.x);
-        st.v1 = std::min(STREAM_V, st.v1 + STREAM_G * dt);
-        st.y1 = std::max(std::min(end, st.y0), st.y1 - st.v1 * dt);
-        if (st.t > st.stop) {
-            st.v0 = std::min(STREAM_V, st.v0 + STREAM_G * dt);
-            st.y0 -= st.v0 * dt;
-        }
-        const bool pool = end > WELL_FLOOR + 0.01f || st.sheet;
-        if (!st.arrived && st.y1 <= end + 1e-3f && st.t > st.start + 0.02f) {
-            // the water arrives: a splash, a ring where it falls into the pool, the clear's surge with the first sheet
-            st.arrived = true;
-            if (pool) ripple(st.x, st.sheet ? 0.03f : 0.016f, st.sheet ? 0.4f : 0.28f);
-            if (st.surge > 0.f) {
-                ripple(0.f, st.surge, 1.4f);
-                riseHold_ = 0.f;
-            }
-            splash(V(st.x, end), st.col, st.sheet ? 6 : 3, st.sheet ? 1.f : 0.7f);
-        }
-        if (st.arrived && st.y0 > end) {
-            // while it pours: droplets kept thrown up where it lands
-            st.sprayAcc += dt * (st.sheet ? 26.f : 12.f);
-            while (st.sprayAcc >= 1.f) {
-                st.sprayAcc -= 1.f;
-                splash(V(st.x + rng_.range(-1.f, 1.f) * st.hw, end), st.col, 1, st.sheet ? 0.8f : 0.55f);
-            }
-        }
-    }
-    streams_.erase(std::remove_if(streams_.begin(), streams_.end(), [&](const Stream& st) {
-        return st.t > st.start && st.y0 <= surface(st.x) + 1e-3f; }), streams_.end());
-    for (auto& row : flash_)
-        for (float& v : row) v = approach(v, 0.f, 5.f, dt);
+    lastBeat_ = b;
+    sway_ = approach(sway_, swayTo_, 1.6f / spb, wdt);
+    openTo_ = approach(openTo_, 0.f, 1.3f / spb, wdt);
+    open2_ = approach(open2_, openTo_, 6.f, wdt); // (they open smoothly: nothing jumps)
+    lightT_ += wdt * (0.35f + 0.95f * share); // (the beams of a chorus turn slowly)
+    waterT_ += wdt * (1.f + 0.6f * share);
+    run_ += wdt * 34.f;
+    for (Ring& r : rings_) r.age += wdt;
+    rings_.erase(std::remove_if(rings_.begin(), rings_.end(), [](const Ring& r) { return r.age > 5.f; }), rings_.end());
 
-    const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
-    const float world = 1.f - smoothstepf(0.f, 0.7f, bridge);
-    sprites_.clear();
-    for (const Mote& m : motes_) {
-        if (m.age < 0.f) continue;
-        if (f.bare && m.kind != 3) continue;
-        const float t = m.age / m.life;
-        float a = m.alpha;
-        if (m.kind == 1) a *= 1.f;
-        else if (m.kind == 5) a *= 1.f - smoothstepf(0.5f, 1.f, t);
-        else if (m.kind == 6) a *= 1.f - t;
-        else a *= smoothstepf(0.f, 0.12f, t) * (1.f - smoothstepf(0.6f, 1.f, t));
-        if (m.kind == 3) a *= world;
-        if (m.kind == 5) sprite(m.p, m.size, m.col, a, 1, 1.3f, m.seed);
-        else if (m.kind == 6) sprite(m.p, m.size * (0.6f + 1.4f * t), m.col, a, 6, 0.45f, m.seed);
-        else sprite(m.p, m.kind == 4 ? m.size * (1.f + 1.2f * t) : m.size, m.col, a, m.kind, m.kind == 1 ? 1.4f : 1.f, m.seed);
+    // ---- Bubbles: a handful thrown up with the flood, then a pair now and then.
+    if (floodV_ > 40.f && bubbles_.size() < 10 && !f.paused && rng_.uniform() < adt * 40.f)
+        bubbles_.push_back({rng_.range(layout::compact ? 6.f : 12.f, 20.f) * (rng_.uniform() < 0.5f ? -1.f : 1.f), std::min(level, 8.f) - rng_.range(1.5f, 9.f), rng_.range(0.14f, 0.5f), rng_.range(5.f, 9.f), rng_.range(0.f, TAU)});
+    for (Bubble& u : bubbles_) {
+        u.y += (u.v + 5.f * std::sqrt(u.r)) * wdt;
+        u.x += 0.5f * std::sin(u.ph + time_ * 5.f) * wdt;
     }
-    // the melt's water spilling down outside the glass: a thin sheet (its quad twice its width, for the meander)
-    if (!f.bare)
-        for (const Stream& st : streams_) {
-            const float half = 0.5f * (st.y0 - st.y1);
-            if (st.t < st.start || half < 0.005f) continue;
-            const float qw = 2.f * st.hw;
-            sprites_.push_back({{st.x, 0.5f * (st.y0 + st.y1), qw, 5.f}, {st.col.x, st.col.y, st.col.z, 1.f - bridge},
-                                {half / qw, st.seed, half, st.sheet ? 1.f : 0.f}});
+    bubbles_.erase(std::remove_if(bubbles_.begin(), bubbles_.end(), [&](const Bubble& u) { return u.y > std::min(level - u.r, 13.f); }), bubbles_.end());
+
+    // ---- The walls drip after it, into the lake.
+    if (wet_ > 0.f && share < 0.05f && !f.paused) {
+        dripAcc_ += adt * 9.f * wet_ * wet_;
+        while (dripAcc_ >= 1.f) {
+            dripAcc_ -= 1.f;
+            if (drops_.size() < 24) drops_.push_back({vec3(rng_.range(-34.f, 34.f), rng_.range(11.f, 16.f), rng_.range(-26.f, -4.f)), 0.f});
         }
-    cells_.clear();
-    if (!f.bare) buildBoard(game);
+    }
+    for (Drop& d : drops_) {
+        d.v += 26.f * wdt;
+        d.p.y -= d.v * wdt;
+        if (d.p.y < level) { if (share < 0.05f) ring(d.p.x, d.p.z, 0.45f); d.p.y = -99.f; }
+    }
+    drops_.erase(std::remove_if(drops_.begin(), drops_.end(), [](const Drop& d) { return d.p.y < -50.f; }), drops_.end());
+    for (Melting& m : melting_) m.t += dt;
+    melting_.erase(std::remove_if(melting_.begin(), melting_.end(), [](const Melting& m) { return m.t > MELT_T; }), melting_.end());
 
-    // the light reaching the cave around a song: from the opening outward, and back
-    const float su = f.setup, td = f.teardown;
-    const float rOpen = smoothstepf(0.f, 0.4f, su) * (1.f - smoothstepf(0.7f, 1.f, td));
-    const float rFar = smoothstepf(0.12f, 0.55f, su) * (1.f - smoothstepf(0.5f, 0.9f, td));
-    const float rMid = smoothstepf(0.28f, 0.7f, su) * (1.f - smoothstepf(0.3f, 0.75f, td));
-    const float rNear = smoothstepf(0.42f, 0.85f, su) * (1.f - smoothstepf(0.1f, 0.6f, td));
-    const float breath = (0.72f + 0.16f * energyS_ + 0.1f * wm + 0.06f * wp + 0.06f * swell_ + 0.08f * dropAmt_) * lerpf(1.f, 0.7f, pal_.night * 0.3f);
+    const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount)), worldA = smoothstepf(0.f, 0.7f, bridge);
+    const float reveal = smoothstepf(0.f, 0.85f, f.setup) * (1.f - smoothstepf(0.1f, 1.f, f.teardown)) * (1.f - 0.72f * overK_);
+    const float wp = smoothstepf(1.f, 2.f, lv_), wm = smoothstepf(0.f, 1.f, lv_);
 
-    // =========================================================== the cave (reduced resolution)
-    {
-        caveT_.bind();
+    bake(caves_[1], bandsOf()); // (its fine cave, a band a frame until it is whole)
+
+    // =========================================================== the waves' light
+    if (share > 0.f || sunK_ > 0.002f || wp > 0.f) {
+        caustic_.bind();
         glDisable(GL_BLEND);
-        glUseProgram(progCave_);
-        set2f(progCave_, "uViewC", viewC_.x, viewC_.y);
-        set2f(progCave_, "uViewH", viewH_.x, viewH_.y);
-        set1f(progCave_, "uPx", 2.f * viewH_.y / caveT_.h);
-        set1f(progCave_, "uTime", time_);
-        set1f(progCave_, "uBreath", breath);
-        set1f(progCave_, "uDrop", dropAmt_ * (1.f - over_));
-        set1f(progCave_, "uShaft", (0.16f + 0.12f * wm + 0.12f * wp + 0.2f * dropAmt_ + 0.15f * swell_) * (1.f - 0.5f * pal_.night));
-        set1f(progCave_, "uSlow", slow_);
-        set1f(progCave_, "uAurora", pal_.aurora);
-        set1f(progCave_, "uNight", pal_.night);
-        set1f(progCave_, "uGlint", glint_);
-        set1i(progCave_, "uSamples", 4);
-        set1f(progCave_, "uWorldA", world);
-        set4f(progCave_, "uReveal", rOpen, rFar, rMid, rNear);
-        set3f(progCave_, "uDeep", pal_.deep);
-        set3f(progCave_, "uEdge", pal_.edge);
-        set3f(progCave_, "uFar", pal_.far);
-        set3f(progCave_, "uOpen", pal_.open);
-        set3f(progCave_, "uFloor", pal_.floor);
-        set3f(progCave_, "uShaftC", lerp(pal_.shaft, pal_.glowA, 0.45f * dropAmt_));
-        // the drop's sun bursting from the opening (its warm rays turning round it), the outer cave kept cold
-        set1f(progCave_, "uWarm", warm_);
-        set3f(progCave_, "uSunC", pal_.sun);
-        set2f(progCave_, "uSunP", SUN.x, SUN.y);
-        set3f(progCave_, "uGlowA", pal_.glowA);
-        set3f(progCave_, "uGlowB", pal_.glowB);
-        set3f(progCave_, "uBridgeCol", bridge_.color);
-        set4f(progCave_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]);
-        set4f(progCave_, "uColR", layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3]);
+        glUseProgram(progCaustic_);
+        set1f(progCaustic_, "uTime", lightT_);
         ugl::drawFullscreen();
-        glBindTexture(GL_TEXTURE_2D, caveT_.tex);
+        glBindTexture(GL_TEXTURE_2D, caustic_.tex);
         glGenerateMipmap(GL_TEXTURE_2D);
     }
 
-    // the water's uniforms (the same surface in the water's body and in the post)
-    float rip[MAX_RIPPLES * 4] = {};
-    for (int i = 0; i < (int)ripples_.size() && i < MAX_RIPPLES; i++) {
-        rip[i * 4 + 0] = ripples_[i].x;
-        rip[i * 4 + 1] = ripples_[i].age;
-        rip[i * 4 + 2] = ripples_[i].amp;
-        rip[i * 4 + 3] = ripples_[i].width;
+    // =========================================================== the picture
+    world_.bind();
+    glDisable(GL_BLEND);
+    const GLuint p = progWorld_;
+    glUseProgram(p);
+    const Cave& cave = caves_[caves_[1].done >= bandsOf() ? 1 : 0];
+    const GLuint tex[4] = {cave.tex[0], cave.tex[1], cave.tex[2], caustic_.tex};
+    const char* names[4] = {"uPlace", "uLightT", "uMatterT", "uCaustic"};
+    for (int i = 0; i < 4; i++) {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, tex[i]);
+        set1i(p, names[i], i);
     }
-    const float waveA = (0.035f + 0.025f * wm + 0.02f * wp) * (1.f - over_ * 0.8f);
-    auto waterUniforms = [&](GLuint prog) {
-        set1f(prog, "uLevel", level_);
-        set1f(prog, "uWaveA", waveA);
-        set1f(prog, "uWaveT", time_);
-        glUniform4fv(ugl::U(prog, "uRip[0]"), MAX_RIPPLES, rip);
-    };
-    const float waterA = world;
-
-    // =========================================================== the scene (full resolution)
-    sceneT_.bind();
-    glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, caveT_.tex);
-    set1i(progComp_, "uCave", 0);
-    set2f(progComp_, "uViewC", viewC_.x, viewC_.y);
-    set2f(progComp_, "uViewH", viewH_.x, viewH_.y);
-    set3f(progComp_, "uWater", pal_.water);
-    set3f(progComp_, "uWaterHi", pal_.waterHi);
-    set3f(progComp_, "uOpen", pal_.open);
-    set1f(progComp_, "uTime", time_);
-    set1f(progComp_, "uWaterA", waterA);
-    set3f(progComp_, "uDeep", pal_.deep);
-    set3f(progComp_, "uEdge", pal_.edge);
-    set2f(progComp_, "uRes", (float)width_, (float)height_);
-    set1f(progComp_, "uLight", breath * lerpf(0.04f, 1.f, rNear));
+    set2f(p, "uViewC", viewC_.x, viewC_.y);
+    set2f(p, "uViewH", viewH_.x / scale_, viewH_.y / scale_);
+    set3f(p, "uEye", eye_);
+    set4f(p, "uOpenAt", open_.x, open_.y, open_.z, open_.w);
+    set1f(p, "uTime", waterT_);
+    set1f(p, "uPx", 2.f * viewH_.y / scale_ / world_.h);
+    set1f(p, "uLevel", level);
+    set1f(p, "uWave", (0.4f + 0.2f * wm + 0.2f * wp + 1.3f * pull_) * (1.f - 0.8f * overK_));
+    set1f(p, "uTilt", 1.15f * saturate(std::fabs(floodV_) / 45.f) * smoothstepf(0.f, 0.12f, share));
+    set4f(p, "uLook", look.gain * (0.66f + 0.10f * wm + 0.26f * wp + 0.10f * energyS_), run_, runK_, wet_ * (1.f - share));
+    set4f(p, "uUnder", sunK_ * (0.80f + 0.30f * open2_ + 0.10f * energyS_) * (1.f - 0.5f * overK_), sway_, 0.f, share);
+    set3f(p, "uGlow", look.glow);
+    set3f(p, "uGlow2", lin(look.glow2));
+    set3f(p, "uDie", look.die);
+    set3f(p, "uSky", lin(look.sky));
+    set3f(p, "uSkyHi", lin(look.skyHi));
+    set3f(p, "uSun", lin(look.sun));
+    set3f(p, "uWater", lin(look.water));
+    set3f(p, "uSea", lin(look.sea));
+    set3f(p, "uSea2", lin(look.sea2));
+    set1f(p, "uHue", 0.10f * waterT_ + 0.10f * sway_);
     {
-        // (clear of the HUD's corner lines and of the well)
-        const float fl[5 * 4] = {-14.2f, 0.f, 1.1f, 0.08f, -11.9f, 0.f, 0.7f, -0.12f, 12.8f, 0.f, 1.3f, -0.05f,
-                                 16.3f, 0.f, 0.85f, 0.15f, 19.4f, 0.f, 1.6f, 0.04f};
-        glUniform4fv(ugl::U(progComp_, "uFloat[0]"), 5, fl);
+        // the lamp: beyond the opening, on the axis of its passage (as in BAKE_FS), so that its beams fan out from it
+        const vec3 out(open_.x, open_.y, open_.z), in(open_.x * 0.6f, open_.y - 9.f, -40.f), axis = normalize(in - out);
+        const vec3 mouth = lerp(out, in, 0.75f), lamp = mouth - normalize(axis + vec3(-0.24f, -0.30f, -0.12f)) * 34.f;
+        set3f(p, "uLamp", lamp);
+        set4f(p, "uMouth", mouth.x, mouth.y, mouth.z, open_.w * 1.05f);
+        set3f(p, "uSunDir", normalize(lamp - eye_));
     }
-    waterUniforms(progComp_);
+    set1f(p, "uVar", (float)variant_);
+    set1f(p, "uWhite", look.white);
+    set1f(p, "uSoft", look.soft);
+    set1f(p, "uBeam", wp * (1.f - share) * (1.f - overK_));
+    set1f(p, "uSlow", slow_);
+    set1f(p, "uReveal", reveal);
+    set1f(p, "uLowQ", gfx::effectsLow() ? 1.f : 0.f);
+    {
+        float r[6][4] = {}, u[10][4] = {};
+        for (size_t i = 0; i < rings_.size() && i < 6; i++) { r[i][0] = rings_[i].x; r[i][1] = rings_[i].z; r[i][2] = rings_[i].age; r[i][3] = rings_[i].k; }
+        for (size_t i = 0; i < bubbles_.size() && i < 10; i++) { u[i][0] = bubbles_[i].x; u[i][1] = bubbles_[i].y; u[i][2] = bubbles_[i].r; u[i][3] = 1.f; }
+        glUniform4fv(ugl::U(p, "uRip"), 6, &r[0][0]);
+        glUniform4fv(ugl::U(p, "uBub"), 10, &u[0][0]);
+    }
+    const float bare = f.bare ? 1.f : 0.f; // (no columns to spare when the world is alone)
+    auto col = [&](const char* n, const float (&c)[4]) { // (up past the top, but for an upright screen, whose opening is there)
+        set4f(p, n, c[0] / scale_, ws(c[1]) + 60.f * bare, c[2] / scale_, (layout::compact ? ws(c[3]) + 0.3f : 20.f) + 60.f * bare);
+    };
+    col("uColL", layout::LEFT_COLUMN);
+    col("uColR", layout::RIGHT_COLUMN);
     ugl::drawFullscreen();
 
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    if (!f.bare) {
-        glUseProgram(progCase_);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, caveT_.tex);
-        set1i(progCase_, "uCave", 0);
-        set2f(progCase_, "uViewC", viewC_.x, viewC_.y);
-        set2f(progCase_, "uViewH", viewH_.x, viewH_.y);
-        set1f(progCase_, "uPx", 1.f / pxPerUnit_);
-        set1f(progCase_, "uA", 1.f);
-        set1f(progCase_, "uFrameA", world);
-        set1f(progCase_, "uTime", time_);
-        set3f(progCase_, "uWell", lerp(pal_.well, bridge_.color, bridge));
-        set3f(progCase_, "uGrid", lerp(pal_.grid, bridge_.ink * 0.5f, bridge));
-        set3f(progCase_, "uFrame", lerp(pal_.frame, bridge_.ink, bridge));
-        set3f(progCase_, "uEdge", pal_.edge);
-        const vec4 bh = boxHold(), bn = boxNext();
-        set4f(progCase_, "uBoxH", bh.x, bh.y, bh.z, bh.w);
-        set4f(progCase_, "uBoxN", bn.x, bn.y, bn.z, bn.w);
-        ugl::drawFullscreen();
-    }
-    if (!cells_.empty()) {
-        glUseProgram(progCell_);
-        setMat(progCell_, "uVP", vp_);
-        set1f(progCell_, "uTime", time_);
-        set1f(progCell_, "uDrop", warm_);
-        set3f(progCell_, "uSunC", pal_.sun);
-        set1f(progCell_, "uLevel", level_);
-        set1f(progCell_, "uWaterA", world);
-        {
-            const vec3 hi = pal_.waterHi;
-            const float mx = std::max(1e-3f, std::max(hi.x, std::max(hi.y, hi.z)));
-            set3f(progCell_, "uDeepTint", lerp(vec3(1.f), hi * (1.f / mx), 0.45f) * 0.95f);
-        }
-        set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
-        set3f(progCell_, "uBridgeInk", bridge_.ink);
-        glBindVertexArray(cellVao_);
-        glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
-        glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellInst), cells_.data(), GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)cells_.size());
-    }
-    if (!sprites_.empty()) {
-        glUseProgram(progSprite_);
-        setMat(progSprite_, "uVP", vp_);
-        set1f(progSprite_, "uTime", time_);
-        set1f(progSprite_, "uPxPerUnit", pxPerUnit_);
-        glBindVertexArray(spriteVao_);
-        glBindBuffer(GL_ARRAY_BUFFER, spriteVbo_);
-        glBufferData(GL_ARRAY_BUFFER, sprites_.size() * sizeof(SpriteInst), sprites_.data(), GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)sprites_.size());
-    }
-    drawPanels(f.panels);
-    fade_ = saturate(f.fade);
-    glDisable(GL_BLEND);
-
-    // ---- Post: the water in front, the tone, the fade.
+    // =========================================================== on the screen
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
-    glUseProgram(progPost_);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
-    set1i(progPost_, "uScene", 0);
-    set2f(progPost_, "uViewC", viewC_.x, viewC_.y);
-    set2f(progPost_, "uViewH", viewH_.x, viewH_.y);
-    set2f(progPost_, "uRes", (float)width_, (float)height_);
-    set1f(progPost_, "uFade", saturate(f.fade));
-    set1f(progPost_, "uDim", dimT_);
-    set1f(progPost_, "uWaterA", waterA);
-    // the drop: the whole cave brighter and warmer in the drop's light (the sun through the ice; the variant's own glow)
-    set1f(progPost_, "uSunK", (0.8f * dropAmt_ + 0.35f * dropFlash_ * dropFlash_) * (1.f - over_));
-    set1f(progPost_, "uFlare", (0.55f * warm_ + 0.5f * dropFlash_ * dropFlash_ * (1.f - over_)) * (1.f - bridge));
-    set3f(progPost_, "uSunC", pal_.sun);
-    set2f(progPost_, "uSunP", SUN.x, SUN.y);
-    {
-        const vec3 hi = pal_.waterHi;
-        const float mx = std::max(1e-3f, std::max(hi.x, std::max(hi.y, hi.z)));
-        set3f(progPost_, "uTint", lerp(vec3(1.f), hi * (1.f / mx), 0.5f) * 0.8f);
-        set3f(progPost_, "uLine", lerp(pal_.edge, pal_.open, 0.5f) * 0.85f);
-    }
-    {
-        float boxes[24 * 4] = {};
-        int n = 0;
-        if (f.hudBoxes)
-            for (size_t i = 0; i < f.hudBoxes->size() && n < 24; i++) {
-                const vec4& b = (*f.hudBoxes)[i];
-                if (i < f.hud.size() && f.hud[i].alpha <= 0.01f) continue;
-                boxes[n * 4 + 0] = b.x; boxes[n * 4 + 1] = b.y; boxes[n * 4 + 2] = b.z; boxes[n * 4 + 3] = b.w;
-                n++;
-            }
-        glUniform4fv(ugl::U(progPost_, "uBox[0]"), 24, boxes);
-        set1i(progPost_, "uBoxN", n);
-    }
-    waterUniforms(progPost_);
+    glUseProgram(progTone_);
+    glBindTexture(GL_TEXTURE_2D, world_.tex);
+    set1i(progTone_, "uTex", 0);
+    set3f(progTone_, "uBridgeC", bridge_.color);
+    set1f(progTone_, "uBridge", worldA);
+    set1f(progTone_, "uDim", 1.f - 0.5f * dimT_);
     ugl::drawFullscreen();
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+    // the specks in the sunlit water; the drops off the vault
+    specks_.clear();
+    const vec3 pale = hex(look.rim);
+    if (sunK_ > 0.01f)
+        for (int i = 0; i < 46; i++) {
+            Rng r(0x5EA + 31 * i);
+            const float z = r.range(-30.f, 6.f), k = eye_.z / (eye_.z - z);
+            float x = r.range(-46.f, 46.f) + 1.2f * std::sin(time_ * 0.23f + i) + sway_ * 0.35f, y = r.range(-22.f, 22.f) + 0.30f * time_ * r.range(0.5f, 1.5f);
+            y = std::fmod(y + 220.f, 44.f) - 22.f;
+            const float sx = x * k, sy = eye_.y + (y - eye_.y) * k;
+            const float tw = 0.45f + 0.55f * std::sin(time_ * r.range(0.4f, 0.9f) + i * 2.1f), a = 0.55f * sunK_ * tw * tw, h = 0.075f * k * r.range(0.6f, 1.2f);
+            if (std::fabs(sx) < viewH_.x / scale_) specks_.push_back({{sx * scale_, (sy - viewC_.y) * scale_ + viewC_.y, h * scale_, h * scale_}, {pale.x, pale.y, pale.z, a}});
+        }
+    for (const Drop& d : drops_) {
+        const float k = eye_.z / (eye_.z - d.p.z), sy = eye_.y + (d.p.y - eye_.y) * k;
+        specks_.push_back({{d.p.x * k * scale_, (sy - viewC_.y) * scale_ + viewC_.y, 0.055f * k * scale_, (0.10f + 0.016f * d.v) * k * scale_}, {pale.x, pale.y, pale.z, 0.85f}});
+    }
+    if (!specks_.empty() && worldA < 1.f) {
+        for (SpeckInst& s : specks_) s.b[3] *= (1.f - worldA) * reveal;
+        glUseProgram(progSpeck_);
+        ugl::setMat(progSpeck_, "uVP", vp_);
+        glBindVertexArray(speckVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, speckVbo_);
+        glBufferData(GL_ARRAY_BUFFER, specks_.size() * sizeof(SpeckInst), specks_.data(), GL_STREAM_DRAW);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)specks_.size());
+    }
+    if (!f.bare) {
+        glUseProgram(progCase_);
+        set2f(progCase_, "uViewC", viewC_.x, viewC_.y);
+        set2f(progCase_, "uViewH", viewH_.x, viewH_.y);
+        set1f(progCase_, "uPx", 2.f * viewH_.y / height_);
+        set1f(progCase_, "uA", 1.f);
+        set1f(progCase_, "uPanes", 1.f - worldA);
+        const vec3 bc = ugl::toSrgb(bridge_.color), bi = ugl::toSrgb(bridge_.ink);
+        set3f(progCase_, "uWell", lerp(hex(look.well), bc, bridge));
+        set3f(progCase_, "uRim", lerp(hex(look.rim), bi, bridge));
+        set3f(progCase_, "uGrid", lerp(hex(look.rim), bi, bridge));
+        const vec4 h = boxHold(), n = boxNext();
+        set4f(progCase_, "uBoxH", h.x, h.y, h.z, h.w);
+        set4f(progCase_, "uBoxN", n.x, n.y, n.z, n.w);
+        ugl::drawFullscreen();
+
+        cells_.clear();
+        buildBoard(game);
+        if (!cells_.empty()) {
+            glUseProgram(progCell_);
+            ugl::setMat(progCell_, "uVP", vp_);
+            set1f(progCell_, "uLit", 0.6f * sunK_);
+            set3f(progCell_, "uLitC", hex(look.sun));
+            set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
+            set3f(progCell_, "uBridgeInk", bi);
+            glBindVertexArray(cellVao_);
+            glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
+            glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellInst), cells_.data(), GL_STREAM_DRAW);
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)cells_.size());
+        }
+    }
+    if (!f.panels.empty()) {
+        std::vector<float> v;
+        for (const HudRect& r : f.panels) {
+            const vec3 c = r.custom ? r.color : r.accent ? hex(look.accent) : hex(look.well);
+            const float a = std::min(1.f, r.alpha);
+            for (int i : {0, 1, 2, 0, 2, 3}) {
+                const float q[6] = {r.x + (i == 1 || i == 2 ? r.w : 0.f), r.y + (i > 1 ? r.h : 0.f), c.x, c.y, c.z, a};
+                v.insert(v.end(), q, q + 6);
+            }
+        }
+        glUseProgram(progShape_);
+        set2f(progShape_, "uRes", (float)width_, (float)height_);
+        glBindVertexArray(shapeVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, shapeVbo_);
+        glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(v.size() / 6));
+    }
+    if (fade_ < 1.f || dimT_ > 0.001f) {
+        // the start's fade over it all, the pause's shade on the blocks
+        glUseProgram(progShape_);
+        set2f(progShape_, "uRes", (float)width_, (float)height_);
+        const float a = 1.f - fade_ * (1.f - 0.25f * dimT_), W = (float)width_, H = (float)height_;
+        const float q[36] = {0, 0, 0, 0, 0, a, W, 0, 0, 0, 0, a, W, H, 0, 0, 0, a, 0, 0, 0, 0, 0, a, W, H, 0, 0, 0, a, 0, H, 0, 0, 0, a};
+        glBindVertexArray(shapeVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, shapeVbo_);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(q), q, GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    glDisable(GL_BLEND);
+    glBindVertexArray(0);
 }
 
 // =====================================================================================================
@@ -1125,13 +773,13 @@ void GlacierUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_glacier() {
     static const UniverseEntry e{
-        "GLACIER", "a frozen cave seen from inside, the blocks ice cubes; cleared rows melt into the water that rises in the cave over the run, the drop lights the ice from within",
+        "GLACIER", "a hollow melted in the blue ice of a glacier, open on the day, the blocks sawn out of coloured ice; the lake rises with the lines, and in the drop floods the whole cave at once, the sun coming down through the water",
         [] { return std::unique_ptr<Universe>(new GlacierUniverse()); },
         // Fits most songs; the cold, airy, calmer ones a little better.
         [](const SongLook& l) { return 0.85f + 0.15f * l.airWeight + 0.1f * (1.f - l.density) + (l.minor ? 0.05f : 0.f); },
         [] {
             std::vector<std::string> v;
-            for (const VariantDef& x : VARIANTS) v.push_back(x.name);
+            for (const Look& x : LOOKS) v.push_back(x.name);
             return v;
         }()};
     return e;

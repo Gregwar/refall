@@ -1,6 +1,6 @@
 #pragma once
-// GLACIER: an ice cave seen from inside; the blocks are ice cubes, cleared rows melt into the water that rises in the
-// cave over the run, and the drop is a sun bursting from the tunnel behind the well (see glacier.cpp).
+// GLACIER: a melted hollow in the blue ice of a glacier, one opening on the day, a still lake that rises with the lines;
+// in the drop the lake takes the whole picture at once (see glacier.cpp).
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -16,11 +16,9 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
-    void dropEnd() override { dropMode_ = false; }
-    void refresh(float strength) override;
+    void dropEnd() override { drop_ = false; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
-    void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
@@ -31,107 +29,58 @@ public:
     void hudLine(const HudText& h, text::Line& out) override;
     HudInk hudInk(const HudText& h) override;
 
-    // A variant's colors (linear RGB) and amounts (floats only: palettes are blended float by float).
-    struct Palette {
-        vec3 deep, edge, far, open, floor, water, waterHi, shaft, glowA, glowB, well, grid, frame;
-        vec3 ink, accent, veil;
-        vec3 piece[7];
-        vec3 sun, warm[7]; // the drop's sun, and the cubes' tints in its light
-        float night, aurora;
-    };
-
 private:
-    ugl::Lattice lattice_; // the noises' baked hashes
-    // ---- The water: its level (board units) rises with the lines melted (paceLines(): 50 at the scene's end).
-    float lines_ = 0.f;
-    float level_ = -10.6f, levelVel_ = 0.f;
+    // ---- The cave, worked out once for a size of the screen: where the ice is, its slope, its light.
+    GLuint progBake_ = 0, progCaustic_ = 0, progWorld_ = 0, progTone_ = 0, progCase_ = 0, progCell_ = 0, progSpeck_ = 0, progShape_ = 0;
+    struct Cave { GLuint fbo = 0, tex[3] = {}; int w = 0, h = 0, done = 0; }; // (done: its bands worked out)
+    Cave caves_[2]; // a rough one, made at once; the fine one, a band a frame
+    float asked_ = -1e9f;
+    void bake(Cave& c, int bands);
+    ugl::Target world_, caustic_;
+    mat4 vp_;
+    vec2 viewC_{0, 0.4f}, viewH_{21, 11.9f};
+    float scale_ = 1.f; // the world's measure: 11.9 of it from the middle of the screen to its top
+    vec3 eye_{0, -2, 34};
+    vec4 open_{0, 0, 0, 1};
+    float ws(float y) const { return (y - viewC_.y) / scale_ + viewC_.y; } // a height of the board's in the world's
+
+    // ---- The water: the run's level (board units), and the flood of the drop.
+    float runLevel_ = -10.6f, runVel_ = 0.f, lines_ = 0.f, bottom_ = -10.65f, top_ = -3.4f;
     bool levelSet_ = false;
     float levelFor(float lines) const;
-    float waterBottom_ = -11.6f, waterTop_ = -3.9f; // the level at 0 and at 50 paced lines
-    // Ripples on the surface: x, age, amplitude, width (a melt's surge is wide, a drip narrow).
-    struct Ripple { float x, age, amp, width; };
-    std::vector<Ripple> ripples_;
-    void ripple(float x, float amp, float width);
-    float surface(float x) const; // the surface's height at x (the same function as the shaders')
-    double lastRippleBeat_ = -1.0;
+    float flood_ = 0.f, floodV_ = 0.f; // how far over the run's level the water stands (board units), its speed
+    bool drop_ = false;
+    float sunK_ = 0.f, wet_ = 0.f, pull_ = 0.f, sway_ = 0.f, swayTo_ = 0.f, openTo_ = 0.f, open2_ = 0.f;
+    double lastBeat_ = -1.0, ownBeat_ = 0.0;
+    struct Ring { float x, z, age, k; };
+    std::vector<Ring> rings_;
+    void ring(float x, float z, float k);
+    struct Bubble { float x, y, r, v, ph; };
+    std::vector<Bubble> bubbles_;
+    struct Drop { vec3 p; float v; };
+    std::vector<Drop> drops_;
+    float dripAcc_ = 0.f;
+    float run_ = 999.f, runK_ = 0.f; // the wave of light in the ice
 
-    // ---- Particles: drips of melting ice, frost motes, snow and flakes shaken from the icicles, mist.
-    struct Mote {
-        vec2 p{0, 0}, v{0, 0};
-        float age = 0.f, life = 1.f, size = 0.1f, alpha = 1.f, seed = 0.f;
-        float stop = -99.f; // a drip: where it lands (the stack under it, the well's floor), unless the water is higher
-        vec3 col{1.f};
-        int kind = 0; // 0 frost mote, 1 drip, 3 flake, 4 mist, 5 spray, 6 splash crown
-    };
-    std::vector<Mote> motes_;
-    float ambientAcc_ = 0.f;
-
-    // ---- Cubes: each locked cell keeps its own id (its cracks and bubbles go with it as rows fall).
+    // ---- The blocks.
     struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
-    int ids_[22][10] = {};
-    int nbMask_ = 0; // (the next cube's neighbours)
-    float flash_[22][10] = {};
-    int nextId_ = 1;
-    void syncIds(const Game& g);
-    void cube(float x, float y, float half, float seed, const vec3& tint, float alpha, int mode, float erase, float flash, float frost);
+    void cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog = 0.f, float flash = 0.f, float frost = 0.f);
     void buildBoard(const Game& g);
-    // a sublimating cube: where, its type and seed, its time, its stagger
-    struct Melting { float x, y; int type; float seed, t, delay; };
+    struct Melting { float x, y; int type, mask; float t, delay; };
     std::vector<Melting> melting_;
-    // The melt's water flowing (real time): a sheet spilling from the row's end down the outside of the glass into
-    // the pool (never over the stack). Its top (y0) leaves when the cubes have run dry, its head (y1) runs down; both
-    // accelerate to a cap.
-    struct Stream {
-        float x, y0, y1, v0 = 0.f, v1 = 0.f, t = 0.f, start, stop, hw, seed, surge = 0.f, sprayAcc = 0.f;
-        vec3 col;
-        bool sheet = false, arrived = false;
-    };
-    std::vector<Stream> streams_;
-    void splash(vec2 p, const vec3& col, int n, float strength);
-    float riseHold_ = 0.f; // the water rises once the melt reaches it
-    struct OverCell { float x, y; int type; float seed, row; };
-    std::vector<OverCell> overCells_; // the stack at the top out (the board is emptied)
-    struct SpriteInst { float a[4], b[4], c[4]; };
-    std::vector<SpriteInst> sprites_;
-    void sprite(vec2 p, float size, const vec3& col, float alpha, int mode, float stretch = 1.f, float seed = 0.f);
+    struct Over { int x, y, type, mask; };
+    std::vector<Over> over_;
+    struct SpeckInst { float a[4], b[4]; };
+    std::vector<SpeckInst> specks_;
 
-    // ---- HUD (lettered by the host; its plates here).
-    float fade_ = 1.f;
-    void drawPanels(const std::vector<HudRect>& panels);
-
-    // ---- GL.
-    GLuint progCave_ = 0, progComp_ = 0, progCase_ = 0, progCell_ = 0, progSprite_ = 0, progShape_ = 0, progPost_ = 0;
-    GLuint quadVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
-    ugl::Target caveT_, sceneT_;
-    mat4 vp_;
-    vec2 viewC_{0, 0}, viewH_{21, 11.9f};
-    float pxPerUnit_ = 20.f;
-
-    // ---- Song, variant.
+    GLuint quadVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, speckVao_ = 0, speckVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     int variant_ = 0;
-    bool palSet_ = false;
-    Palette pal_{};
     uint64_t seed_ = 1;
-
-    // ---- Staging: a continuous level 0 calm .. 2 peak.
     int lvl_ = 1;
-    bool hasLevel_ = false;
-    float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
-    float energy_ = 0.5f, energyS_ = 0.5f;
-    bool dropMode_ = false;
-    float dropAmt_ = 0.f, swell_ = 0.f;
-    float dropFlash_ = 0.f; // the drop's first light, a burst fading over a second and a half
-    float warm_ = 0.f;      // the drop's sun (0 none): the cave's warm light, the cubes' pastels
-    bool wasDrop_ = false;
-    float kickIn_ = 0.f, kickPrev_ = 0.f, glint_ = 0.f;
-    double ownBeat_ = 0.0;
-
+    float lv_ = 1.f, energy_ = 0.5f, energyS_ = 0.5f;
     bool slowOn_ = false;
-    float slow_ = 0.f;
-    float overT_ = -1.f, over_ = 0.f;
-    float dimT_ = 0.f;
-    float time_ = 0.f;
+    float slow_ = 0.f, overT_ = -1.f, overK_ = 0.f, dimT_ = 0.f, fade_ = 1.f, time_ = 0.f, waterT_ = 0.f, lightT_ = 0.f;
     Bridge bridge_;
     Rng rng_{0x1CE};
 };
