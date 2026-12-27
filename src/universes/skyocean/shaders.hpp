@@ -1,19 +1,18 @@
 #pragma once
-// CELESTIAL OCEAN's shaders: the night sky and the sea of clouds (half resolution), the stars (full resolution),
-// the creatures of light, the motes, the veil behind the well, the moonstone pieces, the lettering.
-
+// CELESTIAL OCEAN's shaders. Strings under 16 KB each (MSVC's limit).
 namespace skyocean_shaders {
 
-// Shared noise (prepended after the #version line).
-inline const char* COMMON_GLSL = R"(
-float sq(float x) { return x * x; }
+// Value noise, its hash baked (ugl::Lattice).
+inline const char* HASH_GLSL = R"(
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float hash1(float n) { return fract(sin(n * 127.1 + 0.37) * 43758.5453); }
-vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 19.19)); }
+)";
+inline const char* NOISE_GLSL = R"(
+float sq(float x) { return x * x; }
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    vec4 c = corners(i);
+    return mix(mix(c.x, c.y, f.x), mix(c.z, c.w, f.x), f.y);
 }
 float fbm(vec2 p) {
     float s = 0.0, a = 0.5;
@@ -22,643 +21,362 @@ float fbm(vec2 p) {
 }
 )";
 
-// ---------------------------------------------------------------- the sky and the sea of clouds
-// Half resolution. Above the horizon: the night sky (a deep gradient, a hazy glow along the horizon, the Milky Way,
-// the aurora's curtains in AURORA), the moon with its halo and a faint corona, thin wisps drifting across it. Below:
-// the sea of clouds in perspective, as rows of cumulus tops (rounded domes, smaller ones riding on them) from the
-// horizon to under the viewer, each row hiding the farther ones; their tops catch a silver lining from the moon
-// (brighter on the side facing it and in a broad column of moonlight under it), their valleys sink into blue shade
-// and the far rows fade into the haze. The rows drift sideways (the near ones faster). The creatures light the
-// tops beneath them. Alpha: how much of the sky shows (where the stars may shine).
-inline const char* SKY_FS = R"(#version 330 core
-in vec2 vUv;
+// ---- The scene. SCENE_HEAD: what the sky and the sea share.
+inline const char* SCENE_HEAD = R"(#version 330 core
 out vec4 frag;
-uniform vec4 uView;     // center x y, half extent x y (board units)
-uniform float uHorizon; // board y of the horizon
-uniform vec3 uMoon;     // x, y, radius
-uniform vec3 uSkyTop, uSkyMid, uHorizonC, uHaze, uMoonC, uMoonGlow, uCloudLit, uCloudMid, uCloudShadow;
-uniform vec3 uAur1, uAur2;
-uniform float uAurora, uDrift, uTime, uGlow, uPx, uSeed, uMoonLight;
-uniform vec4 uLights[10]; // x, y, radius, intensity
-uniform vec3 uLightCol[10];
-uniform int uLightN;
-uniform float uBridge;
-uniform vec3 uBridgeCol;
-
-// The cumulus tops along a row: rounded domes of random width and height; returns the height and where across
-// its dome the point is (-1..1).
-vec2 domes(float s, float seed) {
-    float i = floor(s);
-    // (where it is across its dome: the domes there weighed by their height, steeply (not the tallest one alone): where
-    // two meet, the side of one facing the moon met the other's turned away in a hard vertical seam down the row)
-    float best = 0.0, across = 0.0, wsum = 0.0;
-    for (int k = -1; k <= 1; k++) {
-        float c = i + float(k);
-        float cx = c + 0.5 + (hash1(c * 2.11 + seed + 3.0) - 0.5) * 0.5;
-        float wd = 0.62 + 0.55 * hash1(c * 3.7 + seed + 7.0);
-        float ht = 0.4 + 0.6 * hash1(c * 1.37 + seed);
-        float q = (s - cx) / wd;
-        float e = max(0.0, 1.0 - q * q);
-        float y = ht * e * (1.0 + 0.6 * e) / 1.6;   // round on top, no vertical sides
-        best = max(best, y);
-        float wk = e > 0.0 ? exp(y * 24.0) : 0.0;
-        across += wk * q;
-        wsum += wk;
-    }
-    return vec2(best, wsum > 0.0 ? across / wsum : 0.0);
+uniform vec4 uView;    // the view's center and half size, board units
+uniform vec3 uA[7];    // the place's colors (Place::colors)
+uniform vec4 uWorld;   // the lit world: its center, its radius, how much air it has
+uniform vec3 uSunward; // from it to its sun
+uniform float uHorizon, uFocal, uEyeY; // the horizon's height on the board, the view's depth, the eye over the water
+uniform float uTime, uPx, uColumn;     // uPx: a pixel's size; uColumn: the HUD columns' centers (+-)
+uniform float uIn;     // the scene's setup: 0 not there yet .. 1
+uniform float uSlowed; // slow motion
+vec3 mixg(vec3 a, vec3 b, float t) { vec3 c = mix(sqrt(a), sqrt(b), clamp(t, 0.0, 1.0)); return c * c; }
+float ease(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
+void put(vec3 c) { // a fine grain: no band in the long gradients
+    float g = hash(gl_FragCoord.xy + fract(uTime) * 61.0) + hash(gl_FragCoord.yx + 17.0 + fract(uTime) * 37.0) - 1.0;
+    frag = vec4(max(c + sqrt(max(c, 0.0004)) * g * 0.011, 0.0), 1.0);
 }
-
+)";
+inline const char* SKY_FS = R"(in vec2 vUv;
+uniform float uTurn;   // the stars' turn round the well
+// one distance of stars: `s` to a cell, one cell in `rare` lit; round
+float stars(vec2 q, float s, float rare, float size, float k) {
+    vec2 g = q * s, i = floor(g), f = fract(g) - 0.5;
+    float h = hash(i + k);
+    if (h < rare) return 0.0;
+    float m = (h - rare) / (1.0 - rare);
+    vec2 o = f - (vec2(hash(i + k + 11.0), hash(i + k + 23.0)) - 0.5) * 0.5;
+    float d = length(o) / s, w = max(size * (0.45 + 0.9 * m * m), uPx * 0.62);
+    float tw = 0.82 + 0.18 * sin(uTime * (0.5 + 1.6 * m) + h * 80.0);
+    return exp(-d * d / (w * w)) * (0.35 + 0.95 * m * m) * tw * min(1.0, size * (0.45 + 0.9 * m * m) / (uPx * 0.62) + 0.35);
+}
 void main() {
-    vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw; // board units
-    float top = uView.y + uView.w;
-    float R = uMoon.z;
-    vec2 mq = w - uMoon.xy;
-    float dm = length(mq);
-
-    // ---- sky
-    float t = clamp((w.y - uHorizon) / (top - uHorizon), 0.0, 1.0);
-    vec3 sky = mix(uHorizonC, uSkyMid, smoothstep(0.0, 0.42, t));
-    sky = mix(sky, uSkyTop, smoothstep(0.38, 1.0, t));
-    sky += uHaze * exp(-max(w.y - uHorizon, 0.0) * 0.8) * (0.22 + 0.18 * uGlow);
-    float starA = smoothstep(uHorizon + 0.2, uHorizon + 3.0, w.y);
-    // the Milky Way, a faint diagonal band
-    {
-        vec2 n = normalize(vec2(0.5, 1.0));
-        float bd = dot(w - vec2(3.0, 7.0), n);
-        float mw = exp(-bd * bd / 10.0) * (0.3 + 0.7 * fbm(w * 0.2 + 5.0 + uSeed)) * smoothstep(uHorizon, uHorizon + 5.0, w.y);
-        sky += mix(uHaze, uMoonGlow, 0.4) * mw * 0.07;
+    vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+    vec3 col;
+    float ct = cos(uTurn), st = sin(uTurn);
+    vec2 c0 = vec2(0.0, 2.0);
+    vec2 q = mat2(ct, -st, st, ct) * (p - c0);
+    col = mixg(uA[0], uA[1], ease(-10.0, 4.5, p.y));
+    float gas = fbm(q * 0.075 + 4.0), dust = fbm(q * 0.16 + 11.0);
+    col += uA[2] * smoothstep(0.42, 0.80, gas) * (0.30 + 0.70 * smoothstep(0.35, 0.65, dust)) * 0.34;
+    // calm behind the columns' lines
+    float quiet = 1.0 - 0.62 * (1.0 - smoothstep(uColumn + 1.6, uColumn + 3.4, abs(p.x)));
+    quiet *= 1.0 - 0.8 * smoothstep(0.9, 0.0, max(p.x - uView.x + uView.z - 8.4, uView.y + uView.w - 2.4 - p.y)); // (the song's title)
+    float s = stars(q, 0.40, 0.80, 0.078, 1.0) * 1.5 + stars(q, 0.80, 0.74, 0.046, 5.0) + stars(q, 1.6, 0.62, 0.026, 9.0) * 0.7;
+    s *= quiet * smoothstep(uHorizon + 0.2, uHorizon + 2.6, p.y) * uIn;
+    vec3 star = mix(uA[6], uA[5], 0.35) * s * (1.25 + 0.6 * uSlowed);
+    // ---- the world, by its lit edge
+    vec2 w = (p - uWorld.xy) / uWorld.z;
+    float r = length(w), in_ = clamp((1.0 - r) * uWorld.z / uPx + 0.5, 0.0, 1.0);
+    vec3 n = vec3(w, sqrt(max(1.0 - r * r, 0.0)));
+    float lit = smoothstep(0.0, 0.26, dot(n, uSunward));
+    float face = max(dot(normalize(w + 1e-4), normalize(uSunward.xy)), 0.0);
+    vec3 body = mixg(uA[1], uA[4], 0.05 * n.z) + mixg(uA[5], uA[6], 0.15 + 0.7 * lit) * lit * 0.96;
+    body = mix(body, uA[5], uWorld.w * 0.25 * face * exp((r - 1.0) * uWorld.z * 0.9));
+    col += star * (1.0 - in_);
+    col = mix(col, body, in_ * uIn);
+    // (its air: a thin light outside it, on the lit side)
+    col += mix(uA[4], uA[5], 0.5) * (0.10 + 0.32 * uWorld.w) * face * face * exp(-max(r - 1.0, 0.0) * uWorld.z * 1.1) * (1.0 - in_) * uIn;
+    // the air over the far water
+    col = mixg(col, uA[0], 0.55 * exp(-max(p.y - uHorizon, 0.0) * 0.9));
+    put(col);
+}
+)";
+inline const char* SEA_VS = R"(#version 330 core
+layout(location = 0) in vec2 aQ; // -1..1 across, 0 near .. 1 far
+uniform vec4 uView;
+uniform float uHorizon, uFocal, uEyeY, uClock, uSea, uGreat, uRoll, uColumn, uIn;
+centroid out vec3 vW;   // where it is
+centroid out vec2 vM;   // the water's own place (what the ripples hold to)
+centroid out vec3 vN;
+centroid out float vTop; // how near a great crest's top
+float h1(float n) { return fract(sin(n * 91.7 + 3.1) * 43758.5453); }
+float noise1(float x) { float i = floor(x), f = x - i; f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
+const int N = 9;
+// a train: its way, its length, its height
+vec4 train(int i) {
+    if (i == 0) return vec4(0.30, 0.95, 46.0, 0.62);
+    if (i == 1) return vec4(-0.34, 0.94, 31.0, 0.40);
+    if (i == 2) return vec4(0.72, 0.69, 21.0, 0.27);
+    if (i == 3) return vec4(-0.62, 0.78, 14.5, 0.185);
+    if (i == 4) return vec4(0.12, 0.99, 10.2, 0.130);
+    if (i == 5) return vec4(0.90, 0.43, 7.1, 0.085);
+    if (i == 6) return vec4(-0.86, 0.51, 5.0, 0.064);
+    if (i == 7) return vec4(0.48, 0.88, 3.4, 0.046);
+    return vec4(-0.25, 0.97, 2.3, 0.031);
+}
+float top_ = 0.0;
+vec3 water(vec2 m) {
+    vec3 p = vec3(m.x, 0.0, m.y);
+    float d = max(-m.y, 0.1);
+    for (int i = 0; i < N; i++) {
+        vec4 t = train(i);
+        vec2 way = vec2(t.x, t.y);
+        float k = 6.2831853 / t.z, a = t.w * uSea * smoothstep(0.05, 0.16, t.z / d);
+        // (its groups: no two waves alike)
+        a *= 0.55 + 0.9 * noise1(dot(m, vec2(-way.y, way.x)) * k * 0.13 + dot(m, way) * k * 0.05 - uClock * 0.05 + float(i) * 17.0);
+        float f = dot(m, way) * k - sqrt(9.81 * k) * uClock + float(i) * 2.1;
+        p.y += a * sin(f);
+        p.xz += way * a * 0.92 * cos(f);
     }
-    // aurora: two thin curtains folding along the sky, bright along their lower hem, fading upward in vertical rays
-    if (uAurora > 0.001) {
-        for (int k = 0; k < 2; k++) {
-            float fk = float(k);
-            float fold = fbm(vec2(w.x * 0.04 + uTime * 0.01 + fk * 3.7, 1.7 + uSeed + fk));
-            float yb = uHorizon + 4.0 + fk * 2.5 + 2.4 * sin(w.x * (0.07 + 0.03 * fk) + fold * 5.0 + uTime * 0.02);
-            float above = w.y - yb;
-            float hem = exp(-sq(above / 0.35)) * 0.5;
-            float curtain = smoothstep(-0.25, 0.15, above) * exp(-max(above, 0.0) / (2.0 + fk));
-            float rays = vnoise(vec2(w.x * 2.2 + fold * 14.0, uTime * 0.25 + fk));
-            rays = 0.25 + 0.75 * rays * rays;
-            float seg = smoothstep(0.3, 0.65, vnoise(vec2(w.x * 0.09 - uTime * 0.03, fk * 5.0)));   // broken into lengths
-            vec3 ac = mix(uAur1, uAur2, smoothstep(0.0, 4.0, above));
-            float lightA = (curtain * rays + hem) * seg * (k == 0 ? 1.0 : 0.6);
-            sky += ac * lightA * uAurora * (0.4 + 0.2 * uGlow);
-            starA *= 1.0 - 0.4 * clamp(lightA, 0.0, 1.0) * uAurora;
-        }
+    // the drop's swells: long crests that come in from the horizon one behind the other
+    if (uGreat > 0.0) {
+        float at = m.x / d * uFocal;
+        float u = log(d / 40.0) / 0.95 + uRoll * 2.0 + at * 0.010 + 0.16 * (noise1(at * 0.13) - 0.5), n = floor(u + 0.5);
+        u -= n;
+        float c = u < 0.0 ? exp(-u * u * 16.0) : exp(-u * u * 8.0);
+        float when = smoothstep(7.0, 26.0, d) * (1.0 - 0.75 * smoothstep(60.0, 300.0, d));
+        p.y += uGreat * 0.80 * (0.75 + 0.5 * h1(n)) * (0.70 + 0.6 * noise1(at * 0.24 + n * 5.3)) * when * (c - 0.25) * d / uFocal;
+        top_ = c * c * when;
     }
-    // the moon: its halo, a faint corona, the disc
-    sky += uMoonGlow * (exp(-max(dm - R, 0.0) / (R * 0.45)) * 0.32 + exp(-dm / (R * 3.5)) * 0.2 + exp(-dm / (R * 11.0)) * 0.08)
-           * uMoonLight * (1.0 + 0.25 * uGlow);
-    sky += uMoonGlow * exp(-sq((dm - R * 2.3) / (R * 0.28))) * 0.025 * uMoonLight;
-    {
-        float disc = clamp((R - dm) * uPx + 0.5, 0.0, 1.0);
-        vec2 mu = mq / R;
-        float limb = sqrt(max(0.0, 1.0 - dot(mu, mu)));
-        float maria = fbm(mu * 1.9 + 3.0 + uSeed * 0.1);
-        vec3 moon = uMoonC * (0.78 + 0.22 * limb) * (1.0 - 0.2 * smoothstep(0.42, 0.68, maria)) * 1.5;
-        sky = mix(sky, moon, disc);
-        starA *= (1.0 - disc) * (1.0 - 0.92 * exp(-dm / (R * 2.5)));
+    return p;
+}
+// one swell longer than the view goes under all of it: the sea leans up on one side, then on the other, its far line with
+// it, a side a bar (in board units; low under the well and its columns, never a summit in sight)
+float lean(float at) {
+    float a = abs(at) / 21.0, way = 6.2831853 * uRoll + (at > 0.0 ? 0.0 : 3.14159265);
+    return uGreat * 3.7 * pow(a, 1.6) * (0.42 + 0.58 * cos(way + 0.55 * a));
+}
+void main() {
+    float d = 1.6 * pow(1100.0 / 1.6, aQ.y);
+    vec2 m = vec2(aQ.x * (uView.z + 3.0) / uFocal * d * 1.12, -d);
+    float e = max(0.10, d * 0.010);
+    vec3 px = water(m + vec2(e, 0.0)) - water(m - vec2(e, 0.0)), pz = water(m + vec2(0.0, e)) - water(m - vec2(0.0, e));
+    vec3 p = water(m);
+    vTop = top_;
+    vN = normalize(cross(pz, px));
+    vM = m;
+    p.y += lean(p.x / max(-p.z, 1.0) * uFocal) * smoothstep(5.0, 45.0, d) * d / uFocal;
+    p.y -= (1.0 - uIn) * 7.0;
+    vW = p;
+    // (the eye looks level: a point's place on the board)
+    float z = max(-p.z, 0.05);
+    vec2 b = vec2(p.x, p.y - uEyeY) * uFocal + vec2(0.0, uHorizon) * z;
+    gl_Position = vec4((b - uView.xy * z) / uView.zw, z * (1.0 - 2.0 * 0.9 / z) , z);
+}
+)";
+inline const char* SEA_FS = R"(centroid in vec3 vW;
+centroid in vec2 vM;
+centroid in vec3 vN;
+centroid in float vTop;
+uniform float uClock, uSea, uGreat, uDetail;
+float slow_ = 1.0; // (long ripples go slower to the eye)
+// the fine waves: sharp crests, each bending the next; their slope, and that of what is too fine to be drawn
+vec2 ripples(vec2 m, float foot, out float rough) {
+    vec2 g = vec2(0.0);
+    float turn = 0.32;
+    float k = 1.5, a = 0.155;
+    rough = 0.0;
+    vec2 p = m;
+    int n = uDetail > 0.5 ? 10 : 7;
+    for (int i = 0; i < n; i++) {
+        vec2 D = vec2(sin(turn), cos(turn));
+        float x = dot(p, D) * k - sqrt(9.81 * k) * uClock * 0.62 * slow_ + float(i) * 1.7;
+        float w = exp(sin(x) - 1.0), s = w * cos(x), keep = 1.0 - smoothstep(0.30, 1.1, k * foot);
+        g += D * s * a * keep;
+        rough += a * a * 0.16 * (1.0 - keep * keep);
+        p -= D * s * a * 0.88 / k;
+        turn = -turn * 1.07 + (i % 3 == 1 ? 0.28 : -0.12); // (from one side of the wind, then the other)
+        k *= 1.42;
+        a *= 0.90;
     }
-    // thin wisps drifting across the moon's height
-    {
-        float wy = w.y - (uMoon.y - 0.4);
-        float band = exp(-wy * wy / 7.0);
-        float n = fbm(vec2(w.x * 0.045 + uDrift * 0.3, w.y * 0.42 + 2.0));
-        float wisp = smoothstep(0.52, 0.8, n) * band;
-        vec3 wc = mix(uHaze * 0.35 + uSkyMid * 0.3, uMoonGlow * 1.1, exp(-dm / (R * 4.0)));
-        sky = mix(sky, wc, wisp * 0.42);
-        starA *= 1.0 - wisp * 0.75;
+    return g;
+}
+vec3 skyAt(vec3 r) { // what the water mirrors: the sky's depth and its gas
+    vec2 p = vec2(r.x, max(r.y, 0.0)) / max(-r.z, 0.12) * uFocal + vec2(0.0, uHorizon);
+    // (brightest low down: the backs and the tops take it, the faces turned to us the dark overhead)
+    vec3 c = mixg(uA[0] * 1.35 + uA[4] * 0.10 + uA[5] * 0.07, uA[1], smoothstep(-0.02, 0.50, r.y));
+    float gas = fbm(p * 0.075 + 4.0);
+    return c + uA[2] * smoothstep(0.42, 0.80, gas) * 0.22;
+}
+void main() {
+    vec3 eye = vec3(0.0, uEyeY, 0.0), v = eye - vW;
+    float dist = length(v);
+    v /= dist;
+    float foot = dist / uFocal * uPx * 0.62 / max(dot(v, normalize(vN)), 0.045); // (a pixel's length on the water)
+    float rough;
+    // (the wind takes the crests more than the hollows)
+    float wind = (0.55 + 0.55 * uSea) * (0.80 + 0.7 * vTop + 0.15 * uGreat) * (0.70 + 0.6 * vnoise(vM * 0.045 + uClock * 0.02));
+    // (farther off, longer ripples of the same make: the water keeps its grain up to the horizon, on every slope)
+    float lod = max(log2(dist / 16.0), 0.0), l0 = floor(lod), lf = smoothstep(0.25, 0.75, lod - l0), s0 = exp2(l0), r1;
+    slow_ = 1.0 / sqrt(s0);
+    vec2 g = ripples(vM / s0 + l0 * 19.7, foot / s0, rough);
+    if (lf > 0.0) {
+        slow_ = 1.0 / sqrt(s0 * 2.0);
+        vec2 g1 = ripples(vM / (s0 * 2.0) + (l0 + 1.0) * 19.7, foot / (s0 * 2.0), r1);
+        g = mix(g, g1, lf);
+        rough = mix(rough, r1, lf);
     }
-
-    // ---- the sea of clouds: rows of cumulus tops, near to far
-    vec3 acc = vec3(0.0);
-    float accA = 0.0;
-    const int NL = 18;
-    const float Z_NEAR = 1.0, Z_FAR = 34.0;
-    const float PERSP = 13.0, AMP = 4.2;
-    float side0 = sign(uMoon.x - w.x);
-    vec3 lightSum = vec3(0.0);
-    if (w.y < uHorizon + 0.5) {
-        for (int i = 0; i < 10; i++) {
-            if (i >= uLightN) break;
-            vec4 L = uLights[i];
-            vec2 q = (w - L.xy) * vec2(1.0, 1.7);
-            lightSum += uLightCol[i] * (L.w * exp(-dot(q, q) / (L.z * L.z)));
-        }
-    }
-    for (int k = NL - 1; k >= 0; k--) {
-        if (w.y > uHorizon + 0.3) break;
-        float f = float(k) / float(NL - 1);          // 0 far .. 1 near
-        float z = Z_FAR * pow(Z_NEAR / Z_FAR, f);
-        float base = uHorizon - PERSP / z;
-        float amp = AMP / z * (1.0 + 0.04 * sin(uTime * 0.21 + float(k) * 1.7));
-        // (a dome's top reaches amp * 1.36 at the most, its soft edge `soft` above it: cut short there, the tops of the
-        // far rows (their edge softer than their height) were clipped flat, in horizontal lines across the sea)
-        float soft = max(1.6 / uPx, amp * 0.06);
-        if (w.y > base + amp * 1.36 + soft) continue;
-        float s = w.x * z * 0.085 + uDrift + float(k) * 7.31 + uSeed;
-        vec2 d1 = domes(s, float(k) * 3.1);
-        float fine = smoothstep(0.15, 0.45, f);                    // the far rows keep only their big domes
-        vec2 d2 = fine > 0.0 ? domes(s * 2.6 + 1.3, float(k) * 3.1 + 17.0) : vec2(0.0);
-        vec2 d0 = domes(s * 0.33 + 4.1, float(k) * 3.1 + 41.0);   // great heaps of cumulus
-        float topY = base + amp * (0.55 * d1.x + 0.26 * d2.x * fine + 0.55 * d0.x * d0.x);
-        float cov = smoothstep(-soft, soft, topY - w.y);
-        if (cov <= 0.0) continue;
-        float below = max(topY - w.y, 0.0) / max(amp, 1e-3); // 0 at the top edge .. 1 a dome's height down
-        // the side of each puff facing the moon catches more light, only near its top (no seams down the row)
-        float faceMoon = clamp(d1.y * side0, -1.0, 1.0) * exp(-below * 10.0);
-        float rim = exp(-below * 6.0) + 0.3 * exp(-below * 1.8);
-        float shade = smoothstep(0.0, 1.5, below);
-        vec3 c = mix(uCloudMid, mix(uCloudShadow, uCloudMid, 0.2), shade);
-        float colW = 2.5 + 7.0 * f;                       // the column of moonlight, broader near the viewer
-        float mc = exp(-sq((w.x - uMoon.x) / colW)) * uMoonLight;
-        // patches of brighter and dimmer moonlight across the sea
-        float patch = 0.65 + 0.7 * vnoise(vec2(s * 0.12 + 3.0, float(k) * 0.37));
-        float lit = rim * (0.35 + 0.65 * (0.5 + 0.5 * faceMoon)) * (0.4 + 0.85 * mc) * patch;
-        c += uCloudLit * lit * 0.6;
-        c += uMoonGlow * mc * 0.07 * (1.0 - shade);
-        // lumps inside the billows
-        float lump = vnoise(vec2(s * 3.2, w.y * z * 0.5 + float(k)));
-        c *= 0.88 + 0.24 * lump * (1.0 - 0.5 * shade);
-        // lit from above by the creatures
-        c += lightSum * (0.25 + 0.9 * rim) * (1.0 - 0.6 * shade);
-        // distance haze
-        float fog = pow(max(1.0 - f, 0.0), 1.5) * 0.85;
-        c = mix(c, uHaze * 0.55 + uHorizonC * 0.45 + uMoonGlow * mc * 0.1, fog);
-        acc += (1.0 - accA) * cov * c;
-        accA += (1.0 - accA) * cov;
-        if (accA > 0.995) break;
-    }
-    vec3 col = acc + (1.0 - accA) * sky;
-    // a slight fall-off toward the corners
-    vec2 e = (vUv - 0.5) * 2.0;
-    col *= 1.0 - 0.16 * dot(e * vec2(0.7, 1.0), e * vec2(0.7, 1.0)) * 0.5;
-    col = mix(col, uBridgeCol, uBridge);
-    frag = vec4(col, starA * (1.0 - accA) * (1.0 - uBridge));
+    g *= wind * (1.0 + 0.45 * smoothstep(14.0, 60.0, dist)); // (steeper to the eye, seen from so low)
+    rough = rough * wind * wind + 0.0016;
+    vec3 n0 = normalize(vN), n = normalize(n0 - vec3(g.x, 0.0, g.y) * n0.y);
+    float c = dot(v, n);
+    n = normalize(n + v * max(0.02 - c, 0.0));
+    c = max(dot(v, n), 0.02);
+    float F = 0.02 + 0.98 * pow(1.0 - c, 5.0) / (1.0 + 18.0 * sqrt(rough));
+    vec3 r = reflect(-v, n);
+    r.y = abs(r.y) + 0.02 + 0.5 * sqrt(rough);
+    vec3 refl = skyAt(normalize(r));
+    // ---- the lit world: the way its light goes on the water
+    vec2 lp = uWorld.xy + normalize(uSunward.xy) * uWorld.z * 0.96;
+    lp.x = clamp(lp.x, -uView.z * 0.92, uView.z * 0.92);
+    vec3 L = normalize(vec3(lp.x * 0.86 / uFocal, 0.36, -1.0)); // (lower than it stands: its path comes to our feet)
+    vec3 rl = reflect(-v, n);
+    // small facets turned to it, and round them the faint sheen that gives every wave its shape; its path is drawn wide
+    float sharp = 1.0 / (0.0022 + min(rough, 0.016) * 0.42), spread = mix(0.30, 0.42, uGreat), away = abs(rl.x - L.x);
+    vec3 rs = normalize(vec3(mix(rl.x, L.x, spread), rl.yz));
+    float dim = exp(-away * away * 0.9), on = max(dot(rs, L), 0.0);
+    float gl = pow(on, sharp) * min(sharp * 0.0105, 1.9) * (0.10 + 0.90 * dim);
+    float wide = pow(on, 2.5) * 0.030 + pow(on, 12.0) * 0.055 + pow(on, 60.0) * 0.20;
+    wide *= 0.30 + 0.70 * dim;
+    vec3 glit = mixg(uA[5], uA[6], 0.4) * gl + mixg(uA[4], uA[5], 0.40) * wide * (0.35 + 0.65 * F);
+    // the side away from it: the stars' own light, in the ripples turned to the open sky
+    vec3 D = normalize(vec3(-L.x * 0.9, 0.42, -0.85));
+    float dk = max(dot(normalize(vec3(mix(rl.x, D.x, 0.72), rl.yz)), D), 0.0);
+    glit += mixg(uA[4], uA[5], 0.28) * (0.30 * pow(dk, 170.0) + 0.012 * pow(dk, 12.0)) * (1.0 - dim) * smoothstep(140.0, 40.0, dist);
+    // (a crest seen edge on is thinner than a pixel: it must not flash)
+    glit *= smoothstep(0.0, 0.10, dot(v, n0));
+    // (quieter under the corner's lines and the columns')
+    vec2 b = gl_FragCoord.xy * uPx; // (from the view's corner)
+    float corner = smoothstep(18.5, 13.5, b.x) * smoothstep(4.0, 2.6, b.y), col_ = smoothstep(uColumn - 6.0, uColumn - 7.4, abs(abs(b.x - uView.z) - uColumn));
+    glit *= 1.0 - max(0.94 * corner, 0.74 * col_ * smoothstep(3.6, 4.6, b.y));
+    // ---- the water itself
+    vec3 deep = mixg(uA[3], uA[1], 0.72), body = deep;
+    float back = pow(max(dot(-v, normalize(vec3(L.x, 0.05, L.z))), 0.0), 5.0);
+    // light through it: where a crest stands between us and the light
+    body += uA[4] * 0.016;
+    body += mix(uA[4], uA[2], 0.5) * (0.09 + 0.26 * back) * smoothstep(0.62, 1.0, vTop) * (0.05 + 1.0 * clamp((n.y - n0.y) * 3.0 + 0.45, 0.0, 1.0));
+    vec3 col = mix(body, refl, F) * (1.0 - 0.30 * corner) + glit;
+    col /= 1.0 + max(max(col.r, max(col.g, col.b)) - 0.95, 0.0) * 0.6; // (rolled off here: brighter than white, an edge would not be smoothed)
+    // the air: far water goes into the sky's foot
+    col = mixg(col, uA[0], 1.0 - exp(-max(dist - 14.0, 0.0) * 0.0062));
+    put(col);
 }
 )";
 
-// ---------------------------------------------------------------- the stars (full resolution) over the sky
-// Two fields of stars hashed per screen cell (fine ones, and fewer bright ones with a faint cross of light), each
-// twinkling at its own pace; shown where the sky shows (the sky's alpha).
-inline const char* COMP_FS = R"(#version 330 core
-in vec2 vUv;
-out vec4 frag;
-uniform sampler2D uSky;
-uniform vec2 uRes;
-uniform float uTwinkle, uStarA, uTime, uSeed;
-void main() {
-    vec4 s = texture(uSky, vUv);
-    vec3 c = s.rgb;
-    float vis = s.a * uStarA;
-    if (vis > 0.002) {
-        vec2 px = gl_FragCoord.xy;
-        float sc = max(uRes.y / 1080.0, 0.5);
-        vec3 st = vec3(0.0);
-        for (int L = 0; L < 2; L++) {
-            float cell = (L == 0 ? 8.0 : 26.0) * sc;
-            vec2 g = floor(px / cell) + uSeed * (L == 0 ? 1.0 : 2.0);
-            float r = hash(g + float(L) * 31.0);
-            if (r < (L == 0 ? 0.32 : 0.42)) {
-                vec2 o = (floor(px / cell) + 0.2 + 0.6 * hash2(g + 3.1 + float(L))) * cell;
-                vec2 dd = px - o;
-                float b = pow(hash(g + 7.7), L == 0 ? 2.5 : 1.6);
-                float rad = ((L == 0 ? 0.55 : 0.85) + 0.55 * b) * sc;
-                float tw = 1.0 + uTwinkle * sin(uTime * (1.3 + 3.2 * hash(g + 1.3)) + r * 80.0);
-                float core = exp(-dot(dd, dd) / (rad * rad));
-                vec3 tint = mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.9, 0.76), hash(g + 9.1));
-                float crossL = 0.0;
-                if (L == 1) {
-                    float ln = (2.0 + 6.0 * b) * sc;
-                    crossL = exp(-abs(dd.y) / (0.5 * sc)) * exp(-abs(dd.x) / ln) + exp(-abs(dd.x) / (0.5 * sc)) * exp(-abs(dd.y) / ln);
-                    crossL *= 0.3 * b;
-                }
-                st += tint * (core + crossL) * b * max(tw, 0.0) * (L == 0 ? 0.55 : 1.25);
-            }
-        }
-        c += st * vis;
-    }
-    frag = vec4(c, 1.0);
-}
-)";
-
-// ---------------------------------------------------------------- creatures of light
-// One instance per creature (or per fish of a school): a body drawn from a signed distance in its own frame (the
-// body one unit long, heading +x), its motion from its phase (a whale's tail beats and its long fins sway, a manta
-// flaps its wings, a jellyfish's bell pulses and its tentacles trail, a fish wags its tail). Translucent: a faint
-// body, a bright membrane along its outline, a soft halo, and its own lights (the whale's rows of spots, its
-// throat's grooves, the manta's fin rays, the jellyfish's four rings). Under `surface` it is still in the clouds:
-// it breaks through a misty edge.
-inline const char* BODY_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec4 aA; // x, y, size (body length, board units), heading
-layout(location = 2) in vec4 aB; // rgb, alpha
-layout(location = 3) in vec4 aC; // kind, phase, seed, surface (board y)
-layout(location = 4) in vec4 aD; // half extent x y (body units), flip, glow
-uniform mat4 uVP;
-out vec2 vLocal;
-out vec2 vWorld;
-out vec2 vQuad;
-flat out vec4 vB;
-flat out vec4 vC;
-flat out vec4 vD;
-flat out float vSize;
-void main() {
-    vQuad = aPos;
-    int kind = int(aC.x + 0.5);
-    float ofs = (kind == 1 || kind == 2) ? -0.18 : 0.0;
-    vec2 l = vec2(ofs, 0.0) + aPos * aD.xy;
-    float c = cos(aA.w), s = sin(aA.w);
-    vec2 q = vec2(l.x, l.y * aD.z) * aA.z;
-    vec2 wp = aA.xy + vec2(c * q.x - s * q.y, s * q.x + c * q.y);
-    vLocal = l;
-    vWorld = wp;
-    vB = aB; vC = aC; vD = aD;
-    vSize = aA.z;
-    gl_Position = uVP * vec4(wp, 0.0, 1.0);
-}
-)";
-inline const char* BODY_FS = R"(#version 330 core
-in vec2 vLocal;
-in vec2 vWorld;
-in vec2 vQuad;
-flat in vec4 vB;
-flat in vec4 vC;
-flat in vec4 vD;
-flat in float vSize;
-out vec4 frag;
-uniform float uTime, uPxPerUnit;
-uniform vec3 uTint2;
-
-float smin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
-float seg(vec2 p, vec2 a, vec2 b, float ra, float rb) {
-    vec2 pa = p - a, ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    return length(pa - ba * h) - mix(ra, rb, h);
-}
-float ellipse(vec2 p, vec2 c, vec2 r, float ang) {
-    vec2 q = p - c;
-    float cs = cos(ang), sn = sin(ang);
-    q = vec2(cs * q.x + sn * q.y, -sn * q.x + cs * q.y);
-    float k = length(q / r);
-    return (k - 1.0) * min(r.x, r.y);
-}
-
-// ---- a whale, side view (a humpback: a blunt head, grooves under the throat, long fins, wide flukes)
-float whale(vec2 p, float ph, out float lights) {
-    float u = 0.5 - p.x;                     // 0 head .. 1 tail
-    float uc = clamp(u, 0.0, 1.0);
-    float beat = sin(ph);
-    float bend = 0.07 * beat * uc * uc * uc + 0.015 * sin(ph - uc * 2.2) * uc;
-    float y = p.y - bend;
-    float r = 0.112 * pow(smoothstep(-0.045, 0.17, u), 0.42) * (1.0 - 0.86 * smoothstep(0.3, 0.9, u)) + 0.004;
-    float rr = y > 0.0 ? r * 0.8 : r * 1.14;
-    float d = max(abs(y) - rr, max(-u - 0.04, u - 0.94));
-    float dBody = d;
-    // flukes: two lobes spreading from the tail stock, tilted with the beat
-    vec2 T = vec2(0.5 - 0.92, 0.07 * beat * 0.78 + 0.015 * sin(ph - 2.0) * 0.92);
-    float tilt = 0.55 * cos(ph);
-    float spread = 0.55 + 0.4 * abs(cos(ph * 0.5 + 0.8));
-    float l1 = ellipse(p, T + vec2(-0.055, 0.04 * spread), vec2(0.07, 0.012), -0.8 * spread + tilt * 0.4);
-    float l2 = ellipse(p, T + vec2(-0.055, -0.04 * spread), vec2(0.07, 0.012), 0.8 * spread + tilt * 0.4);
-    d = smin(d, min(l1, l2), 0.012);
-    // the long pectoral fin, swaying slowly
-    float fa = -2.35 + 0.22 * sin(ph * 0.5 + 1.0);
-    vec2 root = vec2(0.5 - 0.27, -r * 0.0 + 0.0);
-    root.y = -0.075 + 0.07 * beat * pow(0.27, 3.0);
-    vec2 tip = root + 0.27 * vec2(cos(fa), sin(fa));
-    d = smin(d, seg(p, root, tip, 0.02, 0.004), 0.015);
-    // a small dorsal fin
-    d = smin(d, seg(p, vec2(0.5 - 0.6, bend + 0.05), vec2(0.5 - 0.66, bend + 0.072), 0.012, 0.002), 0.01);
-    // its lights: two rows of spots pulsing along the flank, the grooves under the throat, the eye
-    lights = 0.0;
-    if (d < 0.0) {
-        float yn = y / rr;
-        for (int row = 0; row < 2; row++) {
-            float ry = row == 0 ? 0.25 : -0.4;
-            float sp = row == 0 ? 0.034 : 0.026;
-            float cu = (uc - 0.08) / sp;
-            float id = floor(cu);
-            vec2 q = vec2((fract(cu) - 0.5) * sp, (yn - ry) * rr);
-            float dotR = (row == 0 ? 0.0055 : 0.0042) * (1.0 - 0.6 * smoothstep(0.5, 0.85, uc));
-            float pulse = 0.45 + 0.55 * sq(0.5 + 0.5 * sin(id * 0.7 - uTime * 2.2 + float(row)));
-            if (uc > 0.08 && uc < 0.86) lights += exp(-dot(q, q) / (dotR * dotR)) * pulse;
-        }
-        if (y < 0.0 && uc > 0.03 && uc < 0.42 && dBody < 0.0) {
-            float g = abs(sin(yn * 3.14159 * 5.5));
-            lights += smoothstep(0.9, 1.0, g) * 0.3 * smoothstep(0.03, 0.1, uc) * (1.0 - smoothstep(0.3, 0.42, uc));
-        }
-        vec2 eq = vec2(uc - 0.11, yn + 0.22) * vec2(1.0, rr);
-        lights += exp(-dot(eq, eq) / (0.006 * 0.006)) * 1.5;
-    }
-    return d;
-}
-
-// ---- a manta ray seen from above, flapping
-float manta(vec2 p, float ph, out float lights) {
-    float fl = sin(ph);
-    float s = 0.55 * (0.8 + 0.2 * cos(ph));
-    float a = abs(p.y) / s;
-    float x = p.x + 0.07 * fl * a * a + 0.16 * min(a * a * a, 1.0);   // the tips flap and sweep back
-    float am = min(a, 1.0);
-    float lead = 0.22 * (1.0 - pow(am, 1.3)) * (1.0 - 0.3 * am) - 0.1 * am;
-    float trail = -0.2 + 0.25 * pow(am, 1.5) - 0.13 * am * am * am * am;
-    float dW = max(max(x - lead, trail - x), (a - 1.0) * s * 0.5);
-    dW *= 0.8;
-    float dB = ellipse(p, vec2(-0.0, 0.0), vec2(0.22, 0.085), 0.0);
-    float d = smin(dW, dB, 0.03);
-    // cephalic fins and the tail
-    d = min(d, seg(p, vec2(0.12, 0.05), vec2(0.21, 0.04 + 0.01 * fl), 0.014, 0.008));
-    d = min(d, seg(p, vec2(0.12, -0.05), vec2(0.21, -0.04 - 0.01 * fl), 0.014, 0.008));
-    vec2 tq = p - vec2(-0.16, 0.0);
-    float tw = 0.04 * sin(ph * 0.7 + p.x * 8.0);
-    d = min(d, seg(p, vec2(-0.16, 0.0), vec2(-0.62, tw), 0.008, 0.002));
-    lights = 0.0;
-    if (d < 0.0) {
-        // fin rays fanning out from the body, spots along the leading edge, gill slits
-        // its back glows along the body's ridge, fading out toward the wingtips
-        float rays = exp(-sq(p.y / 0.06)) * 0.35 + (1.0 - smoothstep(0.0, 0.9, a)) * 0.12;
-        float ls = abs(x - (lead - 0.035));
-        float cid = floor(a * 12.0);
-        float spots = exp(-sq(ls / 0.012)) * exp(-sq((fract(a * 12.0) - 0.5) / 0.18)) * step(0.15, a) * step(a, 0.92);
-        spots *= 0.5 + 0.5 * sin(cid * 1.3 - uTime * 2.5);
-        float gills = smoothstep(0.85, 1.0, abs(sin((p.x + 0.02) * 120.0))) * step(abs(abs(p.y) - 0.05), 0.012) * step(abs(p.x - 0.0), 0.05);
-        // the pale chevrons on its shoulders
-        vec2 cq = vec2(p.x - 0.06 + abs(p.y) * 0.5, abs(p.y) - 0.14);
-        float chev = exp(-sq(cq.x / 0.03) - sq(cq.y / 0.07)) * 0.45;
-        lights = rays + spots * 1.2 + gills * 0.5 + chev;
-        float eye = exp(-dot(p - vec2(0.15, 0.065), p - vec2(0.15, 0.065)) / 0.00005) + exp(-dot(p - vec2(0.15, -0.065), p - vec2(0.15, -0.065)) / 0.00005);
-        lights += eye;
-    }
-    return d;
-}
-
-// ---- a jellyfish, bell up (+x), pulsing, its tentacles trailing
-float jelly(vec2 p, float ph, out float lights) {
-    float pulse = 0.5 + 0.5 * sin(ph);
-    float bw = 0.19 * (1.0 - 0.15 * pulse), bh = 0.15 * (1.0 + 0.12 * pulse);
-    vec2 q = vec2(p.x - 0.06, p.y);
-    float dome = ellipse(q, vec2(0.0), vec2(bh, bw), 0.0);
-    float margin = -q.x - 0.012 + 0.008 * sin(q.y * 70.0);
-    float dBell = max(dome, margin);
-    float d = dBell;
-    float tent = 1e3;
-    for (int i = 0; i < 7; i++) {
-        float fi = float(i) / 6.0;
-        float y0 = bw * mix(-0.85, 0.85, fi);
-        float L = 0.48 + 0.18 * hash1(float(i) * 3.1);
-        float t = clamp(-q.x / L, 0.0, 1.0);
-        float wave = 0.045 * sin(-q.x * 13.0 - ph * 1.0 + float(i) * 1.7) * t;
-        float dt = abs(q.y - y0 * (1.0 - 0.35 * t) - wave) - 0.0045 * (1.0 - 0.7 * t);
-        dt = max(dt, max(q.x - 0.0, -q.x - L));
-        tent = min(tent, dt);
-    }
-    // two frilly oral arms
-    for (int j = 0; j < 2; j++) {
-        float L = 0.32;
-        float t = clamp(-q.x / L, 0.0, 1.0);
-        float yj = (j == 0 ? -0.025 : 0.025) + 0.03 * sin(-q.x * 9.0 - ph * 0.8 + float(j) * 2.0) * t;
-        float wd = 0.018 * (1.0 - t) + 0.006 + 0.006 * sin(-q.x * 60.0 + float(j));
-        float da = max(abs(q.y - yj) - wd, max(q.x - 0.02, -q.x - L));
-        tent = min(tent, da);
-    }
-    d = min(d, tent);
-    lights = 0.0;
-    if (dBell < 0.0) {
-        // the four rings seen through the bell, and its glowing margin
-        for (int k = 0; k < 4; k++) {
-            float ang = 0.785 + 1.5708 * float(k);
-            vec2 c = vec2(0.035, 0.0) + vec2(cos(ang) * 0.035, sin(ang) * 0.075 * (bw / 0.19));
-            float rr = length((q - c) * vec2(1.3, 1.0));
-            lights += exp(-sq((rr - 0.026) / 0.006)) * 0.8;
-        }
-        lights += exp(-sq((q.x - 0.0) / 0.012)) * 0.6;
-    }
-    return d;
-}
-
-// ---- a small fish, side view
-float fish(vec2 p, float ph, out float lights) {
-    float wag = sin(ph);
-    float y = p.y - 0.08 * wag * sq(max(-p.x + 0.05, 0.0)) * 3.0;
-    float d = ellipse(vec2(p.x, y), vec2(0.05, 0.0), vec2(0.29, 0.115), 0.0);
-    float tx = -0.24 - p.x;
-    float tailH = 0.02 + max(tx, 0.0) * 0.75;
-    float dt = max(abs(y + 0.0) - tailH, max(-tx, tx - 0.2));
-    dt = max(dt, -(0.06 - abs(y) + (tx - 0.2) * 0.9) * 0.5);
-    d = smin(d, dt, 0.02);
-    lights = 0.0;
-    if (d < 0.0) {
-        lights = exp(-sq((y + 0.01) / 0.012)) * smoothstep(-0.25, 0.0, p.x) * 0.6;
-        lights += exp(-dot(p - vec2(0.27, 0.02), p - vec2(0.27, 0.02)) / 0.0005);
-    }
-    return d;
-}
-
-void main() {
-    int kind = int(vC.x + 0.5);
-    float ph = vC.y;
-    vec2 p = vLocal;
-    float lights = 0.0;
-    float d;
-    if (kind == 0) d = fish(p, ph, lights);
-    else if (kind == 1) d = jelly(p, ph, lights);
-    else if (kind == 2) d = manta(p, ph, lights);
-    else d = whale(p, ph, lights);
-    float px = 1.0 / max(vSize * uPxPerUnit, 1e-3);   // body units per pixel
-    float aa = px;
-    float inside = clamp(0.5 - d / aa, 0.0, 1.0);
-    float glow = vD.w;
-    // the membrane: a fine bright line along the outline (at least a pixel and a half)
-    float mw = max(1.3 * px, 0.0025);
-    float membrane = exp(-abs(d) / mw);
-    // a halo of light around it: a few board units, whatever its size, fading out before the quad's edge
-    float hw = min(0.06, 0.5 / vSize);
-    float edge = 1.0 - smoothstep(0.7, 1.0, max(abs(vQuad.x), abs(vQuad.y)));
-    float halo = (exp(-max(d, 0.0) / hw) * 0.26 + exp(-max(d, 0.0) / (hw * 3.0)) * 0.07) * edge;
-    float depthIn = clamp(-d / 0.05, 0.0, 1.0);
-    // small creatures glow through (a school of fish reads as bodies of light, not outlines)
-    float small = 1.0 - smoothstep(0.6, 3.0, vSize);
-    float fill = inside * (0.12 + 0.2 * (1.0 - depthIn) + 0.45 * small);
-    // its color shifts along the body (the second hue toward the tail), its light drifts in slow waves
-    float along = clamp(0.5 - vLocal.x, 0.0, 1.0);
-    vec3 col = mix(vB.rgb, uTint2, smoothstep(0.25, 1.0, along) * 0.55);
-    float wave = 0.85 + 0.15 * sin(along * 9.0 - uTime * 1.3 + vC.z);
-    vec3 core = mix(col, vec3(1.0), 0.55);
-    vec3 c = col * (fill * wave + membrane * 0.75 + halo * glow) + core * (lights * inside * 1.1 + membrane * membrane * membrane * 0.3);
-    // still in the clouds below its surface: a misty edge it rises through
-    float n = vnoise(vWorld * 1.3 + vC.z) * 0.7 + vnoise(vWorld * 3.7) * 0.3;
-    float above = vWorld.y - vC.w + (n - 0.5) * 1.2;
-    float show = smoothstep(-0.4, 0.6, above);
-    float a = vB.a * show;
-    frag = vec4(c * a, inside * 0.35 * a);
-}
-)";
-
-// ---------------------------------------------------------------- motes, sparkles
-inline const char* SPRITE_VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec4 aA; // x, y, size (radius, board units), mode
-layout(location = 2) in vec4 aB; // rgb, alpha
-uniform mat4 uVP;
-out vec2 vLocal;
-flat out vec4 vA;
-flat out vec4 vB;
-void main() {
-    vLocal = aPos;
-    vA = aA; vB = aB;
-    gl_Position = uVP * vec4(aA.xy + aPos * aA.z, 0.0, 1.0);
-}
-)";
-inline const char* SPRITE_FS = R"(#version 330 core
-in vec2 vLocal;
-flat in vec4 vA;
-flat in vec4 vB;
-out vec4 frag;
-void main() {
-    int mode = int(vA.w + 0.5);
-    float r = length(vLocal);
-    vec3 c = vB.rgb;
-    float v = exp(-r * r * 14.0) + 0.3 * exp(-r * r * 3.5);
-    if (mode == 2) {
-        // a sparkle: a core and four thin rays
-        float rays = exp(-abs(vLocal.x) * 40.0) * exp(-abs(vLocal.y) * 3.0) + exp(-abs(vLocal.y) * 40.0) * exp(-abs(vLocal.x) * 3.0);
-        v = exp(-r * r * 30.0) + 0.6 * rays + 0.15 * exp(-r * r * 4.0);
-    }
-    v *= smoothstep(1.0, 0.8, r);
-    frag = vec4(c * v * vB.a, 0.0);
-}
-)";
-
-// ---------------------------------------------------------------- the veil: the well and the HUD's columns
-// A deep, calm veil of night behind the well (soft edges, the creatures passing behind it seen dimly) and a softer
-// one behind each HUD column; a hairline of moonlight around the well.
+// ---- The game over it. The veil behind the well, a hairline round it.
 inline const char* VEIL_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
 uniform vec4 uView;
 uniform vec3 uVeil, uRail;
-uniform float uWellA, uColA, uRailA, uPx;
-uniform vec4 uColL, uColR;
-float box(vec2 p, vec2 c, vec2 h) { vec2 q = abs(p - c) - h; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
+uniform vec2 uA;  // the well's, the rail's
+uniform float uPx;
 void main() {
-    vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
-    float dw = box(w, vec2(0.0), vec2(5.0, 10.0));
-    float a = uWellA * (1.0 - smoothstep(-0.15, 0.9, dw));
-    // a touch lighter toward the bottom of the well (moonlight from the clouds under it)
-    float lift = smoothstep(10.0, -10.0, w.y) * 0.06;
-    for (int i = 0; i < 2; i++) {
-        vec4 r = i == 0 ? uColL : uColR;
-        float dc = box(w, (r.xy + r.zw) * 0.5, (r.zw - r.xy) * 0.5);
-        a = max(a, uColA * (1.0 - smoothstep(-1.5, 2.6, dc)));
-    }
-    float rail = clamp(1.0 - abs(dw) * uPx * 0.9, 0.0, 1.0) * 0.55 + exp(-abs(dw) * 3.0) * 0.12;
-    rail *= smoothstep(10.3, 8.0, w.y) * 0.5 + 0.5;
-    vec3 c = uVeil * a * (1.0 + lift * 4.0) + uRail * rail * uRailA;
-    frag = vec4(c, a);
+    vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw, q = abs(w) - vec2(5.0, 10.0);
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    float a = uA.x * (1.0 - smoothstep(-0.02, 0.06, d));
+    float rail = clamp(1.2 - abs(d - 0.08) * uPx * 0.8, 0.0, 1.0) * uA.y * (0.55 + 0.45 * smoothstep(9.0, -9.0, w.y));
+    frag = vec4(uVeil * a * (1.0 - rail) + uRail * rail, max(a, rail));
 }
 )";
-
-// ---------------------------------------------------------------- pieces: moonstone
-// Each piece one shape (its cells merge): translucent glowing stone, deeper in the middle and lit toward its edges,
-// a bright inner rim, a fine line of light just inside it, a slow moonlit sheen and a faint pearly shimmer. The
-// ghost is the rim alone; a cleared cell dissolves into light.
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, mask
 layout(location = 2) in vec4 aB; // tint rgb, alpha
-layout(location = 3) in vec4 aC; // mode (0 piece, 1 ghost), erase 0..1, shine, drain
+layout(location = 3) in vec4 aC; // mode (0 piece, 1 ghost), erase, seed, drain
+layout(location = 4) in vec4 aD; // the cell inside its piece, type
 uniform mat4 uVP;
 out vec2 vLocal;
 out vec2 vWorld;
 flat out vec4 vA;
 flat out vec4 vB;
 flat out vec4 vC;
+flat out vec4 vD;
 void main() {
-    float ext = aA.z + 0.06;
+    float ext = aA.z * 1.06;
     vec2 wp = aA.xy + aPos * ext;
     vLocal = aPos * ext / (2.0 * aA.z);
     vWorld = wp;
-    vA = aA; vB = aB; vC = aC;
+    vA = aA; vB = aB; vC = aC; vD = aD;
     gl_Position = uVP * vec4(wp, 0.0, 1.0);
 }
 )";
+// The pieces: the shape of a piece (its cells merged), its ghost, its clearing and its bridge form.
 inline const char* CELL_FS = R"(#version 330 core
 in vec2 vLocal;
 in vec2 vWorld;
 flat in vec4 vA;
 flat in vec4 vB;
 flat in vec4 vC;
+flat in vec4 vD;
 out vec4 frag;
-uniform float uTime;
-uniform vec3 uMoonC;
-uniform float uBridge;
+uniform float uTime, uBridge;
 uniform vec3 uBridgeInk;
-
+struct Block {
+    vec2 p;      // inside the piece, cell units (continuous over its cells)
+    vec2 w;      // on the board
+    vec2 n;      // outward from the nearest edge
+    float e;     // inward from the outline, cell units
+    vec3 tint;
+    float seed, erase, aa;
+};
 bool has(int m, int b) { return ((m >> b) & 1) != 0; }
-// Signed distance (cell units) to the outline of the piece the cell belongs to (mask bits: left right down up,
-// down-left down-right up-left up-right).
-float shapeSdf(vec2 p, int m, float g) {
-    const float r = 0.14, rc = 0.06;
-    vec2 q = abs(p);
+// signed distance (cell units) to the outline of the piece the cell belongs to, and the way out of it (mask bits:
+// left right down up, down-left down-right up-left up-right)
+float shapeSdf(vec2 p, int m, float g, float r, out vec2 n) {
+    const float rc = 0.08;
+    vec2 q = abs(p), s = sign(p);
     bool hx = p.x < 0.0 ? has(m, 0) : has(m, 1);
     bool vy = p.y < 0.0 ? has(m, 2) : has(m, 3);
     int db = p.x < 0.0 ? (p.y < 0.0 ? 4 : 6) : (p.y < 0.0 ? 5 : 7);
     float c = 0.5 - g;
-    if (!hx && !vy) { vec2 k = q - (c - r); return length(max(k, 0.0)) + min(max(k.x, k.y), 0.0) - r; }
-    if (hx && !vy) return q.y - c;
-    if (!hx && vy) return q.x - c;
+    n = vec2(0.0);
+    if (!hx && !vy) {
+        vec2 k = q - (c - r);
+        n = s * (k.x > 0.0 && k.y > 0.0 ? normalize(k) : k.x > k.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+        return length(max(k, 0.0)) + min(max(k.x, k.y), 0.0) - r;
+    }
+    if (hx && !vy) { n = vec2(0.0, s.y); return q.y - c; }
+    if (!hx && vy) { n = vec2(s.x, 0.0); return q.x - c; }
     if (has(m, db)) return -1.0;
-    return rc - length(max(vec2(c + rc) - q, 0.0));
+    vec2 k = max(vec2(c + rc) - q, 0.0);
+    n = s * normalize(k + 1e-4);
+    return rc - length(k);
 }
-
+const float ROUND = 0.13;
+vec3 material(Block b, out float cover) {
+    // satin too, its edge plain and sharp
+    float s = sin((b.p.y * 1.15 + b.p.x * 0.55) * 1.5 + b.seed * 3.0 + 0.35 * sin(uTime * 0.25 + b.seed * 6.0));
+    vec3 c = b.tint * (0.96 + 0.07 * s);
+    c = mix(c, mix(b.tint, vec3(1.0), 0.40), pow(max(s, 0.0), 5.0) * 0.34);
+    float l = dot(b.n, normalize(vec2(-0.35, 0.9))), k = 1.0 - clamp(b.e / 0.11, 0.0, 1.0);
+    c *= 1.0 + 0.28 * l * k * k;
+    // a cleared cell closes on its middle line, its color its own
+    float y = abs(fract(b.w.y) - 0.5), open = 0.5 * (1.0 - smoothstep(0.0, 0.8, b.erase));
+    cover = b.erase > 0.0 ? smoothstep(open + 0.02, open, y) * step(b.erase, 0.8) : 1.0;
+    return mix(c, mix(b.tint, vec3(1.0), 0.45), smoothstep(0.0, 0.5, b.erase));
+}
 void main() {
     int mode = int(vC.x + 0.5);
     float aa = max(length(fwidth(vLocal)) * 0.7071, 1e-4);
     int mk = int(vA.w + 0.5);
-    {
-        bool hx = vLocal.x < 0.0 ? has(mk, 0) : has(mk, 1);
-        bool vy = vLocal.y < 0.0 ? has(mk, 2) : has(mk, 3);
-        if ((hx && abs(vLocal.x - 0.0005) > 0.5005) || (vy && abs(vLocal.y - 0.0005) > 0.5005)) discard;
-    }
-    float sd = shapeSdf(vLocal, mk, 0.05);
+    bool hx = vLocal.x < 0.0 ? has(mk, 0) : has(mk, 1);
+    bool vy = vLocal.y < 0.0 ? has(mk, 2) : has(mk, 3);
+    if ((hx && abs(vLocal.x - 0.0005) > 0.5005) || (vy && abs(vLocal.y - 0.0005) > 0.5005)) discard;
+    vec2 n;
+    float sd = shapeSdf(vLocal, mk, 0.035, ROUND, n);
     float inside = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, sd);
-    float e = -sd;                                  // inward from the outline
-    vec3 tint = vB.rgb;
-    float rimW = max(aa * 1.6, 0.035);
-    float rim = smoothstep(rimW + aa, rimW - aa, e) * inside;
-    vec3 hi = mix(tint, vec3(1.0), 0.6);
+    float e = -sd;
     if (mode == 1) {
-        float a = (rim * 0.85 + inside * 0.07) * vB.a;
-        vec3 c = mix(hi, uBridgeInk, uBridge);
-        frag = vec4(c * a, a);
+        float rw = max(aa * 1.5, 0.04);
+        float rim = smoothstep(rw + aa, rw - aa, e) * inside;
+        float a = (rim * 0.9 + inside * 0.10) * vB.a;
+        frag = vec4(mix(mix(vB.rgb, vec3(1.0), 0.45), uBridgeInk, uBridge) * a, a);
         return;
     }
-    // translucent stone: lit toward its edges, deeper in the middle
-    vec3 col = tint * mix(1.0, 0.5, smoothstep(0.02, 0.36, e));
-    col += tint * exp(-abs(e - 0.11) / 0.025) * 0.22;
-    // a slow sheen of moonlight drifting across the stack, a faint pearly shimmer
-    float sheen = pow(max(0.0, 0.5 + 0.5 * sin((vWorld.x * 0.55 - vWorld.y * 0.8) * 0.8 - uTime * 0.35)), 10.0);
-    col += uMoonC * sheen * 0.16 * smoothstep(0.0, 0.25, e);
-    col *= 1.0 + 0.07 * sin(vWorld.x * 1.3 + vWorld.y * 0.9 + uTime * 0.25);
-    col = mix(col, hi * 1.15, rim);
-    float drain = vC.w;
-    col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * 0.35, drain);
-    float keep = 1.0;
-    float erase = vC.y;
-    if (erase > 0.0) {
-        // dissolving into light: it brightens softly, then thins out in soft patches
-        float n = vnoise(vWorld * 2.3) * 0.65 + vnoise(vWorld * 5.1) * 0.35;
-        keep = smoothstep(erase * 1.4 - 0.45, erase * 1.4 - 0.05, n) * (1.0 - smoothstep(0.55, 1.0, erase));
-        col = mix(col, hi * 1.35, smoothstep(0.0, 0.4, erase));
-    }
+    Block b;
+    b.p = vD.xy + vLocal; b.w = vWorld; b.n = n; b.e = e; b.tint = vB.rgb; b.seed = vC.z; b.erase = vC.y; b.aa = aa;
+    float cover = 1.0;
+    vec3 col = material(b, cover);
+    col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * 0.35, vC.w);
     col = mix(col, uBridgeInk, uBridge);
-    float a = inside * 0.97 * vB.a * keep;
+    float a = inside * vB.a * cover;
     frag = vec4(col * a, a);
 }
 )";
-
-// ---------------------------------------------------------------- lettering
 inline const char* SHAPE_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aCol;
@@ -674,28 +392,6 @@ in vec4 vCol;
 out vec4 frag;
 void main() { frag = vec4(vCol.rgb * vCol.a, vCol.a); }
 )";
-// Moonlit lettering: the ink with a soft glow of its own around it, and a faint shadow of the night under it.
-// The HUD's lettering (text::Lettering, the host letters it over the post): the letters as they were drawn in the
-// linear scene, over their halo of the veil (uP0: its color, sRGB, and amount) and in a glow of their ink (uP1.x),
-// the field as baked then (64 px, 8 px of reach): the letter and its halo mixed in linear light, the glow added to
-// the light under it (uP1.y: about the world's, linear).
-inline const char* LETTER_GLSL = R"(
-vec4 letter(Letter L) {
-    float d = 0.5 + L.dist / L.em * 4.0157;
-    float w = max(fwidth(d), 1e-3) * 0.75;
-    float fill = smoothstep(0.47 - w, 0.47 + w, d);
-    float halo = smoothstep(0.2, 0.45, d) * uP0.a;
-    float a = max(fill, halo);
-    vec3 ink = pow(L.ink.rgb, vec3(2.2));
-    vec3 c = ink * fill + pow(uP0.rgb, vec3(2.2)) * (a - fill);
-    vec3 under = c + uP1.y * (1.0 - a);
-    vec3 glow = ink * (smoothstep(0.15, 0.47, d) * uP1.x * (1.0 - fill) * 0.35);
-    vec3 col = pow(c / max(a, 1e-4), vec3(1.0 / 2.2)) * a + pow(under + glow, vec3(1.0 / 2.2)) - pow(under, vec3(1.0 / 2.2));
-    return vec4(col, a) * L.ink.a;
-}
-)";
-
-// ---------------------------------------------------------------- post
 inline const char* POST_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
@@ -710,6 +406,21 @@ void main() {
     // dither the deep gradients
     c += (hash(gl_FragCoord.xy + 0.5) - 0.5) / 255.0;
     frag = vec4(c, 1.0);
+}
+)";
+inline const char* LETTER_GLSL = R"(
+vec4 letter(Letter L) {
+    float d = 0.5 + L.dist / L.em * 4.0157;
+    float w = max(fwidth(d), 1e-3) * 0.75;
+    float fill = smoothstep(0.47 - w, 0.47 + w, d);
+    float halo = smoothstep(0.2, 0.45, d) * uP0.a;
+    float a = max(fill, halo);
+    vec3 ink = pow(L.ink.rgb, vec3(2.2));
+    vec3 c = ink * fill + pow(uP0.rgb, vec3(2.2)) * (a - fill);
+    vec3 under = c + uP1.y * (1.0 - a);
+    vec3 glow = ink * (smoothstep(0.15, 0.47, d) * uP1.x * (1.0 - fill) * 0.35);
+    vec3 col = pow(c / max(a, 1e-4), vec3(1.0 / 2.2)) * a + pow(under + glow, vec3(1.0 / 2.2)) - pow(under, vec3(1.0 / 2.2));
+    return vec4(col, a) * L.ink.a;
 }
 )";
 
