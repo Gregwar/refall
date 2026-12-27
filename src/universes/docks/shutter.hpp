@@ -60,6 +60,7 @@ struct DocksShutter {
     int beatI = -1;
     float spb = 0.46f;   // seconds a beat
     vec3 eye;
+    float side[2] = {0.f, 0.f}; // the light its trails throw on the stack, from the left and the right
     bool live() const { return amt > 0.f; }
     float k() const { return smoothstepf(0.f, 1.f, amt); }
     float arc() const { return 0.05f * saturate(t / 0.35f) + 0.02f * t; } // the stars' arcs
@@ -89,6 +90,7 @@ struct DocksShutter {
         on = true;
         t = 0.f;
         beatI = -1;
+        side[0] = side[1] = glow_[0] = glow_[1] = 0.f;
         trails.clear();
         sparks.clear();
     }
@@ -101,6 +103,10 @@ struct DocksShutter {
         out += dt;
         amt = on ? std::min(1.f, amt + dt / 0.12f) : std::max(0.f, amt - dt / 1.1f);
         if (!live()) return;
+        for (int s = 0; s < 2; s++) {
+            glow_[s] = std::max(0.f, glow_[s] - dt / (2.4f * spb));
+            side[s] += (glow_[s] * k() - side[s]) * (1.f - std::exp(-dt * 16.f));
+        }
         const int b = (int)std::floor(u.beat_ + 0.02f);
         if (beatI < 0) beatI = b, r = 0.f;
         const int before = (int)std::floor(r + 1e-3f);
@@ -113,6 +119,7 @@ struct DocksShutter {
             const bool big = now % 4 == 0;
             for (int s = -1; s <= 1; s += 2) {
                 if (!big && s != ((now & 1) ? -1 : 1)) continue;
+                glow_[s > 0] = 1.f;
                 const int sheafs = first ? 3 : big ? 2 : 1;
                 for (int q = 0; q < sheafs; q++) {
                     const vec3 a(s * rng.range(13.f, 23.f), Y_Q + 0.6f, rng.range(-2.f, 9.f));
@@ -247,6 +254,7 @@ struct DocksShutter {
     }
 
 private:
+    float glow_[2] = {0.f, 0.f};
     static float hash2(int a, int b, int c = 0) {
         return (splitmix64((uint64_t)(a + 512) * 73856093ull ^ (uint64_t)(b + 512) * 19349663ull ^ (uint64_t)(c + 512) * 83492791ull) >> 40) * (1.0f / 16777216.0f);
     }

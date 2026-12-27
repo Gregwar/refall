@@ -283,6 +283,8 @@ uniform float uBay; // the well's footprint painted on the quay (0: the world al
 uniform int uBlock;     // the well's containers' look (1..5, see mat 10)
 uniform float uCellGap; // the gap round a piece (cell units)
 uniform vec3 uSodium;   // the port's lamps' light, on the ribs (look 5)
+uniform vec3 uTrails;   // the drop's trails lighting the stack: overall, from the left, from the right
+uniform vec3 uTrailCol;
 // A trapezoidal corrugation along x (period 1): x its height (0 inner .. 1 outer), y its slope (1 rising, -1 falling).
 vec2 corrug(float x) {
     float f = fract(x);
@@ -736,6 +738,12 @@ R"(                float l = 1e3;
         const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
         float lit = dot(c, LUM) / max(dot(alb, LUM), 1e-4);
         c = mix(c, alb * lit, 0.65) * 1.12 + sheen;
+        if (uTrails.x > 0.0) {
+            // the drop's trails light it: more on the side they are thrown from, glancing along the ribs
+            float l = uTrails.y * exp(-max(vP.x + 5.0, 0.0) / 7.0), r = uTrails.z * exp(-max(5.0 - vP.x, 0.0) / 7.0);
+            c *= 1.0 + 0.28 * uTrails.x + 0.42 * (l + r);
+            c += (alb * 0.6 + 0.05) * uTrailCol * (l * max(-Nb.x, 0.0) + r * max(Nb.x, 0.0) + 0.35 * (l + r) * max(Nb.y, 0.0)) * 0.9;
+        }
     } else {
         c += sheen; // (the port's containers in the well's look)
     }

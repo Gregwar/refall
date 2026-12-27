@@ -1525,6 +1525,11 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
     // the stack
     if (!cells_.empty()) {
         set1f(progBox_, "uStackA", 1.f);
+        if (dropK > 0.f) { // the port goes dark, not the stack: its own light, and the trails'
+            lighting(progBox_);
+            set3f(progBox_, "uTrailCol", P.lampA);
+        }
+        set3f(progBox_, "uTrails", vec3(dropK, shutter_->side[0], shutter_->side[1]) * (dropK > 0.f ? 1.f : 0.f));
         drawBoxes(boxVao_, boxVbo_, &cells_, cells_.size(), vp_, -1e9f, true);
     }
     drawSkyBehind(vp_, false);
