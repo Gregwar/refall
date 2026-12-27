@@ -719,12 +719,15 @@ void Renderer::renderBreak(const Frame& f) {
     }
     const float play = saturate(brk_.play);
     const bool bare = play < 1.f && brk_.blank, whole = play > 0.f || !brk_.blank;
+    // (both at once cost twice a frame: on a light machine the one fading away, a second at most, stays as it was)
+    const bool both = bare && whole && gfx::light(), hold = both && faded_;
+    faded_ = both;
     if (brk_.black < 0.999f) {
         std::vector<text::Line> lines;
         std::vector<vec4> boxBare, boxWhole;
-        if (bare) {
+        if (bare && !(hold && !brk_.leaving)) {
             std::vector<HudText> mute;
-            Frame fb{*brk_.blank, f.music, f.time, whole ? 0.f : f.dt, false, false, f.fade, quiet(*cur_.u, brk_.bareHud, mute), panels_, true};
+            Frame fb{*brk_.blank, f.music, f.time, whole && !(hold && brk_.leaving) ? 0.f : f.dt, false, false, f.fade, quiet(*cur_.u, brk_.bareHud, mute), panels_, true};
             fb.setup = f.setup;
             fb.teardown = f.teardown;
             fb.live = &f.game;
@@ -732,7 +735,7 @@ void Renderer::renderBreak(const Frame& f) {
             texB_.bind();
             draw(*cur_.u, fb, texB_.fbo);
         }
-        if (whole) {
+        if (whole && !(hold && brk_.leaving)) {
             std::vector<HudText> mute;
             Frame fw = withHud(f, quiet(*cur_.u, f.hud, mute));
             if (host) { hudLines(*cur_.u, f.hud, lines, boxWhole); fw.hudBoxes = &boxWhole; }

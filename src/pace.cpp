@@ -97,6 +97,13 @@ void main() {
 
 FramePace* FramePace::self_ = nullptr;
 
+// (now and then a time comes back absurd, 33.6 or 83.9 ms to the tenth on the Xbox, for a frame like the others: a mean
+// of a few took the world's resolution down for nothing)
+static double median(std::vector<double>& v) {
+    std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+    return v[v.size() / 2];
+}
+
 void FramePace::start() {
     self_ = this;
     glGenQueries(4 * RING, &q_[0][0]);
@@ -132,11 +139,10 @@ void FramePace::drawn() {
         gpu_ += ms;
         gpuWorst_ = std::max(gpuWorst_, ms);
         gpuN_++;
-        mean_ += (ms - mean_) * 0.15;
-        recent_ += ms;
-        recentN_++;
-        half_ += ms;
-        if (++halfN_ == 30) { songWorst_ = std::max(songWorst_, half_ / 30.0); half_ = 0; halfN_ = 0; }
+        mean_ += (std::min(ms, mean_ + 8.0) - mean_) * 0.15;
+        recent_.push_back(ms);
+        half_.push_back(ms);
+        if (half_.size() == 30) { songWorst_ = std::max(songWorst_, median(half_)); half_.clear(); }
     }
     if (slowed() > 1.0 && g_probe.prog && g_probe.passMs > 0) // (testing)
         g_probe.draw((int)std::lround(std::min(60.0, mean_ * (1.0 - 1.0 / slowed())) / g_probe.passMs));
@@ -211,8 +217,9 @@ void FramePace::shown(const char* scene, double song, int lateSound, bool play) 
 void FramePace::pause() { paused_ = true; begun_ = false; }
 
 void FramePace::begin() {
-    songN_ = over17_ = over20_ = over33_ = halfN_ = 0;
-    songMax_ = songWorst_ = half_ = 0;
+    songN_ = over17_ = over20_ = over33_ = 0;
+    songMax_ = songWorst_ = 0;
+    half_.clear();
 }
 
 void FramePace::report(const char* scene) {
@@ -222,9 +229,9 @@ void FramePace::report(const char* scene) {
 }
 
 double FramePace::takeGpu() {
-    const double v = recentN_ >= 8 ? recent_ / recentN_ : -1.0;
-    recent_ = 0;
-    recentN_ = 0;
+    if (recent_.size() < 8) return -1.0;
+    const double v = median(recent_);
+    recent_.clear();
     return v;
 }
 
@@ -256,7 +263,7 @@ constexpr Cost COSTS[] = {
     {"MEGACITY", 1, 9.5f}, {"ORBITAL STATION", 4, 12.f}, {"ORIGAMI", 0, 9.f}, {"PRISM", 0, 5.f}, {"RUINS", 4, 12.f},
     {"SHADOW", 0, 9.f}, {"SKY WHALE", 2, 8.f}, {"TERRARIUM", 2, 9.5f}, {"WHITE ROOM", 2, 10.f},
 };
-constexpr double PROBE_S = 0.60;     // the probe's pass on the Series S, ms
+constexpr double PROBE_S = 0.194;     // the probe's pass on the Series S, ms
 constexpr double WANTED = 12.0;      // what a frame should take the GPU at most, ms, of the 16.7
 constexpr double TOO_MUCH = 14.2;    // more, and it goes a level down
 } // namespace
@@ -335,14 +342,14 @@ void WorldPace::start(const char* universe, bool scalable) {
 void WorldPace::update(double now, const char* universe, bool busy, FramePace& pace) {
     if (universe_ != universe) return;
     if (busy || now - changed_ < 0.3) {
-        pace.takeGpu();
+        pace.forget();
         looked_ = now;
         return;
     }
     if (now - looked_ < 0.15) return;
-    looked_ = now;
     const double gpu = pace.takeGpu(); // (over the last 8 frames at least)
     if (gpu < 0) return;
+    looked_ = now;
     Known& k = known_[universe_];
     if (before_ > 0) { // the first look after a step down: did it help?
         // (its geometry, not its pixels: on, but by one level at a time, a few times)

@@ -2074,7 +2074,7 @@ bool App::frame() {
         if (mode_ != MODE_MENU && paced()) {
             static const bool held = std::getenv("REFALL_WORLD_SCALE") || std::getenv("REFALL_SHARE");
             if (!held && gfx::resolution() <= 0.f && R_.universe() >= 0) {
-                worldPace_.update(runTime_, universes::entry(R_.universe()).name, R_.changing() || pendingUniverse_.index >= 0, framePace_);
+                worldPace_.update(runTime_, universes::entry(R_.universe()).name, R_.changing() || R_.twice() || pendingUniverse_.index >= 0, framePace_);
                 R_.setShare(worldPace_.whole);
                 R_.setWorldScale(worldPace_.world);
             } else if (gfx::resolution() > 0.f) R_.setWorldScale(gfx::resolution()); // (OPTIONS > GRAPHICS > RESOLUTION)

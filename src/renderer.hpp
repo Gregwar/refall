@@ -109,6 +109,7 @@ public:
         float setup = 1, teardown = 0; // the scene's phases (Frame::setup / teardown), on the break's clock
     };
     void setBreak(Break b) { brk_ = std::move(b); }
+    bool twice() const { return brk_.play > 0.f && brk_.play < 1.f; } // (the world alone and the whole frame, both drawn)
     const TitleCard& titleCard() const { return card_; }
     // The title card in the frame just rendered: the size of its small line and its ink (white, the universe's own as a
     // light world comes up), for what is drawn with it (carddiff.hpp).
@@ -175,6 +176,7 @@ private:
     int uh() const { return share_ < 1.f ? std::max(1, (int)std::lround(h_ * share_)) : h_; }
     void draw(Universe& u, const Frame& f, GLuint fbo); // (its render(), at its share)
     Break brk_;
+    bool faded_ = false; // (a light machine: what fades away in a break's crossfade drawn once more, then held)
     CardPlace cardPlace_;
     TitleCard card_;
     GLuint mixProg_ = 0;

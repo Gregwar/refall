@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 #include <glad/gl.h>
 
@@ -20,7 +21,8 @@ public:
     void shown(const char* scene, double song, int lateSound, bool play); // then (play: a level under way, its frames counted)
     void pause();         // the frame under way isn't counted (a universe made in it)
     void begin();         // the first frame of a level
-    double takeGpu();     // the GPU's time a frame since the last call, ms (-1: too few frames to tell)
+    double takeGpu();     // the GPU's time for a frame since the last call, ms, their median (-1: too few frames to tell)
+    void forget() { recent_.clear(); }
     double worstGpu() const { return songWorst_; } // the heaviest half second since begin(), ms a frame
     void report(const char* scene); // the level's frames, told: how many over 17, 20 and 33 ms, the worst
 private:
@@ -31,10 +33,10 @@ private:
     int full_[RING] = {}, marks_ = 0, at_ = 0; // the timestamps taken (bits), by frame
     bool begun_ = false, deep_ = false, paused_ = false, log_ = false;
     GLsync fence_ = nullptr;
-    int light_ = 0, n_ = 0, late_ = 0, gpuN_ = 0, sound_ = 0, recentN_ = 0;
-    double mean_ = 0, recent_ = 0, sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0, gpuWorst_ = 0;
-    int songN_ = 0, over17_ = 0, over20_ = 0, over33_ = 0, halfN_ = 0;
-    double songMax_ = 0, songWorst_ = 0, half_ = 0;
+    int light_ = 0, n_ = 0, late_ = 0, gpuN_ = 0, sound_ = 0, songN_ = 0, over17_ = 0, over20_ = 0, over33_ = 0;
+    std::vector<double> recent_, half_;
+    double mean_ = 0, sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0, gpuWorst_ = 0;
+    double songMax_ = 0, songWorst_ = 0;
     std::chrono::steady_clock::time_point shown_{}, since_{};
 };
 
