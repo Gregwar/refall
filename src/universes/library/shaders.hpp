@@ -19,16 +19,6 @@ namespace library_shaders {
 inline const char* COMMON = R"(
 uniform vec3 uEye;
 uniform float uTime;
-// The drop's wave through the shelves: a pulse rolling along each shelf row once a beat, alternate rows the other
-// way, a little later on each floor up. s: along the wall (m), y: height (m), level: the floor. 0..1.
-uniform float uWaveK, uBeatPh;
-float shelfWave(float s, float y, float level) {
-    if (uWaveK <= 0.0) return 0.0;
-    float row = floor(y / 0.95);
-    float dir = mod(row, 2.0) < 0.5 ? 1.0 : -1.0;
-    float d = fract(s * dir * 0.075 - uBeatPh - row * 0.035 - level * 0.12) - 0.5;
-    return exp(-d * d / 0.011) * uWaveK;
-}
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -58,17 +48,17 @@ uniform mat4 uVP;
 uniform vec3 uOrigin;
 uniform float uFeat[8];   // the features' growth (0 not there .. 1 grown); [6] the walls' height (a fraction)
 uniform float uSpread;    // the room's sides drawn apart (meters each; the back wall's bookcase stays put)
+uniform float uNoSky;     // 1: the backdrop left out (a drop has its own sky)
+uniform float uGrow, uGrowFrom;   // a floor of the drop's well: how long it has been growing, the case it starts from
 uniform int uNL;          // the lamps (as LIGHTING): those that can reach this instance, in vLamps
 uniform vec4 uLP[16];
 out vec3 vP, vL, vLN, vN;
 flat out uint vLamps;
 flat out vec3 vHalf, vAX, vAY, vAZ;
 flat out vec4 vCol, vMat, vE;
-flat out float vWave;
 void main() {
     vec3 X = iX.xyz, Y = iY.xyz, Z = iZ.xyz;
     vec3 C = iC.xyz;
-    vWave = 0.0;
     if (iE.x > 5.5 && iE.x < 6.5) {
         // the walls rising whole: only their height grows (from their foot), their top cut riding up with it
         float k = uFeat[6];
@@ -88,28 +78,15 @@ void main() {
         float k = g <= 0.0 ? 0.0 : 1.0 + 2.4 * u * u * u + 1.4 * u * u;
         X *= k; Y *= k; Z *= k;
         C.y = iE.y + (C.y - iE.y) * k;
-    }
-    if (uWaveK > 0.0 && int(iC.w + 0.5) == 3 && iE.z >= 0.0) {
-        // a shelved book (its depth axis Z points out of its shelf): slid out and tipped forward about its foot
-        vec3 out_ = normalize(Z);
-        vec3 up = vec3(0.0, 1.0, 0.0);
-        vec3 along = normalize(cross(up, out_));
-        float w = shelfWave(dot(C, along), C.y, iE.z);
-        vWave = w;
-        if (w > 0.001) {
-            float hu = abs(X.y) + abs(Y.y) + abs(Z.y);
-            vec3 pivot = C - up * hu + out_ * length(Z);
-            float a = 0.3 * w, ca = cos(a), sa = sin(a);
-            // rotate in the (up, out) plane: the head comes forward
-            vec3 v = C - pivot;
-            float vy = dot(v, up), vo = dot(v, out_);
-            vec3 vr = v + up * (vy * ca - vo * sa - vy) + out_ * (vo * ca + vy * sa - vo);
-            C = pivot + vr + out_ * (0.11 * w);
-            float xy, xo;
-            xy = dot(X, up); xo = dot(X, out_); X += up * (xy * ca - xo * sa - xy) + out_ * (xo * ca + xy * sa - xo);
-            xy = dot(Y, up); xo = dot(Y, out_); Y += up * (xy * ca - xo * sa - xy) + out_ * (xo * ca + xy * sa - xo);
-            xy = dot(Z, up); xo = dot(Z, out_); Z += up * (xy * ca - xo * sa - xy) + out_ * (xo * ca + xy * sa - xo);
-        }
+    } else if (iE.x > 19.5) {
+        // a case of the well (drops.hpp): grown out of its foot (a little overshoot), its floor closing round from both
+        // sides of the one it starts from
+        float g = clamp((uGrow - 0.06 * abs(mod(iE.x - 13.0 - uGrowFrom + 140.0, 14.0) - 7.0)) / 0.15, 0.0, 1.0);
+        float u = g - 1.0, k = g <= 0.0 ? 0.0 : 1.0 + 2.4 * u * u * u + 1.4 * u * u;
+        float an = (iE.x - 20.0) * 0.44879895;
+        vec3 foot = vec3(cos(an), 0.0, sin(an)) * 6.4;
+        X *= k; Y *= k; Z *= k;
+        C = foot + (C - foot) * k;
     }
     // the room widening: its sides slide apart rigidly (a smooth ramp near the middle, so books in flight
     // don't jump), what spans the middle (the back wall, the floor) stretched across; the central bookcase and its
@@ -141,6 +118,7 @@ void main() {
     vMat = vec4(iC.w, iX.w, iY.w, iZ.w);
     vE = iE;
     gl_Position = uVP * vec4(P - uOrigin, 1.0);
+    if (uNoSky > 0.5 && int(iC.w + 0.5) == 13) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 )";
 
@@ -217,7 +195,6 @@ inline const char* SOLID_FS = R"(#version 330 core
 in vec3 vP, vL, vLN, vN;
 flat in vec3 vHalf, vAX, vAY, vAZ;
 flat in vec4 vCol, vMat, vE;
-flat in float vWave;
 out vec4 frag;
 uniform int uMesh;          // 0 box, 1 cylinder, 2 hemisphere
 uniform float uBoard;       // 1: the well (no fog)
@@ -226,9 +203,7 @@ uniform float uPremul;      // 1: a blended pass (the glass, a cleared row): pre
 uniform vec3 uSkyA, uSkyB, uOutside, uLed, uPaper, uFloorB, uLineCol, uRimCol, uCloud, uCloudShade;
 uniform float uLampK, uNight, uWorld, uShelfLight, uLevelH, uBeat, uLineW;
 uniform float uLevelOn[8];
-uniform float uDropT, uDropK, uDropSpan, uGroupN;
-uniform float uGradeK;     // the drop's recoloring of the room (0 none)
-uniform vec3 uGradeA, uGradeB;   // its two inks: the shadows', the lights' 
+uniform float uRunT, uRunK, uRunSpan, uGroupN;   // a light running along the collection: where, how strong, how wide
 
 // the tin boxes' paint: the piece's color toward a pastel (less saturated, lighter)
 vec3 tinPastel(vec3 c) {
@@ -481,9 +456,8 @@ R"(            lineK = 0.0;
         if (uWorld > 0.5) {
             float up = dot(vAX, vec3(0, 1, 0)) * L.x + dot(vAY, vec3(0, 1, 0)) * L.y;
             emit += alb * uLed * uShelfLight * levelOn(vE.z) * (0.04 + 0.12 * step(0.2, up));
-            emit += (alb * 0.3 + uLed * 0.12) * vWave;
-            float d = (vE.w + 0.5) / uGroupN - uDropT;
-            emit += (alb * 1.6 + uLed * 0.3) * uDropK * exp(-d * d / (uDropSpan * uDropSpan));
+            float d = (vE.w + 0.5) / uGroupN - uRunT;
+            emit += (alb * 1.6 + uLed * 0.3) * uRunK * exp(-d * d / (uRunSpan * uRunSpan));
         }
         if (vMat.w > 0.0) {
             float f = vMat.w;
@@ -525,7 +499,6 @@ R"(            float seam = smoothstep(0.0, 0.04 + px / w, min(pl.x, 1.0 - pl.x)
     } else if (mat == 7) {
         // a light: p0 how bright, p1 = 1: follows the lamps' level; its floor's lights must be on
         float k = vMat.y * (vMat.z > 0.5 ? uLampK : 1.0) * mix(0.25, 1.0, levelOn(vE.z));
-        if (vHalf.y < 0.005 && vE.z >= 0.0) k *= 1.0 + 2.2 * shelfWave(dot(vP, vAX), vP.y + 0.05, vE.z);
         emit = alb * k;
         alb = vec3(0.0);
         lineK = 0.0;
@@ -627,17 +600,6 @@ R"(            float seam = smoothstep(0.0, 0.04 + px / w, min(pl.x, 1.0 - pl.x)
     }
     c = mix(c, inkOver.rgb, inkOver.a);
     if (uBoard < 0.5) c = applyFog(c, vP);
-    if (uBoard < 0.5 && uGradeK > 0.001) {
-        // the drop: the room recolored in two inks (its shadows in a deep one, its lights in a pale one), a pair
-        // a bar; its lightness kept. The books keep their own colors, a little more saturated
-        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        if (mat == 3) c = max(mix(vec3(l), c, 1.0 + 0.3 * uGradeK), 0.0);
-        else {
-            float t = smoothstep(0.04, 0.95, max(l, 0.0));
-            vec3 g = mix(uGradeA, uGradeB, t);
-            c = mix(c, g, uGradeK);
-        }
-    }
     if (uPremul > 0.5) frag = vec4(c * outA, outA);
     else frag = vec4(c, uStackA);
 }

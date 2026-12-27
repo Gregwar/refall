@@ -2,6 +2,7 @@
 // LIBRARY: the blocks are books; every cleared line's two books fly, behind the board, to a cosy toon library room
 // seen as a diorama, which fills slowly (see library.cpp).
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -15,8 +16,6 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void drop(float strength) override;
-    void dropEnd() override { dropMode_ = false; }
     void refresh(float strength) override { refreshK_ = std::max(refreshK_, strength); }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
@@ -74,7 +73,7 @@ private:
     void lamp(const vec3& p, const vec3& col, float r, float k, float range, int level);
     std::vector<Inst> stat_[MESH_COUNT], glass_;
     std::vector<Inst>* putTo_ = nullptr; // null: the static lists
-    float stLevel_ = 0.f;                // the level the builder is placing (its lights; -1: no shelf wave)
+    float stLevel_ = 0.f;                // the level the builder is placing (its lights)
     float stFeat_ = -1.f, stPivot_ = 0.f; // the feature the builder is placing (-1: none) and the height it grows from
     std::vector<Lamp> lamps_;
     bool worldDirty_ = true;
@@ -100,7 +99,7 @@ private:
         vec3 start, along, out; // the front edge at the run's start, at the shelf's top; along the run; into the room
         float len = 0.f;
         int kind = 0;           // 0: a shelf (books standing), 1: a row of piles (books lying)
-        int level = 0;          // 0 / 1: the mezzanine (its lights, the wave)
+        int level = 0;          // 0 / 1: the mezzanine (its lights)
         int feat = -1;          // the feature it needs (grown in when the run is first used)
         float maxH = 0.9f;      // the tallest book it takes (a shelf's clearance)
     };
@@ -213,7 +212,7 @@ private:
         vec3 piece[7];
         vec3 oak, bay, wall, wall2, cut, floor, floorB, steel, paper, skyA, skyB, ambSky, ambGround, key, led;
         vec3 chair, rug, rug2, leaf, pot, veil, veilTop, card, cardEdge, line, rim, cloud, cloudShade;
-        vec3 ink, accent, halo;
+        vec3 ink, accent, halo, keyDir;
         float night = 0, keyK = 1, ledK = 1, exposure = 1, floorKind = 0;
         bool light = true;
     };
@@ -226,13 +225,9 @@ private:
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
-    bool dropMode_ = false;
-    float dropAmt_ = 0.f;
-    // the drop: the room recolored in two inks, a pair a bar (gradeA_/gradeB_ eased toward it), gradeK_ how much
-    float gradeK_ = 0.f;
-    vec3 gradeA_{0.f}, gradeB_{1.f};
-    int gradePick_ = -1;
-    long gradeBar_ = -1;
+    float dropAmt_ = 0.f; // the drop, eased (its light)
+    struct Drop;
+    std::unique_ptr<Drop> drop_; // its scenes (drops.hpp)
     float kickIn_ = 0.f, kickK_ = 0.f, refreshK_ = 0.f, quadT_ = 99.f;
     double time_ = 0.0;
     float worldTime_ = 0.f, beatPulse_ = 0.f;

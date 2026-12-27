@@ -15,9 +15,8 @@
 // the ladder, the piles, the mezzanine and more bookcases grow in from their floors as the collection needs them.
 // Calm and lower in contrast than the board; cel shading in bands with a cool colored shade, inked edges.
 //
-// The song: dust in the light; the lamps follow the music; in a real drop the shelves breathe (a wave a beat rolls
-// along each shelf, sliding the books out, tipped forward, and back into their places), loose pages flutter up from
-// the bookcases and a soft light runs along the collection; a quad runs one light along it. Slow motion: blue hour.
+// The song: dust in the light; the lamps follow the music; a quad runs a light along the collection. In a drop the room
+// puts to sea or its shelves grow into an endless well (drops.hpp). Slow motion: blue hour.
 // Game over: the blocks topple out of the bottom of the well. Around a song the camera comes in to the dim room as
 // its lamps come on one by one (the setup), and draws back as they go out one by one (the teardown).
 //
@@ -35,6 +34,7 @@
 #include <ctime>
 
 #include "layout.hpp"
+#include "universes/library/drops.hpp"
 #include "universes/library/shaders.hpp"
 #include "universes/library/world.hpp"
 #include "universes/registry.hpp"
@@ -345,6 +345,8 @@ bool LibraryUniverse::init(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     shadowStale_ = true;
 
+    drop_.reset(new Drop(*this));
+    drop_->init();
     resize(width, height);
     std::memset(typeGrid_, -1, sizeof(typeGrid_));
     // dust: scattered in a unit box, placed around the camera's target as it moves
@@ -472,10 +474,11 @@ void LibraryUniverse::setSong(const SongLook& t, float seconds) {
     P.veil = lin(V.veil); P.veilTop = lin(V.veilTop); P.card = lin(V.card); P.cardEdge = lin(V.cardEdge); P.line = lin(V.line);
     P.rim = lin(V.rim); P.cloud = lin(V.cloud); P.cloudShade = lin(V.cloudShade);
     P.ink = hex(V.ink); P.accent = hex(V.accent); P.halo = hex(V.halo);
-    P.night = V.night; P.keyK = V.keyK; P.ledK = V.ledK; P.exposure = V.exposure; P.floorKind = V.floorKind; P.light = V.light;
+    P.night = V.night; P.keyK = V.keyK; P.ledK = V.ledK; P.exposure = V.exposure; P.floorKind = V.floorKind; P.light = V.light; P.keyDir = normalize(V.keyDir);
     colSet_ = true;
     seed_ = t.seed ? t.seed : 1;
     rng_ = Rng(seed_ ^ 0x11B7ull);
+    drop_->song(seed_ ^ 0xD809ull);
     if (changed) {
         worldDirty_ = true;
         shelfInst_.clear(); // (their colors are baked in)
@@ -488,7 +491,6 @@ void LibraryUniverse::setLevel(int level, float energy, float seconds, float imp
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     (void)impact;
-    if (level < 2) dropMode_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
@@ -502,11 +504,6 @@ void LibraryUniverse::setLevel(int level, float energy, float seconds, float imp
     lvTo_ = (float)level;
     lvT_ = 0.f;
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
-}
-
-void LibraryUniverse::drop(float strength) {
-    (void)strength;
-    dropMode_ = true;
 }
 
 vec2 LibraryUniverse::project(const vec3& p) const { return layout::project(vpB_, p, width_, height_); }
@@ -1017,6 +1014,7 @@ void LibraryUniverse::updateCamera(float dt) {
     camD_ = length(targetW_ - eyeW_);
     const mat4 view = mat4::lookAt(vec3(0.f), fwdW_, UP);
     vpW_ = mat4::perspective(2.f * std::atan(tanW_), aspect_, 0.1f, 200.f) * view;
+    drop_->camera();
 }
 
 void LibraryUniverse::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vector<Inst>* data, size_t count) {
@@ -1084,51 +1082,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    bool sectionKnown = false, sectionDrop = false;
-    for (const HudText& h : f.hud)
-        if (h.role == HUD_SECTION) {
-            sectionKnown = true;
-            sectionDrop = h.text == "DROP";
-        }
-    const bool isDrop = dropMode_ && overT_ < 0.f && (sectionKnown ? sectionDrop : !music.hasSong || music.speed > 1.26f);
-    dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 1.2f : 0.5f, dt);
-    {
-        // the drop's recoloring: from its first beat, the room in two inks (a deep one in its shadows, a pale one in
-        // its lights), a new pair on every bar, never the same twice running; eased out after
-        static const float DUO[7][6] = {
-            {0.20f, 0.06f, 0.42f, 1.00f, 0.78f, 0.62f},   // violet / peach
-            {0.02f, 0.22f, 0.30f, 0.70f, 1.00f, 0.86f},   // teal / mint
-            {0.42f, 0.04f, 0.12f, 1.00f, 0.86f, 0.45f},   // crimson / gold
-            {0.06f, 0.10f, 0.40f, 1.00f, 0.66f, 0.84f},   // navy / pink
-            {0.05f, 0.26f, 0.10f, 0.96f, 1.00f, 0.58f},   // forest / lemon
-            {0.34f, 0.05f, 0.32f, 0.66f, 0.88f, 1.00f},   // plum / sky
-            {0.40f, 0.14f, 0.02f, 0.80f, 0.94f, 1.00f},   // rust / ice
-        };
-        auto lin3 = [](float r, float g, float b) { return vec3(srgbToLinear(r), srgbToLinear(g), srgbToLinear(b)); };
-        const bool on = music.inDrop || isDrop;
-        const long bar = (long)std::floor((music.hasSong ? music.beat : worldTime_ * 2.0) / 4.0 + 1e-4);
-        if (on && (gradePick_ < 0 || bar != gradeBar_)) {
-            int p = rng_.irange(0, 6);
-            if (p == gradePick_) p = (p + 1 + rng_.irange(0, 5)) % 7;
-            const bool first = gradeK_ <= 0.001f;
-            gradePick_ = p;
-            gradeBar_ = bar;
-            if (first) {
-                gradeA_ = lin3(DUO[p][0], DUO[p][1], DUO[p][2]);
-                gradeB_ = lin3(DUO[p][3], DUO[p][4], DUO[p][5]);
-            }
-        }
-        if (!on && gradeK_ <= 0.001f) gradePick_ = -1;
-        if (gradePick_ >= 0) {
-            const float* d = DUO[gradePick_];
-            const float e = 1.f - std::exp(-dt * 20.f);   // (crisp: a swap in about a tenth of a second)
-            gradeA_ = lerp(gradeA_, lin3(d[0], d[1], d[2]), e);
-            gradeB_ = lerp(gradeB_, lin3(d[3], d[4], d[5]), e);
-        }
-        const float want = on ? 0.82f : 0.f;
-        gradeK_ = want > gradeK_ ? std::min(want, gradeK_ + dt / 0.06f) : std::max(want, gradeK_ - dt / 1.2f);
-        if (overT_ >= 0.f) gradeK_ = 0.f;
-    }
+    dropAmt_ = approach(dropAmt_, music.inDrop && overT_ < 0.f ? 1.f : 0.f, music.inDrop ? 1.2f : 0.5f, dt);
     quadT_ += dt;
     kickK_ = std::max(kickK_ * std::exp(-dt * 5.f), kickIn_);
     kickIn_ = 0.f;
@@ -1174,6 +1128,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         glBindBuffer(GL_ARRAY_BUFFER, glassVbo_);
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(glass_.size() * sizeof(Inst)), glass_.empty() ? nullptr : glass_.data(), GL_STATIC_DRAW);
     }
+    drop_->update(music, overT_ < 0.f && !f.bare, wdt);
     updateCamera(wdt);
     // the features (grown in from the floor when first needed), the lights: the room's, the mezzanine's, the low
     // bookcase's
@@ -1283,7 +1238,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
             const float born = 0.15f + 0.85f * smoothstepf(0.f, 0.16f, s);
             const float big = (1.f + 0.7f * std::sin(PI * std::min(1.f, e * 1.15f))) * born;
             const float land = smoothstepf(0.8f, 1.f, s);
-            pushBook(dyn_[MESH_BOX], g, p, al, ou, lerpf(fl.k0, 1.f, e) * big, 1.f, 0.3f * (1.f - land) + 0.15f, fl.group, 1.f - land);
+            pushBook(dyn_[MESH_BOX], g, p, al, ou, lerpf(fl.k0, 1.f, e) * big * drop_->faint(p), 1.f, 0.3f * (1.f - land) + 0.15f, fl.group, 1.f - land);
             // the ribbon of light behind it
             const vec3 pc = pieceColor(g.type);
             const vec3 rc = lerp(pc, vec3(1.f), 0.35f);
@@ -1292,9 +1247,9 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
                 if (sk <= 0.02f) break;
                 const vec3 q = flightAt(fl, g, sk);
                 const float fade = (1.f - k / 13.f) * (1.f - land);
-                sprites_.push_back({{q.x, q.y, q.z, 0.2f * (1.f - 0.5f * k / 12.f)}, {rc.x, rc.y, rc.z, 0.9f * fade * fade}});
+                sprites_.push_back({{q.x, q.y, q.z, 0.2f * (1.f - 0.5f * k / 12.f)}, {rc.x, rc.y, rc.z, 0.9f * fade * fade * drop_->faint(q)}});
             }
-            sprites_.push_back({{p.x, p.y, p.z, 0.55f}, {rc.x, rc.y, rc.z, 0.5f * (1.f - land)}});
+            sprites_.push_back({{p.x, p.y, p.z, 0.55f}, {rc.x, rc.y, rc.z, 0.5f * (1.f - land) * drop_->faint(p)}});
         }
         ++it;
     }
@@ -1306,36 +1261,10 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         const vec3 rc = lerp(pieceColor(g.type), vec3(1.f), 0.4f);
         const float k = 1.f - a;
         const vec3 p = g.c + g.out * 0.25f;
-        sprites_.push_back({{p.x, p.y, p.z, 0.4f + 0.6f * a}, {rc.x, rc.y, rc.z, 1.4f * k * k}});
+        sprites_.push_back({{p.x, p.y, p.z, 0.4f + 0.6f * a}, {rc.x, rc.y, rc.z, 1.4f * k * k * drop_->faint(p)}});
     }
 
-    // ---- The drop: loose pages fluttering up from the bookcases, behind the well
-    if (!f.bare && dropAmt_ > 0.01f) {
-        const vec3 paper = pal_.paper * 0.95f;
-        for (int i = 0; i < 18; i++) {
-            const float hs = (hash32((uint64_t)i * 977u) & 1023) / 1023.f, hs2 = (hash32((uint64_t)i * 131u + 7u) & 1023) / 1023.f;
-            const float ph = std::fmod(worldTime_ * (0.07f + 0.03f * hs) + hs2, 1.f);
-            const int side = (i % 2) ? 1 : -1;
-            const WallFrame w = wallAt(side, 0.45f + 0.4f * hs);
-            const vec3 p0 = w.p + w.out * (CASE_D + 0.3f) + UP * (0.6f + 2.0f * hs2);
-            const vec3 p = p0 + w.out * (ph * 2.4f) + UP * (ph * 2.8f + 0.2f * std::sin(ph * 11.f + i)) + w.along * (0.7f * std::sin(ph * 4.f + i));
-            const float a = dropAmt_ * std::sin(PI * ph);
-            if (a < 0.02f) continue;
-            const float th = ph * 9.f + i, ph2 = std::sin(ph * 7.f + i * 1.7f) * 1.1f;
-            const vec3 ax = vec3(std::cos(th), 0.f, std::sin(th));
-            const vec3 ay = vec3(-std::sin(th) * std::sin(ph2), std::cos(ph2), std::cos(th) * std::sin(ph2));
-            const vec3 az = normalize(cross(ax, ay));
-            const vec3 X = ax * (0.13f * a), Y = ay * (0.17f * a), Z = az * 0.004f;
-            Inst in;
-            in.c[0] = p.x; in.c[1] = p.y; in.c[2] = p.z; in.c[3] = (float)M_PLASTER;
-            in.x[0] = X.x; in.x[1] = X.y; in.x[2] = X.z; in.x[3] = 0.f;
-            in.y[0] = Y.x; in.y[1] = Y.y; in.y[2] = Y.z; in.y[3] = 0.f;
-            in.z[0] = Z.x; in.z[1] = Z.y; in.z[2] = Z.z; in.z[3] = 0.f;
-            in.col[0] = paper.x; in.col[1] = paper.y; in.col[2] = paper.z; in.col[3] = 0.f;
-            in.e[0] = -100.f; in.e[1] = -1.f; in.e[2] = -1.f; in.e[3] = -10.f;
-            dyn_[MESH_BOX].push_back(in);
-        }
-    }
+    drop_->props();
 
     // ---- A cleared row: its stacks swell and dissolve into light where they stand.
     for (auto it = fx_.begin(); it != fx_.end();) {
@@ -1408,14 +1337,12 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- Uniforms shared by the passes.
     const Palette& P = pal_;
-    const vec3 keyDir = normalize(VARIANTS[variant_].keyDir);
+    const vec3 keyDir = P.keyDir;
     const float keyK = (1.f + 0.06f * wp + 0.08f * dropAmt_) * (1.f - 0.55f * slow_);
     const vec3 slowTint(0.72f, 0.84f, 1.18f);
     const vec3 fogCol = P.light ? lerp(P.skyA, vec3(1.f), 0.55f) : lerp(P.skyA, P.skyB, 0.6f) * 0.5f;
-    // the collection's light: the drop runs it slowly and on, a quad once along it
-    float dropT = -10.f, dropK = 0.f;
-    if (quadT_ < 3.f) { dropT = quadT_ / 2.4f * 1.3f - 0.15f; dropK = 0.28f; }
-    else if (dropAmt_ > 0.01f) { dropT = std::fmod(worldTime_ * 0.07f, 1.4f) - 0.2f; dropK = 0.2f * dropAmt_ * (0.75f + 0.25f * beatPulse_); }
+    // the collection's light: a quad runs one along it
+    const float runT = quadT_ < 3.f ? quadT_ / 2.4f * 1.3f - 0.15f : -10.f, runK = quadT_ < 3.f ? 0.28f : 0.f;
     auto lighting = [&](GLuint p, bool board) {
         if (board) {
             // the blocks: a clean white key (their faces read as their color), a cool shade on the sides away from it
@@ -1452,17 +1379,8 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         set3f(p, "uOrigin", board ? vec3(0.f) : eyeW_);
     };
 
-    // ---- The drop's wave through the shelves: eased in and out with the drop, a pulse a beat (fuller on the bar's
-    // downbeat and with the kicks); without a song, a slow pulse of its own
-    float waveK = 0.f, beatPh = 0.f;
-    if (dropAmt_ > 0.002f) {
-        const double b = music.hasSong ? music.beat : worldTime_ * 2.0;
-        beatPh = (float)(b - std::floor(b));
-        const bool down = ((long long)std::floor(b) % 4 + 4) % 4 == 0;
-        waveK = smoothstepf(0.f, 1.f, dropAmt_) * ((down ? 1.f : 0.68f) + 0.25f * kickK_) * (1.f - 0.6f * slow_);
-    }
     // ---- The sun's shadow map, round what the camera sees. The room and its shelved books go in a map kept from frame
-    // to frame (drawn again only when they move: the drop's wave, a book shelved, a feature growing, the room's
+    // to frame (drawn again only when they move: a book shelved, a feature growing, the room's
     // widening, the camera's pull back; those that ease in for ever, within a thousandth); the books on their way or
     // settling in a second one, drawn each frame they are there, which the scene reads too (one more tap). The scene
     // reads them in the frame they were drawn in.
@@ -1476,7 +1394,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     {
         const float key = keyDir.x + 2.f * keyDir.y + 3.f * keyDir.z;
         auto near = [](float a, float b) { return std::fabs(a - b) < 1e-3f; };
-        bool still = !shadowStale_ && waveK <= 0.f && near(shadowSpread_, spread_) && near(shadowLift_, camLift_) && shadowKey_ == key;
+        bool still = !shadowStale_ && near(shadowSpread_, spread_) && near(shadowLift_, camLift_) && shadowKey_ == key;
         for (int k = 0; k < F_COUNT_; k++) still = still && near(shadowFeat_[k], featGrow_[k]);
         auto begin = [&](GLuint fbo, bool clear) {
             glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -1492,8 +1410,6 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
             }
             glUseProgram(progShadow_);
             setMat(progShadow_, "uVP", shadowVP_);
-            set1f(progShadow_, "uWaveK", waveK);
-            set1f(progShadow_, "uBeatPh", beatPh);
             set3f(progShadow_, "uOrigin", shadowC_);
             glUniform1fv(ugl::U(progShadow_, "uFeat"), F_COUNT_, featGrow_);
             ugl::set1f(progShadow_, "uSpread", spread_);
@@ -1541,9 +1457,11 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
+    drop_->sky();
     glUseProgram(progSolid_);
     common(progSolid_, false);
     lighting(progSolid_, false);
+    set1f(progSolid_, "uNoSky", drop_->away() ? 0.f : 1.f);
     set1f(progSolid_, "uBoard", 0.f);
     set1f(progSolid_, "uStackA", 0.f);
     set1f(progSolid_, "uPremul", 0.f);
@@ -1568,14 +1486,9 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     ugl::set1f(progSolid_, "uSpread", spread_);
     set1f(progSolid_, "uBeat", beatPulse_);
     glUniform1fv(ugl::U(progSolid_, "uLevelOn"), 8, levelOn_);
-    set1f(progSolid_, "uDropT", dropT);
-    set1f(progSolid_, "uDropK", dropK);
-    set1f(progSolid_, "uGradeK", f.bare ? 0.f : gradeK_);
-    set3f(progSolid_, "uGradeA", gradeA_);
-    set3f(progSolid_, "uGradeB", gradeB_);
-    set1f(progSolid_, "uDropSpan", 0.06f);
-    set1f(progSolid_, "uWaveK", waveK);
-    set1f(progSolid_, "uBeatPh", beatPh);
+    set1f(progSolid_, "uRunT", runT);
+    set1f(progSolid_, "uRunK", runK);
+    set1f(progSolid_, "uRunSpan", 0.06f);
     set1f(progSolid_, "uGroupN", (float)std::max<size_t>(1, groups_.size()));
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, shadowKeptTex_);
@@ -1589,14 +1502,22 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progSolid_, "uShadowTexel", 1.f / (float)shadowSize_);
     set1f(progSolid_, "uShadowBias", 2.f * shadowR_ / (float)shadowSize_ * 4.f);
     glActiveTexture(GL_TEXTURE0);
-    if (!shelfInst_.empty()) drawInst(shelfVao_, shelfVbo_, MESH_BOX, nullptr, shelfInst_.size());
-    for (int m = 0; m < MESH_COUNT; m++) {
+    const bool roomSeen = drop_->roomSeen();
+    if (roomSeen && !shelfInst_.empty()) drawInst(shelfVao_, shelfVbo_, MESH_BOX, nullptr, shelfInst_.size());
+    for (int m = 0; m < MESH_COUNT && roomSeen; m++) {
         if (statCount_[m]) {
             glBindVertexArray(statVao_[m]);
             glUniform1i(ugl::U(progSolid_, "uMesh"), m);
             glDrawElementsInstanced(GL_TRIANGLES, meshN_[m], GL_UNSIGNED_INT, nullptr, (GLsizei)statCount_[m]);
         }
         if (!dyn_[m].empty()) drawInst(dynVao_[m], dynVbo_[m], m, nullptr, dyn_[m].size());
+    }
+    if (!drop_->away()) {
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+        drop_->world();
+        glUseProgram(progSolid_);
+        common(progSolid_, false);
+        lighting(progSolid_, false);
     }
     // the balustrades' glass and the glows (no alpha: the frame's alpha is the stack's)
     glEnable(GL_BLEND);
