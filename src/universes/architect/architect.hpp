@@ -6,7 +6,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
-#include "universes/architect/ground.hpp"
+#include "universes/architect/day.hpp"
 #include "universes/architect/site.hpp"
 
 class ArchitectUniverse : public Universe {
@@ -171,8 +171,8 @@ private:
     float energy_ = 0.5f;
     bool dropMode_ = false;
     float swell_ = 0.f, kickIn_ = 0.f;
-    arch_ground::Land land_; // the drop (ground.hpp)
-    void liftLand(float dt);
+    arch_day::Day day_;      // the drop (day.hpp)
+    float inkDark_ = 0.f;    // the HUD's inks: 0 the day's .. 1 the dusk's
     double lastHalf_ = -1.0;
     float beatClock_ = 0.f;
     float time_ = 0.f, worldTime_ = 0.f;

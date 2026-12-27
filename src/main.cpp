@@ -2631,10 +2631,12 @@ bool App::frame() {
                 return an.segments[an.segmentAt(at)].kind == SEG_DROP && an.segments[an.segmentAt(at + DROP_OUT_LEAD)].kind == SEG_DROP;
             };
             music_.inDrop = !an.segments.empty() && dropAt(songTime_);
-            music_.toDrop = -1.f;
+            music_.toDrop = music_.dropFor = -1.f;
+            if (music_.inDrop) music_.dropFor = (float)(an.segments[an.segmentAt(songTime_)].end - DROP_OUT_LEAD - songTime_);
             for (const Segment& sg : an.segments)
                 if (sg.start > songTime_ && dropAt(sg.start)) {
                     music_.toDrop = (float)(sg.start - songTime_);
+                    if (!music_.inDrop) music_.dropFor = (float)(sg.end - sg.start - DROP_OUT_LEAD);
                     break;
                 }
             if (!an.segments.empty()) {
@@ -2689,7 +2691,7 @@ bool App::frame() {
             music_.beat = runTime_ * 2.0;
             music_.hasSong = false;
             music_.inDrop = false;
-            music_.toDrop = -1.f;
+            music_.toDrop = music_.dropFor = -1.f;
         }
         // The drop hit, on the first beat of every DROP section (or where a jump lands in one), and its end.
         {

@@ -41,8 +41,7 @@ enum Mesh { BOX = 0, SPHERE = 1, CYL = 2, CONE = 3, MESH_COUNT = 4 };
 enum Mat {
     RENDER = 0, WOOD = 1, GLASS = 2, STONE = 3, WATER = 4, FOLIAGE = 5, BARK = 6, LATTICE = 7, STEEL = 8, TILES = 9,
     SOIL = 10, FRAME = 11, LAMP = 12, FABRIC = 13, CABLE = 14, FROND = 15, BOARDFORM = 16, CONCRETE = 17, DECK = 18,
-    CACTUS = 19,
-    EARTH = 20,   // the drop's columns of land
+    CACTUS = 19
 };
 
 // What lights a part at dusk: a room (by the order the rooms light up), the garden's lamps, the pool.
@@ -57,7 +56,6 @@ struct Part {
     float depth = 3.f;       // glass: the room's depth behind it
     int light = NO_LIGHT;    // glass: the room's light order; lamps: GARDEN_LAMP
     bool tiles = false;      // the pool's tiles (raw concrete until they are laid)
-    float fx = 1e9f, fz = 0.f; // the scenery: where the tree or the bush it belongs to stands (the drop lifts it)
 };
 
 // How an element comes (and goes): lowered by a crane, grown from its foot (slabs, walls, hedges, the water),
