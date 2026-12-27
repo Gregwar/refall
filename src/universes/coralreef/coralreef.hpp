@@ -248,6 +248,7 @@ private:
     // ---- The light: the caustics' sheet and tile, the sun's shadow map round what the camera frames, the shafts and
     // the lens' blur at half the resolution; the drop's night coming down ahead of it.
     void initLight();
+    bool light_ = false;                // (gfx::light, as it is made)
     bool low_ = false;                  // low effects (gfx::effectsLow, as it is made)
     GLuint progShadow_ = 0, progShaft_ = 0, progBlur_ = 0, progSoft_ = 0, progHalf_ = 0, shadowTex_ = 0, shadowFbo_ = 0, brainTex_ = 0, randTex_ = 0, causVao_ = 0, causVbo_ = 0, causIbo_ = 0;
     GLsizei causCount_ = 0;

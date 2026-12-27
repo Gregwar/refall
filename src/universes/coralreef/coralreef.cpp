@@ -297,6 +297,7 @@ void CoralReefUniverse::upload(MeshGL& m, const reef::Mesh& mesh, int instFloats
 bool CoralReefUniverse::init(int width, int height) {
     progWater_ = compile(shaders::WATER_VS, shaders::WATER_FS, "coralreef water", true);
     low_ = gfx::effectsLow();
+    light_ = gfx::light();
     initLight();
     noiseTex_ = ugl::bakeNoise("float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }");
     caustT_.create(low_ ? 384 : 768, low_ ? 384 : 768, GL_R16F, GL_RED, GL_HALF_FLOAT);
@@ -2166,11 +2167,11 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     };
     {
         std::vector<float> inst[reef::K_COUNT][reef::TEMPLATES][reef::LODS];
-        // (the nearest first: what they hide is then not worked out)
+        // (a light machine: the nearest first, what they hide is then not worked out)
         std::vector<std::pair<float, const Slot*>> near;
         for (const Slot& s : slots_)
             if (!(s.grow <= 0.002f || tiny(s.p, s.size) || unseen(s.p, s.size))) near.push_back({dot(s.p - eye_, s.p - eye_), &s});
-        std::sort(near.begin(), near.end());
+        if (light_) std::sort(near.begin(), near.end());
         for (const auto& [far, slot] : near) {
             const Slot& s = *slot;
             const float mature = 0.82f + 0.18f * smoothstepf(s.birth, s.birth + 18.f, shownLines_);
@@ -2213,12 +2214,12 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
             }
         }
         set1f(progCoral_, "uPulse", coralPulse);
-        for (int k : {reef::K_BRAIN, reef::K_STAG, reef::K_TABLE, reef::K_SPONGE, reef::K_ANEMONE, reef::K_SOFT, reef::K_FAN})
+        for (int k = 0; k < reef::K_COUNT; k++)
             for (int tl = 0; tl < reef::TEMPLATES * reef::LODS; tl++) {
                 const std::vector<float>& v = inst[k][tl / reef::LODS][tl % reef::LODS];
                 if (v.empty()) continue;
                 const MeshGL& m = coral_[k][tl / reef::LODS][tl % reef::LODS];
-                if (k == reef::K_FAN) glUseProgram(progFan_);
+                glUseProgram(k == reef::K_FAN ? progFan_ : progCoral_);
                 glBindVertexArray(m.vao);
                 glBindBuffer(GL_ARRAY_BUFFER, m.inst);
                 glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
