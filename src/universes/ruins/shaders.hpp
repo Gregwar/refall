@@ -205,6 +205,7 @@ void main() {
 }
 )";
 inline const char* SHADOW_FS = R"(#version 330 core
+#define DEPTH_ALONE
 in vec3 vW, vP, vNP, vObj;
 flat in vec4 vAttr, vS, vInfo;
 out vec4 frag;
@@ -441,7 +442,6 @@ layout(location = 2) in vec4 iB;     // its half height, seed, row, shell (0 the
 layout(location = 3) in vec4 iC;     // the clump's |x| (where the clearing reaches it), the clearing's jitter; the
                                      // canopy's: how much it hangs (0 its mass .. 1 a hanging clump)
 uniform mat4 uVP;
-invariant gl_Position; // (its depth may be laid first)
 uniform float uLit;  // (0 drawing the shadow map)
 out vec3 vW, vN;
 out float vSh;      // the sun's light there (the shadow map, the canopy), per vertex: the clumps are soft
@@ -503,14 +503,6 @@ inline const char* BUSH_SHADOW_FS = R"(#version 330 core
 out vec4 frag;
 void main() { frag = vec4(1.0); }
 )";
-inline const char* BUSH_DEPTH_FS = R"(#version 330 core
-flat in vec4 vB;
-out vec4 frag;
-void main() {
-    if (!gl_FrontFacing && vB.z <= 0.5) discard;
-    frag = vec4(1.0);
-}
-)";
 inline const char* BUSH_FS = R"(#version 330 core
 in vec3 vW, vN;
 in float vSh;
@@ -523,7 +515,7 @@ void main() {
     bool core = shell > 0.5, inside = !gl_FrontFacing || core;
     bool can = vB.y > 8.5 && vB.y < 10.5;
     // a flat clump: its shell's front only (the core shows through nothing), its own green, three tones by the sun
-    if (inside && !core) discard;
+    // (a shell's inside: culled, see RuinsUniverse::render)
     vec3 alb = uLeaf * (1.25 + 0.4 * hash1(seed * 3.1)) * (can ? 0.8 : 1.0);
     vec3 c = inkTone(alb * 0.9, Nf, pStep(0.5, vSh));
     frag = vec4(max(inkHaze(c, length(vW - uEye)), 0.0), 1.0);
