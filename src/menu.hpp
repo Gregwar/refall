@@ -16,6 +16,8 @@
 #include "audio.hpp"
 #include "campaign.hpp"
 #include "freemodes.hpp"
+#include "game.hpp"
+#include "handling.hpp"
 #include "input.hpp"
 #include "menubeat.hpp"
 #include "menupaint.hpp"
@@ -44,8 +46,9 @@ public:
     // DEBRIEF: the end of a run (a game over, the voyage finished, or left by the player), before the menu's screen comes back.
     // VOYAGES: the voyages (the game's own first, then the player's) and the making of one from a playlist; the one
     // chosen then shows as CAMPAIGN. SLOTS: the save slots (saveslots.hpp), one to use or erase.
+    // HANDLING: how the held keys repeat (handling.hpp), with a small well to try it in (menuhandling.cpp).
     // WORLDS: free play's universes, those it plays in switched on and off (menufree.cpp).
-    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS, WORLDS };
+    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS, WORLDS, HANDLING };
     struct Choice {
         // SLOT_USE, SLOT_ERASE: the save slots' (`slot` the one: put in use, forgotten); PAD_REMAP, PAD_DEFAULT: the gamepad's (a remap started, its own mapping back); the menu stays
         enum Kind { NONE, QUIT, PLAY_FREE, PLAY_CAMPAIGN, SLOT_USE, SLOT_ERASE, PAD_REMAP, PAD_DEFAULT } kind = NONE;
@@ -116,12 +119,13 @@ public:
         int titleItem = -1, voyageDiff = -1, freeDiff = -1, freeLevel = -1;
         int music = -1, sounds = -1; // the menu's music, its small sounds: 1 on, 0 off (-1: not said)
         gfx::Settings graphics; // OPTIONS > GRAPHICS (all AUTO when not said)
+        Handling handling;      // OPTIONS > HANDLING
         int freeMode = -1;
         std::string universesOff; // free play's universes switched off, by their ids ("a,b": one it doesn't know yet is on)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && universesOff == o.universesOff && music == o.music && sounds == o.sounds && graphics == o.graphics && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && universesOff == o.universesOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -137,6 +141,9 @@ public:
     // What the last update() has to be heard for (menusfx.hpp), once; nothing when they are off.
     std::vector<MenuSound> takeSounds() { return std::exchange(heard_, {}); }
     const gfx::Settings& graphics() const { return gfx_; } // OPTIONS > GRAPHICS
+    const Handling& handling() const { return hd_; }        // OPTIONS > HANDLING
+    static constexpr float TRY_FALL = 1.5f; // its small well's fall, rows a second
+    bool takeCut() { return std::exchange(tryCut_, false); } // a piece appeared or turned in it (Input::cutShift)
     // An options page's "done", in the rows' place for a moment (instead of a message over the menu).
     void note(Screen s, const std::string& text) { screen_ = s; note_ = text; noteT_ = NOTE_TIME; }
     // The opening (the game's first launch, or REFALL_MENU_INTRO=1): the title's planet comes up, its ring sweeps round it,
@@ -223,7 +230,7 @@ private:
 
     // ---- what can be touched on the screen as last drawn: the box an entry has (pixels), whatever its size a finger's
     // breadth across, and what it is
-    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL };
+    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL, T_LESS, T_MORE };
     struct Target { float x0, y0, x1, y1; What what; int i; };
     std::vector<Target> targets_;
     float touch_ = 0.f, dragged_ = 0.f;
@@ -310,9 +317,9 @@ private:
     static constexpr int TITLE_ITEMS = 5;
     static constexpr int TI_VOYAGE = 0, TI_FREE = 1, TI_SLOTS = 2, TI_OPTIONS = 3, TI_QUIT = 4;
 #endif
-    // the options: 0 the gamepad's page, 1 the graphics' page, 2 the menu's music on or off, 3 its sounds (kept
+    // the options: 0 the gamepad's page, 1 the handling's, 2 the graphics' page, 3 the menu's music on or off, 4 its sounds (kept
     // with the menu's place, the same on every save slot)
-    static constexpr int OPTION_ITEMS = 4;
+    static constexpr int OPTION_ITEMS = 5;
     bool music_ = true, sounds_ = true;
     int optSel_ = 0, optYes_ = 0;
     // the save slots (left / right): OK on the one in use erases it (it asks first: YES / NO, NO focused), on another puts
@@ -330,6 +337,17 @@ private:
     static constexpr int GFX_ITEMS = 5;
     gfx::Settings gfx_;
     int gfxSel_ = 0;
+    // the handling's page: its four values (left / right, faster as it is held), then the small well played in (Esc or B
+    // leaves it), then the defaults back
+    enum { HD_TRY = Handling::ROWS, HD_RESET, HD_ITEMS };
+    Handling hd_;
+    int hdSel_ = 0;
+    float hdHeld_ = 0;
+    bool trying_ = false, tryCut_ = false;
+    Game tryGame_;
+    float tryFall_ = 0;
+    void emptyTry();
+    void updateHandling(const Input& in, int dx, int dy, float dt);
     const Input* input_ = nullptr;
     // a choice's "done" (SLOT 2 ERASED, GAMEPAD REMAPPED...), told in the rows' place for a moment
     static constexpr float NOTE_TIME = 2.2f;

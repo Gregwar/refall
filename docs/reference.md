@@ -147,7 +147,7 @@ command line it is told over the world, and a key plays again.
 Songs or playlists given on the command line play free play straight away, as before; so do the offline renders
 (`--review-shot`, `--clip`, `--analysis`, ...).
 
-Without a display, `--menu-shot OUT.png [--menu-screen title|voyages|campaign|free|options|slots] [--menu-level N]`
+Without a display, `--menu-shot OUT.png [--menu-screen title|voyages|campaign|free|options|handling|slots] [--menu-level N]`
 saves a menu screen (`--menu-level`: the Voyage on that level; `REFALL_TEST_KEYS` presses keys before it) and
 `--menu-clip OUT.mp4` records a 34 s walk through the menu with its sound, the music and the small sounds as the game mixes them (`--mute`: none; needs ffmpeg; `REFALL_MENU_CLIP_SECONDS` changes its
 length), printing the menu's average CPU and GPU time per frame; both can show made-up progress and playlists
@@ -203,6 +203,21 @@ and the controls page in the pause menu follows whichever device you used last.
 Controllers are recognised through the bundled [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)
 (`third_party/gamecontrollerdb.txt`; extra mappings can be given in `SDL_GAMECONTROLLERCONFIG`). A controller
 missing from it still works with a generic layout.
+
+**OPTIONS > HANDLING** (`src/handling.hpp`, `src/menuhandling.cpp`; the main menu only, not the pause menu) says how held keys
+repeat, for the keyboard and the gamepad (D-pad and stick), in every mode, at once. Left / right changes a value, faster as it is held:
+
+| | | Default | Range |
+|---|---|---|---|
+| **ARR** | from a repeated move to the next; 0: straight to the wall | 33 ms | 0 to 100, by 1 |
+| **SDF** | the soft drop: 30 rows a second whatever the fall, on top of it, or so many times the fall's speed, or INSTANT: to the floor at once, not locked | 30 rows/s | x5 to x40, INSTANT |
+| **DAS** | how long left or right is held before it repeats | 150 ms | 30 to 400, by 5 |
+| **DCD** | how long a direction already repeating waits when a piece appears (after a drop or a hold) or is turned; one just pressed never waits | 0 ms | 0 to 200, by 5 |
+
+**TRY IT** plays in the small well beside them with the values as they stand (Esc or B leaves it), RESET TO DEFAULTS brings back the game's
+own, which are to the frame what it always did. A step is due at a time of its own, not at a count of frames, and taken by the first frame past it.
+Kept with the menu's other options, the same on every save slot (`handling-*` in slot 1's `menu-state.tsv`; out of range: the nearest).
+The web's touch pad keeps the defaults.
 
 Testing and debugging keys:
 
@@ -272,7 +287,7 @@ levels as JSON), the test hook `REFALL_CLIP_FILL=1` (a clip's warm-up starts on 
 
 Test hook for the menus and Voyage: `REFALL_TEST_PLAY=1` runs the game as when played (title screen, breaks, game
 overs) without a window, the songs on a simulated clock, with `REFALL_TEST_KEYS="T:KEY,..."` (up, down, left, right, ok,
-back, alt (Space), pause, quit, prev, next (Page Up / Down), last (End), del, skip (S with `--cheat-skip`) pressed at T seconds), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
+back, alt (Space), pause, quit, prev, next (Page Up / Down), last (End), del, skip (S with `--cheat-skip`), cw, hard pressed at T seconds; `hold-left-0.6`, `hold-right-...`, `hold-down-...` held as long), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
 (each song starts S seconds before its end), e.g. a few zones run through with `--autoplay`, lost on level N with
 `REFALL_TEST_OVER_LEVEL=N`. In real play (`--stream` too) `REFALL_TEST_SONG_FROM=S` jumps each song to S seconds, or, negative, to
 that long before its end. Measuring the menu:
