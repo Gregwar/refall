@@ -3,8 +3,10 @@
 #include <string>
 #include <vector>
 
+#include "dropmove.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/blueprint/drafting.hpp"
 
 class BlueprintUniverse : public Universe {
 public:
@@ -13,13 +15,11 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void drop(float strength) override;
+    void drop(float) override { dropMode_ = true; }
     void dropEnd() override { dropMode_ = false; }
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
-    void levelUp() override;
-    void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
@@ -29,19 +29,21 @@ public:
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
-    // A sheet's colors (linear RGB) and a few numbers.
+    // A sheet's colors (linear RGB).
     struct Palette {
-        vec3 paper, paper2, line, cons, dim, accent, ink, mach;
+        vec3 paper, paper2, well, line, cons, dim, accent, ink;
         vec3 piece[7];
-        vec3 outline;   // the parts' outline (white on a blueprint)
-        float dark, fillA, hatchA, outlineTint, mottle;
+        vec3 outline; // the parts'
     };
+    static constexpr int VARIANTS = 4; // the four sheets (drawing.cpp)
+    static Palette sheetPalette(int v, bool drop);
+    static const char* sheetName(int v);
 
 private:
     // ---- Pen strokes: polylines in board units, drawn progressively.
     enum Weight { W_THIN, W_MED, W_THICK };
     enum Pattern { P_SOLID, P_HIDDEN, P_CENTER, P_DOT, P_BUTT };  // P_BUTT: solid, square-cut ends
-    enum Role { R_LINE, R_CONS, R_DIM, R_ACCENT, R_MACH };
+    enum Role { R_LINE, R_CONS, R_DIM, R_ACCENT };
     struct Stroke {
         std::vector<vec2> pts;
         Weight w = W_MED;
@@ -56,30 +58,6 @@ private:
     void emitAll(const std::vector<Stroke>& ss, float reveal, float alpha);
     vec3 roleColor(Role r) const;
     float weightPx(Weight w) const;
-
-    // ---- The machine: parts drawn in the margins, one after another as the song goes on; they move in a drop.
-    struct Part {
-        int kind = 0;
-        float reveal = 0.f;  // how much of it the pen has drawn (0..1)
-        float ink = 0.f;     // 1 inked, toward 0 a faint ghost (a break)
-        float delay = 0.f;   // seconds before the pen starts
-        float speed = 0.3f;  // reveal per second
-        bool started = false, ever = false;
-    };
-    std::vector<Part> parts_;
-    int partsWanted_ = 0;        // how many parts the drawing has (in order)
-    float machScale_ = 1.f;
-    bool machOn_ = true;
-    vec2 gA_, gB_, gC_, cam_, link_, yoke_;  // part anchors
-    float rA_ = 2.3f, rB_ = 1.15f, rC_ = 1.5f;
-    void layoutMachine();
-    void buildPart(int kind, std::vector<Stroke>& out) const;
-    void addPart(float speed, float delay);
-    float angle_ = 0.f;          // the machine's driving angle (radians, the big gear's)
-    float motion_ = 0.f;         // 0 still .. 1 running (eased)
-    double driveBeat_ = 0.0;
-    float fire_ = 0.f;           // the piston's firing on a kick (local)
-    void gear(std::vector<Stroke>& out, vec2 c, float r, int teeth, float ang, int holes, bool detail) const;
 
     // ---- Dimensions: the last placed piece, the stack's height, the well's width.
     // The last part's dimension: drawn in over 0.4 s, held, then faded out quickly; anything landing above the
@@ -146,7 +124,7 @@ private:
     void drawLabels();
 
     // ---- GL.
-    GLuint progPaper_ = 0, progLine_ = 0, progLayer_ = 0, progCell_ = 0, progShape_ = 0, progText_ = 0, progPost_ = 0;
+    GLuint progPaper_ = 0, progLine_ = 0, progLayer_ = 0, progCell_ = 0, progShape_ = 0, progText_ = 0, progPanel_ = 0, progPost_ = 0;
     GLuint quadVbo_ = 0, lineVao_ = 0, lineVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0,
            textVao_ = 0, textVbo_ = 0;
     ugl::Target sceneT_, lineT_;
@@ -160,19 +138,40 @@ private:
     Palette pal_{}, basePal_{};
     uint64_t seed_ = 1;
 
-    // ---- Staging: continuous level 0 calm .. 2 peak.
+    // ---- The machine on the sheet (drawing.cpp): how far the pen is, the drop's move, how it opens.
+    // A view's place and turn, in numbers that can be eased from one to another
+    struct Aim { float a = 0, b = 0, c = 0, size = 1, x = 0, y = 0, k = 0, apart = 0; };
+    static Aim mixAim(const Aim& a, const Aim& b, float t);
+    static blueprint::View viewOf(const Aim& a);
+    // A drop's two ways to open the machine
+    enum Opening { EXPLODED, SECTION };
+    struct Opened { Aim aim; float cut = 0.f; };  // where it stands, and how far its section plane has gone in
+    static Opened openedAs(int subject, int first, float bars);
+    static Aim openAim(int subject, int how, float bars);
+    static vec4 cutPlane(int subject, const Aim& a, float in);
+    blueprint::Drafting drafting_;
+    std::vector<blueprint::View> views_;
+    blueprint::Inks inks_;
+    int subject_ = -1;                    // the machine
+    int opening_ = -1;                    // how the coming drop (or the one in play) opens it first
+    bool opened_ = false;                 // a drop has: the next one takes the other way
+    float drawn_ = 0.f, held_ = 0.f;      // the pen's way through it; seconds since it was begun
+    bool lift_ = false, wantNew_ = false; // the drawing being lifted off for the next one; asked for
+    float lift01_ = 0.f;
+    float turn01_ = 0.f, apart_ = 0.f;    // its plan turned up into the machine; a chorus takes it further apart
+    float ink_ = 1.f;                     // fainter in a break
+    double machine_ = 0.0, barsSeen_ = -1.0; // its own clock, in bars; the song's bar last seen
+    float pace_ = 0.5f, orbit_ = 0.f;     // how fast it runs; the slow turn of its view
+    float dropBars_ = 0.f;                // bars since the hit
+    DropMove move_;
+    Rng draw_{1};
     int level_ = 1;
-    bool hasLevel_ = false;
-    float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
-    float energy_ = 0.5f;
     bool dropMode_ = false;
-    float dropAmt_ = 0.f, colAmt_ = 0.f, swell_ = 0.f;
-    double lastBeat_ = -1.0;
-    int barCount_ = 0, lastPartBar_ = -99;
-    float barClock_ = 0.f;       // without a song: a bar every two seconds
-    float kickIn_ = 0.f;
-    float consA_ = 0.f;          // construction lines shown
-    float detail_ = 0.f;         // chorus details (center marks, section hatching, the coupler curve)
+    void newSong();
+    void stageMachine(const Frame& f, bool isDrop, float dt);
+    void annotate(float alpha);
+    void drawMachine(float alpha, bool bare);
+    void penLayer(const std::vector<LineInst>& lines);  // those lines over the scene (gathered with MAX)
 
     bool slowOn_ = false;
     float slow_ = 0.f;
@@ -180,5 +179,4 @@ private:
     float dimT_ = 0.f;
     float time_ = 0.f;
     Bridge bridge_;
-    Rng rng_{777};
 };

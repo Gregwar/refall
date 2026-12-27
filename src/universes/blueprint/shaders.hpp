@@ -4,16 +4,18 @@
 namespace blueprint_shaders {
 
 // ---------------------------------------------------------------- paper
-// The sheet: an even paper tone with a very soft, slow mottle (the wash of a cyanotype, the tooth of drafting film)
-// and a fine grain; the well's ground stays perfectly even.
+// The sheets, each its own matter: emulsion brushed on rag paper; linen film, once folded; a screen and its faint grid;
+// the even, streaked blue of an ammonia print. The well's ground is calmer and a little deeper: the parts stand out.
 inline const char* PAPER_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
 uniform vec3 uPaper, uPaper2;
 uniform vec4 uView;   // center x y, half extent x y (board units)
-uniform float uMottle, uGrain, uVignette, uSeed;
-uniform float uBridge;
+uniform vec3 uWell;
+uniform float uWellA, uSeed, uBridge;
 uniform vec3 uBridgeCol;
+uniform float uStyle, uDeep, uPx; // which sheet, 0..3; how far in the drop's darker one
+uniform vec3 uLineC;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -26,6 +28,38 @@ float fbm(vec2 p) {
     for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 1.7; a *= 0.5; }
     return s / 0.9375;
 }
+vec3 sheet(vec2 w, float m, float well, vec2 e) {
+    vec3 c;
+    float calm = 1.0 - well * 0.7;
+    if (uStyle < 0.5) {
+        float brush = fbm(vec2(w.x * 0.10 + 3.0, w.y * 1.7) + fbm(w * 0.35) * 0.6);
+        float fibre = fbm(w * 5.5) - 0.5;
+        float pool = fbm(w * 0.16 + 11.0);
+        c = mix(uPaper2, uPaper, 0.25 + 0.6 * smoothstep(0.2, 0.8, pool * 0.8 + brush * 0.2));
+        c *= 1.0 + (brush - 0.5) * 0.10 * calm + fibre * 0.17 * calm;
+    } else if (uStyle < 1.5) {
+        vec2 t = w * 7.0;
+        float weave = (sin(t.x * 6.2832) * 0.5 + sin(t.y * 6.2832) * 0.5) * min(1.0, uPx / 34.0);
+        c = mix(uPaper2, uPaper, 0.35 + 0.65 * m);
+        c *= 1.0 + (weave * 0.022 + (fbm(w * 2.6) - 0.5) * 0.12) * calm;
+        // its folds: a crease catches the light on one side
+        float fx = abs(abs(w.x) - uView.z * 0.5) , fy = abs(w.y - uView.y);
+        float sx = (abs(w.x) - uView.z * 0.5) * sign(w.x), sy = w.y - uView.y;
+        c *= 1.0 + calm * (exp(-fx * 5.0) * (sx > 0.0 ? 0.09 : -0.10) + exp(-fy * 5.0) * (sy > 0.0 ? 0.09 : -0.10));
+    } else if (uStyle < 2.5) {
+        c = mix(uPaper2, uPaper, 0.5 + 0.5 * m) * (1.0 + 0.32 * exp(-dot(e, e) * 0.9));
+        vec2 g = abs(fract(w + 0.5) - 0.5), G = abs(fract(w / 5.0 + 0.5) - 0.5) * 5.0;
+        float dot_ = clamp(1.1 - length(g) * uPx, 0.0, 1.0);
+        float big = clamp(0.9 - min(G.x, G.y) * uPx, 0.0, 1.0);
+        c += uLineC * (dot_ * 0.075 + big * 0.022) * (1.0 - well * 0.6);
+    } else {
+        float roll = vnoise(vec2(w.x * 1.6, w.y * 0.02 + 5.0)) * 0.6 + vnoise(vec2(w.x * 6.0, w.y * 0.05)) * 0.4;
+        c = mix(uPaper2, uPaper, 0.25 + 0.75 * fbm(w * 0.12 + 2.0));
+        c *= 1.0 + ((roll - 0.5) * 0.13 + (fbm(w * 7.0) - 0.5) * 0.07) * calm;
+    }
+    c *= 1.0 - (0.16 + 0.22 * uDeep) * dot(e * vec2(0.8, 1.0), e * vec2(0.8, 1.0)) * 0.5;
+    return c * (1.0 + (hash(floor(gl_FragCoord.xy)) - 0.5) * 0.03);
+}
 void main() {
     vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw; // board units
     float m = fbm(w * 0.09) * 0.65 + fbm(w * 0.33 + 4.1) * 0.35;
@@ -33,15 +67,35 @@ void main() {
     vec2 q = abs(w) - vec2(5.6, 10.6);
     float well = 1.0 - smoothstep(0.0, 1.5, max(q.x, q.y));
     m = mix(m, 0.5, well * 0.85);
-    vec3 c = mix(uPaper, uPaper2, clamp((m - 0.35) * 1.6, 0.0, 1.0) * uMottle);
-    // a slight fall-off toward the sheet's corners
-    vec2 e = (vUv - 0.5) * 2.0;
-    c *= 1.0 - uVignette * dot(e * vec2(0.8, 1.0), e * vec2(0.8, 1.0)) * 0.5;
-    // fine grain
-    float g = hash(floor(gl_FragCoord.xy)) - 0.5;
-    c *= 1.0 + g * uGrain;
+    vec3 c = sheet(w, m, well, (vUv - 0.5) * 2.0);
+    q = abs(w - vec2(0.0, 0.125)) - vec2(5.0, 10.125);
+    c = mix(c, uWell * (1.0 + (m - 0.5) * 0.1), clamp(0.5 - max(q.x, q.y) * uPx, 0.0, 1.0) * uWellA);
     c = mix(c, uBridgeCol, uBridge);
     frag = vec4(c, 1.0);
+}
+)";
+// Under the well, over the drop's machine: the sheet's ground, solid enough for the pieces, and a calmer one behind
+// the HUD's columns.
+inline const char* PANEL_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform vec4 uView;
+uniform vec3 uGround, uWellC;
+uniform vec4 uBlock;       // the title block
+uniform float uWell, uCols, uPx;
+void main() {
+    vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+    vec2 q = abs(w) - vec2(5.15, 10.25);
+    float in_ = clamp(0.5 - max(q.x, q.y) * uPx, 0.0, 1.0);
+    // (the machine sinks into the dark towards the well, all along the columns)
+    float a = uCols * (1.0 - smoothstep(10.4, 14.0, abs(w.x))) * (1.0 - smoothstep(11.5, 15.0, abs(w.y)));
+    // (and under the corners' lettering)
+    vec2 lo = vec2(w.x + uView.z, w.y + uView.w), hi = vec2(w.x + uView.z, uView.w - w.y);
+    a = max(a, uCols * 0.9 * (1.0 - smoothstep(0.4, 1.0, length(lo / vec2(11.0, 4.6)))));
+    a = max(a, uCols * 0.75 * (1.0 - smoothstep(0.4, 1.0, length(hi / vec2(10.0, 3.6)))));
+    if (w.x > uBlock.x && w.x < uBlock.z && w.y > uBlock.y && w.y < uBlock.w) a = max(a, uCols * 1.1);
+    float b = in_ * uWell;
+    frag = vec4(uGround * a * (1.0 - b) + uWellC * b, 1.0 - (1.0 - a) * (1.0 - b));
 }
 )";
 
@@ -164,7 +218,7 @@ flat in vec4 vB;
 flat in vec4 vC;
 flat in vec4 vD;
 out vec4 frag;
-uniform float uLineW, uHatchW, uFillA, uSpacing, uPxPerUnit, uHatchShade;
+uniform float uLineW, uHatchW, uSpacing, uPxPerUnit;
 uniform vec3 uPaper;
 uniform float uBridge;
 uniform vec3 uBridgeInk;
@@ -230,7 +284,7 @@ void main() {
         if ((hx && abs(vLocal.x - 0.0005) > 0.5005) || (vy && abs(vLocal.y - 0.0005) > 0.5005)) discard;
     }
     float sd = shapeSdf(vLocal, mk);
-    // a drafted part: a light wash of its tint, its section hatching, a crisp outline
+    // a drafted part: laid in solid colour, its section hatching cut darker into it, a pale crisp outline
     float inside = 1.0 - smoothstep(-aa, aa * 0.5, sd);
     float lw = uLineW * aa;
     float edge = 1.0 - smoothstep(lw * 0.5, lw * 0.5 + aa, abs(sd + lw * 0.5 + aa * 0.5));
@@ -246,13 +300,11 @@ void main() {
         float n = vnoise(vec2(vWorld.x * 2.2, vWorld.y * 11.0)) * 0.7 + vnoise(vWorld * 23.0) * 0.3;
         keep = smoothstep(erase * 1.5 - 0.25, erase * 1.5 - 0.05, n) * (1.0 - smoothstep(0.6, 1.0, erase));
     }
-    float wash = inside * uFillA;
-    float la = clamp(max(edge, ha), 0.0, 1.0);
-    vec3 lc = mix(tint * uHatchShade, lineC, edge);
-    // premultiplied: the wash under the lines
-    float a = (wash * (1.0 - la) + la) * vB.a * keep;
-    vec3 col = (tint * wash * (1.0 - la) + lc * la) * vB.a * keep;
-    frag = vec4(col, a);
+    float side = clamp(0.5 - sd * 1.1, 0.0, 1.0);
+    vec3 fill = mix(tint * (0.86 + 0.14 * side), mix(uPaper, uBridgeInk, 0.25), uBridge);
+    vec3 body = mix(fill, fill * 0.52, ha * 0.62);
+    float a = inside * vB.a * keep;
+    frag = vec4(mix(body, lineC, edge) * a, a);
 }
 )";
 

@@ -1,25 +1,19 @@
 // BLUEPRINT: a technical drawing whose parts are the pieces.
 //
-// One world: a drafting sheet (a Prussian-blue cyanotype, white drafting film, a whiteprint, a CAD screen) with its
-// border, zone marks and title block. The well is a container drawn in section (hatched walls, an open top, center
-// line stubs). The pieces are drafted parts: a crisp outline, a light wash of their tint and the section hatching of
-// their type (45 degrees, cross-hatch, stipple, horizontal, 135 degrees, vertical, steel), so the seven types read
-// apart at a glance; the ghost is a hidden line (the whole part's outline, each straight run dashed to fit, every
-// corner closed). Every placed piece is dimensioned (extension lines, arrows, its width lettered above it, fading
-// out quickly); the stack's overall height is dimensioned beside the well and glides when it changes; the
-// well's width is dimensioned below it.
+// One world: a drafting sheet, always blue (Prussian blue brushed on rag paper, slate blue linen film, a midnight CAD
+// screen, a bright ultramarine diazo print), with its border, zone marks and title block. The well is a container
+// drawn in section (hatched walls, an open top, a center line stub). The pieces are drafted parts laid in solid
+// colour: the section hatching of their type cut into it (45 degrees, cross-hatch, stipple, horizontal, 135 degrees,
+// vertical, steel), a pale crisp outline; the ghost is a hidden line (the whole part's outline, each straight run
+// dashed to fit, every corner closed). Every placed piece is dimensioned (extension lines, arrows, its width lettered
+// above it, fading out quickly); the stack's overall height is dimensioned beside the well and glides when it changes;
+// the well's width is dimensioned below it. A cleared row is rubbed out (nothing is drawn over it); each clear is a
+// revision in the title block (a pen-drawn delta and the next letter), a quad a revision cloud. Before a song the pen
+// drafts the blank sheet; after it the print fades off the paper and the lamp over the sheet dims.
 //
-// The drafter draws: every line comes in as a pen stroke. The song is the drawing. A break is sparse paper with a
-// few construction lines (an earlier machine left as a faint ghost); verse and mid parts draw a machine elevation in
-// the margins, a part every four bars (gears, a cam and its follower, a four-bar linkage, a crank and piston...);
-// a chorus draws faster and adds center lines, section hatching and the linkage's coupler curve. The DROP brings the
-// machine to life: the gears turn at tempo fractions with an eased ratchet every two beats, the piston strokes once
-// a bar and fires on the kicks, the cam lifts its follower, the linkage rocks; the print changes (the blueprint turns
-// into a white redline print, the film is exposed into a blueprint...) and the pieces' fills with it; every four bars
-// a new part is drawn. A cleared row is rubbed out (the lines lift in eraser streaks, nothing is drawn over the row);
-// each clear is a revision in the title block (a pen-drawn delta and the next letter), a quad a revision cloud.
-// Before a song the pen drafts the blank sheet (its border and zones, the well, the title block, then the
-// construction lines); after it the print fades off the paper and the lamp over the sheet dims.
+// On both sides of the well, one machine at a time, drawn large: drawing.cpp stages it (the pen's work, the sections of
+// the song, the drops that open it: exploded, or cut by a section plane), machines.cpp models the machines and moves
+// them, solid.cpp makes their parts, drafting.cpp draws them (faces, lines, hidden lines, sections).
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI).
 #include "title.hpp"
@@ -66,81 +60,13 @@ vec2 rot(vec2 v, float a) {
 
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 
-// A sheet (sRGB): paper, its mottle, object lines, construction lines, dimensions, accent, HUD ink, the machine's
-// lines; the seven piece tints (I O T S Z J L) and their outline; dark paper, wash, hatching, outline in the tint,
-// mottle.
-struct SheetDef {
-    unsigned paper, paper2, line, cons, dim, accent, ink, mach;
-    unsigned piece[7];
-    unsigned outline;
-    float dark, fillA, hatchA, outlineTint, mottle;
-};
-struct VariantDef {
-    const char* name;
-    SheetDef base, drop;
-};
-const VariantDef VARIANTS[] = {
-    // Cyanotype: white lines on Prussian blue; the drop turns it into a white redline print.
-    {"CYANOTYPE",
-     {0x1c4377, 0x15355f, 0xf3f7fc, 0x86a9d6, 0xdce8f6, 0xffd36e, 0xeef3fa, 0xe3ecf8,
-      {0x9fe6f5, 0xfff0a6, 0xe0c2ff, 0xc0f5b0, 0xffb9b0, 0xb3c7ff, 0xffd2a0}, 0xffffff, 1.f, 0.08f, 0.95f, 0.f, 0.7f},
-     {0xf3f5f8, 0xe2e8ef, 0x1c4377, 0x9db7d9, 0x1c4377, 0xd9372c, 0x1c4377, 0xd9372c,
-      {0x0f8fc0, 0xd99e00, 0x8a4fd0, 0x2e9a4a, 0xd9372c, 0x2f55c8, 0xe8742a}, 0x1c4377, 0.f, 0.24f, 1.f, 0.f, 0.5f}},
-    // Vellum: graphite and non-photo blue on white drafting film; the drop exposes it into a blueprint.
-    {"VELLUM",
-     {0xf6f8f9, 0xe9edf0, 0x2a2e33, 0x7ea9e0, 0x4a5058, 0xd0412f, 0x2a2e33, 0x33383e,
-      {0x1b8fb0, 0xc49410, 0x7b4fb8, 0x3f8f45, 0xc8443a, 0x2f4f9f, 0xd07228}, 0x2a2e33, 0.f, 0.2f, 1.f, 0.f, 0.5f},
-     {0x1f4f8a, 0x173f70, 0xf5f8fc, 0x8fb2dc, 0xe2ecf8, 0xffb35c, 0xf0f4fa, 0xffc274,
-      {0x8ff0ff, 0xfff38a, 0xf0b8ff, 0xb2ff9e, 0xff9f94, 0xa8beff, 0xffc68a}, 0xffffff, 1.f, 0.09f, 1.f, 0.f, 0.6f}},
-    // CAD: thin colored lines on a black screen, each piece on its own layer; the drop runs the simulation.
-    {"CAD",
-     {0x0c0f13, 0x10151b, 0xd9dee4, 0x2e3946, 0x44c4d8, 0xf2d34a, 0xd0d6dc, 0xb8c0c9,
-      {0x35d0e0, 0xf0d84a, 0xd65ad8, 0x58d96a, 0xff5b4f, 0x6a86ff, 0xff9f3d}, 0xd9dee4, 1.f, 0.1f, 0.7f, 1.f, 0.15f},
-     {0x0c0f13, 0x15110c, 0xf0f2f4, 0x4a3b22, 0xffb02e, 0xff4f7a, 0xf0f2f4, 0xffb02e,
-      {0xffe14d, 0xff7a3d, 0xff4f9a, 0xc6ff4d, 0xff3d3d, 0x4dd9ff, 0xffa64d}, 0xf0f2f4, 1.f, 0.26f, 0.9f, 1.f, 0.15f}},
-    // Diazo: a whiteprint, blue-violet lines on white; the drop turns it to a deep violet print with warm lines.
-    {"DIAZO",
-     {0xf7f7fb, 0xe9e8f3, 0x2e2b86, 0xa29fd8, 0x4f4c9e, 0xc2338a, 0x2a2780, 0x34318e,
-      {0x2e6fd0, 0xb88a10, 0x8a3fc0, 0x2f8f6a, 0xc23a5a, 0x37348f, 0xd0602a}, 0x2c2a80, 0.f, 0.2f, 1.f, 0.f, 0.5f},
-     {0x262470, 0x1c1a5a, 0xf3f2ff, 0x8f8cd8, 0xe0defa, 0xffa05a, 0xf0effc, 0xffa05a,
-      {0x9fd0ff, 0xffe39a, 0xe2b8ff, 0xa8f0cf, 0xffb0c4, 0xc8c6ff, 0xffc49a}, 0xffffff, 1.f, 0.09f, 1.f, 0.f, 0.6f}},
-};
-constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
-
 using Palette = BlueprintUniverse::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
-constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
-
-Palette paletteOf(const SheetDef& d) {
-    auto L = [](unsigned c) { return ugl::toLinear(hex(c)); };
-    Palette p;
-    p.paper = L(d.paper); p.paper2 = L(d.paper2); p.line = L(d.line); p.cons = L(d.cons); p.dim = L(d.dim);
-    p.accent = L(d.accent); p.ink = L(d.ink); p.mach = L(d.mach);
-    for (int i = 0; i < 7; i++) p.piece[i] = L(d.piece[i]);
-    p.outline = L(d.outline);
-    p.dark = d.dark; p.fillA = d.fillA; p.hatchA = d.hatchA; p.outlineTint = d.outlineTint; p.mottle = d.mottle;
-    return p;
-}
-int wrapV(int v) { return ((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT; }
-Palette basePalette(int v) { return paletteOf(VARIANTS[wrapV(v)].base); }
-Palette dropPalette(int v) { return paletteOf(VARIANTS[wrapV(v)].drop); }
 
 void lerpPalette(Palette& a, const Palette& b, float k) {
     float* pa = reinterpret_cast<float*>(&a);
     const float* pb = reinterpret_cast<const float*>(&b);
-    for (int i = 0; i < PAL_FLOATS; i++) pa[i] += (pb[i] - pa[i]) * k;
-}
-
-std::string titleCase(const std::string& s) {
-    std::string o = s;
-    bool start = true;
-    for (char& c : o) {
-        if (std::isalpha((unsigned char)c)) {
-            c = start ? (char)std::toupper((unsigned char)c) : (char)std::tolower((unsigned char)c);
-            start = false;
-        } else start = c == ' ' || c == '-';
-    }
-    return o;
+    for (size_t i = 0; i < sizeof(Palette) / sizeof(float); i++) pa[i] += (pb[i] - pa[i]) * k;
 }
 
 std::string revLetter(int n) {
@@ -171,10 +97,6 @@ std::vector<vec2> rectPts(float x0, float y0, float x1, float y1) {
     return {V(x0, y0), V(x1, y0), V(x1, y1), V(x0, y1), V(x0, y0)};
 }
 
-// The machine's parts, in the order they are drawn.
-enum PartKind { K_GEAR_A, K_CAM, K_GEAR_B, K_LINKAGE, K_PISTON, K_GEAR_C, K_YOKE, K_SPRING, K_COUPLER, K_COUNT };
-constexpr int TEETH_A = 24, TEETH_B = 12, TEETH_C = 12;
-
 } // namespace
 
 // =====================================================================================================
@@ -188,6 +110,7 @@ bool BlueprintUniverse::init(int width, int height) {
     progCell_ = ugl::program(shaders::CELL_VS, shaders::CELL_FS, "blueprint cell");
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "blueprint shape");
     progText_ = ugl::program(shaders::TEXT_VS, shaders::TEXT_FS, "blueprint text");
+    progPanel_ = ugl::program(ugl::FULLSCREEN_VS, shaders::PANEL_FS, "blueprint panel");
     progPost_ = ugl::program(ugl::FULLSCREEN_VS, shaders::POST_FS, "blueprint post");
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
@@ -229,9 +152,8 @@ bool BlueprintUniverse::init(int width, int height) {
     glBindVertexArray(0);
 
     buildFont(font_, FONT);
-    pal_ = basePal_ = basePalette(0);
-    parts_.assign(K_COUNT, Part{});
-    for (int i = 0; i < K_COUNT; i++) parts_[i].kind = i;
+    pal_ = basePal_ = sheetPalette(0, false);
+    drafting_.init();
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -292,13 +214,13 @@ void BlueprintUniverse::resize(int width, int height) {
     pxPerUnit_ = height_ / (2.f * hh);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     lineT_.create(width_, height_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
-    layoutMachine();
+    drafting_.resize(width_, height_);
 }
 
 BlueprintUniverse::~BlueprintUniverse() {
     sceneT_.destroy();
     lineT_.destroy();
-    for (GLuint p : {progPaper_, progLine_, progLayer_, progCell_, progShape_, progText_, progPost_}) glDeleteProgram(p);
+    for (GLuint p : {progPaper_, progLine_, progLayer_, progCell_, progShape_, progText_, progPanel_, progPost_}) glDeleteProgram(p);
     for (GLuint v : {lineVao_, cellVao_, shapeVao_, textVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, lineVbo_, cellVbo_, shapeVbo_, textVbo_}) glDeleteBuffers(1, &b);
     if (font_.tex) glDeleteTextures(1, &font_.tex);
@@ -314,7 +236,6 @@ vec3 BlueprintUniverse::roleColor(Role r) const {
     case R_CONS: return pal_.cons;
     case R_DIM: return pal_.dim;
     case R_ACCENT: return pal_.accent;
-    case R_MACH: return pal_.mach;
     default: return pal_.line;
     }
 }
@@ -371,326 +292,6 @@ void BlueprintUniverse::emitAll(const std::vector<Stroke>& ss, float reveal, flo
         emit(s, L > 0.f ? (target - acc) / L : 1.f, alpha);
         acc += L;
     }
-}
-
-// =====================================================================================================
-// The machine
-// =====================================================================================================
-
-void BlueprintUniverse::layoutMachine() {
-    const float hw = viewH_.x;
-    const float x0 = 11.9f, x1 = hw - 0.9f;
-    const float W = x1 - x0;
-    machOn_ = W > 3.5f;
-    const float s = machScale_ = std::clamp(W / 7.9f, 0.5f, 1.1f);
-    const float xR = (x0 + x1) * 0.5f, xL = -xR;
-    rA_ = 2.3f * s;
-    rB_ = rA_ * TEETH_B / TEETH_A;
-    rC_ = rA_ * TEETH_C / TEETH_A;
-    gA_ = V(xR - 0.9f * s, 6.4f);
-    gB_ = polar(gA_, rA_ + rB_, -62.f * PI / 180.f);
-    gC_ = polar(gA_, rA_ + rC_, 32.f * PI / 180.f);
-    cam_ = V(xL + 0.3f * s, 2.6f);
-    link_ = V(xL - 2.2f * s, -4.7f);
-    yoke_ = V(xR + 0.2f * s, -4.9f);
-}
-
-// A spur gear: its pitch circle (a center line), the teeth, the web and its lightening holes, the hub and the bore
-// with its keyway; `ang` turns it.
-void BlueprintUniverse::gear(std::vector<Stroke>& out, vec2 c, float r, int N, float ang, int holes, bool detail) const {
-    const float m = 2.f * r / N, ra = r + m, rd = r - 1.25f * m;
-    const float p = TAU / N;
-    Stroke pitch{circlePts(c, r, 72), W_THIN, P_CENTER, R_CONS, 0.9f};
-    out.push_back(pitch);
-    Stroke teeth;
-    teeth.w = W_MED;
-    teeth.role = R_MACH;
-    for (int i = 0; i < N; i++) {
-        const float t = ang + i * p;
-        teeth.pts.push_back(polar(c, rd, t - 0.29f * p));
-        teeth.pts.push_back(polar(c, r, t - 0.23f * p));
-        teeth.pts.push_back(polar(c, ra, t - 0.14f * p));
-        teeth.pts.push_back(polar(c, ra, t + 0.14f * p));
-        teeth.pts.push_back(polar(c, r, t + 0.23f * p));
-        teeth.pts.push_back(polar(c, rd, t + 0.29f * p));
-        teeth.pts.push_back(polar(c, rd, t + 0.5f * p));
-    }
-    teeth.pts.push_back(teeth.pts.front());
-    out.push_back(teeth);
-    const float rim = rd - 1.3f * m, hub = 0.3f * r, bore = 0.13f * r;
-    out.push_back(Stroke{circlePts(c, rim, 64, ang), W_THIN, P_SOLID, R_MACH, 0.9f});
-    out.push_back(Stroke{circlePts(c, hub, 40, ang), W_MED, P_SOLID, R_MACH, 1.f});
-    {
-        // the bore and its keyway
-        Stroke b;
-        b.w = W_MED;
-        b.role = R_MACH;
-        const float kw = 0.32f * bore, kd = 0.35f * bore;
-        const float a0 = std::asin(kw / bore);
-        const int n = 28;
-        for (int i = 0; i <= n; i++) b.pts.push_back(polar(c, bore, ang + PI / 2 + a0 + (TAU - 2 * a0) * i / n));
-        const vec2 u = rot(V(0, 1), ang), v = rot(V(1, 0), ang);
-        const vec2 k0 = add(c, add(mul(u, std::sqrt(bore * bore - kw * kw)), mul(v, -kw)));
-        b.pts.push_back(add(k0, mul(u, kd)));
-        b.pts.push_back(add(add(k0, mul(u, kd)), mul(v, 2 * kw)));
-        b.pts.push_back(add(k0, mul(v, 2 * kw)));
-        out.push_back(b);
-    }
-    if (holes > 0 && rim > hub * 1.6f) {
-        const float rr = (rim + hub) * 0.5f, hr = (rim - hub) * 0.3f;
-        for (int i = 0; i < holes; i++) out.push_back(Stroke{circlePts(polar(c, rr, ang + TAU * i / holes + p * 0.5f), hr, 28), W_THIN, P_SOLID, R_MACH, 1.f});
-    }
-    // center mark: a small cross, and with the details its center lines
-    const float k = 0.22f * machScale_;
-    out.push_back(Stroke{{V(c.x - k, c.y), V(c.x + k, c.y)}, W_THIN, P_SOLID, R_MACH, 1.f});
-    out.push_back(Stroke{{V(c.x, c.y - k), V(c.x, c.y + k)}, W_THIN, P_SOLID, R_MACH, 1.f});
-    if (detail && detail_ > 0.01f) {
-        const float e = ra + 0.4f * machScale_;
-        out.push_back(Stroke{{V(c.x - e, c.y), V(c.x + e, c.y)}, W_THIN, P_CENTER, R_CONS, detail_});
-        out.push_back(Stroke{{V(c.x, c.y - e), V(c.x, c.y + e)}, W_THIN, P_CENTER, R_CONS, detail_});
-    }
-}
-
-void BlueprintUniverse::buildPart(int kind, std::vector<Stroke>& out) const {
-    const float s = machScale_;
-    // the drive: A turns with angle_, B and C mesh with it, the cam and the linkage's crank turn once a bar
-    const float phA = angle_;
-    auto mesh = [&](vec2 cA, vec2 cX, int nX) {
-        const float beta = std::atan2(cX.y - cA.y, cX.x - cA.x);
-        return beta + PI - PI / nX - ((float)TEETH_A / nX) * (phA - beta);
-    };
-    const float phB = mesh(gA_, gB_, TEETH_B);
-    const float phC = mesh(gA_, gC_, TEETH_C);
-    const float phCam = -2.f * angle_ + 0.6f;
-    const float phCrank = 2.f * angle_ + 1.3f;
-    auto hatchRect = [&](float x0, float y0, float x1, float y1, float alpha) {
-        // section hatching (45 degrees) clipped to a rectangle
-        const float sp = 0.22f * s;
-        for (float k = -(y1 - y0); k < (x1 - x0); k += sp) {
-            float ax = x0 + k, ay = y0, bx = x0 + k + (y1 - y0), by = y1;
-            if (ax < x0) { ay += x0 - ax; ax = x0; }
-            if (bx > x1) { by -= bx - x1; bx = x1; }
-            if (ay >= by) continue;
-            out.push_back(Stroke{{V(ax, ay), V(bx, by)}, W_THIN, P_SOLID, R_MACH, alpha * 0.8f});
-        }
-    };
-    auto slot = [&](vec2 a, vec2 b, float w, Role role) {
-        // a link: two parallel lines with round ends, and its pivots
-        const vec2 d = sub(b, a);
-        const float L = std::max(1e-4f, len(d));
-        const float ang = std::atan2(d.y, d.x);
-        Stroke st;
-        st.w = W_MED;
-        st.role = role;
-        auto add2 = [&](const std::vector<vec2>& v) { st.pts.insert(st.pts.end(), v.begin(), v.end()); };
-        add2(arcPts(b, w, ang - PI / 2, ang + PI / 2, 10));
-        add2(arcPts(a, w, ang + PI / 2, ang + 3 * PI / 2, 10));
-        st.pts.push_back(st.pts.front());
-        out.push_back(st);
-        out.push_back(Stroke{circlePts(a, w * 0.42f, 16), W_THIN, P_SOLID, role, 1.f});
-        out.push_back(Stroke{circlePts(b, w * 0.42f, 16), W_THIN, P_SOLID, role, 1.f});
-        (void)L;
-    };
-    switch (kind) {
-    case K_GEAR_A: gear(out, gA_, rA_, TEETH_A, phA, 5, true); break;
-    case K_GEAR_B: {
-        gear(out, gB_, rB_, TEETH_B, phB, 0, true);
-        break;
-    }
-    case K_GEAR_C: gear(out, gC_, rC_, TEETH_C, phC, 0, true); break;
-    case K_PISTON: {
-        // the crank on B, the rod, the piston in its cylinder (drawn in section)
-        const float rc = 0.72f * s, L = 2.9f * s;
-        const vec2 pin = polar(gB_, rc, phB);
-        const float qy = pin.y - std::sqrt(std::max(0.01f, L * L - (pin.x - gB_.x) * (pin.x - gB_.x)));
-        const vec2 q = V(gB_.x, qy);
-        const float pw = 0.6f * s, ph0 = -0.62f * s, ph1 = 0.42f * s;
-        const float yTop = gB_.y - L + rc + ph1 + 0.18f * s;
-        const float yBot = gB_.y - L - rc + ph0 - 0.3f * s;
-        const float wi = pw + 0.04f * s, wo = wi + 0.3f * s, head = 0.32f * s;
-        // cylinder: inner and outer walls, the head
-        out.push_back(Stroke{{V(gB_.x - wi, yTop), V(gB_.x - wi, yBot), V(gB_.x + wi, yBot), V(gB_.x + wi, yTop)}, W_MED, P_SOLID, R_MACH, 1.f});
-        out.push_back(Stroke{{V(gB_.x - wo, yTop), V(gB_.x - wo, yBot - head), V(gB_.x + wo, yBot - head), V(gB_.x + wo, yTop)}, W_MED, P_SOLID, R_MACH, 1.f});
-        out.push_back(Stroke{{V(gB_.x - wo, yTop), V(gB_.x - wi, yTop)}, W_MED, P_SOLID, R_MACH, 1.f});
-        out.push_back(Stroke{{V(gB_.x + wi, yTop), V(gB_.x + wo, yTop)}, W_MED, P_SOLID, R_MACH, 1.f});
-        // the cylinder's axis
-        out.push_back(Stroke{{V(gB_.x, yBot - head - 0.4f * s), V(gB_.x, gB_.y - rB_ - 0.25f * s)}, W_THIN, P_CENTER, R_CONS, 0.8f});
-        // the piston and its rings
-        out.push_back(Stroke{rectPts(q.x - pw, q.y + ph0, q.x + pw, q.y + ph1), W_MED, P_SOLID, R_MACH, 1.f});
-        for (int i = 1; i <= 2; i++) {
-            const float ry = q.y + ph1 - 0.14f * s * i;
-            out.push_back(Stroke{{V(q.x - pw, ry), V(q.x + pw, ry)}, W_THIN, P_SOLID, R_MACH, 1.f});
-        }
-        // the rod and the crank
-        slot(q, pin, 0.16f * s, R_MACH);
-        out.push_back(Stroke{{gB_, pin}, W_THIN, P_SOLID, R_MACH, 1.f});
-        // the walls in section, with the details
-        if (detail_ > 0.01f) {
-            hatchRect(gB_.x - wo, yBot - head, gB_.x - wi, yTop, detail_);
-            hatchRect(gB_.x + wi, yBot - head, gB_.x + wo, yTop, detail_);
-            hatchRect(gB_.x - wi, yBot - head, gB_.x + wi, yBot, detail_);
-        }
-        // firing on the kick: the chamber under the piston lights in the accent
-        if (fire_ > 0.02f) {
-            const float c0 = yBot + 0.06f * s, c1 = q.y + ph0 - 0.06f * s;
-            for (float y = c0; y < c1; y += 0.13f * s) {
-                const float k = (y - c0) / std::max(0.01f, c1 - c0);
-                out.push_back(Stroke{{V(gB_.x - wi + 0.08f * s, y), V(gB_.x + wi - 0.08f * s, y)}, W_THIN, P_SOLID, R_ACCENT, fire_ * (1.f - 0.6f * k)});
-            }
-        }
-        break;
-    }
-    case K_CAM:
-    case K_SPRING: {
-        // a pear cam turning under a flat-faced follower in its guide; the spring keeps the follower down
-        const float r0 = 0.95f * s, h = 0.8f * s;
-        std::vector<vec2> prof;
-        float top = -1e9f;
-        const int n = 72;
-        for (int i = 0; i <= n; i++) {
-            const float t = TAU * i / n;
-            const float k = 0.5f - 0.5f * std::cos(t);
-            const float r = r0 + h * k * k;
-            const vec2 pt = polar(cam_, r, t + phCam);
-            prof.push_back(pt);
-            top = std::max(top, pt.y);
-        }
-        const float foot = top, plate = 0.16f * s, sw = 0.15f * s;
-        const float guide0 = cam_.y + r0 + h + 1.6f * s, guide1 = guide0 + 0.7f * s;
-        const float stemTop = std::min(8.4f, guide1 + 0.9f * s + (foot - cam_.y - r0));
-        const float collar = foot + plate + 0.75f * s;
-        if (kind == K_CAM) {
-            out.push_back(Stroke{prof, W_MED, P_SOLID, R_MACH, 1.f});
-            out.push_back(Stroke{circlePts(cam_, 0.3f * s, 24), W_MED, P_SOLID, R_MACH, 1.f});
-            out.push_back(Stroke{circlePts(cam_, 0.12f * s, 16), W_THIN, P_SOLID, R_MACH, 1.f});
-            out.push_back(Stroke{circlePts(cam_, r0, 64), W_THIN, P_CENTER, R_CONS, 0.8f}); // base circle
-            out.push_back(Stroke{rectPts(cam_.x - 0.8f * s, foot, cam_.x + 0.8f * s, foot + plate), W_MED, P_SOLID, R_MACH, 1.f});
-            out.push_back(Stroke{{V(cam_.x - sw, foot + plate), V(cam_.x - sw, stemTop), V(cam_.x + sw, stemTop), V(cam_.x + sw, foot + plate)}, W_MED, P_SOLID, R_MACH, 1.f});
-            out.push_back(Stroke{rectPts(cam_.x - 0.42f * s, collar, cam_.x + 0.42f * s, collar + 0.14f * s), W_MED, P_SOLID, R_MACH, 1.f});
-            for (int side = -1; side <= 1; side += 2) {
-                const float gx0 = cam_.x + side * (sw + 0.03f * s), gx1 = cam_.x + side * (sw + 0.75f * s);
-                out.push_back(Stroke{rectPts(std::min(gx0, gx1), guide0, std::max(gx0, gx1), guide1), W_MED, P_SOLID, R_MACH, 1.f});
-                if (detail_ > 0.01f) hatchRect(std::min(gx0, gx1), guide0, std::max(gx0, gx1), guide1, detail_);
-            }
-            const float e = r0 + h + 0.45f * s;
-            out.push_back(Stroke{{V(cam_.x - e, cam_.y), V(cam_.x + e, cam_.y)}, W_THIN, P_CENTER, R_CONS, 0.5f + 0.5f * detail_});
-            out.push_back(Stroke{{V(cam_.x, cam_.y - e), V(cam_.x, stemTop + 0.3f * s)}, W_THIN, P_CENTER, R_CONS, 0.5f + 0.5f * detail_});
-        } else {
-            Stroke sp;
-            sp.w = W_THIN;
-            sp.role = R_MACH;
-            const float y0 = collar + 0.14f * s, y1 = guide0;
-            const int coils = 9;
-            sp.pts.push_back(V(cam_.x - 0.36f * s, y0));
-            for (int i = 0; i < coils; i++) {
-                const float y = y0 + (y1 - y0) * (i + 0.5f) / coils;
-                sp.pts.push_back(V(cam_.x + (i % 2 ? -1.f : 1.f) * 0.36f * s, y));
-            }
-            sp.pts.push_back(V(cam_.x + (coils % 2 ? -1.f : 1.f) * 0.36f * s, y1));
-            out.push_back(sp);
-        }
-        break;
-    }
-    case K_LINKAGE:
-    case K_COUPLER: {
-        // a crank-rocker four-bar linkage on two grounded pivots, its coupler a triangular plate
-        const float g = 4.2f * s, a = 0.95f * s, b = 3.9f * s, c = 2.7f * s;
-        const vec2 O2 = link_, O4 = add(link_, V(g, 0.f));
-        auto solve = [&](float th, vec2& A, vec2& B, vec2& P) {
-            A = polar(O2, a, th);
-            const vec2 d = sub(O4, A);
-            const float D = std::max(1e-4f, len(d));
-            const float x = (b * b - c * c + D * D) / (2 * D);
-            const float y = std::sqrt(std::max(0.f, b * b - x * x));
-            const vec2 u = mul(d, 1.f / D), nrm = V(-u.y, u.x);
-            B = add(A, add(mul(u, x), mul(nrm, y)));
-            const vec2 ab = sub(B, A);
-            const vec2 nn = mul(V(-ab.y, ab.x), 1.f / std::max(1e-4f, len(ab)));
-            P = add(add(A, mul(ab, 0.45f)), mul(nn, 1.05f * s));
-        };
-        if (kind == K_COUPLER) {
-            Stroke tr;
-            tr.w = W_THIN;
-            tr.pat = P_DOT;
-            tr.role = R_CONS;
-            for (int i = 0; i <= 96; i++) {
-                vec2 A, B, P;
-                solve(TAU * i / 96, A, B, P);
-                tr.pts.push_back(P);
-            }
-            out.push_back(tr);
-            break;
-        }
-        vec2 A, B, P;
-        solve(phCrank, A, B, P);
-        // ground pivots
-        for (const vec2& O : {O2, O4}) {
-            const float k = 0.36f * s, hgt = 0.48f * s;
-            out.push_back(Stroke{{O, V(O.x - k, O.y - hgt), V(O.x + k, O.y - hgt), O}, W_MED, P_SOLID, R_MACH, 1.f});
-            out.push_back(Stroke{{V(O.x - k * 1.6f, O.y - hgt), V(O.x + k * 1.6f, O.y - hgt)}, W_MED, P_SOLID, R_MACH, 1.f});
-            for (int i = 0; i < 6; i++) {
-                const float x = O.x - k * 1.6f + (i + 0.5f) * k * 3.2f / 6.f;
-                out.push_back(Stroke{{V(x, O.y - hgt), V(x - 0.18f * s, O.y - hgt - 0.18f * s)}, W_THIN, P_SOLID, R_MACH, 1.f});
-            }
-            out.push_back(Stroke{circlePts(O, 0.11f * s, 16), W_MED, P_SOLID, R_MACH, 1.f});
-        }
-        slot(O2, A, 0.17f * s, R_MACH);
-        slot(O4, B, 0.17f * s, R_MACH);
-        // the coupler plate A-B-P
-        {
-            Stroke pl;
-            pl.w = W_MED;
-            pl.role = R_MACH;
-            pl.pts = {A, P, B, A};
-            out.push_back(pl);
-            out.push_back(Stroke{circlePts(P, 0.1f * s, 14), W_THIN, P_SOLID, R_MACH, 1.f});
-        }
-        // the frame line between the pivots
-        out.push_back(Stroke{{O2, O4}, W_THIN, P_CENTER, R_CONS, 0.7f});
-        break;
-    }
-    case K_YOKE: {
-        // a Scotch yoke: a crank pin in the slot of a yoke that slides between two guides
-        const float r = 0.95f * s;
-        const float th = -2.f * angle_ + 2.1f;
-        const vec2 pin = polar(yoke_, r, th);
-        out.push_back(Stroke{circlePts(yoke_, r + 0.32f * s, 56), W_MED, P_SOLID, R_MACH, 1.f});      // the crank disc
-        out.push_back(Stroke{circlePts(yoke_, r, 56), W_THIN, P_CENTER, R_CONS, 0.8f});               // the pin's path
-        out.push_back(Stroke{circlePts(yoke_, 0.22f * s, 20), W_MED, P_SOLID, R_MACH, 1.f});
-        out.push_back(Stroke{circlePts(pin, 0.13f * s, 16), W_MED, P_SOLID, R_MACH, 1.f});
-        const float sw = 0.16f * s, sh = r + 0.5f * s, fw = 0.2f * s;
-        // the yoke: a frame around the slot, its rods to both sides
-        out.push_back(Stroke{rectPts(pin.x - sw, yoke_.y - sh, pin.x + sw, yoke_.y + sh), W_MED, P_SOLID, R_MACH, 1.f});
-        out.push_back(Stroke{rectPts(pin.x - sw - fw, yoke_.y - sh - fw, pin.x + sw + fw, yoke_.y + sh + fw), W_MED, P_SOLID, R_MACH, 1.f});
-        const float g0 = yoke_.x - 3.1f * s, g1 = yoke_.x + 3.1f * s, rw = 0.1f * s;
-        out.push_back(Stroke{{V(g0 - 0.5f * s, yoke_.y + rw), V(pin.x - sw - fw, yoke_.y + rw)}, W_MED, P_SOLID, R_MACH, 1.f});
-        out.push_back(Stroke{{V(g0 - 0.5f * s, yoke_.y - rw), V(pin.x - sw - fw, yoke_.y - rw)}, W_MED, P_SOLID, R_MACH, 1.f});
-        out.push_back(Stroke{{V(pin.x + sw + fw, yoke_.y + rw), V(g1 + 0.5f * s, yoke_.y + rw)}, W_MED, P_SOLID, R_MACH, 1.f});
-        out.push_back(Stroke{{V(pin.x + sw + fw, yoke_.y - rw), V(g1 + 0.5f * s, yoke_.y - rw)}, W_MED, P_SOLID, R_MACH, 1.f});
-        for (float gx : {g0, g1}) {
-            const float bw = 0.3f * s, bh = 0.32f * s;
-            out.push_back(Stroke{rectPts(gx - bw, yoke_.y + rw + 0.02f * s, gx + bw, yoke_.y + bh), W_MED, P_SOLID, R_MACH, 1.f});
-            out.push_back(Stroke{rectPts(gx - bw, yoke_.y - bh, gx + bw, yoke_.y - rw - 0.02f * s), W_MED, P_SOLID, R_MACH, 1.f});
-            if (detail_ > 0.01f) {
-                hatchRect(gx - bw, yoke_.y + rw + 0.02f * s, gx + bw, yoke_.y + bh, detail_);
-                hatchRect(gx - bw, yoke_.y - bh, gx + bw, yoke_.y - rw - 0.02f * s, detail_);
-            }
-        }
-        out.push_back(Stroke{{V(g0 - 0.8f * s, yoke_.y), V(g1 + 0.8f * s, yoke_.y)}, W_THIN, P_CENTER, R_CONS, 0.6f + 0.4f * detail_});
-        break;
-    }
-    default: break;
-    }
-}
-
-void BlueprintUniverse::addPart(float speed, float delay) {
-    if (partsWanted_ >= K_COUNT) return;
-    Part& p = parts_[partsWanted_++];
-    p.started = true;
-    p.reveal = 0.f;
-    p.ink = 1.f;
-    p.speed = speed;
-    p.delay = delay;
 }
 
 // =====================================================================================================
@@ -821,7 +422,8 @@ void BlueprintUniverse::buildSheet(std::vector<Stroke>& out, float lvA, bool bar
         out.push_back(Stroke{{V(c2, y0), V(c2, r1)}, W_THIN, P_SOLID, R_LINE, 0.9f});
         const float cap = 0.24f * pxPerUnit_, val = 0.42f * pxPerUnit_;
         labels_.push_back({gameTitleUpper(), V(x0 + 0.2f, y1 - 0.2f), 0.5f * pxPerUnit_, 0.95f, R_LINE, false, false});
-        labels_.push_back({"GENERAL ASSEMBLY  -  MECHANISM", V(x0 + 0.2f, y1 - 0.78f), cap, 0.7f, R_LINE, false, false});
+        const bool named = subject_ >= 0; // (the machine on the sheet)
+        labels_.push_back({named ? drafting_.machine(subject_).title : "GENERAL ASSEMBLY  -  MECHANISM", V(x0 + 0.2f, y1 - 0.78f), named ? cap * 1.15f : cap, 0.7f * (named ? 1.f - lift01_ : 1.f), R_LINE, false, false});
         auto field = [&](float x, float yTop, const std::string& k, const std::string& v, float a) {
             labels_.push_back({k, V(x + 0.12f, yTop - 0.1f), cap, 0.6f, R_LINE, false, false});
             labels_.push_back({v, V(x + 0.12f, yTop - 0.32f), val, a, R_LINE, false, false});
@@ -875,103 +477,46 @@ void BlueprintUniverse::buildSheet(std::vector<Stroke>& out, float lvA, bool bar
 
 void BlueprintUniverse::setSong(const SongLook& t, float seconds) {
     int v;
-    if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
+    if (t.variant >= 0) v = t.variant % VARIANTS;
     else {
         float h = std::fmod(t.hue / TAU, 1.f);
         if (h < 0) h += 1.f;
         if (t.hasSong && t.minor && t.brightness < 0.42f) v = 2;            // CAD
-        else if (t.hasSong && !t.minor && t.brightness > 0.58f) v = h < 0.5f ? 1 : 3; // the white sheets
-        else v = (int)(h * VARIANT_COUNT) % VARIANT_COUNT;
-        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % VARIANT_COUNT;
+        else if (t.hasSong && !t.minor && t.brightness > 0.58f) v = h < 0.5f ? 1 : 3; // the brighter ones
+        else v = (int)(h * VARIANTS) % VARIANTS;
+        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % VARIANTS;
     }
     variant_ = v;
     const uint64_t old = seed_;
     seed_ = t.seed ? t.seed : 1;
-    rng_ = Rng(seed_ ^ 0xB1E5ull);
     if (seconds <= 0.f) palSet_ = false;
     if (old != seed_) {
         char buf[16];
         std::snprintf(buf, sizeof(buf), "BP-%04X", (unsigned)(seed_ & 0xFFFF));
         dwgNo_ = buf;
-        // a new drawing: the old machine stays as a ghost the pen draws over again
-        for (Part& p : parts_) {
-            if (p.reveal > 0.f) p.ever = true;
-            p.started = false;
-            p.reveal = 0.f;
-        }
-        partsWanted_ = 0;
-        lastPartBar_ = barCount_ - 2;
+        newSong();
     }
 }
 
 void BlueprintUniverse::setLevel(int level, float energy, float seconds, float impact) {
+    (void)energy; (void)seconds; (void)impact;
     level = std::clamp(level, 0, 2);
-    energy_ = energy;
     if (level < 2) dropMode_ = false;
-    const bool instant = !hasLevel_ || seconds < 0.1f;
-    if (instant) {
-        hasLevel_ = true;
-        level_ = level;
-        lv_ = lvFrom_ = lvTo_ = (float)level;
-        lvT_ = 1.f;
-        // the drawing as it would be by then
-        const int want = level == 0 ? 0 : level == 1 ? 3 : 5;
-        while (partsWanted_ < want) {
-            addPart(1.f, 0.f);
-            parts_[partsWanted_ - 1].reveal = 1.f;
-        }
-        detail_ = level == 2 ? 1.f : 0.f;
-        consA_ = level == 0 ? 0.5f : 0.8f;
-        return;
-    }
-    const bool rising = level > level_;
-    if (level_ == 0 && level >= 1) {
-        // back from a break: the pen inks the ghosts again, one after another
-        float delay = 0.f;
-        for (Part& p : parts_)
-            if (p.started && p.ink < 0.6f) {
-                p.reveal = 0.f;
-                p.ink = 1.f;
-                p.delay = delay;
-                p.speed = 0.5f;
-                delay += 0.5f;
-            }
-    }
+    if (level != level_ && level > 0) wantNew_ = true; // another section, another machine
     level_ = level;
-    lvFrom_ = lv_;
-    lvTo_ = (float)level;
-    lvT_ = 0.f;
-    lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
-    (void)impact;
-}
-
-// The drop: the machine comes alive and the print changes. At least five parts are on the sheet at once.
-void BlueprintUniverse::drop(float strength) {
-    dropMode_ = true;
-    swell_ = std::max(swell_, 0.6f + 0.4f * strength);
-    float delay = 0.f;
-    for (Part& p : parts_)
-        if (p.started && p.reveal < 1.f) p.speed = std::max(p.speed, 1.2f);
-    while (partsWanted_ < 5) {
-        addPart(1.1f, delay);
-        delay += 0.2f;
-    }
-    lastPartBar_ = barCount_;
 }
 
 void BlueprintUniverse::refresh(float strength) {
-    if (level_ >= 1 && strength > 0.3f) addPart(0.6f, 0.f);
+    if (strength > 0.3f) wantNew_ = true;
 }
-
-void BlueprintUniverse::levelUp() {}
 
 vec2 BlueprintUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
 TransitionHints BlueprintUniverse::hints() const {
-    const Palette p = basePalette(variant_);
+    const Palette p = sheetPalette(variant_, false);
     TransitionHints h;
     h.background = p.paper;
-    h.light = p.dark < 0.5f;
+    h.light = false;
     h.ink = p.line;
     h.accent = p.accent;
     h.styles = TS_INK | TS_LUMA | TS_REBUILD;
@@ -1166,7 +711,7 @@ void BlueprintUniverse::buildGhost(const int (&cells)[4][2], const vec3& color, 
 
 void BlueprintUniverse::buildBoard(const Game& g) {
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
-    auto lineOf = [&](int t) { return lerp(pal_.outline, tintOf(t), pal_.outlineTint); };
+    const vec3 edge = pal_.outline;
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -1174,7 +719,6 @@ void BlueprintUniverse::buildBoard(const Game& g) {
             if (same(x + dx[i], y + dy[i])) m |= 1 << i;
         return m;
     };
-    const float hatch = pal_.hatchA;
     // locked parts (their hatching drawn up from the impact when they land)
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -1189,11 +733,11 @@ void BlueprintUniverse::buildBoard(const Game& g) {
             };
             const vec3 p = layout::cellPos((float)x, y - off);
             float front = 1e4f;
-            float h = hatch;
+            float h = 1.f;
             for (const LockFx& l : lockFx_)
                 if (l.id != ids_[y][x]) continue;
                 else if (l.dropped) front = lerpf(l.minY - 0.55f, l.maxY + 0.6f, smoothstepf(0.f, 0.26f, l.t));
-                else h = hatch * lerpf(0.5f, 1.f, smoothstepf(0.f, 0.3f, l.t)); // from the falling part's
+                else h = lerpf(0.5f, 1.f, smoothstepf(0.f, 0.3f, l.t)); // from the falling part's
             float alpha = 1.f;
             if (overT_ >= 0.f) {
                 // game over: the parts are struck out from the bottom, leaving their outlines as hidden lines
@@ -1202,11 +746,11 @@ void BlueprintUniverse::buildBoard(const Game& g) {
                 h *= 1.f - k;
                 alpha = 1.f - 0.55f * k;
             }
-            cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), alpha, 0, c.type, h, 0.f, lineOf(c.type), front);
+            cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), alpha, 0, c.type, h, 0.f, edge, front);
         }
     // rows being rubbed out (real time)
     for (const Fading& f : fading_)
-        cell(f.x, f.y, 0.5f, f.mask, tintOf(f.type), 1.f, 0, f.type, hatch, saturate(f.t / 0.36f), lineOf(f.type), 1e4f);
+        cell(f.x, f.y, 0.5f, f.mask, tintOf(f.type), 1.f, 0, f.type, 1.f, saturate(f.t / 0.36f), edge, 1e4f);
     // the ghost (a hidden line) and the falling part (its hatching lighter until it lands)
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -1222,13 +766,13 @@ void BlueprintUniverse::buildBoard(const Game& g) {
         if (gp.y > p.y) {
             int gc[4][2];
             g.pieceCells(gp, gc);
-            buildGhost(gc, lineOf(p.type), 0.8f);
+            buildGhost(gc, edge, 0.8f);
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
             if (c[1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tintOf(p.type), 1.f, 0, p.type, hatch * 0.5f, 0.f, lineOf(p.type), 1e4f);
+            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tintOf(p.type), 1.f, 0, p.type, 0.5f, 0.f, edge, 1e4f);
         }
     }
     // previews
@@ -1249,7 +793,7 @@ void BlueprintUniverse::buildBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tintOf(type), alpha, 0, type, hatch, 0.f, lineOf(type), 1e4f);
+            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tintOf(type), alpha, 0, type, 1.f, 0.f, edge, 1e4f);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -1450,11 +994,6 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
     time_ += wdt;
 
     // ---- Staging.
-    if (lvT_ < 1.f) {
-        lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
-        lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
-    }
-    const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     // a real drop, not a chorus (both rise into a peak): from the HUD's section, else from the music's pace
     bool sectionKnown = false, sectionDrop = false;
     for (const HudText& h : f.hud)
@@ -1463,72 +1002,18 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
             sectionDrop = h.text == "DROP";
         }
     const bool isDrop = dropMode_ && (sectionKnown ? sectionDrop : !music.hasSong || music.speed > 1.26f);
-    dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 4.f : 0.5f, dt);
-    // the print changes on the drop's downbeat (quickly), and back at once as it ends, a cut: half way between the two
-    // prints the pieces' lines nearly match the paper (a fade back, however short, hid the game for a moment)
-    colAmt_ = isDrop ? approach(colAmt_, 1.f, 10.f, dt) : 0.f;
     {
-        const Palette target = basePalette(variant_);
+        const Palette target = sheetPalette(variant_, false);
         if (!palSet_) { basePal_ = target; palSet_ = true; }
         else lerpPalette(basePal_, target, 1.f - std::exp(-dt * 1.0f));
         pal_ = basePal_;
-        Palette dp = dropPalette(variant_);
-        lerpPalette(pal_, dp, smoothstepf(0.f, 1.f, colAmt_));
+        lerpPalette(pal_, sheetPalette(variant_, true), smoothstepf(0.f, 1.f, move_.s)); // (the drop's deeper blue)
         // slow motion, and the teardown: the sheet under a dimmer lamp
         if (slow_ > 0.01f || f.teardown > 0.f) {
             const float k = 0.22f * slow_ + 0.5f * smoothstepf(0.3f, 1.f, f.teardown);
             pal_.paper = pal_.paper * (1.f - k);
             pal_.paper2 = pal_.paper2 * (1.f - k);
-        }
-    }
-    swell_ = approach(swell_, 0.f, 0.5f, dt);
-    detail_ = approach(detail_, wp > 0.5f ? 1.f : 0.f, 0.8f, dt);
-    consA_ = approach(consA_, 0.5f + 0.3f * wm, 1.f, dt);
-    const float kick = std::max(music.kick, kickIn_);
-    kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
-    fire_ = std::max(approach(fire_, 0.f, 7.f, dt), kick * dropAmt_ * wp);
-
-    // ---- The clock: bars draw new parts; in a drop, the machine runs on the beat.
-    if (!f.paused) {
-        auto onBar = [&]() {
-            barCount_++;
-            if (level_ < 1 || overT_ >= 0.f) return;
-            const int interval = isDrop ? 4 : level_ >= 2 ? 2 : 4;
-            if (barCount_ - lastPartBar_ >= interval) {
-                lastPartBar_ = barCount_;
-                addPart(isDrop ? 0.9f : level_ >= 2 ? 0.55f : 0.32f, 0.f);
-            }
-        };
-        if (music.hasSong) {
-            // bars counted from the beat grid (robust to long frames: every bar crossed counts, a seek does not)
-            const double bar = std::floor(music.beat / 4.0 + 1e-4);
-            if (lastBeat_ < -0.5 || bar < lastBeat_ - 2.0 || bar > lastBeat_ + 4.0) lastBeat_ = bar;
-            while (bar > lastBeat_) {
-                lastBeat_ += 1.0;
-                onBar();
-            }
-            // the drive: a ratchet every two beats (half eased, half steady), one turn of A every eight beats
-            const double u = music.beat / 2.0;
-            const double fu = u - std::floor(u);
-            const double e = 1.0 - std::pow(1.0 - std::min(1.0, fu / 0.45), 3.0);
-            const double pos = std::floor(u) + 0.45 * fu + 0.55 * e; // in half-time units
-            double d = pos - driveBeat_;
-            driveBeat_ = pos;
-            if (d < 0.0 || d > 0.5) d = 0.0; // a seek
-            motion_ = approach(motion_, isDrop && wp > 0.5f && overT_ < 0.f ? 1.f : 0.f, isDrop ? 5.f : 1.2f, dt);
-            angle_ -= (float)(d * (TAU / 4.0)) * motion_ * lerpf(1.f, 0.35f, slow_);
-        } else {
-            barClock_ += dt;
-            if (barClock_ > 2.f) { barClock_ -= 2.f; onBar(); }
-        }
-        // the pen
-        for (Part& p : parts_) {
-            if (!p.started) continue;
-            if (p.delay > 0.f) { p.delay -= dt; continue; }
-            p.reveal = std::min(1.f, p.reveal + dt * p.speed * (1.f + swell_));
-            if (p.reveal >= 1.f) p.ever = true;
-            // a break leaves the machine as a faint ghost
-            p.ink = level_ == 0 && lv_ < 0.6f ? approach(p.ink, 0.f, 0.5f, dt) : p.ink;
+            pal_.well = pal_.well * (1.f - k);
         }
     }
     for (auto& l : lockFx_) l.t += dt;
@@ -1571,35 +1056,12 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
     buildSheet(ss, 1.f, bare);
     for (Label& l : labels_) l.alpha *= sheetInk_;
     emitAll(ss, draft, fade);
-    // construction lines through the machine's centers (a break shows only these)
-    if (machOn_) {
-        ss.clear();
-        const float xr0 = 11.6f, xr1 = viewH_.x - 0.3f;
-        auto hline = [&](float y, float x0, float x1) { ss.push_back(Stroke{{V(x0, y), V(x1, y)}, W_THIN, P_SOLID, R_CONS, 0.55f}); };
-        auto vline = [&](float x, float y0, float y1) { ss.push_back(Stroke{{V(x, y0), V(x, y1)}, W_THIN, P_SOLID, R_CONS, 0.55f}); };
-        hline(gA_.y, xr0, xr1);
-        hline(gB_.y, xr0 + 1.f, xr1);
-        vline(gA_.x, -7.6f, viewH_.y - 0.3f);
-        vline(gB_.x, -7.6f, gA_.y + 1.f);
-        hline(yoke_.y, xr0, xr1);
-        hline(cam_.y, -xr1, -xr0);
-        hline(link_.y, -xr1, -xr0);
-        vline(cam_.x, -7.2f, 8.6f);
-        vline(link_.x, -7.2f, cam_.y - 1.f);
-        ss.push_back(Stroke{arcPts(gA_, rA_ + 1.2f * machScale_, 3.5f, 4.6f, 24), W_THIN, P_SOLID, R_CONS, 0.55f});
-        ss.push_back(Stroke{arcPts(cam_, 2.4f * machScale_, 0.2f, 1.2f, 24), W_THIN, P_SOLID, R_CONS, 0.55f});
-        const float reveal = std::min(saturate(time_ / 4.f), smoothstepf(0.4f, 0.95f, f.setup));
-        emitAll(ss, reveal, consA_ * fade * (1.f - over_ * 0.6f));
-        // the parts
-        for (const Part& p : parts_) {
-            if (!p.started && !p.ever) continue;
-            ss.clear();
-            buildPart(p.kind, ss);
-            const float ghost = 0.16f;
-            if (p.ever && p.reveal < 1.f) emitAll(ss, 1.f, ghost * fade);
-            if (p.started) emitAll(ss, p.reveal, (ghost + (1.f - ghost) * p.ink) * fade);
-        }
-    }
+    // the machine: its construction lines under it; the sheet's own lines over it, and the well
+    std::vector<LineInst> construction;
+    std::swap(construction, lines_);
+    stageMachine(f, isDrop, dt);
+    annotate(fade);
+    std::swap(construction, lines_);
     // dimensions: the last part, the stack's height
     ss.clear();
     if (pieceDim_.alive && overT_ < 0.f && !bare) {
@@ -1624,47 +1086,30 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
     ghost_.clear();
     if (!bare) buildBoard(game);
 
-    // ---- Pen lines into their layer (MAX: joints and crossings of one ink never darken).
-    lineT_.bind();
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glClearColor(0.f, 0.f, 0.f, 0.f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    if (!lines_.empty()) {
-        glEnable(GL_BLEND);
-        glBlendEquation(GL_MAX);
-        glUseProgram(progLine_);
-        setMat(progLine_, "uVP", vp_);
-        set1f(progLine_, "uPxPerUnit", pxPerUnit_);
-        glBindVertexArray(lineVao_);
-        glBindBuffer(GL_ARRAY_BUFFER, lineVbo_);
-        glBufferData(GL_ARRAY_BUFFER, lines_.size() * sizeof(LineInst), lines_.data(), GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)lines_.size());
-        glBlendEquation(GL_FUNC_ADD);
-        glDisable(GL_BLEND);
-    }
-
     // ---- The sheet.
     sceneT_.bind();
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
     glUseProgram(progPaper_);
     set3f(progPaper_, "uPaper", pal_.paper);
     set3f(progPaper_, "uPaper2", pal_.paper2);
     set4f(progPaper_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-    set1f(progPaper_, "uMottle", pal_.mottle);
-    set1f(progPaper_, "uGrain", pal_.dark > 0.5f ? 0.035f : 0.018f);
-    set1f(progPaper_, "uVignette", 0.12f);
     set1f(progPaper_, "uSeed", (float)(seed_ % 97));
     set1f(progPaper_, "uBridge", bridge);
     set3f(progPaper_, "uBridgeCol", bridge_.color);
+    set1f(progPaper_, "uStyle", (float)variant_);
+    set3f(progPaper_, "uWell", pal_.well);
+    set1f(progPaper_, "uWellA", bare ? 0.f : world * (1.f - smoothstepf(0.1f, 0.9f, f.teardown)) * smoothstepf(0.05f, 0.6f, f.setup));
+    set1f(progPaper_, "uDeep", move_.s);
+    set3f(progPaper_, "uLineC", pal_.line);
+    set1f(progPaper_, "uPx", pxPerUnit_);
     ugl::drawFullscreen();
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(progLayer_);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, lineT_.tex);
-    set1i(progLayer_, "uLayer", 0);
-    ugl::drawFullscreen();
+    penLayer(construction);
+    drawMachine(fade, bare);
+    penLayer(lines_);
 
     // ---- The ghost: its dashes in their own layer (MAX: the dashes meeting at a corner never double), under the parts.
     if (!ghost_.empty()) {
@@ -1673,24 +1118,7 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
             const vec3 c = lerp(vec3(li.b[0], li.b[1], li.b[2]), bridge_.ink, bi);
             li.b[0] = c.x; li.b[1] = c.y; li.b[2] = c.z;
         }
-        lineT_.bind();
-        glClearColor(0.f, 0.f, 0.f, 0.f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glBlendEquation(GL_MAX);
-        glUseProgram(progLine_);
-        setMat(progLine_, "uVP", vp_);
-        set1f(progLine_, "uPxPerUnit", pxPerUnit_);
-        glBindVertexArray(lineVao_);
-        glBindBuffer(GL_ARRAY_BUFFER, lineVbo_);
-        glBufferData(GL_ARRAY_BUFFER, ghost_.size() * sizeof(LineInst), ghost_.data(), GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)ghost_.size());
-        glBlendEquation(GL_FUNC_ADD);
-        sceneT_.bind();
-        glUseProgram(progLayer_);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, lineT_.tex);
-        set1i(progLayer_, "uLayer", 0);
-        ugl::drawFullscreen();
+        penLayer(ghost_);
     }
 
     // ---- Pieces, previews.
@@ -1702,8 +1130,6 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progCell_, "uHatchW", std::max(0.8f, 1.25f * s));
         set1f(progCell_, "uSpacing", 0.2f);
         set1f(progCell_, "uPxPerUnit", pxPerUnit_);
-        set1f(progCell_, "uFillA", pal_.fillA);
-        set1f(progCell_, "uHatchShade", lerpf(0.72f, 1.f, pal_.dark)); // darker hatching on light paper
         set3f(progCell_, "uPaper", pal_.paper);
         set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
         set3f(progCell_, "uBridgeInk", bridge_.ink);
@@ -1732,7 +1158,6 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progPost_, "uFade", saturate(f.fade));
     set1f(progPost_, "uDim", dimT_);
     ugl::drawFullscreen();
-    (void)wm;
 }
 
 // =====================================================================================================
@@ -1741,14 +1166,15 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_blueprint() {
     static const UniverseEntry e{
-        "BLUEPRINT", "a technical drawing: drafted, dimensioned parts, a machine drawn in the margins that runs on the drop",
+        "BLUEPRINT", "a technical drawing, always blue: drafted parts, machines drawn on both sides of the well that open on the drop",
         [] { return std::unique_ptr<Universe>(new BlueprintUniverse()); },
         // Driving, structured songs suit the machine best; it fits most songs.
         [](const SongLook& l) { return 0.8f + 0.25f * l.dynamics + 0.15f * l.density; },
         [] {
             std::vector<std::string> v;
-            for (const VariantDef& x : VARIANTS) v.push_back(x.name);
+            for (int i = 0; i < BlueprintUniverse::VARIANTS; i++) v.push_back(BlueprintUniverse::sheetName(i));
             return v;
-        }()};
+        }(),
+        false, {{"VELLUM", 1}}};
     return e;
 }
