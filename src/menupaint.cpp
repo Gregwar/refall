@@ -19,7 +19,7 @@ const unsigned char TTF_JOSEFIN_LIGHT[] = {
 const unsigned char TTF_JOSEFIN[] = {
 #include "universes/host/JosefinSans-Regular.ttf.inc"
 };
-const unsigned char* TTFS[Painter::FONT_COUNT] = {TTF_JOSEFIN_LIGHT, TTF_JOSEFIN};
+const unsigned char* TTFS[Painter::FONT_COUNT] = {TTF_JOSEFIN_LIGHT, TTF_JOSEFIN, TTF_JOSEFIN_LIGHT};
 
 const char* VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
@@ -133,7 +133,12 @@ Painter::FontData& Painter::font(Font id) {
     stbtt_pack_context pc;
     if (!stbtt_PackBegin(&pc, bmp.data(), W, H, 0, PAD, nullptr)) return f;
     stbtt_PackSetOversampling(&pc, 1, 1);
-    f.ok = stbtt_PackFontRange(&pc, TTFS[id], 0, f.px, 32, 95, (stbtt_packedchar*)f.packed.data()) != 0;
+    if (id == JOSEFIN_FIGURES) { // (11 glyphs, large)
+        f.px = 480.f;
+        auto* g = (stbtt_packedchar*)f.packed.data();
+        f.ok = stbtt_PackFontRange(&pc, TTFS[id], 0, f.px, '0', 10, g + ('0' - 32)) != 0 &&
+               stbtt_PackFontRange(&pc, TTFS[id], 0, f.px, ',', 1, g + (',' - 32)) != 0;
+    } else f.ok = stbtt_PackFontRange(&pc, TTFS[id], 0, f.px, 32, 95, (stbtt_packedchar*)f.packed.data()) != 0;
     stbtt_PackEnd(&pc);
     if (!f.ok) { std::fprintf(stderr, "[menu] could not pack font %d\n", (int)id); return f; }
     glGenTextures(1, &f.tex);
@@ -793,5 +798,5 @@ float Painter::capHeight(Font id, float size) {
     FontData& f = font(id);
     if (!f.ok) return size * 0.7f;
     const auto* pc = (const stbtt_packedchar*)f.packed.data();
-    return -pc['H' - 32].yoff * size / f.px;
+    return -pc[(id == JOSEFIN_FIGURES ? '0' : 'H') - 32].yoff * size / f.px;
 }

@@ -141,13 +141,13 @@ if (PHP_SAPI === 'cli-server') {
     // (the saves and the songs kept on the device: asked not to be cleared when the browser runs short of space)
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     canvas.focus();
-    // (?args=...: the game's command line, for testing, e.g. ?args=--stage 2:1 --universe NOTEPAD)
+    // (?args=...: the game's command line, for testing, e.g. ?args=--zone 2:1 --universe NOTEPAD)
     const args = new URLSearchParams(location.search).get("args");
     Module.callMain(args ? args.split(" ").filter((a) => a) : []);
     showPad();
   }
 
-  // ---- The touch pad: a standard gamepad the page makes up (A rotates, B rotates back, X opens a Voyage stage on its
+  // ---- The touch pad: a standard gamepad the page makes up (A rotates, B rotates back, X opens a Voyage zone on its
   // songs (and rotates back in play), the cross moves and drops,
   // HOLD, PAUSE), added to the browser's own gamepads, so the game reads it as any other.
   const touch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;

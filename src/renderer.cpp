@@ -705,6 +705,7 @@ void Renderer::renderBreak(const Frame& f) {
     const TransitionHints hi = cur_.u->hints();
     const float day = hi.light ? 1.f - saturate(brk_.black) : 0.f;
     const vec3 white(0.96f, 0.95f, 0.92f), dark = ugl::toSrgb(hi.ink) * 0.8f;
+    const vec3 cardInk = white + (dark - white) * day, cardHalo = white * day;
     if (host) {
         // the HUD over the mixed frame: the world alone's lines and the whole frame's, each line once; the card's
         // lines gliding home instead of the corner's own
@@ -734,11 +735,11 @@ void Renderer::renderBreak(const Frame& f) {
         letter(*cur_.u, lines, 1.f, f.time, saturate(brk_.black));
         if (card) letterCard(*cur_.u, f.time);
         if (brk_.card[0].alpha > 0.f || brk_.card[1].alpha > 0.f)
-            if (!card) card_.draw(brk_.card, 2, w_, h_, white + (dark - white) * day, vec3(0.f) + (white - vec3(0.f)) * day);
+            if (!card) card_.draw(brk_.card, 2, w_, h_, cardInk, cardHalo);
         return;
     }
     if (!brk_.cardHud.empty() && cardLines_[0].ok && cardId_ == brk_.cardId) drawCard();
-    else card_.draw(brk_.card, 2, w_, h_, white + (dark - white) * day, vec3(0.f) + (white - vec3(0.f)) * day);
+    else card_.draw(brk_.card, 2, w_, h_, cardInk, cardHalo);
 }
 
 // ---- The HUD lettered by the host.

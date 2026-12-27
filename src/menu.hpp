@@ -1,8 +1,8 @@
 #pragma once
 // The menus, over a crystal kaleidoscope with frosted glass panels (menuwin.cpp): the title screen (VOYAGE, FREE
 // PLAY, SAVE SLOTS, OPTIONS, QUIT), the save slots, the voyages to choose from (the game's own, and those made from the player's YouTube playlists), free
-// play's difficulty, playlist and starting level, and the campaign's stages (gem petals in a quiet rosette, opening
-// onto their songs), with an audio preview of the song under the cursor.
+// play's difficulty, playlist and starting level, and the campaign's zones (gem petals in a quiet rosette, opening
+// onto their levels), with an audio preview of the song under the cursor.
 #include <functional>
 #include <future>
 #include <map>
@@ -34,21 +34,19 @@ void menuUniverseColor(const Campaign* camp, const std::string& spec, unsigned c
 
 class Menu {
 public:
-    // DEBRIEF: the end of a Voyage run (a game over or a stage cleared), before the Voyage's screen comes back.
+    // DEBRIEF: the end of a run (a game over, the voyage finished, or left by the player), before the menu's screen comes back.
     // VOYAGES: the voyages (the game's own first, then the player's) and the making of one from a playlist; the one
     // chosen then shows as CAMPAIGN. SLOTS: the save slots (saveslots.hpp), one to use, unlock or erase.
     enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS };
     struct Choice {
-        // SLOT_USE, SLOT_UNLOCK, SLOT_ERASE: the save slots' (`slot` the one: put in use, every stage unlocked on it,
+        // SLOT_USE, SLOT_UNLOCK, SLOT_ERASE: the save slots' (`slot` the one: put in use, every level unlocked on it,
         // forgotten); PAD_REMAP, PAD_DEFAULT: the gamepad's (a remap started, its own mapping back); the menu stays
         enum Kind { NONE, QUIT, PLAY_FREE, PLAY_CAMPAIGN, SLOT_USE, SLOT_UNLOCK, SLOT_ERASE, PAD_REMAP, PAD_DEFAULT } kind = NONE;
         int slot = 0;
         int difficulty = DIFF_HARD;
-        int stage = 0, song = 0; // PLAY_CAMPAIGN: where the run starts
-        bool stageRun = false;   // PLAY_CAMPAIGN: a run of the stage (from its first song, or RETRY SONG within one)
-        bool songPick = false;   // PLAY_CAMPAIGN: RETRY SONG chosen in this run: the next game over's default
+        int level = 0;           // PLAY_CAMPAIGN: the level the run starts from (numbered through the voyage)
         std::string playlist;    // PLAY_FREE: the playlist chosen ("" : the command line's songs or the default)
-        int level = 1;           // PLAY_FREE: the level the game starts at
+        int freeLevel = 1;       // PLAY_FREE: the (speed) level the game starts at
     };
 
     Menu();
@@ -57,24 +55,34 @@ public:
     // Shows a screen; `message` (e.g. "GAME OVER") shows a moment over it, with `sub` under it.
     void open(Screen s, const std::string& message = "", const std::string& sub = "", bool bad = false);
     Screen screen() const { return screen_; }
-    // The debrief at the end of a run: the REFALL logo (as white contours after a game over; turning from its contours
-    // into its colours for a stage cleared), the heading, the score and lines, a small line of details (the stage, the
-    // song, the difficulty) and an optional note; a key (after a moment) goes on to the Voyage's screen. With a `retry`
-    // (a game over), it offers RETRY (that run again) or MENU (the Voyage's screen) instead.
+    // The debrief at the end of a run, the Voyage's or free play's (debrief.cpp): a word (NEW BEST, GAME OVER), the score,
+    // large, a Voyage run's path, a planet to a level, what is new on it played once (the levels beaten for the first time,
+    // the perfect clears, the level unlocked), a quiet line (the lines, the difficulty, the best) and the choices. A key
+    // goes on to the menu's screen, or plays again.
     struct Debrief {
-        bool clear = false;
-        std::string heading, detail, note;
-        int score = 0, lines = 0;
-        Choice retry;      // RETRY SONG: the song the game ended on (NONE: no choice, any key leaves)
-        Choice retryStage; // RETRY STAGE: the stage from its first song (NONE: a run started on a later song, not offered)
-        bool songFirst = false; // RETRY SONG the default (chosen before in this run), else RETRY STAGE
-        bool retryIsStage = false; // `retry` is the stage's (the game ended on its first song): RETRY STAGE alone
+        enum End { OVER, LEFT, COMPLETE } end = OVER; // (COMPLETE: the voyage's last level survived)
+        bool free = false;     // free play's
+        int score = 0, lines = 0, difficulty = DIFF_NORMAL;
+        int best = 0;          // the best before it (0: none, not shown)
+        bool newBest = false;
+        int from = 0, last = 0; // the levels it went through (free play: `last`, the level reached)
+        bool lastSurvived = false;
+        std::vector<char> firsts; // each level survived, from `from` on: 1 when beaten for the first time
+        struct Perfect { int first, last; bool isNew; };
+        std::vector<Perfect> perfect; // the levels of each PERFECT CLEAR made
+        int unlocked = -1;     // the furthest level it opened (-1: none)
+        std::string news;      // a song that couldn't be loaded ("" nothing)
+        Choice retry;          // RETRY LEVEL: a run from the level the game ended on; free play's PLAY AGAIN (NONE: not offered)
     };
     void openDebrief(const Debrief& d);
     const Debrief& debrief() const { return debrief_; }
-    // The frame on screen (the bound framebuffer's back buffer) kept as the next debrief's backdrop, frozen and darkened.
+    // The frame on screen (the bound framebuffer's back buffer) kept as the next debrief's backdrop.
     void captureBackdrop(int w, int h);
     void dropBackdrop();
+    // PERFECT CLEAR, drawn on the black between two songs, `t` seconds after it started: `count` levels from `first` on.
+    void drawPerfectClear(int w, int h, float t, float alpha, int first, int count);
+    // A game over without the menu (free play on songs given): told over the game, `again` how to go on.
+    void drawGameOver(int w, int h, float t, int score, int best, const std::string& again);
     void setFreeDifficulty(int d) { freeDiff_ = d; }
     // Free play's starting level: the nearest of FREE_LEVELS; `focus` puts the free screen's focus on its row (shots).
     static constexpr int FREE_LEVELS[] = {1, 5, 10, 15, 20, 25, 30, 35, 40};
@@ -83,16 +91,17 @@ public:
     int freeLevel() const { return FREE_LEVELS[lvlSel_]; }
     void setCampaignDifficulty(int d) { diff_ = d; }
     void setCursor(int stage, int song) { stage_ = stage; song_ = song; row_ = 1; petal_ = false; }
-    // A stage just cleared: once the Voyage's screen is back (after the debrief), its petal turns into its cleared look
+    // A zone just cleared (called at the end of the whole voyage: the others are celebrated in the game's flow): once the Voyage's screen is back (after the debrief), its petal turns into its cleared look
     // under the focus, then the focus moves on to the next stage (if the player hasn't moved). `perfect`: a PERFECT
     // CLEAR, the petal turns into its perfect look instead (from its cleared one when `wasCleared`).
     void celebrateClear(int stage, int next, bool perfect = false, bool wasCleared = false) {
         celebrate_ = stage; celebrateNext_ = next; celebrateT_ = 0.f; celebratePerfect_ = perfect; celebrateWasCleared_ = wasCleared;
     }
-    // A stage just opened on difficulty `diff` (by the run that ended): its petal is drawn still locked until its
-    // unlock plays, once the Voyage's screen shows that difficulty and no clear is being celebrated (a clear's focus
-    // moves on to the next stage, whose unlock then follows); the focus goes to it. The player moving cancels it.
-    void celebrateUnlock(int stage, int diff);
+    // The furthest level the run that ended opened on difficulty `diff`: the focus goes to its zone. In a zone that
+    // wasn't open (`newZone`), the petal is drawn still locked until its unlock plays, once the Voyage's screen shows
+    // that difficulty and no clear is being celebrated; else the level's row lights up a moment. The player moving
+    // cancels it.
+    void celebrateUnlock(int level, int diff, bool newZone);
     bool unlockToPlay(int stage, int diff) const; // (pending, or playing up to its lock's opening)
     // (until the focus has moved on and the unlock that follows is over, or the player moved)
     bool celebrating() const { return celebrate_ >= 0 || unlock_ >= 0; }
@@ -112,7 +121,7 @@ public:
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
     Place place() const;
-    // Back to a saved place (the stage clamped to the last unlocked one); the difficulties only when `difficulties`.
+    // Back to a saved place (the zone clamped to the last open one); the difficulties only when `difficulties`.
     void restore(const Place& p, bool difficulties);
     // Everything as on the game's first launch: the title's first entry, the main voyage's first stage, the default
     // difficulties and playlist (another save slot put in use, or the one in use erased).
@@ -147,7 +156,7 @@ public:
         auto done = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
         return done(fetch_) || done(vFetch_);
     }
-    // The campaign has two levels: the stage petals, then the songs of the opened petal.
+    // The campaign has two layers: the zones' petals, then the levels of the opened petal.
     void setPetalOpen(bool o) { petal_ = o; }
     // One frame of navigation; a choice ends the menu.
     Choice update(const Input& in, float dt);
@@ -164,11 +173,23 @@ private:
     float debT_ = 0, leaveT_ = -1, enterT_ = 1e9f; // seconds into it; since a key ended it; since the menu came back
     GLuint backdrop_ = 0;
     int backW_ = 0, backH_ = 0;
+    float backLuma_ = 0; // its mean lightness
+    void drawFigures(int shown, int n, float x, float y, float size, Col c, float settled);
+    // A level's planet (pixels): `lit` from 0, open but still in shadow, its edge alight, to 1, beaten, in its colours. The one
+    // place they are drawn for the debrief: a menu with planets of its own draws them here.
+    void drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha);
+    void drawLockedPlanet(float x, float y, float r, float alpha); // (all the same)
+    struct PathLayout;
+    PathLayout pathLayout(float cx, float cy, float u) const;
+    float drawPath(const PathLayout& l, float t, float out); // the lowest it goes
+    void drawGoldArc(float xa, float xb, float y, float sag, float q, float u, float alpha, float light);
+    float pathTime() const; // when all of it has been told
+    void drawLight(float cx, float y, float half, float k, Col c, float u);
     // the game's logo, the ringed planet (menuwin.cpp): its opening `k` seconds in (99: open), its colours from silver
     // (0, a game over) to full (1)
     void drawOrbitLogo(float cx, float cy, float k, float color);
-    int debSel_ = 0;                               // the game over's choice: RETRY SONG, RETRY STAGE (when offered), MENU
-    bool debRetry_ = false;                        // a RETRY chosen: the debrief fades out, then the run starts again
+    std::vector<std::pair<std::string, Choice>> debItems_; // its choices (MENU, the last: none)
+    int debSel_ = 0;
     bool updateDebrief(const Input& in, float dt, Choice& out); // true while it shows
     void drawDebrief(int w, int h);
     void drawEnterFade();
@@ -186,7 +207,7 @@ private:
     void place(float dx, float dy, float px, float py, float s) { u_ = s * pk_; sx_ = (px - dx * s) * pk_; sy_ = (py - dy * s) * pk_; }
     struct SongView {
         bool has = false, locked = false, beaten = false;
-        int stage = 0, song = 0, songs = 0, best = 0, lines = -1;
+        int stage = 0, song = 0, level = 0, best = 0, lines = -1;
         std::string title, universe, status;
         float velocity = 0;
         unsigned char col[3] = {150, 150, 150};
@@ -281,10 +302,13 @@ private:
     // the unlocks (see celebrateUnlock): still to play, and the one playing (its time from when the wheel stands on
     // it: it starts at -UNLOCK_LEAD while the wheel turns there; the lock opens at UNLOCK_OPEN, it's over at UNLOCK_END)
     static constexpr float UNLOCK_LEAD = 0.7f, UNLOCK_OPEN = 1.05f, UNLOCK_END = 2.6f;
-    struct Unlock { int stage, diff; };
+    struct Unlock { int stage, diff, level; bool zone; };
     std::vector<Unlock> unlocks_;
     int unlock_ = -1, unlockDiff_ = 0, unlockRow_ = 1;
     float unlockT_ = 0;
+    static constexpr float LIT_FOR = 1.6f; // a level just opened in a zone open before: its row lit up this long
+    int lit_ = -1;
+    float litT_ = 0;
     float time_ = 0, msgT_ = 0, lastInput_ = 0; // lastInput_: when a key was last pressed (the menu's idle time)
     float introT_ = -1.f; // the opening's time (< 0: none)
     std::string msg_, msgSub_;

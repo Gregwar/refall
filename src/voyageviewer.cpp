@@ -332,10 +332,10 @@ void VoyageViewer::drawStrip(int w, int h, const Now& now) {
     for (int i = 0; i < n; i++) {
         const Song& sg = songs_[i];
         const float x = xOf(i) - scroll_, y = TOP;
-        if (sg.stage != lastStage) { // the stage's label over its songs
+        if (sg.stage != lastStage) { // the zone's label over its songs
             lastStage = sg.stage;
             const bool here = songs_[f].stage == sg.stage;
-            p.text(F::JOSEFIN, "STAGE " + std::to_string(sg.stage + 1), std::max(x, EDGE * 0.5f) + 2 * s, y - 12 * s, 11.5f * s,
+            p.text(F::JOSEFIN, "ZONE " + std::to_string(sg.stage + 1), std::max(x, EDGE * 0.5f) + 2 * s, y - 12 * s, 11.5f * s,
                    hex(0xffffff, here ? 0.85f : 0.42f), -1, 0.35f);
         }
         if (x > w || x + CW < 0) continue;
@@ -401,8 +401,8 @@ void VoyageViewer::drawTimeline(int w, int h, const Now& now) {
     // the song: where it is in the campaign, its title, universe and velocity
     if (sg) {
         char b[96];
-        std::snprintf(b, sizeof(b), "STAGE %d   /   SONG %d OF %d   /   %s", sg->stage + 1, sg->song + 1,
-                      (int)camp_->stages()[sg->stage].songs.size(), difficultyName(diff_));
+        std::snprintf(b, sizeof(b), "LEVEL %d OF %d   /   ZONE %d   /   %s", camp_->levelAt(sg->stage, sg->song) + 1, count(),
+                      sg->stage + 1, difficultyName(diff_));
         p.text(F::JOSEFIN, b, x0, h - 132 * s, 11.5f * s, dim, -1, 0.3f);
         unsigned char uc[3];
         menuUniverseColor(camp_, specOf(sg->s), uc);
@@ -429,7 +429,7 @@ void VoyageViewer::drawTimeline(int w, int h, const Now& now) {
         right = fit(p, F::JOSEFIN, right, 11.5f * s, (x1 - x0) * 0.45f, 0.3f);
         p.text(F::JOSEFIN, right, x1, h - 132 * s, 11.5f * s, c, 1, 0.3f);
     }
-    p.text(F::JOSEFIN, "SPACE TOUR     LEFT RIGHT SEEK     [ ] SECTION     UP DOWN SONG     PAGE UP DOWN STAGE     TAB HIDE", x0,
+    p.text(F::JOSEFIN, "SPACE TOUR     LEFT RIGHT SEEK     [ ] SECTION     UP DOWN LEVEL     PAGE UP DOWN ZONE     TAB HIDE", x0,
            h - 18 * s, 10 * s, hex(0xe0e0f0, 0.4f), -1, 0.25f);
     if (now.current < 0 || !now.an || now.duration <= 0) { // the first song isn't there yet
         p.rrect(x0, by, x1 - x0, bh, 5 * s, hex(0xffffff, 0.06f));

@@ -246,13 +246,13 @@ struct Options {
     int reviewLevel = -1;   // scene level to show (0 calm, 1 mid, 2 peak), -1 any
     int width = 1600, height = 900;
     // Modes: the title screen (the default when the game is started with no songs and no offline render), free
-    // play straight away (--free, or songs given), or a campaign stage straight away (--stage).
+    // play straight away (--free, or songs given), or a Voyage run straight away (--voyage-level, --zone).
     bool menu = false;         // start on the title screen
-    bool menuEnabled = false;  // game overs and Q go back to the menu (the title screen or --stage, when playing)
+    bool menuEnabled = false;  // game overs and Q go back to the menu (the title screen or --voyage-level, when playing)
     int difficulty = DIFF_HARD; bool difficultyGiven = false;
     int level = 1; bool levelGiven = false; // --level: free play's starting level
     float speedMul = 1.f;      // free play's gravity multiplier (--difficulty: HARD 1, or a number)
-    std::string stage;         // --stage S[:SONG]: a campaign run straight away
+    std::string stage;         // a Voyage run straight away: --zone Z[:K], or "L<n>" for --voyage-level n
     std::string campaignPath, progressPath, playlistsPath;
     std::string menuShot, menuScreen = "title", menuHover; // --menu-shot: a screenshot of a menu, then exit
     float menuTime = 0.f;      // --menu-time: the shot taken this many seconds into the screen (a debrief's animation)
@@ -327,7 +327,7 @@ static void usage() {
         "  --universe-on-peak   also change universe when a song rises into a peak after a minute in one universe\n"
         "  --in-order           play songs in order (default: random order)\n"
         "  --autoplay           let the computer play\n"
-        "  --cheat-skip         S completes the song, or on the Voyage's screen clears the focused stage (testing;\n"
+        "  --cheat-skip         S completes the song, or on the Voyage's screen clears the focused zone (testing;\n"
         "                       S is then no soft drop); Ctrl+Shift+Left/Right also seek in a Voyage's song\n"
         "  --mute               no sound\n"
         "  --stream             played from afar (tools/stream.py runs it): no window, in real time, each frame raw RGB\n"
@@ -354,7 +354,8 @@ static void usage() {
         "                       free play's speed (EASY x0.45, NORMAL x0.6, HARD x1, EXPERT x1.4, MASTER x1.4 from the top\n"
         "                       level), the voyage's difficulty\n"
         "  --level N            free play's starting level (1..40, default 1; the menu picks the nearest of its steps)\n"
-        "  --stage S[:SONG]     a voyage run straight away: stage S (1..15) from its song SONG (default 1)\n"
+        "  --voyage-level N     a voyage run straight away, from its level N (1..60)\n"
+        "  --zone Z[:K]         the same from zone Z (1..15), its level K (default 1); --stage too\n"
         "  --campaign FILE      the campaign data (default: data/campaign.tsv)\n"
         "  --progress FILE      save slot 1's progress file (default: campaign-progress.tsv in the user data\n"
         "                       folder); slots 2 and 3 in slot2/ and slot3/ next to it\n"
@@ -441,22 +442,34 @@ private:
     float speedMul_ = 1.f;     // gravity multiplier: free play's difficulty, the Voyage's EXPERT
     static constexpr float EXPERT_VOYAGE_SPEED = 1.15f;
     int freeDiff_ = DIFF_HARD; // free play: the difficulty (20G is HARD's and EXPERT's)
-    // The campaign run: a stage, played from song `from` to its last one; `current` is the song playing.
+    // The Voyage's run (campaign.hpp): from a level on, zone after zone; what it records is there, how it plays here.
+    CampaignRun voyageRun_;
     struct Run {
-        int stage = 0, from = 0, diff = DIFF_NORMAL, current = -1;
-        int songStartScore = 0, songStartLines = 0;
-        bool survived = false;  // the current song was survived (recorded)
-        bool finishing = false; // the stage's last song was survived: the run ends with its outro
-        bool stageRun = false;  // a run of the stage (its game over offers RETRY STAGE)
-        bool songPick = false;  // RETRY SONG chosen in this run: the game over's default
+        bool started = false;   // its first level has
+        std::string failed;     // the next level's song couldn't be loaded: the run ends after this one
         // The song's velocity is not a constant: it climbs from `velFrom` to the song's own over its first `velRamp`
-        // seconds (a stage's first song from a warm-up, the next ones from where the previous song ended).
+        // seconds (the run's first song from a warm-up, the next ones from where the previous song ended).
         float velFrom = 1, velTo = 1, velRamp = 0;
-        // as it started: the stages open on each difficulty (stage * DIFF_COUNT + difficulty), and whether its stage was
-        // done on its difficulty (cleared, or its songs all beaten)
-        std::vector<char> openBefore;
-        bool doneBefore = false, perfectBefore = false;
+        // A PERFECT CLEAR just made (zone -1: none): once the game has gone the world fades to black, a little ahead
+        // of the song's end, and it is told there, with its levels' planets. The next song starts as soon as this one is over and it has been seen, or at a key (`outAt`:
+        // when they started to go for it, in the break's time).
+        CampaignRun::ZoneEnd zone;
+        float outAt = -1;
     } run_;
+    static constexpr float PERFECT_BLACK = 0.8f, PERFECT_IN = 1.6f, PERFECT_READ = 2.2f, PERFECT_OUT = 0.4f, PERFECT_KEYS = 0.4f;
+    // (not at the voyage's end: its debrief says it all)
+    bool perfectMade() const { return break_ == BREAK_OUT && run_.zone.zone >= 0 && !voyageRun_.complete(); }
+    bool perfectShown() const { return perfectMade() && breakT_ >= PERFECT_IN; }
+    bool updatePerfect(bool outroDone); // true once it is over
+    // Its words, kept over the first moments of the next song's title card (perfectGone_: how long ago it was over)
+    float perfectT_ = 0, perfectGone_ = 1e9f;
+    int perfectFirst_ = 0, perfectCount_ = 0; // its levels
+    void drawPerfect(int w, int h, float dt);
+    // Where the song ends for its outro: its last frame, but before a PERFECT CLEAR where it is last heard (a file's silent
+    // tail would only make the way to the next level longer).
+    double songEnd_ = 0;
+    double heardUntil(const Track& t) const;
+    bool songOver() const { return songFinished() || (track_ && songTime_ >= songEnd_); }
     bool muffleWas_ = false;
     // where the menu was: saved next to the progress (debounced while the menu shows, and when leaving it)
     std::string placePath_;
@@ -476,7 +489,7 @@ private:
     void updateMenuMusic();
     // A key or button meant to move on (a gameplay or a menu action), on a game over's screen.
     bool anyKeyPressed() const {
-        for (Action a : {A_LEFT, A_RIGHT, A_SOFT, A_HARD, A_CW, A_CCW, A_HOLD, A_PAUSE, A_UI_OK, A_UI_BACK})
+        for (Action a : {A_LEFT, A_RIGHT, A_SOFT, A_HARD, A_CW, A_CCW, A_HOLD, A_PAUSE, A_UI_LEFT, A_UI_RIGHT, A_UI_OK, A_UI_BACK})
             if (input_.pressed(a)) return true;
         return false;
     }
@@ -485,19 +498,15 @@ private:
     void toMenu(Menu::Screen s, const std::string& msg = "", const std::string& sub = "", bool bad = false);
     void campaignSongStarted();
     void campaignSongSurvived();
-    void campaignEnd();
-    void runSnapshot(); // (a run's start: what it may open)
-    // A run's end (or game over): its stage, its songs now all beaten (in this run or over several), counts as cleared
-    // (`score` and `lines` its record, kept if better); the stages it opened get their unlocks on the wheel. `fresh`:
-    // the stage is done for the first time on this difficulty (its clear is celebrated), `nextOpened`: the next stage
-    // just opened on it, `harderOpened`: the stage itself on EXPERT (done on HARD) or MASTER (done on EXPERT), -1 none.
-    // `perfectRun`: the run survived every song from the stage's first (a PERFECT CLEAR); `perfect`: its first on this
-    // difficulty (celebrated, from the cleared look if the stage was done before).
-    struct RunOutcome { bool fresh = false, nextOpened = false, perfect = false; int harderOpened = -1; };
-    RunOutcome campaignOutcome(int score, int lines, bool perfectRun = false);
-    // A Voyage game over: once the board has dissolved, the frame is kept and the debrief comes over it.
-    bool debriefPending_ = false;
-    void gameOverDebrief();
+    // The run is over: recorded, then its debrief (LEFT with nothing to tell: straight back to the menu).
+    enum RunEnd { RUN_OVER, RUN_COMPLETE, RUN_LEFT, RUN_NO_SONG };
+    void campaignEnd(RunEnd why, int score, int lines);
+    // A game over's end, or a run left in the middle: the frame drawn next is the world alone, kept behind the debrief.
+    enum Ending { END_NONE, END_OVER, END_LEFT } ending_ = END_NONE;
+    // free play from the menu: what to play again, and the best score of each difficulty since the game was started
+    Menu::Choice lastFree_;
+    int freeBest_[DIFF_COUNT] = {};
+    void freeGameOver();
     void toDebrief(const Menu::Debrief& d);
     int runMenuShot();
     // The game's loop, a frame at a time (frame(), finish() once it is over), and what lives across its frames
@@ -512,9 +521,6 @@ private:
     } loop_;
     bool frame();
     int finish();
-    const CampaignStage* runStage() const {
-        return mode_ == MODE_CAMPAIGN && run_.stage < campaign_.size() ? &campaign_.stages()[run_.stage] : nullptr;
-    }
 
     // The break between songs: a little before a song ends the game freezes and fades away with its HUD, the
     // world stays alone a moment, then fades to black; the next song starts on the black with its title and
@@ -541,6 +547,8 @@ private:
     }
     // A Voyage run's first song starts at this share of its velocity, reached after WARMUP_SECONDS; the next songs
     // climb from the previous one's over NEXT_SONG_RAMP_SECONDS.
+    // Whether a run comes into a new zone on an empty board, or with its stack.
+    static constexpr bool ZONE_EMPTIES_STACK = false;
     static constexpr float WARMUP_VELOCITY = 0.35f, WARMUP_SECONDS = 30.f, NEXT_SONG_RAMP_SECONDS = 20.f;
     // EXPERT's warm-ups are short: little time to settle in.
     static constexpr float WARMUP_VELOCITY_EXPERT = 0.7f, WARMUP_SECONDS_EXPERT = 10.f, NEXT_SONG_RAMP_SECONDS_EXPERT = 8.f;
@@ -750,6 +758,9 @@ void App::startTrack(std::shared_ptr<Track> t) {
     audio_.play(track_, !songHeld_);
     audio_.setPaused(paused_ || songHeld_);
     if (songHeld_) std::printf("[app] no intro: the song waits for the game\n");
+    songEnd_ = track_->duration();
+    if (mode_ == MODE_CAMPAIGN && voyageRun_.active() && voyageRun_.perfectAhead())
+        songEnd_ = heardUntil(*track_);
     trackAge_ = 0;
     lastPhase_ = 0;
     lastSeg_ = 0;
@@ -764,7 +775,7 @@ void App::startTrack(std::shared_ptr<Track> t) {
     computePhases();
     lastPhase_ = first ? plan_.phaseAt(0.0) : 0;
     look_ = makeSongLook(&track_->analysis.fp, runSeed_ ^ splitmix64(sceneCounter_));
-    look_.difficulty = mode_ == MODE_CAMPAIGN ? run_.diff : freeDiff_;
+    look_.difficulty = mode_ == MODE_CAMPAIGN ? voyageRun_.diff() : freeDiff_;
     songTime_ = 0;
     if (track_->duration() > 0) look_.duration = look_.remaining = (float)track_->duration();
     {
@@ -802,6 +813,21 @@ void App::startTrack(std::shared_ptr<Track> t) {
 // A calm intro: the song's first 6 seconds are much quieter (8 dB and more) than its usual level (the median of its
 // 2 s windows), or much sparser in attacks (its onsets, under a third of its usual: a slow start of pads and long notes,
 // AVAION's COLORS): before the beat comes in. An opening with its beat already going is within a few dB and as busy.
+// When a song is last heard: its file's silent tail (or a fade's last breath) left out, at most 8 s of it.
+double App::heardUntil(const Track& t) const {
+    const size_t win = (size_t)t.sampleRate / 20 * 2, n = t.pcm.size(); // 50 ms, interleaved stereo
+    size_t end = n;
+    while (end > win && (n - end) / 2 < (size_t)t.sampleRate * 8) {
+        double e = 0;
+        for (size_t k = end - win; k < end; k++) e += (double)t.pcm[k] * t.pcm[k];
+        if (std::sqrt(e / win) > 0.012) break;
+        end -= win;
+    }
+    const double at = std::min(t.duration(), (double)end / 2 / t.sampleRate + 0.1);
+    if (at < t.duration() - 0.2) std::printf("[app] the song is last heard at %.1f s, %.1f s before its end\n", at, t.duration() - at);
+    return at;
+}
+
 bool App::songHasIntro() const {
     const std::vector<float>& pcm = track_->pcm;
     const size_t win = (size_t)track_->sampleRate * 2 * 2; // 2 s, interleaved stereo
@@ -1145,12 +1171,12 @@ void App::updateGravity(double songTime, float dt) {
     const float diff = Game::speedDifficulty(v);
     // Hyperdrop (20G, HARD and EXPERT only): from velocity TWENTY_G on (EXPERT: TWENTY_G_EXPERT), in a drop (and at the
     // top velocity, in a chorus too), a piece falls to the stack the moment it appears; the rest of the song keeps a
-    // visible fall. The last song of HARD's later stages has some, every song of the finale; free play has it from
+    // visible fall. On HARD the last levels have some, on EXPERT those from the 27th on; free play has it from
     // level 30 on (EXPERT 24, once the song has warmed up).
     const float pace = track_ && !track_->analysis.segments.empty() ? gravityPace(track_->analysis, songTime, expert) : 0.f;
     static const bool clip20G = std::getenv("REFALL_CLIP_20G") && std::getenv("REFALL_CLIP_20G")[0] == '1';
     const float from = clipVel > 0.f ? (clip20G ? Game::TWENTY_G : -1.f)
-                     : mode_ == MODE_CAMPAIGN ? Game::hyperdropFrom(run_.diff)
+                     : mode_ == MODE_CAMPAIGN ? Game::hyperdropFrom(voyageRun_.diff())
                      : freeLevels ? Game::hyperdropFrom(freeDiff_) : -1.f;
     const bool hard = from > 0.f;
     hyperAble_ = hard;
@@ -1305,6 +1331,19 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
             for (const HudText& h : hud)
                 if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_UNIVERSE) b.bareHud.push_back(h);
     }
+    // A game over with a debrief to come: the game fades away, its board dissolved, the world left alone; the frame of a
+    // run's end is the world as it is.
+    if (game_.over() && !loop_.shotMode && !viewer_ && break_ == BREAK_OFF) {
+        b.play = 1.f - smoothstepf(1.f, 1.8f, overTime_);
+        if (!menuEnabled_) b.black = 0.74f * smoothstepf(1.f, 2.f, overTime_); // (told over the game, no debrief: see drawGameOver)
+    }
+    if (ending_ != END_NONE) {
+        b = Renderer::Break{};
+        b.blank = &blank_;
+        b.play = 0.f;
+        R_.setBreak(std::move(b));
+        return;
+    }
     if (introAtStart_ && !track_) {
         // Before the first song: the black, a quiet word while it loads.
         int w, h;
@@ -1325,17 +1364,18 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         const float hide = breakSkip_ ? SKIP_HIDE : OUT_HIDE;
         // the teardown runs from the song's last game frame to the end of the black (with the song when it plays on)
         float tEnd = SKIP_BLACK;
-        if (!breakSkip_ && track_) tEnd = std::max(OUT_HIDE + 1.f, t + (float)(track_->duration() - 0.2 - songTime_));
+        if (!breakSkip_ && track_) tEnd = std::max(OUT_HIDE + 1.f, t + (float)(songEnd_ - 0.2 - songTime_));
         b.teardown = saturate(t / std::max(0.1f, tEnd));
         b.play = 1.f - smoothstepf(0.f, hide, t);
         float black = smoothstepf(SKIP_HIDE, SKIP_BLACK, t);
         if (!breakSkip_ && track_) {
             // ends with the song, but never before the game is gone
-            const float songBlack = smoothstepf((float)track_->duration() - OUT_DARK - 0.2f, (float)track_->duration() - 0.2f, (float)songTime_);
+            const float songBlack = smoothstepf((float)songEnd_ - OUT_DARK - 0.2f, (float)songEnd_ - 0.2f, (float)songTime_);
             black = std::min(songBlack, smoothstepf(OUT_HIDE, OUT_HIDE + 1.f, t));
-            if (songFinished() && t >= OUT_HIDE + 1.f) black = 1.f;
+            if (songOver() && t >= OUT_HIDE + 1.f) black = 1.f;
         }
         b.black = black;
+        if (perfectMade()) b.black = std::max(b.black, smoothstepf(OUT_HIDE, OUT_HIDE + PERFECT_BLACK, t));
     } else if (break_ == BREAK_IN || cardTest) {
         if (t >= IN_SHOW && t - dt < IN_SHOW) {
             game_.respawn(); // the falling piece back at the top, to fall again as the game comes back
@@ -1458,19 +1498,22 @@ std::vector<HudText> App::buildHud(float dt) {
     hud.push_back({text::thousands(game_.score()), sc.x, sc.y + 18 * s, 2.8f * s, 0.9f, false, true, HUD_VALUE});
     hud.push_back({"LINES", sc.x, sc.y + 60 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
     hud.push_back({std::to_string(game_.lines()), sc.x, sc.y + 80 * s, 2.8f * s, 0.9f, false, true, HUD_VALUE});
-    if (const CampaignStage* st = runStage()) {
-        // the campaign has no levels: the stage and the song in it
-        hud.push_back({"STAGE " + std::to_string(run_.stage + 1), sc.x, sc.y + 122 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
-        hud.push_back({std::to_string(std::max(0, run_.current) + 1) + "/" + std::to_string(st->songs.size()), sc.x,
-                       sc.y + 142 * s, 2.8f * s, 0.9f, false, true, HUD_VALUE});
+    const bool voyage = mode_ == MODE_CAMPAIGN && voyageRun_.active();
+    if (voyage) {
+        // the Voyage's level, of how many (its velocity is on the gauge under it)
+        hud.push_back({"LEVEL", sc.x, sc.y + 122 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
+        hud.push_back({std::to_string(voyageRun_.level() + 1) + "/" + std::to_string(campaign_.levels()), sc.x, sc.y + 142 * s, 2.8f * s,
+                       0.9f, false, true, HUD_VALUE});
     } else {
         hud.push_back({"LEVEL", sc.x, sc.y + 122 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
         hud.push_back({std::to_string(game_.level()) + (game_.level() >= Game::MAX_LEVEL ? " MAX" : ""), sc.x, sc.y + 142 * s,
                        2.8f * s, 0.9f, false, true, HUD_VALUE});
     }
-    if (game_.best() > 0) {
+    // (the Voyage's: the best run on its difficulty)
+    if (const int best = voyage ? (voyageRun_.best() > 0 ? std::max(voyageRun_.best(), game_.score()) : 0)
+                       : menuEnabled_ && mode_ == MODE_FREE ? freeBest_[freeDiff_] : game_.best(); best > 0) {
         hud.push_back({"BEST", sc.x, sc.y + 184 * s, 1.6f * s, 0.5f, false, true, HUD_LABEL});
-        hud.push_back({text::thousands(game_.best()), sc.x, sc.y + 204 * s, 2.f * s, 0.6f, false, true, HUD_VALUE});
+        hud.push_back({text::thousands(best), sc.x, sc.y + 204 * s, 2.f * s, 0.6f, false, true, HUD_VALUE});
     }
     // The speed gauge under the panel: the velocity on a log scale (level 1 .. MAX_VELOCITY, so the slow ones still
     // fill some of it), the hyperdrop's zone from where it can happen on (HARD 30, EXPERT 24), "SPEED" under it and
@@ -1565,20 +1608,6 @@ std::vector<HudText> App::buildHud(float dt) {
         hud.push_back({d, -28 * s, 70.f * s, 1.5f * s, std::min(1.f, input_.deviceChangedTimer()), true, false, HUD_HINT});
     }
 
-    if (game_.over() && overTime_ > 1.0f && mode_ != MODE_CAMPAIGN) { // (a Voyage's game over has its debrief)
-        float a = std::min(1.f, (overTime_ - 1.0f) / 1.2f);
-        hud.push_back({"GAME OVER", w * 0.5f, h * 0.5f - 70 * s, 5.f * s, 0.95f * a, true, true, HUD_DIALOG});
-        hud.push_back({"SCORE  " + text::thousands(game_.lastScore()), w * 0.5f, h * 0.5f + 0 * s, 2.f * s, 0.85f * a, false, true, HUD_DIALOG});
-        hud.push_back({"BEST  " + text::thousands(game_.best()), w * 0.5f, h * 0.5f + 30 * s, 1.6f * s, 0.6f * a, false, true, HUD_DIALOG});
-        if (overTime_ > 2.5f) {
-            float b = std::min(1.f, (overTime_ - 2.5f) / 0.8f);
-            const bool pad = input_.active() == Input::Gamepad;
-            std::string again = pad ? "PRESS A BUTTON TO PLAY AGAIN" : "PRESS A KEY TO PLAY AGAIN";
-            if (mode_ == MODE_CAMPAIGN) again = pad ? "PRESS A BUTTON: BACK TO THE VOYAGE" : "PRESS A KEY: BACK TO THE VOYAGE";
-            else if (menuEnabled_) again = pad ? "PRESS A BUTTON: BACK TO THE MENU" : "PRESS A KEY: BACK TO THE MENU";
-            hud.push_back({again, w * 0.5f, h * 0.5f + 70 * s, 1.8f * s, 0.75f * b, false, true, HUD_DIALOG});
-        }
-    }
     // Test hook: REFALL_TEST_PAUSE=0|1|2 shows the pause menu (that choice lit) without pausing, e.g. in a review shot;
     // 3 its controls page.
     static const int testPause = std::getenv("REFALL_TEST_PAUSE") ? std::atoi(std::getenv("REFALL_TEST_PAUSE")) : -1;
@@ -1835,6 +1864,7 @@ int App::run() {
         voyages_.setProgressDirs(dirs, slots_.active());
     }
     voyages_.setMain(campaign_, slots_.progressPath(slots_.active()));
+    if (opt_.campaignPath.empty()) voyages_.climb();
     menu_.setVoyages(&voyages_, [this](const std::string& id) { return openVoyage(id); });
     playlists_.load(opt_.playlistsPath);
     menu_.setPlaylists(&playlists_);
@@ -1888,16 +1918,19 @@ int App::run() {
         changeUniverse(songUniverse(&variant), variant, transitions::NEW_SCENE, true);
     }
 
-    if (!opt_.stage.empty()) { // --stage S[:SONG]: a campaign run straight away
+    if (!opt_.stage.empty()) { // --zone Z[:K], --voyage-level N: a run straight away
         Menu::Choice c;
         c.kind = Menu::Choice::PLAY_CAMPAIGN;
         c.difficulty = opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL;
-        int st = 1, sg = 1;
-        std::sscanf(opt_.stage.c_str(), "%d:%d", &st, &sg);
-        c.stage = std::clamp(st - 1, 0, std::max(0, campaign_.size() - 1));
-        c.song = sg - 1;
-        if (campaign_.size() == 0 || c.song < 0 || c.song >= (int)campaign_.stages()[c.stage].songs.size()) {
-            std::fprintf(stderr, "[campaign] no stage %s\n", opt_.stage.c_str());
+        int zone = 1, place = 1;
+        if (opt_.stage[0] == 'L') c.level = std::atoi(opt_.stage.c_str() + 1) - 1; // (--voyage-level)
+        else {
+            std::sscanf(opt_.stage.c_str(), "%d:%d", &zone, &place);
+            const bool there = zone >= 1 && zone <= campaign_.size() && place >= 1 && place <= campaign_.zoneSize(zone - 1);
+            c.level = there ? campaign_.levelAt(zone - 1, place - 1) : -1;
+        }
+        if (c.level < 0 || c.level >= campaign_.levels()) {
+            std::fprintf(stderr, "[campaign] no such level: %s\n", opt_.stage.c_str() + (opt_.stage[0] == 'L'));
             return 1;
         }
         beginSession(c);
@@ -1980,12 +2013,14 @@ bool App::frame() {
 #ifndef REFALL_WEB
             gpuprofile::setTime(runTime_);
 #endif
-            // Test hook: REFALL_TEST_SONG_FROM=S: each song jumps to S seconds as soon as it is played (its drop, at once)
+            // Test hook: REFALL_TEST_SONG_FROM=S: each song jumps to S seconds as soon as it is played (its drop, at once);
+            // S < 0: to that long before its end
             static const double from = std::getenv("REFALL_TEST_SONG_FROM") ? std::atof(std::getenv("REFALL_TEST_SONG_FROM")) : 0.0;
             static int fromSong = -1;
-            if (from > 0 && track_ && mode_ != MODE_MENU && fromSong != songSerial_ && songTime_ > 1.0 && songTime_ < from && break_ == BREAK_OFF) {
+            const double to = !track_ ? 0.0 : from < 0 ? track_->duration() + from : std::min(from, track_->duration() - 5.0);
+            if (from != 0 && track_ && mode_ != MODE_MENU && fromSong != songSerial_ && songTime_ > 1.0 && songTime_ < to && break_ == BREAK_OFF) {
                 fromSong = songSerial_;
-                seekSong(std::min(from, track_->duration() - 5.0));
+                seekSong(to);
             }
             if (fxEnv && !loop_.shotMode && mode_ != MODE_MENU && runTime_ - dt < fxAt && runTime_ >= fxAt) {
                 playFx(fxEnv, std::atoi(std::strchr(fxEnv, ':') ? std::strchr(fxEnv, ':') + 1 : "0"));
@@ -2050,19 +2085,20 @@ bool App::frame() {
         // ---- The menus.
         if (mode_ == MODE_MENU) {
             if (input_.pressed(A_FULLSCREEN) && !menu_.editing()) toggleFullscreen();
-            // --cheat-skip: S on an open petal clears its stage as a whole run would (the debrief, then the petal's
-            // unlock), its songs beaten, with no score
+            // --cheat-skip: S on an open petal clears its zone as a run would (the debrief, then the next zone's unlock),
+            // its levels beaten, with no score
             if (opt_.cheatSkip && input_.pressed(A_CHEAT_SKIP) && menu_.screen() == Menu::CAMPAIGN && !menu_.editing() && !menu_.celebrating()) {
                 const Menu::Place pl = menu_.place();
-                if (pl.stage >= 0 && pl.stage < campaign_.size() && progress_.unlocked(pl.stage, pl.voyageDiff)) {
+                if (pl.stage >= 0 && pl.stage < campaign_.size() && progress_.zoneOpen(pl.stage, pl.voyageDiff)) {
                     run_ = Run{};
-                    run_.stage = pl.stage;
-                    run_.diff = pl.voyageDiff;
-                    runSnapshot();
-                    game_.reset(runSeed_);
-                    for (int k = 0; k < (int)campaign_.stages()[pl.stage].songs.size(); k++) progress_.setBeaten(pl.stage, k, run_.diff, 0, 0);
-                    std::printf("[cheat] stage %d cleared\n", pl.stage + 1);
-                    campaignEnd();
+                    const int first = campaign_.levelAt(pl.stage);
+                    voyageRun_.start(&campaign_, &progress_, first, pl.voyageDiff);
+                    for (int k = 0; k < campaign_.zoneSize(pl.stage); k++) {
+                        voyageRun_.levelStarted(first + k, 0, 0);
+                        run_.zone = voyageRun_.levelSurvived(0, 0);
+                    }
+                    std::printf("[cheat] zone %d cleared\n", pl.stage + 1);
+                    campaignEnd(voyageRun_.complete() ? RUN_COMPLETE : RUN_LEFT, 0, 0);
                     swap();
                     return true;
                 }
@@ -2107,16 +2143,20 @@ bool App::frame() {
             if (nextTrack_) std::printf("[app] next song ready: %s\n", nextTrack_->title.c_str());
             // A failed load (e.g. an unavailable video) just moves on to another song.
             if (!nextTrack_ && wasLoading && !lib_.loading()) {
-                std::printf("[app] could not load %s, trying another song\n", tried.c_str());
-                failedTitle_ = tried;
-                failedToast_ = 4.f;
-                if (mode_ == MODE_CAMPAIGN) { // the run needs its songs in order
+                std::printf("[app] could not load %s%s\n", tried.c_str(), mode_ == MODE_CAMPAIGN ? "" : ", trying another song");
+                if (mode_ == MODE_CAMPAIGN && track_) { // the run needs its songs in order: it ends with the level being played
+                    run_.failed = tried;
+                } else {
+                    failedTitle_ = tried;
+                    failedToast_ = 4.f;
+                }
+                if (mode_ == MODE_CAMPAIGN && !track_) {
                     toMenu(Menu::CAMPAIGN, "NO SONG", "COULD NOT LOAD " + asciiFold(tried), true);
                     swap();
                     return true;
                 }
             }
-            if (!nextTrack_ && !lib_.loading() && !lib_.empty()) lib_.prefetch(runSeed_ + (uint64_t)(runTime_ * 1000));
+            if (!nextTrack_ && !lib_.loading() && !lib_.empty() && run_.failed.empty()) lib_.prefetch(runSeed_ + (uint64_t)(runTime_ * 1000));
         }
         if (!track_ && nextTrack_) {
             // The first song comes in like every next one: its title card on the black, then its world, then the game.
@@ -2128,8 +2168,8 @@ bool App::frame() {
         }
         if (breaks_ && track_) {
             // The break: the outro starts before the song's end (or at once for "next song"), the next song on its black.
-            const double left = track_->duration() - songTime_;
-            const bool lost = mode_ == MODE_CAMPAIGN && game_.over(); // a campaign game over goes back to the menu
+            const double left = songEnd_ - songTime_;
+            const bool lost = (mode_ == MODE_CAMPAIGN || menuEnabled_) && game_.over(); // (its debrief is on its way)
             // (a lock that clears lines: once the rows above have fallen, so that the next song never opens on them falling)
             const bool rest = game_.settled();
             const bool outroDue = (left <= outLead() + OUT_EARLY && landed_ && rest) || (left <= outLead() - OUT_LATE && rest) ||
@@ -2145,13 +2185,20 @@ bool App::frame() {
                 skipToast_ = 0;
                 std::printf("[app] break: outro at %.2f s\n", songTime_);
             }
-            const bool outroDone = breakSkip_ ? breakT_ >= SKIP_END : songFinished() && breakT_ >= OUT_HIDE + 1.f;
-            if (break_ == BREAK_OUT && outroDone && mode_ == MODE_CAMPAIGN && run_.finishing) {
-                campaignEnd();
+            const bool outroDone = breakSkip_ ? breakT_ >= SKIP_END : songOver() && breakT_ >= OUT_HIDE + 1.f;
+            const bool runs = break_ == BREAK_OUT && mode_ == MODE_CAMPAIGN;
+            if (runs && outroDone && voyageRun_.complete()) {
+                campaignEnd(RUN_COMPLETE, game_.score(), game_.lines());
                 swap();
                 return true;
             }
-            if (break_ == BREAK_OUT && outroDone && nextTrack_) {
+            const bool goesOn = runs && run_.zone.zone >= 0 ? updatePerfect(outroDone) : outroDone;
+            if (runs && goesOn && !nextTrack_ && !run_.failed.empty()) {
+                campaignEnd(RUN_NO_SONG, game_.score(), game_.lines());
+                swap();
+                return true;
+            }
+            if (break_ == BREAK_OUT && goesOn && nextTrack_) {
                 break_ = BREAK_IN;
                 breakT_ = 0;
                 startTrack(std::move(nextTrack_));
@@ -2169,7 +2216,8 @@ bool App::frame() {
             }
         } else if (mode_ == MODE_CAMPAIGN && track_ && songFinished() && !game_.over()) { // no breaks (REFALL_NO_BREAK)
             campaignSongSurvived();
-            if (run_.finishing) { campaignEnd(); swap(); return true; }
+            if (voyageRun_.complete()) { campaignEnd(RUN_COMPLETE, game_.score(), game_.lines()); swap(); return true; }
+            if (!nextTrack_ && !run_.failed.empty()) { campaignEnd(RUN_NO_SONG, game_.score(), game_.lines()); swap(); return true; }
             if (nextTrack_) startTrack(std::move(nextTrack_));
         } else if (track_ && nextTrack_ && (songFinished() || wantSkip_)) {
             wantSkip_ = false;
@@ -2268,13 +2316,15 @@ bool App::frame() {
         }
         if (quitNow) {
             if (menuEnabled_) {
-                // (the songs survived may have done the stage: its clear and unlocks play on the wheel)
-                if (runStage()) campaignOutcome(run_.survived ? game_.score() : run_.songStartScore, run_.survived ? game_.lines() : run_.songStartLines);
-                toMenu(mode_ == MODE_CAMPAIGN ? Menu::CAMPAIGN : Menu::FREE);
-                swap();
-                return true;
-            }
-            quit_ = true;
+                if (mode_ == MODE_CAMPAIGN && voyageRun_.active() && track_) {
+                    ending_ = END_LEFT; // (after this frame, the world alone)
+                    paused_ = false;
+                } else {
+                    toMenu(mode_ == MODE_CAMPAIGN ? Menu::CAMPAIGN : Menu::FREE);
+                    swap();
+                    return true;
+                }
+            } else quit_ = true;
         }
         // still loading the first song: Esc goes back to the menu
         if (waiting && menuEnabled_ && input_.pressed(A_UI_BACK)) { toMenu(mode_ == MODE_CAMPAIGN ? Menu::CAMPAIGN : Menu::FREE); swap(); return true; }
@@ -2306,7 +2356,7 @@ bool App::frame() {
         if (input_.pressed(A_DEBUG_LEVEL) && !game_.over() && !viewer_) game_.skipToNextLevel();
         if (input_.pressed(A_DEBUG_BONUS) && mode_ != MODE_CAMPAIGN && !viewer_) game_.debugChargeBonus();
         // --cheat-skip: S jumps to the song's last seconds, survived: its outro starts as at a real end (a Voyage song
-        // counts as cleared, the stage and the run go on).
+        // counts as beaten, the run goes on).
         if (opt_.cheatSkip && input_.pressed(A_CHEAT_SKIP) && track_ && break_ == BREAK_OFF && !game_.over() && !paused_ && !viewer_) {
             const double end = track_->duration() - (OUT_HIDE + 2.0);
             if (songTime_ < end) {
@@ -2329,8 +2379,13 @@ bool App::frame() {
             if (opt_.autoplay || shotMode) {
                 // Test hook: REFALL_TEST_OVER=T hard-drops every piece from T seconds into a shot's settle (a game
                 // over in screenshots, to check each universe's top out).
+                // REFALL_TEST_OVER_LEVEL=N: the computer's Voyage run (--autoplay) is lost so on level N, and its free play after
+                // some seconds.
+                static const int testOverLevel = std::getenv("REFALL_TEST_OVER_LEVEL") ? std::atoi(std::getenv("REFALL_TEST_OVER_LEVEL")) : 0;
                 static const float overAt = std::getenv("REFALL_TEST_OVER") ? (float)std::atof(std::getenv("REFALL_TEST_OVER")) : -1.f;
                 if (shotMode && overAt >= 0.f && shotSettle >= overAt && !game_.over()) {
+                    if (game_.hasPiece()) game_.hardDrop();
+                } else if (testOverLevel > 0 && !game_.over() && (mode_ == MODE_CAMPAIGN ? voyageRun_.level() + 1 == testOverLevel : trackAge_ > 16.f)) {
                     if (game_.hasPiece()) game_.hardDrop();
                 } else if (!reviewFilled_) autoplay(dt); // a review's filled board is left as it is
             } else {
@@ -2349,17 +2404,14 @@ bool App::frame() {
             if (game_.over() && viewer_) { // the review goes on: a new board at once
                 game_.restart();
                 overTime_ = 0;
-            } else if (game_.over() && mode_ == MODE_CAMPAIGN && !shotMode) { // (offline renders play on)
-                // A campaign game over: the board dissolves and the game darkens (the song muffled), then the frame is
-                // kept and the debrief comes over it (see after the drawing); a key there goes back to the Voyage.
-                const bool was = overTime_ > 1.8f;
+            } else if (game_.over() && (mode_ == MODE_CAMPAIGN || menuEnabled_) && !shotMode) { // (offline renders play on)
+                // The Voyage's game over, or free play's from the menu: the board dissolves, the game fades away (the song
+                // muffled), then the world alone is kept and the debrief comes over it (see after the drawing).
                 overTime_ += dt;
-                if (!was && overTime_ > 1.8f) debriefPending_ = true;
+                if (overTime_ > 1.85f) ending_ = END_OVER;
             } else if (game_.over()) {
-                // Game over: the board dissolves; from the menu it holds until the player presses a key, then back to
-                // the menu; without the menu (songs on the command line) a key starts a new game.
+                // Without the menu (songs on the command line): the board dissolves, a key starts a new game.
                 overTime_ += dt;
-                if (menuEnabled_ && overTime_ > 2.5f && anyKeyPressed()) { toMenu(Menu::FREE); swap(); return true; }
                 const bool any = anyKeyPressed() || input_.pressed(A_NEXT_SONG); // (Enter too)
                 if ((any && overTime_ > 2.5f) || ((opt_.autoplay || shotMode) && overTime_ > 4.f)) {
                     game_.restart();
@@ -2636,11 +2688,20 @@ bool App::frame() {
             std::this_thread::sleep_for(std::chrono::milliseconds(16)); // in real time: the loads keep up
         }
 
+        if (fbw > 0 && fbh > 0 && !preroll_ && !held_) {
+            drawPerfect(fbw, fbh, dt);
+            if (game_.over() && !menuEnabled_ && mode_ == MODE_FREE && !shotMode && !viewer_ && overTime_ > 1.2f)
+                menu_.drawGameOver(fbw, fbh, overTime_ - 1.2f, game_.lastScore(), game_.best(),
+                                   input_.active() == Input::Gamepad ? "A BUTTON PLAYS AGAIN" : "A KEY PLAYS AGAIN");
+        }
         if (!testShot_.empty()) { R_.screenshot(testShot_); std::printf("[test] shot %s\n", testShot_.c_str()); testShot_.clear(); }
-        if (debriefPending_) { // this frame stays behind the debrief
-            debriefPending_ = false;
+        if (ending_ != END_NONE) { // this frame, the world alone, stays behind the debrief
+            const Ending e = ending_;
+            ending_ = END_NONE;
             if (fbw > 0 && fbh > 0) menu_.captureBackdrop(fbw, fbh);
-            gameOverDebrief();
+            if (mode_ == MODE_FREE) freeGameOver();
+            else if (e == END_OVER) campaignEnd(RUN_OVER, game_.lastScore(), game_.lines());
+            else campaignEnd(RUN_LEFT, game_.score(), game_.lines());
             swap();
             return true;
         }
@@ -2767,6 +2828,7 @@ int App::finish() {
                     R_.label().c_str(), statFrames_, statUpd_ / statFrames_, statCpu_ / statFrames_, statCpuMax_,
                     statGpu_ / statFrames_, statGpuMax_);
     if (mode_ == MODE_MENU) keepPlace(true);
+    if (mode_ == MODE_CAMPAIGN && voyageRun_.active()) voyageRun_.end(game_.score(), game_.lines()); // (its record kept)
     std::printf("[app] end of the run (quit %d, %.1f s)\n", (int)quit_, runTime_);
     audio_.shutdown();
     if (headless_) headless::shutdown();
@@ -2812,7 +2874,7 @@ void App::startMenuMusic() {
 }
 
 // The menu's music follows the screen: playing on the menu (0.7, a 1.5 s fade in), faded out (0.8 s) when a game
-// starts; back on the menu after a game it starts over from its beginning, once a stage's celebration is over.
+// starts; back on the menu after a game it starts over from its beginning, once a run's celebration is over.
 void App::updateMenuMusic() {
     if (musicLoad_.valid() && musicLoad_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         auto pcm = musicLoad_.get();
@@ -2833,7 +2895,7 @@ void App::updateMenuMusic() {
         startMenuMusic();
     }
     if (!musicReady_) return;
-    // (silent on a run's debrief, while a cleared stage's petal turns and the next one unlocks, and when switched off)
+    // (silent on a run's debrief, while a zone unlocks, and when switched off)
     const int want = mode_ != MODE_MENU || menu_.screen() == Menu::DEBRIEF || menu_.celebrating() || !menu_.music() ? 0 : 1;
     if (want == musicState_) return;
     static const char* NAMES[3] = {"faded out", "playing", "ducked"};
@@ -2895,7 +2957,7 @@ bool App::openVoyage(const std::string& id) {
     return true;
 }
 
-// The menu's choices that stay on it: the save slots' (one put in use; every stage of its main voyage unlocked, the
+// The menu's choices that stay on it: the save slots' (one put in use; every level of its main voyage unlocked, the
 // slot marked so; one forgotten: its progress and its menu place), the gamepad's.
 void App::applyOption(const Menu::Choice& c) {
     const std::string slot = "SLOT " + std::to_string(c.slot + 1);
@@ -2910,7 +2972,7 @@ void App::applyOption(const Menu::Choice& c) {
         }
         slots_.unlockAll(c.slot);
         menu_.slotsChanged();
-        menu_.note(Menu::SLOTS, "ALL STAGES UNLOCKED");
+        menu_.note(Menu::SLOTS, "ALL LEVELS UNLOCKED");
     } else if (c.kind == Menu::Choice::SLOT_ERASE) {
         if (c.slot == slots_.active()) { // (the main voyage open, its progress forgotten, the menu as on a first launch)
             menu_.selectVoyage("");
@@ -2974,10 +3036,14 @@ void App::keepPlace(bool now) {
     }
 }
 
-// A session from the menu (or --stage): free play on a difficulty, or a campaign run from a song of a stage.
+// A session from the menu (or --voyage-level): free play on a difficulty, or a Voyage run from a level.
 void App::beginSession(const Menu::Choice& c) {
     const bool camp = c.kind == Menu::Choice::PLAY_CAMPAIGN;
     mode_ = camp ? MODE_CAMPAIGN : MODE_FREE;
+    run_ = Run{};
+    ending_ = END_NONE;
+    perfectGone_ = 1e9f;
+    menu_.dropBackdrop();
     lib_.clear();
     lib_.setShuffle(camp ? false : opt_.shuffle);
     lib_.setOnce(camp);
@@ -2986,22 +3052,17 @@ void App::beginSession(const Menu::Choice& c) {
     forcedUniverse_ = forcedVariant_ = -1;
     if (!opt_.universe.empty()) forcedUniverse_ = universes::parse(opt_.universe, &forcedVariant_);
     if (camp) {
-        const CampaignStage& st = campaign_.stages()[c.stage];
-        run_ = Run{};
-        run_.stage = c.stage;
-        run_.from = c.song;
-        run_.diff = c.difficulty;
-        run_.stageRun = c.stageRun;
-        run_.songPick = c.songPick;
-        runSnapshot();
-        for (int k = c.song; k < (int)st.songs.size(); k++) paths.push_back(st.songs[k].entry());
-        fixed = st.songs[c.song].level[c.difficulty];
+        const CampaignSong& first = campaign_.level(c.level);
+        voyageRun_.start(&campaign_, &progress_, c.level, c.difficulty);
+        for (int l = c.level; l < campaign_.levels(); l++) paths.push_back(campaign_.level(l).entry());
+        fixed = first.level[c.difficulty];
         // EXPERT's fall is a little faster again on top of its velocities (which stop at the top, 40), MASTER's too
         speedMul_ = expertRules(c.difficulty) ? EXPERT_VOYAGE_SPEED : 1.f;
-        if (opt_.universe.empty() && !st.songs[c.song].universe.empty())
-            forcedUniverse_ = universes::parse(st.songs[c.song].universe, &forcedVariant_);
-        std::printf("[campaign] stage %d from song %d on %s\n", c.stage + 1, c.song + 1, difficultyName(c.difficulty));
+        if (opt_.universe.empty() && !first.universe.empty()) forcedUniverse_ = universes::parse(first.universe, &forcedVariant_);
+        std::printf("[campaign] a run from level %d (zone %d) on %s, best %d\n", c.level + 1, campaign_.zoneOf(c.level) + 1,
+                    difficultyName(c.difficulty), voyageRun_.best());
     } else {
+        lastFree_ = c;
         paths = c.playlist.empty() ? opt_.paths : std::vector<std::string>{c.playlist};
         if (!c.playlist.empty()) std::printf("[app] free play on %s\n", c.playlist.c_str());
         speedMul_ = opt_.difficultyGiven && c.difficulty == opt_.difficulty ? opt_.speedMul : freePlayMultiplier(c.difficulty);
@@ -3016,7 +3077,7 @@ void App::beginSession(const Menu::Choice& c) {
     track_.reset();
     nextTrack_.reset();
     // (free play on MASTER: from the top level)
-    game_.setStartLevel(camp ? 1 : c.difficulty == DIFF_MASTER ? Game::MAX_LEVEL : c.level);
+    game_.setStartLevel(camp ? 1 : c.difficulty == DIFF_MASTER ? Game::MAX_LEVEL : c.freeLevel);
     game_.setRunDifficulty(c.difficulty);
     game_.reset(runSeed_ ^ splitmix64(sceneCounter_));
     game_.setFixedLevel(fixed);
@@ -3065,27 +3126,36 @@ void App::toMenu(Menu::Screen s, const std::string& msg, const std::string& sub,
     menu_.open(s, msg, sub, bad);
 }
 
-// A campaign song starts: its velocity and universe, from the data.
+// A Voyage level starts: its velocity and universe, from the data.
 void App::campaignSongStarted() {
-    const CampaignStage* st = runStage();
-    if (!st) return;
-    int k = -1;
-    for (int i = std::max(run_.from, run_.current + 1); i < (int)st->songs.size() && k < 0; i++)
-        if (track_->path.find(st->songs[i].id) != std::string::npos) k = i;
-    if (k < 0) k = std::min((int)st->songs.size() - 1, std::max(run_.from, run_.current + 1));
-    run_.current = k;
-    run_.survived = false;
-    run_.songStartScore = game_.score();
-    run_.songStartLines = game_.lines();
-    const CampaignSong& s = st->songs[k];
-    run_.velTo = s.level[run_.diff];
-    const bool expert = expertRules(run_.diff);
-    if (k == run_.from) { // the run's first song: a chill warm-up first
+    if (!voyageRun_.active()) return;
+    const bool first = !run_.started;
+    const int from = first ? voyageRun_.from() : voyageRun_.level() + 1, n = campaign_.levels();
+    int l = -1;
+    for (int i = from; i < n && l < 0; i++)
+        if (track_->path.find(campaign_.level(i).id) != std::string::npos) l = i;
+    if (l < 0) l = std::min(n - 1, from);
+    run_.started = true;
+    run_.zone = CampaignRun::ZoneEnd{};
+    run_.outAt = -1;
+    voyageRun_.levelStarted(l, game_.score(), game_.lines());
+    const int diff = voyageRun_.diff();
+    const CampaignSong& s = campaign_.level(l);
+    run_.velTo = s.level[diff];
+    const bool expert = expertRules(diff);
+    if (first) { // the run's first song: a chill warm-up first
         run_.velFrom = std::max(1.f, run_.velTo * (expert ? WARMUP_VELOCITY_EXPERT : WARMUP_VELOCITY));
         run_.velRamp = expert ? WARMUP_SECONDS_EXPERT : WARMUP_SECONDS;
-    } else {
-        run_.velFrom = std::min(run_.velTo, st->songs[k - 1].level[run_.diff]);
+    } else { // (the velocities only climb: from the song before's)
+        run_.velFrom = std::min(run_.velTo, campaign_.level(l - 1).level[diff]);
         run_.velRamp = expert ? NEXT_SONG_RAMP_SECONDS_EXPERT : NEXT_SONG_RAMP_SECONDS;
+    }
+    // (REFALL_ZONE_STACK=empty / keep: ZONE_EMPTIES_STACK the other way, to try it)
+    static const char* stackEnv = std::getenv("REFALL_ZONE_STACK");
+    static const bool empties = stackEnv ? std::strcmp(stackEnv, "empty") == 0 : ZONE_EMPTIES_STACK;
+    if (!first && empties && campaign_.songOf(l) == 0) {
+        game_.clearStack();
+        std::printf("[campaign] a new zone: the stack emptied\n");
     }
     game_.setFixedLevel(run_.velFrom);
     lastLevel_ = game_.level();
@@ -3093,114 +3163,116 @@ void App::campaignSongStarted() {
         forcedUniverse_ = forcedVariant_ = -1;
         if (!s.universe.empty()) forcedUniverse_ = universes::parse(s.universe, &forcedVariant_);
     }
-    std::printf("[campaign] stage %d song %d/%zu: %s, %s, velocity %.1f (%s)\n", run_.stage + 1, k + 1, st->songs.size(),
-                s.title.c_str(), s.universe.empty() ? "a picked universe" : s.universe.c_str(), s.level[run_.diff],
-                difficultyName(run_.diff));
+    std::printf("[campaign] level %d/%d (zone %d, %d/%d): %s, %s, velocity %.1f (%s)\n", l + 1, n, campaign_.zoneOf(l) + 1,
+                campaign_.songOf(l) + 1, campaign_.zoneSize(campaign_.zoneOf(l)), s.title.c_str(),
+                s.universe.empty() ? "a picked universe" : s.universe.c_str(), s.level[diff], difficultyName(diff));
 }
 
-// The current song was survived to its end: recorded as beaten, with the points scored during it.
+// The level was survived to its end: recorded as beaten, with the points scored during it; a PERFECT CLEAR is told.
 void App::campaignSongSurvived() {
-    const CampaignStage* st = runStage();
-    if (!st || run_.current < 0 || run_.survived) return;
-    run_.survived = true;
-    const int pts = game_.score() - run_.songStartScore, lines = game_.lines() - run_.songStartLines;
-    progress_.setBeaten(run_.stage, run_.current, run_.diff, pts, lines);
-    progress_.save();
-    std::printf("[campaign] song %d/%zu survived (%d points, %d lines)\n", run_.current + 1, st->songs.size(), pts, lines);
-    if (run_.current + 1 >= (int)st->songs.size()) run_.finishing = true;
+    if (!voyageRun_.active() || !run_.started || voyageRun_.survived()) return;
+    run_.zone = voyageRun_.levelSurvived(game_.score(), game_.lines());
+    const CampaignRun::ZoneEnd ended = run_.zone;
+    if (!ended.perfect) run_.zone.zone = -1; // (nothing said, on to the next song)
+    run_.outAt = -1;
+    std::printf("[campaign] level %d survived (%d points, %d lines so far)\n", voyageRun_.level() + 1, game_.score(), game_.lines());
+    if (ended.zone >= 0)
+        std::printf("[campaign] zone %d %s (%d points, %d lines)%s%s\n", ended.zone + 1,
+                    ended.perfect ? "perfect clear" : ended.cleared ? "cleared" : "crossed", ended.score, ended.lines,
+                    ended.first ? ", for the first time" : "", ended.newBest ? ", its best" : "");
 }
 
-void App::runSnapshot() {
-    run_.openBefore.assign((size_t)campaign_.size() * DIFF_COUNT, 0);
-    for (int s = 0; s < campaign_.size(); s++)
-        for (int d = 0; d < DIFF_COUNT; d++) run_.openBefore[s * DIFF_COUNT + d] = progress_.unlocked(s, d);
-    run_.doneBefore = progress_.cleared(run_.stage, run_.diff) || progress_.allBeaten(run_.stage, run_.diff);
-    run_.perfectBefore = progress_.perfect(run_.stage, run_.diff);
-}
-
-App::RunOutcome App::campaignOutcome(int score, int lines, bool perfectRun) {
-    const int stage = run_.stage, diff = run_.diff;
-    RunOutcome r;
-    if (progress_.allBeaten(stage, diff)) progress_.setCleared(stage, diff, score, lines);
-    if (perfectRun) progress_.setPerfect(stage, diff);
-    progress_.save();
-    r.fresh = progress_.cleared(stage, diff) && !run_.doneBefore;
-    r.perfect = progress_.perfect(stage, diff) && !run_.perfectBefore;
-    for (int s = 0; s < campaign_.size() && (size_t)s * DIFF_COUNT < run_.openBefore.size(); s++)
-        for (int d = 0; d < DIFF_COUNT; d++) {
-            if (run_.openBefore[s * DIFF_COUNT + d] || !progress_.unlocked(s, d)) continue;
-            menu_.celebrateUnlock(s, d);
-            if (s == stage + 1 && d == diff) r.nextOpened = true;
-            if (s == stage && d == diff + 1 && d >= DIFF_EXPERT) r.harderOpened = d;
-            std::printf("[campaign] stage %d opened on %s\n", s + 1, difficultyName(d));
+// A PERFECT CLEAR, in the outro: when it is over (as soon as the song is and its words have been read, or at a key).
+bool App::updatePerfect(bool outroDone) {
+    if (!perfectShown()) return false;
+    const bool ready = nextTrack_ || !run_.failed.empty(); // (a song still loading: the words wait with the player)
+    if (run_.outAt < 0.f) {
+        if (ready && !paused_ && breakT_ >= PERFECT_IN + PERFECT_KEYS && (input_.pressed(A_UI_OK) || input_.pressed(A_HARD))) {
+            run_.outAt = breakT_;
+            if (!songFinished()) audio_.fadeOut(PERFECT_OUT);
+        } else if (outroDone && ready && breakT_ >= PERFECT_IN + PERFECT_READ) { // (the next song at once, under them)
+            perfectGone_ = 0;
+            return true;
         }
-    if (r.fresh || r.perfect) {
-        menu_.setCursor(stage, 0);
-        menu_.celebrateClear(stage, stage + 1 < campaign_.size() ? stage + 1 : -1, r.perfect, !r.fresh);
+        return false;
     }
-    return r;
+    return breakT_ >= run_.outAt + PERFECT_OUT;
 }
 
-// The stage's last song is over: a clear when the run started from its first song, or when its songs are now all
-// beaten (the others in earlier runs).
-void App::campaignEnd() {
-    const int stage = run_.stage;
-    menu_.setCursor(stage, 0);
-    const bool perfect = run_.from == 0; // (every song survived from the first: a game over would have ended the run)
-    const RunOutcome r = campaignOutcome(game_.score(), game_.lines(), perfect);
-    std::string note = r.nextOpened ? "NEXT STAGE UNLOCKED" : "";
-    if (stage + 1 >= campaign_.size() && (run_.from == 0 || r.fresh)) note = "THE VOYAGE IS COMPLETE";
-    if (r.harderOpened >= 0) note += std::string(note.empty() ? "" : "   /   ") + difficultyName(r.harderOpened) + " UNLOCKED";
-    char sub[128];
-    if (run_.from == 0 || r.fresh) {
-        std::printf("[campaign] stage %d cleared on %s (%d points, %d lines)%s\n", stage + 1, difficultyName(run_.diff),
-                    game_.score(), game_.lines(), run_.from == 0 ? ", a perfect clear" : ", its last songs beaten");
-        std::snprintf(sub, sizeof(sub), "STAGE %d %s   /   %s", stage + 1, perfect ? "PERFECT CLEAR" : "CLEARED", difficultyName(run_.diff));
-        toDebrief({true, r.perfect ? "PERFECT CLEAR" : "CONGRATULATIONS", sub, note, game_.score(), game_.lines()});
-    } else {
-        std::snprintf(sub, sizeof(sub), "STAGE %d   /   SONGS %d-%zu SURVIVED   /   %s", stage + 1, run_.from + 1,
-                      campaign_.stages()[stage].songs.size(), difficultyName(run_.diff));
-        toDebrief({true, "WELL PLAYED", sub, note, game_.score(), game_.lines()});
+void App::drawPerfect(int w, int h, float dt) {
+    perfectGone_ += dt;
+    if (paused_) return;
+    if (perfectShown()) {
+        perfectT_ = breakT_ - PERFECT_IN;
+        perfectFirst_ = campaign_.levelAt(run_.zone.zone);
+        perfectCount_ = campaign_.zoneSize(run_.zone.zone);
+        menu_.drawPerfectClear(w, h, perfectT_, run_.outAt >= 0.f ? 1.f - smoothstepf(0.f, PERFECT_OUT, breakT_ - run_.outAt) : 1.f, perfectFirst_, perfectCount_);
+    } else if (perfectGone_ < 0.22f) { // (over the next song's title card, coming up)
+        perfectT_ += dt;
+        menu_.drawPerfectClear(w, h, perfectT_, 1.f - smoothstepf(0.f, 0.2f, perfectGone_), perfectFirst_, perfectCount_);
     }
 }
 
-// A Voyage game over's debrief: where the run ended, its score and lines.
-void App::gameOverDebrief() {
-    const CampaignStage* st = runStage();
-    char sub[128];
-    std::snprintf(sub, sizeof(sub), "STAGE %d   /   SONG %d OF %d   /   %s", run_.stage + 1, run_.current + 1,
-                  st ? (int)st->songs.size() : 0, difficultyName(run_.diff));
-    std::printf("[campaign] game over: stage %d song %d, %d points, %d lines\n", run_.stage + 1, run_.current + 1,
-                game_.lastScore(), game_.lines());
-    // the songs survived before may have done the stage (its others beaten in earlier runs): told under the words, its
-    // clear and unlocks played on the wheel once back there (the record: the points and lines up to the song lost)
-    const RunOutcome r = campaignOutcome(run_.songStartScore, run_.songStartLines);
-    char note[128] = "";
-    if (r.fresh)
-        std::snprintf(note, sizeof(note), "STAGE %d CLEARED   /   %s", run_.stage + 1,
-                      r.nextOpened ? "NEXT STAGE UNLOCKED" : run_.stage + 1 >= campaign_.size() ? "THE VOYAGE IS COMPLETE" : "ALL SONGS BEATEN");
-    if (r.harderOpened >= 0) std::snprintf(note + std::strlen(note), sizeof(note) - std::strlen(note), "%s%s UNLOCKED", r.fresh ? "   /   " : "", difficultyName(r.harderOpened));
-    Menu::Choice retry; // RETRY SONG: the song the game ended on, on to the stage's end from there
-    retry.kind = Menu::Choice::PLAY_CAMPAIGN;
-    retry.difficulty = run_.diff;
-    retry.stage = run_.stage;
-    retry.song = run_.current;
-    retry.stageRun = run_.stageRun;
-    retry.songPick = true;
-    Menu::Choice stage = retry; // RETRY STAGE: the stage from its first song (offered in a run of the stage only)
-    stage.song = 0;
-    stage.songPick = false;
-    if (!run_.stageRun) stage.kind = Menu::Choice::NONE;
-    // (ended on the stage's first song: retrying that song alone is retrying the stage, RETRY STAGE alone)
-    const bool first = run_.stageRun && run_.current == 0;
-    if (first) { retry = stage; stage.kind = Menu::Choice::NONE; }
-    toDebrief({false, "GAME OVER", sub, note, game_.lastScore(), game_.lines(), retry, stage, run_.songPick && !first, first});
+void App::campaignEnd(RunEnd why, int score, int lines) {
+    const int level = voyageRun_.level(), diff = voyageRun_.diff();
+    const CampaignRun::End e = voyageRun_.end(score, lines);
+    const CampaignRun::ZoneEnd zone = run_.zone;
+    std::printf("[campaign] the run is over (%s): levels %d-%d on %s, %d survived, %d zones cleared, %d perfect, %d points, %d lines%s\n",
+                why == RUN_OVER ? "game over" : why == RUN_COMPLETE ? "the voyage's end" : why == RUN_LEFT ? "left" : "no song", e.from + 1,
+                e.last + 1, difficultyName(diff), e.survived, e.zones, e.perfects, e.score, e.lines, e.newBest ? ", a new best" : "");
+    // the menu, on the zone to play next: the furthest level opened, else where the run stopped
+    menu_.setCursor(campaign_.zoneOf(e.opened >= 0 ? e.opened : e.last), 0);
+    if (e.opened >= 0 && !e.complete) {
+        std::printf("[campaign] %d levels opened, up to level %d%s\n", e.openedCount, e.opened + 1, e.openedZone ? " (a new zone)" : "");
+        menu_.celebrateUnlock(e.opened, diff, e.openedZone);
+    }
+    if (why == RUN_COMPLETE && zone.first) menu_.celebrateClear(zone.zone, -1, zone.perfect, zone.wasCleared);
+    if (why == RUN_LEFT && e.survived == 0 && !(e.newBest && e.best > 0)) { // (nothing to tell)
+        toMenu(Menu::CAMPAIGN);
+        return;
+    }
+    Menu::Debrief d;
+    d.end = why == RUN_OVER ? Menu::Debrief::OVER : why == RUN_COMPLETE ? Menu::Debrief::COMPLETE : Menu::Debrief::LEFT;
+    d.score = e.score;
+    d.lines = e.lines;
+    d.difficulty = diff;
+    d.newBest = e.newBest;
+    d.best = e.best;
+    d.from = e.from;
+    d.last = e.last;
+    d.lastSurvived = e.survived > e.last - e.from;
+    if (why == RUN_NO_SONG) d.news = "COULD NOT LOAD " + text::upper(asciiFold(run_.failed));
+    d.firsts = e.firsts;
+    for (const CampaignRun::End::Perfect& f : e.perfect)
+        d.perfect.push_back({campaign_.levelAt(f.zone), campaign_.levelAt(f.zone) + campaign_.zoneSize(f.zone) - 1, f.first});
+    if (!e.complete && (e.opened > e.last || (e.opened == e.last && !d.lastSurvived))) d.unlocked = e.opened;
+    if (why == RUN_OVER) {
+        d.retry.kind = Menu::Choice::PLAY_CAMPAIGN; // RETRY LEVEL: a new run from the level lost
+        d.retry.difficulty = diff;
+        d.retry.level = level;
+    }
+    toDebrief(d);
 }
 
-// The end of a run: back to the menu, on the debrief (then the Voyage's screen, on the same stage and difficulty).
+// Free play's game over, from the menu.
+void App::freeGameOver() {
+    Menu::Debrief d;
+    d.free = true;
+    d.score = game_.lastScore();
+    d.lines = game_.lines();
+    d.last = game_.level();
+    d.difficulty = freeDiff_;
+    d.best = freeBest_[freeDiff_];
+    d.newBest = d.best > 0 && d.score > d.best;
+    freeBest_[freeDiff_] = std::max(d.best, d.score);
+    d.retry = lastFree_;
+    std::printf("[app] game over: %d points, %d lines, level %d on %s%s\n", d.score, d.lines, d.last, difficultyName(freeDiff_), d.newBest ? ", a new best" : "");
+    toDebrief(d);
+}
+
+// The end of a run: back to the menu, on the debrief (then the Voyage's screen).
 void App::toDebrief(const Menu::Debrief& d) {
-    toMenu(Menu::CAMPAIGN);
-    if (d.clear) menu_.dropBackdrop(); // (on the black the outro ended on)
+    toMenu(d.free ? Menu::FREE : Menu::CAMPAIGN);
     menu_.openDebrief(d);
 }
 
@@ -3220,13 +3292,13 @@ VoyageViewer::Now App::viewerNow() const {
     return n;
 }
 
-// The campaign's songs, the first one (--stage, --song) on its way, its universe shown while it loads.
+// The campaign's songs, the first one (--voyage-level, --zone) on its way, its universe shown while it loads.
 bool App::viewerStart() {
     if (campaign_.size() == 0) { std::fprintf(stderr, "[viewer] the campaign has no songs\n"); return false; }
     vv_ = std::make_unique<VoyageViewer>(&campaign_, opt_.difficulty);
-    const int start = vv_->find(opt_.viewStage - 1, opt_.viewSong - 1);
+    const int start = opt_.viewStage > 0 ? vv_->find(opt_.viewStage - 1, opt_.viewSong - 1) : opt_.viewSong <= vv_->count() ? opt_.viewSong - 1 : -1;
     if (start < 0) {
-        std::fprintf(stderr, "[viewer] no stage %d song %d in %s\n", opt_.viewStage, opt_.viewSong, campaign_.source().c_str());
+        std::fprintf(stderr, "[viewer] no zone %d level %d in %s\n", opt_.viewStage, opt_.viewSong, campaign_.source().c_str());
         return false;
     }
     std::printf("[viewer] %d songs (%s), velocities of %s\n", vv_->count(), campaign_.source().c_str(),
@@ -3369,81 +3441,59 @@ int App::runMenuShot() {
             progress_.setBeaten(0, 0, DIFF_HARD, 12650, 44);
         }
     }
+    if (opt_.menuDemo || !opt_.menuClip.empty()) { // (and its best runs)
+        const bool done = opt_.menuDemoKind == "normal-done";
+        progress_.setRun(DIFF_NORMAL, {done ? 214380 : 71260, done ? 690 : 268, 0, done ? 19 : 7});
+        progress_.setRun(DIFF_EASY, {done ? 103920 : 29140, done ? 371 : 118, 0, done ? 11 : 4});
+        if (!done) progress_.setRun(DIFF_HARD, {15870, 57, 0, 1});
+    }
     menu_.init(&campaign_, &progress_);
     const std::string& sc = opt_.menuScreen;
-    menu_.open(sc == "campaign" || sc == "unlock" || sc.rfind("debrief", 0) == 0 ? Menu::CAMPAIGN : sc == "free" ? Menu::FREE
+    menu_.open(sc == "campaign" || sc.rfind("unlock", 0) == 0 || sc.rfind("debrief", 0) == 0 ? Menu::CAMPAIGN : sc == "free" ? Menu::FREE
                : sc == "slots" ? Menu::SLOTS : Menu::TITLE);
     if (sc == "free" && opt_.levelGiven) menu_.setFreeLevel(opt_.level, true); // (the level's row in focus)
-    // (debrief-over-song: a run started on a later song, RETRY SONG only; debrief-over-retried: RETRY SONG chosen
-    // before; debrief-over-first: ended on the stage's first song, RETRY STAGE only)
-    const bool over = sc == "debrief-over" || sc == "debrief-over-song" || sc == "debrief-over-retried" || sc == "debrief-over-first";
-    if (over || sc == "debrief-clear") { // a made-up run's end (over the black: no game frame here)
-        const int songs = campaign_.size() > 2 ? (int)campaign_.stages()[2].songs.size() : 5;
-        char b[128];
-        if (over) std::snprintf(b, sizeof(b), "STAGE 3   /   SONG 4 OF %d   /   NORMAL", songs);
-        else std::snprintf(b, sizeof(b), "STAGE 3 CLEARED   /   NORMAL");
-        Menu::Choice retry;
-        retry.kind = Menu::Choice::PLAY_CAMPAIGN;
-        Menu::Choice stage = retry;
-        if (sc == "debrief-over-song" || sc == "debrief-over-first") stage.kind = Menu::Choice::NONE;
-        menu_.openDebrief(over ? Menu::Debrief{false, "GAME OVER", b, "", 27340, 96, retry, stage, sc == "debrief-over-retried",
-                                               sc == "debrief-over-first"}
-                                               : Menu::Debrief{true, "CONGRATULATIONS", b, "NEXT STAGE UNLOCKED", 48710, 163});
-        if (sc == "debrief-clear" && campaign_.size() > 3) { // then back on the Voyage: stage 3 turns cleared, 4 opens
-            progress_.setCleared(2, DIFF_NORMAL, 48710, 163);
+    // The debriefs, of made-up runs on NORMAL that end as the game's do, then the Voyage's screen with what they opened:
+    // debrief-over (a game over, nothing new), debrief-first (levels beaten for the first time, the last one opened too),
+    // debrief-new (a perfect clear, a new best), debrief-clear (left after a perfect clear), debrief-long (30 levels),
+    // debrief-all (all 60), debrief-complete (the voyage's last level survived), debrief-free (free play's)
+    const auto demoRun = [&](int from, int survived, RunEnd why, bool good) {
+        voyageRun_.start(&campaign_, &progress_, from, DIFF_NORMAL);
+        run_ = Run{};
+        int score = 0, lines = 0;
+        for (int l = from; l < campaign_.levels() && l < from + survived + (why == RUN_OVER); l++) {
+            voyageRun_.levelStarted(l, score, lines);
+            score += good ? 13100 + 230 * (l % 7) : 6200 + 230 * (l % 7);
+            lines += 41 + l % 5;
+            if (l < from + survived) run_.zone = voyageRun_.levelSurvived(score, lines);
+        }
+        menu_.setCampaignDifficulty(DIFF_NORMAL);
+        campaignEnd(why, score, lines);
+    };
+    if (campaign_.size() > 3) {
+        const int third = campaign_.levelAt(2), next = progress_.nextLevel(DIFF_NORMAL);
+        if (sc == "debrief-over") demoRun(1, 5, RUN_OVER, false);
+        else if (sc == "debrief-first") demoRun(7, 5, RUN_OVER, false);
+        else if (sc == "debrief-new") demoRun(third, 6, RUN_OVER, true);
+        else if (sc == "debrief-clear") demoRun(third, campaign_.zoneSize(2), RUN_LEFT, false);
+        else if (sc == "debrief-long") demoRun(4, 30, RUN_OVER, true);
+        else if (sc == "debrief-all") demoRun(0, campaign_.levels(), RUN_COMPLETE, true);
+        else if (sc == "debrief-complete") demoRun(campaign_.levels() - 7, campaign_.levels(), RUN_COMPLETE, true);
+        else if (sc == "debrief-free") {
+            Menu::Debrief d;
+            d.free = true;
+            d.score = 42680; d.lines = 173; d.last = 9; d.difficulty = DIFF_HARD; d.best = 51240;
+            d.retry.kind = Menu::Choice::PLAY_FREE;
+            menu_.openDebrief(d);
+        } else if (sc == "unlock") { // the Voyage, zone 4 just opened
+            for (int k = 0; k < campaign_.zoneSize(2); k++) progress_.setBeaten(2, k, DIFF_NORMAL, 10100 + 230 * k, 37 + k);
+            progress_.setCleared(2, DIFF_NORMAL, 41780, 154);
             menu_.setCampaignDifficulty(DIFF_NORMAL);
             menu_.setCursor(2, 0);
-            menu_.celebrateClear(2, 3);
-            menu_.celebrateUnlock(3, DIFF_NORMAL);
+            menu_.celebrateUnlock(campaign_.levelAt(3), DIFF_NORMAL, true);
+        } else if (sc == "unlock-level") { // a level more in a zone open before
+            menu_.setCampaignDifficulty(DIFF_NORMAL);
+            menu_.celebrateUnlock(next, DIFF_NORMAL, false);
         }
-    }
-    // the stage 3 done over several runs (its first two songs beaten before), as the game ends it: its last two songs
-    // survived (debrief-songs), or song 3 survived and song 4, beaten before, lost (debrief-over-songs); then the wheel
-    if ((sc == "debrief-songs" || sc == "debrief-over-songs") && campaign_.size() > 3) {
-        const int ns = (int)campaign_.stages()[2].songs.size();
-        menu_.setCampaignDifficulty(DIFF_NORMAL);
-        menu_.setCursor(2, 2);
-        if (sc == "debrief-over-songs") progress_.setBeaten(2, ns - 1, DIFF_NORMAL, 10450, 39);
-        run_ = Run{};
-        run_.stage = 2;
-        run_.from = 2;
-        run_.diff = DIFF_NORMAL;
-        runSnapshot();
-        const int last = sc == "debrief-songs" ? ns : ns - 1;
-        for (int k = 2; k < last; k++) progress_.setBeaten(2, k, DIFF_NORMAL, 10100 + 230 * k, 37 + k);
-        if (sc == "debrief-songs") campaignEnd();
-        else {
-            run_.current = ns - 1;
-            mode_ = MODE_CAMPAIGN; // (runStage)
-            gameOverDebrief();
-        }
-        Menu::Debrief d = menu_.debrief(); // (a made-up score: no game was played)
-        d.score = sc == "debrief-songs" ? 21460 : 13870;
-        d.lines = sc == "debrief-songs" ? 79 : 52;
-        menu_.openDebrief(d);
-    }
-    // a PERFECT CLEAR's end: on stage 2, cleared before (debrief-perfect: the wheel turns its petal from bronze to gold),
-    // or on stage 3 done for the first time (debrief-clear-perfect: open to gold at once, stage 4 opening after it)
-    if ((sc == "debrief-perfect" || sc == "debrief-clear-perfect") && campaign_.size() > 3) {
-        const bool first = sc == "debrief-clear-perfect";
-        const int st = first ? 2 : 1;
-        char b[128];
-        std::snprintf(b, sizeof(b), "STAGE %d PERFECT CLEAR   /   NORMAL", st + 1);
-        menu_.openDebrief(Menu::Debrief{true, "PERFECT CLEAR", b, first ? "NEXT STAGE UNLOCKED" : "", 52340, 171});
-        if (first)
-            for (int k = 0; k < (int)campaign_.stages()[2].songs.size(); k++) progress_.setBeaten(2, k, DIFF_NORMAL, 10400 + 310 * k, 39 + k);
-        progress_.setCleared(st, DIFF_NORMAL, 52340, 171);
-        progress_.setPerfect(st, DIFF_NORMAL);
-        menu_.setCampaignDifficulty(DIFF_NORMAL);
-        menu_.setCursor(st, 0);
-        menu_.celebrateClear(st, st + 1, true, !first);
-        if (first) menu_.celebrateUnlock(3, DIFF_NORMAL);
-    }
-    if (sc == "unlock" && campaign_.size() > 3) { // the Voyage, stage 4 just opened (stage 3 done, celebrated before)
-        progress_.setCleared(2, DIFF_NORMAL, 48710, 163);
-        menu_.setCampaignDifficulty(DIFF_NORMAL);
-        menu_.setCursor(2, 0);
-        menu_.celebrateUnlock(3, DIFF_NORMAL);
     }
     if (!opt_.menuHover.empty()) {
         int st = 1, sg = 1;
@@ -3468,7 +3518,7 @@ int App::runMenuShot() {
             {27.1, "right"}, {27.8, "ok"}, {30.8, "enter"}, {32.6, "up"}};
         const double END = std::getenv("REFALL_MENU_CLIP_SECONDS") ? std::atof(std::getenv("REFALL_MENU_CLIP_SECONDS")) : 34.5;
         std::vector<std::pair<double, std::string>> keys = testList("REFALL_TEST_KEYS");
-        if (keys.empty() && sc.rfind("debrief", 0) != 0 && sc != "unlock") { // (a debrief's or an unlock's clip: its animation, no key)
+        if (keys.empty() && sc.rfind("debrief", 0) != 0 && sc.rfind("unlock", 0) != 0) { // (a debrief's or an unlock's clip: its animation, no key)
             for (auto& [t, k] : WALK) keys.push_back({t, k});
             const std::string link = "youtube.com/playlist?list=PLPWC9IDC1n_Q";
             for (size_t i = 0; i < link.size(); i++) keys.push_back({28.2 + i * 0.05, "type:" + link.substr(i, 1)});
@@ -3571,15 +3621,15 @@ static void viewerUsage() {
     std::printf(
         "usage: refall-voyage-viewer [campaign] [options]\n"
         "  a campaign reviewed: its songs in their universes, the computer playing; the overlay (Tab / H) shows\n"
-        "  the songs by stage and the song's sections, and its tour plays each section a few seconds (Space)\n"
+        "  the songs by zone and the song's sections, and its tour plays each section a few seconds (Space)\n"
         "  campaign             a campaign .tsv, or a custom voyage (its id or title); default: the main campaign\n"
         "  --difficulty D       the velocities played: easy, normal (default), hard, expert or master\n"
-        "  --stage N --song K   start on that song (default 1, 1)\n"
+        "  --voyage-level N     start on that level (default 1); or --zone Z --song K\n"
         "  --size WxH           window size (default 1600x900)\n"
         "  --fullscreen         start fullscreen\n"
         "  --mute               no sound\n"
         "  --shot OUT.png       save the viewer --shot-after SEC (default 8) into the first song, then exit (testing)\n"
-        "keys: Space tour, Left/Right seek 10 s, [ ] previous/next section, Up/Down song, Page Up/Down stage,\n"
+        "keys: Space tour, Left/Right seek 10 s, [ ] previous/next section, Up/Down song, Page Up/Down zone,\n"
         "  Tab / H the overlay, a click on a card plays its song, on the timeline seeks; Esc pause, F fullscreen\n");
 }
 
@@ -3598,8 +3648,9 @@ static int viewerMain(int argc, char** argv) {
                 return 1;
             }
         }
-        else if (a == "--stage" && i + 1 < argc) o.viewStage = std::atoi(argv[++i]);
+        else if ((a == "--zone" || a == "--stage") && i + 1 < argc) o.viewStage = std::atoi(argv[++i]);
         else if (a == "--song" && i + 1 < argc) o.viewSong = std::atoi(argv[++i]);
+        else if (a == "--voyage-level" && i + 1 < argc) { o.viewStage = 0; o.viewSong = std::atoi(argv[++i]); }
         else if (a == "--size" && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &o.width, &o.height);
         else if (a == "--fullscreen") o.fullscreen = true;
         else if (a == "--mute") o.mute = true;
@@ -3696,7 +3747,8 @@ static int start(int argc, char** argv) {
             }
             o.levelGiven = true;
         }
-        else if (a == "--stage" && i + 1 < argc) o.stage = argv[++i];
+        else if ((a == "--zone" || a == "--stage") && i + 1 < argc) o.stage = argv[++i]; // (--stage: its former name)
+        else if (a == "--voyage-level" && i + 1 < argc) o.stage = std::string("L") + argv[++i];
         else if (a == "--campaign" && i + 1 < argc) o.campaignPath = argv[++i];
         else if (a == "--progress" && i + 1 < argc) o.progressPath = argv[++i];
         else if (a == "--playlists" && i + 1 < argc) o.playlistsPath = argv[++i];
@@ -3714,7 +3766,7 @@ static int start(int argc, char** argv) {
         else o.paths.push_back(a);
     }
     // The title screen when the game is started for play with no songs; songs on the command line, --free and the
-    // offline renders play straight away (free play), --stage runs a campaign stage.
+    // offline renders play straight away (free play), --zone and --voyage-level a Voyage run.
     const bool offline = !o.shotPrefix.empty() || !o.clipPath.empty() || !o.analysisPath.empty() || !o.reviewPath.empty() ||
                          !o.transitionShots.empty();
     o.menuEnabled = !offline && !freePlay && o.paths.empty() && o.menuShot.empty() && o.menuClip.empty();

@@ -34,18 +34,25 @@ std::string clean(std::string s) {
     return s;
 }
 
-// The main campaign's velocity at a point of its journey: `s` its stage (0 .. stages - 1, fractional between two) and
-// `k` how far along that stage (0 its first song .. 1 its last), interpolated between its songs.
-float curveLevel(const Campaign& c, float s, float k, int d) {
-    auto at = [&](int i) {
-        const auto& songs = c.stages()[i].songs;
-        const float x = k * (float)(songs.size() - 1);
-        const int a = std::min((int)x, (int)songs.size() - 1), b = std::min(a + 1, (int)songs.size() - 1);
-        return songs[a].level[d] + (songs[b].level[d] - songs[a].level[d]) * (x - (float)a);
-    };
-    const int a = std::min((int)s, c.size() - 1), b = std::min(a + 1, c.size() - 1);
-    return at(a) + (at(b) - at(a)) * (s - (float)a);
+// The main campaign's velocity at a point of its journey: `t` from its first level (0) to its last (1), interpolated
+// between its levels. A voyage of `n` levels takes it at t = i / (n - 1): the same climb, whatever its length.
+float curveLevel(const Campaign& c, float t, int d) {
+    const float x = std::clamp(t, 0.f, 1.f) * (float)(c.levels() - 1);
+    const int a = std::min((int)x, c.levels() - 1), b = std::min(a + 1, c.levels() - 1);
+    return c.level(a).level[d] + (c.level(b).level[d] - c.level(a).level[d]) * (x - (float)a);
 }
+// The four velocity columns of a voyage's level i of n.
+std::string velocities(const Campaign& curve, int i, int n) {
+    const float t = n > 1 ? (float)i / (float)(n - 1) : 0.f;
+    float L[DIFF_COUNT] = {1, 1, 1, 1, 1};
+    if (curve.levels() > 0)
+        for (int d = 0; d < DIFF_COUNT; d++) L[d] = curveLevel(curve, t, d);
+    char lv[64];
+    std::snprintf(lv, sizeof(lv), "%.2f\t%.2f\t%.2f\t%.2f", L[0], L[1], L[2], L[3]);
+    return lv;
+}
+// Written in a voyage's file since its velocities only climb (see VoyageStore::climb)
+const char* const CLIMBS = "# velocities: one climb";
 } // namespace
 
 std::string makeVoyageCampaign(const std::string& title, const std::vector<std::string>& entries0, const Campaign& curve,
@@ -98,7 +105,8 @@ std::string makeVoyageCampaign(const std::string& title, const std::vector<std::
     };
     std::ostringstream o;
     o << "# Refall custom voyage: " << clean(title) << "\n"
-      << "# stage, song, video id, universe, velocity on EASY, NORMAL, HARD, EXPERT, title (as data/campaign.tsv)\n";
+      << "# stage, song, video id, universe, velocity on EASY, NORMAL, HARD, EXPERT, title (as data/campaign.tsv)\n"
+      << CLIMBS << "\n";
     int i = 0;
     for (int s = 0; s < S; s++) {
         // stages of 4, the first ones taking one more when the songs don't divide evenly
@@ -114,14 +122,7 @@ std::string makeVoyageCampaign(const std::string& title, const std::vector<std::
             const auto& vars = universes::entry(u).variants;
             std::string spec = universes::entry(u).name;
             if (vars.size() > 1) spec += ":" + vars[rng() % vars.size()];
-            const float cs = S > 1 ? (float)s * (float)(curve.size() - 1) / (float)(S - 1) : 0.f;
-            const float ck = ns > 1 ? (float)k / (float)(ns - 1) : 0.f;
-            char lv[64];
-            float L[DIFF_COUNT] = {1, 1, 1, 1, 1};
-            if (curve.size() > 0)
-                for (int d = 0; d < DIFF_COUNT; d++) L[d] = curveLevel(curve, cs, ck, d);
-            std::snprintf(lv, sizeof(lv), "%.1f\t%.1f\t%.1f\t%.1f", L[0], L[1], L[2], L[3]);
-            o << s + 1 << '\t' << k + 1 << '\t' << id << '\t' << spec << '\t' << lv << '\t' << clean(name) << '\n';
+            o << s + 1 << '\t' << k + 1 << '\t' << id << '\t' << spec << '\t' << velocities(curve, i, n) << '\t' << clean(name) << '\n';
         }
     }
     return o.str();
@@ -228,8 +229,50 @@ std::string VoyageStore::create(const std::string& title, const std::string& url
     list_.push_back(v);
     sort();
     save();
-    std::printf("[voyages] %s: \"%s\", %d songs in %d stages (%s)\n", v.id.c_str(), title.c_str(), v.songs, v.stages, url.c_str());
+    std::printf("[voyages] %s: \"%s\", %d levels in %d zones (%s)\n", v.id.c_str(), title.c_str(), v.songs, v.stages, url.c_str());
     return v.id;
+}
+
+void VoyageStore::climb() const {
+    for (const CustomVoyage& v : list_) {
+        const std::string path = campaignPath(v.id);
+        std::ifstream in(path);
+        std::vector<std::string> text;
+        std::string line;
+        bool done = false;
+        int n = 0;
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            done = done || line == CLIMBS;
+            n += !line.empty() && line[0] != '#';
+            text.push_back(line);
+        }
+        in.close();
+        if (done || n == 0) continue;
+        std::error_code ec;
+        fs::copy_file(path, path + ".bak", fs::copy_options::skip_existing, ec);
+        const std::string tmp = path + ".tmp";
+        {
+            std::ofstream out(tmp);
+            if (!out) continue;
+            int i = 0;
+            bool said = false;
+            for (const std::string& l : text) {
+                if (l.empty() || l[0] == '#') { out << l << '\n'; continue; }
+                if (!said) out << CLIMBS << '\n';
+                said = true;
+                std::vector<std::string> c = splitTabs(l);
+                if (c.size() >= 9) { // stage, song, id, universe, four velocities, title
+                    out << c[0] << '\t' << c[1] << '\t' << c[2] << '\t' << c[3] << '\t' << velocities(curve_, i, n);
+                    for (size_t k = 8; k < c.size(); k++) out << '\t' << c[k];
+                    out << '\n';
+                } else out << l << '\n';
+                i++;
+            }
+        }
+        fs::rename(tmp, path, ec);
+        std::printf("[voyages] %s: its velocities now climb all the way (the file of before: %s.bak)\n", v.id.c_str(), path.c_str());
+    }
 }
 
 void VoyageStore::remove(const std::string& id) {

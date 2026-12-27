@@ -293,6 +293,11 @@ if(NOT EMSCRIPTEN AND NOT REFALL_XBOX)
   add_executable(refall-scope src/scope.cpp)
   target_link_libraries(refall-scope PRIVATE refallcore glfw glad)
   list(APPEND REFALL_GAME_TARGETS refall-scope)
+  # the Voyage's rules and its save files checked (not built by default: --target campaigncheck)
+  add_executable(campaigncheck EXCLUDE_FROM_ALL tools/campaigncheck.cpp src/campaign.cpp src/saveslots.cpp src/voyages.cpp src/game.cpp)
+  target_include_directories(campaigncheck PRIVATE src ${CMAKE_BINARY_DIR}/generated)
+  target_compile_definitions(campaigncheck PRIVATE REFALL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  target_link_libraries(campaigncheck PRIVATE refallrender refallcore glfw glad)
 endif()
 
 # The web build's page: refall.js / .wasm / .data (the menu's music preloaded), run in the

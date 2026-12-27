@@ -140,6 +140,15 @@ void Game::respawn() {
     spawn(cur_.type);
 }
 
+void Game::clearStack() {
+    if (over_) return;
+    for (auto& row : board_)
+        for (Cell& c : row) c = Cell{};
+    std::fill(std::begin(rowOffset_), std::end(rowOffset_), 0.f);
+    fallHold_ = 0;
+    respawn();
+}
+
 void Game::makeBlank() {
     reset(1);
     next_.assign(next_.size(), -1);

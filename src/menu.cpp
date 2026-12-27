@@ -112,15 +112,9 @@ bool Menu::selectVoyage(const std::string& id) {
     const int n = camp_ ? camp_->size() : 0;
     auto it = voyageStage_.find(id);
     if (it != voyageStage_.end()) stage_ = it->second;
-    else { // the next stage to play: the first open one not cleared, else the last open one
-        stage_ = -1;
-        int last = 0;
-        for (int s = 0; s < n; s++) {
-            const bool o = !progress_ || progress_->unlocked(s, diff_);
-            if (o) last = s;
-            if (o && stage_ < 0 && !(progress_ && progress_->cleared(s, diff_))) stage_ = s;
-        }
-        if (stage_ < 0) stage_ = last;
+    else { // the zone of the next level to play
+        const int l = progress_ ? progress_->nextLevel(diff_) : 0;
+        stage_ = camp_ && l < camp_->levels() ? camp_->zoneOf(l) : 0;
     }
     stage_ = std::clamp(stage_, 0, std::max(0, n - 1));
     song_ = 0;
@@ -128,22 +122,24 @@ bool Menu::selectVoyage(const std::string& id) {
     petal_ = false;
     celebrate_ = -1;
     unlock_ = -1;
+    lit_ = -1;
     unlocks_.clear(); // (they were the other voyage's)
     aStage_ = (float)stage_;
     aOpen_ = 0;
     return true;
 }
 
-void Menu::celebrateUnlock(int stage, int diff) {
-    for (const Unlock& x : unlocks_)
-        if (x.stage == stage && x.diff == diff) return;
-    unlocks_.push_back({stage, diff});
+void Menu::celebrateUnlock(int level, int diff, bool newZone) {
+    if (!camp_ || level < 0 || level >= camp_->levels()) return;
+    // (one to a difficulty: the furthest level)
+    unlocks_.erase(std::remove_if(unlocks_.begin(), unlocks_.end(), [&](const Unlock& x) { return x.diff == diff; }), unlocks_.end());
+    unlocks_.push_back({camp_->zoneOf(level), diff, level, newZone});
 }
 
 bool Menu::unlockToPlay(int stage, int diff) const {
     if (unlock_ == stage && unlockDiff_ == diff && unlockT_ < UNLOCK_OPEN) return true;
     for (const Unlock& x : unlocks_)
-        if (x.stage == stage && x.diff == diff) return true;
+        if (x.zone && x.stage == stage && x.diff == diff) return true;
     return false;
 }
 
@@ -206,9 +202,9 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (p.theme >= 0) theme_ = p.theme == 1 ? 1 : 0;
     gfx_ = p.graphics;
     if (p.stage >= 0 && camp_ && camp_->size() > 0) {
-        int last = 0; // the last unlocked stage: the saved one if it still is, else that one
+        int last = 0; // the last open zone: the saved one if it still is, else that one
         for (int s = 0; s < camp_->size(); s++)
-            if (!progress_ || progress_->unlocked(s, diff_)) last = s;
+            if (!progress_ || progress_->zoneOpen(s, diff_)) last = s;
         stage_ = std::min(p.stage, last);
         song_ = 0;
         row_ = 1;
@@ -341,12 +337,21 @@ Menu::Choice Menu::update(const Input& in, float dt) {
         // (the player moved: it ends, the petal open)
         if (stage_ != unlock_ || row_ != unlockRow_ || petal_ || diff_ != unlockDiff_ || unlockT_ >= UNLOCK_END) unlock_ = -1;
     }
+    if (screen_ == CAMPAIGN && lit_ >= 0 && (litT_ += dt) >= LIT_FOR) lit_ = -1;
     if (screen_ == CAMPAIGN && celebrate_ < 0 && unlock_ < 0) // the next unlock to play on this difficulty
         for (size_t i = 0; i < unlocks_.size(); i++) {
             if (unlocks_[i].diff != diff_) continue;
-            unlock_ = unlocks_[i].stage;
-            unlockDiff_ = diff_;
+            const Unlock x = unlocks_[i];
             unlocks_.erase(unlocks_.begin() + i);
+            if (!x.zone) { // (a level more in a zone open before)
+                stage_ = x.stage;
+                song_ = camp_->songOf(x.level);
+                lit_ = x.level;
+                litT_ = 0;
+                break;
+            }
+            unlock_ = x.stage;
+            unlockDiff_ = diff_;
             // (the wheel turns to it first, unless it stands there)
             unlockT_ = std::fabs(std::remainder(aStage_ - (float)unlock_, (float)std::max(1, camp_ ? camp_->size() : 1))) > 0.2f ? -UNLOCK_LEAD : 0.f;
             stage_ = unlock_;
@@ -386,8 +391,8 @@ Menu::Choice Menu::update(const Input& in, float dt) {
             if (editText_.size() > 60) editText_.resize(60);
             char b[160];
             const int n = std::min((int)r.entries.size(), VoyageStore::MAX_SONGS), st = (n + VoyageStore::STAGE_SONGS - 1) / VoyageStore::STAGE_SONGS;
-            if ((int)r.entries.size() > n) std::snprintf(b, sizeof(b), "%d OF ITS %d SONGS   /   %d STAGES", n, (int)r.entries.size(), st);
-            else std::snprintf(b, sizeof(b), "%d SONGS   /   %d STAGE%s", n, st, st > 1 ? "S" : "");
+            if ((int)r.entries.size() > n) std::snprintf(b, sizeof(b), "%d OF ITS %d SONGS   /   %d ZONES", n, (int)r.entries.size(), st);
+            else std::snprintf(b, sizeof(b), "%d SONGS   /   %d ZONE%s", n, st, st > 1 ? "S" : "");
             plMsg_ = b;
             plMsgBad_ = false;
         } else {
@@ -479,7 +484,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
     case FREE: {
         if (!playlists_) { // no playlist store: a difficulty only
             freeDiff_ = std::clamp(freeDiff_ + dy + dx, 0, DIFF_COUNT - 1);
-            if (ok) { ch.kind = Choice::PLAY_FREE; ch.difficulty = freeDiff_; ch.level = freeLevel(); }
+            if (ok) { ch.kind = Choice::PLAY_FREE; ch.difficulty = freeDiff_; ch.freeLevel = freeLevel(); }
             if (back) open(TITLE);
             break;
         }
@@ -543,7 +548,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
                 const PlaylistEntry e = choices[std::min(plSel_, (int)choices.size() - 1)];
                 ch.kind = Choice::PLAY_FREE;
                 ch.difficulty = freeDiff_;
-                ch.level = freeLevel();
+                ch.freeLevel = freeLevel();
                 ch.playlist = e.url;
                 playlists_->use(e);
                 playlists_->save();
@@ -555,7 +560,7 @@ Menu::Choice Menu::update(const Input& in, float dt) {
     case CAMPAIGN: {
         const int n = camp_ ? camp_->size() : 0;
         if (n > 0) {
-            // two levels: the stage petals (left / right), then the songs of the opened petal
+            // two layers: the zones' petals (left / right), then the levels of the opened petal
             if (row_ == 0) {
                 diff_ = std::clamp(diff_ + dx, 0, DIFF_COUNT - 1);
                 if (dy > 0 || ok) row_ = 1;
@@ -569,25 +574,29 @@ Menu::Choice Menu::update(const Input& in, float dt) {
                     stage_ = to;
                 }
                 if (dy < 0) row_ = 0;
-                const bool unlocked = progress_ && progress_->unlocked(stage_, diff_);
-                if (ok && unlocked) { // the whole stage, from its first song: a real run
+                const bool unlocked = progress_ && progress_->zoneOpen(stage_, diff_);
+                // its first level open (the zone's own first one, but in odd saves), and the one to play next in it
+                const int first = camp_->levelAt(stage_), size = camp_->zoneSize(stage_);
+                int start = -1, next = -1;
+                for (int l = first; unlocked && l < first + size; l++) {
+                    if (!progress_->levelOpen(l, diff_)) continue;
+                    if (start < 0) start = l;
+                    if (next < 0 && !progress_->levelBeaten(l, diff_)) next = l;
+                }
+                if (ok && start >= 0) { // a run from the zone's start
                     ch.kind = Choice::PLAY_CAMPAIGN;
                     ch.difficulty = diff_;
-                    ch.stage = stage_;
-                    ch.song = 0;
-                    ch.stageRun = true;
+                    ch.level = start;
                 } else if (in.pressed(A_UI_ALT) && unlocked) {
-                    petal_ = true; // its songs, to start from a later one (practice)
-                    song_ = std::min(song_, (int)camp_->stages()[stage_].songs.size() - 1);
+                    petal_ = true; // its levels, to start from a later one
+                    song_ = (next >= 0 ? next : start) - first;
                 } else if (back) open(voyages_ ? VOYAGES : TITLE);
             } else {
                 song_ = std::clamp(song_ + dx + dy, 0, (int)camp_->stages()[stage_].songs.size() - 1);
-                if (ok && hovered()) {
+                if (ok && hovered() && progress_ && progress_->levelOpen(camp_->levelAt(stage_, song_), diff_)) {
                     ch.kind = Choice::PLAY_CAMPAIGN;
                     ch.difficulty = diff_;
-                    ch.stage = stage_;
-                    ch.song = song_;
-                    ch.stageRun = song_ == 0; // (a later song: practice, its game over offers RETRY SONG only)
+                    ch.level = camp_->levelAt(stage_, song_);
                 }
                 if (back || in.pressed(A_UI_ALT)) petal_ = false;
             }
@@ -723,8 +732,8 @@ Menu::SongView Menu::songView() const {
     v.has = true;
     v.stage = stage_;
     v.song = song_;
-    v.songs = (int)camp_->stages()[stage_].songs.size();
-    v.locked = progress_ && !progress_->unlocked(stage_, diff_);
+    v.level = camp_->levelAt(stage_, song_);
+    v.locked = progress_ && !progress_->levelOpen(v.level, diff_);
     v.beaten = progress_ && progress_->beaten(stage_, song_, diff_);
     v.best = progress_ ? progress_->best(stage_, song_, diff_) : 0;
     v.lines = progress_ ? progress_->lines(stage_, song_, diff_) : -1;
@@ -760,7 +769,7 @@ void Menu::render(int w, int h) {
     paint_.end();
 }
 
-// The message over a screen (GAME OVER, STAGE CLEAR): a frosted glass card.
+// The message over a screen (NO SONG): a frosted glass card.
 void Menu::drawMessage() {
     if (msgT_ <= 0 || msg_.empty()) return;
     using F = Painter::Font;

@@ -2,7 +2,7 @@
 // Custom voyages: a campaign made from a YouTube playlist. Up to 60 of its songs (a random choice, in the playlist's
 // order, past 60), in stages of 4 (as even as can be), each song in a universe of the main campaign drawn at random
 // (each once before any comes back) with a random variant, and at the velocity the main campaign has at the same point
-// of its journey: its 15 stages compressed onto fewer when there are fewer songs, a stage's songs onto its own.
+// of its journey: the same climb from its first level to its last, in fewer steps when there are fewer songs.
 // Registered in the user data folder (voyages/ next to the campaign progress): an index, and per voyage its campaign
 // file (data/campaign.tsv's format) and its own progress.
 #include <cstdint>
@@ -44,6 +44,9 @@ public:
     // `shuffle`: the songs in a random order (else the playlist's).
     std::string create(const std::string& title, const std::string& url, const std::vector<std::string>& entries,
                        uint64_t seed, std::string* err, bool shuffle = false);
+    // The voyages made while the campaign's velocities fell back at each zone's start take the climb of now, once (their
+    // files of before kept as <id>.tsv.bak; their progress stays).
+    void climb() const;
     void remove(const std::string& id); // with its files (its progress on every slot)
     void used(const std::string& id);   // now its last use (it moves first)
     // How far a voyage went (read from its progress file); "" the main campaign.

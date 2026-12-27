@@ -59,7 +59,7 @@ void Library::scan(const std::vector<std::string>& paths) {
     // Drop duplicates, keeping the given order (a YouTube playlist keeps its own order).
     std::vector<std::string> unique;
     for (auto& f : files_)
-        if (std::find(unique.begin(), unique.end(), f) == unique.end()) unique.push_back(f);
+        if (once_ || std::find(unique.begin(), unique.end(), f) == unique.end()) unique.push_back(f); // (a run plays each of its levels)
     files_.swap(unique);
 }
 

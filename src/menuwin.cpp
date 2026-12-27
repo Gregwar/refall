@@ -21,7 +21,6 @@ namespace {
 using F = Painter::Font;
 float near1(float a, int i) { return std::max(0.f, 1.f - std::fabs(a - (float)i)); }
 float sstep(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
-std::string two(int n) { char b[16]; std::snprintf(b, sizeof(b), "%02d", n); return b; }
 std::string roman(int n) {
     static const char* R[] = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"};
     return n >= 1 && n <= 15 ? R[n - 1] : std::to_string(n);
@@ -83,7 +82,23 @@ struct Worlds {
         return sp.empty() ? "VECTOR" : sp;
     }
     // (a stage whose unlock is still to play is drawn locked: see Menu::celebrateUnlock)
-    bool open(int s) const { return (!m.progress_ || m.progress_->unlocked(s, m.diff_)) && !m.unlockToPlay(s, m.diff_); }
+    bool open(int s) const { return (!m.progress_ || m.progress_->zoneOpen(s, m.diff_)) && !m.unlockToPlay(s, m.diff_); }
+    // (a level of an open zone)
+    bool openLevel(int s, int k) const { return open(s) && (!m.progress_ || m.progress_->levelOpen(m.camp_->levelAt(s, k), m.diff_)); }
+    // how much a level just opened lights up (see Menu::celebrateUnlock), 0 .. 1
+    float lit(int s, int k) const {
+        return m.lit_ >= 0 && m.lit_ == m.camp_->levelAt(s, k) ? std::sin(std::min(1.f, m.litT_ / Menu::LIT_FOR) * PI) : 0.f;
+    }
+    // the best run on the difficulty chosen, "BEST RUN 48,210   LEVELS 1-9" ("" none)
+    std::string bestRun() const {
+        if (!m.progress_) return "";
+        const Progress::RunRecord& r = m.progress_->runBest(m.diff_);
+        if (r.score <= 0) return "";
+        std::string b = "BEST RUN " + text::thousands(r.score);
+        if (r.from >= 0 && r.levels == 1) b += "   LEVEL " + std::to_string(r.from + 1);
+        else if (r.from >= 0 && r.levels > 1) b += "   LEVELS " + std::to_string(r.from + 1) + "-" + std::to_string(r.from + r.levels);
+        return b;
+    }
     bool beaten(int s, int k) const { return m.progress_ && m.progress_->beaten(s, k, m.diff_); }
     bool cleared(int s) const { return m.progress_ && m.progress_->cleared(s, m.diff_); }
     // cleared as the menu shows it: a stage being celebrated only once its petal turns (TURN_AT into it)
@@ -237,6 +252,12 @@ void Worlds::tabs(F f, Col ink, Col accent, float track) {
     if (on > 0.05f) { p.setAdditive(true); p.glow(hx, y + 16 * u, 80 * u, withA(accent, 0.25f * on)); p.setAdditive(false); }
     for (int d = 0; d < DIFF_COUNT; d++)
         p.text(f, difficultyName(d), cx + (d - mid) * sp, y, 21 * T * u, withA(ink, 0.45f + 0.55f * near1(m.aDiff_, d)), 0, track);
+    // the best run on it, under the row
+    if (const std::string b = bestRun(); !b.empty()) {
+        const float bw = p.width(f, b, 16 * T * u, 0.25f), by = y + (pt ? 48 : 46) * u;
+        p.rrect(cx - bw * 0.5f - 30 * u, by - 26 * u, bw + 60 * u, 40 * u, 20 * u, hex(0x02040c, 0.22f), 30 * u);
+        p.text(f, b, cx, by, 16 * T * u, hex(0xffd27a, 0.95f), 0, 0.25f);
+    }
 }
 
 void Worlds::menuItems(F f, float y0, float step, float size, Col ink, Col accent, float track, float alpha) {
@@ -274,7 +295,7 @@ void Worlds::info(F head, F body, Col ink, Col dim, Col accent, int card) {
     const float lx = x0 + 44 * u, rx = x0 + w - 44 * u;
     if (v.has) {
         char b[160];
-        std::snprintf(b, sizeof(b), "STAGE %s   /   SONG %d OF %d", two(v.stage + 1).c_str(), v.song + 1, v.songs);
+        std::snprintf(b, sizeof(b), "LEVEL %d OF %d   /   ZONE %d", v.level + 1, m.camp_->levels(), v.stage + 1);
         p.text(body, b, lx, y0 + 46 * u, 17 * u, dim, -1, 0.3f);
         std::string title = v.title;
         while (p.width(head, title, 42 * u) > 1150 * u && title.size() > 4) title.pop_back();
@@ -282,17 +303,18 @@ void Worlds::info(F head, F body, Col ink, Col dim, Col accent, int card) {
         const float uw = p.text(body, upper(v.universe), lx, y0 + 160 * u, 19 * u, mixc(m.screen_ == Menu::CAMPAIGN ? songCol(v.stage, v.song) : rgb8(v.col), hex(0xffffff), 0.2f), -1, 0.3f);
         p.text(body, "VELOCITY " + fmt1(v.velocity), lx + uw + 44 * u, y0 + 160 * u, 19 * u, dim, -1, 0.3f);
         if (v.beaten) std::snprintf(b, sizeof(b), "BEATEN    BEST %d    %s LINES", v.best, linesStr(v.lines).c_str());
+        else if (v.locked) std::snprintf(b, sizeof(b), "LOCKED    BEAT LEVEL %d FIRST", v.level);
         else std::snprintf(b, sizeof(b), "NOT BEATEN ON %s", difficultyName(m.diff_));
         p.text(body, b, rx, y0 + 46 * u, 18 * u, v.beaten ? hex(0xffd27a) : dim, 1, 0.3f);
     } else if (m.screen_ == Menu::CAMPAIGN && m.row_ == 1 && nStages() > 0) { // a petal, closed
         const int fs = focusedStage();
         char b[160];
-        std::snprintf(b, sizeof(b), "STAGE %d OF %d   /   %d SONGS", fs + 1, nStages(), nSongs(fs));
+        std::snprintf(b, sizeof(b), "ZONE %d OF %d   /   LEVELS %d-%d", fs + 1, nStages(), m.camp_->levelAt(fs) + 1, m.camp_->levelAt(fs) + nSongs(fs));
         p.text(body, b, lx, y0 + 46 * u, 17 * u, dim, -1, 0.3f);
         if (!open(fs)) p.text(head, "Locked", lx, y0 + 108 * u, 38 * u, ink, -1, 0.01f);
         int beat = 0;
         for (int k = 0; k < nSongs(fs); k++) beat += beaten(fs, k);
-        std::snprintf(b, sizeof(b), "%d / %d SONGS BEATEN ON %s", beat, nSongs(fs), difficultyName(m.diff_));
+        std::snprintf(b, sizeof(b), "%d / %d LEVELS BEATEN ON %s", beat, nSongs(fs), difficultyName(m.diff_));
         p.text(body, b, lx, y0 + 160 * u, 17 * u, dim, -1, 0.3f);
         if (shownCleared(fs)) {
             std::snprintf(b, sizeof(b), "%s    BEST %d    %s LINES", shownPerfect(fs) ? "PERFECT CLEAR" : "CLEARED",
@@ -314,7 +336,7 @@ void Worlds::infoPortrait(F head, F body, Col ink, Col dim) {
     const float lx = x0 + 44 * u, rx = x0 + w - 44 * u, tw = w - 88 * u;
     char b[160];
     if (v.has) {
-        std::snprintf(b, sizeof(b), "SONG %d OF %d", v.song + 1, v.songs);
+        std::snprintf(b, sizeof(b), "LEVEL %d OF %d", v.level + 1, m.camp_->levels());
         p.text(body, b, lx, y0 + 46 * u, 17 * T * u, dim, -1, 0.3f);
         p.text(body, "VELOCITY " + fmt1(v.velocity), rx, y0 + 46 * u, 17 * T * u, dim, 1, 0.3f);
         std::string title = v.title, uni = upper(v.universe);
@@ -323,16 +345,17 @@ void Worlds::infoPortrait(F head, F body, Col ink, Col dim) {
         p.text(head, title, lx, y0 + 110 * u, 42 * u, ink, -1, 0.01f);
         p.text(body, uni, lx, y0 + 165 * u, 18 * T * u, mixc(songCol(v.stage, v.song), hex(0xffffff), 0.2f), -1, 0.3f);
         if (v.beaten) std::snprintf(b, sizeof(b), "BEATEN    BEST %d    %s LINES", v.best, linesStr(v.lines).c_str());
+        else if (v.locked) std::snprintf(b, sizeof(b), "LOCKED    BEAT LEVEL %d FIRST", v.level);
         else std::snprintf(b, sizeof(b), "NOT BEATEN ON %s", difficultyName(m.diff_));
         p.text(body, b, lx, y0 + 216 * u, 17 * T * u, v.beaten ? hex(0xffd27a) : dim, -1, 0.3f);
     } else if (m.screen_ == Menu::CAMPAIGN && m.row_ == 1 && nStages() > 0) { // a petal, closed
         const int fs = focusedStage();
-        std::snprintf(b, sizeof(b), "STAGE %d OF %d   /   %d SONGS", fs + 1, nStages(), nSongs(fs));
+        std::snprintf(b, sizeof(b), "ZONE %d OF %d   /   LEVELS %d-%d", fs + 1, nStages(), m.camp_->levelAt(fs) + 1, m.camp_->levelAt(fs) + nSongs(fs));
         p.text(body, b, lx, y0 + 46 * u, 17 * T * u, dim, -1, 0.3f);
         if (!open(fs)) p.text(head, "Locked", lx, y0 + 110 * u, 38 * u, ink, -1, 0.01f);
         int beat = 0;
         for (int k = 0; k < nSongs(fs); k++) beat += beaten(fs, k);
-        std::snprintf(b, sizeof(b), "%d / %d SONGS BEATEN ON %s", beat, nSongs(fs), difficultyName(m.diff_));
+        std::snprintf(b, sizeof(b), "%d / %d LEVELS BEATEN ON %s", beat, nSongs(fs), difficultyName(m.diff_));
         p.text(body, b, lx, y0 + 165 * u, 17 * T * u, dim, -1, 0.3f);
         if (shownCleared(fs)) {
             std::snprintf(b, sizeof(b), "%s    BEST %d    %s LINES", shownPerfect(fs) ? "PERFECT CLEAR" : "CLEARED",
@@ -889,7 +912,7 @@ void Worlds::kalCampaign() {
         const int ns = nSongs(s);
         const float mid = (ns - 1) * 0.5f;
         for (int k = 0; k < ns; k++) {
-            const bool b = o && beaten(s, k);
+            const bool b = o && beaten(s, k), lk = !openLevel(s, k);
             // (a solved song in its colour; any other, locked or not, grey and faint)
             const Col sc = b ? songCol(s, k) : hex(0x8a8c96);
             if (op < 0.98f) {
@@ -908,6 +931,7 @@ void Worlds::kalCampaign() {
                 const float da = fanStep(ns) * (k - mid) * op;
                 const float r0 = (300 + 18 * op) * u, r1 = r0 + 74 * u * op;
                 kite(cx, cy, a + da, r0, r1, 0.055f * op, b ? sc : mixc(sc, hex(0x101018), 0.55f), (b ? 0.95f : 0.6f) * op, true, hex(0x08080c, 0.9f * op));
+                if (lk) p.lock(cx + std::cos(a + da) * (r0 + r1) * 0.5f, cy + std::sin(a + da) * (r0 + r1) * 0.5f, 11 * u, hex(0xd0d0d8, 0.8f * op));
                 if (b) {
                     const float r = (r0 + r1) * 0.5f;
                     p.setAdditive(true);
@@ -1009,7 +1033,7 @@ void Worlds::kalCampaign() {
         const int ns = nSongs(fs);
         const float rowH = ns > 0 ? std::min(70.f, 350.f / ns) : 70.f;
         p.glass(X(1198), Y(160), 614 * u, (350 + std::max(0, ns - 1) * rowH + 20 + 32 - 160) * u, 26 * u, u, 0.f, 0.42f);
-        p.text(F::JOSEFIN_LIGHT, "STAGE " + std::to_string(fs + 1), x, Y(250), 64 * u, hex(0xffffff), -1, 0.15f);
+        p.text(F::JOSEFIN_LIGHT, "ZONE " + std::to_string(fs + 1), x, Y(250), 64 * u, hex(0xffffff), -1, 0.15f);
         // (a stage being celebrated says CLEARED or PERFECT CLEAR only once its petal turns; one being unlocked says
         // LOCKED until its lock breaks: open() already waits for it; the new word comes in with a pop and a glow)
         const bool cl = shownCleared(fs), pf = shownPerfect(fs);
@@ -1038,13 +1062,18 @@ void Worlds::kalCampaign() {
             // a darker pane of glass under each row, lit when focused
             p.glass(x - 16 * u, y - 36 * u, 560 * u, 56 * u, 12 * u, u, g, 0.62f);
             p.rrect(x - 16 * u, y - 36 * u, 560 * u, 56 * u, 12 * u, hex(0xa8d0ff, 0.08f * g));
-            const Col sc = o ? songCol(fs, k) : hex(0x5a5c66);
+            const bool lo = openLevel(fs, k);
+            const float lt = lit(fs, k); // (just opened: its row lit up a moment)
+            if (lt > 0.f) p.rrect(x - 16 * u, y - 36 * u, 560 * u, 56 * u, 12 * u, hex(0xffe2a0, 0.35f * lt));
+            const Col sc = lo ? mixc(songCol(fs, k), hex(0xffffff), 0.6f * lt) : hex(0x5a5c66);
             p.rrect(x, y - 24 * u, 32 * u, 32 * u, 4 * u, sc);
+            if (!lo) p.lock(x + 16 * u, y - 8 * u, 11 * u, hex(0xd0d0d8, 0.8f));
             if (o && beaten(fs, k)) p.check(x + 16 * u, y - 8 * u, 18 * u, 3 * u, hex(0xffffff));
             int vi = 0;
             const int idx = universes::parse(spec(fs, k), &vi);
             std::string name = idx >= 0 ? universes::entry(idx).name : spec(fs, k);
-            p.text(F::JOSEFIN, name, x + 52 * u, y, 20 * T * u, hex(0xffffff, 0.85f + 0.15f * g), -1, 0.25f);
+            p.text(F::JOSEFIN, std::to_string(m.camp_->levelAt(fs, k) + 1), x + 76 * u, y, 18 * T * u, hex(0xffffff, 0.5f + 0.2f * g), 1, 0.1f); // the level's number
+            p.text(F::JOSEFIN, name, x + 92 * u, y, 20 * T * u, hex(0xffffff, lo ? 0.85f + 0.15f * g : 0.45f), -1, 0.25f);
             if (o && beaten(fs, k)) {
                 p.text(F::JOSEFIN, text::thousands(m.progress_->best(fs, k, m.diff_)), colS, y, 18 * T * u, hex(0xffd27a), 1, 0.15f);
                 p.text(F::JOSEFIN, linesStr(m.progress_->lines(fs, k, m.diff_)) + " L", colL, y, 18 * T * u, hex(0xffd27a, 0.7f), 1, 0.15f);
@@ -1052,7 +1081,7 @@ void Worlds::kalCampaign() {
         }
         std::string prompt;
         if (!o) prompt = "LOCKED";
-        else if (!m.petal_ && !m.portrait_) prompt = "SPACE  SONGS"; // the one key Enter doesn't explain: the petal's songs (not in portrait: room for the wheel)
+        else if (!m.petal_ && !m.portrait_) prompt = "SPACE  LEVELS"; // the one key Enter doesn't explain: the petal's levels (not in portrait: room for the wheel)
         if (!prompt.empty()) // (on a soft shade, as the tabs)
             p.rrect(x - 30 * u, Y(690), p.width(F::JOSEFIN, prompt, 17 * T * u, 0.35f) + 60 * u, 44 * u, 22 * u, hex(0x02040c, 0.22f), 40 * u);
         p.text(F::JOSEFIN, prompt, x, Y(720), 17 * T * u, hex(0xffffff, 0.85f), -1, 0.35f);
@@ -1228,7 +1257,7 @@ void Worlds::kalSlots() {
         const int pc = sm.percent();
         p.text(F::JOSEFIN_LIGHT, std::to_string(pc) + "%", tx, y + 176 * u, 76 * u, pc > 0 ? hex(0xffd27a, 0.95f) : hex(0xffffff, 0.7f), -1, 0.02f);
         char b[96];
-        std::snprintf(b, sizeof(b), "%d / %d STAGES", sm.cleared, sm.stages);
+        std::snprintf(b, sizeof(b), "%d / %d ZONES", sm.cleared, sm.stages);
         fit(F::JOSEFIN, b, tx, y + 216 * u, 24 * u, tmax, hex(0xffffff, 0.95f), -1, 0.15f);
         if (sm.unlocked) { // UNLOCK ALL used on it: a gold tag, an open padlock in it
             const float th = 38 * u, ts = 20 * u, tagw = p.width(F::JOSEFIN, "UNLOCKED", ts, 0.25f) + 66 * u;
@@ -1292,7 +1321,7 @@ void Worlds::kalSlots() {
     // SELECTED in gold (said, not a choice), then the two choices, the focused one underlined
     const float y0 = mid - (Menu::SLOT_ACTIONS - 1) * STEP * 0.5f + 10;
     p.text(F::JOSEFIN, "SELECTED", cx, Y(y0), SIZE * u, hex(0xe8c06a), 0, TRACK);
-    const std::string label[2] = {"UNLOCK ALL STAGES", "ERASE " + name};
+    const std::string label[2] = {"UNLOCK ALL LEVELS", "ERASE " + name};
     float inkL = 0, inkR = 0;
     for (int i = 0; i < 2; i++) {
         p.text(F::JOSEFIN, label[i], cx, Y(y0 + (i + 1) * STEP), SIZE * u, hex(0xffffff, here ? 0.45f + 0.55f * near1(m.aSlotRow_, i) : 0.4f), 0, TRACK);
@@ -1655,7 +1684,7 @@ void Worlds::kalVoyages() {
         if (featured) p.text(F::JOSEFIN, "FEATURED", tx, my - 44 * u, 14 * u, sel ? hex(0xffffff) : hex(0xe8c06a), -1, 0.45f);
         p.text(tf, title, tx, my + (featured ? 4.f : 0.f) * u, ts, hex(0xffffff, 0.8f + 0.2f * g), -1, 0.04f);
         char b[96];
-        std::snprintf(b, sizeof(b), "%d SONGS  /  %d STAGES", songs, st);
+        std::snprintf(b, sizeof(b), "%d LEVELS  /  %d ZONES", songs, st);
         p.text(F::JOSEFIN, b, tx, my + 36 * u, 14 * u, sel ? hex(0xffffff, 0.92f) : withA(hue, 0.85f), -1, 0.3f);
         if (pr.cleared > 0) {
             std::snprintf(b, sizeof(b), "%d CLEARED", pr.cleared);

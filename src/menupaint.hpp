@@ -23,7 +23,7 @@ inline Col mixc(Col a, Col b, float t) {
 
 class Painter {
 public:
-    enum Font { JOSEFIN_LIGHT, JOSEFIN, FONT_COUNT };
+    enum Font { JOSEFIN_LIGHT, JOSEFIN, JOSEFIN_FIGURES, FONT_COUNT }; // (JOSEFIN_FIGURES: the light one's 0-9 and comma alone, for large numbers)
     // A flat triangle, a colour per corner.
     void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c0, Col c1, Col c2);
     // A full-screen kaleidoscope folding two procedural panes of glass in the tint's hues (each from its seed, mixed by

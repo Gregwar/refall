@@ -1,66 +1,71 @@
-# Refall campaign: 15 stages of 4 songs, played in a row (song 1 to 4).
+# Refall campaign (the Voyage): 60 levels in 15 zones ("stages") of 4 songs, played in a row.
 # One line per song: stage, song (1..4), YouTube video id, universe (NAME or NAME:VARIANT, as --universe
-# takes it), the velocity (1..40, decimals allowed: 20 is ten times velocity 1, 40 about twenty times, on HARD from 30 on its drops fall in hyperdrop (20G), on EXPERT from 24 on (at 40 its choruses too); the game climbs to it over the song's first seconds) on EASY, NORMAL, HARD and EXPERT (a line without it gets HARD's + 7, at most 40), and the title.
+# takes it), the velocity on EASY, NORMAL, HARD and EXPERT (a line without it gets HARD's + 7, at most 40), and the title.
+# The velocity (1..40, decimals allowed): 20 is ten times velocity 1, 40 about twenty times; on HARD from 30 on its drops
+# fall in hyperdrop (20G), on EXPERT from 24 on (at 40 its choruses too). The game climbs to it over the song's first seconds.
+# Over the 60 levels it only climbs, a little more at each level than at the one before (never back down at a zone's start):
+# from a to b, a + (b - a) (s t + (1 - s) t^2) at t = (level - 1) / 59, s = 0.96, 0.48, 0.38 and 0.48 on EASY, NORMAL, HARD
+# and EXPERT (whose b is 41.5, stopped at 40: its last three levels).
 # Columns are separated by tabs; lines starting with # are comments. The game reads this file from the
 # sources when it starts (else the copy built into it, or --campaign FILE).
 # stage	song	id	universe	easy	normal	hard	expert	title
-1	1	1QmPstAR070	PRISM:AURORA	1.6	2.2	7.0	16.0	nimino - Beside Of Me (feat. Maverick Sabre)
-1	2	pJguiXxgaFo	WATERCOLOR:TURNER SUNSET	2.2	3.1	8.5	17.5	AVAION - Colors
-1	3	YyFyudLOkeA	TOPOGRAPHY:CYANOTYPE	2.6	4.0	10.1	19.2	Jasper Tygner - First Light
-1	4	gjTkkswfVLE	ORIGAMI:KAMI	3.4	5.0	12.0	21.1	Last Sun - Care 4 U
-2	1	agu39idW5VY	SMOKE:DAYLIGHT	1.9	2.4	7.2	16.2	Magic Wand ft. Emma Carn - Sunset
-2	2	7PcQtXcOxrY	NOTEPAD:CHALK	2.4	3.2	8.8	17.8	Mura Masa ft. A$AP Rocky - Love$ick
-2	3	uOFTqVi-qp4	LIGHTSOURCE:NEON	2.9	4.1	10.3	19.4	San Holo - Light
-2	4	HZ6L_6a7RcQ	FRACTAL:OBSIDIAN	3.6	5.2	12.2	21.3	Elderbrook - Shallow Water
-3	1	8ayH60ET4U0	GARDEN:SPRING DAY	2.2	2.6	7.8	16.8	ODESZA ft. WYNNE & Mansionair - Line Of Sight
-3	2	JNVXi3QpaMo	BRICKS:NIGHT	2.6	3.4	9.2	18.3	Louis The Child ft. K.Flay - It's Strange
-3	3	-h96iBmn2LE	WHITE ROOM:NORDIC	3.2	4.4	10.8	19.9	oskar med k - Too Tense
-3	4	1TlckH2mCmI	RISOGRAPH:VIOLET & GREEN	3.9	5.4	12.7	21.9	AVAION, PaulWetz, Nu Aspect, YUMA - Sleepless
-4	1	bCneCCvp0N0	CITY:SNOWFALL	2.4	3.0	8.6	17.6	Killen. - Get Lost
-4	2	iZAqaykiS70	MANGA:SHONEN	2.9	3.8	10.0	19.1	L'Impératrice - Vanille Fraise (Edit)
-4	3	u40t4XMxmMc	PINK VIBE:ROSE	3.5	4.7	11.6	20.7	Lucian ft. Philosofie - Do My Thing
-4	4	oHRrxtcm21Q	MIRROR:VAPOR	4.2	5.8	13.5	22.7	Lane 8 ft. Arctic Lake - Road
-5	1	sUwm6SjlpJ0	ORBITAL STATION:ORBITAL DAWN	2.7	3.4	9.4	18.5	AVAION - About You
-5	2	HQl4o0g-wy0	LIBRARY:MORNING	3.2	4.3	11.0	20.1	nimino - Rest Easy
-5	3	KiIc54yyktw	NEON:AURORA	3.8	5.2	12.5	21.7	HUGEL x Topic x Arash ft. Daecolm - I Adore You
-5	4	S9KsOqTftFA	POLAR NIGHT:SOLAR STORM	4.5	6.2	14.4	23.6	MA:RK - That's Where I Should Be
-6	1	qbGZDEFHBmc	ISLANDS:LAGOON	3.0	4.0	10.6	19.7	Jai Wolf - Indian Summer
-6	2	pLuQ0MGLBXU	SUMI:KAKI & CHARCOAL	3.5	4.8	12.1	21.2	Mura Masa - What If I Go?
-6	3	H6jDQK1-O6I	FLUO:CONCRETE	4.0	5.8	13.7	22.9	Palastic x ALLKNIGHT - Heaven
-6	4	_yQeIVZFk2U	BRUTALIST:MOONLIGHT	4.8	6.8	15.6	24.8	Ian Asher, D A N N Y - Take Me (To The Moon)
-7	1	IhVvPrGh48E	MEGACITY:NEON	3.3	4.7	12.0	21.1	Funkin Matt - Open Your Eyes
-7	2	N2hKqI8nU7w	PIXEL:SEA CLIFFS	3.8	5.5	13.4	22.6	Lonely in the Rain ft. Oaks - Chemicals
-7	3	Og0A10H7YqU	RUINS:MAYA	4.3	6.4	15.0	24.2	Aaron Hibell, Alex Wann - set me free
-7	4	xhpudFvsMjU	RAINY WINDOW:SODIUM	5.0	7.4	16.9	26.2	SRTW ft. Charity Children - Whispering Still (Little Rose Remix)
-8	1	S9ld5hiKg8w	LIMBO:MOOR	3.6	5.4	13.4	22.6	Nora En Pure - Come With Me
-8	2	UKou-bIHgYA	GLACIER:ICE	4.0	6.2	14.9	24.1	Nu Aspect - Sweet Release
-8	3	lTgIZtKoYQc	DIORAMA:LANTERN HARBOR	4.6	7.0	16.4	25.7	LAVERN ft. NEIMY - All I Want Is You
-8	4	QBcX3cZQdek	BIOME:CALM NOON	5.2	8.2	18.4	27.7	Lewis Capaldi - Bruises (Delta Jack Remix)
-9	1	SHg5c59JF7w	ABYSS:ULTRAMARINE	3.8	6.1	15.1	24.3	Rome in Silver - Waiting
-9	2	5mbe96TwvL0	DOCKS:AFTERGLOW	4.3	6.9	16.5	25.8	Ordley - imissthetimes
-9	3	nXIZCMwFKis	HEAT:ARCTIC	4.9	7.8	18.1	27.4	sadagain & iilliaa - I Need Your Kiss (sadagain Version)
-9	4	MlwBZ2MSNtE	LASER SHOW:AMBER	5.5	8.9	20.0	29.4	FISHER x Kita Alexander - Atmosphere
-10	1	r-sGtrldNKc	TILES:BYZANTINE	4.0	6.9	16.8	26.1	it's murph - Food for the Soul
-10	2	QjCiLzm-0kI	PLANKS:HONEY	4.6	7.7	18.3	27.6	Mozambo & Basic Tape ft. Julia Church - Bright Side
-10	3	6xD7YhdzmIc	TERRARIUM:ORCHID	5.2	8.6	19.9	29.3	Womack & Womack - Teardrops (Rules Remix)
-10	4	TsdT5bSGypc	GLOWING FOREST:VERDIGRIS	5.8	9.7	21.8	31.2	Zen/it - Crazy
-11	1	KgkQ_HvNjSQ	GIANT TREE:CANDY	4.3	7.7	18.8	28.1	Lost Frequencies ft. Bandit - Dance In The Sunlight
-11	2	dwvCb0FKEwY	RAIN:NEON STREET	4.9	8.6	20.2	29.6	PhatAdam - I Know You See
-11	3	heUI3TYAZjw	MARBLES:MIDNIGHT	5.4	9.5	21.8	31.2	Crunkz - I Don't Care
-11	4	3KFPGWIfLnM	SONAR:AMBER	6.1	10.5	23.7	33.2	BUNT. - Only Friends
-12	1	eqc50IErJxo	CELESTIAL OCEAN:FIRST LIGHT	4.6	8.6	20.8	30.2	AVAION - drown
-12	2	iWiilOH4cQE	RECYCLE:TERRAZZO	5.2	9.5	22.3	31.7	Gregory Porter - Liquid Spirit (Claptone Remix)
-12	3	fMvEOabCEFc	BAUHAUS:NACHT	5.7	10.4	23.9	33.4	CamelPhat, Josh Gigante ft. Kuuda - So Good
-12	4	zjANqMu7m2c	LOST PANDA:BLOSSOM	6.4	11.4	25.8	35.3	INNERVERSE - Reverie
-13	1	lg3hlG3-yZs	CORAL REEF:MOONLIT	4.9	9.6	23.1	32.5	Crunkz - Hurt You
-13	2	s-6W0XMsOlU	ARCHITECT:TROPICS	5.4	10.4	24.5	34.0	oskar med k, Haley Joelle - i think i'm addicted
-13	3	43A0MdrRZzE	CRYSTAL CAVE:EMBER	6.0	11.3	26.1	35.6	NOTSOBAD - Inna Fire
-13	4	VUzg5liIjcs	LANTERNS:MIDNIGHT	6.6	12.4	28.0	37.6	Elderbrook - Lost In The View
-14	1	qdjmd9J6cr0	KINTSUGI:SERPENTINE & GOLD	5.2	10.6	25.4	34.9	Petit Biscuit - Memories
-14	2	dP7KuXdb-wE	BLUEPRINT:DIAZO	5.7	11.4	26.9	36.4	Sultan + Shepard - Start Again
-14	3	BSVOAD-Nyfc	TIDE POOL:MORNING	6.3	12.4	28.4	38.0	Elderbrook - Never Get Enough
-14	4	4V3exJW1-Ig	SWISS POSTER:ALPINE VILLAGE	6.9	13.4	30.4	40.0	Elderbrook x Tourist - Howl
-15	1	jmnBSB7DCTI	MYCELIUM:ORCHID	5.4	11.7	27.8	37.4	BUNT., Malou - i need u
-15	2	h1l4pDXbkic	VECTOR:MORPHO	5.9	12.5	29.3	38.9	The xx - You Got The Love (Florence And The Machine Cover)
-15	3	a0W9bS7qZSk	SHADOW:COLOR GEL	6.6	13.4	31.0	40.0	BUNT. ft. Tom Odell - Best Day of My Life (BUNT. Version)
-15	4	9Sh9ZSecyFU	SKY WHALE:MOONLIGHT	7.2	14.4	32.8	40.0	callah x Laura Brehm - skyline
+1	1	1QmPstAR070	PRISM:AURORA	1.60	2.20	7.00	16.00	nimino - Beside Of Me (feat. Maverick Sabre)
+1	2	pJguiXxgaFo	WATERCOLOR:TURNER SUNSET	1.69	2.30	7.17	16.21	AVAION - Colors
+1	3	YyFyudLOkeA	TOPOGRAPHY:CYANOTYPE	1.78	2.41	7.35	16.43	Jasper Tygner - First Light
+1	4	gjTkkswfVLE	ORIGAMI:KAMI	1.87	2.52	7.54	16.65	Last Sun - Care 4 U
+2	1	agu39idW5VY	SMOKE:DAYLIGHT	1.96	2.63	7.74	16.89	Magic Wand ft. Emma Carn - Sunset
+2	2	7PcQtXcOxrY	NOTEPAD:CHALK	2.06	2.74	7.95	17.13	Mura Masa ft. A$AP Rocky - Love$ick
+2	3	uOFTqVi-qp4	LIGHTSOURCE:NEON	2.15	2.86	8.17	17.37	San Holo - Light
+2	4	HZ6L_6a7RcQ	FRACTAL:OBSIDIAN	2.24	2.99	8.40	17.63	Elderbrook - Shallow Water
+3	1	8ayH60ET4U0	GARDEN:SPRING DAY	2.33	3.11	8.63	17.89	ODESZA ft. WYNNE & Mansionair - Line Of Sight
+3	2	JNVXi3QpaMo	BRICKS:NIGHT	2.42	3.24	8.88	18.17	Louis The Child ft. K.Flay - It's Strange
+3	3	-h96iBmn2LE	WHITE ROOM:NORDIC	2.51	3.38	9.13	18.44	oskar med k - Too Tense
+3	4	1TlckH2mCmI	RISOGRAPH:VIOLET & GREEN	2.61	3.52	9.40	18.73	AVAION, PaulWetz, Nu Aspect, YUMA - Sleepless
+4	1	bCneCCvp0N0	CITY:SNOWFALL	2.70	3.66	9.67	19.02	Killen. - Get Lost
+4	2	iZAqaykiS70	MANGA:SHONEN	2.79	3.80	9.95	19.33	L'Impératrice - Vanille Fraise (Edit)
+4	3	u40t4XMxmMc	PINK VIBE:ROSE	2.88	3.95	10.24	19.64	Lucian ft. Philosofie - Do My Thing
+4	4	oHRrxtcm21Q	MIRROR:VAPOR	2.98	4.10	10.54	19.95	Lane 8 ft. Arctic Lake - Road
+5	1	sUwm6SjlpJ0	ORBITAL STATION:ORBITAL DAWN	3.07	4.26	10.85	20.28	AVAION - About You
+5	2	HQl4o0g-wy0	LIBRARY:MORNING	3.16	4.42	11.17	20.61	nimino - Rest Easy
+5	3	KiIc54yyktw	NEON:AURORA	3.26	4.58	11.50	20.95	HUGEL x Topic x Arash ft. Daecolm - I Adore You
+5	4	S9KsOqTftFA	POLAR NIGHT:SOLAR STORM	3.35	4.75	11.83	21.30	MA:RK - That's Where I Should Be
+6	1	qbGZDEFHBmc	ISLANDS:LAGOON	3.44	4.92	12.18	21.65	Jai Wolf - Indian Summer
+6	2	pLuQ0MGLBXU	SUMI:KAKI & CHARCOAL	3.54	5.09	12.53	22.02	Mura Masa - What If I Go?
+6	3	H6jDQK1-O6I	FLUO:CONCRETE	3.63	5.27	12.90	22.39	Palastic x ALLKNIGHT - Heaven
+6	4	_yQeIVZFk2U	BRUTALIST:MOONLIGHT	3.72	5.45	13.27	22.77	Ian Asher, D A N N Y - Take Me (To The Moon)
+7	1	IhVvPrGh48E	MEGACITY:NEON	3.82	5.64	13.65	23.15	Funkin Matt - Open Your Eyes
+7	2	N2hKqI8nU7w	PIXEL:SEA CLIFFS	3.91	5.83	14.04	23.55	Lonely in the Rain ft. Oaks - Chemicals
+7	3	Og0A10H7YqU	RUINS:MAYA	4.01	6.02	14.45	23.95	Aaron Hibell, Alex Wann - set me free
+7	4	xhpudFvsMjU	RAINY WINDOW:SODIUM	4.10	6.22	14.86	24.36	SRTW ft. Charity Children - Whispering Still (Little Rose Remix)
+8	1	S9ld5hiKg8w	LIMBO:MOOR	4.20	6.41	15.27	24.77	Nora En Pure - Come With Me
+8	2	UKou-bIHgYA	GLACIER:ICE	4.29	6.62	15.70	25.20	Nu Aspect - Sweet Release
+8	3	lTgIZtKoYQc	DIORAMA:LANTERN HARBOR	4.39	6.82	16.14	25.63	LAVERN ft. NEIMY - All I Want Is You
+8	4	QBcX3cZQdek	BIOME:CALM NOON	4.48	7.03	16.59	26.07	Lewis Capaldi - Bruises (Delta Jack Remix)
+9	1	SHg5c59JF7w	ABYSS:ULTRAMARINE	4.58	7.25	17.04	26.52	Rome in Silver - Waiting
+9	2	5mbe96TwvL0	DOCKS:AFTERGLOW	4.67	7.47	17.51	26.97	Ordley - imissthetimes
+9	3	nXIZCMwFKis	HEAT:ARCTIC	4.77	7.69	17.98	27.44	sadagain & iilliaa - I Need Your Kiss (sadagain Version)
+9	4	MlwBZ2MSNtE	LASER SHOW:AMBER	4.86	7.91	18.46	27.91	FISHER x Kita Alexander - Atmosphere
+10	1	r-sGtrldNKc	TILES:BYZANTINE	4.96	8.14	18.96	28.39	it's murph - Food for the Soul
+10	2	QjCiLzm-0kI	PLANKS:HONEY	5.05	8.37	19.46	28.87	Mozambo & Basic Tape ft. Julia Church - Bright Side
+10	3	6xD7YhdzmIc	TERRARIUM:ORCHID	5.15	8.61	19.97	29.37	Womack & Womack - Teardrops (Rules Remix)
+10	4	TsdT5bSGypc	GLOWING FOREST:VERDIGRIS	5.25	8.85	20.49	29.87	Zen/it - Crazy
+11	1	KgkQ_HvNjSQ	GIANT TREE:CANDY	5.34	9.09	21.02	30.38	Lost Frequencies ft. Bandit - Dance In The Sunlight
+11	2	dwvCb0FKEwY	RAIN:NEON STREET	5.44	9.34	21.55	30.89	PhatAdam - I Know You See
+11	3	heUI3TYAZjw	MARBLES:MIDNIGHT	5.54	9.59	22.10	31.42	Crunkz - I Don't Care
+11	4	3KFPGWIfLnM	SONAR:AMBER	5.63	9.84	22.66	31.95	BUNT. - Only Friends
+12	1	eqc50IErJxo	CELESTIAL OCEAN:FIRST LIGHT	5.73	10.10	23.22	32.49	AVAION - drown
+12	2	iWiilOH4cQE	RECYCLE:TERRAZZO	5.83	10.36	23.80	33.03	Gregory Porter - Liquid Spirit (Claptone Remix)
+12	3	fMvEOabCEFc	BAUHAUS:NACHT	5.92	10.63	24.38	33.59	CamelPhat, Josh Gigante ft. Kuuda - So Good
+12	4	zjANqMu7m2c	LOST PANDA:BLOSSOM	6.02	10.90	24.97	34.15	INNERVERSE - Reverie
+13	1	lg3hlG3-yZs	CORAL REEF:MOONLIT	6.12	11.17	25.58	34.72	Crunkz - Hurt You
+13	2	s-6W0XMsOlU	ARCHITECT:TROPICS	6.22	11.44	26.19	35.30	oskar med k, Haley Joelle - i think i'm addicted
+13	3	43A0MdrRZzE	CRYSTAL CAVE:EMBER	6.31	11.72	26.81	35.89	NOTSOBAD - Inna Fire
+13	4	VUzg5liIjcs	LANTERNS:MIDNIGHT	6.41	12.01	27.44	36.48	Elderbrook - Lost In The View
+14	1	qdjmd9J6cr0	KINTSUGI:SERPENTINE & GOLD	6.51	12.29	28.07	37.08	Petit Biscuit - Memories
+14	2	dP7KuXdb-wE	BLUEPRINT:DIAZO	6.61	12.58	28.72	37.69	Sultan + Shepard - Start Again
+14	3	BSVOAD-Nyfc	TIDE POOL:MORNING	6.71	12.88	29.38	38.30	Elderbrook - Never Get Enough
+14	4	4V3exJW1-Ig	SWISS POSTER:ALPINE VILLAGE	6.80	13.17	30.04	38.93	Elderbrook x Tourist - Howl
+15	1	jmnBSB7DCTI	MYCELIUM:ORCHID	6.90	13.47	30.72	39.56	BUNT., Malou - i need u
+15	2	h1l4pDXbkic	VECTOR:MORPHO	7.00	13.78	31.40	40.00	The xx - You Got The Love (Florence And The Machine Cover)
+15	3	a0W9bS7qZSk	SHADOW:COLOR GEL	7.10	14.09	32.10	40.00	BUNT. ft. Tom Odell - Best Day of My Life (BUNT. Version)
+15	4	9Sh9ZSecyFU	SKY WHALE:MOONLIGHT	7.20	14.40	32.80	40.00	callah x Laura Brehm - skyline

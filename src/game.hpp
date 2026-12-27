@@ -68,6 +68,9 @@ public:
     void restart();
     // A break between songs: the falling piece goes back to the top, to fall again when play resumes.
     void respawn();
+    // The stack gone, all the rest kept (the score, the lines, the held piece, the next ones, the bonus): see the app's
+    // ZONE_EMPTIES_STACK.
+    void clearStack();
     // An empty board with no piece and no previews (next() is -1): what universes draw when the game is hidden.
     void makeBlank();
     // Testing (B key): fill the bonus gauge.
