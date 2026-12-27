@@ -24,6 +24,7 @@ public:
     bool scalableWorld() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
+    void rehearseDrop(int k) override;
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }

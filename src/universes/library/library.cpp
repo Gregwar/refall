@@ -1032,6 +1032,11 @@ void LibraryUniverse::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vect
 // Frame
 // =====================================================================================================
 
+void LibraryUniverse::rehearseDrop(int k) {
+    drop_->song(seed_);
+    drop_->which = k % Drop::COUNT;
+}
+
 void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     bare_ = f.bare;
