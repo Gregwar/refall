@@ -6,9 +6,9 @@
 // shader, longer ones farther off, and what is too fine to be drawn becomes roughness. The water mirrors the sky
 // (Fresnel) and carries the light of the lit world; the side away from it has only the stars'.
 //
-// The scenery follows the music alone, never the cleared rows: nearly flat in a calm, a real swell in a chorus. The drop:
-// a swell longer than the view passes under all of it. The sea leans up on one side of the well, then on the other, its
-// horizon with it, a side a bar, low under the well and its columns, long crests coming in over it from the far water.
+// The scenery follows the music alone, never the cleared rows: nearly flat in a calm, a real swell in a chorus. Its two
+// drops (drops.cpp), one drawn at random for each, are one move of this same scene, made ready ahead of the hit: MIRROR,
+// the sea gone still and full of stars; MOONRISE, the world come behind the well, as wide as the view.
 // Slow motion slows the water and lays it nearly flat under brighter stars; before a song the sea rises and the world
 // lights up, after it they go.
 //
@@ -100,8 +100,8 @@ bool SkyOceanUniverse::init(int width, int height) {
     glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
     glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
     lattice_.make(shaders::HASH_GLSL, "hash");
-    progSky_ = compile(ugl::FULLSCREEN_VS, std::string(shaders::SCENE_HEAD) + shaders::SKY_FS, "ocean sky");
-    progSea_ = compile(shaders::SEA_VS, std::string(shaders::SCENE_HEAD) + shaders::SEA_FS, "ocean water");
+    progSky_ = compile(ugl::FULLSCREEN_VS, std::string(shaders::SCENE_HEAD) + shaders::SPACE_GLSL + shaders::SKY_FS, "ocean sky");
+    progSea_ = compile(shaders::SEA_VS, std::string(shaders::SCENE_HEAD) + shaders::SPACE_GLSL + shaders::SEA_FS, "ocean water");
     progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "ocean veil");
     progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "ocean blocks");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "ocean shape");
@@ -199,6 +199,8 @@ void SkyOceanUniverse::setSong(const SongLook& t, float seconds) {
         if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % std::max(1, n - 1))) % n;
     }
     variant_ = v;
+    draw_ = Rng((t.seed ? t.seed : 1) ^ 0xCE1E57ull);
+    if (drop_.how == DropMove::AWAY) which_ = -1; // (one still going back keeps its own way)
     if (seconds <= 0.f) colorsSet_ = false;
 }
 
@@ -464,28 +466,21 @@ void SkyOceanUniverse::stage(const Frame& f, float dt, float wdt) {
     for (int k = 0; k < NUM_BANDS / 4; k++) b += music.bandsFast[k];
     bass_ = approach(bass_, b / (NUM_BANDS / 4), 9.f, dt);
 
-    const bool on = (music.inDrop || (dropHit_ && music.hasSong)) && overT_ < 0.f;
-    if (on && !inDrop_) hitBeat_ = std::floor(beat_ + 0.5);
-    if (music.inDrop || inDrop_) dropHit_ = false;
-    inDrop_ = on;
-    // the great swell: the sea drawn in while a drop is about to come, let go on it
-    const bool soon = !on && music.hasSong && music.toDrop >= 0.f && music.toDrop < 1.4f && overT_ < 0.f;
-    gather_ = approach(gather_, soon ? 1.f : 0.f, on ? 12.f : soon ? 4.f : 2.f, dt);
-    const float w = on ? 9.f : 3.6f;
-    const int sub = std::max(1, (int)std::ceil(dt * 240.f));
-    for (int i = 0; i < sub; i++) { // (critically damped)
-        const float h = dt / sub;
-        moveV_ += (w * w * ((on ? 1.f : 0.f) - move_) - 2.f * w * moveV_) * h;
-        move_ += moveV_ * h;
-    }
-    if (!on && move_ < 0.0005f) move_ = 0.f;
-    roll_ = (float)std::fmod((beat_ - hitBeat_) / 8.0, 512.0);
+    inDrop_ = music.inDrop && overT_ < 0.f;
+    stepDrop(music, dt, wdt);
 
-    const float high = (0.62f + 0.38f * mid_ + 0.75f * peak_ + 0.25f * bass_ * peak_ - 0.35f * gather_) * (1.f - 0.6f * slow_);
-    sea_ = approach(sea_, high, gather_ > 0.1f ? 3.f : 0.8f, dt);
+    const float high = (0.62f + 0.38f * mid_ + 0.75f * peak_ + 0.25f * bass_ * peak_) * (1.f - 0.6f * slow_);
+    sea_ = approach(sea_, high, 0.8f, dt);
     clock_ += wdt * (0.85f + 0.15f * peak_);
-    turnV_ = approach(turnV_, 0.004f + 0.003f * mid_ + 0.006f * peak_ + 0.060f * move_, 2.5f, wdt);
-    turn_ += turnV_ * wdt;
+    turnV_ = approach(turnV_, 0.004f + 0.003f * mid_ + 0.006f * peak_ + scene_.spin, 2.5f, wdt);
+    sailV_ = approach(sailV_, scene_.sail, 3.f, wdt);
+    travel_ = std::fmod(travel_ + sailV_ * wdt, 4096.f);
+    // (about a pole that may move: what is there stays there)
+    const float t0 = turn_;
+    turn_ = std::fmod(turn_ + turnV_ * wdt, TAU);
+    const vec2 o = scene_.pole;
+    shift_.x += (std::cos(t0) - std::cos(turn_)) * o.x + (std::sin(t0) - std::sin(turn_)) * o.y;
+    shift_.y += (std::sin(turn_) - std::sin(t0)) * o.x + (std::cos(t0) - std::cos(turn_)) * o.y;
 }
 
 // The place, and where the eye stands over its sea.
@@ -505,12 +500,17 @@ void SkyOceanUniverse::setPlace(GLuint p) const {
         y = viewH_.y - 3.6f;
         x = pl.r < 8.f ? viewH_.x - r - 0.9f : viewH_.x + r * 0.74f;
     }
-    set4f(p, "uWorld", x, y, r, pl.air);
-    set3f(p, "uSunward", normalize(pl.sun));
+    const OceanScene& s = scene_;
+    set4f(p, "uWorld", lerpf(x, s.world[0], s.worldK), lerpf(y, s.world[1], s.worldK), lerpf(r, s.world[2], s.worldK), pl.air);
+    set3f(p, "uSunward", normalize(lerp(normalize(pl.sun), s.sun, s.sunK)));
     set4f(p, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-    set1f(p, "uHorizon", -6.7f);
+    set1f(p, "uHorizon", s.horizon);
     set1f(p, "uFocal", 20.f);
-    set1f(p, "uEyeY", 3.f);
+    set1f(p, "uEyeY", s.eye);
+    set1f(p, "uMirror", s.mirror);
+    set1f(p, "uArch", s.arch);
+    set1f(p, "uRelief", s.relief);
+    set3f(p, "uTurn", {turn_, shift_.x, shift_.y});
     set1f(p, "uTime", time_);
     set1f(p, "uPx", 1.f / pxPerUnit_);
     set1f(p, "uColumn", layout::COL_X);
@@ -523,7 +523,6 @@ void SkyOceanUniverse::drawScene() {
     glClear(GL_DEPTH_BUFFER_BIT);
     glUseProgram(progSky_);
     setPlace(progSky_);
-    set1f(progSky_, "uTurn", turn_);
     ugl::drawFullscreen();
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -532,9 +531,12 @@ void SkyOceanUniverse::drawScene() {
     setPlace(progSea_);
     set1f(progSea_, "uDetail", gfx::effectsLow() ? 0.f : 1.f);
     set1f(progSea_, "uClock", clock_);
-    set1f(progSea_, "uSea", sea_ * (1.f + 0.05f * move_));
-    set1f(progSea_, "uGreat", move_);
-    set1f(progSea_, "uRoll", roll_);
+    set1f(progSea_, "uSea", sea_ * scene_.sea);
+    set1f(progSea_, "uWind", scene_.wind);
+    set1f(progSea_, "uPath", scene_.path);
+    set1f(progSea_, "uTide", scene_.tide);
+    set1f(progSea_, "uTravel", travel_);
+    glUniform4fv(ugl::U(progSea_, "uRing"), 4, &rings_[0].x);
     glBindVertexArray(seaVao_);
     glDrawElements(GL_TRIANGLES, seaCount_, GL_UNSIGNED_INT, nullptr);
     glDisable(GL_DEPTH_TEST);
