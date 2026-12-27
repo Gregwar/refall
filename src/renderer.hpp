@@ -101,6 +101,15 @@ public:
     };
     void setBreak(Break b) { brk_ = std::move(b); }
     const TitleCard& titleCard() const { return card_; }
+    // The title card in the frame just rendered: the size of its small line and its ink (white, the universe's own as a
+    // light world comes up), for what is drawn with it (carddiff.hpp).
+    struct CardPlace {
+        bool ok = false; // the card shown
+        float cap = 0;   // the universe's capitals, pixels, big in the middle
+        vec3 ink{1, 1, 1};
+        float day = 0;   // 0 on the black .. 1 a light world come up
+    };
+    const CardPlace& cardPlace() const { return cardPlace_; }
     void forceFx(int slow, int quadClear);
 
     void render(const Game& game, const MusicState& music, double time, float dt, bool paused,
@@ -147,6 +156,7 @@ private:
     std::vector<HudRect> panels_;
     int w_ = 1, h_ = 1;
     Break brk_;
+    CardPlace cardPlace_;
     TitleCard card_;
     GLuint mixProg_ = 0;
     // ---- The slow-motion bonus's common look, over every universe: the world drained to a cold silver, a dark

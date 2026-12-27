@@ -26,6 +26,7 @@
 
 #include "audio.hpp"
 #include "campaign.hpp"
+#include "carddiff.hpp"
 #include "game.hpp"
 #include "input.hpp"
 #include "library.hpp"
@@ -403,6 +404,8 @@ private:
     void toggleFullscreen();
     std::vector<HudText> buildHud(float dt);
     void updateBreak(float dt, const std::vector<HudText>& hud);
+    float cardT_ = -1.f; // the title card's clock in this frame (< 0: not shown)
+    void drawCardDifficulty();
     // The mouse pointer hides once it has stayed still a few seconds, and comes back as soon as it moves.
     double cursorX_ = -1, cursorY_ = -1;
     float cursorIdle_ = 0;
@@ -1300,6 +1303,7 @@ void App::autoplay(float dt) {
 // The break's frame: how much of the game shows, the black, the bare HUD and the title card.
 void App::updateBreak(float dt, const std::vector<HudText>& hud) {
     (void)dt;
+    cardT_ = -1.f;
     Renderer::Break b;
     b.blank = &blank_;
     float t = breakT_;
@@ -1443,6 +1447,7 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         b.cardShrink = e;
         b.cardAlpha = a;
         b.cardIn = smoothstepf(IN_CARD, IN_HOLD, t);
+        cardT_ = t;
         if (t >= IN_END) {
             if (songHeld_) { // the game starts: so does the song
                 songHeld_ = false;
@@ -1460,12 +1465,30 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         b.black = std::min(b.black, 0.55f);
         b.card[0].alpha = b.card[1].alpha = 0.f;
         b.cardAlpha = b.cardIn = 0.f;
+        cardT_ = -1.f;
         if (!b.blank) b.blank = &blank_;
         b.play = std::min(b.play, 0.999f); // the world alone, with the menu's lines
         for (const HudText& h : hud)
             if (h.role == HUD_DIALOG) b.bareHud.push_back(h);
     }
     R_.setBreak(std::move(b));
+}
+
+// The difficulty on the title card: the speed the song about to start will have, once warmed up.
+void App::drawCardDifficulty() {
+    if (cardT_ < 0.f || !track_) return;
+    const bool voyage = mode_ == MODE_CAMPAIGN && voyageRun_.active();
+    carddiff::State s;
+    s.diff = voyage ? voyageRun_.diff() : freeDiff_;
+    for (int d = 0; d < DIFF_COUNT; d++)
+        s.speeds[d] = voyage ? carddiff::speed(campaign_.level(voyageRun_.level()).level[d], expertRules(d) ? EXPERT_VOYAGE_SPEED : 1.f)
+                             : carddiff::speed(d == DIFF_MASTER ? Game::MAX_VELOCITY : game_.velocity(), freePlayMultiplier(d));
+    s.speeds[s.diff] = carddiff::speed(voyage ? run_.velTo : game_.velocity(), speedMul_);
+    s.t = cardT_ - IN_CARD - 0.25f; // (after the title)
+    s.out = smoothstepf(IN_SHRINK, IN_SHRINK + 0.35f, cardT_);
+    int w, h;
+    fbSize(w, h);
+    carddiff::draw(menu_.painter(), w, h, R_.cardPlace(), s);
 }
 
 std::vector<HudText> App::buildHud(float dt) {
@@ -2701,6 +2724,7 @@ bool App::frame() {
             static const bool spawnTest = std::getenv("REFALL_TEST_SPAWN") != nullptr;
             if (spawnTest && reviewFilled_) game_.respawn();
             if (!preroll_ && !held_) R_.render(game_, music_, runTime_, dt, paused_ || waiting, hud, shotMode ? 1.f : fade);
+            if (!preroll_ && !held_) drawCardDifficulty();
             if (stats) {
                 glEndQuery(GL_TIME_ELAPSED);
                 const double cpu = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - r0).count();

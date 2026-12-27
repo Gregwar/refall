@@ -166,6 +166,7 @@ public:
     // Draws the screen over the whole bound framebuffer.
     void render(int fbw, int fbh);
     bool screenshot(const std::string& path, int w, int h);
+    Painter& painter() { return paint_; } // (its fonts, for what else is drawn in the menu's hand: the title card's difficulty)
 
 private:
     Painter paint_;
