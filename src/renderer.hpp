@@ -185,12 +185,15 @@ private:
         GLsync fence[3] = {nullptr, nullptr, nullptr}; // (web: each read taken once its fence passed, never waited for)
         std::vector<unsigned char> px; // the last frame read, 1/8 scale, RGBA, rows from the bottom
         int pw = 0, ph = 0;
+        std::vector<unsigned char> next; // (web: the latest read; what is seen goes from px to it as mix rises to 1)
+        float mix = 1.f, wait = 0.f;     // (wait: seconds to the next copy)
         uint64_t frame = 0;
         struct Side { float deep = 0, target = 0; uint64_t seen = 0; };
         std::unordered_map<uint64_t, Side> lines;
     } smp_;
     float hudDt_ = 0.f;
     void sampleFrame();
+    void takeSample(); // (web)
     // OPTIONS > GRAPHICS > ANTI-ALIASING: FXAA: the frame just drawn smoothed along its edges (before the HUD)
     ugl::Target fxaaT_;
     GLuint fxaaProg_ = 0;

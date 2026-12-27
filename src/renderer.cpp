@@ -352,7 +352,20 @@ vec2 Renderer::project(const vec3& p) const {
 // Frame
 // =====================================================================================================
 
+// The host's targets off the texture units (0 .. n - 1) once composited: a universe is drawn into them again at the next
+// frame, and WebGL drops every draw of a program with a sampler, even one it doesn't read, on the texture drawn into.
+static void unbindInputs(int n) {
+    for (int i = n - 1; i >= 0; i--) {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+}
+
 void Renderer::warm(const Game& game, const MusicState& music, double time) {
+    if (!texA_.fbo) {
+        texA_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
+        texB_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
+    }
     std::vector<HudText> none;
     Frame f{game, music, time, 0.f, false, dim_, 1.f, none, panels_};
     for (Universe* u : {cur_.u.get(), next_.u.get()}) {
@@ -385,6 +398,9 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     ringHot_ = approach(ringHot_, game.bonusReady() || game.bonusActive() ? 1.f : 0.f, 4.f, dt);
     const float bpm = music.hasSong ? std::clamp(music.bpm, 40.f, 220.f) : 120.f;
     hudDt_ = dt;
+#ifdef REFALL_WEB
+    if (unified_) takeSample();
+#endif
 
     // ---- A change waits for the next downbeat (or the next beat if the bar is far), then runs for a few bars.
     if (state_ == PENDING) {
@@ -498,6 +514,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     in.time = time;
     in.seed = changes_ * 7919u;
     comp_.draw(kind_, in);
+    unbindInputs(3);
     fxaa();
     if (unified_) sampleFrame();
     // the lettering changes hands at the bridge
@@ -700,6 +717,7 @@ void Renderer::renderBreak(const Frame& f) {
     ugl::set1f(mixProg_, "uPlay", bare ? play : 1.f);
     ugl::set1f(mixProg_, "uLight", 1.f - saturate(brk_.black));
     ugl::drawFullscreen();
+    unbindInputs(2);
     if (unified_) sampleFrame();
     // White on the black; on a light universe it turns to the universe's ink as its world comes up.
     const TransitionHints hi = cur_.u->hints();
@@ -863,6 +881,41 @@ void main() {
     ugl::drawFullscreen();
 }
 
+#ifdef REFALL_WEB
+constexpr float SAMPLE_EVERY = 0.045f;
+
+// WebGL maps no buffers: reading one back makes the page wait for the browser's GPU process to be through with all it was
+// sent (2 to 6 ms a frame, asked after the universe's drawing). So: three buffers in turn, each read once its fence has
+// passed (asked, never waited for), at the frame's very start, before anything is sent; and what the letters see goes
+// from one read to the next (mix), not in steps.
+void Renderer::takeSample() {
+    smp_.mix = std::min(1.f, smp_.mix + std::max(0.f, hudDt_) / SAMPLE_EVERY);
+    const int sw = std::max(1, w_ >> 3), sh = std::max(1, h_ >> 3);
+    if (smp_.w != w_ || smp_.h != h_) return;
+    for (int k = 0; k < 3; k++) {
+        const int b = (smp_.cur + k) % 3; // (cur: the next to fill, the oldest still out)
+        if (!smp_.fence[b]) continue;
+        GLint st = 0;
+        glGetSynciv(smp_.fence[b], GL_SYNC_STATUS, 1, nullptr, &st);
+        if (st != GL_SIGNALED) break;
+        glDeleteSync(smp_.fence[b]);
+        smp_.fence[b] = nullptr;
+        const size_t n = (size_t)sw * sh * 4;
+        if (smp_.px.size() == n && smp_.next.size() == n) // (from what is seen now)
+            for (size_t i = 0; i < n; i++) smp_.px[i] = (unsigned char)(smp_.px[i] + (smp_.next[i] - smp_.px[i]) * smp_.mix + 0.5f);
+        smp_.next.resize(n);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, smp_.pbo[b]);
+        glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)n, smp_.next.data());
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        if (smp_.px.size() != n) smp_.px = smp_.next;
+        smp_.mix = 0.f;
+        smp_.pw = sw;
+        smp_.ph = sh;
+        break; // (one a frame)
+    }
+}
+#endif
+
 // ---- The unified HUD's eyes: the frame (before the HUD is lettered) copied, mipmapped, and its 1/8 scale read back
 // a frame later (no stall); each line reads its box there.
 void Renderer::sampleFrame() {
@@ -894,26 +947,9 @@ void Renderer::sampleFrame() {
         smp_.cur = 0;
     }
 #ifdef REFALL_WEB
-    // WebGL maps no buffers, and reading one back before the GPU is done with it makes the page wait for the GPU (the
-    // CPU and the GPU then take turns, and the waiting CPU heats a chip it shares with an integrated GPU): three buffers
-    // in turn, each read once its fence has passed (asked, never waited for), the oldest first; a frame with none free
-    // copies nothing.
-    for (int k = 0; k < 3; k++) {
-        const int b = (smp_.cur + k) % 3; // (cur: the next to fill, the oldest still out)
-        if (!smp_.fence[b]) continue;
-        GLint st = 0;
-        glGetSynciv(smp_.fence[b], GL_SYNC_STATUS, 1, nullptr, &st);
-        if (st != GL_SIGNALED) break;
-        glDeleteSync(smp_.fence[b]);
-        smp_.fence[b] = nullptr;
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, smp_.pbo[b]);
-        smp_.px.resize((size_t)sw * sh * 4);
-        glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)sw * sh * 4, smp_.px.data());
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-        smp_.pw = sw;
-        smp_.ph = sh;
-    }
-    if (!smp_.fence[smp_.cur]) {
+    // (20 times a second: the copy, its mipmaps and the read are not free on a small GPU; see takeSample)
+    if ((smp_.wait -= hudDt_) <= 0.f && !smp_.fence[smp_.cur]) {
+        smp_.wait = SAMPLE_EVERY;
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glBindTexture(GL_TEXTURE_2D, smp_.tex);
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w_, h_);
@@ -974,7 +1010,13 @@ void Renderer::backdrop(const HudText& h, float x0, float y0, float x1, float y1
         for (int y = ty0; y < ty1; y++)
             for (int x = tx0; x < tx1; x++) {
                 const unsigned char* p = &smp_.px[((size_t)y * smp_.pw + x) * 4];
+#ifdef REFALL_WEB
+                const unsigned char* q = &smp_.next[((size_t)y * smp_.pw + x) * 4];
+                const float k = smp_.mix;
+                const vec3 c((p[0] + (q[0] - p[0]) * k) / 255.f, (p[1] + (q[1] - p[1]) * k) / 255.f, (p[2] + (q[2] - p[2]) * k) / 255.f);
+#else
                 const vec3 c(p[0] / 255.f, p[1] / 255.f, p[2] / 255.f);
+#endif
                 const float l = ugl::luma(c);
                 col = col + c;
                 lum += l;

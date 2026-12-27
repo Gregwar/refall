@@ -993,6 +993,7 @@ void WatercolorUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE0);
     drawPanels(f.panels);
     glDisable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); // (WebGL refuses the two outputs' blending set, even unused, where two textures are drawn: the landscape)
     (void)wp;
 
     // ---- Post.

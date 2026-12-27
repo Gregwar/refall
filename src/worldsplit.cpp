@@ -721,6 +721,8 @@ void prebuild() {
     t.create(4, 4, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
+    ugl::Target o; // (made before the textures are bound: a target's making leaves its own bound)
+    o.create(4, 4, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glUseProgram(g_warpProg);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, t.tex);
@@ -730,8 +732,6 @@ void prebuild() {
     glUniform1i(glGetUniformLocation(g_warpProg, "uDepth"), 1);
     const float I[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     glUniformMatrix4fv(glGetUniformLocation(g_warpProg, "uM"), 1, GL_FALSE, I);
-    ugl::Target o;
-    o.create(4, 4, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glBindFramebuffer(GL_FRAMEBUFFER, o.fbo);
     glViewport(0, 0, 4, 4);
     static GLuint empty = 0;
