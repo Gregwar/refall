@@ -106,7 +106,8 @@ float gnoise3(const vec3& p) {
     return lerpf(a, bb, u.z);
 }
 
-float soilH(float x, float z, const Pond& pd) {
+// (the soil before the pond sinks it, and how much of the pond's depth it loses there)
+static float soilRest(float x, float z, const Pond& pd, float& sinks) {
     float h = 0.2f;
     const float ax = x + 0.5f, az = z + 0.45f, bx = x - 0.55f, bz = z + 0.5f, cx = x, cz = z + 0.72f;
     h += 0.055f * std::exp(-(ax * ax + az * az) * 5.f) + 0.045f * std::exp(-(bx * bx + bz * bz) * 6.f) +
@@ -115,7 +116,13 @@ float soilH(float x, float z, const Pond& pd) {
     h += 0.006f * std::sin(x * 9.f + 1.f) * std::sin(z * 8.f + 2.f);
     const float px = x - pd.x, pz = z - pd.z;
     const float dp = std::sqrt(px * px + pz * pz) / pd.r;
-    h -= pd.depth * (1.f - sstep(0.5f, 1.15f, dp));
+    sinks = 1.f - sstep(0.5f, 1.15f, dp);
+    return h;
+}
+float soilH(float x, float z, const Pond& pd) {
+    float sinks = 0.f;
+    float h = soilRest(x, z, pd, sinks);
+    h -= pd.depth * sinks;
     return h;
 }
 
@@ -143,41 +150,78 @@ void buildSoil(std::vector<Vtx>& out, const Pond& pd, int kind) {
     b.mat = 1.f;
     const float R = cavityR(0.2f) + 0.004f;
     const int NR = 44, NA = 160;
-    auto P = [&](float rr, float a) {
-        const float x = std::cos(a) * rr, z = std::sin(a) * rr;
-        return V3(x, soilH(x, z, pd), z);
-    };
-    auto Nn = [&](float x, float z) {
-        const float e = 0.002f;
-        const float hx = soilH(x + e, z, pd) - soilH(x - e, z, pd), hz = soilH(x, z + e, pd) - soilH(x, z - e, pd);
-        return normalize(V3(-hx, 2.f * e, -hz));
-    };
     const vec4 f0(0, 0, 0, 0);
-    for (int i = 0; i < NR; i++)
-        for (int k = 0; k < NA; k++) {
-            const float r0 = R * i / NR, r1 = R * (i + 1) / NR;
-            const float a0 = TAU_ * k / NA, a1 = TAU_ * (k + 1) / NA;
-            const vec3 p00 = P(r0, a0), p01 = P(r0, a1), p11 = P(r1, a1), p10 = P(r1, a0);
-            for (const vec3* p : {&p00, &p11, &p01, &p00, &p10, &p11}) b.vert(*p, Nn(p->x, p->z), f0);
+    // (each point and its normal worked out once, not for each of its six triangles: built again at every frame while the
+    // soil gives way to the pond, 7 ms of it)
+    // (and what of it does not depend on the pond's depth, once)
+    struct Rest { float x, z, h[5], sinks[5]; }; // (there, then a little to each side, for its slope)
+    static thread_local std::vector<Rest> rest;
+    static thread_local float key[4] = {1e9f, 0.f, 0.f, 0.f};
+    constexpr float e = 0.002f;
+    if (key[0] != pd.x || key[1] != pd.z || key[2] != pd.r) {
+        key[0] = pd.x; key[1] = pd.z; key[2] = pd.r; key[3] = 0.f;
+        rest.clear();
+        for (int i = 0; i <= NR; i++)
+            for (int k = 0; k <= NA; k++) {
+                const float rr = R * i / NR, a = TAU_ * k / NA, x = std::cos(a) * rr, z = std::sin(a) * rr;
+                Rest q{x, z, {}, {}};
+                const float to[5][2] = {{x, z}, {x + e, z}, {x - e, z}, {x, z + e}, {x, z - e}};
+                for (int j = 0; j < 5; j++) q.h[j] = soilRest(to[j][0], to[j][1], pd, q.sinks[j]);
+                rest.push_back(q);
+            }
+    }
+    std::vector<vec3> at(rest.size()), nr(rest.size());
+    for (size_t i = 0; i < rest.size(); i++) {
+        const Rest& q = rest[i];
+        float h[5];
+        for (int j = 0; j < 5; j++) { h[j] = q.h[j]; h[j] -= pd.depth * q.sinks[j]; }
+        at[i] = V3(q.x, h[0], q.z);
+        nr[i] = normalize(V3(-(h[1] - h[2]), 2.f * e, -(h[3] - h[4])));
+    }
+    out.reserve(out.size() + (size_t)NA * (NR + 14) * 6);
+    // (its triangles once too, their heights and slopes set in them)
+    static thread_local std::vector<Vtx> top;
+    static thread_local std::vector<int> of;
+    if (top.empty() || key[3] != 1.f) {
+        key[3] = 1.f;
+        top.clear();
+        of.clear();
+        B t{&top};
+        t.mat = 1.f;
+        for (int i = 0; i < NR; i++)
+            for (int k = 0; k < NA; k++) {
+                const int o = i * (NA + 1) + k, p00 = o, p01 = o + 1, p10 = o + NA + 1, p11 = o + NA + 2;
+                for (const int p : {p00, p11, p01, p00, p10, p11}) {
+                    t.vert(at[p], nr[p], f0);
+                    of.push_back(p);
+                }
+            }
+    } else
+        for (size_t i = 0; i < top.size(); i++) {
+            const vec3 &q = at[of[i]], &n = nr[of[i]];
+            top[i].p[1] = q.y;
+            top[i].n[0] = n.x; top[i].n[1] = n.y; top[i].n[2] = n.z;
         }
-    // the section against the glass: the cavity's own profile, up to the soil
+    out.insert(out.end(), top.begin(), top.end());
+    // the section against the glass: the cavity's own profile, up to the soil (each point once here too)
     b.mat = 2.f;
-    for (int k = 0; k < NA; k++) {
-        const float a0 = TAU_ * k / NA, a1 = TAU_ * (k + 1) / NA;
-        auto col = [&](float a, int i) {
-            // row i of the column at angle a: from the floor up to the soil's height at the glass
-            const float top = soilH(std::cos(a) * R, std::sin(a) * R, pd);
+    std::vector<vec3> col((NA + 1) * 15), nc(NA + 1);
+    for (int k = 0; k <= NA; k++) {
+        const float a = TAU_ * k / NA, top = soilH(std::cos(a) * R, std::sin(a) * R, pd);
+        nc[k] = normalize(V3(std::cos(a), 0, std::sin(a)));
+        for (int i = 0; i <= 14; i++) { // from the floor up to the soil's height at the glass
             const float y = JT + 0.0005f + (top - JT - 0.0005f) * i / 14.f;
             const float r = cavityR(y);
-            return V3(std::cos(a) * r, y, std::sin(a) * r);
-        };
+            col[k * 15 + i] = V3(std::cos(a) * r, y, std::sin(a) * r);
+        }
+    }
+    for (int k = 0; k < NA; k++)
         for (int i = 0; i < 14; i++) {
-            const vec3 p00 = col(a0, i), p01 = col(a1, i), p11 = col(a1, i + 1), p10 = col(a0, i + 1);
-            const vec3 n0 = normalize(V3(std::cos(a0), 0, std::sin(a0))), n1 = normalize(V3(std::cos(a1), 0, std::sin(a1)));
+            const vec3 &p00 = col[k * 15 + i], &p01 = col[k * 15 + 15 + i], &p11 = col[k * 15 + 16 + i], &p10 = col[k * 15 + i + 1];
+            const vec3 &n0 = nc[k], &n1 = nc[k + 1];
             b.vert(p00, n0, f0); b.vert(p01, n1, f0); b.vert(p11, n1, f0);
             b.vert(p00, n0, f0); b.vert(p11, n1, f0); b.vert(p10, n0, f0);
         }
-    }
 }
 
 void buildPond(std::vector<Vtx>& out, const Pond& pd, float level) {
