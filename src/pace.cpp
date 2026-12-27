@@ -169,7 +169,7 @@ void FramePace::wait() {
     fence_ = now;
 }
 
-void FramePace::shown(const char* scene, double song, int lateSound) {
+void FramePace::shown(const char* scene, double song, int lateSound, bool play) {
     if (!q_[0][0]) return;
     const auto now = Clock::now();
     const double ms = std::chrono::duration<double, std::milli>(now - shown_).count();
@@ -184,11 +184,13 @@ void FramePace::shown(const char* scene, double song, int lateSound) {
     worst_ = std::max(worst_, ms);
     late_ += ms > 20.0;
     sound_ += lateSound;
-    songN_++;
-    over17_ += ms > 17.7; // (a screen's own 16.7, a millisecond of the clock's grain)
-    over20_ += ms > 20.0;
-    over33_ += ms > 33.0;
-    songMax_ = std::max(songMax_, ms);
+    if (play) {
+        songN_++;
+        over17_ += ms > 17.7; // (a screen's own 16.7, a millisecond of the clock's grain)
+        over20_ += ms > 20.0;
+        over33_ += ms > 33.4;
+        songMax_ = std::max(songMax_, ms);
+    }
     if (!log_) {
         if (std::chrono::duration<double>(now - since_).count() >= 10.0) { n_ = 1; since_ = now; late_ = gpuN_ = sound_ = 0; sum_ = worst_ = cpu_ = gpu_ = gpuWorst_ = 0; }
         return;
@@ -200,8 +202,8 @@ void FramePace::shown(const char* scene, double song, int lateSound) {
         gpuprofile::hitch();
     }
     if (std::chrono::duration<double>(now - since_).count() < 10.0) return;
-    std::printf("[pace] %s, song %.0f s: %.1f fps, %.0f%% late, worst %.0f ms; CPU %.1f ms, GPU %.1f ms, worst %.1f; sound late %d\n", scene, song,
-                1000.0 * (n_ - 1) / sum_, 100.0 * late_ / (n_ - 1), worst_, cpu_ / n_, gpuN_ ? gpu_ / gpuN_ : -1.0, gpuWorst_, sound_);
+    std::printf("[pace] %s, song %.0f s: %.1f fps, %.0f%% late, worst %.0f ms; CPU %.1f ms, GPU %.1f ms, worst %.1f; sound late %d; of %d in play %d over 17.7, %d over 20, %d over 33, worst %.0f\n", scene, song,
+                1000.0 * (n_ - 1) / sum_, 100.0 * late_ / (n_ - 1), worst_, cpu_ / n_, gpuN_ ? gpu_ / gpuN_ : -1.0, gpuWorst_, sound_, songN_, over17_, over20_, over33_, songMax_);
     n_ = late_ = gpuN_ = sound_ = 0;
     sum_ = worst_ = cpu_ = gpu_ = gpuWorst_ = 0;
 }

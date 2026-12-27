@@ -495,7 +495,7 @@ private:
             const double turns = std::max(1.0, std::ceil((std::chrono::steady_clock::now() - last) / period));
             last += std::chrono::duration_cast<std::chrono::steady_clock::duration>(period * turns);
             std::this_thread::sleep_until(last);
-            framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate());
+            framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate(), inPlay());
             return;
         }
 #endif
@@ -526,9 +526,10 @@ private:
         // through PRIME offload), and every key press waits behind them. REFALL_FRAME_QUEUE=1 lets it queue.
         static const bool queue = std::getenv("REFALL_FRAME_QUEUE") != nullptr;
         if (!queue) framePace_.wait();
-        framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate());
+        framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate(), inPlay());
     }
 #ifndef REFALL_WEB
+    bool inPlay() const { return mode_ != MODE_MENU && track_ && break_ == BREAK_OFF && !paused_ && pendingUniverse_.index < 0 && trackAge_ > 0.5f; }
     FramePace framePace_;
     WorldPace worldPace_;
     bool paced() const { return testVsync() > 0.0 || (win_ && !offline_); } // (offline renders: always at their best)

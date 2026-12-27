@@ -17,7 +17,7 @@ public:
     void start();         // (the GL functions loaded)
     void drawn();         // the frame's commands are all sent
     void wait();          // it has been given to the screen: how long to wait before the next one is prepared
-    void shown(const char* scene, double song, int lateSound); // then
+    void shown(const char* scene, double song, int lateSound, bool play); // then (play: a level under way, its frames counted)
     void pause();         // the frame under way isn't counted (a universe made in it)
     void begin();         // the first frame of a level
     double takeGpu();     // the GPU's time a frame since the last call, ms (-1: too few frames to tell)

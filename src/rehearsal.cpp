@@ -154,6 +154,7 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         u.setLevel(2, 0.95f, 1.8f, 1.f);
         r.play(4, 0.1f);
         r.music.inDrop = true;
+        r.music.dropFor = 4.f;
         r.music.toDrop = -1.f;
         u.drop(1.f);
         r.play(3, 0.03f);
@@ -162,6 +163,7 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         r.play(4, 0.1f);
         r.play(4, 0.5f);
         r.music.inDrop = false;
+        r.music.dropFor = -1.f;
         u.dropEnd();
         r.play(6, 0.1f);
         r.play(2, 0.5f);
