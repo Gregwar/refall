@@ -1041,7 +1041,6 @@ void PixelUniverse::render(const Frame& f, GLuint fbo) {
     if (!f.bare) {
         drawWell(g);
         drawStack(g);
-        rings_.light(cv_, VAR(variant_), pal_, bx0_, by0_, bx0_ + 10 * CELL, by0_ + 20 * CELL);
     }
     const int hop = ws.bounce > 0 ? 1 : 0;
     if (!f.bare) drawSide(g, items, hop);
