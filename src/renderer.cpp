@@ -230,11 +230,11 @@ void Renderer::resize(int width, int height) {
 // Universes
 // =====================================================================================================
 
-Renderer::Slot Renderer::make(int index, const SongLook& look, int level, float energy) {
+Renderer::Slot Renderer::make(int index, const SongLook& look, int level, float energy, int share) {
     Slot s;
     s.index = std::clamp(index, 0, universes::count() - 1);
     s.u = universes::entry(s.index).make();
-    if (!s.u->init(w_, h_)) std::fprintf(stderr, "[gl] warning: universe %s init reported a GL error\n", universes::entry(s.index).name);
+    if (!s.u->init(w_ / share, h_ / share)) std::fprintf(stderr, "[gl] warning: universe %s init reported a GL error\n", universes::entry(s.index).name);
     s.u->setSceneLines(sceneLinesFor(look));
     s.u->setSong(look, 0.f);
     s.u->setLevel(level, energy, 0.f, 0.f);

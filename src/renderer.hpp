@@ -127,7 +127,7 @@ private:
         std::unique_ptr<Universe> u;
         int index = -1;
     };
-    Slot make(int index, const SongLook& look, int level, float energy);
+    Slot make(int index, const SongLook& look, int level, float energy, int share = 1); // (share: at 1 / share of the size)
     void finishChange();
     template <class F> void each(F f) {
         if (cur_.u) f(*cur_.u);

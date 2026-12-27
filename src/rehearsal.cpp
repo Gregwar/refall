@@ -99,13 +99,15 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
     auto since = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
     const bool drop0 = inDrop_, bonus0 = bonus_;
     inDrop_ = bonus_ = false;
-    Slot s = make(index, look, 0, 0.3f);
+    // (a quarter of the size: the same programs, little for the GPU to draw)
+    const int SHARE = 4;
+    Slot s = make(index, look, 0, 0.3f, SHARE);
     inDrop_ = drop0;
     bonus_ = bonus0;
     if (!s.u) return;
     s.u->setWorldScale(worldScale);
     const double made = since();
-    Rehearsal r(*s.u, w_, h_, time, look.seed ^ 0x5EEDull, look);
+    Rehearsal r(*s.u, w_ / SHARE, h_ / SHARE, time, look.seed ^ 0x5EEDull, look);
     Universe& u = *s.u;
     const int scene = (int)std::ceil(sceneLinesFor(look));
     // the world alone, the setup, then the game
