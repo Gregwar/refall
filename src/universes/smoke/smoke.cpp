@@ -211,6 +211,7 @@ bool SmokeUniverse::init(int width, int height) {
     glBindVertexArray(0);
 
     buildNoise();
+    if (!organ_.init()) return false;
     if (const char* b = std::getenv("REFALL_SMOKE_BLOCK")) blockStyle_ = std::clamp(std::atoi(b), 0, 6);
     glGenTextures(1, &occTex_);
     glBindTexture(GL_TEXTURE_2D, occTex_);
@@ -322,6 +323,7 @@ void SmokeUniverse::createTargets() {
     const int sh = std::max(90, std::min(540, height_ / 2));
     const int sw = std::max(160, (int)std::lround((float)sh * width_ / height_));
     smokeT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    organ_.resize(sw, sh);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     int w = width_, h = height_;
     for (int i = 0; i < BLOOM_MIPS; i++) {
@@ -340,6 +342,7 @@ SmokeUniverse::~SmokeUniverse() {
         glDeleteProgram(p);
     for (GLuint v : {tileVao_, spriteVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, tileVbo_, spriteVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
+    organ_.destroy();
     if (volTex_) glDeleteTextures(1, &volTex_);
     if (noiseTex_) glDeleteTextures(1, &noiseTex_);
     if (occTex_) glDeleteTextures(1, &occTex_);
@@ -384,7 +387,6 @@ void SmokeUniverse::setSong(const SongLook& look, float seconds) {
 void SmokeUniverse::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
-    if (level < 2) inDrop_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
@@ -399,12 +401,6 @@ void SmokeUniverse::setLevel(int level, float energy, float seconds, float impac
     lvT_ = 0.f;
     lvDur_ = std::clamp(seconds, rising ? 1.0f : 2.0f, 6.f);
     if (rising) swell_ = std::max(swell_, 0.25f + 0.5f * impact);
-}
-
-// The drop's first downbeat: for the whole drop, smoke curls out of the beam still holding its light.
-void SmokeUniverse::drop(float strength) {
-    if (level_ >= 2) inDrop_ = true;
-    spill_ = std::max(spill_, 0.4f * strength); // it starts spilling at once, then fills in
 }
 
 void SmokeUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
@@ -654,7 +650,7 @@ void SmokeUniverse::simulate(const Game& game, const MusicState& music, float dt
     surgeIn_ = approach(surgeIn_, 0.f, 1.3f, dt);
     surge_ = approach(surge_, surgeIn_, 6.f, dt);
     swell_ = approach(swell_, 0.f, 0.55f, dt);
-    spill_ = approach(spill_, inDrop_ ? 1.f : 0.f, inDrop_ ? 0.7f : 0.4f, dt);
+    organ_.step(music, wdt);
     blastT_ += dt;
     const float blast = blastT_ < 4.f ? (1.f - smoothstepf(0.6f, 4.f, blastT_)) : 0.f;
     iris_ = approach(iris_, 0.25f * blast, 2.f, dt);
@@ -1033,9 +1029,9 @@ void SmokeUniverse::drawSmoke() {
     const float blast = blastT_ < 4.f ? smoothstepf(0.f, 0.25f, blastT_) * (1.f - smoothstepf(1.f, 4.f, blastT_)) : 0.f;
     const vec3 ax = lampAxis();
     const float lightOn = lamp_;
-    // (the light never pulses with the beat or the kicks: the section and the drop's swell set it)
+    // (the light never pulses with the beat or the kicks: the section sets it)
     const float gain = cur_.gain * (0.95f + 0.15f * wm + 0.5f * wp + 0.6f * swell_) *
-                       lightOn * (1.f - 0.6f * thick);
+                       lightOn * (1.f - 0.6f * thick) * organ_.lamp();
 
     glBindFramebuffer(GL_FRAMEBUFFER, smokeT_.fbo);
     glViewport(0, 0, smokeT_.w, smokeT_.h);
@@ -1063,7 +1059,6 @@ void SmokeUniverse::drawSmoke() {
     set1f(progSmoke_, "uBlastA", blast * 0.9f);
     set1f(progSmoke_, "uThick", thick * 1.0f + overFog_ * 0.3f);
     set1f(progSmoke_, "uSeed", seedF_);
-    set1f(progSmoke_, "uSpill", 1.0f * spill_ * lightOn * (1.f - thick));
     glDisable(GL_BLEND);
     ugl::drawFullscreen();
 }
@@ -1135,7 +1130,6 @@ void SmokeUniverse::render(const Frame& f, GLuint fbo) {
         set1i(progComp_, "uSmokeT", 0);
         set1i(progComp_, "uNoise", 1);
         set2f(progComp_, "uSmokeTexel", 1.f / smokeT_.w, 1.f / smokeT_.h);
-        set1f(progComp_, "uSmokeSoft", spill_);
         set4f(progComp_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set1f(progComp_, "uPx", px_);
         set1f(progComp_, "uTime", worldTime_);
@@ -1158,6 +1152,15 @@ void SmokeUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progComp_, "uWorld", world);
         ugl::drawFullscreen();
         glActiveTexture(GL_TEXTURE0);
+    }
+    {
+        smoke_organ::Look l;
+        for (int i = 0; i < 7; i++) l.piece[i] = cur_.piece[i];
+        l.on = lightOn * (1.f - smoothstepf(0.f, 0.85f, bridge_.amount));
+        l.viewC = viewC_; l.viewH = viewH_; l.eye = camDist_;
+        l.well = bare_ ? vec4(1e4f, 1e4f, 1e4f + 1.f, 1e4f + 1.f) : vec4(-WELL_X, -WELL_Y, WELL_X, WELL_Y);
+        l.seed = seedF_;
+        organ_.draw(l, game, bare_, volTex_, sceneT_.fbo, width_, height_);
     }
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
