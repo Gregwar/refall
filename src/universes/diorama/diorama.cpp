@@ -34,14 +34,6 @@ using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
 
-GLuint compileStage(GLenum type, const std::string& src) {
-    GLuint s = glCreateShader(type);
-    const char* c = src.c_str();
-    ugl::shaderSource(s, type, c);
-    glCompileShader(s);
-    return s;
-}
-
 vec3 hex(uint32_t c) {
     return {srgbToLinear(((c >> 16) & 255) / 255.f), srgbToLinear(((c >> 8) & 255) / 255.f), srgbToLinear((c & 255) / 255.f)};
 }
@@ -474,13 +466,7 @@ void cellsMin(const int (*k)[2], int& minx, int& miny) {
 // =========================================================================================================
 
 GLuint DioramaUniverse::compile(const char* vs, const char* fs, const char* name) {
-    GLuint p = glCreateProgram();
-    GLuint a = compileStage(GL_VERTEX_SHADER, vs), b = compileStage(GL_FRAGMENT_SHADER, fs);
-    glAttachShader(p, a);
-    glAttachShader(p, b);
-    glLinkProgram(p);
-    ugl::checkProgram(p, a, b, name);
-    return p;
+    return ugl::program(vs, fs, name);
 }
 
 bool DioramaUniverse::init(int width, int height) {

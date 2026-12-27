@@ -39,15 +39,6 @@ using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
 
-GLuint compileStage(GLenum type, const char* src) {
-    GLuint s = glCreateShader(type);
-    ugl::shaderSource(s, type, src);
-    glCompileShader(s);
-    return s;
-}
-
-
-
 constexpr float WELL_HX = 5.f, WELL_HY = 10.f;
 
 float hashf(float x) { float s = std::sin(x * 12.9898f) * 43758.5453f; return s - std::floor(s); }
@@ -120,13 +111,7 @@ GLuint SumiUniverse::compile(const char* vs, const char* fs, const char* name) {
     std::string f(fs);
     size_t nl = f.find('\n');
     f.insert(nl + 1, shaders::NOISE_GLSL);
-    GLuint p = glCreateProgram();
-    GLuint a = compileStage(GL_VERTEX_SHADER, vs), b = compileStage(GL_FRAGMENT_SHADER, f.c_str());
-    glAttachShader(p, a);
-    glAttachShader(p, b);
-    glLinkProgram(p);
-    ugl::checkProgram(p, a, b, name);
-    return p;
+    return ugl::program(vs, f.c_str(), name);
 }
 
 bool SumiUniverse::init(int width, int height) {
