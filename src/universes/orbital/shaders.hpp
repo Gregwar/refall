@@ -452,6 +452,7 @@ uniform float uTwinkle, uTime, uStars;
 uniform vec3 uEyeP;
 uniform float uAlt, uR;
 uniform mat4 uVP;
+uniform vec3 uSLook, uSCamR, uSCamU;  // the station's camera (the sky's own but in a drop)
 // the stars' draw, without a sine (an integrated GPU's sine of such large angles repeats: the stars line up in a grid)
 float starHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 rayDir(vec2 uv) { return normalize(uLook + uCamR * (uv.x * 2.0 - 1.0) * uTan.x + uCamU * (uv.y * 2.0 - 1.0) * uTan.y); }
@@ -483,7 +484,8 @@ void main() {
         float depth = 1.0;
         if (disc > 0.0 && b < 0.0) {
             float t = c0 / (-b + sqrt(disc));
-            vec4 cp = uVP * vec4(d * t, 1.0);
+            vec3 ds = normalize(uSLook + uSCamR * (vUv.x * 2.0 - 1.0) * uTan.x + uSCamU * (vUv.y * 2.0 - 1.0) * uTan.y);
+            vec4 cp = uVP * vec4(ds * t, 1.0);
             depth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0);
         }
         gl_FragDepth = depth;
@@ -546,7 +548,6 @@ out vec3 vLoc;
 flat out vec4 vMat;   // material, p0, p1, p2
 flat out vec4 vCol;
 flat out vec4 vExt;   // glow, size u, size v, face/region
-flat out float vSpin; // its ring's turn (taken off the drop's chase)
 )";
 
 inline const char* BOX_VS = R"(#version 330 core
@@ -568,7 +569,6 @@ void main() {
     vMat = vec4(iX.w, iY.w, iZ.w, iE.y);
     vCol = iC;
     vExt = vec4(iE.z, sz, face);
-    vSpin = iE.w;
     gl_Position = uVP * vec4(P - uEye, 1.0);
 }
 )";
@@ -668,7 +668,6 @@ void main() {
     vMat = vec4(iX.w, iY.w, iZ.w, iE.y);
     vCol = iC;
     vExt = vec4(iE.z, sz, region + 4.0 + float(shape) * 10.0);
-    vSpin = iE.w;
     gl_Position = uVP * vec4(P - uEye, 1.0);
 }
 )";
@@ -708,7 +707,6 @@ in vec3 vLoc;
 flat in vec4 vMat;
 flat in vec4 vCol;
 flat in vec4 vExt;
-flat in float vSpin;
 out vec4 frag;
 uniform vec3 uEye;
 uniform vec3 uKeyDir, uKeyC, uEarthC, uAmbC, uEnvUp, uEnvDown;
@@ -720,22 +718,16 @@ uniform mat4 uShadowVP;
 uniform vec3 uShadowO;
 uniform float uShadowTexel, uShadowBias;
 uniform float uTime, uLights, uBridge, uNight;
+uniform vec2 uNear;            // what comes nearer than this dissolves (a drop flying through the works; 0: none)
 uniform vec3 uBridgeCol;
 uniform vec3 uWindowC, uLandA, uLandB, uLake, uRock, uTownC, uCloudC;
 uniform float uRingDay;
-uniform vec4 uChase;     // the drop's heads of light: wheel's head - its turn, great ring's head - its turn, strength, base
-uniform vec3 uChaseC;
+uniform vec3 uStripC;    // the strips of light along the rings
 // the ring's land round its angle: its noise at q blended, near the wrap, with the noise one turn back (q.x - the turn's
 // length times the noise's scale k), so the end meets the start
 float gWrapC = 0.0, gWrapW = 0.0;
 float fbmW(vec2 p, float k) { float a = fbm(p); return gWrapW > 0.0 ? mix(a, fbm(p - vec2(gWrapC * k, 0.0)), gWrapW) : a; }
 float vnoiseW(vec2 p, float k) { float a = vnoise(p); return gWrapW > 0.0 ? mix(a, vnoise(p - vec2(gWrapC * k, 0.0)), gWrapW) : a; }
-// the chase at a ring's local angle (heads of light sweeping round, each with a tail)
-float chase(float a, float head, float heads) {
-    float x = (head - a) / TAU * heads;
-    x -= floor(x);
-    return exp(-x * 9.0) + 0.6 * exp(-(1.0 - x) * 40.0);
-}
 float shadowAt(vec3 P, vec3 N) {
     vec4 s = uShadowVP * vec4(P - uShadowO + N * uShadowBias * 2.0, 1.0);
     vec3 q = s.xyz / s.w * 0.5 + 0.5;
@@ -847,14 +839,12 @@ void main() {
         alb *= 1.0 - 0.18 * seam * (1.0 - far);
         alb = mix(alb, vec3(0.05, 0.06, 0.08), win);
         emit = uWindowC * win * mix(lit, 0.75, far) * (0.35 + 0.65 * uLights) * vExt.x;
-        // on the wheel: a strip of light along each face of the tube, the drop's chase running round it
+        // on the wheel: a strip of light along each face of the tube
         if (floor((vExt.w - 4.0) / 10.0 + 0.01) == 3.0) {
             float r = sz.y / PI;
-            float aa = vMat.y + uv.x * vMat.z / max(2.0 * sz.x, 1e-3);
             float sd = abs(abs(uv.y) - 0.5 * PI * r);
             float strip = 1.0 - smoothstep(0.18, 0.18 + px * 1.5, sd);
-            float ch = chase(aa, uChase.x + vSpin, 2.0);
-            emit += uChaseC * strip * (uChase.w + ch * uChase.z * 3.0);
+            emit += uStripC * strip;
         }
         spec = 0.2;
         gloss = 40.0;
@@ -916,10 +906,9 @@ void main() {
             float dotsL = smoothstep(0.3, 0.0, abs(fract(uv.x / (sz.y * 0.025)) - 0.5) - 0.2);
             float far = smoothstep(0.1, 0.4, px / (sz.y * 0.025));
             emit = uWindowC * rows * mix(dotsL, 0.5, far) * 0.6 * (0.35 + 0.65 * uLights);
-            // a band of light along the hull, the drop's chase running round it
-            float aa = vMat.y + uv.x * vMat.z / max(2.0 * sz.x, 1e-3);
+            // a band of light along the hull
             float band2 = 1.0 - smoothstep(0.035, 0.035 + px / sz.y * 1.5, abs(abs(y) - 0.36));
-            emit += uChaseC * band2 * (uChase.w * 0.6 + chase(aa, uChase.y + vSpin, 4.0) * uChase.z * 3.0);
+            emit += uStripC * band2 * 0.6;
         } else {
             // the rim walls: glass and steel
             alb = vec3(0.08, 0.1, 0.13);
@@ -1002,6 +991,11 @@ R"(        vec2 g = vec2(lon * 18.0 / TAU, lat * 12.0 / PI);
     c += emit;
     c = mix(c, uBridgeCol, uBridge);
     if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+    if (uNear.y > 0.0) {
+        float nk = smoothstep(uNear.x, uNear.y, length(vP - uEye));
+        if (nk < 1.0) alpha = clamp(alpha * nk + (hash(gl_FragCoord.xy) - 0.5) * 0.24 * step(0.02, nk), 0.0, 1.0);
+        if (alpha <= 0.0) discard;
+    }
     frag = vec4(min(c, vec3(64.0)), alpha);
 }
 )";
@@ -1034,6 +1028,7 @@ layout(location = 3) in vec4 i2;   // direction (thrusters: the plume's), mode
 uniform mat4 uVP;
 uniform vec3 uEye, uCamR, uCamU;
 uniform float uMinPx;              // the size of a pixel at one meter
+uniform vec2 uNear;                // (as the solids')
 out vec2 vLocal;
 flat out vec4 vB;
 flat out float vMode;
@@ -1047,6 +1042,7 @@ void main() {
     float minS = uMinPx * d * 2.4;
     float s = max(i0.w, minS);
     vDim = min(1.0, sq(i0.w / minS) + 0.3);
+    if (uNear.y > 0.0) vDim *= smoothstep(uNear.x, uNear.y, d);
     vec3 w;
     if (mode == 2) {
         // a plume along its direction, seen across

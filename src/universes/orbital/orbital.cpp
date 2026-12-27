@@ -25,10 +25,8 @@
 //
 // The song: calm is a quiet station (few lamps); mid lights more lamps, the nav lights blink every two beats and a
 // few drones make their rounds; a peak lights everything, more drones, welding sparks on the beat grid, lamps lifted
-// by the kicks. **The drop** (a real one only, not a chorus) switches every lamp on in a sequence from the core
-// outward, spins the rings up and sends heads of light chasing round them on the beat (round the wheel every two
-// bars, round the great ring every four); before the wheel exists, the drones gather into a halo round the station
-// and chase their lights round it. Slow motion is an eclipse (the sunlight fades, the windows glow). Game over powers
+// by the kicks. **The drop** is one of three journeys (drops.hpp), drawn for each: the station and its camera leave ahead
+// of it, in one continuous move, to be there on its first beat, and come back after it. Slow motion is an eclipse (the sunlight fades, the windows glow). Game over powers
 // the station down from its rim inward; a new game takes the modules away (they shrink back) to the capsule.
 //
 // Around a song: the setup powers the station up from the core outward as the camera eases in; the teardown powers it
@@ -51,6 +49,7 @@
 
 #include "layout.hpp"
 #include "universes/orbital/builder.hpp"
+#include "universes/orbital/drops.hpp"
 #include "universes/orbital/shaders.hpp"
 #include "universes/registry.hpp"
 
@@ -208,6 +207,8 @@ constexpr int MAX_SPARKS = 600;
 // =====================================================================================================
 // Setup
 // =====================================================================================================
+
+OrbitalUniverse::OrbitalUniverse() = default;
 
 bool OrbitalUniverse::init(int width, int height) {
     if (const char* b = std::getenv("REFALL_ORBITAL_BLOCK")) blockStyle_ = std::clamp(std::atoi(b), 0, 4);
@@ -376,9 +377,14 @@ bool OrbitalUniverse::init(int width, int height) {
     glReadBuffer(GL_NONE);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+    drop_ = std::make_unique<Drop>();
+    drop_->init();
     buildPlan();
     pal_ = basePal_ = paletteOf(0);
     resize(width, height);
+    // (the drops' programs, drawn once now: their first drop doesn't wait for the driver)
+    for (GLuint p : {drop_->progDawn, drop_->progSheet, drop_->progStorm}) ugl::warm(p, skyT_.fbo);
+    ugl::warm(drop_->progIce, msFbo_);
     return glGetError() == GL_NO_ERROR;
 }
 
@@ -467,6 +473,7 @@ void OrbitalUniverse::setSong(const SongLook& t, float seconds) {
     variant_ = v;
     seed_ = t.seed ? t.seed : 1;
     rng_ = Rng(seed_ ^ 0x0B17ull);
+    drop_->draw = Rng(seed_ ^ 0xD809ull);
     if (seconds <= 0.f) palSet_ = false;
 }
 
@@ -493,7 +500,7 @@ void OrbitalUniverse::setLevel(int level, float energy, float seconds, float imp
 
 void OrbitalUniverse::drop(float strength) {
     dropMode_ = true;
-    swell_ = std::max(swell_, 0.5f + 0.5f * strength);
+    (void)strength;
 }
 
 void OrbitalUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
@@ -680,7 +687,7 @@ void OrbitalUniverse::buildBoard(const Game& g) {
             if (same(x + dx[i], y + dy[i])) m |= 1 << i;
         return m;
     };
-    const float glow = 0.25f * wp_ + 0.35f * life_;
+    const float glow = 0.25f * wp_ + 0.35f * drop_->s;
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -935,6 +942,8 @@ void OrbitalUniverse::updateCamera(float dt) {
     const vec3 dirA = normalize(fwd + right * (sx * tanH_ * aspect_) + upv * (sy * tanH_));
     const float D = F / tanH_ * (1.f + 0.7f * away_ * away_);
     eye_ = camA_ - dirA * D;
+    camSx_ = sx;
+    camSy_ = sy;
     {
         // never inside the planet's air
         const vec3 r = eye_ - EARTH_C;
@@ -1006,20 +1015,6 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     }
     wm_ = smoothstepf(0.2f, 1.f, lv_);
     wp_ = smoothstepf(1.1f, 2.f, lv_);
-    // a real drop, not a chorus (both rise into a peak): from the HUD's section, else from the music's pace
-    bool sectionKnown = false, sectionDrop = false;
-    for (const HudText& h : f.hud)
-        if (h.role == HUD_SECTION) {
-            sectionKnown = true;
-            sectionDrop = h.text == "DROP";
-        }
-    const bool isDrop = dropMode_ && overT_ < 0.f && (sectionKnown ? sectionDrop : !music.hasSong || music.speed > 1.26f);
-    if (isDrop && !wasDrop_) dropSeq_ = 0.f;
-    wasDrop_ = isDrop;
-    dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 1.2f : 0.35f, dt);
-    life_ = smoothstepf(0.f, 1.f, dropAmt_);
-    dropSeq_ = isDrop ? std::min(1.3f, dropSeq_ + dt * 0.5f) : approach(dropSeq_, 0.f, 0.25f, dt);
-    halo_ = approach(halo_, isDrop ? 1.f : 0.f, isDrop ? 0.5f : 0.3f, dt);
     groupOn_[0] = 1.f;
     groupOn_[1] = approach(groupOn_[1], lv_ > 0.6f ? 1.f : 0.f, 1.2f, dt);
     groupOn_[2] = approach(groupOn_[2], lv_ > 1.5f ? 1.f : 0.f, 1.2f, dt);
@@ -1138,12 +1133,10 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         if (RG.first < 0) continue;
         bool all = true;
         for (int i = RG.first; i <= RG.last && all; i++) all = plan_[i].state == 2 && !plan_[i].fading;
-        const float target = all ? RG.baseW + RG.peakW * (r == 1 ? 0.6f * wm_ + wp_ : wp_) + RG.dropW * life_ : 0.f;
+        const float target = all ? RG.baseW + RG.peakW * (r == 1 ? 0.6f * wm_ + wp_ : wp_) : 0.f;
         RG.w = approach(RG.w, target, r == 1 ? 0.45f : 0.35f, dt);
         RG.spin = std::fmod(RG.spin + RG.w * wdt, TAU);
     }
-    wheelSpin_ = rings_[1].spin;
-    greatSpin_ = rings_[2].spin;
     planetSpin_ += wdt * 0.0012f;
     cloudSpin_ += wdt * 0.0016f;
 
@@ -1153,6 +1146,15 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     powerDown_ = smoothstepf(0.05f, 0.8f, f.teardown);
     away_ = std::max(1.f - smoothstepf(0.f, 0.8f, f.setup), smoothstepf(0.1f, 1.f, f.teardown));
     updateCamera(dt);
+    drop_->update(dropMode_ && overT_ < 0.f && (!music.hasSong || music.inDrop), music, overT_ < 0.f, wdt, built_ > stageFirst_[2]);
+    dropCamera();
+    const float dk = drop_->s; // how far a drop's move is
+    // the sky's camera: the station's, but in a drop
+    const vec3 skyL = dk > 0.f ? drop_->cam.L : look_, skyR = dk > 0.f ? drop_->cam.R : camR_, skyU = dk > 0.f ? drop_->cam.U : camU_;
+    const vec3 skyE = dk > 0.f ? drop_->cam.E : eye_ - EARTH_C, skySun = dk > 0.f ? drop_->sunDir : pal_.sunDir;
+    // (its camera flying through works as big as the planet: what comes near dissolves)
+    const float nearA = dk > 0.f && drop_->whole ? 0.5f * (length(skyE) - R_PLANET) * smoothstepf(0.f, 0.3f, dk) : 0.f;
+    const float ring = dk > 0.f && drop_->which == Drop::RING_OF_DAWN ? dk : 0.f; // (RING OF DAWN's)
 
     // ---- Sparks: welding on the beat grid at a peak (every two beats), the kicks adding a few.
     {
@@ -1262,7 +1264,6 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             b.emitK = emitK;
             b.glowK = 1.f;
             b.towns = 0.f;
-            b.chaseOff = m.ring > 0 ? -rings_[m.ring].spin : 0.f;
             const vec3 cw = b.xf.at(m.pivot);
             m.order = saturate(length(cw - frameA_[0]) / std::max(camF_ * 1.1f, 1.f));
             emitModule(b, m, i);
@@ -1309,7 +1310,6 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
                 b.light(seat, std::max(0.6f, m.extent * 0.22f), lerp(pal_.lamp, vec3(1.f), 0.5f), m.latch * 1.6f);
             }
         }
-        b.chaseOff = 0.f;
         {
             int works = 0;
             for (int i = stageFirst_[6]; i < stageFirst_[7] && i < (int)plan_.size(); i++) works += plan_[i].state == 2 && !plan_[i].fading ? 1 : 0;
@@ -1332,9 +1332,9 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     uploadParts();
 
     // =========================================================== the planet and space (reduced resolution)
-    const float sunVis = pal_.sunVis * (1.f - 0.85f * slow_);
-    const vec3 keyDir = normalize(pal_.keyDir);
-    const vec3 keyC = pal_.keyC * pal_.keyK * (1.f - 0.85f * slow_) * (1.f + 0.1f * wp_ + 0.12f * life_);
+    const float sunVis = (dk > 0.f ? drop_->sunVis : pal_.sunVis) * (1.f - 0.85f * slow_);
+    const vec3 keyDir = dk > 0.f ? normalize(lerp(normalize(pal_.keyDir), drop_->keyDir, dk)) : normalize(pal_.keyDir);
+    const vec3 keyC = (dk > 0.f ? lerp(pal_.keyC * pal_.keyK, drop_->keyC, dk) : pal_.keyC * pal_.keyK) * (1.f - 0.85f * slow_) * (1.f + 0.1f * wp_);
     {
         skyT_.bind();
         glDisable(GL_BLEND);
@@ -1343,19 +1343,19 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_3D, noise3Tex_);
         set1i(progSky_, "uNoise3", 0);
-        set3f(progSky_, "uLook", look_);
-        set3f(progSky_, "uCamR", camR_);
-        set3f(progSky_, "uCamU", camU_);
+        set3f(progSky_, "uLook", skyL);
+        set3f(progSky_, "uCamR", skyR);
+        set3f(progSky_, "uCamU", skyU);
         set2f(progSky_, "uTan", tanH_ * aspect_, tanH_);
         set1f(progSky_, "uPix", 2.f * tanH_ / skyT_.h);
-        const vec3 eyeP = eye_ - EARTH_C;
+        const vec3 eyeP = skyE;
         const float alt = std::max(10.f, length(eyeP) - R_PLANET);
         set3f(progSky_, "uEyeP", eyeP);
         set1f(progSky_, "uAlt", alt);
         set1f(progSky_, "uDyson", saturate((float)(built_ - stageFirst_[5]) / 3.f) * (stageFirst_[5] > 0 ? 1.f : 0.f));
         set1f(progSky_, "uR", R_PLANET);
-        set3f(progSky_, "uSunDir", pal_.sunDir);
-        set3f(progSky_, "uLitDir", normalize(pal_.litDir));
+        set3f(progSky_, "uSunDir", skySun);
+        set3f(progSky_, "uLitDir", dk > 0.f ? drop_->litDir : normalize(pal_.litDir));
         set3f(progSky_, "uSunC", pal_.sunC * (1.f / 2.6f) * (1.f - 0.5f * slow_));
         set3f(progSky_, "uSunGlow", pal_.sunGlow);
         set1f(progSky_, "uSunSize", pal_.sunSize);
@@ -1392,13 +1392,13 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progSky_, "uAtmoDay", pal_.atmoDay);
         set3f(progSky_, "uAtmoTwi", pal_.atmoTwi);
         set3f(progSky_, "uAirglow", pal_.airglow);
-        set1f(progSky_, "uClouds", pal_.clouds);
-        set1f(progSky_, "uCity", pal_.cityK * (1.f + 0.6f * slow_));
-        set1f(progSky_, "uAurora", pal_.auroraK * (1.f + 0.3f * wp_ + 0.3f * life_));
+        set1f(progSky_, "uClouds", pal_.clouds * (dk > 0.f && drop_->which == Drop::EYE_OF_THE_STORM ? 1.f - 0.92f * smoothstepf(0.f, 0.3f, dk) : 1.f)); // (the sky clearing round the storm)
+        set1f(progSky_, "uCity", pal_.cityK * (1.f + 0.6f * slow_ + (1.6f + 0.5f * (dk > 0.f ? drop_->hit : 0.f)) * ring));
+        set1f(progSky_, "uAurora", pal_.auroraK * (1.f + 0.3f * wp_));
         set3f(progSky_, "uAurora1", pal_.aurora1);
         set3f(progSky_, "uAurora2", pal_.aurora2);
-        set1f(progSky_, "uGlow", 0.3f * wp_ + 0.5f * life_ + 0.3f * swell_);
-        set1f(progSky_, "uNightLift", pal_.nightLift);
+        set1f(progSky_, "uGlow", 0.3f * wp_ + 0.3f * swell_);
+        set1f(progSky_, "uNightLift", lerpf(pal_.nightLift, 2.7f, ring));
         set1f(progSky_, "uHaze", pal_.haze);
         set1f(progSky_, "uWrap", pal_.wrap);
         set3f(progSky_, "uMoonDir", pal_.moonDir);
@@ -1408,17 +1408,20 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progSky_, "uBridgeCol", bridge_.color);
         ugl::drawFullscreen();
     }
+    if (dk > 0.f) dropSky(world);
 
     // ---- The sun's place on screen for the lens flare: in front of the camera, not behind the planet (eased out as
     // it sinks under the limb's air), faded at the frame's edges; what the station hides of it COMP_FS measures.
     {
-        const vec3 sd = normalize(pal_.sunDir), E = eye_ - EARTH_C;
-        const float z = dot(sd, look_);
+        const vec3 sd = normalize(skySun), E = skyE;
+        const float z = dot(sd, skyL);
         float k = 0.f;
         if (z > 0.05f) {
-            const vec2 ndc{dot(sd, camR_) / z / (tanH_ * aspect_), dot(sd, camU_) / z / tanH_};
+            const vec2 ndc{dot(sd, skyR) / z / (tanH_ * aspect_), dot(sd, skyU) / z / tanH_};
             sunUv_ = vec2{ndc.x * 0.5f + 0.5f, ndc.y * 0.5f + 0.5f};
             k = (1.f - smoothstepf(0.95f, 1.3f, std::fabs(ndc.x))) * (1.f - smoothstepf(0.95f, 1.3f, std::fabs(ndc.y)));
+            // (a drop carries the sun across the picture's edge, where its disc is seen all at once: eased)
+            if (dk > 0.f) k *= lerpf(1.f, 1.f - smoothstepf(0.84f, 0.99f, std::max(std::fabs(ndc.x), std::fabs(ndc.y))), smoothstepf(0.f, 0.12f, dk));
             const float b = dot(E, sd);
             if (b < 0.f) {
                 // the sun's height over the limb (its ray's closest pass over the ground, less the bright air) as an angle
@@ -1426,7 +1429,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
                 k *= smoothstepf(-pal_.sunSize, pal_.sunSize * 1.5f, hm / -b);
             }
         }
-        flare_ = k * sunVis * world;
+        flare_ = k * sunVis * world * (1.f - 0.45f * ring);
     }
 
     // =========================================================== the sun's shadow map
@@ -1465,7 +1468,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_BLEND);
     glUseProgram(progBg_);
     {
-        const vec3 eyeP = eye_ - EARTH_C;
+        const vec3 eyeP = skyE;
         set3f(progBg_, "uEyeP", eyeP);
         set1f(progBg_, "uAlt", std::max(10.f, length(eyeP) - R_PLANET));
         set1f(progBg_, "uR", R_PLANET);
@@ -1474,9 +1477,12 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, skyT_.tex);
     set1i(progBg_, "uSky", 0);
-    set3f(progBg_, "uLook", look_);
-    set3f(progBg_, "uCamR", camR_);
-    set3f(progBg_, "uCamU", camU_);
+    set3f(progBg_, "uLook", skyL);
+    set3f(progBg_, "uCamR", skyR);
+    set3f(progBg_, "uCamU", skyU);
+    set3f(progBg_, "uSLook", look_);
+    set3f(progBg_, "uSCamR", camR_);
+    set3f(progBg_, "uSCamU", camU_);
     set2f(progBg_, "uTan", tanH_ * aspect_, tanH_);
     set2f(progBg_, "uRes", (float)wW_, (float)wH_);
     set1f(progBg_, "uTwinkle", 0.2f + 0.15f * wm_ + 0.2f * wp_);
@@ -1491,6 +1497,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         const vec3 envDown = pal_.envDown * (1.f - 0.4f * slow_);
         for (GLuint p : {progBox_, progParam_}) {
             glUseProgram(p);
+            set2f(p, "uNear", nearA, nearA * 2.f);
             setMat(p, "uVP", vp3_);
             set3f(p, "uEye", eye_);
             set3f(p, "uKeyDir", keyDir);
@@ -1522,16 +1529,13 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             set3f(p, "uLandB", pal_.landB);
             set3f(p, "uShadowO", shC);
             set1f(p, "uRingDay", pal_.ringDay);
-            {
-                const float h1 = (float)std::fmod(beat_ / 8.0, 1.0) * TAU, h2 = (float)std::fmod(beat_ / 16.0, 1.0) * TAU;
-                set4f(p, "uChase", h1, h2, life_ * (1.f - over_), (0.12f + 0.35f * groupOn_[1] + 0.25f * kickGlow_) * (1.f - over_));
-                set3f(p, "uChaseC", pal_.chase * 1.4f);
-            }
+            set3f(p, "uStripC", pal_.chase * (1.4f * (0.12f + 0.35f * groupOn_[1] + 0.25f * kickGlow_) * (1.f - over_)));
         }
         glActiveTexture(GL_TEXTURE0);
         drawParts(progBox_, progParam_, false);
     }
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+    if (dk > 0.f) dropSolids(world);
     // the lights: additive, depth tested
     if (!glows_.empty()) {
         glEnable(GL_BLEND);
@@ -1539,6 +1543,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         glDepthMask(GL_FALSE);
         glUseProgram(progGlow_);
         setMat(progGlow_, "uVP", vp3_);
+        set2f(progGlow_, "uNear", nearA, nearA * 2.f);
         set3f(progGlow_, "uEye", eye_);
         set3f(progGlow_, "uCamR", camR_);
         set3f(progGlow_, "uCamU", camU_);
@@ -1606,10 +1611,10 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, split_.tex(bloomC_));
     set1i(progComp_, "uBloom2", 2);
     glActiveTexture(GL_TEXTURE0);
-    set1f(progComp_, "uBloomK", pal_.bloom * (1.f + 0.25f * wp_ + 0.3f * life_ + 0.2f * swell_) * world);
+    set1f(progComp_, "uBloomK", pal_.bloom * (1.f + 0.25f * wp_ + 0.2f * swell_) * world);
     set1f(progComp_, "uSat", 1.08f);
     set2f(progComp_, "uSunUv", sunUv_.x, sunUv_.y);
-    set1f(progComp_, "uFlare", flare_ * (1.f + 0.15f * wp_ + 0.25f * life_));
+    set1f(progComp_, "uFlare", flare_ * (1.f + 0.15f * wp_));
     set3f(progComp_, "uFlareC", lerp(pal_.sunGlow, vec3(1.f), 0.35f));
     set1f(progComp_, "uAspect", aspect_);
     ugl::drawFullscreen();
@@ -1623,7 +1628,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
         set3f(progVeil_, "uRail", lerp(pal_.rail * 0.45f, bridge_.ink * 0.4f, bridge));
         set1f(progVeil_, "uWellA", 0.84f);
-        set1f(progVeil_, "uColA", 0.66f * world);
+        set1f(progVeil_, "uColA", (0.66f + 0.10f * dk) * world);
         set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);
         set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], -5.f, layout::LEFT_COLUMN[3]);
@@ -1647,9 +1652,13 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             k.y = std::max(k.y, -0.2f);
             k = normalize(k);
             const vec3 kc = pal_.keyC / std::max(pal_.keyC.x, std::max(pal_.keyC.y, pal_.keyC.z));
+            if (dk > 0.f) {
+                const vec3& t = drop_->keyDir;
+                k = normalize(lerp(k, normalize(vec3(dot(t, camR_), std::max(dot(t, camU_), -0.2f), 0.85f)), dk));
+            }
             set3f(progCell_, "uKeyDir", k);
             set3f(progCell_, "uKeyC", kc * (pal_.keyMoon > 0.5f ? 1.f : 1.05f));
-            set3f(progCell_, "uFill", pal_.envDown * 0.35f + pal_.amb * 2.f + vec3(0.05f, 0.055f, 0.07f));
+            set3f(progCell_, "uFill", pal_.envDown * 0.35f + pal_.amb * 2.f + vec3(0.05f, 0.055f, 0.07f) + (dk > 0.f ? drop_->cellFill * dk : vec3(0.f)));
             set3f(progCell_, "uHull", pal_.hull);
             set3f(progCell_, "uGold", pal_.gold);
             set3f(progCell_, "uWin", pal_.window);

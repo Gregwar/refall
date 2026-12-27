@@ -27,7 +27,6 @@ struct OrbitalUniverse::Builder {
     float glowK = 1.f;       // its lamps
     float towns = 0.f;
     float minR = 0.f;        // a cylinder thinner than this (meters) is drawn coarse
-    float chaseOff = 0.f;    // its ring's turn, taken off the drop's chase (the strips of light)
 
     Builder(std::vector<Part>& b, std::vector<Part>& f, std::vector<Part>& c, std::vector<Glow>& g)
         : box(b), fine(f), coarse(c), glow(g) {}
@@ -40,7 +39,7 @@ struct OrbitalUniverse::Builder {
         if (s <= 0.002f) return;
         const vec3 C = P(c), x = D(X), y = D(Y), z = D(Z);
         Part p = {{C.x, C.y, C.z, (float)shape}, {x.x, x.y, x.z, (float)mat}, {y.x, y.y, y.z, p0}, {z.x, z.y, z.z, p1},
-                  {col.x, col.y, col.z, seed}, {p2 * s, p3, g < 0.f ? emitK : g, chaseOff}};
+                  {col.x, col.y, col.z, seed}, {p2 * s, p3, g < 0.f ? emitK : g, 0.f}};
         L.push_back(p);
     }
     // an axis-aligned box (local), half sizes

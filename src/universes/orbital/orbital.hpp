@@ -1,6 +1,7 @@
 #pragma once
 // ORBITAL STATION: a space station building itself in orbit, one module docked per cleared line (see orbital.cpp).
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@ vec3 rotateAxis(const vec3& v, const vec3& axis, float ang);
 
 class OrbitalUniverse : public Universe {
 public:
+    OrbitalUniverse();
     ~OrbitalUniverse() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
@@ -92,7 +94,7 @@ public:
         float seed = 0.f;
         bool armOk = false;       // within the robot arm's reach
         int tugs = 1;
-        float order = 0.f;        // its lights' place in the drop's sequence (0 the core .. 1 the rim)
+        float order = 0.f;        // its lights' place as they power up and down (0 the core .. 1 the rim)
         // live state
         int state = 0;            // 0 not built, 1 coming in, 2 docked
         float t = 0.f;            // its flight's time (s)
@@ -113,13 +115,11 @@ private:
     int wheelFirst_ = 0, wheelLast_ = 0, greatFirst_ = 0, greatLast_ = 0;
     float lines_ = 0, linesShown_ = -1; // paceLines(): 50 at scene completion
     int built_ = 1;               // modules wanted (lines + the capsule)
-    float wheelSpin_ = 0.f, wheelW_ = 0.f, greatSpin_ = 0.f, greatW_ = 0.f;
     // Every ring: its center and axis, the modules that make it (complete: it turns), its turn and speed.
     struct Ring {
         vec3 c{0.f}, n{0, 1, 0}, ref{1, 0, 0};
         int first = -1, last = -1;
-        float spin = 0.f, w = 0.f, baseW = 0.f, peakW = 0.f, dropW = 0.f;
-        float heads = 4.f, turn = 16.f;
+        float spin = 0.f, w = 0.f, baseW = 0.f, peakW = 0.f;
     };
     static constexpr int RINGS = 12;
     Ring rings_[RINGS];
@@ -144,7 +144,6 @@ private:
     std::vector<Part> boxes_, fine_, coarse_;
     std::vector<Glow> glows_;
     float lampK(int group, float order) const;
-    float chaseAt(float ang, int ring) const;
 
     // ---- The robot arm (on the first lab): its tip eased between rest and the module it brings in.
     vec3 armTip_{0.f};
@@ -233,15 +232,15 @@ private:
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
-    bool dropMode_ = false, wasDrop_ = false;
-    float dropAmt_ = 0.f, dropSeq_ = 0.f, swell_ = 0.f, halo_ = 0.f;
+    bool dropMode_ = false; // between drop() and dropEnd()
+    float swell_ = 0.f;
     float groupOn_[3] = {1.f, 0.f, 0.f};
     float kickIn_ = 0.f, kickGlow_ = 0.f;
     float quadT_ = 99.f;
     double beat_ = 0.0;
     int lastHalf_ = -1;
     float planetSpin_ = 0.f, cloudSpin_ = 0.f;
-    float wm_ = 0.f, wp_ = 0.f, life_ = 0.f;
+    float wm_ = 0.f, wp_ = 0.f;
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, over_ = 0.f;
@@ -252,4 +251,16 @@ private:
     float time_ = 0.f;
     Bridge bridge_;
     Rng rng_{0x0B17};
+    // ---- The drops (drops.hpp).
+    struct Drop;
+    std::unique_ptr<Drop> drop_;
+    float camSx_ = 0.f, camSy_ = 0.f;
+    void dropCamera();
+    void swing(const vec3& fw, const vec3& r, const vec3& u, float k);
+    vec3 dropPlace(const vec3& p) const;
+    void dropSky(float world);
+    void dropSolids(float world);
+    vec3 iceTone() const;
+    vec3 iceLight() const;
+    float dropNear(const vec3& at) const;
 };

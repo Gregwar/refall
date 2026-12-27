@@ -42,6 +42,10 @@ struct MusicState {
     float bpm = 120.f;       // the song's tempo
     double beat = 0;         // beats since the song's beat grid origin (bars are 4 beats: beat 0, 4, 8... downbeats)
     bool inDrop = false;     // in a DROP section, from its first beat to DROP_OUT_LEAD s before its end
+    // Seconds of the song (not of the clock: slow motion, a pause stretch them) to the next drop() to come, down to
+    // 0 as it hits, then to the one after; -1: none known (the song not analysed, no DROP section left). For a drop prepared, its scene in place on the beat.
+    // A jump in the song makes it jump.
+    float toDrop = -1.f;
     bool hasSong = false;    // false while no song plays (no beat grid)
 };
 

@@ -143,22 +143,19 @@ void OrbitalUniverse::buildPlan() {
         m.tugs = 2;
     }
     // ---- Then each stage an order of magnitude bigger.
-    auto ringDef = [&](int r, const vec3& c, const vec3& n, float baseW, float peakW, float dropW, float heads, float turn) {
+    auto ringDef = [&](int r, const vec3& c, const vec3& n, float baseW, float peakW) {
         Ring& R = rings_[r];
         R.c = c;
         R.n = normalize(n);
         R.ref = normalize(cross(R.n, std::fabs(R.n.z) < 0.9f ? vec3(0, 0, 1) : vec3(1, 0, 0)));
         R.baseW = baseW;
         R.peakW = peakW;
-        R.dropW = dropW;
-        R.heads = heads;
-        R.turn = turn;
     };
-    ringDef(1, WHEEL_C, WHEEL_N, 0.05f, 0.08f, 0.24f, 2.f, 8.f);
+    ringDef(1, WHEEL_C, WHEEL_N, 0.05f, 0.08f);
     rings_[1].ref = vec3(1, 0, 0);
     rings_[1].first = wheelFirst_;
     rings_[1].last = wheelLast_;
-    ringDef(2, GREAT_C, GREAT_N, 0.004f, 0.003f, 0.02f, 4.f, 16.f);
+    ringDef(2, GREAT_C, GREAT_N, 0.004f, 0.003f);
     rings_[2].ref = vec3(1, 0, 0);
     rings_[2].first = greatFirst_;
     rings_[2].last = greatLast_;
@@ -181,9 +178,9 @@ void OrbitalUniverse::buildPlan() {
     };
     // nested rings around the forest ring, tilted, counter-rotating: a band of land, a tube of windows, a wider band
     stageFirst_[0] = (int)plan_.size();
-    ringDef(3, GREAT_C, vec3(0.35f, 1.f, 0.55f), 0.012f, 0.01f, 0.05f, 4.f, 16.f);
-    ringDef(4, GREAT_C, vec3(1.f, 0.45f, -0.35f), -0.008f, -0.008f, -0.04f, 2.f, 8.f);
-    ringDef(5, GREAT_C, vec3(-0.5f, 1.f, -0.25f), 0.005f, 0.005f, 0.025f, 4.f, 16.f);
+    ringDef(3, GREAT_C, vec3(0.35f, 1.f, 0.55f), 0.012f, 0.01f);
+    ringDef(4, GREAT_C, vec3(1.f, 0.45f, -0.35f), -0.008f, -0.008f);
+    ringDef(5, GREAT_C, vec3(-0.5f, 1.f, -0.25f), 0.005f, 0.005f);
     arcs(K_NRING, 3, 26000.f, 2400.f, 6, 5, 0.f);
     arcs(K_NRING, 4, 44000.f, 1800.f, 6, 5, 1.f);
     arcs(K_NRING, 5, 72000.f, 5200.f, 6, 6, 0.f);
@@ -214,7 +211,7 @@ void OrbitalUniverse::buildPlan() {
     }
     // a ring round the whole planet, over the station
     stageFirst_[3] = (int)plan_.size();
-    ringDef(6, EARTH_C, vec3(1.f, 0.f, 0.35f), 0.0015f, 0.001f, 0.006f, 4.f, 16.f);
+    ringDef(6, EARTH_C, vec3(1.f, 0.f, 0.35f), 0.0015f, 0.001f);
     rings_[6].ref = vec3(0, 1, 0);
     arcs(K_ERING, 6, R_PLANET + ALT + 4.5e5f, 9.e4f, 12, 6, 0.f);
     // the ring becomes a wheel round the planet: more elevators, spokes in its plane, then a rim through their
@@ -237,13 +234,13 @@ void OrbitalUniverse::buildPlan() {
         elevator(6, a6 + TAU * 0.25f, 2.2e6f, 1);
         elevator(6, a6 - TAU * 0.25f, 2.2e6f, 2);
         elevator(6, a6 + TAU * 0.5f, 2.2e6f, 3);
-        ringDef(9, EARTH_C, R6.n, 0.0015f, 0.001f, 0.006f, 4.f, 16.f);
+        ringDef(9, EARTH_C, R6.n, 0.0015f, 0.001f);
         rings_[9].ref = R6.ref;
         arcs(K_ERING, 9, R_PLANET + 2.2e6f, 1.3e5f, 10, 6, 0.f);
-        ringDef(10, EARTH_C, vec3(0.3f, 1.f, -0.6f), -0.001f, -0.0008f, -0.005f, 2.f, 8.f);
+        ringDef(10, EARTH_C, vec3(0.3f, 1.f, -0.6f), -0.001f, -0.0008f);
         arcs(K_ERING, 10, R_PLANET * 1.75f, 1.6e5f, 10, 6, 1.f);
         for (int k = 0; k < 4; k++) elevator(10, 0.4f + k * TAU / 4.f, R_PLANET * 0.75f, 4 + k);
-        ringDef(11, EARTH_C, vec3(-0.7f, 0.4f, 1.f), 0.0008f, 0.0006f, 0.004f, 4.f, 16.f);
+        ringDef(11, EARTH_C, vec3(-0.7f, 0.4f, 1.f), 0.0008f, 0.0006f);
         arcs(K_ERING, 11, R_PLANET * 2.1f, 2.2e5f, 10, 6, 0.f);
         for (int k = 0; k < 4; k++) elevator(11, 1.2f + k * TAU / 4.f, R_PLANET * 1.1f, 8 + k);
     }
@@ -267,8 +264,8 @@ void OrbitalUniverse::buildPlan() {
     }
     // the finale: two rings dwarfing the planet, round the planet and the Moon, crossed, turning against each other
     stageFirst_[7] = (int)plan_.size();
-    ringDef(7, EARTH_C, vec3(0.12f, 1.f, 0.22f), 0.0006f, 0.0004f, 0.003f, 4.f, 16.f);
-    ringDef(8, EARTH_C, vec3(1.f, 0.55f, 0.65f), -0.0008f, -0.0005f, -0.004f, 4.f, 16.f);
+    ringDef(7, EARTH_C, vec3(0.12f, 1.f, 0.22f), 0.0006f, 0.0004f);
+    ringDef(8, EARTH_C, vec3(1.f, 0.55f, 0.65f), -0.0008f, -0.0005f);
     arcs(K_COLOSSUS, 7, 1.45e8f, 1.5e7f, 8, 8, 0.f);
     arcs(K_COLOSSUS, 8, 1.15e8f, 2.6e6f, 8, 8, 1.f);
     stageFirst_[8] = (int)plan_.size();
@@ -404,27 +401,14 @@ void OrbitalUniverse::startFlight(int i, float delay) {
 // Lights
 // =====================================================================================================
 
-// A lamp's level: its group on with the song's level, all of them switched on in a sequence on the drop (from the
-// core outward), off from the rim inward at game over (and the same around a song: powered up, then down).
+// A lamp's level: its group on with the song's level, off from the rim inward at game over (and the same around a song: powered up, then down).
 float OrbitalUniverse::lampK(int group, float order) const {
     float k = groupOn_[std::clamp(group, 0, 2)];
-    k = std::max(k, smoothstepf(order - 0.06f, order + 0.06f, dropSeq_));
     k *= 1.f - smoothstepf(1.f - order - 0.1f, 1.f - order + 0.1f, std::max(over_, powerDown_) * 1.25f);
     k *= smoothstepf(order - 0.1f, order + 0.1f, powerUp_ * 1.25f - 0.1f);
     // a quad: a wave of light running out from the core
     if (quadT_ < 2.5f) k += 1.6f * std::exp(-sq((order - quadT_ * 0.6f) / 0.1f)) * (1.f - quadT_ / 2.5f);
     return k;
-}
-
-// The drop's chase around a ring: a few heads of light sweeping round on the beat grid (one turn every two bars on
-// the wheel, every four on the great ring), each with a tail.
-float OrbitalUniverse::chaseAt(float ang, int ring) const {
-    const float heads = rings_[std::clamp(ring, 1, RINGS - 1)].heads;
-    const float turn = rings_[std::clamp(ring, 1, RINGS - 1)].turn;
-    const float head = (float)std::fmod(beat_ / turn, 1.0) * TAU;
-    float x = (head - ang) / TAU * heads;
-    x -= std::floor(x);
-    return std::exp(-x * 9.f) + 0.6f * std::exp(-(1.f - x) * 40.f);
 }
 
 // =====================================================================================================
@@ -439,7 +423,7 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
     // nav lights: blinking every two beats (or on a slow clock in a calm part), red and green at the extremities
     const float beatPh = (float)std::fmod(beat_ * 0.5 + sd * 0.37, 1.0);
     const float slowPh = std::fmod(time_ * 0.45f + sd, 1.f);
-    const float blink = lerpf(std::exp(-slowPh * 9.f), std::exp(-beatPh * 8.f), std::max(wm_, life_));
+    const float blink = lerpf(std::exp(-slowPh * 9.f), std::exp(-beatPh * 8.f), wm_);
     const float navK = lampK(0, order);
     const float lamp1 = lampK(1, order), lamp2 = lampK(2, order);
     const float strobe = blink * navK;
@@ -584,16 +568,14 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
             b.torus(vec3(0), Z, X, R, r * 1.06f, a - 0.012f, 0.024f, M_DARK, p.dark, sd + k);
         }
         b.torus(vec3(0), Z, X, R - r * 0.98f, r * 0.12f, m.a0, m.al, M_GOLD, p.gold, sd);
-        // the rim lamps: the drop's chase runs round them
+        // the rim lamps
         const int N = 16;
         for (int k = 0; k < N; k++) {
             const float a = m.a0 + m.al * (k + 0.5f) / N;
-            const float aw = a + wheelSpin_;
-            const float ch = chaseAt(aw, 1) * life_;
             const vec3 e(std::cos(a), std::sin(a), 0.f);
             const float base = 0.25f + 0.55f * lamp1 + 0.25f * kickGlow_;
             for (int s = -1; s <= 1; s += 2)
-                b.light(e * R + Z * (r * 1.04f * s), 1.1f, lerp(p.lamp, p.chase, saturate(ch * 2.f)), base * navK * 0.6f + ch * 2.2f);
+                b.light(e * R + Z * (r * 1.04f * s), 1.1f, p.lamp, base * navK * 0.6f);
         }
         break;
     }
@@ -684,16 +666,14 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
             b.band(vec3(0), Y, X, R + 12.f, hw * 1.02f, a - 0.0016f, 0.0032f, 0.f, M_DARK, p.dark, sd + k, 0.f, 0.f);
         }
         b.torus(vec3(0), Y, X, R - GREAT_WALL * 0.5f, 22.f, m.a0, m.al, M_HULL, p.hull, sd);
-        // lamps along the walls' tops: the drop's chase runs round them
+        // lamps along the walls' tops
         const int N = 12;
         for (int k = 0; k < N; k++) {
             const float a = m.a0 + m.al * (k + 0.5f) / N;
-            const float aw = a + greatSpin_;
-            const float ch = chaseAt(aw, 2) * life_;
             const vec3 e(std::cos(a), 0.f, -std::sin(a));
             const float base = 0.3f + 0.5f * lamp1 + 0.2f * kickGlow_;
             for (int s = -1; s <= 1; s += 2)
-                b.light(e * (R - GREAT_WALL) + Y * (hw * s), 70.f, lerp(p.lamp, p.chase, saturate(ch * 2.f)), base * navK + ch * 2.6f);
+                b.light(e * (R - GREAT_WALL) + Y * (hw * s), 70.f, p.lamp, base * navK);
         }
         break;
     }
@@ -710,8 +690,7 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
         b.cyl(base + Y * (H * 0.72f), Y, 63.f, 10.f, M_GOLD, p.gold, 1.f, false, sd);
         b.cyl(base + Y * (H * 0.72f + 70.f), Y, 45.f, 15.f, M_HULL, p.hull * 0.9f, 0.3f, false, sd);
         b.tube(base + Y * (H * 0.72f + 80.f), base + Y * (H + 40.f), 6.f, M_SILVER, vec3(0.8f), sd);
-        const float ch = chaseAt(a + greatSpin_, 2) * life_;
-        b.light(base + Y * (H + 45.f), 60.f, lerp(p.navR, p.chase, saturate(ch * 2.f)), (0.5f + 1.2f * blink) * navK + ch * 3.f);
+        b.light(base + Y * (H + 45.f), 60.f, p.navR, (0.5f + 1.2f * blink) * navK);
         for (int k = 0; k < 4; k++) {
             const float ang = k * TAU / 4.f;
             b.light(base + Y * (H * 0.72f) + (rr * std::cos(ang) + t * std::sin(ang)) * 64.f, 14.f, p.window, 0.8f * b.emitK);
@@ -735,7 +714,7 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
     }
     case K_NRING:
     case K_COLOSSUS: {
-        // a ring arc: a band of land (flag 0) or a tube of windows (flag 1); lamps along it, the drop's chase
+        // a ring arc: a band of land (flag 0) or a tube of windows (flag 1); lamps along it
         const Ring& RG = rings_[m.ring];
         const float R = m.dim.x, hw = m.dim.y;
         const vec3 n = RG.n, ref = RG.ref, cr = cross(n, ref);
@@ -747,7 +726,7 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
             b.beam(e * (R_PLANET * 2.5f), e * (R * 0.97f), R * 0.004f, M_TRUSS, p.hull * 0.8f, sd);
             for (int i = 1; i < 16; i++)
                 b.light(e * lerpf(R_PLANET * 2.5f, R * 0.97f, i / 16.f), R * 0.004f, i % 2 ? p.chase : p.lamp,
-                        0.6f + 0.4f * lamp1 + 2.f * life_ * chaseAt(i / 16.f * TAU, m.ring));
+                        0.6f + 0.4f * lamp1);
         }
         if (tube) {
             b.torus(vec3(0), n, ref, R, hw, m.a0, m.al, M_HAB, m.kind == K_COLOSSUS ? p.hull * 0.55f : p.hull, sd);
@@ -764,13 +743,11 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
         const int N = 14;
         for (int k = 0; k < N; k++) {
             const float a = m.a0 + m.al * (k + 0.5f) / N;
-            const float ch = chaseAt(a + RG.spin, m.ring) * life_;
             const vec3 e = ref * std::cos(a) + cr * std::sin(a);
             const float base = 0.3f + 0.5f * lamp1 + 0.2f * kickGlow_;
-            const vec3 col = lerp(p.lamp, p.chase, saturate(ch * 2.f));
-            if (tube) b.light(e * (R + hw * 1.02f), hw * 0.5f, col, base * navK + ch * 2.4f);
+            if (tube) b.light(e * (R + hw * 1.02f), hw * 0.5f, p.lamp, base * navK);
             else
-                for (int s = -1; s <= 1; s += 2) b.light(e * (R - hw * 0.18f) + n * (hw * s), hw * 0.06f, col, base * navK + ch * 2.4f);
+                for (int s = -1; s <= 1; s += 2) b.light(e * (R - hw * 0.18f) + n * (hw * s), hw * 0.06f, p.lamp, base * navK);
         }
         break;
     }
@@ -868,9 +845,8 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
         const int N = 18;
         for (int k = 0; k < N; k++) {
             const float a = m.a0 + m.al * (k + 0.5f) / N;
-            const float ch = chaseAt(a + RG.spin, m.ring) * life_;
             const vec3 e = ref * std::cos(a) + cr * std::sin(a);
-            b.light(e * (R + hw * 1.05f), hw * 0.9f, lerp(p.lamp, p.chase, saturate(ch * 2.f)), (0.3f + 0.5f * lamp1) * navK + ch * 2.4f);
+            b.light(e * (R + hw * 1.05f), hw * 0.9f, p.lamp, (0.3f + 0.5f * lamp1) * navK);
         }
         break;
     }
@@ -938,7 +914,7 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
             b.torus(vec3(0), n, u, R, Rm * 0.035f, 0.f, TAU, M_HAB, p.hull, sd);
             for (int i = 0; i < 36; i++) {
                 const float a = i * TAU / 36.f;
-                b.light((u * std::cos(a) + v * std::sin(a)) * (R + Rm * 0.04f), Rm * 0.02f, i % 2 ? p.chase : p.lamp, 0.4f + 0.5f * lamp1 + 1.5f * life_ * chaseAt(a, 2));
+                b.light((u * std::cos(a) + v * std::sin(a)) * (R + Rm * 0.04f), Rm * 0.02f, i % 2 ? p.chase : p.lamp, 0.4f + 0.5f * lamp1);
             }
         } else if (k == 1) {
             // mining spires over the surface
@@ -972,6 +948,7 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
 void OrbitalUniverse::emitTug(Builder& b, const vec3& pos, const vec3& face, float size, const vec3& exhaust, float thrust,
                               float k, float seed) {
     const Palette& p = pal_;
+    k *= dropNear(pos);
     b.xf = frameZ(pos, face, std::fabs(face.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0));
     b.pivot = vec3(0.f);
     b.s = size * k;
@@ -1058,22 +1035,15 @@ void OrbitalUniverse::emitArm(Builder& b, float dt) {
     b.light(wr + ed * 1.15f, 0.3f, vec3(1.f, 0.95f, 0.85f), 0.8f);
 }
 
-// Drones about the station: a few on their rounds at mid, more at a peak; on a drop, before the wheel turns, they
-// gather into a halo around the station and their lights chase round it on the beat.
+// Drones about the station: a few on their rounds at mid, more at a peak.
 void OrbitalUniverse::emitDrones(Builder& b) {
     const Palette& p = pal_;
-    const int nAmb = (int)std::lround(1.f + 3.f * wm_ + 4.f * wp_);
-    const bool wheel = plan_.size() > (size_t)wheelLast_ && plan_[wheelLast_].state == 2;
-    const float haloK = wheel ? 0.f : halo_;
-    const int nHalo = 14;
-    const int n = std::max(nAmb, haloK > 0.01f ? nHalo : 0);
+    const int n = (int)std::lround(1.f + 3.f * wm_ + 4.f * wp_);
     const float F = std::max(camF_, 6.f);
     const float size = std::clamp(F * 0.018f, 0.5f, 240.f);
     const vec3 C = camA_;
     for (int i = 0; i < n; i++) {
         const float h = hash1(i * 3.1f + 0.7f), h2 = hash1(i * 7.3f + 1.1f);
-        const float vis = std::max(i < nAmb ? 1.f : 0.f, haloK);
-        if (vis <= 0.01f) continue;
         auto posAt = [&](float t) {
             // its round: a tilted loop about the station
             const vec3 ax = normalize(vec3(h - 0.5f, 1.f, h2 - 0.5f));
@@ -1081,14 +1051,7 @@ void OrbitalUniverse::emitDrones(Builder& b) {
             basisOf(ax, u, v);
             const float r = F * (0.75f + 0.45f * h);
             const float th = t * (0.07f + 0.05f * h2) * (i % 2 ? 1.f : -1.f) + h * TAU;
-            const vec3 wander = C + (u * std::cos(th) + v * std::sin(th)) * r + ax * (std::sin(t * 0.13f + h * 9.f) * r * 0.15f);
-            // the halo: evenly round a tilted circle
-            const vec3 hn = normalize(vec3(0.15f, 1.f, 0.35f));
-            vec3 hu, hv;
-            basisOf(hn, hu, hv);
-            const float ha = TAU * i / nHalo + t * 0.12f;
-            const vec3 halo = C + (hu * std::cos(ha) + hv * std::sin(ha)) * (F * 1.05f);
-            return lerp(wander, halo, i < nHalo ? haloK : 0.f);
+            return C + (u * std::cos(th) + v * std::sin(th)) * r + ax * (std::sin(t * 0.13f + h * 9.f) * r * 0.15f);
         };
         const vec3 pos = posAt(time_), prev = posAt(time_ - 0.1f);
         vec3 vel = (pos - prev) * 10.f;
@@ -1096,18 +1059,14 @@ void OrbitalUniverse::emitDrones(Builder& b) {
         const vec3 fwd = sp > 1e-4f ? vel / sp : vec3(1, 0, 0);
         b.xf = frameZ(pos, fwd, std::fabs(fwd.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0));
         b.pivot = vec3(0.f);
-        b.s = size * vis;
+        b.s = size * dropNear(pos);
         b.glowK = 1.f;
         b.boxA(vec3(0), vec3(0.32f, 0.16f, 0.45f), M_HULL, p.hull, h);
         b.boxA(vec3(0, 0.17f, 0), vec3(0.2f, 0.02f, 0.3f), M_GOLD, p.gold, h);
         b.boxA(vec3(0.55f, 0, 0), vec3(0.25f, 0.015f, 0.18f), M_SOLAR, p.solar, h);
         b.boxA(vec3(-0.55f, 0, 0), vec3(0.25f, 0.015f, 0.18f), M_SOLAR, p.solar, h);
-        float lk = 0.6f + 0.6f * std::exp(-std::fmod(time_ * 0.9f + h * 5.f, 1.f) * 7.f);
-        if (i < nHalo && haloK > 0.f) {
-            const float ha = std::fmod(TAU * i / nHalo + time_ * 0.12f, TAU);
-            lk = lerpf(lk, 0.4f + 2.5f * chaseAt(ha, 1) * life_, haloK);
-        }
-        b.light(vec3(0, 0.2f, 0), i < nHalo && haloK > 0.f ? 0.55f : 0.3f, i % 3 == 0 || haloK > 0.5f ? p.chase : p.lamp, lk);
+        const float lk = 0.6f + 0.6f * std::exp(-std::fmod(time_ * 0.9f + h * 5.f, 1.f) * 7.f);
+        b.light(vec3(0, 0.2f, 0), 0.3f, i % 3 == 0 ? p.chase : p.lamp, lk);
         b.light(vec3(0, 0, -0.5f), 0.14f, p.thrust, 0.5f + 0.5f * std::min(1.f, sp / (F * 0.2f)), 2, vec3(0, 0, -1));
     }
 }
@@ -1137,9 +1096,8 @@ void OrbitalUniverse::emitMoon(Builder& b) {
     b.pivot = vec3(0.f);
     b.s = 1.f;
     b.glowK = 1.f;
-    b.chaseOff = 0.f;
-    b.put(b.fine, S_SPHERE, MOON_C, vec3(R_MOON, 0, 0), vec3(0, R_MOON, 0), vec3(0, 0, R_MOON), M_MOON, vec3(0.62f, 0.62f, 0.66f), 0.f, 0.f, 0.3f, 0.f,
-          0.f, moonWork_ * (0.4f + 0.6f * groupOn_[1]) + 0.6f * life_ * moonWork_);
+    b.put(b.fine, S_SPHERE, dropPlace(MOON_C), vec3(R_MOON, 0, 0), vec3(0, R_MOON, 0), vec3(0, 0, R_MOON), M_MOON, vec3(0.62f, 0.62f, 0.66f), 0.f, 0.f, 0.3f, 0.f,
+          0.f, moonWork_ * (0.4f + 0.6f * groupOn_[1]));
 }
 
 // Traffic: convoys and lone ships on their courses round the works, at the scale of the frame, their drives glowing.
@@ -1152,7 +1110,7 @@ void OrbitalUniverse::emitTraffic(Builder& b) {
     b.s = 1.f;
     b.glowK = 1.f;
     const float more = smoothstepf(std::log(60.f), std::log(3000.f), std::log(F));
-    const int convoys = (int)std::lround((2.f + 3.f * wm_ + 3.f * wp_ + 3.f * life_) * more);
+    const int convoys = (int)std::lround((2.f + 3.f * wm_ + 3.f * wp_) * more);
     const float sz = F * 0.0035f;
     for (int c = 0; c < convoys; c++) {
         const float h = hash1(c * 5.3f + 1.f), h2 = hash1(c * 2.9f + 7.f);

@@ -2514,8 +2514,17 @@ bool App::frame() {
             // Soft refresh: a new section inside the same scene (chorus -> chorus, verse -> verse) is marked
             // by a light wave and a small glow lift; colors and layout stay the same.
             // a DROP section (as the corner shows it), until a little before its end: what leaves with it is gone by then
-            music_.inDrop = !an.segments.empty() && an.segments[an.segmentAt(songTime_)].kind == SEG_DROP &&
-                            an.segments[an.segmentAt(songTime_ + DROP_OUT_LEAD)].kind == SEG_DROP;
+            // (drop() comes with it, below; toDrop counts to the next section where it will)
+            const auto dropAt = [&](double at) {
+                return an.segments[an.segmentAt(at)].kind == SEG_DROP && an.segments[an.segmentAt(at + DROP_OUT_LEAD)].kind == SEG_DROP;
+            };
+            music_.inDrop = !an.segments.empty() && dropAt(songTime_);
+            music_.toDrop = -1.f;
+            for (const Segment& sg : an.segments)
+                if (sg.start > songTime_ && dropAt(sg.start)) {
+                    music_.toDrop = (float)(sg.start - songTime_);
+                    break;
+                }
             if (!an.segments.empty()) {
                 int seg = an.segmentAt(songTime_ + 0.45);
                 if (seg > lastSeg_) {
@@ -2568,6 +2577,7 @@ bool App::frame() {
             music_.beat = runTime_ * 2.0;
             music_.hasSong = false;
             music_.inDrop = false;
+            music_.toDrop = -1.f;
         }
         // The drop hit, on the first beat of every DROP section (or where a jump lands in one), and its end.
         {

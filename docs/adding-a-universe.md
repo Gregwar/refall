@@ -39,6 +39,12 @@ signature hit on the drop's first downbeat, and for the whole peak the world hit
 and changes with the bars, so that even with the sound off it is obvious the song is in a drop. No camera shake and no
 strobing (one soft flash on the drop is fine).
 
+**Preparing the drop.** `MusicState::toDrop` counts the seconds of the song to the next `drop()`, -1 when none is
+known (a song not analysed, no DROP section left). Use it to have the scene in place on the first beat instead of starting
+to change there: a move eased over `toDrop` lands on the beat whatever the clock does, since it is song time (slow motion
+stretches it, a pause holds it). Keep the case where nothing was announced (react from `drop()`), and expect it to jump when
+the player seeks or the song changes: take the move back from where it is. ORBITAL STATION's `drops.cpp` does all of this.
+
 **Priorities.** Living, clearly different looks for the song's sections (a DROP, a CHORUS and a BREAK must each be
 noticeable at a glance) matter far more than the slow motion bonus or the game over: spend the effort there first.
 
