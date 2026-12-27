@@ -26,16 +26,19 @@ in vec2 vP;
 out vec4 frag;
 uniform vec4 uEdge;         // the well's outer edge: half its width, its top, its corners' radius, 1: a shaft (no top)
 uniform float uSteps;       // the storeys over it
-uniform vec4 uLeft, uRight, uWarmL, uWarmR; // the ground's lightness on each side, at four heights from the bottom up, its warmth
-uniform vec2 uTop;          // and over the well
+uniform vec4 uLeft, uRight; // the scenery's lightness on each side, at four heights from the bottom up
+uniform vec4 uWayL, uWayR;  // and which way the light goes there where it is a mid-grey: -1 deeper .. 1 paler
+uniform vec2 uTop;          // both over the well
+uniform float uOne;         // the same way all round, -1 .. 1 (0: each place its own)
 uniform vec4 uLook;         // how far the light goes (0 .. 1), its strength at its foot and at its tip, the tip's own
 uniform vec3 uShape;        // the way ahead's strength, the reach in cells, how far it stands off the bonus's halo
 uniform float uAlpha;
 uniform vec2 uPiece[4];
 float up(vec4 s, float y) { return y < 1.0 ? mix(s.x, s.y, y) : y < 2.0 ? mix(s.y, s.z, y - 1.0) : mix(s.z, s.w, y - 2.0); }
-vec2 groundAt(vec2 p) {
-    float y = clamp((p.y + 10.0) / 5.0 - 0.5, 0.0, 3.0);
-    vec2 side = p.x < 0.0 ? vec2(up(uLeft, y), up(uWarmL, y)) : vec2(up(uRight, y), up(uWarmR, y));
+// (the lightness, the way)
+vec2 sceneryAt(vec2 p) {
+    float y = clamp((p.y + 10.0) / 5.0 - 0.5, 0.0, 3.0), z = floor(y) + smoothstep(0.0, 1.0, fract(y));
+    vec2 side = p.x < 0.0 ? vec2(up(uLeft, y), up(uWayL, z)) : vec2(up(uRight, y), up(uWayR, z));
     return mix(side, uTop, smoothstep(9.0, 11.0, p.y) * (1.0 - smoothstep(3.5, 6.0, abs(p.x))) * (1.0 - uEdge.w));
 }
 void main() {
@@ -70,20 +73,21 @@ void main() {
     // behind the piece coming in over the well
     if (vP.y > uEdge.y - 1.0)
         for (int n = 0; n < 4; n++) i *= smoothstep(0.0, 0.18, length(max(abs(vP - uPiece[n]) - 0.5, 0.0)));
-    vec2 at = groundAt(vP);
-    float ground = at.x * mix(1.0, 0.5, uShape.z), warm = at.y * (1.0 - uShape.z); // (that look darkens the world, and drains it)
-    // light: gold, added; pigment: burnt orange, laid over; between them (a mid-tone world) both, and stronger. In a world
-    // itself orange or yellow, stronger, a paler light or a redder pigment.
-    float day = smoothstep(0.42, 0.68, ground), laid = smoothstep(0.12, 0.5, ground);
-    vec3 light = mix(vec3(1.0, 0.66, 0.2), vec3(1.0, 0.7, 0.16), laid) + vec3(0.0, 0.12, 0.2) * warm;
-    vec3 ink = mix(light, mix(vec3(0.98, 0.47, 0.06), vec3(0.88, 0.2, 0.02), warm), max(day, 0.8 * warm * laid));
-    float strength = mix(0.92, 1.15, laid) * (1.0 + mix(0.4, 0.9, laid) * warm);
-    i = 1.0 - exp(-i * strength * 1.35);
+    // The picture in its negative: the blending, (1 - what is there) x rgb + what is there x (1 - a), turns it over as much as
+    // rgb = a says; one of the two held back pushes it paler or deeper, near the grey its negative does not change.
+    vec2 at = sceneryAt(vP);
+    float way = at.y * 0.6 * (1.0 - smoothstep(0.1, 0.34, abs(at.x - 0.5)));
+    // (one way all round: pushed all the more where the negative goes the other)
+    float over = (at.x - 0.5) * sign(uOne);
+    way = mix(way, sign(uOne) * (over > 0.0 ? mix(0.6, 1.0, smoothstep(0.0, 0.25, over)) : 0.6 * (1.0 - smoothstep(0.1, 0.34, -over))), abs(uOne));
+    // (a full negative by the well, soon gone: half way between a color and its negative there is only grey)
+    float m = 0.96 * smoothstep(0.0, 0.8, i * 1.15) * uAlpha;
     // (dithered: a slow gradient in 8 bits)
-    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-    i = clamp(i * uAlpha, 0.0, 1.0);
-    vec3 col = ink * i + n / 255.0 * smoothstep(0.0, 0.02, i);
-    frag = vec4(max(col, 0.0), i * mix(0.35, 1.0, laid));
+    float n = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+    m = clamp(m + n * smoothstep(0.0, 0.02, m), 0.0, 1.0);
+    // (under the bonus's look, all silver, its negative is warm: another light than that look's cold halo)
+    vec3 warm = mix(vec3(1.0), vec3(1.0, 0.76, 0.46), uShape.z);
+    frag = vec4(warm * m * (1.0 - max(-way, 0.0)), m * (1.0 - max(way, 0.0)));
 }
 )";
 
@@ -98,13 +102,13 @@ const Known KNOWN[] = {
     {"CITY", {0.44f, 0.1f, 0.f, false, 2}}, {"TOPOGRAPHY", {0.4f, 0.42f}}, {"ELECTRON", {0.04f, 0.f}}, {"HEAT", {0.12f, 0.13f}},
     {"BLUEPRINT", {0.32f, 0.24f}}, {"RECYCLE", {0.07f, 0.08f}}, {"ORIGAMI", {0.2f, 0.f, 0.f, true}},
     {"RAINY WINDOW", {0.29f, 0.f, 0.f, true}}, {"BRICKS", {0.28f, 0.17f}}, {"PLANKS", {0.1f, 0.19f}},
-    {"ARCHITECT", {0.03f, 0.f}}, {"SHADOW", {0.67f, 0.29f}}, {"CRYSTAL CAVE", {0.11f, 0.f}}, {"MIRROR", {0.13f, 0.f}},
+    {"ARCHITECT", {0.03f, 0.f, 0.f, false, 0, true}}, {"SHADOW", {0.67f, 0.29f}}, {"CRYSTAL CAVE", {0.11f, 0.f}}, {"MIRROR", {0.13f, 0.f}},
     {"SWISS POSTER", {0.45f, 0.f}}, {"LIMBO", {0.12f, 0.f}}, {"RAIN", {0.22f, 0.22f}}, {"NEON", {0.2f, 0.2f}},
     {"SONAR", {0.22f, 0.72f}}, {"GLOWING FOREST", {0.4f, 0.f, 0.f, true}}, {"DOCKS", {0.1f, 0.17f}}, {"BAUHAUS", {0.06f, 0.f}}, {"BRUTALIST", {0.04f, 0.f, 0.f, true}}, {"DIORAMA", {0.75f, 0.1f}},
     {"FRACTAL", {0.15f, 0.15f, 0.15f}}, {"PINK VIBE", {0.2f, 0.2f, 0.4f}}, {"CELESTIAL OCEAN", {0.1f, 0.11f}},
-    {"ISLANDS", {0.06f, 0.f}}, {"RUINS", {0.f, 0.f}}, {"MANGA", {0.78f, 0.f, 0.f, true}}, {"TILES", {0.02f, 0.07f}},
-    {"GIANT TREE", {0.f, 0.f}}, {"MYCELIUM", {0.02f, 0.f}}, {"TERRARIUM", {0.02f, 0.02f}}, {"MEGACITY", {0.f, 0.f}},
-    {"ORBITAL STATION", {0.02f, 0.f}}, {"LIBRARY", {0.38f, 0.55f}}, {"SKY WHALE", {0.f, 0.f}}, {"TIDE POOL", {0.f, 0.f}},
+    {"ISLANDS", {0.06f, 0.f, 0.f, false, 0, true}}, {"RUINS", {0.f, 0.f}}, {"MANGA", {0.78f, 0.f, 0.f, true}}, {"TILES", {0.02f, 0.07f}},
+    {"GIANT TREE", {0.f, 0.f}}, {"MYCELIUM", {0.02f, 0.f}}, {"TERRARIUM", {0.02f, 0.02f, 0.f, false, 0, true}}, {"MEGACITY", {0.f, 0.f}},
+    {"ORBITAL STATION", {0.02f, 0.f}}, {"LIBRARY", {0.38f, 0.55f, 0.f, false, 0, true}}, {"SKY WHALE", {0.f, 0.f}}, {"TIDE POOL", {0.f, 0.f}},
     {"LOST PANDA", {0.15f, 0.14f, 0.12f}}, {"CORAL REEF", {0.1f, 0.12f}}, {"GLACIER", {0.1f, 0.08f}},
 };
 
@@ -160,9 +164,13 @@ State at(const Analysis& an, double t) {
 }
 
 Ground::Spot Ground::spot(const vec3& c) {
-    // (warm: red over green over blue, as orange and yellow are)
-    const float hi = std::max({c.x, c.y, c.z, 0.05f});
-    return {ugl::luma(c), smoothstepf(0.35f, 0.8f, (std::min(c.x, c.y * 1.6f) - c.z) / hi) * smoothstepf(0.12f, 0.3f, hi)};
+    // (as the eye has it: OKLab's)
+    const auto linear = [](float v) { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+    const float r = linear(c.x), g = linear(c.y), b = linear(c.z);
+    const float l = std::cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b);
+    const float m = std::cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b);
+    const float k = std::cbrt(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b);
+    return {ugl::luma(c), 0.2104542553f * l + 0.793617785f * m - 0.0040720468f * k};
 }
 
 Glow::Look Glow::look(const State& s) {
@@ -182,6 +190,24 @@ Glow::Look Glow::look(const State& s) {
     o.foot = lerpf(0.45f, 1.f, smoothstepf(0.f, 0.12f, s.tau)) * light;
     o.spark = (1.f - smoothstepf(0.f, 0.5f, s.tau)) * light;
     return o;
+}
+
+// Which way the light goes at each spot where the scenery is a mid-grey: paler or deeper than it, away from the well's own
+// lightness, too; kept until the scenery is clearly on the other side.
+void Glow::ways(const Ground& g, bool one) {
+    pane_ = fresh_ ? g.pane : approach(pane_, g.pane, 1.f, dt_);
+    const float turn = lerpf(0.75f, 0.56f, smoothstepf(0.35f, 0.65f, pane_)); // (0.6: a mid-grey, 0.5 in sRGB)
+    float mean = 0.f;
+    for (int i = 0; i < 9; i++) {
+        const float light = (i < 4 ? g.left[i] : i < 8 ? g.right[i - 4] : g.top).light;
+        mean += light / 9.f;
+        if (fresh_ || std::fabs(light - turn) > 0.04f) side_[i] = light < turn ? 1.f : -1.f;
+        way_[i] = fresh_ ? side_[i] : approach(way_[i], side_[i], 6.f, dt_);
+    }
+    // (the whole's way: by its lightness over a second or two, and kept, not to turn over in a drop)
+    mean_ = fresh_ ? mean : approach(mean_, mean, 0.8f, dt_);
+    if (fresh_ || std::fabs(mean_ - 0.66f) > 0.08f) whole_ = mean_ < 0.66f ? 1.f : -1.f;
+    one_ = fresh_ ? (one ? whole_ : 0.f) : approach(one_, one ? whole_ : 0.f, 6.f, dt_);
 }
 
 void Glow::init() {
@@ -243,15 +269,14 @@ bool Glow::step(float dt, bool playing) {
 void Glow::draw(int w, int h, const std::function<vec2(const vec3&)>& project, const WellEdge& e, const Ground& g,
                 const vec2* piece, float alpha, float apart) {
     if (!prog_ || alpha <= 0.f) return;
-    // the world behind, followed over a third of a second
-    const auto ease = [&](Ground::Spot& v, const Ground::Spot& to) {
-        v = fresh_ ? to : Ground::Spot{approach(v.luma, to.luma, 5.f, dt_), approach(v.warm, to.warm, 5.f, dt_)};
-    };
+    // the scenery behind, followed over a third of a second
+    ways(g, e.one);
+    const auto ease = [&](float& v, float to) { v = fresh_ ? to : approach(v, to, 5.f, dt_); };
     for (int i = 0; i < 4; i++) {
-        ease(seen_.left[i], g.left[i]);
-        ease(seen_.right[i], g.right[i]);
+        ease(luma_[i], g.left[i].luma);
+        ease(luma_[4 + i], g.right[i].luma);
     }
-    ease(seen_.top, g.top);
+    ease(luma_[8], g.top.luma);
     fresh_ = false;
     dt_ = 0.f; // (drawn twice in a frame as the bonus comes and goes)
     // the homography of the plane's square (-10, -10) .. (10, 10), to clip space
@@ -276,7 +301,7 @@ void Glow::draw(int w, int h, const std::function<vec2(const vec3&)>& project, c
         m[3 + i] = uy[i] * 0.05f;
         m[6 + i] = uo[i] + 0.5f * (ux[i] + uy[i]);
     }
-    const float reach = (layout::compact ? 1.9f : 2.5f) * (1.f + 0.3f * apart) * (1.f + 0.12f * beat_);
+    const float reach = (layout::compact ? 1.9f : 2.5f) * (1.f + 0.3f * apart) * (0.84f + 0.32f * beat_);
     const float X = 5.f + e.side, T = e.shaft ? (layout::compact ? 12.f : 12.4f) : 10.f + e.top, in = 0.1f + e.round;
     const float R[3][4] = {{-X - reach, -10.3f, -X + in, T + reach}, {X - in, -10.3f, X + reach, T + reach}, {-X + in, T - in, X - in, T + reach + e.steps}};
     float v[VERTS * 2], *o = v;
@@ -293,20 +318,21 @@ void Glow::draw(int w, int h, const std::function<vec2(const vec3&)>& project, c
     glViewport(0, 0, w, h);
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glBlendFuncSeparate(GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE); // (the frame's own alpha as it is)
     glUseProgram(prog_);
     glUniformMatrix3fv(ugl::U(prog_, "uPlane"), 1, GL_FALSE, m);
     ugl::set4f(prog_, "uEdge", X, T, e.round, e.shaft ? 1.f : 0.f);
     ugl::set1f(prog_, "uSteps", (float)e.steps);
-    const Ground::Spot *l = seen_.left, *rt = seen_.right;
-    ugl::set4f(prog_, "uLeft", l[0].luma, l[1].luma, l[2].luma, l[3].luma);
-    ugl::set4f(prog_, "uWarmL", l[0].warm, l[1].warm, l[2].warm, l[3].warm);
-    ugl::set4f(prog_, "uRight", rt[0].luma, rt[1].luma, rt[2].luma, rt[3].luma);
-    ugl::set4f(prog_, "uWarmR", rt[0].warm, rt[1].warm, rt[2].warm, rt[3].warm);
-    ugl::set2f(prog_, "uTop", seen_.top.luma, seen_.top.warm);
+    ugl::set4f(prog_, "uLeft", luma_[0], luma_[1], luma_[2], luma_[3]);
+    ugl::set4f(prog_, "uRight", luma_[4], luma_[5], luma_[6], luma_[7]);
+    ugl::set4f(prog_, "uWayL", way_[0], way_[1], way_[2], way_[3]);
+    ugl::set4f(prog_, "uWayR", way_[4], way_[5], way_[6], way_[7]);
+    ugl::set2f(prog_, "uTop", luma_[8], way_[8]);
+    ugl::set1f(prog_, "uOne", one_);
     ugl::set4f(prog_, "uLook", now_.fill, now_.foot, now_.tip, now_.spark);
     ugl::set3f(prog_, "uShape", vec3(now_.path, reach, apart));
-    ugl::set1f(prog_, "uAlpha", alpha * swell_);
+    // (a negative half there is a grey: it beats a little in depth, more in reach)
+    ugl::set1f(prog_, "uAlpha", alpha * lerpf(1.f, swell_, 0.35f));
     glUniform2fv(ugl::U(prog_, "uPiece"), 4, pieces);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);

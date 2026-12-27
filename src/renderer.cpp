@@ -570,6 +570,7 @@ void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
         glowGround_.right[i] = spot(5.6f, y - 0.4f, 6.4f, y + 0.4f);
     }
     glowGround_.top = spot(-5.f, 10.6f, 5.f, 11.f);
+    glowGround_.pane = 0.5f * (spot(-4.6f, 6.9f, -3.6f, 7.3f).luma + spot(3.6f, 6.9f, 4.6f, 7.3f).luma);
     glowPiece_ = game.hasPiece();
     if (glowPiece_) {
         int pc[4][2];
@@ -594,7 +595,7 @@ void Renderer::dropGlow(float alpha, float apart) {
         const dropglow::WellEdge b = dropglow::wellEdge(universes::entry(next_.index).name);
         const float t = smoothstepf(0.35f, 0.65f, p_);
         const dropglow::WellEdge& nearer = t < 0.5f ? e : b;
-        e = {lerpf(e.side, b.side, t), lerpf(e.top, b.top, t), lerpf(e.round, b.round, t), nearer.shaft, nearer.steps};
+        e = {lerpf(e.side, b.side, t), lerpf(e.top, b.top, t), lerpf(e.round, b.round, t), nearer.shaft, nearer.steps, nearer.one};
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glow_.draw(w_, h_, [this](const vec3& p) { return project(p); }, e, glowGround_, glowPiece_ ? glowCells_ : nullptr, alpha, apart);

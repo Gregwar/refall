@@ -161,8 +161,8 @@ private:
     GLuint bonusProg_ = 0;
     float bonusK_ = 0.f;
     void bonusLook(const Game& game, double time);
-    // ---- The drop's glow, drawn under the HUD's letters; and over the bonus's look, as much as that one is on (it keeps its
-    // color there).
+    // ---- The drop's glow, drawn under the HUD's letters; and over the bonus's look, as much as that one is on (a warm
+    // light there, beside that look's cold halo).
     dropglow::Glow glow_;
     bool glowShows_ = false, glowPiece_ = false;
     dropglow::Ground glowGround_;
