@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "dropmove.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
 
@@ -38,6 +39,10 @@ struct Palette {
     float sunAz, sunEl, sunR, moon, stars, night, lightK, ambK, shadowK;
     // the pane's opacity, cloudiness, a light HUD panel (the day seas)
     float panelA, clouds, lightPanel;
+    // the picture's grade: the clouds' shade, the tints of its shadows and of its lights, its exposure, its
+    // contrast, its saturation, the glow low in the sky on the sun's side
+    vec3 cloudSh, gradeLo, gradeHi;
+    float expo, contrast, sat, glow;
     // where the stack's cubes see the sun from (board units; 0, 0: from the 3D sun)
     float sunX, sunY;
 };
@@ -56,9 +61,10 @@ struct Ctx {
     // so the board plane falls on the very same pixels while the world behind it is seen from above.
     mat4 view, vp, invVP, lightVP;
     vec3 eye{0.f, 4.5f, 34.6f}, camR{1.f, 0.f, 0.f}, camU{0.f, 1.f, 0.f};
-    float horizon = 0.3f, camDist = 34.6f, px = 0.05f;
+    float horizon = 0.3f, camDist = 34.6f, tanHalf = 0.36f, px = 0.05f;
     vec2 viewC{0.f, 0.4f}, viewH{22.f, 12.4f};
     vec3 sunDir() const;                                       // toward the sun or moon
+    vec3 keyDir() const;                                       // the same, high enough to light the ground
     float hwAt(float z) const { return viewH.x * (camDist - z) / camDist; } // the view's half width at depth z
 
     // ---- The song, the palette.
@@ -81,6 +87,8 @@ struct Ctx {
     // ---- The weather, driven by the shell: a drop's storm (the sea's waves, the land's rain), its lightning, gusts,
     // the clouds' drift.
     float storm = 0.f, flash = 0.f, flashAz = 20.f, gust = 0.f, cloudT = 0.f;
+    // the light breaking through the storm's clouds, from the drop's hit on; seconds since the hit
+    float breakK = 0.f, sinceHit = 99.f, poolT = 0.f; // (poolT: the sweep of its pools of sun)
 
     // ---- GL shared by the passes.
     GLuint quadVbo = 0, partVao = 0, partVbo = 0, shadowTex = 0, msFbo = 0;
@@ -88,15 +96,15 @@ struct Ctx {
     const int SHADOW_RES = gfx::shadowSize(2048); // (OPTIONS > GRAPHICS > SHADOWS)
     // an instanced quad: `vec4s` vec4 attributes per instance (locations 1..)
     void instanced(GLuint& vao, GLuint& vbo, int vec4s) const;
-    // the sky's uniforms (SKY_GLSL): the sun's light scaled by `sunK`, the clouds' cover, their band's lower edge (from,
-    // to: how high above the horizon they start), the sky's gradient height, the dust's veil over it
-    void skyUniforms(GLuint p, float sunK, float cloudCov, vec2 cloudBand, float skyH, float dustK) const;
+    // the sky's uniforms (SKY_GLSL): the sun's light scaled by `sunK`, the clouds' cover, the sky's gradient height, the dust's veil over it
+    void skyUniforms(GLuint p, float sunK, float cloudCov, float skyH, float dustK) const;
     // the particles (PART_VS / PART_FS, 16 floats each), the program in use with its world uniforms
     void drawParts(GLuint p, const std::vector<float>& v) const;
 
     // ---- The lens (LENS_FS), a world's last pass over what it drew, before the shell's rain and the stack: the bloom,
     // the sun's glare, the dark smoky glass of the well (a fine grid, a bright rim) and of the previews' panels.
     struct Lens {
+        float rays = 0.f, raysFrom = 1.1f; // the rays of light from the sun, the light they start from
         float deepY = -1e4f;               // under it the glass darkens toward `panel` (the sea's depths)
         float glare = 0.f, bloom = 0.25f;  // the sun's glare, the bloom
         float tint = 0.82f, deepVeil = 1.f; // how much of the glass is its own tint, the depths' share of it
@@ -105,6 +113,8 @@ struct Ctx {
     };
     void drawLens(const Lens& l);
     GLuint progLensDown = 0, progLensBlur = 0, progLens = 0;
+    GLuint progRays = 0;                   // the rays of light in the air, from the sun over the picture
+    ugl::Target raysT;
     ugl::Target quarterT[2], eighthT[2];   // the world at a quarter (the frosted glass), its brightest at an eighth
 };
 
@@ -129,7 +139,7 @@ public:
     virtual void simulate(const Game& game, const MusicState& music, float dt, float wdt) = 0;
 
     virtual float eyeY() const = 0;                       // the camera's height
-    virtual float stormIn() const { return 0.8f; }        // seconds for a drop's storm to come in
+    virtual float craneY() const { return 1.8f; }         // how far the camera rises through a drop
     virtual float cloudDrift() const { return 0.04f; }    // the clouds' drift in a storm
     virtual void shadowPass() = 0;     // sets ctx.lightVP, draws the casters into the bound shadow map
     virtual void drawWorld() = 0;      // into the multisampled target with depth (the shadow map on unit 5)
@@ -186,7 +196,7 @@ private:
     std::unique_ptr<biome::World> worlds_[2];
     biome::World* w_ = nullptr;
     int variant_ = 0;           // over both worlds
-    int mask_ = 0; bool fuse_ = false; // the next cube's sides joined to its piece's (the sea's cubes are joined)
+    int mask_ = 0;              // the next cube's sides joined to its piece's
     int worldOf(int v) const;   // 0 sea, 1 land
     int localOf(int v) const;   // its index in its world
     int pickVariant(const SongLook& look) const;
@@ -218,6 +228,10 @@ private:
 
     // away_: the scene's setup and teardown (0 the lens in place .. 1 risen high above the diorama and drawn back)
     float away_ = 0.f;
+    // the camera travels: slow dolly and crane moves, continuous; it draws in and sinks as a drop comes, and
+    // rises over the world through it
+    DropMove move_;
+    float crane_ = 0.f, craneV_ = 0.f;
     void setCamera();
     void drawRain();
     void drawPane();

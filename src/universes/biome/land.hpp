@@ -24,12 +24,11 @@ constexpr int MAX_SPROUTS = 12;
 // horizon (z <= FRONT_Z). WORLD_GLSL's groundH is the same function.
 inline float groundH(float x, float z) {
     const float dz = -z;
-    const float d = 0.35f * std::sin(x * 0.23f + 1.3f + z * 0.13f) + 0.22f * std::sin(x * 0.61f + 0.4f - z * 0.29f) +
-                    0.12f * std::sin(x * 1.3f + 2.f + z * 0.7f);
-    const float hill = smoothstepf(30.f, 170.f, dz) *
-                       (5.f + 4.f * std::sin(x * 0.035f + 0.8f) + 3.f * std::sin(x * 0.071f - z * 0.02f + 2.1f) +
-                        2.f * std::sin(x * 0.13f + z * 0.05f));
-    return -9.4f + 1.2f * smoothstepf(5.f, 60.f, dz) + d * (1.f + 0.8f * smoothstepf(10.f, 80.f, dz)) + hill;
+    // broad uneven swells of ground, nothing regular, calmer far out under the hills
+    const float w = 1.6f * std::sin(x * 0.043f + 0.6f) + 1.1f * std::sin(z * 0.061f + x * 0.021f);
+    const float s = 0.42f * std::sin(x * 0.15f + 1.3f + w) + 0.24f * std::sin(x * 0.33f - z * 0.19f + 0.4f - w * 1.3f) + 0.08f * std::sin(x * 0.9f + 2.f + z * 0.4f + w);
+    const float hl = smoothstepf(40.f, 190.f, dz) * (4.5f + 4.f * std::sin(x * 0.03f + 0.8f) + 2.6f * std::sin(x * 0.057f - z * 0.013f + 2.1f) + 1.2f * std::sin(x * 0.11f + z * 0.03f));
+    return -9.4f + 1.2f * smoothstepf(5.f, 60.f, dz) + s * (1.f + 0.7f * smoothstepf(8.f, 40.f, dz)) * (1.f - 0.7f * smoothstepf(60.f, 160.f, dz)) + hl;
 }
 inline vec3 groundN(float x, float z) {
     const float e = 0.05f;
@@ -69,7 +68,6 @@ public:
     void grown() override;
     void simulate(const Game& game, const MusicState& music, float dt, float wdt) override;
     float eyeY() const override { return land::EYE_Y; }
-    float stormIn() const override { return 0.7f; }
     float cloudDrift() const override { return 0.03f; }
     void shadowPass() override;
     void drawWorld() override;
@@ -78,6 +76,7 @@ public:
     bool ownPane() const override { return true; }
     vec3 behind(float bx, float by, float ndc) const override;
     vec3 rainColor() const override { return lerp(ctx.pal.mist, vec3(1.f), 0.4f); }
+    float rainFloorY() const override { return -9.3f; }
     GLuint cellProgram() const override { return progCell_; }
     void cellUniforms(GLuint p) const override;
     vec3 background(const Palette& p) const override { return lerp(p.skyLow, p.soilDry, 0.45f); }
@@ -193,9 +192,10 @@ private:
     GLuint progShaftUp_ = 0;
     void drawShafts();
     Mesh ground_;
-    // the plants' meshes: one per kind, near (detailed) and far (simple)
+    // the plants' meshes: one per kind, near (detailed), farther, far (the simplest)
     GLuint plantVao_ = 0, plantVbo_ = 0, plantInstVbo_ = 0;
-    int meshFirst_[K_COUNT][2] = {}, meshCount_[K_COUNT][2] = {};
+    static constexpr int LODS = 3;
+    int meshFirst_[K_COUNT][LODS] = {}, meshCount_[K_COUNT][LODS] = {};
     GLuint birdVao_ = 0, birdVbo_ = 0;
     GLuint lifeTexId_ = 0;
 };

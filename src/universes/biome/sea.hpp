@@ -95,7 +95,7 @@ public:
     void grown() override;
     void simulate(const Game& game, const MusicState& music, float dt, float wdt) override;
     float eyeY() const override { return lerpf(4.5f, 8.f, rise_); }
-    float stormIn() const override { return 1.f; }
+    float craneY() const override { return -1.9f; }   // (down to the water: the swell stands against the sky)
     void shadowPass() override;
     void drawWorld() override;
     vec3 behind(float bx, float by, float ndc) const override;
@@ -166,6 +166,9 @@ private:
     float waveT_ = 0.f;
     float dir_ = 1.f;
     float sprayAcc_ = 0.f;
+    // the drop's long swell rolling in from the horizon: its height, its crest's z, its width (WORLD_GLSL's rollH)
+    float prevStorm_ = 0.f, rollA_ = 0.f, rollZ_ = -400.f, rollW_ = 9.f;
+    float rollH(float x, float z) const;
 
     // ---- Boats: low-poly ships sailing slowly across the sea, bigger as it deepens (the big ones far out).
     struct Boat { float x, z, dir, speed, scale, phase, seed, alpha; int type; };

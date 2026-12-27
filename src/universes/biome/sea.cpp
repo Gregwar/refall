@@ -1,33 +1,36 @@
 // BIOME's sea: glass cubes of water over a rising sea, a 3D diorama.
 //
-// One world in 3D, seen by a fixed lens raised above the sea and shifted back down (so the board plane keeps the
-// layout's pixels while the world behind the well is seen from above), shot like a film: a desert of golden dunes
-// (sharp crests, wind ripples, their own shadows) under a hazy sky, dust blowing over them, the sun's glare and a
-// bloom in the lens, a beach under the well sloping down to the deep far out, cut away just behind the board plane like a diorama, so its section shows
-// the sand's layers and, once the sea is up, the water's depth (an aquarium's side); the sea a real body of water over
-// it, its surface a swell under the sky (glassy at calm, a gentle swell at mid, whitecaps in a chorus, a storm on a
-// drop), reflecting the sky by Fresnel, the sun's or moon's path glittering on it; under it the light dims and turns
-// to the sea's hue with depth, long soft shafts slant down from the surface and caustics play on the sand; far out a
-// haze melts the sea into the sky. Sun or moon light with soft shadows (a shadow map). Boats are low-poly ships
+// One world in 3D, seen by a lens raised above the sea and shifted back down (so the board plane keeps the layout's
+// pixels while the world behind the well is seen from above), shot like a film: a desert of golden dunes (sharp crests,
+// wind ripples, their own shadows, the clouds' drifting over them) under a great sky, a beach under the well sloping
+// down to the deep far out, cut away just behind the board plane like a diorama, so its section shows the sand's layers
+// and, once the sea is up, the water's depth (an aquarium's side); the sea a real body of water over it, its surface a
+// swell under the sky (glassy at calm, a gentle swell at mid, whitecaps in a chorus, a storm on a drop) with ripples of
+// three sizes on it, reflecting the sky by Fresnel, lit through the back of its waves, the sun's or moon's path
+// glittering on it, its foam in lace, the wet sand at its edge a mirror; under it the light turns to the sea's hue with
+// depth, luminous under the surface, long shafts slant down and caustics play on the sand; far out a haze melts the sea
+// into the sky. Sun or moon light with soft shadows (a shadow map). Boats are low-poly ships
 // sailing across, bigger as the sea deepens; life fills the water in layers (fish, jellyfish, deep glowing life), low-poly
 // meshes like the boats, lit by the light from above.
 //
-// The stack stays a clean, readable grid at the layout's pixels in front of it all: every cell its own small solid
-// glass cube full to the brim with the sea's water, under pressure, traced per pixel through the glass and the water
+// The stack stays a clean, readable grid at the layout's pixels in front of it all: every piece one block of glass full
+// to the brim with water of its own color, under pressure, traced per pixel through the glass and the water
 // (render.cpp, CELL_FS), drawn over the world behind the well's pane of dark smoky glass (its grid etched in it, a bright
 // rim; the held and next pieces in panels of the same glass).
 //
-// The song starts with the sea low, far out. A cleared row's cubes are thrown out of the well into the world behind
-// it: rigid bodies tumbling on all axes (real physics: gravity, contacts on the dunes, friction, bounces, collisions
-// with the cubes already lying there), landing on the sand or in the sea. Each cracks at the very point where it first
-// hits, and its water jets out of the crack under pressure, along the outward normal there (turned by the ground), as
-// 3D spray running over the sand to the sea or churning out as a plume under it (a fifth of it spills as the row is
-// torn out, falling to the well's foot); where it falls and runs on the sand it spreads into puddles that soak in and
-// dry, the sand dark where it was wet; the sea rises as that water lands, linearly (about sixty lines to fill it). Empty, the cube sinks into the sand (each gone three to five seconds after
-// it first hit). Everything thrown or poured stays behind the well: nothing is ever drawn over the stack.
+// The song starts with the sea low, far out. A cleared row's cubes are thrown out of the well into the world behind it:
+// rigid bodies tumbling on all axes (real physics: gravity, contacts on the dunes, friction, bounces, collisions with
+// the cubes already lying there), landing on the sand or in the sea. Each cracks at the very point where it first hits,
+// and its water jets out of the crack under pressure, along the outward normal there (turned by the ground), as 3D
+// spray running over the sand to the sea or churning out as a plume under it (a fifth of it spills as the row is torn
+// out, falling to the well's foot); where it falls and runs on the sand it spreads into puddles that soak in and dry,
+// the sand dark where it was wet; the sea rises as that water lands, linearly (about sixty lines to fill it). Empty,
+// the cube sinks into the sand (each gone three to five seconds after it first hit). Everything thrown or poured stays
+// behind the well: nothing is ever drawn over the stack.
 //
-// A drop raises a storm, eased in over about a second: big waves with whitecaps and spray, rain, dark clouds,
-// lightning in them on its first downbeat and every four bars. Slow motion brings dusk and a glassy sea, game over
+// A drop is a storm (the shell gathers it ahead of the hit): big waves with whitecaps and spray, rain, dark clouds,
+// lightning in them on its first downbeat and every four bars, the sun or the moon breaking through; long swells roll in
+// from the horizon and pass at the cut face (rollH), the camera down near the water. Slow motion brings dusk and a glassy sea, game over
 // cracks the stack row by row and throws it out, a change of universe fades the world to the bridge.
 //
 // Layout contract: the board plane (z = 0) falls exactly on the layout's reference camera (the shift lens).
@@ -57,97 +60,77 @@ float hashf(float a, float b) {
     return (h >> 40) * (1.0f / 16777216.0f);
 }
 
-// The variants (sRGB): the sky (top, low), the sun or moon, the clouds, the storm's sky and clouds; the sea's water
-// (far, middle, near), its depths, foam, haze and storm water; the well's panel; the boats (hull, superstructure,
-// sails, accent, windows, three container colors); the HUD ink, the accent, the dusk of slow motion; the seven waters
-// (the sea's life); the sand, the dust blowing over it; the sun as the stack's cubes see it (x, y, radius), moon 0/1,
-// stars, the panel's opacity, cloudiness, a light panel, night (lit windows); the 3D sun (azimuth, elevation), its
-// strength, the sky's light, the shadows' depth.
+// The variants (sRGB): the sky (top, low), the sun or moon, the clouds, their shade, the storm's sky and clouds; the
+// sea's water (far, middle, near), its depths, foam, haze and storm water; the well's panel; the boats (hull,
+// superstructure, sails, accent, windows, three container colors); the HUD ink, the accent, the dusk of slow motion; the
+// seven colors of the sea's life, the seven waters in the cubes; the sand, the dust blowing over it; the sun as the
+// stack's cubes see it (x, y, radius), moon 0/1, stars, the panel's opacity, cloudiness, a light panel, night (lit
+// windows); the 3D sun (azimuth, elevation), its strength, the sky's light, the shadows' depth; the picture's grade (the
+// tints of its shadows and of its lights, 0x808080 neutral, its exposure, contrast, saturation, the glow low on the
+// sun's side).
 struct VariantDef {
     const char* name;
-    unsigned skyTop, skyLow, sun, cloud, stormSky, stormCloud;
+    unsigned skyTop, skyLow, sun, cloud, cloudSh, stormSky, stormCloud;
     unsigned sea0, sea1, sea2, deep, foam, haze, stormSea, panel;
     unsigned hull, super_, sail, baccent, window, cont0, cont1, cont2;
     unsigned ink, accent, dusk;
-    unsigned piece[7];
+    unsigned piece[7], cell[7];
     unsigned sand;
     float airDust;
     float sunX, sunY, sunR, moon, stars, panelA, clouds, lightPanel, night;
     float sunAz, sunEl, lightK, ambK, shadowK;
+    unsigned gradeLo, gradeHi;
+    float expo, contrast, sat, glow;
 };
 const VariantDef VARIANTS[] = {
-    // A calm noon: a pale, sun-washed sky over golden dunes, dust blowing, a bright sea, white sails; the sun just out
-    // of the picture's top right corner, ahead of the eye (its glare in the lens, the dunes' crests lit, their near
-    // sides in shade).
-    {"CALM NOON", 0x86aed2, 0xece6da, 0xfff0d2, 0xffffff, 0x5a6472, 0x3e4652,
-     0xa2ccd8, 0x4f9fc0, 0x23709c, 0x0f3d62, 0xf6fbfb, 0xe4d6c0, 0x3a5462, 0x0a1422,
+    // CALM NOON: a deep clean blue, white towers of cloud over golden dunes, clear turquoise water, white sails; the sun
+    // out of the picture's top right corner, ahead of the eye.
+    {"CALM NOON", 0x2668b4, 0xbfdcec, 0xfff0d4, 0xffffff, 0x8ea6c4, 0x33465e, 0x4c5a6e,
+     0x8fd0dc, 0x2f9fc0, 0x0f7f98, 0x063f66, 0xffffff, 0xd8e4ea, 0x1c6478, 0x0a1422,
      0x22344a, 0xf3f1ea, 0xfbfaf4, 0xd0583c, 0x2c4458, 0xd0583c, 0x3d7fa6, 0xe0b040,
      0x1b3348, 0x1f88b8, 0x2a2f5a,
      {0x14c0cc, 0x1e56b0, 0x7a4cc8, 0x1fa676, 0x0a7a84, 0x6aa8f4, 0x8ad6a8},
-     0xdcb47c, 1.f,
-     15.f, 14.f, 1.0f, 0.f, 0.f, 0.3f, 0.3f, 1.f, 0.f,
-     32.f, 17.f, 1.7f, 0.6f, 0.8f},
-    // A golden hour: a low sun in an apricot haze over the sea, its path glittering to the shore.
-    {"GOLDEN HOUR", 0x34446e, 0xf4b47c, 0xffe4b4, 0xf2a888, 0x3a3248, 0x2a2534,
-     0xe0aa88, 0x8a7c94, 0x3a4870, 0x1a2242, 0xffe8d4, 0xf2c6a0, 0x2c3048, 0x1a2140,
+     {0x18d2e6, 0xffc23c, 0x9a66f0, 0x34d27a, 0xff5a5e, 0x2f74f2, 0xff74b8},
+     0xe0a860, 0.35f,
+     15.f, 14.f, 1.f, 0.f, 0.f, 0.3f, 0.42f, 1.f, 0.f,
+     34.f, 24.f, 2.1f, 0.62f, 0.85f,
+     0x7a8490, 0x84807a, 1.f, 1.12f, 1.12f, 0.35f},
+    // GOLDEN HOUR: a low sun under burning clouds, violet above, the water dark teal with its path of gold.
+    {"GOLDEN HOUR", 0x243a78, 0xffa45e, 0xffc684, 0xffb482, 0x7c4c70, 0x3a2c50, 0x4a3858,
+     0xe0a080, 0x6c6c96, 0x1c5670, 0x141f4a, 0xffe6cc, 0xf6b484, 0x1f4c6e, 0x1a2140,
      0x1d1f33, 0xf6e6d2, 0xfff1e0, 0xe0603a, 0xffd08a, 0xe0603a, 0x3d6f96, 0xe8b24a,
      0xfbeee0, 0xffb36a, 0x241a3c,
      {0x4ae0ea, 0x3c8af2, 0x8e7cf6, 0x48d69a, 0x20b2b0, 0x90caff, 0xb8f2d0},
-     0xd09a6a, 0.8f,
-     15.5f, -1.0f, 1.6f, 0.f, 0.f, 0.62f, 0.35f, 0.f, 0.35f,
-     21.f, -0.22f, 1.15f, 0.5f, 0.6f},
-    // A grey North Sea: an overcast sky, grey-green water, red fishing hulls; soft light from above.
-    {"GREY NORTH SEA", 0x98a4ac, 0xd6dbd8, 0xe4e6e2, 0xc6cccd, 0x4a5254, 0x343b3e,
-     0x9aaaa6, 0x5f7571, 0x34494a, 0x18282c, 0xeef2ee, 0xc8d0ce, 0x26363a, 0x0c1416,
+     {0x3adcf0, 0xffc648, 0xa878ff, 0x4edc92, 0xff6456, 0x3f86ff, 0xff7cbc},
+     0xcf8850, 0.45f,
+     15.5f, -1.0f, 0.9f, 0.f, 0.f, 0.62f, 0.5f, 0.f, 0.35f,
+     21.f, -0.24f, 1.75f, 0.55f, 0.75f,
+     0x747a94, 0x8c7e70, 1.02f, 1.14f, 1.1f, 0.8f},
+    // GREY NORTH SEA: a heavy sky of slate and silver, the light coming cold through its breaks, bottle-green water, red
+    // fishing hulls.
+    {"GREY NORTH SEA", 0x4a6074, 0xdce6e4, 0xf6f6ec, 0xe8eeee, 0x42525f, 0x2c3a46, 0x3c4a56,
+     0x9ab4b0, 0x4a7470, 0x1c5a5e, 0x0a2a38, 0xf4f8f6, 0xccd6d6, 0x22403f, 0x0c1416,
      0x2a3236, 0xe8e6de, 0xd8d4c8, 0xc8452e, 0x34404a, 0xb8503a, 0x4e6e80, 0xd09a3c,
      0x232c30, 0x3c8a86, 0x2a3040,
      {0x16a2b6, 0x2a5a90, 0x5a54a6, 0x2e9a64, 0x0e6a6c, 0x5c98d0, 0x7cc496},
-     0xb4a48a, 0.35f,
-     -12.f, 7.f, 0.95f, 0.f, 0.f, 0.3f, 0.75f, 1.f, 0.f,
-     150.f, 42.f, 0.5f, 0.9f, 0.3f},
-    // A night harbor: a deep blue night, a moon low over the sea, boats with lit windows; luminous water in the glass.
-    {"NIGHT HARBOR", 0x070d22, 0x1c2a4c, 0xe8ecf4, 0x2a3658, 0x0a0f1c, 0x1a2236,
-     0x26385c, 0x17284c, 0x0d1a38, 0x060c1c, 0xa4b8d4, 0x34466c, 0x0c1426, 0x0c1428,
+     {0x20bcd0, 0xf0b440, 0x8468dc, 0x34b872, 0xe85248, 0x2e68c8, 0xe878ac},
+     0xb09a78, 0.2f,
+     -12.f, 7.f, 1.2f, 0.f, 0.f, 0.3f, 0.8f, 1.f, 0.f,
+     31.f, 19.f, 1.25f, 0.62f, 0.6f,
+     0x728488, 0x868480, 0.98f, 1.26f, 1.02f, 0.45f},
+    // NIGHT HARBOR: a deep blue night, the moon through torn clouds, its light on the water, boats with lit windows.
+    {"NIGHT HARBOR", 0x050c26, 0x1f3a66, 0xe4ecff, 0x7488b4, 0x141e3c, 0x0a1428, 0x18243e,
+     0x26406c, 0x17325c, 0x0c3a5c, 0x071430, 0xc0d4f0, 0x2c4670, 0x0f2038, 0x0c1428,
      0x0a1020, 0x2e3c5a, 0x5c6c8c, 0x6a3a40, 0xffc870, 0x4a3040, 0x2a4058, 0x5a5030,
      0xdce6f4, 0x8ad8ff, 0x101030,
      {0x6ee6f2, 0x5c9cff, 0xac9cff, 0x6eeab0, 0x3ccaca, 0xa4ccff, 0xc4f6da},
-     0x8a7c66, 0.3f,
-     13.f, 8.f, 0.8f, 1.f, 1.f, 0.55f, 0.25f, 0.f, 1.f,
-     18.f, -0.55f, 0.5f, 0.42f, 0.45f},
+     {0x40e8f8, 0xffd060, 0xb088ff, 0x5cf0a0, 0xff6e78, 0x4c8cff, 0xff8ccc},
+     0x746e80, 0.1f,
+     13.f, 8.f, 0.9f, 1.f, 1.f, 0.55f, 0.45f, 0.f, 1.f,
+     18.f, -0.52f, 1.05f, 0.5f, 0.55f,
+     0x74809a, 0x80848c, 1.02f, 1.2f, 1.08f, 0.5f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
-
-// The cubes' water: the sea's own color (its near water's hue, a little more saturated, light), each piece type a
-// small shift around it (hue, brightness, saturation) so the pieces stay apart in the stack and what pours out of
-// them is the sea's water.
-vec3 seaWater(unsigned seaHex, int type, float night) {
-    const vec3 c = hex(seaHex);
-    const float mx = std::max({c.x, c.y, c.z}), mn = std::min({c.x, c.y, c.z}), dl = mx - mn;
-    float h = 0.f;
-    if (dl > 1e-5f) {
-        if (mx == c.x) h = std::fmod((c.y - c.z) / dl + 6.f, 6.f);
-        else if (mx == c.y) h = (c.z - c.x) / dl + 2.f;
-        else h = (c.x - c.y) / dl + 4.f;
-    }
-    h *= 60.f;
-    const float sat = mx > 1e-5f ? dl / mx : 0.f;
-    //                              hue shift (degrees), brightness, saturation
-    static const float SH[7][3] = {{0.f, 1.f, 1.f},     {-18.f, 0.84f, 1.12f}, {18.f, 1.1f, 0.88f}, {-9.f, 1.16f, 0.72f},
-                                   {9.f, 0.78f, 1.2f},  {-20.f, 1.14f, 0.85f}, {20.f, 0.86f, 1.16f}};
-    // at night the water is luminous: moonlit, a little toward cyan, brighter and more saturated than the dark sea
-    const float hh = std::fmod(h - 22.f * night + SH[type][0] + 360.f, 360.f) / 60.f;
-    const float S = std::clamp(std::clamp(sat, 0.6f + 0.1f * night, 0.85f) * SH[type][2], 0.f, 1.f);
-    const float V = std::clamp((0.82f + 0.14f * night) * SH[type][1], 0.f, 1.f);
-    const float C = V * S, X = C * (1.f - std::fabs(std::fmod(hh, 2.f) - 1.f)), m = V - C;
-    vec3 r;
-    if (hh < 1.f) r = vec3(C, X, 0.f);
-    else if (hh < 2.f) r = vec3(X, C, 0.f);
-    else if (hh < 3.f) r = vec3(0.f, C, X);
-    else if (hh < 4.f) r = vec3(0.f, X, C);
-    else if (hh < 5.f) r = vec3(X, 0.f, C);
-    else r = vec3(C, 0.f, X);
-    return ugl::toLinear(vec3(r.x + m, r.y + m, r.z + m));
-}
 
 // ---- quaternions (x, y, z, w)
 vec3 qRotInv(const float q[4], const vec3& v) {
@@ -181,11 +164,13 @@ Palette SeaWorld::palette(int v) const {
     p.cont0 = lin(d.cont0); p.cont1 = lin(d.cont1); p.cont2 = lin(d.cont2);
     p.ink = lin(d.ink); p.accent = lin(d.accent); p.dusk = lin(d.dusk);
     for (int i = 0; i < 7; i++) p.piece[i] = lin(d.piece[i]);
-    for (int i = 0; i < 7; i++) p.cell[i] = seaWater(d.sea2, i, d.night);
+    for (int i = 0; i < 7; i++) p.cell[i] = lin(d.cell[i]);
     p.sand = lin(d.sand); p.airDust = d.airDust;
     p.sunX = d.sunX; p.sunY = d.sunY; p.sunR = d.sunR; p.moon = d.moon; p.stars = d.stars; p.panelA = d.panelA;
     p.clouds = d.clouds; p.lightPanel = d.lightPanel; p.night = d.night;
     p.sunAz = d.sunAz; p.sunEl = d.sunEl; p.lightK = d.lightK; p.ambK = d.ambK; p.shadowK = d.shadowK;
+    p.cloudSh = lin(d.cloudSh); p.gradeLo = hex(d.gradeLo) * (255.f / 128.f); p.gradeHi = hex(d.gradeHi) * (255.f / 128.f);
+    p.expo = d.expo; p.contrast = d.contrast; p.sat = d.sat; p.glow = d.glow;
     // the well's edge, the HUD (the day variants veil the well in a dark glass, but their HUD panels stay light; the ink
     // dark over a light sky or panel, pale over the sea)
     p.edge = lerp(p.panel, p.haze, 0.5f);
@@ -231,6 +216,17 @@ void SeaWorld::setSong(const SongLook& look, float seconds, bool fresh) {
     }
     // (testing: REFALL_BIOME_FULL=1 starts every song on a full sea, its life in it: clips of the creatures)
     if (std::getenv("REFALL_BIOME_FULL")) grown();
+    // (testing: REFALL_BIOME_GROW=N starts every song on a world N lines grown, either world)
+    if (const char* n = std::getenv("REFALL_BIOME_GROW")) {
+        waterLines_ = 0.f;
+        grown();
+        waterLines_ = (float)std::atof(n);
+        rise_ = riseTarget();
+        boats_.clear();
+        critters_.clear();
+        for (int i = 0; i < 6; i++) spawnBoat(true);
+        for (int i = 0; i < 30; i++) spawnLife(true);
+    }
 }
 
 void SeaWorld::dropHit() {
@@ -273,7 +269,7 @@ void SeaWorld::sprayAt(float& x, float& z) {
 // =====================================================================================================
 
 
-// The swell (WORLD_GLSL's waveH).
+// The swell (WORLD_GLSL's waveH), the drop's long one with it (its rollH).
 float SeaWorld::waveH(float x, float z) const {
     const float A = amp_ * calmAt(x, z);
     auto nd = [](float a, float b) { const float l = std::sqrt(a * a + b * b); return v2(a / l, b / l); };
@@ -283,7 +279,14 @@ float SeaWorld::waveH(float x, float z) const {
     const float s2 = crest(std::sin((x * d2.x + z * d2.y) * 0.93f - t * 1.37f + 1.3f), sharp_);
     const float s3 = std::sin((x * d3.x + z * d3.y) * 2.1f - t * 0.8f + 0.9f);
     const float s4 = std::sin((x * d4.x + z * d4.y) * 3.7f - t * 1.9f + 2.f);
-    return A * (0.55f * s1 + 0.32f * s2 + 0.13f * s3 + 0.06f * s4);
+    return A * (0.55f * s1 + 0.32f * s2 + 0.13f * s3 + 0.06f * s4) + rollH(x, z);
+}
+
+float SeaWorld::rollH(float x, float z) const {
+    if (rollA_ < 0.001f) return 0.f;
+    const float d = z - rollZ_ - 3.f * std::sin(x * 0.05f + 1.f) - 0.012f * x * x * 0.4f;
+    const float w = rollW_ * (d > 0.f ? 0.62f : 1.f);
+    return rollA_ * std::exp(-d * d / (w * w)) * (0.82f + 0.18f * std::sin(x * 0.11f + 2.f));
 }
 
 // A boat comes in from one side (or is already out there when the song starts): the deeper the sea, the bigger; the
@@ -986,6 +989,23 @@ void SeaWorld::simulate(const Game& game, const MusicState& music, float dt, flo
     glint_ = (0.45f + 0.3f * wm + 0.25f * wp) * (1.f - ctx.storm) * (1.f - 0.7f * ctx.slow);
     rock_ = (0.025f + 0.02f * wm + 0.035f * wp + 0.16f * ctx.storm) * calmSlow;
     waveT_ += wdt * (0.3f + 0.08f * wm + 0.14f * wp + 0.7f * ctx.storm + 0.25f * ctx.gust);
+
+    // the storm: a heavy swell, longer and rounder than today's
+    amp_ = lerpf(0.05f + 0.07f * wm + 0.12f * wp, 0.62f, ctx.storm) * calmSlow * (1.f - 0.6f * smoothstepf(0.f, 0.6f, ctx.bridge.amount));
+    amp_ *= lerpf(1.f, 0.5f, ctx.storm * (1.f - smoothstepf(0.1f, 0.45f, rise_)));   // (a lake has no such swell)
+    // the drop's long swells: one after the other from the horizon, growing as they come, passing under the glass
+    const float deep = smoothstepf(0.12f, 0.45f, rise_);
+    // (the first sets off as the storm gathers: at the hit it is well on its way)
+    const bool gathering = ctx.storm > prevStorm_ + 1e-5f;
+    prevStorm_ = ctx.storm;
+    if (ctx.storm > 0.02f && (gathering || (ctx.storm > 0.9f && ctx.breakK > 0.5f))) {
+        if (rollZ_ < -300.f || rollZ_ > 14.f) rollZ_ = -120.f;
+    }
+    if (rollZ_ > -300.f) rollZ_ += wdt * lerpf(26.f, 9.f, smoothstepf(-90.f, -20.f, rollZ_));
+    if (rollZ_ > 14.f && ctx.breakK < 0.3f) rollZ_ = -400.f;
+    rollA_ = 3.1f * deep * smoothstepf(-120.f, -45.f, rollZ_) * (1.f - smoothstepf(-6.f, 14.f, rollZ_)) * (rollZ_ > -300.f ? 1.f : 0.f) *
+             (1.f - smoothstepf(0.f, 0.6f, ctx.bridge.amount));
+    rollW_ = lerpf(9.f, 5.5f, smoothstepf(-60.f, -8.f, rollZ_));
 
     // the sea rises with the water poured in (or drains back for a new song)
     rise_ = approach(rise_, riseTarget(), 2.f, dt);

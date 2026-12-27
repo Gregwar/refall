@@ -2,10 +2,10 @@
 // glass cubes and the HUD.
 //
 // The frame: the sun's shadow map (the world's casters); then the world, multisampled, with depth (the world's passes,
-// ending with the shared lens: the bloom, the glare, the well's smoky glass); the rain; the bridge (and the well's
-// pane for a world without the lens); what the world draws over the pane; resolved, a copy of it (what the
-// stack's glass shows behind it); the ghost, the stack, the falling piece, the previews (glass cubes with the world's
-// fill); what the world draws over the stack; the HUD; the final pass.
+// ending with the shared lens: the bloom, the rays, the glare, the well's smoky glass, the grade); the rain; the bridge
+// (and the well's pane for a world without the lens); what the world draws over the pane; resolved, a copy of it (what
+// the stack's glass shows behind it); the ghost, the stack, the falling piece, the previews (glass cubes with the
+// world's fill); what the world draws over the stack; the HUD; the final pass.
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -45,12 +45,18 @@ using ugl::setMat;
 // Toward the sun (or moon): its azimuth and elevation; a negative elevation is a fraction of the sky shown above the
 // horizon (so a low sun or the moon keeps its place in the picture as the eye rises).
 vec3 Ctx::sunDir() const {
-    const layout::Camera ref = layout::camera(width, height);
-    const float half = ref.fovDeg * 0.5f * PI / 180.f;
     float el = pal.sunEl;
-    if (el < 0.f) el = std::atan(-el * (1.f - horizon) * std::tan(half)) * 180.f / PI;
+    if (el < 0.f) el = std::atan(-el * (1.f - horizon) * tanHalf) * 180.f / PI;
     const float a = pal.sunAz * PI / 180.f, e = el * PI / 180.f;
     return normalize(vec3(std::sin(a) * std::cos(e), std::sin(e), -std::cos(a) * std::cos(e)));
+}
+
+// What lights the ground and what stands on it: the sun, never so low that all would lie in shadow.
+vec3 Ctx::keyDir() const {
+    vec3 L = sunDir();
+    if (L.y >= 0.23f) return L;
+    const float h = std::sqrt(std::max(L.x * L.x + L.z * L.z, 1e-6f)), k = std::sqrt(1.f - 0.23f * 0.23f) / h;
+    return vec3(L.x * k, 0.23f, L.z * k);
 }
 
 void Ctx::instanced(GLuint& vao, GLuint& vbo, int vec4s) const {
@@ -69,11 +75,12 @@ void Ctx::instanced(GLuint& vao, GLuint& vbo, int vec4s) const {
     glBindVertexArray(0);
 }
 
-void Ctx::skyUniforms(GLuint p, float sunK, float cloudCov, vec2 cloudBand, float skyH, float dustK) const {
+void Ctx::skyUniforms(GLuint p, float sunK, float cloudCov, float skyH, float dustK) const {
     const float w = world();
     set3f(p, "uEye", eye);
     set1f(p, "uFrontZ", FRONT_Z);
     set1f(p, "uTime", time);
+    set1f(p, "uFine", gfx::effectsLow() ? 0.f : 1.f);
     set1f(p, "uSlow", slow);
     set1f(p, "uNight", pal.night);
     set1f(p, "uFlash", flash * w);
@@ -82,9 +89,16 @@ void Ctx::skyUniforms(GLuint p, float sunK, float cloudCov, vec2 cloudBand, floa
     set1f(p, "uStorm", storm * w);
     set3f(p, "uSunDir", sunDir());
     set3f(p, "uSunCol", pal.sun * (pal.lightK * sunK));
-    const vec3 amb = lerp(pal.skyTop, pal.skyLow, 0.45f) * pal.ambK;
-    set3f(p, "uAmb", lerp(amb, pal.stormSky * 1.45f, storm * 0.5f));
-    set4f(p, "uSunDisc", pal.sunR * 1.65f * PI / 180.f, 0.f, pal.moon, 1.f - storm);
+    const vec3 amb = lerp(pal.skyTop, pal.skyLow, 0.3f) * (pal.ambK * 1.15f);
+    set3f(p, "uAmb", lerp(amb, pal.stormSky * 1.45f, storm * 0.5f) * (1.f - 0.2f * storm));
+    set4f(p, "uSunDisc", pal.sunR * 1.65f * PI / 180.f, 0.f, pal.moon, 1.f - storm * (1.f - 0.8f * breakK));
+    set3f(p, "uCloudSh", pal.cloudSh);
+    set1f(p, "uSkyGlow", pal.glow);
+    set1f(p, "uBreak", breakK);
+    set3f(p, "uKeyDir", keyDir());
+    // the pools of sun: a near one crossing from one side to the other, a wide one far out going the other way
+    const float ts = poolT, side = pal.sunAz > 0.f && pal.sunAz < 180.f ? 1.f : -1.f;
+    set4f(p, "uPool", side * -22.f * std::cos(ts * 0.42f), -14.f - 5.f * std::cos(ts * 0.3f), side * 40.f * std::cos(ts * 0.27f), -48.f);
     set3f(p, "uSkyTop", pal.skyTop);
     set3f(p, "uSkyLow", pal.skyLow);
     set3f(p, "uDust", pal.dust);
@@ -99,7 +113,6 @@ void Ctx::skyUniforms(GLuint p, float sunK, float cloudCov, vec2 cloudBand, floa
     set1f(p, "uSkyH", skyH);
     set1f(p, "uDustK", dustK);
     set1f(p, "uCloudCov", cloudCov);
-    set2f(p, "uCloudBand", cloudBand.x, cloudBand.y);
     setMat(p, "uVP", vp);
 }
 
@@ -156,6 +169,24 @@ void Ctx::drawLens(const Lens& l) {
     blur(eighthT, 2.f);
     blur(eighthT, 2.f);
 
+    const vec3 L = sunDir();
+    const vec4 sp = vp * vec4(eye + L * 600.f, 1.f);
+    const bool ahead = sp.w > 1e-3f && L.y > -0.02f;
+    const vec2 sunP = ahead ? v2(sp.x / sp.w, sp.y / sp.w) : v2(0.f, 0.f);
+    const float rays = ahead ? l.rays * world() : 0.f;
+    if (rays > 0.f) {
+        const int rw = std::max(1, width / 8), rh = std::max(1, height / 8);
+        if (raysT.w != rw || raysT.h != rh) raysT.create(rw, rh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+        raysT.bind();
+        glUseProgram(progRays);
+        glBindTexture(GL_TEXTURE_2D, quarterT[0].tex);
+        set1i(progRays, "uSrc", 0);
+        set2f(progRays, "uSunUv", sunP.x * 0.5f + 0.5f, sunP.y * 0.5f + 0.5f);
+        set1f(progRays, "uAspect", (float)width / height);
+        set1f(progRays, "uThr", l.raysFrom);
+        ugl::drawFullscreen();
+    }
+
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo);
     glViewport(0, 0, width, height);
     const GLuint p = progLens;
@@ -176,10 +207,17 @@ void Ctx::drawLens(const Lens& l) {
     set1f(p, "uPane", bare ? 0.f : 1.f - smoothstepf(0.f, 0.6f, saturate(bridge.amount)));
     set1f(p, "uDeepY", l.deepY);
     // the sun on the picture (no glare when it is behind the eye)
-    const vec3 L = sunDir();
-    const vec4 sp = vp * vec4(eye + L * 600.f, 1.f);
-    const bool ahead = sp.w > 1e-3f && L.y > -0.02f;
-    set2f(p, "uSunP", ahead ? sp.x / sp.w : 0.f, ahead ? sp.y / sp.w : 0.f);
+    set2f(p, "uSunP", sunP.x, sunP.y);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, raysT.tex);
+    glActiveTexture(GL_TEXTURE0);
+    set1i(p, "uRays", 3);
+    // (the exposure opens a little as the storm gathers, more where the light is low: nothing sinks out of sight)
+    const float grey = smoothstepf(0.6f, 0.8f, pal.clouds);
+    set4f(p, "uGrade", pal.expo * (1.f + storm * lerpf(0.18f + 0.45f * pal.night + 0.2f * grey, 0.22f + 0.24f * pal.night + 0.16f * grey, breakK)), pal.contrast, pal.sat, rays);
+    set3f(p, "uGradeLo", pal.gradeLo);
+    set3f(p, "uGradeHi", pal.gradeHi);
+    set1f(p, "uGrain", std::fmod(std::floor(time * 24.f), 64.f));
     set4f(p, "uGlare", ahead ? l.glare : 0.f, l.bloom, l.tint, l.deepVeil);
     set1f(p, "uGrid", l.grid);
     set2f(p, "uCol", layout::COL_X, layout::PANE_HW - 0.1f);   // (on a narrow screen, the columns nearer the well)
@@ -203,6 +241,7 @@ bool BiomeUniverse::init(int width, int height) {
     c_.progLensDown = compile(ugl::FULLSCREEN_VS, shaders::LENS_DOWN_FS, "biome lens down", {});
     c_.progLensBlur = compile(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "biome lens blur", {});
     c_.progLens = compile(ugl::FULLSCREEN_VS, shaders::LENS_FS, "biome lens", {});
+    c_.progRays = compile(ugl::FULLSCREEN_VS, shaders::RAYS_FS, "biome rays", {});
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &c_.quadVbo);
@@ -290,8 +329,8 @@ BiomeUniverse::~BiomeUniverse() {
     for (auto& w : worlds_) w.reset();
     c_.sceneT.destroy();
     c_.bgT.destroy();
-    for (ugl::Target* t : {&c_.quarterT[0], &c_.quarterT[1], &c_.eighthT[0], &c_.eighthT[1]}) t->destroy();
-    for (GLuint p : {progVeil_, progRain_, progShape_, progPost_, c_.progLensDown, c_.progLensBlur, c_.progLens}) glDeleteProgram(p);
+    for (ugl::Target* t : {&c_.quarterT[0], &c_.quarterT[1], &c_.eighthT[0], &c_.eighthT[1], &c_.raysT}) t->destroy();
+    for (GLuint p : {progVeil_, progRain_, progShape_, progPost_, c_.progLensDown, c_.progLensBlur, c_.progLens, c_.progRays}) glDeleteProgram(p);
     for (GLuint v : {cellVao_, c_.partVao, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {c_.quadVbo, cellVbo_, c_.partVbo, shapeVbo_}) glDeleteBuffers(1, &b);
     glDeleteFramebuffers(1, &c_.msFbo);
@@ -305,7 +344,7 @@ BiomeUniverse::~BiomeUniverse() {
 // Camera
 // =====================================================================================================
 
-// The layout's reference camera, raised above the world (at the world's height: the sea raises it as it rises, so its
+// The layout's reference lens, raised above the world (at the world's height: the sea raises it as it rises, so its
 // surface stays seen from above) and looking straight ahead, its image shifted back down: the board plane lands on the
 // reference camera's pixels. Around a song (away_) it is craned up and back, still looking straight ahead, so the
 // diorama sinks down the picture and is seen from high above.
@@ -313,14 +352,23 @@ void BiomeUniverse::setCamera() {
     const layout::Camera ref = layout::camera(width_, height_);
     const float aspect = (float)width_ / height_;
     const float half = ref.fovDeg * 0.5f * PI / 180.f;
-    const float f = 1.f / std::tan(half);
-    const float eyeY = w_->eyeY() + 12.f * away_, dist = ref.dist + 14.f * away_;
-    c_.eye = vec3(ref.target.x, eyeY, ref.target.z + dist);
-    c_.horizon = f * (eyeY - ref.target.y) / dist;
+    // The lens travels, the board's plane held on its pixels: the eye moves (the world behind slides and turns in
+    // perspective), the lens's angle and its shift follow. A slow drift from side to side and in and out all along; it
+    // draws in low as a drop comes (move_), then rises over the land, or goes down to the water, through it (crane_).
+    const float t = c_.time, in = move_.s * (1.f - c_.breakK);
+    const float ex = 2.1f * std::sin(t * 0.061f + 0.6f) + 0.6f * std::sin(t * 0.143f) + 2.2f * crane_ * std::sin(t * 0.061f + 1.9f);
+    const float eyeY = w_->eyeY() + 0.45f * std::sin(t * 0.047f + 1.f) - 0.9f * in + w_->craneY() * crane_ + 12.f * away_;
+    const float dist0 = ref.dist * (1.f - 0.07f * std::sin(t * 0.039f + 2.f) - 0.1f * in + 0.05f * crane_);
+    const float dist = dist0 + 14.f * away_, tanV = std::tan(half) * ref.dist / dist0;
+    c_.tanHalf = tanV;
+    c_.camDist = dist;
+    c_.eye = vec3(ref.target.x + ex, eyeY, ref.target.z + dist);
+    c_.horizon = (eyeY - ref.target.y) / (dist * tanV);
     c_.view = mat4::lookAt(c_.eye, c_.eye + vec3(0.f, 0.f, -1.f), vec3(0.f, 1.f, 0.f));
     mat4 shift = mat4::identity();
     shift.at(1, 3) = c_.horizon;
-    c_.vp = shift * mat4::perspective(2.f * half, aspect, 1.f, 900.f) * c_.view;
+    shift.at(0, 3) = ex / (dist * tanV * aspect);
+    c_.vp = shift * mat4::perspective(2.f * std::atan(tanV), aspect, 1.f, 900.f) * c_.view;
     c_.invVP = inverse(c_.vp);
     c_.camR = vec3(1.f, 0.f, 0.f);
     c_.camU = vec3(0.f, 1.f, 0.f);
@@ -635,10 +683,8 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    // ---- The ghost, the stack, the falling piece: every cell its own glass cube, joined to its piece's in the sea
-    //      (none in a break's frame).
-    // (the sea's cubes: a piece is one block of glass holding one water, its cubes joined; the land's stay apart)
-    fuse_ = worldOf(variant_) == 0;
+    // ---- The ghost, the stack, the falling piece: every cell a glass cube, joined to its piece's: a piece is
+    //      one block (none in a break's frame).
     if (!c_.bare) {
         if (game.hasPiece() && !game.over()) {
             const Piece& p = game.piece();
@@ -647,10 +693,13 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
             if (gp.y > p.y) {
                 int gc[4][2];
                 game.pieceCells(gp, gc);
-                for (auto& c : gc) {
+                for (int i = 0; i < 4; i++) {
+                    const auto& c = gc[i];
                     if (c[1] < Game::HIDDEN) continue;
+                    mask_ = pieceMask(gc, i);
                     const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                     cube(w.x, w.y, 1.f, p.type, 1.f, true, 0.f);
+                    mask_ = 0;
                 }
             }
         }
@@ -660,7 +709,7 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
                 if (t < 0) continue;
                 const vec3 p = layout::cellPos((float)x, y - game.rowOffset(y));
                 mask_ = 0;
-                if (fuse_) {
+                {
                     const int pc = game.cell(x, y).piece;
                     const int dxs[4] = {-1, 1, 0, 0}, dys[4] = {0, 0, 1, -1};
                     for (int k = 0; k < 4; k++) {
@@ -682,7 +731,7 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
                 const auto& c = cells[i];
                 if (c[1] < Game::HIDDEN - 1) continue;
                 const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-                mask_ = fuse_ ? pieceMask(cells, i) : 0;
+                mask_ = pieceMask(cells, i);
                 cube(w.x, w.y, 1.f, p.type, 1.f, false, (float)(p.type * 7 + i * 13));
                 mask_ = 0;
             }
@@ -701,7 +750,7 @@ void BiomeUniverse::render(const Frame& f, GLuint fbo) {
             for (int i = 0; i < 4; i++) {
                 const auto& c = cells[i];
                 const vec2 pos = v2(center.x + (c[0] - (minx + maxx) * 0.5f) * sc, center.y - (c[1] - (miny + maxy) * 0.5f) * sc);
-                mask_ = fuse_ ? pieceMask(cells, i) : 0;
+                mask_ = pieceMask(cells, i);
                 cube(pos.x, pos.y, sc, type, alpha, false, (float)(type * 3 + i * 11));
                 mask_ = 0;
             }

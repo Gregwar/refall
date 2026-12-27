@@ -1,9 +1,10 @@
 // BIOME's land: glass cubes of seeds over a parched land that grows into a jungle.
 //
-// A wide plain of dry, cracked clay under a bleached, dusty sky, a few dead trees standing on it, low hills on the
-// horizon; the land cut open just behind the well like a diorama, its section showing the soil's layers (and, later,
-// roots). The stack's cubes are full of seeds of their piece's color (each piece its own seed: long grains, peas, flat
-// almonds, big beans, striped sunflower seeds, fine millet, lentils), traced through the glass (CELL_FILL).
+// A wide plain of dry, cracked clay (its plates in relief) under a great sky, a few dead trees standing on it, one of
+// them tall in the foreground, hills and three ranges of mountains on the horizon; the land cut open just behind the
+// well like a diorama, its section showing the soil's layers (and, later, roots). The stack's cubes are full of seeds
+// of their piece's color (each piece its own seed: long grains, peas, flat almonds, big beans, striped sunflower seeds,
+// fine millet, lentils), traced through the glass (CELL_FILL).
 //
 // A cleared row's cubes vanish at once and their seeds burst out, each on its own high arc
 // into the land behind the well, a faint trail behind it. Each one lands with a little bounce and a puff of dust, comes
@@ -17,8 +18,9 @@
 // lines turn the parched plain into a jungle.
 //
 // A drop brings the rain (the shell's storm): the soil soaks dark and puddles form, everything grows several times
-// faster, flowers open, a flock lifts from the trees. It eases back after the drop, the growth stays. A chorus is a
-// bright, breezy bloom; a break a still, hazy land. Slow motion is a blue dusk with fireflies.
+// faster, flowers open, a flock lifts from the trees, pools of sun sweep the land under the clouds. It eases back after
+// the drop, the growth stays. A chorus is a bright, breezy bloom; a break a still, hazy land. Slow motion is a blue
+// dusk with fireflies.
 //
 // Shot like a film (land_render.cpp): light shafts through the canopy into a layered mist, wet glossy leaves and soil,
 // a thick undergrowth (ferns, broad-leaved plants); a cleared row sets green sparks of life free, the sprouts near
@@ -36,57 +38,67 @@ using namespace biome::land;
 
 namespace {
 
-// The variants (sRGB): the sky (top, low), the sun or moon, the clouds, the dry season's dust haze, the humid mist,
-// the rain's sky and clouds; the soil (dry, wet, its cut face, its cracks), the grass (dry, lush), the leaves (two,
-// far), the bark, the dead wood; two flower colors, the birds, the well's pane, the HUD ink, the accent, the dusk of
-// slow motion; the seven seeds; the sun (azimuth: 0 into the scene, 90 to the right, 180 behind the eye; elevation in
-// degrees, negative: a fraction of the sky shown above the horizon; its disc's size), moon, stars, night, the sun's
-// strength, the sky's light, the shadows' depth, the pane's opacity, cloudiness.
+// The variants (sRGB): the sky (top, low), the sun or moon, the clouds, their shade, the dry season's dust haze, the
+// humid mist, the rain's sky and clouds; the soil (dry, wet, its cut face, its cracks), the grass (dry, lush), the
+// leaves (two, far), the bark, the dead wood; two flower colors, the birds, the well's pane, the HUD ink, the accent,
+// the dusk of slow motion; the seven seeds; the sun (azimuth: 0 into the scene, 90 to the right, 180 behind the eye;
+// elevation in degrees, negative: a fraction of the sky shown above the horizon; its disc's size), moon, stars, night,
+// the sun's strength, the sky's light, the shadows' depth, the pane's opacity, cloudiness; the picture's grade (the
+// tints of its shadows and of its lights, 0x808080 neutral, its exposure, contrast, saturation, the glow low on the
+// sun's side).
 struct VariantDef {
     const char* name;
-    unsigned skyTop, skyLow, sun, cloud, dust, mist, stormSky, stormCloud;
+    unsigned skyTop, skyLow, sun, cloud, cloudSh, dust, mist, stormSky, stormCloud;
     unsigned soilDry, soilWet, soilCut, crack, grassDry, grassLush, leafA, leafB, leafFar, bark, dead;
     unsigned flowerA, flowerB, bird, panel, ink, accent, dusk;
     unsigned piece[7];
     float sunAz, sunEl, sunR, moon, stars, night, lightK, ambK, shadowK, panelA, clouds;
+    unsigned gradeLo, gradeHi;
+    float expo, contrast, sat, glow;
 };
 const VariantDef VARIANTS[] = {
-    // A savanna at noon: a bleached blue sky, pale ochre clay, a hard sun from behind the eye; bright seeds.
-    {"SAVANNA NOON", 0x7ea4c2, 0xece2cc, 0xfff6e0, 0xfbf8f2, 0xe2d2b4, 0xd6e2d8, 0x5a6064, 0x3e4448,
-     0xcaa984, 0x4e3828, 0x8a6446, 0x6e4e36, 0xc8b27a, 0x5c8c2c, 0x3c7026, 0x74a036, 0x4c6c3c, 0x5a4636, 0xb8a890,
+    // SAVANNA NOON: a high blue sky full of white clouds, warm ochre clay, the light from the side; bright seeds.
+    {"SAVANNA NOON", 0x2c72b8, 0xcfe0e4, 0xfff0d0, 0xffffff, 0x90a4bc, 0xe4cfa6, 0xcfe0dc, 0x34465a, 0x4a5868,
+     0xd29a5e, 0x4a2e1c, 0x8a6446, 0x5c3820, 0xd0b468, 0x5a9424, 0x2f6a1e, 0x7cac30, 0x4a7048, 0x5a4636, 0xb8a890,
      0xf2563a, 0xffd23a, 0x2a2622, 0x1a130c, 0x2a1e14, 0xe8762a, 0x2a2048,
      {0x2f9ef5, 0xff7a1c, 0xe8264a, 0xffd21f, 0x22c27e, 0x9a4ae0, 0xff6fb8},
-     -140.f, 55.f, 0.9f, 0.f, 0.f, 0.f, 1.15f, 0.55f, 0.7f, 0.82f, 0.15f},
-    // Red earth at dusk: laterite soil, a low sun in an apricot haze, a violet sky; pale luminous seeds.
-    {"RED EARTH DUSK", 0x2e3466, 0xf2a070, 0xffd6a0, 0xe89a84, 0xe8a47c, 0xc8a8a8, 0x3a2c3c, 0x2a2030,
-     0xb0582e, 0x3e180e, 0x7a3418, 0x5a2410, 0xc08a50, 0x4a7a2a, 0x2c5826, 0x5c8a2e, 0x3c4a3c, 0x3e2a22, 0x9a7a6a,
+     -62.f, 38.f, 0.9f, 0.f, 0.f, 0.f, 2.0f, 0.55f, 0.8f, 0.82f, 0.42f,
+     0x7e8084, 0x84807a, 0.98f, 1.12f, 1.1f, 0.3f},
+    // RED EARTH DUSK: laterite under a burning horizon, violet above; pale luminous seeds.
+    {"RED EARTH DUSK", 0x263080, 0xff9a5c, 0xffb870, 0xffa070, 0x6c3e64, 0xd8866a, 0xb87c80, 0x38284a, 0x4c3450,
+     0xb05428, 0x3c140c, 0x7a3418, 0x4a1a0c, 0xd08c44, 0x5a8428, 0x2e5a22, 0x708e2c, 0x4a4450, 0x3e2a22, 0x9a7a6a,
      0xffd04a, 0xff6a8a, 0x1e1620, 0x160c10, 0xfbeee0, 0xffb36a, 0x241a3c,
      {0x8ee8ff, 0xffe27a, 0xff9a6a, 0xb8ff7a, 0xffa8d8, 0xd0b8ff, 0x7affd8},
-     20.f, -0.25f, 1.5f, 0.f, 0.f, 0.15f, 1.1f, 0.5f, 0.6f, 0.82f, 0.35f},
-    // A misty morning: grey-brown clay, a soft sun in a pale haze, the distance lost in mist; jewel seeds.
-    {"MISTY MORNING", 0x9fb2c2, 0xe6e8e4, 0xfff4e4, 0xf4f4f0, 0xd8d8d2, 0xe2e6e2, 0x5a6268, 0x424a50,
-     0xa49582, 0x3e352e, 0x6e6052, 0x5c5044, 0xb4ab84, 0x588a48, 0x32623a, 0x689450, 0x6e8478, 0x4a4038, 0x9c958a,
+     20.f, -0.24f, 0.95f, 0.f, 0.f, 0.15f, 1.7f, 0.5f, 0.75f, 0.82f, 0.5f,
+     0x706e9c, 0x8c7c6e, 1.02f, 1.2f, 1.02f, 0.75f},
+    // MISTY MORNING: a cool pale air lit gold from behind, fresh greens coming out of the mist; jewel seeds.
+    {"MISTY MORNING", 0x5c94c4, 0xe4eeee, 0xffeccc, 0xffffff, 0x9cb0c0, 0xd2d6d2, 0xd8e6e6, 0x3c4e5c, 0x52626e,
+     0xa88a68, 0x3a2e24, 0x6e6052, 0x4c3c2e, 0xb8ac78, 0x58963e, 0x2a6636, 0x74a848, 0x64887c, 0x4a4038, 0x9c958a,
      0xf07aa0, 0xf4f0e0, 0x30343a, 0x10161a, 0x24302c, 0x2f8a78, 0x2a3048,
      {0x2ec0d8, 0x2266d0, 0xf0a818, 0xe0402f, 0x10a07a, 0x7a34b4, 0xe04c96},
-     30.f, -0.5f, 1.1f, 0.f, 0.f, 0.f, 0.8f, 0.75f, 0.45f, 0.82f, 0.3f},
-    // Moonlit clay: a deep blue night, a moon over the plain, the land grey-violet; pastel seeds, fireflies.
-    {"MOONLIT CLAY", 0x060a1c, 0x1e2848, 0xdfe6f4, 0x283458, 0x2a3048, 0x3a4664, 0x0a0e1a, 0x161c2c,
-     0x6a6070, 0x1c1822, 0x3a3242, 0x2a2432, 0x5a5a5a, 0x2e4a3a, 0x1e3a30, 0x2e5440, 0x1c2a34, 0x2a2228, 0x5a5664,
+     27.f, -0.44f, 1.0f, 0.f, 0.f, 0.f, 1.55f, 0.72f, 0.6f, 0.82f, 0.4f,
+     0x728490, 0x88827a, 0.98f, 1.2f, 1.08f, 0.6f},
+    // MOONLIT CLAY: a deep blue night, a bright moon in torn clouds, the land in silver and blue; pastel seeds, fireflies.
+    {"MOONLIT CLAY", 0x060e2c, 0x223c6c, 0xdce8ff, 0x7286b0, 0x141c3a, 0x2a3860, 0x34507c, 0x0a1226, 0x1a2440,
+     0x78789c, 0x1c1c34, 0x3a3242, 0x242440, 0x687090, 0x2e6450, 0x1c4a40, 0x357058, 0x24405a, 0x2a2228, 0x5a5664,
      0xc8a8ff, 0xa8f0ff, 0x0c0e18, 0x0a0c1c, 0xdce6f4, 0x8ad8ff, 0x101030,
      {0x88f0e8, 0x8ed4ff, 0xffc890, 0xfff090, 0x9effc0, 0xc4a8ff, 0xff98b8},
-     18.f, -0.55f, 0.8f, 1.f, 1.f, 1.f, 0.55f, 0.5f, 0.5f, 0.82f, 0.2f},
-    // An ochre haze: a dusty amber afternoon, the sun from the side; cool, deep seeds.
-    {"OCHRE HAZE", 0xb49a78, 0xecd6ae, 0xfff0d0, 0xf2e2c4, 0xe6cfa2, 0xd6dcc4, 0x5e5a50, 0x46423a,
-     0xc89c62, 0x4a3622, 0x8a6038, 0x6a4a2a, 0xccb070, 0x668a2a, 0x3c6a22, 0x82a032, 0x6a7442, 0x54402c, 0xc0a888,
+     18.f, -0.52f, 0.95f, 1.f, 1.f, 1.f, 1.2f, 0.5f, 0.6f, 0.82f, 0.4f,
+     0x74809c, 0x80848c, 1.02f, 1.22f, 1.08f, 0.5f},
+    // OCHRE HAZE: an amber afternoon, the sun low from the side, long shadows, dust in the light; cool, deep seeds.
+    {"OCHRE HAZE", 0x8c8458, 0xffd890, 0xffe0a0, 0xfff0cc, 0xb48c58, 0xf0c478, 0xe4d8a4, 0x4e4636, 0x5e5440,
+     0xd08a3a, 0x482a14, 0x8a6038, 0x5a3416, 0xd4aa54, 0x748e20, 0x46701c, 0x94a82c, 0x747c3c, 0x54402c, 0xc0a888,
      0xe04a2a, 0xf8f0d8, 0x2e261c, 0x16100a, 0x2a1c10, 0xc8542a, 0x2a1e40,
      {0x10a8a8, 0x2a62e8, 0xf2ece0, 0xd8302a, 0x2fb04a, 0x7a3cc8, 0xf04c8c},
-     70.f, 28.f, 1.0f, 0.f, 0.f, 0.f, 1.0f, 0.6f, 0.6f, 0.82f, 0.1f},
-    // A grey monsoon: an overcast sky, soft light without shadows, cool green when it grows; vivid seeds.
-    {"GREY MONSOON", 0x76848a, 0xc8ccc4, 0xf0f0e8, 0xd0d4d0, 0xc6c6bc, 0xc4ccc6, 0x4a5256, 0x343c40,
-     0x8e7c68, 0x342a22, 0x5e5040, 0x4e4234, 0xa0986e, 0x4c7e3e, 0x2a5830, 0x588842, 0x56685c, 0x40362e, 0x8a8478,
+     48.f, 13.f, 1.0f, 0.f, 0.f, 0.f, 1.75f, 0.55f, 0.8f, 0.82f, 0.3f,
+     0x7c7e80, 0x8a8070, 0.96f, 1.16f, 1.08f, 0.9f},
+    // GREY MONSOON: a towering teal-grey sky, its light between the clouds, wet deep greens; vivid seeds.
+    {"GREY MONSOON", 0x4c6a74, 0xc8d6cc, 0xf4f4e4, 0xdce6e2, 0x56686e, 0xc0c2ae, 0xc2d0c8, 0x283a40, 0x3a4c52,
+     0x8c6c4c, 0x30241a, 0x5e5040, 0x40301f, 0xa49c66, 0x44863a, 0x1f5c32, 0x5a9640, 0x4c6c60, 0x40362e, 0x8a8478,
      0xff7a3a, 0xf0e040, 0x262a2c, 0x0e1214, 0x1e2628, 0x3aa07a, 0x2a3040,
      {0x22c4dc, 0x9a78ff, 0xff8a1c, 0xffd43c, 0x3ad48a, 0xc4e436, 0xff4a6a},
-     150.f, 45.f, 1.0f, 0.f, 0.f, 0.f, 0.55f, 0.9f, 0.3f, 0.82f, 0.7f},
+     -40.f, 34.f, 1.0f, 0.f, 0.f, 0.f, 1.45f, 0.66f, 0.65f, 0.82f, 0.8f,
+     0x708688, 0x868480, 0.98f, 1.26f, 1.05f, 0.45f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
@@ -109,6 +121,8 @@ Palette LandWorld::palette(int v) const {
     for (int i = 0; i < 7; i++) p.cell[i] = p.piece[i] = lin(d.piece[i]);
     p.sunAz = d.sunAz; p.sunEl = d.sunEl; p.sunR = d.sunR; p.moon = d.moon; p.stars = d.stars; p.night = d.night;
     p.lightK = d.lightK; p.ambK = d.ambK; p.shadowK = d.shadowK; p.panelA = d.panelA; p.clouds = d.clouds;
+    p.cloudSh = lin(d.cloudSh); p.gradeLo = hex(d.gradeLo) * (255.f / 128.f); p.gradeHi = hex(d.gradeHi) * (255.f / 128.f);
+    p.expo = d.expo; p.contrast = d.contrast; p.sat = d.sat; p.glow = d.glow;
     p.haze = p.dust;
     // the well's edge, the HUD (its panels the pane's; the ink dark over the bleached sky, pale over the dark land)
     p.edge = lerp(p.skyLow, vec3(1.f), 0.3f);
@@ -164,6 +178,8 @@ void LandWorld::setSong(const SongLook& look, float seconds, bool fresh) {
     (void)seconds;
     if (fresh || !started_) {
         resetLand();
+        if (const char* n = std::getenv("REFALL_BIOME_GROW"))   // (testing, see SeaWorld::setSong)
+            if (std::atof(n) > 0.) seedInstant((float)std::atof(n));
         return;
     }
     // a new song in the same land: a dry season between them; the grass and the flowers wither, the young plants and
@@ -219,6 +235,15 @@ void LandWorld::plantStumps() {
         // never right behind the HUD's columns, near
         if (z > -18.f && std::fabs(x) < 14.f) x = (x < 0.f ? -1.f : 1.f) * r.range(14.f, std::max(15.f, hw * 0.85f));
         plant(vec3(x, groundH(x, z), z), K_DEAD, 1.f, false, 0);
+        if (i == 0) {
+            // the nearest stands in the foreground, tall, on the side away from the sun: it frames the land
+            Plant& p = plants_.back();
+            const float side = ctx.pal.sunAz > 0.f && ctx.pal.sunAz < 180.f ? -1.f : 1.f;
+            p.p.x = side * 19.f; p.p.z = -5.5f;
+            p.p.y = groundH(p.p.x, p.p.z);
+            p.scale = 1.75f;
+            p.rot = side < 0.f ? 0.4f : 3.4f;
+        }
     }
 }
 

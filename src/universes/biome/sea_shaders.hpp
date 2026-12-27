@@ -54,8 +54,15 @@ float waveH(vec2 p) {
     float s4 = sin(dot(p, d4) * 3.7 - t * 1.9 + 2.0);
     return A * (0.55 * s1 + 0.32 * s2 + 0.13 * s3 + 0.06 * s4);
 }
-float surfY(vec2 p) { return uSea + waveH(p); }
-float darkAt(float depth) { return smoothstep(0.5, 10.0, depth); }
+uniform vec4 uRoll;   // the drop's long swell: its height, where its crest is (z), its width, how fast it steepens
+// a long swell rolling in from the horizon, its line a little bowed; shorter in front than behind
+float rollH(vec2 p) {
+    if (uRoll.x < 0.001) return 0.0;
+    float z = p.y - uRoll.y - 3.0 * sin(p.x * 0.05 + 1.0) - 0.012 * p.x * p.x * 0.4;
+    float w = uRoll.z * (z > 0.0 ? 0.62 : 1.0);
+    return uRoll.x * exp(-z * z / (w * w)) * (0.82 + 0.18 * sin(p.x * 0.11 + 2.0));
+}
+float surfY(vec2 p) { return uSea + waveH(p) + rollH(p); }
 
 // the haze far out: the sky's own color at the horizon, warmed by the dust the wind blows over the sand and lit
 // through toward the sun (over the path in the air only: under the water, the water veils it already)
@@ -65,7 +72,7 @@ vec3 hazeCol(vec3 d) {
     vec3 h = mix(skyBase(normalize(vec3(d.x, 0.0, d.z))), uHaze, (0.2 + 0.35 * uAirDust) * (1.0 - uStorm));
     float toSun = max(dot(normalize(d), uSunDir), 0.0);
     h += uSunCol * (pow(toSun, 8.0) * 0.32 + pow(toSun, 40.0) * 0.3) * uAirDust * (1.0 - uStorm);
-    return mix(h, uStormCloud * 0.9, uStorm * 0.55);
+    return h;   // (the sky's own horizon already has the storm, and the light under it)
 }
 // the dust drifting in plumes along the ground with the wind (0 .. 1 at a point of the ground)
 float drift(vec2 p) {
@@ -82,9 +89,12 @@ vec3 aerial(vec3 c, vec3 P) {
 
 // ---- the water: its color at a depth (light from above scattered in it), the depths darker and darker
 vec3 waterCol(float depth) {
-    float dk = darkAt(depth);
-    vec3 c = mix(uWater, uDeep * 0.2, dk * 0.92);
-    return mix(c, uStormSea * 1.35, uStorm * 0.6 * (1.0 - dk));
+    // clear, luminous water under its surface, its own hue deepening down into the dark, never grey
+    float k = 1.0 - exp(-max(depth, 0.0) * 0.17);
+    vec3 lightIn = uAmb * 0.75 + uSunCol * 0.32 * (1.0 - 0.45 * uStorm);
+    vec3 top = uWater * (0.5 + 1.8 * dot(lightIn, vec3(0.33)));
+    vec3 w = mix(top, uDeep * 0.62, k) * (1.0 - 0.3 * smoothstep(9.0, 18.0, depth));
+    return mix(w, uStormSea * 0.9, uStorm * 0.4 * (1.0 - k));
 }
 float gT = 1.0;   // the last underwater() call: how much of the thing itself shows
 // what is under the water, seen through it: absorbed with its depth, veiled by the water along the way (from where
@@ -99,7 +109,9 @@ vec3 underwater(vec3 c, vec3 P) {
     float tIn = L, entryDepth = 0.0;
     float tf = d.z < -1e-4 ? (uFrontZ - uEye.z) / d.z : -1.0;
     float yf = uEye.y + d.y * tf;
-    if (tf > 0.0 && yf < uSea) { tIn = tf; entryDepth = uSea - yf; }
+    // (the cut face as high as the swell stands at the glass)
+    float seaF = tf > 0.0 ? surfY(vec2(uEye.x + d.x * tf, uFrontZ)) : uSea;
+    if (tf > 0.0 && yf < seaF) { tIn = tf; entryDepth = seaF - yf; }
     else if (d.y < -1e-4) tIn = (uSea - uEye.y) / d.y;
     tIn = clamp(tIn, 0.0, L);
     gAir = tIn;
@@ -107,18 +119,23 @@ vec3 underwater(vec3 c, vec3 P) {
     float depth = sY - P.y;
     vec3 wn = uWater / max(max(uWater.r, uWater.g), max(uWater.b, 1e-3));
     c *= exp(-depth * ((1.0 - wn) * 0.22 + 0.03));
-    float T = exp(-w * 0.16);
+    float T = exp(-w * 0.085);
+    if (tf > 0.0 && yf < seaF) gAir = 0.0;   // (through the cut face: the water's own veil is enough)
     gT = T;
     vec3 wc = waterCol(mix(entryDepth, depth, 0.6));
+    // the sun's shafts through the swell, slanting from its side, wide and fine, wavering; brightest under the surface
     float sh = 0.0;
-    float sx = clamp(uSunDir.x / max(uSunDir.y, 0.2), -1.5, 1.5) * 0.4 + 0.2 * uDir;
-    for (int i = 0; i < 3; i++) {
-        vec3 Q = uEye + d * (tIn + min(w, 9.0) * (0.15 + 0.32 * float(i)));
+    float sx = clamp(uSunDir.x / max(uSunDir.y, 0.35), -1.2, 1.2) * 0.55;
+    int M = uFine > 0.5 ? 3 : 1;
+    for (int i = 0; i < M; i++) {
+        vec3 Q = uEye + d * (tIn + min(w, 12.0) * (0.1 + 0.36 * float(i)));
         float dq = max(uSea - Q.y, 0.0);
-        float r = vnoise(vec2((Q.x + dq * sx) * 0.8 + uWaveT * 0.04, Q.z * 0.3));
-        sh += smoothstep(0.55, 0.9, r) * exp(-dq / 3.0);
+        float x = Q.x + dq * sx;
+        float r = vnoise(vec2(x * 0.42 + uWaveT * 0.07 + float(i) * 3.3, Q.z * 0.12 + uTime * 0.03)) * 0.62 +
+                  vnoise(vec2(x * 1.35 - uTime * 0.05, Q.z * 0.2 + 5.0 + uTime * 0.06)) * 0.38;
+        sh += smoothstep(0.48, 0.8, r) * exp(-dq / 5.5) * (M == 3 ? 1.0 : 1.7);
     }
-    wc += uHaze * 0.1 * sh * (1.0 - uStorm) * (1.0 - 0.8 * uSlow);
+    wc += dot(uSunCol * 0.45 + uAmb * 0.3, vec3(0.34)) * mix(uWater * 1.4, vec3(1.0), 0.3) * 0.34 * sh * mix(1.0, 0.25 + 1.0 * uBreak, uStorm) * (1.0 - 0.8 * uSlow);
     return mix(wc, c, T);
 }
 // a particle in the world: under the water, then through the air
@@ -146,15 +163,14 @@ void main() {
     vec3 d = normalize(b.xyz / b.w - a.xyz / a.w);
     vec3 c;
     float tf = d.z < -1e-4 ? (uFrontZ - uEye.z) / d.z : -1.0;
-    if (tf > 0.0 && uEye.y + d.y * tf < uSea) c = waterCol(uSea - (uEye.y + d.y * tf));   // into the water's cut face
+    float seaF = tf > 0.0 ? surfY(vec2(uEye.x + d.x * tf, uFrontZ)) : uSea;
+    if (tf > 0.0 && uEye.y + d.y * tf < seaF) c = waterCol(seaF - (uEye.y + d.y * tf));   // into the water's cut face
     else if (d.y < 0.0) c = hazeCol(d);   // the sea beyond the meshes, as the haze over the world
     else {
-        // the sky (its clouds' layer down to the horizon), the sun's broad glow in the dusty air, the dust's warm band
-        // low over the horizon
+        // the sky (its clouds' layer down to the horizon), the dust's band low over the horizon
         c = skyFull(normalize(vec3(d.x, max(d.y, 0.0025), d.z)), true);
-        float toSun = max(dot(d, uSunDir), 0.0);
-        c += uSunCol * (pow(toSun, 5.0) * 0.18 + pow(toSun, 48.0) * 0.45) * (0.4 + 0.6 * uAirDust) * uSunDisc.w * (1.0 - 0.7 * uSunDisc.z);
-        c = mix(c, hazeCol(d), uAirDust * 0.75 * exp(-d.y * 9.0) * (1.0 - uStorm));
+        float hz = exp(-d.y * 26.0);
+        c = mix(c, hazeCol(d), (0.25 + 0.6 * uAirDust) * hz);
     }
     frag = vec4(enc(grade(c)), 1.0);
 }
@@ -188,7 +204,7 @@ float duneShadow(vec3 P) {
     P.y = max(P.y, sandH(P.xz) + 0.03);   // (from the true surface: the mesh's facets cut under the crests)
     float t = 0.25, res = 1.0;
     for (int i = 0; i < 26; i++) {
-        vec3 Q = P + uSunDir * t;
+        vec3 Q = P + uKeyDir * t;
         if (Q.y > 1.0) break;
         float h = Q.y - sandH(Q.xz);
         res = min(res, 7.0 * h / t);
@@ -217,7 +233,7 @@ void main() {
         float band = vnoise(vec2(P.x * 0.5, P.y * 4.0 + 3.0 * vnoise(vec2(P.x * 0.25, 1.0))));
         vec3 alb = uSand * (0.8 - 0.25 * smoothstep(0.0, 3.0, dd)) * (0.88 + 0.22 * band);
         alb *= 0.97 + 0.06 * hash12(floor(P.xy * 40.0));
-        vec3 col = alb * (uAmb * 1.2 + uSand * uSunCol * 0.5 + uSunCol * max(dot(Ng, uSunDir), 0.0) * 0.8);
+        vec3 col = alb * (mix(uAmb, vec3(dot(uAmb, vec3(0.34))) * vec3(1.12, 1.0, 0.86), 0.8 - 0.6 * uNight) * 1.6 + mix(vec3(dot(uSunCol, vec3(0.34))), uSunCol, 0.35) * 0.3) * (0.8 + 0.4 * vnoise(vec2(P.x * 0.18, P.y * 1.7 + vnoise(vec2(P.x * 0.3, 7.0)) * 2.0)));
         col = mix(col, uSand * (uAmb + uSunCol * 0.6), smoothstep(0.07, 0.0, dd) * 0.45);
         frag = vec4(enc(grade(col)), 1.0);
         return;
@@ -243,7 +259,7 @@ void main() {
     vec2 pud = pu == clamp(pu, 0.0, 1.0) ? texture(uPud, pu).rg : vec2(0.0);
     float film = smoothstep(0.04, 0.09, pud.x) * dry;
     alb *= 1.0 - 0.32 * max(smoothstep(-0.3, 0.0, under), max(pud.y * 0.9, film) * dry);
-    float ndl = max(dot(N, uSunDir), 0.0);
+    float ndl = max(dot(N, uKeyDir), 0.0);
     float sh = shadowAt(P + Ng * 0.04);
     if (ndl > 0.0 && under < 0.0) sh *= duneShadow(P);
     // the thrown cubes lying on it: a soft dark under each
@@ -255,12 +271,27 @@ void main() {
     // the light: the sun (through the cubes' water: tinted), the sky, the warm light bounced off the sunlit sand
     vec4 ls = uLightVP * vec4(P, 1.0);
     vec3 pass = texture(uPass, ls.xy / ls.w * 0.5 + 0.5).rgb * 2.0;   // (stored at half)
+    sh *= cloudLight(P);
     vec3 sun = uSunCol * ndl * (sh + (1.0 - sh) * pass);
     vec3 amb = uAmb * (0.55 + 0.45 * N.y) + uSand * uSunCol * 0.16 * (1.15 - N.y * 0.5);
     vec3 col = alb * (amb * ao + sun * mix(1.0, ao, 0.5));
     // a glint of a grain now and then, toward the sun
-    float gl = step(0.995, hash12(floor(P.xz * 60.0))) * pow(max(dot(reflect(normalize(P - uEye), N), uSunDir), 0.0), 6.0);
+    float gl = step(0.9985, hash12(floor(P.xz * 60.0))) * pow(max(dot(reflect(normalize(P - uEye), N), uSunDir), 0.0), 6.0);
     col += uSunCol * gl * near * dry * sh * 1.5;
+    {
+        // the wet sand along the water's edge: smooth and dark, the sky mirrored in it
+        float lapw = 0.03 * sin(uTime * 0.9 + P.x * 0.35);
+        float wetS = smoothstep(0.42 + lapw, 0.02, -under) * step(under, 0.0) * smoothstep(0.86, 0.97, N.y);
+        if (wetS > 0.0) {
+            vec3 V = normalize(uEye - P);
+            vec3 Nw = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.75));
+            vec3 R = reflect(-V, Nw);
+            R.y = abs(R.y) + 0.01;
+            float F = 0.05 + 0.95 * pow(1.0 - max(dot(Nw, V), 0.0), 4.0);
+            vec3 refl = skyBase(R) + uSunCol * pow(max(dot(R, uSunDir), 0.0), 60.0) * 1.2 * uSunDisc.w;
+            col = mix(col * (1.0 - 0.38 * wetS), refl, F * wetS * 0.85);
+        }
+    }
     if (film > 0.0) {
         // a puddle: a film of clear water over the dark wet sand, rippling, the sky and the sun's glints in it, a bright
         // rim of foam where it thins out
@@ -283,8 +314,10 @@ void main() {
         col = underwater(col, P);
     } else {
         // the water's edge: a thin line of foam where the swell laps the sand
-        float lap = 0.05 + 0.04 * sin(uTime * 1.3 + P.x * 0.7 + P.z * 0.4);
-        col = mix(col, uFoam * (uAmb + uSunCol * 0.5), smoothstep(lap + 0.06, lap, -under) * 0.35);
+        float lp = 0.05 + 0.04 * sin(uTime * 1.1 + P.x * 0.5 + P.z * 0.4);
+        float lace = vnoise(P.xz * 5.0 + vec2(uTime * 0.2, 0.0)) * 0.6 + vnoise(P.xz * 13.0) * 0.4;
+        float fo = smoothstep(lp + 0.05, lp - 0.01, -under) * smoothstep(0.28, 0.55, lace);
+        col = mix(col, uFoam * (uAmb + uSunCol * 0.5 * sh), fo * 0.75);
     }
     col = aerial(col, P);
     frag = vec4(enc(grade(col)), 1.0);
@@ -308,43 +341,83 @@ uniform float uGlint;
 void main() {
     vec2 p = vP.xz;
     float dist = length(uEye - vP);
-    const float e = 0.06;
-    float hx = waveH(p + vec2(e, 0.0)) - waveH(p - vec2(e, 0.0));
-    float hz = waveH(p + vec2(0.0, e)) - waveH(p - vec2(0.0, e));
-    vec3 N = normalize(vec3(-hx, 2.0 * e, -hz));
-    // a fine glittering chop (fading out far away)
-    float ch = (0.05 + 0.1 * uStorm + 0.05 * uGlint) * exp(-dist / 70.0);
-    vec2 cq = p * vec2(2.2, 3.4);
-    N = normalize(N + vec3(vnoise(cq + vec2(uTime * 0.6, 0.0)) - 0.5, 0.0, vnoise(cq * 1.3 - vec2(0.0, uTime * 0.5) + 5.0) - 0.5) * ch * 2.0);
     vec3 V = normalize(uEye - vP);
-    float cosI = max(dot(N, V), 0.0);
-    float F = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
+    {
+        // seen from inside, through the cut face (the swell standing at the glass, lower behind it): the water's own
+        float tf = (uEye.z - uFrontZ) / max(V.z, 1e-4);
+        vec3 F0 = uEye - V * tf;
+        if (F0.y < surfY(vec2(F0.x, uFrontZ)) - 0.01) {
+            vec3 Q = vP - vec3(0.0, 0.06, 0.0);
+            frag = vec4(enc(grade(underwater(waterCol(surfY(vec2(F0.x, uFrontZ)) - F0.y), Q))), 1.0);
+            return;
+        }
+    }
+    float e = max(0.06, dist * 0.0022);
+    float hx = surfY(p + vec2(e, 0.0)) - surfY(p - vec2(e, 0.0));
+    float hz = surfY(p + vec2(0.0, e)) - surfY(p - vec2(0.0, e));
+    vec2 g = vec2(hx, hz) / (2.0 * e);
+    // the ripples over the swell, three sizes, each gone where it gets finer than the pixels (what they do to the
+    // light far out is in the glitter's width)
+    float fw = max(length(dFdx(p)), length(dFdy(p)));
+    float wind = 0.35 + 0.65 * smoothstep(0.35, 0.7, vnoise(p * vec2(0.035, 0.09) - vec2(uTime * 0.05 * uDir, 0.0)));   // cat's paws
+    float chop = (0.75 + 0.5 * uGlint + 1.4 * uStorm) * wind;
+    vec2 q = p * vec2(0.9, 1.25) + vec2(uTime * 0.32 * uDir, uTime * 0.2);
+    g += vnoised(q).yz * 0.17 * chop * smoothstep(1.1, 0.25, fw);
+    q = p * vec2(2.1, 2.9) + vec2(-uTime * 0.45, uTime * 0.38);
+    g += vnoised(q).yz * 0.11 * chop * smoothstep(0.4, 0.08, fw);
+    q = p.yx * vec2(6.1, 5.0) + vec2(uTime * 0.8, uTime * 0.55 * uDir);
+    g += vnoised(q).zy * 0.05 * chop * smoothstep(0.12, 0.03, fw);
+    float gone = smoothstep(0.04, 1.2, fw);
+    vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+    float cosI = max(dot(N, V), 0.02);
+    float F = 0.02 + 0.98 * pow(1.0 - cosI, 5.0) * (1.0 - 0.35 * gone);
     vec3 R = reflect(-V, N);
     R.y = abs(R.y);
-    vec3 refl = skyFull(R, false);
+    R = normalize(R + vec3(0.0, 0.1 * gone + 0.02, 0.0));
+    vec3 refl = skyBase(R);
+    if (uFine > 0.5) refl = mix(refl, skyFull(R, false), 0.6);
+    float cl = cloudLight(vP);
+    // the sun's path: sparkling near, melting into a sheet of light far out
     float sd = max(dot(R, uSunDir), 0.0);
-    float spec = (pow(sd, 900.0) * 9.0 + pow(sd, 70.0) * 0.35) * uSunDisc.w * (0.4 + 0.6 * uGlint);
-    vec3 c = refl;
-    float a = F;
-    // whitecaps on the crests, foam streaks in a storm, foam where the swell meets the sand
-    float A = max(uAmp * calmAt(p), 1e-3);
-    float hgt = waveH(p) / A;
-    float fn = vnoise(p * vec2(1.4, 2.6) - vec2(uWaveT * uDir * 1.5, 0.0));
-    float cap = smoothstep(0.3, 0.85, hgt) * smoothstep(0.35, 0.6, fn) * uCaps;
-    float streak = smoothstep(0.66, 0.85, vnoise(p * vec2(0.6, 2.2) - vec2(uWaveT * uDir * 0.8, 0.0))) * uStorm * 0.35;
+    float tight = mix(700.0, 120.0, gone);
+    float spec = (pow(sd, tight) * mix(9.0, 2.6, gone) + pow(sd, 40.0) * 0.22) * uSunDisc.w * (0.55 + 0.45 * uGlint) * max(mix(1.0, cl, 0.7), uStorm * uBreak * 0.9);
+    // the water's own light: the sun through the back of the swell, its body seen steeply
+    float hgt = vP.y - uSea;
+    float back = pow(max(dot(-V, normalize(vec3(uSunDir.x, 0.05, uSunDir.z))), 0.0), 3.0);
+    float lift = smoothstep(0.0, 0.9, hgt) * (0.3 + 0.7 * back);
+    vec3 body = uWater * (uAmb * 0.55 + uSunCol * 0.32 * cl) * (0.75 + 1.6 * lift);
+    body = mix(body, uStormSea * (0.35 + 0.5 * cl), uStorm * 0.3);
     float depth = uSea - sandH(p);
-    float shore = smoothstep(0.16, 0.0, depth + 0.06 * sin(uTime * 1.3 + p.x * 0.7 + p.y * 0.4)) * (0.35 + 0.3 * vnoise(p * 1.7));
-    float foam = clamp(cap + streak + shore, 0.0, 0.9) * calmAt(p);
-    vec3 fc = uFoam * (uAmb * 0.8 + uSunCol * 0.6);
+    float thick = smoothstep(0.0, 5.0, depth) * 0.82 + lift * 0.3;
+    // ---- the foam: lace on the crests, torn in streaks by the storm, lines of it rolling up the beach
+    float A = max(uAmp * calmAt(p), 1e-3);
+    float crest = waveH(p) / A + rollH(p) * 0.55;
+    vec2 fp = p - vec2(uWaveT * uDir * 0.9, 0.0);
+    float lace = vnoise(fp * vec2(1.5, 2.3)) * 0.5 + vnoise(fp * vec2(4.3, 6.1) + 3.0) * 0.32 + vnoise(fp * vec2(11.0, 14.0)) * 0.18;
+    float cap = smoothstep(0.62, 1.2, crest + (lace - 0.5) * 1.3) * uCaps * (0.35 + 0.65 * smoothstep(0.5, 3.0, depth));
+    float streak = smoothstep(0.64, 0.86, vnoise(fp * vec2(0.35, 1.9)) * 0.6 + lace * 0.45) * uStorm * 0.3 * smoothstep(0.4, 2.0, depth);
+    float roll = smoothstep(0.78, 1.0, rollH(p) / max(uRoll.x, 0.3) + (lace - 0.5) * 0.55) * smoothstep(0.7, 1.8, uRoll.x) * step(uRoll.y - 1.0, p.y);
+    float lines = 0.0;
+    if (depth < 1.1) {
+        float ph = depth * 2.6 + uTime * 0.22 + 0.5 * vnoise(p * 0.3);
+        lines = pow(1.0 - abs(fract(ph) * 2.0 - 1.0), 7.0) * smoothstep(1.0, 0.25, depth) * smoothstep(0.46, 0.66, lace) * 0.6 * (1.0 - 0.6 * uStorm);
+        float slope = length(vec2(sandH(p + vec2(0.2, 0.0)), sandH(p + vec2(0.0, 0.2))) - sandH(p)) * 5.0;
+        lines *= smoothstep(0.04, 0.12, slope);
+        lines += smoothstep(0.03, 0.12, slope) * smoothstep(0.13, 0.0, depth + 0.05 * sin(uTime * 1.1 + p.x * 0.5)) * smoothstep(0.3, 0.55, lace);
+    }
+    float foam = clamp(cap * 0.9 + streak + roll + lines, 0.0, 0.94) * mix(1.0, calmAt(p), 0.6);
+    vec3 fc = uFoam * (uAmb * 1.05 + uSunCol * 0.6 * max(cl, 0.5));
+    fc *= 0.62 + 0.62 * lace;
+    body *= 1.0 + 0.5 * uStorm;
+    // ---- together: the sky on it over its body, over what lies under it
+    float a = 1.0 - (1.0 - F) * (1.0 - thick);
+    vec3 c = (refl * F + body * (1.0 - F) * thick) / max(a, 1e-3);
     c = mix(c, fc, foam);
     a = mix(a, 1.0, foam);
-    // the storm: grey, churned water
-    c = mix(c, uStormSea * 1.3, uStorm * 0.35);
-    a = mix(a, 1.0, uStorm * 0.3);
-    c += uSunCol * spec;
-    a = clamp(a + spec * 0.6, 0.0, 1.0);
+    float a2 = clamp(a + spec * 0.6, 0.0, 1.0);
+    c = (c * a + uSunCol * spec) / max(a2, 1e-3);
     c = aerial(c, vP);
-    a = mix(a, 1.0, hazeK(dist));
+    a = mix(a2, 1.0, hazeK(dist));
     frag = vec4(enc(grade(c)), a);
 }
 )";
@@ -422,8 +495,8 @@ void main() {
     vec3 N = normalize(vN);
     if (dot(N, uEye - vP) < 0.0) N = -N;
     vec3 alb = uMat[m];
-    float sh = shadowAt(vP + N * 0.06);
-    vec3 col = alb * (uAmb * (0.6 + 0.4 * N.y) + uSunCol * max(dot(N, uSunDir), 0.0) * sh);
+    float sh = shadowAt(vP + N * 0.06) * cloudLight(vP);
+    vec3 col = alb * (uAmb * (0.6 + 0.4 * N.y) + uSunCol * max(dot(N, uKeyDir), 0.0) * sh);
     if (m == 4) {
         // a band of windows: panes and frames along the length; at night most of them lit
         float cell = floor(vL.x * 2.6 + floor(vL.y * 2.0) * 0.5);
@@ -571,10 +644,13 @@ vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
     }
     // the water's outline seen through the clear glass
     gInner = waterLen > 0.0 ? 0.0 : smoothstep(px * 1.6, 0.0, minIn);
-    // the water clearer and brighter toward the top, where the light comes in
+    // a jewel of colored water: its hue full, deep at its foot, luminous toward the top
     vec3 tB = tint / max(max(tint.r, tint.g), max(tint.b, 1e-3));
-    col = mix(col, mix(tB * 0.5, mix(tB, vec3(1.0), 0.3), smoothstep(-0.45, 0.45, p1.y)), 0.45 * inW);
-    return col;
+    // (one gradient over the whole piece: where it runs on into the next cube, the light runs on too)
+    float up = mix(cLo.y > 0.5 ? 0.62 : 0.0, cHi.y > 0.5 ? 0.62 : 1.0, smoothstep(-0.5, 0.5, p1.y));
+    vec3 body = mix(tB * tB * 0.3 + tB * 0.12, tB * 0.98, up) * (0.92 + 0.12 * uNight);
+    body += mix(tB, vec3(1.0), 0.5) * 0.14 * smoothstep(0.2, 0.44, p1.y) * (1.0 - cHi.y);
+    return mix(col, body, 0.86 * inW);
 }
 )";
 

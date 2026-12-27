@@ -4,8 +4,8 @@
 // The shadow map: the thrown cubes, the boats; from the same view, the light through the cubes' water (their colored
 // shadows). The world, multisampled, with depth: the sky, the sand (its puddles), the boats, the life in the water; a
 // copy of it (what the thrown cubes refract); the thrown cubes (ray traced, writing their depth), the particles under
-// the water, the sea's surface, the water's cut face, the particles above it; the lens (the bloom, the sun's glare,
-// the well's dark glass pane and the panels). The shell then adds the rain, the bridge and the stack.
+// the water, the sea's surface, the water's cut face, the particles above it; the lens (the bloom, the rays and the
+// glare, the well's dark glass pane and the panels, the grade). The shell then adds the rain, the bridge and the stack.
 #include <algorithm>
 #include <cstdio>
 
@@ -529,7 +529,7 @@ SeaWorld::~SeaWorld() {
 void SeaWorld::worldUniforms(GLuint p) {
     const float world = ctx.world();
     // the sun dimmed by the storm's overcast; the clouds heavier in a storm
-    ctx.skyUniforms(p, 1.f - 0.75f * ctx.storm, ctx.pal.clouds + 0.55f * ctx.storm, v2(0.004f, 0.05f), 0.24f, 0.f);
+    ctx.skyUniforms(p, 1.f - 0.45f * ctx.storm, ctx.pal.clouds + (0.92f - ctx.pal.clouds) * 0.85f * ctx.storm, 0.26f, 0.f);
     set1f(p, "uSea", seaLevel());
     set1f(p, "uWaveT", waveT_);
     set1f(p, "uAmp", amp_);
@@ -542,6 +542,7 @@ void SeaWorld::worldUniforms(GLuint p) {
     set3f(p, "uFoam", ctx.pal.foam);
     set3f(p, "uStormSea", ctx.pal.stormSea);
     set1f(p, "uAirDust", ctx.pal.airDust);
+    set4f(p, "uRoll", rollA_, rollZ_, rollW_, 0.f);
     set1f(p, "uWind", dir_);
 }
 
@@ -749,7 +750,7 @@ void SeaWorld::drawLifeBlurred(const CreatureDraw& d) {
 // The sun's shadow map: the thrown cubes and the near boats on the sand around the well. Then, from the same view, the
 // light the cubes' water lets through (their colored shadows, brighter where it is focused; nothing through a boat).
 void SeaWorld::shadowPass() {
-    const vec3 L = ctx.sunDir();
+    const vec3 L = ctx.keyDir();
     const vec3 c(0.f, -9.f, -14.f);
     const vec3 up = std::fabs(L.y) > 0.95f ? vec3(0, 0, 1) : vec3(0, 1, 0);
     ctx.lightVP = mat4::ortho(-30.f, 30.f, -30.f, 30.f, 1.f, 300.f) * mat4::lookAt(c + L * 140.f, c, up);
@@ -926,8 +927,8 @@ void SeaWorld::drawWorld() {
         switch (p.kind) {
         case P_JET:
             // one soft body for the whole jet (it reads over a pale sky as over the sand), its drops bright over it
-            put(p.size * 1.5f, 0, lerp(WATER, ctx.pal.sea2, 0.5f) * lit, 0.3f * world, 0.18f, 0.8f);
-            put(p.size, 0, lerp(p.col, vec3(1.f), 0.35f) * lit, 0.85f * world, 0.18f, 0.6f);
+            put(p.size * 1.5f, 0, lerp(WATER, ctx.pal.sea2, 0.5f) * lit, 0.3f * world, 0.4f, 0.8f);
+            put(p.size, 0, lerp(p.col, vec3(1.f), 0.35f) * lit, 0.85f * world, 0.42f, 0.6f);
             break;
         case P_RUN: put(p.size * 1.1f, 0, p.col, 0.6f * (1.f - t) * world, 0.5f, 0.6f); break;
         case P_SPLASH: put(p.size, 4, p.col * lit, a * 0.95f, 0.1f, 0.f); break;
@@ -966,14 +967,18 @@ void SeaWorld::drawWorld() {
 }
 
 // The lens in the sea's glass: smoky, darker than the world in every light (the variant's panel toward its deep sea),
-// the world half seen through it, darker still over the deep water; the sun's glare (faint for the moon and under an
-// overcast, none in the storm).
+// the world half seen through it, darker still over the deep water; the sun's glare (faint for the moon and in
+// the storm), its rays.
 void SeaWorld::drawLens() {
     const Palette& pal = ctx.pal;
     Ctx::Lens l;
     l.deepY = seaLevel();
-    l.glare = (1.f - ctx.storm) * lerpf(1.f, 0.3f, pal.moon) * (1.f - 0.75f * smoothstepf(0.4f, 0.8f, pal.clouds)) * (1.f - 0.6f * ctx.slow);
     l.glareCol = pal.sun * pal.lightK;
+    l.glare = lerpf(1.f, 0.25f, pal.moon) * (1.f - ctx.storm * (1.f - 0.5f * ctx.breakK)) * (1.f - 0.6f * ctx.slow);
+    l.rays = lerpf(0.30f, 0.55f, ctx.storm * ctx.breakK) * (1.f - 0.6f * ctx.slow);
+    l.raysFrom = pal.night > 0.5f ? 0.25f : 0.75f;
+    l.bloom = 0.3f;
+    l.grid = 0.16f;
     l.frostCol = lerp(pal.panel, pal.deep, 0.55f);
     l.panel = pal.panel * 0.7f;
     ctx.drawLens(l);
@@ -985,7 +990,7 @@ vec3 SeaWorld::behind(float bx, float by, float ndc) const {
     const float S = seaLevel();
     const Palette& pal = ctx.pal;
     vec3 c;
-    if (by < sandH(bx, FRONT_Z)) c = lerp(vec3(0.62f, 0.47f, 0.29f), pal.haze, 0.15f) * (1.f - 0.62f * pal.night) * 0.7f;
+    if (by < sandH(bx, FRONT_Z)) c = pal.sand * (0.26f - 0.15f * pal.night);
     else if (by < S) c = lerp(pal.sea2, pal.deep * 0.2f, smoothstepf(0.5f, 10.f, S - by) * 0.92f);
     else if (ndc < ctx.horizon) c = lerp(pal.sea1, pal.skyLow, 0.5f);
     else {
@@ -1003,7 +1008,7 @@ void SeaWorld::cellUniforms(GLuint p) const {
     set1f(p, "uBulge", 0.012f);
     set1f(p, "uTiltY", 0.27f);
     set1f(p, "uLightPanel", 0.f);
-    set4f(p, "uSurf", 0.6f, 1.f, 1.1f, 0.6f);
+    set4f(p, "uSurf", 0.25f, 1.f, 1.1f, 0.42f);
 }
 
 } // namespace biome

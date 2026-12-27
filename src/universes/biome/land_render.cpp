@@ -1,10 +1,10 @@
 // BIOME's land, its drawing (see land.cpp): the GL resources, the world's meshes (the land and its cut face, the
 // plants, the sown seeds' mounds and sprouts), its passes.
 //
-// The shadow map: the plants near the well. The world, multisampled, with depth: the sky, the land, the plants (and
-// the mounds and sprouts), the birds, the seeds in flight and at rest, the dust, the splashes and the pollen, the
+// The shadow map: the plants near the well. The world, multisampled, with depth: the sky, the plants (and the
+// mounds and sprouts), the land, the birds, the seeds in flight and at rest, the dust, the splashes and the pollen, the
 // sprouts' glow; the light shafts through the air (marched up to the world's depth); the shell's lens (the bloom, the
-// glare, the well's smoky glass). The shell then adds the rain; over the glass, behind the stack, the falling piece's
+// rays, the glare, the well's smoky glass, the grade). The shell then adds the rain; over the glass, behind the stack, the falling piece's
 // warm glow and the green sparks of life; then the stack; the puffs of dust under a lock come after the stack.
 #include <algorithm>
 #include <cstdio>
@@ -30,16 +30,57 @@ using ugl::setMat;
 namespace {
 
 // Low-poly plant meshes: position, normal, anchor (a leaf clump's or a flower's center, a vine's top), material
-// (0 bark, 1 leaves, 2 lighter leaves, 3 grass, 4 petals, 5 a flower's heart, 6 vines, 7 dead wood, 8 fronds, 9 soil,
-// 10 a sprout's stem, 11 its seed leaves, 12 broad leaves), sway
-// weight (0 at the foot .. 1 at the top).
+// (0 bark, 3 grass, 4 petals, 5 a flower's heart, 6 vines, 7 dead wood, 8 a fern's fronds, 9 soil, 10 a sprout's stem,
+// 11 its seed leaves, 12 broad leaves, 13 a spray of leaves, 14 a lighter one, 15 a crown's dark heart, 16 a palm's
+// frond), sway weight (0 at the foot .. 1 at the top); on a card of leaves or a frond, the place on it (tu, tv) and where
+// the card stands on its crown (azimuth, height).
 struct PlantBuilder {
     std::vector<float>& v;
     float swayH = 1.f, swayK = 1.f;
     Rng r{11};
     float sway(const vec3& p) const { return swayK * std::pow(saturate(p.y / swayH), 1.5f); }
-    void vert(const vec3& p, const vec3& n, const vec3& c, int m) {
-        v.insert(v.end(), {p.x, p.y, p.z, n.x, n.y, n.z, c.x, c.y, c.z, (float)m, sway(p)});
+    void vert(const vec3& p, const vec3& n, const vec3& c, int m, float tu = 0.f, float tv = 0.f, float az = 0.f, float up = 0.f) {
+        v.insert(v.end(), {p.x, p.y, p.z, n.x, n.y, n.z, c.x, c.y, c.z, (float)m, sway(p), tu, tv, az, up});
+    }
+    // a crown of real leaves: sprays of leaves (cards, their outline cut in the shader) all over a lumpy ball,
+    // lit as the ball is, over a dark heart (so that no light shows straight through it)
+    void crown(const vec3& c, const vec3& rad, int cards, float size, int m) {
+        blob(c, rad * 0.8f, 0, 15);
+        for (int i = 0; i < cards; i++) {
+            // evenly over the ball (a spiral), a little fewer under it
+            const float t = (i + 0.5f) / cards, y = 1.f - 1.75f * t, a = 2.39996f * i + r.range(-0.3f, 0.3f), h = std::sqrt(std::max(0.f, 1.f - y * y));
+            const vec3 d(std::cos(a) * h, y, std::sin(a) * h);
+            const vec3 p = c + vec3(d.x * rad.x, d.y * rad.y, d.z * rad.z) * r.range(0.78f, 1.02f);
+            // the card leans off the ball's surface, any way
+            const vec3 n = normalize(d + vec3(r.range(-0.8f, 0.8f), r.range(-0.4f, 0.9f), r.range(-0.8f, 0.8f)));
+            const vec3 u0 = normalize(cross(n, std::fabs(n.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0))), w0 = cross(n, u0);
+            const float ta = r.range(0.f, TAU), s = size * r.range(0.8f, 1.2f);
+            const vec3 u = (u0 * std::cos(ta) + w0 * std::sin(ta)) * s, w = (w0 * std::cos(ta) - u0 * std::sin(ta)) * s;
+            const vec3 q[4] = {p - u - w, p + u - w, p + u + w, p - u + w};
+            // (a big card, of the simpler crowns: four sprays on it, its leaves no bigger than the others')
+            const bool four = size > 0.8f;
+            const float lo = four ? 2.f : -1.f, hi = four ? 6.f : 1.f, tu[4] = {lo, hi, hi, lo}, tv[4] = {lo, lo, hi, hi};
+            const int id[6] = {0, 1, 2, 0, 2, 3};
+            for (int k : id) {
+                vec3 e((q[k].x - c.x) / rad.x, (q[k].y - c.y) / rad.y, (q[k].z - c.z) / rad.z);
+                vert(q[k], normalize(e), c, m, tu[k], tv[k], a, y);   // (and where it is on the ball: PLANT_VS leaves out the far side)
+            }
+        }
+    }
+    // a bare branch forking to its tips, flattening out into an umbrella (the parched land's trees); `tips`: where they end
+    void branch(const vec3& a, const vec3& dir, float len, float rad, int depth, int sides, std::vector<vec3>& tips) {
+        const vec3 mid = a + dir * (len * 0.55f) + vec3(r.range(-0.06f, 0.06f), 0.f, r.range(-0.06f, 0.06f)) * len;
+        const vec3 b = a + dir * len;
+        cyl(a, mid, rad, rad * 0.82f, sides, 7);
+        cyl(mid, b, rad * 0.82f, rad * 0.62f, sides, 7);
+        if (depth == 0) { tips.push_back(b); return; }
+        const int n = depth >= 3 ? 3 : 2;
+        const float a0 = r.range(0.f, TAU);
+        for (int i = 0; i < n; i++) {
+            const float an = a0 + TAU * i / n + r.range(-0.4f, 0.4f), out = r.range(0.55f, 0.95f);
+            vec3 d = normalize(dir * 0.8f + vec3(std::cos(an) * out, r.range(-0.05f, 0.2f), std::sin(an) * out));
+            branch(b, d, len * r.range(0.62f, 0.8f), rad * 0.6f, depth - 1, std::max(3, sides - 1), tips);
+        }
     }
     void tri(const vec3& a, const vec3& b, const vec3& c, const vec3& ctr, int m) {
         vec3 n = cross(b - a, c - a);
@@ -53,7 +94,7 @@ struct PlantBuilder {
         tri(a, b, c, ctr, m);
         tri(a, c, d, ctr, m);
     }
-    // a tapered cylinder from a to b
+    // a tapered cylinder from a to b, round (lit across its sides)
     void cyl(const vec3& a, const vec3& b, float r0, float r1, int sides, int m) {
         const vec3 ax = normalize(b - a);
         const vec3 u = normalize(cross(ax, std::fabs(ax.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0)));
@@ -61,7 +102,8 @@ struct PlantBuilder {
         for (int i = 0; i < sides; i++) {
             const float a0 = TAU * i / sides, a1 = TAU * (i + 1) / sides;
             const vec3 d0 = u * std::cos(a0) + w * std::sin(a0), d1 = u * std::cos(a1) + w * std::sin(a1);
-            quad(a + d0 * r0, a + d1 * r0, b + d1 * r1, b + d0 * r1, a, m);
+            vert(a + d0 * r0, d0, a, m); vert(a + d1 * r0, d1, a, m); vert(b + d1 * r1, d1, a, m);
+            vert(a + d0 * r0, d0, a, m); vert(b + d1 * r1, d1, a, m); vert(b + d0 * r1, d0, a, m);
         }
     }
     // a lumpy clump of leaves: a subdivided icosahedron, displaced, flat-shaded
@@ -101,6 +143,22 @@ struct PlantBuilder {
             const float w0 = width * (1.f - t0 * 0.85f), w1 = width * (1.f - t1 * 0.85f);
             const vec3 p0 = at(t0), p1 = at(t1);
             quad(p0 - side * w0, p0 + side * w0, p1 + side * w1, p1 - side * w1, ctr, m);
+        }
+    }
+    // a palm's frond: a ribbon folded along its rib, its leaflets cut in the shader (tu across, tv along)
+    void palmFrond(const vec3& a, const vec3& tip, float rise, float width, const vec3& ctr, int segs) {
+        const vec3 side = normalize(cross(tip - a, vec3(0, 1, 0)));
+        auto at = [&](float t) { return a + (tip - a) * t + vec3(0.f, rise * 4.f * t * (1.f - t), 0.f); };
+        for (int i = 0; i < segs; i++) {
+            const float t0 = (float)i / segs, t1 = (float)(i + 1) / segs;
+            const vec3 p0 = at(t0), p1 = at(t1);
+            for (float s : {-1.f, 1.f}) {
+                const vec3 o = side * (width * s) - vec3(0.f, width * 0.55f, 0.f);
+                const vec3 n = normalize(cross(p1 - p0, o) * -s);
+                const vec3 q[4] = {p0, p0 + o, p1 + o, p1};
+                const float tu[4] = {0.f, s, s, 0.f}, tv[4] = {t0, t0, t1, t1};
+                for (int k : {0, 1, 2, 0, 2, 3}) vert(q[k], n, ctr, 16, tu[k], tv[k]);
+            }
         }
     }
     // a fern's frond from `a` to `tip` arching: a thin stalk, its leaflets in pairs along it, smaller toward the tip
@@ -159,8 +217,8 @@ bool LandWorld::init() {
     const char* S = common::SHADOW_GLSL;
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "land sky", {W, shaders::WORLD_GLSL});
     progGround_ = compile(shaders::GROUND_VS, shaders::GROUND_FS, "land ground", {W, shaders::WORLD_GLSL, S});
-    progPlant_ = compile(shaders::PLANT_VS, shaders::PLANT_FS, "land plant", {W, shaders::WORLD_GLSL, S});
-    progDepth_ = compile(shaders::PLANT_VS, common::DEPTH_FS, "land depth", {});
+    progPlant_ = compile(shaders::PLANT_VS, shaders::PLANT_FS, "land plant", {"#define AIR\n", W, shaders::WORLD_GLSL, S, shaders::LEAF_GLSL});
+    progDepth_ = compile(shaders::PLANT_VS, shaders::PLANT_DEPTH_FS, "land depth", {shaders::LEAF_GLSL});
     progBird_ = compile(shaders::BIRD_VS, shaders::BIRD_FS, "land bird", {W, shaders::WORLD_GLSL});
     progPart_ = compile(common::PART_VS, common::PART_FS, "land particle", {W, shaders::WORLD_GLSL});
     progShaft_ = compile(ugl::FULLSCREEN_VS, shaders::SHAFT_FS, "land shafts", {W});
@@ -235,11 +293,11 @@ void LandWorld::buildMeshes() {
     }
     std::vector<float> v;
     PlantBuilder b{v};
-    const int FL = 11;
+    const int FL = 15;
     auto mark = [&](int k, int lod) { meshFirst_[k][lod] = (int)(v.size() / FL); };
     auto done = [&](int k, int lod) { meshCount_[k][lod] = (int)(v.size() / FL) - meshFirst_[k][lod]; };
-    for (int lod = 0; lod < 2; lod++) {
-        const bool nearM = lod == 0;
+    for (int lod = 0; lod < LODS; lod++) {
+        const bool nearM = lod == 0, midM = lod == 1;
         // grass: a tuft of blades
         mark(K_GRASS, lod);
         b.swayH = 0.9f; b.swayK = 0.6f;
@@ -302,9 +360,9 @@ void LandWorld::buildMeshes() {
         // a bush: a few round clumps of leaves
         mark(K_BUSH, lod);
         b.swayH = 1.6f; b.swayK = 0.3f;
-        b.blob(vec3(0.f, 0.6f, 0.f), vec3(0.95f, 0.75f, 0.95f), nearM ? 1 : 0, 1);
-        b.blob(vec3(0.65f, 0.45f, 0.3f), vec3(0.65f, 0.5f, 0.6f), nearM ? 1 : 0, 2);
-        if (nearM) b.blob(vec3(-0.55f, 0.5f, -0.3f), vec3(0.7f, 0.55f, 0.7f), 1, 1);
+        b.crown(vec3(0.f, 0.6f, 0.f), vec3(1.f, 0.72f, 0.95f), nearM ? 30 : 10, nearM ? 0.36f : 0.6f, 13);
+        b.crown(vec3(0.7f, 0.42f, 0.3f), vec3(0.65f, 0.48f, 0.6f), nearM ? 18 : 6, nearM ? 0.3f : 0.5f, 14);
+        if (nearM) b.crown(vec3(-0.6f, 0.45f, -0.3f), vec3(0.72f, 0.5f, 0.7f), 18, 0.32f, 13);
         done(K_BUSH, lod);
         // a tree: a trunk and its branches under a round crown of clumps; vines hanging from it
         mark(K_TREE, lod);
@@ -314,18 +372,18 @@ void LandWorld::buildMeshes() {
             b.cyl(vec3(0.1f, 2.6f, 0.f), vec3(1.3f, 4.3f, 0.4f), 0.14f, 0.07f, 5, 0);
             b.cyl(vec3(-0.1f, 3.f, 0.f), vec3(-1.2f, 4.6f, -0.3f), 0.13f, 0.07f, 5, 0);
             b.cyl(vec3(0.1f, 3.3f, 0.f), vec3(0.2f, 5.f, -1.f), 0.12f, 0.06f, 5, 0);
-            b.blob(vec3(0.2f, 5.3f, 0.f), vec3(2.f, 1.5f, 2.f), 1, 1);
-            b.blob(vec3(1.5f, 4.7f, 0.5f), vec3(1.4f, 1.1f, 1.4f), 1, 2);
-            b.blob(vec3(-1.4f, 5.f, -0.4f), vec3(1.5f, 1.2f, 1.5f), 1, 1);
-            b.blob(vec3(0.3f, 4.7f, -1.3f), vec3(1.3f, 1.f, 1.3f), 1, 2);
-            b.blob(vec3(0.f, 6.3f, 0.3f), vec3(1.3f, 1.f, 1.3f), 1, 2);
+            b.crown(vec3(0.2f, 5.35f, 0.f), vec3(2.1f, 1.45f, 2.1f), 52, 0.62f, 13);
+            b.crown(vec3(1.75f, 4.75f, 0.5f), vec3(1.35f, 0.95f, 1.35f), 28, 0.52f, 14);
+            b.crown(vec3(-1.65f, 5.05f, -0.4f), vec3(1.45f, 1.05f, 1.45f), 30, 0.55f, 13);
+            b.crown(vec3(0.3f, 4.75f, -1.5f), vec3(1.25f, 0.9f, 1.25f), 20, 0.52f, 13);
+            b.crown(vec3(-0.1f, 6.4f, 0.3f), vec3(1.35f, 0.9f, 1.35f), 30, 0.52f, 14);
             const vec3 vt[6] = {vec3(1.7f, 4.1f, 0.6f), vec3(-1.6f, 4.3f, -0.3f), vec3(0.4f, 4.1f, -1.6f),
                                 vec3(-0.6f, 4.2f, 1.2f), vec3(2.2f, 4.4f, -0.2f), vec3(-2.f, 4.5f, 0.8f)};
             const float vl[6] = {2.8f, 3.4f, 2.4f, 3.f, 2.2f, 2.6f};
             for (int i = 0; i < 6; i++) b.vine(vt[i], vl[i], 6);
         } else {
-            b.blob(vec3(0.f, 5.1f, 0.f), vec3(2.3f, 1.8f, 2.3f), 0, 1);
-            b.blob(vec3(0.9f, 4.5f, 0.6f), vec3(1.6f, 1.2f, 1.6f), 0, 2);
+            b.crown(vec3(0.f, 5.2f, 0.f), vec3(2.3f, 1.6f, 2.3f), midM ? 18 : 9, midM ? 1.05f : 1.4f, 13);
+            b.crown(vec3(1.1f, 4.6f, 0.6f), vec3(1.6f, 1.1f, 1.6f), midM ? 8 : 4, midM ? 0.9f : 1.15f, 14);
         }
         done(K_TREE, lod);
         // an emergent tree: a tall straight trunk, a wide flat crown high over the others
@@ -336,17 +394,17 @@ void LandWorld::buildMeshes() {
             b.cyl(vec3(0.f, 9.5f, 0.f), vec3(2.1f, 10.7f, 0.7f), 0.16f, 0.08f, 5, 0);
             b.cyl(vec3(0.f, 9.7f, 0.f), vec3(-2.f, 10.8f, -0.6f), 0.16f, 0.08f, 5, 0);
             b.cyl(vec3(0.f, 9.8f, 0.f), vec3(0.4f, 10.6f, -2.f), 0.15f, 0.08f, 5, 0);
-            b.blob(vec3(0.f, 11.3f, 0.f), vec3(3.2f, 1.2f, 3.f), 1, 1);
-            b.blob(vec3(2.3f, 10.9f, 0.8f), vec3(2.f, 0.9f, 2.f), 1, 2);
-            b.blob(vec3(-2.2f, 11.f, -0.6f), vec3(2.1f, 0.9f, 2.f), 1, 1);
-            b.blob(vec3(0.4f, 10.8f, -2.1f), vec3(1.8f, 0.8f, 1.8f), 1, 2);
+            b.crown(vec3(0.f, 11.4f, 0.f), vec3(3.2f, 1.05f, 3.f), 64, 0.68f, 13);
+            b.crown(vec3(2.7f, 10.9f, 0.8f), vec3(1.9f, 0.75f, 1.9f), 30, 0.58f, 14);
+            b.crown(vec3(-2.7f, 11.f, -0.6f), vec3(2.f, 0.75f, 1.9f), 30, 0.58f, 13);
+            b.crown(vec3(0.4f, 10.8f, -2.3f), vec3(1.7f, 0.65f, 1.7f), 18, 0.58f, 13);
             const vec3 vt[5] = {vec3(2.4f, 10.3f, 0.8f), vec3(-2.3f, 10.4f, -0.5f), vec3(0.5f, 10.2f, -2.f), vec3(-1.f, 10.3f, 1.8f),
                                 vec3(3.f, 10.5f, -0.6f)};
             const float vl[5] = {4.5f, 5.5f, 4.f, 5.f, 3.5f};
             for (int i = 0; i < 5; i++) b.vine(vt[i], vl[i], 6);
         } else {
-            b.blob(vec3(0.f, 11.f, 0.f), vec3(3.4f, 1.3f, 3.2f), 0, 1);
-            b.blob(vec3(1.8f, 10.6f, 0.6f), vec3(2.f, 0.9f, 2.f), 0, 2);
+            b.crown(vec3(0.f, 11.1f, 0.f), vec3(3.4f, 1.1f, 3.2f), midM ? 22 : 11, midM ? 1.1f : 1.45f, 13);
+            b.crown(vec3(2.f, 10.7f, 0.6f), vec3(2.f, 0.75f, 2.f), midM ? 8 : 4, midM ? 0.95f : 1.2f, 14);
         }
         done(K_EMERGENT, lod);
         // a palm: a curved trunk, a crown of long arching fronds
@@ -360,27 +418,24 @@ void LandWorld::buildMeshes() {
                 b.cyl(at(t0), at(t1), 0.26f - 0.08f * t0, 0.26f - 0.08f * t1, nearM ? 6 : 4, 0);
             }
             const vec3 crown = at(1.f);
-            const int n = nearM ? 9 : 6;
+            const int n = nearM ? 13 : 8;
             for (int i = 0; i < n; i++) {
                 const float a = TAU * i / n + 0.3f;
                 const vec3 d(std::cos(a), 0.f, std::sin(a));
-                b.blade(crown, crown + d * 2.7f + vec3(0.f, -1.2f, 0.f), 1.1f, 0.42f, 8, crown, nearM ? 4 : 2);
+                b.palmFrond(crown, crown + d * (2.9f + 0.4f * (i % 3)) + vec3(0.f, -1.5f + 0.5f * (i % 2), 0.f), 1.15f, 0.62f, crown, nearM ? 6 : 3);
             }
         }
         done(K_PALM, lod);
         // a dead tree: a bare grey trunk and branches (leaf clumps at their tips, grown back when the land revives)
         mark(K_DEAD, lod);
         b.swayH = 5.5f; b.swayK = 0.25f;
-        {
-            b.cyl(vec3(0.f), vec3(0.1f, 4.2f, 0.f), 0.28f, 0.13f, nearM ? 6 : 4, 7);
-            const vec3 br[5][2] = {{vec3(0.f, 2.4f, 0.f), vec3(1.4f, 3.8f, 0.3f)}, {vec3(0.f, 3.f, 0.f), vec3(-1.3f, 4.4f, -0.2f)},
-                                   {vec3(0.05f, 3.6f, 0.f), vec3(0.4f, 5.4f, 0.5f)}, {vec3(0.05f, 3.4f, 0.f), vec3(-0.2f, 5.2f, -0.9f)},
-                                   {vec3(0.9f, 3.3f, 0.2f), vec3(1.8f, 4.4f, -0.4f)}};
-            for (int i = 0; i < 5; i++) {
-                b.cyl(br[i][0], br[i][1], 0.11f, 0.035f, nearM ? 5 : 3, 7);
-                b.blob(br[i][1], vec3(0.9f, 0.7f, 0.9f), nearM ? 1 : 0, i % 2 ? 2 : 1);
-            }
-        }
+        std::vector<vec3> tips;
+        const vec3 fork(0.25f, 1.9f, 0.05f);
+        b.cyl(vec3(-0.05f, -0.1f, 0.f), vec3(0.02f, 0.5f, 0.f), 0.42f, 0.27f, nearM ? 7 : 4, 7);
+        b.cyl(vec3(0.02f, 0.5f, 0.f), fork, 0.27f, 0.21f, nearM ? 7 : 4, 7);
+        b.branch(fork, normalize(vec3(0.5f, 0.9f, 0.15f)), 1.35f, 0.17f, nearM ? 3 : 2, nearM ? 5 : 3, tips);
+        b.branch(fork, normalize(vec3(-0.65f, 0.85f, -0.2f)), 1.5f, 0.18f, nearM ? 3 : 2, nearM ? 5 : 3, tips);
+        for (size_t i = 0; i < tips.size(); i += nearM ? 2 : 1) b.crown(tips[i], vec3(0.85f, 0.42f, 0.85f), nearM ? 9 : 5, 0.42f, i % 4 ? 13 : 14);
         done(K_DEAD, lod);
         // a sown seed's mound: a low lumpy dome of turned soil (PLANT_VS heaps it up and lets it settle)
         mark(K_MOUND, lod);
@@ -433,6 +488,8 @@ void LandWorld::buildMeshes() {
     glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, FL * sizeof(float), (void*)(6 * sizeof(float)));
     glEnableVertexAttribArray(3);
     glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, FL * sizeof(float), (void*)(9 * sizeof(float)));
+    glEnableVertexAttribArray(7);
+    glVertexAttribPointer(7, 4, GL_FLOAT, GL_FALSE, FL * sizeof(float), (void*)(11 * sizeof(float)));
     glBindBuffer(GL_ARRAY_BUFFER, plantInstVbo_);
     for (int i = 0; i < 3; i++) {
         glEnableVertexAttribArray(4 + i);
@@ -463,8 +520,8 @@ void LandWorld::worldUniforms(GLuint p) {
     // the light: the sun's, a steady glow per section (brighter at a peak), dimmed by the rain's overcast; a few high
     // wisps over the dry land, more clouds over the living one, an overcast in the rain; the dust veiling the dry sky
     const float calm = 1.f - smoothstepf(0.f, 1.f, ctx.lv);
-    const float glow = (1.f + 0.12f * ctx.wp() - 0.1f * calm) * (1.f - 0.7f * ctx.storm) * (0.9f + 0.1f * life_);
-    ctx.skyUniforms(p, glow, ctx.pal.clouds * (0.5f + 0.7f * life_) + 0.7f * ctx.storm, v2(0.03f, 0.16f), 0.3f,
+    const float cov = ctx.pal.clouds * (0.8f + 0.2f * life_);
+    ctx.skyUniforms(p, (1.f + 0.1f * ctx.wp() - 0.06f * calm) * (1.f - 0.4f * ctx.storm), cov + (0.92f - cov) * 0.85f * ctx.storm, 0.26f,
                     (1.f - smoothstepf(0.f, 0.7f, life_)) * 0.4f);
     set1f(p, "uLife", life_);
     set1f(p, "uWet", wet_);
@@ -487,18 +544,27 @@ void LandWorld::drawPlants(bool shadow) {
     if (plants_.empty() && sows_.empty()) return;
     glBindVertexArray(plantVao_);
     glBindBuffer(GL_ARRAY_BUFFER, plantInstVbo_);
-    static std::vector<float> inst[K_COUNT][2];
+    static std::vector<float> inst[K_COUNT][LODS];
     for (int k = 0; k < K_COUNT; k++)
-        for (int l = 0; l < 2; l++) inst[k][l].clear();
-    for (const Plant& p : plants_) {
+        for (int l = 0; l < LODS; l++) inst[k][l].clear();
+    // (the nearest first, so that what they hide isn't shaded)
+    const bool low = gfx::effectsLow();
+    static std::vector<std::pair<float, int>> order;
+    order.clear();
+    for (int i = 0; i < (int)plants_.size(); i++) order.push_back({-plants_[i].p.z, i});
+    if (!shadow) std::sort(order.begin(), order.end());
+    for (const auto& o : order) {
+        const Plant& p = plants_[o.second];
         if (p.g <= 0.f) continue;
-        if (shadow && p.p.z < -60.f) continue;
+        if (shadow && p.p.z < (low ? -34.f : -60.f)) continue;
+        if (low && p.p.z < -24.f && std::fmod(p.seed, 1.f) < 0.4f) continue;   // (low effects: a thinner forest far out)
         const float reach = 6.f * p.scale + 2.f;
         if (std::fabs(p.p.x) > ctx.hwAt(p.p.z) + reach) continue;
-        const int lod = p.p.z < -45.f ? 1 : 0;
+        // (the detail: full near, simpler farther; into the shadow map one step simpler)
+        const int lod = std::min(LODS - 1, (p.p.z > (low ? -7.f : -25.f) ? 0 : p.p.z > (low ? -24.f : -65.f) ? 1 : 2) + (shadow ? 1 : 0));
         // a young plant of the undergrowth sown near glows as it comes up
-        const bool low = p.kind <= K_BUSH || p.kind == K_BROADLEAF;
-        const float glow = !shadow && !p.wild && low && p.p.z > -16.f && p.wither <= 0.f ? 1.f - smoothstepf(0.f, 0.7f, p.g) : 0.f;
+        const bool small = p.kind <= K_BUSH || p.kind == K_BROADLEAF;
+        const float glow = !shadow && !p.wild && small && p.p.z > -16.f && p.wither <= 0.f ? 1.f - smoothstepf(0.f, 0.7f, p.g) : 0.f;
         const float v[12] = {p.p.x, p.p.y, p.p.z, p.scale, p.rot, p.g, p.seed, p.vines,
                              p.tint, p.wither > 0.f ? std::min(1.f, p.wither * 0.6f) : 0.f, (float)p.kind, glow};
         inst[p.kind][lod].insert(inst[p.kind][lod].end(), v, v + 12);
@@ -521,7 +587,7 @@ void LandWorld::drawPlants(bool shadow) {
         }
     }
     for (int k = 0; k < K_COUNT; k++)
-        for (int l = 0; l < 2; l++) {
+        for (int l = 0; l < LODS; l++) {
             const std::vector<float>& in = inst[k][l];
             if (in.empty()) continue;
             glBufferData(GL_ARRAY_BUFFER, in.size() * sizeof(float), in.data(), GL_STREAM_DRAW);
@@ -551,7 +617,7 @@ void LandWorld::uploadLife(float dt) {
 // =====================================================================================================
 
 void LandWorld::shadowPass() {
-    const vec3 L = ctx.sunDir();
+    const vec3 L = ctx.keyDir();
     const vec3 c(0.f, -6.f, -26.f);
     const vec3 up = std::fabs(L.y) > 0.95f ? vec3(0, 0, 1) : vec3(0, 1, 0);
     ctx.lightVP = mat4::ortho(-48.f, 48.f, -40.f, 40.f, 1.f, 300.f) * mat4::lookAt(c + L * 140.f, c, up);
@@ -599,8 +665,11 @@ void LandWorld::drawWorld() {
     set3f(progGround_, "uFlowerB", pal.flowerB);
     set1f(progGround_, "uPx", ctx.px);
     set1f(progGround_, "uBloom", bloom_);
-    glBindVertexArray(ground_.vao);
-    glDrawElements(GL_TRIANGLES, ground_.count, GL_UNSIGNED_INT, nullptr);
+    auto drawGround = [&] {
+        glUseProgram(progGround_);
+        glBindVertexArray(ground_.vao);
+        glDrawElements(GL_TRIANGLES, ground_.count, GL_UNSIGNED_INT, nullptr);
+    };
     // the plants, the mounds and the sprouts
     if (!plants_.empty() || !sows_.empty()) {
         glUseProgram(progPlant_);
@@ -624,8 +693,11 @@ void LandWorld::drawWorld() {
             pc[i * 3] = c.x; pc[i * 3 + 1] = c.y; pc[i * 3 + 2] = c.z;
         }
         glUniform3fv(ugl::U(progPlant_, "uPieces"), 7, pc);
+        glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);   // (the leaves' outlines, smooth)
         drawPlants(false);
+        glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     }
+    drawGround();   // (after what stands on it: only where it shows)
     // the birds, the butterflies, the fireflies (premultiplied)
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
@@ -696,7 +768,7 @@ void LandWorld::drawWorld() {
         if (!s.hero) continue;
         const float a = sproutAt(s);
         const float k = smoothstepf(-0.3f, 0.5f, a) * (1.f - smoothstepf(3.f, 6.5f, a));
-        put(s.p + vec3(0.f, 0.4f, 0.f), vec3(0.f), 1.6f, 5, glow, 0.4f * k, 0.f, 0.f, s.seed, 0.f);
+        put(s.p + vec3(0.f, 0.4f, 0.f), vec3(0.f), 1.6f, 5, glow, 0.14f * k, 0.f, 0.f, s.seed, 0.f);
     }
     if (!v.empty()) {
         glUseProgram(progPart_);
@@ -710,8 +782,10 @@ void LandWorld::drawWorld() {
     drawShafts();
     // the lens: the bloom, the sun's glare, the well's dark smoky glass (the world dim behind the stack in every light)
     Ctx::Lens l;
-    l.glare = (1.f - ctx.storm) * lerpf(1.f, 0.3f, pal.moon) * (1.f - 0.75f * smoothstepf(0.4f, 0.8f, pal.clouds)) * (1.f - 0.6f * ctx.slow);
-    l.bloom = 0.2f;
+    l.glare = lerpf(1.f, 0.25f, pal.moon) * (1.f - ctx.storm * (1.f - 0.5f * ctx.breakK)) * (1.f - 0.6f * ctx.slow);
+    l.rays = lerpf(0.32f, 0.6f, std::max(ctx.storm * ctx.breakK, 0.6f * smoothstepf(0.3f, 0.8f, life_))) * (1.f - 0.6f * ctx.slow);
+    l.raysFrom = pal.night > 0.5f ? 0.25f : 0.75f;
+    l.bloom = 0.3f;
     l.grid = 0.14f;
     l.tint = 0.9f;   // darker than the sea's: the land behind it is often a bright, hazy day
     l.glareCol = pal.sun * pal.lightK;
@@ -725,7 +799,7 @@ void LandWorld::drawWorld() {
 void LandWorld::drawShafts() {
     const Palette& pal = ctx.pal;
     const float canopy = smoothstepf(0.12f, 0.7f, life_);
-    const float k = (0.2f + 0.6f * canopy) * (1.f - 0.25f * ctx.storm) * ctx.world();
+    const float k = (0.09f + 0.32f * canopy) * lerpf(1.f, 0.3f + (0.55f / std::max(0.09f + 0.32f * canopy, 0.1f)) * ctx.breakK, ctx.storm) * ctx.world();
     if (k <= 0.01f) return;
     if (depthW_ != ctx.width || depthH_ != ctx.height) {
         depthW_ = ctx.width;
@@ -758,8 +832,10 @@ void LandWorld::drawShafts() {
     glDisable(GL_BLEND);
     const GLuint p = progShaft_;
     glUseProgram(p);
+    worldUniforms(p);
     set3f(p, "uEye", ctx.eye);
     set1f(p, "uFrontZ", FRONT_Z);
+    set1f(p, "uCloudT", ctx.cloudT);
     set1f(p, "uTime", ctx.time);
     setMat(p, "uInvVP", ctx.invVP);
     glActiveTexture(GL_TEXTURE7);
@@ -767,7 +843,9 @@ void LandWorld::drawShafts() {
     glActiveTexture(GL_TEXTURE0);
     set1i(p, "uDepth", 7);
     const vec3 L = ctx.sunDir();
-    set3f(p, "uShaftDir", normalize(vec3(L.x < 0.f ? -0.55f : 0.55f, 1.f, -0.3f)));
+    // (in the storm the beams come from the sun itself, onto its pools)
+    const vec3 slant = normalize(vec3(L.x < 0.f ? -0.55f : 0.55f, 1.f, -0.3f));
+    set3f(p, "uShaftDir", ctx.storm > 0.01f ? normalize(lerp(slant, ctx.keyDir(), ctx.storm)) : slant);
     set3f(p, "uShaftCol", lerp(pal.sun, pal.mist, 0.3f) * (pal.lightK * k * 1.f));
     set1f(p, "uGaps", 1.f - canopy);
     ugl::drawFullscreen();
@@ -861,7 +939,7 @@ vec3 LandWorld::behind(float bx, float by, float ndc) const {
 void LandWorld::cellUniforms(GLuint p) const {
     set1f(p, "uBulge", 0.f);
     set1f(p, "uTiltY", 0.3f);
-    set4f(p, "uSurf", 0.35f, 0.9f, 1.8f, 0.8f);
+    set4f(p, "uSurf", 0.2f, 0.9f, 1.4f, 0.55f);
 }
 
 } // namespace biome

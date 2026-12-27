@@ -44,61 +44,154 @@ float fbm(vec2 p) {
 // at z = uFrontZ behind it.
 inline const char* SKY_GLSL = R"(
 uniform vec3 uEye;
+uniform float uFine;   // effects: full (1), low (0)
 uniform float uFrontZ, uTime, uSlow, uNight, uFlash, uCloudT, uStars, uStorm;
 uniform vec3 uSunDir, uSunCol, uAmb;   // toward the sun (or moon); its light; the sky's light
 uniform vec4 uSunDisc;                 // angular radius, -, moon (0 / 1), how much of it shows (the storm hides it)
 uniform vec3 uSkyTop, uSkyLow, uDust, uDusk, uStormSky, uStormCloud, uCloud, uFlashDir;
 uniform float uSkyH, uDustK, uCloudCov;   // the gradient's height, the dust's veil, the clouds' cover
-uniform vec2 uCloudBand;                  // where the clouds start above the horizon
-
+uniform vec3 uCloudSh, uKeyDir;           // the clouds' shade; what lights the ground: toward the sun, never too low
+uniform float uSkyGlow, uBreak;           // the glow low on the sun's side; the light breaking through a storm
+// noise's slope with it (one fetch): the water's ripples, the leaves
+vec3 vnoised(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+    vec4 k = corners(i);
+    float a = k.x, b = k.y - k.x, c = k.z - k.x, d = k.x - k.y - k.z + k.w;
+    return vec3(a + b * u.x + c * u.y + d * u.x * u.y, du * vec2(b + d * u.y, c + d * u.x));
+}
+float sunSide(vec3 d) { return dot(normalize(d.xz + vec2(0.0, -1e-4)), normalize(uSunDir.xz)) * 0.5 + 0.5; }
 vec3 skyBase(vec3 d) {
     float h = clamp(d.y / uSkyH, 0.0, 1.0);
-    vec3 sky = mix(uSkyLow, uSkyTop, smoothstep(0.0, 1.0, pow(h, 0.7)));
+    float side = sunSide(d);
+    vec3 sky = mix(uSkyLow, uSkyTop, (1.0 - exp(-h * 2.8)) / 0.94) * mix(0.8, 1.04, side);
     float l = dot(sky, vec3(0.3, 0.5, 0.2));
-    sky = mix(sky, mix(vec3(l), uDust, 0.5) * 1.05, uDustK);
-    return mix(sky, mix(uStormSky * 1.12, uStormSky * 0.65, h), uStorm * 0.83);
+    sky = mix(sky, mix(vec3(l), uDust, 0.65), uDustK * exp(-h * 1.6));
+    vec3 warm = uSunCol / max(max(uSunCol.r, uSunCol.g), max(uSunCol.b, 1e-3));
+    float low = pow(side, 7.0) * exp(-h * 3.5);
+    sky = mix(sky, warm * 1.25, low * uSkyGlow * 0.6);
+    // the storm: a slate vault, darker overhead; low on the sun's side the light still comes under it
+    vec3 st = mix(uStormSky * 1.5, uStormSky * 0.7, sqrt(h));
+    st = mix(st, mix(uSkyLow, warm, 0.4) * (0.55 + 0.5 * uBreak), pow(side, 4.0) * exp(-h * 5.5) * (0.5 + 0.45 * uBreak));
+    return mix(sky, st, uStorm * 0.92);
 }
-// the sun or the moon and its halo, veiled by the storm
+// the sun or the moon (its seas shaded on it) and its halo
 vec3 withSun(vec3 sky, vec3 d) {
     float ang = acos(clamp(dot(d, uSunDir), -1.0, 1.0));
-    float R = uSunDisc.x;
-    float disc = smoothstep(R * 1.06, R * 0.94, ang);
-    float halo = exp(-max(ang - R, 0.0) / (R * (2.0 + 0.6 * (1.0 - uSunDisc.z)))) * (0.25 + 0.1 * (1.0 - uSunDisc.z));
-    sky = mix(sky, uSunCol, halo * uSunDisc.w);
-    return mix(sky, uSunCol, disc * uSunDisc.w);
+    float R = uSunDisc.x * 0.62;
+    float px = 0.0012;
+    float disc = smoothstep(R + px, R - px, ang);
+    float halo = exp(-max(ang - R, 0.0) / (R * 2.4)) * 0.3 + exp(-max(ang - R, 0.0) / (R * 9.0)) * 0.14;
+    sky += uSunCol * halo * uSunDisc.w * mix(1.0, 0.45, uSunDisc.z);
+    vec3 face = uSunCol * 5.0;
+    if (uSunDisc.z > 0.5 && disc > 0.0) {
+        vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), uSunDir)), u = cross(uSunDir, r);
+        vec2 q = vec2(dot(d, r), dot(d, u)) / R;
+        float seas = smoothstep(0.42, 0.68, fbm(q * 1.7 + 4.3));
+        face = uSunCol * (1.75 - 0.75 * seas) * (0.8 + 0.2 * sqrt(max(1.0 - dot(q, q), 0.0)));
+    }
+    return mix(sky, face, disc * smoothstep(0.05, 0.6, uSunDisc.w));
+}
+// the clouds: a layer overhead running off to the horizon in perspective (lit on the sun's side, shaded under, their
+// edges burning toward the sun), and a bank of great towers standing low over the horizon
+vec4 cloudsAt(vec3 d) {
+    float ps = 0.085;
+    vec2 cp = d.xz / (d.y + ps) * vec2(0.62, 0.8) + vec2(-uCloudT * 1.6, uCloudT * 0.5) + 5.3;
+    vec2 wp = cp + 0.35 * vec2(vnoise(cp * 1.7), vnoise(cp * 1.7 + 9.0));
+    // (soft masses, their tops billowing)
+    float bw = 1.0 - abs(vnoise(wp * 2.3 + 4.0) * 2.0 - 1.0), bw2 = 1.0 - abs(vnoise(wp * 5.1 + 1.0) * 2.0 - 1.0);
+    float n = fbm(wp) * 0.72 + bw * bw * 0.15 + bw2 * bw2 * 0.07;
+    float thr = mix(0.66, 0.24, uCloudCov);
+    float a = smoothstep(thr, thr + 0.2, n);
+    vec2 sd = normalize(uSunDir.xz) * 0.16;
+    float toSun = max(dot(d, uSunDir), 0.0);
+    float n2 = vnoise(wp + sd) * 0.5 + vnoise((wp + sd) * 2.03 + 17.1) * 0.25 + 0.12;
+    // (the storm's: great rolls of cloud under one another)
+    float rolls = vnoise(cp * vec2(0.55, 1.2) + 21.0);
+    float lit = clamp(0.55 + (n - n2) * 2.6, 0.0, 1.0) * (1.0 - 0.45 * smoothstep(thr + 0.1, thr + 0.5, n));
+    float side = sunSide(d);
+    vec3 sunT = uSunCol / max(max(uSunCol.r, uSunCol.g), max(uSunCol.b, 1e-3));
+    vec3 hi = uCloud * mix(vec3(1.0), sunT, 0.45) * mix(0.85, 1.2, side), lo = uCloudSh;
+    vec3 sh = mix(uStormCloud * 0.3, uStormCloud * 1.75, clamp(lit * 0.7 + (rolls - 0.42) * 1.3, 0.0, 1.0));
+    float open = uStorm * uBreak * (pow(toSun, 6.0) * 0.5 + pow(toSun, 40.0) * 0.5);   // where the light comes through
+    sh += mix(uSkyLow, sunT, 0.6) * open * (0.35 + 0.9 * lit);
+    a *= 1.0 - 0.75 * open;
+    vec3 c = mix(mix(lo, hi, lit), sh, uStorm);
+    // the thin edges burn toward the sun (through the storm's too, once the light breaks through)
+    float thin = 1.0 - smoothstep(thr + 0.02, thr + 0.24, n);
+    c += uSunCol * thin * (pow(toSun, 12.0) * 0.9 + pow(toSun, 90.0) * 1.6) * mix(1.0, 0.9 * uBreak, uStorm);
+    a *= smoothstep(0.0, 0.05, d.y) * mix(0.92, 0.96, uStorm);
+    // the towers
+    float az = atan(d.x, -d.z);
+    float drift = uCloudT * 0.35;
+    float H = (0.012 + 0.15 * smoothstep(0.35, 0.8, vnoise(vec2(az * 2.6 + 3.0 - drift, 1.7)))) * smoothstep(0.1, 0.5, uCloudCov + 0.12 + 0.5 * uStorm);
+    if (d.y < H + 0.07) {
+        vec2 p = vec2((az - drift * 0.4) * 9.0, d.y * 21.0);
+        float b = 0.0, k = 0.5;
+        vec2 q = p, qs = p + vec2(sign(uSunDir.x) * 0.22, 0.2);
+        float bs = 0.0;
+        for (int i = 0; i < 4; i++) {
+            float w = 1.0 - abs(vnoise(q) * 2.0 - 1.0);
+            b += k * w * w;
+            if (i < 3) { float ws = 1.0 - abs(vnoise(qs) * 2.0 - 1.0); bs += k * ws * ws; }
+            q = q * 2.1 + 3.7; qs = qs * 2.1 + 3.7; k *= 0.5;
+        }
+        float f = H - d.y + (b - 0.42) * 0.085;
+        float ta = smoothstep(0.0, 0.012, f) * smoothstep(-0.005, 0.03, d.y);
+        float tl = clamp(0.5 + (b - bs - 0.03) * 1.5 - f * 3.2 + d.y * 2.5, 0.0, 1.0);
+        vec3 tc = mix(mix(lo, hi * 1.05, tl), mix(uStormCloud * 0.6, uStormCloud * 1.7, tl), uStorm * 0.9);
+        tc += uSunCol * smoothstep(0.03, 0.0, f) * pow(toSun, 10.0) * 0.8 * mix(1.0, uBreak, uStorm);
+        tc = mix(tc, skyBase(d), 0.62 * exp(-d.y * 16.0));   // the air before them
+        c = mix(tc, c, a * 0.75);
+        a = max(a, ta * 0.95);
+    }
+    // they part a little before the sun or the moon
+    a *= mix(0.3, 1.0, smoothstep(uSunDisc.x * 0.8, uSunDisc.x * 3.2, acos(clamp(dot(d, uSunDir), -1.0, 1.0))));
+    return vec4(c, a);
+}
+vec3 starsAt(vec3 d) {
+    vec3 s = vec3(0.0);
+    for (int k = 0; k < 2; k++) {
+        vec2 g = vec2(atan(d.x, -d.z), d.y) * (k == 0 ? 110.0 : 240.0);
+        vec2 c = floor(g);
+        float h = hash12(c + 7.0 + float(k) * 31.0);
+        if (h > 0.975) {
+            vec2 q = fract(g) - 0.5 - (vec2(hash12(c + 1.3), hash12(c + 2.9)) - 0.5) * 0.6;
+            float tw = 0.75 + 0.25 * sin(uTime * (0.6 + 2.0 * hash12(c + 9.1)) + h * 900.0);
+            s += mix(vec3(0.65, 0.78, 1.0), vec3(1.0, 0.88, 0.7), hash12(c + 4.4)) * smoothstep(0.13, 0.0, length(q)) * tw * (0.35 + 1.1 * pow(hash12(c + 5.1), 3.0));
+        }
+    }
+    return s * smoothstep(0.0, 0.06, d.y);
 }
 vec3 skyFull(vec3 d, bool stars) {
     vec3 sky = skyBase(d);
-    float st = uStars * (1.0 - uStorm);
-    if (stars && st > 0.01) {
-        vec2 g = vec2(atan(d.x, -d.z), d.y) * 150.0;
-        vec2 c = floor(g);
-        if (hash12(c + 7.0) > 0.985) {
-            vec2 q = fract(g) - 0.5 - (vec2(hash12(c + 1.3), hash12(c + 2.9)) - 0.5) * 0.6;
-            sky += vec3(0.75, 0.8, 0.95) * smoothstep(0.09, 0.0, length(q)) * st * smoothstep(0.0, 0.05, d.y) * 0.5 *
-                   (0.4 + 0.6 * hash12(c + 5.1));
-        }
-    }
+    if (d.y <= 0.0015) return sky;
+    if (stars && uStars * (1.0 - uStorm) > 0.01) sky += starsAt(d) * uStars * (1.0 - uStorm);
     sky = withSun(sky, d);
-    // long soft clouds on a layer high above, drifting with the wind; heavier and darker in a storm
-    if (d.y > 0.002) {
-        vec2 q = d.xz / d.y * 40.0;
-        vec2 cp = vec2(q.x * 0.017 - uCloudT * 2.0, q.y * 0.048);
-        float n = fbm(cp + vec2(0.0, 3.0)) + 0.25 * fbm(cp * 2.3 + 9.0);
-        float band = smoothstep(uCloudBand.x, uCloudBand.y, d.y);
-        float cl = smoothstep(1.05 - uCloudCov * 0.55, 1.25 - uCloudCov * 0.4, n) * band;
-        vec3 cc = mix(uCloud, uStormCloud * (0.8 + 0.4 * smoothstep(0.8, 1.4, n)), uStorm);
-        // lightning: a glow inside the clouds, far out
-        float fa = acos(clamp(dot(d, uFlashDir), -1.0, 1.0));
-        cc += vec3(0.85, 0.9, 1.0) * uFlash * exp(-fa * 8.5) * 1.25;
-        sky = mix(sky, cc, cl * mix(0.52, 0.86, uStorm));
-        // the storm's overcast down to the horizon
-        sky = mix(sky, uStormCloud * 0.92, uStorm * 0.52 * (1.0 - band));
-        sky += vec3(0.6, 0.65, 0.8) * uFlash * 0.09 * exp(-fa * 3.0) * band;
-    }
-    return sky;
+    vec4 c = cloudsAt(d);
+    // lightning: a glow inside the clouds, far out
+    float fa = acos(clamp(dot(d, uFlashDir), -1.0, 1.0));
+    c.rgb += vec3(0.75, 0.85, 1.0) * uFlash * exp(-fa * 9.0) * 0.8;
+    return mix(sky, c.rgb, c.a);
 }
-// slow motion: dusk
+// the sun's light on the world under the clouds: their broad shadows drifting over it; in the storm, once the light
+// breaks through, pools of sun sweeping the ground
+uniform vec4 uPool;   // where the sun comes down through the storm: two pools of it (x, z on the ground), sweeping
+float sunPool(vec3 P) {
+    vec2 g = P.xz - uKeyDir.xz * ((P.y + 9.0) / max(uKeyDir.y, 0.28));
+    float w = vnoise(g * 0.16) * 0.55 - 0.27;
+    float a = smoothstep(1.2, 0.5, length((g - uPool.xy) / vec2(10.0, 8.0)) + w);
+    float b = smoothstep(1.2, 0.5, length((g - uPool.zw) / vec2(24.0, 15.0)) + w);
+    return max(a, b * 0.9);
+}
+float cloudLight(vec3 P) {
+    vec2 b = P.xz + uKeyDir.xz * ((40.0 - P.y) / max(uKeyDir.y, 0.28));
+    b.x -= uCloudT * 190.0;
+    float n = vnoise(b * vec2(0.021, 0.014) + 3.7) * 0.72 + vnoise(b * vec2(0.055, 0.04)) * 0.28;
+    float fair = mix(1.0, 0.42 + 0.68 * smoothstep(0.32, 0.56, n), clamp(uCloudCov * 1.5, 0.0, 0.85));
+    return mix(fair, 0.32 + (2.7 * sunPool(P) - 0.02) * uBreak, uStorm);
+}
+// slow motion: dusk (the picture's own grade is the lens's)
 vec3 grade(vec3 c) { return mix(c, uDusk * (0.45 + 1.45 * dot(c, vec3(0.3, 0.5, 0.2))), uSlow * 0.71); }
 )";
 
@@ -116,6 +209,22 @@ float shadowAt(vec3 P) {
     for (int y = -1; y <= 1; y++)
         for (int x = -1; x <= 1; x++) acc += texture(uShadow, vec3(s.xy + vec2(x, y) * tx * 1.5, s.z - 0.0013));
     return mix(1.0, acc / 9.0, uShadowK);
+}
+// four taps only, or one: the leaves
+float shadowOne(vec3 P) {
+    vec4 l = uLightVP * vec4(P, 1.0);
+    vec3 s = l.xyz / l.w * 0.5 + 0.5;
+    if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
+    return mix(1.0, texture(uShadow, vec3(s.xy, s.z - 0.0013)), uShadowK);
+}
+float shadowSoft(vec3 P) {
+    vec4 l = uLightVP * vec4(P, 1.0);
+    vec3 s = l.xyz / l.w * 0.5 + 0.5;
+    if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
+    vec2 tx = 1.2 / vec2(textureSize(uShadow, 0));
+    float a = texture(uShadow, vec3(s.xy + vec2(-tx.x, tx.y * 0.4), s.z - 0.0013)) + texture(uShadow, vec3(s.xy + vec2(tx.x * 0.4, tx.y), s.z - 0.0013)) +
+              texture(uShadow, vec3(s.xy + vec2(tx.x, -tx.y * 0.4), s.z - 0.0013)) + texture(uShadow, vec3(s.xy + vec2(-tx.x * 0.4, -tx.y), s.z - 0.0013));
+    return mix(1.0, a * 0.25, uShadowK);
 }
 )";
 
@@ -258,11 +367,12 @@ vec4 shade(vec2 sP) {
     if (cover <= 0.0) return vec4(0.0);
     vec3 p1 = o + D * t;
     // (a joined side: past it, the neighbour's own cube draws it)
-    if ((cLo.x > 0.5 && p1.x < -0.5) || (cHi.x > 0.5 && p1.x > 0.5) || (cLo.y > 0.5 && p1.y < -0.5) || (cHi.y > 0.5 && p1.y > 0.5)) return vec4(0.0);
+    float jo = 0.5 + px * 0.8;   // (a hair over it: no seam between the two)
+    if ((cLo.x > 0.5 && p1.x < -jo) || (cHi.x > 0.5 && p1.x > jo) || (cLo.y > 0.5 && p1.y < -jo) || (cHi.y > 0.5 && p1.y > jo)) return vec4(0.0);
     vec3 n1 = nOut(p1);
     if (v2.x > 0.5) {
         // the ghost: an empty glass cube, its edges bright, a faint tint of its fill's color inside
-        vec3 a = sort3(abs(p1));
+        vec3 a = sort3(abs(p1 - (bLo + bHi) * 0.5) + (H - (bHi - bLo) * 0.5));
         float edge = smoothstep(px * 2.5 + RO * 0.5, RO * 0.3, H - a.y);
         vec3 ec = mix(tint, vec3(1.0), 0.6);
         return vec4(mix(ec, uBridgeInk, uBridge), (edge * 0.8 + 0.12) * cover * v1.a);
@@ -377,6 +487,8 @@ void main() {
     } else if (kind == 3) {
         a = smoothstep(pxl * 1.5, 0.0, abs(r - 0.82)) * 0.9 + smoothstep(1.0, 0.0, r) * 0.15;
         a = max(a, smoothstep(0.3, 0.0, length(vQ - vec2(-0.35, 0.35))));
+        // (small in the picture: a soft bead of light)
+        a = mix(a, smoothstep(1.0, 0.2, r) * 0.55, smoothstep(0.12, 0.35, pxl));
     } else if (kind == 4) {
         // a drop of water in the light: a clear bead, its rim darker, a bright glint and a soft white heart
         float rim = smoothstep(0.45, 1.0, r);
@@ -472,6 +584,34 @@ void main() {
     frag = vec4(c, 1.0);
 }
 )";
+// The rays of light in the air: the picture's brightest light (the sky by the sun, the breaks of the clouds) drawn
+// out along the lines from the sun, hidden where something stands before it; an eighth of the resolution.
+inline const char* RAYS_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uSrc;    // the picture at a quarter (linear)
+uniform vec2 uSunUv;
+uniform float uAspect, uThr;
+void main() {
+    vec2 d = uSunUv - vUv;
+    float len = length(d * vec2(uAspect, 1.0));
+    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    const int N = 20;
+    vec2 st = d * min(1.0, 0.95 / max(len, 1e-3)) / float(N);
+    vec3 acc = vec3(0.0);
+    float w = 1.0, ws = 0.0;
+    vec2 p = vUv + st * j;
+    for (int i = 0; i < N; i++) {
+        vec3 c = texture(uSrc, clamp(p, vec2(0.002), vec2(0.998))).rgb;
+        float l = dot(c, vec3(0.3, 0.55, 0.15));
+        acc += c / (1.0 + l * 0.35) * smoothstep(uThr, uThr * 2.2, l) * w;
+        ws += w;
+        w *= 0.93;
+        p += st;
+    }
+    frag = vec4(acc / ws * exp(-len * 1.1), 1.0);
+}
+)";
 inline const char* BLUR_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
@@ -496,6 +636,20 @@ uniform vec2 uSunP;                         // the sun on the picture (-1 .. 1, 
 uniform vec4 uGlare;                        // the glare's strength, the bloom's, the glass's tint, the deep's veil
 uniform vec3 uGlareCol, uFrostCol, uPanel;
 uniform float uDeepY;
+uniform sampler2D uRays;
+uniform vec4 uGrade;                        // the exposure, the contrast, the saturation, the rays' strength
+uniform vec3 uGradeLo, uGradeHi;            // the tints of the shadows, of the lights
+uniform float uGrain;
+// the picture's grade, as a film's: the exposure, a soft shoulder and toe, the shadows and the lights each their tint
+vec3 film(vec3 c) {
+    c = max(c * uGrade.x, 0.0);
+    float l = dot(c, vec3(0.25, 0.6, 0.15));
+    c = max(mix(vec3(l), c, uGrade.z), 0.0);
+    c = pow(c / 0.18, vec3(uGrade.y)) * 0.18;
+    c = c * (1.0 + c * 0.13) / (1.0 + c * 0.42);
+    float k = smoothstep(0.02, 0.55, dot(c, vec3(0.25, 0.6, 0.15)));
+    return c * mix(uGradeLo, uGradeHi, k);
+}
 float sdRound(vec2 p, vec2 b, float r) {
     vec2 d = abs(p) - b + r;
     return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
@@ -537,24 +691,22 @@ void main() {
         c = mix(c0, c, uPane);
         glass = smoothstep(uPx, -uPx, min(dw, min(dh, dn))) * uPane;
     }
-    // ---- the light in the lens: the bloom, the sun's glare (a broad warm veil, a tighter glow, faint ghosts); held
+    // ---- the light in the lens: the bloom, the rays, the sun's glare; held
     // down over the glass (the cubes keep their dark ground)
     float veil = 1.0 - 0.85 * glass;
     c += texture(uBloom, vUv).rgb * uGlare.y * veil;
     vec2 q = (vUv * 2.0 - 1.0) - uSunP;
     q.x *= uAspect;
     float r = length(q);
-    vec3 gl = uGlareCol * (exp(-r * 2.4) * 0.3 + exp(-r * 7.0) * 0.5 + exp(-r * 25.0) * 0.9);
-    vec2 axis = -uSunP;
-    for (int i = 1; i <= 3; i++) {
-        vec2 gp = uSunP + axis * (0.55 + 0.45 * float(i));
-        vec2 gq = (vUv * 2.0 - 1.0) - gp;
-        gq.x *= uAspect;
-        float gr = length(gq);
-        float sz = 0.05 + 0.04 * float(i);
-        gl += uGlareCol * vec3(0.6, 0.85, 1.0) * smoothstep(sz, sz * 0.6, gr) * 0.025 / float(i);
-    }
+    // the rays, the glare close around the sun (no veil over the picture: it keeps its blacks), the lens's falling corners
+    c += texture(uRays, vUv).rgb * uGrade.w * veil * uWorld * mix(1.0, 0.2, smoothstep(-0.3, 0.6, uDeepY - w.y));
+    vec3 gl = uGlareCol * (exp(-r * 3.2) * 0.07 + exp(-r * 9.0) * 0.22 + exp(-r * 30.0) * 0.5);
     c += gl * uGlare.x * uWorld * veil;
+    vec2 cq = (vUv - 0.5) * vec2(1.0, 0.85);
+    c *= 1.0 - 0.55 * dot(cq, cq) * (1.0 - glass) * uWorld;
+    c = film(c);
+    float gn = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vec2(uGrain * 17.0, uGrain * 31.0), vec2(0.06711056, 0.00583715))));
+    c *= 1.0 + (gn - 0.5) * 0.022;
     frag = vec4(enc(c), 1.0);
 }
 )";

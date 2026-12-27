@@ -1,17 +1,21 @@
 // BIOME: glass cubes over a 3D diorama world that the cleared lines bring to life.
 //
-// One universe, two worlds, each a few hand-made variants (a light, a season, a palette). Both are seen the same way:
-// a fixed lens raised above the world and shifted back down (the board plane keeps the layout's pixels while the world
-// behind the well is seen from above), the world cut open just behind the well like a diorama, its section showing
-// its layers; the stack a clean grid of small glass cubes traced per pixel in front of it, behind the calm pane of
-// the well. A clear sends the row's cubes into the world behind, and the world answers:
+// One universe, two worlds, each a few hand-made variants (a light, a season, a palette). Both are seen the same way: a
+// lens raised above the world and shifted back down (the board plane keeps the layout's pixels while the world behind
+// the well is seen from above), travelling slowly, the picture graded like a film's; the world cut open just behind the
+// well like a diorama, its section showing its layers; the stack a clean grid of small glass cubes traced per pixel in
+// front of it, behind the calm pane of the well. A clear sends the row's cubes into the world behind, and the world
+// answers:
 //
-//   the sea (sea.cpp): the cubes hold the sea's water (each piece one block of glass, its cubes joined). Thrown out tumbling, they crack where they land and their water
-//   jets out; the sea rises from dry dunes into a deep sea with boats and life in its layers. A drop is a storm.
+//   the sea (sea.cpp): the cubes hold colored water. Thrown out tumbling, they crack where they land and their water jets
+//   out; the sea rises from dry dunes into a deep sea with boats and life in its layers. A drop is a storm at sea.
 //
 //   the land (land.cpp): the cubes hold seeds of the piece's color. They break open, the seeds fly into the parched,
 //   cracked clay behind the well, bury themselves and sprout, and the plain grows into a jungle with birds and mist.
 //   A drop is the rain.
+//
+// (Each piece is one block of glass, its cubes joined.) A drop's storm gathers ahead of its hit, where the sun or the
+// moon breaks through it, its light sweeping the world.
 //
 // This file is the shell both worlds share: the variants over both worlds and the pick from the song, the scene's
 // level, the weather's director (a drop's storm, its lightning, the kicks), game over, the registry. render.cpp draws
@@ -82,7 +86,7 @@ void BiomeUniverse::setSong(const SongLook& look, float seconds) {
     w_ = w;
     c_.seed = look.seed;
     c_.rng = Rng(look.seed ^ 0xB10Eull);
-    if (fresh) palSet_ = false;
+    if (fresh) palSet_ = false, c_.pal = w->palette(localOf(v)); // (where the sun stands: the land's framing tree)
     w_->setSong(look, seconds, fresh);
 }
 
@@ -177,11 +181,23 @@ void BiomeUniverse::simulate(const Game& game, const MusicState& music, float dt
     }
     const float wp = c.wp(), world = c.world();
 
-    // Is this peak a drop? The HUD's section says it when there is one; else the song's drive. A drop's storm comes in
-    // fast and calms over a few seconds.
+    // Is this peak a drop? The HUD's section says it when there is one; else the song's drive.
     const float dropish = sectionKnown_ ? (sectionDrop_ ? 1.f : 0.f) : smoothstepf(1.27f, 1.42f, music.speed);
     const bool stormOn = c.level == 2 && dropish > 0.5f && !c.over;
-    stormLin_ = stormOn ? std::min(1.f, stormLin_ + dt / w_->stormIn()) : std::max(0.f, stormLin_ - dt / 4.5f);
+    // the storm gathers ahead of an announced drop (half of it: the light sinks, the wind rises), breaks on the hit,
+    // where the light comes through the clouds
+    move_.move(stormOn, music, !c.over, dt);
+    const float s = move_.s;
+    c.poolT = stormOn || c.breakK > 0.03f ? c.poolT + wdt : 0.f;
+    c.breakK = approach(c.breakK, stormOn ? 1.f : 0.f, stormOn ? 3.2f : 0.3f, dt);
+    stormLin_ = std::max(0.62f * s, stormOn ? std::min(1.f, std::max(stormLin_, 0.62f * s) + dt / 0.7f) : stormLin_ - dt / 3.5f);
+    // the crane: up over the whole drop, down again after it, on a slow spring
+    const int n = std::max(1, (int)std::ceil(dt / 0.01f));
+    for (int i = 0; i < n; i++) {
+        const float w = stormOn ? 0.75f : 0.6f, h = dt / n;
+        craneV_ += (w * w * ((stormOn ? 1.f : 0.f) - crane_) - 2.f * w * craneV_) * h;
+        crane_ += craneV_ * h;
+    }
     c.storm = smoothstepf(0.f, 1.f, stormLin_);
     // the hit fires on the drop's first downbeat once the section is known to be a drop, or when the storm sets in (the
     // section's name may come a little after the downbeat); once
@@ -195,14 +211,15 @@ void BiomeUniverse::simulate(const Game& game, const MusicState& music, float dt
             if (sinceHit_ > 4.f) {
                 sinceHit_ = 0.f;
                 // the hit: lightning in the clouds far out, a gust, the world's answer
-                c.flash = 1.f;
+                c.flash = 0.6f;
                 c.flashAz = (c.rng.chance(0.5f) ? -1.f : 1.f) * c.rng.range(12.f, 30.f);
                 c.gust = 1.f;
                 w_->dropHit();
             }
         }
     }
-    c.flash = approach(c.flash, 0.f, 4.f, dt);
+    c.sinceHit = sinceHit_;
+    c.flash = approach(c.flash, 0.f, 2.5f, dt);
     c.gust = approach(c.gust, 0.f, 0.8f, dt);
     c.cloudT += wdt * (0.007f + w_->cloudDrift() * c.storm);
 
@@ -221,7 +238,7 @@ void BiomeUniverse::simulate(const Game& game, const MusicState& music, float dt
         if (bar > lastBar_) {
             lastBar_ = bar;
             if (c.storm > 0.6f && ((long long)bar % 4) == 0 && world > 0.5f) {
-                c.flash = std::max(c.flash, 0.62f);
+                c.flash = std::max(c.flash, 0.38f);
                 c.flashAz = (c.rng.chance(0.5f) ? -1.f : 1.f) * c.rng.range(12.f, 30.f);
             }
         }
