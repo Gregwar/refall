@@ -85,9 +85,9 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
     down to the level to beat. Left / right goes from level to level, up or down
     (or Page Up / Down, gamepad LB / RB) shows the whole voyage again, where up / down go 10 levels on or back and Enter or Esc
     comes close. **Enter starts a run from the level chosen**, Space (or Tab, gamepad X) takes the next difficulty, End (gamepad
-    Y) goes to the level to beat. A line of marks along the foot of the screen says how far the voyage has come; under it, a
-    line warms from orange to red as the levels go faster on the difficulty chosen, and the speed of the one chosen (`x2.4`,
-    the title card's own figure, `src/carddiff.cpp`) stands under its mark, beside its number in the whole view; the best run
+    Y) goes to the level to beat. A line of marks along the foot of the screen says how far the voyage has come; the speed
+    of the one chosen on the difficulty chosen (`x2.4`, the title card's own figure and colours, from orange to red as it goes
+    faster, `src/carddiff.cpp`) stands under its mark, beside its number in the whole view; the best run
     is at the top, with how many levels are beaten, and the number of perfect clears when the whole voyage shows. Back from a
     run, the planets of the levels beaten take their colours one after the other, then the light comes round the next one. The zones are not
     named on it.

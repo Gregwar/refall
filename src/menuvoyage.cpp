@@ -286,30 +286,24 @@ void MenuLook::planets(float on, float here) {
     fade(on);
 }
 
-// The speed's size under the marks: never too small to read; where the marks stand, the line and the speed under them.
+// The speed's size under the marks: never too small to read; where the marks stand, the speed under them.
 float MenuLook::figure() const { return std::clamp(12.f * std::max(layout::touchPx, layout::renderShare) / U, 30.f, 46.f); }
 float MenuLook::marksAt() const {
-    const float under = 19.f + 9.f + 0.72f * figure() + (v.portrait ? 24.f : 16.f);
+    const float under = 22.f + 0.72f * figure() + (v.portrait ? 24.f : 16.f);
     return v.portrait ? std::min(VH - under, std::max(BOT - 50.f, TOP + 1750.f)) : VH - under; // (upright, always under the words)
 }
 
 // How far the voyage has come: a mark to a level along the frame's foot (the whole of it, once in view, says it itself). Under
-// them a line warms from orange to red as the levels go faster, and the chosen one's speed stands under its mark.
+// the chosen one's mark, its speed, from orange to red as the levels go faster.
 void MenuLook::marks(float on) {
     const float a = on * (1.f - ss(0.f, 0.4f, wideE_));
     if (a <= 0.f) return;
     fade(a);
     const float x0 = v.portrait ? 70.f : 110.f, g = std::min(30.f, (VW - 2.f * x0) / (float)std::max(1, n() - 1)), y = marksAt();
-    // the line, each level's heat (going softly to another difficulty's)
-    const auto heat = [&](int i) { return carddiff::heat(ease(8000 + i, v.levels[(size_t)i].speed, 9.f)); };
-    const float under = y + 19.f;
-    std::vector<Col> heats;
-    for (int i = 0; i < n(); i++) heats.push_back(heat(i));
-    carddiff::strip(p, X(x0), X(x0 + g * (float)(n() - 1)), Y(under), 3.5f * k, heats);
     { // the speed, sliding with the cursor, inside the frame
         const std::string x = carddiff::ratio(v.levels[(size_t)v.level].speed);
         const float size = figure(), half = 0.5f * width(BOLD, x, size, 0.04f), at = x0 + g * std::clamp(go(), 0.f, (float)(n() - 1));
-        text(BOLD, x, std::clamp(at, 24.f + half, VW - 24.f - half), under + 9.f + 0.72f * size, size, heat(v.level), 0, 0.04f);
+        text(BOLD, x, std::clamp(at, 24.f + half, VW - 24.f - half), y + 22.f + 0.72f * size, size, carddiff::heat(ease(8000, v.levels[(size_t)v.level].speed, 12.f)), 0, 0.04f);
     }
     for (int i = 0; i < n(); i++) {
         const Level& l = v.levels[(size_t)i];
@@ -373,7 +367,7 @@ void MenuLook::top(float a) {
 void MenuLook::words(float x, float y, float w) {
     const Level& l = v.levels[(size_t)v.level];
     const float in = lerpf(0.5f, 1.f, ss(0.f, 0.16f, v.levelAge)), f0 = fade_;
-    const float nw = text(LIGHT, "LEVEL " + std::to_string(v.level + 1), x - 4, y, 92, WHITE, -1, 0.06f);
+    const float nw = text(LIGHT, std::to_string(v.level + 1), x - 4, y, 92, WHITE, -1, 0.06f);
     const float of = text(LIGHT, "/ " + std::to_string(n()), x + nw + 24, y, 54, hex(0xffffff, 0.8f), -1, 0.04f);
     if (wideE_ > 0.f) { // (the marks gone, the speed is here)
         fade(f0 * ss(0.4f, 0.9f, wideE_));
