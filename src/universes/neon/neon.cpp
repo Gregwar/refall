@@ -22,8 +22,10 @@
 //
 // The song: calm parts are a dark, quiet city with a few lit windows; mid lights windows on the beat grid (each
 // window eased in and out, never flashing) and the stars twinkle slowly; a peak brings a richer glow and colored mist
-// rising behind the skyline, the kicks lighting a few windows. The drop, eased in over a beat or two, washes the
-// whole skyline in the luminous spectrum, then settles back over the following bars. Slow motion is deep night,
+// rising behind the skyline, the kicks lighting a few windows. The drop is painted with the city's own paint: a couple of
+// seconds ahead it sinks in the towers, drawn off in fine threads; from the hit on great brush strokes are thrown through
+// the night round the well and past us, one or two a beat, and at the end they run back into the towers (strokes.hpp).
+// Slow motion is deep night,
 // desaturated; game over lets the stack's pigment run down in drips and fade.
 //
 // Around a song: the setup paints the skyline in, each building from its foot up, left to right along the spectrum;
@@ -108,7 +110,6 @@ constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 // held), its hue turns by 0.45 radian per unit. The song starts on the variant's own colors, each new section moves on.
 const float SECTION_TURN[8] = {0.f, 0.36f, -0.3f, 0.2f, -0.4f, 0.3f, -0.16f, 0.4f};
 constexpr float DROP_TURN = 0.44f;
-constexpr float DROP_HUE = 2.5f;     // the drop turns every hue of the scene this far (radians), the stack's too
 
 constexpr float LIFT_T = 0.24f;      // a cleared row's pigment is gone in this long
 constexpr float RUN_T = 2.4f;        // game over: the stack's pigment runs down and fades
@@ -167,6 +168,7 @@ bool NeonUniverse::init(int width, int height) {
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 6, (void*)(sizeof(float) * 2));
     glBindVertexArray(0);
 
+    if (!strokes_.init()) return false;
     resize(width, height);
     SongLook none;
     none.variant = 0;
@@ -237,21 +239,6 @@ void NeonUniverse::setSpectrum(GLuint prog) {
     float v[15];
     for (int i = 0; i < 5; i++) { v[i * 3] = lab_[i].x; v[i * 3 + 1] = lab_[i].y; v[i * 3 + 2] = lab_[i].z; }
     glUniform3fv(ugl::U(prog, "uLab"), 5, v);
-    set1f(prog, "uDropHue", DROP_HUE * smoothstepf(0.f, 1.f, dropHue_));
-    set1f(prog, "uScatter", smoothstepf(0.f, 1.f, dropHue_));
-    {
-        // the pattern starts on the drop color farthest from the night's own hue (its middle stop): the drop shows
-        static const float HUES[6] = {1.05f, 2.45f, 5.3f, 3.5f, 6.1f, 1.75f};
-        const float own = std::atan2(lab_[2].z, lab_[2].y);
-        int best = 0;
-        float far = -1.f;
-        for (int i = 0; i < 6; i++) {
-            const float d = std::fabs(std::remainder(HUES[i] - own, TAU));
-            if (d > far) { far = d; best = i; }
-        }
-        set1f(prog, "uHue0", (float)best);
-    }
-    set3f(prog, "uDraw", vec3((float)(drawPrev_ - drawStart_), (float)(drawCur_ - drawStart_), smoothstepf(0.f, 1.f, drawK_)));
 }
 
 // =====================================================================================================
@@ -261,6 +248,7 @@ void NeonUniverse::setSpectrum(GLuint prog) {
 // The skyline's slots, from the song's seed: a back row of taller, fainter buildings (dark ghosts at first), a
 // front row of lower ones (empty at first). Near the well and under the HUD's columns they stay low.
 void NeonUniverse::buildCity(bool instant) {
+    strokes_.forget();
     if (!instant) {
         // the old city fades away
         for (Building& b : city_)
@@ -484,10 +472,9 @@ void NeonUniverse::setLevel(int level, float energy, float seconds, float impact
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 3.f, 6.f);
 }
 
-// The drop: its own turn of the spectrum, and the skyline washed in it (eased in: see render).
+// The drop: its own turn of the spectrum (the strokes follow the song by themselves: render).
 void NeonUniverse::drop(float strength) {
     dropMode_ = true;
-    dropT_ = 0.f;
     swell_ = std::max(swell_, 0.6f + 0.4f * strength);
     phaseTarget_ = phaseOf(-1);
 }
@@ -945,6 +932,18 @@ void NeonUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
+NeonStrokes::View NeonUniverse::strokesView(const Frame& f) const {
+    NeonStrokes::View v;
+    v.c = viewC_;
+    v.h = viewH_;
+    for (int i = 0; i < 5; i++) v.lab[i] = lab_[i];
+    v.boxes = f.hudBoxes;
+    v.height = height_;
+    v.phase = phase_;
+    v.seed = seedF_;
+    return v;
+}
+
 void NeonUniverse::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
@@ -974,30 +973,10 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     if (music.hasSong) beat_ = (float)music.beat;
     else beat_ += wdt * 2.f;
-    const float spb = 60.f / std::max(60.f, music.bpm);
-    // the drop: eased in over about two beats after its downbeat, held through the first bars, then settling
-    dropT_ += dt;
-    float festT = 0.f;
-    if (dropMode_) festT = smoothstepf(0.f, 2.f * spb, dropT_) * (1.f - 0.85f * smoothstepf(16.f * spb, 40.f * spb, dropT_));
-    fest_ = approach(fest_, festT, festT > fest_ ? 1.6f : 0.3f, dt);
-    swell_ = approach(swell_, 0.f, 0.25f, dt);
+        swell_ = approach(swell_, 0.f, 0.25f, dt);
     quadGlow_ = approach(quadGlow_, 0.f, 0.35f, dt);
     kickEnv_ = std::max(kickEnv_ * std::exp(-dt * 5.f), kickIn_ * wp);
     kickIn_ = 0.f;
-    // the drop (a DROP section): the whole scene's hues turn, in about half a second, back over a couple after it
-    dropHue_ = approach(dropHue_, music.inDrop && overT_ < 0.f ? 1.f : 0.f, music.inDrop ? 2.2f : 0.5f, dt);
-    // the drop's changes of color: one every bar, counted from the drop's start (see the pieces' shader), each eased
-    // over in under half a second
-    {
-        const long draw = (long)std::floor(beat_ / 4.0 + 1e-4);
-        if (dropHue_ <= 0.001f) drawStart_ = draw;   // (out of a drop: the count starts again at the next one)
-        if (draw != drawCur_) {
-            drawPrev_ = drawK_ >= 1.f ? drawCur_ : drawPrev_;
-            drawCur_ = draw;
-            drawK_ = 0.f;
-        }
-        drawK_ = std::min(1.f, drawK_ + dt / 0.35f);
-    }
     // the falling piece's colors follow the section, eased
     phase_ += (phaseTarget_ - phase_) * (1.f - std::exp(-dt * 1.4f));
 
@@ -1017,10 +996,25 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
         for (size_t i = 0; i < city_.size(); i++)
             if (city_[i].fadeOut < 1.f) { remap[i] = (int)kept.size(); kept.push_back(city_[i]); }
         city_.swap(kept);
+        strokes_.forget();
         std::vector<int> order;
         for (int i : paintOrder_)
             if (i >= 0 && i < (int)remap.size() && remap[i] >= 0) order.push_back(remap[i]);
         paintOrder_.swap(order);
+    }
+    // ---- The drop's strokes: fed by the towers in front of us, by the back row's ghosts where few are painted yet.
+    const NeonStrokes::View sv = strokesView(f);
+    {
+        std::vector<NeonStrokes::Tower> towers;
+        std::vector<float> left;
+        for (const Building& b : city_) {
+            const bool full = b.fadeOut < 0.f && b.h > 2.5f && (b.layer == 0 || (b.painted && b.paint > 0.9f));
+            towers.push_back({b.x, b.hw, b.base, b.h, (b.x / viewH_.x) * 0.5f + 0.5f, lerpf(b.phaseA, b.phaseB, b.mixAB), b.tint, full});
+        }
+        strokes_.step(music, beat_, f.paused ? 0.f : dt, overT_ < 0.f && !bare_, sv, towers, left);
+        for (size_t i = 0; i < city_.size(); i++) {
+            city_[i].left = left[i];
+        }
     }
     // ---- The pigment in the air (real time: what the play drives).
     for (Wisp& w : wisps_) {
@@ -1057,7 +1051,7 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
             const float paint = (b.layer == 1 ? (b.painted ? b.paint : 0.f) : b.paint) * shown(b);
             if (paint <= 0.f || fa <= 0.f) continue;
             builds_.push_back({{b.x, b.base, b.hw, b.h}, {(float)b.kind, b.seed, paint, b.alpha * fa},
-                               {b.phaseA, b.phaseB, b.mixAB, b.tint}, {(float)b.layer, b.windows ? 1.f : 0.f, 0.f, 0.f}});
+                               {b.phaseA, b.phaseB, b.mixAB, b.tint}, {(float)b.layer, b.windows ? 1.f : 0.f, b.left, 0.f}});
         }
     if (!bare_) { // the world alone: no stack, nothing lifting off or running down
         for (const Lift& l : lifts_) addCell(l.x, l.y, 0.5f, l.mask, l.l, 0.f, 1.f, 2, saturate(l.t / LIFT_T));
@@ -1093,8 +1087,7 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progSky_, "uSkyLow", sky_[1]);
     set1f(progSky_, "uTime", worldTime_);
     set1f(progSky_, "uTwinkle", wm * (1.f - slow_));
-    set1f(progSky_, "uMist", (0.5f * wp + 0.4f * fest_) * (1.f - 0.7f * slow_));
-    set1f(progSky_, "uDrop", fest_ * (1.f - 0.6f * slow_));
+    set1f(progSky_, "uMist", 0.5f * wp * (1.f - 0.7f * slow_));
     set1f(progSky_, "uPhi", phase_);
     set1f(progSky_, "uSeed", seedF_);
     set1f(progSky_, "uSkyline", skyline);
@@ -1102,6 +1095,11 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE); // the scene's alpha is the stack's (for the bridge)
+    // the drop's strokes, behind the skyline
+    if (!bare_) {
+        strokes_.drawThreads(sv, false);
+        strokes_.draw(sv);
+    }
     // the skyline
     if (!builds_.empty()) {
         glUseProgram(progBuild_);
@@ -1110,15 +1108,17 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progBuild_, "uGhost", lerp(sky_[1], lin(0x2a1f36), 0.6f) * 0.9f);
         set1f(progBuild_, "uBeat", beat_);
         set1f(progBuild_, "uWinStatic", (0.035f + 0.02f * wm) * (1.f - 0.5f * slow_));
-        set1f(progBuild_, "uWinVar", (0.07f * wm + 0.07f * wp + 0.05f * fest_) * (1.f - 0.6f * slow_));
-        set1f(progBuild_, "uWinGlow", 0.2f + 0.08f * wp + 0.06f * fest_);
-        set1f(progBuild_, "uDrop", saturate(fest_ * 1.1f + 0.35f * quadGlow_) * (1.f - 0.6f * slow_));
+        set1f(progBuild_, "uWinVar", (0.07f * wm + 0.07f * wp) * (1.f - 0.6f * slow_));
+        set1f(progBuild_, "uWinGlow", 0.2f + 0.08f * wp);
+        set1f(progBuild_, "uWash", 0.35f * quadGlow_ * (1.f - 0.6f * slow_));
         set1f(progBuild_, "uRich", 0.5f * wp + 0.3f * swell_);
         set1f(progBuild_, "uPhi", phase_);
         set1f(progBuild_, "uKick", kickEnv_);
         set1f(progBuild_, "uAA", aaW * 1.5f);
         drawInst(progBuild_, buildVao_, buildVbo_, builds_.data(), builds_.size() * sizeof(Inst), builds_.size());
     }
+    // (the threads that feed the drop's strokes, up from the roofs)
+    if (!bare_) strokes_.drawThreads(sv, true);
     // the well
     if (!bare_) {
         glUseProgram(progVeil_);
@@ -1139,7 +1139,9 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glUseProgram(progPiece_);
     setSpectrum(progPiece_);
-    set1f(progPiece_, "uGlow", (1.f + 0.08f * wp + 0.06f * fest_) * (1.f - 0.25f * slow_));
+    set1f(progPiece_, "uGlow", (1.f + 0.08f * wp + 0.10f * strokes_.amount()) * (1.f - 0.25f * slow_));
+    set3f(progPiece_, "uLitL", strokes_.light(sv, -1));
+    set3f(progPiece_, "uLitR", strokes_.light(sv, 1));
     drawInst(progPiece_, pieceVao_, pieceVbo_, cells_.data(), cells_.size() * sizeof(Inst), cells_.size());
 
     // ---- The glow.
@@ -1177,7 +1179,7 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, bloomA_.tex);
     set1i(progFinal_, "uBloom", 1);
     glActiveTexture(GL_TEXTURE0);
-    set1f(progFinal_, "uBloomK", (0.42f + 0.15f * wp + 0.2f * fest_) * (1.f - 0.4f * slow_));
+    set1f(progFinal_, "uBloomK", (0.42f + 0.15f * wp) * (1.f - 0.4f * slow_));
     set1f(progFinal_, "uSlow", slow_ * 0.85f);
     set1f(progFinal_, "uDim", dimT_);
     set1f(progFinal_, "uFade", saturate(f.fade));

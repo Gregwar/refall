@@ -1,11 +1,11 @@
 #pragma once
 // NEON's shaders (see neon.cpp).
 //
-// SKY_FS paints the night (a near-black gradient, faint stars and dust, the colored mist of a peak, the drop's glow
-// over the city); BUILD_FS the skyline, one watercolor wash per building (instanced quads); VEIL_FS the well (a dark
+// SKY_FS paints the night (a near-black gradient, faint stars and dust, the colored mist of a peak); BUILD_FS the skyline, one watercolor wash per building (instanced quads); VEIL_FS the well (a dark
 // veil over the city behind the board, two faint posts and a floor line); PIECE_FS the pieces, one luminous wash per
 // piece (its cells merged into one rounded shape, instanced per cell); WISP_FS the pigment lifting off a cleared row;
-// DOWN_FS / BLUR_FS the glow and FINAL_FS the frame. Every color of the world comes from one spectrum: the variant's
+// STROKE_FS and
+// THREAD_FS the drop's strokes (strokes.hpp); DOWN_FS / BLUR_FS the glow and FINAL_FS the frame. Every color of the world comes from one spectrum: the variant's
 // five stops interpolated in OKLab across the screen, its hue turned by a phase (the song's sections).
 #include <string>
 
@@ -41,29 +41,7 @@ vec3 fromLab(vec3 L) {
                 -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
 }
 // The spectrum at u (0 left .. 1 right) in the phase phi (the song's sections): the phase slides the spectrum
-// sideways (its end colors held) and turns its hue a little; the drop turns every hue of the scene further (uDropHue,
-// the stack's too), then sets the pieces' and buildings' hues to two colors; linear RGB.
-uniform float uDropHue;
-uniform float uScatter;      // the drop: every piece and building in one of two colors (0..1, eased)
-uniform vec3 uDraw;          // the drop's changes of color (counted from its start): the last, the new one (every
-                             // bar), how far to it
-float gOwnHue = -100.0;      // (an element's hue in the drop, set before calling spectrum: radians; -100: none, the
-                             // sky's and the drifting pigment's colors keep their own)
-float angTo(float a, float b) { return a + mod(b - a + 3.14159265, 6.2831853) - 3.14159265; }
-// an element's hue in the drop: a pattern of changes from the drop's start (draw 0, then one every bar): all in
-// the first color; then one half of the elements (by their seed) turns to the next color; then the other half, still
-// in the first, to the one after; and so on, the halves taking turns (always two colors, one changing at a time)
-const float DROP_HUES[6] = float[6](1.05, 2.45, 5.3, 3.5, 6.1, 1.75);   // orange, green, violet, cyan, pink, yellow
-uniform float uHue0;         // where the pattern starts in them: the one farthest from the night's own colors
-float drawHue(float seed, float draw) {
-    float d = max(draw, 0.0), g = step(0.5, fract(seed * 7.13 + 0.31));
-    float j = g < 0.5 ? d - mod(d, 2.0) : (d >= 1.0 ? d - mod(d + 1.0, 2.0) : 0.0);   // its half's last change
-    return DROP_HUES[int(mod(j + uHue0, 6.0))];
-}
-float ownHue(float seed) {
-    float a = drawHue(seed, uDraw.x), b = drawHue(seed, uDraw.y);
-    return angTo(a, b) * uDraw.z + a * (1.0 - uDraw.z);
-}
+// sideways (its end colors held) and turns its hue a little; linear RGB.
 vec3 spectrum(float u, float phi) {
     u = clamp(u - phi * 0.5, 0.0, 1.0) * 4.0;
     phi *= 0.45;
@@ -72,8 +50,7 @@ vec3 spectrum(float u, float phi) {
     vec3 a = uLab[i], b = uLab[i + 1];
     vec3 lab = mix(a, b, f);
     float C = mix(length(a.yz), length(b.yz), f);
-    float h = atan(lab.z, lab.y) + phi + uDropHue;
-    if (gOwnHue > -50.0) h = mix(h, angTo(h, gOwnHue), uScatter);   // (the drop: two colors)
+    float h = atan(lab.z, lab.y) + phi;
     lab.yz = vec2(cos(h), sin(h)) * C;
     vec3 c = fromLab(lab);
     // back into the gamut without going grey: lower the chroma's excess, keep the hue
@@ -91,7 +68,7 @@ in vec2 vUv;
 out vec4 frag;
 uniform vec4 uView;          // center, half extents (board units)
 uniform vec3 uSkyTop, uSkyLow;
-uniform float uTime, uTwinkle, uMist, uDrop, uPhi, uSeed, uSkyline, uSlow;
+uniform float uTime, uTwinkle, uMist, uPhi, uSeed, uSkyline;
 void main() {
     vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
     float u = (w.x / uView.z) * 0.5 + 0.5;
@@ -123,12 +100,6 @@ void main() {
         float band = smoothstep(uSkyline + 9.0, uSkyline - 1.0, w.y);
         c += spectrum(u, uPhi) * 0.02 * uMist * m * band;
     }
-    // the drop: the spectrum glows over the whole city
-    if (uDrop > 0.001) {
-        float m = 0.6 + 0.6 * fbm(vec2(w.x * 0.08, w.y * 0.12 - uTime * 0.03) + 5.0);
-        float band = exp(-max(w.y - uSkyline + 2.0, 0.0) / 5.0);
-        c += spectrum(u, uPhi) * 0.05 * uDrop * band * m;
-    }
     // a fine grain under a step of value
     c *= 1.0 + (hash12(floor(gl_FragCoord.xy) + fract(uSeed) * 91.0) - 0.5) * 0.06;
     frag = vec4(c, 0.0);
@@ -137,7 +108,8 @@ void main() {
 
 // ---------------------------------------------------------------- the skyline (instanced quads)
 // a: center x, base y, half width, height. b: roof kind, seed, paint (0..1), alpha.
-// c: phase A, phase B, A->B blend, tint (0 a dark ghost .. 1 painted in color). d: layer (0 back, 1 front), windows, -, -.
+// c: phase A, phase B, A->B blend, tint (0 a dark ghost .. 1 painted in color). d: layer (0 back, 1 front), windows,
+// the paint left in it (1 all, 0 drawn off by the drop's strokes), -.
 inline const char* BUILD_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA;
@@ -163,7 +135,7 @@ flat in vec4 vA, vB, vC, vD;
 out vec4 frag;
 uniform vec4 uView;
 uniform vec3 uGhost;
-uniform float uBeat, uWinStatic, uWinVar, uWinGlow, uDrop, uRich, uPhi, uKick, uAA;
+uniform float uBeat, uWinStatic, uWinVar, uWinGlow, uWash, uRich, uPhi, uKick, uAA;
 // the building's outline (negative inside), in local units from its foot
 float shape(vec2 p, float hw, float h, int kind, float seed) {
     float d = sdBox(p - vec2(0.0, h * 0.5), vec2(hw, h * 0.5));
@@ -233,18 +205,21 @@ void main() {
     bool quiet = vW.x < uView.x - uView.z + 6.2 && vW.y < uView.y - uView.w + 4.2;
     // its color: the spectrum at its place on the screen, of the song's phase it was painted in, dark
     float u = (vW.x / uView.z) * 0.5 + 0.5;
-    gOwnHue = ownHue(seed * 0.73 + 0.5);   // (the drop: each building in one of the two colors)
     vec3 sp = mix(spectrum(u + (big - 0.5) * 0.08, vC.x), spectrum(u + (big - 0.5) * 0.08, vC.y), vC.z);
     // dark tones of it: deepened (dark yellows turn to warm browns, not olive)
     sp = sp * sp * 1.25 + sp * 0.05;
     float lvl = mix(0.042, 0.066, front) * (1.0 + 0.45 * uRich);
-    vec3 col = mix(uGhost * (0.75 + 0.5 * big), sp * lvl, vC.w);
+    // (the drop draws the paint off: what is left sinks in it, a wet line at its surface; above, only its shape)
+    float y1 = vA.y - 1.5 + (h + 2.6) * vD.z + (big - 0.5) * 1.5;
+    float gone = smoothstep(-0.5, 0.5, vW.y - y1) * step(vD.z, 0.999);
+    vec3 col = mix(uGhost * (1.0 - 0.8 * gone) * (0.75 + 0.5 * big), sp * lvl, vC.w * (1.0 - 0.9 * gone));
+    col += spectrum(u, vC.y) * mix(0.3, 1.0, vC.w) * 0.05 * exp(-abs(vW.y - y1) / 0.22) * step(vD.z, 0.999);
     if (quiet) a *= 0.7;
     col *= 0.35 + 0.95 * dens;
-    // the drop: the spectrum washes over the city, luminous
-    if (uDrop > 0.001) {
+    // a quad: the spectrum washes over the city, luminous
+    if (uWash > 0.001) {
         vec3 dc = spectrum(u + (big - 0.5) * 0.1, uPhi) * (0.2 + 0.16 * front) * (0.6 + 0.5 * dens) * (0.8 + 0.4 * bloomIn);
-        col = mix(col, dc, uDrop * 0.85);
+        col = mix(col, dc, uWash * 0.85);
     }
     // windows: a grid on the body, a few lit; some come and go on the beat grid, eased
     float win = 0.0;
@@ -366,6 +341,7 @@ in vec2 vWorld;
 flat in vec4 vA, vB, vC, vD;
 out vec4 frag;
 uniform float uGlow;
+uniform vec3 uLitL, uLitR;   // the drop's light, from the left, from the right
 void main() {
     int m = int(vA.w + 0.5);
     vec2 p = vLocal;
@@ -422,7 +398,6 @@ void main() {
     dens = clamp(dens, -0.1, 1.5);
     // the color: the spectrum where it is, a little separated in the wash (wet-in-wet), the piece's own nuance
     float ju = u + vD.y + (mid - 0.5) * 0.1 + (big - 0.5) * 0.06;
-    gOwnHue = ownHue(seed);   // (the drop: each piece in one of the two colors)
     vec3 c = spectrum(ju, vB.w);
     // the deep blues and violets are far darker than the greens at the same strength: lifted to a light of their own
     // (brighter, then a little paler), so every piece reads on the night
@@ -448,7 +423,14 @@ void main() {
     }
     if (kind == 3) a *= 1.0 - smoothstep(0.35, 1.0, run);
     if (a <= 0.002) discard;
-    frag = vec4(col * uGlow * a, a);
+    col *= uGlow;
+    if (uLitL.r + uLitL.g + uLitL.b + uLitR.r + uLitR.g + uLitR.b > 0.0) {
+        // the drop's light catches on the edges that face it, and thinly through the wash, less across the well
+        vec2 g = vec2(shapeSdf(p + vec2(0.02, 0.0), m) - shapeSdf(p - vec2(0.02, 0.0), m), 0.0) / 0.04;
+        float e = exp(-inside / 0.09), x = clamp((vWorld.x + vC.x) * 0.1 + 0.5, 0.0, 1.0);
+        col += uLitL * (e * max(-g.x, 0.0) * 1.1 + 0.10) * (1.0 - 0.6 * x) + uLitR * (e * max(g.x, 0.0) * 1.1 + 0.10) * (0.4 + 0.6 * x);
+    }
+    frag = vec4(col * a, a);
 }
 )";
 
@@ -484,6 +466,146 @@ void main() {
     float a = (body * (0.55 + 0.6 * n) + edge * body) * vB.z;
     if (a <= 0.002) discard;
     vec3 c = spectrum(vB.x + (n - 0.5) * 0.08, vB.y) * (0.5 + 0.45 * n);
+    frag = vec4(c * a, a);
+}
+)";
+
+// ---------------------------------------------------------------- the drop's strokes (ribbons in space), their threads
+// (the two fragment shaders after STROKE_COMMON)
+inline const char* STROKE_COMMON = R"(
+uniform vec4 uView;          // center, half extents (board units)
+uniform float uIn, uGain, uPhi, uSeed;
+uniform vec4 uBox[20];       // the lettering's and the previews' boxes (board units), to keep readable
+uniform int uBoxes;
+// the variant's spectrum gone through back and forth (any u: never a jump at its ends)
+vec3 spec(float u) { return spectrum(1.0 - abs(mod(u, 2.0) - 1.0), uPhi); }
+// the pieces' own wash, on anything: cloudy blotches (big, mid), wet-in-wet blooms with a darker fringe (bl), grain,
+// a rim dried darker `inside` from the edge (in units of the wash)
+float washDens(float big, float mid, float bl, float gran, float inside, out float bloomIn) {
+    float dens = 0.5 + 1.1 * (big - 0.5) + 0.45 * (mid - 0.5);
+    bloomIn = smoothstep(0.58, 0.64, bl);
+    dens = mix(dens, dens * 0.35 - 0.05, bloomIn);
+    dens += 0.35 * exp(-abs(bl - 0.59) / 0.012) * (1.0 - bloomIn);
+    dens += 0.75 * exp(-inside / 0.06) + 0.2 * exp(-inside / 0.18);
+    dens += (gran - 0.5) * (0.18 + 0.25 * clamp(dens, 0.0, 1.0));
+    return clamp(dens, -0.1, 1.5);
+}
+vec3 lifted(vec3 c, out float lack) {
+    float Lc = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+    lack = clamp(1.0 - Lc / 0.24, 0.0, 1.0);
+    c *= 1.0 + 0.7 * lack;
+    return c + (0.05 + 0.5 * max(max(c.r, c.g), c.b)) * 0.3 * lack;
+}
+vec3 paint(vec3 c, float dens, float bloomIn) {
+    float lack;
+    c = lifted(c, lack);
+    float k = clamp(dens / 1.2, 0.0, 1.0);
+    float lum = mix(1.45, 0.42 + 0.2 * lack, pow(k, 0.85));
+    vec3 col = mix(c * lum, c * c * 1.15 * lum * 1.6, k * 0.5);
+    float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return mix(col, (c * 0.8 + vec3(L) * 0.35) * 1.5, 0.12 * bloomIn);
+}
+// how much of a stroke shows at w: 1 in the open, less round the lettering and the previews, little in the well
+float quiet(vec2 w) {
+    float d = 99.0;
+    for (int i = 0; i < uBoxes; i++) d = min(d, sdBox(w - uBox[i].xy, uBox[i].zw));
+    float k = mix(0.11, 1.0, smoothstep(0.05, 2.6, d));
+    return k * mix(0.2, 1.0, smoothstep(-0.2, 0.7, sdBox(w, vec2(5.1, 10.1)) - 0.25));
+}
+// the arrival: a wet front bursting out from behind the well in a tenth of a second
+float shown(vec2 w) {
+    float n = fbm3(w * 0.45 + uSeed);
+    float r = length(w - uView.xy) + (n - 0.5) * 5.0;
+    float f = uIn * 30.0;
+    return smoothstep(f, f - 2.5, r);
+}
+)";
+inline const char* STROKE_VS = R"(#version 330 core
+layout(location = 0) in vec4 aPos;   // board units, z toward the eye; its place along the stroke
+layout(location = 1) in vec4 aTex;   // across (-1..1), length so far, seed, width
+layout(location = 2) in vec4 aInk;   // color, head (how far it is drawn), dry (0..1), light on it
+uniform vec4 uView;
+uniform float uDist;
+out vec4 vTex;
+out vec2 vW;
+flat out vec4 vInk;
+out float vS;
+out float vLight;
+out float vZ;
+void main() {
+    vTex = aTex;
+    vInk = vec4(aInk.xyz, 0.0);
+    vLight = aInk.w;
+    vS = aPos.w;
+    float k = uDist - aPos.z;
+    vZ = aPos.z;
+    vW = uView.xy + (aPos.xy - uView.xy) * uDist / max(k, 0.01);
+    gl_Position = vec4((aPos.xy - uView.xy) / uView.zw * uDist, 0.0, k);
+}
+)";
+inline const char* STROKE_FS = R"(
+in vec4 vTex;
+in vec2 vW;
+flat in vec4 vInk;
+in float vS, vLight, vZ;
+out vec4 frag;
+uniform float uTail;         // the paint gone from its start (the one that falls to the street, going home)
+void main() {
+    float v = vTex.x, l = vTex.y, seed = vTex.z, wd = vTex.w;
+    // the bristles: fine lines along the stroke, some of them running dry toward its end
+    float br = vnoise(vec2(v * 35.0 + seed * 90.0, l * 0.22)) * 0.6 + vnoise(vec2(v * 82.0 + seed * 50.0, l * 0.5)) * 0.4;
+    float edge = (fbm3(vec2(l * 0.5, seed * 40.0 + sign(v) * 9.0)) - 0.5) * 0.5 + (br - 0.5) * 0.12;
+    v *= 1.35;                                                   // (the ribbon is cut wider: its shadow)
+    float in0 = (1.0 - abs(v) + edge * 0.4 - 0.06);
+    float aa = fwidth(v) * 1.2 + 0.006;
+    float cov = smoothstep(-aa, aa, in0);
+    // its head: the bristles' ragged tips; its tail; dry brush there
+    float n = br * 1.6 + fbm3(vec2(v * 3.0 + seed * 20.0, l * 0.4)) * 1.2;
+    float head = (vInk.y - vS) * 60.0 - n * 2.5;
+    cov *= smoothstep(-0.2, 0.2, head) * smoothstep(0.0, 0.05, vS - uTail - 0.035 * n);
+    float dryB = smoothstep(0.62, 1.0, vS) * 0.75 + smoothstep(0.12, 0.0, vS) * 0.5 + vInk.z * 1.25;
+    cov *= smoothstep(dryB - 0.12, dryB + 0.1, br * 0.75 + 0.35 * (1.0 - abs(v)) + 0.14);
+    // the shadow it throws on the paint under it
+    float sh = 0.75 * smoothstep(-0.34, 0.05, in0) * smoothstep(-2.0, 2.0, head) * smoothstep(0.0, 0.08, vS - uTail) * (1.0 - smoothstep(0.3, 0.8, dryB)) * smoothstep(17.0, 12.0, vZ) * shown(vW);
+    if (cov + sh <= 0.003) discard;
+    vec2 nw = vec2(l * 0.55, v * wd * 0.8) + seed * 77.0;
+    float bi;
+    float d = washDens(fbm(nw * 0.6), 0.5 * br + 0.5 * fbm3(nw * 1.4 + 2.0), fbm3(nw * 0.8 + 11.0), vnoise(nw * 19.0), in0 * wd * 0.35, bi);
+    d += (br - 0.5) * 0.7;
+    float u = (vW.x / uView.z) * 0.5 + 0.5;
+    vec3 c = paint(spec(vInk.x + (u - 0.5) * 0.35 + v * 0.06), clamp(d, 0.0, 1.5), bi) * vLight;
+    c *= exp(min(vZ, 0.0) * 0.022);                              // paler and darker far off in the night
+    float a = shown(vW) * cov * 0.96 * smoothstep(17.0, 12.0, vZ);
+    c *= uGain * quiet(vW);
+    frag = vec4(c * a, a + sh * (1.0 - a));
+}
+)";
+// a thread of paint between a tower and a stroke's path: fine, dark like its tower at the foot, the stroke's color at the
+// other end. aPos: x, y, along it (0 the tower .. 1 the stroke), across; aTex: the tower's color, phase, the stroke's
+// color, how much color the tower has; aInk: the way to its tips, a random, its length so far.
+inline const char* THREAD_VS = R"(#version 330 core
+layout(location = 0) in vec4 aPos;
+layout(location = 1) in vec4 aTex;
+layout(location = 2) in vec4 aInk;
+uniform vec4 uView;
+out vec4 vP, vT, vI;
+void main() {
+    vP = aPos; vT = aTex; vI = aInk;
+    gl_Position = vec4((aPos.xy - uView.xy) / uView.zw, 0.0, 1.0);
+}
+)";
+inline const char* THREAD_FS = R"(
+in vec4 vP, vT, vI;
+out vec4 frag;
+void main() {
+    float hair = vnoise(vec2(vI.y * 90.0, vI.z * 1.3)) * 0.6 + vnoise(vec2(vP.w * 1.5 + vI.y * 40.0, vI.z * 4.0)) * 0.4;
+    float a = (1.0 - smoothstep(0.35, 1.0, abs(vP.w))) * smoothstep(0.0, 0.22, vP.z) * vI.x * (0.55 + 0.45 * hair);
+    a *= quiet(vP.xy) * 0.85;
+    if (a <= 0.003) discard;
+    float k = smoothstep(0.25, 0.95, vP.z);
+    vec3 c = mix(spectrum(vT.x, vT.y) * mix(0.35, 1.0, vT.w), spec(vT.z), k);
+    float lack;
+    c = lifted(c, lack) * (0.10 + 0.45 * smoothstep(0.05, 0.9, vP.z)) * (0.75 + 0.5 * hair);
     frag = vec4(c * a, a);
 }
 )";

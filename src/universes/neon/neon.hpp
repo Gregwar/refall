@@ -5,6 +5,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/neon/strokes.hpp"
 
 class NeonUniverse : public Universe {
 public:
@@ -56,6 +57,7 @@ private:
         float alpha = 0.7f, fadeOut = -1.f;
         bool windows = true;
         int order = 0;          // when it was last painted (for re-tinting the oldest)
+        float left = 1.f;       // the drop: the paint left in it
     };
     std::vector<Building> city_;
     std::vector<int> paintOrder_;      // unpainted slots, in the order they fill
@@ -72,6 +74,10 @@ private:
         bool soft = false;
     };
     std::vector<Wisp> wisps_;
+
+    // ---- The drop: great strokes of the skyline's paint.
+    NeonStrokes strokes_;
+    NeonStrokes::View strokesView(const Frame& f) const;
 
     // ---- Drawing.
     std::vector<Inst> builds_, cells_;
@@ -101,9 +107,6 @@ private:
     vec3 sky_[2], skyTarget_[2];
     bool labSet_ = false;
     float drift_ = 1.f;
-    float dropHue_ = 0.f;   // the drop's turn of every hue (0..1, eased)
-    long drawPrev_ = 0, drawCur_ = 0, drawStart_ = 0;   // the drop's changes of color (every two bars), from its start
-    float drawK_ = 1.f;
     uint64_t seed_ = 1;
     float seedF_ = 0.f;
     int section_ = 0, prevSection_ = 0;
@@ -118,7 +121,7 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
     bool dropMode_ = false;
-    float dropT_ = 99.f, fest_ = 0.f, swell_ = 0.f;
+    float swell_ = 0.f;
     float kickIn_ = 0.f, kickEnv_ = 0.f;
     double time_ = 0.0;
     float worldTime_ = 0.f, beat_ = 0.f;
