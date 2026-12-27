@@ -38,7 +38,7 @@ inline constexpr int RECENT_UNIVERSES = 10;
 // played (oldest first): none of them plays again while another one can, then only the oldest come back (and never
 // `current` while another one can).
 int pick(const SongLook& look, uint64_t seed, int current, const std::vector<int>& recent = {});
-// "VECTOR · P3 AMBER": a universe and one of its variants, as the HUD shows them (UTF-8 middle dot).
+// "VECTOR · MONARCH": a universe and one of its variants, as the HUD shows them (UTF-8 middle dot).
 std::string label(int universe, int variant);
 // Checks a --universe spec ("NAME" or "NAME:VARIANT"): true if it names a universe (and, when one is given, a
 // variant of it); otherwise prints what is unknown and what exists (the universes, or that universe's variants).

@@ -5,7 +5,7 @@
 // Board space: the well's cells lie on the plane z = 0, one unit per cell, centered on the origin: x in [-5, 5]
 // (10 columns), y in [-10, 10] (20 visible rows), y up. Universes draw the board in board space through the
 // reference camera below (or one that maps the z = 0 plane to the same pixels: 3D universes may move their world
-// and their light, but the well stays put). A universe may let its camera breathe slightly (VECTOR dollies by up
+// and their light, but the well stays put). A universe may let its camera breathe slightly (a dolly of up
 // to ~4% at peaks): main.cpp places the HUD through the universe's own project().
 #include "game.hpp"
 #include "mathutil.hpp"

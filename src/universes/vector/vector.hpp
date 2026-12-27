@@ -1,141 +1,90 @@
 #pragma once
-// VECTOR: phosphor beams on a dark CRT (see vector.cpp).
-#include <array>
+// VECTOR: a color tube, a butterfly of light behind the well (see vector.cpp and butterfly.hpp).
+#include <algorithm>
 #include <vector>
 
 #include "text.hpp"
 #include "universe.hpp"
+#include "universes/vector/butterfly.hpp"
+
+text::Font* vectorFont(); // the stroke font (strokes.cpp)
+
+// One variant: its name, the light of the well and the HUD (linear), the pieces' seven colors (sRGB 0xRRGGBB,
+// I O T S Z J L), the picture's.
+struct VectorVariant {
+    const char* name;
+    vec3 ink;
+    unsigned piece[7];
+    unsigned world[4];
+};
 
 class VectorUniverse : public Universe {
 public:
+    VectorUniverse() { colors(); }
     ~VectorUniverse() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void refresh(float strength) override;
     void drop(float strength) override;
-    void dropEnd() override {
-        if (!inDrop_) return;
-        inDrop_ = false;
-        retune(tube(), 1.1f); // (back to the song's tube)
-    }
+    void dropEnd() override { inDrop_ = false; }
+    void refresh(float strength) override { swell_ = std::max(swell_, 0.5f * strength); }
     void onEvent(const GameEvent& ev, const Game& game) override;
-    void setBonus(bool on) override;
-    void levelUp() override;
-    void kick(float amount) override { kick_ = std::max(kick_, amount); }
+    void setBonus(bool on) override { bonus_ = on; }
+    void levelUp() override { flashWell_ = 1.f; }
     void render(const Frame& f, GLuint fbo) override;
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
-    int variant() const override { return basePhos_; }
+    int variant() const override { return var_; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
-    // ---- Beams.
-    enum { L_WORLD = 0, L_BOARD = 1, L_SCREEN = 2 };
-    struct Beam { vec4 a, b, c; }; // a: xyz + width px, b: xyz + layer, c: intensity A/B, hot A/B
-    std::vector<Beam> beams_;
-    void beam(const vec3& a, const vec3& b, float ia, float ib, float ha, float hb, float width, int layer);
-    void beam(const vec3& a, const vec3& b, float i, float hot = 0.f, float width = 1.f, int layer = L_BOARD) {
-        beam(a, b, i, i, hot, hot, width, layer);
-    }
-    float px_ = 1.f; // pixels per reference pixel (1080p)
-    // World beams are kept a step below the board: dimmer, thinner, never white-hot (the pieces own the hot core).
-    float worldK_ = 1.f;
-    // The faint glow filling each cell of the stack, the piece and the previews (triangles, xyz).
-    std::vector<float> cellFill_;
-    void cellFill(const vec3& c, float half);
-
-    // ---- Scene parts.
-    void buildWorld(const MusicState& music);
-    void buildBoard(const Game& game, float dt);
-    void buildFx(float dt);
-    void glyph(const vec3& c, float half, int type, float inten, float hot, int layer, bool outline = true);
-
-    // Debris: a free beam segment (line clears, game over), spinning in its plane and drifting apart.
-    struct Debris { vec3 p, v, half; float spin, life, maxLife, delay, inten, hot; };
-    std::vector<Debris> debris_;
-    void shatter(const vec3& c, float half, int type, const vec3& vel, float spread, float life, float delay, float hot);
-    // Rings: expanding vector shockwaves (quad: circles; level up: the well's outline).
-    struct Ring { vec3 c; float r0, speed, t, life, inten; int sides; float aspect; };
-    std::vector<Ring> rings_;
-    // A locked piece's outline flaring hot; hard drop streaks; rings along the floor.
-    struct Flare { std::vector<vec3> seg; vec3 c; float t; };
-    std::vector<Flare> flares_;
-    struct FloorRing { float t, amt, life; };
-    std::vector<FloorRing> floorRings_;
-    void floorRing(float amount, float life);
-    struct Streak { float x, y0, y1, t; };
-    std::vector<Streak> streaks_;
-
-    // ---- Targets.
-    GLuint progLine_ = 0, progFill_ = 0, progDecay_ = 0, progDown_ = 0, progUp_ = 0, progComp_ = 0;
-    GLuint lineVao_ = 0, cornerVbo_ = 0, beamVbo_ = 0, fillVao_ = 0, fillVbo_ = 0;
-    // Two persistence pairs: the whole frame's, and the bare frame's (a break: the world alone, its own phosphor).
-    GLuint accFbo_[4] = {}, accTex_[4] = {}, depthRb_ = 0;
-    int accCur_[2] = {};
-    double accTime_[2] = {-1.0, -1.0}; // when each pair last decayed (the song's time: a break's world alone renders with dt 0)
-    static constexpr int BLOOM_MIPS = 4;
-    GLuint bloomFbo_[BLOOM_MIPS] = {}, bloomTex_[BLOOM_MIPS] = {};
-    int bloomW_[BLOOM_MIPS] = {}, bloomH_[BLOOM_MIPS] = {};
-    void createTargets();
-    void destroyTargets();
-    std::vector<float> fill_; // terrain surface triangles (depth only)
-    static constexpr int NC = 41, NR = 40;
-    float H_[NR][NC] = {}, IN_[NR] = {}, ZK_[NR] = {};
-
-    mat4 view_, proj_, vp_;
-    vec3 camPos_;
-
-    // ---- Song and phase: the phosphor (from the key), the scene level.
-    bool hasSong_ = false;
-    uint64_t seed_ = 0;
-    int level_ = 1;
-    int phos_ = 0, phosPrev_ = 0;     // phosphor shown, and the one it is replacing
-    int basePhos_ = 0;                // the song's phosphor (the bonus shows its complement)
-    bool inDrop_ = false;             // a drop's peak: another phosphor until the peak ends
-    int tube() const;
-    bool palSweep_ = false;           // the running change turns the phosphor
-    float slowAmt_ = 0;               // slow-motion bonus presence (eased)
-    float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f; // scene level, continuous 0 calm .. 2 peak
-    float sweepT_ = 9.f, sweepDur_ = 1.f; // the running change (level ease, phosphor fade)
-    float degauss_ = 0.f;
-    vec3 phosColor(int p) const;
-    void retune(int want, float seconds);
-
-    // ---- Music-driven state.
-    float beats_ = 0, lastBeatPhase_ = 0; // beats counted from the start (tempo-locked scrolling)
-    float scroll_ = 0;                    // terrain scroll (rows)
-    float worldTime_ = 0;
-    float overdrive_ = 0, kick_ = 0, flashWell_ = 0;
-    float throb_ = 0;
-    float camDolly_ = 0;
-    std::array<float, NUM_BANDS> bandSlow_{}; // the spectrum, smoothed (the mountains rise and settle, never twitch)
-
-    // ---- Peak: the drop hit and the living peak (see drop() and render()).
-    float dropT_ = 99.f, dropAmt_ = 0;     // seconds since the drop hit, and its strength
-    float slam_ = 0;                       // the mountains slammed up by the drop (decays over ~1 s)
-    float peakWait_ = -1.f;                // rising into a peak: seconds waiting for the drop (-1: none)
-    float drive_ = 0;                      // how hard the peak reacts (peak presence x energy x tempo)
-    float punch_ = 0;                      // per-beat / per-kick punch envelope (fast attack, fast decay)
-    float scrollShown_ = 0;                // scroll_ with the per-beat surge
-    long long lastBeat_ = -1;              // beat index seen last frame
-    int bar_ = 0;                          // bars counted at peak (the Lissajous figure, the ridges change on each)
-    float barT_ = 9.f;                     // seconds since the last downbeat
-    float beatT_ = 9.f;                    // seconds since the last beat
-    bool downLast_ = false;                // the last beat was a downbeat (harder punch)
-
-    // ---- Game state seen by the universe.
-    bool inverted_ = false;
-    float dimT_ = 0;
-    float overT_ = -1.f; // seconds since the top out (-1: playing)
+    // ---- The song: the variant, the scene level, the clocks.
+    int var_ = 0;
+    const VectorVariant& pal() const;
+    void colors();
+    vec3 pieceC_[7], worldC_[4]; // the variant's colors, linear
+    bool hasSong_ = false, bonus_ = false, inDrop_ = false;
+    float lv_ = 1.f, lvTo_ = 1.f;        // 0 calm .. 2 peak, eased
+    float wMid_ = 0.f, wPeak_ = 0.f;
+    float dropT_ = 99.f, barT_ = 9.f;    // seconds since the drop hit, since the last downbeat
+    long long lastBeat_ = -1;
+    float time_ = 0.f;                   // the picture's clock (slowed in the bonus, held in a pause)
+    float slow_ = 0.f, dim_ = 0.f;       // the bonus, a pause
+    float swell_ = 0.f, flashWell_ = 0.f, overT_ = -1.f, degauss_ = 0.f;
     Bridge bridge_;
-    // the HUD (lettered by the host, hudLine): the tube as last composited (its phosphor, its gain, how much of
-    // the picture is on: the fade, the power-off)
-    vec3 hudPhos_{0.3f, 1.f, 0.4f};
-    float hudGain_ = 1.f, hudOn_ = 1.f;
-    Rng rng_{12345};
+    float hudGain_ = 1.f, hudOn_ = 1.f, px_ = 1.f;
+    Butterfly butterfly_;
+
+    // ---- Beams (colors linear, `hot` the white part; layer 0 the picture, 1 the board; a negative width: the beam
+    // dwells at its ends) and cells.
+    struct Beam { vec4 a, b, ca, cb; };
+    std::vector<Beam> beams_;
+    void beam(const vec3& a, const vec3& b, const vec3& ca, const vec3& cb, float width, float hotA, float hotB, int layer);
+    struct CellI { vec4 p, d; vec2 s; };
+    std::vector<CellI> cells_;
+    void board(const Game& g);
+    void cell(const vec3& c, float size, int mask, int type, float in, float hot, float sx = 1.f, float sy = 1.f);
+    void shape(const int cells[4][2], const vec3& org, float size, int type, float in, float hot);
+    // The cells of a cleared row (or of a lost game's stack) folding up where they are.
+    struct Fold { vec3 p; int type, mask; float t, delay; };
+    std::vector<Fold> folds_;
+    void folds(float dt, bool draw);
+
+    // ---- GL.
+    GLuint pLine_ = 0, pCell_ = 0, pPanel_ = 0, pDecay_ = 0, pDown_ = 0, pUp_ = 0, pComp_ = 0;
+    GLuint corner_ = 0, vbo_ = 0, vao_ = 0, cellVbo_ = 0, cellVao_ = 0, panelVbo_ = 0, panelVao_ = 0;
+    // Two persistence pairs: the whole frame's, and the bare frame's (a break: the picture alone, its own phosphor).
+    GLuint fbo_[4] = {}, tex_[4] = {};
+    int cur_[2] = {};
+    double accTime_[2] = {-1.0, -1.0};
+    static constexpr int MIPS = 5;
+    GLuint bFbo_[MIPS] = {}, bTex_[MIPS] = {};
+    int bw_[MIPS] = {}, bh_[MIPS] = {};
+    void targets();
+    void freeTargets();
+    mat4 vp_;
 };

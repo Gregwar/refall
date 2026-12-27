@@ -200,7 +200,7 @@ again, and from then on uses that one, updated once a week. Songs are downloaded
 ```
 
 Options: `--in-order` (play songs in order: folders alphabetically, playlists in their order; the default is a random order), `--seed N` (repeat a run), `--universe NAME[:VARIANT]` (play every song in that universe, e.g. `--universe vector`
-or `--universe "vector:p3 amber"`, as the bottom-left corner names it; the terminal prints the command that shows
+or `--universe "vector:monarch"`, as the bottom-left corner names it; the terminal prints the command that shows
 the same universe again), `--universe-on-peak` (a long song may also change universe when it rises into a peak),
 `--autoplay`, `--mute`, `--size WxH`,
 `--shots PREFIX N` (renders N screenshots of different universes and exits), `--phase-shots PREFIX` (one screenshot per scene level of a song),
@@ -294,13 +294,12 @@ pieces don't fall at all (whatever the velocity, 20G included), and a piece rest
 hard drop sets it down, so starting the bonus as a piece is about to lock gives all of it to think, or to hold; when it ends, a
 resting piece gets a fresh lock delay. The song keeps playing normally: only a very
 slight tape-like slow-down (and back) marks the start and the end. Use it to clean up the stack in a part that's too fast. Gravity gets
-back on the beat when the bonus ends. Meanwhile the universe shows the slow motion its own way (VECTOR sweeps in
-the complementary phosphor with long trails), under a look common to every universe: outside the well the world
+back on the beat when the bonus ends. Meanwhile the universe shows the slow motion its own way (VECTOR's
+butterfly slows to half its beats), under a look common to every universe: outside the well the world
 drains to a cold silver, darker, with a vignette and a pale halo round the well; the well and the gauge keep their
 colors, and a bright ring round the gauge empties with the time left.
 
-A quad scores a 400-point bonus (800 back-to-back) and the universe celebrates it (VECTOR: a vector shockwave
-and beam overdrive).
+A quad scores a 400-point bonus (800 back-to-back) and the universe celebrates it its own way.
 
 ## How the music shapes the game
 
@@ -308,10 +307,10 @@ Each song is decoded and analyzed in the background (under 1 s):
 
 - **Song sections**: gravity counts beats of a fixed 130 BPM (not the song's tempo: the same velocity falls as fast in every song), at a pace set by the current section, in rows per beat: break ×0.4, intro ×0.5, outro ×0.5, verse ×0.8, build ×1, chorus ×1.2, drop ×1.3 (at most ×1 in a song's first 20 s). During a change of universe gravity eases down to ×0.25 (the stack can be hard to read while two worlds blend) and back up over about a second once the new one is in.
 - **Levels**: one level per 20 lines, up to level 50 (980 lines). Each level speeds up the beat-locked gravity (the levels spread over the velocity 1 .. 40: ×10 at velocity 20, ×19.5 at 40, capped at 60 rows/s) and, up to level 20, shortens the lock delay (0.55 s → 0.5 s; EASY 0.8 s, NORMAL 0.7 s and EXPERT 0.4 s throughout). Every song starts with a warm-up (half the level's velocity, all of it after 20 s; EXPERT: 80%, after 8 s). On HARD, from level 38 on (velocity 30), the drops go 20G (at level 50 the choruses too), as in the Voyage; on EXPERT from velocity 24 on. Game over resets the level.
-- **Key**: the song's hue follows the circle of fifths; universes may pick their variant from it (VECTOR's phosphor).
+- **Key**: the song's hue follows the circle of fifths; universes may pick their variant from it (VECTOR's butterfly).
 - **Tempo, brightness, bass/air balance, dynamics, density**: weigh which universe suits the song.
 - **Song structure**: the song is split at bar lines into labelled segments (intro, verse, build, chorus, drop, break, outro), and segments that sound alike are grouped. A section that gets louder starts where it lands, on the first beat where its bass and loudness are back (after the gap, bass cut or riser before a drop), and a drop is the song's most intense material entered by a rise. That rise is measured against the section before it, or, when the section starts on a bass return, against how the one before it ended (a loud section that thins out into a breakdown keeps a high mean: the drop after it is no louder than it on average, only than its end). A drop is heard where the full bass comes back after a cut, so a bass return (a beat whose bass reaches the next two bars' level after a bar or more of clearly lower bass, into loud material) places a section boundary on that beat; a cut of a bar or so inside a section that already had the full bass is a fill and is ignored. A drop can also come out of a loud chorus without getting louder on average: after a gap of a beat or two, its hits land clearly harder (bass and loudness peaks above those of the steady full-bass bars before it, as in a pumping, sidechained drop); that landing starts a drop too. The gap may be shallower (a beat or two at 60% rather than cut) between two stretches of steady full bass: a pre-drop that already has the bass, then the drop itself. When two loud sections follow each other and the second is clearly fuller, the first is its build and the second the drop; a section's energy leaves out the fade at its tail (the song ending), so a final drop still counts. Then the drops are placed on their beat, the bass, the loudness and the drums (the transients) at the drop's own level: a drop whose drums are much thinner (under 65%) than a later drop's, counting the loud sections that carry it on, is a false drop (a vocal chorus over the full bass) and becomes a chorus; a drop whose boundary is not a full landing (no jump from the bars before it, or still clearly quieter than its body) starts where its drums and loudness reach its level for two bars, up to eight bars later, as after a pre-drop riding on the bass; a drop already full a bar or so before its boundary starts there, and one that landed out of a breakdown before a fill of a bar or two (the drums going on, the highs still filtered) starts on that landing, up to ten bars earlier; a drop ends where its drums thin out for four bars, even if the bass goes on; and the song's drop texture landing out of a breakdown inside a long section, for eight bars or more and not right before a drop, is a drop too. Each segment eases the scene's density, speed, glow and saturation (builds ramp up, breaks thin out).
-- **One universe per song**: at most three intensity levels (calm, mid, peak) are staged by the universe itself (VECTOR: a lone oscilloscope trace, a scrolling vector grid, spectrum mountains). Rising changes are quick and anticipated so they land on the boundary, falling ones slow and soft; a new section inside the same level gets a light refresh.
+- **One universe per song**: at most three intensity levels (calm, mid, peak) are staged by the universe itself (VECTOR: a dim, slow butterfly, then more beams, then wider wings beating faster). Rising changes are quick and anticipated so they land on the boundary, falling ones slow and soft; a new section inside the same level gets a light refresh.
 - **Calm by design**: visuals follow slow (~1 s) envelopes of the music and there is no camera shake or flashing. Beat pulses appear only during peak sections (choruses, drops), stronger for faster songs; songs above ~110 BPM also get soft hits on strong transients there.
 - **Live bands and loudness**, heavily smoothed, drive particle motion and glow.
 

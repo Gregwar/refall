@@ -40,8 +40,8 @@ scenes.jsonl with what reproduces each scene), threads.json (the threads and the
 message, appended, for later processing).
 Needs a built refall (build/refall).
 
-With universes, a scene "code" is a universe and its variant ("VECTOR:P3 AMBER", as refall --universe
-takes it); "scene" is its label ("VECTOR · P3 AMBER"). Old threads keep their old scene codes, which the
+With universes, a scene "code" is a universe and its variant ("VECTOR:MONARCH", as refall --universe
+takes it); "scene" is its label ("VECTOR · MONARCH"). Old threads keep their old scene codes, which the
 current binaries no longer understand (re-rendering those falls back to a random universe).
 """
 import argparse

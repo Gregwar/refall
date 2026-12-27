@@ -8,7 +8,7 @@ the intensity inside that world, never a different world.
 A universe is picked for each song from its footprint (each universe says how well it suits a song: tempo,
 brightness, density...) and the run's seed, never one of the last 10 played (while another one can play); `--universe` forces one, T / Y
 moves on to the next. Every universe ships a few curated **variants**, picked per song or forced
-(`--universe VECTOR:AMBER`, `--universe SUMI:AIZOME`); the bottom-left corner shows `UNIVERSE · VARIANT`.
+(`--universe VECTOR:LUNA`, `--universe SUMI:AIZOME`); the bottom-left corner shows `UNIVERSE · VARIANT`.
 
 Disabled for now (not built; their code stays in the repository):
 
@@ -33,7 +33,7 @@ Disabled for now (not built; their code stays in the repository):
 
 ![VECTOR](universes/vector.jpg)
 
-Phosphor beams on a dark CRT. Four phosphors (P1 green, P3 amber, P4 white, P22 rose), from the key. The pieces burn with a white-hot core and a faint lit interior; the world behind (horizon trace, floor grid, mountains) is dimmer, thinner and fades out around the well. Peaks stay calm: low mountains breathing with the spectrum, two faint Lissajous scopes, a soft bloom swell on the drop. A drop retunes the tube to another phosphor for its whole length (green and rose turn amber, amber and white turn rose), back to the song's own when it ends.
+A color tube in the dark, and a butterfly of light behind the well (code in `src/universes/vector/`, `--universe vector`). **Nothing of the butterfly is drawn**: some twenty to sixty beams follow a strange attractor (Lorenz's, whose two lobes are two wings, one on each side of the well; a third of the beams run on a smaller, turned copy, the hind wings) and only their afterglow is seen, a white-hot head cooling into the wing's colors: an eye, a body, a rim. A few points of light drift far behind; the rest is black. **The board and the picture ignore each other**: the pieces are single lit shapes, a beam along one clean contour and a fine raster inside, each type its color and its hatching; a cleared row folds into a line and goes out where it is, inside the well (a quad only lights the well's outline); nothing that happens in the game reaches the wings. They follow the song alone: more beams and wider wings as it goes on, dim and slow in calm parts, brighter and quicker at a peak, one slow wing beat every four bars then every two, a soft wave of light running out along them on the bars. **In a drop the same butterfly**, from where it is, opens and spreads until its wings nearly touch the screen's edges, beats them every two beats (thrown open on the beat, folding back slowly, wider on the bars, the tips bending behind the stroke), drifts and turns a little in depth from one side to the other over four bars, both wings always whole; its light is spread over the larger wings rather than added; it is back in its place about a second after the drop. Slow motion slows it to half its beats. A game over folds the stack up from the top and switches the tube off (the picture to a line, the line to a dot); the same way it warms up before a song and goes out after it. Four butterflies, each with its own wings, light and seven piece colors, from the key's hue: MORPHO (blue, golden eyes), MONARCH (orange, pale eyes), LUNA (green, rose eyes), PEACOCK (magenta, turquoise eyes); the former names P4 WHITE, P3 AMBER, P1 GREEN and P22 ROSE load them in that order. `REFALL_VECTOR_PROGRESS=0..1` holds the song's progress for the wings (stills).
 
 ## SUMI
 

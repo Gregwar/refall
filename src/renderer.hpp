@@ -52,7 +52,7 @@ public:
     void setWorldSplit(int n) { each([n](Universe& u) { u.setWorldSplit(n); }); }
     void setWorldScale(float s) { each([s](Universe& u) { u.setWorldScale(s); }); }
     int variant() const;               // its variant
-    std::string label() const;         // "VECTOR · P3 AMBER"
+    std::string label() const;         // "VECTOR · MONARCH"
     bool changing() const { return state_ != IDLE; }
     float changeProgress() const { return state_ == RUNNING ? p_ : (state_ == PENDING ? 0.f : -1.f); }
     const char* transitionName() const { return transitions::name(kind_); }

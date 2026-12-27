@@ -94,7 +94,7 @@ struct HudRect {
 };
 
 // What a song brings to a universe: a few song-derived inputs. A universe may pick a variant from them (VECTOR
-// picks its phosphor from the key's hue); the rest of its look is its own.
+// picks its butterfly from the key's hue); the rest of its look is its own.
 struct SongLook {
     bool hasSong = false;
     uint64_t seed = 0;      // song fingerprint x run seed x scene counter: different every run
@@ -197,7 +197,7 @@ public:
     virtual bool init(int width, int height) = 0;
     virtual void resize(int width, int height) = 0;
     // The song: before the first frame (seconds 0, instant), then for each new song played in this universe
-    // (seconds > 0: the universe performs its own change, e.g. a new phosphor swept in).
+    // (seconds > 0: the universe performs its own change, e.g. its new colors fading in).
     virtual void setSong(const SongLook& look, float seconds) = 0;
     // Song phase: scene level 0 calm, 1 mid, 2 peak, with that phase's energy. seconds <= 0.1: instant (first
     // frame, viewer); else the universe performs its own in-universe transition, in about `seconds`. impact 0..1:
@@ -241,7 +241,7 @@ public:
     // fades to bridge.color, its stack turns to bridge.ink. Otherwise the host blends its frame toward the bridge.
     virtual bool bridgeable() const { return false; }
     virtual void setBridge(const Bridge& b) { (void)b; }
-    // Variants: every universe ships a few curated variants (palettes, materials... VECTOR's phosphors), listed in
+    // Variants: every universe ships a few curated variants (palettes, materials... VECTOR's butterflies), listed in
     // its registry entry. setSong picks one from the SongLook (look.variant >= 0 forces it). The HUD shows
     // "UNIVERSE · VARIANT", and hints() describes the active variant.
     virtual int variant() const { return 0; }

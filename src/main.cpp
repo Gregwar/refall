@@ -322,7 +322,7 @@ static void usage() {
         "  --size WxH           window size (default 1600x900)\n"
         "  --seed N             fixed run seed (default: random each run)\n"
         "  --universe NAME[:VARIANT]  play every song in this universe (and variant), as shown in the bottom-left\n"
-        "                       corner (e.g. vector, vector:p3 amber, vector:1); T / Y moves on to the next one\n"
+        "                       corner (e.g. vector, vector:monarch, vector:1); T / Y moves on to the next one\n"
         "  --list               print the universes and their variants, then exit\n"
         "  --universe-on-peak   also change universe when a song rises into a peak after a minute in one universe\n"
         "  --in-order           play songs in order (default: random order)\n"
@@ -395,7 +395,7 @@ private:
 #endif
     double firstDropTime() const;
     void printScene() const;
-    std::string universeSpec() const; // "VECTOR:P3 AMBER": --universe gives it back
+    std::string universeSpec() const; // "VECTOR:MONARCH": --universe gives it back
     void handleEvents();
     void updateGravity(double songTime, float dt);
     void autoplay(float dt);
@@ -1445,7 +1445,7 @@ std::vector<HudText> App::buildHud(float dt) {
         const Segment& sg = track_->analysis.segments[track_->analysis.segmentAt(songTime_)];
         hud.push_back({segmentName(sg.kind), 28 * s, h - 80.f * s, 1.3f * s, 0.42f, true, false, HUD_SECTION});
     }
-    // The universe and its variant ("VECTOR · P3 AMBER").
+    // The universe and its variant ("VECTOR · MONARCH").
     const float sceneA = 0.26f + 0.3f * smoothstepf(0, 2, sceneNameTimer_);
     hud.push_back({R_.label(), 28 * s, h - 50.f * s, 1.3f * s, sceneA, false, false, HUD_UNIVERSE});
 

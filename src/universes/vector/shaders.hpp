@@ -1,69 +1,60 @@
 #pragma once
-// VECTOR: every visible thing is a glowing beam segment on black glass.
-// The accumulation buffer stores beam energy, not color: R = phosphor intensity, G = "hot" (overexposed, white)
-// intensity. The previous frame decays into it (phosphor persistence) and the composite turns energy into the
-// song's phosphor color, through a slightly curved CRT face.
+// VECTOR's shaders: a color tube. The beams carry their color, linear RGB energy, so every line may have its own; the
+// phosphor keeps it a little while (persistence) and the composite exposes it through the glass.
 
 namespace vector_shaders {
 
-// One beam segment per instance. Endpoints are projected, then a screen-space quad is laid around the segment,
-// wide enough for the halo. layer 0: world (masked behind the well and panels, depth tested against the terrain),
-// 1: board (on top), 2: screen pixels (HUD, top-left origin).
+// One beam segment per instance, a color at each end. layer 0: the world (behind the well and the HUD columns), 1: the
+// board. A negative width: the beam dwells at both ends (it slows down to turn there,
+// as on a real tube: brighter corners).
 inline const char* LINE_VS = R"(#version 330 core
-layout(location = 0) in vec2 aCorner;   // x: 0 start .. 1 end, y: -1 .. 1 across
+layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 iA;        // xyz, width (px)
 layout(location = 2) in vec4 iB;        // xyz, layer
-layout(location = 3) in vec4 iC;        // intensity at A, at B, hot at A, at B
+layout(location = 3) in vec4 iCA;       // color x intensity at A, white-hot part
+layout(location = 4) in vec4 iCB;       // the same at B
 uniform mat4 uVP;
 uniform vec2 uRes;
-uniform float uTime, uJitter;
+uniform float uDist;                    // the camera's distance to the board
 out vec2 vP;
 flat out vec2 vA, vB;
-flat out float vW, vLayer;
-flat out vec4 vC;
-float hash(float n) { return fract(sin(n) * 43758.5453); }
+flat out float vW, vLayer, vDwell;
+flat out vec4 vCA, vCB;
 void main() {
     float layer = iB.w;
-    vec4 ca, cb;
-    if (layer > 1.5) {
-        ca = vec4(iA.x / uRes.x * 2.0 - 1.0, 1.0 - iA.y / uRes.y * 2.0, 0.0, 1.0);
-        cb = vec4(iB.x / uRes.x * 2.0 - 1.0, 1.0 - iB.y / uRes.y * 2.0, 0.0, 1.0);
-    } else {
-        ca = uVP * vec4(iA.xyz, 1.0);
-        cb = uVP * vec4(iB.xyz, 1.0);
-    }
-    const float NEAR_W = 0.2;
+    vec4 ca = uVP * vec4(iA.xyz, 1.0), cb = uVP * vec4(iB.xyz, 1.0);
+    const float NEAR_W = 0.6;
     if (ca.w < NEAR_W && cb.w < NEAR_W) { gl_Position = vec4(3.0, 3.0, 3.0, 1.0); return; }
     if (ca.w < NEAR_W) ca = mix(ca, cb, (NEAR_W - ca.w) / (cb.w - ca.w));
     if (cb.w < NEAR_W) cb = mix(cb, ca, (NEAR_W - cb.w) / (ca.w - cb.w));
     vec2 sa = (ca.xy / ca.w * 0.5 + 0.5) * uRes, sb = (cb.xy / cb.w * 0.5 + 0.5) * uRes;
-    if (layer < 1.5) {
-        // Beam jitter: the deflection never lands exactly twice in the same place.
-        float k = floor(uTime * 40.0) + float(gl_InstanceID) * 7.31;
-        vec2 j = (vec2(hash(k), hash(k + 3.7)) - 0.5) * uJitter;
-        sa += j; sb += j;
-    }
     vec2 d = sb - sa;
     float len = length(d);
     vec2 dir = len > 1e-3 ? d / len : vec2(1.0, 0.0);
     vec2 nrm = vec2(-dir.y, dir.x);
-    float w = iA.w;
-    float R = w * 10.0 + 2.0;
+    float w = abs(iA.w), k = 1.0;
+    if (layer < 0.5) {
+        // depth: near lines a little wider, far ones finer; under a pixel, dimmer rather than finer
+        w *= clamp(1.35 * uDist / min(ca.w, cb.w), 0.5, 1.7);
+        k = min(1.0, w / 0.75);
+        w = max(w, 0.75);
+    }
+    float R = w * 4.5 + 1.5;
     vec2 p = mix(sa, sb, aCorner.x) + dir * (aCorner.x * 2.0 - 1.0) * R + nrm * aCorner.y * R;
-    float z = layer > 1.5 ? 0.0 : clamp(mix(ca.z / ca.w, cb.z / cb.w, aCorner.x), -1.0, 1.0);
+    float z = clamp(mix(ca.z / ca.w, cb.z / cb.w, aCorner.x), -1.0, 1.0);
     gl_Position = vec4(p / uRes * 2.0 - 1.0, z, 1.0);
-    vP = p; vA = sa; vB = sb; vW = w; vC = iC; vLayer = layer;
+    vP = p; vA = sa; vB = sb; vW = w; vCA = iCA * k; vCB = iCB * k; vLayer = layer; vDwell = iA.w < 0.0 ? 1.0 : 0.0;
 }
 )";
 
 inline const char* LINE_FS = R"(#version 330 core
 in vec2 vP;
 flat in vec2 vA, vB;
-flat in float vW, vLayer;
-flat in vec4 vC;
+flat in float vW, vLayer, vDwell;
+flat in vec4 vCA, vCB;
 uniform vec2 uQuad[4];     // the well, in pixels (bottom-left origin), counter-clockwise
-uniform vec4 uRects[2];    // HUD panels: x0, y0, x1, y1 (pixels, bottom-left origin)
-uniform float uQuadDim, uQuadPad, uRectDim, uHalo;
+uniform vec4 uRects[2];    // the HUD's columns: x0, y0, x1, y1 (pixels, bottom-left origin)
+uniform float uQuadDim, uQuadPad, uRectDim;
 out vec4 frag;
 float edge(vec2 a, vec2 b, vec2 p) { vec2 e = normalize(b - a); return (p.x - a.x) * e.y - (p.y - a.y) * e.x; }
 void main() {
@@ -71,55 +62,129 @@ void main() {
     float l2 = dot(ab, ab);
     float t = l2 > 1e-4 ? clamp(dot(vP - vA, ab) / l2, 0.0, 1.0) : 0.0;
     float d = length(vP - (vA + ab * t));
-    float core = exp(-0.5 * d * d / (vW * vW));
-    float halo = exp(-d / (vW * 2.2));
-    float I = mix(vC.x, vC.y, t) * (core + uHalo * halo);
-    float H = mix(vC.z, vC.w, t) * (core * core + 0.6 * uHalo * halo);
+    float g = exp(-0.5 * d * d / (vW * vW));
+    float halo = 0.09 * max(0.0, exp(-d / (vW * 1.9)) - 0.09);
+    float k = g + halo;
+    if (vDwell > 0.5) {
+        float e = min(length(vP - vA), length(vP - vB)) / (vW * 1.9);
+        k *= 1.0 + 1.3 * exp(-0.5 * e * e);
+    }
+    vec4 c = mix(vCA, vCB, t);
+    vec3 col = c.rgb * k + vec3(1.0, 0.97, 0.93) * c.a * (g * g + 0.4 * halo);
     if (vLayer < 0.5) {
         vec2 p = gl_FragCoord.xy;
         float m = 1e9;
         for (int i = 0; i < 4; i++) m = min(m, -edge(uQuad[i], uQuad[(i + 1) % 4], p));
-        float k = 1.0 - (1.0 - uQuadDim) * smoothstep(-uQuadPad, 0.0, m);
+        float q = 1.0 - (1.0 - uQuadDim) * smoothstep(-uQuadPad, 0.0, m);
         for (int i = 0; i < 2; i++) {
             vec4 r = uRects[i];
             float mr = min(min(p.x - r.x, r.z - p.x), min(p.y - r.y, r.w - p.y));
-            k *= 1.0 - (1.0 - uRectDim) * smoothstep(-30.0, 30.0, mr);
+            float pd = (r.z - r.x) * 0.34; // (softly: no cut in a wing passing behind)
+            q *= 1.0 - (1.0 - uRectDim) * smoothstep(-pd, pd, mr);
         }
-        I *= k; H *= k;
+        col *= q;
     }
-    frag = vec4(I, H, 0.0, 1.0);
+    frag = vec4(col, 0.0); // (alpha: where the pieces are)
 }
 )";
 
-// Depth-only terrain surface (hidden-line removal for the mountains), and flat HUD panels in pixels.
-inline const char* FILL_VS = R"(#version 330 core
-layout(location = 0) in vec3 aPos;
+// The pieces: one instance per cell, the contour of the whole piece worked out from the cell's neighbours (one clean
+// silhouette, no seam inside), a beam running along it, the inside lit and scanned by a fine raster of its own.
+inline const char* CELL_VS = R"(#version 330 core
+layout(location = 0) in vec2 aCorner;
+layout(location = 1) in vec4 iP;        // center, size (1: a cell of the well)
+layout(location = 2) in vec4 iD;        // neighbours of the same piece (bits), type, intensity, hot (< -0.5: the ghost)
+layout(location = 3) in vec2 iS;        // the cell's own stretch
 uniform mat4 uVP;
 uniform vec2 uRes;
-uniform int uScreen;
+out vec2 vL;
+flat out vec4 vD;
+flat out float vPx;
 void main() {
-    if (uScreen == 1) gl_Position = vec4(aPos.x / uRes.x * 2.0 - 1.0, 1.0 - aPos.y / uRes.y * 2.0, 0.0, 1.0);
-    else gl_Position = uVP * vec4(aPos, 1.0);
+    vec2 q = vec2(aCorner.x - 0.5, aCorner.y * 0.5);
+    vL = q;
+    vec4 c = uVP * vec4(iP.xyz + vec3(q * iS * iP.w, 0.0), 1.0);
+    vec4 e = uVP * vec4(iP.xyz + vec3(iP.w, 0.0, 0.0), 1.0), o = uVP * vec4(iP.xyz, 1.0);
+    vPx = max(1.0, (e.x / e.w - o.x / o.w) * 0.5 * uRes.x); // pixels per cell
+    vD = iD;
+    gl_Position = c;
 }
 )";
-inline const char* FILL_FS = R"(#version 330 core
-uniform vec4 uColor;
+
+inline const char* CELL_FS = R"(#version 330 core
+in vec2 vL;
+flat in vec4 vD;
+flat in float vPx;
+uniform vec3 uCol[7];
+uniform float uLine;       // the contour's half width, pixels at a cell of the well
 out vec4 frag;
-void main() { frag = uColor; }
+const float G = 0.055;     // half the gap between two pieces
+const float RC = 0.10;     // the outer corners' radius
+bool bit(int m, int b) { return ((m >> b) & 1) == 1; }
+// the distance from the piece's edge, in cells (> 0 inside), and the place along it for a dashed line
+float inside(vec2 p, int m) {
+    // neighbours: 0 right, 1 left, 2 up, 3 down, 4 up right, 5 up left, 6 down right, 7 down left
+    bool sx = bit(m, p.x > 0.0 ? 0 : 1), sy = bit(m, p.y > 0.0 ? 2 : 3);
+    int di = p.y > 0.0 ? (p.x > 0.0 ? 4 : 5) : (p.x > 0.0 ? 6 : 7);
+    vec2 r = 0.5 - G - abs(p);
+    if (!sx && !sy) {
+        vec2 q = RC - r;
+        return RC - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0));
+    }
+    if (sx && !sy) return r.y;
+    if (sy && !sx) return r.x;
+    if (bit(m, di)) return 1.0;
+    // the joint of an L: rounded the other way
+    vec2 q = r;
+    return max(max(q.x, q.y), 0.0) > 0.0 ? length(max(q, 0.0)) : max(q.x, q.y);
+}
+float ln(float x, float px, float w) { // a raster of lines, one per unit of x, w its half width in pixels
+    float d = abs(fract(x) - 0.5) * px;
+    return exp(-0.5 * d * d / (w * w));
+}
+void main() {
+    int m = int(vD.x + 0.5), type = int(vD.y + 0.5);
+    float in_ = vD.z, hot = vD.w;
+    float d = inside(vL, m);
+    vec3 c = uCol[type];
+    float px = vPx, w = uLine * clamp(px / 26.0, 0.7, 3.0);
+    if (hot < -0.5) {
+        // the ghost: the contour alone, dashed
+        float a = (abs(vL.x) > abs(vL.y)) ? vL.y : vL.x;
+        float dash = smoothstep(0.30, 0.24, abs(fract((a + 0.5) * 3.0) - 0.5));
+        float e = (d - 0.03) * px / (w * 0.85);
+        frag = vec4(c * in_ * (exp(-0.5 * e * e) * dash + 0.05 * step(0.0, d)), 0.0);
+        return;
+    }
+    float e = (d - 0.02) * px / w;
+    float k = exp(-0.5 * e * e);
+    // the inside: lit, a fine raster over it, brighter by the edge
+    vec2 q = vL + 0.5;
+    float s = 4.0, r;
+    if (type == 0) r = ln(q.y * s, px / s, w * 0.55);
+    else if (type == 1) r = max(ln(q.y * 3.0, px / 3.0, w * 0.5), ln(q.x * 3.0, px / 3.0, w * 0.5));
+    else if (type == 2) r = ln((q.x + q.y) * 3.0, px / 3.0 * 0.707, w * 0.55);
+    else if (type == 3) r = ln(q.x * s, px / s, w * 0.55);
+    else if (type == 4) r = ln((q.x - q.y) * 3.0, px / 3.0 * 0.707, w * 0.55);
+    else if (type == 5) r = max(ln((q.x + q.y) * 2.0, px / 2.0 * 0.707, w * 0.5), ln((q.x - q.y) * 2.0, px / 2.0 * 0.707, w * 0.5));
+    else r = 0.0;
+    float in2 = smoothstep(0.0, 2.0, d * px - w);
+    float body = in2 * (0.30 + 0.30 * r * smoothstep(0.06, 0.12, d) + 0.16 * exp(-d * 9.0));
+    vec3 col = c * in_ * (1.25 * k + body);
+    col += vec3(1.0, 0.97, 0.93) * in_ * (0.16 * k * k + hot * (k + 0.35 * in2));
+    frag = vec4(col, step(0.0, d));
+}
 )";
 
-// Phosphor persistence: last frame's energy, decayed (the hot white core fades faster than the phosphor).
 inline const char* DECAY_FS = R"(#version 330 core
 in vec2 vUv;
 uniform sampler2D uPrev;
-uniform vec2 uDecay;
+uniform float uDecay;
 out vec4 frag;
-void main() {
-    vec2 e = texture(uPrev, vUv).xy;
-    frag = vec4(max(e * uDecay - 0.0015, 0.0), 0.0, 1.0);
-}
+void main() { frag = vec4(max(texture(uPrev, vUv).rgb * uDecay - 0.0015, 0.0), 0.0); }
 )";
 
+// The glow: the picture halved, and halved again, then added back up.
 inline const char* DOWN_FS = R"(#version 330 core
 in vec2 vUv;
 uniform sampler2D uTex;
@@ -131,6 +196,7 @@ void main() {
     frag = s * 0.25;
 }
 )";
+
 inline const char* UP_FS = R"(#version 330 core
 in vec2 vUv;
 uniform sampler2D uTex;
@@ -146,17 +212,29 @@ void main() {
 }
 )";
 
-// The tube: energy -> phosphor color, curved glass, faint scanlines, degauss wobble, power-off.
+
+// Flat panels in pixels (refall-scene's menu).
+inline const char* PANEL_VS = R"(#version 330 core
+layout(location = 0) in vec2 aPos;
+uniform vec2 uRes;
+void main() { gl_Position = vec4(aPos.x / uRes.x * 2.0 - 1.0, 1.0 - aPos.y / uRes.y * 2.0, 0.0, 1.0); }
+)";
+inline const char* PANEL_FS = R"(#version 330 core
+uniform vec4 uColor;
+out vec4 frag;
+void main() { frag = uColor; }
+)";
+
+// The glass: the picture and its glow exposed, the curved face, faint scan lines, the tube switching on and off, the
+// bridge of a change of universe.
 inline const char* COMPOSITE_FS = R"(#version 330 core
 in vec2 vUv;
 uniform sampler2D uAccum, uBloom;
 uniform vec2 uRes;
-uniform vec3 uPhos0, uPhos1;   // the phosphor being replaced, and the new one
-uniform float uPhosMix;        // 0..1: how far the whole tube has turned to uPhos1
 uniform float uGain, uBloomAmt, uCurv, uScan, uTime, uDegauss, uFade;
-uniform vec2 uCollapse;        // CRT power-off: horizontal / vertical extent of the picture (1 = full)
-uniform float uDot;            // the last bright line / dot while the tube switches off
-uniform float uBridge;         // change of universe: 0 the tube .. 1 the neutral bridge (flat, ink on uBridgeColor)
+uniform vec3 uInk;             // the last line / dot's color
+uniform vec2 uCollapse;
+uniform float uDot, uBridge;
 uniform vec3 uBridgeColor, uBridgeInk;
 out vec4 frag;
 void main() {
@@ -165,14 +243,8 @@ void main() {
     vec2 ca = c * vec2(aspect, 1.0);
     float r2 = dot(ca, ca) / (aspect * aspect * 0.25 + 0.25);
     c *= (1.0 + uCurv * r2) / (1.0 + uCurv * 0.5);
-    if (uDegauss > 0.0) {
-        float a = uDegauss;
-        c += a * vec2(0.010 * sin(c.y * 23.0 + uTime * 31.0) + 0.004 * sin(c.y * 71.0 - uTime * 57.0),
-                      0.006 * sin(c.x * 17.0 - uTime * 27.0));
-        float ang = a * 0.02 * sin(uTime * 19.0);
-        c = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * c;
-    }
-    // Glass edge: rounded corners.
+    if (uDegauss > 0.0)
+        c += uDegauss * vec2(0.008 * sin(c.y * 23.0 + uTime * 31.0), 0.005 * sin(c.x * 17.0 - uTime * 27.0));
     vec2 q = abs(c) * 2.0;
     vec2 dq = max(q - vec2(1.0 - 0.03 / aspect, 0.97), 0.0) / vec2(0.03 / aspect, 0.03);
     float glass = 1.0 - smoothstep(0.75, 1.0, length(dq));
@@ -180,30 +252,27 @@ void main() {
     vec2 cc = c / max(uCollapse, vec2(1e-3));
     vec2 uv = cc + 0.5;
     float inside = step(abs(cc.x), 0.5) * step(abs(cc.y), 0.5);
-    vec2 e = texture(uAccum, uv).xy * inside;
-    vec2 b = texture(uBloom, uv).xy * inside;
-    float I = e.x + uBloomAmt * b.x;
-    float H = e.y + uBloomAmt * 0.7 * b.y;
-    vec3 phos = mix(uPhos0, uPhos1, uPhosMix);
-    // Power-off: the picture is squeezed to a line then a dot; what's left of it brightens as it shrinks.
+    vec4 a4 = texture(uAccum, uv);
+    vec3 e = a4.rgb * inside;
+    vec3 b = texture(uBloom, uv).rgb * inside * (1.0 - 0.8 * a4.a); // the pieces keep their own color, not their neighbours' glow
     float squeeze = 1.0 / max(0.04, sqrt(uCollapse.x * uCollapse.y));
-    vec3 lin = (phos * I + vec3(1.0, 0.97, 0.92) * H) * uGain * min(sqrt(squeeze), 2.5);
+    vec3 lin = (e + uBloomAmt * b) * uGain * min(sqrt(squeeze), 2.5);
     if (uDot > 0.0) {
         float hy = uCollapse.y * 0.5, hx = uCollapse.x * 0.5 * aspect;
         float dy = max(abs(c.y) - hy, 0.0) * uRes.y, dx = max(abs(c.x * aspect) - hx, 0.0) * uRes.y;
         float r = sqrt(dx * dx + dy * dy);
-        float beam = exp(-0.5 * r * r / 3.0) + 0.3 * exp(-r / 14.0);
-        lin += (phos * 1.2 + vec3(0.7)) * beam * uDot;
+        lin += (uInk * 1.2 + vec3(0.7)) * (exp(-0.5 * r * r / 3.0) + 0.3 * exp(-r / 14.0)) * uDot * (1.0 - smoothstep(0.02, 0.2, uCollapse.y)); // (once it is thin: never the whole screen)
     }
-    lin = lin * lin / (lin + 0.035); // toe: faint halos and bloom tails sink back into black
+    float mx = max(lin.r, max(lin.g, lin.b));
+    lin *= mx / (mx + 0.03);                      // toe: the faint halos sink back into black, their hue kept
+    lin += max(mx - 1.1, 0.0) * 0.16;             // too much light burns toward white
     vec3 col = 1.0 - exp(-lin);
     float scan = 0.5 + 0.5 * cos(gl_FragCoord.y * 3.14159265 * 2.0 / 3.0);
     col *= 1.0 - uScan * scan * (1.0 - uBridge);
     col *= 1.0 - 0.25 * r2 * (1.0 - uBridge);
     col *= mix(glass, 1.0, uBridge);
     if (uBridge > 0.0) {
-        // The bridge: the beams that are left (the well, the stack, the HUD) become ink on the bridge color.
-        float k = clamp(e.x * 1.1 + e.y * 0.5, 0.0, 1.0); // the lines themselves, not their bloom
+        float k = clamp(mx * 1.1, 0.0, 1.0);
         col = mix(col, mix(uBridgeColor, uBridgeInk, k), uBridge);
     }
     col *= uFade;
