@@ -198,7 +198,7 @@ one, the page shows touch buttons (the gamepad's D-pad, A, B, LB, Back and Start
 (about 3 MB/s) at the phone's aspect ratio, the sound with them. Arguments after `--` go to the game.
 
 
-The window carries the REFALL logo ([`data/icon.png`](data/icon.png)). On Linux desktops that take icons from desktop
+The window carries the REFALL logo ([`data/icon.png`](data/icon.png); `tools/logo.py --icon` draws it and every other picture of the logo in the repository). On Linux desktops that take icons from desktop
 entries (Wayland, the app grid), `tools/install-desktop.sh [path/to/refall]` installs a `refall.desktop` entry and the
 icon for the current user, so the taskbar and Alt+Tab show it.
 
