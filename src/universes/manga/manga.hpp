@@ -1,13 +1,28 @@
 #pragma once
-// MANGA: a manga's color page drawn in ink, screentones and washes of color, inked and colored panel by panel
-// over the song (see manga.cpp).
-#include <algorithm>
+// MANGA: panels drawn by pen, toned, colored, that a song turns (see manga.cpp).
+#include <initializer_list>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "ugl.hpp"
 #include "universe.hpp"
-#include "universes/manga/art.hpp"
+
+namespace manga {
+
+struct V2 {
+    float x = 0, y = 0;
+    V2() = default;
+    V2(float a, float b) : x(a), y(b) {}
+    V2 operator+(const V2& o) const { return {x + o.x, y + o.y}; }
+    V2 operator-(const V2& o) const { return {x - o.x, y - o.y}; }
+    V2 operator*(float s) const { return {x * s, y * s}; }
+};
+inline float len(const V2& v) { return std::hypot(v.x, v.y); }
+inline V2 mix(const V2& a, const V2& b, float t) { return a + (b - a) * t; }
+inline V2 polar(float a, float r = 1.f) { return {std::cos(a) * r, std::sin(a) * r}; }
+
+} // namespace manga
 
 class MangaUniverse : public Universe {
 public:
@@ -16,14 +31,14 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void drop(float strength) override;
-    void dropEnd() override { dropMode_ = false; }
-    void refresh(float strength) override { (void)strength; }
+    void drop(float strength) override { (void)strength; dropOn_ = true; }
+    void dropEnd() override { dropOn_ = false; }
+    void refresh(float strength) override { (void)strength; fresh_ = true; }
     void onEvent(const GameEvent& ev, const Game& game) override;
+    HudInk hudInk(const HudText& h) override;
     void setBonus(bool on) override { slowOn_ = on; }
-    void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    vec2 project(const vec3& p) const override;
+    vec2 project(const vec3& p) const override { const V2 q = px(p.x, p.y); return {q.x, q.y}; }
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }
@@ -33,194 +48,134 @@ public:
 
 private:
     using V2 = manga::V2;
+    using Pts = std::vector<V2>;
 
-    // ---- Ink: triangles in screentones (pixels), flushed in one draw.
-    std::vector<float> verts_;
-    struct ToneP { int kind; float cell, angle; vec2 origin; int clip; };
-    void vtx(float x, float y, float dens, const ToneP& t, const vec3& c, float a);
-    void tri(const V2& a, const V2& b, const V2& c, const ToneP& t, float da, float db, float dc, const vec3& col, float al);
-    // A triangle with a color and an opacity per vertex (washes, gradients).
-    void triC(const V2& a, const V2& b, const V2& c, const ToneP& t, float d, const vec3* cols, const float* als);
-    // Board units in, pixels out.
-    void fillPoly(const std::vector<V2>& pts, const manga::Tone& tone, float densK, const vec3& col, float a, int clip,
-                  bool strip = false, const V2* pivot = nullptr, float rotA = 0.f);
-    void strokeLine(const std::vector<V2>& pts, float widthPx, float taper, bool closed, float upTo, const vec3& col, float a,
-                    int clip, const V2* pivot = nullptr, float rotA = 0.f);
-    void rectPx(float x0, float y0, float x1, float y1, const vec3& c, float a);
-    // A hand-inked line from a to b (pixels): a brush stroke, its shape the seed's (see manga.cpp).
-    void brushPx(vec2 a, vec2 b, float widthPx, uint64_t seed, float from, float to, float loose, const vec3& col, float alpha, int clip);
-    // A panel's frame (board units, its corners clockwise): each edge a brush stroke, ruled in along them (upTo 0..1).
-    void inkQuad(const V2* q, float widthPx, uint64_t seed, float upTo, const vec3& col, float a);
-    void discPx(float cx, float cy, float r, const vec3& c, float a, int clip = -1);
-    void flushInk();
-    vec2 px(const V2& b) const; // board -> pixels
-    float unitPx_ = 45.f, s_ = 1.f; // pixels per board unit, the 1080p scale
-
-    // ---- Lettering: the sound effects' (the HUD's is the host's, hudLine).
-    struct Glyph { int cp; float x0, y0, x1, y1, ox, oy, w, h, adv; };
-    struct Font {
-        bool ok = false;
-        GLuint tex = 0;
-        float px = 64.f, scaleTT = 1.f, capH = 40.f, pad = 8.f;
-        std::vector<Glyph> g; // sorted by codepoint
-        void* info = nullptr;
-        const Glyph* find(int cp) const;
+    // ---------------------------------------------------------------- pen, tones, washes (pen.cpp)
+    // Everything is laid down once in triangles (pixels) and drawn twice: its colors, then its ink and its tones; the page
+    // is put together from both (shaders.hpp), as far as each panel has come.
+    enum Kind { FLAT = 0, CLOUD, SKY, SEA, FIELD, GLYPH, GRADE };
+    struct Paint {
+        int kind = FLAT;
+        vec3 c;
+        float tone = 0.f, ink = 0.f, a = 1.f;
+        float p[4] = {0, 0, 0, 0};
     };
-    Font dela_;
-    void buildFont(Font& f, const unsigned char* ttf, float px, const std::vector<int>& cps);
-    float textWidth(const Font& f, const std::string& s, float capPx, float track) const;
-    // Quads for a string set from (x, base) along a baseline turned by `angle` (radians, clockwise on screen).
-    void textQuads(const Font& f, const std::string& s, float x, float base, float capPx, float track, float angle,
-                   std::vector<float>& out) const;
-    struct TextStyle { vec3 fill; float fillA = 1.f; vec3 line; float lineA = 0.f, linePx = 0.f; vec3 halo; float haloA = 0.f, haloPx = 0.f; };
-    void drawText(const Font& f, const std::vector<float>& q, float capPx, const TextStyle& st, float alpha);
-    // the HUD's panels, gauge, caption box and balloon (around its lines as lettered: boxes, f.hudBoxes)
-    void drawHud(const Game& g, const std::vector<HudText>& hud, const std::vector<vec4>* boxes, const std::vector<HudRect>& panels);
+    struct Vert { float x, y, u, v, p[4]; uint8_t a[4], b[4]; };
+    std::vector<Vert> verts_;
+    int clip_ = 0; // the panel drawn in: its slot + 1, 0 none
+    // (pixels) what of the page shows it; what the well hides: anything all outside, or all behind it, is left undrawn
+    float cull_[4] = {0, 0, 0, 0}, hide_[4] = {0, 0, -1, 0};
+    void cullNone() { cull_[0] = cull_[1] = 0.f; cull_[2] = (float)width_; cull_[3] = (float)height_; }
+    bool unseen(const V2* q, int n, float margin) const;
+    Pts bufQ_, bufL_, bufR_, bufE_;
+    std::vector<int> bufT_, bufI_;
+    static constexpr int CLIPS = 12;
+    float clipEq_[CLIPS][4][3] = {}, stage_[CLIPS] = {};
+    void setClip(int slot, const V2* q); // board units, clockwise from the top left
+    Vert vert(const Paint& c) const;
+    void tri(const V2& a, const V2& b, const V2& c, const Paint& k); // pixels
+    void quad(const V2& a, const V2& b, const V2& c, const V2& d, const Paint& k, const float* uv = nullptr);
+    void ears(const Pts& p, std::vector<int>& out);
+    static Pts curve(const Pts& p, bool closed, const char* corners = "", int n = 5);
+    static Pts limb(const Pts& axis, const std::vector<float>& w);
+    // (board units, through at_) a shape in its color and its tone (1: solid black), its outline inked, pen widths at 1080p
+    void shape(const V2* p, int n, const vec3& c, float tone, float line);
+    void shape(const Pts& p, const vec3& c, float tone = 0.f, float line = 1.6f) { shape(p.data(), (int)p.size(), c, tone, line); }
+    void shape(std::initializer_list<V2> p, const vec3& c, float tone = 0.f, float line = 1.6f) { shape(p.begin(), (int)p.size(), c, tone, line); }
+    void box(float x0, float y0, float x1, float y1, const vec3& c, float tone = 0.f, float line = 1.6f) { shape({{x0, y1}, {x1, y1}, {x1, y0}, {x0, y0}}, c, tone, line); }
+    // taper: 0 even, 1 thin at both ends, 2 thinning out
+    void pen(const V2* p, int n, float w, int taper);
+    void pen(const Pts& p, float w, int taper = 1) { pen(p.data(), (int)p.size(), w, taper); }
+    void pen(std::initializer_list<V2> p, float w, int taper = 1) { pen(p.begin(), (int)p.size(), w, taper); }
+    void hatch(const V2& a0, const V2& a1, const V2& b0, const V2& b1, int n, float w = 1.2f, uint64_t seed = 1); // strokes from the edge a to the edge b
+    void disc(const V2& c, float r, const vec3& col, float tone = 0.f, float line = 0.f);
+    void puff(const V2& c, float r, float h, float seed, float haze, float a = 1.f);
+    void grade(float x0, float y0, float x1, float y1, const vec3& c, float t0, float t1, float a0 = 1.f, float a1 = 1.f); // a tone thickening downward
+    void sign(const char* utf8, const V2& c, float size, bool vertical, const vec3& col, float ink); // katakana
+    void brush(const V2& a, const V2& b, float w, uint64_t seed, float upTo = 1.f); // a frame's edge
+    void compose(GLuint fbo);
+    void sharp(); // what is on the page now, straight to the screen: the board
+    GLuint prog_ = 0, pageProg_ = 0, vao_ = 0, vbo_ = 0, msFbo_ = 0, msColor_ = 0, atlas_ = 0;
+    ugl::Target wash_, ink_;
+    struct Glyph { int cp; float u0, v0, u1, v1, w, h; };
+    std::vector<Glyph> glyphs_;
+    float cap_ = 1.f;
+    // where the pen is: a scene's own units to the page's (board units)
+    V2 org_{0, 0};
+    float k_ = 1.f;
+    V2 X(const V2& p) const { return px(org_.x + p.x * k_, org_.y + p.y * k_); }
 
-    // ---- The page.
-    manga::Page page_;
-    float scoreBottom_ = -6.5f;
-    std::vector<float> inkT_;  // per element: < 0 pencil, else seconds since its inking began
-    std::vector<float> inkQ_;  // inkings waiting to start (seconds of delay)
-    size_t nextInk_ = 0;
-    float resetT_ = -1.f, resetDur_ = 1.f; // a new song: the ink fading off the page
-    void resetPage();
-    void inkNext(float delay);
-    void drawPanels(float t, float wm, float wp);
-    void drawElement(const manga::Element& e, float inkT, float fade, float rotA);
-    void drawBurst(float amt);
-    void drawFrames(float shatter, bool art); // the drawing panels' frames (art) or the HUD's and the well's
-    // the setup: each drawing panel ruled in then drawn out of the blank paper in turn (0..1); the teardown: each
-    // goes dark in turn (0..1), the ink coming down over it like a curtain
-    float setup_ = 1.f, teardown_ = 0.f;
-    float panelIn(int panel) const;
-    float panelOut(int panel) const;
-    void drawSplash(float amt, float t, const vec3& color);
-    void setClips();
-    // the panels' clips, then spare slots for the drop's own panels (set per frame)
-    static constexpr int CLIP_SLOTS = manga::P_COUNT + 8;
-    float clipEq_[CLIP_SLOTS][4][3];
-    void setClip(int slot, const V2* quad);
+    // ---------------------------------------------------------------- the drawings (drawings.cpp)
+    vec3 lit(unsigned rgb) const;
+    vec3 shd(unsigned rgb) const;
+    void sky(float x0, float y0, float x1, float y1, float dusk, float tone);
+    void heap(float x, float y, float w, float h, uint64_t seed, float haze);
+    void leaves(const V2& c, float r, uint64_t seed, unsigned rgb, float dark); // a clump of foliage
+    void house(float x, float y, float w, float h, uint64_t seed, float far);
+    void wires(const Pts& from, const Pts& to, float sag);
+    void pole(float x, float y0, float y1, float s);
+    void girl(const V2& feet, float k, float wind, float umbrella);
+    void umbrella(const V2& hand, float ang, float r, float open);
+    void bird(const V2& c, float k, float bank, float flap);
+    void gulls(float x0, float x1, float y0, float y1, int n, float s);
+    enum Scene { HILL, TRAIN, STAIRS, BAY, CROSSING, CAT, ROOF, RAIN, CHIME, STOP, SLOPE, VENDING, POST, SCENES };
+    void hill(float gust, float umb, float wide, float late, float evening);
+    void train(float W, float H);
+    void stairs(float W, float H);
+    void bay(float W, float H);
+    void crossing(float W, float H);
+    void cat(float W, float H);
+    void rooftop(float W, float H);
+    void rain(float W, float H);
+    void chime(float W, float H);
+    void stop(float W, float H);
+    void slope(float W, float H);
+    void vending(float W, float H);
+    void post(float W, float H);
+    void over(int scene, const V2* q, float a); // what comes out of its frame
 
-    // ---- Pieces: one id per piece (its cells share one outline).
-    int ids_[22][10] = {};
-    int nextId_ = 1;
-    void syncIds(const Game& g);
-    void drawBoard(const Game& g, float t);
-    // its flat color, its ink (seams and outline), or both (the stack's colors all go down before its ink, so a
-    // piece's outline is never covered by its neighbor's color)
-    enum { PIECE_FILL = 1, PIECE_INK = 2, PIECE_ALL = 3 };
-    void drawPiece(const int cells[][2], int n, int type, float dx, float dy, float alpha, float inkK, int parts = PIECE_ALL);
-    // brush strokes along a piece's outline, one per straight run of it (cells in rows below minRow left out)
-    void inkOutline(const int cells[][2], int n, int minRow, float dx, float dy, float widthPx, uint64_t seed, float loose,
-                    const vec3& col, float a);
-    struct Crumb { V2 p, v; float r, t, life; int type; };
-    std::vector<Crumb> crumbs_;
-    struct Fade { int x, y, type; float t; int mask; };
-    std::vector<Fade> fades_;  // cleared cells breaking up, and the stack at the end
-    struct Impact { V2 a, b; float t; };
-    std::vector<Impact> impacts_;
+    // ---------------------------------------------------------------- the page
+    struct Panel { int scene; V2 q[4]; };
+    std::vector<Panel> layout(int page) const;
+    std::vector<Panel> hudPanels() const;
+    void art(const Panel& p, int slot, const V2& slide);
+    void turnTo(int page);
+    float scoreFoot() const;
+    void frame(const V2* q, uint64_t seed, float w, float upTo = 1.f);
 
-    // ---- Sound effects lettered on the page.
-    // Styles: a white letter outlined in ink on a paper margin, a black letter on a paper margin, a thin outlined
-    // letter (silence), a bold color outlined in ink on a paper margin, the crossing's red, a white letter outlined
-    // in ink with no margin (on an ink ground).
-    enum { SFX_OUTLINED = 0, SFX_BLACK = 1, SFX_THIN = 2, SFX_COLOR = 3, SFX_LAMP = 4, SFX_WHITE = 5 };
-    // fx: the drop effect it belongs to (-1: none; it lasts as long as that effect), vel: sliding (units/s)
-    struct Sfx { std::string text; V2 at; float size, angle, t, life, in; bool vertical; int style; int fx = -1; V2 vel{0, 0}; };
-    std::vector<Sfx> sfx_;
-    Sfx& addSfx(const std::string& text, V2 at, float size, float angle, float life, bool vertical, int style, float in = 0.35f);
-    void drawSfx(const Sfx& s, float alpha);
+    // ---------------------------------------------------------------- the game
+    void rect(float x0, float y0, float x1, float y1, const vec3& c, float a = 1.f);
+    void piece(const int cells[][2], int n, int type, float dx, float dy, float a);
+    void board(const Game& g);
+    void preview(const Game& g, int type, const vec3& c, float scale, float a);
+    V2 px(float x, float y) const { return {(x - viewC_.x) * unit_ + width_ * 0.5f, height_ * 0.5f - (y - viewC_.y) * unit_}; }
+    V2 px(const V2& p) const { return px(p.x, p.y); }
 
-    // ---- GL.
-    GLuint progInk_ = 0, progText_ = 0, progPaper_ = 0;
-    GLuint inkVao_ = 0, inkVbo_ = 0, textVao_ = 0, textVbo_ = 0;
-    GLuint msFbo_ = 0, msColor_ = 0;
-    int samples_ = 4;
-    mat4 vp_;
+    // ---------------------------------------------------------------- state
+    float unit_ = 45.f, s_ = 1.f;
     vec2 viewC_{0, 0}, viewH_{22, 12.4f};
-
-    // ---- Song, variant.
     int variant_ = 0;
-    uint64_t seed_ = 1;
-    // The colors: the paper, the ink, the spot (the HUD's accent), the pencil, then the palette's hues, the seven
-    // piece colors, the drop's burst (center, middle, edge) and the sound effects' fill.
-    enum { K_PAPER = 0, K_INK, K_SPOT, K_PENCIL, K_HUE, K_PIECE = K_HUE + manga::H_COUNT, K_BURST = K_PIECE + 7, K_SFX = K_BURST + 3, K_COUNT };
-    vec3 cur_[K_COUNT], tgt_[K_COUNT]; // eased into on a new song
-    vec3 &paper_ = cur_[K_PAPER], &ink_ = cur_[K_INK], &spot_ = cur_[K_SPOT], &pencil_ = cur_[K_PENCIL];
+    enum { S0 = 0, S1, S2, S3, D0, D1, D2, D3, CLIT, CMID, CSHADE, SUN, AMB, SHD, G0, G1, W0, W1, PAPER, INK, TONE, PENCIL, RED, PIECE, N = PIECE + 7 };
+    vec3 cur_[N], tgt_[N];
     float colorRate_ = -1.f;
-    float toneK_ = 1.f;        // the variant's screentone scale (coarser newsprint)
-    bool print_ = false;       // washes printed in CMYK halftone
-    static vec3 shadeOf(const vec3& c);
-    vec3 col(int c) const {
-        if (c >= manga::C_PAL) {
-            const int h = (c - manga::C_PAL) % manga::C_SHADE;
-            const vec3& v = cur_[K_HUE + std::min(h, (int)manga::H_COUNT - 1)];
-            return c >= manga::C_PAL + manga::C_SHADE ? shadeOf(v) : v;
-        }
-        return c == manga::C_PAPER ? paper_ : c == manga::C_SPOT ? spot_ : ink_;
-    }
-    vec3 hue(int h) const { return cur_[K_HUE + h]; }
-    vec3 pieceColor(int type) const { return cur_[K_PIECE + std::clamp(type, 0, 6)]; }
-
-    // ---- Staging.
-    int level_ = 1;
-    bool hasLevel_ = false;
-    float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
-    bool dropMode_ = false;
-    float dropT_ = -1.f;       // seconds since the drop's downbeat (-1: none)
-    bool donShown_ = false;
-    float splash_ = 0.f;       // the drop's weight 0..1 (the strongest of its effects)
-    // ---- The drop's effects: one per drop (a shuffled rotation, never the same twice in a row), a new one every
-    // 32 beats of a long drop.
-    enum { DF_SPLASH = 0, DF_DASH, DF_PANELS, DF_IMPACT, DF_SHOJO, DF_BARRAGE, DF_COUNT };
-    int fx_ = -1, lastFx_ = -1;
-    int bag_[DF_COUNT] = {}, bagPos_ = DF_COUNT;
-    float fxAmt_[DF_COUNT] = {};   // each effect's weight 0..1 (eased in and out)
-    float fxT_[DF_COUNT] = {};     // seconds since it started
-    double fxBeat0_ = 0.0;         // the beat it started on
-    long fxStep_ = -1000;          // its own beat counter
-    float jolt_ = 0.f;             // the balloons' jolt as a new one bursts in (barrage)
-    V2 joltDir_{0, 0};
-    int pickFx();
-    void startFx(int fx, double beat);
-    void fxBeat(int fx, long n, double beat, float bpm);
-    // art modes: 0 as drawn, 1 negative (the ink's lines in paper, on an ink ground), 2 the lines only (ink and paper)
-    int artMode_ = 0;
-    std::vector<float> elemBox_; // per element: its bounds (board units), x0 y0 x1 y1
-    void drawArtAt(int srcPanel, int clipSlot, V2 focus, float zoom, V2 centerB, int mode, float alpha, bool inked, const float* cullPx);
-    void gradRect(float x0, float y0, float x1, float y1, const vec3& top, const vec3& bottom, float a); // board units
-    void starburst(V2 c, float rx, float ry, int spikes, float inner, uint64_t seed, const vec3& fill, float a, float outlinePx);
-    void sparkle(V2 c, float r, float rot, const vec3& fill, const vec3& line, float a);
-    void flower(V2 c, float r, float rot, float open, const vec3& petal, const vec3& line, float a);
-    void drawDash(float a, float t, double beat);
-    void drawPanelBreak(float a, double beat);
-    void drawImpact(float a, double beat);
-    void drawShojo(float a, double beat);
-    void drawBarrage(float a, double beat);
-    void drawBalloons(float a);
-    struct Ring { V2 c; float t, life, r0, r1; };
-    std::vector<Ring> rings_;
-    struct Shard { V2 p, v; float rot, vr, size, t, life; int kind; };
-    std::vector<Shard> shards_;
-    struct Pop { V2 at; float t, life, size, angle; int kind; std::string text; };
-    std::vector<Pop> pops_;     // barrage: sound effects in starburst balloons
-    bool negative_ = false;     // drawing elements inverted (white on ink)
-    int clipOverride_ = -1;     // drawing elements into another clip slot
-    float burst_ = 0.f;        // its burst of color (or a quad's)
-    float quadT_ = -1.f;     // seconds since a quad
-    float kickIn_ = 0.f;
-    long step_ = -1000;        // the two-beat grid
-    int rumble_ = 0;
-    float time_ = 0.f;
-    bool slowOn_ = false;
-    float slow_ = 0.f;
-    float overT_ = -1.f;
-    float dimT_ = 0.f;
-    bool bare_ = false; // a break: the art panels alone, no well, HUD panels, gauge or pieces
-    float chime_ = 0.f, chimeV_ = 0.f;
-    float lampT_[2] = {0.f, 0.f};
-    std::string section_;
+    float duo_ = 0.f, duoTo_ = 0.f; // printed in two inks only: how much
+    vec3 K(int i) const { return cur_[i]; }
+    float time_ = 0.f, lv_ = 1.f, lvTo_ = 1.f, lvRate_ = 1.f;
+    bool low_ = false; // (GRAPHICS > EFFECTS low: fewer, plainer puffs in the clouds)
+    bool hasLevel_ = false, dropOn_ = false, slowOn_ = false, bare_ = false;
+    int page_ = 1, last_ = -1;     // the page, the one leaving
+    bool fresh_ = false;           // a new section begins
+    int peak_ = -1;                // in a chorus or not, as the page was last turned
+    float turn_ = 1.f, age_ = 0.f; // 0..1 the turn; the page's age
+    float capW_ = 0.f;             // the section's caption: its right edge (board units), eased
+    float inkT_[8] = {}, lastT_[8] = {};
+    float open_ = 0.f, openT_ = 0.f, late_ = 0.f, evening_ = 0.f, wave_ = 0.f, wind_ = 0.3f, windT_ = 0.f, gust_ = 0.f, gustV_ = 0.f, umb_ = 0.f, trainX_ = 0.f, chimeA_ = 0.f, chimeV_ = 0.f;
+    float lamp_[2] = {0.f, 0.f};
+    long step_ = -1;
+    double beat_ = 0.0;
+    float slow_ = 0.f, dim_ = 0.f, over_ = -1.f, setup_ = 1.f, teardown_ = 0.f;
+    struct Gone { int x, y, type; float t; int kind; };
+    std::vector<Gone> gone_;
     Bridge bridge_;
-    Rng rng_{777};
 };
+
