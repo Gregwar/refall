@@ -71,9 +71,11 @@ GLuint compile(const char* vs, const char* fs, const char* name, bool world) {
     f.insert(f.find('\n') + 1, low + pre + (world ? shaders::LIGHT_GLSL : ""));
     v.insert(v.find('\n') + 1, low + pre);
     const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
-    glUseProgram(p); // (the noises' units)
-    ugl::set1i(p, "uNoiseTex", 4);
-    ugl::set1i(p, "uRandTex", 7);
+    ugl::atFirstUse(p, [](GLuint q) { // (the noises' units)
+        glUseProgram(q);
+        ugl::set1i(q, "uNoiseTex", 4);
+        ugl::set1i(q, "uRandTex", 7);
+    });
     return p;
 }
 

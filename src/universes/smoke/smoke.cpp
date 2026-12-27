@@ -26,6 +26,7 @@
 // previews and the HUD anchors sit exactly where the layout puts them.
 #include "universes/smoke/smoke.hpp"
 
+#include <map>
 
 #include "layout.hpp"
 #include "universes/registry.hpp"
@@ -236,18 +237,31 @@ void SmokeUniverse::buildNoise() {
                                 (uint64_t)(uint32_t)z * 83492791ull ^ (uint64_t)s * 2654435761ull);
         return h;
     };
-    // gradient noise with a period (tileable)
-    auto perlin3 = [&](float x, float y, float z, int period, int seed) {
+    // gradient noise with a period (tileable); a lattice's unit vectors worked out once, not at each of the 8 corners of
+    // each sample (a quarter of a second in a browser)
+    std::map<std::pair<int, int>, std::vector<vec3>> lattices;
+    auto lattice = [&](int period, int seed) -> const vec3* {
+        std::vector<vec3>& g = lattices[{period, seed}];
+        if (g.empty()) {
+            g.resize((size_t)period * period * period);
+            for (int z = 0; z < period; z++)
+                for (int y = 0; y < period; y++)
+                    for (int x = 0; x < period; x++) {
+                        const uint64_t h = hash3(x, y, z, seed);
+                        const float u = (h >> 40) * (1.0f / 16777216.0f) * 2.f - 1.f;
+                        const float a = ((h >> 8) & 0xFFFF) * (TAU / 65536.f);
+                        const float s = std::sqrt(std::max(0.f, 1.f - u * u));
+                        g[((size_t)z * period + y) * period + x] = {s * std::cos(a), s * std::sin(a), u};
+                    }
+        }
+        return g.data();
+    };
+    auto perlin3 = [&](float x, float y, float z, int period, const vec3* lat) {
         const int x0 = (int)std::floor(x), y0 = (int)std::floor(y), z0 = (int)std::floor(z);
         const float fx = x - x0, fy = y - y0, fz = z - z0;
         auto grad = [&](int ix, int iy, int iz, float dx, float dy, float dz) {
-            const uint64_t h = hash3(((ix % period) + period) % period, ((iy % period) + period) % period,
-                                     ((iz % period) + period) % period, seed);
-            // a random unit vector
-            const float u = (h >> 40) * (1.0f / 16777216.0f) * 2.f - 1.f;
-            const float a = ((h >> 8) & 0xFFFF) * (TAU / 65536.f);
-            const float s = std::sqrt(std::max(0.f, 1.f - u * u));
-            return s * std::cos(a) * dx + s * std::sin(a) * dy + u * dz;
+            const vec3& g = lat[((size_t)(((iz % period) + period) % period) * period + ((iy % period) + period) % period) * period + ((ix % period) + period) % period];
+            return g.x * dx + g.y * dy + g.z * dz;
         };
         auto fade = [](float t) { return t * t * t * (t * (t * 6 - 15) + 10); };
         const float u = fade(fx), v = fade(fy), w = fade(fz);
@@ -257,6 +271,9 @@ void SmokeUniverse::buildNoise() {
         const float x11 = lerpf(grad(x0, y0 + 1, z0 + 1, fx, fy - 1, fz - 1), grad(x0 + 1, y0 + 1, z0 + 1, fx - 1, fy - 1, fz - 1), u);
         return lerpf(lerpf(x00, x10, v), lerpf(x01, x11, v), w);
     };
+    const vec3 *L1 = lattice(4, 1), *L2 = lattice(8, 2), *L3 = lattice(16, 3), *L4 = lattice(8, 4),
+               *L5 = lattice(16, 5), *L6 = lattice(4, 6), *L7 = lattice(4, 7), *L11 = lattice(8, 11),
+               *L12 = lattice(16, 12), *L13 = lattice(4, 13), *L14 = lattice(8, 14), *L15 = lattice(16, 15), *L16 = lattice(32, 16);
     const int N = 64;
     std::vector<unsigned char> vol((size_t)N * N * N * 4);
     auto q8 = [](float v) { return (unsigned char)std::clamp((int)(v * 255.f + 0.5f), 0, 255); };
@@ -264,11 +281,11 @@ void SmokeUniverse::buildNoise() {
         for (int y = 0; y < N; y++)
             for (int x = 0; x < N; x++) {
                 const float u = (x + 0.5f) / N, v = (y + 0.5f) / N, w = (z + 0.5f) / N;
-                const float r = 0.5f + 0.62f * (perlin3(u * 4, v * 4, w * 4, 4, 1) * 0.6f + perlin3(u * 8, v * 8, w * 8, 8, 2) * 0.28f +
-                                                perlin3(u * 16, v * 16, w * 16, 16, 3) * 0.12f);
-                const float g = 0.5f + 0.75f * (perlin3(u * 8, v * 8, w * 8, 8, 4) * 0.75f + perlin3(u * 16, v * 16, w * 16, 16, 5) * 0.25f);
-                const float b = 0.5f + 0.7f * perlin3(u * 4, v * 4, w * 4, 4, 6);
-                const float a = 0.5f + 0.7f * perlin3(u * 4, v * 4, w * 4, 4, 7);
+                const float r = 0.5f + 0.62f * (perlin3(u * 4, v * 4, w * 4, 4, L1) * 0.6f + perlin3(u * 8, v * 8, w * 8, 8, L2) * 0.28f +
+                                                perlin3(u * 16, v * 16, w * 16, 16, L3) * 0.12f);
+                const float g = 0.5f + 0.75f * (perlin3(u * 8, v * 8, w * 8, 8, L4) * 0.75f + perlin3(u * 16, v * 16, w * 16, 16, L5) * 0.25f);
+                const float b = 0.5f + 0.7f * perlin3(u * 4, v * 4, w * 4, 4, L6);
+                const float a = 0.5f + 0.7f * perlin3(u * 4, v * 4, w * 4, 4, L7);
                 unsigned char* p = &vol[(((size_t)z * N + y) * N + x) * 4];
                 p[0] = q8(r); p[1] = q8(g); p[2] = q8(b); p[3] = q8(a);
             }
@@ -287,9 +304,9 @@ void SmokeUniverse::buildNoise() {
     for (int y = 0; y < M; y++)
         for (int x = 0; x < M; x++) {
             const float u = (x + 0.5f) / M, v = (y + 0.5f) / M;
-            const float r = 0.5f + 0.6f * (perlin3(u * 8, v * 8, 0.3f, 8, 11) * 0.7f + perlin3(u * 16, v * 16, 0.3f, 16, 12) * 0.35f);
-            const float g = 0.5f + 0.6f * (perlin3(u * 4, v * 4, 0.6f, 4, 13) * 0.65f + perlin3(u * 8, v * 8, 0.6f, 8, 14) * 0.35f);
-            const float b = 0.5f + 0.6f * (perlin3(u * 16, v * 16, 0.9f, 16, 15) * 0.7f + perlin3(u * 32, v * 32, 0.9f, 32, 16) * 0.35f);
+            const float r = 0.5f + 0.6f * (perlin3(u * 8, v * 8, 0.3f, 8, L11) * 0.7f + perlin3(u * 16, v * 16, 0.3f, 16, L12) * 0.35f);
+            const float g = 0.5f + 0.6f * (perlin3(u * 4, v * 4, 0.6f, 4, L13) * 0.65f + perlin3(u * 8, v * 8, 0.6f, 8, L14) * 0.35f);
+            const float b = 0.5f + 0.6f * (perlin3(u * 16, v * 16, 0.9f, 16, L15) * 0.7f + perlin3(u * 32, v * 32, 0.9f, 32, L16) * 0.35f);
             unsigned char* p = &px[((size_t)y * M + x) * 4];
             p[0] = q8(r); p[1] = q8(g); p[2] = q8(b); p[3] = 255;
         }

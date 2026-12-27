@@ -14,6 +14,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ugl {
@@ -163,7 +164,6 @@ static GLuint stage(GLenum type, const char* src) {
     return s;
 }
 
-static void setLattice(GLuint prog);
 static void checkNow(GLuint p, GLuint vs, GLuint fs, const char* name) {
     char log[4096];
     for (GLuint s : {vs, fs}) {
@@ -183,17 +183,16 @@ static void checkNow(GLuint p, GLuint vs, GLuint fs, const char* name) {
 
 #ifdef REFALL_WEB
 namespace {
-struct Unchecked { GLuint p, vs, fs; std::string name; bool lattice = false; };
+struct Unchecked { GLuint p, vs, fs; std::string name; void (*first)(GLuint) = nullptr; };
 std::vector<Unchecked> g_unchecked;
 } // namespace
 bool g_building = false;
 
-// (a program about to be used: what was put off to its first use, see Lattice::use)
+// (a program about to be used: what atFirstUse put off)
 void beforeUse(GLuint p) {
     for (Unchecked& u : g_unchecked)
-        if (u.p == p && u.lattice) {
-            u.lattice = false;
-            setLattice(p);
+        if (u.p == p && u.first) {
+            std::exchange(u.first, nullptr)(p);
             return;
         }
 }
@@ -210,6 +209,14 @@ void checkProgram(GLuint p, GLuint vs, GLuint fs, const char* name) {
 #endif
 }
 
+void atFirstUse(GLuint p, void (*set)(GLuint)) {
+#ifdef REFALL_WEB
+    for (Unchecked& u : g_unchecked)
+        if (u.p == p) { u.first = set; return; }
+#endif
+    set(p);
+}
+
 void settlePrograms() {
 #ifdef REFALL_WEB
     for (Unchecked& u : g_unchecked) {
@@ -217,10 +224,7 @@ void settlePrograms() {
         GLint ok = GL_TRUE;
         if (glIsProgram(u.p)) glGetProgramiv(u.p, GL_LINK_STATUS, &ok);
         if (!ok) checkNow(u.p, u.vs, u.fs, u.name.c_str());
-        else if (u.lattice && glIsProgram(u.p)) {
-            u.lattice = false;
-            setLattice(u.p);
-        }
+        else if (u.first && glIsProgram(u.p)) std::exchange(u.first, nullptr)(u.p);
         glDeleteShader(u.vs);
         glDeleteShader(u.fs);
     }
@@ -842,21 +846,14 @@ void Lattice::destroy() {
     tex2 = tex3 = 0;
 }
 
-static void setLattice(GLuint prog) {
-    glUseProgram(prog);
-    const GLint a = glGetUniformLocation(prog, "uLat2"), b = glGetUniformLocation(prog, "uLat3");
-    if (a >= 0) glUniform1i(a, LAT2_UNIT);
-    if (b >= 0) glUniform1i(b, LAT3_UNIT);
-    glUseProgram(0);
-}
-
 void Lattice::use(GLuint prog) {
-#ifdef REFALL_WEB
-    // (a program just asked: using it would wait for its build; at its first use then, or once all are built)
-    for (Unchecked& u : g_unchecked)
-        if (u.p == prog) { u.lattice = true; return; }
-#endif
-    setLattice(prog);
+    atFirstUse(prog, [](GLuint p) {
+        glUseProgram(p);
+        const GLint a = glGetUniformLocation(p, "uLat2"), b = glGetUniformLocation(p, "uLat3");
+        if (a >= 0) glUniform1i(a, LAT2_UNIT);
+        if (b >= 0) glUniform1i(b, LAT3_UNIT);
+        glUseProgram(0);
+    });
 }
 
 void MsTarget::create(int width, int height, int want, GLenum internal) {

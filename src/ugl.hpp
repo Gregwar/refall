@@ -32,9 +32,12 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check = tr
 void checkProgram(GLuint p, GLuint vs, GLuint fs, const char* name);
 // The web: the programs not checked yet, waited for (a universe made, before its first drawing).
 void settlePrograms();
+// The uniforms a program keeps for good (its textures' units), set by `set` (which uses it): at once, or on the web at
+// its first use or once all are built, as using a program waits for its build.
+void atFirstUse(GLuint p, void (*set)(GLuint));
 #ifdef REFALL_WEB
 extern bool g_building;     // some are waiting
-void beforeUse(GLuint p);   // (every glUseProgram: see Lattice::use)
+void beforeUse(GLuint p);   // (every glUseProgram)
 #endif
 // glShaderSource for one string, which every shader goes through: the web build turns the game's GLSL 3.30 into
 // GLSL ES 3.00 there (its #version, default precisions, the extensions it needs). REFALL_GLSL_DUMP=<folder> writes
