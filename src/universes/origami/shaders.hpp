@@ -12,6 +12,7 @@ layout(location = 3) in vec4 aEdge; // the distances to the creases (3) and to t
 layout(location = 4) in vec3 aMisc; // open to the sky, sheets thick, material
 layout(location = 5) in vec2 aUv;   // on the paper
 uniform mat4 uVP;
+invariant gl_Position; // (its depth may be laid first, by DEPTH_VS)
 out vec3 vPos;
 out vec3 vNrm;
 out vec4 vEdge;
@@ -42,7 +43,6 @@ flat in float vMat; // the material: 0 the world, 0.25 the sky, the cranes (no a
 out vec4 frag;
 uniform mat4 uLightVP;
 uniform vec3 uSun, uSunCol, uSky, uGround, uLampPos, uLampCol, uSheet, uHaze;
-uniform vec4 uWell;    // the well's window in pixels
 uniform vec4 uHazeAt;  // from this depth, to that one, how much; how quiet behind the HUD's columns
 uniform vec4 uLeft, uRight; // the HUD's columns, in pixels
 uniform float uQuiet;
@@ -68,8 +68,6 @@ float lit(vec3 p) {
     return v / 12.0;
 }
 void main() {
-    if (vMat < 0.5 && gl_FragCoord.x > uWell.x && gl_FragCoord.x < uWell.z && gl_FragCoord.y > uWell.y && gl_FragCoord.y < uWell.w)
-        discard; // the well: nothing of the world ever crosses it
     if (vMat > 2.5) { frag = vec4(vCol, 0.0); return; }
     vec4 f = texture(uFibre, vUv * 0.16); // r: fibres, g: the pulp's clouds, ba: its relief
     vec3 n = normalize(vNrm);
@@ -114,6 +112,7 @@ void main() {
 inline const char* DEPTH_VS = R"(#version 330 core
 layout(location = 0) in vec3 aPos;
 uniform mat4 uLightVP;
+invariant gl_Position;
 void main() { gl_Position = uLightVP * vec4(aPos, 1.0); }
 )";
 inline const char* DEPTH_FS = R"(#version 330 core

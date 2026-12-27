@@ -1229,8 +1229,6 @@ void OrigamiUniverse::render(const Frame& f, GLuint fbo) {
     set4f(p, "uHazeAt", -4.f, -76.f, 0.62f, D.dark > 0.5f ? 0.58f : 0.34f);
     auto X = [&](float x) { return (x - viewC_.x + viewH_.x) / (2.f * viewH_.x) * width_; };
     auto Y = [&](float y) { return (y - viewC_.y + viewH_.y) / (2.f * viewH_.y) * height_; };
-    if (bare_) set4f(p, "uWell", -9.f, -9.f, -8.f, -8.f);
-    else set4f(p, "uWell", X(-5.02f), Y(-10.02f), X(5.02f), 1e6f);
     const float *lc = layout::LEFT_COLUMN, *rc = layout::RIGHT_COLUMN;
     const float gone = bare_ ? -1e6f : 0.f;
     set4f(p, "uLeft", X(lc[0]) + gone, Y(lc[1]), X(lc[2]) + gone, Y(lc[3]));
@@ -1258,7 +1256,29 @@ void OrigamiUniverse::render(const Frame& f, GLuint fbo) {
         set3f(p, "uSky", lerp(i ? cool : lerp(cool, dye, 0.08f), night, slow_ * (i ? 0.5f : 1.f)) * (D.fill * up));
         set3f(p, "uGround", (i ? warm : lerp(warm, dye, 0.22f)) * (D.fill * 0.78f * up * dusk));
         if (i) glClear(GL_DEPTH_BUFFER_BIT); // the board over the world (which leaves the well alone)
+        else {
+            // the well: nothing of the world ever crosses it (its pixels' depth set at the nearest beforehand)
+            if (!bare_) {
+                const int x0 = (int)std::floor(X(-5.02f) - 0.5f) + 1, x1 = (int)std::ceil(X(5.02f) - 0.5f), y0 = std::max(0, (int)std::floor(Y(-10.02f) - 0.5f) + 1);
+                glEnable(GL_SCISSOR_TEST);
+                glScissor(x0, y0, std::max(0, x1 - x0), std::max(0, height_ - y0));
+                glClearDepth(0.0);
+                glClear(GL_DEPTH_BUFFER_BIT);
+                glClearDepth(1.0);
+                glDisable(GL_SCISSOR_TEST);
+            }
+            if (gfx::console()) { // (the folds hide each other: only what shows is lit)
+                glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+                glUseProgram(progDepth_);
+                setMat(progDepth_, "uLightVP", vp);
+                draw(0);
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                glDepthMask(GL_FALSE);
+                glUseProgram(p);
+            }
+        }
         draw(i);
+        glDepthMask(GL_TRUE);
     }
     glDisable(GL_DEPTH_TEST);
     glBindVertexArray(0);
