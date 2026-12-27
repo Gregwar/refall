@@ -835,7 +835,7 @@ out vec4 frag;
 void main() {
     float u = vUV.x, v = vUV.y;
     float across = pow(max(1.0 - u * u, 0.0), 1.6);
-    float along = smoothstep(0.0, 0.12, v) * pow(1.0 - v, 0.8) * (1.0 - 0.5 * v);
+    float along = smoothstep(0.0, 0.12, v) * pow(max(1.0 - v, 0.0), 0.8) * (1.0 - 0.5 * v);
     // a little drifting haze in the beam
     float n = 0.75 + 0.25 * vnoise(vP.xz * 0.35 + vec2(uTime * 0.15, vP.y * 0.2));
     float a = across * along * n * vCol.a;
