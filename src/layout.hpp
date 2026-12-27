@@ -31,6 +31,9 @@ inline vec3 nextCenter(int i) { return {COL_X, 7.2f - i * 3.2f, 0.f}; } // the t
 inline float previewScale(int i) { return (i == 0 ? 0.62f : 0.5f) * (compact ? 0.78f : 1.f); } // hold uses previewScale(0)
 inline vec3 HOLD_LABEL(-8.6f, 9.4f, 0.f), NEXT_LABEL(8.6f, 9.4f, 0.f);
 inline vec3 SCORE_ANCHOR(-8.6f, 1.5f, 0.f);               // score / lines / level column (top of it)
+// Where that column's last line ends (BEST, or LEVEL while there is none; a little lower on a small window, whose
+// letters are larger against the well): the host sets it with the lines, a plate behind them ends under it.
+inline float SCORE_FOOT = -5.9f;
 inline vec3 COMBO_ANCHOR(8.6f, -4.5f, 0.f);
 inline vec3 GAUGE_CENTER(8.6f, -2.1f, 0.f);               // the bonus gauge (a ring of radius GAUGE_R)
 inline float GAUGE_R = 1.f;

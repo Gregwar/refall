@@ -1384,7 +1384,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progVeil_, "uColL", pl[0], pl[1], pl[2], pl[3]);
         set4f(progVeil_, "uColR", pr[0], pr[1], pr[2], pr[3]);
         // (the score's column on a pane of its own while the stones fly behind it)
-        set4f(progVeil_, "uColS", pl[0], -8.f, pl[2], 2.4f);
+        set4f(progVeil_, "uColS", pl[0], layout::SCORE_FOOT - 0.75f, pl[2], 2.4f);
         set1f(progVeil_, "uColSA", clock_.k * world);
         ugl::drawFullscreen();
     }

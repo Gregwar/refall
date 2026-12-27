@@ -73,14 +73,6 @@ public:
     // giving only its colors (Universe::hudInk). On by default; REFALL_HUD=universe turns it off at start.
     void setUnifiedHud(bool on) { unified_ = on; }
     bool unifiedHud() const { return unified_; }
-    // The speed gauge (the app's HUD): a hairline (pixels, top-left origin: its left end, its width) filled to `pos`
-    // (0 .. 1), the hyperdrop's zone from `zone` on (< 0: none), `hot` 0 .. 1 while hyperdrop is on. The host draws
-    // it over every universe in the ink of its labels (and their accent for the zone and hyperdrop).
-    struct Speed {
-        float x = 0, y = 0, w = 0;
-        float pos = 0, zone = -1, hot = 0, alpha = 0;
-    };
-    void setSpeed(const Speed& s) { speed_ = s; }
 
     // The drop's glow (dropglow.hpp): where the song is round its drops, every frame; dropglow::State{}: none.
     void setDropGlow(const dropglow::State& s) { glow_.set(s); }
@@ -169,11 +161,6 @@ private:
     GLuint bonusProg_ = 0;
     float bonusK_ = 0.f;
     void bonusLook(const Game& game, double time);
-    // ---- The speed gauge, in the label ink of `u` (a universe lettering its own HUD: pale or dark ink on what is
-    // behind the gauge).
-    Speed speed_;
-    GLuint speedProg_ = 0;
-    void speedGauge(Universe& u);
     // ---- The drop's glow, drawn under the HUD's letters; and over the bonus's look, as much as that one is on (it keeps its
     // color there).
     dropglow::Glow glow_;

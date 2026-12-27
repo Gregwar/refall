@@ -1361,7 +1361,7 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
     set4f(progPost_, "uCardL", -layout::COL_X - hw, layout::HOLD_CENTER.y - 1.35f, -layout::COL_X + hw, layout::HOLD_LABEL.y + 0.62f);
     set4f(progPost_, "uCardR", layout::COL_X - hw, layout::GAUGE_CENTER.y - layout::GAUGE_R - 1.25f, layout::COL_X + hw, layout::NEXT_LABEL.y + 0.62f);
     const float top = layout::SCORE_ANCHOR.y + 0.55f;
-    set4f(progPost_, "uCardS", -layout::COL_X - hw, layout::LEFT_COLUMN[1] - 0.95f, -layout::COL_X + hw, top);
+    set4f(progPost_, "uCardS", -layout::COL_X - hw, layout::SCORE_FOOT - 0.55f, -layout::COL_X + hw, top);
     set1f(progPost_, "uFade", saturate(f.fade));
     set1f(progPost_, "uDim", dimT_);
     set1f(progPost_, "uOver", smoothstepf(0.f, 1.f, over_));

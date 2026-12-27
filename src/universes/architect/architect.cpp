@@ -1408,8 +1408,7 @@ void ArchitectUniverse::drawPanes() {
     const VariantDef& V = VARIANTS[variant_];
     const float hw = layout::PANE_HW + 0.3f, top = 10.12f;
     // (the drop: HOLD's comes down behind the numbers too, the world behind them changing too much to read them on)
-    // (lower on a small screen, where the letters are larger against the well)
-    const float holdY = lerpf(layout::HOLD_CENTER.y - 2.1f, -6.3f - 4.2f * std::pow(saturate((1080.f - height_) / 540.f), 3.f), day_.s);
+    const float holdY = lerpf(layout::HOLD_CENTER.y - 2.1f, layout::SCORE_FOOT - 0.6f, day_.s);
     const float R[3][5] = {{-5.12f, -10.12f, 5.12f, top, 1.f},
                            {-layout::COL_X - hw, holdY, -layout::COL_X + hw, top, 0.f}, // (HOLD alone)
                            {layout::COL_X - hw, layout::RIGHT_COLUMN[1] - 0.5f, layout::COL_X + hw, top, 0.f}};

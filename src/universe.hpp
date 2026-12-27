@@ -87,7 +87,7 @@ struct HudText {
 struct HudInk {
     vec3 pale{0.95f, 0.94f, 0.91f};   // the letters over a dark world
     vec3 deep{0.16f, 0.15f, 0.17f};   // the letters over a light world
-    vec3 accent{0.95f, 0.8f, 0.55f};  // the accented lines (a toast, HYPERDROP, the lit choice), either side
+    vec3 accent{0.95f, 0.8f, 0.55f};  // the accented lines (a toast, the lit choice), either side
     bool quick = false;               // the world behind is turning over at once: the letters follow it at once too
 };
 

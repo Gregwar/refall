@@ -369,8 +369,8 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
         s.open = (1.f - smoothstepf(0.06f, 0.7f, diamond_.k)) * smoothstepf(0.1f, 0.95f, setup) * (1.f - smoothstepf(0.05f, 0.9f, down));
         s.beat = music.hasSong ? music.beat : (double)time_ * 2.0;
         s.foot = foot_; s.tall = tall_;
-        // (the columns' width past the well, their feet: SPEED on the left, a combo's notice on the right)
-        s.clear = layout::compact ? vec4(8.f, -8.3f, -6.0f, -0.30f) : vec4(layout::RIGHT_COLUMN[2] - 5.f, -7.9f, -5.9f, 0.05f);
+        // (the columns' width past the well, their feet: the score on the left, a combo's notice on the right)
+        s.clear = layout::compact ? vec4(8.f, -6.9f, -6.0f, -0.30f) : vec4(layout::RIGHT_COLUMN[2] - 5.f, -6.4f, -5.9f, 0.05f);
         s.free = layout::compact ? -3.f : 0.75f * s.clear.x;
         s.way = layout::compact ? -2.2f : 1.f;
         if (layout::compact) s.open *= 0.7f; // (it falls behind the section's name there)
