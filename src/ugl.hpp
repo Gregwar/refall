@@ -162,6 +162,9 @@ int msaa(int want, int integrated = 2);       // the samples for a multisampled 
 bool fxaa();              // the frame smoothed at its end (FXAA) instead
 int shadowSize(int base); // a shadow map's size asked `base`
 bool effectsLow();
+// An Xbox (or REFALL_CONSOLE=1 anywhere, to look at it on a PC): a GPU of 4 TFLOPS seen from a sofa. A pass that alone
+// takes more than its share of a frame there is drawn smaller, or simpler, where that does not show from so far.
+bool console();
 float resolution();       // 0: auto, else the share of the screen's resolution
 } // namespace gfx
 

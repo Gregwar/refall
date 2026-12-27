@@ -141,8 +141,55 @@ void warm(GLuint prog, GLuint fbo) {
 // (REFALL_XBOX, or REFALL_MASK_DISCARD=1 anywhere, to check that the shaders still compile)
 // On this console a fragment shader with a `discard` anywhere in it gets its derivatives (fwidth) wrong along its
 // triangles' edges: stray lines across the blocks. An empty sample mask removes the pixel just as well (its depth too).
+//
+// (one in a branch the preprocessor leaves out counts for nothing, and is taken out first: a shader that writes its mask
+// is run on every pixel, hidden or not, the depth test left for after it; #ifdef X, #ifndef X, #if X, #if X == N, #else
+// are understood, what isn't is taken as there)
+static std::string withoutDeadDiscards(const char* src) {
+    std::string out;
+    std::map<std::string, int> defs{{"REFALL_XBOX", 1}};
+    struct If { int now; bool taken; }; // now: 0 left out, 1 in, 2 not known
+    std::vector<If> ifs;
+    auto value = [&](const std::string& x) { // 0, 1, 2 not known
+        char a[64] = {}, junk[8] = {};
+        int n = 0;
+        if (std::sscanf(x.c_str(), " %63[A-Za-z0-9_] == %d %7s", a, &n, junk) == 2) return defs.count(a) ? int(defs[a] == n) : 2;
+        if (std::sscanf(x.c_str(), " %63[A-Za-z0-9_] %7s", a, junk) == 1) return defs.count(a) ? int(defs[a] != 0) : 2;
+        return 2;
+    };
+    for (const char* p = src; *p;) {
+        const char* e = std::strchr(p, '\n');
+        std::string line = e ? std::string(p, e + 1) : std::string(p);
+        p = e ? e + 1 : p + line.size();
+        const bool dead = std::any_of(ifs.begin(), ifs.end(), [](const If& i) { return i.now == 0; });
+        const size_t h = line.find_first_not_of(" \t");
+        if (h != std::string::npos && line[h] == '#') {
+            char word[16] = {}, name[64] = {};
+            int v = 1;
+            const std::string rest = line.substr(h + 1, line.find("//", h) == std::string::npos ? std::string::npos : line.find("//", h) - h - 1);
+            const int got = std::sscanf(rest.c_str(), " %15s %63[A-Za-z0-9_] %d", word, name, &v);
+            const std::string w = word;
+            if (w == "define" && got >= 2 && !dead) defs[name] = got == 3 ? v : 1;
+            else if (w == "ifdef" || w == "ifndef") {
+                const int k = defs.count(name) ? w == "ifdef" : w == "ifndef";
+                ifs.push_back({k, k == 1});
+            } else if (w == "if") {
+                const int k = value(rest.substr(rest.find("if") + 2));
+                ifs.push_back({k, k == 1});
+            } else if (w == "elif" && !ifs.empty()) {
+                const int k = ifs.back().taken ? 0 : value(rest.substr(rest.find("elif") + 4));
+                ifs.back() = {k, ifs.back().taken || k == 1};
+            } else if (w == "else" && !ifs.empty()) ifs.back().now = ifs.back().taken ? 0 : ifs.back().now == 2 ? 2 : 1;
+            else if (w == "endif" && !ifs.empty()) ifs.pop_back();
+        } else if (dead)
+            for (size_t d; (d = line.find("discard;")) != std::string::npos;) line.replace(d, 7, "");
+        out += line;
+    }
+    return out;
+}
 static std::string maskForDiscard(const char* src) {
-    std::string s = src;
+    if (!std::strstr(src, "discard;")) return src;
+    std::string s = withoutDeadDiscards(src);
     if (s.find("discard;") == std::string::npos) return s;
     // (not where the shader writes the depth itself: the mask leaves that written, and a sky or a sea drawn over the
     // whole screen then hid all that came after it, SKY WHALE's whale first)
@@ -765,8 +812,12 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
     static const bool mask = std::getenv("REFALL_MASK_DISCARD") != nullptr;
 #endif
     std::string masked;
-    static const char* early = std::getenv("REFALL_EARLY"); // (testing: these programs' depth test before their shader)
-    if (early && name && (std::string(",") + early + ",").find(std::string(",") + name + ",") != std::string::npos) {
+    // (a shader that may drop its pixels, drawn with no depth written (over a depth laid before it, or a sprite blended):
+    // it says `#define EARLY_DEPTH`, and on the Xbox the depth test is made before it, which the driver then leaves for
+    // after. REFALL_EARLY=name,name...: these programs too, testing)
+    static const char* early = std::getenv("REFALL_EARLY");
+    if ((gfx::console() && std::strstr(fs, "#define EARLY_DEPTH")) ||
+        (early && name && (std::string(",") + early + ",").find(std::string(",") + name + ",") != std::string::npos)) {
         fsEdit = fs;
         fsEdit.insert(fsEdit.find('\n') + 1, "#extension GL_ARB_shader_image_load_store : require\nlayout(early_fragment_tests) in;\n");
         fs = fsEdit.c_str();
@@ -817,7 +868,8 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
     GLuint p = glCreateProgram();
     if (name) {
         std::lock_guard<std::mutex> lock(g_namesMutex);
-        g_names[p] = name;
+        // (* : a shader that may drop its pixel, whose depth is then only known after it)
+        g_names[p] = std::string(name) + (std::strstr(fs, "discard;") || std::strstr(fs, "gl_SampleMask") ? " *" : "");
     }
     GLuint a = stage(GL_VERTEX_SHADER, vs), b = stage(GL_FRAGMENT_SHADER, fs);
     glAttachShader(p, a);
@@ -1128,6 +1180,14 @@ int shadowSize(int base) {
     return low ? std::max(256, base / 2) : base;
 }
 bool effectsLow() { return g_settings.effects == 2 || (g_settings.effects == 0 && g_integrated); }
+bool console() {
+#ifdef REFALL_XBOX
+    static const bool on = !(std::getenv("REFALL_CONSOLE") && std::getenv("REFALL_CONSOLE")[0] == '0');
+#else
+    static const bool on = std::getenv("REFALL_CONSOLE") && std::getenv("REFALL_CONSOLE")[0] == '1';
+#endif
+    return on;
+}
 float resolution() {
     static const float R[] = {0.f, 1.f, 0.75f, 0.5f};
     return g_settings.resolution > 0 && g_settings.resolution < 4 ? R[g_settings.resolution] : 0.f;
