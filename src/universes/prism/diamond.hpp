@@ -180,8 +180,9 @@ public:
     void draw(const ugl::Target& scene, const View& v, float mul) {
         using namespace ugl;
         if (k * mul <= 0.001f) return;
-        const bool low = gfx::effectsLow();
-        const int lines = std::max(1, low ? std::min(scene.h, 1080) / 2 : std::min(scene.h, 1080));
+        // (on a console 600 lines and one sample, enlarged along its edges: 30 ms of its GPU otherwise)
+        const bool low = gfx::effectsLow(), small = !low && gfx::console();
+        const int lines = std::max(1, low ? std::min(scene.h, 1080) / 2 : small ? std::min(scene.h, 600) : std::min(scene.h, 1080));
         const int wide = std::max(1, (int)std::lround((double)scene.w * lines / scene.h));
         if (lines != lines_ || wide != wide_) {
             target_.destroy();
@@ -195,17 +196,18 @@ public:
         set4f(prog_, "uView", v.c.x, v.c.y, v.h.x, v.h.y);
         set1f(prog_, "uDist", v.dist);
         set1f(prog_, "uPx", 2.f * v.h.y / lines);
-        set1f(prog_, "uFine", low ? 0.f : 1.f);
+        set1f(prog_, "uFine", low || small ? 0.f : 1.f);
         set3f(prog_, "uLightA", v.lightA);
         set3f(prog_, "uLightB", v.lightB);
         set4f(prog_, "uVeil", v.veil.x, v.veil.y, v.veil.z, v.veil.w);
         stone();
         drawFullscreen();
 
+        const GLuint shown = small ? fsrWorld(target_.tex, wide, lines, scene.w, scene.h) : target_.tex;
         scene.bind();
         glUseProgram(over_);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, target_.tex);
+        glBindTexture(GL_TEXTURE_2D, shown);
         set1i(over_, "uTex", 0);
         set4f(over_, "uView", v.c.x, v.c.y, v.h.x, v.h.y);
         set1f(over_, "uPx", 2.f * v.h.y / scene.h);
