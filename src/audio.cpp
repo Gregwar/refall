@@ -295,6 +295,8 @@ void AudioEngine::render(float* out, unsigned int frames) {
     if (held_ && holdK_ <= 0.f) { // held, faded out: silence, the song where it was
         publishClock(startPos / sampleRate_, blockNs, 0.f, period, gen_.load());
         if (++holdSilent_ >= 3) heldSilent_ = true;
+        // (the menu's music on its way out as the hold began: gone too, not the rest of its fade over the song)
+        if (bedTarget_ < bedGain_) bedGainNow_ = bedGain_ = bedTarget_;
         voices_.clear(); // (a one-shot faded out with the song is over: its rest must not come back with it)
         return;
     }
