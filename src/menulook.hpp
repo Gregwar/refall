@@ -98,6 +98,11 @@ private:
     float X(float x) const { return ox + x * k; }
     float Y(float y) const { return oy + y * k; }
     void rect(float x, float y, float w, float h, Col c, float r = 0.f) { p.rrect(X(x), Y(y), w * k, h * k, r * k, c, 1.f); }
+    // a frame round what goes together, gold as it is the chosen one (`on` 0 to 1)
+    void card(float x, float y, float w, float h, float on, float a = 1.f) {
+        rect(x, y, w, h, Col{1, 1, 1, a * (0.04f + 0.05f * on)}, 26);
+        p.rrectLine(X(x), Y(y), w * k, h * k, 26 * k, (3.f + 2.f * on) * k, mixc(Col{1, 1, 1, 0.22f * a}, hex(0xffcf6b, a), on), 1.f);
+    }
     void disc(float x, float y, float r, Col c) { p.circle(X(x), Y(y), r * k, c, 1.f); }
     void line(float x0, float y0, float x1, float y1, float w, Col c) { p.line(X(x0), Y(y0), X(x1), Y(y1), w * k, c); }
     float fade_ = 1.f;
