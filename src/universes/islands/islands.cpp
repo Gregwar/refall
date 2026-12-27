@@ -2066,7 +2066,7 @@ void IslandsUniverse::sift() {
         order.clear();
         for (int i = 0; i < (int)all.size(); i++) {
             const Inst& in = all[i];
-            const float r = 0.8f * std::sqrt(in.b[0] * in.b[0] + in.b[1] * in.b[1] + in.b[2] * in.b[2]) + 0.3f;
+            const float r = 1.2f * std::sqrt(in.b[0] * in.b[0] + in.b[1] * in.b[1] + in.b[2] * in.b[2]) + 0.3f;
             vec3 c(in.a[0] - eye_.x, in.a[1] - eye_.y, in.a[2] - eye_.z);
             c.y -= 0.5f * curv_ * (c.x * c.x + c.z * c.z);
             const vec4 q = vp_ * vec4(c.x, c.y, c.z, 1.f);
