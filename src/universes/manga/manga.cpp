@@ -123,11 +123,11 @@ void MangaUniverse::turnTo(int page) {
 }
 
 // The drawings' panels of a page (corners clockwise from the upper left, board units).
-// Where the score's panel ends: under the speed's label, which the host sets in pixels.
+// Where the score's panel ends: under the last line of the score.
 float MangaUniverse::scoreFoot() const {
-    const float y = layout::SCORE_ANCHOR.y - 284.f * layout::hudScale(width_, height_) / unit_ - 0.3f;
-    if (layout::compact) return clampf(y, -10.35f, -6.9f);
-    return y < -9.f ? -11.15f : std::min(y, -6.9f); // (a small window: down to the page's foot)
+    const float y = layout::SCORE_FOOT - 0.55f;
+    if (layout::compact) return clampf(y, -10.35f, -4.9f);
+    return y < -9.f ? -11.15f : std::min(y, -4.9f); // (a small window: down to the page's foot)
 }
 
 std::vector<MangaUniverse::Panel> MangaUniverse::layout(int page) const {
@@ -204,8 +204,9 @@ void MangaUniverse::art(const Panel& p, int slot, const V2& slide) {
     cull_[0] = std::max(0.f, a.x); cull_[1] = std::max(0.f, a.y); cull_[2] = std::min((float)width_, b.x); cull_[3] = std::min((float)height_, b.y);
     const float W = x1 - x0, H = y1 - y0;
     switch (p.scene) {
-    case HILL: // (the page's own units; a phone's band holds it smaller)
-        org_ = slide + (layout::compact ? V2{8.3f, 16.1f} : V2{0.f, 0.f});
+    case HILL: // (the page's own units, a little higher until it opens, her feet over the panel's edge; a phone's band
+               // holds it smaller)
+        org_ = slide + (layout::compact ? V2{8.3f, 16.1f} : V2{0.f, std::max(0.f, scoreFoot() + 6.9f) * (1.f - open_)});
         k_ = layout::compact ? 0.52f : 1.f;
         hill(gust_, umb_, open_, late_, evening_); break;
     case TRAIN: train(W, H); break;

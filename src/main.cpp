@@ -629,9 +629,6 @@ private:
     static constexpr float GRAVITY_BPM = 130.f; // the tempo gravity counts its beats in, whatever the song's
     float gameRate_ = 1.f; // gravity speed in real time (eased)
     float gravityV_ = 1.f; // the velocity gravity runs at (the autoplay hurries as it rises)
-    bool hyperAble_ = false; // hyperdrop (20G) can happen in this game (HARD, EXPERT)
-    float hyperFrom_ = Game::TWENTY_G; // the velocity it can happen from (Game::hyperdropFrom)
-    float speedPos_ = -1.f, speedHot_ = 0.f; // the speed gauge as shown (eased): its fill, hyperdrop on
     bool preroll_ = false; // a clip played from the song's start: the game alone until its warm-up (nothing drawn)
     float bonusFall_ = 0.f; // how much the bonus's stillness has taken over the fall (eased)
     float pace_ = -1, fallbackTimer_ = 0; // section pace (rows per beat before level scaling), eased
@@ -1178,8 +1175,6 @@ void App::updateGravity(double songTime, float dt) {
                      : mode_ == MODE_CAMPAIGN ? Game::hyperdropFrom(voyageRun_.diff())
                      : freeLevels ? Game::hyperdropFrom(freeDiff_) : -1.f;
     const bool hard = from > 0.f;
-    hyperAble_ = hard;
-    if (hard) hyperFrom_ = from;
     // (none during the bonus: the pieces appear at the top, free to move; back once the fall has eased back)
     const bool twentyG = hard && gameRate_ > 0.999f && bonusFall_ < 0.01f &&
                          v >= from - 0.05f && (pace >= 1.29f || (pace >= 1.19f && v >= Game::MAX_VELOCITY - 0.05f));
@@ -1525,6 +1520,7 @@ std::vector<HudText> App::buildHud(float dt) {
     vec2 sc = R_.project(layout::SCORE_ANCHOR);
     hud.push_back({"HOLD", hold.x, hold.y, 1.6f * s, 0.62f, false, true, HUD_LABEL});
     hud.push_back({"NEXT", next.x, next.y, 1.6f * s, 0.62f, false, true, HUD_LABEL});
+    float end = 166; // the foot of its last line (in s, from the anchor): here LEVEL's
     if (timedMode()) {
         // a timed mode's: the time, large, the lines (40 LINES: of how many), the record; GARBAGE has its level too
         const vec2 l = R_.project(vec3(layout::LEFT_COLUMN[0], 0.f, 0.f)), r = R_.project(vec3(layout::LEFT_COLUMN[2], 0.f, 0.f));
@@ -1544,9 +1540,11 @@ std::vector<HudText> App::buildHud(float dt) {
             hud.push_back({std::to_string(game_.level()) + (game_.level() >= Game::MAX_LEVEL ? " MAX" : ""), sc.x, sc.y + (y + 20) * s, 2.8f * s, 0.9f, false, true, HUD_VALUE});
             y += 58;
         }
+        end = y - 18;
         if (const int64_t best = records_.best(freeRun_.mode, freeDiff_); best > 0) {
             hud.push_back({"BEST", sc.x, sc.y + y * s, 1.6f * s, 0.5f, false, true, HUD_LABEL});
             hud.push_back({freemodes::clock(best), sc.x, sc.y + (y + 19) * s, 2.f * s, 0.6f, false, true, HUD_VALUE});
+            end = y + 37;
         }
     } else {
     hud.push_back({"SCORE", sc.x, sc.y - 2 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
@@ -1555,7 +1553,7 @@ std::vector<HudText> App::buildHud(float dt) {
     hud.push_back({std::to_string(game_.lines()), sc.x, sc.y + 80 * s, 2.8f * s, 0.9f, false, true, HUD_VALUE});
     const bool voyage = mode_ == MODE_CAMPAIGN && voyageRun_.active();
     if (voyage) {
-        // the Voyage's level, of how many (its velocity is on the gauge under it)
+        // the Voyage's level, of how many
         hud.push_back({"LEVEL", sc.x, sc.y + 122 * s, 1.6f * s, 0.62f, false, true, HUD_LABEL});
         hud.push_back({std::to_string(voyageRun_.level() + 1) + "/" + std::to_string(campaign_.levels()), sc.x, sc.y + 142 * s, 2.8f * s,
                        0.9f, false, true, HUD_VALUE});
@@ -1569,30 +1567,12 @@ std::vector<HudText> App::buildHud(float dt) {
                        : menuEnabled_ && mode_ == MODE_FREE ? freeBest_[freeDiff_] : game_.best(); best > 0) {
         hud.push_back({"BEST", sc.x, sc.y + 184 * s, 1.6f * s, 0.5f, false, true, HUD_LABEL});
         hud.push_back({text::thousands(best), sc.x, sc.y + 204 * s, 2.f * s, 0.6f, false, true, HUD_VALUE});
+        end = 222;
     }
     }
-    // The speed gauge under the panel: the velocity on a log scale (level 1 .. MAX_VELOCITY, so the slow ones still
-    // fill some of it), the hyperdrop's zone from where it can happen on (HARD 30, EXPERT 24), "SPEED" under it and
-    // "HYPERDROP" in the accent while it is on. (none in the timed modes)
-    if (timedMode()) R_.setSpeed(Renderer::Speed{});
-    else {
-        const float lnMax = std::log(Game::MAX_VELOCITY);
-        const float pos = std::log(std::clamp(gravityV_, 1.f, Game::MAX_VELOCITY)) / lnMax;
-        speedPos_ = speedPos_ < 0.f ? pos : approach(speedPos_, pos, 4.f, dt);
-        speedHot_ = approach(speedHot_, game_.twentyG() ? 1.f : 0.f, 6.f, dt);
-        const float bw = 80.f * s, by = sc.y + 248.f * s;
-        Renderer::Speed sp;
-        sp.x = sc.x - bw * 0.5f;
-        sp.y = by;
-        sp.w = bw;
-        sp.pos = speedPos_;
-        sp.zone = hyperAble_ ? std::log(hyperFrom_) / lnMax : -1.f;
-        sp.hot = speedHot_;
-        sp.alpha = 1.f;
-        R_.setSpeed(sp);
-        const bool hot = speedHot_ > 0.5f;
-        hud.push_back({hot ? "HYPERDROP" : "SPEED", sc.x, by + 12 * s, 1.4f * s, hot ? 0.7f : 0.5f, hot, true, HUD_LABEL});
-    }
+    // (where the column ends, for the plates behind it)
+    const float unit = layout::project(vec3(0.f), w, h).y - layout::project(vec3(0.f, 1.f, 0.f), w, h).y;
+    layout::SCORE_FOOT = approach(layout::SCORE_FOOT, layout::SCORE_ANCHOR.y - end * s / unit, 6.f, dt);
     if (game_.combo() > 0) {
         vec2 c = R_.project(layout::COMBO_ANCHOR);
         hud.push_back({"COMBO " + std::to_string(game_.combo()), c.x, c.y, 2.f * s, 0.8f, true, true, HUD_NOTICE});

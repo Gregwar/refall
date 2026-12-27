@@ -69,25 +69,4 @@ void Rings::draw(Canvas& cv, Theme place, int sunX, int sunY, int bottom, const 
         }
 }
 
-void Rings::light(Canvas& cv, const Variant& V, const Palette& P, int x0, int y0, int x1, int y1) const {
-    if (rings_.empty()) return;
-    float near = 0; // the newest ring's
-    for (const Ring& g : rings_) near = std::max(near, (1.f - smoothstepf(0.f, FADE, g.out)) * (0.2f + 0.2f * std::exp(-3.f * std::max(0.f, (float)(beat_ - g.born)))));
-    const float mid = y0 + 96.f, reach = 90.f;
-    for (int side = 0; side < 2; side++) {
-        const float amt = near * ((V.sunX >= 0.5f) == (side == 1) ? 1.f : 0.5f);
-        for (int y = std::max(0, y0 - 20); y < std::min(y1, cv.h); y++) {
-            const float a = amt * saturate(1.25f - std::fabs(y - mid) / reach);
-            int lit = 0;
-            for (int i = 0; i < x1 - x0 && lit < 3; i++) { // the first block a ray meets in this row
-                const int x = side ? x1 - 1 - i : x0 + i;
-                if (!cv.in(x, y) || cv.kind(x, y) != K_STACK) { if (lit) break; continue; }
-                if (lit == 0 ? dith(a * 1.5f, x, y) : dith((a - 0.35f * lit) * 1.2f, x, y))
-                    cv.set(x, y, lit == 0 ? V.sun : P.lighter[cv.get(x, y)], K_STACK);
-                lit++;
-            }
-        }
-    }
-}
-
 } // namespace pixu
