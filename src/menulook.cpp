@@ -276,11 +276,11 @@ float MenuLook::say(float x, float y, float h, const std::string& key, const std
     return w + text(REG, what, x + w, y + h * 0.27f, h * 0.76f, withA(WHITE, a), -1, 0.1f);
 }
 
-float MenuLook::button(float x, float y, const std::string& s, bool main, Menu::What what) {
-    const float h = 92, w = width(REG, s, 40, 0.12f) + 92;
+float MenuLook::button(float x, float y, const std::string& s, bool main, Menu::What what, float size, float pad) {
+    const float h = 92, w = width(REG, s, size, 0.12f) + 2 * pad;
     if (main) rect(x, y - h * 0.5f, w, h, GOLD, h * 0.5f);
     else p.rrectLine(X(x), Y(y - h * 0.5f), w * k, h * k, h * 0.5f * k, 3 * k, hex(0xffffff, 0.75f), 1.f);
-    text(main ? BOLD : REG, s, x + w * 0.5f + 2.4f, y + 14, 40, main ? NIGHT : WHITE, 0, 0.12f);
+    text(main ? BOLD : REG, s, x + w * 0.5f + 2.4f, y + 0.35f * size, size, main ? NIGHT : WHITE, 0, 0.12f);
     hit(x, y - h * 0.5f, w, h, what);
     return w;
 }
@@ -566,11 +566,12 @@ void MenuLook::slots(float a) {
     back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
     const int n = (int)v.slots.size();
     // each slot on a card of its own; the choices of the one in use under it (inside it, upright)
-    const float gap = 36, pad = 44, cw = pt ? w : (w + gap) / (float)std::max(1, n), ch = pt ? 0.29f * (BOT - TOP) : 0;
-    const float tall = pt ? ch - gap : 422;
+    const float gap = 36, pad = 44, cw = pt ? w : (w + gap) / (float)std::max(1, n), st = apart(66);
+    float top = y0 + 70; // (upright, one under another: the one in use taller, its choices inside)
     for (int i = 0; i < n; i++) {
         const Slot& s = v.slots[(size_t)i];
-        const float cx = pt ? x : x + (float)i * cw, cy = y0 + 70 + (pt ? (float)i * ch : 0.f), wide = pt ? w : cw - gap;
+        const float cx = pt ? x : x + (float)i * cw, cy = top, wide = pt ? w : cw - gap, tall = !pt ? 422 : s.inUse ? 420 + st : 316;
+        if (pt) top += tall + gap;
         const float xx = cx + pad, y = cy + 82;
         const float on = ease(6480 + i, i == v.slot ? 1.f : 0.f, 14.f);
         const Col ink = hex(0xffffff, lerpf(DIM, 1.f, on));
@@ -582,8 +583,8 @@ void MenuLook::slots(float a) {
         text(LIGHT, s.empty ? "EMPTY" : std::to_string(s.percent) + "%", xx - 3, y + 128, 112, ink, -1, 0.02f);
         const float q = y + 190;
         text(REG, s.points, xx, q, 32, ink, -1, 0.06f);
-        text(REG, s.played, pt ? xx + 420 : xx, pt ? q : q + 46, 32, ink, -1, 0.06f);
-        if (s.unlocked) text(REG, "UNLOCKED", pt ? xx + 720 : xx, pt ? q : q + 92, 32, ink, -1, 0.06f);
+        text(REG, s.played, pt ? cx + 0.5f * wide : xx, pt ? q : q + 46, 32, ink, pt ? 0 : -1, 0.06f);
+        if (s.unlocked) text(REG, "UNLOCKED", pt ? cx + wide - pad : xx, pt ? q : q + 92, 32, ink, pt ? 1 : -1, 0.06f);
         if (!s.inUse) continue;
         const float ay = pt ? q + 90 : cy + tall + 74;
         const bool here = i == v.slot;
@@ -592,7 +593,6 @@ void MenuLook::slots(float a) {
             if (sel && here) rect(lx, ly + 14, tw, 5, GOLD);
             return tw;
         };
-        const float st = apart(66);
         const auto reach = [&](float lx, float ly, float lw, Menu::What what, int at) { hit(lx - 20, ly - 12 - st * 0.5f, lw + 40, st, what, at); };
         if (!v.slotNote.empty()) text(REG, v.slotNote, xx, ay, 38, WHITE, -1, 0.06f);
         else if (v.confirm) {

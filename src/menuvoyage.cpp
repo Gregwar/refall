@@ -295,7 +295,7 @@ void MenuLook::marks(float on) {
     const float a = on * (1.f - ss(0.f, 0.4f, wideE_));
     if (a <= 0.f) return;
     fade(a);
-    const float x0 = v.portrait ? 70.f : 110.f, g = std::min(30.f, (VW - 2.f * x0) / (float)std::max(1, n() - 1)), y = v.portrait ? BOT - 50.f : VH - 34.f;
+    const float x0 = v.portrait ? 70.f : 110.f, g = std::min(30.f, (VW - 2.f * x0) / (float)std::max(1, n() - 1)), y = v.portrait ? std::min(VH - 30.f, std::max(BOT - 50.f, TOP + 1750.f)) : VH - 34.f; // (upright, always under the words)
     for (int i = 0; i < n(); i++) {
         const Level& l = v.levels[(size_t)i];
         const float s = ease(6700 + i, i == v.level ? 1.f : 0.f, 16.f), x = x0 + g * (float)i, r = std::min(5.f, 0.3f * g);
@@ -368,10 +368,23 @@ void MenuLook::hints(float x, float y, float a) {
         live_ = was && near > 0.6f;
         if (near > 0.f) {
             fade(a * near);
+            struct B { const char* s; bool main; Menu::What what; };
+            std::vector<B> row;
+            if (open) row.push_back({"PLAY", true, Menu::T_PLAY});
+            if (n() > 1) row.push_back({"ALL LEVELS", false, Menu::T_WIDE});
+            const bool beat = v.level != v.next;
+            if (beat && v.portrait) row.push_back({"LEVEL TO BEAT", false, Menu::T_TO_BEAT}); // (upright, all on one line, closer together if need be)
+            float gap = 34, pad = 46, size = 40, words = 0;
+            for (const B& b : row) words += width(REG, b.s, size, 0.12f);
+            const float room = VW - 2 * x, k = (float)row.size();
+            if (words + 2 * pad * k + gap * (k - 1) > room) {
+                gap = 18;
+                pad = 28;
+                size *= std::min(1.f, (room - 2 * pad * k - gap * (k - 1)) / words);
+            }
             float bx = x;
-            if (open) bx += button(bx, yb, "PLAY", true, Menu::T_PLAY) + 34;
-            if (n() > 1) button(bx, yb, "ALL LEVELS", false, Menu::T_WIDE);
-            if (v.level != v.next) button(x, yb + apart(116), "LEVEL TO BEAT", false, Menu::T_TO_BEAT);
+            for (const B& b : row) bx += button(bx, yb, b.s, b.main, b.what, size, pad) + gap;
+            if (beat && !v.portrait) button(x, yb + apart(116), "LEVEL TO BEAT", false, Menu::T_TO_BEAT);
         }
         live_ = was && far > 0.6f;
         if (far > 0.f) {
