@@ -1,193 +1,95 @@
-// PRISM: glass cubes in the dark, crossed by slow beams of light.
+// PRISM: a black, empty room, a stack of clear glass, and the light that comes out of it.
 //
-// One world: a near-black room (a breath of depth in the backdrop, a dark polished floor under the well that
-// mirrors the light faintly) where light is the subject. The pieces are cubes of optical glass, one cube per cell,
-// delicately tinted per piece type: nearly invisible where no light falls (a faint rim, the chamfers catching a
-// dim key light, the back edges seen through the glass: every cube stays readable), coming alive where a beam
-// crosses them (the body glowing in its tint, the chamfers facing the light blazing, caustic veins inside).
+// The light is one thing, the silk (silk.hpp): a veil of luminous color that flows out of the stack's low rows on both
+// sides, under the HUD's columns and up beside them, folding slowly over itself. Each variant is its own play of colors
+// (CRYSTAL the whole spectrum, ROSE QUARTZ from rose to gold, AURORA from green to violet, TUNGSTEN from red to amber,
+// MOONLIGHT from blue to silver). The pieces are clear glass in seven pure colors, each one form: a bright crisp edge, a
+// fine bevel, a light that wanders inside; they read in the dark whatever the silk does. The well is three hairlines.
 //
-// The light: one to three soft beams fall from out of frame through a faint haze (uneven along their length,
-// dust glinting in them) and drift very slowly across the well (a minute or more to cross it). Each beam is a
-// bundle of rays traced on the CPU through the glass in 2D: refraction at each face (the faces cut slightly off
-// square, a hand-made glass), total internal reflection (light piping down through the stack), a Fresnel
-// reflection spawning dimmer beams that bounce off the faces, absorption in the glass's tint (light leaving a rose
-// cube is rose), pools of light where the rays reach the floor (and a dim reflection back up), glints where they
-// cross a face. The light each cube receives lights it (smoothed, so nothing flickers).
+// Staging: a break draws the folds out, the verse deepens them, a chorus lays a second veil over the first; every two beats
+// a slight swell. The falling piece never moves the light. A cleared row comes apart into its cubes, that turn a quarter
+// one after the other like panes of glass, catch the light and go, thin as a hair: from side to side for one row, each row
+// the other way for two or three, from the middle out for four, whose slivers join into threads of light; the silk barely
+// breathes. At a game over the stack turns away the same, row by row from the top. Slow motion cools and slows the light.
 //
-// Staging: calm is one beam in a light haze; mid brings a second from the other side, a glint on a lit cube every
-// bar; a chorus brings a third, low and raking, and the faintest fringes of color. On the drop
-// a cut diamond as wide as the room flies in behind the well and turns a notch on every beat, its reflections
-// jumping from facet to facet (diamond.hpp), the shafts dimmer before it; the well stays black. Out of a drop
-// nothing pulses the room with the beat, no move is jerky; the stack and the HUD never move.
+// The drop: over the seconds before it (MusicState::toDrop) the silk draws together toward the middle and the facets of a
+// great cut diamond begin to show behind the well; it takes the light on the hit, lights all the glass, and gives it back
+// (diamond.hpp). The setup lets the silk flow in, the teardown draws it out.
 //
-// A lock flashes a glint where the piece touched down (a hard drop a brighter one with a few sparks along the
-// contact); a cleared row's cubes vanish at once and the row becomes a short burst of light traced through the
-// same glass (lighting the cubes around it, pooling on the floor; at the real speed, even in
-// slow motion); a quad throws the light into a full spectrum for a few seconds; slow motion is
-// moonlight (cold beams, the haze and dust slowed); game over turns the stack to light, row by row from the top.
-// Before a song the beams open one by one out of the dark, each a thin line of light widening to its full width
-// like a stage light's iris; after it they close one by one the same way, the first beam last.
-//
-// Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like FLUO).
+// Layout contract: a flat view at the reference camera's scale on the board plane.
 #include "universes/prism/prism.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 
 #include "layout.hpp"
 #include "universes/prism/shaders.hpp"
 #include "universes/registry.hpp"
 
-namespace {
-
-// Tenor Sans, SIL Open Font License, see OFL-TenorSans.txt.
-const unsigned char FONT_TENOR[] = {
-#include "universes/prism/TenorSans-Regular.ttf.inc"
-};
-
-namespace shaders = prism_shaders;
 using ugl::set1f;
 using ugl::set1i;
 using ugl::set2f;
 using ugl::set3f;
 using ugl::set4f;
-using ugl::setMat;
 
-GLuint compile(const char* vs, const char* fs, const char* name) {
-    std::string f(fs);
-    f.insert(f.find('\n') + 1, shaders::COMMON_GLSL);
-    return ugl::program(vs, f.c_str(), name);
-}
+namespace {
 
-vec2 v2(float x, float y) { return vec2{x, y}; }
-vec2 add(vec2 a, vec2 b) { return {a.x + b.x, a.y + b.y}; }
-vec2 sub(vec2 a, vec2 b) { return {a.x - b.x, a.y - b.y}; }
-vec2 mul(vec2 a, float s) { return {a.x * s, a.y * s}; }
-float dot2(vec2 a, vec2 b) { return a.x * b.x + a.y * b.y; }
-vec2 norm2(vec2 a) {
-    const float l = std::sqrt(dot2(a, a));
-    return l > 1e-8f ? mul(a, 1.f / l) : v2(0.f, -1.f);
-}
-vec2 reflect2(vec2 d, vec2 n) { return sub(d, mul(n, 2.f * dot2(d, n))); }
-float lum(const vec3& c) { return 0.3f * c.x + 0.5f * c.y + 0.2f * c.z; }
-// the glass tints pushed away from grey (at the same luminance): colored glass, not pastel
-vec3 vivid(const vec3& c, float s) {
-    const float l = lum(c);
-    vec3 v(std::max(0.f, l + (c.x - l) * s), std::max(0.f, l + (c.y - l) * s), std::max(0.f, l + (c.z - l) * s));
-    const float lv = lum(v);
-    return lv > 1e-4f ? v * (l / lv) : v;
-}
-vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
-
-// The variants: the room (backdrop, floor), the two lights, the HUD's text and accent, and the seven glasses
-// (I O T S Z J L), each a delicate tint that still tells the pieces apart.
-struct VariantDef {
-    const char* name;
-    unsigned back, floor, lightA, lightB, text, accent;
-    unsigned tint[7];
-};
-const VariantDef VARIANTS[] = {
-    // clear optical glass, pale tints, a neutral white light
-    {"CRYSTAL", 0x07080b, 0x0d0e12, 0xfff3e4, 0xe4eeff, 0xe6e8ee, 0xfff1dc,
-     {0x8fe6ff, 0xffe08a, 0xc9a2ff, 0x9ff5b8, 0xff9fb2, 0x8fa8ff, 0xffb878}},
-    // a warm tungsten lamp, amber glass and saturated tints, a warm black
-    {"TUNGSTEN", 0x0a0705, 0x120d09, 0xffc584, 0xffdcae, 0xf0e2d0, 0xffbe6a,
-     {0x5fd6c8, 0xffcc4f, 0xcf86ff, 0x9fde66, 0xff6e5c, 0x7a98ff, 0xff9b40}},
-    // moonlight: a cold blue light, jewel glass
-    {"MOONLIGHT", 0x04060c, 0x090c16, 0xc4d8ff, 0xa6c0ff, 0xdbe4f4, 0xa9c6ff,
-     {0x52d4ff, 0xe8e69a, 0xa47aff, 0x5ae0ae, 0xff6c9a, 0x5c7aff, 0xffae76}},
-    // a rose light, pastel glass
-    {"ROSE QUARTZ", 0x09060a, 0x100b11, 0xffd2e2, 0xe6d6ff, 0xf2e4ec, 0xffb3cd,
-     {0xa8e6f2, 0xffd89c, 0xff9fe0, 0xc4ee98, 0xff7f8c, 0xaf9fff, 0xffae6c}},
-    // a pale green light, sea glass
-    {"AURORA", 0x030807, 0x08100e, 0xc6ffe6, 0xb8e8ff, 0xdcf0ea, 0x8fffd0,
-     {0x66ecff, 0xf2ee7e, 0xb08cff, 0x5cff9a, 0xff7090, 0x6690ff, 0xffa65c}},
-};
-constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
-
-// The beams: each falls from out of frame toward an aim point low in the well that drifts slowly from side to
-// side, its angle swaying slowly too (periods of a minute or more).
-struct BeamDef { float theta0, thetaAmp, xC, xAmp, yAim, width, period, phase; };
-const BeamDef BEAMS[3] = {
-    {0.40f, 0.12f, -0.5f, 4.4f, -5.5f, 1.8f, 74.f, 0.3f},  // from the upper left
-    {-0.52f, 0.14f, 1.0f, 4.0f, -6.5f, 1.4f, 97.f, 2.1f},  // from the upper right
-    {1.10f, 0.10f, -1.5f, 2.0f, -7.0f, 1.2f, 61.f, 4.0f},  // low and raking, from the left (the peaks)
+// Tenor Sans, SIL Open Font License, see OFL-TenorSans.txt.
+const unsigned char FONT[] = {
+#include "universes/prism/TenorSans-Regular.ttf.inc"
 };
 
-constexpr float FLOOR_Y = -10.06f;
-constexpr float WELL_VEIL = 0.25f;    // the light let through the black veil over the well's frame
-constexpr float WELL_LIT_GAIN = 1.6f; // the light the board's cubes receive, raised (the stack vivid under the veil)
-constexpr int RAYS = 11;          // rays per beam
-constexpr int SPECTRUM = 6;       // rays a dispersed ray splits into
-constexpr int MAX_SEGS = 7000;
-constexpr float N_GLASS = 1.5f;
-// the light buffer's gains: a shaft in the haze is faint, inside the glass brighter, a pool on the floor brighter
-constexpr float AIR_GAIN = 0.045f, INSIDE_GAIN = 0.22f, POOL_GAIN = 0.2f;
-constexpr float BURST_GAIN = 1.6f;    // a cleared row's rays in the air (brief)
-constexpr float SPECTRAL_GAIN = 2.3f; // a dispersed ray in the air (the colors are dimmer than the white they split)
-constexpr float FAN_K = 1.0f;         // how widely a spectrum fans out leaving the glass (radians per unit of index)
-constexpr float TILT = 0.09f;         // how far off square a face is cut (radians, peak to peak)
-// the spectrum, pure hues from red (bent least) to violet; normalized at init so that the sum is white
-vec3 SPEC[SPECTRUM] = {{1.f, 0.f, 0.f},   {1.f, 0.38f, 0.f}, {0.8f, 1.f, 0.f},
-                       {0.f, 1.f, 0.12f}, {0.f, 0.3f, 1.f},  {0.55f, 0.f, 1.f}};
-bool specNormalized = false;
+// A variant is a tint of the light, its seven glasses (I O T S Z J L) pure colors near one another's from one to the next.
+struct LookDef { const char* name; unsigned light, text, accent, tint[7], play[7]; }; // (play: its colors across the light)
+const LookDef LOOKS[] = {
+    {"CRYSTAL", 0xffffff, 0xe6e8ee, 0xe8ecf4, {0x18c8ff, 0xffc818, 0xa050ff, 0x28dc64, 0xff3048, 0x3060ff, 0xff7a18},
+     {0xff1430, 0xff6a00, 0xffd000, 0x20f060, 0x00c8ff, 0x3048ff, 0xb020ff}},
+    {"TUNGSTEN", 0xffcf98, 0xf0e2d0, 0xffbe6a, {0x20d0e0, 0xffc010, 0xb850ff, 0x68d838, 0xff3830, 0x4868ff, 0xff7810},
+     {0xff1408, 0xff2c00, 0xff5000, 0xff7a00, 0xffa010, 0xffc040, 0xff3020}},
+    {"MOONLIGHT", 0xb4ceff, 0xdbe4f4, 0xa9c6ff, {0x20c4ff, 0xffd440, 0x9450ff, 0x20dca0, 0xff3868, 0x2c5cff, 0xff8438},
+     {0x1020ff, 0x1848ff, 0x1880ff, 0x40b0ff, 0x80c4ff, 0xb4d8ff, 0x4858ff}},
+    {"ROSE QUARTZ", 0xffbcd2, 0xf2e4ec, 0xffb3cd, {0x30ccf4, 0xffc230, 0xd04cff, 0x58dc58, 0xff2c58, 0x6058ff, 0xff7630},
+     {0xff1090, 0xff2494, 0xff448c, 0xff6078, 0xff8c50, 0xffc040, 0xff50c8}},
+    {"AURORA", 0xaaffd8, 0xdcf0ea, 0x8fffd0, {0x18d0f8, 0xf8d420, 0x9c54ff, 0x18e070, 0xff3850, 0x3468ff, 0xff8020},
+     {0x10ff70, 0x00f0a0, 0x00d8d8, 0x10a0ff, 0x4060ff, 0x8038ff, 0xc828ff}},
+};
+constexpr int COUNT = (int)(sizeof(LOOKS) / sizeof(LOOKS[0]));
 
-float hashf(float x) {
-    const float s = std::sin(x * 127.1f + 311.7f) * 43758.5453f;
-    return s - std::floor(s);
-}
+vec3 lin(unsigned v) { return ugl::toLinear(vec3(((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f)); }
+
+constexpr float BOTTOM = -10.f; // the well's
+constexpr float AHEAD = 2.8f;   // how long before a drop the light starts drawing together (seconds of the song)
 
 } // namespace
 
-// =====================================================================================================
-// Setup
-// =====================================================================================================
-
 bool PrismUniverse::init(int width, int height) {
-    if (!specNormalized) {
-        vec3 s(0.f);
-        for (auto& c : SPEC) s += c;
-        for (auto& c : SPEC) c = vec3(c.x / s.x, c.y / s.y, c.z / s.z);
-        specNormalized = true;
-    }
-    progLight_ = compile(shaders::LIGHT_VS, shaders::LIGHT_FS, "prism light");
-    progScene_ = compile(ugl::FULLSCREEN_VS, shaders::SCENE_FS, "prism scene");
-    progCube_ = compile(shaders::CUBE_VS, shaders::CUBE_FS, "prism cube");
-    progFinal_ = compile(ugl::FULLSCREEN_VS, shaders::FINAL_FS, "prism final");
-    progPanel_ = compile(shaders::PANEL_VS, shaders::PANEL_FS, "prism panel");
-
+    using namespace prism_shaders;
+    progAir_ = ugl::program(ugl::FULLSCREEN_VS, AIR_FS, "prism air");
+    progCell_ = ugl::program(CELL_VS, CELL_FS, "prism glass");
+    progOut_ = ugl::program(ugl::FULLSCREEN_VS, OUT_FS, "prism out");
+    progPanel_ = ugl::program(prism_shaders::PANEL_VS, prism_shaders::PANEL_FS, "prism panel");
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
-    glGenBuffers(1, &quadVbo_);
-    glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
+    glGenBuffers(1, &quad_); glGenBuffers(1, &inst_); glGenBuffers(1, &panelVbo_);
+    glGenVertexArrays(1, &cellVao_); glGenVertexArrays(1, &panelVao_);
+    glBindVertexArray(cellVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, quad_);
     glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
-    glGenVertexArrays(1, &instVao_);
-    glGenBuffers(1, &instVbo_);
-    glBindVertexArray(instVao_);
-    glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
-    glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, inst_);
     for (int i = 0; i < 4; i++) {
         glEnableVertexAttribArray(1 + i);
         glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, sizeof(Inst), (void*)(sizeof(float) * 4 * i));
         glVertexAttribDivisor(1 + i, 1);
     }
-    glGenVertexArrays(1, &panelVao_);
-    glGenBuffers(1, &panelVbo_);
     glBindVertexArray(panelVao_);
     glBindBuffer(GL_ARRAY_BUFFER, panelVbo_);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
     glBindVertexArray(0);
-
-    for (int i = 0; i < SLOTS; i++) {
-        acc_[i] = lit_[i] = vec3(0.f);
-        accDir_[i] = litDir_[i] = v2(0.f, 0.f);
-    }
-    for (auto& row : lockT_)
-        for (auto& t : row) t = -9.f;
+    for (auto& r : lockT_) for (float& t : r) t = -9.f;
+    silk_.init();
     diamond_.init();
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
@@ -196,39 +98,29 @@ bool PrismUniverse::init(int width, int height) {
 void PrismUniverse::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
-    const float aspect = (float)width_ / height_;
     const layout::Camera cam = layout::camera(width_, height_);
-    const float hh = cam.dist * std::tan(cam.fovDeg * 0.5f * PI / 180.f), hw = hh * aspect;
-    viewH_ = v2(hw, hh);
-    viewC_ = v2(cam.target.x, cam.target.y);
-    vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
+    const float hh = cam.dist * std::tan(cam.fovDeg * 0.5f * PI / 180.f);
+    viewH_ = {hh * width_ / height_, hh};
+    viewC_ = {cam.target.x, cam.target.y};
     px_ = 2.f * hh / height_;
-    lightT_.destroy();
-    sceneT_.destroy();
-    lightT_.create(std::max(1, width_ / 2), std::max(1, height_ / 2), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    glBindTexture(GL_TEXTURE_2D, lightT_.tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    scene_.destroy();
+    scene_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    silk_.resize(width_, height_);
 }
 
 PrismUniverse::~PrismUniverse() {
+    silk_.destroy();
     diamond_.destroy();
-    lightT_.destroy();
-    sceneT_.destroy();
-    for (GLuint p : {progLight_, progScene_, progCube_, progFinal_, progPanel_}) glDeleteProgram(p);
-    for (GLuint v : {instVao_, panelVao_}) glDeleteVertexArrays(1, &v);
-    for (GLuint b : {quadVbo_, instVbo_, panelVbo_}) glDeleteBuffers(1, &b);
+    scene_.destroy();
+    for (GLuint p : {progAir_, progCell_, progOut_, progPanel_}) glDeleteProgram(p);
+    for (GLuint v : {cellVao_, panelVao_}) glDeleteVertexArrays(1, &v);
+    for (GLuint b : {quad_, inst_, panelVbo_}) glDeleteBuffers(1, &b);
 }
 
-// =====================================================================================================
-// Song, level
-// =====================================================================================================
+// ==================================================================================================== song, HUD
 
 void PrismUniverse::setSong(const SongLook& t, float seconds) {
-    if (t.variant >= 0) variant_ = t.variant % VARIANT_COUNT;
+    if (t.variant >= 0) variant_ = t.variant % COUNT;
     else {
         // the key's hue picks the light; night songs (minor and dark) lean to moonlight or the aurora
         float h = std::fmod(t.hue / TAU, 1.f);
@@ -236,972 +128,336 @@ void PrismUniverse::setSong(const SongLook& t, float seconds) {
         static const int BY_HUE[6] = {0, 3, 1, 4, 2, 0};
         int v = BY_HUE[std::min(5, (int)(h * 6.f))];
         if (t.hasSong && t.minor && t.brightness < 0.42f && (t.seed % 3) != 0) v = (t.seed & 1) ? 2 : 4;
-        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % VARIANT_COUNT;
+        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % COUNT;
         variant_ = v;
     }
-    rng_ = Rng(t.seed ^ 0x9819ull);
-    if (seconds <= 0.f) palSet_ = false;
+    if (seconds <= 0.f) set_ = false;
 }
 
-void PrismUniverse::setLevel(int level, float, float seconds, float impact) {
-    level = std::clamp(level, 0, 2);
-    if (level < 2) inDrop_ = false;
-    if (!hasLevel_ || seconds < 0.1f) {
-        hasLevel_ = true;
-        level_ = level;
-        lv_ = lvFrom_ = lvTo_ = (float)level;
-        lvT_ = 1.f;
-        return;
-    }
-    const bool rising = level > level_;
-    level_ = level;
-    lvFrom_ = lv_;
-    lvTo_ = (float)level;
-    lvT_ = 0.f;
-    lvDur_ = std::clamp(seconds, rising ? 1.0f + 0.8f * (1.f - impact) : 2.5f, 6.f);
+void PrismUniverse::setLevel(int level, float, float seconds, float) {
+    level_ = std::clamp(level, 0, 2);
+    if (level_ < 2) inDrop_ = false;
+    if (!hasLevel_ || seconds < 0.1f) lv_ = (float)level_;
+    hasLevel_ = true;
 }
-
-void PrismUniverse::drop(float strength) {
-    if (level_ >= 2) inDrop_ = true;
-    dropT_ = 0.f;
-    dropAmp_ = 0.6f + 0.4f * saturate(strength);
-}
-
-vec2 PrismUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
 TransitionHints PrismUniverse::hints() const {
-    const VariantDef& d = VARIANTS[variant_];
+    const LookDef& d = LOOKS[variant_];
     TransitionHints h;
-    h.background = ugl::toLinear(hex(d.back));
-    h.ink = ugl::toLinear(hex(d.text)) * 0.8f;
-    h.accent = ugl::toLinear(hex(d.lightA));
+    h.background = vec3(0.f);
+    h.ink = lin(d.text) * 0.8f;
+    h.accent = lin(d.light);
     h.light = false;
     h.styles = TS_INK | TS_LUMA | TS_REBUILD;
     return h;
 }
 
-// =====================================================================================================
-// The glass
-// =====================================================================================================
-
-void PrismUniverse::buildGlass(const Game& g) {
-    boxes_.clear();
-    loose_.clear();
-    for (auto& c : byCol_) c.clear();
-    gx0_ = gy0_ = 1e9f;
-    gx1_ = gy1_ = -1e9f;
-    auto put = [&](vec2 c, int slot, int type, bool onGrid, int col) {
-        GBox b;
-        b.c = c;
-        b.slot = slot;
-        b.type = type;
-        b.seed = hashf((float)slot * 1.618f + 0.37f);
-        const int i = (int)boxes_.size();
-        boxes_.push_back(b);
-        if (onGrid && col >= 0 && col < Game::W) byCol_[col].push_back(i);
-        else loose_.push_back(i);
-        gx0_ = std::min(gx0_, c.x - 0.5f);
-        gx1_ = std::max(gx1_, c.x + 0.5f);
-        gy0_ = std::min(gy0_, c.y - 0.5f);
-        gy1_ = std::max(gy1_, c.y + 0.5f);
-    };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
-        for (int x = 0; x < Game::W; x++) {
-            const Cell& c = g.cell(x, y);
-            if (c.type < 0) continue;
-            const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            put(v2(p.x, p.y), y * Game::W + x, c.type, true, x);
-        }
-    if (g.hasPiece() && !g.over()) {
-        const Piece& p = g.piece();
-        int cells[4][2];
-        g.pieceCells(p, cells);
-        const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
-        const bool onGrid = std::fabs(dx) < 1e-3f;
-        for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
-            const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            put(v2(w.x, w.y), Game::W * Game::H + i, p.type, onGrid, cells[i][0]);
-        }
-    }
-}
-
-int PrismUniverse::boxAt(vec2 p) const {
-    auto inside = [&](int i) {
-        const GBox& b = boxes_[i];
-        return std::fabs(p.x - b.c.x) < 0.5f && std::fabs(p.y - b.c.y) < 0.5f;
-    };
-    const int col = (int)std::floor(p.x + 5.f);
-    if (col >= 0 && col < Game::W)
-        for (int i : byCol_[col])
-            if (inside(i)) return i;
-    for (int i : loose_)
-        if (inside(i)) return i;
-    return -1;
-}
-
-// The nearest cube a ray in the air enters before tMax: its distance, its index and the face's outward normal.
-bool PrismUniverse::hitGlass(vec2 o, vec2 d, float tMax, float& tBest, int& best, vec2& nrm) const {
-    if (boxes_.empty()) return false;
-    // clip to the glass's bounds first
-    float t0 = 0.f, t1 = tMax;
-    const float lo[2] = {gx0_, gy0_}, hi[2] = {gx1_, gy1_}, oo[2] = {o.x, o.y}, dd[2] = {d.x, d.y};
-    for (int a = 0; a < 2; a++) {
-        if (std::fabs(dd[a]) < 1e-7f) {
-            if (oo[a] < lo[a] || oo[a] > hi[a]) return false;
-            continue;
-        }
-        float ta = (lo[a] - oo[a]) / dd[a], tb = (hi[a] - oo[a]) / dd[a];
-        if (ta > tb) std::swap(ta, tb);
-        t0 = std::max(t0, ta);
-        t1 = std::min(t1, tb);
-        if (t0 > t1) return false;
-    }
-    best = -1;
-    tBest = tMax;
-    auto test = [&](int i) {
-        const GBox& b = boxes_[i];
-        float tn = -1e9f, tf = 1e9f;
-        vec2 n{0.f, 0.f};
-        const float bc[2] = {b.c.x, b.c.y};
-        for (int a = 0; a < 2; a++) {
-            if (std::fabs(dd[a]) < 1e-7f) {
-                if (std::fabs(oo[a] - bc[a]) >= 0.5f) return;
-                continue;
-            }
-            float ta = (bc[a] - 0.5f - oo[a]) / dd[a], tb = (bc[a] + 0.5f - oo[a]) / dd[a];
-            float sgn = -1.f;
-            if (ta > tb) { std::swap(ta, tb); sgn = 1.f; }
-            if (ta > tn) {
-                tn = ta;
-                n = a == 0 ? v2(sgn, 0.f) : v2(0.f, sgn);
-            }
-            tf = std::min(tf, tb);
-        }
-        if (tn > 1e-4f && tn <= tf && tn < tBest) {
-            tBest = tn;
-            best = i;
-            nrm = n;
-        }
-    };
-    const float xa = o.x + d.x * t0, xb = o.x + d.x * t1;
-    const int c0 = std::max(0, (int)std::floor(std::min(xa, xb) + 5.f)), c1 = std::min(Game::W - 1, (int)std::floor(std::max(xa, xb) + 5.f));
-    for (int c = c0; c <= c1; c++)
-        for (int i : byCol_[c]) test(i);
-    for (int i : loose_) test(i);
-    return best >= 0;
-}
-
-// =====================================================================================================
-// The light
-// =====================================================================================================
-
-void PrismUniverse::emitShaft(vec2 a, vec2 b, float w0, float w1, vec3 c, float gain, float fade) {
-    if (segs_ >= MAX_SEGS) return;
-    segs_++;
-    const float i1 = std::pow(w0 / std::max(w1, 1e-3f), 0.6f) * fade;
-    light_.push_back({{a.x, a.y, b.x, b.y}, {w0, w1, gain, gain * i1}, {c.x, c.y, c.z, 0.f}, {0.f, 0.f, 0.f, 0.f}});
-}
-
-void PrismUniverse::emitGlint(vec2 p, vec3 c, float size) {
-    if (glow_.size() > 600 || size < 0.02f) return;
-    glow_.push_back({{p.x, p.y, 0.f, 0.f}, {size, 0.f, 0.5f, 0.f}, {c.x, c.y, c.z, 2.f}, {0.f, 0.f, 0.f, 0.f}});
-}
-
-// One ray through the room: straight in the air, refracted into a cube, piped by total internal reflection,
-// refracted out; a part reflected at each face (a dimmer ray of its own), a part absorbed in the glass's tint;
-// split into a spectrum at its first cube when the light disperses. Reaching the floor, it pools there and a
-// little of it is reflected back up.
-void PrismUniverse::trace(Ray first) {
-    stack_.clear();
-    stack_.push_back(first);
-    const float x0 = viewC_.x - viewH_.x - 2.f, x1 = viewC_.x + viewH_.x + 2.f;
-    const float y0 = viewC_.y - viewH_.y - 2.f, y1 = viewC_.y + viewH_.y + 2.f;
-    while (!stack_.empty() && segs_ < MAX_SEGS) {
-        Ray r = stack_.back();
-        stack_.pop_back();
-        for (int step = 0; step < 28 && segs_ < MAX_SEGS; step++) {
-            const float I = lum(r.c);
-            if (I < 0.003f) break;
-            if (r.box < 0) {
-                // ---- in the air: to the view's edge, the floor or the next cube
-                float tv0 = -1e9f, tv1 = 1e9f;
-                {
-                    const float lo[2] = {x0, y0}, hi[2] = {x1, y1}, oo[2] = {r.o.x, r.o.y}, dd[2] = {r.d.x, r.d.y};
-                    for (int a = 0; a < 2; a++) {
-                        if (std::fabs(dd[a]) < 1e-7f) continue;
-                        float ta = (lo[a] - oo[a]) / dd[a], tb = (hi[a] - oo[a]) / dd[a];
-                        if (ta > tb) std::swap(ta, tb);
-                        tv0 = std::max(tv0, ta);
-                        tv1 = std::min(tv1, tb);
-                    }
-                }
-                if (tv1 <= 1e-4f || tv0 > tv1) break;
-                float tEnd = tv1;
-                bool floorHit = false;
-                if (r.d.y < -1e-4f) {
-                    const float tf = (FLOOR_Y - r.o.y) / r.d.y;
-                    if (tf > 1e-4f && tf < tEnd) { tEnd = tf; floorHit = true; }
-                }
-                if (r.fall > 0.f) {
-                    // a burst's ray reaches only so far
-                    const float reach = 3.f / r.fall;
-                    if (reach < tEnd) { tEnd = reach; floorHit = false; }
-                }
-                float tg;
-                int b;
-                vec2 n;
-                const bool hit = hitGlass(r.o, r.d, tEnd, tg, b, n);
-                if (hit) { tEnd = tg; floorHit = false; }
-                const vec2 p = add(r.o, mul(r.d, tEnd));
-                const float w1 = r.w + r.dw * tEnd;
-                const float fade = r.fall > 0.f ? std::exp(-r.fall * tEnd) : 1.f;
-                emitShaft(r.o, p, r.w, w1, r.c, r.g * (r.split ? AIR_GAIN * SPECTRAL_GAIN : AIR_GAIN * airK_), fade);
-                r.c = r.c * (std::pow(r.w / std::max(w1, 1e-3f), 0.6f) * fade);
-                r.w = w1;
-                if (!hit) {
-                    if (!floorHit || lum(r.c) < 0.003f) break;
-                    // a pool of light on the polished floor, and a dim reflection back up
-                    light_.push_back({{p.x, FLOOR_Y - 0.32f, 0.45f + r.w * 0.8f, 0.24f}, {0.f, 0.f, POOL_GAIN * std::min(r.g, 1.5f), 0.f},
-                                      {r.c.x, r.c.y, r.c.z, 1.f}, {0.f, 0.f, 0.f, 0.f}});
-                    if (r.depth >= 1) break;
-                    r.d.y = -r.d.y;
-                    r.c = r.c * 0.07f;
-                    r.w *= 1.5f;
-                    r.o = p;
-                    r.depth++;
-                    continue;
-                }
-                // ---- entering a cube: the face is cut slightly off square (hand-made glass)
-                const GBox& B = boxes_[b];
-                const float tilt = (hashf(B.seed * 91.3f + n.x * 3.1f + n.y * 7.7f) - 0.5f) * TILT;
-                const vec2 nt = v2(n.x * std::cos(tilt) - n.y * std::sin(tilt), n.x * std::sin(tilt) + n.y * std::cos(tilt));
-                const float cosi = std::max(0.05f, -dot2(r.d, nt));
-                const float R0 = 0.04f, R = std::min(0.35f, 1.8f * (R0 + (1.f - R0) * std::pow(1.f - cosi, 5.f)));
-                if (r.depth < 1 && I * R > 0.025f) {
-                    Ray s = r;
-                    s.w = r.w * 1.6f;
-                    s.d = norm2(reflect2(r.d, nt));
-                    if (dot2(s.d, n) <= 0.05f) s.d = norm2(reflect2(r.d, n));
-                    s.c = r.c * R;
-                    s.o = p;
-                    s.depth = r.depth + 1;
-                    if (!r.split && disp_ > 0.02f) {
-                        // dispersing light: the face's reflection diffracts too, a spectrum fanning off the glass
-                        const vec2 d0 = s.d;
-                        for (int k = 0; k < SPECTRUM; k++) {
-                            Ray q = s;
-                            q.split = true;
-                            q.n = N_GLASS + disp_ * (2.f * k / (SPECTRUM - 1) - 1.f);
-                            const float ang = (q.n - N_GLASS) * FAN_K;
-                            const float ca = std::cos(ang), sa = std::sin(ang);
-                            q.d = v2(d0.x * ca - d0.y * sa, d0.x * sa + d0.y * ca);
-                            if (dot2(q.d, n) <= 0.05f) q.d = d0;
-                            q.c = s.c * SPEC[k];
-                            q.dw = 0.01f + 0.07f * disp_;
-                            stack_.push_back(q);
-                        }
-                    } else {
-                        stack_.push_back(s);
-                    }
-                }
-                const vec3 cin = r.c * (1.f - R);
-                auto refractIn = [&](float nIdx) {
-                    const float eta = 1.f / nIdx;
-                    const float k = 1.f - eta * eta * (1.f - cosi * cosi);
-                    vec2 t = add(mul(r.d, eta), mul(nt, eta * cosi - std::sqrt(std::max(0.f, k))));
-                    t = norm2(t);
-                    if (dot2(t, n) > -0.05f) t = norm2(sub(t, mul(n, 0.2f)));
-                    return t;
-                };
-                if (!r.split && disp_ > 0.02f) {
-                    for (int k = 0; k < SPECTRUM; k++) {
-                        Ray s = r;
-                        s.split = true;
-                        s.n = N_GLASS + disp_ * (2.f * k / (SPECTRUM - 1) - 1.f);
-                        s.c = cin * SPEC[k];
-                        s.d = refractIn(s.n);
-                        s.o = p;
-                        s.box = b;
-                        stack_.push_back(s);
-                    }
-                    break;
-                }
-                r.d = refractIn(r.n);
-                r.c = cin;
-                r.o = p;
-                r.box = b;
-                continue;
-            }
-            // ---- inside a cube: to its far face
-            const GBox& B = boxes_[r.box];
-            const float tx = r.d.x > 1e-7f ? (B.c.x + 0.5f - r.o.x) / r.d.x : r.d.x < -1e-7f ? (B.c.x - 0.5f - r.o.x) / r.d.x : 1e9f;
-            const float ty = r.d.y > 1e-7f ? (B.c.y + 0.5f - r.o.y) / r.d.y : r.d.y < -1e-7f ? (B.c.y - 0.5f - r.o.y) / r.d.y : 1e9f;
-            const float t = std::max(0.f, std::min(tx, ty));
-            const vec2 n = tx < ty ? v2(r.d.x > 0.f ? 1.f : -1.f, 0.f) : v2(0.f, r.d.y > 0.f ? 1.f : -1.f);
-            const vec2 p = add(r.o, mul(r.d, t));
-            emitShaft(r.o, p, r.w, r.w, r.c, INSIDE_GAIN * std::min(r.g, 1.5f));
-            if (B.slot >= 0 && B.slot < SLOTS) {
-                acc_[B.slot] += r.c * t;
-                accDir_[B.slot] = add(accDir_[B.slot], mul(r.d, I * t));
-            }
-            // absorbed in the glass's tint
-            {
-                const vec3 tn = tintOf(B.type);
-                const float m = std::max(tn.x, std::max(tn.y, tn.z));
-                const float k = std::min(1.f, t * 0.7f);
-                r.c = vec3(r.c.x * (1.f - k * (1.f - tn.x / m)), r.c.y * (1.f - k * (1.f - tn.y / m)), r.c.z * (1.f - k * (1.f - tn.z / m)));
-            }
-            const int nb = boxAt(add(p, mul(n, 0.02f)));
-            if (nb >= 0 && nb != r.box) {
-                r.o = p;
-                r.box = nb;
-                continue;
-            }
-            const float tilt = (hashf(B.seed * 91.3f + n.x * 3.1f + n.y * 7.7f) - 0.5f) * TILT;
-            const vec2 nt = v2(n.x * std::cos(tilt) - n.y * std::sin(tilt), n.x * std::sin(tilt) + n.y * std::cos(tilt));
-            const float cosi = std::max(0.f, dot2(r.d, nt));
-            const float eta = r.n;
-            const float k = 1.f - eta * eta * (1.f - cosi * cosi);
-            vec2 out{0.f, 0.f};
-            bool tir = k < 0.f;
-            if (!tir) {
-                out = norm2(add(mul(r.d, eta), mul(nt, std::sqrt(k) - eta * cosi)));
-                if (dot2(out, n) < 0.05f) tir = true;
-            }
-            if (tir) {
-                if (++r.bounces > 10) break;
-                vec2 rd = norm2(reflect2(r.d, nt));
-                if (dot2(rd, n) > -0.05f) rd = norm2(reflect2(r.d, n));
-                r.d = rd;
-                r.o = p;
-                continue;
-            }
-            // leaving the glass: a part reflected back inside, the rest refracted out (a dispersed ray fans out)
-            const float c2 = std::max(0.05f, dot2(out, nt));
-            const float R0 = 0.04f, R = std::min(0.5f, 2.f * (R0 + (1.f - R0) * std::pow(1.f - c2, 5.f)));
-            if (r.depth < 2 && I * R > 0.03f) {
-                Ray s = r;
-                s.d = norm2(reflect2(r.d, n));
-                s.c = r.c * R;
-                s.o = p;
-                s.depth = r.depth + 1;
-                stack_.push_back(s);
-            }
-            r.c = r.c * (1.f - R);
-            if (r.split) {
-                // the spectrum fans out: each color bent its own way (the cube's chamfers acting as prisms; much
-                // wider than a real cube would, which is the point)
-                const float s = (n.x * out.y - n.y * out.x) >= 0.f ? 1.f : -1.f;
-                const float ang = (r.n - N_GLASS) * FAN_K * s;
-                const float ca = std::cos(ang), sa = std::sin(ang);
-                vec2 o2 = v2(out.x * ca - out.y * sa, out.x * sa + out.y * ca);
-                if (dot2(o2, n) > 0.08f) out = o2;
-            }
-            r.d = out;
-            r.o = p;
-            r.box = -1;
-            if (r.split) r.dw = 0.01f + 0.07f * disp_;
-        }
-    }
-}
-
-// =====================================================================================================
-// Game events
-// =====================================================================================================
-
-// A cleared row as a light source: each vanished cube sends a short burst of rays out from where it was, in every
-// direction, traced like the beams (refracted and piped through the neighbouring cubes, which light up from it,
-// pooling on the floor, dispersed into spectra in a drop). Nothing is drawn over the row itself: the light is only
-// seen where its rays cross the haze, the glass and the floor.
-void PrismUniverse::emitBurst(const Burst& b) {
-    const float u = b.t / b.life;
-    const float e = smoothstepf(0.f, 0.08f, u) * (1.f - u) * (1.f - u);
-    if (e < 0.01f) return;
-    const int DIRS = 8;
-    for (const vec3& cell : b.cells) {
-        const vec3 c = lerp(tintOf((int)cell.z), vec3(1.f), 0.5f) * (e * b.power * 0.7f);
-        const float j = hashf(cell.x * 7.3f + cell.y * 1.9f) * TAU / DIRS;
-        for (int k = 0; k < DIRS; k++) {
-            const float a = j + k * TAU / DIRS;
-            Ray r;
-            r.d = v2(std::cos(a), std::sin(a));
-            r.o = add(v2(cell.x, cell.y), mul(r.d, 0.2f));
-            r.c = c;
-            r.w = 0.2f;
-            r.dw = 0.03f;
-            r.depth = 1; // no Fresnel offshoots: a burst is brief and dense enough
-            r.box = boxAt(r.o);
-            r.bounces = 0;
-            r.n = N_GLASS;
-            r.split = false;
-            r.g = BURST_GAIN;
-            r.fall = 0.7f;
-            trace(r);
-        }
-    }
-}
-
-void PrismUniverse::onEvent(const GameEvent& ev, const Game&) {
-    switch (ev.type) {
-    case GameEvent::HardDrop:
-        hardK_ = 1.f;
-        break;
-    case GameEvent::Lock: {
-        // the cells keep the light the falling piece had
-        float lowY = 1e9f, sx = 0.f;
-        int nLow = 0, type = 0;
-        for (auto& c : ev.cells) {
-            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
-            lockT_[c.y][c.x] = time_;
-            const vec3 w = layout::cellPos((float)c.x, (float)c.y);
-            for (int i = 0; i < 4; i++) {
-                const int ps = Game::W * Game::H + i;
-                if (pieceCell_[i][0] == c.x && pieceCell_[i][1] == c.y) {
-                    lit_[c.y * Game::W + c.x] = lit_[ps];
-                    litDir_[c.y * Game::W + c.x] = litDir_[ps];
-                }
-            }
-            type = c.type;
-            if (w.y < lowY - 0.1f) { lowY = w.y; sx = w.x; nLow = 1; }
-            else if (std::fabs(w.y - lowY) < 0.1f) { sx += w.x; nLow++; }
-        }
-        for (int i = 0; i < 4; i++) lit_[Game::W * Game::H + i] = vec3(0.f);
-        if (nLow > 0) {
-            // one glint where the piece touched down (a hard drop: brighter, a few sparks along the contact)
-            const vec2 at = v2(sx / nLow, lowY - 0.5f);
-            const vec3 c = lerp(tintOf(type), vec3(1.f), 0.6f);
-            flares_.push_back({at, c * (hardK_ > 0.f ? 2.2f : 1.2f), 0.f, hardK_ > 0.f ? 0.32f : 0.22f, hardK_ > 0.f ? 1.1f : 0.6f, 0.f});
-            if (hardK_ > 0.f)
-                for (int s = -1; s <= 1; s += 2)
-                    for (int i = 0; i < 2; i++) {
-                        Spark sp;
-                        sp.p = v2(at.x + s * (0.4f + 0.5f * nLow * 0.5f), at.y + 0.05f);
-                        sp.v = v2(s * rng_.range(3.f, 6.f), rng_.range(0.3f, 1.6f));
-                        sp.c = c * 1.6f;
-                        sp.t = 0.f;
-                        sp.life = rng_.range(0.18f, 0.3f);
-                        sp.delay = 0.f;
-                        sp.w = 0.03f;
-                        sparks_.push_back(sp);
-                    }
-        }
-        hardK_ = 0.f;
-        break;
-    }
-    case GameEvent::Clear: {
-        bool cleared[Game::H] = {};
-        for (auto& c : ev.cells)
-            if (c.y >= 0 && c.y < Game::H) cleared[c.y] = true;
-        const bool quadClear = ev.count >= 4;
-        // the cubes vanish at once (the board has dropped them) and the row becomes a burst of light
-        {
-            Burst b;
-            for (auto& c : ev.cells) {
-                const vec3 w = layout::cellPos((float)c.x, (float)c.y);
-                b.cells.push_back(vec3(w.x, w.y, (float)c.type));
-            }
-            b.power = quadClear ? 1.5f : 1.f;
-            b.life = quadClear ? 0.6f : 0.42f;
-            if (!b.cells.empty()) bursts_.push_back(b);
-        }
-        if (quadClear) quadT_ = 0.f;
-        // collapse the per-cell light like the board
-        vec3 nl[Game::H][Game::W];
-        vec2 nd[Game::H][Game::W];
-        float nt[Game::H][Game::W];
-        for (int y = 0; y < Game::H; y++)
-            for (int x = 0; x < Game::W; x++) { nl[y][x] = vec3(0.f); nd[y][x] = v2(0.f, 0.f); nt[y][x] = -9.f; }
-        int dst = Game::H - 1;
-        for (int y = Game::H - 1; y >= 0; y--) {
-            if (cleared[y]) continue;
-            for (int x = 0; x < Game::W; x++) {
-                nl[dst][x] = lit_[y * Game::W + x];
-                nd[dst][x] = litDir_[y * Game::W + x];
-                nt[dst][x] = lockT_[y][x];
-            }
-            dst--;
-        }
-        for (int y = 0; y < Game::H; y++)
-            for (int x = 0; x < Game::W; x++) {
-                lit_[y * Game::W + x] = nl[y][x];
-                litDir_[y * Game::W + x] = nd[y][x];
-                lockT_[y][x] = nt[y][x];
-            }
-        break;
-    }
-    case GameEvent::TopOut: {
-        // game over: the stack goes up in light, row by row from the top down
-        int top = Game::H;
-        for (auto& c : ev.cells) top = std::min(top, c.y);
-        for (int y = top; y < Game::H; y++) {
-            Burst b;
-            for (auto& c : ev.cells)
-                if (c.y == y) {
-                    const vec3 w = layout::cellPos((float)c.x, (float)c.y);
-                    b.cells.push_back(vec3(w.x, w.y, (float)c.type));
-                }
-            b.power = 0.6f;
-            b.delay = (y - top) * 0.07f;
-            if (!b.cells.empty()) bursts_.push_back(b);
-        }
-        for (int i = 0; i < SLOTS; i++) lit_[i] = vec3(0.f);
-        break;
-    }
+// Tenor Sans, widely tracked, pale on the black.
+void PrismUniverse::hudLine(const HudText& h, text::Line& out) {
+    text::Font* f = text::font(FONT);
+    const float b = saturate(bridge_.amount), base = h.scale * 12.f, a = saturate(h.alpha);
+    const vec3 ink = ugl::toSrgb(lerp(ink_, bridge_.ink, b)), acc = ugl::toSrgb(lerp(accent_, bridge_.ink, b));
+    float size = 0.82f, track = 0.05f, k = a;
+    vec3 c = h.accent ? acc : ink;
+    switch (h.role) {
+    case HUD_TITLE: size = 1.05f; track = 0.02f; break;
+    case HUD_INFO: size = 0.78f; track = 0.1f; k = a * 0.65f; break;
+    case HUD_SECTION: size = 0.95f; track = 0.4f; c = acc; k = saturate(0.2f + h.alpha * 1.9f); break;
+    case HUD_UNIVERSE: size = 0.9f; track = 0.33f; k = saturate(0.35f + h.alpha * 1.6f); break;
+    case HUD_LABEL: size = 0.66f; track = 0.5f; k = a * 0.55f; break;
+    case HUD_VALUE: size = 1.05f; track = 0.04f; break;
+    case HUD_NOTICE: size = 1.f; track = 0.12f; c = acc; break;
+    case HUD_TOAST: size = 1.25f; track = 0.24f; c = acc; break;
     default: break;
     }
+    out.add(h.text, f, base * size, c, track, k);
 }
 
-// =====================================================================================================
-// The play: cubes, ghost, previews
-// =====================================================================================================
+// ==================================================================================================== the pieces
 
-void PrismUniverse::cubeInst(vec2 pos, float scale, int type, float alpha, float kind, int slot, float flash) {
-    if (alpha <= 0.003f) return;
-    const vec3 t = tintOf(type);
-    vec3 l(0.f);
-    vec2 d{0.f, 0.f};
-    float amb = 1.f;
-    if (slot >= 0 && slot < SLOTS) {
-        // the board's cubes take more of the light than they used to: the beams are veiled in the well, the glass
-        // they cross is not
-        l = lit_[slot] * WELL_LIT_GAIN;
-        d = litDir_[slot];
-    } else {
-        // previews and hold: softly lit from above
-        l = light_a_ * 0.22f;
-        d = v2(0.4f, -0.9f);
-        amb = 1.8f;
-    }
-    if (kind > 1.5f) amb = 1.5f;
-    if (diamond_.k > 0.f && (kind < 0.5f || kind > 1.5f)) {
-        // in the drop the diamond's light reaches every cube, wherever the beams are; it turns with the stone, a
-        // little stronger at each notch, running across the stack
-        const float wave = std::exp(-3.5f * std::max(0.f, diamond_.sinceBeat() - 0.012f * (pos.x + 5.f)));
-        const float want = diamond_.k * (0.85f + 0.3f * wave), have = lum(l);
-        l = l + light_a_ * (std::max(0.f, want - 0.5f * have) / std::max(0.2f, lum(light_a_)));
-        const float a = diamond_.turn() * 2.f + 0.15f * pos.x;
-        d = add(d, mul(v2(std::cos(a), -0.6f - 0.4f * std::sin(a)), want));
-        amb = std::max(amb, lerpf(1.f, 1.6f, diamond_.k));
-    }
-    const float seed = slot >= 0 ? hashf(slot * 0.731f + 2.3f) : hashf(pos.x * 3.1f + pos.y);
-    cubes_.push_back({{pos.x, pos.y, scale, alpha}, {t.x, t.y, t.z, kind}, {l.x, l.y, l.z, flash}, {d.x, d.y, seed, amb}});
+// each cell of the stack in its piece (what is left of it): its neighbours, its place in it
+void PrismUniverse::look(const Game& g) {
+    bool done[Game::H][Game::W] = {};
+    static const int DX[8] = {1, -1, 0, 0, 1, -1, 1, -1}, DY[8] = {0, 0, -1, 1, -1, -1, 1, 1};
+    for (int y = 0; y < Game::H; y++)
+        for (int x = 0; x < Game::W; x++) {
+            if (done[y][x] || g.cell(x, y).type < 0) continue;
+            std::vector<std::pair<int, int>> part{{x, y}};
+            done[y][x] = true;
+            int x0 = x, x1 = x, y0 = y, y1 = y;
+            for (size_t i = 0; i < part.size(); i++)
+                for (int k = 0; k < 4; k++) {
+                    const int a = part[i].first + DX[k], b = part[i].second + DY[k];
+                    if (a < 0 || b < 0 || a >= Game::W || b >= Game::H || done[b][a] || !g.samePiece(part[i].first, part[i].second, a, b)) continue;
+                    done[b][a] = true;
+                    part.push_back({a, b});
+                    x0 = std::min(x0, a); x1 = std::max(x1, a); y0 = std::min(y0, b); y1 = std::max(y1, b);
+                }
+            for (auto& c : part) {
+                Seen& s = seen_[c.second][c.first];
+                s.mask = 0;
+                for (int k = 0; k < 8; k++)
+                    for (auto& o : part)
+                        if (o.first == c.first + DX[k] && o.second == c.second + DY[k]) s.mask |= 1 << k;
+                s.in = {c.first - (x0 + x1) * 0.5f, (y0 + y1) * 0.5f - c.second};
+                s.half = {(x1 - x0 + 1) * 0.5f, (y1 - y0 + 1) * 0.5f};
+            }
+        }
 }
 
-void PrismUniverse::buildCubes(const Game& g) {
+void PrismUniverse::put(vec2 at, float size, int type, float alpha, float kind, const Seen& s, float glint, float gone) {
+    if (type < 0 || alpha < 0.003f) return;
+    const vec3 c = tint_[type];
+    cells_.push_back({{at.x, at.y, size, alpha}, {c.x, c.y, c.z, kind}, {s.in.x, s.in.y, s.half.x, s.half.y}, {(float)s.mask, glint, gone, 0.f}});
+}
+
+void PrismUniverse::pieces(const Game& g) {
+    cells_.clear();
+    look(g);
+    // a whole piece: on the board (off: its glide), or a preview (off: its middle)
+    auto whole = [&](const int (&q)[4][2], int type, vec2 off, float size, float alpha, float kind, bool board) {
+        int x0 = 99, x1 = -99, y0 = 99, y1 = -99;
+        for (auto& c : q) { x0 = std::min(x0, c[0]); x1 = std::max(x1, c[0]); y0 = std::min(y0, c[1]); y1 = std::max(y1, c[1]); }
+        static const int DX[8] = {1, -1, 0, 0, 1, -1, 1, -1}, DY[8] = {0, 0, -1, 1, -1, -1, 1, 1};
+        for (auto& c : q) {
+            if (board && c[1] < Game::HIDDEN - 1) continue;
+            Seen s;
+            for (int k = 0; k < 8; k++) for (auto& o : q) if (o[0] == c[0] + DX[k] && o[1] == c[1] + DY[k]) s.mask |= 1 << k;
+            s.in = {c[0] - (x0 + x1) * 0.5f, (y0 + y1) * 0.5f - c[1]};
+            s.half = {(x1 - x0 + 1) * 0.5f, (y1 - y0 + 1) * 0.5f};
+            vec2 at{off.x + s.in.x * size, off.y + s.in.y * size};
+            if (board) { const vec3 w = layout::cellPos(c[0] + off.x, c[1] + off.y); at = {w.x, w.y}; }
+            put(at, size, type, alpha, kind, s, 0.f, 0.f);
+        }
+    };
+    int q[4][2];
+    if (g.hasPiece() && !g.over()) {
+        const Piece& p = g.piece();
+        Piece gh = p;
+        gh.y = g.ghostY();
+        if (gh.y > p.y) { g.pieceCells(gh, q); whole(q, p.type, {0, 0}, 1.f, 1.f, 1.f, true); }
+    }
+    // (the cleared cubes under the rest: the rows come down over them)
+    for (const Gone& o : gone_) {
+        const float k = o.t / o.life;
+        put(o.at, 1.f, o.type, 1.f, 0.f, o.s, k > 0.f ? o.four : 0.f, k);
+    }
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = time_ - lockT_[y][x];
-            const float flash = age >= 0.f && age < 0.2f ? 0.25f * (1.f - age / 0.2f) : 0.f;
-            cubeInst(v2(p.x, p.y), 1.f, c.type, 1.f, 0.f, y * Game::W + x, flash);
+            put({p.x, p.y}, 1.f, c.type, 1.f, 0.f, seen_[y][x], age < 0.25f ? 0.16f * (1.f - age / 0.25f) : 0.f, 0.f);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
-        int cells[4][2];
-        g.pieceCells(p, cells);
-        Piece gp = p;
-        gp.y = g.ghostY();
-        if (gp.y > p.y) {
-            int gc[4][2];
-            g.pieceCells(gp, gc);
-            for (int i = 0; i < 4; i++) {
-                if (gc[i][1] < Game::HIDDEN) continue;
-                const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
-                cubeInst(v2(w.x, w.y), 1.f, p.type, 1.f, 1.f, -1, 0.f);
-            }
-        }
-        const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
-        for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
-            const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            cubeInst(v2(w.x, w.y), 1.f, p.type, 1.f, 2.f, Game::W * Game::H + i, 0.f);
-        }
+        g.pieceCells(p, q);
+        whole(q, p.type, {g.pieceVisualX() - p.x, g.pieceVisualY() - p.y}, 1.f, 1.f, 0.f, true);
     }
-    auto preview = [&](int type, vec2 center, float sc, float alpha) {
+    auto preview = [&](int type, const vec3& at, float size, float alpha) {
         if (type < 0) return;
-        Piece p{type, 0, 0, 0};
-        int cells[4][2];
-        g.pieceCells(p, cells);
-        float minx = 9, maxx = -9, miny = 9, maxy = -9;
-        for (auto& c : cells) {
-            minx = std::min(minx, (float)c[0]); maxx = std::max(maxx, (float)c[0]);
-            miny = std::min(miny, (float)c[1]); maxy = std::max(maxy, (float)c[1]);
-        }
-        for (int i = 0; i < 4; i++) {
-            const vec2 pos = v2(center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc);
-            cubeInst(pos, sc, type, alpha, 0.f, -1, 0.f);
-        }
+        g.pieceCells(Piece{type, 0, 0, 0}, q);
+        whole(q, type, {at.x, at.y}, size, alpha, 0.f, false);
     };
-    preview(g.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
-    for (int i = 0; i < 3; i++) {
-        const vec3 c = layout::nextCenter(i);
-        if (g.next(i) >= 0) preview(g.next(i), v2(c.x, c.y), layout::previewScale(i), 1.f);
-    }
+    preview(g.holdType(), layout::HOLD_CENTER, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
+    for (int i = 0; i < 3; i++) preview(g.next(i), layout::nextCenter(i), layout::previewScale(i), 1.f);
 }
 
-// =====================================================================================================
-// Text
-// =====================================================================================================
-
-// The HUD's panels (its lettering: hudLine, the host letters it).
-void PrismUniverse::drawHud(const std::vector<HudRect>& panels, float mul) {
-    if (panels.empty()) return;
-    const float bridge = saturate(bridge_.amount);
-    const vec3 acc = lerp(accent_, bridge_.ink, bridge) * mul;
-    const vec3 shadow = ugl::toSrgb(lerp(back_ * 0.5f, bridge_.color, bridge));
-    glUseProgram(progPanel_);
-    set2f(progPanel_, "uRes", (float)width_, (float)height_);
-    glBindVertexArray(panelVao_);
-    glBindBuffer(GL_ARRAY_BUFFER, panelVbo_);
-    for (const HudRect& r : panels) {
-        const float q[12] = {r.x, r.y, r.x + r.w, r.y, r.x + r.w, r.y + r.h, r.x, r.y, r.x + r.w, r.y + r.h, r.x, r.y + r.h};
-        glBufferData(GL_ARRAY_BUFFER, sizeof(q), q, GL_STREAM_DRAW);
-        const vec3 c = r.custom ? r.color : r.accent ? ugl::toSrgb(acc) : shadow;
-        const float a = saturate(r.accent ? r.alpha * 0.35f : r.alpha * 0.9f);
-        glUniform4f(ugl::U(progPanel_, "uColor"), c.x * a, c.y * a, c.z * a, a);
-        glDrawArrays(GL_TRIANGLES, 0, 6);
+// Where the silk leaves the stack: its low rows, so that it passes under the HUD's columns.
+void PrismUniverse::stack(const Game& g, float dt) {
+    int rows = 0;
+    for (int y = Game::H - 1; y >= Game::HIDDEN && rows < 4; y--) {
+        bool any = false;
+        for (int x = 0; x < Game::W; x++) any = any || g.cell(x, y).type >= 0;
+        if (!any) break;
+        rows++;
     }
+    const float h = (float)std::max(1, rows), k = first_ ? 1.f : 1.f - std::exp(-dt * 1.5f);
+    foot_ += (BOTTOM + 0.35f + h * 0.28f - foot_) * k;
+    tall_ += (0.35f + h * 0.2f - tall_) * k;
 }
 
-// The HUD in PRISM's typography, lettered by the host (text.hpp): Tenor Sans, widely tracked capitals, pale on the
-// dark (each line on a soft shadow of the room's black, so it reads across a beam); the section, the notices and the
-// universe's name in the light's own color.
-void PrismUniverse::hudLine(const HudText& h, text::Line& out) {
-    text::Font* tenor = text::font(FONT_TENOR);
-    const float bridge = saturate(bridge_.amount);
-    const vec3 ink = ugl::toSrgb(lerp(text_, bridge_.ink, bridge) * hudMul_);
-    const vec3 acc = ugl::toSrgb(lerp(accent_, bridge_.ink, bridge) * hudMul_);
-    const float s = height_ / 1080.f;
-    const float base = h.scale * 12.f, alpha = saturate(h.alpha);
-    // a bias on the old distance field (8 px of spread at 64 px), in em
-    constexpr float BIAS = 255.f / 16.f / 64.f;
-    float bias = 0.02f, shadowA = 0.85f;
-    auto put = [&](const std::string& t, float size, float track, float dy, const vec3& c, float a, float b) {
-        out.add(t, tenor, size, c, track / size, saturate(a));
-        out.dy = dy;
-        bias = b;
+void PrismUniverse::onEvent(const GameEvent& ev, const Game&) {
+    auto gone = [&](const GameEvent::CellInfo& c, float delay, float life, float four) {
+        if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) return;
+        const vec3 w = layout::cellPos((float)c.x, (float)c.y);
+        gone_.push_back({{w.x, w.y}, c.type, seen_[c.y][c.x], 0.f, delay, life, four});
     };
-    switch (h.role) {
-    case HUD_UNIVERSE: {
-        // the name in the accent, the variant smaller and quieter after it
-        std::string name, var;
-        text::splitUniverse(h.text, name, var);
-        const float sz = base * 0.95f, tr = base * 0.32f, vsz = base * 0.72f, vtr = base * 0.22f;
-        const float a = saturate(0.35f + h.alpha * 1.6f);
-        put(name, sz, tr, 0.f, acc, a, 0.04f);
-        shadowA = 0.8f;
-        if (!var.empty()) {
-            out.add("", tenor, base, acc, (base * 0.9f - tr) / base); // the gap
-            // its cap line (sz - vsz) * 0.75 lower (Tenor Sans's capitals: 0.598 of its size)
-            out.add(var, tenor, vsz, ink, vtr / vsz, a * 0.75f).dy = (0.75f - 0.598f) * (sz - vsz);
+    switch (ev.type) {
+    case GameEvent::Lock:
+        for (auto& c : ev.cells) if (c.x >= 0 && c.y >= 0 && c.x < Game::W && c.y < Game::H) lockT_[c.y][c.x] = time_;
+        break;
+    case GameEvent::Clear: {
+        bool cleared[Game::H] = {};
+        int lo = Game::H, hi = 0;
+        for (auto& c : ev.cells) if (c.y >= 0 && c.y < Game::H) { cleared[c.y] = true; lo = std::min(lo, c.y); hi = std::max(hi, c.y); }
+        const int n = std::max(1, ev.count);
+        for (auto& c : ev.cells) {
+            const int row = hi - c.y; // (from the lowest)
+            const float mid = std::fabs(c.x - 4.5f) - 0.5f;
+            // one row: from one side to the other; more: each the other way; four: all from the middle out
+            const float along = n >= 4 ? mid * 1.9f + row * 0.5f : row % 2 ? 9.f - c.x : (float)c.x;
+            gone(c, 0.013f * along, n >= 4 ? 0.38f : 0.29f, n >= 4 ? 1.f : 0.f);
         }
+        left_ = vec3(layout::cellPos(0.f, (float)hi).y - 0.5f, layout::cellPos(0.f, (float)lo).y + 0.5f, n >= 4 ? 1.5f : 0.10f * n);
+        flare_ = std::max(flare_, 0.05f * n);
+        float t[Game::H][Game::W];
+        for (auto& r : t) for (float& v : r) v = -9.f;
+        int d = Game::H - 1;
+        for (int y = Game::H - 1; y >= 0; y--) {
+            if (cleared[y]) continue;
+            for (int x = 0; x < Game::W; x++) t[d][x] = lockT_[y][x];
+            d--;
+        }
+        std::memcpy(lockT_, t, sizeof(t));
         break;
     }
-    case HUD_TITLE: put(h.text, base * 1.05f, base * 0.02f, 0.f, ink, h.alpha * 1.3f, 0.03f); break;
-    case HUD_INFO: put(h.text, base * 0.78f, base * 0.08f, 0.f, ink, alpha * 0.65f, 0.01f); break;
-    case HUD_SECTION: put(h.text, base * 0.95f, base * 0.38f, 0.f, acc, 0.2f + h.alpha * 1.9f, 0.04f); break;
-    case HUD_LABEL: put(h.text, base * 0.66f, base * 0.34f, 0.f, ink, alpha * 0.55f, 0.01f); break;
-    case HUD_VALUE: put(h.text, base * 1.05f, base * 0.04f, 0.f, ink, alpha, 0.03f); break;
-    case HUD_NOTICE: put(h.text, base * 1.0f, base * 0.12f, 0.f, acc, alpha, 0.03f); break;
-    case HUD_TOAST: put(h.text, base * 1.25f, base * 0.3f, -base * 0.1f, acc, alpha, 0.05f); break;
-    case HUD_TOAST_SUB: put(h.text, base * 0.85f, base * 0.12f, 0.f, ink, alpha, 0.02f); break;
-    case HUD_DIALOG:
-        if (h.scale >= 3.5f * s) put(h.text, base * 1.1f, base * 0.16f, -base * 0.1f, ink, alpha, 0.03f);
-        else put(h.text, base * 0.85f, base * 0.05f, 0.f, h.accent ? acc : ink, alpha, 0.02f);
+    case GameEvent::TopOut:
+        for (auto& c : ev.cells) gone(c, 0.05f + 0.06f * (c.y - Game::HIDDEN) + 0.013f * c.x, 0.34f, 0.f);
         break;
-    default: put(h.text, base * 0.82f, base * 0.04f, 0.f, h.accent ? acc : ink, alpha, 0.02f); break;
+    default: break;
     }
-    // a soft shadow under the letters (bias .26, softness .32 on the old field), then the fill
-    out.look.weight = bias * BIAS;
-    out.look.shadow = ugl::toSrgb(lerp(back_ * 0.5f, bridge_.color, bridge));
-    out.look.shadowA = shadowA;
-    out.look.shadowW = 0.26f * BIAS;
-    out.look.shadowSoft = 0.32f * BIAS;
 }
 
-// =====================================================================================================
-// Frame
-// =====================================================================================================
-
-void PrismUniverse::drawInst(GLuint prog, const std::vector<Inst>& v) {
-    if (v.empty()) return;
-    (void)prog;
-    glBindVertexArray(instVao_);
-    glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
-    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(Inst), v.data(), GL_STREAM_DRAW);
-    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)v.size());
-}
+// ==================================================================================================== the frame
 
 void PrismUniverse::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
     {
-        const VariantDef& d = VARIANTS[variant_];
-        const float k = palSet_ ? 1.f - std::exp(-dt * 1.2f) : 1.f;
-        palSet_ = true;
-        back_ = lerp(back_, ugl::toLinear(hex(d.back)), k);
-        floor_ = lerp(floor_, ugl::toLinear(hex(d.floor)), k);
-        light_a_ = lerp(light_a_, ugl::toLinear(hex(d.lightA)), k);
-        light_b_ = lerp(light_b_, ugl::toLinear(hex(d.lightB)), k);
-        text_ = lerp(text_, ugl::toLinear(hex(d.text)), k);
-        accent_ = lerp(accent_, ugl::toLinear(hex(d.accent)), k);
-        for (int i = 0; i < 7; i++) tint_[i] = lerp(tint_[i], vivid(ugl::toLinear(hex(d.tint[i])), 1.55f), k);
+        const LookDef& d = LOOKS[variant_];
+        const float k = set_ ? 1.f - std::exp(-dt * 1.2f) : 1.f;
+        set_ = true;
+        white_ = lerp(white_, lin(d.light), k);
+        ink_ = lerp(ink_, lin(d.text), k);
+        accent_ = lerp(accent_, lin(d.accent), k);
+        for (int i = 0; i < 7; i++) tint_[i] = lerp(tint_[i], lin(d.tint[i]), k);
+        for (int i = 0; i < 7; i++) play_[i] = lerp(play_[i], lin(d.play[i]), k);
     }
-    slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.2f, dt);
-    dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
-    const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.3f, slow_);
-    const float bridge = saturate(bridge_.amount);
-
-    float swell = 0.f;
+    const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
+    slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.5f, dt);
+    dim_ = approach(dim_, f.paused ? 1.f : f.dim ? 0.5f : 0.f, 3.f, dt);
+    const float spb = 60.f / std::clamp(music.hasSong ? music.bpm : 120.f, 60.f, 200.f);
     if (!f.paused) {
         time_ += dt;
-        world_ += wdt;
-        if (lvT_ < 1.f) {
-            lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
-            lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
-        }
-        dropT_ += dt;
-        quadT_ += dt;
-        chorus_ = approach(chorus_, level_ >= 2 ? 1.f : 0.f, 1.2f, dt);
-        // a glint on a lit cube, on the beat grid: every bar at mid, every two beats at a peak
-        const float every = 4.f;
-        if (music.hasSong && lv_ > 0.6f) {
-            const double slot = std::floor(music.beat / every);
-            if (slot != lastHalfBeat_) {
-                if (lastHalfBeat_ >= 0.0 && !boxes_.empty()) {
-                    int best = -1;
-                    float bl = 0.08f;
-                    for (int tries = 0; tries < 12; tries++) {
-                        const int i = rng_.irange(0, (int)boxes_.size() - 1);
-                        const int s = boxes_[i].slot;
-                        const float l = lum(lit_[s]);
-                        if (l > bl) { bl = l; best = i; }
-                    }
-                    if (best >= 0) {
-                        const GBox& b = boxes_[best];
-                        const float cx = rng_.chance(0.5f) ? 0.44f : -0.44f, cy = rng_.chance(0.5f) ? 0.44f : -0.44f;
-                        const vec3 c = lerp(tintOf(b.type), vec3(1.f), 0.6f);
-                        flares_.push_back({v2(b.c.x + cx, b.c.y + cy), c * 1.6f, 0.f, 0.6f, 0.75f, 0.f});
-                    }
-                }
-                lastHalfBeat_ = slot;
-            }
-        }
-        // sparks and flares at the real speed (a clear never hangs in slow motion)
-        for (Spark& s : sparks_) {
-            if (s.delay > 0.f) { s.delay -= dt; continue; }
-            s.t += dt;
-            s.v.y -= 9.f * dt;
-            s.v = mul(s.v, std::exp(-1.5f * dt));
-            s.p = add(s.p, mul(s.v, dt));
-        }
-        sparks_.erase(std::remove_if(sparks_.begin(), sparks_.end(), [](const Spark& s) { return s.t >= s.life; }), sparks_.end());
-        for (Flare& fl : flares_) {
-            if (fl.delay > 0.f) { fl.delay -= dt; continue; }
-            fl.t += dt;
-        }
-        flares_.erase(std::remove_if(flares_.begin(), flares_.end(), [](const Flare& x) { return x.t >= x.life; }), flares_.end());
-        for (Burst& b : bursts_) {
-            if (b.delay > 0.f) b.delay -= dt;
-            else b.t += dt;
-        }
-        bursts_.erase(std::remove_if(bursts_.begin(), bursts_.end(), [](const Burst& b) { return b.t >= b.life; }), bursts_.end());
+        world_ += dt * lerpf(1.f, 0.35f, slow_);
+        lv_ = approach(lv_, (float)level_, 1.1f, dt);
+        flare_ = approach(flare_, 0.f, 1.1f, dt);
+        left_.z = std::max(0.f, left_.z * std::exp(-dt * 6.5f) - dt * 0.12f);
+        for (Gone& o : gone_) { if (o.delay > 0.f) o.delay -= dt; else o.t += dt; }
+        gone_.erase(std::remove_if(gone_.begin(), gone_.end(), [](const Gone& o) { return o.t > o.life; }), gone_.end());
+        // the drop: the silk draws together ahead of it, the stone shows in the dark, lights up on the hit
+        const bool on = music.hasSong ? music.inDrop : inDrop_;
+        const float to = music.hasSong ? music.toDrop : -1.f;
+        const float want = on ? 1.f : to >= 0.f && to < AHEAD ? smoothstepf(AHEAD, 0.1f, to) : 0.f;
+        gather_ = approach(gather_, want, want > gather_ ? 7.f : 2.4f, dt);
+        diamond_.update(on, music.hasSong ? music.beat : (double)time_ * 2.0, spb, dt, to);
     }
-    swell = dropT_ < 12.f ? smoothstepf(0.f, 1.5f, dropT_) * std::exp(-std::max(0.f, dropT_ - 1.5f) / 3.f) * dropAmp_ * (inDrop_ ? 1.f : 0.f) : 0.f;
-
-    // ---- The light: the beams' strengths and the dispersion, then the rays through the glass.
-    const float lvm = smoothstepf(0.2f, 1.f, lv_), lvp = smoothstepf(1.1f, 2.f, lv_);
-    const float tet = std::exp(-quadT_ / 1.6f) * (quadT_ < 8.f ? 1.f : 0.f);
-    {
-        const float on[3] = {0.75f + 0.15f * lvm + 0.1f * lvp, 0.75f * lvm + 0.1f * lvp, 0.8f * lvp};
-        for (int i = 0; i < 3; i++) beams_[i].on = approach(beams_[i].on, on[i], 1.2f, dt);
-        disp_ = approach(disp_, 0.035f * chorus_ * lvp + 0.2f * tet, 1.f, dt);
-        // the drop: the diamond, the beams' shafts dimmer before it
-        if (!f.paused)
-            diamond_.update(music.hasSong ? music.inDrop : inDrop_, music.hasSong ? music.beat : (double)time_ * 2.0,
-                            60.f / std::clamp(music.hasSong ? music.bpm : 120.f, 60.f, 200.f), dt);
-        airK_ = 1.f - 0.6f * diamond_.k;
-    }
-    buildGlass(game);
-    if (game.hasPiece() && !game.over()) game.pieceCells(game.piece(), pieceCell_);
-    else for (auto& c : pieceCell_) c[0] = c[1] = -99;
-    for (int i = 0; i < SLOTS; i++) { acc_[i] = vec3(0.f); accDir_[i] = v2(0.f, 0.f); }
-    light_.clear();
-    glow_.clear();
-    segs_ = 0;
-    const float worldOn = (1.f - smoothstepf(0.f, 0.7f, bridge)) * (1.f - 0.4f * dimT_);
-    // the setup opens the beams one by one (a thin line widening), the teardown closes them, the first one last
-    auto iris = [&](int bi) {
-        return smoothstepf(0.05f + 0.15f * bi, 0.55f + 0.15f * bi, f.setup) *
-               (1.f - smoothstepf(0.3f - 0.15f * bi, 0.85f - 0.15f * bi, f.teardown));
-    };
-    for (int bi = 0; bi < 3; bi++) {
-        const BeamDef& B = BEAMS[bi];
-        const float open = iris(bi);
-        const float on = beams_[bi].on * worldOn * (1.f + 0.25f * swell + 0.15f * tet) * smoothstepf(0.f, 0.3f, open);
-        if (on < 0.01f) continue;
-        const float width = B.width * lerpf(0.06f, 1.f, open * open);
-        const float w = TAU / B.period;
-        const float th = B.theta0 + B.thetaAmp * std::sin(world_ * w * 0.73f + B.phase * 1.7f);
-        const float ax = B.xC + B.xAmp * std::sin(world_ * w + B.phase);
-        const vec2 d = v2(std::sin(th), -std::cos(th));
-        const vec2 aim = v2(ax, B.yAim);
-        const vec2 perp = v2(-d.y, d.x);
-        vec3 col = bi == 1 ? light_b_ : light_a_;
-        col = lerp(col, vec3(0.45f, 0.62f, 1.f), 0.7f * slow_);
-        for (int k = 0; k < RAYS; k++) {
-            const float u = 2.f * k / (RAYS - 1) - 1.f;
-            const float g = std::exp(-u * u * 2.2f);
-            Ray r;
-            r.o = add(sub(aim, mul(d, 45.f)), mul(perp, u * width * 0.5f));
-            r.d = d;
-            r.c = col * (on * g);
-            r.w = width / RAYS * 1.5f;
-            r.dw = 0.f;
-            r.depth = 0;
-            r.box = -1;
-            r.bounces = 0;
-            r.n = N_GLASS;
-            r.split = false;
-            trace(r);
-        }
-    }
-    // the cleared rows' bursts of light, through the same glass (the game's: not in a break's frame)
-    for (const Burst& b : bursts_)
-        if (b.delay <= 0.f && !f.bare) emitBurst(b);
-    // the light the cubes received, smoothed (a cube lights up and dims over a fraction of a second)
-    {
-        const float k = 1.f - std::exp(-dt * 10.f);
-        for (int i = 0; i < SLOTS; i++) {
-            const vec3 target = acc_[i] * 0.32f;
-            lit_[i] = lerp(lit_[i], target, k);
-            litDir_[i] = add(litDir_[i], mul(sub(accDir_[i], litDir_[i]), k));
-        }
-    }
-    // sparks and flares, at full resolution
-    for (const Spark& s : sparks_) {
-        if (s.delay > 0.f || f.bare) continue;
-        const float a = 1.f - smoothstepf(0.4f, 1.f, s.t / s.life);
-        const vec2 tail = sub(s.p, mul(s.v, 0.035f));
-        glow_.push_back({{s.p.x, s.p.y, tail.x, tail.y}, {s.w, s.w * 0.6f, a, a * 0.5f}, {s.c.x, s.c.y, s.c.z, 3.f}, {0.f, 0.f, 0.f, 0.f}});
-    }
-    for (const Flare& fl : flares_) {
-        if (fl.delay > 0.f || f.bare) continue;
-        const float u = fl.t / fl.life;
-        const float a = smoothstepf(0.f, 0.12f, u) * (1.f - smoothstepf(0.25f, 1.f, u));
-        glow_.push_back({{fl.p.x, fl.p.y, 0.f, 0.f}, {fl.size * (0.8f + 0.3f * u), 0.f, a, 0.f}, {fl.c.x, fl.c.y, fl.c.z, 2.f}, {0.f, 0.f, 0.f, 0.f}});
-    }
-
+    const float mid = smoothstepf(0.f, 1.f, lv_), peak = smoothstepf(1.f, 2.f, lv_);
+    const float setup = saturate(f.setup), down = saturate(f.teardown);
+    if (!f.bare || first_) stack(game, dt);
+    first_ = false;
+    const vec3 light = lerp(white_, vec3(0.62f, 0.76f, 1.f), 0.6f * slow_);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
-
-    // ---- The light buffer (half resolution, additive), then its mipmaps (the scattered light).
-    lightT_.bind();
-    glClearColor(0.f, 0.f, 0.f, 0.f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glEnable(GL_BLEND);
-    glBlendEquation(GL_FUNC_ADD);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glUseProgram(progLight_);
-    setMat(progLight_, "uVP", vp_);
-    set1f(progLight_, "uPx", px_ * 2.f);
-    drawInst(progLight_, light_);
     glDisable(GL_BLEND);
-    glBindTexture(GL_TEXTURE_2D, lightT_.tex);
-    glGenerateMipmap(GL_TEXTURE_2D);
+    {
+        prism_silk::State s;
+        s.c = viewC_; s.h = viewH_; s.t = world_; s.mid = mid; s.peak = peak; s.flare = flare_; s.gather = gather_;
+        s.open = (1.f - smoothstepf(0.06f, 0.7f, diamond_.k)) * smoothstepf(0.1f, 0.95f, setup) * (1.f - smoothstepf(0.05f, 0.9f, down));
+        s.beat = music.hasSong ? music.beat : (double)time_ * 2.0;
+        s.foot = foot_; s.tall = tall_;
+        // (the columns' width past the well, their feet: SPEED on the left, a combo's notice on the right)
+        s.clear = layout::compact ? vec4(8.f, -8.3f, -6.0f, -0.30f) : vec4(layout::RIGHT_COLUMN[2] - 5.f, -7.9f, -5.9f, 0.05f);
+        s.free = layout::compact ? -3.f : 0.75f * s.clear.x;
+        s.way = layout::compact ? -2.2f : 1.f;
+        if (layout::compact) s.open *= 0.7f; // (it falls behind the section's name there)
+        silk_.draw(s, play_);
+    }
 
-    // ---- The scene (HDR): the room lit by the light buffer.
-    sceneT_.bind();
-    glUseProgram(progScene_);
+    // ---- the room, the silk in it, the well
+    scene_.bind();
+    glUseProgram(progAir_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, lightT_.tex);
-    set1i(progScene_, "uLight", 0);
-    set4f(progScene_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-    set1f(progScene_, "uPx", px_);
-    set1f(progScene_, "uTime", world_);
-    set3f(progScene_, "uBack", back_);
-    set3f(progScene_, "uFloor", floor_);
-    set3f(progScene_, "uHair", lerp(text_, light_a_, 0.5f) * 0.05f);
-    set1f(progScene_, "uFloorY", FLOOR_Y);
-    set1f(progScene_, "uDust", (0.6f + 0.4f * lvm) * (1.f - bridge));
-    set1f(progScene_, "uHaze", 0.8f);
-    set1f(progScene_, "uSpill", 0.05f);
-    set1f(progScene_, "uWell", f.bare ? 0.f : 1.f);
-    set4f(progScene_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]);
-    set4f(progScene_, "uColR", layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3]);
-    set4f(progScene_, "uVeil", -5.08f, FLOOR_Y, 5.08f, 10.f);
-    // (a cleared row's burst of light lifts the veil while it lasts: the clear stays bright)
-    float burstLift = 0.f;
-    for (const Burst& b : bursts_)
-        if (b.delay <= 0.f) burstLift = std::max(burstLift, std::min(1.f, b.power) * (1.f - b.t / b.life));
-    set1f(progScene_, "uVeilK", lerpf(WELL_VEIL, 1.f, std::sqrt(saturate(burstLift))));
-    set1f(progScene_, "uBridge", smoothstepf(0.f, 1.f, bridge));
-    set3f(progScene_, "uBridgeColor", bridge_.color);
+    glBindTexture(GL_TEXTURE_2D, silk_.texture());
+    set1i(progAir_, "uSilk", 0);
+    set3f(progAir_, "uSilkK", lerp(vec3(1.7f, 0.7f, 0.22f), vec3(1.35f, 0.7f, 0.22f), slow_));
+    set4f(progAir_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    set1f(progAir_, "uPx", px_);
+    set1f(progAir_, "uTime", world_);
+    set1f(progAir_, "uDust", gfx::effectsLow() ? 0.f : 1.f);
+    set4f(progAir_, "uLeft", left_.x, left_.y, f.bare ? 0.f : left_.z, 0.f);
+    set3f(progAir_, "uLeftC", lerp(white_, play_[4], 0.65f));
+    set4f(progAir_, "uWell", 0.f, 5.06f, BOTTOM - 0.05f, 10.f);
+    const vec3 hair = lerp(ink_, light, 0.5f);
+    set4f(progAir_, "uHair", hair.x, hair.y, hair.z, f.bare ? 0.f : 0.10f);
+    set4f(progAir_, "uBridge", bridge_.color.x, bridge_.color.y, bridge_.color.z, bridge);
     ugl::drawFullscreen();
 
-    // ---- The drop's diamond, over the room and under the cubes.
-    if (!f.bare) diamond_.draw(sceneT_, {viewC_, viewH_, layout::camera(width_, height_).dist, light_a_, light_b_, vec4(-5.08f, FLOOR_Y, 5.08f, 10.f)}, worldOn);
+    // ---- the drop's diamond, over the light and under the glass
+    if (!f.bare)
+        diamond_.draw(scene_, {viewC_, viewH_, layout::camera(width_, height_).dist, white_, lerp(vec3(1.f), white_, 0.5f), vec4(-5.08f, BOTTOM, 5.08f, 10.f)}, (1.f - bridge) * (1.f - 0.4f * dim_));
 
-    // ---- The glass cubes over it (premultiplied), then the glints and sparks (additive).
-    const float mul = 1.f;
-    cubes_.clear();
-    if (!f.bare) buildCubes(game); // a break: the beams cross the empty room (the board given is blank anyway)
-    glEnable(GL_BLEND);
-    glBlendEquation(GL_FUNC_ADD);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(progCube_);
-    setMat(progCube_, "uVP", vp_);
-    set1f(progCube_, "uPx", px_);
-    set1f(progCube_, "uTime", world_);
-    set2f(progCube_, "uKey", -0.6f, 0.8f);
-    set1f(progCube_, "uAmbient", 1.f);
-    set1f(progCube_, "uMul", mul);
-    set1f(progCube_, "uBridge", smoothstepf(0.f, 1.f, bridge));
-    set3f(progCube_, "uBridgeInk", bridge_.ink);
-    drawInst(progCube_, cubes_);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glUseProgram(progLight_);
-    setMat(progLight_, "uVP", vp_);
-    set1f(progLight_, "uPx", px_);
-    for (Inst& q : glow_)
-        if (q.a2[3] < 3.5f) { q.a2[0] *= worldOn; q.a2[1] *= worldOn; q.a2[2] *= worldOn; }
-    drawInst(progLight_, glow_);
-    glDisable(GL_BLEND);
+    if (!f.bare) {
+        pieces(game);
+        glEnable(GL_BLEND);
+        glBlendEquation(GL_FUNC_ADD);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(progCell_);
+        set4f(progCell_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+        set1f(progCell_, "uPx", px_);
+        const float a = diamond_.turn() * 2.f;
+        set4f(progCell_, "uDrop", diamond_.k, std::cos(a), -0.6f - 0.4f * std::sin(a), std::max(0.f, diamond_.sinceBeat()));
+        set4f(progCell_, "uPlain", bridge_.ink.x, bridge_.ink.y, bridge_.ink.z, bridge);
+        set2f(progCell_, "uInner", 0.55f + 0.25f * peak + 0.5f * flare_, world_);
+        glBindVertexArray(cellVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, inst_);
+        glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(Inst), cells_.data(), GL_STREAM_DRAW);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)cells_.size());
+        glDisable(GL_BLEND);
+    }
 
-    // ---- The final pass, then the HUD.
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
-    glUseProgram(progFinal_);
+    glUseProgram(progOut_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
-    set1i(progFinal_, "uScene", 0);
-    const float fade = (1.f - 0.55f * dimT_) * saturate(f.fade);
-    set1f(progFinal_, "uMul", fade);
-    set1f(progFinal_, "uExposure", 1.f);
+    glBindTexture(GL_TEXTURE_2D, scene_.tex);
+    set1i(progOut_, "uScene", 0);
+    const float mul = (1.f - 0.5f * dim_) * saturate(f.fade);
+    set1f(progOut_, "uMul", mul);
     ugl::drawFullscreen();
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    hudMul_ = fade;
-    if (!f.bare) drawHud(f.panels, fade);
-    glDisable(GL_BLEND);
+
+    if (!f.bare && !f.panels.empty()) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(progPanel_);
+        set2f(progPanel_, "uRes", (float)width_, (float)height_);
+        glBindVertexArray(panelVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, panelVbo_);
+        for (const HudRect& r : f.panels) {
+            const float q[12] = {r.x, r.y, r.x + r.w, r.y, r.x + r.w, r.y + r.h, r.x, r.y, r.x + r.w, r.y + r.h, r.x, r.y + r.h};
+            glBufferData(GL_ARRAY_BUFFER, sizeof(q), q, GL_STREAM_DRAW);
+            const vec3 c = r.custom ? r.color : r.accent ? ugl::toSrgb(accent_ * mul) : ugl::toSrgb(lerp(vec3(0.f), bridge_.color, bridge));
+            const float a = saturate(r.accent ? r.alpha * 0.35f : r.alpha * 0.9f);
+            set4f(progPanel_, "uColor", c.x * a, c.y * a, c.z * a, a);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
+        }
+        glDisable(GL_BLEND);
+    }
 }
 
-// =====================================================================================================
-// Registry
-// =====================================================================================================
+// ==================================================================================================== registry
 
 const UniverseEntry& universe_prism() {
     static const UniverseEntry e{
-        "PRISM", "glass cubes in the dark, crossed by slow beams of light", [] { return std::unique_ptr<Universe>(new PrismUniverse()); },
+        "PRISM", "a stack of clear glass in the dark, a silken veil of colored light flowing out of it", [] { return std::unique_ptr<Universe>(new PrismUniverse()); },
         // Songs with air and contrast suit it best (the light in the dark, the diamond on the drop).
         [](const SongLook& l) { return 0.65f + 0.25f * l.airWeight + 0.2f * (1.f - l.brightness) + 0.2f * l.dynamics; },
         [] {
             std::vector<std::string> v;
-            for (const VariantDef& x : VARIANTS) v.push_back(x.name);
+            for (const LookDef& x : LOOKS) v.push_back(x.name);
             return v;
         }()};
     return e;

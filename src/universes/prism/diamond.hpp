@@ -1,8 +1,9 @@
 #pragma once
-// PRISM's drop, the DIAMOND: a round brilliant as wide as the room flies in out of the depth behind the well on the
-// first beat, its table to the viewer. It turns a notch on every beat and tips another way on every bar, so that its
-// reflections jump from facet to facet; it leaves into the depth in about a second. Its light is traced through its 57
-// facets (a ray in, up to five reflections inside, out with the colors parted), under a jeweller's few lamps.
+// PRISM's drop, the DIAMOND: a round brilliant as wide as the room, behind the well, its table to the viewer. Over the
+// seconds before the drop its facets begin to show in the dark; it lights up on the hit, turns a notch on every beat and
+// tips another way on every bar, so that its reflections jump from facet to facet, and goes out where it stands. Its light
+// is traced through its 57 facets (a ray in, up to five reflections inside, out with the colors parted), under a jeweller's
+// few lamps.
 //
 // The well stays black, the stone dimmer behind the HUD. Cost: the tracing is the universe's heaviest pass, so it is drawn
 // into its own buffer of at most 1080 lines, half that and one sample a pixel on a small GPU (gfx::effectsLow).
@@ -157,15 +158,16 @@ public:
         lines_ = wide_ = 0;
     }
 
-    // `on`: in the DROP section; beat: the song's
-    void update(bool on, double beat, float secPerBeat, float dt) {
-        if (on && !on_) { beat0_ = std::floor(beat / 4.0 + 0.1) * 4.0; t_ = 0.f; }
-        on_ = on;
-        t_ += dt;
+    // `on`: in the DROP section; beat: the song's; toDrop: the seconds of it to the next drop, -1 when none is known
+    void update(bool on, double beat, float secPerBeat, float dt, float toDrop) {
+        const bool soon = !on && toDrop >= 0.f && toDrop < SOON;
+        if (k < 0.004f && (on || soon)) beat0_ = std::round(beat + (on ? 0.0 : toDrop / secPerBeat)); // (its notches on the beats)
         time_ += dt;
-        out_ = on ? 0.f : std::min(1.f, out_ + dt / 0.9f);
-        k = on ? std::min(1.f, k + dt / 0.07f) : k > 0.f ? 1.f - out_ : 0.f;
-        beat_ = (float)std::max(0.0, beat - beat0_);
+        const float want = on ? 1.f : soon ? GLIMMER * smoothstepf(SOON, 0.f, toDrop) : 0.f;
+        if (on) k = std::min(1.f, k + dt / 0.07f);
+        else k += (want - k) * (1.f - std::exp(-dt * (want > k ? 9.f : 3.4f)));
+        if (!on && want <= 0.f && k < 0.0015f) k = 0.f;
+        beat_ = (float)(beat - beat0_);
         spb_ = secPerBeat;
     }
 
@@ -222,8 +224,8 @@ private:
     GLuint prog_ = 0, over_ = 0;
     ugl::Target target_;
     int lines_ = 0, wide_ = 0;
-    bool on_ = false;
-    float t_ = 99.f, out_ = 1.f, time_ = 0.f, beat_ = 0.f, spb_ = 0.46f;
+    static constexpr float SOON = 2.2f, GLIMMER = 0.10f; // how long before a drop it shows, how much
+    float time_ = 0.f, beat_ = 0.f, spb_ = 0.46f;
     double beat0_ = 0.0;
 
     // a count of `every` beats, each step a quick move (a hair past its mark) then a hold
@@ -260,9 +262,7 @@ private:
         const float M[9] = {ca * cy + sa * sx * sy, -sa * cy + ca * sx * sy, cx * sy, sa * cx, ca * cx, -sx,
                             -ca * sy + sa * sx * cy, sa * sy + ca * sx * cy, cx * cy};
         glUniformMatrix3fv(U(prog_, "uRot"), 1, GL_FALSE, M);
-        // out of the depth in a tenth of a second, back into it at the end
-        const float z = -14.f - 300.f * std::exp(-t_ / 0.022f) - 500.f * out_ * out_ * out_;
-        set3f(prog_, "uPos", vec3(0.f, 0.4f, z));
+        set3f(prog_, "uPos", vec3(0.f, 0.4f, -14.f));
         set1f(prog_, "uSize", 29.f);
     }
 };

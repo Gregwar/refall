@@ -1,11 +1,12 @@
 #pragma once
-// PRISM: glass cubes in the dark, crossed by slow beams of light (see prism.cpp).
+// PRISM: a veil of colored light flowing out of a stack of clear glass, in the dark (see prism.cpp).
 #include <string>
 #include <vector>
 
 #include "ugl.hpp"
 #include "universe.hpp"
 #include "universes/prism/diamond.hpp"
+#include "universes/prism/silk.hpp"
 
 class PrismUniverse : public Universe {
 public:
@@ -14,12 +15,11 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void drop(float strength) override;
+    void drop(float) override { inDrop_ = level_ >= 2; }
     void dropEnd() override { inDrop_ = false; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void render(const Frame& f, GLuint fbo) override;
-    vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }
@@ -28,91 +28,39 @@ public:
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
+    // ---- The light: the silk, out of the stack's low rows (their height, eased).
+    prism_silk::Silk silk_;
+    vec3 play_[7];           // its colors, the variant's
+    float foot_ = -9.f, tall_ = 1.f;
+    void stack(const Game& g, float dt);
+
+    // ---- The pieces.
     struct Inst { float a0[4], a1[4], a2[4], a3[4]; };
-
-    // ---- The glass: one box per cube (the stack's cells, the falling piece's), looked up by column.
-    static constexpr int SLOTS = Game::W * Game::H + 4; // the board's cells, then the falling piece's four
-    struct GBox { vec2 c; int slot, type; float seed; };
-    std::vector<GBox> boxes_;
-    std::vector<int> byCol_[Game::W];
-    std::vector<int> loose_;  // boxes off the column grid (the falling piece moving sideways)
-    float gx0_ = 0, gy0_ = 0, gx1_ = 0, gy1_ = 0; // the glass's bounds
-    void buildGlass(const Game& g);
-    int boxAt(vec2 p) const;
-    bool hitGlass(vec2 o, vec2 d, float tMax, float& t, int& box, vec2& nrm) const;
-
-    // ---- The light: rays traced through the glass (refraction, total internal reflection, a Fresnel reflection,
-    // dispersion into a spectrum), drawn as shafts, pools on the floor and glints where they cross a face.
-    struct Ray { vec2 o, d; vec3 c; float w, dw; int depth, box, bounces; float n; bool split; float g = 1.f, fall = 0.f; }; // g: gain of its shafts, fall: fading per unit (a burst's short reach)
-    void trace(Ray r);
-    void emitShaft(vec2 a, vec2 b, float w0, float w1, vec3 c, float gain, float fade = 1.f);
-    void emitGlint(vec2 p, vec3 c, float size);
-    std::vector<Inst> light_, glow_;
-    std::vector<Ray> stack_;
-    int segs_ = 0;
-    vec3 acc_[SLOTS];
-    vec2 accDir_[SLOTS];
-    vec3 lit_[SLOTS];
-    vec2 litDir_[SLOTS];
-    float airK_ = 1.f;        // how bright a white shaft is in the haze (dimmer in a drop, before the diamond)
-    float disp_ = 0.f;        // dispersion (0: white light through the glass .. a full spectrum fanning out)
-    vec3 tintOf(int type) const { return tint_[type < 0 ? 0 : type > 6 ? 6 : type]; }
-
-    struct Beam { float on = 0.f; };
-    Beam beams_[3];
-
-    // ---- Effects: sparks (a hard drop's, along the contact), glints (a lock, the beat's sparkle).
-    struct Spark { vec2 p, v; vec3 c; float t, life, delay, w; };
-    std::vector<Spark> sparks_;
-    struct Flare { vec2 p; vec3 c; float t, life, size, delay; };
-    std::vector<Flare> flares_;
-    // A cleared row: its cubes vanish and the row itself becomes a short burst of light, traced like the beams.
-    struct Burst { std::vector<vec3> cells; float t = 0.f, life = 0.45f, power = 1.f, delay = 0.f; }; // x, y, type
-    std::vector<Burst> bursts_;
-    void emitBurst(const Burst& b);
-
-    // ---- Play.
-    std::vector<Inst> cubes_;
-    void cubeInst(vec2 pos, float scale, int type, float alpha, float kind, int slot, float flash);
-    void buildCubes(const Game& g);
+    std::vector<Inst> cells_;
+    struct Seen { int mask = 0; vec2 in, half; } seen_[Game::H][Game::W];
+    // a cleared cube turning away: its place, how long it has, whether it is one of four rows
+    struct Gone { vec2 at; int type; Seen s; float t, delay, life, four; };
+    std::vector<Gone> gone_;
     float lockT_[Game::H][Game::W];
-    int pieceCell_[4][2] = {{-99, -99}, {-99, -99}, {-99, -99}, {-99, -99}}; // the falling piece's cells (its light slots)
-    float hardK_ = 0.f;
+    void look(const Game& g);
+    void put(vec2 at, float size, int type, float alpha, float kind, const Seen& s, float glint, float gone);
+    void pieces(const Game& g);
 
-    // ---- The HUD (its lettering: hudLine, the host letters it).
-    void drawHud(const std::vector<HudRect>& panels, float mul);
-    float hudMul_ = 1.f; // the frame's fade, on the inks
+    float flare_ = 0.f;      // a cleared row: the silk breathes, barely
+    vec3 left_{0.f};         // the light four rows leave a moment in the well (bottom, top, how much)
 
-    prism_drop::Diamond diamond_; // the drop
+    prism_drop::Diamond diamond_;
+    float gather_ = 0.f; // the silk drawn together, before a drop and in it
 
-    // ---- GL.
-    GLuint progLight_ = 0, progScene_ = 0, progCube_ = 0, progFinal_ = 0, progPanel_ = 0;
-    GLuint quadVbo_ = 0, instVao_ = 0, instVbo_ = 0, panelVao_ = 0, panelVbo_ = 0;
-    ugl::Target lightT_, sceneT_;
-    mat4 vp_;
+    GLuint progAir_ = 0, progCell_ = 0, progOut_ = 0, progPanel_ = 0;
+    GLuint quad_ = 0, inst_ = 0, cellVao_ = 0, panelVbo_ = 0, panelVao_ = 0;
+    ugl::Target scene_;
     vec2 viewC_{0, 0.4f}, viewH_{22, 12.4f};
     float px_ = 0.05f;
-    void drawInst(GLuint prog, const std::vector<Inst>& v);
 
-    // ---- Variant (colors eased toward it).
-    int variant_ = 0;
-    bool palSet_ = false;
-    vec3 back_{0.f}, floor_{0.f}, light_a_{1.f}, light_b_{1.f}, text_{1.f}, accent_{1.f};
-    vec3 tint_[7];
-
-    // ---- Level, drop, music.
-    int level_ = 1;
-    bool hasLevel_ = false;
-    float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
-    bool inDrop_ = false;
-    float dropT_ = 99.f, dropAmp_ = 0.f;
-    float chorus_ = 0.f;      // a peak
-    float quadT_ = 99.f;
-    double lastHalfBeat_ = -1.0;
-    float slow_ = 0.f;
-    bool slowOn_ = false;
-    float time_ = 0.f, world_ = 0.f;
-    float dimT_ = 0.f;
+    int variant_ = 0, level_ = 1;
+    bool set_ = false, hasLevel_ = false, inDrop_ = false, slowOn_ = false, first_ = true;
+    vec3 white_{1.f}, ink_{1.f}, accent_{1.f}, tint_[7];
+    float lv_ = 1.f, time_ = 0.f, world_ = 0.f, slow_ = 0.f, dim_ = 0.f;
     Bridge bridge_;
-    Rng rng_{31337};
 };
