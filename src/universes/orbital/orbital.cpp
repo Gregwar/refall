@@ -248,6 +248,13 @@ bool OrbitalUniverse::init(int width, int height) {
     progParam_ = compilePart(shaders::PARAM_VS, shaders::PART_FS, "orbital param");
     progBoxSh_ = compilePart(shaders::BOX_VS, shaders::SHADOW_FS, "orbital box shadow");
     progParamSh_ = compilePart(shaders::PARAM_VS, shaders::SHADOW_FS, "orbital param shadow");
+    if (gfx::light()) {
+        auto solid = [](const char* f) { std::string fs = f; return fs.insert(fs.find('\n') + 1, "#define SOLID\n"); };
+        progBoxS_ = compilePart(shaders::BOX_VS, solid(shaders::PART_FS).c_str(), "orbital box solid");
+        progParamS_ = compilePart(shaders::PARAM_VS, solid(shaders::PART_FS).c_str(), "orbital param solid");
+        progBoxShS_ = compilePart(shaders::BOX_VS, solid(shaders::SHADOW_FS).c_str(), "orbital box shadow solid");
+        progParamShS_ = compilePart(shaders::PARAM_VS, solid(shaders::SHADOW_FS).c_str(), "orbital param shadow solid");
+    }
     progGlow_ = compile(shaders::GLOW_VS, shaders::GLOW_FS, "orbital glow");
     progBright_ = compile(ugl::FULLSCREEN_VS, shaders::BRIGHT_FS, "orbital bright");
     progBlur_ = compile(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "orbital blur");
@@ -436,7 +443,7 @@ void OrbitalUniverse::resize(int width, int height) {
 
 OrbitalUniverse::~OrbitalUniverse() {
     for (ugl::Target* t : {&skyT_, &resolveT_, &bloomA_, &bloomB_, &bloomC_, &bloomD_, &sceneT_}) t->destroy();
-    for (GLuint p : {progSky_, progBg_, progBox_, progParam_, progBoxSh_, progParamSh_, progGlow_, progBright_, progBlur_,
+    for (GLuint p : {progBoxS_, progParamS_, progBoxShS_, progParamShS_, progSky_, progBg_, progBox_, progParam_, progBoxSh_, progParamSh_, progGlow_, progBright_, progBlur_,
                      progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_})
         glDeleteProgram(p);
     for (GLuint v : {boxVao_, fineVao_, coarseVao_, glowVao_, spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
@@ -973,22 +980,51 @@ void OrbitalUniverse::uploadParts() {
     glBufferData(GL_ARRAY_BUFFER, coarse_.size() * sizeof(Part), coarse_.empty() ? nullptr : coarse_.data(), GL_STREAM_DRAW);
 }
 
-void OrbitalUniverse::drawParts(GLuint progBox, GLuint progParam, bool shadow) {
-    (void)shadow;
-    if (!boxes_.empty()) {
-        glUseProgram(progBox);
-        glBindVertexArray(boxVao_);
-        glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)boxes_.size());
+// part: 0 all of them, 1 the solid ones, 2 the others
+void OrbitalUniverse::drawParts(GLuint progBox, GLuint progParam, int part) {
+    const std::vector<Part>* lists[3] = {&boxes_, &fine_, &coarse_};
+    const GLuint vao[3] = {boxVao_, fineVao_, coarseVao_}, vbo[3] = {boxInst_, fineInst_, coarseInst_};
+    for (int k = 0; k < 3; k++) {
+        const size_t from = part == 2 ? solid_[k] : 0, to = part == 1 ? solid_[k] : lists[k]->size();
+        if (to <= from) continue;
+        glUseProgram(k ? progParam : progBox);
+        glBindVertexArray(vao[k]);
+        auto start = [&](size_t at) {
+            glBindBuffer(GL_ARRAY_BUFFER, vbo[k]);
+            for (int i = 0; i < 6; i++) glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, sizeof(Part), (void*)(at * sizeof(Part) + sizeof(float) * 4 * i));
+        };
+        if (from) start(from);
+        if (!k) glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)(to - from));
+        else glDrawElementsInstanced(GL_TRIANGLES, k == 1 ? fineCount_ : coarseCount_, GL_UNSIGNED_INT, nullptr, (GLsizei)(to - from));
+        if (from) start(0);
     }
-    if (!fine_.empty()) {
-        glUseProgram(progParam);
-        glBindVertexArray(fineVao_);
-        glDrawElementsInstanced(GL_TRIANGLES, fineCount_, GL_UNSIGNED_INT, nullptr, (GLsizei)fine_.size());
-    }
-    if (!coarse_.empty()) {
-        glUseProgram(progParam);
-        glBindVertexArray(coarseVao_);
-        glDrawElementsInstanced(GL_TRIANGLES, coarseCount_, GL_UNSIGNED_INT, nullptr, (GLsizei)coarse_.size());
+}
+
+// The solid parts first (no lattice, no glow, none nearer than nearTo, where they thin out), the nearest of them first.
+void OrbitalUniverse::sortParts(float nearTo) {
+    std::vector<Part>* lists[3] = {&boxes_, &fine_, &coarse_};
+    auto len = [](const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); };
+    auto away = [&](const Part& p) {
+        const float d[3] = {p.a[0] - eye_.x, p.a[1] - eye_.y, p.a[2] - eye_.z};
+        return len(d) - len(p.x) - len(p.y) - len(p.z);
+    };
+    for (int k = 0; k < 3; k++) {
+        std::vector<std::pair<float, int>> order;
+        std::vector<Part>& l = *lists[k];
+        for (int i = 0; i < (int)l.size(); i++) {
+            const int mat = (int)(l[i].x[3] + 0.5f);
+            const float at = away(l[i]);
+            order.push_back({mat == 4 || mat == 6 || at < nearTo ? 1e30f : at, i});
+        }
+        std::stable_sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
+        std::vector<Part> to;
+        to.reserve(l.size());
+        solid_[k] = 0;
+        for (const auto& [at, i] : order) {
+            to.push_back(l[i]);
+            solid_[k] += at < 1e30f;
+        }
+        l.swap(to);
     }
 }
 
@@ -1329,6 +1365,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     split_.begin(worldSplit(), f.time); // (the world's drawing, over a few frames where it must)
+    if (progBoxS_) sortParts(2.f * nearA);
     uploadParts();
 
     // =========================================================== the planet and space (reduced resolution)
@@ -1449,12 +1486,16 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
         glDisable(GL_CULL_FACE);
-        for (GLuint p : {progBoxSh_, progParamSh_}) {
+        for (GLuint p : {progBoxSh_, progParamSh_, progBoxShS_, progParamShS_}) {
+            if (!p) continue;
             glUseProgram(p);
             setMat(p, "uVP", shVP);
             set3f(p, "uEye", shC);
         }
-        drawParts(progBoxSh_, progParamSh_, true);
+        if (progBoxS_) {
+            drawParts(progBoxShS_, progParamShS_, 1);
+            drawParts(progBoxSh_, progParamSh_, 2);
+        } else drawParts(progBoxSh_, progParamSh_, 0);
     }
 
     // =========================================================== the station (full resolution, multisampled)
@@ -1495,7 +1536,8 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     {
         const float dip = std::acos(R_PLANET / (R_PLANET + camAlt_));
         const vec3 envDown = pal_.envDown * (1.f - 0.4f * slow_);
-        for (GLuint p : {progBox_, progParam_}) {
+        for (GLuint p : {progBox_, progParam_, progBoxS_, progParamS_}) {
+            if (!p) continue;
             glUseProgram(p);
             set2f(p, "uNear", nearA, nearA * 2.f);
             setMat(p, "uVP", vp3_);
@@ -1532,7 +1574,12 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             set3f(p, "uStripC", pal_.chase * (1.4f * (0.12f + 0.35f * groupOn_[1] + 0.25f * kickGlow_) * (1.f - over_)));
         }
         glActiveTexture(GL_TEXTURE0);
-        drawParts(progBox_, progParam_, false);
+        if (progBoxS_) {
+            glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            drawParts(progBoxS_, progParamS_, 1);
+            if (msSamples_ > 1) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            drawParts(progBox_, progParam_, 2);
+        } else drawParts(progBox_, progParam_, 0);
     }
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     if (dk > 0.f) dropSolids(world);

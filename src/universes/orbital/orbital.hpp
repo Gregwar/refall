@@ -218,7 +218,11 @@ private:
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};
     float pxPerUnit_ = 20.f;
-    void drawParts(GLuint progBox, GLuint progParam, bool shadow);
+    // (solid: the first ones of each list, no hole in them, by the programs that drop no pixel; a light machine)
+    void drawParts(GLuint progBox, GLuint progParam, int part);
+    void sortParts(float nearTo);
+    size_t solid_[3] = {}; // how many of boxes_, fine_, coarse_ those are
+    GLuint progBoxS_ = 0, progParamS_ = 0, progBoxShS_ = 0, progParamShS_ = 0;
     void uploadParts();
 
     // ---- Song, variant.

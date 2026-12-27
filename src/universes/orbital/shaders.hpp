@@ -991,11 +991,13 @@ R"(        vec2 g = vec2(lon * 18.0 / TAU, lat * 12.0 / PI);
     c += emit;
     c = mix(c, uBridgeCol, uBridge);
     if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+#ifndef SOLID // (what is no lattice, and not close enough to thin out)
     if (uNear.y > 0.0) {
         float nk = smoothstep(uNear.x, uNear.y, length(vP - uEye));
         if (nk < 1.0) alpha = clamp(alpha * nk + (hash(gl_FragCoord.xy) - 0.5) * 0.24 * step(0.02, nk), 0.0, 1.0);
         if (alpha <= 0.0) discard;
     }
+#endif
     frag = vec4(min(c, vec3(64.0)), alpha);
 }
 )";
@@ -1010,11 +1012,13 @@ flat in vec4 vExt;
 out vec4 frag;
 void main() {
     int mat = int(vMat.x + 0.5);
+#ifndef SOLID
     if (mat == 4) {
         float px = max(length(fwidth(vUV)), 1e-6);
         if (lattice(vUV, vExt.yz, px) < 0.5) discard;
     }
     if (mat == 6) discard;
+#endif
     frag = vec4(1.0);
 }
 )";
