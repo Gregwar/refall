@@ -204,7 +204,7 @@ void FramePace::shown(const char* scene, double song, int lateSound, bool play) 
     sum_ += ms;
     worst_ = std::max(worst_, ms);
     late_ += ms > 20.0;
-    lately_ += ((ms > 20.0 ? 1.0 : 0.0) - lately_) * 0.05;
+    lately_ += ((ms > 20.0 ? 1.0 : 0.0) - lately_) * 0.1;
     sound_ += lateSound;
     if (play) {
         songN_++;
@@ -286,14 +286,14 @@ double pixels(int level, bool scalable) {
 // A universe not here: light, or not measured.
 struct Cost { const char* name; int level; float ms; };
 constexpr Cost COSTS[] = {
-    {"ARCHITECT", 4, 12.f}, {"BIOME", 4, 9.5f}, {"BRICKS", 0, 11.f}, {"BRUTALIST", 1, 11.f}, {"CITY", 2, 12.f}, {"CORAL REEF", 3, 11.f},
-    {"DOCKS", 4, 8.5f}, {"ISLANDS", 1, 10.5f}, {"LIBRARY", 3, 11.f}, {"LOST PANDA", 2, 9.f}, {"MANGA", 0, 11.f},
-    {"MEGACITY", 1, 9.5f}, {"ORBITAL STATION", 4, 12.f}, {"ORIGAMI", 0, 9.f}, {"PRISM", 0, 5.f}, {"RUINS", 4, 12.f},
-    {"SHADOW", 0, 9.f}, {"SKY WHALE", 2, 8.f}, {"TERRARIUM", 2, 9.5f}, {"WHITE ROOM", 2, 10.f},
+    {"ARCHITECT", 4, 8.f}, {"BIOME", 4, 9.5f}, {"BRICKS", 0, 11.f}, {"BRUTALIST", 1, 11.f}, {"CITY", 2, 14.f}, {"CORAL REEF", 2, 9.f},
+    {"DOCKS", 3, 10.f}, {"ISLANDS", 1, 10.5f}, {"LIBRARY", 3, 11.f}, {"LOST PANDA", 2, 11.2f}, {"MANGA", 0, 10.f},
+    {"MEGACITY", 1, 10.f}, {"ORBITAL STATION", 5, 13.8f}, {"ORIGAMI", 0, 9.4f}, {"PRISM", 0, 6.f}, {"RUINS", 4, 10.5f},
+    {"SHADOW", 0, 10.f}, {"SKY WHALE", 1, 7.f}, {"TERRARIUM", 1, 13.8f}, {"WHITE ROOM", 2, 10.f},
 };
 constexpr double PROBE_S = 0.194;     // the probe's pass on the Series S, ms
 constexpr double WANTED = 12.0;      // what a frame should take the GPU at most, ms, of the 16.7
-constexpr double TOO_MUCH = 14.2;    // more, and it goes a level down
+constexpr double TOO_MUCH = 13.4;    // more, and it goes a level down
 } // namespace
 
 void WorldPace::measure(int width, int height) {
@@ -349,7 +349,7 @@ int WorldPace::predicted(const char* universe) const {
             const bool scalable = it != known_.end() && it->second.scalable;
             // (some of a frame's cost is not its pixels': its meshes, its shadows, its fixed buffers)
             for (int l = 0; l <= levels(scalable); l++)
-                if (c.ms * speed_ * (0.4 + 0.6 * pixels(l, scalable) / pixels(c.level, scalable)) <= WANTED * 1.02) return l;
+                if (c.ms * speed_ * (0.3 + 0.7 * pixels(l, scalable) / pixels(c.level, scalable)) <= WANTED * 1.02) return l;
             return levels(scalable);
         }
     return speed_ > 2.0 ? std::min(3, (int)std::ceil(speed_ - 1.0) / 2) : 0;
@@ -365,6 +365,7 @@ void WorldPace::start(const char* universe, bool scalable) {
     before_ = 0;
     stuck_ = over_ = 0;
     apply(k);
+    if (world < 1.f || whole < 1.f) std::printf("[pace] %s starts at level %d: its world x%.2f, the whole x%.2f\n", universe, k.level, world, whole);
 }
 
 void WorldPace::update(double now, const char* universe, bool busy, FramePace& pace) {
