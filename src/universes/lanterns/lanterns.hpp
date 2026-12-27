@@ -107,8 +107,16 @@ private:
     float energy_ = 0.5f;
     bool dropMode_ = false;
     float dev_ = 0.f;          // the drop's sky 0..1
-    float swell_ = 0.f;        // the drop's single swell (eased toward swellIn_)
-    float swellIn_ = 0.f;
+    // ---- The drop: a great whirl of lanterns round the well.
+    float whirl_ = 0.f, whirlAge_ = 9.f;  // its presence (up in 0.1 s, down in one), the seconds since its first beat
+    float whirlTurn_ = 0.f, whirlBar_ = 0.f; // the beats passed, each one a surge; up on each bar, then decaying
+    double whirlBeat0_ = 0.0;
+    int whirlBeat_ = -1;
+    bool whirlStart_ = false;
+    struct Ring { float x, z, r, amp, speed; };
+    Ring rings_[4] = {};                  // on the water, one a beat
+    void updateWhirl(const MusicState& m, float dt);
+    void buildWhirl();
     float pulse_ = 0.f;        // the ripple of the beat grid (every two beats)
     float kickIn_ = 0.f, kickPrev_ = 0.f;
     // The scene's setup and teardown: the clock of the lanterns released across the lake as the night comes out of

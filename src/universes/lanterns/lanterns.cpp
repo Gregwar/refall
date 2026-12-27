@@ -12,9 +12,9 @@
 // heart, a small candle flame standing in some cells), each of the seven types its own paper. The cleared row becomes lanterns: each run of one piece
 // in it slides out of the well to its side as a box of its paper (in the 0.3 s the row stays empty), folds into a box
 // lantern as it floats down beside the well onto the water behind it, and drifts to a free place on the lake, where
-// it stays lit for the whole song. So the lake fills up with the play. The drop lifts every lantern off the water
-// into the sky, slowly, each rounding into a sky lantern (a paper balloon) as it rises, and sends more up from the whole lake for as long as it lasts: a sky full of lights; after it
-// they go out as they rise away, and new ones gather again.
+// it stays lit for the whole song. So the lake fills up with the play. The drop tears hundreds of
+// lanterns off the water in half a second: they turn round the well in a great whirl of four arms, mirrored in the
+// lake, a surge on every beat, opening wider on the bars, and fly up and out in a second after it.
 //
 // The song is the water: a calm part is a mirror (still reflections, more stars); mid parts ripple the reflections on
 // the beat grid (every two beats) and light far lanterns along the opposite shore; a peak ripples harder, lights more
@@ -290,8 +290,6 @@ void LanternsUniverse::setLevel(int level, float energy, float seconds, float im
     (void)impact;
 }
 
-// The drop: every lantern on the lake lifts into the sky, more rise from the whole lake for as long as it lasts.
-
 TransitionHints LanternsUniverse::hints() const {
     TransitionHints h;
     h.background = mixDisplay(skyTop(), skyHor(), 0.4f);
@@ -303,12 +301,59 @@ TransitionHints LanternsUniverse::hints() const {
 }
 
 
-// The drop: every lantern on the lake lifts into the sky, more rise from the whole lake for as long as it lasts.
-void LanternsUniverse::drop(float strength) {
+// The drop: hundreds of lanterns torn off the water, whirling round the well (buildWhirl).
+void LanternsUniverse::drop(float) {
     dropMode_ = true;
-    swellIn_ = std::max(swellIn_, 0.6f + 0.4f * strength); // the swell rises from it over a second, never in one frame
-    liftAll(2.5f);
-    for (int i = 0; i < 8; i++) spawnSky(i % 2 ? 1 : -1, i >= 3);
+    if (whirl_ > 0.5f) return;
+    whirlStart_ = true;
+    whirlAge_ = 0.f;
+}
+
+// The whirl's clock, and the rings it sends over the water.
+void LanternsUniverse::updateWhirl(const MusicState& m, float dt) {
+    whirlAge_ += dt;
+    const double beat = m.hasSong ? m.beat : whirlAge_ * 2.0;
+    if (whirlStart_) {
+        whirlStart_ = false;
+        whirlBeat0_ = m.hasSong ? std::floor(beat + 0.5) : 0.0;
+        whirlBeat_ = -1;
+    }
+    whirl_ = dropMode_ ? std::min(1.f, whirl_ + dt / 0.1f) : std::max(0.f, whirl_ - dt);
+    const float b = std::max(0.f, (float)(beat - whirlBeat0_)), ib = std::floor(b), u = b - ib, g = 1.f - u, inBar = b - 4.f * std::floor(b / 4.f);
+    whirlTurn_ = ib + 0.22f * u + 0.78f * (1.f - g * g * g * g);
+    whirlBar_ = smoothstepf(0.f, 0.3f, inBar) * std::exp(-1.3f * inBar);
+    if (dropMode_ && (int)ib != whirlBeat_) {
+        whirlBeat_ = (int)ib;
+        const bool bar = whirlBeat_ % 4 == 0;
+        rings_[whirlBeat_ % 4] = {0.f, -4.f, 0.5f, bar ? 0.16f : 0.07f, bar ? 70.f : 50.f};
+    }
+    for (Ring& r : rings_) {
+        r.r += r.speed * dt;
+        r.amp *= std::exp(-1.5f * dt);
+    }
+}
+
+// Its lanterns, among the lake's own (sorted far to near), quiet behind the well's glass and the HUD.
+void LanternsUniverse::buildWhirl() {
+    if (whirl_ <= 0.001f) return;
+    Rng r(seed_ ^ 0x3417ull);
+    const float in = 1.f - std::pow(1.f - saturate(whirlAge_ / 0.7f), 3.f), leave = dropMode_ ? 0.f : 1.f - whirl_;
+    const float a = dropMode_ ? whirl_ : smoothstepf(0.f, 1.f, whirl_);
+    const float open = 1.f + 0.2f * whirlBar_;
+    for (int i = 0; i < 640; i++) {
+        const float h = std::pow(r.uniform(), 0.85f), arm = (float)(i % 4), jit = r.range(-0.17f, 0.17f), jr = r.range(-1.f, 1.f);
+        const int type = r.irange(0, 6);
+        const float sd = r.uniform(), s = r.range(1.1f, 2.f);
+        const float rad = (25.f + 19.f * h + 3.2f * jr) * open;
+        const float an = arm * TAU / 4.f + 3.6f * h + jit + 0.3f * whirlTurn_ * (1.25f - 0.5f * h);
+        const float y = WATER + 0.6f + (30.f * h + 1.5f * r.range(-1.f, 1.f) * h) * in + 9.f * leave * leave * (0.5f + sd);
+        const vec3 p(rad * std::cos(an), std::max(y, WATER + 0.5f), -33.f + std::min(0.85f * rad, 27.f) * std::sin(an));
+        const float dim = hudDim(p) * lerpf(0.2f, 1.f, smoothstepf(5.f, 6.6f, std::fabs(screenBoard(p).x)));
+        const vec3 c = tint(type);
+        lamps_.push_back({{p.x, p.y, p.z, 0.f}, {0.75f * s, 0.95f * s, 0.75f * s, 2.f}, {c.x, c.y, c.z, a * (0.25f + 0.75f * dim)},
+                          {light_ * 0.68f * dim, 1.f, sd * 17.f, 0.f}, {1.f, 0.f, 0.f, 1.f}});
+    }
+    std::sort(lamps_.begin(), lamps_.end(), [](const BoxInst& a, const BoxInst& b) { return a.a[2] < b.a[2]; });
 }
 
 // A new section: a far lantern goes up.
@@ -378,7 +423,7 @@ bool LanternsUniverse::pickTarget(int side, float& bx, float& bz) {
     return best >= 0.f;
 }
 
-// A sky lantern going up from the lake (the drop, a quad): far away or nearer, seen beside the well.
+// A sky lantern going up from the lake (a quad, a new section): far away or nearer, seen beside the well.
 void LanternsUniverse::spawnSky(int side, bool far) {
     const float xmax = viewC_.x + viewH_.x - 0.4f;
     Lantern L;
@@ -423,8 +468,8 @@ void LanternsUniverse::updateLanterns(float dt, float wdt) {
     for (Lantern& L : lanterns_) {
         L.flick = approach(L.flick, 0.f, 2.5f, dt);
         if (L.dying) L.fade = std::min(1.f, L.fade + dt / 2.f);
-        // out of a drop, the lanterns in the sky go out as they rise away
-        else if (!dropMode_ && L.state == L_RISE && L.delay <= 0.f) L.fade = std::min(1.f, L.fade + wdt / 10.f);
+        // the lanterns in the sky go out as they rise away
+        else if (L.state == L_RISE && L.delay <= 0.f) L.fade = std::min(1.f, L.fade + wdt / 10.f);
         switch (L.state) {
         case L_LEAVE: {
             // the run slides out of the well to its side, a little back, in the time the row stays empty
@@ -475,7 +520,7 @@ void LanternsUniverse::updateLanterns(float dt, float wdt) {
             L.y = WATER + FLOAT_Y + 0.03f * std::sin(worldTime_ * 1.3f + L.phase);
             if (u >= 1.f) {
                 L.state = L_FLOAT;
-                if (L.pendingLift || dropMode_) liftOne(L, 1.f);
+                if (L.pendingLift) liftOne(L, 1.f);
             }
             break;
         }
@@ -490,10 +535,9 @@ void LanternsUniverse::updateLanterns(float dt, float wdt) {
             if (L.delay > 0.f) { L.delay -= wdt; break; }
             L.t += wdt;
             L.alpha = std::min(1.f, L.alpha + wdt / 1.2f);
-            // after the drop the last ones hurry away, leaving the sky to the next ones
             // (as seen: far ones rise as visibly as near ones)
             const float fz = dist_ / (dist_ - L.z);
-            const float speed = std::min(10.f, (0.8f + 0.6f * L.seed) / fz) * (dropMode_ ? 1.f : liftedAway_ ? 2.6f : 1.6f);
+            const float speed = std::min(10.f, (0.8f + 0.6f * L.seed) / fz) * (liftedAway_ ? 2.6f : 1.6f);
             L.vy = lerpf(L.vy, speed, 1.f - std::exp(-wdt * 1.1f));
             L.y += L.vy * wdt;
             L.z -= 0.15f * L.vy * wdt;
@@ -572,6 +616,7 @@ void LanternsUniverse::buildLamps() {
         const vec3 c = tint(e.type) * (1.4f * (1.f - k) * (1.f - k));
         sprites_.push_back({{e.x, e.y, e.z, 0.16f * (1.f - 0.5f * k)}, {c.x, c.y, c.z, 1.f}});
     }
+    buildWhirl();
 }
 
 // =====================================================================================================
@@ -988,7 +1033,7 @@ void LanternsUniverse::flushShapes() {
 // it).
 void LanternsUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     // the backdrop behind the HUD columns: the sky between the horizon and the top, as the shader draws it
-    const vec3 bg = mixDisplay(skyHor(), skyTop(), 0.45f) + lin(VARIANTS[variant_].dropGlow) * (0.25f * dev_ + 0.2f * swell_) * 0.15f;
+    const vec3 bg = mixDisplay(skyHor(), skyTop(), 0.45f) + lin(VARIANTS[variant_].dropGlow) * (0.25f * dev_) * 0.15f;
     const bool pale = ugl::luma(bg) > 0.3f;
     ink = ugl::toSrgb(pale ? lin(0x1d1a22) : lin(0xf3e6c8));
     halo = ugl::toSrgb(pale ? lin(0xf3e6c8) : lin(0x05060b));
@@ -1112,14 +1157,13 @@ void LanternsUniverse::render(const Frame& f, GLuint fbo) {
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    dev_ = approach(dev_, dropMode_ ? wp : 0.f, dropMode_ ? 1.2f : 0.25f, dt);
-    swellIn_ = approach(swellIn_, 0.f, 0.45f, dt);
-    swell_ = approach(swell_, swellIn_, 2.5f, dt);
+    updateWhirl(music, wdt);
+    dev_ = 0.45f * whirl_;
     pulse_ = approach(pulse_, 0.f, 2.2f, dt);
     for (auto& row : flare_)
         for (float& v : row) v = approach(v, 0.f, 2.5f, dt);
 
-    // ---- The beat grid (every two beats): a ripple through the water from mid on; in a drop, lanterns go up.
+    // ---- The beat grid (every two beats): a ripple through the water from mid on.
     if (!f.paused) {
         bool tick = false;
         if (music.hasSong) {
@@ -1132,10 +1176,6 @@ void LanternsUniverse::render(const Frame& f, GLuint fbo) {
         }
         if (tick && overT_ < 0.f) {
             if (lv_ > 0.6f) pulse_ = std::max(pulse_, 0.6f + 0.4f * wp);
-            if (dropMode_) {
-                spawnSky(rng_.chance(0.5f) ? 1 : -1, rng_.chance(0.6f));
-                spawnSky(rng_.chance(0.5f) ? 1 : -1, true);
-            }
         }
     }
     // ---- The kicks of a peak: candles flicker here and there (lanterns on the lake, one piece of the stack).
@@ -1167,7 +1207,7 @@ void LanternsUniverse::render(const Frame& f, GLuint fbo) {
     else if (f.teardown <= 0.f) liftedAway_ = false;
 
     ripple_ = (0.1f + 0.5f * wm + 0.4f * wp + 0.5f * pulse_ * (0.3f + 0.7f * wm)) * (1.f - 0.85f * slow_);
-    light_ = (0.92f + 0.05f * wm + 0.05f * wp + 0.03f * swell_) * (1.f - 0.1f * slow_);
+    light_ = (0.92f + 0.05f * wm + 0.05f * wp) * (1.f - 0.1f * slow_);
     updateLanterns(dt, wdt);
     if (bare_) {
         stack_.clear();
@@ -1180,7 +1220,7 @@ void LanternsUniverse::render(const Frame& f, GLuint fbo) {
 
     const VariantDef& V = VARIANTS[variant_];
     const float seedU = (float)(seed_ % 1000) * 0.137f;
-    const vec3 glowCol = lin(V.dropGlow) * (0.012f + 0.02f * wp + 0.09f * dev_ + 0.07f * swell_);
+    const vec3 glowCol = lin(V.dropGlow) * (0.012f + 0.02f * wp + 0.09f * dev_);
     glDisable(GL_CULL_FACE);
 
     // ---- The scene mirrored under the water (the stack, the well's frame, the lanterns, the lights).
@@ -1238,6 +1278,8 @@ void LanternsUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, reflT_.tex);
     set1i(progEnv_, "uRefl", 0);
+    for (int i = 0; i < 4; i++)
+        set4f(progEnv_, ("uRings[" + std::to_string(i) + "]").c_str(), rings_[i].x, rings_[i].z, rings_[i].r, rings_[i].amp);
     ugl::drawFullscreen();
 
     // ---- The frames, the stack (opaque, the stack's mask in alpha), the lanterns, the lights, the well's glass (behind
@@ -1289,7 +1331,7 @@ void LanternsUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, bloomA_.tex);
     set1i(progFinal_, "uBloom", 1);
     glActiveTexture(GL_TEXTURE0);
-    set1f(progFinal_, "uBloomK", (0.45f + 0.08f * wp + 0.1f * swell_ + 0.3f * slow_) * (1.f - saturate(bridge_.amount)));
+    set1f(progFinal_, "uBloomK", (0.45f + 0.08f * wp + 0.3f * slow_) * (1.f - saturate(bridge_.amount)));
     set1f(progFinal_, "uSlow", slow_ * 0.9f);
     set1f(progFinal_, "uHorizonV", (EYE_Y - (viewC_.y - viewH_.y)) / (2.f * viewH_.y));
     set3f(progFinal_, "uMist", lin(0x6a7a96) * 0.09f);

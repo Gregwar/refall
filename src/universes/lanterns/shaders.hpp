@@ -46,6 +46,18 @@ float inRect(vec2 w, vec4 r) {
     return smoothstep(-0.6, 0.4, max(d.x, d.y));
 }
 vec3 moonDir() { return normalize(vec3(0.43, 0.12 + 0.1 * uMoon, -1.0)); }
+// The drop's rings, running over the water from the well on its beats.
+uniform vec4 uRings[4]; // x, z, radius, strength
+vec2 ringSlope(vec2 q) {
+    vec2 s = vec2(0.0);
+    for (int i = 0; i < 4; i++) {
+        if (uRings[i].w < 0.004) continue;
+        vec2 d = q - uRings[i].xy;
+        float r = length(d) + 1e-3, w = (r - uRings[i].z) / (1.0 + 0.035 * uRings[i].z);
+        s += d / r * sin(w * 2.4) * exp(-w * w * 0.35) * uRings[i].w;
+    }
+    return s;
+}
 // The water's height: slow swells and, near (by `near`), a finer chop.
 float waves(vec2 q, float tt, float near) {
     return vnoise(q + vec2(tt, -tt * 0.7)) + 0.5 * vnoise(q * 2.3 - vec2(tt * 1.3, tt)) +
@@ -114,6 +126,8 @@ void main() {
         float hx = waves(q + vec2(0.04, 0.0), tt, near);
         float hz = waves(q + vec2(0.0, 0.04), tt, near);
         vec3 n = normalize(vec3(-(hx - h0) / 0.04 * amp * 0.55, 1.0, -(hz - h0) / 0.04 * amp * 1.1));
+        vec2 tilt = ringSlope(P.xz);
+        n = normalize(vec3(n.x + tilt.x, 1.0, n.z + tilt.y));
         vec3 r = reflect(dir, n);
         r.y = abs(r.y);
         float fres = 0.03 + 0.97 * pow(1.0 - max(dot(-dir, n), 0.0), 5.0);
