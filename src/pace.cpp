@@ -117,9 +117,9 @@ void FramePace::start() {
 #endif
 }
 
-// The frame's two stretches: from its start to its first drawing into the window, from after that one to its end. (That
-// one waits for the screen to let the image go, where the next frame is prepared while this one is drawn: the whole
-// frame timed gave 16 ms for 8. Elapsed times, not timestamps: those come back rounded to 17 ms from the Xbox's driver once
+// The frame's two stretches: from its start to its first drawing into the window, from that one to its end, its commands sent
+// between. (That one waits for the screen to let the image go, where the next frame is prepared while this one is drawn:
+// timed in one piece, a frame gave 16 ms for 8. Elapsed times, not timestamps: those come back rounded to 17 ms from the Xbox's driver once
 // it has been on for a day.)
 void FramePace::open(int k) {
     if (!timing_ || open_ >= 0 || full_[at_]) return;
@@ -181,7 +181,11 @@ void FramePace::wait() {
     static bool hooked = false;
     if (!hooked) {
         hooked = true;
-        gpuprofile::onWindow([] { self_->close(); glFlush(); }, [] { if (self_->marks_ & 1) self_->open(1); });
+        gpuprofile::onWindow([] {
+            self_->close();
+            glFlush();
+            if (self_->marks_ & 1) self_->open(1);
+        }, [] {});
     }
     const GLsync now = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (fence_) {
@@ -386,7 +390,7 @@ void WorldPace::update(double now, const char* universe, bool busy, FramePace& p
         before_ = 0;
     }
     // (twice in a row: another program may take the GPU for a tenth of a second)
-    over_ = gpu > TOO_MUCH || (gpu > 9.0 && pace.lateness() > 0.3) ? over_ + 1 : 0;
+    over_ = gpu > TOO_MUCH || pace.lateness() > (gpu > 8.0 ? 0.3 : 0.7) ? over_ + 1 : 0;
     if (over_ < 2 || k.level >= levels(k.scalable) || stuck_ > 3) return;
     over_ = 0;
     int l = k.level + 1;
