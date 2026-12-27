@@ -377,6 +377,7 @@ bool TerrariumUniverse::init(int width, int height) {
             }
             // (its defines before the common functions)
             std::string fs = shaders::LAB_FS;
+            if (cut) defs += "#define EARLY_DEPTH\n"; // (its depth is laid before it)
             fs.insert(fs.find('\n') + 1, defs + shaders::COMMON_GLSL + shaders::SCENE_GLSL);
             std::string vs = shaders::MESH_VS;
             vs.insert(vs.find('\n') + 1, shaders::COMMON_GLSL);

@@ -69,6 +69,7 @@ GLuint compile(const char* vs, const char* fs, const char* name, bool scene = fa
     // them there: a WebGL vertex shader with fwidth doesn't compile, and the whole universe went black)
     std::string v(vs);
     v.insert(v.find('\n') + 1, "#define fwidth(x) ((x) * 0.0)\n" + common);
+    if (const size_t i = v.find("invariant gl_Position;"); i != std::string::npos && !gfx::console()) v.erase(i, 22);
     const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
     ugl::Lattice::use(p);
     return p;
@@ -173,7 +174,10 @@ int extraLines(double t) {
 
 bool RuinsUniverse::init(int width, int height) {
     lattice_.make(shaders::COMMON_GLSL, "hash", nullptr); // (baked: the noises' hashes)
-    progMesh_ = compile(shaders::MESH_VS, shaders::MESH_FS, "ruins mesh", true);
+    // (a console lays the depth of what is lit first, see render(): its test then comes before the shading there)
+    const std::string first = gfx::console() ? "#version 330 core\n#define EARLY_DEPTH\n" : "#version 330 core\n";
+    auto early = [&](const char* fs) { return first + (std::strchr(fs, '\n') + 1); };
+    progMesh_ = compile(shaders::MESH_VS, early(shaders::MESH_FS).c_str(), "ruins mesh", true);
     progShadow_ = compile(shaders::MESH_VS, shaders::SHADOW_FS, "ruins shadow", true);
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "ruins sky", true);
     progFol_ = compile(shaders::FOL_VS, shaders::FOL_FS, "ruins foliage", true);
@@ -184,8 +188,9 @@ bool RuinsUniverse::init(int width, int height) {
     progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "ruins cell");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "ruins shape");
     progPost_ = compile(ugl::FULLSCREEN_VS, shaders::POST_FS, "ruins post");
-    progBush_ = compile(shaders::BUSH_VS, shaders::BUSH_FS, "ruins bush", true);
+    progBush_ = compile(shaders::BUSH_VS, early(shaders::BUSH_FS).c_str(), "ruins bush", true);
     progBushShadow_ = compile(shaders::BUSH_VS, shaders::BUSH_SHADOW_FS, "ruins bush shadow", true);
+    if (gfx::console()) progBushDepth_ = compile(shaders::BUSH_VS, shaders::BUSH_DEPTH_FS, "ruins bush depth", true);
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
@@ -504,7 +509,7 @@ RuinsUniverse::~RuinsUniverse() {
     lattice_.destroy();
     for (ugl::Target* t : {&worldT_, &sceneT_, &lowT_, &halfT_, &frostA_, &frostB_}) t->destroy();
     for (GLuint p : {progMesh_, progShadow_, progSky_, progFol_, progComp_, progSprite_, progVeil_, progBlur_, progCell_, progShape_, progPost_,
-                     progBush_, progBushShadow_})
+                     progBush_, progBushShadow_, progBushDepth_})
         glDeleteProgram(p);
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_, meshVao_, figVao_, folVao_, bushVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_, meshVbo_, figVbo_, instVbo_, folVbo_, bushVbo_, bushIbo_, bushInstVbo_})
@@ -1292,10 +1297,30 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE0);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
+    // (a console: the depth of the meshes and the bushes first, so that only what shows of them is lit, a third of it)
+    const bool first = gfx::console();
+    if (first) {
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glUseProgram(progShadow_);
+        setMat(progShadow_, "uVP", vp3_);
+        drawMeshes(progShadow_);
+        glUseProgram(progBushDepth_);
+        setScene(progBushDepth_);
+        setMat(progBushDepth_, "uVP", vp3_);
+        set1f(progBushDepth_, "uLit", 0.f);
+        drawBushes(0, bushShells_ + bushCores_ + canCores_);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_LEQUAL);
+    }
     glUseProgram(progMesh_);
     setScene(progMesh_);
     setMat(progMesh_, "uVP", vp3_);
     drawMeshes(progMesh_);
+    if (first) {
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_LESS);
+    }
     glUseProgram(progFol_);
     setScene(progFol_);
     setMat(progFol_, "uVP", vp3_);
@@ -1305,6 +1330,10 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     setScene(progBush_);
     setMat(progBush_, "uVP", vp3_);
     set1f(progBush_, "uLit", 1.f);
+    if (first) {
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_LEQUAL);
+    }
     drawBushes(bushShells_, bushCores_ + canCores_); // (the cores first: the leaves behind them fail the depth test)
     drawBushes(0, bushShells_);
     glDepthMask(GL_FALSE);

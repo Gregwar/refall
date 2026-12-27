@@ -220,6 +220,7 @@ bool ArchitectUniverse::init(int width, int height) {
         // (the land's own colors, for the drop's columns of it)
         std::string fs = with(shaders::INST_FS, common.c_str(), shaders::INST_COMMON);
         fs.insert(fs.find("in vec3 vWorld"), arch_ground::EARTH_GLSL);
+        fs.insert(fs.find('\n') + 1, "#define EARLY_DEPTH\n"); // (their depth is laid before them, see progDepth_)
         progInst_ = ugl::program(shaders::INST_VS, fs.c_str(), "architect solids");
     }
     progShadow_ = ugl::program(shaders::INST_VS, with(shaders::SHADOW_FS, shaders::INST_COMMON).c_str(), "architect shadow");

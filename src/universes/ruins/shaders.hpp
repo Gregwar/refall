@@ -184,6 +184,7 @@ layout(location = 6) in vec4 iC;     // rest center, seed
 layout(location = 7) in vec4 iS;     // rest scale, dissolve
 layout(location = 8) in vec4 iP;     // glow, material override, -, -
 uniform mat4 uVP;
+invariant gl_Position; // (its depth may be laid first)
 out vec3 vW, vP, vNP, vObj;
 flat out vec4 vAttr, vS, vInfo;
 flat out vec3 vD0, vD1, vD2;
@@ -440,6 +441,7 @@ layout(location = 2) in vec4 iB;     // its half height, seed, row, shell (0 the
 layout(location = 3) in vec4 iC;     // the clump's |x| (where the clearing reaches it), the clearing's jitter; the
                                      // canopy's: how much it hangs (0 its mass .. 1 a hanging clump)
 uniform mat4 uVP;
+invariant gl_Position; // (its depth may be laid first)
 uniform float uLit;  // (0 drawing the shadow map)
 out vec3 vW, vN;
 out float vSh;      // the sun's light there (the shadow map, the canopy), per vertex: the clumps are soft
@@ -500,6 +502,14 @@ void main() {
 inline const char* BUSH_SHADOW_FS = R"(#version 330 core
 out vec4 frag;
 void main() { frag = vec4(1.0); }
+)";
+inline const char* BUSH_DEPTH_FS = R"(#version 330 core
+flat in vec4 vB;
+out vec4 frag;
+void main() {
+    if (!gl_FrontFacing && vB.z <= 0.5) discard;
+    frag = vec4(1.0);
+}
 )";
 inline const char* BUSH_FS = R"(#version 330 core
 in vec3 vW, vN;
