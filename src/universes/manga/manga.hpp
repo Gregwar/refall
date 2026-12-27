@@ -96,6 +96,7 @@ private:
     void compose(GLuint fbo);
     void sharp(); // what is on the page now, straight to the screen: the board
     GLuint prog_ = 0, pageProg_ = 0, vao_ = 0, vbo_ = 0, msFbo_ = 0, msColor_[2] = {0, 0}, atlas_ = 0;
+    ugl::Lattice lattice_; // (a console)
     ugl::Target wash_, ink_;
     struct Glyph { int cp; float u0, v0, u1, v1, w, h; };
     std::vector<Glyph> glyphs_;

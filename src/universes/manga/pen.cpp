@@ -320,6 +320,7 @@ void MangaUniverse::compose(GLuint fbo) {
     ugl::set3f(prog_, "uWave", vec3(wc.x, wc.y, wave_ * unit_));
     glUniform3fv(ugl::U(prog_, "uSky"), 8, &cur_[S0].x);
     glUniform3fv(ugl::U(prog_, "uCloud"), 3, &cur_[CLIT].x);
+    if (lattice_.tex2) lattice_.bind();
     ugl::set1i(prog_, "uFont", 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlas_);
@@ -381,7 +382,13 @@ void MangaUniverse::sharp() {
 }
 
 bool MangaUniverse::init(int width, int height) {
-    prog_ = ugl::program(manga_shaders::VS, manga_shaders::FS, "manga pen");
+    if (gfx::console()) {
+        lattice_.make("float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }", "hash");
+        std::string fs = manga_shaders::FS;
+        fs.insert(fs.find('\n') + 1, std::string("#define LATTICE\n") + ugl::LATTICE_GLSL);
+        prog_ = ugl::program(manga_shaders::VS, fs.c_str(), "manga pen");
+        ugl::Lattice::use(prog_);
+    } else prog_ = ugl::program(manga_shaders::VS, manga_shaders::FS, "manga pen");
     pageProg_ = ugl::program(ugl::FULLSCREEN_VS, manga_shaders::PAGE_FS, "manga page");
     glGenVertexArrays(1, &vao_);
     glGenBuffers(1, &vbo_);
@@ -444,7 +451,7 @@ void MangaUniverse::resize(int width, int height) {
     s_ = height_ / 1080.f;
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
     if (msColor_[0]) glDeleteRenderbuffers(2, msColor_);
-    GLint most = 0;
+    GLint most = 0; // (a console: two samples of each picture, their blending over many strokes most of its GPU's time)
     glGetIntegerv(GL_MAX_SAMPLES, &most);
     // (the strokes' two pictures in one drawing)
     glGenRenderbuffers(2, msColor_);
@@ -452,7 +459,7 @@ void MangaUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     for (int i = 0; i < 2; i++) {
         glBindRenderbuffer(GL_RENDERBUFFER, msColor_[i]);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(std::min(4, (int)most)), GL_RGBA8, width_, height_);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, gfx::msaa(std::min(gfx::console() ? 2 : 4, (int)most)), GL_RGBA8, width_, height_);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_RENDERBUFFER, msColor_[i]);
     }
     const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
@@ -469,6 +476,7 @@ MangaUniverse::~MangaUniverse() {
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
     if (msColor_[0]) glDeleteRenderbuffers(2, msColor_);
     if (atlas_) glDeleteTextures(1, &atlas_);
+    lattice_.destroy();
     wash_.destroy();
     ink_.destroy();
 }
