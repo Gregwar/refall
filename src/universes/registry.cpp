@@ -33,6 +33,15 @@ float weight(int i) {
     return list[std::clamp(i, 0, count() - 1)];
 }
 
+const char* id(int i) {
+    static const char* const list[] = {
+#define UNIVERSE(id, weight) #id,
+#include "universes/registry_enabled.def"
+#undef UNIVERSE
+    };
+    return list[std::clamp(i, 0, count() - 1)];
+}
+
 int count() { return (int)all().size(); }
 const UniverseEntry& entry(int i) { return *all()[std::clamp(i, 0, count() - 1)]; }
 
@@ -126,13 +135,21 @@ std::string label(int universe, int variant) {
     return s;
 }
 
-int pick(const SongLook& look, uint64_t seed, int current, const std::vector<int>& recent) {
+int pick(const SongLook& look, uint64_t seed, int current, const std::vector<int>& recent, const std::vector<char>& on) {
     std::vector<int> cand;
     std::vector<float> w;
+    const auto isOn = [&](int i) { return on.empty() || (i < (int)on.size() && on[i]); };
+    int several = 0; // (so few are on that the song may suit none of them, or one alone: each then has a chance)
+    if (!on.empty())
+        for (int i = 0; i < count(); i++) {
+            const UniverseEntry& e = entry(i);
+            several += !e.hidden && isOn(i) && weight(i) > 0.f && (!e.affinity || e.affinity(look) > 0.f);
+        }
+    const float least = !on.empty() && several < 2 ? 0.05f : 0.f;
     for (int i = 0; i < count(); i++) {
         const UniverseEntry& e = entry(i);
-        if (e.hidden) continue;
-        const float a = (e.affinity ? std::max(0.f, e.affinity(look)) : 1.f) * weight(i);
+        if (e.hidden || !isOn(i)) continue;
+        const float a = (e.affinity ? std::max(least, e.affinity(look)) : 1.f) * weight(i);
         if (a <= 0.f) continue;
         cand.push_back(i);
         w.push_back(a);
@@ -166,10 +183,10 @@ int pick(const SongLook& look, uint64_t seed, int current, const std::vector<int
     return cand.back();
 }
 
-int next(int current, bool withHidden) {
+int next(int current, bool withHidden, const std::vector<char>& on) {
     for (int k = 1; k <= count(); k++) {
         const int i = ((current + k) % count() + count()) % count();
-        if (withHidden || !entry(i).hidden) return i;
+        if ((withHidden || !entry(i).hidden) && (on.empty() || (i < (int)on.size() && on[i]))) return i;
     }
     return std::max(0, current);
 }

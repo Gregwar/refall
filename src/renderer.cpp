@@ -559,7 +559,7 @@ bool Renderer::labelInks(Universe& u, float x, float y, vec3& ink, vec3& acc) {
 }
 
 void Renderer::bonusRing(Universe& u, const Game& game, double time) {
-    if (!ringProg_ || game.over()) return;
+    if (!ringProg_ || game.over() || !game.bonusAllowed()) return;
     const vec2 c = project(layout::GAUGE_CENTER), e = project(layout::GAUGE_CENTER + vec3(0.f, layout::GAUGE_R, 0.f));
     const float r = std::fabs(e.y - c.y);
     if (r < 2.f) return;

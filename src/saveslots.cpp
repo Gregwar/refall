@@ -1,4 +1,5 @@
 #include "saveslots.hpp"
+#include "freemodes.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -28,6 +29,7 @@ std::string SaveSlots::progressPath(int slot) const {
     return slot <= 0 ? base_ : (fs::path(dir(slot)) / fs::path(base_).filename()).string();
 }
 std::string SaveSlots::placePath(int slot) const { return (fs::path(dir(slot)) / "menu-state.tsv").string(); }
+std::string SaveSlots::recordsPath(int slot) const { return (fs::path(dir(slot)) / "free-records.tsv").string(); }
 std::string SaveSlots::voyagesDir(int slot) const { return (fs::path(dir(slot)) / "voyages").string(); }
 
 void SaveSlots::setActive(int slot) {
@@ -47,6 +49,9 @@ SaveSlots::Summary SaveSlots::summary(int slot) const {
     Summary r;
     const std::string path = progressPath(slot);
     std::error_code ec;
+    int64_t when = 0;
+    const bool records = freemodes::Records::any(recordsPath(slot), &when);
+    if (records) { r.empty = false; r.played = when; }
     if (!fs::exists(path, ec)) return r;
     Progress p;
     p.load(path, &main_);
@@ -64,15 +69,16 @@ SaveSlots::Summary SaveSlots::summary(int slot) const {
             r.beaten += b;
             r.score += best;
         }
-    r.empty = r.cleared == 0 && r.beaten == 0;
-    r.played = r.empty ? 0 : p.played();
+    const bool voyage = r.cleared > 0 || r.beaten > 0;
+    r.empty = !voyage && !records;
+    if (voyage) r.played = std::max(when, p.played());
     return r;
 }
 
 void SaveSlots::erase(int slot) const {
     std::error_code ec;
     int n = 0;
-    for (const std::string& f : {progressPath(slot), placePath(slot)}) n += fs::remove(f, ec);
+    for (const std::string& f : {progressPath(slot), placePath(slot), recordsPath(slot)}) n += fs::remove(f, ec);
     // the voyages' progress (in slot 1's folder, the voyages themselves stay)
     for (fs::directory_iterator it(voyagesDir(slot), ec), end; !ec && it != end; it.increment(ec)) {
         const std::string name = it->path().filename().string();

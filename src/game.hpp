@@ -75,13 +75,20 @@ public:
     void makeBlank();
     // Testing (B key): fill the bonus gauge.
     void debugChargeBonus() {
-        if (bonusActive_ || over_ || bonusLines_ >= bonusLines()) return;
+        if (bonusActive_ || over_ || !bonusAllowed_ || bonusLines_ >= bonusLines()) return;
         bonusLines_ = bonusLines();
         events_.push_back({GameEvent::BonusReady});
     }
     // Testing (scene reviews): replaces the board with a mid-game stack that uses every piece color, with a
     // well so no row is full, a held piece and a fresh piece at the top.
     void debugFillBoard(uint64_t seed);
+    // A piece of a stack that was not played (free play's garbage): its cells laid at once as one piece, told as a Fill event.
+    void lay(const std::vector<GameEvent::CellInfo>& cells);
+    // Free play's modes: a run won (no piece comes any more, what is cleared settles; until the next game), and one without
+    // the slow-motion bonus (its gauge never charges; kept by reset()).
+    void halt() { halted_ = true; active_ = false; endBonus(); }
+    void setBonusAllowed(bool on) { bonusAllowed_ = on; }
+    bool bonusAllowed() const { return bonusAllowed_; }
     // Debugging: add the lines needed to reach the next level.
     void skipToNextLevel() {
         if (fixedLevel_ <= 0.f && level() < MAX_LEVEL) lines_ += LINES_PER_LEVEL - lines_ % LINES_PER_LEVEL;
@@ -229,7 +236,7 @@ private:
     float spawnDelay_ = 0;
     float rowOffset_[H] = {};
     float fallHold_ = 0;
-    bool over_ = false;
+    bool over_ = false, halted_ = false, bonusAllowed_ = true;
     float visX_ = 0, visY_ = 0;
     float fallFrac_ = 0, fallSpeed_ = 0;
     float seenY_ = 0; // the row the lock delay waits for (see update)

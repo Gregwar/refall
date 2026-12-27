@@ -51,7 +51,7 @@ void Game::reset(uint64_t seed) {
     bonusActive_ = lastWasQuad_ = false;
     bonusLeft_ = 0;
     active_ = false;
-    over_ = false;
+    over_ = halted_ = false;
     twentyG_ = false; // a session started after a game over starts fresh
     spawnDelay_ = 0.4f;
     std::fill(std::begin(rowOffset_), std::end(rowOffset_), 0.f);
@@ -323,8 +323,8 @@ void Game::lockPiece(bool dropped) {
         score_ += ev.points;
         lines_ += (int)full.size();
         const int steps = (int)full.size() + (quadClear ? QUAD_EXTRA_STEPS : 0);
-        const bool charged = !bonusActive_ && bonusLines_ < bonusLines() && bonusLines_ + steps >= bonusLines();
-        if (!bonusActive_) bonusLines_ = std::min(bonusLines(), bonusLines_ + steps);
+        const bool charged = bonusAllowed_ && !bonusActive_ && bonusLines_ < bonusLines() && bonusLines_ + steps >= bonusLines();
+        if (!bonusActive_ && bonusAllowed_) bonusLines_ = std::min(bonusLines(), bonusLines_ + steps);
         best_ = std::max(best_, score_);
         events_.push_back(ev);
         if (charged) events_.push_back({GameEvent::BonusReady});
@@ -348,7 +348,7 @@ void Game::restart() {
     holdType_ = -1;
     holdUsed_ = false;
     active_ = false;
-    over_ = false;
+    over_ = halted_ = false;
     spawnDelay_ = 0.6f;
 }
 
@@ -442,6 +442,17 @@ void Game::debugFillBoard(uint64_t seed) {
     spawn((int)(r.next() % 7));
 }
 
+void Game::lay(const std::vector<GameEvent::CellInfo>& cells) {
+    GameEvent ev{GameEvent::Fill};
+    const int32_t serial = ++pieceSerial_;
+    for (const GameEvent::CellInfo& c : cells) {
+        if (c.x < 0 || c.x >= W || c.y < 0 || c.y >= H) continue;
+        board_[c.y][c.x] = Cell{(int8_t)c.type, 0.f, false, serial};
+        ev.cells.push_back(c);
+    }
+    events_.push_back(ev);
+}
+
 bool Game::activateBonus() {
     if (!bonusReady()) return false;
     bonusActive_ = true;
@@ -489,6 +500,7 @@ void Game::update(float dt) {
         for (int x = 0; x < W; x++) board_[y][x].flash = std::max(0.f, board_[y][x].flash - dt / LOCK_FX_SECONDS);
     }
     if (!active_) {
+        if (halted_) return;
         spawnDelay_ -= dt;
         if (spawnDelay_ <= 0) {
             int n = next_.front();
