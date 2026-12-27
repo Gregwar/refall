@@ -3,12 +3,13 @@
 //
 // Passes, all in board units on a flat orthographic view:
 //  - light: a reduced-resolution HDR buffer (two targets): the light every point of the board plane receives from the
-//    lamps (the falling piece, the pieces dying out, a cleared row burning, the side lights of a peak), with real 2D
+//    lamps (the falling piece, the pieces dying out, a cleared row burning; in a drop the whole stack), with real 2D
 //    shadows: each lamp is an area light (its cells, sampled several times each), and every sample is tested for
 //    occlusion against the stack, row by row (one 10-bit mask per row: the rows can be in the middle of falling after
 //    a clear, their visual heights are given), a cell's own block ignored. The second target keeps the light's mean
 //    direction (for the blocks' shading).
-//  - scene: the room (a dark plaster wall, the floor, two rails marking the well) lit by the ambient and that buffer,
+//  - scene: the clouds (clouds.hpp), quieter behind the HUD's columns; before them the well, a smoked air lit by the
+//    ambient and that buffer, in a thin frame;
 //    then the blocks (instanced cells: the stack lit by the buffer through their bevels' normals, the lamps
 //    emitting, the ghost's outline, the previews, the burning cells of a cleared row), then the glows (additive).
 //  - final: a soft shoulder, sRGB, dim and fade, before the HUD.
@@ -21,11 +22,6 @@ float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
-}
-float fbm3(vec2 p) {
-    float s = 0.0, a = 0.5;
-    for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.07 + vec2(17.1, 9.7); a *= 0.5; }
-    return s / 0.875;
 }
 // the stack, row by row: the visual height of each game row (they fall after a clear) and its occupied columns
 uniform float uRowY[22];
@@ -68,11 +64,10 @@ uniform vec4 uLParam[MAXL];   // x: first point, y: points, z: samples per point
 uniform vec4 uLParam2[MAXL];  // x: height above the plane, y: near weight (the close pool vs the far reach)
 uniform vec4 uLOwn[MAXL * 2]; // its own cells (column, row) x 4, ignored as occluders (-1: none)
 uniform vec2 uPts[MAXP];
-uniform vec4 uLAim[MAXL];
 #define MAXG 48
 uniform int uNG;
 uniform vec4 uGPos[MAXG];     // unshadowed glows: position, radius
-uniform vec4 uGCol[MAXG];     // a spot: its aim (xy), the cosines of its cone's outer and inner edges (z = 0: all around)
+uniform vec4 uGCol[MAXG];
 
 uniform highp isampler2D uOwn; // a cell's piece: first row, then 10-bit masks (two rows per int)
 
@@ -141,12 +136,6 @@ void main() {
         float acc = 0.0;
         vec2 dacc = vec2(0.0);
         float h2 = h * h;
-        vec4 aim = uLAim[li];
-        float cone = 1.0;
-        if (aim.z > 0.0) {
-            cone = smoothstep(aim.z, aim.w, dot(normalize(p - uPts[p0]), aim.xy));
-            if (cone <= 0.001) continue;
-        }
         for (int k = 0; k < pc; k++) {
             vec2 c = uPts[p0 + k];
             // the whole cell too faint here: skip its shadow tests
@@ -164,8 +153,8 @@ void main() {
                 dacc += d * inversesqrt(dd + 1e-4) * fall;
             }
         }
-        acc *= cone / float(sub);
-        dacc *= cone / float(sub);
+        acc /= float(sub);
+        dacc /= float(sub);
         irr += C.rgb * acc;
         float l = dot(C.rgb, vec3(0.3, 0.5, 0.2));
         dirSum += dacc * l;
@@ -188,7 +177,7 @@ void main() {
 }
 )";
 
-// ---------------------------------------------------------------- the room
+// ---------------------------------------------------------------- the scene
 inline const char* SCENE_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
@@ -196,35 +185,29 @@ uniform sampler2D uLight;
 uniform vec2 uLightTexel;
 uniform vec4 uView;
 uniform float uPx;
-uniform vec3 uWall, uFloor, uRail, uAmbient;
-uniform float uRails; // the well's rails shown (0 in a break's frame: the room alone)
+uniform vec3 uAir, uRail, uAmbient;
+uniform float uWell;        // the well shown (0 in a break's frame: the clouds alone)
 uniform float uFloorY;
 uniform float uBridge;
 uniform vec3 uBridgeColor;
+uniform sampler2D uSky;     // the clouds (clouds.hpp)
+uniform vec4 uQuiet[2];     // the HUD's columns (center, half size)
 void main() {
     vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
-    // the wall: a dark plaster, a soft large variation and a fine grain
-    float big = fbm3(p * 0.16 + vec2(3.1, 7.7));
-    vec3 alb = uWall * (0.9 + 0.2 * big) * (0.985 + 0.03 * hash12(floor(p / uPx)));
-    // the ambient: a little stronger around the well (the room's fill), fading toward the corners
-    float fill = 0.72 + 0.4 * exp(-dot(p * vec2(0.055, 0.075), p * vec2(0.055, 0.075)));
-    float ambK = fill;
-    // the floor under the well: a darker ground, its lip catching the light
-    if (p.y < uFloorY) {
-        float depth = uFloorY - p.y;
-        alb = uFloor * (0.92 + 0.12 * big) * (0.985 + 0.03 * hash12(floor(p / uPx)));
-        alb *= mix(1.0, 0.75, smoothstep(0.0, 2.0, depth));
-        ambK *= 0.85;
-        alb = mix(alb, uRail * 0.9, 1.0 - smoothstep(0.03, 0.07 + uPx, depth));
+    // the clouds, quieter behind the HUD's columns
+    vec3 c = soft(uSky, vUv, 1.0 / vec2(textureSize(uSky, 0))).rgb * 0.16;
+    float q = 1e9;
+    for (int i = 0; i < 2; i++) { vec2 e = max(abs(p - uQuiet[i].xy) - uQuiet[i].zw, 0.0); q = min(q, dot(e, e)); }
+    c *= 1.0 - 0.60 * (1.0 - smoothstep(0.0, 8.0, sqrt(q)));
+    if (uWell > 0.0 && max(abs(p.x), abs(p.y + 0.02) * 0.5) < 5.2) {
+        // the well: a smoked air before them, lit by the blocks; a gap between two blocks, their contact shadow; a thin
+        // frame round it
+        vec3 irr = soft(uLight, vUv, uLightTexel).rgb;
+        if (cellAt(p).x >= 0) { c = uAir * uAmbient * 0.35; irr *= 0.0; }
+        else if (abs(p.x) < 5.09 && p.y > uFloorY && p.y < 10.02) c = c * 0.4 + uAir * (uAmbient * 0.3 + irr * 0.11);
+        float rail = min(abs(abs(p.x) - 5.09) + step(10.02, abs(p.y + 0.02)) * 9.0, abs(p.y - uFloorY) + step(5.12, abs(p.x)) * 9.0);
+        c += uRail * 0.05 * (1.0 - smoothstep(0.03, 0.03 + uPx * 1.2, rail)) * (1.0 + 6.0 * irr);
     }
-    // the rails standing at the well's sides
-    float rx = abs(abs(p.x) - 5.09);
-    if (p.y > uFloorY && p.y < 10.02) alb = mix(alb, uRail, (1.0 - smoothstep(0.035, 0.035 + uPx * 1.2, rx)) * uRails);
-    vec3 irr = soft(uLight, vUv, uLightTexel).rgb;
-    // a gap between two blocks: their contact shadow
-    ivec2 cell = cellAt(p);
-    if (cell.x >= 0) { irr *= 0.0; ambK *= 0.35; }
-    vec3 c = alb * (uAmbient * ambK + irr);
     c = mix(c, uBridgeColor, uBridge);
     frag = vec4(c, 1.0);
 }
@@ -262,7 +245,6 @@ uniform vec2 uLightTexel, uRes;
 uniform float uPx;
 uniform vec3 uAmbient;
 uniform float uAmbBlock;
-uniform vec3 uGhost;
 uniform float uBridge;
 uniform vec3 uBridgeInk;
 float sdBox(vec2 p, vec2 b, float r) { vec2 d = abs(p) - b + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }

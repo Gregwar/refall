@@ -1,10 +1,11 @@
 #pragma once
-// LIGHTSOURCE: a dim room where the falling piece is the light (see lightsource.cpp).
+// LIGHTSOURCE: the blocks are the only light, over a sea of clouds at night (see lightsource.cpp).
 #include <string>
 #include <vector>
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/lightsource/clouds.hpp"
 
 class LightsourceUniverse : public Universe {
 public:
@@ -34,24 +35,20 @@ private:
     // ---- The board as LIGHTSOURCE knows it: which piece (lock) each cell came from, when it locked.
     int ids_[Game::H][Game::W];
     float lockAt_[Game::H][Game::W];
-    float glint_[Game::H][Game::W]; // a small flare of an ember (the beat's twinkle in a chorus)
     int nextId_ = 1;
     void syncBoard(const Game& g);
     void collapseRows(const bool cleared[Game::H]);
 
-    // ---- The lamps: a locked piece keeps shining, then dims smoothly to its ember (or a piece relit for a
-    // moment by a new section).
+    // ---- The lamps: a locked piece keeps shining, then dims smoothly to its ember.
     struct Lamp {
         int id = 0, type = 0;
         float age = 0.f, hold = 2.4f, seed = 0.f;
-        bool relight = false;
         float power = 1.f;
         float level = 0.f; // its intensity this frame
     };
     std::vector<Lamp> lamps_;
     float lampLevel(const Lamp& l) const;
     bool lampAlive(const Lamp& l) const;
-    void relight(int id, float power);
 
     // ---- Effects: the burning cells of a cleared row (and of a game over), the contact glows of the locks.
     struct Burn { vec2 p; int type; int row; float t = 0.f, life = 0.45f, delay = 0.f, power = 1.f, seed = 0.f; bool over = false; };
@@ -72,8 +69,6 @@ private:
         vec3 color{0.f};
         float reach = 6.f, height = 1.1f, nearW = 0.8f, spread = 0.3f;
         int sub = 4;
-        vec2 aim{0.f, 0.f};
-        float coneOut = 0.f, coneIn = 0.f;
         std::vector<vec2> pts;
         int own[4][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
         float rank = 0.f;
@@ -82,14 +77,9 @@ private:
     struct Glow { vec2 p; vec3 c; float r; };
     std::vector<Glow> glows_; // unshadowed lights (the stack's dimmer pieces in a drop)
 
-    // ---- A drop relights the whole stack: every piece a light again (a ripple from the bottom on the downbeat,
-    // then each piece shimmering at its own pace and flaring in turn on the beat), back to embers when it ends.
-    struct PieceInfo { int id, type, n; int cells[4][2]; vec2 c; float level, mono; };
+    // ---- In a drop the whole stack shines, each piece breathing at its own pace, back to embers when it ends.
+    struct PieceInfo { int id, type, n; int cells[4][2]; vec2 c; float level; };
     std::vector<PieceInfo> pieces_;
-    struct DFlare { int id; float t; };
-    std::vector<DFlare> dflares_;
-    float waveT_ = 99.f;
-    float colorT_ = 99.f; // since the drop's hues were picked
     void buildPieces(const Game& g, float dropK);
     float pieceLevel(int id) const;
     float rowY_[Game::H];
@@ -101,22 +91,22 @@ private:
     GLuint ownTex_ = 0;
     void buildRows(const Game& g);
     void setRowUniforms(GLuint prog);
-    // m: how far the piece has turned to the drop's single color (0: its own)
-    vec3 lightOf(int type, float m = 0.f) const;
-    vec3 emitOf(int type, float m = 0.f) const;
-    vec3 pieceCol(int type, float m = 0.f) const;
-    vec3 monoTint(int type) const; // the piece's shade of its side's drop color (max channel 1)
-
-    // ---- A drop's colors: a pair per drop (from the song's seed and the drop's index, never the last pair).
-    vec3 dropHue_{1.f}, dropHue2_{1.f}; // side A's and side B's
-    int dropIndex_ = 0, lastHue_ = -1;
-    uint64_t songSeed_ = 0;
-    float monoOf(int id) const;
-    bool huePicked_ = false;
-    void pickHue();
+    vec3 lightOf(int type) const;
+    vec3 emitOf(int type) const;
+    vec3 pieceCol(int type) const;
     float pieceOn_ = 1.f; // the falling piece's light coming on after it spawns
     std::vector<std::pair<int, float>> shadowW_; // per stack piece in a drop: its share as a shadowed light (eased)
-    float monoG_ = 0.f; // the drop's color over the whole scene (the falling piece, the burning rows, the spots)
+
+    // ---- The sky (clouds.hpp), lit by the stack's two sides, slowly, and close by by the falling piece.
+    lightsource_clouds::Clouds clouds_;
+    float open_ = 0.f, front_ = 0.f; // a drop's light: how far it has opened, how far it has run
+    float draw_ = 0.f, wave_ = 0.f;  // drawn in just before it; one more wave (a drop right after a drop)
+    float glide_ = 0.f, glideV_ = 3.f, rise_ = 0.f, riseV_ = 0.f, swell_ = 0.f, bassSlow_ = 0.f;
+    bool skySet_ = false;
+    vec3 slowP_[2], slowC_[2], nearP_{0.f}, nearC_{0.f};
+    vec3 lampHue(int type) const;
+    void stepSky(const Frame& f, float dt);
+    void drawSky(const Frame& f);
 
     // ---- Play.
     std::vector<Inst> blocks_, fx_;
@@ -143,7 +133,7 @@ private:
     // ---- Variant (colors eased toward it).
     int variant_ = 0;
     bool palSet_ = false;
-    vec3 wall_{0.f}, floor_{0.f}, rail_{0.f}, ambient_{0.f}, light_{1.f}, dropLight_{1.f}, text_{1.f}, accent_{1.f}, ghost_{1.f};
+    vec3 air_{0.f}, rail_{0.f}, ambient_{0.f}, light_{1.f}, dropLight_{1.f}, text_{1.f}, accent_{1.f};
     float tintK_ = 0.5f;
     vec3 piece_[7];
 
@@ -156,12 +146,10 @@ private:
     float drop_ = 0.f;    // the drop's state (0..1, eased)
     float chorus_ = 0.f;  // a peak that is not a drop
     float quadT_ = 99.f;
-    double lastBeatSlot_ = -1.0;
     float slow_ = 0.f;
     bool slowOn_ = false;
     float time_ = 0.f, world_ = 0.f;
     float dimT_ = 0.f;
-    float side_[2] = {0.f, 0.f}; // the side lights of a peak (eased on)
     Bridge bridge_;
     Rng rng_{4242};
 };
