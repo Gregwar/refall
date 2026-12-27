@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "dropmove.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
 
@@ -14,7 +15,8 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void drop(float strength) override;
+    void drop(float) override { dropMode_ = true; }
+    void dropEnd() override { dropMode_ = false; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
@@ -30,13 +32,13 @@ public:
 private:
     // ---- Shapes and tiles (pixels).
     struct Shape { float g[4], c[4], k[4]; };
-    struct Tile { float g[4], c[4], p[4], e[4], f[4]; };
+    struct Tile { float g[4], c[4], p[4], e[4], f[4]; }; // (the sugar: see SUGAR_VS)
     std::vector<Shape> shapes_;
     std::vector<Tile> tiles_;
     void box(float cx, float cy, float hx, float hy, const vec3& c, float a, float round = 0.f, float outline = 0.f);
     void disc(float cx, float cy, float rx, float ry, const vec3& c, float a, float soft = 0.f);
+    void ring(float cx, float cy, float rx, float ry, float w, const vec3& c, float a);
     void seg(float x0, float y0, float x1, float y1, float w, const vec3& c, float a, float tail = 0.f);
-    void tile(float bx, float by, float hx, float hy, const vec3& c, float a, float seed, float wet, bool plain, float angle = 0.f);
     void flushShapes();
     void flushTiles();
     vec2 px(float x, float y) const;
@@ -48,10 +50,10 @@ private:
     void drawPreviews(const Game& g);
 
     // ---- The rain: near streaks with physics, splashes, drips running down the faces.
-    struct Drop { float x, y, vx, vy, len, a, endY; bool drip; };
+    struct Drop { float x, y, vx, vy, len, a; bool drip; };
     struct Spark { float x, y, vx, vy, t, life, r; };      // a splash's droplet
     struct Crown { float x, y, t, w; };                      // a splash's flat crown at the impact
-    struct Run { float x, y, side, v, t; int body; float sl; }; // a drip running down a face (or sliding down a heaped tile's slope)
+    struct Run { float x, y, side, v, t; };              // a drip running down a face
     std::vector<Drop> drops_;
     std::vector<Spark> sparks_;
     std::vector<Crown> crowns_;
@@ -66,31 +68,27 @@ private:
     float surfaceBelow(float x, float y, int* kind, int* cx, int* cy, bool* inside) const;
     void impact(float x, float y, float speed, int kind, int cx, int cy);
     void stepRain(float dt, float rdt);
-    void drawRain(bool well);
+    void drawRain();
 
     // ---- The heaps: cleared tiles thrown out of the well, then tumbling rigid boxes (a small 2D solver of our own)
-    // settling into heaps on the street in the side bands, where the rain falls on their tilted faces.
+    // settling on the street in the side bands, where the rain melts them.
     struct Body {
         int id, type, side;
         float seed, half;              // half size (board units)
         float x, y, vx, vy, a, w;      // center, velocity, angle (radians, counterclockwise), angular velocity
-        float wet, fade, fadeRate;
+        float fade, fadeRate;
         bool fading, solid, asleep;
         float still, awake;            // seconds nearly still, seconds awake (both put a body to sleep)
         // the throw: a scripted arc (Hermite) out of the well to its release over the band, then physics
         bool thrown;                   // waiting in its row for its turn (then thrown: a ballistic impulse)
         float t, delay, x0, y0, tx1, ty1;
         bool inBand;                   // reached its band (its walls hold it from then on)
-        float soak, slump;             // how soggy it is (0 firm .. 1 pulp), how far it has sunk since it last moved
-        int hits;                      // drops that hit it this frame (they soak it)
+        float age, melt, slump;        // seconds since its throw; 0 firm .. 1 gone; how far it has sunk since it last moved
     };
     std::vector<Body> bodies_;
     int nextBody_ = 1;
     float bandIn_ = 11.9f, bandOut_ = 21.f, ground_ = -11.6f;
     float physAcc_ = 0.f;
-    std::vector<int> bins_[96];                 // the heaped tiles by column of one unit (the rain's queries)
-    float binX0_ = -48.f;
-    void buildBins();
     float leftOut_ = 21.f;                      // the left heap's outer wall (clear of the HUD's corner lines)
     vec2 signPos_[2];                           // the blade signs over the heaps (board units)
     float flood_ = 0.f;                         // the storm's flooding street
@@ -99,16 +97,12 @@ private:
     void stepHeaps(float dt);
     void physicsStep(float h);
     void drawHeaps();
-    Body* bodyById(int id);
-    float bodyTop(const Body& b, float x, float* slope) const; // where a vertical line at x enters the box from above (-1e9: misses)
     bool bodyInside(const Body& b, float x, float y) const;
     float textCover(float x, float y) const;
-    float textNear(float x, float y) const;
 
     // ---- The foreground: some of a clear's tiles (the ones nearest the walls) come out through the glass toward the
     // camera: they fall along the well's outer wall (clear of the HUD's lettering), grow as they come closer, land
-    // with a big splash at the bottom of the picture beside the well, and melt there in the rain (soaking, sagging,
-    // crumbling, slumping to mush in a puddle of their color) until nothing is left: they never pile up.
+    // with a splash at the bottom of the picture beside the well, and melt there in the rain, each into a pool of its color.
     struct Fore {
         int type, side;
         float seed, half;              // half size at scale 1 (board units)
@@ -116,17 +110,15 @@ private:
         float sMax, t, delay, x0, y0, a0, xOut, tx, aT, T;
         int stage;                     // 0 waiting in its cell, 1 out through the glass, 2 falling, 3 bouncing, 4 melting
         float melt, rate, wet, gone;   // melt 0 firm .. 1 dissolved; gone: the puddle's fading after
-        float crumbAcc, rainAcc, wob;
+        float rainAcc, wob;
     };
-    struct Crumb { float x, y, vx, vy, a, w, r, t, life; int type; float seed; bool rest; };
     std::vector<Fore> fores_;
-    std::vector<Crumb> crumbs_;
     std::vector<Spark> fsparks_;      // the foreground's splashes (in front of everything)
     std::vector<Crown> fcrowns_;
     std::vector<vec4> hudRects_;      // every HUD line beside the well (board units): the foreground keeps clear of them
     float foreGround_ = -11.2f;
-    struct Streak { float x, y, v, len, w, a; };
-    std::vector<Streak> nearRain_;    // a few big out-of-focus streaks right in front of the camera
+    struct Near { float x, y, v, len, w, a; };
+    std::vector<Near> nearRain_;    // a few big out-of-focus streaks right in front of the camera
     bool foreTake(int side);
     void ejectFore(int x, int y, int type, float delay);
     float foreExt(const Fore& f, float s) const;
@@ -142,7 +134,7 @@ private:
     void drawBoard(const Game& g);
 
     // ---- GL.
-    GLuint progBg_ = 0, progShape_ = 0, progTile_ = 0;
+    GLuint progShape_ = 0;
     GLuint quadVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0, tileVao_ = 0, tileVbo_ = 0;
     mat4 vp_;
 
@@ -160,18 +152,10 @@ private:
     float flash_ = 0.f;      // the soft lightning glow
     vec2 flashPos_{0, 8};
     long flashBar_ = -1000;
-    float strikeT_ = 9.f;    // seconds since the last lightning strike (a double pulse)
+    float strikeT_ = 9.f;    // seconds since the last one
     float strikeAmp_ = 0.f;
-    // the drop's colour mood: a grade of the whole street (not the board, the pieces, the HUD), see render()
-    struct Grade { float c = 1.f, s = 0.f, sat = 1.f, duo = 0.f, expo = 1.f; vec3 lo{0, 0, 0}, hi{1, 1, 1}; };
-    Grade grade_;
-    float gradeK_ = 0.f;     // how far into the drop's mood (0 the street's own colours .. 1 the mood)
-    float gradeAB_ = 0.f;    // which of the variant's two moods (they alternate every 8 bars, gliding)
     double dropBeat0_ = 0.0; // the beat the drop started on
     bool wasDrop_ = false;
-    vec3 graded(const vec3& c) const; // the grade on the CPU (the rain's tint, the lights caught on the tiles)
-    float neonGain_ = 1.f;
-    float sweepX_ = 0.f;     // the colored light sweeping across the wet street
     float kickIn_ = 0.f;
     float time_ = 0.f, rainT_ = 0.f;
     bool slowOn_ = false;
@@ -180,4 +164,33 @@ private:
     bool bare_ = false;
     Bridge bridge_;
     Rng rng_{777};
+
+    // ---- The street, its ground, the rain all over it, the storm, the sugar (street.cpp).
+    GLuint progStreet_ = 0, progBlur_ = 0, progPic_ = 0, progWell_ = 0, progRain_ = 0, progStreak_ = 0, progSugar_ = 0;
+    GLuint streakVao_ = 0, streakVbo_ = 0, glyphs_ = 0;
+    ugl::Target street_, glowA_, glowB_, wideA_, wideB_;
+    DropMove move_;                 // the storm's coming, foreseen
+    float moodB_ = 0.f, hit_ = 9.f; // its second mood; seconds since the hit
+    double fallen_ = 0.0;           // how far the street's rain has fallen
+    float gustT_ = 0.f, waveT_ = 9.f, waveA_ = 0.f; // the sheets' clock; the ring on the water: its age, its strength
+    long waveBeat_ = -1000;
+    struct Streak { float s[4], k[4]; }; // the rain on the board: head, tail (pixels); half width, alpha
+    std::vector<Streak> streaks_;
+    float slantNow() const;
+    vec3 waterTint() const;
+    void initStreet();
+    void resizeStreet();
+    void freeStreet();
+    void palettes(GLuint p) const;
+    void stage(const Frame& f, float dt, float rdt);
+    void drawStreet(const Frame& f, GLuint fbo);
+    void drawFarRain();
+    void flushStreaks();
+    int links(const Game& g, int x, int y) const;   // the neighbours of the same piece (8 bits: left, right, down, up, the corners)
+    void cell(float bx, float by, float half, const vec3& c, float a, float seed, float wet, bool plain, int mask);
+    void ghost(const int c[4][2], const vec3& col);
+    void drawStack(const Game& g);
+    void drawPiece(const Game& g, int type, vec2 center, float sc, float alpha);
+    void cube(float bx, float by, float hx, float hy, float angle, const vec3& c, float a, float seed, float melt, float light);
+    void pool(float bx, float by, float r, const vec3& c, float a, float seed);
 };
