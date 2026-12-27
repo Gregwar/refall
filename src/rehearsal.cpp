@@ -197,6 +197,8 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         bonusK_ = 1.f;
         speed_ = Speed{0.4f * w_, 0.9f * h_, 0.1f * w_, 0.5f, 0.5f, 0.5f, 1.f};
         r.game.restart();
+        const float x = 0.3f * w_, y = 0.5f * h_, size = 1.4f * layout::hudScale(w_, h_);
+        letter(u, {HudText{"SCORE 0123456789", x, y, size, 1.f, false, true, HUD_LABEL}, HudText{"+1200", x, y, size, 1.f, true, true, HUD_TOAST}}, 1.f, time);
         speedGauge(u);
         bonusRing(u, r.game, time);
         bonusLook(r.game, time);

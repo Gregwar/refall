@@ -180,9 +180,9 @@ public:
     void draw(const ugl::Target& scene, const View& v, float mul) {
         using namespace ugl;
         if (k * mul <= 0.001f) return;
-        // (on a console 600 lines and one sample, enlarged along its edges: 30 ms of its GPU otherwise)
+        // (on a light machine 800 lines and one sample, enlarged along its edges: 30 ms of an Xbox Series S otherwise)
         const bool low = gfx::effectsLow(), small = !low && gfx::light();
-        const int lines = std::max(1, low ? std::min(scene.h, 1080) / 2 : small ? std::min(scene.h, 600) : std::min(scene.h, 1080));
+        const int lines = std::max(1, low ? std::min(scene.h, 1080) / 2 : small ? std::min(scene.h, 800) : std::min(scene.h, 1080));
         const int wide = std::max(1, (int)std::lround((double)scene.w * lines / scene.h));
         if (lines != lines_ || wide != wide_) {
             target_.destroy();
