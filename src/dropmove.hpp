@@ -22,6 +22,7 @@ struct DropMove {
     // One frame. `playing`: the song's drops count (not after a game over...). True as a new move starts from the usual
     // scene: the time to draw the drop.
     bool move(bool drop, const MusicState& m, bool playing, float dt) {
+        if (dt <= 0.f) return false; // (a frame drawn again, no time passing: a break's, the one drawn as a universe is made)
         const bool known = m.hasSong && m.toDrop >= 0.f && playing;
         to = known ? m.toDrop : -1.f;
         const bool jumped = known && lastTo >= 0.f && std::fabs(lastTo - to - dt * rate) > 0.25f;
