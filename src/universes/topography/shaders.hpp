@@ -26,7 +26,6 @@ uniform float uWater, uWaterOn, uPhase, uWellCalm, uSlow, uDark, uFurn, uGameOn;
 uniform float uBridge;
 uniform vec3 uBridgeCol;
 uniform vec4 uLeftCol, uRightCol;
-uniform float uHalf, uShoreKick;
 uniform float uDraw; // the setup: the survey drawn in, from the valleys up to the peaks (0 blank paper .. 1 done)
 uniform vec4 uHud[40];
 uniform int uHudN;
@@ -106,7 +105,7 @@ void main() {
     quiet *= 1.0 - 0.85 * hud;
 
     // ---- Water: the lakes (with the lines along their shores).
-    // the ponds the rain fills in the hollows (their spill level, rising with the rain) and the flood
+    // the ponds the rain fills in the hollows (their spill level, rising with the rain) and a quad's flood
     float pondD = F.g - uPondMin * 0.6 - (1.0 - uPond) * 1.5;
     float depth = max(uWater - h, pondD);
     // the shore at screen-space width by the depth's own gradient: a pond's (from g) is not the elevation's
@@ -126,14 +125,9 @@ void main() {
     vec3 lc = mix(uLine, uIndex, idx);
     float la = uLineAlpha * quiet * mix(1.0, 0.8, uSlow) * drawn;
     col = mix(col, mix(lc, uWaterLine, wet), line * la * mix(1.0, 0.22, wet));
-    // the drop's half-interval contours: the map gets denser
-    float dh = abs(fract(h) - 0.5) / fw;
-    float hl = stroke(dh, max(uLineW * 0.85, 0.8)) * smoothstep(4.0, 9.0, spacing) * uHalf;
-    col = mix(col, mix(uLine, uWaterLine, wet), hl * la * 0.6 * mix(1.0, 0.22, wet));
-
-    // shoreline and water lines (parallel to the shore, sparser and fainter offshore, moving out with the music)
+    // shoreline and water lines (parallel to the shore, sparser and fainter offshore, moving out slowly)
     float sd = abs(depth) / dfw;
-    float shore = stroke(sd, max(uLineW * (1.6 + 1.6 * uShoreKick), 1.0)) * uWaterOn * drawn;
+    float shore = stroke(sd, max(uLineW * 1.6, 1.0)) * uWaterOn * drawn;
     float wd = depth * 3.0 - uPhase;
     float wfw = max(fwidth(wd), 1e-5);
     float wl = stroke(abs(fract(wd + 0.5) - 0.5) / wfw, max(uLineW, 0.85)) * smoothstep(0.05, 0.2, depth) *

@@ -1,10 +1,13 @@
 #pragma once
 // TOPOGRAPHY: a contour map whose terrain is the stack (see topography.cpp).
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "ugl.hpp"
 #include "universe.hpp"
+
+class TopographySheets;
 
 class TopographyUniverse : public Universe {
 public:
@@ -13,12 +16,10 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void drop(float strength) override;
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void levelUp() override;
-    void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
@@ -64,14 +65,7 @@ private:
     void drainage(float interval);
     float drizzle_ = 0.3f;
 
-    // ---- The drop: peaks in the margins rising and falling with the bands (one moves every four bars), the land
-    // heaving around the stack on the downbeat, the half-interval contours, the drop's colors.
-    struct Peak { float x, y; int band; float w, wT; };
-    std::vector<Peak> peaks_;
-    float bandLv_[3] = {}, bandMax_[3] = {0.2f, 0.2f, 0.2f};
-    float heave_ = 0.f, colAmt_ = 0.f, half_ = 0.f, relief_ = 0.f;
-    int lastBar4_ = -1;
-    bool placePeak(Peak& p);
+    std::unique_ptr<TopographySheets> sheets_; // the drop (sheets.hpp)
     Palette basePal_{};
     std::vector<float> hudRects_; // pixels x0 y0 x1 y1: where the map keeps quiet behind the HUD
     void buildHudRects(const Frame& f, const std::vector<HudText>& hud, bool bare);
@@ -113,21 +107,14 @@ private:
     struct Spot { float x, y; int value; };
     std::vector<Spot> spots_;
 
-    // ---- Staging: continuous level 1 (the map's usual regime) .. 2 (a DROP section, the flood).
-    float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
+    // ---- Staging.
     float energy_ = 0.5f;
-    bool dropMode_ = false;     // in a DROP section (the flood)
-    float hit_ = 0.f;           // a drop hit, played on the frame it lands in a DROP section
-    float dropAmt_ = 0.f;       // eased dropMode_
-    float surge_ = 0.f;         // the drop's surge of water, settling over seconds
     float quadFlood_ = 0.f;
     float tint_ = 0.f;          // layer tints shown
     float water_level_ = -99.f; // the lakes' level (contour intervals)
-    float waterOn_ = 0.f;
     float phase_ = 0.f, pond_ = 0.f;
     double lastBeat_ = -1.0;
     int beatCount_ = 0;
-    float kickIn_ = 0.f;
 
     // ---- Effects.
     struct Fading { float x, y; int type, mask; float t; };  // a cleared cell sinking into the map

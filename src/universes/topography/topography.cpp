@@ -9,9 +9,9 @@
 // The song is the weather. Calm parts drizzle: a few faint streams. Mid parts rain: the water runs downhill on the
 // actual terrain (a drainage network on a coarser grid, hollows filling into ponds) and carves the land and the stack's
 // flanks
-// (the erosion is kept for the whole song: the map keeps a record). The drop is a flood: the water rises, lakes fill
-// the valleys and ring the stack, lines parallel to the shores ripple outward with the kicks, the layer tints come
-// in, and the level swells slowly with the phrases. A cleared row sinks into the map (the cells shrink and fade; the
+// (the erosion is kept for the whole song: the map keeps a record). In the drop every
+// contour interval becomes a sheet of coloured card, and the sheets leave the table in a stepped amphitheatre round the
+// well, hopping on the beats, twisting on the bars (sheets.hpp). A cleared row sinks into the map (the cells shrink and fade; the
 // contours relax as the land slumps) and leaves its debris as fans against the well's walls, a quad is a flash
 // flood, slow motion is a low dusk sun raking the relief, game over is the sea rising over everything.
 // Around a song: the setup draws the survey in on the blank sheet, from the valleys up to the peaks, then its
@@ -33,6 +33,7 @@
 #include "layout.hpp"
 #include "universes/registry.hpp"
 #include "universes/topography/shaders.hpp"
+#include "universes/topography/sheets.hpp"
 
 namespace {
 
@@ -87,19 +88,6 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-// The drop's colors, per variant: the pieces take another set of seven tints (sRGB, I O T S Z J L) and the
-// contours turn toward the water's ink.
-const unsigned DROP_PIECES[][7] = {
-    {0xe8505b, 0x2ab7a9, 0xf2b134, 0x6c5ce7, 0x3fa7d6, 0xe36397, 0x8cc152}, // SWISS
-    {0xffd27f, 0x7fd8ff, 0xff9ec7, 0xb7a6ff, 0x9ef0b0, 0xffa07a, 0xf5f5a0}, // NIGHT SURVEY
-    {0xd23c77, 0x1f9e89, 0xf2a900, 0x4b3fa0, 0x2e86de, 0xe8603c, 0x6aa121}, // QUADRANGLE
-    {0xe4572e, 0x29a19c, 0xf3a712, 0x5f4bb6, 0x3c91e6, 0xc33c8f, 0x8bbf3f}, // GRAPHITE
-    {0x5b6ee1, 0xff7a59, 0x2ec4b6, 0xf6b93b, 0xb5179e, 0x26a269, 0xe8505b}, // GLACIER
-    {0xfff1a8, 0x8ff5e6, 0xffb3a3, 0xe0d0ff, 0xb8f59a, 0xffc98a, 0xa8d8ff}, // CYANOTYPE
-    {0xff8f6b, 0x7fe8c8, 0xffd36e, 0xe0a8ff, 0x93b4ff, 0xffb070, 0xc4ec7c}, // LACQUER
-};
-static_assert(sizeof(DROP_PIECES) / sizeof(DROP_PIECES[0]) == VARIANT_COUNT, "a drop set per variant");
-
 using Palette = TopographyUniverse::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
@@ -113,15 +101,6 @@ Palette paletteOf(int v) {
     p.accent = L(d.accent);
     for (int i = 0; i < 7; i++) p.piece[i] = L(d.piece[i]);
     p.dark = d.dark; p.lineAlpha = d.lineAlpha; p.woodAmt = d.woodAmt; p.shade = d.shade;
-    return p;
-}
-
-Palette dropPaletteOf(int v) {
-    v = ((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT;
-    Palette p = paletteOf(v);
-    for (int i = 0; i < 7; i++) p.piece[i] = ugl::toLinear(hex(DROP_PIECES[v][i]));
-    p.line = lerp(p.line, p.water, 0.55f);
-    p.index = lerp(p.index, p.water, 0.45f);
     return p;
 }
 
@@ -258,6 +237,7 @@ bool TopographyUniverse::init(int width, int height) {
 
     pal_ = paletteOf(0);
     text_.init();
+    sheets_ = std::make_unique<TopographySheets>();
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -312,11 +292,6 @@ void TopographyUniverse::buildGround() {
     nC_.clear(); // everything afresh
     evolveGround();
     // spot heights: the tops of the highest hills in the outer margins
-    peaks_.clear();
-    for (int i = 0; i < 6; i++) {
-        Peak p{0, 0, i % 3, 1.f, 1.f};
-        if (placePeak(p)) peaks_.push_back(p);
-    }
     spots_.clear();
     for (int tries = 0; tries < 3; tries++) {
         float best = -1e9f;
@@ -498,25 +473,6 @@ void TopographyUniverse::drainage(float interval) {
     }
 }
 
-// A place for a living peak: in the outer margins, clear of the HUD's corners and of the other peaks.
-bool TopographyUniverse::placePeak(Peak& p) {
-    for (int tries = 0; tries < 30; tries++) {
-        const float side = rng_.chance(0.5f) ? -1.f : 1.f;
-        const float x = side * rng_.range(13.5f, std::max(13.6f, viewH_.x - 2.f));
-        const float y = rng_.range(viewC_.y - viewH_.y + 2.5f, viewC_.y + viewH_.y - 2.5f);
-        if (x < -11.f && std::fabs(y - viewC_.y) > 7.f) continue; // the title, the section
-        if (x > 11.f && y < viewC_.y - 7.5f) continue;             // the scale bar
-        bool ok = true;
-        for (const Peak& q : peaks_)
-            if (q.wT > 0.f && (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y) < 30.f) ok = false;
-        if (!ok) continue;
-        p.x = x;
-        p.y = y;
-        return true;
-    }
-    return false;
-}
-
 // The HUD's text and the previews, as boxes in pixels (padded): the map fades behind them.
 void TopographyUniverse::buildHudRects(const Frame& f, const std::vector<HudText>& hud, bool bare) {
     hudRects_.clear();
@@ -550,11 +506,9 @@ float TopographyUniverse::waterPercentile(float p) {
 }
 
 void TopographyUniverse::updateTerrain(const Game& game, float dt, float wdt, bool bare) {
-    // The ground drifts on, slowly at a break, a little faster in a chorus and in a drop.
+    // The ground drifts on.
     {
-        const float sp = 0.7f + 0.35f * smoothstepf(0.2f, 1.f, lv_) + 0.35f * smoothstepf(1.1f, 2.f, lv_) + 0.6f * dropAmt_;
-        evoSpeed_ = approach(evoSpeed_, sp, 0.3f, dt);
-        evo_ += wdt * evoSpeed_;
+        evo_ += wdt * 1.05f;
         evolveGround();
         // the erosion heals slowly as the land moves under it
         const float heal = std::exp(-dt * 0.012f);
@@ -616,18 +570,7 @@ void TopographyUniverse::updateTerrain(const Game& game, float dt, float wdt, bo
 
     const size_t n = target_.size();
     for (size_t k = 0; k < n; k++)
-        target_[k] = base_[k] + STACK_H * mask_[k] + (FOOTHILLS + 9.f * heave_) * big_[k] + sed_[k] - eros_[k];
-    // the drop's living relief: peaks in the margins following the bands
-    for (const Peak& pk : peaks_) {
-        const float amp = pk.w * relief_ * (0.8f + 5.f * bandLv_[pk.band]);
-        if (amp < 0.01f) continue;
-        const int ci = (int)((pk.x - gx0_) / gs_), cj = (int)((pk.y - gy0_) / gs_);
-        for (int j = std::max(0, cj - 30); j <= std::min(gh_ - 1, cj + 30); j++)
-            for (int i = std::max(0, ci - 30); i <= std::min(gw_ - 1, ci + 30); i++) {
-                const float dx = gx0_ + i * gs_ - pk.x, dy = gy0_ + j * gs_ - pk.y;
-                target_[(size_t)j * gw_ + i] += amp * std::exp(-(dx * dx + dy * dy) / 6.5f);
-            }
-    }
+        target_[k] = base_[k] + STACK_H * mask_[k] + FOOTHILLS * big_[k] + sed_[k] - eros_[k];
     for (const Impact& im : impacts_) {
         const float env = smoothstepf(0.f, 0.06f, im.t) * (1.f - smoothstepf(0.1f, 0.8f, im.t)) * im.amp;
         const int ci = (int)((im.x - gx0_) / gs_), cj = (int)((im.y - gy0_) / gs_);
@@ -719,18 +662,13 @@ void TopographyUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-// The map keeps its usual regime through every phase but a DROP section (see render: MusicState::inDrop), whatever
-// the scene's level.
+// The map keeps its regime through every phase, whatever the scene's level.
 void TopographyUniverse::setLevel(int level, float energy, float seconds, float impact) {
     energy_ = energy;
     (void)level;
     (void)seconds;
     (void)impact;
 }
-
-// The drop: the flood. The water surges up the valleys and the layer tints come in (if the hit lands in a DROP
-// section: a chorus's peak keeps the usual map).
-void TopographyUniverse::drop(float strength) { hit_ = std::max(hit_, strength); }
 
 void TopographyUniverse::refresh(float strength) {
     // a shower over one side of the sheet
@@ -1103,57 +1041,11 @@ void TopographyUniverse::render(const Frame& f, GLuint fbo) {
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.35f, slow_);
     worldTime_ += wdt;
 
-    // ---- Staging: a DROP section floods the map (and its end drains it, by the section's end).
-    if (music.inDrop != dropMode_) {
-        dropMode_ = music.inDrop;
-        lvFrom_ = lv_;
-        lvTo_ = dropMode_ ? 2.f : 1.f;
-        lvT_ = 0.f;
-        lvDur_ = dropMode_ ? 1.5f : (float)DROP_OUT_LEAD;
-    }
-    if (hit_ > 0.f && dropMode_) {
-        surge_ = std::max(surge_, 0.6f + 0.4f * hit_);
-        heave_ = std::max(heave_, 0.6f + 0.4f * hit_); // the land heaves around the stack
-        for (auto& pk : peaks_) pk.w = std::max(pk.w, 0.6f);
-    }
-    hit_ = 0.f;
-    if (lvT_ < 1.f) {
-        lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
-        lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
-    }
-    const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
-    dropAmt_ = approach(dropAmt_, dropMode_ ? 1.f : 0.f, dropMode_ ? 3.f : 0.4f, dt);
-    {
-        // the drop's colors, through a DROP section: in on its first beat, out as it ends
-        // (switched quickly on the downbeat, so the pieces never pass through muddy in-between tints)
-        colAmt_ = approach(colAmt_, music.inDrop ? 1.f : 0.f, music.inDrop ? 7.f : 2.5f, dt);
-        pal_ = basePal_;
-        lerpPalette(pal_, dropPaletteOf(variant_), smoothstepf(0.f, 1.f, colAmt_));
-    }
-    heave_ = approach(heave_, 0.f, 0.45f, dt);
-    half_ = approach(half_, dropAmt_ * wp, 1.5f, dt);
-    // the relief that lives with the bands: strong in a drop, a breath in a chorus
-    relief_ = approach(relief_, wp * (0.22f + 0.78f * dropAmt_), 1.5f, dt);
-    {
-        const int lo[3] = {0, 4, 10}, hi[3] = {4, 10, NUM_BANDS};
-        for (int g = 0; g < 3; g++) {
-            float v = 0.f;
-            for (int b = lo[g]; b < hi[g]; b++) v += music.bandsFast[b];
-            v /= (float)(hi[g] - lo[g]);
-            bandMax_[g] = std::max(bandMax_[g] * std::exp(-dt * 0.05f), std::max(v, 0.02f));
-            const float t = saturate(v / bandMax_[g]);
-            bandLv_[g] = approach(bandLv_[g], t, t > bandLv_[g] ? 6.f : 2.2f, dt);
-        }
-    }
-    for (auto& pk : peaks_) pk.w = approach(pk.w, pk.wT, 0.8f, dt);
-    peaks_.erase(std::remove_if(peaks_.begin(), peaks_.end(), [](const Peak& p) { return p.wT <= 0.f && p.w < 0.01f; }), peaks_.end());
-    surge_ = approach(surge_, 0.f, 0.22f, dt);
+    pal_ = basePal_;
     quadFlood_ = approach(quadFlood_, 0.f, 0.2f, dt);
-    const float kick = std::max(music.kick, kickIn_);
-    kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
     if (!f.paused) {
-        // rain: a drizzle when calm, steady rain in mid parts (showers on the bars), less at the peak
-        drizzle_ = (0.45f + 0.9f * wm * (0.6f + 0.6f * energy_)) * (1.f - 0.4f * wp) * (bridge_.amount < 0.5f && overT_ < 0.f ? 1.f : 0.3f);
+        // rain, steady, showers on the bars
+        drizzle_ = (0.45f + 0.9f * (0.6f + 0.6f * energy_)) * (bridge_.amount < 0.5f && overT_ < 0.f ? 1.f : 0.3f);
         if (music.hasSong) {
             const double beat = std::floor(music.beat + 1e-4);
             if (lastBeat_ < 0.0 || beat < lastBeat_ - 8.0) lastBeat_ = beat;
@@ -1161,42 +1053,26 @@ void TopographyUniverse::render(const Frame& f, GLuint fbo) {
                 lastBeat_ = beat;
                 beatCount_++;
                 const bool bar = std::fmod(beat, 4.0) < 0.5;
-                const int bar4 = (int)std::floor(beat / 16.0);
-                if (std::fmod(beat, 16.0) < 0.5 && bar4 != lastBar4_ && dropAmt_ > 0.5f) {
-                    lastBar4_ = bar4;
-                    // the oldest active peak sinks, a new one pushes up elsewhere
-                    for (auto& pk : peaks_)
-                        if (pk.wT > 0.f) { pk.wT = 0.f; break; }
-                    Peak np{0, 0, rng_.irange(0, 2), 0.f, 1.f};
-                    if (placePeak(np)) peaks_.push_back(np);
-                }
-                if (bar && wm > 0.5f && wp < 0.5f && overT_ < 0.f) {
+                if (bar && overT_ < 0.f) {
                     const float side = rng_.chance(0.5f) ? -1.f : 1.f;
                     shower(side * rng_.range(12.5f, viewH_.x - 2.f), rng_.range(-8.f, 9.f), rng_.range(2.5f, 4.f), rng_.range(1.f, 2.f));
                 }
             }
         }
-        phase_ += wdt * (0.1f + 0.2f * wp + (1.2f + 1.6f * dropAmt_) * kick * wp * (0.4f + 0.6f * dropAmt_));
+        phase_ += wdt * 0.1f;
     }
-    // the lakes: a share of the sheet under water (none when calm, pools in mid parts, the flood at the peak,
-    // swelling slowly over two bars)
+    // the lakes: a small share of the sheet under water, a quad's flash flood
     {
-        float p;
-        if (lv_ <= 1.f) p = lerpf(-0.05f, 0.025f, lv_);
-        else p = lerpf(0.025f, 0.16f + 0.12f * dropAmt_, lv_ - 1.f);
-        p += 0.12f * surge_ + 0.16f * quadFlood_;
+        float p = 0.025f + 0.16f * quadFlood_;
         if (overT_ >= 0.f) p = lerpf(p, 1.1f, over_);
         float W = waterPercentile(p);
-        // the drop floods past the well's terrace: the stack stands as an island
-        W = std::max(W, lerpf(-99.f, WELL_FLOOR + 0.6f, dropAmt_ * wp));
         W = std::max(W, lerpf(-99.f, WELL_FLOOR + 0.7f, quadFlood_));
-        if (music.hasSong) W += 0.3f * wp * (0.5f - 0.5f * std::cos((float)(TAU * std::fmod(music.beat, 8.0) / 8.0)));
         if (water_level_ < -90.f) water_level_ = W;
         const float rate = W > water_level_ ? 2.2f : 0.9f;
         water_level_ += (W - water_level_) * (1.f - std::exp(-dt * rate));
     }
-    tint_ = approach(tint_, 0.1f * wm + wp * (0.3f + 0.35f * dropAmt_), 1.2f + 2.f * dropAmt_, dt);
-    pond_ = approach(pond_, smoothstepf(0.35f, 1.f, lv_) * (overT_ < 0.f ? 1.f : 0.f), 0.25f, dt); // the hollows fill slowly
+    tint_ = approach(tint_, 0.1f, 1.2f, dt);
+    pond_ = approach(pond_, overT_ < 0.f ? 1.f : 0.f, 0.25f, dt); // the hollows fill slowly
     for (auto& fd : fading_) fd.t += dt; // a clear runs in real time, even in slow motion
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > 0.4f; }), fading_.end());
 
@@ -1233,8 +1109,8 @@ void TopographyUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progMap_, "uWood", pal_.wood);
     set1f(progMap_, "uLineAlpha", pal_.lineAlpha);
     set1f(progMap_, "uTintAmt", tint_);
-    set1f(progMap_, "uShade", pal_.shade * (0.35f + 0.4f * wm + 0.25f * wp) + 0.3f * slow_);
-    set1f(progMap_, "uWoodAmt", pal_.woodAmt * (0.6f + 0.4f * wm) * (1.f - 0.6f * tint_));
+    set1f(progMap_, "uShade", pal_.shade * 0.75f + 0.3f * slow_);
+    set1f(progMap_, "uWoodAmt", pal_.woodAmt * (1.f - 0.6f * tint_));
     set1f(progMap_, "uHMin", -3.f);
     set1f(progMap_, "uHMax", 9.f);
     set1f(progMap_, "uWater", lerpf(water_level_, 5.f, sea));
@@ -1253,11 +1129,13 @@ void TopographyUniverse::render(const Frame& f, GLuint fbo) {
     buildHudRects(f, f.hud, f.bare);
     set1i(progMap_, "uHudN", (int)(hudRects_.size() / 4));
     if (!hudRects_.empty()) glUniform4fv(ugl::U(progMap_, "uHud"), (GLsizei)(hudRects_.size() / 4), hudRects_.data());
-    set1f(progMap_, "uHalf", half_);
-    set1f(progMap_, "uShoreKick", std::max(music.kick, kickIn_) * dropAmt_ * wp);
     set4f(progMap_, "uLeftCol", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]);
     set4f(progMap_, "uRightCol", layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3]);
     ugl::drawFullscreen();
+
+    // ---- The drop: the map as sheets of card.
+    sheets_->draw({pal_, fieldTex_, vec4(gx0_, gy0_, 1.f / gs_, 0.f), viewC_, viewH_, width_, height_, variant_, f.paused ? 0.f : dt, 1.05f * s,
+                   music.beat, music.inDrop && overT_ < 0.f, bridge, bridge_.color, hudRects_}, sceneT_);
 
     // ---- Pieces, ghost, previews.
     cells_.clear();
@@ -1281,7 +1159,7 @@ void TopographyUniverse::render(const Frame& f, GLuint fbo) {
     }
     // ---- Spot heights and the HUD.
     {
-        const float a = 0.75f * (1.f - saturate(bridge_.amount * 2.f)) * (1.f - over_) * furnIn * (1.f - sea);
+        const float a = 0.75f * (1.f - saturate(bridge_.amount * 2.f)) * (1.f - over_) * furnIn * (1.f - sea) * (1.f - sheets_->amount());
         if (a > 0.01f) {
             const float b = smoothstepf(0.3f, 0.95f, bridge_.amount);
             const vec3 ink = lerp(pal_.index, bridge_.ink, b);
@@ -1320,9 +1198,9 @@ void TopographyUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_topography() {
     static const UniverseEntry e{
-        "TOPOGRAPHY", "a contour map whose terrain is the stack, rain carving it, a flood on the drop",
+        "TOPOGRAPHY", "a contour map whose terrain is the stack, rain carving it; in the drop its contours leave the table as sheets of card",
         [] { return std::unique_ptr<Universe>(new TopographyUniverse()); },
-        // Songs with a build and a drop suit the flood best; it fits most songs.
+        // Songs with a build and a drop suit it best; it fits most songs.
         [](const SongLook& l) { return 0.75f + 0.3f * l.dynamics + 0.15f * (1.f - l.airWeight); },
         [] {
             std::vector<std::string> v;
