@@ -26,12 +26,6 @@ float fbm3(vec2 p) {
 float sdBox(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float sdRound(vec2 p, vec2 b, float r) { vec2 d = abs(p) - b + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
 float sdSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(pa - ba * h); }
-// The seabed's height at x (board units), shared with the C++ side (bedY in abyss.cpp).
-float bedY(float x, float seed) {
-    float ax = abs(x);
-    return -10.38 - 0.55 * smoothstep(5.4, 8.0, ax) + 3.4 * smoothstep(10.0, 23.0, ax)
-           + 0.32 * sin(x * 0.8 + seed) + 0.16 * sin(x * 2.7 + seed * 1.7) + 0.07 * sin(x * 7.3);
-}
 )";
 
 // ---------------------------------------------------------------- the water: depth, light, distant life, seabed
@@ -40,23 +34,17 @@ inline const char* WORLD_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
 uniform vec4 uView;          // center xy, half extents (board units)
-uniform float uPx, uTime, uLv, uSeed;
-uniform vec3 uDeep, uWater, uSurf, uGlow, uGlow2;
+uniform float uPx, uTime;
+uniform vec3 uDeep, uWater, uSurf, uGlow;
+uniform float uFrom;         // where the light falls from (board x)
 uniform float uRays;         // light from the far surface (calm)
-uniform float uLights;       // how many distant lights
-uniform float uPlankton;     // plankton clouds (mid, peak)
-uniform float uBloom;        // their flare on a kick
-uniform float uBio;          // peak: the bioluminescence blooms through the water
-uniform float uSurge;        // the drop's first seconds: it blooms brighter still
-uniform float uDrive;        // 0 a chorus' peak .. 1 a drop's: denser, warmer, hit harder by the kicks
-uniform float uBeat;         // creatures' light pulse
+uniform float uLevel;        // the song, 0 calm .. 1 a peak: the water takes a little of the living light
 uniform float uFlash;
-uniform float uQuad;       // seconds since a quad (the plankton bloom)
+uniform float uQuad;         // seconds since a quad (the plankton bloom)
 uniform vec3 uQuadCol;
 uniform float uSlow;         // the abyss goes dark
 uniform vec4 uLure;          // anglerfish lure: x, y, intensity, facing
 uniform vec3 uLureCol;
-uniform float uOut;          // lights going out (game over, bridge, setup / teardown)
 uniform float uOver;
 uniform float uSurface;      // the setup's descent: 1 just under the surface .. 0 in the deep
 uniform float uClose;        // the teardown: the water closing to black
@@ -64,120 +52,32 @@ uniform float uBridge;
 uniform vec3 uBridgeCol;
 uniform vec4 uWell, uColL, uColR;
 
-// Distant living lights: a sparse field, each blinking at its own pace, going out one by one with uOut.
-vec3 lightField(vec2 p, float scale, float dens, float salt, float bright) {
-    vec2 g = p * scale + vec2(uTime * 0.03, uTime * 0.012) * scale;
-    vec2 id = floor(g);
-    vec2 f = fract(g) - 0.5;
-    float h = hash12(id + salt + uSeed);
-    if (h > dens) return vec3(0.0);
-    float h2 = hash12(id + salt + 7.7), h3 = hash12(id + salt + 3.1);
-    if (h2 < uOut) return vec3(0.0);
-    vec2 o = (vec2(h3, hash12(id + 9.4 + salt)) - 0.5) * 0.6;
-    o += 0.08 * vec2(sin(uTime * 0.5 + h * 40.0), cos(uTime * 0.37 + h2 * 30.0));
-    float d = length(f - o) / scale;
-    float size = mix(0.025, 0.07, h3 * h3);
-    // a slow blink: mostly a faint ember, now and then a bright flash
-    float blink = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(uTime * (0.3 + 0.9 * h2) + h * 60.0), 8.0);
-    blink += uBeat * 0.6 * step(0.55, h3);
-    float core = exp(-d * d / (size * size));
-    float edge = 0.5 - max(abs(f.x), abs(f.y));   // stays inside its cell (no clipped squares)
-    float halo = exp(-d * d / (size * size * 9.0)) * 0.25 * smoothstep(0.0, 0.2, edge);
-    vec3 c = mix(uGlow, uGlow2, step(0.62, h2));
-    return c * (core * 1.4 + halo) * blink * bright;
-}
-
 void main() {
     vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
     float top = uView.y + uView.w, bot = uView.y - uView.w;
     float t = clamp((p.y - bot) / (2.0 * uView.w), 0.0, 1.0); // 0 bottom .. 1 top
-    float wm = smoothstep(0.2, 1.0, uLv), wp = smoothstep(1.1, 2.0, uLv);
 
-    // The water column: black below, the faintest blue of the far surface above, a soft cone of it overhead.
-    vec3 col = mix(uDeep, uWater, pow(t, 1.7) * 0.9);
-    float cone = exp(-pow(p.x / (11.0 + 10.0 * t), 2.0)) * smoothstep(0.25, 1.0, t);
-    col += uWater * cone * (0.25 + 0.75 * uRays);
-    // Turbid water: slow drifting murk, the depth's texture.
-    float murk = fbm(p * 0.075 + vec2(uTime * 0.012, -uTime * 0.005));
-    col *= 0.7 + 0.6 * murk;
+    // The water column: black below, a soft light of the far surface falling into it from one side, wider and fainter
+    // with the depth, a slow murk drifting through it.
+    float murk = fbm(p * 0.06 + vec2(uTime * 0.010, -uTime * 0.004));
+    float x = (p.x - uFrom - (top - p.y) * 0.16 * sign(-uFrom + 0.01)) / (7.5 + 12.0 * (1.0 - t));
+    float fall = exp(-x * x) * pow(t, 1.5);
+    vec3 col = uDeep * (0.5 + 0.4 * t) + uWater * (0.05 * t * t + 0.78 * fall) * (0.55 + 0.85 * murk);
+    col += uGlow * 0.030 * uLevel * fall * (0.5 + murk);
     // God rays far above (the calm), slanting and swaying, dying with depth.
     if (uRays > 0.001) {
-        float x = p.x + (top - p.y) * 0.22;
-        float r = pow(vnoise(vec2(x * 0.32 + uTime * 0.025, 0.5)), 3.0)
-                + 0.7 * pow(vnoise(vec2(x * 0.85 - uTime * 0.04, 3.7)), 4.0);
-        float fall = exp(-(top - p.y) * 0.13) * (0.6 + 0.4 * murk);
-        col += uSurf * r * fall * uRays * 0.17;
+        float rx = p.x + (top - p.y) * 0.22 * sign(-uFrom + 0.01);
+        float r = pow(vnoise(vec2(rx * 0.32 + uTime * 0.025, 0.5)), 3.0)
+                + 0.6 * pow(vnoise(vec2(rx * 0.85 - uTime * 0.04, 3.7)), 4.0);
+        col += uSurf * r * exp(-(top - p.y) * 0.15) * (0.25 + 0.9 * exp(-x * x * 0.5)) * uRays * 0.11;
     }
-    // Plankton clouds (mid, peak): faint luminous drifts, glowing steadily (never pulsing as a whole).
-    if (uPlankton > 0.001) {
-        float pn = fbm(p * 0.11 + vec2(-uTime * 0.018, uTime * 0.011) + 13.0);
-        float cloud = smoothstep(0.5, 0.82, pn);
-        vec2 g = p * 2.6 + vec2(uTime * 0.05, 0.0);
-        vec2 id = floor(g);
-        float hs = hash12(id + 31.0);
-        vec2 o = vec2(hash12(id + 3.0), hash12(id + 5.0)) - 0.5;
-        float dd = length(fract(g) - 0.5 - o * 0.7) / 2.6;
-        float tw = 0.5 + 0.5 * sin(uTime * (1.0 + 3.0 * hs) + hs * 50.0);
-        float spark = exp(-dd * dd / 0.0016) * step(0.6, hs) * tw;
-        vec3 pc = mix(uGlow, uGlow2, smoothstep(0.55, 0.8, fbm3(p * 0.05 + 2.0)));
-        col += pc * cloud * uPlankton * (0.012 + 0.16 * uBloom);
-        col += pc * spark * cloud * uPlankton * (0.15 + 1.6 * uBloom);
-    }
-    // Peak: the bioluminescence blooms. The water itself lights up in its accent color (a milky sea, in slow living
-    // patches, brighter higher up), and a dense field of plankton lights up all through it. It glows steadily (a
-    // drop glows brighter, swelling in on its first beat): the light of the whole sea never pulses with the beat.
-    if (uBio > 0.001) {
-        float sea = fbm(p * vec2(0.055, 0.085) + vec2(uTime * 0.011, uTime * 0.005) + 71.0);
-        float patchy = smoothstep(0.3, 0.8, sea);
-        vec3 warm = mix(uGlow2, uGlow, smoothstep(0.35, 0.75, fbm3(p * 0.035 + 5.0 + uTime * 0.004)) * (1.0 - 0.6 * uDrive));
-        // the same strength of light whatever the palette (pale glows would wash the deep out)
-        float lum = max(dot(warm, vec3(0.2126, 0.7152, 0.0722)), 0.05);
-        vec3 haze = warm * (0.3 / lum);
-        warm *= min(1.0, 0.55 / lum);
-        float pulse = 1.0 + 0.7 * uDrive + 1.2 * uSurge;
-        col += haze * uBio * (0.006 + 0.012 * uDrive + (0.05 + 0.03 * uDrive) * patchy * patchy) * pulse * (0.5 + 0.5 * t);
-        float dens = (0.1 + 0.16 * uDrive + 0.25 * uSurge) * uBio;
-        float sp = 0.0;
-        for (int i = 0; i < 2; i++) {
-            float sc = i == 0 ? 3.1 : 1.7;
-            vec2 g = p * sc + vec2(uTime * 0.04, uTime * 0.025 * (i == 0 ? 1.0 : -0.6)) * sc + float(i) * 17.3;
-            vec2 id = floor(g);
-            float hs = hash12(id + 91.0 + float(i) * 7.0);
-            vec2 o = vec2(hash12(id + 13.0), hash12(id + 29.0)) - 0.5;
-            float dd = length(fract(g) - 0.5 - o * 0.6) / sc;
-            float sz = i == 0 ? 0.035 : 0.05;
-            float tw = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(uTime * (0.7 + 1.6 * hs) + hs * 80.0), 3.0);
-            sp += exp(-dd * dd / (sz * sz)) * step(hs, dens * (0.15 + 1.6 * patchy * patchy)) * tw * (i == 0 ? 0.7 : 1.0);
-        }
-        // the plankton gathers in the patches, and thins out behind the stack so the pieces keep the eye
-        float behindWell = 1.0 - 0.8 * (1.0 - smoothstep(5.0, 6.5, abs(p.x))) * (1.0 - smoothstep(9.5, 11.5, p.y));
-        col += warm * sp * (0.25 + 0.55 * patchy) * pulse * behindWell;
-    }
-    // Distant lights: far and dim, a nearer sparse layer.
-    col += lightField(p, 0.95, 0.05 + 0.06 * uLights, 0.0, 0.5 + 0.3 * uLights);
-    col += lightField(p, 0.42, 0.02 + 0.04 * uLights, 17.0, 0.7 + 0.5 * uLights);
     // The quad: the plankton blooms all through the water at once, in living patches, then dims.
     if (uQuad < 3.0) {
         float n = fbm3(p * vec2(0.12, 0.3) + vec2(0.0, -uTime * 0.4));
         float env = smoothstep(0.0, 0.15, uQuad) * (1.0 - smoothstep(0.3, 2.6, uQuad));
-        col += uQuadCol * env * 0.16 * (0.3 + 1.4 * n * n);
+        col += uQuadCol * env * 0.12 * (0.3 + 1.4 * n * n);
     }
-    col += uGlow * uFlash * 0.05 * (0.5 + t);
-
-    // The seabed: dark rock, its top edge caught by a little light.
-    {
-        float by = bedY(p.x, uSeed);
-        float rough = (fbm3(vec2(p.x * 0.9, p.y * 0.9) + 40.0) - 0.5) * 0.35;
-        float bed = by + rough;
-        float inBed = 1.0 - smoothstep(bed - uPx, bed + uPx, p.y);
-        float depthIn = max(bed - p.y, 0.0);
-        vec3 rock = uDeep * 0.5 + uWater * 0.05 * (0.6 + 0.8 * fbm3(p * 1.4));
-        rock += uSurf * 0.012 * exp(-depthIn * 5.0) * (0.3 + uRays);
-        rock += uGlow * 0.025 * exp(-depthIn * 3.0) * (0.3 + 0.7 * uLights);
-        col = mix(col, rock, inBed);
-        // a haze of glow over the bed where the worms live
-        col += uGlow * 0.012 * exp(-abs(p.y - bed) * 1.5) * (0.4 + uLights);
-    }
+    col += uGlow * uFlash * 0.04 * (0.5 + t);
 
     // The abyss goes dark (slow motion) and the lights go out (game over).
     col *= 1.0 - 0.94 * uSlow;
@@ -223,10 +123,8 @@ void main() {
     // Quiet behind the HUD columns and the corner where the universe's name is written.
     float cl = sdBox(p - (uColL.xy + uColL.zw) * 0.5, (uColL.zw - uColL.xy) * 0.5);
     float cr = sdBox(p - (uColR.xy + uColR.zw) * 0.5, (uColR.zw - uColR.xy) * 0.5);
-    float cm = 1.0 - smoothstep(-0.6, 1.6, min(cl, cr));
-    col *= 1.0 - 0.45 * cm;
-    vec2 corner = vec2(uView.x - uView.z, uView.y - uView.w);
-    col *= 1.0 - 0.5 * exp(-length((p - corner) * vec2(0.09, 0.3)) * 2.2);
+    float cm = 1.0 - smoothstep(-2.0, 4.0, min(cl, cr));
+    col *= 1.0 - 0.35 * cm;
 
     // The well: a faint glass column, darker inside so the jelly reads; its walls catch a little light.
     vec2 wc = (uWell.xy + uWell.zw) * 0.5, wh = (uWell.zw - uWell.xy) * 0.5;
@@ -234,9 +132,7 @@ void main() {
     float inside = (1.0 - smoothstep(-uPx, uPx, sw)) * (1.0 - 0.75 * smoothstep(10.0, 13.0, p.y));
     vec3 glass = col * 0.3 + uDeep * 0.4;
     glass += uWater * 0.05 * (0.6 + 0.4 * sin((p.x - wc.x) * 0.9 + uTime * 0.2)) * smoothstep(bot, top, p.y);
-    glass += uGlow * 0.006 * (1.0 - smoothstep(0.0, 1.4, -sw));
     col = mix(col, glass, inside);
-    col += uGlow * 0.025 * exp(-max(sw, 0.0) * 2.5) * step(0.0, sw) * (0.5 + 0.5 * uLights) * (1.0 - uSlow);
 
     // The bridge (a change of universe): the water closes over everything.
     if (uBridge > 0.0) col = mix(col, uBridgeCol, smoothstep(0.0, 0.85, uBridge));
@@ -254,7 +150,7 @@ layout(location = 2) in vec4 a1;
 layout(location = 3) in vec4 a2;
 uniform mat4 uVP;
 out vec2 vP;      // board units
-out vec2 vL;      // local (jellyfish: bell radii, dots: size units)
+out vec2 vL;      // local (dots: size units)
 flat out vec4 v0, v1, v2;
 void main() {
     int kind = int(a2.x + 0.5);
@@ -269,12 +165,6 @@ void main() {
         vec2 n = vec2(-t.y, t.x);
         float ext = s * 0.5 + s * 6.0 + 0.04;
         p = mix(a - t * ext, b + t * ext, aCorner.x * 0.5 + 0.5) + n * aCorner.y * ext;
-    } else if (kind == 1) {
-        // the jellyfish: bell on top, tentacles below; tilted by b.x
-        l = vec2(aCorner.x * 1.5, mix(-4.2, 1.5, aCorner.y * 0.5 + 0.5));
-        float c = cos(a0.z), sn = sin(a0.z);
-        vec2 r = vec2(l.x * c - l.y * sn, l.x * sn + l.y * c);
-        p = a0.xy + r * s;
     } else {
         float ext = kind == 4 ? 6.0 : 4.0;
         l = aCorner * ext;
@@ -312,156 +202,15 @@ void main() {
         return;
     }
     if (kind == 3) {
-        // a glowing thread from a to b: a thin core and a soft glow
+        // a line from a to b
         vec2 a = v0.xy, b = v0.zw;
         float d = sdSeg(vP, a, b);
         float w = v2.y * 0.5;
         float core = 1.0 - smoothstep(w, w + uPx, d);
-        float glow = exp(-d / max(v2.y * 2.5 + 0.015, 1e-3));
-        frag = vec4(c * (core * 0.9 + glow * 0.45) * alpha, 0.0);
-        return;
-    }
-    if (kind == 1) {
-        // A jellyfish, in bell radii. p0: contraction (0..1, the beat), p1: light. b.y: seed.
-        vec2 q = vL;
-        float k = v2.z, light = v2.w, seed = v0.w;
-        float rx = 1.0 - 0.16 * k, ry = 0.78 + 0.12 * k;
-        float px = uPx / max(v2.y, 1e-3);
-        float e = length(vec2(q.x / rx, max(q.y, 0.0) / ry));
-        float xn = clamp(q.x / rx, -1.0, 1.0);
-        float rim = -0.16 * (1.0 - xn * xn) - 0.04 - 0.1 * k * (1.0 - xn * xn); // the margin curls under
-        float inBell = (1.0 - smoothstep(1.0 - px * 2.0, 1.0, e)) * smoothstep(rim - px * 2.0, rim + px, q.y);
-        vec3 col = vec3(0.0);
-        // the bell: a thin translucent fill, a bright membrane, radial canals, four gonad rings
-        float edge = exp(-(1.0 - e) * 9.0) * inBell;
-        float ang = atan(q.x, q.y + 0.25);
-        float canals = pow(abs(cos(ang * 4.0)), 26.0) * smoothstep(0.95, 0.2, e) * inBell;
-        float gon = 0.0;
-        for (int i = 0; i < 4; i++) {
-            float a = 0.785 + 1.571 * float(i);
-            vec2 gc = vec2(sin(a) * 0.36 * rx, 0.22 + cos(a) * 0.14);
-            gon += exp(-dot((q - gc) * vec2(1.0, 1.6), (q - gc) * vec2(1.0, 1.6)) / 0.02) * 0.6;
-        }
-        gon *= inBell;
-        vec3 hot = mix(c, vec3(1.0), 0.35);
-        col += c * inBell * (0.10 + 0.22 * smoothstep(1.0, 0.0, e));
-        col += hot * edge * 0.8;
-        col += c * canals * 0.45;
-        col += hot * gon * 0.35;
-        // marginal lights along the rim, flashing on the beat
-        float mx = q.x / rx;
-        float onRim = exp(-pow((q.y - rim) / 0.05, 2.0)) * step(abs(mx), 1.0);
-        float dots = pow(0.5 + 0.5 * cos(mx * 22.0 + seed), 10.0);
-        col += hot * onRim * dots * (0.6 + 1.6 * k);
-        // tentacles: thin, trailing and waving; oral arms: shorter frilled ribbons at the center
-        float below = rim - q.y;
-        if (below > -0.05) {
-            float tent = 0.0;
-            for (int i = 0; i < 7; i++) {
-                float fi = float(i);
-                float x0 = (fi / 6.0 * 2.0 - 1.0) * 0.85 * rx;
-                float len = 2.2 + 1.8 * hash11(fi * 3.7 + seed);
-                float w = sin(below * 2.6 - uTime * 1.7 + fi * 1.3 + seed) * 0.14 * below
-                        + sin(below * 6.0 - uTime * 2.9 + fi) * 0.03 * below;
-                float d = abs(q.x - x0 - w);
-                float fade = (1.0 - smoothstep(len * 0.5, len, below)) * smoothstep(-0.05, 0.1, below);
-                tent += exp(-d * d / (0.0009 + px * px)) * fade;
-            }
-            float arms = 0.0;
-            for (int i = 0; i < 3; i++) {
-                float fi = float(i);
-                float x0 = (fi - 1.0) * 0.16;
-                float w = sin(below * 3.5 - uTime * 1.3 + fi * 2.1 + seed) * 0.12 * below;
-                float frill = 0.06 + 0.05 * sin(below * 14.0 + fi * 3.0 - uTime * 2.0);
-                float d = abs(q.x - x0 - w);
-                float fade = 1.0 - smoothstep(0.7, 1.5, below);
-                arms += smoothstep(frill, frill * 0.3, d) * fade * smoothstep(-0.02, 0.15, below);
-            }
-            col += c * tent * 0.55 + c * arms * 0.28;
-        }
-        col *= light * (0.55 + 0.75 * k);
-        // a soft glow around the whole bell
-        float win = smoothstep(1.5, 1.0, abs(q.x)) * smoothstep(1.5, 1.0, q.y) * smoothstep(-1.6, -0.4, q.y);
-        float halo = exp(-max(e - 0.6, 0.0) * 2.6) * 0.06 * light * (0.6 + k) * win;
-        col += c * halo;
-        frag = vec4(col * alpha, 0.0);
+        frag = vec4(c * core * alpha, 0.0);
         return;
     }
     discard;
-}
-)";
-
-// ---------------------------------------------------------------- the whale: a dark living silhouette with lights
-
-inline const char* WHALE_VS = R"(#version 330 core
-layout(location = 0) in vec4 aPosUv;   // board xy, u (0 head .. 1 tail; >= 2 fins), v (-1 belly .. 1 back)
-uniform mat4 uVP;
-out vec2 vUv;
-out vec2 vP;
-void main() {
-    vUv = aPosUv.zw;
-    vP = aPosUv.xy;
-    gl_Position = uVP * vec4(aPosUv.xy, 0.0, 1.0);
-}
-)";
-inline const char* WHALE_FS = R"(#version 330 core
-in vec2 vUv;
-in vec2 vP;
-out vec4 frag;
-uniform vec3 uBody, uSpot, uVeil;
-uniform float uAlpha, uTime, uBeat, uLen, uHalf, uLights;
-uniform vec4 uColL, uColR, uWell;
-void main() {
-    float u = vUv.x, v = vUv.y;
-    bool fin = u >= 2.0;
-    float fw = max(fwidth(v), 1e-4);
-    float cov = 1.0 - smoothstep(1.0 - fw * 1.6, 1.0, abs(v));
-    if (cov <= 0.0) discard;
-    // the body: darker than the water, its back faintly lit from far above
-    float back = smoothstep(-0.6, 1.0, v);
-    vec3 col = uBody * (0.3 + 1.2 * back);
-    col += uVeil * 1.4 * pow(smoothstep(0.55, 1.0, v), 2.0);      // a rim of the surface's light on the back
-    col += uSpot * 0.035 * smoothstep(-0.2, -1.0, v);              // its own lights glowing faintly on the belly
-    vec3 lights = vec3(0.0);
-    if (!fin) {
-        // throat pleats under the head
-        float pleat = smoothstep(-0.15, -0.9, v) * (1.0 - smoothstep(0.25, 0.5, u));
-        col += uVeil * 0.18 * pleat * pow(0.5 + 0.5 * sin(v * 60.0), 6.0);
-        // bioluminescent spots: a lateral row and scattered ones, in board units along the body
-        vec2 s = vec2(u * uLen, v * uHalf);
-        float rx = (fract(s.x / 1.1) - 0.5) * 1.1;
-        float ry = (v - 0.12) * uHalf;
-        float rowDots = exp(-(rx * rx + ry * ry) / 0.008) * smoothstep(0.03, 0.12, u) * (1.0 - smoothstep(0.8, 0.95, u));
-        vec2 g = s / 0.7;
-        vec2 id = floor(g);
-        float h = hash12(id + 11.0);
-        vec2 o = vec2(hash12(id + 2.0), hash12(id + 4.0)) - 0.5;
-        float dd = length(fract(g) - 0.5 - o * 0.6) * 0.7;
-        float r = mix(0.05, 0.11, hash12(id + 6.0));
-        float scat = exp(-dd * dd / (r * r)) * step(0.72, h) * (1.0 - smoothstep(0.85, 0.98, u)) * smoothstep(0.85, 0.3, abs(v));
-        float tw = 0.6 + 0.4 * sin(uTime * (0.8 + 1.7 * h) + h * 30.0);
-        // a slow wave of light travelling from the head to the tail on the beat
-        float wave = exp(-pow(fract(u * 1.4 - uTime * 0.25) - 0.5, 2.0) / 0.01);
-        lights = uSpot * (rowDots * (0.7 + 0.8 * uBeat + 0.8 * wave) + scat * tw * (0.7 + 0.6 * uBeat)) * 1.3;
-        // the eye, a pale glint
-        vec2 eq = vec2((u - 0.075) * uLen, (v + 0.05) * uHalf);
-        lights += uSpot * exp(-dot(eq, eq) / 0.01) * 1.2;
-    } else {
-        // the long flipper's leading edge, beaded with light
-        float e = smoothstep(0.55, 0.95, v) * (1.0 - smoothstep(2.92, 3.0, u));
-        float bead = pow(0.5 + 0.5 * sin(u * 40.0), 8.0);
-        lights = uSpot * e * bead * (0.6 + 0.6 * uBeat) * uLights;
-    }
-    col = mix(col, uVeil, 0.25);                               // the water between it and us
-    // quieter behind the HUD columns
-    float cl = sdBox(vP - (uColL.xy + uColL.zw) * 0.5, (uColL.zw - uColL.xy) * 0.5);
-    float cr = sdBox(vP - (uColR.xy + uColR.zw) * 0.5, (uColR.zw - uColR.xy) * 0.5);
-    float cm = 1.0 - smoothstep(-0.6, 1.6, min(cl, cr));
-    // seen through the well's dark glass: fainter, so the stack stays readable
-    float sw = sdBox(vP - (uWell.xy + uWell.zw) * 0.5, (uWell.zw - uWell.xy) * 0.5);
-    cm = max(cm, 1.25 * (1.0 - smoothstep(-0.2, 0.2, sw)));
-    float a = cov * uAlpha * (1.0 - 0.45 * cm);
-    frag = vec4((col + lights * uLights * (1.0 - 0.4 * cm)) * a, a);
 }
 )";
 
@@ -491,7 +240,7 @@ in vec2 vLocal;
 in vec2 vWorld;
 flat in vec4 v0, v1, v2, v3;
 out vec4 frag;
-uniform float uPx, uTime, uBeat, uSlow, uBridge, uWave;
+uniform float uPx, uTime, uSlow, uBridge, uWave;
 uniform vec3 uBridgeInk, uGlow, uDeep;
 
 // Each piece carries its own pattern inside the jelly, so pieces read apart by pattern as well as by hue.
@@ -570,22 +319,18 @@ void main() {
         // the light: slow breathing in slow motion, the beat, the quad bloom
         light *= 1.0 + uSlow * 0.4 * sin(uTime * 0.8 + vWorld.y * 0.25 + vWorld.x * 0.1);
         light += uWave * 0.6;
-        float rim = exp(-din / 0.028);
-        float rim2 = exp(-pow((din - 0.085) / 0.022, 2.0)) * 0.3;
-        float core = exp(-dot(q, q) / 0.10);
-        float vein = caustic(vWorld * 2.1 + v2.z * 3.0, uTime);
+        // a crisp membrane, the body full of its light, its own pattern in it
+        float w = 1.2 * px / s;
+        float rim = 1.0 - smoothstep(0.045, 0.045 + w, din);
+        float under = (1.0 - smoothstep(0.045, 0.16, din)) * (1.0 - rim);        // (darker just inside it)
+        float core = exp(-dot(q, q) / 0.16);
+        float vein = caustic(vWorld * 1.6 + v2.z * 3.0, uTime);
         float mot = motif(int(v2.z + 0.5), q);
-        float spec = exp(-dot(q - vec2(-0.2, 0.24), q - vec2(-0.2, 0.24)) / 0.006) * step(0.5, 1.0 - float((mask & 4) != 0) * 0.0);
-        vec3 hot = mix(pc, vec3(1.0), 0.35);
-        vec3 col = pc * (0.06 + 0.5 * core) * light;
-        col += pc * vein * 0.30 * light * (0.4 + 0.6 * core);
-        col += hot * rim * (0.75 * light + 0.18);
-        col += pc * rim2 * light;
-        col += mix(pc, vec3(1.0), 0.2) * mot * 0.85 * light;
-        col += vec3(0.85, 1.0, 1.0) * spec * 0.16;
-        float a = clamp(0.6 + 0.4 * rim + 0.25 * core, 0.0, 1.0);
-        // a dark membrane once its light has gone out (game over)
-        col += uDeep * 0.0;
+        vec3 col = pc * (0.34 + 0.26 * core) * light * (1.0 - 0.45 * under);
+        col += pc * vein * 0.07 * light;
+        col += mix(pc, vec3(1.0), 0.16) * rim * (0.78 * light + 0.12);
+        col += mix(pc, vec3(1.0), 0.30) * min(mot, 1.0) * 0.50 * light;
+        float a = 0.93;
         // the bridge: a plain block in the bridge's ink
         float b = smoothstep(0.2, 0.85, uBridge);
         col = mix(col, uBridgeInk * (0.75 + 0.35 * rim), b);
@@ -595,13 +340,12 @@ void main() {
         return;
     }
     if (kind == 1) {
-        // The ghost: a membrane of plankton dots.
-        float sd = sdRound(p, vec2(0.43), 0.16);
-        float line = exp(-sd * sd / (0.0007 + px * px));
-        float dots = 0.35 + 0.65 * pow(0.5 + 0.5 * sin((vWorld.x * 1.3 + vWorld.y) * 18.0 + uTime * 1.5), 3.0);
-        float fill = (1.0 - smoothstep(-px, px, sd)) * 0.05;
-        vec3 col = pc * (line * dots * 0.9 + fill);
-        float a = (line * 0.3 + fill) * alpha * (1.0 - uBridge);
+        // The ghost: a thin membrane, empty.
+        float sd = sdRound(p, vec2(0.44), 0.16);
+        float line = 1.0 - smoothstep(0.018, 0.018 + px * 1.2, abs(sd + 0.018));
+        float fill = (1.0 - smoothstep(-px, px, sd)) * 0.07;
+        vec3 col = pc * (line * 0.62 + fill);
+        float a = (line * 0.6 + fill) * alpha * (1.0 - uBridge);
         frag = vec4(col * alpha * (1.0 - uBridge), a);
         return;
     }
@@ -673,6 +417,8 @@ out vec4 frag;
 uniform sampler2D uTex;
 uniform vec2 uTexel;
 uniform float uThreshold;   // > 0 on the first step only
+uniform vec4 uView, uWell, uColL, uColR; // (as in the world)
+float inBox(vec2 p, vec4 b) { return 1.0 - smoothstep(-0.2, 0.2, sdBox(p - (b.xy + b.zw) * 0.5, (b.zw - b.xy) * 0.5)); }
 void main() {
     vec3 c = texture(uTex, vUv + vec2(-uTexel.x, -uTexel.y)).rgb + texture(uTex, vUv + vec2(uTexel.x, -uTexel.y)).rgb
            + texture(uTex, vUv + vec2(-uTexel.x, uTexel.y)).rgb + texture(uTex, vUv + vec2(uTexel.x, uTexel.y)).rgb;
@@ -681,6 +427,9 @@ void main() {
         float m = max(c.r, max(c.g, c.b));
         float k = clamp((m - uThreshold * 0.5) / uThreshold, 0.0, 1.0);   // a soft knee
         c *= k * k * max(m - uThreshold * 0.5, 0.0) / max(m, 1e-4);
+        // (the living lights only: not the blocks, nor the previews)
+        vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+        c *= 1.0 - max(inBox(p, uWell), max(inBox(p, uColL), inBox(p, uColR)));
     }
     frag = vec4(c, 1.0);
 }
@@ -706,10 +455,14 @@ out vec4 frag;
 uniform sampler2D uScene, uBloom;
 uniform vec2 uRes;
 uniform float uTime, uFade, uDim, uBridge, uBloomAmt, uSlow, uOver;
-uniform vec3 uTint;
+uniform vec4 uView, uWell, uColL, uColR; // (as in the world)
 void main() {
     vec3 c = texture(uScene, vUv).rgb;
-    c += texture(uBloom, vUv).rgb * uBloomAmt;
+    // the living lights' bloom, not over the board nor the columns: blocks and letters stay crisp
+    vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+    float on = smoothstep(0.0, 0.5, sdBox(p - (uWell.xy + uWell.zw) * 0.5, (uWell.zw - uWell.xy) * 0.5));
+    on *= 0.25 + 0.75 * smoothstep(-1.0, 1.0, min(sdBox(p - (uColL.xy + uColL.zw) * 0.5, (uColL.zw - uColL.xy) * 0.5), sdBox(p - (uColR.xy + uColR.zw) * 0.5, (uColR.zw - uColR.xy) * 0.5)));
+    c += texture(uBloom, vUv).rgb * uBloomAmt * on;
     vec3 raw = c;
     // tone: a soft shoulder per channel, hot cores roll toward white
     vec3 over = max(c - 1.0, 0.0);
