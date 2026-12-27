@@ -557,13 +557,9 @@ void Renderer::dropEdge(const Game& game, bool paused, const std::vector<HudText
     dropedge::Place& p = edgePlace_;
     p.w = w_;
     p.h = h_;
-    const vec2 l = project({-5.f, 0.f, 0.f}), r = project({5.f, 0.f, 0.f}), up = project({0.f, 10.f, 0.f}), down = project({0.f, -10.f, 0.f});
+    const vec2 l = project({-5.f, 0.f, 0.f}), r = project({5.f, 0.f, 0.f});
     p.cell = std::max((r.x - l.x) / 10.f, 1.f);
-    // the band as deep as there is room for, before the HUD's columns and the well
-    const float out = layout::RIGHT_COLUMN[2] * p.cell, x = 0.5f * (l.x + r.x);
-    const auto deep = [&](float room) { return std::clamp(room, 0.45f * p.cell, 3.2f * p.cell); };
-    p.band = vec4{deep(x - out), deep(w_ - x - out), deep(up.y - 0.2f * p.cell), deep(h_ - down.y - 0.4f * p.cell)};
-    // what the shards stop short of: the well and its frame, the HUD's columns, its lines
+    // what the lines thin out by: the well and its frame, the HUD's columns, its lines
     p.keep.clear();
     const auto box = [&](float x0, float y0, float x1, float y1) {
         const vec2 a = project({x0, y1, 0.f}), b = project({x1, y0, 0.f});
@@ -571,7 +567,6 @@ void Renderer::dropEdge(const Game& game, bool paused, const std::vector<HudText
     };
     p.keep.push_back(box(-5.3f, -10.4f, 5.3f, 10.3f));
     for (const float* c : {layout::LEFT_COLUMN, layout::RIGHT_COLUMN}) p.keep.push_back(box(c[0], c[1], c[2], c[3]));
-    p.lines = p.keep.size();
     for (size_t i = 0; i < hud.size() && i < boxes.size(); i++)
         if (hud[i].alpha > 0.05f && !hud[i].text.empty() && hud[i].role != HUD_TOAST && hud[i].role != HUD_TOAST_SUB) p.keep.push_back(boxes[i]);
     // the piece coming in over the well

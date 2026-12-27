@@ -1,14 +1,13 @@
 #pragma once
-// The drop's cue, the same over every universe, round the edge of the screen: a band along its four sides that turns the
-// picture there into its negative, soft and streaked, and long thin shards standing out of it towards the middle, like the
-// lines of a rush seen in perspective. It says a drop is coming, that it is on, and that it ends: in the last bars before the
-// hit the shards come one after another, from the middle of both sides, harder on every beat, and the tour closes at the top
-// and the bottom on the hit; through the drop they shoot inwards on every second beat and draw back, one in three always
-// there, the others somewhere else each time; over the drop's last bars they are shorter and rarer, then none. A shard stops
-// short of the well, of the HUD's columns and of its lines; the band is thin by those and leaves the falling piece alone.
-// All of it is told from the song's clock: a pause holds it, a jump in the song brings it gently to where it should be. One
-// draw of the edges' strips and of the shards alone, the blending alone: no pass, no copy of the frame, no texture; its
-// program is made with the renderer.
+// The drop's cue, the same over every universe: speed, as in a free fall. Lines stream out of a vanishing point behind the well
+// and are seen in the borders of the screen alone, the middle left empty: thin strokes tapered at both ends, attached to
+// nothing, in the negative of the picture there, longer, wider and faster as they come. They say a drop is coming, that it is
+// on, and that it ends: a few slow ones in the last bars before the hit, then more, longer, faster up to it; through the drop
+// full speed, with a burst on every second beat; over its last bars they slow down, shorten and thin out. Each runs in a lane
+// of its own (two would undo each other's negative) and thins out by the well, the HUD's columns and its lines; the falling
+// piece is in front. All of it is told from the song's clock: a pause holds it, a jump in the song brings it gently to where
+// it should be. One draw of the lines alone, the blending alone: no pass, no copy of the frame, no texture; its program is
+// made with the renderer.
 #include <vector>
 
 #include <glad/gl.h>
@@ -31,13 +30,11 @@ struct State {
 };
 State at(const Analysis& an, double songTime);
 
-// The screen it goes round, in pixels (top-left origin).
+// The screen, in pixels (top-left origin).
 struct Place {
     int w = 1, h = 1;
     float cell = 30.f;          // a cell of the well
-    vec4 band{1.f, 1.f, 1.f, 1.f}; // the room for the band at the left, the right, the top and the bottom
-    std::vector<vec4> keep;     // what the shards stop short of (x0, y0, x1, y1) ...
-    size_t lines = 0;           // ... of which, from this one on, lines of text (the band is thin by them)
+    std::vector<vec4> keep;     // what the lines thin out by (x0, y0, x1, y1): the well, the HUD
     vec4 piece{-1e5f, -1e5f, -1e5f, -1e5f}; // the falling piece where it stands out of the well: all of it in front
     float luma[9] = {};         // how light the picture is up the left, up the right (4 each, from the bottom), at the top
 };
@@ -52,18 +49,18 @@ public:
     void draw(const Place& p, float amount);
 
 private:
-    static constexpr int MOST = 56; // the shards round the screen
-    // How far the tour is closed (0 .. 1), how strong it is where it starts and at its front.
-    struct Look { float fill = 0.f, start = 0.f, front = 0.f; };
+    // How near the hit (0 .. 1, 1 through the drop), how much there is of it (1, down to 0 at its end).
+    struct Look { float near = 0.f, light = 0.f; };
     static Look look(const State& s);
+    void line(const Place& p, const vec2& deep, const vec2& d, float tail, float head, float half);
+    void submit(const Place& p, const vec2& deep);
     State want_;
-    float goal_[3] = {}, off_[3] = {}; // the look wanted, and how far from it what shows still is
+    float goal_[2] = {}, off_[2] = {}; // the look wanted, and how far from it what shows still is
     Look now_;
-    float pulse_ = 0.f, flow_ = 0.f;   // the beat's envelope, how far the streaks have run
-    int number_ = 0;                   // the beat's number: each its own draw of shards
+    float pulse_ = 0.f;                // the beat's burst
+    double flow_ = 0.0;                // how long the lines have run, at full speed (s)
+    std::vector<float> v_;
     bool fresh_ = true;
-    float room_[MOST] = {};            // how long each shard may be, eased
-    int drawn_[MOST] = {}, count_ = 0;
     float luma_[9] = {}, side_ = 1.f, way_ = 1.f; // the picture's lightness there, eased; which way its mid-greys go (-1 deeper, 1 paler)
     float dt_ = 0.f;
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0;

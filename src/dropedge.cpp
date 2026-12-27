@@ -8,115 +8,79 @@
 
 namespace {
 
+// How deep the border the lines keep to is, in parts of the way from the screen's edge to the well (they come in over the
+// first third of it): 0.16 very discreet, 0.25 plain, 0.36 strong.
+constexpr float BORDER = 0.16f;
+
 const char* VS = R"(#version 330 core
-layout(location = 0) in vec3 aPos; // pixels, top-left origin; a shard's number, -1: the band
+layout(location = 0) in vec2 aPos;  // pixels, top-left origin
+layout(location = 1) in vec4 aLine; // along it from its tail, across it, its length, half its width (pixels)
+layout(location = 2) in float aFree; // 1: nothing near, 0: by the well, the HUD
 uniform vec2 uRes;
 out vec2 vP;
-flat out float vShard;
+out vec4 vLine;
+out float vFree;
 void main() {
-    vP = aPos.xy;
-    vShard = aPos.z;
+    vP = aPos;
+    vLine = aLine;
+    vFree = aFree;
     gl_Position = vec4(aPos.x / uRes.x * 2.0 - 1.0, 1.0 - aPos.y / uRes.y * 2.0, 0.0, 1.0);
 }
 )";
 const char* FS = R"(#version 330 core
 in vec2 vP;
-flat in float vShard;
+in vec4 vLine;
+in float vFree;
 out vec4 frag;
 uniform vec2 uRes;
 uniform float uCell;
-uniform vec4 uBand;      // its depth at the left, the right, the top and the bottom
-uniform vec4 uTour;      // how far closed, how strong at its start and at its front, how much the beat swells it
-uniform float uFlow;
-uniform float uCount;    // the shards round the screen
-uniform vec4 uShard[56]; // from, to
-uniform float uWide[56]; // half their width at the edge
-uniform vec4 uLines[6];  // lines of text in the band's way
-uniform vec4 uPiece;     // the falling piece over the well
+uniform vec2 uRim;           // how deep the border they keep to is, at the sides, at the top and the bottom
+uniform vec4 uPiece;         // the falling piece over the well
 uniform vec4 uLumaL, uLumaR; // the picture's lightness up the left, up the right, from the bottom
-uniform vec2 uTop;       // the same at the top; which way a mid-grey is pushed: -1 deeper, 1 paler
+uniform vec2 uTop;           // the same at the top; which way a mid-grey is pushed: -1 deeper, 1 paler
 float up(vec4 s, float y) { return y < 1.0 ? mix(s.x, s.y, y) : y < 2.0 ? mix(s.y, s.z, y - 1.0) : mix(s.z, s.w, y - 2.0); }
 float lumaAt(vec2 u) {
     float y = clamp((1.0 - u.y) * 4.0 - 0.5, 0.0, 3.0);
     return mix(mix(up(uLumaL, y), up(uLumaR, y), u.x), uTop.x, smoothstep(0.35, 0.1, u.y) * smoothstep(0.5, 0.2, abs(u.x - 0.5)));
 }
-float hash1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
-float streak(float a) { float i = floor(a), f = a - i; return mix(hash1(i + 90.0), hash1(i + 91.0), f * f * (3.0 - 2.0 * f)); }
-// a blade: straight, its width falling to a needle; one half of it a little less turned over, a facet
-float shard(int n) {
-    vec2 a = uShard[n].xy, d = uShard[n].zw - a;
-    float len = length(d);
-    if (len < 1.0) return 0.0;
-    d /= len;
-    vec2 p = vP - a;
-    float along = dot(p, d) / len, across = dot(p, vec2(-d.y, d.x));
-    float w = uWide[n] * (1.0 - along) * (0.55 + 0.45 * (1.0 - along));
-    float m = clamp(w - abs(across) + 0.5, 0.0, 1.0) * clamp(w * 2.0, 0.0, 1.0) * step(along, 1.0);
-    return m * (across > 0.0 ? 0.97 : 0.8);
-}
 void main() {
-    vec2 q = vec2(min(vP.x / uBand.x, (uRes.x - vP.x) / uBand.y), min(vP.y / uBand.z, (uRes.y - vP.y) / uBand.w));
-    float depth = min(q.x, q.y), m = 0.0, grey = lumaAt(vP / uRes);
-    if (vShard >= 0.0) { // (over the band, the band's own pixels have it)
-        if (depth < 1.0) discard;
-        m = shard(int(vShard + 0.5));
-    } else {
-        // where along the tour: from the bottom's middle, clockwise
-        float whole = 2.0 * (uRes.x + uRes.y), u;
-        if (q.x < q.y) u = vP.x < 0.5 * uRes.x ? 0.5 * uRes.x + uRes.y - vP.y : 1.5 * uRes.x + uRes.y + vP.y;
-        else u = vP.y < 0.5 * uRes.y ? 0.5 * uRes.x + uRes.y + vP.x : vP.x < 0.5 * uRes.x ? 0.5 * uRes.x - vP.x : whole + 0.5 * uRes.x - vP.x;
-        u /= whole;
-        float way = abs(fract(2.0 * u) - 0.5) * 2.0, f = 0.15 + 1.1 * uTour.x;
-        float k = mix(uTour.y, uTour.z, smoothstep(f - 0.6, f, way)) * smoothstep(f, f - 0.25, way);
-        // thinner by the lines of text
-        float thin = 1.0;
-        for (int n = 0; n < 6; n++) {
-            vec2 o = max(max(uLines[n].xy - vP, vP - uLines[n].zw), 0.0);
-            thin = min(thin, mix(0.22, 1.0, smoothstep(0.5, 3.5, length(o) / uCell)));
-        }
-        // its streaks point to the middle
-        vec2 c = vP - 0.5 * uRes;
-        float a = atan(c.y, c.x);
-        float s = 0.5 * streak(a * 19.0 + 0.35 * uFlow) + 0.5 * streak(a * 67.0 - 0.6 * uFlow);
-        // (by day a half negative is a muddy grey, as wide as the band is soft: thinner there, its edge nearly crisp)
-        float day = smoothstep(0.3, 0.55, grey);
-        float x = depth / max(k * thin * (0.42 + 0.3 * uTour.w + 0.75 * s * s * (1.0 + 0.5 * uTour.w)) * (1.0 - 0.5 * day), 1e-3);
-        float fall = (0.62 * exp(-x * 5.5) + 0.38 * exp(-x * x * 6.0)) * (1.0 - smoothstep(0.7, 1.0, x));
-        m = 0.96 * smoothstep(0.26 * day, 0.8 - 0.42 * day, fall * 1.15) * smoothstep(0.0, 0.05, k);
-        m += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0 * smoothstep(0.0, 0.02, m);
-        // and the shards that start here
-        float n0 = floor(u * uCount);
-        for (float i = -2.0; i < 2.5; i += 1.0) m = max(m, shard(int(mod(n0 + i, uCount))));
-    }
+    float a = clamp(vLine.x / vLine.z, 0.0, 1.0);
+    // a long tail, widest at three quarters, a pointed head
+    float w = vLine.w * vFree * (a < 0.74 ? pow(a / 0.74, 0.9) : 1.0 - pow((a - 0.74) / 0.26, 1.8));
+    float m = 0.97 * clamp(w - abs(vLine.y) + 0.5, 0.0, 1.0) * clamp(2.0 * w, 0.0, 1.0);
     // (behind the piece coming in)
     m *= smoothstep(0.02, 0.2, length(max(max(uPiece.xy - vP, vP - uPiece.zw), 0.0)) / uCell);
     if (m <= 0.0) discard;
-    float push = uTop.y * (1.0 - smoothstep(0.1, 0.34, abs(grey - 0.5)));
-    frag = vec4(vec3(m * (1.0 - 0.6 * max(-push, 0.0))), m * (1.0 - 0.6 * max(push, 0.0)));
+    // the picture in its negative: the blending (1 - what is there) x rgb + what is there x (1 - a) turns it over as much as
+    // rgb = a says; one of the two held back pushes it paler or deeper, where it is a grey its negative does not change
+    float grey = lumaAt(vP / uRes), push = uTop.y * (1.0 - smoothstep(0.1, 0.34, abs(grey - 0.5)));
+    vec2 to = vec2(1.0 - 0.6 * max(-push, 0.0), 1.0 - 0.6 * max(push, 0.0));
+    // coming in: half there, no half negative (a grey) but a paler, or a deeper, shade of the scenery's own color
+    float in_ = smoothstep(0.0, 0.5, length(max(1.0 - min(vP, uRes - vP) / uRim, 0.0)));
+    float dir = mix(uTop.y, clamp((0.5 - grey) * 8.0, -1.0, 1.0), smoothstep(0.06, 0.2, abs(grey - 0.5)));
+    to = mix(0.7 * in_ * vec2(max(dir, 0.0), max(-dir, 0.0)), to, smoothstep(0.35, 1.0, in_));
+    frag = vec4(vec3(m * to.x), m * to.y);
 }
 )";
 
-float draw01(int i, int n, int k) { // (the same place and beat, the same draw)
-    uint32_t h = (uint32_t)i * 374761393u + (uint32_t)n * 668265263u + (uint32_t)k * 2246822519u + 1013904223u;
+constexpr int VERT = 7, STEPS = 32; // a vertex's floats; the pieces of a line at most
+constexpr size_t MOST = 1500 * 6;   // the vertices at most
+
+float draw01(int i, int64_t n, int k) { // (the same lane and line, the same draw)
+    uint32_t h = (uint32_t)i * 374761393u + (uint32_t)(n & 0xffffffff) * 668265263u + (uint32_t)k * 2246822519u + 1013904223u;
     h = (h ^ (h >> 15)) * 2246822519u;
     h = (h ^ (h >> 13)) * 3266489917u;
     return (float)((h ^ (h >> 16)) & 0xffffff) / 16777216.f;
 }
 
-// How far from `a` along `d` (a unit) before the box, stood off by `by`.
-float before(const vec2& a, const vec2& d, const vec4& b, float by) {
-    const float lo[2] = {b.x - by, b.y - by}, hi[2] = {b.z + by, b.w + by}, o[2] = {a.x, a.y}, v[2] = {d.x, d.y};
-    float in = 0.f, out = 1e9f;
-    for (int i = 0; i < 2; i++) {
-        if (std::fabs(v[i]) < 1e-5f) {
-            if (o[i] < lo[i] || o[i] > hi[i]) return 1e9f;
-            continue;
-        }
-        const float t0 = (lo[i] - o[i]) / v[i], t1 = (hi[i] - o[i]) / v[i];
-        in = std::max(in, std::min(t0, t1));
-        out = std::min(out, std::max(t0, t1));
-    }
-    return in < out ? in : 1e9f;
+float away(const vec2& p, const vec4& b) { // from a box
+    const float x = std::max({b.x - p.x, p.x - b.z, 0.f}), y = std::max({b.y - p.y, p.y - b.w, 0.f});
+    return std::sqrt(x * x + y * y);
+}
+
+// How far into the border a place is: 0 at its inner limit, 1 at the edge of the screen; the corners rounded.
+float rim(const dropedge::Place& p, const vec2& deep, const vec2& at) {
+    return std::hypot(std::max(1.f - std::min(at.x, p.w - at.x) / deep.x, 0.f), std::max(1.f - std::min(at.y, p.h - at.y) / deep.y, 0.f));
 }
 
 } // namespace
@@ -164,12 +128,8 @@ State at(const Analysis& an, double t) {
 
 Edge::Look Edge::look(const State& s) {
     if (!s.on) return {};
-    if (s.tau < 0.f) {
-        const float in = saturate((s.tau + s.span) / 0.5f);
-        return {saturate(1.f + s.tau / s.span), 0.72f * in, in};
-    }
-    const float light = lerpf(1.f, 0.3f, saturate(1.f - s.left / s.out)) * smoothstepf(0.f, 1.f, s.left); // (going, at the end)
-    return {1.f, std::min(1.f, 1.6f * lerpf(0.45f, 1.f, smoothstepf(0.f, 0.12f, s.tau)) * light), light};
+    if (s.tau < 0.f) return {saturate(1.f + s.tau / s.span), saturate((s.tau + s.span) / 0.5f)};
+    return {1.f, lerpf(1.f, 0.3f, saturate(1.f - s.left / s.out)) * smoothstepf(0.f, 1.f, s.left)}; // (going, at the end)
 }
 
 void Edge::init() {
@@ -178,19 +138,24 @@ void Edge::init() {
     glGenBuffers(1, &vbo_);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, (MOST + 4) * 18 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(MOST * VERT * sizeof(float)), nullptr, GL_DYNAMIC_DRAW);
+    const int size[3] = {2, 4, 1}, at[3] = {0, 2, 6};
+    for (int i = 0; i < 3; i++) {
+        glEnableVertexAttribArray((GLuint)i);
+        glVertexAttribPointer((GLuint)i, size[i], GL_FLOAT, GL_FALSE, VERT * sizeof(float), (void*)(at[i] * sizeof(float)));
+    }
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
+    v_.reserve(MOST * VERT);
     if (!prog_) return;
-    // drawn once with the states of play, transparent: no driver builds it later
+    // drawn once with the states of play, nothing to see: no driver builds it later
     Place p;
     p.w = p.h = 64;
-    p.cell = 4.f;
-    p.band = vec4{4.f, 4.f, 4.f, 4.f};
-    draw(p, 1e-6f);
-    fresh_ = true;
+    for (int i = 0; i < 6; i++) {
+        const float f[VERT] = {i % 2 ? 40.f : 20.f, i > 1 ? 40.f : 20.f, 5.f, 0.f, 10.f, 0.f, 0.f};
+        v_.insert(v_.end(), f, f + VERT);
+    }
+    submit(p, {8.f, 8.f});
 }
 
 bool Edge::step(float dt, bool playing) {
@@ -200,24 +165,23 @@ bool Edge::step(float dt, bool playing) {
     // middle entered), what shows glides there
     const State& s = want_;
     const Look goal = playing ? look(s) : Look{};
-    const float now[3] = {goal.fill, goal.start, goal.front};
+    const float now[2] = {goal.near, goal.light};
     bool jumped = false;
-    for (int i = 0; i < 3; i++) jumped |= std::fabs(now[i] - goal_[i]) > 0.2f;
-    float shown[3];
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) jumped |= std::fabs(now[i] - goal_[i]) > 0.2f;
+    float shown[2];
+    for (int i = 0; i < 2; i++) {
         if (jumped) off_[i] += goal_[i] - now[i];
         goal_[i] = now[i];
         off_[i] = approach(off_[i], 0.f, 6.f, dt);
         if (std::fabs(off_[i]) < 0.002f) off_[i] = 0.f;
         shown[i] = saturate(now[i] + off_[i]);
     }
-    now_ = {shown[0], shown[1], shown[2]};
+    now_ = {shown[0], shown[1]};
 
     // The beats: up in the last 60 ms before each, down softly to the next one. In the approach every one, harder and harder;
     // from the hit on every second one (the kick, not the snare that answers it; every one in a very slow song), a bar's
     // first the strongest.
     float pulse = 0.f;
-    int number = number_;
     if (s.on) {
         const float every = s.tau >= 0.f && s.beatSec < 0.75f ? 2.f : 1.f, len = every * s.beatSec;
         const float n = std::floor(s.beat / every), since = (s.beat / every - n) * len, to = len - since;
@@ -227,28 +191,53 @@ bool Edge::step(float dt, bool playing) {
         };
         const float fall = (s.tau < 0.f ? 0.3f : 0.36f) * len, rest = std::exp(-len / fall);
         pulse = std::max(peak(n) * (std::exp(-since / fall) - rest) / (1.f - rest), peak(n + 1.f) * smoothstepf(0.06f, 0.f, to));
-        number = (int)std::floor((s.beat + 0.06f / s.beatSec) / every);
     }
-    // (another beat's shards once the last ones are back; after a jump they draw back first)
-    if (number != number_ && pulse_ > 0.05f) pulse = 0.f;
+    // (never at once, where the song jumps)
     pulse_ = std::clamp(pulse, pulse_ - 9.f * dt, pulse_ + 28.f * dt);
-    if (pulse_ <= 0.05f) number_ = number;
-    const float near = s.on ? s.tau < 0.f ? saturate(1.f + s.tau / s.span) : 1.f : 0.f;
-    flow_ = std::fmod(flow_ + dt * (lerpf(0.35f, 1.f, near * near) + 4.f * pulse_), 1000.f);
-
-    const bool shows = now_.fill > 0.f && (now_.front > 0.003f || now_.start > 0.003f);
+    const bool shows = now_.light > 0.003f;
     if (!shows) fresh_ = true;
     return shows;
 }
 
+// A line, from its tail to its head (parts of the way `d` from the middle to the edge), `half` its width wide, in pixels.
+void Edge::line(const Place& p, const vec2& deep, const vec2& d, float tail, float head, float half) {
+    // (they run outwards: one whose head is not in the border yet is not there)
+    const vec2 mid = {0.5f * p.w, 0.5f * p.h};
+    if (half < 0.15f || head <= tail || rim(p, deep, vec2{mid.x + d.x * head, mid.y + d.y * head}) <= 0.f) return;
+    const float c = p.cell;
+    const int n = std::clamp((int)std::ceil((head - tail) * std::hypot(d.x, d.y) / (0.85f * c)), 1, STEPS);
+    if (v_.size() + (size_t)(n * 6 * VERT) > MOST * VERT) return;
+    vec2 at[STEPS + 1];
+    float free[STEPS + 1], along[STEPS + 1];
+    for (int i = 0; i <= n; i++) {
+        const float r = lerpf(tail, head, (float)i / n);
+        at[i] = vec2{mid.x + d.x * r, mid.y + d.y * r};
+        along[i] = i ? along[i - 1] + std::hypot(at[i].x - at[i - 1].x, at[i].y - at[i - 1].y) : 0.f;
+        free[i] = 1e9f;
+        for (const vec4& k : p.keep)
+            if (k.z > k.x) free[i] = std::min(free[i], away(at[i], k));
+        free[i] = smoothstepf(0.3f, 1.5f, (free[i] - half) / c) * smoothstepf(0.f, 0.3f, rim(p, deep, at[i]));
+    }
+    const float b = half * 1.5f + 1.5f;
+    const float l = std::hypot(d.x, d.y);
+    const vec2 side = {-d.y / l * b, d.x / l * b};
+    const float all = std::max(along[n], 1.f);
+    for (int i = 0; i < n; i++) {
+        if (free[i] <= 0.f && free[i + 1] <= 0.f) continue;
+        for (int k : {0, 1, 2, 1, 2, 3}) {
+            const int j = i + k / 2;
+            const float s = k % 2 ? 1.f : -1.f;
+            const float f[VERT] = {at[j].x + side.x * s, at[j].y + side.y * s, along[j], b * s, all, half, free[j]};
+            v_.insert(v_.end(), f, f + VERT);
+        }
+    }
+}
+
 void Edge::draw(const Place& p, float amount) {
     if (!prog_ || amount <= 0.f) return;
-    const float W = (float)p.w, H = (float)p.h, whole = 2.f * (W + H), cell = p.cell;
-    const int count = std::clamp((int)std::lround(whole / cell / 2.6f), 24, MOST);
-    const bool fresh = fresh_ || count_ != count;
+    const bool fresh = fresh_;
     const float dt = dt_;
     fresh_ = false;
-    count_ = count;
     // the picture there, followed over a third of a second; one frame round the screen: its mid-greys all go one way
     float mean = 0.f;
     for (int i = 0; i < 9; i++) {
@@ -257,98 +246,70 @@ void Edge::draw(const Place& p, float amount) {
     }
     if (fresh || std::fabs(mean - 0.5f) > 0.05f) side_ = mean < 0.5f ? 1.f : -1.f;
     way_ = fresh ? side_ : approach(way_, side_, 6.f, dt);
-    const vec2 mid{0.5f * W, 0.5f * H};
 
-    float v[(MOST + 4) * 18], *o = v;
-    const auto quad = [&](const vec2& a, const vec2& b, const vec2& c, const vec2& d, float n) {
-        for (const vec2* q : {&a, &b, &c, &a, &c, &d}) {
-            *o++ = q->x;
-            *o++ = q->y;
-            *o++ = n;
+    const float near = now_.near, light = now_.light;
+    const float c = p.cell, W = (float)p.w / c, H = (float)p.h / c; // (in cells)
+    const float speed = lerpf(0.28f, 1.f, near * near) * lerpf(0.12f, 1.f, light) * (1.f + pulse_ * near);
+    const float stretch = lerpf(0.4f, 1.f, near) * lerpf(0.35f, 1.f, light) * (1.f + 0.4f * pulse_ * near);
+    const float crowd = 1.15f * lerpf(0.32f, 1.f, near * near) * light; // (the share of the lines that are there)
+    flow_ += dt * speed;
+    // (as deep at the sides as on a wide screen, in proportion to a smaller one; the top and the bottom, nearer the well, less)
+    const float small = std::min(W, H) / 24.f * c;
+    const vec2 deep = {BORDER * 16.f * small, BORDER * 12.f * small};
+    // (seen whole in the border, not as spikes of the edge)
+    const float brief = 0.52f + 1.65f * (BORDER - 0.16f);
+
+    v_.clear();
+    // the lanes, in groups: a wide one, near and fast, finer ones by it, farther and slower, then a gap
+    static const struct { float at, depth, half; } GROUP[] = {{0.f, 1.f, 0.29f}, {0.18f, 0.15f, 0.06f}, {0.42f, 0.65f, 0.16f}, {0.56f, 0.05f, 0.05f}, {0.78f, 0.35f, 0.08f}};
+    const int groups = std::clamp((int)std::lround(2.f * (W + H) / 8.f), 10, 20);
+    for (int g = 0; g < groups; g++)
+        for (int j = 0; j < 5; j++) {
+            const int seed = 1000 + g * 5 + j;
+            // where it leaves the screen (evenly along its edge, not round the well: a wide screen's sides are not bare)
+            float u = std::fmod((g + GROUP[j].at + 0.1f * (draw01(seed, 0, 9) - 0.5f)) / groups + 0.013f, 1.f) * 2.f * (W + H);
+            vec2 e;
+            if (u < W) e = {u, 0.f};
+            else if ((u -= W) < H) e = {W, u};
+            else if ((u -= H) < W) e = {W - u, H};
+            else e = {0.f, H - (u - W)};
+            const vec2 d = {(e.x - 0.5f * W) * c, (e.y - 0.5f * H) * c};
+            const float far = std::hypot(d.x, d.y) / c, base = lerpf(0.24f, 0.44f, GROUP[j].depth);
+            // its lines, one after the other, in the logarithm of the distance, as the perspective has it: 1.2 at the edge
+            const float apart = base * 1.8f * brief, slack = base * 0.35f * brief, longest = base * 1.5f;
+            const double run = flow_ * 2.3f * lerpf(0.55f, 1.f, GROUP[j].depth) + 97.0 * draw01(seed, 0, 7);
+            for (int64_t i = (int64_t)std::floor((run - 1.2f - longest - slack) / apart); (double)i * apart < run; i++) {
+                const float head = (float)(run - (double)i * apart) - slack * draw01(seed, i, 0);
+                const float there = smoothstepf(0.f, 0.15f, crowd - draw01(seed, i, 1));
+                if (head <= 0.f || head >= 1.2f + longest || there <= 0.f) continue;
+                const float len = base * lerpf(0.7f, 1.f, draw01(seed, i, 2)) * stretch * brief, a = std::exp(head - len - 1.2f), b = std::exp(head - 1.2f);
+                // (wider as they come; slow ones, short, stay slender)
+                const float half = std::min(GROUP[j].half, 0.05f * (b - a) * far) * smoothstepf(0.5f, 0.75f, b) * std::min(b, 1.2f);
+                line(p, deep, d, a, b, half * c * amount * there * lerpf(0.7f, 1.15f, draw01(seed, i, 3)));
+            }
         }
-    };
-    const vec4 b = p.band;
-    quad({0.f, 0.f}, {W, 0.f}, {W, b.z}, {0.f, b.z}, -1.f);
-    quad({0.f, H - b.w}, {W, H - b.w}, {W, H}, {0.f, H}, -1.f);
-    quad({0.f, b.z}, {b.x, b.z}, {b.x, H - b.w}, {0.f, H - b.w}, -1.f);
-    quad({W - b.y, b.z}, {W, b.z}, {W, H - b.w}, {W - b.y, H - b.w}, -1.f);
+    submit(p, deep);
+}
 
-    float at[MOST * 4] = {}, wide[MOST] = {};
-    for (int i = 0; i < count; i++) {
-        const bool stays = i % 3 == 0; // (one in three is always there; the others are drawn anew on each beat)
-        const int n = stays ? 0 : number_ < 0 ? 1000 - number_ : 1 + number_;
-        const float r0 = draw01(i, n, 0), r1 = draw01(i, n, 1), r2 = draw01(i, n, 2), r3 = draw01(i, n, 3);
-        float u = ((float)i + 0.5f + 0.7f * (r0 - 0.5f)) / (float)count;
-        const float way = std::fabs(std::fmod(2.f * u, 1.f) - 0.5f) * 2.f; // (from the middle of the sides, both ways, to the top's and the bottom's)
-        // its place, from the bottom's middle clockwise
-        float t = u * whole;
-        vec2 a;
-        if (t < 0.5f * W) a = {0.5f * W - t, H};
-        else if ((t -= 0.5f * W) < H) a = {0.f, H - t};
-        else if ((t -= H) < W) a = {t, 0.f};
-        else if ((t -= W) < H) a = {W, t};
-        else a = {W - (t - H), H};
-        // towards the middle, give or take
-        const float turn = 0.22f * (r1 - 0.5f);
-        vec2 d = {mid.x - a.x, mid.y - a.y};
-        const float len = std::sqrt(d.x * d.x + d.y * d.y), cs = std::cos(turn), sn = std::sin(turn);
-        d = {(d.x * cs - d.y * sn) / len, (d.x * sn + d.y * cs) / len};
-        float room = 1e9f;
-        for (const vec4& k : p.keep) room = std::min(room, before(a, d, k, 0.45f * cell));
-        room_[i] = fresh || drawn_[i] != n ? room : approach(std::min(room_[i], 60.f * cell), std::min(room, 60.f * cell), 5.f, dt);
-        drawn_[i] = n;
-        // when its turn comes, in the approach; fewer and fewer at the end
-        const float f = 0.12f + now_.fill, come = smoothstepf(way, way + 0.12f, f);
-        const float k = come * lerpf(now_.start, now_.front, smoothstepf(f - 0.6f, f, way)) * smoothstepf(0.f, 0.25f, now_.front - 0.55f * r3 + 0.02f);
-        float want = 0.f;
-        if (stays) want = (3.f + 4.2f * r2) * (0.55f + 0.7f * pulse_);
-        else if (r3 < 0.62f) want = (2.4f + 7.f * r2 * r2) * smoothstepf(0.04f, 1.f, pulse_) * 1.1f;
-        const float reach = std::min(want * cell, 0.96f * room_[i]) * k * amount;
-        if (reach < 0.25f * cell) continue;
-        const vec2 to = {a.x + d.x * reach, a.y + d.y * reach};
-        const float half = cell * std::min(0.06f + 0.05f * reach / cell, 0.36f) * lerpf(0.6f, 1.2f, r0) * smoothstepf(0.25f, 0.8f, reach / cell);
-        at[i * 4] = a.x;
-        at[i * 4 + 1] = a.y;
-        at[i * 4 + 2] = to.x;
-        at[i * 4 + 3] = to.y;
-        wide[i] = half;
-        const vec2 s = {-d.y * (half + 1.5f), d.x * (half + 1.5f)};
-        quad({a.x + s.x, a.y + s.y}, {a.x - s.x, a.y - s.y}, {to.x - s.x * 0.4f, to.y - s.y * 0.4f}, {to.x + s.x * 0.4f, to.y + s.y * 0.4f}, (float)i);
-    }
-    // the lines of text nearest the edges
-    float lines[24];
-    std::fill(lines, lines + 24, -1e5f);
-    int have = 0;
-    for (size_t i = p.lines; i < p.keep.size() && have < 6; i++) {
-        const vec4& k = p.keep[i];
-        if (k.z <= k.x || (k.x > b.x + cell && k.z < W - b.y - cell && k.y > b.z + cell && k.w < H - b.w - cell)) continue;
-        const float at4[4] = {k.x, k.y, k.z, k.w};
-        std::copy(at4, at4 + 4, lines + 4 * have++);
-    }
-
+void Edge::submit(const Place& p, const vec2& deep) {
+    if (v_.empty()) return;
     glViewport(0, 0, p.w, p.h);
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE); // (the frame's own alpha as it is)
     glUseProgram(prog_);
-    ugl::set2f(prog_, "uRes", W, H);
-    ugl::set1f(prog_, "uCell", cell);
-    ugl::set4f(prog_, "uBand", b.x, b.y, b.z, b.w);
-    ugl::set4f(prog_, "uTour", now_.fill, now_.start * amount, now_.front * amount, pulse_);
-    ugl::set1f(prog_, "uFlow", flow_);
-    ugl::set1f(prog_, "uCount", (float)count);
-    glUniform4fv(ugl::U(prog_, "uShard"), MOST, at);
-    glUniform1fv(ugl::U(prog_, "uWide"), MOST, wide);
-    glUniform4fv(ugl::U(prog_, "uLines"), 6, lines);
+    ugl::set2f(prog_, "uRes", (float)p.w, (float)p.h);
+    ugl::set1f(prog_, "uCell", p.cell);
+    ugl::set2f(prog_, "uRim", deep.x, deep.y);
     ugl::set4f(prog_, "uPiece", p.piece.x, p.piece.y, p.piece.z, p.piece.w);
     glUniform4fv(ugl::U(prog_, "uLumaL"), 1, luma_);
     glUniform4fv(ugl::U(prog_, "uLumaR"), 1, luma_ + 4);
     ugl::set2f(prog_, "uTop", luma_[8], way_);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(v), nullptr, GL_DYNAMIC_DRAW);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)((o - v) * sizeof(float)), v);
-    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)((o - v) / 3));
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(MOST * VERT * sizeof(float)), nullptr, GL_DYNAMIC_DRAW);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(v_.size() * sizeof(float)), v_.data());
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(v_.size() / VERT));
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glDisable(GL_BLEND);
