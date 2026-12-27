@@ -1,6 +1,7 @@
 #pragma once
 // Small shared GL helpers for universes and the host: shader programs, uniforms, render targets, a fullscreen
 // triangle, HUD text placement. Nothing here imposes a look.
+#include <functional>
 #include <string>
 
 #include <glad/gl.h>
@@ -47,6 +48,10 @@ void shaderSource(GLuint shader, GLenum type, const char* src);
 // (set at start-up; without the second, clip distances are ignored).
 void setWebExtensions(bool blendFuncExtended, bool clipDistance);
 std::string toGlslEs(const char* src, GLenum type); // (the conversion itself)
+// Drawn with `prog` (in use), whose fragment shader has two outputs, fragAdd (index 0) and fragMul (index 1), laid as
+// picture x fragMul + fragAdd (blending on; its function is set here). A browser without dual-source blending (it is an
+// extension there) draws it twice, multiplied then added (toGlslEs gives the shader its uDualPass).
+void drawDual(GLuint prog, const std::function<void()>& draw);
 
 inline GLint U(GLuint p, const char* n) { return glGetUniformLocation(p, n); }
 inline void set1f(GLuint p, const char* n, float v) { glUniform1f(U(p, n), v); }

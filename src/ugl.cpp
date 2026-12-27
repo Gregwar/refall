@@ -35,7 +35,8 @@ std::string toGlslEs(const char* src, GLenum type) {
     std::string head = "#version 300 es\n";
     const bool clip = s.find("gl_ClipDistance") != std::string::npos;
     if (clip && webClipExt) head += "#extension GL_ANGLE_clip_cull_distance : require\n";
-    if (type == GL_FRAGMENT_SHADER && s.find("index = 1") != std::string::npos)
+    const bool dual = type == GL_FRAGMENT_SHADER && s.find("index = 1") != std::string::npos;
+    if (dual && webBlendExt)
         head += "#extension GL_EXT_blend_func_extended : require\n";
     head += "precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler3D;\n"
             "precision highp samplerCube;\nprecision highp sampler2DArray;\nprecision highp sampler2DShadow;\n"
@@ -52,6 +53,14 @@ std::string toGlslEs(const char* src, GLenum type) {
             s.replace(p, n, std::string("refall_") + r);
             p += 7;
         }
+    }
+    // no second output without the extension: one, its choice drawDual's
+    if (dual && !webBlendExt) {
+        auto swap = [&](const std::string& a, const std::string& b) { if (const size_t p = s.find(a); p != std::string::npos) s.replace(p, a.size(), b); };
+        swap("layout(location = 0, index = 0) out vec4 fragAdd;", "out vec4 refallDual_; uniform int uDualPass; vec4 fragAdd;");
+        swap("layout(location = 0, index = 1) out vec4 fragMul;", "vec4 fragMul;");
+        swap("void main()", "void refallMain_()");
+        s += "\nvoid main() { refallMain_(); refallDual_ = uDualPass == 0 ? fragMul : fragAdd; }\n";
     }
     // no clip distances without the extension: the writes go to a throwaway variable
     if (clip && !webClipExt)
@@ -231,6 +240,23 @@ void settlePrograms() {
     g_unchecked.clear();
     g_building = false;
 #endif
+}
+
+void drawDual(GLuint prog, const std::function<void()>& draw) {
+#ifdef REFALL_WEB
+    if (!webBlendExt) {
+        set1i(prog, "uDualPass", 0);
+        glBlendFunc(GL_ZERO, GL_SRC_COLOR);
+        draw();
+        set1i(prog, "uDualPass", 1);
+        glBlendFunc(GL_ONE, GL_ONE);
+        draw();
+        return;
+    }
+#endif
+    (void)prog;
+    glBlendFunc(GL_ONE, GL_SRC1_COLOR);
+    draw();
 }
 
 void drawTexture(GLuint tex) {

@@ -1259,7 +1259,9 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
-    // ---- the sun's shadow map
+    // ---- the sun's shadow map (off its unit while it is drawn: WebGL drops the draws of a program that could read it)
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
     glViewport(0, 0, shadowSize_, shadowSize_);
     glClearDepth(1.0);

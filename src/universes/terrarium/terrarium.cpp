@@ -2281,14 +2281,13 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     if (nearJar) draw(glassOut_);
     // ---- the glassware and the shards: a rim and the room's reflection added, the rest tinted
     glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_SRC1_COLOR);
     glUseProgram(progTube_);
     setScene(progTube_);
     setJar(progTube_);
     cset1i(progTube_, "uTwoSided", 0);
-    draw(labGlass_);
+    ugl::drawDual(progTube_, [&] { draw(labGlass_); });
     cset1i(progTube_, "uTwoSided", 1);
-    if (nearJar) draw(shardMesh_);
+    if (nearJar) ugl::drawDual(progTube_, [&] { draw(shardMesh_); });
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
     glDepthFunc(GL_LESS);

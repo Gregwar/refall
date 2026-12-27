@@ -810,7 +810,7 @@ void WatercolorUniverse::drawPanels(const std::vector<HudRect>& panels) {
     glBindVertexArray(shapeVao_);
     glBindBuffer(GL_ARRAY_BUFFER, shapeVbo_);
     glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(Vert), v.data(), GL_STREAM_DRAW);
-    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)v.size());
+    ugl::drawDual(progShape_, [&] { glDrawArrays(GL_TRIANGLES, 0, (GLsizei)v.size()); });
 }
 
 // =====================================================================================================
@@ -955,7 +955,6 @@ void WatercolorUniverse::render(const Frame& f, GLuint fbo) {
     pencil_.clear();
     if (!bare_) buildBoard(game);
     glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_SRC1_COLOR);
     if (!pencil_.empty()) {
         glUseProgram(progPencil_);
         glActiveTexture(GL_TEXTURE0);
@@ -970,7 +969,7 @@ void WatercolorUniverse::render(const Frame& f, GLuint fbo) {
         glBindVertexArray(lineVao_);
         glBindBuffer(GL_ARRAY_BUFFER, lineVbo_);
         glBufferData(GL_ARRAY_BUFFER, pencil_.size() * sizeof(LineInst), pencil_.data(), GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)pencil_.size());
+        ugl::drawDual(progPencil_, [&] { glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)pencil_.size()); });
     }
     if (!cells_.empty()) {
         glUseProgram(progCell_);
@@ -988,7 +987,7 @@ void WatercolorUniverse::render(const Frame& f, GLuint fbo) {
         glBindVertexArray(cellVao_);
         glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
         glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellInst), cells_.data(), GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)cells_.size());
+        ugl::drawDual(progCell_, [&] { glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)cells_.size()); });
     }
     glActiveTexture(GL_TEXTURE0);
     drawPanels(f.panels);

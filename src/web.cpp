@@ -506,7 +506,7 @@ void setupContext(GLFWwindow* win) {
     refall_extension("EXT_color_buffer_half_float");
     refall_extension("OES_texture_float_linear");
     refall_extension("KHR_parallel_shader_compile"); // (see ugl::settlePrograms)
-    const bool blend = refall_extension("WEBGL_blend_func_extended");
+    const bool blend = refall_extension("WEBGL_blend_func_extended") && !std::getenv("REFALL_NO_DUAL"); // (testing: without it)
     const bool clip = refall_extension("WEBGL_clip_cull_distance");
     ugl::setWebExtensions(blend, clip);
     refallWebClip = clip;
