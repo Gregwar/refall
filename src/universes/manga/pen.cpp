@@ -389,7 +389,12 @@ bool MangaUniverse::init(int width, int height) {
         prog_ = ugl::program(manga_shaders::VS, fs.c_str(), "manga pen");
         ugl::Lattice::use(prog_);
     } else prog_ = ugl::program(manga_shaders::VS, manga_shaders::FS, "manga pen");
-    pageProg_ = ugl::program(ugl::FULLSCREEN_VS, manga_shaders::PAGE_FS, "manga page");
+    if (lattice_.tex2) {
+        std::string fs = manga_shaders::PAGE_FS;
+        fs.insert(fs.find('\n') + 1, std::string("#define LATTICE\n") + ugl::LATTICE_GLSL);
+        pageProg_ = ugl::program(ugl::FULLSCREEN_VS, fs.c_str(), "manga page");
+        ugl::Lattice::use(pageProg_);
+    } else pageProg_ = ugl::program(ugl::FULLSCREEN_VS, manga_shaders::PAGE_FS, "manga page");
     glGenVertexArrays(1, &vao_);
     glGenBuffers(1, &vbo_);
     glBindVertexArray(vao_);
