@@ -565,14 +565,18 @@ void MenuLook::slots(float a) {
     text(LIGHT, "SAVE SLOTS", x - 3, y0, 84, WHITE, -1, 0.2f);
     back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
     const int n = (int)v.slots.size();
-    const float cw = pt ? w : w / (float)std::max(1, n), ch = pt ? 0.29f * (BOT - TOP) : 0;
+    // each slot on a card of its own; the choices of the one in use under it (inside it, upright)
+    const float gap = 36, pad = 44, cw = pt ? w : (w + gap) / (float)std::max(1, n), ch = pt ? 0.29f * (BOT - TOP) : 0;
+    const float tall = pt ? ch - gap : 422;
     for (int i = 0; i < n; i++) {
         const Slot& s = v.slots[(size_t)i];
-        const float xx = pt ? x : x + (float)i * cw, y = y0 + 150 + (pt ? (float)i * ch : 0.f);
+        const float cx = pt ? x : x + (float)i * cw, cy = y0 + 70 + (pt ? (float)i * ch : 0.f), wide = pt ? w : cw - gap;
+        const float xx = cx + pad, y = cy + 82;
         const float on = ease(6480 + i, i == v.slot ? 1.f : 0.f, 14.f);
         const Col ink = hex(0xffffff, lerpf(DIM, 1.f, on));
-        rect(xx - 40, y - 34, 8, pt ? 270 : 330, withA(GOLD, on), 4);
-        hit(xx - 40, y - 50, cw - 40, pt ? ch - 40 : 400, Menu::T_SLOT, i);
+        p.rrect(X(cx), Y(cy), wide * k, tall * k, 26 * k, hex(0xffffff, lerpf(0.04f, 0.09f, on)), 1.f);
+        p.rrectLine(X(cx), Y(cy), wide * k, tall * k, 26 * k, lerpf(3.f, 5.f, on) * k, mixc(hex(0xffffff, 0.22f), GOLD, on), 1.f);
+        hit(cx, cy, wide, tall, Menu::T_SLOT, i);
         const float nw = text(REG, s.name, xx, y, 44, ink, -1, 0.14f);
         if (s.inUse) text(BOLD, "IN USE", xx + nw + 36, y, 32, withA(GOLD, lerpf(0.8f, 1.f, on)), -1, 0.1f);
         text(LIGHT, s.empty ? "EMPTY" : std::to_string(s.percent) + "%", xx - 3, y + 128, 112, ink, -1, 0.02f);
@@ -581,7 +585,7 @@ void MenuLook::slots(float a) {
         text(REG, s.played, pt ? xx + 420 : xx, pt ? q : q + 46, 32, ink, -1, 0.06f);
         if (s.unlocked) text(REG, "UNLOCKED", pt ? xx + 720 : xx, pt ? q : q + 92, 32, ink, -1, 0.06f);
         if (!s.inUse) continue;
-        const float ay = pt ? q + 70 : q + 190;
+        const float ay = pt ? q + 90 : cy + tall + 74;
         const bool here = i == v.slot;
         auto line = [&](const std::string& t, float lx, float ly, bool sel) {
             const float tw = text(REG, t, lx, ly, 38, hex(0xffffff, sel && here ? 1.f : DIM), -1, 0.06f);
