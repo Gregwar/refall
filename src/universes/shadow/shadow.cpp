@@ -173,8 +173,8 @@ void ShadowUniverse::resize(int width, int height) {
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     const float pxPerUnit = height_ / (2.f * hh);
     static const float forced = std::getenv("REFALL_SHADOW_SS") ? (float)std::atof(std::getenv("REFALL_SHADOW_SS")) : 0.f;
-    // (supersampled: ray marched, it has no other anti-aliasing; a little less on an integrated GPU)
-    const float ss = forced > 0.f ? forced : gfx::effectsLow() ? 1.2f : 1.5f;
+    // (supersampled: ray marched, it has no other anti-aliasing; a little less on an integrated GPU, on a console)
+    const float ss = forced > 0.f ? forced : gfx::effectsLow() || gfx::console() ? 1.2f : 1.5f;
     const int mw = std::max(8, (int)std::lround((modelRect_[2] - modelRect_[0]) * pxPerUnit * ss));
     const int mh = std::max(8, (int)std::lround((modelRect_[3] - modelRect_[1]) * pxPerUnit * ss));
     modelT_.destroy();
