@@ -168,7 +168,7 @@ private:
     const char* hourName() const;
 
     // ---- GL.
-    GLuint progSky_ = 0, progTerrain_ = 0, progObj_ = 0, progWater_ = 0, progCloud_ = 0, progGlow_ = 0, progFall_ = 0, progFoam_ = 0, progFlat_ = 0,
+    GLuint progSky_ = 0, progTerrain_ = 0, progFlying_ = 0, progObj_ = 0, progWater_ = 0, progCloud_ = 0, progGlow_ = 0, progFall_ = 0, progFoam_ = 0, progFlat_ = 0,
            progFinal_ = 0, progShape_ = 0;
     GLuint meshVao_[isl::M_COUNT] = {}, meshVbo_[isl::M_COUNT] = {}, instVbo_[isl::M_COUNT] = {};
     int meshCount_[isl::M_COUNT] = {};
@@ -184,7 +184,8 @@ private:
     int wW_ = 1, wH_ = 1;
     GLuint seabedDepth_ = 0;
     int samples_ = 4;
-    void drawTerrain(GLuint prog, int mode);
+    void drawTerrain(int mode);
+    void drawTerrain(GLuint prog, int mode, bool flying);
     void drawObjects(GLuint prog);
     void setCommon(GLuint p);
 

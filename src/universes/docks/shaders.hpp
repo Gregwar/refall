@@ -291,7 +291,9 @@ vec2 corrug(float x) {
     return vec2(smoothstep(0.0, 0.2, f) - smoothstep(0.5, 0.7, f), f < 0.2 ? 1.0 : f < 0.5 ? 0.0 : f < 0.7 ? -1.0 : 0.0);
 }
 void main() {
+#ifdef CLIPPED
     if (vP.y < uClipY) discard;
+#endif
     int mat = int(vMat.x + 0.5);
     vec2 uv, sz;
     vec3 T, B, N;

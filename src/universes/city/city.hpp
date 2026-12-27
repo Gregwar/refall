@@ -70,7 +70,7 @@ private:
     void previews(const Game& g);
 
     // ---- GL.
-    GLuint progThing_ = 0, progSky_ = 0, progGround_ = 0, progTower_ = 0, progCell_ = 0, progDot_ = 0, progDown_ = 0,
+    GLuint progThing_ = 0, progMirror_ = 0, progSky_ = 0, progGround_ = 0, progTower_ = 0, progCell_ = 0, progDot_ = 0, progDown_ = 0,
            progBlur_ = 0, progFinal_ = 0, progRing_ = 0, progPlain_ = 0;
     GLuint shapeVbo_ = 0, instVbo_ = 0, thingVao_ = 0, dotVao_ = 0, dotVbo_ = 0, cellVao_ = 0, emptyVao_ = 0;
     ugl::MsTarget ms_;

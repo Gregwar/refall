@@ -177,6 +177,11 @@ bool CityUniverse::init(int width, int height) {
     namespace s = city;
     const std::string c = s::COMMON, w = c + s::WINDOW;
     progThing_ = ugl::program((c + s::THING_VS).c_str(), (w + s::THING_FS).c_str(), "city towers");
+    // (what shows upside down is cut at the ground, a program of its own: one that may drop a pixel is run on those
+    // hidden too)
+    std::string mirrored = w + s::THING_FS;
+    mirrored.insert(mirrored.find('\n') + 1, "#define MIRROR\n");
+    progMirror_ = ugl::program((c + s::THING_VS).c_str(), mirrored.c_str(), "city towers upside down");
     progSky_ = ugl::program(s::SKY_VS, (c + s::SKY_FS).c_str(), "city sky");
     progGround_ = ugl::program(s::GROUND_VS, (c + s::GROUND_FS).c_str(), "city streets");
     progTower_ = ugl::program(s::TOWER_VS, (w + s::TOWER_FS).c_str(), "city front");
@@ -258,7 +263,7 @@ void CityUniverse::resize(int width, int height) {
 CityUniverse::~CityUniverse() {
     ms_.destroy();
     for (ugl::Target* t : {&scene_, &refl_, &bloomA_, &bloomB_, &bloomC_, &bloomD_}) t->destroy();
-    for (GLuint p : {progThing_, progSky_, progGround_, progTower_, progCell_, progDot_, progDown_, progBlur_, progFinal_, progRing_, progPlain_})
+    for (GLuint p : {progThing_, progMirror_, progSky_, progGround_, progTower_, progCell_, progDot_, progDown_, progBlur_, progFinal_, progRing_, progPlain_})
         glDeleteProgram(p);
     for (GLuint b : {shapeVbo_, instVbo_, dotVbo_}) glDeleteBuffers(1, &b);
     for (GLuint a : {thingVao_, dotVao_, cellVao_, emptyVao_}) glDeleteVertexArrays(1, &a);
@@ -933,7 +938,7 @@ void CityUniverse::render(const Frame& f, GLuint fbo) {
     buildScene();
 
     auto town = [&](bool mirror) {
-        common(progThing_, mirror);
+        common(mirror ? progMirror_ : progThing_, mirror);
         drawThings();
     };
     glEnable(GL_DEPTH_TEST);

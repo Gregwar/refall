@@ -235,6 +235,12 @@ bool IslandsUniverse::init(int width, int height) {
     using sh::with;
     progSky_ = ugl::program(ugl::FULLSCREEN_VS, with(sh::SKY_FS, sh::COMMON, sh::STROKES).c_str(), "islands sky");
     progTerrain_ = ugl::program(sh::TERRAIN_VS, with(sh::TERRAIN_FS, sh::COMMON, sh::STROKES).c_str(), "islands terrain");
+    {   // (an island off the sea is cut at its foot: a program of its own, as one that may drop a pixel is run on those
+        // hidden too)
+        std::string fs = with(sh::TERRAIN_FS, sh::COMMON, sh::STROKES);
+        fs.insert(fs.find('\n') + 1, "#define FLYING\n");
+        progFlying_ = ugl::program(sh::TERRAIN_VS, fs.c_str(), "islands terrain flying");
+    }
     progObj_ = ugl::program(sh::OBJ_VS, with(sh::OBJ_FS, sh::COMMON, sh::STROKES).c_str(), "islands objects");
     progWater_ = ugl::program(ugl::FULLSCREEN_VS, with(sh::WATER_FS, sh::COMMON, sh::STROKES).c_str(), "islands water");
     progCloud_ = ugl::program(sh::CLOUD_VS, with(sh::CLOUD_FS, sh::COMMON, sh::STROKES).c_str(), "islands clouds");
@@ -408,7 +414,7 @@ IslandsUniverse::~IslandsUniverse() {
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
     if (msColor_) glDeleteRenderbuffers(1, &msColor_);
     if (msDepth_) glDeleteRenderbuffers(1, &msDepth_);
-    for (GLuint p : {progSky_, progTerrain_, progObj_, progWater_, progCloud_, progGlow_, progFall_, progFoam_, progFlat_, progFinal_, progShape_})
+    for (GLuint p : {progSky_, progTerrain_, progFlying_, progObj_, progWater_, progCloud_, progGlow_, progFall_, progFoam_, progFlat_, progFinal_, progShape_})
         glDeleteProgram(p);
     for (int m = 0; m < isl::M_COUNT; m++) {
         glDeleteVertexArrays(1, &meshVao_[m]);
@@ -2014,13 +2020,25 @@ void IslandsUniverse::setCommon(GLuint p) {
     glUniform3fv(ugl::U(p, "uPal"), PAL_COUNT, pal);
 }
 
-void IslandsUniverse::drawTerrain(GLuint prog, int mode) {
+// (mode 0: those off the sea with progFlying_, the others with progTerrain_)
+void IslandsUniverse::drawTerrain(int mode) {
+    drawTerrain(progTerrain_, mode, false);
+    if (mode == 0 && std::any_of(draws_.begin(), draws_.end(), [](const Draw& d) { return d.up > 0.f; })) {
+        glUseProgram(progFlying_);
+        setCommon(progFlying_);
+        setMat(progFlying_, "uVP", vp_);
+        drawTerrain(progFlying_, mode, true);
+    }
+}
+
+void IslandsUniverse::drawTerrain(GLuint prog, int mode, bool flying) {
     glUseProgram(prog);
     set1i(prog, "uMode", mode);
     const GLint uOff = ugl::U(prog, "uOff"), uSeed = ugl::U(prog, "uSeed"), uCliffH = ugl::U(prog, "uCliffH"),
                 uFly = ugl::U(prog, "uFly"), uMode = ugl::U(prog, "uMode");
     for (const Draw& d : draws_) {
         const isl::Island& I = *d.I;
+        if (mode == 0 && (d.up > 0.f) != flying) continue;
         if (mode == 1 && I.type == isl::T_ISLET && d.dist > 6000.f) continue;
         glUniform3f(uOff, I.x - eye_.x, (mode == 1 ? 0.f : d.off) - eye_.y, I.z - eye_.z);
         glUniform4f(uFly, d.up, std::min(I.R, 150.f + 0.3f * I.R), I.R, 0.f);
@@ -2300,7 +2318,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     glUseProgram(progTerrain_);
     setCommon(progTerrain_);
     setMat(progTerrain_, "uVP", vp_);
-    drawTerrain(progTerrain_, 1);
+    drawTerrain(1);
     // ---- The main pass (multisampled): the sky, the islands, their content, the sea, the clouds, the glows.
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glViewport(0, 0, wW_, wH_);
@@ -2319,7 +2337,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glUseProgram(progTerrain_);
     setMat(progTerrain_, "uVP", vp_);
-    drawTerrain(progTerrain_, 0);
+    drawTerrain(0);
     glUseProgram(progObj_);
     objUniforms(progObj_);
     setMat(progObj_, "uVP", vp_);

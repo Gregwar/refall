@@ -194,7 +194,9 @@ uniform float uMirror, uChorus, uLamps;
 uniform vec3 uFlood;
 uniform vec4 uRise[4]; // the well's tower: cleared floors, their height, how long ago, how strong
 void main() {
-    if (uMirror > 0.5 && vW.y < uGround) discard;
+#ifdef MIRROR
+    if (vW.y < uGround) discard;
+#endif
     int kind = int(v2.w + 0.5);
     vec3 n = normalize(vN), a = v2.rgb, e = vec3(0.0);
     vec2 pf = abs(vNL.x) > 0.5 ? vec2(-vNL.x * vL.z * v1.z, vL.y * v1.y) : vec2(vNL.z * vL.x * v1.x, vL.y * v1.y);

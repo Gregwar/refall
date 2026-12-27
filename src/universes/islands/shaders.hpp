@@ -230,7 +230,9 @@ void main() {
     }
     vec3 n = normalize(vNrm);
     float y = vLocal.y;
+#ifdef FLYING
     if (uFly.x > 0.0 && uMode == 0 && y < -0.7) discard;
+#endif
     if (uMode == 2) {
         // the hanging rock: its broad strata, the two sides of the light
         float d = (-0.7 - y) / uFly.y;
@@ -238,7 +240,9 @@ void main() {
         vec3 c = mix(uPal[P_ROCK_A], uPal[P_ROCK_B], aaStep(0.14 + wo, d, 1e-3));
         c = mix(c, uPal[P_ROCK_C], aaStep(0.34 + wo * 1.6, d, 1e-3));
         float lit = aaStep(0.15, dot(n, normalize(vec3(uSunDir.x, 0.1, uSunDir.z))), 1e-4);
+#ifdef FLYING
         if (d < 0.002) discard;
+#endif
         frag = vec4(farTone(c * mix(SHADE, 1.0, lit), dist), 0.0);
         return;
     }

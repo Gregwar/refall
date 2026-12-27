@@ -180,6 +180,12 @@ bool DocksUniverse::init(int width, int height) {
     progSky_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::SKY_FS).c_str(), "docks sky");
     progWater_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::WATER_FS).c_str(), "docks water");
     progBox_ = ugl::program(shaders::BOX_VS, withCommon(shaders::BOX_FS, true).c_str(), "docks solids");
+    {   // (in the water's mirror, cut at its surface: a program of its own, as one that may drop a pixel is run on those
+        // hidden too)
+        std::string fs = withCommon(shaders::BOX_FS, true);
+        fs.insert(fs.find('\n') + 1, "#define CLIPPED\n");
+        progBoxClip_ = ugl::program(shaders::BOX_VS, fs.c_str(), "docks solids mirrored");
+    }
     progSprite_ = ugl::program(withCommon(shaders::SPRITE_VS).c_str(), withCommon(shaders::SPRITE_FS).c_str(), "docks lamps");
     progLine_ = ugl::program(shaders::LINE_VS, withCommon(shaders::LINE_FS).c_str(), "docks cables");
     progCone_ = ugl::program(withCommon(shaders::CONE_VS).c_str(), withCommon(shaders::CONE_FS).c_str(), "docks light cones");
@@ -352,7 +358,7 @@ void DocksUniverse::resize(int width, int height) {
 
 DocksUniverse::~DocksUniverse() {
     for (ugl::Target* t : {&sceneT_, &reflT_, &bloomA_, &bloomB_}) t->destroy();
-    for (GLuint p : {progSky_, progWater_, progBox_, progSprite_, progLine_, progCone_, progVeil_, progDown_, progBlur_, progFinal_, progShape_})
+    for (GLuint p : {progSky_, progWater_, progBox_, progBoxClip_, progSprite_, progLine_, progCone_, progVeil_, progDown_, progBlur_, progFinal_, progShape_})
         glDeleteProgram(p);
     for (GLuint v : {staticVao_, boxVao_, spriteVao_, lineVao_, quadVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {cubeVbo_, quadVbo_, staticVbo_, boxVbo_, spriteVbo_, lineVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
@@ -1395,16 +1401,17 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
         glDepthFunc(GL_LESS);
     };
     auto drawSolids = [&](const mat4& vp, float clipY) {
-        glUseProgram(progBox_);
-        common(progBox_);
-        lighting(progBox_);
-        setMat(progBox_, "uVP", vp);
-        set1f(progBox_, "uClipY", clipY);
-        set1f(progBox_, "uStackA", 0.f);
+        const GLuint prog = clipY > -1e8f ? progBoxClip_ : progBox_;
+        glUseProgram(prog);
+        common(prog);
+        lighting(prog);
+        setMat(prog, "uVP", vp);
+        set1f(prog, "uClipY", clipY);
+        set1f(prog, "uStackA", 0.f);
         if (dropK > 0.f) {
-            set3f(progBox_, "uAmbSky", P.amb * (1.f - 0.55f * dropK));
-            set3f(progBox_, "uAmbGround", P.ground * (1.f - 0.55f * dropK));
-            set3f(progBox_, "uKeyCol", P.key * keyK * (1.f - 0.6f * dropK));
+            set3f(prog, "uAmbSky", P.amb * (1.f - 0.55f * dropK));
+            set3f(prog, "uAmbGround", P.ground * (1.f - 0.55f * dropK));
+            set3f(prog, "uKeyCol", P.key * keyK * (1.f - 0.6f * dropK));
         }
         if (staticDirty_) {
             // nearest first, so that the depth test rejects most of what is hidden before it is shaded
