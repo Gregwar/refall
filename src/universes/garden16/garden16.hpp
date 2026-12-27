@@ -1,11 +1,14 @@
 #pragma once
 // GARDEN: tiles of earth growing pixel grass and flowers, a 16-bit indie game (see garden16.cpp).
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "universe.hpp"
 #include "universes/garden16/canvas.hpp"
+
+struct Garden16Year; // the drop (year.hpp)
 
 class Garden16Universe : public Universe {
 public:
@@ -15,6 +18,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
+    void dropEnd() override;
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
@@ -29,6 +33,8 @@ public:
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
+    friend struct Garden16Year;
+    std::shared_ptr<Garden16Year> year_; // the drop: the seasons, the great trees
     // ---- The stack's earth: per board cell, the piece it came from (its tiles share one outline) and how long its
     // top has been open to the air (the grass and the flower growing on it).
     struct Soil {
@@ -93,7 +99,7 @@ private:
     uint8_t pat_[8][g16::CELL][g16::CELL];
     void buildPatterns();
     void buildPalette();
-    float pal_[128][3];   // this frame's palette (sRGB 0..1)
+    float pal_[256][3];   // this frame's palette (sRGB 0..1)
 
     // ---- Drawing.
     // A HUD line as GARDEN sets it (canvas pixels), lettered by the host (hudLine).

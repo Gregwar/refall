@@ -15,7 +15,8 @@
 //
 // The palette animates like a console's: the grass dries (calm, breaks), turns green (mid) and lush (chorus); a drop
 // shifts the sky toward the variant's glow from the horizon, flowers burst open across the banks frame by frame,
-// petals fly, butterflies swarm and the worms hurry. APRIL RAIN rains lightly through its drops (pixel streaks, tiny
+// petals fly, butterflies swarm and the worms hurry, and a whole year goes by, a season a bar, over two great trees
+// (year.hpp). APRIL RAIN rains lightly through its drops (pixel streaks, tiny
 // splashes on the tops). A cleared row pops: its tiles burst into 3x3 dirt bits that fall and shrink away; a hard
 // landing pushes two small dust puffs out from the contact; a quad sends dandelion seeds up from the ground line.
 // Around a song: dawn before it (the sun rising from behind the ground, the grass sprouting tuft by tuft), dusk after
@@ -201,6 +202,8 @@ const char* LEVEL_WORDS[3] = {"DRY", "GREEN", "BLOOM"};
 
 } // namespace
 
+#include "universes/garden16/year.hpp"
+
 // =====================================================================================================
 // Setup
 // =====================================================================================================
@@ -215,6 +218,7 @@ bool Garden16Universe::init(int width, int height) {
     prog_ = ugl::program(ugl::FULLSCREEN_VS, UPSCALE_FS, "garden16 upscale");
     glGenVertexArrays(1, &vao_);
     buildPatterns();
+    year_ = std::make_shared<Garden16Year>(*this);
     // a celebration's word: each letter a canvas pixel up or down on a wave stepped at ten frames a second (uP0.x:
     // a canvas pixel in em, uP0.y: the wave's height in canvas pixels)
     wave_.move = "vec2 move(float glyph, vec2 pos) { return vec2(0.0, floor(sin(floor(uTime * 10.0) * 0.7 + glyph * 0.9) * uP0.y + 0.5) * uP0.x); }\n";
@@ -332,6 +336,11 @@ void Garden16Universe::setLevel(int level, float energy, float seconds, float im
 void Garden16Universe::drop(float strength) {
     (void)strength;
     dropPending_ = 2.5f;
+    year_->hit();
+}
+
+void Garden16Universe::dropEnd() {
+    year_->end();
 }
 
 void Garden16Universe::refresh(float strength) {
@@ -1036,7 +1045,7 @@ void Garden16Universe::simulateRain(float dt) {
 
 void Garden16Universe::buildPalette() {
     const VariantDef& V = VAR(variant_);
-    C3 p[128];
+    C3 p[256];
     for (C3& c : p) c = C3{1.f, 0.f, 1.f};
     const C3 shade = H(V.shade);
     const float glowAmt = saturate(glow_ + swell_);
@@ -1110,7 +1119,7 @@ void Garden16Universe::buildPalette() {
             p[i] = mix(p[i], n, k);
         }
     }
-    for (int i = 0; i < 128; i++) {
+    for (int i = 0; i < 256; i++) {
         pal_[i][0] = saturate(p[i].r);
         pal_[i][1] = saturate(p[i].g);
         pal_[i][2] = saturate(p[i].b);
@@ -1151,7 +1160,9 @@ void Garden16Universe::drawSky() {
     // the sun or the moon: a disc, a solid ring and a dithered halo
     {
         // (around a song it rises from behind the ground and sets back behind it)
-        const int R = V.sunR, cx = lx(V.sunX), cy = ly(V.sunY) + iround(evening_ * (floor_ - ly(V.sunY) + R + 6));
+        const int R = V.sunR;
+        int cx = lx(V.sunX), cy = ly(V.sunY) + iround(evening_ * (floor_ - ly(V.sunY) + R + 6));
+        year_->sun(cx, cy);
         for (int y = -R - 5; y <= R + 5; y++)
             for (int x = -R - 5; x <= R + 5; x++) {
                 const float d = std::sqrt((float)(x * x + y * y));
@@ -2022,8 +2033,8 @@ void Garden16Universe::compose(const Frame& f) {
     const float bt = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const vec3 bc = ugl::toSrgb(bridge_.color), bi = ugl::toSrgb(bridge_.ink);
     const float dim = dimT_, fade = saturate(f.fade);
-    uint8_t tabW[128][3], tabS[128][3], tabH[128][3];
-    for (int i = 0; i < 128; i++)
+    uint8_t tabW[256][3], tabS[256][3], tabH[256][3];
+    for (int i = 0; i < 256; i++)
         for (int c = 0; c < 3; c++) {
             const float v = pal_[i][c];
             const float b = c == 0 ? bc.x : c == 1 ? bc.y : bc.z, k = c == 0 ? bi.x : c == 1 ? bi.y : bi.z;
@@ -2035,11 +2046,17 @@ void Garden16Universe::compose(const Frame& f) {
             tabH[i][c] = (uint8_t)(saturate(h) * 255.f + 0.5f);
         }
     for (size_t i = 0; i < cv_.px.size(); i++) {
-        const uint8_t idx = cv_.px[i] & 127, k = cv_.cls[i];
+        const uint8_t idx = cv_.px[i], k = cv_.cls[i];
         const uint8_t* rgb = (k == K_TILE || k == K_PIECE) ? tabS[idx] : (k == K_HUD ? tabH[idx] : tabW[idx]);
         uint8_t* o = &rgba_[i * 4];
         o[0] = rgb[0]; o[1] = rgb[1]; o[2] = rgb[2]; o[3] = 255;
     }
+    year_->recolor([&](const float* c, uint8_t* o) {
+        for (int k = 0; k < 3; k++) {
+            const float v = c[k], b = k == 0 ? bc.x : k == 1 ? bc.y : bc.z;
+            o[k] = (uint8_t)(saturate((v + (b - v) * bt) * (1.f - 0.55f * dim) * fade) * 255.f + 0.5f);
+        }
+    });
 }
 
 void Garden16Universe::render(const Frame& f, GLuint fbo) {
@@ -2072,24 +2089,33 @@ void Garden16Universe::render(const Frame& f, GLuint fbo) {
     if (!f.paused) {
         simulate(g, m, dt, wdt);
         if (!bare_) syncSoil(g, wdt);
+        if (overT_ >= 0.f) year_->end();
+        year_->step(m, dt);
     }
     computeTops();
+    year_->heave();
     buildPalette();
+    year_->palette();
     layoutHud(f.hud);
     keepOutOf(f);
     fade_ = saturate(f.fade);
 
     drawSky();
     drawAir(true);
+    year_->back();
     if (!bare_) drawWellPanel();
     drawGround();
     drawGroundPlants();
     drawAir(false);
+    year_->front();
     if (!bare_) drawStack(g);
     drawWorms();
     if (!bare_) drawPiece(g);
     drawFront();
-    for (HudItem& it : items_) inkItem(it);
+    for (HudItem& it : items_) {
+        inkItem(it);
+        year_->ink(it);
+    }
     hud_.fill(255, 0);
     if (!bare_) drawSide(g);
     drawPanels(f);
