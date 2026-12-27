@@ -699,7 +699,7 @@ void RecycleUniverse::launchCubes(const Game& g, const Piece& piece, Target targ
     int nl = 0, nr = 0;
     for (const Pile& p : piles_)
         for (const Occ& o : p.occ) (p.side < 0 ? nl : nr) += o.state == FULL;
-    static int alt = 0;
+    int& alt = alt_;
     alt ^= 1;
     const int side = std::abs(nl - nr) > 6 ? (nl > nr ? -1 : 1) : (alt ? -1 : 1);
     int c[4][2];

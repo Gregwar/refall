@@ -140,6 +140,7 @@ private:
     GLuint prog_ = 0, progDepth_ = 0, progFinal_ = 0, fibre_ = 0;
     GLuint vao_[2] = {}, vbo_[2] = {}, shTex_[2] = {}, shFbo_[2] = {};
     int shSize_ = 2048;
+    bool first_ = false;
     ugl::MsTarget ms_;
     ugl::Target flat_;
     vec2 viewC_{0, 0}, viewH_{22, 12.4f};

@@ -141,8 +141,10 @@ GLuint makeFibres() {
 
 bool OrigamiUniverse::init(int width, int height) {
     namespace s = origami_shaders;
-    prog_ = ugl::program(s::PAPER_VS, s::PAPER_FS, "origami paper");
-    progDepth_ = ugl::program(s::DEPTH_VS, s::DEPTH_FS, "origami shadows");
+    first_ = gfx::light(); // (the folds hide each other: on a light machine only what shows is lit)
+    auto vs = [&](const char* v) { std::string t = v; return first_ ? t.insert(t.find('\n') + 1, "#define FIRST\n") : t; };
+    prog_ = ugl::program(vs(s::PAPER_VS).c_str(), s::PAPER_FS, "origami paper");
+    progDepth_ = ugl::program(vs(s::DEPTH_VS).c_str(), s::DEPTH_FS, "origami shadows");
     progFinal_ = ugl::program(ugl::FULLSCREEN_VS, s::FINAL_FS, "origami final");
     glGenVertexArrays(2, vao_);
     glGenBuffers(2, vbo_);
@@ -1267,7 +1269,7 @@ void OrigamiUniverse::render(const Frame& f, GLuint fbo) {
                 glClearDepth(1.0);
                 glDisable(GL_SCISSOR_TEST);
             }
-            if (gfx::light()) { // (the folds hide each other: only what shows is lit)
+            if (first_) {
                 glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
                 glUseProgram(progDepth_);
                 setMat(progDepth_, "uLightVP", vp);

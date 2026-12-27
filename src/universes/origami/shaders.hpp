@@ -12,7 +12,9 @@ layout(location = 3) in vec4 aEdge; // the distances to the creases (3) and to t
 layout(location = 4) in vec3 aMisc; // open to the sky, sheets thick, material
 layout(location = 5) in vec2 aUv;   // on the paper
 uniform mat4 uVP;
-invariant gl_Position; // (its depth may be laid first, by DEPTH_VS)
+#ifdef FIRST // (its depth laid first, by DEPTH_VS)
+invariant gl_Position;
+#endif
 out vec3 vPos;
 out vec3 vNrm;
 out vec4 vEdge;
@@ -112,7 +114,9 @@ void main() {
 inline const char* DEPTH_VS = R"(#version 330 core
 layout(location = 0) in vec3 aPos;
 uniform mat4 uLightVP;
+#ifdef FIRST
 invariant gl_Position;
+#endif
 void main() { gl_Position = uLightVP * vec4(aPos, 1.0); }
 )";
 inline const char* DEPTH_FS = R"(#version 330 core

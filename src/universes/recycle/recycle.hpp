@@ -175,5 +175,6 @@ private:
     float setup_ = 1.f, teardown_ = 0.f; // the frame's (see buildScene: the heaps rained in, lifted away)
     float dimT_ = 0.f;
     Bridge bridge_;
+    int alt_ = 0; // (which side a row goes to: one, then the other)
     Rng rng_{4242};
 };
