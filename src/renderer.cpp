@@ -196,6 +196,7 @@ bool Renderer::init(int width, int height) {
     cardProg_ = ugl::program(ugl::FULLSCREEN_VS, CARD_FS, "card");
     bonusProg_ = ugl::program(ugl::FULLSCREEN_VS, BONUS_FS, "bonus look");
     speedProg_ = ugl::program(ugl::FULLSCREEN_VS, SPEED_FS, "speed gauge");
+    glow_.init();
     ringProg_ = ugl::program(ugl::FULLSCREEN_VS, RING_FS, "bonus ring");
     glGenTextures(1, &cellsTex_);
     glBindTexture(GL_TEXTURE_2D, cellsTex_);
@@ -444,17 +445,21 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             cur_.u->render(fl, 0);
             fxaa();
             if (unified_) sampleFrame();
+            dropGlowUnder(game, paused, 1.f);
             letter(*cur_.u, hud, 1.f, time);
             speedGauge(*cur_.u);
             bonusRing(*cur_.u, game, time);
             bonusLook(game, time);
+            dropGlowOver(paused, 1.f);
             return;
         }
         cur_.u->render(f, 0);
         fxaa();
+        dropGlowUnder(game, paused, 1.f);
         speedGauge(*cur_.u);
         bonusRing(*cur_.u, game, time);
         bonusLook(game, time);
+        dropGlowOver(paused, 1.f);
         return;
     }
 
@@ -518,6 +523,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     unbindInputs(3);
     fxaa();
     if (unified_) sampleFrame();
+    dropGlowUnder(game, paused, 1.f);
     // the lettering changes hands at the bridge
     const float handover = smoothstepf(0.35f, 0.65f, p);
     if (unified_) { // one lettering all along, its colors crossing over
@@ -532,6 +538,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     speedGauge(handover < 0.5f ? *cur_.u : *next_.u);
     bonusRing(handover < 0.5f ? *cur_.u : *next_.u, game, time);
     bonusLook(game, time);
+    dropGlowOver(paused, 1.f);
 
     if (p_ >= 1.f) finishChange();
 }
@@ -593,6 +600,51 @@ void Renderer::bonusRing(Universe& u, const Game& game, double time) {
     ugl::drawFullscreen();
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
+}
+
+void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
+    glowShows_ = glow_.step(paused ? 0.f : hudDt_, !game.over());
+    if (!glowShows_) return;
+    const auto spot = [&](float x0, float y0, float x1, float y1) {
+        const vec2 a = project({x0, y1, 0.f}), b = project({x1, y0, 0.f});
+        hud::Backdrop back;
+        backdrop({"", a.x, a.y, 1.f, 1.f, false, false, HUD_PLAIN}, a.x, a.y, b.x, b.y, false, back);
+        return dropglow::Ground::spot(back.color);
+    };
+    for (int i = 0; i < 4; i++) {
+        const float y = -7.5f + 5.f * i; // (short boxes: the margin round one is half its height, clear of the well)
+        glowGround_.left[i] = spot(-6.4f, y - 0.4f, -5.6f, y + 0.4f);
+        glowGround_.right[i] = spot(5.6f, y - 0.4f, 6.4f, y + 0.4f);
+    }
+    glowGround_.top = spot(-5.f, 10.6f, 5.f, 11.f);
+    glowPiece_ = game.hasPiece();
+    if (glowPiece_) {
+        int pc[4][2];
+        game.pieceCells(game.piece(), pc);
+        for (int i = 0; i < 4; i++) {
+            const vec3 p = layout::cellPos((float)pc[i][0], pc[i][1] + game.pieceVisualY() - game.piece().y);
+            glowCells_[i] = vec2{p.x, p.y};
+        }
+    }
+    dropGlow(alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)), 0.f); // (dimmed with the world by a pause)
+}
+
+void Renderer::dropGlowOver(bool paused, float alpha) {
+    if (glowShows_) dropGlow(alpha * (paused ? 0.5f : 1.f) * smoothstepf(0.f, 1.f, bonusK_), 1.f);
+}
+
+void Renderer::dropGlow(float alpha, float apart) {
+    if (alpha <= 0.f || !cur_.u) return;
+    // the well's outer edge, from one universe's to the other's in a change
+    dropglow::WellEdge e = dropglow::wellEdge(universes::entry(cur_.index).name);
+    if (state_ == RUNNING && next_.u) {
+        const dropglow::WellEdge b = dropglow::wellEdge(universes::entry(next_.index).name);
+        const float t = smoothstepf(0.35f, 0.65f, p_);
+        const dropglow::WellEdge& nearer = t < 0.5f ? e : b;
+        e = {lerpf(e.side, b.side, t), lerpf(e.top, b.top, t), lerpf(e.round, b.round, t), nearer.shaft, nearer.steps};
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glow_.draw(w_, h_, [this](const vec3& p) { return project(p); }, e, glowGround_, glowPiece_ ? glowCells_ : nullptr, alpha, apart);
 }
 
 void Renderer::speedGauge(Universe& u) {
@@ -731,6 +783,11 @@ void Renderer::renderBreak(const Frame& f) {
     if (brk_.cardAlpha > 0.f && !brk_.card[1].text.empty()) { // (the host's own card: see the app; the others say theirs)
         cardPlace_.ok = true;
         cardPlace_.cap = h_ * 0.022f;
+    }
+    if (whole) {
+        const float shown = (bare ? play : 1.f) * (1.f - saturate(brk_.black));
+        dropGlowUnder(f.game, f.paused, shown);
+        dropGlowOver(f.paused, shown);
     }
     if (host) {
         // the HUD over the mixed frame: the world alone's lines and the whole frame's, each line once; the card's

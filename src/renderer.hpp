@@ -9,6 +9,7 @@
 
 #include <glad/gl.h>
 
+#include "dropglow.hpp"
 #include "layout.hpp"
 #include "hud.hpp"
 #include "text.hpp"
@@ -80,6 +81,9 @@ public:
         float pos = 0, zone = -1, hot = 0, alpha = 0;
     };
     void setSpeed(const Speed& s) { speed_ = s; }
+
+    // The drop's glow (dropglow.hpp): where the song is round its drops, every frame; dropglow::State{}: none.
+    void setDropGlow(const dropglow::State& s) { glow_.set(s); }
 
     // ---- A break between songs (the app's timeline): the game and its HUD fade away, leaving the world alone,
     // the frame fades to black, the host's title card shows the new song, and everything comes back in turn.
@@ -170,6 +174,15 @@ private:
     Speed speed_;
     GLuint speedProg_ = 0;
     void speedGauge(Universe& u);
+    // ---- The drop's glow, drawn under the HUD's letters; and over the bonus's look, as much as that one is on (it keeps its
+    // color there).
+    dropglow::Glow glow_;
+    bool glowShows_ = false, glowPiece_ = false;
+    dropglow::Ground glowGround_;
+    vec2 glowCells_[4];
+    void dropGlowUnder(const Game& game, bool paused, float alpha);
+    void dropGlowOver(bool paused, float alpha);
+    void dropGlow(float alpha, float apart);
     // ---- The bonus gauge, the same in every universe: a fine ring round layout::GAUGE_CENTER in the label ink, its
     // charge running clockwise from 12 o'clock; full, it takes the accent and a soft glow; in the bonus it drains.
     GLuint ringProg_ = 0;
