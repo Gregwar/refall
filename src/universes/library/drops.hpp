@@ -36,6 +36,7 @@ struct LibraryUniverse::Drop {
 
     // a new song (the screen is dark): the usual view, the drops drawn from its seed (the same ones each time it is replayed)
     void song(uint64_t seed);
+    void show(uint64_t seed, int k) { song(seed); which = k % COUNT; } // (the kth one next)
 
 private:
     LibraryUniverse& u;

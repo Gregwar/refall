@@ -1033,8 +1033,7 @@ void LibraryUniverse::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vect
 // =====================================================================================================
 
 void LibraryUniverse::rehearseDrop(int k) {
-    drop_->song(seed_);
-    drop_->which = k % Drop::COUNT;
+    drop_->show(seed_, k);
 }
 
 void LibraryUniverse::render(const Frame& f, GLuint fbo) {
