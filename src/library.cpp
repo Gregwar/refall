@@ -178,7 +178,12 @@ std::shared_ptr<Track> loadTrack(const std::string& entry, uint32_t sampleRate) 
     }
     ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 2, sampleRate);
     ma_decoder dec;
-    if (ma_decoder_init_file(path.c_str(), &cfg, &dec) != MA_SUCCESS) {
+    ma_result opened = ma_decoder_init_file(path.c_str(), &cfg, &dec);
+#ifdef REFALL_WEB // (its file just taken away by another load of the same song, see below: fetched again)
+    if (opened != MA_SUCCESS && isYoutubeEntry(entry) && !(path = fetchYoutubeAudio(entry)).empty())
+        opened = ma_decoder_init_file(path.c_str(), &cfg, &dec);
+#endif
+    if (opened != MA_SUCCESS) {
         std::fprintf(stderr, "[library] cannot decode %s\n", path.c_str());
         return nullptr;
     }
@@ -197,6 +202,14 @@ std::shared_ptr<Track> loadTrack(const std::string& entry, uint32_t sampleRate) 
         track->pcm.insert(track->pcm.end(), chunk.begin(), chunk.begin() + got * 2);
     }
     ma_decoder_uninit(&dec);
+#ifdef REFALL_WEB
+    // the page's files are its memory (5 MB a song, for as long as the page is open): this one is done with; the browser
+    // keeps its own copy on the device (sw.js), where the song played again comes from
+    if (isYoutubeEntry(entry)) {
+        std::error_code ec;
+        fs::remove(path, ec);
+    }
+#endif
     if (track->pcm.empty()) return nullptr;
 
     // Trim silence at both ends (below -54 dBFS), keeping a short margin so attacks are not clipped.
