@@ -1,12 +1,12 @@
-// MYCELIUM's network: a fungal network grown once per game from a seed, in log space (every step a fixed fraction of
-// its distance from the spore, so it has the same density of threads at every scale it reaches: a millimeter around
-// the spore, a web around the Earth at the end). Tips wander outward and fan out, branch, fuse into the threads they
-// meet (anastomoses, bright knots) and die out where it is crowded; fine hairs fuzz the frontier. It grows on a plane
-// of geodesic polar coordinates around the spore, mapped onto the planet (myc::toWorld). Each thread carries the
-// growth at which it is born, so the shaders reveal it against the growth.
+// MYCELIUM's network: a fungal network grown once per game from a seed, on the plane the globe unrolls to without
+// bending any angle: u, the log of the distance from the spore (the sphere's stereographic one), and the bearing. A
+// thread's step is the same there at every scale, a millimeter of moss or around the Earth. A few cords wind their way
+// out all along, keeping apart, splitting and joining; threads leave them on both sides, run along between the others
+// where there is room and end on the first they meet; finer ones do the same between these; tufts of hairs open into
+// what stays empty. Threads never cross: they enclose islands, as veins do. Mapped onto the planet (myc::toWorld), each
+// thread carries the growth at which it is born, so the shaders reveal it against the growth.
 #include <algorithm>
 #include <cmath>
-#include <unordered_map>
 
 #include "universes/mycelium/mycelium.hpp"
 
@@ -46,178 +46,220 @@ float myc::growthOf(float lines) {
 
 MycNet buildMycNet(uint64_t seed) {
     MycNet net;
-    Rng r(seed ^ 0xF00DF00Dull);
-    const float RMAX = std::exp(myc::G_MAX) * 1.02f;
-    const float SPORE_R = 0.00012f;
-    const float LN_CELL = 0.12f, A_CELL = 0.06f;
-    auto keyOf = [](int i, int j) { return ((int64_t)i << 32) ^ (int64_t)(uint32_t)j; };
-    auto cellKey = [&](float x, float z) {
-        const float rho = std::max(std::sqrt(x * x + z * z), 1e-5f);
-        return keyOf((int)std::floor(std::log(rho) / LN_CELL), (int)std::floor(std::atan2(z, x) / A_CELL));
-    };
-    std::unordered_map<int64_t, std::vector<int>> grid;
-    struct S { float ax, az, bx, bz; int lineage; };
-    std::vector<S> segs;
+    Rng r(seed ^ 0xF1BE12ull);
+    const double R2 = 2.0 * myc::R_EARTH;
+    const float U0 = std::log(0.00009f), U1 = (float)std::log(R2 * std::tan(std::exp((double)myc::G_MAX) * 1.01 / R2));
+    const float DS = 0.034f;
+    // the distance along the ground (meters) at u; the scale there (meters a unit)
+    auto rhoAt = [&](float u) { return std::atan(std::exp((double)u) / R2) * R2; };
+    auto scaleAt = [&](float u) { return myc::R_EARTH * std::sin(rhoAt(u) / myc::R_EARTH); };
 
-    struct Tip {
-        float x, z, ang, w, path, lag, g, curl;
-        int lineage, parent, steps;
+    struct P { float u, a; int thread; float s; };   // a point of a thread, `s` along it
+    std::vector<P> pts;
+    pts.reserve(130000);
+    const float CELL = 0.13f;
+    const int AN = (int)(TAU / CELL), UN = (int)((U1 - U0) / CELL) + 4;
+    struct Q { float u, a, s; int thread, i; };      // (a point as its cell keeps it: read in one go)
+    std::vector<std::vector<Q>> grid((size_t)(AN * UN));
+    auto wrapI = [&](int j) { return ((j % AN) + AN) % AN; };
+    auto cellOf = [&](float u, float a, int& i, int& j) {
+        i = std::clamp((int)((u - U0) / CELL) + 1, 0, UN - 1);
+        float w = std::fmod(a, TAU);
+        if (w < 0) w += TAU;
+        j = std::min(AN - 1, (int)(w / TAU * AN));
     };
-    std::vector<Tip> tips;
-    int lineages = 0;
-    const int tubes = 4;
-    const float a0 = r.range(0.f, TAU);
-    for (int i = 0; i < tubes; i++) {
-        const float a = a0 + i * TAU / tubes + r.range(-0.35f, 0.35f);
-        Tip t;
-        t.x = std::cos(a) * SPORE_R;
-        t.z = std::sin(a) * SPORE_R;
-        t.ang = a;
-        t.w = 1.f;
-        t.path = 0.f;
-        t.lag = r.range(0.f, 0.12f);
-        t.g = std::log(SPORE_R) + t.lag;
-        t.curl = r.range(-0.06f, 0.06f);
-        t.lineage = lineages++;
-        t.parent = -1;
-        t.steps = 0;
-        tips.push_back(t);
-    }
-    std::vector<float> lineageHash;
-    for (int i = 0; i < 4096; i++) lineageHash.push_back(r.uniform());
-
-    struct Raw { float ax, az, bx, bz, w, g0, g1, kind, p0, p1, hash, cls; };
-    std::vector<Raw> raw;
-    raw.reserve(170000);
-    int guard = 0;
-    const float STEP = 0.06f;
-    while (!tips.empty() && guard++ < 300000 && raw.size() < 170000) {
-        // the tip nearest the spore (in growth) steps first: the frontier advances evenly
-        int ti = 0;
-        float best = 1e30f;
-        for (int i = 0; i < (int)tips.size(); i++)
-            if (tips[i].g < best) { best = tips[i].g; ti = i; }
-        Tip t = tips[ti];
-        const float rho = std::max(std::sqrt(t.x * t.x + t.z * t.z), SPORE_R);
-        if (rho > RMAX) { tips.erase(tips.begin() + ti); continue; }
-        // steer outward, wandering (more freely at the planet's scale: a web rather than a star)
-        const float outward = std::atan2(t.z, t.x);
-        const float kW = smoothstepf(std::log(1.5e5f), std::log(3.e6f), std::log(rho));
-        const float cl = lerpf(0.06f, 0.14f, kW);
-        t.curl = std::clamp(t.curl + gauss(r) * 0.02f, -cl, cl);
-        t.ang += wrapAng(outward - t.ang) * lerpf(0.045f, 0.02f, kW) + t.curl + gauss(r) * 0.13f;
-        const float len = STEP * rho * r.range(0.8f, 1.25f);
-        float nx = t.x + std::cos(t.ang) * len, nz = t.z + std::sin(t.ang) * len;
-        const float rhoN = std::max(std::sqrt(nx * nx + nz * nz), SPORE_R);
-        // a fusion: the tip meets a thread of another lineage
-        int hitSeg = -1;
-        float hitD = 0.03f * rhoN, hx = 0.f, hz = 0.f;
-        {
-            const int ci = (int)std::floor(std::log(rhoN) / LN_CELL);
-            const int cj = (int)std::floor(std::atan2(nz, nx) / A_CELL);
-            for (int di = -1; di <= 1; di++)
-                for (int dj = -1; dj <= 1; dj++) {
-                    auto it = grid.find(keyOf(ci + di, cj + dj));
-                    if (it == grid.end()) continue;
-                    for (int si : it->second) {
-                        const S& s = segs[si];
-                        if (s.lineage == t.lineage || (t.steps < 4 && s.lineage == t.parent)) continue;
-                        const float ex = s.bx - s.ax, ez = s.bz - s.az;
-                        const float ll = ex * ex + ez * ez;
-                        float u = ll > 0.f ? ((nx - s.ax) * ex + (nz - s.az) * ez) / ll : 0.f;
-                        u = std::clamp(u, 0.f, 1.f);
-                        const float px = s.ax + ex * u, pz = s.az + ez * u;
-                        const float d = std::sqrt((nx - px) * (nx - px) + (nz - pz) * (nz - pz));
-                        if (d < hitD) { hitD = d; hitSeg = si; hx = px; hz = pz; }
-                    }
+    auto addPoint = [&](float u, float a, int thread, float s) {
+        int i, j;
+        cellOf(u, a, i, j);
+        grid[(size_t)(i * AN + j)].push_back({u, a, s, thread, (int)pts.size()});
+        pts.push_back({u, a, thread, s});
+    };
+    // the nearest point of another thread (its parent's near the fork left out)
+    auto nearest = [&](float u, float a, int self, int parent, float forkS, float len, float maxD, int& hit) {
+        int ci, cj;
+        cellOf(u, a, ci, cj);
+        float best = maxD * maxD;
+        hit = -1;
+        // the cells within reach
+        const float w = TAU / AN, fu = (u - U0) / CELL + 1.f - ci, fa = [&] { float x = std::fmod(a, TAU); return (x < 0 ? x + TAU : x) / w - cj; }();
+        const int i0 = fu * CELL < maxD ? -1 : 0, i1 = (1.f - fu) * CELL < maxD ? 1 : 0;
+        const int j0 = fa * w < maxD ? -1 : 0, j1 = (1.f - fa) * w < maxD ? 1 : 0;
+        for (int di = i0; di <= i1; di++) {
+            if (ci + di < 0 || ci + di >= UN) continue;
+            for (int dj = j0; dj <= j1; dj++)
+                for (const Q& p : grid[(size_t)((ci + di) * AN + wrapI(cj + dj))]) {
+                    const float du = p.u - u;
+                    if (du * du >= best || p.thread == self) continue;
+                    float da = std::fabs(p.a - a);
+                    while (da > PI) da = std::fabs(da - TAU);
+                    const float d = du * du + da * da;
+                    if (d >= best || (p.thread == parent && std::fabs(p.s - forkS) < 0.10f + len)) continue;
+                    best = d;
+                    hit = p.i;
                 }
         }
-        const bool fuse = hitSeg >= 0 && t.steps > 3 && r.chance(0.3f);
-        if (fuse) { nx = hx; nz = hz; }
-        const float stepLen = std::sqrt((nx - t.x) * (nx - t.x) + (nz - t.z) * (nz - t.z));
-        const float rhoMid = std::max(std::sqrt((nx + t.x) * (nx + t.x) + (nz + t.z) * (nz + t.z)) * 0.5f, SPORE_R);
-        const float path1 = t.path + stepLen / rhoMid;
-        const float g1 = std::max(t.g + 0.004f, std::log(std::max(std::sqrt(nx * nx + nz * nz), SPORE_R)) + t.lag);
-        const float wWorld = t.w * 0.0055f * rhoMid * lerpf(1.f, 0.5f, kW);
-        const int kind = fuse ? 3 : (t.w >= 0.6f ? 0 : 1);
-        const float hsh = lineageHash[t.lineage % 4096];
-        raw.push_back({t.x, t.z, nx, nz, wWorld, t.g, g1, (float)kind, t.path, path1, hsh, t.w});
-        const int si = (int)segs.size();
-        segs.push_back({t.x, t.z, nx, nz, t.lineage});
-        grid[cellKey(nx, nz)].push_back(si);
-        grid[cellKey((nx + t.x) * 0.5f, (nz + t.z) * 0.5f)].push_back(si);
-        if (r.chance(0.3f)) net.sites.push_back({nx, nz, g1, path1});
-        if (fuse) {
-            raw.push_back({nx, nz, nx, nz, wWorld * 1.7f, g1, g1 + 0.05f, 4.f, path1, path1, hsh, 1.f});
-            tips.erase(tips.begin() + ti);
-            continue;
+        return std::sqrt(best);
+    };
+
+    struct Raw { float u0, a0, u1, a1, w, g0, g1, q0, q1, cls, hash, kind; };
+    std::vector<Raw> raw;
+    raw.reserve(130000);
+    // a thread as grown: its points, to fork from
+    struct Node { float u, a, dir, g, q, s; int thread; float cls; };
+    std::vector<Node> forks[3];
+    int threads = 0;
+    auto gRaw = [&](float u) { return (float)std::log(std::max(rhoAt(u), 1e-6)); };
+
+    // Grows one thread until it meets another, runs out of room, or of length. cls: 2 a cord's side thread, 1 a finer one.
+    auto grow = [&](Node from, float ang, float maxLen, float w0, float cls, float lag, int next, float every, float clear) {
+        const int id = threads++;
+        float u = from.u, a = from.a, dir = ang, k = 0.f, s = 0.f, g = from.g + lag, q = from.q, sinceFork = r.range(0.f, every);
+        const float hash = r.uniform(), side0 = r.chance(0.5f) ? 1.f : -1.f;
+        float side = side0;
+        const float bend = r.range(-0.8f, 0.8f), extra = r.range(0.f, 0.12f);
+        int steps = 0;
+        std::vector<P> own;
+        while (s < maxLen) {
+            // it winds, leans outward, and turns toward the emptier side
+            k += -k * DS * 5.f + gauss(r) * 0.62f;
+            int h;
+            const float dl = nearest(u + std::cos(dir + 0.7f) * 0.07f, a + std::sin(dir + 0.7f) * 0.07f, id, from.thread, from.s, s, 0.13f, h);
+            const float dr = nearest(u + std::cos(dir - 0.7f) * 0.07f, a + std::sin(dir - 0.7f) * 0.07f, id, from.thread, from.s, s, 0.13f, h);
+            const float turn = (dl - dr) / 0.13f;
+            dir += (k + bend + turn * 7.f - wrapAng(dir) * 1.5f) * DS;
+            float nu = u + std::cos(dir) * DS, na = a + std::sin(dir) * DS;
+            if (nu > U1 || nu < U0 + 0.3f) break;
+            nearest(nu, na, id, from.thread, from.s, s, clear, h);
+            const bool fuse = h >= 0 && steps > 1;
+            if (fuse) { nu = pts[(size_t)h].u; na = a + wrapAng(pts[(size_t)h].a - a); }
+            const float left = 1.f - s / maxLen;
+            const float len = std::sqrt((nu - u) * (nu - u) + (na - a) * (na - a));
+            const float g1 = std::max(g + len * 0.8f, gRaw(nu) + extra), q1 = q + len * 0.85f;
+            const float w = w0 * (0.55f + 0.45f * std::min(1.f, left * 2.f));
+            raw.push_back({u, a, nu, na, w, g, g1, q, q1, cls, hash, 1.f});
+            u = nu; a = na; g = g1; q = q1; s += len; steps++;
+            own.push_back({u, a, id, s});
+            if (fuse) break;
+            sinceFork += len;
+            if (next >= 0 && sinceFork > every && steps > 2) {
+                sinceFork = r.range(-0.4f, 0.3f) * every;
+                forks[next].push_back({u, a, dir + side * r.range(0.6f, 1.05f), g, q, s, id, cls});
+                side = r.chance(0.8f) ? -side : side;
+            }
         }
-        // fine hairs off the thread (they fuzz the frontier)
-        for (int h = 0; h < 2; h++) {
-            if (!r.chance(h == 0 ? 0.22f : 0.06f)) continue;
-            const float u = r.range(0.2f, 0.9f);
-            const float sx = t.x + (nx - t.x) * u, sz = t.z + (nz - t.z) * u;
-            const float a = t.ang + (r.chance(0.5f) ? 1.f : -1.f) * r.range(0.5f, 1.3f);
-            const float hl = stepLen * r.range(0.25f, 0.6f);
-            const float ex = sx + std::cos(a) * hl, ez = sz + std::sin(a) * hl;
-            const float hg0 = t.g + (g1 - t.g) * u + r.range(0.03f, 0.25f);
-            const float pp = t.path + (path1 - t.path) * u;
-            raw.push_back({sx, sz, ex, ez, wWorld * 0.35f, hg0, hg0 + 0.08f, 2.f, pp, pp + hl / rhoMid, hsh, 0.2f});
+        for (const P& p : own) addPoint(p.u, p.a, id, p.s);
+        return steps;
+    };
+
+    // ---- the cords: grown together, all along
+    {
+        struct Cord { float a, dir, k, g, q, s, w, hash, lag, every; int id, side; };
+        std::vector<Cord> cords;
+        const int n0 = 5;
+        const float a0 = r.range(0.f, TAU);
+        for (int i = 0; i < n0; i++) {
+            Cord c{};
+            c.a = a0 + (i + r.range(-0.2f, 0.2f)) * TAU / n0;
+            c.lag = r.range(0.f, 0.22f);
+            c.g = U0 + c.lag;
+            c.q = U0;
+            c.w = 1.f;
+            c.hash = r.uniform();
+            c.id = threads++;
+            c.side = 1;
+            cords.push_back(c);
         }
-        // crowding: the tip dies where the threads are dense
-        int crowd = 0;
-        {
-            auto it = grid.find(cellKey(nx, nz));
-            if (it != grid.end()) crowd = (int)it->second.size();
-        }
-        Tip nt = t;
-        nt.x = nx; nt.z = nz; nt.path = path1; nt.g = g1; nt.steps++;
-        tips[ti] = nt;
-        if ((crowd > 14 && r.chance(0.3f)) || r.chance(0.001f)) {
-            tips.erase(tips.begin() + ti);
-            continue;
-        }
-        // branching
-        const int maxTips = (int)lerpf(130.f, 260.f, smoothstepf(std::log(1.e5f), std::log(2.e6f), std::log(rho)));
-        const float pb = tips.size() < 24 ? 0.4f : (int)tips.size() < maxTips ? 0.12f : 0.f;
-        if (r.chance(pb)) {
-            Tip c = nt;
-            const float side = r.chance(0.5f) ? 1.f : -1.f;
-            c.ang = nt.ang + side * r.range(0.45f, 0.95f);
-            tips[ti].ang -= side * r.range(0.05f, 0.25f);
-            c.w = std::max(0.3f, nt.w * 0.7f);
-            tips[ti].w = std::max(0.3f, nt.w * 0.97f);
-            c.lag = std::clamp(nt.lag + r.range(-0.03f, 0.1f), -0.15f, 0.35f);
-            c.parent = nt.lineage;
-            c.curl = -nt.curl * 0.5f + r.range(-0.04f, 0.04f);
-            c.lineage = lineages++;
-            c.steps = 0;
-            tips.push_back(c);
-            if (r.chance(0.5f)) raw.push_back({nx, nz, nx, nz, wWorld * 1.2f, g1, g1 + 0.05f, 4.f, path1, path1, lineageHash[c.lineage % 4096], 0.5f});
+        for (float u = U0; u < U1; ) {
+            const float du = DS * 0.85f;
+            for (size_t i = 0; i < cords.size(); i++) {
+                Cord& c = cords[i];
+                float push = 0.f;
+                for (size_t j = 0; j < cords.size(); j++) {
+                    if (j == i) continue;
+                    const float d = wrapAng(c.a - cords[j].a);
+                    push += (d > 0.f ? 1.f : -1.f) * std::exp(-std::fabs(d) / 0.22f);
+                }
+                c.k += -c.k * DS * 4.f + gauss(r) * 0.75f;
+                c.dir += (c.k + push * 2.2f - c.dir * 2.6f) * DS;
+                c.dir = std::clamp(c.dir, -0.95f, 0.95f);
+                const float na = c.a + std::tan(c.dir) * du, len = du / std::cos(c.dir);
+                c.lag = std::clamp(c.lag + gauss(r) * 0.012f, 0.f, 0.3f);
+                const float g1 = std::max(c.g + 0.004f, gRaw(u + du) + c.lag), q1 = c.q + len * 0.85f;
+                c.w += (1.f - c.w) * 0.02f;
+                raw.push_back({u, c.a, u + du, na, 0.0036f * (0.55f + 0.45f * c.w), c.g, g1, c.q, q1, 1.f, c.hash, 0.f});
+                addPoint(u + du, na, c.id, c.s + len);
+                c.a = na; c.g = g1; c.q = q1; c.s += len;
+                c.every -= len;
+                if (c.every <= 0.f) {
+                    c.every = r.range(0.07f, 0.17f);
+                    forks[0].push_back({u + du, na, c.dir + c.side * r.range(0.55f, 1.0f), g1, q1, c.s, c.id, 1.f});
+                    c.side = r.chance(0.85f) ? -c.side : c.side;
+                }
+                if (r.chance(0.35f)) net.sites.push_back({(float)(rhoAt(u) * std::cos(na)), (float)(rhoAt(u) * std::sin(na)), g1, q1});
+            }
+            u += du;
+            // one splits when there are few; two too close join
+            if (cords.size() < 9 && r.chance(cords.size() < 7 ? 0.09f : 0.03f)) {
+                Cord& p = cords[(size_t)r.irange(0, (int)cords.size() - 1)];
+                Cord c = p;
+                const float s = r.chance(0.5f) ? 1.f : -1.f;
+                p.dir -= s * 0.2f;
+                c.dir = p.dir + s * r.range(0.65f, 0.95f);
+                c.w = 0.2f;
+                c.k = 0.f;
+                c.s = 0.f;
+                c.hash = r.uniform();
+                c.id = threads++;
+                c.every = 0.15f;
+                cords.push_back(c);
+            }
+            for (size_t i = 0; i < cords.size(); i++)
+                for (size_t j = i + 1; j < cords.size(); j++)
+                    if (std::fabs(wrapAng(cords[i].a - cords[j].a)) < 0.022f && cords[i].s > 0.4f && cords[j].s > 0.4f) {
+                        const Cord& p = cords[i];
+                        const Cord& c = cords[j];
+                        raw.push_back({u, c.a, u + 0.02f, c.a + wrapAng(p.a - c.a), 0.0036f, c.g, c.g + 0.03f, c.q, c.q + 0.02f, 1.f, c.hash, 0.f});
+                        cords.erase(cords.begin() + (long)j);
+                        j--;
+                    }
         }
     }
-    // the pulse coordinate: the path's length (in local distances) fitted to ln(distance), so a pulse keeps to the
-    // scale on screen
-    const float lnRho0 = std::log(SPORE_R);
+    // ---- the threads between, each family in the order they come
+    auto run = [&](int fam, auto each) {
+        std::sort(forks[fam].begin(), forks[fam].end(), [](const Node& a, const Node& b) { return a.g < b.g; });
+        const std::vector<Node> f = forks[fam];
+        for (const Node& n : f) each(n);
+    };
+    run(0, [&](const Node& n) { grow(n, n.dir, r.range(0.7f, 1.7f), 0.0021f, 0.62f, r.range(0.02f, 0.22f), 1, 0.11f, 0.026f); });
+    run(1, [&](const Node& n) { grow(n, n.dir, r.range(0.25f, 0.75f), 0.0013f, 0.36f, r.range(0.04f, 0.3f), 2, 0.085f, 0.02f); });
+    run(2, [&](const Node& n) {
+        // a tuft of hairs
+        int h;
+        if (nearest(n.u + std::cos(n.dir) * 0.05f, n.a + std::sin(n.dir) * 0.05f, -1, n.thread, n.s, 0.f, 0.03f, h) < 0.03f) return;
+        grow(n, n.dir, r.range(0.07f, 0.2f), 0.0008f, 0.16f, r.range(0.05f, 0.4f), -1, 1.f, 0.015f);
+    });
+
+    // the pulse coordinate, the length along the threads, fitted to ln(distance): a pulse keeps to the scale on screen
     double num = 0.0, den = 0.0;
     for (const Raw& s : raw) {
-        if (s.kind >= 2.f) continue;
-        const double l = std::log(std::max(std::sqrt(s.bx * s.bx + s.bz * s.bz), SPORE_R)) - lnRho0;
-        num += s.p1 * l;
+        const double l = std::log(rhoAt(s.u1)) - U0;
+        num += (s.q1 - U0) * l;
         den += l * l;
     }
-    const float a = den > 0.0 ? (float)(num / den) : 1.f;
-    auto qOf = [&](float p) { return lnRho0 + p / std::max(a, 0.1f); };
+    const float fit = num > 0.0 ? (float)(den / num) : 1.f;
+    auto qOf = [&](float q) { return U0 + (q - U0) * fit; };
+    for (MycNet::Site& s : net.sites) s.q = qOf(s.q);
     net.seg.reserve(raw.size() * 16);
     for (const Raw& s : raw) {
-        // on the sphere: lifted a little over the ground (and by the chord's sag, so a long thread never dips under it)
-        const double L = std::sqrt((double)(s.bx - s.ax) * (s.bx - s.ax) + (double)(s.bz - s.az) * (s.bz - s.az));
-        const double lift = 0.7 * s.w + L * L / (8.0 * myc::R_EARTH);
-        const vec3 A = myc::toWorld(s.ax, s.az, lift), B = myc::toWorld(s.bx, s.bz, lift);
-        const float lnr = std::log(std::max(std::sqrt(s.bx * s.bx + s.bz * s.bz), SPORE_R));
-        const float v[16] = {A.x, A.y, A.z, s.w, B.x, B.y, B.z, s.kind, s.g0, s.g1, qOf(s.p0), qOf(s.p1), s.hash, s.cls, lnr, 0.f};
+        const double r0 = rhoAt(s.u0), r1 = rhoAt(s.u1), sc = scaleAt((s.u0 + s.u1) * 0.5f);
+        const double ax = r0 * std::cos(s.a0), az = r0 * std::sin(s.a0), bx = r1 * std::cos(s.a1), bz = r1 * std::sin(s.a1);
+        const float w = (float)(s.w * sc) * lerpf(1.f, 0.62f, smoothstepf(std::log(3.e5f), std::log(5.e6f), s.u1));
+        const double L = std::sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+        const double lift = 0.7 * w + L * L / (8.0 * myc::R_EARTH);
+        const vec3 A = myc::toWorld(ax, az, lift), B = myc::toWorld(bx, bz, lift);
+        const float l0 = (float)std::log(r0), l1 = (float)std::log(r1);
+        const float v[16] = {A.x, A.y, A.z, w, B.x, B.y, B.z, s.kind, s.g0, s.g1, qOf(s.q0), qOf(s.q1), s.hash, s.cls, l1, l1 - l0};
         net.seg.insert(net.seg.end(), v, v + 16);
     }
-    for (MycNet::Site& s : net.sites) s.q = qOf(s.q);
     return net;
 }

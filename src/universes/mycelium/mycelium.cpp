@@ -5,25 +5,27 @@
 // a couple of millimeters across in a field about a centimeter and a half tall (the camera only pulls back once the
 // network fills it), among things plainly bigger than it: dew drops, soil grains, pine needles, fallen leaves, moss
 // sprigs and their capsules; the background out of focus (a thick mist behind the tuft, a soft tree line, the moon a
-// blurred disc, few stars) until the network is some 30 cm across. Every cleared line spurts the network outward (it is grown once per game in
-// log space: network.cpp, the same density of threads at every scale it reaches) and the camera rises and pulls back
-// with it: the moss, the clearing, the forest, a valley with a village and hot-air balloons, the clouds, a region
-// where the threads glow under the land like veins of light, a continent, and at last the Earth seen from space on
+// blurred disc, few stars) until the network is some 30 cm across. Every cleared line spurts the network outward (it is
+// grown once per game in log space: network.cpp, the same density of threads at every scale it reaches) and the camera
+// rises and pulls back with it: the moss, the clearing, the forest, a valley with a village and hot-air balloons, the clouds, a region
+// where the threads run over the land like veins of light, a continent, and at last the Earth seen from space on
 // its night side, wrapped in a living web of light, the moon beyond. Mushrooms burst up where the threads run, each
 // bigger than the last (a pin, then a cap opening with a little overshoot): caps among the moss, parasols taller than
 // the trees, towers standing above the clouds, glowing pins all over the globe. The growth is G = ln(the network's
 // reach in meters): 2 mm at the start, 1 m at ~8 lines, 500 m (the village) at ~20, 75 km at ~30, the planet a ball
 // at ~43, wrapped at ~50 (one song).
 //
-// The look: a moonlit night in clean colors, toon light (crisp bands, cool tinted shades), the threads and caps the
-// only bright things: the threads glow over the ground (thin, crisp ribbons that never get thinner than a pixel, a
-// soft bloom around them, a pool of their light under the land), the caps are translucent and lit from within, they
-// light the ground around them. The sky, the planet (the forest floor at every scale, forests and fields, the
-// village's windows, continents, oceans, cities, the day side's crescent from space), the moon and space are one
-// ray-traced pass. The music: calm is a still network breathing; mid sends pulses of light out along some threads
-// every two beats; a peak along all of them, the caps brighter, spores drifting up. **The drop** (a real one: the
-// HUD's section, else the music's pace) sends one wave of light from the spore through the whole network; reaching
-// each mushroom it climbs the stem, the cap flares and a cloud of glowing spores rises into the night.
+// The look: a moonlit night in saturated colors, soft light with real matter. The network is the star: supple threads
+// that never cross, a few cords and finer and finer ones between, lights running in them. The ground is moss at every
+// scale (tufts in mounds that hide one another, then tree crowns, then hills), backlit by a low moon on the left of the
+// well, mist between the plans; few trees, bushes and tufts, in groups; on the left a form at each scale (a stone,
+// ferns, a great trunk). The mushrooms come up one family at a time on the right, translucent, lit from within, and
+// light the ground around them. The sky, the planet, the moon and space are one ray-traced pass. The music: calm is a
+// still network with a few lights in it; mid sends pulses of light out along some threads every two beats; a peak along
+// all of them. **The drop** (a real one: the HUD's section, else the music's pace) is foreseen: the lights run back to
+// the spore and gather there; on the hit a wave leaves it through the whole network and over the ground, another on
+// each bar, lifting the threads, and each changes the network's color as it passes (TINTS), with the mushrooms, the
+// spores and the light on the ground; the last one brings its own color back.
 //
 // The pieces are mycelium felt: deep translucent shapes woven of glowing threads. Cleared rows fray into light that
 // flies to the network's heart, which pulses it out along the threads. Before a song the camera eases in as the
@@ -32,7 +34,7 @@
 //
 // Cost: the world at a reduced resolution (at most 720 lines) with depth: one ray-traced sky pass, ~80k thread quads
 // (most culled in the vertex shader: not yet born, or far under a pixel), the visible mushrooms turned on a lathe
-// (~1.3k triangles each), a few thousand puffs and billboards, clouds; a quarter-resolution bloom; the stars, the veil,
+// (~4.5k triangles each), a few thousand puffs and billboards, clouds; a quarter-resolution bloom; the stars, the veil,
 // the pieces and the lettering at full resolution. Nothing is uploaded while the network grows (one upload a game).
 #include "universes/mycelium/mycelium.hpp"
 
@@ -77,7 +79,7 @@ GLuint compile(const char* vs, const char* fs, const char* name) {
 }
 // A world shader: the light in both stages.
 GLuint compileWorld(const char* vs, const char* fs, const char* name) {
-    const std::string pre = std::string(shaders::COMMON_GLSL) + shaders::LIGHT_GLSL;
+    const std::string pre = std::string(shaders::COMMON_GLSL) + shaders::LIGHT_GLSL + shaders::WAVE_GLSL;
     std::string f(fs);
     f.insert(f.find('\n') + 1, pre);
     std::string v(vs);
@@ -109,30 +111,30 @@ struct VariantDef {
 };
 const VariantDef VARIANTS[] = {
     // Ice-blue threads, turquoise, blue and mint caps under a deep blue night.
-    {"GLACIER", 0x061234, 0x1c4684, 0x3c7cae, 0x0e2244, 0x02040e, 0x3a2a8a, 0xbcd4ff, 0x1c2c5a,
-     0x2a6a54, 0x2e2a3c, 0x6a5a4a, 0x2e5a56, 0x123a3c, 0x2a4a44, 0x0a1e4a, 0xffc070,
-     0x1e6a5e, 0x3a7a5c, 0x2a2a3e, 0x56607a,
+    {"GLACIER", 0x061234, 0x1c4684, 0x3c7cae, 0x0e2244, 0x02040e, 0x3a2a8a, 0xbcd4ff, 0x1a3066,
+     0x1c5868, 0x1e2250, 0x7a5a4a, 0x28607c, 0x14443e, 0x2c6c54, 0x0a1e4a, 0xffc070,
+     0x175470, 0x3ca49c, 0x2a2a3e, 0x56607a,
      0x2ad4ff, 0xb0fff8, 0xeaffff, {0x34e4ff, 0x6a86ff, 0x6affc4}, 0xb8ccd6, 0x8aa4d4, 0x24386a,
      0xe6f4ff, 0x7ae6ff, 0x030812,
      {0x4ee6ff, 0xffd84a, 0xb88cff, 0x6ef0a0, 0xff6e86, 0x5c8cff, 0xffa04a}, 1.f, 1.f, 1.f, 0.7f},
     // Magenta threads, pink, violet and coral caps in a plum night.
-    {"ORCHID", 0x12082c, 0x44206e, 0x9a4686, 0x1c1230, 0x05020c, 0x8a2a8a, 0xffe0f4, 0x28243e,
-     0x345050, 0x2e1e2e, 0x7a4a46, 0x44445a, 0x22223c, 0x3a3044, 0x160c36, 0xffb070,
-     0x3e3466, 0x3a5a56, 0x2e2236, 0x6a5a72,
+    {"ORCHID", 0x12082c, 0x44206e, 0x9a4686, 0x1c1230, 0x05020c, 0x8a2a8a, 0xffe0f4, 0x36205a,
+     0x54286c, 0x2a1444, 0xb04c58, 0x5e3078, 0x2e1654, 0x4a2868, 0x160c36, 0xffb070,
+     0x502a80, 0x9a4c9c, 0x2e2236, 0x6a5a72,
      0xff52d4, 0xffc0f0, 0xfff0fc, {0xff48b4, 0xa862ff, 0xff8466}, 0xd8c2d2, 0xb490c8, 0x3e2458,
      0xfff0fa, 0xff98de, 0x0c0512,
-     {0x5ee0ff, 0xffe066, 0xd884ff, 0x7aef9a, 0xff6a8a, 0x6a8aff, 0xffa860}, 1.f, 1.f, 1.f, 0.7f},
+     {0x5ee0ff, 0xffe066, 0xd884ff, 0x7aef9a, 0xff6a8a, 0x6a8aff, 0xffa860}, 1.f, 0.75f, 1.f, 0.7f},
     // Amber threads, honey, gold and red caps in a teal night.
-    {"EMBER", 0x04182a, 0x124a5a, 0x2e7c7a, 0x0a2a34, 0x020608, 0x1a6a6a, 0xfff0d6, 0x183a40,
-     0x2a5236, 0x2e2420, 0x7a5232, 0x30503a, 0x10302a, 0x2a3a2a, 0x082430, 0xffd080,
-     0x1e5644, 0x3a5a34, 0x2a241e, 0x5a5a54,
+    {"EMBER", 0x04182a, 0x124a5a, 0x2e7c7a, 0x0a2a34, 0x020608, 0x1a6a6a, 0xfff0d6, 0x16424a,
+     0x265c40, 0x36261c, 0x9a5c2a, 0x3a5e38, 0x10342e, 0x2c422a, 0x082430, 0xffd080,
+     0x1c5a48, 0x5a8440, 0x2a241e, 0x5a5a54,
      0xffa02a, 0xffe090, 0xfff4da, {0xff9426, 0xffcc44, 0xff5836}, 0xe2ceb2, 0x92b8b8, 0x1e4048,
      0xfff4e4, 0xffc66e, 0x030e10,
      {0x4ee8e0, 0xffe04a, 0xc890ff, 0x8af06a, 0xff6a5a, 0x6a9cff, 0xffa040}, 1.f, 1.f, 1.f, 0.7f},
     // Green foxfire: lime threads, emerald and chartreuse caps.
-    {"JADE", 0x041020, 0x103a46, 0x2c6a5a, 0x0a2226, 0x02060a, 0x2a6a4a, 0xe8ffee, 0x16342e,
-     0x2a5c32, 0x28241c, 0x6a5632, 0x2e5436, 0x0e3020, 0x2a402e, 0x061c2c, 0xffd080,
-     0x1e5838, 0x3a6a34, 0x24261e, 0x4e5a52,
+    {"JADE", 0x041020, 0x103a46, 0x2c6a5a, 0x0a2226, 0x02060a, 0x2a6a4a, 0xe8ffee, 0x143a3c,
+     0x1c6646, 0x12303a, 0x7a6430, 0x2e6040, 0x0c3630, 0x244a34, 0x061c2c, 0xffd080,
+     0x166048, 0x4a8a3c, 0x24261e, 0x4e5a52,
      0x74ff54, 0xd8ffaa, 0xf2fff0, {0x94ff36, 0x36ffac, 0xe4ff56}, 0xccdcc4, 0x94b8ae, 0x1c3c3a,
      0xf0fff0, 0xb4ff86, 0x020a06,
      {0x4ee0ff, 0xffd84a, 0xc08cff, 0x6af0b0, 0xff6e8a, 0x6a8cff, 0xffa24a}, 1.f, 1.f, 1.f, 0.7f},
@@ -142,6 +144,15 @@ constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 using Palette = MyceliumUniverse::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
+
+// The drop's colors, far from the variant's own: three pairs, one a wave, the threads winding
+// from one hue of the pair to the other.
+const unsigned TINTS[VARIANT_COUNT][3][2] = {
+    {{0xffb42a, 0xff4a7a}, {0xff48c0, 0x9a50ff}, {0xff6a3c, 0xffd850}},   // ice blue -> gold and rose, magenta and violet, coral and gold
+    {{0x16e4d8, 0x7affa0}, {0xffd23c, 0xff8a2a}, {0x3a9cff, 0x2af0d0}},   // magenta -> turquoise and mint, gold and amber, azure and turquoise
+    {{0x18e8d0, 0x3a90ff}, {0x9a62ff, 0xff52b8}, {0x5ad0ff, 0x48ffa8}},   // amber -> turquoise and azure, violet and rose, ice and mint
+    {{0xff48a8, 0xaa58ff}, {0xffb42c, 0xff5a48}, {0x34b4ff, 0x8a68ff}},   // lime -> magenta and violet, amber and coral, azure and violet
+};
 
 int wrapV(int v) { return ((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT; }
 Palette paletteOf(int v) {
@@ -174,7 +185,7 @@ constexpr int MAX_SPORES = 2400;
 constexpr float MACRO_F = 0.008f;    // the start's framing (meters, half the frame's height at the spore)
 constexpr float CLOUD_Y = 2000.f;    // the cloud layer (meters)
 constexpr float CAM_AZ = 0.35f;      // the camera's side of the spore
-constexpr int LATHE_U = 22, LATHE_V = 40;
+const int LATHE_U = 40, LATHE_V = 56;
 const float R_E = (float)myc::R_EARTH;
 
 // Test hooks: REFALL_MYCELIUM_LINES=N adds N lines to the growth (to look at a late stage in a short shot); REFALL_GROW_RATE=R
@@ -197,8 +208,8 @@ CamPose cameraFor(float G, float aspect, float wobble, float spin = 0.f) {
     const float kM = smoothstepf(std::log(0.03f), std::log(60.f), G);     // the floor -> the forest
     const float kR = smoothstepf(std::log(2000.f), std::log(1.e5f), G);   // the valley -> the region, more steeply down
     const float tanH = std::tan(lerpf(25.f, 27.f, kM) * PI / 180.f);
-    float pitch = lerpf(-7.f, -20.f, kM);
-    pitch = lerpf(pitch, -29.f, kR);
+    float pitch = lerpf(-7.f, -17.f, kM);
+    pitch = lerpf(pitch, -27.f, kR);
     pitch = lerpf(pitch, -60.f, kP);
     pitch *= PI / 180.f;
     // a macro floor on the framing: the first millimeters grow inside a field about a centimeter and a half tall (a
@@ -206,8 +217,12 @@ CamPose cameraFor(float G, float aspect, float wobble, float spin = 0.f) {
     const float Fn = lerpf(1.05f, 0.82f, kM) * Rr;
     const float F = lerpf(std::sqrt(Fn * Fn + MACRO_F * MACRO_F), 0.95f * R_E, kP) * lerpf(1.f, 1.75f, kO);
     const vec3 anchor(0.f, lerpf(0.12f * Rr * (1.f - kR), -R_E, kP), 0.f);
-    const float sx = lerpf(lerpf(0.64f, 0.56f, kM) - 0.06f * kR, 0.52f, kP) - 0.04f * kO;
-    const float sy = lerpf(lerpf(-0.36f, -0.3f, kM) - 0.05f * kR, -0.42f, kP) + 0.3f * kO;
+    float sx = lerpf(lerpf(0.64f, 0.56f, kM) - 0.06f * kR, 0.52f, kP) - 0.04f * kO;
+    float sy = lerpf(lerpf(-0.36f, -0.3f, kM) - 0.05f * kR, -0.42f, kP) + 0.3f * kO;
+    if (aspect < 1.f) { // an upright screen: the spore under the well, the network spreading at its foot
+        sx = lerpf(0.1f, sx, kP);
+        sy = lerpf(-0.8f, sy, kP);
+    }
     const float az = CAM_AZ + wobble + spin * kO;   // once out in space, slowly around the planet
     const float yaw = std::atan(sx * tanH * aspect / std::cos(pitch));
     const float phi = az + yaw;
@@ -334,7 +349,7 @@ void MyceliumUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
     // the sky at a reduced resolution (at most 720 lines), with its depth
-    const int sh = std::max(180, std::min(720, (int)(worldLines(height_) * 0.66f)));
+    const int sh = std::max(180, std::min(gfx::effectsLow() ? 540 : 720, (int)(worldLines(height_) * 0.66f)));
     const int sw = std::max(320, (int)std::lround((float)sh * width_ / height_));
     skyT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     skyT_.attachDepthTexture();
@@ -349,6 +364,7 @@ void MyceliumUniverse::resize(int width, int height) {
     bloomA_.create(std::max(16, sw / 4), std::max(16, sh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     bloomB_.create(std::max(16, sw / 4), std::max(16, sh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    if (!net_.sites.empty()) planMushrooms(); // (placed for the screen's shape)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
@@ -384,19 +400,19 @@ void MyceliumUniverse::uploadNet() {
 // the network's reach tall when it bursts up (capped at some 60 km: then glowing pins all over the globe), with two or
 // three smaller ones at its foot.
 void MyceliumUniverse::planMushrooms() {
-    shrooms_.clear();
+    shrooms_ = formShrooms_;
     Rng r(netSeed_ ^ 0x5A00ull);
     if (net_.sites.empty()) return;
     int n = 0;
-    for (float Gi = myc::G_MIN + 1.5f; Gi < myc::G_MAX - 0.1f; Gi += r.range(0.26f, 0.38f), n++) {
+    for (float Gi = myc::G_MIN + 1.5f; Gi < myc::G_MAX - 0.1f; Gi += r.range(0.75f, 1.f), n++) {
         const float reach = std::exp(Gi);
-        // the camera a moment after the birth: where it will look
-        const CamPose cp = cameraFor(Gi + 0.5f, aspect_, 0.f);
+        // the camera as its cap opens
+        const CamPose cp = cameraFor(Gi + 0.15f, aspect_, 0.f);
         const vec3 right = normalize(cross(cp.fwd, vec3(0, 1, 0)));
         const vec3 upv = cross(right, cp.fwd);
         int best = -1;
         float bestS = -1e9f;
-        for (int k = 0; k < 60; k++) {
+        for (int k = 0; k < 400; k++) {
             const int si = r.irange(0, (int)net_.sites.size() - 1);
             const MycNet::Site& s = net_.sites[si];
             if (s.g > Gi - 0.15f) continue;
@@ -408,13 +424,13 @@ void MyceliumUniverse::planMushrooms() {
             const float z = dot(d, cp.fwd);
             if (z <= 0.f) continue;
             const float sx = dot(d, right) / (z * cp.tanH * aspect_), sy = dot(d, upv) / (z * cp.tanH);
-            // in the open beside the well, on the screen, a little to the right preferred
             float score = -std::fabs(lr) * 0.6f;
-            const float ax = std::fabs(sx);
-            score -= ax < 0.36f ? 3.f : 0.f;
-            score -= ax > 0.92f ? 2.f : 0.f;
-            score -= sy > 0.75f || sy < -0.92f ? 2.f : 0.f;
-            score += sx > 0.f ? 0.4f : 0.f;
+            if (aspect_ < 1.f) { // (upright: under the well)
+                score -= std::fabs(sx - 0.1f) * 2.f + std::fabs(sy + 0.85f) * 3.f;
+            } else { // to the right of NEXT and of the well, whole on the screen
+                const float cap = reach * 0.22f / (z * cp.tanH * aspect_);
+                score -= std::fabs(sx - 0.84f) * 3.f + std::fabs(sy + 0.4f) * 1.2f + std::max(0.f, sx + cap - 0.99f) * 25.f;
+            }
             score += r.range(0.f, 0.5f);
             if (score > bestS) { bestS = score; best = si; }
         }
@@ -423,29 +439,30 @@ void MyceliumUniverse::planMushrooms() {
         Mushroom m;
         m.x = s.x; m.z = s.z;
         m.g = Gi;
-        m.h0 = std::min(reach * r.range(0.42f, 0.58f), 8.e4f);
-        m.type = r.chance(0.45f) ? 0 : r.chance(0.55f) ? 1 : 2;
-        m.capR = m.type == 0 ? r.range(0.36f, 0.46f) : m.type == 1 ? r.range(0.26f, 0.32f) : r.range(0.17f, 0.22f);
-        m.color = r.irange(0, 2);
+        m.h0 = std::min(reach * r.range(0.72f, 0.86f) * (aspect_ < 1.f ? 0.36f : 1.f), 1.1e5f);
+        m.type = n % 3 == 0 ? 0 : n % 3 == 1 ? 2 : 1;
+        m.capR = m.type == 0 ? r.range(0.3f, 0.36f) : m.type == 1 ? r.range(0.24f, 0.28f) : r.range(0.15f, 0.18f);
+        m.color = (n + (int)(netSeed_ % 3)) % 3;
         m.seed = r.uniform();
-        m.lean = r.range(0.02f, 0.12f);
-        m.leanA = r.range(0.f, TAU);
+        m.lean = r.range(0.06f, 0.16f);
+        m.leanA = std::atan2(right.z, right.x) + PI + r.range(-1.3f, 1.3f);
         shrooms_.push_back(m);
-        // a few smaller ones at its foot
-        const int c = r.irange(1, 3);
+        // its family, smaller: the same kind and color, leaning out from a common foot (not toward the screen's edge)
+        const int c = r.irange(2, 4);
+        const float edge = std::atan2(right.z, right.x);
         for (int i = 0; i < c; i++) {
             Mushroom q = m;
-            const float a = r.range(0.f, TAU), d = m.h0 * r.range(0.2f, 0.6f);
-            q.x += std::cos(a) * d;
-            q.z += std::sin(a) * d;
+            float a = r.range(0.f, TAU);
+            if (std::cos(a - edge) > -0.2f) a += PI * 0.8f * (std::sin(a - edge) > 0.f ? 1.f : -1.f);
+            const float near = m.h0 * r.range(0.1f, 0.3f);
+            q.x = m.x + std::cos(a) * near;
+            q.z = m.z + std::sin(a) * near;
             q.g = Gi + r.range(0.05f, 0.3f);
-            q.h0 = m.h0 * r.range(0.22f, 0.5f);
-            q.type = r.chance(0.6f) ? m.type : r.irange(0, 2);
-            q.capR = q.type == 0 ? r.range(0.36f, 0.46f) : q.type == 1 ? r.range(0.26f, 0.32f) : r.range(0.17f, 0.22f);
-            q.color = r.chance(0.6f) ? m.color : r.irange(0, 2);
+            q.h0 = m.h0 * r.range(0.35f, 0.72f);
+            q.capR = m.capR * r.range(0.85f, 1.05f);
             q.seed = r.uniform();
-            q.lean = r.range(0.05f, 0.25f);
-            q.leanA = std::atan2(q.z - m.z, q.x - m.x) + r.range(-0.4f, 0.4f);
+            q.lean = r.range(0.18f, 0.4f);
+            q.leanA = a + r.range(-0.4f, 0.4f);
             shrooms_.push_back(q);
         }
     }
@@ -467,39 +484,43 @@ float MyceliumUniverse::shroomOpen(const Mushroom& m, float G) const {
 // pebbles, grass tufts, bushes, trees; each scale is shown while it is a sensible size on screen.
 void MyceliumUniverse::buildFlora() {
     plants_.clear();
+    formShrooms_.clear();
+    formShown_.clear();
     Rng r(0xF10Aull);
     for (int k = 0; k <= 10; k++) {
         const float s = 0.0006f * std::pow(3.f, (float)k);
-        const int n = k >= 9 ? 130 : 150;
+        const int n = k <= 2 ? 90 : k <= 4 ? 46 : k <= 6 ? 60 : k <= 8 ? 42 : 95;
+        float ga = 0.f, gd = 0.f;
         for (int i = 0; i < n; i++) {
-            const float a = r.range(0.f, TAU);
-            const float d = s * std::exp(r.range(std::log(k >= 9 ? 3.f : 1.8f), std::log(k >= 9 ? 30.f : 45.f)));
+            // in groups of five, open ground between
+            const float a0 = r.range(0.f, TAU), d0 = s * std::exp(r.range(std::log(k >= 9 ? 3.f : 1.8f), std::log(k >= 9 ? 30.f : 45.f)));
+            if (i % 5 == 0) { ga = a0; gd = d0; }
+            const float a = ga + r.range(-0.16f, 0.16f), d = gd * r.range(0.82f, 1.2f);
             Plant p;
             p.x = std::cos(a) * d;
             p.z = std::sin(a) * d;
             p.s = s * r.range(0.7f, 1.3f);
             p.seed = r.uniform();
-            p.level = k;
             if (k <= 2) p.kind = 0;                                   // moss sprigs
-            else if (k <= 4) p.kind = r.chance(0.8f) ? 1 : 2;         // moss cushions, pebbles
-            else if (k <= 6) p.kind = r.chance(0.6f) ? 3 : r.chance(0.5f) ? 1 : 2;   // grass, moss, stones
+            else if (k <= 4) p.kind = r.chance(0.92f) ? 1 : 2;         // moss cushions, pebbles
+            else if (k <= 6) p.kind = r.chance(0.6f) ? 3 : r.chance(0.85f) ? 1 : 2;   // grass, moss, stones
             else if (k <= 8) p.kind = r.chance(0.55f) ? 4 : 3;        // bushes, tall grass and ferns
             else p.kind = 5;                                          // trees
             plants_.push_back(p);
         }
     }
     // dew drops around the spore, a millimeter or two across: water the size of the first network
-    for (int i = 0; i < 16; i++) {
-        const float a = r.range(0.f, TAU), d = std::exp(r.range(std::log(0.005f), std::log(0.035f)));
+    for (int i = 0; i < 12; i++) {
+        const float a = r.range(0.f, TAU), d = std::exp(r.range(std::log(0.007f), std::log(0.035f)));
         Plant p;
         p.x = std::cos(a) * d;
         p.z = std::sin(a) * d;
-        p.s = r.range(0.0004f, 0.0013f);
+        p.s = r.range(0.00025f, 0.0008f);
         p.seed = r.uniform();
-        p.level = 1;
         p.kind = 6;
         plants_.push_back(p);
     }
+    buildForms();
     // the village: houses gathered in a clearing ahead of the spore, on the left of the view
     houses_.clear();
     const vec3 fwdH(-std::sin(CAM_AZ), 0.f, -std::cos(CAM_AZ)), rightH(std::cos(CAM_AZ), 0.f, -std::sin(CAM_AZ));
@@ -518,14 +539,80 @@ void MyceliumUniverse::buildFlora() {
     }
 }
 
+// The forms on the left of the view, one every 0.45 e-fold of growth, each placed where the camera will see it beside the
+// scores, at that scale: it comes in from the edge as the view pulls back, and withdraws before it would pass behind the
+// scores (formShown). A stone, ferns, a few mushrooms of their own, the foot of a great trunk, a grove.
+void MyceliumUniverse::buildForms() {
+    Rng r(0xF0A5ull);
+    auto at = [&](float G, float sx, float sy, float& x, float& z) { // the ground there on the screen; meters a half screen there
+        const CamPose c = cameraFor(G, 16.f / 9.f, 0.f);
+        const vec3 right = normalize(cross(c.fwd, vec3(0, 1, 0))), up = cross(right, c.fwd);
+        const vec3 d = c.fwd + right * (sx * c.tanH * 16.f / 9.f) + up * (sy * c.tanH);
+        const float t = -c.eye.y / d.y;
+        x = c.eye.x + d.x * t;
+        z = c.eye.z + d.z * t;
+        return t * c.tanH;
+    };
+    auto put = [&](float G, float sx, float sy, float size, int kind) {
+        Plant p;
+        p.s = at(G, sx, sy, p.x, p.z) * size;
+        p.seed = r.uniform();
+        p.form = (int)formShown_.size() - 1;
+        p.kind = kind;
+        plants_.push_back(p);
+    };
+    int n = 0;
+    for (float G = -5.9f; G < 6.1f; G += 0.45f, n++) {
+        // 0 a stone, 1 ferns, 2 mushrooms, 3 ferns by a stone, 4 the foot of a great trunk, 5 a grove
+        const int what = G > 2.6f ? 5 : G > 0.2f ? (n % 2 ? 4 : 3) : n % 3;
+        formShown_.push_back({});
+        if (what == 0) { // a stone, small ones at its foot, a tuft behind
+            put(G, -0.74f, -0.38f, 1.15f, 2);
+            put(G, -0.62f, -0.44f, 0.5f, 2);
+            put(G, -0.86f, -0.43f, 0.6f, 1);
+            put(G, -0.83f, -0.27f, 0.3f, 3);
+        } else if (what == 1 || what == 3) { // ferns
+            put(G, -0.8f, -0.36f, 0.34f, 7);
+            put(G, -0.66f, -0.42f, 0.22f, 7);
+            if (what == 3) put(G, -0.9f, -0.5f, 0.9f, 2);
+        } else if (what == 4) { // the foot of a great trunk, ferns by it
+            put(G, -0.86f, -0.3f, 1.35f, 8);
+            put(G, -0.73f, -0.36f, 0.2f, 7);
+            put(G, -0.95f, -0.42f, 0.24f, 7);
+        } else if (what == 5) { // a grove
+            put(G, -0.8f, -0.2f, 0.36f, 5);
+            put(G, -0.9f, -0.26f, 0.42f, 5);
+            put(G, -0.7f, -0.17f, 0.28f, 5);
+        }
+        if (what == 2 || what == 4) { // a few mushrooms, dimmer than the network's
+            for (int i = 0; i < 3; i++) {
+                Mushroom m;
+                const float u = at(G, -0.76f + 0.05f * (i - 1) + (what == 4 ? 0.07f : 0.f), -0.42f - 0.03f * (i & 1), m.x, m.z);
+                m.g = G - 1.4f;
+                m.h0 = u * (i == 0 ? 0.4f : i == 1 ? 0.27f : 0.2f) * (what == 4 ? 0.6f : 1.f) / (1.f + 2.2f * smoothstepf(0.f, 3.5f, 1.4f));
+                m.type = 2;
+                m.capR = 0.2f;
+                m.color = what == 4 ? 2 : 1;
+                m.seed = r.uniform();
+                m.lean = r.range(0.08f, 0.25f);
+                m.leanA = r.range(0.f, TAU);
+                m.dim = 0.5f;
+                m.form = (int)formShown_.size() - 1;
+                formShrooms_.push_back(m);
+            }
+        }
+    }
+}
+
 void MyceliumUniverse::buildClouds() {
     Rng r(0xC10Dull);
     clouds_.clear();
-    for (int c = 0; c < 170; c++) {
-        const int band = c < 40 ? 0 : c < 120 ? 1 : 2;
+    const int near = 9, mid = 34, all = 70;
+    for (int c = 0; c < all; c++) {
+        const int band = c < near ? 0 : c < mid ? 1 : 2;
         const float a = r.range(0, TAU);
         const float d = band == 0 ? r.range(600.f, 4000.f) : band == 1 ? r.range(4000.f, 18000.f) : r.range(18000.f, 50000.f);
-        const float big = (band == 0 ? r.range(110.f, 240.f) : band == 1 ? r.range(200.f, 450.f) : r.range(450.f, 950.f));
+        const float big = (band == 0 ? r.range(110.f, 240.f) : band == 1 ? r.range(200.f, 450.f) : r.range(450.f, 950.f)) * 1.7f;
         const vec3 ctr(std::cos(a) * d, CLOUD_Y + r.range(-250.f, 350.f), std::sin(a) * d);
         const int n = r.irange(5, 8);
         const float ca = r.range(0, TAU);
@@ -534,8 +621,8 @@ void MyceliumUniverse::buildClouds() {
             const float u = (i - (n - 1) * 0.5f) / std::max(1.f, (n - 1) * 0.5f);
             Puff p;
             p.r = big * r.range(0.55f, 0.85f) * (1.f - 0.45f * std::fabs(u));
-            p.p = ctr + ax * (u * big * 1.5f) + az * (r.range(-0.4f, 0.4f) * big) +
-                  vec3(0.f, r.range(0.f, 0.5f) * big * (1.f - std::fabs(u)) + p.r * 0.3f, 0.f);
+            p.p = ctr + ax * (u * big * 1.9f) + az * (r.range(-0.4f, 0.4f) * big) +
+                  vec3(0.f, r.range(0.f, 0.3f) * big * (1.f - std::fabs(u)) + p.r * 0.3f, 0.f);
             p.seed = r.uniform();
             clouds_.push_back(p);
         }
@@ -569,10 +656,14 @@ void MyceliumUniverse::updateCamera(float dt) {
     }
     // the moon: low over the forest from the ground, high beside the planet from space
     const float kP = smoothstepf(std::log(4.e5f), std::log(5.e6f), gc_);
-    const vec3 fwdH(-std::sin(CAM_AZ), 0.f, -std::cos(CAM_AZ)), rightH(std::cos(CAM_AZ), 0.f, -std::sin(CAM_AZ));
-    const vec3 mG = normalize(fwdH * 0.9f - rightH * 0.42f + vec3(0.f, 0.2f, 0.f));
-    const vec3 mP = normalize(look_ + camU_ * 0.3f - camR_ * 0.66f);
-    moonDir_ = normalize(lerp(mG, mP, kP));
+    // beside the well on the left, over the horizon (it sinks behind the top as the view steepens; back in space)
+    const float dip = std::atan2(std::sqrt(alt_ * (2.f * R_E + alt_)), R_E);
+    const float hz = std::tan(std::asin(std::clamp(-look_.y, -1.f, 1.f)) - dip) / tanH_;
+    const float sy = lerpf(std::max(0.6f, hz + 0.27f), 0.56f, kP);
+    moonS_ = vec4((aspect_ < 1.f ? 0.2f : -0.575f) * tanH_ * aspect_, sy * tanH_, 0.105f * tanH_ * lerpf(1.f, 1.25f, kP), 0.f);
+    const vec3 moonDir = normalize(look_ + camR_ * moonS_.x + camU_ * moonS_.y);
+    // (its light a little higher than where it stands, to reach the ground)
+    moonLight_ = normalize(moonDir + vec3(0.f, 0.45f, 0.f) * (1.f - kP));
     // the sun: deep under the spore's horizon, behind the planet seen from space (its day side a crescent)
     {
         const float kO = smoothstepf(std::log(5.e6f), std::log(1.55e7f), gc_);
@@ -587,6 +678,37 @@ void MyceliumUniverse::updateCamera(float dt) {
     const mat4 view3 = mat4::lookAt(vec3(0.f), look_, vec3(0, 1, 0));
     proj3_ = mat4::perspective(2.f * std::atan(tanH_), aspect_, zn, zf);
     vp3_ = proj3_ * view3;
+}
+
+// A wave of light out from the spore, leaving the color `tint` behind it (-1: the variant's own); false: all four on
+// their way (the caller tries again).
+bool MyceliumUniverse::launchWave(float amp, int tint) {
+    Wave& w = waves_[waveNext_];
+    if (w.paint) return false;
+    w = {std::min(std::log(camD_ * 0.012f), g_ - 3.4f), amp, true, tint};
+    waveNext_ = (waveNext_ + 1) % 4;
+    return true;
+}
+// The network's color at a distance (as the shaders' tintAt), `own` where no wave left another; mix: its place in the pair.
+vec3 MyceliumUniverse::tintAt(float lr, float mix, const vec3& own) const {
+    auto of = [&](int t) {
+        if (t < 0) return own;
+        const auto& p = TINTS[wrapV(variant_)][t % 3];
+        return lerp(ugl::toLinear(hex(p[0])), ugl::toLinear(hex(p[1])), mix);
+    };
+    vec3 c = of(ground_);
+    for (int i = 0; i < 4; i++) {
+        const Wave& w = waves_[(waveNext_ + i) % 4];
+        if (w.paint) c = lerp(c, of(w.tint), 1.f - smoothstepf(w.q - 0.3f, w.q + 0.03f, lr));
+    }
+    return c;
+}
+
+float MyceliumUniverse::waveLight(float lr) const {
+    float s = 0.f;
+    for (const Wave& w : waves_)
+        if (w.amp > 0.f) s += w.amp * std::exp(-sq((lr - w.q + 0.1f) / (lr > w.q - 0.1f ? 0.12f : 0.4f)));
+    return s;
 }
 
 vec2 MyceliumUniverse::toBoard(const vec3& w) const {
@@ -754,21 +876,19 @@ void MyceliumUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 }
             }
             fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), m, 0.f});
-            for (int i = 0; i < 2; i++) {
-                Mote mt;
-                mt.kind = 1;
-                mt.from = V(p.x + rng_.range(-0.3f, 0.3f), p.y + rng_.range(-0.3f, 0.3f));
-                mt.to = add(to, V(rng_.range(-0.5f, 0.5f), rng_.range(-0.4f, 0.4f)));
-                mt.ctl = V(side * rng_.range(5.5f, 7.5f), std::max(mt.from.y, mt.to.y) + rng_.range(1.f, 4.f));
-                mt.p = mt.from;
-                mt.life = FLOW_T * rng_.range(0.8f, 1.1f);
-                mt.age = -rng_.range(0.f, 0.25f) - (float)(side > 0 ? Game::W - 1 - cl.x : cl.x) * 0.015f;
-                mt.size = rng_.range(0.1f, 0.16f);
-                mt.col = lerp(pal_.piece[std::clamp(cl.type, 0, 6)], pal_.threadTip, 0.5f);
-                mt.bright = 1.1f;
-                mt.seed = rng_.uniform();
-                addMote(mt);
-            }
+            Mote mt;
+            mt.kind = 1;
+            mt.from = V(p.x + rng_.range(-0.3f, 0.3f), p.y + rng_.range(-0.3f, 0.3f));
+            mt.to = add(to, V(rng_.range(-0.5f, 0.5f), rng_.range(-0.4f, 0.4f)));
+            mt.ctl = V(side * rng_.range(5.5f, 7.5f), std::max(mt.from.y, mt.to.y) + rng_.range(1.f, 4.f));
+            mt.p = mt.from;
+            mt.life = FLOW_T * rng_.range(0.8f, 1.1f);
+            mt.age = -rng_.range(0.f, 0.25f) - (float)(side > 0 ? Game::W - 1 - cl.x : cl.x) * 0.015f;
+            mt.size = rng_.range(0.075f, 0.12f);
+            mt.col = lerp(pal_.piece[std::clamp(cl.type, 0, 6)], pal_.threadTip, 0.5f);
+            mt.bright = 0.7f;
+            mt.seed = rng_.uniform();
+            addMote(mt);
         }
         {
             int nb[Game::H][Game::W] = {};
@@ -1064,6 +1184,8 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
             newT_ = 0.f;
             spores_.clear();
             pulses_.clear();
+            for (Wave& w : waves_) w = Wave{};
+            ground_ = -1;
         }
         lines_ = lines;
         if (netDirty_) uploadNet();
@@ -1083,18 +1205,33 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
     }
     spurt_ = approach(spurt_, 0.f, 1.2f, dt);
     burst_ = approach(burst_, 0.f, 0.8f, dt);
-    if (isDrop && !wasDrop_) {
-        // one wave of light from the spore out through the whole network
-        waveQ_ = std::log(camD_ * 0.003f);
-        waveSpeed_ = (g_ + 0.8f - waveQ_) / 3.4f;
-        waveAmp_ = 0.75f;
+    // foreseen, the light draws in along the threads to the spore; on the hit it goes out as a wave through all of
+    // the network, then another on each bar
+    move_.move(isDrop, music, overT_ < 0.f && !f.bare, wdt);
+    const bool coming = move_.how == DropMove::COMING;
+    gather_ = approach(gather_, coming ? smoothstepf(0.f, 0.6f, move_.s) : 0.f, coming ? 6.f : 3.f, wdt);
+    bool go = isDrop && !wasDrop_;
+    if (go) barBeat_ = music.hasSong ? std::round(music.beat) : 0.0;
+    else if (isDrop) {
+        if (music.hasSong) { if (music.beat >= barBeat_ + 4.0 || music.beat < barBeat_ - 1.0) { go = true; barBeat_ = std::round(music.beat); } }
+        else { barClock_ += wdt; if (barClock_ > 2.f) go = true; }
+    }
+    if (go) {
+        barClock_ = 0.f;
+        tintN_ = isDrop && !wasDrop_ ? 0 : tintN_ + 1;
+        launchWave(1.f, (tintN_ < 4 ? tintN_ : 4 + (tintN_ - 4) / 2) % 3); // (a long drop: a color every other bar)
+    }
+    // the drop over: its own color comes back the same way
+    if (!isDrop) {
+        const int last = waves_[(waveNext_ + 3) % 4].paint ? waves_[(waveNext_ + 3) % 4].tint : ground_;
+        if (last >= 0) launchWave(0.6f, -1);
     }
     wasDrop_ = isDrop;
-    dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 1.5f : 0.4f, dt);
-    const float life = smoothstepf(0.f, 1.f, dropAmt_);
-    if (waveAmp_ > 0.f) {
-        waveQ_ += waveSpeed_ * wdt;
-        if (waveQ_ > g_ + 1.f) waveAmp_ = approach(waveAmp_, 0.f, 0.8f, dt);
+    for (Wave& w : waves_) {
+        if (w.amp <= 0.f && !w.paint) continue;
+        w.q += 2.05f * wdt;
+        if (w.paint && w.q > std::max(g_, gc_) + 1.6f) { ground_ = w.tint; w.paint = false; } // past the last thread and the light under it
+        w.amp = std::max(0.f, w.amp - wdt * (w.q > g_ + 0.5f ? 0.9f : overT_ >= 0.f ? 2.f : 0.05f));
     }
     {
         const Palette target = paletteOf(variant_);
@@ -1165,67 +1302,54 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
     };
 
     // ---- The mushrooms: their state, the drop's wave reaching them, spores rising from their caps.
-    const float capGlow = (0.62f + 0.12f * wm + 0.35f * wp + 0.25f * life + 0.3f * swell_ + 0.4f * quadGlow_ + 0.25f * kickGlow_) * pal_.glow;
+    const float capGlow = (0.8f + 0.1f * wm + 0.14f * wp + 0.1f * swell_ + 0.15f * quadGlow_ + 0.12f * kickGlow_) * pal_.glow * (1.f - 0.15f * gather_);
     minst_.clear();
     struct Light { vec3 p; float r; vec3 c; float score; };
-    std::vector<Light> lights;
+    std::vector<Light> lights, auras; // (auras: the light in the air around the caps)
     std::vector<vec4> capSpots;   // where spores rise from (cap center, size)
+    // (they come up as the camera gets there, a moment behind the network: never cut by the screen's edge)
+    const float Gm = std::min(Gs, gc_ - 2.5f * away);
     for (Mushroom& m : shrooms_) {
-        const float h = shroomHeight(m, Gs);
-        if (h <= 0.f) { m.burst = false; continue; }
+        const float h = shroomHeight(m, Gm) * (m.form >= 0 ? formShown_[(size_t)m.form].k : 1.f);
+        if (h <= 0.f) continue;
         const vec3 base = myc::toWorld(m.x, m.z, -0.03 * h);
         const vec3 up = myc::normalAt(m.x, m.z);
         // the drop's wave climbing it, the cap flaring, a cloud of spores
         const float mq = std::log(std::max(std::sqrt(m.x * m.x + m.z * m.z), 1e-6f));
-        if (waveAmp_ > 0.4f && m.flareT > 3.f && waveQ_ > mq && waveQ_ < mq + 0.6f) m.flareT = 0.f;
+        for (const Wave& w : waves_)
+            if (w.amp > 0.3f && m.flareT > 1.f && w.q > mq && w.q < mq + 0.3f) m.flareT = 0.f;
         m.flareT += wdt;
         const float climb = m.flareT < 1.4f ? m.flareT / 0.9f : -1.f;
         m.flare = approach(m.flare, m.flareT > 0.7f && m.flareT < 2.f ? 1.f : 0.f, m.flareT < 2.f ? 4.f : 0.7f, dt);
         const vec3 capC = base + up * (h * 0.8f);
         const float px = pxOf(capC, h);
-        if (!m.burst && G > m.g && G < m.g + 0.6f && px > 4.f && overT_ < 0.f) {
-            // born: a burst of sparks as the cap opens
-            m.burst = true;
-            for (int i = 0; i < 14 && (int)spores_.size() < MAX_SPORES; i++) {
-                Spore s;
-                const vec3 dir = normalize(vec3(rng_.range(-1.f, 1.f), rng_.range(0.2f, 1.f), rng_.range(-1.f, 1.f)));
-                s.p = capC;
-                s.v = dir * (h * rng_.range(0.4f, 1.f));
-                s.age = -rng_.range(0.f, 0.3f);
-                s.life = rng_.range(0.8f, 1.6f);
-                s.size = h * rng_.range(0.02f, 0.04f);
-                s.seed = rng_.uniform();
-                s.col = lerp(pal_.cap[m.color], vec3(1.f), 0.4f) * 1.4f;
-                s.kind = 2;
-                spores_.push_back(s);
-            }
-        }
         if (m.flareT >= 0.8f && m.flareT - wdt < 0.8f) {
-            for (int i = 0; i < 40 && (int)spores_.size() < MAX_SPORES; i++) {
+            for (int i = 0; i < 16 && (int)spores_.size() < MAX_SPORES; i++) {
                 Spore s;
                 s.p = capC + vec3(rng_.range(-1.f, 1.f), rng_.range(0.f, 0.3f), rng_.range(-1.f, 1.f)) * (h * m.capR);
                 s.v = (up * rng_.range(0.15f, 0.45f) + vec3(rng_.range(-0.1f, 0.1f), 0.f, rng_.range(-0.1f, 0.1f))) * h;
                 s.age = -rng_.range(0.f, 0.5f);
                 s.life = rng_.range(3.f, 6.f);
-                s.size = h * rng_.range(0.012f, 0.025f);
+                s.size = h * rng_.range(0.012f, 0.025f) * 0.7f;
                 s.seed = rng_.uniform();
-                s.col = lerp(pal_.cap[m.color], pal_.pulse, 0.3f);
-                s.kind = 0;
+                s.col = lerp(tintAt(mq, m.color * 0.5f, pal_.cap[m.color]), pal_.pulse, 0.3f);
                 spores_.push_back(s);
             }
         }
         if (px < 1.2f || !inView(capC, h)) continue;
         if (px > 0.f) capSpots.push_back(vec4(capC.x, capC.y, capC.z, h));
-        const float open = shroomOpen(m, Gs);
+        const float open = shroomOpen(m, Gm);
+        const vec3 capCol = tintAt(mq, m.color * 0.5f, pal_.cap[m.color]);
         const float wilt = smoothstepf(0.f, 1.f, over_);
-        const float glow = capGlow * (1.f + 0.7f * m.flare) * (0.85f + 0.3f * m.seed);
+        const float glow = capGlow * (1.f + 0.22f * m.flare) * (0.85f + 0.3f * m.seed) * m.dim;
         const vec3 lean(std::cos(m.leanA) * m.lean, 0.f, std::sin(m.leanA) * m.lean);
         const float v[20] = {base.x, base.y, base.z, h, up.x, up.y, up.z, m.capR,
-                             pal_.cap[m.color].x, pal_.cap[m.color].y, pal_.cap[m.color].z, (float)m.type,
+                             capCol.x, capCol.y, capCol.z, (float)m.type,
                              open, glow, wilt, m.seed, lean.x, lean.y, lean.z, climb};
         minst_.insert(minst_.end(), v, v + 20);
+        auras.push_back({capC + up * (h * 0.03f), h * m.capR * 3.4f, capCol, 0.1f * glow * open * (1.f - 0.8f * wilt)});
         if (open > 0.3f) {
-            const vec3 lc = pal_.cap[m.color] * (glow * 0.55f * open * (1.f - 0.8f * wilt));
+            const vec3 lc = capCol * (glow * 0.55f * open * (1.f - 0.8f * wilt));
             lights.push_back({capC, h * m.capR * 1.3f, lc, px});
         }
     }
@@ -1234,7 +1358,7 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- Particles in the world: spores drifting up from the caps (from space: spore clouds drifting off).
     {
-        const float rate = (2.f + 4.f * wm + 14.f * wp + 30.f * life + 50.f * burst_) * (overT_ >= 0.f ? 0.2f : 1.f);
+        const float rate = (1.f + 1.5f * wm + 3.f * wp + 10.f * burst_) * (overT_ >= 0.f ? 0.2f : 1.f);
         if (!f.paused) sporeAcc_ += rate * wdt;
         sporeAcc_ = std::min(sporeAcc_, 60.f);
         while (sporeAcc_ >= 1.f && !capSpots.empty() && (int)spores_.size() < MAX_SPORES) {
@@ -1251,13 +1375,12 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
             s.size = h * rng_.range(0.008f, 0.018f);
             s.seed = rng_.uniform();
             s.col = lerp(pal_.threadTip, pal_.cap[rng_.irange(0, 2)], 0.5f);
-            s.kind = 0;
             spores_.push_back(s);
         }
         // from space: clouds of spores drifting off the glowing planet
         if (alt_ > 1.e5f && overT_ < 0.f && !f.paused) {
             const float k = smoothstepf(1.e5f, 1.e6f, alt_);
-            spaceAcc_ += (28.f + 30.f * wp + 50.f * life) * k * wdt;
+            spaceAcc_ += (6.f + 6.f * wp) * k * wdt;
             while (spaceAcc_ >= 1.f && (int)spores_.size() < MAX_SPORES) {
                 spaceAcc_ -= 1.f;
                 const float a = rng_.range(0.f, TAU), d = std::min(reach, 1.9e7f) * std::sqrt(rng_.uniform());
@@ -1271,10 +1394,31 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
                 s.size = camD_ * rng_.range(0.0012f, 0.003f);
                 s.seed = rng_.uniform();
                 s.col = lerp(pal_.threadTip, pal_.cap[rng_.irange(0, 2)], rng_.range(0.2f, 0.7f));
-                s.kind = 0;
                 spores_.push_back(s);
             }
         }
+        // the drop's waves lift spores off the ground as they pass: a veil of small lights that rises and drifts
+        if (!f.paused)
+            for (const Wave& w : waves_) {
+                if (w.amp < 0.2f || w.q > g_ + 0.35f || w.q < g_ - 2.6f) continue;
+                waveAcc_ += 150.f * w.amp * wdt;
+                while (waveAcc_ >= 1.f && (int)spores_.size() < MAX_SPORES) {
+                    waveAcc_ -= 1.f;
+                    const float a = rng_.range(0.f, TAU), d = std::exp(w.q + rng_.range(-0.12f, 0.06f));
+                    const float x = std::cos(a) * d, z = std::sin(a) * d;
+                    if (!inView(myc::toWorld(x, z), d * 0.1f)) { waveAcc_ += 0.6f; continue; }
+                    Spore s;
+                    const float un = std::max(d, camD_ * 0.12f);
+                    s.p = myc::toWorld(x, z, un * 0.01f);
+                    s.v = myc::normalAt(x, z) * (un * rng_.range(0.03f, 0.13f)) + vec3(std::cos(a), 0.f, std::sin(a)) * (un * rng_.range(0.f, 0.05f));
+                    s.age = 0.f;
+                    s.life = rng_.range(2.5f, 5.5f);
+                    s.size = camD_ * rng_.range(0.0016f, 0.0036f);
+                    s.seed = rng_.uniform();
+                    s.col = lerp(tintAt(w.q - 0.35f, rng_.uniform(), pal_.thread), vec3(1.f), rng_.range(0.05f, 0.35f)) * 0.9f;
+                    spores_.push_back(s);
+                }
+            }
         // a quad: a burst of spores from the network's heart
         if (burst_ > 0.95f) {
             for (int i = 0; i < 60 && (int)spores_.size() < MAX_SPORES; i++) {
@@ -1288,7 +1432,6 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
                 s.size = reach * rng_.range(0.004f, 0.009f);
                 s.seed = rng_.uniform();
                 s.col = lerp(pal_.threadTip, pal_.pulse, rng_.uniform());
-                s.kind = 0;
                 spores_.push_back(s);
             }
             burst_ = 0.94f;
@@ -1297,7 +1440,6 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
             s.age += wdt;
             const float fl = std::sin(time_ * 1.3f + s.seed * 40.f);
             s.p += (s.v + vec3(fl, 0.f, std::cos(time_ * 1.1f + s.seed * 20.f)) * (s.size * 0.6f)) * wdt;
-            if (s.kind == 2) s.v = s.v * std::exp(-2.f * wdt);
         }
         spores_.erase(std::remove_if(spores_.begin(), spores_.end(), [](const Spore& s) { return s.age >= s.life; }), spores_.end());
     }
@@ -1347,18 +1489,39 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
     };
     {
         const float H = (float)skyT_.h;
+        // the forms on the left: each withdraws, over a second, once it comes to the scores
+        const float scoresX = (layout::LEFT_COLUMN[0] - viewC_.x) / viewH_.x;
+        for (Form& fm : formShown_) fm.right = -9.f;
+        auto reachR = [&](int form, float x, float zz, float half) { // its right side there
+            const vec3 d = myc::toWorld(x, zz) - eye_;
+            const float z = dot(d, look_);
+            if (z > 0.f) formShown_[(size_t)form].right = std::max(formShown_[(size_t)form].right, (dot(d, camR_) + half) / (z * tanH_ * aspect_));
+        };
+        for (const Plant& pl : plants_) {
+            static const float HALF[9] = {0.3f, 0.6f, 0.25f, 0.5f, 0.5f, 0.5f, 1.f, 0.95f, 0.3f}; // (their half widths, by kind)
+            if (pl.form >= 0) reachR(pl.form, pl.x, pl.z, pl.s * HALF[pl.kind]);
+        }
+        for (const Mushroom& m : formShrooms_) reachR(m.form, m.x, m.z, m.h0 * 0.8f);
+        for (Form& fm : formShown_) {
+            const bool in = fm.right > -8.f && fm.right < scoresX + (fm.k > 0.5f ? 0.02f : 0.f);
+            fm.k = std::clamp(fm.k + (in ? dt : -dt) / 1.1f, 0.f, 1.f);
+        }
         for (const Plant& pl : plants_) {
             const float s = pl.s;
             const vec3 base = myc::toWorld(pl.x, pl.z);
             const float d = length(base - eye_);
             const float px = s / (pxK * std::max(d, 1e-9f));
-            const float a = smoothstepf(2.5f, 6.f, px) * (1.f - smoothstepf(H * 0.3f, H * 0.6f, px)) * smoothstepf(0.6f * s, 1.6f * s, d) *
+            float a = smoothstepf(2.5f, 6.f, px) * (1.f - smoothstepf(H * 0.3f, H * 0.6f, px)) * smoothstepf(0.6f * s, 1.6f * s, d) *
                             smoothstepf(0.55f * camD_, 0.95f * camD_, d) *
                             (1.f - macro_ * smoothstepf(3.f * camD_, 8.f * camD_, d)) *   // out of focus far behind a macro
                             (pl.kind == 5 ? 1.f - smoothstepf(H * 0.1f, H * 0.2f, px) : pl.kind == 4 ? 1.f - smoothstepf(H * 0.14f, H * 0.26f, px) : 1.f);
-            if (a <= 0.01f || !inView(base + vec3(0.f, s, 0.f), s * 2.f)) continue;
+            if (pl.form >= 0) // (a form on the left: it may stand large, and near)
+                a = smoothstepf(2.5f, 6.f, px) * (pl.kind == 8 ? 1.f : 1.f - smoothstepf(H * 0.6f, H * 1.1f, px)) * smoothstepf(0.3f * camD_, 0.5f * camD_, d) *
+                    smoothstepf(0.f, 1.f, formShown_[(size_t)pl.form].k);
+            if (a <= 0.01f || !inView(base + vec3(0.f, s, 0.f), s * 3.f)) continue;
             const float rho = std::sqrt(pl.x * pl.x + pl.z * pl.z);
-            const float under = std::exp(-sq(rho / (reach * 0.8f))) * 0.9f * (1.f - over_) * pal_.glow;
+            float under = std::exp(-sq(rho / (reach * 0.8f))) * 0.9f * (1.f - over_) * pal_.glow;
+            under = under * 0.55f + 0.9f * waveLight(std::log(std::max(rho, 1e-6f))) * smoothstepf(4.f, 1.f, rho / reach);
             Rng pr((uint64_t)(pl.seed * 1e9) + 7);
             const float sw = std::sin(windPhase_ * 1.3f + pl.seed * 30.f) * (0.06f + 0.1f * wp);
             switch (pl.kind) {
@@ -1375,29 +1538,42 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
                 break;
             }
             case 1: {   // a moss cushion
-                const vec3 cl = base - vec3(0.f, s * 0.2f, 0.f);
-                const int n = pr.irange(5, 9);
+                // a cushion: low and round, a few balls sunk into one another
+                const int n = pr.irange(5, 8);
                 for (int i = 0; i < n; i++) {
-                    const float aa = pr.range(0.f, TAU), dd = pr.range(0.f, 0.45f) * s;
-                    const vec3 o(std::cos(aa) * dd, pr.range(0.05f, 0.25f) * s, std::sin(aa) * dd);
-                    puff(base + o, s * pr.range(0.22f, 0.36f), pal_.floraLit * pr.range(0.85f, 1.2f), pr.uniform(), cl, a, 1, under);
+                    const float aa = pr.range(0.f, TAU), dd = std::sqrt(pr.uniform()) * 0.5f * s, r0 = s * (0.4f - 0.36f * dd / s) * pr.range(0.8f, 1.1f);
+                    puff(base + vec3(std::cos(aa) * dd, r0 * 0.25f, std::sin(aa) * dd), r0, lerp(pal_.moss, pal_.floraLit, pr.range(0.3f, 0.9f)), pr.uniform(),
+                         base - vec3(0.f, s * 0.4f, 0.f), a, 1, under);
                 }
                 break;
             }
             case 2:     // a pebble
-                puff(base + vec3(0.f, s * 0.12f, 0.f), s * pr.range(0.25f, 0.4f), pal_.rock * pr.range(0.8f, 1.2f), pr.uniform(),
+                puff(base + vec3(0.f, s * 0.02f, 0.f), s * pr.range(0.25f, 0.4f) * 0.6f, pal_.rock * pr.range(0.8f, 1.2f), pr.uniform(),
                      base - vec3(0.f, s, 0.f), a, 2, under);
                 break;
             case 3:     // a grass tuft
                 glow(base, s * 0.6f, lerp(pal_.flora, pal_.floraLit, 0.5f) * 0.9f, a * (1.f - smoothstepf(H * 0.12f, H * 0.25f, px)), 3, pl.seed, sw);
                 break;
             case 4: {   // a bush
-                const vec3 cl = base;
-                const int n = pr.irange(5, 8);
+                // a bush: a full round mass down to the ground, small balls of leaves breaking its outline
+                const int n = pr.irange(9, 13);
+                const float wd = pr.range(0.34f, 0.5f), ht = pr.range(0.45f, 0.75f);
                 for (int i = 0; i < n; i++) {
-                    const float aa = pr.range(0.f, TAU), dd = pr.range(0.f, 0.4f) * s;
-                    const vec3 o(std::cos(aa) * dd, pr.range(0.2f, 0.6f) * s, std::sin(aa) * dd);
-                    puff(base + o, s * pr.range(0.2f, 0.32f), pal_.flora * pr.range(0.8f, 1.15f), pr.uniform(), cl, a, 0, under);
+                    const float aa = i * 2.4f + pr.range(-0.4f, 0.4f), k = (i + 0.5f) / n, dd = std::sqrt(1.f - k * k) * wd * s;
+                    puff(base + vec3(std::cos(aa) * dd, k * ht * s, std::sin(aa) * dd), s * lerpf(0.34f, 0.22f, k) * pr.range(0.8f, 1.2f),
+                         lerp(pal_.flora, pal_.floraLit, 0.35f * k) * pr.range(0.8f, 1.2f), pr.uniform(), base + vec3(0.f, 0.1f * s, 0.f), a, 0, under);
+                }
+                break;
+            }
+            case 7:     // a fern
+                glow(base - vec3(0.f, s * 0.06f, 0.f), s, lerp(pal_.flora, pal_.floraLit, 0.45f), a, 13, pl.seed, sw * 0.6f);
+                break;
+            case 8: {   // a great tree: its foot, its trunk, its crown far up
+                glow(base - vec3(0.f, s * 0.05f, 0.f), s, lerp(pal_.bark, pal_.rock, 0.35f), a, 14, pl.seed, 0.f);
+                for (int i = 0; i < 12; i++) {
+                    const float k = (i + 0.5f) / 12.f, aa2 = i * 2.4f, rr = 0.6f * s * std::sin(PI * (0.2f + 0.7f * k));
+                    puff(base + vec3(std::cos(aa2) * rr, s * lerpf(1.55f, 2.5f, k), std::sin(aa2) * rr), s * lerpf(0.5f, 0.32f, k), lerp(pal_.flora, pal_.floraLit, 0.3f * k), pr.uniform(),
+                         base + vec3(0.f, 1.8f * s, 0.f), a, 0, under * 0.3f);
                 }
                 break;
             }
@@ -1406,13 +1582,14 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
                      under);
                 break;
             default: {  // a tree: a trunk, a round crown of puffs
-                const float th = s * pr.range(1.1f, 1.6f);
-                glow(base, th * 0.5f, pal_.bark, a, 10, pl.seed, 0.09f, 0.f);
-                const vec3 cc = base + vec3(0.f, th * 0.95f, 0.f);
-                const int n = pr.irange(6, 10);
+                // a tall tree: a slender trunk, its leaves in a few tiers of balls, wide low down, light at the top
+                const float th = s * pr.range(1.5f, 2.4f), cw = s * pr.range(0.3f, 0.44f), y0 = pr.range(0.42f, 0.6f);
+                glow(base, th * 0.5f, lerp(pal_.bark, pal_.mist, 0.25f), a, 10, pl.seed, pr.range(0.028f, 0.045f), 0.f);
+                const int n = pr.irange(8, 11);
                 for (int i = 0; i < n; i++) {
-                    const vec3 o(pr.range(-0.35f, 0.35f) * s, pr.range(-0.25f, 0.3f) * s, pr.range(-0.35f, 0.35f) * s);
-                    puff(cc + o, s * pr.range(0.2f, 0.3f), pal_.flora * pr.range(0.75f, 1.1f), pr.uniform(), cc - vec3(0.f, s * 0.2f, 0.f), a, 0, under * 0.6f);
+                    const float k = (i + 0.5f) / n, aa = i * 2.4f + pr.range(-0.5f, 0.5f), rr = cw * std::sin(PI * (0.22f + 0.72f * k)) * pr.range(0.5f, 1.f);
+                    puff(base + vec3(std::cos(aa) * rr, th * lerpf(y0, 1.02f, k), std::sin(aa) * rr), s * pr.range(0.24f, 0.36f) * lerpf(1.1f, 0.65f, k),
+                         lerp(pal_.flora, pal_.floraLit, 0.3f * k) * pr.range(0.75f, 1.15f), pr.uniform(), base + vec3(0.f, th * 0.6f, 0.f), a, 0, under * 0.4f);
                 }
                 break;
             }
@@ -1426,15 +1603,15 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
             if (a > 0.01f && inView(p, h.w)) glow(p, h.h, lerp(pal_.bark, pal_.rock, 0.5f) * 0.8f, a * world, 11, h.seed, 0.f);
         }
         // hot-air balloons over the valley, glowing from their burners
-        if (alt_ < 4.e4f) {
-            static const unsigned BAL[6] = {0xff3b4a, 0xffc61a, 0x2a8cff, 0xa64cff, 0xff7a1a, 0x18c8a8};
+        const float ballK = smoothstepf(25.f, 120.f, alt_); // (specks from the ground: none)
+        if (alt_ < 4.e4f && ballK > 0.f) {
             Rng br(0xBA11ull);
-            for (int i = 0; i < 9; i++) {
+            for (int i = 0; i < 4; i++) {
                 const float f = br.range(600.f, 4500.f), rr = br.range(-3500.f, 800.f);
                 const float hh = br.range(250.f, 1400.f);
                 const vec3 q = fwdH * f + rightH * rr;
                 const vec3 p = myc::toWorld(q.x + time_ * 1.2f, q.z, hh + std::sin(time_ * 0.3f + i) * 5.f);
-                glow(p, br.range(11.f, 17.f), ugl::toLinear(hex(BAL[i % 6])), world, 7, br.uniform(), time_ + i * 1.7f);
+                glow(p, br.range(11.f, 17.f), pal_.cap[i % 3] * 0.8f, world * ballK, 7, br.uniform(), time_ + i * 1.7f);
             }
         }
         // airliners at cruising height, their lights blinking
@@ -1467,13 +1644,15 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
             const float hs = std::max(0.00025f, camD_ * 0.004f);
             const float hb = (0.55f + 0.5f * heart_ + 0.3f * spurt_) * (1.f - 0.8f * over_) * std::exp(-std::max(0.f, G - 6.f) * 0.25f);
             glow(vec3(0.f, 0.00012f, 0.f), hs, lerp(pal_.threadTip, vec3(1.f), 0.3f), hb * world, 0, 0.f, 0.f);
+            if (gather_ > 0.01f) glow(vec3(0.f, 0.00012f, 0.f), hs * (3.f + 5.f * gather_), lerp(tintAt(waves_[0].q - 9.f, 0.5f, pal_.thread), pal_.threadTip, 0.35f), 0.45f * gather_ * world, 0, 0.f, 0.f);
             if (heart_ > 0.05f) glow(vec3(0.f, 0.00012f, 0.f), hs * 2.5f, pal_.threadTip, heart_ * 0.5f * world, 9, 0.f, 0.f);
         }
+        for (const Light& a : auras) glow(a.p, a.r, a.c, a.score, 0, 0.f, 0.f);
         for (const Spore& s : spores_) {
             if (s.age < 0.f) continue;
             const float t = s.age / s.life;
             const float a = smoothstepf(0.f, 0.1f, t) * (1.f - smoothstepf(0.6f, 1.f, t)) * (0.75f + 0.25f * std::sin(time_ * 3.f + s.seed * 40.f));
-            glow(s.p, s.size, s.col, a * world, s.kind == 2 ? 2 : 0, s.seed, 0.f);
+            glow(s.p, s.size, s.col, a * world, 0, s.seed, 0.f);
         }
     }
 
@@ -1485,9 +1664,25 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
     const float macro = macro_;
     const float mistK = (1.f / (lerpf(lerpf(14.f, 40.f, smoothstepf(1.f, 300.f, camD_)), 4.5f, macro) * camD_)) *
                         (1.f - smoothstepf(1000.f, 20000.f, camD_));
+    float wv[16] = {};
+    float ta[20] = {}, tb[15] = {};
+    auto putTint = [&](int i, int t) {
+        const vec3 a = t < 0 ? pal_.thread : ugl::toLinear(hex(TINTS[wrapV(variant_)][t % 3][0])), b = t < 0 ? pal_.thread : ugl::toLinear(hex(TINTS[wrapV(variant_)][t % 3][1]));
+        ta[i * 4] = a.x; ta[i * 4 + 1] = a.y; ta[i * 4 + 2] = a.z; ta[i * 4 + 3] = t < 0 ? 0.f : 1.f;
+        tb[i * 3] = b.x; tb[i * 3 + 1] = b.y; tb[i * 3 + 2] = b.z;
+    };
+    putTint(0, ground_);
+    for (int i = 0; i < 4; i++) { // the oldest first
+        const Wave& w = waves_[(waveNext_ + i) % 4];
+        wv[i * 4] = w.q; wv[i * 4 + 1] = w.amp; wv[i * 4 + 2] = w.paint ? 1.f : 0.f;
+        putTint(i + 1, w.tint);
+    }
     auto setLight = [&](GLuint p) {
+        glUniform4fv(glGetUniformLocation(p, "uWaves"), 4, wv);
+        glUniform4fv(glGetUniformLocation(p, "uTintA"), 5, ta);
+        glUniform3fv(glGetUniformLocation(p, "uTintB"), 5, tb);
         set3f(p, "uEye", eye_);
-        set3f(p, "uMoonDir", moonDir_);
+        set3f(p, "uMoonDir", moonLight_);
         set3f(p, "uMoonC", pal_.moonC * (0.55f + 0.05f * wp));
         set3f(p, "uAmbC", pal_.ambient);
         set3f(p, "uMistC", pal_.mist);
@@ -1519,13 +1714,14 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
     set2f(progSky_, "uTan", tanH_ * aspect_, tanH_);
     set1f(progSky_, "uPix", pxK);
     set1f(progSky_, "uStars", pal_.stars);
+    set4f(progSky_, "uMoonS", moonS_.x, moonS_.y, moonS_.z, 0.f);
+    set3f(progSky_, "uMossLit", pal_.floraLit);
+    set1f(progSky_, "uDrift", cloudDrift_ * 0.0012f);
+    set1f(progSky_, "uCamD", camD_);
     set1f(progSky_, "uHills", 1.f - smoothstepf(30.f, 1500.f, alt_));
-    set1f(progSky_, "uGlow", 0.3f * wp + 0.5f * life);
     set1f(progSky_, "uReach", reach);
-    set1f(progSky_, "uPoolK", pal_.pool * (0.22f + 0.1f * wp + 0.15f * life + 0.25f * waveAmp_ * 0.5f + 0.15f * heart_) * (1.f - 0.85f * over_));
-    set1f(progSky_, "uOver", over_);
+    set1f(progSky_, "uPoolK", pal_.pool * (0.25f + 0.04f * wp + 0.1f * heart_ + 0.06f * swell_) * (1.f - 0.3f * gather_) * (1.f - 0.85f * over_));
     set3f(progSky_, "uSunDir", sunDir_);
-    set3f(progSky_, "uMoonLit", normalize(look_ * -1.f + camR_ * 0.7f + camU_ * 0.35f));
     set3f(progSky_, "uSkyTop", pal_.skyTop);
     set3f(progSky_, "uSkyLow", pal_.skyLow);
     set3f(progSky_, "uDusk", pal_.dusk);
@@ -1539,10 +1735,7 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progSky_, "uLand", pal_.land);
     set3f(progSky_, "uOcean", pal_.ocean);
     set3f(progSky_, "uCity", pal_.city);
-    set3f(progSky_, "uPoolC", pal_.thread);
     {
-        const vec3 mc = moonDir_ * 3.5e8f;
-        set4f(progSky_, "uMoon", mc.x, mc.y, mc.z, 2.3e7f);
         set4f(progSky_, "uVillage", villageW_.x, villageW_.y, villageW_.z, 230.f);
         float lp[24] = {}, lc[24] = {};
         for (size_t i = 0; i < lights.size(); i++) {
@@ -1588,7 +1781,6 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progPuff_, "uCamR", camR_);
         set3f(progPuff_, "uCamU", camU_);
         set1f(progPuff_, "uPx", pxK);
-        set3f(progPuff_, "uRimC", pal_.thread * 0.6f);
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
         glBindVertexArray(puffVao_);
@@ -1619,7 +1811,7 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
         std::vector<std::pair<float, int>> order;
         order.reserve(clouds_.size());
         const float drift = cloudDrift_;
-        const float highK = 1.f - smoothstepf(6.e4f, 2.e5f, alt_);
+        const float highK = (1.f - smoothstepf(6.e4f, 2.e5f, alt_)) * smoothstepf(60.f, 500.f, alt_); // (from the ground: the sky shader's long thin ones alone)
         const float step = std::min(dt, 0.1f) / 1.2f;   // a full fade in some 1.2 s at least
         cloudsOn_ = false;
         for (size_t i = 0; i < clouds_.size(); i++) {
@@ -1633,7 +1825,8 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
             // drop: its angular speed, the camera's speed over its distance), so it never flashes by
             const float sweep = length(eyeVel_) / std::max(dEye, 1.f);
             const float want = smoothstepf(clouds_[i].r * 1.2f, clouds_[i].r * 3.5f, std::min(dEye, dAhead)) * smoothstepf(0.6f, 2.f, rPx) *
-                               (1.f - smoothstepf(0.25f, 0.8f, sweep)) * highK;
+                               (1.f - smoothstepf(0.25f, 0.8f, sweep)) * highK *
+                               smoothstepf(1.4f, 2.6f, std::min(dEye, dAhead) / camD_); // (beyond the network, never over it)
             float& ca = cloudA_[i];
             // (out of the view it may change at once: nobody sees it, and it comes in faint if it sweeps in)
             ca = ca < 0.f || !inView(p, clouds_[i].r) ? want : ca + std::clamp(want - ca, -step, step);
@@ -1694,9 +1887,10 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progSea_, "uPix", pxK);
         set1f(progSea_, "uCloudY", CLOUD_Y);
         set1f(progSea_, "uDrift", seaDrift_);
-        set1f(progSea_, "uFade", 0.6f * smoothstepf(0.f, 1.f, seaA_));
+        set1f(progSea_, "uFade", 0.42f * smoothstepf(0.f, 1.f, seaA_));
         set3f(progSea_, "uCloudLit", pal_.cloudLit);
         set3f(progSea_, "uCloudShade", pal_.cloudShade);
+        glDepthMask(GL_FALSE); // (sheer: the threads shine through it)
         ugl::drawFullscreen();
     }
     glDepthMask(GL_FALSE);
@@ -1715,13 +1909,16 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progThread_, "uG", Gs);
         set1f(progThread_, "uPx", pxK);
         set1f(progThread_, "uNear", camD_);
-        set3f(progThread_, "uThreadC", pal_.thread);
         set3f(progThread_, "uTipC", pal_.threadTip);
         set3f(progThread_, "uPulseC", pal_.pulse);
-        set1f(progThread_, "uBright", lerpf(1.f, 0.8f, smoothstepf(2.e4f, 2.e6f, alt_)) * (0.6f + 0.1f * wm + 0.25f * wp + 0.2f * life + 0.25f * swell_ + 0.3f * quadGlow_ + 0.2f * heart_) * pal_.glow * world);
+        flowDir_ = approach(flowDir_, gather_ > 0.02f && move_.how == DropMove::COMING ? -1.f : 1.f, 2.5f, dt);
+        flow_ = std::fmod(flow_ + wdt * (0.16f + 0.12f * wm + 0.16f * wp) * flowDir_ * (flowDir_ < 0.f ? 2.2f : 1.f) + 64.f, 64.f);
+        set1f(progThread_, "uFlow", flow_);
+        set1f(progThread_, "uFlowDir", flowDir_);
+        set1f(progThread_, "uFlowK", (0.6f + 0.25f * wm + 0.35f * wp + 0.5f * gather_) * (1.f - over_));
+        set1f(progThread_, "uBright", (1.f + 0.06f * wm + 0.1f * wp + 0.1f * swell_ + 0.12f * quadGlow_ + 0.08f * heart_ - 0.25f * std::max(gather_, move_.s)) * (1.f + 0.3f * smoothstepf(1.e6f, 1.e7f, alt_)) * pal_.glow * world);
         set1f(progThread_, "uOver", smoothstepf(0.f, 1.f, over_));
         glUniform4fv(glGetUniformLocation(progThread_, "uPulse"), 6, pu);
-        set4f(progThread_, "uWave", waveQ_, waveAmp_, 0.45f, 0.f);
         glBlendFunc(GL_ONE, GL_ONE);
         glBindVertexArray(threadVao_);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, threadCount_);
@@ -1734,6 +1931,7 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
         set3f(progGlow_, "uCamR", camR_);
         set3f(progGlow_, "uCamU", camU_);
         set1f(progGlow_, "uPx", pxK);
+        set3f(progGlow_, "uMossF", pal_.floraLit);
         glBindVertexArray(glowVao_);
         glBindBuffer(GL_ARRAY_BUFFER, glowVbo_);
         glBufferData(GL_ARRAY_BUFFER, ginst_.size() * sizeof(float), ginst_.data(), GL_STREAM_DRAW);
@@ -1783,7 +1981,7 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progComp_, "uCamU", camU_);
     set2f(progComp_, "uTan", tanH_ * aspect_, tanH_);
     set2f(progComp_, "uRes", (float)width_, (float)height_);
-    set1f(progComp_, "uBloomK", pal_.bloom * (1.f + 0.25f * wp + 0.3f * life + 0.4f * quadGlow_) * world);
+    set1f(progComp_, "uBloomK", pal_.bloom * (0.9f + 0.1f * wp + 0.15f * quadGlow_) * world);
     set1f(progComp_, "uTwinkle", 0.25f + 0.15f * wm + 0.2f * wp);
     set1f(progComp_, "uTime", time_);
     set1f(progComp_, "uSat", 1.08f);
@@ -1797,7 +1995,7 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
         set3f(progVeil_, "uRail", lerp(pal_.thread * 0.45f, bridge_.ink * 0.4f, bridge));
-        set1f(progVeil_, "uWellA", 0.8f);
+        set1f(progVeil_, "uWellA", 0.87f);
         set1f(progVeil_, "uColA", 0.5f * world);
         set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);

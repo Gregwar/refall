@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "dropmove.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
 
@@ -38,8 +39,8 @@ float growthOf(float lines);  // lines (on the 50-line scale) -> G
 // The network, grown once per game from a seed (network.cpp). Every thread carries the growth at which it is born,
 // and the shaders reveal it against the growth uniform: nothing is rebuilt while it grows.
 struct MycNet {
-    // Threads: 16 floats each: A (world) + width | B (world) + kind (0 cord, 1 hypha, 2 hair, 3 fusion, 4 knot) |
-    // birth g0, g1, pulse coordinate q0, q1 | lineage hash, thickness class, ln(distance), 0.
+    // Threads: 16 floats a piece: A (world) + width | B (world) + kind (0 a cord, 1 another) | birth g0, g1, pulse
+    // coordinate q0, q1 | hash, class (1 a cord .. 0 a hair), ln(distance), its slope along the piece.
     std::vector<float> seg;
     // Places along the threads where mushrooms can come up: the plane's x, z, the growth that reaches it, q.
     struct Site { float x, z, g, q; };
@@ -99,8 +100,9 @@ private:
         float g, h0, capR;   // born at growth g, its height then (m), its cap's radius (in heights)
         float seed, lean, leanA;
         int type, color;
+        float dim = 1.f;     // a share of the light (those away from the network)
+        int form = -1;       // the form on the left it belongs to
         float flare = 0.f, flareT = 99.f;
-        bool burst = false;
     };
     std::vector<Mushroom> shrooms_;
     void planMushrooms();
@@ -109,10 +111,14 @@ private:
     std::vector<float> minst_;
 
     // ---- Ground cover at every scale (moss, grass, ferns, bushes, trees), placed once.
-    struct Plant { float x, z, s, seed; int level, kind; };
+    struct Plant { float x, z, s, seed; int kind, form = -1; };
     std::vector<Plant> plants_;
     float macro_ = 1.f;          // 1 at the macro start (the first centimeter), 0 from some 30 cm on
     void buildFlora();
+    void buildForms();                    // the forms on the left of the view
+    std::vector<Mushroom> formShrooms_;   // their mushrooms
+    struct Form { float k = 0.f, right = -9.f; };   // how far it is shown, its right side on the screen
+    std::vector<Form> formShown_;
     std::vector<float> finst_;   // puffs (sphere billboards)
     // ---- Houses of a village, for scale.
     struct House { float x, z, w, h, seed; int kind; };
@@ -126,24 +132,37 @@ private:
     float gc_ = -99.f, gcVel_ = 0.f;   // the growth the camera frames (it lags behind a spurt)
     float pull_ = 0.f;                 // around a song (setup / teardown): the camera framing a little more (log reach)
     float alt_ = 1.f, camD_ = 1.f;
-    vec3 moonDir_{0, 0.2f, -1}, sunDir_{0, -1, 0};
+    vec3 sunDir_{0, -1, 0};
     void updateCamera(float dt);
     vec2 toBoard(const vec3& world) const;
 
     // ---- Pulses of light out along the threads (q: the pulse coordinate, ~ ln of the distance along the threads).
     struct Pulse { float q, speed, amp, frac, width; };
     std::vector<Pulse> pulses_;
-    float waveQ_ = -99.f, waveSpeed_ = 1.f, waveAmp_ = 0.f;   // the drop's wave
+    // The drop's waves, one a bar: ln(distance), strength, the color it leaves; the light gathered before it
+    struct Wave { float q = -99.f, amp = 0.f; bool paint = false; int tint = -1; };
+    Wave waves_[4];
+    int waveNext_ = 0;                   // (the oldest's place too)
+    int ground_ = -1, tintN_ = 0;        // the network's color under the waves (-1 its own), the drop's wave count
+    bool launchWave(float amp, int tint);
+    vec3 tintAt(float lr, float mix, const vec3& own) const;
+    double barBeat_ = 0.0;
+    float barClock_ = 0.f, gather_ = 0.f, waveAcc_ = 0.f;
+    DropMove move_;
+    float flow_ = 0.f, flowDir_ = 1.f;   // the lights running in the threads
+    float waveLight(float lr) const;     // the waves' light at a distance
+    vec4 moonS_{0, 0, 0, 0};             // the moon on the screen (tangents): x, y, radius
+    vec3 moonLight_{0, 1, 0};
     double lastBeat_ = -1.0;
     int beatCount_ = 0;
     float beatClock_ = 0.f;
 
-    // ---- Particles in the world: spores, sparks.
-    struct Spore { vec3 p, v; float age, life, size, seed; vec3 col; int kind; };
+    // ---- Particles in the world: spores.
+    struct Spore { vec3 p, v; float age, life, size, seed; vec3 col; };
     std::vector<Spore> spores_;
     float sporeAcc_ = 0.f, spaceAcc_ = 0.f;
     std::vector<float> ginst_;
-    // ---- Clouds: toon cumulus in a layer.
+    // ---- Clouds: soft banks in a layer.
     struct Puff { vec3 p; float r, seed; };
     std::vector<Puff> clouds_;
     std::vector<float> cloudA_;  // each puff's opacity, eased toward its wanted one at a limited rate (-1: unset)
@@ -214,7 +233,7 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
     bool dropMode_ = false, wasDrop_ = false;
-    float dropAmt_ = 0.f, swell_ = 0.f;
+    float swell_ = 0.f;
     float kickIn_ = 0.f, kickGlow_ = 0.f;
     float quadGlow_ = 0.f, heart_ = 0.f;
     float windPhase_ = 0.f;
