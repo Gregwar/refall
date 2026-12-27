@@ -48,6 +48,9 @@ bool setScreen(int width, int height);
 // These floors are the screen's: where the picture is drawn with fewer pixels than it (the web's adaptive resolution,
 // renderShare under 1), the letters shrink with it, or they would grow on the screen and run into each other.
 inline float renderShare = 1.f;
+// A touch screen in use (the web on a phone or a tablet): the frame's pixels in a CSS pixel, what fingers and small letters
+// are measured in; 0: not touched.
+inline float touchPx = 0.f;
 inline float hudScale(int width, int height) {
     const float byH = height / 900.f, one = renderShare;
     if (!compact) return byH > one ? byH : one;

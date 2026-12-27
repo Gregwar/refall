@@ -6,6 +6,8 @@
 #include <functional>
 #include <string>
 
+#include "pointer.hpp"
+
 struct GLFWwindow;
 
 namespace web {
@@ -52,6 +54,15 @@ void setGpuPreference(int gpu);
 std::string gfxParam();
 // ?lite=1 / ?lite=0 in the page's address: the universes' light versions forced on or off (-1: neither)
 int liteOverride();
+
+// ---- A touch screen. The page says whether it is what one plays with (a touch: yes; a key, a gamepad: no more) and sends
+// the touches on the picture; the game says what shows, so that the page puts its pad over play only.
+bool touching();
+float cssPx();       // the canvas's pixels in a CSS pixel
+Pointer& pointer();
+bool slowPressed(); // the pad's SLOW (the bonus), since last asked
+enum TouchMode { TOUCH_HOME, TOUCH_MENU, TOUCH_PLAY, TOUCH_BREAK, TOUCH_PAUSE }; // (home: the screens with a corner free for the full screen's button)
+void setTouchMode(TouchMode m, bool slowReady); // (slowReady: the bonus full, its button lit)
 
 } // namespace web
 #endif

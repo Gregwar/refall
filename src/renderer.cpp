@@ -1145,7 +1145,14 @@ void Renderer::letterCard(Universe& u, double time) {
         g.box = text_.measure(lb);
         return g;
     };
-    Big bt = bigOf(t, h_ * 0.075f), bu = bigOf(un, h_ * 0.022f);
+    Big bt = bigOf(t, h_ * 0.075f);
+    float under = h_ * 0.022f;
+    if (t && layout::compact) { // (upright, a title made smaller to fit: the universe under it smaller still)
+        text::Line lt;
+        style(u, *t, lt);
+        under = std::min(under, 0.62f * bt.k * text_.measure(lt).cap);
+    }
+    Big bu = bigOf(un, under);
     const float gap = h_ * 0.035f;
     const float tH = t ? bt.box.y1 - bt.box.y0 : 0.f, uH = un ? bu.box.y1 - bu.box.y0 : 0.f;
     const float top = h_ * 0.45f - (tH + gap + uH) * 0.5f;

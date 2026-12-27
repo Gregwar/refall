@@ -59,6 +59,8 @@ public:
         typed_.clear();
     }
     void testPress(Action a) { down_[a] = true; repeat_[a] = 1; }
+    // The same in play: what a touch means, pressed for this frame (`steps` at once for a selection).
+    void press(Action a, int steps = 1) { down_[a] = true; repeat_[a] = steps; }
     void testType(const std::string& s) { typed_ += s; }
     // The text typed this frame (printable ASCII), and the clipboard (Ctrl+V).
     const std::string& typed() const { return typed_; }

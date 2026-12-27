@@ -268,6 +268,7 @@ void MenuLook::planets(float on, float here) {
     for (int i = n() - 1; i >= 0; i--) { // from the farthest
         const Seat& q = seats_[(size_t)i];
         if (q.r <= 0.f) continue;
+        hit(q.x - q.r, q.y - q.r, 2 * q.r, 2 * q.r, Menu::T_LEVEL, i);
         const Level& l = v.levels[(size_t)i];
         const Lit& a = lit_[(size_t)i];
         const float x = X(q.x), y = Y(q.y);
@@ -308,7 +309,8 @@ void MenuLook::marks(float on) {
 
 void MenuLook::top(float a) {
     const bool pt = v.portrait;
-    const float x0 = pt ? 70.f : 110.f, y = pt ? TOP + 96 : 100, sz = 40;
+    const float edge = pt ? 70.f : 110.f, x0 = edge + (touch() ? 90.f : 0.f), y = pt ? TOP + 96 : 100, sz = 40;
+    back(edge + 11, y - 14);
     if (diffWas_ != v.diff && diffWas_ >= 0) diffT_ = 0.f;
     diffWas_ = v.diff;
     diffT_ += v.dt;
@@ -319,19 +321,21 @@ void MenuLook::top(float a) {
         const float s = ease(7610 + d, d == v.diff ? 1.f : 0.f, 14.f);
         fade(a * std::max(all, s > 0.5f ? 1.f : 0.f));
         const float w = text(s > 0.5f ? BOLD : REG, difficultyName(d), lerpf(d == v.diff ? x0 : x, x, all), y, pt ? 38 : sz, hex(0xffffff, lerpf(0.6f, 1.f, s)), -1, 0.12f);
+        const float at = lerpf(d == v.diff ? x0 : x, x, all);
+        if (all > 0.7f || d == v.diff) hit(at - 13, y - 60, w + (pt ? 26 : 46), 92, Menu::T_DIFFICULTY, d);
         x += w + (pt ? 26 : 46);
     }
     // the best run
     fade(a * (pt ? 1.f - all : 1.f));
     if (v.bestRun > 0) {
-        const float w = text(BOLD, text::thousands(v.bestRun), VW - x0, y, sz, WHITE, 1, 0.02f);
-        text(REG, "BEST RUN", VW - x0 - w - 20, y, 30, hex(0xffffff, 0.75f), 1, 0.12f);
+        const float w = text(BOLD, text::thousands(v.bestRun), VW - edge, y, sz, WHITE, 1, 0.02f);
+        text(REG, "BEST RUN", VW - edge - w - 20, y, 30, hex(0xffffff, 0.75f), 1, 0.12f);
     }
     // the perfect clears: how many, with the whole voyage only
     if (v.perfects > 0 && wideE_ > 0.f) {
         fade(a * ss(0.5f, 1.f, wideE_));
-        const float w = text(BOLD, std::to_string(v.perfects), VW - x0, y + 58, 36, GOLD, 1);
-        disc(VW - x0 - w - 28, y + 46, 9, GOLD);
+        const float w = text(BOLD, std::to_string(v.perfects), VW - edge, y + 58, 36, GOLD, 1);
+        disc(VW - edge - w - 28, y + 46, 9, GOLD);
     }
     fade(a);
 }
@@ -358,6 +362,26 @@ void MenuLook::hints(float x, float y, float a) {
     since_ = there(Menu::CAMPAIGN) < 0.5f ? 0.f : since_ + v.dt;
     const float h = 38;
     const bool open = v.levels[(size_t)v.level].open;
+    if (touch()) { // (no keys: what they do, to be touched; the levels themselves are)
+        const float yb = v.portrait ? y + 40 : 806, near = hold_ > 0.f ? 0.f : 1.f - ss(0.f, 0.45f, wideE_), far = wide_ && hold_ <= 0.f ? ss(0.55f, 1.f, wideE_) : 0.f;
+        const bool was = live_;
+        live_ = was && near > 0.6f;
+        if (near > 0.f) {
+            fade(a * near);
+            float bx = x;
+            if (open) bx += button(bx, yb, "PLAY", true, Menu::T_PLAY) + 34;
+            if (n() > 1) button(bx, yb, "ALL LEVELS", false, Menu::T_WIDE);
+            if (v.level != v.next) button(x, yb + apart(116), "LEVEL TO BEAT", false, Menu::T_TO_BEAT);
+        }
+        live_ = was && far > 0.6f;
+        if (far > 0.f) {
+            fade(a * far);
+            button(x, yb, "CLOSER", false, Menu::T_CLOSER);
+        }
+        live_ = was;
+        fade(a);
+        return;
+    }
     using Hints = std::vector<std::pair<std::string, std::string>>;
     const auto row = [&](float al, const Hints& q) {
         if (al <= 0.f) return;
@@ -390,7 +414,7 @@ void MenuLook::voyage(float a) {
     fade(a);
     top(a);
     if (v.portrait) words(70, TOP + 1210, 940);
-    else words(110, 372, 560);
+    else words(110, 372, touch() ? 700 : 560); // (its buttons under it)
     hints(v.portrait ? 70.f : 110.f, v.portrait ? TOP + 1596 : VH - 100, a);
     fade(1.f);
 }

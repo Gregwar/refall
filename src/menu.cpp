@@ -341,10 +341,78 @@ void Menu::sayChanges(const Focus& was, const Input& in, const Choice& c, bool r
     }
 }
 
+// ---- touched
+
+Action Menu::tap(float x, float y) {
+    aimed_ = -1;
+    if (introT_ >= 0.f || msgT_ > 0.f || noteT_ > 0.f) return A_UI_OK; // (anywhere: on)
+    const Target* best = nullptr;
+    float least = 1e9f;
+    for (const Target& t : targets_) { // the one under the finger, else the nearest within its breadth
+        const float dx = std::max({t.x0 - x, 0.f, x - t.x1}), dy = std::max({t.y0 - y, 0.f, y - t.y1}), half = 0.5f * FINGER * touch_;
+        if (std::fabs(x - 0.5f * (t.x0 + t.x1)) > std::max(half, 0.5f * (t.x1 - t.x0)) || std::fabs(y - 0.5f * (t.y0 + t.y1)) > std::max(half, 0.5f * (t.y1 - t.y0))) continue;
+        // (among round things, the levels' planets: the nearest centre)
+        const float d = t.what == T_LEVEL ? std::hypot(x - 0.5f * (t.x0 + t.x1), y - 0.5f * (t.y0 + t.y1)) : std::hypot(dx, dy);
+        if (d < least) { least = d; best = &t; }
+    }
+    if (!best) return screen_ == DEBRIEF ? A_UI_ALT : A_COUNT; // (the debrief: all of it told at once)
+    aimed_ = best->what;
+    aimedAt_ = best->i;
+    switch (best->what) {
+    case T_BACK: return A_UI_BACK;
+    case T_WIDE: return A_UI_UP;
+    case T_TO_BEAT: return A_UI_LAST;
+    case T_DIFFICULTY: return aimedAt_ == diff_ ? A_UI_ALT : A_COUNT; // (the one chosen: the next)
+    case T_SLOT: return slots_ && aimedAt_ != slots_->active() ? A_UI_OK : A_COUNT;
+    case T_LEVEL: return aimedAt_ == level_ && !look().wide() ? A_UI_OK : A_COUNT; // (once to choose it, again to play)
+    default: return A_UI_OK;
+    }
+}
+
+// What was tapped becomes what is chosen, as the arrow keys would have.
+void Menu::applyAim() {
+    if (aimed_ < 0) return;
+    const int i = aimedAt_;
+    switch ((What)std::exchange(aimed_, -1)) {
+    case T_ROW:
+        if (screen_ == TITLE) titleItem_ = i;
+        else if (screen_ == OPTIONS) optSel_ = i;
+        else if (screen_ == GAMEPAD) padSel_ = i;
+        else if (screen_ == GRAPHICS) gfxSel_ = i;
+        else if (screen_ == SLOTS) { slotSel_ = slots_ ? slots_->active() : 0; slotRow_ = i; }
+        break;
+    case T_SLOT: slotSel_ = i; slotConfirm_ = false; break;
+    case T_YES: optYes_ = 1; break;
+    case T_NO: optYes_ = 0; break;
+    case T_DIFFICULTY: if (i != diff_) diff_ = i; break;
+    case T_LEVEL:
+        if (look().wide()) look().setWide(false); // (down to it)
+        level_ = i;
+        break;
+    case T_CHOICE: if (leaveT_ < 0.f) debSel_ = i; break;
+    default: break;
+    }
+}
+
+int Menu::drag(float dx) {
+    if (screen_ != CAMPAIGN || (look().wide() && !look().opening())) { dragged_ = 0.f; return 0; }
+    dragged_ -= dx; // (the way slides with the finger: to the left, further on)
+    const float step = FINGER * touch_;
+    const int n = step > 0.f ? (int)(dragged_ / step) : 0;
+    dragged_ -= (float)n * step;
+    return n;
+}
+
+Action Menu::pinch(int way) {
+    if (screen_ != CAMPAIGN || !way || look().opening()) return A_COUNT;
+    return way < 0 && !look().wide() ? A_UI_UP : way > 0 && look().wide() ? A_UI_OK : A_COUNT;
+}
+
 Menu::Choice Menu::update(const Input& in, float dt) {
     heard_.clear();
     Focus was = focus();
     if (screen_ == CAMPAIGN && wideSeen_ >= 0) was.wide = wideSeen_ != 0;
+    applyAim();
     const float noted = noteT_, ok = okAt_, told = debT_;
     const bool bad = plMsgBad_ && !plMsg_.empty();
     const Choice c = step(in, dt);
@@ -672,9 +740,11 @@ void Menu::render(int w, int h) {
     ph_ = h / pk_;
 #ifdef REFALL_WEB
     pTop_ = 0.05f * ph_, pBottom_ = 0.78f * ph_; // (the page's buttons at the top, the touch pad at the bottom)
+    if (touch_ > 0.f) pBottom_ = 0.97f * ph_; // (no pad over a menu one touches)
 #else
     pTop_ = 0.02f * ph_, pBottom_ = 0.98f * ph_;
 #endif
+    targets_.clear();
     if (screen_ == DEBRIEF) {
         drawDebrief(w, h);
         paint_.end();

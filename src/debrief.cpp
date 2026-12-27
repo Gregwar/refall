@@ -380,6 +380,7 @@ void Menu::drawDebrief(int w, int h) {
     const float cy = portrait_ ? 0.5f * (pTop_ + pBottom_) * pk_ : h * 0.5f;
     const float room = w - (portrait_ ? 120.f : 240.f) * u;
     const float ws = WORDS * (portrait_ ? 1.05f : 1.f) * u, cs = CHOICES * (portrait_ ? 1.15f : 1.f) * u;
+    const float down = std::max(104 * u, touch_ * FINGER); // (portrait: from a choice to the next)
     auto at = [&](float t0) { return sstep((t - t0) / 0.35f) * out; };
     PathLayout l;
     float size = SCORE * u, base = cy + (portrait_ ? -60.f : 30.f) * u; // the score, its baseline
@@ -443,7 +444,8 @@ void Menu::drawDebrief(int w, int h) {
         const float xi = portrait_ ? cx - cw[i] * 0.5f : x;
         p.text(F::JOSEFIN, debItems_[i].first, xi, yc, cs, withA(INK, (on ? 1.f : OFF) * a2), -1, TRACK);
         if (on) p.rrect(xi, yc + 20 * u, cw[i], 3 * u, 0, withA(INK, a2), 1.f);
-        if (portrait_) yc += 104 * u;
+        if (touch_ > 0.f && t > INPUT_AFTER) targets_.push_back({xi - 0.4f * gapc, yc - cs, xi + cw[i] + 0.4f * gapc, yc + 0.5f * cs, T_CHOICE, (int)i});
+        if (portrait_) yc += down;
         else x += cw[i] + gapc;
     }
 }

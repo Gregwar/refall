@@ -66,39 +66,45 @@ if (PHP_SAPI === 'cli-server') {
   }
 </script>
 <style>
+  /* Josefin Sans, the menu's (SIL Open Font License, src/embed/OFL-JosefinSans.txt), its plain letters only */
+  @font-face { font-family: Josefin; font-weight: 300; src: url(data:font/woff2;base64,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) format("woff2"); }
+  @font-face { font-family: Josefin; font-weight: 400; src: url(data:font/woff2;base64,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) format("woff2"); }
+  :root { --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; outline: none; }
+  body { overscroll-behavior: none; }
+  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none;
+           user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   #cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-           gap: 28px; color: #fff; font: 15px/1.5 system-ui, sans-serif; background: #000; cursor: pointer; text-align: center; }
-  #cover img { width: 128px; }
-  #cover .title { font-size: 44px; letter-spacing: .35em; font-weight: 300; margin: -12px 0 8px .35em; }
-  #cover .go { letter-spacing: .3em; font-size: 18px; }
+           gap: min(28px, 6vh); color: #fff; font: 400 15px/1.5 Josefin, system-ui, sans-serif; background: #000; cursor: pointer; text-align: center; }
+  #cover img { width: min(168px, 40vh); }
+  #cover .title { font-size: min(52px, 13vh); line-height: 1; letter-spacing: .52em; font-weight: 300; margin: 0 0 4px .52em; }
+  #cover .go { letter-spacing: .22em; font-size: 17px; }
   #cover.loading { cursor: progress; }
   #cover .install { letter-spacing: .25em; font-size: 13px; padding: 10px 22px; border: 1px solid rgba(255,255,255,.45);
                     border-radius: 22px; opacity: .8; }
   #cover .install:hover { opacity: 1; background: rgba(255,255,255,.08); }
   #cover .install[hidden] { display: none; }
   #cover.hidden { display: none; }
-  /* the touch pad: shown on touch screens once the game runs, over the canvas */
+  /* the touch pad: on touch screens, over play only (the menus are touched directly); laid out by placePad, in the bands left
+     free on both sides of the well and its columns */
   #pad { position: fixed; inset: 0; pointer-events: none; display: none; user-select: none; -webkit-user-select: none;
-         touch-action: none; font: 600 13px/1 system-ui, sans-serif; letter-spacing: .12em; color: rgba(255,255,255,.85); }
+         touch-action: none; font: 400 13px/1 Josefin, system-ui, sans-serif; letter-spacing: .1em; color: rgba(255,255,255,.85); text-shadow: 0 0 3px rgba(0,0,0,.7); }
   #pad.on { display: block; }
-  #pad .b { position: absolute; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center;
-            border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); border-radius: 50%;
-            -webkit-tap-highlight-color: transparent; }
-  #pad .b.down { background: rgba(255,255,255,.35); }
-  #dpad { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 18px; width: 168px; height: 168px;
-          pointer-events: auto; touch-action: none; }
-  #dpad div { position: absolute; width: 56px; height: 56px; border: 2px solid rgba(255,255,255,.35);
-              background: rgba(255,255,255,.08); border-radius: 12px; display: flex; align-items: center; justify-content: center; }
-  #dpad div.down { background: rgba(255,255,255,.35); }
-  #dpad .u { left: 56px; top: 0; } #dpad .d { left: 56px; bottom: 0; } #dpad .l { left: 0; top: 56px; } #dpad .r { right: 0; top: 56px; }
-  #pad .a { right: max(18px, env(safe-area-inset-right)); bottom: 70px; width: 72px; height: 72px; }
-  #pad .bb { right: calc(max(18px, env(safe-area-inset-right)) + 84px); bottom: 22px; width: 72px; height: 72px; }
-  #pad .x { right: calc(max(18px, env(safe-area-inset-right)) + 96px); bottom: 110px; width: 56px; height: 56px; font-size: 12px; }
-  #pad .hold { right: calc(max(18px, env(safe-area-inset-right)) + 8px); bottom: 168px; width: 64px; height: 40px; border-radius: 20px; }
-  #pad .start { right: calc(max(18px, env(safe-area-inset-right)) + 8px); bottom: 264px; width: 64px; height: 30px; border-radius: 15px; font-size: 11px; }
-  #pad .full { right: max(10px, env(safe-area-inset-right)); top: 10px; width: 38px; height: 38px; border-radius: 10px; font-size: 18px; }
+  #pad > * { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; opacity: 0;
+             visibility: hidden; transition: opacity .25s, visibility .25s; }
+  #pad.play > .in, #pad.play > .start, #pad.break > .start, #pad.home > .full, #pad.pause > .full { opacity: 1; visibility: visible; }
+  #pad .b { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 1px solid rgba(255,255,255,.34);
+            background: rgba(16,16,30,.24); border-radius: 50%; }
+  #pad .b.down, #dpad .down { background: rgba(255,255,255,.26); }
+  #pad svg { width: 44%; height: 44%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)); }
+  #dpad div { position: absolute; width: 33.4%; height: 33.4%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.34);
+              background: rgba(16,16,30,.24); display: flex; align-items: center; justify-content: center; }
+  #dpad .u { left: 33.3%; top: 0; border-radius: 12px 12px 0 0; } #dpad .d { left: 33.3%; bottom: 0; border-radius: 0 0 12px 12px; }
+  #dpad .l { left: 0; top: 33.3%; border-radius: 12px 0 0 12px; } #dpad .r { right: 0; top: 33.3%; border-radius: 0 12px 12px 0; }
+  #pad .slow { color: rgba(255,255,255,.55); }
+  #pad .slow.ready { color: #ffcf6b; border-color: #ffcf6b; }
+  #pad .start, #pad .full { width: 44px; height: 44px; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); border-color: transparent; background: none; }
+  #pad .start svg, #pad .full svg { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
@@ -109,13 +115,13 @@ if (PHP_SAPI === 'cli-server') {
   <div class="install" id="install" hidden>INSTALL AS AN APP</div>
 </div>
 <div id="pad">
-  <div id="dpad"><div class="u">&#9650;</div><div class="l">&#9664;</div><div class="r">&#9654;</div><div class="d">&#9660;</div></div>
-  <div class="b a" data-b="0">A</div>
-  <div class="b bb" data-b="1">B</div>
-  <div class="b x" data-b="2">X</div>
-  <div class="b hold" data-b="4">HOLD</div>
-  <div class="b start" data-b="9">PAUSE</div>
-  <div class="b full" data-full>&#x26F6;</div>
+  <div id="dpad" class="in"><div class="u"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M6 20h12"/></svg></div><div class="l"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><div class="r"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div><div class="d"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></div></div>
+  <div class="b in hold" data-b="4">HOLD</div>
+  <div class="b in slow">SLOW</div>
+  <div class="b in ccw" data-b="1"><svg viewBox="0 0 24 24"><path d="M5 12a7.5 7.5 0 1 0 2.6-5.7M5 3.5v4.2h4.2"/></svg></div>
+  <div class="b in cw" data-b="0"><svg viewBox="0 0 24 24"><path d="M19 12a7.5 7.5 0 1 1-2.6-5.7M19 3.5v4.2h-4.2"/></svg></div>
+  <div class="b start" data-b="9" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="2.4"/></svg></div>
+  <div class="b full" data-full aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></div>
 </div>
 <script>
   const cover = document.getElementById("cover"), status = document.getElementById("status");
@@ -134,8 +140,9 @@ if (PHP_SAPI === 'cli-server') {
   };
   let ready = false, started = false;
   // the browser lets a page play sound only after a click or a key: the game starts on one
-  function start() {
+  function start(e) {
     if (!ready || started) return;
+    if (touch && e && e.type === "click" && e.pointerType !== "mouse") touching(true);
     started = window.refallStarted = true;
     cover.classList.add("hidden");
     // (the saves and the songs kept on the device: asked not to be cleared when the browser runs short of space)
@@ -147,9 +154,9 @@ if (PHP_SAPI === 'cli-server') {
     showPad();
   }
 
-  // ---- The touch pad: a standard gamepad the page makes up (A rotates, B rotates back, X takes the Voyage's next
-  // difficulty (and rotates back in play), the cross moves and drops,
-  // HOLD, PAUSE), added to the browser's own gamepads, so the game reads it as any other.
+  // ---- A touch screen. In the menus the touches on the picture go to the game (web.cpp's refall_touch), which knows what is
+  // under a finger. In play, the pad: a standard gamepad the page makes up (the round arrows rotate, SLOW is the bonus,
+  // the cross moves and drops, HOLD, the pause), added to the browser's own gamepads, so the game reads it as any other.
   const touch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
   const vpad = { id: "Touch pad (STANDARD GAMEPAD)", index: 3, connected: true, mapping: "standard", timestamp: 0,
                  axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
@@ -169,6 +176,9 @@ if (PHP_SAPI === 'cli-server') {
       el.addEventListener("pointerup", up);
       el.addEventListener("pointercancel", up);
     }
+    const slow = pad.querySelector(".slow"); // (straight to the game: a gamepad's triggers wait for one of its buttons)
+    slow.addEventListener("pointerdown", (e) => { e.preventDefault(); slow.classList.add("down"); Module._refall_touch(5, 0, 0, 1, 0); });
+    for (const k of ["pointerup", "pointercancel", "pointerleave"]) slow.addEventListener(k, () => slow.classList.remove("down"));
     // the cross: one finger slides between its arms (the arm under it is held)
     const dpad = document.getElementById("dpad"), arms = { u: 12, d: 13, l: 14, r: 15 };
     let held = null;
@@ -185,39 +195,116 @@ if (PHP_SAPI === 'cli-server') {
     const release = () => { if (held) { setButton(arms[held], false); dpad.querySelector("." + held).classList.remove("down"); held = null; } };
     dpad.addEventListener("pointerup", release);
     dpad.addEventListener("pointercancel", release);
-    pad.querySelector("[data-full]").addEventListener("click", () => {
+    const full = pad.querySelector("[data-full]"), can = document.documentElement.requestFullscreen;
+    if (!can) full.remove(); // (an iPhone's Safari)
+    else full.addEventListener("click", () => {
       if (document.fullscreenElement) document.exitFullscreen();
       else document.documentElement.requestFullscreen().catch(() => {});
     });
   }
+  // whether it is touched that one plays (a key or a real gamepad: no more, the pad gone, the menu back to its keys)
+  let touched = false;
+  function touching(on) {
+    if (on === touched || (on && !touch)) return;
+    touched = on;
+    document.getElementById("pad").classList.toggle("on", on);
+    if (!on) letGo();
+    Module._refall_touching(on ? 1 : 0);
+  }
+  // (any touch button still held released, so nothing sticks while the pad is away)
+  function letGo() {
+    const pad = document.getElementById("pad");
+    for (let b = 0; b < vpad.buttons.length; b++) if (vpad.buttons[b].pressed) setButton(b, false);
+    document.getElementById("dpad").dispatchEvent(new Event("pointercancel"));
+    for (const el of pad.querySelectorAll(".down")) el.classList.remove("down");
+  }
+  // what the game shows (web.hpp's TouchMode): the pad over play only
+  window.refallTouchMode = (mode, slowReady) => {
+    const pad = document.getElementById("pad"), names = ["home", "menu", "play", "break", "pause"];
+    if (!pad.classList.contains(names[mode])) {
+      pad.classList.remove(...names);
+      pad.classList.add(names[mode]);
+      letGo();
+    }
+    pad.querySelector(".slow").classList.toggle("ready", slowReady);
+  };
+  // The pad's places: the well and its two columns take 22.4 of the 23.8 squares the height holds (layout.cpp), the bands left
+  // on both sides are the thumbs'; upright, the pad stands under the well.
+  function placePad() {
+    const pad = document.getElementById("pad"), dpad = document.getElementById("dpad"), W = innerWidth, H = innerHeight;
+    const cs = getComputedStyle(document.documentElement), safe = (n) => parseFloat(cs.getPropertyValue("--safe-" + n)) || 0;
+    const L = safe("left"), R = safe("right"), B = safe("bottom"), upright = W < 0.8 * H;
+    const square = upright ? W / 19.74 : Math.min(H / 23.8, W / 24.68);
+    let arm, bottom, left, right, big;
+    if (upright) {
+      const under = H / 2 - 10.9 * square; // (from the well's foot down)
+      arm = Math.max(40, Math.min(58, (under - B - 52) / 3));
+      bottom = Math.max(12, B + 6);
+      left = Math.max(14, L); right = Math.max(14, R);
+      big = Math.min(74, (3 * arm - 10) / 2);
+    } else {
+      const band = W / 2 - 10.55 * square; // (beside the columns, whose words reach that far)
+      arm = Math.max(38, Math.min(58, (band - Math.max(L, R) - 12) / 3));
+      left = Math.max(L + 4, (band + L - 3 * arm) / 2 * 0.8); right = Math.max(R + 4, (band + R - 3 * arm) / 2 * 0.8);
+      bottom = Math.max(H > 600 ? 0.12 * H : 54, B + 8); // (over the corner's lines)
+      big = Math.min(76, (3 * arm - 8) / 2);
+    }
+    Object.assign(dpad.style, { left: left + "px", bottom: bottom + "px", width: 3 * arm + "px", height: 3 * arm + "px" });
+    const gap = 3 * arm - 2 * big, at = (sel, col, row) => Object.assign(pad.querySelector(sel).style,
+      { width: big + "px", height: big + "px", right: right + col * (big + gap) + "px", bottom: bottom + row * (big + gap) + "px" });
+    at(".cw", 0, 0); at(".ccw", 1, 0); at(".hold", 0, 1); at(".slow", 1, 1);
+  }
+  // The touches on the picture: one finger's way, or two brought together or apart (once a gesture).
+  function watchTouches() {
+    const send = (what, x, y) => {
+      const r = canvas.getBoundingClientRect(), px = canvas.width / Math.max(1, r.width);
+      Module._refall_touch(what, (x - r.left) * px, (y - r.top) * px, px, performance.now());
+    };
+    let id = null, apart = 0;
+    const span = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    canvas.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1) {
+        const t = e.changedTouches[0];
+        id = t.identifier;
+        send(0, t.clientX, t.clientY);
+      } else { id = null; send(3, 0, 0); apart = e.touches.length === 2 ? span(e) : 0; }
+    }, { passive: false });
+    canvas.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      if (e.touches.length === 2 && apart > 0) {
+        const k = span(e) / apart;
+        if (k < 0.8 || k > 1.25) { send(4, k < 1 ? -1 : 1, 0); apart = 0; }
+      }
+      for (const t of e.changedTouches) if (t.identifier === id) send(1, t.clientX, t.clientY);
+    }, { passive: false });
+    canvas.addEventListener("touchend", (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === id) { id = null; send(2, 0, 0); } }, { passive: false });
+    canvas.addEventListener("touchcancel", () => { id = null; send(3, 0, 0); });
+  }
   function showPad() {
     if (!touch) return;
-    document.getElementById("pad").classList.add("on");
+    watchTouches();
+    placePad();
+    addEventListener("resize", placePad);
+    addEventListener("touchstart", () => touching(true), { passive: true, capture: true });
+    addEventListener("keydown", () => touching(false), true);
     const e = new Event("gamepadconnected"); // (the game listens once it runs)
     e.gamepad = vpad;
     dispatchEvent(e);
     watchPads();
   }
-  // a real gamepad in use (a button pressed, a stick pushed) hides the touch pad; touching the screen brings it back
+  // a real gamepad in use (a button pressed, a stick pushed) puts the touch pad away; touching the screen brings it back
   function watchPads() {
-    const pad = document.getElementById("pad"), real = navigator.getGamepads ? () => Array.from(navigator.getGamepads()) : () => [];
-    const seen = new Map();
+    const real = navigator.getGamepads ? () => Array.from(navigator.getGamepads()) : () => [], seen = new Map();
     (function poll() {
       for (const g of real()) {
         if (!g || g === vpad) continue;
         const busy = g.buttons.some((b) => b.pressed) || g.axes.some((a) => Math.abs(a) > 0.5);
-        if (busy && seen.get(g.index) !== g.timestamp && pad.classList.contains("on")) {
-          // (release any touch button still held, so nothing sticks while the pad is hidden)
-          for (let b = 0; b < vpad.buttons.length; b++) if (vpad.buttons[b].pressed) setButton(b, false);
-          for (const el of pad.querySelectorAll(".down")) el.classList.remove("down");
-          document.getElementById("dpad").dispatchEvent(new Event("pointercancel"));
-          pad.classList.remove("on");
-        }
+        if (busy && seen.get(g.index) !== g.timestamp) touching(false);
         seen.set(g.index, g.timestamp);
       }
       requestAnimationFrame(poll);
     })();
-    addEventListener("touchstart", () => pad.classList.add("on"), { passive: true, capture: true });
   }
   cover.addEventListener("click", start);
   // installing as an app (where the browser offers it: Chrome, Edge, Android), from the cover

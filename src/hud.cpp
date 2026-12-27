@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "layout.hpp"
+
 namespace {
 // Josefin Sans (SIL Open Font License, src/embed/OFL-JosefinSans.txt): the menu's family.
 const unsigned char HUD_LIGHT[] = {
@@ -86,7 +88,8 @@ void line(const HudText& h, const HudInk& ink, const Backdrop& back, text::Line&
     text::Font* regular = text::font(HUD_REGULAR);
     const Style st = styleOf(h.role);
     const float b = h.scale * 12.f;
-    const float size = b * st.size;
+    float size = b * st.size;
+    if (layout::touchPx > 0.f && h.role != HUD_TITLE && h.role != HUD_VALUE) size = std::max(size, 9.f * layout::touchPx); // (a phone's: small letters still read)
     const float d = saturate(back.deep);
     const vec3 inkC = lerp(sideOf(ink.pale, true), sideOf(ink.deep, false), d);
     const vec3 accC = lerp(accentFor(ink.accent, true), accentFor(ink.accent, false), d);

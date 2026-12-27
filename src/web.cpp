@@ -231,7 +231,48 @@ EM_JS(void, refall_loading, (int on), {
     d.style.opacity = on ? "1" : "0";
 });
 
+// ---- the touches (see web.hpp)
+namespace {
+Pointer g_pointer;
+bool g_touching = false, g_slowPressed = false;
+} // namespace
+extern "C" {
+EMSCRIPTEN_KEEPALIVE void refall_touching(int on) {
+    g_touching = on != 0;
+    if (!on) g_pointer.clear();
+}
+// (x, y in the canvas's pixels, px of them in a CSS pixel, t in ms)
+EMSCRIPTEN_KEEPALIVE void refall_touch(int what, double x, double y, double px, double t) {
+    if (what < 5) g_pointer.px = (float)px;
+    switch (what) {
+    case 0: g_pointer.down((float)x, (float)y, t); break;
+    case 1: g_pointer.move((float)x, (float)y, t); break;
+    case 2: g_pointer.up(t); break;
+    case 3: g_pointer.cancel(); break;
+    case 4: g_pointer.pinch(x < 0 ? -1 : 1); break;
+    default: g_slowPressed = true; break;
+    }
+}
+}
+EM_JS(double, refall_css_px, (), {
+    const c = Module.canvas;
+    return c && c.clientWidth ? c.width / c.clientWidth : 1;
+});
+EM_JS(void, refall_touch_mode, (int mode, int ready), { if (window.refallTouchMode) window.refallTouchMode(mode, !!ready); });
+
 namespace web {
+
+bool touching() { return g_touching; }
+float cssPx() { return (float)refall_css_px(); }
+Pointer& pointer() { return g_pointer; }
+bool slowPressed() { return std::exchange(g_slowPressed, false); }
+void setTouchMode(TouchMode m, bool slowReady) {
+    static int was = -1;
+    const int now = (int)m * 2 + (slowReady ? 1 : 0);
+    if (now == was) return;
+    was = now;
+    refall_touch_mode((int)m, slowReady ? 1 : 0);
+}
 
 bool g_loading = false; // LOADING shown (a universe made, its first frames): its frames' times not counted
 void showLoading(bool on) {

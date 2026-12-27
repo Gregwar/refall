@@ -105,7 +105,19 @@ private:
 
     // ---- words (sharp at any size: the large ones from their own glyphs)
     float text(F f, const std::string& s, float x, float y, float size, Col c, int align = -1, float track = 0.f);
-    float width(F f, const std::string& s, float size, float track = 0.f) { return p.width(f, s, 100.f, track) * size / 100.f; }
+    float width(F f, const std::string& s, float size, float track = 0.f) { return p.width(f, s, 100.f, track) * sized(size) / 100.f; }
+    // ---- on a touch screen (Menu::setTouch): small words no smaller than they read there, rows a finger apart, targets
+    // where the keys' names were, an arrow back; `live_` while the screen drawn is the one there (its targets count)
+    static constexpr float SMALLEST = 12.f, FINGER = 45.f; // CSS pixels
+    bool touch() const { return m.touch_ > 0.f; }
+    float sized(float size) const { return touch() ? std::max(size, SMALLEST * m.touch_ / U) : size; }
+    float apart(float step) const { return touch() ? std::max(step, FINGER * m.touch_ / U) : step; } // from a row to the next
+    bool live_ = false;
+    void hit(float x, float y, float w, float h, Menu::What what, int i = 0) {
+        if (live_ && touch()) m.targets_.push_back({X(x), Y(y), X(x + w), Y(y + h), what, i});
+    }
+    float button(float x, float y, const std::string& s, bool main, Menu::What what); // y: its middle; its width
+    void back(float x, float y);
     std::string fit(F f, std::string s, float size, float track, float w);                // cut to a width
     std::string dots(F f, const std::string& s, float size, float track, float w);        // the same, with dots
     float fitText(F f, const std::string& s, float x, float y, float size, float w, Col c, float track, float least = 0.75f); // smaller to fit, then cut

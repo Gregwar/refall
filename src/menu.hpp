@@ -154,6 +154,13 @@ public:
     void setBeat(std::shared_ptr<const MenuBeat> b) { beat_ = std::move(b); }
     bool hasBeat() const { return beat_ != nullptr; }
     void setBeatTime(double t, float gain) { beatT_ = t; beatGain_ = gain; }
+    // ---- touched directly (pointer.hpp). px: the frame's pixels in a CSS pixel, 0 when no touch screen is in use (the menu
+    // then looks and works as ever). tap() finds what is under a finger and gives the key that does it (A_COUNT: none), to
+    // be pressed for the next update(); drag() turns a finger's way along the Voyage into levels.
+    void setTouch(float px) { touch_ = px; }
+    Action tap(float x, float y);
+    int drag(float dx);
+    Action pinch(int way);
     // One frame of navigation; a choice ends the menu.
     Choice update(const Input& in, float dt);
     // Draws the screen over the whole bound framebuffer.
@@ -196,6 +203,16 @@ private:
     // pBottom_ (on the web, above the touch pad, below its buttons).
     bool portrait_ = false;
     float pk_ = 1, ph_ = 1920, pTop_ = 0, pBottom_ = 1920;
+
+    // ---- what can be touched on the screen as last drawn: the box an entry has (pixels), whatever its size a finger's
+    // breadth across, and what it is
+    enum What { T_BACK, T_ROW, T_SLOT, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE };
+    struct Target { float x0, y0, x1, y1; What what; int i; };
+    std::vector<Target> targets_;
+    float touch_ = 0.f, dragged_ = 0.f;
+    static constexpr float FINGER = 44.f; // CSS pixels
+    int aimed_ = -1, aimedAt_ = 0; // the target tapped (a What; -1 none), for the next update
+    void applyAim();
 
     // ---- the sounds: what changed over an update, said (menu.cpp); the debrief's moments, by its clock (debrief.cpp)
     struct Focus { // where the menu is
