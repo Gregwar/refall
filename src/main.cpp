@@ -250,6 +250,7 @@ private:
     void rehearse(int index, int variant);
     void startPace(int index, bool instant);
     void endPace();
+    std::vector<int> rehearsedLast_; // (the oldest first)
     std::set<std::pair<int, int>> rehearsed_; // the universes (and variants) played through since the start
     // The web (and the Xbox, whose driver takes seconds over a heavy shader's first draw): a universe's start (its shaders compiled and linked, its meshes built) stalls the page, and the
     // browser, short of audio blocks, repeats the song's last one. So a change waits: the song fades out and a
@@ -850,6 +851,15 @@ void App::rehearse(int index, int variant) {
     if (v && v[0] == '0') return;
     if (!rehearsed_.insert({index, variant}).second) return;
     rehearsed_.insert({index, -1});
+    // (after a dozen others its programs may have been let go, see ugl::keepPrograms: played through again then)
+    rehearsedLast_.erase(std::remove(rehearsedLast_.begin(), rehearsedLast_.end(), index), rehearsedLast_.end());
+    rehearsedLast_.push_back(index);
+    if (rehearsedLast_.size() > 10) {
+        const int old = rehearsedLast_.front();
+        rehearsedLast_.erase(rehearsedLast_.begin());
+        for (auto it = rehearsed_.begin(); it != rehearsed_.end();) it = it->first == old ? rehearsed_.erase(it) : std::next(it);
+        universeMs_.erase(old);
+    }
     ugl::keepPrograms();
     SongLook l = look_;
     l.variant = variant;

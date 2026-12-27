@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -725,10 +726,12 @@ static std::string rolledLoops(const char* src) {
 namespace {
 struct KeptUniform { GLint at; GLenum type; float f[16]; GLint i[4]; };
 struct Kept { GLuint p; bool used; std::vector<KeptUniform> start; };
+constexpr size_t KEPT_IDLE = 250; // (the programs of some 15 universes; the oldest let go beyond)
 bool g_keep = false;
 std::mutex g_keepMutex; // (a worker thread's context makes programs too)
 std::unordered_map<std::string, std::vector<Kept>> g_kept; // by their shaders
 std::unordered_map<GLuint, std::string> g_keptKey;
+std::deque<GLuint> g_idle; // those not in use, the oldest first
 PFNGLDELETEPROGRAMPROC g_deleteProgram = nullptr;
 
 int uniformFloats(GLenum t) {
@@ -785,8 +788,15 @@ void GLAD_API_PTR keepDeleted(GLuint p) {
         std::lock_guard<std::mutex> lock(g_keepMutex);
         if (const auto it = g_keptKey.find(p); it != g_keptKey.end()) {
             for (Kept& k : g_kept[it->second])
-                if (k.p == p) k.used = false;
-            return;
+                if (k.p == p && k.used) { k.used = false; g_idle.push_back(p); }
+            if (g_idle.size() <= KEPT_IDLE) return;
+            p = g_idle.front();
+            g_idle.pop_front();
+            const auto old = g_keptKey.find(p);
+            std::vector<Kept>& v = g_kept[old->second];
+            v.erase(std::remove_if(v.begin(), v.end(), [&](const Kept& k) { return k.p == p; }), v.end());
+            if (v.empty()) g_kept.erase(old->second);
+            g_keptKey.erase(old);
         }
     }
     g_deleteProgram(p);
@@ -856,6 +866,7 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
             for (Kept& k : it->second)
                 if (!k.used) {
                     k.used = true;
+                    g_idle.erase(std::remove(g_idle.begin(), g_idle.end(), k.p), g_idle.end());
                     resetUniforms(k);
                     return k.p;
                 }
