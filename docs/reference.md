@@ -42,7 +42,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
 - **Free play** has three **modes** (the MODE row, the first; `src/freemodes.hpp`), the rows one has no use for gone:
   - **CONTINUOUS**, the game as it always was (below).
   - **40 LINES**: forty lines against the clock. The fall is the slowest there is (EASY's level 1) and constant: it follows
-    neither the song's sections nor its drops nor the lines; no level, no difficulty, no slow-motion bonus (its ring hidden). The
+    neither the song's sections nor its drops nor the lines (no glow announces them); no level, no difficulty, no slow-motion bonus (its ring hidden). The
     HUD has the time (hundredths), the lines of 40 and the record. The line that makes forty (or more) ends the run at once.
   - **GARBAGE**: the well starts with 10 rows of garbage, a hole or two in each, never one under another, another garbage each
     time; the run is won as soon as a piece placed leaves nothing above the dotted line, three rows from the bottom, which lights
