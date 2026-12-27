@@ -660,7 +660,9 @@ void main() {
             float main = abs(fract(a * 2.2 + 0.5) - 0.5) / 2.2 * r * 8.5;
             float on = max(smoothstep(wv, wv * 0.4, edge), smoothstep(0.09, 0.04, main) * step(r, 0.92));
             on = max(on, smoothstep(0.955, 0.975, r));
+#ifndef SOLID
             if (on < 0.5) discard;
+#endif
             alb = mix(A * 0.8, B, smoothstep(0.2, 1.0, r)) * (0.7 + 0.5 * smoothstep(wv, 0.0, edge));
             ao = mix(0.75, 1.0, r);
             glow = 0.5;
