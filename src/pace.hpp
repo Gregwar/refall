@@ -23,20 +23,23 @@ public:
     void begin();         // the first frame of a level
     double takeGpu();     // the GPU's time for a frame since the last call, ms, their median (-1: too few frames to tell)
     void forget() { recent_.clear(); }
-    double worstGpu() const { return songWorst_; } // the heaviest half second since begin(), ms a frame
+    double lateness() const { return lately_; } // the share of the last frames that came late
+    double worstGpu() const; // the heaviest stretches since begin() (one half second in twenty is heavier), ms a frame
     void report(const char* scene); // the level's frames, told: how many over 17, 20 and 33 ms, the worst
 private:
     static constexpr int RING = 6;
-    void stamp(int k);
+    void open(int k);
+    void close();
     static FramePace* self_;
-    GLuint q_[RING][4] = {};
-    int full_[RING] = {}, marks_ = 0, at_ = 0; // the timestamps taken (bits), by frame
-    bool begun_ = false, deep_ = false, paused_ = false, log_ = false;
+    GLuint q_[RING][2] = {};
+    int full_[RING] = {}, marks_ = 0, at_ = 0, open_ = -1; // the stretches timed (bits), by frame; the one under way
+    bool timing_ = false, deep_ = false, paused_ = false, log_ = false;
     GLsync fence_ = nullptr;
     int light_ = 0, n_ = 0, late_ = 0, gpuN_ = 0, sound_ = 0, songN_ = 0, over17_ = 0, over20_ = 0, over33_ = 0;
     std::vector<double> recent_, half_;
-    double mean_ = 0, sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0, gpuWorst_ = 0;
-    double songMax_ = 0, songWorst_ = 0;
+    double lately_ = 0, mean_ = 0, sum_ = 0, worst_ = 0, cpu_ = 0, gpu_ = 0, gpuWorst_ = 0;
+    double songMax_ = 0;
+    std::vector<double> halves_;
     std::chrono::steady_clock::time_point shown_{}, since_{};
 };
 
@@ -74,6 +77,6 @@ private:
     std::string universe_;
     bool fresh_ = false;    // (testing: nothing read nor kept)
     double before_ = 0, changed_ = 0, looked_ = 0;
-    int stuck_ = 0;
+    int stuck_ = 0, over_ = 0;
 };
 #endif

@@ -97,8 +97,7 @@ void main() {
 
 FramePace* FramePace::self_ = nullptr;
 
-// (now and then a time comes back absurd, 33.6 or 83.9 ms to the tenth on the Xbox, for a frame like the others: a mean
-// of a few took the world's resolution down for nothing)
+// (the median: one frame held by another program says nothing)
 static double median(std::vector<double>& v) {
     std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
     return v[v.size() / 2];
@@ -106,7 +105,11 @@ static double median(std::vector<double>& v) {
 
 void FramePace::start() {
     self_ = this;
-    glGenQueries(4 * RING, &q_[0][0]);
+    // (the frame's own clock stands aside where something else times the GPU)
+    for (const char* other : {"REFALL_GPU_PROFILE", "REFALL_GPUTIME", "REFALL_FRAME_STATS"})
+        if (std::getenv(other)) return;
+    timing_ = true;
+    glGenQueries(2 * RING, &q_[0][0]);
 #ifdef REFALL_XBOX
     log_ = true;
 #else
@@ -114,27 +117,40 @@ void FramePace::start() {
 #endif
 }
 
-void FramePace::stamp(int k) {
-    if (!begun_) return;
-    glQueryCounter(q_[at_][k], GL_TIMESTAMP);
+// The frame's two stretches: from its start to its first drawing into the window, from after that one to its end. (That
+// one waits for the screen to let the image go, where the next frame is prepared while this one is drawn: the whole
+// frame timed gave 16 ms for 8. Elapsed times, not timestamps: those come back rounded to 17 ms from the Xbox's driver once
+// it has been on for a day.)
+void FramePace::open(int k) {
+    if (!timing_ || open_ >= 0 || full_[at_]) return;
+    glBeginQuery(GL_TIME_ELAPSED, q_[at_][k]);
+    open_ = k;
     marks_ |= 1 << k;
+}
+void FramePace::close() {
+    if (open_ < 0) return;
+    glEndQuery(GL_TIME_ELAPSED);
+    open_ = -1;
 }
 
 void FramePace::drawn() {
-    if (!q_[0][0]) return;
+    if (!self_) return;
     if (n_ > 0) cpu_ += msSince(shown_);
-    if (begun_) { stamp(3); full_[at_] = marks_; at_ = (at_ + 1) % RING; begun_ = false; }
+    close();
+    if (marks_ && !full_[at_]) { full_[at_] = marks_; at_ = (at_ + 1) % RING; }
+    marks_ = 0;
     for (int i = 0; i < RING; i++) {
-        GLint ready = 0;
         if (!full_[i]) continue;
-        glGetQueryObjectiv(q_[i][3], GL_QUERY_RESULT_AVAILABLE, &ready);
+        GLint ready = 0;
+        glGetQueryObjectiv(q_[i][full_[i] & 2 ? 1 : 0], GL_QUERY_RESULT_AVAILABLE, &ready);
         if (!ready) continue;
-        GLuint64 t[4] = {};
-        for (int k = 0; k < 4; k++)
-            if (full_[i] >> k & 1) glGetQueryObjectui64v(q_[i][k], GL_QUERY_RESULT, &t[k]);
-        // (its first drawing into the window left out: it waits for the screen to let the image go, where the next frame
-        // is prepared while this one is drawn: the whole frame timed gave 16 ms for 8)
-        const double ms = slowed() * (full_[i] == 15 ? (double)(t[1] - t[0]) + (double)(t[3] - t[2]) : (double)(t[3] - t[0])) / 1e6;
+        double ms = 0;
+        for (int k = 0; k < 2; k++)
+            if (full_[i] >> k & 1) {
+                GLuint64 ns = 0;
+                glGetQueryObjectui64v(q_[i][k], GL_QUERY_RESULT, &ns);
+                ms += slowed() * ns * 1e-6;
+            }
         full_[i] = 0;
         gpu_ += ms;
         gpuWorst_ = std::max(gpuWorst_, ms);
@@ -142,7 +158,7 @@ void FramePace::drawn() {
         mean_ += (std::min(ms, mean_ + 8.0) - mean_) * 0.15;
         recent_.push_back(ms);
         half_.push_back(ms);
-        if (half_.size() == 30) { songWorst_ = std::max(songWorst_, median(half_)); half_.clear(); }
+        if (half_.size() == 30) { halves_.push_back(median(half_)); half_.clear(); }
     }
     if (slowed() > 1.0 && g_probe.prog && g_probe.passMs > 0) // (testing)
         g_probe.draw((int)std::lround(std::min(60.0, mean_ * (1.0 - 1.0 / slowed())) / g_probe.passMs));
@@ -157,7 +173,7 @@ void FramePace::wait() {
     if (mean_ > 9.0 || gfx::light()) { deep_ = true; light_ = 0; }
     else if (mean_ < 7.0 && ++light_ > 180) deep_ = false;
     if (held >= 0) deep_ = held > 0;
-    if (!deep_ || !q_[0][0]) {
+    if (!deep_ || !self_) {
         if (fence_) { glDeleteSync(fence_); fence_ = nullptr; }
         glFinish();
         return;
@@ -165,7 +181,7 @@ void FramePace::wait() {
     static bool hooked = false;
     if (!hooked) {
         hooked = true;
-        gpuprofile::onWindow([] { self_->stamp(1); glFlush(); }, [] { self_->stamp(2); });
+        gpuprofile::onWindow([] { self_->close(); glFlush(); }, [] { if (self_->marks_ & 1) self_->open(1); });
     }
     const GLsync now = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (fence_) {
@@ -176,19 +192,19 @@ void FramePace::wait() {
 }
 
 void FramePace::shown(const char* scene, double song, int lateSound, bool play) {
-    if (!q_[0][0]) return;
+    if (!self_) return;
     const auto now = Clock::now();
     const double ms = std::chrono::duration<double, std::milli>(now - shown_).count();
     shown_ = now;
-    begun_ = !full_[at_];
     marks_ = 0;
-    stamp(0);
+    open(0);
     gpuprofile::windowFrame();
     if (n_++ == 0) { since_ = now; return; }
     if (paused_) { paused_ = false; n_--; return; }
     sum_ += ms;
     worst_ = std::max(worst_, ms);
     late_ += ms > 20.0;
+    lately_ += ((ms > 20.0 ? 1.0 : 0.0) - lately_) * 0.05;
     sound_ += lateSound;
     if (play) {
         songN_++;
@@ -214,18 +230,30 @@ void FramePace::shown(const char* scene, double song, int lateSound, bool play) 
     sum_ = worst_ = cpu_ = gpu_ = gpuWorst_ = 0;
 }
 
-void FramePace::pause() { paused_ = true; begun_ = false; }
+void FramePace::pause() {
+    paused_ = true;
+    close();
+    marks_ = 0;
+}
 
 void FramePace::begin() {
     songN_ = over17_ = over20_ = over33_ = 0;
-    songMax_ = songWorst_ = 0;
+    songMax_ = 0;
     half_.clear();
+    halves_.clear();
 }
 
 void FramePace::report(const char* scene) {
     if (songN_ > 0 && log_)
         std::printf("[pace] level done: %s: %d frames, %d over 17.7 ms, %d over 20, %d over 33, the worst %.0f ms; the GPU's heaviest %.1f ms\n",
-                    scene, songN_, over17_, over20_, over33_, songMax_, songWorst_);
+                    scene, songN_, over17_, over20_, over33_, songMax_, worstGpu());
+}
+
+double FramePace::worstGpu() const {
+    if (halves_.size() < 20) return 0.0;
+    std::vector<double> v = halves_;
+    std::sort(v.begin(), v.end());
+    return v[v.size() * 19 / 20];
 }
 
 double FramePace::takeGpu() {
@@ -335,7 +363,7 @@ void WorldPace::start(const char* universe, bool scalable) {
     if (k.level < 0) k.level = predicted(universe);
     universe_ = universe;
     before_ = 0;
-    stuck_ = 0;
+    stuck_ = over_ = 0;
     apply(k);
 }
 
@@ -353,10 +381,13 @@ void WorldPace::update(double now, const char* universe, bool busy, FramePace& p
     Known& k = known_[universe_];
     if (before_ > 0) { // the first look after a step down: did it help?
         // (its geometry, not its pixels: on, but by one level at a time, a few times)
-        if (gpu > 0.95 * before_) stuck_++;
+        if (gpu > 0.95 * before_ && gpu > TOO_MUCH) stuck_++;
         before_ = 0;
     }
-    if (gpu <= TOO_MUCH || k.level >= levels(k.scalable) || stuck_ > 3) return;
+    // (twice in a row: another program may take the GPU for a tenth of a second)
+    over_ = gpu > TOO_MUCH || (gpu > 9.0 && pace.lateness() > 0.3) ? over_ + 1 : 0;
+    if (over_ < 2 || k.level >= levels(k.scalable) || stuck_ > 3) return;
+    over_ = 0;
     int l = k.level + 1;
     while (stuck_ == 0 && l < levels(k.scalable) && gpu * pixels(l, k.scalable) / pixels(k.level, k.scalable) > WANTED) l++;
     before_ = gpu;
