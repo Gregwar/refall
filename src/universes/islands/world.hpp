@@ -45,7 +45,7 @@ enum Mat {
 // One instance of a mesh: a = position, seed; b = scale, material; c = color, param; d = rotation.
 struct Inst { float a[4], b[4], c[4], d[4]; };
 Inst inst(int mat, const vec3& p, const vec3& s, const Q& q, const vec3& col, float param = 0.f, float seed = 0.f);
-struct Part { int mesh; Inst in; };
+struct Part { int mesh; Inst in; bool wet = false; }; // (wet: standing in the water beside the island)
 
 // The object meshes, built once: pos, normal, aux (part, along) per vertex (8 floats), unit sized.
 std::vector<float> buildMesh(int mesh);
@@ -83,6 +83,7 @@ struct Island {
     struct Fall { float a, r, y, w, seed; bool always; };
     std::vector<Fall> falls;
     vec3 focus{0, 0, 0};               // the spot the camera turns to (world)
+    signed char flies = -1;            // whether it may leave the sea (0 when the route crosses it), -1 not looked at yet
     float top = 0;                     // the highest point (with the objects)
     std::vector<Part> parts;           // world coordinates
     std::vector<Obst> obst;
@@ -147,6 +148,8 @@ public:
     static float solidAmong(const std::vector<const Island*>& list, float x, float z);
     // Moves everything by (-dx, -dz) (the camera stays near the origin).
     void rebase(float dx, float dz);
+    // Whether an island may rise off the sea: nowhere over the route.
+    bool mayFly(Island& I) const;
     const Hero* heroNear(double s, double ahead, double behind) const;
     std::shared_ptr<Island> nearestIsland(const vec3& p, float maxDist) const;
 

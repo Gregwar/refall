@@ -27,6 +27,12 @@
 // The variants are palettes, the same from a song's start to its end: each its hour and its colours, its archipelago
 // (cays and villas, atolls and bungalows, or limestone and white villages). A palette is a few hue families, every
 // surface in close tones of its own: tonal waves on the sea, not stripes of colour.
+//
+// The drop: the scene itself, its islands off the sea (updateFlight, flightOf). The water stirs round them, they come
+// loose, and on the drop's first beat they hang in the air on the rock that was under them, their cascades pouring down
+// to the sea, their shadows on it; they breathe there with the music and settle back when it ends. Same colours, same
+// flight: the camera only comes down a little and lifts its eyes beforehand. Those the route flies over stay where they
+// are.
 #include "universes/islands/islands.hpp"
 
 #include <algorithm>
@@ -561,6 +567,39 @@ void IslandsUniverse::uploadMeshes() {
 // The flight
 // =====================================================================================================
 
+// The drop. The water stirs round the islands some five seconds before it, they come loose, then rise to be in the air on
+// its first beat (MusicState::toDrop; a drop not known ahead lifts them on the hit, over a second); they hang there, each
+// breathing on every other bar's half, their cascades pouring to the sea, and settle back onto it when it ends.
+void IslandsUniverse::updateFlight(const MusicState& music, float dt) {
+    const float to = music.hasSong && music.toDrop >= 0.f && overT_ < 0.f ? music.toDrop : 1e9f;
+    const bool in = music.hasSong && music.inDrop && overT_ < 0.f;
+    const float ready = 0.05f * smoothstepf(4.6f, 2.4f, to) + 0.95f * smoothstepf(2.5f, 0.2f, to);
+    const float goal = in ? 1.f : ready;
+    if (!camInit_) lift_.x = goal; // (come into in the middle of a drop: they are up)
+    lift_.step(goal, goal < lift_.x ? 1.5f : in ? 3.4f : 12.f, dt);
+    const float stir = in || lift_.x > 0.02f ? 1.f : smoothstepf(5.5f, 3.2f, to);
+    stir_ = approach(stir_, stir, stir > stir_ ? 3.f : 0.9f, dt);
+    near01_ = in ? 1.f : smoothstepf(9.f, 5.f, to);
+    // (a slow swell on every other beat, half of them on it, half on the next)
+    for (int k = 0; k < 2; k++) {
+        const float p = music.hasSong ? (float)(music.beat * 0.25 + 0.5 * k - std::floor(music.beat * 0.25 + 0.5 * k)) : 0.f;
+        const float s = std::pow(0.5f + 0.5f * std::cos(TAU * (p - 0.08f)), 3.f);
+        swell_[k] = approach(swell_[k], music.hasSong ? s : 0.f, 6.f, dt);
+    }
+}
+
+float IslandsUniverse::flightOf(isl::Island& I, float dist, float& up) const {
+    up = 0.f;
+    if (lift_.x < 0.002f || dist > 5200.f || !world_->mayFly(I)) return 0.f;
+    const float h = isl::hashf(I.seed * 31u);
+    // (not all at once: each a little after another)
+    const float x = std::max(0.f, lift_.x * 1.12f - 0.12f * h * (1.f - smoothstepf(0.9f, 1.f, lift_.x)));
+    up = std::min(x, 1.06f) * smoothstepf(5200.f, 4200.f, dist);
+    const float rock = std::min(I.R, 150.f + 0.3f * I.R);
+    const float hang = 1.f + 0.03f * swell_[I.seed % 2] + 0.015f * std::sin(worldTime_ * 0.6f + h * 20.f);
+    return (0.68f * rock + 12.f + 18.f * h) * up * hang;
+}
+
 // A critically damped spring toward the target (implicit, stable at any step).
 void IslandsUniverse::Spring::step(float target, float omega, float dt) {
     if (dt <= 0.f) return;
@@ -626,7 +665,7 @@ float IslandsUniverse::floorAhead(const vec3& from, float yaw, float v, float& h
     for (int i = 1; i <= 20; i++) {
         const float d = i * 15.f;
         const float h = world_->groundMax(from.x + std::cos(yaw) * d, from.z + std::sin(yaw) * d, 0.f);
-        if (h > 0.3f) need = std::max(need, h + 35.f - std::max(0.f, d - 120.f) * 0.3f);
+        if (h > 0.3f) need = std::max(need, (h + 35.f - std::max(0.f, d - 120.f) * 0.3f) * (1.f - near01_));
     }
     return need;
 }
@@ -665,6 +704,8 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
     float target = wc * std::log(aCalm) + wm * std::log(aMid) + wp * std::log(aPeak);
     const float omega0 = 0.42f;
     float omega = omega0;
+    // (a drop to come, and all through it: low enough to look up at the islands, reached before it)
+    target = lerpf(target, std::log(46.f + 4.f * std::sin(cruisePhase_ * TAU)), near01_);
     if (hookAlt() > 0.f) target = std::log(hookAlt());
     // ahead: the terrain and what stands on it
     float hard = 0.f;
@@ -764,6 +805,7 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
     float p = -lerpf(0.13f, 0.2f, smoothstepf(std::log(30.f), std::log(300.f), la));
     if (wF > 0.f) p = lerpf(p, std::clamp(pitchF * 0.5f + p * 0.5f, -1.f, 0.f), wF * smoothstepf(std::log(400.f), std::log(30.f), la) * 0.6f);
     if (!camInit_) { pitch_.x = p; pitch_.v = 0.f; }
+    p = lerpf(p, -0.02f, near01_); // (the horizon down to the middle: the sky for what hangs in it)
     pitch_.step(p, 0.55f, wdt);
     // the bank: into the route's turns, a coordinated turn's angle, gentle
     const float bankT = std::clamp(std::atan(vel_ * vel_ * rp.curv / 9.81f) * 0.5f, -0.12f, 0.12f);
@@ -1441,7 +1483,7 @@ void IslandsUniverse::lightLanterns(int n) {
         for (const Lantern& l : lanterns_)
             if (std::fabs(l.p.x - p.x) < 0.5f && std::fabs(l.p.z - p.z) < 0.5f) { already = true; break; }
         if (already) continue;
-        lanterns_.push_back({p + vec3(0, 1.4f, 0), -0.25f * lit, rng_.uniform()});
+        lanterns_.push_back({p + vec3(0, 1.4f, 0), -0.25f * lit, rng_.uniform(), best});
         if (++lit >= n) break;
     }
 }
@@ -1533,14 +1575,16 @@ void IslandsUniverse::gatherIslands() {
         if (!I.busy && (I.lod < 0 || want > I.lod || want < I.lod - 1)) world_->requestMesh(Ip, want);
         if (I.lod < 0) continue;
         // in view? (the bound: a sphere around the island, its height)
-        const vec3 c(dx, std::max(I.top, 1.f) * 0.5f - eye_.y - 0.5f * curv_ * (dx * dx + dz * dz), dz);
-        const float rad = I.ext * 1.42f + I.top;
+        float up = 0.f;
+        const float off = flightOf(I, dc, up);
+        const vec3 c(dx, std::max(I.top, 1.f) * 0.5f + off * 0.5f - eye_.y - 0.5f * curv_ * (dx * dx + dz * dz), dz);
+        const float rad = I.ext * 1.42f + I.top + off;
         bool vis = true;
         for (auto& p : pl)
             if (p[0] * c.x + p[1] * c.y + p[2] * c.z + p[3] < -rad) { vis = false; break; }
         const float sx = I.x - shC.x, sz = I.z - shC.z;
         if (!vis && std::sqrt(sx * sx + sz * sz) > nearR + I.ext * 1.42f) continue;
-        draws_.push_back({&I, dc});
+        draws_.push_back({&I, dc, off, up});
         if (dmin < objDist) {
             for (const isl::Part& p : I.parts) {
                 // (each kind fades out, shrinking, over the last stretch before its cut: no pop)
@@ -1548,7 +1592,11 @@ void IslandsUniverse::gatherIslands() {
                 if (dmin > cut) continue;
                 const float k = 1.f - smoothstepf(cut * 0.8f, cut, dmin);
                 isl::Part q = p;
-                for (int i = 0; i < 3; i++) q.in.b[i] *= k;
+                // (what stands in the water beside it, a jetty, a bungalow, goes under as it leaves)
+                const float kw = p.wet ? k * (1.f - smoothstepf(0.f, 0.12f, up)) : k;
+                if (kw < 0.01f) continue;
+                for (int i = 0; i < 3; i++) q.in.b[i] *= kw;
+                q.in.a[1] += p.wet ? -14.f * up : off;
                 push(q);
             }
         }
@@ -1969,15 +2017,22 @@ void IslandsUniverse::setCommon(GLuint p) {
 void IslandsUniverse::drawTerrain(GLuint prog, int mode) {
     glUseProgram(prog);
     set1i(prog, "uMode", mode);
-    const GLint uOff = ugl::U(prog, "uOff"), uSeed = ugl::U(prog, "uSeed"), uCliffH = ugl::U(prog, "uCliffH");
+    const GLint uOff = ugl::U(prog, "uOff"), uSeed = ugl::U(prog, "uSeed"), uCliffH = ugl::U(prog, "uCliffH"),
+                uFly = ugl::U(prog, "uFly"), uMode = ugl::U(prog, "uMode");
     for (const Draw& d : draws_) {
         const isl::Island& I = *d.I;
         if (mode == 1 && I.type == isl::T_ISLET && d.dist > 6000.f) continue;
-        glUniform3f(uOff, I.x - eye_.x, -eye_.y, I.z - eye_.z);
+        glUniform3f(uOff, I.x - eye_.x, (mode == 1 ? 0.f : d.off) - eye_.y, I.z - eye_.z);
+        glUniform4f(uFly, d.up, std::min(I.R, 150.f + 0.3f * I.R), I.R, 0.f);
         glUniform1f(uSeed, (float)(I.seed % 997u) * 0.37f);
         glUniform1f(uCliffH, isl::cliffHeight(I));
         glBindVertexArray(I.vao);
         glDrawElements(GL_TRIANGLES, idxCount_[I.lod], GL_UNSIGNED_INT, nullptr);
+        if (mode == 0 && d.up > 0.f) {
+            glUniform1i(uMode, 2);
+            glDrawElements(GL_TRIANGLES, idxCount_[I.lod], GL_UNSIGNED_INT, nullptr);
+            glUniform1i(uMode, 0);
+        }
     }
 }
 
@@ -2026,6 +2081,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     }
 
     // ---- The flight, the world streaming around it.
+    updateFlight(music, wdt);
     const vec3 eyeWas = eye_;
     const bool flying = camInit_;
     fly(dt, wdt, section);
@@ -2174,7 +2230,8 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
         if (lights_ > 0.01f)
             for (const Draw& d : draws_) {
                 if (d.dist > 5000.f) continue;
-                for (const isl::Light& l : d.I->lights) {
+                for (isl::Light l : d.I->lights) {
+                    l.p.y += d.off;
                     if (l.kind == 3) {
                         glow(l.p, 3.f + d.dist * 0.004f, vec3(1.f, 0.85f, 0.6f) * (3.f * lights_), 0.4f);
                         const float a = worldTime_ * 0.9f + d.I->seed;
@@ -2191,7 +2248,10 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
             if (l.t < 0.f) continue;
             const float on = smoothstepf(0.f, 0.6f, l.t) * lights_;
             const float fl = 0.85f + 0.15f * std::sin(worldTime_ * 7.f + l.seed * 40.f);
-            glow(l.p, 1.2f, vec3(1.f, 0.62f, 0.3f) * (2.2f * on * fl), 0.45f);
+            float up = 0.f;
+            const std::shared_ptr<isl::Island> I = l.on.lock();
+            const float off = I ? flightOf(*I, length(l.p - eye_), up) : 0.f;
+            glow(l.p + vec3(0.f, off, 0.f), 1.2f, vec3(1.f, 0.62f, 0.3f) * (2.2f * on * fl), 0.45f);
         }
         if (plane_.on) glow(plane_.p + vec3(0, -0.5f, 0), 0.6f, vec3(1.f, 0.2f, 0.15f) * (2.f * std::max(lights_, 0.2f)), 0.2f);
         // the fleet's lanterns at night: at each masthead and over the stern, a field of warm lights on the sea
@@ -2301,6 +2361,18 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
             glUniform4fv(ugl::U(progWater_, "uBoats"), n, A);
             glUniform4fv(ugl::U(progWater_, "uBoatsB"), n, B);
         }
+    }
+    {
+        float F[24 * 4];
+        int n = 0;
+        for (const Draw& d : draws_) {
+            if (n >= 24 || stir_ < 0.004f || d.dist > 3600.f || !world_->mayFly(*d.I)) continue;
+            F[n * 4] = d.I->x; F[n * 4 + 1] = d.I->z; F[n * 4 + 2] = d.I->R; F[n * 4 + 3] = d.up;
+            n++;
+        }
+        set1i(progWater_, "uNumFlyers", n);
+        set1f(progWater_, "uStir", stir_);
+        if (n) glUniform4fv(ugl::U(progWater_, "uFlyers"), n, F);
     }
     ugl::drawFullscreen();
     drawCascades();
@@ -2425,7 +2497,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_islands() {
     static const UniverseEntry e{
-        "ISLANDS", "a flight over an endless tropical archipelago drawn in large flat colours, like drone footage: cliffs, cascades, a ringed sun; the pieces flat vivid tiles",
+        "ISLANDS", "a flight over an endless tropical archipelago drawn in large flat colours, like drone footage: cliffs, cascades, a huge ringed sun; in the drops the islands leave the sea and hang over it, their cascades pouring down; the pieces flat vivid tiles",
         [] { return std::unique_ptr<Universe>(new IslandsUniverse()); },
         // bright, airy, flowing songs suit the flight best; it fits most songs
         [](const SongLook& l) { return 0.85f + 0.2f * l.brightness + 0.1f * l.airWeight; },

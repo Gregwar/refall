@@ -112,7 +112,7 @@ private:
     int flockSide_ = 1;
     void releaseFlock(int n, bool big);
     void updateBirds(float dt);
-    struct Lantern { vec3 p; float t; float seed; };
+    struct Lantern { vec3 p; float t; float seed; std::weak_ptr<isl::Island> on; };
     std::vector<Lantern> lanterns_;
     void lightLanterns(int n);
     struct Puff { vec3 rel; float r, seed, alpha, base, shade, d2; };
@@ -125,6 +125,12 @@ private:
     void glow(const vec3& world, float size, const vec3& col, float soft = 0.3f);
     void push(const isl::Part& p);
     void gatherIslands();
+    // ---- The drop: the islands in view leave the sea and hang over it, their cascades pouring down to it.
+    Spring lift_;                          // 0 on the sea .. 1 in the air
+    float stir_ = 0.f, near01_ = 0.f; // the water stirred before they go; the camera readied; the slow swell
+    float swell_[2] = {0.f, 0.f};
+    void updateFlight(const MusicState& music, float dt);
+    float flightOf(isl::Island& I, float dist, float& up) const; // how high it hangs now (m), and how far off the sea (0..1)
     // ---- The cascades off the cliffs, and the foam at their feet (cascades.cpp).
     struct Foam { vec3 p; float r; float tone; }; // (relative to the eye; tone: how far its shade goes to the lagoon's)
     std::vector<Foam> foam_;
@@ -132,7 +138,7 @@ private:
     void foamPuff(const vec3& p, float r, float tone = 0.5f);
     void buildCascades();
     void drawCascades();
-    struct Draw { isl::Island* I; float dist; };
+    struct Draw { isl::Island* I; float dist; float off = 0.f, up = 0.f; }; // (off, up: its flight, see flightOf)
     std::vector<Draw> draws_;
 
     // ---- The well.

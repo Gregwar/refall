@@ -16,22 +16,34 @@ void IslandsUniverse::buildCascades() {
     const float reach = gfx::effectsLow() ? 1800.f : 3200.f;
     for (const Draw& d : draws_) {
         const isl::Island& I = *d.I;
-        if (d.dist > reach || I.falls.empty()) continue;
+        if (d.dist > reach) continue;
+        // (the water broken round an island coming loose, or back onto the sea)
+        const float broke = stir_ * (1.f - smoothstepf(0.05f, 0.45f, d.up)) * smoothstepf(0.f, 0.03f, lift_.x);
+        if (broke > 0.02f && d.dist < 1700.f && world_->mayFly(*d.I)) {
+            const int n = gfx::effectsLow() ? 14 : 26;
+            for (int k = 0; k < n; k++) {
+                const float h = isl::hashf(I.seed * 11u + (uint32_t)k * 17u), a = TAU * ((float)k + 0.5f * h) / (float)n;
+                const float ph = worldTime_ * (0.4f + 0.2f * h) + h * 7.f, u = ph - std::floor(ph), r = I.R * (1.08f + 0.1f * u);
+                foamPuff(vec3(I.x + std::cos(a) * r, I.R * 0.05f * u, I.z + std::sin(a) * r), I.R * (0.03f + 0.05f * h * h) * std::sin(PI * u) * broke);
+            }
+        }
         const float near = 1.f - smoothstepf(reach * 0.75f, reach, d.dist);
         const vec3 toEye = normalize(vec3(eye_.x - I.x, 0.f, eye_.z - I.z));
         for (const isl::Island::Fall& f : I.falls) {
             const vec3 out(std::cos(f.a), 0.f, std::sin(f.a)), sd(-out.z, 0.f, out.x);
-            if (!f.always || dot(out, toEye) < -0.55f) continue;
-            const float w = f.w * near;
+            const float open = f.always ? 1.f : smoothstepf(0.25f, 0.8f, d.up);
+            if (open <= 0.f || dot(out, toEye) < -0.55f) continue;
+            const float w = f.w * near * open * (1.f + 0.12f * swell_[(I.seed + (f.always ? 0u : 1u)) % 2] * std::min(d.up, 1.f));
             // from the brow over the edge, then down, leaning out a little
-            const float top = f.y + 0.4f, r0 = f.r * 0.945f, r1 = f.r * 1.01f + 1.5f;
+            const float top = f.y + 0.4f + d.off, r0 = f.r * (f.always ? 0.945f : 0.97f), r1 = f.r * 1.01f + 1.5f;
+            const float lean = std::min(top * 0.10f, 9.f);
             const int N = 12;
             vec3 pl, pr;
             float pz = 0.f;
             for (int j = 0; j <= N; j++) {
                 const float v = j == 0 ? 0.f : (float)(j - 1) / (N - 1);
                 const float y = j == 0 ? top : (top - 0.8f) * (1.f - v);
-                const float r = j == 0 ? r0 : r1 + top * 0.10f * std::sqrt(v);
+                const float r = j == 0 ? r0 : r1 + lean * std::sqrt(v);
                 const float ww = w * (1.f + 0.6f * v);
                 const vec3 c = vec3(I.x, y, I.z) + out * r - eye_;
                 const vec3 l = c - sd * ww, q = c + sd * ww;
@@ -46,7 +58,7 @@ void IslandsUniverse::buildCascades() {
                 pz = z;
             }
             // the foam at its foot
-            const vec3 foot = vec3(I.x, 0.f, I.z) + out * (r1 + top * 0.10f);
+            const vec3 foot = vec3(I.x, 0.f, I.z) + out * (r1 + lean);
             const int n = d.dist < 900.f ? 9 : 5;
             for (int k = 0; k < n; k++) {
                 const float h = isl::hashf(I.seed * 7u + (uint32_t)k * 31u);

@@ -179,14 +179,32 @@ layout(location = 2) in vec4 aAttr;
 uniform mat4 uVP;
 uniform vec3 uOff;      // the island's center, relative to the eye
 uniform float uCurv;
+uniform int uMode;      // 0 its land, 1 the seabed, 2 the rock hanging under it as it flies (its own grid turned down)
+uniform vec4 uFly;      // how far off the sea it is (0 on it .. 1), its rock's size, its radius
+float h21v(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n2v(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21v(i), h21v(i + vec2(1, 0)), f.x), mix(h21v(i + vec2(0, 1)), h21v(i + vec2(1, 1)), f.x), f.y);
+}
 out vec3 vRel, vLocal, vNrm;
 out vec4 vAttrS;        // the materials, interpolated (their borders smooth curves, not the facets' edges)
 void main() {
-    vec3 rel = aPos + uOff;
+    vec3 pos = aPos, nrm = aNrm;
+    if (uMode == 1 && uFly.x > 0.0) pos.y = min(pos.y, 0.15 - 0.35 * smoothstep(0.0, 0.02, uFly.x)) - 45.0 * smoothstep(0.0, 0.3, uFly.x); // (its shallows sink away)
+    if (uMode == 2) {
+        float r = length(aPos.xz), R = uFly.z;
+        float v = clamp((aPos.y + 0.7) / 2.2, 0.0, 1.0), t = clamp(r / (R * 1.12), 0.0, 1.0);
+        float lump = n2v(aPos.xz / R * 3.2 + 7.0) * 0.6 + n2v(aPos.xz / R * 7.0) * 0.4;
+        pos.y = -0.7 - v * uFly.y * (0.13 + 0.62 * pow(1.0 - t, 1.25)) * (0.62 + 0.75 * lump);
+        vec2 o = r > 1e-3 ? aPos.xz / r : vec2(1.0, 0.0);
+        nrm = normalize(vec3(o.x, -0.75 + 0.5 * (n2v(aPos.xz / R * 5.0) - 0.5), o.y));
+    }
+    vec3 rel = pos + uOff;
     rel.y -= 0.5 * uCurv * dot(rel.xz, rel.xz);
-    vLocal = aPos;
+    vLocal = pos;
     vRel = rel;
-    vNrm = aNrm;
+    vNrm = nrm;
     vAttrS = aAttr;
     gl_Position = uVP * vec4(rel, 1.0);
 }
@@ -199,7 +217,8 @@ inline const char* TERRAIN_FS = R"(#version 330 core
 in vec3 vRel, vLocal, vNrm;
 in vec4 vAttrS;
 layout(location = 0) out vec4 frag;
-uniform int uMode;        // 0 main, 1 the seabed (its height and distance only, for the sea's bands)
+uniform int uMode;        // 0 main, 1 the seabed (its height and distance only, for the sea's bands), 2 the hanging rock
+uniform vec4 uFly;
 uniform float uSeed;
 uniform float uCliffH;    // the height of its cliffs
 void main() {
@@ -211,6 +230,18 @@ void main() {
     }
     vec3 n = normalize(vNrm);
     float y = vLocal.y;
+    if (uFly.x > 0.0 && uMode == 0 && y < -0.7) discard;
+    if (uMode == 2) {
+        // the hanging rock: its broad strata, the two sides of the light
+        float d = (-0.7 - y) / uFly.y;
+        float wo = 0.05 * sin(atan(vLocal.z, vLocal.x) * 5.0 + uSeed);
+        vec3 c = mix(uPal[P_ROCK_A], uPal[P_ROCK_B], aaStep(0.14 + wo, d, 1e-3));
+        c = mix(c, uPal[P_ROCK_C], aaStep(0.34 + wo * 1.6, d, 1e-3));
+        float lit = aaStep(0.15, dot(n, normalize(vec3(uSunDir.x, 0.1, uSunDir.z))), 1e-4);
+        if (d < 0.002) discard;
+        frag = vec4(farTone(c * mix(SHADE, 1.0, lit), dist), 0.0);
+        return;
+    }
     float steep = 1.0 - n.y;
     float sandK = vAttrS.x, vegK = vAttrS.y, rockK = vAttrS.z;
     float mSand = aaStep(0.7, y, 1e-3);
@@ -408,6 +439,9 @@ uniform vec2 uInvRes;
 uniform vec4 uBoats[24];     // x z, heading, speed
 uniform vec4 uBoatsB[24];    // length, beam, kind, -
 uniform int uNumBoats;
+uniform vec4 uFlyers[24];    // the islands leaving the sea: x z, radius, how far off it (0..1)
+uniform int uNumFlyers;
+uniform float uStir;         // the water stirred round them (0..1)
 // smoothstep over w on either side of e (the wakes: w the pixel's footprint)
 float wstep(float e, float x, float w) { return smoothstep(e - w, e + w, x); }
 void main() {
@@ -534,6 +568,20 @@ void main() {
             float vv2 = wstep(arm, aw * (1.0 - al / max(armL, 1e-3)), aw0) * wstep(0.0, along, aw0) * step(foot * 0.7, aw) * step(25.0, alt);
             foam = max(foam, max(trail, vv2 * step(0.15, sk)));
         }
+    }
+    // the shadows of the islands in flight, the foam where the sea is stirred round them
+    for (int i = 0; i < 24; i++) {
+        if (i >= uNumFlyers) break;
+        vec2 d = wp - uFlyers[i].xy;
+        float R = uFlyers[i].z, l = length(d);
+        if (l > R * 1.75) continue;
+        float an = atan(d.y, d.x), wb = 1.0 + 0.07 * sin(an * 3.0 + R) + 0.04 * sin(an * 7.0 + R * 2.0 + uTime * 0.5);
+        float e = l / (R * wb), ew = foot * 0.8 / R + 1e-3;
+        col *= mix(1.0, 0.76, (1.0 - smoothstep(1.0 - ew, 1.0 + ew, e)) * smoothstep(0.02, 0.35, uFlyers[i].w));
+        float w0 = min(0.013 + 0.009 * sin(an * 5.0 + R), 2.4 / R) * uStir;
+        float f1 = abs(e - 1.12 - 0.03 * sin(an * 11.0 + uTime * 0.7)) - w0;
+        float f2 = abs(e - 1.12 - 0.42 * fract(uTime * 0.16 + R) - 0.02 * sin(an * 9.0 - uTime * 0.5)) - w0 * 0.55 * (1.0 - fract(uTime * 0.16 + R));
+        foam = max(foam, (1.0 - smoothstep(-ew, ew, min(f1, f2))) * step(0.004, uStir));
     }
     frag = vec4(mix(col, uPal[P_FOAM], clamp(foam, 0.0, 1.0)), 0.0);
 }

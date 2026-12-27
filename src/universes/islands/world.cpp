@@ -561,6 +561,7 @@ Ground groundAt(const Island& I, float lx, float lz) {
         break;
     }
     }
+    if (I.type == T_CAY || I.type == T_ATOLL) g.sand = 1.f - g.veg; // (green over their sand where it grows)
     if (g.h < 0.f) { g.sand = 1.f; g.veg = 0.f; }
     return g;
 }
@@ -1322,7 +1323,10 @@ std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t s
         I->padHW = 21.f;
     }
     findFalls(*I);
-    if (content) furnish(*I, st_);
+    if (content) {
+        furnish(*I, st_);
+        for (Part& p : I->parts) p.wet = heightAt(*I, p.in.a[0] - x, p.in.a[2] - z) < 0.f;
+    }
     return I;
 }
 
@@ -1540,6 +1544,23 @@ void World::rebase(float dx, float dz) {
     g_.z -= dz;
 }
 
+bool World::mayFly(Island& I) const {
+    if (I.flies < 0) {
+        const float r = I.R * 1.8f + 30.f;
+        I.flies = I.type != T_ATOLL && (I.type != T_CAY || I.R > 24.f);
+        for (size_t i = 0; i < pts.size() && I.flies; i += 2) {
+            const float dx = pts[i].x - I.x, dz = pts[i].z - I.z;
+            if (dx * dx + dz * dz > r * r) continue;
+            // (its land, some thirty meters round the way: never one flown over, nor under)
+            for (int k = 0; k < 9 && I.flies; k++) {
+                const float a = (float)k * (TAU / 8.f), m = k < 8 ? 30.f : 0.f;
+                if (heightAt(I, dx + std::cos(a) * m, dz + std::sin(a) * m) > -0.7f) I.flies = 0;
+            }
+        }
+    }
+    return I.flies > 0;
+}
+
 const Hero* World::heroNear(double s, double ahead, double behind) const {
     const Hero* best = nullptr;
     double bd = 1e18;
@@ -1604,7 +1625,7 @@ void World::fillSides(double toS) {
     while (sideS_ < toS && made < 3) {
         const uint32_t h = hashu((uint32_t)seed_ * 97u + (uint32_t)(sideS_ / 8.0));
         const double s = sideS_;
-        sideS_ += 520.0 + 300.0 * hashf(h);
+        sideS_ += 380.0 + 220.0 * hashf(h);
         bool orbit = false;
         for (const Hero& e : heroes) orbit = orbit || (e.orbit && s > e.s0 + 200.0 && s < e.s1);
         if (orbit || s < pts.front().s) continue;
