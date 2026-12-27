@@ -303,7 +303,7 @@ void MenuLook::marks(float on) {
     { // the speed, sliding with the cursor, inside the frame
         const std::string x = carddiff::ratio(v.levels[(size_t)v.level].speed);
         const float size = figure(), half = 0.5f * width(BOLD, x, size, 0.04f), at = x0 + g * std::clamp(go(), 0.f, (float)(n() - 1));
-        text(BOLD, x, std::clamp(at, 24.f + half, VW - 24.f - half), y + 22.f + 0.72f * size, size, carddiff::heat(ease(8000, v.levels[(size_t)v.level].speed, 12.f)), 0, 0.04f);
+        text(BOLD, x, std::clamp(at, 24.f + half, VW - 24.f - half), y + 22.f + 0.72f * size, size, carddiff::heat(ease(8000, v.levels[(size_t)v.level].heat, 12.f)), 0, 0.04f);
     }
     for (int i = 0; i < n(); i++) {
         const Level& l = v.levels[(size_t)i];
@@ -371,7 +371,7 @@ void MenuLook::words(float x, float y, float w) {
     const float of = text(LIGHT, "/ " + std::to_string(n()), x + nw + 24, y, 54, hex(0xffffff, 0.8f), -1, 0.04f);
     if (wideE_ > 0.f) { // (the marks gone, the speed is here)
         fade(f0 * ss(0.4f, 0.9f, wideE_));
-        text(BOLD, carddiff::ratio(l.speed), x + nw + 24 + of + 40, y, 50, carddiff::heat(l.speed), -1, 0.04f);
+        text(BOLD, carddiff::ratio(l.speed), x + nw + 24 + of + 40, y, 50, carddiff::heat(l.heat), -1, 0.04f);
     }
     fade(f0 * in);
     fitText(BOLD, l.universe, x, y + 122, 74, w * lerpf(1.f, 0.88f, wideE_), palette(l.col), 0.04f, 0.55f);

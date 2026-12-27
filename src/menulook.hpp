@@ -45,6 +45,7 @@ private:
         bool cleared = false, next = false, perfect = false; // (perfect: one of a perfect clear's)
         int best = 0;
         float speed = 1.f; // how fast it falls on the difficulty chosen, as the card before its song says it (carddiff.hpp)
+        float heat = 0.f; // that speed's place among its difficulty's, 0 .. 1: its colour
         Col col; // its universe's
     };
     struct Row { std::string label, value; bool off = false; };

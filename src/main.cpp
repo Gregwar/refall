@@ -1483,6 +1483,8 @@ void App::drawCardDifficulty() {
         s.speeds[d] = voyage ? carddiff::levelSpeed(campaign_.level(voyageRun_.level()), d)
                              : carddiff::speed(d == DIFF_MASTER ? Game::MAX_VELOCITY : game_.velocity(), freePlayMultiplier(d));
     s.speeds[s.diff] = carddiff::speed(voyage ? run_.velTo : game_.velocity(), speedMul_);
+    if (voyage) carddiff::range(campaign_, s.diff, s.lo, s.hi);
+    else s.lo = carddiff::speed(s.diff == DIFF_MASTER ? Game::MAX_VELOCITY : 1.f, speedMul_), s.hi = carddiff::speed(Game::MAX_VELOCITY, speedMul_);
     s.t = cardT_ - IN_CARD - 0.25f; // (after the title)
     s.out = smoothstepf(IN_SHRINK, IN_SHRINK + 0.35f, cardT_);
     int w, h;
