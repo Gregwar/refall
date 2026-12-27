@@ -381,6 +381,8 @@ bool strained() { return g_level >= 2 + splits(); }
 
 float worldScale() { return (float)g_world; }
 
+float pageShare() { return g_page > 0 && !g_levels.empty() ? (float)(g_page / g_levels[0]) : 1.f; }
+
 int worldSplit() {
     static const int forced = std::getenv("REFALL_SPLIT") ? std::atoi(std::getenv("REFALL_SPLIT")) : 0; // (testing)
     return forced > 0 ? forced : g_split;

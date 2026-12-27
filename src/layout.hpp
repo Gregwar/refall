@@ -45,11 +45,14 @@ inline float FRAME_W = 23.5f;
 bool setScreen(int width, int height);
 // The HUD's text scale for a screen: by its height (1 at 900 pixels, never under 1); compact, by its width too (the
 // columns narrower: 1 at 600 pixels wide), never under 0.75.
+// These floors are the screen's: where the picture is drawn with fewer pixels than it (the web's adaptive resolution,
+// renderShare under 1), the letters shrink with it, or they would grow on the screen and run into each other.
+inline float renderShare = 1.f;
 inline float hudScale(int width, int height) {
-    const float byH = height / 900.f;
-    if (!compact) return byH > 1.f ? byH : 1.f;
+    const float byH = height / 900.f, one = renderShare;
+    if (!compact) return byH > one ? byH : one;
     const float byW = width / 600.f, k = byH < byW ? byH : byW;
-    return k > 0.75f ? k : 0.75f;
+    return k > 0.75f * one ? k : 0.75f * one;
 }
 
 // The reference camera: a straight front view framing the board and both HUD columns.

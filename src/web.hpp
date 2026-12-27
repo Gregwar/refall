@@ -37,6 +37,7 @@ void toggleFullscreen(GLFWwindow* win);
 // third of the frame rate), the pieces and the HUD at every frame: worldSplit().
 void adaptResolution(int scene, bool scalable, bool splittable, int song);
 float worldScale();
+float pageShare(); // the canvas's pixels against its best (each way): 1, less once lowered
 int worldSplit();
 // Whether the current scene's frames already cost too much: its resolution (or its world's) two steps down or more
 // (its world's frame rate aside)

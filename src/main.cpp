@@ -2071,6 +2071,7 @@ bool App::frame() {
         // (each universe its own resolution; the 3D worlds' backgrounds alone, the pieces and the HUD kept sharp)
         web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe(), mode_ != MODE_MENU && R_.scalableWorld(),
                              mode_ != MODE_MENU && R_.splittableWorld(), songSerial_);
+        layout::renderShare = web::pageShare();
         R_.setWorldScale(web::worldScale());
         R_.setWorldSplit(web::worldSplit());
 #else

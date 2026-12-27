@@ -937,7 +937,12 @@ void Renderer::sampleFrame() {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, smp_.tex, L);
         for (GLuint pb : smp_.pbo) {
             glBindBuffer(GL_PIXEL_PACK_BUFFER, pb);
-            glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)sw * sh * 4, nullptr, GL_STREAM_READ);
+#ifdef REFALL_WEB
+            constexpr GLenum USAGE = GL_STREAM_COPY; // (READ: Chrome copies each for nothing, and warns at each)
+#else
+            constexpr GLenum USAGE = GL_STREAM_READ;
+#endif
+            glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)sw * sh * 4, nullptr, USAGE);
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         smp_.w = w_;
