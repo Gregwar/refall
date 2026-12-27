@@ -163,7 +163,22 @@ shot's bot clears (exact stills).
 6. **Portability**: the Windows build uses MSVC, which rejects `[]` lambdas that use local constants: capture
    explicitly (`[&]`). No VLAs or GCC extensions. Keep expensive passes (ray marching, simulations) at a reduced
    resolution.
-7. Document it: a section in [universes.md](universes.md) with a screenshot in `docs/universes/<id>.jpg`, a short
+7. **60 frames a second everywhere**: the game holds that pace first, on an Xbox Series S and on a laptop's integrated GPU
+   too (`src/pace.hpp`). For a universe that means:
+   - an opaque shader must hold no `discard` if it can: the GPU then runs it on every pixel hidden behind others too. Keep
+     what has holes (lattices, leaves, a cut) in a program of its own, or clear a rectangle's depth to keep it empty;
+   - where many surfaces hide each other, lay their depth first on a light machine (`gfx::light()`, asked once in `init`),
+     with `invariant gl_Position` in both programs and `#define EARLY_DEPTH` in the shading one, drawn with `GL_LEQUAL` and
+     no depth written. The picture must stay the same;
+   - a heavy 3D world is drawn at `worldScale()` of the resolution (`scalableWorld`), the well and the pieces whole;
+   - nothing may be made, compiled or drawn in a new state for the first time in the middle of a drop. The first time a
+     machine meets a universe, a copy of it is played through unseen while it loads (`Renderer::rehearse`): check that it covers everything
+     with `REFALL_REHEARSE=1 REFALL_DRAW_KEYS=1` (each `[keys] ... new` line past the first second is a possible stall);
+   - `REFALL_LIGHT=1` shows it as a light machine draws it; `REFALL_PACE_LOG=1 REFALL_HITCH=20` tells the late frames and what they
+     had to do, `REFALL_GPU_PROFILE=300` what each program costs (a `*`: it may drop pixels). `REFALL_GPU_SLOW=5` takes
+     this GPU for one five times slower, `REFALL_TEST_VSYNC=60 REFALL_DEBUG_FALL=/dev/null --hidden` plays in real time
+     with no window.
+8. Document it: a section in [universes.md](universes.md) with a screenshot in `docs/universes/<id>.jpg`, a short
    line in the README gallery.
 
 ## Testing
