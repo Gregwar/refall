@@ -150,6 +150,17 @@ void main() {
 }
 )";
 
+// (a light machine: what PLANK_FS drops, for the depth laid before it)
+inline const char* FIRST_FS = R"(#version 330 core
+#define DEPTH_ALONE
+in vec3 vWorld;
+flat in vec4 vE;
+uniform float uClipZ, uClipY;
+void main() {
+    if (vE.x < -0.5 && vE.x > -1.5 && vWorld.z < uClipZ) discard;
+    if (vE.x < -1.5 && vWorld.y < uClipY) discard;
+}
+)";
 inline const char* SHADOW_FS = R"(#version 330 core
 void main() {}
 )";

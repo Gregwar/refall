@@ -186,7 +186,13 @@ mat4 inverse(const mat4& mm) {
 bool PlanksUniverse::init(int width, int height) {
     using shaders::with;
     progStudio_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::STUDIO_FS, shaders::COMMON, shaders::SHADOW_GLSL).c_str(), "planks studio");
-    progPlank_ = ugl::program(shaders::PLANK_VS, with(shaders::PLANK_FS, shaders::COMMON, (std::string(shaders::SHADOW_GLSL) + shaders::PLANK_COMMON).c_str()).c_str(), "planks wood");
+    std::string vs = shaders::PLANK_VS, wood = with(shaders::PLANK_FS, shaders::COMMON, (std::string(shaders::SHADOW_GLSL) + shaders::PLANK_COMMON).c_str());
+    if (gfx::light()) { // (the planks hide each other: their depth first, then only what shows is lit)
+        vs.insert(vs.find('\n') + 1, "invariant gl_Position;\n");
+        wood.insert(wood.find('\n') + 1, "#define EARLY_DEPTH\n");
+        progFirst_ = ugl::program(vs.c_str(), shaders::FIRST_FS, "planks depth");
+    }
+    progPlank_ = ugl::program(vs.c_str(), wood.c_str(), "planks wood");
     progShadow_ = ugl::program(shaders::PLANK_VS, shaders::SHADOW_FS, "planks shadow");
     progPre_ = ugl::program(shaders::PLANK_VS, with(shaders::PRE_FS, shaders::PLANK_COMMON).c_str(), "planks prepass");
     progPreTable_ = ugl::program(ugl::FULLSCREEN_VS, shaders::PRE_TABLE_FS, "planks prepass table");
@@ -364,7 +370,7 @@ PlanksUniverse::~PlanksUniverse() {
         if (t) glDeleteTextures(1, &t);
     for (GLuint f : shadowFbo_)
         if (f) glDeleteFramebuffers(1, &f);
-    for (GLuint p : {progStudio_, progPlank_, progShadow_, progPre_, progPreTable_, progSsao_, progBlur_, progFlat_,
+    for (GLuint p : {progFirst_, progStudio_, progPlank_, progShadow_, progPre_, progPreTable_, progSsao_, progBlur_, progFlat_,
                      progFinal_, progShape_})
         glDeleteProgram(p);
     for (GLuint v : {boxVao_, flatVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
@@ -1632,12 +1638,32 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progPlank_, "uClipY", -10.f);
     const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
     set1f(progPlank_, "uAoK", 1.f);
+    GLint depthWas = GL_LESS;
+    glGetIntegerv(GL_DEPTH_FUNC, &depthWas);
+    const auto planks = [&](size_t from, size_t to) {
+        if (progFirst_) {
+            glUseProgram(progFirst_);
+            setMat(progFirst_, "uVP", vp_);
+            setMat(progFirst_, "uView", view_);
+            set1f(progFirst_, "uClipZ", BOARD_Z);
+            set1f(progFirst_, "uClipY", -10.f);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            drawPlanks(progFirst_, false, from, to);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glUseProgram(progPlank_);
+            glDepthFunc(GL_EQUAL);
+            glDepthMask(GL_FALSE);
+        }
+        drawPlanks(progPlank_, false, from, to);
+        glDepthFunc((GLenum)depthWas);
+        glDepthMask(GL_TRUE);
+    };
     if (low) {
-        drawPlanks(progPlank_, false, 0, villageEnd_); // the village at the world's resolution
+        planks(0, villageEnd_); // the village at the world's resolution
         ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_, true);
         set1f(progPlank_, "uAoK", (float)wH_ / height_);
-        drawPlanks(progPlank_, false, villageEnd_, inst_.size()); // the board over it, at the full resolution
-    } else drawPlanks(progPlank_, false);
+        planks(villageEnd_, inst_.size()); // the board over it, at the full resolution
+    } else planks(0, inst_.size());
 
     if (!flat_.empty()) {
         glEnable(GL_BLEND);

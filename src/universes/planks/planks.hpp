@@ -108,6 +108,7 @@ private:
     void flushShapes();
 
     // ---- GL.
+    GLuint progFirst_ = 0; // (a light machine's)
     GLuint progStudio_ = 0, progPlank_ = 0, progShadow_ = 0, progPre_ = 0, progPreTable_ = 0, progSsao_ = 0,
            progBlur_ = 0, progFlat_ = 0, progFinal_ = 0, progShape_ = 0;
     GLuint boxVbo_ = 0, boxVao_ = 0, instVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
