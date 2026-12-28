@@ -30,15 +30,17 @@ namespace {
 double msSince(std::chrono::steady_clock::time_point t0) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
 
 // (REFALL_PIPELINES: a mask of what is met, to look for a fault: 1 pipelines, 2 streams, 4 roots, 8 resources, 16 had back,
-// 32 put away; 64: the pipelines passed on as they are, 128: each kind of call told the first time)
+// 32 put away; 64: the pipelines passed on as they are, 128: each step told the first times; 256: no blob asked for,
+// 512: none written)
 int g_mask = 63;
-void first(const char* what, bool& told) {
-    if (told || !(g_mask & 128)) return;
-    told = true;
-    std::printf("[d3d] first: %s\n", what);
+void step(const char* what, double n, int& told) {
+    if (told > 12 || !(g_mask & 128)) return;
+    told++;
+    std::printf("[d3d] %d %s %.0f\n", told, what, n);
     std::fflush(stdout);
 }
-#define FIRST(what) do { static bool told = false; first(what, told); } while (0)
+#define STEP(what, n) do { static int told = 0; step(what, (double)(n), told); } while (0)
+#define FIRST(what) STEP(what, 0)
 
 // What a pipeline is made of, as a name: field by field (the structures' padding may hold anything).
 struct Hash {
@@ -146,6 +148,7 @@ struct Writer {
                 one = std::move(q.front());
                 q.pop_front();
             }
+            STEP("writer: has", one.second->GetBufferSize());
             // (under another name until it is whole)
             std::error_code ec;
             const fs::path to = g_dir / one.first, part = g_dir / (one.first + ".part");
@@ -156,8 +159,10 @@ struct Writer {
                 f.close();
                 ok = !f.fail();
             }
+            STEP("writer: wrote", ok);
             if (ok) fs::rename(part, to, ec);
             else fs::remove(part, ec);
+            STEP("writer: done", ec.value());
         }
     }
 };
@@ -191,13 +196,14 @@ template <class F> HRESULT make(const std::string& name, void** out, F&& create)
     FIRST("make: made");
     const double ms = msSince(t0);
     double bytes = 0;
-    if (SUCCEEDED(hr) && out && *out) {
+    if (SUCCEEDED(hr) && out && *out && !(g_mask & 256)) {
         ComPtr<ID3DBlob> b;
         if (SUCCEEDED(((ID3D12PipelineState*)*out)->GetCachedBlob(&b)) && b && b->GetBufferSize()) {
             bytes = (double)b->GetBufferSize();
-            writer().add(name, b);
+            STEP("make: a blob of", bytes);
+            if (!(g_mask & 512)) writer().add(name, b);
         }
-        FIRST("make: blob");
+        FIRST("make: kept");
     }
     std::lock_guard<std::mutex> l(g_lock);
     g_count.made++;
