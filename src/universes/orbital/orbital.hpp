@@ -222,7 +222,7 @@ private:
     void drawParts(GLuint progBox, GLuint progParam, int part, bool seen = false);
     void sortParts(float nearTo);
     size_t solid_[4] = {}, seen_[4][2] = {}; // how many of boxes_, fine_, coarse_, mid_ are solid; of the solid ones, of the others, how many in the view
-    GLuint progBoxC_ = 0, progParamC_ = 0, progBoxS_ = 0, progParamS_ = 0, progBoxShS_ = 0, progParamShS_ = 0;
+    GLuint progBoxC_ = 0, progParamC_ = 0, progBoxShS_ = 0, progParamShS_ = 0;
     void uploadParts();
 
     // ---- Song, variant.

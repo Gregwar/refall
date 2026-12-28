@@ -244,21 +244,17 @@ bool OrbitalUniverse::init(int width, int height) {
         glBindTexture(GL_TEXTURE_3D, 0);
     }
     progBg_ = compile(ugl::FULLSCREEN_VS, shaders::BG_FS, "orbital bg");
-    progBox_ = compilePart(shaders::BOX_VS, shaders::PART_FS, "orbital box");
-    progParam_ = compilePart(shaders::PARAM_VS, shaders::PART_FS, "orbital param");
+    // (a light machine: the depth first, of each part as much of each pixel as it covers, then lit where it is the one that shows)
+    std::string lit = shaders::PART_FS;
+    if (gfx::light()) lit.insert(lit.find('\n') + 1, "#define EARLY_DEPTH\n");
+    progBox_ = compilePart(shaders::BOX_VS, lit.c_str(), "orbital box");
+    progParam_ = compilePart(shaders::PARAM_VS, lit.c_str(), "orbital param");
     progBoxSh_ = compilePart(shaders::BOX_VS, shaders::SHADOW_FS, "orbital box shadow");
     progParamSh_ = compilePart(shaders::PARAM_VS, shaders::SHADOW_FS, "orbital param shadow");
     if (gfx::light()) {
         auto solid = [](const char* f) { std::string fs = f; return fs.insert(fs.find('\n') + 1, "#define SOLID\n"); };
-        // (what has holes: its depth first, as much of each pixel as it covers, then lit where it is the one that shows)
-        auto early = [](const char* f) { std::string fs = f; return fs.insert(fs.find('\n') + 1, "#define EARLY_DEPTH\n"); };
-        for (GLuint p : {progBox_, progParam_}) glDeleteProgram(p);
-        progBox_ = compilePart(shaders::BOX_VS, early(shaders::PART_FS).c_str(), "orbital box");
-        progParam_ = compilePart(shaders::PARAM_VS, early(shaders::PART_FS).c_str(), "orbital param");
         progBoxC_ = compilePart(shaders::BOX_VS, shaders::COVER_FS, "orbital box cover");
         progParamC_ = compilePart(shaders::PARAM_VS, shaders::COVER_FS, "orbital param cover");
-        progBoxS_ = compilePart(shaders::BOX_VS, solid(shaders::PART_FS).c_str(), "orbital box solid");
-        progParamS_ = compilePart(shaders::PARAM_VS, solid(shaders::PART_FS).c_str(), "orbital param solid");
         progBoxShS_ = compilePart(shaders::BOX_VS, solid(shaders::SHADOW_FS).c_str(), "orbital box shadow solid");
         progParamShS_ = compilePart(shaders::PARAM_VS, solid(shaders::SHADOW_FS).c_str(), "orbital param shadow solid");
     }
@@ -362,7 +358,7 @@ bool OrbitalUniverse::init(int width, int height) {
     };
     grid(fineVao_, fineVbo_, fineIbo_, fineInst_, fineCount_, 96, 18);
     grid(coarseVao_, coarseVbo_, coarseIbo_, coarseInst_, coarseCount_, 18, 4);
-    if (progBoxS_) grid(midVao_, midVbo_, midIbo_, midInst_, midCount_, 32, 10);
+    if (progBoxC_) grid(midVao_, midVbo_, midIbo_, midInst_, midCount_, 32, 10);
 
     // shapes and text (pixels)
     glGenVertexArrays(1, &shapeVao_);
@@ -451,7 +447,7 @@ void OrbitalUniverse::resize(int width, int height) {
 
 OrbitalUniverse::~OrbitalUniverse() {
     for (ugl::Target* t : {&skyT_, &resolveT_, &bloomA_, &bloomB_, &bloomC_, &bloomD_, &sceneT_}) t->destroy();
-    for (GLuint p : {progBoxC_, progParamC_, progBoxS_, progParamS_, progBoxShS_, progParamShS_, progSky_, progBg_, progBox_, progParam_, progBoxSh_, progParamSh_, progGlow_, progBright_, progBlur_,
+    for (GLuint p : {progBoxC_, progParamC_, progBoxShS_, progParamShS_, progSky_, progBg_, progBox_, progParam_, progBoxSh_, progParamSh_, progGlow_, progBright_, progBlur_,
                      progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_})
         glDeleteProgram(p);
     for (GLuint v : {boxVao_, fineVao_, coarseVao_, midVao_, glowVao_, spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
@@ -1426,7 +1422,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     split_.begin(worldSplit(), f.time); // (the world's drawing, over a few frames where it must)
-    if (progBoxS_) sortParts(2.f * nearA);
+    if (progBoxC_) sortParts(2.f * nearA);
     uploadParts();
 
     // =========================================================== the planet and space (reduced resolution)
@@ -1553,7 +1549,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             setMat(p, "uVP", shVP);
             set3f(p, "uEye", shC);
         }
-        if (progBoxS_) {
+        if (progBoxC_) {
             drawParts(progBoxShS_, progParamShS_, 1);
             drawParts(progBoxSh_, progParamSh_, 2);
         } else drawParts(progBoxSh_, progParamSh_, 0);
@@ -1597,8 +1593,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     {
         const float dip = std::acos(R_PLANET / (R_PLANET + camAlt_));
         const vec3 envDown = pal_.envDown * (1.f - 0.4f * slow_);
-        for (GLuint p : {progBox_, progParam_, progBoxS_, progParamS_}) {
-            if (!p) continue;
+        for (GLuint p : {progBox_, progParam_}) {
             glUseProgram(p);
             set2f(p, "uNear", nearA, nearA * 2.f);
             setMat(p, "uVP", vp3_);
@@ -1635,9 +1630,15 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             set3f(p, "uStripC", pal_.chase * (1.4f * (0.12f + 0.35f * groupOn_[1] + 0.25f * kickGlow_) * (1.f - over_)));
         }
         glActiveTexture(GL_TEXTURE0);
-        if (progBoxS_) {
+        if (progBoxC_) {
             glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-            drawParts(progBoxS_, progParamS_, 1, true);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            for (GLuint p : {progBoxShS_, progParamShS_}) { // (the solid ones': the shadow map's programs, from the eye)
+                glUseProgram(p);
+                setMat(p, "uVP", vp3_);
+                set3f(p, "uEye", eye_);
+            }
+            drawParts(progBoxShS_, progParamShS_, 1, true);
             for (GLuint p : {progBoxC_, progParamC_}) {
                 glUseProgram(p);
                 set2f(p, "uNear", nearA, nearA * 2.f);
@@ -1651,6 +1652,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
             glDepthMask(GL_FALSE);
             glDepthFunc(GL_EQUAL);
+            drawParts(progBox_, progParam_, 1, true);
             drawParts(progBox_, progParam_, 2, true);
             glDepthFunc(GL_LESS);
             glDepthMask(GL_TRUE);
