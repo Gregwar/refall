@@ -127,6 +127,8 @@ void add(Hash& h, const D3D12_INPUT_LAYOUT_DESC& in) {
 fs::path g_dir;
 struct Count { int kept = 0, made = 0, refused = 0; double keptMs = 0, madeMs = 0, bytes = 0; } g_count;
 
+ID3D12PipelineLibrary* g_library = nullptr;
+
 // The blobs, written by a thread of their own.
 struct Writer {
     std::mutex m;
@@ -194,6 +196,15 @@ template <class F> HRESULT make(const std::string& name, void** out, F&& create)
     }
     const HRESULT hr = create(D3D12_CACHED_PIPELINE_STATE{nullptr, 0});
     FIRST("make: made");
+    if ((g_mask & 1024) && SUCCEEDED(hr) && out && *out && g_library) { // (the other way: a library of them)
+        static int n = 0;
+        if (n++ < 6) {
+            wchar_t w[40] = {};
+            for (size_t i = 0; i < name.size() && i < 39; i++) w[i] = (wchar_t)name[i];
+            STEP("library: stored", g_library->StorePipeline(w, (ID3D12PipelineState*)*out));
+            STEP("library: bytes", g_library->GetSerializedSize());
+        }
+    }
     const double ms = msSince(t0);
     double bytes = 0;
     if (SUCCEEDED(hr) && out && *out && !(g_mask & 256)) {
@@ -375,6 +386,19 @@ void xboxPipelines(const std::string& folder) {
     std::printf("[d3d] %d pipelines kept, %.1f MB\n", files, bytes / 1e6);
     ID3D12Device2* d2 = nullptr;
     d->QueryInterface(IID_PPV_ARGS(&d2));
+    if (g_mask & 128) {
+        D3D12_FEATURE_DATA_SHADER_CACHE c = {};
+        const HRESULT hr = d->CheckFeatureSupport(D3D12_FEATURE_SHADER_CACHE, &c, sizeof(c));
+        std::printf("[d3d] its shader cache: %08lx, flags %x\n", (unsigned long)hr, (unsigned)c.SupportFlags);
+        std::fflush(stdout);
+    }
+    if (g_mask & 1024) {
+        ComPtr<ID3D12Device1> d1;
+        d->QueryInterface(IID_PPV_ARGS(&d1));
+        const HRESULT hr = d1 ? d1->CreatePipelineLibrary(nullptr, 0, IID_PPV_ARGS(&g_library)) : E_NOINTERFACE;
+        std::printf("[d3d] a library: %08lx\n", (unsigned long)hr);
+        std::fflush(stdout);
+    }
     // (the methods' places: d3d12.h's order, IUnknown's three and ID3D12Object's four before the device's)
     const auto table = [](void* object, int count) {
         void*** at = (void***)object;
