@@ -206,18 +206,23 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         letter(u, all, 1.f, time);
         bonusRing(u, r.game, time);
         bonusLook(r.game, time);
-        // (and the drop's cue, over the finished frame)
-        const dropedge::Edge edge = edge_;
-        dropedge::State hit;
+        // (and the drop's cue: under the bonus's look, over it)
+        const dropglow::Glow glow = glow_;
+        dropglow::State hit;
         hit.on = true;
         hit.left = 64.f;
         for (const float tau : {-1.f, 0.5f}) {
             hit.tau = tau;
-            edge_.set(hit);
-            edge_.step(10.f, true);
-            dropEdge(r.game, false, all, {}, 1.f);
+            hit.beat = tau / hit.beatSec;
+            glow_.set(hit);
+            glow_.step(10.f, true);
+            for (const float k : {0.f, 1.f}) {
+                bonusK_ = k;
+                dropGlowUnder(r.game, false, 1.f);
+                dropGlowOver(false, 1.f);
+            }
         }
-        edge_ = edge;
+        glow_ = glow;
         bonusK_ = bonusK;
         std::swap(cur_, s);
     }
