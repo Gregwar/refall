@@ -144,7 +144,7 @@ public:
             int n = 0;
             for (int i = 0; i < 4; i++) {
                 const float side = i & 1 ? -1.f : 1.f, from = s.side[i & 1], k = (i < 2 ? 1.f : 0.7f * s.peak) * from;
-                if (k < 0.01f) continue;
+                if (k < 0.01f && (warm_ || i >= 2)) continue; // (drawn once at the start, unseen: the driver builds it then, not at the first piece)
                 const float way = s.way * (i < 2 ? 0.42f : 0.72f) + 0.14f * std::sin(s.t * 0.12f + i * 1.9f);
                 const float wide = (i < 2 ? 1.05f : 0.75f) + 0.25f * s.peak + 0.12f * std::sin(s.t * 0.17f + i);
                 v[n++] = {{side * 5.f, s.foot, s.tall, side},
@@ -162,7 +162,8 @@ public:
             glBindVertexArray(vao_);
             glBindBuffer(GL_ARRAY_BUFFER, inst_);
             glBufferData(GL_ARRAY_BUFFER, sizeof(Sheet) * n, v, GL_STREAM_DRAW);
-            glDrawElementsInstanced(GL_TRIANGLES, indices_, GL_UNSIGNED_INT, nullptr, n);
+            if (n) glDrawElementsInstanced(GL_TRIANGLES, indices_, GL_UNSIGNED_INT, nullptr, n);
+            warm_ = true;
             glDisable(GL_BLEND);
         }
         ms_.resolve(target_);
@@ -174,6 +175,7 @@ private:
     struct Sheet { float at[4], out[4], wave[2]; };
     GLuint prog_ = 0, vao_ = 0, grid_ = 0, index_ = 0, inst_ = 0;
     int indices_ = 0;
+    bool warm_ = false;
     ugl::Target target_;
     ugl::MsTarget ms_;
 };
