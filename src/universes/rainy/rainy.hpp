@@ -29,13 +29,13 @@ public:
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
-    // ---- The glass tiles (instanced quads, board units).
-    // x, y, half, mask | color, alpha | kind, progress, glint, seed | the glass's pattern origin at the tile's center
+    // ---- The pieces' tiles (instanced quads, board units).
+    // x, y, half, mask | color, alpha | kind, progress, glint, seed | the beads' pattern origin at the tile's center
     struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
     int ids_[22][10] = {};
-    // each tile's glass pattern origin (cell units): fixed to its piece (the falling piece's the same as once it is
-    // locked, so its hammered glass neither slides as it falls nor changes on the lock), carried down with its row
+    // each tile's origin in the pattern of the beads on it (cell units): fixed to its piece (the falling piece's the
+    // same as once it is locked: its beads neither slide as it falls nor change on the lock), carried down with its row
     float noise_[22][10][2] = {};
     static vec2 pieceShift(int id);
     float glint_[22][10] = {};
@@ -148,7 +148,7 @@ private:
     uint64_t seed_ = 1;
     vec3 sky(int i) const;       // 0 top, 1 bottom (linear)
     vec3 lamp(int i) const;      // the city's four light colors now (linear), between the variant's and the drop's
-    vec3 tint(int i) const;      // a piece's glass (linear)
+    vec3 tint(int i) const;      // a piece's hue (linear)
     vec3 accent() const;
 
     // ---- Staging: continuous level 0 calm .. 2 peak.

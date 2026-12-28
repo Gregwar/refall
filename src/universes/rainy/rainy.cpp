@@ -6,9 +6,9 @@
 // the rain feeds them, and on the music's beat grid some of them let go and run down, meandering, leaving a trail of
 // tiny beads that dry away, wiping the mist off the glass as they go (the clear trails fog over again slowly). Each
 // drop is a small lens: the city is upside down inside it, sharper than through the mist. The well is the middle
-// pane of the window, between two thin mullions, above the bottom rail. The pieces are stained glass stuck on the
-// pane: one slab of tinted cathedral glass per piece, leaded around, lit from behind by the city's light (the bokeh
-// glows through the tiles). The stack is an obstacle to the water: a drop that runs onto a piece slides along its
+// pane of the window, between two thin mullions, above the bottom rail. The pieces are pale lacquer: one soft
+// rounded form per piece, in the night's pastels, lit from above, a few beads of rain on it; no line around it, its edge
+// rounds off into the hue's own deeper tone. The city's lights lift it a little, never change its hue. The stack is an obstacle to the water: a drop that runs onto a piece slides along its
 // top to its edge and runs down its side, and leaves some water resting on the piece, so beads pool along the tops
 // of the stack (the glass remembers where the water has been).
 //
@@ -18,7 +18,7 @@
 // whole city to its night's other colors (sodium to neon...) on the downbeat and shatters the two side panes from the
 // board out: each shard shows its own piece of the city, every beat jolts them all, a few come loose and fall,
 // leaving the clear night (half of them at most); the middle pane holds, dry, its lights down. The panes close and
-// the colors come back as the DROP section ends (a chorus never has them). A cleared row melts: its glass runs down
+// the colors come back as the DROP section ends (a chorus never has them). A cleared row melts: it runs down
 // in drips and clears to water in a third of a second. A quad lets every drop go and sends the rows'
 // colors into the city as four lanterns of light rising away. Slow motion is a later, colder hour: the rain almost
 // still, the city drained to blue. Game over melts the stack from the top and the pane mists over. Before a song the
@@ -63,13 +63,13 @@ vec3 lin(unsigned v) { return ugl::toLinear(hex(v)); }
 // A blend of two palette colors in display space (a linear mix toward a dark color looks washed at mid values).
 vec3 mixDisplay(unsigned a, unsigned b, float t) { return ugl::toLinear(lerp(hex(a), hex(b), t)); }
 
-// The nights: the sky (top, low), the mist's tint, the city's four light colors and the drop's, the seven glasses
+// The nights: the sky (top, low), the mist's tint, the city's four light colors and the drop's, the seven hues
 // of the pieces, the accent.
 struct VariantDef {
     const char* name;
     unsigned skyTop, skyLow, mist;
     unsigned lamp[4], dropLamp[4];
-    unsigned glass[7]; // I O T S Z J L
+    unsigned piece[7]; // I O T S Z J L
     unsigned accent;
 };
 const VariantDef VARIANTS[] = {
@@ -286,8 +286,8 @@ vec3 RainyUniverse::lamp(int i) const {
 // (in a third of a second, from the first frame, the light itself unchanged).
 constexpr float FADE_SECONDS = 0.35f;
 
-// The pieces' glass: the same all along, the drop included.
-vec3 RainyUniverse::tint(int i) const { return lin(VARIANTS[variant_].glass[std::clamp(i, 0, 6)]); }
+// The pieces' hues: the same all along, the drop included.
+vec3 RainyUniverse::tint(int i) const { return lin(VARIANTS[variant_].piece[std::clamp(i, 0, 6)]); }
 
 vec3 RainyUniverse::accent() const {
     const VariantDef& V = VARIANTS[variant_];
@@ -378,7 +378,7 @@ TransitionHints RainyUniverse::hints() const {
 // =====================================================================================================
 
 // Keeps the pieces' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
-// A piece's own place in the glass's pattern (each piece a different slab of it).
+// A piece's own place in the pattern of the beads of rain on the pieces.
 vec2 RainyUniverse::pieceShift(int id) {
     return {(float)((id * 37) % 97) * 1.7f, (float)((id * 53) % 89) * 1.3f};
 }
@@ -452,7 +452,7 @@ void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
         break;
     }
     case GameEvent::HardDrop: {
-        // the water under the tile is squeezed out at its lower corners and runs down
+        // the water under the piece is squeezed out at its lower corners and runs down
         if (ev.cells.empty()) break;
         int minx = 99, maxx = -99;
         for (auto& c : ev.cells) { minx = std::min(minx, c.x); maxx = std::max(maxx, c.x); }
@@ -528,7 +528,7 @@ void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 l.t = -0.08f * i;
                 l.life = rng_.range(3.8f, 5.0f);
                 {
-                    // the glass color, deepened (a pale tint added to the city would read white)
+                    // the piece's color, deepened (a pale tint added to the city would read white)
                     const vec3 t = tint(nt ? types[rng_.irange(0, nt - 1)] : i % 7);
                     const float mx = std::max(t.x, std::max(t.y, t.z));
                     l.col = vec3(std::pow(t.x / mx, 2.2f), std::pow(t.y / mx, 2.2f), std::pow(t.z / mx, 2.2f));
@@ -775,7 +775,7 @@ void RainyUniverse::stepWater(const Game& g, float dt) {
         if (std::fabs(d.x) < 5.f) {
             const int cx = colOf(d.x), cy = rowOf(bottom);
             if (cy >= Game::HIDDEN && occupied(g, cx, cy) && (12.f - cy) - bottom > 0.35f) {
-                // deep inside a cell: a piece locked over it, it fades out under the glass
+                // deep inside a cell: a piece locked over it, it fades out under it
                 d.st = GONE;
             } else if (cy >= Game::HIDDEN && occupied(g, cx, cy)) {
                 const float ny = 12.f - cy + d.r * 0.85f;
@@ -890,7 +890,7 @@ void RainyUniverse::buildBoard(const Game& g) {
             if (same(x + dx[i], y + dy[i])) m |= 1 << i;
         return m;
     };
-    // (n: the glass's pattern origin at the tile's center, cell units)
+    // (n: the beads' pattern origin at the tile's center, cell units)
     auto push = [&](float x, float y, float half, int mask, const vec3& c, float alpha, int kind, float prog, float glint, float seed,
                     vec2 n) {
         if (alpha <= 0.003f) return;
@@ -919,7 +919,7 @@ void RainyUniverse::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < Game::HIDDEN) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tint(p.type), 0.6f, 1, 0.f, 0.f, 0.f, pieceNoise(gc, 4, nextId_, c[0], c[1]));
+                push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tint(p.type), 1.f, 1, 0.f, 0.f, 0.f, pieceNoise(gc, 4, nextId_, c[0], c[1]));
             }
         }
     }
@@ -1336,7 +1336,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
-    // a break: the window, the rain and the city alone (no mullions, glass tiles, ghost nor previews; the
+    // a break: the window, the rain and the city alone (no mullions, pieces, ghost nor previews; the
     // blank board leaves the pieces' ids as they are)
     bare_ = f.bare;
     if (!bare_) syncIds(game);
@@ -1556,7 +1556,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progGlass_, "uMullions", bare_ ? 0.f : 1.f);
     ugl::drawFullscreen();
 
-    // ---- The glass tiles, the ghost, the water over them.
+    // ---- The pieces, the ghost.
     cells_.clear();
     if (!bare_) buildBoard(game);
     glEnable(GL_BLEND);
@@ -1568,14 +1568,9 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
         set2f(progCell_, "uRes", (float)width_, (float)height_);
         set1f(progCell_, "uPxCell", 2.f * viewH_.y / height_);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, cityTex);
-        glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, blurB_.tex);
-        set1i(progCell_, "uCity", 0);
-        set1i(progCell_, "uBlur", 1);
-        set3f(progCell_, "uLead", lin(V.skyTop) * 0.4f + vec3(0.006f));
-        set1f(progCell_, "uBack", 0.6f * (1.f - 0.35f * over_));
-        set1f(progCell_, "uGain", 1.6f);
+        set1i(progCell_, "uBlur", 0);
+        set1f(progCell_, "uLight", 1.f - 0.35f * over_);
         glBindVertexArray(cellVao_);
         glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
         glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellInst), cells_.data(), GL_STREAM_DRAW);
@@ -1611,7 +1606,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_rainy() {
     static const UniverseEntry e{
-        "RAINY WINDOW", "a night window pane in the rain, the city out of focus behind it, the pieces stained glass on the glass",
+        "RAINY WINDOW", "a night window pane in the rain, the city out of focus behind it, the pieces pale lacquer with beads of rain on it",
         [] { return std::unique_ptr<Universe>(new RainyUniverse()); },
         // Quiet, melancholic and mid-tempo songs suit the rain best; it fits most songs.
         [](const SongLook& l) {
