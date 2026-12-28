@@ -34,6 +34,7 @@ uniform vec2 uLift;  // a wave: how much lighter (as the eye has it), how much r
 uniform float uDark; // a stack all black: how much of the well comes into it
 uniform float uWell; // how light a light well is where no shadow lies (0: a dark one)
 uniform float uSeam; // a stack all white, which cannot be lighter: the gaps between its blocks are, this much (0: any other)
+uniform float uPale; // how much paler a color that is full already may get
 uniform float uAlpha;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 void main() {
@@ -62,20 +63,24 @@ void main() {
     float up = pow(1.0 + left * (1.0 - exp(-want / left)) / a, 3.0), most = max(0.97 / max(hi, 1e-3), 1.0001);
     up = 1.0 + (most - 1.0) * (1.0 - exp(-(up - 1.0) / (most - 1.0)));
     float got = a * (pow(up, 1.0 / 3.0) - 1.0) / want;
+    float full = smoothstep(0.87, 0.98, hi);
     l *= up; y *= up; hi *= up; lo *= up;
     float room = max(0.95 * min(y / max(y - lo, 1e-3), (1.0 - y) / max(hi - y, 1e-3)) - 1.0, 1e-3);
     float s = 1.0 + room * (1.0 - exp(-uLift.y * (1.6 - got) * vW / room));
     vec3 rich = sqrt(max(vec3(y) + (l - y) * s, 0.0)), lit = sqrt(l);
     float was = dot(c, LUMA), more = dot(lit, LUMA), less = dot(rich, LUMA); // (no richer than keeps it as light as it was)
     c = mix(lit, rich, less < was ? clamp((more - was) / max(more - less, 1e-4), 0.0, 1.0) : 1.0);
+    // a color already full (one of its lights at its most) has no way up but paler: a little, on a dark well alone
+    c = mix(c, vec3(1.0), uPale * vW * full * (1.0 - smoothstep(0.45, 0.62, g)) * (1.0 - smoothstep(0.86, 0.97, a)));
     c = max(c, mix(c, vGround, uDark * vW)); // (blocks all black)
     frag = vec4(c, cover);
 }
 )";
 
 // How strong a wave is: how much lighter a block gets (of 1, black to white as the eye has it), how much richer; for a stack
-// with no color, all white: the gaps between its blocks lighter; all black: a little of the well in it.
-constexpr float LIGHTER = 0.14f, RICHER = 0.55f, SEAMS = 0.45f, UNDARK = 0.24f;
+// with no color, all white: the gaps between its blocks lighter; all black: a little of the well in it; for a color that is
+// full already, how much paler.
+constexpr float LIGHTER = 0.14f, RICHER = 0.55f, SEAMS = 0.45f, UNDARK = 0.24f, PALER = 0.36f;
 
 constexpr int MAX_VERTS = ((Game::H - Game::HIDDEN) * Game::W + 4 + 16) * 6;
 constexpr float TRAVEL = 1.1f; // how long one takes down the well, in seconds (two beats at least)
@@ -369,6 +374,7 @@ void DropWaves::paint(int w, int h, const float* m, float alpha) {
     ugl::set1i(prog_, "uPic", 0);
     ugl::set1f(prog_, "uAlpha", alpha);
     ugl::set2f(prog_, "uLift", LIGHTER, RICHER);
+    ugl::set1f(prog_, "uPale", PALER);
     ugl::set1f(prog_, "uWell", well_ * std::max(0.f, -side_));
     ugl::set1f(prog_, "uSeam", white_ ? SEAMS * plain_ : 0.f);
     ugl::set1f(prog_, "uDark", white_ ? 0.f : UNDARK * plain_);

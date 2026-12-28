@@ -145,7 +145,6 @@ uniform mat4 uVP;
 out vec2 vL;
 flat out vec4 vB, vC, vD;
 flat out vec2 vH;
-flat out float vY; // the sprite's center height (board units)
 void main() {
     vec2 l = aCorner * aA.zw;
     float c = cos(aB.x), s = sin(aB.x);
@@ -153,7 +152,6 @@ void main() {
     gl_Position = uVP * vec4(w, 0.0, 1.0);
     vL = l;
     vB = aB; vC = aC; vD = aD; vH = aA.zw;
-    vY = aA.y;
 }
 )";
 
@@ -165,7 +163,6 @@ inline const char* SPRITE_FS = R"(#version 330 core
 in vec2 vL;
 flat in vec4 vB, vC, vD;
 flat in vec2 vH;
-flat in float vY;
 out vec4 frag;
 uniform float uPx;
 uniform vec3 uLightDir;
@@ -173,7 +170,6 @@ uniform float uBridge;
 uniform vec3 uBridgeInk;
 uniform vec3 uRim;           // the color of a cube's edges when a charge touches it
 uniform float uPower;        // a DROP: the dies powered, their circuitry glowing in uRim
-uniform float uWave;         // the height of the wave of current running up the stack (board units)
 
 // A bare silicon die's top (u: -1..1 across it; lit: the chamfer's light, 1 on the flat): the piece's color shimmering
 // with the angle of view, a fine grid of circuitry, a border of gold bond pads.
@@ -190,12 +186,8 @@ vec3 dieTop(vec2 u, float seed, vec3 base, float lit, float px) {
     vec2 pd = abs(fract(u * 3.5) - 0.5);
     float pad = rim * smoothstep(0.26 + px * 3.5, 0.26 - px * 3.5, max(pd.x, pd.y));
     col = mix(col, vec3(0.95, 0.76, 0.36) * (0.6 + 0.5 * lit), pad);
-    // powered (a DROP): a wave of current runs up the stack, the die it passes lit up (its circuitry and pads in the
-    // charges' color, the whole top a little brighter), a faint glow left in its circuitry between two waves
-    float wv = (vY - uWave) / 1.8;
-    float wave = exp(-wv * wv) * uPower;
-    col *= 1.0 + 0.35 * wave;
-    return col + uRim * (lines * inner * (0.3 * uPower + 2.4 * wave) + pad * (0.2 * uPower + 1.5 * wave) + 0.12 * wave);
+    // powered (a DROP): a faint glow in its circuitry and its pads, in the charges' color
+    return col + uRim * (lines * inner * 0.3 + pad * 0.2) * uPower;
 }
 
 // A block: a bare silicon die (dieTop) seen from above and a little in front, its top with a narrow chamfer lit from

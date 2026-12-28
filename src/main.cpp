@@ -93,6 +93,7 @@ static void undoDiscreteGpu() {
 struct Options {
     std::vector<std::string> paths;
     bool cheatSkip = false;  // --cheat-skip: S completes the song
+    bool airAnnounces = false; // a trial: streaks of air round the screen announce the drop, no glow
     bool negativeWell = false; // a trial: the well in its negative through the drops
     bool autoplay = false, mute = false, fullscreen = false, hidden = false, shuffle = true;
     bool stream = false; // --stream: played from afar (tools/stream.py)
@@ -208,6 +209,7 @@ static void usage() {
         "  --list               print the universes and their variants, then exit\n"
         "  --universe-on-peak   also change universe when a song rises into a peak after a minute in one universe\n"
         "  --in-order           play songs in order (default: random order)\n"
+        "  --air-announces      a trial: streaks of air round the screen announce a drop, instead of the glow round the well\n"
         "  --negative-well      a trial: the well and its blocks turn to their negative through the drops\n"
         "  --autoplay           let the computer play\n"
         "  --cheat-skip         S completes the song, or on the Voyage's screen clears the four levels round the one chosen (testing;\n"
@@ -2748,6 +2750,7 @@ bool App::frame() {
         universeAge_ += dt;
         // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         R_.setNegativeWell(opt_.negativeWell);
+        R_.setAirAnnounces(opt_.airAnnounces);
         R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
@@ -3895,6 +3898,7 @@ static int start(int argc, char** argv) {
         if (a == "-h" || a == "--help") { usage(); return 0; }
         else if (a == "--autoplay") o.autoplay = true;
         else if (a == "--negative-well") o.negativeWell = true;
+        else if (a == "--air-announces") o.airAnnounces = true;
         else if (a == "--cheat-skip") o.cheatSkip = true;
         else if (a == "--mute") o.mute = true;
         else if (a == "--shuffle") o.shuffle = true; // the default; kept for older command lines
