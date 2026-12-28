@@ -260,6 +260,13 @@ bool RuinsUniverse::init(int width, int height) {
         std::vector<unsigned short> idx;
         icosphere(2, ico, idx);
         bushIdx_ = (int)idx.size();
+        { // (after it, the one subdivided once: its vertices are the first ones of the same)
+            std::vector<vec3> less;
+            std::vector<unsigned short> its;
+            icosphere(1, less, its);
+            bushIdxFar_ = (int)its.size();
+            idx.insert(idx.end(), its.begin(), its.end());
+        }
         glGenVertexArrays(1, &bushVao_);
         glGenBuffers(1, &bushVbo_);
         glGenBuffers(1, &bushIbo_);
@@ -517,7 +524,7 @@ RuinsUniverse::~RuinsUniverse() {
                      progBush_, progBushShadow_})
         glDeleteProgram(p);
     for (GLuint v : {spriteVao_, cellVao_, shapeVao_, meshVao_, figVao_, folVao_, bushVao_}) glDeleteVertexArrays(1, &v);
-    for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_, meshVbo_, figVbo_, instVbo_, folVbo_, bushVbo_, bushIbo_, bushInstVbo_})
+    for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_, meshVbo_, figVbo_, instVbo_, folVbo_, bushVbo_, bushIbo_, bushInstVbo_, bushNowVbo_})
         glDeleteBuffers(1, &b);
     for (GLuint t : {worldDepth_, shadowTex_, cornerTex_}) glDeleteTextures(1, &t);
     glDeleteFramebuffers(1, &shadowFbo_);
@@ -1338,10 +1345,11 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     setScene(progBush_);
     setMat(progBush_, "uVP", vp3_);
     set1f(progBush_, "uLit", 1.f);
-    drawBushes(bushShells_, bushCores_ + canCores_); // (the cores first: the leaves behind them fail the depth test)
+    if (first_) siftBushes();
+    drawBushes(bushShells_, bushCores_ + canCores_, first_ ? 1 : 0); // (the cores first: the leaves behind them fail the depth test)
     glEnable(GL_CULL_FACE); // (the shells' fronts only)
     glCullFace(GL_BACK);
-    drawBushes(0, bushShells_);
+    drawBushes(0, bushShells_, first_ ? 2 : 0);
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_FALSE);
     glDepthFunc(GL_LEQUAL);
@@ -1655,6 +1663,7 @@ void RuinsUniverse::buildScene(int kind) {
         shells.insert(shells.end(), canCores.begin(), canCores.end());
         glBindBuffer(GL_ARRAY_BUFFER, bushInstVbo_);
         glBufferData(GL_ARRAY_BUFFER, shells.size() * sizeof(float), shells.data(), GL_STATIC_DRAW);
+        if (first_) bushes_ = shells;
     }
     snapNext_ = true;
     if (std::getenv("REFALL_GPUTIME"))
@@ -1662,16 +1671,56 @@ void RuinsUniverse::buildScene(int kind) {
                      VARIANTS[wrapV(variant_)].name, scene_.triangles(), scene_.instancedTriangles(), buildMs);
 }
 
-// The bushes' instances [first, first + count) (their shells, then their cores).
-void RuinsUniverse::drawBushes(int first, int count) {
-    if (count <= 0) return;
+// The bushes' instances [first, first + count) (their shells, then their cores); part: a light machine's, as sifted (1 the
+// cores, 2 the shells).
+void RuinsUniverse::drawBushes(int first, int count, int part) {
     glBindVertexArray(bushVao_);
-    glBindBuffer(GL_ARRAY_BUFFER, bushInstVbo_);
-    const size_t base = (size_t)first * 12 * sizeof(float);
-    for (int i = 0; i < 3; i++)
-        glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(float), (void*)(base + sizeof(float) * 4 * i));
-    glDrawElementsInstanced(GL_TRIANGLES, bushIdx_, GL_UNSIGNED_SHORT, nullptr, count);
+    const auto draw = [&](GLuint from, int at, int n, int idx, size_t skip) {
+        if (n <= 0) return;
+        glBindBuffer(GL_ARRAY_BUFFER, from);
+        const size_t base = (size_t)at * 12 * sizeof(float);
+        for (int i = 0; i < 3; i++)
+            glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(float), (void*)(base + sizeof(float) * 4 * i));
+        glDrawElementsInstanced(GL_TRIANGLES, idx, GL_UNSIGNED_SHORT, (void*)(skip * sizeof(unsigned short)), n);
+    };
+    if (!part) draw(bushInstVbo_, first, count, bushIdx_, 0);
+    else {
+        const int* n = bushSeen_ + (part == 1 ? 0 : 2);
+        const int at = part == 1 ? 0 : bushSeen_[0] + bushSeen_[1];
+        draw(bushNowVbo_, at, n[0], bushIdx_, 0);
+        draw(bushNowVbo_, at + n[0], n[1], bushIdxFar_, (size_t)bushIdx_);
+    }
     glBindVertexArray(0);
+}
+
+// A light machine: the bushes in the view alone, those small on the screen by a simpler blob (their outlines are worked out at
+// each vertex): the cores near and far, then the shells.
+void RuinsUniverse::siftBushes() {
+    std::vector<float> part[4];
+    const float scale = 0.5f * (float)msH_ / tanH_;
+    const auto row = [&](int i) { return std::sqrt(vp3_.at(i, 0) * vp3_.at(i, 0) + vp3_.at(i, 1) * vp3_.at(i, 1) + vp3_.at(i, 2) * vp3_.at(i, 2)); };
+    const float sx = row(0), sy = row(1);
+    for (size_t i = 0; i * 12 < bushes_.size(); i++) {
+        const float* b = &bushes_[i * 12];
+        const bool can = b[6] > 8.5f && b[6] < 10.5f, far = b[6] > 10.5f;
+        // (its height as the jungle grows, up to three times it; the canopy's lift: a ball round all of it)
+        const float hx = b[3] * 1.6f, hy = b[4] * 1.4f;
+        const vec3 c(b[0] - eye_.x, (can || far ? b[1] : b[1] * b[4]) - eye_.y, b[2] - eye_.z);
+        const float r = hx + (can ? hy + 9.f : far ? hy : 3.f * b[4] * (std::fabs(b[1]) + 1.4f)) + 0.5f;
+        const vec4 q = vp3_ * vec4(c.x, c.y, c.z, 1.f);
+        if (q.w < -r || std::fabs(q.x) > std::max(q.w, 0.f) + r * (sx + 1.f) || std::fabs(q.y) > std::max(q.w, 0.f) + r * (sy + 1.f)) continue;
+        const bool small = q.w > r && std::max(b[3], b[4]) * scale / q.w < 26.f;
+        std::vector<float>& to = part[((int)i < bushShells_ ? 2 : 0) + small];
+        to.insert(to.end(), b, b + 12);
+    }
+    std::vector<float> all;
+    for (int k = 0; k < 4; k++) {
+        bushSeen_[k] = (int)part[k].size() / 12;
+        all.insert(all.end(), part[k].begin(), part[k].end());
+    }
+    if (!bushNowVbo_) glGenBuffers(1, &bushNowVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, bushNowVbo_);
+    glBufferData(GL_ARRAY_BUFFER, all.size() * sizeof(float), all.data(), GL_STREAM_DRAW);
 }
 
 bool RuinsUniverse::whole(const ruins::Draw& d) {

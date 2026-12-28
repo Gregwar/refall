@@ -131,9 +131,12 @@ private:
     int folCount_ = 0;
     // the bushes and the canopy (instanced blobs, see BUSH_VS): the shells of leaves first, then the bushes' cores
     // (they cast shadows), then the canopy's
-    GLuint bushVao_ = 0, bushVbo_ = 0, bushIbo_ = 0, bushInstVbo_ = 0;
+    GLuint bushVao_ = 0, bushVbo_ = 0, bushIbo_ = 0, bushInstVbo_ = 0, bushNowVbo_ = 0;
+    int bushIdxFar_ = 0, bushSeen_[4] = {}; // (see siftBushes)
+    std::vector<float> bushes_;
+    void siftBushes();
     int bushIdx_ = 0, bushShells_ = 0, bushCores_ = 0, canCores_ = 0;
-    void drawBushes(int first, int count);
+    void drawBushes(int first, int count, int part = 0);
     GLuint shadowFbo_ = 0, shadowTex_ = 0, cornerTex_ = 0;
     int msW_ = 1, msH_ = 1; // the world's buffers' size
     mat4 vp3_, lightVp_;
