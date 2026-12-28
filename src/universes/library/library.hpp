@@ -186,6 +186,7 @@ private:
     void flushShapes();
 
     // ---- GL.
+    ugl::Lattice lattice_; // (a light machine's noises)
     GLuint progFirst_ = 0, progSolid_ = 0, progShadow_ = 0, progSprite_ = 0, progLine_ = 0, progVeil_ = 0, progDown_ = 0, progBlur_ = 0, progFinal_ = 0,
            progShape_ = 0;
     GLuint meshVbo_[MESH_COUNT] = {}, meshIbo_[MESH_COUNT] = {};

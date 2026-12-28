@@ -165,6 +165,7 @@ private:
     void flushShapes();
 
     // ---- GL.
+    ugl::Lattice lattice_; // (a light machine's noises)
     GLuint progSky_ = 0, progWater_ = 0, progBox_ = 0, progBoxClip_ = 0, progSprite_ = 0, progLine_ = 0, progCone_ = 0, progVeil_ = 0, progDown_ = 0, progBlur_ = 0,
            progFinal_ = 0, progShape_ = 0;
     GLuint cubeVbo_ = 0, quadVbo_ = 0, quadVao_ = 0, staticVao_ = 0, staticVbo_ = 0, boxVao_ = 0, boxVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0,

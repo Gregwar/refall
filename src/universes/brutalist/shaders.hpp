@@ -10,6 +10,8 @@
 // cables and the ghost (screen-space hairlines); DOWN_FS / BLUR_FS the glow and FINAL_FS the frame.
 #include <string>
 
+#include "ugl.hpp"
+
 namespace brutalist_shaders {
 
 inline const char* COMMON = R"(
@@ -21,7 +23,12 @@ float hash13(vec3 p3) { p3 = fract(p3 * 0.1031); p3 += dot(p3, p3.zyx + 31.32); 
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
+#ifdef LATTICE // (a light machine: the four corners baked, one fetch)
+    vec4 k = corners(i);
+    return mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y);
+#else
     return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+#endif
 }
 float fbm(vec2 p) {
     const mat2 R = mat2(0.8, 0.6, -0.6, 0.8);
@@ -560,6 +567,12 @@ inline std::string withCommon(const char* src, bool shadow = false) {
     std::string s(src);
     const size_t nl = s.find('\n');
     return s.substr(0, nl + 1) + COMMON + (shadow ? SHADOW : "") + s.substr(nl + 1);
+}
+
+// (a light machine: its noises read from a baked lattice, ugl::Lattice)
+inline std::string baked(std::string fs) {
+    if (gfx::light()) fs.insert(fs.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL));
+    return fs;
 }
 
 } // namespace brutalist_shaders

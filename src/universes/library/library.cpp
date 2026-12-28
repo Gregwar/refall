@@ -181,12 +181,13 @@ void LibraryUniverse::setupInstVao(GLuint vao, GLuint vbo, int mesh) {
 
 bool LibraryUniverse::init(int width, int height) {
     using shaders::withCommon;
+    if (gfx::light()) lattice_.make(shaders::COMMON, "hash12");
     std::string vs = withCommon(shaders::SOLID_VS);
     if (gfx::light()) { // (the solids hide each other: their depth first, then only what shows is lit)
         vs.insert(vs.find('\n') + 1, "invariant gl_Position;\n");
         progFirst_ = ugl::program(vs.c_str(), "#version 330 core\nvoid main() {}\n", "library depth");
     }
-    progSolid_ = ugl::program(vs.c_str(), withCommon(shaders::SOLID_FS, true).c_str(), "library solids");
+    progSolid_ = ugl::program(vs.c_str(), shaders::baked(withCommon(shaders::SOLID_FS, true)).c_str(), "library solids");
     progShadow_ = ugl::program(withCommon(shaders::SOLID_VS).c_str(), shaders::SHADOW_FS, "library shadow");
     progSprite_ = ugl::program(withCommon(shaders::SPRITE_VS).c_str(), withCommon(shaders::SPRITE_FS).c_str(), "library glows");
     progLine_ = ugl::program(shaders::LINE_VS, shaders::LINE_FS, "library lines");
@@ -195,6 +196,7 @@ bool LibraryUniverse::init(int width, int height) {
     progBlur_ = ugl::program(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "library blur");
     progFinal_ = ugl::program(ugl::FULLSCREEN_VS, shaders::FINAL_FS, "library final");
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "library shape");
+    for (const GLuint p : {progSolid_}) if (p && lattice_.tex2) ugl::Lattice::use(p);
 
     // ---- The meshes: a box, a cylinder, a hemisphere (position + normal, indexed).
     {
@@ -419,6 +421,7 @@ void LibraryUniverse::resize(int width, int height) {
 }
 
 LibraryUniverse::~LibraryUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progFirst_, progSolid_, progShadow_, progSprite_, progLine_, progVeil_, progDown_, progBlur_, progFinal_, progShape_})
         glDeleteProgram(p);
@@ -1042,6 +1045,7 @@ void LibraryUniverse::rehearseDrop(int k) {
 }
 
 void LibraryUniverse::render(const Frame& f, GLuint fbo) {
+    if (lattice_.tex2) lattice_.bind();
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     bare_ = f.bare;
     // REFALL_LIBRARY_TIMING=1: the frame's cost (GPU included: glFinish around it), every 200 frames

@@ -177,14 +177,15 @@ bool DocksUniverse::init(int width, int height) {
     using shaders::withCommon;
     if (const char* b = std::getenv("REFALL_DOCKS_BLOCK")) blockStyle_ = std::clamp(std::atoi(b), 0, 5);
     shutter_ = std::make_unique<DocksShutter>();
-    progSky_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::SKY_FS).c_str(), "docks sky");
-    progWater_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::WATER_FS).c_str(), "docks water");
-    progBox_ = ugl::program(shaders::BOX_VS, withCommon(shaders::BOX_FS, true).c_str(), "docks solids");
+    if (gfx::light()) lattice_.make(shaders::COMMON, "hash12");
+    progSky_ = ugl::program(ugl::FULLSCREEN_VS, shaders::baked(withCommon(shaders::SKY_FS)).c_str(), "docks sky");
+    progWater_ = ugl::program(ugl::FULLSCREEN_VS, shaders::baked(withCommon(shaders::WATER_FS)).c_str(), "docks water");
+    progBox_ = ugl::program(shaders::BOX_VS, shaders::baked(withCommon(shaders::BOX_FS, true)).c_str(), "docks solids");
     {   // (in the water's mirror, cut at its surface: a program of its own, as one that may drop a pixel is run on those
         // hidden too)
         std::string fs = withCommon(shaders::BOX_FS, true);
         fs.insert(fs.find('\n') + 1, "#define CLIPPED\n");
-        progBoxClip_ = ugl::program(shaders::BOX_VS, fs.c_str(), "docks solids mirrored");
+        progBoxClip_ = ugl::program(shaders::BOX_VS, shaders::baked(fs).c_str(), "docks solids mirrored");
     }
     progSprite_ = ugl::program(withCommon(shaders::SPRITE_VS).c_str(), withCommon(shaders::SPRITE_FS).c_str(), "docks lamps");
     progLine_ = ugl::program(shaders::LINE_VS, withCommon(shaders::LINE_FS).c_str(), "docks cables");
@@ -194,6 +195,7 @@ bool DocksUniverse::init(int width, int height) {
     progBlur_ = ugl::program(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "docks blur");
     progFinal_ = ugl::program(ugl::FULLSCREEN_VS, shaders::FINAL_FS, "docks final");
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "docks shape");
+    for (const GLuint p : {progSky_, progWater_, progBox_, progBoxClip_}) if (p && lattice_.tex2) ugl::Lattice::use(p);
 
     // a unit cube (-1..1): 36 vertices, position + normal
     {
@@ -357,6 +359,7 @@ void DocksUniverse::resize(int width, int height) {
 }
 
 DocksUniverse::~DocksUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&sceneT_, &reflT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progSky_, progWater_, progBox_, progBoxClip_, progSprite_, progLine_, progCone_, progVeil_, progDown_, progBlur_, progFinal_, progShape_})
         glDeleteProgram(p);
@@ -994,6 +997,7 @@ void DocksUniverse::drawBoxes(GLuint vao, GLuint vbo, const std::vector<Box>* da
 }
 
 void DocksUniverse::render(const Frame& f, GLuint fbo) {
+    if (lattice_.tex2) lattice_.bind();
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
