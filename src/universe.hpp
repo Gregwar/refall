@@ -220,6 +220,9 @@ public:
     // A copy played through unseen while the universe loads (Renderer::rehearse), before each of its drops, k = 0, 1...: a
     // universe with several, each too long to be done with there, brings the kth on.
     virtual void rehearseDrop(int k) { (void)k; }
+    // There too, k = 0, 1... until it returns false: what comes rarely (an animal passing by, minutes into a song) shown at
+    // once, for a few frames.
+    virtual bool rehearseRare(int k) { (void)k; return false; }
     // A new section inside the same level (chorus -> chorus...), or a level up: a light refresh, 0..1.
     virtual void refresh(float strength) { (void)strength; }
     virtual void onEvent(const GameEvent& ev, const Game& game) = 0;

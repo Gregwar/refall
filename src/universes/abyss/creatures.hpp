@@ -31,6 +31,10 @@ public:
     bool init();
     void resize(int width, int height, vec2 viewC, vec2 viewH, float dist, float fovDeg);
     void destroy();
+    // (for a rehearsal: which drop comes next; the passers two by two, false once all have been)
+    void nextIs(int k) { which_ = 1 - (k & 1); }
+    bool rare(int k);
+    bool pale_ = false;
     void setScene(const Scene& s, uint64_t seed);
     // descent: how fast the water goes by (the dive of a song's setup)
     void step(bool drop, bool playing, const MusicState& m, float level, float descent, float dt, float wdt);

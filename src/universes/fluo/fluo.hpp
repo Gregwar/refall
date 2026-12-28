@@ -17,6 +17,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
+    bool rehearseRare(int k) override { laidT_ = 0.f; return k < 1; } // (paint laid for good: the wall drawn over the one before)
     void dropEnd() override { inDrop_ = false; }
     void refresh(float strength) override { (void)strength; }
     void onEvent(const GameEvent& ev, const Game& game) override;

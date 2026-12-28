@@ -109,6 +109,8 @@ void BiomeUniverse::setLevel(int level, float energy, float seconds, float impac
 }
 
 // The drop's first downbeat: its hit fires as soon as the section is known to be a drop (a chorus stays dry).
+bool BiomeUniverse::rehearseRare(int k) { return w_->rare(k); }
+
 void BiomeUniverse::drop(float strength) {
     (void)strength;
     dropPending_ = 2.5f;

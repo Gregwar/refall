@@ -91,6 +91,7 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void breakOut(const vec3& p, int type) override;
     void dropHit() override;
+    bool rare(int k) override;
     void kick() override;
     void grown() override;
     void simulate(const Game& game, const MusicState& music, float dt, float wdt) override;

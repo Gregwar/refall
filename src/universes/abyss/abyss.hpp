@@ -14,6 +14,8 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float) override { inDrop_ = true; }
+    void rehearseDrop(int k) override { creatures_.nextIs(k); }
+    bool rehearseRare(int k) override { return creatures_.rare(k); }
     void dropEnd() override { inDrop_ = false; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override;

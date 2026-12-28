@@ -16,6 +16,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
+    bool rehearseRare(int k) override { dimT_ = 1.f; return k < 1; } // (the shade over it all)
     void dropEnd() override { drop_ = false; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }

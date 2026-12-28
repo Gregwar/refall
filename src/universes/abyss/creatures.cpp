@@ -206,6 +206,17 @@ void AbyssCreatures::enter(Passer& p, int lane, float at) {
     p.x = p.dir * reach * (2.f * at - 1.f);
 }
 
+bool AbyssCreatures::rare(int k) {
+    if (k >= 6) return false;
+    pale_ = k >= 3; // (then fading, as before a drop's giant)
+    k %= 3;
+    scene_.a = (Kind)(2 * k % 5);
+    scene_.b = (Kind)((2 * k + 1) % 5);
+    enter(pass_[0], 0, 0.35f);
+    enter(pass_[1], 1, 0.6f);
+    return true;
+}
+
 void AbyssCreatures::step(bool drop, bool playing, const MusicState& m, float level, float descent, float dt, float wdt) {
     if (dt <= 0.f) return;
     t_ += wdt;
@@ -688,6 +699,7 @@ void AbyssCreatures::draw(const Look& k, GLuint sceneFbo) {
         // brighter with the song, the second one only from the verses on
         b.life = small * lerpf(0.65f, 1.8f, level_) * (q.kind == WHALE ? 1.5f : 1.f) * (i ? smoothstepf(0.f, 0.35f, level_) : 1.f);
         b.there = std::min(1.f, small * 2.f) * (i ? smoothstepf(0.f, 0.35f, level_) : 1.f);
+        if (pale_) b.there = 0.5f;
         if (b.life < 0.01f) continue;
         if (q.kind == SQUID) addSquid(q, b);
         else if (q.kind == OARFISH) addOarfish(q, b);

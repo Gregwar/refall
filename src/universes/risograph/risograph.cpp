@@ -878,6 +878,7 @@ void RisographUniverse::render(const Frame& f, GLuint fbo) {
     inst_.clear();
     if (!bare_) buildBoard(game);
     glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE); // (of no account to a maximum, but a driver may build the program again for another)
     glBlendEquation(GL_MAX);
     if (!inst_.empty()) {
         glUseProgram(progMark_);

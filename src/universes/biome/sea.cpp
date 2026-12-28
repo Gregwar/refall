@@ -426,6 +426,17 @@ void SeaWorld::spawnLife(bool onScreen) {
     critters_.push_back(c);
 }
 
+// (for a rehearsal: a submarine in the water, a boat near enough to cast its shadow there)
+bool SeaWorld::rare(int k) {
+    if (k) return false;
+    spawnSub();
+    for (Critter& c : critters_)
+        if (c.kind == L_SUB) c.x = 0.f;
+    if (boats_.empty()) spawnBoat(true);
+    if (!boats_.empty()) { boats_[0].x = 0.f; boats_[0].z = -24.f; boats_[0].alpha = 1.f; }
+    return true;
+}
+
 // A submarine crossing the deep water slowly, its portholes and its headlight lit.
 void SeaWorld::spawnSub() {
     for (const Critter& o : critters_)

@@ -171,6 +171,11 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         r.play(2, 0.5f);
         u.setLevel(k == 2 ? 0 : 1, 0.4f, 1.f, 0.f);
     }
+    // what comes rarely
+    for (int k = 0; k < 8 && u.rehearseRare(k); k++) {
+        r.play(2, 0.05f);
+        r.play(4, 0.6f);
+    }
     // the bonus, the game over, the teardown
     r.game.debugChargeBonus();
     r.play(1, 0.05f);

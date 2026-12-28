@@ -436,6 +436,7 @@ void VectorUniverse::render(const Frame& f, GLuint fbo) {
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)n);
     };
     glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE); // (of no account to a maximum, but a driver may build the program again for another)
     glBlendEquation(GL_MAX);
     draw(0, worldEnd);
     draw(worldEnd, beams_.size() - worldEnd);

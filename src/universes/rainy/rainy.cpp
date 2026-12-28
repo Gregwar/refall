@@ -1514,6 +1514,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     glClear(GL_COLOR_BUFFER_BIT);
     if (!water_.empty()) {
         glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE); // (of no account to a maximum, but a driver may build the program again for another)
         glBlendEquation(GL_MAX);
         glUseProgram(progWater_);
         setMat(progWater_, "uVP", vp_);

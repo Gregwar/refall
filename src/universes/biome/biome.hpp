@@ -134,6 +134,7 @@ public:
     virtual void onEvent(const GameEvent& ev, const Game& game) = 0;
     virtual void breakOut(const vec3& p, int type) = 0;   // game over: a cracked cube leaves the stack
     virtual void dropHit() = 0;                           // the drop's hit (the shell flashes the lightning)
+    virtual bool rare(int k) { (void)k; return false; }  // (Universe::rehearseRare)
     virtual void kick() = 0;                              // a kick at a peak
     virtual void grown() = 0;                             // a whole stack filled at once while shown (a review)
     virtual void simulate(const Game& game, const MusicState& music, float dt, float wdt) = 0;
@@ -171,6 +172,7 @@ public:
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
+    bool rehearseRare(int k) override;
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
