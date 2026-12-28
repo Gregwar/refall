@@ -22,6 +22,14 @@ public:
     void dropEnd() override { dropMode_ = false; }
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
+    // what is only seen far along the way (the city and the country together, the country, the near bamboo), shown while it loads
+    bool rehearseRare(int k) override {
+        static const float AT[3] = {24.6f, 34.f, 41.f};
+        if (k > 2) return false;
+        rehearse_ = AT[k];
+        placed_ = false;
+        return true;
+    }
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
@@ -70,7 +78,9 @@ private:
     float lineDelay_ = 0.f;       // a clear's walk starts once the panda has seen its lights coming
     float lines_ = 0, linesShown_ = -1, linesWalk_ = 0; // paceLines(): 50 at scene completion
     bool placed_ = false;
+    float rehearse_ = -1.f;       // the way held at these lines (rehearseRare)
     float xP_ = -16.f;            // the panda's spot on the screen (board x)
+    float lift_ = 0.f;             // a phone held upright: the way runs lower, under the well
     float kidH_ = 6.6f, famS_ = 1.f; // the cub's height, the family's scale (both from the free band's width)
     float arriveT_ = 0.f;          // since the cub reached home
     // the reunion's places on the screen (board x), where the parents come in from, the cub's place along the way
@@ -138,7 +148,7 @@ private:
            progPost_ = 0, progPanda_ = 0, progNear_ = 0;
     GLuint quadVbo_ = 0, quadVao_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0,
            shapeVbo_ = 0;
-    ugl::Target worldT_, sceneT_;
+    ugl::Target worldT_, lastT_, sceneT_; // (the world, the frame before's: the wet ground mirrors it)
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};
     float pxPerUnit_ = 20.f;

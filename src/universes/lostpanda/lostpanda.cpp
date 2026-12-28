@@ -360,12 +360,23 @@ void LostPandaUniverse::resize(int width, int height) {
     momEndX_ = bandR0 + 0.48f * bandRW;
     dadEndX_ = bandR0 + 0.77f * bandRW;
     enterX_ = 0.f;
+    // a phone held upright: no room beside the columns, the way runs under the well
+    lift_ = 0.f;
+    if (layout::compact) {
+        lift_ = std::clamp(hh - viewC_.y - 11.6f, 0.f, 7.f);
+        famS_ = 0.62f;
+        kidH_ = 3.f;
+        xP_ = viewC_.x - 0.55f * hw;
+        kidEndX_ = viewC_.x + 0.10f * hw; momEndX_ = viewC_.x + 0.38f * hw; dadEndX_ = viewC_.x + 0.70f * hw;
+    }
     pEnd_ = C_END + (kidEndX_ - xP_);
     // the world at the full resolution (at most 1440 lines; every edge is antialiased in its shader); three quarters of
     // it on a small GPU, enlarged by FSR
     const int wh = std::max(180, std::min(1440, worldLines(gfx::effectsLow() ? height_ * 3 / 4 : height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    lastT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    for (ugl::Target* t : {&worldT_, &lastT_}) { t->bind(); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     // (every program drawn once into its target now: some come only far along the way, not to be built there)
     for (GLuint p : {progWorld_, progWorldCity_, progWorldCountry_}) ugl::warm(p, worldT_.fbo);
@@ -374,7 +385,7 @@ void LostPandaUniverse::resize(int width, int height) {
 }
 
 LostPandaUniverse::~LostPandaUniverse() {
-    for (ugl::Target* t : {&worldT_, &sceneT_}) t->destroy();
+    for (ugl::Target* t : {&worldT_, &lastT_, &sceneT_}) t->destroy();
     for (GLuint p : {progWorld_, progWorldCity_, progWorldCountry_, progFront_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_, progPanda_, progNear_})
         glDeleteProgram(p);
     for (GLuint v : {quadVao_, spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
@@ -502,7 +513,7 @@ void LostPandaUniverse::onEvent(const GameEvent& ev, const Game& game) {
             }
             std::memcpy(seeds_, ns, sizeof(seeds_));
         }
-        const vec2 head = V(xP_ + (float)(P_ - C_), GY + (float)(pathY(P_) - GY0) - camY_ + kidH_ * 1.05f);
+        const vec2 head = V(xP_ + (float)(P_ - C_), GY + (float)(pathY(P_) - GY0) - camY_ - lift_ + kidH_ * 1.05f);
         int firstRow = -1;
         for (int y = 0; y < Game::H; y++) {
             if (!rows[y] || lights_.size() > 80) continue;
@@ -691,7 +702,7 @@ void LostPandaUniverse::updateKid(float dt, float stageMood, int stage, bool tra
     }
     // the butterfly: looked at while it flutters near
     if (flyA_ > 0.3f && (act_ == A_BUTTERFLY || act_ == A_LOOK || act_ == A_STAND) && !travelling && overT_ < 0.f) {
-        const vec2 head = V(xP_ + (float)(P_ - C_), GY + kidH_ * 0.75f);
+        const vec2 head = V(xP_ + (float)(P_ - C_), GY - lift_ + kidH_ * 0.75f);
         const float dx = fly_.x - head.x, dy = fly_.y - head.y;
         t.turn = std::clamp(dx * 0.6f, 0.f, 0.9f); // (on its left: watched facing us)
         t.lookX = dx > 0.f ? 1.f : -1.f;
@@ -1105,11 +1116,11 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
         // the drop: the spirits lift; lights rise all around the cub
         joy_ = 1.f;
         if (act_ != A_HUG) { act_ = A_HOP; actT_ = 0.f; actDur_ = 2.8f; }
-        const vec2 at = V(xP_ + (float)(P_ - C_), GY);
+        const vec2 at = V(xP_ + (float)(P_ - C_), GY - lift_);
         for (int i = 0; i < 16 && lights_.size() < 120; i++) {
             Light l;
-            l.a = V(at.x + rng_.range(-4.f, 4.f), GY + rng_.range(-1.5f, 0.5f));
-            l.b = V(l.a.x + rng_.range(-2.f, 2.f), GY + rng_.range(6.f, 13.f));
+            l.a = V(at.x + rng_.range(-4.f, 4.f), at.y + rng_.range(-1.5f, 0.5f));
+            l.b = V(l.a.x + rng_.range(-2.f, 2.f), at.y + rng_.range(6.f, 13.f));
             l.ctl = V(at.x + rng_.range(-3.f, 3.f), lerpf(l.a.y, l.b.y, 0.5f));
             l.life = rng_.range(4.f, 6.f);
             l.age = -rng_.range(0.f, 1.2f);
@@ -1144,7 +1155,7 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
     trainClock_ += wdt;
     {
         // (on the 50-line scale: the song's pace, paceLines; a break: the way as it was)
-        const float lines = f.bare ? lines_ : paceLines(game, (float)extraLines(time_));
+        const float lines = rehearse_ >= 0.f ? rehearse_ : f.bare ? lines_ : paceLines(game, (float)extraLines(time_));
         if (linesShown_ >= 0 && lines < lines_ && !game.over()) {
             // a new game: back to the rainy street (the world dimmed by the game over hides the jump)
             placed_ = false;
@@ -1354,14 +1365,14 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
     {
         const float want = overT_ < 0.f ? look.butterfly : 0.f;
         flyA_ = approach(flyA_, want, 0.5f, wdt);
-        const vec2 head = V(xP_ + (float)(P_ - C_), GY + kidH_ * 0.9f);
+        const vec2 head = V(xP_ + (float)(P_ - C_), GY - lift_ + kidH_ * 0.9f);
         const vec2 goal = V(head.x + 1.6f * std::sin(time_ * 0.37f) + 0.9f * std::sin(time_ * 0.91f + 1.f) + 0.6f,
                             head.y + 0.6f + 0.9f * std::sin(time_ * 0.53f + 2.f) + 0.4f * std::sin(time_ * 1.7f));
         if (flyA_ < 0.02f) fly_ = V(head.x + 6.f, head.y + 3.f);
         flyV_ = V(flyV_.x + (goal.x - fly_.x) * 2.2f * wdt, flyV_.y + (goal.y - fly_.y) * 2.2f * wdt);
         flyV_ = V(flyV_.x * std::exp(-1.6f * wdt), flyV_.y * std::exp(-1.6f * wdt));
         fly_ = V(fly_.x + flyV_.x * wdt, fly_.y + flyV_.y * wdt);
-        fly_.x = std::min(fly_.x, layout::LEFT_COLUMN[0] - 0.8f);
+        if (!layout::compact) fly_.x = std::min(fly_.x, layout::LEFT_COLUMN[0] - 0.8f);
         flyFlap_ += wdt * 14.f;
     }
 
@@ -1384,7 +1395,7 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
     bgSprites_.clear();
     fgSprites_.clear();
     // the setup: the camera comes down out of the sky to the cub; the teardown: it rises back into the sky
-    viewY_ = camY_ + 9.f * (1.f - smoothstepf(0.f, 0.85f, f.setup) + smoothstepf(0.05f, 1.f, f.teardown));
+    viewY_ = camY_ + lift_ + 9.f * (1.f - smoothstepf(0.f, 0.85f, f.setup) + smoothstepf(0.05f, 1.f, f.teardown));
     const vec2 kidHead = V(xP_ + (float)(P_ - C_), GY + (float)(pathY(P_) - GY0) - viewY_ + kidH_ * 0.55f);
     for (Light& l : lights_) {
         if (l.age < 0.f) continue;
@@ -1525,6 +1536,7 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
 
     // =========================================================== the world (full resolution, up to 1440 lines)
     {
+        std::swap(worldT_, lastT_);
         worldT_.bind();
         glDisable(GL_BLEND);
         // the city's layers show until its street (at half speed) leaves the screen's left edge past 1290 along the
@@ -1533,6 +1545,9 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
         const bool city = ud + 2.0 * (viewC_.x - viewH_.x) < 1290.0, country = ud + 2.5 * (viewC_.x + viewH_.x) > 1245.0;
         const GLuint pw = !country ? progWorldCity_ : (!city ? progWorldCountry_ : progWorld_);
         setWorld(pw, 2.f * viewH_.y / worldT_.h);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, lastT_.tex);
+        set1i(pw, "uLast", 0);
         ugl::drawFullscreen();
     }
 
@@ -1587,9 +1602,9 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
             heartT_ -= wdt;
             if (heartT_ <= 0.f && hearts_.size() < 40) {
                 const int who = rng_.irange(0, 2);
-                vec2 at = who == 0 ? V(xP_ + (float)(P_ - C_), GY + kidH_ * 0.8f)
-                        : who == 1 ? V(momEndX_ + shift, GY + 0.35f * fs + 6.6f * fs * 0.8f)
-                                   : V(dadEndX_ + shift, GY + 0.7f * fs + 6.9f * fs * 0.8f);
+                vec2 at = who == 0 ? V(xP_ + (float)(P_ - C_), GY - lift_ + kidH_ * 0.8f)
+                        : who == 1 ? V(momEndX_ + shift, GY - lift_ + 0.35f * fs + 6.6f * fs * 0.8f)
+                                   : V(dadEndX_ + shift, GY - lift_ + 0.7f * fs + 6.9f * fs * 0.8f);
                 Heart h;
                 h.p = V(at.x + rng_.range(-1.2f, 1.2f), at.y + rng_.range(-0.5f, 0.8f));
                 h.life = rng_.range(3.5f, 5.f);
@@ -1600,7 +1615,7 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
                 heartT_ = arriveT_ < 4.f ? rng_.range(0.2f, 0.35f) : rng_.range(0.5f, 0.9f);
             }
         }
-        const float minX = layout::RIGHT_COLUMN[2] + 0.5f;
+        const float minX = layout::compact ? -100.f : layout::RIGHT_COLUMN[2] + 0.5f;
         for (Heart& h : hearts_) {
             h.age += wdt;
             h.p.y += wdt * (0.6f + 0.25f * h.seed);
@@ -1622,10 +1637,12 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
     if (!f.bare) {
         glUseProgram(progVeil_);
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+        const float day = smoothstepf(0.42f, 0.62f, ugl::luma(look.skyHor)) * (float)(1.0 - smd(1446.0, 1474.0, C_));
+        set3f(progVeil_, "uColC", lerp(lerp(look.veil, lerp(look.fog, vec3(1.f), 0.45f) * lerp(vec3(1.f), vec3(1.05f, 0.80f, 0.92f), dropAmt_), day), bridge_.color, bridge));
         set3f(progVeil_, "uVeil", lerp(look.veil, bridge_.color, bridge));
         set3f(progVeil_, "uRail", lerp(lin(vd.light) * 0.35f, bridge_.ink * 0.4f, bridge));
         set1f(progVeil_, "uWellA", 0.9f + 0.07f * smoothstepf(0.1f, 0.6f, ugl::luma(look.skyHor)));
-        set1f(progVeil_, "uColA", 0.5f * world);
+        set1f(progVeil_, "uColA", lerpf(lerpf(0.58f, 0.72f, (float)(1.0 - smd(1286.0, 1330.0, C_))), 0.44f, day) * world);
         set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);
         set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], -5.f, layout::LEFT_COLUMN[3]);
