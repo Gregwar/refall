@@ -34,6 +34,7 @@ uniform vec4 uLook;         // how far the light goes (0 .. 1), its strength at 
 uniform vec3 uShape;        // the way ahead's strength, the reach in cells, how far it stands off the bonus's halo
 uniform float uAlpha;
 uniform vec2 uPiece[4];
+uniform vec2 uWell;         // the well itself turned over: 1, how far down (board space)
 float up(vec4 s, float y) { return y < 1.0 ? mix(s.x, s.y, y) : y < 2.0 ? mix(s.y, s.z, y - 1.0) : mix(s.z, s.w, y - 2.0); }
 // (the lightness, the way)
 vec2 sceneryAt(vec2 p) {
@@ -42,6 +43,7 @@ vec2 sceneryAt(vec2 p) {
     return mix(side, uTop, smoothstep(9.0, 11.0, p.y) * (1.0 - smoothstep(3.5, 6.0, abs(p.x))) * (1.0 - uEdge.w));
 }
 void main() {
+    if (uWell.x > 0.5) { frag = vec4(clamp((vP.y - uWell.y) / max(fwidth(vP.y), 1e-4) + 0.5, 0.0, 1.0)); return; }
     vec2 q = vec2(abs(vP.x), vP.y);
     // outside the well: the distance to its edge (its sides from the foot up, its top), rounded at its corners
     float r = uEdge.z;
@@ -111,6 +113,31 @@ const Known KNOWN[] = {
     {"ORBITAL STATION", {0.02f, 0.f}}, {"LIBRARY", {0.38f, 0.55f, 0.f, false, 0, true}}, {"SKY WHALE", {0.f, 0.f}}, {"TIDE POOL", {0.f, 0.f}},
     {"LOST PANDA", {0.15f, 0.14f, 0.12f}}, {"CORAL REEF", {0.1f, 0.12f}}, {"GLACIER", {0.1f, 0.08f}},
 };
+
+// The homography of the plane's square (-10, -10) .. (10, 10), to clip space.
+bool plane(int w, int h, const std::function<vec2(const vec3&)>& project, float m[9]) {
+    vec2 c[4];
+    const vec3 at[4] = {{-10.f, -10.f, 0.f}, {10.f, -10.f, 0.f}, {10.f, 10.f, 0.f}, {-10.f, 10.f, 0.f}};
+    for (int i = 0; i < 4; i++) {
+        const vec2 p = project(at[i]);
+        c[i] = vec2{p.x / w * 2.f - 1.f, 1.f - p.y / h * 2.f};
+    }
+    const float dx1 = c[1].x - c[2].x, dx2 = c[3].x - c[2].x, dx3 = c[0].x - c[1].x + c[2].x - c[3].x;
+    const float dy1 = c[1].y - c[2].y, dy2 = c[3].y - c[2].y, dy3 = c[0].y - c[1].y + c[2].y - c[3].y;
+    const float det = dx1 * dy2 - dx2 * dy1;
+    if (std::fabs(det) < 1e-9f) return false;
+    const float gg = (dx3 * dy2 - dx2 * dy3) / det, hh = (dx1 * dy3 - dx3 * dy1) / det;
+    // (from the unit square; then u = x / 20 + 0.5)
+    const float ux[3] = {c[1].x - c[0].x + gg * c[1].x, c[1].y - c[0].y + gg * c[1].y, gg};
+    const float uy[3] = {c[3].x - c[0].x + hh * c[3].x, c[3].y - c[0].y + hh * c[3].y, hh};
+    const float uo[3] = {c[0].x, c[0].y, 1.f};
+    for (int i = 0; i < 3; i++) {
+        m[i] = ux[i] * 0.05f;
+        m[3 + i] = uy[i] * 0.05f;
+        m[6 + i] = uo[i] + 0.5f * (ux[i] + uy[i]);
+    }
+    return true;
+}
 
 constexpr int VERTS = 18;
 
@@ -279,28 +306,8 @@ void Glow::draw(int w, int h, const std::function<vec2(const vec3&)>& project, c
     ease(luma_[8], g.top.luma);
     fresh_ = false;
     dt_ = 0.f; // (drawn twice in a frame as the bonus comes and goes)
-    // the homography of the plane's square (-10, -10) .. (10, 10), to clip space
-    vec2 c[4];
-    const vec3 at[4] = {{-10.f, -10.f, 0.f}, {10.f, -10.f, 0.f}, {10.f, 10.f, 0.f}, {-10.f, 10.f, 0.f}};
-    for (int i = 0; i < 4; i++) {
-        const vec2 p = project(at[i]);
-        c[i] = vec2{p.x / w * 2.f - 1.f, 1.f - p.y / h * 2.f};
-    }
-    const float dx1 = c[1].x - c[2].x, dx2 = c[3].x - c[2].x, dx3 = c[0].x - c[1].x + c[2].x - c[3].x;
-    const float dy1 = c[1].y - c[2].y, dy2 = c[3].y - c[2].y, dy3 = c[0].y - c[1].y + c[2].y - c[3].y;
-    const float det = dx1 * dy2 - dx2 * dy1;
-    if (std::fabs(det) < 1e-9f) return;
-    const float gg = (dx3 * dy2 - dx2 * dy3) / det, hh = (dx1 * dy3 - dx3 * dy1) / det;
-    // (from the unit square; then u = x / 20 + 0.5)
-    const float ux[3] = {c[1].x - c[0].x + gg * c[1].x, c[1].y - c[0].y + gg * c[1].y, gg};
-    const float uy[3] = {c[3].x - c[0].x + hh * c[3].x, c[3].y - c[0].y + hh * c[3].y, hh};
-    const float uo[3] = {c[0].x, c[0].y, 1.f};
     float m[9];
-    for (int i = 0; i < 3; i++) {
-        m[i] = ux[i] * 0.05f;
-        m[3 + i] = uy[i] * 0.05f;
-        m[6 + i] = uo[i] + 0.5f * (ux[i] + uy[i]);
-    }
+    if (!plane(w, h, project, m)) return;
     const float reach = (layout::compact ? 1.9f : 2.5f) * (1.f + 0.3f * apart) * (0.84f + 0.32f * beat_);
     const float X = 5.f + e.side, T = e.shaft ? (layout::compact ? 12.f : 12.4f) : 10.f + e.top, in = 0.1f + e.round;
     const float R[3][4] = {{-X - reach, -10.3f, -X + in, T + reach}, {X - in, -10.3f, X + reach, T + reach}, {-X + in, T - in, X - in, T + reach + e.steps}};
@@ -334,11 +341,37 @@ void Glow::draw(int w, int h, const std::function<vec2(const vec3&)>& project, c
     // (a negative half there is a grey: it beats a little in depth, more in reach)
     ugl::set1f(prog_, "uAlpha", alpha * lerpf(1.f, swell_, 0.35f));
     glUniform2fv(ugl::U(prog_, "uPiece"), 4, pieces);
+    ugl::set2f(prog_, "uWell", 0.f, 0.f);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
     glBufferData(GL_ARRAY_BUFFER, sizeof(v), nullptr, GL_DYNAMIC_DRAW);
     glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(quads * 12 * sizeof(float)), v);
     glDrawArrays(GL_TRIANGLES, 0, quads * 6);
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glDisable(GL_BLEND);
+}
+
+void Glow::turnWell(int w, int h, const std::function<vec2(const vec3&)>& project, const WellEdge& e) {
+    const State& s = want_;
+    float m[9];
+    if (!prog_ || !s.on || s.tau < 0.f || !plane(w, h, project, m)) return;
+    // from its mouth down in the hit's first moment, and back up at the end
+    const float X = 5.f + e.side, T = e.shaft ? (layout::compact ? 12.f : 12.4f) : 10.f + e.top;
+    const float down = std::min(smoothstepf(0.f, 0.14f, s.tau), smoothstepf(0.f, 0.3f, s.left * s.beatSec));
+    const float v[12] = {-X, -10.f, X, -10.f, X, T, -X, -10.f, X, T, -X, T};
+    glViewport(0, 0, w, h);
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glUseProgram(prog_);
+    glUniformMatrix3fv(ugl::U(prog_, "uPlane"), 1, GL_FALSE, m);
+    ugl::set2f(prog_, "uWell", 1.f, lerpf(T + 0.1f, -10.2f, down));
+    glBindVertexArray(vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glBufferData(GL_ARRAY_BUFFER, VERTS * 2 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(v), v);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glDisable(GL_BLEND);

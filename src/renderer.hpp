@@ -76,6 +76,7 @@ public:
 
     // The drop's glow (dropglow.hpp): where the song is round its drops, every frame; dropglow::State{}: none.
     void setDropGlow(const dropglow::State& s) { glow_.set(s); }
+    void setNegativeWell(bool on) { negativeWell_ = on; } // --negative-well
 
     // ---- A break between songs (the app's timeline): the game and its HUD fade away, leaving the world alone,
     // the frame fades to black, the host's title card shows the new song, and everything comes back in turn.
@@ -164,6 +165,7 @@ private:
     // ---- The drop's glow, drawn under the HUD's letters; and over the bonus's look, as much as that one is on (a warm
     // light there, beside that look's cold halo).
     dropglow::Glow glow_;
+    bool negativeWell_ = false;
     bool glowShows_ = false, glowPiece_ = false;
     dropglow::Ground glowGround_;
     vec2 glowCells_[4];
