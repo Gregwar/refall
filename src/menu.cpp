@@ -160,6 +160,15 @@ Menu::Place Menu::place() const {
     return p;
 }
 
+void Menu::restoreOptions(const Place& p) {
+    if (p.music >= 0) music_ = p.music != 0;
+    if (p.sounds >= 0) sounds_ = p.sounds != 0;
+    gfx_ = p.graphics;
+    hd_ = p.handling;
+    if (p.shake >= 0) shake_ = p.shake;
+    if (p.beatShake >= 0) beatShake_ = p.beatShake;
+}
+
 void Menu::restore(const Place& p, bool difficulties) {
     // (the title opens on what to play, never on OPTIONS or QUIT: the game was just started)
     if (p.titleItem == TI_VOYAGE || (p.titleItem == TI_FREE && TI_FREE >= 0)) titleItem_ = p.titleItem;
@@ -174,12 +183,7 @@ void Menu::restore(const Place& p, bool difficulties) {
         a = b + 1;
     }
     if (worldsOnCount() == 0) worldsOff_.clear(); // (none left that this version has: all of them)
-    if (p.music >= 0) music_ = p.music != 0;
-    if (p.sounds >= 0) sounds_ = p.sounds != 0;
-    gfx_ = p.graphics;
-    hd_ = p.handling;
-    if (p.shake >= 0) shake_ = p.shake;
-    if (p.beatShake >= 0) beatShake_ = p.beatShake;
+    restoreOptions(p);
     if (!p.playlist.empty()) {
         const auto ch = plChoices();
         for (int i = 0; i < (int)ch.size(); i++)

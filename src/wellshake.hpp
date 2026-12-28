@@ -1,8 +1,8 @@
 #pragma once
 // The well shaken a little by its pieces: knocked down by a hard drop (the further it fell, the harder) and, less, by a piece
 // landing on its own; knocked sideways by a piece brought against its left or right wall, or pushed into it again. A short
-// knock, back in place within a quarter of a second. In a drop, lightly, by the music too: down on every second beat, or
-// each one, from the hit on (OPTIONS > SHAKE ON BEAT). OPTIONS > WELL SHAKE says how strong, or off.
+// knock, back in place within a quarter of a second. In a drop, lightly, by the music too: down on each beat, or every
+// second one, from the hit on (OPTIONS > SHAKE ON BEAT). OPTIONS > WELL SHAKE says how strong, or off.
 // The host does it over the finished picture, without the universe knowing: the well and its frame are redrawn a few pixels
 // away, from a copy; round them (sideways, on each side of its column) the shift dies away over a cell, so nothing is uncovered and the scenery, HOLD, NEXT and the
 // HUD's letters stay where they are.
@@ -21,7 +21,7 @@ public:
     void init();
     void room(int w, int h); // (its copy of the picture made ready)
     void setLevel(int level);
-    static constexpr int BEATS = 2; // (at first)
+    static constexpr int BEATS = 1; // (at first)
     void setBeats(int every) { every_ = every; } // in a drop: on each beat (1), every second one (2), or not (0)
     void onEvent(const GameEvent& ev);
     void set(const dropglow::State& s) { drop_ = s; }
