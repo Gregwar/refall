@@ -290,21 +290,21 @@ double pixels(int level, bool scalable) {
 // A universe not here: light, or not measured.
 struct Cost { const char* name; int level; float ms; };
 constexpr Cost COSTS[] = {
-    {"ARCHITECT", 3, 7.7f}, {"BIOME", 3, 10.4f}, {"BRICKS", 1, 7.3f}, {"BRUTALIST", 2, 10.2f}, {"CITY", 3, 10.3f},
-    {"CORAL REEF", 4, 10.4f}, {"DIORAMA", 0, 6.4f}, {"DOCKS", 3, 10.2f}, {"FLUO", 0, 10.f}, {"GLOWING FOREST", 0, 10.3f},
-    {"HEAT", 0, 7.2f}, {"ISLANDS", 1, 8.f}, {"LIBRARY", 4, 12.f}, {"LOST PANDA", 2, 9.1f}, {"MANGA", 0, 10.5f},
-    {"MEGACITY", 1, 8.5f}, {"MIRROR", 0, 6.6f}, {"NEON", 0, 8.f}, {"ORBITAL STATION", 3, 11.f}, {"ORIGAMI", 0, 8.f},
-    {"PLANKS", 0, 8.9f}, {"PRISM", 0, 5.7f}, {"RECYCLE", 0, 6.9f}, {"RUINS", 4, 10.1f}, {"SHADOW", 0, 8.6f},
-    {"SKY WHALE", 0, 6.8f}, {"SONAR", 0, 8.5f}, {"SWISS POSTER", 0, 9.4f}, {"TERRARIUM", 4, 6.1f}, {"TIDE POOL", 1, 9.f},
-    {"TOPOGRAPHY", 0, 6.3f}, {"WHITE ROOM", 2, 4.5f},
+    {"ARCHITECT", 2, 8.2f}, {"BIOME", 3, 8.f}, {"BRICKS", 1, 6.4f}, {"BRUTALIST", 2, 8.8f}, {"CITY", 3, 8.4f},
+    {"CORAL REEF", 4, 9.5f}, {"DIORAMA", 0, 6.4f}, {"DOCKS", 3, 9.3f}, {"FLUO", 0, 7.5f}, {"GLOWING FOREST", 1, 7.6f},
+    {"HEAT", 0, 7.2f}, {"ISLANDS", 1, 7.4f}, {"LIBRARY", 4, 6.2f}, {"LOST PANDA", 2, 9.1f}, {"MANGA", 0, 10.f},
+    {"MEGACITY", 1, 8.5f}, {"MIRROR", 0, 6.6f}, {"MYCELIUM", 0, 6.5f}, {"NEON", 0, 8.f}, {"ORBITAL STATION", 3, 6.f},
+    {"ORIGAMI", 0, 8.f}, {"PLANKS", 0, 7.6f}, {"PRISM", 0, 5.7f}, {"RECYCLE", 0, 6.9f}, {"RUINS", 4, 8.2f},
+    {"SHADOW", 0, 7.f}, {"SKY WHALE", 0, 6.8f}, {"SONAR", 0, 8.5f}, {"SWISS POSTER", 1, 6.9f}, {"TERRARIUM", 2, 8.2f},
+    {"TIDE POOL", 1, 8.4f}, {"TOPOGRAPHY", 0, 6.3f}, {"WHITE ROOM", 0, 3.6f},
 };
 constexpr double PROBE_S = 0.194;     // the probe's pass on the Series S, ms
 constexpr double WANTED = 12.0;      // what a frame should take the GPU at most, ms, of the 16.7
 constexpr double TOO_MUCH = 13.4;    // more, and it goes a level down
 // Where a level starts: lighter than that when its world's resolution alone can give it and stays close to the screen's (the
 // upscaling hides it), for what a song's heaviest moments and another machine's memory add; what is wanted at most, else.
-constexpr double EASY = 9.0;
-double startsAt(int level, bool scalable) { return !scalable ? WANTED : level < 2 ? EASY : level == 2 ? EASY + 1.0 : WANTED; }
+constexpr double EASY = 8.5;
+double startsAt(int level, bool scalable) { return !scalable ? WANTED : level < 2 ? EASY : level == 2 ? EASY + 0.5 : level == 3 ? EASY + 1.5 : WANTED; }
 } // namespace
 
 void WorldPace::measure(int width, int height) {
