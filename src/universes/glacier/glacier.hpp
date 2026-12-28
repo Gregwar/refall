@@ -65,8 +65,9 @@ private:
     // ---- The blocks.
     struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
-    void cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog = 0.f, float flash = 0.f, float frost = 0.f);
+    void cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog = 0.f, float flash = 0.f, float frost = 0.f, int ice = 0);
     void buildBoard(const Game& g);
+    DropWaves waves_; // a drop's waves over the blocks
     struct Melting { float x, y; int type, mask; float t, delay; };
     std::vector<Melting> melting_;
     struct Over { int x, y, type, mask; };

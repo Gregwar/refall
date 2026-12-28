@@ -25,6 +25,8 @@ struct State {
     float beatSec = 0.5f; // a beat's length
     float left = 1e6f;    // beats to the end
     float out = 8.f;      // beats it takes to go out before that end: about 4.5 s, a third of the drop at most
+    // (with the waves in the blocks, dropwaves.hpp)
+    vec2 pour{0.f, 0.f};  // the light poured from the top on the hit: its height (board space), how strong
 };
 State at(const Analysis& an, double songTime);
 
@@ -68,6 +70,7 @@ private:
     State want_;
     float goal_[5] = {}, off_[5] = {}; // the look wanted, and how far from it what shows still is
     Look now_;
+    vec2 pour_{0.f, 0.f};
     float beat_ = 0.f, swell_ = 1.f;   // the beat's envelope, the light it leaves
     float luma_[9] = {};               // the scenery's at each spot (left, right, the top), eased
     float way_[9] = {}, side_[9] = {}, pane_ = 0.f; // which way it goes there (-1 deeper .. 1 paler), eased; the well's luma

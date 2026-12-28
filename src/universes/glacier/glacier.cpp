@@ -109,7 +109,7 @@ bool GlacierUniverse::init(int width, int height) {
     progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "glacier world");
     progTone_ = compile(ugl::FULLSCREEN_VS, shaders::TONE_FS, "glacier tone");
     progCase_ = compile(ugl::FULLSCREEN_VS, shaders::CASE_FS, "glacier well");
-    progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "glacier block");
+    progCell_ = compile(shaders::CELL_VS, DropWaves::with(shaders::CELL_FS).c_str(), "glacier block");
     progSpeck_ = compile(shaders::SPECK_VS, shaders::SPECK_FS, "glacier speck");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "glacier shape");
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
@@ -314,6 +314,8 @@ int maskOf(const int (&c)[4][2], int i) {
             if (c[j][0] == c[i][0] + NX[k] && c[j][1] == c[i][1] + NY[k]) m |= 1 << k;
     return m;
 }
+// a cell's place in the ice, for the flaws in it: each type its own
+int iceAt(int x, int y, int type) { return (x + 3 * type) % 32 + 32 * std::max(0, y + 5 * type); }
 int maskAt(const Game& g, int x, int y) {
     int m = 0;
     for (int k = 0; k < 8; k++) {
@@ -359,10 +361,10 @@ void GlacierUniverse::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-void GlacierUniverse::cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog, float flash, float frost) {
+void GlacierUniverse::cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog, float flash, float frost, int ice) {
     if (alpha <= 0.003f) return;
     const vec3 c = hex(LOOKS[variant_].piece[std::clamp(type, 0, 6)]);
-    cells_.push_back({{x, y, half, 0.f}, {c.x, c.y, c.z, alpha}, {(float)mode, prog, flash, frost}, {(float)mask, 0.f, 0.f, 0.f}});
+    cells_.push_back({{x, y, half, (float)ice}, {c.x, c.y, c.z, alpha}, {(float)mode, prog, flash, frost}, {(float)mask, 0.f, 0.f, 0.f}});
 }
 
 void GlacierUniverse::buildBoard(const Game& g) {
@@ -372,7 +374,7 @@ void GlacierUniverse::buildBoard(const Game& g) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(p.x, p.y, 0.5f, c.type, 1.f, 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash));
+            cell(p.x, p.y, 0.5f, c.type, 1.f, 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash), 0.f, iceAt(x, Game::H - 1 - y, c.type));
         }
     if (overT_ >= 0.f)
         for (const Over& o : over_) {
@@ -399,7 +401,7 @@ void GlacierUniverse::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             if (c[i][1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(c[i][0] + dx, c[i][1] + dy);
-            cell(w.x, w.y, 0.5f, p.type, 1.f, 0, maskOf(c, i));
+            cell(w.x, w.y, 0.5f, p.type, 1.f, 0, maskOf(c, i), 0.f, 0.f, 0.f, iceAt(c[i][0] - p.x + 2, 4 + p.y - c[i][1], p.type));
         }
     }
     auto preview = [&](int type, vec2 at, float sc, float alpha) {
@@ -412,7 +414,7 @@ void GlacierUniverse::buildBoard(const Game& g) {
             y0 = std::min(y0, (float)q[1]); y1 = std::max(y1, (float)q[1]);
         }
         for (int i = 0; i < 4; i++)
-            cell(at.x + (c[i][0] - (x0 + x1) * 0.5f) * sc, at.y - (c[i][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc, type, alpha, 0, maskOf(c, i));
+            cell(at.x + (c[i][0] - (x0 + x1) * 0.5f) * sc, at.y - (c[i][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc, type, alpha, 0, maskOf(c, i), 0.f, 0.f, 0.f, iceAt(c[i][0], 4 - c[i][1], type));
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
     for (int i = 0; i < 3; i++) {
@@ -471,6 +473,7 @@ void GlacierUniverse::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const Look& look = LOOKS[variant_];
+    waves_ = music.waves;
     const float dt = f.dt, adt = f.paused ? 0.f : dt;
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.5f, dt);
     dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
@@ -722,10 +725,21 @@ void GlacierUniverse::render(const Frame& f, GLuint fbo) {
 
         cells_.clear();
         buildBoard(game);
+        if (waves_.any()) { // the glow of the lit blocks, under them all
+            const size_t n = cells_.size();
+            for (size_t i = 0; i < n; i++) {
+                CellInst c = cells_[i];
+                if (c.c[0] > 0.5f || c.a[2] < 0.45f) continue; // (whole blocks alone, in the well)
+                c.c[0] = 3.f;
+                cells_.push_back(c);
+            }
+            std::rotate(cells_.begin(), cells_.begin() + (long)n, cells_.end());
+        }
         if (!cells_.empty()) {
             glUseProgram(progCell_);
             ugl::setMat(progCell_, "uVP", vp_);
             set1f(progCell_, "uLit", 0.6f * sunK_);
+            waves_.send(progCell_);
             set3f(progCell_, "uLitC", hex(look.sun));
             set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
             set3f(progCell_, "uBridgeInk", bi);

@@ -2763,7 +2763,10 @@ bool App::frame() {
         universeAge_ += dt;
         // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         R_.setNegativeWell(opt_.negativeWell);
-        R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
+        dropglow::State glow = fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{};
+        music_.waves.step(glow, !game_.over(), paused_ ? 0.f : dt); // (it announces the drop, then the blocks tell it with it)
+        glow.pour = music_.waves.pour();
+        R_.setDropGlow(glow);
 
         fbSize(fbw, fbh);
         static int lastW = 0, lastH = 0;
