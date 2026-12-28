@@ -36,6 +36,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include "layout.hpp"
 #include "universes/crystal/shaders.hpp"
@@ -474,7 +475,17 @@ void CrystalUniverse::syncIds(const Game& g) {
 
 void CrystalUniverse::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
+    case GameEvent::Spawn:
+        if (deal_) fallCut_ = ++cuts_;
+        deal_ = false;
+        break;
+    case GameEvent::Hold:
+        std::swap(fallCut_, holdCut_);
+        if (!holding_) fallCut_ = ++cuts_; // (HOLD was empty: the next one came)
+        holding_ = true;
+        break;
     case GameEvent::Lock: {
+        deal_ = true;
         // the stone keeps the mineral of the moment, as the falling piece showed it
         const int id = nextId_++;
         const vec3 col = currentColor();
@@ -483,7 +494,7 @@ void CrystalUniverse::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             ids_[c.y][c.x] = id;
-            st_[c.y][c.x] = Stone{col, mineral_, tone_[mineral_], (float)c.x, (float)c.y, seedOf(id)};
+            st_[c.y][c.x] = Stone{col, mineral_, tone_[mineral_], (float)c.x, (float)c.y, seedOf(fallCut_)};
             glint_[c.y][c.x] = 0.45f;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             sx += p.x;
@@ -581,7 +592,7 @@ void CrystalUniverse::onEvent(const GameEvent& ev, const Game& game) {
             }
             const Stone& st = st_[c.y][c.x];
             const vec3 col = id ? st.col : currentColor();
-            dead_.push_back({c.x, c.y, c.type, m, col, id ? st.px : (float)c.x, id ? st.py : (float)c.y, id ? st.seed : seedOf(nextId_), false});
+            dead_.push_back({c.x, c.y, c.type, m, col, id ? st.px : (float)c.x, id ? st.py : (float)c.y, id ? st.seed : seedOf(fallCut_), false});
         }
         break;
     }
@@ -694,7 +705,7 @@ void CrystalUniverse::buildBoard(const Game& g) {
         for (auto& c : cells) {
             if (c[1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            gem(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, col, 1.f, 0.f, 0.f, (float)c[0], -(float)c[1], 0, seedOf(nextId_));
+            gem(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, col, 1.f, 0.f, 0.f, (float)c[0], -(float)c[1], 0, seedOf(fallCut_));
         }
     }
     // Previews.
@@ -719,10 +730,11 @@ void CrystalUniverse::buildBoard(const Game& g) {
             gem(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), type, col, alpha, 0.f, 0.f, (float)c[0], -(float)c[1], 0, seed);
         }
     };
-    preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f, seedOf(nextId_ + 7));
+    preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f, seedOf(holdCut_));
+    holding_ = g.holdType() >= 0;
     for (int i = 0; i < 3; i++) {
         const vec3 c = layout::nextCenter(i);
-        if (g.next(i) >= 0) preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i), 1.f, seedOf(nextId_ + 1 + i));
+        if (g.next(i) >= 0) preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i), 1.f, seedOf(cuts_ + 1 + i));
     }
 }
 
