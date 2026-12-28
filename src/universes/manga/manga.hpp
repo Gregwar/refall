@@ -53,7 +53,7 @@ private:
     // ---------------------------------------------------------------- pen, tones, washes (pen.cpp)
     // Everything is laid down once in triangles (pixels) and drawn twice: its colors, then its ink and its tones; the page
     // is put together from both (shaders.hpp), as far as each panel has come.
-    enum Kind { FLAT = 0, CLOUD, SKY, SEA, FIELD, GLYPH, GRADE };
+    enum Kind { FLAT = 0, CLOUD, SKY, SEA, FIELD, GLYPH, GRADE, BLOCK };
     struct Paint {
         int kind = FLAT;
         vec3 c;
@@ -146,7 +146,7 @@ private:
 
     // ---------------------------------------------------------------- the game
     void rect(float x0, float y0, float x1, float y1, const vec3& c, float a = 1.f);
-    void piece(const int cells[][2], int n, int type, float dx, float dy, float a, bool seams = true); // (seams: the fine lines between its cells)
+    void piece(const int cells[][2], int n, int type, float dx, float dy, float a, const Game* touch = nullptr);
     void board(const Game& g);
     void preview(const Game& g, int type, const vec3& c, float scale, float a);
     V2 px(float x, float y) const { return {(x - viewC_.x) * unit_ + width_ * 0.5f, height_ * 0.5f - (y - viewC_.y) * unit_}; }

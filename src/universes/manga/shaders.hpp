@@ -43,6 +43,8 @@ uniform vec3 uWave;      // the spread's color running out from its panel: its c
 uniform vec3 uSky[8];    // the day's, the evening's, top to horizon
 uniform vec3 uCloud[3];  // lit, middle, shade
 uniform sampler2D uFont;
+uniform vec4 uBridge;    // the way in and out: the ink the blocks go to, how far
+uniform vec3 uLine, uSheet; // the blocks' ink, what their light goes to
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -57,6 +59,37 @@ float noise(vec2 p) {
 float fbm(vec2 p) { return noise(p) * 0.5 + noise(p * 2.03 + 7.1) * 0.27 + noise(p * 4.1 + 3.7) * 0.15 + noise(p * 8.3) * 0.08; }
 vec3 four(int o, float y) {
     return y < 0.4 ? mix(uSky[o], uSky[o + 1], y / 0.4) : y < 0.75 ? mix(uSky[o + 1], uSky[o + 2], (y - 0.4) / 0.35) : mix(uSky[o + 2], uSky[o + 3], (y - 0.75) / 0.25);
+}
+
+// A block, as a cel: its color in two flat values cut by one hard slant, a light let in along its top and left, a thin one
+// back in the shade, its corners rounded, one line of ink; where two pieces touch each draws half of that line. vUv in
+// cells from the piece's top left; P = its neighbors' bits (its own, 256 * another's or the well's; sides, then corners:
+// left right top foot), its type, its size in cells.
+vec4 block(vec3 base) {
+    int bits = int(vP.x + 0.5), m = bits % 256, t = bits / 256;
+    vec2 q = vUv, size = vP.zw, f = fract(q);
+    float aa = 0.5 * length(vec2(dFdx(vUv.x), dFdy(vUv.y))), w = max(0.062, 1.7 * aa), h = 0.5 * w;
+    vec4 e = vec4(f.x, 1.0 - f.x, f.y, 1.0 - f.y);
+    bvec4 own = bvec4((m & 1) != 0, (m & 2) != 0, (m & 4) != 0, (m & 8) != 0);
+    e += vec4((t & 1) != 0 ? h : 0.0, (t & 2) != 0 ? h : 0.0, (t & 4) != 0 ? h : 0.0, (t & 8) != 0 ? h : 0.0) + 9.0 * vec4(own);
+    // how far inside the piece's outline
+    const float R = 0.20;
+    vec2 n = vec2(min(e.x, e.y), min(e.z, e.w));
+    float d = n.x < R && n.y < R ? R - length(R - n) : min(n.x, n.y);
+    if (own.x && own.z && (m & 16) == 0) d = min(d, length(f) + ((t & 16) != 0 ? h : 0.0));
+    if (own.y && own.z && (m & 32) == 0) d = min(d, length(f - vec2(1, 0)) + ((t & 32) != 0 ? h : 0.0));
+    if (own.x && own.w && (m & 64) == 0) d = min(d, length(f - vec2(0, 1)) + ((t & 64) != 0 ? h : 0.0));
+    if (own.y && own.w && (m & 128) == 0) d = min(d, length(f - vec2(1, 1)) + ((t & 128) != 0 ? h : 0.0));
+    // (a rounded corner leaves the paper, or ink against another piece)
+    float a = ((e.x < e.y ? t & 1 : t & 2) | (e.z < e.w ? t & 4 : t & 8)) != 0 ? 1.0 : smoothstep(-aa, aa, d);
+    float s = (q.x * 0.55 + q.y) - (size.x * 0.55 + size.y) * 0.56 + 0.10 * sin(q.x * 2.4 + vP.y * 17.0);
+    float shade = smoothstep(-aa, aa, s), inside = smoothstep(-aa, aa, d - 0.12);
+    vec3 c = mix(mix(base, uSheet, 0.16), mix(base * vec3(0.84, 0.66, 0.78), base, 0.12), shade * 0.75);
+    c = mix(c, mix(base, uSheet, 0.52), smoothstep(aa, -aa, abs(min(e.x, e.z) - 0.17) - 0.045) * smoothstep(-aa, aa, -s - 0.25) * inside);
+    c = mix(c, mix(base * 0.8, vec3(0.6, 0.65, 1.0), 0.30), smoothstep(aa, -aa, abs(min(e.y, e.w) - 0.125) - 0.022) * shade * 0.8);
+    float line = smoothstep(aa, -aa, d - w);
+    c = mix(c, uLine, line);
+    return vec4(mix(c, uBridge.rgb * (1.0 - 0.3 * line), uBridge.a), a);
 }
 
 void main() {
@@ -118,6 +151,11 @@ void main() {
         float d = (texture(uFont, vUv).r - 0.5019) * vP.x + vP.y;
         a *= clamp(d + 0.5, 0.0, 1.0);
     } else if (kind == 6) tone = vUv.x;
+    else if (kind == 7) {
+        vec4 k = block(c);
+        c = k.rgb;
+        a *= k.a;
+    }
     frag = uPass == 0 && vB.y > 0.5 ? vec4(0.0) : vec4(c * a, a); // (the pen leaves no color)
     frag1 = vec4(ink, tone, stage, 1.0) * a;
 }

@@ -373,6 +373,15 @@ void MangaUniverse::sharp() {
     if (verts_.empty()) return;
     glUseProgram(prog_);
     ugl::set1i(prog_, "uPass", 2);
+    {
+        const vec3 b = ugl::toSrgb(bridge_.ink), paper = K(PAPER);
+        const bool night = ugl::luma(paper) < 0.4f;
+        const vec3 l = night ? vec3(0.03f, 0.04f, 0.09f) : K(INK), sh = night ? K(INK) : paper;
+        const float br = saturate(bridge_.amount);
+        ugl::set4f(prog_, "uBridge", b.x, b.y, b.z, br * br * (3.f - 2.f * br));
+        ugl::set3f(prog_, "uLine", l);
+        ugl::set3f(prog_, "uSheet", sh);
+    }
     ugl::set2f(prog_, "uRes", (float)width_, (float)height_);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);

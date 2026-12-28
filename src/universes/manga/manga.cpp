@@ -252,40 +252,41 @@ void MangaUniverse::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-// A piece, inked and colored: its flat color, a hard shade along its foot, a light left at its top, one bold line of ink
-// round it, all on whole pixels.
-void MangaUniverse::piece(const int cells[][2], int n, int type, float dx, float dy, float a, bool seams) {
+// A piece, inked and colored as a cel (the shader's block()), on whole pixels; touch: the stack it lies in, whose pieces
+// share one line where they touch.
+void MangaUniverse::piece(const int cells[][2], int n, int type, float dx, float dy, float a, const Game* touch) {
     if (a <= 0.002f) return;
-    const float br = ease(bridge_.amount);
-    const vec3 bInk = ugl::toSrgb(bridge_.ink), base = K(PIECE + std::clamp(type, 0, 6));
-    const bool night = ugl::luma(K(PAPER)) < 0.4f;
-    const vec3 ink = night ? vec3(0.03f, 0.04f, 0.09f) : K(INK);
-    const vec3 col = lerp(base, bInk, br), dark = lerp(vec3(base.x * 0.72f, base.y * 0.68f, base.z * 0.82f), bInk, br), light = lerp(lerp(base, vec3(1.f), 0.60f), bInk, br), line = lerp(ink, bInk * 0.7f, br);
-    auto in = [&](int x, int y) {
-        for (int i = 0; i < n; i++)
-            if (cells[i][0] == x && cells[i][1] == y) return true;
-        return false;
-    };
-    const float U = unit_, w = std::max(1.f, std::round(0.066f * U)), sh = std::round(0.20f * U), li = std::max(1.f, std::round(0.08f * U));
+    static const int N8[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+    int x0 = 99, y0 = 99, x1 = -99, y1 = -99;
     for (int i = 0; i < n; i++) {
-        if (cells[i][1] < 0) continue;
-        const vec3 p = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-        const V2 q0 = px(p.x - 0.5f, p.y + 0.5f), q1 = px(p.x + 0.5f, p.y - 0.5f);
-        const float x0 = std::round(q0.x), y0 = std::round(q0.y), x1 = std::round(q1.x), y1 = std::round(q1.y);
+        x0 = std::min(x0, cells[i][0]); x1 = std::max(x1, cells[i][0]);
+        y0 = std::min(y0, cells[i][1]); y1 = std::max(y1, cells[i][1]);
+    }
+    Paint k;
+    k.kind = BLOCK;
+    k.c = K(PIECE + std::clamp(type, 0, 6));
+    k.a = a;
+    k.p[1] = (float)type;
+    k.p[2] = (float)(x1 - x0 + 1);
+    k.p[3] = (float)(y1 - y0 + 1);
+    for (int i = 0; i < n; i++) {
         const int x = cells[i][0], y = cells[i][1];
-        const bool L = in(x - 1, y), R = in(x + 1, y), T = in(x, y - 1), B = in(x, y + 1);
-        rect(x0, y0, x1, y1, line, a);
-        const float ix0 = L ? x0 : x0 + w, ix1 = R ? x1 : x1 - w, iy0 = T ? y0 : y0 + w, iy1 = B ? y1 : y1 - w;
-        rect(ix0, iy0, ix1, iy1, col, a);
-        if (!B) rect(ix0, iy1 - sh, ix1, iy1, dark, a);
-        if (!T) rect(ix0 + (L ? 0.f : li), iy0 + li, ix1 - (R ? 0.f : li), iy0 + 2.f * li, light, a);
-        if (L && T && !in(x - 1, y - 1)) rect(x0, y0, x0 + w, y0 + w, line, a);
-        if (R && T && !in(x + 1, y - 1)) rect(x1 - w, y0, x1, y0 + w, line, a);
-        if (L && B && !in(x - 1, y + 1)) rect(x0, y1 - w, x0 + w, y1, line, a);
-        if (R && B && !in(x + 1, y + 1)) rect(x1 - w, y1 - w, x1, y1, line, a);
-        const float t = std::max(1.f, std::round(w * 0.4f));
-        if (R && seams) rect(x1 - t, iy0, x1, iy1, line, 0.38f * a);
-        if (B && seams) rect(ix0, y1 - t, ix1, y1, line, 0.38f * a);
+        if (y < 0) continue;
+        int bits = 0;
+        for (int j = 0; j < 8; j++) {
+            const int nx = x + N8[j][0], ny = y + N8[j][1];
+            for (int o = 0; o < n; o++)
+                if (cells[o][0] == nx && cells[o][1] == ny) bits |= 1 << j;
+            if (!touch) continue;
+            if (nx < 0 || nx >= Game::W || ny >= Game::H) bits |= 256 << j;
+            else if (ny >= Game::HIDDEN && touch->cell(nx, ny).type >= 0 && std::fabs(touch->rowOffset(ny) - touch->rowOffset(y)) < 0.02f) bits |= 256 << j;
+        }
+        k.p[0] = (float)bits;
+        const vec3 p = layout::cellPos(x + dx, y + dy);
+        const V2 q0 = px(p.x - 0.5f, p.y + 0.5f), q1 = px(p.x + 0.5f, p.y - 0.5f);
+        const float l = std::round(q0.x), t = std::round(q0.y), r = std::round(q1.x), b = std::round(q1.y);
+        const float u = (float)(x - x0), v = (float)(y - y0), uv[8] = {u, v, u + 1.f, v, u + 1.f, v + 1.f, u, v + 1.f};
+        quad({l, t}, {r, t}, {r, b}, {l, b}, k, uv);
     }
 }
 
@@ -302,7 +303,7 @@ void MangaUniverse::preview(const Game& g, int type, const vec3& c, float scale,
         cc[i][1] = cells[i][1] + 8;
     }
     const size_t before = verts_.size();
-    piece(cc, 4, type, 0.f, 0.f, a, false); // (made smaller, a seam would come and go with the rounding)
+    piece(cc, 4, type, 0.f, 0.f, a);
     const vec3 m = layout::cellPos((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 8.f);
     const V2 from = px(m.x, m.y), to = px(c.x, c.y);
     for (size_t v = before; v < verts_.size(); v++) {
@@ -371,7 +372,7 @@ void MangaUniverse::board(const Game& g) {
                     cells[n][1] = ny;
                     n++;
                 }
-            piece(cells, n, c.type, 0.f, -g.rowOffset(y), 1.f);
+            piece(cells, n, c.type, 0.f, -g.rowOffset(y), 1.f, &g);
         }
     // a cleared cell turns to light and closes on itself, the row's middle first; at the end the stack fades from its top
     for (const Gone& o : gone_) {
