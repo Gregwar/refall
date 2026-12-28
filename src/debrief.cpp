@@ -430,7 +430,7 @@ void Menu::drawGameOver(int w, int h, float t, int score, int best, const std::s
     Painter& p = paint_;
     p.begin(w, h);
     const bool tall = h > w;
-    const float u = tall ? w / 1080.f : std::min(w / 1920.f, h / 1080.f), cx = w * 0.5f, cy = h * 0.5f, ws = WORDS * u;
+    const float u = tall ? uprightUnit(w, h) : std::min(w / 1920.f, h / 1080.f), cx = w * 0.5f, cy = h * 0.5f, ws = WORDS * u;
     auto at = [&](float t0) { return sstep((t - t0) / 0.35f); };
     float size = SCORE * u;
     size *= std::min(1.f, 0.88f * w / std::max(1.f, p.width(F::JOSEFIN_FIGURES, text::thousands(score), size)));

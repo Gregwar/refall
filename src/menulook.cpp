@@ -59,7 +59,7 @@ void MenuLook::fill(int w, int h) {
     v.intro = m.introT_ < 0.f ? 99.f : m.introT_;
     v.enter = m.enterT_;
     v.pad = m.input_ && m.input_->active() == Input::Gamepad;
-    U = v.portrait ? (float)w / 1080.f : std::min((float)w / 1920.f, (float)h / 1080.f);
+    U = v.portrait ? Menu::uprightUnit((float)w, (float)h) : std::min((float)w / 1920.f, (float)h / 1080.f);
     VW = (float)w / U;
     VH = (float)h / U;
     TOP = v.portrait ? m.pTop_ : 0.f;
@@ -381,13 +381,13 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
     if (v.portrait) {
         const float H = BOT - TOP;
         switch (s) {
-        case Menu::CAMPAIGN: return {1080 + 620, VH + 420, 1.7f};
-        case Menu::VOYAGES: return {540, TOP + 0.80f * H, 1.25f};
-        case Menu::FREE: return {960, BOT + 200, 1.5f};
-        case Menu::WORLDS: return {1010, TOP - 60, 1.15f};
+        case Menu::CAMPAIGN: return {VW + 620, VH + 420, 1.7f};
+        case Menu::VOYAGES: return {0.5f * VW, TOP + 0.80f * H, 1.25f};
+        case Menu::FREE: return {VW - 120, BOT + 200, 1.5f};
+        case Menu::WORLDS: return {VW - 70, TOP - 60, 1.15f};
         case Menu::SLOTS: return {170, BOT + 60, 1.5f};
-        case Menu::OPTIONS: return rowsScreen_ == Menu::HANDLING ? Pose{1010, TOP - 60, 1.15f} : Pose{540, TOP + 0.80f * H, 1.6f}; // (its well stands there)
-        default: return {540, TOP + 0.24f * H, 1.25f}; // (its pieces within three quarters of the width)
+        case Menu::OPTIONS: return rowsScreen_ == Menu::HANDLING ? Pose{VW - 70, TOP - 60, 1.15f} : Pose{0.5f * VW, TOP + 0.80f * H, 1.6f}; // (its well stands there)
+        default: return {0.5f * VW, TOP + 0.24f * H, 1.25f}; // (its pieces within three quarters of the width)
         }
     }
     switch (s) {

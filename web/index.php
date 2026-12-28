@@ -87,25 +87,27 @@ if (PHP_SAPI === 'cli-server') {
   #cover .install:hover { opacity: 1; background: rgba(255,255,255,.08); }
   #cover .install[hidden] { display: none; }
   #cover.hidden { display: none; }
-  /* the touch pad: on touch screens, over play only (the menus are touched directly); laid out by placePad: a hand's keys on
-     each side, under the picture on an upright phone, beside the well on one held flat. A key (.k) is touched up to its
-     neighbours' (no dead space between them); what shows of it (its i) is a little smaller */
+  /* the touch pad: on touch screens, in play and in the menus (which are touched directly too); laid out by placePad: a cross of four
+     keys for the left thumb, two large round keys set slantwise for the right one, SLOW and HOLD over them */
   #pad { position: fixed; inset: 0; pointer-events: none; display: none; user-select: none; -webkit-user-select: none;
          touch-action: none; font: 400 13px/1 Josefin, system-ui, sans-serif; letter-spacing: .14em; color: rgba(255,255,255,.88); }
   #pad.on { display: block; }
   #pad .hand, #pad .b { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; opacity: 0;
              visibility: hidden; transition: opacity .25s, visibility .25s; }
-  #pad.play > .in, #pad.play > .start, #pad.break > .start, #pad.home > .full, #pad.pause > .full { opacity: 1; visibility: visible; }
+  #pad > .in, #pad.play > .start, #pad.break > .start, #pad.home > .full, #pad.pause > .full { opacity: 1; visibility: visible; }
   #pad .b { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%; }
   #pad .k { position: absolute; }
-  #pad .k i { position: absolute; inset: 4px; display: flex; align-items: center; justify-content: center; font-style: normal; box-sizing: border-box;
-              border-radius: 14px; border: 1px solid rgba(255,255,255,.20); background: rgba(38,38,56,.58); }
-  #pad.under .k i { border-color: transparent; background: #1d1d2b; }
-  #pad .k.down i { background: rgba(120,124,190,.85); }
-  #pad .k.main svg { width: min(46%, 44px); height: auto; aspect-ratio: 1; }
-  #pad .k.wide svg { width: 26px; height: 26px; }
+  #pad .k i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-style: normal; box-sizing: border-box;
+              border-radius: 10px; border: 2px solid rgba(255,255,255,.38); background: rgba(24,24,30,.72); }
+  #pad .k.round i { border-radius: 50%; }
+  #pad .cw i, #pad .ccw i { font: 600 24px/1 Josefin, system-ui, sans-serif; letter-spacing: 0; padding-top: 4px; }
+  #pad .k.pill i { border-radius: 30px; font-weight: 700; letter-spacing: .1em; }
+  #pad .k.down i { background: rgba(150,152,190,.75); }
+  #pad .k svg { width: 46%; height: 46%; }
   #pad svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  #pad .slow i { color: rgba(255,255,255,.42); }
+  #pad .slow i { color: rgba(255,255,255,.5); font-size: 12px; letter-spacing: .06em; }
+  #pad.menus .slow i { color: inherit; font-size: 18px; }
+  #pad:not(.menus) .up, #pad.menus .drop, #pad.menus .hold { display: none; }
   #pad .slow.ready i { color: #ffcf6b; border-color: #ffcf6b; }
   #pad .start, #pad .full { width: 44px; height: 44px; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)); }
   #pad .start svg, #pad .full svg { width: 20px; height: 20px; }
@@ -121,16 +123,16 @@ if (PHP_SAPI === 'cli-server') {
 </div>
 <div id="pad">
   <div class="hand in" id="moves">
-    <div class="k hold" data-b="4"><i>HOLD</i></div>
-    <div class="k main l" data-b="14"><i><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></i></div>
-    <div class="k main r" data-b="15"><i><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></i></div>
-    <div class="k wide d" data-b="13"><i><svg viewBox="0 0 24 24"><path d="M4 8.5l8 8 8-8"/></svg></i></div>
+    <div class="k l" data-b="14"><i><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></i></div>
+    <div class="k r" data-b="15"><i><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></i></div>
+    <div class="k d" data-b="13"><i><svg viewBox="0 0 24 24"><path d="M4 8.5l8 8 8-8"/></svg></i></div>
+    <div class="k u once" data-b="12"><i><svg viewBox="0 0 24 24"><path class="drop" d="M12 3v12M6 9.5l6 6 6-6M5 20.5h14"/><path class="up" d="M4 15.5l8-8 8 8"/></svg></i></div>
   </div>
   <div class="hand in" id="turns">
-    <div class="k slow"><i>SLOW</i></div>
-    <div class="k main l" data-b="1"><i><svg viewBox="0 0 24 24"><path d="M5 12a7.5 7.5 0 1 0 2.6-5.7M5 3.5v4.2h4.2"/></svg></i></div>
-    <div class="k main r" data-b="0"><i><svg viewBox="0 0 24 24"><path d="M19 12a7.5 7.5 0 1 1-2.6-5.7M19 3.5v4.2h-4.2"/></svg></i></div>
-    <div class="k wide d" data-b="12"><i><svg viewBox="0 0 24 24"><path d="M12 3v12M6 9.5l6 6 6-6M5 20.5h14"/></svg></i></div>
+    <div class="k round ccw" data-b="1"><i>B</i></div>
+    <div class="k round cw" data-b="0"><i>A</i></div>
+    <div class="k round slow"><i>SLOW</i></div>
+    <div class="k pill hold" data-b="4"><i>HOLD</i></div>
   </div>
   <div class="b start" data-b="9" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="2.4"/></svg></div>
   <div class="b full" data-full aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></div>
@@ -167,8 +169,8 @@ if (PHP_SAPI === 'cli-server') {
   }
 
   // ---- A touch screen. In the menus the touches on the picture go to the game (web.cpp's refall_touch), which knows what is
-  // under a finger. In play, the pad: a standard gamepad the page makes up (left hand: left, right, faster down, HOLD; right hand:
-  // both turns, the drop, SLOW, the bonus; the pause), added to the browser's own gamepads, so the game reads it as any other.
+  // under a finger. In play, the pad: a standard gamepad the page makes up (left hand: left, right, faster down, the drop above them;
+  // right hand: both turns, SLOW, the bonus, HOLD; the pause), added to the browser's own gamepads, so the game reads it as any other.
   const touch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
   const vpad = { id: "Touch pad (STANDARD GAMEPAD)", index: 3, connected: true, mapping: "standard", timestamp: 0,
                  axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
@@ -200,15 +202,16 @@ if (PHP_SAPI === 'cli-server') {
     const start = pad.querySelector(".start");
     start.addEventListener("pointerdown", (e) => { e.preventDefault(); start.setPointerCapture(e.pointerId); press(start, true); });
     for (const k of ["pointerup", "pointercancel"]) start.addEventListener(k, () => press(start, false));
-    // a hand's keys: each finger holds the one nearest to it. Between left, right and faster down it may slide without
-    // being lifted; on the others it presses once, where it came down
+    // a hand's keys: each finger holds the one it is on, or just beside. Between left, right and faster down it may slide without
+    // being lifted; on the others (the drop too: never by sliding) it presses once, where it came down
     for (const hand of pad.querySelectorAll(".hand")) {
-      const keys = [...hand.querySelectorAll(".k")], fingers = new Map(), slides = hand.id === "moves";
+      const keys = [...hand.querySelectorAll(".k")], fingers = new Map(), at = new Map(), slides = hand.id === "moves";
       const nearest = (e, among) => {
-        let best = null, least = 1e9;
+        let best = null, least = 22;
         for (const el of among) {
           const r = el.getBoundingClientRect();
-          const d = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
+          const d = el.classList.contains("round") ? Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) - r.width / 2 :
+                    Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
           if (d < least) { least = d; best = el; }
         }
         return best;
@@ -220,12 +223,13 @@ if (PHP_SAPI === 'cli-server') {
         if (was && ![...fingers.values()].includes(was)) press(was, false);
         if (el && !el.classList.contains("down")) press(el, true);
       };
-      hand.addEventListener("pointerdown", (e) => { e.preventDefault(); hand.setPointerCapture(e.pointerId); move(e.pointerId, nearest(e, keys)); });
+      hand.addEventListener("pointerdown", (e) => { e.preventDefault(); hand.setPointerCapture(e.pointerId); at.set(e.pointerId, nearest(e, keys)); move(e.pointerId, at.get(e.pointerId)); });
       hand.addEventListener("pointermove", (e) => {
-        const now = fingers.get(e.pointerId);
-        if (slides && now && !now.classList.contains("hold")) move(e.pointerId, nearest(e, keys.filter((k) => !k.classList.contains("hold"))));
+        if (!slides || !at.has(e.pointerId) || (at.get(e.pointerId) || hand).classList.contains("once")) return;
+        const to = nearest(e, keys.filter((k) => !k.classList.contains("once")));
+        if (to) move(e.pointerId, to); // (between two keys, the one it had)
       });
-      for (const k of ["pointerup", "pointercancel"]) hand.addEventListener(k, (e) => move(e.pointerId, null));
+      for (const k of ["pointerup", "pointercancel"]) hand.addEventListener(k, (e) => { at.delete(e.pointerId); move(e.pointerId, null); });
       hand.letGo = () => { for (const id of [...fingers.keys()]) move(id, null); };
     }
     const full = pad.querySelector("[data-full]"), can = document.documentElement.requestFullscreen;
@@ -252,57 +256,49 @@ if (PHP_SAPI === 'cli-server') {
     for (const hand of pad.querySelectorAll(".hand")) if (hand.letGo) hand.letGo();
     for (const el of pad.querySelectorAll(".down")) el.classList.remove("down");
   }
-  // what the game shows (web.hpp's TouchMode): the pad over play only
+  // what the game shows (web.hpp's TouchMode): in the menus and the pause, SLOW is the pad's X, the drop an arrow up
   window.refallTouchMode = (mode, slowReady) => {
     const pad = document.getElementById("pad"), names = ["home", "menu", "play", "break", "pause"];
     if (!pad.classList.contains(names[mode])) {
       pad.classList.remove(...names);
       pad.classList.add(names[mode]);
+      const menus = mode < 2 || mode === 4, x = pad.querySelector(".slow");
+      pad.classList.toggle("menus", menus);
+      pad.querySelector(".u").classList.toggle("once", !menus);
+      x.firstChild.textContent = menus ? "X" : "SLOW";
+      if (menus) x.dataset.b = "2"; else delete x.dataset.b;
       letGo();
       placePad();
     }
     pad.querySelector(".slow").classList.toggle("ready", slowReady);
   };
-  // The pad's places. Upright, it has the foot of the screen to itself from a run's start to its end: the picture stops above
+  // The pad's places. Upright, it has the foot of the screen to itself: the picture stops above
   // it, no taller than its well needs (under an aspect of 0.8 the game frames the well as wide as the screen, layout.cpp).
   // Held flat, the bands on both sides of the well and its columns (22.4 of the 23.8 squares the height holds) are the hands'.
   function placePad() {
     const pad = document.getElementById("pad"), stage = document.getElementById("stage"), W = innerWidth, H = innerHeight;
     const cs = getComputedStyle(document.documentElement), safe = (n) => parseFloat(cs.getPropertyValue("--safe-" + n)) || 0;
     const L = safe("left"), R = safe("right"), B = safe("bottom"), upright = W < 0.8 * H;
-    const running = touched && ["play", "break", "pause"].some((c) => pad.classList.contains(c));
+    const square = Math.min(H / 23.8, W / 24.68), band = W / 2 - 10.55 * square; // (flat: beside the columns, whose words reach that far)
+    const k = upright ? Math.min(1.15, W / 396, 0.38 * H / 216) : Math.max(0.8, Math.min(1.25, (band - Math.max(L, R) - 6) / 184)); // (the keys' size)
     let w = W, h = H;
-    if (upright && running) {
-      h = H - Math.max(Math.min(196, 0.36 * H) + B, Math.min(H - W / 0.78, 280 + B));
+    if (upright && touched) {
+      h = H - Math.max(216 * k + B, Math.min(H - W / 0.78, 290 + B));
       w = Math.min(W, 0.78 * h);
     }
     const x = Math.round((W - w) / 2);
     Object.assign(stage.style, { left: x + "px", top: "0", right: "auto", bottom: "auto", width: Math.round(w) + "px", height: Math.round(h) + "px" });
     canvas.style.left = x + "px";
     pad.classList.toggle("under", upright);
-    // each hand: HOLD or SLOW, two keys side by side, a wide one under them
-    let wide, tall, bottom, left, right;
-    if (upright) {
-      left = L + 6; right = R + 6;
-      wide = (W - left - right - 14) / 2;
-      bottom = B + 6; tall = H - h - bottom - 2;
-    } else {
-      const square = Math.min(H / 23.8, W / 24.68), band = W / 2 - 10.55 * square; // (beside the columns, whose words reach that far)
-      wide = Math.max(130, Math.min(250, band - Math.max(L, R) - 8));
-      left = Math.max(L + 2, (band + L - wide) / 2); right = Math.max(R + 2, (band + R - wide) / 2);
-      bottom = Math.max(H > 600 ? 0.10 * H : 52, B + 8); // (over the corner's lines)
-      tall = Math.min(1.12 * wide, H - bottom - 54);
-    }
-    const small = Math.max(42, Math.min(56, 0.21 * tall)), low = Math.max(50, 0.28 * tall), main = tall - small - low;
-    for (const [id, side, at] of [["moves", "left", left], ["turns", "right", right]]) {
-      const hand = document.getElementById(id), put = (sel, x, y, a, b) =>
-        Object.assign(hand.querySelector(sel).style, { left: x + "px", top: y + "px", width: a + "px", height: b + "px" });
-      Object.assign(hand.style, { [side]: at + "px", bottom: bottom + "px", width: wide + "px", height: tall + "px" });
-      put(id === "moves" ? ".hold" : ".slow", id === "moves" ? 0 : wide / 2, 0, wide / 2, small);
-      put(".l", 0, small, wide / 2, main);
-      put(".r", wide / 2, small, wide / 2, main);
-      put(".d", 0, small + main, wide, low);
-    }
+    // the cross 168 wide, its keys 58; the round keys 76, SLOW 56, HOLD over them; 200 high in all
+    const low = upright ? B + Math.max(8, (H - h - B - 200 * k) / 2) : Math.max(H > 600 ? 0.10 * H : 52, B + 8); // (flat: over the corner's lines)
+    const side = (n) => n + (upright ? 14 : Math.max(4, (band - n - 172 * k) / 2)), box = (id, edge, from, y, a, b) =>
+      Object.assign(document.getElementById(id).style, { [edge]: from + "px", bottom: y + "px", width: a * k + "px", height: b * k + "px" });
+    const put = (sel, x, y, a, b) => Object.assign(pad.querySelector(sel).style, { left: x * k + "px", top: y * k + "px", width: a * k + "px", height: b * k + "px" });
+    box("moves", "left", side(L), low + 14 * k, 172, 172);
+    box("turns", "right", side(R), low, 172, 200);
+    put(".u", 57, 0, 58, 58); put(".l", 0, 57, 58, 58); put(".r", 114, 57, 58, 58); put(".d", 57, 114, 58, 58);
+    put(".cw", 96, 62, 76, 76); put(".ccw", 6, 118, 78, 78); put(".slow", 14, 48, 58, 58); put(".hold", 96, 4, 76, 44);
   }
   // The touches on the picture: one finger's way, or two brought together or apart (once a gesture).
   function watchTouches() {

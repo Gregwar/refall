@@ -712,11 +712,10 @@ void Menu::render(int w, int h) {
     fw_ = (float)w;
     fh_ = (float)h;
     portrait_ = h > w;
-    pk_ = w / 1080.f;
+    pk_ = uprightUnit((float)w, (float)h);
     ph_ = h / pk_;
 #ifdef REFALL_WEB
-    pTop_ = 0.05f * ph_, pBottom_ = 0.78f * ph_; // (the page's buttons at the top, the touch pad at the bottom)
-    if (touch_ > 0.f) pBottom_ = 0.97f * ph_; // (no pad over a menu one touches)
+    pTop_ = 0.05f * ph_, pBottom_ = 0.97f * ph_; // (the page's button at the top; the touch pad is under the picture)
 #else
     pTop_ = 0.02f * ph_, pBottom_ = 0.98f * ph_;
 #endif
