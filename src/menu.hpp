@@ -130,12 +130,13 @@ public:
         gfx::Settings graphics; // OPTIONS > GRAPHICS (all AUTO when not said)
         Handling handling;      // OPTIONS > HANDLING
         int shake = -1;         // OPTIONS > WELL SHAKE (WellShake::Level; -1: not said)
+        int beatShake = -1;     // OPTIONS > SHAKE ON BEAT: 1 on, 0 off
         int freeMode = -1;
         std::string universesOff; // free play's universes switched off, by their ids ("a,b": one it doesn't know yet is on)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && universesOff == o.universesOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && universesOff == o.universesOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -153,6 +154,7 @@ public:
     const gfx::Settings& graphics() const { return gfx_; } // OPTIONS > GRAPHICS
     const Handling& handling() const { return hd_; }        // OPTIONS > HANDLING
     int wellShake() const { return shake_; }                // OPTIONS > WELL SHAKE
+    bool beatShake() const { return beatShake_; }           // OPTIONS > SHAKE ON BEAT
     static constexpr float TRY_FALL = 1.5f; // its small well's fall, rows a second
     bool takeCut() { return std::exchange(tryCut_, false); } // a piece appeared or turned in it (Input::cutShift)
     // An options page's "done", in the rows' place for a moment (instead of a message over the menu).
@@ -326,11 +328,13 @@ private:
     static constexpr int TITLE_ITEMS = 5;
     static constexpr int TI_VOYAGE = 0, TI_FREE = 1, TI_SLOTS = 2, TI_OPTIONS = 3, TI_QUIT = 4;
 #endif
-    // the options: 0 the gamepad's page, 1 the handling's, 2 the graphics' page, 3 how much the well shakes (left / right or OK), 4 the menu's music on or off, 5 its sounds (kept
+    // the options: 0 the gamepad's page, 1 the handling's, 2 the graphics' page, 3 how much the well shakes (left / right or OK), 4 by the drop's beats too or not, 5 the
+    // menu's music on or off, 6 its sounds (kept
     // with the menu's place, the same on every save slot)
-    static constexpr int OPTION_ITEMS = 6;
+    static constexpr int OPTION_ITEMS = 7;
     bool music_ = true, sounds_ = true;
     int shake_ = WellShake::MEDIUM;
+    bool beatShake_ = true;
     int optSel_ = 0, optYes_ = 0;
     // the save slots (left / right): OK on the one in use erases it (it asks first: YES / NO, NO focused), on another puts
     // it in use; Esc leaves

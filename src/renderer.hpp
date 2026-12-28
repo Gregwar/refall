@@ -97,7 +97,10 @@ public:
         if (on && !air_) edge_.init();
         air_ = on;
     }
-    void setWellShake(int level) { shake_.setLevel(level); } // OPTIONS > WELL SHAKE (WellShake::Level)
+    void setWellShake(int level, bool onBeat) { // OPTIONS > WELL SHAKE (WellShake::Level), SHAKE ON BEAT
+        shake_.setLevel(level);
+        shake_.setOnBeat(onBeat);
+    }
     void setNegativeWell(bool on) { negativeWell_ = on; } // --negative-well
 
     // ---- A break between songs (the app's timeline): the game and its HUD fade away, leaving the world alone,

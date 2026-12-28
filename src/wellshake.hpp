@@ -21,6 +21,7 @@ public:
     void init();
     void room(int w, int h); // (its copy of the picture made ready)
     void setLevel(int level);
+    void setOnBeat(bool on) { onBeat_ = on; } // (the drop's; OPTIONS > SHAKE ON BEAT)
     void onEvent(const GameEvent& ev);
     void set(const dropglow::State& s) { drop_ = s; }
     // One frame's time; `playing`: false in a pause and once the game is over.
@@ -33,6 +34,7 @@ private:
     void knock(float x, float y); // (cells, at its furthest)
     int level_ = MEDIUM;
     dropglow::State drop_;
+    bool onBeat_ = true;
     int beat_ = -1; // the last of the drop's knocks (-1: none yet)
     vec2 at_, speed_; // where the well is (cells, y up), and how fast it goes
     // what the piece did: where it was, how far it slid without a stop

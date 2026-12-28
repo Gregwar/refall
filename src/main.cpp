@@ -2752,7 +2752,7 @@ bool App::frame() {
         R_.setNegativeWell(opt_.negativeWell);
         R_.setAirAnnounces(opt_.airAnnounces);
         static const char* shakeHeld = std::getenv("REFALL_WELL_SHAKE"); // (0 .. 3: clips)
-        R_.setWellShake(shakeHeld ? std::atoi(shakeHeld) : menu_.wellShake());
+        R_.setWellShake(shakeHeld ? std::atoi(shakeHeld) : menu_.wellShake(), menu_.beatShake());
         R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
@@ -3054,6 +3054,7 @@ bool App::loadPlace(Menu::Place& pl) const {
         pl.graphics = g.graphics;
         pl.handling = g.handling;
         pl.shake = g.shake;
+        pl.beatShake = g.beatShake;
     }
     return known;
 }
@@ -3118,6 +3119,7 @@ void App::applyOption(const Menu::Choice& c) {
                 g.graphics = menu_.place().graphics;
                 g.handling = menu_.place().handling;
                 g.shake = menu_.place().shake;
+                g.beatShake = menu_.place().beatShake;
                 Menu::savePlace(slots_.globalPlacePath(), g);
             }
         }
@@ -3198,7 +3200,7 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake)) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake)) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
@@ -3206,6 +3208,7 @@ void App::keepPlace(bool now) {
             g.graphics = pl.graphics;
             g.handling = pl.handling;
             g.shake = pl.shake;
+            g.beatShake = pl.beatShake;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
         savedPlace_ = pl;

@@ -40,7 +40,8 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
                 {"GPU", GPU[g.gpu]}};
     }
     static const char* SHAKE[] = {"OFF", "LOW", "MEDIUM", "HIGH"};
-    return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"WELL SHAKE", SHAKE[m.shake_], m.shake_ == 0}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_}};
+    return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"WELL SHAKE", SHAKE[m.shake_], m.shake_ == 0},
+            {"SHAKE ON BEAT", m.beatShake_ ? "ON" : "OFF", !m.beatShake_ || m.shake_ == 0}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_}};
 }
 
 void MenuLook::fill(int w, int h) {
@@ -499,7 +500,7 @@ void MenuLook::options(float a) {
     pagePlane(cam_.now, rest(Menu::OPTIONS));
     fade(a);
     const bool pt = v.portrait;
-    const float x = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, y0 = pt ? TOP + 170 : 190, st = apart(112);
+    const float x = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, y0 = pt ? TOP + 170 : 190;
     const float in = ss(0.f, 0.25f, v.rowsAge);
     text(LIGHT, v.rowsTitle, x - 3, y0, 84, hex(0xffffff, lerpf(0.4f, 1.f, in)), -1, 0.2f);
     back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
@@ -518,6 +519,8 @@ void MenuLook::options(float a) {
         fade(1.f);
         return;
     }
+    // (many rows: closer, clear of the screen's foot)
+    const float st = std::min(apart(112), ((pt ? BOT : VH) - 120 - (y0 + 170)) / (float)std::max(1, (int)v.rows.size() - 1));
     const float sz = pt ? 46.f : 50.f;
     float names = 0.f; // (the longest name with a value)
     for (const Row& q : v.rows) if (!q.value.empty()) names = std::max(names, width(REG, q.label, sz, 0.08f));

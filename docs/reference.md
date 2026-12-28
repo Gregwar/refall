@@ -224,7 +224,8 @@ The web's touch pad keeps the defaults.
 **OPTIONS > WELL SHAKE** (OFF, LOW, MEDIUM, HIGH; MEDIUM at first; `src/wellshake.hpp`): the well knocked a little by its pieces, in every
 universe: down by a hard drop, the further it fell the harder, and barely by a piece landing on its own; sideways by a piece brought
 against the left or right wall, harder when it slid there, or pushed into it again. A move that stays clear of the walls does nothing.
-The host does it over the finished picture; HOLD, NEXT and the HUD stay where they are. Kept as the others (`well-shake`).
+**SHAKE ON BEAT** (ON at first; nothing with WELL SHAKE off): in a drop, lightly, on every second beat too, from its hit on.
+The host does it over the finished picture; HOLD, NEXT and the HUD stay where they are. Kept as the others (`well-shake`, `shake-on-beat`).
 
 Testing and debugging keys:
 
