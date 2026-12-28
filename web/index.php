@@ -280,16 +280,17 @@ if (PHP_SAPI === 'cli-server') {
     const cs = getComputedStyle(document.documentElement), safe = (n) => parseFloat(cs.getPropertyValue("--safe-" + n)) || 0;
     const L = safe("left"), R = safe("right"), B = safe("bottom"), upright = W < 0.8 * H;
     const square = Math.min(H / 23.8, W / 24.68), band = W / 2 - 10.55 * square; // (flat: beside the columns, whose words reach that far)
-    const k = upright ? Math.min(1.15, W / 396, 0.38 * H / 216) : Math.max(0.8, Math.min(1.25, (band - Math.max(L, R) - 6) / 184)); // (the keys' size)
+    const menus = touched && ["home", "menu"].some((c) => pad.classList.contains(c));
+    const k = upright ? Math.min(1.15, W / 396, 0.38 * H / 216) : Math.max(0.8, Math.min(1.25, (band - Math.max(L, R) - 6) / 184)) * (menus ? 0.8 : 1); // (the keys' size; smaller over a flat menu)
     let w = W, h = H;
     if (upright && touched) {
       h = H - Math.max(216 * k + B, Math.min(H - W / 0.78, 290 + B));
       w = Math.min(W, 0.78 * h);
     }
-    const side = (n) => n + (upright ? 14 : Math.max(4, (band - n - 172 * k) / 2));
+    const side = (n) => n + (upright ? 14 : menus ? 8 : Math.max(4, (band - n - 172 * k) / 2));
     let x = Math.round((W - w) / 2);
     // (flat, the menus stand right of the cross, their words being at the left; it would hide them)
-    if (!upright && touched && ["home", "menu"].some((c) => pad.classList.contains(c))) { x = Math.round(side(L) + 172 * k + 4); w = W - x; }
+    if (!upright && menus) { x = Math.round(side(L) + 172 * k + 4); w = W - x; }
     Object.assign(stage.style, { left: x + "px", top: "0", right: "auto", bottom: "auto", width: Math.round(w) + "px", height: Math.round(h) + "px" });
     canvas.style.left = x + "px";
     pad.classList.toggle("under", upright);
