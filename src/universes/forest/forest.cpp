@@ -1587,6 +1587,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, split_.tex(sceneT_));
     glActiveTexture(GL_TEXTURE0);
     set1i(progFinal_, "uSheet", 2);
+    set1f(progFinal_, "uWell", bare_ ? 0.f : smoothstepf(0.35f, 0.95f, f.setup) * (1.f - smoothstepf(0.1f, 0.7f, f.teardown)));
     set2f(progFinal_, "uDrop", covered ? 1.f : lampK, dropT_ * 220.f); // (covered: no gap left between its strokes)
     set1f(progFinal_, "uSlow", slow_);
     set1f(progFinal_, "uDim", dimT_);

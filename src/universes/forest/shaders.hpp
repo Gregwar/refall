@@ -892,6 +892,7 @@ uniform vec2 uOffA, uOffB;            // the glow inks' plates out of register (
 uniform vec3 uPaper, uKey, uInkA, uInkB, uInkC; // linear (C: the drop's)
 uniform float uBloomK, uSlow, uDim, uFade, uBridge, uTime, uSeed, uAA, uInkK, uKeyK;
 uniform vec2 uDrop;                   // the drop's sheet: its amount, how far it has come out from the well
+uniform float uWell;                  // the well's cut lines: how much of them is cut in
 uniform sampler2D uSheet;             // the drop's sheet (LAMP_FS and the trees' shadows)
 uniform vec3 uBridgeCol, uSlowInk;
 uniform vec4 uView;
@@ -959,9 +960,16 @@ void main() {
         c = mix(c, uKey * (0.85 + 0.3 * vnoise(w * 0.6 + uSeed)), over);
         c = mix(c, n.rgb * tooth, shown);
         dropK = max(shown, over);
-        // the well's sides: two cut lines
-        float tx = abs(abs(w.x) - 5.32);
-        c = mix(c, uPaper * uInkC, (1.0 - smoothstep(0.03, 0.03 + uAA * 1.5, tx)) * step(-10.4, w.y) * uDrop.x);
+    }
+    // the well: a line cut by hand down each side, swelling and thinning a little, to a point at the top, and one under its
+    // foot; bare paper, the drop's ink over it in a drop
+    if (uWell > 0.0) {
+        float s = sign(w.x), bend = 0.05 * (vnoise(vec2(w.y * 0.45, 7.0 + s)) - 0.5) + 0.02 * (vnoise(vec2(w.y * 3.0, 11.0 + s)) - 0.5);
+        float wide = (0.040 + 0.022 * vnoise(vec2(w.y * 0.8, 17.0 + s))) * smoothstep(10.9, 8.4, w.y) * smoothstep(0.0, 1.0, (uWell * 24.0 - (w.y + 11.0)) * 0.5);
+        float side = max(abs(abs(w.x) - 5.32 - bend) - wide, -10.36 - w.y);
+        float foot = max(abs(w.y + 10.32 + 0.04 * (vnoise(vec2(w.x * 0.5, 23.0)) - 0.5)) - 0.045 - 0.02 * vnoise(vec2(w.x * 0.9, 29.0)), abs(w.x) - 5.36);
+        float cut = 1.0 - smoothstep(-uAA * 0.6, uAA * 0.9, min(wide > 0.004 ? side : 1.0, foot));
+        c = mix(c, uPaper * mix(vec3(0.80), uInkC, uDrop.x), cut * min(uWell * 3.0, 1.0));
     }
     // the fluorescence: a soft light the inks give off into the dark around them
     c += texture(uBloom, vUv).rgb * uBloomK * (1.0 - dropK);
