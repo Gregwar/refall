@@ -29,6 +29,17 @@ namespace {
 
 double msSince(std::chrono::steady_clock::time_point t0) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
 
+// (REFALL_PIPELINES: a mask of what is met, to look for a fault: 1 pipelines, 2 streams, 4 roots, 8 resources, 16 had back,
+// 32 put away; 64: the pipelines passed on as they are, 128: each kind of call told the first time)
+int g_mask = 63;
+void first(const char* what, bool& told) {
+    if (told || !(g_mask & 128)) return;
+    told = true;
+    std::printf("[d3d] first: %s\n", what);
+    std::fflush(stdout);
+}
+#define FIRST(what) do { static bool told = false; first(what, told); } while (0)
+
 // What a pipeline is made of, as a name: field by field (the structures' padding may hold anything).
 struct Hash {
     uint64_t a = 1469598103934665603ull, b = 0x9E3779B97F4A7C15ull;
@@ -208,17 +219,6 @@ MakeStream o_stream;
 MakeRoot o_root;
 MakeResource o_resource;
 Pages o_resident, o_evict;
-
-// (REFALL_PIPELINES: a mask of what is met, to look for a fault: 1 pipelines, 2 streams, 4 roots, 8 resources, 16 had back,
-// 32 put away; 64: the pipelines passed on as they are, 128: each kind of call told the first time)
-int g_mask = 63;
-void first(const char* what, bool& told) {
-    if (told || !(g_mask & 128)) return;
-    told = true;
-    std::printf("[d3d] first: %s\n", what);
-    std::fflush(stdout);
-}
-#define FIRST(what) do { static bool told = false; first(what, told); } while (0)
 
 void slow(const char* what, unsigned n, double ms) {
     if (ms > 4.0) std::printf("[d3d] %s (%u): %.0f ms\n", what, n, ms);
