@@ -92,6 +92,10 @@ M3 rotAxis(const vec3& u, float a) {
              u.x * u.z * k + u.y * s, u.y * u.z * k - u.x * s, c + u.z * u.z * k}};
 }
 // A turn on the beat grid: a step eased into each period, with a steady drift under it so it never stops dead.
+// (a trial: 1 the poster recomposed at a stroke on every bar, 2 its forms off the sheet, turning over on the beats; the sheet as it is)
+int dropIs() { static const int D = std::getenv("REFALL_BAUHAUS_DROP") ? std::atoi(std::getenv("REFALL_BAUHAUS_DROP")) : 0; return D; }
+// Out at a stroke, a little too far, and back.
+float strike(float t) { t = saturate(t) - 1.f; return 1.f + 2.3f * t * t * t + 1.3f * t * t; }
 float stepTurn(float x) {
     const float f = std::floor(x);
     return 0.6f * (f + ease(x - f)) + 0.4f * x;
@@ -524,11 +528,11 @@ BauhausUniverse::Form BauhausUniverse::parked(int slot, const Form& at) const {
 
 // The composition of this bar: one of the variant's four, or one of them upside down; the next every eight bars.
 // Its forms leave one after the other; on the bars between, some turn by a notch or slide a little.
-void BauhausUniverse::compose(long bar, float dur, bool instant) {
+void BauhausUniverse::compose(long bar, float dur, bool instant, bool jump) {
     const Look& V = LOOKS[variant_];
     const int period = 8;
     const long era = (long)std::floor((double)bar / period) * period + period;
-    const bool first = bar_ <= -1000, next = !first && era != era_, moves = first || next || level_ != shownLevel_;
+    const bool first = bar_ <= -1000, next = !first && (jump || era != era_), moves = first || next || level_ != shownLevel_;
     era_ = era;
     const float* wait = V.comp[comp_ & 3].wait; // (the composition it leaves)
     if (next) comp_ = (comp_ + 5) % 8; // (the four in turn, one the right way up, the next upside down)
@@ -540,7 +544,7 @@ void BauhausUniverse::compose(long bar, float dur, bool instant) {
     const bool flip = comp_ >= 4;
     const int k = (int)(((bar % period) + period) % period);
     bool used[SLOTS] = {};
-    const float big = dur * (next ? 1.9f : 1.f);
+    const float big = dur * (next && !jump ? 1.9f : 1.f);
     for (const Put& p : C.p) {
         if (p.s <= 0.f || used[p.slot]) continue;
         if (p.lvl > level_) continue;
@@ -554,12 +558,13 @@ void BauhausUniverse::compose(long bar, float dur, bool instant) {
         Form f = place(x, y, p.s, p.s2, p.rot - p.turn * k, flip);
         f.col = colorOf(V, p.col);
         if (V.slot[p.slot].kind == RING || (V.slot[p.slot].kind == BOX && p.s2 < 0.2f)) f.s2 = std::max(f.s2, 1.1f / unitPx_);
-        setTarget(p.slot, f, big, next ? wait[p.slot] * big : 0.f, instant);
+        setTarget(p.slot, f, big, next && !jump ? wait[p.slot] * big : 0.f, instant);
+        if (jump) el_[p.slot].snap = true;
     }
     for (int i = 0; i < SLOTS; i++)
-        if (!used[i] && el_[i].to.on) setTarget(i, parked(i, el_[i].to), big, next ? wait[i] * big : 0.f, instant);
+        if (!used[i] && el_[i].to.on) setTarget(i, parked(i, el_[i].to), big, next && !jump ? wait[i] * big : 0.f, instant);
         else if (!used[i] && instant) el_[i] = Element{};
-    if (next && !instant) crossings();
+    if (next && !instant && !jump) crossings();
 }
 
 // The forms that go from one side of the sheet to the other: how much of the way they are wholly under the strip, the
@@ -608,6 +613,7 @@ void BauhausUniverse::setTarget(int slot, const Form& target, float dur, float w
     e.dur = std::max(0.05f, dur);
     e.wait = wait;
     e.hide = 0.f;
+    e.snap = false;
 }
 
 bool BauhausUniverse::settled() const {
@@ -621,15 +627,15 @@ void BauhausUniverse::updateElements(float dt) {
         if (e.t >= 1.f) { e.cur = e.to; continue; }
         if (e.wait > 0.f) { e.wait -= dt; continue; }
         e.t = std::min(1.f, e.t + dt / e.dur);
-        const float s = ease(e.t);
+        const float s = e.snap ? strike(e.t) : ease(e.t);
         const Form &a = e.from, &b = e.to;
-        e.cur.x = lerpf(a.x, b.x, s); e.cur.y = lerpf(a.y, b.y, s); e.cur.s = lerpf(a.s, b.s, s); e.cur.s2 = lerpf(a.s2, b.s2, s);
+        e.cur.x = lerpf(a.x, b.x, s); e.cur.y = lerpf(a.y, b.y, s); e.cur.s = std::max(0.f, lerpf(a.s, b.s, s)); e.cur.s2 = std::max(0.f, lerpf(a.s2, b.s2, s));
         if (e.hide > 0.f) {
             const float from = upright_ ? a.y : a.x, to = upright_ ? b.y : b.x;
             const float out = std::fabs(from) - e.hide, u = s * (out + std::fabs(to) - e.hide);
             (upright_ ? e.cur.y : e.cur.x) = std::copysign(1.f, from) * (u < out ? std::fabs(from) - u : -(e.hide + u - out));
         }
-        e.cur.rot = lerpf(a.rot, b.rot, s); e.cur.col = lerp(a.col, b.col, s);
+        e.cur.rot = lerpf(a.rot, b.rot, s); e.cur.col = lerp(a.col, b.col, saturate(s));
         e.cur.on = e.t < 1.f || b.on;
     }
 }
@@ -641,7 +647,7 @@ void BauhausUniverse::buildCards() {
     cards_.clear();
     const float D = camDist_, S = move_.s;
     // the stage's ground, growing out of the great form
-    if (S > 0.0005f) {
+    if (S > 0.0005f && !dropIs()) {
         if (stageAt_ < 0.002f || S > FULL) { // from where the great form is, or goes (set once: while nothing of it shows)
             const Form& g = el_[0].to;
             stageX_ = g.on ? g.x : 0.f;
@@ -669,9 +675,10 @@ void BauhausUniverse::buildCards() {
     for (int i = 0; i < SLOTS; i++) {
         const Element& e = el_[i];
         const FormKind kind = V.slot[i].kind;
-        turns[i] = e.t < 1.f && e.cur.on && e.cur.s < 20.f && !V.clear && !V.stageSquare && !isRound(kind) && length(e.from.col - e.to.col) > 0.01f;
+        turns[i] = e.t < 1.f && e.cur.on && e.snap && e.cur.s < 20.f ? !V.clear : e.t < 1.f && e.cur.on && e.cur.s < 20.f && !V.clear && !V.stageSquare && !isRound(kind) && length(e.from.col - e.to.col) > 0.01f;
         if (e.t < 1.f && e.wait <= 0.f) lift[i] = 0.35f * std::sin(PI * e.t) * (e.cur.s > 20.f ? 0.4f : 1.f);
-        if (turns[i]) lift[i] += 0.6f * (kind == BOX ? e.cur.s2 : e.cur.s) * std::sin(PI * ease(e.t));
+        if (e.snap && e.t < 1.f && e.cur.s < 20.f) lift[i] = 2.6f * std::sin(PI * e.t);
+        else if (turns[i]) lift[i] += 0.6f * (kind == BOX ? e.cur.s2 : e.cur.s) * std::sin(PI * ease(e.t));
     }
     int up[SLOTS]; // the slots from the lowest up
     for (int i = 0; i < SLOTS; i++) up[i] = i;
@@ -703,6 +710,9 @@ void BauhausUniverse::buildCards() {
             f = parked(i, to);
             f.col = colorOf(V, act.back);
         }
+        if (dropIs() == 2 && S > 0.0005f) // (its own color, kept whatever the composition under it)
+            for (int n = 3; n >= 0; n--)
+                for (const Put& q : V.comp[n].p) if (q.s > 0.f && q.slot == i) f.col = lerp(f.col, colorOf(V, q.col), S > FULL ? 1.f : L);
         if (def.kind == DISC) f.s2 = f.s;
         float x = f.x, y = f.y, z = def.h, s = f.s, s2 = f.s2, rot = f.rot + quadTurn_ * (def.kind == BOX && f.s > 8.f ? 0.f : 1.f);
         z += lift[i];
@@ -711,11 +721,12 @@ void BauhausUniverse::buildCards() {
         bool hidden = false; // its first color changes once it faces away from us
         if (turns[i]) {
             const Element& e = el_[i];
-            const float k = ease(e.t);
+            const float k = e.snap ? smoothstepf(0.f, 0.8f, e.t) : ease(e.t);
             front = e.from.col;
             back = e.to.col;
             lie = rotAxis(def.kind == BOX ? vec3(1.f, 0.f, 0.f) : vec3(0.f, 1.f, 0.f), PI * k);
         }
+        if (dropIs() == 1 && s < 20.f && !isRound(def.kind)) rot += swing_ * (x < 0.f ? 1.f : -1.f);
         M3 R = mul(rotZ(rot), lie);
         if (S > 0.0005f) {
             if (act.s <= 0.f) { // not in the set piece: it slides away under the strip
@@ -733,12 +744,14 @@ void BauhausUniverse::buildCards() {
                 const float phase = act.x * 0.5f + act.y * 0.0f; // (the layers of one form swing as one)
                 const float ph = act.spin ? act.mid * RAD + PI * stepTurn((float)(t / act.period)) :
                                             (act.mid + act.reach * std::sin((float)(t / act.period) * TAU + phase)) * RAD;
+                const float t2 = (float)t * 0.5f + (r(5) < 0.5f ? 0.5f : 0.f), lean = act.mid * 0.5f * RAD;
+                const float ph2 = lean + PI * (std::floor(t2) + strike((t2 - std::floor(t2)) * 2.6f));
                 const bool rod = def.kind == BOX && act.s2 < 0.3f && act.reach == 0.f;
                 const float over = rod ? 0.f : PI; // turned over on the way up
                 // (its whole turns counted when it is still or fully there, so that it passes its edge on the way)
                 if (rod) whole_[i] = 0.f;
-                else if (S > FULL || S < 0.002f) whole_[i] = TAU * std::floor((over + ph - 0.7f * PI) / TAU);
-                const float a = L * (over + ph - whole_[i]);
+                else if (S > FULL || S < 0.002f) whole_[i] = TAU * std::floor((over + (dropIs() == 2 ? ph2 : ph) - 0.7f * PI) / TAU);
+                const float a = L * (over + (dropIs() == 2 && !rod ? ph2 : ph) - whole_[i]);
                 float ax = act.axis * RAD;
                 if (upright_) ax = -0.5f * PI - ax;
                 R = mul(rotAxis(vec3(std::cos(ax), std::sin(ax), 0.f), a), mul(rotZ(rr), lie));
@@ -747,7 +760,8 @@ void BauhausUniverse::buildCards() {
                 if (a > PI || S > FULL) front = colorOf(V, act.front);
                 else if (a > 0.25f * PI) hidden = !rod && !V.clear;
                 if (!turns[i] || L > 0.2f) back = colorOf(V, act.back);
-                if (rod || V.clear) front = back = lerp(f.col, colorOf(V, act.back), L);
+                if (dropIs() == 2) { front = back = f.col; hidden = false; }
+                else if (rod || V.clear) front = back = lerp(f.col, colorOf(V, act.back), L);
             }
         }
         if (s <= 0.02f) continue;
@@ -772,7 +786,7 @@ void BauhausUniverse::buildCards() {
         // risen toward the eye it keeps its place and its size on screen
         const float sc = (D - z) / D;
         Card k{};
-        const float grow = def.kind == DISC && s < 1.f ? 1.f + 0.25f * kickShown_ : 1.f; // the dots swell with the kicks
+        const float grow = (def.kind == DISC && s < 1.f ? 1.f + 0.25f * kickShown_ : 1.f) * (s < 20.f ? 1.f + 0.11f * punch_ : 1.f); // the dots swell with the kicks
         k.hx = s * sc * grow;
         k.hy = (def.kind == BOX || def.kind == TRI ? s2 : s) * sc * grow;
         k.kind = def.kind == BOX ? K_BOX : def.kind == TRI ? K_TRI : K_DISC;
@@ -876,6 +890,7 @@ void BauhausUniverse::drawPoster() {
         ugl::drawFullscreen();
         glEnable(GL_DEPTH_TEST);
     };
+    if (dropIs() && stage > 0.f) light();
     for (const Card& k : cards_) {
         const bool ground = k.seed < 0.f;
         const float th = ground ? 0.02f : 0.02f + 0.05f * k.lift;
@@ -1258,7 +1273,12 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The drop: the stage set ahead, there on the hit.
     if (!f.paused && dt > 0.f) {
         const bool drop = overT_ < 0.f && teardown_ <= 0.f && (music.hasSong ? music.inDrop : dropMode_);
-        const bool started = move_.move(drop, music, overT_ < 0.f && teardown_ <= 0.f, dt);
+        MusicState heard = music; // (off at the hit, at a stroke: nothing ahead of it)
+        if (dropIs()) { heard.toDrop = -1.f; move_.spring = 13.f; move_.back = 1.4f; }
+        const bool strikes = drop && !struck_;
+        struck_ = drop;
+        hit_ = hit_ || strikes;
+        const bool started = move_.move(drop && dropIs() != 1, heard, overT_ < 0.f && teardown_ <= 0.f, dt);
         if (started) dropBeat_ = 0.0;
         if (move_.s > 0.f) dropBeat_ += std::clamp(beat - lastBeat_, 0.0, 0.5) * (double)lerpf(1.f, 0.4f, slow_);
     }
@@ -1269,6 +1289,7 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
         const float barS = 4.f * 60.f / (music.hasSong ? std::max(40.f, music.bpm) : 120.f);
         const float dur = std::clamp(barS * 0.8f, 1.2f, 2.4f);
         if (bar_ <= -1000) compose(bar, 0.f, true);
+        else if (dropIs() == 1 && struck_) { if (hit_ || bar != bar_) compose(bar, std::min(0.62f, 0.34f * barS), false, true); }
         else if (move_.s > FULL) { // unseen under the stage: it will fold back onto another composition
             if (bar != bar_) compose(bar, 0.f, true);
         } else if (move_.s <= 0.f && overT_ < 0.f && !f.paused) {
@@ -1292,6 +1313,13 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
                     setTarget(p.slot, t, std::min(0.9f, barS * 0.45f), 0.f, false);
                 }
         }
+    }
+    hit_ = false;
+    { // the drop's beats: every form swells on each, and swings the other way
+        const float on = dropIs() && struck_ ? 1.f : 0.f, since = (float)(beat - std::floor(beat));
+        punch_ = on * std::exp(-since * 4.5f);
+        const float to = on * (((long)std::floor(beat) & 1) ? 0.17f : -0.17f);
+        swing_ = approach(swing_, to, 15.f, dt);
     }
     lastBeat_ = beat;
     updateElements(dt);

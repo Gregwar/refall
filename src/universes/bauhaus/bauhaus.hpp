@@ -53,13 +53,14 @@ private:
     struct Element {
         Form cur, from, to;
         float t = 1.f, dur = 1.f, wait = 0.f;
+        bool snap = false; // at a stroke, turning over in the air
         float hide = 0.f; // crossing the sheet, it skips the way it is out of sight: under the strip, this far on either side
     };
     Element el_[SLOTS];
     void crossings();
     Form place(float x, float y, float s, float s2, float rotDeg, bool flip) const; // a designed place -> the sheet's
     Form parked(int slot, const Form& at) const;                                 // out of sight under the strip
-    void compose(long bar, float dur, bool instant);
+    void compose(long bar, float dur, bool instant, bool jump = false);
     void setTarget(int slot, const Form& to, float dur, float wait, bool instant);
     void updateElements(float dt);
     bool settled() const;
@@ -118,6 +119,8 @@ private:
     float quadTurn_ = 0.f, quadTurnTo_ = 0.f, hop_ = 1.f;
     bool dropMode_ = false;
     DropMove move_;
+    bool struck_ = false, hit_ = false;   // in a drop; its first frame
+    float punch_ = 0.f, swing_ = 0.f;     // a beat's swell, which way the forms lean
     float stageX_ = 0.f, stageY_ = 0.f, stageAt_ = 0.f; // where its ground grows from, the move the frame before
     double dropBeat_ = 0.0, lastBeat_ = 0.0; // the stage's clock (beats)
     float setup_ = 1.f, teardown_ = 0.f;
