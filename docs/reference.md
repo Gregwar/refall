@@ -221,6 +221,11 @@ own, which are to the frame what it always did. A step is due at a time of its o
 Kept with the menu's other options, the same on every save slot (`handling-*` in slot 1's `menu-state.tsv`; out of range: the nearest).
 The web's touch pad keeps the defaults.
 
+**OPTIONS > WELL SHAKE** (OFF, LOW, MEDIUM, HIGH; MEDIUM at first; `src/wellshake.hpp`): the well knocked a little by its pieces, in every
+universe: down by a hard drop, the further it fell the harder, and barely by a piece landing on its own; sideways by a piece brought
+against the left or right wall, harder when it slid there, or pushed into it again. A move that stays clear of the walls does nothing.
+The host does it over the finished picture; HOLD, NEXT and the HUD stay where they are. Kept as the others (`well-shake`).
+
 Testing and debugging keys:
 
 | Action | Keyboard | Gamepad |
