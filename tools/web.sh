@@ -33,7 +33,7 @@ logo.icon(192).save('$site/icon-192.png'); logo.icon(512).save('$site/icon-512.p
 m = Image.new('RGBA', (512, 512), (0, 0, 0, 255)); m.alpha_composite(logo.icon(368), (72, 72)); m.save('$site/icon-maskable.png')"
 # the service worker (the threads' headers on static hosts, the game kept for offline play and installing), stamped
 # with this build's files: a new build is a new version
-version=$(cat build-web/refall.js build-web/refall.wasm build-web/refall.data web/index.php web/manifest.webmanifest | sha1sum | cut -c1-12)
+version=$(cat build-web/refall.js build-web/refall.wasm build-web/refall.data web/index.php web/manifest.webmanifest "$site"/icon*.png | sha1sum | cut -c1-12)
 sed "s/^const VERSION = \"dev\";/const VERSION = \"$version\";/" web/sw.js > "$site/sw.js"
 
 missing=0
