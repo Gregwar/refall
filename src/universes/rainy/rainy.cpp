@@ -932,9 +932,7 @@ void RainyUniverse::buildBoard(const Game& g) {
             auto same = [&](int nx, int ny) {
                 if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
-                if (g.cell(nx, ny).type != c.type) return false;
-                if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
-                return g.cell(nx, ny).type == c.type;
+                return g.samePiece(nx, ny, x, y);
             };
             const vec3 p = layout::cellPos((float)x, y - off);
             push(p.x, p.y, 0.5f, maskOf(x, y, same), tint(c.type), 1.f, 0, 0.f, glint_[y][x], (float)(ids_[y][x] % 97),
