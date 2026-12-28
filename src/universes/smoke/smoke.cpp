@@ -3,8 +3,8 @@
 // One world: a black studio. A single hard spotlight hangs out of frame and cuts one crisp cone of light through
 // slow, curling smoke; everything outside the beam falls into deep black. The well is a slab of smoked black glass
 // standing in the light (a hairline catches the lamp along its edge, it casts its own shadow into the smoke behind),
-// the pieces satin blocks caught in the key light: their edges toward the lamp lit, a broad sheen across the face,
-// a soft shadow on the glass. Dust motes glint where the beam is.
+// the pieces deep lacquer: a crisp light along the top, the lamp mirrored across the face as one curved window, a soft
+// shadow on the glass. Dust motes glint where the beam is.
 //
 // The song drives the smoke and the light: calm is a thin haze and a few wisps hanging still, the beam narrow and
 // dim; mid sets the smoke rolling with the tempo (a slow glide on each beat), the bass swirling it; peak fills the
@@ -213,7 +213,7 @@ bool SmokeUniverse::init(int width, int height) {
 
     buildNoise();
     if (!organ_.init()) return false;
-    if (const char* b = std::getenv("REFALL_SMOKE_BLOCK")) blockStyle_ = std::clamp(std::atoi(b), 0, 6);
+    if (const char* b = std::getenv("REFALL_SMOKE_BLOCK")) blockStyle_ = std::clamp(std::atoi(b), 0, 7);
     glGenTextures(1, &occTex_);
     glBindTexture(GL_TEXTURE_2D, occTex_);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, Game::W, Game::H, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);

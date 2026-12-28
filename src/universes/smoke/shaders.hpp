@@ -321,7 +321,7 @@ vec3 satin(vec2 p, float s, vec3 pc, vec2 wpos, float lightK) {
     return col;
 }
 
-// ---- The alternative block looks (uBlock 1..6, REFALL_SMOKE_BLOCK). A block's links to the cells of its piece
+// ---- The alternative block looks (uBlock 1..7, REFALL_SMOKE_BLOCK). A block's links to the cells of its piece
 // (bits L R U D UL UR DL DR), its place in the piece and the piece's seed come with it, so the look of a piece is
 // continuous across its cells and never changes once it locks or rows fall.
 uniform int uBlock;
@@ -563,6 +563,25 @@ R"(        vec4 n2 = textureLod(uVol, sp3 * 2.2 + w * 0.6 + vec3(0.4, 0.1, 0.2),
         float screw = 1.0 - smoothstep(0.022 - px, 0.022 + px, length(sc));
         col = mix(col, vec3(0.03) + uKey * beam * 0.08, screw);
         return vec4(col * cov, cov);
+    }
+    if (uBlock == 7) {
+        // LACQUER: deep and wet, darker at its edges, a crisp light along its top; the lamp mirrored across the face as
+        // one curved window. Its color is its own, in the beam or out of it.
+        const float gap = 0.022;
+        float D = pieceDist(q, m, 0.13);
+        float cov = smoothstep(gap - px, gap + px, D);
+        if (cov <= 0.0) return vec4(0.0);
+        float d = D - gap, e = 1.0 - clamp(d / 0.16, 0.0, 1.0), dome = 1.0 - e * e;
+        vec2 gin = pieceIn(q, m, 0.13), u = vec2(rel.x, -rel.y) + q;
+        float beam = max(spotC(vec3(wpos, 0.3), 0.08, uConeTrue), board ? 0.0 : 0.6) * on;
+        vec3 c = mix(pc, gel(pc) * max(pc.r, max(pc.g, pc.b)), 0.45) * mix(vec3(1.0), uTint, 0.4);
+        vec3 col = c * (0.10 + 0.50 * dome + 0.22 * dome * beam);
+        float arc = u.y * 0.9 + u.x * 0.35 + 0.16 * sin(u.x * 1.7 + ps * 6.0) - 0.12 + 0.25 * (ps - 0.5);
+        col += c * smoothstep(-px, px, d - 0.095) * smoothstep(-px, px, arc) * 0.22;
+        float hl = smoothstep(0.020 + px, 0.020 - px, abs(d - 0.085)) * smoothstep(0.35, 0.85, dot(-gin, normalize(vec2(-0.45, 0.9))));
+        col += mix(c, vec3(1.0), 0.75) * hl * (0.75 + 0.5 * beam);
+        col += c * exp(-pow((d - 0.03) / 0.02, 2.0)) * max(dot(-gin, vec2(0.4, -0.9)), 0.0) * 0.45;
+        return vec4(col * (0.35 + 0.65 * lightK) * cov, cov);
     }
     // GLASS CUBES (6): every cell its own small glass cube seen in slight perspective from the camera (its far face
     // drawn toward the eye, the inner walls between), the glass faintly tinted, a bright glassy rim and a soft halo,
