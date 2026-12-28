@@ -298,6 +298,10 @@ constexpr Cost COSTS[] = {
 constexpr double PROBE_S = 0.194;     // the probe's pass on the Series S, ms
 constexpr double WANTED = 12.0;      // what a frame should take the GPU at most, ms, of the 16.7
 constexpr double TOO_MUCH = 13.4;    // more, and it goes a level down
+// Where a level starts: lighter than that when its world's resolution alone can give it and stays close to the screen's (the
+// upscaling hides it), for what a song's heaviest moments and another machine's memory add; what is wanted at most, else.
+constexpr double EASY = 9.0;
+double startsAt(int level, bool scalable) { return scalable && level < 2 ? EASY : WANTED; }
 } // namespace
 
 void WorldPace::measure(int width, int height) {
@@ -353,7 +357,7 @@ int WorldPace::predicted(const char* universe) const {
             const bool scalable = it != known_.end() && it->second.scalable;
             // (some of a frame's cost is not its pixels': its meshes, its shadows, its fixed buffers)
             for (int l = 0; l <= levels(scalable); l++)
-                if (c.ms * speed_ * (0.3 + 0.7 * pixels(l, scalable) / pixels(c.level, scalable)) <= WANTED * 1.02) return l;
+                if (c.ms * speed_ * (0.3 + 0.7 * pixels(l, scalable) / pixels(c.level, scalable)) <= startsAt(l, scalable) * 1.02) return l;
             return levels(scalable);
         }
     return speed_ > 2.0 ? std::min(3, (int)std::ceil(speed_ - 1.0) / 2) : 0;
@@ -410,7 +414,7 @@ void WorldPace::songEnded(const char* universe, FramePace& pace) {
     if (it == known_.end() || it->second.level <= 0 || pace.worstGpu() <= 0) return;
     Known& k = it->second;
     // (all of it at ease where the level above would have been too: that one next time)
-    if (pace.worstGpu() * pixels(k.level - 1, k.scalable) / pixels(k.level, k.scalable) < WANTED * 0.95) {
+    if (pace.worstGpu() * pixels(k.level - 1, k.scalable) / pixels(k.level, k.scalable) < startsAt(k.level - 1, k.scalable) * 0.95) {
         k.level--;
         std::printf("[pace] %s: a level higher next time (the GPU's heaviest %.1f ms)\n", universe, pace.worstGpu());
         save();
