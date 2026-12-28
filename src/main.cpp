@@ -2898,6 +2898,7 @@ bool App::frame() {
                 swap();
                 return true;
             }
+            if (reviewMode && !reviewFilled_ && shotSettle > warmup() - 1.6 && freeRun_.mode != FREE_GARBAGE) game_.debugClearBoard();
             if (reviewMode && !reviewFilled_ && shotSettle > warmup() - 1.5) {
                 if (freeRun_.mode == FREE_GARBAGE) { game_.reset(runSeed_); startMode(FREE_GARBAGE); } // (its own stack, as it starts)
                 else game_.debugFillBoard(runSeed_);

@@ -86,6 +86,7 @@ public:
     // Testing (scene reviews): replaces the board with a mid-game stack that uses every piece color, with a
     // well so no row is full, a held piece and a fresh piece at the top.
     void debugFillBoard(uint64_t seed);
+    void debugClearBoard(); // (some frames before it, over a stack that was played: the universes let go of its pieces)
     // A piece of a stack that was not played (free play's garbage): its cells laid at once as one piece, told as a Fill event.
     void lay(const std::vector<GameEvent::CellInfo>& cells);
     // Free play's modes: a run won (no piece comes any more, what is cleared settles; until the next game), and one without

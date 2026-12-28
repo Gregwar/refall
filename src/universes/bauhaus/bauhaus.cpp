@@ -336,35 +336,13 @@ TransitionHints BauhausUniverse::hints() const {
 
 
 // Keeps the pieces' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
+// Each cell's piece, as the game has it (its serial, moving with the cell): a stack replaced at once is never read with the
+// pieces of the one before. A cell without one is a piece alone (kept apart from the serials: below 0).
 void BauhausUniverse::syncIds(const Game& g) {
-    int wrong = 0;
-    for (int y = 0; y < Game::H; y++)
-        for (int x = 0; x < Game::W; x++)
-            if ((g.cell(x, y).type >= 0) != (ids_[y][x] != 0)) wrong++;
-    if (!wrong) return;
-    for (int y = 0; y < Game::H; y++)
-        for (int x = 0; x < Game::W; x++)
-            if (g.cell(x, y).type < 0) ids_[y][x] = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
-            if (g.cell(x, y).type < 0 || ids_[y][x]) continue;
-            const int id = nextId_++;
-            int stack[8][2], sp = 0, count = 0;
-            stack[sp][0] = x; stack[sp][1] = y; sp++;
-            ids_[y][x] = id;
-            while (sp > 0 && count < 4) {
-                sp--;
-                const int cx = stack[sp][0], cy = stack[sp][1];
-                count++;
-                const int d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-                for (auto& dd : d) {
-                    const int nx = cx + dd[0], ny = cy + dd[1];
-                    if (nx < 0 || ny < 0 || nx >= Game::W || ny >= Game::H || ids_[ny][nx]) continue;
-                    if (!g.samePiece(nx, ny, x, y) || sp >= 8 || count + sp >= 4) continue;
-                    ids_[ny][nx] = id;
-                    stack[sp][0] = nx; stack[sp][1] = ny; sp++;
-                }
-            }
+            const Cell& c = g.cell(x, y);
+            ids_[y][x] = c.type < 0 ? 0 : c.piece ? c.piece : -(1 + y * Game::W + x);
         }
 }
 
@@ -372,7 +350,7 @@ void BauhausUniverse::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
-        const int id = nextId_++;
+        const int id = -1000 - nextId_++; // (till the frame: syncIds)
         for (const auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             ids_[c.y][c.x] = id;

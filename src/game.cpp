@@ -360,6 +360,12 @@ void Game::restart() {
     spawnDelay_ = 0.6f;
 }
 
+void Game::debugClearBoard() {
+    for (auto& row : board_)
+        for (auto& c : row) c = Cell{};
+    std::fill(std::begin(rowOffset_), std::end(rowOffset_), 0.f);
+}
+
 void Game::debugFillBoard(uint64_t seed) {
     Rng r(seed ^ 0xF111B0A4Dull);
     for (auto& row : board_)
