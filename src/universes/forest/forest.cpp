@@ -1450,9 +1450,9 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     drawInst(progHalo_, haloVao_, haloVbo_, halos_.data(), halos_.size() * sizeof(Inst2), halos_.size());
 
     const float lampK = lampK_ * (1.f - slow_); // (slow motion shows the cold print)
-    // ---- The plates. (On a light machine they stay as they are while the drop's sheet is all out: it covers the print, or
+    // ---- The plates. (On a light machine they stay as they are while the drop's sheet is out: it covers the print, or
     // solid ink does)
-    const bool covered = printed_ && gfx::light() && worldSplit() <= 1 && lampK >= 1.f && dropT_ > 0.4f && f.setup >= 1.f && f.teardown <= 0.f && bridge_.amount <= 0.f;
+    const bool covered = printed_ && gfx::light() && worldSplit() <= 1 && lampK > 0.9f && dropT_ > 0.4f && f.setup >= 1.f && f.teardown <= 0.f && bridge_.amount <= 0.f;
     printed_ = true;
     if (!covered) {
     plateT_.bind();
@@ -1587,7 +1587,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     glBindTexture(GL_TEXTURE_2D, split_.tex(sceneT_));
     glActiveTexture(GL_TEXTURE0);
     set1i(progFinal_, "uSheet", 2);
-    set2f(progFinal_, "uDrop", lampK, dropT_ * 220.f);
+    set2f(progFinal_, "uDrop", covered ? 1.f : lampK, dropT_ * 220.f); // (covered: no gap left between its strokes)
     set1f(progFinal_, "uSlow", slow_);
     set1f(progFinal_, "uDim", dimT_);
     set1f(progFinal_, "uFade", saturate(f.fade) * smoothstepf(0.f, 0.35f, f.setup) * (1.f - 0.75f * smoothstepf(0.4f, 1.f, f.teardown)));
