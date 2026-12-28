@@ -148,15 +148,14 @@ void main() {
 
 // ---- The paper cut-outs. A card is one of the flat shapes (in board units, its frame y down like the shapes') cut
 // out of paper of some thickness, placed in space by a center and a rotation. Shared: its outline's distance and the
-// light (a far sun over the sheet, or the drop's spotlight).
+// light (a far sun over the sheet).
 inline const char* CARD_COMMON = R"(#version 330 core
 uniform vec3 uC;            // the card's center (board units)
 uniform mat3 uR;            // its rotation (local -> world)
 uniform vec3 uHalf;         // half sizes x, y, half thickness
 uniform vec4 uKind;         // kind, p1, p2, p3 (as the shapes', in board units)
 uniform vec3 uLight;        // the light's position
-uniform vec3 uSpotDir;      // the spotlight's axis
-uniform vec4 uLit;          // ambient, diffuse, normalization (a flat card in the sun: 1), spot amount
+uniform vec3 uLit;          // ambient, diffuse, normalization (a flat card in the sun: 1)
 float sdBox(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -194,37 +193,8 @@ float outline(vec2 pl) { return outlineOf(pl, uHalf.xy, uKind); }
 // the light a surface gets (1: a flat card in the sun)
 float lightAt(vec3 P, vec3 N) {
     vec3 l = normalize(uLight - P);
-    float cone = mix(1.0, smoothstep(0.55, 0.92, dot(-l, uSpotDir)), uLit.w);
-    float v = (uLit.x + uLit.y * max(dot(N, l), 0.0) * cone) / uLit.z;
+    float v = (uLit.x + uLit.y * max(dot(N, l), 0.0)) / uLit.z;
     return v < 1.0 ? v : 1.0 + (v - 1.0) * 0.3; // the highlights held back
-}
-// the shadow the lifted cards throw on a point (one light: the darkest, not the sum), `self` left out
-const int OCC = 16;
-uniform int uOn;
-uniform vec4 uOC[OCC];      // center, half thickness
-uniform mat3 uOR[OCC];
-uniform vec4 uOH[OCC];      // half sizes, bounding radius, opacity
-uniform vec4 uOK[OCC];
-uniform vec4 uOT[OCC];      // what is left of the light behind it; 1: a transparent paper, the tints multiplying
-uniform float uLr;          // the light's radius (the penumbra)
-vec3 shadowAt(vec3 P, int self) {
-    vec3 left = vec3(1.0);
-    for (int i = 0; i < OCC; i++) {
-        if (i >= uOn) break;
-        if (i == self) continue;
-        vec3 C = uOC[i].xyz, z = uOR[i][2], D = uLight - P;
-        float den = dot(D, z);
-        if (abs(den) < 1e-4) continue;
-        float t = dot(C - P, z) / den;
-        if (t < 0.002 || t > 0.95) continue;
-        vec3 H = P + D * t - C;
-        float gap = t * length(D), w = uLr * gap / max(length(D) - gap, 0.5) + 0.02;
-        if (dot(H, H) > (uOH[i].z + w) * (uOH[i].z + w)) continue;
-        float s = 1.0 - smoothstep(-w, w, outlineOf(vec2(dot(H, uOR[i][0]), dot(H, uOR[i][1])), uOH[i].xy, uOK[i]));
-        vec3 T = mix(vec3(1.0), uOT[i].rgb, s * uOH[i].w);
-        left = uOT[i].w > 0.5 ? left * T : min(left, T);
-    }
-    return left;
 }
 )";
 
@@ -257,8 +227,6 @@ uniform vec3 uBack;         // its back
 uniform vec3 uEdge;         // its cut edge
 uniform float uSeed;
 uniform float uTex;         // the paper texture's strength
-uniform int uSelf;
-uniform float uCross;       // how much of the lifted cards' shadows it takes
 vec2 grad(vec2 p) {
     vec2 e = vec2(0.003, 0.0);
     return normalize(vec2(outline(p + e.xy) - outline(p - e.xy), outline(p + e.yx) - outline(p - e.yx)) + 1e-7);
@@ -321,7 +289,6 @@ void main() {
     }
     vec3 N = normalize(uR * n);
     c *= lightAt(P, N);
-    if (uCross > 0.001) c *= mix(vec3(1.0), shadowAt(P + N * 0.03, uSelf), uCross);
     vec4 cp = uVP * vec4(P, 1.0);
     gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0);
     float a = uCol.a * cov;
@@ -348,6 +315,7 @@ inline const char* SHADOW_FS = R"(
 in vec3 vWorld;
 out vec4 frag;
 uniform vec3 uShade;        // the paper in full shadow (a multiplier)
+uniform float uLr;          // the light's radius (the penumbra)
 uniform vec2 uStrength;     // the cast shadow's, the contact shade's
 void main() {
     mat3 Rt = transpose(uR);
@@ -378,27 +346,6 @@ void main() {
     }
     float dark = 1.0 - (1.0 - uStrength.x * sh) * (1.0 - uStrength.y * ao);
     frag = vec4(mix(vec3(1.0), uShade, dark), 1.0);
-}
-)";
-
-// The sheet under the drop's spotlight: a multiplier of the light it gets (a pool under the spot, dimmer around).
-inline const char* SHEET_FS = R"(
-in vec2 vUv;
-out vec4 frag;
-uniform vec2 uRes;
-uniform vec2 uViewC;
-uniform float uUnitPx;
-uniform float uCross;
-uniform vec4 uLines[2];     // the corner lines' place: the shadows fainter behind the letters
-void main() {
-    vec2 p = vec2(vUv.x * uRes.x, (1.0 - vUv.y) * uRes.y);
-    vec3 P = vec3(uViewC.x + (p.x - uRes.x * 0.5) / uUnitPx, uViewC.y - (p.y - uRes.y * 0.5) / uUnitPx, 0.0);
-    vec3 m = vec3(lightAt(P, vec3(0.0, 0.0, 1.0)));
-    float calm = 0.0;
-    for (int i = 0; i < 2; i++)
-        calm = max(calm, 1.0 - smoothstep(0.0, 2.2, length(max(max(uLines[i].xy - P.xy, P.xy - uLines[i].zw), 0.0))));
-    m *= mix(vec3(1.0), shadowAt(P, -1), uCross * (1.0 - 0.8 * calm));
-    frag = vec4(m, 1.0);
 }
 )";
 

@@ -1,14 +1,12 @@
 #pragma once
-// BAUHAUS: the poster of cut paper on designed compositions, the drop its stage set (bauhaus.cpp).
+// BAUHAUS: the poster of cut paper on designed compositions, recomposed at a stroke on the drop's bars (bauhaus.cpp).
 #include <vector>
 
-#include "dropmove.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
 
 class BauhausUniverse : public Universe {
 public:
-    BauhausUniverse() { move_.lead = 4.6f; move_.back = 3.6f; move_.spring = 2.6f; }
     ~BauhausUniverse() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
@@ -28,7 +26,6 @@ public:
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
-    HudInk hudInk(const HudText& h) override;
 
 private:
     // ---- Flat shapes (pixels), each clipped to a rectangle; K_CELL a cell of a piece cut out of paper.
@@ -67,12 +64,12 @@ private:
     float zoneK_ = 1.f, longK_ = 1.f, sizeK_ = 1.f; // the side zones' width and height, the forms' size against the design's
     bool upright_ = false;                          // a screen held upright: the strip lies across, the zones above and below
 
-    // ---- The cards: every form cut out of thick paper, at its height over the sheet; lifted into space in a drop.
+    // ---- The cards: every form cut out of thick paper, at its height over the sheet.
     struct Card {
         int kind;
         float hx, hy, p1, p2, p3;
         vec3 front, back;
-        float a, seed, lift;
+        float a, seed;
         vec3 c;
         float R[9];
     };
@@ -80,7 +77,6 @@ private:
     void buildCards();
     void drawPoster();
     void setLight(GLuint prog);
-    void setOccluders(GLuint prog);
 
     // ---- Pieces: one id per piece (its cells merge into one form).
     int ids_[22][10] = {};
@@ -95,15 +91,13 @@ private:
     void drawHud(const Frame& f);
 
     // ---- GL.
-    GLuint progShape_ = 0, progComp_ = 0, progCard_ = 0, progShadow_ = 0, progSheet_ = 0;
+    GLuint progShape_ = 0, progComp_ = 0, progCard_ = 0, progShadow_ = 0;
     GLuint quadVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0, cubeVao_ = 0, cubeVbo_ = 0, quadVao_ = 0, pulp_ = 0;
     ugl::Target posterT_;
     mat4 vp_, vp3_; // the board; the poster in space (the sheet at z = 0 maps as vp_ does)
     vec3 eye_{0.f};
     float camDist_ = 36.f;
-    vec3 lamp_{0.f}, spotDir_{0.f, 0.f, -1.f};
-    float lightR_ = 0.f;
-    float lit_[4] = {0.5f, 0.6f, 1.f, 0.f};
+    vec3 lamp_{0.f}, lit_{0.5f, 0.6f, 1.f}; // the sun; ambient, diffuse, what a flat card gets of both
     vec2 viewC_{0, 0}, viewH_{22, 12.4f};
 
     // ---- Song, variant, staging.
@@ -115,14 +109,10 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     long bar_ = -1000, step_ = 0, era_ = 0;
     int comp_ = 0, shownLevel_ = -1;
-    float whole_[SLOTS] = {};               // the whole turns each form makes on its way to the drop's stage (radians)
     float quadTurn_ = 0.f, quadTurnTo_ = 0.f, hop_ = 1.f;
     bool dropMode_ = false;
-    DropMove move_;
-    bool struck_ = false, hit_ = false;   // in a drop; its first frame
+    bool struck_ = false;                 // in a drop
     float punch_ = 0.f, swing_ = 0.f;     // a beat's swell, which way the forms lean
-    float stageX_ = 0.f, stageY_ = 0.f, stageAt_ = 0.f; // where its ground grows from, the move the frame before
-    double dropBeat_ = 0.0, lastBeat_ = 0.0; // the stage's clock (beats)
     float setup_ = 1.f, teardown_ = 0.f;
     float kickIn_ = 0.f, kickShown_ = 0.f;
     float lockLine_ = 0.f, lockX0_ = 0.f, lockX1_ = 0.f, lockY_ = 0.f;
@@ -130,7 +120,6 @@ private:
     bool slowOn_ = false;
     float slow_ = 0.f, overT_ = -1.f, dimT_ = 0.f;
     bool bare_ = false;
-    vec4 lines_[2] = {vec4{-1e5f, -1e5f, -1e5f, -1e5f}, vec4{-1e5f, -1e5f, -1e5f, -1e5f}}; // the corner lines' place (board units: x0, y0, x1, y1), the shadows kept faint behind them
     float notch_[4] = {-STRIP_W, 12.f, -STRIP_W, -12.f}; // the strip's cut corners (the composite's uNotch)
     Bridge bridge_;
     Rng rng_{4242};
