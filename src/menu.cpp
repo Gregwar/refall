@@ -156,7 +156,7 @@ Menu::Place Menu::place() const {
     p.graphics = gfx_;
     p.handling = hd_;
     p.shake = shake_;
-    p.beatShake = beatShake_ ? 1 : 0;
+    p.beatShake = beatShake_;
     return p;
 }
 
@@ -179,7 +179,7 @@ void Menu::restore(const Place& p, bool difficulties) {
     gfx_ = p.graphics;
     hd_ = p.handling;
     if (p.shake >= 0) shake_ = p.shake;
-    if (p.beatShake >= 0) beatShake_ = p.beatShake != 0;
+    if (p.beatShake >= 0) beatShake_ = p.beatShake;
     if (!p.playlist.empty()) {
         const auto ch = plChoices();
         for (int i = 0; i < (int)ch.size(); i++)
@@ -213,7 +213,7 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "graphics-effects") p.graphics.effects = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "graphics-resolution") p.graphics.resolution = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "well-shake") p.shake = std::clamp(std::atoi(v.c_str()), 0, WellShake::LEVELS - 1);
-        else if (k == "shake-on-beat") p.beatShake = std::atoi(v.c_str()) != 0;
+        else if (k == "shake-beats") p.beatShake = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "handling-das") p.handling.das = std::atoi(v.c_str());
         else if (k == "handling-arr") p.handling.arr = std::atoi(v.c_str());
         else if (k == "handling-dcd") p.handling.dcd = std::atoi(v.c_str());
@@ -234,10 +234,10 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
                     "free-difficulty\t%d\nfree-mode\t%d\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n"
-                    "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nwell-shake\t%d\nshake-on-beat\t%d\n",
+                    "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nwell-shake\t%d\nshake-beats\t%d\n",
                  p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.universesOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu,
-                 p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake == 0 ? 0 : 1);
+                 p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake);
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
     return !ec;
@@ -313,7 +313,7 @@ Menu::Focus Menu::focus() {
     Focus f{screen_, 0, 0, 0, 0, false};
     switch (screen_) {
     case TITLE: f.row = titleItem_; break;
-    case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * (beatShake_ ? 1 : 0) + 8 * shake_; break;
+    case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * beatShake_ + 12 * shake_; break;
     case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
     case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * gfx_.gpu))); break;
     case HANDLING:
@@ -548,7 +548,7 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         else if (ok && optSel_ == 1) open(HANDLING);
         else if (ok && optSel_ == 2) open(GRAPHICS);
         else if ((ok || dx) && optSel_ == 3) shake_ = (shake_ + (dx ? dx : 1) + WellShake::LEVELS) % WellShake::LEVELS;
-        else if (ok && optSel_ == 4) beatShake_ = !beatShake_;
+        else if ((ok || dx) && optSel_ == 4) beatShake_ = (beatShake_ + (dx ? dx : 1) + 3) % 3;
         else if (ok && optSel_ == 5) music_ = !music_; // (at once, no question)
         else if (ok && optSel_ == 6) sounds_ = !sounds_;
         if (back) open(TITLE);

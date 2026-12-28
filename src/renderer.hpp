@@ -97,9 +97,9 @@ public:
         if (on && !air_) edge_.init();
         air_ = on;
     }
-    void setWellShake(int level, bool onBeat) { // OPTIONS > WELL SHAKE (WellShake::Level), SHAKE ON BEAT
+    void setWellShake(int level, int beats) { // OPTIONS > WELL SHAKE (WellShake::Level), SHAKE ON BEAT
         shake_.setLevel(level);
-        shake_.setOnBeat(onBeat);
+        shake_.setBeats(beats);
     }
     void setNegativeWell(bool on) { negativeWell_ = on; } // --negative-well
 

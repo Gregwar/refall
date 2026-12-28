@@ -111,13 +111,13 @@ void WellShake::step(float dt, const Game& game, bool playing) {
         landed_ = landed; // (slid off a ledge, then down again: another landing)
         known_ = true;
     }
-    // the drop's beats: every second one of the song, every one in a very slow song, as the waves
-    if (!drop_.on || drop_.beat < 0.f) beat_ = -1;
+    // the drop's beats
+    if (!drop_.on || drop_.beat < 0.f || every_ <= 0) beat_ = -1;
     else {
-        const float every = drop_.beatSec < 0.75f ? 2.f : 1.f;
+        const float every = (float)every_;
         const int n = (int)std::floor(drop_.beat / every + 1e-3f);
         // (only as a beat comes: not where the song jumps into the middle of one; gone with the glow over the drop's last bars)
-        if (n != beat_ && playing && onBeat_ && (drop_.beat - n * every) * drop_.beatSec < 0.08f)
+        if (n != beat_ && playing && (drop_.beat - n * every) * drop_.beatSec < 0.08f)
             knock(0.f, -(n == 0 ? HIT : BEAT * lerpf(0.4f, 1.f, saturate(drop_.left / std::max(drop_.out, 1.f)))));
         beat_ = n;
     }

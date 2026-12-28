@@ -1,8 +1,8 @@
 #pragma once
 // The well shaken a little by its pieces: knocked down by a hard drop (the further it fell, the harder) and, less, by a piece
 // landing on its own; knocked sideways by a piece brought against its left or right wall, or pushed into it again. A short
-// knock, back in place within a quarter of a second. In a drop, lightly, by the music too: down on every second beat, from the
-// hit on, as the blocks' waves of light land. OPTIONS > WELL SHAKE says how strong, or off.
+// knock, back in place within a quarter of a second. In a drop, lightly, by the music too: down on every second beat, or
+// each one, from the hit on (OPTIONS > SHAKE ON BEAT). OPTIONS > WELL SHAKE says how strong, or off.
 // The host does it over the finished picture, without the universe knowing: the well and its frame are redrawn a few pixels
 // away, from a copy; round them (sideways, on each side of its column) the shift dies away over a cell, so nothing is uncovered and the scenery, HOLD, NEXT and the
 // HUD's letters stay where they are.
@@ -21,7 +21,8 @@ public:
     void init();
     void room(int w, int h); // (its copy of the picture made ready)
     void setLevel(int level);
-    void setOnBeat(bool on) { onBeat_ = on; } // (the drop's; OPTIONS > SHAKE ON BEAT)
+    static constexpr int BEATS = 2; // (at first)
+    void setBeats(int every) { every_ = every; } // in a drop: on each beat (1), every second one (2), or not (0)
     void onEvent(const GameEvent& ev);
     void set(const dropglow::State& s) { drop_ = s; }
     // One frame's time; `playing`: false in a pause and once the game is over.
@@ -34,7 +35,7 @@ private:
     void knock(float x, float y); // (cells, at its furthest)
     int level_ = MEDIUM;
     dropglow::State drop_;
-    bool onBeat_ = true;
+    int every_ = BEATS;
     int beat_ = -1; // the last of the drop's knocks (-1: none yet)
     vec2 at_, speed_; // where the well is (cells, y up), and how fast it goes
     // what the piece did: where it was, how far it slid without a stop

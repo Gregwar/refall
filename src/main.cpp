@@ -2751,8 +2751,8 @@ bool App::frame() {
         // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         R_.setNegativeWell(opt_.negativeWell);
         R_.setAirAnnounces(opt_.airAnnounces);
-        static const char* shakeHeld = std::getenv("REFALL_WELL_SHAKE"); // (0 .. 3: clips)
-        R_.setWellShake(shakeHeld ? std::atoi(shakeHeld) : menu_.wellShake(), menu_.beatShake());
+        static const char *shakeHeld = std::getenv("REFALL_WELL_SHAKE"), *beatsHeld = std::getenv("REFALL_SHAKE_BEATS"); // (0 .. 3, 0 .. 2: clips)
+        R_.setWellShake(shakeHeld ? std::atoi(shakeHeld) : menu_.wellShake(), beatsHeld ? std::atoi(beatsHeld) : menu_.beatShake());
         R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
