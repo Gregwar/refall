@@ -1,22 +1,56 @@
-// LOST PANDA, a paper theatre: a little panda lost in the city at night walks home with the lines cleared, along the
-// rainy street, the shopping street, down into the subway, through the tunnel and over the river at dawn, past the works, the fields and
-// the bamboo forest, to its family in a glade at sunset (at 50 lines of a 3:20 song), in one shot, never cutting.
+// LOST PANDA: a journey home told in pictures behind the well, one continuous shot. A little kawaii panda cub is lost
+// in the city at night, alone under the rain. Every cleared line is a few steps further on its way home, through one
+// world the camera follows it through, never cutting: the rainy street becomes the shopping street, a cartoon night
+// city in layers of parallax (a moon, misty skyscrapers, towers, an elevated line, brick buildings with warm windows
+// and neon signs, black silhouettes at the front); the cub goes down the subway's
+// stairs (the world cut away like a cross-section, the street still above, pipes and cables in the earth between);
+// waits on the platform (tiles, graffiti, vending machines, commuters) while a silver train glides in, steps in;
+// the train pulls out (the camera holds back a moment, then catches up), gathers speed hard and runs flat out under
+// the city through a tunnel over a thousand units long (the street whipping past above, the tunnel's lamps streaking
+// past its windows), climbs a cutting into the dawn and brakes into a terminus in the industrial district (chimneys
+// banded red and white trailing smoke, gas holders, cranes, works and warehouses, stacked containers, a chain-link
+// fence); the cub steps out, the train leaves; it walks on along the canal (cobbles, coping stones, the sodium lamps
+// wavering in the water), past the last fences into the fields (misty mountains, rolling hills in a patchwork of
+// fields, farms, pylons, flowers, a butterfly), the first bamboo, the bamboo forest (after a reference: far culms
+// dissolving in a turquoise mist, sunlit leaf sprays, stone lanterns grown with moss, ferns, mossy rocks, big dark
+// culms framing the view), over a little bridge across a stream and its waterfall into a glade at sunset (lanterns
+// lit). The whole way is drawn like the city: inked outlines, flat shading in two tones, layers of parallax. There the
+// camera stops: its family
+// waits on the right of the screen, it sees them, runs across behind the well to them, and they hug (from the moment
+// it sees them it eats no more snacks: it is only with them).
 //
-// All of it is cut out of coloured paper and lit from behind and above: the picture is built of sheets (the sky, the
-// far and the middle distance, the houses, the way itself, the puppets, the nearest shapes), each drawn alone into one
-// texture and laid on the ones behind it with its soft shadow, its lit cut edge and its fibres (shaders.hpp).
-// The scenery of the next place stands up like a pop-up book's page as the camera nears it, and the last one folds down.
-// The hour, the light and the colours follow the way (STAGE below); the variants are its seasons, each with its own
-// weather, leaves, sky and seven papers for the pieces.
+// The world is drawn in shaders.hpp: what stands where along the way (world x) is fixed; the time of day and the
+// weather follow the cub's progress (night, dawn as it rides out, morning in the fields, gold in the forest, sunset).
+// The world's shader comes in three builds: the whole way, the city only, the countryside only (each leaves out the
+// layers that cannot show, picked by the camera's place).
+// The lines cleared set where the cub should be (the stages at 0, 7, 13, 19, 25, 32, 38 and 45 lines, the family at
+// 50, within a song): the stairs at about 11-12 lines, the platform's end at about 19, the terminus at 25. The
+// subway comes on its own timetable: a train glides in some 18 s into the scene and waits at the platform, its doors
+// open, until the cub steps in (a missed train would leave a short song without its reunion). The ride runs on the
+// train's clock (30 s door to door in a 50-line scene: some 5 s gathering speed, a run flat out, some 7 s braking);
+// lines cleared meanwhile are banked, and the cub walks on with them from the terminus. A clear sends a few lights and
+// a bamboo snack from the row, behind the well, to the cub: it catches the snack and munches it (paws at its mouth,
+// cheeks puffing), then walks on; fed, it grows stronger on the way (straighter, bouncier, a little rounder). Between
+// clears it lives: it breathes, blinks, looks around, looks back, sits, sighs, wipes a tear in the rain; later it
+// hops, follows a butterfly. Every value of its pose eases toward its target.
+// The pandas follow the owner's kawaii reference (drawn in shaders.hpp, measured against it: a sticker's flat fills in a
+// thick dark outline, a round head wider than the slim body, round ears apart from the head, big round patches with big
+// shiny eyes, ^ ^ in joy, an open smile, flat pink blush, black limbs and a black shoulder band, a little black tail;
+// hearts by the head when waving for joy, sparkles when surprised): turned toward us (the front view) when it sits,
+// sighs, wipes a tear or hops, in profile when it walks on or runs; the pose's turn moves it between the two.
 //
-// The pieces: each one shape cut out of thick card, a washi paper of its own colour and pattern pasted on it. A cleared
-// row folds flat and its paper becomes a little bird that flies out behind the well to the cub and keeps it company for
-// the rest of the way: it set out alone, it comes home with a flock.
+// The music: the scene's light holds steady per section (brighter at a peak); in a peak the cub nods along every two
+// beats and the fireflies wink on the beat grid. The drop lifts its spirits: a warm glow from the ground, lights
+// rising around it, a few happy hops (it never walks further: a drop never skips a stage).
+// The pieces are real cubes of bamboo wood (after the owner's mockup: chamfered, their corners rounded, seen a little
+// from above, lit from the front; a colour per piece, each block its own grain), ray cast in the cells' quads (see
+// the cells in shaders.hpp); a cleared row shrinks away. Before a song the camera
+// comes down out of the sky to the cub; after it the camera rises back into the sky.
 #include "universes/lostpanda/lostpanda.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
 
 #include "layout.hpp"
@@ -25,7 +59,8 @@
 
 namespace {
 
-// Fraunces Soft Italic and Nunito SemiBold, SIL Open Font License, see OFL-Fraunces.txt and OFL-Nunito.txt.
+// Fraunces Soft Italic (the song, the stage, the notices) and Nunito SemiBold (labels, numbers), SIL Open Font
+// License, see OFL-Fraunces.txt and OFL-Nunito.txt.
 const unsigned char FONT_ITAL[] = {
 #include "universes/lostpanda/Fraunces-SoftItalic.ttf.inc"
 };
@@ -33,7 +68,7 @@ const unsigned char FONT_SANS[] = {
 #include "universes/lostpanda/Nunito-SemiBold.ttf.inc"
 };
 
-namespace sh = panda_paper;
+namespace shaders = lostpanda_shaders;
 using ugl::set1f;
 using ugl::set1i;
 using ugl::set2f;
@@ -41,141 +76,194 @@ using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
 
+GLuint compile(const char* vs, const char* fs, const char* name, const char* defs = "") {
+    std::string f(fs);
+    const size_t at = f.find("//@TRAIN");
+    if (at != std::string::npos) f.replace(at, 8, shaders::TRAIN_GLSL);
+    f.insert(f.find('\n') + 1, std::string(defs) + shaders::COMMON_GLSL);
+    std::string v(vs);
+    v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
+    return ugl::program(v.c_str(), f.c_str(), name);
+}
+
 vec2 V(float x, float y) { return vec2{x, y}; }
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 vec3 lin(unsigned c) { return ugl::toLinear(hex(c)); }
 
-
-GLuint compile(const std::string& vs, std::string fs, const char* name) {
-    for (auto& [mark, src] : {std::pair<const char*, std::string>{"//@COMMON", sh::COMMON}, {"//@ZONES", sh::ZONES}, {"//@TRAIN", sh::TRAIN}}) {
-        const size_t at = fs.find(mark);
-        if (at != std::string::npos) fs.replace(at, std::strlen(mark), src);
-    }
-    return ugl::program(vs.c_str(), fs.c_str(), name);
-}
-
-// ---- The variants: the seasons. The pieces' seven papers (I O T S Z J L), the leaves (dark, mid, light, blossom), what
-// falls (rain, snow, leaves or petals), the sky's and the light's tint, the snow lying.
-struct Season {
+// A variant: the seven pieces, the HUD's accent, the lights' warmth.
+struct VariantDef {
     const char* name;
-    unsigned piece[7];
-    unsigned leaf[4];
-    float rain, snow, fall, lying;
-    vec3 sky, light;
-    unsigned accent;
+    unsigned piece[7]; // the blocks: bamboo, after the owner's mockup (beige, honey, pale, tan; sage, green, olive)
+    unsigned accent, light;
 };
-const Season SEASONS[] = {
-    {"LANTERN", {0x2fb4c4, 0xf6c437, 0xa65ad6, 0x5cb748, 0xe5445a, 0x4470de, 0xf0852e}, {0x0f6a52, 0x2f9a5a, 0xa8d050, 0xff8a4a},
-     1.f, 0.f, 0.35f, 0.f, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, 0xffc46a},
-    {"BLOSSOM", {0x4cc6bc, 0xffd257, 0xc766d6, 0x96c84c, 0xee4f7c, 0x6a78e8, 0xff9466}, {0x1f7a5a, 0x5aae5a, 0xc8dc6a, 0xff9ab8},
-     0.45f, 0.f, 1.f, 0.f, {1.32f, 0.88f, 1.18f}, {1.10f, 0.96f, 1.06f}, 0xffb4cc},
-    {"SNOW", {0x74d2ec, 0xffe08c, 0xb394f0, 0x5ccaa0, 0xf0647a, 0x4c82ea, 0xff9a5c}, {0x1a5a6a, 0x3f8f92, 0x9ad0c4, 0xe8f0ff},
-     0.f, 1.f, 0.f, 1.f, {0.68f, 1.12f, 1.22f}, {0.88f, 1.04f, 1.14f}, 0xa8dcff},
-    {"MAPLE", {0x24a9b8, 0xffc42a, 0x9a56c8, 0x7fae3a, 0xe23c36, 0x3f68c8, 0xf4762a}, {0x8a2c30, 0xd8542c, 0xf6a832, 0xff5a34},
-     0.6f, 0.f, 0.9f, 0.f, {1.45f, 0.98f, 0.72f}, {1.16f, 0.99f, 0.82f}, 0xffa85a},
+const VariantDef VARIANTS[] = {
+    {"LANTERN", {0xcaa972, 0x8c9a58, 0xd2aa58, 0x7d8c52, 0xd4b47a, 0x8c894d, 0xbea274}, 0xffc77a, 0xffc070},
+    {"SUNNY", {0xcaa972, 0x8c9a58, 0xd2aa58, 0x7d8c52, 0xd4b47a, 0x8c894d, 0xbea274}, 0xa8d8ff, 0xffd890},
+    {"BLOSSOM", {0xcaa972, 0x8c9a58, 0xd2aa58, 0x7d8c52, 0xd4b47a, 0x8c894d, 0xbea274}, 0xffb8cc, 0xffc8a0},
+    {"JADE", {0xcaa972, 0x8c9a58, 0xd2aa58, 0x7d8c52, 0xd4b47a, 0x8c894d, 0xbea274}, 0xa8e8c0, 0xffd070},
 };
-constexpr int SEASON_COUNT = (int)(sizeof(SEASONS) / sizeof(SEASONS[0]));
-const Season& season(int v) { return SEASONS[((v % SEASON_COUNT) + SEASON_COUNT) % SEASON_COUNT]; }
-const float PATTERN[7] = {0, 4, 3, 5, 6, 1, 2}; // each piece's washi pattern (CELL_FS)
+constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
+int wrapV(int v) { return ((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT; }
 
-// ---- The way home (lines on the 50-line scale of paceLines()).
+// ---- The way home: one continuous world. The cub's place along it is its world x (board units).
 constexpr int STAGES = 8;
+// (lines on the 50-line scale: paceLines() rescales the real lines to the song's length, 50 for a 3:20 song; the
+// subway's timetable and the ride stay on the clock)
 const int LINES_AT[STAGES + 1] = {0, 7, 13, 19, 25, 32, 38, 45, 50};
 constexpr double C_END = 1498.0;                     // the camera stops here (the glade); the family is on the right
 const double WAY_AT[STAGES + 1] = {0, 46, 104, 128, 1327, 1381, 1431, 1476, C_END};
-constexpr float GY = -7.0f;                          // the ground line on the screen (the cub's feet)
-constexpr double GY0 = -7.0, PLAT_Y = -20.4;         // the street, the subway's platform (world y, as in the shaders)
+constexpr float GY = -7.4f;                          // the ground line on the screen (the cub's feet)
+constexpr double GY0 = -7.4, PLAT_Y = -20.4;         // the street, the subway's platform (world y, as in the shaders)
 constexpr double XB = 128.0, XA = 1327.0, DOOR = 30.0; // boarding, stepping out; the cub's door from the train's rear
-constexpr double FLOOR = 0.52;                       // the train's floor over the track
-constexpr float CLEAR_T = 0.34f;                     // a cleared row folds away in this long (real time)
-constexpr float T_GAP = 6.f, T_ARRIVE_S = 9.f, T_DOOR_S = 1.2f, T_RIDE_S = 30.f;
+constexpr float CLEAR_T = 0.38f;                     // a cleared row shrinks away in this long (real time)
+// The subway's timetable (seconds): after a gap a train glides in, opens its doors and waits for the cub as long as
+// it takes, then closes them and leaves with it.
+constexpr float T_GAP = 8.f, T_ARRIVE_S = 10.f, T_DOOR_S = 1.2f, T_DWELL = 9.f, T_OUT_S = 10.f;
+constexpr float T_RIDE_S = 30.f;                     // the ride, door to door (in a 50-line scene; shorter songs ride faster)
+// The ride's course (0..1 of the way) over its time (0..1): a real journey, a long way fast. The train pulls out of
+// the platform and gathers speed hard (the first RIDE_ACC of the time, some 5 s), runs flat out under the city (some
+// 50 units a second: the street above, the tunnel's lamps and rings whip past), and brakes up the cutting into the
+// terminus (the last RIDE_BRK); its speed eases in and out of each (a smoothstep), so it never jerks. The cruise is
+// 1 / (1 - (RIDE_ACC + RIDE_BRK) / 2) of the mean speed.
 constexpr double RIDE_ACC = 0.18, RIDE_BRK = 0.24;
-double smd(double a, double b, double x) {
-    const double t = std::clamp((x - a) / (b - a), 0.0, 1.0);
-    return t * t * (3.0 - 2.0 * t);
-}
-// the ride's course (0..1 of the way over 0..1 of its time): gathering speed, flat out, braking
 double rideF(double u) {
     u = std::clamp(u, 0.0, 1.0);
     const double vc = 1.0 / (1.0 - 0.5 * (RIDE_ACC + RIDE_BRK));
-    auto ramp = [](double t) { return t * t * t * (1.0 - 0.5 * t); };
+    auto ramp = [](double t) { return t * t * t * (1.0 - 0.5 * t); };   // the way covered while the speed eases 0..1
     if (u < RIDE_ACC) return vc * RIDE_ACC * ramp(u / RIDE_ACC);
     if (u > 1.0 - RIDE_BRK) return 1.0 - vc * RIDE_BRK * ramp((1.0 - u) / RIDE_BRK);
     return vc * (0.5 * RIDE_ACC + u - RIDE_ACC);
 }
-// the camera's: it holds back as the train pulls out, catches up, runs a little ahead into the terminus
-double rideCamF(double u) {
-    const double f = rideF(u), behind = 1.0 - smd(0.03, 0.15, u), ahead = 0.05 * smd(0.7, 0.9, u);
-    return f - f * behind + (1.0 - f) * ahead;
-}
+
 double wayOf(double lines) {
     if (lines <= 0) return 0.0;
     for (int s = 0; s < STAGES; s++)
-        if (lines < LINES_AT[s + 1]) return WAY_AT[s] + (WAY_AT[s + 1] - WAY_AT[s]) * (lines - LINES_AT[s]) / (double)(LINES_AT[s + 1] - LINES_AT[s]);
+        if (lines < LINES_AT[s + 1]) {
+            const double u = (lines - LINES_AT[s]) / (double)(LINES_AT[s + 1] - LINES_AT[s]);
+            return WAY_AT[s] + (WAY_AT[s + 1] - WAY_AT[s]) * u;
+        }
     return C_END;
 }
-double trackY(double x) { return PLAT_Y + (GY0 - PLAT_Y) * smd(500.0, 640.0, x); }
-constexpr double STAIR_X = 80.0, TREAD = 1.3, NSTEPS = 11.0;
-// the cub's feet along the way: the street, the stairs step by step, the platform, a hop into the train and out of it
+double smd(double a, double b, double x) {
+    const double t = std::clamp((x - a) / (b - a), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+// Where the camera is on the ride (0..1 of the way over the ride's time, like rideF): it holds at the platform for a
+// moment as the train pulls out, so the train visibly leaves ahead on the screen (some 10 units), then catches up with
+// it within a few seconds and rides along with it at speed, the world streaming past; near the end it runs a little
+// ahead into the terminus (a few units) and the train glides in under it. (Never backwards: the weights only ease the
+// camera between the platform, the train and the terminus.)
+double rideCamF(double u) {
+    const double f = rideF(u);
+    const double behind = 1.0 - smd(0.03, 0.15, u), ahead = 0.05 * smd(0.7, 0.9, u);
+    return f - f * behind + (1.0 - f) * ahead;
+}
+double trackY(double x) {
+    const double t = std::clamp((x - 1182.0) / 112.0, 0.0, 1.0);
+    return PLAT_Y + (GY0 - PLAT_Y) * (0.95 * t + 0.05 * t * t * (3.0 - 2.0 * t));
+}
+constexpr double STAIR_X = 80.0, TREAD = 1.3, NSTEPS = 11.0;  // the subway's stairs (as in the shaders)
+// the cub's feet (world y) along the way: the street, the stairs down, the platform, a hop into the train (its floor
+// following the track up the cutting), a hop down onto the terminus's platform, the ground
 double pathY(double x) {
     if (x < STAIR_X - 0.3) return GY0;
     if (x < STAIR_X + TREAD * NSTEPS) {
-        const double n = (x - (STAIR_X - 0.3)) / TREAD, i = std::floor(n), d = smd(0.0, 0.4, n - i), level = std::min(NSTEPS, i + d);
+        // down the steps one by one: on a tread, then a little hop down to the next as it passes the edge
+        const double n = (x - (STAIR_X - 0.3)) / TREAD;
+        const double i = std::floor(n), fr = n - i;
+        const double d = smd(0.0, 0.4, fr);
+        const double level = std::min(NSTEPS, i + d);
         return GY0 - (GY0 - PLAT_Y) / NSTEPS * level + (level < NSTEPS ? 0.18 * std::sin(PI * d) : 0.0);
     }
-    if (x < XB - 0.9) return PLAT_Y;
+    if (x < XB - 0.7) return PLAT_Y;
     if (x < XB) {
-        const double u = (x - (XB - 0.9)) / 0.9;
-        return PLAT_Y + FLOOR * smd(0.0, 1.0, u) + 0.7 * std::sin(PI * u);
+        const double u = (x - (XB - 0.7)) / 0.7;
+        return PLAT_Y + (trackY(XB) + 0.5 - PLAT_Y) * smd(0.0, 1.0, u) + 0.9 * std::sin(PI * u);
     }
-    if (x < XA) return trackY(x) + FLOOR;
+    if (x < XA) return trackY(x) + 0.5;
     if (x < XA + 0.9) {
         const double u = (x - XA) / 0.9;
-        return GY0 + FLOOR * (1.0 - smd(0.0, 1.0, u)) + 0.6 * std::sin(PI * u);
+        return trackY(XA) + 0.5 + (GY0 - trackY(XA) - 0.5) * smd(0.0, 1.0, u) + 0.7 * std::sin(PI * u);
     }
     return GY0;
 }
 
-// ---- The hour and the light of each place (sRGB; the light as plain multipliers of the papers' colours).
+// How each place looks (sRGB colors; the light on the pandas as plain multipliers).
 struct StageDef {
     const char* name;
-    unsigned skyT, skyM, skyH, haze, sun, cloudA, cloudB, veil;
-    vec3 light, rim;
-    float sunX, sunY, sunR, sunA, day, stars, cloud, rain, mood;
+    unsigned skyTop, skyHor, fog, sunCol, veil;
+    float sunX, sunY, sunR, sun, stars, clouds, rain, lamp;
+    vec3 amb, key, rim;
+    float keyX, keyY, mood, reflect, fireflies, butterfly;
 };
-const StageDef STAGE[] = {
-    {"a rainy street", 0x0c1550, 0x27389a, 0x7a4cb0, 0x3f4a9e, 0xffe6a8, 0x1f2a78, 0x4a58b4, 0x12123a,
-     {0.36f, 0.44f, 0.86f}, {1.0f, 0.62f, 0.28f}, 15.6f, 7.2f, 1.9f, 1.f, 0.f, 1.f, 0.8f, 1.f, 0.08f},
-    {"the shopping street", 0x1a1050, 0x5a2a8a, 0xe0568a, 0x7a3a86, 0xffe0a0, 0x3a1c6a, 0x9a4a9a, 0x230f38,
-     {0.62f, 0.46f, 0.74f}, {1.1f, 0.6f, 0.3f}, 15.6f, 7.4f, 1.9f, 1.f, 0.f, 1.f, 0.6f, 0.35f, 0.22f},
-    {"the subway", 0x1a1050, 0x5a2a8a, 0xe0568a, 0x7a3a86, 0xffe0a0, 0x3a1c6a, 0x9a4a9a, 0x0c2036,
-     {0.62f, 0.46f, 0.74f}, {0.9f, 0.7f, 0.4f}, 15.2f, 6.2f, 1.9f, 1.f, 0.f, 1.f, 0.8f, 0.2f, 0.30f},
-    {"the night train", 0x14124c, 0x43308e, 0xb85098, 0x5a3a8e, 0xffe0a0, 0x2a2270, 0x6a4aa4, 0x141238,
-     {0.50f, 0.46f, 0.80f}, {1.0f, 0.7f, 0.4f}, 15.2f, 5.0f, 1.9f, 1.f, 0.f, 1.f, 0.9f, 0.1f, 0.42f},
-    {"over the river", 0x2c4aa6, 0xe87aa0, 0xffb765, 0xf09a96, 0xffe9a0, 0xb86aae, 0xffb0a0, 0x2a1c50,
-     {1.00f, 0.76f, 0.74f}, {1.2f, 0.7f, 0.4f}, 15.6f, 0.2f, 2.6f, 1.f, 0.7f, 0.25f, 0.9f, 0.f, 0.55f},
-    {"the works at dawn", 0x2596ae, 0xffc48a, 0xff8a6a, 0xffab8a, 0xfff0b8, 0xf08a7a, 0xffd8a8, 0x14304a,
-     {1.02f, 0.86f, 0.80f}, {1.2f, 0.8f, 0.5f}, 14.6f, 1.8f, 2.7f, 1.f, 1.f, 0.f, 0.75f, 0.f, 0.60f},
-    {"the fields", 0x1f9ad8, 0x7fd4e4, 0xfff2b4, 0xbfe8d4, 0xfff6c8, 0xd8f0f0, 0xffffff, 0x123c50,
-     {1.06f, 1.02f, 0.92f}, {1.1f, 1.0f, 0.7f}, 14.6f, 6.0f, 2.2f, 1.f, 1.f, 0.f, 1.f, 0.f, 0.78f},
-    {"the bamboo forest", 0x0f8070, 0x48c89a, 0xf2f29a, 0x86dcae, 0xfffbc8, 0x7ad8a8, 0xc8f0b8, 0x0a3030,
-     {0.92f, 1.00f, 0.78f}, {1.2f, 1.1f, 0.6f}, 13.8f, 4.0f, 3.0f, 0.9f, 1.f, 0.f, 0.f, 0.f, 0.88f},
-    {"home", 0x4c2c86, 0xe8508a, 0xffb84e, 0xf4848c, 0xfff0a8, 0xc04a92, 0xffa07a, 0x32123e,
-     {1.06f, 0.78f, 0.70f}, {1.4f, 0.8f, 0.35f}, 15.6f, 2.6f, 3.6f, 1.f, 1.f, 0.35f, 0.9f, 0.f, 1.0f},
+const StageDef STAGE[STAGES] = {
+    {"a rainy street", 0x0e0c2a, 0x33285a, 0x2a2350, 0xffb060, 0x08081a, 0, 0, 1, 0, 0.35f, 0, 0.7f, 1.0f,
+     {0.30f, 0.34f, 0.46f}, {0.42f, 0.36f, 0.30f}, {0.55f, 0.42f, 0.28f}, 0.7f, 0.6f, 0.0f, 0.55f, 0.f, 0.f},
+    {"the shopping street", 0x110c30, 0x3d2c66, 0x33285a, 0xff9a80, 0x0c0818, 0, 0, 1, 0, 0.5f, 0, 0.4f, 1.0f,
+     {0.36f, 0.34f, 0.48f}, {0.48f, 0.38f, 0.44f}, {0.6f, 0.35f, 0.5f}, 0.7f, 0.6f, 0.08f, 0.45f, 0.f, 0.f},
+    {"the subway", 0x110c30, 0x3d2c66, 0x33285a, 0xd8ffe8, 0x091010, 0, 0, 1, 0, 0.5f, 0, 0.3f, 1.0f,
+     {0.50f, 0.56f, 0.55f}, {0.45f, 0.50f, 0.46f}, {0.45f, 0.55f, 0.5f}, 0.2f, 1.0f, 0.22f, 0.25f, 0.f, 0.f},
+    {"the night train", 0x100e30, 0x342c60, 0x302a58, 0xffe0b0, 0x0c1016, 0, 0, 1, 0, 0.55f, 0, 0.15f, 1.0f,
+     {0.56f, 0.56f, 0.54f}, {0.50f, 0.50f, 0.46f}, {0.4f, 0.4f, 0.36f}, 0.0f, 1.0f, 0.34f, 0.0f, 0.f, 0.f},
+    {"the industrial district", 0x18204a, 0xdf9584, 0x7a6278, 0xffa868, 0x120e1c, 9.f, -6.8f, 1.0f, 0.45f, 0.3f, 0.25f, 0.0f, 0.8f,
+     {0.46f, 0.42f, 0.52f}, {0.62f, 0.44f, 0.40f}, {0.9f, 0.55f, 0.42f}, 0.9f, 0.3f, 0.45f, 0.f, 0.f, 0.f},
+    {"the fields", 0x5e9ad2, 0xf2e5c6, 0xcad6d4, 0xfff0c8, 0x162030, 14.f, 7.5f, 1.0f, 0.55f, 0.0f, 0.8f, 0.0f, 0.0f,
+     {0.70f, 0.74f, 0.82f}, {0.72f, 0.68f, 0.58f}, {0.8f, 0.75f, 0.6f}, 0.6f, 0.8f, 0.66f, 0.f, 0.f, 1.f},
+    {"the bamboo forest", 0x5c9c94, 0xeceebc, 0x86bcab, 0xffe49a, 0x10180e, 0, 0, 1, 0, 0.0f, 0.0f, 0.0f, 0.0f,
+     {0.58f, 0.68f, 0.52f}, {0.74f, 0.68f, 0.48f}, {0.9f, 0.8f, 0.5f}, -0.6f, 0.8f, 0.82f, 0.f, 0.45f, 0.7f},
+    {"the glade", 0x584c86, 0xffb070, 0xe2a084, 0xffc068, 0x1c1018, 16.f, -2.0f, 1.7f, 1.0f, 0.15f, 0.5f, 0.0f, 0.0f,
+     {0.60f, 0.50f, 0.56f}, {0.90f, 0.64f, 0.44f}, {1.0f, 0.68f, 0.38f}, 1.0f, 0.25f, 1.0f, 0.f, 1.0f, 0.5f},
 };
+
+// A blend of two places, float by float.
+struct Look {
+    vec3 skyTop, skyHor, fog, sunCol, veil, amb, key, rim;
+    float sunX, sunY, sunR, sun, stars, clouds, rain, lamp, keyX, keyY, mood, reflect, fireflies, butterfly;
+};
+static_assert(sizeof(Look) % sizeof(float) == 0, "a look is floats only");
+Look lookOf(int s) {
+    const StageDef& d = STAGE[std::clamp(s, 0, STAGES - 1)];
+    Look l;
+    l.skyTop = lin(d.skyTop); l.skyHor = lin(d.skyHor); l.fog = lin(d.fog); l.sunCol = lin(d.sunCol); l.veil = lin(d.veil);
+    l.amb = d.amb; l.key = d.key; l.rim = d.rim;
+    l.sunX = d.sunX; l.sunY = d.sunY; l.sunR = d.sunR; l.sun = d.sun; l.stars = d.stars; l.clouds = d.clouds;
+    l.rain = d.rain; l.lamp = d.lamp; l.keyX = d.keyX; l.keyY = d.keyY; l.mood = d.mood; l.reflect = d.reflect;
+    l.fireflies = d.fireflies; l.butterfly = d.butterfly;
+    return l;
+}
+void mixLook(Look& a, const Look& b, float w) {
+    float* pa = reinterpret_cast<float*>(&a);
+    const float* pb = reinterpret_cast<const float*>(&b);
+    for (int i = 0; i < (int)(sizeof(Look) / sizeof(float)); i++) pa[i] += (pb[i] - pa[i]) * w;
+}
+// The look along the way: keyframes (a place's look at a world x), eased from one to the next: the weather and the
+// time of day pass as the cub goes (night, the subway, the train, dawn as it rides out, morning, gold, sunset).
 struct Key { double s; int stage; };
-const Key KEYS[] = {{0, 0}, {28, 0}, {52, 1}, {82, 1}, {96, 2}, {130, 3}, {560, 3}, {690, 4}, {1130, 4}, {1290, 5}, {1346, 5}, {1378, 6}, {1396, 6}, {1420, 7}, {1452, 7}, {1484, 8}};
+const Key KEYS[] = {{0, 0}, {40, 1}, {80, 1}, {92, 2}, {130, 3}, {1180, 3}, {1256, 4}, {1336, 4}, {1381, 5}, {1436, 6}, {1482, 7}};
 constexpr int NKEYS = (int)(sizeof(KEYS) / sizeof(KEYS[0]));
+Look lookAt(double s, int* stage = nullptr, float* blend = nullptr) {
+    int i = 0;
+    while (i < NKEYS - 1 && s >= KEYS[i + 1].s) i++;
+    Look a = lookOf(KEYS[i].stage);
+    float w = 0.f;
+    if (i < NKEYS - 1) {
+        w = (float)smd(KEYS[i].s, KEYS[i + 1].s, s);
+        if (w > 0.f) mixLook(a, lookOf(KEYS[i + 1].stage), w);
+    }
+    if (stage) *stage = KEYS[i].stage;
+    if (blend) *blend = w;
+    return a;
+}
+// which part of the way (for the HUD and the cub's idle life)
 int placeOf(double s) {
     if (s < 40.0) return 0;
     if (s < 84.0) return 1;
     if (s < XB - 0.5) return 2;
-    if (s < 640.0) return 3;
-    if (s < XA + 0.5) return 4;
-    if (s < 1366.0) return 5;
-    if (s < 1410.0) return 6;
-    if (s < 1466.0) return 7;
-    return 8;
+    if (s < XA + 0.5) return 3;
+    if (s < 1376.0) return 4;
+    if (s < 1428.0) return 5;
+    if (s < 1476.0) return 6;
+    return 7;
 }
 
 // Test hooks: REFALL_LOSTPANDA_LINES=N adds N lines to the way, REFALL_GROW_RATE=R adds R lines a second.
@@ -185,61 +273,39 @@ int extraLines(double t) {
     return n + (int)(rate * t);
 }
 
-enum Act { A_STAND, A_LOOK, A_LOOKUP, A_SIT, A_WIPE, A_STROLL, A_BIRD, A_HOP, A_SIGH, A_LOOKBACK, A_HUG, A_MUNCH, A_COUNT };
+// The idle actions.
+enum Act { A_STAND, A_LOOK, A_LOOKUP, A_SIT, A_WIPE, A_STROLL, A_BUTTERFLY, A_HOP, A_SIGH, A_LOOKBACK, A_HUG, A_COUNT };
 
 } // namespace
-
-struct LostPandaUniverse::Look {
-    vec3 skyT, skyM, skyH, haze, sun, cloudA, cloudB, veil, light, rim;
-    float sunX, sunY, sunR, sunA, day, stars, cloud, rain, mood;
-    static Look of(int s) {
-        const StageDef& d = STAGE[s];
-        return {lin(d.skyT), lin(d.skyM), lin(d.skyH), lin(d.haze), lin(d.sun), lin(d.cloudA), lin(d.cloudB), lin(d.veil), d.light, d.rim,
-                d.sunX, d.sunY, d.sunR, d.sunA, d.day, d.stars, d.cloud, d.rain, d.mood};
-    }
-    static Look at(double s) {
-        int i = 0;
-        while (i < NKEYS - 1 && s >= KEYS[i + 1].s) i++;
-        Look a = of(KEYS[i].stage);
-        if (i == NKEYS - 1) return a;
-        const Look b = of(KEYS[i + 1].stage);
-        const float w = (float)smd(KEYS[i].s, KEYS[i + 1].s, s);
-        float* pa = reinterpret_cast<float*>(&a);
-        const float* pb = reinterpret_cast<const float*>(&b);
-        for (size_t k = 0; k < sizeof(Look) / sizeof(float); k++) pa[k] += (pb[k] - pa[k]) * w;
-        return a;
-    }
-};
 
 // =====================================================================================================
 // Setup
 // =====================================================================================================
 
 bool LostPandaUniverse::init(int width, int height) {
-    look_ = std::make_unique<Look>(Look::at(0.0));
-    const std::string fv = ugl::FULLSCREEN_VS;
-    progSky_ = compile(fv, sh::SKY, "paperpanda sky");
-    progFar_ = compile(fv, sh::FAR, "paperpanda far");
-    progMid_ = compile(fv, sh::MID, "paperpanda mid");
-    progNear_ = compile(fv, sh::NEAR, "paperpanda near");
-    progStage_ = compile(fv, sh::STAGE, "paperpanda stage");
-    progCars_ = compile(fv, sh::CARS, "paperpanda cars");
-    progFront_ = compile(fv, sh::FRONT, "paperpanda front");
-    progDream_ = compile(fv, sh::DREAM, "paperpanda dream");
-    progLay_ = compile(fv, sh::LAY, "paperpanda lay");
-    progPanda_ = compile(fv, sh::PANDA, "paperpanda panda");
-    progSprite_ = compile(sh::SPRITE_VS, sh::SPRITE_FS, "paperpanda sprite");
-    progWeather_ = compile(fv, sh::WEATHER, "paperpanda weather");
-    progCell_ = compile(sh::CELL_VS, sh::CELL_FS, "paperpanda cell");
-    progPost_ = compile(fv, sh::POST, "paperpanda post");
-    progShape_ = compile(sh::SHAPE_VS, sh::SHAPE_FS, "paperpanda shape");
-    fibre_ = ugl::bakeNoise("float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\n");
+    progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world");
+    // (lighter variants where only the city, or only the countryside, can show)
+    progWorldCity_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world (city)", "#define ZONES\n#define CITY true\n#define COUNTRY false\n");
+    progWorldCountry_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world (country)", "#define ZONES\n#define CITY false\n#define COUNTRY true\n");
+    progNear_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda near bamboo", "#define ZONES\n#define CITY false\n#define COUNTRY true\n#define NEAR_PASS\n");
+    progFront_ = compile(ugl::FULLSCREEN_VS, shaders::FRONT_FS, "lostpanda front");
+    progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "lostpanda comp");
+    progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "lostpanda sprite");
+    progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "lostpanda veil");
+    progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "lostpanda cell");
+    progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "lostpanda shape");
+    progPost_ = compile(ugl::FULLSCREEN_VS, shaders::POST_FS, "lostpanda post");
+    progPanda_ = compile(shaders::PANDA_VS, shaders::PANDA_FS, "lostpanda panda");
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
     glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
     glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
-    auto instanced = [&](GLuint& vao, GLuint& vbo) {
+    glGenVertexArrays(1, &quadVao_);
+    glBindVertexArray(quadVao_);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    auto instanced = [&](GLuint& vao, GLuint& vbo, int attribs, int stride) {
         glGenVertexArrays(1, &vao);
         glGenBuffers(1, &vbo);
         glBindVertexArray(vao);
@@ -247,14 +313,14 @@ bool LostPandaUniverse::init(int width, int height) {
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < attribs; i++) {
             glEnableVertexAttribArray(1 + i);
-            glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 12, (void*)(sizeof(float) * 4 * i));
+            glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 4 * i));
             glVertexAttribDivisor(1 + i, 1);
         }
     };
-    instanced(spriteVao_, spriteVbo_);
-    instanced(cellVao_, cellVbo_);
+    instanced(spriteVao_, spriteVbo_, 3, sizeof(SpriteInst));
+    instanced(cellVao_, cellVbo_, 3, sizeof(CellInst));
     glGenVertexArrays(1, &shapeVao_);
     glGenBuffers(1, &shapeVbo_);
     glBindVertexArray(shapeVao_);
@@ -265,8 +331,9 @@ bool LostPandaUniverse::init(int width, int height) {
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 6, (void*)(sizeof(float) * 2));
     glBindVertexArray(0);
 
-    mom_.breath = 1.3f; mom_.blinkT = 3.1f; mom_.sit = 1.f; mom_.mood = 0.55f;
-    dad_.breath = 2.6f; dad_.blinkT = 4.3f; dad_.sit = 1.f; dad_.mood = 0.55f;
+    // the family's own rhythms
+    mom_.breath = 1.3f; mom_.blinkT = 3.1f; mom_.sit = 1.f; mom_.mood = 0.6f;
+    dad_.breath = 2.6f; dad_.blinkT = 4.3f; dad_.sit = 1.f; dad_.mood = 0.6f;
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -280,76 +347,70 @@ void LostPandaUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
-    // the cub's spot: in the free band left of the HUD's left column, as big as it allows
-    const float bandL = viewC_.x - hw, bandW = std::max(3.f, layout::LEFT_COLUMN[0] + 0.7f - bandL);
-    famS_ = std::clamp(bandW / 9.5f, 0.55f, 1.f);
-    kidH_ = 5.4f * famS_;
-    xP_ = bandL + std::min(4.9f * famS_, bandW * 0.5f);
-    // the reunion, in the free band right of the HUD's right column
-    const float bandR0 = layout::RIGHT_COLUMN[2] - 0.6f, bandRW = (viewC_.x + hw) - bandR0;
-    kidEndX_ = bandR0 + 0.20f * bandRW;
-    momEndX_ = bandR0 + 0.47f * bandRW;
-    dadEndX_ = bandR0 + 0.76f * bandRW;
-    // a phone held upright: no room beside the columns; the way runs under the well, the drop's moon rises over it
-    lift_ = 0.f;
-    if (layout::compact) {
-        lift_ = 7.3f;
-        famS_ = std::clamp((viewC_.y + hh - 10.f) / 9.f, 0.5f, 0.8f);
-        kidH_ = 5.4f * famS_;
-        xP_ = -0.42f * hw;
-        kidEndX_ = 0.02f * hw; momEndX_ = 0.32f * hw; dadEndX_ = 0.66f * hw;
-    }
+    // the panda's spot: in the free band left of the HUD's left column
+    // the free band left of the HUD's left column, the cub's size and the family's scale from its width
+    const float bandL = viewC_.x - hw, bandW = layout::LEFT_COLUMN[0] - 0.4f - bandL;
+    famS_ = std::clamp(bandW / 9.5f, 0.5f, 1.f);
+    kidH_ = 4.2f * famS_;
+    xP_ = bandL + 5.1f * famS_;
+    // the reunion, in the free band right of the HUD's right column: the cub (it comes from the left), its mother,
+    // its father furthest right
+    const float bandR0 = layout::RIGHT_COLUMN[2] + 0.4f, bandRW = (viewC_.x + hw) - bandR0;
+    kidEndX_ = bandR0 + 0.2f * bandRW;
+    momEndX_ = bandR0 + 0.48f * bandRW;
+    dadEndX_ = bandR0 + 0.77f * bandRW;
+    enterX_ = 0.f;
     pEnd_ = C_END + (kidEndX_ - xP_);
-    // the drop's moon, in the same band, over the family's heads
-    const float mR = std::clamp(0.46f * bandRW, 1.2f, 4.7f);
-    disc_ = vec3(bandR0 + 0.53f * bandRW, 1.9f, mR);
-    if (layout::compact) { const float r = std::clamp(0.42f * (viewC_.y + hh - 10.f), 1.f, 3.4f); disc_ = vec3(0.f, viewC_.y + hh - 1.15f * r + lift_, r); }
-    vpWorld_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y + lift_ - hh, viewC_.y + lift_ + hh, -1.f, 1.f);
-    // (on a small GPU three quarters of it, enlarged by FSR: six sheets, each a whole screen's drawing, then as many laid)
+    // the world at the full resolution (at most 1440 lines; every edge is antialiased in its shader); three quarters of
+    // it on a small GPU, enlarged by FSR
     const int wh = std::max(180, std::min(1440, worldLines(gfx::effectsLow() ? height_ * 3 / 4 : height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
-    sheet_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    world_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    soft_.create(std::max(1, ww / 4), std::max(1, wh / 4), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
-    back_.create(std::max(1, ww / 2), std::max(1, wh / 2), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    glBindTexture(GL_TEXTURE_2D, back_.tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5); // (the smallest read: the bloom, POST)
-    glGenerateMipmap(GL_TEXTURE_2D);
+    worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    // (every program drawn once into its target now: some come only far along the way, not to be built there)
+    for (GLuint p : {progWorld_, progWorldCity_, progWorldCountry_}) ugl::warm(p, worldT_.fbo);
+    for (GLuint p : {progFront_, progNear_, progComp_, progVeil_}) ugl::warm(p, sceneT_.fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 LostPandaUniverse::~LostPandaUniverse() {
-    for (ugl::Target* t : {&sheet_, &soft_, &world_, &back_}) t->destroy();
-    for (GLuint p : {progSky_, progFar_, progMid_, progNear_, progStage_, progCars_, progFront_, progDream_, progLay_, progPanda_, progSprite_, progWeather_, progCell_, progPost_, progShape_})
+    for (ugl::Target* t : {&worldT_, &sceneT_}) t->destroy();
+    for (GLuint p : {progWorld_, progWorldCity_, progWorldCountry_, progFront_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_, progPanda_, progNear_})
         glDeleteProgram(p);
-    for (GLuint v : {spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
+    for (GLuint v : {quadVao_, spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
-    glDeleteTextures(1, &fibre_);
 }
 
 // =====================================================================================================
-// Song, level, events
+// Song, level
 // =====================================================================================================
 
-void LostPandaUniverse::setSong(const SongLook& t, float) {
+void LostPandaUniverse::setSong(const SongLook& t, float seconds) {
+    (void)seconds;
     int v;
-    if (t.variant >= 0) v = t.variant % SEASON_COUNT;
+    if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
-        if (t.hasSong && !t.minor && t.brightness > 0.55f) v = 1;          // blossoms for bright songs
-        else if (t.hasSong && t.airWeight > 0.6f) v = 2;                   // snow for airy ones
-        else if (t.hasSong && t.minor && t.brightness < 0.45f) v = 0;      // the rainy night for dark ones
-        else v = (int)((t.seed >> 5) % SEASON_COUNT);
-        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % SEASON_COUNT;
+        float h = std::fmod(t.hue / TAU, 1.f);
+        if (h < 0) h += 1.f;
+        if (t.hasSong && !t.minor && t.brightness > 0.6f) v = 1;          // sunny for bright songs
+        else if (t.hasSong && t.minor && t.brightness < 0.45f) v = 0;     // lanterns for dark ones
+        else if (t.hasSong && t.airWeight > 0.6f) v = 2;                  // blossom for airy ones
+        else {
+            static const int BY_HUE[] = {0, 3, 1, 2, 0, 3};
+            v = BY_HUE[(int)(h * 6.f) % 6];
+        }
+        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % VARIANT_COUNT;
     }
     variant_ = v;
     seed_ = t.seed ? t.seed : 1;
     rng_ = Rng(seed_ ^ 0x9A4DAull);
 }
 
-void LostPandaUniverse::setLevel(int level, float, float seconds, float) {
+void LostPandaUniverse::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
+    energy_ = energy;
     if (level < 2) dropMode_ = false;
+    (void)impact;
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
         level_ = level;
@@ -370,418 +431,371 @@ void LostPandaUniverse::drop(float strength) {
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
 }
 
+void LostPandaUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+
 vec2 LostPandaUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
 TransitionHints LostPandaUniverse::hints() const {
-    const Look l = Look::at(C_);
+    const Look l = lookAt(C_);
     TransitionHints h;
-    h.background = lerp(l.veil, l.haze, 0.35f);
+    h.background = lerp(l.skyHor, l.fog, 0.5f) * 0.6f;
     h.light = false;
-    h.ink = lin(0xfff2de);
-    h.accent = lin(season(variant_).accent);
+    h.ink = lin(0xf6efe2);
+    h.accent = lin(VARIANTS[wrapV(variant_)].accent);
     h.styles = TS_INK | TS_LUMA;
     return h;
 }
 
+// =====================================================================================================
+// Game events
+// =====================================================================================================
+
 void LostPandaUniverse::onEvent(const GameEvent& ev, const Game& game) {
-    const Season& se = season(variant_);
+    (void)game;
+    const VariantDef& vd = VARIANTS[wrapV(variant_)];
     switch (ev.type) {
+    case GameEvent::Spawn:
+        for (int i = 0; i < 4; i++) pieceSeeds_[i] = 0.02f + 0.96f * rng_.uniform();
+        break;
+    case GameEvent::Lock:
+        for (size_t i = 0; i < ev.cells.size() && i < 4; i++) {
+            const auto& c = ev.cells[i];
+            if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) seeds_[c.y][c.x] = pieceSeeds_[i];
+        }
+        break;
     case GameEvent::HardDrop: {
-        // a few scraps of the piece's paper blown out from under it
+        // a little puff of dust pushed out from under the piece, at its lowest cells
         float yLo = 99.f;
         for (auto& c : ev.cells) yLo = std::min(yLo, layout::cellPos((float)c.x, (float)c.y).y);
         for (auto& c : ev.cells) {
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            if (p.y > yLo + 0.01f || scraps_.size() > 200) continue;
-            Scrap s;
-            s.p = V(p.x + rng_.range(-0.4f, 0.4f), p.y - 0.46f);
-            s.v = V(rng_.range(-2.2f, 2.2f), rng_.range(0.4f, 1.4f));
-            s.life = rng_.range(0.4f, 0.7f);
-            s.size = rng_.range(0.07f, 0.12f);
-            s.turn = rng_.range(0.f, 6.f);
-            s.spin = rng_.range(-9.f, 9.f);
-            s.col = lin(se.piece[std::clamp(c.type, 0, 6)]);
-            scraps_.push_back(s);
+            if (p.y > yLo + 0.01f || motes_.size() > 300) continue;
+            for (int i = 0; i < 2; i++) {
+                Mote m;
+                m.p = V(p.x + rng_.range(-0.4f, 0.4f), p.y - 0.5f);
+                m.v = V(rng_.range(-0.8f, 0.8f), rng_.range(0.05f, 0.3f));
+                m.life = rng_.range(0.5f, 0.8f);
+                m.size = rng_.range(0.12f, 0.2f);
+                m.col = lerp(lin(vd.piece[std::clamp(c.type, 0, 6)]), vec3(0.8f), 0.5f);
+                m.alpha = 0.3f;
+                motes_.push_back(m);
+            }
         }
         break;
     }
     case GameEvent::Clear: {
+        const int lines = std::max(1, ev.count);
+        // each cleared cell shrinks away; each row sends lights of hope drifting to the panda, behind the well
         bool rows[Game::H] = {};
-        float px[Game::H] = {};
         for (auto& cl : ev.cells) {
             if (cl.y < Game::HIDDEN) continue;
             const vec3 p = layout::cellPos((float)cl.x, (float)cl.y);
-            int mask = 0;
-            for (auto& o : ev.cells)
-                if (o.y == cl.y && o.type == cl.type && std::abs(o.x - cl.x) == 1) mask |= o.x < cl.x ? 4 : 8;
-            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), mask, -0.012f * std::fabs(cl.x - 4.5f)});
-            if (cl.y < Game::H) { rows[cl.y] = true; px[cl.y] = (float)cl.type; }
+            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), 0.f, cl.y < Game::H && cl.x >= 0 && cl.x < Game::W ? seeds_[cl.y][cl.x] : 0.f});
+            if (cl.y >= 0 && cl.y < Game::H) rows[cl.y] = true;
         }
-        // each row's paper folds into a bird: out from behind the well's left side, then to the cub
-        const float head = GY + (float)(pathY(P_) - GY0) - viewY_ + kidH_ * 0.9f;
-        int n = 0;
+        {   // the blocks' seeds follow their rows down
+            float ns[Game::H][Game::W] = {};
+            int dst = Game::H - 1;
+            for (int y = Game::H - 1; y >= 0; y--) {
+                if (rows[y]) continue;
+                std::memcpy(ns[dst--], seeds_[y], sizeof(seeds_[y]));
+            }
+            std::memcpy(seeds_, ns, sizeof(seeds_));
+        }
+        const vec2 head = V(xP_ + (float)(P_ - C_), GY + (float)(pathY(P_) - GY0) - camY_ + kidH_ * 1.05f);
+        int firstRow = -1;
         for (int y = 0; y < Game::H; y++) {
-            if (!rows[y]) continue;
-            Bird b;
+            if (!rows[y] || lights_.size() > 80) continue;
+            if (firstRow < 0) firstRow = y;
             const float ry = layout::cellPos(0.f, (float)y).y;
-            b.p = V(-4.2f - xP_, ry + lift_ - head);
-            b.v = V(-6.f - rng_.range(0.f, 3.f), rng_.range(2.f, 6.f));
-            b.age = -0.14f * n++;
-            b.seed = rng_.uniform();
-            b.size = rng_.range(0.72f, 0.92f) * famS_;
-            b.col = lin(se.piece[(int)px[y]]);
-            b.face = -1.f;
-            if (birds_.size() >= 26) birds_.erase(birds_.begin());
-            birds_.push_back(b);
+            for (int i = 0; i < 2; i++) {
+                Light l;
+                l.a = V(rng_.range(-4.f, 4.f), ry);
+                l.b = V(head.x + rng_.range(-1.6f, 1.6f), head.y + rng_.range(-0.4f, 2.2f));
+                l.ctl = V(lerpf(l.a.x, l.b.x, 0.5f) + rng_.range(-1.f, 1.f), std::max(l.a.y, l.b.y) + rng_.range(2.f, 5.f));
+                l.life = rng_.range(2.6f, 3.4f);
+                l.age = -rng_.range(0.f, 0.35f);
+                l.size = rng_.range(0.3f, 0.45f);
+                l.seed = rng_.uniform();
+                l.col = lin(vd.light);
+                lights_.push_back(l);
+            }
         }
-        if (std::max(1, ev.count) >= 4) { joy_ = std::max(joy_, 0.9f); act_ = A_HOP; actT_ = 0.f; actDur_ = 2.6f; }
-        watch_ = 1.6f;
-        lineDelay_ = 0.8f;
+        // red sparkles from the row to the cub (more for a quad; not once it has found its family: then it is only
+        // with them)
+        if (firstRow >= 0 && noticeT_ <= 0.f) {
+            Light l;
+            l.kind = lines >= 4 ? 2 : 1;
+            l.a = V(rng_.range(-3.f, 3.f), layout::cellPos(0.f, (float)firstRow).y);
+            l.ctl = V(lerpf(l.a.x, head.x, 0.5f), std::max(l.a.y, head.y) + 4.f);
+            l.b = head;
+            l.life = 1.5f;
+            l.size = lines >= 4 ? 0.85f : 0.5f;
+            l.seed = rng_.uniform();
+            l.col = vec3(1.f);
+            lights_.push_back(l);
+        }
+        if (lines >= 4) joy_ = std::max(joy_, 0.8f);
+        lineDelay_ = 1.2f;
         break;
     }
     case GameEvent::TopOut: overT_ = 0.f; break;
     default: break;
     }
-    (void)game;
 }
 
 // =====================================================================================================
-// The puppets' life
+// The pandas' life
 // =====================================================================================================
 
 void LostPandaUniverse::chooseAct(float mood, int stage, bool home) {
-    const float sad = 1.f - mood;
     float w[A_COUNT] = {};
+    const float sad = 1.f - mood;
     w[A_STAND] = 0.8f;
     w[A_LOOK] = 1.4f;
-    w[A_LOOKUP] = 0.9f;
-    w[A_SIT] = stage == 3 ? 0.f : 0.6f + 1.0f * sad;
-    w[A_WIPE] = mood < 0.45f ? 1.6f * sad * sad : 0.f;
-    w[A_STROLL] = home || stage == 3 ? 0.f : 0.7f;
-    w[A_BIRD] = birds_.empty() ? 0.f : 1.2f;
+    w[A_LOOKUP] = 0.8f;
+    w[A_SIT] = 0.6f + 1.0f * sad;
+    w[A_WIPE] = mood < 0.5f ? 1.6f * sad * sad : 0.f;
+    w[A_STROLL] = home ? 0.f : 0.7f;
+    w[A_BUTTERFLY] = stage >= 5 && !home ? 1.6f : 0.f;
     w[A_HOP] = 1.4f * mood * mood;
     w[A_SIGH] = 0.9f * sad;
     w[A_LOOKBACK] = 0.8f * sad;
     w[A_HUG] = home ? 3.0f : 0.f;
-    w[A_MUNCH] = stage >= 6 && !home ? 1.6f : 0.f;
     int a = rng_.weighted(w);
     if (a == act_ && a != A_HUG) a = rng_.weighted(w);
     act_ = a;
     actT_ = 0.f;
     static const float DUR[A_COUNT][2] = {{2.5f, 4.f}, {4.f, 7.f}, {3.f, 5.f}, {6.f, 10.f}, {4.f, 5.f}, {3.f, 4.5f},
-                                          {4.f, 6.f}, {2.4f, 3.f}, {3.f, 4.f}, {3.f, 5.f}, {6.f, 10.f}, {5.f, 8.f}};
+                                          {6.f, 9.f}, {2.4f, 3.f}, {3.f, 4.f}, {3.f, 5.f}, {6.f, 10.f}};
     actDur_ = rng_.range(DUR[a][0], DUR[a][1]);
     if (a == A_STROLL) stroll_ = std::min(P_ + rng_.range(0.6f, 1.1f), lineTarget_ + 1.3);
 }
 
 void LostPandaUniverse::updatePose(Pose& p, float dt, const Pose& t, float rate) {
-    const float headV = p.tilt;
-    p.turn = approach(p.turn, t.turn, rate * 0.9f, dt);
+    const float turned = p.turn;
+    // facing the other way: at once, mirrored (never turning round through the front view); a slight turn the other
+    // way goes only as far as facing us
+    const float side = p.turn < 0.f ? -1.f : 1.f;
+    if (t.turn * side < -0.2f) p.turn = -p.turn;
+    p.turn = approach(p.turn, t.turn * (p.turn < 0.f ? -1.f : 1.f) < 0.f ? 0.f : t.turn, rate * 0.7f, dt);
+    // mirrored, the near ear becomes the far one: each keeps its spring
+    if ((turned < 0.f) != (p.turn < 0.f)) {
+        std::swap(p.earN, p.earF);
+        std::swap(p.earVN, p.earVF);
+    }
     p.tilt = approach(p.tilt, t.tilt, rate, dt);
-    p.lookX = approach(p.lookX, t.lookX, rate * 2.f, dt);
-    p.lookY = approach(p.lookY, t.lookY, rate * 2.f, dt);
-    p.sit = approach(p.sit, t.sit, rate * 1.1f, dt);
-    p.wipe = approach(p.wipe, t.wipe, rate * 1.1f, dt);
+    p.lookX = approach(p.lookX, t.lookX, rate * 1.6f, dt);
+    p.lookY = approach(p.lookY, t.lookY, rate * 1.6f, dt);
+    p.sit = approach(p.sit, t.sit, rate * 0.6f, dt);
+    p.wipe = approach(p.wipe, t.wipe, rate * 0.9f, dt);
     p.tear = approach(p.tear, t.tear, rate * 0.5f, dt);
-    p.hop = approach(p.hop, t.hop, 22.f, dt);
+    p.hop = approach(p.hop, t.hop, 16.f, dt);
     p.lean = approach(p.lean, t.lean, rate, dt);
-    p.arms = approach(p.arms, t.arms, rate * 1.4f, dt);
-    p.joy = approach(p.joy, t.joy, rate * 3.f, dt);
+    p.arms = approach(p.arms, t.arms, rate * 0.9f, dt);
+    p.joyEyes = approach(p.joyEyes, t.joyEyes, rate * 1.2f, dt);
     p.hug = approach(p.hug, t.hug, rate * 0.7f, dt);
     p.munch = approach(p.munch, t.munch, 7.f, dt);
-    p.surprise = approach(p.surprise, t.surprise, 6.f, dt);
-    p.climb = approach(p.climb, t.climb, 14.f, dt);
+    p.surprise = approach(p.surprise, t.surprise, 5.f, dt);
+    p.chew += dt * 11.f * p.munch;
     p.mood = approach(p.mood, t.mood, 0.5f, dt);
-    p.breath += dt * (TAU / 3.4f) * (1.f + 0.6f * p.walk);
+    // breath, blinks, the ears on their springs
+    p.breath += dt * (TAU / 3.6f) * (1.f + 0.4f * p.walk);
+    p.wind = approach(p.wind, t.wind, 1.f, dt);
     p.blinkAge += dt;
     p.blinkT -= dt;
     if (p.blinkT <= 0.f) {
         p.blinkAge = 0.f;
-        p.blinkT = rng_.chance(0.2f) ? 0.35f : rng_.range(2.2f, 5.5f);
+        p.blinkT = rng_.range(2.2f, 5.5f);
+        if (rng_.chance(0.2f)) p.blinkT = 0.35f; // a double blink
     }
     p.blink = p.blinkAge < 0.18f ? std::sin(p.blinkAge / 0.18f * PI) : 0.f;
-    // the ears bounce with the steps, the hops and the head
-    const float target = 0.35f * std::fabs(std::sin(p.phase)) * p.walk + 3.f * p.hop + (p.tilt - headV) * 3.f;
+    const float target = 0.08f * std::sin(p.phase * 2.f) * p.walk;
     for (int i = 0; i < 2; i++) {
-        float &e = i == 0 ? p.earN : p.earF, &v = i == 0 ? p.earVN : p.earVF;
-        v += (120.f * (target - e) - 7.f * v) * dt;
-        e = std::clamp(e + v * dt, -1.f, 1.f);
+        float& e = i == 0 ? p.earN : p.earF;
+        float& v = i == 0 ? p.earVN : p.earVF;
+        v += (60.f * (target - e) - 5.f * v) * dt;
+        e += v * dt;
     }
-    if (rng_.chance(dt * 0.25f)) (rng_.chance(0.5f) ? p.earVN : p.earVF) += rng_.range(-7.f, 7.f);
+    if (rng_.chance(dt * 0.18f)) (rng_.chance(0.5f) ? p.earVN : p.earVF) += rng_.range(-2.5f, 2.5f);
 }
 
-void LostPandaUniverse::updateKid(float dt, float stageMood) {
-    Pose t;
+void LostPandaUniverse::updateKid(float dt, float stageMood, int stage, bool travelling, float speed) {
+    Pose t = kid_;
     const bool home = P_ >= pEnd_ - 0.05;
-    const float mood = std::clamp(stageMood + 0.35f * joy_ + 0.01f * (float)birds_.size() + 0.5f * reunion_ - (overT_ >= 0.f ? 0.5f : 0.f), 0.f, 1.f);
+    const float mood = std::clamp(stageMood + 0.35f * joy_ + 0.5f * reunion_ - (overT_ >= 0.f ? 0.4f : 0.f), 0.f, 1.f);
     t.mood = mood;
-    t.turn = 0.55f; t.lookX = 0.5f; t.lookY = -0.4f * (1.f - mood); t.tilt = -0.05f * (1.f - mood);
+    t.turn = 0.55f; t.tilt = 0.f; t.lookX = 0.6f; t.lookY = -0.3f * (1.f - mood);
+    t.sit = 0.f; t.wipe = 0.f; t.tear = 0.f; t.hop = 0.f; t.lean = 0.f; t.arms = 0.f; t.joyEyes = 0.f; t.hug = 0.f;
+    t.surprise = 0.f;
+    t.wind = 0.3f + 0.5f * kid_.walk;
     actT_ += dt;
-    watch_ = std::max(0.f, watch_ - dt);
+    // the lights of a clear coming: watch them (toward the well, up)
+    float watch = 0.f;
+    for (const Light& l : lights_) if (l.age > 0.f && l.age < l.life * 0.8f) watch = 1.f;
     if (overT_ >= 0.f) {
-        t.sit = 1.f; t.tilt = -0.16f; t.turn = 0.15f; t.lookY = -1.f; t.tear = overT_ > 1.5f ? 1.f : 0.f;
-    } else if (travelling_) {
-        t.turn = 0.78f; t.tilt = -0.05f * (1.f - mood); t.lookX = 1.f; t.lookY = 0.f;
-        t.lean = std::min(1.f, speed_ / 4.f);
-        actT_ = 0.f; act_ = A_STAND; actDur_ = rng_.range(1.f, 2.5f);
+        t.sit = 1.f; t.tilt = -0.2f; t.turn = 0.15f; t.lookY = -1.f;
+    } else if (travelling) {
+        // walking on: looking ahead; running in a quad or a joyful mood
+        t.turn = 0.7f; t.tilt = -0.04f * (1.f - mood); t.lookX = 1.f; t.lookY = -0.1f;
+        t.lean = std::min(1.f, speed / 3.f);
+        if (speed > 2.6f) t.hop = std::fabs(std::sin(kid_.phase)) * 0.035f * std::min(1.f, (speed - 2.6f) / 1.f);
+        actT_ = 0.f;
+        act_ = A_STAND;
+        actDur_ = rng_.range(1.f, 2.5f);
     } else {
-        if (actT_ > actDur_) chooseAct(mood, stageAt_, home);
-        const float a = actT_, in = smoothstepf(0.f, 0.5f, a) * (1.f - smoothstepf(actDur_ - 0.6f, actDur_, a));
+        if (actT_ > actDur_) chooseAct(mood, stage, home);
+        const float a = actT_;
+        const float in = smoothstepf(0.f, 0.6f, a) * (1.f - smoothstepf(actDur_ - 0.8f, actDur_, a));
         switch (act_) {
-        case A_LOOK: {
-            const float k = std::sin(a * 0.9f);
-            t.turn = 0.15f + 0.65f * smoothstepf(-0.5f, 0.5f, k); t.lookX = k > 0.f ? 1.f : -0.8f; t.tilt = 0.06f * k;
+        case A_LOOK:
+            t.turn = 0.25f + 0.75f * std::sin(a * 0.75f);
+            t.lookX = t.turn > 0.f ? 1.f : -1.f;
+            t.tilt = 0.05f * std::sin(a * 0.5f);
             break;
-        }
-        case A_LOOKUP: t.tilt = 0.17f * in; t.lookY = 1.f; t.turn = 0.35f; break;
+        case A_LOOKUP:
+            t.tilt = 0.26f * in; t.lookY = 1.f; t.turn = 0.35f;
+            break;
         case A_SIT:
-            t.sit = smoothstepf(0.2f, 0.6f, a) * (1.f - smoothstepf(actDur_ - 0.8f, actDur_ - 0.3f, a));
-            t.turn = 0.2f + 0.2f * std::sin(a * 0.4f); t.lookY = -0.7f * (1.f - mood); t.tilt = 0.05f * std::sin(a * 0.7f);
+            t.sit = smoothstepf(0.2f, 0.8f, a) * (1.f - smoothstepf(actDur_ - 1.f, actDur_ - 0.2f, a));
+            t.turn = 0.2f + 0.2f * std::sin(a * 0.4f); t.tilt = -0.06f * (1.f - mood); t.lookY = -0.6f * (1.f - mood);
             break;
         case A_WIPE:
-            t.tear = a < 2.3f ? 1.f : 0.f; t.wipe = (a > 1.5f && a < 3.4f) ? 1.f : 0.f; t.tilt = -0.09f; t.turn = 0.12f; t.lookY = -0.8f;
+            t.tear = (a > 0.2f && a < 2.4f) ? 1.f : 0.f;
+            t.wipe = (a > 1.6f && a < 3.4f) ? 1.f : 0.f;
+            if (a > 2.3f) t.tear = 0.f;
+            t.tilt = -0.12f; t.turn = 0.15f; t.lookY = -1.f;
             break;
-        case A_STROLL: t.turn = 0.75f; t.lookX = 1.f; break;
-        case A_BIRD: t.lookY = 0.9f; t.tilt = 0.12f; t.turn = 0.3f + 0.4f * std::sin(a * 0.8f); t.lookX = std::sin(a * 0.8f); t.joy = a > 2.f && a < 3.4f ? 1.f : 0.f; break;
-        case A_HOP:
-            t.hop = a < 2.0f ? 0.16f * std::fabs(std::sin(a * PI / 0.5f)) : 0.f; t.arms = 0.8f * in; t.joy = in > 0.5f; t.turn = 0.25f;
+        case A_STROLL:
+            t.turn = 0.7f; t.lookX = 1.f;
             break;
-        case A_SIGH: t.tilt = -0.10f * in; t.lookY = -1.f; t.turn = 0.2f; t.lean = -0.2f * in; break;
-        case A_LOOKBACK: t.turn = 0.55f - 0.95f * in; t.lookX = -1.f; break;
-        case A_MUNCH: t.munch = in; t.turn = 0.3f; t.joy = std::fmod(a, 3.f) > 1.6f ? 1.f : 0.f; break;
-        case A_HUG: t.joy = in > 0.4f; t.turn = 0.55f; t.tilt = -0.10f; t.lean = 0.5f; t.hug = 1.f; break;
+        case A_BUTTERFLY: break; // the head follows the butterfly (below)
+        case A_HOP: {
+            const float k = a < 2.0f ? std::fabs(std::sin(a * PI / 0.5f)) : 0.f;
+            t.hop = k * 0.075f; t.arms = 0.7f * in; t.joyEyes = in; t.turn = 0.3f;
+            break;
+        }
+        case A_SIGH:
+            t.tilt = -0.2f * in; t.lookY = -1.f; t.turn = 0.2f; t.lean = -0.3f * in;
+            break;
+        case A_LOOKBACK: // (facing us, its eyes back the way it came: it never turns its back on where it goes)
+            t.turn = 0.55f * (1.f - in); t.lookX = -1.f; t.tilt = 0.05f;
+            break;
+        case A_HUG: {
+            t.joyEyes = in; t.turn = 0.5f; t.tilt = 0.12f * in; t.lean = 0.8f * in;   // leaning into its mother
+            break;
+        }
         default: break;
         }
-        if (watch_ > 0.f && act_ != A_HUG && act_ != A_HOP) { t.turn = 0.7f; t.lookX = 1.f; t.lookY = 0.9f; t.tilt = 0.13f; t.sit = t.wipe = 0.f; t.joy = 0.f; }
+        if (watch > 0.f && act_ != A_HUG) { t.turn = 0.75f; t.lookX = 1.f; t.lookY = 0.8f; t.tilt = 0.18f; t.sit = 0.f; t.wipe = 0.f; }
     }
-    // the end: it sees its family, stops, then runs to them
+    // the butterfly: looked at while it flutters near
+    if (flyA_ > 0.3f && (act_ == A_BUTTERFLY || act_ == A_LOOK || act_ == A_STAND) && !travelling && overT_ < 0.f) {
+        const vec2 head = V(xP_ + (float)(P_ - C_), GY + kidH_ * 0.75f);
+        const float dx = fly_.x - head.x, dy = fly_.y - head.y;
+        t.turn = std::clamp(dx * 0.6f, 0.f, 0.9f); // (on its left: watched facing us)
+        t.lookX = dx > 0.f ? 1.f : -1.f;
+        t.lookY = std::clamp(dy * 0.8f, -1.f, 1.f);
+        t.tilt = std::clamp(dy * 0.08f, -0.1f, 0.25f);
+        if (act_ == A_BUTTERFLY) t.joyEyes = 0.f;
+    }
+    // the end: it sees its family on the right, stops, then runs to them; there, the hug
     if (noticeT_ > 0.f && overT_ < 0.f) {
-        t.sit = t.wipe = t.tear = 0.f;
         if (!home) {
-            const bool stop = noticeT_ < 1.6f;
-            t.turn = 0.8f; t.lookX = 1.f; t.lookY = 0.2f; t.tilt = stop ? 0.07f : 0.f; t.arms = stop ? 0.f : 0.7f;
-            t.joy = stop ? 0.f : 1.f; t.surprise = stop ? 1.f : 0.f;
-            t.hop = stop && noticeT_ > 0.8f ? 0.10f * std::fabs(std::sin((noticeT_ - 0.8f) * PI / 0.4f)) : 0.f;
-            act_ = A_HUG; actT_ = 0.f; actDur_ = 9.f;
-        } else { act_ = A_HUG; t.hug = 1.f; t.turn = 0.6f; }
+            t.turn = 0.85f; t.lookX = 1.f; t.lookY = 0.1f; t.sit = 0.f; t.wipe = 0.f; t.tear = 0.f;
+            t.tilt = noticeT_ < 1.8f ? 0.1f : 0.f;
+            t.arms = noticeT_ < 1.8f ? 0.f : 0.55f;
+            t.joyEyes = noticeT_ < 1.8f ? 0.f : 0.35f;
+            t.surprise = noticeT_ < 1.8f ? 1.f : 0.f;   // there they are!
+            actT_ = 0.f; act_ = A_HUG; actDur_ = 9.f;
+        } else if (arriveT_ < 1.f) {
+            act_ = A_HUG; actT_ = std::max(actT_, 0.7f); actDur_ = std::max(actDur_, 9.f);
+        }
     }
-    // the drop: up on a shoot of bamboo that bursts from the ground under it, holding on, laughing (aboard, at the window)
-    if (dropMode_ && dream_ > 0.02f && overT_ < 0.f && act_ != A_HUG) {
-        const float b2 = std::sin((float)beat_ * PI);
-        t.sit = t.wipe = t.tear = 0.f; t.mood = 1.f;
-        t.joy = std::fmod(dreamBeat_, 8.f) > 3.f ? 1.f : 0.f; t.surprise = dreamBeat_ < 2.f ? 1.f : 0.f;
-        t.turn = 0.5f; t.lookY = 0.7f; t.tilt = 0.06f + 0.05f * b2;
-        if (stageAt_ == 3 || stageAt_ == 4) { t.arms = 0.8f; t.hop = 0.07f * std::fabs(b2); }
-        else { t.climb = 1.f; t.arms = 0.f; }
+    // a missed train: it watches it pull out into the tunnel, then its head drops, a tear, it sits to wait
+    if (missedT_ > 0.f && overT_ < 0.f && !travelling) {
+        const float m = missedT_;
+        t.turn = m < 4.f ? 0.85f : 0.3f; t.lookX = 1.f; t.lookY = m < 4.f ? 0.f : -0.8f;
+        t.tilt = m < 1.5f ? 0.08f : -0.16f;
+        t.tear = (m > 2.5f && m < 7.f) ? 1.f : 0.f;
+        t.wipe = (m > 6.f && m < 8.f) ? 1.f : 0.f;
+        t.sit = (m > 4.f && m < 11.f) ? 1.f : 0.f;
+        t.mood = std::min(t.mood, 0.15f);
+        t.joyEyes = 0.f; t.hop = 0.f; t.arms = 0.f;
+        actT_ = 0.f; act_ = A_STAND; actDur_ = 2.f;
     }
-    t.phase = kid_.phase;
-    updatePose(kid_, dt, t, 4.f);
-}
-
-void LostPandaUniverse::updateBirds(float dt) {
-    const int n = (int)birds_.size();
-    const float roomL = viewC_.x - viewH_.x + 0.8f - xP_, roomR = layout::compact ? 6.f : layout::LEFT_COLUMN[0] - 0.2f - xP_; // the band left of the HUD
-    for (int i = 0; i < n; i++) {
-        Bird& b = birds_[i];
-        b.age += dt;
-        if (b.age < 0.f) continue;
-        b.out = approach(b.out, b.age > 0.9f ? 1.f : 0.f, 3.f, dt);
-        // each its own slow round above the cub, wandering; gusts of joy lift them all
-        const float s = b.seed * 40.f, w = 0.45f + 0.3f * b.seed;
-        const float rad = 0.6f + 2.6f * std::fmod(b.seed * 7.3f, 1.f), hgt = 1.0f + 5.2f * std::fmod(b.seed * 3.7f + i * 0.13f, 1.f) * famS_;
-        vec2 goal = V(0.2f + rad * std::cos(time_ * w + s) + 0.6f * std::sin(time_ * 0.31f + s * 2.f),
-                      hgt + 0.7f * std::sin(time_ * w * 1.7f + s * 1.3f) + 2.2f * dream_);
-        goal.x = std::clamp(goal.x, roomL, roomR);
-        const float k = 1.6f + 1.2f * b.out;
-        vec2 a = V((goal.x - b.p.x) * k - b.v.x * 1.5f, (goal.y - b.p.y) * k - b.v.y * 1.5f);
-        const float al = std::sqrt(a.x * a.x + a.y * a.y), am = 26.f;
-        if (al > am) a = V(a.x * am / al, a.y * am / al);
-        b.v = V(b.v.x + a.x * dt, b.v.y + a.y * dt);
-        b.p = V(b.p.x + b.v.x * dt, b.p.y + b.v.y * dt);
-        // it beats its wings to climb, glides down
-        const float effort = std::clamp(0.45f + 0.25f * b.v.y + 0.1f * a.y, 0.12f, 1.f);
-        b.flap += dt * (5.f + 13.f * effort);
-        if (std::fabs(b.v.x) > 0.25f) b.face = approach(b.face, b.v.x > 0.f ? 1.f : -1.f, 7.f, dt);
-        b.perch = effort;
+    // munching a snack: paws at its mouth, happy
+    t.munch = munchT_ > 0.f ? 1.f : 0.f;
+    if (munchT_ > 0.f) { t.joyEyes = std::max(t.joyEyes, 0.45f); t.wipe = 0.f; t.tear = 0.f; t.arms = 0.f; }
+    // a drop: the spirits lift, a look up, a few hops
+    if (joy_ > 0.4f && !travelling && act_ != A_HUG && overT_ < 0.f) {
+        t.tilt = std::max(t.tilt, 0.15f * joy_);
+        t.lookY = 0.7f;
+        t.sit = 0.f; t.wipe = 0.f; t.tear = 0.f;
     }
-}
-
-// =====================================================================================================
-// The way
-// =====================================================================================================
-
-float LostPandaUniverse::rideS() const { return T_RIDE_S * std::min(1.f, 1.f / paceScale()); }
-
-// The game's lines -> where the cub should be; the train decides the rest: it comes on its own timetable, waits for the
-// cub with its doors open, carries it to the works; lines cleared meanwhile are banked, it walks on with them.
-void LostPandaUniverse::travel(const Frame& f, float wdt) {
-    const Game& game = f.game;
-    const float lines = f.bare ? lines_ : paceLines(game, (float)extraLines(time_));
-    if (linesShown_ >= 0 && lines < lines_ && !game.over()) { // a new game: back to the street
-        placed_ = false;
-        birds_.clear();
-        kid_.sit = 0.f;
-    }
-    lines_ = linesShown_ = lines;
-    if (!placed_) {
-        lineTarget_ = lines >= LINES_AT[STAGES] ? pEnd_ : wayOf(lines);
-        P_ = lineTarget_;
-        vel_ = 0.0;
-        linesWalk_ = lines;
-        noticeT_ = arriveT_ = leaveT_ = trainT_ = door_ = 0.f;
-        if (P_ >= XA - 0.05) { train_ = T_GONE; trainX_ = -1000.0; P_ = std::max(P_, XA + 1.2); }
-        else if (P_ > XB - 1.0) {
-            const double want = (P_ - XB) / (XA - XB);
-            double lo = 0.0, hi = 1.0;
-            for (int i = 0; i < 40; i++) { const double m = 0.5 * (lo + hi); (rideF(m) < want ? lo : hi) = m; }
-            train_ = T_RIDE; rideT_ = (float)(lo * rideS());
-            trainX_ = XB - DOOR + (XA - XB) * rideF(lo);
-            P_ = trainX_ + DOOR;
-        } else { train_ = T_AWAY; trainX_ = XB - DOOR - 200.0; }
-        stroll_ = P_;
-        C_ = train_ == T_RIDE ? XB + (XA - XB) * rideCamF(rideT_ / rideS()) : std::min(P_, C_END);
-        camY_ = (float)(pathY(P_) - GY0);
-        placed_ = true;
-    }
-    lineDelay_ -= wdt;
-    if (lineDelay_ <= 0.f) linesWalk_ = lines_;
-    lineTarget_ = linesWalk_ >= LINES_AT[STAGES] ? pEnd_ : wayOf(linesWalk_);
-    const bool riding = train_ == T_RIDE;
-    double target = lineTarget_, cap = pEnd_;
-    if (P_ < 78.0 || (P_ > XA + 2.0 && P_ < C_END - 2.0)) target = std::max(target, std::min(stroll_, lineTarget_ + 1.3));
-    if (P_ < XB - 0.03) {
-        cap = XB - 1.2;
-        if (train_ == T_WAIT && door_ > 0.95f && lineTarget_ >= XB - 2.2) target = cap = XB;
-        if (P_ > XB - 1.1) target = cap = XB;                               // (mid-step: it finishes the step)
-    } else if (P_ < XA - 0.05) target = cap = P_;                           // aboard: the train carries it
-    else {
-        target = std::max(target, XA + 1.2);
-        if (train_ == T_TERM && door_ < 0.95f && P_ < XA + 0.5) cap = XA;
-    }
-    // the end: the cub sees its family, stops a moment, then runs to them
-    if (linesWalk_ >= LINES_AT[STAGES] && P_ >= C_END - 0.1) noticeT_ += wdt;
-    if (noticeT_ < 1.6f) cap = std::min(cap, C_END);
-    target = std::min(target, cap);
-    if (overT_ >= 0.f && !riding) target = std::min(target, P_);
-    if (dropMode_ && dream_ > 0.02f && noticeT_ <= 0.f && !riding && P_ < C_END) target = std::min(target, P_ + 0.01); // (up on its bamboo)
-    const double dist = target - P_;
-    const bool lineWalk = dist > 0.05;
-    double vmax = lineWalk ? std::min(6.5, lerpf(1.6f, 2.6f, kid_.mood) + std::max(0.0, dist - 6.0) * 0.14) : 0.5;
-    if (P_ > 79.0 && P_ < 95.0) vmax = std::min(vmax, 1.4);                 // careful on the stairs
-    if ((P_ > XB - 1.2 && P_ < XB + 0.1) || (P_ > XA - 0.1 && P_ < XA + 1.0)) vmax = std::min(vmax, 1.1);
-    if (noticeT_ >= 1.6f && P_ < pEnd_) vmax = 5.2;                         // running to them
-    {   // (testing: with REFALL_GROW_RATE the cub keeps up with the growing lines)
-        static const double grow = std::getenv("REFALL_GROW_RATE") ? std::atof(std::getenv("REFALL_GROW_RATE")) : 0.0;
-        vmax += grow * 2.5;
-    }
-    if (!riding) {
-        const double want = std::clamp(dist * 1.1, 0.0, vmax);
-        vel_ += (want - vel_) * (1.0 - std::exp(-2.6 * wdt));
-        if (dist < 0.002 && vel_ < 0.02) vel_ = 0.0;
-        const double before = P_;
-        P_ += vel_ * wdt;
-        if (P_ > cap) { P_ = std::max(before, cap); vel_ = 0.0; }
-    }
-    // the train, on its own clock
-    trainT_ += wdt;
-    switch (train_) {
-    case T_AWAY:
-        trainX_ = XB - DOOR - 200.0;
-        door_ = 0.f;
-        if (trainT_ >= T_GAP) { train_ = T_ARRIVE; trainT_ = 0.f; }
-        break;
-    case T_ARRIVE: {
-        const double u = std::min(1.0, trainT_ / (double)T_ARRIVE_S);
-        trainX_ = XB - DOOR - 130.0 * (1.0 - u) * (1.0 - u);
-        if (u >= 1.0) { train_ = T_WAIT; trainT_ = 0.f; }
-        break;
-    }
-    case T_WAIT: {
-        trainX_ = XB - DOOR;
-        const bool closing = P_ >= XB - 0.03 && trainT_ > T_DOOR_S;
-        door_ = std::clamp(door_ + wdt / T_DOOR_S * (closing ? -1.f : 1.f), 0.f, 1.f);
-        if (closing && door_ <= 0.f) { train_ = T_RIDE; rideT_ = 0.f; }
-        break;
-    }
-    case T_RIDE: {
-        rideT_ += wdt;
-        const double u = rideT_ / rideS(), x = XB - DOOR + (XA - XB) * rideF(u);
-        vel_ = (x - trainX_) / std::max((double)wdt, 1e-4);
-        trainX_ = x;
-        door_ = 0.f;
-        P_ = trainX_ + DOOR;
-        if (u >= 1.0) { train_ = T_TERM; leaveT_ = 0.f; P_ = XA; vel_ = 0.0; }
-        break;
-    }
-    case T_TERM:
-        trainX_ = XA - DOOR;
-        if (P_ > XA + 1.15) leaveT_ += wdt;
-        door_ = std::clamp(door_ + wdt * (leaveT_ > 0.5f ? -1.f : 1.f), 0.f, 1.f);
-        if (leaveT_ > 0.5f && door_ <= 0.f) { train_ = T_LEAVE; trainT_ = 0.f; }
-        break;
-    case T_LEAVE: {
-        const double u = trainT_ / 14.0;
-        trainX_ = XA - DOOR - 190.0 * u * u;
-        if (u >= 1.0) train_ = T_GONE;
-        break;
-    }
-    default: trainX_ = -1000.0; break;
-    }
-    speed_ = (float)std::min(vel_, 5.0);
-    travelling_ = !riding && (lineWalk || vel_ > 0.12);
-    const bool ridingNow = train_ == T_RIDE;
-    const double c0 = C_;
-    double cT = std::min(P_, C_END);
-    if (ridingNow) {
-        cT = XB + (XA - XB) * rideCamF(rideT_ / rideS());
-        C_ += (XA - XB) * (rideCamF(rideT_ / rideS()) - rideCamF((rideT_ - wdt) / rideS()));
-    }
-    C_ += (cT - C_) * (1.0 - std::exp(-(ridingNow ? 2.5 : 1.1) * wdt));
-    if (wdt > 0.f) camV_ = (C_ - c0) / wdt;
-    camY_ = approach(camY_, (float)(pathY(P_) - GY0), ridingNow ? 3.f : 1.6f, wdt);
-    const float stride = 0.52f * kidH_;
-    if (!ridingNow) kid_.phase += (float)(vel_ * wdt) * TAU / stride;
-    kid_.walk = approach(kid_.walk, ridingNow ? 0.f : saturate(speed_ / 1.1f), 6.f, wdt);
-    reunion_ = smoothstepf((float)(C_END - 12.0), (float)pEnd_, (float)P_);
-    arriveT_ = P_ >= pEnd_ - 0.05 ? arriveT_ + wdt : 0.f;
+    t.turn = std::max(t.turn, 0.f); // the cub always faces us or the way home, never back
+    updatePose(kid_, dt, t, 3.f);
 }
 
 // =====================================================================================================
 // Drawing helpers
 // =====================================================================================================
 
-void LostPandaUniverse::cell(float x, float y, float size, int mask, int type, float alpha, int mode, float fold, float flash) {
+void LostPandaUniverse::cell(float x, float y, float half, const vec3& tint, float alpha, int mode, float erase, float glow,
+                             float seed, int nb) {
     if (alpha <= 0.003f) return;
-    vec3 c = hex(season(variant_).piece[std::clamp(type, 0, 6)]) * (1.f - 0.45f * over_);
-    cells_.push_back({{x, y, size, (float)mask}, {c.x, c.y, c.z, alpha}, {(float)mode, fold, PATTERN[std::clamp(type, 0, 6)], flash}});
+    cells_.push_back({{x, y, half, (float)nb}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, glow, seed}});
 }
 
+float LostPandaUniverse::rideS() const { return T_RIDE_S * std::min(1.f, 1.f / paceScale()); }
+
 void LostPandaUniverse::buildBoard(const Game& g) {
-    // a cell's neighbours of the same piece: above, below, left, right, then the corners (above left, above right, below left, below right)
-    static const int N8[8][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
-    auto pieceMask = [&](const int (&cs)[4][2], int i) {
+    const VariantDef& vd = VARIANTS[wrapV(variant_)];
+    auto tintOf = [&](int t) { return lin(vd.piece[std::clamp(t, 0, 6)]); };
+    const float darken = 1.f - 0.45f * smoothstepf(0.f, 1.f, over_);
+    // a piece's block's neighbours among its own four
+    auto pieceMask = [](const int (&cs)[4][2], int i) {
         int m = 0;
-        for (int k = 0; k < 8; k++)
-            for (auto& c : cs)
-                if (c[0] == cs[i][0] + N8[k][0] && c[1] == cs[i][1] + N8[k][1]) m |= 1 << k;
+        for (int j = 0; j < 4; j++) {
+            const int ddx = cs[j][0] - cs[i][0], ddy = cs[j][1] - cs[i][1];
+            if (ddx == 0 && ddy == -1) m |= 1;
+            if (ddx == 0 && ddy == 1) m |= 2;
+            if (ddx == -1 && ddy == 0) m |= 4;
+            if (ddx == 1 && ddy == 0) m |= 8;
+        }
         return m;
+    };
+    // the piece once it rests on the stack (still sliding, not yet locked): it touches the blocks under and beside it
+    // already, their shade and its own shown at once (not only when it locks)
+    int rest[4][2];
+    bool resting = false;
+    if (g.hasPiece() && !g.over()) {
+        const Piece& p = g.piece();
+        resting = g.ghostY() == p.y && std::fabs(g.pieceVisualY() - p.y) < 0.05f && std::fabs(g.pieceVisualX() - p.x) < 0.05f;
+        if (resting) g.pieceCells(p, rest);
+    }
+    auto pieceAt = [&](int xx, int yy) {
+        if (!resting) return false;
+        for (auto& c : rest)
+            if (c[0] == xx && c[1] == yy) return true;
+        return false;
     };
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            int m = 0;
-            for (int k = 0; k < 8; k++) {
-                const int xx = x + N8[k][0], yy = y + N8[k][1];
-                if (xx >= 0 && xx < Game::W && yy >= 0 && yy < Game::H && g.rowOffset(yy) == g.rowOffset(y) && g.samePiece(x, y, xx, yy)) m |= 1 << k;
-            }
-            cell(p.x, p.y, 1.f, m, c.type, 1.f, 0, 0.f, c.flash * 0.5f);
+            float& sd = seeds_[y][x];
+            if (sd <= 0.f) sd = 0.02f + 0.96f * std::fmod(std::sin(x * 12.9898f + y * 78.233f) * 43758.5453f + 1e5f, 1.f);
+            // (the blocks touching it: its grooves in their shade; a row still closing up after a clear touches none)
+            auto at = [&](int xx, int yy) {
+                return xx >= 0 && xx < Game::W && yy >= Game::HIDDEN && yy < Game::H &&
+                       ((g.cell(xx, yy).type >= 0 && g.rowOffset(yy) == g.rowOffset(y)) || (pieceAt(xx, yy) && g.rowOffset(y) == 0.f));
+            };
+            const int nb = (at(x, y - 1) ? 1 : 0) | (at(x, y + 1) ? 2 : 0) | (at(x - 1, y) ? 4 : 0) | (at(x + 1, y) ? 8 : 0);
+            cell(p.x, p.y, 0.5f, tintOf(c.type) * darken, 1.f, 0, 0.f, 0.f, sd, nb);
         }
-    for (const Fading& f : fading_) {
-        const float u = saturate(f.t / CLEAR_T);
-        cell(f.x, f.y, 1.f, f.mask, f.type, 1.f, 0, u * u);
-    }
+    for (const Fading& f : fading_) cell(f.x, f.y, 0.5f, tintOf(f.type), 1.f, 0, saturate(f.t / CLEAR_T), 0.f, f.seed);
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         int cells[4][2];
@@ -791,182 +805,87 @@ void LostPandaUniverse::buildBoard(const Game& g) {
         if (gp.y > p.y) {
             int gc[4][2];
             g.pieceCells(gp, gc);
-            for (int i = 0; i < 4; i++) {
-                if (gc[i][1] < Game::HIDDEN) continue;
-                const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
-                cell(w.x, w.y, 1.f, pieceMask(gc, i), p.type, 0.8f, 1);
+            for (auto& c : gc) {
+                if (c[1] < Game::HIDDEN) continue;
+                const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
+                cell(w.x, w.y, 0.5f, tintOf(p.type), 0.6f, 1, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
-            const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            cell(w.x, w.y, 1.f, pieceMask(cells, i), p.type, 1.f, 0);
+            const auto& c = cells[i];
+            if (c[1] < Game::HIDDEN - 1) continue;
+            const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
+            int nb = pieceMask(cells, i);
+            if (resting) {
+                auto stack = [&](int xx, int yy) {
+                    return xx >= 0 && xx < Game::W && yy >= Game::HIDDEN && yy < Game::H && g.cell(xx, yy).type >= 0 && g.rowOffset(yy) == 0.f;
+                };
+                nb |= (stack(c[0], c[1] - 1) ? 1 : 0) | (stack(c[0], c[1] + 1) ? 2 : 0) | (stack(c[0] - 1, c[1]) ? 4 : 0) |
+                      (stack(c[0] + 1, c[1]) ? 8 : 0);
+            }
+            cell(w.x, w.y, 0.5f, tintOf(p.type), 1.f, 0, 0.f, 0.f, pieceSeeds_[i], nb);
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
         if (type < 0) return;
         Piece p{type, 0, 0, 0};
-        int cs[4][2];
-        g.pieceCells(p, cs);
+        int cells[4][2];
+        g.pieceCells(p, cells);
         float minx = 9, maxx = -9, miny = 9, maxy = -9;
-        for (auto& c : cs) {
+        for (auto& c : cells) {
             minx = std::min(minx, (float)c[0]); maxx = std::max(maxx, (float)c[0]);
             miny = std::min(miny, (float)c[1]); maxy = std::max(maxy, (float)c[1]);
         }
-        for (int i = 0; i < 4; i++)
-            cell(center.x + (cs[i][0] - (minx + maxx) * 0.5f) * sc, center.y - (cs[i][1] - (miny + maxy) * 0.5f) * sc, sc, pieceMask(cs, i), type, alpha, 0);
+        for (int i = 0; i < 4; i++) {
+            const auto& c = cells[i];
+            const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
+            cell(px, py, 0.5f * sc, tintOf(type), alpha, 0, 0.f, 0.f, 0.1f + 0.11f * type + 0.2f * i, pieceMask(cells, i));
+        }
     };
-    preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
+    preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
     for (int i = 0; i < 3; i++) {
         const vec3 c = layout::nextCenter(i);
         if (g.next(i) >= 0) preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i), 1.f);
     }
-    std::stable_sort(cells_.begin(), cells_.end(), [](const CellInst& a, const CellInst& b) { return a.c[0] > b.c[0]; }); // the ghost first
+    // the cubes drawn from the far ones to the near ones as the eye sees them (it looks down on them from over the
+    // well's middle): the ghost first, then the lowest rows first, and in a row the outer columns first, so a block
+    // hides the top of the one under it and the inner side of the one beside it
+    std::stable_sort(cells_.begin(), cells_.end(), [](const CellInst& a, const CellInst& b) {
+        if (a.c[0] != b.c[0]) return a.c[0] > b.c[0];
+        if (std::fabs(a.a[1] - b.a[1]) > 0.01f) return a.a[1] < b.a[1];
+        return std::fabs(a.a[0]) > std::fabs(b.a[0]);
+    });
 }
 
-void LostPandaUniverse::sprite(vec2 p, float size, const vec3& col, float alpha, int mode, float turn, float flap) {
+void LostPandaUniverse::sprite(std::vector<SpriteInst>& out, vec2 p, float size, const vec3& col, float alpha, int mode,
+                               float param, float param2) {
     if (alpha <= 0.004f || size <= 0.f) return;
-    sprites_.push_back({{p.x, p.y, size, (float)mode}, {col.x, col.y, col.z, alpha}, {turn, flap, 0.f, 0.f}});
+    out.push_back({{p.x, p.y, size, (float)mode}, {col.x, col.y, col.z, alpha}, {param, param2, 0.f, 0.f}});
 }
 
-void LostPandaUniverse::drawSprites(const mat4& vp) {
-    if (sprites_.empty()) return;
+void LostPandaUniverse::drawSprites(const std::vector<SpriteInst>& v, bool additive) {
+    if (v.empty()) return;
+    (void)additive;
     glUseProgram(progSprite_);
-    sheetUniforms(progSprite_, 1.f);
-    setMat(progSprite_, "uVP", vp);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    setMat(progSprite_, "uVP", vp_);
+    set1f(progSprite_, "uPxPerUnit", pxPerUnit_);
     glBindVertexArray(spriteVao_);
     glBindBuffer(GL_ARRAY_BUFFER, spriteVbo_);
-    glBufferData(GL_ARRAY_BUFFER, sprites_.size() * sizeof(SpriteInst), sprites_.data(), GL_STREAM_DRAW);
-    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)sprites_.size());
-    sprites_.clear();
+    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(SpriteInst), v.data(), GL_STREAM_DRAW);
+    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)v.size());
 }
 
-void LostPandaUniverse::sheetUniforms(GLuint pr, float k) {
-    const Look& l = *look_;
-    const Season& se = season(variant_);
-    set2f(pr, "uViewC", viewC_.x, viewC_.y + lift_);
-    set2f(pr, "uViewH", viewH_.x, viewH_.y);
-    set1f(pr, "uD", (float)(C_ - xP_));
-    set1f(pr, "uCamY", viewY_);
-    set1f(pr, "uK", k);
-    set1f(pr, "uPx", 2.f * viewH_.y / world_.h);
-    set1f(pr, "uTime", time_);
-    set1f(pr, "uBeat", (float)std::fmod(beat_, 4096.0));
-    set1f(pr, "uPeak", smoothstepf(1.1f, 2.f, lv_));
-    set1f(pr, "uDream", dream_);
-    set1f(pr, "uDreamT", dreamBeat_);
-    set3f(pr, "uDisc", disc_);
-    set1f(pr, "uFold", fold_);
-    set1f(pr, "uHome", inMoon_ ? 1.f : 0.f);
-    set1f(pr, "uSnow", se.lying);
-    set3f(pr, "uLight", l.light);
-    set3f(pr, "uHaze", l.haze);
-    set3f(pr, "uSkyT", l.skyT);
-    set3f(pr, "uSkyM", l.skyM);
-    set3f(pr, "uSkyH", l.skyH);
-    set3f(pr, "uWarm", vec3(1.0f, 0.55f, 0.20f));
-    float lf[16];
-    for (int i = 0; i < 4; i++) { const vec3 c = lin(se.leaf[i]); lf[i * 4] = c.x; lf[i * 4 + 1] = c.y; lf[i * 4 + 2] = c.z; lf[i * 4 + 3] = 0.f; }
-    glUniform4fv(ugl::U(pr, "uLeaf"), 4, lf);
-}
-
-// a sheet drawn alone, then laid on the picture: its shadow, its haze, its fibres
-void LostPandaUniverse::beginSheet(GLuint pr, float k) {
-    sheet_.bind();
-    glDisable(GL_BLEND);
-    glUseProgram(pr);
-    sheetUniforms(pr, k);
-}
-
-void LostPandaUniverse::lay(const Lay& l) {
-    // its coverage, small, for the shadow (a blit heeds the scissor)
-    const GLboolean cutOut = glIsEnabled(GL_SCISSOR_TEST);
-    glDisable(GL_SCISSOR_TEST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, sheet_.fbo);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, soft_.fbo);
-    glBlitFramebuffer(0, 0, sheet_.w, sheet_.h, 0, 0, soft_.w, soft_.h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-    if (cutOut) glEnable(GL_SCISSOR_TEST);
-    world_.bind();
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(progLay_);
-    sheetUniforms(progLay_, l.k);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, sheet_.tex);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, soft_.tex);
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, fibre_);
-    glActiveTexture(GL_TEXTURE0);
-    set1i(progLay_, "uSheet", 0);
-    set1i(progLay_, "uSoft", 1);
-    set1i(progLay_, "uFib", 2);
-    set2f(progLay_, "uTexel", 1.f / sheet_.w, 1.f / sheet_.h);
-    const float u = 0.5f / viewH_.x, v = 0.5f / viewH_.y;
-    set2f(progLay_, "uDrop", l.dx * u, l.dy * v);
-    set3f(progLay_, "uHz", look_->haze);
-    set1f(progLay_, "uHazeA", l.haze);
-    set1f(progLay_, "uShadow", l.shadow);
-    set1f(progLay_, "uSoftR", l.soft * pxPerUnit_ * (float)world_.h / height_);
-    set1f(progLay_, "uBlur", l.blur * u);
-    set1f(progLay_, "uAlpha", l.alpha);
-    set1f(progLay_, "uGrain", l.grain);
-    const double ox = std::fmod((C_ - xP_) * l.k * 1080.0 / (2.0 * viewH_.y), 256.0 * 200.0);
-    set2f(progLay_, "uGrainO", (float)std::floor(ox), (float)std::floor(viewY_ * l.k * 1080.f / (2.f * viewH_.y)) + 53.f * l.k * 10.f);
-    ugl::drawFullscreen();
-}
-
-// the picture so far, half size and blurred down: the wet ground's mirror, the well's tracing paper, the lights' bloom
-void LostPandaUniverse::backMips() {
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, world_.fbo);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, back_.fbo);
-    glBlitFramebuffer(0, 0, world_.w, world_.h, 0, 0, back_.w, back_.h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-    glBindTexture(GL_TEXTURE_2D, back_.tex);
-    glGenerateMipmap(GL_TEXTURE_2D);
-}
-
-void LostPandaUniverse::drawPanda(const Pose& p, vec2 feet, float h, float face, float adult, float alpha, const vec3& light, float roll) {
-    if (alpha <= 0.003f) return;
-    const float x0 = feet.x - 0.75f * h, x1 = feet.x + 0.75f * h;
-    if (x1 < viewC_.x - viewH_.x || x0 > viewC_.x + viewH_.x) return;
-    GLuint pr = progPanda_;
-    sheet_.bind();
-    glDisable(GL_BLEND);
-    glClearColor(0, 0, 0, 0);
-    glClear(GL_COLOR_BUFFER_BIT);
-    // only its own part of the sheet, and of the picture
-    const float sx = (float)sheet_.w / (2.f * viewH_.x), sy = (float)sheet_.h / (2.f * viewH_.y);
-    const int bx = (int)((x0 - viewC_.x + viewH_.x) * sx) - 40, by = (int)((feet.y - 0.25f * h - viewC_.y - lift_ + viewH_.y) * sy) - 40;
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(bx, by, (int)((x1 - x0) * sx) + 80, (int)(1.75f * h * sy) + 80);
-    glUseProgram(pr);
-    sheetUniforms(pr, 1.f);
-    set3f(pr, "uLight", light);
-    set3f(pr, "uRim", look_->rim);
-    set2f(pr, "uPos", feet.x, feet.y);
-    set1f(pr, "uH", h);
-    set1f(pr, "uFace", face);
-    set1f(pr, "uAdult", adult);
-    set1f(pr, "uRoll", roll);
-    set4f(pr, "uA", p.turn, p.walk, p.phase, p.sit);
-    set4f(pr, "uB", p.mood, p.tilt, p.hop, p.lean);
-    set4f(pr, "uE", p.blink, p.joy, p.surprise, p.munch);
-    set4f(pr, "uF", p.arms, p.wipe, p.tear, p.hug);
-    set4f(pr, "uG", p.lookX, p.lookY, p.breath, p.climb);
-    set2f(pr, "uEars", p.earN, p.earF);
-    ugl::drawFullscreen();
-    lay({1.f, 0.f, 0.42f, 0.10f, 0.16f, -0.14f, 0.f, 0.55f, alpha});
-    glDisable(GL_SCISSOR_TEST);
-}
+// =====================================================================================================
+// The HUD
+// =====================================================================================================
 
 void LostPandaUniverse::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
+    const Look lk = lookAt(C_);
     std::vector<float> v;
     for (const HudRect& r : panels) {
-        const vec3 c = r.custom ? r.color : r.accent ? hex(season(variant_).accent) : ugl::toSrgb(look_->veil);
+        const vec3 c = r.custom ? ugl::toLinear(r.color) : r.accent ? lin(VARIANTS[wrapV(variant_)].accent) : lk.veil;
         const float a = std::min(1.f, r.alpha);
         const float qd[6][6] = {{r.x, r.y, c.x, c.y, c.z, a}, {r.x + r.w, r.y, c.x, c.y, c.z, a}, {r.x + r.w, r.y + r.h, c.x, c.y, c.z, a},
                                 {r.x, r.y, c.x, c.y, c.z, a}, {r.x + r.w, r.y + r.h, c.x, c.y, c.z, a}, {r.x, r.y + r.h, c.x, c.y, c.z, a}};
@@ -980,31 +899,41 @@ void LostPandaUniverse::drawHud(const std::vector<HudRect>& panels) {
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(v.size() / 6));
 }
 
-HudInk LostPandaUniverse::hudInk(const HudText&) {
-    HudInk i;
-    i.pale = lerp(hex(0xfff4e2), ugl::toSrgb(bridge_.ink), bridge_.amount);
-    i.deep = hex(0x241634);
-    i.accent = lerp(hex(season(variant_).accent), i.pale, 0.35f);
-    return i;
-}
-
+// The lettering, by the host (text.hpp): Nunito capitals, widely spaced, for the labels and the numbers; Fraunces'
+// soft italics for the song, the variant, the notices, and the place on the way home after the universe's name;
+// each line on a soft halo of the night's veil. The inks are the scene's (linear), toned as the post tones the
+// scene: dimmed, their highlights rolled off, to sRGB.
 void LostPandaUniverse::hudLine(const HudText& h, text::Line& out) {
-    text::Font *sans = text::font(FONT_SANS), *ital = text::font(FONT_ITAL);
-    const float b = smoothstepf(0.3f, 0.95f, bridge_.amount), dim = 1.f - dimT_ * 0.4f;
-    const vec3 ink = lerp(hex(0xfff4e2), ugl::toSrgb(bridge_.ink), b) * dim, accent = lerp(hex(season(variant_).accent), ugl::toSrgb(bridge_.ink), b) * dim;
+    text::Font* sans = text::font(FONT_SANS);
+    text::Font* ital = text::font(FONT_ITAL);
+    const float b = smoothstepf(0.3f, 0.95f, bridge_.amount), dim = 1.f - dimT_ * 0.5f;
+    auto tone = [&](const vec3& c0) {
+        vec3 c = c0 * dim;
+        for (float* v : {&c.x, &c.y, &c.z}) *v /= 1.f + std::max(*v - 0.8f, 0.f) * 0.8f;
+        return ugl::toSrgb(c);
+    };
+    auto inkOf = [&](const vec3& c) { return tone(lerp(c, bridge_.ink, b)); };
+    const vec3 cream = lin(0xf6efe2), acc = lin(VARIANTS[wrapV(variant_)].accent);
+    const vec3 ink = inkOf(cream), accent = inkOf(acc);
     const float base = h.scale * 12.f, alpha = saturate(h.alpha);
+    float halo = 0.75f; // the halo's amount
+    // a run: its size and letter spacing in pixels, moved down by dy
     auto put = [&](text::Font* f, const std::string& t, float size, float track, const vec3& c, float a, float dy = 0.f) {
         out.add(t, f, size, c, track / size, saturate(a));
         out.dy = dy;
     };
     switch (h.role) {
     case HUD_UNIVERSE: {
+        // the name in spaced capitals, then the variant and the place in italics, a little higher
         std::string name, var;
         text::splitUniverse(h.text, name, var);
         size_t n = 1;
         while (n < var.size() && ((unsigned char)var[n] & 0xC0) == 0x80) n++;
         if (!var.empty()) var = var.substr(0, n) + text::lower(var.substr(n));
-        const float sz = base * 0.95f, tr = sz * 0.28f, vsz = base * 1.3f, gap = base * 0.75f, a = saturate(0.35f + h.alpha * 1.6f);
+        const float sz = base * 0.95f, tr = sz * 0.28f, vsz = base * 1.3f, gap = base * 0.75f;
+        const float a = saturate(0.35f + h.alpha * 1.6f);
+        // (each run was placed by its own cap line; a span's spacing stays after its last letter, the gaps take it
+        // back)
         const float dy = -sz * 0.22f + text::capHeight(ital) * vsz - text::capHeight(sans) * sz;
         put(sans, name, sz, tr, ink, a);
         if (!var.empty()) {
@@ -1020,74 +949,129 @@ void LostPandaUniverse::hudLine(const HudText& h, text::Line& out) {
     case HUD_SECTION: put(sans, h.text, base * 0.9f, base * 0.45f, ink, 0.2f + h.alpha * 1.9f); break;
     case HUD_TITLE: put(ital, h.text, base * 1.65f, 0.f, ink, h.alpha * 1.3f, -base * 0.35f); break;
     case HUD_INFO: put(sans, h.text, base * 0.66f, base * 0.12f, ink, saturate(alpha * 1.3f) * 0.8f); break;
-    case HUD_LABEL: put(sans, h.text, base * 0.78f, base * 0.42f, lerp(ink, accent, 0.5f), saturate(alpha * 1.2f) * 0.92f); break;
+    case HUD_LABEL: put(sans, h.text, base * 0.78f, base * 0.42f, inkOf(lerp(cream, acc, 0.5f)), saturate(alpha * 1.2f) * 0.92f); break;
     case HUD_VALUE: put(sans, h.text, base * 1.05f, base * 0.04f, ink, alpha); break;
     case HUD_NOTICE: put(ital, h.text, base * 1.55f, 0.f, accent, alpha); break;
     case HUD_KEY: put(sans, h.text, base * 0.75f, base * 0.06f, ink, alpha); break;
-    case HUD_TOAST: put(sans, h.text, base * 1.3f, base * 0.45f, ink, alpha, -base * 0.2f); break;
-    case HUD_TOAST_SUB: put(ital, h.text, base * 1.4f, 0.f, accent, alpha * 0.9f); break;
+    case HUD_TOAST: put(sans, h.text, base * 1.3f, base * 0.45f, ink, alpha, -base * 0.2f); halo = 0.85f; break;
+    case HUD_TOAST_SUB: put(ital, h.text, base * 1.4f, 0.f, accent, alpha * 0.9f); halo = 0.85f; break;
     case HUD_DIALOG:
         if (h.scale >= 3.5f * height_ / 1080.f) put(ital, h.text, base * 1.3f, 0.f, ink, alpha, -base * 0.1f);
         else put(sans, h.text, base * 0.85f, base * 0.14f, h.accent ? accent : ink, alpha);
+        halo = 0.85f;
         break;
     default: put(sans, h.text, base * 0.85f, base * 0.12f, h.accent ? accent : ink, alpha); break;
     }
-    lettering_.glsl = sh::LETTER;
-    lettering_.p0 = vec4(lerp(ugl::toSrgb(look_ ? look_->veil : vec3(0.f)), ugl::toSrgb(bridge_.color), b), 0.8f);
-    out.lettering = &lettering_;
+    // the letters as the scene drew them, on a halo of the veil
+    text::Lettering& l = lettering_[halo > 0.8f ? 1 : 0];
+    l.glsl = shaders::LETTER_GLSL;
+    l.p0 = vec4(tone(lerp(lookAt(C_).veil * 0.8f, bridge_.color, b)), halo);
+    out.lettering = &l;
     out.alpha = saturate(fade_);
 }
 
 // =====================================================================================================
-// The drop: home breaks through
+// The pandas
 // =====================================================================================================
 
-void LostPandaUniverse::dreamLook(Look& l) const {
-    // the sky of home comes with it: jade and gold over the city, rose and violet over the woods, each sheet about as
-    // bright as the one it replaces
-    const float woods = (float)(smd(1360.0, 1385.0, C_) * (1.0 - smd(1466.0, 1482.0, C_)));
-    auto turn = [&](vec3& c, unsigned city, unsigned wood, float gain) {
-        const vec3 t = lerp(lin(city), lin(wood), woods);
-        const float k = std::clamp((ugl::luma(c) * gain + 0.012f) / std::max(0.01f, ugl::luma(t)), 0.05f, 1.6f);
-        c = lerp(c, t * k, dream_ * 0.92f);
-    };
-    turn(l.skyT, 0x0a5080, 0x4a2a9a, 1.1f);
-    turn(l.skyM, 0x0f9a90, 0xc84a9a, 1.15f);
-    turn(l.skyH, 0x58d088, 0xffa060, 1.0f);
-    turn(l.haze, 0x2aa890, 0xd870a0, 1.0f);
-    turn(l.sun, 0xffe890, 0xfff0a0, 1.05f);
-    turn(l.cloudA, 0x0f8a80, 0x8a3aa0, 1.1f);
-    turn(l.cloudB, 0xc8d868, 0xff90a0, 1.2f);
-    const float bar = std::fmod(dreamBeat_, 4.f), e = dream_ * dream_ * (3.f - 2.f * dream_);
-    l.sunX = lerpf(l.sunX, disc_.x, e);
-    l.sunY = lerpf(l.sunY, disc_.y + viewY_ * 0.05f, e);
-    l.sunR = lerpf(l.sunR, disc_.z * (1.f + 0.05f * std::exp(-bar * 1.6f) * std::cos(bar * 5.f)), e);
-    l.sunA = lerpf(l.sunA, 1.f, e);
-    l.cloud *= 1.f - 0.5f * e;
-    const vec3 warm = lerp(l.light, vec3(0.80f, 0.92f, 0.62f) * std::max(0.55f, ugl::luma(l.light)), 0.5f * dream_);
-    l.light = warm;
+void LostPandaUniverse::drawPanda(const Pose& p, vec2 feet, float h, float face, float adult, float alpha, float haze,
+                                  bool reflect, int part) {
+    if (alpha <= 0.003f) return;
+    const float x0 = feet.x - 0.75f * h, x1 = feet.x + 0.75f * h;
+    if (x1 < viewC_.x - viewH_.x || x0 > viewC_.x + viewH_.x) return;
+    const Look l = lookAt(C_ + (feet.x - xP_));
+    glUseProgram(progPanda_);
+    setMat(progPanda_, "uVP", vp_);
+    set4f(progPanda_, "uRect", x0, feet.y - (reflect ? 0.75f * h : 0.08f * h), x1, feet.y + 1.35f * h);
+    set2f(progPanda_, "uPos", feet.x, feet.y);
+    set1f(progPanda_, "uH", h);
+    set1f(progPanda_, "uFace", face);
+    set1f(progPanda_, "uPx", 1.f / pxPerUnit_);
+    set1f(progPanda_, "uAdult", adult);
+    set1f(progPanda_, "uTime", time_);
+    glUniform1i(ugl::U(progPanda_, "uPart"), part);
+    set1f(progPanda_, "uWalk", p.walk);
+    set1f(progPanda_, "uPhase", p.phase);
+    set1f(progPanda_, "uMood", p.mood);
+    set1f(progPanda_, "uBreath", p.breath);
+    // (test hook: REFALL_PANDA_TURN=sweep turns the head back and forth for ever, to look at the turn)
+    static const bool sweep = std::getenv("REFALL_PANDA_TURN") != nullptr;
+    set1f(progPanda_, "uTurn", sweep ? std::sin(time_ * 0.5f) : p.turn);
+    set1f(progPanda_, "uTilt", p.tilt);
+    set1f(progPanda_, "uBlink", p.blink);
+    set1f(progPanda_, "uSit", p.sit);
+    set1f(progPanda_, "uWipe", p.wipe);
+    set1f(progPanda_, "uTear", p.tear);
+    set1f(progPanda_, "uHop", p.hop);
+    set1f(progPanda_, "uLean", p.lean);
+    set1f(progPanda_, "uArms", p.arms);
+    set1f(progPanda_, "uJoyEyes", p.joyEyes);
+    set1f(progPanda_, "uHug", p.hug);
+    set1f(progPanda_, "uMunch", p.munch);
+    set1f(progPanda_, "uChew", p.chew);
+    set1f(progPanda_, "uSurprise", p.surprise);
+    set1f(progPanda_, "uStrength", adult > 0.5f ? 1.f : (sheet_ ? 0.f : strength_));
+    set1f(progPanda_, "uRoll", adult > 0.5f || sheet_ ? 0.f : kidRoll_);
+    set2f(progPanda_, "uLook", p.lookX, p.lookY);
+    set2f(progPanda_, "uEars", p.earN, p.earF);
+    const float night = 1.f - 0.5f * smoothstepf(0.f, 1.f, over_);
+    set3f(progPanda_, "uAmb", sheet_ ? vec3(1.f) : l.amb * night);
+    set3f(progPanda_, "uKey", sheet_ ? vec3(0.f) : l.key * night * (1.f + 0.25f * dropAmt_));
+    set3f(progPanda_, "uRimC", l.rim * night);
+    const float kl = std::sqrt(l.keyX * l.keyX + l.keyY * l.keyY) + 1e-4f;
+    set2f(progPanda_, "uKeyDir", l.keyX / kl, l.keyY / kl);
+    set1f(progPanda_, "uReflect", reflect ? l.reflect : 0.f);
+    set1f(progPanda_, "uShadow", 0.6f);
+    set1f(progPanda_, "uAlpha", alpha);
+    set1f(progPanda_, "uHaze", haze);
+    set3f(progPanda_, "uHazeC", l.fog);
+    glBindVertexArray(quadVao_);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
-float LostPandaUniverse::climbY() const {
-    if (dream_ <= 0.f || kid_.climb < 0.01f) return 0.f;
-    const float t = dreamBeat_ * 0.8f, spring = 1.f - std::exp(-6.f * t) * std::cos(7.f * t);
-    const float top = (layout::compact ? 0.6f : camY_ < -3.f ? 2.6f : 5.2f) * famS_, bars = std::min(3.f, std::floor(dreamBeat_ / 4.f));
-    const float step = bars > 0.f ? (1.f - std::exp(-std::fmod(dreamBeat_, 4.f) * 4.f)) : 1.f;
-    const float down = smoothstepf(0.f, 1.f, dream_);
-    return (top * spring + (layout::compact ? 0.f : 0.45f) * std::max(0.f, bars - 1.f + step)) * down * std::min(1.f, kid_.climb * 1.4f);
-}
-
-void LostPandaUniverse::drawDream(int plane) {
-    const float k = plane == 0 ? 0.5f : plane == 1 ? 1.f : 1.35f;
-    beginSheet(progDream_, k);
-    const float floor = GY + (float)(pathY(P_) - GY0) - viewY_, rise = climbY();
-    set1f(progDream_, "uWhich", (float)plane);
-    set1f(progDream_, "uFloor", floor + 0.15f);
-    set1f(progDream_, "uKidX", xP_ + (float)(P_ - C_) + 0.385f * kidH_);
-    set1f(progDream_, "uKidTop", rise > 0.05f ? floor + rise + kidH_ * 1.02f : floor);
-    ugl::drawFullscreen();
-    const float blurV = (float)std::min(3.0, std::fabs(camV_) / 40.0);
-    lay({k, plane == 0 ? 0.06f : 0.f, 0.42f, 0.4f, 0.4f, -0.3f, blurV * k, 0.9f, 1.f});
+// the test hook REFALL_LOSTPANDA_SHEET: the pandas alone, big, posed
+void LostPandaUniverse::drawSheet(int which) {
+    sceneT_.bind();
+    glClearColor(0.79f, 0.745f, 0.665f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    sheet_ = true;
+    const float hx = viewH_.x, hy = viewH_.y, cx = viewC_.x, cy = viewC_.y;
+    Pose b;
+    b.mood = 1.f; b.turn = 0.f; b.lookX = 0.f; b.lookY = 0.f; b.breath = 0.f;
+    if (which == 1) {
+        // as the reference: two columns, facing us above (happy, surprised), in profile below
+        const float h = 0.86f * hy;
+        Pose p = b;
+        drawPanda(p, V(cx - 0.5f * hx, cy + 0.06f * hy), h, 1.f, 0.f, 1.f, 0.f, false, 0);
+        p.surprise = 1.f;
+        drawPanda(p, V(cx + 0.5f * hx, cy + 0.06f * hy), h, 1.f, 0.f, 1.f, 0.f, false, 0);
+        p = b; p.turn = 0.7f;
+        drawPanda(p, V(cx - 0.5f * hx, cy - 0.94f * hy), h, 1.f, 0.f, 1.f, 0.f, false, 0);
+        drawPanda(p, V(cx + 0.5f * hx, cy - 0.94f * hy), h, 1.f, 0.f, 1.f, 0.f, false, 0);
+    } else {
+        // its other poses: sad sitting, wiping a tear, waving for joy, munching (facing, in profile), walking, the
+        // hug, a blink, the parents (sitting, waving)
+        const float h = 0.82f * hy;
+        Pose ps[10];
+        for (Pose& p : ps) p = b;
+        ps[0].mood = 0.1f; ps[0].sit = 1.f; ps[0].turn = 0.2f; ps[0].lookY = -0.6f; ps[0].tilt = -0.06f;
+        ps[1].mood = 0.1f; ps[1].wipe = 1.f; ps[1].tear = 0.7f; ps[1].turn = 0.2f;
+        ps[2].arms = 0.7f; ps[2].joyEyes = 1.f; ps[2].turn = 0.3f; ps[2].hop = 0.04f;
+        ps[3].munch = 1.f; ps[3].chew = 1.f; ps[3].joyEyes = 0.45f; ps[3].turn = 0.15f;
+        ps[4].munch = 1.f; ps[4].chew = 1.f; ps[4].joyEyes = 0.45f; ps[4].turn = 0.7f;
+        ps[5].mood = 0.5f; ps[5].walk = 1.f; ps[5].phase = 1.3f; ps[5].turn = 0.7f; ps[5].lookX = 1.f;
+        ps[6].hug = 1.f; ps[6].joyEyes = 1.f; ps[6].turn = 0.5f; ps[6].lean = 0.8f; ps[6].tilt = 0.12f;
+        ps[7].blink = 1.f; ps[7].mood = 0.6f; ps[7].turn = 0.1f;
+        ps[8].mood = 0.6f; ps[8].sit = 1.f; ps[8].turn = 0.3f;
+        ps[9].arms = 1.f; ps[9].joyEyes = 1.f; ps[9].turn = 0.5f;
+        for (int i = 0; i < 10; i++) {
+            const float x = cx + hx * (-0.8f + 0.4f * (float)(i % 5)), y = cy + (i < 5 ? 0.08f : -0.92f) * hy;
+            drawPanda(ps[i], V(x, y), i >= 8 ? h * 1.1f : h, i == 9 ? -1.f : 1.f, i >= 8 ? 1.f : 0.f, 1.f, 0.f, false, 0);
+        }
+    }
+    sheet_ = false;
 }
 
 // =====================================================================================================
@@ -1095,7 +1079,7 @@ void LostPandaUniverse::drawDream(int plane) {
 // =====================================================================================================
 
 void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_);
+    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1108,297 +1092,585 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
     over_ = approach(over_, overT_ >= 0.f ? saturate(overT_ / 2.5f) : 0.f, overT_ >= 0.f ? 3.f : 0.8f, dt);
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.4f, slow_);
     time_ += wdt;
-    const Season& se = season(variant_);
+    const VariantDef& vd = VARIANTS[wrapV(variant_)];
 
     // ---- Staging.
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
-    const float wp = smoothstepf(1.1f, 2.f, lv_);
-    if (music.hasSong) beat_ = music.beat;
-    else if (!f.paused) beat_ = ownBeat_ += dt * 2.0;
+    const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const bool isDrop = dropMode_ && overT_ < 0.f && (!music.hasSong || music.inDrop);
-    if (isDrop && !wasDrop_) { dropBeat0_ = std::floor(beat_ + 0.5); joy_ = 1.f; }
+    if (isDrop && !wasDrop_) {
+        // the drop: the spirits lift; lights rise all around the cub
+        joy_ = 1.f;
+        if (act_ != A_HUG) { act_ = A_HOP; actT_ = 0.f; actDur_ = 2.8f; }
+        const vec2 at = V(xP_ + (float)(P_ - C_), GY);
+        for (int i = 0; i < 16 && lights_.size() < 120; i++) {
+            Light l;
+            l.a = V(at.x + rng_.range(-4.f, 4.f), GY + rng_.range(-1.5f, 0.5f));
+            l.b = V(l.a.x + rng_.range(-2.f, 2.f), GY + rng_.range(6.f, 13.f));
+            l.ctl = V(at.x + rng_.range(-3.f, 3.f), lerpf(l.a.y, l.b.y, 0.5f));
+            l.life = rng_.range(4.f, 6.f);
+            l.age = -rng_.range(0.f, 1.2f);
+            l.size = rng_.range(0.3f, 0.5f);
+            l.seed = rng_.uniform();
+            l.col = lin(vd.light);
+            lights_.push_back(l);
+        }
+    }
     wasDrop_ = isDrop;
-    dream_ = isDrop ? std::min(1.f, dream_ + dt / 0.10f) : std::max(0.f, dream_ - dt / 0.85f);
-    if (isDrop) dreamBeat_ = (float)std::max(0.0, beat_ - dropBeat0_);
+    dropAmt_ = approach(dropAmt_, isDrop ? 1.f : 0.f, isDrop ? 2.5f : 0.6f, dt); // (the drop's colours come in on its first bars)
     swell_ = approach(swell_, 0.f, 0.5f, dt);
     joy_ = approach(joy_, 0.f, 0.22f, dt);
-    // (in a chorus the cub nods along, every two beats)
-    const float nod = std::exp(-(float)std::fmod(beat_ * 0.5, 1.0) * 5.f) * wp;
+    double beat;
+    if (music.hasSong) beat = music.beat;
+    else {
+        if (!f.paused) ownBeat_ += dt * 2.0;
+        beat = ownBeat_;
+    }
+    {
+        const float k = std::max(music.kick, kickIn_) * wp;
+        kickS_ = approach(kickS_, k, k > kickS_ ? 5.f : 1.2f, dt);
+    }
+    kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
+    // every two beats, a soft bump (a peak's nod, the fireflies winking)
+    const float half = (float)std::fmod(beat * 0.5, 1.0);
+    const float nod = std::exp(-half * 5.f) * wp;
 
-    // ---- The way, the light there.
-    travel(f, wdt);
-    Look& look = *look_;
-    look = Look::at(C_);
-    for (vec3* c : {&look.skyT, &look.skyM, &look.skyH, &look.haze}) *c = vec3(c->x * se.sky.x, c->y * se.sky.y, c->z * se.sky.z);
-    // (the season's tint, deeper at night, where the lamps would drown it)
-    const float dp = lerpf(4.f, 1.f, look.day);
-    look.light = vec3(look.light.x * std::pow(se.light.x, dp), look.light.y * std::pow(se.light.y, dp), look.light.z * std::pow(se.light.z, dp));
-    const float glowUp = 0.94f + 0.06f * smoothstepf(0.f, 1.f, lv_) + 0.06f * wp;
-    look.light = look.light * glowUp;
-    const float under = saturate(-(camY_ + 2.f) / 7.f);
-    look.sunX = std::min(look.sunX, viewC_.x + viewH_.x - 1.15f * look.sunR); // (always in the picture, on a narrow one too)
-    if (layout::compact) look.sunY += 6.f + lift_;
-    if (dream_ > 0.f) dreamLook(look);
+    // ---- The way: the game's lines -> where the cub should be.
+    bool travelling = false;
+    float speed = 0.f;
+    trainClock_ += wdt;
+    {
+        // (on the 50-line scale: the song's pace, paceLines; a break: the way as it was)
+        const float lines = f.bare ? lines_ : paceLines(game, (float)extraLines(time_));
+        if (linesShown_ >= 0 && lines < lines_ && !game.over()) {
+            // a new game: back to the rainy street (the world dimmed by the game over hides the jump)
+            placed_ = false;
+            lights_.clear();
+            kid_.sit = 0.f;
+        }
+        lines_ = lines;
+        linesShown_ = lines;
+        if (!placed_) {
+            lineTarget_ = lines >= LINES_AT[STAGES] ? pEnd_ : wayOf(lines);
+            P_ = lineTarget_;
+            C_ = std::min(P_, C_END);
+            camY_ = (float)(pathY(P_) - GY0);
+            vel_ = 0.0;
+            stroll_ = creep_ = P_;
+            linesWalk_ = lines;
+            noticeT_ = arriveT_ = 0.f;
+            // the train where it should be: gone, or the cub riding it, or its timetable starting afresh
+            boardT_ = leaveT_ = trainT_ = missedT_ = 0.f;
+            if (P_ >= XA - 0.05) { train_ = T_GONE; trainX_ = -1000.0; door_ = 0.f; P_ = std::max(P_, XA + 1.2); }
+            else if (P_ > XB - 1.0) {
+                // riding: find where the ride is from where the lines put the cub
+                const double want = (P_ - XB) / (XA - XB);
+                double lo = 0.0, hi = 1.0;
+                for (int i = 0; i < 40; i++) { const double m = 0.5 * (lo + hi); (rideF(m) < want ? lo : hi) = m; }
+                train_ = T_RIDE; rideT_ = (float)(lo * rideS()); door_ = 0.f;
+                trainX_ = XB - DOOR + (XA - XB) * rideF(lo);
+                P_ = trainX_ + DOOR;
+            } else { train_ = T_AWAY; trainX_ = XB - DOOR - 160.0; door_ = 0.f; }
+            C_ = train_ == T_RIDE ? XB + (XA - XB) * rideCamF(rideT_ / rideS()) : std::min(P_, C_END);
+            camY_ = (float)(pathY(P_) - GY0);
+            placed_ = true;
+        }
+        lineDelay_ -= wdt;
+        if (lineDelay_ <= 0.f) linesWalk_ = lines_;
+        lineTarget_ = linesWalk_ >= LINES_AT[STAGES] ? pEnd_ : wayOf(linesWalk_);
+        // where the lines would take the cub; the train decides the rest: it waits for a train at the platform's end,
+        // steps in while the doors are open, rides (the train's clock, not the lines), steps out at the terminus;
+        // lines cleared meanwhile are banked: it walks on with them afterwards
+        const bool riding = train_ == T_RIDE;
+        double target = lineTarget_;
+        double cap = pEnd_;
+        const bool onFoot = P_ < 78.0 || (P_ > XA + 2.0 && P_ < C_END - 2.0);
+        if (onFoot) target = std::max(target, std::min(stroll_, lineTarget_ + 1.3));
+        if (P_ < XB - 0.03) {
+            // before the train: as far as the platform's end, and in through the doors if they are open
+            cap = XB - 1.0;
+            if (train_ == T_WAIT && door_ > 0.95f && trainT_ < T_DOOR_S + T_DWELL && lineTarget_ >= XB - 1.01) { target = XB; cap = XB; }
+            if (P_ > XB - 0.9) { target = XB; cap = XB; }                     // (mid-step: it finishes the step)
+        } else if (P_ < XA - 0.05) {
+            target = cap = P_;                                                // aboard: the train carries it
+        } else {
+            // the terminus: out onto the platform when the doors open, then on with the banked lines
+            target = std::max(target, XA + 1.2);
+            if (train_ == T_TERM && door_ < 0.95f && P_ < XA + 0.5) cap = XA;
+        }
+        // the end: the cub sees its family, stops a moment, then runs to them
+        if (linesWalk_ >= LINES_AT[STAGES] && P_ >= C_END - 0.1) noticeT_ += wdt;
+        if (noticeT_ < 1.8f) cap = std::min(cap, C_END);
+        target = std::min(target, cap);
+        if (overT_ >= 0.f && !riding) target = std::min(target, P_);
+        const double dist = target - P_;
+        const float mood = kid_.mood;
+        const bool lineWalk = dist > 0.05;
+        // a calm pace: a stroll, a walk, a brisk walk when it has a long way to make up (never a dash)
+        // the further behind its lines, the faster it goes (a brisk walk, then a trot): the way must always be
+        // feasible within the song, however fast the lines come
+        double vmax = lineWalk ? std::min(6.5, lerpf(1.5f, 2.4f, mood) + std::max(0.0, dist - 6.0) * 0.12) : 0.45;
+        if (P_ > 79.0 && P_ < 95.0) vmax = std::min(vmax, 1.2);                 // careful on the stairs
+        if (P_ > XB - 1.0 && P_ < XB + 0.1) vmax = std::min(vmax, 1.0);        // stepping in
+        if (P_ > XA - 0.1 && P_ < XA + 1.0) vmax = std::min(vmax, 1.0);        // stepping out
+        if (noticeT_ >= 1.8f && P_ < pEnd_) vmax = 3.4;                        // running to them
+        { // (testing: with REFALL_GROW_RATE the cub keeps up with the growing lines)
+            static const double grow = std::getenv("REFALL_GROW_RATE") ? std::atof(std::getenv("REFALL_GROW_RATE")) : 0.0;
+            vmax += grow * 2.5;
+        }
+        if (!riding) {
+            const double want = std::clamp(dist * 1.1, 0.0, vmax);
+            vel_ += (want - vel_) * (1.0 - std::exp(-2.6 * wdt));
+            if (dist < 0.002 && vel_ < 0.02) vel_ = 0.0;
+            const double before = P_;
+            P_ += vel_ * wdt;
+            if (P_ > cap) { P_ = std::max(before, cap); vel_ = 0.0; }   // never past a gate
+        }
+        // the train, on its own clock
+        trainT_ += wdt;
+        switch (train_) {
+        case T_AWAY:
+            trainX_ = XB - DOOR - 160.0;
+            door_ = 0.f;
+            if (trainT_ >= T_GAP) { train_ = T_ARRIVE; trainT_ = 0.f; }
+            break;
+        case T_ARRIVE: {
+            const double u = std::min(1.0, trainT_ / (double)T_ARRIVE_S);
+            trainX_ = XB - DOOR - 130.0 * (1.0 - u) * (1.0 - u);
+            if (u >= 1.0) { train_ = T_WAIT; trainT_ = 0.f; }
+            break;
+        }
+        case T_WAIT: {
+            trainX_ = XB - DOOR;
+            // the doors stay open until the cub is aboard: the train never leaves without it
+            if (P_ < XB - 0.03 && trainT_ > T_DOOR_S + T_DWELL - 0.5f) trainT_ = T_DOOR_S + T_DWELL - 0.5f;
+            const bool closing = trainT_ > T_DOOR_S + T_DWELL;
+            door_ = std::clamp(door_ + wdt / T_DOOR_S * (closing ? -1.f : 1.f), 0.f, 1.f);
+            if (closing && door_ <= 0.f) {
+                if (P_ >= XB - 0.03) { train_ = T_RIDE; rideT_ = 0.f; }
+                else {
+                    train_ = T_OUT; trainT_ = 0.f;
+                    if (P_ > 92.0) missedT_ = 0.001f;                        // it missed it
+                }
+            }
+            break;
+        }
+        case T_OUT: {
+            // leaving without the cub, into the tunnel ahead; the next one comes after the gap
+            const double u = std::min(1.0, trainT_ / (double)T_OUT_S);
+            trainX_ = XB - DOOR + 150.0 * u * u;
+            if (u >= 1.0) { train_ = T_AWAY; trainT_ = 0.f; }
+            break;
+        }
+        case T_RIDE: {
+            rideT_ += wdt;
+            const double u = rideT_ / rideS();
+            const double x = XB - DOOR + (XA - XB) * rideF(u);
+            vel_ = (x - trainX_) / std::max((double)wdt, 1e-4);
+            trainX_ = x;
+            door_ = 0.f;
+            P_ = trainX_ + DOOR;
+            if (u >= 1.0) { train_ = T_TERM; leaveT_ = 0.f; P_ = XA; vel_ = 0.0; }
+            break;
+        }
+        case T_TERM:
+            trainX_ = XA - DOOR;
+            if (P_ > XA + 1.15) leaveT_ += wdt;
+            door_ = std::clamp(door_ + wdt / 1.0f * (leaveT_ > 0.5f ? -1.f : 1.f), 0.f, 1.f);
+            if (leaveT_ > 0.5f && door_ <= 0.f) { train_ = T_LEAVE; trainT_ = 0.f; }
+            break;
+        case T_LEAVE: {
+            const double u = trainT_ / 14.0;
+            trainX_ = XA - DOOR - 170.0 * u * u;
+            if (u >= 1.0) train_ = T_GONE;
+            break;
+        }
+        default: trainX_ = -1000.0; break;
+        }
+        if (missedT_ > 0.f) missedT_ += wdt;
+        if (missedT_ > 12.f || P_ >= XB - 0.03) missedT_ = 0.f;
+        speed = (float)std::min(vel_, 3.0);
+        travelling = !riding && (lineWalk || vel_ > 0.12);
+        { // (testing: REFALL_LOSTPANDA_TRAINX=X holds the train with its rear at screen x X, both cabs in view)
+            static const char* tx = std::getenv("REFALL_LOSTPANDA_TRAINX");
+            if (tx) trainX_ = (C_ - xP_) + std::atof(tx);
+        }
+        // the camera follows, lagging a little (the cub moves ahead on the screen while it walks); it stops at the end.
+        // On the train it keeps to the ride's own course (rideCamF: the train pulls out across the screen, the camera
+        // catches up, then leads it into the terminus), moving with it and easing out any gap left from the platform
+        const bool ridingNow = train_ == T_RIDE;
+        const double c0 = C_;
+        double cT = std::min(P_, C_END);
+        if (ridingNow) {
+            cT = XB + (XA - XB) * rideCamF(rideT_ / rideS());
+            C_ += (XA - XB) * (rideCamF(rideT_ / rideS()) - rideCamF((rideT_ - wdt) / rideS()));
+        }
+        C_ += (cT - C_) * (1.0 - std::exp(-(ridingNow ? 2.5 : 1.1) * wdt));
+        if (wdt > 0.f) camV_ = (C_ - c0) / wdt;                                // (the motion blur's speed)
+        camY_ = approach(camY_, (float)(pathY(P_) - GY0), ridingNow ? 3.f : 1.6f, wdt);
+        // the walk cycle: steps follow the ground covered (not while riding)
+        const float stride = 0.32f * kidH_;
+        if (!ridingNow) kid_.phase += (float)(vel_ * wdt) * TAU / stride;
+        kid_.walk = approach(kid_.walk, ridingNow ? 0.f : saturate(speed / 1.1f), 5.f, wdt);
+        reunion_ = smoothstepf((float)(C_END - 12.0), (float)pEnd_, (float)P_);
+        strength_ = approach(strength_, (float)smd(20.0, C_END - 30.0, P_), 0.5f, wdt);
+        munchT_ = noticeT_ > 0.f ? 0.f : std::max(0.f, munchT_ - wdt);   // (no more eating once it sees its family)
+    }
+    const Look look0 = lookAt(C_);
+    Look look = look0;
     stageAt_ = placeOf(P_);
     stageName_ = STAGE[stageAt_].name;
+    if (P_ >= C_END - 1.0 && arriveT_ > 0.f) stageName_ = "home";
 
-    // ---- The puppets.
-    updateKid(wdt, look.mood);
-    for (int i = 0; i < 2; i++) {
-        Pose& fp = i == 0 ? mom_ : dad_;
-        Pose t;
-        const float tt = time_ * (i == 0 ? 0.35f : 0.27f) + i * 2.f;
-        const bool seen = noticeT_ > 0.6f, arrived = arriveT_ > 0.f;
-        t.mood = seen ? 1.f : 0.5f;
-        t.sit = seen && (arriveT_ < 6.f || i == 1) ? 0.f : 1.f;
-        t.turn = seen ? 0.6f : 0.30f + 0.30f * std::sin(tt);
-        t.lookX = t.turn > 0.1f ? 1.f : -0.6f;
-        t.lookY = arrived ? -0.6f : seen ? -0.1f : -0.2f;
-        t.arms = seen && !arrived ? 0.9f : 0.f;
-        t.hug = arrived ? (i == 0 ? 1.f : 0.8f) : 0.f;
-        t.tilt = arrived ? -0.12f : 0.05f * std::sin(tt * 1.3f);
-        t.lean = arrived ? 0.6f : 0.f;
-        t.joy = arrived ? (std::sin(time_ * 0.31f + i * 2.1f + 1.f) > -0.4f ? 1.f : 0.f) : (seen && noticeT_ > 1.4f ? 1.f : 0.f);
-        t.hop = seen && !arrived ? 0.05f * std::fabs(std::sin(noticeT_ * 5.f + i)) : 0.f;
-        t.phase = fp.phase;
-        updatePose(fp, wdt, t, 2.5f);
+    // ---- The pandas' life.
+    updateKid(wdt, look.mood, stageAt_, travelling, speed);
+    {
+        // the family waits on the right; when the cub sees them they stand up and open their arms; then the hug
+        const bool arrived = P_ >= pEnd_ - 0.05;
+        arriveT_ = arrived ? arriveT_ + wdt : 0.f;
+        for (int i = 0; i < 2; i++) {
+            Pose& fp = i == 0 ? mom_ : dad_;
+            Pose t = fp;
+            const float tt = time_ * (i == 0 ? 0.35f : 0.27f) + i * 2.f;
+            const bool seen = noticeT_ > 0.6f;
+            t.mood = seen ? 1.f : 0.6f;
+            t.sit = (seen && arriveT_ < 4.5f) ? 0.f : 1.f;
+            t.turn = seen ? (arrived ? 0.7f : 0.3f) : 0.35f * std::sin(tt) + 0.25f;    // (their +x: toward the cub, on their left)
+            t.lookX = t.turn > 0.f ? 1.f : -1.f;
+            t.lookY = 0.f;
+            t.arms = (seen && !arrived) ? 0.85f : 0.f;
+            t.hug = (arrived && i == 0) ? 1.f : 0.f;
+            t.tilt = arrived ? 0.14f : 0.05f * std::sin(tt * 1.3f);
+            t.lean = arrived ? (i == 0 ? 0.8f : 0.4f) : 0.f;
+            t.joyEyes = arrived ? smoothstepf(0.25f, 0.75f, 0.5f + 0.5f * std::sin(time_ * 0.31f + i * 2.1f + 1.f)) : (seen ? 1.f : 0.f);
+            t.wind = 0.2f;
+            updatePose(fp, wdt, t, 1.5f);
+        }
     }
-    // the setup: the camera comes down out of the paper sky; the teardown: it rises back into it
-    viewY_ = camY_ + 11.f * (1.f - smoothstepf(0.f, 0.85f, f.setup)) + 11.f * smoothstepf(0.05f, 1.f, f.teardown);
-    // the scenery stands up out of the page as the camera comes down, and folds away at the end and in the drop
-    fold_ = std::max(dream_ * dream_ * (3.f - 2.f * dream_), std::max(1.f - smoothstepf(0.25f, 1.f, f.setup), smoothstepf(0.05f, 0.9f, f.teardown)));
-    inMoon_ = noticeT_ <= 0.f && C_ < C_END - 10.0;
-    const float rise = climbY(); // (up on its bamboo in the drop)
-    const vec2 kidFeet = V(xP_ + (float)(P_ - C_), GY + (float)(pathY(P_) - GY0) - viewY_ + rise);
-    updateBirds(wdt);
+    // the butterfly: it flutters about the cub in the fields and the forest
+    {
+        const float want = overT_ < 0.f ? look.butterfly : 0.f;
+        flyA_ = approach(flyA_, want, 0.5f, wdt);
+        const vec2 head = V(xP_ + (float)(P_ - C_), GY + kidH_ * 0.9f);
+        const vec2 goal = V(head.x + 1.6f * std::sin(time_ * 0.37f) + 0.9f * std::sin(time_ * 0.91f + 1.f) + 0.6f,
+                            head.y + 0.6f + 0.9f * std::sin(time_ * 0.53f + 2.f) + 0.4f * std::sin(time_ * 1.7f));
+        if (flyA_ < 0.02f) fly_ = V(head.x + 6.f, head.y + 3.f);
+        flyV_ = V(flyV_.x + (goal.x - fly_.x) * 2.2f * wdt, flyV_.y + (goal.y - fly_.y) * 2.2f * wdt);
+        flyV_ = V(flyV_.x * std::exp(-1.6f * wdt), flyV_.y * std::exp(-1.6f * wdt));
+        fly_ = V(fly_.x + flyV_.x * wdt, fly_.y + flyV_.y * wdt);
+        fly_.x = std::min(fly_.x, layout::LEFT_COLUMN[0] - 0.8f);
+        flyFlap_ += wdt * 14.f;
+    }
 
-    for (Scrap& s : scraps_) {
-        s.age += dt;
-        s.p = V(s.p.x + s.v.x * dt, s.p.y + s.v.y * dt);
-        s.v = V(s.v.x * std::exp(-3.f * dt), s.v.y * std::exp(-3.f * dt) - 2.f * dt);
-        s.turn += s.spin * dt;
+    // ---- Lights and motes.
+    for (Light& l : lights_) l.age += wdt * (1.f - 0.4f * slow_) + dt * 0.4f * slow_;
+    lights_.erase(std::remove_if(lights_.begin(), lights_.end(), [](const Light& l) { return l.age >= l.life; }), lights_.end());
+    for (Mote& m : motes_) {
+        m.age += dt;
+        m.p = vec2{m.p.x + m.v.x * dt, m.p.y + m.v.y * dt};
+        m.v = vec2{m.v.x * std::exp(-2.5f * dt), m.v.y * std::exp(-2.5f * dt)};
     }
-    scraps_.erase(std::remove_if(scraps_.begin(), scraps_.end(), [](const Scrap& s) { return s.age >= s.life; }), scraps_.end());
+    motes_.erase(std::remove_if(motes_.begin(), motes_.end(), [](const Mote& m) { return m.age >= m.life; }), motes_.end());
     for (auto& fd : fading_) fd.t += dt;
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > CLEAR_T; }), fading_.end());
+
+    const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
+    const float world = 1.f - smoothstepf(0.f, 0.7f, bridge);
+
+    // background sprites: the lights of hope, the snacks on their way, the fireflies
+    bgSprites_.clear();
+    fgSprites_.clear();
+    // the setup: the camera comes down out of the sky to the cub; the teardown: it rises back into the sky
+    viewY_ = camY_ + 9.f * (1.f - smoothstepf(0.f, 0.85f, f.setup) + smoothstepf(0.05f, 1.f, f.teardown));
+    const vec2 kidHead = V(xP_ + (float)(P_ - C_), GY + (float)(pathY(P_) - GY0) - viewY_ + kidH_ * 0.55f);
+    for (Light& l : lights_) {
+        if (l.age < 0.f) continue;
+        if (l.kind > 0) {
+            // red sparkles: a little comet of them along an arc from the row to the cub, twinkling and turning,
+            // melting into it at the end
+            const float u = saturate(l.age / l.life);
+            const vec2 b = kidHead;
+            auto at = [&](float uu) {
+                const float e = uu * uu * (3.f - 2.f * uu), iu = 1.f - e;
+                return V(iu * iu * l.a.x + 2.f * iu * e * l.ctl.x + e * e * b.x, iu * iu * l.a.y + 2.f * iu * e * l.ctl.y + e * e * b.y);
+            };
+            const float a = smoothstepf(0.f, 0.08f, u) * (1.f - smoothstepf(0.9f, 1.f, u)) * world;
+            const int n = l.kind == 2 ? 9 : 6;
+            for (int k = 0; k < n; k++) {
+                const float uk = u - k * 0.03f;
+                if (uk <= 0.f) break;
+                vec2 pk = at(uk);
+                const float wob = l.seed * 37.f + k * 2.3f;
+                pk.x += 0.18f * std::sin(l.age * 5.f + wob) * (k > 0);
+                pk.y += 0.18f * std::cos(l.age * 4.3f + wob) * (k > 0);
+                const float tw = 0.7f + 0.3f * std::sin(l.age * 14.f + wob);
+                const float sz = l.size * (1.9f - 0.13f * k) * (1.f - 0.4f * smoothstepf(0.85f, 1.f, u));
+                const vec3 red = k % 3 == 1 ? vec3(1.6f, 0.45f, 0.35f) : vec3(1.6f, 0.12f, 0.16f);
+                sprite(u < 0.15f ? bgSprites_ : fgSprites_, pk, sz, red, a * tw * (1.f - 0.07f * k), 7, l.age * 1.6f + wob);
+            }
+            if (u > 0.92f && !l.fed) {
+                l.fed = true;
+                joy_ = std::max(joy_, l.kind == 2 ? 0.7f : 0.3f);
+                if (l.kind == 2 && act_ != A_HUG) { act_ = A_HOP; actT_ = 0.f; actDur_ = 2.4f; }
+            }
+            continue;
+        }
+        const float u = saturate(l.age / (l.life * 0.72f));
+        const float e = u * u * (3.f - 2.f * u);
+        const float iu = 1.f - e;
+        vec2 p = V(iu * iu * l.a.x + 2.f * iu * e * l.ctl.x + e * e * l.b.x, iu * iu * l.a.y + 2.f * iu * e * l.ctl.y + e * e * l.b.y);
+        p.x += 0.25f * std::sin(l.age * 2.1f + l.seed * 9.f);
+        p.y += 0.25f * std::sin(l.age * 1.7f + l.seed * 5.f);
+        const float t = l.age / l.life;
+        const float a = smoothstepf(0.f, 0.08f, t) * (1.f - smoothstepf(0.75f, 1.f, t));
+        const float tw = 0.85f + 0.15f * std::sin(l.age * 6.f + l.seed * 20.f);
+        sprite(bgSprites_, p, l.size * (1.f + 0.3f * (1.f - t)), l.col * 1.4f, a * tw * world, 4);
+    }
+    {
+        const float n = (look.fireflies + 0.5f * dropAmt_) * world;
+        const int count = (int)std::ceil(48.f * std::min(1.f, n));
+        for (int i = 0; i < count; i++) {
+            const float s = i * 1.618f;
+            float x = viewC_.x - viewH_.x + std::fmod(s * 13.7f + 3.f, 2.f * viewH_.x);
+            x += 1.5f * std::sin(time_ * (0.11f + 0.05f * std::sin(s)) + s * 4.f) + std::fmod(-(float)C_ * 0.6f, 2.f * viewH_.x) * 0.f;
+            const float y = GY - 1.f + std::fmod(s * 7.3f, 12.f) + 1.2f * std::sin(time_ * (0.17f + 0.04f * std::cos(s)) + s);
+            float blink = 0.5f + 0.5f * std::sin(time_ * (0.8f + 0.3f * std::sin(s * 3.f)) + s * 7.f);
+            blink = blink * blink;
+            if ((i & 3) == 0) blink = std::max(blink, nod * 0.9f);
+            const float a = blink * smoothstepf((float)i, (float)i + 1.f, 48.f * std::min(1.f, n)) * (0.4f + 0.6f * kickS_ * ((i % 5) == 0));
+            sprite(bgSprites_, V(x, y), 0.32f, lerp(lin(0xd8ff90), lin(vd.light), 0.3f), a * 0.9f + 0.1f * a, 4);
+        }
+    }
+    sprites_.clear();
+    if (!f.bare) {
+        for (const Mote& m : motes_) {
+            const float t = m.age / m.life;
+            const float a = smoothstepf(0.f, 0.1f, t) * (1.f - smoothstepf(0.5f, 1.f, t)) * m.alpha;
+            sprite(sprites_, m.p, m.size * (1.f + t), m.col, a, 0);
+        }
+    }
     cells_.clear();
     if (!f.bare) buildBoard(game);
 
-    // =========================================================== the sheets
-    const float blurV = (float)std::min(3.0, std::fabs(camV_) / 40.0);
-    const double ud = C_ - xP_;
-    world_.bind();
-    glDisable(GL_BLEND);
-    glUseProgram(progSky_);
-    sheetUniforms(progSky_, 0.06f);
-    set4f(progSky_, "uSun", look.sunX, look.sunY - viewY_ * 0.05f, look.sunR, look.day);
-    set1f(progSky_, "uSunA", look.sunA);
-    set3f(progSky_, "uSunC", look.sun);
-    set3f(progSky_, "uCloudA", look.cloudA);
-    set3f(progSky_, "uCloudB", look.cloudB);
-    set1f(progSky_, "uStars", look.stars);
-    set1f(progSky_, "uCloud", look.cloud);
-    ugl::drawFullscreen();
-    // the drop's moon holds its family, waving (each its own beat); not once it has come to them
-    if (dream_ > 0.01f && inMoon_) {
-        const vec3 ml(1.0f, 0.90f, 0.72f);
-        const float mr = look.sunR;
-        for (int i = 0; i < 2; i++) {
-            Pose m;
-            const float b2 = (float)beat_ * 0.5f + i * 0.5f, w = std::fabs(std::sin(b2 * PI));
-            m.mood = 1.f; m.joy = 1.f; m.turn = i == 0 ? 0.35f : 0.15f; m.arms = 0.35f + 0.65f * w; m.tilt = 0.07f * std::sin(b2 * PI);
-            m.hop = 0.045f * w; m.breath = time_ * 2.f;
-            drawPanda(m, V(look.sunX + (i == 0 ? 0.30f : -0.32f) * mr, look.sunY - viewY_ * 0.05f - (0.66f - 0.03f * i) * mr), (i == 0 ? 1.18f : 1.04f) * mr, -1.f, 1.f, dream_, ml, 0.f);
-        }
-    }
-    const bool flat = fold_ > 0.999f && (C_ < 1330.0 || C_ > 1515.0); // (all folded: nothing on these sheets)
-    if (!flat) {
-    beginSheet(progFar_, 0.10f);
-    ugl::drawFullscreen();
-    lay({0.10f, 0.10f, 0.20f, 0.35f, 0.30f, -0.25f, 0.f, 0.7f, 1.f});
-    beginSheet(progMid_, 0.32f);
-    ugl::drawFullscreen();
-    lay({0.32f, 0.08f, 0.30f, 0.40f, 0.40f, -0.30f, blurV * 0.32f, 0.9f, 1.f});
-    }
-    if (dream_ > 0.001f) drawDream(0);
-    if (!flat) {
-    beginSheet(progNear_, 0.62f);
-    ugl::drawFullscreen();
-    lay({0.62f, 0.f, 0.42f, 0.45f, 0.45f, -0.35f, blurV * 0.62f, 1.f, 1.f});
-    }
-    backMips();
-    beginSheet(progStage_, 1.f);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, back_.tex);
-    set1i(progStage_, "uBack", 0);
-    const vec3 hall = vec3(0.96f, 0.86f, 0.74f);
-    set3f(progStage_, "uHall", hall);
-    set1f(progStage_, "uTrainX", (float)trainX_);
-    set1f(progStage_, "uDoor", door_);
-    ugl::drawFullscreen();
-    lay({1.f, 0.f, 0.45f, 0.35f, 0.30f, -0.25f, blurV, 1.f, 1.f});
-
-    const bool trainOn = std::fabs(trainX_ + 18.0 - ud) < viewH_.x + 40.0;
-    const bool inside = (train_ == T_WAIT && P_ > XB - 0.45) || train_ == T_RIDE || (train_ == T_TERM && P_ < XA + 0.45);
-    auto drawCars = [&](float nearSide) {
-        if (!trainOn) return;
-        beginSheet(progCars_, 1.f);
-        set1f(progCars_, "uTrainX", (float)trainX_);
-        set1f(progCars_, "uDoor", smoothstepf(0.f, 1.f, door_));
-        set1f(progCars_, "uNear", nearSide);
-        set1f(progCars_, "uNight", 1.f - (float)smd(560.0, 720.0, trainX_ + 18.0));
-        set1f(progCars_, "uSway", train_ == T_RIDE ? 1.6f : 0.4f);
-        ugl::drawFullscreen();
-        lay({1.f, 0.f, 0.45f, 0.25f, 0.18f, -0.18f, 0.f, 0.8f, 1.f});
+    const float dawn = (float)smd(1201.0, 1326.0, P_);
+    auto setTrain = [&](GLuint prog, float px) {
+        set1f(prog, "uTrainX", (float)trainX_);
+        set1f(prog, "uDoor", smoothstepf(0.f, 1.f, door_));
+        set1f(prog, "uTrainLit", 1.f);
+        set1f(prog, "uTrainBody", 0.55f + 0.7f * dawn);
+        // the straps swing harder the faster it runs; the motion blur over a 1/30 s shutter (the world past the
+        // camera, the tunnel's lamps past the train)
+        set1f(prog, "uSway", train_ == T_RIDE ? 1.f + 1.5f * smoothstepf(0.f, 50.f, (float)vel_) : 0.25f);
+        set1f(prog, "uBlur", (float)std::min(3.0, std::fabs(camV_) / 30.0));
+        set1f(prog, "uRunBlur", train_ == T_RIDE ? (float)std::min(3.0, std::fabs(vel_) / 30.0) : 0.f);
+        set1f(prog, "uTrainT", trainClock_);
+        set1f(prog, "uDir", train_ == T_LEAVE ? -1.f : 1.f);
+        set1f(prog, "uHead", (1.f - 0.8f * dawn) * (train_ == T_AWAY || train_ == T_GONE ? 0.f : 1.f));
+        (void)px;
     };
-    drawCars(0.f);
-    if (!inside) drawCars(1.f);
-    if (dream_ > 0.001f) drawDream(1);
-    // the light on the cub: the hour's, the hall's lamps
-    const float in2 = inside ? 0.6f : under;
-    const vec3 kl = lerp(lerp(look.light, vec3(0.62f, 0.60f, 0.62f), 0.38f), hall, in2) * (1.f - 0.35f * dream_) + vec3(1.0f, 0.92f, 0.74f) * (0.35f * dream_);
-    {
-        const float shift = (float)(C_END - C_), fy = -viewY_;
-        if (shift < 2.f * viewH_.x + 12.f) {
-            drawPanda(dad_, V(dadEndX_ + shift, GY + 0.35f * famS_ + fy), 9.4f * famS_, -1.f, 1.f, 1.f, kl, 0.f);
-            drawPanda(mom_, V(momEndX_ + shift - 0.5f * smoothstepf(0.f, 0.8f, arriveT_), GY + 0.12f * famS_ + fy), 8.4f * famS_, -1.f, 1.f, 1.f, kl, 0.f);
-        }
-        kid_.tilt += 0.05f * nod;
-        kid_.hop += travelling_ ? 0.f : 0.022f * nod;
-        const float roll = inside ? (float)std::atan((trackY(P_ + 3.0) - trackY(P_ - 3.0)) / 6.0) : 0.f;
-        drawPanda(kid_, kidFeet, kidH_, 1.f, 0.f, 1.f, kl, roll);
-        kid_.tilt -= 0.05f * nod;
-        kid_.hop -= travelling_ ? 0.f : 0.022f * nod;
-    }
-    if (inside) drawCars(1.f);
-    // the birds, the hearts, the fireflies
-    {
-        const vec2 hd = V(kidFeet.x, kidFeet.y + kidH_ * 0.9f);
-        for (const Bird& b : birds_) {
-            if (b.age < 0.f) continue;
-            const float flap = std::sin(b.flap) * (0.35f + 0.65f * b.perch) + 0.12f;
-            sprite(V(hd.x + b.p.x, hd.y + b.p.y), b.size * (0.6f + 0.4f * smoothstepf(0.f, 0.3f, b.age)) * (b.face < 0.f ? -1.f : 1.f),
-                   vec3(b.col.x * lerpf(kl.x, 1.f, 0.35f), b.col.y * lerpf(kl.y, 1.f, 0.35f), b.col.z * lerpf(kl.z, 1.f, 0.35f)),
-                   smoothstepf(0.f, 0.12f, b.age), 2, std::clamp(b.v.y * 0.07f, -0.5f, 0.5f), flap);
-        }
-        const float ff = (float)(smd(1402.0, 1440.0, P_)) * (0.8f + 0.2f * wp);
-        for (int i = 0; i < 26 && ff > 0.01f; i++) {
-            const float s = i * 1.618f, a = 0.5f + 0.5f * std::sin(time_ * (0.8f + 0.3f * std::sin(s * 3.f)) + s * 7.f);
-            float x = std::fmod(s * 13.7f - (float)(C_ - 1400.0) * 0.8f + 4000.f, 2.f * viewH_.x) + viewC_.x - viewH_.x;
-            sprite(V(x + 0.8f * std::sin(time_ * 0.3f + s * 4.f), GY + 0.6f + std::fmod(s * 7.3f, 10.f) + 0.6f * std::sin(time_ * 0.4f + s) - viewY_), 0.55f,
-                   lin(0xffe070) * 1.2f, a * a * ff, 0);
-        }
-        if (arriveT_ > 0.15f && overT_ < 0.f && !f.paused) {
-            heartT_ -= wdt;
-            if (heartT_ <= 0.f && hearts_.size() < 30) {
-                Scrap h;
-                h.p = V(rng_.range(kidEndX_ - 0.5f, dadEndX_ + 0.5f), GY + rng_.range(4.5f, 8.5f) * famS_);
-                h.life = rng_.range(3.f, 4.5f);
-                h.size = rng_.range(0.40f, 0.72f) * famS_;
-                h.spin = rng_.uniform();
-                h.col = lerp(lin(0xff7a90), lin(0xe8344e), rng_.uniform());
-                hearts_.push_back(h);
-                heartT_ = arriveT_ < 4.f ? 0.22f : 0.7f;
-            }
-        }
-        for (Scrap& h : hearts_) {
-            h.age += wdt;
-            h.p.y += wdt * (0.9f + 0.4f * h.spin);
-            const float t = h.age / h.life;
-            sprite(V(h.p.x + 0.35f * std::sin(h.age * 1.4f + h.spin * 6.f) + (float)(C_END - C_), h.p.y - viewY_), h.size * smoothstepf(0.f, 0.08f, t), h.col,
-                   1.f - smoothstepf(0.7f, 1.f, t), 3, 0.2f * std::sin(h.age * 1.5f + h.spin * 9.f));
-        }
-        hearts_.erase(std::remove_if(hearts_.begin(), hearts_.end(), [](const Scrap& h) { return h.age >= h.life; }), hearts_.end());
-        world_.bind();
-        drawSprites(vpWorld_);
-    }
-    if (dream_ > 0.001f) drawDream(2);
-    beginSheet(progFront_, 1.55f);
-    set1f(progFront_, "uKid", kidFeet.x);
-    ugl::drawFullscreen();
-    lay({1.55f, 0.f, 0.40f, 0.7f, 0.6f, -0.4f, blurV * 1.4f, 0.7f, 1.f});
-    {
-        const float out = 1.f - saturate(-camY_ / 4.f);
-        const float ride = train_ == T_RIDE ? 0.f : 1.f;
-        const float wet = look.rain * out;
-        glUseProgram(progWeather_);
-        sheetUniforms(progWeather_, 1.f);
-        set4f(progWeather_, "uRain", se.rain * wet, se.snow * out * ride, se.fall * out * ride * (1.f - 0.8f * wet), 1.f);
-        set3f(progWeather_, "uRainC", lerp(look.haze, vec3(1.f), 0.45f) * 0.6f);
-        if (out * std::max(se.rain * wet, std::max(se.snow, se.fall) * ride) > 0.01f) ugl::drawFullscreen();
-    }
-        glDisable(GL_BLEND);
-    backMips();
+    const bool trainOn = std::fabs(trainX_ + 17.0 - (C_ - xP_)) < viewH_.x + 40.0;
+    auto drawFront = [&]() {
+        if (!trainOn) return;
+        glUseProgram(progFront_);
+        set2f(progFront_, "uViewC", viewC_.x, viewC_.y);
+        set2f(progFront_, "uViewH", viewH_.x, viewH_.y);
+        set1f(progFront_, "uD", (float)C_ - xP_);
+        set1f(progFront_, "uCamY", viewY_);
+        set1f(progFront_, "uPxP", 1.f / pxPerUnit_);
+        set1f(progFront_, "uWorldA", world);
+        set1f(progFront_, "uOver", smoothstepf(0.f, 1.f, over_));
+        set3f(progFront_, "uBridgeCol", bridge_.color);
+        setTrain(progFront_, 1.f / pxPerUnit_);
+        ugl::drawFullscreen();
+    };
+    // the world shader's uniforms (the world pass, and the near bamboo's pass over the pandas)
+    auto setWorld = [&](GLuint pw, float pxp) {
+        glUseProgram(pw);
+        set2f(pw, "uViewC", viewC_.x, viewC_.y);
+        set2f(pw, "uViewH", viewH_.x, viewH_.y);
+        set1f(pw, "uPxP", pxp);
+        set1f(pw, "uD", (float)C_ - xP_);
+        set1f(pw, "uCamY", viewY_);
+        set1f(pw, "uDawn", dawn);
+        set1f(pw, "uSubLight", 1.f);
+        setTrain(pw, pxp);
+        set1f(pw, "uTime", time_);
+        set1f(pw, "uBeat", (float)std::fmod(beat, 4096.0));
+        set1f(pw, "uPeak", wp);
+        set1f(pw, "uMid", wm);
+        set1f(pw, "uDrop", std::min(1.f, dropAmt_ + swell_ * 0.3f));
+        // the world's saturation: muted while the cub is lost (its sadness), full and a little more in a drop, full
+        // again as it nears its family
+        set1f(pw, "uWorldSat", std::max(0.58f + 0.42f * reunion_, 0.58f + 0.62f * std::min(1.f, dropAmt_ + swell_ * 0.3f)));
+        set1f(pw, "uKick", kickS_);
+        set1f(pw, "uRain", look.rain);
+        set1f(pw, "uStars", look.stars);
+        set1f(pw, "uClouds", look.clouds);
+        set1f(pw, "uOver", smoothstepf(0.f, 1.f, over_));
+        set1f(pw, "uWorldA", world);
+        set1f(pw, "uSlow", slow_);
+        set3f(pw, "uSkyTop", look.skyTop);
+        set3f(pw, "uSkyHor", look.skyHor);
+        set3f(pw, "uFog", look.fog);
+        set3f(pw, "uSunCol", look.sunCol);
+        set4f(pw, "uSun", look.sunX, look.sunY - viewY_ * 0.08f, look.sunR, look.sun);
+        set3f(pw, "uBridgeCol", bridge_.color);
+        set1f(pw, "uLamp", look.lamp * (1.f + 0.15f * wp + 0.2f * dropAmt_));
+    };
+    // the cub is inside the train (behind its near side) from its door to the terminus
+    const bool inside = (train_ == T_WAIT && P_ > XB - 0.35) || train_ == T_RIDE || (train_ == T_TERM && P_ < XA + 0.35);
 
-    // =========================================================== the picture on the screen, the well, the pieces
-    const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
-    fade_ = f.fade;
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glViewport(0, 0, width_, height_);
-    glUseProgram(progPost_);
-    sheetUniforms(progPost_, 1.f);
-    set2f(progPost_, "uViewC", viewC_.x, viewC_.y);
-    set1f(progPost_, "uPx", 1.f / pxPerUnit_);
+    // =========================================================== the world (full resolution, up to 1440 lines)
+    {
+        worldT_.bind();
+        glDisable(GL_BLEND);
+        // the city's layers show until its street (at half speed) leaves the screen's left edge past 1290 along the
+        // way; the countryside's from when the works' warehouses (at 0.4) reach its right edge at 1245
+        const double ud = C_ - xP_;
+        const bool city = ud + 2.0 * (viewC_.x - viewH_.x) < 1290.0, country = ud + 2.5 * (viewC_.x + viewH_.x) > 1245.0;
+        const GLuint pw = !country ? progWorldCity_ : (!city ? progWorldCountry_ : progWorld_);
+        setWorld(pw, 2.f * viewH_.y / worldT_.h);
+        ugl::drawFullscreen();
+    }
+
+    // =========================================================== the scene (full resolution)
+    sceneT_.bind();
+    glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(world_.tex, world_.w, world_.h, width_, height_));
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, back_.tex);
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, fibre_);
-    glActiveTexture(GL_TEXTURE0);
-    set1i(progPost_, "uScene", 0);
-    set1i(progPost_, "uGlow", 1);
-    set1i(progPost_, "uFib", 2);
-    set2f(progPost_, "uTexel", 1.f / width_, 1.f / height_);
-    set3f(progPost_, "uVeil", look.veil);
-    set3f(progPost_, "uFrame", ugl::toSrgb(lerp(vec3(1.f, 0.90f, 0.74f), look.haze, 0.25f)) * 0.86f);
-    set3f(progPost_, "uBridgeC", ugl::toSrgb(bridge_.color));
-    set3f(progPost_, "uBridgeInk", ugl::toSrgb(bridge_.ink));
-    const float hw = layout::PANE_HW * (layout::compact ? 0.86f : 1.f);
-    set4f(progPost_, "uCardL", -layout::COL_X - hw, layout::HOLD_CENTER.y - 1.35f, -layout::COL_X + hw, layout::HOLD_LABEL.y + 0.62f);
-    set4f(progPost_, "uCardR", layout::COL_X - hw, layout::GAUGE_CENTER.y - layout::GAUGE_R - 1.25f, layout::COL_X + hw, layout::NEXT_LABEL.y + 0.62f);
-    const float top = layout::SCORE_ANCHOR.y + 0.55f;
-    set4f(progPost_, "uCardS", -layout::COL_X - hw, layout::SCORE_FOOT - 0.55f, -layout::COL_X + hw, top);
-    set1f(progPost_, "uFade", saturate(f.fade));
-    set1f(progPost_, "uDim", dimT_);
-    set1f(progPost_, "uOver", smoothstepf(0.f, 1.f, over_));
-    set1f(progPost_, "uBare", f.bare ? 1.f : 0.f);
-    set1f(progPost_, "uBridge", bridge);
-    set1f(progPost_, "uWell", 0.62f);
-    set1f(progPost_, "uSlow", slow_);
-    set1f(progPost_, "uSat", 1.04f + 0.08f * wp + 0.08f * dream_);
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(worldT_.tex, worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
+    set1i(progComp_, "uWorld", 0);
+    // (sharpened only when upscaled, and FSR 1 not already: a texel of 0 leaves it as it is)
+    const bool up = worldT_.h < height_ && !ugl::fsrOn();
+    set2f(progComp_, "uTexel", up ? 1.f / worldT_.w : 0.f, up ? 1.f / worldT_.h : 0.f);
     ugl::drawFullscreen();
+
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    const float dimK = (1.f - dimT_ * 0.5f) * saturate(f.fade);
+    drawSprites(bgSprites_, true);
+    // the train's near side (when the cub is not in it), the family, the cub, the train's near side over it (when it
+    // rides), the snacks reaching it, the butterfly
+    if (!inside) drawFront();
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    {
+        const float alpha = world;
+        const float fs = famS_;
+        const float shift = (float)(C_END - C_);
+        const float fy = -viewY_;
+        if (shift < 2.f * viewH_.x + 12.f) {
+            drawPanda(dad_, V(dadEndX_ + shift, GY + 0.7f * fs + fy), 6.9f * fs, -1.f, 1.f, alpha, 0.06f, false, 0);
+            drawPanda(mom_, V(momEndX_ + shift, GY + 0.35f * fs + fy), 6.6f * fs, -1.f, 1.f, alpha, 0.03f, false, 0);
+        }
+        const float ky = GY + (float)(pathY(P_) - GY0) - viewY_;
+        {
+            const double x0 = trainX_ + 17.6;
+            kidRoll_ = inside ? (float)std::atan((trackY(x0 + 17.0) - trackY(x0)) / 17.0) : 0.f;
+        }
+        kid_.tilt += 0.035f * nod;
+        drawPanda(kid_, V(xP_ + (float)(P_ - C_), ky), kidH_, 1.f, 0.f, alpha, 0.f, P_ < 80.0 || (P_ > 98.0 && P_ < XB - 0.7), 0);
+        kid_.tilt -= 0.035f * nod;
+    }
+    if (inside) drawFront();
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    // the near bamboo, in front of the way and of the pandas
+    if (C_ - xP_ + viewC_.x > 1380.0) {
+        setWorld(progNear_, 1.f / pxPerUnit_);
+        ugl::drawFullscreen();
+    }
+    // hearts rising from the pandas when they meet (on the right of the HUD, behind nothing of the board)
+    {
+        const float fs = famS_;
+        const float shift = (float)(C_END - C_);
+        if (arriveT_ > 0.15f && overT_ < 0.f) {
+            heartT_ -= wdt;
+            if (heartT_ <= 0.f && hearts_.size() < 40) {
+                const int who = rng_.irange(0, 2);
+                vec2 at = who == 0 ? V(xP_ + (float)(P_ - C_), GY + kidH_ * 0.8f)
+                        : who == 1 ? V(momEndX_ + shift, GY + 0.35f * fs + 6.6f * fs * 0.8f)
+                                   : V(dadEndX_ + shift, GY + 0.7f * fs + 6.9f * fs * 0.8f);
+                Heart h;
+                h.p = V(at.x + rng_.range(-1.2f, 1.2f), at.y + rng_.range(-0.5f, 0.8f));
+                h.life = rng_.range(3.5f, 5.f);
+                h.size = rng_.range(0.34f, 0.6f) * fs;
+                h.seed = rng_.uniform();
+                h.col = lerp(lin(0xff7a90), lin(0xe8344e), rng_.uniform());
+                hearts_.push_back(h);
+                heartT_ = arriveT_ < 4.f ? rng_.range(0.2f, 0.35f) : rng_.range(0.5f, 0.9f);
+            }
+        }
+        const float minX = layout::RIGHT_COLUMN[2] + 0.5f;
+        for (Heart& h : hearts_) {
+            h.age += wdt;
+            h.p.y += wdt * (0.6f + 0.25f * h.seed);
+        }
+        hearts_.erase(std::remove_if(hearts_.begin(), hearts_.end(), [](const Heart& h) { return h.age >= h.life; }), hearts_.end());
+        for (const Heart& h : hearts_) {
+            const float t = h.age / h.life;
+            const float a = smoothstepf(0.f, 0.08f, t) * (1.f - smoothstepf(0.55f, 1.f, t)) * world;
+            const float x = std::max(minX + h.size, h.p.x + 0.35f * std::sin(h.age * 1.4f + h.seed * 6.f));
+            sprite(fgSprites_, V(x, h.p.y), h.size * (0.8f + 0.2f * smoothstepf(0.f, 0.2f, t)), h.col, a, 6, 0.15f * std::sin(h.age * 1.5f + h.seed * 9.f));
+        }
+    }
+    drawSprites(fgSprites_, false);
+    if (flyA_ > 0.01f) {
+        std::vector<SpriteInst> fly;
+        sprite(fly, fly_, 0.32f, lerp(lin(0xfff3c0), lin(vd.accent), 0.35f), flyA_ * world, 3, 0.5f + 0.5f * std::sin(flyFlap_));
+        drawSprites(fly, false);
+    }
+    if (!f.bare) {
+        glUseProgram(progVeil_);
+        set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+        set3f(progVeil_, "uVeil", lerp(look.veil, bridge_.color, bridge));
+        set3f(progVeil_, "uRail", lerp(lin(vd.light) * 0.35f, bridge_.ink * 0.4f, bridge));
+        set1f(progVeil_, "uWellA", 0.9f + 0.07f * smoothstepf(0.1f, 0.6f, ugl::luma(look.skyHor)));
+        set1f(progVeil_, "uColA", 0.5f * world);
+        set1f(progVeil_, "uRailA", 0.5f);
+        set1f(progVeil_, "uPx", pxPerUnit_);
+        set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], -5.f, layout::LEFT_COLUMN[3]);
+        set4f(progVeil_, "uColR", 5.f, layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3]);
+        ugl::drawFullscreen();
+    }
     if (!cells_.empty()) {
         glUseProgram(progCell_);
         setMat(progCell_, "uVP", vp_);
-        set1f(progCell_, "uCellPx", pxPerUnit_);
+        set3f(progCell_, "uLightC", lerp(look.key, vec3(1.f), 0.75f));
         set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
-        set1f(progCell_, "uDimK", dimK);
-        set3f(progCell_, "uBridgeInk", ugl::toSrgb(bridge_.ink));
-        glBindTexture(GL_TEXTURE_2D, fibre_);
-        set1i(progCell_, "uFib", 0);
+        set3f(progCell_, "uBridgeInk", bridge_.ink);
+        // the eye the cubes are seen from: over the well's middle, far off, looking down a little
+        set1f(progCell_, "uEyeX", 0.f);
+        set1f(progCell_, "uEyeD", 110.f);
+        set1f(progCell_, "uTilt", 0.06f);
         glBindVertexArray(cellVao_);
         glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
         glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellInst), cells_.data(), GL_STREAM_DRAW);
-        for (float pass : {1.f, 0.f}) {
-            set1f(progCell_, "uShadowPass", pass);
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)cells_.size());
-        }
+        // their contact shadows first (on what is behind), then the cubes
+        set1f(progCell_, "uPass", 1.f);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)cells_.size());
+        set1f(progCell_, "uPass", 0.f);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)cells_.size());
     }
-    if (!f.bare) {
-        for (const Scrap& s : scraps_) sprite(s.p, s.size, ugl::toSrgb(s.col) * dimK, 1.f - smoothstepf(0.6f, 1.f, s.age / s.life), 4, s.turn, s.turn * 1.7f);
-        drawSprites(vp_);
-    }
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    drawSprites(sprites_, false);
     drawHud(f.panels);
+    fade_ = f.fade;
+    // Test hook: REFALL_LOSTPANDA_SHEET=1 draws, over everything, the pandas' model sheet big on a plain ground under a
+    // plain white light (the cub facing us happy and surprised, in profile; =2 its other poses, the parents), to set
+    // their drawing against the owner's reference (with REFALL_BARE=1 and --review-shot).
+    static const int sheet = std::getenv("REFALL_LOSTPANDA_SHEET") ? std::atoi(std::getenv("REFALL_LOSTPANDA_SHEET")) : 0;
+    if (sheet > 0) drawSheet(sheet);
     glDisable(GL_BLEND);
+
+    // ---- Post.
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, width_, height_);
+    glUseProgram(progPost_);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
+    set1i(progPost_, "uScene", 0);
+    set1f(progPost_, "uFade", saturate(f.fade));
+    set1f(progPost_, "uDim", dimT_);
+    ugl::drawFullscreen();
 }
 
 // =====================================================================================================
@@ -1407,13 +1679,13 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_lostpanda() {
     static const UniverseEntry e{
-        "LOST PANDA", "a little panda lost in the city at night, cut out of coloured paper; every cleared line takes it further on its way home, through the subway, over the river at dawn and through the bamboo forest to its family",
+        "LOST PANDA", "a little panda lost in the city at night; every cleared line takes it further on its way home, through the subway, the canal at dawn and the bamboo forest to its family",
         [] { return std::unique_ptr<Universe>(new LostPandaUniverse()); },
         // Fits most songs; the gentle, warm ones a little better.
         [](const SongLook& l) { return 0.85f + 0.15f * (1.f - l.density) + 0.1f * (1.f - l.bassWeight); },
         [] {
             std::vector<std::string> v;
-            for (const Season& s : SEASONS) v.push_back(s.name);
+            for (const VariantDef& x : VARIANTS) v.push_back(x.name);
             return v;
         }()};
     return e;
