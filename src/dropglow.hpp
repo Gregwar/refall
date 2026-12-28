@@ -24,6 +24,7 @@ struct State {
     float beat = 0.f;     // beats since the hit
     float beatSec = 0.5f; // a beat's length
     float left = 1e6f;    // beats to the end
+    bool announce = false; // it only announces the drop, and leaves in the second after the hit (--glow-announces)
     float out = 8.f;      // beats it takes to go out before that end: about 4.5 s, a third of the drop at most
 };
 State at(const Analysis& an, double songTime);
