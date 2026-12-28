@@ -241,6 +241,7 @@ void ForestUniverse::resize(int width, int height) {
     // at the full one (the plates upscaled to it by FSR 1)
     const int ph = worldLines(height_), pw = std::max(1, (int)std::lround((float)ph * width_ / height_));
     plateT_.create(pw, ph, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    printed_ = false;
     sceneT_.create(pw, ph, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     const int qw = std::max(1, width_ / 4), qh = std::max(1, height_ / 4);
     split_.reset();
@@ -1448,7 +1449,12 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     glBlendFunc(GL_ONE, GL_ONE);
     drawInst(progHalo_, haloVao_, haloVbo_, halos_.data(), halos_.size() * sizeof(Inst2), halos_.size());
 
-    // ---- The plates.
+    const float lampK = lampK_ * (1.f - slow_); // (slow motion shows the cold print)
+    // ---- The plates. (On a light machine they stay as they are while the drop's sheet is all out: it covers the print, or
+    // solid ink does)
+    const bool covered = printed_ && gfx::light() && worldSplit() <= 1 && lampK >= 1.f && dropT_ > 0.4f && f.setup >= 1.f && f.teardown <= 0.f && bridge_.amount <= 0.f;
+    printed_ = true;
+    if (!covered) {
     plateT_.bind();
     glDisable(GL_BLEND);
     glUseProgram(progBg_);
@@ -1513,8 +1519,8 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     drawInst(progMote_, haloVao_, haloVbo_, moteInst_.data(), moteInst_.size() * sizeof(Inst2), moteInst_.size());
     glBlendEquation(GL_FUNC_ADD);
     glDisable(GL_BLEND);
+    }
 
-    const float lampK = lampK_ * (1.f - slow_); // (slow motion shows the cold print)
     if (lampK > 0.001f) drawLamp(bass);
 
     split_.end({&plateT_, &sceneT_});

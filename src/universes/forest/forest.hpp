@@ -109,6 +109,7 @@ private:
            shapeVao_ = 0, shapeVbo_ = 0;
     wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target plateT_, lightT_, bloomA_, bloomB_;
+    bool printed_ = false; // (plateT_ holds a print)
     ugl::Target sceneT_;            // the drop's sheet
     // the forest's strokes, carved in the print: the dark fills, the lines
     GLuint strokeVao_[2] = {}, strokeVbo_[2] = {};
