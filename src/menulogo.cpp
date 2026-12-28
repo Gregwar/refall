@@ -48,7 +48,7 @@ struct Tilted {
         return {q.r * lerpf(1.f, 0.42f, d), q.g * lerpf(1.f, 0.32f, d), q.b * lerpf(1.f, 0.62f, d), 1.f};
     }
 };
-struct Cube { vec3 c, along, up, away; float half; Col col; float depth; }; // its middle, its axes, half its side
+struct Cube { vec3 c, along, up, away; float half; Col col; float depth; bool near; }; // its middle, its axes, half its side
 
 const char* LOGO_FS = R"(#version 330 core
 out vec4 o;
@@ -130,9 +130,11 @@ void MenuLook::logo(float cx, float cy, float s, float opening) {
         const float turn = a + v.t * SPIN + (float)i * 1.3f, nod = 0.22f * std::sin(v.t * 0.45f + (float)i * 2.1f), cn = std::cos(nod), sn = std::sin(nod);
         const vec3 at(std::cos(a) * WAY, std::sin(a) * WAY, 0.f), along(std::sin(turn), -std::cos(turn), 0.f), out(std::cos(turn), std::sin(turn), 0.f), z(0.f, 0.f, 1.f);
         const vec3 up = z * cn + out * sn, away = out * cn - z * sn;
+        // (over all the rest but behind the planet: beside it, its own trail must not cross it)
+        const bool near = at.y >= 0.f || std::hypot(at.x, at.y * f.sl) > GLOBE + 1.6f * CELL;
         for (const auto& k : q.cells) {
             const vec3 m = at + along * (((float)k[0] - q.mx) * cell) + up * (((float)k[1] - q.my) * cell);
-            cubes.push_back({m, along, up, away, 0.468f * cell, c, f.depth(m)});
+            cubes.push_back({m, along, up, away, 0.468f * cell, c, f.depth(m), near});
         }
     }
     std::sort(cubes.begin(), cubes.end(), [](const Cube& a, const Cube& b) { return a.depth < b.depth; });
@@ -147,7 +149,7 @@ void MenuLook::logo(float cx, float cy, float s, float opening) {
     };
     const auto pieces = [&](bool near) {
         for (const Cube& c : cubes) {
-            if ((c.depth >= 0.f) != near) continue;
+            if (c.near != near) continue;
             const vec3 ax[3] = {c.along, c.up, c.away};
             for (int i = 0; i < 3; i++) {
                 const vec3 n = ax[i] * (f.depth(ax[i]) < 0.f ? -1.f : 1.f);

@@ -96,20 +96,21 @@ class _View:
 
 
 def _cubes(scene, v):
-    """The pieces' cubes, far to near: (depth, middle, axes, half its side, colour)."""
+    """The pieces' cubes, far to near: (depth, middle, axes, half its side, colour, whether its piece is not behind the planet)."""
     out = []
     for (cells, (mx, my)), colour, a, turn, nod in scene.pieces:
         at, z = np.array([math.cos(a), math.sin(a), 0]) * scene.way, np.array([0, 0, 1.0])
         along, over = np.array([math.sin(turn), -math.cos(turn), 0]), np.array([math.cos(turn), math.sin(turn), 0])
         up, away = z * math.cos(nod) + over * math.sin(nod), over * math.cos(nod) - z * math.sin(nod)
+        near = at[1] >= 0 or math.hypot(at[0], at[1] * v.sl) > scene.globe + 1.6 * scene.cell  # (beside it, its trail must not cross it)
         for x, y in cells:
             m = at + along * ((x - mx) * scene.cell) + up * ((y - my) * scene.cell)
-            out.append((v.depth(m), m, (along, up, away), (0.468 if scene.seams else 0.502) * scene.cell, colour))
+            out.append((v.depth(m), m, (along, up, away), (0.468 if scene.seams else 0.502) * scene.cell, colour, near))
     return sorted(out, key=lambda c: c[0])
 
 
 def _faces(cube, v):
-    _, m, ax, half, colour = cube
+    _, m, ax, half, colour, _ = cube
     for i in range(3):
         n = ax[i] * (-1 if v.depth(ax[i]) < 0 else 1)
         if v.depth(n) <= 1e-3:
@@ -159,7 +160,7 @@ def _render(scene, W, H, cx, cy, k):
     def pieces(near):
         d = ImageDraw.Draw(im)
         for cube in cubes:
-            if (cube[0] >= 0) == near:
+            if cube[5] == near:
                 for pts, c in _faces(cube, v):
                     d.polygon(pts, fill=tuple(int(q) for q in np.clip(_mix(c, cube[4], scene.bright), 0, 255)) + (255,))
 
@@ -222,7 +223,7 @@ def outline(N, t=0.0, ss=SS):
 
     def pieces(near):
         for cube in _cubes(scene, v):
-            if (cube[0] >= 0) == near:
+            if cube[5] == near:
                 for pts, _ in _faces(cube, v):
                     d.polygon(pts, fill=0)
                     d.line(pts + pts[:1], fill=255, width=max(1, round(0.7 * w)), joint="curve")
