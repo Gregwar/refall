@@ -3,9 +3,9 @@
 // a row, each a song at a velocity fixed by the campaign data, data/campaign.tsv), the player's campaign progress
 // (levels beaten, zones cleared and best scores, per difficulty, saved in the user data folder) and a run through it.
 //
-// The player's words: a LEVEL is one song in its universe, numbered through the whole voyage (1 .. 60); a ZONE is a
-// group of levels (4 in the shipped campaign). The code and its files say "stage" for a zone and "song" for a level's
-// place in its zone. Everything here counts from 0.
+// The player knows LEVELS alone: one song in its universe each, numbered through the whole voyage (1 .. 60). The data and
+// the save files put them in groups (4 in the shipped campaign), which the code calls zones, or "stages", with a level's
+// "song" its place in its zone. Everything here counts from 0.
 #include <cstdint>
 #include <map>
 #include <algorithm>
@@ -63,8 +63,7 @@ private:
 // Progress, per difficulty. A level is "beaten" once survived to its end in a run, whatever the level the run started
 // from, with its best score (the points scored during it), the lines cleared during that best-scoring one and the most
 // lines ever cleared during it. A zone is "cleared" once its levels are all beaten (in one run or several), with the
-// best points made during it, and "perfect" once they were all survived in one run, from its first level on (a run
-// come in from the zone before counts). The run's record: the best score of a whole run.
+// best points made during it. The run's record: the best score of a whole run.
 //
 // Every level is open, always: a run starts from any of them, on any difficulty.
 //
@@ -92,7 +91,6 @@ public:
     int nextLevel(int diff) const;
     // ---- Zones.
     bool cleared(int zone, int diff) const;
-    bool perfect(int zone, int diff) const;        // a PERFECT CLEAR
     bool allBeaten(int zone, int diff) const;      // every level of the zone beaten on that difficulty (not in one run)
     bool clearedAny(int zone) const;
     int stageBest(int zone, int diff) const;       // the best points made during a cleared zone
@@ -113,13 +111,13 @@ public:
     // ---- What a run records (CampaignRun does; also the made-up progress of shots).
     void setBeaten(int zone, int song, int diff, int score, int lines = -1);
     void setCleared(int zone, int diff, int score, int lines = -1);
-    void setPerfect(int zone, int diff); // (on a cleared zone only)
     bool setRun(int diff, const RunRecord& r); // true when it beats the record
 
 private:
     struct SongRec { bool beaten = false; int best = 0, lines = -1, mostLines = -1; };
     struct StageRec {
-        bool cleared[DIFF_COUNT] = {}, perfect[DIFF_COUNT] = {};
+        bool cleared[DIFF_COUNT] = {};
+        bool perfect[DIFF_COUNT] = {}; // (said by a file of when the game told perfect clears: kept as it was, for that game)
         int best[DIFF_COUNT] = {}, lines[DIFF_COUNT] = {-1, -1, -1, -1, -1};
         std::vector<SongRec> songs[DIFF_COUNT];
     };
@@ -134,7 +132,7 @@ private:
     std::string stageKey(int stage) const; // its songs' ids, joined by commas
 };
 
-// A run through the voyage: it starts at any level and goes on, level after level, zone after zone, up to the
+// A run through the voyage: it starts at any level and goes on, level after level, up to the
 // voyage's last level, a game over or the player leaving; its score runs on throughout. The game tells it what happens
 // (a level starts, is survived, the run ends) with the game's score and lines so far; it records what that does to
 // the progress and saves it.
@@ -151,33 +149,17 @@ public:
     int best() const { return bestBefore_; }                            // the global best as the run started
 
     void levelStarted(int level, int score, int lines);
-    // The level being played ends its zone, all of whose levels were survived in this run so far: surviving it too is a
-    // PERFECT CLEAR.
-    bool perfectAhead() const;
-    // The level was survived to its end: beaten. At the end of a zone (its last level), what became of the zone.
-    struct ZoneEnd {
-        int zone = -1;                    // -1: not at a zone's end
-        bool cleared = false;             // all its levels beaten, in this run or over several
-        bool perfect = false;             // all of them in this run
-        bool first = false;               // cleared for the first time on this difficulty (or perfect for the first time)
-        bool wasCleared = false;          // it was already, as the run came into it
-        bool newBest = false;             // its best points so far (there were some before)
-        int score = 0, lines = 0;         // made during it
-        int levels = 0;                   // its levels survived in this run
-    };
-    ZoneEnd levelSurvived(int score, int lines);
+    // The level was survived to its end: beaten, and its zone cleared if all of it is.
+    void levelSurvived(int score, int lines);
     // The run is over (or left): its record kept if it is the best, and its story.
     struct End {
         int from = 0, last = 0;           // the levels it started from and stopped at
         int survived = 0;                 // how many levels it survived
-        int zones = 0, perfects = 0;      // the zones it went through to their end cleared, those with a PERFECT CLEAR
         int score = 0, lines = 0;
         bool newBest = false;             // the global best (`best`: the one before it)
         int best = 0;
         bool complete = false;            // the voyage's last level survived
         std::vector<char> firsts;         // each level survived, from `from` on: 1 when beaten for the first time
-        struct Perfect { int zone; bool first; };
-        std::vector<Perfect> perfect;     // the PERFECT CLEARs made (`first`: the first one of that zone)
     };
     End end(int score, int lines);
 
@@ -186,12 +168,9 @@ private:
     Progress* progress_ = nullptr;
     int diff_ = DIFF_NORMAL, from_ = 0, level_ = 0;
     bool survived_ = false;
-    int survivedCount_ = 0, zones_ = 0, perfects_ = 0, bestBefore_ = 0;
+    int survivedCount_ = 0, bestBefore_ = 0;
     int levelScore_ = 0, levelLines_ = 0; // the game's as the level started
-    int zoneFrom_ = 0, zoneScore_ = 0, zoneLines_ = 0; // the zone's first level in this run, the game's as it started
-    bool zoneCleared_ = false, zonePerfect_ = false;   // as the run came into it
-    int zoneBest_ = 0;
+    int zoneScore_ = 0, zoneLines_ = 0;   // the game's as the run came into the zone
     std::vector<char> firsts_;
-    std::vector<End::Perfect> perfect_;
     Progress::RunRecord record(int score, int lines) const;
 };

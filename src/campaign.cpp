@@ -221,7 +221,6 @@ int Progress::levelLines(int level, int diff) const {
     return camp_ && level >= 0 && level < camp_->levels() ? lines(camp_->zoneOf(level), camp_->songOf(level), diff) : -1;
 }
 bool Progress::cleared(int stage, int diff) const { const StageRec* r = get(stage); return r && r->cleared[diff]; }
-bool Progress::perfect(int stage, int diff) const { const StageRec* r = get(stage); return r && r->cleared[diff] && r->perfect[diff]; }
 bool Progress::clearedAny(int stage) const {
     for (int d = 0; d < DIFF_COUNT; d++)
         if (cleared(stage, d)) return true;
@@ -270,10 +269,6 @@ void Progress::setCleared(int stage, int diff, int runScore, int runLines) {
     r.cleared[diff] = true;
     played_ = (int64_t)std::time(nullptr);
 }
-void Progress::setPerfect(int stage, int diff) {
-    StageRec& r = at(stage);
-    if (r.cleared[diff]) r.perfect[diff] = true;
-}
 bool Progress::setRun(int diff, const RunRecord& r) {
     if (r.score <= runs_[diff].score) return false;
     runs_[diff] = r;
@@ -296,6 +291,7 @@ std::string Progress::stageKey(int stage) const {
 //   unlock	all	(always: a version of the game that locks levels then has them all open too)
 //   played	<seconds since the epoch>	(the last song beaten or stage cleared)
 //   stage	<stage 1..>	<DIFF>	<best run score>	<its lines>	<its songs' ids, comma separated>	[perfect]
+//     (perfect: written by the versions that told perfect clears; kept where it is, never added)
 //   songid	<video id>	<DIFF>	<best score>	<its lines>	<most lines>
 //   songid	@run	<DIFF>	<score>	<its lines>	<levels survived>	<the first one's video id>	(the best run)
 // (The last one is written as a song of no campaign: an older version keeps such a line as it is when it saves.)
@@ -348,10 +344,10 @@ void Progress::load(const std::string& path, const Campaign* camp) {
         else if (c[0] == "stage" && c.size() >= 4) {
             const int s = std::atoi(c[1].c_str()) - 1, d = diffOf(c[2]);
             if (s < 0 || s >= 100 || d < 0) continue;
-            const bool perf = c.size() >= 7 && c[6] == "perfect"; // (a column older versions ignore)
+            const bool perf = c.size() >= 7 && c[6] == "perfect"; // (the versions before it ignore it)
             if (!camp_ || (c.size() >= 6 && now(c[5]) == stageKey(s))) {
                 setCleared(s, d, std::atoi(c[3].c_str()), num(c, 4));
-                if (perf) setPerfect(s, d);
+                at(s).perfect[d] = at(s).perfect[d] || perf;
                 continue;
             }
             legacy = legacy || (c.size() < 6 && s < 12);
@@ -479,15 +475,9 @@ void CampaignRun::start(const Campaign* camp, Progress* progress, int level, int
 }
 
 void CampaignRun::levelStarted(int level, int score, int lines) {
-    const bool first = survivedCount_ == 0;
-    if (first || camp_->zoneOf(level) != camp_->zoneOf(level_)) { // into a zone
-        const int z = camp_->zoneOf(level);
-        zoneFrom_ = level;
+    if (survivedCount_ == 0 || camp_->zoneOf(level) != camp_->zoneOf(level_)) { // into a zone
         zoneScore_ = score;
         zoneLines_ = lines;
-        zoneCleared_ = progress_->cleared(z, diff_);
-        zonePerfect_ = progress_->perfect(z, diff_);
-        zoneBest_ = progress_->stageBest(z, diff_);
     }
     level_ = level;
     survived_ = false;
@@ -495,42 +485,18 @@ void CampaignRun::levelStarted(int level, int score, int lines) {
     levelLines_ = lines;
 }
 
-bool CampaignRun::perfectAhead() const {
-    const int z = zone();
-    return camp_->songOf(level_) + 1 == camp_->zoneSize(z) && camp_->songOf(zoneFrom_) == 0 && camp_->zoneOf(zoneFrom_) == z;
-}
-
 Progress::RunRecord CampaignRun::record(int score, int lines) const { return {score, lines, from_, survivedCount_}; }
 
-CampaignRun::ZoneEnd CampaignRun::levelSurvived(int score, int lines) {
-    ZoneEnd e;
-    if (survived_) return e;
+void CampaignRun::levelSurvived(int score, int lines) {
+    if (survived_) return;
     survived_ = true;
     survivedCount_++;
     const int z = zone(), song = camp_->songOf(level_);
     firsts_.push_back(!progress_->beaten(z, song, diff_));
     progress_->setBeaten(z, song, diff_, score - levelScore_, lines - levelLines_);
-    if (song + 1 >= camp_->zoneSize(z)) {
-        e.zone = z;
-        e.score = score - zoneScore_;
-        e.lines = lines - zoneLines_;
-        e.levels = level_ - zoneFrom_ + 1;
-        e.cleared = progress_->allBeaten(z, diff_);
-        e.perfect = camp_->songOf(zoneFrom_) == 0;
-        if (e.cleared) progress_->setCleared(z, diff_, e.score, e.lines);
-        if (e.perfect) progress_->setPerfect(z, diff_);
-        e.wasCleared = zoneCleared_;
-        e.first = e.cleared && (!zoneCleared_ || (e.perfect && !zonePerfect_));
-        e.newBest = e.cleared && zoneCleared_ && e.score > zoneBest_;
-        zones_ += e.cleared;
-        perfects_ += e.perfect;
-        if (e.perfect) perfect_.push_back({z, !zonePerfect_});
-    } else if (progress_->allBeaten(z, diff_)) { // (its later levels beaten before)
-        progress_->setCleared(z, diff_, score - zoneScore_, lines - zoneLines_);
-    }
+    if (progress_->allBeaten(z, diff_)) progress_->setCleared(z, diff_, score - zoneScore_, lines - zoneLines_);
     progress_->setRun(diff_, record(score, lines)); // (kept as it goes: the game may be closed any time)
     progress_->save();
-    return e;
 }
 
 CampaignRun::End CampaignRun::end(int score, int lines) {
@@ -538,10 +504,7 @@ CampaignRun::End CampaignRun::end(int score, int lines) {
     e.from = from_;
     e.last = level_;
     e.survived = survivedCount_;
-    e.zones = zones_;
-    e.perfects = perfects_;
     e.firsts = firsts_;
-    e.perfect = perfect_;
     e.score = score;
     e.lines = lines;
     e.best = bestBefore_;

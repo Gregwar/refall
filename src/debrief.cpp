@@ -1,9 +1,8 @@
 // What a run has to say when it ends, on nothing but the dark: a word, the score, large, a quiet line, the choices in
 // plain words. For a Voyage run, its path under the score, the heart of the screen, on black: a planet to a level, in the
 // colours of its universe, and what is new on it told once, quickly, as the line goes along: the levels beaten for the first
-// time, which take their colours, the perfect clears, their planets gilded. For free play, the last universe behind them,
-// alone, much darkened. The end of a Voyage run
-// and free play's game over (the debrief: a screen of its own, a key leaves it), and PERFECT CLEAR between two songs.
+// time, which take their colours. For free play, the last universe behind them, alone, much darkened. The end of a Voyage run
+// and free play's game over: a screen of its own, a key leaves it.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -31,8 +30,6 @@ constexpr float QUIET = 0.62f, OFF = 0.38f; // the quiet words', the other choic
 
 // The path's telling, in seconds: nothing new, it comes up whole; else the line goes along it.
 constexpr float PATH_AT = 0.15f, PATH_FOR = 0.95f, PULSE = 0.45f;
-// a perfect clear's gold: once the line has passed its last planet, a light over each, one after the other
-constexpr float GOLD_AT = 0.05f, GOLD_EACH = 0.09f, GOLD_FOR = 0.42f;
 constexpr float WAVE_FOR = 0.7f; // the voyage complete: a light goes along the whole of it once
 } // namespace
 
@@ -107,8 +104,7 @@ bool Menu::updateDebrief(const Input& in, float dt, Choice& out) {
 }
 
 // The moments of the debrief told between t0 and t1 (as drawPath and the score show them): each level beaten for the first
-// time as the line passes it, each planet of a new perfect clear as its light comes, a new best. A key that tells it all at
-// once: the greatest of them alone.
+// time as the line passes it, a new best. A key that tells it all at once: the greatest of them alone.
 void Menu::sayDebrief(float t0, float t1) {
     const Debrief& d = debrief_;
     const bool path = !d.free && camp_ && d.last >= d.from && d.last < camp_->levels(), all = t1 - t0 > 0.25f;
@@ -118,9 +114,6 @@ void Menu::sayDebrief(float t0, float t1) {
         const auto passed = [&](int i) { return PATH_AT + PATH_FOR * std::acos(1.f - 2.f * std::clamp((float)i / span, 0.f, 1.f)) / 3.14159265f; };
         for (int i = 0; i < (int)d.firsts.size(); i++)
             if (d.firsts[(size_t)i] && now(passed(i) + 0.01f)) say(MenuSound::PLANET, i);
-        for (const auto& f : d.perfect)
-            for (int l = f.first; f.isNew && l <= f.last; l++)
-                if (now(passed(f.last - d.from) + GOLD_AT + GOLD_EACH * (float)(l - f.first) + 0.01f)) say(MenuSound::GOLD, l - f.first);
     }
     if ((d.newBest || d.end == Debrief::COMPLETE) && now(path ? PATH_AT + PATH_FOR + 0.05f : COUNT_AT + COUNT_FOR * 0.75f)) say(MenuSound::BEST);
 }
@@ -163,9 +156,9 @@ void Menu::drawLight(float cx, float y, float half, float k, Col c, float u) {
 
 // ---- a level's planet, the menu's own
 
-void Menu::drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float gold, float glint, float next) {
+void Menu::drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float next) {
     if (alpha <= 0.004f || r <= 0.5f || !camp_ || level < 0 || level >= camp_->levels()) return;
-    look().levelPlanet((int)std::lround(fw_), (int)std::lround(fh_), level, camp_->level(level).universe, x, y, r, lit, alpha, gold, glint, next);
+    look().levelPlanet((int)std::lround(fw_), (int)std::lround(fh_), level, camp_->level(level).universe, x, y, r, lit, alpha, next);
 }
 
 // ---- the path
@@ -224,7 +217,7 @@ Menu::PathLayout Menu::pathLayout(float cx, float cy, float u) const {
 float Menu::pathTime() const {
     const Debrief& d = debrief_;
     if (d.free || !camp_) return d.newBest ? COUNT_AT + COUNT_FOR + 0.3f : 0.6f;
-    return PATH_AT + PATH_FOR + std::max({GOLD_AT + 3.f * GOLD_EACH + GOLD_FOR, PULSE, d.end == Debrief::COMPLETE ? WAVE_FOR : 0.f}) + 0.15f;
+    return PATH_AT + PATH_FOR + std::max(PULSE, d.end == Debrief::COMPLETE ? WAVE_FOR : 0.f) + 0.15f;
 }
 
 float Menu::drawPath(const PathLayout& l, float t, float out) {
@@ -233,7 +226,6 @@ float Menu::drawPath(const PathLayout& l, float t, float out) {
     const float u = l.u, r = l.r;
     bool isNew = d.newBest || d.end == Debrief::COMPLETE;
     for (char f : d.firsts) isNew = isNew || f;
-    for (const auto& f : d.perfect) isNew = isNew || f.isNew;
     const float all = sstep((t - 0.05f) / 0.4f) * out; // (it comes up)
     const int from = d.from - l.first, last = d.last - l.first;
     const int next = progress_ ? progress_->nextLevel(d.difficulty) : -1; // (the one to beat, its light round it)
@@ -266,18 +258,6 @@ float Menu::drawPath(const PathLayout& l, float t, float out) {
         const float x = l.x0 + l.step * (float)(l.per - 1);
         p.line(x, l.y0, x + 0.7f * l.step, l.y0, 2.f * u, hex(0x34374a, all * ends(x + 0.3f * l.step)), 1.f);
     }
-    // the gold of a level's planet: 1 when its perfect clear is made, its glint (< 0: none) when it has just been
-    const auto goldOf = [&](int level, float& glint) {
-        glint = -1.f;
-        for (const auto& f : d.perfect)
-            if (f.isNew && level >= f.first && level <= f.last) {
-                const float g = (passed(f.last - l.first) - GOLD_AT - GOLD_EACH * (float)(level - f.first)) / GOLD_FOR;
-                if (g <= 0.f) return 0.f;
-                if (g < 1.f) glint = g;
-                return 1.f;
-            }
-        return progress_ && progress_->perfect(camp_->zoneOf(level), d.difficulty) ? 1.f : 0.f;
-    };
     // the planets
     for (int i = 0; i < l.count; i++) {
         const int level = l.first + i;
@@ -286,13 +266,11 @@ float Menu::drawPath(const PathLayout& l, float t, float out) {
         l.at((float)i, x, y);
         const bool run = i >= from && i <= last, lost = i == last && !d.lastSurvived;
         const float a = all * ends(x);
-        float glint;
-        const float gold = goldOf(level, glint);
         const float beckons = level == next && (run || !progress_->levelBeaten(level, d.difficulty)) ? 0.75f + 0.25f * std::sin(t * 3.f) : 0.f;
         if (!run) { // the voyage round the run: small, quiet, its levels as they are
             const bool done = progress_ && progress_->levelBeaten(level, d.difficulty);
             p.circle(x, y, 0.62f * r + 3.f * u, hex(0x000000, a));
-            drawLevelPlanet(level, x, y, 0.62f * r, done ? 1.f : 0.f, 0.45f * a, done ? gold : 0.f, -1.f, beckons);
+            drawLevelPlanet(level, x, y, 0.62f * r, done ? 1.f : 0.f, 0.45f * a, beckons);
             continue;
         }
         const float since = passed(i), come = sstep(since / 0.25f); // (as the line passes, it comes forward)
@@ -308,7 +286,7 @@ float Menu::drawPath(const PathLayout& l, float t, float out) {
         }
         p.circle(x, ry, rr + 4.f * u, hex(0x000000, a)); // (the line stops short of it)
         const float lit = lost ? 0.f : first && isNew ? sstep(since / PULSE) : 1.f; // (its colours come, the first time)
-        drawLevelPlanet(level, x, ry, rr, lit, a * lerpf(0.45f, 1.f, come), lost ? 0.f : gold, glint, lost ? beckons * come : 0.f);
+        drawLevelPlanet(level, x, ry, rr, lit, a * lerpf(0.45f, 1.f, come), lost ? beckons * come : 0.f);
         if (lost) p.ring(x, ry, rr + 9.f * u, 2.5f * u, withA(INK, 0.9f * a * come));
     }
     // the numbers: the first, the last
@@ -445,35 +423,6 @@ void Menu::drawDebrief(int w, int h) {
         if (portrait_) yc += down;
         else x += cw[i] + gapc;
     }
-}
-
-// PERFECT CLEAR, between two songs, on the black: its levels' planets as the debrief's path shows them, one after the
-// other, then the gold going over them; the two words over them.
-void Menu::drawPerfectClear(int w, int h, float t, float alpha, int first, int count) {
-    if (alpha <= 0.f || t <= 0.f || count <= 0) return;
-    Painter& p = paint_;
-    p.begin(w, h);
-    fw_ = (float)w; // (the look's planets ask for the frame's size)
-    fh_ = (float)h;
-    const bool tall = h > w;
-    const float u = tall ? w / 1080.f : std::min(w / 1920.f, h / 1080.f), cx = w * 0.5f, cy = h * (tall ? 0.46f : 0.5f) + 56 * u;
-    const float step = std::min(202.f * u, (tall ? 860.f : 1620.f) * u / (float)std::max(1, count - 1)), r = std::min((tall ? 52.f : 58.f) * u, 0.345f * step);
-    const float x0 = cx - 0.5f * step * (float)(count - 1), x1 = x0 + step * (float)(count - 1);
-    float size = 92.f * u;
-    size *= std::min(1.f, 0.86f * w / std::max(1.f, p.width(F::JOSEFIN_LIGHT, "PERFECT CLEAR", size, 0.28f)));
-    p.text(F::JOSEFIN_LIGHT, "PERFECT CLEAR", cx, cy - r - 92 * u, size, withA(GOLD, sstep((t - 0.1f) / 0.4f) * alpha), 0, 0.28f);
-    constexpr float EACH = 0.11f; // (from a planet to the next)
-    p.line(x0, cy, x0 + (x1 - x0) * sstep(t / (EACH * (float)count + 0.1f)), cy, 3.f * u, hex(0xb9bccb, alpha), 1.f);
-    for (int i = 0; i < count; i++) {
-        const float since = t - EACH * (float)i, come = sstep(since / 0.25f), x = x0 + step * (float)i;
-        if (come <= 0.f) continue;
-        const float bump = since < PULSE ? std::sin(3.14159265f * std::clamp(since / PULSE, 0.f, 1.f)) : 0.f;
-        const float y = cy - 0.16f * r * bump, rr = r * (1.f + 0.13f * bump) * (0.62f + 0.38f * come);
-        p.circle(x, y, rr + 4.f * u, hex(0x000000, alpha * come));
-        const float g = (t - EACH * (float)count - 0.05f - GOLD_EACH * (float)i) / GOLD_FOR;
-        drawLevelPlanet(first + i, x, y, rr, 1.f, alpha * come, g > 0.f ? 1.f : 0.f, g > 0.f && g < 1.f ? g : -1.f);
-    }
-    p.end();
 }
 
 // Free play without the menu (songs given on the command line): a game over told over the game, the song playing on.

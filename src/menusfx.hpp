@@ -10,13 +10,13 @@ class AudioEngine;
 // What the menu has to say (Menu::takeSounds), a frame's.
 struct MenuSound {
     enum Kind {
-        MOVE, VALUE, PLANET, GOLD, // one a note (0 .. NOTES - 1): the focus moved; a value changed; the debrief: a level beaten for the first time, a perfect clear's light on a planet
+        MOVE, VALUE, PLANET, // one a note (0 .. NOTES - 1): the focus moved; a value changed; the debrief: a level beaten for the first time
         CONFIRM, BACK, ON, OFF, REFUSED,
         WIDE, DIVE,                // the whole voyage opens; the camera goes down to a level
         START, BEST,               // a run starts; the debrief's new best
         KINDS
     };
-    static constexpr int NOTES = 8, NOTED = GOLD + 1;
+    static constexpr int NOTES = 8, NOTED = PLANET + 1;
     Kind kind = MOVE;
     int note = 0;     // (any: folded back into the notes there are, going up then down)
     float gain = 1.f;

@@ -69,14 +69,14 @@ layout(location = 1) in vec4 iA; // x, y, r, kind
 layout(location = 2) in vec4 iB; // seed, lit, ringed, turn
 layout(location = 3) in vec4 iC; // alpha, c1
 layout(location = 4) in vec3 iD; // c2
-layout(location = 5) in vec4 iE; // gold, glint, its tilt when ringed, the next one to beat
+layout(location = 5) in vec2 iE; // its tilt when ringed, the next one to beat
 uniform vec2 uRes;
 out vec2 vL;
 flat out vec4 vA, vB, vC;
 flat out vec3 vD;
-flat out vec4 vE;
+flat out vec2 vE;
 void main() {
-    float m = iA.w < 0.5 ? iA.z + 1.5 : iA.w < 1.5 ? iA.z + 2.0 : iA.z * max(mix(1.16, 1.72, iB.z), 1.0 + 0.60 * max(iE.x, iE.w)) + 3.0;
+    float m = iA.w < 0.5 ? iA.z + 1.5 : iA.w < 1.5 ? iA.z + 2.0 : iA.z * max(mix(1.16, 1.72, iB.z), 1.0 + 0.60 * iE.y) + 3.0;
     vL = aP * m;
     vA = iA; vB = iB; vC = iC; vD = iD; vE = iE;
     vec2 p = iA.xy + vL;
@@ -87,7 +87,7 @@ const char* BODY_FS = R"(#version 330 core
 in vec2 vL;
 flat in vec4 vA, vB, vC;
 flat in vec3 vD;
-flat in vec4 vE;
+flat in vec2 vE;
 uniform sampler2DArray uFaces; // FACE_FS's, a level to a layer
 // a colour as a cool dark grey, lighter or darker than `mid`'s as it is
 vec3 grey(vec3 c, vec3 mid) { return clamp(0.40 + 0.55 * dot(c - mid, vec3(0.30, 0.59, 0.11)), 0.22, 0.62) * vec3(0.955, 0.935, 1.08); }
@@ -107,11 +107,11 @@ void main() {
         o = vec4(c * cv * alpha, cv * alpha);
     } else { // a little planet: its face, its ring, how far its level has gone
         vec2 l = vL / R;
-        float sd = vB.x, lit = vB.y, next = vE.w, px = 1.0 / R;
+        float sd = vB.x, lit = vB.y, next = vE.y, px = 1.0 / R;
         #define H(k) fract(sin(sd * 12.9898 + (k) * 78.233) * 43758.5453)
         #define EDGE(x) smoothstep(-0.7, 0.7, (x) / max(fwidth(x), 1e-5))
         const vec3 WARM = vec3(1.0, 0.953, 0.863), NIGHT = vec3(0.130, 0.098, 0.335);
-        float tilt = vB.z > 0.5 ? vE.z : (H(1.0) < 0.5 ? -1.0 : 1.0) * (0.14 + 0.36 * H(2.0)), ct = cos(tilt), st = sin(tilt);
+        float tilt = vB.z > 0.5 ? vE.x : (H(1.0) < 0.5 ? -1.0 : 1.0) * (0.14 + 0.36 * H(2.0)), ct = cos(tilt), st = sin(tilt);
         vec2 e = vec2(l.x * ct + l.y * st, l.y * ct - l.x * st); // (its own upright)
         float z = sqrt(max(0.0, 1.0 - dot(l, l))), cover = clamp(R - d + 0.5, 0.0, 1.0);
         float cr = cos(vB.w), sr = sin(vB.w);
@@ -192,19 +192,8 @@ void main() {
         c = mix(c, WARM, 0.10 * smoothstep(0.75, 1.0, ln));
         c = mix(c, air, 0.60 * pow(1.0 - z, 2.4) * light * (face == 2 || face == 6 ? 0.25 : 1.0));
         c *= mix(vec3(0.22, 0.17, 0.46), vec3(1.0), max(light, day));
-        // one of a perfect clear's: a gold rim, thin, a warmer light; as it takes them, a glint going across uncovers them
-        float across = dot(l, vec2(0.92, 0.39)), at = vE.y * 3.0 - 1.5, seen = vE.x, pass = 0.0;
-        if (vE.y >= 0.0) {
-            seen *= smoothstep(at + 0.25, at - 0.25, across);
-            pass = exp(-pow((across - at) / 0.22, 2.0)) * vE.x;
-        }
-        vec3 gilt = mix(vec3(0.93, 0.62, 0.16), vec3(1.0, 0.90, 0.56), smoothstep(-0.9, 0.7, dot(l, vec2(-0.62, -0.78))));
-        c = mix(c, c * vec3(1.10, 1.0, 0.80) + vec3(0.05, 0.03, 0.0), 0.5 * seen);
-        float band = max(0.085, min(2.0 / R, 0.20));
-        c = mix(c, gilt, seen * smoothstep(1.0 - band - px, 1.0 - band + px, length(l)));
-        c = mix(c, vec3(1.0, 0.94, 0.70), 0.85 * pass);
         // not beaten yet: the same world in grey, a gold edge to the one to beat; its colours then come across it
-        float w = max(0.075, 2.0 * px), shown = smoothstep(0.30, -0.30, across - (lit * 3.2 - 1.6));
+        float w = max(0.075, 2.0 * px), shown = smoothstep(0.30, -0.30, dot(l, vec2(0.92, 0.39)) - (lit * 3.2 - 1.6));
         vec3 bare = mix(bone, vec3(0.93, 0.93, 1.0), 0.30 * pow(1.0 - z, 2.4) * light) * mix(vec3(0.24, 0.20, 0.42), vec3(1.0), light);
         bare = mix(bare, mix(c1, vec3(1.0, 0.86, 0.48), 0.88), next * smoothstep(1.0 - w - px, 1.0 - w + px, length(l)));
         c = mix(bare, c, shown);
@@ -232,11 +221,10 @@ void main() {
         o = mix(o, vec4(c, 1.0), cover);
         o = o * (1.0 - front.a) + front;
         float off = max(d - R, 0.0) / R;
-        // (its air; the light round the next one to beat; the gold's halo, close)
+        // (its air; the light round the next one to beat)
         float side = smoothstep(-1.0, 0.85, dot(l / max(length(l), 1e-3), vec2(-0.707, -0.707)));
-        o.rgb += air * 0.34 * lit * side * exp(-off / 0.045) * (1.0 - o.a) * (1.0 - seen);
+        o.rgb += air * 0.34 * lit * side * exp(-off / 0.045) * (1.0 - o.a);
         o.rgb += vec3(1.0, 0.80, 0.46) * next * 0.80 * exp(-off / 0.18) * smoothstep(0.58, 0.25, off) * (1.0 - o.a);
-        o.rgb += vec3(1.0, 0.74, 0.26) * (0.55 * seen + 0.75 * pass) * exp(-off / 0.13) * smoothstep(0.54, 0.30, off) * (1.0 - o.a);
         o *= alpha;
     }
 }
@@ -309,7 +297,7 @@ void MenuLook::make() {
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (void*)0);
     glBindBuffer(GL_ARRAY_BUFFER, inst_);
-    static const GLint SIZE[5] = {4, 4, 4, 3, 4};
+    static const GLint SIZE[5] = {4, 4, 4, 3, 2};
     size_t at = 0;
     for (GLuint i = 0; i < 5; i++) {
         glEnableVertexAttribArray(1 + i);
@@ -390,25 +378,25 @@ void MenuLook::face(int i) {
 }
 
 // A level's planet: its face, its ring and its moon go by its number, so that it never changes.
-void MenuLook::planet(int i, Col own, float x, float y, float r, float lit, float alpha, float gold, float glint, float next) {
+void MenuLook::planet(int i, Col own, float x, float y, float r, float lit, float alpha, float next) {
     const PlanetBody b = PlanetBody::of(i);
     r *= b.size;
     face(i);
     const Col base = worldOf(own, 0), pair = worldOf(own, 1), mc = mixc(hex(0xa9a6c2), hex(0xd9d3ea), lit);
     const float turn = v.t * 0.10f * (i % 2 ? 1.f : -1.f) + (float)i * 1.7f, th = v.t * 0.25f + (float)i * 2.f;
     const Body moon{x + PlanetBody::MOON_WAY * r * std::cos(th), y - 0.30f * r * std::cos(th) + 0.36f * r * std::sin(th), PlanetBody::MOON * r, BALL, 0, 1, 0, 0, alpha,
-                    {mc.r, mc.g, mc.b}, {mc.r, mc.g, mc.b}, 0, -1, 0, 0};
+                    {mc.r, mc.g, mc.b}, {mc.r, mc.g, mc.b}, 0, 0};
     if (b.mooned && std::sin(th) < 0.f) body(moon); // (gone behind)
-    body({x, y, r, PLANET, (float)faceSeed(i), lit, b.ringed ? 1.f : 0.f, turn, alpha, {base.r, base.g, base.b}, {pair.r, pair.g, pair.b}, gold, glint, b.tilt, next});
+    body({x, y, r, PLANET, (float)faceSeed(i), lit, b.ringed ? 1.f : 0.f, turn, alpha, {base.r, base.g, base.b}, {pair.r, pair.g, pair.b}, b.tilt, next});
     if (b.mooned && std::sin(th) >= 0.f) body(moon);
 }
 
-void MenuLook::levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha, float gold, float glint, float next) {
+void MenuLook::levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha, float next) {
     U = h > w ? (float)w / 1080.f : std::min((float)w / 1920.f, (float)h / 1080.f);
     VW = (float)w / U;
     VH = (float)h / U;
     v.t = m.time_;
-    planet(level, palette(universeCol(universeName(universe))), x, y, r, lit, alpha, gold, glint, next);
+    planet(level, palette(universeCol(universeName(universe))), x, y, r, lit, alpha, next);
     flush();
 }
 
@@ -434,7 +422,7 @@ void MenuLook::stars() {
                                      : v.portrait ? y > TOP + 0.24f * (BOT - TOP) + 270 : std::fabs(x - VW * 0.5f) < 340 && y > 520;
         const float a = page > 0.5f ? 1.f - 0.75f * ss(0.5f, 1.f, page) * (y > 90 && (v.portrait || (x > 100 && x < 1500)) ? 1.f : 0.f) : words ? 1.f - ss(0.5f, 1.f, on > 0.5f ? on : home) : 1.f;
         const Col c = near ? hex(0xfff3dc) : hex(0x8d80e0);
-        body({x * U, y * U, (near ? 3.4f : 1.7f) * U, STAR, 0, 1, 0, 0, a, {c.r, c.g, c.b}, {c.r, c.g, c.b}, 0, -1, 0, 0});
+        body({x * U, y * U, (near ? 3.4f : 1.7f) * U, STAR, 0, 1, 0, 0, a, {c.r, c.g, c.b}, {c.r, c.g, c.b}, 0, 0});
     }
     flush();
 }
