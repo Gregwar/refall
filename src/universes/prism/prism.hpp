@@ -32,6 +32,9 @@ private:
     prism_silk::Silk silk_;
     vec3 play_[7];           // its colors, the variant's
     float foot_ = -9.f, tall_ = 1.f;
+    // what the blocks give it, on the right, on the left: how much, how much of its color, their color from the foot up
+    float gives_[2] = {0.f, 0.f}, own_[2] = {0.f, 0.f};
+    vec3 glass_[14];
     void stack(const Game& g, float dt);
 
     // ---- The pieces.

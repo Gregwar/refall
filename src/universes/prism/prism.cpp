@@ -1,7 +1,8 @@
 // PRISM: a black, empty room, a stack of clear glass, and the light that comes out of it.
 //
 // The light is one thing, the silk (silk.hpp): a veil of luminous color that flows out of the stack's low rows on both
-// sides, under the HUD's columns and up beside them, folding slowly over itself. Each variant is its own play of colors
+// sides, under the HUD's columns and up beside them, folding slowly over itself: none from an empty well, more with the
+// blocks on each side, in part in their colors. Each variant is its own play of colors
 // (CRYSTAL the whole spectrum, ROSE QUARTZ from rose to gold, AURORA from green to violet, TUNGSTEN from red to amber,
 // MOONLIGHT from blue to silver). The pieces are clear glass in seven pure colors, each one form: a bright crisp edge, a
 // fine bevel, a light that wanders inside; they read in the dark whatever the silk does. The well is three hairlines.
@@ -54,6 +55,9 @@ const LookDef LOOKS[] = {
     {"AURORA", 0xaaffd8, 0xdcf0ea, 0x8fffd0, {0x18d0f8, 0xf8d420, 0x9c54ff, 0x18e070, 0xff3850, 0x3468ff, 0xff8020},
      {0x10ff70, 0x00f0a0, 0x00d8d8, 0x10a0ff, 0x4060ff, 0x8038ff, 0xc828ff}},
 };
+constexpr int ROWS = 8;       // the rows the silk takes its light from
+constexpr float FULL = 16.f;  // so many blocks in a half of the well give all of it
+constexpr float TINT = 0.80f; // how much of its color is theirs
 constexpr int COUNT = (int)(sizeof(LOOKS) / sizeof(LOOKS[0]));
 
 vec3 lin(unsigned v) { return ugl::toLinear(vec3(((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f)); }
@@ -276,6 +280,38 @@ void PrismUniverse::stack(const Game& g, float dt) {
     const float h = (float)std::max(1, rows), k = first_ ? 1.f : 1.f - std::exp(-dt * 1.5f);
     foot_ += (BOTTOM + 0.35f + h * 0.28f - foot_) * k;
     tall_ += (0.35f + h * 0.2f - tall_) * k;
+    // the light comes out of the blocks: none from an empty well, a thread from the first piece, all of it from a stack of
+    // a few rows; on each side its own half's, in part in the color of its outermost blocks, from the foot up
+    int top = 0;
+    for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int x = 0; x < Game::W; x++) if (g.cell(x, y).type >= 0) top = std::max(top, Game::H - y);
+    const float kc = first_ ? 1.f : 1.f - std::exp(-dt * 0.9f);
+    for (int s = 0; s < 2; s++) {
+        float n = 0.f;
+        vec3 row[ROWS];
+        float has[ROWS] = {};
+        for (int r = 0; r < std::min(top, ROWS); r++)
+            for (int i = 0, seen = 0; i < Game::W / 2; i++) {
+                const int type = g.cell(s ? i : Game::W - 1 - i, Game::H - 1 - r).type;
+                if (type < 0) continue;
+                n += 1.f;
+                if (seen++ < 2) { const float w = seen == 1 ? 1.f : 0.15f; row[r] = row[r] + tint_[type] * w; has[r] += w; }
+            }
+        const float a = std::pow(saturate(n / FULL), 0.65f);
+        gives_[s] += (a - gives_[s]) * (first_ ? 1.f : 1.f - std::exp(-dt * 1.8f));
+        if (n <= 0.f) continue; // (fading, it keeps its color)
+        const int high = std::max(1, std::min(top, ROWS));
+        for (int i = 0; i < 7; i++) {
+            const float at = i / 6.f * (high - 1);
+            vec3 c;
+            float w = 0.f;
+            for (int r = 0; r < high; r++) { const float q = std::exp(-(r - at) * (r - at) * 2.5f) + 0.0005f; c = c + row[r] * q; w += has[r] * q; }
+            vec3& to = glass_[s * 7 + i];
+            const vec3 want = c * (1.f / std::max(w, 1e-4f));
+            to = own_[s] <= 0.f ? want : lerp(to, want, kc);
+        }
+        own_[s] = 1.f;
+    }
 }
 
 void PrismUniverse::onEvent(const GameEvent& ev, const Game&) {
@@ -374,7 +410,15 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
         s.free = layout::compact ? -3.f : 0.75f * s.clear.x;
         s.way = layout::compact ? -2.2f : 1.f;
         if (layout::compact) s.open *= 0.7f; // (it falls behind the section's name there)
-        silk_.draw(s, play_);
+        vec3 colors[14];
+        for (int i = 0; i < 14; i++) {
+            // (one stop in two is the blocks', the others the variant's: both stay pure; what greys in between is made pure)
+            vec3 c = lerp(play_[i % 7], glass_[i], (i % 7 % 2 ? TINT : 0.12f) * own_[i / 7]);
+            const float hi = std::max(c.x, std::max(c.y, c.z)), lo = std::min(c.x, std::min(c.y, c.z)), off = 0.8f * lo;
+            colors[i] = (c - vec3(off)) * (hi / std::max(hi - off, 1e-4f));
+        }
+        s.side[0] = gives_[0]; s.side[1] = gives_[1];
+        silk_.draw(s, colors);
     }
 
     // ---- the room, the silk in it, the well

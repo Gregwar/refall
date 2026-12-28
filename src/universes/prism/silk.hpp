@@ -22,12 +22,12 @@ layout(location = 3) in vec2 aWave;  // its own seed, how deep its folds
 uniform vec4 uView;                  // center, half extents
 uniform vec3 uTime;                  // the clock, how much it is drawn together (a drop), how far from the stack it goes free
 uniform vec4 uClear;                 // the HUD's columns: how wide (from the well), their feet (left, right); the way under them
-uniform vec3 uPal[7];
+uniform vec3 uPal[14];               // its colors across it, from the foot up: the right side's, the left's
 centroid out vec3 vC;
 vec3 pal(float x) {
     float t = clamp(x, 0.0, 1.0) * 6.0;
-    int i = int(min(floor(t), 5.0));
-    return mix(uPal[i], uPal[i + 1], t - float(i));
+    int i = int(min(floor(t), 5.0)), o = aAt.w > 0.0 ? 0 : 7;
+    return mix(uPal[o + i], uPal[o + i + 1], t - float(i));
 }
 void main() {
     float s = aUv.x, v = aUv.y, t = uTime.x * 0.30 + aWave.x * 20.0;
@@ -68,6 +68,7 @@ struct State {
     float flare = 0.f;           // a cleared row's breath
     float gather = 0.f;          // drawn together, before a drop
     float open = 1.f;            // how much of it there is
+    float side[2] = {1.f, 1.f};  // how much of it the blocks give, on the right, on the left
     double beat = 0.0;
     float foot = -9.f, tall = 1.f; // where it leaves the stack, half its height there
     vec4 clear;                  // (uClear)
@@ -129,7 +130,7 @@ public:
     }
     GLuint texture() const { return target_.tex; }
 
-    void draw(const State& s, const vec3 (&play)[7]) {
+    void draw(const State& s, const vec3 (&play)[14]) {
         ms_.bind();
         glClearColor(0.f, 0.f, 0.f, 0.f);
         glClear(GL_COLOR_BUFFER_BIT);
@@ -142,12 +143,12 @@ public:
             Sheet v[4];
             int n = 0;
             for (int i = 0; i < 4; i++) {
-                const float side = i & 1 ? -1.f : 1.f, k = i < 2 ? 1.f : 0.7f * s.peak;
+                const float side = i & 1 ? -1.f : 1.f, from = s.side[i & 1], k = (i < 2 ? 1.f : 0.7f * s.peak) * from;
                 if (k < 0.01f) continue;
                 const float way = s.way * (i < 2 ? 0.42f : 0.72f) + 0.14f * std::sin(s.t * 0.12f + i * 1.9f);
                 const float wide = (i < 2 ? 1.05f : 0.75f) + 0.25f * s.peak + 0.12f * std::sin(s.t * 0.17f + i);
                 v[n++] = {{side * 5.f, s.foot, s.tall, side},
-                          {way, wide, k * on * (0.30f + 0.04f * s.mid + 0.07f * s.peak) * (1.f + 0.30f * swell + 0.6f * s.flare), i < 2 ? 0.f : 0.06f},
+                          {way, wide * (0.40f + 0.60f * from), k * on * (0.30f + 0.04f * s.mid + 0.07f * s.peak) * (1.f + 0.30f * swell + 0.6f * s.flare), i < 2 ? 0.f : 0.06f},
                           {0.13f + 0.27f * i, 0.80f + 0.16f * s.mid + 0.16f * s.peak + 0.16f * swell}};
             }
             glEnable(GL_BLEND);
@@ -157,7 +158,7 @@ public:
             ugl::set4f(prog_, "uView", s.c.x, s.c.y, s.h.x, s.h.y);
             ugl::set3f(prog_, "uTime", vec3(s.t, s.gather, s.free));
             ugl::set4f(prog_, "uClear", s.clear.x, s.clear.y, s.clear.z, s.clear.w);
-            glUniform3fv(ugl::U(prog_, "uPal"), 7, &play[0].x);
+            glUniform3fv(ugl::U(prog_, "uPal"), 14, &play[0].x);
             glBindVertexArray(vao_);
             glBindBuffer(GL_ARRAY_BUFFER, inst_);
             glBufferData(GL_ARRAY_BUFFER, sizeof(Sheet) * n, v, GL_STREAM_DRAW);
