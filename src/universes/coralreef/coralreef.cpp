@@ -309,7 +309,7 @@ bool CoralReefUniverse::init(int width, int height) {
     progGround_ = compile(shaders::GROUND_VS, shaders::GROUND_FS, "coralreef ground", true);
     // (the fans' holes apart: a shader that may drop a pixel is run on every pixel of what stands behind too)
     std::string solid(shaders::CORAL_FS);
-    solid.insert(solid.find('\n') + 1, "#define SOLID\n");
+    solid.insert(solid.find('\n') + 1, light_ ? "#define SOLID\n#define GATED\n" : "#define SOLID\n");
     std::string coralVs(shaders::CORAL_VS);
     if (light_) coralVs.insert(coralVs.find('\n') + 1, "invariant gl_Position;\n");
     progCoral_ = compile(coralVs.c_str(), solid.c_str(), "coralreef coral", true);

@@ -164,6 +164,12 @@ vec4 noise3g(vec3 p) {
     return vec4(a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z,
                 du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y));
 }
+// the same where it shows (k: its weight), else its mean (a light machine; anywhere else worked out all the same)
+#ifdef GATED
+#define FINE(k, n) ((k) > 0.0 ? (n) : vec4(0.5, 0.0, 0.0, 0.0))
+#else
+#define FINE(k, n) (n)
+#endif
 // the noise on a surface of any slope, from three sides (the lattice's texture)
 float tri(vec3 p, vec3 w) { return vnoise(p.zy) * w.x + vnoise(p.xz + 17.0) * w.y + vnoise(p.xy + 41.0) * w.z; }
 vec3 triW(vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); return w / (w.x + w.y + w.z); }
@@ -616,8 +622,9 @@ void main() {
         thin = 0.15 * ridge;
     } else if (kind == 1) {
         // staghorn: the color deepening down the branches, pale translucent tips, corallites like small cups
-        vec4 N = noise3g(vLocal * 62.0 + seed);
-        float dots = N.x, k = 1.0 - smoothstep(0.004, 0.02, px);
+        float k = 1.0 - smoothstep(0.004, 0.02, px);
+        vec4 N = FINE(k, noise3g(vLocal * 62.0 + seed));
+        float dots = N.x;
         alb = mix(A * 0.8, B, smoothstep(0.35, 0.95, along));
         alb = mix(alb, mix(B, vec3(1.0, 0.97, 0.9), 0.6), smoothstep(0.86, 1.0, along));
         alb *= 1.0 + 0.4 * (dots - 0.5) * k;
@@ -628,7 +635,7 @@ void main() {
     } else if (kind == 2) {
         // table coral: a plate of small upright branchlets, growing in rings, its rim pale and thin
         float k = 1.0 - smoothstep(0.008, 0.03, px);
-        vec4 N = noise3g(vLocal * vec3(34.0, 10.0, 34.0) + seed);
+        vec4 N = FINE(k, noise3g(vLocal * vec3(34.0, 10.0, 34.0) + seed));
         float dots = N.x, rad = sin(vAttr.y * 6.2831 * 46.0 + vnoise3(vLocal * 6.0) * 3.0);
         alb = mix(A * 0.85, B, smoothstep(0.5, 1.0, along));
         alb = mix(alb, mix(B, vec3(1.0), 0.5), smoothstep(0.93, 1.0, along));
@@ -670,8 +677,9 @@ void main() {
         } else alb = A * 0.6;
     } else if (kind == 4) {
         // tube sponges: ribbed, pitted, soft walls the light comes through near the lip, dark inside
-        vec4 N = noise3g(vLocal * 40.0 + seed), M = noise3g(vLocal * vec3(17.0, 5.0, 17.0) + seed);
-        float pits = N.x, rib = M.x, k = 1.0 - smoothstep(0.006, 0.03, px);
+        float k = 1.0 - smoothstep(0.006, 0.03, px);
+        vec4 N = FINE(k, noise3g(vLocal * 40.0 + seed)), M = noise3g(vLocal * vec3(17.0, 5.0, 17.0) + seed);
+        float pits = N.x, rib = M.x;
         alb = mix(A * 0.8, mix(A, B, 0.55), smoothstep(0.5, 1.0, along)) * (0.75 + 0.5 * rib);
         alb *= 1.0 - 0.35 * smoothstep(0.55, 0.75, pits) * k;
         G = M.yzw * vec3(17.0, 5.0, 17.0) * 0.028 - N.yzw * (40.0 * 0.01 * k * smoothstep(0.4, 0.6, pits));
@@ -705,9 +713,9 @@ void main() {
     } else if (kind == 7) {
         // a stone of reef rock: pitted limestone, crusting over (pink coralline, green turf) on its top
         vec3 lp = vLocal * 3.0 + seed;
-        vec4 n1 = noise3g(lp * 1.9), n2 = noise3g(lp * 5.0), n3 = noise3g(lp * 13.0), n4 = noise3g(lp * 34.0);
-        float r0 = vnoise3(lp * 0.8 + 3.0), r1 = n1.x, r2 = n2.x, r3 = n3.x, r4 = n4.x;
         float k3 = 1.0 - smoothstep(0.01, 0.05, px), k4 = 1.0 - smoothstep(0.004, 0.018, px);
+        vec4 n1 = noise3g(lp * 1.9), n2 = noise3g(lp * 5.0), n3 = FINE(k3, noise3g(lp * 13.0)), n4 = FINE(k4, noise3g(lp * 34.0));
+        float r0 = vnoise3(lp * 0.8 + 3.0), r1 = n1.x, r2 = n2.x, r3 = n3.x, r4 = n4.x;
         alb = mix(uRockC, uRock2C, smoothstep(0.3, 0.75, r1)) * (0.6 + 0.55 * r2 + 0.3 * (r3 - 0.5) * k3);
         float pit = smoothstep(0.62, 0.74, r3 * 0.6 + r2 * 0.4) * k3;
         float top = smoothstep(0.0, 0.8, n.y);
@@ -722,8 +730,9 @@ void main() {
         ao = mix(0.4, 1.0, smoothstep(0.0, 0.5, along)) * (1.0 - 0.5 * pit) * mix(0.75, 1.0, smoothstep(0.3, 0.6, r2));
     } else {
         // sea whips: rods bristling with polyps, paler toward their tips
-        vec4 N = noise3g(vLocal * 80.0 + seed);
-        float dots = N.x, k = 1.0 - smoothstep(0.004, 0.02, px);
+        float k = 1.0 - smoothstep(0.004, 0.02, px);
+        vec4 N = FINE(k, noise3g(vLocal * 80.0 + seed));
+        float dots = N.x;
         alb = mix(A * 0.75, B, smoothstep(0.1, 1.0, along)) * (1.0 + 0.5 * (dots - 0.5) * k);
         G = N.yzw * (80.0 * 0.006 * k);
         ao = mix(0.5, 1.0, along);
