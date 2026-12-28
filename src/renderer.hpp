@@ -9,6 +9,7 @@
 
 #include <glad/gl.h>
 
+#include "dropedge.hpp"
 #include "dropglow.hpp"
 #include "dropwaves.hpp"
 #include "layout.hpp"
@@ -85,7 +86,15 @@ public:
     bool unifiedHud() const { return unified_; }
 
     // The drop's glow (dropglow.hpp): where the song is round its drops, every frame; dropglow::State{}: none.
-    void setDropGlow(const dropglow::State& s) { glow_.set(s); waves_.set(s); }
+    void setDropGlow(const dropglow::State& s) {
+        glow_.set(air_ ? dropglow::State{} : s);
+        edge_.set(air_ ? s : dropglow::State{});
+        waves_.set(s);
+    }
+    void setAirAnnounces(bool on) { // --air-announces
+        if (on && !air_) edge_.init();
+        air_ = on;
+    }
     void setNegativeWell(bool on) { negativeWell_ = on; } // --negative-well
 
     // ---- A break between songs (the app's timeline): the game and its HUD fade away, leaving the world alone,
@@ -192,6 +201,11 @@ private:
     void dropWaves(const Game& game, float alpha);
     bool pictureAtHand() const; // (smp_.tex: this frame's)
     bool negativeWell_ = false;
+    // --air-announces: the streaks round the screen in the glow's place. `hud`, `boxes`: the lines there and where each is.
+    bool air_ = false;
+    dropedge::Edge edge_;
+    dropedge::Place edgePlace_;
+    void dropEdge(const Game& game, bool paused, const std::vector<HudText>& hud, const std::vector<vec4>& boxes, float amount);
     bool glowShows_ = false, glowPiece_ = false;
     dropglow::Ground glowGround_;
     vec2 glowCells_[4];

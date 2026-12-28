@@ -93,6 +93,7 @@ static void undoDiscreteGpu() {
 struct Options {
     std::vector<std::string> paths;
     bool cheatSkip = false;  // --cheat-skip: S completes the song
+    bool airAnnounces = false; // a trial: streaks of air round the screen announce the drop, no glow
     bool glowAnnounces = false; // a trial: the drop's glow only announces it, gone at its start
     bool negativeWell = false; // a trial: the well in its negative through the drops
     bool autoplay = false, mute = false, fullscreen = false, hidden = false, shuffle = true;
@@ -209,6 +210,7 @@ static void usage() {
         "  --list               print the universes and their variants, then exit\n"
         "  --universe-on-peak   also change universe when a song rises into a peak after a minute in one universe\n"
         "  --in-order           play songs in order (default: random order)\n"
+        "  --air-announces      a trial: streaks of air round the screen announce a drop, instead of the glow round the well\n"
         "  --glow-announces     a trial: the glow round the well only announces a drop, gone in the second after its hit\n"
         "  --negative-well      a trial: the well and its blocks turn to their negative through the drops\n"
         "  --autoplay           let the computer play\n"
@@ -2750,6 +2752,7 @@ bool App::frame() {
         universeAge_ += dt;
         // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         R_.setNegativeWell(opt_.negativeWell);
+        R_.setAirAnnounces(opt_.airAnnounces);
         {
             dropglow::State glow = fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{};
             glow.announce = opt_.glowAnnounces;
@@ -3902,6 +3905,7 @@ static int start(int argc, char** argv) {
         else if (a == "--autoplay") o.autoplay = true;
         else if (a == "--negative-well") o.negativeWell = true;
         else if (a == "--glow-announces") o.glowAnnounces = true;
+        else if (a == "--air-announces") o.airAnnounces = true;
         else if (a == "--cheat-skip") o.cheatSkip = true;
         else if (a == "--mute") o.mute = true;
         else if (a == "--shuffle") o.shuffle = true; // the default; kept for older command lines
