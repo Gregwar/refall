@@ -626,6 +626,9 @@ R"(    float c0 = max(dot(uEye.xz, uEye.xz) + uEye.y * (uEye.y + 2.0 * R), 1.0);
     float stars = 0.0;
     float depth = 1.0;
     bool hit = false;
+#ifdef LIMB_ONCE
+    float limb = 0.0;
+#endif
     float sd = dot(d, uSunDir);
     if (disc > 0.0 && b < 0.0) {
         // ---- the planet
@@ -831,6 +834,16 @@ R"(        float od = 1.0e-5 * t * airDensity(alt, 0.0);
         // the limb antialiased: within a pixel and a half of it, toward the sky behind
         float gap = disc / (R + sqrt(max(R * R - disc, 0.0)));
         float wl = 1.0 - smoothstep(0.0, 1.6 * uPix * sqrt(max(c0, 1.0)), gap);
+#ifdef LIMB_ONCE // (a light machine: the sky worked out in one place, below; twice over, a console's driver takes much longer)
+        limb = wl;
+    }
+    if (!hit || limb > 0.002) {
+        float st = 0.0;
+        vec3 sky = skyColor(d, b, hit ? 0.0 : disc, alt, up, st);
+        col = hit ? mix(col, sky, limb) : sky;
+        if (!hit) stars = st;
+    }
+#else
         if (wl > 0.002) {
             float st = 0.0;
             col = mix(col, skyColor(d, b, 0.0, alt, up, st), wl);
@@ -838,6 +851,7 @@ R"(        float od = 1.0e-5 * t * airDensity(alt, 0.0);
     } else {
         col = skyColor(d, b, disc, alt, up, stars);
     }
+#endif
     // the sun, low and large, its light melting into the sky; at night a full moon in its halo
     {
         float ang = acos(clamp(sd, -1.0, 1.0));

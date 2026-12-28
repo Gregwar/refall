@@ -506,6 +506,29 @@ void main() {
     float b = dot(d, oc);
     float disc = b * b - c0;
     float k = c0 > 0.0 && b < 0.0 ? disc / ((R + sqrt(max(R * R - disc, 0.0))) * sqrt(c0) * uPix) : -1.0;
+#ifdef LATTICE
+    // (a light machine: at the limb, twice, just inside, just outside; called in one place: written out three times, a
+    // console's driver takes three times as long to compile it)
+    int turns = abs(k) >= 0.5 ? 1 : 2;
+    vec3 toC = normalize(-oc - d * dot(-oc, d));
+    vec4 c[2];
+    float z[2];
+    for (int i = 0; i < turns; i++) {
+        vec4 ci;
+        float zi;
+        skyAt(turns == 1 ? d : normalize(d + toC * ((i == 0 ? max(k, 0.1) : min(k, -0.1)) - k) * uPix), sc, ci, zi);
+        c[i] = ci;
+        z[i] = zi;
+    }
+    if (turns == 1) {
+        frag = c[0];
+        gl_FragDepth = z[0];
+        return;
+    }
+    float cov = clamp(k + 0.5, 0.0, 1.0);
+    frag = mix(c[1], c[0], cov);
+    gl_FragDepth = cov > 0.5 ? z[0] : z[1];
+#else
     if (abs(k) >= 0.5) {
         skyAt(d, sc, frag, gl_FragDepth);
         return;
@@ -518,6 +541,7 @@ void main() {
     float cov = clamp(k + 0.5, 0.0, 1.0);
     frag = mix(co, ci, cov);
     gl_FragDepth = cov > 0.5 ? di : dout;
+#endif
 }
 )";
 

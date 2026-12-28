@@ -76,7 +76,7 @@ GLuint compile(const char* vs, const char* fs, const char* name) {
 // A world shader: the light in both stages, the tree's shape in the vertex shader.
 GLuint compileWorld(const char* vs, const char* fs, const char* name, bool tree) {
     std::string f(fs);
-    f.insert(f.find('\n') + 1, std::string(shaders::COMMON_GLSL) + shaders::LIGHT_GLSL);
+    f.insert(f.find('\n') + 1, std::string(gfx::light() ? "#define LIMB_ONCE\n" : "") + shaders::COMMON_GLSL + shaders::LIGHT_GLSL);
     std::string v(vs);
     v.insert(v.find('\n') + 1, std::string(shaders::COMMON_GLSL) + shaders::LIGHT_GLSL + (tree ? shaders::TREE_GLSL : ""));
     return ugl::program(v.c_str(), f.c_str(), name);

@@ -862,17 +862,6 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
                                               "layout(early_fragment_tests) in;\n#endif\n");
         fs = fsEdit.c_str();
     }
-    // (a very long shader: its loops of a fixed count kept as loops, `#define LOOPS_KEPT`, on a light machine: unrolled, each
-    // turn is compiled again, for up to 13 s on the Xbox, which keeps no compiled program. REFALL_LOOPS=name,name...: these too, testing)
-    static const char* loops = std::getenv("REFALL_LOOPS");
-    if ((gfx::light() && std::strstr(fs, "#define LOOPS_KEPT")) ||
-        (loops && name && (std::string(",") + loops + ",").find(std::string(",") + name + ",") != std::string::npos)) {
-        static const std::regex loop(R"((for \(int (\w+) = [^;]+; \2 <=? \d+);)");
-        std::string kept = std::regex_replace(std::string(fs), loop, "$1 + uLoops;");
-        kept.insert(kept.find('\n') + 1, "uniform int uLoops;\n"); // (0)
-        fsEdit = kept;
-        fs = fsEdit.c_str();
-    }
     static const bool real = std::getenv("REFALL_REAL_DISCARD") != nullptr; // (testing)
     if (mask && !real) { masked = maskForDiscard(fs); fs = masked.c_str(); }
     // On the Xbox the driver takes seconds over some big shaders (13 s for MEGACITY's sky), two to four times less with

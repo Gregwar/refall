@@ -77,7 +77,7 @@ GLuint compile(const char* vs, const char* fs, const char* name) {
 GLuint compileWorld(const char* vs, const char* fs, const char* name, bool whale) {
     const std::string pre = std::string(shaders::COMMON_GLSL) + shaders::LIGHT_GLSL + (whale ? shaders::WHALE_GLSL : "");
     std::string f(fs);
-    f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + pre);
+    f.insert(f.find('\n') + 1, std::string(gfx::light() ? "#define LIMB_ONCE\n" : "") + "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + pre);
     std::string v(vs);
     v.insert(v.find('\n') + 1, pre);
     const GLuint p = ugl::program(v.c_str(), f.c_str(), name);

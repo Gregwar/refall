@@ -369,6 +369,29 @@ void main() {
     float disc = b * b - c0;
     // (R - the ray's distance to the center) over a pixel's size at the limb: pixels inside the planet
     float k = c0 > 0.0 && b < 0.0 ? disc / ((R + sqrt(max(R * R - disc, 0.0))) * sqrt(c0) * uPix) : -1.0;
+#ifdef LIMB_ONCE
+    // (a light machine: at the limb, twice, just inside, just outside; called in one place: written out three times, a
+    // console's driver takes three times as long to compile it)
+    int turns = abs(k) >= 0.5 ? 1 : 2;
+    vec3 toC = normalize(-oc - d * dot(-oc, d));
+    vec4 c[2];
+    float z[2];
+    for (int i = 0; i < turns; i++) {
+        vec4 ci;
+        float zi;
+        skyAt(turns == 1 ? d : normalize(d + toC * ((i == 0 ? max(k, 0.1) : min(k, -0.1)) - k) * uPix), ci, zi);
+        c[i] = ci;
+        z[i] = zi;
+    }
+    if (turns == 1) {
+        frag = c[0];
+        gl_FragDepth = z[0];
+        return;
+    }
+    float cov = clamp(k + 0.5, 0.0, 1.0);
+    frag = mix(c[1], c[0], cov);
+    gl_FragDepth = cov > 0.5 ? z[0] : z[1];
+#else
     if (abs(k) >= 0.5) {
         skyAt(d, frag, gl_FragDepth);
         return;
@@ -381,6 +404,7 @@ void main() {
     float cov = clamp(k + 0.5, 0.0, 1.0);
     frag = mix(co, ci, cov);
     gl_FragDepth = cov > 0.5 ? di : dout;
+#endif
 }
 )";
 
