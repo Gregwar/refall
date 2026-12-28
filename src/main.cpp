@@ -118,6 +118,7 @@ struct Options {
     // play straight away (--free, or songs given), or a Voyage run straight away (--voyage-level, --zone).
     bool menu = false;         // start on the title screen
     bool menuEnabled = false;  // game overs and Q go back to the menu (the title screen or --voyage-level, when playing)
+    bool keptOptions = false;  // played, not rendered to a file: with the menu's OPTIONS as they were left, menu or not
     int difficulty = DIFF_HARD; bool difficultyGiven = false;
     int level = 1; bool levelGiven = false; // --level: free play's starting level
     int mode = FREE_CONTINUOUS; bool modeGiven = false; // --mode: free play's
@@ -1971,6 +1972,10 @@ int App::run() {
     lib_.setSampleRate(audio_.sampleRate());
     lib_.setShuffle(opt_.shuffle);
     menu_.init(&campaign_, &progress_);
+    if (Menu::Place pl; opt_.keptOptions && Menu::loadPlace(slots_.globalPlacePath(), pl)) { // (before any universe is made: it asks for GRAPHICS)
+        menu_.restoreOptions(pl);
+        gfx::set(menu_.graphics());
+    }
     if (mode_ != MODE_MENU && opt_.stage.empty() && !viewer_ && !opt_.menuEnabled) { // the menu's sessions (and --stage, the viewer) scan their own songs
         lib_.scan(opt_.paths);
         std::printf("[app] %zu songs found\n", lib_.size());
@@ -4007,6 +4012,7 @@ static int start(int argc, char** argv) {
     const bool direct = o.modeGiven && (freePlay || !o.paths.empty() || !o.runClip.empty());
     o.menuEnabled = !offline && ((!freePlay && o.paths.empty()) || direct) && o.menuShot.empty() && o.menuClip.empty();
     o.menu = o.menuEnabled && o.stage.empty() && !direct;
+    o.keptOptions = !offline && o.menuShot.empty() && o.menuClip.empty() && o.runClip.empty();
     if (!o.universe.empty() && !universes::check(o.universe)) return 1;
     if (!o.toUniverse.empty() && !universes::check(o.toUniverse)) return 1;
     // No songs given: the default playlist (free play: the chillout one)

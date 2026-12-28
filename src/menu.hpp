@@ -143,6 +143,8 @@ public:
     Place place() const;
     // Back to a saved place; the difficulties only when `difficulties`.
     void restore(const Place& p, bool difficulties);
+    // Its OPTIONS alone (a song played straight away, with no menu).
+    void restoreOptions(const Place& p);
     // Everything as on the game's first launch: the title's first entry, the main voyage, the default
     // difficulties and playlist (another save slot put in use, or the one in use erased).
     void resetPlace();
