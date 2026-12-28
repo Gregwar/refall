@@ -622,7 +622,7 @@ void main() {
         // falls with the wave)
         vec2 o = max(abs(p) - 0.42, 0.0);
         float g = waveAt(vA.y) * exp(-dot(o, o) * 14.0) * (1.0 - smoothstep(0.8, 1.05, max(abs(p.x), abs(p.y)))) * vB.a * (1.0 - uBridge);
-        frag = vec4(vB.rgb * g * 0.42, 0.0);
+        frag = vec4(vB.rgb * g * 0.16, 0.0);
         return;
     }
     float aa = max(fwidth(p.x), fwidth(p.y));
@@ -693,9 +693,9 @@ void main() {
         float cracks = (1.0 - smoothstep(0.012, 0.045 + aa, edge)) * smoothstep(0.03, 0.15, d);
         float veil = exp(-edge * 7.0) * smoothstep(0.03, 0.2, d); // the light they spread in the ice beside them
         float heart = smoothstep(0.0, 0.42, d);
-        c = mix(c, pure * (0.86 + 0.14 * heart), w * 0.85);
-        c = mix(c, mix(pure, vec3(1.0), 0.25), w * (0.3 * heart + 0.4 * veil));
-        c = mix(c, mix(pure, vec3(1.0), 0.62), w * max(0.9 * cracks, 0.5 * bev * max(up, 0.0)));
+        c = mix(c, pure * (0.8 + 0.12 * heart), w * 0.6);
+        c = mix(c, mix(pure, vec3(1.0), 0.12), w * (0.14 * heart + 0.24 * veil));
+        c = mix(c, mix(pure, vec3(1.0), 0.45), w * max(0.6 * cracks, 0.25 * bev * max(up, 0.0)));
     }
     if (mode == 2) c = mix(c, mix(tint, vec3(1.0), 0.6), melt * 0.7);
     c = mix(c, uBridgeInk, uBridge);
