@@ -183,6 +183,14 @@ bool Game::move(int dx) {
     return true;
 }
 
+void Game::bump(int dx) {
+    if (!active_) return;
+    int c[4][2];
+    pieceCells(cur_, c);
+    for (const auto& q : c)
+        if (q[0] + dx < 0 || q[0] + dx >= W) { bumps_++; bumpWay_ = dx; return; }
+}
+
 bool Game::rotate(int dir) {
     if (!active_ || cur_.type == O) return false;
     int from = cur_.rot;

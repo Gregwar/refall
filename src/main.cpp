@@ -2751,6 +2751,8 @@ bool App::frame() {
         // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         R_.setNegativeWell(opt_.negativeWell);
         R_.setAirAnnounces(opt_.airAnnounces);
+        static const char* shakeHeld = std::getenv("REFALL_WELL_SHAKE"); // (0 .. 3: clips)
+        R_.setWellShake(shakeHeld ? std::atoi(shakeHeld) : menu_.wellShake());
         R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
@@ -3051,6 +3053,7 @@ bool App::loadPlace(Menu::Place& pl) const {
         pl.sounds = g.sounds;
         pl.graphics = g.graphics;
         pl.handling = g.handling;
+        pl.shake = g.shake;
     }
     return known;
 }
@@ -3114,6 +3117,7 @@ void App::applyOption(const Menu::Choice& c) {
                 g.sounds = menu_.place().sounds;
                 g.graphics = menu_.place().graphics;
                 g.handling = menu_.place().handling;
+                g.shake = menu_.place().shake;
                 Menu::savePlace(slots_.globalPlacePath(), g);
             }
         }
@@ -3194,13 +3198,14 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling)) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake)) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
             g.sounds = pl.sounds;
             g.graphics = pl.graphics;
             g.handling = pl.handling;
+            g.shake = pl.shake;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
         savedPlace_ = pl;

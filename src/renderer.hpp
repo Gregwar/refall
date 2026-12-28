@@ -12,6 +12,7 @@
 #include "dropedge.hpp"
 #include "dropglow.hpp"
 #include "dropwaves.hpp"
+#include "wellshake.hpp"
 #include "layout.hpp"
 #include "hud.hpp"
 #include "text.hpp"
@@ -95,6 +96,7 @@ public:
         if (on && !air_) edge_.init();
         air_ = on;
     }
+    void setWellShake(int level) { shake_.setLevel(level); } // OPTIONS > WELL SHAKE (WellShake::Level)
     void setNegativeWell(bool on) { negativeWell_ = on; } // --negative-well
 
     // ---- A break between songs (the app's timeline): the game and its HUD fade away, leaving the world alone,
@@ -200,6 +202,8 @@ private:
     dropglow::Glow glow_;
     DropWaves waves_; // its waves through the blocks (dropwaves.hpp), laid before the glow
     void dropWaves(const Game& game, float alpha);
+    WellShake shake_; // the well knocked by its pieces, with all that, under the HUD's letters
+    void shakeWell();
     bool pictureAtHand() const; // (smp_.tex: this frame's)
     bool negativeWell_ = false;
     // --air-announces: the streaks round the screen in the glow's place. `hud`, `boxes`: the lines there and where each is.

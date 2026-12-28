@@ -39,7 +39,8 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
 #endif
                 {"GPU", GPU[g.gpu]}};
     }
-    return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_}};
+    static const char* SHAKE[] = {"OFF", "LOW", "MEDIUM", "HIGH"};
+    return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"WELL SHAKE", SHAKE[m.shake_], m.shake_ == 0}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_}};
 }
 
 void MenuLook::fill(int w, int h) {

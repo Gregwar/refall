@@ -4,8 +4,12 @@
 #include "input.hpp"
 
 inline void playKeys(Game& game, const Input& in) {
-    for (int i = 0; i < in.repeatSteps(A_LEFT) && game.move(-1); i++) {}
-    for (int i = 0; i < in.repeatSteps(A_RIGHT) && game.move(1); i++) {}
+    for (const int dx : {-1, 1}) {
+        const Action a = dx < 0 ? A_LEFT : A_RIGHT;
+        int n = 0;
+        while (n < in.repeatSteps(a) && game.move(dx)) n++;
+        if (n == 0 && in.pressed(a)) game.bump(dx);
+    }
     // (the bonus: down pressed again on a piece already resting sets it down; held, it only brings it there)
     const bool rested = game.bonusActive() && game.grounded();
     for (int i = 0; i < in.repeatSteps(A_SOFT) && game.softDrop(); i++) {}

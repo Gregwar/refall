@@ -155,6 +155,8 @@ bool Renderer::init(int width, int height) {
     bonusProg_ = ugl::program(ugl::FULLSCREEN_VS, BONUS_FS, "bonus look");
     glow_.init();
     waves_.init();
+    shake_.init();
+    shake_.room(w_, h_);
     if (!pictureAtHand()) waves_.room(w_, h_);
     ringProg_ = ugl::program(ugl::FULLSCREEN_VS, RING_FS, "bonus ring");
     glGenTextures(1, &cellsTex_);
@@ -181,6 +183,7 @@ void Renderer::resize(int width, int height) {
     if (layout::setScreen(w_, h_)) std::printf("[layout] %s\n", layout::compact ? "compact (upright screen)" : "wide");
     each([&](Universe& u) { u.resize(uw(), uh()); });
     if (!pictureAtHand()) waves_.room(w_, h_);
+    shake_.room(w_, h_);
     if (texA_.fbo) {
         texA_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
         texB_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
@@ -302,7 +305,10 @@ void Renderer::dropEnd() {
     inDrop_ = false;
     each([&](Universe& u) { u.dropEnd(); });
 }
-void Renderer::onEvent(const GameEvent& ev, const Game& game) { each([&](Universe& u) { u.onEvent(ev, game); }); }
+void Renderer::onEvent(const GameEvent& ev, const Game& game) {
+    shake_.onEvent(ev);
+    each([&](Universe& u) { u.onEvent(ev, game); });
+}
 void Renderer::kick(float amount) { each([&](Universe& u) { u.kick(amount); }); }
 void Renderer::levelUp() { each([&](Universe& u) { u.levelUp(); }); }
 void Renderer::setBonus(bool on) {
@@ -407,6 +413,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     const float bpm = music.hasSong ? std::clamp(music.bpm, 40.f, 220.f) : 120.f;
     hudDt_ = dt;
     waves_.step(dt, !paused && !game.over()); // (every frame, drawn or not: none left over for the next song)
+    shake_.step(dt, game, !paused && !game.over());
 #ifdef REFALL_WEB
     if (unified_) takeSample();
 #endif
@@ -453,6 +460,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             fxaa();
             if (unified_) sampleFrame();
             dropGlowUnder(game, paused, 1.f);
+            shakeWell();
             letter(*cur_.u, hud, 1.f, time);
             bonusRing(*cur_.u, game, time);
             bonusLook(game, time);
@@ -463,6 +471,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
         draw(*cur_.u, f, 0);
         fxaa();
         dropGlowUnder(game, paused, 1.f);
+        shakeWell();
         bonusRing(*cur_.u, game, time);
         bonusLook(game, time);
         dropGlowOver(paused, 1.f);
@@ -531,6 +540,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     fxaa();
     if (unified_) sampleFrame();
     dropGlowUnder(game, paused, 1.f);
+    shakeWell();
     // the lettering changes hands at the bridge
     const float handover = smoothstepf(0.35f, 0.65f, p);
     if (unified_) { // one lettering all along, its colors crossing over
@@ -657,6 +667,13 @@ void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
         }
     }
     dropGlow(alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)), 0.f); // (dimmed with the world by a pause)
+}
+
+void Renderer::shakeWell() {
+    if (!cur_.u) return;
+    const dropglow::WellEdge e = dropglow::wellEdge(universes::entry(state_ == RUNNING && next_.u && p_ > 0.5f ? next_.index : cur_.index).name);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    shake_.draw(w_, h_, [this](const vec3& p) { return project(p); }, e.side, e.top);
 }
 
 void Renderer::dropGlowOver(bool paused, float alpha) {

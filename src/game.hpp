@@ -45,6 +45,10 @@ public:
 
     // Controls. Return true when something changed.
     bool move(int dx);
+    // A side pressed that the piece could not move to: counted when it is the well's wall that stopped it (WellShake).
+    void bump(int dx);
+    int bumps() const { return bumps_; }
+    int bumpWay() const { return bumpWay_; }
     // The sideways direction the player holds (-1, 0, +1), given each frame: a piece appears already moved one cell
     // that way (an initial shift), before any gravity, so a direction held before it appears always counts (in 20G
     // the piece would otherwise reach the stack first, and a press shorter than the auto-repeat delay was lost).
@@ -235,6 +239,7 @@ private:
     bool twentyG_ = false;
     int runDiff_ = DIFF_HARD;
     int heldShift_ = 0;
+    int bumps_ = 0, bumpWay_ = 0;
     float spawnDelay_ = 0;
     float rowOffset_[H] = {};
     float fallHold_ = 0;
