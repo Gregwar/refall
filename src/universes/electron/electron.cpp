@@ -14,8 +14,8 @@
 // A cleared row's cubes shatter into shards and burst into fragments with sparks; the fragments thrown out of the
 // well stay on the substrate until charges fetch them. A DROP section (and it alone) pours charges out of both
 // terminals: many more, much faster, the traces brighter, more sparks, the substrate turning to a deep shade of the
-// hue across the wheel from its own (PLASMA's indigo to orange, OXIDE's to blue...), and the dies power on: a wave of current runs up the stack every two beats, lighting their circuitry and pads
-// in the charges' color as it passes. A chorus is a busy circuit, a break a few slow charges on fading traces. A lock
+// hue across the wheel from its own (PLASMA's indigo to orange, OXIDE's to blue...), and the dies power on: their circuitry and pads
+// glowing faintly in the charges' color (the drop's waves, the host's, run over them). A chorus is a busy circuit, a break a few slow charges on fading traces. A lock
 // scatters the charges around the impact (a hard one sparks there); slow motion slows the circuit; a game over
 // shatters the whole stack. Before a song the terminals power up one after the other (their cores lighting, the
 // rings, the pads and the substrate catching it), then the current comes into the traces and the charges; after it the current is cut
@@ -250,7 +250,7 @@ TransitionHints ElectronUniverse::hints() const {
 vec3 ElectronUniverse::pieceColor(int type) const {
     const Variant& V = VARIANTS[variant_];
     type = std::clamp(type, 0, 6);
-    return hex(V.piece[type]); // (the same in a DROP: its wave of current runs through them)
+    return hex(V.piece[type]); // (the same in a DROP)
 }
 
 // Loose grains of a cube: thrown out mostly sideways, along the row (the ones that land outside the well stay there
@@ -1208,9 +1208,8 @@ void ElectronUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progSprite_, "uBridge", b);
     set3f(progSprite_, "uBridgeInk", bridgeInk);
     set3f(progSprite_, "uRim", lerp(hex(V.charge), hex(V.core), 0.4f));
-    // a DROP powers the dies: their circuitry glows, a wave of current running up the stack every two beats
+    // a DROP powers the dies: their circuitry glows
     set1f(progSprite_, "uPower", dropMix_);
-    set1f(progSprite_, "uWave", music.hasSong ? -11.f + 24.f * (float)std::fmod(music.beat * 0.5, 1.0) : -99.f);
     drawSprites(under_);
     drawSprites(stack_);
     drawSprites(antsV_);
