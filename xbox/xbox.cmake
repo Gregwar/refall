@@ -38,8 +38,8 @@ function(refall_xbox_package target)
   set_source_files_properties(${LOGOS} PROPERTIES VS_DEPLOYMENT_CONTENT TRUE VS_DEPLOYMENT_LOCATION "assets")
   set(REFALL_XBOX_VERSION "0.1.0.0" CACHE STRING "The package's version (it must grow for an update)")
   configure_file(${CMAKE_SOURCE_DIR}/xbox/Package.appxmanifest.in ${CMAKE_BINARY_DIR}/Package.appxmanifest @ONLY)
-  target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/xbox/start.cpp ${DLLS} ${DATA} ${LOGOS}
+  target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/xbox/start.cpp ${CMAKE_SOURCE_DIR}/xbox/pipelines.cpp ${DLLS} ${DATA} ${LOGOS}
                  ${CMAKE_BINARY_DIR}/Package.appxmanifest)
   set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
-  target_link_libraries(${target} PRIVATE ${UWP}/lib/libuwp.lib WindowsApp.lib)
+  target_link_libraries(${target} PRIVATE ${UWP}/lib/libuwp.lib WindowsApp.lib d3d12.lib)
 endfunction()
