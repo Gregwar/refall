@@ -588,26 +588,21 @@ void main() {
 // those turned down, a broad facet of light through it, a hairline gap between two pieces.
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec4 aA; // x, y, half, its cell in the ice (x + 32 y)
+layout(location = 1) in vec4 aA; // x, y, half, seed
 layout(location = 2) in vec4 aB; // colour, alpha
 layout(location = 3) in vec4 aC; // mode (0 block, 1 ghost, 2 melting), its progress, flash, frost
 layout(location = 4) in vec4 aD; // its piece's neighbours (bits: left, right, below, above, then the corners)
 uniform mat4 uVP;
 out vec2 vL;
-out float vY;
 flat out vec4 vA, vB, vC, vD;
 void main() {
     vL = aPos * 0.5;
     vA = aA; vB = aB; vC = aC; vD = aD;
-    float big = aC.x > 2.5 ? 2.1 : 1.0; // (3: the light a lit block gives round it)
-    vL *= big;
-    vY = aA.y + aPos.y * aA.z * big;
-    gl_Position = uVP * vec4(aA.xy + aPos * aA.z * big, 0.0, 1.0);
+    gl_Position = uVP * vec4(aA.xy + aPos * aA.z, 0.0, 1.0);
 }
 )";
 inline const char* CELL_FS = R"(#version 330 core
 in vec2 vL;
-in float vY;
 flat in vec4 vA, vB, vC, vD;
 out vec4 frag;
 uniform float uBridge, uLit;
@@ -617,14 +612,6 @@ bool bit(int m, int b) { return (m / b) % 2 == 1; }
 void main() {
     int mode = int(vC.x + 0.5), m = int(vD.x + 0.5);
     vec2 p = vL;
-    if (mode == 3) {
-        // the light of a drop's wave coming out of a block into the dark of the well (its own height's, so that the glow
-        // falls with the wave)
-        vec2 o = max(abs(p) - 0.42, 0.0);
-        float g = waveAt(vA.y) * exp(-dot(o, o) * 14.0) * (1.0 - smoothstep(0.8, 1.05, max(abs(p.x), abs(p.y)))) * vB.a * (1.0 - uBridge);
-        frag = vec4(vB.rgb * g * 0.42, 0.0);
-        return;
-    }
     float aa = max(fwidth(p.x), fwidth(p.y));
     float gap = 0.028;
     // a melting one sinks into a film at its foot
@@ -673,30 +660,6 @@ void main() {
     c += uLitC * uLit * (0.5 + 0.5 * up) * (0.05 + 0.10 * bev);
     c = mix(c, vec3(1.0), vC.z * 0.30);
     c = mix(c, vec3(0.80, 0.88, 0.95) * (0.55 + 0.45 * lum(c)), vC.w * 0.85);
-    if (uWaves > 0.5) {
-        // a drop's wave: the light goes through the ice from inside. The heart of the block fills with its own color, its
-        // sawn edges carry the light, and the flaws in the ice (fine cracks, running on from one cube of a piece to the next)
-        // catch it, as the circuits of a die would
-        float w = waveAt(vY);
-        vec3 pure = tint / max(max(tint.r, tint.g), tint.b);
-        pure = clamp(mix(vec3(lum(pure)), pure, 1.35), 0.0, 1.0);
-        // the flaws: where the shards of an old fracture meet, in the piece's own place (vA.w: its cell), finer and broader
-        vec2 at = (vec2(mod(vA.w, 32.0), floor(vA.w / 32.0)) + p) * vec2(0.62, 0.8), base = floor(at);
-        float n1 = 9.0, n2 = 9.0;
-        for (int i = 0; i < 9; i++) {
-            vec2 g = base + vec2(i % 3 - 1, i / 3 - 1);
-            vec2 o = g + 0.08 + 0.84 * vec2(hash(g + 3.7), hash(g + 41.3)) - at;
-            float q = length(o);
-            if (q < n1) { n2 = n1; n1 = q; } else n2 = min(n2, q);
-        }
-        float edge = n2 - n1;
-        float cracks = (1.0 - smoothstep(0.012, 0.045 + aa, edge)) * smoothstep(0.03, 0.15, d);
-        float veil = exp(-edge * 7.0) * smoothstep(0.03, 0.2, d); // the light they spread in the ice beside them
-        float heart = smoothstep(0.0, 0.42, d);
-        c = mix(c, pure * (0.86 + 0.14 * heart), w * 0.85);
-        c = mix(c, mix(pure, vec3(1.0), 0.25), w * (0.3 * heart + 0.4 * veil));
-        c = mix(c, mix(pure, vec3(1.0), 0.62), w * max(0.9 * cracks, 0.5 * bev * max(up, 0.0)));
-    }
     if (mode == 2) c = mix(c, mix(tint, vec3(1.0), 0.6), melt * 0.7);
     c = mix(c, uBridgeInk, uBridge);
     float a = in_ * vB.a * (1.0 - smoothstep(0.75, 1.0, melt));

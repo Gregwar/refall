@@ -81,10 +81,6 @@ private:
     struct Wipe { float y; int type[10], mask[10]; float t, delay, dir; };
     std::vector<Wipe> wipes_;
     vec3 pieceColor(int type) const;
-    DropWaves waves_;                // a drop's waves over the blocks
-    bool block_ = false;             // the rectangles pushed now are a block's,
-    vec3 ink_{0.f};                  // and the waves' ink over it
-    static vec3 waveInk(const vec3& c);
     void drawCell(float x, float y, float half, int mask, const vec3& c, float a, bool snap = true);
     void drawBoard(const Game& g);
 

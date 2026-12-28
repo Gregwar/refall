@@ -200,7 +200,7 @@ vec3 saturateColor(const vec3& c, float k) {
 // =====================================================================================================
 
 bool SwissUniverse::init(int width, int height) {
-    progShape_ = ugl::program(shaders::SHAPE_VS, DropWaves::with(shaders::SHAPE_FS).c_str(), "swiss shapes");
+    progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "swiss shapes");
     progLand_ = ugl::program(ugl::FULLSCREEN_VS, shaders::LAND_FS, "swiss landscape");
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
@@ -718,7 +718,7 @@ void SwissUniverse::rectPx(float x0, float y0, float x1, float y1, const vec3& c
 
 void SwissUniverse::rectPxClip(float x0, float y0, float x1, float y1, const vec3& c, float a, const float clip[4]) {
     if (a <= 0.002f || x1 <= x0 || y1 <= y0) return;
-    Shape s{{x0, y0, x1, y1}, {c.x, c.y, c.z, a}, {block_ ? 4.f : 0.f, ink_.x, ink_.y, ink_.z}, {clip[0], clip[1], clip[2], clip[3]}};
+    Shape s{{x0, y0, x1, y1}, {c.x, c.y, c.z, a}, {0, 0, 0, 0}, {clip[0], clip[1], clip[2], clip[3]}};
     shapes_.push_back(s);
 }
 
@@ -753,8 +753,6 @@ void SwissUniverse::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
-    set2f(progShape_, "uBoard", height_ * 0.5f + viewC_.y * unitPx_, unitPx_);
-    waves_.send(progShape_);
     glBindVertexArray(shapeVao_);
     glBindBuffer(GL_ARRAY_BUFFER, shapeVbo_);
     glBufferData(GL_ARRAY_BUFFER, shapes_.size() * sizeof(Shape), shapes_.data(), GL_STREAM_DRAW);
@@ -772,45 +770,11 @@ vec3 SwissUniverse::pieceColor(int type) const {
     return saturateColor(c, 0.25f * smoothstepf(0.f, 1.f, dropAmt_));
 }
 
-vec3 SwissUniverse::waveInk(const vec3& c) {
-    const auto lin = [](float x) { return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f); };
-    const auto enc = [](float x) { return saturate(x <= 0.0031308f ? x * 12.92f : 1.055f * std::pow(std::max(x, 0.f), 1.f / 2.4f) - 0.055f); };
-    const float r = lin(c.x), g = lin(c.y), b = lin(c.z);
-    // (OKLab: a lightness as the eye has it, the hue kept)
-    float l = std::cbrt(0.41222147f * r + 0.53633254f * g + 0.05144599f * b), m = std::cbrt(0.21190350f * r + 0.68069955f * g + 0.10739696f * b),
-          s = std::cbrt(0.08830246f * r + 0.28171884f * g + 0.62997870f * b);
-    float L = 0.21045426f * l + 0.79361779f * m - 0.00407205f * s, A = 1.97799850f * l - 2.42859221f * m + 0.45059371f * s,
-          B = 0.02590404f * l + 0.78277177f * m - 0.80867577f * s;
-    const bool deeper = L > 0.53f;
-    const float full = deeper ? 1.05f : 1.4f, blue = smoothstepf(0.04f, 0.12f, -B);
-    // a yellow deepens into orange, not into a brown; a blue and a navy each keep clear of the other
-    const float yellow = smoothstepf(0.66f, 0.73f, L) * smoothstepf(0.06f, 0.1f, B) * smoothstepf(-0.09f, -0.04f, A);
-    const float warm = smoothstepf(0.04f, 0.1f, B) * smoothstepf(0.f, 0.08f, A); // (an orange, a coral stay so: no dark red)
-    L += deeper ? lerpf(lerpf(-0.22f, -0.15f, std::max(blue, warm)), -0.14f, yellow) : 0.14f;
-    A *= full;
-    B *= full;
-    const float turn = 0.52f * yellow, cs = std::cos(turn), sn = std::sin(turn), a = A * cs + B * sn;
-    B = B * cs - A * sn;
-    A = a;
-    l = L + 0.39633778f * A + 0.21580376f * B, m = L - 0.10556135f * A - 0.06385417f * B, s = L - 0.08948418f * A - 1.29148555f * B;
-    l = l * l * l, m = m * m * m, s = s * s * s;
-    return {enc(4.07674166f * l - 3.30771159f * m + 0.23096993f * s), enc(-1.26843800f * l + 2.60975740f * m - 0.34131940f * s),
-            enc(-0.00419609f * l - 0.70341861f * m + 1.70761470f * s)};
-}
-
 // One cell of a piece: a flat square, inset by the gutter on the sides it does not share with its piece, its corner
 // cut where two shared sides meet around a missing diagonal (so the piece's outline stays clean). Edges snapped to
 // pixels so the cells of a piece meet without a seam. mask bits: 1 left, 2 right, 4 below, 8 above, 16 below-left,
 // 32 below-right, 64 above-left, 128 above-right.
-// (in a drop, the ink of the waves passing over it: its own color, deeper; a dark one, whose deeper tone
-// would not show, richer and clearer: never near the paper's)
 void SwissUniverse::drawCell(float x, float y, float half, int m, const vec3& c, float a, bool snap) {
-    struct Block { // (its rectangles are a block's until it is drawn)
-        bool& on;
-        ~Block() { on = false; }
-    } block{block_};
-    block_ = true;
-    ink_ = waveInk(c);
     const float g = GAP * half * 2.f;
     const float x0 = x - half + ((m & 1) ? 0.f : g), x1 = x + half - ((m & 2) ? 0.f : g);
     const float yb = y - half + ((m & 4) ? 0.f : g), yt = y + half - ((m & 8) ? 0.f : g);
@@ -938,12 +902,9 @@ void SwissUniverse::drawBoard(const Game& g) {
             for (int x = 0; x < Game::W; x++) {
                 if (w.type[x] < 0) continue;
                 const vec3 p = layout::cellPos((float)x, 0.f);
-                block_ = true;
-                ink_ = waveInk(tone(pieceColor(w.type[x])));
                 vec2 p0 = px(p.x - 0.5f + dx, w.y + 0.5f - GAP), p1 = px(p.x + 0.5f + dx, w.y - 0.5f + GAP);
                 rectPxClip(std::round(p0.x), std::round(p0.y), std::round(p1.x), std::round(p1.y),
                            tone(pieceColor(w.type[x])), 1.f, clip);
-                block_ = false;
             }
         }
     }
@@ -1058,7 +1019,6 @@ void SwissUniverse::render(const Frame& f, GLuint fbo) {
     const float dt = f.dt;
     const VariantDef& V = VARIANTS[variant_];
     bare_ = f.bare;
-    waves_ = music.waves;
     if (!bare_) syncIds(game); // the world alone: the pieces' ids kept for the whole frame
     // the setup lays the depths out back to front (each slides up into place), the teardown sinks them front to back;
     // the farther a depth, the less it sinks: the far range only settles a little, so the poster never shows an

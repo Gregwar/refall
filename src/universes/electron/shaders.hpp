@@ -173,6 +173,7 @@ uniform float uBridge;
 uniform vec3 uBridgeInk;
 uniform vec3 uRim;           // the color of a cube's edges when a charge touches it
 uniform float uPower;        // a DROP: the dies powered, their circuitry glowing in uRim
+uniform float uWave;         // the height of the wave of current running up the stack (board units)
 
 // A bare silicon die's top (u: -1..1 across it; lit: the chamfer's light, 1 on the flat): the piece's color shimmering
 // with the angle of view, a fine grid of circuitry, a border of gold bond pads.
@@ -189,14 +190,12 @@ vec3 dieTop(vec2 u, float seed, vec3 base, float lit, float px) {
     vec2 pd = abs(fract(u * 3.5) - 0.5);
     float pad = rim * smoothstep(0.26 + px * 3.5, 0.26 - px * 3.5, max(pd.x, pd.y));
     col = mix(col, vec3(0.95, 0.76, 0.36) * (0.6 + 0.5 * lit), pad);
-    // powered (a DROP): a wave of current (the drop's) runs down the stack, the die it passes lit up in its own color, its
-    // circuitry and pads brighter still, never to white; a faint glow left in its circuitry between two waves
-    col += uRim * (lines * inner * 0.3 + pad * 0.2) * uPower;
-    float wave = waveAt(vY);
-    vec3 own = base / max(max(base.r, base.g), max(base.b, 1e-3));
-    own = clamp(mix(vec3(dot(own, vec3(0.3, 0.59, 0.11))), own, 1.35), 0.0, 1.0);
-    col = mix(col, own * (0.8 + 0.2 * lit), 0.9 * wave);
-    return mix(col, mix(own, vec3(1.0), 0.62), wave * clamp(0.9 * lines * inner + 0.95 * pad, 0.0, 1.0));
+    // powered (a DROP): a wave of current runs up the stack, the die it passes lit up (its circuitry and pads in the
+    // charges' color, the whole top a little brighter), a faint glow left in its circuitry between two waves
+    float wv = (vY - uWave) / 1.8;
+    float wave = exp(-wv * wv) * uPower;
+    col *= 1.0 + 0.35 * wave;
+    return col + uRim * (lines * inner * (0.3 * uPower + 2.4 * wave) + pad * (0.2 * uPower + 1.5 * wave) + 0.12 * wave);
 }
 
 // A block: a bare silicon die (dieTop) seen from above and a little in front, its top with a narrow chamfer lit from

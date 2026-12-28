@@ -160,7 +160,7 @@ vec3 bezier(const vec3& a, const vec3& b, const vec3& c, const vec3& d, float t)
 bool BricksUniverse::init(int width, int height) {
     using shaders::withCommon;
     progStudio_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::STUDIO_FS).c_str(), "bricks studio");
-    progBrick_ = ugl::program(shaders::BRICK_VS, DropWaves::with(withCommon(shaders::BRICK_FS).c_str()).c_str(), "bricks solids");
+    progBrick_ = ugl::program(shaders::BRICK_VS, withCommon(shaders::BRICK_FS).c_str(), "bricks solids");
     progShadow_ = ugl::program(shaders::BRICK_VS, shaders::SHADOW_FS, "bricks shadow");
     progFlat_ = ugl::program(shaders::FLAT_VS, shaders::FLAT_FS, "bricks flat");
     progFinal_ = ugl::program(ugl::FULLSCREEN_VS, shaders::FINAL_FS, "bricks final");
@@ -1431,7 +1431,6 @@ void BricksUniverse::render(const Frame& f, GLuint fbo) {
     const float dt = f.dt;
     // a break: the studio, its turntables and the models alone (the blank board leaves the pieces' ids as they are)
     bare_ = f.bare;
-    waves_ = f.music.waves;
     if (!bare_) syncIds(game);
     lamp_ = smoothstepf(0.f, 0.75f, f.setup) * (1.f - smoothstepf(0.05f, 0.8f, f.teardown));
     spot_ = 1.f - smoothstepf(0.7f, 1.f, f.teardown);
@@ -1642,7 +1641,6 @@ void BricksUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progBrick_, "uSpec", 1.f);
     set1f(progBrick_, "uWarm", 0.35f);
     set1f(progBrick_, "uShadowK", 0.9f);
-    waves_.send(progBrick_);
     const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
     if (low) {
         solidsPart_ = 1; // the models at the world's resolution

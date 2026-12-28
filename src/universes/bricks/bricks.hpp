@@ -139,7 +139,6 @@ private:
     int variant_ = 0;
     uint64_t seed_ = 1;
     vec3 pieceColor(int type) const; // linear
-    DropWaves waves_;                // a drop's waves over the blocks
     vec3 backdrop() const;           // what is behind the HUD (linear)
 
     // ---- Staging: continuous level 0 calm .. 2 peak.
