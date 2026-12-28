@@ -99,13 +99,12 @@ float textQuietAt(vec2 w) {
 // The HUD's columns above the floor: 1 inside, falling off over half a unit.
 float columnsAt(vec2 w) {
     return smoothstep(5.6, 6.2, abs(w.x)) * (1.0 - smoothstep(11.3, 11.9, abs(w.x)))
-         * smoothstep(w.x < 0.0 ? -7.6 : -4.4, w.x < 0.0 ? -6.6 : -3.4, w.y);
+         * smoothstep(-5.6, -4.6, w.y);
 }
 // The well, the HUD's columns and its text: the key stays solid there (1), the cuts thinning out toward them.
 float quietAt(vec2 w) {
     float q = 1.0 - smoothstep(0.0, 0.8, sdBox(w - vec2(0.0, 0.6), vec2(5.3, 11.0)));
-    q = max(q, 1.0 - smoothstep(0.0, 1.6, sdBox(w - vec2(-8.6, 2.0), vec2(2.6, 8.6))));
-    q = max(q, 1.0 - smoothstep(0.0, 1.6, sdBox(w - vec2(8.6, 3.8), vec2(2.6, 6.8))));
+    q = max(q, 1.0 - smoothstep(0.0, 1.6, sdBox(vec2(abs(w.x) - 8.6, w.y - 3.2), vec2(2.6, 7.4)))); // (both to the same height)
     return max(q, textQuietAt(w));
 }
 // The floor's height at x (mirrors groundY in forest.cpp): a gently rolling floor, the rock rising on the left.
@@ -942,8 +941,7 @@ void main() {
     if (uDrop.x > 0.001) {
         vec4 n = texture(uSheet, vUv);
         float hand = 0.22 * (vnoise(vec2(w.y * 0.9, 3.0 + sign(w.x))) - 0.5) + 0.08 * (vnoise(w * 5.0) - 0.5);
-        float floorY = w.x < 0.0 ? -7.1 : -4.1;
-        float dq = min(sdBox(w - vec2(0.0, 13.0), vec2(10.75, 13.0 - floorY)), abs(w.x) - 5.42);
+        float dq = min(sdBox(w - vec2(0.0, 13.0), vec2(10.75, 18.3)), abs(w.x) - 5.42);
         for (int i = 0; i < 24; i++) {
             if (i >= uBoxes) break;
             vec4 b = uBox[i];
