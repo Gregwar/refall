@@ -77,6 +77,9 @@ uniform float uKeyFar;
 uniform int uNL;
 uniform vec4 uLP[16];
 uniform vec4 uLC[16];
+#ifdef LATTICE // (a light machine: the lamps that reach this box, found once for it, see BOX_VS)
+flat in uint vLamps;
+#endif
 // The work lights over the well (a directional from above and in front of it), only near the well.
 float keyMask(vec3 P) {
     return mix(uKeyFar, 1.0, smoothstep(-34.0, -8.0, P.z) * (1.0 - smoothstep(18.0, 34.0, abs(P.x))));
@@ -92,8 +95,17 @@ vec3 shade(vec3 P, vec3 N, vec3 alb, float spec, float rough) {
     c += uKeyCol * sp * km * 0.5;
     // the sky's low light (the sun gone, the moon): a soft rim from behind
     c += alb * uSunCol * max(dot(N, uSunDir), 0.0);
+#ifdef LATTICE
+    uint lamps = vLamps;
+#endif
     for (int i = 0; i < 16; i++) {
         if (i >= uNL) break;
+#ifdef LATTICE
+        if (lamps == 0u) break;
+        bool on = (lamps & 1u) != 0u;
+        lamps >>= 1u;
+        if (!on) continue;
+#endif
         vec3 L = uLP[i].xyz - P;
         float d2 = dot(L, L);
         float r = uLP[i].w;
@@ -265,6 +277,11 @@ uniform mat4 uVP;
 out vec3 vP, vL;
 flat out vec3 vLN, vHalf, vAX, vAY, vAZ;
 flat out vec4 vCol, vMat;
+#ifdef LAMPS
+uniform int uNL;
+uniform vec4 uLP[16];
+flat out uint vLamps;
+#endif
 void main() {
     vec3 P = iC.xyz + iX.xyz * aPos.x + iY.xyz * aPos.y + iZ.xyz * aPos.z;
     vHalf = vec3(length(iX.xyz), length(iY.xyz), length(iZ.xyz));
@@ -272,6 +289,16 @@ void main() {
     vAY = iY.xyz / max(vHalf.y, 1e-6);
     vAZ = iZ.xyz / max(vHalf.z, 1e-6);
     vP = P;
+#ifdef LAMPS
+    vLamps = 0u;
+    float reach = vHalf.x + vHalf.y + vHalf.z;
+    for (int i = 0; i < 16; i++) {
+        if (i >= uNL) break;
+        vec3 to = uLP[i].xyz - iC.xyz;
+        float far = uLP[i].w + reach;
+        if (dot(to, to) < far * far) vLamps |= 1u << uint(i);
+    }
+#endif
     vL = aPos;
     vLN = aNrm;
     vCol = iCol;

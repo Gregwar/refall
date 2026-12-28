@@ -180,12 +180,14 @@ bool DocksUniverse::init(int width, int height) {
     if (gfx::light()) lattice_.make(shaders::COMMON, "hash12");
     progSky_ = ugl::program(ugl::FULLSCREEN_VS, shaders::baked(withCommon(shaders::SKY_FS)).c_str(), "docks sky");
     progWater_ = ugl::program(ugl::FULLSCREEN_VS, shaders::baked(withCommon(shaders::WATER_FS)).c_str(), "docks water");
-    progBox_ = ugl::program(shaders::BOX_VS, shaders::baked(withCommon(shaders::BOX_FS, true)).c_str(), "docks solids");
+    std::string boxVs = shaders::BOX_VS;
+    if (gfx::light()) boxVs.insert(boxVs.find('\n') + 1, "#define LAMPS\n");
+    progBox_ = ugl::program(boxVs.c_str(), shaders::baked(withCommon(shaders::BOX_FS, true)).c_str(), "docks solids");
     {   // (in the water's mirror, cut at its surface: a program of its own, as one that may drop a pixel is run on those
         // hidden too)
         std::string fs = withCommon(shaders::BOX_FS, true);
         fs.insert(fs.find('\n') + 1, "#define CLIPPED\n");
-        progBoxClip_ = ugl::program(shaders::BOX_VS, shaders::baked(fs).c_str(), "docks solids mirrored");
+        progBoxClip_ = ugl::program(boxVs.c_str(), shaders::baked(fs).c_str(), "docks solids mirrored");
     }
     progSprite_ = ugl::program(withCommon(shaders::SPRITE_VS).c_str(), withCommon(shaders::SPRITE_FS).c_str(), "docks lamps");
     progLine_ = ugl::program(shaders::LINE_VS, withCommon(shaders::LINE_FS).c_str(), "docks cables");
