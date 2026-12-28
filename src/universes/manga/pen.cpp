@@ -313,7 +313,7 @@ void MangaUniverse::compose(GLuint fbo) {
     ugl::set2f(prog_, "uRes", (float)width_, (float)height_);
     ugl::set1f(prog_, "uUnit", unit_);
     ugl::set1f(prog_, "uTime", time_);
-    ugl::set1f(prog_, "uFine", low_ ? 0.f : 1.f);
+    ugl::set1f(prog_, "uFine", low_ || gfx::light() ? 0.f : 1.f);
     glUniform3fv(ugl::U(prog_, "uClip"), CLIPS * 4, &clipEq_[0][0][0]);
     glUniform1fv(ugl::U(prog_, "uStage"), CLIPS, stage_);
     const V2 wc = px(-16.f, 0.f);

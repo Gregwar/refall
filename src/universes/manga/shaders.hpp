@@ -75,6 +75,9 @@ void main() {
     if (kind == 1) {
         // a cloud's puff: P = radius (pixels), its height in the heap, seed, haze; lit from the upper right
         float R = vP.x, h = vP.y;
+#ifdef LATTICE // (a light machine: the empty corners of its square, where the noise cannot bring it)
+        if (dot(vUv, vUv) > 1.33) discard;
+#endif
         vec2 q = vUv * (R / uUnit) * 1.1 + vP.z * 13.7;
         float n = fbm(q * 1.3 + vec2(0.0, uTime * 0.02)), n2 = uFine > 0.5 ? fbm(q * 3.0 + 4.2) : noise(q * 3.6 + 4.2);
         float l = length(vUv) + (n - 0.5) * 0.40 + (n2 - 0.5) * 0.18;
