@@ -131,7 +131,7 @@ float MangaUniverse::scoreFoot() const {
 }
 
 std::vector<MangaUniverse::Panel> MangaUniverse::layout(int page) const {
-    const float W = viewH_.x - 0.35f, T = 11.95f, B = -11.15f, in = 11.45f, bl = 5.75f;
+    const float W = viewH_.x - 0.35f, T = 11.95f, B = -11.15f, in = 11.45f, bl = 5.36f;
     std::vector<Panel> p;
     if (layout::compact) { // a phone held upright: a band of sky over the game, a band under it
         static const int U[3] = {HILL, ROOF, CHIME}, D[3] = {BAY, RAIN, STOP};
@@ -179,7 +179,7 @@ std::vector<MangaUniverse::Panel> MangaUniverse::layout(int page) const {
 }
 
 std::vector<MangaUniverse::Panel> MangaUniverse::hudPanels() const {
-    const float a = layout::compact ? std::min(viewH_.x - 0.2f, 9.1f) : 11.1f, b = 5.75f, T = 11.95f;
+    const float a = layout::compact ? std::min(viewH_.x - 0.2f, 9.1f) : 11.1f, b = 5.36f, T = 11.95f;
     return {{0, {{-a, T}, {-b, T}, {-b, 5.5f}, {-a, 5.5f}}}, {0, {{-a, 5.15f}, {-b, 5.15f}, {-b, scoreFoot()}, {-a, scoreFoot()}}},
             {0, {{b, T}, {a, T}, {a, -0.55f}, {b, -0.55f}}}, {0, {{b, -0.9f}, {a, -0.9f}, {a, -4.25f}, {b, -4.25f}}}};
 }
@@ -254,7 +254,7 @@ void MangaUniverse::onEvent(const GameEvent& ev, const Game& game) {
 
 // A piece, inked and colored: its flat color, a hard shade along its foot, a light left at its top, one bold line of ink
 // round it, all on whole pixels.
-void MangaUniverse::piece(const int cells[][2], int n, int type, float dx, float dy, float a) {
+void MangaUniverse::piece(const int cells[][2], int n, int type, float dx, float dy, float a, bool seams) {
     if (a <= 0.002f) return;
     const float br = ease(bridge_.amount);
     const vec3 bInk = ugl::toSrgb(bridge_.ink), base = K(PIECE + std::clamp(type, 0, 6));
@@ -284,8 +284,8 @@ void MangaUniverse::piece(const int cells[][2], int n, int type, float dx, float
         if (L && B && !in(x - 1, y + 1)) rect(x0, y1 - w, x0 + w, y1, line, a);
         if (R && B && !in(x + 1, y + 1)) rect(x1 - w, y1 - w, x1, y1, line, a);
         const float t = std::max(1.f, std::round(w * 0.4f));
-        if (R) rect(x1 - t, iy0, x1, iy1, line, 0.38f * a);
-        if (B) rect(ix0, y1 - t, ix1, y1, line, 0.38f * a);
+        if (R && seams) rect(x1 - t, iy0, x1, iy1, line, 0.38f * a);
+        if (B && seams) rect(ix0, y1 - t, ix1, y1, line, 0.38f * a);
     }
 }
 
@@ -302,7 +302,7 @@ void MangaUniverse::preview(const Game& g, int type, const vec3& c, float scale,
         cc[i][1] = cells[i][1] + 8;
     }
     const size_t before = verts_.size();
-    piece(cc, 4, type, 0.f, 0.f, a);
+    piece(cc, 4, type, 0.f, 0.f, a, false); // (made smaller, a seam would come and go with the rounding)
     const vec3 m = layout::cellPos((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 8.f);
     const V2 from = px(m.x, m.y), to = px(c.x, c.y);
     for (size_t v = before; v < verts_.size(); v++) {
@@ -338,11 +338,16 @@ void MangaUniverse::board(const Game& g) {
                 float r[4];
                 cellRect(q[0], q[1], r);
                 rect(r[0], r[1], r[2], r[3], col, 0.16f);
-                
-                if (!in(q[0] - 1, q[1])) rect(r[0], r[1], r[0] + t, r[3], col, 0.95f);
-                if (!in(q[0] + 1, q[1])) rect(r[2] - t, r[1], r[2], r[3], col, 0.95f);
-                if (!in(q[0], q[1] - 1)) rect(r[0], r[1], r[2], r[1] + t, col, 0.95f);
-                if (!in(q[0], q[1] + 1)) rect(r[0], r[3] - t, r[2], r[3], col, 0.95f);
+                const bool L = in(q[0] - 1, q[1]), R = in(q[0] + 1, q[1]), T = in(q[0], q[1] - 1), B = in(q[0], q[1] + 1);
+                // (one line all round: the inner corners' own dots join it)
+                if (L && T && !in(q[0] - 1, q[1] - 1)) rect(r[0], r[1], r[0] + t, r[1] + t, col, 0.95f);
+                if (R && T && !in(q[0] + 1, q[1] - 1)) rect(r[2] - t, r[1], r[2], r[1] + t, col, 0.95f);
+                if (L && B && !in(q[0] - 1, q[1] + 1)) rect(r[0], r[3] - t, r[0] + t, r[3], col, 0.95f);
+                if (R && B && !in(q[0] + 1, q[1] + 1)) rect(r[2] - t, r[3] - t, r[2], r[3], col, 0.95f);
+                if (!L) rect(r[0], r[1], r[0] + t, r[3], col, 0.95f);
+                if (!R) rect(r[2] - t, r[1], r[2], r[3], col, 0.95f);
+                if (!T) rect(r[0], r[1], r[2], r[1] + t, col, 0.95f);
+                if (!B) rect(r[0], r[3] - t, r[2], r[3], col, 0.95f);
             }
         }
     }
@@ -606,7 +611,7 @@ void MangaUniverse::render(const Frame& f, GLuint fbo) {
         clip_ = 0;
     };
     const float wt = layout::compact ? 12.45f : 14.f;
-    const V2 well[4] = {{-5.42f, wt}, {5.42f, wt}, {5.42f, -10.f}, {-5.42f, -10.f}};
+    const V2 well[4] = {{-5.02f, wt}, {5.02f, wt}, {5.02f, -10.f}, {-5.02f, -10.f}}; // (its ink along the cells, at the sides as at the foot)
     if (!bare_) {
         uint64_t s = 0xA00;
         for (const Panel& p : hudPanels()) { paper(p.q); frame(p.q, s++, 3.6f); }

@@ -381,7 +381,7 @@ void CityUniverse::updateWindows(const Game* game, float dt) {
         glBindTexture(GL_TEXTURE_2D, linksTex_);
         ugl::texSub(Game::W, Game::H, GL_RGBA, GL_FLOAT, b.data());
     };
-    if (!game) { // the world alone: a few people still up
+    if (!game) { // the world alone: a few rooms still lit
         for (int i = 0; i < Game::W * Game::H; i++) {
             const float h = hashf(i * 1.37f + 0.5f), k = h < 0.20f ? ease(0.f, 0.15f, setup_ - 0.35f - 2.5f * h) * (1.f - ease(0.f, 0.15f, teardown_ - 0.1f - 2.f * h)) : 0.f;
             const vec3 c = lin(D.warm[(int)(h * 97.f) % 5]) * 1.1f;

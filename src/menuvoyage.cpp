@@ -1,6 +1,5 @@
 // The Voyage's screen (menulook.hpp): along the galaxy's arm to its heart, a little planet to a level. The levels beaten
-// are in their colours, those of a perfect clear rimmed in gold; the others are in grey, like moons,
-// a slow light round the one to beat. The camera goes with the cursor, or stands back to hold the whole voyage: another spiral, all of its levels on it about as far apart one as the next. From
+// are in their colours; the others are in grey, like moons, a slow light round the one to beat. The camera goes with the cursor, or stands back to hold the whole voyage: another spiral, all of its levels on it about as far apart one as the next. From
 // one to the other the arm unwinds.
 #include <algorithm>
 #include <cmath>
@@ -157,7 +156,7 @@ void MenuLook::way(float on) {
 float MenuLook::unlit(int i) const { return v.levels[(size_t)i].cleared ? 1.f : 0.f; }
 
 // The planets' lights: as they are, or, for what a run changed, one after the other once one is there to see it: a level
-// beaten takes its colours, a perfect clear's four their gold, then the light comes round the one to beat.
+// beaten takes its colours, then the light comes round the one to beat.
 void MenuLook::light() {
     const bool fresh = litOf_ != v.voyage || (int)lit_.size() != n();
     if (fresh) {
@@ -165,7 +164,7 @@ void MenuLook::light() {
         litDiff_ = v.diff;
         quick_ = 0.f;
         lit_.assign((size_t)n(), Lit{});
-        for (int i = 0; i < n(); i++) lit_[(size_t)i] = {unlit(i), v.levels[(size_t)i].perfect ? 1.f : 0.f, -1.f, v.levels[(size_t)i].next ? 1.f : 0.f};
+        for (int i = 0; i < n(); i++) lit_[(size_t)i] = {unlit(i), v.levels[(size_t)i].next ? 1.f : 0.f};
     } else if (litDiff_ != v.diff) { // another difficulty: they turn to it together, softly
         litDiff_ = v.diff;
         quick_ = 0.4f;
@@ -177,12 +176,7 @@ void MenuLook::light() {
         quick_ -= v.dt;
         const float q = quick_ > 0.f ? v.dt / 0.35f : 1.f;
         const auto to = [q](float& x, float target) { x += std::clamp(target - x, -q, q); };
-        for (int i = 0; i < n(); i++) {
-            Lit& a = lit_[(size_t)i];
-            to(a.lit, unlit(i));
-            to(a.gold, v.levels[(size_t)i].perfect ? 1.f : 0.f);
-            a.glint = -1.f;
-        }
+        for (int i = 0; i < n(); i++) to(lit_[(size_t)i].lit, unlit(i));
         return;
     }
     if (v.screen != Menu::CAMPAIGN || there(Menu::CAMPAIGN) < 1.f || v.enter < 0.8f) return;
@@ -190,15 +184,9 @@ void MenuLook::light() {
         const Level& l = v.levels[(size_t)i];
         Lit& a = lit_[(size_t)i];
         if (!l.cleared) a.lit = unlit(i);
-        if (!l.perfect) a.gold = 0.f;
         if (l.cleared && a.lit < 1.f) {
             a.lit = std::min(1.f, a.lit + v.dt / 1.5f);
             if (a.lit < 0.45f) return;
-        } else if (l.perfect && (a.gold < 1.f || a.glint >= 0.f)) {
-            a.gold = 1.f;
-            a.glint = std::max(0.f, a.glint) + v.dt / 0.5f;
-            if (a.glint < 0.3f) return;
-            if (a.glint >= 1.f) a.glint = -1.f;
         }
     }
 }
@@ -274,7 +262,7 @@ void MenuLook::planets(float on, float here) {
         fade(on * q.deep);
         shadow(x + 0.30f * q.r * k, y + 0.42f * q.r * k, q.r * 1.05f * k, 0.55f * fade_);
         const float beat = (1.f + 0.035f * a.lit * band[(i * 4) % MenuBeat::BANDS]) / 1.035f; // (its most: what was made room for)
-        planet(i, palette(l.col), x, y, q.r * beat * k, ss(0.f, 1.f, a.lit), fade_, a.gold, a.glint, a.next * (0.72f + 0.28f * std::sin(v.t * 2.6f)));
+        planet(i, palette(l.col), x, y, q.r * beat * k, ss(0.f, 1.f, a.lit), fade_, a.next * (0.72f + 0.28f * std::sin(v.t * 2.6f)));
         flush();
         if (a.next > 0.f) { // (a slow ring of light from the one to beat, now and then; from the whole voyage, out past the white circle)
             const float w = std::fmod(v.t, 2.6f) / 2.6f;
@@ -311,7 +299,6 @@ void MenuLook::marks(float on) {
         const Lit& a_ = lit_[(size_t)i];
         const Col own = palette(l.col);
         if (l.cleared) {
-            if (a_.gold > 0.f) disc(x, y, r + 2.6f * a_.gold, GOLD);
             disc(x, y, r * lerpf(0.7f, 1.f, a_.lit), mixc(GREY, own, a_.lit));
         } else {
             const Col c = mixc(GREY, hex(0xffe6a6), a_.next);
@@ -355,13 +342,6 @@ void MenuLook::top(float a) {
         const float w = text(REG, "/ " + std::to_string(n()) + " CLEARED", VW - edge, y + 56, 30, hex(0xffffff, 0.75f), 1, 0.12f);
         text(BOLD, std::to_string(v.cleared), VW - edge - w - 12, y + 56, 36, WHITE, 1, 0.02f);
     }
-    // the perfect clears: how many, with the whole voyage only
-    if (v.perfects > 0 && wideE_ > 0.f) {
-        fade(a * ss(0.5f, 1.f, wideE_));
-        const float w = text(BOLD, std::to_string(v.perfects), VW - edge, y + 110, 36, GOLD, 1);
-        disc(VW - edge - w - 28, y + 98, 9, GOLD);
-    }
-    fade(a);
 }
 
 void MenuLook::words(float x, float y, float w) {
@@ -377,7 +357,7 @@ void MenuLook::words(float x, float y, float w) {
     fitText(BOLD, l.universe, x, y + 122, 74, w * lerpf(1.f, 0.88f, wideE_), palette(l.col), 0.04f, 0.55f);
     fitText(REG, l.song, x, y + 190, 46, w, WHITE, 0.01f, 0.7f);
     fitText(REG, l.artist, x, y + 240, 36, w, hex(0xffffff, 0.75f), 0.02f);
-    if (l.cleared) text(BOLD, "BEST " + text::thousands(l.best), x, y + 324, 36, l.perfect ? GOLD : WHITE, -1, 0.05f);
+    if (l.cleared) text(BOLD, "BEST " + text::thousands(l.best), x, y + 324, 36, WHITE, -1, 0.05f);
     else if (l.next) text(BOLD, "NEXT", x, y + 324, 36, GOLD, -1, 0.14f);
     else text(REG, "NOT CLEARED YET", x, y + 324, 34, hex(0xffffff, 0.75f), -1, 0.08f);
     fade(f0);

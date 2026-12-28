@@ -26,11 +26,14 @@ public:
     bool wide() const { return wide_; }
     bool opening() const { return hold_ > 0.f; }
     void setWide(bool on) { wide_ = on; hold_ = 0.f; }
-    // A level's planet anywhere (the debrief's path; pixels, the frame w x h). `lit`: 0 in grey, not beaten yet, to 1 in its
-    // colours; `gold` 0 .. 1: one of a perfect clear's, a thin gold rim and a close halo; `glint` 0 .. 1: the light that goes
-    // over it as it takes them, once (< 0: none); `next` 0 .. 1: the light round the one to beat.
+    // A level's planet anywhere (the debrief's path, the title card's; pixels, the frame w x h; `later`: seconds added to the
+    // menu's own time, by which it turns;
+    // `last` false: others follow at once, flush() then sends them out together). `lit`: 0 in grey, not beaten yet, to 1 in its
+    // colours; `next` 0 .. 1: the light round the one to beat.
     void levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha,
-                     float gold = 0.f, float glint = -1.f, float next = 0.f);
+                     float next = 0.f, float later = 0.f, bool last = true);
+    void flush();
+    void levelFaces(int levels); // the first levels' faces made now, and all their planets are drawn with
     static Col levelColor(const std::string& universe) { return palette(universeCol(universeName(universe))); } // its planet's
 
 private:
@@ -42,7 +45,7 @@ private:
     // ---- the menu as it stands
     struct Level {
         std::string universe, song, artist;
-        bool cleared = false, next = false, perfect = false; // (perfect: one of a perfect clear's)
+        bool cleared = false, next = false;
         int best = 0;
         float speed = 1.f; // how fast it falls on the difficulty chosen, as the card before its song says it (carddiff.hpp)
         float heat = 0.f; // that speed's place among its difficulty's, 0 .. 1: its colour
@@ -63,7 +66,7 @@ private:
         // the voyage open: its levels on the difficulty chosen
         std::string voyage;
         std::vector<Level> levels;
-        int level = 0, next = 0, cleared = 0, perfects = 0, diff = 0;
+        int level = 0, next = 0, cleared = 0, diff = 0;
         int bestRun = 0;
         float press = 9.f;     // since OK was pressed on a level
         float levelAge = 99.f; // since this one was chosen (what replaces what fades in)
@@ -198,12 +201,11 @@ private:
 
     // ---- discs, drawn together: flush() sends them out, the painter's shapes then go over them (pixels)
     // STAR a plain one; BALL a moon, lit; PLANET a little planet with its own face, drawn from its
-    // seed, `ringed` or not, `turn` how far it has turned, `lit`, gold and glint as levelPlanet's
+    // seed, `ringed` or not, `turn` how far it has turned, `lit` and `next` as levelPlanet's
     enum Kind { STAR, BALL, PLANET };
-    struct Body { float x, y, r, kind, seed, lit, ringed, turn, alpha, c1[3], c2[3], gold, glint, tilt, next; };
+    struct Body { float x, y, r, kind, seed, lit, ringed, turn, alpha, c1[3], c2[3], tilt, next; };
     std::vector<Body> bodies_;
     void body(const Body& b);
-    void flush();
     // what a level's planet has round it, by its number: a ring (its half-length and how much it leans, in the planet's radius)
     // or a moon (its way's half-length, its radius); such a planet is a little smaller (`size`)
     struct PlanetBody {
@@ -212,11 +214,12 @@ private:
         float tilt = 0.f, size = 1.f;
         static PlanetBody of(int level);
     };
-    void planet(int level, Col own, float x, float y, float r, float lit, float alpha, float gold = 0.f, float glint = -1.f, float next = 0.f);
+    void planet(int level, Col own, float x, float y, float r, float lit, float alpha, float next = 0.f);
     static int faceSeed(int level); // (its last three bits: which kind of face)
     void face(int level);           // its face worked out, once
     static constexpr int FACE_W = 384;
     std::vector<int> faces_;        // the level each layer holds the face of
+    int facesFor_ = 0;              // how many levels it is made for at least
     GLuint faceP_ = 0, facesTex_ = 0, facesFbo_ = 0;
     void shadow(float x, float y, float r, float a); // a soft one, on the ground
     void ringedPlanet(float cx, float cy, float s, float opening); // the game's logo (menulogo.cpp)
@@ -243,7 +246,7 @@ private:
     float drawnAt_ = -9.f;
     Spring go_;                          // the cursor as it goes, in levels
     float drift_ = 0.f;                  // how far the stars have slid with the cursor
-    struct Lit { float lit = 0, gold = 0, glint = -1.f, next = 0; }; // a planet's colours come, its gold, the light of the one to beat
+    struct Lit { float lit = 0, next = 0; }; // a planet's colours come, the light of the one to beat
     std::vector<Lit> lit_;
     std::string litOf_;
     int litDiff_ = -1;

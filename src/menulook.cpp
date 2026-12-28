@@ -83,13 +83,12 @@ void MenuLook::fill(int w, int h) {
     v.level = m.level_;
     v.press = v.t - m.okAt_;
     v.levels.clear();
-    v.cleared = v.perfects = v.bestRun = 0;
+    v.cleared = v.bestRun = 0;
     const Progress* pr = m.progress_;
     float slow = 1.f, fast = 1.f;
     if (m.camp_) carddiff::range(*m.camp_, v.diff, slow, fast);
     for (int i = 0; m.camp_ && i < m.camp_->levels(); i++) {
         const CampaignSong& g = m.camp_->level(i);
-        const int group = m.camp_->zoneOf(i);
         Level l;
         l.universe = universeName(g.universe);
         const std::string t = asciiFold(g.title);
@@ -97,9 +96,7 @@ void MenuLook::fill(int w, int h) {
         l.song = cut == std::string::npos ? t : t.substr(cut + 3);
         l.artist = cut == std::string::npos ? "" : t.substr(0, cut);
         l.cleared = pr && pr->levelBeaten(i, v.diff);
-        l.perfect = pr && pr->perfect(group, v.diff);
         if (l.cleared) { l.best = pr->levelBest(i, v.diff); v.cleared++; }
-        if (l.perfect && i == m.camp_->levelAt(group)) v.perfects++;
         l.speed = carddiff::levelSpeed(g, v.diff);
         l.heat = carddiff::share(l.speed, slow, fast);
         l.col = universeCol(l.universe);

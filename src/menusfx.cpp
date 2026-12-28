@@ -146,7 +146,6 @@ void compose(Sketch& s, K k, int note) {
     case K::MOVE: wood(s, 0, n, 1.f); break;
     case K::VALUE: wood(s, 0, n, 0.5f, 0.6f); wood(s, GRID, n, 1.f, 0.8f); break;
     case K::PLANET: wood(s, 0, n, 1.f, 1.8f); wood(s, 0.02f, n + 5, 0.3f, 1.5f); break;
-    case K::GOLD: wood(s, 0, n + 2, 0.8f, 2.f); wood(s, 0.5f * GRID, n + 5, 0.5f, 2.f); break;
     case K::CONFIRM: touches({{0, 3, 0.7f, 1.6f}, {2, 5, 1.f, 3.2f}, {2.1f, 8, 0.45f, 2.6f}}, w); break;
     case K::BACK: touches({{0, 5, 0.9f, 1.2f}, {2, 3, 0.8f, 2.f}}, w); break;
     case K::ON: touches({{0, 6, 0.7f, 1.f}, {1, 8, 1.f, 2.f}}, w); break;
@@ -162,7 +161,7 @@ void compose(Sketch& s, K k, int note) {
 // Each kind's level (dB, its loudest 50 ms; the song at the menu's level is at about -21) and its longest (s).
 struct Level { float db, longest; };
 constexpr Level LEVEL[MenuSound::KINDS] = {
-    {-37.f, 0.15f}, {-37.f, 0.17f}, {-36.f, 0.35f}, {-36.f, 0.45f},  // MOVE, VALUE, PLANET, GOLD
+    {-37.f, 0.15f}, {-37.f, 0.17f}, {-36.f, 0.35f}, // MOVE, VALUE, PLANET
     {-33.f, 0.40f}, {-35.f, 0.32f}, {-35.f, 0.28f}, {-36.f, 0.26f}, {-35.f, 0.20f}, // CONFIRM, BACK, ON, OFF, REFUSED
     {-34.f, 0.60f}, {-33.f, 0.60f}, {-31.f, 0.70f}, {-31.f, 0.70f}, // WIDE, DIVE, START, BEST
 };
@@ -193,7 +192,7 @@ void MenuSfx::play(AudioEngine& audio, const MenuSound& s, double now) {
     const bool noted = s.kind < MenuSound::NOTED, move = s.kind == MenuSound::MOVE || s.kind == MenuSound::VALUE;
     float gain = s.gain * std::pow(10.f, (2.f * random() - 1.f) / 20.f); // (1 dB either way)
     if (noted) {
-        if (now - last_ < 0.065 && s.kind != MenuSound::GOLD) return; // (a held key steps faster than this: not all of them are heard)
+        if (now - last_ < 0.065) return; // (a held key steps faster than this: not all of them are heard)
         run_ = move && now - lastMove_ < 0.24 ? std::min(run_ + 1, 6) : 0;
         gain *= std::pow(10.f, -1.2f * (float)run_ / 20.f);
         if (move) lastMove_ = now;

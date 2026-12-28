@@ -62,12 +62,14 @@ float lightAt(vec3 P) {
         }
         // (what is high above shades less: the room's light comes in under it)
         lit = 1.0 - occ / float(uTaps) * mix(1.0, 0.42, smoothstep(1.3, 4.0, sum / n));
+        if (P.z < uTop - 0.02) lit = mix(1.0, lit, 1.0 - 0.28 * uWell); // (in the well, too)
     }
     // the well's own rim, over what is sunk in it
     float d = uTop - P.z;
     if (d > 0.02 && uWell > 0.0) {
-        float w = 0.05 + d * uSoft;
-        lit *= 1.0 - uWell * smoothstep(-w, w, wellSd(P.xy + k * d));
+        // (soft and light: the pale floor sends the room's light back under it)
+        float w = 0.08 + d * uSoft * 1.8;
+        lit *= 1.0 - 0.42 * uWell * smoothstep(-w, w, wellSd(P.xy + k * d));
     }
     return lit;
 }

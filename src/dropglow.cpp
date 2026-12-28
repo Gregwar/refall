@@ -108,7 +108,7 @@ const Known KNOWN[] = {
     {"SWISS POSTER", {0.45f, 0.f}}, {"LIMBO", {0.12f, 0.f}}, {"RAIN", {0.22f, 0.22f}}, {"NEON", {0.2f, 0.2f}},
     {"SONAR", {0.22f, 0.72f}}, {"GLOWING FOREST", {0.4f, 0.f, 0.f, true}}, {"DOCKS", {0.1f, 0.17f}}, {"BAUHAUS", {0.06f, 0.f}}, {"BRUTALIST", {0.04f, 0.f, 0.f, true}}, {"DIORAMA", {0.75f, 0.1f}},
     {"FRACTAL", {0.15f, 0.15f, 0.15f}}, {"PINK VIBE", {0.2f, 0.2f, 0.4f}}, {"CELESTIAL OCEAN", {0.1f, 0.11f}},
-    {"ISLANDS", {0.06f, 0.f, 0.f, false, 0, true}}, {"RUINS", {0.f, 0.f}}, {"MANGA", {0.78f, 0.f, 0.f, true}}, {"TILES", {0.02f, 0.07f}},
+    {"ISLANDS", {0.06f, 0.f, 0.f, false, 0, true}}, {"RUINS", {0.f, 0.f}}, {"MANGA", {0.08f, 0.f, 0.f, true}}, {"TILES", {0.02f, 0.07f}},
     {"GIANT TREE", {0.f, 0.f}}, {"MYCELIUM", {0.02f, 0.f}}, {"TERRARIUM", {0.02f, 0.02f, 0.f, false, 0, true}}, {"MEGACITY", {0.f, 0.f}},
     {"ORBITAL STATION", {0.02f, 0.f}}, {"LIBRARY", {0.38f, 0.55f, 0.f, false, 0, true}}, {"SKY WHALE", {0.f, 0.f}}, {"TIDE POOL", {0.f, 0.f}},
     {"LOST PANDA", {0.15f, 0.14f, 0.12f}}, {"CORAL REEF", {0.1f, 0.12f}}, {"GLACIER", {0.1f, 0.08f}},

@@ -68,8 +68,8 @@ public:
     void open(Screen s, const std::string& message = "", const std::string& sub = "", bool bad = false);
     Screen screen() const { return screen_; }
     // The debrief at the end of a run, the Voyage's or free play's (debrief.cpp): a word (NEW BEST, GAME OVER), the score,
-    // large, a Voyage run's path, a planet to a level, what is new on it played once (the levels beaten for the first time,
-    // the perfect clears), a quiet line (the lines, the difficulty, the best) and the choices. A key
+    // large, a Voyage run's path, a planet to a level, what is new on it played once (the levels beaten for the first time),
+    // a quiet line (the lines, the difficulty, the best) and the choices. A key
     // goes on to the menu's screen, or plays again.
     struct Debrief {
         enum End { OVER, LEFT, COMPLETE } end = OVER; // (COMPLETE: the voyage's last level survived)
@@ -80,8 +80,6 @@ public:
         int from = 0, last = 0; // the levels it went through (free play: `last`, the level reached)
         bool lastSurvived = false;
         std::vector<char> firsts; // each level survived, from `from` on: 1 when beaten for the first time
-        struct Perfect { int first, last; bool isNew; };
-        std::vector<Perfect> perfect; // the levels of each PERFECT CLEAR made
         int mode = FREE_CONTINUOUS; // free play's; a timed one is told by its time:
         bool won = false;
         int64_t time = 0, record = 0; // hundredths of a second: this run's, the best before it (0: none)
@@ -94,8 +92,18 @@ public:
     // The frame on screen (the bound framebuffer's back buffer) kept as the next debrief's backdrop.
     void captureBackdrop(int w, int h);
     void dropBackdrop();
-    // PERFECT CLEAR, drawn on the black between two songs, `t` seconds after it started: `count` levels from `first` on.
-    void drawPerfectClear(int w, int h, float t, float alpha, int first, int count);
+    // The title card's streak (streak.cpp), over the game's frame: the planets of the levels survived one after another in
+    // this run, then the one of the level about to be played. All it draws with is made beforehand by prepareStreak, which
+    // leaves the frame black.
+    struct Streak {
+        int level = 0, count = 0; // the level about to be played; how many before it were survived
+        float t = 0;              // seconds since the card came; the last level survived joins the chain then
+        float out = 0;            // 0 .. 1 as the card leaves
+        Col ink;                  // the card's
+        float cap = 0;            // the height of the universe's capitals on it, pixels
+    };
+    void prepareStreak(int w, int h);
+    void drawStreak(int w, int h, const Streak& s);
     // A game over without the menu (free play on songs given): told over the game, `again` how to go on.
     void drawGameOver(int w, int h, float t, int score, int best, const std::string& again);
     void setFreeDifficulty(int d) { freeDiff_ = d; }
@@ -205,9 +213,7 @@ private:
     void drawFigures(int shown, int n, float x, float y, float size, Col c, float settled);
     // A level's planet (pixels): `lit` from 0, not beaten yet, in grey, to 1, beaten, in its colours.
     // `next` 0 .. 1: the light of the one to beat.
-    // `gold` 0 .. 1: one of a perfect clear's, a thin gold rim and a close halo; `glint` 0 .. 1: the light that goes over it as
-    // it takes them, once (< 0: none).
-    void drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float gold = 0.f, float glint = -1.f, float next = 0.f);
+    void drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float next = 0.f);
     struct PathLayout;
     PathLayout pathLayout(float cx, float cy, float u) const;
     float drawPath(const PathLayout& l, float t, float out); // the lowest it goes

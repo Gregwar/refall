@@ -26,14 +26,14 @@ static void write(const fs::path& p, const std::string& s) { fs::create_director
 static std::string read(const fs::path& p) { std::ifstream f(p); std::stringstream s; s << f.rdbuf(); return s.str(); }
 
 // A run from `from`, `n` levels survived (1000 points and 10 lines each), then `more` points before it ends.
-static CampaignRun::End play(const Campaign& c, Progress& p, int from, int n, int diff, int more = 0, std::vector<CampaignRun::ZoneEnd>* ends = nullptr) {
+static CampaignRun::End play(const Campaign& c, Progress& p, int from, int n, int diff, int more = 0) {
     CampaignRun r;
     r.start(&c, &p, from, diff);
     int score = 0, lines = 0;
     for (int i = 0; i < n; i++) {
         r.levelStarted(from + i, score, lines);
-        const CampaignRun::ZoneEnd z = r.levelSurvived(score += 1000, lines += 10);
-        if (ends && z.zone >= 0) ends->push_back(z);
+        CHECK(r.streak() == i);
+        r.levelSurvived(score += 1000, lines += 10);
     }
     if (from + n < c.levels()) r.levelStarted(from + n, score, lines);
     return r.end(score + more, lines);
@@ -105,15 +105,13 @@ int main(int argc, char** argv) {
             Progress p;
             p.load(f, &c);
             CHECK(allOpen(c, f) && p.nextLevel(d) == 0 && p.runBest(d).score == 0);
-            std::vector<CampaignRun::ZoneEnd> z;
-            const auto e = play(c, p, 0, 5, d, 300, &z); // through zone 1, lost on level 6
-            CHECK(z.size() == 1 && z[0].zone == 0 && z[0].perfect && z[0].cleared && z[0].first && z[0].score == 4000 && z[0].levels == 4);
-            CHECK(e.survived == 5 && e.from == 0 && e.last == 5 && e.zones == 1 && e.perfects == 1 && e.newBest && e.best == 0 && !e.complete);
+            const auto e = play(c, p, 0, 5, d, 300); // lost on level 6
+            CHECK(e.survived == 5 && e.from == 0 && e.last == 5 && e.newBest && e.best == 0 && !e.complete);
             Progress q; // (read again)
             q.load(f, &c);
             for (int l = 0; l < c.levels(); l++)
                 for (int d2 = 0; d2 < DIFF_COUNT; d2++) CHECK(q.levelBeaten(l, d2) == (d2 == d && l < 5));
-            CHECK(q.perfect(0, d) && !q.cleared(1, d) && q.nextLevel(d) == 5);
+            CHECK(q.cleared(0, d) && q.stageBest(0, d) == 4000 && read(f).find("perfect") == std::string::npos && !q.cleared(1, d) && q.nextLevel(d) == 5);
             CHECK(allOpen(c, f));
             CHECK(q.runBest(d).score == 5300 && q.runBest(d).lines == 50 && q.runBest(d).from == 0 && q.runBest(d).levels == 5);
         }
@@ -128,38 +126,18 @@ int main(int argc, char** argv) {
         e = play(c, p, 59, 1, N);
         CHECK(e.complete && p.nextLevel(N) == 33 && !p.cleared(14, N)); // (the last level alone)
     }
-    { // perfect: come in from the zone before, yes; entered in the middle, no
+    { // a group of four cleared over several runs, then in one: its best points; what a run says of itself
         Progress p;
-        p.load((dir / "perfect.tsv").string(), &c);
-        std::vector<CampaignRun::ZoneEnd> z;
+        p.load((dir / "groups.tsv").string(), &c);
         auto e = play(c, p, 0, 6, N);
-        e = play(c, p, 6, 6, N, 0, &z); // levels 7 to 12: the end of zone 2, then zone 3 whole
-        CHECK(z.size() == 2 && z[0].cleared && !z[0].perfect && z[0].score == 2000 && z[0].levels == 2 && z[0].first);
-        CHECK(z[1].perfect && z[1].score == 4000);
-        CHECK(p.cleared(1, N) && !p.perfect(1, N) && p.perfect(2, N) && e.zones == 2 && e.perfects == 1);
+        CHECK(p.cleared(0, N) && !p.cleared(1, N));
+        e = play(c, p, 6, 6, N); // levels 7 to 12
+        CHECK(p.cleared(1, N) && p.stageBest(1, N) == 2000 && p.cleared(2, N) && p.stageBest(2, N) == 4000);
         CHECK(!e.newBest && e.best == 6000);
         CHECK(e.firsts.size() == 6 && e.firsts[0] == 1 && e.firsts[5] == 1); // (what the debrief tells as new)
-        CHECK(e.perfect.size() == 1 && e.perfect[0].zone == 2 && e.perfect[0].first);
-        z.clear();
-        e = play(c, p, 0, 8, N, 0, &z); // zone 2 again, from zone 1: perfect now, its best points beaten
-        CHECK(e.firsts == std::vector<char>(8, 0) && e.perfect.size() == 2 && !e.perfect[0].first && e.perfect[1].first);
-        { // PERFECT CLEAR ahead: on a zone's last level, all the ones before it survived in this run
-            CampaignRun r;
-            Progress q;
-            q.load((dir / "ahead.tsv").string(), &c);
-            for (int from : {0, 1, 2, 5}) {
-                r.start(&c, &q, from, N);
-                for (int l = from; l < 9; l++) {
-                    r.levelStarted(l, 0, 0);
-                    CHECK(r.perfectAhead() == ((l == 3 && from == 0) || (l == 7 && from <= 4)));
-                    r.levelSurvived(0, 0);
-                }
-                r.end(0, 0);
-            }
-        }
-        CHECK(z[0].perfect && !z[0].first && !z[0].newBest && z[1].perfect && z[1].first && z[1].wasCleared && z[1].newBest);
-        CHECK(p.perfect(1, N) && p.stageBest(1, N) == 4000 && p.runBest(N).score == 8000);
-        // a retry of the level lost, then of the zone: runs of their own
+        e = play(c, p, 0, 8, N);
+        CHECK(e.firsts == std::vector<char>(8, 0) && p.stageBest(1, N) == 4000 && p.runBest(N).score == 8000);
+        // a retry of the level lost, then of the zone: runs of their own, their streaks from nothing
         e = play(c, p, 12, 1, N, 200);
         CHECK(e.survived == 1 && e.last == 13 && !e.newBest);
         e = play(c, p, 13, 0, N, 100); // lost at once
@@ -168,9 +146,8 @@ int main(int argc, char** argv) {
     { // the whole voyage
         Progress p;
         p.load((dir / "whole.tsv").string(), &c);
-        std::vector<CampaignRun::ZoneEnd> z;
-        const auto e = play(c, p, 0, 60, M, 0, &z);
-        CHECK(e.complete && z.size() == 15 && e.perfects == 15 && e.survived == 60 && p.runBest(M).levels == 60 && p.nextLevel(M) == 59);
+        const auto e = play(c, p, 0, 60, M);
+        CHECK(e.complete && e.survived == 60 && p.clearedCount() == 15 && p.runBest(M).levels == 60 && p.nextLevel(M) == 59);
     }
     std::string ids[3];
     for (int z = 0; z < 3; z++)
@@ -184,7 +161,7 @@ int main(int argc, char** argv) {
         Progress p;
         p.load(f.string(), &c);
         CHECK(allOpen(c, f) && p.nextLevel(N) == 9 && p.nextLevel(H) == 1 && p.nextLevel(X) == 0);
-        CHECK(p.perfect(0, N) && p.cleared(1, N) && !p.perfect(1, N) && p.stageBest(1, N) == 30500 && p.stageLines(1, N) == 95);
+        CHECK(p.cleared(0, N) && p.cleared(1, N) && p.stageBest(1, N) == 30500 && p.stageLines(1, N) == 95);
         CHECK(p.levelBest(8, N) == 5008 && p.mostLines(2, 0, N) == 30 && p.played() == 1790000000);
         CHECK(p.runBest(N).score == 30500 && p.runBest(N).from == 4 && p.runBest(N).levels == 4 && p.runBest(H).score == 9000 && p.runBest(E).score == 0);
         CHECK(read(f) == s); // (only read)
@@ -198,6 +175,8 @@ int main(int argc, char** argv) {
         q.load(f.string(), &c);
         q.save();
         CHECK(read(f) == once); // (stable)
+        play(c, q, 0, 8, N); // its perfect clear, which the game tells no more, still in the file as it was, and none added
+        for (const std::string& t : {once, read(f)}) CHECK(t.find(ids[0] + "\tperfect\n") != std::string::npos && t.find(ids[1] + "\n") != std::string::npos);
         // the slots; ERASE on that one
         SaveSlots slots;
         slots.init(f.string(), c);
@@ -220,12 +199,13 @@ int main(int argc, char** argv) {
                 Progress p;
                 p.load(f.string(), &c);
                 for (int l = 0; l < 60; l++) CHECK(p.levelBeaten(l, H) == (l < 6) && p.levelBest(l, H) == (l < 6 ? 5000 + l : 0) && !p.levelBeaten(l, N));
-                CHECK(p.perfect(0, H) && p.stageBest(0, H) == 21000 && p.played() == 1800000000 && p.nextLevel(H) == 6 && p.nextLevel(N) == 0);
+                CHECK(p.cleared(0, H) && p.stageBest(0, H) == 21000 && p.played() == 1800000000 && p.nextLevel(H) == 6 && p.nextLevel(N) == 0);
                 CHECK(p.runBest(H).score == 34000 && p.runBest(H).lines == 120 && p.runBest(H).levels == 6 && p.runBest(H).from == 0 && p.runBest(N).score == 0);
                 p.save();
             }
             const std::string now = read(f);
             CHECK(now.find("reach") == std::string::npos && now.find("@open") == std::string::npos && now.find("levels\t") == std::string::npos);
+            CHECK(now.find(ids[0] + "\tperfect\n") != std::string::npos);
             CHECK(now.find("songid\tnotinthere1\tHARD\t100\t1\t1\n") != std::string::npos);
         }
         // a slot where nothing was done but UNLOCK ALL is an empty one
@@ -246,10 +226,10 @@ int main(int argc, char** argv) {
             write(f, byLevel + s);
             Progress p;
             p.load(f.string(), &c);
-            CHECK(p.levelBeaten(0, N) && p.levelBest(0, N) == 5100 && p.cleared(0, N) && p.perfect(0, N) && p.nextLevel(N) == 4);
+            CHECK(p.levelBeaten(0, N) && p.levelBest(0, N) == 5100 && p.cleared(0, N) && p.nextLevel(N) == 4);
             CHECK(p.runBest(N).from == 0 && p.runBest(N).score == (*byLevel ? 22000 : 21000));
             p.save();
-            CHECK(read(f).find(was) == std::string::npos && read(f).find(id0) != std::string::npos);
+            CHECK(read(f).find(was) == std::string::npos && read(f).find(ids[0] + "\tperfect\n") != std::string::npos);
         }
         // (a voyage that holds the old song itself keeps it)
         const fs::path vf = dir / "oldsong.tsv";
@@ -284,15 +264,13 @@ int main(int argc, char** argv) {
         CHECK(s.load(f.string()) && s.levels() == 7 && s.size() == 2 && s.zoneSize(0) == 4 && s.zoneSize(1) == 3);
         Progress p;
         p.load((dir / "seven-progress.tsv").string(), &s);
-        std::vector<CampaignRun::ZoneEnd> z;
-        auto e = play(s, p, 0, 5, N, 0, &z);
-        CHECK(e.last == 5 && z.size() == 1 && allOpen(s, dir / "seven-progress.tsv"));
+        auto e = play(s, p, 0, 5, N);
+        CHECK(e.last == 5 && p.clearedCount() == 1 && allOpen(s, dir / "seven-progress.tsv"));
         Progress q;
         q.load((dir / "seven-progress.tsv").string(), &s);
         CHECK(q.levelBeaten(4, N) && !q.levelBeaten(6, N));
-        z.clear();
-        e = play(s, q, 4, 3, N, 0, &z);
-        CHECK(e.complete && z.size() == 1 && z[0].perfect && z[0].score == 3000 && q.cleared(1, N) && e.last == 6);
+        e = play(s, q, 4, 3, N);
+        CHECK(e.complete && q.cleared(1, N) && q.stageBest(1, N) == 3000 && e.last == 6);
     }
     { // the velocities only climb, with no jump much larger than its neighbours; a voyage's too, whatever its length
         for (int d = 0; d < DIFF_COUNT; d++)

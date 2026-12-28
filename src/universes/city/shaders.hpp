@@ -98,14 +98,9 @@ vec3 window(vec2 p, vec3 v, vec2 h, float px, Win w, vec3 stone, vec3 steel, vec
     vec2 f = g + v.xy * 0.62;
     if (rt > 0.62) {
         float d = 9.0;
-        if (r2 < 0.16) { // someone
-            vec2 m = f - vec2(-0.08 + 0.16 * r0, 0.0);
-            d = min(length(m - vec2(0.0, 0.02)) - 0.058, box2(m - vec2(0.0, -0.17), vec2(0.075 - 0.03 * smoothstep(0.0, -0.3, m.y), 0.10)) - 0.025);
-            d = min(d, box2(m - vec2(0.0, -0.36), vec2(0.045, 0.12)) - 0.01);
-        }
-        else if (r2 < 0.40) d = min(box2(f - vec2(0.10, -0.30), vec2(0.20, 0.022)), min(box2(f - vec2(0.10, -0.17), vec2(0.085, 0.06)), box2(f - vec2(0.10, -0.39), vec2(0.015, 0.09)))); // a desk
-        else if (r2 < 0.55) d = min(length((f - vec2(0.22, -0.14)) * vec2(1.25, 1.0)) - 0.13, box2(f - vec2(0.22, -0.38), vec2(0.05, 0.09))); // a plant
-        else if (r2 < 0.68) d = box2(f - vec2(-0.24, -0.14), vec2(0.11, 0.33)); // shelves
+        // (never anyone, nor anything round on a stem, which reads as someone: those rooms are empty)
+        if (r2 >= 0.16 && r2 < 0.40) d = min(box2(f - vec2(0.10, -0.30), vec2(0.20, 0.022)), min(box2(f - vec2(0.10, -0.17), vec2(0.085, 0.06)), box2(f - vec2(0.10, -0.39), vec2(0.015, 0.09)))); // a desk
+        else if (r2 >= 0.55 && r2 < 0.68) d = box2(f - vec2(-0.24, -0.14), vec2(0.11, 0.33)); // shelves
         lit = mix(lit, L * 0.13, cov(d, px) * fine);
     }
     // the ceiling's light
