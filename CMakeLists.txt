@@ -156,7 +156,7 @@ if(REFALL_DISABLED_UNIVERSES)
 endif()
 add_library(refallrender STATIC
   src/renderer.cpp
-  src/dropedge.cpp
+  src/dropglow.cpp
   src/hud.cpp
   src/titlecard.cpp
   src/text.cpp

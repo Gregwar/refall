@@ -93,6 +93,7 @@ static void undoDiscreteGpu() {
 struct Options {
     std::vector<std::string> paths;
     bool cheatSkip = false;  // --cheat-skip: S completes the song
+    bool negativeWell = false; // a trial: the well in its negative through the drops
     bool autoplay = false, mute = false, fullscreen = false, hidden = false, shuffle = true;
     bool stream = false; // --stream: played from afar (tools/stream.py)
     std::string shotPrefix;
@@ -207,6 +208,7 @@ static void usage() {
         "  --list               print the universes and their variants, then exit\n"
         "  --universe-on-peak   also change universe when a song rises into a peak after a minute in one universe\n"
         "  --in-order           play songs in order (default: random order)\n"
+        "  --negative-well      a trial: the well and its blocks turn to their negative through the drops\n"
         "  --autoplay           let the computer play\n"
         "  --cheat-skip         S completes the song, or on the Voyage's screen clears the four levels round the one chosen (testing;\n"
         "                       S is then no soft drop); Ctrl+Shift+Left/Right also seek in a Voyage's song\n"
@@ -2759,8 +2761,9 @@ bool App::frame() {
             }
         }
         universeAge_ += dt;
-        // The drop's cue round the screen: where the song is round a drop (none in 40 LINES, where nothing speeds up)
-        R_.setDropEdge(fallFollowsSong() && track_ && !songFinished() ? dropedge::at(track_->analysis, songTime_) : dropedge::State{});
+        // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
+        R_.setNegativeWell(opt_.negativeWell);
+        R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
         static int lastW = 0, lastH = 0;
@@ -3948,6 +3951,7 @@ static int start(int argc, char** argv) {
         std::string a = argv[i];
         if (a == "-h" || a == "--help") { usage(); return 0; }
         else if (a == "--autoplay") o.autoplay = true;
+        else if (a == "--negative-well") o.negativeWell = true;
         else if (a == "--cheat-skip") o.cheatSkip = true;
         else if (a == "--mute") o.mute = true;
         else if (a == "--shuffle") o.shuffle = true; // the default; kept for older command lines
