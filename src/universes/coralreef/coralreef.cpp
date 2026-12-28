@@ -2155,7 +2155,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     auto tiny = [&](const vec3& p, float size) { return size < length(p - eye_) * pixK; };
     // the corals (their level of detail by their size on screen)
     const float lodK = 2.f * tanH_ / (float)worldT_.h;
-    const float lodF = low_ ? 1.8f : 1.f; // (low effects: simpler sooner)
+    const float lodF = low_ ? 1.8f : light_ ? 1.6f : 1.f; // (low effects, a light machine: simpler sooner)
     auto lodOf = [&](const vec3& p, float size) {
         const float px = size / std::max(length(p - eye_) * lodK, 1e-9f);
         return px > 220.f * lodF ? 0 : px > 80.f * lodF ? 1 : px > 26.f * lodF ? 2 : 3;
