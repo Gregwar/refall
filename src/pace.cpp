@@ -290,10 +290,13 @@ double pixels(int level, bool scalable) {
 // A universe not here: light, or not measured.
 struct Cost { const char* name; int level; float ms; };
 constexpr Cost COSTS[] = {
-    {"ARCHITECT", 4, 8.f}, {"BIOME", 4, 9.5f}, {"BRICKS", 0, 11.f}, {"BRUTALIST", 1, 11.f}, {"CITY", 2, 14.f}, {"CORAL REEF", 4, 11.5f},
-    {"DOCKS", 3, 10.f}, {"ISLANDS", 1, 10.5f}, {"LIBRARY", 3, 11.f}, {"LOST PANDA", 2, 11.2f}, {"MANGA", 0, 10.f},
-    {"MEGACITY", 1, 10.f}, {"ORBITAL STATION", 5, 13.8f}, {"ORIGAMI", 0, 9.4f}, {"PRISM", 0, 6.f}, {"RUINS", 4, 10.5f},
-    {"SHADOW", 0, 10.f}, {"SKY WHALE", 1, 7.f}, {"TERRARIUM", 2, 16.f}, {"WHITE ROOM", 2, 10.f},
+    {"ARCHITECT", 3, 7.7f}, {"BIOME", 3, 10.4f}, {"BRICKS", 1, 7.3f}, {"BRUTALIST", 2, 10.2f}, {"CITY", 3, 10.3f},
+    {"CORAL REEF", 4, 10.4f}, {"DIORAMA", 0, 6.4f}, {"DOCKS", 3, 10.2f}, {"FLUO", 0, 10.f}, {"GLOWING FOREST", 0, 10.3f},
+    {"HEAT", 0, 7.2f}, {"ISLANDS", 1, 8.f}, {"LIBRARY", 4, 12.f}, {"LOST PANDA", 2, 9.1f}, {"MANGA", 0, 10.5f},
+    {"MEGACITY", 1, 8.5f}, {"MIRROR", 0, 6.6f}, {"NEON", 0, 8.f}, {"ORBITAL STATION", 3, 11.f}, {"ORIGAMI", 0, 8.f},
+    {"PLANKS", 0, 8.9f}, {"PRISM", 0, 5.7f}, {"RECYCLE", 0, 6.9f}, {"RUINS", 4, 10.1f}, {"SHADOW", 0, 8.6f},
+    {"SKY WHALE", 0, 6.8f}, {"SONAR", 0, 8.5f}, {"SWISS POSTER", 0, 9.4f}, {"TERRARIUM", 4, 6.1f}, {"TIDE POOL", 1, 9.f},
+    {"TOPOGRAPHY", 0, 6.3f}, {"WHITE ROOM", 2, 4.5f},
 };
 constexpr double PROBE_S = 0.194;     // the probe's pass on the Series S, ms
 constexpr double WANTED = 12.0;      // what a frame should take the GPU at most, ms, of the 16.7
@@ -301,7 +304,7 @@ constexpr double TOO_MUCH = 13.4;    // more, and it goes a level down
 // Where a level starts: lighter than that when its world's resolution alone can give it and stays close to the screen's (the
 // upscaling hides it), for what a song's heaviest moments and another machine's memory add; what is wanted at most, else.
 constexpr double EASY = 9.0;
-double startsAt(int level, bool scalable) { return scalable && level < 2 ? EASY : WANTED; }
+double startsAt(int level, bool scalable) { return !scalable ? WANTED : level < 2 ? EASY : level == 2 ? EASY + 1.0 : WANTED; }
 } // namespace
 
 void WorldPace::measure(int width, int height) {

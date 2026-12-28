@@ -512,7 +512,19 @@ void main() {
     frag = vec4((lobe * (b + d + h + f) + e) / (4.0 * lobe + 1.0), e4.a);
 }
 )";
-Target g_fsrTmp;
+// Two sizes at once, the last ones asked for: a world enlarged into its universe, the universe into the screen, each frame.
+struct Two {
+    Target t[2];
+    int last = 0;
+    Target& at(int w, int h, GLenum filter) {
+        for (int i = 0; i < 2; i++)
+            if (t[i].fbo && t[i].w == w && t[i].h == h) { last = i; return t[i]; }
+        last = 1 - last;
+        t[last].create(w, h, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, filter);
+        return t[last];
+    }
+};
+Two g_fsrTmps;
 } // namespace
 
 // (built at the start, see prebuild: made at their first use they stalled a frame in play, the web's sound with it)
@@ -526,8 +538,8 @@ bool fsrOn() {
 GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H) {
     if (!g_easuProg) g_easuProg = program(FULLSCREEN_VS, EASU_FS, "fsr easu");
     const GLuint prog = g_easuProg;
-    if (g_fsrTmp.w != W || g_fsrTmp.h != H || !g_fsrTmp.fbo) g_fsrTmp.create(W, H, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_NEAREST);
-    g_fsrTmp.bind();
+    Target& tmp = g_fsrTmps.at(W, H, GL_NEAREST);
+    tmp.bind();
     glUseProgram(prog);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex);
@@ -535,7 +547,7 @@ GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H) {
     glUniform2f(glGetUniformLocation(prog, "uScale"), (float)w / W, (float)h / H);
     glUniform2i(glGetUniformLocation(prog, "uMax"), w - 1, h - 1);
     drawFullscreen();
-    return g_fsrTmp.tex;
+    return tmp.tex;
 }
 
 void fsrSharpen(GLuint upscaled, GLuint depth) {
@@ -548,7 +560,7 @@ void fsrSharpen(GLuint upscaled, GLuint depth) {
     glBindTexture(GL_TEXTURE_2D, upscaled);
     glUniform1i(glGetUniformLocation(prog, "uTex"), 0);
     glUniform1i(glGetUniformLocation(prog, "uDepth"), 1);
-    glUniform2i(glGetUniformLocation(prog, "uMax"), g_fsrTmp.w - 1, g_fsrTmp.h - 1);
+    glUniform2i(glGetUniformLocation(prog, "uMax"), g_fsrTmps.t[g_fsrTmps.last].w - 1, g_fsrTmps.t[g_fsrTmps.last].h - 1);
     glUniform1f(glGetUniformLocation(prog, "uSharp"), std::exp2(-0.2f)); // (sharpness 0.2 stops, AMD's default)
     glUniform1i(glGetUniformLocation(prog, "uWithDepth"), depth ? 1 : 0);
     drawFullscreen();
@@ -556,8 +568,8 @@ void fsrSharpen(GLuint upscaled, GLuint depth) {
 
 GLuint fsrWorld(GLuint tex, int w, int h, int W, int H) {
     if (!fsrOn() || (w >= W && h >= H)) return tex;
-    static Target out;
-    if (out.w != W || out.h != H || !out.fbo) out.create(W, H, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_LINEAR);
+    static Two outs;
+    Target& out = outs.at(W, H, GL_LINEAR);
     GLint fb0 = 0, vp0[4], prog0 = 0, active0 = GL_TEXTURE0, tex0 = 0, tex1 = 0;
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb0);
     glGetIntegerv(GL_VIEWPORT, vp0);

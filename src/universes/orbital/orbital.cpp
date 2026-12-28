@@ -362,6 +362,7 @@ bool OrbitalUniverse::init(int width, int height) {
     };
     grid(fineVao_, fineVbo_, fineIbo_, fineInst_, fineCount_, 96, 18);
     grid(coarseVao_, coarseVbo_, coarseIbo_, coarseInst_, coarseCount_, 18, 4);
+    if (progBoxS_) grid(midVao_, midVbo_, midIbo_, midInst_, midCount_, 32, 10);
 
     // shapes and text (pixels)
     glGenVertexArrays(1, &shapeVao_);
@@ -453,8 +454,8 @@ OrbitalUniverse::~OrbitalUniverse() {
     for (GLuint p : {progBoxC_, progParamC_, progBoxS_, progParamS_, progBoxShS_, progParamShS_, progSky_, progBg_, progBox_, progParam_, progBoxSh_, progParamSh_, progGlow_, progBright_, progBlur_,
                      progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_})
         glDeleteProgram(p);
-    for (GLuint v : {boxVao_, fineVao_, coarseVao_, glowVao_, spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
-    for (GLuint b : {quadVbo_, cubeVbo_, fineVbo_, fineIbo_, coarseVbo_, coarseIbo_, boxInst_, fineInst_, coarseInst_, glowVbo_,
+    for (GLuint v : {boxVao_, fineVao_, coarseVao_, midVao_, glowVao_, spriteVao_, cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
+    for (GLuint b : {quadVbo_, cubeVbo_, fineVbo_, fineIbo_, coarseVbo_, coarseIbo_, midVbo_, midIbo_, midInst_, boxInst_, fineInst_, coarseInst_, glowVbo_,
                      spriteVbo_, cellVbo_, shapeVbo_})
         glDeleteBuffers(1, &b);
     if (noise3Tex_) glDeleteTextures(1, &noise3Tex_);
@@ -985,14 +986,19 @@ void OrbitalUniverse::uploadParts() {
     glBufferData(GL_ARRAY_BUFFER, fine_.size() * sizeof(Part), fine_.empty() ? nullptr : fine_.data(), GL_STREAM_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, coarseInst_);
     glBufferData(GL_ARRAY_BUFFER, coarse_.size() * sizeof(Part), coarse_.empty() ? nullptr : coarse_.data(), GL_STREAM_DRAW);
+    if (!midInst_) return;
+    glBindBuffer(GL_ARRAY_BUFFER, midInst_);
+    glBufferData(GL_ARRAY_BUFFER, mid_.size() * sizeof(Part), mid_.empty() ? nullptr : mid_.data(), GL_STREAM_DRAW);
 }
 
-// part: 0 all of them, 1 the solid ones, 2 the others
-void OrbitalUniverse::drawParts(GLuint progBox, GLuint progParam, int part) {
-    const std::vector<Part>* lists[3] = {&boxes_, &fine_, &coarse_};
-    const GLuint vao[3] = {boxVao_, fineVao_, coarseVao_}, vbo[3] = {boxInst_, fineInst_, coarseInst_};
-    for (int k = 0; k < 3; k++) {
-        const size_t from = part == 2 ? solid_[k] : 0, to = part == 1 ? solid_[k] : lists[k]->size();
+// part: 0 all of them, 1 the solid ones, 2 the others; seen: those in the view alone (both: see sortParts)
+void OrbitalUniverse::drawParts(GLuint progBox, GLuint progParam, int part, bool seen) {
+    const std::vector<Part>* lists[4] = {&boxes_, &fine_, &coarse_, &mid_};
+    const GLuint vao[4] = {boxVao_, fineVao_, coarseVao_, midVao_}, vbo[4] = {boxInst_, fineInst_, coarseInst_, midInst_};
+    const GLsizei count[4] = {0, fineCount_, coarseCount_, midCount_};
+    for (int k = 0; k < 4; k++) {
+        const size_t from = part == 2 ? solid_[k] : 0;
+        const size_t to = part == 0 ? lists[k]->size() : seen ? from + seen_[k][part - 1] : part == 1 ? solid_[k] : lists[k]->size();
         if (to <= from) continue;
         glUseProgram(k ? progParam : progBox);
         glBindVertexArray(vao[k]);
@@ -1002,35 +1008,83 @@ void OrbitalUniverse::drawParts(GLuint progBox, GLuint progParam, int part) {
         };
         if (from) start(from);
         if (!k) glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)(to - from));
-        else glDrawElementsInstanced(GL_TRIANGLES, k == 1 ? fineCount_ : coarseCount_, GL_UNSIGNED_INT, nullptr, (GLsizei)(to - from));
+        else glDrawElementsInstanced(GL_TRIANGLES, count[k], GL_UNSIGNED_INT, nullptr, (GLsizei)(to - from));
         if (from) start(0);
     }
 }
 
-// The solid parts first (no lattice, no glow, none nearer than nearTo, where they thin out), the nearest of them first.
+// A light machine's order: the solid parts first (no lattice, no glow, none nearer than nearTo, where they thin out), then the
+// others; of each, those in the view first, the nearest of them first. The round ones by a mesh as fine as their size on the
+// screen asks for (its facets less than half a pixel off).
 void OrbitalUniverse::sortParts(float nearTo) {
-    std::vector<Part>* lists[3] = {&boxes_, &fine_, &coarse_};
     auto len = [](const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); };
-    auto away = [&](const Part& p) {
-        const float d[3] = {p.a[0] - eye_.x, p.a[1] - eye_.y, p.a[2] - eye_.z};
-        return len(d) - len(p.x) - len(p.y) - len(p.z);
+    // a ball round it, from the eye (a ring's arc: round the arc alone)
+    struct Ball { float d[3], r; };
+    auto arc = [](const Part& p) { return ((int)(p.a[3] + 0.5f) == orbital::S_TORUS || (int)(p.a[3] + 0.5f) == orbital::S_BAND) ? std::fabs(p.z[3]) : 0.f; };
+    auto ball = [&](const Part& p) {
+        Ball b{{p.a[0] - eye_.x, p.a[1] - eye_.y, p.a[2] - eye_.z}, len(p.x) + len(p.y) + len(p.z)};
+        const float al = arc(p);
+        if (al <= 0.f || al > PI) return b;
+        const float R = len(p.x), a = p.y[3] + 0.5f * p.z[3], kx = std::cos(a), kz = std::sin(a) * R / std::max(len(p.z), 1e-9f);
+        for (int c = 0; c < 3; c++) b.d[c] += p.x[c] * kx + p.z[c] * kz;
+        b.r = R * std::max(std::sin(0.5f * al), 1.f - std::cos(0.5f * al)) * 1.01f + len(p.y) * 1.5f + std::max(p.e[0], 0.f);
+        return b;
     };
-    for (int k = 0; k < 3; k++) {
-        std::vector<std::pair<float, int>> order;
+    auto away = [&](const Part& p) { const Ball b = ball(p); return len(b.d) - b.r; };
+    mid_.clear();
+    {
+        const float scale = 0.5f * (float)wH_ / tanH_;
+        size_t kept = 0;
+        for (size_t i = 0; i < fine_.size(); i++) {
+            const Part& p = fine_[i];
+            const float at = away(p), px = at > 0.f ? scale / at : 1e9f;
+            const float al = arc(p), turn = al > 0.f ? std::min(1.f, al / TAU) : 1.f; // (an arc's facets are finer)
+            const float R = std::max(len(p.x), len(p.z)) * px * turn * turn, h = len(p.y) * px;
+            const int shape = (int)(p.a[3] + 0.5f);
+            // (across its rows: a torus's tube, a sphere's height)
+            const float rows = shape == orbital::S_TORUS ? h : shape == orbital::S_SPHERE ? 0.25f * std::max(R, h) : 0.f;
+            if (R < 23.f && rows < 1.4f) coarse_.push_back(p);
+            else if (R < 75.f && rows < 8.f) mid_.push_back(p);
+            else fine_[kept++] = p;
+        }
+        fine_.resize(kept);
+    }
+    float row[3][4];
+    for (int c = 0; c < 4; c++) {
+        row[0][c] = vp3_.at(0, c);
+        row[1][c] = vp3_.at(1, c);
+        row[2][c] = vp3_.at(3, c);
+    }
+    auto hidden = [&](const Part& p) {
+        const Ball b = ball(p);
+        for (int a = 0; a < 2; a++)
+            for (const float s : {1.f, -1.f}) {
+                float n[4];
+                for (int c = 0; c < 4; c++) n[c] = row[2][c] + s * row[a][c];
+                if (n[0] * b.d[0] + n[1] * b.d[1] + n[2] * b.d[2] + n[3] < -b.r * len(n)) return true;
+            }
+        return false;
+    };
+    std::vector<Part>* lists[4] = {&boxes_, &fine_, &coarse_, &mid_};
+    struct Key { int kind; float at; int i; };
+    std::vector<Key> order;
+    std::vector<Part> to;
+    for (int k = 0; k < 4; k++) {
         std::vector<Part>& l = *lists[k];
+        order.clear();
+        solid_[k] = seen_[k][0] = seen_[k][1] = 0;
         for (int i = 0; i < (int)l.size(); i++) {
             const int mat = (int)(l[i].x[3] + 0.5f);
             const float at = away(l[i]);
-            order.push_back({mat == 4 || mat == 6 || (nearTo > 0.f && at < nearTo) ? 1e30f : at, i});
+            const bool open = mat == 4 || mat == 6 || (nearTo > 0.f && at < nearTo), out = hidden(l[i]);
+            solid_[k] += !open;
+            seen_[k][open] += !out;
+            order.push_back({2 * open + out, open ? 0.f : at, i});
         }
-        std::stable_sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
-        std::vector<Part> to;
+        std::stable_sort(order.begin(), order.end(), [](const Key& a, const Key& b) { return a.kind != b.kind ? a.kind < b.kind : a.at < b.at; });
+        to.clear();
         to.reserve(l.size());
-        solid_[k] = 0;
-        for (const auto& [at, i] : order) {
-            to.push_back(l[i]);
-            solid_[k] += at < 1e30f;
-        }
+        for (const Key& o : order) to.push_back(l[o.i]);
         l.swap(to);
     }
 }
@@ -1583,7 +1637,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
         glActiveTexture(GL_TEXTURE0);
         if (progBoxS_) {
             glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-            drawParts(progBoxS_, progParamS_, 1);
+            drawParts(progBoxS_, progParamS_, 1, true);
             for (GLuint p : {progBoxC_, progParamC_}) {
                 glUseProgram(p);
                 set2f(p, "uNear", nearA, nearA * 2.f);
@@ -1592,12 +1646,12 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             }
             if (msSamples_ > 1) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
             glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-            drawParts(progBoxC_, progParamC_, 2);
+            drawParts(progBoxC_, progParamC_, 2, true);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
             glDepthMask(GL_FALSE);
             glDepthFunc(GL_EQUAL);
-            drawParts(progBox_, progParam_, 2);
+            drawParts(progBox_, progParam_, 2, true);
             glDepthFunc(GL_LESS);
             glDepthMask(GL_TRUE);
         } else drawParts(progBox_, progParam_, 0);

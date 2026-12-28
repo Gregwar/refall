@@ -141,7 +141,7 @@ private:
     void emitDrones(Builder& b);
     void emitMoon(Builder& b);
     void emitTraffic(Builder& b);
-    std::vector<Part> boxes_, fine_, coarse_;
+    std::vector<Part> boxes_, fine_, coarse_, mid_; // (mid_: a light machine's, see sortParts)
     std::vector<Glow> glows_;
     float lampK(int group, float order) const;
 
@@ -204,9 +204,9 @@ private:
     GLuint progSky_ = 0, progBg_ = 0, progBox_ = 0, progParam_ = 0, progBoxSh_ = 0, progParamSh_ = 0, progGlow_ = 0,
            progBright_ = 0, progBlur_ = 0, progComp_ = 0, progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0,
            progPost_ = 0;
-    GLuint quadVbo_ = 0, cubeVbo_ = 0, fineVbo_ = 0, fineIbo_ = 0, coarseVbo_ = 0, coarseIbo_ = 0;
-    GLuint boxVao_ = 0, boxInst_ = 0, fineVao_ = 0, fineInst_ = 0, coarseVao_ = 0, coarseInst_ = 0;
-    GLsizei fineCount_ = 0, coarseCount_ = 0;
+    GLuint quadVbo_ = 0, cubeVbo_ = 0, fineVbo_ = 0, fineIbo_ = 0, coarseVbo_ = 0, coarseIbo_ = 0, midVbo_ = 0, midIbo_ = 0;
+    GLuint boxVao_ = 0, boxInst_ = 0, fineVao_ = 0, fineInst_ = 0, coarseVao_ = 0, coarseInst_ = 0, midVao_ = 0, midInst_ = 0;
+    GLsizei fineCount_ = 0, coarseCount_ = 0, midCount_ = 0;
     GLuint glowVao_ = 0, glowVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0,
            shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0, shadowTex_ = 0;
@@ -219,9 +219,9 @@ private:
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};
     float pxPerUnit_ = 20.f;
     // (solid: the first ones of each list, no hole in them, by the programs that drop no pixel; a light machine)
-    void drawParts(GLuint progBox, GLuint progParam, int part);
+    void drawParts(GLuint progBox, GLuint progParam, int part, bool seen = false);
     void sortParts(float nearTo);
-    size_t solid_[3] = {}; // how many of boxes_, fine_, coarse_ those are
+    size_t solid_[4] = {}, seen_[4][2] = {}; // how many of boxes_, fine_, coarse_, mid_ are solid; of the solid ones, of the others, how many in the view
     GLuint progBoxC_ = 0, progParamC_ = 0, progBoxS_ = 0, progParamS_ = 0, progBoxShS_ = 0, progParamShS_ = 0;
     void uploadParts();
 
