@@ -364,7 +364,6 @@ void MenuLook::words(float x, float y, float w) {
 }
 
 void MenuLook::hints(float x, float y, float a) {
-    since_ = there(Menu::CAMPAIGN) < 0.5f ? 0.f : since_ + v.dt;
     const float h = 38;
     if (touch()) { // (no keys: what they do, to be touched; the levels themselves are)
         const float yb = v.portrait ? y + 40 : 790, near = hold_ > 0.f ? 0.f : 1.f - ss(0.f, 0.45f, wideE_), far = wide_ && hold_ <= 0.f ? ss(0.55f, 1.f, wideE_) : 0.f;
@@ -417,12 +416,13 @@ void MenuLook::hints(float x, float y, float a) {
     };
     Hints q = {{v.pad ? "A" : "ENTER", "PLAY FROM HERE"}};
     if (n() > 1) q.push_back({"^", "ALL LEVELS"});
-    if (since_ < 10.f) q.push_back({v.pad ? "X" : "SPACE", "DIFFICULTY"}); // (at first only)
+    q.push_back({v.pad ? "X" : "SPACE", "DIFFICULTY"});
     if (v.level != v.next) q.push_back({v.pad ? "Y" : "END", "LEVEL TO BEAT"});
     row(hold_ > 0.f ? 0.f : 1.f - ss(0.f, 0.45f, wideE_), q);
     if (wide_ && hold_ <= 0.f) {
         q = {{v.pad ? "A" : "ENTER", "CLOSER"}};
         if (n() > WIDE_STEP) q.push_back({"^ v", std::to_string(WIDE_STEP) + " LEVELS"});
+        q.push_back({v.pad ? "X" : "SPACE", "DIFFICULTY"});
         row(ss(0.55f, 1.f, wideE_), q);
     }
     fade(a);

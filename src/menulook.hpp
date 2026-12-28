@@ -254,7 +254,7 @@ private:
     int litDiff_ = -1;
     float quick_ = 0.f; // (seconds left of a change of difficulty)
     int diffWas_ = -1;
-    float diffT_ = 9.f, since_ = 0.f;
+    float diffT_ = 9.f;
     struct At { float x, y, s; };
     struct Measure { // an arm's lengths, by how far round it they are (radians from its start)
         static constexpr float STEP = 0.02f;
