@@ -91,6 +91,7 @@ public:
         glow_.set(air_ ? dropglow::State{} : s);
         edge_.set(air_ ? s : dropglow::State{});
         waves_.set(s);
+        shake_.set(s);
     }
     void setAirAnnounces(bool on) { // --air-announces
         if (on && !air_) edge_.init();

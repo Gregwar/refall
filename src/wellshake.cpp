@@ -27,6 +27,7 @@ void main() {
 // How far a knock goes, in cells, at MEDIUM: a hard drop from a row up and from high, a piece landing by itself, one tapped
 // against a wall and one that slid into it.
 constexpr float DROP_NEAR = 0.09f, DROP_FAR = 0.2f, LANDING = 0.045f, WALL_TAP = 0.06f, WALL_SLIDE = 0.14f;
+constexpr float BEAT = 0.07f, HIT = 0.16f; // the drop's: on its beats, and on its first one
 constexpr float FULL_DROP = 14.f;          // the rows of a full one
 constexpr float MOST = 0.3f;               // however many come together
 constexpr float SCALE[WellShake::LEVELS] = {0.f, 0.5f, 1.f, 1.8f};
@@ -109,6 +110,16 @@ void WellShake::step(float dt, const Game& game, bool playing) {
         x_ = p.x;
         landed_ = landed; // (slid off a ledge, then down again: another landing)
         known_ = true;
+    }
+    // the drop's beats: every second one of the song, every one in a very slow song, as the waves
+    if (!drop_.on || drop_.beat < 0.f) beat_ = -1;
+    else {
+        const float every = drop_.beatSec < 0.75f ? 2.f : 1.f;
+        const int n = (int)std::floor(drop_.beat / every + 1e-3f);
+        // (only as a beat comes: not where the song jumps into the middle of one; gone with the glow over the drop's last bars)
+        if (n != beat_ && playing && (drop_.beat - n * every) * drop_.beatSec < 0.08f)
+            knock(0.f, -(n == 0 ? HIT : BEAT * lerpf(0.4f, 1.f, saturate(drop_.left / std::max(drop_.out, 1.f)))));
+        beat_ = n;
     }
     // small steps of its own, the same whatever the frames' length
     for (float left = std::min(dt, 0.1f); left > 0.f; left -= 0.002f) {
