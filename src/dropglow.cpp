@@ -211,8 +211,7 @@ Glow::Look Glow::look(const State& s) {
         o.tip = o.spark = in;
         return o;
     }
-    float light = lerpf(1.f, 0.3f, saturate(1.f - s.left / s.out)) * smoothstepf(0.f, 1.f, s.left); // (going, at the end)
-    if (s.announce) light *= 1.f - smoothstepf(0.15f, 1.3f, s.tau); // (gone at the drop's start)
+    const float light = (1.f - smoothstepf(0.15f, 1.3f, s.tau)) * smoothstepf(0.f, 1.f, s.left); // (it only announces the drop)
     o.fill = 1.f;
     o.tip = light;
     o.foot = lerpf(0.45f, 1.f, smoothstepf(0.f, 0.12f, s.tau)) * light;

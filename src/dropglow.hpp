@@ -1,8 +1,7 @@
 #pragma once
-// The drop's glow, the same over every universe: a light behind the well that turns what is there into its negative. It says
-// a drop is coming, that it is on, and that it ends: in the last bars before the hit it climbs the well's sides and closes
-// over its top on the hit; through the drop it swells on the beats; over the drop's last bars each beat is dimmer, until it
-// is out as it ends. Nothing inside the well: a full negative at its very edge, gone about two cells away; near a mid-grey,
+// The drop's glow, the same over every universe: a light behind the well that turns what is there into its negative. It
+// announces a drop: in the last bars before the hit it climbs the well's sides and closes over its top on the hit, then
+// leaves in the second after it (dropwaves.hpp tells the rest of the drop). Nothing inside the well: a full negative at its very edge, gone about two cells away; near a mid-grey,
 // its own negative, pushed paler or deeper. So it shows on any world, in no color of its own. All of it is told from the
 // song's clock: a pause holds it, a jump in the song brings it gently to where it should be. One ring of three quads, the
 // blending alone: no pass, no copy of the frame, no texture; its program is made with the renderer.
@@ -24,7 +23,6 @@ struct State {
     float beat = 0.f;     // beats since the hit
     float beatSec = 0.5f; // a beat's length
     float left = 1e6f;    // beats to the end
-    bool announce = false; // it only announces the drop, and leaves in the second after the hit (--glow-announces)
     float out = 8.f;      // beats it takes to go out before that end: about 4.5 s, a third of the drop at most
 };
 State at(const Analysis& an, double songTime);

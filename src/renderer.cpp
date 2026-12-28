@@ -625,6 +625,11 @@ void Renderer::dropWaves(const Game& game, float alpha) {
 void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
     dropWaves(game, alpha);
     glowShows_ = glow_.step(paused ? 0.f : hudDt_, !game.over());
+    if (negativeWell_ && !game.over() && alpha > 0.5f && cur_.u) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        const bool next = state_ == RUNNING && next_.u && p_ > 0.5f;
+        glow_.turnWell(w_, h_, [this](const vec3& p) { return project(p); }, dropglow::wellEdge(universes::entry(next ? next_.index : cur_.index).name));
+    }
     if (!glowShows_) return;
     const auto spot = [&](float x0, float y0, float x1, float y1) {
         const vec2 a = project({x0, y1, 0.f}), b = project({x1, y0, 0.f});
@@ -647,11 +652,6 @@ void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
             const vec3 p = layout::cellPos((float)pc[i][0], pc[i][1] + game.pieceVisualY() - game.piece().y);
             glowCells_[i] = vec2{p.x, p.y};
         }
-    }
-    if (negativeWell_ && !game.over() && alpha > 0.5f && cur_.u) {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        const bool next = state_ == RUNNING && next_.u && p_ > 0.5f;
-        glow_.turnWell(w_, h_, [this](const vec3& p) { return project(p); }, dropglow::wellEdge(universes::entry(next ? next_.index : cur_.index).name));
     }
     dropGlow(alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)), 0.f); // (dimmed with the world by a pause)
 }
