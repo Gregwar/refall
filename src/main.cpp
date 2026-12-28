@@ -837,9 +837,6 @@ void App::runPendingUniverse() {
     std::printf("[app] its making %.0f ms, its first drawing %.0f ms, the GPU %.0f ms\n", (t1 - t0) * 1000.0, (t2 - t1) * 1000.0, (clock() - t2) * 1000.0);
     universeMs_[go.index] = ms;
     std::printf("[app] universe made in %.0f ms (the song held %.0f ms)\n", ms, (clock() - go.since) * 1000.0);
-#ifdef REFALL_XBOX
-    xboxPipelinesTell("the universe made");
-#endif
     audio_.setHeld(false);
 #ifdef REFALL_WEB
     web::showLoading(false);
@@ -1877,9 +1874,6 @@ int App::run() {
 #endif
     if (!gladLoadGL(glfwGetProcAddress)) { std::fprintf(stderr, "could not load OpenGL functions\n"); return 1; }
 #ifndef REFALL_WEB
-#ifdef REFALL_XBOX
-    xboxPipelines(platform::appCacheDir().string());
-#endif
     resident::install();
     gpuprofile::install();
 #endif
