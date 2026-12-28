@@ -173,7 +173,15 @@ shot's bot clears (exact stills).
    - a heavy 3D world is drawn at `worldScale()` of the resolution (`scalableWorld`), the well and the pieces whole;
    - nothing may be made, compiled or drawn in a new state for the first time in the middle of a drop. The first time a
      machine meets a universe, a copy of it is played through unseen while it loads (`Renderer::rehearse`): check that it covers everything
-     with `REFALL_REHEARSE=1 REFALL_DRAW_KEYS=1` (each `[keys] ... new` line past the first second is a possible stall);
+     with `REFALL_REHEARSE=1 REFALL_DRAW_KEYS=1` (each `[keys] ... new` line past the first second is a possible stall),
+     over a whole song. What comes only minutes in (an animal passing by) is shown there by `rehearseRare`; a blending by
+     maximum still states its factors, or the state depends on what was drawn before;
+   - what is out of the view, or small on the screen, is where triangles are wasted: ORBITAL STATION drew 6 million a frame
+     for the 1 million it needed;
+   - a texture written each frame goes by `ugl::texSub`: straight, a driver may wait there for the last frame to be drawn;
+   - a long shader takes some drivers seconds to compile, at every launch on the Xbox. A big function is copied at each
+     place that calls it: call it in one, in a loop if need be (MEGACITY's planet: 11 s, then 3). A noise's hashes read
+     from a small texture (`ugl::Lattice`) are shorter and faster than worked out;
    - `REFALL_LIGHT=1` shows it as a light machine draws it; `REFALL_PACE_LOG=1 REFALL_HITCH=20` tells the late frames and what they
      had to do, `REFALL_GPU_PROFILE=300` what each program costs (a `*`: it may drop pixels). `REFALL_GPU_SLOW=5` takes
      this GPU for one five times slower, `REFALL_TEST_VSYNC=60 REFALL_DEBUG_FALL=/dev/null --hidden` plays in real time
