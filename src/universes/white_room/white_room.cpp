@@ -1265,7 +1265,7 @@ void WhiteRoomUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The piles' heightmap (what lies on the floor darkens it).
     if (hmDirty_) {
         glBindTexture(GL_TEXTURE_2D, hmTex_);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, HM_NX, HM_NZ, GL_RED, GL_FLOAT, hm_.data());
+        ugl::texSub(HM_NX, HM_NZ, GL_RED, GL_FLOAT, hm_.data());
         glGenerateMipmap(GL_TEXTURE_2D);
         hmDirty_ = false;
     }

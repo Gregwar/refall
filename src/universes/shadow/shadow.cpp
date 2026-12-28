@@ -379,7 +379,7 @@ void ShadowUniverse::uploadBoard(const Game& g) {
     }
     glBindTexture(GL_TEXTURE_2D, cellsTex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, Game::H, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    ugl::texSub(Game::W, Game::H, GL_RGBA, GL_UNSIGNED_BYTE, data);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 
     // the falling piece and its ghost

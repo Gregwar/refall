@@ -225,7 +225,7 @@ private:
         }
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, rows_);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 2, ROWS, GL_RGBA, GL_FLOAT, px);
+        ugl::texSub(2, ROWS, GL_RGBA, GL_FLOAT, px);
         glActiveTexture(GL_TEXTURE0);
         ugl::set1i(prog_, "uRows", 1);
         // the fans swing on the beat, open and close on the bar

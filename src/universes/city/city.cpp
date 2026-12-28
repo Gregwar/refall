@@ -377,9 +377,9 @@ void CityUniverse::updateWindows(const Game* game, float dt) {
     auto upload = [&] {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, cellsTex_);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, Game::H, GL_RGBA, GL_FLOAT, a.data());
+        ugl::texSub(Game::W, Game::H, GL_RGBA, GL_FLOAT, a.data());
         glBindTexture(GL_TEXTURE_2D, linksTex_);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, Game::H, GL_RGBA, GL_FLOAT, b.data());
+        ugl::texSub(Game::W, Game::H, GL_RGBA, GL_FLOAT, b.data());
     };
     if (!game) { // the world alone: a few people still up
         for (int i = 0; i < Game::W * Game::H; i++) {

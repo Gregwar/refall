@@ -993,7 +993,7 @@ void BricksUniverse::buildBoard(const Game& g) {
         const unsigned char none[Game::H][Game::W] = {};
         glBindTexture(GL_TEXTURE_2D, occTex_);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, Game::H, GL_RED, GL_UNSIGNED_BYTE, none);
+        ugl::texSub(Game::W, Game::H, GL_RED, GL_UNSIGNED_BYTE, none);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         flat_.clear();
         previewStart_[0] = previewEnd_[0] = boxes_.size();
@@ -1049,7 +1049,7 @@ void BricksUniverse::buildBoard(const Game& g) {
         }
     glBindTexture(GL_TEXTURE_2D, occTex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, Game::H, GL_RED, GL_UNSIGNED_BYTE, occ);
+    ugl::texSub(Game::W, Game::H, GL_RED, GL_UNSIGNED_BYTE, occ);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 
     // The falling piece: exactly a locked brick, held a little off the board (its shadow tells).

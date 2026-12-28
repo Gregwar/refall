@@ -820,7 +820,7 @@ void SeaWorld::drawWorld() {
     glBindTexture(GL_TEXTURE_2D, passT_.tex);
     glActiveTexture(GL_TEXTURE7);
     glBindTexture(GL_TEXTURE_2D, pudTex_);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, PUD_W, PUD_H, GL_RG, GL_FLOAT, pud_.data());
+    ugl::texSub(PUD_W, PUD_H, GL_RG, GL_FLOAT, pud_.data());
     glActiveTexture(GL_TEXTURE0);
     set1i(progSand_, "uPass", 6);
     set1i(progSand_, "uPud", 7);

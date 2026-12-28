@@ -514,9 +514,9 @@ void MirrorUniverse::buildCubes(const Game& g) {
     colInit_ = true;
     glBindTexture(GL_TEXTURE_2D, boardTex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, 20, GL_RGBA, GL_UNSIGNED_BYTE, board);
+    ugl::texSub(Game::W, 20, GL_RGBA, GL_UNSIGNED_BYTE, board);
     glBindTexture(GL_TEXTURE_2D, boardLin_);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, 20, GL_RGBA, GL_UNSIGNED_BYTE, board);
+    ugl::texSub(Game::W, 20, GL_RGBA, GL_UNSIGNED_BYTE, board);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 }
 

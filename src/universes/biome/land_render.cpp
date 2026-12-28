@@ -608,7 +608,7 @@ void LandWorld::uploadLife(float dt) {
             lifeTex_[i * 4 + 3] = 255;
         }
         glBindTexture(GL_TEXTURE_2D, lifeTexId_);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, LIFE_RES, LIFE_RES, GL_RGBA, GL_UNSIGNED_BYTE, lifeTex_.data());
+        ugl::texSub(LIFE_RES, LIFE_RES, GL_RGBA, GL_UNSIGNED_BYTE, lifeTex_.data());
     }
 }
 

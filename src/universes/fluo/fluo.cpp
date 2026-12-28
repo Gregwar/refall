@@ -171,7 +171,9 @@ void FluoUniverse::resize(int width, int height) {
         remake(paint_[i], GL_RGBA16F, GL_RGBA);
         remake(coat_[i], GL_RG16F, GL_RG);
     }
-    for (ugl::Target* t : {&field_, &field2_}) t->create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    // (a light machine: the wet paint, a soft field of many layers, at half the size)
+    const int part = gfx::light() ? 2 : 1;
+    for (ugl::Target* t : {&field_, &field2_}) t->create((width_ + part - 1) / part, (height_ + part - 1) / part, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     hidden_[0].create(width_, height_);
     hidden_[1].create(width_, height_, GL_R16F, GL_RED, GL_HALF_FLOAT);
     hiddenDue_ = true;

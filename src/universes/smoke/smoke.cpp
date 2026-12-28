@@ -1240,7 +1240,7 @@ void SmokeUniverse::render(const Frame& f, GLuint fbo) {
                     for (int x = 0; x < Game::W; x++)
                         occ[y][x] = game.cell(x, y).type >= 0 && !bare_ ? (unsigned char)std::lround(propHeight(pseed_[y][x]) * 255.f) : 0;
                 glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, Game::H, GL_RED, GL_UNSIGNED_BYTE, occ);
+                ugl::texSub(Game::W, Game::H, GL_RED, GL_UNSIGNED_BYTE, occ);
                 glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
                 float fl[12] = {};
                 for (int i = 0; i < fallN_; i++) { fl[i * 3] = fall_[i].x; fl[i * 3 + 1] = fall_[i].y; fl[i * 3 + 2] = fall_[i].z; }

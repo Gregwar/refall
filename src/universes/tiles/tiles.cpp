@@ -1044,7 +1044,7 @@ void TilesUniverse::render(const Frame& f, GLuint fbo) {
 
     if (stateDirty_) {
         glBindTexture(GL_TEXTURE_2D, stateTex_);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, STATE_W, stateRows_, GL_RGBA, GL_FLOAT, state_.data());
+        ugl::texSub(STATE_W, stateRows_, GL_RGBA, GL_FLOAT, state_.data());
         stateDirty_ = false;
     }
 

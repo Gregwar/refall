@@ -1531,7 +1531,7 @@ void DioramaUniverse::collectBlocks(const Game& g, double time) {
         }
     glBindTexture(GL_TEXTURE_2D, occTex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 12, 22, GL_RED, GL_UNSIGNED_BYTE, occ);
+    ugl::texSub(12, 22, GL_RED, GL_UNSIGNED_BYTE, occ);
 
     // The falling piece and its ghost (their clay the one the piece keeps once locked: the next lock's).
     if (g.hasPiece()) {

@@ -1051,7 +1051,7 @@ void PixelUniverse::render(const Frame& f, GLuint fbo) {
 
     glBindTexture(GL_TEXTURE_2D, tex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, W_, H_, GL_RGBA, GL_UNSIGNED_BYTE, rgba_.data());
+    ugl::texSub(W_, H_, GL_RGBA, GL_UNSIGNED_BYTE, rgba_.data());
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
     glDisable(GL_BLEND);

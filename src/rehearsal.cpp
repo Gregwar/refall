@@ -213,7 +213,6 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         hit.left = 64.f;
         for (const float tau : {-1.f, 0.5f}) {
             hit.tau = tau;
-            hit.beat = tau / hit.beatSec;
             edge_.set(hit);
             edge_.step(10.f, true);
             dropEdge(r.game, false, all, {}, 1.f);

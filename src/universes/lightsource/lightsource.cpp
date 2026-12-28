@@ -567,7 +567,7 @@ void LightsourceUniverse::buildRows(const Game& g) {
             o[(r - r0) / 2 + 1] |= 1 << (x + 10 * ((r - r0) & 1));
         }
     glBindTexture(GL_TEXTURE_2D, ownTex_);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Game::W, Game::H, GL_RGBA_INTEGER, GL_INT, own_);
+    ugl::texSub(Game::W, Game::H, GL_RGBA_INTEGER, GL_INT, own_);
 }
 
 void LightsourceUniverse::setRowUniforms(GLuint prog) {
