@@ -338,7 +338,8 @@ void DocksUniverse::resize(int width, int height) {
     mirror_.at(1, 3) = 2.f * Y_W;
 
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
-    reflT_.create(std::max(1, wW_ / 2), std::max(1, wH_ / 2), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true);
+    const int part = gfx::light() ? 3 : 2; // (what the ripples break up: at a third on a light machine)
+    reflT_.create(std::max(1, wW_ / part), std::max(1, wH_ / part), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true);
     const int qw = std::max(1, width_ / 4), qh = std::max(1, height_ / 4);
     bloomA_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     bloomB_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
