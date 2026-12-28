@@ -208,6 +208,7 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         bonusRing(u, r.game, time);
         bonusLook(r.game, time);
         // (and the drop's cue: under the bonus's look, over it)
+        r.game.debugFillBoard(look.seed);
         const dropglow::Glow glow = glow_;
         dropglow::State hit;
         hit.on = true;
@@ -217,6 +218,8 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
             hit.beat = tau / hit.beatSec;
             glow_.set(hit);
             glow_.step(10.f, true);
+            waves_.set(hit); // (its waves through the blocks with it)
+            waves_.step(1.f, true);
             for (const float k : {0.f, 1.f}) {
                 bonusK_ = k;
                 dropGlowUnder(r.game, false, 1.f);
@@ -224,6 +227,8 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
             }
         }
         glow_ = glow;
+        waves_.set({});
+        for (int i = 0; i < 2; i++) waves_.step(1.f, true);
         smp_.lines = lines;
         bonusK_ = bonusK;
         std::swap(cur_, s);
