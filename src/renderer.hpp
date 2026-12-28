@@ -174,6 +174,7 @@ private:
     void draw(Universe& u, const Frame& f, GLuint fbo); // (its render(), at its share)
     Break brk_;
     int dark_ = 0;       // (its frames in the black: see renderBreak)
+    bool sung_ = false;  // the universe has its song's look (at the start it is made before the song is known)
     bool faded_ = false; // (a light machine: what fades away in a break's crossfade drawn once more, then held)
     CardPlace cardPlace_;
     TitleCard card_;

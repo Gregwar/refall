@@ -209,6 +209,7 @@ void Renderer::setUniverse(int index, const SongLook& look, int level, float ene
     state_ = IDLE;
     cur_ = Slot{}; // the old one's GL resources go first
     cur_ = make(index, look, level, energy);
+    sung_ = false;
     std::printf("[universe] %s\n", label().c_str());
 }
 
@@ -216,6 +217,7 @@ void Renderer::finishChange() {
     if (state_ == IDLE || !next_.u) return;
     next_.u->setBridge(Bridge{});
     cur_ = std::move(next_);
+    sung_ = true;
     next_ = Slot{};
     state_ = IDLE;
 }
@@ -253,6 +255,7 @@ void Renderer::changeUniverse(int index, const SongLook& look, int level, float 
 void Renderer::setSong(const SongLook& look, float seconds) {
     finishChange();
     if (!cur_.u) return;
+    sung_ = true;
     cur_.u->setSceneLines(sceneLinesFor(look)); // the same universe into the next song: on at its pace
     cur_.u->setSong(look, seconds);
 }
@@ -699,8 +702,9 @@ void Renderer::renderBreak(const Frame& f) {
     const bool both = bare && whole && gfx::light(), hold = both && faded_;
     faded_ = both;
     // (in the black before a song nothing of the world is drawn, and after a second of it a driver puts its buffers away:
-    // 130 ms to have them back, as it comes up. On a light machine it is drawn now and then, unseen)
-    if (brk_.black >= 0.999f && !brk_.leaving && brk_.blank && gfx::light() && ++dark_ % 10 == 0) {
+    // 130 ms to have them back, as it comes up. On a light machine it is drawn now and then, unseen; not before its song's
+    // look is known: a universe keeps what its first frame finds)
+    if (sung_ && brk_.black >= 0.999f && !brk_.leaving && brk_.blank && gfx::light() && ++dark_ % 10 == 0) {
         std::vector<HudText> none;
         Frame fb{*brk_.blank, f.music, f.time, 0.f, false, false, f.fade, none, panels_, true};
         fb.setup = f.setup;
