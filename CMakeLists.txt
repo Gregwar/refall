@@ -157,6 +157,7 @@ endif()
 add_library(refallrender STATIC
   src/renderer.cpp
   src/dropglow.cpp
+  src/dropwaves.cpp
   src/hud.cpp
   src/titlecard.cpp
   src/text.cpp

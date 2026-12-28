@@ -39,6 +39,9 @@ struct WellEdge {
 };
 WellEdge wellEdge(const char* universe);
 
+// The homography of the well's plane (board space) to clip space, column by column; false: seen edge on.
+bool plane(int w, int h, const std::function<vec2(const vec3&)>& project, float m[9]);
+
 // What is behind the light, at four heights on each side of the well (from the bottom up) and over it.
 struct Ground {
     struct Spot { float luma = 0.f, light = 0.f; }; // how light it is: its luma, and as the eye has it
