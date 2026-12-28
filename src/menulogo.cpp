@@ -1,192 +1,243 @@
-// The game's logo (menulook.hpp): a banded blue planet, and three pieces of the game going slowly round it, each drawing a
-// thin trail of its colour behind it and turning a little on itself. Modelled in 3D and seen straight on from a little above;
-// all of it a function of the time alone, and nothing of it ever touches anything else.
+// The game's logo (menulook.hpp): a banded blue planet, flat, and four pieces of the game going slowly round it and turning a
+// little on themselves, two short pointed lines of its colour behind each. Everything stands apart: a gap round what is in
+// front of something else, through which the menu's ground shows, and darker lines between the blocks of a piece. Modelled in
+// 3D and seen straight on from a little above; all of it a function of the time alone.
+// Two passes in textures of their own, about twice as fine as the screen: what is seen at each point (its colour; which thing,
+// which face of which block, how far), then the gaps and the lines, by the distance to the things around; then on the screen.
 #include <algorithm>
 #include <cmath>
-#include <vector>
 
 #include "menulook.hpp"
 
 namespace {
-// (units, at scale 1)
-constexpr float GLOBE = 162.f, WAY = 268.f, REACH = 325.f; // the planet; the pieces' way round it; all of it
-constexpr float CELL = 34.f;                               // a cell of a piece
+// (units, at scale 1; the shaders have these too)
+constexpr float GLOBE = 158.f, WAY = 272.f, REACH = 345.f; // the planet; the pieces' way round it; all of it
+constexpr float CELL = 37.f;                               // a block of a piece
 constexpr float TILT = -0.28f, LEAN = 0.34f;               // turned in the picture; how much of the way's top is seen (radians)
 constexpr float SPEED = 0.24f, SPIN = 0.30f;               // radians a second: round the planet; round themselves
-constexpr float TRAIL = 1.75f, WIDTH = 13.f;               // a trail: how far behind (radians), half its width at the piece
-constexpr int N = 3;
-const vec3 LIGHT(-0.50f, 0.62f, 0.60f); // (x right, y up, z to us), as on everything else in the menu
+constexpr float TRAIL = 1.1f;                              // how far behind a piece its lines go (radians)
+constexpr int TEX_W = 1792, TEX_H = 1216, MOST = 1600000;  // the textures; the most points worked out in a frame
 
-// The pieces: their cells along the way and up, their middle.
-struct Shape { int cells[4][2]; float mx, my; uint32_t col; };
-const Shape PIECES[N] = {{{{0, 0}, {1, 0}, {2, 0}, {1, 1}}, 1.f, 0.4f, 0xffcc54}, {{{0, 0}, {1, 0}, {2, 0}, {2, 1}}, 1.f, 0.4f, 0xff7ac2},
-                         {{{0, 0}, {1, 0}, {0, 1}, {1, 1}}, 0.5f, 0.5f, 0x2fd6a6}};
-
-// The way's own frame: u along its long axis, w toward us, h up from its plane.
-struct Tilted {
-    float cx, cy, k; // pixels, pixels to a unit
-    float ct = std::cos(TILT), st = std::sin(TILT), cl = std::cos(LEAN), sl = std::sin(LEAN);
-    vec3 light;
-    Tilted(float x, float y, float scale) : cx(x), cy(y), k(scale) {
-        const float X = LIGHT.x * ct - LIGHT.y * st, Y = LIGHT.x * st + LIGHT.y * ct; // (turned back)
-        light = normalize(vec3(X, LIGHT.z * cl - Y * sl, Y * cl + LIGHT.z * sl));
-    }
-    void at(const vec3& p, float& x, float& y) const {
-        const float X = p.x, Y = p.y * sl - p.z * cl;
-        x = cx + (X * ct - Y * st) * k;
-        y = cy + (X * st + Y * ct) * k;
-    }
-    float depth(const vec3& p) const { return p.y * cl + p.z * sl; }
-    // the light on a face, the planet's shadow
-    Col shade(Col c, const vec3& p, const vec3& n) const {
-        const float ln = dot(n, light), s = smoothstepf(-0.35f, 0.85f, ln);
-        Col q{c.r * lerpf(0.42f, 1.f, s), c.g * lerpf(0.33f, 1.f, s), c.b * lerpf(0.66f, 1.f, s), 1.f};
-        q = mixc(q, hex(0xfff3dc), 0.12f * smoothstepf(0.70f, 1.f, ln));
-        const float along = dot(p, light);
-        if (along >= 0.f) return q;
-        const float d = smoothstepf(GLOBE + 9.f, GLOBE - 9.f, std::sqrt(std::max(0.f, dot(p, p) - along * along)));
-        return {q.r * lerpf(1.f, 0.42f, d), q.g * lerpf(1.f, 0.32f, d), q.b * lerpf(1.f, 0.62f, d), 1.f};
-    }
-};
-struct Cube { vec3 c, along, up, away; float half; Col col; float depth; bool near; }; // its middle, its axes, half its side
-
-const char* LOGO_FS = R"(#version 330 core
-out vec4 o;
-uniform vec2 uC;                       // its middle, pixels from the top left
-uniform float uH, uK, uPart;           // the frame's height, pixels to a unit; 0 the trails' far half, 1 the planet, 2 their near half
+const char* SCENE_FS = R"(#version 330 core
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oWhat;   // which thing (0 none, 1 the planet, 2.. the pieces, 6.. their lines), which part of it, how near, how much of it is seen
+uniform vec4 uAt;                      // a point's place: units from the middle, xy + p * zw (y down)
 uniform vec4 uView;                    // cos, sin of the tilt, cos, sin of the lean
-uniform vec3 uLight;                   // (in the way's frame)
-uniform vec4 uTrail[3];                // where its piece is (an angle), how far behind it goes, half its width, how much of it
-uniform vec3 uTone[3];
-uniform float uR, uWay;                // the planet, the way
-const float TAU = 6.2831853;
-const vec3 VIOLET = vec3(0.42, 0.33, 0.66), CREAM = vec3(1.0, 0.953, 0.863);
-void main() {
-    vec2 q = (vec2(gl_FragCoord.x, uH - gl_FragCoord.y) - uC) / uK;
-    vec2 p = vec2(q.x * uView.x + q.y * uView.y, q.y * uView.x - q.x * uView.y); // (y down)
-    float px = 1.0 / uK;
-    if (uPart > 0.5 && uPart < 1.5) {
-        float d = length(p), cover = smoothstep(0.6, -0.6, (d - uR) / px);
-        if (cover <= 0.0) discard;
-        vec2 l = p / uR;
-        float z = sqrt(max(0.0, 1.0 - dot(l, l)));
-        vec3 n = vec3(l.x, l.y * uView.w + z * uView.z, z * uView.w - l.y * uView.z); // its own upright: the way's
-        float y = 0.13 - n.z, e = 0.7 * px / uR;
-        float band = max(smoothstep(e, -e, abs(y + 0.30) - 0.13), max(smoothstep(e, -e, abs(y - 0.12) - 0.075), smoothstep(e, -e, abs(y - 0.55) - 0.12)));
-        vec3 c = mix(vec3(0.310, 0.427, 1.0), vec3(0.525, 0.639, 1.0), band);
-        float ln = dot(n, uLight);
-        c *= mix(vec3(0.40, 0.31, 0.72), vec3(1.0), smoothstep(-0.30, 0.80, ln));
-        c = mix(c, CREAM, 0.20 * smoothstep(0.72, 1.0, ln));
-        o = vec4(c, 1.0) * cover;
-        return;
-    }
-    // the trails: a line in the way's plane, thinner and fainter the farther behind its piece
-    vec2 e = vec2(p.x, p.y / uView.w);
-    float side = uPart > 1.5 ? 1.0 : -1.0;
-    if (e.y * side < 0.0) discard;
-    float r = length(e), across = mix(px, px / uView.w, abs(e.y) / max(r, 1.0)), at = atan(e.y, e.x); // (a pixel's size in it, here)
-    if (abs(r - uWay) > 20.0) discard;
-    vec4 sum = vec4(0.0);
-    for (int i = 0; i < 3; i++) {
-        float d = fract((uTrail[i].x - at) / TAU) * TAU;
-        if (d > uTrail[i].y) continue;
-        float k = 1.0 - d / uTrail[i].y, w = uTrail[i].z * pow(k, 0.8);
-        float a = smoothstep(0.7, -0.7, (abs(r - uWay) - w) / across) * min(1.0, 1.4 * w / across) * pow(k, 1.25) * uTrail[i].w;
-        sum = sum * (1.0 - a) + vec4(mix(uTone[i], vec3(1.0), 0.30 * k * k * k) * a, a);
-    }
-    if (sum.a <= 0.002) discard;
-    o = sum;
+uniform vec3 uPiece[16];               // each piece: its place, its axes (along, up, away)
+uniform vec4 uGo[4];                   // each piece: its place on the way (an angle), its lines' length, a block's size, (free)
+uniform vec2 uCome;                    // the planet: its radius, how much of it
+const float TAU = 6.2831853, WAY = 272.0;
+vec3 P, V;
+float near_, seen;
+vec4 color;
+int thing, part;
+vec3 toneOf(int i) { return i == 0 ? vec3(1.0, 0.72, 0.05) : i == 1 ? vec3(1.0, 0.30, 0.60) : i == 2 ? vec3(0.02, 0.76, 0.52) : vec3(0.68, 0.38, 1.0); }
+// the blocks of T, L, O and S, from the piece's middle
+vec2 blockOf(int i, int j) {
+    if (i == 3) return vec2(j == 0 ? -1.0 : j == 3 ? 1.0 : 0.0, j < 2 ? -0.5 : 0.5);
+    if (i == 2) return vec2(j == 1 || j == 3 ? 0.5 : -0.5, j < 2 ? -0.5 : 0.5);
+    return j < 3 ? vec2(float(j) - 1.0, -0.4) : vec2(i == 0 ? 0.0 : 1.0, 0.6);
 }
+void block(vec3 c, mat3 m, float h, int i, int j) {
+    vec3 r = (P - c) * m, d = V * m;
+    d += vec3(lessThan(abs(d), vec3(1e-5))) * 1e-5;
+    vec3 a = (-h - r) / d, b = (h - r) / d, lo = min(a, b), hi = max(a, b);
+    float n = max(lo.x, max(lo.y, lo.z)), f = min(hi.x, min(hi.y, hi.z));
+    if (n >= f || f <= near_) return;
+    int face = f == hi.y ? 0 : f == hi.z ? 1 : 2;
+    near_ = f;
+    color = vec4(toneOf(i), 1.0);
+    thing = 2 + i;
+    part = j * 3 + face;
+    seen = abs(face == 0 ? d.y : face == 1 ? d.z : d.x);
+}
+void main() {
+    vec2 q = uAt.xy + gl_FragCoord.xy * uAt.zw;
+    float x = q.x * uView.x + q.y * uView.y, y = q.y * uView.x - q.x * uView.y;
+    V = vec3(0.0, uView.z, uView.w); // (toward us, in the way's frame)
+    P = vec3(x, y * uView.w, -y * uView.z);
+    near_ = -1e4; color = vec4(0.0); thing = 0; part = 0; seen = 1.0;
+    float R = uCome.x, qq = dot(q, q);
+    if (qq < R * R) {
+        near_ = sqrt(R * R - qq);
+        float l = 0.13 - (P.z + V.z * near_) / R; // (its bands go round its own upright)
+        bool band = abs(l + 0.30) < 0.13 || abs(l - 0.12) < 0.075 || abs(l - 0.55) < 0.12;
+        color = vec4(band ? vec3(0.47, 0.62, 1.0) : vec3(0.18, 0.30, 1.0), uCome.y);
+        thing = 1;
+    }
+    for (int i = 0; i < 4; i++) {
+        float s = uGo[i].z;
+        vec3 at = uPiece[i * 4], to = at - P;
+        if (s <= 0.0 || length(to - V * dot(to, V)) > s * 2.7) continue;
+        mat3 m = mat3(uPiece[i * 4 + 1], uPiece[i * 4 + 2], uPiece[i * 4 + 3]);
+        for (int j = 0; j < 4; j++) {
+            vec2 b = blockOf(i, j) * s;
+            block(at + m[0] * b.x + m[1] * b.y, m, 0.5 * s, i, j);
+        }
+    }
+    // the pieces' lines, in the way's plane, always under the pieces: pointed, fading over what is behind
+    float t = -P.z / V.z;
+    vec2 e = P.xy + V.xy * t;
+    float r = length(e) - WAY;
+    if (t > near_ && thing < 2 && abs(r) < 32.0) {
+        float an = atan(e.y, e.x);
+        for (int i = 0; i < 4; i++) {
+            float d = fract((uGo[i].x - an) / TAU) * TAU, k = 1.0 - d / max(uGo[i].y, 1e-3);
+            if (k <= 0.0 || abs(abs(r) - 17.0) > 12.5 * pow(k, 0.75)) continue;
+            float a = smoothstep(0.0, 0.72, k), all = a + (1.0 - a) * color.a;
+            color = vec4((a * toneOf(i) + (1.0 - a) * color.a * color.rgb) / max(all, 1e-3), all);
+            if (thing == 0) { thing = 6 + i; near_ = t; }
+        }
+    }
+    oColor = color;
+    oWhat = vec4(float(thing), float(part), near_ * 0.01, seen);
+}
+)";
+
+const char* APART_FS = R"(#version 330 core
+out vec4 o;
+uniform sampler2D uColor, uWhat;
+uniform ivec2 uLast;                   // the last point worked out
+uniform float uK;                      // points to a unit
+const float GAP = 10.0, LINE = 6.0;    // the gap round what is in front; the lines between a piece's blocks
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec4 c = texelFetch(uColor, p, 0), a = texelFetch(uWhat, p, 0);
+    int A = int(a.x + 0.5), F = int(a.y + 0.5);
+    if (A == 0) { o = vec4(0.0); return; }
+    // (most of it is far from any edge)
+    bool plain = true;
+    for (int i = 0; i < 48 && plain; i++) {
+        float n = float(i) * 0.3926991 + 0.13 * float(i / 16);
+        vec4 q = texelFetch(uWhat, clamp(p + ivec2(vec2(cos(n), sin(n)) * (GAP * uK * float(1 + i / 16) / 3.0)), ivec2(0), uLast), 0);
+        plain = int(q.x + 0.5) == A && int(q.y + 0.5) == F;
+    }
+    bool line = false;
+    if (!plain)
+        for (int i = 0; i < 40; i++) {
+            float n = float(i) * 0.15707963;
+            vec2 w = vec2(cos(n), sin(n)) * uK;
+            for (int j = 1; j <= 14; j++) {
+                float d = GAP * float(j) / 14.0;
+                vec4 q = texelFetch(uWhat, clamp(p + ivec2(w * d), ivec2(0), uLast), 0);
+                int B = int(q.x + 0.5);
+                if (B != A) {
+                    // in front of it (a piece is, of all lines; the planet's gap is thinner)
+                    if (B > 0 && B < 6 && (q.z > a.z || (A > 5 && B > 1)) && d <= (B == 1 ? 0.6 * GAP : GAP)) { o = vec4(0.0); return; }
+                } else if (A > 1 && A < 6 && int(q.y + 0.5) != F) // (thinner as a face is seen from its side)
+                    line = line || d <= 0.5 * LINE * smoothstep(0.02, 0.34, min(a.w, q.w));
+            }
+        }
+    if (line) c.rgb *= vec3(0.50, 0.40, 0.55);
+    o = vec4(c.rgb * c.a, c.a);
+}
+)";
+
+const char* SHOW_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uTex;
+uniform vec2 uPart; // (of the texture)
+void main() { o = texture(uTex, vUv * uPart); }
 )";
 } // namespace
 
 void MenuLook::makeLogo() {
-    if (logoP_) return;
+    if (logoP_[0]) return;
     p.beginCustom();
-    logoP_ = ugl::program(ugl::FULLSCREEN_VS, LOGO_FS, "menu logo");
+    logoP_[0] = ugl::program(ugl::FULLSCREEN_VS, SCENE_FS, "menu logo");
+    logoP_[1] = ugl::program(ugl::FULLSCREEN_VS, APART_FS, "menu logo's gaps");
+    logoP_[2] = ugl::program(ugl::FULLSCREEN_VS, SHOW_FS, "menu logo shown");
+    glGenTextures(3, logoTex_);
+    glGenFramebuffers(2, logoFbo_);
+    glActiveTexture(GL_TEXTURE0);
+    for (int i = 0; i < 3; i++) { // the colours, what is there, both put together
+        glBindTexture(GL_TEXTURE_2D, logoTex_[i]);
+        if (i == 1) glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, TEX_W, TEX_H, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+        else glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, TEX_W, TEX_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        for (GLenum e : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, e, i == 2 ? GL_LINEAR : GL_NEAREST);
+        for (GLenum e : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, e, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+    const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    glBindFramebuffer(GL_FRAMEBUFFER, logoFbo_[0]);
+    for (int i = 0; i < 2; i++) glFramebufferTexture2D(GL_FRAMEBUFFER, both[i], GL_TEXTURE_2D, logoTex_[i], 0);
+    glDrawBuffers(2, both);
+    glBindFramebuffer(GL_FRAMEBUFFER, logoFbo_[1]);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, logoTex_[2], 0);
     p.endCustom();
 }
 
-// At (cx, cy) pixels: `opening`, the seconds since it began to come up (the planet, then the pieces with their trails).
+// At (cx, cy) pixels: `opening`, the seconds since it began to come up (the planet, then the pieces with their lines).
 void MenuLook::logo(float cx, float cy, float s, float opening) {
-    const float reach = 1.06f * REACH * s * U;
-    if (cx + reach < 0 || cx - reach > VW * U || cy + 0.7f * reach < 0 || cy - 0.7f * reach > VH * U) return;
+    const float k = s * U; // (pixels to a unit)
+    const int W = (int)std::round(VW * U), H = (int)std::round(VH * U);
+    // the box round it, on the screen
+    const int x0 = std::max(0, (int)std::floor(cx - REACH * k)), x1 = std::min(W, (int)std::ceil(cx + REACH * k));
+    const int y0 = std::max(0, (int)std::floor(cy - 0.68f * REACH * k)), y1 = std::min(H, (int)std::ceil(cy + 0.68f * REACH * k));
+    if (x1 - x0 < 2 || y1 - y0 < 2) return;
     makeLogo();
-    const float come = ss(0.5f, 1.7f, opening);
-    const Tilted f(cx, cy, s * U);
+    const float bw = (float)(x1 - x0), bh = (float)(y1 - y0);
+    const float fine = std::min({gfx::light() ? 1.5f : 2.f, std::sqrt((float)(gfx::light() ? MOST / 2 : MOST) / (bw * bh)), (float)TEX_W / bw, (float)TEX_H / bh});
+    const int rw = std::clamp((int)std::round(bw * fine), 1, TEX_W), rh = std::clamp((int)std::round(bh * fine), 1, TEX_H);
 
-    std::vector<Cube> cubes;
-    float trail[4 * N] = {}, tone[3 * N] = {};
-    for (int i = 0; i < N; i++) {
-        const Shape& q = PIECES[i];
-        const float grow = ss(1.5f + 0.3f * (float)i, 2.7f + 0.3f * (float)i, opening), cell = CELL * grow;
-        const float a = v.t * SPEED + (float)i * TAU / (float)N + 0.9f;
-        const Col c = hex(q.col);
-        const float four[4] = {a, TRAIL * ss(1.7f + 0.3f * (float)i, 4.2f + 0.3f * (float)i, opening) + 1e-3f, WIDTH, 0.9f * grow};
-        std::copy(four, four + 4, trail + 4 * i);
-        tone[3 * i] = c.r; tone[3 * i + 1] = c.g; tone[3 * i + 2] = c.b;
-        if (grow <= 0.f) continue;
+    const float come = ss(0.5f, 1.7f, opening);
+    vec3 piece[16];
+    float go[16] = {};
+    for (int i = 0; i < 4; i++) { // T, L, O, S: T, S, L, O one after the other on the way
+        static const float TURN[4] = {0.f, 2.f, 3.f, 1.f};
+        const float o = TURN[i], grow = ss(1.5f + 0.3f * o, 2.7f + 0.3f * o, opening);
+        const float a = v.t * SPEED + o * TAU / 4.f + 0.9f;
         // it turns slowly on itself, and nods a little
         const float turn = a + v.t * SPIN + (float)i * 1.3f, nod = 0.22f * std::sin(v.t * 0.45f + (float)i * 2.1f), cn = std::cos(nod), sn = std::sin(nod);
-        const vec3 at(std::cos(a) * WAY, std::sin(a) * WAY, 0.f), along(std::sin(turn), -std::cos(turn), 0.f), out(std::cos(turn), std::sin(turn), 0.f), z(0.f, 0.f, 1.f);
-        const vec3 up = z * cn + out * sn, away = out * cn - z * sn;
-        // (over all the rest but behind the planet: beside it, its own trail must not cross it)
-        const bool near = at.y >= 0.f || std::hypot(at.x, at.y * f.sl) > GLOBE + 1.6f * CELL;
-        for (const auto& k : q.cells) {
-            const vec3 m = at + along * (((float)k[0] - q.mx) * cell) + up * (((float)k[1] - q.my) * cell);
-            cubes.push_back({m, along, up, away, 0.468f * cell, c, f.depth(m), near});
-        }
+        const vec3 out(std::cos(turn), std::sin(turn), 0.f), z(0.f, 0.f, 1.f);
+        piece[i * 4] = vec3(std::cos(a) * WAY, std::sin(a) * WAY, 0.f);
+        piece[i * 4 + 1] = vec3(std::sin(turn), -std::cos(turn), 0.f);
+        piece[i * 4 + 2] = z * cn + out * sn;
+        piece[i * 4 + 3] = out * cn - z * sn;
+        go[i * 4] = std::fmod(a, TAU);
+        go[i * 4 + 1] = TRAIL * ss(1.7f + 0.3f * o, 3.6f + 0.3f * o, opening) * (grow > 0.f ? 1.f : 0.f);
+        go[i * 4 + 2] = CELL * grow;
     }
-    std::sort(cubes.begin(), cubes.end(), [](const Cube& a, const Cube& b) { return a.depth < b.depth; });
-    const auto face = [&](const vec3& m, const vec3& n, const vec3& a, const vec3& b, Col c) {
-        const vec3 P[4] = {m - a - b, m + a - b, m + a + b, m - a + b};
-        float x[4], y[4];
-        Col q[4];
-        for (int i = 0; i < 4; i++) { f.at(P[i], x[i], y[i]); q[i] = f.shade(c, P[i], n); }
-        p.tri(x[0], y[0], x[1], y[1], x[2], y[2], q[0], q[1], q[2]);
-        p.tri(x[0], y[0], x[2], y[2], x[3], y[3], q[0], q[2], q[3]);
-        for (int i = 0; i < 4; i++) p.line(x[i], y[i], x[(i + 1) % 4], y[(i + 1) % 4], 0.9f, q[i], 1.f); // (smooth edges)
-    };
-    const auto pieces = [&](bool near) {
-        for (const Cube& c : cubes) {
-            if (c.near != near) continue;
-            const vec3 ax[3] = {c.along, c.up, c.away};
-            for (int i = 0; i < 3; i++) {
-                const vec3 n = ax[i] * (f.depth(ax[i]) < 0.f ? -1.f : 1.f);
-                if (f.depth(n) > 1e-3f) face(c.c + n * c.half, n, ax[(i + 1) % 3] * c.half, ax[(i + 2) % 3] * c.half, c.col);
-            }
-        }
-    };
 
-    // the rest, in the shader: the trails' far half (0), the planet (1), their near half (2)
-    const int W = (int)std::round(VW * U), H = (int)std::round(VH * U);
-    const auto draw = [&](float part) {
-        p.beginCustom();
-        glUseProgram(logoP_);
-        ugl::set2f(logoP_, "uC", cx, cy);
-        ugl::set1f(logoP_, "uH", (float)H);
-        ugl::set1f(logoP_, "uK", f.k * (part == 1.f ? lerpf(0.92f, 1.f, come) : 1.f));
-        ugl::set1f(logoP_, "uPart", part);
-        ugl::set4f(logoP_, "uView", f.ct, f.st, f.cl, f.sl);
-        ugl::set3f(logoP_, "uLight", f.light);
-        ugl::set1f(logoP_, "uR", GLOBE);
-        ugl::set1f(logoP_, "uWay", WAY);
-        glUniform4fv(ugl::U(logoP_, "uTrail"), N, trail);
-        glUniform3fv(ugl::U(logoP_, "uTone"), N, tone);
-        const float far = (part == 1.f ? GLOBE : WAY + 20.f) * f.k + 3.f, tall = part == 1.f ? far : 0.62f * far; // (the box round it)
-        const int x0 = std::max(0, (int)(cx - far)), x1 = std::min(W, (int)(cx + far) + 1), y0 = std::max(0, (int)(cy - tall)), y1 = std::min(H, (int)(cy + tall) + 1);
-        if (x1 > x0 && y1 > y0) {
-            if (part == 1.f && come < 1.f) { glBlendColor(come, come, come, come); glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA); }
-            glEnable(GL_SCISSOR_TEST);
-            glScissor(x0, H - y1, x1 - x0, y1 - y0);
-            ugl::drawFullscreen();
-            glDisable(GL_SCISSOR_TEST);
-        }
-        p.endCustom();
-    };
-    draw(0.f);
-    pieces(false);
-    draw(1.f);
-    draw(2.f);
-    pieces(true);
+    p.beginCustom();
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, rw, rh);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, logoFbo_[0]);
+    glUseProgram(logoP_[0]);
+    ugl::set4f(logoP_[0], "uAt", ((float)x0 - cx) / k, ((float)y1 - cy) / k, bw / ((float)rw * k), -bh / ((float)rh * k));
+    ugl::set4f(logoP_[0], "uView", std::cos(TILT), std::sin(TILT), std::cos(LEAN), std::sin(LEAN));
+    glUniform3fv(ugl::U(logoP_[0], "uPiece"), 16, &piece[0].x);
+    glUniform4fv(ugl::U(logoP_[0], "uGo"), 4, go);
+    ugl::set2f(logoP_[0], "uCome", GLOBE * lerpf(0.92f, 1.f, come), come);
+    ugl::drawFullscreen();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, logoFbo_[1]);
+    glUseProgram(logoP_[1]);
+    ugl::set1i(logoP_[1], "uColor", 0);
+    ugl::set1i(logoP_[1], "uWhat", 1);
+    glUniform2i(ugl::U(logoP_[1], "uLast"), rw - 1, rh - 1);
+    ugl::set1f(logoP_[1], "uK", k * (float)rw / bw);
+    glBindTexture(GL_TEXTURE_2D, logoTex_[0]);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, logoTex_[1]);
+    ugl::drawFullscreen();
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(x0, H - y1, x1 - x0, y1 - y0);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, logoTex_[2]);
+    glUseProgram(logoP_[2]);
+    ugl::set1i(logoP_[2], "uTex", 0);
+    ugl::set2f(logoP_[2], "uPart", (float)rw / (float)TEX_W, (float)rh / (float)TEX_H);
+    ugl::drawFullscreen();
+    p.endCustom();
 }

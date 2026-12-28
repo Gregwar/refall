@@ -4,7 +4,7 @@ Everything beyond the [README](../README.md): command-line options, tools, how t
 
 ## Menu and modes
 
-Started with no songs, the game opens on its menu: a flat galaxy under a soft light on a very dark ground, the game's planet with three pieces circling it, plain words
+Started with no songs, the game opens on its menu: a flat galaxy under a soft light on a very dark ground, the game's planet with four pieces circling it, plain words
 (the game is called **Refall** for now: `GAME_TITLE` in `src/menu.hpp`, shown on the title screen and as the window title):
 **VOYAGE**, **FREE PLAY**, **SAVE SLOTS**, OPTIONS or QUIT (arrows or D-pad, Enter / A to choose, Esc / B to go back). On the
 first launch the title opens with a short, sober animation. The camera leaves the planet for each screen, and the planets move a

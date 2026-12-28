@@ -5,7 +5,7 @@
 // It only draws, from a View of the menu filled each frame, and moves with the menu's music.
 //   menulook.cpp   the view, the words, the screens but the Voyage's
 //   menuspace.cpp  the planets, the stars, the galaxy (OpenGL)
-//   menulogo.cpp   the game's logo: the planet, its three pieces
+//   menulogo.cpp   the game's logo: the planet, its four pieces
 //   menunebula.cpp the flat nebula behind them
 //   menuvoyage.cpp the Voyage's screen
 #include <string>
@@ -229,7 +229,8 @@ private:
     void galaxy(const Arm& a, float farFrom, float farTo, float slide, float show);
     void make(); // (the programs, once)
     bool pale_ = true; // (the planets drawn on the menu's own ground)
-    GLuint bodyP_ = 0, logoP_ = 0, galaxyP_ = 0, vao_ = 0, quad_ = 0, inst_ = 0;
+    GLuint logoP_[3] = {}, logoTex_[3] = {}, logoFbo_[2] = {};
+    GLuint bodyP_ = 0, galaxyP_ = 0, vao_ = 0, quad_ = 0, inst_ = 0;
     struct Star { float x, y; };
     std::vector<Star> stars_;
     void nebula(); // the flat nebula over the ground (menunebula.cpp)
