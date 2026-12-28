@@ -100,34 +100,44 @@ uniform sampler2D uColor, uWhat;
 uniform ivec2 uLast;                   // the last point worked out
 uniform float uK;                      // points to a unit
 const float GAP = 10.0, LINE = 6.0;    // the gap round what is in front; the lines between a piece's blocks
+vec4 at(ivec2 p, float turn, float d) { return texelFetch(uWhat, clamp(p + ivec2(round(vec2(cos(turn), sin(turn)) * (d * uK))), ivec2(0), uLast), 0); }
+// is a thing B in front of A (a piece is, of all lines)
+bool inFront(int B, int A, float zb, float za) { return B != A && B > 0 && B < 6 && (zb > za || (A > 5 && B > 1)); }
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     vec4 c = texelFetch(uColor, p, 0), a = texelFetch(uWhat, p, 0);
     int A = int(a.x + 0.5), F = int(a.y + 0.5);
     if (A == 0) { o = vec4(0.0); return; }
-    // (most of it is far from any edge)
-    bool plain = true;
-    for (int i = 0; i < 48 && plain; i++) {
-        float n = float(i) * 0.3926991 + 0.13 * float(i / 16);
-        vec4 q = texelFetch(uWhat, clamp(p + ivec2(vec2(cos(n), sin(n)) * (GAP * uK * float(1 + i / 16) / 3.0)), ivec2(0), uLast), 0);
-        plain = int(q.x + 0.5) == A && int(q.y + 0.5) == F;
-    }
-    bool line = false;
-    if (!plain)
-        for (int i = 0; i < 40; i++) {
-            float n = float(i) * 0.15707963;
-            vec2 w = vec2(cos(n), sin(n)) * uK;
-            for (int j = 1; j <= 14; j++) {
-                float d = GAP * float(j) / 14.0;
-                vec4 q = texelFetch(uWhat, clamp(p + ivec2(w * d), ivec2(0), uLast), 0);
-                int B = int(q.x + 0.5);
-                if (B != A) {
-                    // in front of it (a piece is, of all lines; the planet's gap is thinner)
-                    if (B > 0 && B < 6 && (q.z > a.z || (A > 5 && B > 1)) && d <= (B == 1 ? 0.6 * GAP : GAP)) { o = vec4(0.0); return; }
-                } else if (A > 1 && A < 6 && int(q.y + 0.5) != F) // (thinner as a face is seen from its side)
-                    line = line || d <= 0.5 * LINE * smoothstep(0.02, 0.34, min(a.w, q.w));
-            }
+    // round it, as far as the gap goes: what is nearer than that shows there too (things and faces are larger than it). Most of
+    // it is far from any edge, and done
+    bool same = true, line = false, globe = false;
+    for (int i = 0; i < 32; i++) {
+        vec4 q = at(p, float(i) * 0.19634954, GAP);
+        int B = int(q.x + 0.5);
+        if (inFront(B, A, q.z, a.z)) {
+            if (B > 1) { o = vec4(0.0); return; }
+            globe = true;
         }
+        same = same && B == A && int(q.y + 0.5) == F;
+    }
+    if (!same) {
+        for (int i = 0; i < 12; i++) { // (a corner's point, closer; the planet's gap, thinner)
+            vec4 q = at(p, float(i) * 0.5235988 + 0.1, 0.55 * GAP);
+            int B = int(q.x + 0.5);
+            if (B > 1 && inFront(B, A, q.z, a.z)) { o = vec4(0.0); return; }
+        }
+        for (int i = 0; i < 24 && globe; i++) {
+            vec4 q = at(p, float(i) * 0.2617994, 0.6 * GAP);
+            if (int(q.x + 0.5) == 1 && q.z > a.z) { o = vec4(0.0); return; }
+        }
+        if (A > 1 && A < 6)
+            for (int i = 0; i < 48 && !line; i++) {
+                float d = 0.125 * LINE * float(1 + i / 12);
+                vec4 q = at(p, float(i) * 0.5235988 + 0.13 * float(i / 12), d);
+                // (thinner as a face is seen from its side)
+                line = int(q.x + 0.5) == A && int(q.y + 0.5) != F && d <= 0.5 * LINE * smoothstep(0.02, 0.34, min(a.w, q.w));
+            }
+    }
     if (line) c.rgb *= vec3(0.50, 0.40, 0.55);
     o = vec4(c.rgb * c.a, c.a);
 }
