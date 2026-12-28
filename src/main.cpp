@@ -678,6 +678,10 @@ void App::startTrack(std::shared_ptr<Track> t) {
     bool first = !track_;
     endPace();
     track_ = std::move(t);
+    if (dropSeg_ >= 0) { // the song before ended on a DROP: over with it, before the next one's universe is made
+        R_.dropEnd();
+        dropSeg_ = -1;
+    }
     if (mode_ == MODE_CAMPAIGN) campaignSongStarted();
     if (viewer_) viewerSongStarted();
     // free play without the menu: a song that ran out over a game over brings a new game (the next one never opens on
