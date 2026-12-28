@@ -43,7 +43,7 @@ private:
     float unitPx_ = 45.f;            // pixels per board unit
 
     // ---- The poster: a few forms, each a card with a place of its own, moved from one designed composition to the next.
-    static constexpr float STRIP_W = 11.2f; // half the width of the strip the game is played on
+    static constexpr float STRIP_W = 11.2f; // half the width of the band the game is played on
     static constexpr int SLOTS = 12;
     struct Form {
         float x = 0, y = 0, s = 0, s2 = 0, rot = 0; // center, sizes (board units), rotation (radians, counterclockwise)
@@ -89,7 +89,7 @@ private:
     std::vector<Wipe> wipes_;
     vec3 pieceColor(int type) const;
     void drawCell(float x, float y, float half, int mask, const vec3& c, float a, float round = 0.f,
-                  const float* clip = nullptr, bool shadow = false);
+                  const float* clip = nullptr);
     void drawBoard(const Game& g);
     void drawHud(const Frame& f);
 
@@ -108,7 +108,7 @@ private:
     // ---- Song, variant, staging.
     int variant_ = 0;
     uint64_t seed_ = 1;
-    vec3 ground_{1.f}, ink_{0.f}; // the strip's paper and its ink as shown (slow motion turns them)
+    vec3 ground_{1.f}, ink_{0.f}; // the band's paper and its ink as shown (slow motion turns them)
     int level_ = 1;
     bool hasLevel_ = false;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;

@@ -46,8 +46,7 @@ float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
     return -sqrt(d.x) * sign(d.y);
 }
 // A cell of a piece cut out of paper: its outline (the sides it does not share, inset by the gutter; the inner corners),
-// a thin edge lit on the upper left, shaded on the lower right, the paper's tooth. p1 the mask, p2 the gutter, p3 the
-// edge's width, then the paper's strength.
+// flat, its color alone. p1 the mask, p2 the gutter.
 vec4 cell(vec2 q) {
     vec2 h = vGeom.zw;
     if (abs(q.x) > h.x || abs(q.y) > h.y) return vec4(0.0);
@@ -62,15 +61,7 @@ vec4 cell(vec2 q) {
     if ((m & 9) == 9 && (m & 64) == 0) lit = min(lit, max(cl, ct));
     if ((m & 10) == 10 && (m & 128) == 0) { float c = max(cr, ct); if (ct > cr) lit = min(lit, c); else dim = min(dim, c); }
     float cov = clamp(min(lit, dim) + 0.5, 0.0, 1.0);
-    vec3 c = vCol.rgb;
-    float w = vExtra.x;
-    if (w > 0.0) {
-        c *= 1.0 + vExtra.y * (fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.045;
-        float a = clamp(w + 0.5 - lit, 0.0, 1.0), e = clamp(w + 0.5 - dim, 0.0, 1.0);
-        c = mix(c, c * 0.72, e * 0.85);
-        c = mix(c, mix(c, vec3(1.0), 0.42), a);
-    }
-    return vec4(c, cov);
+    return vec4(vCol.rgb, cov);
 }
 void main() {
     vec2 d = vPix - vGeom.xy;
@@ -117,20 +108,19 @@ float paperOf(vec3 t) { return (t.g - t.r) * 0.085 + t.b * 0.04; } // lit from t
 )";
 
 // The print: in slow motion the poster becomes a photogram (its forms, known by the alpha, left pale on a dark ground,
-// their shadows a grey halo); the sheet's paper; then, over it all, the sheet the game is played on: a strip of paper
-// laid across the poster from edge to edge (the well and the HUD's columns), its two cut edges, its shadow on what
-// passes under it.
+// their shadows a grey halo); the sheet's paper; then the band the game is played on (the well and the HUD's columns),
+// across the poster from edge to edge: the same sheet, what is printed there left very pale.
 inline const char* COMP_FS = R"(
 in vec2 vUv;
 out vec4 frag;
 uniform sampler2D uPoster;
 uniform vec2 uRes;
-uniform vec3 uGround;       // the strip's paper as shown
+uniform vec3 uGround;       // the band's paper as shown
 uniform float uSheetL;      // the sheet's lightness now
 uniform float uSlow;
 uniform float uGrain;
-uniform vec4 uStrip;        // half width (board units), 1 across the height or 0 across the width, its opacity, its lift
-uniform vec4 uNotch;        // the strip's corners cut out for a corner line that runs on over it: the top left's right end and foot,
+uniform vec3 uStrip;        // the band: half its width (board units), 1 across the height or 0 across the width, there or not
+uniform vec4 uNotch;        // the band's corners cut out for a corner line that runs on over it: the top left's right end and foot,
                             // the bottom left's right end and top
 uniform vec2 uViewC;
 uniform float uUnitPx;
@@ -146,19 +136,12 @@ void main() {
         c = mix(c, mix(vec3(0.075, 0.075, 0.08), vec3(0.9, 0.89, 0.86), g), uSlow);
     }
     c *= 1.0 + uGrain * (1.0 - t.a) * paperOf(pulp(p));
-    float a = uStrip.y > 0.5 ? p.x : p.y, side = uStrip.y > 0.5 ? sign(a) : -sign(a);
+    float a = uStrip.y > 0.5 ? p.x : p.y;
     float d = abs(a) - uStrip.x;
     if (uStrip.y > 0.5) d = max(d, -min(away(vec2(p.x - uNotch.x, uNotch.y - p.y)), away(vec2(p.x - uNotch.z, p.y - uNotch.w))));
-    // its shadow: a contact line all along, a soft one cast to the right (under it when it lies across)
-    float far = side > 0.0 ? 0.34 + 0.9 * uStrip.w : 0.1 + 0.3 * uStrip.w;
-    float sh = 0.34 * exp(-max(d, 0.0) / 0.06) * (side > 0.0 ? 1.0 : 0.6);
-    float q = max(d, 0.0) / far;
-    sh = 1.0 - (1.0 - sh) * (1.0 - (side > 0.0 ? 0.4 : 0.22) * exp(-q * q));
-    c *= 1.0 - sh * uStrip.z;
-    vec3 s = uGround * (1.0 + uGrain * 0.55 * paperOf(pulp(p.yx + 7.3)));
-    float e = clamp(1.6 + d / px, 0.0, 1.0); // its cut edge, a pixel and a half
-    s = mix(s, side > 0.0 ? s * 0.86 : mix(s, vec3(1.0), 0.35), e * 0.8);
-    c = mix(c, s, clamp(0.5 - d / px, 0.0, 1.0) * uStrip.z);
+    // behind what is played and read, one sheet with the rest: its forms go on there, very pale, cut clean where that begins
+    vec3 s = uGround * (1.0 + uGrain * paperOf(pulp(p)));
+    c = mix(c, mix(s, c, 0.09), clamp(0.5 - d / px, 0.0, 1.0) * uStrip.z);
     frag = vec4(c, 1.0);
 }
 )";

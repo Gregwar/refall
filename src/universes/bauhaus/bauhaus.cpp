@@ -7,8 +7,8 @@
 // (squares nested in squares, nothing else), NACHT (the constructivists' wedge and disc on black), MOHOLY (transparent
 // planes crossing, their colors mixing).
 //
-// The game is played on a sheet of its own: a strip of paper laid over the poster from its top to its foot, the well
-// and the HUD's columns on it. The poster's forms pass under it, cut clean by its edge, and come out on the other side.
+// The game is played on the poster itself: across the band of the well and the HUD's columns its forms go on very pale, cut
+// clean where the band begins. The pieces are flat colors, a narrow gutter of paper round each.
 //
 // The song: every eight bars the forms slide, turn and grow into the next composition, some waiting for
 // others; on each bar some move by a notch, on every second beat a dot steps along the bar. A calm part
@@ -18,7 +18,7 @@
 // great disc (a square for ALBERS) in the variant's second ground grows out of the great form and covers the sheet as the
 // drop falls; the forms lift off it meanwhile, turning over (their other side has the stage's colors), into a set piece
 // designed for each variant: they swing and turn on the bars, a lamp circles over them and their shadows sweep the
-// ground. The strip and the pieces do not change. The disc closes again after it, the forms lying down on the next
+// ground. The game's band and the pieces do not change. The disc closes again after it, the forms lying down on the next
 // composition.
 #include "universes/bauhaus/bauhaus.hpp"
 
@@ -318,13 +318,18 @@ void BauhausUniverse::setLevel(int level, float energy, float seconds, float imp
 
 vec2 BauhausUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
+namespace {
+// The paper behind the game: the sheet's own; ALBERS's ochre, too near its yellow and its orange pieces, is paler there.
+vec3 paperOf(const Look& V) { return lerp(hex(V.sheet), hex(V.strip), V.stageSquare ? 0.38f : 0.f); }
+} // namespace
+
 TransitionHints BauhausUniverse::hints() const {
     const Look& V = LOOKS[variant_];
     TransitionHints h;
-    h.background = ugl::toLinear(hex(V.strip));
+    h.background = ugl::toLinear(paperOf(V));
     h.ink = ugl::toLinear(hex(V.ink));
     h.accent = ugl::toLinear(hex(V.pal[V.accent]));
-    h.light = ugl::luma(hex(V.strip)) > 0.4f;
+    h.light = ugl::luma(paperOf(V)) > 0.4f;
     h.styles = TS_TILES | TS_CURTAIN | TS_REBUILD;
     return h;
 }
@@ -952,11 +957,10 @@ vec3 BauhausUniverse::pieceColor(int type) const {
 }
 
 // One cell of a piece: a square of its paper, inset by the gutter on the sides it does not share with its piece, its
-// outline (and the light along its cut edge) the piece's; bounds snapped to pixels so the cells of a piece meet without
+// outline the piece's; bounds snapped to pixels so the cells of a piece meet without
 // a seam. mask bits: 1 left, 2 right, 4 below, 8 above, 16 below-left, 32 below-right, 64 above-left, 128 above-right.
-// round > 0 turns a lone cell toward a disc. shadow: the piece's shadow on the sheet, short and crisp, inside the gutter.
-void BauhausUniverse::drawCell(float x, float y, float half, int m, const vec3& c, float a, float round, const float* clip,
-                              bool shadow) {
+// round > 0 turns a lone cell toward a disc.
+void BauhausUniverse::drawCell(float x, float y, float half, int m, const vec3& c, float a, float round, const float* clip) {
     vec2 p0 = px(x - half, y + half), p1 = px(x + half, y - half);
     p0 = vec2{std::round(p0.x), std::round(p0.y)};
     p1 = vec2{std::round(p1.x), std::round(p1.y)};
@@ -966,14 +970,11 @@ void BauhausUniverse::drawCell(float x, float y, float half, int m, const vec3& 
         shape(K_BOX, 0.5f * (p0.x + p1.x), 0.5f * (p0.y + p1.y), h, h, 0.f, c, a, round * h, 0.f, 0.f, clip);
         return;
     }
-    const float o = shadow ? std::max(1.f, std::round(g * 0.8f)) : 0.f, k = height_ / 1080.f;
-    shape(K_CELL, 0.5f * (p0.x + p1.x) + o, 0.5f * (p0.y + p1.y) + o, 0.5f * (p1.x - p0.x), 0.5f * (p1.y - p0.y), 0.f, c, a,
-          (float)m, g, shadow ? 0.f : std::max(1.f, std::round(1.6f * k)), clip, 1.f);
+    shape(K_CELL, 0.5f * (p0.x + p1.x), 0.5f * (p0.y + p1.y), 0.5f * (p1.x - p0.x), 0.5f * (p1.y - p0.y), 0.f, c, a, (float)m, g, 0.f, clip);
 }
 
 void BauhausUniverse::drawBoard(const Game& g) {
     const float br = saturate(bridge_.amount);
-    const bool dark = ugl::luma(ground_) < 0.4f;
     const vec3 bInk = ugl::toSrgb(bridge_.ink);
     const float bk = smoothstepf(0.f, 1.f, br);
     auto tone = [&](const vec3& c) { return lerp(c, bInk, bk); };
@@ -1025,10 +1026,7 @@ void BauhausUniverse::drawBoard(const Game& g) {
         }
     }
 
-    // locked pieces: their shadows first, then themselves
-    const vec3 shade = lerp(ground_ * 0.55f, ink_, dark ? 0.f : 0.1f);
-    const float shadeA = (1.f - br) * (dark ? 0.f : 1.f);
-    for (int pass = shadeA > 0.01f ? 0 : 1; pass < 2; pass++)
+    // locked pieces
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -1041,8 +1039,7 @@ void BauhausUniverse::drawBoard(const Game& g) {
                 return false;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            if (pass == 0) drawCell(p.x, p.y, 0.5f, mask8(x, y, same), shade, shadeA, 0.f, nullptr, true);
-            else drawCell(p.x, p.y, 0.5f, mask8(x, y, same), tone(pieceColor(c.type)), 1.f);
+            drawCell(p.x, p.y, 0.5f, mask8(x, y, same), tone(pieceColor(c.type)), 1.f);
         }
 
     // cleared rows: the cells round into discs and slide out sideways, clipped at the well's edges
@@ -1081,12 +1078,10 @@ void BauhausUniverse::drawBoard(const Game& g) {
         };
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         // whole from the moment it spawns: the well is open at the top, so cells still in the hidden rows show above it
-        for (int pass = shadeA > 0.01f ? 0 : 1; pass < 2; pass++)
             for (auto& c : cells) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-                if (pass == 0) drawCell(w.x, w.y, 0.5f, mask8(c[0], c[1], in), shade, shadeA, 0.f, nullptr, true);
-                else drawCell(w.x, w.y, 0.5f, mask8(c[0], c[1], in), tone(pieceColor(p.type)), 1.f);
+                drawCell(w.x, w.y, 0.5f, mask8(c[0], c[1], in), tone(pieceColor(p.type)), 1.f);
             }
     }
 
@@ -1115,11 +1110,9 @@ void BauhausUniverse::drawBoard(const Game& g) {
                 if (c[0] == x && c[1] == y) return true;
             return false;
         };
-        for (int pass = shadeA * alpha > 0.5f ? 0 : 1; pass < 2; pass++)
         for (const auto& c : cells) {
             const float x = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, y = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            if (pass == 0) drawCell(x, y, 0.5f * sc, mask8(c[0], c[1], in), shade, shadeA, 0.f, nullptr, true);
-            else drawCell(x, y, 0.5f * sc, mask8(c[0], c[1], in), tone(pieceColor(type)), alpha);
+            drawCell(x, y, 0.5f * sc, mask8(c[0], c[1], in), tone(pieceColor(type)), alpha);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -1258,7 +1251,7 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The paper and the ink: slow motion turns the sheet into a photogram (a dark ground, pale forms).
     {
         const float sn = smoothstepf(0.f, 1.f, slow_);
-        ground_ = lerp(hex(V.strip), vec3(0.075f, 0.075f, 0.08f), sn);
+        ground_ = lerp(paperOf(V), vec3(0.075f, 0.075f, 0.08f), sn);
         ink_ = lerp(hex(V.ink), vec3(0.9f, 0.89f, 0.86f), sn);
     }
 
@@ -1359,7 +1352,7 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     drawPoster();
 
-    // ---- On screen: its paper, the strip over it.
+    // ---- On screen: its paper, the game's band.
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
     glDisable(GL_BLEND);
@@ -1377,7 +1370,7 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
     set2f(progComp_, "uViewC", viewC_.x, viewC_.y);
     set1f(progComp_, "uUnitPx", unitPx_);
     set1f(progComp_, "uGrain", 1.f - saturate(bridge_.amount));
-    // a long title (or the universe's name on a narrow screen) running on over the strip: its corner cut out for it
+    // a long title (or the universe's name on a narrow screen) running on over the band: its corner cut out for it
     if (!bare_) {
         float want[2] = {-STRIP_W, -STRIP_W};
         const float x0 = px(-STRIP_W, 0.f).x, pad = 0.35f;
@@ -1395,7 +1388,7 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
     }
     glUseProgram(progComp_);
     set4f(progComp_, "uNotch", notch_[0], notch_[1], notch_[2], notch_[3]);
-    set4f(progComp_, "uStrip", STRIP_W, upright_ ? 0.f : 1.f, bare_ ? 0.f : 1.f, move_.s);
+    set3f(progComp_, "uStrip", vec3(STRIP_W, upright_ ? 0.f : 1.f, bare_ ? 0.f : 1.f));
     ugl::drawFullscreen();
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
