@@ -25,7 +25,6 @@ struct Look {
     unsigned sheet, strip, ink;   // the poster's ground, the strip's paper, the ink
     unsigned pal[6];              // the forms' colors (the first three also the HUD's little forms)
     int accent;                   // the HUD's, in the palette
-    bool nested;                  // squares in squares: their colors blend, they do not turn over; paler behind the game
     bool clear;                   // the papers are transparent, their colors mixing
     unsigned piece[7];            // I O T S Z J L
     SlotDef slot[12];
@@ -34,7 +33,7 @@ struct Look {
 
 const Look LOOKS[] = {
     // Schmidt's poster of 1923: a great circle, red and black, on a tilted axis
-    {"DESSAU", 0xece2cc, 0xf3ebd8, 0x1a1918, {0xd3301f, 0x1c4fa3, 0xf4b817, 0xc9bfa9, 0xe8dfca, 0x8c1d16}, 0, false, false,
+    {"DESSAU", 0xece2cc, 0xf3ebd8, 0x1a1918, {0xd3301f, 0x1c4fa3, 0xf4b817, 0xc9bfa9, 0xe8dfca, 0x8c1d16}, 0, false,
      {0x1c57b8, 0xf6bd12, 0xd62a20, 0x1b1a19, 0x1f8f58, 0x77bfe0, 0xf07f1c},
      {{DISC, 0.3f}, {HALF, 0.37f}, {RING, 0.2f}, {BOX, 0.5f}, {BOX, 0.62f}, {BOX, 0.27f}, {TRI, 0.56f}, {QUARTER, 0.17f},
       {BOX, 0.1f}, {DISC, 0.74f}, {DISC, 0.74f}, {DISC, 0.44f}},
@@ -53,7 +52,7 @@ const Look LOOKS[] = {
         {9, -13.6f, 1.4f, 0.8f, 0, 0, 2, 1}}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}}},
 
     // Circles in circles, sheaves of fine lines, an acute wedge
-    {"KANDINSKY", 0xe9e6ee, 0xf4f2f4, 0x1c1b26, {0xd43a4e, 0x2a53b0, 0xf6c21c, 0x6d3fa0, 0x2f9a97, 0xf0a3b4}, 3, false, false,
+    {"KANDINSKY", 0xe9e6ee, 0xf4f2f4, 0x1c1b26, {0xd43a4e, 0x2a53b0, 0xf6c21c, 0x6d3fa0, 0x2f9a97, 0xf0a3b4}, 3, false,
      {0x2a53b0, 0xf5c01a, 0xd8344a, 0x1c1b26, 0x7a46b4, 0x2c9f94, 0xf2884a},
      {{DISC, 0.28f}, {DISC, 0.35f}, {DISC, 0.42f}, {RING, 0.2f}, {BOX, 0.12f}, {BOX, 0.14f}, {BOX, 0.16f}, {TRI, 0.5f},
       {DISC, 0.56f}, {DISC, 0.62f}, {DISC, 0.68f}, {RING, 0.24f}},
@@ -73,23 +72,8 @@ const Look LOOKS[] = {
         {4, 0, -3.4f, 46, 0.06f, 8, INK, 1}, {5, 0, -4.4f, 46, 0.06f, 8, INK, 1}, {6, 0, -5.4f, 46, 0.06f, 8, INK, 1},
         {10, 13.4f, -4.9f, 0.7f, 0, 0, 0, 1, 0, 0.8f, true}}, {0, 0, 0, 0, 0, 0, 0, 0, 0.2f, 0, 0, 0}}}},
 
-    // Homage to the square: squares in squares, their colors playing on one another
-    {"ALBERS", 0xe3b04b, 0xf5ecda, 0x2a211b, {0xd9621f, 0x5f7a45, 0xf0c04a, 0xb23a1e, 0x7a1f26, 0xf3dc9c}, 0, true, false,
-     {0x3d6d9c, 0xf0b428, 0xb52a24, 0x2a211b, 0x5d8f3c, 0xa88fc0, 0xe87a26},
-     {{BOX, 0.2f}, {BOX, 0.27f}, {BOX, 0.34f}, {BOX, 0.41f}, {BOX, 0.2f}, {BOX, 0.27f}, {BOX, 0.34f}, {BOX, 0.41f},
-      {BOX, 0.16f}, {BOX, 0.16f}, {BOX, 0.16f}, {BOX, 0.16f}},
-     {{{{0, 18.8f, -2.2f, 7.6f, 7.6f, 0, 5, 0}, {1, 18.8f, -3.4f, 5.7f, 5.7f, 90, 0, 0, 0, 0.7f}, {2, 18.8f, -4.6f, 3.8f, 3.8f, 90, 3, 0, 0, 1.4f}, {3, 18.8f, -5.5f, 2.1f, 2.1f, 90, 4, 1, 0, 2.1f},
-        {4, -16.0f, 3.4f, 3.4f, 3.4f, 0, 1, 0}, {5, -16.0f, 2.9f, 2.4f, 2.4f, 90, 5, 0, 0, 0.4f}, {6, -16.0f, 2.4f, 1.4f, 1.4f, 90, 0, 0, 0, 0.8f}}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-      {{{4, -19.6f, 0.2f, 8.3f, 8.3f, 0, 4, 0}, {5, -19.6f, -1.1f, 6.2f, 6.2f, 90, 3, 0, 0, 0.8f}, {6, -19.6f, -2.4f, 4.1f, 4.1f, 90, 0, 0, 0, 1.6f}, {7, -19.6f, -3.4f, 2.3f, 2.3f, 90, 5, 1, 0, 2.3f},
-        {0, 16.2f, -4.4f, 3.6f, 3.6f, 0, 5, 0}, {1, 16.2f, -4.9f, 2.5f, 2.5f, 90, 1, 0, 0, 0.4f}, {2, 16.2f, -5.4f, 1.4f, 1.4f, 90, 4, 0, 0, 0.8f}}, {0, 0, 0, 0, 0.6f, 0.6f, 0.6f, 0, 0, 0, 0, 0}},
-      {{{0, 16.2f, 6.0f, 5.0f, 5.0f, 0, 1, 0}, {1, 16.2f, 5.2f, 3.7f, 3.7f, 90, 2, 0, 0, 0.5f}, {2, 16.2f, 4.4f, 2.4f, 2.4f, 90, 0, 0, 0, 1.0f}, {3, 16.2f, 3.8f, 1.2f, 1.2f, 90, 4, 1, 0, 1.4f},
-        {4, 16.2f, -6.8f, 5.0f, 5.0f, 0, 4, 1}, {5, 16.2f, -7.6f, 3.7f, 3.7f, 0, 3, 1}, {6, 16.2f, -8.4f, 2.4f, 2.4f, 0, 5, 1},
-        {8, -16.1f, 0.2f, 4.9f, 0.6f, 0, 3, 0}, {9, -16.1f, 1.8f, 4.9f, 0.6f, 0, 0, 1}, {10, -16.1f, -1.4f, 4.9f, 0.6f, 0, 4, 1}}, {0, 0, 0, 0, 0, 0, 0, 0, 0.2f, 0.2f, 0.2f, 0}},
-      {{{4, -16.1f, 3.6f, 4.9f, 4.9f, 0, 0, 0}, {5, -16.1f, 2.8f, 3.6f, 3.6f, 90, 5, 0, 0, 0.5f}, {6, -16.1f, 2.0f, 2.3f, 2.3f, 90, 1, 0, 0, 1.0f},
-        {0, 21.05f, 0, 9.0f, 9.0f, 0, 3, 0}, {1, 21.05f, -1.4f, 6.6f, 6.6f, 90, 4, 0, 0, 0.9f}, {2, 21.05f, -2.8f, 4.2f, 4.2f, 90, 2, 1, 0, 1.8f}}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}}},
-
     // By night: the wedge and the disc, cream, red and yellow on black
-    {"NACHT", 0x131211, 0x1d1b1a, 0xefe6d2, {0xe0321f, 0xefe6d2, 0xf7c51e, 0x35322f, 0x9c1f14, 0xa9a294}, 0, false, false,
+    {"NACHT", 0x131211, 0x1d1b1a, 0xefe6d2, {0xe0321f, 0xefe6d2, 0xf7c51e, 0x35322f, 0x9c1f14, 0xa9a294}, 0, false,
      {0x3f86f0, 0xf9c81f, 0xe8371f, 0xefe6d2, 0x35ae6b, 0xa884e8, 0xff8a24},
      {{DISC, 0.29f}, {TRI, 0.5f}, {BOX, 0.6f}, {BOX, 0.43f}, {RING, 0.17f}, {BOX, 0.36f}, {HALF, 0.22f}, {BOX, 0.12f}, {BOX, 0.12f}, {DISC, 0.72f},
       {DISC, 0.72f}, {BOX, 0.64f}},
@@ -103,7 +87,7 @@ const Look LOOKS[] = {
         {6, -16.4f, -2.8f, 4.6f, 0, 20, 2, 0, 0, 0}, {9, -13.6f, -7.2f, 0.7f, 0, 0, 0, 1}}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}}},
 
     // Transparent planes crossing, their colors mixing
-    {"MOHOLY", 0xe3e3df, 0xf1f3f2, 0x16181a, {0xe23a2c, 0x3f78b5, 0xfac21e, 0xa9b2b6, 0x2c2f33, 0x6fc4e8}, 0, false, true,
+    {"MOHOLY", 0xe3e3df, 0xf1f3f2, 0x16181a, {0xe23a2c, 0x3f78b5, 0xfac21e, 0xa9b2b6, 0x2c2f33, 0x6fc4e8}, 0, true,
      {0x2f74c4, 0xf2bf1d, 0xdd3223, 0x1b1d20, 0x25946b, 0xd77fa6, 0x5c6670},
      {{DISC, 0.3f}, {BOX, 0.24f}, {BOX, 0.4f}, {BOX, 0.5f}, {BOX, 0.62f}, {BOX, 0.56f}, {RING, 0.2f}, {BOX, 0.1f}, {BOX, 0.12f}, {DISC, 0.7f},
       {HALF, 0.36f}, {BOX, 0.66f}},

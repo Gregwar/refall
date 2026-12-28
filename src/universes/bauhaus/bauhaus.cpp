@@ -2,10 +2,9 @@
 //
 // The sheet carries a few forms cut out of thick colored paper, each a card at its own height with its shadow, on
 // compositions designed one by one (compositions.hpp): one great form cut by the sheet's edge, one axis every other form keeps to,
-// a counterweight across the poster. Five masters, five languages: DESSAU (Schmidt's great circle halved in red and
-// black, bars on its tilted axis), KANDINSKY (circles in circles, sheaves of fine lines, an acute wedge), ALBERS
-// (squares nested in squares, nothing else), NACHT (the constructivists' wedge and disc on black), MOHOLY (transparent
-// planes crossing, their colors mixing).
+// a counterweight across the poster. Four masters, four languages: DESSAU (Schmidt's great circle halved in red and
+// black, bars on its tilted axis), KANDINSKY (circles in circles, sheaves of fine lines, an acute wedge), NACHT
+// (the constructivists' wedge and disc on black), MOHOLY (transparent planes crossing, their colors mixing).
 //
 // The game is played on the poster itself: across the band of the well and the HUD's columns its forms go on very pale, cut
 // clean where the band begins. The pieces are flat colors, a narrow gutter of paper round each.
@@ -273,11 +272,10 @@ void BauhausUniverse::setSong(const SongLook& t, float seconds) {
     else {
         float h = std::fmod(t.hue / TAU, 1.f);
         if (h < 0) h += 1.f;
-        if (t.hasSong && t.minor && t.brightness < 0.42f) v = 3;          // a dark song: the night print
-        else if (t.hasSong && t.bassWeight > 0.62f) v = 4;                // heavy: Moholy's black and red planes
+        if (t.hasSong && t.minor && t.brightness < 0.42f) v = 2;          // a dark song: the night print
+        else if (t.hasSong && t.bassWeight > 0.62f) v = 3;                // heavy: Moholy's black and red planes
         else if (t.hasSong && t.airWeight > 0.6f) v = 1;                  // airy: Kandinsky's circles
-        else if (t.hasSong && t.bpm < 96.f && !t.minor) v = 2;            // slow and warm: Albers
-        else v = (int)(h * 3) % 3;
+        else { const int k = (int)(h * 3) % 3; v = k == 2 ? 3 : k; }      // (the night print only for a dark one)
         if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % LOOK_COUNT;
     }
     variant_ = v;
@@ -309,18 +307,13 @@ void BauhausUniverse::setLevel(int level, float energy, float seconds, float imp
 
 vec2 BauhausUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-namespace {
-// The paper behind the game: the sheet's own; ALBERS's ochre, too near its yellow and its orange pieces, is paler there.
-vec3 paperOf(const Look& V) { return lerp(hex(V.sheet), hex(V.strip), V.nested ? 0.38f : 0.f); }
-} // namespace
-
 TransitionHints BauhausUniverse::hints() const {
     const Look& V = LOOKS[variant_];
     TransitionHints h;
-    h.background = ugl::toLinear(paperOf(V));
+    h.background = ugl::toLinear(hex(V.sheet));
     h.ink = ugl::toLinear(hex(V.ink));
     h.accent = ugl::toLinear(hex(V.pal[V.accent]));
-    h.light = ugl::luma(paperOf(V)) > 0.4f;
+    h.light = ugl::luma(hex(V.sheet)) > 0.4f;
     h.styles = TS_TILES | TS_CURTAIN | TS_REBUILD;
     return h;
 }
@@ -639,8 +632,8 @@ void BauhausUniverse::buildCards() {
     for (int i = 0; i < SLOTS; i++) {
         const Element& e = el_[i];
         const FormKind kind = V.slot[i].kind;
-        // (in a drop's jump all of them; never the great bars, ALBERS's squares, which would cut through one another, nor MOHOLY's planes)
-        turns[i] = e.t < 1.f && e.cur.on && e.cur.s < 20.f && !V.clear && !V.nested && (e.snap || (!isRound(kind) && length(e.from.col - e.to.col) > 0.01f));
+        // (in a drop's jump all of them; never the great bars nor MOHOLY's planes)
+        turns[i] = e.t < 1.f && e.cur.on && e.cur.s < 20.f && !V.clear && (e.snap || (!isRound(kind) && length(e.from.col - e.to.col) > 0.01f));
         if (e.t < 1.f && e.wait <= 0.f) lift[i] = 0.35f * std::sin(PI * e.t) * (e.cur.s > 20.f ? 0.4f : 1.f);
         if (e.snap && e.t < 1.f && e.cur.s < 20.f) lift[i] = 2.6f * std::sin(PI * e.t);
         else if (turns[i]) lift[i] += 0.6f * (kind == BOX ? e.cur.s2 : e.cur.s) * std::sin(PI * ease(e.t));
@@ -1112,7 +1105,7 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
     // ---- The paper and the ink: slow motion turns the sheet into a photogram (a dark ground, pale forms).
     {
         const float sn = smoothstepf(0.f, 1.f, slow_);
-        ground_ = lerp(paperOf(V), vec3(0.075f, 0.075f, 0.08f), sn);
+        ground_ = lerp(hex(V.sheet), vec3(0.075f, 0.075f, 0.08f), sn);
         ink_ = lerp(hex(V.ink), vec3(0.9f, 0.89f, 0.86f), sn);
     }
 
