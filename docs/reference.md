@@ -81,6 +81,13 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   - **A run** goes straight on, level after level, up to the voyage's last level, a game over or the
     player leaving. The stack, the score, the lines and the bonus carry on from song to song (`REFALL_ZONE_STACK=empty`:
     every four levels start on an empty board; `ZONE_EMPTIES_STACK` in `src/main.cpp`). The pause menu leaves it.
+  - **The streak** (`src/streak.cpp`): at the top of each song's title card, the planets of the levels survived one after
+    another in this run, small, in their colours, linked by a thin line, then the one of the level about to be played, larger,
+    in grey, ringed; under them how many (`STREAK 12`). As the card comes the level just survived takes its colours and the
+    line goes on to the next. All of the run is there, up to the 60 levels: in a long one the last few
+    keep their size and the older ones draw closer, smaller and dimmer, like beads going away. On a run's
+    first level (a retry's too) its planet stands there alone. All of it is made as the run starts, nothing in a
+    break. `REFALL_TEST_STREAK=N` (testing): as if the N levels before the run's first had been survived.
   - **Scores**: per level (the points made during it) and the **best run**, the best score of a
     whole run on each difficulty however it ended: in the game's BEST, on the Voyage screen, and on the debrief (NEW BEST).
   - **The end of a run** has its debrief (`src/debrief.cpp`), on black: the score, large (gold and counting up for a NEW

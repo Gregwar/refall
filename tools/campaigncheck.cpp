@@ -32,6 +32,7 @@ static CampaignRun::End play(const Campaign& c, Progress& p, int from, int n, in
     int score = 0, lines = 0;
     for (int i = 0; i < n; i++) {
         r.levelStarted(from + i, score, lines);
+        CHECK(r.streak() == i);
         r.levelSurvived(score += 1000, lines += 10);
     }
     if (from + n < c.levels()) r.levelStarted(from + n, score, lines);
@@ -136,7 +137,7 @@ int main(int argc, char** argv) {
         CHECK(e.firsts.size() == 6 && e.firsts[0] == 1 && e.firsts[5] == 1); // (what the debrief tells as new)
         e = play(c, p, 0, 8, N);
         CHECK(e.firsts == std::vector<char>(8, 0) && p.stageBest(1, N) == 4000 && p.runBest(N).score == 8000);
-        // a retry of the level lost, then of the zone: runs of their own
+        // a retry of the level lost, then of the zone: runs of their own, their streaks from nothing
         e = play(c, p, 12, 1, N, 200);
         CHECK(e.survived == 1 && e.last == 13 && !e.newBest);
         e = play(c, p, 13, 0, N, 100); // lost at once

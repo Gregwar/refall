@@ -354,8 +354,8 @@ void MenuLook::face(int i) {
     make();
     p.beginCustom();
     glActiveTexture(GL_TEXTURE0);
-    if (!facesTex_ || (n() > (int)faces_.size() && faces_.size() < 256)) { // (256: what every GPU can hold)
-        faces_.assign((size_t)std::clamp(std::max(n(), i + 1), 64, 256), -1);
+    if (!facesTex_ || (std::max(n(), facesFor_) > (int)faces_.size() && faces_.size() < 256)) { // (256: what every GPU can hold)
+        faces_.assign((size_t)std::clamp(std::max({n(), facesFor_, i + 1}), 64, 256), -1);
         if (!facesTex_) glGenTextures(1, &facesTex_);
         if (!facesFbo_) glGenFramebuffers(1, &facesFbo_);
         glBindTexture(GL_TEXTURE_2D_ARRAY, facesTex_);
@@ -391,13 +391,18 @@ void MenuLook::planet(int i, Col own, float x, float y, float r, float lit, floa
     if (b.mooned && std::sin(th) >= 0.f) body(moon);
 }
 
-void MenuLook::levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha, float next) {
+void MenuLook::levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha, float next, float later, bool last) {
     U = h > w ? (float)w / 1080.f : std::min((float)w / 1920.f, (float)h / 1080.f);
     VW = (float)w / U;
     VH = (float)h / U;
-    v.t = m.time_;
+    v.t = m.time_ + later;
     planet(level, palette(universeCol(universeName(universe))), x, y, r, lit, alpha, next);
-    flush();
+    if (last) flush();
+}
+
+void MenuLook::levelFaces(int levels) {
+    facesFor_ = levels;
+    for (int i = 0; i < std::min(levels, 256); i++) face(i);
 }
 
 void MenuLook::shadow(float x, float y, float r, float a) { p.circle(x, y, r * 0.72f, hex(0x120a3c, std::min(1.f, a)), r * 0.75f); }

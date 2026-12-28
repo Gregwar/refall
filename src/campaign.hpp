@@ -147,6 +147,7 @@ public:
     bool survived() const { return survived_; }                         // the level being played was
     bool complete() const { return survived_ && level_ + 1 >= camp_->levels(); } // ... and it was the voyage's last
     int best() const { return bestBefore_; }                            // the global best as the run started
+    int streak() const { return survivedCount_; }                       // the levels survived so far, one after another
 
     void levelStarted(int level, int score, int lines);
     // The level was survived to its end: beaten, and its zone cleared if all of it is.

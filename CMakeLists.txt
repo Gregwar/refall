@@ -232,6 +232,7 @@ set(REFALL_GAME_SOURCES
   src/menusfx.cpp
   src/menuworlds.cpp
   src/debrief.cpp
+  src/streak.cpp
   src/carddiff.cpp
   src/web.cpp
   src/gpuprofile.cpp

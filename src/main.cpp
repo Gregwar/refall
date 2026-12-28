@@ -295,6 +295,7 @@ private:
     void updateBreak(float dt, const std::vector<HudText>& hud);
     float cardT_ = -1.f; // the title card's clock in this frame (< 0: not shown)
     void drawCardDifficulty();
+    void drawCardStreak(); // the Voyage's: the planets of the levels survived in the run (Menu::drawStreak)
     // The mouse pointer hides once it has stayed still a few seconds, and comes back as soon as it moves.
     double cursorX_ = -1, cursorY_ = -1;
     float cursorIdle_ = 0;
@@ -1465,6 +1466,24 @@ void App::drawCardDifficulty() {
     int w, h;
     fbSize(w, h);
     carddiff::draw(menu_.painter(), w, h, R_.cardPlace(), s);
+}
+
+// The run's streak on the title card.
+void App::drawCardStreak() {
+    const Renderer::CardPlace& at = R_.cardPlace();
+    if (cardT_ < 0.f || !at.ok || !track_ || mode_ != MODE_CAMPAIGN || !voyageRun_.active() || viewer_) return;
+    // Test hook: REFALL_TEST_STREAK=N: as if the N levels before the one the run started from had been survived in it.
+    static const int before = std::getenv("REFALL_TEST_STREAK") ? std::atoi(std::getenv("REFALL_TEST_STREAK")) : 0;
+    Menu::Streak s;
+    s.level = voyageRun_.level();
+    s.count = std::min(voyageRun_.streak() + before, s.level);
+    s.t = cardT_ - IN_CARD;
+    s.out = smoothstepf(IN_SHRINK, IN_SHRINK + 0.35f, cardT_); // (with the difficulty's scale)
+    s.ink = Col{at.ink.x, at.ink.y, at.ink.z, 1.f};
+    s.cap = at.cap;
+    int w, h;
+    fbSize(w, h);
+    menu_.drawStreak(w, h, s);
 }
 
 std::vector<HudText> App::buildHud(float dt) {
@@ -2754,6 +2773,7 @@ bool App::frame() {
             if (!preroll_ && !held_) R_.render(game_, music_, runTime_, dt, paused_ || waiting, hud, shotMode ? 1.f : fade);
             if (!preroll_ && !held_) drawGoalLine(fbw, fbh, dt);
             if (!preroll_ && !held_) drawCardDifficulty();
+            if (!preroll_ && !held_) drawCardStreak();
             if (stats) {
                 glEndQuery(GL_TIME_ELAPSED);
                 const double cpu = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - r0).count();
@@ -3208,6 +3228,9 @@ void App::beginSession(const Menu::Choice& c) {
         // EXPERT's fall is a little faster again on top of its velocities (which stop at the top, 40), MASTER's too
         speedMul_ = expertRules(c.difficulty) ? carddiff::EXPERT_VOYAGE_SPEED : 1.f;
         if (opt_.universe.empty() && !first.universe.empty()) forcedUniverse_ = universes::parse(first.universe, &forcedVariant_);
+        int w, h;
+        fbSize(w, h);
+        menu_.prepareStreak(w, h); // (now, on the black: nothing to make in a break)
         std::printf("[campaign] a run from level %d (zone %d) on %s, best %d\n", c.level + 1, campaign_.zoneOf(c.level) + 1,
                     difficultyName(c.difficulty), voyageRun_.best());
     } else {

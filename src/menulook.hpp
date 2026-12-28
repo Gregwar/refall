@@ -26,10 +26,14 @@ public:
     bool wide() const { return wide_; }
     bool opening() const { return hold_ > 0.f; }
     void setWide(bool on) { wide_ = on; hold_ = 0.f; }
-    // A level's planet anywhere (the debrief's path; pixels, the frame w x h). `lit`: 0 in grey, not beaten yet, to 1 in its
+    // A level's planet anywhere (the debrief's path, the title card's; pixels, the frame w x h; `later`: seconds added to the
+    // menu's own time, by which it turns;
+    // `last` false: others follow at once, flush() then sends them out together). `lit`: 0 in grey, not beaten yet, to 1 in its
     // colours; `next` 0 .. 1: the light round the one to beat.
     void levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha,
-                     float next = 0.f);
+                     float next = 0.f, float later = 0.f, bool last = true);
+    void flush();
+    void levelFaces(int levels); // the first levels' faces made now, and all their planets are drawn with
     static Col levelColor(const std::string& universe) { return palette(universeCol(universeName(universe))); } // its planet's
 
 private:
@@ -202,7 +206,6 @@ private:
     struct Body { float x, y, r, kind, seed, lit, ringed, turn, alpha, c1[3], c2[3], tilt, next; };
     std::vector<Body> bodies_;
     void body(const Body& b);
-    void flush();
     // what a level's planet has round it, by its number: a ring (its half-length and how much it leans, in the planet's radius)
     // or a moon (its way's half-length, its radius); such a planet is a little smaller (`size`)
     struct PlanetBody {
@@ -216,6 +219,7 @@ private:
     void face(int level);           // its face worked out, once
     static constexpr int FACE_W = 384;
     std::vector<int> faces_;        // the level each layer holds the face of
+    int facesFor_ = 0;              // how many levels it is made for at least
     GLuint faceP_ = 0, facesTex_ = 0, facesFbo_ = 0;
     void shadow(float x, float y, float r, float a); // a soft one, on the ground
     void ringedPlanet(float cx, float cy, float s, float opening); // the game's logo (menulogo.cpp)

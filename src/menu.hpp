@@ -92,6 +92,18 @@ public:
     // The frame on screen (the bound framebuffer's back buffer) kept as the next debrief's backdrop.
     void captureBackdrop(int w, int h);
     void dropBackdrop();
+    // The title card's streak (streak.cpp), over the game's frame: the planets of the levels survived one after another in
+    // this run, then the one of the level about to be played. All it draws with is made beforehand by prepareStreak, which
+    // leaves the frame black.
+    struct Streak {
+        int level = 0, count = 0; // the level about to be played; how many before it were survived
+        float t = 0;              // seconds since the card came; the last level survived joins the chain then
+        float out = 0;            // 0 .. 1 as the card leaves
+        Col ink;                  // the card's
+        float cap = 0;            // the height of the universe's capitals on it, pixels
+    };
+    void prepareStreak(int w, int h);
+    void drawStreak(int w, int h, const Streak& s);
     // A game over without the menu (free play on songs given): told over the game, `again` how to go on.
     void drawGameOver(int w, int h, float t, int score, int best, const std::string& again);
     void setFreeDifficulty(int d) { freeDiff_ = d; }
