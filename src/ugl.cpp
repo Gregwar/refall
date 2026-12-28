@@ -105,63 +105,17 @@ void main() {
 )";
 
 void texSub(GLsizei w, GLsizei h, GLenum format, GLenum type, const void* px) {
-    static const char* const set = std::getenv("REFALL_UPLOAD"); // (0 straight, 1 a buffer, 2 a new image, 3 another texture)
-    const int how = set ? std::atoi(set) : gfx::light() ? 3 : 0;
-    if (how == 1) {
-        static GLuint buf = 0;
-        if (!buf) glGenBuffers(1, &buf);
-        const int n = format == GL_RED ? 1 : format == GL_RG ? 2 : 4;
-        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, buf);
-        glBufferData(GL_PIXEL_UNPACK_BUFFER, (GLsizeiptr)w * h * n * (type == GL_UNSIGNED_BYTE ? 1 : 4), px, GL_STREAM_DRAW);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, format, type, nullptr);
-        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    if (!gfx::light()) {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, format, type, px);
         return;
     }
-#ifndef REFALL_WEB
-    if (how >= 2) {
-        GLint kind = 0;
-        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_INTERNAL_FORMAT, &kind);
-        if (how == 2) { glTexImage2D(GL_TEXTURE_2D, 0, kind, w, h, 0, format, type, px); return; }
-        // (by size and kind, for every texture alike: as many as are written in the frames still on their way, and no more)
-        struct Idle { GLint kind; GLsizei w, h; GLuint tex, fbo; long long used; };
-        static std::vector<Idle> idle;
-        static long long calls = 0;
-        GLint to = 0, read = 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &to);
-        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
-        Idle* one = nullptr;
-        int same = 0;
-        for (Idle& i : idle)
-            if (i.kind == kind && i.w == w && i.h == h) {
-                same++;
-                if (!one || i.used < one->used) one = &i;
-            }
-        if (same < 6) {
-            Idle i{kind, w, h, 0, 0, 0};
-            glGenTextures(1, &i.tex);
-            glBindTexture(GL_TEXTURE_2D, i.tex);
-            glTexImage2D(GL_TEXTURE_2D, 0, kind, w, h, 0, format, type, px);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-            glGenFramebuffers(1, &i.fbo);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, i.fbo);
-            glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, i.tex, 0);
-            idle.push_back(i);
-            one = &idle.back();
-        } else {
-            glBindTexture(GL_TEXTURE_2D, one->tex);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, format, type, px);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, one->fbo);
-        }
-        one->used = ++calls;
-        glBindTexture(GL_TEXTURE_2D, (GLuint)to);
-        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)read);
-        return;
-    }
-#endif
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, format, type, px);
+    static GLuint buf = 0;
+    if (!buf) glGenBuffers(1, &buf);
+    const int n = format == GL_RED ? 1 : format == GL_RG ? 2 : 4;
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, buf);
+    glBufferData(GL_PIXEL_UNPACK_BUFFER, (GLsizeiptr)w * h * n * (type == GL_UNSIGNED_BYTE ? 1 : 4), px, GL_STREAM_DRAW);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, format, type, nullptr);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 }
 
 void drawFullscreen() {

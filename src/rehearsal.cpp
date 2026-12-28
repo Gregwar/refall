@@ -197,6 +197,7 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         const float bonusK = bonusK_;
         bonusK_ = 1.f;
         r.game.restart();
+        const auto lines = smp_.lines; // (which ink each line of the HUD has over what is behind it: kept as it was)
         const float x = 0.3f * w_, y = 0.5f * h_, size = 1.4f * layout::hudScale(w_, h_);
         // (every letter the game may write in play: a new one is drawn into the letters' texture, which waits for the GPU)
         std::vector<HudText> all;
@@ -223,6 +224,7 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
             }
         }
         glow_ = glow;
+        smp_.lines = lines;
         bonusK_ = bonusK;
         std::swap(cur_, s);
     }

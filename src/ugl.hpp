@@ -15,7 +15,7 @@ namespace ugl {
 // A fullscreen triangle: vertex shader with `out vec2 vUv` (0..1), drawn by drawFullscreen().
 extern const char* FULLSCREEN_VS;
 // The bound 2D texture's whole first level anew (as glTexSubImage2D at 0, 0). A driver may wait there for the frame that
-// still reads it: on a light machine it goes by a texture nothing reads any more, copied into it by the GPU.
+// still reads it: on a light machine it goes by a buffer, copied into it by the GPU in its turn.
 void texSub(GLsizei w, GLsizei h, GLenum format, GLenum type, const void* px);
 void drawFullscreen();
 // A program drawn once into a framebuffer, over its pixel (0, 0) only (a fullscreen triangle, the scissor on one
