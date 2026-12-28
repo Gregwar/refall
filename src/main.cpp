@@ -47,7 +47,6 @@
 #include "voyageviewer.hpp"
 #include "web.hpp"
 #include "gpuprofile.hpp"
-#include "resident.hpp"
 #include "youtube.hpp"
 
 namespace fs = std::filesystem;
@@ -504,7 +503,6 @@ private:
     void swap() {
 #ifndef REFALL_WEB
         gpuprofile::frame();
-        resident::frame();
 #endif
         if (streamVideo_ >= 0) streamFrame();
         if (runClip_.on() && (track_ || mode_ == MODE_MENU)) { // (once its first song is there)
@@ -1803,7 +1801,6 @@ int App::run() {
         headW_ = opt_.width; headH_ = opt_.height;
         if (!gladLoadGL((GLADloadfunc)headless::proc)) { std::fprintf(stderr, "could not load OpenGL functions\n"); return 1; }
 #ifndef REFALL_WEB
-        resident::install();
         gpuprofile::install();
 #endif
     } else {
@@ -1874,7 +1871,6 @@ int App::run() {
 #endif
     if (!gladLoadGL(glfwGetProcAddress)) { std::fprintf(stderr, "could not load OpenGL functions\n"); return 1; }
 #ifndef REFALL_WEB
-    resident::install();
     gpuprofile::install();
 #endif
 #ifdef REFALL_WEB
