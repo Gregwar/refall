@@ -553,7 +553,7 @@ void setupContext(GLFWwindow* win) {
     refallWebClip = clip;
     std::printf("[web] float targets %s, dual-source blending %s, clip distances %s\n", floats ? "yes" : "NO",
                 blend ? "yes" : "NO", clip ? "yes" : "no");
-    emscripten_glfw_make_canvas_resizable(win, "window", nullptr);
+    emscripten_glfw_make_canvas_resizable(win, "#stage", nullptr); // (the page's place for the picture: web/index.php)
     // gamepads the page saw before the game's window existed (the browser announces each one once, at its first
     // button press, e.g. the one that started the game): announced again, now that GLFW listens
     EM_ASM({

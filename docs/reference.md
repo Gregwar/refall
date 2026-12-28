@@ -221,6 +221,10 @@ own, which are to the frame what it always did. A step is due at a time of its o
 Kept with the menu's other options, the same on every save slot (`handling-*` in slot 1's `menu-state.tsv`; out of range: the nearest).
 The web's touch pad keeps the defaults.
 
+**The web's touch pad** (`web/index.php`, `placePad`): the left hand has left and right, faster down under them, HOLD over them; the right hand both turns, the
+hard drop under them, SLOW (the bonus) over them. On an upright phone it has the foot of the screen to itself during a run, the picture stopping above it;
+held flat, it stands on both sides of the well. A finger may slide between left, right and down; a touch between two keys goes to the nearest.
+
 **OPTIONS > WELL SHAKE** (OFF, LOW, MEDIUM, HIGH; MEDIUM at first; `src/wellshake.hpp`): the well knocked a little by its pieces, in every
 universe: down by a hard drop, the further it fell the harder, and barely by a piece landing on its own; sideways by a piece brought
 against the left or right wall, harder when it slid there, or pushed into it again. A move that stays clear of the walls does nothing.

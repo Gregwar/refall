@@ -72,7 +72,9 @@ if (PHP_SAPI === 'cli-server') {
   :root { --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { overscroll-behavior: none; }
-  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none;
+  /* the picture's place: the whole page, or in play on an upright phone what the touch pad leaves over it (stage()); the canvas follows its size */
+  #stage { position: fixed; inset: 0; pointer-events: none; visibility: hidden; }
+  canvas { display: block; position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none;
            user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   #cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
            gap: min(28px, 6vh); color: #fff; font: 400 15px/1.5 Josefin, system-ui, sans-serif; background: #000; cursor: pointer; text-align: center; }
@@ -85,29 +87,32 @@ if (PHP_SAPI === 'cli-server') {
   #cover .install:hover { opacity: 1; background: rgba(255,255,255,.08); }
   #cover .install[hidden] { display: none; }
   #cover.hidden { display: none; }
-  /* the touch pad: on touch screens, over play only (the menus are touched directly); laid out by placePad, in the bands left
-     free on both sides of the well and its columns */
+  /* the touch pad: on touch screens, over play only (the menus are touched directly); laid out by placePad: a hand's keys on
+     each side, under the picture on an upright phone, beside the well on one held flat. A key (.k) is touched up to its
+     neighbours' (no dead space between them); what shows of it (its i) is a little smaller */
   #pad { position: fixed; inset: 0; pointer-events: none; display: none; user-select: none; -webkit-user-select: none;
-         touch-action: none; font: 400 13px/1 Josefin, system-ui, sans-serif; letter-spacing: .1em; color: rgba(255,255,255,.85); text-shadow: 0 0 3px rgba(0,0,0,.7); }
+         touch-action: none; font: 400 13px/1 Josefin, system-ui, sans-serif; letter-spacing: .14em; color: rgba(255,255,255,.88); }
   #pad.on { display: block; }
-  #pad > * { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; opacity: 0;
+  #pad .hand, #pad .b { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; opacity: 0;
              visibility: hidden; transition: opacity .25s, visibility .25s; }
   #pad.play > .in, #pad.play > .start, #pad.break > .start, #pad.home > .full, #pad.pause > .full { opacity: 1; visibility: visible; }
-  #pad .b { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 1px solid rgba(255,255,255,.34);
-            background: rgba(16,16,30,.24); border-radius: 50%; }
-  #pad .b.down, #dpad .down { background: rgba(255,255,255,.26); }
-  #pad svg { width: 44%; height: 44%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)); }
-  #dpad div { position: absolute; width: 33.4%; height: 33.4%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.34);
-              background: rgba(16,16,30,.24); display: flex; align-items: center; justify-content: center; }
-  #dpad .u { left: 33.3%; top: 0; border-radius: 12px 12px 0 0; } #dpad .d { left: 33.3%; bottom: 0; border-radius: 0 0 12px 12px; }
-  #dpad .l { left: 0; top: 33.3%; border-radius: 12px 0 0 12px; } #dpad .r { right: 0; top: 33.3%; border-radius: 0 12px 12px 0; }
-  #pad .slow { color: rgba(255,255,255,.55); }
-  #pad .slow.ready { color: #ffcf6b; border-color: #ffcf6b; }
-  #pad .start, #pad .full { width: 44px; height: 44px; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); border-color: transparent; background: none; }
+  #pad .b { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%; }
+  #pad .k { position: absolute; }
+  #pad .k i { position: absolute; inset: 4px; display: flex; align-items: center; justify-content: center; font-style: normal; box-sizing: border-box;
+              border-radius: 14px; border: 1px solid rgba(255,255,255,.20); background: rgba(38,38,56,.58); }
+  #pad.under .k i { border-color: transparent; background: #1d1d2b; }
+  #pad .k.down i { background: rgba(120,124,190,.85); }
+  #pad .k.main svg { width: min(46%, 44px); height: auto; aspect-ratio: 1; }
+  #pad .k.wide svg { width: 26px; height: 26px; }
+  #pad svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #pad .slow i { color: rgba(255,255,255,.42); }
+  #pad .slow.ready i { color: #ffcf6b; border-color: #ffcf6b; }
+  #pad .start, #pad .full { width: 44px; height: 44px; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)); }
   #pad .start svg, #pad .full svg { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
+<div id="stage"></div>
 <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 <div id="cover">
   <img src="icon.png" alt=""><div class="title">REFALL</div>
@@ -115,11 +120,18 @@ if (PHP_SAPI === 'cli-server') {
   <div class="install" id="install" hidden>INSTALL AS AN APP</div>
 </div>
 <div id="pad">
-  <div id="dpad" class="in"><div class="u"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M6 20h12"/></svg></div><div class="l"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><div class="r"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div><div class="d"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></div></div>
-  <div class="b in hold" data-b="4">HOLD</div>
-  <div class="b in slow">SLOW</div>
-  <div class="b in ccw" data-b="1"><svg viewBox="0 0 24 24"><path d="M5 12a7.5 7.5 0 1 0 2.6-5.7M5 3.5v4.2h4.2"/></svg></div>
-  <div class="b in cw" data-b="0"><svg viewBox="0 0 24 24"><path d="M19 12a7.5 7.5 0 1 1-2.6-5.7M19 3.5v4.2h-4.2"/></svg></div>
+  <div class="hand in" id="moves">
+    <div class="k hold" data-b="4"><i>HOLD</i></div>
+    <div class="k main l" data-b="14"><i><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></i></div>
+    <div class="k main r" data-b="15"><i><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></i></div>
+    <div class="k wide d" data-b="13"><i><svg viewBox="0 0 24 24"><path d="M4 8.5l8 8 8-8"/></svg></i></div>
+  </div>
+  <div class="hand in" id="turns">
+    <div class="k slow"><i>SLOW</i></div>
+    <div class="k main l" data-b="1"><i><svg viewBox="0 0 24 24"><path d="M5 12a7.5 7.5 0 1 0 2.6-5.7M5 3.5v4.2h4.2"/></svg></i></div>
+    <div class="k main r" data-b="0"><i><svg viewBox="0 0 24 24"><path d="M19 12a7.5 7.5 0 1 1-2.6-5.7M19 3.5v4.2h-4.2"/></svg></i></div>
+    <div class="k wide d" data-b="12"><i><svg viewBox="0 0 24 24"><path d="M12 3v12M6 9.5l6 6 6-6M5 20.5h14"/></svg></i></div>
+  </div>
   <div class="b start" data-b="9" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="2.4"/></svg></div>
   <div class="b full" data-full aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></div>
 </div>
@@ -155,46 +167,67 @@ if (PHP_SAPI === 'cli-server') {
   }
 
   // ---- A touch screen. In the menus the touches on the picture go to the game (web.cpp's refall_touch), which knows what is
-  // under a finger. In play, the pad: a standard gamepad the page makes up (the round arrows rotate, SLOW is the bonus,
-  // the cross moves and drops, HOLD, the pause), added to the browser's own gamepads, so the game reads it as any other.
+  // under a finger. In play, the pad: a standard gamepad the page makes up (left hand: left, right, faster down, HOLD; right hand:
+  // both turns, the drop, SLOW, the bonus; the pause), added to the browser's own gamepads, so the game reads it as any other.
   const touch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
   const vpad = { id: "Touch pad (STANDARD GAMEPAD)", index: 3, connected: true, mapping: "standard", timestamp: 0,
                  axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+  // (the game looks at it once a frame: a press lasts at least a few frames, or a quick tap would go unseen)
+  const since = new Array(17).fill(-1e4), later = new Array(17).fill(0);
   function setButton(b, on) {
+    const now = performance.now(), left = since[b] + 60 - now;
+    clearTimeout(later[b]);
+    if (!on && vpad.buttons[b].pressed && left > 0) { later[b] = setTimeout(() => setButton(b, false), left + 1); return; }
+    if (on && vpad.buttons[b].pressed) { // (tapped again before that: two presses)
+      vpad.buttons[b] = { pressed: false, touched: false, value: 0 };
+      later[b] = setTimeout(() => setButton(b, true), 20);
+      return;
+    }
+    if (on) since[b] = now;
     vpad.buttons[b] = { pressed: on, touched: on, value: on ? 1 : 0 };
-    vpad.timestamp = performance.now();
+    vpad.timestamp = now;
   }
   if (touch && navigator.getGamepads) {
     const real = navigator.getGamepads.bind(navigator);
     navigator.getGamepads = () => { const l = Array.from(real()); while (l.length < 4) l.push(null); if (!l[3]) l[3] = vpad; return l; };
     const pad = document.getElementById("pad");
     pad.addEventListener("contextmenu", (e) => e.preventDefault());
-    for (const el of pad.querySelectorAll(".b[data-b]")) {
-      const b = +el.dataset.b;
-      el.addEventListener("pointerdown", (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add("down"); setButton(b, true); });
-      const up = () => { el.classList.remove("down"); setButton(b, false); };
-      el.addEventListener("pointerup", up);
-      el.addEventListener("pointercancel", up);
+    const press = (el, on) => {
+      el.classList.toggle("down", on);
+      if (el.dataset.b) setButton(+el.dataset.b, on);
+      else if (on) Module._refall_touch(5, 0, 0, 1, 0); // SLOW (straight to the game: a gamepad's triggers wait for one of its buttons)
+    };
+    const start = pad.querySelector(".start");
+    start.addEventListener("pointerdown", (e) => { e.preventDefault(); start.setPointerCapture(e.pointerId); press(start, true); });
+    for (const k of ["pointerup", "pointercancel"]) start.addEventListener(k, () => press(start, false));
+    // a hand's keys: each finger holds the one nearest to it. Between left, right and faster down it may slide without
+    // being lifted; on the others it presses once, where it came down
+    for (const hand of pad.querySelectorAll(".hand")) {
+      const keys = [...hand.querySelectorAll(".k")], fingers = new Map(), slides = hand.id === "moves";
+      const nearest = (e, among) => {
+        let best = null, least = 1e9;
+        for (const el of among) {
+          const r = el.getBoundingClientRect();
+          const d = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
+          if (d < least) { least = d; best = el; }
+        }
+        return best;
+      };
+      const move = (id, el) => {
+        const was = fingers.get(id);
+        if (was === el) return;
+        if (el) fingers.set(id, el); else fingers.delete(id);
+        if (was && ![...fingers.values()].includes(was)) press(was, false);
+        if (el && !el.classList.contains("down")) press(el, true);
+      };
+      hand.addEventListener("pointerdown", (e) => { e.preventDefault(); hand.setPointerCapture(e.pointerId); move(e.pointerId, nearest(e, keys)); });
+      hand.addEventListener("pointermove", (e) => {
+        const now = fingers.get(e.pointerId);
+        if (slides && now && !now.classList.contains("hold")) move(e.pointerId, nearest(e, keys.filter((k) => !k.classList.contains("hold"))));
+      });
+      for (const k of ["pointerup", "pointercancel"]) hand.addEventListener(k, (e) => move(e.pointerId, null));
+      hand.letGo = () => { for (const id of [...fingers.keys()]) move(id, null); };
     }
-    const slow = pad.querySelector(".slow"); // (straight to the game: a gamepad's triggers wait for one of its buttons)
-    slow.addEventListener("pointerdown", (e) => { e.preventDefault(); slow.classList.add("down"); Module._refall_touch(5, 0, 0, 1, 0); });
-    for (const k of ["pointerup", "pointercancel", "pointerleave"]) slow.addEventListener(k, () => slow.classList.remove("down"));
-    // the cross: one finger slides between its arms (the arm under it is held)
-    const dpad = document.getElementById("dpad"), arms = { u: 12, d: 13, l: 14, r: 15 };
-    let held = null;
-    function aim(e) {
-      const r = dpad.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-      const arm = Math.hypot(x, y) < 14 ? null : Math.abs(x) > Math.abs(y) ? (x < 0 ? "l" : "r") : (y < 0 ? "u" : "d");
-      if (arm === held) return;
-      if (held) { setButton(arms[held], false); dpad.querySelector("." + held).classList.remove("down"); }
-      held = arm;
-      if (held) { setButton(arms[held], true); dpad.querySelector("." + held).classList.add("down"); }
-    }
-    dpad.addEventListener("pointerdown", (e) => { e.preventDefault(); dpad.setPointerCapture(e.pointerId); aim(e); });
-    dpad.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType === "touch") aim(e); });
-    const release = () => { if (held) { setButton(arms[held], false); dpad.querySelector("." + held).classList.remove("down"); held = null; } };
-    dpad.addEventListener("pointerup", release);
-    dpad.addEventListener("pointercancel", release);
     const full = pad.querySelector("[data-full]"), can = document.documentElement.requestFullscreen;
     if (!can) full.remove(); // (an iPhone's Safari)
     else full.addEventListener("click", () => {
@@ -209,13 +242,14 @@ if (PHP_SAPI === 'cli-server') {
     touched = on;
     document.getElementById("pad").classList.toggle("on", on);
     if (!on) letGo();
+    placePad();
     Module._refall_touching(on ? 1 : 0);
   }
   // (any touch button still held released, so nothing sticks while the pad is away)
   function letGo() {
     const pad = document.getElementById("pad");
     for (let b = 0; b < vpad.buttons.length; b++) if (vpad.buttons[b].pressed) setButton(b, false);
-    document.getElementById("dpad").dispatchEvent(new Event("pointercancel"));
+    for (const hand of pad.querySelectorAll(".hand")) if (hand.letGo) hand.letGo();
     for (const el of pad.querySelectorAll(".down")) el.classList.remove("down");
   }
   // what the game shows (web.hpp's TouchMode): the pad over play only
@@ -225,34 +259,50 @@ if (PHP_SAPI === 'cli-server') {
       pad.classList.remove(...names);
       pad.classList.add(names[mode]);
       letGo();
+      placePad();
     }
     pad.querySelector(".slow").classList.toggle("ready", slowReady);
   };
-  // The pad's places: the well and its two columns take 22.4 of the 23.8 squares the height holds (layout.cpp), the bands left
-  // on both sides are the thumbs'; upright, the pad stands under the well.
+  // The pad's places. Upright, it has the foot of the screen to itself from a run's start to its end: the picture stops above
+  // it, no taller than its well needs (under an aspect of 0.8 the game frames the well as wide as the screen, layout.cpp).
+  // Held flat, the bands on both sides of the well and its columns (22.4 of the 23.8 squares the height holds) are the hands'.
   function placePad() {
-    const pad = document.getElementById("pad"), dpad = document.getElementById("dpad"), W = innerWidth, H = innerHeight;
+    const pad = document.getElementById("pad"), stage = document.getElementById("stage"), W = innerWidth, H = innerHeight;
     const cs = getComputedStyle(document.documentElement), safe = (n) => parseFloat(cs.getPropertyValue("--safe-" + n)) || 0;
     const L = safe("left"), R = safe("right"), B = safe("bottom"), upright = W < 0.8 * H;
-    const square = upright ? W / 19.74 : Math.min(H / 23.8, W / 24.68);
-    let arm, bottom, left, right, big;
-    if (upright) {
-      const under = H / 2 - 10.9 * square; // (from the well's foot down)
-      arm = Math.max(40, Math.min(58, (under - B - 52) / 3));
-      bottom = Math.max(12, B + 6);
-      left = Math.max(14, L); right = Math.max(14, R);
-      big = Math.min(74, (3 * arm - 10) / 2);
-    } else {
-      const band = W / 2 - 10.55 * square; // (beside the columns, whose words reach that far)
-      arm = Math.max(38, Math.min(58, (band - Math.max(L, R) - 12) / 3));
-      left = Math.max(L + 4, (band + L - 3 * arm) / 2 * 0.8); right = Math.max(R + 4, (band + R - 3 * arm) / 2 * 0.8);
-      bottom = Math.max(H > 600 ? 0.12 * H : 54, B + 8); // (over the corner's lines)
-      big = Math.min(76, (3 * arm - 8) / 2);
+    const running = touched && ["play", "break", "pause"].some((c) => pad.classList.contains(c));
+    let w = W, h = H;
+    if (upright && running) {
+      h = H - Math.max(Math.min(196, 0.36 * H) + B, Math.min(H - W / 0.78, 280 + B));
+      w = Math.min(W, 0.78 * h);
     }
-    Object.assign(dpad.style, { left: left + "px", bottom: bottom + "px", width: 3 * arm + "px", height: 3 * arm + "px" });
-    const gap = 3 * arm - 2 * big, at = (sel, col, row) => Object.assign(pad.querySelector(sel).style,
-      { width: big + "px", height: big + "px", right: right + col * (big + gap) + "px", bottom: bottom + row * (big + gap) + "px" });
-    at(".cw", 0, 0); at(".ccw", 1, 0); at(".hold", 0, 1); at(".slow", 1, 1);
+    const x = Math.round((W - w) / 2);
+    Object.assign(stage.style, { left: x + "px", top: "0", right: "auto", bottom: "auto", width: Math.round(w) + "px", height: Math.round(h) + "px" });
+    canvas.style.left = x + "px";
+    pad.classList.toggle("under", upright);
+    // each hand: HOLD or SLOW, two keys side by side, a wide one under them
+    let wide, tall, bottom, left, right;
+    if (upright) {
+      left = L + 6; right = R + 6;
+      wide = (W - left - right - 14) / 2;
+      bottom = B + 6; tall = H - h - bottom - 2;
+    } else {
+      const square = Math.min(H / 23.8, W / 24.68), band = W / 2 - 10.55 * square; // (beside the columns, whose words reach that far)
+      wide = Math.max(130, Math.min(250, band - Math.max(L, R) - 8));
+      left = Math.max(L + 2, (band + L - wide) / 2); right = Math.max(R + 2, (band + R - wide) / 2);
+      bottom = Math.max(H > 600 ? 0.10 * H : 52, B + 8); // (over the corner's lines)
+      tall = Math.min(1.12 * wide, H - bottom - 54);
+    }
+    const small = Math.max(42, Math.min(56, 0.21 * tall)), low = Math.max(50, 0.28 * tall), main = tall - small - low;
+    for (const [id, side, at] of [["moves", "left", left], ["turns", "right", right]]) {
+      const hand = document.getElementById(id), put = (sel, x, y, a, b) =>
+        Object.assign(hand.querySelector(sel).style, { left: x + "px", top: y + "px", width: a + "px", height: b + "px" });
+      Object.assign(hand.style, { [side]: at + "px", bottom: bottom + "px", width: wide + "px", height: tall + "px" });
+      put(id === "moves" ? ".hold" : ".slow", id === "moves" ? 0 : wide / 2, 0, wide / 2, small);
+      put(".l", 0, small, wide / 2, main);
+      put(".r", wide / 2, small, wide / 2, main);
+      put(".d", 0, small + main, wide, low);
+    }
   }
   // The touches on the picture: one finger's way, or two brought together or apart (once a gesture).
   function watchTouches() {

@@ -1675,7 +1675,7 @@ std::vector<HudText> App::buildHud(float dt) {
         // the controls, one per line: the action, then its keys (or buttons)
         std::vector<std::pair<const char*, const char*>> lines;
         const bool touch = layout::touchPx > 0.f;
-        if (touch) lines = {{"MOVE", "LEFT / RIGHT"}, {"FASTER", "DOWN"}, {"HARD DROP", "UP"}, {"ROTATE", "ARROWS"}, {"BONUS", "SLOW"}};
+        if (touch) lines = {{"MOVE", "LEFT / RIGHT"}, {"FASTER", "BOTTOM LEFT"}, {"HARD DROP", "BOTTOM RIGHT"}, {"ROTATE", "ROUND ARROWS"}, {"BONUS", "SLOW"}};
         else if (input_.active() == Input::Gamepad)
             lines = {{"MOVE", "DPAD / STICK"}, {"ROTATE", "A / B"}, {"HARD DROP", "UP"}, {"HOLD", "LB / RB"},
                      {"SLOW MOTION", "ZL / ZR"}, {"NEW SCENE", "Y"}, {"NEXT SONG", "BACK"}, {"PAUSE", "START"}};
