@@ -1419,10 +1419,11 @@ void ArchitectUniverse::drawPanes() {
     const VariantDef& V = VARIANTS[variant_];
     const float hw = layout::PANE_HW + 0.3f, top = 10.12f;
     // (the drop: HOLD's comes down behind the numbers too, the world behind them changing too much to read them on)
-    const float holdY = lerpf(layout::HOLD_CENTER.y - 2.1f, layout::SCORE_FOOT - 0.6f, day_.s);
+    // (both end at the same height then, under the score's last line)
+    const float foot = std::min(layout::SCORE_FOOT, layout::RIGHT_COLUMN[1] - 0.6f) - 0.6f, holdY = lerpf(layout::HOLD_CENTER.y - 2.1f, foot, day_.s);
     const float R[3][5] = {{-5.12f, -10.12f, 5.12f, top, 1.f},
                            {-layout::COL_X - hw, holdY, -layout::COL_X + hw, top, 0.f}, // (HOLD alone)
-                           {layout::COL_X - hw, layout::RIGHT_COLUMN[1] - 0.5f, layout::COL_X + hw, top, 0.f}};
+                           {layout::COL_X - hw, foot, layout::COL_X + hw, top, 0.f}};
     std::vector<float> v;
     for (const auto& r : R) {
         const float c[6][2] = {{r[0], r[1]}, {r[2], r[1]}, {r[2], r[3]}, {r[0], r[1]}, {r[2], r[3]}, {r[0], r[3]}};

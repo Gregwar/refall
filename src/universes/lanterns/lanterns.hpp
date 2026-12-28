@@ -35,7 +35,7 @@ private:
     // light (the well's, mirrored in the water; the hold box's), the well's glass and its grid.
     // center, mask | size, kind | paper, alpha | light, cap, seed, flame | candle (round for a lantern), r
     struct BoxInst { float a[4], b[4], c[4], d[4], e[4]; };
-    std::vector<BoxInst> stack_, lamps_, frame_, holdFrame_, glass_, ghost_;
+    std::vector<BoxInst> stack_, lamps_, frame_, glass_, ghost_;
     int ids_[22][10] = {};
     float flare_[22][10] = {};    // a piece's candle catching (lock, kick)
     float flame_[22][10] = {};    // the small flames standing in some cells (0: none, else its flicker's phase)

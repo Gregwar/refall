@@ -118,8 +118,10 @@ struct VariantDef {
 // it on both sides; the left one round HOLD alone (the score's column stands on the world)
 // (the layout's columns: wide, 8.6 +- 1.9; compact, nearer the well and narrower)
 static float paneHw() { return layout::PANE_HW + 0.2f; }
+// (NEXT's ends where the score's pane does)
+static float paneFoot() { return std::min(layout::SCORE_FOOT, layout::RIGHT_COLUMN[1] - 0.6f) - 0.75f; }
 static std::array<float, 4> paneL() { return {-layout::COL_X - paneHw(), layout::HOLD_CENTER.y - 2.1f, -layout::COL_X + paneHw(), 10.f}; }
-static std::array<float, 4> paneR() { return {layout::COL_X - paneHw(), -6.0f, layout::COL_X + paneHw(), 10.f}; }
+static std::array<float, 4> paneR() { return {layout::COL_X - paneHw(), paneFoot(), layout::COL_X + paneHw(), 10.f}; }
 
 const VariantDef VARIANTS[] = {
     // MAYA: a grey limestone pyramid in a lush green rainforest
@@ -1428,7 +1430,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         set4f(progVeil_, "uColL", pl[0], pl[1], pl[2], pl[3]);
         set4f(progVeil_, "uColR", pr[0], pr[1], pr[2], pr[3]);
         // (the score's column on a pane of its own while the stones fly behind it)
-        set4f(progVeil_, "uColS", pl[0], layout::SCORE_FOOT - 0.75f, pl[2], 2.4f);
+        set4f(progVeil_, "uColS", pl[0], paneFoot(), pl[2], 2.4f);
         set1f(progVeil_, "uColSA", clock_.k * world);
         ugl::drawFullscreen();
     }

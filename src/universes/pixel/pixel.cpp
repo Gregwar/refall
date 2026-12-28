@@ -774,7 +774,7 @@ void PixelUniverse::drawSide(const Game& g, const std::vector<HudItem>& items, i
     // Hold card.
     {
         const HudItem* lab = find("HOLD");
-        const int top = (lab ? lab->y : ly(9.4f)) + 2 - hop;
+        const int top = (lab ? lab->y + 2 : ly(9.4f) + 6) - hop;
         drawCard(cxL - hw, top, cxL + hw, ly(layout::HOLD_CENTER.y) + 12 - hop, lab ? lab->w : 0);
     }
     // Score card: around the stacked column.
@@ -790,7 +790,7 @@ void PixelUniverse::drawSide(const Game& g, const std::vector<HudItem>& items, i
     // Next card.
     {
         const HudItem* lab = find("NEXT");
-        const int top = (lab ? lab->y : ly(9.4f)) + 2 - hop;
+        const int top = (lab ? lab->y + 2 : ly(9.4f) + 6) - hop;
         drawCard(cxR - hw, top, cxR + hw, ly(layout::nextCenter(2).y) + 10 - hop, lab ? lab->w : 0);
     }
     // Previews in mini blocks.

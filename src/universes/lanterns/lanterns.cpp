@@ -849,7 +849,6 @@ void LanternsUniverse::buildBoard(const Game& g) {
     stack_.clear();
     ghost_.clear();
     frame_.clear();
-    holdFrame_.clear();
     glass_.clear();
     const float light = light_;
     auto maskOf = [&](int x, int y, auto same) {
@@ -879,15 +878,6 @@ void LanternsUniverse::buildBoard(const Game& g) {
         rod(frame_, 0.f, top, 2.f * x + 0.08f, 0.08f, rim, 0.f);
         glass_.push_back({{0.f, 0.f, -CELL_D - 0.02f, 0.f}, {layout::BOARD_W, layout::BOARD_H, 0.01f, 4.f}, {rim.x, rim.y, rim.z, 1.f},
                           {1.f, 0.f, 0.f, 0.f}, {0, 0, 0, 1}});
-    }
-    // the hold box's thin warm frame, glowing at the middle of its top and its bottom
-    {
-        const vec3 warm = lin(0xffd9a0) * 0.5f, c = layout::HOLD_CENTER;
-        const float hx = 1.4f, hy = 1.3f, cy = c.y + 0.05f, w = 0.035f;
-        for (int side = -1; side <= 1; side += 2) {
-            rod(holdFrame_, c.x, cy + side * hy, 2.f * hx + w, w, warm, 1.6f);
-            rod(holdFrame_, c.x + side * hx, cy, w, 2.f * hy + w, warm, 0.f);
-        }
     }
     // the candles' centers of the stack's pieces
     struct Ctr { int id; float sx, sy; int n; };
@@ -1213,7 +1203,6 @@ void LanternsUniverse::render(const Frame& f, GLuint fbo) {
         stack_.clear();
         ghost_.clear();
         frame_.clear();
-        holdFrame_.clear();
         glass_.clear();
     } else buildBoard(game);
     buildLamps();
@@ -1286,7 +1275,6 @@ void LanternsUniverse::render(const Frame& f, GLuint fbo) {
     // the cells), the ghost.
     glEnable(GL_DEPTH_TEST);
     drawBoxes(frame_, vp_, false, 0.f);
-    drawBoxes(holdFrame_, vp_, false, 0.f);
     drawBoxes(stack_, vp_, false, 1.f);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);

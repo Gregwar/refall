@@ -42,6 +42,9 @@
 using namespace lib_world;
 
 namespace {
+// Where the HUD's two cards end, the same height both: under the score's last line.
+float cardFoot() { return std::min(layout::SCORE_FOOT, layout::RIGHT_COLUMN[1] - 0.6f) - 0.6f; }
+float cardHw() { return layout::PANE_HW + 0.2f; } // (their half width, round the columns' centers)
 
 // Instrument Sans (Regular, SemiBold, Italic), SIL Open Font License, see OFL-InstrumentSans.txt.
 const unsigned char FONT_REG[] = {
@@ -1624,8 +1627,8 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         set1f(progVeil_, "uWellA", 0.9f);   // (a little see-through: the books leaving show behind it)
         set1f(progVeil_, "uColA", P.light ? 0.6f : 0.68f);
         // (the cards a little narrower than the columns, so more of the library shows)
-        set4f(progVeil_, "uColL", layout::LEFT_COLUMN[0] + 0.9f, layout::SCORE_FOOT - 0.6f, layout::LEFT_COLUMN[2] - 0.5f, layout::LEFT_COLUMN[3] - 0.5f);
-        set4f(progVeil_, "uColR", layout::RIGHT_COLUMN[0] + 0.5f, layout::RIGHT_COLUMN[1] - 0.9f, layout::RIGHT_COLUMN[2] - 0.9f, layout::RIGHT_COLUMN[3] - 0.5f);
+        set4f(progVeil_, "uColL", -layout::COL_X - cardHw(), cardFoot(), -layout::COL_X + cardHw(), layout::LEFT_COLUMN[3] - 0.5f);
+        set4f(progVeil_, "uColR", layout::COL_X - cardHw(), cardFoot(), layout::COL_X + cardHw(), layout::RIGHT_COLUMN[3] - 0.5f);
         ugl::drawFullscreen();
     }
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -1734,8 +1737,8 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
             const vec2 a = project(vec3(x0, y1, 0.f)), b = project(vec3(x1, y0, 0.f)); // (pixels, top-left origin)
             return vec4(a.x, (float)height_ - b.y, b.x, (float)height_ - a.y);
         };
-        const vec4 rl = rect(layout::LEFT_COLUMN[0] + 0.9f, layout::SCORE_FOOT - 0.6f, layout::LEFT_COLUMN[2] - 0.5f, layout::LEFT_COLUMN[3] - 0.5f);
-        const vec4 rr = rect(layout::RIGHT_COLUMN[0] + 0.5f, layout::RIGHT_COLUMN[1] - 0.9f, layout::RIGHT_COLUMN[2] - 0.9f, layout::RIGHT_COLUMN[3] - 0.5f);
+        const vec4 rl = rect(-layout::COL_X - cardHw(), cardFoot(), -layout::COL_X + cardHw(), layout::LEFT_COLUMN[3] - 0.5f);
+        const vec4 rr = rect(layout::COL_X - cardHw(), cardFoot(), layout::COL_X + cardHw(), layout::RIGHT_COLUMN[3] - 0.5f);
         set4f(progFinal_, "uCardL", rl.x, rl.y, rl.z, rl.w);
         set4f(progFinal_, "uCardR", rr.x, rr.y, rr.z, rr.w);
         set3f(progFinal_, "uCardCol", P.card);
