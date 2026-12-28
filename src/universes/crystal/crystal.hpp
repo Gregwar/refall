@@ -42,6 +42,10 @@ private:
     int ids_[22][10] = {};
     float glint_[22][10] = {};
     int nextId_ = 1;
+    // Each piece's own cut, dealt as it comes to NEXT and its own until it breaks: the falling one's, the held one's, the last
+    // dealt to a falling piece (NEXT's follow it).
+    int fallCut_ = 1, holdCut_ = 0, cuts_ = 1;
+    bool deal_ = false, holding_ = false; // the piece after a lock not come yet; a piece in HOLD (as last drawn)
     void syncIds(const Game& g);
 
     // Instanced gem cells: x, y, half, mask | rgb, alpha | type, glint, kind, dull | pattern x, y, pad, pad
