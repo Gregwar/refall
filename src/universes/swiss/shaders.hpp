@@ -6,7 +6,8 @@
 namespace swiss_shaders {
 
 // Instanced shapes in pixels (top-left origin), clipped to a rectangle. Kinds: 0 rectangle, 1 rounded rectangle
-// (p1: corner radius, pixels), 2 disc (p1: radius, pixels), 3 bird (p1: wing beat -1 down .. 1 up).
+// (p1: corner radius, pixels), 2 disc (p1: radius, pixels), 3 bird (p1: wing beat -1 down .. 1 up),
+// 4 a block's rectangle (p1..p3: the ink of a drop's wave over it).
 inline const char* SHAPE_VS = R"(#version 330 core
 layout(location = 0) in vec2 aCorner;   // -1..1
 layout(location = 1) in vec4 aRect;     // x0, y0, x1, y1 (pixels)
@@ -28,11 +29,13 @@ inline const char* SHAPE_FS = R"(#version 330 core
 in vec2 vPix;
 flat in vec4 vRect, vCol, vKind, vClip;
 out vec4 frag;
+uniform vec2 uBoard; // the board's height 0 (pixels), a board unit (pixels)
 float span(float p, float a, float b) { return clamp(min(p - a, b - p) + 0.5, 0.0, 1.0); }
 void main() {
     float cov;
     vec2 c = 0.5 * (vRect.xy + vRect.zw), hs = 0.5 * (vRect.zw - vRect.xy);
-    if (vKind.x < 0.5) {
+    vec3 col = vCol.rgb;
+    if (vKind.x < 0.5 || vKind.x > 3.5) {
         cov = span(vPix.x, vRect.x, vRect.z) * span(vPix.y, vRect.y, vRect.w);
     } else if (vKind.x < 1.5) {
         float r = min(vKind.y, min(hs.x, hs.y));
@@ -54,9 +57,16 @@ void main() {
         d = max(d, (ax - 1.0) * hs.x);
         cov = clamp(0.5 - d, 0.0, 1.0);
     }
+    if (vKind.x > 3.5 && uWaves > 0.5) {
+        // a drop's wave over a block: a second pass of its own ink (p1..p3), as the press lays it: the full tone behind a
+        // clean edge, then two flat steps of it, thinner and thinner, back to the block's color
+        float m = waveAt((uBoard.x - vPix.y) / uBoard.y), w = fwidth(m) + 0.012;
+        float ink = 0.28 * smoothstep(0.07 - w, 0.07 + w, m) + 0.30 * smoothstep(0.22 - w, 0.22 + w, m) + 0.42 * smoothstep(0.42 - w, 0.42 + w, m);
+        col = mix(col, vKind.yzw, ink);
+    }
     cov *= span(vPix.x, vClip.x, vClip.z) * span(vPix.y, vClip.y, vClip.w);
     float a = vCol.a * cov;
-    frag = vec4(vCol.rgb * a, a);
+    frag = vec4(col * a, a);
 }
 )";
 
