@@ -767,9 +767,9 @@ void Renderer::renderBreak(const Frame& f) {
     // (both at once cost twice a frame: on a light machine the one fading away, a second at most, stays as it was)
     const bool both = bare && whole && gfx::light(), hold = both && faded_;
     faded_ = both;
-    // (in the black before a song nothing of the world is drawn, and after a second of it a driver puts its buffers away:
-    // 130 ms to have them back, as it comes up. On a light machine it is drawn now and then, unseen; not before its song's
-    // look is known: a universe keeps what its first frame finds)
+    // (in the black before a song nothing of the world is drawn, and after a second of it its first frame took the Xbox 80 to
+    // 130 ms, as it came up; why is not known. Drawn now and then, unseen, it does not. On a light machine; not before its
+    // song's look is known: a universe keeps what its first frame finds)
     if (sung_ && brk_.black >= 0.999f && !brk_.leaving && brk_.blank && gfx::light() && ++dark_ % 10 == 0) {
         std::vector<HudText> none;
         Frame fb{*brk_.blank, f.music, f.time, 0.f, false, false, f.fade, none, panels_, true};
