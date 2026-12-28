@@ -131,12 +131,13 @@ public:
         Handling handling;      // OPTIONS > HANDLING
         int shake = -1;         // OPTIONS > WELL SHAKE (WellShake::Level; -1: not said)
         int beatShake = -1;     // OPTIONS > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
+        int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
         int freeMode = -1;
         std::string universesOff; // free play's universes switched off, by their ids ("a,b": one it doesn't know yet is on)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && universesOff == o.universesOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && universesOff == o.universesOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && light == o.light && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -331,12 +332,13 @@ private:
     static constexpr int TI_VOYAGE = 0, TI_FREE = 1, TI_SLOTS = 2, TI_OPTIONS = 3, TI_QUIT = 4;
 #endif
     // the options: 0 the gamepad's page, 1 the handling's, 2 the graphics' page, 3 how much the well shakes (left / right or OK), 4 by the drop's beats too (the same), 5 the
-    // menu's music on or off, 6 its sounds (kept
+    // menu's music on or off, 6 its sounds, 7 its colours, dark or light (kept
     // with the menu's place, the same on every save slot)
-    static constexpr int OPTION_ITEMS = 7;
+    static constexpr int OPTION_ITEMS = 8;
     bool music_ = true, sounds_ = true;
     int shake_ = WellShake::MEDIUM;
     int beatShake_ = WellShake::BEATS;
+    bool light_ = false; // (its ground nearly white, its words dark)
     int optSel_ = 0, optYes_ = 0;
     // the save slots (left / right): OK on the one in use erases it (it asks first: YES / NO, NO focused), on another puts
     // it in use; Esc leaves

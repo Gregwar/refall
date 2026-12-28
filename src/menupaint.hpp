@@ -21,6 +21,28 @@ inline Col mixc(Col a, Col b, float t) {
     return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
 }
 
+// The menu's two looks (OPTIONS > MENU COLORS): a very dark ground, or a nearly white one under dark words. Its screens write
+// their colours as on the dark one, through tone(); `menuLight`, 0 to 1, is how far it has gone to the light one.
+inline float menuLight = 0.f;
+inline Col tone(uint32_t h, float a = 1.f) {
+    struct Pair { uint32_t from, light; };
+    static constexpr Pair P[] = {{0xffffff, 0x241a56}, {0x05070f, 0xffffff}, {0xffcf6b, 0xb86200}, {0x05040d, 0xf6f5fb}, {0x0a0818, 0xffffff}, {0x04030c, 0xb9b2dc},
+                                 {0x2f2378, 0xcfc9ec}, {0xe9e2ff, 0x5a4fb4}, {0xa99be8, 0x9a90d8}, {0xffe6a6, 0xe09a28}, {0xffdf8a, 0xe09a28}, {0xb9b6cc, 0x7d78a4},
+                                 {0xfff3dc, 0x8a7cf0}, {0x8d80e0, 0xb7aeea}, {0x6d6a88, 0xc3bfdc}};
+    if (menuLight > 0.f)
+        for (const Pair& p : P) if (p.from == h) return mixc(hex(h, a), hex(p.light, a), menuLight);
+    return hex(h, a);
+}
+struct Tone { // (one of them kept under a name)
+    uint32_t h;
+    operator Col() const { return tone(h); }
+};
+// a word in a colour of its own, deeper on the light ground
+inline Col readable(Col c) {
+    const float l = 0.30f * c.r + 0.59f * c.g + 0.11f * c.b, k = l > 0.42f ? 0.42f / l : 1.f;
+    return mixc(c, {c.r * k, c.g * k, c.b * k, c.a}, menuLight);
+}
+
 class Painter {
 public:
     enum Font { JOSEFIN_LIGHT, JOSEFIN, JOSEFIN_BOLD, JOSEFIN_FIGURES, FONT_COUNT }; // (JOSEFIN_FIGURES: the light one's 0-9 and comma alone, for large numbers)

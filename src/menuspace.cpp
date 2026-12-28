@@ -88,6 +88,7 @@ in vec2 vL;
 flat in vec4 vA, vB, vC;
 flat in vec3 vD;
 flat in vec2 vE;
+uniform float uPale;           // on the menu's light ground (1)
 uniform sampler2DArray uFaces; // FACE_FS's, a level to a layer
 // a colour as a cool dark grey, lighter or darker than `mid`'s as it is
 vec3 grey(vec3 c, vec3 mid) { return clamp(0.40 + 0.55 * dot(c - mid, vec3(0.30, 0.59, 0.11)), 0.22, 0.62) * vec3(0.955, 0.935, 1.08); }
@@ -195,6 +196,7 @@ void main() {
         // not beaten yet: the same world in grey, a gold edge to the one to beat; its colours then come across it
         float w = max(0.075, 2.0 * px), shown = smoothstep(0.30, -0.30, dot(l, vec2(0.92, 0.39)) - (lit * 3.2 - 1.6));
         vec3 bare = mix(bone, vec3(0.93, 0.93, 1.0), 0.30 * pow(1.0 - z, 2.4) * light) * mix(vec3(0.24, 0.20, 0.42), vec3(1.0), light);
+        bare = mix(bare, vec3(0.80, 0.79, 0.90), 0.48 * uPale);
         bare = mix(bare, mix(c1, vec3(1.0, 0.86, 0.48), 0.88), next * smoothstep(1.0 - w - px, 1.0 - w + px, length(l)));
         c = mix(bare, c, shown);
         vec4 back = vec4(0.0), front = vec4(0.0);
@@ -223,8 +225,9 @@ void main() {
         float off = max(d - R, 0.0) / R;
         // (its air; the light round the next one to beat)
         float side = smoothstep(-1.0, 0.85, dot(l / max(length(l), 1e-3), vec2(-0.707, -0.707)));
-        o.rgb += air * 0.34 * lit * side * exp(-off / 0.045) * (1.0 - o.a);
-        o.rgb += vec3(1.0, 0.80, 0.46) * next * 0.80 * exp(-off / 0.18) * smoothstep(0.58, 0.25, off) * (1.0 - o.a);
+        o.rgb += (1.0 - uPale) * air * 0.34 * lit * side * exp(-off / 0.045) * (1.0 - o.a);
+        float halo = next * 0.80 * exp(-off / 0.18) * smoothstep(0.58, 0.25, off) * (1.0 - o.a);
+        o += vec4(vec3(1.0, 0.80, 0.46), uPale) * vec4(vec3(mix(1.0, 0.95, uPale)), 1.0) * halo;
         o *= alpha;
     }
 }
@@ -238,6 +241,7 @@ const char* GALAXY_FS = R"(#version 330 core
 out vec4 o;
 uniform vec2 uC, uFar;           // the heart, pixels from the top left; where the arms go fainter
 uniform float uH, uR, uSquash;   // the frame's height, the chosen level's distance to the heart, how much the disc leans away
+uniform float uPale;             // 0 on the dark ground, 1 on the light one
 uniform float uTight, uAt, uSlide, uHeart, uShow, uLoud; // how fast it winds in, the chosen level's angle, the lowest sheet's turn, the heart's radius, the show, the music
 void main() {
     vec2 p = vec2(gl_FragCoord.x, uH - gl_FragCoord.y) - uC;
@@ -250,19 +254,21 @@ void main() {
     float w3 = cos(a * 2.0 + back), w1 = cos(a * 2.0), s1 = cos(as * 2.0);
     vec4 c = vec4(0.0); // (over the ground, whose stars show between the arms)
     #define OVER(col, a) c = mix(c, vec4(col, 1.0), a)
-    const vec3 SH = vec3(0.060, 0.034, 0.200);
+    vec3 SH = mix(vec3(0.006, 0.004, 0.020), vec3(0.70, 0.68, 0.87), uPale), A1 = mix(vec3(0.046, 0.035, 0.122), vec3(0.885, 0.875, 0.965), uPale);
+    vec3 A2 = mix(vec3(0.078, 0.058, 0.200), vec3(0.835, 0.815, 0.950), uPale), A3 = mix(vec3(0.030, 0.023, 0.078), vec3(0.925, 0.920, 0.975), uPale);
     float far = 1.0 - 0.80 * smoothstep(uFar.x, uFar.y, r * uR); // (fainter past the way, where words may stand)
     float t3 = smoothstep(-f, f, w3 - mix(1.05, 0.10, g));
-    OVER(vec3(0.128, 0.093, 0.348), t3 * far);
+    OVER(A3, t3 * far);
     float t1 = smoothstep(-f, f, w1 - mix(1.05, 0.02, g)), t2 = smoothstep(-f, f, w1 - mix(1.05, 0.66, g));
     OVER(SH, 0.50 * g * far * smoothstep(-0.55, 0.45, s1 - 0.02) * (1.0 - t1));
-    OVER(vec3(0.153, 0.113, 0.396) * (1.0 + 0.14 * (w1 - 0.35)), t1 * far);
+    OVER(A1 * (1.0 + 0.14 * (w1 - 0.35)), t1 * far);
     OVER(SH, 0.34 * g * far * smoothstep(-0.42, 0.30, s1 - 0.66) * t1 * (1.0 - t2));
-    OVER(vec3(0.200, 0.147, 0.478) * (1.0 + 0.07 * (w1 - 0.8) / 0.2), t2 * far);
+    OVER(A2 * (1.0 + 0.07 * (w1 - 0.8) / 0.2), t2 * far);
     // the heart: three balls one in the other, a gentle light round them
     vec2 e = p / uHeart;
     float h = length(e) * 0.150, px = fwidth(h), k = g * (1.0 + 0.05 * uLoud), lit = clamp(dot(e, vec2(-0.55, -0.70)), -1.0, 1.0);
-    c.rgb += vec3(1.0, 0.50, 0.42) * g * (0.20 + 0.06 * uLoud) * exp(-max(h - 0.10, 0.0) / 0.105);
+    OVER(vec3(1.0, 0.80, 0.70), 0.7 * uPale * g * exp(-max(h - 0.10, 0.0) / 0.105));
+    c.rgb += vec3(1.0, 0.50, 0.42) * (1.0 - uPale) * g * (0.20 + 0.06 * uLoud) * exp(-max(h - 0.10, 0.0) / 0.105);
     OVER(vec3(0.400, 0.275, 0.750) * (1.0 + 0.16 * lit), smoothstep(px, -px, h - 0.150 * k));
     OVER(vec3(1.0, 0.569, 0.290) * (1.0 + 0.14 * lit), smoothstep(px, -px, h - 0.098 * k));
     OVER(mix(vec3(1.0, 0.878, 0.541), vec3(1.0, 0.96, 0.82), smoothstep(0.052, 0.0, h)), smoothstep(px, -px, h - 0.052 * k));
@@ -322,6 +328,7 @@ void MenuLook::flush() {
     p.beginCustom();
     glUseProgram(bodyP_);
     ugl::set2f(bodyP_, "uRes", std::round(VW * U), std::round(VH * U));
+    ugl::set1f(bodyP_, "uPale", pale_ ? menuLight : 0.f);
     ugl::set1i(bodyP_, "uFaces", 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D_ARRAY, facesTex_);
@@ -396,6 +403,7 @@ void MenuLook::levelPlanet(int w, int h, int level, const std::string& universe,
     VW = (float)w / U;
     VH = (float)h / U;
     v.t = m.time_ + later;
+    pale_ = false; // (over the debrief's black)
     planet(level, palette(universeCol(universeName(universe))), x, y, r, lit, alpha, next);
     if (last) flush();
 }
@@ -405,7 +413,7 @@ void MenuLook::levelFaces(int levels) {
     for (int i = 0; i < std::min(levels, 256); i++) face(i);
 }
 
-void MenuLook::shadow(float x, float y, float r, float a) { p.circle(x, y, r * 0.72f, hex(0x120a3c, std::min(1.f, a)), r * 0.75f); }
+void MenuLook::shadow(float x, float y, float r, float a) { p.circle(x, y, r * 0.72f, tone(0x04030c, std::min(1.f, a)), r * 0.75f); }
 
 // ---- the stars: many small and far, a few near that go by faster
 
@@ -426,7 +434,7 @@ void MenuLook::stars() {
         const bool words = on > 0.5f ? v.portrait ? y > TOP + 1090 || y < TOP + 180 : (x < 720 && y > 270 && y < 720) || (x < 1600 && y > 945)
                                      : v.portrait ? y > TOP + 0.24f * (BOT - TOP) + 270 : std::fabs(x - VW * 0.5f) < 340 && y > 520;
         const float a = page > 0.5f ? 1.f - 0.75f * ss(0.5f, 1.f, page) * (y > 90 && (v.portrait || (x > 100 && x < 1500)) ? 1.f : 0.f) : words ? 1.f - ss(0.5f, 1.f, on > 0.5f ? on : home) : 1.f;
-        const Col c = near ? hex(0xfff3dc) : hex(0x8d80e0);
+        const Col c = near ? tone(0xfff3dc) : tone(0x8d80e0);
         body({x * U, y * U, (near ? 3.4f : 1.7f) * U, STAR, 0, 1, 0, 0, a, {c.r, c.g, c.b}, {c.r, c.g, c.b}, 0, 0});
     }
     flush();
@@ -448,6 +456,7 @@ void MenuLook::galaxy(const Arm& a, float farFrom, float farTo, float slide, flo
     ugl::set2f(galaxyP_, "uFar", farFrom * U, farTo * U);
     ugl::set1f(galaxyP_, "uSlide", slide);
     ugl::set1f(galaxyP_, "uShow", show);
+    ugl::set1f(galaxyP_, "uPale", menuLight);
     ugl::set1f(galaxyP_, "uLoud", loud);
     ugl::drawFullscreen();
     p.endCustom();

@@ -11,7 +11,7 @@
 #include "text.hpp"
 
 namespace {
-const Col WHITE = hex(0xffffff), GOLD = hex(0xffcf6b), NIGHT = hex(0x05070f), GROUND = hex(0x1c1450);
+const Tone WHITE{0xffffff}, GOLD{0xffcf6b}, NIGHT{0x05070f}, GROUND{0x05040d};
 constexpr float DIM = 0.62f; // (nothing written fainter than this)
 } // namespace
 
@@ -42,7 +42,8 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
     static const char* SHAKE[] = {"OFF", "LOW", "MEDIUM", "HIGH"};
     static const char* BEATS[] = {"OFF", "EVERY BEAT", "EVERY 2 BEATS"};
     return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"WELL SHAKE", SHAKE[m.shake_], m.shake_ == 0},
-            {"SHAKE ON BEAT", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_}};
+            {"SHAKE ON BEAT", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_},
+            {"MENU COLORS", m.light_ ? "LIGHT" : "DARK"}};
 }
 
 void MenuLook::fill(int w, int h) {
@@ -50,6 +51,7 @@ void MenuLook::fill(int w, int h) {
     v.dt = v.first ? 0.f : std::clamp(m.time_ - lastT_, 0.f, 0.1f);
     lastT_ = m.time_;
     v.t = m.time_;
+    menuLight = v.first ? (m.light_ ? 1.f : 0.f) : std::clamp(menuLight + (m.light_ ? v.dt : -v.dt) / 0.35f, 0.f, 1.f);
     v.portrait = h > w;
     const Menu::Screen was = placeOf(v.screen);
     v.screen = m.screen_;
@@ -284,7 +286,7 @@ float MenuLook::fitText(F f, const std::string& t, float x, float y, float size,
 float MenuLook::cap(float x, float y, float h, const std::string& s, float a) {
     const bool arrow = s == "<" || s == ">" || s == "^" || s == "v";
     const float ts = h * 0.56f, w = arrow ? h : std::max(h, width(BOLD, s, ts, 0.06f) + h * 0.62f);
-    rect(x, y - h * 0.5f, w, h, hex(0xffffff, a), h * 0.24f);
+    rect(x, y - h * 0.5f, w, h, tone(0xffffff, a), h * 0.24f);
     if (!arrow) text(BOLD, s, x + w * 0.5f + ts * 0.03f, y + ts * 0.36f, ts, withA(NIGHT, a), 0, 0.06f);
     else {
         const float cx = x + w * 0.5f, q = h * 0.22f, dx = s == "<" ? -1.f : s == ">" ? 1.f : 0.f, dy = s == "^" ? -1.f : s == "v" ? 1.f : 0.f;
@@ -308,7 +310,7 @@ float MenuLook::say(float x, float y, float h, const std::string& key, const std
 float MenuLook::button(float x, float y, const std::string& s, bool main, Menu::What what, float size, float pad) {
     const float h = 92, w = width(REG, s, size, 0.12f) + 2 * pad;
     if (main) rect(x, y - h * 0.5f, w, h, GOLD, h * 0.5f);
-    else p.rrectLine(X(x), Y(y - h * 0.5f), w * k, h * k, h * 0.5f * k, 3 * k, hex(0xffffff, 0.75f), 1.f);
+    else p.rrectLine(X(x), Y(y - h * 0.5f), w * k, h * k, h * 0.5f * k, 3 * k, tone(0xffffff, 0.75f), 1.f);
     text(main ? BOLD : REG, s, x + w * 0.5f + 2.4f, y + 0.35f * size, size, main ? NIGHT : WHITE, 0, 0.12f);
     hit(x, y - h * 0.5f, w, h, what);
     return w;
@@ -316,7 +318,7 @@ float MenuLook::button(float x, float y, const std::string& s, bool main, Menu::
 
 void MenuLook::back(float x, float y) {
     if (!touch()) return;
-    const Col c = hex(0xffffff, 0.85f);
+    const Col c = tone(0xffffff, 0.85f);
     line(x + 11, y - 24, x - 11, y, 6, c);
     line(x - 11, y, x + 11, y + 24, 6, c);
     hit(x - 34, y - 34, 68, 68, Menu::T_BACK);
@@ -400,6 +402,7 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
 }
 
 void MenuLook::draw() {
+    pale_ = true;
     const Menu::Screen s = placeOf(v.screen);
     if (VW != wasW_ || VH != wasH_) cam_.set = false; // (the window resized or turned: the camera is at its new place at once)
     wasW_ = VW;
@@ -447,7 +450,7 @@ void MenuLook::title(float a) {
     const float sz = pt ? 58.f : touch() ? 50.f : 42.f, st = apart(pt ? 118.f : 76.f), y0 = pt ? r.y + 262 * s + 230 : 1010 - (float)(n - 1) * st;
     for (int i = 0; i < n; i++) {
         const float on = ease(6200 + i, i == v.title ? 1.f : 0.f, 14.f), y = y0 + (float)i * st;
-        text(REG, v.titles[(size_t)i], r.x + 0.1f * sz, y, sz, hex(0xffffff, lerpf(DIM, 1.f, on)), 0, 0.22f);
+        text(REG, v.titles[(size_t)i], r.x + 0.1f * sz, y, sz, tone(0xffffff, lerpf(DIM, 1.f, on)), 0, 0.22f);
         const float w = width(REG, v.titles[(size_t)i], sz, 0.22f) * on;
         rect(r.x - w * 0.5f, y + sz * 0.42f, w, sz * 0.10f, withA(GOLD, on));
         hit(r.x - 260, y - sz * 0.36f - st * 0.5f, 520, st, Menu::T_ROW, i);
@@ -465,7 +468,7 @@ void MenuLook::voyages(float a) {
         typed(x, y0 + 230, w, 48, v.step == 1 ? "PLAYLIST LINK" : "NAME");
         if (v.step == 2) { // the songs shuffled, or in the playlist's order
             const float y = y0 + 370, on = ease(6215, v.onShuffle ? 1.f : 0.f, 14.f), tick = ease(6216, v.shuffle ? 1.f : 0.f, 14.f);
-            const Col ink = hex(0xffffff, lerpf(DIM, 1.f, on));
+            const Col ink = tone(0xffffff, lerpf(DIM, 1.f, on));
             rect(x - 40, y - 38, 8, 50, withA(GOLD, on), 4);
             p.rrectLine(X(x), Y(y - 34), 40 * k, 40 * k, 8 * k, 4 * k, ink, 1.f);
             if (tick > 0.01f) p.check(X(x + 20), Y(y - 15), 26 * tick * k, 5.5f * k, withA(GOLD, tick));
@@ -482,7 +485,7 @@ void MenuLook::voyages(float a) {
             if (f <= 0.f) continue;
             const Card& q = v.voyages[(size_t)i];
             const float on = ease(6220 + i, i == v.voyageSel ? 1.f : 0.f, 14.f), y = y0 + 134 + r * st, xx = x + 44;
-            const Col ink = hex(0xffffff, f * lerpf(DIM, 1.f, on));
+            const Col ink = tone(0xffffff, f * lerpf(DIM, 1.f, on));
             card(x, y - 64, w, st - 18, on, f);
             text(REG, dots(REG, q.name, 54, 0.08f, w * 0.72f), xx, y + (q.add ? 19 : 3), 54, ink, -1, 0.08f);
             if (q.add) continue;
@@ -503,7 +506,7 @@ void MenuLook::options(float a) {
     const bool pt = v.portrait;
     const float x = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, y0 = pt ? TOP + 170 : 190;
     const float in = ss(0.f, 0.25f, v.rowsAge);
-    text(LIGHT, v.rowsTitle, x - 3, y0, 84, hex(0xffffff, lerpf(0.4f, 1.f, in)), -1, 0.2f);
+    text(LIGHT, v.rowsTitle, x - 3, y0, 84, tone(0xffffff, lerpf(0.4f, 1.f, in)), -1, 0.2f);
     back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
     if (rowsScreen_ == Menu::HANDLING) {
         handling(a * in, y0);
@@ -514,7 +517,7 @@ void MenuLook::options(float a) {
         for (size_t i = 0; i < v.note.size(); i++) { // (after a tab: its value)
             const float size = i ? 38 : 54, y = y0 + 190 + (float)i * 90;
             const size_t tab = v.note[i].find('\t');
-            const float nw = text(REG, fit(REG, v.note[i].substr(0, tab), size, 0.08f, w), x, y, size, hex(0xffffff, i ? 0.8f : 1.f), -1, 0.08f);
+            const float nw = text(REG, fit(REG, v.note[i].substr(0, tab), size, 0.08f, w), x, y, size, tone(0xffffff, i ? 0.8f : 1.f), -1, 0.08f);
             if (tab != std::string::npos) value(v.note[i].substr(tab + 1), x + nw + VALUE_GAP * size, y, size, 1.f);
         }
         fade(1.f);
@@ -527,7 +530,7 @@ void MenuLook::options(float a) {
     for (const Row& q : v.rows) if (!q.value.empty()) names = std::max(names, width(REG, q.label, sz, 0.08f));
     for (int i = 0; i < (int)v.rows.size(); i++) {
         const float on = ease(6460 + i, i == v.row ? 1.f : 0.f, 14.f), y = y0 + 170 + (float)i * st;
-        const Col ink = hex(0xffffff, in * lerpf(DIM, 1.f, on));
+        const Col ink = tone(0xffffff, in * lerpf(DIM, 1.f, on));
         rect(x - 40, y - 42, 8, 56, withA(GOLD, in * on), 4);
         text(REG, v.rows[(size_t)i].label, x, y, sz, ink, -1, 0.08f);
         fade(a * in);
@@ -555,7 +558,7 @@ void MenuLook::slots(float a) {
         if (pt) top += tall + gap;
         const float xx = cx + pad, y = cy + 82;
         const float on = ease(6480 + i, i == v.slot ? 1.f : 0.f, 14.f);
-        const Col ink = hex(0xffffff, lerpf(DIM, 1.f, on));
+        const Col ink = tone(0xffffff, lerpf(DIM, 1.f, on));
         card(cx, cy, wide, tall, on);
         hit(cx, cy, wide, tall, Menu::T_SLOT, i);
         const float nw = text(REG, s.name, xx, y, 44, ink, -1, 0.14f);
@@ -576,7 +579,7 @@ void MenuLook::slots(float a) {
             continue;
         }
         const auto word = [&](const char* t, float lx, bool sel, Menu::What what) {
-            const float tw = text(REG, t, lx, ay, size, hex(0xffffff, sel && here ? 1.f : DIM), -1, 0.06f);
+            const float tw = text(REG, t, lx, ay, size, tone(0xffffff, sel && here ? 1.f : DIM), -1, 0.06f);
             if (sel && here) rect(lx, ay + 14, tw, 5, GOLD);
             hit(lx - 20, ay - 45, tw + 40, 66, what);
             return lx + tw;
@@ -591,11 +594,11 @@ void MenuLook::slots(float a) {
 
 // The line typed.
 void MenuLook::typed(float x, float y, float w, float size, const char* what) {
-    if (*what) text(REG, what, x, y - size * 1.5f, 32, hex(0xffffff, 0.8f), -1, 0.2f);
+    if (*what) text(REG, what, x, y - size * 1.5f, 32, tone(0xffffff, 0.8f), -1, 0.2f);
     std::string s = v.text;
     while (!s.empty() && width(REG, s, size) > w - size) s.erase(0, 1);
     const float tw = text(REG, s, x, y, size, WHITE);
     const bool here = !v.onShuffle;
     if (here && std::fmod(v.t, 1.f) < 0.6f && !m.fetching()) rect(x + tw + size * 0.08f, y - size * 0.78f, size * 0.07f, size, WHITE);
-    rect(x, y + size * 0.36f, w, 4, hex(0xffffff, here ? 1.f : 0.5f));
+    rect(x, y + size * 0.36f, w, 4, tone(0xffffff, here ? 1.f : 0.5f));
 }

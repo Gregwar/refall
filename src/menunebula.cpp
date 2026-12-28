@@ -16,6 +16,7 @@ out vec4 o;
 uniform sampler2D uField;      // the fold at rest (r), how far along it is, for its colour (g), two ways it changes (b, a)
 uniform vec4 uView;            // the texture's place of a pixel (from the top left): xy + p * zw
 uniform vec2 uTurn;            // the changes' weights
+uniform vec3 uGround, uA, uB;  // the ground, the tones' way from it on the left, on the right
 uniform float uH, uStrong;     // the frame's height, how far its tones go from the ground
 void main() {
     vec4 t = texture(uField, uView.xy + vec2(gl_FragCoord.x, uH - gl_FragCoord.y) * uView.zw);
@@ -23,9 +24,9 @@ void main() {
     float slope = max(length(vec2(dFdx(f), dFdy(f))), 1e-6);
     // (the contours, each smooth over a pixel)
     for (int i = 0; i < 4; i++) up += (0.7 + 0.2 * float(i)) * clamp((f + 0.92 - 0.225 * float(i)) / slope + 0.5, 0.0, 1.0);
-    vec3 tint = mix(vec3(0.034, 0.036, 0.074), vec3(0.066, 0.028, 0.056), smoothstep(0.0, 1.0, t.g)); // (blue violet, to plum)
+    vec3 tint = mix(uA, uB, smoothstep(0.0, 1.0, t.g));
     float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); // (no steps along it)
-    o = vec4(vec3(0.1098, 0.0784, 0.3137) + tint * up * uStrong + (n - 0.5) / 255.0 * step(0.001, up), 1.0);
+    o = vec4(uGround + tint * up * uStrong + (n - 0.5) / 255.0 * step(0.001, up), 1.0);
 }
 )";
 
@@ -111,6 +112,9 @@ void MenuLook::nebula() {
     const auto turn = [&](float seconds, float from) { return 0.17f * std::sin(v.t * TAU / seconds + from); };
     ugl::set2f(nebulaP_, "uTurn", turn(83.f, 0.3f), turn(107.f, 1.9f));
     ugl::set1f(nebulaP_, "uStrong", 0.62f * lerpf(1.f, 0.75f, lists) * (1.f - gone)); // (calmer yet there)
+    ugl::set3f(nebulaP_, "uGround", lerp(vec3(0.0196f, 0.0157f, 0.0510f), vec3(0.9647f, 0.9608f, 0.9843f), menuLight));
+    ugl::set3f(nebulaP_, "uA", lerp(vec3(0.018f, 0.020f, 0.050f), vec3(-0.056f, -0.050f, -0.006f), menuLight)); // (blue violet, to plum; on the light one a pale blue, to a pale pink)
+    ugl::set3f(nebulaP_, "uB", lerp(vec3(0.040f, 0.012f, 0.036f), vec3(-0.018f, -0.058f, -0.020f), menuLight));
     ugl::set1f(nebulaP_, "uH", std::round(VH * U));
     glBindTexture(GL_TEXTURE_2D, nebulaTex_);
     ugl::drawFullscreen();

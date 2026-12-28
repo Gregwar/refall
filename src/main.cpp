@@ -3060,6 +3060,7 @@ bool App::loadPlace(Menu::Place& pl) const {
         pl.handling = g.handling;
         pl.shake = g.shake;
         pl.beatShake = g.beatShake;
+        pl.light = g.light;
     }
     return known;
 }
@@ -3125,6 +3126,7 @@ void App::applyOption(const Menu::Choice& c) {
                 g.handling = menu_.place().handling;
                 g.shake = menu_.place().shake;
                 g.beatShake = menu_.place().beatShake;
+                g.light = menu_.place().light;
                 Menu::savePlace(slots_.globalPlacePath(), g);
             }
         }
@@ -3205,7 +3207,7 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake)) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake || pl.light != savedPlace_.light)) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
@@ -3214,6 +3216,7 @@ void App::keepPlace(bool now) {
             g.handling = pl.handling;
             g.shake = pl.shake;
             g.beatShake = pl.beatShake;
+            g.light = pl.light;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
         savedPlace_ = pl;

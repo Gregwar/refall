@@ -203,7 +203,7 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
 // ---- the drawing
 
 namespace {
-const Col WHITE = hex(0xffffff), GOLD = hex(0xffcf6b);
+const Tone WHITE{0xffffff}, GOLD{0xffcf6b};
 constexpr float DIM = 0.62f; // (as the other screens: nothing written fainter than this)
 enum { E_CARD = 9000, E_TOP = 9010, E_SHOWN = 9020, E_MODE = 9030, E_DIFF = 9050, E_LEVEL = 9080, E_SCROLL = 9110, E_NAME = 9200, E_UNDER = 9400,
        E_DOT = 9600, E_LIT = 9700, E_ON = 9900 }; // (what each eased value is; those of an entry, + 10 its underline)
@@ -251,15 +251,15 @@ void MenuLook::freePlay(float a) {
         fade(a * seen[r]);
         card(x0, top[r], w0, tall[r], on[r]);
         const float y = pt ? top[r] + 50 : top[r] + 0.5f * tall[r];
-        text(REG, what, lx, pt ? y : y + 10, 28, hex(0xffffff, lerpf(0.75f, 1.f, on[r])), -1, pt ? 0.2f : 0.16f);
+        text(REG, what, lx, pt ? y : y + 10, 28, tone(0xffffff, lerpf(0.75f, 1.f, on[r])), -1, pt ? 0.2f : 0.16f);
         return y;
     };
     // an entry of a row: white when it is the one, underlined in gold where the cursor is
     const auto entry = [&](int id, const std::string& t, const std::string& sub, float xx, float y, float sz, bool sel, bool focus) {
         const float s = ease(id, sel ? 1.f : 0.f, 14.f), fo = ease(id + 10, sel && focus ? 1.f : 0.f, 14.f);
-        const float tw = text(REG, t, xx, y, sz, hex(0xffffff, lerpf(DIM, 1.f, s)), -1, 0.08f);
+        const float tw = text(REG, t, xx, y, sz, tone(0xffffff, lerpf(DIM, 1.f, s)), -1, 0.08f);
         rect(xx, y + sz * 0.32f, tw, 5, withA(mixc(WHITE, GOLD, fo), s * lerpf(0.55f, 1.f, fo)));
-        if (!sub.empty()) text(REG, sub, xx, y + sz * 0.32f + 38, 28, hex(0xffffff, lerpf(DIM, 0.95f, s)), -1, 0.04f);
+        if (!sub.empty()) text(REG, sub, xx, y + sz * 0.32f + 38, 28, tone(0xffffff, lerpf(DIM, 0.95f, s)), -1, 0.04f);
     };
     // entries side by side, as far from each other whatever their words' lengths
     const auto apart_ = [&](const std::vector<float>& wide, std::vector<float>& xs) {
@@ -288,7 +288,7 @@ void MenuLook::freePlay(float a) {
             if (pt) { // (one under the other)
                 const float ye = y + 66 + (float)q * 68;
                 entry(E_MODE + q, freemodes::name(q), "", x, ye, 42, sel, v.freeRow == Menu::FR_MODE);
-                if (best.empty()) text(REG, freemodes::about(q), x + w, ye, 28, hex(0xffffff, lerpf(DIM, 0.95f, s)), 1, 0.04f);
+                if (best.empty()) text(REG, freemodes::about(q), x + w, ye, 28, tone(0xffffff, lerpf(DIM, 0.95f, s)), 1, 0.04f);
                 else text(BOLD, best, x + w, ye, 30, gold, 1, 0.04f);
             } else {
                 const float xe = xs[(size_t)q];
@@ -333,15 +333,15 @@ void MenuLook::freePlay(float a) {
                 const float xq = xs[(size_t)i] - scroll, yq = y + (counted ? high : alone);
                 if (xq + wid(q) < -20.f || xq > w + 20.f) continue;
                 const float s = ease(E_NAME + i, i == v.playlist ? 1.f : 0.f, 14.f), fo = ease(E_UNDER + i, i == v.playlist && here ? 1.f : 0.f, 14.f);
-                letters(q.name, x, xq, yq, sz, 0.08f, hex(0xffffff, lerpf(DIM, 1.f, s)), w, beyond);
+                letters(q.name, x, xq, yq, sz, 0.08f, tone(0xffffff, lerpf(DIM, 1.f, s)), w, beyond);
                 rect(x + xq, yq + sz * 0.32f, width(REG, q.name, sz, 0.08f), 5, withA(mixc(WHITE, GOLD, fo), s * lerpf(0.55f, 1.f, fo) * sideways(xq + 0.5f * wid(q), w, beyond)));
-                if (q.songs > 0) letters(std::to_string(q.songs) + " SONGS", x, xq, yq + sz * 0.32f + 38, 28, 0.04f, hex(0xffffff, lerpf(DIM, 0.95f, s)), w, beyond);
+                if (q.songs > 0) letters(std::to_string(q.songs) + " SONGS", x, xq, yq + sz * 0.32f + 38, 28, 0.04f, tone(0xffffff, lerpf(DIM, 0.95f, s)), w, beyond);
             }
             for (const int s : {-1, 1}) // (more that way)
                 if (beyond[s > 0] > 0.5f) {
                     const float cx = s < 0 ? x - 26 : x0 + w0 - 20, cy = y + (counted ? high : alone) - 16;
-                    line(cx - 5.f * s, cy - 13, cx + 5.f * s, cy, 4, hex(0xffffff, 0.7f));
-                    line(cx + 5.f * s, cy, cx - 5.f * s, cy + 13, 4, hex(0xffffff, 0.7f));
+                    line(cx - 5.f * s, cy - 13, cx + 5.f * s, cy, 4, tone(0xffffff, 0.7f));
+                    line(cx + 5.f * s, cy, cx - 5.f * s, cy + 13, 4, tone(0xffffff, 0.7f));
                 }
             if (here && !(v.msg.empty() && v.hint.empty())) said(x + w * 0.4f, pt ? y : foot + 14, w * 0.6f, 1);
         }
@@ -361,7 +361,7 @@ void MenuLook::freePlay(float a) {
         const float from = pt ? 0.f : std::max(330.f, width(REG, v.worldsState, sz, 0.08f) + 60.f), st = std::min(20.f, (w - from) / (float)n), yd = pt ? ye + 52 : ye - 16;
         for (int i = 0; i < n; i++) {
             const float l = ease(E_DOT + i, v.worlds[(size_t)i].on ? 1.f : 0.f, 10.f);
-            disc(x + from + ((float)i + 0.5f) * st, yd, std::min(6.f, 0.4f * st) * lerpf(0.75f, 1.f, l), mixc(hex(0x6d6a88), v.worlds[(size_t)i].col, l));
+            disc(x + from + ((float)i + 0.5f) * st, yd, std::min(6.f, 0.4f * st) * lerpf(0.75f, 1.f, l), mixc(tone(0x6d6a88), v.worlds[(size_t)i].col, l));
         }
     }
     fade(a);
@@ -382,8 +382,8 @@ void MenuLook::worlds(float a) {
     if (n == 0) { fade(1.f); return; }
     { // how many are on
         const std::string s = v.worldsOn == n ? "ALL ON" : std::to_string(v.worldsOn) + " OF " + std::to_string(n) + " ON";
-        if (pt) text(REG, s, x0, y0 + 62, 36, hex(0xffffff, 0.8f), -1, 0.1f);
-        else text(REG, s, x0 + tw + 60, y0 - 2, 36, hex(0xffffff, 0.8f), -1, 0.1f);
+        if (pt) text(REG, s, x0, y0 + 62, 36, tone(0xffffff, 0.8f), -1, 0.1f);
+        else text(REG, s, x0 + tw + 60, y0 - 2, 36, tone(0xffffff, 0.8f), -1, 0.1f);
     }
     back(pt ? x0 + 11 : 80, pt ? TOP + 20 : y0 - 30);
     const Menu::WorldRows q = m.worldRows();
@@ -423,13 +423,13 @@ void MenuLook::worlds(float a) {
     const View::World& u = v.worlds[(size_t)std::clamp(v.world, 0, n - 1)];
     const float in = lerpf(0.45f, 1.f, ss(0.f, 0.14f, v.worldAge)), lit = at[(size_t)std::clamp(v.world, 0, n - 1)].l, wide = VW - 2 * x0;
     fade(a * in);
-    const float nw = fitText(BOLD, u.name, x0, wordsY, pt ? 68 : 70, pt ? 0.72f * wide : 900.f, mixc(hex(0xb9b6cc), u.col, lit), 0.04f, 0.6f);
+    const float nw = fitText(BOLD, u.name, x0, wordsY, pt ? 68 : 70, pt ? 0.72f * wide : 900.f, mixc(tone(0xb9b6cc), readable(u.col), lit), 0.04f, 0.6f);
     fade(a);
     const float sx = x0 + nw + 40;
     if (v.worldsNo > 0.f) text(REG, "ONE MUST STAY ON", pt ? x0 : sx + 130, pt ? wordsY + 116 : wordsY, 34, withA(GOLD, ss(0.f, 0.25f, v.worldsNo)), -1, 0.08f);
-    text(BOLD, u.on ? "ON" : "OFF", sx, wordsY, 40, u.on ? WHITE : hex(0xffffff, DIM), -1, 0.1f);
+    text(BOLD, u.on ? "ON" : "OFF", sx, wordsY, 40, u.on ? WHITE : tone(0xffffff, DIM), -1, 0.1f);
     fade(a * in);
-    text(REG, dots(REG, u.variants, 28, 0.06f, wide), x0, wordsY + 50, 28, hex(0xffffff, 0.75f), -1, 0.06f);
+    text(REG, dots(REG, u.variants, 28, 0.06f, wide), x0, wordsY + 50, 28, tone(0xffffff, 0.75f), -1, 0.06f);
     fade(a);
     if (touch()) {
         float bx = x0;

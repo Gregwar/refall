@@ -10,7 +10,7 @@
 #include "text.hpp"
 
 namespace {
-const Col WHITE = hex(0xffffff), GOLD = hex(0xffcf6b), GREY = hex(0x706e88);
+const Tone WHITE{0xffffff}, GOLD{0xffcf6b}, GREY{0x706e88};
 constexpr float TIGHT = 0.185f, WIDE_TIGHT = 0.10f; // how fast the arm winds in, close and with the whole voyage in view
 constexpr float APART = 132.f / 45.f;               // close, from a level to the next: in planets' radii, as seen
 constexpr float WIDE_TURNS = 14.f, WIDE_APART = 100.f; // the whole voyage: how far round it winds (radians), the most from a level to the next
@@ -144,7 +144,7 @@ void MenuLook::way(float on) {
         const float ahead = (d >= -0.05f && d < 5.f ? 1.f - d / 5.f : 0.f) * (1.f - wideE_);
         const float a = std::max(done ? 0.92f : 0.22f, 0.70f * ahead) * ss(0.16f, 0.24f, w.s) * past(d);
         // (whole inks on the ground's colour: no beads where two bits meet)
-        if (a > 0.02f) line(q.x, q.y, w.x, w.y, std::max(done ? 2.4f : 1.6f, ((done ? 5.f : 2.6f) + 2.f * ahead) * std::min(1.4f, w.s)), mixc(hex(0x2f2378), done ? hex(0xe9e2ff) : hex(0xa99be8), a));
+        if (a > 0.02f) line(q.x, q.y, w.x, w.y, std::max(done ? 2.4f : 1.6f, ((done ? 5.f : 2.6f) + 2.f * ahead) * std::min(1.4f, w.s)), mixc(tone(0x2f2378), done ? tone(0xe9e2ff) : tone(0xa99be8), a));
         q = w;
         at = to;
     }
@@ -266,7 +266,7 @@ void MenuLook::planets(float on, float here) {
         flush();
         if (a.next > 0.f) { // (a slow ring of light from the one to beat, now and then; from the whole voyage, out past the white circle)
             const float w = std::fmod(v.t, 2.6f) / 2.6f;
-            p.ring(x, y, q.r * (1.02f + lerpf(0.62f, 2.3f, wideE_) * ss(0.f, 1.f, w)) * k, std::max(lerpf(1.6f, 3.2f, wideE_), 0.07f * q.r * (1.f - w)) * k, withA(hex(0xffdf8a), 0.75f * a.next * (1.f - w) * ss(0.f, 0.12f, w)));
+            p.ring(x, y, q.r * (1.02f + lerpf(0.62f, 2.3f, wideE_) * ss(0.f, 1.f, w)) * k, std::max(lerpf(1.6f, 3.2f, wideE_), 0.07f * q.r * (1.f - w)) * k, withA(tone(0xffdf8a), 0.75f * a.next * (1.f - w) * ss(0.f, 0.12f, w)));
         }
         if (q.comes) // its colours come: a ring of light goes out from it
             p.ring(x, y, q.r * (1.2f + 1.5f * a.lit) * k, 3.f * k, withA(mixc(palette(l.col), WHITE, 0.5f), 0.8f * std::sin(PI * a.lit)));
@@ -291,7 +291,7 @@ void MenuLook::marks(float on) {
     { // the speed, sliding with the cursor, inside the frame
         const std::string x = carddiff::ratio(v.levels[(size_t)v.level].speed);
         const float size = figure(), half = 0.5f * width(BOLD, x, size, 0.04f), at = x0 + g * std::clamp(go(), 0.f, (float)(n() - 1));
-        text(BOLD, x, std::clamp(at, 24.f + half, VW - 24.f - half), y + 22.f + 0.72f * size, size, carddiff::heat(ease(8000, v.levels[(size_t)v.level].heat, 12.f)), 0, 0.04f);
+        text(BOLD, x, std::clamp(at, 24.f + half, VW - 24.f - half), y + 22.f + 0.72f * size, size, readable(carddiff::heat(ease(8000, v.levels[(size_t)v.level].heat, 12.f))), 0, 0.04f);
     }
     for (int i = 0; i < n(); i++) {
         const Level& l = v.levels[(size_t)i];
@@ -301,11 +301,11 @@ void MenuLook::marks(float on) {
         if (l.cleared) {
             disc(x, y, r * lerpf(0.7f, 1.f, a_.lit), mixc(GREY, own, a_.lit));
         } else {
-            const Col c = mixc(GREY, hex(0xffe6a6), a_.next);
-            if (a_.next > 0.f) disc(x, y, r + 4.f * a_.next * (0.72f + 0.28f * std::sin(v.t * 2.6f)), hex(0xffe6a6, 0.28f));
+            const Col c = mixc(GREY, tone(0xffe6a6), a_.next);
+            if (a_.next > 0.f) disc(x, y, r + 4.f * a_.next * (0.72f + 0.28f * std::sin(v.t * 2.6f)), tone(0xffe6a6, 0.28f));
             disc(x, y, r, c);
         }
-        if (s > 0.01f) p.ring(X(x), Y(y), (r + 6.5f) * k, 2.6f * k, hex(0xffffff, s));
+        if (s > 0.01f) p.ring(X(x), Y(y), (r + 6.5f) * k, 2.6f * k, tone(0xffffff, s));
     }
     fade(on);
 }
@@ -325,7 +325,7 @@ void MenuLook::top(float a) {
     for (int d = 0; d < DIFF_COUNT; d++) {
         const float s = ease(7610 + d, d == v.diff ? 1.f : 0.f, 14.f);
         fade(a * std::max(all, s > 0.5f ? 1.f : 0.f));
-        const float w = text(s > 0.5f ? BOLD : REG, difficultyName(d), lerpf(d == v.diff ? x0 : x, x, all), y, pt ? 38 : sz, hex(0xffffff, lerpf(0.6f, 1.f, s)), -1, 0.12f);
+        const float w = text(s > 0.5f ? BOLD : REG, difficultyName(d), lerpf(d == v.diff ? x0 : x, x, all), y, pt ? 38 : sz, tone(0xffffff, lerpf(0.6f, 1.f, s)), -1, 0.12f);
         const float at = lerpf(d == v.diff ? x0 : x, x, all);
         if (all > 0.7f || d == v.diff) hit(at - 13, y - 60, w + (pt ? 26 : 46), 92, Menu::T_DIFFICULTY, d);
         x += w + (pt ? 26 : 46);
@@ -334,12 +334,12 @@ void MenuLook::top(float a) {
     fade(a * (pt ? 1.f - all : 1.f));
     if (v.bestRun > 0) {
         const float w = text(BOLD, text::thousands(v.bestRun), VW - edge, y, sz, WHITE, 1, 0.02f);
-        text(REG, "BEST RUN", VW - edge - w - 20, y, 30, hex(0xffffff, 0.75f), 1, 0.12f);
+        text(REG, "BEST RUN", VW - edge - w - 20, y, 30, tone(0xffffff, 0.75f), 1, 0.12f);
     }
     // how many are beaten
     fade(a);
     {
-        const float w = text(REG, "/ " + std::to_string(n()) + " CLEARED", VW - edge, y + 56, 30, hex(0xffffff, 0.75f), 1, 0.12f);
+        const float w = text(REG, "/ " + std::to_string(n()) + " CLEARED", VW - edge, y + 56, 30, tone(0xffffff, 0.75f), 1, 0.12f);
         text(BOLD, std::to_string(v.cleared), VW - edge - w - 12, y + 56, 36, WHITE, 1, 0.02f);
     }
 }
@@ -348,18 +348,18 @@ void MenuLook::words(float x, float y, float w) {
     const Level& l = v.levels[(size_t)v.level];
     const float in = lerpf(0.5f, 1.f, ss(0.f, 0.16f, v.levelAge)), f0 = fade_;
     const float nw = text(LIGHT, std::to_string(v.level + 1), x - 4, y, 92, WHITE, -1, 0.06f);
-    const float of = text(LIGHT, "/ " + std::to_string(n()), x + nw + 24, y, 54, hex(0xffffff, 0.8f), -1, 0.04f);
+    const float of = text(LIGHT, "/ " + std::to_string(n()), x + nw + 24, y, 54, tone(0xffffff, 0.8f), -1, 0.04f);
     if (wideE_ > 0.f) { // (the marks gone, the speed is here)
         fade(f0 * ss(0.4f, 0.9f, wideE_));
-        text(BOLD, carddiff::ratio(l.speed), x + nw + 24 + of + 40, y, 50, carddiff::heat(l.heat), -1, 0.04f);
+        text(BOLD, carddiff::ratio(l.speed), x + nw + 24 + of + 40, y, 50, readable(carddiff::heat(l.heat)), -1, 0.04f);
     }
     fade(f0 * in);
-    fitText(BOLD, l.universe, x, y + 122, 74, w * lerpf(1.f, 0.88f, wideE_), palette(l.col), 0.04f, 0.55f);
+    fitText(BOLD, l.universe, x, y + 122, 74, w * lerpf(1.f, 0.88f, wideE_), readable(palette(l.col)), 0.04f, 0.55f);
     fitText(REG, l.song, x, y + 190, 46, w, WHITE, 0.01f, 0.7f);
-    fitText(REG, l.artist, x, y + 240, 36, w, hex(0xffffff, 0.75f), 0.02f);
+    fitText(REG, l.artist, x, y + 240, 36, w, tone(0xffffff, 0.75f), 0.02f);
     if (l.cleared) text(BOLD, "BEST " + text::thousands(l.best), x, y + 324, 36, WHITE, -1, 0.05f);
     else if (l.next) text(BOLD, "NEXT", x, y + 324, 36, GOLD, -1, 0.14f);
-    else text(REG, "NOT CLEARED YET", x, y + 324, 34, hex(0xffffff, 0.75f), -1, 0.08f);
+    else text(REG, "NOT CLEARED YET", x, y + 324, 34, tone(0xffffff, 0.75f), -1, 0.08f);
     fade(f0);
 }
 

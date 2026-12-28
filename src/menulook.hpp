@@ -112,8 +112,8 @@ private:
     void rect(float x, float y, float w, float h, Col c, float r = 0.f) { p.rrect(X(x), Y(y), w * k, h * k, r * k, c, 1.f); }
     // a frame round what goes together, gold as it is the chosen one (`on` 0 to 1)
     void card(float x, float y, float w, float h, float on, float a = 1.f) {
-        rect(x, y, w, h, Col{1, 1, 1, a * (0.04f + 0.05f * on)}, 26);
-        p.rrectLine(X(x), Y(y), w * k, h * k, 26 * k, (3.f + 2.f * on) * k, mixc(Col{1, 1, 1, 0.22f * a}, hex(0xffcf6b, a), on), 1.f);
+        rect(x, y, w, h, tone(0xffffff, a * (0.04f + 0.05f * on)), 26);
+        p.rrectLine(X(x), Y(y), w * k, h * k, 26 * k, (3.f + 2.f * on) * k, mixc(tone(0xffffff, 0.22f * a), tone(0xffcf6b, a), on), 1.f);
     }
     void disc(float x, float y, float r, Col c) { p.circle(X(x), Y(y), r * k, c, 1.f); }
     void line(float x0, float y0, float x1, float y1, float w, Col c) { p.line(X(x0), Y(y0), X(x1), Y(y1), w * k, c); }
@@ -149,7 +149,7 @@ private:
     // ---- what moves
     std::unordered_map<int, float> eased_;
     float ease(int id, float target, float rate = 12.f); // a value easing to its target (`id` its own); the first time it is there at once
-    static Col lighten(Col c, float a) { return mixc(c, Col{1, 1, 1, c.a}, a); }
+    static Col lighten(Col c, float a) { return mixc(c, tone(0xffffff, c.a), a); }
     static float ss(float a, float b, float x) { return smoothstepf(a, b, x); }
     struct Spring {
         float x = 0, vel = 0;
@@ -228,6 +228,7 @@ private:
     struct Arm { vec2 c; float r, squash, at, tight, heart; }; // the galaxy: its heart, the chosen level's distance and angle, how fast it winds in
     void galaxy(const Arm& a, float farFrom, float farTo, float slide, float show);
     void make(); // (the programs, once)
+    bool pale_ = true; // (the planets drawn on the menu's own ground)
     GLuint bodyP_ = 0, logoP_ = 0, galaxyP_ = 0, vao_ = 0, quad_ = 0, inst_ = 0;
     struct Star { float x, y; };
     std::vector<Star> stars_;
