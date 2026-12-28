@@ -25,10 +25,17 @@ float hash1(float n) { return hash(vec2(n, n * 0.371 + 17.13)); }
 // the hashes of its cell's four corners (the same as below, to a half float's precision; beyond, worked out here)
 uniform highp sampler2D uNoise;
 float vnoise(vec2 p) {
+#ifdef FOLD // (a light machine: beyond it, folded back: nothing worked out, much less for the driver to compile)
+    p = 255.0 - abs(mod(p + 255.0, 1020.0) - 510.0);
+#endif
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
+#ifdef FOLD
+    vec4 h = texelFetch(uNoise, ivec2(i) + 256, 0);
+#else
     vec4 h = all(lessThan(abs(i + 0.5), vec2(256.0))) ? texelFetch(uNoise, ivec2(i) + 256, 0)
         : vec4(hash(i), hash(i + vec2(1, 0)), hash(i + vec2(0, 1)), hash(i + vec2(1, 1)));
+#endif
     return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 #else
@@ -1677,7 +1684,7 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
 // many registers that an integrated GPU runs it on half as many pixels at once)
 inline std::string worldPass(int pass, int stage = -1) {
     std::string s = WORLD_FS_SRC;
-    s.insert(s.find('\n') + 1, std::string("#define WORLD_PASS ") + std::to_string(pass) + "\n" + (pass != 4 ? "#define NOISE_TABLE\n" : "") +
+    s.insert(s.find('\n') + 1, std::string("#define WORLD_PASS ") + std::to_string(pass) + "\n" + (pass != 4 ? "#define NOISE_TABLE\n" : "") + (pass != 4 && gfx::light() ? "#define FOLD\n" : "") +
                                     (stage >= 0 ? "#define ONLY_STAGE " + std::to_string(stage) + "\n" : std::string()));
     return s;
 }
