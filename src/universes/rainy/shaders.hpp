@@ -138,6 +138,7 @@ uniform vec2 uRes;
 uniform sampler2D uCity, uBlur, uWater, uMist;
 uniform vec3 uMistTint, uFrame, uFrameRim;
 uniform float uMistA, uLens, uSpec, uMullions;
+uniform float uShade;   // the middle pane, the well: how much darker than the others, 0..1
 uniform float uFog;     // the teardown: the whole pane misting over, 0..1
 void main() {
     vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
@@ -181,6 +182,9 @@ void main() {
         inside += vec3(spec);
         c = mix(c, inside, wet * (1.0 - 0.45 * hud));
     }
+
+    // the well's pane a little darker, so that the pieces stand out from the lights
+    c *= 1.0 - uShade * (1.0 - smoothstep(5.0, 5.2, abs(w.x)));
 
     // the window frame: two thin mullions along the well's sides, the bottom rail, the sill in the room below
     float fr = 0.0;

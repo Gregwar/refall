@@ -1552,6 +1552,7 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progGlass_, "uLens", 0.9f);
     set1f(progGlass_, "uSpec", 0.5f + 0.2f * wp);
     set1f(progGlass_, "uMullions", bare_ ? 0.f : 1.f);
+    set1f(progGlass_, "uShade", bare_ ? 0.f : 0.48f * (1.f - saturate(brkDry_))); // (a drop turns its lights down already)
     ugl::drawFullscreen();
 
     // ---- The pieces, the ghost.
