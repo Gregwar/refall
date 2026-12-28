@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 #include "layout.hpp"
 #include "ugl.hpp"
@@ -17,8 +19,8 @@ uniform float uRound; // and how far round it the shift dies away
 uniform vec2 uShift;
 void main() {
     vec2 p = gl_FragCoord.xy, out_ = max(max(uWell.xy - p, p - uWell.zw), 0.0) / uRound;
-    vec2 k = 1.0 - smoothstep(0.0, 1.0, out_);
-    frag = vec4(texture(uPic, (p - uShift * k.x * k.y) * uTexel).rgb, 1.0);
+    vec2 k = 1.0 - smoothstep(0.0, 1.0, out_); // (sideways: all the well's column, whose frame may go up to the screen's edge)
+    frag = vec4(texture(uPic, (p - vec2(uShift.x, uShift.y * k.y) * k.x) * uTexel).rgb, 1.0);
 }
 )";
 
@@ -39,6 +41,10 @@ WellShake::~WellShake() {
 
 void WellShake::init() {
     prog_ = ugl::program(ugl::FULLSCREEN_VS, FS, "well shake");
+    if (!prog_) return;
+    // drawn once with the states of play: no driver builds it at the first knock
+    room(8, 8);
+    paint(8, 8, 0, 0, 8, 8, vec4(2.f, 2.f, 6.f, 6.f), 1.f, vec2{0.f, 0.f});
 }
 
 void WellShake::room(int w, int h) {
@@ -118,14 +124,22 @@ void WellShake::draw(int w, int h, const std::function<vec2(const vec3&)>& proje
     if (!prog_ || level_ == OFF) return;
     const vec2 a = project({-5.f, -10.f, 0.f}), b = project({5.f, 10.f, 0.f});
     const float cell = (b.x - a.x) / 10.f;
-    const vec2 shift{at_.x * cell, at_.y * cell};
+    static const char* held = std::getenv("REFALL_TEST_SHAKE"); // ("X,Y": held there, in cells, to look at its edges)
+    vec2 at = at_;
+    if (held) std::sscanf(held, "%f,%f", &at.x, &at.y);
+    const vec2 shift{at.x * cell, at.y * cell};
     if (cell <= 0.f || std::max(std::fabs(shift.x), std::fabs(shift.y)) < 0.25f) return;
     const float round = ROUND * cell;
     const float x0 = a.x - (side + 0.1f) * cell, x1 = b.x + (side + 0.1f) * cell, y0 = h - a.y - (side + 0.1f) * cell, y1 = h - b.y + (top + 0.1f) * cell;
-    const int rx = std::clamp((int)(x0 - round) - 1, 0, w), ry = std::clamp((int)(y0 - round) - 1, 0, h);
-    const int rw = std::clamp((int)(x1 + round) + 2, rx, w) - rx, rh = std::clamp((int)(y1 + round) + 2, ry, h) - ry;
+    const bool column = std::fabs(shift.x) >= 0.05f;
+    const int rx = std::clamp((int)(x0 - round) - 1, 0, w), ry = column ? 0 : std::clamp((int)(y0 - round) - 1, 0, h);
+    const int rw = std::clamp((int)(x1 + round) + 2, rx, w) - rx, rh = (column ? h : std::clamp((int)(y1 + round) + 2, ry, h)) - ry;
     if (rw <= 0 || rh <= 0) return;
     room(w, h);
+    paint(w, h, rx, ry, rw, rh, vec4(x0, y0, x1, y1), round, shift);
+}
+
+void WellShake::paint(int w, int h, int rx, int ry, int rw, int rh, const vec4& well, float round, const vec2& shift) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex_);
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, rx, ry, rx, ry, rw, rh);
@@ -137,7 +151,7 @@ void WellShake::draw(int w, int h, const std::function<vec2(const vec3&)>& proje
     glUseProgram(prog_);
     ugl::set1i(prog_, "uPic", 0);
     ugl::set2f(prog_, "uTexel", 1.f / w, 1.f / h);
-    ugl::set4f(prog_, "uWell", x0, y0, x1, y1);
+    ugl::set4f(prog_, "uWell", well.x, well.y, well.z, well.w);
     ugl::set1f(prog_, "uRound", round);
     ugl::set2f(prog_, "uShift", shift.x, shift.y);
     ugl::drawFullscreen();

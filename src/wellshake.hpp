@@ -3,7 +3,7 @@
 // landing on its own; knocked sideways by a piece brought against its left or right wall, or pushed into it again. A short
 // knock, back in place within a quarter of a second. OPTIONS > WELL SHAKE says how strong, or off.
 // The host does it over the finished picture, without the universe knowing: the well and its frame are redrawn a few pixels
-// away, from a copy; round them the shift dies away over a cell, so nothing is uncovered and the scenery, HOLD, NEXT and the
+// away, from a copy; round them (sideways, on each side of its column) the shift dies away over a cell, so nothing is uncovered and the scenery, HOLD, NEXT and the
 // HUD's letters stay where they are.
 #include <functional>
 
@@ -26,6 +26,7 @@ public:
     void draw(int w, int h, const std::function<vec2(const vec3&)>& project, float side, float top);
 
 private:
+    void paint(int w, int h, int rx, int ry, int rw, int rh, const vec4& well, float round, const vec2& shift);
     void knock(float x, float y); // (cells, at its furthest)
     int level_ = MEDIUM;
     vec2 at_, speed_; // where the well is (cells, y up), and how fast it goes
