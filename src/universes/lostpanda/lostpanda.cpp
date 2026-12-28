@@ -384,6 +384,8 @@ void LostPandaUniverse::resize(int width, int height) {
     for (ugl::Target* t : {&worldT_, &lastT_}) { t->bind(); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     // (every program drawn once into its target now: some come only far along the way, not to be built there)
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, 0); // (not the target drawn into: the web refuses that draw)
     for (GLuint p : {progWorld_, progWorldCity_, progWorldCountry_}) ugl::warm(p, worldT_.fbo);
     for (GLuint p : {progFront_, progNear_, progComp_, progVeil_}) ugl::warm(p, sceneT_.fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
