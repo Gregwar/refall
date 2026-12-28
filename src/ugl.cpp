@@ -869,8 +869,9 @@ GLuint program(const char* vs, const char* fs, const char* name, bool check) {
     std::string rolled;
     static const char* roll = std::getenv("REFALL_ROLL") ? std::getenv("REFALL_ROLL")
 #ifdef REFALL_XBOX
-        // (each looked at, with and without: LOST PANDA's city went black, CORAL REEF's blocks turned to rings)
-        : "megacity sky,mycelium sky,orbital sky,gianttree sky,shadow model";
+        // (each looked at, with and without: LOST PANDA's city went black, CORAL REEF's blocks turned to rings; TIDE POOL's fifteen
+        // stages seen each)
+        : "megacity sky,mycelium sky,orbital sky,gianttree sky,shadow model,fluo wall,tidepool world";
 #else
         : nullptr;
 #endif
