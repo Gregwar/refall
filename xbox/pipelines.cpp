@@ -164,7 +164,9 @@ std::vector<char> read(const std::string& name) {
 // create: makes it, from a blob or from nothing.
 template <class F> HRESULT make(const std::string& name, void** out, F&& create) {
     const auto t0 = std::chrono::steady_clock::now();
+    FIRST("make");
     const std::vector<char> had = read(name);
+    FIRST("make: read");
     if (!had.empty()) {
         D3D12_CACHED_PIPELINE_STATE c = {had.data(), had.size()};
         if (SUCCEEDED(create(c))) {
@@ -175,6 +177,7 @@ template <class F> HRESULT make(const std::string& name, void** out, F&& create)
         }
     }
     const HRESULT hr = create(D3D12_CACHED_PIPELINE_STATE{nullptr, 0});
+    FIRST("make: made");
     const double ms = msSince(t0);
     double bytes = 0;
     if (SUCCEEDED(hr) && out && *out) {
@@ -183,6 +186,7 @@ template <class F> HRESULT make(const std::string& name, void** out, F&& create)
             bytes = (double)b->GetBufferSize();
             writer().add(name, b);
         }
+        FIRST("make: blob");
     }
     std::lock_guard<std::mutex> l(g_lock);
     g_count.made++;
@@ -205,11 +209,24 @@ MakeRoot o_root;
 MakeResource o_resource;
 Pages o_resident, o_evict;
 
+// (REFALL_PIPELINES: a mask of what is met, to look for a fault: 1 pipelines, 2 streams, 4 roots, 8 resources, 16 had back,
+// 32 put away; 64: the pipelines passed on as they are, 128: each kind of call told the first time)
+int g_mask = 63;
+void first(const char* what, bool& told) {
+    if (told || !(g_mask & 128)) return;
+    told = true;
+    std::printf("[d3d] first: %s\n", what);
+    std::fflush(stdout);
+}
+#define FIRST(what) do { static bool told = false; first(what, told); } while (0)
+
 void slow(const char* what, unsigned n, double ms) {
     if (ms > 4.0) std::printf("[d3d] %s (%u): %.0f ms\n", what, n, ms);
 }
 
 HRESULT STDMETHODCALLTYPE pipeline(ID3D12Device* d, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* p, REFIID id, void** out) {
+    FIRST("pipeline");
+    if (g_mask & 64) return o_pipeline(d, p, id, out);
     Hash h;
     add(h, p->pRootSignature);
     for (const D3D12_SHADER_BYTECODE* s : {&p->VS, &p->PS, &p->DS, &p->HS, &p->GS}) add(h, *s);
@@ -237,6 +254,8 @@ HRESULT STDMETHODCALLTYPE pipeline(ID3D12Device* d, const D3D12_GRAPHICS_PIPELIN
 
 // The same as a stream of its parts, each its kind then its data, on 8 bytes. One of a kind not known here: made as asked.
 HRESULT STDMETHODCALLTYPE stream(ID3D12Device2* d, const D3D12_PIPELINE_STATE_STREAM_DESC* s, REFIID id, void** out) {
+    FIRST("stream");
+    if (g_mask & 64) return o_stream(d, s, id, out);
     Hash h;
     std::vector<char> copy((const char*)s->pPipelineStateSubobjectStream, (const char*)s->pPipelineStateSubobjectStream + s->SizeInBytes);
     size_t at = 0, cached = 0;
@@ -289,6 +308,7 @@ HRESULT STDMETHODCALLTYPE stream(ID3D12Device2* d, const D3D12_PIPELINE_STATE_ST
 }
 
 HRESULT STDMETHODCALLTYPE root(ID3D12Device* d, UINT node, const void* blob, SIZE_T n, REFIID id, void** out) {
+    FIRST("root");
     const HRESULT hr = o_root(d, node, blob, n, id, out);
     if (SUCCEEDED(hr) && out && *out) {
         Hash h;
@@ -300,18 +320,21 @@ HRESULT STDMETHODCALLTYPE root(ID3D12Device* d, UINT node, const void* blob, SIZ
 }
 HRESULT STDMETHODCALLTYPE resource(ID3D12Device* d, const D3D12_HEAP_PROPERTIES* p, D3D12_HEAP_FLAGS f, const D3D12_RESOURCE_DESC* r, D3D12_RESOURCE_STATES s,
                                    const D3D12_CLEAR_VALUE* c, REFIID id, void** out) {
+    FIRST("resource");
     const auto t0 = std::chrono::steady_clock::now();
     const HRESULT hr = o_resource(d, p, f, r, s, c, id, out);
     slow("a resource made", (unsigned)(r->Width * r->Height / 1024), msSince(t0));
     return hr;
 }
 HRESULT STDMETHODCALLTYPE resident(ID3D12Device* d, UINT n, ID3D12Pageable* const* o) {
+    FIRST("had back");
     const auto t0 = std::chrono::steady_clock::now();
     const HRESULT hr = o_resident(d, n, o);
     slow("had back", n, msSince(t0));
     return hr;
 }
 HRESULT STDMETHODCALLTYPE evict(ID3D12Device* d, UINT n, ID3D12Pageable* const* o) {
+    FIRST("put away");
     const auto t0 = std::chrono::steady_clock::now();
     const HRESULT hr = o_evict(d, n, o);
     slow("put away", n, msSince(t0));
@@ -326,7 +349,8 @@ template <class T> T swap(void** table, int at, T ours) {
 } // namespace
 
 void xboxPipelines(const std::string& folder) {
-    if (const char* v = getenv("REFALL_PIPELINES"); v && !std::strcmp(v, "0")) return;
+    if (const char* v = getenv("REFALL_PIPELINES")) g_mask = std::atoi(v);
+    if (!g_mask) return;
     ID3D12Device* d = nullptr; // (kept)
     if (FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&d)))) { std::printf("[d3d] no device\n"); return; }
     std::error_code ec;
@@ -354,12 +378,13 @@ void xboxPipelines(const std::string& folder) {
         return ours;
     };
     void** t = table(d, d2 ? 48 + 60 : 44); // (the interfaces after ID3D12Device2, up to those of today, are in the same table)
-    o_pipeline = swap(t, 10, (MakePipeline)pipeline);
-    o_root = swap(t, 16, (MakeRoot)root);
-    o_resource = swap(t, 27, (MakeResource)resource);
-    o_resident = swap(t, 34, (Pages)resident);
-    o_evict = swap(t, 35, (Pages)evict);
-    if (d2) o_stream = swap((void*)d2 == (void*)d ? t : table(d2, 48 + 60), 47, (MakeStream)stream);
+    if (g_mask & 128) std::printf("[d3d] the device %p, its second %p, tables %p %p\n", (void*)d, (void*)d2, (void*)t, d2 ? *(void**)d2 : nullptr);
+    if (g_mask & 1) o_pipeline = swap(t, 10, (MakePipeline)pipeline);
+    if (g_mask & 4) o_root = swap(t, 16, (MakeRoot)root);
+    if (g_mask & 8) o_resource = swap(t, 27, (MakeResource)resource);
+    if (g_mask & 16) o_resident = swap(t, 34, (Pages)resident);
+    if (g_mask & 32) o_evict = swap(t, 35, (Pages)evict);
+    if (d2 && (g_mask & 2)) o_stream = swap((void*)d2 == (void*)d ? t : table(d2, 48 + 60), 47, (MakeStream)stream);
 }
 
 void xboxPipelinesTell(const char* when) {
