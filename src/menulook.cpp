@@ -413,7 +413,7 @@ void MenuLook::draw() {
     const bool voyaging = there(Menu::CAMPAIGN) > 0.f && n() > 0;
     if (voyaging) behind();
     else { was_ = v.screen; drift_ = 0.f; }
-    ringedPlanet(cam_.now.x * U, cam_.now.y * U, cam_.now.s, v.intro);
+    logo(cam_.now.x * U, cam_.now.y * U, cam_.now.s, v.intro);
     const auto shows = [&](Menu::Screen at) { live_ = s == at && near_(at) > 0.8f; };
     shows(Menu::CAMPAIGN);
     if (voyaging) voyage(near_(Menu::CAMPAIGN));

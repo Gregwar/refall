@@ -1,11 +1,11 @@
 #pragma once
 // How the menu looks (Menu: its state, its keys): a flat galaxy under a soft light. One deep violet ground, a few stars,
-// the game's ringed planet and plain words; the camera leaves the planet for each screen. The Voyage is the galaxy's arm:
+// the game's planet and plain words; the camera leaves the planet for each screen. The Voyage is the galaxy's arm:
 // every level a little planet on it, the camera close to the one chosen, or back far enough to hold them all (`wide`).
 // It only draws, from a View of the menu filled each frame, and moves with the menu's music.
 //   menulook.cpp   the view, the words, the screens but the Voyage's
 //   menuspace.cpp  the planets, the stars, the galaxy (OpenGL)
-//   menulogo.cpp   the game's logo, the ringed planet
+//   menulogo.cpp   the game's logo: the planet, its three pieces
 //   menunebula.cpp the flat nebula behind them
 //   menuvoyage.cpp the Voyage's screen
 #include <string>
@@ -170,7 +170,7 @@ private:
     static Menu::Screen placeOf(Menu::Screen s) { return s == Menu::GAMEPAD || s == Menu::GRAPHICS || s == Menu::HANDLING ? Menu::OPTIONS : s; }
     float there(Menu::Screen s) const; // how far the camera is at a place
     float near_(Menu::Screen s) const; // how much its words show on the way (the ones left first, then the ones reached)
-    Pose rest(Menu::Screen s) const;   // where the ringed planet is on a screen
+    Pose rest(Menu::Screen s) const;   // where the logo's planet is on a screen
     // the plane in which a page laid out for the camera at `at` shows, the camera being at `now`
     void pagePlane(const Pose& now, const Pose& at) { k = U * now.s / at.s; ox = U * now.x - at.x * k; oy = U * now.y - at.y * k; }
 
@@ -222,7 +222,7 @@ private:
     int facesFor_ = 0;              // how many levels it is made for at least
     GLuint faceP_ = 0, facesTex_ = 0, facesFbo_ = 0;
     void shadow(float x, float y, float r, float a); // a soft one, on the ground
-    void ringedPlanet(float cx, float cy, float s, float opening); // the game's logo (menulogo.cpp)
+    void logo(float cx, float cy, float s, float opening); // the game's logo (menulogo.cpp)
     void makeLogo();
     void stars();
     struct Arm { vec2 c; float r, squash, at, tight, heart; }; // the galaxy: its heart, the chosen level's distance and angle, how fast it winds in

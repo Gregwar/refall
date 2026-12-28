@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""The REFALL logo drawn at any size, for the icons, the README and the videos: the ringed planet of the game's menu
-(src/menulogo.cpp, the same model), a banded blue planet, a wide gold ring round it and pieces of the game standing just
-over the ring, their shadows on it, with the word letter-spaced under it. Two looks: "color" (the logo) and "outline" (its
-white contours only, to lay over a picture). The icon is the planet and its ring closer, steeper, to fill the square, with
-fewer and larger pieces the smaller it is.
+"""The REFALL logo drawn at any size, for the icons, the README and the videos: the planet of the game's menu
+(src/menulogo.cpp, the same model), banded and blue, three pieces of the game going round it, each with a thin trail of its
+colour behind it, and the word letter-spaced under it. Two looks: "color" (the logo) and "outline" (its white contours
+only, to lay over a picture). The icon is the same closer, to fill the square, with fewer and larger pieces the smaller it is.
 
 usage: tools/logo.py OUT.png [--size PX] [--outline]
        tools/logo.py --icon      (all that is kept in the repository: data/icon.png, src/icon.inc, data/refall.ico,
@@ -22,39 +21,39 @@ ICON_SIZES = (16, 32, 48, 64, 128)
 SS = 3  # supersampling
 README_INK = (103, 125, 255, 255)  # the README's word: read on GitHub's light and dark pages alike
 
-GLOBE = 150.0  # the planet's radius (units)
-GOLD, AMBER = (255, 204, 84), (242, 140, 56)
-BLUE, PINK, PURPLE, RED, GREEN = (69, 196, 255), (255, 122, 194), (162, 123, 255), (255, 92, 92), (47, 214, 166)
-T, L, S, O, I = ([(0, 0), (1, 0), (2, 0), (1, 1)], [(0, 0), (1, 0), (2, 0), (2, 1)], [(0, 0), (1, 0), (1, 1), (2, 1)],
-                 [(0, 0), (1, 0), (0, 1), (1, 1)], [(0, 0), (1, 0), (2, 0), (3, 0)])
+GLOBE, WAY, REACH = 162.0, 268.0, 325.0  # the planet's radius, the pieces' way round it, all of it (units)
+GOLD, PINK, GREEN = (255, 204, 84), (255, 122, 194), (47, 214, 166)
+# the pieces: their cells along the way and up, their middle
+T, L, O = (((0, 0), (1, 0), (2, 0), (1, 1)), (1, 0.4)), (((0, 0), (1, 0), (2, 0), (2, 1)), (1, 0.4)), (((0, 0), (1, 0), (0, 1), (1, 1)), (0.5, 0.5))
 
 
 class Scene:
-    """What is drawn: `tilt` turned in the picture, `lean` how much of the ring's top is seen (radians), the ring's `bands`
-    (inner and outer radius, colour), its thickness, the pieces (cells, colour, place on the ring in radians, 0 .. pi the near
-    half), a cell's size, how high they stand, the middle of their way; `bright` how far their faces keep their plain colour (small)."""
+    """What is drawn: `tilt` turned in the picture, `lean` how much of the way's top is seen (radians), the pieces (cells and
+    middle, colour, place on the way, turned on itself, nodding: radians, 0 .. pi the near half), a cell's size, the planet's
+    radius, the way's; a trail's length (radians) and half its width; `bright` how far the faces keep their plain colour (small)."""
 
-    def __init__(self, tilt, lean, bands, pieces, cell, over=17.0, way=None, thick=8.0, seams=True, stripes=3, bright=0.0):
-        self.tilt, self.lean, self.bands, self.pieces, self.cell, self.over = tilt, lean, bands, pieces, cell, over
-        self.way = way or (bands[0][0] + bands[-1][1]) / 2
-        self.thick, self.seams, self.stripes, self.bright = thick, seams, stripes, bright
+    def __init__(self, tilt, lean, pieces, cell, globe=GLOBE, way=WAY, trail=1.75, width=13.0, seams=True, stripes=3, bright=0.0):
+        self.tilt, self.lean, self.pieces, self.cell, self.globe, self.way = tilt, lean, pieces, cell, globe, way
+        self.trail, self.width, self.seams, self.stripes, self.bright = trail, width, seams, stripes, bright
 
 
 def menu(t=0.0):
     """The menu's, `t` seconds into its motion."""
-    return Scene(-0.24, 0.27, [(256, 300, AMBER), (300, 345, GOLD)],
-                 [(c, col, t * 0.11 + k * math.tau / 5 + 0.35) for k, (c, col) in
-                  enumerate(((T, BLUE), (L, PINK), (S, PURPLE), (O, RED), (I, GREEN)))], 30.0)
+    p = []
+    for i, (shape, colour) in enumerate(((T, GOLD), (L, PINK), (O, GREEN))):
+        a = t * 0.24 + i * math.tau / 3 + 0.9
+        p.append((shape, colour, a, a + t * 0.30 + i * 1.3, 0.22 * math.sin(t * 0.45 + i * 2.1)))
+    return Scene(-0.28, 0.34, p, 34.0)
 
 
 def icon_scene(N):
     if N > 80:
-        return Scene(-0.42, 0.36, [(194, 226, AMBER), (226, 262, GOLD)],
-                     [(T, PINK, 1.52), (O, RED, 5.62), (L, GREEN, 2.62)], 36.0, thick=9.0)
+        return Scene(-0.36, 0.42, [(T, GOLD, 2.05, 1.72, 0.05), (L, PINK, 6.10, 0.95, 0.10), (O, GREEN, 4.05, 1.0, -0.05)], 41.0,
+                     globe=156.0, way=226.0, trail=1.6, width=15.0, bright=0.30)
     if N > 40:
-        return Scene(-0.42, 0.38, [(190, 222, AMBER), (222, 262, GOLD)], [(T, PINK, 1.80), (O, RED, 5.62)], 46.0, thick=11.0)
-    return Scene(-0.42, 0.40, [(188, 262, GOLD)], [(T, PINK, 1.72)] if N > 20 else [(O, PINK, 1.35)], 62.0 if N > 20 else 78.0,
-                 over=12.0, thick=14.0, seams=False, stripes=2, bright=0.45)
+        return Scene(-0.36, 0.42, [(T, GOLD, 2.05, 1.72, 0.05), (O, PINK, 5.95, 1.15, 0.05)], 50.0, globe=160.0, way=222.0, trail=2.2, width=19.0, bright=0.45)
+    return Scene(-0.40, 0.42, [(T if N > 20 else O, GOLD, 1.95, 1.65, 0.0)], 66.0 if N > 20 else 84.0, globe=172.0, way=218.0, trail=3.6,
+                 width=26.0, seams=False, stripes=2, bright=0.60)
 
 
 def _smooth(a, b, x):
@@ -67,10 +66,10 @@ def _mix(a, b, k):
 
 
 class _View:
-    """The ring's own frame (along its long axis, toward us, up from its plane) and the picture's (pixels, y down)."""
+    """The way's own frame (along its long axis, toward us, up from its plane) and the picture's (pixels, y down)."""
 
     def __init__(self, scene, cx, cy, k):
-        self.cx, self.cy, self.k = cx, cy, k
+        self.cx, self.cy, self.k, self.globe = cx, cy, k, scene.globe
         self.ct, self.st, self.cl, self.sl = math.cos(scene.tilt), math.sin(scene.tilt), math.cos(scene.lean), math.sin(scene.lean)
         lx, ly, lz = -0.50, 0.62, 0.60  # (x right, y up, z to us)
         x, y = lx * self.ct - ly * self.st, lx * self.st + ly * self.ct
@@ -92,20 +91,19 @@ class _View:
         along = float(p @ self.light)
         if along < 0:
             off = math.sqrt(max(0.0, float(p @ p) - along * along))
-            q = q * _mix((1, 1, 1), (0.42, 0.32, 0.62), float(_smooth(GLOBE + 9, GLOBE - 9, off)))
+            q = q * _mix((1, 1, 1), (0.42, 0.32, 0.62), float(_smooth(self.globe + 9, self.globe - 9, off)))
         return q
 
 
 def _cubes(scene, v):
     """The pieces' cubes, far to near: (depth, middle, axes, half its side, colour)."""
     out = []
-    for i, (cells, colour, a) in enumerate(scene.pieces):
-        turn = a + 0.28 * math.sin(2 * a)  # (along the way, a little toward us)
-        at = np.array([math.cos(a), math.sin(a), 0]) * scene.way
-        along, up, away = np.array([-math.sin(turn), math.cos(turn), 0]), np.array([0, 0, 1.0]), np.array([math.cos(turn), math.sin(turn), 0])
-        wide = max(x for x, _ in cells) + 1
+    for (cells, (mx, my)), colour, a, turn, nod in scene.pieces:
+        at, z = np.array([math.cos(a), math.sin(a), 0]) * scene.way, np.array([0, 0, 1.0])
+        along, over = np.array([math.sin(turn), -math.cos(turn), 0]), np.array([math.cos(turn), math.sin(turn), 0])
+        up, away = z * math.cos(nod) + over * math.sin(nod), over * math.cos(nod) - z * math.sin(nod)
         for x, y in cells:
-            m = at - along * ((x - 0.5 * (wide - 1)) * scene.cell) + up * (scene.over + (y + 0.5) * scene.cell)
+            m = at + along * ((x - mx) * scene.cell) + up * ((y - my) * scene.cell)
             out.append((v.depth(m), m, (along, up, away), (0.468 if scene.seams else 0.502) * scene.cell, colour))
     return sorted(out, key=lambda c: c[0])
 
@@ -127,40 +125,23 @@ def _render(scene, W, H, cx, cy, k):
     qx, qy = (x - cx) / k, (y - cy) / k
     px, py = qx * v.ct + qy * v.st, qy * v.ct - qx * v.st
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    inner, outer = scene.bands[0][0], scene.bands[-1][1]
+    G = scene.globe
 
     def lay(rgb, mask):
         im.alpha_composite(Image.fromarray(np.dstack([np.clip(rgb, 0, 255), mask * 255.0]).astype(np.uint8), "RGBA"))
 
     ex, ey = px, py / v.sl
-    r = np.hypot(ex, ey)
-    along = ex * v.light[0] + ey * v.light[1]
-    dusk = np.where(along < 0, _smooth(GLOBE + 9, GLOBE - 9, np.sqrt(np.maximum(0, r * r - along * along))), 0)
-    shade = np.ones((H, W), np.float32)
-    for cells, _, a in scene.pieces:
-        turn, low = a + 0.28 * math.sin(2 * a), scene.over + 0.35 * scene.cell
-        fx, fy = math.cos(a) * scene.way - v.light[0] * low / v.light[2], math.sin(a) * scene.way - v.light[1] * low / v.light[2]
-        dx, dy = ex - fx, ey - fy
-        bx = np.abs(-dx * math.sin(turn) + dy * math.cos(turn)) - 0.5 * (max(c for c, _ in cells) + 1) * scene.cell
-        by = np.abs(dx * math.cos(turn) + dy * math.sin(turn)) - 0.42 * scene.cell
-        shade *= _smooth(-9, 9, np.hypot(np.maximum(bx, 0), np.maximum(by, 0)) + np.minimum(np.maximum(bx, by), 0))
+    r, at = np.hypot(ex, ey), np.arctan2(ey, ex)
 
-    def band(side):
-        for r0, r1, tone in (reversed(scene.bands) if side < 0 else scene.bands):
-            top = (r >= r0) & (r < r1) & (ey * side >= 0)
-            edge = np.zeros_like(top)
-            for i in range(1, 7):
-                gy = (py - scene.thick * v.cl * i / 6) / v.sl
-                g = np.hypot(px, gy)
-                edge |= (g >= r0) & (g < r1) & (gy * side >= 0)
-            c = np.array(tone, np.float32) * _mix((0.92, 0.84, 0.86), (1, 1, 1), (0.5 + 0.5 * np.cos(np.arctan2(ey, ex) + 2.3))[..., None])
-            c = c * _mix((0.56, 0.36, 0.52), (1, 1, 1), shade[..., None])
-            c = np.where(top[..., None], c, np.array(tone, np.float32) * (0.62, 0.42, 0.50))
-            lay(c * _mix((1, 1, 1), (0.42, 0.30, 0.62), dusk[..., None]), (top | edge).astype(np.float32))
+    def trails(side):  # a line in the way's plane, thinner and fainter the farther behind its piece
+        for _, tone, a, _, _ in scene.pieces:
+            q = np.clip(1 - np.mod(a - at, math.tau) / scene.trail, 0, 1)
+            on = (np.abs(r - scene.way) < scene.width * q ** 0.8) & (ey * side >= 0)
+            lay(_mix(tone, (255, 255, 255), 0.30 * q[..., None] ** 3), on * 0.9 * q ** 1.25)
 
     def planet():
         d = np.hypot(px, py)
-        lx, ly = px / GLOBE, py / GLOBE
+        lx, ly = px / G, py / G
         z = np.sqrt(np.maximum(0, 1 - lx * lx - ly * ly))
         n = np.dstack([lx, ly * v.sl + z * v.cl, z * v.sl - ly * v.cl])
         lat = 0.13 - n[..., 2]
@@ -171,10 +152,7 @@ def _render(scene, W, H, cx, cy, k):
         ln = n @ v.light
         c = c * _mix((0.40, 0.31, 0.72), (1, 1, 1), _smooth(-0.30, 0.80, ln)[..., None])
         c = _mix(c, (255, 243, 220), 0.20 * _smooth(0.72, 1.0, ln)[..., None])
-        s = n * GLOBE - v.light * (n[..., 2:] * GLOBE / v.light[2])
-        g = np.hypot(s[..., 0], s[..., 1])
-        ringed = np.where(n[..., 2] < 0, _smooth(inner - 9, inner + 9, g) * _smooth(outer + 9, outer - 9, g), 0)
-        lay(c * _mix((1, 1, 1), (0.56, 0.45, 0.80), ringed[..., None]), (d <= GLOBE).astype(np.float32))
+        lay(c, (d <= G).astype(np.float32))
 
     cubes = _cubes(scene, v)
 
@@ -185,10 +163,10 @@ def _render(scene, W, H, cx, cy, k):
                 for pts, c in _faces(cube, v):
                     d.polygon(pts, fill=tuple(int(q) for q in np.clip(_mix(c, cube[4], scene.bright), 0, 255)) + (255,))
 
-    band(-1)
+    trails(-1)
     pieces(False)
     planet()
-    band(1)
+    trails(1)
     pieces(True)
     return im
 
@@ -221,24 +199,26 @@ def _word(im, N, word, ink=(255, 255, 255, 255), base=0.80, ss=SS):
 def color(N, word="REFALL", t=0.0, ss=SS):
     """The logo, N x N RGBA on a transparent ground (`t`: seconds into its motion)."""
     n = N * ss
-    im = _shrink(_render(menu(t), n, n, n / 2, 0.40 * n, 0.40 * n / 345), (N, N))
+    im = _shrink(_render(menu(t), n, n, n / 2, 0.40 * n, 0.40 * n / 325), (N, N))
     if word:
         _word(im, N, word, ss=ss)
     return im
 
 
 def outline(N, t=0.0, ss=SS):
-    """Its white contours alone (the planet, the ring's edges, the pieces, the word), as an L image."""
+    """Its white contours alone (the planet, the trails, the pieces, the word), as an L image."""
     n = N * ss
     scene, w = menu(t), max(1, round(0.0058 * n))
-    v = _View(scene, n / 2, 0.40 * n, 0.40 * n / 345)
+    v = _View(scene, n / 2, 0.40 * n, 0.40 * n / 325)
     im = Image.new("L", (n, n), 0)
     d = ImageDraw.Draw(im)
-    a = np.linspace(0, math.pi, 240)
 
-    def ring(side):
-        for r in (scene.bands[0][0], scene.bands[-1][1]):
-            d.line([v.at((r * math.cos(q), side * r * math.sin(q), 0)) for q in a], fill=255, width=w, joint="curve")
+    def trails(side):
+        for _, _, a, _, _ in scene.pieces:
+            way = [a - scene.trail * i / 90 for i in range(91)]
+            for i in range(90):
+                if math.sin(way[i]) * side >= 0:
+                    d.line([v.at((scene.way * math.cos(q), scene.way * math.sin(q), 0)) for q in way[i:i + 2]], fill=int(255 * (1 - i / 90)), width=w)
 
     def pieces(near):
         for cube in _cubes(scene, v):
@@ -247,11 +227,11 @@ def outline(N, t=0.0, ss=SS):
                     d.polygon(pts, fill=0)
                     d.line(pts + pts[:1], fill=255, width=max(1, round(0.7 * w)), joint="curve")
 
-    ring(-1)
+    trails(-1)
     pieces(False)
-    g = GLOBE * v.k
+    g = scene.globe * v.k
     d.ellipse((v.cx - g, v.cy - g, v.cx + g, v.cy + g), fill=0, outline=255, width=w)
-    ring(1)
+    trails(1)
     pieces(True)
     out = Image.new("RGBA", (N, N), (255, 255, 255, 0))
     out.putalpha(im.resize((N, N), Image.BOX))
@@ -260,17 +240,17 @@ def outline(N, t=0.0, ss=SS):
 
 
 def icon(N):
-    """The icon: the planet and its ring filling the square."""
+    """The icon: the planet and its pieces filling the square."""
     ss = max(SS, 512 // N)
     n = N * ss
     scene = icon_scene(N)
-    return _shrink(_render(scene, n, n, 0.5 * n, (0.57 if N > 40 else 0.51) * n, 0.485 * n / scene.bands[-1][1]), (N, N))
+    return _shrink(_render(scene, n, n, 0.5 * n, 0.5 * n, 0.49 * n / (262 if N > 80 else 256 if N > 40 else 248)), (N, N))
 
 
 def readme():
     """The README's: 640 x 440, the word in the planet's blue."""
     ss = SS
-    im = _shrink(_render(menu(9.0), 640 * ss, 440 * ss, 320 * ss, 150 * ss, 290 * ss / 345), (640, 440))
+    im = _shrink(_render(menu(20.0), 640 * ss, 440 * ss, 320 * ss, 160 * ss, 290 * ss / 325), (640, 440))
     _word(im, 660, "REFALL", README_INK, 418 / 660)
     return im
 

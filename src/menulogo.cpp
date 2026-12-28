@@ -1,6 +1,6 @@
-// The game's logo (menulook.hpp): a banded blue planet, a wide gold ring round it, and five pieces of the game standing just
-// over the ring, along its way, their shadows sliding on it. Modelled in 3D and seen straight on from a little above; all of
-// it goes round by one angle, a function of the time alone, and nothing of it ever touches anything else.
+// The game's logo (menulook.hpp): a banded blue planet, and three pieces of the game going slowly round it, each drawing a
+// thin trail of its colour behind it and turning a little on itself. Modelled in 3D and seen straight on from a little above;
+// all of it a function of the time alone, and nothing of it ever touches anything else.
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -9,18 +9,20 @@
 
 namespace {
 // (units, at scale 1)
-constexpr float GLOBE = 150.f, INNER = 256.f, MIDDLE = 300.f, OUTER = 345.f, THICK = 8.f; // the planet; the ring's two bands
-constexpr float CELL = 30.f, OVER = 17.f; // a cell of a piece; how high over the ring they stand
-constexpr float TILT = -0.24f, LEAN = 0.27f, SPEED = 0.11f; // turned in the picture; how much of the ring's top is seen (radians)
-const Col GOLD = hex(0xffcc54), AMBER = hex(0xf28c38);
+constexpr float GLOBE = 162.f, WAY = 268.f, REACH = 325.f; // the planet; the pieces' way round it; all of it
+constexpr float CELL = 34.f;                               // a cell of a piece
+constexpr float TILT = -0.28f, LEAN = 0.34f;               // turned in the picture; how much of the way's top is seen (radians)
+constexpr float SPEED = 0.24f, SPIN = 0.30f;               // radians a second: round the planet; round themselves
+constexpr float TRAIL = 1.75f, WIDTH = 13.f;               // a trail: how far behind (radians), half its width at the piece
+constexpr int N = 3;
 const vec3 LIGHT(-0.50f, 0.62f, 0.60f); // (x right, y up, z to us), as on everything else in the menu
 
-// The pieces: their cells along the way and up.
-struct Shape { int cells[4][2]; int wide; uint32_t col; };
-const Shape PIECES[5] = {{{{0, 0}, {1, 0}, {2, 0}, {1, 1}}, 3, 0x45c4ff}, {{{0, 0}, {1, 0}, {2, 0}, {2, 1}}, 3, 0xff7ac2}, {{{0, 0}, {1, 0}, {1, 1}, {2, 1}}, 3, 0xa27bff},
-                         {{{0, 0}, {1, 0}, {0, 1}, {1, 1}}, 2, 0xff5c5c}, {{{0, 0}, {1, 0}, {2, 0}, {3, 0}}, 4, 0x2fd6a6}};
+// The pieces: their cells along the way and up, their middle.
+struct Shape { int cells[4][2]; float mx, my; uint32_t col; };
+const Shape PIECES[N] = {{{{0, 0}, {1, 0}, {2, 0}, {1, 1}}, 1.f, 0.4f, 0xffcc54}, {{{0, 0}, {1, 0}, {2, 0}, {2, 1}}, 1.f, 0.4f, 0xff7ac2},
+                         {{{0, 0}, {1, 0}, {0, 1}, {1, 1}}, 0.5f, 0.5f, 0x2fd6a6}};
 
-// The ring's own frame: u along its long axis, w toward us, h up from its plane.
+// The way's own frame: u along its long axis, w toward us, h up from its plane.
 struct Tilted {
     float cx, cy, k; // pixels, pixels to a unit
     float ct = std::cos(TILT), st = std::sin(TILT), cl = std::cos(LEAN), sl = std::sin(LEAN);
@@ -51,66 +53,49 @@ struct Cube { vec3 c, along, up, away; float half; Col col; float depth; }; // i
 const char* LOGO_FS = R"(#version 330 core
 out vec4 o;
 uniform vec2 uC;                       // its middle, pixels from the top left
-uniform float uH, uK, uPart, uSweep, uThick; // the frame's height, pixels to a unit; 0 a band's far half, 1 the planet, 2 a band's near half
+uniform float uH, uK, uPart;           // the frame's height, pixels to a unit; 0 the trails' far half, 1 the planet, 2 their near half
 uniform vec4 uView;                    // cos, sin of the tilt, cos, sin of the lean
-uniform vec3 uLight, uTone;            // (in the ring's frame); the band's colour
-uniform vec2 uBand, uCast;             // its radii; the whole ring's
-uniform vec4 uShade[5];                // the pieces' shadows: along its long axis, toward us, half their length, which way they lie
-uniform float uWide[5];                // half their width
-const float R = 150.0;
+uniform vec3 uLight;                   // (in the way's frame)
+uniform vec4 uTrail[3];                // where its piece is (an angle), how far behind it goes, half its width, how much of it
+uniform vec3 uTone[3];
+uniform float uR, uWay;                // the planet, the way
+const float TAU = 6.2831853;
 const vec3 VIOLET = vec3(0.42, 0.33, 0.66), CREAM = vec3(1.0, 0.953, 0.863);
-float ring(float r, float w) { return smoothstep(-0.6, 0.6, (r - uBand.x) / w) * smoothstep(-0.6, 0.6, (uBand.y - r) / w); }
 void main() {
     vec2 q = (vec2(gl_FragCoord.x, uH - gl_FragCoord.y) - uC) / uK;
     vec2 p = vec2(q.x * uView.x + q.y * uView.y, q.y * uView.x - q.x * uView.y); // (y down)
     float px = 1.0 / uK;
     if (uPart > 0.5 && uPart < 1.5) {
-        float d = length(p), cover = smoothstep(0.6, -0.6, (d - R) / px);
+        float d = length(p), cover = smoothstep(0.6, -0.6, (d - uR) / px);
         if (cover <= 0.0) discard;
-        vec2 l = p / R;
+        vec2 l = p / uR;
         float z = sqrt(max(0.0, 1.0 - dot(l, l)));
-        vec3 n = vec3(l.x, l.y * uView.w + z * uView.z, z * uView.w - l.y * uView.z); // its own upright: the ring's
-        float y = 0.13 - n.z, e = 0.7 * px / R;
+        vec3 n = vec3(l.x, l.y * uView.w + z * uView.z, z * uView.w - l.y * uView.z); // its own upright: the way's
+        float y = 0.13 - n.z, e = 0.7 * px / uR;
         float band = max(smoothstep(e, -e, abs(y + 0.30) - 0.13), max(smoothstep(e, -e, abs(y - 0.12) - 0.075), smoothstep(e, -e, abs(y - 0.55) - 0.12)));
         vec3 c = mix(vec3(0.310, 0.427, 1.0), vec3(0.525, 0.639, 1.0), band);
         float ln = dot(n, uLight);
         c *= mix(vec3(0.40, 0.31, 0.72), vec3(1.0), smoothstep(-0.30, 0.80, ln));
         c = mix(c, CREAM, 0.20 * smoothstep(0.72, 1.0, ln));
-        if (n.z < 0.0) { // its ring shades it
-            vec3 s = n * R - uLight * (n.z * R / uLight.z);
-            float r = length(s.xy);
-            c *= mix(vec3(1.0), vec3(0.56, 0.45, 0.80), smoothstep(uCast.x - 9.0, uCast.x + 9.0, r) * smoothstep(uCast.y + 9.0, uCast.y - 9.0, r) * uSweep);
-        }
         o = vec4(c, 1.0) * cover;
         return;
     }
-    // a band: its top, and under it its edge, a few times lower down
+    // the trails: a line in the way's plane, thinner and fainter the farther behind its piece
     vec2 e = vec2(p.x, p.y / uView.w);
-    float r = length(e), w = max(px / uView.w, 1e-4), side = uPart > 1.5 ? 1.0 : -1.0;
-    float across = mix(px, w, abs(e.y) / max(r, 1.0)); // (a pixel's size in it, here)
-    float top = ring(r, across) * step(0.0, e.y * side), edge = 0.0;
-    for (int i = 1; i <= 4; i++) {
-        vec2 g = vec2(p.x, (p.y - uThick * uView.z * float(i) * 0.25) / uView.w);
-        edge = max(edge, ring(length(g), across) * step(0.0, g.y * side));
+    float side = uPart > 1.5 ? 1.0 : -1.0;
+    if (e.y * side < 0.0) discard;
+    float r = length(e), across = mix(px, px / uView.w, abs(e.y) / max(r, 1.0)), at = atan(e.y, e.x); // (a pixel's size in it, here)
+    if (abs(r - uWay) > 20.0) discard;
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 3; i++) {
+        float d = fract((uTrail[i].x - at) / TAU) * TAU;
+        if (d > uTrail[i].y) continue;
+        float k = 1.0 - d / uTrail[i].y, w = uTrail[i].z * pow(k, 0.8);
+        float a = smoothstep(0.7, -0.7, (abs(r - uWay) - w) / across) * min(1.0, 1.4 * w / across) * pow(k, 1.25) * uTrail[i].w;
+        sum = sum * (1.0 - a) + vec4(mix(uTone[i], vec3(1.0), 0.30 * k * k * k) * a, a);
     }
-    float a = max(top, edge);
-    if (a <= 0.0) discard;
-    float turn = fract((atan(e.y, e.x) + 3.14159265) / 6.2831853);
-    a *= step(turn, uSweep);
-    vec3 P = vec3(e, 0.0);
-    float along = dot(P, uLight), off = sqrt(max(0.0, dot(P, P) - along * along)), dusk = step(along, 0.0) * smoothstep(R + 9.0, R - 9.0, off);
-    vec3 c = uTone * mix(vec3(0.92, 0.84, 0.86), vec3(1.0), 0.5 + 0.5 * cos(atan(e.y, e.x) + 2.3));
-    for (int i = 0; i < 5; i++) { // the pieces' shadows
-        vec4 s = uShade[i];
-        if (s.z <= 0.0) continue;
-        vec2 u = vec2(cos(s.w), sin(s.w)), t = vec2(-u.y, u.x), v = e - s.xy;
-        vec2 b = abs(vec2(dot(v, t), dot(v, u))) - vec2(s.z, uWide[i]);
-        float far = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0);
-        c *= mix(vec3(0.56, 0.36, 0.52), vec3(1.0), smoothstep(-9.0, 9.0, far));
-    }
-    c = mix(uTone * vec3(0.62, 0.42, 0.50), c, top);
-    c *= mix(vec3(1.0), vec3(0.42, 0.30, 0.62), dusk);
-    o = vec4(c * a, a);
+    if (sum.a <= 0.002) discard;
+    o = sum;
 }
 )";
 } // namespace
@@ -122,35 +107,33 @@ void MenuLook::makeLogo() {
     p.endCustom();
 }
 
-// At (cx, cy) pixels: `opening`, the seconds since it began to come up (the planet, its ring sweeping round it, the pieces).
-void MenuLook::ringedPlanet(float cx, float cy, float s, float opening) {
-    const float reach = 1.06f * OUTER * s * U;
-    if (cx + reach < 0 || cx - reach > VW * U || cy + 0.6f * reach < 0 || cy - 0.6f * reach > VH * U) return;
+// At (cx, cy) pixels: `opening`, the seconds since it began to come up (the planet, then the pieces with their trails).
+void MenuLook::logo(float cx, float cy, float s, float opening) {
+    const float reach = 1.06f * REACH * s * U;
+    if (cx + reach < 0 || cx - reach > VW * U || cy + 0.7f * reach < 0 || cy - 0.7f * reach > VH * U) return;
     makeLogo();
-    const float come = ss(0.5f, 1.7f, opening), sweep = ss(1.1f, 2.9f, opening);
+    const float come = ss(0.5f, 1.7f, opening);
     const Tilted f(cx, cy, s * U);
 
-    // the pieces, and their shadows on the ring
     std::vector<Cube> cubes;
-    float shade[20] = {}, wide[5] = {};
-    for (int i = 0; i < 5; i++) {
+    float trail[4 * N] = {}, tone[3 * N] = {};
+    for (int i = 0; i < N; i++) {
         const Shape& q = PIECES[i];
-        const float grow = ss(2.3f + 0.22f * (float)i, 3.1f + 0.22f * (float)i, opening), cell = CELL * grow;
+        const float grow = ss(1.5f + 0.3f * (float)i, 2.7f + 0.3f * (float)i, opening), cell = CELL * grow;
+        const float a = v.t * SPEED + (float)i * TAU / (float)N + 0.9f;
+        const Col c = hex(q.col);
+        const float four[4] = {a, TRAIL * ss(1.7f + 0.3f * (float)i, 4.2f + 0.3f * (float)i, opening) + 1e-3f, WIDTH, 0.9f * grow};
+        std::copy(four, four + 4, trail + 4 * i);
+        tone[3 * i] = c.r; tone[3 * i + 1] = c.g; tone[3 * i + 2] = c.b;
         if (grow <= 0.f) continue;
-        const float a = v.t * SPEED + (float)i * TAU / 5.f + 0.35f;
-        const float turn = a + 0.28f * std::sin(2.f * a); // (along the way, but a little toward us, quick where it would be seen edge-on)
-        const vec3 at(std::cos(a) * MIDDLE, std::sin(a) * MIDDLE, 0.f), along(-std::sin(turn), std::cos(turn), 0.f), away(std::cos(turn), std::sin(turn), 0.f), up(0.f, 0.f, 1.f);
-        const float low = OVER + 2.5f * std::sin(v.t * 0.9f + (float)i * 1.9f);
-        for (const auto& c : q.cells) { // (from in front, read from the left)
-            const vec3 m = at - along * (((float)c[0] - 0.5f * (float)(q.wide - 1)) * cell) + up * (low + ((float)c[1] + 0.5f) * cell);
-            cubes.push_back({m, along, up, away, 0.468f * cell, hex(q.col), f.depth(m)});
+        // it turns slowly on itself, and nods a little
+        const float turn = a + v.t * SPIN + (float)i * 1.3f, nod = 0.22f * std::sin(v.t * 0.45f + (float)i * 2.1f), cn = std::cos(nod), sn = std::sin(nod);
+        const vec3 at(std::cos(a) * WAY, std::sin(a) * WAY, 0.f), along(std::sin(turn), -std::cos(turn), 0.f), out(std::cos(turn), std::sin(turn), 0.f), z(0.f, 0.f, 1.f);
+        const vec3 up = z * cn + out * sn, away = out * cn - z * sn;
+        for (const auto& k : q.cells) {
+            const vec3 m = at + along * (((float)k[0] - q.mx) * cell) + up * (((float)k[1] - q.my) * cell);
+            cubes.push_back({m, along, up, away, 0.468f * cell, c, f.depth(m)});
         }
-        const vec3 foot = at - f.light * ((low + 0.35f * CELL) / f.light.z);
-        shade[i * 4] = foot.x;
-        shade[i * 4 + 1] = foot.y;
-        shade[i * 4 + 2] = 0.5f * (float)q.wide * cell;
-        shade[i * 4 + 3] = turn;
-        wide[i] = 0.42f * cell;
     }
     std::sort(cubes.begin(), cubes.end(), [](const Cube& a, const Cube& b) { return a.depth < b.depth; });
     const auto face = [&](const vec3& m, const vec3& n, const vec3& a, const vec3& b, Col c) {
@@ -173,26 +156,22 @@ void MenuLook::ringedPlanet(float cx, float cy, float s, float opening) {
         }
     };
 
-    // the rest, in the shader: a band's far half (0), the planet (1), a band's near half (2)
+    // the rest, in the shader: the trails' far half (0), the planet (1), their near half (2)
     const int W = (int)std::round(VW * U), H = (int)std::round(VH * U);
-    const auto draw = [&](float part, float r0, float r1, Col tone) {
-        if (part != 1.f && sweep <= 0.f) return;
+    const auto draw = [&](float part) {
         p.beginCustom();
         glUseProgram(logoP_);
         ugl::set2f(logoP_, "uC", cx, cy);
         ugl::set1f(logoP_, "uH", (float)H);
         ugl::set1f(logoP_, "uK", f.k * (part == 1.f ? lerpf(0.92f, 1.f, come) : 1.f));
         ugl::set1f(logoP_, "uPart", part);
-        ugl::set1f(logoP_, "uSweep", sweep);
-        ugl::set1f(logoP_, "uThick", THICK);
         ugl::set4f(logoP_, "uView", f.ct, f.st, f.cl, f.sl);
         ugl::set3f(logoP_, "uLight", f.light);
-        ugl::set3f(logoP_, "uTone", vec3(tone.r, tone.g, tone.b));
-        ugl::set2f(logoP_, "uBand", r0, r1);
-        ugl::set2f(logoP_, "uCast", INNER, OUTER);
-        glUniform4fv(glGetUniformLocation(logoP_, "uShade"), 5, shade);
-        glUniform1fv(glGetUniformLocation(logoP_, "uWide"), 5, wide);
-        const float far = (part == 1.f ? GLOBE : r1 + THICK) * f.k + 3.f, tall = part == 1.f ? far : 0.5f * far; // (the box round it)
+        ugl::set1f(logoP_, "uR", GLOBE);
+        ugl::set1f(logoP_, "uWay", WAY);
+        glUniform4fv(ugl::U(logoP_, "uTrail"), N, trail);
+        glUniform3fv(ugl::U(logoP_, "uTone"), N, tone);
+        const float far = (part == 1.f ? GLOBE : WAY + 20.f) * f.k + 3.f, tall = part == 1.f ? far : 0.62f * far; // (the box round it)
         const int x0 = std::max(0, (int)(cx - far)), x1 = std::min(W, (int)(cx + far) + 1), y0 = std::max(0, (int)(cy - tall)), y1 = std::min(H, (int)(cy + tall) + 1);
         if (x1 > x0 && y1 > y0) {
             if (part == 1.f && come < 1.f) { glBlendColor(come, come, come, come); glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA); }
@@ -203,11 +182,9 @@ void MenuLook::ringedPlanet(float cx, float cy, float s, float opening) {
         }
         p.endCustom();
     };
-    draw(0.f, MIDDLE, OUTER, GOLD);
-    draw(0.f, INNER, MIDDLE, AMBER);
+    draw(0.f);
     pieces(false);
-    draw(1.f, 0.f, 0.f, GOLD);
-    draw(2.f, INNER, MIDDLE, AMBER);
-    draw(2.f, MIDDLE, OUTER, GOLD);
+    draw(1.f);
+    draw(2.f);
     pieces(true);
 }

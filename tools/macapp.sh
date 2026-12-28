@@ -20,7 +20,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$build/refall" "$app/Contents/MacOS/refall"
 strip "$app/Contents/MacOS/refall" 2>/dev/null || true
 
-# The icon: the window icon (the planet and its ring) at every size macOS asks for.
+# The icon: the window icon (the planet and its pieces) at every size macOS asks for.
 mkdir "$work/refall.iconset"
 python3 - "$root" "$work/refall.iconset" <<'EOF'
 import sys
