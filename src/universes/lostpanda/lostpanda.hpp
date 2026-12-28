@@ -143,6 +143,8 @@ private:
     text::Lettering lettering_[2]; // the halo at .75 (most lines), at .85 (the celebrations, the dialogs)
 
     // ---- GL.
+    ugl::Lattice lattice_; // (a light machine's noises)
+    bool one_ = false;     // (there: one program for the city and the country)
     GLuint progWorld_ = 0, progWorldCity_ = 0, progWorldCountry_ = 0;   // the whole way; the city only; the countryside only
     GLuint progFront_ = 0, progComp_ = 0, progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0,
            progPost_ = 0, progPanda_ = 0, progNear_ = 0;

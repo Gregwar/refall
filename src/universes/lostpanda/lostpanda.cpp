@@ -80,10 +80,13 @@ GLuint compile(const char* vs, const char* fs, const char* name, const char* def
     std::string f(fs);
     const size_t at = f.find("//@TRAIN");
     if (at != std::string::npos) f.replace(at, 8, shaders::TRAIN_GLSL);
-    f.insert(f.find('\n') + 1, std::string(defs) + shaders::COMMON_GLSL);
+    // (a light machine: its noises read from a baked lattice, ugl::Lattice)
+    f.insert(f.find('\n') + 1, std::string(defs) + (gfx::light() ? "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) : "") + shaders::COMMON_GLSL);
     std::string v(vs);
     v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    if (gfx::light()) ugl::Lattice::use(p);
+    return p;
 }
 
 vec2 V(float x, float y) { return vec2{x, y}; }
@@ -283,10 +286,12 @@ enum Act { A_STAND, A_LOOK, A_LOOKUP, A_SIT, A_WIPE, A_STROLL, A_BUTTERFLY, A_HO
 // =====================================================================================================
 
 bool LostPandaUniverse::init(int width, int height) {
-    progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world");
+    if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash");
+    one_ = gfx::light(); // (three such programs took the Xbox 24 s to build, at every launch)
+    progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world", one_ ? "#define ZONES_ASKED\n" : "");
     // (lighter variants where only the city, or only the countryside, can show)
-    progWorldCity_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world (city)", "#define ZONES\n#define CITY true\n#define COUNTRY false\n");
-    progWorldCountry_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world (country)", "#define ZONES\n#define CITY false\n#define COUNTRY true\n");
+    if (!one_) progWorldCity_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world (city)", "#define ZONES\n#define CITY true\n#define COUNTRY false\n");
+    if (!one_) progWorldCountry_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world (country)", "#define ZONES\n#define CITY false\n#define COUNTRY true\n");
     progNear_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda near bamboo", "#define ZONES\n#define CITY false\n#define COUNTRY true\n#define NEAR_PASS\n");
     progFront_ = compile(ugl::FULLSCREEN_VS, shaders::FRONT_FS, "lostpanda front");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "lostpanda comp");
@@ -385,6 +390,7 @@ void LostPandaUniverse::resize(int width, int height) {
 }
 
 LostPandaUniverse::~LostPandaUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&worldT_, &lastT_, &sceneT_}) t->destroy();
     for (GLuint p : {progWorld_, progWorldCity_, progWorldCountry_, progFront_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_, progPanda_, progNear_})
         glDeleteProgram(p);
@@ -1090,6 +1096,7 @@ void LostPandaUniverse::drawSheet(int which) {
 // =====================================================================================================
 
 void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
+    if (lattice_.tex2) lattice_.bind();
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
@@ -1543,8 +1550,12 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
         // way; the countryside's from when the works' warehouses (at 0.4) reach its right edge at 1245
         const double ud = C_ - xP_;
         const bool city = ud + 2.0 * (viewC_.x - viewH_.x) < 1290.0, country = ud + 2.5 * (viewC_.x + viewH_.x) > 1245.0;
-        const GLuint pw = !country ? progWorldCity_ : (!city ? progWorldCountry_ : progWorld_);
+        const GLuint pw = one_ ? progWorld_ : !country ? progWorldCity_ : (!city ? progWorldCountry_ : progWorld_);
         setWorld(pw, 2.f * viewH_.y / worldT_.h);
+        if (one_) {
+            set1f(pw, "uCity", city ? 1.f : 0.f);
+            set1f(pw, "uCountry", country ? 1.f : 0.f);
+        }
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, lastT_.tex);
         set1i(pw, "uLast", 0);

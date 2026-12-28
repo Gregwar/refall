@@ -13,9 +13,17 @@ float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx
 vec2 hash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
 float hash1(float n) { return hash(vec2(n, n * 0.371 + 17.13)); }
 float vnoise(vec2 p) {
+#ifdef LATTICE // (a light machine: the corners baked, one fetch; folded back far out, where the lattice does not close on itself)
+    p = 127.0 - abs(mod(p + 127.0, 508.0) - 254.0);
+#endif
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
+#ifdef LATTICE
+    vec4 k = corners(i);
+    return mix(mix(k.x, k.y, u.x), mix(k.z, k.w, u.x), u.y);
+#else
     return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+#endif
 }
 float fbm(vec2 p) {
     float s = 0.0, a = 0.5;
@@ -268,7 +276,11 @@ vec4 trainFront(vec2 w) {
 // the bamboo, the glade.
 inline const std::string WORLD_FS_SRC = std::string(R"(#version 330 core
 // the parts of the way the world draws (a variant leaves out the city or the countryside where neither shows)
-#ifndef ZONES
+#ifdef ZONES_ASKED // (a light machine: one program for them all, told which show)
+uniform float uCity, uCountry;
+#define CITY (uCity > 0.5)
+#define COUNTRY (uCountry > 0.5)
+#elif !defined(ZONES)
 #define CITY true
 #define COUNTRY true
 #endif
