@@ -228,6 +228,7 @@ private:
     MeshGL fishM_[reef::F_COUNT];
     MeshGL manta_;
     void upload(MeshGL& m, const reef::Mesh& mesh, int instFloats);
+    GLuint progFirst_ = 0; // (a light machine's)
     GLuint progWater_ = 0, progCaustic_ = 0, progGround_ = 0, progCoral_ = 0, progFan_ = 0, progFish_ = 0, progGlow_ = 0, progComp_ = 0,
            progVeil_ = 0, progCell_ = 0, progSprite_ = 0, progShape_ = 0, progPost_ = 0;
     GLuint quadVbo_ = 0, groundVao_ = 0, groundVbo_ = 0, groundIbo_ = 0, glowVao_ = 0, glowVbo_ = 0,

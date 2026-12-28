@@ -310,8 +310,11 @@ bool CoralReefUniverse::init(int width, int height) {
     // (the fans' holes apart: a shader that may drop a pixel is run on every pixel of what stands behind too)
     std::string solid(shaders::CORAL_FS);
     solid.insert(solid.find('\n') + 1, "#define SOLID\n");
-    progCoral_ = compile(shaders::CORAL_VS, solid.c_str(), "coralreef coral", true);
+    std::string coralVs(shaders::CORAL_VS);
+    if (light_) coralVs.insert(coralVs.find('\n') + 1, "invariant gl_Position;\n");
+    progCoral_ = compile(coralVs.c_str(), solid.c_str(), "coralreef coral", true);
     progFan_ = compile(shaders::CORAL_VS, shaders::CORAL_FS, "coralreef fan", true);
+    if (light_) progFirst_ = compile(coralVs.c_str(), "#version 330 core\nvoid main() {}\n", "coralreef depth", true);
     progFish_ = compile(shaders::FISH_VS, shaders::FISH_FS, "coralreef fish", true);
     progGlow_ = compile(shaders::GLOW_VS, shaders::GLOW_FS, "coralreef glow", true);
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMP_FS, "coralreef comp", false);
@@ -547,7 +550,7 @@ CoralReefUniverse::~CoralReefUniverse() {
     for (ugl::Target* t : {&worldT_, &sceneT_, &caustT_, &blurT_, &shaftT_, &softT_, &halfT_}) t->destroy();
     if (noiseTex_) glDeleteTextures(1, &noiseTex_);
     msT_.destroy();
-    for (GLuint p : {progWater_, progCaustic_, progGround_, progCoral_, progFan_, progFish_, progGlow_, progComp_, progVeil_, progCell_, progSprite_,
+    for (GLuint p : {progFirst_, progWater_, progCaustic_, progGround_, progCoral_, progFan_, progFish_, progGlow_, progComp_, progVeil_, progCell_, progSprite_,
                      progShape_, progPost_, progShadow_, progShaft_, progBlur_, progSoft_, progHalf_})
         if (p) glDeleteProgram(p);
     if (shadowFbo_) glDeleteFramebuffers(1, &shadowFbo_);
@@ -2184,7 +2187,8 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         }
         if (shadowK > 0.f) drawShadows(inst);
         const float sa = 0.18f + 0.1f * wm + 0.12f * wp;
-        for (const GLuint p : {progFan_, progCoral_}) {
+        for (const GLuint p : {progFirst_, progFan_, progCoral_}) {
+            if (!p) continue;
             glUseProgram(p);
             setReef(p);
             setMat(p, "uVP", vp3_);
@@ -2204,15 +2208,39 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
                 std::vector<float>& to = rinst[b.tmpl][lodOf(b.p, b.size)];
                 to.insert(to.end(), q, q + 16);
             }
-            for (int tl = 0; tl < reef::TEMPLATES * reef::LODS; tl++) {
-                const std::vector<float>& v = rinst[tl / reef::LODS][tl % reef::LODS];
-                if (v.empty()) continue;
-                const MeshGL& m = rockM_[tl / reef::LODS][tl % reef::LODS];
-                glBindVertexArray(m.vao);
-                glBindBuffer(GL_ARRAY_BUFFER, m.inst);
-                glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
-                glDrawElementsInstanced(GL_TRIANGLES, m.count, GL_UNSIGNED_INT, nullptr, (GLsizei)(v.size() / 16));
+            const auto rocks = [&](bool upload) {
+                for (int tl = 0; tl < reef::TEMPLATES * reef::LODS; tl++) {
+                    const std::vector<float>& v = rinst[tl / reef::LODS][tl % reef::LODS];
+                    if (v.empty()) continue;
+                    const MeshGL& m = rockM_[tl / reef::LODS][tl % reef::LODS];
+                    glBindVertexArray(m.vao);
+                    if (upload) {
+                        glBindBuffer(GL_ARRAY_BUFFER, m.inst);
+                        glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
+                    }
+                    glDrawElementsInstanced(GL_TRIANGLES, m.count, GL_UNSIGNED_INT, nullptr, (GLsizei)(v.size() / 16));
+                }
+            };
+            if (progFirst_) { // (a light machine: all the depths first, the stones' and the corals' but the fans', full of holes; then only what shows is lit)
+                glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+                glUseProgram(progFirst_);
+                rocks(true);
+                set1f(progFirst_, "uPulse", coralPulse);
+                for (int k = 0; k < reef::K_COUNT; k++)
+                    for (int tl = 0; tl < reef::TEMPLATES * reef::LODS && k != reef::K_FAN; tl++) {
+                        const std::vector<float>& v = inst[k][tl / reef::LODS][tl % reef::LODS];
+                        if (v.empty()) continue;
+                        const MeshGL& m = coral_[k][tl / reef::LODS][tl % reef::LODS];
+                        glBindVertexArray(m.vao);
+                        glBindBuffer(GL_ARRAY_BUFFER, m.inst);
+                        glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
+                        glDrawElementsInstanced(GL_TRIANGLES, m.count, GL_UNSIGNED_INT, nullptr, (GLsizei)(v.size() / 16));
+                    }
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                glUseProgram(progCoral_);
+                glDepthFunc(GL_LEQUAL);
             }
+            rocks(!progFirst_);
         }
         set1f(progCoral_, "uPulse", coralPulse);
         for (int k = 0; k < reef::K_COUNT; k++)
@@ -2222,10 +2250,13 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
                 const MeshGL& m = coral_[k][tl / reef::LODS][tl % reef::LODS];
                 glUseProgram(k == reef::K_FAN ? progFan_ : progCoral_);
                 glBindVertexArray(m.vao);
-                glBindBuffer(GL_ARRAY_BUFFER, m.inst);
-                glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
+                if (!progFirst_ || k == reef::K_FAN) {
+                    glBindBuffer(GL_ARRAY_BUFFER, m.inst);
+                    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
+                }
                 glDrawElementsInstanced(GL_TRIANGLES, m.count, GL_UNSIGNED_INT, nullptr, (GLsizei)(v.size() / 16));
             }
+        glDepthFunc(GL_LESS);
     }
     // the fish, the manta
     {
