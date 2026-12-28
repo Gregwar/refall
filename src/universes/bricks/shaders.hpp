@@ -271,6 +271,20 @@ void main() {
     float gloss = mat == 0 ? 1.0 : (mat == 1 ? 0.25 : 0.6);
     col = col * (1.0 - Fv * 0.6 * gloss) + (env * 0.55 * Fv + uLightCol * box * 0.35 * (0.3 + Fv)) * gloss * ao;
     col += uLightCol * spec * uSpec * gloss;
+    if (uWaves > 0.5 && mat == 0 && vWorld.z > -2.0) {
+        // a drop's wave: a lamp passes behind the bricks, and the plastic lets its light through: its own color, deeper and
+        // warmer than on its surface (what goes through it is dyed twice), fuller in the middle than by the grooves; the
+        // bevels and the studs turned up to it take a slight sheen, a lighter tone of it
+        float w = waveAt(vWorld.y), top = max(max(alb.r, alb.g), max(alb.b, 1e-3));
+        // (a yellow or a light blue, its second color nearly as strong as its first, dyed more: else it would hardly change)
+        float second = alb.r + alb.g + alb.b - top - min(alb.r, min(alb.g, alb.b));
+        // and a muted plastic stays muted
+        float vivid = smoothstep(0.55, 0.95, 1.0 - min(alb.r, min(alb.g, alb.b)) / top);
+        vec3 dyed = pow(alb / top, vec3(mix(1.2, mix(1.5, 2.3, smoothstep(0.3, 0.6, second / top)), vivid)));
+        vec3 through = dyed * mix(top, 1.0, mix(0.2, 0.75, vivid)) * mix(0.75, 1.06, groove);
+        col = mix(col, through, 0.85 * w);
+        col += mix(dyed, vec3(1.0), 0.15) * 0.2 * w * smoothstep(0.15, 0.7, N.y);
+    }
     col += vec3(vE.w) * alb;   // a soft glow (completed model, celebrations)
     // far away, the studio's haze
     if (vFog > 0.0) col = mix(col, studio(-V), vFog);
