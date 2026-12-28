@@ -4,8 +4,8 @@
 // SKY_FS and BOKEH_* draw the city out of focus (a night gradient and soft discs of light) at half resolution,
 // BLUR_FS blurs it (the city through the mist); WATER_* writes the water on the glass as a height field (one dome
 // per drop, max-blended); GLASS_FS composes the pane: the city refracted by the water, misted where the glass is
-// fogged, the window frame; CELL_FS the stained glass tiles (one slab of tinted glass per piece, leaded around),
-// the ghost, the tiles melting into water; BROKEN_FS and SHARD_* the drop's shattered side panes, over the city; FINAL_FS grades and encodes the frame.
+// fogged, the window frame; CELL_FS the pieces (one soft pale lacquered form each, beads of rain on it),
+// the ghost, the pieces melting into water; BROKEN_FS and SHARD_* the drop's shattered side panes, over the city; FINAL_FS grades and encodes the frame.
 #include <string>
 
 namespace rainy_shaders {
@@ -138,6 +138,7 @@ uniform vec2 uRes;
 uniform sampler2D uCity, uBlur, uWater, uMist;
 uniform vec3 uMistTint, uFrame, uFrameRim;
 uniform float uMistA, uLens, uSpec, uMullions;
+uniform float uShade;   // the middle pane, the well: how much darker than the others, 0..1
 uniform float uFog;     // the teardown: the whole pane misting over, 0..1
 void main() {
     vec2 w = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
@@ -182,6 +183,9 @@ void main() {
         c = mix(c, inside, wet * (1.0 - 0.45 * hud));
     }
 
+    // the well's pane a little darker, so that the pieces stand out from the lights
+    c *= 1.0 - uShade * (1.0 - smoothstep(5.0, 5.2, abs(w.x)));
+
     // the window frame: two thin mullions along the well's sides, the bottom rail, the sill in the room below
     float fr = 0.0;
     vec3 fc = uFrame;
@@ -213,13 +217,13 @@ void main() {
 }
 )";
 
-// ---------------------------------------------------------------- the stained glass tiles
+// ---------------------------------------------------------------- the pieces
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, mask
 layout(location = 2) in vec4 aB; // color (linear), alpha
 layout(location = 3) in vec4 aC; // kind, progress, glint, seed
-layout(location = 4) in vec4 aD; // the glass's pattern origin at the tile's center (cell units, fixed to its piece)
+layout(location = 4) in vec4 aD; // the beads' pattern origin at the tile's center (cell units, fixed to its piece)
 uniform mat4 uVP;
 out vec2 vLocal;
 out vec2 vW;
@@ -231,7 +235,7 @@ void main() {
     vec2 wp = aA.xy + aPos * aA.z;
     vLocal = aPos * 0.5;
     vW = wp;
-    vN = aD.xy + aPos * 0.5; // (in cells: a preview's smaller tiles show the same slab)
+    vN = aD.xy + aPos * 0.5; // (in cells: a preview's smaller tiles show the same beads)
     vA = aA; vB = aB; vC = aC;
     gl_Position = uVP * vec4(wp, 0.0, 1.0);
 }
@@ -246,87 +250,127 @@ flat in vec4 vC;
 out vec4 frag;
 uniform vec2 uRes;
 uniform float uPxCell;    // board units per pixel
-uniform sampler2D uCity, uBlur;
-uniform vec3 uLead;
-uniform float uBack, uGain;
+uniform sampler2D uBlur;
+uniform float uLight;     // 1, less once the game is over
+const float GAP = 0.010, CORNER = 0.20; // (cell units) half the gap between two pieces, their corners' radius
 bool has(int m, int b) { return ((m >> b) & 1) != 0; }
-// Distance from p (cell units, -0.5..0.5) inward to the piece's outline, from the neighbour mask (bits: 0 -x,
-// 1 +x, 2 +y, 3 -y; diagonals 4 (-x,+y), 5 (+x,+y), 6 (-x,-y), 7 (+x,-y)). Rounded outer corners, filleted inner ones.
-float outline(vec2 p, int m) {
-    float dl = has(m, 0) ? 9.0 : p.x + 0.5;
-    float dr = has(m, 1) ? 9.0 : 0.5 - p.x;
-    float du = has(m, 2) ? 9.0 : 0.5 - p.y;
-    float dd = has(m, 3) ? 9.0 : p.y + 0.5;
-    float d = min(min(dl, dr), min(du, dd));
-    if (has(m, 0) && has(m, 2) && !has(m, 4)) d = min(d, length(vec2(p.x + 0.5, 0.5 - p.y)));
-    if (has(m, 1) && has(m, 2) && !has(m, 5)) d = min(d, length(vec2(0.5 - p.x, 0.5 - p.y)));
-    if (has(m, 0) && has(m, 3) && !has(m, 6)) d = min(d, length(vec2(p.x + 0.5, p.y + 0.5)));
-    if (has(m, 1) && has(m, 3) && !has(m, 7)) d = min(d, length(vec2(0.5 - p.x, p.y + 0.5)));
-    const float R = 0.16;
-    vec2 q;
-    if (!has(m, 0) && !has(m, 2)) { q = vec2(dl, du); if (q.x < R && q.y < R) d = min(d, R - length(R - q)); }
-    if (!has(m, 1) && !has(m, 2)) { q = vec2(dr, du); if (q.x < R && q.y < R) d = min(d, R - length(R - q)); }
-    if (!has(m, 0) && !has(m, 3)) { q = vec2(dl, dd); if (q.x < R && q.y < R) d = min(d, R - length(R - q)); }
-    if (!has(m, 1) && !has(m, 3)) { q = vec2(dr, dd); if (q.x < R && q.y < R) d = min(d, R - length(R - q)); }
-    return d;
+float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// The piece's outline from inside a cell (p: -0.5 .. 0.5; m: the neighbour mask, bits 0 -x, 1 +x, 2 +y, 3 -y; diagonals
+// 4 (-x,+y), 5 (+x,+y), 6 (-x,-y), 7 (+x,-y)): the distance to it, the corners rounded, and the way inward.
+vec3 edgeAt(vec2 p, int m) {
+    vec4 s = vec4(p.x + 0.5, 0.5 - p.x, 0.5 - p.y, p.y + 0.5); // left, right, up, down
+    if (has(m, 0)) s.x = 9.0;
+    if (has(m, 1)) s.y = 9.0;
+    if (has(m, 2)) s.z = 9.0;
+    if (has(m, 3)) s.w = 9.0;
+    vec3 r = s.x < s.y ? vec3(s.x, 1.0, 0.0) : vec3(s.y, -1.0, 0.0);
+    vec3 v = s.z < s.w ? vec3(s.z, 0.0, -1.0) : vec3(s.w, 0.0, 1.0);
+    vec2 q = CORNER - vec2(r.x, v.x);
+    if (q.x > 0.0 && q.y > 0.0) { float l = length(q); return vec3(CORNER - l, vec2(r.y, v.z) * q / max(l, 1e-4)); }
+    r = r.x < v.x ? r : v;
+    // the inner corner of an L: the distance to that point
+    vec2 c = vec2(p.x < 0.0 ? -0.5 : 0.5, p.y < 0.0 ? -0.5 : 0.5);
+    int bx = p.x < 0.0 ? 0 : 1, by = p.y < 0.0 ? 3 : 2;
+    int bd = p.y < 0.0 ? (p.x < 0.0 ? 6 : 7) : (p.x < 0.0 ? 4 : 5);
+    if (has(m, bx) && has(m, by) && !has(m, bd)) {
+        vec2 to = p - c;
+        float l = length(to);
+        if (l < r.x) r = vec3(l, to / max(l, 1e-4));
+    }
+    return r;
 }
-// Tinted cathedral glass lit from behind by the city: the city's light through the slab, a hammered ripple, a
-// brighter line where the glass meets the lead.
-vec3 glassAt(vec3 tint, float d, float seed, float glint) {
-    // (the ripple and the hammering follow the piece, vN; the room's reflections stay on the pane, vW)
-    vec2 rip = vec2(vnoise(vN * 2.1), vnoise(vN * 2.1 + 17.0)) - 0.5;
-    vec2 suv = gl_FragCoord.xy / uRes + rip * 0.025;
-    // the city's lights seen through the slab (they slide behind a falling piece as through real glass; its own
-    // pattern, vN, stays on it, so nothing jumps on the lock)
-    vec3 back = mix(texture(uBlur, suv).rgb, texture(uCity, suv).rgb, 0.5);
-    float ham = vnoise(vN * 3.4 + rip * 2.5);
-    vec3 c = tint * (uBack + uGain * back);
-    c *= 0.95 + 0.1 * ham;
-    // a broad reflection of the room across the pane
-    float band = sin((vW.x * 0.8 + vW.y) * 0.45 + 1.3);
-    c *= 1.0 + 0.1 * smoothstep(0.3, 1.0, band);
-    c *= 1.0 + 0.3 * exp(-max(d - 0.06, 0.0) / 0.045);
-    // the light from the room catching the slab from the upper left
-    c *= 1.0 + 0.1 * clamp((-vW.x + vW.y) * 0.02, -1.0, 1.0);
-    return c * (1.0 + glint);
+// The same, all of it smooth (no crease down the middle of an arm nor into the corners): a rounded swelling.
+vec3 swellAt(vec2 p, int m, float k) {
+    vec4 e = exp(-k * vec4(p.x + 0.5, 0.5 - p.x, 0.5 - p.y, p.y + 0.5));
+    e *= vec4(has(m, 0) ? 0.0 : 1.0, has(m, 1) ? 0.0 : 1.0, has(m, 2) ? 0.0 : 1.0, has(m, 3) ? 0.0 : 1.0);
+    float sum = dot(e, vec4(1.0)) + 1e-5;
+    vec2 g = vec2(e.x - e.y, e.w - e.z);
+    for (int i = 0; i < 4; i++) {
+        int x = i & 1, y = i >> 1; // x: left, right; y: up, down
+        if (!has(m, x) || !has(m, 2 + y) || has(m, 4 + i)) continue;
+        vec2 to = p - vec2(x == 0 ? -0.5 : 0.5, y == 0 ? 0.5 : -0.5);
+        float l = max(length(to), 1e-4), w = exp(-k * l);
+        sum += w;
+        g += w * to / l;
+    }
+    return vec3(-log(sum) / k, g / sum);
+}
+// The beads of rain resting on a piece: at most one in each quarter of a cell, whole and well inside the piece, theirs for
+// good (from the piece's own place in the pattern, vN). xy: from the bead's middle, in its radius; z: 1 on it.
+vec3 beadAt(vec2 p, int m) {
+    const float AMOUNT = 0.36, RMAX = 0.105;
+    vec2 sub = step(0.0, p);
+    vec2 key = floor((vN - vLocal) * 10.0 + 0.5) + sub * vec2(3.0, 5.0); // (the places are whole tenths of a cell)
+    float h = hash(key + 0.37);
+    if (h > AMOUNT) return vec3(0.0);
+    vec2 j = vec2(hash(key + 11.3), hash(key + 23.9)) - 0.5;
+    vec2 c = (sub - 0.5) * 0.5 + j * 0.26;
+    float r = min(mix(0.035, RMAX, pow(h / AMOUNT, 2.0)), min(edgeAt(c, m).x - 0.13, 0.25 - max(abs(j.x), abs(j.y)) * 0.26));
+    if (r < 0.028) return vec3(0.0);
+    vec2 q = (p - c) / r;
+    q.y *= q.y > 0.0 ? 0.88 : 1.0;
+    float aa = uPxCell / (2.0 * vA.z) / r;
+    return vec3(q, 1.0 - smoothstep(1.0 - aa, 1.0 + aa, length(q)));
+}
+// The piece: a coat of pale lacquer, lit from above, a slow sheen of the sky aslant on it, its edge without a line: it
+// rounds off softly into the hue's own deeper tone, never grey nor black.
+vec3 pieceAt(vec2 p, int m, vec3 e, vec3 tint) {
+    vec3 s = swellAt(p, m, 14.0);
+    float v = 1.0 - clamp(s.x / 0.38, 0.0, 1.0);
+    vec3 n = normalize(vec3(-s.yz * v * v * 1.5, 1.0));
+    vec3 c = mix(tint * tint * 0.55 + tint * 0.12, tint * 0.98, smoothstep(-0.8, 0.8, n.y - 0.35 * n.x));
+    float ry = vW.y * 0.30 + vW.x * 0.13 + n.y * 0.8;
+    c *= 1.0 + 0.12 * smoothstep(0.35, 0.75, sin(ry * 2.4 + 0.9));
+    // the lights behind only lift it, all in its own hue
+    c *= 1.0 + 0.16 * min(lum(texture(uBlur, gl_FragCoord.xy / uRes).rgb), 0.8);
+    // a bead: its faint shade, bright at its foot, a point of light at its head
+    vec3 b = beadAt(p, m);
+    c *= 1.0 - 0.18 * beadAt(p + vec2(-0.012, 0.030), m).z * (1.0 - b.z);
+    if (b.z > 0.0) {
+        vec3 bn = normalize(vec3(b.xy, max(sqrt(max(1.0 - dot(b.xy, b.xy), 0.0)), 0.35)));
+        vec3 bc = tint * (0.52 + 0.62 * smoothstep(0.6, -0.9, b.y)) + mix(tint, vec3(1.0), 0.6) * 0.16 * smoothstep(-0.35, -0.9, b.y);
+        bc += vec3(0.95, 0.98, 1.0) * 0.75 * smoothstep(0.90, 0.985, dot(bn, normalize(vec3(-0.45, 0.65, 0.8))));
+        c = mix(c, bc, b.z);
+    }
+    // the edge, and a breath of light on the shoulder turned to the sky
+    float x = clamp(e.x / 0.13, 0.0, 1.0);
+    c = mix(tint * tint * 0.50 + tint * 0.10, c, 0.25 + 0.75 * sqrt(x * (2.0 - x)));
+    float head = max(dot(-e.yz, normalize(vec2(-0.35, 0.9))), 0.0);
+    return c + mix(tint, vec3(1.0), 0.6) * 0.20 * head * exp(-pow((e.x - 0.115) / 0.050, 2.0));
 }
 void main() {
     int kind = int(vC.x + 0.5);
     int m = int(vA.w + 0.5);
     float aa = uPxCell / max(vA.z * 2.0, 1e-3);
     vec2 p = vLocal;
-    float d = outline(p, m);
+    vec3 tint = mix(vB.rgb, vec3(0.95), 0.10);
+    vec3 e = edgeAt(p, m);
+    e.x -= GAP;
     if (kind == 1) {
-        // the ghost: a pale line traced in the glass where the piece will land
-        float cov = 1.0 - smoothstep(0.022 - aa, 0.022 + aa, abs(d - 0.07));
-        vec3 c = mix(vec3(1.0), vB.rgb, 0.45) * 0.9;
-        frag = vec4(c * cov, cov) * vB.w;
+        // the ghost: the outline in the piece's hue, the lights behind held down inside it
+        float d = e.x - 0.035, w = max(0.024, 0.75 * aa);
+        float line = 1.0 - smoothstep(w - aa, w + aa, abs(d));
+        float a = max(line * 0.85, smoothstep(-aa, aa, d) * 0.34);
+        frag = vec4(mix(tint * 0.10, mix(tint, vec3(1.0), 0.42) * 0.95, line) * a, a) * vB.w;
         return;
     }
-    if (d < -aa) discard;
-    float edge = smoothstep(-aa, aa, d);
-    float lead = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, d);
-    float alpha = vB.w;
-    vec3 tint = vB.rgb;
+    if (e.x < -GAP) discard;
+    // (the hairline between two pieces: a faint shade in their own tones, no sliver of a bright light)
+    float inside = smoothstep(-aa, aa, e.x), alpha = vB.w, melt = 0.0;
+    float edge = mix(0.62 * smoothstep(-GAP, -GAP + aa, e.x), 1.0, inside);
     if (kind == 3) {
-        // melting: the slab runs down in drips, clearing to water, gone in a third of a second
+        // melting: it runs down in drips, clearing to water, gone in a third of a second
         float k = vC.y;
         float sp = 0.85 + 0.3 * vnoise(vec2(vW.x * 4.0, vC.w * 7.0));
         float top = 0.52 - k * 1.35 * sp;
         float cut = smoothstep(top + aa, top - aa, p.y);
         if (cut <= 0.0) discard;
         alpha *= cut * (1.0 - 0.7 * smoothstep(0.3, 0.85, k));
-        tint = mix(tint, tint * 0.6 + 0.25, 0.3 * smoothstep(0.0, 0.6, k));
-        lead *= 1.0 - smoothstep(0.0, 0.25, k);
         // the meniscus: a bright line along the falling surface of the water
-        tint *= 1.0 + 0.6 * k * exp(-pow((top - p.y) / 0.035, 2.0));
+        melt = 0.6 * k * exp(-pow((top - p.y) / 0.035, 2.0));
     }
-    vec3 c = glassAt(tint, d, vC.w, vC.z);
-    // the lead came: dark, a soft sheen along its middle
-    vec3 lc = uLead * (1.0 + 1.6 * exp(-pow((d - 0.035) / 0.02, 2.0)));
-    c = mix(c, lc, lead);
-    float a = alpha * edge;
-    frag = vec4(c * a, a);
+    vec3 c = pieceAt(p, m, e, tint) * (1.0 + vC.z + melt) * uLight;
+    frag = vec4((c * inside + tint * 0.16 * (edge - inside)) * alpha, alpha * edge);
 }
 )";
 

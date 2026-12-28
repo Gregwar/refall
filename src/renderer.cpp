@@ -154,6 +154,8 @@ bool Renderer::init(int width, int height) {
     cardProg_ = ugl::program(ugl::FULLSCREEN_VS, CARD_FS, "card");
     bonusProg_ = ugl::program(ugl::FULLSCREEN_VS, BONUS_FS, "bonus look");
     glow_.init();
+    waves_.init();
+    if (!pictureAtHand()) waves_.room(w_, h_);
     ringProg_ = ugl::program(ugl::FULLSCREEN_VS, RING_FS, "bonus ring");
     glGenTextures(1, &cellsTex_);
     glBindTexture(GL_TEXTURE_2D, cellsTex_);
@@ -178,6 +180,7 @@ void Renderer::resize(int width, int height) {
     h_ = std::max(1, height);
     if (layout::setScreen(w_, h_)) std::printf("[layout] %s\n", layout::compact ? "compact (upright screen)" : "wide");
     each([&](Universe& u) { u.resize(uw(), uh()); });
+    if (!pictureAtHand()) waves_.room(w_, h_);
     if (texA_.fbo) {
         texA_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
         texB_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
@@ -403,6 +406,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     ringHot_ = approach(ringHot_, game.bonusReady() || game.bonusActive() ? 1.f : 0.f, 4.f, dt);
     const float bpm = music.hasSong ? std::clamp(music.bpm, 40.f, 220.f) : 120.f;
     hudDt_ = dt;
+    waves_.step(dt, !paused && !game.over()); // (every frame, drawn or not: none left over for the next song)
 #ifdef REFALL_WEB
     if (unified_) takeSample();
 #endif
@@ -602,7 +606,24 @@ void Renderer::bonusRing(Universe& u, const Game& game, double time) {
     glDisable(GL_BLEND);
 }
 
+void Renderer::dropWaves(const Game& game, float alpha) {
+    if (!cur_.u || !waves_.shows()) return;
+    const auto seen = [&](const vec2& p, vec3& c) {
+        const int x = (int)std::lround(p.x / w_ * smp_.pw), y = (int)std::lround((1.f - p.y / h_) * smp_.ph);
+        if (smp_.px.empty() || x < 1 || y < 1 || x >= smp_.pw || y >= smp_.ph) return false;
+        int s[3] = {};
+        for (int i = 0; i < 4; i++)
+            for (int k = 0; k < 3; k++) s[k] += smp_.px[((size_t)(y - (i >> 1)) * smp_.pw + x - (i & 1)) * 4 + k];
+        c = vec3((float)s[0], (float)s[1], (float)s[2]) * (1.f / 1020.f);
+        return true;
+    };
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    const DropWaves::Fit fit = DropWaves::fit(universes::entry(state_ == RUNNING && next_.u && p_ > 0.5f ? next_.index : cur_.index).name);
+    waves_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, pictureAtHand() ? smp_.tex : 0, seen, fit, alpha, hudDt_);
+}
+
 void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
+    dropWaves(game, alpha);
     glowShows_ = glow_.step(paused ? 0.f : hudDt_, !game.over());
     if (!glowShows_) return;
     const auto spot = [&](float x0, float y0, float x1, float y1) {
@@ -958,6 +979,15 @@ void Renderer::takeSample() {
     }
 }
 #endif
+
+// Whether sampleFrame() copies the whole frame at every one (the web 20 times a second, the Xbox every other frame).
+bool Renderer::pictureAtHand() const {
+#if defined(REFALL_WEB) || defined(REFALL_XBOX)
+    return false;
+#else
+    return unified_;
+#endif
+}
 
 // ---- The unified HUD's eyes: the frame (before the HUD is lettered) copied, mipmapped, and its 1/8 scale read back
 // a frame later (no stall); each line reads its box there.

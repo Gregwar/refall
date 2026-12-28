@@ -10,6 +10,7 @@
 #include <glad/gl.h>
 
 #include "dropglow.hpp"
+#include "dropwaves.hpp"
 #include "layout.hpp"
 #include "hud.hpp"
 #include "text.hpp"
@@ -84,7 +85,7 @@ public:
     bool unifiedHud() const { return unified_; }
 
     // The drop's glow (dropglow.hpp): where the song is round its drops, every frame; dropglow::State{}: none.
-    void setDropGlow(const dropglow::State& s) { glow_.set(s); }
+    void setDropGlow(const dropglow::State& s) { glow_.set(s); waves_.set(s); }
     void setNegativeWell(bool on) { negativeWell_ = on; } // --negative-well
 
     // ---- A break between songs (the app's timeline): the game and its HUD fade away, leaving the world alone,
@@ -188,6 +189,9 @@ private:
     // ---- The drop's glow, drawn under the HUD's letters; and over the bonus's look, as much as that one is on (a warm
     // light there, beside that look's cold halo).
     dropglow::Glow glow_;
+    DropWaves waves_; // its waves through the blocks (dropwaves.hpp), laid before the glow
+    void dropWaves(const Game& game, float alpha);
+    bool pictureAtHand() const; // (smp_.tex: this frame's)
     bool negativeWell_ = false;
     bool glowShows_ = false, glowPiece_ = false;
     dropglow::Ground glowGround_;

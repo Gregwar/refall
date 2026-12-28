@@ -114,6 +114,12 @@ const Known KNOWN[] = {
     {"LOST PANDA", {0.15f, 0.14f, 0.12f}}, {"CORAL REEF", {0.1f, 0.12f}}, {"GLACIER", {0.1f, 0.08f}},
 };
 
+constexpr int VERTS = 18;
+
+} // namespace
+
+namespace dropglow {
+
 // The homography of the plane's square (-10, -10) .. (10, 10), to clip space.
 bool plane(int w, int h, const std::function<vec2(const vec3&)>& project, float m[9]) {
     vec2 c[4];
@@ -138,12 +144,6 @@ bool plane(int w, int h, const std::function<vec2(const vec3&)>& project, float 
     }
     return true;
 }
-
-constexpr int VERTS = 18;
-
-} // namespace
-
-namespace dropglow {
 
 WellEdge wellEdge(const char* universe) {
     for (const Known& k : KNOWN)
