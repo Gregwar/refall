@@ -21,6 +21,7 @@
 #include <glad/gl.h>
 
 #include "analysis.hpp"
+#include "dropwaves.hpp"
 #include "game.hpp"
 #include "mathutil.hpp"
 #include "text.hpp"
@@ -49,6 +50,7 @@ struct MusicState {
     // How long a drop is, in seconds of the song: what is left of this one (to the end of inDrop); before it, what the next one will last. -1: not known.
     float dropFor = -1.f;
     bool hasSong = false;    // false while no song plays (no beat grid)
+    DropWaves waves;         // the waves of light over the blocks round a drop (none of them outside)
 };
 
 // What a HUD line is, so a universe can give each kind its own typography (letter spacing, weight, a word of its

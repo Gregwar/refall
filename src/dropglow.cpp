@@ -33,6 +33,7 @@ uniform float uOne;         // the same way all round, -1 .. 1 (0: each place it
 uniform vec4 uLook;         // how far the light goes (0 .. 1), its strength at its foot and at its tip, the tip's own
 uniform vec3 uShape;        // the way ahead's strength, the reach in cells, how far it stands off the bonus's halo
 uniform float uAlpha;
+uniform vec2 uPour;         // the light poured from the top: its height, how much wider the light is there
 uniform vec2 uPiece[4];
 uniform vec2 uWell;         // the well itself turned over: 1, how far down (board space)
 float up(vec4 s, float y) { return y < 1.0 ? mix(s.x, s.y, y) : y < 2.0 ? mix(s.y, s.z, y - 1.0) : mix(s.z, s.w, y - 2.0); }
@@ -66,7 +67,8 @@ void main() {
     k += uLook.w * 0.45 * exp(-pow((s - f - 0.3 * soft) / 1.6, 2.0));
     k = max(k, uShape.x);
     // bright at the edge, falling off smoothly, nothing left at the reach's end
-    float x = d / uShape.y;
+    float py = (vP.y - uPour.x) / (vP.y > uPour.x ? 3.5 : 1.6);
+    float x = d / (uShape.y * (1.0 + uPour.y * exp(-py * py)));
     float fall = (0.62 * exp(-x * 5.5) + 0.38 * exp(-x * x * 6.0)) * (1.0 - smoothstep(0.7, 1.0, x));
     // (the bonus: its halo keeps the edge, the light starts beyond)
     fall = mix(fall, 0.55 * smoothstep(0.0, 0.3, x) * exp(-x * x * 3.5) * (1.0 - smoothstep(0.6, 1.0, x)), uShape.z);
@@ -140,6 +142,7 @@ bool plane(int w, int h, const std::function<vec2(const vec3&)>& project, float 
 }
 
 constexpr int VERTS = 18;
+constexpr float POUR = 0.6f; // how much wider the light is where it is poured
 
 } // namespace
 
@@ -277,6 +280,7 @@ bool Glow::step(float dt, bool playing) {
 
     // The beats, from the hit on: up in the last 60 ms before each, down softly to the next one; a bar's first the strongest.
     // Every second beat (the kick, not the snare that answers it), every one in a very slow song.
+    pour_ = playing && s.on ? s.pour : vec2{0.f, 0.f};
     if (!s.on || s.tau < 0.f) {
         beat_ = approach(beat_, 0.f, 8.f, dt);
         swell_ = approach(swell_, 1.f, 8.f, dt);
@@ -310,7 +314,8 @@ void Glow::draw(int w, int h, const std::function<vec2(const vec3&)>& project, c
     if (!plane(w, h, project, m)) return;
     const float reach = (layout::compact ? 1.9f : 2.5f) * (1.f + 0.3f * apart) * (0.84f + 0.32f * beat_);
     const float X = 5.f + e.side, T = e.shaft ? (layout::compact ? 12.f : 12.4f) : 10.f + e.top, in = 0.1f + e.round;
-    const float R[3][4] = {{-X - reach, -10.3f, -X + in, T + reach}, {X - in, -10.3f, X + reach, T + reach}, {-X + in, T - in, X - in, T + reach + e.steps}};
+    const float wide = reach * (1.f + POUR * pour_.y);
+    const float R[3][4] = {{-X - wide, -10.3f, -X + in, T + wide}, {X - in, -10.3f, X + wide, T + wide}, {-X + in, T - in, X - in, T + wide + e.steps}};
     float v[VERTS * 2], *o = v;
     const int quads = e.shaft ? 2 : 3;
     for (int i = 0; i < quads; i++) {
@@ -338,6 +343,7 @@ void Glow::draw(int w, int h, const std::function<vec2(const vec3&)>& project, c
     ugl::set1f(prog_, "uOne", one_);
     ugl::set4f(prog_, "uLook", now_.fill, now_.foot, now_.tip, now_.spark);
     ugl::set3f(prog_, "uShape", vec3(now_.path, reach, apart));
+    ugl::set2f(prog_, "uPour", pour_.x, POUR * pour_.y);
     // (a negative half there is a grey: it beats a little in depth, more in reach)
     ugl::set1f(prog_, "uAlpha", alpha * lerpf(1.f, swell_, 0.35f));
     glUniform2fv(ugl::U(prog_, "uPiece"), 4, pieces);
