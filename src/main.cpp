@@ -835,8 +835,8 @@ void App::startTrack(std::shared_ptr<Track> t) {
                     sec % 60, sceneLinesFor(look_), linesPerMinute(look_.difficulty), difficultyName(look_.difficulty));
     }
     // Each song gets its universe (picked from its footprint, never the same twice in a row), swept in with a
-    // transition on the beat; a forced universe stays and performs its own change of song, and so does the
-    // universe shown while the first song loaded (the game doesn't jump to another world as the music starts).
+    // transition on the beat; a universe alone (forced) follows itself, made anew: what grew with a song goes with it.
+    // The universe shown while the first song loaded stays (the game doesn't jump to another world as the music starts).
     int variant = -1;
     const bool offline = !opt_.shotPrefix.empty() || !opt_.clipPath.empty();
     const bool keep = first && !offline && opt_.reviewPath.empty() && !viewer_;
@@ -849,7 +849,7 @@ void App::startTrack(std::shared_ptr<Track> t) {
     }
     const int u = keep ? R_.universe() : songUniverse(&variant);
     if (keep) variant = forcedVariant_ >= 0 ? forcedVariant_ : R_.variant();
-    if ((forcedUniverse_ >= 0 || keep) && u == R_.universe() && !offline) {
+    if (keep && u == R_.universe()) {
         look_.variant = variant;
         R_.setSong(look_, 1.5f);
         R_.setLevel(phaseLevel(lastPhase_), phaseEnergy(lastPhase_), 1.5f, 0.f);
@@ -2197,7 +2197,7 @@ bool App::frame() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1)); // background loads keep up with the simulated clock
             static const std::pair<const char*, Action> NAMES[] = {{"up", A_UI_UP}, {"down", A_UI_DOWN}, {"left", A_UI_LEFT},
                 {"right", A_UI_RIGHT}, {"ok", A_UI_OK}, {"back", A_UI_BACK}, {"alt", A_UI_ALT}, {"pause", A_PAUSE}, {"quit", A_QUIT},
-                {"skip", A_CHEAT_SKIP}, {"scene", A_NEW_SCENE}, {"song", A_NEXT_SONG}, {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"del", A_UI_DELETE}, {"cw", A_CW}, {"hard", A_HARD}};
+                {"skip", A_CHEAT_SKIP}, {"scene", A_NEW_SCENE}, {"song", A_NEXT_SONG}, {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"del", A_UI_DELETE}, {"cw", A_CW}, {"hard", A_HARD}, {"hold", A_HOLD}};
             for (auto& [t, k] : keys)
                 if (runTime_ - dt < t && runTime_ >= t)
                     for (auto& [n, a] : NAMES)

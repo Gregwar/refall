@@ -287,7 +287,7 @@ levels as JSON), the test hook `REFALL_CLIP_FILL=1` (a clip's warm-up starts on 
 
 Test hook for the menus and Voyage: `REFALL_TEST_PLAY=1` runs the game as when played (title screen, breaks, game
 overs) without a window, the songs on a simulated clock, with `REFALL_TEST_KEYS="T:KEY,..."` (up, down, left, right, ok,
-back, alt (Space), pause, quit, prev, next (Page Up / Down), last (End), del, skip (S with `--cheat-skip`), cw, hard pressed at T seconds; `hold-left-0.6`, `hold-right-...`, `hold-down-...` held as long), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
+back, alt (Space), pause, quit, prev, next (Page Up / Down), last (End), del, skip (S with `--cheat-skip`), cw, hard, hold pressed at T seconds; `hold-left-0.6`, `hold-right-...`, `hold-down-...` held as long), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
 (each song starts S seconds before its end), e.g. a few zones run through with `--autoplay`, lost on level N with
 `REFALL_TEST_OVER_LEVEL=N`. In real play (`--stream` too) `REFALL_TEST_SONG_FROM=S` jumps each song to S seconds, or, negative, to
 that long before its end. Measuring the menu:
