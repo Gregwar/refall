@@ -181,7 +181,12 @@ void LibraryUniverse::setupInstVao(GLuint vao, GLuint vbo, int mesh) {
 
 bool LibraryUniverse::init(int width, int height) {
     using shaders::withCommon;
-    progSolid_ = ugl::program(withCommon(shaders::SOLID_VS).c_str(), withCommon(shaders::SOLID_FS, true).c_str(), "library solids");
+    std::string vs = withCommon(shaders::SOLID_VS);
+    if (gfx::light()) { // (the solids hide each other: their depth first, then only what shows is lit)
+        vs.insert(vs.find('\n') + 1, "invariant gl_Position;\n");
+        progFirst_ = ugl::program(vs.c_str(), "#version 330 core\nvoid main() {}\n", "library depth");
+    }
+    progSolid_ = ugl::program(vs.c_str(), withCommon(shaders::SOLID_FS, true).c_str(), "library solids");
     progShadow_ = ugl::program(withCommon(shaders::SOLID_VS).c_str(), shaders::SHADOW_FS, "library shadow");
     progSprite_ = ugl::program(withCommon(shaders::SPRITE_VS).c_str(), withCommon(shaders::SPRITE_FS).c_str(), "library glows");
     progLine_ = ugl::program(shaders::LINE_VS, shaders::LINE_FS, "library lines");
@@ -415,7 +420,7 @@ void LibraryUniverse::resize(int width, int height) {
 
 LibraryUniverse::~LibraryUniverse() {
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
-    for (GLuint p : {progSolid_, progShadow_, progSprite_, progLine_, progVeil_, progDown_, progBlur_, progFinal_, progShape_})
+    for (GLuint p : {progFirst_, progSolid_, progShadow_, progSprite_, progLine_, progVeil_, progDown_, progBlur_, progFinal_, progShape_})
         glDeleteProgram(p);
     for (int m = 0; m < MESH_COUNT; m++) {
         glDeleteVertexArrays(1, &statVao_[m]);
@@ -1024,7 +1029,7 @@ void LibraryUniverse::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vect
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(count * sizeof(Inst)), data->data(), GL_STREAM_DRAW);
     }
-    glUniform1i(ugl::U(progSolid_, "uMesh"), mesh);
+    if (progSolid_) glUniform1i(ugl::U(progSolid_, "uMesh"), mesh);
     glDrawElementsInstanced(GL_TRIANGLES, meshN_[mesh], GL_UNSIGNED_INT, nullptr, (GLsizei)count);
 }
 
@@ -1507,15 +1512,35 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progSolid_, "uShadowBias", 2.f * shadowR_ / (float)shadowSize_ * 4.f);
     glActiveTexture(GL_TEXTURE0);
     const bool roomSeen = drop_->roomSeen();
-    if (roomSeen && !shelfInst_.empty()) drawInst(shelfVao_, shelfVbo_, MESH_BOX, nullptr, shelfInst_.size());
-    for (int m = 0; m < MESH_COUNT && roomSeen; m++) {
-        if (statCount_[m]) {
-            glBindVertexArray(statVao_[m]);
-            glUniform1i(ugl::U(progSolid_, "uMesh"), m);
-            glDrawElementsInstanced(GL_TRIANGLES, meshN_[m], GL_UNSIGNED_INT, nullptr, (GLsizei)statCount_[m]);
+    const auto room = [&] {
+        if (!shelfInst_.empty()) drawInst(shelfVao_, shelfVbo_, MESH_BOX, nullptr, shelfInst_.size());
+        for (int m = 0; m < MESH_COUNT; m++) {
+            if (statCount_[m]) {
+                glBindVertexArray(statVao_[m]);
+                if (progSolid_) glUniform1i(ugl::U(progSolid_, "uMesh"), m);
+                glDrawElementsInstanced(GL_TRIANGLES, meshN_[m], GL_UNSIGNED_INT, nullptr, (GLsizei)statCount_[m]);
+            }
+            if (!dyn_[m].empty()) drawInst(dynVao_[m], dynVbo_[m], m, nullptr, dyn_[m].size());
         }
-        if (!dyn_[m].empty()) drawInst(dynVao_[m], dynVbo_[m], m, nullptr, dyn_[m].size());
+    };
+    if (roomSeen && progFirst_) {
+        glUseProgram(progFirst_);
+        setMat(progFirst_, "uVP", vpW_);
+        set3f(progFirst_, "uOrigin", eyeW_);
+        set1f(progFirst_, "uNoSky", drop_->away() ? 0.f : 1.f);
+        set1f(progFirst_, "uSpread", spread_);
+        set1i(progFirst_, "uNL", 0);
+        glUniform1fv(ugl::U(progFirst_, "uFeat"), F_COUNT_, featGrow_);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        const GLuint lit = std::exchange(progSolid_, 0u); // (uMesh is the lit one's alone)
+        room();
+        progSolid_ = lit;
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glUseProgram(progSolid_);
+        glDepthFunc(GL_LEQUAL);
     }
+    if (roomSeen) room();
+    glDepthFunc(GL_LESS);
     if (!drop_->away()) {
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
         drop_->world();

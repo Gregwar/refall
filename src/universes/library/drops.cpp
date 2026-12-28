@@ -592,6 +592,21 @@ void LibraryUniverse::Drop::well() {
     const float y0 = wellBase();
     const int first = std::max(0, (int)std::floor((u.eyeW_.y - y0) / FLOOR_H) - (s < 1.f ? 1 : 0));
     const vec3 kd = normalize(vec3(0.35f, 0.75f, 0.45f));
+    // (a light machine: every floor's depth first, then only what shows is lit)
+    for (const bool depthFirst : {true, false}) {
+    if (depthFirst) {
+        if (!u.progFirst_) continue;
+        glUseProgram(u.progFirst_);
+        set1f(u.progFirst_, "uSpread", 0.f);
+        set1f(u.progFirst_, "uNoSky", 1.f);
+        set1i(u.progFirst_, "uNL", 0);
+    } else if (u.progFirst_) {
+        glUseProgram(q);
+        glDepthFunc(GL_LEQUAL);
+    }
+    GLboolean color[4];
+    glGetBooleanv(GL_COLOR_WRITEMASK, color);
+    if (depthFirst) glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     for (int fl = first; fl < first + FLOORS; fl++) {
         // the floors grow one over the other, each from the back wall round both sides, its front closed once the eye is
         // in; and go the same way
@@ -605,19 +620,27 @@ void LibraryUniverse::Drop::well() {
         const float ca = std::cos(ang), sa = std::sin(ang);
         mat4 rot = mat4::identity();
         rot.at(0, 0) = ca; rot.at(0, 2) = sa; rot.at(2, 0) = -sa; rot.at(2, 2) = ca;
-        setMat(q, "uVP", u.vpW_ * rot);
+        const mat4 vp = u.vpW_ * rot;
         // (the eye in the floor's own space)
         const vec3 ew = u.eyeW_ - vec3(0.f, y0 + fl * FLOOR_H, WELL_Z), el(ca * ew.x - sa * ew.z, ew.y, sa * ew.x + ca * ew.z);
-        set3f(q, "uOrigin", el);
+        const auto draw = [&](GLuint p) {
+            setMat(p, "uVP", vp);
+            set3f(p, "uOrigin", el);
+            set1f(p, "uGrow", grow);
+            set1f(p, "uGrowFrom", ang / TAU * CASES - CASES * 0.25f);
+            for (int i : {fl % HUES, (int)B_CYL, (int)B_DOME}) {
+                const int mesh = i < HUES ? MESH_BOX : i == B_CYL ? MESH_CYL : MESH_DOME;
+                glBindVertexArray(wellVao[i]);
+                if (p == q) glUniform1i(ugl::U(q, "uMesh"), mesh);
+                glDrawElementsInstanced(GL_TRIANGLES, u.meshN_[mesh], GL_UNSIGNED_INT, nullptr, (GLsizei)wellN[i]);
+            }
+        };
+        if (depthFirst) { draw(u.progFirst_); continue; }
         set3f(q, "uEye", el);
         set3f(q, "uKeyDir", vec3(ca * kd.x - sa * kd.z, kd.y, sa * kd.x + ca * kd.z));
-        set1f(q, "uGrow", grow);
-        set1f(q, "uGrowFrom", ang / TAU * CASES - CASES * 0.25f);
-        for (int i : {fl % HUES, (int)B_CYL, (int)B_DOME}) {
-            const int mesh = i < HUES ? MESH_BOX : i == B_CYL ? MESH_CYL : MESH_DOME;
-            glBindVertexArray(wellVao[i]);
-            glUniform1i(ugl::U(q, "uMesh"), mesh);
-            glDrawElementsInstanced(GL_TRIANGLES, u.meshN_[mesh], GL_UNSIGNED_INT, nullptr, (GLsizei)wellN[i]);
-        }
+        draw(q);
     }
+    glColorMask(color[0], color[1], color[2], color[3]);
+    }
+    glDepthFunc(GL_LESS);
 }
