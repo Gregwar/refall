@@ -238,8 +238,8 @@ private:
     float beatGain_ = 0;
     float fw_ = 1920, fh_ = 1080; // the frame, pixels
     // Portrait (a window taller than wide): a column 1080 units across (pk_ pixels each; more of them across a window not much
-    // taller than wide, so that 1800 fit in its height) and ph_ high, used between pTop_ and pBottom_.
-    static float uprightUnit(float w, float h) { return std::min(w / 1080.f, h / 1800.f); }
+    // taller than wide, so that 1900 fit in its height) and ph_ high, used between pTop_ and pBottom_.
+    static float uprightUnit(float w, float h) { return std::min(w / 1080.f, h / 1900.f); }
     bool portrait_ = false;
     float pk_ = 1, ph_ = 1920, pTop_ = 0, pBottom_ = 1920;
 

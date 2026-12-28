@@ -286,13 +286,16 @@ if (PHP_SAPI === 'cli-server') {
       h = H - Math.max(216 * k + B, Math.min(H - W / 0.78, 290 + B));
       w = Math.min(W, 0.78 * h);
     }
-    const x = Math.round((W - w) / 2);
+    const side = (n) => n + (upright ? 14 : Math.max(4, (band - n - 172 * k) / 2));
+    let x = Math.round((W - w) / 2);
+    // (flat, the menus stand right of the cross, their words being at the left; it would hide them)
+    if (!upright && touched && ["home", "menu"].some((c) => pad.classList.contains(c))) { x = Math.round(side(L) + 172 * k + 4); w = W - x; }
     Object.assign(stage.style, { left: x + "px", top: "0", right: "auto", bottom: "auto", width: Math.round(w) + "px", height: Math.round(h) + "px" });
     canvas.style.left = x + "px";
     pad.classList.toggle("under", upright);
     // the cross 168 wide, its keys 58; the round keys 76, SLOW 56, HOLD over them; 200 high in all
     const low = upright ? B + Math.max(8, (H - h - B - 200 * k) / 2) : Math.max(H > 600 ? 0.10 * H : 52, B + 8); // (flat: over the corner's lines)
-    const side = (n) => n + (upright ? 14 : Math.max(4, (band - n - 172 * k) / 2)), box = (id, edge, from, y, a, b) =>
+    const box = (id, edge, from, y, a, b) =>
       Object.assign(document.getElementById(id).style, { [edge]: from + "px", bottom: y + "px", width: a * k + "px", height: b * k + "px" });
     const put = (sel, x, y, a, b) => Object.assign(pad.querySelector(sel).style, { left: x * k + "px", top: y * k + "px", width: a * k + "px", height: b * k + "px" });
     box("moves", "left", side(L), low + 14 * k, 172, 172);

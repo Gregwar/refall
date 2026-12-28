@@ -386,7 +386,8 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
         case Menu::FREE: return {VW - 120, BOT + 200, 1.5f};
         case Menu::WORLDS: return {VW - 70, TOP - 60, 1.15f};
         case Menu::SLOTS: return {170, BOT + 60, 1.5f};
-        case Menu::OPTIONS: return rowsScreen_ == Menu::HANDLING ? Pose{VW - 70, TOP - 60, 1.15f} : Pose{0.5f * VW, TOP + 0.80f * H, 1.6f}; // (its well stands there)
+        case Menu::OPTIONS: return rowsScreen_ == Menu::HANDLING ? Pose{VW - 70, TOP - 60, 1.15f} :
+                                    touch() ? Pose{VW - 150, BOT + 40, 1.5f} : Pose{0.5f * VW, TOP + 0.80f * H, 1.6f}; // (its well stands there)
         default: return {0.5f * VW, TOP + 0.24f * H, 1.25f}; // (its pieces within three quarters of the width)
         }
     }
