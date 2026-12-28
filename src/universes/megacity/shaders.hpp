@@ -18,9 +18,17 @@ vec2 starHash2(vec2 p) { return vec2(starHash(p), starHash(p + 19.19)); }
 float hash1(float n) { return fract(sin(n * 127.1 + 0.37) * 43758.5453); }
 vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 19.19)); }
 float vnoise(vec2 p) {
+#ifdef LATTICE // (a light machine: the corners baked, one fetch; folded back far out, where the lattice does not close on itself)
+    p = 127.0 - abs(mod(p + 127.0, 508.0) - 254.0);
+#endif
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
+#ifdef LATTICE
+    vec4 k = corners(i);
+    return mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y);
+#else
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+#endif
 }
 float fbm(vec2 p) {
     float s = 0.0, a = 0.5;
@@ -29,11 +37,22 @@ float fbm(vec2 p) {
 }
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float vnoise3(vec3 p) {
+#ifdef LATTICE
+    p = 31.0 - abs(mod(p + 31.0, 124.0) - 62.0);
+#endif
     vec3 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
+#ifdef LATTICE
+    vec4 k0, k1;
+    corners3(i, k0, k1);
+    k0 = mix(k0, k1, f.z);
+    k0.xy = mix(k0.xz, k0.yw, f.x);
+    return mix(k0.x, k0.y, f.y);
+#else
     float a = mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), b = mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x);
     float c = mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), d = mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x);
     return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+#endif
 }
 float fbm3(vec3 p) {
     float s = 0.0, a = 0.5;

@@ -14,9 +14,17 @@ const float K = 0.075; // how far apart two shapes of wet paint join (board unit
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec2 hash22(vec2 p) { return vec2(hash12(p + 7.13), hash12(p.yx + 91.7)); }
 float vnoise(vec2 p) {
+#ifdef LATTICE // (a light machine: the corners baked, one fetch; folded back far out, where the lattice does not close on itself)
+    p = 127.0 - abs(mod(p + 127.0, 508.0) - 254.0);
+#endif
     vec2 i = floor(p), f = fract(p);
     f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+#ifdef LATTICE
+    vec4 k = corners(i);
+    return mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y);
+#else
     return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+#endif
 }
 float fbm(vec2 p) {
     float s = 0.0, a = 0.5;

@@ -21,9 +21,12 @@ uniform float uFogD, uTime, uSat, uVeil;
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float hash13(vec3 p3) { p3 = fract(p3 * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) {
+#ifdef LATTICE // (a light machine: the corners baked, one fetch; folded back far out, where the lattice does not close on itself)
+    p = 127.0 - abs(mod(p + 127.0, 508.0) - 254.0);
+#endif
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-#ifdef LATTICE // (a light machine: the four corners baked, one fetch)
+#ifdef LATTICE
     vec4 k = corners(i);
     return mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y);
 #else

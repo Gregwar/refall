@@ -70,21 +70,27 @@ using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
 
+// (a light machine: its noises read from a baked lattice, ugl::Lattice)
+std::string baked() { return gfx::light() ? "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) : ""; }
 GLuint compile(const char* vs, const char* fs, const char* name) {
     std::string f(fs);
-    f.insert(f.find('\n') + 1, shaders::COMMON_GLSL);
+    f.insert(f.find('\n') + 1, baked() + shaders::COMMON_GLSL);
     std::string v(vs);
     v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    if (gfx::light()) ugl::Lattice::use(p);
+    return p;
 }
 // A world shader: the light in both stages.
 GLuint compileWorld(const char* vs, const char* fs, const char* name) {
     const std::string pre = std::string(shaders::COMMON_GLSL) + shaders::LIGHT_GLSL + shaders::WAVE_GLSL;
     std::string f(fs);
-    f.insert(f.find('\n') + 1, pre);
+    f.insert(f.find('\n') + 1, baked() + pre);
     std::string v(vs);
     v.insert(v.find('\n') + 1, pre);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    if (gfx::light()) ugl::Lattice::use(p);
+    return p;
 }
 
 vec2 V(float x, float y) { return vec2{x, y}; }
@@ -246,6 +252,7 @@ CamPose cameraFor(float G, float aspect, float wobble, float spin = 0.f) {
 // =====================================================================================================
 
 bool MyceliumUniverse::init(int width, int height) {
+    if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash", "hash3");
     progSky_ = compileWorld(ugl::FULLSCREEN_VS, shaders::SKY_FS, "mycelium sky");
     progThread_ = compileWorld(shaders::THREAD_VS, shaders::THREAD_FS, "mycelium thread");
     progShroom_ = compileWorld(shaders::SHROOM_VS, shaders::SHROOM_FS, "mycelium shroom");
@@ -369,6 +376,7 @@ void MyceliumUniverse::resize(int width, int height) {
 }
 
 MyceliumUniverse::~MyceliumUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     msT_.destroy();
     for (GLuint p : {progSky_, progThread_, progShroom_, progPuff_, progGlow_, progCloud_, progSea_, progComp_, progBright_,
@@ -1137,6 +1145,7 @@ void MyceliumUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
+    if (lattice_.tex2) lattice_.bind();
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;

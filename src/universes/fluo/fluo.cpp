@@ -45,12 +45,16 @@ using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
 
+// (a light machine: its noises read from a baked lattice, ugl::Lattice)
+std::string baked() { return gfx::light() ? "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) : ""; }
 GLuint compile(const char* vs, const char* fs, const char* name) {
     std::string f(fs);
     const size_t at = f.find("//FIELD");
     if (at != std::string::npos) f.replace(at, 7, shaders::FIELD_GLSL);
-    f.insert(f.find('\n') + 1, shaders::COMMON_GLSL);
-    return ugl::program(vs, f.c_str(), name);
+    f.insert(f.find('\n') + 1, baked() + shaders::COMMON_GLSL);
+    const GLuint p = ugl::program(vs, f.c_str(), name);
+    if (gfx::light()) ugl::Lattice::use(p);
+    return p;
 }
 
 vec2 v2(float x, float y) { return vec2{x, y}; }
@@ -101,6 +105,7 @@ float len2(vec2 a) { return std::sqrt(a.x * a.x + a.y * a.y); }
 // =====================================================================================================
 
 bool FluoUniverse::init(int width, int height) {
+    if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash12");
     progWall_ = compile(ugl::FULLSCREEN_VS, shaders::WALL_FS, "fluo wall");
     progField_ = compile(shaders::FIELD_VS, shaders::FIELD_FS, "fluo field");
     progStamp_ = compile(ugl::FULLSCREEN_VS, shaders::STAMP_FS, "fluo stamp");
@@ -185,6 +190,7 @@ void FluoUniverse::resize(int width, int height) {
 }
 
 FluoUniverse::~FluoUniverse() {
+    lattice_.destroy();
     for (auto* p : {wall_, paint_, coat_, glow_, flood_, hidden_})
         for (int i = 0; i < 2; i++) p[i].destroy();
     field_.destroy();
@@ -1026,6 +1032,7 @@ void FluoUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void FluoUniverse::render(const Frame& f, GLuint fbo) {
+    if (lattice_.tex2) lattice_.bind();
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;

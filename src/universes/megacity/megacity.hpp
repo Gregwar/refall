@@ -179,6 +179,7 @@ private:
     float resetT_ = 99.f;
 
     std::shared_ptr<MegaCityDrop> tunnel_; // the drop
+    ugl::Lattice lattice_; // (a light machine's noises)
     GLuint tunnelVao_ = 0, tunnelVbo_ = 0;
 
     // ---- The camera (world: meters; drawn relative to the eye).

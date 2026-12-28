@@ -55,12 +55,16 @@ using ugl::set4f;
 using ugl::setMat;
 using Slot = TerrariumUniverse::Slot;
 
+// (a light machine: its noises read from a baked lattice, ugl::Lattice)
+std::string baked() { return gfx::light() ? "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) : ""; }
 GLuint compile(const char* vs, const char* fs, const char* name, bool scene = false) {
     std::string f(fs);
-    f.insert(f.find('\n') + 1, std::string(shaders::COMMON_GLSL) + (scene ? shaders::SCENE_GLSL : ""));
+    f.insert(f.find('\n') + 1, baked() + shaders::COMMON_GLSL + (scene ? shaders::SCENE_GLSL : ""));
     std::string v(vs);
     v.insert(v.find('\n') + 1, shaders::COMMON_GLSL);
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    if (gfx::light()) ugl::Lattice::use(p);
+    return p;
 }
 
 // The world's uniforms, their locations looked up once (cleared when the programs are made)
@@ -362,6 +366,7 @@ const std::vector<Slot>& TerrariumUniverse::slots() const { return SLOT_LISTS[wr
 // =====================================================================================================
 
 bool TerrariumUniverse::init(int width, int height) {
+    if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash", "hash3");
     locCache().clear();
     {
         // the world's shading, a program for each of its parts (the lab, the city, what grows), each with only its own
@@ -626,6 +631,7 @@ vec3 TerrariumUniverse::boardRay(vec2 b) const {
 }
 
 TerrariumUniverse::~TerrariumUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&worldT_, &backT_, &sceneT_}) t->destroy();
     for (GLuint p : {progLab_, progCity_, progGrowth_, progSky_, progContent_, progShadow_, progDepth_, progGlass_, progGlassBack_, progTube_, progGlow_, progComp_, progSprite_, progVeil_,
                      progCell_, progShape_, progPost_})
@@ -1481,6 +1487,7 @@ void TerrariumUniverse::hudLine(const HudText& h, text::Line& out) {
 
 
 void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
+    if (lattice_.tex2) lattice_.bind();
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;

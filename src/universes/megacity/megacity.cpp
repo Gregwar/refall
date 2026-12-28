@@ -63,14 +63,17 @@ using ugl::setMat;
 GLuint compile(const char* vs, const char* fs, const char* name, bool world = false) {
     const std::string pre = std::string(shaders::COMMON_GLSL) + (world ? shaders::LIGHT_GLSL : "");
     std::string f(fs), v(vs);
+    const std::string baked = gfx::light() ? "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) : ""; // (its noises read from a baked lattice)
     for (std::string* x : {&f, &v}) {
-        x->insert(x->find('\n') + 1, pre);
+        x->insert(x->find('\n') + 1, x == &f ? baked + pre : pre);
         for (auto& [mark, src] : {std::pair<const char*, const char*>{"//@TUBE\n", shaders::TUBE_GLSL}, {"//@TUBE_SKY\n", shaders::TUBE_SKY}}) {
             const size_t at = x->find(mark);
             if (at != std::string::npos) x->replace(at, std::strlen(mark), src);
         }
     }
-    return ugl::program(v.c_str(), f.c_str(), name);
+    const GLuint p = ugl::program(v.c_str(), f.c_str(), name);
+    if (gfx::light()) ugl::Lattice::use(p);
+    return p;
 }
 
 vec2 V(float x, float y) { return vec2{x, y}; }
@@ -231,6 +234,7 @@ int extraLines(double t) {
 // =====================================================================================================
 
 bool MegaCityUniverse::init(int width, int height) {
+    if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash", "hash3");
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "megacity sky", true);
     progBld_ = compile(shaders::BLD_VS, shaders::BLD_FS, "megacity buildings", true);
     progBldDepth_ = compile(shaders::BLD_VS, shaders::BLD_DEPTH_FS, "megacity buildings depth", true);
@@ -369,6 +373,7 @@ void MegaCityUniverse::resize(int width, int height) {
 }
 
 MegaCityUniverse::~MegaCityUniverse() {
+    lattice_.destroy();
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     msT_.destroy();
     for (GLuint p : {progSky_, progBld_, progBldDepth_, progGlow_, progComp_, progBright_, progBlur_, progSprite_, progVeil_, progCell_,
@@ -929,6 +934,7 @@ void MegaCityUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
+    if (lattice_.tex2) lattice_.bind();
     if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;

@@ -205,6 +205,7 @@ private:
     text::Lettering lettering_[2]; // its halo: the usual one, the celebrations' and the dialogs' fuller one
 
     // ---- GL.
+    ugl::Lattice lattice_; // (a light machine's noises)
     GLuint progSky_ = 0, progThread_ = 0, progShroom_ = 0, progPuff_ = 0, progGlow_ = 0, progCloud_ = 0, progSea_ = 0,
            progComp_ = 0, progBright_ = 0, progBlur_ = 0, progSprite_ = 0, progVeil_ = 0, progCell_ = 0, progShape_ = 0,
            progPost_ = 0, progUp_ = 0;

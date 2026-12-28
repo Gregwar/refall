@@ -111,6 +111,7 @@ private:
     float hudMul_ = 1.f;
 
     // ---- GL.
+    ugl::Lattice lattice_; // (a light machine's noises)
     GLuint progWall_ = 0, progField_ = 0, progStamp_ = 0, progGlow_ = 0, progBlur_ = 0, progComp_ = 0, progPlay_ = 0, progPanel_ = 0;
     GLuint quadVbo_ = 0, instVao_ = 0, instVbo_ = 0, panelVao_ = 0, panelVbo_ = 0;
     ugl::Target wall_[2], paint_[2], coat_[2], field_, field2_, glow_[2], flood_[2], hidden_[2];
