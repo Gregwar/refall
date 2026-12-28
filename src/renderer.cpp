@@ -559,7 +559,7 @@ void Renderer::dropEdge(const Game& game, bool paused, const std::vector<HudText
     p.h = h_;
     const vec2 l = project({-5.f, 0.f, 0.f}), r = project({5.f, 0.f, 0.f});
     p.cell = std::max((r.x - l.x) / 10.f, 1.f);
-    // what the lines thin out by: the well and its frame, the HUD's columns, its lines
+    // what the streaks thin out by: the well and its frame, the HUD's columns, its lines
     p.keep.clear();
     const auto box = [&](float x0, float y0, float x1, float y1) {
         const vec2 a = project({x0, y1, 0.f}), b = project({x1, y0, 0.f});
@@ -582,18 +582,14 @@ void Renderer::dropEdge(const Game& game, bool paused, const std::vector<HudText
         }
         if (hi.y > 10.f) p.piece = box(lo.x, lo.y, hi.x, hi.y);
     }
-    // how light the picture is there
-    const auto luma = [&](float x0, float y0, float x1, float y1) {
+    // the picture's colors, those of the border taken by the very edge
+    for (int i = 0; i < dropedge::COLORS; i++) {
+        const float x = (float)(i % 9) / 8.f, y = (float)(i / 9) / 3.f;
+        const float x0 = std::clamp(x - 0.03f, 0.f, 0.94f), y0 = std::clamp(y - 0.03f, 0.f, 0.94f);
         hud::Backdrop back;
-        backdrop({"", x0 * w_, y0 * h_, 1.f, 1.f, false, false, HUD_PLAIN}, x0 * w_, y0 * h_, x1 * w_, y1 * h_, false, back);
-        return ugl::luma(back.color) * lerpf(1.f, 0.4f, bonusK_); // (the bonus's look darkens it)
-    };
-    for (int i = 0; i < 4; i++) {
-        const float y = 0.875f - 0.25f * i;
-        p.luma[i] = luma(0.f, y - 0.06f, 0.07f, y + 0.06f);
-        p.luma[4 + i] = luma(0.93f, y - 0.06f, 1.f, y + 0.06f);
+        backdrop({"", x0 * w_, y0 * h_, 1.f, 1.f, false, false, HUD_PLAIN}, x0 * w_, y0 * h_, (x0 + 0.06f) * w_, (y0 + 0.06f) * h_, false, back);
+        p.color[i] = lerp(back.color, vec3(0.36f, 0.4f, 0.5f) * ugl::luma(back.color), bonusK_); // (the bonus's look: a dark silver)
     }
-    p.luma[8] = luma(0.3f, 0.f, 0.7f, 0.05f);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     edge_.draw(p, amount);
 }
