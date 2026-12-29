@@ -184,7 +184,7 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
     }
     worldsNo_ = worldSel_ != was ? 0.f : std::max(0.f, worldsNo_ - dt);
     const auto idOf = [&](int i) { return std::string(universes::id(worlds_[(size_t)i].universe)); };
-    if (in.pressed(A_UI_LAST)) { worldsOff_.clear(); worldsNo_ = 0; } // (the pad's Y is the second action too: this one first)
+    if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) { worldsOff_.clear(); worldsNo_ = 0; } // (the pad's Y is the second action too: this one first)
     else if (in.pressed(A_UI_ALT)) {
         for (int i = 0; i < n; i++)
             if (i != worldSel_) worldsOff_.insert(idOf(i));
@@ -427,13 +427,18 @@ void MenuLook::worlds(float a) {
         shadow(X(at.back().x + 0.30f * R), Y(at.back().y + 0.42f * R), 1.05f * at.back().r * k, 0.5f * fade_);
         hit(at.back().x - 0.5f * dx, at.back().y - 0.5f * dy, dx, dy, Menu::T_WORLD, i);
     }
-    for (const At& e : at) // (the ring round the one chosen, under its own)
-        if (e.s > 0.01f) p.ring(X(e.x), Y(e.y), (1.5f * e.r + 1.5f * std::sin(v.t * 2.f)) * k, 3.4f * k, withA(WHITE, e.s));
-    for (int i = 0; i < n; i++) {
-        const View::World& u = v.worlds[(size_t)i];
-        planet(u.face, u.col, X(at[(size_t)i].x), Y(at[(size_t)i].y), at[(size_t)i].r * k, ss(0.f, 1.f, at[(size_t)i].l), fade_);
+    // (the ring round the one chosen: over the others, under its own)
+    for (const bool chosen : {false, true}) {
+        if (chosen)
+            for (const At& e : at)
+                if (e.s > 0.01f) p.ring(X(e.x), Y(e.y), (1.5f * e.r + 1.5f * std::sin(v.t * 2.f)) * k, 3.4f * k, withA(WHITE, e.s));
+        for (int i = 0; i < n; i++) {
+            const View::World& u = v.worlds[(size_t)i];
+            const At& e = at[(size_t)i];
+            if ((e.s > 0.01f) == chosen) planet(u.face, u.col, X(e.x), Y(e.y), e.r * k, ss(0.f, 1.f, e.l), fade_);
+        }
+        flush();
     }
-    flush();
     for (int i = 0; i < n; i++) // (its colours come: a ring of light goes out from it)
         if (const float l = at[(size_t)i].l; v.worlds[(size_t)i].on && l < 1.f && wave_ > 1.2f)
             p.ring(X(at[(size_t)i].x), Y(at[(size_t)i].y), at[(size_t)i].r * (1.2f + 1.0f * l) * k, 3.f * k, withA(mixc(v.worlds[(size_t)i].col, WHITE, 0.5f), 0.7f * std::sin(PI * l)));
@@ -456,7 +461,7 @@ void MenuLook::worlds(float a) {
         bx += button(bx, yb, "ALONE", false, Menu::T_ALONE, 36, 34) + 26;
         button(bx, yb, "ALL", false, Menu::T_ALL, 36, 34);
     } else {
-        const std::pair<std::string, std::string> keys[] = {{v.pad ? "A" : "ENTER", u.on ? "SWITCH OFF" : "SWITCH ON"}, {v.pad ? "X" : "SPACE", "ALONE"}, {v.pad ? "Y" : "END", "ALL ON"}};
+        const std::pair<std::string, std::string> keys[] = {{v.pad ? "A" : "ENTER", u.on ? "SWITCH OFF" : "SWITCH ON"}, {v.pad ? "X" : "SPACE", "ALONE"}, {v.pad ? "Y" : "A", "ALL ON"}};
         float px = x0, py = pt ? foot - 58 : foot;
         for (int i = 0; i < 3; i++) {
             const float d = say(px, py, 42, keys[i].first, keys[i].second);
