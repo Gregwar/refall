@@ -240,6 +240,7 @@ static void usage() {
         "  --difficulty D       easy, normal, hard (default; the menu's: normal), expert or master (e/n/h/x/m), or a gravity multiplier (e.g. 0.7):\n"
         "                       free play's speed (EASY x0.45, NORMAL x0.6, HARD x1, EXPERT x1.4, MASTER x1.4 from the top\n"
         "                       level), the voyage's difficulty\n"
+        "  --40-lines, --garbage  a run of 40 LINES (also --40l) or of GARBAGE straight away, without the menu\n"
         "  --mode M             free play's mode: continuous, 40 (40 lines against the clock) or garbage (clean the well);\n"
         "                       with --clip (and no --clip-at), the whole run, the computer playing, to its end screen\n"
         "  --universes A,B,...  free play in these universes alone\n"
@@ -4037,6 +4038,10 @@ static int start(int argc, char** argv) {
         else if (a == "--clip-after" && i + 1 < argc) o.clipAfter = std::stof(argv[++i]);
         else if (a == "--analysis" && i + 1 < argc) { o.analysisPath = argv[++i]; o.mute = true; }
         else if (a == "--free") freePlay = true;
+        else if (a == "--40-lines" || a == "--40l" || a == "--garbage") { // (--free --mode 40, --free --mode garbage)
+            freePlay = o.modeGiven = true;
+            o.mode = a == "--garbage" ? FREE_GARBAGE : FREE_FORTY;
+        }
         else if (a == "--difficulty" && i + 1 < argc) {
             if (!parseDifficulty(argv[++i], &o.difficulty, &o.speedMul)) {
                 std::fprintf(stderr, "unknown difficulty '%s': easy, normal, hard, expert, master or a multiplier (e.g. 0.7)\n", argv[i]);
