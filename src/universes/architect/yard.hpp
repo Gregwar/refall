@@ -1,0 +1,57 @@
+#pragma once
+// ARCHITECT's yard: the blocks of the cleared rows as rigid bodies (qu3e, as WHITE ROOM's cubes). They are thrown out
+// from behind the well, tumble, bounce, roll and come to rest in a heap on either side of it, on the ground and on each
+// other; the cranes take them from there, and what lay on one that is gone settles again (yard.cpp).
+#include <memory>
+#include <vector>
+
+#include "mathutil.hpp"
+
+class q3Scene;
+class q3Body;
+
+namespace arch_yard {
+
+struct Block {
+    q3Body* body = nullptr;
+    int layers = 0;            // its collision layers (see GHOST in yard.cpp)
+    int ghost = 0;             // thrown out from inside blocks lying there: a layer of its own until it is clear of them
+    float busy = 0.f;          // seconds moving since it last froze
+    bool frozen = false;       // long at rest: a static body (it wakes when what holds it moves)
+    float still = 0.f;         // seconds still
+    float lain = 0.f;          // seconds it has lain at rest
+    vec3 p0, p1;               // the last two steps' centres (drawn in between)
+    vec4 q0, q1;               // ... and orientations (quaternions)
+    vec3 ext;                  // half size of its bounding box
+    vec3 rest;                 // where it last lay still (moving off it wakes the frozen ones it held)
+    int type = 0;              // its piece
+    int id = 0;                // its number, for the cranes
+    float seed = 0.f;
+    float gone = 0.f;          // over the yard's cap: 0 .. 1 it shrinks away
+};
+
+class Yard {
+public:
+    Yard();
+    ~Yard();
+    void clear();
+    // A block thrown out of the well at `from`, to land about `to`, `up` its upward kick.
+    void throwOut(const vec3& from, const vec3& to, float up, const vec3& spin, int type, float seed);
+    void step(float dt);
+    void take(size_t i);                      // off the heap: what lay on it settles again
+    bool exposed(size_t i) const;             // nothing lies on it
+    void pose(size_t i, vec3& p, vec4& q) const; // between the last two steps
+    const std::vector<Block>& blocks() const { return b_; }
+    static constexpr int CAP = 220;
+
+private:
+    std::vector<Block> b_;
+    std::unique_ptr<q3Scene> world_;
+    float acc_ = 0.f;
+    int ghostSeq_ = 0, idSeq_ = 0;
+    void make(Block& e, bool dynamic, const vec3& v, const vec3& w);
+    void wake(const Block& m, bool hard);
+    void drop(size_t i); // its body and its layer given back
+};
+
+} // namespace arch_yard

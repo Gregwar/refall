@@ -1,7 +1,7 @@
 #pragma once
-// ARCHITECT's building site: the villa's construction program, authored element by element in the order it is
-// built (site.cpp), and the trees and props around it. World meters: the ground is y = 0, x to the right, z toward
-// the camera; the villa stands around the origin, the pool in front of its left wing.
+// ARCHITECT's site: the plan of the arena its cranes build out of the cleared blocks (every block's place, in the order
+// they can be laid), and the trees of the land around it (site.cpp). World units: a cell of the well, about a metre; the
+// ground is y = 0, the well stands at the origin, x to the right, z toward the camera.
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -38,68 +38,54 @@ inline Q qFromY(const vec3& d) {
 inline vec3 mixc(const vec3& a, const vec3& b, float t) { return a + (b - a) * t; }
 
 enum Mesh { BOX = 0, SPHERE = 1, CYL = 2, CONE = 3, MESH_COUNT = 4 };
-enum Mat {
-    RENDER = 0, WOOD = 1, GLASS = 2, STONE = 3, WATER = 4, FOLIAGE = 5, BARK = 6, LATTICE = 7, STEEL = 8, TILES = 9,
-    SOIL = 10, FRAME = 11, LAMP = 12, FABRIC = 13, CABLE = 14, FROND = 15, BOARDFORM = 16, CONCRETE = 17, DECK = 18,
-    CACTUS = 19
-};
-
-// What lights a part at dusk: a room (by the order the rooms light up), the garden's lamps, the pool.
-enum Light { NO_LIGHT = -1, GARDEN_LAMP = 100 };
+enum Mat { FOLIAGE = 5, BARK = 6, LATTICE = 7, STEEL = 8, FRAME = 11, LAMP = 12, CABLE = 14, FROND = 15, CONCRETE = 17, CACTUS = 19, BLOCK = 20 };
 
 struct Part {
     vec3 c{0, 0, 0}, s{1, 1, 1};
     Q q;
-    int mesh = BOX, mat = RENDER;
+    int mesh = BOX, mat = CONCRETE;
     vec3 col{1, 1, 1};       // linear
-    float param = 0.f;       // wood: 1 horizontal boards; stone: course scale
-    float depth = 3.f;       // glass: the room's depth behind it
-    int light = NO_LIGHT;    // glass: the room's light order; lamps: GARDEN_LAMP
-    bool tiles = false;      // the pool's tiles (raw concrete until they are laid)
-};
-
-// How an element comes (and goes): lowered by a crane, grown from its foot (slabs, walls, hedges, the water),
-// a tree planted and growing, popped in (furniture, lamps), driven in.
-enum Kind { CRANE, GROW, TREE, POP, DRIVE };
-
-struct Element {
-    float due = 0.f, dur = 1.f;   // paced lines: when it starts, over how many lines it comes (not for CRANE)
-    float gone = 1e9f, goneDur = 1.5f; // when it leaves (the stakes, the mixer, the pallets)
-    Kind kind = GROW;
-    int crane = -1;               // CRANE: which crane lowers it (0 left, 1 right)
-    std::vector<Part> parts;
-    // derived (finish()): the bounds, the crane's attach point (the top's center), its base
-    vec3 lo{0, 0, 0}, hi{0, 0, 0}, anchor{0, 0, 0};
-    void finish();
+    float param = 0.f;       // foliage: its own tone
 };
 
 // The variant's palette for the site (linear colors).
 struct Palette {
-    vec3 render, render2, stone, wood, deck, frame, concrete, glass, tile, water, soil;
-    vec3 leaf, leaf2, bark, fabric, crane;
-    int wallMat = RENDER;       // the main walls (render, or board-formed concrete)
-    int upperMat = WOOD;        // the upper box (wood cladding, render, stone)
+    vec3 concrete, leaf, leaf2, bark, crane;
     int flora = 0;              // 0 olive and cypress, 1 pines and birches, 2 palms, 3 cacti and agaves
-    vec3 lampCol{1.f, 0.75f, 0.45f};
 };
-
-// The program, in the order it is built (due ascending for each kind); and the scenery that is there from the
-// start (the field's trees, far and near).
-std::vector<Element> program(const Palette& pal, uint64_t seed);
+// The land's trees, far and near.
 std::vector<Part> scenery(const Palette& pal, uint64_t seed);
 
-// The cranes' bases (x, z), their mast height and jib length.
-constexpr float CRANE_X[2] = {-26.f, 23.f}, CRANE_Z[2] = {-19.f, -20.f};
-constexpr float MAST_H = 17.f, JIB_L = 31.f, COUNTER_L = 9.f;
+// ---------------------------------------------------------------- the arena's plan
+constexpr float WELL_Y = 10.35f;     // the board's origin over the ground: the well stands on a low plinth
+constexpr float BLOCK_S = 0.9f;      // a block, once out of the well (a cube)
+constexpr float PITCH = 0.92f;       // from one block to the next along a course
+constexpr float RADIUS = 30.f;       // the arena's inner face, round the well
+constexpr int ARMS = 2, PIERS = 4;   // two arms, left and right of the well, of four piers each
+constexpr float PIER_STEP = 5.f;     // from one pier to the next, in blocks (a pier is two wide)
+constexpr float COURT = 34.f;        // the levelled court's radius
 
-// Stage marks (paced lines, out of 50).
-constexpr float L_LEVEL = 0.6f, L_SLAB = 2.f, L_CRANES = 4.5f, L_WALLS = 8.f, L_GLASS = 20.f, L_POOL = 30.f,
-                L_GARDEN = 36.f, L_LEAVE = 44.f, L_LIGHTS = 45.5f, L_DONE = 50.f;
-// The pool's pit (x0, z0, x1, z1) and depth; the site; the footprints the lawn keeps off.
-constexpr float POOL[4] = {-23.f, 8.2f, -6.f, 12.4f};
-constexpr float POOL_DEPTH = 1.6f;
-constexpr float SITE[4] = {-30.f, -15.f, 26.f, 16.f};
-extern const float FOOTPRINTS[][4];
-extern const int FOOTPRINT_COUNT;
+// A block's place.
+struct Slot {
+    vec3 c;       // its centre
+    float yaw;    // it faces the well
+    float u;      // where it is along the arena, 0 the left arm's far end .. 1 the right one's (what its colour follows)
+};
+// A bay, a pier and its share of the arches: its places in the order they are laid (each rests on the ones before it), one run of Plan::slots.
+struct Bay {
+    int arm = 0;       // 0 left, 1 right
+    int first = 0, count = 0;
+    bool extra = false; // the seats before the arena: once it is complete, for the rows still coming
+};
+struct Plan {
+    std::vector<Slot> slots;
+    std::vector<Bay> bays;
+    int need = 0;      // the arena's blocks (the seats not counted)
+    float angle0 = 0.f, step = 0.f; // the first pier's near side (radians from the well's back); a block's width
+    int layers = 2;    // how thick it is, in blocks
+    float top = 0.f;   // its height
+};
+// The arena for `blocks` blocks to come (it takes a little fewer: the last ones have to be laid before the song ends).
+Plan makePlan(int blocks, float angle0);
 
 } // namespace arch_site

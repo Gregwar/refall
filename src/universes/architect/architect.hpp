@@ -1,6 +1,7 @@
 #pragma once
-// ARCHITECT: a modern villa built over one song on an empty green field, its rooms lowered by two tower cranes, one
-// for every cleared row; from a morning field to the finished villa lit at dusk, its pool glowing (see architect.cpp).
+// ARCHITECT: the blocks of the cleared rows are thrown out of the well, lie in a heap on either side of it, and tower
+// cranes take them there and build an arena round the well with them, over one song, on a green field (architect.cpp:
+// the picture; works.cpp: the heaps, the cranes and what they lay; site.hpp: the plan; yard.hpp: the blocks' physics).
 #include <string>
 #include <vector>
 
@@ -8,6 +9,7 @@
 #include "universe.hpp"
 #include "universes/architect/day.hpp"
 #include "universes/architect/site.hpp"
+#include "universes/architect/yard.hpp"
 
 class ArchitectUniverse : public Universe {
 public:
@@ -21,8 +23,6 @@ public:
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
-    void levelUp() override {}
-    void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool scalableWorld() const override { return true; }
     bool splittableWorld() const override { return true; }
@@ -41,77 +41,82 @@ private:
     struct Inst { float a[4], b[4], c[4], d[4], e[4]; };
     std::vector<Inst> inst_[arch_site::MESH_COUNT];
     std::vector<Inst> blocks_;                     // the well's pieces (boxes, the board's camera)
-    void push(const Part& p, float glow = 0.f, float alt = 0.f);
-    void pushRaw(int mesh, const vec3& c, const vec3& s, const Q& q, int mat, const vec3& col, float param = 0.f,
-                 float glow = 0.f, float depth = 0.f, float alt = 0.f);
+    void push(const Part& p);
+    void pushRaw(int mesh, const vec3& c, const vec3& s, const Q& q, int mat, const vec3& col);
+    void pushBlock(const vec3& p, const Q& q, int type, float seed, float scale = 1.f);
 
-    // ---- The site: the program's elements and how far each one has come.
-    std::vector<arch_site::Element> prog_;
+    // ---- The works (works.cpp): the plan, what is laid of it, the heaps.
+    arch_site::Plan plan_;
     std::vector<Part> scenery_;
-    struct ElState {
-        int state = 0;          // 0 not yet, 1 waiting for its crane, 2 on the hook, 3 in place
-        float t = 0.f;          // since it landed
-        float vis = 0.f;        // 1 shown .. 0 gone (a new game takes the villa down)
-        float wait = 0.f;       // how long it has waited for its crane (earned, not yet lowered)
-        bool direct = false;    // set down without its crane (a backlog caught up): it settles from above
-        vec3 slide{0, 0, 0};    // released beside its place (under an overhang): it slides in from there
-    };
-    std::vector<ElState> els_;
     arch_site::Palette pal_;
     int builtVariant_ = -1;
-    void buildSite();
-    float pTarget_ = 0.f, p_ = 0.f;                // the paced lines: the target, the displayed progress
-    bool pInit_ = false;
+    void buildLand();
+    struct Laid { int type = -1; float seed = 0.f; Q q; }; // a place of the plan (type -1: nothing there yet)
+    std::vector<Laid> laid_;
+    struct BayState { int next = 0; bool taken = false; };  // the next of its places to lay; a crane is on it
+    std::vector<BayState> bays_;
+    int laidN_ = 0, brought_ = 0, broughtTo_[2] = {0, 0};   // the blocks laid; thrown out so far, in all and on each side
+    arch_yard::Yard yard_;
+    bool narrow_ = false;                          // the site for an upright screen: all of it nearer the well
+    vec3 heapAt(int arm) const;                    // a heap's middle
+    void newSite(int lines);                       // the bare court, the plan for the blocks of so many rows
+    void layAtOnce(int blocks);                    // a still (test hook): so many blocks brought, laid but for the heaps
+    void throwBlock(int x, int y, int type, float seed, float power);
+    void updateWorks(float dt, float workDt);
+    float sinceThrow_ = 99.f, sink_ = 0.f;         // sink_: a new game, the works going back into the ground (0 .. 1)
+    int siteLines_ = 0;                            // the rows the plan was made for
+    bool newSong_ = false;                         // another song in the same universe: a new site as soon as the picture is black
     int lastLines_ = -1;
-    float elementK(const arch_site::Element& e) const; // GROW / DIG / TREE / POP / DRIVE: 0..1 (with leaving)
-    void drawElements();
-    void placeDueNow();                            // a still: everything due is in place at once
-    float tilesK() const, lightK(int room) const, poolLightK() const, lampK() const;
-    void setDown(int i);                           // an element earned but late: set down at once (it settles from above)
-    bool built() const;                            // every element the lines have earned stands in place
-    float houseK_ = 0.f;                           // the finale (the lights), only once the house is complete
-    float hillY_ = 0.f;
+    float rowAcc_ = 0.f;                           // (test hook: the rows sent by themselves)
+    float p_ = 0.f;                                // how far the works are, 0 .. 1 (the hour follows it)
+    void drawWorks();
 
-    // ---- The cranes.
+    // ---- The cranes: two for each arm.
+    struct Held {
+        int type = 0, id = 0, slot = 0;
+        float seed = 0.f, wait = 0.f, t = 0.f; // t: since the load left the heap (it follows `wait` later), then since it is let down
+        vec3 p0, p;                 // where it was taken; where it is
+        Q q0, q1, q;                // (q1: as it will lie)
+        vec3 off;                   // its place on the hook, from the hook
+        vec3 from; Q fromQ;         // as its letting down starts
+        bool down = false;
+    };
     struct Crane {
-        float a = 0, av = 0, r = 12, rv = 0, h = 14, hv = 0;   // slew (radians), trolley (m), hook height (m)
+        int arm = 0;
+        vec3 base; float mast = 24.f, jib = 28.f;
+        float a = 0, av = 0, r = 12, rv = 0, h = 14, hv = 0;   // slew (radians), trolley, hook height
         float ta = 0, tr = 12, th = 14;
-        float sx = 0, sz = 0, svx = 0, svz = 0;                 // the load's sway (m)
-        vec3 lastT{0, 0, 0}, lastV{0, 0, 0};
+        float sx = 0, sz = 0, svx = 0, svz = 0;                 // the hook's sway
+        vec3 lastT, lastV;
         bool primed = false;
-        int job = -1, phase = 0;
-        float jobT = 0.f;       // how long the job has run (a watchdog)
-        vec3 approach{0, 0, 0}; // where the load is lowered: its place, or beside it, clear of what stands above it
-        float wait = 0.f, wob = 0.f, wobV = 0.f;
-        float erect = 0.f, depart = 0.f;
-        vec3 yard{0, 0, -16};
-        std::vector<int> queue;
+        int bay = -1, phase = 0;
+        float t = 0.f;              // in this phase
+        vec3 from, to;              // over the heap, over the bay
+        std::vector<Held> load;
+        float hoist = 0.f;          // how high the hook has to go with it
         float beacon = 0.f;
     };
-    Crane cranes_[2];
-    void updateCranes(float dt, float workDt);
+    Crane cranes_[4];
+    void placeCranes();
+    bool startJob(Crane& c);
+    void hookOn(Crane& c);
+    void updateCrane(Crane& c, float dt);
     void drawCranes();
-    vec3 trolleyPos(int i) const;
-    vec3 hookPos(int i) const;
-    float mastH(int i) const { return arch_site::MAST_H + 2.f * i; }
-    float clearance(int i) const;
-    vec3 hiddenYard(int i) const;
-    vec3 approachOf(int e) const;                  // the shift that clears the descent of what stands above
+    vec3 trolleyPos(const Crane& c) const;
+    vec3 hookPos(const Crane& c) const;
+    std::vector<int> free_;                        // (scratch) the heap's blocks a crane may take
+    int heapCount(int arm) const;                  // the blocks lying there
+    float reserve(int arm) const;                  // those the cranes leave there for now, so that a heap is always seen
+    float rush_ = 0.f;                             // how pressed the cranes are, 0 .. 1
 
-    // ---- Life on the site: sparks on the beat, the mixer's drum.
-    struct Spark { vec3 p, v; float t, life, size; };
-    std::vector<Spark> sparks_;
-    float drum_ = 0.f;
     std::vector<float> glows_;                    // x y z size, r g b soft
     void glow(const vec3& p, float size, const vec3& col, float soft = 0.3f);
-    struct PLight { vec3 p; float r; vec3 col; };
-    std::vector<PLight> lights_;
 
     // ---- The well.
     float seeds_[22][10] = {};
     void syncCells(const Game& g);
     void buildBoard(const Game& g);
-    struct ClearCell { int x, y, type; float seed, t, delay; };
+    struct ClearCell { int x, y, type; float seed, t, delay, power; };
     std::vector<ClearCell> clearing_;
     struct Dust { vec3 p, v; float t, life, size; };
     std::vector<Dust> dust_;
@@ -119,7 +124,7 @@ private:
     void quad(const vec3& c, float hw, float hh, const vec3& col, float a, float sx, float sy);
     void line(float x0, float y0, float x1, float y1, float z, float w, const vec3& col, float a);
     vec3 pieceCol(int type) const;
-    float overT_ = -1.f, dull_ = 0.f;
+    float overT_ = -1.f;
     bool hardPending_ = false;
 
     // ---- The HUD (its lettering: hudLine, the host letters it).
@@ -154,7 +159,7 @@ private:
     vec3 eye_{0, 16, 50};
     mat4 bvp_;                                    // the board's (the layout's)
     vec3 beye_{0, 0, 40};
-    float camYaw_ = 0.f;
+    float camSide_ = 0.f; // the camera a little aside, slowly (the well stays where it is: a shift lens)
     float camRise_ = 0.f; // the setup / teardown: the camera high and far, swung aside (0: its place; see render)
     void updateCamera();
     void drawInstances(GLuint prog, GLuint whole = 0);
@@ -172,11 +177,9 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
     bool dropMode_ = false;
-    float swell_ = 0.f, kickIn_ = 0.f;
+    float swell_ = 0.f;
     arch_day::Day day_;      // the drop (day.hpp)
     float inkDark_ = 0.f;    // the HUD's inks: 0 the day's .. 1 the dusk's
-    double lastHalf_ = -1.0;
-    float beatClock_ = 0.f;
     float time_ = 0.f, worldTime_ = 0.f;
     bool slowOn_ = false;
     float slow_ = 0.f, dimT_ = 0.f, night_ = 0.f;

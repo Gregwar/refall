@@ -1,31 +1,24 @@
-// ARCHITECT: a modern villa built over one song, on an empty green field, by two tower cranes.
+// ARCHITECT: an arena built round the well over one song, out of the blocks of the cleared rows, by tower cranes.
 //
-// One world, an architectural rendering in real 3D seen through its own camera (a slow orbit around the site, the
-// well drawn over it through the layout's camera): soft sun with a shadow map, sky and ground ambient, screen-space
-// ambient occlusion, real materials (white render, board-formed concrete, wood cladding, travertine, glass with the
-// rooms seen behind it, pool water with caustics), aerial perspective, a filmic tone map.
+// One world, an architectural rendering in real 3D: soft sun with a shadow map, sky and ground ambient, screen-space
+// ambient occlusion, aerial perspective, a filmic tone map. Its camera is the board's own, raised, with a shift lens: the
+// well's plane falls on the very same pixels, so the well stands in the world, on the ground, and a block thrown out of
+// it leaves from where it was, at its size.
 //
-// The construction follows the song (paced lines, 50 at scene completion; site.cpp): the empty field with the
-// surveyor's stakes, the site levelled and the slabs poured, the cranes climbing up, the rooms lowered one by one
-// (the ground floor, the cantilevered slab, upstairs, the roofs), the glazing, the cladding, the canopy, the roof
-// terrace and its pergola, the pool dug, tiled and filled, the garden (decks, lawn, trees, loungers, lamps), the
-// cranes leaving, and the finished villa at dusk: the rooms light up one after the other, the pool glows turquoise.
-// The light follows the same arc, morning to dusk. Every cleared row is a delivery: its cells slide back into the
-// board and a crane picks the next element up behind the well (hidden by it), hoists it, slews and trolleys out
-// with the load swinging on its cables, and lowers it softly into place. Between deliveries the cranes keep
-// moving, slowly.
+// A cleared row's blocks are thrown out from behind the well, tumble and pile up on the ground on either side of it; the
+// cranes come and take them there, up to eight at a time, and lay them: two curved arms of arcades in storeys, embracing the
+// well like an amphitheatre, stepping down toward it, the blocks' colours going round it in the order of the rainbow
+// (works.cpp, site.cpp, yard.cpp). The light follows the works, morning to late afternoon.
 //
-// The song: calm is a still site; mid and peak bring the cement mixer's drum turning, soft welding sparks on the
-// beat grid (every two beats), and at a peak the cranes' beacons blink; in the drop a day
-// goes by (day.hpp): the low sun rises on the hit, crosses the sky before the camera and sets as the drop ends, every
-// shadow turning over the ground; in a long one the moon follows, then the sun again. A quad lights every crane lamp and sends a shower of sparks. Slow
-// motion is a hushed, misty blue hour. Game over: the pieces grey out from the top; the next game starts from the
-// field again (the villa sinks back). Around a song the camera comes down onto the site from high and far, swinging
-// round to it, and rises and draws back after it.
+// In the drop a day goes by (day.hpp): the low sun rises on the hit behind the arcades, crosses the sky before the camera and
+// sets as the drop ends, every shadow turning over the ground; in a long one the moon follows, then the sun again. A quad
+// throws harder and lights the cranes' lamps. Slow motion is a hushed, misty blue hour. Game over: the pieces grey
+// out from the top; the next game starts from the bare court again (the arena goes back into the ground). Around a song
+// the camera comes down onto the site from high and far, and rises and draws back after it.
 //
-// The pieces are pigmented architectural concrete panels, one per cell: a chamfered block, a cloudy mottle, fine
-// pores and the four tie holes of its formwork (the architect's concrete), one strong pigment per piece type, a
-// crisp darker rim, a soft contact shadow on the deep backing of the well.
+// The pieces are pigmented architectural concrete, one block per cell: chamfered, a cloudy mottle, fine pores and the
+// four tie holes of its formwork, one strong pigment per piece type, a crisp darker rim, a soft contact shadow on the
+// deep backing of the well. Out of it they are the same blocks (shaders.hpp, material 20).
 #include "universes/architect/architect.hpp"
 
 #include <algorithm>
@@ -64,27 +57,12 @@ vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255
 vec3 lin(unsigned v) { return ugl::toLinear(hex(v)); }
 vec3 mixDisplay(const vec3& a, const vec3& b, float t) { return ugl::toLinear(lerp(ugl::toSrgb(a), ugl::toSrgb(b), t)); }
 
-float smoother(float t) {
-    t = saturate(t);
-    return t * t * t * (t * (t * 6.f - 15.f) + 10.f);
-}
-float easeOutBack(float t, float c1 = 1.4f) {
-    t = saturate(t);
-    const float c3 = c1 + 1.f, u = t - 1.f;
-    return 1.f + c3 * u * u * u + c1 * u * u;
-}
 float hashf(uint32_t x) {
     x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16;
     return (x & 0xFFFFFF) / 16777216.f;
 }
-float wrapPi(float a) {
-    while (a > PI) a -= TAU;
-    while (a < -PI) a += TAU;
-    return a;
-}
-
-// Test hooks: REFALL_ARCHITECT_LINES=N adds N real lines to the construction (stills of a stage), REFALL_GROW_RATE=R adds
-// R lines a second (each one a delivery, like a cleared row), REFALL_ARCH_CAM="dist,pitch,fov,yaw" moves the camera.
+// Test hooks: REFALL_ARCHITECT_LINES=N starts the works at N rows' blocks (stills of a stage), REFALL_GROW_RATE=R throws R rows
+// a second out of the well by themselves.
 float hookLines() {
     static const float n = std::getenv("REFALL_ARCHITECT_LINES") ? (float)std::atof(std::getenv("REFALL_ARCHITECT_LINES")) : 0.f;
     return n;
@@ -125,49 +103,41 @@ mat4 inverse(const mat4& mm) {
 // ---------------------------------------------------------------- the variants
 struct VariantDef {
     const char* name;
-    // the land: the meadow (two greens, its dry tufts), the levelled soil, the new lawn, the far hills
-    unsigned grassA, grassB, dry, soil, lawn, hill, hill2;
+    // the land: the meadow (two greens, its dry tufts), the court's gravel, the far hills
+    unsigned grassA, grassB, dry, soil, hill, hill2;
     float hillK, cloudK;
     bool sea;
     unsigned seaCol;
-    // the villa
-    unsigned render, render2, stone, wood, deck, frame, concrete, tile, water, waterDeep, waterGlow;
-    unsigned leaf, leaf2, bark, fabric, crane;
-    int wallMat, upperMat, flora;
+    // the works' concrete; the trees; the cranes' paint
+    unsigned concrete;
+    unsigned leaf, leaf2, bark, crane;
+    int flora;
     // the well: its backing, the seven pieces (I O T S Z J L), the accent
     unsigned backing;
     unsigned piece[7];
     unsigned accent;
 };
 const VariantDef VARIANTS[] = {
-    // a white villa on the Riviera: travertine, olive trees and cypresses, the sea behind
-    {"RIVIERA", 0x5f7d36, 0x7c8e42, 0xae9e6a, 0xbaa27e, 0x6e9a3c, 0x8a9a92, 0x74855e, 0.8f, 0.55f, true, 0x2c6f96,
-     0xf1eee7, 0xf7f5f0, 0xdccaa6, 0xa3744c, 0x9c7858, 0x34312e, 0xb9b5ad, 0xdcf0f2, 0x3cc4d6, 0x1a86ac, 0x2ee0ec,
-     0x8b9c6a, 0x5c7040, 0x6a5a4a, 0xf0ebe2, 0xf0bf2c,
-     as::RENDER, as::STONE, 0,
+    // the Riviera: olive trees, stone pines and cypresses, the sea behind
+    {"RIVIERA", 0x5f7d36, 0x7c8e42, 0xae9e6a, 0xcdbfa2, 0x8a9a92, 0x74855e, 0.8f, 0.55f, true, 0x2c6f96,
+     0xb9b5ad, 0x8b9c6a, 0x5c7040, 0x6a5a4a, 0xf0bf2c, 0,
      0x1b2029, {0x5aa8d8, 0xeab84a, 0x9c78c6, 0x84aa48, 0xd65e3c, 0x3a62b4, 0xea8a38}, 0xd65e3c},
-    // a modernist forest house: board-formed concrete and larch, firs and birches, misty hills
-    {"PINEWOOD", 0x4e7a3a, 0x6a8c3e, 0x8c8a54, 0x7c6852, 0x548a3a, 0x557a6a, 0x3c5c40, 1.2f, 0.7f, false, 0,
-     0xe8e6e1, 0xebe9e4, 0x8f8c86, 0xb67c46, 0x8c6a4c, 0x262626, 0xb4b2ac, 0xc8e4e6, 0x2ea8ba, 0x14708c, 0x30d8e2,
-     0x6a9a4a, 0x2e5a32, 0x5a4636, 0xd9d2c4, 0xd2463a,
-     as::BOARDFORM, as::WOOD, 1,
+    // the north: firs and birches, misty hills
+    {"PINEWOOD", 0x4e7a3a, 0x6a8c3e, 0x8c8a54, 0xa89c88, 0x557a6a, 0x3c5c40, 1.2f, 0.7f, false, 0,
+     0xb4b2ac, 0x6a9a4a, 0x2e5a32, 0x5a4636, 0xd2463a, 1,
      0x161d1a, {0x5cb4b2, 0xdeb244, 0x9060a2, 0x70a04a, 0xc64c3a, 0x4a6cae, 0xd67a40}, 0xd67a40},
-    // a tropical villa: white render and teak, palms, the lagoon behind
-    {"TROPICS", 0x4c8638, 0x62963e, 0x8ea05a, 0xb4947a, 0x4a8e38, 0x3f7a5a, 0x2e6a46, 0.9f, 0.6f, true, 0x1c8aa6,
-     0xf4f2ed, 0xfaf8f4, 0xcbbb9c, 0x8c5a36, 0x8a6044, 0x2e2a26, 0xbab6ae, 0xc2ecf2, 0x22d2da, 0x0c92b8, 0x20f2f2,
-     0x4ea040, 0x2e7a34, 0x8a7a66, 0xf4efe6, 0xeeeeea,
-     as::RENDER, as::WOOD, 2,
+    // the tropics: palms, the lagoon behind
+    {"TROPICS", 0x4c8638, 0x62963e, 0x8ea05a, 0xd2bda0, 0x3f7a5a, 0x2e6a46, 0.9f, 0.6f, true, 0x1c8aa6,
+     0xbab6ae, 0x4ea040, 0x2e7a34, 0x8a7a66, 0xeeeeea, 2,
      0x10222a, {0x34c2cc, 0xf4bc38, 0xc464b2, 0x4cb058, 0xee6450, 0x3a7ad4, 0xf48c3e}, 0xee6450},
-    // a desert villa: warm render and rammed earth, cacti and agaves, red mesas
-    {"MESA", 0xbc9e6e, 0xcaa97a, 0xa88a5c, 0xc49c6e, 0xd6c6a6, 0xb8735a, 0x9c5e46, 1.1f, 0.35f, false, 0,
-     0xece2d0, 0xf3ece2, 0xc2885c, 0x9c6c46, 0x8c6c52, 0x2a2622, 0xc4b8a6, 0xd2ecec, 0x30c8cc, 0x12909e, 0x30eae2,
-     0x6a9a5a, 0x7a8a50, 0x7a6650, 0xe8dccb, 0xe8822e,
-     as::RENDER, as::STONE, 3,
+    // the desert: cacti and agaves, red mesas
+    {"MESA", 0xbc9e6e, 0xcaa97a, 0xa88a5c, 0xdcbf96, 0xb8735a, 0x9c5e46, 1.1f, 0.35f, false, 0,
+     0xc4b8a6, 0x6a9a5a, 0x7a8a50, 0x7a6650, 0xe8822e, 3,
      0x231b18, {0x4cb2bc, 0xe2b24e, 0xa278ac, 0x78aa5c, 0xca563a, 0x4a5cac, 0xe4884a}, 0xe4884a},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-// ---------------------------------------------------------------- the hour: morning to dusk over the song
+// ---------------------------------------------------------------- the hour: morning to late afternoon over the song (then the drop's)
 struct Hour {
     float t;
     float sx, sy, sz;       // toward the sun
@@ -178,8 +148,8 @@ struct Hour {
 const Hour HOURS[] = {
     {0.00f, -0.62f, 0.34f, 0.71f, 0xffe2c0, 2.2f, 0x4a86d0, 0xbcd4e6, 0xb0c4c8},
     {0.30f, -0.30f, 0.80f, 0.52f, 0xfff2e2, 2.5f, 0x2f6fcf, 0xaacbe8, 0xa8bcc4},
-    {0.62f, 0.42f, 0.58f, 0.70f, 0xffe8cc, 2.4f, 0x3a74c6, 0xc2d6e2, 0xb4c0c0},
-    {0.82f, 0.80f, 0.24f, 0.55f, 0xffc080, 2.3f, 0x4c6eae, 0xf0cc98, 0xc8b8a0},
+    {0.62f, 0.24f, 0.60f, 0.76f, 0xffe8cc, 2.4f, 0x3a74c6, 0xc2d6e2, 0xb4c0c0},
+    {0.82f, 0.46f, 0.30f, 0.84f, 0xffc080, 2.3f, 0x4c6eae, 0xf0cc98, 0xc8b8a0},
     {0.93f, 0.62f, 0.05f, -0.78f, 0xff9a5a, 1.7f, 0x3e5088, 0xf0a070, 0x9a8090},
     {1.00f, 0.55f, -0.07f, -0.83f, 0xd07a5a, 0.35f, 0x18224a, 0x6e5a80, 0x3a3a58},
 };
@@ -233,7 +203,7 @@ Light dayLight(float at) {
     return l;
 }
 
-constexpr float SLING = 2.4f;     // the hook block above a load's top
+constexpr float HOUR0 = 0.08f, HOUR1 = 0.68f; // the works' first hour and their last
 constexpr float BACK_Z = -0.62f;  // the well's backing (board space)
 
 } // namespace
@@ -244,8 +214,8 @@ constexpr float BACK_Z = -0.62f;  // the well's backing (board space)
 
 bool ArchitectUniverse::init(int width, int height) {
     using shaders::with;
-    const std::string common = std::string(shaders::COMMON) + shaders::SHADOW_GLSL + shaders::LIGHTS_GLSL;
-    progBg_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::WORLD_BG_FS, common.c_str(), shaders::PIT_GLSL).c_str(), "architect world");
+    const std::string common = std::string(shaders::COMMON) + shaders::SHADOW_GLSL;
+    progBg_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::WORLD_BG_FS, common.c_str()).c_str(), "architect world");
     {
         std::string fs = with(shaders::INST_FS, common.c_str(), shaders::INST_COMMON);
         fs.insert(fs.find('\n') + 1, "#define EARLY_DEPTH\n"); // (their depth is laid before them, see progDepth_)
@@ -264,7 +234,7 @@ bool ArchitectUniverse::init(int width, int height) {
         progPreW_ = ugl::program(shaders::INST_VS, whole(shaders::PRE_FS).c_str(), "architect prepass whole");
         progDepthW_ = ugl::program(shaders::INST_VS, whole(shaders::DEPTH_FS).c_str(), "architect depth whole");
     }
-    progPreGround_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::PRE_GROUND_FS, shaders::PIT_GLSL).c_str(), "architect prepass ground");
+    progPreGround_ = ugl::program(ugl::FULLSCREEN_VS, shaders::PRE_GROUND_FS, "architect prepass ground");
     progSsao_ = ugl::program(ugl::FULLSCREEN_VS, shaders::SSAO_FS, "architect ssao");
     progBlur_ = ugl::program(ugl::FULLSCREEN_VS, shaders::BLUR_FS, "architect blur");
     progGlow_ = ugl::program(shaders::GLOW_VS, shaders::GLOW_FS, "architect glow");
@@ -530,17 +500,20 @@ ArchitectUniverse::~ArchitectUniverse() {
     for (GLuint b : {blockVbo_, glowQuad_, glowVbo_, flatVbo_, shapeVbo_, paneVbo_}) glDeleteBuffers(1, &b);
 }
 
-// The world's camera: a slow orbit around the site, raised a little, looking down on it.
+// The world's camera: the board's (the layout's), raised and a little to one side, its lens shifted back so that the plane
+// of the well stays on the very same pixels: the horizon higher, the ground seen from above, the verticals upright. Around
+// a song it rises, draws back and looks down on the site.
 void ArchitectUniverse::updateCamera() {
-    float dist = 50.f, pitch = 7.5f, fov = 42.f, yaw0 = 0.f;
-    if (const char* c = std::getenv("REFALL_ARCH_CAM")) std::sscanf(c, "%f,%f,%f,%f", &dist, &pitch, &fov, &yaw0);
-    const vec3 target(-2.f, 4.5f, -1.f);
-    dist *= 1.f + 0.7f * camRise_;
-    pitch += 16.f * camRise_;
-    const float yaw = camYaw_ + yaw0 * PI / 180.f, pr = pitch * PI / 180.f;
-    eye_ = target + vec3(std::sin(yaw) * std::cos(pr), std::sin(pr), std::cos(yaw) * std::cos(pr)) * dist;
-    view_ = mat4::lookAt(eye_, target, vec3(0, 1, 0));
-    proj_ = mat4::perspective(fov * PI / 180.f, (float)width_ / height_, 0.5f, 3000.f);
+    const layout::Camera ref = layout::camera(width_, height_, 1.f, 0.f, 0.5f, 3000.f);
+    const float up = layout::compact ? 14.f : 3.2f, R = camRise_;
+    const vec3 e0 = ref.eye + vec3(camSide_, as::WELL_Y + up, 0.f);
+    eye_ = e0 + vec3(-14.f * R, 20.f * R, 26.f * R);
+    const float pitch = 0.3f * R, yaw = 0.18f * R;
+    const vec3 fwd(std::sin(yaw) * std::cos(pitch), -std::sin(pitch), -std::cos(yaw) * std::cos(pitch));
+    view_ = mat4::lookAt(eye_, eye_ + fwd, vec3(0, 1, 0));
+    proj_ = ref.proj;
+    proj_.at(0, 2) = -ref.proj.at(0, 0) * camSide_ / ref.dist * (1.f - R);
+    proj_.at(1, 2) = -ref.proj.at(1, 1) * up / ref.dist * (1.f - R);
     vp_ = proj_ * view_;
     invVp_ = inverse(vp_);
 }
@@ -550,14 +523,14 @@ void ArchitectUniverse::updateCamera() {
 // =====================================================================================================
 
 vec3 ArchitectUniverse::backdrop() const {
-    const Sky s = skyAt(saturate(p_ / as::L_DONE));
+    const Sky s = skyAt(lerpf(HOUR0, HOUR1, p_));
     return mixDisplay(s.hor, lin(VARIANTS[variant_].grassA), 0.4f);
 }
 
 vec3 ArchitectUniverse::pieceCol(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
 
 void ArchitectUniverse::setSong(const SongLook& t, float seconds) {
-    (void)seconds;
+    newSong_ = seconds > 0.f && laidN_ > 0; // (the same universe into another song: another arena)
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -595,7 +568,7 @@ void ArchitectUniverse::setLevel(int level, float energy, float seconds, float i
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 3.f, 6.f);
 }
 
-// The drop: all is in place already (day.hpp), the sun rises.
+// The drop: all is ready already (day.hpp), the sun rises.
 void ArchitectUniverse::drop(float strength) {
     (void)strength;
     dropMode_ = true;
@@ -620,540 +593,28 @@ TransitionHints ArchitectUniverse::hints() const {
 // The site
 // =====================================================================================================
 
-void ArchitectUniverse::buildSite() {
+void ArchitectUniverse::buildLand() {
     const VariantDef& V = VARIANTS[variant_];
     as::Palette& P = pal_;
-    P.render = lin(V.render);
-    P.render2 = lin(V.render2);
-    P.stone = lin(V.stone);
-    P.wood = lin(V.wood);
-    P.deck = lin(V.deck);
-    P.frame = lin(V.frame);
     P.concrete = lin(V.concrete);
-    P.glass = vec3(1.f, 1.f, 1.f);
-    P.tile = lin(V.tile);
-    P.water = lin(V.water);
-    P.soil = lin(V.soil);
     P.leaf = lin(V.leaf);
     P.leaf2 = lin(V.leaf2);
     P.bark = lin(V.bark);
-    P.fabric = lin(V.fabric);
     P.crane = lin(V.crane);
-    P.wallMat = V.wallMat;
-    P.upperMat = V.upperMat;
     P.flora = V.flora;
-    prog_ = as::program(P, seed_);
     scenery_ = as::scenery(P, seed_);
-    els_.assign(prog_.size(), ElState{});
-    for (auto& c : cranes_) c.queue.clear(), c.job = -1, c.phase = 0;
     builtVariant_ = variant_;
-    pInit_ = false;
 }
 
-float ArchitectUniverse::elementK(const as::Element& e) const {
-    float k = saturate((p_ - e.due) / std::max(0.05f, e.dur));
-    if (p_ > e.gone) k *= 1.f - saturate((p_ - e.gone) / std::max(0.05f, e.goneDur));
-    return k;
-}
-float ArchitectUniverse::tilesK() const { return smoother((p_ - (as::L_POOL + 3.5f)) / 1.2f); }
-float ArchitectUniverse::lightK(int room) const {
-    return smoother((p_ - (as::L_LIGHTS + 0.75f * room)) / 1.2f) * houseK_;
-}
-float ArchitectUniverse::poolLightK() const { return smoother((p_ - 47.5f) / 1.5f); }
-float ArchitectUniverse::lampK() const { return smoother((p_ - 48.5f) / 1.2f); }
-
-// A still: every crane element already due stands in place at once (the first frame, a test hook's jump).
-void ArchitectUniverse::placeDueNow() {
-    for (size_t i = 0; i < prog_.size(); i++) {
-        if (prog_[i].kind != as::CRANE) continue;
-        ElState& s = els_[i];
-        if (p_ >= prog_[i].due && s.state < 2) {
-            s.state = 3;
-            s.t = 9.f;
-            s.vis = 1.f;
-        }
-    }
-    for (auto& c : cranes_) {
-        c.queue.clear();
-        if (c.job >= 0 && els_[c.job].state == 2) { els_[c.job].state = 3; els_[c.job].t = 9.f; }
-        c.job = -1;
-        c.phase = 0;
-    }
-}
-
-void ArchitectUniverse::push(const Part& p, float glow, float alt) {
+void ArchitectUniverse::push(const Part& p) {
     inst_[p.mesh].push_back({{p.c.x, p.c.y, p.c.z, hashf((uint32_t)(p.c.x * 131.f + p.c.z * 977.f + p.c.y * 37.f)) + 0.001f},
                              {p.s.x, p.s.y, p.s.z, (float)p.mat},
                              {p.col.x, p.col.y, p.col.z, p.param},
                              {p.q.x, p.q.y, p.q.z, p.q.w},
-                             {glow, p.depth, alt, 0.f}});
+                             {0.f, 0.f, 0.f, 0.f}});
 }
-void ArchitectUniverse::pushRaw(int mesh, const vec3& c, const vec3& s, const Q& q, int mat, const vec3& col, float param,
-                                float glow, float depth, float alt) {
-    inst_[mesh].push_back({{c.x, c.y, c.z, hashf((uint32_t)(c.x * 131.f + c.z * 977.f)) + 0.001f},
-                           {s.x, s.y, s.z, (float)mat},
-                           {col.x, col.y, col.z, param},
-                           {q.x, q.y, q.z, q.w},
-                           {glow, depth, alt, 0.f}});
-}
-
-void ArchitectUniverse::drawElements() {
-    for (const Part& p : scenery_) push(p);
-    const float tk = tilesK();
-    for (size_t i = 0; i < prog_.size(); i++) {
-        const as::Element& e = prog_[i];
-        const ElState& st = els_[i];
-        auto lit = [&](const Part& p) {
-            if (p.light == as::GARDEN_LAMP) return lampK() * 3.f;
-            if (p.light >= 0) return lightK(p.light);
-            return 0.f;
-        };
-        if (e.kind == as::CRANE) {
-            if (st.state == 2) {
-                // on the hook: the load hangs under it, swaying, turning a little
-                int ci = e.crane;
-                const Crane& c = cranes_[ci];
-                const vec3 hk = hookPos(ci);
-                const vec3 at = hk - vec3(0.f, SLING, 0.f);
-                const Q yq = qYaw(c.wob);
-                for (const Part& p0 : e.parts) {
-                    Part p = p0;
-                    p.c = at + qRot(yq, p0.c - e.anchor);
-                    p.q = qMul(yq, p0.q);
-                    push(p, lit(p0), p0.tiles ? tk : 0.f);
-                }
-                continue;
-            }
-            if (st.state != 3 && st.vis <= 0.001f) continue;
-            if (st.state != 3 && st.vis > 0.001f) {
-                // taken down (a new game): it sinks back into the ground
-                for (const Part& p0 : e.parts) {
-                    Part p = p0;
-                    p.c.y = p0.c.y * st.vis - (1.f - st.vis) * 2.f;
-                    p.s.y = p0.s.y * std::max(0.02f, st.vis);
-                    push(p, lit(p0));
-                }
-                continue;
-            }
-            // set down without its crane (a backlog caught up): it settles softly from a few meters above
-            const float lift = st.direct ? 4.f * (1.f - smoother(st.t / 1.6f)) : 0.f;
-            const vec3 slide = st.slide * (1.f - smoother((st.t - 0.6f) / 1.8f));
-            for (const Part& p0 : e.parts) {
-                Part p = p0;
-                p.c.y += lift;
-                p.c = p.c + slide;
-                push(p, lit(p0), p0.tiles ? tk : 0.f);
-            }
-            continue;
-        }
-        const float k = elementK(e);
-        if (k <= 0.001f) continue;
-        for (const Part& p0 : e.parts) {
-            Part p = p0;
-            switch (e.kind) {
-            case as::GROW: {
-                const float kk = smoother(k);
-                const float bottom = p0.c.y - p0.s.y * 0.5f;
-                p.s.y = p0.s.y * kk;
-                // on the ground, a few centimetres at once: a top barely over the grass fights with it (flickers)
-                if (bottom < 0.05f) p.s.y = std::max(p.s.y, std::min(p0.s.y, 0.06f));
-                p.c.y = bottom + p.s.y * 0.5f;
-                break;
-            }
-            case as::TREE: {
-                const float kk = e.gone < 1e8f ? smoother(k) : easeOutBack(k, 0.8f);
-                const vec3 base((e.lo.x + e.hi.x) * 0.5f, 0.f, (e.lo.z + e.hi.z) * 0.5f);
-                p.c = base + (p0.c - base) * kk;
-                p.s = p0.s * kk;
-                break;
-            }
-            case as::POP: {
-                const float kk = p_ > e.gone ? smoother(k) : easeOutBack(k, 1.2f);
-                const vec3 base((e.lo.x + e.hi.x) * 0.5f, e.lo.y, (e.lo.z + e.hi.z) * 0.5f);
-                p.c = base + (p0.c - base) * kk;
-                p.s = p0.s * std::max(0.f, kk);
-                break;
-            }
-            case as::DRIVE: {
-                // it drives in from the right, and away again
-                const float u = 1.f - smoother(k);
-                p.c.x += 60.f * u * (p_ > e.gone ? 1.f : 1.f);
-                if (p0.param > 8.5f) p.q = qMul(p0.q, qYaw(drum_));
-                break;
-            }
-            default: break;
-            }
-            push(p, lit(p0), p0.tiles ? tk : 0.f);
-        }
-    }
-}
-
-// =====================================================================================================
-// The cranes
-// =====================================================================================================
-
-vec3 ArchitectUniverse::trolleyPos(int i) const {
-    const Crane& c = cranes_[i];
-    return vec3(as::CRANE_X[i] + std::cos(c.a) * c.r, mastH(i) + 0.2f, as::CRANE_Z[i] - std::sin(c.a) * c.r);
-}
-vec3 ArchitectUniverse::hookPos(int i) const {
-    const Crane& c = cranes_[i];
-    const vec3 t = trolleyPos(i);
-    return vec3(t.x + c.sx, c.h, t.z + c.sz);
-}
-float ArchitectUniverse::clearance(int i) const {
-    float top = 6.f;
-    for (size_t k = 0; k < prog_.size(); k++)
-        if (els_[k].state == 3) top = std::max(top, prog_[k].hi.y);
-    return std::min(mastH(i) - 2.f, top + 3.5f + SLING + 3.5f);
-}
-// Where a load is lowered: straight onto its place when nothing in place stands in its way, else beside it, outside
-// (the front first), shifted just far enough that its descent column is clear of every part standing in it (a roof
-// or a slab overhanging a glazing): it is released there and slides in the last meters, so nothing ever comes down
-// through the building, and its cable never runs through a roof.
-vec3 ArchitectUniverse::approachOf(int ei) const {
-    const as::Element& e = prog_[ei];
-    auto blocked = [&](float ox, float oz) {
-        for (size_t k = 0; k < prog_.size(); k++) {
-            if ((int)k == ei) continue;
-            const bool standing = prog_[k].kind == as::CRANE ? els_[k].state == 3 : elementK(prog_[k]) > 0.01f;
-            if (!standing || prog_[k].kind == as::TREE || prog_[k].kind == as::DRIVE) continue;
-            for (const Part& q : e.parts) {
-                const float sx = std::min(0.35f, q.s.x * 0.4f), sz = std::min(0.35f, q.s.z * 0.4f);
-                const float ax0 = q.c.x - q.s.x * 0.5f + sx + ox, ax1 = q.c.x + q.s.x * 0.5f - sx + ox;
-                const float az0 = q.c.z - q.s.z * 0.5f + sz + oz, az1 = q.c.z + q.s.z * 0.5f - sz + oz;
-                const float ay0 = q.c.y - q.s.y * 0.5f + 0.05f;
-                for (const Part& r : prog_[k].parts) {
-                    if (r.c.y + r.s.y * 0.5f <= ay0) continue; // below it: no matter
-                    if (r.c.x + r.s.x * 0.5f <= ax0 || r.c.x - r.s.x * 0.5f >= ax1) continue;
-                    if (r.c.z + r.s.z * 0.5f <= az0 || r.c.z - r.s.z * 0.5f >= az1) continue;
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-    if (!blocked(0.f, 0.f)) return e.anchor;
-    const float dirs[4][2] = {{0.f, 1.f}, {1.f, 0.f}, {-1.f, 0.f}, {0.f, -1.f}};
-    for (float s = 0.25f; s <= 14.f; s += 0.25f)
-        for (auto& d : dirs)
-            if (!blocked(d[0] * s, d[1] * s)) return e.anchor + vec3(d[0], 0.f, d[1]) * (s + 0.5f);
-    return e.anchor;
-}
-// Where a crane picks its load up: on the ground behind the well, hidden by it.
-vec3 ArchitectUniverse::hiddenYard(int i) const {
-    // the ray through the screen's middle, a little under it, down to the ground
-    const vec4 a = invVp_ * vec4(0.f, -0.15f, -1.f, 1.f), b = invVp_ * vec4(0.f, -0.15f, 1.f, 1.f);
-    const vec3 ro(a.x / a.w, a.y / a.w, a.z / a.w), rd = normalize(vec3(b.x / b.w, b.y / b.w, b.z / b.w) - ro);
-    vec3 p = rd.y < -1e-3f ? ro + rd * (-ro.y / rd.y) : vec3(0.f, 0.f, -18.f);
-    p.z = std::min(p.z, -14.f);
-    p.x += i ? 1.6f : -1.6f;
-    // within reach
-    const vec3 base(as::CRANE_X[i], 0.f, as::CRANE_Z[i]);
-    vec3 d = p - base;
-    d.y = 0.f;
-    const float l = length(d);
-    if (l > as::JIB_L - 2.f) p = base + d * ((as::JIB_L - 2.f) / l);
-    p.y = 0.2f;
-    return p;
-}
-
-// Every element the paced lines have earned stands in place (or is on its way down, on a hook).
-bool ArchitectUniverse::built() const {
-    for (size_t i = 0; i < prog_.size(); i++)
-        if (prog_[i].kind == as::CRANE && p_ >= prog_[i].due && els_[i].state != 3) return false;
-    return true;
-}
-
-void ArchitectUniverse::setDown(int i) {
-    ElState& s = els_[i];
-    s.state = 3;
-    s.t = 0.f;
-    s.vis = 1.f;
-    s.direct = true;
-    s.slide = vec3(0, 0, 0);
-    for (auto& c : cranes_) {
-        c.queue.erase(std::remove(c.queue.begin(), c.queue.end(), i), c.queue.end());
-        if (c.job == i) { c.job = -1; c.phase = 0; }
-    }
-}
-
-// The house's state comes from the paced lines (like the pool and the garden): an element is earned when the lines
-// reach its due mark, and the cranes only animate the deliveries. They work faster with a backlog; an element that
-// waits too long for its crane (or has no crane standing to lower it) is set down directly, settling from above, so
-// a structural element is never left out. The cranes leave, and the lights come on, only once the house is complete.
-void ArchitectUniverse::updateCranes(float dt, float workDt) {
-    const bool complete = built();
-    houseK_ = complete ? std::min(1.f, houseK_ + dt / 2.f) : 0.f;
-    // the erection and the departure, from the progress
-    for (int i = 0; i < 2; i++) {
-        Crane& c = cranes_[i];
-        const float up = smoother((p_ - as::L_CRANES - 0.6f * i) / 3.f);
-        c.erect = up;
-        const bool idle = c.job < 0 && c.queue.empty() && complete;
-        const float dTarget = smoother((p_ - as::L_LEAVE - 0.9f * i) / 2.2f);
-        if (dTarget < c.depart) c.depart = dTarget;
-        else if (idle) c.depart = std::min(dTarget, c.depart + dt * 0.25f);
-    }
-    // the earned elements join their crane's queue
-    for (size_t i = 0; i < prog_.size(); i++) {
-        const as::Element& e = prog_[i];
-        if (e.kind != as::CRANE) continue;
-        ElState& s = els_[i];
-        if (s.state == 0 && p_ >= e.due && pTarget_ >= e.due) {
-            s.state = 1;
-            s.wait = 0.f;
-            cranes_[e.crane].queue.push_back((int)i);
-        }
-    }
-    // the catch-up: an element left waiting is set down without its crane (the oldest first)
-    for (size_t i = 0; i < prog_.size(); i++) {
-        ElState& s = els_[i];
-        if (prog_[i].kind != as::CRANE || s.state != 1) continue;
-        const Crane& c = cranes_[prog_[i].crane];
-        const bool craneUp = c.erect > 0.999f && c.depart < 0.001f;
-        s.wait += workDt;
-        const int ahead = (int)(std::find(c.queue.begin(), c.queue.end(), (int)i) - c.queue.begin());
-        if ((!craneUp && s.wait > 1.f) || s.wait > 14.f || ahead >= 4) setDown((int)i);
-    }
-    // (a paused frame moves nothing: no step to divide by)
-    if (workDt <= 1e-6f) return;
-    const float g = 9.81f;
-    const int sub = std::max(1, (int)std::ceil(workDt / (1.f / 120.f)));
-    const float h = workDt / sub;
-    for (int i = 0; i < 2; i++) {
-        Crane& c = cranes_[i];
-        const vec3 base(as::CRANE_X[i], 0.f, as::CRANE_Z[i]);
-        const float rest = std::atan2(-(-2.f - base.z), -4.f - base.x);
-        if (!c.primed) {
-            c.a = c.ta = rest;
-            c.r = c.tr = 13.f;
-            c.h = c.th = mastH(i) - 6.f;
-            c.primed = true;
-            c.lastT = trolleyPos(i);
-        }
-        const bool ready = c.erect > 0.999f && c.depart < 0.001f;
-        const int qn = (int)c.queue.size();
-        const float speed = std::min(3.f, 1.f + 0.4f * qn) * (ready ? 1.f : 0.f);
-        // ---- the job: to the yard, down, hook on, up, across, down softly, let go, up
-        auto angleTo = [&](const vec3& p) { return c.a + wrapPi(std::atan2(-(p.z - base.z), p.x - base.x) - c.a); };
-        auto radiusTo = [&](const vec3& p) { return std::clamp(std::sqrt((p.x - base.x) * (p.x - base.x) + (p.z - base.z) * (p.z - base.z)), 3.5f, as::JIB_L - 1.f); };
-        const float hiY = clearance(i);
-        if (ready && c.job < 0 && !c.queue.empty()) {
-            c.job = c.queue.front();
-            c.queue.erase(c.queue.begin());
-            c.phase = 1;
-            c.jobT = 0.f;
-            c.yard = hiddenYard(i);
-            c.approach = approachOf(c.job);
-        }
-        if (c.job >= 0 && (els_[c.job].state == 0 || els_[c.job].state == 3)) { c.job = -1; c.phase = 0; }
-        // a watchdog: a delivery that takes far too long ends with its element set down
-        if (c.job >= 0) {
-            c.jobT += workDt;
-            if (c.jobT > 30.f) setDown(c.job);
-        }
-        const bool angOk = std::fabs(c.a - c.ta) < 0.012f && std::fabs(c.av) < 0.03f;
-        const bool radOk = std::fabs(c.r - c.tr) < 0.15f && std::fabs(c.rv) < 0.2f;
-        const bool hOk = std::fabs(c.h - c.th) < 0.06f && std::fabs(c.hv) < 0.08f;
-        if (c.job >= 0) {
-            const as::Element& e = prog_[c.job];
-            ElState& s = els_[c.job];
-            const float loadH = e.hi.y - e.lo.y;
-            switch (c.phase) {
-            case 1: // over the yard, high
-                c.ta = angleTo(c.yard);
-                c.tr = radiusTo(c.yard);
-                c.th = std::max(c.h, std::min(hiY, c.h + 2.f));
-                if (angOk && radOk) c.phase = 2;
-                break;
-            case 2: // down to the load
-                c.th = c.yard.y + loadH + SLING;
-                if (hOk) { c.phase = 3; c.wait = 0.f; }
-                break;
-            case 3: // hooked on
-                c.wait += workDt * speed;
-                if (c.wait > 0.5f) { s.state = 2; c.phase = 4; }
-                break;
-            case 4: // up
-                c.th = hiY;
-                if (c.h > hiY - 1.2f) c.phase = 5;
-                break;
-            case 5: // across, the load swinging
-                c.ta = angleTo(c.approach);
-                c.tr = radiusTo(c.approach);
-                c.th = hiY;
-                if (angOk && radOk && std::fabs(c.sx) + std::fabs(c.sz) < 0.6f) c.phase = 6;
-                break;
-            case 6: // down, softly
-                c.th = c.approach.y + SLING;
-                c.tr = radiusTo(c.approach);
-                if (hOk) {
-                    // released at its place, or beside it (it then slides in under the overhang, on rollers)
-                    const vec3 hk = hookPos(i);
-                    s.slide = vec3(hk.x - e.anchor.x, 0.f, hk.z - e.anchor.z);
-                    if (length(s.slide) < 0.3f) s.slide = vec3(0, 0, 0);
-                    s.state = 3;
-                    s.t = 0.f;
-                    s.vis = 1.f;
-                    c.phase = 7;
-                    c.wait = 0.f;
-                }
-                break;
-            case 7: // let go
-                c.wait += workDt * speed;
-                if (c.wait > 0.5f) c.phase = 8;
-                break;
-            case 8: // up, free
-                c.th = std::min(mastH(i) - 4.f, e.hi.y + SLING + 4.f);
-                if (c.h > c.th - 0.8f) { c.job = -1; c.phase = 0; }
-                break;
-            default: break;
-            }
-        } else {
-            // between jobs: a slow wander over the site, never still
-            const float t = worldTime_ + 37.f * i;
-            const float act = 0.6f + 0.4f * smoothstepf(0.3f, 1.5f, lv_);
-            c.ta = c.a + wrapPi(rest + (0.28f * std::sin(t * 0.045f) + 0.12f * std::sin(t * 0.11f + 1.f)) * act - c.a);
-            c.tr = 13.f + 6.f * std::sin(t * 0.037f + 2.f * i) * act;
-            c.th = (c.erect > 0.999f ? mastH(i) - 7.f : mastH(i) - 3.f) + 2.f * std::sin(t * 0.06f + i);
-            if (!ready) c.ta = rest, c.tr = 8.f;
-        }
-        // ---- the motion: critically damped springs, capped speeds (eased starts and stops), then the sway
-        const float vS = 0.16f * std::max(speed, 0.5f), vR = 2.2f * std::max(speed, 0.5f), vH = 2.0f * std::max(speed, 0.5f);
-        const float idleK = c.job < 0 ? 0.5f : 1.f;
-        for (int k = 0; k < sub; k++) {
-            auto spring = [&](float& x, float& v, float target, float w, float vmax) {
-                const float acc = w * w * (target - x) - 2.f * w * v;
-                v += acc * h;
-                v = std::clamp(v, -vmax, vmax);
-                x += v * h;
-            };
-            spring(c.a, c.av, c.ta, 0.9f, vS * idleK);
-            spring(c.r, c.rv, c.tr, 1.1f, vR * idleK);
-            // the last meters of a lowering are slower: a soft landing
-            const float landK = c.phase == 6 ? 0.25f + 0.75f * smoothstepf(0.3f, 3.f, c.h - c.th) : 1.f;
-            spring(c.h, c.hv, c.th, 1.2f, vH * idleK * landK);
-            const vec3 tp = trolleyPos(i);
-            const vec3 v = (tp - c.lastT) / h;
-            const vec3 acc = (v - c.lastV) / h;
-            c.lastT = tp;
-            c.lastV = v;
-            const float L = std::max(3.f, mastH(i) - c.h);
-            const float w2 = g / L;
-            c.svx += (-w2 * c.sx - 0.45f * c.svx - std::clamp(acc.x, -4.f, 4.f) * 0.9f) * h;
-            c.svz += (-w2 * c.sz - 0.45f * c.svz - std::clamp(acc.z, -4.f, 4.f) * 0.9f) * h;
-            c.sx = std::clamp(c.sx + c.svx * h, -1.6f, 1.6f);
-            c.sz = std::clamp(c.sz + c.svz * h, -1.6f, 1.6f);
-            // the load turning a little on its slings
-            c.wobV += (-0.6f * c.wob - 0.3f * c.wobV + c.av * 0.8f) * h;
-            c.wob = std::clamp(c.wob + c.wobV * h, -0.12f, 0.12f);
-        }
-        // a landing at an angle never shows: the swing is gone by the time it touches
-        if (c.phase == 6) {
-            const float near = 1.f - smoothstepf(0.5f, 3.f, c.h - c.th);
-            c.sx *= 1.f - near * 0.08f;
-            c.sz *= 1.f - near * 0.08f;
-            c.wob *= 1.f - near * 0.08f;
-        }
-        // (never let a bad step poison the motion for good)
-        if (!std::isfinite(c.a + c.av + c.r + c.rv + c.h + c.hv + c.sx + c.sz + c.svx + c.svz + c.wob + c.wobV)) {
-            c.a = c.ta = rest;
-            c.r = c.tr = 13.f;
-            c.h = c.th = mastH(i) - 6.f;
-            c.av = c.rv = c.hv = c.sx = c.sz = c.svx = c.svz = c.wob = c.wobV = 0.f;
-            c.lastT = trolleyPos(i);
-            c.lastV = vec3(0, 0, 0);
-            if (c.job >= 0) setDown(c.job);
-        }
-        c.beacon = approach(c.beacon, 0.f, 3.f, dt);
-    }
-}
-
-void ArchitectUniverse::drawCranes() {
-    const as::Palette& P = pal_;
-    const vec3 paint = P.crane, dark(0.05f, 0.05f, 0.055f), steel(0.35f, 0.36f, 0.38f);
-    for (int i = 0; i < 2; i++) {
-        const Crane& c = cranes_[i];
-        const float e = c.erect * (1.f - c.depart);
-        if (e <= 0.001f) continue;
-        const vec3 base(as::CRANE_X[i], 0.f, as::CRANE_Z[i]);
-        const float H = mastH(i);
-        // the pad, the mast climbing (it rises first), then the head and the jib swinging out
-        pushRaw(as::BOX, base + vec3(0, 0.3f, 0), vec3(4.4f, 0.6f, 4.4f), Q{}, as::CONCRETE, P.concrete * 0.95f);
-        const float mk = smoother(e / 0.6f);
-        const float mh = H * mk;
-        pushRaw(as::BOX, base + vec3(0, 0.6f + mh * 0.5f, 0), vec3(1.7f, mh, 1.7f), Q{}, as::LATTICE, paint);
-        const float jk = smoother((e - 0.55f) / 0.45f);
-        if (jk <= 0.001f) continue;
-        const Q q = qYaw(c.a);
-        const vec3 dir(std::cos(c.a), 0.f, -std::sin(c.a));
-        const vec3 top = base + vec3(0, 0.6f + mh, 0);
-        // the slewing ring and the cab
-        pushRaw(as::BOX, top + vec3(0, 0.45f, 0), vec3(2.3f, 0.9f, 2.3f), q, as::STEEL, paint * 0.85f);
-        pushRaw(as::BOX, top + vec3(0, 1.3f, 0) + qRot(q, vec3(0.9f, 0.f, 1.5f)), vec3(1.5f, 1.8f, 1.4f), q, as::STEEL, vec3(0.85f, 0.85f, 0.82f));
-        pushRaw(as::BOX, top + vec3(0, 1.5f, 0) + qRot(q, vec3(1.66f, 0.f, 1.5f)), vec3(0.04f, 1.0f, 1.2f), q, as::FRAME, vec3(0.04f, 0.06f, 0.08f));
-        // the tower head
-        const float headH = 4.f * jk;
-        pushRaw(as::BOX, top + vec3(0, 0.9f + headH * 0.5f, 0), vec3(1.1f, headH, 1.1f), q, as::LATTICE, paint);
-        // the jib and the counter-jib
-        const float J = as::JIB_L * jk, C = as::COUNTER_L * jk;
-        const vec3 jy = top + vec3(0, 1.45f, 0);
-        pushRaw(as::BOX, jy + dir * (J * 0.5f + 0.6f), vec3(J, 1.1f, 1.1f), q, as::LATTICE, paint);
-        pushRaw(as::BOX, jy - dir * (C * 0.5f + 0.6f), vec3(C, 0.9f, 1.4f), q, as::LATTICE, paint);
-        pushRaw(as::BOX, jy - dir * (C * 0.5f + 0.6f) + vec3(0, 0.5f, 0), vec3(C, 0.1f, 1.5f), q, as::STEEL, steel);
-        for (int k = 0; k < 3; k++)
-            pushRaw(as::BOX, jy - dir * (C - 0.6f - k * 1.05f) + vec3(0, -0.9f, 0), vec3(1.0f, 1.9f, 1.8f), q, as::CONCRETE, vec3(0.32f, 0.32f, 0.31f));
-        // the tie rods from the head's top
-        const vec3 apex = top + vec3(0, 0.9f + headH, 0);
-        auto rodTo = [&](const vec3& a, const vec3& b, float w, int mat, const vec3& col) {
-            const vec3 d = b - a;
-            pushRaw(as::CYL, (a + b) * 0.5f, vec3(w, length(d), w), as::qFromY(d), mat, col);
-        };
-        rodTo(apex, jy + dir * (J * 0.62f) + vec3(0, 0.5f, 0), 0.08f, as::STEEL, steel);
-        rodTo(apex, jy - dir * (C + 0.4f) + vec3(0, 0.5f, 0), 0.08f, as::STEEL, steel);
-        // the beacons: at the tip and the apex (red, blinking at a peak)
-        const float bl = 0.35f + 0.65f * c.beacon;
-        glow(apex + vec3(0, 0.25f, 0), 0.9f + 0.6f * c.beacon, vec3(1.f, 0.12f, 0.06f) * (0.8f + 2.5f * bl) * (0.4f + 0.6f * night_ + 0.3f * c.beacon), 0.4f);
-        glow(jy + dir * (J + 0.6f), 0.8f + 0.5f * c.beacon, vec3(1.f, 0.12f, 0.06f) * (0.8f + 2.5f * bl) * (0.4f + 0.6f * night_ + 0.3f * c.beacon), 0.4f);
-        if (jk < 0.999f) continue;
-        // the trolley, the cables, the hook block, the slings to the load
-        const vec3 tp = trolleyPos(i);
-        pushRaw(as::BOX, tp + vec3(0, 0.f, 0), vec3(1.2f, 0.5f, 1.3f), q, as::STEEL, steel);
-        const vec3 hk = hookPos(i);
-        for (float o : {-0.12f, 0.12f}) {
-            const vec3 side = qRot(q, vec3(0, 0, o));
-            rodTo(tp + side - vec3(0, 0.2f, 0), hk + side * 0.5f + vec3(0, 0.45f, 0), 0.035f, as::CABLE, dark);
-        }
-        pushRaw(as::BOX, hk + vec3(0, 0.15f, 0), vec3(0.55f, 0.75f, 0.35f), qMul(q, qYaw(c.wob)), as::STEEL, lin(0xf2c200));
-        if (c.job >= 0 && els_[c.job].state == 2) {
-            const as::Element& e2 = prog_[c.job];
-            const vec3 at = hk - vec3(0.f, SLING, 0.f);
-            const float hx = std::min(2.2f, (e2.hi.x - e2.lo.x) * 0.45f), hz = std::min(2.2f, (e2.hi.z - e2.lo.z) * 0.45f);
-            const Q yq = qYaw(c.wob);
-            for (int k = 0; k < 4; k++) {
-                const vec3 corner = at + qRot(yq, vec3(k % 2 ? hx : -hx, 0.f, k < 2 ? hz : -hz));
-                rodTo(hk - vec3(0, 0.2f, 0), corner, 0.03f, as::CABLE, dark);
-            }
-        }
-    }
-    // the site's light towers (with the cranes)
-    const float tw = std::min(cranes_[0].erect * (1.f - cranes_[0].depart), 1.f);
-    if (tw > 0.01f) {
-        const vec3 pos[2] = {vec3(-34.f, 0.f, 4.f), vec3(30.f, 0.f, 2.f)};
-        for (int i = 0; i < 2; i++) {
-            const float th = 10.f * smoother(tw);
-            pushRaw(as::BOX, pos[i] + vec3(0, 0.35f, 0), vec3(2.2f, 0.7f, 1.4f), Q{}, as::STEEL, P.crane * 0.9f);
-            pushRaw(as::CYL, pos[i] + vec3(0, th * 0.5f, 0), vec3(0.22f, th, 0.22f), Q{}, as::STEEL, steel);
-            const vec3 head = pos[i] + vec3(0, th, 0);
-            const Q aim = qYaw(i ? 0.9f : -0.9f);
-            pushRaw(as::BOX, head, vec3(2.0f, 0.35f, 0.2f), aim, as::STEEL, dark);
-            for (int k = 0; k < 4; k++) {
-                const vec3 lp = head + qRot(aim, vec3(-0.75f + 0.5f * k, 0.38f, 0.12f));
-                pushRaw(as::BOX, lp, vec3(0.42f, 0.42f, 0.12f), aim, as::LAMP, vec3(1.f, 0.92f, 0.78f), 0.f, 0.f);
-            }
-        }
-    }
+void ArchitectUniverse::pushRaw(int mesh, const vec3& c, const vec3& s, const Q& q, int mat, const vec3& col) {
+    inst_[mesh].push_back({{c.x, c.y, c.z, 0.37f}, {s.x, s.y, s.z, (float)mat}, {col.x, col.y, col.z, 0.f}, {q.x, q.y, q.z, q.w}, {0.f, 0.f, 0.f, 0.f}});
 }
 
 void ArchitectUniverse::glow(const vec3& p, float size, const vec3& col, float soft) {
@@ -1214,7 +675,7 @@ void ArchitectUniverse::onEvent(const GameEvent& ev, const Game& game) {
             for (auto& c : ev.cells) {
                 if (c.y != y) continue;
                 clearing_.push_back({c.x, y, std::clamp(c.type, 0, 6), seeds_[y][c.x] > 0.f ? seeds_[y][c.x] : 0.5f, 0.f,
-                                     0.02f * std::fabs(c.x - 4.5f) + 0.03f * rowK});
+                                     0.012f * std::fabs(c.x - 4.5f) + 0.03f * rowK, 1.f + 0.06f * (ev.count - 1)});
             }
             rowK++;
         }
@@ -1227,18 +688,8 @@ void ArchitectUniverse::onEvent(const GameEvent& ev, const Game& game) {
         }
         std::memcpy(seeds_, ns, sizeof(seeds_));
         if (ev.count >= 4) {
-            // a quad: every crane lamp lit, a shower of sparks over the villa
-            for (auto& c : cranes_) c.beacon = 1.f;
+            for (auto& c : cranes_) c.beacon = 1.f; // (a quad: the cranes' lamps)
             swell_ = std::max(swell_, 0.5f);
-            for (int k = 0; k < 40; k++) {
-                Spark s;
-                s.p = vec3(rng_.range(-22.f, 18.f), rng_.range(5.f, 9.f), rng_.range(-5.f, 4.f));
-                s.v = vec3(rng_.range(-1.f, 1.f), rng_.range(0.5f, 3.f), rng_.range(-0.5f, 1.f));
-                s.t = -rng_.range(0.f, 0.8f);
-                s.life = rng_.range(0.8f, 1.5f);
-                s.size = rng_.range(0.2f, 0.4f);
-                sparks_.push_back(s);
-            }
         }
         break;
     }
@@ -1294,11 +745,10 @@ void ArchitectUniverse::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             block(p, 1.f, c.type, seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, dullAt(y), 0.f, 0.4f);
         }
-    // the cleared rows: the panels slide back into the board, under half a second
+    // the cleared rows: the blocks pushed back through the well's pane; behind it they are thrown (works.cpp)
     for (const ClearCell& cc : clearing_) {
-        const float u = saturate((cc.t - cc.delay) / 0.34f);
-        const vec3 p = layout::cellPos((float)cc.x, (float)cc.y) + vec3(0.f, 0.f, -1.3f * u * u);
-        block(p, 1.f - 0.15f * u, cc.type, cc.seed, 0.f, 0.25f * (1.f - u) * smoothstepf(0.f, 0.2f, cc.t - cc.delay + 0.1f), 0.f);
+        const float u = saturate((cc.t - cc.delay) / 0.13f);
+        block(layout::cellPos((float)cc.x, (float)cc.y) + vec3(0.f, 0.f, -0.7f * u * u), 1.f, cc.type, cc.seed, 0.f, 0.f, 0.f);
     }
     // the falling piece and its ghost
     if (g.hasPiece() && !g.over()) {
@@ -1392,16 +842,8 @@ void ArchitectUniverse::flushShapes() {
 }
 
 const char* ArchitectUniverse::stageName() const {
-    const float p = p_;
-    if (p < as::L_LEVEL) return "the field";
-    if (p < as::L_SLAB + 2.f) return "groundworks";
-    if (p < as::L_WALLS) return "the cranes";
-    if (p < as::L_GLASS) return "the structure";
-    if (p < as::L_POOL) return "glazing";
-    if (p < as::L_GARDEN) return "the pool";
-    if (p < as::L_LEAVE) return "the garden";
-    if (p < as::L_DONE - 0.5f) return "finishing";
-    return "completed";
+    const float k = (float)laidN_ / std::max(1, plan_.need);
+    return k <= 0.f ? "setting out" : k < 0.3f ? "the first arches" : k < 0.75f ? "rising" : k < 1.f ? "the last courses" : "completed";
 }
 
 // The HUD's inks (sRGB): a dark graphite by day, a warm white at dusk, the halo the other.
@@ -1418,11 +860,10 @@ void ArchitectUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
 void ArchitectUniverse::drawPanes() {
     const VariantDef& V = VARIANTS[variant_];
     const float hw = layout::PANE_HW + 0.3f, top = 10.12f;
-    // (the drop: HOLD's comes down behind the numbers too, the world behind them changing too much to read them on)
-    // (both end at the same height then, under the score's last line)
-    const float foot = std::min(layout::SCORE_FOOT, layout::RIGHT_COLUMN[1] - 0.6f) - 0.6f, holdY = lerpf(layout::HOLD_CENTER.y - 2.1f, foot, day_.s);
+    // (HOLD's comes down behind the numbers too: the works behind them are too busy to read them on)
+    const float foot = std::min(layout::SCORE_FOOT, layout::RIGHT_COLUMN[1] - 0.6f) - 0.6f, holdY = foot;
     const float R[3][5] = {{-5.12f, -10.12f, 5.12f, top, 1.f},
-                           {-layout::COL_X - hw, holdY, -layout::COL_X + hw, top, 0.f}, // (HOLD alone)
+                           {-layout::COL_X - hw, holdY, -layout::COL_X + hw, top, 0.f},
                            {layout::COL_X - hw, foot, layout::COL_X + hw, top, 0.f}};
     std::vector<float> v;
     for (const auto& r : R) {
@@ -1441,7 +882,7 @@ void ArchitectUniverse::drawPanes() {
     ugl::set2f(progPane_, "uRes", (float)width_, (float)height_);
     set3f(progPane_, "uTint", lin(V.backing) * 0.7f);
     set3f(progPane_, "uLine", lin(0xeef2f4));
-    set1f(progPane_, "uGlass", 0.12f);
+    set1f(progPane_, "uGlass", 0.08f);
     glBindVertexArray(paneVao_);
     glBindBuffer(GL_ARRAY_BUFFER, paneVbo_);
     glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STREAM_DRAW);
@@ -1465,7 +906,7 @@ void ArchitectUniverse::drawHud(const std::vector<HudRect>& panels) {
 }
 
 // The lettering, by the host (text.hpp): Josefin Sans, Regular for the names and the labels, Light for the rest,
-// the site's stage after the universe's name; graphite by day, warm white at dusk, each on a soft halo of the other.
+// the works' stage after the universe's name.
 void ArchitectUniverse::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     vec3 ink, halo, accent;
@@ -1549,7 +990,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
     bare_ = f.bare;
-    if (builtVariant_ != variant_) buildSite();
+    if (builtVariant_ != variant_) buildLand();
     if (!bare_) syncCells(game);
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.2f, dt);
     dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
@@ -1562,101 +1003,42 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
     }
-    const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     swell_ = approach(swell_, 0.f, 0.3f, dt);
-    kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
     day_.update(dropMode_, music, overT_ < 0.f && !game.over(), f.paused ? 0.f : dt);
-    // the beat grid (every two beats): sparks at the work, the beacons at a peak
-    bool tick = false;
-    if (!f.paused) {
-        if (music.hasSong) {
-            const double hb = std::floor(music.beat / 2.0 + 1e-4);
-            if (lastHalf_ < 0.0 || hb < lastHalf_ - 8.0) lastHalf_ = hb;
-            if (hb > lastHalf_) { lastHalf_ = hb; tick = true; }
-        } else {
-            beatClock_ += wdt;
-            if (beatClock_ > 1.f) { beatClock_ = 0.f; tick = true; }
-        }
-    }
-    if (tick && overT_ < 0.f) {
-        if (wp > 0.3f)
-            for (auto& c : cranes_) c.beacon = std::max(c.beacon, 0.6f + 0.4f * wp);
-        // a welding spark at the work (the last element placed), soft
-        if (wm > 0.3f && p_ > as::L_WALLS && p_ < as::L_LEAVE) {
-            int last = -1;
-            float best = 1e9f;
-            for (size_t i = 0; i < prog_.size(); i++)
-                if (prog_[i].kind == as::CRANE && els_[i].state == 3 && els_[i].t < best) { best = els_[i].t; last = (int)i; }
-            if (last >= 0) {
-                const as::Element& e = prog_[last];
-                const vec3 at(rng_.chance(0.5f) ? e.lo.x + 0.2f : e.hi.x - 0.2f, e.hi.y - rng_.range(0.f, 1.2f), e.hi.z + 0.1f);
-                const int n = 3 + (int)(3.f * wp);
-                for (int k = 0; k < n; k++) {
-                    Spark s;
-                    s.p = at;
-                    s.v = vec3(rng_.range(-1.2f, 1.2f), rng_.range(0.2f, 1.8f), rng_.range(0.f, 1.2f));
-                    s.t = 0.f;
-                    s.life = rng_.range(0.35f, 0.7f);
-                    s.size = rng_.range(0.12f, 0.22f);
-                    sparks_.push_back(s);
-                }
-            }
-        }
-    }
-    drum_ += wdt * (0.4f + 1.2f * wm + 1.2f * wp + 1.5f * kickIn_);
 
-    // ---- The progress: the paced lines (and the test hooks), shown with a capped speed.
-    if (!bare_) {
-        const float hr = hookRate();
-        const float extra = hookLines() + (hr > 0.f ? hr * time_ : 0.f);
-        pTarget_ = paceLines(game, extra);
-        const int lines = linesHere(game);
-        if (lastLines_ >= 0 && lines < lastLines_ && !game.over()) {
-            // a new game: the villa sinks back, the field again
-            for (size_t i = 0; i < els_.size(); i++)
-                if (els_[i].state > 0) { els_[i].state = 0; els_[i].direct = false; }
-            for (auto& c : cranes_) { c.queue.clear(); c.job = -1; c.phase = 0; }
-            overT_ = -1.f;
-        }
-        lastLines_ = lines;
+    // ---- The works: from the cleared rows alone (works.cpp).
+    paceLines(game); // (what this scene has to bring: sceneLines)
+    if (laid_.empty() || (brought_ == 0 && siteLines_ != (int)std::lround(sceneLines()))) {
+        const bool first = laid_.empty();
+        newSite((int)std::lround(sceneLines()));
+        if (first && hookLines() > 0.f) layAtOnce((int)(hookLines() * 10.f));
     }
-    if (!pInit_) {
-        p_ = pTarget_;
-        pInit_ = true;
-        placeDueNow();
-        for (auto& c : cranes_) { c.erect = smoother((p_ - as::L_CRANES) / 3.f); }
-    } else if (pTarget_ >= p_) {
-        const float rate = 0.5f * std::max(1.f, paceScale());
-        p_ = std::min(pTarget_, p_ + rate * wdt);
-    } else {
-        p_ = std::max(pTarget_, p_ - 12.f * dt);
+    if (!bare_) {
+        const int lines = game.lines();
+        if (lastLines_ >= 0 && lines < lastLines_ && !game.over() && sink_ <= 0.f) sink_ = 1e-3f; // a new game
+        lastLines_ = lines;
+        if (hookRate() > 0.f && !f.paused)
+            for (rowAcc_ += hookRate() * dt; rowAcc_ >= 1.f; rowAcc_ -= 1.f)
+                for (int x = 0; x < Game::W; x++) clearing_.push_back({x, 20, rng_.irange(0, 6), rng_.range(0.001f, 1.f), 0.f, 0.012f * std::fabs(x - 4.5f), 1.f});
+    }
+    if (newSong_ && (f.setup < 0.05f || f.teardown > 0.97f)) {
+        newSong_ = false;
+        newSite((int)std::lround(sceneLines()));
     }
     if (overT_ >= 0.f) {
-        if (!game.over()) overT_ = -1.f;
-        else overT_ += dt;
+        if (!game.over()) {
+            overT_ = -1.f;
+            if (brought_ > 0 && sink_ <= 0.f && !bare_) sink_ = 1e-3f;
+        } else overT_ += dt;
     }
-    for (size_t i = 0; i < els_.size(); i++) {
-        ElState& s = els_[i];
-        if (s.state == 3) { s.t += wdt; s.vis = 1.f; }
-        else if (s.state != 2) s.vis = std::max(0.f, s.vis - dt / 1.2f);
-    }
-
-    // ---- The cranes, the sparks, the clears, the dust.
-    updateCranes(dt, wdt);
-    for (Spark& s : sparks_) {
-        s.t += wdt;
-        if (s.t > 0.f) { s.v.y -= 6.f * wdt; s.p = s.p + s.v * wdt; }
-    }
-    sparks_.erase(std::remove_if(sparks_.begin(), sparks_.end(), [](const Spark& s) { return s.t > s.life; }), sparks_.end());
-    for (ClearCell& c : clearing_) c.t += dt;
-    clearing_.erase(std::remove_if(clearing_.begin(), clearing_.end(), [](const ClearCell& c) { return c.t > c.delay + 0.36f; }), clearing_.end());
+    updateWorks(f.paused ? 0.f : dt, wdt);
     for (Dust& d : dust_) d.t += dt;
     dust_.erase(std::remove_if(dust_.begin(), dust_.end(), [](const Dust& d) { return d.t > d.life; }), dust_.end());
 
     // ---- The hour.
-    float tod = saturate(p_ / as::L_DONE);
+    float tod = lerpf(HOUR0, HOUR1, p_);
     Sky sky = skyAt(tod);
-    inkDark_ = night_ = smoothstepf(0.9f, 1.f, tod);
+    inkDark_ = night_ = 0.f;
     // the drop's: from the site's hour to it, the sun going high over the site between the two
     const float day = day_.s;
     vec3 dayFog(0.f), hillTint(1.f);
@@ -1688,65 +1070,31 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     const vec3 fill = mixDisplay(sky.hor, lin(0xfff0e0), 0.5f) * (0.30f * day);
     const float fogDist = lerpf(450.f, 150.f, slow_) * (V.flora == 1 ? 0.75f : 1.f);
 
-    // ---- The camera: a slow orbit (a few degrees each way), the yard's place follows it.
-    camYaw_ = 0.045f * std::sin(worldTime_ * TAU / 140.f) + 0.02f * std::sin(worldTime_ * TAU / 61.f);
-    // the setup: the camera comes down from high and far onto the site, swinging round to it; the teardown: it
-    // rises and draws back, swinging on the same way (the site left behind)
+    // ---- The camera: it drifts slowly from side to side. The setup: it comes down from high and far onto the site; the
+    // teardown: it rises and draws back.
+    camSide_ = 1.5f * std::sin(worldTime_ * TAU / 90.f);
     {
         const float in = 1.f - smoothstepf(0.f, 0.7f, f.setup), out = smoothstepf(0.25f, 1.f, f.teardown);
         camRise_ = in * in + out * out;
-        camYaw_ += 0.35f * (in * in - out * out);
     }
     updateCamera();
 
     // ---- Geometry.
     for (auto& v : inst_) v.clear();
     glows_.clear();
-    drawElements();
+    for (const Part& p : scenery_) push(p);
+    drawWorks();
     drawCranes();
-    for (const Spark& s : sparks_) {
-        if (s.t < 0.f) continue;
-        const float u = saturate(s.t / s.life);
-        glow(s.p, s.size * (1.f - 0.5f * u), vec3(1.f, 0.72f, 0.4f) * (2.2f * (1.f - u)), 0.15f);
-    }
-    // the lamps' glows at dusk, the rooms' and the pool's light on the site
-    lights_.clear();
-    {
-        const float gl = lampK();
-        for (size_t i = 0; i < prog_.size(); i++) {
-            const as::Element& e = prog_[i];
-            const bool shown = e.kind == as::CRANE ? els_[i].state == 3 : elementK(e) > 0.5f;
-            if (!shown) continue;
-            for (const Part& p : e.parts) {
-                if (p.light == as::GARDEN_LAMP && gl > 0.01f) {
-                    glow(p.c + vec3(0, 0.05f, 0), 0.5f, pal_.lampCol * (1.4f * gl), 0.3f);
-                    if (lights_.size() < 20) lights_.push_back({p.c + vec3(0, 0.3f, 0), 3.f, pal_.lampCol * (0.3f * gl)});
-                } else if (p.mat == as::GLASS && p.light >= 0) {
-                    const float k = lightK(p.light);
-                    if (k < 0.01f) continue;
-                    // the room's light out through the glass onto the deck and the lawn
-                    vec3 out(0, 0, 1.f);
-                    if (p.s.x < p.s.z) out = vec3(1.f, 0, 0);
-                    const vec3 c = p.c + out * 2.2f - vec3(0, p.s.y * 0.25f, 0);
-                    if (lights_.size() < 20) lights_.push_back({c, 8.f + 0.25f * std::max(p.s.x, p.s.z), vec3(1.f, 0.68f, 0.38f) * (0.4f * k)});
-                }
-            }
-        }
-        const float pl = poolLightK();
-        if (pl > 0.01f) {
-            const vec3 wg = lin(V.waterGlow);
-            for (int k = 0; k < 3; k++)
-                lights_.push_back({vec3(lerpf(as::POOL[0], as::POOL[2], (k + 0.5f) / 3.f), 0.2f, (as::POOL[1] + as::POOL[3]) * 0.5f), 7.f, wg * (0.7f * pl)});
-        }
-    }
+    if (!bare_) // the well's plinth
+        pushRaw(as::BOX, vec3(0.f, 0.17f, -0.3f), vec3(11.2f, 0.34f, 1.7f), Q{}, as::CONCRETE, pal_.concrete);
 
     // ---- Shadows: the sun over the site.
     const vec3 L = sky.sunDir.y > 0.02f ? sky.sunDir : normalize(vec3(sky.sunDir.x, 0.02f, sky.sunDir.z));
     {
-        const vec3 center(-2.f, 6.f, -4.f);
+        const vec3 center(0.f, 6.f, -12.f);
         const mat4 lv = mat4::lookAt(center + L * 150.f, center, std::fabs(L.y) > 0.98f ? vec3(0, 0, 1) : vec3(0, 1, 0));
         // (wider in the drop: a low sun's shadows run far)
-        const float xs[2] = {lerpf(-48.f, -66.f, day), lerpf(44.f, 62.f, day)}, ys[2] = {-2.f, 34.f}, zs[2] = {lerpf(-34.f, -72.f, day), lerpf(22.f, 30.f, day)};
+        const float xs[2] = {lerpf(-46.f, -64.f, day), lerpf(46.f, 64.f, day)}, ys[2] = {-1.f, 30.f}, zs[2] = {lerpf(-44.f, -72.f, day), lerpf(10.f, 14.f, day)};
         float mn[3] = {1e9f, 1e9f, 1e9f}, mx[3] = {-1e9f, -1e9f, -1e9f};
         for (int a = 0; a < 2; a++)
             for (int b = 0; b < 2; b++)
@@ -1759,8 +1107,8 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     }
     split_.begin(worldSplit(), f.time);
     for (int m = 0; m < as::MESH_COUNT; m++) {
-        if (progShadowW_) { // (lattices, fronds; the water, that casts no shadow)
-            auto holes = [&](const Inst& i) { const int mat = (int)(i.b[3] + 0.5f); return (mat == 7 && m == 0) || mat == 15 || mat == 4; };
+        if (progShadowW_) { // (lattices, fronds)
+            auto holes = [&](const Inst& i) { const int mat = (int)(i.b[3] + 0.5f); return (mat == 7 && m == 0) || mat == 15; };
             whole_[m] = std::stable_partition(inst_[m].begin(), inst_[m].end(), [&](const Inst& i) { return !holes(i); }) - inst_[m].begin();
         }
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_[m]);
@@ -1812,38 +1160,11 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glBindTexture(GL_TEXTURE_2D, shadowTex_);
         set1i(p, "uShadow", 1);
         set1f(p, "uSoft", 2.6f / (float)shadowSize_);
-        const int n = (int)std::min<size_t>(lights_.size(), 24);
-        set1i(p, "uNumLights", n);
-        if (n > 0) {
-            float pos[24 * 4], col[24 * 3];
-            for (int i = 0; i < n; i++) {
-                pos[i * 4] = lights_[i].p.x; pos[i * 4 + 1] = lights_[i].p.y; pos[i * 4 + 2] = lights_[i].p.z; pos[i * 4 + 3] = lights_[i].r;
-                col[i * 3] = lights_[i].col.x; col[i * 3 + 1] = lights_[i].col.y; col[i * 3 + 2] = lights_[i].col.z;
-            }
-            glUniform4fv(ugl::U(p, "uLightPos"), n, pos);
-            glUniform3fv(ugl::U(p, "uLightCol"), n, col);
-        }
-        set3f(p, "uGrassA", lin(V.grassA));
-        set3f(p, "uGrassB", lin(V.grassB));
-        set3f(p, "uDry", lin(V.dry));
-        set3f(p, "uSoil", lin(V.soil));
-        set3f(p, "uLawn", lin(V.lawn));
-        ugl::set4f(p, "uSite", as::SITE[0], as::SITE[1], as::SITE[2], as::SITE[3]);
-        set1f(p, "uLevel", smoother((p_ - as::L_LEVEL) / 1.8f));
-        set1f(p, "uLawnK", smoother((p_ - as::L_GARDEN) / 4.f));
         glActiveTexture(GL_TEXTURE3);
         glBindTexture(GL_TEXTURE_2D, aoT_[0].tex);
         set1i(p, "uAO", 3);
         glActiveTexture(GL_TEXTURE0);
     };
-    // the pool's excavation: marked out, dug down with sloped earth sides (eased), the margin backfilled round the shell
-    const float pitD = (as::POOL_DEPTH + 0.2f) * smoother((p_ - as::L_POOL) / 2.5f);
-    const float pitM = 1.5f * (1.f - smoother((p_ - (as::L_POOL + 3.8f)) / 0.8f));
-    const float shell = p_ >= as::L_POOL + 3.5f ? 1.f : 0.f; // (the shell element rises from L_POOL + 2.5 over a line)
-    const float pitMark = smoother((p_ - (as::L_POOL - 1.5f)) / 0.6f) * (1.f - smoother((p_ - (as::L_POOL + 0.4f)) / 0.6f));
-    const float level = smoother((p_ - as::L_LEVEL) / 1.8f);
-    const float lawn = smoother((p_ - as::L_GARDEN) / 4.f);
-
     // ---- The prepass (half resolution) and the occlusion.
     glBindFramebuffer(GL_FRAMEBUFFER, preFbo_);
     glViewport(0, 0, aoW_, aoH_);
@@ -1853,10 +1174,6 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     setMat(progPreGround_, "uInvVP", invVp_);
     setMat(progPreGround_, "uView", view_);
     setMat(progPreGround_, "uVP", vp_);
-    ugl::set4f(progPreGround_, "uPool", as::POOL[0], as::POOL[1], as::POOL[2], as::POOL[3]);
-    set1f(progPreGround_, "uPitD", pitD);
-    set1f(progPreGround_, "uPitM", pitM);
-    set1f(progPreGround_, "uShell", shell);
     ugl::drawFullscreen();
     for (const GLuint p : {progPre_, progPreW_}) {
         if (!p) continue;
@@ -1913,30 +1230,16 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progBg_, "uGrassB", lin(V.grassB));
     set3f(progBg_, "uDry", lin(V.dry));
     set3f(progBg_, "uSoil", lin(V.soil));
-    set3f(progBg_, "uLawn", lin(V.lawn));
     set3f(progBg_, "uHill", lin(V.hill) * hillTint);
     set3f(progBg_, "uHill2", lin(V.hill2) * hillTint);
-    ugl::set4f(progBg_, "uSite", as::SITE[0], as::SITE[1], as::SITE[2], as::SITE[3]);
-    ugl::set4f(progBg_, "uPool", as::POOL[0], as::POOL[1], as::POOL[2], as::POOL[3]);
-    set1f(progBg_, "uLevel", level);
+    set1f(progBg_, "uCourt", as::COURT);
     set1f(progBg_, "uFlowers", V.flora == 3 ? 0.f : 1.f);
-    set1f(progBg_, "uLawnK", lawn);
-    set1f(progBg_, "uPitD", pitD);
-    set1f(progBg_, "uPitM", pitM);
-    set1f(progBg_, "uShell", shell);
-    set1f(progBg_, "uPitMark", pitMark);
+    ugl::set4f(progBg_, "uPlan", as::RADIUS, as::RADIUS + plan_.layers * as::PITCH, plan_.angle0, plan_.step);
+    set1i(progBg_, "uPiers", as::PIERS);
     set1f(progBg_, "uHillK", V.hillK);
     set1f(progBg_, "uCloudK", V.cloudK * (1.f - 0.4f * night_));
     set1f(progBg_, "uStarK", night_);
     ugl::set2f(progBg_, "uDisc", lerpf(0.99955f, 0.99905f, day), lerpf(6.f, 3.f, day));
-    {
-        float fp[8 * 4];
-        for (int i = 0; i < as::FOOTPRINT_COUNT; i++)
-            for (int k = 0; k < 4; k++) fp[i * 4 + k] = as::FOOTPRINTS[i][k];
-        glUniform4fv(ugl::U(progBg_, "uFoot"), as::FOOTPRINT_COUNT, fp);
-        // (the footprints keep the lawn off only once their buildings stand: before, the site is soil anyway)
-        set1i(progBg_, "uNumFoot", as::FOOTPRINT_COUNT);
-    }
     ugl::drawFullscreen();
     glDepthFunc(GL_LEQUAL);
     // the solids' depth first (their cut's discard keeps the GPU from dropping what is hidden before shading it: with
@@ -1958,12 +1261,6 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     setMat(progInst_, "uView", view_);
     set1f(progInst_, "uWind", worldTime_);
     set3f(progInst_, "uFill", fill);
-    set3f(progInst_, "uRoomDay", ambSky * 0.9f + sky.sunCol * 0.05f);
-    set3f(progInst_, "uRoomNight", vec3(1.f, 0.62f, 0.32f) * 1.6f);
-    set3f(progInst_, "uWater", lin(V.water));
-    set3f(progInst_, "uWaterDeep", lin(V.waterDeep));
-    set3f(progInst_, "uWaterGlow", lin(V.waterGlow) * 0.9f);
-    set1f(progInst_, "uPoolLight", poolLightK());
     drawInstances(progInst_);
     glDepthMask(GL_TRUE);
     if (!glows_.empty()) {
@@ -1972,7 +1269,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glDepthMask(GL_FALSE);
         glUseProgram(progGlow_);
         setMat(progGlow_, "uVP", vp_);
-        const vec3 fwd = normalize(vec3(-2.f, 3.2f, -1.f) - eye_);
+        const vec3 fwd(-view_.at(2, 0), -view_.at(2, 1), -view_.at(2, 2));
         const vec3 right = normalize(cross(fwd, vec3(0, 1, 0))), up = cross(right, fwd);
         set3f(progGlow_, "uRight", right);
         set3f(progGlow_, "uUp", up);
@@ -2145,7 +1442,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         static int n = 0;
         acc += ns * 1e-6;
         if (++n == 120) {
-            std::fprintf(stderr, "[architect] gpu %.2f ms/frame (progress %.1f)\n", acc / n, p_);
+            std::fprintf(stderr, "[architect] gpu %.2f ms/frame (brought %d, laid %d of %d, heaps %d %d)\n", acc / n, brought_, laidN_, plan_.need, heapCount(0), heapCount(1));
             acc = 0.0;
             n = 0;
         }
@@ -2159,7 +1456,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_architect() {
     static const UniverseEntry e{
-        "ARCHITECT", "a modern villa built over the song by two tower cranes, from an empty field to its lights at dusk",
+        "ARCHITECT", "the cleared blocks thrown out of the well pile up beside it, and tower cranes build an arena round it with them",
         [] { return std::unique_ptr<Universe>(new ArchitectUniverse()); },
         // Calm, warm, steady songs suit the slow construction best; it fits most songs.
         [](const SongLook& l) { return 0.85f + 0.2f * (1.f - l.dynamics) + 0.1f * l.brightness; },

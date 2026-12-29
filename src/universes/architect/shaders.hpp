@@ -1,14 +1,13 @@
 #pragma once
 // ARCHITECT's shaders (see architect.cpp).
 //
-// The world is an architectural rendering of one building site in real 3D, seen through its own camera (a slow
-// orbit): every solid is an instance of one of four meshes (a box with rounded arrises, a sphere, a cylinder, a
-// cone), shaded per fragment by its material (white render, board-formed concrete, wood cladding, glass with the
-// room seen behind it, stone, pool water with caustics, foliage, bark, painted steel lattice, tiles...), under one
-// sun with a soft shadow map, a sky and ground ambient, screen-space ambient occlusion and a few point lights at
-// dusk; aerial perspective toward the horizon. WORLD_BG draws the sky (its gradient by the hour, the sun, soft
-// clouds, far hills, the sea in some variants, stars at dusk) and the ground (the meadow, the levelled site, the
-// new lawn, the pool's pit cut out of it) with its depth, so the instances meet it.
+// The world is an architectural rendering of one building site in real 3D, seen through its own camera (the board's
+// own point of view, raised, with a shift lens): every solid is an instance of one of four meshes (a box with rounded
+// arrises, a sphere, a cylinder, a cone), shaded per fragment by its material (the pieces' pigmented concrete, foliage,
+// bark, painted steel lattice, concrete...), under one sun with a soft shadow map, a sky and ground ambient and
+// screen-space ambient occlusion; aerial perspective toward the horizon. WORLD_BG draws the sky (its gradient by the
+// hour, the sun, soft clouds, far hills, the sea in some variants, stars at night) and the ground (the meadow, the
+// levelled court with the building's plan drawn in chalk on it) with its depth, so the instances meet it.
 // The well is drawn after it through the layout's camera: a deep backing, then the pieces as pigmented
 // architectural concrete panels (BLOCK_FS), their contact shadows and the ghost's outline.
 #include <string>
@@ -88,76 +87,18 @@ float shadowAt(vec3 p, int taps) {
 }
 )";
 
-// ---------------------------------------------------------------- point lights (dusk: rooms, the pool, lamps)
-inline const char* LIGHTS_GLSL = R"(
-uniform int uNumLights;
-uniform vec4 uLightPos[24];   // xyz, radius
-uniform vec3 uLightCol[24];
-vec3 pointLights(vec3 p, vec3 n) {
-    vec3 s = vec3(0.0);
-    for (int i = 0; i < 24; i++) {
-        if (i >= uNumLights) break;
-        vec3 d = uLightPos[i].xyz - p;
-        float r = uLightPos[i].w;
-        float dl = length(d);
-        float att = 1.0 / (1.0 + dl * dl / (r * r * 0.15));
-        att *= 1.0 - smoothstep(r * 0.6, r, dl);
-        s += uLightCol[i] * att * (0.35 + 0.65 * max(dot(n, d / max(dl, 1e-3)), 0.0));
-    }
-    return s;
-}
-)";
-
-// ---------------------------------------------------------------- the pool's excavation (the ground and its prepass)
-// A convex pit: its opening the pool's rectangle widened by uPitM (the working margin, closed again by the backfill),
-// its sides sloping in (PIT_S horizontal per vertical) down to a floor uPitD deep. A ray that enters it through the
-// opening leaves it through the first of its five planes it crosses.
-inline const char* PIT_GLSL = R"(
-uniform vec4 uPool;
-uniform float uPitD, uPitM, uShell;   // uShell: the concrete shell stands (the ground then opens onto it)
-bool inShell(vec3 p) { return uShell > 0.5 && p.x > uPool.x && p.x < uPool.z && p.z > uPool.y && p.z < uPool.w; }
-const float PIT_S = 0.6;
-vec4 pitRect() { return uPool + vec4(-uPitM, -uPitM, uPitM, uPitM); }
-float pitExit(vec3 ro, vec3 rd, out vec3 n) {
-    vec4 r = pitRect();
-    vec3 g[5];
-    float k[5];
-    g[0] = vec3(1.0, PIT_S, 0.0);  k[0] = -r.x;
-    g[1] = vec3(-1.0, PIT_S, 0.0); k[1] = r.z;
-    g[2] = vec3(0.0, PIT_S, 1.0);  k[2] = -r.y;
-    g[3] = vec3(0.0, PIT_S, -1.0); k[3] = r.w;
-    g[4] = vec3(0.0, 1.0, 0.0);    k[4] = uPitD;
-    float best = 1e9;
-    n = vec3(0.0, 1.0, 0.0);
-    for (int i = 0; i < 5; i++) {
-        float fd = dot(g[i], rd);
-        if (fd < -1e-6) {
-            float tt = -(dot(g[i], ro) + k[i]) / fd;
-            if (tt < best) { best = tt; n = normalize(g[i]); }
-        }
-    }
-    return best;
-}
-)";
-
 // ---------------------------------------------------------------- the world's background: sky and ground
 inline const char* WORLD_BG_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
 uniform mat4 uInvVP, uVP;
 uniform sampler2D uAO;
-uniform vec3 uGrassA, uGrassB, uDry, uSoil, uLawn, uHill, uHill2;
-uniform vec4 uSite;      // the levelled site: x0, z0, x1, z1
-
-uniform float uLevel, uLawnK, uPitMark, uHillK, uCloudK, uStarK, uFlowers;
-uniform vec4 uFoot[8];   // the buildings' footprints (the lawn keeps off them)
-uniform int uNumFoot;
+uniform vec3 uGrassA, uGrassB, uDry, uSoil, uHill, uHill2;
+uniform float uCourt;          // the levelled court's radius, round the well
+uniform vec4 uPlan;            // the building's plan: its inner and outer radius, the first pier's angle, a block's
+uniform int uPiers;            // the piers of an arm (two blocks wide, every five)
+uniform float uHillK, uCloudK, uStarK, uFlowers;
 uniform vec2 uDisc;        // the sun's disc: the cosine of its edge, its strength
-float boxD(vec2 p, vec4 b) {
-    vec2 c = (b.xy + b.zw) * 0.5, h = abs(b.zw - b.xy) * 0.5;
-    vec2 d = abs(p - c) - h;
-    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
 vec3 sky(vec3 rd) {
     vec3 c = skyCol(rd);
     // the sun's disc
@@ -202,28 +143,6 @@ void main() {
         return;
     }
     vec3 p = ro + rd * t;
-    // the pool's excavation: an earth pit with sloped sides, deepening with the lines, lit and shaded as soil
-    if (inShell(p)) discard;
-    if (uPitD > 0.001 && boxD(p.xz, pitRect()) < 0.0) {
-        vec3 n;
-        float tp = pitExit(ro, rd, n);
-        vec3 q = ro + rd * tp;
-        vec4 cq = uVP * vec4(q, 1.0);
-        gl_FragDepth = clamp(cq.z / cq.w * 0.5 + 0.5, 0.0, 1.0);
-        float depthK = clamp(-q.y / 2.0, 0.0, 1.0);
-        // the earth: darker and redder deeper down (its strata), clods and stones, the bucket's scrapes on the sides
-        float strata = n2(vec2(q.y * 7.0, (q.x + q.z) * 0.3));
-        vec3 earth = mix(uSoil * 0.82, uSoil * vec3(0.72, 0.6, 0.5), depthK) * (0.85 + 0.25 * strata);
-        earth *= 0.88 + 0.22 * n2(q.xz * 3.0 + q.y * 2.0) + 0.06 * (n2(q.xz * 11.0 + q.y * 9.0) - 0.5);
-        if (n.y < 0.9) earth *= 0.92 + 0.12 * smoothstep(0.3, 0.7, n2(vec2((q.x + q.z) * 2.5, q.y * 1.2)));
-        vec3 Lp = normalize(uSunDir);
-        float shp = shadowAt(q + n * 0.03, 12);
-        float aop = texture(uAO, gl_FragCoord.xy * uInvRes).r;
-        float occ = mix(1.0, 0.62, depthK);
-        vec3 litp = earth * (uSunCol * max(dot(n, Lp), 0.0) * shp + (uAmbSky * 0.85 + uAmbGround) * occ * aop + pointLights(q, n));
-        frag = vec4(fogged(litp, length(q - ro), rd), 0.0);
-        return;
-    }
     vec4 cl = uVP * vec4(p, 1.0);
     gl_FragDepth = clamp(cl.z / cl.w * 0.5 + 0.5, 0.0, 1.0);
     vec3 c;
@@ -262,47 +181,38 @@ void main() {
         vec3 fc = hue < 0.45 ? vec3(0.95, 0.94, 0.88) : (hue < 0.75 ? vec3(0.98, 0.8, 0.2) : vec3(0.72, 0.55, 0.9));
         c = mix(c, fc * uFlowers, fl * 0.85);
     }
-    // the levelled site: compacted soil spreading from the middle, its edge soft and ragged
-    float sd = boxD(p.xz, uSite) + (n2(p.xz * 0.35) - 0.5) * 2.5;
-    float lev = uLevel * 1.15;
-    float siteR = mix(-30.0, 4.0, lev);
-    float soilK = smoothstep(siteR + 1.5, siteR - 1.5, sd + max(0.0, 0.0)) * step(0.001, uLevel);
-    soilK *= smoothstep(1.5, -1.0, sd);
-    vec3 soil = uSoil * (0.9 + 0.2 * n2(p.xz * 0.8)) * (1.0 + (fine - 0.5) * 0.12 * fineK);
-    // tyre tracks in the soil
-    float tr = abs(fract(p.x * 0.18 + n2(p.xz * 0.05) * 0.8) - 0.5);
-    soil *= 1.0 - 0.06 * smoothstep(0.06, 0.0, abs(tr - 0.12)) * fineK;
-    c = mix(c, soil, soilK);
-    // the new lawn: fresh green with mowing stripes, keeping off the buildings
-    float foot = 1e9;
-    for (int i = 0; i < 8; i++) { if (i >= uNumFoot) break; foot = min(foot, boxD(p.xz, uFoot[i])); }
-    float lawnR = mix(-26.0, 6.0, uLawnK);
-    float lk = smoothstep(lawnR + 2.0, lawnR - 2.0, boxD(p.xz, uSite) - 30.0 + length(p.xz - vec2(0.0, 6.0)) * 0.5)
-             * step(0.001, uLawnK) * smoothstep(0.0, 0.6, foot);
-    lk *= soilK;
-    float stripe = step(0.5, fract(p.x * 0.25));
-    vec3 lawn = uLawn * (0.94 + 0.12 * stripe) * (1.0 + (fine - 0.5) * 0.1 * fineK);
-    c = mix(c, lawn, lk);
-    // the excavation: its outline sprayed on the soil before the dig, loose dark earth round its lip while it is open
+    // the levelled court round the well: fine pale gravel, raked in rings, its edge soft and ragged in the grass
+    float cr = length(p.xz), ca = atan(abs(p.x), -p.z);
+    float ce = cr - uCourt + (n2(p.xz * 0.35) - 0.5) * 2.2 + (n2(p.xz * 1.7) - 0.5) * 0.9;
+    float courtK = smoothstep(0.5, -0.5, ce);
+    vec3 soil = uSoil * (0.88 + 0.2 * n2(p.xz * 0.45) + 0.08 * n2(p.xz * 1.6)) * (1.0 + ((n2(p.xz * 5.0) + n2(p.xz * 13.0)) * 0.5 - 0.5) * 0.2 * fineK);
+    float rake = abs(fract(cr * 1.6) - 0.5) * 2.0;
+    soil *= 1.0 - 0.045 * smoothstep(0.55, 1.0, rake) * (1.0 - smoothstep(40.0, 75.0, t));
+    c = mix(c, soil, courtK);
+    // the building's plan, set out in chalk: its two arcs, the piers' sides
     {
-        float dp = boxD(p.xz, pitRect());
-        float mark = smoothstep(0.08, 0.03, abs(dp)) * step(0.3, fract((p.x + p.z) * 1.3)) * uPitMark;
-        c = mix(c, vec3(0.95, 0.42, 0.1), mark * 0.85);
-        float lip = (1.0 - smoothstep(0.0, 1.0 + 0.8 * n2(p.xz * 2.0), dp)) * smoothstep(0.001, 0.3, uPitD);
-        c = mix(c, uSoil * 0.7 * (0.85 + 0.3 * n2(p.xz * 6.0)), lip * 0.7);
+        float w = 0.05 + t * 0.0004;
+        float k = (ca - uPlan.z) / uPlan.w, end = float(uPiers) * 5.0 - 3.0;    // (in blocks along the arm)
+        float in1 = smoothstep(-0.6, -0.55, k) * smoothstep(end + 0.6, end + 0.55, k);
+        float arcs = max(smoothstep(w, w * 0.4, abs(cr - uPlan.x)), smoothstep(w, w * 0.4, abs(cr - uPlan.y))) * in1;
+        float m5 = mod(k + 1.5, 5.0) - 1.5, dl = min(abs(m5), abs(m5 - 2.0)) * uPlan.w * cr;
+        float ticks = smoothstep(w, w * 0.4, dl) * step(-0.5, k) * step(k, end + 0.5) *
+                      smoothstep(0.1, 0.0, max(uPlan.x - 0.9 - cr, cr - uPlan.y - 0.9));
+        float chalk = max(arcs, ticks) * (0.55 + 0.45 * n2(p.xz * 6.0));
+        c = mix(c, vec3(0.93, 0.92, 0.88), chalk * 0.75);
     }
     // the light: sun with the shadows, sky, occlusion, lamps
     float sh = shadowAt(p + vec3(0, 0.02, 0), 12);
     float ao = texture(uAO, gl_FragCoord.xy * uInvRes).r;
     vec3 L = normalize(uSunDir);
-    vec3 lit = c * (uSunCol * max(L.y, 0.0) * sh * mix(1.0, ao, 0.4) + uAmbSky * ao * 0.9 + pointLights(p, N));
+    vec3 lit = c * (uSunCol * max(L.y, 0.0) * sh * mix(1.0, ao, 0.4) + uAmbSky * ao * 0.9);
     frag = vec4(fogged(lit, t, rd), 0.0);
 }
 )";
 
 // ---------------------------------------------------------------- the instances
 // a = center, seed; b = size, material; c = color (linear), parameter; d = rotation (quaternion);
-// e = glow (lights on), depth of the room behind a glass, alt (0..1, a material's second state), cut (0..1).
+// e = glow (an emissive's), -, -, -.
 inline const char* INST_VS = R"(#version 330 core
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNrm;
@@ -420,8 +330,7 @@ bool cutAway(vec3 p, vec3 size, float mat) {
 }
 vec3 objNormal(vec3 p, vec3 nrmO, vec3 size, float mat) {
     if (uMesh == 0) {
-        float r = mat > 6.5 && mat < 7.5 ? 0.0 : min(0.03, min(min(size.x, size.y), size.z) * 0.3);
-        if (mat > 15.5 && mat < 16.5) r = 0.0;
+        float r = mat > 6.5 && mat < 7.5 ? 0.0 : mat > 19.5 ? 0.055 * size.x : min(0.03, min(min(size.x, size.y), size.z) * 0.3);
         vec3 f = boxFace(p, size);
         return r > 0.0 ? roundedNormal(p, f, size, r) : f;
     }
@@ -438,7 +347,6 @@ flat in float vSeed, vMat, vParam;
 void main() {
 #ifndef WHOLE
     if (cutAway(vObj, vSize, vMat)) discard;
-    if (vMat > 3.5 && vMat < 4.5) discard;   // water casts no shadow
 #endif
 }
 )";
@@ -479,7 +387,7 @@ void main() {
 }
 )";
 
-// The ground in the prepass (one ray per pixel), with the pool's excavation.
+// The ground in the prepass (one ray per pixel).
 inline const char* PRE_GROUND_FS = R"(#version 330 core
 in vec2 vUv;
 layout(location = 0) out vec4 oPos;
@@ -494,8 +402,6 @@ void main() {
     if (t > 2500.0) discard;
     vec3 p = ro + rd * t;
     vec3 n = vec3(0.0, 1.0, 0.0);
-    if (inShell(p)) discard;
-    if (uPitD > 0.001 && p.x > pitRect().x && p.x < pitRect().z && p.z > pitRect().y && p.z < pitRect().w) p = ro + rd * pitExit(ro, rd, n);
     vec4 c = uVP * vec4(p, 1.0);
     gl_FragDepth = clamp(c.z / c.w * 0.5 + 0.5, 0.0, 1.0);
     oPos = vec4((uView * vec4(p, 1.0)).xyz, 1.0);
@@ -503,10 +409,8 @@ void main() {
 }
 )";
 
-// Materials: 0 render (smooth painted plaster), 1 wood cladding (boards along the param's axis), 2 glass (the room
-// behind it), 3 stone, 4 pool water, 5 foliage, 6 bark, 7 painted steel lattice, 8 painted steel, 9 tiles (alt:
-// raw concrete to mosaic), 10 soil, 11 dark metal (frames), 12 a lamp (emissive), 13 fabric, 14 cable,
-// 15 palm frond, 16 board-formed concrete, 17 rough concrete (fresh pour), 18 deck boards.
+// Materials: 5 foliage, 6 bark, 7 painted steel lattice, 8 painted steel, 11 dark metal, 14 cable, 15 palm frond,
+// 17 concrete, 19 cactus, 20 the blocks: the pieces' pigmented concrete.
 inline const char* INST_FS = R"(#version 330 core
 in vec3 vWorld, vObj, vViewPos, vNrmO;
 flat in vec3 vSize, vCol;
@@ -515,57 +419,7 @@ flat in float vSeed, vMat, vParam;
 out vec4 frag;
 in float vLump;
 uniform sampler2D uAO;
-uniform vec3 uRoomDay, uRoomNight, uWater, uWaterDeep, uWaterGlow;
-uniform float uPoolLight;
 uniform vec3 uFill;   // the drop: a soft light from behind the camera, on what the sun has its back to
-// the room seen through a glass pane: a box behind the pane (interior mapping), lit by the day or its lamps
-vec3 roomBehind(vec3 p, vec3 V, vec3 f, float depth, float lights, float seed) {
-    // pane-local: x across, y up, z into the room
-    vec3 ax = abs(f.x) > 0.5 ? vec3(0, 0, -f.x) : vec3(f.z, 0, 0);
-    vec3 ay = vec3(0, 1, 0);
-    vec3 az = -f;
-    vec2 ext = vec2(abs(f.x) > 0.5 ? vSize.z : vSize.x, vSize.y);
-    vec3 o = vec3(dot(p, ax), dot(p, ay), 0.0);
-    vec3 d = vec3(dot(-V, ax), dot(-V, ay), dot(-V, az));
-    vec3 tt = vec3(1e9);
-    if (abs(d.x) > 1e-4) tt.x = ((d.x > 0.0 ? ext.x * 0.5 : -ext.x * 0.5) - o.x) / d.x;
-    if (abs(d.y) > 1e-4) tt.y = ((d.y > 0.0 ? ext.y * 0.5 : -ext.y * 0.5) - o.y) / d.y;
-    if (d.z > 1e-4) tt.z = depth / d.z;
-    float t = min(tt.x, min(tt.y, tt.z));
-    vec3 h = o + d * t;
-    vec3 day = uRoomDay, night = uRoomNight;
-    vec3 c;
-    float lamp = 0.0;
-    if (t == tt.y && d.y < 0.0) {
-        // the floor: warm oak boards, a rug
-        float b = fract(h.x * 1.6 + seed);
-        c = vec3(0.42, 0.3, 0.2) * (0.9 + 0.12 * step(0.5, b));
-        float rug = step(abs(h.x), ext.x * 0.25) * step(abs(h.z - depth * 0.5), depth * 0.22);
-        c = mix(c, vec3(0.55, 0.52, 0.48), rug);
-        lamp = 0.6;
-    } else if (t == tt.y) {
-        // the ceiling, with its lamps
-        c = vec3(0.75);
-        vec2 q = vec2(fract(h.x / 2.2 + seed) - 0.5, fract(h.z / 2.4) - 0.5);
-        lamp = 1.0 + 6.0 * smoothstep(0.16, 0.05, length(q)) * lights;
-    } else if (t == tt.z) {
-        // the back wall: a painting, a shelf
-        c = vec3(0.7, 0.68, 0.64);
-        float art = step(abs(h.x - ext.x * (fract(seed * 7.0) - 0.5) * 0.4), 0.45) * step(abs(h.y - 0.2), 0.4);
-        c = mix(c, mix(vec3(0.25, 0.32, 0.4), vec3(0.6, 0.3, 0.2), fract(seed * 13.0)), art);
-        float sofa = step(h.y, -ext.y * 0.5 + 0.8) * step(abs(h.x), ext.x * 0.3);
-        c = mix(c, vec3(0.5, 0.48, 0.44), sofa);
-        lamp = 0.8;
-    } else {
-        c = vec3(0.68, 0.66, 0.62);
-        lamp = 0.7;
-    }
-    // light from the window in the day (darker deeper in), the lamps at night (warm, brighter near the ceiling)
-    float depthK = clamp(h.z / max(depth, 0.1), 0.0, 1.0);
-    vec3 dayL = day * mix(1.0, 0.45, depthK);
-    vec3 nightL = night * (0.6 + 0.4 * (h.y / ext.y + 0.5)) * lamp;
-    return c * (dayL + nightL * lights);
-}
 void main() {
     if (cutAway(vObj, vSize, vMat)) discard;
     vec3 nO = objNormal(vObj, vNrmO, vSize, vMat);
@@ -580,76 +434,25 @@ void main() {
     vec3 emit = vec3(0.0);
     int m = int(vMat + 0.5);
     float s1 = fract(vSeed * 7.13);
-    if (m == 0) {
-        // render: smooth plaster, a faint trowel cloud
-        alb *= 0.96 + 0.06 * n3(vWorld * 1.3 + s1 * 9.0) + 0.02 * n3(vWorld * 7.0);
-        rough = 0.75;
-    } else if (m == 1 || m == 18) {
-        // wood boards: along the param's axis (0 vertical, 1 horizontal), each board its own tone, fine grain
-        bool hor = vParam > 0.5 || m == 18;
-        float w = m == 18 ? 0.16 : 0.12;
-        float along = hor ? (abs(face.x) > 0.5 ? vObj.z : vObj.x) : vObj.y;
-        float across = hor ? (abs(face.y) > 0.5 ? (m == 18 ? vObj.z : vObj.y) : vObj.y) : (abs(face.x) > 0.5 ? vObj.z : vObj.x);
-        if (m == 18) { along = vObj.x; across = vObj.z; }
-        float bi = floor(across / w);
-        float bf = fract(across / w);
-        float tone = 0.85 + 0.3 * h21(vec2(bi, s1 * 31.0));
-        float grain = n2(vec2(along * 1.5, across * 40.0) + bi * 3.1);
-        alb *= tone * (0.92 + 0.16 * grain);
-        alb *= 1.0 - 0.45 * smoothstep(0.08, 0.0, bf) - 0.3 * smoothstep(0.92, 1.0, bf);
-        rough = 0.7;
-    } else if (m == 2) {
-        // glass: the sky and the site in it, the room behind
-        float fr = 0.06 + 0.94 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-        vec3 r = reflect(-V, N);
-        vec3 refl = skyCol(r);
-        if (r.y < 0.0) refl = mix(uAmbGround * 1.2, refl, 0.3);
-        vec3 room = roomBehind(vObj, normalize(qrot(vec4(-vQuat.xyz, vQuat.w), V)), face, max(vE.y, 0.5), vE.x, vSeed);
-        if (abs(face.y) > 0.5) room = vCol * 0.2;
-        vec3 c = mix(room * vCol, refl, clamp(fr * 0.85 + 0.12, 0.0, 1.0) * (1.0 - 0.5 * vE.x));
-        // a soft sun glint
-        vec3 H = normalize(normalize(uSunDir) + V);
-        c += uSunCol * pow(max(dot(N, H), 0.0), 400.0) * 3.0 * (1.0 - uNight);
-        float ao = texture(uAO, gl_FragCoord.xy * uInvRes).r;
-        c *= mix(1.0, ao, 0.4);
-        frag = vec4(fogged(c, length(uEye - vWorld), -V), 0.0);
-        return;
-    } else if (m == 3) {
-        // stone: ashlar courses of travertine, each block its tone, fine pits
-        float course = 0.32 + 0.1 * vParam;
-        float row = floor(vWorld.y / course);
-        float along = abs(fW.x) > 0.5 ? vWorld.z : vWorld.x;
-        float bl = (along + h21(vec2(row, 3.0)) * 2.0) / (0.9 + 0.3 * vParam);
-        float bi = floor(bl);
-        float tone = 0.86 + 0.24 * h21(vec2(bi, row));
-        alb *= tone * (0.94 + 0.1 * n3(vWorld * 3.0));
-        float jy = fract(vWorld.y / course), jx = fract(bl);
-        if (abs(fW.y) < 0.5) alb *= 1.0 - 0.35 * (smoothstep(0.05, 0.0, jy) + smoothstep(0.035, 0.0, min(jx, 1.0 - jx)));
-        alb *= 1.0 - 0.15 * step(0.93, h31(floor(vWorld * 22.0)));
+    if (m == 20) {
+        // a block of the well: concrete in its piece's pigment, cast in a board formwork (three boards' imprint and
+        // grain), a cloudy mottle, rare blowholes, the four tie holes; its arrises a little darker
+        vec2 p = uv / vSize.x;
+        float fs = dot(face, vec3(1.7, 3.1, 5.3)), s2 = fract(vSeed * 3.71);
+        float lum = dot(alb, vec3(0.3, 0.55, 0.15));
+        alb = mix(alb, vec3(lum), 0.1);
+        alb *= 0.86 + 0.2 * fbm2(p * 2.2 + vec2(s1, s2) * 20.0 + fs) + 0.08 * (n2(p * 11.0 + s2 * 11.0) - 0.5);
+        float near = 1.0 - smoothstep(45.0, 85.0, length(uEye - vWorld));
+        float yb = (p.y + 0.5) * 3.0, bi = floor(yb), bf = fract(yb);
+        alb *= 0.97 + 0.06 * h21(vec2(bi + fs, s1 * 17.0));
+        alb *= 1.0 - 0.1 * smoothstep(0.05, 0.0, min(bf, 1.0 - bf)) * step(0.2, abs(p.y + 0.5)) * step(abs(p.y), 0.4) * near;
+        vec2 g = p * 9.0 + s1 * 31.0 + fs, gi = floor(g);
+        alb *= 1.0 - 0.3 * near * smoothstep(0.14, 0.05, length(fract(g) - 0.5 - (vec2(h21(gi + 1.7), h21(gi + 4.3)) - 0.5) * 0.6)) * step(0.88, h21(gi));
+        alb *= 1.0 - 0.42 * near * smoothstep(0.045, 0.02, length(abs(p) - 0.27));
+        alb *= 1.0 - 0.3 * smoothstep(0.44, 0.5, max(abs(p.x), abs(p.y)));
+        alb = mix(alb, vec3(lum) * 0.5, vE.y);
         rough = 0.8;
-    } else if (m == 4) {
-        // the pool's water: clear turquoise over the tiles, caustics, the sky in it, its lights at dusk
-        float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-        vec2 q = vWorld.xz;
-        float ca = 0.0;
-        for (int i = 0; i < 2; i++) {
-            vec2 g = q * (1.4 + float(i) * 0.9) + vec2(uTime * 0.25, -uTime * 0.2) * (1.0 + float(i) * 0.4);
-            float a1 = n2(g), a2 = n2(g * 1.7 + 4.0);
-            ca += pow(max(1.0 - abs(a1 - a2) * 1.8, 0.0), 5.0);
-        }
-        ca *= 1.0 - smoothstep(25.0, 70.0, length(uEye - vWorld));
-        vec3 deep = mix(uWater, uWaterDeep, smoothstep(0.0, 1.0, abs(vObj.x) / (vSize.x * 0.5)) * 0.4);
-        float sh = shadowAt(vWorld + vec3(0, 0.05, 0), 8);
-        vec3 c = deep * (uAmbSky * 0.9 + uSunCol * max(uSunDir.y, 0.0) * (0.55 + 0.6 * ca * sh));
-        vec3 wn = normalize(vec3((n2(q * 2.0 + uTime * 0.6) - 0.5) * 0.08, 1.0, (n2(q * 2.3 - uTime * 0.5) - 0.5) * 0.08));
-        vec3 r = reflect(-V, wn);
-        c = mix(c, skyCol(r), fr * 0.9);
-        vec3 H = normalize(normalize(uSunDir) + V);
-        c += uSunCol * pow(max(dot(wn, H), 0.0), 600.0) * 4.0 * sh;
-        c += uWaterGlow * uPoolLight * (0.7 + 0.5 * ca);
-        c *= vE.w > 0.0 ? 1.0 : 1.0;
-        frag = vec4(fogged(c, length(uEye - vWorld), -V), 0.0);
-        return;
+        spec = 0.25;
     } else if (m == 5) {
         // foliage: leaf clusters (a noisy normal), translucent in the light
         float k = n3(vWorld * 2.6 + s1 * 10.0);
@@ -663,28 +466,11 @@ void main() {
     } else if (m == 7 || m == 8) {
         rough = 0.55;
         spec = 0.5;
-    } else if (m == 9) {
-        // tiles: raw concrete (alt 0) turning into small mosaic tiles (alt 1)
-        vec2 g = uv / 0.25;
-        vec2 gf = fract(g);
-        float grout = smoothstep(0.06, 0.0, min(min(gf.x, 1.0 - gf.x), min(gf.y, 1.0 - gf.y)));
-        vec3 tile = vCol * (0.92 + 0.12 * h21(floor(g) + s1)) * (1.0 - 0.25 * grout);
-        vec3 raw = vec3(0.5, 0.49, 0.46) * (0.9 + 0.15 * n3(vWorld * 2.0));
-        alb = mix(raw, tile, vE.z);
-        rough = mix(0.9, 0.35, vE.z);
-    } else if (m == 10) {
-        alb *= 0.8 + 0.3 * n3(vWorld * 2.0) + 0.1 * n3(vWorld * 9.0);
-        rough = 1.0;
-        spec = 0.0;
     } else if (m == 11) {
         rough = 0.5;
         spec = 0.4;
     } else if (m == 12) {
         emit = vCol * vE.x;
-        alb = vec3(0.6);
-    } else if (m == 13) {
-        alb *= 0.95 + 0.08 * n3(vWorld * 20.0);
-        rough = 0.95;
     } else if (m == 14) {
         rough = 0.6;
     } else if (m == 19) {
@@ -694,27 +480,19 @@ void main() {
         alb *= 0.8 + 0.25 * (0.5 + 0.5 * cos(an * 2.0));
         rough = 0.7;
         spec = 0.2;
-    } else if (m == 16 || m == 17) {
-        // board-formed concrete: the boards' imprint, tie holes; a fresh pour is darker and even
-        float yb = fract(vWorld.y / 0.18 + s1);
-        alb *= 0.93 + 0.08 * n3(vWorld * vec3(0.6, 6.0, 0.6)) + 0.05 * n3(vWorld * 3.0);
-        if (m == 16 && abs(fW.y) < 0.5) {
-            alb *= 1.0 - 0.1 * smoothstep(0.06, 0.0, min(yb, 1.0 - yb));
-            float along = abs(fW.x) > 0.5 ? vWorld.z : vWorld.x;
-            vec2 th = vec2(fract(along / 0.9 + 0.5) - 0.5, fract(vWorld.y / 0.9) - 0.5) * 0.9;
-            alb *= 1.0 - 0.35 * smoothstep(0.035, 0.015, length(th));
-        }
-        if (m == 17) alb *= 0.85;
+    } else if (m == 17) {
+        // concrete: an even pour, a faint cloud
+        alb *= 0.88 + 0.12 * n3(vWorld * 0.9) + 0.06 * n3(vWorld * 5.0);
         rough = 0.9;
     }
-    // ---- light: the sun (wrapped a little), the sky, the ground's bounce, the lamps
+    // ---- light: the sun (wrapped a little), the sky, the ground's bounce
     vec3 L = normalize(uSunDir);
     float sh = shadowAt(vWorld + N * 0.04, 12);
     float ao = texture(uAO, gl_FragCoord.xy * uInvRes).r;
     float ndl = dot(N, L);
     float wrap = m == 5 ? max((ndl + 0.45) / 1.45, 0.0) : max(ndl, 0.0);
     vec3 amb = mix(uAmbGround, uAmbSky, N.y * 0.5 + 0.5);
-    vec3 col = alb * (uSunCol * wrap * sh * mix(1.0, ao, 0.3) + amb * ao + pointLights(vWorld, N) * mix(1.0, ao, 0.5));
+    vec3 col = alb * (uSunCol * wrap * sh * mix(1.0, ao, 0.3) + amb * ao);
     col += alb * uFill * (0.25 + 0.75 * max(N.z, 0.0)) * ao;
     if (m == 5) col += alb * uSunCol * 0.35 * pow(max(dot(-V, L), 0.0), 3.0) * sh;   // light through the leaves
     vec3 H = normalize(L + V);
