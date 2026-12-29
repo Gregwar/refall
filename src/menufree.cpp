@@ -369,7 +369,7 @@ void MenuLook::freePlay(float a) {
             text(REG, "HYPERDROP", x + (float)v.hyperFrom * st, pt && touch() ? y : yl + sz * 0.32f + sub1, 28, GOLD, -1, 0.08f);
     }
     if (!v.worlds.empty()) { // the universes: how many, a dot to each, in its colour while it is on
-        const float y = row(Menu::FR_WORLDS, "UNIVERSES"), ye = y + (pt ? 72 : 14);
+        const float y = row(Menu::FR_WORLDS, "WORLDS"), ye = y + (pt ? 72 : 14);
         entry(E_DOT - 20, v.worldsState, "", x, ye, sz, true, v.freeRow == Menu::FR_WORLDS);
         hit(x0, top[Menu::FR_WORLDS], w0, tall[Menu::FR_WORLDS], Menu::T_ROW, Menu::FR_WORLDS);
         const int n = (int)v.worlds.size();
@@ -395,7 +395,7 @@ void MenuLook::worlds(float a) {
     const bool pt = v.portrait;
     const float x0 = pt ? 70.f : 150.f, y0 = pt ? TOP + 150 : 176, foot = (pt ? BOT : VH) - 62.f;
     const float side = hand() > 0.f ? hand() : x0, mid = 0.5f * (VW + x0 - side); // (a phone held flat: beside the pad's keys)
-    const float tw = text(LIGHT, "UNIVERSES", x0 - 3, y0, 84, WHITE, -1, 0.2f);
+    const float tw = text(LIGHT, "WORLDS", x0 - 3, y0, 84, WHITE, -1, 0.2f);
     const int n = (int)v.worlds.size();
     if (n == 0) { fade(1.f); return; }
     { // how many are on

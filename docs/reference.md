@@ -54,7 +54,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
     record. The title card before a song names the mode: GARBAGE before the difficulty, 40 LINES alone with its record, no scale.
     The records, one for 40 LINES and one per difficulty for GARBAGE, are each save slot's (`free-records.tsv` next to its
     progress, erased with it; older versions of the game leave it alone) and stand under the modes' names. `--autoplay` sets none.
-  - **UNIVERSES**, in every mode, opens a screen of them all, the planets they are in the Voyage, in colour when they are on, in
+  - **WORLDS** (the universes, as the screens call them), in every mode, opens a screen of them all, the planets they are in the Voyage, in colour when they are on, in
     grey when they are off: the arrows go over them, Enter (gamepad A) switches one on or off, Space (X) leaves it **alone**, A
     (Y) switches **all** on again; one at least stays on. Free play only plays in those that are on: at each song, with NEW SCENE
     (T), at a peak (`--universe-on-peak`); one alone comes back for every song in another of its variants. Kept with

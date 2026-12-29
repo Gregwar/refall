@@ -1,7 +1,7 @@
 {
   "name": "Refall",
   "short_name": "Refall",
-  "description": "A falling-block game played on the music: every universe reacts to the song.",
+  "description": "A falling-block game played on the music: every world reacts to the song.",
   "start_url": "./",
   "scope": "./",
   "id": "./",
