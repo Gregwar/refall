@@ -94,7 +94,8 @@ if (PHP_SAPI === 'cli-server') {
   #pad.on { display: block; }
   #pad .hand, #pad .b { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; opacity: 0;
              visibility: hidden; transition: opacity .25s, visibility .25s; }
-  #pad > .in, #pad.play > .start, #pad.break > .start, #pad.play.skips > .next, #pad.home > .full, #pad.pause > .full { opacity: 1; visibility: visible; }
+  #pad > .in, #pad.play > .start, #pad.break > .start, #pad.word > .start, #pad.play.skips > .next, #pad.home > .full, #pad.pause > .full { opacity: 1; visibility: visible; }
+  #pad.word:not(.under) > .in { opacity: 0; } /* (held flat: CLEARED across the screen, not under the keys; they still answer) */
   #pad .b { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%; }
   #pad .k { position: absolute; }
   #pad .k i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-style: normal; box-sizing: border-box;
@@ -261,7 +262,7 @@ if (PHP_SAPI === 'cli-server') {
   }
   // what the game shows (web.hpp's TouchMode): in the menus and the pause, SLOW is the pad's X, the drop an arrow up
   window.refallTouchMode = (mode, slowReady, skips) => {
-    const pad = document.getElementById("pad"), names = ["home", "menu", "play", "break", "pause"];
+    const pad = document.getElementById("pad"), names = ["home", "menu", "play", "break", "pause", "word"];
     if (!pad.classList.contains(names[mode])) {
       pad.classList.remove(...names);
       pad.classList.add(names[mode]);
