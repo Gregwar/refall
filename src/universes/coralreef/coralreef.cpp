@@ -25,8 +25,8 @@
 // Around a song the camera dives down onto its view as the light comes down from the surface, and after it drifts back as
 // the light sinks to the deep.
 //
-// The pieces: each one body, smooth, its edges crisp and rounded, its blocks welded, one clear color, its species of coral
-// a pattern pressed lightly into its skin (see CELL_FS). The ghost is the piece's outline. A cleared row bursts into chunks
+// The pieces: each one body of living coral, its edges crisp and rounded, its blocks welded, one clear color, a species a
+// piece type in real relief that runs on across its blocks (see CELL_FS). The ghost is the piece's outline. A cleared row bursts into chunks
 // of it; its bubbles and seeds travel in the world behind.
 //
 // Cost: the world 4x multisampled at the full resolution (up to 1440 lines), the seabed's mesh, the corals instanced per
@@ -105,25 +105,25 @@ const VariantDef VARIANTS[] = {
      0xeadfc6, 0xd2bc98, 0x8f7768, 0x5d5061, 0xe0608c, 0x5fae58,
      {0xff5f8a, 0x9a58f0, 0xffc62a, 0xff7a2a, 0x2fdcb0, 0xf03cc0, 0x9ce046, 0x3a90ff},
      0xffffff, 0xffd84a, 0x03203f, 0x86ecf2,
-     {0x2fd3d0, 0xffcb2e, 0xb566f0, 0x79d23c, 0xf2445a, 0x3b7df2, 0xff8a2c}, 1.15f, 0.95f, 20.f, 1.f, 1.f, 0.05f, 0.f, 1.08f},
+     {0x62d6cc, 0xf6cb4e, 0xb98cf0, 0x9ccc4c, 0xf04e66, 0x5a94f2, 0xf79440}, 1.15f, 0.95f, 20.f, 1.f, 1.f, 0.05f, 0.f, 1.08f},
     // A reef at golden hour: green-gold water, the sun low on one side, long warm shafts, warm corals.
     {"GOLDEN HOUR", 0x0a7278, 0x04384e, 0xffa02a, 0xffd88a, 0xffb44c, 0x44888e, 0xffcc88, 0xffa42e,
      0xe2c08e, 0xbc905e, 0x86665e, 0x584a5c, 0xf0605e, 0x93a844,
      {0xff5a5a, 0x9a5cf0, 0xffce3a, 0xff842a, 0x3accA0, 0xe048a0, 0xb0dc48, 0x5a88f4},
      0xfff6e8, 0xffb84a, 0x0c1c3a, 0xffcf84,
-     {0x3accc0, 0xffc62e, 0xb468e4, 0x8ccb3c, 0xee4850, 0x4a80e6, 0xff8630}, -1.2f, 0.56f, 19.f, 1.05f, 1.f, 0.04f, 0.f, 1.22f},
+     {0x66ccb8, 0xf8c848, 0xb888e4, 0xa4c448, 0xee5a5c, 0x5e8ee0, 0xf8923c}, -1.2f, 0.56f, 19.f, 1.05f, 1.f, 0.04f, 0.f, 1.22f},
     // The outer reef: deep cobalt water, crystal clear, a white sun high above.
     {"OUTER REEF", 0x1262c8, 0x041f62, 0x52acf4, 0xc8ecff, 0xf4f8ff, 0x3a68b8, 0x90d4ff, 0xb8deff,
      0xbcc4cc, 0x909cb0, 0x70647e, 0x4c4264, 0xc058c0, 0x42a884,
      {0xff6a7a, 0x945af8, 0xffce3a, 0xff7030, 0x3ae0d0, 0xff4aa0, 0x8cec60, 0x4a88ff},
      0xffffff, 0x7af0ff, 0x03143e, 0x90d4ff,
-     {0x36d0e0, 0xffd034, 0xb46cf6, 0x74d448, 0xf4465e, 0x4a86fa, 0xff8634}, 0.85f, 1.1f, 25.f, 1.f, 1.f, 0.06f, 0.f, 1.08f},
+     {0x62d2dc, 0xf6cc54, 0xba90f4, 0x94cc58, 0xf0526e, 0x6098f8, 0xf89448}, 0.85f, 1.1f, 25.f, 1.f, 1.f, 0.06f, 0.f, 1.08f},
     // A moonlit night dive: indigo water, moonlight shafts, the corals glowing in fluorescent colors.
     {"MOONLIT", 0x0f3a7e, 0x030f2c, 0x3068c4, 0x9cc4ff, 0xa4c0ff, 0x1c3a7c, 0x6aa0ff, 0x86b0ff,
      0x8a98b8, 0x5e6c90, 0x424462, 0x2c2e4a, 0xa8449a, 0x2a9076,
      {0xff5a8a, 0xb060ff, 0xffe040, 0xffa030, 0x30ffe0, 0xff40d0, 0xa0ff40, 0x6a7aff},
      0xeef4ff, 0x6affe8, 0x020a22, 0x4a80ff,
-     {0x3ae4d8, 0xffd640, 0xc07aff, 0x86e04c, 0xff5068, 0x5a90ff, 0xff9440}, 1.05f, 0.9f, 17.f, 0.9f, 1.f, 0.55f, 1.f, 1.08f},
+     {0x5ce2d2, 0xf8d458, 0xc096ff, 0xa0dc58, 0xff607c, 0x6c9cff, 0xffa050}, 1.05f, 0.9f, 17.f, 0.9f, 1.f, 0.55f, 1.f, 1.08f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 int wrapV(int v) { return ((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT; }
@@ -2577,10 +2577,6 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
             glUseProgram(progCell_);
             setMat(progCell_, "uVP", vp_);
             set1f(progCell_, "uTime", time_);
-            set1i(progCell_, "uBrainTex", 6);
-            glActiveTexture(GL_TEXTURE6);
-            glBindTexture(GL_TEXTURE_2D, brainTex_);
-            glActiveTexture(GL_TEXTURE0);
             set1f(progCell_, "uShimmer", 1.f - pal_.night * 0.5f);
             set3f(progCell_, "uLightC", pal_.sun);
             set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
