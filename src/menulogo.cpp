@@ -89,16 +89,16 @@ vec3 pieceAt(int i, vec2 p) {
                         vec2 at = vec2(cross2(r, h), cross2(c, r)) / max(abs(cross2(c, h)), 1e-4);
                         more = max(abs(at.x), abs(at.y)) < 1.0;
                     }
-                    if (more) line = max(line, min(cover(edge), -4.0 * w / px));
+                    if (more) line = max(line, min(cover(edge), -w / px));
                     continue;
                 }
-                // a side its block ends at, before another of the piece's: the line is all on the one behind, the front one whole.
+                // a side its block ends at, before another of the piece's: half a line, that one's, the front one whole.
                 // It turns the corner only where that block's outline does
                 float along = dot(q - u, v) / dot(v, v), past = (abs(along) - 1.0) * length(v);
                 int at = e < 2 ? (along > 0.0 ? 2 : 3) : (along > 0.0 ? 0 : 1);
-                if (uEdge[f][at] >= 0.0) d = max(d, past - 2.0 * w); // (past the end: none; -2w: the width taken off below)
-                w *= -2.0;
-                line = max(line, min(min(cover(d - w), 2.0 * w / px), 0.5 + edge / px));
+                if (uEdge[f][at] >= 0.0) d = max(d, past - w); // (past the end: none; -w: the width taken off below)
+                w = -w;
+                line = max(line, min(min(cover(d - w), w / px), 0.5 + edge / px));
                 continue;
             }
             line = max(line, min(cover(d - w), 2.0 * w / px));
