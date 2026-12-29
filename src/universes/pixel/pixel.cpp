@@ -65,6 +65,7 @@ bool PixelUniverse::init(int width, int height) {
     glGenVertexArrays(1, &vao_);
     pal_ = makePalette(VARIANTS[0]);
     world_.setVariant(0, 1);
+    prepareBlocks();
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -216,11 +217,13 @@ void PixelUniverse::onEvent(const GameEvent& ev, const Game& g) {
         const bool hard = hardDropped_;
         hardDropped_ = false;
         contactDust(ev, 2, 1.f);
+        for (int i = 0; i < 4; i++) { lock_.cells[i][0] = ev.cells[i].x; lock_.cells[i][1] = ev.cells[i].y; }
+        for (auto& c : lock_.cells) // (its row may go at once)
+            if (c[0] >= 0 && c[0] < Game::W && c[1] >= 0 && c[1] < Game::H) joins_[c[1]][c[0]] = joinsOf(lock_.cells, 4, c[0], c[1]);
         if (!hard) break;
         lock_.active = true;
         lock_.age = 0;
         lock_.type = ev.cells[0].type;
-        for (int i = 0; i < 4; i++) { lock_.cells[i][0] = ev.cells[i].x; lock_.cells[i][1] = ev.cells[i].y; }
         break;
     }
     case GameEvent::HardDrop: {
@@ -231,7 +234,7 @@ void PixelUniverse::onEvent(const GameEvent& ev, const Game& g) {
     }
     case GameEvent::Clear: {
         lock_.active = false;
-        for (auto& c : ev.cells) dying_.push_back({c.x, c.y, c.type, 0.f, false});
+        for (auto& c : ev.cells) dying_.push_back({c.x, c.y, c.type, 0.f, false, joins_[c.y][c.x]});
         if (ev.count >= 4 || forcedQuad_ >= 0) {
             forcedQuad_ = -1;
             // A screen-wide pixel firework.
@@ -274,7 +277,7 @@ void PixelUniverse::onEvent(const GameEvent& ev, const Game& g) {
             for (int j = 0; j < CELL; j++)
                 for (int i = 0; i < CELL; i++) {
                     uint8_t col;
-                    if (!blockPixel(i, j, CELL, c.type, 0, -1, col)) continue; // (the blocks as they were drawn)
+                    if (!blockPixel(i, j, CELL, c.type, joins_[c.y][c.x], 0, col)) continue; // (the blocks as they were drawn)
                     Grain gr{(float)(px0 + i), (float)(py0 + j), 0, 0, start + rng_.range(0.f, 0.8f) + (CELL - j) * 0.02f, col,
                              false, false, rng_.chance(0.09f)};
                     grains_.push_back(gr);
@@ -341,7 +344,7 @@ void PixelUniverse::simulate(const Game& g, const MusicState& m, float dt, float
             for (int j = 0; j < CELL; j++)
                 for (int k = 0; k < CELL; k++) {
                     uint8_t col;
-                    if (!blockPixel(k, j, CELL, d.type, 1, -1, col)) continue;
+                    if (!blockPixel(k, j, CELL, d.type, d.joins, 1, col)) continue;
                     if (!rng_.chance(0.3f)) continue; // (a soft crumble: a few of its pixels, not all of them)
                     const float x = px0 + k, y = py0 + j;
                     const float out = (x - cx) * rng_.range(0.4f, 0.9f);
@@ -411,27 +414,55 @@ void PixelUniverse::simulate(const Game& g, const MusicState& m, float dt, float
 
 // ================================================================== drawing: the well
 
-// A plain tile: one flat fill, its top row and left column lit, its bottom row and right column shaded (square
-// corners, nothing inside); the row and column it leaves bare are the gap to its neighbors.
-bool PixelUniverse::blockPixel(int i, int j, int size, int type, int flash, int variantFor, uint8_t& c) const {
-    const Variant& V = VAR(variantFor >= 0 ? variantFor : variant_);
-    const uint8_t base = V.piece[type], lit = V.pieceLit[type], dark = V.pieceDark[type];
-    const int n = size - 1;
-    if (i == n || j == n) return false;
-    const bool shade = j == n - 1 || i == n - 1;
-    c = shade ? dark : (j == 0 || i == 0) ? lit : base;
-    if (flash == 2) c = shade ? lit : pal_.lighter[lit];
-    else if (flash == 1) c = shade ? base : lit;
+// A block's pixel, in its color's ramp (blocks.hpp); lit, a tone or two up it.
+bool PixelUniverse::blockPixel(int i, int j, int size, int type, uint8_t joins, int flash, uint8_t& c) const {
+    const Variant& V = VAR(variant_);
+    const uint8_t dark = V.pieceDark[type], lit = V.pieceLit[type];
+    Tone t = blockTone(size, joins, i, j);
+    if (t == T_NONE) return false;
+    if (t == T_DARK && dark == V.well) t = T_BASE; // (its dark is the well's own: the top would look eaten)
+    const uint8_t ramp[6] = {V.ink, V.ink, dark, V.piece[type], lit, pal_.lighter[lit]};
+    c = ramp[std::min(t + flash, (int)T_SHINE)];
     return true;
 }
 
-void PixelUniverse::drawBlock(int px, int py, int type, int size, int flash, uint8_t kind, int variantFor, bool aboveWell) {
+void PixelUniverse::drawBlock(int px, int py, int type, uint8_t joins, int size, int flash, uint8_t kind, bool aboveWell) {
     for (int j = 0; j < size; j++)
         for (int i = 0; i < size; i++) {
             const int X = px + i, Y = py + j;
             if (Y < by0_ - 1 && kind == K_STACK && !aboveWell) continue; // above the well: hidden rows (not the falling piece)
             uint8_t c;
-            if (blockPixel(i, j, size, type, flash, variantFor, c)) cv_.set(X, Y, c, kind);
+            if (blockPixel(i, j, size, type, joins, flash, c)) cv_.set(X, Y, c, kind);
+        }
+}
+
+void PixelUniverse::drawOutline(int px, int py, uint8_t joins, int size, uint8_t kind, bool aboveWell) {
+    for (int j = -1; j < size; j++)
+        for (int i = -1; i < size; i++) {
+            const int X = px + i, Y = py + j;
+            if (Y < by0_ - 1 && kind == K_STACK && !aboveWell) continue;
+            if (!blockOutline(size, joins, i, j)) continue;
+            const uint8_t on = cv_.kind(X, Y); // (never over the frame)
+            if (kind == K_HUD ? on != K_PANEL : on != K_WELL && !aboveWell) continue;
+            cv_.set(X, Y, VAR(variant_).ink, kind == K_HUD ? K_PANEL : K_GAP);
+        }
+}
+
+// Where each piece of the stack goes on, from one cell to the next: laid by the same piece, and level with it (a row
+// still falling after a clear is on its own).
+void PixelUniverse::readJoins(const Game& g) {
+    static const int8_t D[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+    int off[Game::H];
+    for (int y = 0; y < Game::H; y++) off[y] = iround(-g.rowOffset(y) * CELL);
+    for (int y = 0; y < Game::H; y++)
+        for (int x = 0; x < Game::W; x++) {
+            uint8_t m = 0;
+            if (g.cell(x, y).type >= 0)
+                for (int k = 0; k < 8; k++) {
+                    const int u = x + D[k][0], v = y + D[k][1];
+                    if (u >= 0 && u < Game::W && v >= 0 && v < Game::H && off[v] == off[y] && g.samePiece(x, y, u, v)) m |= (uint8_t)(1 << k);
+                }
+            joins_[y][x] = m;
         }
 }
 
@@ -502,13 +533,18 @@ void PixelUniverse::drawStack(const Game& g) {
     };
     // Locked cells (rows that still have to fall after a clear are drawn higher).
     if (crumbleT_ < 0 || g.hasPiece()) {
+        readJoins(g);
+        for (int y = Game::HIDDEN; y < Game::H; y++)
+            for (int x = 0; x < Game::W; x++)
+                if (g.cell(x, y).type >= 0 && !inLock(x, y))
+                    drawOutline(bx0_ + x * CELL, by0_ + iround((y - Game::HIDDEN - g.rowOffset(y)) * CELL), joins_[y][x], CELL, K_STACK);
         for (int y = Game::HIDDEN; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0 || inLock(x, y)) continue;
                 const float age = (1.f - c.flash) * Game::LOCK_FX_SECONDS;
                 const int fl = c.flash > 0 ? (age < 0.05f ? 2 : age < 0.1f ? 1 : 0) : 0;
-                drawBlock(bx0_ + x * CELL, by0_ + iround((y - Game::HIDDEN - g.rowOffset(y)) * CELL), c.type, CELL, fl, K_STACK);
+                drawBlock(bx0_ + x * CELL, by0_ + iround((y - Game::HIDDEN - g.rowOffset(y)) * CELL), c.type, joins_[y][x], CELL, fl, K_STACK);
             }
     }
     // The landed piece's one-frame squash: a pixel shorter and wider, anchored on its bottom.
@@ -528,7 +564,7 @@ void PixelUniverse::drawStack(const Game& g) {
         std::swap(cv_, tmp);
         bx0_ = -minX * CELL;
         by0_ = -(minY - Game::HIDDEN) * CELL;
-        for (auto& c : lock_.cells) drawBlock(bx0_ + c[0] * CELL, by0_ + (c[1] - Game::HIDDEN) * CELL, lock_.type, CELL, 0, K_STACK);
+        for (auto& c : lock_.cells) drawBlock(bx0_ + c[0] * CELL, by0_ + (c[1] - Game::HIDDEN) * CELL, lock_.type, joinsOf(lock_.cells, 4, c[0], c[1]), CELL, 0, K_STACK);
         std::swap(cv_, tmp);
         bx0_ = saveBx;
         by0_ = saveBy;
@@ -542,10 +578,18 @@ void PixelUniverse::drawStack(const Game& g) {
                 cv_.set(dx0 + i, dy1 - dh + j, tmp.px[k], tmp.cls[k]);
             }
     }
+    // Where the corners of several pieces meet, no speck of the well left between their outlines.
+    if (crumbleT_ < 0 || g.hasPiece()) {
+        const auto open = [&](int x, int y) { return cv_.kind(x, y) == K_WELL; };
+        for (int pass = 0; pass < 2; pass++) // (a cross of five pixels where four meet: its arms, then its heart)
+            for (int y = by0_; y < by0_ + 20 * CELL; y++)
+                for (int x = bx0_; x < bx0_ + 10 * CELL; x++)
+                    if (open(x, y) && !open(x - 1, y) + !open(x + 1, y) + !open(x, y - 1) + !open(x, y + 1) >= 3) cv_.set(x, y, V.ink, K_GAP);
+    }
     // Cleared cells: lit, then they crumble (simulate()).
     for (const Dying& d : dying_) {
         if (d.burst) continue;
-        drawBlock(bx0_ + d.x * CELL, by0_ + (d.y - Game::HIDDEN) * CELL, d.type, CELL, 1, K_STACK); // (lit, not a white flash)
+        drawBlock(bx0_ + d.x * CELL, by0_ + (d.y - Game::HIDDEN) * CELL, d.type, d.joins, CELL, 1, K_STACK); // (lit, not a white flash)
     }
     // Game over grains and the sand pile.
     if (crumbleT_ >= 0) {
@@ -560,10 +604,6 @@ void PixelUniverse::drawStack(const Game& g) {
     const Piece& p = g.piece();
     int cells[4][2];
     g.pieceCells(p, cells);
-    auto has = [&](int cs[4][2], int x, int y) {
-        for (int i = 0; i < 4; i++) if (cs[i][0] == x && cs[i][1] == y) return true;
-        return false;
-    };
     // Ghost: the piece's outline, dashed: the pixels of its shape touching the outside (corners in), in dashes of two
     // pixels laid on the screen's grid (so every edge has the same rhythm), each corner always lit.
     Piece gp = p;
@@ -579,7 +619,14 @@ void PixelUniverse::drawStack(const Game& g) {
         }
         const int X0 = bx0_ + minX * CELL, Y0 = by0_ + (minY - Game::HIDDEN) * CELL;
         const int w = (maxX - minX + 1) * CELL, h = (maxY - minY + 1) * CELL;
-        auto in = [&](int i, int j) { return i >= 0 && j >= 0 && i < w && j < h && has(gc, minX + i / CELL, minY + j / CELL); };
+        bool shape[4 * CELL][4 * CELL] = {}; // (the piece's own)
+        for (auto& c : gc) {
+            const uint8_t joins = joinsOf(gc, 4, c[0], c[1]);
+            for (int j = 0; j < CELL; j++)
+                for (int i = 0; i < CELL; i++)
+                    shape[(c[1] - minY) * CELL + j][(c[0] - minX) * CELL + i] = blockTone(CELL, joins, i, j) != T_NONE;
+        }
+        auto in = [&](int i, int j) { return i >= 0 && j >= 0 && i < w && j < h && shape[j][i]; };
         auto edge = [&](int i, int j) {
             if (!in(i, j)) return false;
             for (int dj = -1; dj <= 1; dj++)
@@ -598,9 +645,11 @@ void PixelUniverse::drawStack(const Game& g) {
     }
     // The falling piece, in whole pixels.
     const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
+    for (auto& c : cells)
+        drawOutline(bx0_ + iround((c[0] + dx) * CELL), by0_ + iround((c[1] - Game::HIDDEN + dy) * CELL), joinsOf(cells, 4, c[0], c[1]), CELL, K_STACK, true);
     for (int i = 0; i < 4; i++) {
         // (whole from the moment it appears: its top row may stand above the well)
-        drawBlock(bx0_ + iround((cells[i][0] + dx) * CELL), by0_ + iround((cells[i][1] - Game::HIDDEN + dy) * CELL), p.type, CELL, 0, K_STACK, -1, true);
+        drawBlock(bx0_ + iround((cells[i][0] + dx) * CELL), by0_ + iround((cells[i][1] - Game::HIDDEN + dy) * CELL), p.type, joinsOf(cells, 4, cells[i][0], cells[i][1]), CELL, 0, K_STACK, true);
     }
 }
 
@@ -805,9 +854,11 @@ void PixelUniverse::drawSide(const Game& g, const std::vector<HudItem>& items, i
         }
         const int w = (maxx - minx + 1) * size, h = (maxy - miny + 1) * size;
         const int x0 = cx - w / 2, y0 = cy - h / 2;
+        for (auto& c : cells)
+            drawOutline(x0 + (c[0] - minx) * size, y0 + (c[1] - miny) * size, joinsOf(cells, 4, c[0], c[1]), size, K_HUD);
         for (auto& c : cells) {
             const int px = x0 + (c[0] - minx) * size, py = y0 + (c[1] - miny) * size;
-            drawBlock(px, py, type, size, 0, K_HUD);
+            drawBlock(px, py, type, joinsOf(cells, 4, c[0], c[1]), size, 0, K_HUD);
             if (used)
                 for (int j = 0; j < size; j++)
                     for (int i = 0; i < size; i++)

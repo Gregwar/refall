@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "universe.hpp"
+#include "universes/pixel/blocks.hpp"
 #include "universes/pixel/canvas.hpp"
 #include "universes/pixel/rings.hpp"
 #include "universes/pixel/variants.hpp"
@@ -35,7 +36,7 @@ private:
     struct Px { float x, y, vx, vy, age, life, grav; uint8_t col, kind; };
     enum { PX_DEBRIS, PX_DUST, PX_SPARK, PX_STAR, PX_TRAIL };
     struct Rocket { float x, y, vy, top, delay; uint8_t col, col2; bool big; };
-    struct Dying { int x, y, type; float age; bool burst; };
+    struct Dying { int x, y, type; float age; bool burst; uint8_t joins; };
     struct Grain { float x, y, vx, vy, at; uint8_t col; bool loose, dead, sand; };
     struct LockFx { int cells[4][2]; int type; float age; bool active; };
     struct HudItem { std::string text; pixu::Font font; int x, y, scale, w, h; pixu::TextStyle st; HudRole role; bool center; };
@@ -45,9 +46,12 @@ private:
     void layoutHud(const std::vector<HudText>& hud, std::vector<HudItem>& out) const;
     void drawWell(const Game& g);
     void drawStack(const Game& g);
-    // A block's pixel (i, j) of `size` in the cushion style: false where it is bare (the cut corners, the gap)
-    bool blockPixel(int i, int j, int size, int type, int flash, int variantFor, uint8_t& c) const;
-    void drawBlock(int px, int py, int type, int size, int flash, uint8_t kind, int variantFor = -1, bool aboveWell = false);
+    // A block's pixel (i, j) of `size`: false where it is bare (the gap). `joins`: where its piece goes on (Join).
+    bool blockPixel(int i, int j, int size, int type, uint8_t joins, int flash, uint8_t& c) const;
+    void drawBlock(int px, int py, int type, uint8_t joins, int size, int flash, uint8_t kind, bool aboveWell = false);
+    // The dark line round a piece, over the gaps and the well alone (before the blocks: they stand on it).
+    void drawOutline(int px, int py, uint8_t joins, int size, uint8_t kind, bool aboveWell = false);
+    void readJoins(const Game& g);
     void drawCard(int x0, int y0, int x1, int y1, int tabW);
     void drawSide(const Game& g, const std::vector<HudItem>& items, int hop);
     void drawFx();
@@ -100,6 +104,7 @@ private:
     pixu::Rings rings_; // the drop
     int pile_[10 * pixu::CELL] = {};
     float pileSink_ = 0;
+    uint8_t joins_[Game::H][Game::W] = {}; // the stack as last seen (a cleared row's, a lost game's blocks are gone from it)
     LockFx lock_{};
     bool hardDropped_ = false; // a HardDrop just came: the Lock after it bounces
     float levelUpT_ = -1;
