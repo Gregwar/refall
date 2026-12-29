@@ -198,6 +198,7 @@ private:
     // ---- colours: eight that go together on the ground, and cream; a universe's nearest among them
     static Col universeCol(const std::string& name);
     static Col palette(Col c);
+    static bool plain(Col c) { return c.r > 0.99f && c.g > 0.99f && c.b > 0.99f; } // (white, out of the palette: VANILLA's, a bare sphere)
     static Col worldOf(Col c, int which); // a planet's two colours for one of them
     static std::string universeName(const std::string& spec); // as it is said (spec: its id, a variant after it)
 

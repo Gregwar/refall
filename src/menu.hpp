@@ -286,7 +286,7 @@ private:
     int freeMode_ = FREE_CONTINUOUS;
     const freemodes::Records* records_ = nullptr;
     void updateFree(const Input& in, int dx, int dy, Choice& ch);
-    // the universes as planets, the Voyage's first, in its order (each with the face it has there), in rows
+    // the universes as planets, the one that leads (UniverseEntry::leads), then the Voyage's, in its order (each with the face it has there), in rows
     struct World { int universe = 0, face = 0; };
     std::vector<World> worlds_;
     const std::vector<World>& worlds();

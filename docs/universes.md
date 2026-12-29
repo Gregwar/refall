@@ -738,6 +738,20 @@ A hollow melted in the blue ice of a glacier, open on the day (code in `src/univ
 
 Four variants, each an hour with its own light, ice, lake, flood and blocks: ICE (noon through turquoise ice; the flood in blue and turquoise, pale gold beams), DEEP (night, the moon in the opening, indigo ice; electric blue and violet, dark minor songs), AURORA (emerald ice, curtains of light in the opening; green and teal crossed by magenta beams, airy minor songs) and SUNSET (a low sun, rose ice, violet shade; deep teal water, rose-gold beams, bright major songs) (`--universe glacier:aurora`). On an upright screen the opening is over the well. Cost: about 0.15 ms of GPU a frame at 1080p on an RTX 4090, 0.3 ms in a drop; half the lines and fewer samples on a small GPU (`gfx::effectsLow`). Its fonts (for `REFALL_HUD=universe`) are Josefin Sans Light and Regular (SIL Open Font License, `src/universes/glacier/OFL-JosefinSans.txt`).
 
+## VANILLA
+
+![VANILLA](universes/vanilla.jpg)
+
+The game itself, plain (code in `src/universes/vanilla/`, one file): the small well of OPTIONS > HANDLING ("TRY IT", `MenuLook::tryWell`) at full size. A quiet ground, a well a shade off it in a thin rounded frame, a very faint grid. Every cell is a rounded square of its own, flat, in its piece's color, those laid a little dimmer than the piece falling; the ghost is thin rounded outlines, cell by cell; HOLD and NEXT are the same squares, smaller, on the bare ground. The cells of a piece are not joined, as in that well.
+
+A piece laid goes from its own color to its dimmer one in 0.3 s. A cleared row thins into a line, which closes on its middle and is gone (0.29 s; rows cleared together go into lines side by side). A game over thins the stack into its lines, from the top down, and leaves them there. Nothing else moves in play: the song's sections, the beats, a quad and a new level are told by the host alone.
+
+**The drop is in the ground alone**: one large, smooth gradient of three of the palette's hues comes up out of the plain color over about four seconds, foreseen (`DropMove`), is whole on the hit and goes back in some two seconds after the section. Three wide lights, a third of a turn from each other, turn slowly round the well (a turn every 40 beats), mixed into each other, with an eased push every two beats and a breath over two bars. Its colors are deep on a dark ground and pale on a light one, for the letters over them; it is dithered, and the well stays as it is. The rest of the time the same gradient is there at a tenth, still.
+
+Five palettes, the same drawing: MIDNIGHT (the menu's own dark colors and pieces), DAYLIGHT (the light menu's), EMBER (a brown black, warm pieces), LAGOON (a deep teal black) and BLUSH (a pale rose); a light one for the bright songs, a dark one for the others (`--universe vanilla:daylight`). In the menu its planet is a bare white sphere, the first of FREE PLAY's universes (`UniverseEntry::leads`). The Voyage doesn't go there.
+
+Cost: one full-screen pass for the ground, one instanced draw for all the rest, no buffer of its own (about 0.1 ms a frame at 1080p on an RTX 4090 at rest clocks). It leaves and enters through the bridge.
+
 ## The break between songs
 
 A new song comes in through a break (`src/main.cpp`, `App::updateBreak`). Some 4 s before a song ends (on a piece

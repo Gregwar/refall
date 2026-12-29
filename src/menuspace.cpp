@@ -124,7 +124,8 @@ void main() {
         float lat = q.y, day = 0.0;
         vec3 deep = mix(c1, vec3(0.20, 0.10, 0.46), 0.50), pale = mix(c1, WARM, 0.52), c = c1;
         int face = int(mod(sd + 0.5, 8.0));
-        if (d < R + 2.0) { // (nothing of it outside)
+        bool plain = sd < 0.0;      // (nothing on it: a sphere)
+        if (!plain && d < R + 2.0) { // (nothing of it outside)
             vec2 f = textureLod(uFaces, vec3(atan(q.x, q.z) / 6.2831853 + 0.5, asin(clamp(lat, -1.0, 1.0)) / 3.14159265 + 0.5, mod(floor((sd + 0.5) / 8.0), float(textureSize(uFaces, 0).z))), 0.0).rg - 0.5;
             if (face == 0) { // a gas giant: bands of all widths, their edges carried along, a storm drawn out in one
                 c = mix(c, c2, EDGE(f.x - 0.06));
@@ -191,8 +192,9 @@ void main() {
         vec3 air = mix(c1, vec3(0.80, 0.92, 1.0), 0.55);
         vec3 bone = grey(c, c1);
         c = mix(c, WARM, 0.10 * smoothstep(0.75, 1.0, ln));
-        c = mix(c, air, 0.60 * pow(1.0 - z, 2.4) * light * (face == 2 || face == 6 ? 0.25 : 1.0));
-        c *= mix(vec3(0.22, 0.17, 0.46), vec3(1.0), max(light, day));
+        c = mix(c, air, 0.60 * pow(1.0 - z, 2.4) * light * (plain || face == 2 || face == 6 ? 0.25 : 1.0));
+        c *= mix(plain ? vec3(0.33, 0.29, 0.56) : vec3(0.22, 0.17, 0.46), vec3(1.0), max(light, day));
+        if (plain) c *= mix(vec3(1.0), vec3(0.66, 0.63, 0.84), uPale * pow(1.0 - z, 1.6)); // (its edge, on the light ground)
         // not beaten yet: the same world in grey, a gold edge to the one to beat; its colours then come across it
         float w = max(0.075, 2.0 * px), shown = smoothstep(0.30, -0.30, dot(l, vec2(0.92, 0.39)) - (lit * 3.2 - 1.6));
         vec3 bare = mix(bone, vec3(0.93, 0.93, 1.0), 0.30 * pow(1.0 - z, 2.4) * light) * mix(vec3(0.24, 0.20, 0.42), vec3(1.0), light);
@@ -386,15 +388,16 @@ void MenuLook::face(int i) {
 
 // A level's planet: its face, its ring and its moon go by its number, so that it never changes.
 void MenuLook::planet(int i, Col own, float x, float y, float r, float lit, float alpha, float next) {
-    const PlanetBody b = PlanetBody::of(i);
+    const bool bare = plain(own); // (a white one: nothing on it nor round it)
+    const PlanetBody b = bare ? PlanetBody{} : PlanetBody::of(i);
     r *= b.size;
-    face(i);
+    if (!bare) face(i);
     const Col base = worldOf(own, 0), pair = worldOf(own, 1), mc = mixc(hex(0xa9a6c2), hex(0xd9d3ea), lit);
     const float turn = v.t * 0.10f * (i % 2 ? 1.f : -1.f) + (float)i * 1.7f, th = v.t * 0.25f + (float)i * 2.f;
     const Body moon{x + PlanetBody::MOON_WAY * r * std::cos(th), y - 0.30f * r * std::cos(th) + 0.36f * r * std::sin(th), PlanetBody::MOON * r, BALL, 0, 1, 0, 0, alpha,
                     {mc.r, mc.g, mc.b}, {mc.r, mc.g, mc.b}, 0, 0};
     if (b.mooned && std::sin(th) < 0.f) body(moon); // (gone behind)
-    body({x, y, r, PLANET, (float)faceSeed(i), lit, b.ringed ? 1.f : 0.f, turn, alpha, {base.r, base.g, base.b}, {pair.r, pair.g, pair.b}, b.tilt, next});
+    body({x, y, r, PLANET, bare ? -1.f : (float)faceSeed(i), lit, b.ringed ? 1.f : 0.f, turn, alpha, {base.r, base.g, base.b}, {pair.r, pair.g, pair.b}, b.tilt, next});
     if (b.mooned && std::sin(th) >= 0.f) body(moon);
 }
 
@@ -475,7 +478,8 @@ Col MenuLook::universeCol(const std::string& name) {
         {"TILES", 0xe0a05a}, {"PLANKS", 0xf0c27a}, {"TERRARIUM", 0x8fcc5a}, {"GLOWING FOREST", 0xff9a2e}, {"GIANT TREE", 0x6ad81c}, {"RAIN", 0xff5fae},
         {"MARBLES", 0x3f8cff}, {"SONAR", 0xffa53a}, {"CELESTIAL OCEAN", 0xd24bff}, {"RECYCLE", 0x58d0a0}, {"BAUHAUS", 0xf2382a}, {"LOST PANDA", 0x4a5cff},
         {"CORAL REEF", 0xff7d66}, {"ARCHITECT", 0xb8d04a}, {"CRYSTAL CAVE", 0xff8030}, {"LANTERNS", 0xffc24a}, {"KINTSUGI", 0xe8b84a}, {"BLUEPRINT", 0x9db4ff},
-        {"TIDE POOL", 0x9a6bff}, {"SWISS POSTER", 0xffcf3f}, {"MYCELIUM", 0x2a9be0}, {"VECTOR", 0x35c9ff}, {"SHADOW", 0xe6cfa0}, {"SKY WHALE", 0xff6f52}};
+        {"TIDE POOL", 0x9a6bff}, {"SWISS POSTER", 0xffcf3f}, {"MYCELIUM", 0x2a9be0}, {"VECTOR", 0x35c9ff}, {"SHADOW", 0xe6cfa0}, {"SKY WHALE", 0xff6f52},
+        {"VANILLA", 0xffffff}};
     const std::string base = name.substr(0, name.find(':'));
     auto it = C.find(base);
     if (it != C.end()) return hex(it->second);
@@ -491,6 +495,7 @@ std::string MenuLook::universeName(const std::string& spec) {
 }
 
 Col MenuLook::palette(Col c) {
+    if (plain(c)) return c;
     auto hue = [](Col q, float& h, float& s) {
         const float mx = std::max({q.r, q.g, q.b}), mn = std::min({q.r, q.g, q.b}), d = mx - mn;
         s = mx > 0.f ? d / mx : 0.f;

@@ -111,6 +111,7 @@ const std::vector<Menu::World>& Menu::worlds() {
     }
     for (int u = 0, face = c ? c->levels() : 0; u < universes::count(); u++) // (those the Voyage doesn't go to: faces of their own)
         if (!in[(size_t)u] && !universes::entry(u).hidden) worlds_.push_back({u, face++});
+    std::stable_partition(worlds_.begin(), worlds_.end(), [](const World& w) { return universes::entry(w.universe).leads; }); // (each keeps its face)
     return worlds_;
 }
 
@@ -374,8 +375,9 @@ void MenuLook::freePlay(float a) {
         const int n = (int)v.worlds.size();
         const float from = pt ? 0.f : std::max(slim ? 0.f : 330.f, width(REG, v.worldsState, sz, 0.08f) + 60.f), st = std::min(20.f, (w - from) / (float)n), yd = pt ? ye + 52 : ye - 16;
         for (int i = 0; i < n; i++) {
-            const float l = ease(E_DOT + i, v.worlds[(size_t)i].on ? 1.f : 0.f, 10.f);
-            disc(x + from + ((float)i + 0.5f) * st, yd, std::min(6.f, 0.4f * st) * lerpf(0.75f, 1.f, l), mixc(tone(0x6d6a88), v.worlds[(size_t)i].col, l));
+            const float l = ease(E_DOT + i, v.worlds[(size_t)i].on ? 1.f : 0.f, 10.f), dr = std::min(6.f, 0.4f * st) * lerpf(0.75f, 1.f, l);
+            if (plain(v.worlds[(size_t)i].col) && menuLight > 0.f) disc(x + from + ((float)i + 0.5f) * st, yd, dr + 2.f, tone(0x6d6a88, menuLight)); // (a white one, edged on the light ground)
+            disc(x + from + ((float)i + 0.5f) * st, yd, dr, mixc(tone(0x6d6a88), v.worlds[(size_t)i].col, l));
         }
     }
     fade(a);
@@ -439,7 +441,7 @@ void MenuLook::worlds(float a) {
     const View::World& u = v.worlds[(size_t)std::clamp(v.world, 0, n - 1)];
     const float in = lerpf(0.45f, 1.f, ss(0.f, 0.14f, v.worldAge)), lit = at[(size_t)std::clamp(v.world, 0, n - 1)].l, wide = VW - x0 - side;
     fade(a * in);
-    const float nw = fitText(BOLD, u.name, x0, wordsY, pt ? 68 : 70, pt ? 0.72f * wide : 900.f, mixc(tone(0xb9b6cc), readable(u.col), lit), 0.04f, 0.6f);
+    const float nw = fitText(BOLD, u.name, x0, wordsY, pt ? 68 : 70, pt ? 0.72f * wide : 900.f, mixc(tone(0xb9b6cc), plain(u.col) ? WHITE : readable(u.col), lit), 0.04f, 0.6f);
     fade(a);
     const float sx = x0 + nw + 40;
     if (v.worldsNo > 0.f) text(REG, "ONE MUST STAY ON", pt ? x0 : sx + 130, pt ? wordsY + 116 : wordsY, 34, withA(GOLD, ss(0.f, 0.25f, v.worldsNo)), -1, 0.08f);

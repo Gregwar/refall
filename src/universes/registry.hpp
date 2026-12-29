@@ -19,6 +19,7 @@ struct UniverseEntry {
     // variants renamed or merged: their former names (upper case) and the index each now loads as (a saved setting,
     // a campaign or a --universe naming one still works)
     std::vector<std::pair<std::string, int>> formerVariants = {};
+    bool leads = false;    // the first of free play's universes in the menu, whatever its place in registry.def
 };
 
 namespace universes {
