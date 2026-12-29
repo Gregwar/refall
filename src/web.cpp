@@ -235,12 +235,15 @@ EM_JS(void, refall_loading, (int on), {
 namespace {
 Pointer g_pointer;
 bool g_touching = false, g_slowPressed = false;
+float g_area = 1.f;
 } // namespace
 extern "C" {
 EMSCRIPTEN_KEEPALIVE void refall_touching(int on) {
     g_touching = on != 0;
     if (!on) g_pointer.clear();
 }
+// (the share of the picture's height over the pad)
+EMSCRIPTEN_KEEPALIVE void refall_area(double share) { g_area = (float)std::clamp(share, 0.4, 1.0); }
 // (x, y in the canvas's pixels, px of them in a CSS pixel, t in ms)
 EMSCRIPTEN_KEEPALIVE void refall_touch(int what, double x, double y, double px, double t) {
     if (what < 5) g_pointer.px = (float)px;
@@ -263,6 +266,7 @@ EM_JS(void, refall_touch_mode, (int mode, int ready, int skips), { if (window.re
 namespace web {
 
 bool touching() { return g_touching; }
+float area() { return g_area; }
 float cssPx() { return (float)refall_css_px(); }
 Pointer& pointer() { return g_pointer; }
 bool slowPressed() { return std::exchange(g_slowPressed, false); }

@@ -54,8 +54,13 @@ inline float renderShare = 1.f;
 // A touch screen in use (the web on a phone or a tablet): the frame's pixels in a CSS pixel, what fingers and small letters
 // are measured in; 0: not touched.
 inline float touchPx = 0.f;
+// The share of the picture's height, from its top, that the game is framed in: under 1 on a phone held upright, whose touch
+// pad lies over the picture's foot (the world goes on behind it, the well stands clear above); 1 on any other screen.
+inline float area = 1.f;
+// What the game's words over the picture are centered in: its height, or that area's.
+inline float areaH(float height) { return height * area; }
 inline float hudScale(int width, int height) {
-    const float byH = height / 900.f, one = renderShare;
+    const float byH = areaH((float)height) / 900.f, one = renderShare;
     if (!compact) return byH > one ? byH : one;
     const float byW = width / 600.f, k = byH < byW ? byH : byW;
     return k > 0.75f * one ? k : 0.75f * one;

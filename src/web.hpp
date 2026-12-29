@@ -58,6 +58,7 @@ int liteOverride();
 // ---- A touch screen. The page says whether it is what one plays with (a touch: yes; a key, a gamepad: no more) and sends
 // the touches on the picture; the game says what shows, so that the page puts its pad over play only.
 bool touching();
+float area();        // the share of the picture's height, from its top, that the page's pad leaves free (layout::area)
 float cssPx();       // the canvas's pixels in a CSS pixel
 Pointer& pointer();
 bool slowPressed(); // the pad's SLOW (the bonus), since last asked

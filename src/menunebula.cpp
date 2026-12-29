@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "menulook.hpp"
+#include "layout.hpp"
 
 namespace {
 const char* NEBULA_FS = R"(#version 330 core
@@ -103,7 +104,7 @@ void MenuLook::nebula() {
     // far behind the planet: the camera's travel moves it less
     const Pose home = rest(Menu::TITLE), &at = cam_.now;
     const float far = 0.24f, z = std::pow(at.s / home.s, 0.22f), mx = at.x - home.x + 12.f * drift_, my = at.y - home.y;
-    const float cy = home.y - (v.portrait ? 0.24f : 0.3194f) * VH; // (its place goes with the logo's)
+    const float cy = home.y - (v.portrait ? 0.24f * layout::areaH(1.f) : 0.3194f) * VH; // (its place goes with the logo's)
     const float sx = 1.f / (VW * REACH * z * U), sy = 1.f / (VH * REACH * z * U); // (the texture's, for a pixel)
     const float lists = 1.f - there(Menu::TITLE); // (it slides aside from the lists of the other screens; the title's stand beside its crest)
     glUseProgram(nebulaP_);

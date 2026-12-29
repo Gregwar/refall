@@ -279,7 +279,7 @@ void MenuLook::planets(float on, float here) {
 float MenuLook::figure() const { return std::clamp(12.f * std::max(layout::touchPx, layout::renderShare) / U, 30.f, 46.f); }
 float MenuLook::marksAt() const {
     const float under = 22.f + 0.72f * figure() + (v.portrait ? 24.f : 16.f);
-    return v.portrait ? std::min(VH - under, std::max(BOT - 50.f, TOP + 1750.f)) : VH - under; // (upright, always under the words)
+    return v.portrait ? std::min(layout::areaH(VH) - under, std::max(BOT - 50.f, TOP + 1750.f)) : VH - under; // (upright, always under the words)
 }
 
 // How far the voyage has come: a mark to a level along the frame's foot (the whole of it, once in view, says it itself). Under

@@ -1,5 +1,6 @@
 // The menu's look (menulook.hpp): the view of its state, its words, the camera, and its screens but the Voyage's.
 #include "menulook.hpp"
+#include "layout.hpp"
 #include "carddiff.hpp"
 
 #include <algorithm>
@@ -59,7 +60,7 @@ void MenuLook::fill(int w, int h) {
     v.intro = m.introT_ < 0.f ? 99.f : m.introT_;
     v.enter = m.enterT_;
     v.pad = m.input_ && m.input_->active() == Input::Gamepad;
-    U = v.portrait ? Menu::uprightUnit((float)w, (float)h) : std::min((float)w / 1920.f, (float)h / 1080.f);
+    U = v.portrait ? Menu::uprightUnit((float)w, layout::areaH((float)h)) : std::min((float)w / 1920.f, (float)h / 1080.f);
     VW = (float)w / U;
     VH = (float)h / U;
     TOP = v.portrait ? m.pTop_ : 0.f;

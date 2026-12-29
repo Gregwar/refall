@@ -42,7 +42,7 @@ void Menu::drawStreak(int w, int h, const Streak& s) {
     Painter& p = paint_;
     const float W = (float)w, H = (float)h, side = W * (layout::compact ? 0.08f : 0.16f);
     const float least = std::max(layout::touchPx, layout::renderShare);
-    const float r = std::max(0.0165f * std::min(H, 1.4f * W), 7.f * least), step = STEP * r, y = 0.16f * H;
+    const float r = std::max(0.0165f * std::min(H, 1.4f * W), 7.f * least), step = STEP * r, y = 0.16f * layout::areaH(H);
     const float room = (W - 2.f * side) / step - 0.8f; // (steps, from the first planet to the last)
 
     // place i is level - count + i; `head`: how many are in the chain, on its way from one less

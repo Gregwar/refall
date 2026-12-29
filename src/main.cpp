@@ -477,6 +477,10 @@ private:
     // offline renders: an EGL context on the GPU, no window (win_ stays null)
     bool headless_ = false;
     int headW_ = 0, headH_ = 0;
+    // (a phone held upright: the corner's lines just under the well, the touch pad below them)
+    float cornerFoot(int h, float s) const {
+        return layout::compact && (layout::touchPx > 0.f || layout::area < 1.f) ? std::max(0.f, h - R_.project(vec3(0.f, -10.6f, 0.f)).y - 84.f * s) : 0.f;
+    }
     void fbSize(int& w, int& h) {
         if (headless_) { w = headW_; h = headH_; }
 #ifdef REFALL_XBOX
@@ -1357,7 +1361,7 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         l.track = 0.45f;
         l.center = true;
         l.x = w * 0.5f;
-        l.y = h * 0.5f;
+        l.y = layout::areaH((float)h) * 0.5f;
         l.alpha = 0.45f * smoothstepf(0.5f, 1.5f, runTime_);
     }
     if (break_ == BREAK_OUT && word_.on()) { // the game whole under the word, up to its black
@@ -1400,7 +1404,7 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         // The title card: big in the middle, then shrinking into the corners where the universe's HUD letters them.
         int w, h;
         fbSize(w, h);
-        const float s = layout::hudScale(w, h);
+        const float s = layout::hudScale(w, h), H = layout::areaH((float)h);
         const float k = smoothstepf(IN_SHRINK, IN_WORLD, t), e = k * k * (3.f - 2.f * k);
         const float a = smoothstepf(IN_CARD, IN_HOLD, t) * (1.f - smoothstepf(IN_WORLD - 0.5f, IN_WORLD + 0.2f, t));
         auto fold = [](std::string x) {
@@ -1410,7 +1414,7 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         TitleCard::Line& ti = b.card[0];
         ti.text = track_ ? fold(asciiFold(track_->title)) : std::string();
         ti.face = TitleCard::SERIF_ITALIC;
-        ti.cap = h * 0.075f;
+        ti.cap = H * 0.075f;
         ti.track = 0.f;
         const float bigW = std::min(1.f, w * 0.86f / std::max(1.f, R_.titleCard().width(ti)));
         const float capBig = ti.cap * bigW, capSmall = 2.2f * s * 8.f;
@@ -1418,19 +1422,19 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         const float leftBig = w * 0.5f - R_.titleCard().width(ti) * 0.5f;
         ti.cap = lerpf(capBig, capSmall, e);
         ti.x = lerpf(leftBig, 28.f * s, e);
-        ti.y = lerpf(h * 0.42f - capBig, 24.f * s + 2.f * s, e);
+        ti.y = lerpf(H * 0.42f - capBig, 24.f * s + 2.f * s, e);
         ti.alpha = a;
         TitleCard::Line& un = b.card[1];
         un.text = R_.label(); // (its middle dot drawn as a slash, as in the HUD)
         if (const size_t i = un.text.find("\xC2\xB7"); i != std::string::npos) un.text.replace(i, 2, "/");
         un.face = TitleCard::SANS;
         un.track = lerpf(0.45f, 0.12f, e);
-        const float uBig = h * 0.022f, uSmall = 1.3f * s * 8.f;
+        const float uBig = H * 0.022f, uSmall = 1.3f * s * 8.f;
         un.cap = uBig;
         const float uLeftBig = w * 0.5f - R_.titleCard().width(un) * 0.5f;
         un.cap = lerpf(uBig, uSmall, e);
         un.x = lerpf(uLeftBig, 28.f * s, e);
-        un.y = lerpf(h * 0.42f + h * 0.06f, h - 50.f * s + 2.f * s, e);
+        un.y = lerpf(H * 0.48f, h - 48.f * s - cornerFoot(h, s), e);
         un.alpha = a * lerpf(0.85f, 0.6f, e);
         // the same card in the universe's own lettering (the host's above when it can't be captured)
         for (const HudText& h : hud)
@@ -1541,12 +1545,11 @@ std::vector<HudText> App::buildHud(float dt) {
         std::snprintf(info, sizeof(info), "%.0f BPM   %s", fp.bpm, keyName(fp.key, fp.minor).c_str());
         hud.push_back({info, 28 * s, 50 * s, 1.5f * s, a * 0.7f, true, false, HUD_INFO});
     } else if (!introAtStart_) { // (the intro's black says it in a quieter word)
-        hud.push_back({lib_.empty() ? "NO SONGS FOUND" : "LOADING THE FIRST SONG...", w * 0.5f, h * 0.5f - 60 * s,
+        hud.push_back({lib_.empty() ? "NO SONGS FOUND" : "LOADING THE FIRST SONG...", w * 0.5f, layout::areaH((float)h) * 0.5f - 60 * s,
                        3.f * s, 0.8f, false, true, HUD_DIALOG});
     }
     sceneNameTimer_ = std::max(0.f, sceneNameTimer_ - dt);
-    // (a phone held upright: the corner's lines just under the well, the touch pad below them)
-    const float foot = layout::compact && layout::touchPx > 0.f ? std::max(0.f, h - R_.project(vec3(0.f, -10.6f, 0.f)).y - 84.f * s) : 0.f;
+    const float foot = cornerFoot(h, s);
     if (track_ && !track_->analysis.segments.empty()) {
         const Segment& sg = track_->analysis.segments[track_->analysis.segmentAt(songTime_)];
         hud.push_back({segmentName(sg.kind), 28 * s, h - 80.f * s - foot, 1.3f * s, 0.42f, true, false, HUD_SECTION});
@@ -1687,6 +1690,7 @@ std::vector<HudText> App::buildHud(float dt) {
 
     // Test hook: REFALL_TEST_PAUSE=0..3 shows the pause menu (that choice lit) without pausing, e.g. in a review shot;
     // 4 its controls page.
+    const float mid = 0.5f * layout::areaH((float)h);
     static const int testPause = std::getenv("REFALL_TEST_PAUSE") ? std::atoi(std::getenv("REFALL_TEST_PAUSE")) : -1;
     if (testPause >= 0) {
         pauseSel_ = std::min(testPause, (int)PAUSE_QUIT);
@@ -1697,13 +1701,13 @@ std::vector<HudText> App::buildHud(float dt) {
     if ((paused_ || testPause >= 0) && pauseControls_ && input_.remapping()) {
         // the gamepad remapped: the control asked for
         const int st = input_.remapStep();
-        hud.push_back({"PRESS", w * 0.5f, h * 0.5f - 110 * s, 1.8f * s, 0.75f, false, true, HUD_DIALOG});
-        hud.push_back({Input::remapName(st), w * 0.5f, h * 0.5f - 40 * s, 5.f * s, 0.95f, true, true, HUD_DIALOG});
-        hud.push_back({Input::remapUse(st), w * 0.5f, h * 0.5f + 20 * s, 2.f * s, 0.8f, false, true, HUD_DIALOG});
-        hud.push_back({std::to_string(st + 1) + " / " + std::to_string(Input::REMAP_COUNT), w * 0.5f, h * 0.5f + 70 * s, 1.8f * s, 0.6f,
+        hud.push_back({"PRESS", w * 0.5f, mid - 110 * s, 1.8f * s, 0.75f, false, true, HUD_DIALOG});
+        hud.push_back({Input::remapName(st), w * 0.5f, mid - 40 * s, 5.f * s, 0.95f, true, true, HUD_DIALOG});
+        hud.push_back({Input::remapUse(st), w * 0.5f, mid + 20 * s, 2.f * s, 0.8f, false, true, HUD_DIALOG});
+        hud.push_back({std::to_string(st + 1) + " / " + std::to_string(Input::REMAP_COUNT), w * 0.5f, mid + 70 * s, 1.8f * s, 0.6f,
                        false, true, HUD_DIALOG});
         hud.push_back({input_.gamepadConnected() ? "SPACE SKIPS   ESC CANCELS" : "CONNECT A GAMEPAD   ESC CANCELS", w * 0.5f,
-                       h * 0.5f + 120 * s, 1.6f * s, 0.5f, false, true, HUD_DIALOG});
+                       mid + 120 * s, 1.6f * s, 0.5f, false, true, HUD_DIALOG});
     } else if ((paused_ || testPause >= 0) && pauseControls_) {
         // the controls, one per line: the action, then its keys (or buttons)
         std::vector<std::pair<const char*, const char*>> lines;
@@ -1719,7 +1723,7 @@ std::vector<HudText> App::buildHud(float dt) {
             lines.erase(std::remove_if(lines.begin(), lines.end(), [](const std::pair<const char*, const char*>& l) {
                 const std::string a = l.first;
                 return a == "NEXT SONG" || a == "SEEK" || a == "NEW SCENE"; }), lines.end());
-        const float lineH = 30.f * z, top = h * 0.5f - (lines.size() - 1) * lineH * 0.5f - (touch ? 10 * z : 60 * s);
+        const float lineH = 30.f * z, top = mid - (lines.size() - 1) * lineH * 0.5f - (touch ? 10 * z : 60 * s);
         hud.push_back({"CONTROLS", w * 0.5f, top - 80 * z, 4.f * z, 0.95f, true, true, HUD_DIALOG});
         for (size_t i = 0; i < lines.size(); i++)
             hud.push_back({std::string(lines[i].first) + "   " + lines[i].second, w * 0.5f, top + i * lineH, 1.8f * z, 0.8f,
@@ -1736,11 +1740,11 @@ std::vector<HudText> App::buildHud(float dt) {
         if (ctrlNoteT_ > 0)
             hud.push_back({ctrlNote_, w * 0.5f, y0 + 140 * s, 1.6f * s, 0.8f * std::min(1.f, ctrlNoteT_), false, true, HUD_DIALOG});
     } else if (paused_ || testPause >= 0) {
-        hud.push_back({"PAUSED", w * 0.5f, h * 0.5f - 82 * z, 5.f * z, 0.95f, true, true, HUD_DIALOG});
+        hud.push_back({"PAUSED", w * 0.5f, mid - 82 * z, 5.f * z, 0.95f, true, true, HUD_DIALOG});
         // the menu: the choice lit in the accent, the others dimmed
         const char* items[PAUSE_ITEMS] = {"CONTINUE", "RETRY", "CONTROLS", menuEnabled_ ? "MENU" : "QUIT"};
         for (int i = 0; i < PAUSE_ITEMS; i++) {
-            const float y = h * 0.5f - 2.f * z + i * std::max(44.f * z, 46.f * layout::touchPx);
+            const float y = mid - 2.f * z + i * std::max(44.f * z, 46.f * layout::touchPx);
             hud.push_back({items[i], w * 0.5f, y, 2.4f * z, pauseSel_ == i ? 1.f : 0.6f, pauseSel_ == i, true, HUD_DIALOG});
             pauseRows_.push_back({w * 0.5f, y + 12.f * z});
         }
@@ -2814,9 +2818,11 @@ bool App::frame() {
 
         fbSize(fbw, fbh);
         static int lastW = 0, lastH = 0;
-        if ((fbw != lastW || fbh != lastH) && fbw > 0 && fbh > 0) {
+        static float lastArea = 1.f;
+        if ((fbw != lastW || fbh != lastH || layout::area != lastArea) && fbw > 0 && fbh > 0) {
             R_.resize(fbw, fbh);
             word_.room(fbw, fbh);
+            lastArea = layout::area;
             lastW = fbw;
             lastH = fbh;
         }
@@ -3203,6 +3209,7 @@ void App::applyOption(const Menu::Choice& c) {
 void App::touchFrame() {
     const float px = web::touching() ? web::cssPx() : 0.f;
     layout::touchPx = px;
+    layout::area = px > 0.f ? web::area() : 1.f;
     menu_.setTouch(px);
     const bool waiting = !track_;
     using M = web::TouchMode;

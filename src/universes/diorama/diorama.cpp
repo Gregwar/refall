@@ -1738,9 +1738,11 @@ void DioramaUniverse::setCamera(float t) {
     const float a = away_ * (1.f - k);
     const float yaw = (0.16f + 0.025f * std::sin(t * 0.071f) + 0.01f * std::sin(t * 0.13f)) * (1.f - k) + 0.45f * a;
     const float pitch = (0.115f + 0.012f * std::sin(t * 0.053f + 1.f)) * (1.f - k) + 0.22f * a;
-    const float visH = lerpf(std::max(27.6f, 25.5f / aspect), refVisH, k) * (1.f + 0.7f * a);
+    // (a phone's touch pad under the well: the island framed over it, the water going on down)
+    const float share = layout::areaH(1.f), ownH = std::max(27.6f, 25.5f * share / aspect) / share;
+    const float visH = lerpf(ownH, refVisH, k) * (1.f + 0.7f * a);
     const float dist = visH / (2.f * std::tan(fov * 0.5f));
-    const vec3 target = lerp(vec3(0.f, -0.55f, 0.f), ref.target, k);
+    const vec3 target = lerp(vec3(0.f, -0.55f - 0.5f * (1.f - share) * ownH, 0.f), ref.target, k);
     focus_ = dist;
     camPos_ = target + vec3(std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)) * dist;
     view_ = mat4::lookAt(camPos_, target, vec3(0, 1, 0));

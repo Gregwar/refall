@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "menulook.hpp"
+#include "layout.hpp"
 #include "text.hpp"
 #include "universes/registry.hpp"
 
@@ -402,7 +403,7 @@ void MenuLook::planet(int i, Col own, float x, float y, float r, float lit, floa
 }
 
 void MenuLook::levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha, float next, float later, bool last) {
-    U = h > w ? Menu::uprightUnit((float)w, (float)h) : std::min((float)w / 1920.f, (float)h / 1080.f);
+    U = h > w ? Menu::uprightUnit((float)w, layout::areaH((float)h)) : std::min((float)w / 1920.f, (float)h / 1080.f);
     VW = (float)w / U;
     VH = (float)h / U;
     v.t = m.time_ + later;

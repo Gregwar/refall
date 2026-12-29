@@ -860,7 +860,7 @@ void Renderer::renderBreak(const Frame& f) {
     cardPlace_.day = day;
     if (brk_.cardAlpha > 0.f && !brk_.card[1].text.empty()) { // (the host's own card: see the app; the others say theirs)
         cardPlace_.ok = true;
-        cardPlace_.cap = h_ * 0.022f;
+        cardPlace_.cap = layout::areaH((float)h_) * 0.022f;
     }
     if (whole) {
         const float shown = (bare ? play : 1.f) * (1.f - saturate(brk_.black));
@@ -1349,17 +1349,17 @@ void Renderer::letterCard(Universe& u, double time) {
         g.box = text_.measure(lb);
         return g;
     };
-    Big bt = bigOf(t, h_ * 0.075f);
-    float under = h_ * 0.022f;
+    Big bt = bigOf(t, layout::areaH((float)h_) * 0.075f);
+    float under = layout::areaH((float)h_) * 0.022f;
     if (t && layout::compact) { // (upright, a title made smaller to fit: the universe under it smaller still)
         text::Line lt;
         style(u, *t, lt);
         under = std::min(under, 0.62f * bt.k * text_.measure(lt).cap);
     }
     Big bu = bigOf(un, under);
-    const float gap = h_ * 0.035f;
+    const float gap = layout::areaH((float)h_) * 0.035f;
     const float tH = t ? bt.box.y1 - bt.box.y0 : 0.f, uH = un ? bu.box.y1 - bu.box.y0 : 0.f;
-    const float top = h_ * 0.45f - (tH + gap + uH) * 0.5f;
+    const float top = layout::areaH((float)h_) * 0.45f - (tH + gap + uH) * 0.5f;
     bt.top = top;
     bu.top = top + tH + gap;
     cardPlace_.cap = un ? bu.box.cap : under;
@@ -1399,8 +1399,8 @@ void Renderer::captureCard(const Frame& f) {
         if (h.role == HUD_UNIVERSE) uni = &h;
     }
     if (!title || !uni) return;
-    if (!captureLine(f, *title, false, h_ * 0.075f, cardLines_[0])) return;
-    if (!captureLine(f, *uni, true, h_ * 0.024f, cardLines_[1])) cardLines_[0].ok = false;
+    if (!captureLine(f, *title, false, layout::areaH((float)h_) * 0.075f, cardLines_[0])) return;
+    if (!captureLine(f, *uni, true, layout::areaH((float)h_) * 0.024f, cardLines_[1])) cardLines_[0].ok = false;
 }
 
 bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom, float bigCap, CardLine& out) {
@@ -1611,10 +1611,10 @@ void Renderer::drawCard() {
     glActiveTexture(GL_TEXTURE0);
     const CardLine& t = cardLines_[0];
     const CardLine& u = cardLines_[1];
-    const float gap = h_ * 0.035f;
+    const float gap = layout::areaH((float)h_) * 0.035f;
     const float tH = t.y1 - t.y0, uH = u.y1 - u.y0;
-    const float top = h_ * 0.45f - (tH + gap + uH) * 0.5f;
-    cardPlace_.cap = std::min(h_ * 0.022f, uH * 0.8f);
+    const float top = layout::areaH((float)h_) * 0.45f - (tH + gap + uH) * 0.5f;
+    cardPlace_.cap = std::min(layout::areaH((float)h_) * 0.022f, uH * 0.8f);
     for (int i = 0; i < 2; i++) {
         const CardLine& l = cardLines_[i];
         // big: centered; small: the capture shrunk by k about its corner

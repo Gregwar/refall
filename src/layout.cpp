@@ -9,16 +9,16 @@ namespace layout {
 
 Camera camera(int width, int height, float distScale, float yaw, float zNear, float zFar) {
     Camera c;
-    const float aspect = (float)std::max(1, width) / std::max(1, height);
+    const float aspect = (float)std::max(1, width) / std::max(1, height), share = area;
     const float half = c.fovDeg * 0.5f * PI / 180.f;
     // The board (20 rows + margins) fills the height; narrow windows back off to keep both HUD columns.
     float dist = 11.9f / std::tan(half);
-    const float needW = FRAME_W / aspect * 1.05f;
+    const float needW = FRAME_W / aspect * share * 1.05f;
     const float visH = 2.f * dist * std::tan(half);
     if (visH < needW) dist *= needW / visH;
-    dist *= distScale;
+    dist *= distScale / share; // (that much framed in the area, the rest under it)
     c.dist = dist;
-    c.target = vec3(0, 0.4f, 0);
+    c.target = vec3(0, 0.4f - (1.f - share) * dist * std::tan(half), 0);
     c.eye = c.target + vec3(std::sin(yaw) * dist, 0.f, std::cos(yaw) * dist);
     c.view = mat4::lookAt(c.eye, c.target, vec3(0, 1, 0));
     c.proj = mat4::perspective(c.fovDeg * PI / 180.f, aspect, zNear, zFar);
@@ -27,6 +27,8 @@ Camera camera(int width, int height, float distScale, float yaw, float zNear, fl
 }
 
 bool setScreen(int width, int height) {
+    static const char* trial = std::getenv("REFALL_TEST_AREA");
+    if (trial) area = (float)std::atof(trial);
     const bool c = (float)std::max(1, width) / std::max(1, height) < COMPACT_ASPECT;
     if (c == compact) return false;
     compact = c;

@@ -1,4 +1,5 @@
 #include "clearedword.hpp"
+#include "layout.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -112,7 +113,7 @@ bool ClearedWord::skip(float t) {
 float ClearedWord::hud(float t) const { return 1.f - ease(0.f, 0.3f, t); }
 
 vec4 ClearedWord::box(int w, int h) const {
-    const float mid = std::clamp(stack_, 0.42f * h, 0.66f * h), half = std::min(0.075f * w, 0.5f * TALL * h);
+    const float mid = std::clamp(stack_, 0.42f * layout::areaH(h), 0.66f * layout::areaH(h)), half = std::min(0.075f * w, 0.5f * TALL * layout::areaH(h));
     return {0.5f * (1.f - WIDE) * w, mid - half, 0.5f * (1.f + WIDE) * w, mid + half};
 }
 
@@ -121,7 +122,7 @@ ClearedWord::Place ClearedWord::place(Painter& p, float t, int w, int h) const {
     const float near = 1.f - std::clamp((t - first_) / 1.6f, 0.f, 1.f);
     const float whole = std::min(WIDE * w / p.width(F::JOSEFIN_BOLD, WORD, 1.f), 0.8f * TALL * h / p.capHeight(F::JOSEFIN_BOLD, 1.f)); // (a very wide screen: by its height)
     const float size = whole * (1.f + 0.05f * near * near * near);
-    const float cap = p.capHeight(F::JOSEFIN_BOLD, size), mid = std::clamp(stack_, 0.42f * h, 0.66f * h);
+    const float cap = p.capHeight(F::JOSEFIN_BOLD, size), mid = std::clamp(stack_, 0.42f * layout::areaH(h), 0.66f * layout::areaH(h));
     return {0.5f * (w - p.width(F::JOSEFIN_BOLD, WORD, size)), mid + 0.5f * cap, size, cap};
 }
 

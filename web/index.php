@@ -77,9 +77,10 @@ if (PHP_SAPI === 'cli-server') {
   canvas { display: block; position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none;
            user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   #cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-           gap: min(28px, 6vh); color: #fff; font: 400 15px/1.5 Josefin, system-ui, sans-serif; background: #000; cursor: pointer; text-align: center; }
-  #cover img { width: min(168px, 40vh); }
-  #cover .title { font-size: min(52px, 13vh); line-height: 1; letter-spacing: .52em; font-weight: 300; margin: 0 0 4px .52em; }
+           gap: min(28px, 6vh); --k: min(5.4px, 1vw, .72vh); color: #fff; font: 400 15px/1.5 Josefin, system-ui, sans-serif; background: #000; cursor: pointer; text-align: center; }
+  /* (the menu's proportions: its word 1.6 times as wide as the planet, close under it) */
+  #cover img { width: calc(67 * var(--k)); margin-bottom: calc(-8 * var(--k) - min(28px, 6vh)); }
+  #cover .title { font-size: calc(10.7 * var(--k)); line-height: 1; letter-spacing: .37em; font-weight: 300; margin: 0 0 calc(3 * var(--k)) .37em; }
   #cover .go { letter-spacing: .22em; font-size: 17px; }
   #cover.loading { cursor: progress; }
   #cover .install { letter-spacing: .25em; font-size: 13px; padding: 10px 22px; border: 1px solid rgba(255,255,255,.45);
@@ -111,7 +112,8 @@ if (PHP_SAPI === 'cli-server') {
   #pad:not(.menus) .up, #pad.menus .drop, #pad.menus .hold { display: none; }
   #pad .slow.ready i { color: #ffcf6b; border-color: #ffcf6b; }
   #pad .start, #pad .full, #pad .next { width: 44px; height: 44px; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)); }
-  #pad .next, #pad.pause .full { right: calc(max(8px, env(safe-area-inset-right)) + 46px); } /* (in a pause, not where the pause's own key was, under the finger) */
+  #pad .next { right: calc(max(8px, env(safe-area-inset-right)) + 46px); }
+  #pad.pause .full { top: calc(max(6px, env(safe-area-inset-top)) + 46px); } /* (not where the pause's own key was, under the finger; under the song's title) */
   #pad .start, #pad .next, #pad .full { transition: none; } /* (one takes the other's place: never two in a fade) */
   #pad .start svg, #pad .full svg, #pad .next svg { width: 20px; height: 20px; }
 </style>
@@ -285,8 +287,7 @@ if (PHP_SAPI === 'cli-server') {
     pad.querySelector(".slow").classList.toggle("ready", slowReady);
     pad.classList.toggle("skips", skips); // (free play: the next song's button)
   };
-  // The pad's places. Upright, it has the foot of the screen to itself: the picture stops above
-  // it, no taller than its well needs (under an aspect of 0.8 the game frames the well as wide as the screen, layout.cpp).
+  // The pad's places. Upright, it lies over the foot of the picture, under the well (an aspect under 0.8: the game's compact layout).
   // Held flat, the bands on both sides of the well and its columns (22.4 of the 23.8 squares the height holds) are the hands'.
   function placePad() {
     const pad = document.getElementById("pad"), stage = document.getElementById("stage"), W = innerWidth, H = innerHeight;
@@ -295,11 +296,11 @@ if (PHP_SAPI === 'cli-server') {
     const square = Math.min(H / 23.8, W / 24.68), band = W / 2 - 10.55 * square; // (flat: beside the columns, whose words reach that far)
     const menus = touched && ["home", "menu"].some((c) => pad.classList.contains(c));
     const k = upright ? Math.min(1.15, W / 396, 0.38 * H / 216) : Math.max(0.8, Math.min(1.1, 0.88 * (band - Math.max(L, R) - 6) / 184)) * (menus ? 0.8 : 1); // (the keys' size; smaller over a flat menu)
-    let w = W, h = H;
-    if (upright && touched) {
-      h = H - Math.max(216 * k + B, Math.min(H - W / 0.78, 290 + B));
-      w = Math.min(W, 0.78 * h);
-    }
+    // Upright, the picture has the whole screen, the pad over its foot: as low as it goes, and the game framed above it
+    // (layout::area; the world goes on behind the keys).
+    const h = H, foot = B + 8, share = upright && touched ? (H - foot - 200 * k - 4) / H : 1;
+    let w = W;
+    if (window.Module && Module._refall_area) Module._refall_area(share);
     const side = (n) => n + (upright ? 14 : menus ? 8 : Math.max(4, (band - n - 172 * k) / 2));
     let x = Math.round((W - w) / 2);
     // (flat, the menus stand right of the cross, their words being at the left; it would hide them)
@@ -307,8 +308,8 @@ if (PHP_SAPI === 'cli-server') {
     Object.assign(stage.style, { left: x + "px", top: "0", right: "auto", bottom: "auto", width: Math.round(w) + "px", height: Math.round(h) + "px" });
     canvas.style.left = x + "px";
     pad.classList.toggle("under", upright);
-    // the cross 168 wide, its keys 58; the round keys 76, SLOW 56, HOLD over them; 200 high in all; upright, a little nearer to the picture than to the foot
-    const low = upright ? B + Math.max(8, 0.66 * (H - h - B - 200 * k)) : Math.max(H > 600 ? 0.10 * H : 52, B + 8); // (flat: over the corner's lines)
+    // the cross 168 wide, its keys 58; the round keys 76, SLOW 56, HOLD over them; 200 high in all
+    const low = upright ? foot : Math.max(H > 600 ? 0.10 * H : 52, B + 8); // (flat: over the corner's lines)
     const box = (id, edge, from, y, a, b) =>
       Object.assign(document.getElementById(id).style, { [edge]: from + "px", bottom: y + "px", width: a * k + "px", height: b * k + "px" });
     const put = (sel, x, y, a, b) => Object.assign(pad.querySelector(sel).style, { left: x * k + "px", top: y * k + "px", width: a * k + "px", height: b * k + "px" });

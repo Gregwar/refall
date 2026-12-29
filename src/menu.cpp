@@ -1,4 +1,5 @@
 #include "menu.hpp"
+#include "layout.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -719,10 +720,11 @@ void Menu::render(int w, int h) {
     fw_ = (float)w;
     fh_ = (float)h;
     portrait_ = h > w;
-    pk_ = uprightUnit((float)w, (float)h);
-    ph_ = h / pk_;
+    const float area = portrait_ ? layout::areaH((float)h) : (float)h; // (over the touch pad)
+    pk_ = uprightUnit((float)w, area);
+    ph_ = area / pk_;
 #ifdef REFALL_WEB
-    pTop_ = 0.05f * ph_, pBottom_ = 0.97f * ph_; // (the page's button at the top; the touch pad is under the picture)
+    pTop_ = 0.05f * ph_, pBottom_ = 0.97f * ph_; // (the page's button at the top; the touch pad is under that area)
 #else
     pTop_ = 0.02f * ph_, pBottom_ = 0.98f * ph_;
 #endif
