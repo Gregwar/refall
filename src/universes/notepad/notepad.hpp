@@ -2,12 +2,14 @@
 // NOTEPAD: a page of a squared notebook, drawn by hand in stop motion (see notepad.cpp).
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "text.hpp"
-#include "universes/notepad/lessons.hpp"
+#include "universes/notepad/art.hpp"
+#include "universes/notepad/sketches.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
 
@@ -61,6 +63,7 @@ public:
         int n = 0;          // outline: its cells (offsets in cells from x, y)
         float pts[8] = {};
         std::vector<vec2> poly; // the margins': its line, or its strokes in pairs (board units)
+        std::shared_ptr<const std::vector<vec2>> line; // the same, shared (art.cpp's)
         bool world = false; // the world's (the margins', the stars, crumbs), not the board's
         // the hand
         float seed = 0;        // this drawing of it (redrawn: a new seed)
@@ -97,10 +100,11 @@ private:
     void buildDrawing(const Frame& f, std::vector<Item>& out);
     void addPiece(std::vector<Item>& out, uint64_t base, const int (*cells)[2], int count, vec2 origin, float scale,
                   int type, float alpha, bool ghost, float residue, float moveResidue, int maskCells = 4);
-    // the margins: a player's sketches and lessons (see lessons.cpp)
-    bool margins(notepad_lessons::Rect m[2], bool& solo) const;
+    // the margins: a drawing in each (art.cpp); on an upright screen, one small place (`solo`) for sketches (sketches.cpp)
+    bool margins(notepad_sketches::Rect m[2], bool& solo) const;
     void stepStudy(const Frame& f, float dt);
     void addStudy(std::vector<Item>& out);
+    void addArt(std::vector<Item>& out);
     void emitSketch(const Item& it, std::vector<Mark>& out);
     void rubMargins();
     void drawLabels();
@@ -185,13 +189,15 @@ private:
     std::vector<Dying> dying_;
     std::vector<Transient> transients_;
     std::vector<Star> stars_;
-    notepad_lessons::Study study_;
-    std::vector<notepad_lessons::Elem> elems_;  // the margins as last asked: lines, words
-    std::vector<notepad_lessons::Laid> laid_;   // and pieces
+    notepad_sketches::Study study_;
+    std::vector<notepad_sketches::Elem> elems_; // the sketches as last asked: lines, words
+    std::vector<notepad_sketches::Laid> laid_;  // and pieces
+    notepad_art::Art art_;                      // the margins' drawings
     bool margins_ = false;                      // there is room for them
-    bool dropNow_ = false;                      // a drop hit: the lessons start on the next frame
+    bool solo_ = false;                         // (an upright screen: one small place)
+    bool dropNow_ = false;                      // a drop hit: the drawings move from the next frame
     float dropEnd_ = -1.f;                      // seconds since the drop was told to end
-    bool rubNow_ = false;                       // another lesson: the margins gone over with the eraser on the next drawing
+    bool rubNow_ = false;                       // the margins gone over with the eraser on the next drawing
     text::Lettering labelHand_;
     double beatNow_ = 0; // the song's beat at the current drawing
     float overT_ = -1;       // game over: time since the top out

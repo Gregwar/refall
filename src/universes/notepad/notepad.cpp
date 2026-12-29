@@ -13,9 +13,9 @@
 //
 // The music sets the hand: a break is a slow pencil sketch, faint, almost without colour; the verse draws in
 // colour; a chorus draws faster; a drop is frantic: twelve drawings a second, bold strokes, the well gone over in
-// marker. The notebook is a player's (lessons.cpp): in the margins, never the well or the HUD, he sketches the pieces as
-// the song plays, a stroke at a time, and in a drop explains moves there on small wells, each played on the beats. All of
-// it in the pen alone, red for the marks: the pieces' colours are the board's, HOLD's and NEXT's. Before a song the
+// marker. In each margin, never the well or the HUD, a simple drawing (art.cpp: a flower
+// drawn ring after ring, a sun, a butterfly, a fish) is sketched in ink as the song plays; in a drop it is coloured and
+// moves, each pose drawn anew, the ones before rubbed out and leaving their ghosts. Before a song the
 // page's grid is ruled in from the top down; after it, once the game is gone, what is left is wiped off in three passes
 // of broad strokes, each taking away much of what is left: on the blackboard the felt drags the chalk into long streaks
 // and leaves a haze of dust, on paper the rubber takes nearly all and leaves its crumbs; the printed grid stays.
@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "layout.hpp"
@@ -69,11 +70,11 @@ uint64_t strHash(const std::string& s) {
 }
 uint64_t tag(char t, uint64_t v) { return mix((uint64_t)(unsigned char)t << 48, v); }
 
-using notepad_lessons::T_PENCIL;
-using notepad_lessons::T_PEN;
-using notepad_lessons::T_MARKER;
-using notepad_lessons::T_CHALK;
-using notepad_lessons::T_CPENCIL;
+using notepad_sketches::T_PENCIL;
+using notepad_sketches::T_PEN;
+using notepad_sketches::T_MARKER;
+using notepad_sketches::T_CHALK;
+using notepad_sketches::T_CPENCIL;
 enum Pattern { P_HATCH = 0, P_CROSS = 1, P_SCRIBBLE = 2, P_BANDS = 3, P_RUB = 4 };
 
 // The notebooks. Each is a paper, its printed grid and margin, the pen the outlines are drawn with, the tool and
@@ -294,6 +295,7 @@ void NotepadUniverse::setSong(const SongLook& look, float seconds) {
     if (look.variant < 0 && v == look.avoidVariant) v = (v + 1) % VARIANT_COUNT;
     rng_ = Rng(look.seed ^ 0x4E07EBADull);
     study_.reset(look.seed);
+    art_.reset(look.seed);
     if (v != variant_ || seconds <= 0.f) {
         variant_ = v;
         clearPage_ = true; // a new page
@@ -311,8 +313,8 @@ void NotepadUniverse::setLevel(int level, float, float, float) {
     dirty_ = true;
 }
 
-// The drop's first downbeat: the hand goes frantic at once: the well is gone over in marker and the player's lessons
-// begin in the margins (see lessons.cpp).
+// The drop's first downbeat: the hand goes frantic at once: the well is gone over in marker and the margins'
+// drawings are coloured and move (see art.cpp).
 void NotepadUniverse::drop(float strength) {
     (void)strength;
     if (level_ < 2) return;
@@ -364,7 +366,6 @@ void NotepadUniverse::onEvent(const GameEvent& ev, const Game& game) {
         break;
     }
     case GameEvent::Clear: {
-        study_.cleared(ev.count);
         bool cleared[Game::H] = {};
         for (const auto& c : ev.cells) if (c.y >= 0 && c.y < Game::H) cleared[c.y] = true;
         auto same = [&](int x, int y, uint64_t id) {
@@ -492,7 +493,7 @@ bool NotepadUniverse::freeSpot(float size, vec2& out) {
     };
     float area[3];
     for (int i = 0; i < 3; i++) {
-        if (margins_ && i < 2) { area[i] = 0.f; continue; } // (the player has the margins)
+        if (margins_ && i < 2) { area[i] = 0.f; continue; } // (the drawings have the margins)
         const float w = boxes[i].x1 - boxes[i].x0 - 2.f * size, h = boxes[i].y1 - boxes[i].y0 - 2.f * size;
         area[i] = w > 0.f && h > 0.f ? (w + 1.f) * (h + 1.f) : 0.f;
     }
@@ -845,7 +846,8 @@ void NotepadUniverse::buildDrawing(const Frame& f, std::vector<Item>& out) {
     }
 
     // ---- the margins
-    if (margins_) addStudy(out);
+    if (margins_ && solo_) addStudy(out);
+    else if (margins_) addArt(out);
 
     hudItems(f, out);
 }
@@ -1232,12 +1234,12 @@ void NotepadUniverse::emitOutline(const Item& it, int age, bool residue, std::ve
 }
 
 // =====================================================================================================
-// The margins: a player's notebook (lessons.cpp tells it, here it is drawn in stop motion)
+// The margins: their drawings and sketches (art.cpp, sketches.cpp tell them, here they are drawn in stop motion)
 // =====================================================================================================
 
 // The free page: left of the HUD's left column (under the title, over the corner's words) and right of its right
 // column, never the well or the HUD. On an upright screen, under NEXT, its one free place (`solo`).
-bool NotepadUniverse::margins(notepad_lessons::Rect m[2], bool& solo) const {
+bool NotepadUniverse::margins(notepad_sketches::Rect m[2], bool& solo) const {
     const float L = viewC_.x - viewH_.x, R = viewC_.x + viewH_.x, B = viewC_.y - viewH_.y, T = viewC_.y + viewH_.y;
     m[0] = {L + 0.7f, B + 2.9f, layout::LEFT_COLUMN[0] - 0.7f, T - 2.0f};
     m[1] = {layout::RIGHT_COLUMN[2] + 0.7f, B + 0.7f, R - 0.7f, T - 0.6f};
@@ -1250,24 +1252,32 @@ bool NotepadUniverse::margins(notepad_lessons::Rect m[2], bool& solo) const {
 
 // One frame of them.
 void NotepadUniverse::stepStudy(const Frame& f, float dt) {
-    notepad_lessons::Rect m[2];
+    notepad_sketches::Rect m[2];
     bool solo;
     if (!margins(m, solo)) { dropNow_ = false; return; }
+    if (!solo) {
+        if (dropNow_) { dropNow_ = false; dropEnd_ = -1.f; art_.drop(); }
+        if (dropEnd_ >= 0.f && (dropEnd_ += dt) > 1.0f) { dropEnd_ = -1.f; art_.dropEnd(); }
+        const float in = layout::RIGHT_COLUMN[2] + 0.4f, L = viewC_.x - viewH_.x, R = viewC_.x + viewH_.x;
+        const notepad_art::Room rooms[2] = {{L, layout::LEFT_COLUMN[0] - 0.4f - L, m[0].y0, m[0].y1}, {R, in - R, m[0].y0, m[0].y1}};
+        art_.place(rooms, VARIANTS[variant_].light);
+        const bool song = f.music.hasSong;
+        if (art_.step(song ? f.music.beat : clock_ * 2.0, song ? f.music.bpm : 120.f, song ? f.music.toDrop : -1.f, dt)) dirty_ = true;
+        if (art_.beaten()) rubNow_ = true;
+        return;
+    }
     const double beat = f.music.hasSong ? f.music.beat : clock_ * 2.0;
-    study_.place(m, solo);
-    if (dropNow_) { dropNow_ = false; dropEnd_ = -1.f; study_.drop(beat - 0.02); }
-    // (told DROP_OUT_LEAD ahead, they go on nearly to the drop's last beat)
-    if (dropEnd_ >= 0.f && (dropEnd_ += dt) > 1.0f) { dropEnd_ = -1.f; study_.end(beat); }
+    dropNow_ = false;
+    study_.place(m[1]);
     if (study_.step(beat, std::min(stage_, 2))) dirty_ = true;
-    if (study_.turned()) rubNow_ = dirty_ = true;
 }
 
-// The margins at this beat, as the page's things: the pieces' outlines as the board's are, in the pen alone; the lines and
+// The sketches at this beat, as the page's things: the pieces' outlines as the board's are, in the pen alone; the lines and
 // the hatchings drawn in from their beat at the hand's pace, the words lettered over the page (drawLabels).
 void NotepadUniverse::addStudy(std::vector<Item>& out) {
     study_.build(VARIANTS[variant_].light, beatNow_, elems_, laid_);
     const size_t first = out.size();
-    for (const notepad_lessons::Laid& l : laid_) {
+    for (const notepad_sketches::Laid& l : laid_) {
         const size_t from = out.size();
         addPiece(out, l.key, l.cells, l.n, l.origin, l.scale, l.type, 1.f, l.dashed, 0.36f, 0.32f);
         Item o = out.back(); // (its outline alone, the last thing of it)
@@ -1284,7 +1294,7 @@ void NotepadUniverse::addStudy(std::vector<Item>& out) {
     const float dust = VARIANTS[variant_].light ? 1.f : 0.22f; // (chalk rubbed out would show behind the next one)
     for (size_t i = first; i < out.size(); i++) { out[i].residue *= dust; out[i].moveResidue *= dust; }
     const uint64_t base = tag('Y', 0);
-    for (const notepad_lessons::Elem& e : elems_) {
+    for (const notepad_sketches::Elem& e : elems_) {
         if (e.t0 > beatNow_ || e.pts.empty()) continue; // not drawn yet
         Item it;
         it.key = mix(mix(base, e.id), e.pose);
@@ -1292,7 +1302,7 @@ void NotepadUniverse::addStudy(std::vector<Item>& out) {
         it.residue = e.residue * dust;
         it.col = hexc(e.col);
         it.alpha = e.alpha;
-        if (e.kind == notepad_lessons::E_TEXT) {
+        if (e.kind == notepad_sketches::E_TEXT) {
             // a word: lettered over the page, its centre on its point
             it.kind = IT_TEXT;
             it.i0 = -1; // (no HUD role)
@@ -1320,14 +1330,42 @@ void NotepadUniverse::addStudy(std::vector<Item>& out) {
     }
 }
 
+// The margin's drawing (art.cpp), the page's things like the others: what changes pose is another thing, the old one rubbed out.
+void NotepadUniverse::addArt(std::vector<Item>& out) {
+    const Variant& V = VARIANTS[variant_];
+    for (int side = 0; side < 2; side++) for (const notepad_art::Line& l : art_.lines(side)) {
+        if (l.t0 > art_.drawn()) continue;
+        Item it;
+        it.key = tag('Z', l.key);
+        it.kind = IT_SKETCH;
+        it.world = true;
+        it.i0 = l.segs ? notepad_sketches::E_SEGS : notepad_sketches::E_LINE;
+        it.i1 = 1;
+        const bool color = l.ink >= notepad_art::COLOR;
+        it.col = hexc(color ? art_.color(side, l.ink - notepad_art::COLOR, V.light) : l.ink == notepad_art::LEAD ? V.graphite : V.outline);
+        it.tool = !V.light ? T_CHALK : color ? T_MARKER : l.ink == notepad_art::LEAD ? T_PENCIL : T_PEN;
+        it.c = l.width * (V.light || color ? 1.f : 1.2f);
+        it.alpha = l.alpha;
+        it.r = color ? 0.f : 1.f;
+        it.a = l.t0;
+        it.b = l.dur;
+        it.residue = l.residue * (V.light ? 1.75f : 1.f); // (the rubber leaves these to be seen: where it was, before)
+        it.line = l.pts;
+        it.x = (*l.pts)[0].x;
+        it.y = (*l.pts)[0].y;
+        out.push_back(std::move(it));
+    }
+}
+
 // A line of the margins as far as the hand has drawn it, or its strokes one after the other.
 void NotepadUniverse::emitSketch(const Item& it, std::vector<Mark>& out) {
-    const float rev = it.b <= 1e-4f ? 1.f : saturate((float)(beatNow_ - it.a) / it.b);
+    const double now = it.i1 ? (double)art_.drawn() : beatNow_; // (a drawing's strokes go with its progress)
+    const float rev = it.b <= 1e-4f ? 1.f : saturate((float)(now - it.a) / it.b);
     if (rev <= 0.f) return;
     eraseNow = 0.f;
     const vec3 ink = inkOf(it.col);
-    const std::vector<vec2>& p = it.poly;
-    if (it.i0 == notepad_lessons::E_LINE) {
+    const std::vector<vec2>& p = it.line ? *it.line : it.poly;
+    if (it.i0 == notepad_sketches::E_LINE) {
         float total = 0.f;
         for (size_t i = 0; i + 1 < p.size(); i++) total += len(sub(p[i + 1], p[i]));
         const float drawn = total * rev;
@@ -1352,9 +1390,9 @@ void NotepadUniverse::emitSketch(const Item& it, std::vector<Mark>& out) {
     }
 }
 
-// Another lesson: the eraser over the margins once more, the last one's ghosts fainter under it (into the residue, bound).
+// The eraser over the margins once more, the ghosts there fainter under it (into the residue, bound).
 void NotepadUniverse::rubMargins() {
-    notepad_lessons::Rect m[2];
+    notepad_sketches::Rect m[2];
     bool solo;
     margins(m, solo);
     glEnable(GL_SCISSOR_TEST);
@@ -1452,9 +1490,8 @@ void NotepadUniverse::tick(const Frame& f, float since) {
     beatNow_ = f.music.hasSong ? f.music.beat : clock_ * 2.0;
     stars_.erase(std::remove_if(stars_.begin(), stars_.end(), [&](const Star& d) { return clock_ > d.until; }), stars_.end());
     {
-        notepad_lessons::Rect m[2];
-        bool solo;
-        margins_ = margins(m, solo);
+        notepad_sketches::Rect m[2];
+        margins_ = margins(m, solo_);
     }
 
     std::vector<Item> next;
@@ -1536,7 +1573,7 @@ void NotepadUniverse::tick(const Frame& f, float since) {
                 n.tool = o.tool;
                 n.b = o.b;
             }
-            if (sameItem(o, n)) {
+            if (sameItem(o, n) || (n.kind == IT_SKETCH && n.i1)) {
                 n.seed = o.seed;
                 n.wt = o.wt;
                 n.wob = o.wob;
