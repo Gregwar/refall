@@ -325,6 +325,7 @@ void TidePoolUniverse::resize(int width, int height) {
     { // (and the limpets', drawn from the pool's floor on alone, into a picture of their own)
         ugl::Target t;
         t.create(8, 8, GL_R8, GL_RED, GL_UNSIGNED_BYTE);
+        glBindTexture(GL_TEXTURE_2D, 0); // (made bound where they read their noise: WebGL refuses to draw into a texture it may read)
         ugl::warm(progLimp_, t.fbo);
         t.destroy();
     }
