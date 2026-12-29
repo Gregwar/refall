@@ -21,7 +21,7 @@ const char* name(int mode) {
 }
 
 const char* about(int mode) {
-    static const char* N[FREE_MODE_COUNT] = {"NEW WORLDS", "ON THE CLOCK", "CLEAN THE WELL", "ONE WORLD"};
+    static const char* N[FREE_MODE_COUNT] = {"A NEW WORLD FOR EACH SONG", "AGAINST THE CLOCK", "CLEAN THE WELL", "ONE WORLD, NO BREAK"};
     return N[std::clamp(mode, 0, (int)FREE_MODE_COUNT - 1)];
 }
 

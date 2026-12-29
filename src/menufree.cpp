@@ -283,25 +283,26 @@ void MenuLook::freePlay(float a) {
         bool any = false;
         for (int64_t q : v.record) any = any || q > 0;
         const float ym = y + (slim ? any ? -8.f : 14.f : lerpf(-10.f, -32.f, ease(E_SCROLL + 2, any ? 1.f : 0.f, 9.f))), sm = slim ? 39.f : 46.f;
-        const auto what = [&](int q) { return std::string(slim ? "" : freemodes::about(q)); };
         wide.clear();
-        for (int q : freemodes::SHOWN) wide.push_back(std::max(width(REG, freemodes::name(q), sm, 0.08f), width(REG, what(q), 28, 0.04f)));
+        for (int q : freemodes::SHOWN) wide.push_back(width(REG, freemodes::name(q), sm, 0.08f));
         apart_(wide, xs);
         for (int at1 = 0; at1 < FREE_MODE_COUNT; at1++) {
             const int q = freemodes::SHOWN[at1];
             const bool sel = q == v.freeMode;
             const std::string best = v.record[q] > 0 ? "BEST " + freemodes::clock(v.record[q]) : "";
-            const float s = eased_.count(E_MODE + q) ? eased_[E_MODE + q] : 0.f;
+            const float s = eased_.count(E_MODE + q) ? eased_[E_MODE + q] : sel ? 1.f : 0.f;
             const Col gold = withA(GOLD, lerpf(0.7f, 1.f, s));
             if (pt) { // (one under the other)
                 const float ye = y + 66 + (float)at1 * 68;
                 entry(E_MODE + q, freemodes::name(q), "", x, ye, 42, sel, v.freeRow == Menu::FR_MODE);
-                if (best.empty()) text(REG, freemodes::about(q), x + w, ye, 28, tone(0xffffff, lerpf(DIM, 0.95f, s)), 1, 0.04f);
+                if (best.empty()) text(REG, freemodes::about(q), x + w, ye, 28, tone(0xffffff, 0.95f * s), 1, 0.04f);
                 else text(BOLD, best, x + w, ye, 30, gold, 1, 0.04f);
                 hit(x, ye - 50, w, 68, Menu::T_FREE, Menu::FR_MODE * 16 + q);
             } else {
                 const float xe = xs[(size_t)at1];
-                entry(E_MODE + q, freemodes::name(q), what(q), xe, ym, sm, sel, v.freeRow == Menu::FR_MODE);
+                entry(E_MODE + q, freemodes::name(q), "", xe, ym, sm, sel, v.freeRow == Menu::FR_MODE);
+                // (what it is: the one chosen only; not past the frame's end)
+                if (s > 0.01f) text(REG, freemodes::about(q), std::min(xe, x + w - width(REG, freemodes::about(q), 28, 0.04f)), ym + sm * 0.32f + sub1, 28, tone(0xffffff, 0.95f * s), -1, 0.04f);
                 if (!best.empty()) text(BOLD, best, xe, y + 62, 30, gold, -1, 0.04f);
                 hit(xe, top[Menu::FR_MODE], wide[(size_t)at1], tall[Menu::FR_MODE], Menu::T_FREE, Menu::FR_MODE * 16 + q);
             }
