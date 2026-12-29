@@ -444,7 +444,7 @@ void VectorUniverse::render(const Frame& f, GLuint fbo) {
         glUseProgram(pCell_);
         setMat(pCell_, "uVP", vp_);
         set2f(pCell_, "uRes", (float)width_, (float)height_);
-        set1f(pCell_, "uLine", 1.05f);
+        set1f(pCell_, "uLine", 0.85f);
         float c[21];
         for (int i = 0; i < 7; i++) {
             const vec3& v = pieceC_[i];
@@ -490,6 +490,7 @@ void VectorUniverse::render(const Frame& f, GLuint fbo) {
         glViewport(0, 0, bw_[i], bh_[i]);
         glBindTexture(GL_TEXTURE_2D, src);
         set2f(pDown_, "uTexel", 0.5f / sw, 0.5f / sh);
+        set1f(pDown_, "uPieces", i ? 1.f : 0.12f); // (the pieces hardly glow: read by their own edges, dark gaps between them)
         drawFullscreen();
         src = bTex_[i];
         sw = bw_[i];

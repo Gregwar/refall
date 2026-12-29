@@ -170,9 +170,9 @@ void main() {
     else r = 0.0;
     float in2 = smoothstep(0.0, 2.0, d * px - w);
     float body = in2 * (0.30 + 0.30 * r * smoothstep(0.06, 0.12, d) + 0.16 * exp(-d * 9.0));
-    vec3 col = c * in_ * (1.25 * k + body);
+    vec3 col = c * in_ * (1.05 * k + body);
     col += vec3(1.0, 0.97, 0.93) * in_ * (0.16 * k * k + hot * (k + 0.35 * in2));
-    frag = vec4(col, step(0.0, d));
+    frag = vec4(col, step(-0.05, d)); // (its outline whole, up to the gap)
 }
 )";
 
@@ -189,12 +189,10 @@ inline const char* DOWN_FS = R"(#version 330 core
 in vec2 vUv;
 uniform sampler2D uTex;
 uniform vec2 uTexel;
+uniform float uPieces; // how much of the pieces' light glows (their place is in the alpha)
 out vec4 frag;
-void main() {
-    vec4 s = texture(uTex, vUv + uTexel * vec2(-1.0, -1.0)) + texture(uTex, vUv + uTexel * vec2(1.0, -1.0)) +
-             texture(uTex, vUv + uTexel * vec2(-1.0, 1.0)) + texture(uTex, vUv + uTexel * vec2(1.0, 1.0));
-    frag = s * 0.25;
-}
+vec3 at(vec2 d) { vec4 s = texture(uTex, vUv + uTexel * d); return s.rgb * mix(1.0, uPieces, s.a); }
+void main() { frag = vec4((at(vec2(-1.0, -1.0)) + at(vec2(1.0, -1.0)) + at(vec2(-1.0, 1.0)) + at(vec2(1.0, 1.0))) * 0.25, 0.0); }
 )";
 
 inline const char* UP_FS = R"(#version 330 core
