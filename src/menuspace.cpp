@@ -280,12 +280,11 @@ void main() {
 } // namespace
 
 MenuLook::~MenuLook() {
-    for (GLuint q : {bodyP_, faceP_, logoP_[0], logoP_[1], logoP_[2], galaxyP_, nebulaP_}) if (q) glDeleteProgram(q);
+    for (GLuint q : {bodyP_, faceP_, logoP_, galaxyP_, nebulaP_}) if (q) glDeleteProgram(q);
     for (GLuint q : {quad_, inst_}) if (q) glDeleteBuffers(1, &q);
     if (vao_) glDeleteVertexArrays(1, &vao_);
     for (GLuint q : {nebulaTex_, facesTex_}) if (q) glDeleteTextures(1, &q);
     if (facesFbo_) glDeleteFramebuffers(1, &facesFbo_);
-    if (logoP_[0]) { glDeleteTextures(3, logoTex_); glDeleteFramebuffers(2, logoFbo_); }
 }
 
 void MenuLook::make() {

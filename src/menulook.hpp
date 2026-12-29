@@ -231,7 +231,7 @@ private:
     void galaxy(const Arm& a, float farFrom, float farTo, float slide, float show);
     void make(); // (the programs, once)
     bool pale_ = true; // (the planets drawn on the menu's own ground)
-    GLuint logoP_[3] = {}, logoTex_[3] = {}, logoFbo_[2] = {};
+    GLuint logoP_ = 0;
     GLuint bodyP_ = 0, galaxyP_ = 0, vao_ = 0, quad_ = 0, inst_ = 0;
     struct Star { float x, y; };
     std::vector<Star> stars_;
