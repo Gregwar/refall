@@ -74,6 +74,20 @@ private:
     void setClip(int slot, const V2* q); // board units, clockwise from the top left
     Vert vert(const Paint& c) const;
     void tri(const V2& a, const V2& b, const V2& c, const Paint& k); // pixels
+    // (the same for many of one paint, its vertex made once)
+    static float taper(int kind, int i, int n); // a stroke's width along it (pen())
+    void lay(const V2& a, const V2& b, const V2& c, const Vert& t) {
+        const size_t n = verts_.size();
+        verts_.insert(verts_.end(), 3, t);
+        Vert* v = &verts_[n];
+        v[0].x = a.x; v[0].y = a.y; v[1].x = b.x; v[1].y = b.y; v[2].x = c.x; v[2].y = c.y;
+    }
+    void lay(const V2& a, const V2& b, const V2& c, const V2& d, const Vert& t) {
+        const size_t n = verts_.size();
+        verts_.insert(verts_.end(), 6, t);
+        Vert* v = &verts_[n];
+        v[0].x = v[3].x = a.x; v[0].y = v[3].y = a.y; v[1].x = b.x; v[1].y = b.y; v[2].x = v[4].x = c.x; v[2].y = v[4].y = c.y; v[5].x = d.x; v[5].y = d.y;
+    }
     void quad(const V2& a, const V2& b, const V2& c, const V2& d, const Paint& k, const float* uv = nullptr);
     void ears(const Pts& p, std::vector<int>& out);
     static Pts curve(const Pts& p, bool closed, const char* corners = "", int n = 5);
@@ -173,12 +187,31 @@ private:
     float roll01() { dice_ = splitmix64(dice_ + 0x9E37); return (float)(dice_ >> 40) / 16777216.f; }
     float hotRow_ = -8.f;             // the height the next row will likely be cleared at
     int lastKind_ = -1;
+    // Their drawing is worked out some fifteen times a second and kept, two poses each on the GPU, the picture going from one
+    // to the next: every line of them drawn again each frame was more than the rest of the page.
+    static constexpr float POSE_S = 1.f / 15.f;
+    struct Film {
+        std::vector<Vert> v[2];
+        GLuint vao[2] = {0, 0}, vbo[2] = {0, 0}; // (vao i: from the pose i to the other)
+        vec4 box[2];                             // (pixels) each pose's extent, its rim and lines left out
+        int cur = 0;
+        float t = 0.f, th = 0.f;
+        bool fresh = true;
+    } films_[BEASTS + 1];
+    struct Shown { int film; float mix; };
+    std::vector<Shown> shown_;        // to draw after the page's own triangles up to mark_
+    size_t mark_ = 0;
+    float worldDt_ = 0.f;
+    template <class F> float pose(Film& f, F drawIt); // keeps it up to date; how far it is between its two poses
+    void still(const Film& f, float mix);             // its triangles as they show now, laid down
+    vec4 extent(const Film& f, float mix) const;
+    void attribs(GLuint vbo, GLuint next);
     // what a cut leaves: a part, as it was drawn that instant, and the cut's face
     struct Part {
         std::vector<Vert> v;
         std::vector<vec4> face;       // (pixels from its middle) x0, x1, y, 1 its top 0 its foot
         V2 c, off, vel;               // pixels
-        float t = 0.f, ang = 0.f, spin = 0.f, tall = 0.f, hold = 0.f, slide = 0.f, depth = 0.f;
+        float t = 0.f, ang = 0.f, spin = 0.f, tall = 0.f, hold = 0.f, slide = 0.f;
         bool on = false;
     };
     static constexpr int PARTS = 40;
@@ -193,14 +226,15 @@ private:
     std::vector<vec4> spans_;
     // the drop's great one
     struct { bool on = false, leaving = false; float th = 0.f, th1 = 0.f, len = 0.f, ph = 0.f, wait = 0.f; } great_;
+    float greatStep_ = 0.f; // its angle a second
     V2 way_[SNAKE_N];
     V2 greatAt(float th) const;
     void hatchBeast(int i, bool scatter);
     void aim(Beast& b, int self);
     void fly(const Frame& f, float dt, float real, bool in);
     void monsters();
-    int cutLines(float* y, float xPx, bool fresh) const; // the blades that have just come by there
-    void slice(size_t from, const float* y, int n, const V2& vel, int way, float depth); // the triangles from `from` on, into parts
+    int cutLines(float* y, float xPx) const; // the blades that have just come by there
+    void slice(size_t from, const float* y, int n, const V2& vel, int way); // the triangles from `from` on, into parts
     void drawPart(Part& p);
     void slash(bool well);            // the strokes: over the page, over the well
     void clearCut(const std::vector<int>& rows);

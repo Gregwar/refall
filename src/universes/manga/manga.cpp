@@ -571,6 +571,7 @@ void MangaUniverse::render(const Frame& f, GLuint fbo) {
         for (size_t i = 0; i < now.size(); i++) {
             const bool hero = now[i].scene == HILL && open_ > 0.f;
             if (hero != (pass == 1)) continue;
+            if (!hero && open_ >= 1.f && !layout::compact && now[0].scene == HILL) continue; // (all under the open one)
             const float k = last_ >= 0 ? 1.f - tight(saturate(turn_ * 1.6f - 0.6f), i) : 0.f;
             Panel p = now[i];
             float ruled = 1.f;

@@ -70,7 +70,8 @@ template <class F> void MangaUniverse::stencil(Sten id, F at, const vec3& c, flo
     Paint k;
     k.c = c;
     k.tone = tone;
-    for (size_t i = 0; i + 2 < s.t.size(); i += 3) tri(q[s.t[i]], q[s.t[i + 1]], q[s.t[i + 2]], k);
+    const Vert v = vert(k);
+    for (size_t i = 0; i + 2 < s.t.size(); i += 3) lay(q[s.t[i]], q[s.t[i + 1]], q[s.t[i + 2]], v);
     if (line > 0.f) outline(q, line);
 }
 
@@ -85,7 +86,8 @@ void MangaUniverse::band(const Pts& l, const Pts& r, const vec3& c, float tone, 
     Paint k;
     k.c = c;
     k.tone = tone;
-    for (int i = 0; i + 1 < n; i++) quad(q[i], q[i + 1], q[2 * n - 2 - i], q[2 * n - 1 - i], k);
+    const Vert v = vert(k);
+    for (int i = 0; i + 1 < n; i++) lay(q[i], q[i + 1], q[2 * n - 2 - i], q[2 * n - 1 - i], v);
     if (line > 0.f) outline(q, line);
 }
 
@@ -113,12 +115,13 @@ void MangaUniverse::scratch(const V2* p, int n, float w, int taper, const vec3& 
     k.c = c;
     float lw = w * s_ * lineK_;
     if (lw < 0.9f) { k.a = lw / 0.9f; lw = 0.9f; }
+    const Vert tv = vert(k);
     V2 l0, r0;
     for (int i = 0; i < n; i++) {
         const V2 q = X(p[i]), s = side(X(p[std::min(n - 1, i + 1)]) - X(p[std::max(0, i - 1)]));
-        const float u = i / (float)(n - 1), t = taper == 1 ? 0.15f + 0.85f * std::pow(std::max(0.f, std::sin(PI * u)), 0.6f) : taper == 2 ? std::pow(1.f - u, 0.8f) : 1.f;
+        const float t = MangaUniverse::taper(taper, i, n);
         const V2 a = q + s * (lw * 0.5f * t), b = q - s * (lw * 0.5f * t);
-        if (i) quad(l0, a, b, r0, k);
+        if (i) lay(l0, a, b, r0, tv);
         l0 = a;
         r0 = b;
     }

@@ -166,7 +166,8 @@ void MangaUniverse::shape(const V2* p, int n, const vec3& c, float tone, float l
     } else {
         std::vector<int>& t = bufT_;
         ears(q, t);
-        for (size_t i = 0; i + 2 < t.size(); i += 3) tri(q[t[i]], q[t[i + 1]], q[t[i + 2]], k);
+        const Vert w = vert(k);
+        for (size_t i = 0; i + 2 < t.size(); i += 3) lay(q[t[i]], q[t[i + 1]], q[t[i + 2]], w);
     }
     if (line > 0.f) outline(q, line);
 }
@@ -187,6 +188,7 @@ void MangaUniverse::outline(const Pts& q, float line) {
         e[i] = V2{d.y / l, -d.x / l} * o;
     }
     auto w = [&](const V2& nn) { return rim_ ? lw * 0.5f : lw * 0.5f * clampf(1.05f - 0.55f * (nn.x * 0.6f - nn.y * 0.8f), 0.45f, 1.6f); };
+    const Vert ink = vert(pk);
     for (int i = 0; i < n; i++) {
         const int j = (i + 1) % n;
         auto at = [&](int a, int b) {
@@ -196,8 +198,25 @@ void MangaUniverse::outline(const Pts& q, float line) {
         };
         const V2 n0 = at((i + n - 1) % n, i), n1 = at(i, j);
         const float w0 = w(n0), w1 = w(n1);
-        quad(q[i] + n0 * w0, q[j] + n1 * w1, q[j] - n1 * w1, q[i] - n0 * w0, pk);
+        lay(q[i] + n0 * w0, q[j] + n1 * w1, q[j] - n1 * w1, q[i] - n0 * w0, ink);
     }
+}
+
+float MangaUniverse::taper(int kind, int i, int n) {
+    if (kind == 0) return 1.f;
+    static const auto table = [] { // (of a few points most of the time)
+        std::vector<float> v(2 * 25 * 25, 1.f);
+        for (int m = 2; m < 25; m++)
+            for (int j = 0; j < m; j++) {
+                const float u = j / (float)(m - 1);
+                v[m * 25 + j] = 0.15f + 0.85f * std::pow(std::max(0.f, std::sin(PI * u)), 0.6f);
+                v[(25 + m) * 25 + j] = std::pow(1.f - u, 0.8f);
+            }
+        return v;
+    }();
+    if (n < 25) return table[((kind == 2 ? 25 : 0) + n) * 25 + i];
+    const float u = i / (float)(n - 1);
+    return kind == 1 ? 0.15f + 0.85f * std::pow(std::max(0.f, std::sin(PI * u)), 0.6f) : std::pow(1.f - u, 0.8f);
 }
 
 void MangaUniverse::pen(const V2* p, int n, float w, int taper) {
@@ -214,13 +233,13 @@ void MangaUniverse::pen(const V2* p, int n, float w, int taper) {
     if (lw < 0.9f) { k.a = lw / 0.9f; lw = 0.9f; }
     for (int i = 0; i < n; i++) {
         const V2 d = q[std::min(n - 1, i + 1)] - q[std::max(0, i - 1)];
-        const float m = std::max(1e-4f, len(d)), u = i / (float)(n - 1);
-        const float t = taper == 1 ? 0.15f + 0.85f * std::pow(std::max(0.f, std::sin(PI * u)), 0.6f) : taper == 2 ? std::pow(1.f - u, 0.8f) : 1.f;
+        const float m = std::max(1e-4f, len(d)), t = MangaUniverse::taper(taper, i, n);
         const V2 nn{-d.y / m * lw * 0.5f * t, d.x / m * lw * 0.5f * t};
         l[i] = q[i] + nn;
         r[i] = q[i] - nn;
     }
-    for (int i = 0; i + 1 < n; i++) quad(l[i], l[i + 1], r[i + 1], r[i], k);
+    const Vert t0 = vert(k);
+    for (int i = 0; i + 1 < n; i++) lay(l[i], l[i + 1], r[i + 1], r[i], t0);
 }
 
 void MangaUniverse::hatch(const V2& a0, const V2& a1, const V2& b0, const V2& b1, int n, float w, uint64_t seed) {
@@ -338,7 +357,21 @@ void MangaUniverse::compose(GLuint fbo) {
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
     ugl::set1i(prog_, "uPass", 0);
-    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts_.size());
+    ugl::set1f(prog_, "uMix", 0.f);
+    const size_t mark = shown_.empty() ? verts_.size() : std::min(mark_, verts_.size());
+    if (mark) glDrawArrays(GL_TRIANGLES, 0, (GLsizei)mark);
+    for (const Shown& q : shown_) { // (the monsters, between the page and the game's panels)
+        const Film& f = films_[q.film];
+        glBindVertexArray(f.vao[f.cur ^ 1]);
+        ugl::set1f(prog_, "uMix", std::max(q.mix, 1e-5f));
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)f.v[f.cur].size());
+    }
+    if (!shown_.empty()) {
+        glBindVertexArray(vao_);
+        ugl::set1f(prog_, "uMix", 0.f);
+        if (verts_.size() > mark) glDrawArrays(GL_TRIANGLES, (GLint)mark, (GLsizei)(verts_.size() - mark));
+        shown_.clear();
+    }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
     for (int i = 0; i < 2; i++) {
         glReadBuffer(GL_COLOR_ATTACHMENT0 + i);
@@ -403,6 +436,22 @@ void MangaUniverse::sharp() {
     verts_.clear();
 }
 
+// A buffer of triangles, and the one their next places are read from.
+void MangaUniverse::attribs(GLuint vbo, GLuint next) {
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    auto attrib = [&](int i, int n, GLenum type, size_t at) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribPointer(i, n, type, type == GL_UNSIGNED_BYTE, sizeof(Vert), (void*)at);
+    };
+    attrib(0, 2, GL_FLOAT, offsetof(Vert, x));
+    attrib(1, 2, GL_FLOAT, offsetof(Vert, u));
+    attrib(2, 4, GL_FLOAT, offsetof(Vert, p));
+    attrib(3, 4, GL_UNSIGNED_BYTE, offsetof(Vert, a));
+    attrib(4, 4, GL_UNSIGNED_BYTE, offsetof(Vert, b));
+    glBindBuffer(GL_ARRAY_BUFFER, next);
+    attrib(5, 2, GL_FLOAT, offsetof(Vert, x));
+}
+
 bool MangaUniverse::init(int width, int height) {
     if (gfx::light()) {
         lattice_.make("float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }", "hash");
@@ -420,16 +469,17 @@ bool MangaUniverse::init(int width, int height) {
     glGenVertexArrays(1, &vao_);
     glGenBuffers(1, &vbo_);
     glBindVertexArray(vao_);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    auto attrib = [&](int i, int n, GLenum type, size_t at) {
-        glEnableVertexAttribArray(i);
-        glVertexAttribPointer(i, n, type, type == GL_UNSIGNED_BYTE, sizeof(Vert), (void*)at);
-    };
-    attrib(0, 2, GL_FLOAT, offsetof(Vert, x));
-    attrib(1, 2, GL_FLOAT, offsetof(Vert, u));
-    attrib(2, 4, GL_FLOAT, offsetof(Vert, p));
-    attrib(3, 4, GL_UNSIGNED_BYTE, offsetof(Vert, a));
-    attrib(4, 4, GL_UNSIGNED_BYTE, offsetof(Vert, b));
+    attribs(vbo_, vbo_);
+    for (Film& f : films_) {
+        glGenVertexArrays(2, f.vao);
+        glGenBuffers(2, f.vbo);
+        for (int i = 0; i < 2; i++) {
+            glBindVertexArray(f.vao[i]);
+            attribs(f.vbo[i], f.vbo[i ^ 1]);
+            f.v[i].reserve(&f == &films_[BEASTS] ? 60000 : 20000);
+        }
+    }
+    shown_.reserve(BEASTS + 1);
     glBindVertexArray(0);
 
     // the signs' letters, as distance fields: ラーメンコヒパタバス
@@ -472,6 +522,7 @@ bool MangaUniverse::init(int width, int height) {
 }
 
 void MangaUniverse::resize(int width, int height) {
+    for (Film& f : films_) f.fresh = true;
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -504,6 +555,7 @@ MangaUniverse::~MangaUniverse() {
     for (GLuint p : {prog_, pageProg_}) glDeleteProgram(p);
     glDeleteVertexArrays(1, &vao_);
     glDeleteBuffers(1, &vbo_);
+    for (Film& f : films_) { glDeleteVertexArrays(2, f.vao); glDeleteBuffers(2, f.vbo); }
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
     if (msColor_[0]) glDeleteRenderbuffers(2, msColor_);
     if (atlas_) glDeleteTextures(1, &atlas_);

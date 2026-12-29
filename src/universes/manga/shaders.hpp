@@ -8,7 +8,9 @@ layout(location = 1) in vec2 aUv;
 layout(location = 2) in vec4 aP;
 layout(location = 3) in vec4 aA;     // its color
 layout(location = 4) in vec4 aB;     // tone, ink, the panel's slot + 1, kind
+layout(location = 5) in vec2 aNext;  // (a monster) where its next pose has it
 uniform vec2 uRes;
+uniform float uMix;
 out vec2 vUv;
 out vec4 vP;
 out vec4 vA;
@@ -20,7 +22,8 @@ void main() {
     vA = aA;
     vB = aB.xy;
     vK = floor(aB.zw * 255.0 + 0.5);
-    gl_Position = vec4(aPos.x / uRes.x * 2.0 - 1.0, 1.0 - aPos.y / uRes.y * 2.0, 0.0, 1.0);
+    vec2 p = uMix > 0.0 ? mix(aPos, aNext, uMix) : aPos;
+    gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0.0, 1.0);
 }
 )";
 

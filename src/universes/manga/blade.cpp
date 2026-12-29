@@ -53,6 +53,7 @@ void MangaUniverse::aim(Beast& b, int self) {
 void MangaUniverse::hatchBeast(int i, bool scatter) {
     Beast& b = beasts_[i];
     b = Beast{};
+    films_[i].fresh = true;
     int k = 0;
     for (int t = 0; t < 24; t++) {
         k = std::min((int)KINDS - 1, (int)(roll01() * KINDS));
@@ -75,6 +76,7 @@ void MangaUniverse::hatchBeast(int i, bool scatter) {
 }
 
 void MangaUniverse::fly(const Frame& f, float dt, float real, bool in) {
+    worldDt_ = dt;
     // the row that will likely go next: the fullest of those whose gaps are open from above (several alike: their middle)
     {
         bool roof[Game::W] = {};
@@ -172,12 +174,14 @@ void MangaUniverse::fly(const Frame& f, float dt, float real, bool in) {
             great_.on = true;
             great_.th = -0.55f;
             great_.len = (float)SNAKE_N;
+            films_[BEASTS].fresh = true;
         }
     } else {
         if (!in && !great_.leaving && !(to >= 0.f && to < 1.f)) { great_.leaving = true; great_.th1 = great_.th + 0.25f; }
         great_.ph += dt;
         const V2 a = greatAt(great_.th), c = greatAt(great_.th + 0.01f);
-        great_.th += dt * (great_.leaving ? 13.f : 9.5f) * 0.01f / std::max(0.02f, len(c - a));
+        greatStep_ = (great_.leaving ? 13.f : 9.5f) * 0.01f / std::max(0.02f, len(c - a));
+        great_.th += dt * greatStep_;
         if (great_.leaving && great_.th > great_.th1 + 2.6f) { great_.on = false; great_.wait = 4.f; }
     }
     // ---- the blade and what it cut, at the song's pace but for the stroke
@@ -227,7 +231,7 @@ void MangaUniverse::clearCut(const std::vector<int>& rows) {
 }
 
 // The heights (pixels) of the blades that have just reached the height's x (pixels) this frame.
-int MangaUniverse::cutLines(float* y, float x, bool) const {
+int MangaUniverse::cutLines(float* y, float x) const {
     int n = 0;
     for (const Slash& s : slashes_) {
         if (!s.on || n >= 5 || s.t > 0.30f) continue;
@@ -238,8 +242,7 @@ int MangaUniverse::cutLines(float* y, float x, bool) const {
     return n;
 }
 
-void MangaUniverse::slice(size_t from, const float* y, int n, const V2& vel, int way, float depth) {
-    (void)depth;
+void MangaUniverse::slice(size_t from, const float* y, int n, const V2& vel, int way) {
     for (int b = 0; b <= n; b++) shards_[b].clear();
     std::vector<vec4>& spans = spans_;
     spans.clear(); // x0, x1, line
@@ -365,6 +368,42 @@ void MangaUniverse::drawPart(Part& p) {
     }
 }
 
+// A pose now and then, the picture going from the one before to it: what shows is a pose's time behind.
+template <class F> float MangaUniverse::pose(Film& f, F drawIt) {
+    f.t += worldDt_;
+    if (f.t >= POSE_S || f.fresh) {
+        f.t = f.fresh ? POSE_S * 0.618f * (float)((&f - films_) * 5 % 8) / 8.f : // (each its turn)
+              std::min(f.t - POSE_S, POSE_S * 0.99f);
+        f.cur ^= 1;
+        std::vector<Vert>& v = f.v[f.cur];
+        verts_.swap(v);
+        verts_.clear();
+        drawIt();
+        verts_.swap(v);
+        vec4& b = f.box[f.cur];
+        b = vec4(1e9f, 1e9f, -1e9f, -1e9f);
+        for (const Vert& q : v)
+            if (q.b[1] == 0 && q.p[3] != 1.f) { b.x = std::min(b.x, q.x); b.y = std::min(b.y, q.y); b.z = std::max(b.z, q.x); b.w = std::max(b.w, q.y); }
+        auto up = [&](int i) { glBindBuffer(GL_ARRAY_BUFFER, f.vbo[i]); glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(Vert), v.data(), GL_STREAM_DRAW); };
+        up(f.cur);
+        if (f.fresh || f.v[f.cur ^ 1].size() != v.size()) { f.v[f.cur ^ 1].assign(v.begin(), v.end()); f.box[f.cur ^ 1] = b; up(f.cur ^ 1); }
+        f.fresh = false;
+    }
+    return clampf(f.t / POSE_S, 0.f, 1.f);
+}
+
+vec4 MangaUniverse::extent(const Film& f, float m) const {
+    const vec4 &a = f.box[f.cur ^ 1], &b = f.box[f.cur];
+    return vec4(lerpf(a.x, b.x, m), lerpf(a.y, b.y, m), lerpf(a.z, b.z, m), lerpf(a.w, b.w, m));
+}
+
+void MangaUniverse::still(const Film& f, float m) {
+    const std::vector<Vert> &a = f.v[f.cur ^ 1], &b = f.v[f.cur];
+    const size_t n = verts_.size();
+    verts_.insert(verts_.end(), b.begin(), b.end());
+    for (size_t i = 0; i < b.size(); i++) { verts_[n + i].x = lerpf(a[i].x, b[i].x, m); verts_[n + i].y = lerpf(a[i].y, b[i].y, m); }
+}
+
 // All of them, the far ones first, over the page's drawings and under the clean paper of the game's panels.
 void MangaUniverse::monsters() {
     clip_ = OPEN;
@@ -394,52 +433,63 @@ void MangaUniverse::monsters() {
         clip_ = 0;
         return;
     }
+    shown_.clear();
     float y[8];
     int order[BEASTS];
     for (int i = 0; i < BEASTS; i++) order[i] = i;
     std::sort(order, order + BEASTS, [&](int a, int b) { return beasts_[a].size < beasts_[b].size; });
-    const float keep[4] = {cull_[0], cull_[1], cull_[2], cull_[3]}, hid[4] = {hide_[0], hide_[1], hide_[2], hide_[3]};
-    auto whole = [&](bool on) { // (what is to be cut is drawn even where it does not show: it will)
-        for (int e = 0; e < 4; e++) { cull_[e] = on ? (e < 2 ? -1e6f : 1e6f) : keep[e]; hide_[e] = on ? (e == 2 ? -1e6f : 0.f) : hid[e]; }
-    };
+    mark_ = verts_.size();
+    const float hid[4] = {hide_[0], hide_[1], hide_[2], hide_[3]}, in = 0.18f * unit_;
+    // (drawn whole even where it does not show: a cut may bring it out)
+    cull_[0] = cull_[1] = -1e6f;
+    cull_[2] = cull_[3] = 1e6f;
+    hide_[2] = -1e6f;
     for (int i : order) {
         Beast& b = beasts_[i];
         if (b.kind < 0) continue;
-        const size_t from = verts_.size();
-        const V2 q = px(b.p);
-        const int n = b.kind == PEDE ? cutLines(y, clampf(q.x, 0.f, (float)width_), true) : cutLines(y, clampf(q.x, 0.f, (float)width_), true);
-        if (n > 0) whole(true);
-        draw(b);
-        if (!n) continue;
-        whole(false);
-        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
-        for (size_t v = from; v < verts_.size(); v++)
-            if (verts_[v].b[1] == 0 && verts_[v].p[3] != 1.f) { x0 = std::min(x0, verts_[v].x); x1 = std::max(x1, verts_[v].x); y0 = std::min(y0, verts_[v].y); y1 = std::max(y1, verts_[v].y); }
-        const float in = 0.18f * unit_;
-        int m = 0;
-        for (int k = 0; k < n; k++) if (y[k] > y0 + in && y[k] < y1 - in) y[m++] = y[k];
-        if (!m || x1 < 0.f || x0 > width_ || (hid[2] > 0.f && x0 > hid[0] && x1 < hid[2] && y1 < hid[3])) continue;
-        slice(from, y, m, b.v, goneWay_, 0.f);
-        b.kind = -1;
-        b.wait = 1.6f + 2.2f * roll01();
+        Film& f = films_[i];
+        const float mix = pose(f, [&] { draw(b); });
+        const int n = cutLines(y, clampf(px(b.p).x, 0.f, (float)width_));
+        if (n > 0) {
+            const vec4 e = extent(f, mix);
+            int m = 0;
+            for (int k = 0; k < n; k++) if (y[k] > e.y + in && y[k] < e.w - in) y[m++] = y[k];
+            if (m && e.z > 0.f && e.x < width_ && !(hid[2] > 0.f && e.x > hid[0] && e.z < hid[2] && e.w < hid[3])) {
+                const size_t from = verts_.size();
+                still(f, mix);
+                slice(from, y, m, b.v, goneWay_);
+                b.kind = -1;
+                b.wait = 1.6f + 2.2f * roll01();
+                continue;
+            }
+        }
+        shown_.push_back({i, mix});
     }
     // the great one, before the others
     if (great_.on) {
-        way_[0] = greatAt(great_.th);
-        float th = great_.th;
-        for (int i = 1; i < SNAKE_N; i++) {
-            const V2 a = greatAt(th - 0.012f);
-            th -= 0.012f * STEP / std::max(0.02f, len(a - greatAt(th)));
-            way_[i] = greatAt(th);
-        }
+        Film& f = films_[BEASTS];
+        auto lay = [&](float th) {
+            way_[0] = greatAt(th);
+            for (int i = 1; i < SNAKE_N; i++) {
+                const V2 a = greatAt(th - 0.012f);
+                th -= 0.012f * STEP / std::max(0.02f, len(a - greatAt(th)));
+                way_[i] = greatAt(th);
+            }
+        };
         auto body = [&](int i0, int i1) {
             for (int pass = 0; pass < 2; pass++) { rim_ = pass == 0; org_ = {0, 0}; k_ = 1.f; serpent(way_, SNAKE_N, i0, i1, SNAKE_N, GREAT_U, great_.ph, -1.f); }
             rim_ = false;
         };
-        const int n = cutLines(y, width_ * 0.5f, true);
-        int at[16], m = 0, L = (int)great_.len;
-        if (n > 0 && great_.wait <= 0.f) {
+        auto whole = [&] { lay(great_.th); body(0, (int)great_.len - 1); };
+        const int n = great_.wait <= 0.f ? cutLines(y, width_ * 0.5f) : 0;
+        great_.wait -= worldDt_;
+        if (n > 0) {
+            // (where it shows, a little behind where it is; it stays there an instant)
+            if (!f.fresh) great_.th -= greatStep_ * (POSE_S - f.t);
+            lay(great_.th);
             const bool quadCut = n >= 4;
+            int at[16], m = 0;
+            const int L = (int)great_.len;
             for (int i = 1; i < L && m < 14; i++)
                 for (int k = 0; k < n; k++) {
                     const float a = px(way_[i - 1]).y - y[k], b = px(way_[i]).y - y[k];
@@ -450,20 +500,21 @@ void MangaUniverse::monsters() {
             int first = 0;
             while (first < m && at[first] < least) first++;
             if (first < m) {
-                whole(true);
                 for (int j = first; j < m; j++) {
                     const size_t from = verts_.size();
                     body(at[j], j + 1 < m ? at[j + 1] : L - 1);
-                    slice(from, y, n, V2{0.f, 0.f}, goneWay_, 0.f);
+                    slice(from, y, n, V2{0.f, 0.f}, goneWay_);
                 }
-                if (least == 0) { const size_t from = verts_.size(); body(0, at[first]); slice(from, y, n, V2{0.f, 0.f}, goneWay_, 0.f); great_.on = false; great_.wait = 5.f; }
+                if (least == 0) { const size_t from = verts_.size(); body(0, at[first]); slice(from, y, n, V2{0.f, 0.f}, goneWay_); great_.on = false; great_.wait = 5.f; }
                 else great_.len = (float)at[first];
-                whole(false);
             }
+            f.fresh = true;
             if (great_.on) great_.wait = 0.4f; // (once a stroke)
-        } else great_.wait -= 1.f / 60.f;
-        if (great_.on) body(0, (int)great_.len - 1);
+        }
+        if (great_.on) { const float mix = pose(f, whole); shown_.push_back({BEASTS, mix}); }
     }
+    for (int e = 0; e < 4; e++) hide_[e] = hid[e];
+    cullNone();
     for (Part& p : parts_) if (p.on) drawPart(p);
     org_ = {0, 0};
     k_ = 1.f;
