@@ -1,10 +1,10 @@
 // The game's logo (menulook.hpp): a banded blue planet, flat, and four pieces of the game going slowly round it and turning a
 // little on themselves, two short pointed lines of its colour behind each. Everything stands apart: a gap round what is in
-// front of something else, through which the menu's ground shows, and darker lines between the blocks of a piece. Modelled in
+// front of something else, through which the menu's ground shows; the blocks have darker edges. Modelled in
 // 3D and seen straight on from a little above; all of it a function of the time alone.
-// Nothing in it is guessed from pixels: a piece is its few visible faces, laid flat on the CPU (parallelograms, each knowing
-// what its edges meet), and one pass on the screen works out the distances to them: every edge, gap and line is exact and
-// smooth at any size and any moment.
+// The pieces are blocks in 3D, each face with a darker border along its four sides, in its plane: what one sees of the edges
+// follows from that alone. Their visible faces are laid flat on the CPU (parallelograms, the nearest first), and one pass on the
+// screen works out how much of each pixel each covers: exact and smooth at any size and any moment.
 #include <algorithm>
 #include <cmath>
 
@@ -17,7 +17,6 @@ constexpr float CELL = 37.f;                               // a block of a piece
 constexpr float TILT = -0.28f, LEAN = 0.34f;               // turned in the picture; how much of the way's top is seen (radians)
 constexpr float SPEED = 0.24f, SPIN = 0.30f;               // radians a second: round the planet; round themselves
 constexpr float TRAIL = 1.1f;                              // how far behind a piece its lines go (radians)
-constexpr float LINE = 6.f;                                // the lines between a piece's blocks
 constexpr int FACES = 12;                                  // the most a piece shows
 
 const char* LOGO_FS = R"(#version 330 core
@@ -26,11 +25,10 @@ uniform vec4 uAt;                      // a point's place: units from the middle
 uniform vec4 uView;                    // cos, sin of the tilt, cos, sin of the lean
 uniform vec4 uAxes[8];                 // each piece: half a block's three sides as seen (along, up; away, free)
 uniform vec4 uFace[48];                // its faces, the nearest blocks' first: the middle, which one (0 up, 1 away, 2 along), its block's rank
-uniform vec4 uEdge[48];                // what each of a face's sides meets (+a, -a, +b, -b): the line's half width there; < 0: its block ends there, the line's if another goes on behind
 uniform vec4 uGo[4];                   // each piece: its place on the way (an angle), its lines' length, its share of full size, its faces
 uniform vec4 uPiece[4];                // each piece: its middle, its depth, how far it reaches
 uniform vec2 uCome;                    // the planet: its radius, how much of it
-const float TAU = 6.2831853, WAY = 272.0, GAP = 10.0, LINE = 6.0; // (GAP: round what is in front)
+const float TAU = 6.2831853, WAY = 272.0, GAP = 10.0, EDGE = 0.16; // (GAP: round what is in front; EDGE: a face's border, in half its side)
 float px;                              // a pixel, in units
 vec3 toneOf(int i) { return i == 0 ? vec3(1.0, 0.72, 0.05) : i == 1 ? vec3(1.0, 0.30, 0.60) : i == 2 ? vec3(0.02, 0.76, 0.52) : vec3(0.68, 0.38, 1.0); }
 float cover(float d) { return clamp(0.5 - d / px, 0.0, 1.0); } // (d: the distance to an edge, < 0 inside)
@@ -41,70 +39,30 @@ void sides(int i, int f, out vec2 a, out vec2 b) {
     vec2 x = uAxes[i * 2].xy, y = uAxes[i * 2].zw, z = uAxes[i * 2 + 1].xy;
     if (w == 0) { a = x; b = z; } else if (w == 1) { a = x; b = y; } else { a = y; b = z; }
 }
-// a piece at p: x the distance to it (outside; 0 within), y how much of the pixel it covers, z how much of that a line does
+// a piece at p: x the distance to it (outside; 0 within), y how much of the pixel it covers, z how much of that its borders do
 vec3 pieceAt(int i, vec2 p) {
-    int n0 = i * 12, n = int(uGo[i].w + 0.5), front = -1;
-    float away = 1e3, all = 0.0, near = 1e3;
+    int n0 = i * 12, n = int(uGo[i].w + 0.5);
+    float away = 1e3, all = 0.0, plain = 0.0;
     for (int k = 0; k < n; k++) {
         int f = n0 + k;
         vec2 a, b, q = p - uFace[f].xy;
         sides(i, f, a, b);
         float det = cross2(a, b), size = abs(det);
         if (size < 1e-4) continue;
-        vec2 uv = vec2(cross2(q, b), cross2(a, q)) / det; // (-1 .. 1 across it)
-        float in_ = min((1.0 - abs(uv.x)) * size / length(b), (1.0 - abs(uv.y)) * size / length(a)), d = -in_;
-        if (in_ < 0.0) d = min(min(segment(q, a - b, a + b), segment(q, -a - b, b - a)), min(segment(q, b - a, a + b), segment(q, -a - b, a - b)));
-        all += cover(d);
-        away = min(away, max(d, 0.0));
-        // the one seen there: the first it is in, else (on the piece's very edge) the nearest
-        if (in_ >= 0.0 ? near > 0.0 : d < near) { front = f; near = in_ >= 0.0 ? 0.0 : d; }
+        vec2 uv = abs(vec2(cross2(q, b), cross2(a, q)) / det), half_ = size / vec2(length(b), length(a)); // (0 its middle, 1 its sides; from one to the other)
+        vec2 in_ = (1.0 - uv) * half_;
+        if (min(in_.x, in_.y) < 0.0)
+            away = min(away, min(min(segment(q, a - b, a + b), segment(q, -a - b, b - a)), min(segment(q, b - a, a + b), segment(q, -a - b, a - b))));
+        else away = 0.0;
+        // what it covers of the pixel, no more than what those before it leave (no more than its width, when it is thinner)
+        vec2 c = min(clamp(0.5 + in_ / px, 0.0, 1.0), 2.0 * half_ / px);
+        vec2 e = min(clamp(0.5 + (in_ - EDGE * half_) / px, 0.0, 1.0), 2.0 * (1.0 - EDGE) * half_ / px); // (within its border)
+        float whole = c.x * c.y, seen = min(whole, 1.0 - all);
+        if (whole <= 0.0) continue;
+        all += seen;
+        plain += seen * min(e.x * e.y / whole, 1.0);
     }
-    if (front < 0 || all <= 0.0) return vec3(away, 0.0, 0.0);
-    float line = 0.0, rank = uFace[front].w;
-    for (int k = 0; k < n; k++) {
-        int f = n0 + k;
-        if (uFace[f].w > rank) break; // (behind it)
-        bool own = f == front;
-        if (!own && uFace[f].w == rank) continue;
-        vec2 a, b, q = p - uFace[f].xy;
-        sides(i, f, a, b);
-        for (int e = 0; e < 4; e++) {
-            float w = uEdge[f][e];
-            if (w == 0.0 || (w > 0.0 && !own)) continue;
-            vec2 u = e < 2 ? (e == 0 ? a : -a) : (e == 2 ? b : -b), v = e < 2 ? b : a; // the side's middle, half of it
-            float d = segment(q, u - v, u + v);
-            if (w < 0.0) {
-                float edge = d;
-                if (own) {
-                    // (on the front one, only the share of the pixel its edge leaves to a block behind)
-                    if (d > 0.5 * px) continue;
-                    vec2 m = normalize(vec2(v.y, -v.x));
-                    vec2 beyond = p + (dot(m, u) < 0.0 ? -m : m) * (d + 0.5 * px);
-                    bool more = false;
-                    for (int j = k + 1; j < n && !more; j++) {
-                        int g = n0 + j;
-                        if (uFace[g].w <= uFace[f].w) continue;
-                        vec2 c, h, r = beyond - uFace[g].xy;
-                        sides(i, g, c, h);
-                        vec2 at = vec2(cross2(r, h), cross2(c, r)) / max(abs(cross2(c, h)), 1e-4);
-                        more = max(abs(at.x), abs(at.y)) < 1.0;
-                    }
-                    if (more) line = max(line, min(cover(edge), -w / px));
-                    continue;
-                }
-                // a side its block ends at, before another of the piece's: half a line, that one's, the front one whole.
-                // It turns the corner only where that block's outline does
-                float along = dot(q - u, v) / dot(v, v), past = (abs(along) - 1.0) * length(v);
-                int at = e < 2 ? (along > 0.0 ? 2 : 3) : (along > 0.0 ? 0 : 1);
-                if (uEdge[f][at] >= 0.0) d = max(d, past - w); // (past the end: none; -w: the width taken off below)
-                w = -w;
-                line = max(line, min(min(cover(d - w), w / px), 0.5 + edge / px));
-                continue;
-            }
-            line = max(line, min(cover(d - w), 2.0 * w / px));
-        }
-    }
-    return vec3(away, min(all, 1.0), line);
+    return vec3(away, all, all > 0.0 ? 1.0 - plain / all : 0.0);
 }
 void main() {
     vec2 q = uAt.xy + gl_FragCoord.xy * uAt.zw, p = vec2(q.x * uView.x + q.y * uView.y, q.y * uView.x - q.x * uView.y);
@@ -175,7 +133,7 @@ void MenuLook::logo(float cx, float cy, float s, float opening) {
     auto flat = [&](const vec3& w) { return vec2{w.x, dot(w, DOWN)}; };
     static const vec2 BLOCKS[4][4] = {{{-1, -0.4f}, {0, -0.4f}, {1, -0.4f}, {0, 0.6f}}, {{-1, -0.4f}, {0, -0.4f}, {1, -0.4f}, {1, 0.6f}},
                                       {{-0.5f, -0.5f}, {0.5f, -0.5f}, {-0.5f, 0.5f}, {0.5f, 0.5f}}, {{-1, -0.5f}, {0, -0.5f}, {0, 0.5f}, {1, 0.5f}}}; // T, L, O, S
-    struct Seen { float axes[8], face[FACES][4], edge[FACES][4], go[4], at[4]; } seen[4] = {};
+    struct Seen { float axes[8], face[FACES][4], go[4], at[4]; } seen[4] = {};
     for (int i = 0; i < 4; i++) { // T, S, L, O one after the other on the way
         static const float TURN[4] = {0.f, 2.f, 3.f, 1.f};
         Seen& q = seen[i];
@@ -213,37 +171,17 @@ void MenuLook::logo(float cx, float cy, float s, float opening) {
                 const vec2 c = flat(at + m[2] * (b.x * s1) + m[0] * (b.y * s1) + m[f] * (h * (float)sf));
                 const float face[4] = {c.x, c.y, (float)f + 0.5f, (float)rank};
                 std::copy(face, face + 4, q.face[n]);
-                static const int SIDES[3][2] = {{2, 1}, {2, 0}, {0, 1}}; // (the shader's a and b)
-                for (int e = 0; e < 4; e++) {
-                    const int k = SIDES[f][e / 2], sk = e % 2 ? -1 : 1;
-                    int u[3] = {}, w[3] = {};
-                    u[k] = sk;
-                    for (int l = 0; l < 3; l++) w[l] = u[l] + g[l];
-                    const bool beside = k != 1 && has(b, u[2], u[0]), over = k != 1 && f != 1 && has(b, w[2], w[0]);
-                    const float faces = (float)sk * to[k]; // (> 0: that way is turned to us)
-                    float other = 0.f, half = 0.f;         // how much the face met there is turned to us
-                    if (beside && over) other = -faces;    // a wall standing on it
-                    else if (beside) other = std::fabs(to[f]); // the same face of the next block
-                    else if (faces > 0.f) other = faces;   // round its own block's corner
-                    // (thinner as a face is seen from its side, none on a sliver; the same where its block ends, so that nothing
-                    // jumps as that side comes round)
-                    if (other > 0.f) half = std::min(other, std::fabs(to[f]));
-                    else if (!beside && faces <= 0.f) half = -std::min(-faces, std::fabs(to[f]));
-                    half = std::copysign(0.5f * LINE * grow * ss(0.10f, 0.42f, std::fabs(half)), half);
-                    q.edge[n][e] = half;
-                }
                 n++;
             }
         }
         q.go[3] = (float)n;
     }
     std::sort(seen, seen + 4, [](const Seen& a, const Seen& b) { return a.at[2] > b.at[2]; }); // (the nearest first)
-    float axes[32], face[4 * FACES * 4], edge[4 * FACES * 4], go[16], at[16];
+    float axes[32], face[4 * FACES * 4], go[16], at[16];
     for (int i = 0; i < 4; i++) {
         const Seen& q = seen[i];
         std::copy(q.axes, q.axes + 8, axes + i * 8);
         std::copy(&q.face[0][0], &q.face[0][0] + FACES * 4, face + i * FACES * 4);
-        std::copy(&q.edge[0][0], &q.edge[0][0] + FACES * 4, edge + i * FACES * 4);
         std::copy(q.go, q.go + 4, go + i * 4);
         std::copy(q.at, q.at + 4, at + i * 4);
     }
@@ -259,7 +197,6 @@ void MenuLook::logo(float cx, float cy, float s, float opening) {
     ugl::set4f(logoP_, "uView", std::cos(TILT), std::sin(TILT), cl, sl);
     glUniform4fv(ugl::U(logoP_, "uAxes"), 8, axes);
     glUniform4fv(ugl::U(logoP_, "uFace"), 4 * FACES, face);
-    glUniform4fv(ugl::U(logoP_, "uEdge"), 4 * FACES, edge);
     glUniform4fv(ugl::U(logoP_, "uGo"), 4, go);
     glUniform4fv(ugl::U(logoP_, "uPiece"), 4, at);
     ugl::set2f(logoP_, "uCome", GLOBE * lerpf(0.92f, 1.f, come), come);
