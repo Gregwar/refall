@@ -417,7 +417,7 @@ void DocksUniverse::syncIds(const Game& g) {
     for (int y = Game::H - 1; y >= 0; y--)
         for (int x = 0; x < Game::W; x++) {
             if (g.cell(x, y).type < 0 || ids_[y][x]) continue;
-            const int id = nextId_++, type = g.cell(x, y).type;
+            const int id = nextId_++;
             int group[4][2], n = 0;
             group[n][0] = x; group[n][1] = y; n++;
             ids_[y][x] = id;
