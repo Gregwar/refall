@@ -1,54 +1,22 @@
-// SWISS POSTER: a vintage travel poster in flat design, its landscape travelling by in parallax behind the well.
+// SWISS POSTER: a vintage travel poster that is a real country, and a little red train living in it.
 //
-// One world: the landscape of a mid-century travel poster, all flat shapes with crisp edges (no photographic
-// shading, a faint print grain), in seven depths. A flat sky gradient with a sun and its pale halos and flat clouds
-// in three bands; a far range of peaks, each face lit or in shade, snow above a jagged snow line with rock showing
-// through in flat patches, in massifs and gaps (the high massifs carry their glaciers lower); hero peaks (a snow
-// horn, or a pale limestone tooth with cliff streaks and grass on its lower slopes); two nearer ranges in receding
-// tones (aerial perspective: the farther, the paler, with a mist at their feet in the misty scenes); a lake with
-// long glints and the sun's path on the water (everywhere in the lake scenes, in stretches elsewhere: between them
-// its shore runs back in perspective and a valley floor of fields takes over); a meadow dotted with flowers and
-// darker patches of grass; a foreground hill with big firs. No lettering on the poster.
+// One world (world.cpp), true geometry drawn in the flat manner of a mid-century poster: few flat tones a form, cut
+// along crisp edges, flat cast shadows, each form in one haze. A lake that mirrors it, a village on its shore, a gorge
+// and its stone viaduct, a hill with a chapel the line winds up to, a high shelf under snowy peaks. No lettering.
 //
-// The camera travels to the right, steadily and forever, every depth at its share of the travel (sky 3 %, far range
-// 8 %, then 16, 26, 38, 60 and 100 % for the foreground): a slow drift when calm, a little faster at mid and peak,
-// much faster in a drop; the speed follows the eased level and drop light and eases once more, so it never jerks.
-// The scenery loops, every depth periodic in x (its noises' lattices wrap at its period: 120 to 140 units for the
-// ranges, 384 for the meadow, 576 for the foreground, many screen widths), and it changes as it goes: the meadow is a
-// sequence of 16 stretches of 24 units in an order of the song's own (a village opens it), each lifting or sinking
-// the ground and blended smoothly into the next: a village of chalets and houses (gable fronts lit, long sides in
-// shade, red roof slabs, windows, a church with a clock and a spire) among cypresses and firs with a winding path
-// down from it, a hamlet, a pasture with a hut, a forest, a valley with a river winding out of its floor, a valley
-// spanned by a stone viaduct with a little train crossing it now and then, a chapel on a hill with a road zigzagging
-// up, a pass with its switchbacks and a hut. Everything casts a flat shadow away from the sun. The clouds drift on
-// their own, each band at its speed, and loop too; the trees' tips sway in the wind; the sun stands still.
+// The line is a loop: the viaduct over the gorge, the spiral, the shelf, a tunnel down to the lake, the shore, a tunnel
+// up to the gorge. In the calm the view is a composed poster, almost still, held some half a minute, then another. Each
+// cleared row leaves the well as a coach painted with its ten cells and flies to its place in the train; a quad's four
+// send up a balloon in their colors too. Both stay: by the end the train winds all round the hill.
 //
-// The well stands on a calm paper panel (the poster's own paper, nearly opaque) with two side rules and a baseline;
-// the hold and next previews on small paper plates, the bonus gauge (the host's ring) on a paper disc. The pieces are
-// flat, crisp color blocks taken from the scene's palette: one clean shape per piece (its cells merge, a narrow
-// gutter around it), the falling piece exactly a locked one, the ghost a fine outline.
+// The drop: the train is timed (MusicState::toDrop) to reach the tunnel under the gorge as it comes; the camera goes
+// down to it, enters the tunnel with it, and bursts out over the valley on the first beat; it rides along for the
+// whole section, round the spiral, and goes back to a composed view after it.
 //
-// Staging: calm is a hazier, softer light; mid and peak clear it, a peak warms it a little. The drop look holds only
-// while the song plan's DROP section lasts (music.inDrop): the whole scene turns to the golden hour in about two
-// seconds (and back over a few seconds after): every color leans toward its golden-hour tone (a peach and rose sky
-// over a gold horizon, rosy-violet far ranges, mauve then amber nearer ones, pink-gold snow, warm walls, the windows
-// lit, the trees' sunny sides catching an orange rim), the sun sinks low among the ranges and grows, throwing strong
-// flat rays across the sky, a rim of light runs along the ridges' sunny faces, the cast shadows stretch long away
-// from the sun, a light sweeps across the layers on the drop's start. The travel speeds up (about four times the
-// calm drift) and the view pushes in, breathing over four bars (each depth scaled by its parallax share: the
-// foreground most), eased in and out with its light; the clouds speed up, the pieces' colors
-// deepen, and flocks of birds cross the sky every two bars (a big flock rises from both sides on the downbeat). A
-// cleared row closes into a flat bar and slides out of the well sideways in 0.3 s, and a small flock of birds takes
-// off from the meadow on one side and flies away outward (more birds for more lines).
-// Slow motion stills the scene (the pan, the clouds and the birds slow down) and cools its light.
-// Game over slides the stack out row by row from the top. Before a song the poster is laid out depth by depth: each
-// range, the meadow, then the foreground slides up into place, back to front, under the sky; after it they sink away
-// again, front to back, and the sky goes to dusk.
+// The well stands on the poster's own paper, nearly opaque, with two side rules and a baseline. The pieces are its
+// coaches' panels: flat color, one clean shape a piece, a pale lining inside its edge; the ghost is an outline.
 //
-// Cost: one full-screen pass for the landscape (a few dozen elements tested per pixel), the board, plates and birds as
-// instanced flat shapes.
-//
-// Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
+// Layout contract: the board is drawn in a flat orthographic view at the reference camera's scale.
 #include "universes/swiss/swiss.hpp"
 
 #include <algorithm>
@@ -72,127 +40,14 @@ const unsigned char FONT_REG[] = {
 };
 
 namespace shaders = swiss_shaders;
-using ugl::set1f;
-using ugl::set1i;
+using swiss::hex;
+using swiss::Poster;
+using swiss::POSTER_COUNT;
 using ugl::set2f;
-using ugl::set3f;
-using ugl::set4f;
-
-vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
-
-// A poster: its palette, its pieces, its scene.
-struct VariantDef {
-    const char* name;
-    unsigned skyTop, skyBot, haze, cloud, sun;
-    unsigned snow, snowSh, rock, rockSh;
-    unsigned mid1, mid2, mid3;
-    unsigned heroLit, heroSh, heroGrass;
-    unsigned lake, lakeLit;
-    unsigned meadow, meadowLit, meadowDk, fg, dot;
-    unsigned path, wall, wallSh, roof, roofSh, timber, window;
-    unsigned tree, treeLit, tree2, tree2Lit;
-    unsigned paper, ink, accent;
-    unsigned pieces[7];       // I O T S Z J L
-    float farBase, snowLine, farHeight, round; // the far range
-    int hero;                 // 0 none, 1 snow horn, 2 limestone
-    float lakeY, mist;        // lake level (-99: none), mist at the ranges' feet
-    int village;              // 0 a hut or two, 1 a village of houses and chalets, 2 a village of chalets
-    int hasPath;
-    float cloudFlat, cloudCover;
-    float meadowY, fgY, midH;
-    float sunX, sunY, sunR;   // the sun: x as a share of the half width on the hero's side, height, radius
-    int trees;                // 0 cypresses and firs, 1 firs, 2 larches and firs
-};
-
-const VariantDef VARIANTS[] = {
-    // Blue and white peaks over a green meadow, a village of red roofs, a church tower, cypresses (the reference).
-    {"ALPINE VILLAGE",
-     0x4f9fdc, 0xd8edf6, 0xbad9ee, 0xf7fbfe, 0xfff7dc,
-     0xfafcfd, 0xa9cbe8, 0x3f84c8, 0x28609f,
-     0x4a86c0, 0x336fa8, 0x285f8c,
-     0xf3ead2, 0xa9b9c6, 0x5aa83c,
-     0x3d8cc8, 0xd5ecf6,
-     0x5ab43d, 0x86cc4a, 0x3d8c33, 0x47a23a, 0xf6f6e2,
-     0xf3e9c8, 0xf6f2e6, 0xbcb6d2, 0xd8262c, 0x9b1c24, 0x5b2e24, 0x3b2c33,
-     0x1f5848, 0x2f7a58, 0x2a6b3f, 0x3d8a4a,
-     0xf5f2e9, 0x16233a, 0xd8262c,
-     {0x2f6fb5, 0xe2a62a, 0xd8262c, 0x4ea83a, 0x1d3d6b, 0x2f8f86, 0x7b4630},
-     4.0f, 5.5f, 6.5f, 0.0f, 1, -99.f, 0.15f, 1, 1, 0.0f, 0.42f, -4.4f, -9.0f, 5.0f, 0.62f, 9.8f, 0.85f, 0},
-    // Teal and green: misty ridges, a lake, a pale limestone peak, firs, a yellow path, long cloud bands.
-    {"GRAND SOM",
-     0x3f9a92, 0xf2e7b4, 0xcae3c6, 0xdcefd6, 0xfff3c4,
-     0xa8d4c3, 0x8cc2b4, 0x83bcab, 0x6eac9e,
-     0x5aa596, 0x428e80, 0x2f7668,
-     0xefdda2, 0xb9c197, 0x92c247,
-     0x9fd0c2, 0xeef5e0,
-     0x9cc43f, 0xc8d659, 0x6ea438, 0x5f9c3a, 0xeedb7e,
-     0xe9c04a, 0xf0e8d0, 0xb7b89a, 0xc8552e, 0x8e3a22, 0x5a3a28, 0x3a3a30,
-     0x2b6a4a, 0x3f8c58, 0x245c40, 0x357a50,
-     0xf4f1df, 0x1d3a36, 0xe0662c,
-     {0x2a8f86, 0xe8b53a, 0xe0662c, 0x6aa636, 0x2b5f4a, 0x3a78a8, 0x8a5a3a},
-     2.4f, 99.f, 5.0f, 0.8f, 2, -1.6f, 0.55f, 0, 1, 1.0f, 0.62f, -4.2f, -8.9f, 4.6f, -0.62f, 9.0f, 1.1f, 1},
-    // An indigo dusk over a lake: rose snow, violet ranges, the sun's path on the water, lit windows.
-    {"LAKE AT DUSK",
-     0x2c3a72, 0xf4b277, 0xd99a8c, 0xf2a58c, 0xffe2a8,
-     0xf6cdbf, 0x9c88b8, 0x705f95, 0x584c82,
-     0x5e4f88, 0x483f71, 0x37305b,
-     0xf3ead2, 0xa9b9c6, 0x5aa83c,
-     0x6d5b8e, 0xf7c48a,
-     0x3c5c52, 0x557862, 0x2c4640, 0x263c3a, 0x86a088,
-     0xc9a98a, 0xddc8c8, 0x8f7e9e, 0xa83e45, 0x6e2a3a, 0x3e2b36, 0xffcf74,
-     0x1e3030, 0x2e4644, 0x1e3030, 0x2e4644,
-     0xf6eee4, 0x2a2342, 0xe86a52,
-     {0x3d4f96, 0xf0b44a, 0xe86a52, 0x2f8a86, 0x7a4a8a, 0xd987a0, 0x4a4070},
-     2.6f, 7.6f, 6.0f, 0.3f, 0, -2.2f, 0.35f, 1, 0, 1.0f, 0.5f, -5.0f, -9.2f, 4.0f, 0.72f, 5.6f, 1.6f, 0},
-    // Ochre meadows, orange larches, brown chalets under the first snow.
-    {"AUTUMN VALLEY",
-     0x7fb9d6, 0xf5e3bf, 0xe4d4bd, 0xfbf3e4, 0xfff1cc,
-     0xfbfaf6, 0xbac4dd, 0x8f86a8, 0x6f6b92,
-     0x8c819e, 0x72708c, 0x5d6a62,
-     0xf3ead2, 0xa9b9c6, 0x5aa83c,
-     0x3d8cc8, 0xd5ecf6,
-     0xd7a53f, 0xe8c45c, 0xb07a2e, 0xa8692c, 0xf6e2a6,
-     0xf3e6c8, 0xf2e7d2, 0xc0aa9a, 0x8a3a26, 0x5c2618, 0x6a3420, 0x3a2620,
-     0x2f4f3a, 0x456a4a, 0xd8682a, 0xec8f3a,
-     0xf6f0e3, 0x2e2420, 0xc8482a,
-     {0x4f6f9a, 0xe6b43a, 0xc4482a, 0x7f8a3a, 0x6a3f2a, 0xe8892a, 0x8a4a6a},
-     3.6f, 8.0f, 6.2f, 0.1f, 1, -99.f, 0.2f, 2, 1, 0.3f, 0.36f, -4.5f, -9.0f, 4.6f, 0.5f, 8.6f, 1.0f, 2},
-    // Snow everywhere at dawn: white meadows, chalets under snowy roofs, dark firs, a pink horizon.
-    {"WINTER MORNING",
-     0x86b5df, 0xf1e5e2, 0xd8e2ee, 0xffffff, 0xfff4e2,
-     0xffffff, 0xb0c8e4, 0x5f86b4, 0x48709f,
-     0xa2bad7, 0x86a2c4, 0x6f8db1,
-     0xf3ead2, 0xa9b9c6, 0x5aa83c,
-     0x3d8cc8, 0xd5ecf6,
-     0xf2f6fb, 0xffffff, 0xc6d6e9, 0xe4edf7, 0xd2dfee,
-     0xc3d1e4, 0xf1e4cf, 0xa9a3bd, 0xfafcff, 0xb5c7dd, 0x6b3a2a, 0xffc85a,
-     0x24463f, 0x3c6a5c, 0x24463f, 0x3c6a5c,
-     0xf3f6f9, 0x1c2b44, 0xd23a3a,
-     {0x4f9ad0, 0xe2a63a, 0xd23a3a, 0x2f8a6a, 0x24406e, 0x7a3f6a, 0x5f6f86},
-     3.0f, 3.0f, 6.5f, 0.0f, 1, -99.f, 0.25f, 2, 1, 0.2f, 0.25f, -4.5f, -9.0f, 4.6f, -0.55f, 6.8f, 1.1f, 1},
-};
-constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
 // The gutter around a piece (board units, each side), the clear's slide (seconds).
 constexpr float GAP = 0.055f;
 constexpr float WIPE_S = 0.3f;
-// Each depth's share of the pan: sky, far range, hero and first range, second, third and lake, meadow, foreground.
-constexpr float DEPTH[7] = {0.03f, 0.08f, 0.16f, 0.26f, 0.38f, 0.6f, 1.0f};
-// Each depth's loop (its units; the shader's lattices wrap there): the sky's clouds loop band by band.
-constexpr float PERIOD[7] = {0.f, 120.f, 130.f, 110.f, 140.f, 384.f, 576.f};
-constexpr float P_FG = 576.f;
-
-float ease(float t) {
-    t = saturate(t);
-    return t * t * t * (t * (t * 6.f - 15.f) + 10.f);
-}
-
-vec3 saturateColor(const vec3& c, float k) {
-    const float l = ugl::luma(c);
-    const vec3 o = vec3(l) + (c - vec3(l)) * (1.f + k);
-    return {saturate(o.x), saturate(o.y), saturate(o.z)};
-}
-
 } // namespace
 
 // =====================================================================================================
@@ -201,7 +56,6 @@ vec3 saturateColor(const vec3& c, float k) {
 
 bool SwissUniverse::init(int width, int height) {
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "swiss shapes");
-    progLand_ = ugl::program(ugl::FULLSCREEN_VS, shaders::LAND_FS, "swiss landscape");
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
@@ -220,8 +74,11 @@ bool SwissUniverse::init(int width, int height) {
         glVertexAttribDivisor(1 + i, 1);
     }
     glBindVertexArray(0);
+    const bool ok = initCountry();
+    trainOf(2);
+    mix();
     resize(width, height);
-    return progShape_ && progLand_ && glGetError() == GL_NO_ERROR;
+    return progShape_ && ok && glGetError() == GL_NO_ERROR;
 }
 
 void SwissUniverse::resize(int width, int height) {
@@ -234,20 +91,23 @@ void SwissUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     unitPx_ = height_ / (2.f * hh);
-    // the landscape at the world's share of the resolution (worldScale), upscaled under the paper and the game
+    // the country at the world's share of the resolution (worldScale), upscaled under the paper and the game
     wH_ = worldLines(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
-    if (wW_ != width_ || wH_ != height_) landT_.create(wW_, wH_);
-    else landT_.destroy();
-    composeScene();
+    worldMs_.create(wW_, wH_, 4, GL_RGBA8);
+    worldT_.create(wW_, wH_);
+    if (upright_ != layout::compact || views_.empty()) {
+        composeViews();
+        layChase();
+    }
+    upright_ = layout::compact;
 }
 
 SwissUniverse::~SwissUniverse() {
-    for (GLuint p : {progShape_, progLand_}) glDeleteProgram(p);
+    glDeleteProgram(progShape_);
     glDeleteVertexArrays(1, &shapeVao_);
+    freeCountry();
     for (GLuint b : {quadVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
-    if (cullTex_) glDeleteTextures(1, &cullTex_);
-    landT_.destroy();
 }
 
 // =====================================================================================================
@@ -257,329 +117,43 @@ SwissUniverse::~SwissUniverse() {
 void SwissUniverse::setSong(const SongLook& t, float seconds) {
     (void)seconds;
     int v;
-    if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
+    if (t.variant >= 0) v = t.variant % POSTER_COUNT;
     else {
         float h = std::fmod(t.hue / TAU, 1.f);
         if (h < 0) h += 1.f;
         static const int BRIGHT[3] = {0, 1, 3}, DARK[2] = {2, 4};
         if (t.hasSong && t.minor && t.brightness < 0.45f) v = DARK[(int)(h * 2) % 2];
         else v = BRIGHT[(int)(h * 3) % 3];
-        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % VARIANT_COUNT;
+        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % POSTER_COUNT;
     }
     variant_ = v;
     seed_ = t.seed ? t.seed : 1;
     rng_ = Rng(seed_ ^ 0x5A155ull);
-    composeScene();
+    mix();
 }
 
 void SwissUniverse::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     (void)impact;
+    (void)seconds;
     level = std::clamp(level, 0, 2);
-    if (!hasLevel_ || seconds < 0.1f) {
-        hasLevel_ = true;
-        level_ = level;
-        lv_ = lvFrom_ = lvTo_ = (float)level;
-        lvT_ = 1.f;
-        return;
-    }
+    if (!hasLevel_) lv_ = (float)level;
+    hasLevel_ = true;
     level_ = level;
-    lvFrom_ = lv_;
-    lvTo_ = (float)level;
-    lvT_ = 0.f;
-    lvDur_ = std::clamp(seconds, 1.f, 5.f);
-}
-
-// The drop's downbeat: a big flock rises from both sides (only if this is a real DROP section: see render).
-void SwissUniverse::drop(float strength) {
-    (void)strength;
-    dropHit_ = true;
 }
 
 vec2 SwissUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
 TransitionHints SwissUniverse::hints() const {
-    const VariantDef& V = VARIANTS[variant_];
+    const Poster& V = poster();
     TransitionHints h;
-    const vec3 bg = lerp(hex(V.skyTop), hex(V.skyBot), 0.55f);
+    const vec3 bg = hex(V.skyMid);
     h.background = ugl::toLinear(bg);
     h.ink = ugl::toLinear(hex(V.ink));
     h.accent = ugl::toLinear(hex(V.accent));
     h.light = ugl::luma(bg) > 0.4f;
     h.styles = TS_TILES | TS_CURTAIN | TS_REBUILD;
     return h;
-}
-
-// =====================================================================================================
-// The scene
-// =====================================================================================================
-
-// The meadow's stretches, the roads and rivers, the village and the trees, in each depth's own units along its loop
-// (sorted far to near: drawn in order). The stretches follow each other in an order of the song's own; each variant
-// keeps its palette and season.
-void SwissUniverse::composeScene() {
-    const VariantDef& V = VARIANTS[variant_];
-    Rng r(seed_ ^ 0xA1F5ull ^ ((uint64_t)variant_ << 32));
-    std::vector<El> m, fg;
-    roads_.clear();
-    auto treeKind = [&](bool nearVillage) -> float {
-        if (V.trees == 0) return nearVillage && r.chance(0.6f) ? 4.f : 3.f;
-        if (V.trees == 2) return r.chance(0.55f) ? 6.f : 3.f;
-        return 3.f;
-    };
-    auto tree = [&](float x, float d0, float d1, float s0, float s1, bool nearVillage) {
-        m.push_back({x, r.range(d0, d1), r.range(s0, s1), treeKind(nearVillage)});
-    };
-    auto houseKind = [&](float pChalet) { return V.village == 2 || r.chance(pChalet) ? 0.f : 1.f; };
-    // The order: a village first (the poster opens on it), then a shuffle of the other stretches, no two alike in a
-    // row.
-    std::vector<int> order = {ST_VILLAGE};
-    {
-        std::vector<int> bag = {ST_PASTURE, ST_FOREST, ST_VALLEY, ST_VIADUCT, ST_CHAPEL, ST_PASS, ST_HAMLET, ST_VILLAGE,
-                                ST_FOREST, ST_PASTURE, ST_HAMLET, ST_VALLEY, ST_CHAPEL, ST_FOREST, ST_PASS};
-        for (int tries = 0; tries < 200; tries++) {
-            for (int k = (int)bag.size() - 1; k > 0; k--) std::swap(bag[k], bag[r.irange(0, k)]);
-            bool ok = bag.front() != ST_VILLAGE && bag.back() != ST_VILLAGE;
-            for (size_t k = 1; k < bag.size(); k++) ok = ok && bag[k] != bag[k - 1];
-            if (ok) break;
-        }
-        order.insert(order.end(), bag.begin(), bag.end());
-    }
-    for (int k = 0; k < STRETCHES; k++) {
-        const int st = order[k];
-        const float c = ST_ORIGIN + (k + 0.5f) * SPAN; // the stretch's middle, meadow units
-        static const float LIFT[] = {0.f, 0.5f, 0.3f, 0.7f, -2.3f, -2.2f, 2.0f, 1.3f};
-        lift_[k] = LIFT[st] + r.range(-0.15f, 0.15f);
-        switch (st) {
-        case ST_VILLAGE:
-        case ST_HAMLET: {
-            const bool big = st == ST_VILLAGE && V.village > 0;
-            if (V.village == 0) { // the pasture's huts
-                m.push_back({c + r.range(-1.f, 1.f), 0.5f, 0.8f, 0.f});
-                if (r.chance(0.6f)) m.push_back({c + r.range(2.f, 3.f), 0.9f, 0.7f, 0.f});
-                for (int i = 0; i < 4; i++) tree(c + (i & 1 ? 1.f : -1.f) * r.range(4.f, 8.f), 0.1f, 1.2f, 0.55f, 0.85f, false);
-                break;
-            }
-            const int nBack = big ? r.irange(4, 5) : 2, nFront = big ? r.irange(3, 4) : r.irange(1, 2);
-            float x = c - (big ? 4.2f : 2.4f);
-            for (int i = 0; i < nBack; i++) {
-                x += r.range(1.2f, 1.8f);
-                m.push_back({x, r.range(0.25f, 0.55f), r.range(0.68f, 0.82f), houseKind(0.45f)});
-            }
-            if (big || r.chance(0.5f)) m.push_back({c + r.range(-1.2f, 0.4f), 0.6f, big ? 0.82f : 0.7f, 2.f});
-            x = c - (big ? 3.6f : 2.f);
-            for (int i = 0; i < nFront; i++) {
-                x += r.range(1.5f, 2.3f);
-                m.push_back({x, r.range(1.15f, 1.75f), r.range(0.95f, 1.1f), houseKind(0.5f)});
-            }
-            const int nt = big ? 4 : 3;
-            for (int i = 0; i < nt; i++) tree(c + (i & 1 ? 1.f : -1.f) * r.range(4.4f, 6.4f), 0.4f, 1.6f, 0.8f, 1.f, true);
-            if (V.hasPath) roads_.push_back({c, 1.f});
-            break;
-        }
-        case ST_PASTURE:
-            m.push_back({c + r.range(-3.f, 3.f), r.range(0.3f, 0.9f), r.range(0.65f, 0.8f), 0.f});
-            for (int i = 0; i < 3; i++) tree(c + r.range(-9.f, 9.f), 0.1f, 1.3f, 0.5f, 0.85f, false);
-            m.push_back({c + r.range(-8.f, 8.f), r.range(0.6f, 1.5f), r.range(0.6f, 0.8f), 5.f});
-            break;
-        case ST_FOREST:
-            for (int i = 0; i < 16; i++) tree(c + r.range(-11.f, 11.f), 0.02f, 1.8f, 0.5f, 1.f, false);
-            break;
-        case ST_VALLEY:
-            roads_.push_back({c, 3.f});
-            for (int i = 0; i < 4; i++) tree(c + (i & 1 ? 1.f : -1.f) * r.range(5.f, 10.f), 0.1f, 1.2f, 0.55f, 0.85f, false);
-            if (r.chance(0.6f)) m.push_back({c + (r.chance(0.5f) ? 1.f : -1.f) * r.range(6.f, 9.f), 0.5f, 0.75f, houseKind(0.7f)});
-            break;
-        case ST_VIADUCT:
-            roads_.push_back({c, 3.f});
-            m.push_back({c, 0.9f, 1.f, 7.f});
-            for (int i = 0; i < 3; i++) tree(c + (i & 1 ? 1.f : -1.f) * r.range(7.f, 10.5f), 0.1f, 1.3f, 0.55f, 0.85f, false);
-            break;
-        case ST_CHAPEL:
-            m.push_back({c, 0.25f, 0.72f, 2.f});
-            for (int i = 0; i < 2; i++) tree(c + (i & 1 ? 1.f : -1.f) * r.range(1.6f, 2.4f), 0.3f, 0.6f, 0.75f, 0.9f, true);
-            for (int i = 0; i < 2; i++) tree(c + (i & 1 ? 1.f : -1.f) * r.range(7.f, 10.f), 0.2f, 1.2f, 0.55f, 0.85f, false);
-            roads_.push_back({c, 2.f});
-            break;
-        case ST_PASS:
-            m.push_back({c + r.range(-0.6f, 0.6f), 0.2f, 0.62f, 0.f});
-            for (int i = 0; i < 6; i++) tree(c + (i & 1 ? 1.f : -1.f) * r.range(3.5f, 10.f), 0.05f, 1.5f, 0.5f, 0.9f, false);
-            roads_.push_back({c, 2.f});
-            break;
-        }
-    }
-    std::sort(m.begin(), m.end(), [](const El& a, const El& b) { return a.depth < b.depth; });
-    // the foreground: big trees in clumps along its loop, a dense run now and then, a few bushes
-    for (float x = r.range(0.f, 10.f); x < P_FG - 12.f;) {
-        const bool run = r.chance(0.15f);
-        const int n = run ? r.irange(4, 5) : r.irange(1, 3);
-        for (int i = 0; i < n; i++) {
-            const float k = r.chance(0.2f) ? 5.f : treeKind(false);
-            fg.push_back({x + r.range(-1.8f, 1.8f) * (run ? 2.f : 1.f), r.range(0.3f, 1.4f),
-                          k == 5.f ? r.range(0.8f, 1.1f) : r.range(1.1f, 1.6f), k});
-        }
-        x += r.range(16.f, 34.f);
-    }
-    std::sort(fg.begin(), fg.end(), [](const El& a, const El& b) { return a.depth < b.depth; });
-    els_.clear();
-    for (const El& e : m) if (els_.size() < 112) els_.push_back(e);
-    elFg_ = (int)els_.size();
-    for (const El& e : fg) if (els_.size() < 160) els_.push_back(e);
-    if (roads_.size() > 16) roads_.resize(16);
-}
-
-// The elements (houses, trees, their shadows) a band of CULL_B columns can see, per layer: a pixel's place in a layer
-// depends on its column only, so each band keeps the few whose reach (the element's or its shadow's, the larger, with
-// a margin) crosses its stretch of the layer, in their order. The shader goes through those instead of all of them:
-// what it paints is the same.
-constexpr int CULL_B = 32, CULL_ROWS = 161;
-void SwissUniverse::uploadCull(float drop) {
-    const int nb = (wW_ + CULL_B - 1) / CULL_B;
-    cull_.assign((size_t)2 * nb * CULL_ROWS, 0);
-    const float pu0 = (float)height_ / (unitPx_ * wH_); // (board units per pixel of the landscape's target, 1 / uView.z)
-    const float shadowY = 1.f + 1.8f * drop;
-    for (int layer = 0; layer < 2; layer++) {
-        const int li = 5 + layer, i0 = layer ? elFg_ : 0, i1 = layer ? (int)els_.size() : elFg_;
-        const float s = 1.f + zoom_ * DEPTH[li], period = PERIOD[li];
-        for (int b = 0; b < nb; b++) {
-            // the band's stretch of the layer (x only: lay() in the shader)
-            const float fx0 = (float)(b * CULL_B), fx1 = (float)std::min(wW_, (b + 1) * CULL_B);
-            auto layerX = [&](float fx) { return viewC_.x + (fx - 0.5f * wW_) * pu0 / s + layerOff_[li]; };
-            const float x0 = layerX(fx0), x1 = layerX(fx1), c = 0.5f * (x0 + x1), half = 0.5f * std::fabs(x1 - x0);
-            unsigned short* col = &cull_[(size_t)(layer * nb + b)];
-            int n = 0;
-            for (int i = i0; i < i1; i++) {
-                const El& e = els_[i];
-                const float reach = std::max(e.kind > 6.5f ? 6.5f : 4.f, e.kind > 6.5f ? 0.f : 3.f * (e.kind < 2.5f ? 1.6f : 0.8f) * shadowY) * e.size;
-                float dx = std::fmod(c - e.x + 0.5f * period, period);
-                if (dx < 0.f) dx += period;
-                dx -= 0.5f * period;
-                if (std::fabs(dx) > half + reach + 1.f) continue;
-                col[(size_t)(1 + n) * 2 * nb] = (unsigned short)i;
-                n++;
-            }
-            col[0] = (unsigned short)n;
-        }
-    }
-    if (!cullTex_) {
-        glGenTextures(1, &cullTex_);
-        glBindTexture(GL_TEXTURE_2D, cullTex_);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    }
-    glBindTexture(GL_TEXTURE_2D, cullTex_);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, 2 * nb, CULL_ROWS, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, cull_.data());
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-}
-
-void SwissUniverse::drawLandscape() {
-    const VariantDef& V = VARIANTS[variant_];
-    const float W = viewH_.x;
-    const float side = (seed_ >> 7) & 1 ? 1.f : -1.f;
-    const GLuint p = progLand_;
-    glUseProgram(p);
-    set2f(p, "uRes", (float)wW_, (float)wH_);
-    glUniform3f(ugl::U(p, "uView"), viewC_.x, viewC_.y, unitPx_ * wH_ / height_);
-    set1f(p, "uTime", sceneT_);
-    glUniform1fv(ugl::U(p, "uOff"), 7, layerOff_);
-    glUniform1fv(ugl::U(p, "uSink"), 7, sink_);
-    set1f(p, "uDusk", dusk_);
-    glUniform3f(ugl::U(p, "uCloudOff"), cloudOff_[0], cloudOff_[1], cloudOff_[2]);
-    set1f(p, "uSeed", (float)(seed_ % 997) * 0.37f);
-    const float drop = smoothstepf(0.f, 1.f, dropAmt_);
-    // Every color leans toward its golden-hour tone by its own share (the variant keeps a little of itself): a
-    // peach and rose sky over a gold horizon, rosy-violet far ranges, mauve then amber nearer, pink-gold snow,
-    // warm walls, lit windows, the trees' sunny sides catching an orange rim.
-    auto c = [&](const char* n, unsigned v, unsigned gold, float k) { set3f(p, n, lerp(hex(v), hex(gold), k * drop)); };
-    c("uSkyTop", V.skyTop, 0xe8876e, 0.85f);
-    c("uSkyBot", V.skyBot, 0xffd59a, 0.9f);
-    c("uHaze", V.haze, 0xf4b98e, 0.85f); c("uCloudC", V.cloud, 0xffd2a6, 0.85f); c("uSunC", V.sun, 0xfff1b8, 0.9f);
-    c("uSnow", V.snow, 0xffdcc2, 0.8f); c("uSnowSh", V.snowSh, 0xc493b4, 0.8f);
-    c("uRock", V.rock, 0x9c6f98, 0.75f); c("uRockSh", V.rockSh, 0x76568c, 0.75f);
-    c("uMid1", V.mid1, 0xb98095, 0.75f); c("uMid2", V.mid2, 0x9a6a7e, 0.7f); c("uMid3", V.mid3, 0x8f6a4e, 0.65f);
-    c("uHeroLit", V.heroLit, 0xffd7a0, 0.8f); c("uHeroSh", V.heroSh, 0xa87590, 0.75f); c("uHeroGrass", V.heroGrass, 0xc9a23e, 0.7f);
-    c("uLake", V.lake, 0xb8708a, 0.75f); c("uLakeLit", V.lakeLit, 0xffe09a, 0.9f);
-    c("uMeadow", V.meadow, 0xc9a43a, 0.6f); c("uMeadowLit", V.meadowLit, 0xffd36a, 0.75f);
-    c("uMeadowDk", V.meadowDk, 0x86662c, 0.6f); c("uFg", V.fg, 0x8a5e2c, 0.6f); c("uDot", V.dot, 0xfff0b0, 0.6f);
-    c("uPath", V.path, 0xffe0a0, 0.7f); c("uWall", V.wall, 0xffe4bc, 0.7f); c("uWallSh", V.wallSh, 0x9c7290, 0.7f);
-    c("uRoof", V.roof, 0xe5532c, 0.6f); c("uRoofSh", V.roofSh, 0x8a2c34, 0.6f);
-    c("uTimber", V.timber, 0x5a2a20, 0.4f); c("uWindow", V.window, 0xffd06a, 1.f);
-    c("uTree", V.tree, 0x3a3428, 0.6f); c("uTreeLit", V.treeLit, 0xe39a48, 0.8f);
-    c("uTree2", V.tree2, 0xc8602a, 0.5f); c("uTree2Lit", V.tree2Lit, 0xffb050, 0.8f);
-    set1f(p, "uGold", drop);
-    set1f(p, "uZoom", zoom_);
-    glUniform2f(ugl::U(p, "uSweep"), sweepX_, sweepA_);
-    set4f(p, "uP0", V.farBase, V.snowLine, V.farHeight, V.round);
-    // a lake everywhere in the lake scenes, in stretches elsewhere (at the level of the scenes without one)
-    const bool lake = V.lakeY > -50.f;
-    set4f(p, "uP1", (float)V.hero, 0.f, lake ? V.lakeY : -2.0f, V.mist);
-    set4f(p, "uP2", -side * 16.f, lake ? 1.f : 0.f, V.cloudFlat, V.cloudCover);
-    set4f(p, "uP3", V.meadowY, V.fgY, 0.f, V.midH);
-    glUniform1fv(ugl::U(p, "uLift"), STRETCHES, lift_);
-    set1f(p, "uStOrg", ST_ORIGIN);
-    {
-        std::vector<float> rd;
-        for (const vec2& q : roads_) rd.insert(rd.end(), {q.x, q.y, 0.f, 0.f});
-        set1i(p, "uRoadN", (int)roads_.size());
-        if (!roads_.empty()) glUniform4fv(ugl::U(p, "uRoad"), (GLsizei)roads_.size(), rd.data());
-    }
-    // the sun stands still in the sky; at the golden hour it sinks low behind the ranges and grows
-    const float sunX = (V.sunR > 0.f ? -side * V.sunX : 0.55f * side) * W;
-    glUniform3f(ugl::U(p, "uSun"), sunX, lerpf(V.sunY, 5.6f, drop), lerpf(std::max(V.sunR, 0.8f), 2.3f, drop));
-    // long flat shadows away from the sun
-    glUniform2f(ugl::U(p, "uShadow"), sunX > 0.f ? -1.f : 1.f, 1.f + 1.8f * drop);
-    const float calm = 1.f - saturate(lv_);
-    set4f(p, "uGrade", 0.1f * drop + 0.1f * smoothstepf(1.f, 2.f, lv_), 0.1f * calm, smoothstepf(0.f, 1.f, slow_), drop);
-    set1f(p, "uWind", 0.5f + 0.4f * saturate(lv_ * 0.5f) + 0.8f * drop);
-    std::vector<float> el;
-    for (const El& e : els_) el.insert(el.end(), {e.x, e.depth, e.size, e.kind});
-    set1i(p, "uElCount", (int)els_.size());
-    set1i(p, "uElFg", elFg_);
-    if (!els_.empty()) glUniform4fv(ugl::U(p, "uEl"), (GLsizei)els_.size(), el.data());
-    uploadCull(drop);
-    glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, cullTex_);
-    glActiveTexture(GL_TEXTURE0);
-    set1i(p, "uCull", 3);
-    set1i(p, "uCullB", CULL_B);
-    set1i(p, "uCullN", (wW_ + CULL_B - 1) / CULL_B);
-    ugl::drawFullscreen();
-}
-
-// =====================================================================================================
-// Birds
-// =====================================================================================================
-
-// A loose V of n birds from (x, y), flying toward dir (-1 left, 1 right), climbing at first.
-void SwissUniverse::flock(float x, float y, int n, float dir, float climb) {
-    const float speed = rng_.range(1.7f, 2.3f);
-    for (int i = 0; i < n && birds_.size() < 96; i++) {
-        const int k = (i + 1) / 2, s = (i & 1) ? 1 : -1;
-        Bird b;
-        b.p = vec2{x - dir * 0.55f * k + rng_.range(-0.2f, 0.2f), y + s * 0.35f * k + rng_.range(-0.2f, 0.2f)};
-        b.v = vec2{dir * speed * rng_.range(0.92f, 1.08f), climb * rng_.range(0.8f, 1.2f)};
-        b.phase = rng_.range(0.f, TAU);
-        b.rate = rng_.range(9.f, 12.f);
-        b.size = rng_.range(0.22f, 0.32f);
-        b.glide = rng_.range(0.f, TAU);
-        b.wob = rng_.range(0.f, TAU);
-        birds_.push_back(b);
-    }
-}
-
-void SwissUniverse::updateBirds(float dt) {
-    for (Bird& b : birds_) {
-        b.v.y = approach(b.v.y, 0.25f + 0.2f * std::sin(b.wob), 0.35f, dt);
-        b.wob += dt * 0.6f;
-        b.p = vec2{b.p.x + b.v.x * dt, b.p.y + b.v.y * dt};
-        b.phase += b.rate * dt;
-        b.glide += dt * 0.9f;
-    }
-    const float W = viewH_.x + 3.f, Ht = viewH_.y + 3.f;
-    birds_.erase(std::remove_if(birds_.begin(), birds_.end(),
-                                [&](const Bird& b) { return std::fabs(b.p.x - viewC_.x) > W || b.p.y - viewC_.y > Ht; }),
-                 birds_.end());
 }
 
 // =====================================================================================================
@@ -632,8 +206,8 @@ void SwissUniverse::onEvent(const GameEvent& ev, const Game& game) {
         bool rows[Game::H] = {};
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
-        // each cleared row closes into a flat bar and slides out sideways
-        int k = 0;
+        // each cleared row closes into a flat bar and slides out, to the side of the train
+        const float to = joinTrain(ev) ? 1.f : -1.f;
         for (int y = Game::HIDDEN; y < Game::H; y++) {
             if (!rows[y]) continue;
             Wipe w;
@@ -643,8 +217,7 @@ void SwissUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 if (c.y == y && c.x >= 0 && c.x < Game::W) w.type[c.x] = std::clamp(c.type, 0, 6);
             w.t = 0.f;
             w.delay = 0.f;
-            w.dir = ((y + k) & 1) ? 1.f : -1.f;
-            k++;
+            w.dir = to;
             wipes_.push_back(w);
         }
         // compact the ids like the game did
@@ -657,13 +230,6 @@ void SwissUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 dst--;
             }
             std::memcpy(ids_, nb, sizeof(ids_));
-        }
-        // a flock takes off from the meadow on one side and flies away outward
-        {
-            const float s = rng_.chance(0.5f) ? 1.f : -1.f;
-            const float x = viewC_.x + s * rng_.range(12.5f, std::max(13.f, viewH_.x - 2.f));
-            const VariantDef& V = VARIANTS[variant_];
-            flock(x, V.meadowY - 0.3f, 2 + 2 * std::min(ev.count, 4), s, rng_.range(1.0f, 1.4f));
         }
         break;
     }
@@ -742,13 +308,6 @@ void SwissUniverse::discB(float cx, float cy, float r, const vec3& c, float a) {
     shapes_.push_back(s);
 }
 
-void SwissUniverse::birdB(float cx, float cy, float halfW, float beat, const vec3& c, float a) {
-    const vec2 p = px(cx, cy);
-    const float h = halfW * unitPx_;
-    Shape s{{p.x - h, p.y - h, p.x + h, p.y + h}, {c.x, c.y, c.z, a}, {3, beat, 0, 0}, {-1e5f, -1e5f, 1e5f, 1e5f}};
-    shapes_.push_back(s);
-}
-
 void SwissUniverse::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
@@ -764,11 +323,7 @@ void SwissUniverse::flushShapes() {
 // The board
 // =====================================================================================================
 
-// The seven types: the scene's own colors (roofs, sky, meadow, path...), deeper in a drop.
-vec3 SwissUniverse::pieceColor(int type) const {
-    const vec3 c = hex(VARIANTS[variant_].pieces[std::clamp(type, 0, 6)]);
-    return saturateColor(c, 0.25f * smoothstepf(0.f, 1.f, dropAmt_));
-}
+vec3 SwissUniverse::pieceColor(int type) const { return hex(poster().pieces[std::clamp(type, 0, 6)]); }
 
 // One cell of a piece: a flat square, inset by the gutter on the sides it does not share with its piece, its corner
 // cut where two shared sides meet around a missing diagonal (so the piece's outline stays clean). Edges snapped to
@@ -795,8 +350,38 @@ void SwissUniverse::drawCell(float x, float y, float half, int m, const vec3& c,
     rectPx(cutBL ? gi.x : p0.x, go.y, cutBR ? go.x : p1.x, p1.y, c, a);
 }
 
+// The rule that runs inside a piece's edge, `in` board units from its cells' sides, `th` pixels wide: one closed line. A
+// side runs to the inset corner where the piece turns outward, straight on into its neighbor's side where it goes on, and
+// across its neighbor's rule where it turns inward.
+void SwissUniverse::drawRule(float x, float y, float half, int m, float in, float th, const vec3& c, float a) {
+    auto X = [&](float bx) { return std::round(px(bx, 0.f).x); };
+    auto Y = [&](float by) { return std::round(px(0.f, by).y); };
+    const float xl = x - half, xr = x + half, yb = y - half, yt = y + half;
+    const float L = X(xl + in), R = X(xr - in), T = Y(yt - in), B = Y(yb + in);
+    const bool l = m & 1, r = m & 2, d = m & 4, u = m & 8;
+    auto topEnd = [&](bool diag) { return !u ? T : diag ? Y(yt + in) - th : Y(yt); };
+    auto botEnd = [&](bool diag) { return !d ? B : diag ? Y(yb - in) + th : Y(yb); };
+    auto leftEnd = [&](bool diag) { return !l ? L : diag ? X(xl - in) - th : X(xl); };
+    auto rightEnd = [&](bool diag) { return !r ? R : diag ? X(xr + in) + th : X(xr); };
+    if (!l) rectPx(L, topEnd(m & 64), L + th, botEnd(m & 16), c, a);
+    if (!r) rectPx(R - th, topEnd(m & 128), R, botEnd(m & 32), c, a);
+    if (!u) rectPx(leftEnd(m & 64), T, rightEnd(m & 128), T + th, c, a);
+    if (!d) rectPx(leftEnd(m & 16), B - th, rightEnd(m & 32), B, c, a);
+}
+
+// A cell of a piece, as a coach's panel: its color, the pale lining inside its edge.
+void SwissUniverse::drawPiece(float x, float y, float half, int m, int type, float a) {
+    const vec3 c = lerp(pieceColor(type), ugl::toSrgb(bridge_.ink), toInk_);
+    drawCell(x, y, half, m, c, a);
+    const float th = std::max(1.f, std::round(height_ / 1080.f * 2.f * (half < 0.45f ? 0.6f : 1.f)));
+    // (laid once every cell is: a corner's rule runs over the next cell)
+    shapes_.swap(rules_);
+    drawRule(x, y, half, m, (GAP + 0.1f) * 2.f * half, th, lerp(c, hex(poster().paper), 0.62f), a * (1.f - toInk_));
+    shapes_.swap(rules_);
+}
+
 void SwissUniverse::drawBoard(const Game& g) {
-    const VariantDef& V = VARIANTS[variant_];
+    const Poster& V = poster();
     const float br = saturate(bridge_.amount);
     const vec3 bInk = ugl::toSrgb(bridge_.ink);
     const vec3 ink = hex(V.ink), paper = hex(V.paper);
@@ -808,7 +393,8 @@ void SwissUniverse::drawBoard(const Game& g) {
             if (same(x + dx[i], y + dy[i])) m |= 1 << i;
         return m;
     };
-    const float plate = 0.965f * (1.f - smoothstepf(0.f, 1.f, br));
+    toInk_ = smoothstepf(0.f, 1.f, br);
+    const float plate = 0.98f * (1.f - smoothstepf(0.f, 1.f, br));
 
     // the paper: the well's panel, the previews' plates, a disc under the gauge
     rectB(-5.45f, -10.45f, 5.45f, 10.f, paper, plate);
@@ -816,7 +402,9 @@ void SwissUniverse::drawBoard(const Game& g) {
            layout::HOLD_LABEL.y + 0.75f, 0.3f, paper, plate);
     plateB(layout::nextCenter(0).x - 1.9f, layout::nextCenter(2).y - 1.25f, layout::nextCenter(0).x + 1.9f,
            layout::NEXT_LABEL.y + 0.75f, 0.3f, paper, plate);
+    plateB(layout::SCORE_ANCHOR.x - (layout::compact ? 1.6f : 1.9f), layout::SCORE_FOOT - 0.4f, layout::SCORE_ANCHOR.x + (layout::compact ? 1.6f : 1.9f), layout::SCORE_ANCHOR.y + 0.75f, 0.3f, paper, plate);
     discB(layout::GAUGE_CENTER.x, layout::GAUGE_CENTER.y, layout::GAUGE_R + 0.45f, paper, plate);
+    plateB(layout::GAUGE_CENTER.x - 1.15f, layout::GAUGE_CENTER.y - layout::GAUGE_R - 1.f, layout::GAUGE_CENTER.x + 1.15f, layout::GAUGE_CENTER.y - layout::GAUGE_R - 0.2f, 0.4f, paper, plate);
 
     // the well's frame: two rules at its sides, the baseline under it
     {
@@ -829,10 +417,7 @@ void SwissUniverse::drawBoard(const Game& g) {
         rectPx(std::round(a.x) - 2.f * th, std::round(b.y) + th, std::round(b.x) + 2.f * th, std::round(b.y) + 2.f * th, c, al);
     }
 
-    // the ghost: the piece's outline, a fine rule along the edge of the piece's flat shape (inset by the gutter like
-    // a locked piece), one closed line: a side runs to the inset corner where the piece turns outward, straight on
-    // into its neighbor's side where the piece continues, and across its neighbor's rule where the piece turns
-    // inward (a concave corner), so every corner closes.
+    // the ghost: the piece's outline in its own color, on a light wash of it
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         Piece gp = p;
@@ -845,25 +430,14 @@ void SwissUniverse::drawBoard(const Game& g) {
                     if (c[0] == x && c[1] == y) return true;
                 return false;
             };
-            const float th = std::max(1.f, std::round(height_ / 1080.f * 2.f));
-            const vec3 c = tone(lerp(paper, ink, 0.45f));
-            auto X = [&](float bx) { return std::round(px(bx, 0.f).x); };
-            auto Y = [&](float by) { return std::round(px(0.f, by).y); };
-            const float gg = GAP;
+            const float th = std::max(1.f, std::round(height_ / 1080.f * 2.5f));
+            const vec3 c = tone(lerp(pieceColor(p.type), ink, 0.25f));
             for (auto& cc : gc) {
                 if (cc[1] < Game::HIDDEN) continue;
                 const vec3 w = layout::cellPos((float)cc[0], (float)cc[1]);
-                auto has = [&](int dx, int dy) { return in(cc[0] + dx, cc[1] + dy); };
-                const float xl = w.x - 0.5f, xr = w.x + 0.5f, yb = w.y - 0.5f, yt = w.y + 0.5f;
-                const float L = X(xl + gg), R = X(xr - gg), T = Y(yt - gg), B = Y(yb + gg);
-                auto topEnd = [&](int ox) { return !has(0, -1) ? T : has(ox, -1) ? Y(yt + gg) - th : Y(yt); };
-                auto botEnd = [&](int ox) { return !has(0, 1) ? B : has(ox, 1) ? Y(yb - gg) + th : Y(yb); };
-                auto leftEnd = [&](int oy) { return !has(-1, 0) ? L : has(-1, oy) ? X(xl - gg) - th : X(xl); };
-                auto rightEnd = [&](int oy) { return !has(1, 0) ? R : has(1, oy) ? X(xr + gg) + th : X(xr); };
-                if (!has(-1, 0)) rectPx(L, topEnd(-1), L + th, botEnd(-1), c, 1.f);
-                if (!has(1, 0)) rectPx(R - th, topEnd(1), R, botEnd(1), c, 1.f);
-                if (!has(0, -1)) rectPx(leftEnd(-1), T, rightEnd(-1), T + th, c, 1.f);
-                if (!has(0, 1)) rectPx(leftEnd(1), B - th, rightEnd(1), B, c, 1.f);
+                const int m = mask8(cc[0], cc[1], in);
+                drawCell(w.x, w.y, 0.5f, m, c, 0.13f);
+                drawRule(w.x, w.y, 0.5f, m, GAP, th, c, 1.f);
             }
         }
     }
@@ -881,7 +455,7 @@ void SwissUniverse::drawBoard(const Game& g) {
                 return false;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            drawCell(p.x, p.y, 0.5f, mask8(x, y, same), tone(pieceColor(c.type)), 1.f);
+            drawPiece(p.x, p.y, 0.5f, mask8(x, y, same), c.type, 1.f);
         }
 
     // cleared rows: a flat bar sliding out sideways, clipped at the well's edges
@@ -893,7 +467,7 @@ void SwissUniverse::drawBoard(const Game& g) {
                 for (int x = 0; x < Game::W; x++) {
                     if (w.type[x] < 0) continue;
                     const vec3 p = layout::cellPos((float)x, 0.f);
-                    drawCell(p.x, w.y, 0.5f, w.mask[x], tone(pieceColor(w.type[x])), 1.f);
+                    drawPiece(p.x, w.y, 0.5f, w.mask[x], w.type[x], 1.f);
                 }
                 continue;
             }
@@ -922,7 +496,7 @@ void SwissUniverse::drawBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) { // (whole above the well too: it spawns there)
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            drawCell(w.x, w.y, 0.5f, mask8(c[0], c[1], in), tone(pieceColor(p.type)), 1.f);
+            drawPiece(w.x, w.y, 0.5f, mask8(c[0], c[1], in), p.type, 1.f);
         }
     }
 
@@ -944,7 +518,7 @@ void SwissUniverse::drawBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const float x = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, y = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            drawCell(x, y, 0.5f * sc, mask8(c[0], c[1], in), tone(pieceColor(type)), alpha);
+            drawPiece(x, y, 0.5f * sc, mask8(c[0], c[1], in), type, alpha);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -952,6 +526,8 @@ void SwissUniverse::drawBoard(const Game& g) {
         const vec3 c = layout::nextCenter(i);
         if (g.next(i) >= 0) preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i), 1.f);
     }
+    shapes_.insert(shapes_.end(), rules_.begin(), rules_.end());
+    rules_.clear();
     flushShapes();
 }
 
@@ -963,7 +539,7 @@ void SwissUniverse::drawBoard(const Game& g) {
 // roofs' red (or the scene's accent).
 HudInk SwissUniverse::hudInk(const HudText& h) {
     (void)h;
-    const VariantDef& V = VARIANTS[variant_];
+    const Poster& V = poster();
     HudInk k;
     k.pale = hex(V.paper);
     k.deep = hex(V.ink);
@@ -974,7 +550,7 @@ HudInk SwissUniverse::hudInk(const HudText& h) {
 // The HUD's own lettering (REFALL_HUD=universe): Inter, labels small and spaced in capitals, values bold and set tight,
 // in the poster's ink and accent.
 void SwissUniverse::hudLine(const HudText& h, text::Line& out) {
-    const VariantDef& V = VARIANTS[variant_];
+    const Poster& V = poster();
     text::Font* bold = text::font(FONT_BOLD);
     text::Font* reg = text::font(FONT_REG);
     constexpr float CAP = 0.601f; // Inter's cap height (em)
@@ -1017,19 +593,20 @@ void SwissUniverse::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
-    const VariantDef& V = VARIANTS[variant_];
+    const Poster& V = poster();
     bare_ = f.bare;
-    if (!bare_) syncIds(game); // the world alone: the pieces' ids kept for the whole frame
-    // the setup lays the depths out back to front (each slides up into place), the teardown sinks them front to back;
-    // the farther a depth, the less it sinks: the far range only settles a little, so the poster never shows an
-    // empty sky down to its foot (the nearer depths sink farther, the range behind always covering what they leave)
-    static const float SINK[7] = {0.f, 4.f, 7.f, 10.f, 13.f, 16.f, 16.f};
-    for (int i = 1; i < 7; i++) {
-        const float in = 1.f - smoothstepf(0.04f + 0.08f * (i - 1), 0.36f + 0.08f * (i - 1), f.setup);
-        const float out = smoothstepf(0.06f * (6 - i), 0.3f + 0.06f * (6 - i), f.teardown);
-        sink_[i] = SINK[i] * (in * in + out * out);
+    if (!bare_) {
+        syncIds(game); // the world alone: the pieces' ids kept for the whole frame
+        const int lines = linesHere(game);
+        if (lines < lastLines_) { trainOf(2); balloons_.clear(); } // (a new game: the train as it started)
+        lastLines_ = lines;
     }
-    dusk_ = smoothstepf(0.3f, 1.f, f.teardown);
+    // the setup raises the country, far to near: the peaks, the lie of the land, the line and the houses, the firs; the teardown lays it down again
+    static const float DOWN[5] = {110.f, 0.9f, 46.f, 42.f, 0.f}, FROM[5] = {0.f, 0.14f, 0.36f, 0.5f, 0.f};
+    for (int i = 0; i < 5; i++) {
+        const float in = 1.f - smoothstepf(FROM[i], FROM[i] + 0.46f, f.setup), out = smoothstepf(0.5f - FROM[i], 1.f - FROM[i], f.teardown);
+        sink_[i] = DOWN[i] * std::max(in * in, out * out);
+    }
     slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 1.5f, dt);
     dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
     if (overT_ >= 0.f && !bare_) {
@@ -1039,98 +616,22 @@ void SwissUniverse::render(const Frame& f, GLuint fbo) {
         } else overT_ += dt;
     }
     time_ += dt;
-    if (lvT_ < 1.f) {
-        lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
-        lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
-    }
+    lv_ = approach(lv_, (float)level_, 0.6f, dt);
     // the scene's own clock: still when paused, slowed in slow motion
-    const float sdt = f.paused ? 0.f : dt * (1.f - 0.8f * smoothstepf(0.f, 1.f, slow_));
+    const float wdt = f.paused ? 0.f : dt, sdt = wdt * (1.f - 0.8f * smoothstepf(0.f, 1.f, slow_));
     sceneT_ += sdt;
-
-    // ---- The drop's look, only while the song plan's DROP section lasts.
-    const bool inDrop = music.hasSong && music.inDrop;
-    dropAmt_ = approach(dropAmt_, inDrop ? 1.f : 0.f, inDrop ? 1.9f : 0.45f, dt);
-    const float W = viewH_.x;
-    if (dropHit_) {
-        dropHit_ = false;
-        if (inDrop || dropAmt_ > 0.05f) {
-            for (float s : {-1.f, 1.f}) flock(viewC_.x + s * rng_.range(13.f, std::max(13.5f, W - 2.f)), V.meadowY, 9, s, 1.3f);
-        }
-    }
     beat_ = music.hasSong ? music.beat : time_ * 2.0;
-    if (inDrop && !wasDrop_) {
-        if (dropAmt_ < 0.05f) dropBeat_ = beat_; // the camera's travel starts from here (unless one still runs)
-        sweepT_ = 0.f;     // a light sweeps across the layers
+    inDrop_ = music.hasSong && music.inDrop && overT_ < 0.f;
+    if (wdt > 0.f || worldVP_.m[15] == 0.f) {
+        moveTrain(music, overT_ < 0.f, wdt, sdt);
+        moveCamera(music, wdt, sdt);
     }
-    wasDrop_ = inDrop;
-    sweepT_ += sdt;
-    {
-        const float k = sweepT_ / 2.6f;
-        sweepX_ = viewC_.x - W - 6.f + k * (2.f * W + 12.f);
-        sweepA_ = k < 1.f ? 0.55f * std::sin(PI * k) : 0.f;
-    }
-    if (inDrop && !f.paused) {
-        // a flock crossing the sky every two bars, from either side
-        const float two = (float)std::floor(beat_ / 8.0);
-        if (two != flockBar_) {
-            flockBar_ = two;
-            const float s = rng_.chance(0.5f) ? 1.f : -1.f;
-            flock(viewC_.x - s * (W + 1.5f), rng_.range(5.5f, 10.5f), rng_.irange(4, 7), s, rng_.range(-0.1f, 0.3f));
-        }
-    }
-
-    // ---- The travel: the camera runs steadily to the right, every depth at its share; a slow drift when calm,
-    // faster at mid and peak, much faster in a drop (the speed follows the eased level and drop light, then eases
-    // once more: never a jerk). Each depth's offset wraps at its loop's period.
-    {
-        const float g = smoothstepf(0.f, 1.f, dropAmt_);
-        const float target = lerpf(0.5f + 0.22f * std::clamp(lv_, 0.f, 2.f), 2.2f, g); // foreground units / s
-        speed_ = approach(speed_, target, 0.8f, sdt);
-        scroll_ += (double)speed_ * sdt;
-        for (int i = 0; i < 7; i++) layerOff_[i] = PERIOD[i] > 0.f ? (float)std::fmod(scroll_ * DEPTH[i], (double)PERIOD[i]) : 0.f;
-        // the drop's push-in, breathing over four bars from its first beat (no sideways move)
-        const double db = beat_ - dropBeat_;
-        zoom_ = g * (0.1f + 0.09f * (0.5f - 0.5f * (float)std::cos(db / 16.0 * TAU)));
-        // the clouds: their own drift (faster in a drop) and the sky's share of the travel, band by band
-        const float cs = 1.f + 2.5f * g;
-        const float speeds[3] = {0.11f, 0.17f, 0.25f};
-        for (int i = 0; i < 3; i++) {
-            cloudDrift_[i] += (double)sdt * speeds[i] * cs;
-            cloudOff_[i] = (float)std::fmod(cloudDrift_[i] + scroll_ * DEPTH[0] * (1.0 + 0.6 * i), 12.0 * (10.0 + 3.0 * i));
-        }
-    }
-    updateBirds(sdt);
     for (Wipe& w : wipes_) w.t += dt;
     wipes_.erase(std::remove_if(wipes_.begin(), wipes_.end(), [](const Wipe& w) { return w.t > w.delay + WIPE_S; }), wipes_.end());
 
-    // ---- The landscape (at the world's share of the resolution: drawn there, then upscaled).
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_BLEND);
-    if (landT_.fbo) landT_.bind();
-    else {
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glViewport(0, 0, width_, height_);
-    }
-    drawLandscape();
-    if (landT_.fbo) {
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glViewport(0, 0, width_, height_);
-        ugl::drawTexture(landT_.tex);
-    }
+    drawCountry(fbo);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-
-    // ---- The birds, over the landscape (behind the paper).
-    if (!birds_.empty()) {
-        const vec3 bc = lerp(hex(V.ink), hex(V.skyTop), 0.18f);
-        for (const Bird& b : birds_) {
-            const float gl = smoothstepf(0.2f, 0.8f, std::sin(b.glide)); // gliding stretches between wing beats
-            const float beat = lerpf(std::sin(b.phase), 0.35f, gl);
-            birdB(b.p.x, b.p.y + 0.04f * std::sin(b.phase), b.size, beat, bc, 0.92f);
-        }
-        flushShapes();
-    }
 
     // ---- The bridge: the world gives way to the bridge's color (the stack turns to its ink in drawBoard).
     if (bridge_.amount > 0.001f) {
@@ -1164,13 +665,13 @@ void SwissUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_swiss() {
     static const UniverseEntry e{
-        "SWISS POSTER", "a vintage travel poster in flat design: peaks, ranges, a lake, a village and firs in parallax behind a paper panel; birds rise on clears, the drop warms the light and sends flocks across the sky",
+        "SWISS POSTER", "a vintage travel poster that is a real country in depth: a red train in it, each cleared row a coach that joins it; the drop bursts out of a tunnel over the valley and rides along",
         [] { return std::unique_ptr<Universe>(new SwissUniverse()); },
         // Bright and calm: it suits most songs, airy, melodic ones best.
         [](const SongLook& l) { return 0.8f + 0.2f * l.brightness + 0.1f * (1.f - l.dynamics); },
         [] {
             std::vector<std::string> v;
-            for (const VariantDef& x : VARIANTS) v.push_back(x.name);
+            for (int i = 0; i < POSTER_COUNT; i++) v.push_back(swiss::POSTERS[i].name);
             return v;
         }()};
     return e;
