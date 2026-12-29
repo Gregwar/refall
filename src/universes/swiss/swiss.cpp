@@ -398,11 +398,11 @@ void SwissUniverse::drawBoard(const Game& g) {
 
     // the paper: the well's panel, the previews' plates, a disc under the gauge
     rectB(-5.45f, -10.45f, 5.45f, 10.f, paper, plate);
-    const float side = layout::compact ? 1.6f : 1.9f; // (upright, the columns are nearer the well: clear of its panel)
+    const float side = layout::compact ? 1.6f : 1.9f; // (upright, the columns are nearer the well: clear of its panel; their tops at its own)
     plateB(layout::HOLD_CENTER.x - side, layout::HOLD_CENTER.y - 1.45f, layout::HOLD_CENTER.x + side,
-           layout::HOLD_LABEL.y + 0.75f, 0.3f, paper, plate);
+           10.f, 0.3f, paper, plate);
     plateB(layout::nextCenter(0).x - side, layout::nextCenter(2).y - 1.25f, layout::nextCenter(0).x + side,
-           layout::NEXT_LABEL.y + 0.75f, 0.3f, paper, plate);
+           10.f, 0.3f, paper, plate);
     plateB(layout::SCORE_ANCHOR.x - side, layout::SCORE_FOOT - 0.4f, layout::SCORE_ANCHOR.x + side, layout::SCORE_ANCHOR.y + 0.75f, 0.3f, paper, plate);
     discB(layout::GAUGE_CENTER.x, layout::GAUGE_CENTER.y, layout::GAUGE_R + 0.45f, paper, plate);
     plateB(layout::GAUGE_CENTER.x - 1.15f, layout::GAUGE_CENTER.y - layout::GAUGE_R - 1.f, layout::GAUGE_CENTER.x + 1.15f, layout::GAUGE_CENTER.y - layout::GAUGE_R - 0.2f, 0.4f, paper, plate);
