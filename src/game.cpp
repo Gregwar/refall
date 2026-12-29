@@ -384,6 +384,8 @@ void Game::debugFillBoard(uint64_t seed) {
         h = std::clamp(h + (int)(r.next() % 5) - 2, lo, hi);
         target[x] = x == well ? 0 : h;
     }
+    static const bool over = std::getenv("REFALL_FILL_OVER") != nullptr; // (test hook: some columns over the well's top)
+    if (over) for (int x = 0; x < W; x++) if (x != well) target[x] = x < 3 || x > 7 ? 22 : 15 + (x * 5) % 3;
     // Real pieces (in bags of seven) dropped into place up to about those heights, each where it leaves the flattest
     // surface, never over a hole, the well kept open; each told as a Fill event: the worlds that join a piece's
     // cells join them, and nothing lands.
@@ -426,7 +428,7 @@ void Game::debugFillBoard(uint64_t seed) {
                 std::copy(colH, colH + W, nh);
                 for (auto& c : cs) {
                     const int x = c[0], y = c[1];
-                    if (x == well || H - y > target[x] || y < HIDDEN) { ok = false; break; }
+                    if (x == well || H - y > target[x] || (y < HIDDEN && !over)) { ok = false; break; }
                     if (y + 1 < H && board_[y + 1][x].type < 0 && !inP(x, y + 1)) { ok = false; break; } // (a hole)
                     nh[x] = std::max(nh[x], H - y);
                 }

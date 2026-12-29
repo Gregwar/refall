@@ -1123,7 +1123,7 @@ void RecycleWorld::buildScene(const Game& g, bool bare) {
         }
     // A break shows the table and its heaps alone (and the cubes moving between heaps): the rest is the game.
     // ---- The stack: cubes resting in the well, those of a piece welded (a hard drop squashes them a little as they land).
-    for (int y = Game::HIDDEN; y < Game::H && !bare; y++)
+    for (int y = 0; y < Game::H && !bare; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0 || incoming_[y][x]) continue;
@@ -1135,7 +1135,7 @@ void RecycleWorld::buildScene(const Game& g, bool bare) {
                 return nx >= 0 && nx < Game::W && ny >= 0 && ny < Game::H && !incoming_[ny][nx] && g.samePiece(x, y, nx, ny) &&
                        std::fabs(g.rowOffset(ny) - g.rowOffset(y)) < 0.01f;
             });
-            const vec3 col = pieceCol(c.type);
+            const vec3 own = pieceCol(c.type), col = lerp(vec3(dot(own, vec3(0.3f, 0.5f, 0.2f)) * 0.5f + 0.35f), own, Game::shown(y)); // (over the top: paler, a cube can't be half there)
             addCube(vec3(w.x, w.y, z), 1.f, col, col, 0.f, pal_.glowPiece, 0.f, 0.f, 0.f, mask, (float)((x * 7 + y * 13) % 97), sq, true);
         }
     // ---- The ghost (an outline over the well) and the piece, hovering.

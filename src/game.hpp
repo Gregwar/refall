@@ -38,6 +38,9 @@ struct Piece {
 class Game {
 public:
     static constexpr int W = 10, H = 22, HIDDEN = 2;
+    // A cell of the stack over the well's top (it is there: it stands in the way, and comes back down): drawn, fainter.
+    static constexpr float OVER_TOP = 0.55f;
+    static float shown(int y) { return y < HIDDEN ? OVER_TOP : 1.f; }
     static constexpr float LOCK_FX_SECONDS = 4.f; // longest lock effect
 
     Game();

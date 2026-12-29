@@ -444,19 +444,19 @@ void SwissWorld::drawBoard(const Game& g) {
     }
 
     // locked pieces
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return false;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            drawPiece(p.x, p.y, 0.5f, mask8(x, y, same), c.type, 1.f);
+            drawPiece(p.x, p.y, 0.5f, mask8(x, y, same), c.type, Game::shown(y));
         }
 
     // cleared rows: a flat bar sliding out sideways, clipped at the well's edges

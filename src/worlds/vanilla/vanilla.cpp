@@ -389,7 +389,7 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
         }
         // ---- the stack: a little of the well in it, a piece just laid still in its own color
         const auto laid = [&](int type) { return inked(lerp(now_.well, now_.piece[std::clamp(type, 0, 6)], LAID)); };
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0) continue;
@@ -397,7 +397,7 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
                 const vec3 p = layout::cellPos((float)x, (float)y - off);
                 vec3 col = laid(c.type);
                 if (c.flash > 0.f && k > 0.f) col = lerp(col, inked(lerp(now_.piece[std::clamp((int)c.type, 0, 6)], vec3(1.f), c.dropped ? 0.3f : 0.12f)), ease(k));
-                cell(p.x, p.y, 1.f, col, 1.f, off == 0.f);
+                cell(p.x, p.y, 1.f, col, Game::shown(y), off == 0.f);
             }
         // ---- the rows cleared: into a line, the line closing
         if (!g.over()) rows_.erase(std::remove_if(rows_.begin(), rows_.end(), [](const Row& r) { return r.stays || r.t > THIN_S + CLOSE_S; }), rows_.end());

@@ -246,13 +246,13 @@ void PrismWorld::pieces(const Game& g) {
         const float k = o.t / o.life;
         put(o.at, 1.f, o.type, 1.f, 0.f, o.s, k > 0.f ? o.four : 0.f, k);
     }
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = time_ - lockT_[y][x];
-            put({p.x, p.y}, 1.f, c.type, 1.f, 0.f, seen_[y][x], age < 0.25f ? 0.16f * (1.f - age / 0.25f) : 0.f, 0.f);
+            put({p.x, p.y}, 1.f, c.type, Game::shown(y), 0.f, seen_[y][x], age < 0.25f ? 0.16f * (1.f - age / 0.25f) : 0.f, 0.f);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();

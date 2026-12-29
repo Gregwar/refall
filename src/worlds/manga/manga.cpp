@@ -286,9 +286,10 @@ void MangaWorld::piece(const int cells[][2], int n, int type, float dx, float dy
                 if (cells[o][0] == nx && cells[o][1] == ny) bits |= 1 << j;
             if (!touch) continue;
             if (nx < 0 || nx >= Game::W || ny >= Game::H) bits |= 256 << j;
-            else if (ny >= Game::HIDDEN && touch->cell(nx, ny).type >= 0 && std::fabs(touch->rowOffset(ny) - touch->rowOffset(y)) < 0.02f) bits |= 256 << j;
+            else if (ny >= 0 && touch->cell(nx, ny).type >= 0 && std::fabs(touch->rowOffset(ny) - touch->rowOffset(y)) < 0.02f) bits |= 256 << j;
         }
         k.p[0] = (float)bits;
+        k.a = touch ? a * Game::shown(y) : a;
         const vec3 p = layout::cellPos(x + dx, y + dy);
         const V2 q0 = px(p.x - 0.5f, p.y + 0.5f), q1 = px(p.x + 0.5f, p.y - 0.5f);
         const float l = std::round(q0.x), t = std::round(q0.y), r = std::round(q1.x), b = std::round(q1.y);
@@ -362,7 +363,7 @@ void MangaWorld::board(const Game& g) {
     slash(true); // (the blade in its row, under everything that stands)
     // the stack, piece by piece as they were laid (Game::samePiece)
     bool done[Game::H][Game::W] = {};
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0 || done[y][x]) continue;
@@ -373,7 +374,7 @@ void MangaWorld::board(const Game& g) {
             for (int i = 0; i < n; i++)
                 for (int k = 0; k < 4 && n < 8; k++) {
                     const int nx = cells[i][0] + (k == 0) - (k == 1), ny = cells[i][1] + (k == 2) - (k == 3);
-                    if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H || done[ny][nx]) continue;
+                    if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H || done[ny][nx]) continue;
                     if (!g.samePiece(nx, ny, x, y) || std::fabs(g.rowOffset(ny) - g.rowOffset(y)) > 0.02f) continue;
                     done[ny][nx] = true;
                     cells[n][0] = nx;
