@@ -417,7 +417,8 @@ TransitionHints WatercolorUniverse::hints() const {
     return h;
 }
 
-vec3 WatercolorUniverse::pieceK(int type) const { return absorb(pal_.piece[std::clamp(type, 0, 6)], pal_.paper); }
+// (laid thicker than the palette's wash: the pieces stand out on the paper)
+vec3 WatercolorUniverse::pieceK(int type) const { return absorb(pal_.piece[std::clamp(type, 0, 6)], pal_.paper) * 1.65f; }
 
 // A drop's pigment: the sky's own colors when calm, more of the accent and the sun as it rises.
 vec3 WatercolorUniverse::dropColor(float wp) {
