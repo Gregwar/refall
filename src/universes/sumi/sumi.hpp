@@ -4,6 +4,7 @@
 
 #include "text.hpp"
 #include "universe.hpp"
+#include "universes/sumi/stage.hpp"
 
 class SumiUniverse : public Universe {
 public:
@@ -12,8 +13,7 @@ public:
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
     void setLevel(int level, float energy, float seconds, float impact) override;
-    void drop(float strength) override;
-    void dropEnd() override { flooded_ = false; }
+    void rehearseDrop(int k) override { stage_.nextIs(k); }
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override;
@@ -34,7 +34,7 @@ private:
     enum { K_BLOCK = 0, K_GHOST = 1, K_DROP = 2, K_STROKE = 3, K_SEAL = 4, K_ENSO = 5, K_SUN = 6, K_PETAL = 7,
            K_BLOOM = 8, K_BLOSSOM = 9, K_BEHIND = 100 };
     struct Bloom { vec2 pos; float age, life, size, inner, tide, rough, seed; vec3 col; };
-    struct Petal { vec2 pos, vel; float rot, spin, size, age, life, seed, flip, flipRate; bool red; float gustVar = 1.f, speed = 1.f; };
+    struct Petal { vec2 pos, vel; float rot, spin, size, age, life, seed, flip, flipRate; bool red; };
     // The peak's plum branch: brushed limbs and shoots (painted one after another, from the paper's edge) and
     // the blossoms opening along them once the brush has passed.
     struct BranchSeg { vec2 a, b; float width, t0, dur, dry, taper, seed; };
@@ -93,15 +93,8 @@ private:
     std::vector<BranchSeg> branch_;
     std::vector<Blossom> blossoms_;
     float branchT_ = 0, branchPresence_ = 0, branchSeed_ = 0;
-    float dropHeld_ = 0;   // just after the drop: the sprites show the peak even before the wash reaches them
-    float dropWait_ = 0;   // rising into a drop: the enso and the branch wait for its first downbeat
-    float petalBurst_ = 0; // the drop's flurry of petals, settling to the peak's steady fall
     float petalAcc_ = 0;
-    float gust_ = 0;       // the drop's gust: the petals hurled down on the drop, slowing over a few seconds
-    float drive_ = 0;      // a drop's peak (the song driving harder) against a chorus' one
-    float skyWash_ = 0, skySwell_ = 0; // the drop's colored wash in the sky: steady, one swell on the drop
-    bool flooded_ = false; // the drop: the sheet flooded with color, out of the board
-    float floodT_ = 10.f, flood_ = 0.f; // since the burst (s), how much of it is left
+    float skyWash_ = 0;    // the peak's colored wash in the sky
     vec3 skyCol_{0.784f, 0.251f, 0.165f};
 
     std::vector<Bloom> blooms_;
@@ -123,6 +116,7 @@ private:
     float pauseFade_ = 0;
     float kick_ = 0;
     Bridge bridge_;
+    SumiStage stage_; // the drops, painted beside the board
 
     mat4 vp_;
     vec2 viewC_{0, 0.4f}, viewH_{22, 12.4f};

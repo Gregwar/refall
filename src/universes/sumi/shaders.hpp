@@ -100,8 +100,6 @@ uniform float uWorld;     // 1: the landscape, 0: bare paper (the bridge of a ch
 uniform vec3 uSkyCol;     // the peak's sky wash: its pigment, its density, the sun (center xy, radius)
 uniform float uSky;
 uniform vec3 uSun;
-uniform vec4 uFlood;      // the drop's flood: its color, how much of it is left
-uniform vec2 uFloodFront; // its front's radius (world), the white sun's size
 uniform vec4 uPaint;      // the scene's setup and teardown: far, mid, near ranges painted in (0..1), the ink drying away
 float wellMask(vec2 p, float soft) {
     vec2 d = abs(p) - uWell;
@@ -157,6 +155,7 @@ void main() {
     if (well > 0.999 && uLevel.z < 0.0) { fragColor = vec4(col, 1.0); return; } // the board: paper only
 
     float midW = smoothstep(0.0, 1.0, lv), peakW = smoothstep(1.0, 2.0, lv);
+    if (uWorld < 0.002) { fragColor = vec4(col, 1.0); return; } // (a drop with the sheet to itself)
     float mist = smoothstep(0.35, 0.75, fbm3(vec2(p.x * 0.09 - uDriftMid * 0.6, p.y * 0.55 + 4.0)));
     float far = range(p, -1.0, 9.0, 0.13, uDriftFar, 2.0 + uSeed, 0.05, 0.5);
     float mid = range(p, -6.0, 6.5, 0.17, uDriftMid, 17.0 + uSeed, 0.035, 0.7);
@@ -186,18 +185,6 @@ void main() {
         float mott = 0.7 + 0.6 * fbm3(p * vec2(0.08, 0.16) + vec2(uDriftFar * 2.0, 3.0));
         float d = uSky * peakW * (0.17 * grad + 0.22 * halo) * mott * behind;
         col *= 1.0 - d * (1.0 - uSkyCol);
-    }
-    // The drop: ink bursts out of the board in long splashes and floods the sheet, the sun left in white paper.
-    if (uFlood.a > 0.0) {
-        float ang = atan(p.y * 0.8, p.x);
-        float arms = vnoise(vec2(ang * 5.0 + 20.0, 3.0)) + 0.6 * vnoise(vec2(ang * 17.0 + 60.0, 8.0));
-        float fr = length(p) * (1.55 - 0.7 * arms) + (fbm3(p * 0.6) - 0.5) * 3.0;
-        float in_ = smoothstep(uFloodFront.x + 0.25, uFloodFront.x - 0.25, fr);
-        float sunD = length(p - uSun.xy) + (vnoise(p * 0.9) - 0.5) * 0.14 - uSun.z * uFloodFront.y;
-        in_ *= smoothstep(-0.05, 0.05, sunD);
-        float pool = 0.9 + 0.2 * fbm3(p * vec2(0.12, 0.2) + 5.0) - 0.12 * exp(-abs(sunD) * 3.0);
-        col = mix(col, uFlood.rgb * mrel * pool, in_ * uFlood.a * behind * (1.0 - well));
-        dNear *= 1.0 + 0.4 * uFlood.a;
     }
     vec3 inkFar = mix(SUMI, INDIGO, 0.45), inkMid = mix(SUMI, INDIGO, 0.2);
     col *= 1.0 - behind * dFar * (1.0 - inkFar);

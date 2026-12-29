@@ -5,7 +5,8 @@
 // painting, not a different painting: calm is an almost empty sheet with a far mountain, mid brings mist
 // and drifting ranges and a few plum petals, peak adds bold near mountains, the enso drawn around the board
 // and the red sun. Beats are drops of ink blooming in wet paper. A scene change is a wash spreading from
-// the board. The slow-motion bonus turns the print to its negative: white ink on black lacquer.
+// the board. A drop paints something of its own beside it (stage.cpp). The slow-motion bonus turns the print to its
+// negative: white ink on black lacquer.
 //
 // The view is flat: an orthographic projection with the same scale as the layout's reference camera on the
 // board plane, so the well, the previews and the HUD anchors sit where the layout contract puts them.
@@ -26,6 +27,7 @@
 #include "ugl.hpp"
 #include "universes/registry.hpp"
 #include "universes/sumi/shaders.hpp"
+#include "universes/sumi/stageshaders.hpp"
 
 namespace shaders = sumi_shaders;
 
@@ -88,17 +90,11 @@ const Variant VARIANTS[] = {
      {0.035f, 0.035f, 0.038f}, {0.900f, 0.900f, 0.895f}},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
-// The pigment of each variant's drop sky (the colored wash of a drop): its accent, or a deeper wash of its second
+// The pigment of each variant's peak sky (its colored wash): its accent, or a deeper wash of its second
 // ink where the accent is a gold or an ochre (a yellow wash would tint the paper; on the lacquer it is a glow).
 const vec3 SKY[VARIANT_COUNT] = {
     {0.784f, 0.251f, 0.165f}, {0.22f, 0.40f, 0.62f}, {0.33f, 0.58f, 0.48f}, {0.50f, 0.27f, 0.55f},
     {0.68f, 0.30f, 0.14f}, {0.90f, 0.44f, 0.16f}, {0.80f, 0.26f, 0.17f}, {0.82f, 0.64f, 0.26f}};
-// The ink that floods the sheet in a drop, light enough for the black ink (and the HUD) to read on it. The two
-// lacquers' are given as printed: shown reversed, they come out a deep vermilion and an old gold.
-const vec3 FLOOD[VARIANT_COUNT] = {
-    {0.86f, 0.25f, 0.16f}, {0.90f, 0.61f, 0.18f}, {0.40f, 0.70f, 0.58f}, {0.92f, 0.70f, 0.26f},
-    {0.85f, 0.41f, 0.19f}, {0.93f, 0.47f, 0.15f}, {1.00f, 0.56f, 0.52f}, {0.73f, 0.565f, 0.235f}};
-
 vec3 cellPos(float x, float y) { return layout::cellPos(x, y); }
 
 // The level's name, after the universe's name in the HUD.
@@ -120,6 +116,12 @@ bool SumiUniverse::init(int width, int height) {
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "ink");
     progPost_ = compile(shaders::FULLSCREEN_VS, shaders::POST_FS, "post");
     progPanel_ = compile(shaders::PANEL_VS, shaders::PANEL_FS, "panel");
+
+    stage_.init([](const char* vs, const char* fs, const char* name) {
+        std::string f(fs);
+        f.insert(f.find('\n') + 1, std::string(shaders::NOISE_GLSL) + shaders::STAGE_GLSL);
+        return ugl::program(vs, f.c_str(), name);
+    });
 
     glGenVertexArrays(1, &emptyVao_);
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
@@ -239,13 +241,13 @@ void SumiUniverse::setSong(const SongLook& look, float seconds) {
         variant_ = VARIANTS[variant_].negative ? (variant_ == 6 ? 7 : 6) : (variant_ + 1 + (int)(look.seed % 5)) % 6;
     }
     rng_ = Rng(look.seed ^ 0x5131ull);
+    stage_.song(look.seed);
     if (seconds <= 0.f) variantSet_ = false; // snap the colors on the first frame
     else if (hasLevel_) startWash(level_, seconds, 0.3f); // a new song arrives with its wash, the colors ease in
 }
 
 void SumiUniverse::setLevel(int level, float, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
-    if (level < 2) flooded_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
         level_ = level;
         hasLevel_ = true;
@@ -260,11 +262,8 @@ void SumiUniverse::setLevel(int level, float, float seconds, float impact) {
         blossoms_.clear();
         branchT_ = level >= 2 ? 60.f : 0.f;
         branchPresence_ = level >= 2 ? 1.f : 0.f;
-        dropWait_ = 0.f;
         return;
     }
-    // Rising into a drop: the enso and the branch are brushed on its first downbeat (drop()), not before.
-    if (level == 2 && impact >= 0.75f && ensoPresence_ < 0.5f) dropWait_ = 1.6f;
     if (washT_ < 1.f) { // never interrupt a wash: queue, and hurry the running one a little
         pendingLevel_ = level;
         pendingDur_ = seconds;
@@ -275,30 +274,6 @@ void SumiUniverse::setLevel(int level, float, float seconds, float impact) {
         return;
     }
     startWash(level, seconds, impact);
-}
-
-// The drop's first downbeat: the enso is brushed in one breath, a plum branch is painted in from the edge of
-// the paper, its blossoms open and a flurry of petals blows across, the sky takes its colored wash (one swell
-// that settles to the drop's steady level), two drops of ink bloom in the paper and a flood of color bursts out of
-// the board over the whole sheet, the sun left in white paper, until the drop ends.
-void SumiUniverse::drop(float strength) {
-    if (level_ < 2 && !(hasPending_ && pendingLevel_ == 2)) return;
-    strength = saturate(strength);
-    dropWait_ = 0.f;
-    dropHeld_ = 2.f;
-    lvShown_ = std::max(lvShown_, 1.5f);
-    if (ensoT_ < 1.3f) ensoT_ = 0.f;
-    if (branchPresence_ < 0.3f || branch_.empty()) {
-        branch_.clear();
-        blossoms_.clear();
-        branchT_ = 0.f;
-    }
-    petalBurst_ = std::max(petalBurst_, strength);
-    gust_ = std::max(gust_, strength);
-    skySwell_ = std::max(skySwell_, strength);
-    if (!flooded_) floodT_ = 0.f;
-    flooded_ = true;
-    for (int i = 0; i < 2; i++) spawnBloom(randomSidePoint(), rng_.range(2.4f, 3.2f), 0.9f, i ? verm_ : inkC_);
 }
 
 // The peak's plum branch, from the right edge of the paper above the enso: an old limb in a few angular
@@ -388,7 +363,7 @@ void SumiUniverse::buildBranch() {
     addBud(p, t + 0.3f, heading);
 }
 
-// A petal on the wind: from an open blossom of the branch (the drop's flurry) or from beyond the paper's edge.
+// A petal on the wind: from an open blossom of the branch or from beyond the paper's edge.
 void SumiUniverse::spawnPetal(vec2 pos, bool fromBranch) {
     if (petals_.size() >= 180) return;
     Petal p;
@@ -404,7 +379,6 @@ void SumiUniverse::spawnPetal(vec2 pos, bool fromBranch) {
     p.flip = rng_.range(0.f, TAU);
     p.flipRate = rng_.range(0.7f, 1.5f) * (rng_.chance(0.5f) ? 1.f : -1.f);
     p.red = rng_.chance(fromBranch ? 0.45f : 0.25f);
-    p.gustVar = rng_.range(0.75f, 1.25f);
     petals_.push_back(p);
 }
 
@@ -620,6 +594,10 @@ void SumiUniverse::simulate(const Game&, const MusicState& music, float dt, floa
     driftFar_ += wdt * 0.010f * pace;
     driftMid_ += wdt * 0.026f * pace;
     driftNear_ += wdt * 0.050f * pace;
+    // (the scroll: they travel with it, each plane its share)
+    driftFar_ += wdt * 0.13f * 0.16f * stage_.travel();
+    driftMid_ += wdt * 0.17f * 0.36f * stage_.travel();
+    driftNear_ += wdt * 0.10f * 0.80f * stage_.travel();
 
     // Beats: drops of ink blooming in the wet paper beside the board.
     sinceBloom_ += wdt;
@@ -628,7 +606,7 @@ void SumiUniverse::simulate(const Game&, const MusicState& music, float dt, floa
     if (beat) {
         beatCount_++;
         const int every = lv >= 1.5f ? 4 : lv >= 0.5f ? 8 : 16;
-        if (beatCount_ % every == 0) {
+        if (beatCount_ % every == 0 && !stage_.on()) {
             float strength = (0.45f + 0.55f * e) * (lv >= 1.5f ? 1.f : lv >= 0.5f ? 0.75f : 0.5f) + 0.3f * music.kick;
             strength = saturate(strength);
             vec3 col = inkC_;
@@ -637,12 +615,11 @@ void SumiUniverse::simulate(const Game&, const MusicState& music, float dt, floa
                 if (r < 0.22f) col = ink2C_;
                 else if (r < 0.30f && music.kick > 0.4f) col = verm_;
             } else if (lv >= 0.5f && rng_.chance(0.15f)) col = ink2C_;
-            if (lv >= 1.5f && drive_ > 0.5f && rng_.chance(0.25f)) col = verm_;
             const float big = lv >= 1.5f ? 1.3f : 1.f;
             spawnBloom(randomSidePoint(), big * (0.9f + 1.6f * strength) * rng_.range(0.75f, 1.2f), strength, col);
         }
     }
-    if (music.kick > 0.85f && sinceBloom_ > 1.2f && lv >= 1.5f)
+    if (music.kick > 0.85f && sinceBloom_ > 1.2f && lv >= 1.5f && !stage_.on())
         spawnBloom(randomSidePoint(), 1.6f + 1.5f * music.kick, 0.5f * music.kick, inkC_);
     for (size_t i = 0; i < blooms_.size();) {
         blooms_[i].age += wdt;
@@ -650,19 +627,17 @@ void SumiUniverse::simulate(const Game&, const MusicState& music, float dt, floa
         i++;
     }
 
-    // Plum petals on a gentle wind: a few at mid, a steady fall at peak, and in a drop more on a stronger wind. The
-    // drop's gust hurls them all down very fast, with a flurry from the branch's open blossoms, and dies down over a
-    // few seconds: the petals visibly slow to the drop's steady fall.
+    // Plum petals on a gentle wind: a few at mid, a steady fall at peak.
     {
         const float peakW = smoothstepf(1.f, 2.f, lv);
-        const float rate = petalPresence_ * (0.12f + peakW * (0.45f + 0.25f * e + 3.f * drive_)) + 9.f * petalBurst_ + 40.f * gust_;
+        const float rate = petalPresence_ * (0.12f + peakW * (0.45f + 0.25f * e));
         petalAcc_ += rate * wdt;
         const float top = viewC_.y + viewH_.y, right = viewC_.x + viewH_.x;
         while (petalAcc_ >= 1.f) {
             petalAcc_ -= 1.f;
             int open = 0;
             for (const Blossom& bl : blossoms_) open += bl.style != 2 && branchT_ > bl.t0 + 0.4f;
-            if (open > 0 && rng_.chance(0.25f + 0.6f * petalBurst_)) {
+            if (open > 0 && rng_.chance(0.25f)) {
                 int k = (int)rng_.range(0.f, (float)open - 0.001f);
                 for (const Blossom& bl : blossoms_)
                     if (bl.style != 2 && branchT_ > bl.t0 + 0.4f && k-- == 0) { spawnPetal(bl.pos, true); break; }
@@ -676,12 +651,11 @@ void SumiUniverse::simulate(const Game&, const MusicState& music, float dt, floa
     for (size_t i = 0; i < petals_.size();) {
         Petal& p = petals_[i];
         p.age += wdt;
-        p.speed = 1.f + (9.f * gust_ + 0.8f * drive_) * p.gustVar;
         const float sway = std::sin(p.age * 0.8f + p.seed) * 0.3f;
         const float bob = std::sin(p.age * 1.1f + p.seed * 1.7f) * 0.12f;
-        p.pos = add(p.pos, mul(add(mul(p.vel, p.speed), v2(sway, bob)), wdt));
-        p.rot += p.spin * p.speed * wdt;
-        p.flip += p.flipRate * (0.5f + 0.5f * p.speed) * wdt;
+        p.pos = add(p.pos, mul(add(p.vel, v2(sway, bob)), wdt));
+        p.rot += p.spin * wdt;
+        p.flip += p.flipRate * wdt;
         if (p.pos.y < viewC_.y - viewH_.y - 1.f || p.pos.x < viewC_.x - viewH_.x - 1.f || p.age > p.life) {
             petals_[i] = petals_.back();
             petals_.pop_back();
@@ -747,7 +721,7 @@ void SumiUniverse::collectScenery(const MusicState& music, std::vector<Sprite>& 
         const float R = std::clamp((x1 - x0) * 0.5f - 0.5f, 2.f, 4.4f), cx = (x0 + x1) * 0.5f, cy = 4.4f;
         if (sunPresence_ > 0.01f) {
             float r = R * 0.46f * (1.f + 0.015f * music.beatPulse);
-            put(cx + R * 0.16f, cy + R * 0.14f, r, r, 0, K_SUN + K_BEHIND, 4.f, 0.88f * sunPresence_ * (1.f - flood_), verm_, 0, 0, 0, 0, 0);
+            put(cx + R * 0.16f, cy + R * 0.14f, r, r, 0, K_SUN + K_BEHIND, 4.f, 0.88f * sunPresence_, verm_, 0, 0, 0, 0, 0);
         }
         if (ensoPresence_ > 0.01f) {
             const float W = 0.36f * R / 4.4f + 0.12f, sweep = TAU - 0.6f, start = 2.0f;
@@ -764,9 +738,9 @@ void SumiUniverse::collectScenery(const MusicState& music, std::vector<Sprite>& 
         put(b.pos.x, b.pos.y, R * 1.45f, R * 1.45f, 0, K_BLOOM + K_BEHIND, b.seed, a, b.col, 0, R, b.inner, b.tide * std::exp(-b.age * 1.1f), b.rough);
     }
     // Petals: a pale ink wash or the accent, turning over as they fall (their width follows the flip).
-    const float petalFade = saturate(petalPresence_ * 2.f + petalBurst_);
+    const float petalFade = saturate(petalPresence_ * 2.f);
     for (const Petal& p : petals_) {
-        float a = smoothstepf(0.f, 0.8f / p.speed, p.age) * petalFade * (1.f + 0.1f * (p.speed - 1.f));
+        float a = smoothstepf(0.f, 0.8f, p.age) * petalFade;
         float flip = 0.3f + 0.7f * std::fabs(std::cos(p.flip));
         put(p.pos.x, p.pos.y, p.size * flip, p.size, p.rot, K_PETAL + K_BEHIND, p.seed, (p.red ? 0.7f : 0.4f) * a,
             p.red ? verm_ : inkC_, 0, 0, 0, 0, 0);
@@ -1062,9 +1036,7 @@ void SumiUniverse::hudLine(const HudText& h, text::Line& out) {
     case HUD_VALUE: spacing = 1.f; alpha *= 0.98f; break;
     default: break;
     }
-    // (in the drop's flood the accent would not show on its own color: the ink, or the paper on the darkest flood)
-    const vec3 onFlood = luminance(FLOOD[variant_]) < 0.45f ? paperCol_ : inkC_;
-    const vec3 ink = h.accent ? lerp(verm_ * 0.85f, onFlood, flood_) : lerp(inkC_, paperCol_, 0.06f);
+    const vec3 ink = h.accent ? verm_ * 0.85f : lerp(inkC_, paperCol_, 0.06f);
     // how far the print is turned to its negative where the line is (slow motion's front sweeps from the well)
     float inv = inverted_ ? 1.f : 0.f;
     if (invT_ < 0.9f) {
@@ -1130,34 +1102,20 @@ void SumiUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     // The sprites (enso, sun, petals, blooms) follow the level once the wash has passed them.
-    dropHeld_ = std::max(0.f, dropHeld_ - dt);
-    const float target = (dropHeld_ > 0.f || washFront_ < 0.f || washFront_ > 12.f) ? lvB_ : lvA_;
+    const float target = (washFront_ < 0.f || washFront_ > 12.f) ? lvB_ : lvA_;
     lvShown_ = approach(lvShown_, target, 2.f, dt);
-    // Rising into a drop, the enso and the branch wait for its first downbeat (drop()).
-    const bool waiting = dropWait_ > 0.f;
-    if (waiting) dropWait_ = std::max(0.f, dropWait_ - dt);
-    const float peak = lvShown_ >= 1.5f && !waiting ? 1.f : 0.f;
+    // (in a drop they wait for its painting to be gone)
+    const float peak = lvShown_ >= 1.5f && !stage_.holds() ? 1.f : 0.f;
     ensoPresence_ = approach(ensoPresence_, peak, peak > 0.f ? 3.f : 0.6f, dt);
     if (peak > 0.f) ensoT_ += dt;
     else if (ensoPresence_ < 0.01f) ensoT_ = 0.f;
     sunPresence_ = approach(sunPresence_, peak, 0.5f, dt);
-    petalPresence_ = approach(petalPresence_, lvShown_ >= 1.5f ? 1.f : lvShown_ >= 0.5f ? 0.6f : 0.f, 0.3f, dt);
+    petalPresence_ = approach(petalPresence_, stage_.on() ? 0.f : lvShown_ >= 1.5f ? 1.f : lvShown_ >= 0.5f ? 0.6f : 0.f, stage_.on() ? 1.5f : 0.3f, dt);
     if (peak > 0.f && branch_.empty()) { buildBranch(); }
     branchPresence_ = approach(branchPresence_, peak, peak > 0.f ? 4.f : 0.35f, dt);
     if (peak > 0.f) branchT_ += dt;
     else if (branchPresence_ < 0.01f) { branch_.clear(); blossoms_.clear(); branchT_ = 0.f; }
-    petalBurst_ = approach(petalBurst_, 0.f, 0.2f, dt);
-    gust_ = approach(gust_, 0.f, 0.8f, dt);
-    // A drop's peak against a chorus' one: the drop's sections drive harder (the song structure's pace). It
-    // colors the sky: a steady wash for the whole drop, one swell on the drop's downbeat settling over seconds.
-    drive_ = approach(drive_, peak * smoothstepf(1.27f, 1.42f, music.hasSong ? music.speed : 1.4f), 0.8f, dt);
-    skySwell_ = approach(skySwell_, 0.f, 0.3f, dt);
-    skyWash_ = approach(skyWash_, peak * (0.45f + 0.55f * drive_), peak > 0.f ? 1.2f : 0.4f, dt);
-    // The drop's flood: the ink bursts out of the board and covers the sheet in a third of a second, and dries away
-    // in a second as the drop ends.
-    floodT_ += dt;
-    flood_ = flooded_ ? 1.f : approach(flood_, 0.f, 3.5f, dt);
-    if (flood_ < 0.004f) flood_ = 0.f;
+    skyWash_ = approach(skyWash_, 0.45f * peak, peak > 0.f ? 1.2f : 0.4f, dt);
     // The song's ink variant; its colors ease in (a new song arrives with its wash).
     {
         const Variant& V = VARIANTS[variant_];
@@ -1176,6 +1134,15 @@ void SumiUniverse::render(const Frame& f, GLuint fbo) {
         neg_ = k >= 1.f ? (V.negative ? 1.f : 0.f) : approach(neg_, V.negative ? 1.f : 0.f, 0.7f, dt);
         skyCol_ = lerp(skyCol_, SKY[variant_], k);
     }
+
+    SumiStage::Sheet sheet{paperCol_, inkC_, ink2C_, verm_};
+    sheet.c = viewC_;
+    sheet.h = viewH_;
+    sheet.vp = vp_;
+    sheet.px = 2.f * viewH_.y / height_;
+    sheet.paperTex = paperTex_;
+    if (!paused) stage_.update(music, !game.over(), dt, slow_, sheet);
+    const float land = 1.f - stage_.hush();
 
     invT_ += dt;
     slow_ = approach(slow_, inverted_ ? 1.f : 0.f, 1.5f, dt);
@@ -1210,22 +1177,28 @@ void SumiUniverse::render(const Frame& f, GLuint fbo) {
     // A break: no well, the landscape runs on through its paper.
     if (f.bare) set2f(progBg_, "uWell", -1.f, -1.f);
     else set2f(progBg_, "uWell", WELL_HX + 0.05f, WELL_HY + 0.05f);
-    set1f(progBg_, "uWorld", world);
+    set1f(progBg_, "uWorld", world * land);
     // The setup paints the ranges in one after another; the teardown dries the ink away from the edges.
     const float tear = smoothstepf(0.05f, 0.85f, f.teardown);
     set4f(progBg_, "uPaint", smoothstepf(0.f, 0.4f, f.setup), smoothstepf(0.2f, 0.6f, f.setup),
           smoothstepf(0.4f, 0.8f, f.setup), tear);
     set3f(progBg_, "uSkyCol", skyCol_);
-    set1f(progBg_, "uSky", saturate(skyWash_ + 0.6f * skySwell_ * sunPresence_));
+    set1f(progBg_, "uSky", skyWash_);
     {
         const float x0 = layout::RIGHT_COLUMN[2] - 0.2f, x1 = viewH_.x - 0.7f;
         const float R = std::clamp((x1 - x0) * 0.5f - 0.5f, 2.f, 4.4f);
         set3f(progBg_, "uSun", vec3((x0 + x1) * 0.5f + R * 0.16f, 4.4f + R * 0.14f, R * 0.46f));
     }
-    set4f(progBg_, "uFlood", FLOOD[variant_].x, FLOOD[variant_].y, FLOOD[variant_].z, flood_);
-    set2f(progBg_, "uFloodFront", 40.f * (1.f - std::exp(-floodT_ * 5.f)), 1.35f + 0.12f * music.beatPulse);
     glBindVertexArray(emptyVao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    // ---- The drop's painting.
+    {
+        const float k = smoothstepf(0.f, 0.6f, invT_);
+        sheet.onDark = std::fabs(neg_ - (inverted_ ? k : 1.f - k));
+        sheet.show = world * smoothstepf(0.5f, 0.85f, f.setup) * (1.f - tear);
+        stage_.draw(sheet);
+    }
 
     // ---- Ink.
     std::vector<Sprite> sprites;
