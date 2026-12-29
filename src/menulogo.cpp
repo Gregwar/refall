@@ -25,7 +25,7 @@ out vec4 o;
 uniform vec4 uAt;                      // a point's place: units from the middle, xy + p * zw (y down)
 uniform vec4 uView;                    // cos, sin of the tilt, cos, sin of the lean
 uniform vec4 uAxes[8];                 // each piece: half a block's three sides as seen (along, up; away, free)
-uniform vec4 uFace[48];                // its faces, the nearest blocks' first: the middle, which one (0 up, 1 away, 2 along; and, under 1, how much it is turned to us), its block's rank
+uniform vec4 uFace[48];                // its faces, the nearest blocks' first: the middle, which one (0 up, 1 away, 2 along), its block's rank
 uniform vec4 uEdge[48];                // what each of a face's sides meets (+a, -a, +b, -b): the line's half width there; < 0: its block ends there, the line's if another goes on behind
 uniform vec4 uGo[4];                   // each piece: its place on the way (an angle), its lines' length, its share of full size, its faces
 uniform vec4 uPiece[4];                // each piece: its middle, its depth, how far it reaches
@@ -65,6 +65,7 @@ vec3 pieceAt(int i, vec2 p) {
         int f = n0 + k;
         if (uFace[f].w > rank) break; // (behind it)
         bool own = f == front;
+        if (!own && uFace[f].w == rank) continue;
         vec2 a, b, q = p - uFace[f].xy;
         sides(i, f, a, b);
         for (int e = 0; e < 4; e++) {
@@ -73,27 +74,32 @@ vec3 pieceAt(int i, vec2 p) {
             vec2 u = e < 2 ? (e == 0 ? a : -a) : (e == 2 ? b : -b), v = e < 2 ? b : a; // the side's middle, half of it
             float d = segment(q, u - v, u + v);
             if (w < 0.0) {
-                // a side its block ends at: a line only where another of the piece's blocks goes on behind it
-                if (d > 0.5 * LINE + px) continue;
-                vec2 m = normalize(vec2(v.y, -v.x));
-                if (dot(m, u) < 0.0) m = -m;
-                vec2 foot = uFace[f].xy + u + v * clamp(dot(q - u, v) / dot(v, v), -1.0, 1.0);
-                float shows = 0.0;
-                for (int j = k + 1; j < n; j++) {
-                    int g = n0 + j;
-                    if (uFace[g].w <= uFace[f].w) continue;
-                    vec2 c, h, r = foot - uFace[g].xy;
-                    sides(i, g, c, h);
-                    float det = cross2(c, h);
-                    if (abs(det) < 1e-4) continue;
-                    vec2 at = vec2(cross2(r, h), cross2(c, r)) / det, go = vec2(cross2(m, h), cross2(c, m)) / det;
-                    go += vec2(lessThan(abs(go), vec2(1e-6))) * 1e-6;
-                    vec2 t0 = (-1.0 - at) / go, t1 = (1.0 - at) / go;
-                    float from = max(min(t0.x, t1.x), min(t0.y, t1.y)), to = min(max(t0.x, t1.x), max(t0.y, t1.y));
-                    if (from < 0.5 * LINE) shows = max(shows, smoothstep(0.0, 1.5, to - max(from, 0.0)) * smoothstep(0.10, 0.42, fract(uFace[g].z)));
+                float edge = d;
+                if (own) {
+                    // (on the front one, only the share of the pixel its edge leaves to a block behind)
+                    if (d > 0.5 * px) continue;
+                    vec2 m = normalize(vec2(v.y, -v.x));
+                    vec2 beyond = p + (dot(m, u) < 0.0 ? -m : m) * (d + 0.5 * px);
+                    bool more = false;
+                    for (int j = k + 1; j < n && !more; j++) {
+                        int g = n0 + j;
+                        if (uFace[g].w <= uFace[f].w) continue;
+                        vec2 c, h, r = beyond - uFace[g].xy;
+                        sides(i, g, c, h);
+                        vec2 at = vec2(cross2(r, h), cross2(c, r)) / max(abs(cross2(c, h)), 1e-4);
+                        more = max(abs(at.x), abs(at.y)) < 1.0;
+                    }
+                    if (more) line = max(line, min(cover(edge), -4.0 * w / px));
+                    continue;
                 }
-                w *= -shows;
-                if (w <= 0.0) continue;
+                // a side its block ends at, before another of the piece's: the line is all on the one behind, the front one whole.
+                // It turns the corner only where that block's outline does
+                float along = dot(q - u, v) / dot(v, v), past = (abs(along) - 1.0) * length(v);
+                int at = e < 2 ? (along > 0.0 ? 2 : 3) : (along > 0.0 ? 0 : 1);
+                if (uEdge[f][at] >= 0.0) d = max(d, past - 2.0 * w); // (past the end: none; -2w: the width taken off below)
+                w *= -2.0;
+                line = max(line, min(min(cover(d - w), 2.0 * w / px), 0.5 + edge / px));
+                continue;
             }
             line = max(line, min(cover(d - w), 2.0 * w / px));
         }
@@ -205,7 +211,7 @@ void MenuLook::logo(float cx, float cy, float s, float opening) {
                 g[f] = sf;
                 if (std::fabs(to[f]) < 1e-3f || (f != 1 && has(b, g[2], g[0]))) continue;
                 const vec2 c = flat(at + m[2] * (b.x * s1) + m[0] * (b.y * s1) + m[f] * (h * (float)sf));
-                const float face[4] = {c.x, c.y, (float)f + std::min(0.99f, std::fabs(to[f])), (float)rank};
+                const float face[4] = {c.x, c.y, (float)f + 0.5f, (float)rank};
                 std::copy(face, face + 4, q.face[n]);
                 static const int SIDES[3][2] = {{2, 1}, {2, 0}, {0, 1}}; // (the shader's a and b)
                 for (int e = 0; e < 4; e++) {
