@@ -28,6 +28,7 @@
 #include <string>
 
 #include "layout.hpp"
+#include "universes/glacier/blocks.hpp"
 #include "universes/glacier/shaders.hpp"
 #include "universes/registry.hpp"
 
@@ -103,13 +104,30 @@ float extraLines(double t) {
 // Setup
 // =====================================================================================================
 
+// The blocks' program, and their tile of ice, worked out here once.
+void GlacierUniverse::makeBlocks() {
+    progCell_ = compile(glacier_blocks::CELL_VS, glacier_blocks::CELL_FS, "glacier block");
+    const GLuint p = compile(ugl::FULLSCREEN_VS, glacier_blocks::ICE_FS, "glacier ice");
+    ice_.create(1024, 1024, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    ice_.bind();
+    glDisable(GL_BLEND);
+    glUseProgram(p);
+    ugl::drawFullscreen();
+    glDeleteProgram(p);
+    glBindTexture(GL_TEXTURE_2D, ice_.tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glGenerateMipmap(GL_TEXTURE_2D);
+}
+
 bool GlacierUniverse::init(int width, int height) {
     progBake_ = compile(ugl::FULLSCREEN_VS, shaders::BAKE_FS, "glacier bake");
     progCaustic_ = compile(ugl::FULLSCREEN_VS, shaders::CAUSTIC_FS, "glacier caustic");
     progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "glacier world");
     progTone_ = compile(ugl::FULLSCREEN_VS, shaders::TONE_FS, "glacier tone");
     progCase_ = compile(ugl::FULLSCREEN_VS, shaders::CASE_FS, "glacier well");
-    progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "glacier block");
+    makeBlocks();
     progSpeck_ = compile(shaders::SPECK_VS, shaders::SPECK_FS, "glacier speck");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "glacier shape");
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
@@ -227,6 +245,7 @@ void GlacierUniverse::bake(Cave& c, int bands) {
 GlacierUniverse::~GlacierUniverse() {
     world_.destroy();
     caustic_.destroy();
+    ice_.destroy();
     for (Cave& c : caves_) {
         glDeleteFramebuffers(1, &c.fbo);
         glDeleteTextures(3, c.tex);
@@ -323,20 +342,70 @@ int maskAt(const Game& g, int x, int y) {
     }
     return m;
 }
+float seedOf(int n) { return 8.f * std::fmod((float)(n % 1000) * 0.6180340f, 1.f); }
+constexpr int NEW = -7; // (just laid: its serial not read yet)
 } // namespace
 
+GlacierUniverse::Lie GlacierUniverse::lieOf(const Piece& p, const int (&c)[2], float seed) {
+    const float mid = p.type == 0 ? 1.5f : p.type == 1 ? 0.5f : 1.f; // (the middle of the box it turns in)
+    return {c[0] - p.x - mid, mid - (c[1] - p.y), ((p.rot % 4) + 4) % 4, seed, NEW};
+}
+
+const GlacierUniverse::Lie& GlacierUniverse::lieAt(const Game& g, int x, int y) {
+    const Cell& c = g.cell(x, y);
+    Lie& l = lies_[y][x];
+    if (l.piece == NEW) l.piece = c.piece;
+    if (l.piece != c.piece || !c.piece) { // (a stack not seen built: the middle of what there is of the piece)
+        int x0 = x, x1 = x, y0 = y, y1 = y;
+        if (c.piece)
+            for (int v = std::max(0, y - 3); v < std::min(Game::H, y + 4); v++)
+                for (int u = std::max(0, x - 3); u < std::min(Game::W, x + 4); u++)
+                    if (g.cell(u, v).type >= 0 && g.cell(u, v).piece == c.piece) {
+                        x0 = std::min(x0, u); x1 = std::max(x1, u); y0 = std::min(y0, v); y1 = std::max(y1, v);
+                    }
+        l = {x - 0.5f * (x0 + x1), 0.5f * (y0 + y1) - y, 0, seedOf(c.piece * 7 + 3), c.piece};
+    }
+    return l;
+}
+
 void GlacierUniverse::onEvent(const GameEvent& ev, const Game& game) {
-    (void)game;
+    // (the board no longer holds the cells told of: their piece is known by its lie)
+    auto pieceMask = [&](const auto& c) {
+        int m = 0;
+        for (const auto& o : ev.cells)
+            for (int k = 0; k < 8; k++)
+                if (o.x == c.x + NX[k] && o.y == c.y + NY[k] && o.type == c.type && o.y >= 0 && o.y < Game::H && o.x >= 0 && o.x < Game::W &&
+                    lies_[o.y][o.x].seed == lies_[c.y][c.x].seed) m |= 1 << k;
+        return m;
+    };
     switch (ev.type) {
+    case GameEvent::Lock: {
+        const Piece& p = game.piece();
+        int c[4][2];
+        game.pieceCells(p, c);
+        for (int i = 0; i < 4 && ev.cells.size() == 4; i++)
+            if (c[i][0] != ev.cells[i].x || c[i][1] != ev.cells[i].y) return; // (already another: guessed by lieAt)
+        for (auto& q : c)
+            if (q[1] >= 0 && q[1] < Game::H && q[0] >= 0 && q[0] < Game::W) lies_[q[1]][q[0]] = lieOf(p, q, seedOf(laid_));
+        laid_++;
+        break;
+    }
     case GameEvent::Clear: {
         for (const auto& c : ev.cells) {
             if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            int m = 0; // (a melting cube runs on into the one beside it of the same color)
-            for (const auto& o : ev.cells)
-                if (o.y == c.y && o.type == c.type) m |= o.x == c.x - 1 ? 1 : o.x == c.x + 1 ? 2 : 0;
-            melting_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, MELT_STAGGER * std::fabs(c.x - 4.5f)});
+            melting_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), pieceMask(c), 0.f, MELT_STAGGER * std::fabs(c.x - 4.5f), lies_[c.y][c.x]});
         }
+        // the rows over them come down
+        bool gone[Game::H] = {};
+        for (const auto& c : ev.cells) if (c.y >= 0 && c.y < Game::H) gone[c.y] = true;
+        int to = Game::H - 1;
+        for (int y = Game::H - 1; y >= 0; y--) {
+            if (gone[y]) continue;
+            if (to != y) std::copy(lies_[y], lies_[y] + Game::W, lies_[to]);
+            to--;
+        }
+        for (; to >= 0; to--) std::fill(lies_[to], lies_[to] + Game::W, Lie{});
         const float k = 0.7f + 0.25f * std::max(1, ev.count);
         ring(-6.f, -3.f, k);
         ring(6.f, -3.f, k);
@@ -347,38 +416,34 @@ void GlacierUniverse::onEvent(const GameEvent& ev, const Game& game) {
         over_.clear();
         for (const auto& c : ev.cells)
             if (c.y >= Game::HIDDEN && c.y < Game::H && c.x >= 0 && c.x < Game::W) {
-                int m = 0;
-                for (const auto& o : ev.cells)
-                    if (o.type == c.type)
-                        for (int k = 0; k < 8; k++)
-                            if (o.x == c.x + NX[k] && o.y == c.y + NY[k]) m |= 1 << k;
-                over_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), m});
+                over_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), pieceMask(c), lies_[c.y][c.x]});
             }
         break;
     default: break;
     }
 }
 
-void GlacierUniverse::cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog, float flash, float frost) {
+void GlacierUniverse::cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog, float flash, float frost, const Lie* lie) {
     if (alpha <= 0.003f) return;
     const vec3 c = hex(LOOKS[variant_].piece[std::clamp(type, 0, 6)]);
-    cells_.push_back({{x, y, half, 0.f}, {c.x, c.y, c.z, alpha}, {(float)mode, prog, flash, frost}, {(float)mask, 0.f, 0.f, 0.f}});
+    const Lie l = lie ? *lie : Lie{};
+    cells_.push_back({{x, y, half, l.seed}, {c.x, c.y, c.z, alpha}, {(float)mode, prog, flash, frost}, {(float)mask, l.x, l.y, (float)l.rot}});
 }
 
 void GlacierUniverse::buildBoard(const Game& g) {
-    for (const Melting& m : melting_) cell(m.x, m.y, 0.5f, m.type, 1.f, 2, m.mask, saturate((m.t - m.delay) / (MELT_T - 6.f * MELT_STAGGER)));
+    for (const Melting& m : melting_) cell(m.x, m.y, 0.5f, m.type, 1.f, 2, m.mask, saturate((m.t - m.delay) / (MELT_T - 6.f * MELT_STAGGER)), 0.f, 0.f, &m.lie);
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(p.x, p.y, 0.5f, c.type, 1.f, 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash));
+            cell(p.x, p.y, 0.5f, c.type, 1.f, 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash), 0.f, &lieAt(g, x, y));
         }
     if (overT_ >= 0.f)
         for (const Over& o : over_) {
             const vec3 p = layout::cellPos((float)o.x, (float)o.y);
             const float r = (o.y - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
-            cell(p.x, p.y, 0.5f, o.type, 1.f, 0, o.mask, 0.f, 0.f, smoothstepf(r * 0.6f, r * 0.6f + 0.35f, overK_));
+            cell(p.x, p.y, 0.5f, o.type, 1.f, 0, o.mask, 0.f, 0.f, smoothstepf(r * 0.6f, r * 0.6f + 0.35f, overK_), &o.lie);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -399,7 +464,8 @@ void GlacierUniverse::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             if (c[i][1] < Game::HIDDEN - 1) continue;
             const vec3 w = layout::cellPos(c[i][0] + dx, c[i][1] + dy);
-            cell(w.x, w.y, 0.5f, p.type, 1.f, 0, maskOf(c, i));
+            const Lie l = lieOf(p, c[i], seedOf(laid_));
+            cell(w.x, w.y, 0.5f, p.type, 1.f, 0, maskOf(c, i), 0.f, 0.f, 0.f, &l);
         }
     }
     auto preview = [&](int type, vec2 at, float sc, float alpha) {
@@ -411,8 +477,10 @@ void GlacierUniverse::buildBoard(const Game& g) {
             x0 = std::min(x0, (float)q[0]); x1 = std::max(x1, (float)q[0]);
             y0 = std::min(y0, (float)q[1]); y1 = std::max(y1, (float)q[1]);
         }
-        for (int i = 0; i < 4; i++)
-            cell(at.x + (c[i][0] - (x0 + x1) * 0.5f) * sc, at.y - (c[i][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc, type, alpha, 0, maskOf(c, i));
+        for (int i = 0; i < 4; i++) {
+            const Lie l = lieOf(Piece{type, 0, 0, 0}, c[i], seedOf(type * 11 + 5));
+            cell(at.x + (c[i][0] - (x0 + x1) * 0.5f) * sc, at.y - (c[i][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc, type, alpha, 0, maskOf(c, i), 0.f, 0.f, 0.f, &l);
+        }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
     for (int i = 0; i < 3; i++) {
@@ -729,6 +797,9 @@ void GlacierUniverse::render(const Frame& f, GLuint fbo) {
             set3f(progCell_, "uLitC", hex(look.sun));
             set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
             set3f(progCell_, "uBridgeInk", bi);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, ice_.tex);
+            set1i(progCell_, "uIce", 0);
             glBindVertexArray(cellVao_);
             glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
             glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellInst), cells_.data(), GL_STREAM_DRAW);

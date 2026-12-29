@@ -64,13 +64,22 @@ private:
     float run_ = 999.f, runK_ = 0.f; // the wave of light in the ice
 
     // ---- The blocks.
+    // (a tile of their ice, worked out once; where a cell lies in its piece, how that one was turned as it landed, its
+    // seed: kept with the stack's cells as the rows come down)
+    ugl::Target ice_;
+    struct Lie { float x = 0.f, y = 0.f; int rot = 0; float seed = 0.f; int32_t piece = 0; };
+    Lie lies_[Game::H][Game::W];
+    int laid_ = 0;
+    void makeBlocks();
+    const Lie& lieAt(const Game& g, int x, int y);
+    static Lie lieOf(const Piece& p, const int (&c)[2], float seed);
     struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
-    void cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog = 0.f, float flash = 0.f, float frost = 0.f);
+    void cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog = 0.f, float flash = 0.f, float frost = 0.f, const Lie* lie = nullptr);
     void buildBoard(const Game& g);
-    struct Melting { float x, y; int type, mask; float t, delay; };
+    struct Melting { float x, y; int type, mask; float t, delay; Lie lie; };
     std::vector<Melting> melting_;
-    struct Over { int x, y, type, mask; };
+    struct Over { int x, y, type, mask; Lie lie; };
     std::vector<Over> over_;
     struct SpeckInst { float a[4], b[4]; };
     std::vector<SpeckInst> specks_;
