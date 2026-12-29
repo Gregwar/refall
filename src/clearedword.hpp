@@ -1,11 +1,9 @@
 #pragma once
-// A level of the Voyage cleared: the word CLEARED over the whole screen, the game seen through its letters. From the moment the
-// game stops, the picture goes dark but for them, one after another, on the song's beat; they stay as bright until they leave,
+// A song survived to its end, a level of the Voyage or one of free play's: the word CLEARED over the whole screen, the game
+// seen through its letters. From the moment the game stops, the picture goes dark but for them, one after another, on the song's beat; they stay as bright until they leave,
 // one after another too, and the black they leave is the next song's title card's.
 // The host does it over the finished picture, whatever the universe: the band of it behind the word is copied, the black laid,
 // the letters drawn with it, lifted where it is dark. The scene is drawn once a frame, as in play.
-#include <string>
-
 #include <glad/gl.h>
 
 #include "mathutil.hpp"
@@ -18,8 +16,8 @@ public:
     void prepare(Painter& p, int w, int h);
     void room(int w, int h);
     // `left`: the song's last seconds; `beat`: its beats' length, `next`: how long until the next one; `stack`: the middle of the
-    // stack on screen (pixels), where the word stands, or near it; `line`: what is under it.
-    void start(float left, float beat, float next, float stack, const std::string& line);
+    // stack on screen (pixels), where the word stands, or near it.
+    void start(float left, float beat, float next, float stack);
     void stop() { on_ = false; }
     bool on() const { return on_; }
     // How light the picture is where the word will be, 0 .. 1 (the eye's): how much a dark one is lifted, all along the same.
@@ -38,7 +36,6 @@ private:
     Place place(Painter& p, float t, int w, int h) const;
     bool on_ = false, skipped_ = false;
     float first_ = 0.f, leave_ = 0.f, end_ = 0.f, stack_ = 0.f, light_ = 0.5f;
-    std::string line_;
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0, pic_ = 0;
     int pw_ = 0, ph_ = 0;
 };

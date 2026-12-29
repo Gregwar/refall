@@ -733,13 +733,12 @@ Four variants, each an hour with its own light, ice, lake, flood and blocks: ICE
 ## The break between songs
 
 A new song comes in through a break (`src/main.cpp`, `App::updateBreak`). Some 4 s before a song ends (on a piece
-landing, from 5 to 3 s before the end) the game freezes, and the HUD and the game fade away over 0.9 s: each universe then draws its world alone (`Frame::bare`: no well,
-previews, gauge or blocks, on a blank board), which stays a moment and fades to black as the song ends. A level cleared in the Voyage leaves otherwise: the game stops from 4.25 to 3 s
-before the end and stays whole, seen through the letters of the word CLEARED (`src/clearedword.*`), with neither `Frame::bare` nor `teardown`. The
+landing, from 4.25 to 3 s before the end) the game freezes and stays whole, seen through the letters of the word CLEARED, down to
+black (`src/clearedword.*`; neither `Frame::bare` nor `teardown` there). The
 next song starts on the black, its title and universe lettered big in the middle by the host (`src/titlecard.*`,
 Cormorant Garamond Italic and Tenor Sans, SIL Open Font License, `src/embed/`); they shrink into their corners as
 the new world fades in, where the universe's own HUD takes them over; the game comes back last, its falling piece
-back at the top. "Next song" plays a shorter outro. The program starts the same way: on the black (a quiet "loading the first song"), the first song coming in with its title card (`REFALL_INTRO_TEST=1` plays it in a `--clip`). `REFALL_NO_BREAK=1` goes back to the transitions below (still
+back at the top. "Next song" plays a shorter outro, with no word: the HUD and the game fade away over 0.6 s, each universe draws its world alone (`Frame::bare`: no well, previews, gauge or blocks, on a blank board, its `teardown` running), which fades to black. The program starts the same way: on the black (a quiet "loading the first song"), the first song coming in with its title card (`REFALL_INTRO_TEST=1` plays it in a `--clip`). `REFALL_NO_BREAK=1` goes back to the transitions below (still
 used by T / Y and `--universe-on-peak`); `REFALL_BARE=1` shows the bare world in screenshots, `--clip-break` records
 a break, `REFALL_TEST_CARD=<seconds>` holds a review shot on the break's intro at that moment (the title card).
 

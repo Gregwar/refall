@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
-#include "layout.hpp"
 #include "ugl.hpp"
 
 namespace {
@@ -68,7 +68,7 @@ void ClearedWord::prepare(Painter& p, int w, int h) {
     }
     room(w, h);
     // one drawn whole: its letters are made, and the drivers finish their programs at the first draw
-    start(4.f, 0.5f, 0.f, 0.5f * (float)h, "LEVEL 0123456789 THE VOYAGE");
+    start(4.f, 0.5f, 0.f, 0.5f * (float)h);
     draw(p, first_ + 1.f, w, h);
     stop();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -90,10 +90,9 @@ void ClearedWord::room(int w, int h) {
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-void ClearedWord::start(float left, float beat, float next, float stack, const std::string& line) {
+void ClearedWord::start(float left, float beat, float next, float stack) {
     on_ = true;
     skipped_ = false;
-    line_ = line;
     stack_ = stack;
     while (beat > 0.56f) beat *= 0.5f;
     first_ = std::fmod(std::max(0.f, next), beat);
@@ -180,9 +179,6 @@ void ClearedWord::draw(Painter& p, float t, int w, int h) {
         glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE0);
         p.endCustom();
-        const float a = ease(first_ + 0.5f, first_ + 0.9f, t) * (1.f - ease(leave_, leave_ + 0.4f, t));
-        const float em = std::max(0.034f * std::min((float)h, 1.4f * w), 12.f * std::max(layout::touchPx, layout::renderShare));
-        p.text(F::JOSEFIN, line_, 0.5f * w, at.base + 0.07f * at.size + 2.1f * em, em, Col{0.97f, 0.96f, 0.93f, a}, 0, 0.5f);
     }
     p.end();
 }

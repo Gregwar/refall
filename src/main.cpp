@@ -299,9 +299,14 @@ private:
     void updateBreak(float dt, const std::vector<HudText>& hud);
     float cardT_ = -1.f; // the title card's clock in this frame (< 0: not shown)
     void drawCardDifficulty();
-    // A level of the Voyage cleared: the word CLEARED over the break's first half, in place of the game's fading away
+    // A song survived to its end (a level of the Voyage, a song of free play): the word CLEARED, up to the next one's card
     ClearedWord word_;
     void startWord();
+    void makeWord() { // (before a session: nothing to make at a song's end)
+        int w, h;
+        fbSize(w, h);
+        if (breaks_) word_.prepare(menu_.painter(), w, h);
+    }
     void drawCardStreak(); // the Voyage's: the planets of the levels survived in the run (Menu::drawStreak)
     // The mouse pointer hides once it has stayed still a few seconds, and comes back as soon as it moves.
     double cursorX_ = -1, cursorY_ = -1;
@@ -423,7 +428,8 @@ private:
     bool frame();
     int finish();
 
-    // The break between songs: a little before a song ends the game freezes and fades away with its HUD, the
+    // The break between songs: a little before a song ends the game freezes and the word CLEARED takes the screen, down to
+    // black (clearedword.hpp); as the player goes on to the next song, or over a game lost, the game fades away with its HUD, the
     // world stays alone a moment, then fades to black; the next song starts on the black with its title and
     // universe lettered big in the middle, which then shrink into their corners as the new world fades in; the
     // game comes back last, its falling piece back at the top. REFALL_NO_BREAK=1 goes back to the transitions.
@@ -440,8 +446,7 @@ private:
     // The outro starts on a piece landing, so the game never fades out mid-fall: from OUT_EARLY s before outLead() to
     // OUT_LATE s after it the first lock starts it, and at the window's end it starts anyway.
     // A lock clearing lines waits for the stack to settle (up to OUT_SETTLE s more at the window's end).
-    // (OUT_EARLY_VOYAGE: later in the Voyage, where the word that comes then needs less time than the world left alone)
-    static constexpr float OUT_EARLY_VOYAGE = 0.5f, OUT_EARLY = 1.25f, OUT_LATE = 0.75f, OUT_SETTLE = 0.75f;
+    static constexpr float OUT_EARLY = 0.5f, OUT_LATE = 0.75f, OUT_SETTLE = 0.75f;
     bool landed_ = false; // a piece locked since the last check (or since its clear, until the stack settled)
     static float outLead() {
         static const float lead = std::getenv("REFALL_OUT_LEAD") ? (float)std::atof(std::getenv("REFALL_OUT_LEAD")) : 3.75f;
@@ -1482,19 +1487,18 @@ void App::drawCardDifficulty() {
     carddiff::draw(menu_.painter(), w, h, R_.cardPlace(), s);
 }
 
-// A level of the Voyage cleared, the game stopped: its word comes.
+// A song survived to its end, the game stopped: its word comes. (Not over a game lost, nor as the player asks for the next song.)
 void App::startWord() {
     word_.stop();
-    if (mode_ != MODE_CAMPAIGN || !voyageRun_.survived() || breakSkip_ || viewer_) return;
+    if (game_.over() || breakSkip_ || viewer_) return;
     const Analysis& an = track_->analysis;
     const double beat = 60.0 / std::max(30.f, an.fp.bpm), at = an.beatPosition(songTime_);
     int w, h;
     fbSize(w, h);
     word_.start((float)(track_->duration() - songTime_), (float)beat, (float)((std::ceil(at) - at) * beat),
-                R_.project({0.f, 0.62f * game_.stackHeight() - 10.f, 0.f}).y,
-                voyageRun_.complete() ? "THE VOYAGE" : "LEVEL " + std::to_string(voyageRun_.level() + 1));
+                R_.project({0.f, 0.62f * game_.stackHeight() - 10.f, 0.f}).y);
     word_.setLight(R_.lightAt(word_.box(w, h)));
-    std::printf("[app] level cleared: black in %.2f s, the song ends in %.2f s\n", word_.end(), track_->duration() - songTime_);
+    std::printf("[app] song cleared: black in %.2f s, the song ends in %.2f s\n", word_.end(), track_->duration() - songTime_);
 }
 
 // The run's streak on the title card.
@@ -2025,6 +2029,7 @@ int App::run() {
         changeUniverse(songUniverse(&variant), variant, transitions::NEW_SCENE, true);
     }
 
+    if (mode_ == MODE_FREE) makeWord(); // (songs on the command line)
     if (!opt_.stage.empty()) { // --zone Z[:K], --voyage-level N: a run straight away
         Menu::Choice c;
         c.kind = Menu::Choice::PLAY_CAMPAIGN;
@@ -2304,7 +2309,7 @@ bool App::frame() {
             const bool lost = ((mode_ == MODE_CAMPAIGN || menuEnabled_) && game_.over()) || (mode_ == MODE_FREE && freeRun_.won); // (its debrief is on its way)
             // (a lock that clears lines: once the rows above have fallen, so that the next song never opens on them falling)
             const bool rest = game_.settled();
-            const bool outroDue = (left <= outLead() + (mode_ == MODE_CAMPAIGN ? OUT_EARLY_VOYAGE : OUT_EARLY) && landed_ && rest) || (left <= outLead() - OUT_LATE && rest) ||
+            const bool outroDue = (left <= outLead() + OUT_EARLY && landed_ && rest) || (left <= outLead() - OUT_LATE && rest) ||
                                   left <= outLead() - OUT_LATE - OUT_SETTLE;
             if (rest) landed_ = false;
             if (break_ == BREAK_OFF && !lost && ((wantSkip_ && nextTrack_) || outroDue || songFinished())) {
@@ -3264,6 +3269,7 @@ void App::beginSession(const Menu::Choice& c) {
     run_ = Run{};
     ending_ = END_NONE;
     menu_.dropBackdrop();
+    makeWord();
     lib_.clear();
     lib_.setShuffle(camp ? false : opt_.shuffle);
     lib_.setOnce(camp);
@@ -3283,7 +3289,6 @@ void App::beginSession(const Menu::Choice& c) {
         if (opt_.universe.empty() && !first.universe.empty()) forcedUniverse_ = universes::parse(first.universe, &forcedVariant_);
         int w, h;
         fbSize(w, h);
-        word_.prepare(menu_.painter(), w, h);
         menu_.prepareStreak(w, h); // (now, on the black: nothing to make in a break)
         std::printf("[campaign] a run from level %d (zone %d) on %s, best %d\n", c.level + 1, campaign_.zoneOf(c.level) + 1,
                     difficultyName(c.difficulty), voyageRun_.best());
