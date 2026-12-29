@@ -294,7 +294,7 @@ if (PHP_SAPI === 'cli-server') {
     const L = safe("left"), R = safe("right"), B = safe("bottom"), upright = W < 0.8 * H;
     const square = Math.min(H / 23.8, W / 24.68), band = W / 2 - 10.55 * square; // (flat: beside the columns, whose words reach that far)
     const menus = touched && ["home", "menu"].some((c) => pad.classList.contains(c));
-    const k = upright ? Math.min(1.15, W / 396, 0.38 * H / 216) : Math.max(0.8, Math.min(1.25, (band - Math.max(L, R) - 6) / 184)) * (menus ? 0.8 : 1); // (the keys' size; smaller over a flat menu)
+    const k = upright ? Math.min(1.15, W / 396, 0.38 * H / 216) : Math.max(0.8, Math.min(1.1, 0.88 * (band - Math.max(L, R) - 6) / 184)) * (menus ? 0.8 : 1); // (the keys' size; smaller over a flat menu)
     let w = W, h = H;
     if (upright && touched) {
       h = H - Math.max(216 * k + B, Math.min(H - W / 0.78, 290 + B));
