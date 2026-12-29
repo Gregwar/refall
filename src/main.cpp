@@ -1450,10 +1450,10 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
             std::printf("[app] break: play\n");
         }
     }
-    // Paused in a break (on the title card, the black): the pause menu over the world, dimmed, the card hidden.
+    // Paused in a break (on the title card, the black): the pause menu over what is there, the black staying black (the world
+    // to come is not shown ahead), the card hidden.
     static const bool testPause = std::getenv("REFALL_TEST_PAUSE") != nullptr; // (see buildHud)
     if ((paused_ || testPause) && break_ != BREAK_OFF) {
-        b.black = std::min(b.black, 0.55f);
         b.card[0].alpha = b.card[1].alpha = 0.f;
         b.cardAlpha = b.cardIn = 0.f;
         cardT_ = -1.f;
