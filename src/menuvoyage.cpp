@@ -20,11 +20,12 @@ constexpr float OPENING = 2.6f, TRAVEL = 1.25f; // seconds: the whole voyage sho
 } // namespace
 
 MenuLook::Arm MenuLook::close() const {
-    return v.portrait ? Arm{{600, TOP + 590}, 385, 0.88f, 1.96f, TIGHT, 58.f} : Arm{{0.5f * VW + 465, 488}, 490, 0.67f, 2.10f, TIGHT, 73.f};
+    // (upright, in the middle of a frame wider than a phone's 1080: over the touch pad, a tablet)
+    return v.portrait ? Arm{{600 + 0.5f * (VW - 1080.f), TOP + 590}, 385, 0.88f, 1.96f, TIGHT, 58.f} : Arm{{0.5f * VW + 465, 488}, 490, 0.67f, 2.10f, TIGHT, 73.f};
 }
 
 MenuLook::Arm MenuLook::whole() const {
-    return v.portrait ? Arm{{545, TOP + 640}, 455, 0.92f, 2.15f, WIDE_TIGHT, 74.f} : Arm{{0.5f * VW + 330, 528}, 560, 0.72f, 2.35f, WIDE_TIGHT, 92.f};
+    return v.portrait ? Arm{{545 + 0.5f * (VW - 1080.f), TOP + 640}, 455, 0.92f, 2.15f, WIDE_TIGHT, 74.f} : Arm{{0.5f * VW + 330, 528}, 560, 0.72f, 2.35f, WIDE_TIGHT, 92.f};
 }
 
 // How far round an arm each length along it is, the length measured as seen (the spiral leans away: at equal angles its

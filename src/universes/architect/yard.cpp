@@ -4,6 +4,8 @@
 #include "universes/architect/yard.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib> // (before q3.h, which takes rand() for granted)
 
 #include "q3.h"
 #include "universes/architect/site.hpp"
