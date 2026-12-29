@@ -1,6 +1,6 @@
 <p align="center"><img src="https://raw.githubusercontent.com/Gregwar/refall/main/docs/logo.png" alt="Refall" width="420"></p>
 
-A falling-block puzzle game across **62 hand-directed universes**, each staged by the music: pieces fall on the
+A falling-block puzzle game across **62 hand-directed worlds**, each staged by the music: pieces fall on the
 beat and the pace follows the song. Play the game's Voyage, or **any music you like**: your own folders or YouTube
 playlists.
 
@@ -8,7 +8,7 @@ playlists.
 uvx refall
 ```
 
-Straight into a YouTube playlist of yours, each song in its universe:
+Straight into a YouTube playlist of yours, each song in its world:
 
 ```sh
 uvx refall "https://www.youtube.com/playlist?list=..."
@@ -20,7 +20,7 @@ Or download the game itself, nothing to install: the
 [macOS app](https://github.com/Gregwar/refall/releases/latest/download/Refall-macos-arm64.dmg) (Apple silicon;
 [Intel](https://github.com/Gregwar/refall/releases/latest/download/Refall-macos-x64.dmg)).
 
-## Universes
+## Worlds
 
 Each song plays in one of them, in one of its variants.
 
@@ -43,11 +43,11 @@ Each song plays in one of them, in one of its variants.
 <tr><td width="25%"><img src="https://raw.githubusercontent.com/Gregwar/refall/main/docs/universes/glacier.jpg"><br><b>GLACIER</b><br><sub>a cave of blue ice over a rising lake, flooded in one go by the drop</sub></td><td width="25%"><img src="https://raw.githubusercontent.com/Gregwar/refall/main/docs/universes/vanilla.jpg"><br><b>VANILLA</b><br><sub>the game itself, plain: rounded squares in a quiet well, a slow gradient behind it in the drops</sub></td></tr>
 </table>
 
-Every universe, its variants and the transitions: [docs/universes.md](https://github.com/Gregwar/refall/blob/main/docs/universes.md). To make one: [docs/adding-a-universe.md](https://github.com/Gregwar/refall/blob/main/docs/adding-a-universe.md).
+Every world (a "universe" in the code and the options), its variants and the transitions: [docs/universes.md](https://github.com/Gregwar/refall/blob/main/docs/universes.md). To make one: [docs/adding-a-universe.md](https://github.com/Gregwar/refall/blob/main/docs/adding-a-universe.md).
 
 ## Modes
 
-- **Voyage**: a campaign of 60 levels, each a song in its universe, a little planet along a galaxy's arm, faster and faster. Start from any level, survive it to beat it, play on from level to level for the best run; on EASY, NORMAL, HARD, EXPERT or MASTER (every song at the top velocity).
+- **Voyage**: a campaign of 60 levels, each a song in its world, a little planet along a galaxy's arm, faster and faster. Start from any level, survive it to beat it, play on from level to level for the best run; on EASY, NORMAL, HARD, EXPERT or MASTER (every song at the top velocity).
 - **Free play**: any folders, files or YouTube playlists, at the difficulty and starting level you pick.
 
 Menu details and the Voyage file format: [docs/reference.md](https://github.com/Gregwar/refall/blob/main/docs/reference.md#menu-and-modes).
@@ -95,7 +95,7 @@ Keyboard and gamepad both work, at the same time.
 | Rotate | ↑ or X (Z or J to rotate left) | A (B/X to rotate left) |
 | Hold | C / Shift (tap) | LB / RB |
 | Slow motion (when the gauge is full) | V / E | ZL / ZR (LT / RT) |
-| Next universe (with `--universe`: its next variant, a new seed) | T | Y |
+| Next world (with `--universe`: its next variant, a new seed) | T | Y |
 | Next song | N / Tab / Enter / PageDown | Back |
 | Pause (its menu: continue, retry, the controls, back to the menu; Q quits at once) | Esc / P | Start |
 | Fullscreen | F / F11 | |
@@ -118,7 +118,7 @@ cmake -S . -B build && cmake --build build -j
 ./build/refall
 ```
 
-`-DREFALL_DISABLED_UNIVERSES=""` also builds the universes left out by default (see [docs/universes.md](https://github.com/Gregwar/refall/blob/main/docs/universes.md)).
+`-DREFALL_DISABLED_UNIVERSES=""` also builds the worlds left out by default (see [docs/universes.md](https://github.com/Gregwar/refall/blob/main/docs/universes.md)).
 
 ## License
 
