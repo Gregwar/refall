@@ -1616,7 +1616,7 @@ std::vector<HudText> App::buildHud(float dt) {
     }
 
     // Persistent, discreet skip hint (top right) and feedback when skipping.
-    if (lib_.size() > 1 && mode_ != MODE_CAMPAIGN && !viewer_) {
+    if (lib_.size() > 1 && mode_ != MODE_CAMPAIGN && !viewer_ && layout::touchPx <= 0.f) { // (the touch pad has a button for it)
         const char* key = input_.active() == Input::Gamepad ? "BACK  NEXT SONG" : "N  NEXT SONG";
         hud.push_back({key, -28 * s, 24 * s, 1.4f * s, 0.3f, false, false, HUD_HINT});
     }
@@ -1943,7 +1943,10 @@ int App::run() {
     records_.load(slots_.recordsPath(slots_.active()));
     menu_.setRecords(&records_);
     progress_.load(slots_.progressPath(slots_.active()), &campaign_);
-#ifndef REFALL_WEB // (the web build: the campaign only, no voyages of the player's own, no free play)
+#ifdef REFALL_WEB // (the web build: the campaign's songs alone, those its site has, for free play too; no voyages of the player's own)
+    opt_.paths.clear();
+    for (int l = 0; l < campaign_.levels(); l++) opt_.paths.push_back(campaign_.level(l).entry());
+#else
     voyages_.load(VoyageStore::defaultDir(opt_.progressPath));
     {
         std::vector<std::string> dirs;
@@ -3194,7 +3197,7 @@ void App::touchFrame() {
     const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::HANDLING;
     const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingUniverse_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
     web::setTouchMode(mode_ == MODE_MENU ? (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
-                      mode_ != MODE_MENU && game_.bonusReady());
+                      mode_ != MODE_MENU && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1);
     if (px <= 0.f) return;
     Pointer& p = web::pointer();
     float x = 0, y = 0;

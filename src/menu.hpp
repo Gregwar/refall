@@ -171,7 +171,8 @@ public:
     // The save slots (the slots' screen shows what each holds, read again by slotsChanged()); the app's.
     void setSlots(const SaveSlots* s) { slots_ = s; }
     void slotsChanged();
-    // Free play's playlists (the free screen picks one); the store is the app's.
+    // Free play's playlists (the free screen picks one); the store is the app's. Without one (the web build) the Voyage's songs
+    // are the only playlist, locked.
     void setPlaylists(PlaylistStore* s) { playlists_ = s; }
     // The custom voyages; `open` makes the app's campaign and progress those of a voyage ("" the main one), false if
     // it can't be read.
@@ -245,7 +246,7 @@ private:
 
     // ---- what can be touched on the screen as last drawn: the box an entry has (pixels), whatever its size a finger's
     // breadth across, and what it is
-    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL, T_LESS, T_MORE };
+    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL, T_LESS, T_MORE, T_FREE }; // (T_FREE: an entry of free play's, its row * 16 + it)
     struct Target { float x0, y0, x1, y1; What what; int i; };
     std::vector<Target> targets_;
     float touch_ = 0.f, dragged_ = 0.f;
@@ -326,8 +327,8 @@ private:
     Screen screen_ = TITLE;
     int titleItem_ = 0, freeDiff_ = DIFF_NORMAL, diff_ = DIFF_NORMAL;
 #ifdef REFALL_WEB
-    static constexpr int TITLE_ITEMS = 3; // the web build: the campaign only
-    static constexpr int TI_VOYAGE = 0, TI_FREE = -1, TI_SLOTS = 1, TI_OPTIONS = 2, TI_QUIT = -1;
+    static constexpr int TITLE_ITEMS = 4; // (a page isn't quit)
+    static constexpr int TI_VOYAGE = 0, TI_FREE = 1, TI_SLOTS = 2, TI_OPTIONS = 3, TI_QUIT = -1;
 #else
     static constexpr int TITLE_ITEMS = 5;
     static constexpr int TI_VOYAGE = 0, TI_FREE = 1, TI_SLOTS = 2, TI_OPTIONS = 3, TI_QUIT = 4;

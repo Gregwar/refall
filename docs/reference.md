@@ -72,6 +72,9 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   title through yt-dlp) and keeps it. Delete forgets the selected one (not a built-in one). They are remembered in `playlists.tsv` in the
   user data folder (url, title, songs, last use; `--playlists FILE` for another file). A game over has the
   Voyage's debrief: PLAY AGAIN or MENU.
+- **On the web** (`tools/web.sh`), Voyage is the game's own campaign alone, and free play has all of the above but the choice of
+  a playlist: its PLAYLIST row is locked on the campaign's songs, those the site serves (`songs/<id>.mp3`), and the cursor passes over
+  it. Only the song playing and the next one are fetched.
 - **Voyage** (the campaign) is 60 **levels**, each a song in its universe (`src/campaign.hpp`). Each
   level has its velocity (on the scale of free play's own levels, its speed; fixed for the whole song) and its universe
   set by the voyage, higher with each level, and with the difficulty (EASY, NORMAL, HARD, EXPERT, MASTER, chosen
@@ -228,7 +231,7 @@ Kept with the menu's other options, the same on every save slot (`handling-*` in
 The web's touch pad keeps the defaults.
 
 **The web's touch pad** (`web/index.php`, `placePad`): a cross at the left (left, right, faster down, the hard drop above), A and B at the right (both turns),
-SLOW (the bonus) and HOLD over them. It is there in the menus too: the cross moves, A chooses, B goes back, X is a gamepad's X; the menus can be touched directly as
+SLOW (the bonus) and HOLD over them. The pause is at the top right, free play's next song beside it. It is there in the menus too: the cross moves, A chooses, B goes back, X is a gamepad's X; the menus can be touched directly as
 well. On an upright phone it has the foot of the screen to itself, the picture stopping above it; held flat, it stands on both sides of the well, and the menus right
 of its cross. A finger may slide between left, right and down; the hard drop only goes with a finger put down on it.
 

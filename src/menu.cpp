@@ -124,18 +124,18 @@ void Menu::enterVoyage(std::string id) {
 }
 
 std::vector<PlaylistEntry> Menu::plChoices() const {
+    if (!playlists_) return {{"", "VOYAGE", camp_ ? camp_->levels() : 0, 0}}; // (locked: the app's own songs)
     // the built-in playlists first, all featured (the chillout one, free play's default, then the electro one, then the
     // game's own), then the player's, the most recent first
     std::vector<PlaylistEntry> v;
     PlaylistEntry featured{DEFAULT_PLAYLIST, GAME_TITLE, 0, 0}, chill{CHILL_PLAYLIST, CHILL_PLAYLIST_TITLE, 0, 0},
         electro{ELECTRO_PLAYLIST, ELECTRO_PLAYLIST_TITLE, 0, 0};
-    if (playlists_)
-        for (const PlaylistEntry& e : playlists_->list()) {
-            if (e.url == DEFAULT_PLAYLIST) featured.count = e.count;
-            else if (e.url == CHILL_PLAYLIST) chill.count = e.count;
-            else if (e.url == ELECTRO_PLAYLIST) electro.count = e.count;
-            else v.push_back(e);
-        }
+    for (const PlaylistEntry& e : playlists_->list()) {
+        if (e.url == DEFAULT_PLAYLIST) featured.count = e.count;
+        else if (e.url == CHILL_PLAYLIST) chill.count = e.count;
+        else if (e.url == ELECTRO_PLAYLIST) electro.count = e.count;
+        else v.push_back(e);
+    }
     v.insert(v.begin(), {chill, electro, featured});
     return v;
 }
@@ -173,7 +173,7 @@ void Menu::restoreOptions(const Place& p) {
 
 void Menu::restore(const Place& p, bool difficulties) {
     // (the title opens on what to play, never on OPTIONS or QUIT: the game was just started)
-    if (p.titleItem == TI_VOYAGE || (p.titleItem == TI_FREE && TI_FREE >= 0)) titleItem_ = p.titleItem;
+    if (p.titleItem == TI_VOYAGE || p.titleItem == TI_FREE) titleItem_ = p.titleItem;
     if (difficulties && p.voyageDiff >= 0 && p.voyageDiff < DIFF_COUNT) diff_ = p.voyageDiff;
     if (difficulties && p.freeDiff >= 0 && p.freeDiff < DIFF_COUNT) freeDiff_ = p.freeDiff;
     if (p.freeLevel >= 1) setFreeLevel(p.freeLevel);
@@ -413,6 +413,7 @@ Action Menu::tap(float x, float y) {
     case T_WORLD: return aimedAt_ == worldSel_ ? A_UI_OK : A_COUNT; // (once to choose it, again to switch it)
     case T_DIFFICULTY: return aimedAt_ == diff_ ? A_UI_ALT : A_COUNT; // (the one chosen: the next)
     case T_SLOT: return slots_ && aimedAt_ != slots_->active() ? A_UI_OK : A_COUNT;
+    case T_FREE: return A_COUNT; // (chosen, no more)
     case T_LEVEL: return aimedAt_ == level_ && !look().wide() ? A_UI_OK : A_COUNT; // (once to choose it, again to play)
     default: return A_UI_OK;
     }
@@ -429,6 +430,12 @@ void Menu::applyAim() {
         else if (screen_ == GAMEPAD) padSel_ = i;
         else if (screen_ == GRAPHICS) gfxSel_ = i;
         else if (screen_ == HANDLING) hdSel_ = i;
+        else if (screen_ == FREE) freeRow_ = i;
+        break;
+    case T_PLAY: if (screen_ == FREE) freeRow_ = FR_MODE; break; // (OK on the universes' row opens them)
+    case T_FREE:
+        freeRow_ = i / 16;
+        (freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : lvlSel_) = i % 16;
         break;
     case T_SLOT: slotSel_ = i; slotConfirm_ = false; break;
     case T_ERASE: slotSel_ = slots_ ? slots_->active() : 0; break;

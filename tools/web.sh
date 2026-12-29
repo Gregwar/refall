@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The web version (Emscripten): the campaign only, its songs served with the page. Builds into build-web and makes
+# The web version (Emscripten): the campaign and free play on its songs alone, served with the page. Builds into build-web and makes
 # the site in build-web/site: index.php, refall.js / .wasm / .data, and songs/<id>.mp3 for every song of
 # data/campaign.tsv, taken from the game's song cache (<cache>/refall/youtube: play them once in the game, or pass
 # another folder as SONGS=...). Needs the Emscripten SDK (EMSDK=~/emsdk by default).

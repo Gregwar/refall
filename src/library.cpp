@@ -66,6 +66,8 @@ void Library::scan(const std::vector<std::string>& paths) {
 void Library::clear() {
     // a std::async future blocks in its destructor until its task ends: keep it alive, unused
     static std::vector<std::future<std::shared_ptr<Track>>> abandoned;
+    abandoned.erase(std::remove_if(abandoned.begin(), abandoned.end(), [](const auto& f) { return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }),
+                    abandoned.end()); // (those loaded since: some 80 MB each)
     if (pending_.valid()) abandoned.push_back(std::move(pending_));
     files_.clear();
     queue_.clear();
@@ -117,6 +119,9 @@ void Library::prefetch(uint64_t seed) {
 }
 
 void Library::downloadAhead() {
+#ifdef REFALL_WEB // (free play: another order each time, and what a session leaves would stay in the page's memory: the next song alone)
+    if (!once_) return;
+#endif
     std::vector<std::string> todo;
     for (int i = (int)queue_.size() - 1; i >= 0 && (int)todo.size() < AHEAD; i--) {
         const std::string& e = files_[queue_[i]];

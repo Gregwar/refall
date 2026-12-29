@@ -94,7 +94,7 @@ if (PHP_SAPI === 'cli-server') {
   #pad.on { display: block; }
   #pad .hand, #pad .b { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; opacity: 0;
              visibility: hidden; transition: opacity .25s, visibility .25s; }
-  #pad > .in, #pad.play > .start, #pad.break > .start, #pad.home > .full, #pad.pause > .full { opacity: 1; visibility: visible; }
+  #pad > .in, #pad.play > .start, #pad.break > .start, #pad.play.skips > .next, #pad.home > .full, #pad.pause > .full { opacity: 1; visibility: visible; }
   #pad .b { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%; }
   #pad .k { position: absolute; }
   #pad .k i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-style: normal; box-sizing: border-box;
@@ -109,8 +109,9 @@ if (PHP_SAPI === 'cli-server') {
   #pad.menus .slow i { color: inherit; font-size: 18px; }
   #pad:not(.menus) .up, #pad.menus .drop, #pad.menus .hold { display: none; }
   #pad .slow.ready i { color: #ffcf6b; border-color: #ffcf6b; }
-  #pad .start, #pad .full { width: 44px; height: 44px; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)); }
-  #pad .start svg, #pad .full svg { width: 20px; height: 20px; }
+  #pad .start, #pad .full, #pad .next { width: 44px; height: 44px; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)); }
+  #pad .next { right: calc(max(8px, env(safe-area-inset-right)) + 46px); }
+  #pad .start svg, #pad .full svg, #pad .next svg { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
@@ -135,6 +136,7 @@ if (PHP_SAPI === 'cli-server') {
     <div class="k pill hold" data-b="4"><i>HOLD</i></div>
   </div>
   <div class="b start" data-b="9" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="2.4"/></svg></div>
+  <div class="b next" data-b="8" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M6 5.5l9.5 6.5L6 18.5zM18.5 5.5v13" stroke-width="2.2"/></svg></div>
   <div class="b full" data-full aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></div>
 </div>
 <script>
@@ -170,7 +172,7 @@ if (PHP_SAPI === 'cli-server') {
 
   // ---- A touch screen. In the menus the touches on the picture go to the game (web.cpp's refall_touch), which knows what is
   // under a finger. In play, the pad: a standard gamepad the page makes up (left hand: left, right, faster down, the drop above them;
-  // right hand: both turns, SLOW, the bonus, HOLD; the pause), added to the browser's own gamepads, so the game reads it as any other.
+  // right hand: both turns, SLOW, the bonus, HOLD; the pause, free play's next song), added to the browser's own gamepads, so the game reads it as any other.
   const touch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
   const vpad = { id: "Touch pad (STANDARD GAMEPAD)", index: 3, connected: true, mapping: "standard", timestamp: 0,
                  axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
@@ -199,9 +201,10 @@ if (PHP_SAPI === 'cli-server') {
       if (el.dataset.b) setButton(+el.dataset.b, on);
       else if (on) Module._refall_touch(5, 0, 0, 1, 0); // SLOW (straight to the game: a gamepad's triggers wait for one of its buttons)
     };
-    const start = pad.querySelector(".start");
-    start.addEventListener("pointerdown", (e) => { e.preventDefault(); start.setPointerCapture(e.pointerId); press(start, true); });
-    for (const k of ["pointerup", "pointercancel"]) start.addEventListener(k, () => press(start, false));
+    for (const el of pad.querySelectorAll(".start, .next")) {
+      el.addEventListener("pointerdown", (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); press(el, true); });
+      for (const k of ["pointerup", "pointercancel"]) el.addEventListener(k, () => press(el, false));
+    }
     // a hand's keys: each finger holds the one it is on, or just beside. Between left, right and faster down it may slide without
     // being lifted; on the others (the drop too: never by sliding) it presses once, where it came down
     for (const hand of pad.querySelectorAll(".hand")) {
@@ -257,7 +260,7 @@ if (PHP_SAPI === 'cli-server') {
     for (const el of pad.querySelectorAll(".down")) el.classList.remove("down");
   }
   // what the game shows (web.hpp's TouchMode): in the menus and the pause, SLOW is the pad's X, the drop an arrow up
-  window.refallTouchMode = (mode, slowReady) => {
+  window.refallTouchMode = (mode, slowReady, skips) => {
     const pad = document.getElementById("pad"), names = ["home", "menu", "play", "break", "pause"];
     if (!pad.classList.contains(names[mode])) {
       pad.classList.remove(...names);
@@ -271,6 +274,7 @@ if (PHP_SAPI === 'cli-server') {
       placePad();
     }
     pad.querySelector(".slow").classList.toggle("ready", slowReady);
+    pad.classList.toggle("skips", skips); // (free play: the next song's button)
   };
   // The pad's places. Upright, it has the foot of the screen to itself: the picture stops above
   // it, no taller than its well needs (under an aspect of 0.8 the game frames the well as wide as the screen, layout.cpp).

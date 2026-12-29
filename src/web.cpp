@@ -258,7 +258,7 @@ EM_JS(double, refall_css_px, (), {
     const c = Module.canvas;
     return c && c.clientWidth ? c.width / c.clientWidth : 1;
 });
-EM_JS(void, refall_touch_mode, (int mode, int ready), { if (window.refallTouchMode) window.refallTouchMode(mode, !!ready); });
+EM_JS(void, refall_touch_mode, (int mode, int ready, int skips), { if (window.refallTouchMode) window.refallTouchMode(mode, !!ready, !!skips); });
 
 namespace web {
 
@@ -266,12 +266,12 @@ bool touching() { return g_touching; }
 float cssPx() { return (float)refall_css_px(); }
 Pointer& pointer() { return g_pointer; }
 bool slowPressed() { return std::exchange(g_slowPressed, false); }
-void setTouchMode(TouchMode m, bool slowReady) {
+void setTouchMode(TouchMode m, bool slowReady, bool skips) {
     static int was = -1;
-    const int now = (int)m * 2 + (slowReady ? 1 : 0);
+    const int now = (int)m * 4 + (slowReady ? 1 : 0) + (skips ? 2 : 0);
     if (now == was) return;
     was = now;
-    refall_touch_mode((int)m, slowReady ? 1 : 0);
+    refall_touch_mode((int)m, slowReady ? 1 : 0, skips ? 1 : 0);
 }
 
 bool g_loading = false; // LOADING shown (a universe made, its first frames): its frames' times not counted

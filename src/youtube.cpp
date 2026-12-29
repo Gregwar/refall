@@ -145,7 +145,7 @@ static std::vector<std::string> listYoutubeOnce(const std::string& url, bool qui
     ok = false;
 #ifdef __EMSCRIPTEN__
     // (the web build plays the campaign's songs only, served with the page: no yt-dlp)
-    if (!quiet) std::fprintf(stderr, "[youtube] the web version plays the campaign only (%s)\n", url.c_str());
+    if (!quiet) std::fprintf(stderr, "[youtube] the web version plays the campaign's songs only (%s)\n", url.c_str());
     return out;
 #endif
     std::string tool = ytdlp();

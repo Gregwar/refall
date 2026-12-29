@@ -73,7 +73,7 @@ private:
         // the voyages, free play's playlists; what is typed, said
         std::vector<Card> voyages, playlists;
         int voyageSel = 0, step = 0;
-        bool shuffle = false, onShuffle = false, typing = false, msgBad = false;
+        bool shuffle = false, onShuffle = false, typing = false, msgBad = false, playlistLocked = false;
         std::string text, msg, hintKey, hint;
         int freeMode = 0, freeDiff = 0, freeRow = 0, playlist = 0, freeLevel = 0, hyperFrom = 99;
         bool freeShown[Menu::FREE_ROWS] = {};
@@ -129,6 +129,8 @@ private:
     bool touch() const { return m.touch_ > 0.f; }
     float sized(float size) const { return touch() ? std::max(size, SMALLEST * m.touch_ / U) : size; }
     float apart(float step) const { return touch() ? std::max(step, FINGER * m.touch_ / U) : step; } // from a row to the next
+    // (held flat, the pad's right hand stands over the menu, 180 pixels of it at most: index.php, placePad)
+    float hand() const { return touch() && !v.portrait ? 190.f * m.touch_ / U : 0.f; }
     bool live_ = false;
     void hit(float x, float y, float w, float h, Menu::What what, int i = 0) {
         if (live_ && touch()) m.targets_.push_back({X(x), Y(y), X(x + w), Y(y + h), what, i});

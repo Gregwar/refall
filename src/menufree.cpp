@@ -25,12 +25,6 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
         ch.universes = universesOn();
         ch.playlist = playlist;
     };
-    if (!playlists_) { // no playlist store: a difficulty only
-        freeDiff_ = std::clamp(freeDiff_ + dy + dx, 0, DIFF_COUNT - 1);
-        if (ok) play("");
-        if (back) open(TITLE);
-        return;
-    }
     const auto choices = plChoices();
     const int nCh = (int)choices.size() + 1; // the last: add a playlist
     if (editing_) { // typing or pasting a playlist link
@@ -65,10 +59,10 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
         if (in.pressed(A_UI_BACK) && !in.down(A_UI_ERASE) && !fetch_.valid()) { editing_ = false; plMsg_.clear(); }
         return;
     }
-    for (int i = 0; i < std::abs(dy); i++) { // to the next row there is (MASTER starts at the top level: no choice)
+    for (int i = 0; i < std::abs(dy); i++) { // to the next row there is (MASTER starts at the top level, a locked playlist is the only one: no choice)
         int r = freeRow_;
         do r += dy > 0 ? 1 : -1;
-        while (r >= 0 && r < FREE_ROWS && (!freeRowShown(r) || (r == FR_LEVEL && freeDiff_ == DIFF_MASTER)));
+        while (r >= 0 && r < FREE_ROWS && (!freeRowShown(r) || (r == FR_LEVEL && freeDiff_ == DIFF_MASTER) || (r == FR_PLAYLIST && !playlists_)));
         if (r >= 0 && r < FREE_ROWS) freeRow_ = r;
     }
     if (freeRow_ == FR_MODE) freeMode_ = std::clamp(freeMode_ + dx, 0, (int)FREE_MODE_COUNT - 1);
@@ -92,8 +86,10 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
         else {
             const PlaylistEntry e = choices[(size_t)std::min(plSel_, (int)choices.size() - 1)];
             play(e.url);
-            playlists_->use(e);
-            playlists_->save();
+            if (playlists_) {
+                playlists_->use(e);
+                playlists_->save();
+            }
         }
     }
     if (back) { if (freeRow_ != FR_MODE) freeRow_ = FR_MODE; else open(TITLE); }
@@ -224,9 +220,11 @@ void MenuLook::freePlay(float a) {
     pagePlane(cam_.now, rest(Menu::FREE));
     fade(a);
     const bool pt = v.portrait;
-    const float foot = (pt ? BOT : VH) - 62.f;
-    const float x0 = pt ? 70.f : 150.f, w0 = VW - 2 * x0, lx = x0 + 44, x = pt ? lx : lx + 330, w = x0 + w0 - 44 - x, y0 = pt ? TOP + 150 : 176;
+    const float foot = (pt ? BOT : VH) - (touch() ? 90.f : 62.f);
+    const bool slim = hand() > 0.f; // (a phone held flat: beside the pad's keys, fewer words)
+    const float x0 = pt ? 70.f : 150.f, w0 = VW - x0 - (slim ? hand() : x0), lx = x0 + 44, x = pt ? lx : lx + (slim ? 290 : 330), w = x0 + w0 - 44 - x, y0 = pt ? TOP + 150 : 176;
     text(LIGHT, "FREE PLAY", x0 - 3, y0, 84, WHITE, -1, 0.2f);
+    back(pt ? x0 + 11 : 80, pt ? TOP + 20 : y0 - 30);
     // the rows' frames: the same place and height for each in every mode that has it up to it, all five fitting the screen
     const float TALL[2][Menu::FREE_ROWS] = {{170, 120, 120, 120, 120}, {268, 318, 200, 176, 196}};
     const float first = y0 + (pt ? 62.f : 48.f), room = foot - 46.f - first;
@@ -255,11 +253,12 @@ void MenuLook::freePlay(float a) {
         return y;
     };
     // an entry of a row: white when it is the one, underlined in gold where the cursor is
+    const float sub1 = 38 + 0.7f * (sized(28) - 28); // (from the line under it down to its second line)
     const auto entry = [&](int id, const std::string& t, const std::string& sub, float xx, float y, float sz, bool sel, bool focus) {
         const float s = ease(id, sel ? 1.f : 0.f, 14.f), fo = ease(id + 10, sel && focus ? 1.f : 0.f, 14.f);
         const float tw = text(REG, t, xx, y, sz, tone(0xffffff, lerpf(DIM, 1.f, s)), -1, 0.08f);
         rect(xx, y + sz * 0.32f, tw, 5, withA(mixc(WHITE, GOLD, fo), s * lerpf(0.55f, 1.f, fo)));
-        if (!sub.empty()) text(REG, sub, xx, y + sz * 0.32f + 38, 28, tone(0xffffff, lerpf(DIM, 0.95f, s)), -1, 0.04f);
+        if (!sub.empty()) text(REG, sub, xx, y + sz * 0.32f + sub1, 28, tone(0xffffff, lerpf(DIM, 0.95f, s)), -1, 0.04f);
     };
     // entries side by side, as far from each other whatever their words' lengths
     const auto apart_ = [&](const std::vector<float>& wide, std::vector<float>& xs) {
@@ -271,14 +270,15 @@ void MenuLook::freePlay(float a) {
         for (float q : wide) { xs.push_back(xq); xq += q + between; }
     };
     std::vector<float> wide, xs;
-    const float sz = 46.f, high = pt ? 74.f : -10.f, alone = pt ? 78.f : 14.f; // (the baseline of a name with a line under it, of one without)
+    const float sz = slim ? 37.f : 46.f, high = pt ? 74.f : -10.f, alone = pt ? 78.f : 14.f; // (the baseline of a name with a line under it, of one without)
     { // the mode, what it is, its record
         const float y = row(Menu::FR_MODE, "MODE");
         bool any = false;
         for (int64_t q : v.record) any = any || q > 0;
-        const float ym = y + lerpf(-10.f, -32.f, ease(E_SCROLL + 2, any ? 1.f : 0.f, 9.f));
+        const float ym = y + (slim ? any ? -8.f : 14.f : lerpf(-10.f, -32.f, ease(E_SCROLL + 2, any ? 1.f : 0.f, 9.f))), sm = slim ? 39.f : 50.f;
+        const auto what = [&](int q) { return std::string(slim ? "" : freemodes::about(q)); };
         wide.clear();
-        for (int q = 0; q < FREE_MODE_COUNT; q++) wide.push_back(std::max(width(REG, freemodes::name(q), 50, 0.08f), width(REG, freemodes::about(q), 28, 0.04f)));
+        for (int q = 0; q < FREE_MODE_COUNT; q++) wide.push_back(std::max(width(REG, freemodes::name(q), sm, 0.08f), width(REG, what(q), 28, 0.04f)));
         apart_(wide, xs);
         for (int q = 0; q < FREE_MODE_COUNT; q++) {
             const bool sel = q == v.freeMode;
@@ -290,10 +290,12 @@ void MenuLook::freePlay(float a) {
                 entry(E_MODE + q, freemodes::name(q), "", x, ye, 42, sel, v.freeRow == Menu::FR_MODE);
                 if (best.empty()) text(REG, freemodes::about(q), x + w, ye, 28, tone(0xffffff, lerpf(DIM, 0.95f, s)), 1, 0.04f);
                 else text(BOLD, best, x + w, ye, 30, gold, 1, 0.04f);
+                hit(x, ye - 50, w, 68, Menu::T_FREE, Menu::FR_MODE * 16 + q);
             } else {
                 const float xe = xs[(size_t)q];
-                entry(E_MODE + q, freemodes::name(q), freemodes::about(q), xe, ym, 50, sel, v.freeRow == Menu::FR_MODE);
+                entry(E_MODE + q, freemodes::name(q), what(q), xe, ym, sm, sel, v.freeRow == Menu::FR_MODE);
                 if (!best.empty()) text(BOLD, best, xe, y + 62, 30, gold, -1, 0.04f);
+                hit(xe, top[Menu::FR_MODE], wide[(size_t)q], tall[Menu::FR_MODE], Menu::T_FREE, Menu::FR_MODE * 16 + q);
             }
         }
     }
@@ -301,17 +303,27 @@ void MenuLook::freePlay(float a) {
         const float y = row(Menu::FR_DIFFICULTY, "DIFFICULTY");
         const int per = pt ? 3 : 5;
         wide.clear();
-        for (int d = 0; d < DIFF_COUNT; d++) wide.push_back(std::max(width(REG, difficultyName(d), sz, 0.08f), width(REG, "SPEED x0.45", 28, 0.04f)));
+        const std::string speed = slim ? "" : "SPEED ";
+        for (int d = 0; d < DIFF_COUNT; d++) wide.push_back(std::max(width(REG, difficultyName(d), sz, 0.08f), width(REG, speed + "x0.45", 28, 0.04f)));
         apart_(wide, xs);
         for (int d = 0; d < DIFF_COUNT; d++) {
             char b[16];
             const float mul = freePlayMultiplier(d);
             std::snprintf(b, sizeof(b), std::fabs(mul * 10.f - std::round(mul * 10.f)) < 1e-3f ? "x%.1f" : "x%.2f", mul);
-            entry(E_DIFF + d, difficultyName(d), std::string("SPEED ") + b, pt ? x + (float)(d % per) * w / (float)per : xs[(size_t)d], y + high + (float)(d / per) * 130, sz, d == v.freeDiff,
-                  v.freeRow == Menu::FR_DIFFICULTY);
+            const float xe = pt ? x + (float)(d % per) * w / (float)per : xs[(size_t)d], ye = y + high + (float)(d / per) * 130;
+            entry(E_DIFF + d, difficultyName(d), speed + b, xe, ye, sz, d == v.freeDiff, v.freeRow == Menu::FR_DIFFICULTY);
+            hit(xe, ye - 60, pt ? w / (float)per : wide[(size_t)d], 130, Menu::T_FREE, Menu::FR_DIFFICULTY * 16 + d);
         }
     }
-    if (!v.playlists.empty()) {
+    if (v.playlistLocked) { // (a padlock, its name with no line under it, dim: nothing to choose)
+        const float y = row(Menu::FR_PLAYLIST, "PLAYLIST") + high, px = x + 15, py = y - 12;
+        const Col c = tone(0xb9b6cc);
+        p.rrectLine(X(px - 10), Y(py - 24), 20 * k, 30 * k, 10 * k, 4.5f * k, c, 1.f);
+        rect(px - 15, py - 7, 30, 24, c, 5);
+        text(REG, v.playlists[0].name, x + 48, y, sz, c, -1, 0.08f);
+        text(REG, std::to_string(v.playlists[0].songs) + " SONGS", x + 48, y + sz * 0.32f + sub1, 28, tone(0xffffff, DIM), -1, 0.04f);
+        text(REG, "LOCKED ON THE WEB", x + w, y, 28, tone(0xffffff, DIM), 1, 0.08f);
+    } else {
         const float y = row(Menu::FR_PLAYLIST, "PLAYLIST");
         const bool here = v.freeRow == Menu::FR_PLAYLIST;
         if (v.typing) {
@@ -347,25 +359,28 @@ void MenuLook::freePlay(float a) {
         }
     }
     if (seen[Menu::FR_LEVEL] > 0.01f) {
-        const float y = row(Menu::FR_LEVEL, "STARTING LEVEL"), st = w / (float)Menu::FREE_LEVEL_COUNT, ye = y + (v.hyperFrom < Menu::FREE_LEVEL_COUNT && !pt ? high : alone);
+        const float y = row(Menu::FR_LEVEL, slim ? "LEVEL" : "STARTING LEVEL"), st = w / (float)Menu::FREE_LEVEL_COUNT, ye = y + (v.hyperFrom < Menu::FREE_LEVEL_COUNT && !pt ? high : alone);
         const float yl = ease(E_SCROLL + 1, ye - y, 12.f) + y;
         for (int i = 0; i < Menu::FREE_LEVEL_COUNT; i++)
             entry(E_LEVEL + i, std::to_string(Menu::FREE_LEVELS[i]), "", x + (float)i * st, yl, sz, i == v.freeLevel, v.freeRow == Menu::FR_LEVEL);
-        if (v.hyperFrom < Menu::FREE_LEVEL_COUNT) // (from there on, the pieces fall at once)
-            text(REG, "HYPERDROP", x + (float)v.hyperFrom * st, yl + sz * 0.32f + 38, 28, GOLD, -1, 0.08f);
+        for (int i = 0; i < Menu::FREE_LEVEL_COUNT && v.freeDiff != DIFF_MASTER; i++) hit(x + ((float)i - 0.2f) * st, top[Menu::FR_LEVEL], st, tall[Menu::FR_LEVEL], Menu::T_FREE, Menu::FR_LEVEL * 16 + i);
+        if (v.hyperFrom < Menu::FREE_LEVEL_COUNT) // (from there on, the pieces fall at once; on an upright phone, over them: no room under)
+            text(REG, "HYPERDROP", x + (float)v.hyperFrom * st, pt && touch() ? y : yl + sz * 0.32f + sub1, 28, GOLD, -1, 0.08f);
     }
     if (!v.worlds.empty()) { // the universes: how many, a dot to each, in its colour while it is on
         const float y = row(Menu::FR_WORLDS, "UNIVERSES"), ye = y + (pt ? 72 : 14);
         entry(E_DOT - 20, v.worldsState, "", x, ye, sz, true, v.freeRow == Menu::FR_WORLDS);
+        hit(x0, top[Menu::FR_WORLDS], w0, tall[Menu::FR_WORLDS], Menu::T_ROW, Menu::FR_WORLDS);
         const int n = (int)v.worlds.size();
-        const float from = pt ? 0.f : std::max(330.f, width(REG, v.worldsState, sz, 0.08f) + 60.f), st = std::min(20.f, (w - from) / (float)n), yd = pt ? ye + 52 : ye - 16;
+        const float from = pt ? 0.f : std::max(slim ? 0.f : 330.f, width(REG, v.worldsState, sz, 0.08f) + 60.f), st = std::min(20.f, (w - from) / (float)n), yd = pt ? ye + 52 : ye - 16;
         for (int i = 0; i < n; i++) {
             const float l = ease(E_DOT + i, v.worlds[(size_t)i].on ? 1.f : 0.f, 10.f);
             disc(x + from + ((float)i + 0.5f) * st, yd, std::min(6.f, 0.4f * st) * lerpf(0.75f, 1.f, l), mixc(tone(0x6d6a88), v.worlds[(size_t)i].col, l));
         }
     }
     fade(a);
-    say(x0, foot, 46, v.pad ? "A" : "ENTER",
+    if (touch()) button(pt ? VW - x0 - width(REG, "PLAY", 40, 0.12f) - 128 : x0, foot + 20, "PLAY", true, Menu::T_PLAY, 40, 64); // (upright, at the right, under the thumb)
+    else say(x0, foot, 46, v.pad ? "A" : "ENTER",
         v.typing ? "READ IT" : v.freeRow == Menu::FR_WORLDS ? "CHOOSE THEM" : v.freeRow == Menu::FR_PLAYLIST && v.playlist + 1 == (int)v.playlists.size() ? "ADD A PLAYLIST" : "PLAY");
     fade(1.f);
 }
@@ -377,6 +392,7 @@ void MenuLook::worlds(float a) {
     fade(a);
     const bool pt = v.portrait;
     const float x0 = pt ? 70.f : 150.f, y0 = pt ? TOP + 150 : 176, foot = (pt ? BOT : VH) - 62.f;
+    const float side = hand() > 0.f ? hand() : x0, mid = 0.5f * (VW + x0 - side); // (a phone held flat: beside the pad's keys)
     const float tw = text(LIGHT, "UNIVERSES", x0 - 3, y0, 84, WHITE, -1, 0.2f);
     const int n = (int)v.worlds.size();
     if (n == 0) { fade(1.f); return; }
@@ -389,9 +405,9 @@ void MenuLook::worlds(float a) {
     const Menu::WorldRows q = m.worldRows();
     float most = 1.f;
     for (int r = 0; r < q.rows(); r++) most = std::max(most, (float)(q.first[(size_t)r + 1] - q.first[(size_t)r]));
-    const float wordsY = pt ? foot - (touch() ? 330.f : 380.f) : foot - 116.f; // (the name's line)
+    const float wordsY = pt ? foot - (touch() ? 330.f : 380.f) : foot - (touch() ? 160.f : 116.f); // (the name's line)
     const float ground = y0 + (pt ? 110.f : 40.f), room = wordsY - (pt ? 150.f : 96.f) - ground, bend = pt ? 26.f : 44.f;
-    const float dx = std::min((VW - 2 * x0 + 40.f) / most, pt ? 150.f : 140.f), dy = std::min((room - bend) / (float)q.rows(), 1.02f * dx), R = std::min(0.32f * dx, 0.37f * dy);
+    const float dx = std::min((VW - x0 - side + 40.f) / most, pt ? 150.f : 140.f), dy = std::min((room - bend) / (float)q.rows(), 1.02f * dx), R = std::min(0.32f * dx, 0.37f * dy);
     const float top = ground + 0.5f * (room - bend - dy * (float)q.rows()) + 0.5f * dy;
     if (std::abs(v.worldsOn - worldsWere_) > 1) wave_ = worldsWere_ < 0 ? 99.f : 0.f;
     worldsWere_ = v.worldsOn;
@@ -405,7 +421,7 @@ void MenuLook::worlds(float a) {
         float& l = eased_.try_emplace(E_LIT + i, v.worlds[(size_t)i].on ? 1.f : 0.f).first->second;
         const bool goes = wave_ > 0.035f * std::hypot(q.x(i) - cx, (float)q.row(i) - cy);
         if (goes) l = v.worlds[(size_t)i].on ? std::min(1.f, l + v.dt / 0.45f) : std::max(0.f, l - v.dt / 0.35f);
-        at.push_back({0.5f * VW + q.x(i) * dx, top + (float)q.row(i) * dy + bend * u * u, R * (1.f + 0.18f * s), s, l});
+        at.push_back({mid + q.x(i) * dx, top + (float)q.row(i) * dy + bend * u * u, R * (1.f + 0.18f * s), s, l});
         shadow(X(at.back().x + 0.30f * R), Y(at.back().y + 0.42f * R), 1.05f * at.back().r * k, 0.5f * fade_);
         hit(at.back().x - 0.5f * dx, at.back().y - 0.5f * dy, dx, dy, Menu::T_WORLD, i);
     }
@@ -421,7 +437,7 @@ void MenuLook::worlds(float a) {
             p.ring(X(at[(size_t)i].x), Y(at[(size_t)i].y), at[(size_t)i].r * (1.2f + 1.0f * l) * k, 3.f * k, withA(mixc(v.worlds[(size_t)i].col, WHITE, 0.5f), 0.7f * std::sin(PI * l)));
     // the one chosen: its name in its colour, whether it is on, its variants
     const View::World& u = v.worlds[(size_t)std::clamp(v.world, 0, n - 1)];
-    const float in = lerpf(0.45f, 1.f, ss(0.f, 0.14f, v.worldAge)), lit = at[(size_t)std::clamp(v.world, 0, n - 1)].l, wide = VW - 2 * x0;
+    const float in = lerpf(0.45f, 1.f, ss(0.f, 0.14f, v.worldAge)), lit = at[(size_t)std::clamp(v.world, 0, n - 1)].l, wide = VW - x0 - side;
     fade(a * in);
     const float nw = fitText(BOLD, u.name, x0, wordsY, pt ? 68 : 70, pt ? 0.72f * wide : 900.f, mixc(tone(0xb9b6cc), readable(u.col), lit), 0.04f, 0.6f);
     fade(a);

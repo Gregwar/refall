@@ -77,7 +77,7 @@ void MenuLook::fill(int w, int h) {
         loud += band[i] / MenuBeat::BANDS;
     }
 #ifdef REFALL_WEB
-    v.titles = {"VOYAGE", "SAVE SLOTS", "OPTIONS"};
+    v.titles = {"VOYAGE", "FREE PLAY", "SAVE SLOTS", "OPTIONS"};
 #else
     v.titles = {"VOYAGE", "FREE PLAY", "SAVE SLOTS", "OPTIONS", "QUIT"};
 #endif
@@ -138,13 +138,14 @@ void MenuLook::fill(int w, int h) {
     }
     // free play
     v.playlists.clear();
+    v.playlistLocked = !m.playlists_;
+    for (const PlaylistEntry& e : m.plChoices()) {
+        Card c;
+        c.name = text::upper(asciiFold(e.title.empty() ? e.url : e.title));
+        c.songs = e.count;
+        v.playlists.push_back(c);
+    }
     if (m.playlists_) {
-        for (const PlaylistEntry& e : m.plChoices()) {
-            Card c;
-            c.name = text::upper(asciiFold(e.title.empty() ? e.url : e.title));
-            c.songs = e.count;
-            v.playlists.push_back(c);
-        }
         Card add;
         add.name = "ADD ONE";
         add.add = true;
@@ -398,7 +399,7 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
     case Menu::WORLDS: return {VW - 60, -40, 1.6f};
     case Menu::SLOTS: return {VW - 200, 1080, 1.6f};
     case Menu::OPTIONS: return rowsScreen_ == Menu::HANDLING ? Pose{VW - 40, -110, 1.35f} : Pose{VW - 190, 860, 2.1f};
-    default: return {VW * 0.5f, 345, 1.f};
+    default: return touch() && !v.portrait ? Pose{VW * 0.5f, 270, 0.78f} : Pose{VW * 0.5f, 345, 1.f}; // (its rows a finger apart: the logo makes room)
     }
 }
 
