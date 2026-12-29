@@ -155,7 +155,8 @@ void MangaUniverse::shape(const V2* p, int n, const vec3& c, float tone, float l
     Pts& q = bufQ_;
     q.resize(n);
     for (int i = 0; i < n; i++) q[i] = X(p[i]);
-    if (unseen(q.data(), n, 3.f * s_)) return;
+    if (unseen(q.data(), n, (rim_ ? 12.f : 3.f) * s_)) return;
+    if (rim_) { if (line > 0.f) outline(q, line); return; }
     Paint k;
     k.c = c;
     k.tone = tone;
@@ -167,10 +168,16 @@ void MangaUniverse::shape(const V2* p, int n, const vec3& c, float tone, float l
         ears(q, t);
         for (size_t i = 0; i + 2 < t.size(); i += 3) tri(q[t[i]], q[t[i + 1]], q[t[i + 2]], k);
     }
-    if (line <= 0.f) return;
-    const float o = areaOf(q) > 0 ? 1.f : -1.f, lw = line * s_;
+    if (line > 0.f) outline(q, line);
+}
+
+// A shut line round what was just filled (pixels).
+void MangaUniverse::outline(const Pts& q, float line) {
+    const int n = (int)q.size();
+    const float o = areaOf(q) > 0 ? 1.f : -1.f, lw = (rim_ ? line * lineK_ + 9.f : line * lineK_) * s_;
     Paint pk;
-    pk.ink = 1.f;
+    if (rim_) { pk.c = K(PAPER); pk.p[3] = 1.f; }
+    else pk.ink = 1.f;
     // each edge a stroke of its own at a corner, mitred along a curve
     Pts& e = bufE_;
     e.resize(n);
@@ -179,7 +186,7 @@ void MangaUniverse::shape(const V2* p, int n, const vec3& c, float tone, float l
         const float l = std::max(1e-4f, len(d));
         e[i] = V2{d.y / l, -d.x / l} * o;
     }
-    auto w = [&](const V2& nn) { return lw * 0.5f * clampf(1.05f - 0.55f * (nn.x * 0.6f - nn.y * 0.8f), 0.45f, 1.6f); };
+    auto w = [&](const V2& nn) { return rim_ ? lw * 0.5f : lw * 0.5f * clampf(1.05f - 0.55f * (nn.x * 0.6f - nn.y * 0.8f), 0.45f, 1.6f); };
     for (int i = 0; i < n; i++) {
         const int j = (i + 1) % n;
         auto at = [&](int a, int b) {
@@ -194,7 +201,7 @@ void MangaUniverse::shape(const V2* p, int n, const vec3& c, float tone, float l
 }
 
 void MangaUniverse::pen(const V2* p, int n, float w, int taper) {
-    if (n < 2) return;
+    if (n < 2 || rim_) return;
     Pts &q = bufQ_, &l = bufL_, &r = bufR_;
     q.resize(n);
     for (int i = 0; i < n; i++) q[i] = X(p[i]);
@@ -203,7 +210,7 @@ void MangaUniverse::pen(const V2* p, int n, float w, int taper) {
     r.resize(n);
     Paint k;
     k.ink = 1.f;
-    float lw = w * s_;
+    float lw = w * s_ * lineK_;
     if (lw < 0.9f) { k.a = lw / 0.9f; lw = 0.9f; }
     for (int i = 0; i < n; i++) {
         const V2 d = q[std::min(n - 1, i + 1)] - q[std::max(0, i - 1)];
@@ -361,6 +368,12 @@ void MangaUniverse::compose(GLuint fbo) {
     ugl::set3f(pageProg_, "uLamp", K(SUN));
     ugl::set3f(pageProg_, "uDuoA", K(D0));
     ugl::set3f(pageProg_, "uDuoB", K(D2));
+    {
+        const float t = rent_, out = std::min(1.f, t / 0.10f), back = saturate((t - 0.55f) / 0.55f), k = (1.f - (1.f - out) * (1.f - out)) * (1.f - back * back * (3.f - 2.f * back));
+        ugl::set3f(pageProg_, "uRent", vec3(px(0.f, rentY_).y, t < 1.1f ? rentWay_ * k * 0.42f * unit_ : 0.f, k * 1.5f * s_));
+        for (int i = solids_; i < 5; i++) solid_[i] = vec4(-9.f, -9.f, -9.f, -9.f);
+        glUniform4fv(ugl::U(pageProg_, "uSolid"), 5, &solid_[0].x);
+    }
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, ink_.tex);
     glActiveTexture(GL_TEXTURE0);
@@ -450,6 +463,10 @@ bool MangaUniverse::init(int width, int height) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    makeStencils();
+    for (Part& q : parts_) { q.v.reserve(9000); q.face.reserve(24); }
+    for (auto& q : shards_) q.reserve(9000);
+    verts_.reserve(160000);
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }

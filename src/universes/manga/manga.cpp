@@ -43,11 +43,11 @@ float easeOut(float t) { t = saturate(t); return 1.f - (1.f - t) * (1.f - t) * (
 // inks only; the pieces (I O T S Z J L).
 struct Look { const char* name; unsigned c[23]; float duo; unsigned piece[7]; };
 const Look LOOKS[] = {
-    {"SHONEN", {0x6fb4ec, 0x9fd2f4, 0xcfeaf8, 0xf8f8f4, 0x8a86cc, 0xe0a0c0, 0xf9c49c, 0xfdeec4, 0xffffff, 0xe8f2fa, 0xbcd2ea, 0xffdc70, 0xffffff, 0xd4d4e8, 0xc2e070, 0x7cbc6c, 0x9cd8e4, 0x5aa8d4,
-                0xfcfbf7, 0x16161a, 0x34343e, 0x8fb4dc, 0xee4a3a}, 0.f,
+    {"SHONEN", {0x4c5680, 0x7a80a6, 0xb0a4b8, 0xecc6a6, 0x423c78, 0x9a5880, 0xd87c60, 0xf6bc84, 0xf2e6e2, 0xc6bacb, 0x8c86a8, 0xffce6c, 0xe2d6de, 0x9c96b4, 0x9aa878, 0x5f7a6c, 0xb4a8b8, 0x5c6c94,
+                0xfcfbf7, 0x16161a, 0x3c3c4c, 0x8fb4dc, 0xe03c30}, 0.f,
      {0x25b7ea, 0xffc91e, 0x9a4fe0, 0x35bf5a, 0xf2392f, 0x2f6df0, 0xfb8416}},
-    {"NEWSPRINT", {0x86b4b8, 0xb0ceC4, 0xdcdfc4, 0xf2e6c6, 0xa88c9c, 0xd8a48c, 0xeec08c, 0xf6dfae, 0xfdf4de, 0xeee2c8, 0xcfc4b0, 0xf2be4a, 0xfff6e4, 0xd8ccc4, 0xc8c878, 0x8ea46a, 0xa6c8bc, 0x6c9ca4,
-                   0xf0e5cd, 0x2a201c, 0x4e4038, 0x8ca4b8, 0xc8452e}, 0.f,
+    {"NEWSPRINT", {0x7e8a8c, 0xa09e98, 0xc2b49e, 0xe6cda6, 0x6e5c68, 0xa87868, 0xd49c70, 0xf0cc98, 0xf2e6cc, 0xd2c6b2, 0x9e9488, 0xf2be4a, 0xece0cc, 0xb4a69e, 0xa8a474, 0x747e60, 0xb0b0a0, 0x708488,
+                   0xf0e5cd, 0x2a201c, 0x4e4038, 0x8ca4b8, 0xb83c28}, 0.f,
      {0x3fa9cc, 0xf0bd30, 0x9560b4, 0x5cae5a, 0xd8483a, 0x4570c0, 0xe88432}},
     {"AKA", {0xf08a6a, 0xf8b08c, 0xfcd4b4, 0xfff0dc, 0x8c2438, 0xd8443c, 0xee6a4a, 0xf6b48c, 0xffffff, 0xfce4d8, 0xf0b8a4, 0xffd890, 0xfff4ec, 0xe0b0b0, 0xf0b088, 0xc0605c, 0xf4b49c, 0xc84c4c,
              0xfffaf4, 0x38080e, 0x7a1c22, 0xe8a8a0, 0xe22c24}, 0.92f,
@@ -208,7 +208,7 @@ void MangaUniverse::art(const Panel& p, int slot, const V2& slide) {
                // holds it smaller)
         org_ = slide + (layout::compact ? V2{8.3f, 16.1f} : V2{0.f, std::max(0.f, scoreFoot() + 6.9f) * (1.f - open_)});
         k_ = layout::compact ? 0.52f : 1.f;
-        hill(gust_, umb_, open_, late_, evening_); break;
+        hill(gust_, sword_, open_, late_, evening_); break;
     case TRAIN: train(W, H); break;
     case STAIRS: stairs(W, H); break;
     case BAY: bay(W, H); break;
@@ -243,6 +243,10 @@ void MangaUniverse::rect(float x0, float y0, float x1, float y1, const vec3& c, 
 void MangaUniverse::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     if (ev.type == GameEvent::Clear) {
+        std::vector<int> rows;
+        for (auto& c : ev.cells)
+            if (c.y >= Game::HIDDEN && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
+        clearCut(rows);
         for (auto& c : ev.cells)
             if (c.x >= 0 && c.x < Game::W && c.y >= Game::HIDDEN && c.y < Game::H) gone_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), 0.f, 0});
     } else if (ev.type == GameEvent::TopOut) {
@@ -352,6 +356,7 @@ void MangaUniverse::board(const Game& g) {
             }
         }
     }
+    slash(true); // (the blade in its row, under everything that stands)
     // the stack, piece by piece as they were laid (Game::samePiece)
     bool done[Game::H][Game::W] = {};
     for (int y = Game::HIDDEN; y < Game::H; y++)
@@ -374,7 +379,9 @@ void MangaUniverse::board(const Game& g) {
                 }
             piece(cells, n, c.type, 0.f, -g.rowOffset(y), 1.f, &g);
         }
-    // a cleared cell turns to light and closes on itself, the row's middle first; at the end the stack fades from its top
+    // a cleared cell is cut along its middle as the blade comes by, its halves drawing back from it; at the end the stack
+    // fades from its top
+    const float L0 = std::round(px(-5.f, 0.f).x), L1 = std::round(px(5.f, 0.f).x);
     for (const Gone& o : gone_) {
         float r[4];
         cellRect(o.x, o.y, r);
@@ -383,12 +390,24 @@ void MangaUniverse::board(const Game& g) {
             piece(c, 1, o.type, 0.f, 0.f, 1.f - smoothstepf(0.f, 0.7f, o.t));
             continue;
         }
-        const float t0 = std::fabs(o.x - 4.5f) * 0.014f, k = (o.t - t0) / (GONE_S - 0.07f);
+        const float t0 = 0.05f + 0.0035f * (goneWay_ > 0 ? o.x : 9 - o.x), k = (o.t - t0) / (GONE_S - 0.09f);
         if (k >= 1.f) continue;
-        if (k < 0.f) { piece(c, 1, o.type, 0.f, 0.f, 1.f); continue; }
-        const float m = (r[1] + r[3]) * 0.5f, h = (r[3] - r[1]) * 0.5f * (1.f - ease(k));
-        const vec3 col = lerp(lerp(K(PIECE + o.type), vec3(1.f), 0.45f * (1.f - k)), bInk, br);
-        rect(r[0], m - std::max(0.5f, h), r[2], m + std::max(0.5f, h), col, 1.f - k * k * k);
+        if (k < 0.f) { // (the blade not there yet: whole, joined to its like in the row)
+            auto like = [&](int x) {
+                for (const Gone& q : gone_) if (q.kind == 0 && q.y == o.y && q.x == x && q.type == o.type) return q.t < 0.05f + 0.0035f * (goneWay_ > 0 ? q.x : 9 - q.x);
+                return false;
+            };
+            if (like(o.x - 1)) continue;
+            int run[10][2], n = 0;
+            for (int x = o.x; n < 10 && (x == o.x || like(x)); x++) { run[n][0] = x; run[n++][1] = o.y; }
+            piece(run, n, o.type, 0.f, 0.f, 1.f);
+            continue;
+        }
+        const float m = (r[1] + r[3]) * 0.5f, H = (r[3] - r[1]) * 0.5f, e = easeOut(k), sh = (r[2] - r[0]) * 0.22f * e * goneWay_;
+        const vec3 col = lerp(lerp(K(PIECE + o.type), vec3(1.f), 0.35f * (1.f - k)), bInk, br);
+        const float in = H * (0.16f + 0.84f * e), l0 = std::max(r[0] + sh, L0), l1 = std::min(r[2] + sh, L1), q0 = std::max(r[0] - sh, L0), q1 = std::min(r[2] - sh, L1);
+        rect(l0, r[1], l1, m - in, col, 1.f - k * k);
+        rect(q0, m + in, q1, r[3], col, 1.f - k * k);
     }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -520,7 +539,7 @@ void MangaUniverse::render(const Frame& f, GLuint fbo) {
     gust_ = approach(gust_, in ? 0.55f + 0.4f * saturate(gustV_) : 0.10f + 0.5f * soon + 0.18f * saturate(lv_ - 1.f), 4.f, wdt);
     wind_ = approach(wind_, in ? 0.9f - 0.38f * smoothstepf(0.2f, 0.9f, std::sin(std::max(0.f, openT_ - 9.f) * 0.24f)) : 0.28f + 0.16f * saturate(lv_) + 0.12f * saturate(lv_ - 1.f) + 0.45f * soon, 2.2f, wdt);
     windT_ += wdt * (0.55f + 0.85f * wind_);
-    umb_ = approach(umb_, in || (to >= 0.f && to < 2.2f) || open_ > 0.f ? 1.f : 0.f, 4.5f, dt);
+    sword_ = approach(sword_, in || (to >= 0.f && to < 2.2f) || open_ > 0.f ? 1.f : 0.f, 4.5f, dt);
     trainX_ += wdt * (2.6f + 1.2f * open_);
     open_ = clampf(open_ + (in ? dt / 0.42f : -dt / 1.0f), 0.f, 1.f);
     wave_ = open_ > 0.f ? wave_ + dt * 46.f : 0.f;
@@ -601,6 +620,8 @@ void MangaUniverse::render(const Frame& f, GLuint fbo) {
             frame(m[i].q, 0xD00 + page_ * 8 + i, 4.2f, in2);
         }
     }
+    fly(f, wdt, dt, in);
+    monsters();
     // ---- The HUD's panels: clean paper, ruled.
     auto paper = [&](const V2* q) {
         Paint k;
@@ -613,7 +634,16 @@ void MangaUniverse::render(const Frame& f, GLuint fbo) {
     };
     const float wt = layout::compact ? 12.45f : 14.f;
     const V2 well[4] = {{-5.02f, wt}, {5.02f, wt}, {5.02f, -10.f}, {-5.02f, -10.f}}; // (its ink along the cells, at the sides as at the foot)
+    solids_ = 0;
+    auto solid = [&](const V2* q) { if (solids_ < 5) { const V2 a = px(q[0]), b = px(q[2]); const float m = 3.f * s_; solid_[solids_++] = vec4(a.x - m, a.y - m, b.x + m, b.y + m); } };
     if (!bare_) {
+        solid(well);
+        {
+            const std::vector<Panel> h = hudPanels();
+            const V2 l[4] = {h[0].q[0], h[0].q[1], h[1].q[2], h[1].q[3]}, r[4] = {h[2].q[0], h[2].q[1], h[3].q[2], h[3].q[3]};
+            solid(l);
+            solid(r);
+        }
         uint64_t s = 0xA00;
         for (const Panel& p : hudPanels()) { paper(p.q); frame(p.q, s++, 3.6f); }
         paper(well);
@@ -652,12 +682,14 @@ void MangaUniverse::render(const Frame& f, GLuint fbo) {
                 }
             }
             paper(q);
+            solid(q);
             frame(q, 0xC00 + g, 2.4f);
         }
     }
     compose(fbo);
 
     // ---- Over it, sharp: the well, the game.
+    slash(false);
     if (!bare_) {
         const float y1 = std::round(px(0, -10.f).y), yt = std::round(px(0, 10.f).y);
         for (int i = 1; i < 10; i++) { const float x = std::round(px(i - 5.f, 0.f).x); rect(x, yt, x + 1.f, y1, K(INK), 0.07f); }

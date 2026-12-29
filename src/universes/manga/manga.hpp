@@ -69,7 +69,7 @@ private:
     bool unseen(const V2* q, int n, float margin) const;
     Pts bufQ_, bufL_, bufR_, bufE_;
     std::vector<int> bufT_, bufI_;
-    static constexpr int CLIPS = 12;
+    static constexpr int CLIPS = 13, OPEN = 12; // (the last two: the monsters', clean paper's)
     float clipEq_[CLIPS][4][3] = {}, stage_[CLIPS] = {};
     void setClip(int slot, const V2* q); // board units, clockwise from the top left
     Vert vert(const Paint& c) const;
@@ -85,6 +85,7 @@ private:
     void box(float x0, float y0, float x1, float y1, const vec3& c, float tone = 0.f, float line = 1.6f) { shape({{x0, y1}, {x1, y1}, {x1, y0}, {x0, y0}}, c, tone, line); }
     // taper: 0 even, 1 thin at both ends, 2 thinning out
     void pen(const V2* p, int n, float w, int taper);
+    void outline(const Pts& px, float line); // (pixels) a shut line, heavier on the side away from the light
     void pen(const Pts& p, float w, int taper = 1) { pen(p.data(), (int)p.size(), w, taper); }
     void pen(std::initializer_list<V2> p, float w, int taper = 1) { pen(p.begin(), (int)p.size(), w, taper); }
     void hatch(const V2& a0, const V2& a1, const V2& b0, const V2& b1, int n, float w = 1.2f, uint64_t seed = 1); // strokes from the edge a to the edge b
@@ -104,7 +105,8 @@ private:
     // where the pen is: a scene's own units to the page's (board units)
     V2 org_{0, 0};
     float k_ = 1.f;
-    V2 X(const V2& p) const { return px(org_.x + p.x * k_, org_.y + p.y * k_); }
+    float rc_ = 1.f, rs_ = 0.f; // (a monster's roll)
+    V2 X(const V2& p) const { return px(org_.x + (p.x * rc_ - p.y * rs_) * k_, org_.y + (p.x * rs_ + p.y * rc_) * k_); }
 
     // ---------------------------------------------------------------- the drawings (drawings.cpp)
     vec3 lit(unsigned rgb) const;
@@ -115,12 +117,12 @@ private:
     void house(float x, float y, float w, float h, uint64_t seed, float far);
     void wires(const Pts& from, const Pts& to, float sag);
     void pole(float x, float y0, float y1, float s);
-    void girl(const V2& feet, float k, float wind, float umbrella);
-    void umbrella(const V2& hand, float ang, float r, float open);
+    void girl(const V2& feet, float k, float wind, float drawn);
+    void sword(const V2& hand, float ang, float out);
     void bird(const V2& c, float k, float bank, float flap);
     void gulls(float x0, float x1, float y0, float y1, int n, float s);
     enum Scene { HILL, TRAIN, STAIRS, BAY, CROSSING, CAT, ROOF, RAIN, CHIME, STOP, SLOPE, VENDING, POST, SCENES };
-    void hill(float gust, float umb, float wide, float late, float evening);
+    void hill(float gust, float drawn, float wide, float late, float evening);
     void train(float W, float H);
     void stairs(float W, float H);
     void bay(float W, float H);
@@ -134,6 +136,74 @@ private:
     void vending(float W, float H);
     void post(float W, float H);
     void over(int scene, const V2* q, float a); // what comes out of its frame
+
+    // ---------------------------------------------------------------- the monsters: drawn (beasts.cpp)
+    enum Kind2 { CROW, MOTH, WRAITH, FISH, PEDE, KINDS };
+    enum Sten { CROW_SKULL, CROW_JAW, CROW_EYE, MOTH_FORE, MOTH_FIELD, MOTH_HIND, MOTH_IRIS, MOTH_HEAD, STAG_SKULL, STAG_EYE, STAG_NOSE, FISH_SKULL, FISH_JAW, FISH_EYE, FISH_GILL, FLAME, PEDE_HEAD, PEDE_FANG, GREAT_SKULL, GREAT_JAW, GREAT_EYE, GREAT_HOLE, GREAT_CHEEK, STENS };
+    struct Stencil { Pts p; std::vector<int> t; } stencils_[STENS];
+    struct Pose { float t = 0, yaw = 0, seed = 0, glide = 0, lean = 0, look = 0; };
+    static constexpr int PEDE_N = 24, BEASTS = 8, SNAKE_N = 96;
+    struct Beast {
+        int kind = -1;                // -1 none: its place waits
+        V2 p, v, to;                  // board units: where it is, its speed, where it goes
+        float size = 1.f, yaw = 0.f, roll = 0.f, ph = 0.f, seed = 0.f, glide = 0.f, lean = 0.f, look = 0.f;
+        float wait = 0.f, age = 0.f, stay = 0.f, head = 0.f, flinch = 0.f;
+        bool off = false;             // it goes away
+        V2 way[PEDE_N];
+    };
+    bool rim_ = false;                // drawing the rim of paper round it
+    float lineK_ = 1.f;               // its lines' weight
+    Pts bandL_, bandR_, longL_, longR_, plate_;
+    void makeStencils();
+    template <class F> void stencil(Sten id, F at, const vec3& c, float tone, float line);
+    void band(const Pts& l, const Pts& r, const vec3& c, float tone, float line);
+    void spine(const Pts& axis, std::initializer_list<float> w, const vec3& c, float tone, float line);
+    void scratch(const V2* p, int n, float w, int taper, const vec3& c);
+    void crow(const Pose& o);
+    void moth(const Pose& o);
+    void wraith(const Pose& o);
+    void fish(const Pose& o);
+    void pede(const V2* way, int n, float u, float t);
+    void serpent(const V2* way, int n, int i0, int i1, int full, float u, float t, float out);
+    void draw(const Beast& b);
+
+    // ---------------------------------------------------------------- the monsters: their flight, the blade (blade.cpp)
+    Beast beasts_[BEASTS];
+    uint64_t dice_ = 77;
+    float roll01() { dice_ = splitmix64(dice_ + 0x9E37); return (float)(dice_ >> 40) / 16777216.f; }
+    float hotRow_ = -8.f;             // the height the next row will likely be cleared at
+    int lastKind_ = -1;
+    // what a cut leaves: a part, as it was drawn that instant, and the cut's face
+    struct Part {
+        std::vector<Vert> v;
+        std::vector<vec4> face;       // (pixels from its middle) x0, x1, y, 1 its top 0 its foot
+        V2 c, off, vel;               // pixels
+        float t = 0.f, ang = 0.f, spin = 0.f, tall = 0.f, hold = 0.f, slide = 0.f, depth = 0.f;
+        bool on = false;
+    };
+    static constexpr int PARTS = 40;
+    Part parts_[PARTS];
+    struct Slash { float y = 0.f, t = 9.f; int way = 1; bool great = false, on = false; };
+    Slash slashes_[8];
+    float rent_ = 9.f, rentY_ = 0.f;  // the page itself cut by a quad: since when, where
+    int rentWay_ = 1;
+    vec4 solid_[5];                   // (pixels) what of the page is not cut: the game's panels, the captions
+    int solids_ = 0;
+    std::vector<Vert> shards_[6];
+    std::vector<vec4> spans_;
+    // the drop's great one
+    struct { bool on = false, leaving = false; float th = 0.f, th1 = 0.f, len = 0.f, ph = 0.f, wait = 0.f; } great_;
+    V2 way_[SNAKE_N];
+    V2 greatAt(float th) const;
+    void hatchBeast(int i, bool scatter);
+    void aim(Beast& b, int self);
+    void fly(const Frame& f, float dt, float real, bool in);
+    void monsters();
+    int cutLines(float* y, float xPx, bool fresh) const; // the blades that have just come by there
+    void slice(size_t from, const float* y, int n, const V2& vel, int way, float depth); // the triangles from `from` on, into parts
+    void drawPart(Part& p);
+    void slash(bool well);            // the strokes: over the page, over the well
+    void clearCut(const std::vector<int>& rows);
 
     // ---------------------------------------------------------------- the page
     struct Panel { int scene; V2 q[4]; };
@@ -170,13 +240,14 @@ private:
     float turn_ = 1.f, age_ = 0.f; // 0..1 the turn; the page's age
     float capW_ = 0.f;             // the section's caption: its right edge (board units), eased
     float inkT_[8] = {}, lastT_[8] = {};
-    float open_ = 0.f, openT_ = 0.f, late_ = 0.f, evening_ = 0.f, wave_ = 0.f, wind_ = 0.3f, windT_ = 0.f, gust_ = 0.f, gustV_ = 0.f, umb_ = 0.f, trainX_ = 0.f, chimeA_ = 0.f, chimeV_ = 0.f;
+    float open_ = 0.f, openT_ = 0.f, late_ = 0.f, evening_ = 0.f, wave_ = 0.f, wind_ = 0.3f, windT_ = 0.f, gust_ = 0.f, gustV_ = 0.f, sword_ = 0.f, trainX_ = 0.f, chimeA_ = 0.f, chimeV_ = 0.f;
     float lamp_[2] = {0.f, 0.f};
     long step_ = -1;
     double beat_ = 0.0;
     float slow_ = 0.f, dim_ = 0.f, over_ = -1.f, setup_ = 1.f, teardown_ = 0.f;
     struct Gone { int x, y, type; float t; int kind; };
     std::vector<Gone> gone_;
+    int goneWay_ = 1;
     Bridge bridge_;
 };
 

@@ -37,8 +37,8 @@ uniform vec2 uRes;
 uniform float uUnit;
 uniform float uTime;
 uniform float uFine;     // 0: the clouds' grain left out
-uniform vec3 uClip[48];
-uniform float uStage[12];
+uniform vec3 uClip[52];
+uniform float uStage[13];
 uniform vec3 uWave;      // the spread's color running out from its panel: its center, its radius (pixels)
 uniform vec3 uSky[8];    // the day's, the evening's, top to horizon
 uniform vec3 uCloud[3];  // lit, middle, shade
@@ -156,6 +156,11 @@ void main() {
         c = k.rgb;
         a *= k.a;
     }
+    if (clip >= 0 && clip < 11) { // (the drawings stay back, in the evening's haze: the monsters over them have the black)
+        ink *= 0.66;
+        tone *= 0.72;
+        c = mix(c, uSky[2], 0.20);
+    }
     frag = uPass == 0 && vB.y > 0.5 ? vec4(0.0) : vec4(c * a, a); // (the pen leaves no color)
     frag1 = vec4(ink, tone, stage, 1.0) * a;
 }
@@ -169,6 +174,8 @@ uniform sampler2D uWash, uInkT;
 uniform vec2 uRes;
 uniform float uUnit, uDuo, uNight;
 uniform vec3 uPaper, uInk, uTone, uPencil;
+uniform vec3 uRent;      // the page cut across by a quad: at what height, how far its halves have slid, the gap (pixels)
+uniform vec4 uSolid[5];  // (what is not: the game's panels)
 uniform vec3 uDuoA, uDuoB, uRed, uLamp, uBlack, uLit; // (uLit: a page of night, what the light falls on before it is colored)
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -191,8 +198,22 @@ float dots(vec2 pix, float d, float cell) {
 float lay(float st, float a, float b, float n) { return smoothstep(n, n + 0.10, (st - a) / (b - a) * 1.12); }
 
 void main() {
-    vec2 pix = vUv * uRes, u = vec2(pix.x, uRes.y - pix.y) / uUnit;
-    vec4 w = texture(uWash, vUv + vec2(1.1, -0.8) * uUnit / 45.0 / uRes), m = texture(uInkT, vUv);
+    vec2 pix = vUv * uRes, u = vec2(pix.x, uRes.y - pix.y) / uUnit, at = vUv;
+    float whole = 1.0;
+    if (uRent.y != 0.0) {
+        vec2 p = vec2(pix.x, uRes.y - pix.y), q = p - vec2(p.y < uRent.x ? uRent.y : -uRent.y, 0.0);
+        bool here = false, there = false;
+        for (int i = 0; i < 5; i++) {
+            here = here || (all(greaterThan(p, uSolid[i].xy)) && all(lessThan(p, uSolid[i].zw)));
+            there = there || (all(greaterThan(q, uSolid[i].xy)) && all(lessThan(q, uSolid[i].zw)));
+        }
+        if (!here) {
+            at.x = q.x / uRes.x;
+            u.x += (q.x - p.x) / uUnit;
+            whole = there || abs(p.y - uRent.x) < uRent.z ? 0.0 : 1.0;
+        }
+    }
+    vec4 w = texture(uWash, at + vec2(1.1, -0.8) * uUnit / 45.0 / uRes) * whole, m = texture(uInkT, at) * whole;
     float st = m.b / max(m.a, 0.01);
     float n = noise(u * 0.55) * 0.6 + noise(u * 1.7 + 3.0) * 0.28 + noise(u * 6.0) * 0.12;
     float grain = noise(pix * 0.9) - 0.5, mottle = noise(u * 0.8 + 9.0) - 0.5;

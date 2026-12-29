@@ -123,51 +123,34 @@ void MangaUniverse::pole(float x, float y0, float y1, float s) {
     box(x + 0.2f * s, y1 - 3.85f * s, x + 0.45f * s, y1 - 2.45f * s, d, 0.45f, 0.f);
 }
 
-// The umbrella: from the hand along `ang` (0 up), its radius, how open it is.
-void MangaUniverse::umbrella(const V2& hand, float ang, float r, float open) {
-    const float spin = 0.4f + 0.15f * windT_ * open;
-    const float o = ease(open);
-    const vec3 n = normalize(vec3(std::sin(ang), std::cos(ang), 0.30f));
-    const vec3 e1 = normalize(cross(vec3(0, 0, 1), n)), e2 = cross(n, e1);
-    const float len0 = r * 1.28f, R = r * lerpf(0.085f, 1.f, o), H = lerpf(r * 1.05f, r * 0.44f, o);
-    const V2 top{hand.x + n.x * len0, hand.y + n.y * len0};
-        const V2 base{top.x - n.x * H, top.y - n.y * H}; // the rim's middle
-    auto P = [&](float phi, float q, float& z) {
-        const float s = std::sin(q * 1.25f) / std::sin(1.25f), h = (std::cos(q * 1.25f) - std::cos(1.25f)) / (1.f - std::cos(1.25f)) * H;
-        const vec3 v = (e1 * std::cos(phi) + e2 * std::sin(phi)) * (s * R) + n * h;
-        z = v.z;
-        return V2{base.x + v.x, base.y + v.y};
-    };
-    pen({{hand.x - n.x * r * 0.20f, hand.y - n.y * r * 0.20f}, {top.x + n.x * r * 0.08f, top.y + n.y * r * 0.08f}}, std::max(1.6f, r * k_ * 45.f * 0.05f), 0);
-    int order[8];
-    float zs[8];
-    for (int i = 0; i < 8; i++) { order[i] = i; P(spin + (i + 0.5f) * TAU / 8.f, 0.9f, zs[i]); }
-    std::sort(order, order + 8, [&](int a, int b) { return zs[a] < zs[b]; });
-    const vec3 L = normalize(vec3(0.75f, 0.6f, 0.35f));
-    for (int g : order) {
-        const float p0 = spin + g * TAU / 8.f, mid = p0 + TAU / 16.f;
-        const int M = 5, N = 4;
-        float z;
-        Pts out;
-        for (int i = 0; i <= M; i++) out.push_back(P(p0, i / (float)M, z));
-        for (int j = 1; j < N; j++) out.push_back(P(p0 + j * TAU / 8.f / N, 1.f - 0.075f * std::sin(PI * j / N), z));
-        for (int i = M; i >= 1; i--) out.push_back(P(p0 + TAU / 8.f, i / (float)M, z));
-        const vec3 nn = normalize((e1 * std::cos(mid) + e2 * std::sin(mid)) * 0.8f + n * 0.6f);
-        const bool inside = zs[g] < -0.02f * R;
-        const float li = dot(nn, L);
-        const float dk = inside ? 0.75f : li > 0.45f ? 0.f : li > 0.f ? 0.28f : 0.5f;
-        shape(out, K(RED) * lerp(K(AMB), K(SHD), dk > 0.f ? 0.8f : 0.f), dk, 1.5f);
+// Her sword: from the hand along `ang` (0 up), its blade as far out as `out`.
+void MangaUniverse::sword(const V2& hand, float ang, float out) {
+    const V2 d{std::sin(ang), std::cos(ang)}, n{-d.y, d.x};
+    const float L = 66.f * ease(out);
+    shape(limb({hand - d * 8.f, hand, hand + d * 5.5f}, {1.5f, 1.3f, 1.5f}), shd(0x2a2630), 1.f, 1.2f);
+    if (L < 2.f) return;
+    Pts a, b, e;
+    for (int i = 0; i <= 10; i++) {
+        const float u = i / 10.f, bow = 5.f * u * u, w = 1.7f * (1.f - 0.25f * u) * (u > 0.93f ? 0.f : 1.f);
+        const V2 c = hand + d * (6.f + L * u) + n * bow;
+        a.push_back(c + n * w);
+        b.push_back(c - n * w * 0.9f);
+        e.push_back(c + n * w * 0.15f);
     }
+    a.insert(a.end(), b.rbegin(), b.rend());
+    shape(a, lit(0xffffff), 0.f, 1.5f);
+    pen(e, 1.0f, 1);
+    shape({hand + d * 5.f + n * 4.f, hand + d * 7.f + n * 4.f, hand + d * 7.f - n * 4.f, hand + d * 5.f - n * 4.f}, K(RED), 0.f, 1.2f);
 }
 
-// The girl, seen from behind, small, an umbrella in her hand (0 shut at her side .. 1 open over her shoulder).
-void MangaUniverse::girl(const V2& feet, float k, float wind, float umb) {
+// The girl, seen from behind, small, a sword at her side (0 in its sheath .. 1 in her hand, held out, still).
+void MangaUniverse::girl(const V2& feet, float k, float wind, float drawn) {
     const V2 org = org_;
     const float k0 = k_, t = windT_;
     org_ = V2{org_.x + feet.x * k_, org_.y + feet.y * k_};
     k_ *= k;
     const vec3 skin = shd(0xf4cfb4), skinL = lit(0xf8d8c0), shirt = lit(0xfaf9f4), shirtD = shd(0xeef0f6), navy = shd(0x46578c), navyL = lit(0x5468a0), hairC = shd(0x3a2e38);
-    const float ra = ease(umb), sway = std::sin(t * 2.f);
+    const float ra = ease(drawn);
     auto arm = [&](float side, float a1, float a2) {
         const V2 s{side * 7.2f, 79.4f}, e = s + V2{std::sin(a1), -std::cos(a1)} * 13.4f, h = e + V2{std::sin(a2), -std::cos(a2)} * 13.f;
         shape(limb({s, mix(s, e, 0.5f), e, mix(e, h, 0.4f), h}, {2.2f, 2.f, 1.6f, 1.6f, 1.2f}), side > 0 ? skinL : skin, side > 0 ? 0.f : 0.18f, 1.2f);
@@ -205,11 +188,17 @@ void MangaUniverse::girl(const V2& feet, float k, float wind, float umb) {
     for (int i = 0; i < 3; i++) pen({{-3.4f + 3.2f * i, 61.4f}, {-2.6f + 2.9f * i, 65.f}, {-3.0f + 2.8f * i, 69.5f}}, 1.0f, 2);
     shape({{-6.4f, 82.6f}, {6.4f, 82.6f}, {7.0f, 71.8f}, {-6.9f, 71.8f}}, navy, 0.72f, 1.3f);
     pen({{-5.6f, 81.f}, {-5.9f, 73.2f}, {5.9f, 73.2f}, {5.4f, 81.f}}, 0.8f, 0);
-    // her arm and the umbrella, then her hair over it
-    const float a1 = lerpf(0.22f, 0.55f, ra), a2 = lerpf(0.02f, 2.75f, ra);
+    // the sheath through her belt, its cord; her arm and the sword, then her hair over it
+    {
+        const V2 a{-3.6f, 64.f}, b{-37.f, 41.f}, m = mix(a, b, 0.5f) + V2{1.0f, -2.2f};
+        shape(limb({a, m, b}, {1.9f, 1.8f, 1.4f}), shd(0x2a2630), 1.f, 1.3f);
+        for (int i = 0; i < 2; i++) pen({mix(a, m, 0.35f), mix(a, m, 0.35f) + V2{-1.f + 3.f * i, -8.f}, mix(a, m, 0.35f) + V2{-4.f - 4.f * wind + 4.f * i, -17.f + 2.f * std::sin(t * 3.f + i)}}, 2.0f, 1);
+        if (ra < 0.05f) shape(limb({a, a + V2{4.f, 2.8f}, a + V2{9.f, 6.f}}, {1.5f, 1.3f, 1.4f}), shd(0x2a2630), 1.f, 1.2f);
+    }
+    const float a1 = lerpf(0.22f, 0.82f, ra), a2 = lerpf(0.02f, 1.02f, ra);
     const V2 e = V2{7.2f, 79.4f} + V2{std::sin(a1), -std::cos(a1)} * 13.4f, h = e + V2{std::sin(a2), -std::cos(a2)} * 13.f;
     arm(1.f, a1, a2);
-    umbrella(h, lerpf(2.95f, 0.30f + 0.05f * sway, ra), 38.f, umb);
+    if (ra > 0.05f) sword(h, 2.02f, (drawn - 0.1f) / 0.9f);
     disc(h, 1.7f, skinL, 0.f, 1.0f);
     {
         const float blow = 0.10f + 1.0f * wind;
@@ -267,7 +256,7 @@ void MangaUniverse::gulls(float x0, float x1, float y0, float y1, int n, float s
 // ===================================================================================================== the drawings
 
 // The hill over the bay (page units): its panel is a window on it; the drop opens it to both pages.
-void MangaUniverse::hill(float gust, float umb, float wide, float late, float evening) {
+void MangaUniverse::hill(float gust, float drawn, float wide, float late, float evening) {
     const float W = std::max(viewH_.x + 1.f, layout::compact ? 36.f : 23.f), dx = time_ * 0.05f, blow = wide * windT_ * 0.35f;
     sky(-W, HORIZON, W, 13.f, evening, 0.62f);
     for (int i = 0; i < 6; i++) heap(-19.f + i * 7.8f + 2.f * h01(i * 3 + 1) + dx, HORIZON - 0.4f, 7.f + 4.f * h01(i * 5), 2.2f + 2.4f * h01(i * 7 + 2), (uint64_t)(11 + i), 0.70f);
@@ -334,7 +323,7 @@ void MangaUniverse::hill(float gust, float umb, float wide, float late, float ev
             }
         }
     }
-    girl({-15.4f, crest(-15.4f) - 0.12f}, 0.066f, saturate(0.35f + 0.7f * wind_ * (0.5f + gust)), umb);
+    girl({-15.4f, crest(-15.4f) - 0.12f}, 0.066f, saturate(0.35f + 0.7f * wind_ * (0.5f + gust)), drawn);
     if (wide > 0.f) {
         gulls(9.f, 20.f, 1.5f, 8.f, 3, 0.7f * wide);
         // birds put up by the gust, out of the grass, away over the bay
@@ -718,15 +707,6 @@ void MangaUniverse::rain(float W, float H) {
         const float z = 0.9f + 2.6f * h01(i * 5), x = X0 * (h01(i * 5 + 1) * 1.7f - 0.85f), l = H * (0.03f + 0.05f * h01(i * 5 + 2)) / z;
         const V2 a = P(x, G, z);
         shape({{a.x - 0.10f / z, a.y}, {a.x + 0.10f / z, a.y}, {a.x + 0.06f / z, a.y - l * 1.6f}, {a.x - 0.06f / z, a.y - l * 1.6f}}, lerp(K(SUN), vec3(1.f), 0.3f), 0.f, 0.f);
-    }
-    // someone under an umbrella, going away
-    {
-        const float walk = std::sin((float)beat_ * PI * 0.5f), s = H * 0.0165f;
-        const V2 f = P(-X0 * 0.10f, G, 1.65f);
-        for (int d = -1; d <= 1; d += 2) shape(limb({{f.x + d * 0.35f * s * 2.f, f.y + 4.6f * s}, {f.x + d * 0.8f * s, f.y + 0.3f * s + std::max(0.f, d * walk) * 0.5f * s}}, {0.62f * s, 0.42f * s}), shd(0x34343e), 1.f, 1.f);
-        shape(curve({{f.x - 1.1f * s, f.y + 10.f * s}, {f.x - 1.7f * s, f.y + 6.f * s}, {f.x - 2.1f * s, f.y + 2.6f * s}, {f.x + 2.1f * s, f.y + 2.6f * s}, {f.x + 1.7f * s, f.y + 6.f * s}, {f.x + 1.1f * s, f.y + 10.f * s}}, true, "!  !! !", 3), shd(0x8a7458), 0.52f, 1.5f);
-        for (int i = 0; i < 3; i++) pen({{f.x - 0.9f * s + 0.9f * i * s, f.y + 2.7f * s}, {f.x - 0.6f * s + 0.6f * i * s, f.y + 6.5f * s}}, 1.f, 2);
-        umbrella({f.x + 0.5f * s, f.y + 6.8f * s}, 0.10f + 0.02f * walk, 5.0f * s, 1.f);
     }
     // the rain, its rings
     for (int i = 0; i < 90; i++) {
