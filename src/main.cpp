@@ -1534,7 +1534,7 @@ std::vector<HudText> App::buildHud(float dt) {
         const Footprint& fp = track_->analysis.fp;
         // the song's title, smaller when it would run off a narrow screen (a phone held upright)
         HudText title{displayTitle(track_->title), 28 * s, 24 * s, 2.2f * s, a, false, false, HUD_TITLE};
-        const float tw = R_.hudWidth(title), room = w - 56.f * s - (layout::compact ? 40.f * layout::touchPx : 0.f); // (the pause button beside it)
+        const float tw = R_.hudWidth(title), room = w - 56.f * s - (layout::compact ? (mode_ == MODE_FREE && lib_.size() > 1 ? 86.f : 40.f) * layout::touchPx : 0.f); // (the pause button beside it, free play's next song)
         if (tw > room && tw > 0.f) title.scale *= std::max(0.35f, room / tw);
         hud.push_back(title);
         char info[128];

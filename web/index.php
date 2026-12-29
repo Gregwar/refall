@@ -111,7 +111,8 @@ if (PHP_SAPI === 'cli-server') {
   #pad:not(.menus) .up, #pad.menus .drop, #pad.menus .hold { display: none; }
   #pad .slow.ready i { color: #ffcf6b; border-color: #ffcf6b; }
   #pad .start, #pad .full, #pad .next { width: 44px; height: 44px; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)); }
-  #pad .next { right: calc(max(8px, env(safe-area-inset-right)) + 46px); }
+  #pad .next, #pad.pause .full { right: calc(max(8px, env(safe-area-inset-right)) + 46px); } /* (in a pause, not where the pause's own key was, under the finger) */
+  #pad .start, #pad .next, #pad .full { transition: none; } /* (one takes the other's place: never two in a fade) */
   #pad .start svg, #pad .full svg, #pad .next svg { width: 20px; height: 20px; }
 </style>
 </head>
@@ -238,10 +239,17 @@ if (PHP_SAPI === 'cli-server') {
     }
     const full = pad.querySelector("[data-full]"), can = document.documentElement.requestFullscreen;
     if (!can) full.remove(); // (an iPhone's Safari)
-    else full.addEventListener("click", () => {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen().catch(() => {});
-    });
+    else {
+      // (a tap begun on it alone: the pause's key gone under the finger, the end of its tap fell here)
+      let own = false;
+      full.addEventListener("pointerdown", () => { own = true; });
+      full.addEventListener("click", () => {
+        if (!own) return;
+        own = false;
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(() => {});
+      });
+    }
   }
   // whether it is touched that one plays (a key or a real gamepad: no more, the pad gone, the menu back to its keys)
   let touched = false;
@@ -299,8 +307,8 @@ if (PHP_SAPI === 'cli-server') {
     Object.assign(stage.style, { left: x + "px", top: "0", right: "auto", bottom: "auto", width: Math.round(w) + "px", height: Math.round(h) + "px" });
     canvas.style.left = x + "px";
     pad.classList.toggle("under", upright);
-    // the cross 168 wide, its keys 58; the round keys 76, SLOW 56, HOLD over them; 200 high in all
-    const low = upright ? B + Math.max(8, (H - h - B - 200 * k) / 2) : Math.max(H > 600 ? 0.10 * H : 52, B + 8); // (flat: over the corner's lines)
+    // the cross 168 wide, its keys 58; the round keys 76, SLOW 56, HOLD over them; 200 high in all; upright, a little nearer to the picture than to the foot
+    const low = upright ? B + Math.max(8, 0.66 * (H - h - B - 200 * k)) : Math.max(H > 600 ? 0.10 * H : 52, B + 8); // (flat: over the corner's lines)
     const box = (id, edge, from, y, a, b) =>
       Object.assign(document.getElementById(id).style, { [edge]: from + "px", bottom: y + "px", width: a * k + "px", height: b * k + "px" });
     const put = (sel, x, y, a, b) => Object.assign(pad.querySelector(sel).style, { left: x * k + "px", top: y * k + "px", width: a * k + "px", height: b * k + "px" });
