@@ -2,17 +2,14 @@
 // NOTEPAD: a page of a squared notebook, drawn by hand in stop motion (see notepad.cpp).
 #include <algorithm>
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "text.hpp"
-#include "universes/notepad/story.hpp"
+#include "universes/notepad/lessons.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
-
-namespace notepad_scratch { class Scratch; } // the drop (scratch.hpp)
 
 class NotepadUniverse : public Universe {
 public:
@@ -23,10 +20,8 @@ public:
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
     void dropEnd() override;
-    void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; dirty_ = true; }
-    void levelUp() override { levelUpPending_ = true; }
     void kick(float amount) override { kick_ = std::max(kick_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     vec2 project(const vec3& p) const override;
@@ -40,13 +35,13 @@ public:
     void hudLine(const HudText& h, text::Line& out) override;
 
     // One mark of a drawing, an instanced quad (see MARK_FS): a stroke (a wobbly line of some tool) or a
-    // coloured-in area (a cell, a pie).
+    // coloured-in cell.
     struct Mark {
         float head[4]; // kind (+10: the world's, not the board's), tool, seed, alpha
         float p[4];    // stroke: x0 y0 x1 y1; fill: cx cy hw hh
         float q[4];    // stroke: width, wobble, reveal, bow; fill: pattern, angle, spacing, overflow
         float c[4];    // ink (multiplicative), stroke: dash length; fill: neighbor mask
-        float e[4];    // stroke: boil seed, boil, joints (1 start, 2 end); fill: reveal, line width, inset / sweep
+        float e[4];    // stroke: boil seed, boil, joints (1 start, 2 end), the share of a dash drawn; fill: reveal, line width, inset, colour rubbed in
         float f[4];    // being rubbed out: amount, seed
     };
     // One thing on the page as the hand drew it on a drawing (a stop-motion frame). Drawings are compared by
@@ -65,8 +60,8 @@ public:
         std::string text;
         int n = 0;          // outline: its cells (offsets in cells from x, y)
         float pts[8] = {};
-        std::vector<vec2> poly; // the story's: its line, or its strokes in pairs (board units)
-        bool world = false; // the world's (doodles, crumbs), not the board's
+        std::vector<vec2> poly; // the margins': its line, or its strokes in pairs (board units)
+        bool world = false; // the world's (the margins', the stars, crumbs), not the board's
         // the hand
         float seed = 0;        // this drawing of it (redrawn: a new seed)
         int born = 0;          // the drawing it first appeared on
@@ -82,22 +77,19 @@ private:
         vec3 col{0.f};
         bool underline = false;
     };
-    struct Doodle {
-        int shape = 0;
+    // A quad's star, coloured in, under the score for a moment.
+    struct Star {
         vec2 pos;
         float size = 1, rot = 0;
         vec3 col{0.f};
-        int tool = 1;
-        bool hatch = false;
-        float speed = 0.3f; // fraction of its strokes drawn per drawing
-        float until = -1;   // erased at this time (-1: when the music calms down)
+        float until = 0; // rubbed out at this time
         uint64_t id = 0;
     };
     struct Transient { vec2 a, b, vel; float width, alpha, from, until; vec3 col; int tool; uint64_t id; float residue; bool world; };
     struct Dying { int x, y, type, mask; uint64_t key; float t, dur; };
     // A cell of the stack: which piece it belongs to (its index in it), and its type.
     struct InkCell { uint64_t id = 0; int idx = 0; int type = -1; };
-    enum { IT_CELL = 0, IT_OUTLINE = 1, IT_STROKE = 2, IT_DOODLE = 3, IT_PIE = 4, IT_TEXT = 5, IT_SCRIBBLE = 6, IT_STORY = 7 };
+    enum { IT_CELL = 0, IT_OUTLINE = 1, IT_STROKE = 2, IT_STAR = 3, IT_TEXT = 4, IT_SCRIBBLE = 5, IT_SKETCH = 6 };
 
     // drawings
     void tick(const Frame& f, float since);
@@ -105,14 +97,14 @@ private:
     void buildDrawing(const Frame& f, std::vector<Item>& out);
     void addPiece(std::vector<Item>& out, uint64_t base, const int (*cells)[2], int count, vec2 origin, float scale,
                   int type, float alpha, bool ghost, float residue, float moveResidue, int maskCells = 4);
-    void manageDoodles();
-    // the storyboard in the margins (see story.cpp)
-    bool storyPanels(notepad_story::Panel P[2]) const;
-    void addStory(std::vector<Item>& out);
-    void emitStory(const Item& it, std::vector<Mark>& out);
+    // the margins: a player's sketches and lessons (see lessons.cpp)
+    bool margins(notepad_lessons::Rect m[2], bool& solo) const;
+    void stepStudy(const Frame& f, float dt);
+    void addStudy(std::vector<Item>& out);
+    void emitSketch(const Item& it, std::vector<Mark>& out);
+    void rubMargins();
     void drawLabels();
     void emitKind(const Item& it, int age, bool residue, std::vector<Mark>& out, std::vector<Item>* words);
-    void spawnDoodle(bool burst);
     bool freeSpot(float size, vec2& out);
     void syncInk(const Game& game);
     void hudItems(const Frame& f, std::vector<Item>& out);
@@ -151,15 +143,12 @@ private:
     int level_ = 1;
     float dropHeld_ = 0.f;   // after drop(): the drop look before the level settles
     bool dropOn_ = false;    // the drop's look, until the peak ends
-    int markerBorn_ = -100;  // the drawing the well's marker retrace started on
     int stage_ = 1;          // 0 break, 1 mid, 2 chorus, 3 drop
     float stageF_ = 1.f;     // the stage the hand's style is at: up at once, down slowly when the music calms
     float markerA_ = 0.f;    // the drop's marker over the well, fading out after the drop
     float kick_ = 0;
     bool slowOn_ = false;
     float slow_ = 0;
-    bool levelUpPending_ = false;
-    float refreshPending_ = 0;
     Bridge bridge_;
     float pauseFade_ = 0;
     bool bare_ = false; // a break's page: no drawings, the words written as given
@@ -177,7 +166,7 @@ private:
     float frameDt_ = 1.f / 60.f; // the display's frame time (smoothed): a falling piece is drawn every few frames
     long beatSlot_ = -1;
     long lastBeatI_ = -1;
-    int beatsSeen_ = 0, lastDoodleBeat_ = 0;
+    int beatsSeen_ = 0;
     int drawing_ = 0;
     // the falling piece slides between two drawings (at 24 a second a fast one jumped by a row at each): its things among
     // items_, its marks (the last ones), the row it was drawn at, how far it slid since (rows)
@@ -193,14 +182,16 @@ private:
     InkCell ink_[22][10];
     uint64_t serial_ = 1;
     uint64_t activeId_ = 0;
-    bool hardPending_ = false;
     std::vector<Dying> dying_;
     std::vector<Transient> transients_;
-    std::vector<Doodle> doodles_;
-    // the storyboard: the guy's adventures in the margins, his dance in a drop
-    notepad_story::Story story_;
-    std::vector<notepad_story::Elem> storyElems_;
-    bool storyOn_ = false;
+    std::vector<Star> stars_;
+    notepad_lessons::Study study_;
+    std::vector<notepad_lessons::Elem> elems_;  // the margins as last asked: lines, words
+    std::vector<notepad_lessons::Laid> laid_;   // and pieces
+    bool margins_ = false;                      // there is room for them
+    bool dropNow_ = false;                      // a drop hit: the lessons start on the next frame
+    float dropEnd_ = -1.f;                      // seconds since the drop was told to end
+    bool rubNow_ = false;                       // another lesson: the margins gone over with the eraser on the next drawing
     text::Lettering labelHand_;
     double beatNow_ = 0; // the song's beat at the current drawing
     float overT_ = -1;       // game over: time since the top out
@@ -211,9 +202,5 @@ private:
     std::unordered_map<uint64_t, size_t> index_; // key -> item
     std::vector<Mark> marks_;                    // its marks
     size_t markCount_ = 0;
-    std::shared_ptr<notepad_scratch::Scratch> scratch_; // the drop: what goes on round the game, torn out of the page
-    bool dropNow_ = false; // it starts on the next frame
-    void scraps(const Frame& f, vec4 out[5]) const;
-
     Rng rng_{777};
 };

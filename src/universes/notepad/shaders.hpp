@@ -64,7 +64,7 @@ void main() {
 )";
 
 // ---------------------------------------------------------------- the page
-// The paper: tone, a fine grain (fibres and specks; the slate's grain and chalk dust on the board), tooth, the printed grid (and its major lines), the margin rules, a soft light and the corner
+// The paper: tone, a fine grain (fibres and specks; the slate's grain and chalk dust on the board), tooth, the printed grid, the margin rules, a soft light and the corner
 // lifting a little; times the residue of everything erased.
 inline const char* PAPER_FS = R"(#version 330 core
 in vec2 vUv;
@@ -74,7 +74,7 @@ uniform float uResidueOn; // the eraser's ghosts shown (0 in a break's frame: th
 uniform vec4 uView;     // center, half extents (board units)
 uniform float uPx;      // board units per pixel
 uniform vec3 uPaper, uGrid, uMargin;
-uniform vec4 uGridP;    // alpha, major every N (0: none), major alpha factor, line width (px)
+uniform vec2 uGridP;    // alpha, line width (px)
 uniform vec4 uMarginP;  // x, count, alpha, -
 uniform float uLight, uWorld, uGrain, uAspect;
 uniform float uRule;     // the setup: how far down the page its grid and margin are ruled in (0 .. 1)
@@ -82,7 +82,7 @@ void main() {
     vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
     vec3 c = uPaper;
     // the printed grid, a little imperfect
-    float lw = uGridP.w * uPx * 0.5;
+    float lw = uGridP.y * uPx * 0.5;
     // (each line wanders a hair off true along its length, and its ink comes and goes a little)
     vec2 li = floor(p + 0.5);
     vec2 pw = p + vec2(vnoise(vec2(p.y * 0.7, li.x * 1.37)) - 0.5, vnoise(vec2(p.x * 0.7, li.y * 1.91 + 5.0)) - 0.5) * 0.04;
@@ -90,12 +90,6 @@ void main() {
     vec2 inkL = vec2(0.7 + 0.45 * vnoise(vec2(p.y * 2.6, li.x * 2.3)), 0.7 + 0.45 * vnoise(vec2(p.x * 2.6, li.y * 2.9 + 11.0)));
     float line = max((1.0 - smoothstep(lw, lw + uPx, g.x)) * inkL.x, (1.0 - smoothstep(lw, lw + uPx, g.y)) * inkL.y);
     float ga = uGridP.x * (0.8 + 0.4 * vnoise(p * 0.6 + 3.0));
-    if (uGridP.y > 0.5) {
-        vec2 gm = abs(fract(pw / uGridP.y + 0.5) - 0.5) * uGridP.y;
-        float major = 1.0 - smoothstep(lw * 1.3, lw * 1.3 + uPx, min(gm.x, gm.y));
-        ga = mix(ga, min(1.0, ga * uGridP.z), major);
-        line = max(line, major);
-    }
     // (the setup: ruled in from the top down, row by row, the pen's front a little ahead in the middle)
     float ruled = step(1.0 - vUv.y, uRule * 1.08 - 0.04 * (1.0 - abs(vUv.x * 2.0 - 1.0)));
     c = mix(c, uGrid, line * ga * uWorld * ruled);
@@ -167,7 +161,7 @@ void main() {
         float m = aQ.x * 0.75 + abs(aQ.y) * 1.5 + abs(aE.y) * 1.5 + abs(aQ.w) + extra;
         w = (a + b) * 0.5 + t * aCorner.x * (L * 0.5 + m) + n * aCorner.y * m;
     } else {
-        float m = aQ.w * 1.6 + extra + (kind > 1.5 ? 0.0 : 0.02);
+        float m = aQ.w * 1.6 + extra + 0.02;
         w = aP.xy + aCorner * (aP.zw + m);
     }
     vW = w;
@@ -190,9 +184,9 @@ uniform vec2 uRes;        // the target's size (pixels)
 float tooth(vec2 p) { return 0.55 * vnoise(p * 29.0) + 0.3 * vnoise(p * 71.0 + 11.0) + 0.15 * hash21(floor(p / uPx)); }
 
 // What a tool does to a line: graphite catching the paper's tooth, a ballpoint's uneven flow, a felt pen
-// pooling at its edges, chalk broken by the grain, a soft smudge.
+// pooling at its edges, chalk broken by the grain.
 float toolCov(float tool, float cov, vec2 p, float along, float seed, float edge) {
-    if (tool > 4.5 && tool < 5.5) { // coloured pencil: waxier, covers more
+    if (tool > 3.5) { // coloured pencil: waxier, covers more
         float g = tooth(p);
         return cov * (0.85 + 0.15 * vnoise(vec2(along * 1.7, seed))) * smoothstep(0.0, 0.45, g + 0.55 - 0.3 * edge);
     }
@@ -204,13 +198,9 @@ float toolCov(float tool, float cov, vec2 p, float along, float seed, float edge
         return cov * (0.84 + 0.16 * vnoise(vec2(along * 5.0, seed * 3.0)));
     } else if (tool < 2.5) {
         return cov * (0.8 + 0.2 * edge) * (0.9 + 0.1 * vnoise(vec2(along * 13.0, seed)));
-    } else if (tool < 3.5) {
-        float g = tooth(p * 0.75);
-        return cov * smoothstep(0.3, 0.62, g + 0.3 - 0.3 * edge) * (0.85 + 0.15 * vnoise(vec2(along * 3.0, seed)));
-    } else if (tool < 4.5) {
-        return cov;
     }
-    return cov * (0.85 + 0.15 * edge); // highlighter
+    float g = tooth(p * 0.75);
+    return cov * smoothstep(0.3, 0.62, g + 0.3 - 0.3 * edge) * (0.85 + 0.15 * vnoise(vec2(along * 3.0, seed)));
 }
 
 void main() {
@@ -244,21 +234,17 @@ void main() {
                   + vQ.w * sin(3.14159 * clamp(s, 0.0, 1.0));
         float dv = v - wob;
         float du = max(-u, 0.0) + max(u - L, 0.0);
-        bool tapered = (tool > 0.5 && tool < 1.5) || tool < 0.5 || (tool > 4.5 && tool < 5.5);
+        bool tapered = (tool > 0.5 && tool < 1.5) || tool < 0.5 || tool > 3.5;
         float taper = tapered ? mix(0.6, 1.0, (js ? 1.0 : smoothstep(0.0, 0.1, s)) * (je ? 1.0 : smoothstep(1.0, 0.9, s))) : 1.0;
         float hw = max(vQ.x * 0.5 * taper, 0.55 * uPx) * (1.0 + 0.15 * uResidue);
         float dist = length(vec2(du, dv));
-        if (tool > 3.5 && tool < 4.5) {
-            cov = exp(-dist * dist / (hw * hw)) * (0.6 + 0.4 * vnoise(vec2(u * 3.0, v * 9.0) + seed));
-        } else {
-            cov = 1.0 - smoothstep(hw - aa, hw + aa, dist);
-        }
+        cov = 1.0 - smoothstep(hw - aa, hw + aa, dist);
         if (cov <= 0.002) discard;
-        if (vC.w > 0.0) cov *= step(fract(u / vC.w + seed), 0.58);
+        if (vC.w > 0.0) cov *= step(fract(u / vC.w + seed), vE.w); // dashed: how much of each is drawn
         along = u;
         edge = clamp(dist / hw, 0.0, 1.0);
     } else {
-        // ---- a coloured-in area: a cell (its open sides wobble over and short of the outline) or a pie
+        // ---- a coloured-in area: a cell (its open sides wobble over and short of the outline)
         vec2 c = vP.xy, h = vP.zw;
         vec2 r = p - c;
         float over = vQ.w;
@@ -267,29 +253,19 @@ void main() {
         vec2 q = vec2(ca * p.x + sa * p.y, -sa * p.x + ca * p.y); // pattern space
         float pat = vQ.x;
         float k = floor(q.y / sp + 0.5);
-        float region;
-        if (kind < 1.5) {
-            int m = int(vC.w + 0.5);
-            float lj = pat < 2.5 ? (hash11(k * 1.37 + seed * 7.0) - 0.5) * 2.2 * over : 0.0;
-            float inset = vE.z;
-            float oL = (m & 1) != 0 ? 0.0 : -inset + over * (vnoise1(p.y * 2.7 + seed * 3.3) * 2.0 - 0.9) + lj;
-            float oR = (m & 2) != 0 ? 0.0 : -inset + over * (vnoise1(p.y * 2.9 + seed * 5.1) * 2.0 - 0.9) + lj;
-            float oD = (m & 4) != 0 ? 0.0 : -inset + over * (vnoise1(p.x * 2.8 + seed * 2.3) * 2.0 - 0.9) + lj;
-            float oU = (m & 8) != 0 ? 0.0 : -inset + over * (vnoise1(p.x * 2.6 + seed * 4.7) * 2.0 - 0.9) + lj;
-            float dx0 = r.x + h.x + oL, dx1 = h.x + oR - r.x, dy0 = r.y + h.y + oD, dy1 = h.y + oU - r.y;
-            float rx0 = (m & 1) != 0 ? step(0.0, dx0) : smoothstep(-aa, aa, dx0);
-            float rx1 = (m & 2) != 0 ? step(0.0, dx1) : smoothstep(-aa, aa, dx1);
-            float ry0 = (m & 4) != 0 ? step(0.0, dy0) : smoothstep(-aa, aa, dy0);
-            float ry1 = (m & 8) != 0 ? step(0.0, dy1) : smoothstep(-aa, aa, dy1);
-            region = rx0 * rx1 * ry0 * ry1;
-        } else {
-            float R = h.x + over * (vnoise1(atan(r.y, r.x) * 3.0 + seed) * 2.0 - 0.8);
-            float dist = length(r);
-            region = 1.0 - smoothstep(R - aa, R + aa, dist);
-            float a = atan(r.x, r.y);
-            if (a < 0.0) a += 6.28318;
-            region *= step(a, vE.z * 6.28318);
-        }
+        int m = int(vC.w + 0.5);
+        float lj = pat < 2.5 ? (hash11(k * 1.37 + seed * 7.0) - 0.5) * 2.2 * over : 0.0;
+        float inset = vE.z;
+        float oL = (m & 1) != 0 ? 0.0 : -inset + over * (vnoise1(p.y * 2.7 + seed * 3.3) * 2.0 - 0.9) + lj;
+        float oR = (m & 2) != 0 ? 0.0 : -inset + over * (vnoise1(p.y * 2.9 + seed * 5.1) * 2.0 - 0.9) + lj;
+        float oD = (m & 4) != 0 ? 0.0 : -inset + over * (vnoise1(p.x * 2.8 + seed * 2.3) * 2.0 - 0.9) + lj;
+        float oU = (m & 8) != 0 ? 0.0 : -inset + over * (vnoise1(p.x * 2.6 + seed * 4.7) * 2.0 - 0.9) + lj;
+        float dx0 = r.x + h.x + oL, dx1 = h.x + oR - r.x, dy0 = r.y + h.y + oD, dy1 = h.y + oU - r.y;
+        float rx0 = (m & 1) != 0 ? step(0.0, dx0) : smoothstep(-aa, aa, dx0);
+        float rx1 = (m & 2) != 0 ? step(0.0, dx1) : smoothstep(-aa, aa, dx1);
+        float ry0 = (m & 4) != 0 ? step(0.0, dy0) : smoothstep(-aa, aa, dy0);
+        float ry1 = (m & 8) != 0 ? step(0.0, dy1) : smoothstep(-aa, aa, dy1);
+        float region = rx0 * rx1 * ry0 * ry1;
         if (region <= 0.0) discard;
         // drawn so far: the strokes go across from one side
         if (vE.x < 0.999) {
@@ -330,20 +306,12 @@ void main() {
             }
             pc = (1.0 - acc) / 0.72;
             along = q.x;
-        } else if (pat < 4.5) { // stipple
-            vec2 gq = q / (sp * 0.85);
-            vec2 gi = floor(gq);
-            vec2 f = fract(gq) - 0.5 - (hash22(gi + seed) - 0.5) * 0.5;
-            float rr = 0.2 + 0.08 * hash21(gi + 3.0);
-            float dd = length(f) * sp * 0.85;
-            pc = 1.0 - smoothstep(rr * sp * 0.85 - aa, rr * sp * 0.85 + aa, dd);
-            along = q.x;
         } else { // shading with the side of the lead or the chalk
             pc = 0.5 + 0.38 * vnoise(vec2(q.x * 1.6, q.y * 16.0) + seed) + 0.12 * vnoise(q * 5.0);
             along = q.x;
         }
         // an even layer of colour under the lines (a pencil's side, chalk rubbed in): the cell reads as coloured in
-        if (kind < 1.5 && pat < 2.5 && vE.w > 0.0)
+        if (pat < 2.5 && vE.w > 0.0)
             pc = 1.0 - (1.0 - pc) * (1.0 - vE.w * (0.8 + 0.2 * vnoise(q * vec2(1.3, 9.0) + seed)));
         cov = region * pc;
         edge = 0.3;
@@ -391,40 +359,10 @@ out vec4 frag;
 uniform sampler2D uScene;
 uniform float uLight, uFade, uDim, uBridge;
 uniform vec3 uBridgeCol, uBridgeInk;
-// the drop (scratch.hpp): its picture round the scraps of the page the game stays on
-uniform float uDrop;
-uniform sampler2D uDropTex;
-uniform vec4 uScrap[5], uView;
-uniform vec2 uDropP; // board units per pixel, the torn edge (1) or healed (0)
-float scraps(vec2 p) {
-    float d = 1e3;
-    for (int i = 0; i < 5; i++) {
-        vec4 r = uScrap[i];
-        if (r.z <= r.x) continue;
-        vec2 q = abs(p - 0.5 * (r.xy + r.zw)) - 0.5 * (r.zw - r.xy);
-        d = min(d, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0));
-    }
-    return d;
-}
 void main() {
     vec4 s = texture(uScene, vUv);
     vec3 c = uLight > 0.5 ? s.rgb : 1.0 - s.rgb;
     float cov = clamp(s.a, 0.0, 1.0);
-    if (uDrop > 0.5) {
-        vec2 p = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
-        vec4 o = texture(uDropTex, vUv);
-        o.rgb /= max(o.a, 1e-3);
-        // torn by hand: a ragged line, the paper's core showing along it
-        float d = scraps(p) + 0.42 * (vnoise(p * 0.85 + 3.0) - 0.4) + 0.22 * (vnoise(p * 3.7) - 0.5) + 0.07 * (vnoise(p * 15.0) - 0.5);
-        float a = 1.0 - smoothstep(-0.7 * uDropP.x, 0.7 * uDropP.x, d);
-        float core = 0.06 + 0.24 * vnoise(p * 1.5 + 20.0) + 0.06 * vnoise(p * 13.0);
-        vec3 fibre = (uLight > 0.5 ? vec3(0.985, 0.98, 0.96) : vec3(0.4, 0.43, 0.41)) * (0.88 + 0.12 * vnoise(p * vec2(33.0, 27.0)));
-        vec3 sheet = mix(c, fibre, uDropP.y * smoothstep(-core - uDropP.x, -core + uDropP.x, d));
-        float sh = 1.0 - smoothstep(-0.5, 1.25, scraps(p - vec2(0.3, -0.45)));
-        vec3 under = mix(c, o.rgb, clamp(o.a, 0.0, 1.0)) * (1.0 - 0.5 * sh * uDropP.y);
-        c = mix(under, sheet, a);
-        cov *= a;
-    }
     if (uWipe.x > 0.0) {
         vec2 q = vec2(vUv.x * uWipe.w, vUv.y);
         bool board = uWipe.z > 0.5;

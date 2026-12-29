@@ -2,37 +2,31 @@
 //
 // The whole picture is one page of grid paper. The well is a box drawn on it, one cell per printed square, and
 // the pieces are drawn in the squares: an outline that wobbles and overshoots its corners, coloured in with
-// felt pens, coloured pencils or chalk, never quite inside the lines.
+// felt pens or chalk, never quite inside the lines.
 //
 // Nothing moves smoothly: the page is redrawn a few times a second, like hand-drawn stop motion. Each drawing
-// is a list of things (cells, outlines, doodles, words) compared with the previous one: what stayed is drawn
+// is a list of things (cells, outlines, strokes, words) compared with the previous one: what stayed is drawn
 // exactly as it was (no boil: each thing keeps its own hand-drawn imperfection), what is new is drawn (a piece is
 // outlined and coloured in at once, falling or landed), what moved or disappeared is rubbed out with an eraser:
 // it leaves a faint ghost in a residue layer that the eraser keeps going over, fainter on every drawing. A
 // falling piece leaves a fading trail of its drawings; cleared rows are rubbed out, crumbs and all.
 //
 // The music sets the hand: a break is a slow pencil sketch, faint, almost without colour; the verse draws in
-// colour; a chorus draws faster, a small doodle now and then under the score; a drop is frantic: twelve drawings a
-// second, bold strokes, the well gone over in marker. All song long a little stick figure lives his adventures in
-// the margins, drawn anew on every drawing like a flip-book (story.cpp): he runs, hops from platform to platform,
-// climbs ladders, parachutes down, dodges anvils and pianos falling from the top of the page, does cartwheels and
-// backflips, crosses to the other margin through a hole, sleeps through a break; what he needs is drawn in before
-// and rubbed out after. A drop stops him: his margin becomes a dance floor under a spotlight, the other one gets a
-// boombox, a disco ball and a cheering crowd, and he breaks on the beats (toprock, footwork, windmills, headspins,
-// freezes) until the drop ends, the ambiance is rubbed out and he bows. Before a song the page's grid is ruled in
-// from the top down; after it, once the game is gone, what is left is wiped off in three passes of broad strokes,
-// each taking away much of what is left: on the blackboard the felt drags the chalk into long streaks and leaves a
-// haze of dust, on paper the rubber takes nearly all and leaves its crumbs; the printed grid stays.
+// colour; a chorus draws faster; a drop is frantic: twelve drawings a second, bold strokes, the well gone over in
+// marker. The notebook is a player's (lessons.cpp): in the margins, never the well or the HUD, he sketches the pieces as
+// the song plays, a stroke at a time, and in a drop explains moves there on small wells, each played on the beats. All of
+// it in the pen alone, red for the marks: the pieces' colours are the board's, HOLD's and NEXT's. Before a song the
+// page's grid is ruled in from the top down; after it, once the game is gone, what is left is wiped off in three passes
+// of broad strokes, each taking away much of what is left: on the blackboard the felt drags the chalk into long streaks
+// and leaves a haze of dust, on paper the rubber takes nearly all and leaves its crumbs; the printed grid stays.
 #include "universes/notepad/notepad.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <cstdlib>
 
 #include "layout.hpp"
-#include "universes/notepad/scratch.hpp"
 #include "universes/notepad/shaders.hpp"
 #include "universes/registry.hpp"
 
@@ -75,24 +69,21 @@ uint64_t strHash(const std::string& s) {
 }
 uint64_t tag(char t, uint64_t v) { return mix((uint64_t)(unsigned char)t << 48, v); }
 
-using notepad_story::T_PENCIL;
-using notepad_story::T_PEN;
-using notepad_story::T_MARKER;
-using notepad_story::T_CHALK;
-using notepad_story::T_CPENCIL;
-using notepad_story::T_HIGHLIGHT;
-enum Pattern { P_HATCH = 0, P_CROSS = 1, P_SCRIBBLE = 2, P_BANDS = 3, P_STIPPLE = 4, P_RUB = 5 };
+using notepad_lessons::T_PENCIL;
+using notepad_lessons::T_PEN;
+using notepad_lessons::T_MARKER;
+using notepad_lessons::T_CHALK;
+using notepad_lessons::T_CPENCIL;
+enum Pattern { P_HATCH = 0, P_CROSS = 1, P_SCRIBBLE = 2, P_BANDS = 3, P_RUB = 4 };
 
 // The notebooks. Each is a paper, its printed grid and margin, the pen the outlines are drawn with, the tool and
-// the seven colours (and ways of colouring in) of the pieces, the break's pencil, the drop's marker, the doodles'
-// inks and the eraser's crumbs. Colors are sRGB; on the blackboard they are chalks.
+// the seven colours (and ways of colouring in) of the pieces, the break's pencil, the drop's marker, the
+// stars' inks and the eraser's crumbs. Colors are sRGB; on the blackboard they are chalks.
 struct Variant {
     const char* name;
     bool light;
     uint32_t paper, grid;
     float gridA;
-    int major;
-    float majorK;
     uint32_t margin;
     int marginN;
     float marginA, grain;
@@ -109,136 +100,41 @@ struct Variant {
     int calmTool;
     uint32_t accent;
     int accentTool;
-    uint32_t doodle[4];
-    int doodleTool;
+    uint32_t star[3];
+    int starTool;
     uint32_t crumb;
     uint32_t blue; // the slow motion's blue pencil (an animator's rough)
 };
 const Variant VARIANTS[] = {
     // A school notebook: white paper, blue squares, a red margin, a black fineliner and felt pens.
-    {"FELT PENS", true, 0xf8f7f2, 0x93bde6, 0.45f, 0, 1.f, 0xe0625c, 1, 0.85f, 0.05f, 0x1b2030, T_PEN, 0.052f,
+    {"FELT PENS", true, 0xf8f7f2, 0x93bde6, 0.45f, 0xe0625c, 1, 0.85f, 0.05f, 0x1b2030, T_PEN, 0.052f,
      T_MARKER, 1.f,
      {0x14a4dc, 0xffd01c, 0x9a4cc9, 0x38b648, 0xec3a3a, 0x2c5ce0, 0xff891c},
      {P_BANDS, P_BANDS, P_BANDS, P_BANDS, P_BANDS, P_BANDS, P_BANDS},
      {75.f, 8.f, 40.f, -35.f, 100.f, 22.f, -62.f},
      {0.16f, 0.16f, 0.16f, 0.16f, 0.16f, 0.16f, 0.16f},
-     0x5a5b62, T_PENCIL, 0xff3d8b, T_MARKER, {0xff3d8b, 0x14a4dc, 0xffc21c, 0x38b648}, T_MARKER, 0xd9a0a0, 0x3d63c9},
-    // Engineering graph paper: green squares, a bolder line every five, a graphite pencil and coloured pencils.
-    {"PENCIL", true, 0xf4f6f2, 0x80bf98, 0.3f, 5, 1.6f, 0, 0, 0.f, 0.09f, 0x404147, T_PENCIL, 0.06f, T_CPENCIL, 1.7f,
-     {0x1f74c4, 0xd69400, 0x7a3cae, 0x2f8c36, 0xd02a1e, 0x22338a, 0xe25e12},
-     {P_HATCH, P_CROSS, P_HATCH, P_SCRIBBLE, P_HATCH, P_RUB, P_HATCH},
-     {45.f, 30.f, -45.f, 20.f, 0.f, 12.f, 90.f},
-     {0.095f, 0.11f, 0.095f, 0.12f, 0.09f, 0.09f, 0.095f},
-     0x45464c, T_PENCIL, 0xd63c30, T_CPENCIL, {0xd63c30, 0x2a82cc, 0xd99c18, 0x3f9944}, T_CPENCIL, 0x8f8f96, 0x3d63c9},
+     0x5a5b62, T_PENCIL, 0xff3d8b, T_MARKER, {0x14a4dc, 0xffc21c, 0x38b648}, T_MARKER, 0xd9a0a0, 0x3d63c9},
     // A squared blackboard: a very deep slate black with a hint of green, very faint painted squares, white and pastel chalks.
-    {"CHALK", false, 0x0b0f0d, 0xdce8e0, 0.012f, 0, 1.f, 0, 0, 0.f, 0.12f, 0xeeefe8, T_CHALK, 0.075f, T_CHALK, 1.1f,
+    {"CHALK", false, 0x0b0f0d, 0xdce8e0, 0.012f, 0, 0, 0.f, 0.12f, 0xeeefe8, T_CHALK, 0.075f, T_CHALK, 1.1f,
      {0x96d1f2, 0xf6e27a, 0xd2a9f2, 0xa2e39a, 0xf79494, 0x8ca8f8, 0xf8b673},
      {P_HATCH, P_RUB, P_CROSS, P_SCRIBBLE, P_HATCH, P_RUB, P_HATCH},
      {45.f, 0.f, 30.f, 20.f, -45.f, 80.f, 0.f},
      {0.09f, 0.08f, 0.105f, 0.11f, 0.09f, 0.08f, 0.09f},
-     0xd5d8d0, T_CHALK, 0xf6e27a, T_CHALK, {0xf6e27a, 0xf79494, 0x96d1f2, 0xa2e39a}, T_CHALK, 0xb5bcb6, 0x86a6f2},
+     0xd5d8d0, T_CHALK, 0xf6e27a, T_CHALK, {0xf79494, 0x96d1f2, 0xa2e39a}, T_CHALK, 0xb5bcb6, 0x86a6f2},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-// ---------------------------------------------------------------- the doodles
-// Shapes drawn in the margins, as polylines in a unit box (the first one closed when it can be hatched).
 using Poly = std::vector<vec2>;
-struct Shape { std::vector<Poly> lines; bool fillable; };
-enum { D_STAR, D_HEART, D_SPIRAL, D_BOLT, D_NOTE, D_SUN, D_SMILEY, D_CUBE, D_FLOWER, D_ARROW, D_WAVE, D_COUNT };
-
-Poly circle(vec2 c, float rx, float ry, int n, float a0 = 0.f, float a1 = TAU) {
-    Poly p;
-    for (int i = 0; i <= n; i++) {
-        const float a = a0 + (a1 - a0) * i / n;
-        p.push_back(v2(c.x + rx * std::cos(a), c.y + ry * std::sin(a)));
-    }
-    return p;
-}
-std::vector<Shape> buildShapes() {
-    std::vector<Shape> s(D_COUNT);
-    {
+// A quad's star, in a unit box, closed.
+const Poly& starShape() {
+    static const Poly s = [] {
         Poly p;
         for (int i = 0; i <= 10; i++) {
             const float a = PI * 0.5f + i * TAU / 10.f, r = (i % 2) ? 0.42f : 1.f;
             p.push_back(v2(r * std::cos(a), r * std::sin(a)));
         }
-        s[D_STAR] = {{p}, true};
-    }
-    {
-        Poly p;
-        for (int i = 0; i <= 32; i++) {
-            const float t = TAU * i / 32.f;
-            const float x = 16.f * std::pow(std::sin(t), 3.f);
-            const float y = 13.f * std::cos(t) - 5.f * std::cos(2 * t) - 2.f * std::cos(3 * t) - std::cos(4 * t);
-            p.push_back(v2(x / 17.f, (y + 2.f) / 17.f));
-        }
-        s[D_HEART] = {{p}, true};
-    }
-    {
-        Poly p;
-        for (int i = 0; i <= 44; i++) {
-            const float t = i / 44.f, a = t * 2.6f * TAU;
-            p.push_back(v2((0.06f + 0.94f * t) * std::cos(a), (0.06f + 0.94f * t) * std::sin(a)));
-        }
-        s[D_SPIRAL] = {{p}, false};
-    }
-    s[D_BOLT] = {{{v2(0.15f, 1.f), v2(-0.5f, 0.05f), v2(0.02f, 0.05f), v2(-0.3f, -1.f), v2(0.55f, 0.2f), v2(0.04f, 0.2f),
-                   v2(0.45f, 1.f), v2(0.15f, 1.f)}}, true};
-    {
-        Poly head = circle(v2(-0.32f, -0.62f), 0.3f, 0.21f, 14);
-        for (vec2& q : head) q = add(v2(-0.32f, -0.62f), rot(sub(q, v2(-0.32f, -0.62f)), 0.35f));
-        s[D_NOTE] = {{head, {v2(-0.04f, -0.55f), v2(-0.04f, 0.92f)}, {v2(-0.04f, 0.92f), v2(0.38f, 0.6f), v2(0.42f, 0.18f)}}, false};
-    }
-    {
-        Shape sun{{circle(v2(0, 0), 0.45f, 0.45f, 18)}, true};
-        for (int i = 0; i < 8; i++) {
-            const float a = i * TAU / 8.f + 0.2f;
-            sun.lines.push_back({v2(0.62f * std::cos(a), 0.62f * std::sin(a)), v2(0.98f * std::cos(a), 0.98f * std::sin(a))});
-        }
-        s[D_SUN] = sun;
-    }
-    s[D_SMILEY] = {{circle(v2(0, 0), 1.f, 1.f, 26), {v2(-0.34f, 0.25f), v2(-0.34f, 0.45f)}, {v2(0.34f, 0.25f), v2(0.34f, 0.45f)},
-                    circle(v2(0, 0.05f), 0.55f, 0.55f, 10, -PI * 0.85f, -PI * 0.15f)}, true};
-    {
-        const vec2 a(v2(-0.85f, -0.85f)), o(v2(0.45f, 0.4f));
-        const float w = 1.2f;
-        Poly front = {a, add(a, v2(w, 0)), add(a, v2(w, w)), add(a, v2(0, w)), a};
-        Poly back = {add(a, o), add(a, add(o, v2(w, 0))), add(a, add(o, v2(w, w))), add(a, add(o, v2(0, w))), add(a, o)};
-        s[D_CUBE] = {{front, back, {a, add(a, o)}, {add(a, v2(w, 0)), add(a, add(o, v2(w, 0)))},
-                      {add(a, v2(w, w)), add(a, add(o, v2(w, w)))}, {add(a, v2(0, w)), add(a, add(o, v2(0, w)))}}, true};
-    }
-    {
-        Shape fl{{circle(v2(0, 0), 0.24f, 0.24f, 10)}, true};
-        for (int i = 0; i < 5; i++) {
-            const float a = i * TAU / 5.f + 0.3f;
-            Poly petal = circle(v2(0.6f, 0), 0.36f, 0.22f, 12);
-            for (vec2& q : petal) q = rot(q, a);
-            fl.lines.push_back(petal);
-        }
-        s[D_FLOWER] = fl;
-    }
-    {
-        Poly arc;
-        for (int i = 0; i <= 14; i++) {
-            const float t = i / 14.f;
-            arc.push_back(v2(-0.95f + 1.8f * t, -0.45f + 0.9f * std::sin(t * PI * 0.8f)));
-        }
-        const vec2 tip = arc.back(), dir = sub(arc.back(), arc[arc.size() - 2]);
-        const float ang = std::atan2(dir.y, dir.x);
-        s[D_ARROW] = {{arc, {add(tip, rot(v2(-0.4f, 0.2f), ang)), tip, add(tip, rot(v2(-0.4f, -0.2f), ang))}}, false};
-    }
-    {
-        Poly w;
-        for (int i = 0; i <= 24; i++) {
-            const float t = i / 24.f;
-            w.push_back(v2(-1.f + 2.f * t, 0.32f * std::sin(t * 3.f * TAU)));
-        }
-        s[D_WAVE] = {{w}, false};
-    }
-    return s;
-}
-const std::vector<Shape>& shapes() {
-    static const std::vector<Shape> s = buildShapes();
+        return p;
+    }();
     return s;
 }
 
@@ -273,7 +169,6 @@ const float BOIL[4] = {0.f, 0.f, 0.f, 0.f};             // no boil: what stays i
 const float COLOR[4] = {0.92f, 1.f, 1.f, 1.f};          // colour against pencil
 const float FILLA[4] = {0.9f, 1.f, 1.f, 1.f};             // how dense the colouring is
 const float HAND[4] = {0.35f, 0.55f, 0.75f, 1.f};       // how fast new things get drawn
-const int DOODLES[4] = {0, 2, 5, 0};                    // doodles (under the score while the story has the margins)
 const float RESIDUE_FADE = 0.36f;                       // the eraser going over the ghosts again (per second)
 
 vec3 cellPos(float x, float y) { return layout::cellPos(x, y); }
@@ -341,7 +236,6 @@ vec4 letter(Letter L) {
 )";
     labelHand_.move = hand_.move;
     if (!ghostText_.init()) std::fprintf(stderr, "[gl] notepad: the residue's lettering failed\n");
-    scratch_ = std::make_shared<notepad_scratch::Scratch>(compile, sh::FULLSCREEN_VS, progMark_);
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -390,22 +284,20 @@ void NotepadUniverse::createTargets() {
 int NotepadUniverse::pickVariant(const SongLook& t) const {
     if (!t.hasSong) return 0;
     const int r = (int)((t.seed >> 7) % 100);
-    const bool night = t.minor && t.brightness < 0.45f;
-    if (night ? r < 55 : r < 12) return 2;                  // the blackboard: dark songs, now and then any
-    if (t.bpm >= 118.f && t.brightness >= 0.45f) return 0; // bright and fast: felt pens
-    if (t.density < 0.45f || t.bpm < 100.f) return 1;      // sparse or slow: pencils
-    return r % 2;
+    // the blackboard: any song now and then; the dark ones, but for some of those that are full and quick
+    if (!t.minor || t.brightness >= 0.45f) return r < 12;
+    return r < 55 || r % 2 || t.density < 0.45f || t.bpm < 100.f;
 }
 
 void NotepadUniverse::setSong(const SongLook& look, float seconds) {
     int v = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
-    if (look.variant < 0 && v == look.avoidVariant) v = (v + 1 + (int)(look.seed % (VARIANT_COUNT - 1))) % VARIANT_COUNT;
+    if (look.variant < 0 && v == look.avoidVariant) v = (v + 1) % VARIANT_COUNT;
     rng_ = Rng(look.seed ^ 0x4E07EBADull);
-    story_.reset(look.seed ^ 0x5709Bull); // a new run of adventures
+    study_.reset(look.seed);
     if (v != variant_ || seconds <= 0.f) {
         variant_ = v;
         clearPage_ = true; // a new page
-        if (seconds > 0.f) { items_.clear(); index_.clear(); doodles_.clear(); }
+        if (seconds > 0.f) { items_.clear(); index_.clear(); stars_.clear(); }
     }
     // the variant's pens at once (style() sets them on the drawings: a break's card letters before the first one)
     graphite_ = hexc(VARIANTS[variant_].graphite);
@@ -419,14 +311,13 @@ void NotepadUniverse::setLevel(int level, float, float, float) {
     dirty_ = true;
 }
 
-// The drop's first downbeat: the hand goes frantic at once: the well is gone over in marker and the guy in the
-// margins starts dancing (see story.cpp).
+// The drop's first downbeat: the hand goes frantic at once: the well is gone over in marker and the player's lessons
+// begin in the margins (see lessons.cpp).
 void NotepadUniverse::drop(float strength) {
     (void)strength;
     if (level_ < 2) return;
     dropOn_ = true;
     dropHeld_ = 3.f;
-    markerBorn_ = drawing_ + 1;
     dirty_ = true;
     lastTick_ = -1; // draw now
     dropNow_ = true;
@@ -434,37 +325,8 @@ void NotepadUniverse::drop(float strength) {
 
 void NotepadUniverse::dropEnd() {
     dropOn_ = false;
-    if (scratch_) scratch_->end();
+    if (dropEnd_ < 0.f) dropEnd_ = 0.f;
 }
-
-// What of the page the drop leaves in place, on scraps of paper (board units, x0, y0, x1, y1): the well, the
-// HUD's columns, the corners' words.
-void NotepadUniverse::scraps(const Frame& f, vec4 out[5]) const {
-    const float L = viewC_.x - viewH_.x, B = viewC_.y - viewH_.y, T = viewC_.y + viewH_.y;
-    out[0] = vec4{-5.7f, B - 2.f, 5.7f, T + 2.f};
-    out[1] = vec4{layout::LEFT_COLUMN[0] + 0.5f, B - 2.f, -5.f, T + 2.f};
-    out[2] = vec4{5.f, -5.1f, layout::RIGHT_COLUMN[2] + 0.35f, T + 2.f};
-    out[3] = out[4] = vec4{0.f, 0.f, 0.f, 0.f};
-    if (!f.hudBoxes) return;
-    for (size_t i = 0; i < f.hudBoxes->size() && i < f.hud.size(); i++) {
-        if (f.hud[i].alpha <= 0.03f || f.hud[i].text.empty()) continue;
-        const vec4& b = (*f.hudBoxes)[i];
-        if (b.z <= b.x) continue;
-        const vec4 q{L + b.x * px_, T - b.w * px_, L + b.z * px_, T - b.y * px_};
-        if (q.x > layout::LEFT_COLUMN[0] - 1.f) continue; // (the columns' own)
-        vec4& o = out[q.y > viewC_.y ? 3 : 4];
-        if (o.z <= o.x) o = q;
-        else o = vec4{std::min(o.x, q.x), std::min(o.y, q.y), std::max(o.z, q.z), std::max(o.w, q.w)};
-    }
-    for (int i = 3; i < 5; i++)
-        if (out[i].z > out[i].x) {
-            float x1 = out[i].z + 0.9f;
-            if (x1 > out[1].x - 2.6f) x1 = out[1].x + 1.f; // (no sliver between it and the column)
-            out[i] = vec4{L - 2.f, i == 3 ? out[i].y - 0.75f : B - 2.f, x1, i == 3 ? T + 2.f : out[i].w + 0.75f};
-        }
-}
-
-void NotepadUniverse::refresh(float strength) { refreshPending_ = std::max(refreshPending_, strength); }
 
 vec2 NotepadUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
@@ -482,13 +344,12 @@ TransitionHints NotepadUniverse::hints() const {
 vec3 NotepadUniverse::inkOf(const vec3& c) const { return VARIANTS[variant_].light ? c : vec3(1.f) - c; }
 
 void NotepadUniverse::onEvent(const GameEvent& ev, const Game& game) {
-    (void)game;
     switch (ev.type) {
     case GameEvent::Spawn:
         activeId_ = serial_++;
         break;
-    case GameEvent::HardDrop:
-        hardPending_ = true;
+    case GameEvent::Hold:
+        if (game.holdType() >= 0) study_.held(game.holdType());
         break;
     case GameEvent::Fill: // (a filled board's piece: drawn as one, an id of its own)
         activeId_ = serial_++;
@@ -499,11 +360,11 @@ void NotepadUniverse::onEvent(const GameEvent& ev, const Game& game) {
             const auto& c = ev.cells[i];
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) ink_[c.y][c.x] = {activeId_, (int)i, c.type};
         }
-        hardPending_ = false;
         dirty_ = true;
         break;
     }
     case GameEvent::Clear: {
+        study_.cleared(ev.count);
         bool cleared[Game::H] = {};
         for (const auto& c : ev.cells) if (c.y >= 0 && c.y < Game::H) cleared[c.y] = true;
         auto same = [&](int x, int y, uint64_t id) {
@@ -535,22 +396,18 @@ void NotepadUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 transients_.push_back(t);
             }
         }
-        // A quad: two big stars drawn fast in the margins.
+        // A quad: two big stars drawn fast under the score (in the margins where nothing is drawn there).
         if (ev.count >= 4) {
             for (int i = 0; i < 2; i++) {
-                Doodle d;
-                d.shape = D_STAR;
-                d.size = storyOn_ ? rng_.range(0.95f, 1.1f) : rng_.range(1.5f, 1.8f);
+                Star d;
+                d.size = margins_ ? rng_.range(0.95f, 1.1f) : rng_.range(1.5f, 1.8f);
                 if (!freeSpot(d.size, d.pos)) continue;
                 d.rot = rng_.range(-0.3f, 0.3f);
                 const Variant& V = VARIANTS[variant_];
-                d.col = hexc(i ? V.accent : V.doodle[1 + rng_.irange(0, 2)]);
-                d.tool = V.doodleTool;
-                d.hatch = true;
-                d.speed = 0.5f;
+                d.col = hexc(i ? V.accent : V.star[rng_.irange(0, 2)]);
                 d.until = (float)clock_ + 3.5f;
                 d.id = serial_++;
-                doodles_.push_back(d);
+                stars_.push_back(d);
             }
         }
         // collapse the bookkeeping like the board (what steps down keeps its colouring)
@@ -622,7 +479,7 @@ void NotepadUniverse::syncInk(const Game& g) {
 }
 
 // =====================================================================================================
-// Doodles
+// The stars
 // =====================================================================================================
 
 bool NotepadUniverse::freeSpot(float size, vec2& out) {
@@ -635,7 +492,7 @@ bool NotepadUniverse::freeSpot(float size, vec2& out) {
     };
     float area[3];
     for (int i = 0; i < 3; i++) {
-        if (storyOn_ && i < 2) { area[i] = 0.f; continue; } // (the story has the margins)
+        if (margins_ && i < 2) { area[i] = 0.f; continue; } // (the player has the margins)
         const float w = boxes[i].x1 - boxes[i].x0 - 2.f * size, h = boxes[i].y1 - boxes[i].y0 - 2.f * size;
         area[i] = w > 0.f && h > 0.f ? (w + 1.f) * (h + 1.f) : 0.f;
     }
@@ -645,78 +502,11 @@ bool NotepadUniverse::freeSpot(float size, vec2& out) {
         const Box& bx = boxes[b];
         const vec2 p = v2(rng_.range(bx.x0 + size, bx.x1 - size), rng_.range(bx.y0 + size, bx.y1 - size));
         bool ok = true;
-        for (const Doodle& d : doodles_)
+        for (const Star& d : stars_)
             if (len(sub(d.pos, p)) < (d.size + size) * 1.12f + 0.3f) { ok = false; break; }
         if (ok) { out = p; return true; }
     }
     return false;
-}
-
-void NotepadUniverse::spawnDoodle(bool burst) {
-    const Variant& V = VARIANTS[variant_];
-    Doodle d;
-    d.size = burst ? rng_.range(1.1f, 1.7f) : rng_.range(0.8f, 1.35f);
-    if (!freeSpot(d.size, d.pos)) return;
-    const int st = burst ? 3 : stage_;
-    d.shape = rng_.irange(0, D_COUNT - 1);
-    // not the same shape as the last ones
-    for (int k = 0; k < 4; k++) {
-        bool seen = false;
-        for (size_t i = doodles_.size() > 3 ? doodles_.size() - 3 : 0; i < doodles_.size(); i++) seen |= doodles_[i].shape == d.shape;
-        if (!seen) break;
-        d.shape = rng_.irange(0, D_COUNT - 1);
-    }
-    d.rot = rng_.range(-0.35f, 0.35f);
-    if (st >= 3) {
-        d.col = hexc(V.doodle[rng_.irange(0, 3)]);
-        d.tool = V.doodleTool;
-        d.hatch = shapes()[d.shape].fillable && rng_.chance(0.65f);
-        d.speed = burst ? 0.5f : 0.34f;
-    } else if (st == 2) {
-        d.col = rng_.chance(0.5f) ? hexc(V.doodle[rng_.irange(0, 3)]) : hexc(V.outline);
-        d.tool = rng_.chance(0.5f) ? V.doodleTool : V.outlineTool;
-        d.hatch = shapes()[d.shape].fillable && rng_.chance(0.3f);
-        d.speed = 0.25f;
-    } else {
-        d.col = hexc(V.graphite);
-        d.tool = V.calmTool;
-        d.hatch = false;
-        d.speed = 0.18f;
-    }
-    d.id = serial_++;
-    doodles_.push_back(d);
-}
-
-// Doodles come with the music (on the beat grid) and are rubbed out, one per drawing, when it calms down.
-void NotepadUniverse::manageDoodles() {
-    for (size_t i = 0; i < doodles_.size();)
-        if (doodles_[i].until > 0.f && clock_ > doodles_[i].until) doodles_.erase(doodles_.begin() + i);
-        else i++;
-    int cap = DOODLES[stage_];
-    if (slow_ > 0.5f) cap = std::min(cap, 2);
-    int songDoodles = 0;
-    for (const Doodle& d : doodles_) songDoodles += d.until < 0.f;
-    if (songDoodles > cap) {
-        for (size_t i = 0; i < doodles_.size(); i++)
-            if (doodles_[i].until < 0.f) { doodles_.erase(doodles_.begin() + i); break; }
-        return;
-    }
-    if (refreshPending_ > 0.f && cap > 0) {
-        refreshPending_ = 0.f;
-        for (size_t i = 0; i < doodles_.size(); i++)
-            if (doodles_[i].until < 0.f) { doodles_.erase(doodles_.begin() + i); break; }
-        spawnDoodle(false);
-        return;
-    }
-    const int every = stage_ >= 3 ? 2 : stage_ == 2 ? 4 : 16;
-    if (cap > 0 && beatsSeen_ - lastDoodleBeat_ >= every) {
-        lastDoodleBeat_ = beatsSeen_;
-        if (songDoodles >= cap) {
-            for (size_t i = 0; i < doodles_.size(); i++)
-                if (doodles_[i].until < 0.f) { doodles_.erase(doodles_.begin() + i); break; }
-        }
-        spawnDoodle(false);
-    }
 }
 
 // =====================================================================================================
@@ -802,13 +592,15 @@ void NotepadUniverse::addPiece(std::vector<Item>& out, uint64_t base, const int 
     }
     o.i0 = type;
     o.i1 = ghost ? 1 : 0;
-    // the ghost: a dashed outline in the piece's own colour (a little deeper), lightly hatched inside
-    vec3 gcol = lerp(hexc(V.piece[type]), outlineCol_, V.light ? 0.3f : 0.1f);
+    // the ghost: a dashed outline in the piece's own colour (a little deeper; on white paper the pale inks as dark as the
+    // others, or they are not seen), lightly hatched inside
+    vec3 gcol = lerp(hexc(V.piece[type]), outlineCol_, V.light ? 0.f : 0.1f);
+    if (V.light) gcol = gcol * std::min(1.f, 0.16f / luminance(gcol));
     gcol = lerp(graphite_, gcol, std::max(0.45f, colorAmt_));
     if (slow_ > 0.01f) gcol = lerp(gcol, hexc(V.blue), slow_ * 0.85f);
     o.col = ghost ? gcol : outlineCol_;
-    o.tool = ghost ? (V.light ? T_CPENCIL : T_CHALK) : outlineTool_;
-    o.alpha = ghost ? 0.9f * alpha : alpha;
+    o.tool = ghost ? (V.light ? T_MARKER : T_CHALK) : outlineTool_;
+    o.alpha = ghost ? (V.light ? 1.1f : 0.9f) * alpha : alpha;
     o.b = ghost ? 1.05f : 1.f;
     o.d = pseed;
     o.residue = ghost ? 0.f : residue * 0.8f;
@@ -857,10 +649,10 @@ void NotepadUniverse::buildDrawing(const Frame& f, std::vector<Item>& out) {
                 it.y = a.y - d.y * 0.15f;
                 it.a = b.x + d.x * 0.2f + 0.03f;
                 it.b = b.y + d.y * 0.2f;
-                it.c = V.accentTool == T_HIGHLIGHT ? 0.32f : 0.15f;
+                it.c = 0.15f;
                 it.col = hexc(V.accent);
                 it.tool = V.accentTool;
-                it.alpha = (V.accentTool == T_HIGHLIGHT ? 0.55f : 0.9f) * std::ceil(markerA_ * 4.f) / 4.f;
+                it.alpha = 0.9f * std::ceil(markerA_ * 4.f) / 4.f;
                 it.r = 0.05f;
                 it.i1 = 3;
                 it.residue = 0.35f;
@@ -954,7 +746,7 @@ void NotepadUniverse::buildDrawing(const Frame& f, std::vector<Item>& out) {
         int n = 0;
         for (auto& c : cells) n += c[1] >= 0; // (whole above the well too: it spawns there)
         const vec3 o = cellPos(0, 0);
-        // the ghost first (under), a dashed pencil outline where the piece would land
+        // the ghost first (under), a dashed outline where the piece would land
         Piece gp = p;
         gp.y = g.ghostY();
         if (gp.y > p.y + 1) {
@@ -1033,31 +825,27 @@ void NotepadUniverse::buildDrawing(const Frame& f, std::vector<Item>& out) {
         out.push_back(it);
     }
 
-    // ---- doodles
-    for (const Doodle& d : doodles_) {
+    // ---- a quad's stars
+    for (const Star& d : stars_) {
         Item it;
         it.key = tag('D', d.id);
-        it.kind = IT_DOODLE;
+        it.kind = IT_STAR;
         it.x = d.pos.x;
         it.y = d.pos.y;
         it.s = d.size;
         it.r = d.rot;
-        it.i0 = d.shape;
-        it.i1 = d.hatch ? 1 : 0;
         it.col = d.col;
-        it.tool = d.tool;
-        it.c = d.speed;
+        it.tool = V.starTool;
         it.world = true;
         it.residue = 0.35f;
-        // alive in a drop: hearts and stars hop on the kicks, the stars turn with the beats (local, in steps)
-        if (stage_ >= 2 && (d.shape == D_HEART || d.shape == D_STAR || d.shape == D_SUN) && kick_ > 0.45f) it.s *= 1.14f;
-        if (stage_ >= 3 && (d.shape == D_STAR || d.shape == D_SPIRAL || d.shape == D_FLOWER))
-            it.r += (float)((beatsSeen_ / 2) % 8) * 0.22f;
+        // alive in a drop: they hop on the kicks, turn with the beats (local, in steps)
+        if (stage_ >= 2 && kick_ > 0.45f) it.s *= 1.14f;
+        if (stage_ >= 3) it.r += (float)((beatsSeen_ / 2) % 8) * 0.22f;
         out.push_back(it);
     }
 
-    // ---- the story in the margins
-    addStory(out);
+    // ---- the margins
+    if (margins_) addStudy(out);
 
     hudItems(f, out);
 }
@@ -1201,7 +989,7 @@ void NotepadUniverse::stroke(std::vector<Mark>& out, vec2 a, vec2 b, float width
     m.p[0] = a.x; m.p[1] = a.y; m.p[2] = b.x; m.p[3] = b.y;
     m.q[0] = width; m.q[1] = wobble; m.q[2] = reveal; m.q[3] = bow;
     m.c[0] = ink.x; m.c[1] = ink.y; m.c[2] = ink.z; m.c[3] = dash;
-    m.e[0] = (float)boilSeedNow + seed * 0.37f; m.e[1] = boil_; m.e[2] = (float)joints;
+    m.e[0] = (float)boilSeedNow + seed * 0.37f; m.e[1] = boil_; m.e[2] = (float)joints; m.e[3] = 0.58f;
     m.f[0] = eraseNow; m.f[1] = eraseSeedNow;
     out.push_back(m);
 }
@@ -1236,78 +1024,40 @@ void NotepadUniverse::emitKind(const Item& it, int age, bool residue, std::vecto
     eraseNow = 0.f;
     switch (it.kind) {
     case IT_CELL: emitCell(it, age, residue, out); break;
-    case IT_OUTLINE: emitOutline(it, age, residue, out); break;
+    case IT_OUTLINE: {
+        const size_t from = out.size();
+        emitOutline(it, age, residue, out);
+        if (it.world) for (size_t i = from; i < out.size(); i++) out[i].head[0] += 10.f;
+        break;
+    }
     case IT_STROKE: {
         const float reveal = residue || it.i1 <= 0 ? 1.f : saturate((age + 1) * (0.5f + handSpeed_) / (float)it.i1);
         stroke(out, v2(it.x, it.y), v2(it.a, it.b), it.c * weight_, inkOf(it.col), it.alpha, it.tool, it.seed, wobble_, reveal,
                it.r, 0.f, it.world);
         break;
     }
-    case IT_PIE: {
-        const vec2 c = v2(it.x, it.y);
-        const float R = it.s;
-        const vec3 rimInk = inkOf(it.i0 ? it.col : outlineCol_);
-        // the circle, in two strokes that overlap where they meet
-        std::vector<vec2> ring;
-        const float a0 = it.seed * 0.7f;
-        for (int i = 0; i <= 26; i++) {
-            const float a = a0 + (TAU + 0.35f) * i / 26.f;
-            const float rr = R * (1.f + 0.03f * std::sin(a * 2.f + it.seed));
-            ring.push_back(v2(c.x + rr * std::cos(a), c.y + rr * std::sin(a)));
-        }
-        emitPolyline(ring, VARIANTS[variant_].outlineW * 0.8f * weight_, rimInk, it.i0 ? 0.95f : 0.6f,
-                     VARIANTS[variant_].light ? (it.i0 ? VARIANTS[variant_].outlineTool : T_PENCIL) : T_CHALK, it.seed,
-                     wobble_ * 0.5f, 1.f, false, out);
-        if (it.a > 0.001f) {
-            Mark m{};
-            m.head[0] = 2.f;
-            m.head[1] = (float)it.tool;
-            m.head[2] = it.seed;
-            m.head[3] = it.i0 ? 0.85f : 0.6f;
-            m.p[0] = c.x; m.p[1] = c.y; m.p[2] = R * 0.93f; m.p[3] = R * 0.93f;
-            m.q[0] = it.i0 ? (float)P_BANDS : (float)P_HATCH;
-            m.q[1] = 0.8f;
-            m.q[2] = it.i0 ? 0.2f : 0.11f;
-            m.q[3] = 0.05f;
-            const vec3 ink = inkOf(it.col);
-            m.c[0] = ink.x; m.c[1] = ink.y; m.c[2] = ink.z;
-            m.e[0] = 1.f; m.e[1] = it.i0 ? 1.f : 0.8f; m.e[2] = it.a;
-            out.push_back(m);
-        }
-        break;
-    }
-    case IT_DOODLE: {
-        const Shape& S = shapes()[std::clamp(it.i0, 0, D_COUNT - 1)];
-        int segs = 0;
-        for (const Poly& p : S.lines) segs += (int)p.size() - 1;
-        const float drawn = residue ? 1e9f : (age + 1) * std::max(0.12f, it.c) * segs * (0.6f + 0.8f * handSpeed_);
-        float acc = 0.f;
+    case IT_STAR: {
+        const Poly& S = starShape();
+        const int segs = (int)S.size() - 1;
+        const float drawn = residue ? 1e9f : (age + 1) * 0.5f * segs * (0.6f + 0.8f * handSpeed_);
         Rng r(splitmix64((uint64_t)(it.seed * 1000.f) + 17));
         const float jit = 0.035f * it.s;
         const float w = (it.tool == T_MARKER ? 0.09f : it.tool == T_CHALK ? 0.085f : 0.055f) * weight_ * std::sqrt(it.s);
         const vec3 ink = inkOf(it.col);
-        const float alpha = it.tool == T_HIGHLIGHT ? 0.6f : 0.92f;
-        for (size_t li = 0; li < S.lines.size(); li++) {
-            const Poly& poly = S.lines[li];
-            std::vector<vec2> pts;
-            for (const vec2& q : poly) {
-                const vec2 jq = v2(q.x + r.range(-1.f, 1.f) * jit / it.s, q.y + r.range(-1.f, 1.f) * jit / it.s);
-                pts.push_back(add(v2(it.x, it.y), mul(rot(jq, it.r), it.s)));
-            }
-            const int n = (int)poly.size() - 1;
-            const float reveal = n > 0 ? saturate((drawn - acc) / n) : 1.f;
-            if (reveal > 0.f) emitPolyline(pts, w, ink, alpha, it.tool, it.seed + li * 3.1f, wobble_ * 0.6f, reveal, true, out);
-            acc += n;
+        const float alpha = 0.92f;
+        std::vector<vec2> pts;
+        for (const vec2& q : S) {
+            const vec2 jq = v2(q.x + r.range(-1.f, 1.f) * jit / it.s, q.y + r.range(-1.f, 1.f) * jit / it.s);
+            pts.push_back(add(v2(it.x, it.y), mul(rot(jq, it.r), it.s)));
         }
-        // coloured in once the outline is done
-        if (it.i1 && S.fillable && (residue || drawn >= segs)) {
-            const float fillDrawn = 1.f; // coloured in at once when the outline is closed
+        emitPolyline(pts, w, ink, alpha, it.tool, it.seed, wobble_ * 0.6f, saturate(drawn / segs), true, out);
+        // coloured in at once when the outline is closed
+        if (drawn >= segs) {
             const float sp = (it.tool == T_MARKER ? 0.16f : 0.11f) * std::sqrt(it.s);
             Poly poly;
-            for (const vec2& q : S.lines[0]) poly.push_back(add(v2(it.x, it.y), mul(rot(q, it.r), it.s * 0.94f)));
+            for (const vec2& q : S) poly.push_back(add(v2(it.x, it.y), mul(rot(q, it.r), it.s * 0.94f)));
             const auto lines = hatchPolygon(poly, 0.6f + it.seed * 0.1f, sp);
-            const size_t shown = (size_t)std::ceil(lines.size() * fillDrawn);
-            for (size_t k = 0; k < shown && k < lines.size(); k++) {
+            for (size_t k = 0; k < lines.size(); k++) {
                 // a back-and-forth hand: the hatching overshoots a little
                 vec2 a = lines[k].first, b = lines[k].second;
                 const vec2 d = sub(b, a);
@@ -1336,7 +1086,7 @@ void NotepadUniverse::emitKind(const Item& it, int age, bool residue, std::vecto
         emitPolyline(pts, 0.06f * weight_, inkOf(it.col), it.alpha, it.tool, it.seed, wobble_, reveal, false, out);
         break;
     }
-    case IT_STORY: emitStory(it, out); break;
+    case IT_SKETCH: emitSketch(it, out); break;
     case IT_TEXT: // (lettered by the host; a ghost's words are written into the residue apart)
         if (words) words->push_back(it);
         break;
@@ -1367,7 +1117,7 @@ void NotepadUniverse::emitCell(const Item& it, int age, bool residue, std::vecto
     const vec3 ink = inkOf(it.col);
     m.c[0] = ink.x; m.c[1] = ink.y; m.c[2] = ink.z; m.c[3] = (float)it.i1;
     m.e[0] = 1.f; m.e[1] = V.fillLw * (0.85f + 0.15f * weight_); m.e[2] = inset * 0.6f;
-    m.e[3] = V.fillTool == T_CPENCIL ? 0.5f : V.light ? 0.f : 0.24f; // colour rubbed in under the hatching
+    m.e[3] = V.light ? 0.f : 0.24f; // colour rubbed in under the hatching
     m.f[0] = eraseNow; m.f[1] = eraseSeedNow;
     out.push_back(m);
     if (it.i2 & 8) {
@@ -1440,13 +1190,13 @@ void NotepadUniverse::emitOutline(const Item& it, int age, bool residue, std::ve
         return rank(a) != rank(b) ? rank(a) < rank(b) : (a.x + a.y) < (b.x + b.y);
     });
     const float s = it.s, inset = 0.075f * s;
-    const bool ghost = it.i1 == 1;
+    const bool ghost = it.i1 == 1, firm = ghost && V.light && !it.world; // (firm: on white paper, long thick dashes)
     Rng r(splitmix64((uint64_t)(it.seed * 1000.f) + 3));
     (void)age; // the whole outline in one drawing, with its colouring
     const float drawnRuns = (float)runs.size();
     auto toWorld = [&](float gx, float gy) { return v2(it.x + (gx - 0.5f) * s, it.y + (gy - 0.5f) * s); };
     const vec3 ink = inkOf(it.col);
-    const float width = V.outlineW * it.b * weight_ * (ghost ? 0.8f : 1.f) * (0.75f + 0.25f * s);
+    const float width = V.outlineW * it.b * weight_ * (firm ? 2.1f : ghost ? 0.8f : 1.f) * (0.75f + 0.25f * s);
     for (size_t k = 0; k < runs.size(); k++) {
         const float reveal = saturate(drawnRuns - (float)k);
         if (reveal <= 0.f) break;
@@ -1466,7 +1216,8 @@ void NotepadUniverse::emitOutline(const Item& it, int age, bool residue, std::ve
         vec2 b = toWorld(ex + D[0] * (i1 + ov1) + N[0] * off, ey + D[1] * (i1 + ov1) + N[1] * off);
         const float bow = r.range(-0.025f, 0.025f) * std::min(2.f, (float)q.length);
         stroke(out, a, b, width, ink, it.alpha, it.tool, it.seed + k * 2.3f, wobble_ * (ghost ? 0.6f : 1.f), reveal, bow,
-               ghost ? 0.17f * s : 0.f, false);
+               firm ? 0.34f * s : ghost ? 0.17f * s : 0.f, false);
+        if (firm) out.back().e[3] = 0.72f;
     }
     // the ghost's light hatching: three diagonals a cell, all the same way (not a coloured-in piece)
     if (ghost)
@@ -1475,43 +1226,74 @@ void NotepadUniverse::emitOutline(const Item& it, int age, bool residue, std::ve
                 const float u = h * 0.3f;
                 const vec2 a = toWorld(ci[k] + 0.17f + std::max(0.f, u), cj[k] + 0.17f + std::max(0.f, -u));
                 const vec2 b = toWorld(ci[k] + 0.83f - std::max(0.f, -u), cj[k] + 0.83f - std::max(0.f, u));
-                stroke(out, a, b, width * 0.8f, ink, it.alpha * (V.light ? 0.7f : 0.55f), it.tool, it.seed + 31.f + k * 3.7f + h,
+                stroke(out, a, b, width * (firm ? 0.55f : 0.8f), ink, it.alpha * (V.light ? 0.7f : 0.55f), it.tool, it.seed + 31.f + k * 3.7f + h,
                        wobble_ * 0.5f, 1.f, 0.f, 0.f, false);
             }
 }
 
 // =====================================================================================================
-// The storyboard in the margins (story.cpp tells it, here it is drawn in stop motion)
+// The margins: a player's notebook (lessons.cpp tells it, here it is drawn in stop motion)
 // =====================================================================================================
 
 // The free page: left of the HUD's left column (under the title, over the corner's words) and right of its right
-// column, never the well or the HUD.
-bool NotepadUniverse::storyPanels(notepad_story::Panel P[2]) const {
+// column, never the well or the HUD. On an upright screen, under NEXT, its one free place (`solo`).
+bool NotepadUniverse::margins(notepad_lessons::Rect m[2], bool& solo) const {
     const float L = viewC_.x - viewH_.x, R = viewC_.x + viewH_.x, B = viewC_.y - viewH_.y, T = viewC_.y + viewH_.y;
-    P[0] = {L + 0.7f, layout::LEFT_COLUMN[0] - 0.7f, B + 2.9f, T - 2.0f};
-    P[1] = {layout::RIGHT_COLUMN[2] + 0.7f, R - 0.7f, B + 0.7f, T - 0.6f};
-    for (int i = 0; i < 2; i++)
-        if (P[i].x1 - P[i].x0 < 4.f || P[i].y1 - P[i].y0 < 9.f) return false;
-    return true;
+    m[0] = {L + 0.7f, B + 2.9f, layout::LEFT_COLUMN[0] - 0.7f, T - 2.0f};
+    m[1] = {layout::RIGHT_COLUMN[2] + 0.7f, B + 0.7f, R - 0.7f, T - 0.6f};
+    solo = false;
+    for (int i = 0; i < 2; i++) solo |= m[i].x1 - m[i].x0 < 4.f || m[i].y1 - m[i].y0 < 9.f;
+    if (!solo) return true;
+    m[0] = m[1] = {5.55f, B + 0.5f, R - 0.15f, -5.4f};
+    return m[1].x1 - m[1].x0 > 2.6f && m[1].y1 - m[1].y0 > 4.f;
 }
 
-// The story's drawing at this beat, as the page's things: its lines and colourings drawn in from their beat at
-// the hand's pace, its words lettered over the page (drawLabels).
-void NotepadUniverse::addStory(std::vector<Item>& out) {
-    notepad_story::Panel P[2];
-    if (!storyOn_ || !storyPanels(P)) return;
-    story_.build(variant_, beatNow_, P, storyElems_);
+// One frame of them.
+void NotepadUniverse::stepStudy(const Frame& f, float dt) {
+    notepad_lessons::Rect m[2];
+    bool solo;
+    if (!margins(m, solo)) { dropNow_ = false; return; }
+    const double beat = f.music.hasSong ? f.music.beat : clock_ * 2.0;
+    study_.place(m, solo);
+    if (dropNow_) { dropNow_ = false; dropEnd_ = -1.f; study_.drop(beat - 0.02); }
+    // (told DROP_OUT_LEAD ahead, they go on nearly to the drop's last beat)
+    if (dropEnd_ >= 0.f && (dropEnd_ += dt) > 1.0f) { dropEnd_ = -1.f; study_.end(beat); }
+    if (study_.step(beat, std::min(stage_, 2))) dirty_ = true;
+    if (study_.turned()) rubNow_ = dirty_ = true;
+}
+
+// The margins at this beat, as the page's things: the pieces' outlines as the board's are, in the pen alone; the lines and
+// the hatchings drawn in from their beat at the hand's pace, the words lettered over the page (drawLabels).
+void NotepadUniverse::addStudy(std::vector<Item>& out) {
+    study_.build(VARIANTS[variant_].light, beatNow_, elems_, laid_);
+    const size_t first = out.size();
+    for (const notepad_lessons::Laid& l : laid_) {
+        const size_t from = out.size();
+        addPiece(out, l.key, l.cells, l.n, l.origin, l.scale, l.type, 1.f, l.dashed, 0.36f, 0.32f);
+        Item o = out.back(); // (its outline alone, the last thing of it)
+        out.resize(from);
+        if (l.dashed) {
+            o.col = graphite_;
+            o.alpha = 0.765f;
+            o.tool = VARIANTS[variant_].light ? T_PENCIL : T_CHALK;
+            o.residue = 0.12f;
+        } else o.b = l.bold;
+        o.world = true;
+        out.push_back(o);
+    }
+    const float dust = VARIANTS[variant_].light ? 1.f : 0.22f; // (chalk rubbed out would show behind the next one)
+    for (size_t i = first; i < out.size(); i++) { out[i].residue *= dust; out[i].moveResidue *= dust; }
     const uint64_t base = tag('Y', 0);
-    for (const notepad_story::Elem& e : storyElems_) {
+    for (const notepad_lessons::Elem& e : elems_) {
         if (e.t0 > beatNow_ || e.pts.empty()) continue; // not drawn yet
         Item it;
         it.key = mix(mix(base, e.id), e.pose);
         it.world = true;
-        it.residue = e.residue;
+        it.residue = e.residue * dust;
         it.col = hexc(e.col);
         it.alpha = e.alpha;
-        if (e.kind == notepad_story::E_TEXT) {
-            // a word: lettered over the page, its centre where the story puts it
+        if (e.kind == notepad_lessons::E_TEXT) {
+            // a word: lettered over the page, its centre on its point
             it.kind = IT_TEXT;
             it.i0 = -1; // (no HUD role)
             it.text = e.text;
@@ -1524,12 +1306,13 @@ void NotepadUniverse::addStory(std::vector<Item>& out) {
             out.push_back(it);
             continue;
         }
-        it.kind = IT_STORY;
+        it.kind = IT_SKETCH;
         it.i0 = e.kind;
         it.tool = e.tool;
         it.c = e.width;
         it.a = e.t0;
         it.b = e.dur;
+        it.r = e.press;
         it.poly = e.pts;
         it.x = it.poly[0].x;
         it.y = it.poly[0].y;
@@ -1537,14 +1320,14 @@ void NotepadUniverse::addStory(std::vector<Item>& out) {
     }
 }
 
-// A thing of the story as far as the hand has drawn it (its line, or its strokes one after the other).
-void NotepadUniverse::emitStory(const Item& it, std::vector<Mark>& out) {
+// A line of the margins as far as the hand has drawn it, or its strokes one after the other.
+void NotepadUniverse::emitSketch(const Item& it, std::vector<Mark>& out) {
     const float rev = it.b <= 1e-4f ? 1.f : saturate((float)(beatNow_ - it.a) / it.b);
     if (rev <= 0.f) return;
     eraseNow = 0.f;
     const vec3 ink = inkOf(it.col);
     const std::vector<vec2>& p = it.poly;
-    if (it.i0 == notepad_story::E_LINE) {
+    if (it.i0 == notepad_lessons::E_LINE) {
         float total = 0.f;
         for (size_t i = 0; i + 1 < p.size(); i++) total += len(sub(p[i + 1], p[i]));
         const float drawn = total * rev;
@@ -1554,7 +1337,10 @@ void NotepadUniverse::emitStory(const Item& it, std::vector<Mark>& out) {
             const float l = len(sub(p[i + 1], p[i]));
             const float r = l > 1e-5f ? saturate((drawn - acc) / l) : 1.f;
             const int joints = (i > 0 ? 1 : 0) | (i + 2 < p.size() ? 2 : 0);
-            stroke(out, p[i], p[i + 1], it.c, ink, it.alpha, it.tool, it.seed + i * 1.618f, it.wob * 0.5f, r, 0.f, 0.f, true, joints);
+            // (leant on as it sets off, light where it leaves the page)
+            const float u = total > 1e-5f ? (acc + 0.5f * l) / total : 0.f;
+            const float press = it.r > 0.f ? 1.f + it.r * (0.18f - 0.62f * u * u * u + 0.10f * std::sin(it.seed + u * 7.f)) : 1.f;
+            stroke(out, p[i], p[i + 1], it.c * press, ink, it.alpha, it.tool, it.seed + i * 1.618f, it.wob * 0.5f, r, 0.f, 0.f, true, joints);
             acc += l;
         }
     } else {
@@ -1566,7 +1352,30 @@ void NotepadUniverse::emitStory(const Item& it, std::vector<Mark>& out) {
     }
 }
 
-// The story's words, lettered by hand over the page (multiplied in like the marks: felt or graphite on the
+// Another lesson: the eraser over the margins once more, the last one's ghosts fainter under it (into the residue, bound).
+void NotepadUniverse::rubMargins() {
+    notepad_lessons::Rect m[2];
+    bool solo;
+    margins(m, solo);
+    glEnable(GL_SCISSOR_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram(progFade_);
+    set1f(progFade_, "uK", 0.42f);
+    set1f(progFade_, "uSeed", (float)(drawing_ % 997) * 2.11f);
+    set4f(progFade_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
+    glBindVertexArray(emptyVao_);
+    for (int side = solo ? 1 : 0; side < 2; side++) {
+        const float in = solo ? 5.4f : side ? layout::RIGHT_COLUMN[2] : layout::LEFT_COLUMN[0];
+        const int x = (int)((in - viewC_.x + viewH_.x) / px_);
+        const int h = solo ? std::max(0, (int)((-5.1f - viewC_.y + viewH_.y) / px_)) : height_;
+        glScissor(side ? x : 0, 0, std::max(0, side ? width_ - x : x), h);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    glDisable(GL_SCISSOR_TEST);
+}
+
+// The margins' words, lettered by hand over the page (multiplied in like the marks: felt or graphite on the
 // paper, chalk on the board).
 void NotepadUniverse::drawLabels() {
     if (rehearsed_) { // (both hands written once, unseen: their programs come up minutes into a song)
@@ -1587,14 +1396,13 @@ void NotepadUniverse::drawLabels() {
         ghostText_.draw(l, it.x, it.y, width_, height_, 0.f);
         glDisable(GL_BLEND);
     }
-    if (scratch_ && scratch_->full()) return; // (its things are hidden by the drop)
     bool any = false;
     for (const Item& it : items_) {
         if (it.kind != IT_TEXT || it.i0 >= 0) continue;
         if (!any) { glEnable(GL_BLEND); any = true; }
         text::Line l;
         l.add(it.text, text::font(FONT_TTF), it.s, inkOf(it.col), 0.f, it.alpha * (1.f - saturate(bridge_.amount * 1.6f)));
-        l.look.weight = variant_ == 0 ? 0.06f : 0.02f; // (a felt pen writes bold)
+        l.look.weight = 0.02f; // (his fineliner)
         l.blend = text::BLEND_MULTIPLY;
         labelHand_.p0 = vec4{it.seed, 0.f, VARIANTS[variant_].light ? 0.f : 1.f, 0.f};
         l.lettering = &labelHand_;
@@ -1642,17 +1450,11 @@ void NotepadUniverse::tick(const Frame& f, float since) {
     boilSeedNow = 0;
     style(f.music);
     beatNow_ = f.music.hasSong ? f.music.beat : clock_ * 2.0;
-    manageDoodles();
+    stars_.erase(std::remove_if(stars_.begin(), stars_.end(), [&](const Star& d) { return clock_ > d.until; }), stars_.end());
     {
-        // (test hook: REFALL_NOTEPAD_DANCE_AT=B starts a drop's dance B beats in)
-        static const float danceAt = std::getenv("REFALL_NOTEPAD_DANCE_AT") ? (float)std::atof(std::getenv("REFALL_NOTEPAD_DANCE_AT")) : 0.f;
-        notepad_story::Panel P[2];
-        storyOn_ = storyPanels(P);
-        if (storyOn_) story_.update(beatNow_, stage_, P, danceAt);
-    }
-    if (levelUpPending_) {
-        levelUpPending_ = false;
-        if (stage_ < 3) spawnDoodle(stage_ >= 2);
+        notepad_lessons::Rect m[2];
+        bool solo;
+        margins_ = margins(m, solo);
     }
 
     std::vector<Item> next;
@@ -1710,6 +1512,8 @@ void NotepadUniverse::tick(const Frame& f, float since) {
             drawGhostWords(ghostWords);
         }
     }
+    if (rubNow_) rubMargins();
+    rubNow_ = false;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     // ---- the new drawing: what stayed keeps its exact hand, what changed is drawn anew
@@ -1745,7 +1549,7 @@ void NotepadUniverse::tick(const Frame& f, float since) {
     index_.swap(nextIndex);
     marks_.clear();
     for (size_t i = 0; i < items_.size(); i++)
-        if ((i < fallFrom_ || i >= fallTo_) && !(items_[i].kind == IT_STORY && scratch_ && (dropNow_ || scratch_->full()))) // (hidden by the drop)
+        if (i < fallFrom_ || i >= fallTo_)
             emit(items_[i], drawing_ - items_[i].born, false, marks_, nullptr);
     fallMarks_ = marks_.size();
     for (size_t i = fallFrom_; i < fallTo_; i++) emit(items_[i], drawing_ - items_[i].born, false, marks_, nullptr);
@@ -1831,6 +1635,7 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
             const long b = (long)std::floor(music.beat);
             if (b != lastBeatI_) { lastBeatI_ = b; beatsSeen_++; }
         }
+        stepStudy(f, dt);
         // what changed in the game
         {
             uint64_t s = 1469598103934665603ull;
@@ -1884,15 +1689,6 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
         tick(f, 0.f);
     }
 
-    // ---- the drop
-    if (scratch_ && dropNow_ && !f.bare) {
-        dropNow_ = false;
-        notepad_scratch::Look lk;
-        lk.variant = variant_;
-        lk.light = V.light;
-        scratch_->start(sceneT_.w, sceneT_.h, music.beat, lk);
-    }
-
     // ---- the page: the paper, the residue, the drawing, the words
     sceneT_.bind();
     glDisable(GL_DEPTH_TEST);
@@ -1916,7 +1712,7 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progPaper_, "uPaper", hexc(V.paper));
     set3f(progPaper_, "uGrid", hexc(V.grid));
     set3f(progPaper_, "uMargin", hexc(V.margin));
-    set4f(progPaper_, "uGridP", V.gridA, (float)V.major, V.majorK, std::max(1.f, 0.028f / px_));
+    set2f(progPaper_, "uGridP", V.gridA, std::max(1.f, 0.028f / px_));
     set4f(progPaper_, "uMarginP", marginX_, (float)V.marginN, V.marginA, 0.f);
     set1f(progPaper_, "uLight", V.light ? 1.f : 0.f);
     set1f(progPaper_, "uWorld", world);
@@ -1929,20 +1725,14 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
     bare_ = f.bare;
     if (f.bare) {
-        // the world alone: the doodles and the drop's picture as last drawn (the HUD's words lettered by the
-        // host as given); the well, the stack, the previews, the gauge and the eraser's ghosts left out
+        // the world alone: the margins as last drawn (the HUD's words lettered by the host as given); the well, the stack, the previews, the gauge and the eraser's ghosts left out
         std::vector<Mark> marks;
         for (const Item& it : items_)
-            if (it.kind == IT_DOODLE || it.kind == IT_STORY) emit(it, drawing_ - it.born, false, marks, nullptr);
+            if (it.world && (it.kind == IT_STAR || it.kind == IT_SKETCH || it.kind == IT_OUTLINE)) emit(it, drawing_ - it.born, false, marks, nullptr);
         drawMarks(marks, false, v2(0, 0));
-    } else {
-        drawMarks(marks_, false, v2(0, 0));
-        drawLabels();
-    }
+    } else drawMarks(marks_, false, v2(0, 0));
+    drawLabels();
     glDisable(GL_BLEND);
-
-    const bool dropping = scratch_ && scratch_->on() && !f.bare;
-    if (dropping) scratch_->render(sceneT_.w, sceneT_.h, music, f.paused ? 0.f : dt, vec4{viewC_.x, viewC_.y, viewH_.x, viewH_.y}, px_);
 
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
@@ -1950,19 +1740,6 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, sceneT_.tex);
     set1i(progPost_, "uScene", 0);
-    set1f(progPost_, "uDrop", dropping ? 1.f : 0.f);
-    set1i(progPost_, "uDropTex", 1);
-    if (dropping) {
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, scratch_->texture());
-        glActiveTexture(GL_TEXTURE0);
-        vec4 r[5];
-        scraps(f, r);
-        static const char* const N[5] = {"uScrap[0]", "uScrap[1]", "uScrap[2]", "uScrap[3]", "uScrap[4]"};
-        for (int i = 0; i < 5; i++) set4f(progPost_, N[i], r[i].x, r[i].y, r[i].z, r[i].w);
-        set4f(progPost_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
-        set2f(progPost_, "uDropP", px_, scratch_->edge());
-    }
     set1f(progPost_, "uLight", V.light ? 1.f : 0.f);
     set1f(progPost_, "uFade", saturate(f.fade));
     set1f(progPost_, "uDim", pauseFade_);
@@ -1982,12 +1759,14 @@ const UniverseEntry& universe_notepad() {
     static const UniverseEntry e{
         "NOTEPAD", "a squared notebook drawn by hand in stop motion",
         [] { return std::unique_ptr<Universe>(new NotepadUniverse()); },
-        // anything can be doodled; busy, punchy songs suit the frantic hand a little better
+        // anything can be sketched; busy, punchy songs suit the frantic hand a little better
         [](const SongLook& l) { return 0.85f + 0.3f * l.density; },
         [] {
             std::vector<std::string> v;
             for (const Variant& x : VARIANTS) v.push_back(x.name);
             return v;
-        }()};
+        }(),
+        false,
+        {{"PENCIL", 0}}};
     return e;
 }
