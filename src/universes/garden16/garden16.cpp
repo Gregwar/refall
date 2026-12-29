@@ -89,7 +89,7 @@ const VariantDef VARIANTS[] = {
      0xd0e1ef, 0xebf3fa, 0xbfd2e2,
      0x7a4b33, 0xcdb46e, 0x6db349, 0x41a040,
      {0xfbf8f0, 0xf6cf3a, 0xf28aaa, 0xa98ae8},
-     0xf2b52c, 0xe9a09a, 0x2a2433, 0xfbf6e8, 0xe0607e, 0xf6eedc, 0xf6aecb, 0xdceaf6, 0x8fa6ba, 0xfff0a0, 0x3d4a6a,
+     0xf2b52c, 0xe9a09a, 0x2a2433, 0xfbf6e8, 0xe0607e, 0xf6eedc, 0xf6aecb, 0xdceaf6, 0x5c7890, 0xfff0a0, 0x3d4a6a,
      0x3a2440, 0x3c3a6a,
      {0xb55a3c, 0xc99a48, 0x9a6a46, 0x7d8650, 0x5f4536, 0x7a8796, 0xd0ae78},
      -15.5f, 6.5f, 9, 0, 0.f, 3, 0, 0, 1},
@@ -100,7 +100,7 @@ const VariantDef VARIANTS[] = {
      0xc7d3d6, 0xe0e8ea, 0xb5c3c8,
      0x6a4a38, 0xbfb57c, 0x5fb055, 0x3a9a52,
      {0xf6f6fa, 0x86bff0, 0xf0a2c4, 0xf6d862},
-     0xf0c040, 0xe8a49c, 0x283038, 0xf6f8f2, 0x4f8fd0, 0xf2f2ea, 0x75889c, 0xe6f0f8, 0x8098a8, 0xfff0a0, 0x45505e,
+     0xf0c040, 0xe8a49c, 0x283038, 0xf6f8f2, 0x4f8fd0, 0xf2f2ea, 0x75889c, 0xe6f0f8, 0x546e80, 0xfff0a0, 0x45505e,
      0x2c2c48, 0x34406a,
      {0xa85a44, 0xbf9a58, 0x8c6a52, 0x6e8a5c, 0x584438, 0x6f8496, 0xc8b088},
      12.5f, 7.5f, 8, 0, 0.f, 5, 1, 0, 1},
@@ -111,7 +111,7 @@ const VariantDef VARIANTS[] = {
      0xf0c8b4, 0xfde4d4, 0xe2b4a4,
      0x5a3430, 0xcf9e60, 0x7c9e48, 0x5a8e3c,
      {0xfff0dc, 0xff8a5c, 0xffc84a, 0xd890e0},
-     0xffc23a, 0xe8988c, 0x2c1e30, 0xfff2e2, 0xff7a6a, 0xfbe8d6, 0xd8589c, 0xf0e0e8, 0xb08c96, 0xfff0a0, 0x3a2840,
+     0xffc23a, 0xe8988c, 0x2c1e30, 0xfff2e2, 0xff7a6a, 0xfbe8d6, 0xd8589c, 0xf0e0e8, 0x8e6076, 0xfff0a0, 0x3a2840,
      0x3a1c3a, 0x2a2056,
      {0xc0603e, 0xd6a24c, 0xa06a44, 0x8a8a4e, 0x6a4234, 0x8a7f98, 0xdcb47c},
      -14.f, -6.5f, 13, 0, 0.f, 3, 0, 0, 1},
@@ -122,7 +122,7 @@ const VariantDef VARIANTS[] = {
      0x212a52, 0x3a4880, 0x2a3460,
      0x3a2a36, 0x6a6c58, 0x2e7058, 0x2a8466,
      {0xf0f4ff, 0xa8e0ff, 0xffb8e0, 0xd8f0a0},
-     0xfff0a0, 0xc48a90, 0x1a1c2e, 0xeef0ff, 0xffd870, 0x2a3058, 0x5a46a8, 0x9aa8d0, 0x7a88c0, 0xfff2a0, 0x0a0e20,
+     0xfff0a0, 0xc48a90, 0x1a1c2e, 0xeef0ff, 0xffd870, 0x2a3058, 0x5a46a8, 0x9aa8d0, 0xa4b2e4, 0xfff2a0, 0x0a0e20,
      0x101028, 0x0c1030,
      {0xc88466, 0xdab276, 0xa88468, 0x9aa074, 0x8a6e60, 0x98a6b8, 0xe2caa0},
      14.5f, 6.f, 8, 1, 1.f, 2, 0, 1, 0},
@@ -1585,7 +1585,7 @@ void Garden16Universe::drawGrowth(int X0, int Y0, float age, uint32_t seed, bool
 }
 
 void Garden16Universe::drawStack(const Game& g) {
-    // the ghost: the landing place as a dotted outline
+    // the ghost: the landing place as a dashed outline, three pixels in four
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         Piece gp = p;
@@ -1602,11 +1602,11 @@ void Garden16Universe::drawStack(const Game& g) {
                 if (c[1] < Game::HIDDEN) continue;
                 const int X0 = bx0_ + c[0] * CELL, Y0 = by0_ + (c[1] - Game::HIDDEN) * CELL;
                 for (int k = 0; k < CELL; k++) {
-                    if (((X0 + k + Y0) & 1) != 0) continue;
-                    if (!has(c[0], c[1] - 1)) cv_.set(X0 + k, Y0, GHOST, K_GHOST);
-                    if (!has(c[0], c[1] + 1)) cv_.set(X0 + k, Y0 + CELL - 1, GHOST, K_GHOST);
-                    if (!has(c[0] - 1, c[1])) cv_.set(X0, Y0 + k, GHOST, K_GHOST);
-                    if (!has(c[0] + 1, c[1])) cv_.set(X0 + CELL - 1, Y0 + k, GHOST, K_GHOST);
+                    const bool across = ((X0 + k - bx0_ + 3) & 3) < 3, up = ((Y0 + k - by0_ + 3) & 3) < 3;
+                    if (across && !has(c[0], c[1] - 1)) cv_.set(X0 + k, Y0, GHOST, K_GHOST);
+                    if (across && !has(c[0], c[1] + 1)) cv_.set(X0 + k, Y0 + CELL - 1, GHOST, K_GHOST);
+                    if (up && !has(c[0] - 1, c[1])) cv_.set(X0, Y0 + k, GHOST, K_GHOST);
+                    if (up && !has(c[0] + 1, c[1])) cv_.set(X0 + CELL - 1, Y0 + k, GHOST, K_GHOST);
                 }
             }
         }
