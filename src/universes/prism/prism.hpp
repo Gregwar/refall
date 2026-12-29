@@ -5,7 +5,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
-#include "universes/prism/diamond.hpp"
+#include "universes/prism/dispersion.hpp"
 #include "universes/prism/silk.hpp"
 
 class PrismUniverse : public Universe {
@@ -52,8 +52,7 @@ private:
     float flare_ = 0.f;      // a cleared row: the silk breathes, barely
     vec3 left_{0.f};         // the light four rows leave a moment in the well (bottom, top, how much)
 
-    prism_drop::Diamond diamond_;
-    float gather_ = 0.f; // the silk drawn together, before a drop and in it
+    prism_drop::Dispersion drop_;
 
     GLuint progAir_ = 0, progCell_ = 0, progOut_ = 0, progPanel_ = 0;
     GLuint quad_ = 0, inst_ = 0, cellVao_ = 0, panelVbo_ = 0, panelVao_ = 0;

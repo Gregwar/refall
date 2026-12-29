@@ -1,6 +1,6 @@
 #pragma once
 // PRISM's shaders (see prism.cpp): the black room with the silk laid in it, the glass, the way out. The silk's own are in
-// silk.hpp, the diamond's in diamond.hpp.
+// silk.hpp, the drop's in dispersion.hpp.
 namespace prism_shaders {
 
 // ---------------------------------------------------------------- the room: black, the silk, the well's hairlines
@@ -91,9 +91,10 @@ in vec2 vP;
 flat in vec4 vA0, vA1, vA2, vA3;
 out vec4 frag;
 uniform float uPx;
-uniform vec4 uDrop;            // the diamond's light on the glass: how much, where it comes from, its sweep
 uniform vec4 uPlain;           // the bridge's ink, how much
 uniform vec2 uInner;           // the light that lives in the glass: how much, its clock
+uniform sampler2D uLight;      // the drop's light, seen through the glass: how much, a pixel of the screen
+uniform vec3 uThrough;
 bool has(int m, int b) { return (m & b) != 0; }
 void near(inout float d, inout vec2 n, float e, vec2 m) { if (e < d) { d = e; n = m; } }
 float outline(vec2 q, int m, float g, float cut, out vec2 n) {
@@ -143,8 +144,12 @@ void main() {
     c += pale * 0.16 * (1.0 - smoothstep(px * 0.5, px * 1.4, abs(d - bw))) * (0.5 + 0.5 * f);
     // its far edges, seen through it
     c += pale * 0.075 * (1.0 - smoothstep(px * 0.6, px * 1.7, abs(d - 0.235)));
-    // the drop's diamond lights it all, a sweep at each notch
-    if (uDrop.x > 0.0) c += tint * uDrop.x * (0.16 + 0.10 * dot(n, uDrop.yz) * bev + 0.16 * exp(-3.5 * max(uDrop.w - 0.012 * (vP.x + 5.0), 0.0)));
+    if (uThrough.x > 0.0) {
+        // the drop's light (bent by the bevel, in the glass's own color)
+        vec3 l = textureLod(uLight, gl_FragCoord.xy * uThrough.yz - n * bev * 0.03 * vec2(0.5625, 1.0), 1.0).rgb;
+        float s = max(l.r, max(l.g, l.b));
+        c += mix(tint, pale, 0.35 * s / (s + 0.6)) * (uThrough.x * s / (s + 0.7));
+    }
     if (vA3.z <= 0.0) c += pale * vA3.y;
     c = mix(c, uPlain.rgb * (0.55 + 0.45 * bev), uPlain.a);
     float a = 1.0;

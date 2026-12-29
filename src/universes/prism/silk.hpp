@@ -20,7 +20,7 @@ layout(location = 1) in vec4 aAt;    // where it leaves: x, y, its half height t
 layout(location = 2) in vec4 aOut;   // the way out (an angle), how wide, its strength, a shift of its colors
 layout(location = 3) in vec2 aWave;  // its own seed, how deep its folds
 uniform vec4 uView;                  // center, half extents
-uniform vec3 uTime;                  // the clock, how much it is drawn together (a drop), how far from the stack it goes free
+uniform vec2 uTime;                  // the clock, how far from the stack it goes free
 uniform vec4 uClear;                 // the HUD's columns: how wide (from the well), their feet (left, right); the way under them
 uniform vec3 uPal[14];               // its colors across it, from the foot up: the right side's, the left's
 centroid out vec3 vC;
@@ -41,7 +41,7 @@ void main() {
     }
     float r = 27.0 * pow(s, 1.15);
     // level and gathered first, under the HUD's column, then free: up and wide
-    float free = smoothstep(uTime.z, uTime.z + 9.0, r);
+    float free = smoothstep(uTime.y, uTime.y + 9.0, r);
     float a = mix(uClear.w + (v - 0.5 + f) * aOut.y * 0.30, aOut.x + aOut.y * (v - 0.5 + f) + s * s * 0.55 * sin(t * 0.31 + 1.0) + 0.35 * s, free);
     vec2 p = vec2(aAt.x, aAt.y + (v - 0.5) * 2.0 * aAt.z) + vec2(cos(a) * aAt.w, sin(a)) * r;
     float across = smoothstep(0.0, 0.16, v) * (1.0 - smoothstep(0.84, 1.0, v));
@@ -51,7 +51,6 @@ void main() {
     float away = max(abs(p.x) - 5.0 - uClear.x, 0.0), line = (aAt.w > 0.0 ? uClear.z : uClear.y) + 0.55 * away * away;
     I *= 1.0 - smoothstep(line - 1.1 - 2.6 * away, line + 0.3, p.y);
     vC = pal(v * 0.94 + 0.03 + 0.10 * sin(t * 0.4 + s * 2.0) + aOut.w) * (I * aOut.z);
-    p = mix(p, vec2(0.0, 0.4) + (p - vec2(0.0, 0.4)) * vec2(0.46, 0.55), uTime.y);
     gl_Position = vec4((p - uView.xy) / uView.zw, 0.0, 1.0);
 }
 )";
@@ -66,7 +65,6 @@ struct State {
     float t = 0.f;               // its clock
     float mid = 0.f, peak = 0.f; // a verse, a chorus
     float flare = 0.f;           // a cleared row's breath
-    float gather = 0.f;          // drawn together, before a drop
     float open = 1.f;            // how much of it there is
     float side[2] = {1.f, 1.f};  // how much of it the blocks give, on the right, on the left
     double beat = 0.0;
@@ -134,8 +132,7 @@ public:
         ms_.bind();
         glClearColor(0.f, 0.f, 0.f, 0.f);
         glClear(GL_COLOR_BUFFER_BIT);
-        // (drawn together before a drop, it stays till the hit: the diamond takes it)
-        const float on = s.open * (1.f - 0.55f * smoothstepf(0.4f, 1.f, s.gather));
+        const float on = s.open;
         if (on > 0.001f) {
             // every two beats a swell runs through it, softly
             const float beat = (float)(s.beat - std::floor(s.beat / 2.0) * 2.0);
@@ -156,7 +153,7 @@ public:
             glBlendFunc(GL_ONE, GL_ONE);
             glUseProgram(prog_);
             ugl::set4f(prog_, "uView", s.c.x, s.c.y, s.h.x, s.h.y);
-            ugl::set3f(prog_, "uTime", vec3(s.t, s.gather, s.free));
+            ugl::set2f(prog_, "uTime", s.t, s.free);
             ugl::set4f(prog_, "uClear", s.clear.x, s.clear.y, s.clear.z, s.clear.w);
             glUniform3fv(ugl::U(prog_, "uPal"), 14, &play[0].x);
             glBindVertexArray(vao_);

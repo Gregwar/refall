@@ -13,9 +13,9 @@
 // the other way for two or three, from the middle out for four, whose slivers join into threads of light; the silk barely
 // breathes. At a game over the stack turns away the same, row by row from the top. Slow motion cools and slows the light.
 //
-// The drop: over the seconds before it (MusicState::toDrop) the silk draws together toward the middle and the facets of a
-// great cut diamond begin to show behind the well; it takes the light on the hit, lights all the glass, and gives it back
-// (diamond.hpp). The setup lets the silk flow in, the teardown draws it out.
+// The drop (dispersion.hpp): over the seconds before it (MusicState::toDrop) the silk turns white where it is; the hit parts it
+// into seven sheets of pure color, struck wide open again every two beats, and the glass shows their light; at its end they
+// close and the silk's own colors come back. The setup lets the silk flow in, the teardown draws it out.
 //
 // Layout contract: a flat view at the reference camera's scale on the board plane.
 #include "universes/prism/prism.hpp"
@@ -63,7 +63,6 @@ constexpr int COUNT = (int)(sizeof(LOOKS) / sizeof(LOOKS[0]));
 vec3 lin(unsigned v) { return ugl::toLinear(vec3(((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f)); }
 
 constexpr float BOTTOM = -10.f; // the well's
-constexpr float AHEAD = 2.8f;   // how long before a drop the light starts drawing together (seconds of the song)
 
 } // namespace
 
@@ -94,7 +93,7 @@ bool PrismUniverse::init(int width, int height) {
     glBindVertexArray(0);
     for (auto& r : lockT_) for (float& t : r) t = -9.f;
     silk_.init();
-    diamond_.init();
+    drop_.init();
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
@@ -110,11 +109,12 @@ void PrismUniverse::resize(int width, int height) {
     scene_.destroy();
     scene_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     silk_.resize(width_, height_);
+    drop_.resize(width_, height_);
 }
 
 PrismUniverse::~PrismUniverse() {
     silk_.destroy();
-    diamond_.destroy();
+    drop_.destroy();
     scene_.destroy();
     for (GLuint p : {progAir_, progCell_, progOut_, progPanel_}) glDeleteProgram(p);
     for (GLuint v : {cellVao_, panelVao_}) glDeleteVertexArrays(1, &v);
@@ -384,12 +384,7 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
         left_.z = std::max(0.f, left_.z * std::exp(-dt * 6.5f) - dt * 0.12f);
         for (Gone& o : gone_) { if (o.delay > 0.f) o.delay -= dt; else o.t += dt; }
         gone_.erase(std::remove_if(gone_.begin(), gone_.end(), [](const Gone& o) { return o.t > o.life; }), gone_.end());
-        // the drop: the silk draws together ahead of it, the stone shows in the dark, lights up on the hit
-        const bool on = music.hasSong ? music.inDrop : inDrop_;
-        const float to = music.hasSong ? music.toDrop : -1.f;
-        const float want = on ? 1.f : to >= 0.f && to < AHEAD ? smoothstepf(AHEAD, 0.1f, to) : 0.f;
-        gather_ = approach(gather_, want, want > gather_ ? 7.f : 2.4f, dt);
-        diamond_.update(on, music.hasSong ? music.beat : (double)time_ * 2.0, spb, dt, to);
+        drop_.update(music.hasSong ? music.inDrop : inDrop_, music.hasSong ? music.beat : (double)time_ * 2.0, spb, dt, music.hasSong ? music.toDrop : -1.f);
     }
     const float mid = smoothstepf(0.f, 1.f, lv_), peak = smoothstepf(1.f, 2.f, lv_);
     const float setup = saturate(f.setup), down = saturate(f.teardown);
@@ -399,15 +394,17 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
+    // (the columns' width past the well, their feet: the score on the left, a combo's notice on the right)
+    const vec4 silkClear = layout::compact ? vec4(8.f, -6.9f, -6.0f, -0.30f) : vec4(layout::RIGHT_COLUMN[2] - 5.f, -6.4f, -5.9f, 0.05f);
+    const float silkFree = layout::compact ? -3.f : 0.75f * silkClear.x;
     {
         prism_silk::State s;
-        s.c = viewC_; s.h = viewH_; s.t = world_; s.mid = mid; s.peak = peak; s.flare = flare_; s.gather = gather_;
-        s.open = (1.f - smoothstepf(0.06f, 0.7f, diamond_.k)) * smoothstepf(0.1f, 0.95f, setup) * (1.f - smoothstepf(0.05f, 0.9f, down));
+        s.c = viewC_; s.h = viewH_; s.t = world_; s.mid = mid; s.peak = peak; s.flare = flare_;
+        s.open = (1.f - smoothstepf(0.06f, 0.7f, drop_.pre)) * smoothstepf(0.1f, 0.95f, setup) * (1.f - smoothstepf(0.05f, 0.9f, down)); // (in the drop, its sheets instead)
         s.beat = music.hasSong ? music.beat : (double)time_ * 2.0;
         s.foot = foot_; s.tall = tall_;
-        // (the columns' width past the well, their feet: the score on the left, a combo's notice on the right)
-        s.clear = layout::compact ? vec4(8.f, -6.9f, -6.0f, -0.30f) : vec4(layout::RIGHT_COLUMN[2] - 5.f, -6.4f, -5.9f, 0.05f);
-        s.free = layout::compact ? -3.f : 0.75f * s.clear.x;
+        s.clear = silkClear;
+        s.free = silkFree;
         s.way = layout::compact ? -2.2f : 1.f;
         if (layout::compact) s.open *= 0.7f; // (it falls behind the section's name there)
         vec3 colors[14];
@@ -420,6 +417,13 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
         s.side[0] = gives_[0]; s.side[1] = gives_[1];
         silk_.draw(s, colors);
     }
+
+    // ---- the drop's light
+    prism_drop::View lv;
+    lv.c = viewC_; lv.h = viewH_; lv.veil = vec4(-5.08f, BOTTOM, 5.08f, 10.f);
+    lv.clear = silkClear; lv.free = silkFree; lv.way = layout::compact ? -1.35f : 0.42f; // (upright, it falls under the well as the silk does)
+    lv.foot = foot_; lv.tall = tall_; lv.side[0] = gives_[0]; lv.side[1] = gives_[1]; lv.white = white_;
+    drop_.make(lv, play_);
 
     // ---- the room, the silk in it, the well
     scene_.bind();
@@ -440,9 +444,7 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
     set4f(progAir_, "uBridge", bridge_.color.x, bridge_.color.y, bridge_.color.z, bridge);
     ugl::drawFullscreen();
 
-    // ---- the drop's diamond, over the light and under the glass
-    if (!f.bare)
-        diamond_.draw(scene_, {viewC_, viewH_, layout::camera(width_, height_).dist, white_, lerp(vec3(1.f), white_, 0.5f), vec4(-5.08f, BOTTOM, 5.08f, 10.f)}, (1.f - bridge) * (1.f - 0.4f * dim_));
+    if (!f.bare) drop_.draw(scene_, lv, (1.f - bridge) * (1.f - 0.4f * dim_));
 
     if (!f.bare) {
         pieces(game);
@@ -452,10 +454,12 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
         glUseProgram(progCell_);
         set4f(progCell_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set1f(progCell_, "uPx", px_);
-        const float a = diamond_.turn() * 2.f;
-        set4f(progCell_, "uDrop", diamond_.k, std::cos(a), -0.6f - 0.4f * std::sin(a), std::max(0.f, diamond_.sinceBeat()));
         set4f(progCell_, "uPlain", bridge_.ink.x, bridge_.ink.y, bridge_.ink.z, bridge);
         set2f(progCell_, "uInner", 0.55f + 0.25f * peak + 0.5f * flare_, world_);
+        set3f(progCell_, "uThrough", vec3(drop_.shows() ? 0.55f * drop_.k : 0.f, 1.f / width_, 1.f / height_));
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, drop_.texture());
+        set1i(progCell_, "uLight", 0);
         glBindVertexArray(cellVao_);
         glBindBuffer(GL_ARRAY_BUFFER, inst_);
         glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(Inst), cells_.data(), GL_STREAM_DRAW);
@@ -497,7 +501,7 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
 const UniverseEntry& universe_prism() {
     static const UniverseEntry e{
         "PRISM", "a stack of clear glass in the dark, a silken veil of colored light flowing out of it", [] { return std::unique_ptr<Universe>(new PrismUniverse()); },
-        // Songs with air and contrast suit it best (the light in the dark, the diamond on the drop).
+        // Songs with air and contrast suit it best (the light in the dark, its colors parting on the drop).
         [](const SongLook& l) { return 0.65f + 0.25f * l.airWeight + 0.2f * (1.f - l.brightness) + 0.2f * l.dynamics; },
         [] {
             std::vector<std::string> v;
