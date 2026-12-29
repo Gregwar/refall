@@ -13,11 +13,10 @@
 // lining, the lintel's over its top, the fins' across the facades; it moves on with every phase of the song, its
 // shadows sweeping the place. Dust drifts in the air and only shines where the sun crosses it.
 //
-// The song: calm is a veiled sun (a thin high cloud, soft shadows, little dust); mid brings the sun out; a peak is the
-// hard light (crisp shadows, the dust glittering on the two-beat grid, the crane working faster). The drop is the sun
-// breaking through (a real drop only, not a chorus): the veil clears, the light swells over half a second and settles,
-// the shadows turn razor sharp, the glazing glints, a cloud of dust shaken out of the slot glitters in the light (by
-// dusk and by night, the monument's floodlights come up and the windows light). A cleared row's blocks pop out
+// The song: the light is the hour's and never changes with the music; the dust and the crane follow it (little dust when
+// calm, glittering on the two-beat grid at a peak, the crane working faster). The drop (a real drop only, not a chorus)
+// moves the place, one of two in turn (drops.cpp): the facade's bays slide out like drawers, or rows of monoliths shoot
+// up out of the plaza; a cloud of dust is shaken out of the slot. A cleared row's blocks pop out
 // of the slot and tumble down onto the plaza, and a module is lowered onto the growing pile for each of them: over the song the
 // building grows, its shadows longer and more complex. A quad sends a glint over all the glazing and shakes the
 // dust out of the slot. Slow motion is the evening: the sun sinks low and warm, the shadows stretch, windows light up,
@@ -403,7 +402,7 @@ void BrutalistUniverse::setSong(const SongLook& t, float seconds) {
     if (instant) {
         pal_ = palT_;
         colSet_ = true;
-        sunAz_ = sunAzTo_ = P.sunAz + sunSweep(hour_) * 0.6f;
+        sunAz_ = sunAzTo_ = P.sunAz + sunSweep(hour_) * 0.3f;
         sunEl_ = sunElTo_ = P.sunEl;
     }
     seed_ = t.seed ? t.seed : 1;
@@ -437,8 +436,8 @@ void BrutalistUniverse::setLevel(int level, float energy, float seconds, float i
     if (level != level_) {
         // a new phase: the sun moves on along its arc
         hour_++;
-        sunAzTo_ = palT_.sunAz + sunSweep(hour_) * 0.6f;
-        sunElTo_ = palT_.sunEl + (level == 2 ? 0.06f : 0.f);
+        sunAzTo_ = palT_.sunAz + sunSweep(hour_) * 0.3f;
+        sunElTo_ = palT_.sunEl;
     }
     const bool rising = level > level_;
     level_ = level;
@@ -448,11 +447,10 @@ void BrutalistUniverse::setLevel(int level, float energy, float seconds, float i
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-// The drop: the sun breaks through (on a real drop: render checks the section).
-void BrutalistUniverse::drop(float strength) {
+// The drop (drops.cpp; on a real drop: render checks the section).
+void BrutalistUniverse::drop(float) {
     dropMode_ = true;
     dropT_ = 0.f;
-    swellPeak_ = 0.7f + 0.3f * strength;
 }
 
 void BrutalistUniverse::refresh(float strength) {
@@ -865,11 +863,7 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
     // the drop's level eases in over half a second (never a jump), out over a few seconds
     dropAmt_ = std::clamp(dropAmt_ + (isDrop ? dt / 0.5f : -dt / 3.f), 0.f, 1.f);
     const float drop = smoothstepf(0.f, 1.f, dropAmt_);
-    // the swell of the sun breaking through: up over half a second, settling over seconds
-    if (!isDrop && dropT_ < 0.1f) swellPeak_ = 0.f;
-    const float swellIn = smoothstepf(0.f, 0.55f, dropT_);
-    swellPeak_ = approach(swellPeak_, 0.f, 0.3f, dt);
-    swell_ = isDrop || swell_ > 0.f ? swellPeak_ * swellIn : 0.f;
+    stepDrop(isDrop, wdt);
     refreshK_ = approach(refreshK_, 0.f, 0.5f, dt);
     if (isDrop && dropT_ < dt * 1.5f + 0.25f && dropT_ >= 0.25f - dt * 0.5f) {
         // the dust shaken out of the slot, a quarter of a second in
@@ -1098,8 +1092,11 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
                 for (int sz = -1; sz <= 1; sz += 2)
                     line(lines_, vec3(tr.x, crane_.hook - 0.5f, tr.z), at + vec3(sx * MOD_W * 0.45f, MOD_H * 0.5f, sz * MOD_D * 0.45f), 1.f, rc, 0.6f);
         }
-        buildModule(boxes_, m, at, 1.f);
+        const float push = m.t >= 1.f ? moduleOut(m) : 0.f;
+        buildModule(boxes_, m, at + vec3(0.f, 0.f, push), 1.f);
+        if (push > 0.f) box(boxes_, at, vec3(MOD_W * 0.5f - 0.05f, MOD_H * 0.5f - 0.04f, MOD_D * 0.5f), pal_.conc * m.tone, M_CONC, 0, 0.f, 0.4f, m.seed);
     }
+    dropBoxes(boxes_);
     if (crane_.carrying < 0) {
         const float c = std::cos(crane_.jib), sn = std::sin(crane_.jib);
         const vec3 tr(CRANE_X - crane_.trolley * c, JIB_Y - 0.2f, CRANE_Z - crane_.trolley * sn);
@@ -1191,6 +1188,7 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
         glPolygonOffset(1.5f, 3.f);
         glUseProgram(progDepth_);
         setMat(progDepth_, "uVP", sunVp_);
+        glUniform1fv(ugl::U(progDepth_, "uGroup"), GROUPS, group_);
         drawBoxes(staticVao_, staticVbo_, nullptr, bare_ ? worldCount_ : staticCount_, false);
         drawBoxes(boxVao_, boxVbo_, nullptr, boxes_.size(), false);
         drawBoxes(cellVao_, cellVbo_, nullptr, cells_.size(), false);
@@ -1199,20 +1197,19 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- Uniforms shared by the passes.
     const Palette& P = pal_;
-    // the light by level: a veiled sun when calm, out at mid, hard at a peak; the drop's swell on top
-    const float veil = std::max(P.veil, saturate(1.f - 0.45f * wm - 0.3f * wp - 0.25f * drop)) * (1.f - 0.6f * eveE);
-    const float sunK = (0.5f + 0.16f * wm + 0.19f * wp + 0.15f * drop + 0.3f * swell_) * (1.f + 0.3f * eveE) * (1.f - 0.6f * dusk);
+    // the light is the hour's and stays the same through the song (the evening of slow motion, sunrise and sunset apart)
+    const float veil = std::max(P.veil, 0.28f) * (1.f - 0.6f * eveE);
+    const float sunK = 0.8f * (1.f + 0.3f * eveE) * (1.f - 0.6f * dusk);
     const vec3 warm = vec3(1.f, 0.62f, 0.34f);
-    const vec3 sunCol = lerp(lerp(P.sun, P.sun * vec3(1.06f, 0.98f, 0.88f), drop), P.sun * warm * 1.1f, eveE) * sunK;
+    const vec3 sunCol = lerp(P.sun, P.sun * warm * 1.1f, eveE) * sunK;
     const float ambK = (1.1f + 0.6f * veil) * (1.f - 0.25f * eveE);
     const vec3 ambSky = lerp(P.sky, P.sky * vec3(0.8f, 0.75f, 1.f), eveE) * ambK, ambGround = P.ground * ambK * lerpf(1.f, 0.7f, eveE);
-    const float soft = lerpf(1.f, 7.f, veil) * (1.f - 0.3f * drop);
-    const float sat = 0.9f + 0.06f * wm + 0.04f * wp + 0.1f * drop;
+    const float soft = lerpf(1.f, 7.f, veil);
+    const float sat = 0.98f;
     const vec3 zen = lerp(P.zen, P.zen * vec3(0.55f, 0.5f, 0.75f), eveE * 0.7f);
     const vec3 hor = lerp(P.hor, lerp(P.hor, vec3(1.f, 0.55f, 0.35f), 0.5f) * 0.9f, eveE * 0.8f);
-    const vec3 glow = lerp(P.glow, vec3(1.f, 0.5f, 0.22f) * 1.2f, eveE) * (0.9f + 0.3f * swell_);
-    const float winOn = saturate(P.warmLights * (0.45f + 0.25f * wm + 0.3f * drop) + 0.75f * eveE);
-    const float glint = 1.f + 1.2f * drop * smoothstepf(0.f, 0.6f, dropT_);
+    const vec3 glow = lerp(P.glow, vec3(1.f, 0.5f, 0.22f) * 1.2f, eveE) * 0.9f;
+    const float winOn = saturate(P.warmLights * 0.7f + 0.75f * eveE);
     // a quad: the sun flashes on all the glazing at once, eased in, fading over a second or two
     const float flash = quadT_ < 4.f ? smoothstepf(0.f, 0.3f, quadT_) * std::exp(-std::max(0.f, quadT_ - 0.3f) * 1.5f) : 0.f;
     auto common = [&](GLuint p) {
@@ -1253,6 +1250,7 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
     common(progBox_);
     shadowing(progBox_);
     setMat(progBox_, "uVP", vp_);
+    glUniform1fv(ugl::U(progBox_, "uGroup"), GROUPS, group_);
     set3f(progBox_, "uSunCol", sunCol);
     set3f(progBox_, "uAmbSky", ambSky);
     set3f(progBox_, "uAmbGround", ambGround);
@@ -1261,9 +1259,8 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
     set3f(progBox_, "uFill", (ambSky + ambGround) * 0.55f + vec3(0.1f) * (1.f - P.hudDark) + P.sun * 0.05f * (1.f - std::max(0.f, sunDir.z)));
     set1f(progBox_, "uSnow", P.snow);
     set1f(progBox_, "uShade", 0.36f);
-    set3f(progBox_, "uFlood", lin(0xffc488) * (P.warmLights * (1.f - P.hudDark) * (0.25f + 0.15f * wm + 0.1f * wp + 0.7f * drop + 0.4f * swell_)));
+    set3f(progBox_, "uFlood", lin(0xffc488) * (P.warmLights * (1.f - P.hudDark) * 0.45f));
     set1f(progBox_, "uWinOn", winOn);
-    set1f(progBox_, "uGlint", glint);
     set1f(progBox_, "uFlash", flash);
     set1f(progBox_, "uStackA", 0.f);
     drawBoxes(staticVao_, staticVbo_, nullptr, bare_ ? worldCount_ : staticCount_, false);
@@ -1361,11 +1358,11 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
     set1i(progFinal_, "uBloom", 1);
     glActiveTexture(GL_TEXTURE0);
     const bool day = P.hudDark > 0.5f;
-    set1f(progFinal_, "uBloomK", 0.5f + 0.2f * swell_);
+    set1f(progFinal_, "uBloomK", 0.5f);
     set1f(progFinal_, "uExposure", 1.f);
     set1f(progFinal_, "uHalo", 0.35f);
     set3f(progFinal_, "uHaloCol", day ? P.lining * 0.6f : P.zen * 0.4f);
-    set1f(progFinal_, "uSatF", 0.92f + 0.05f * wm + 0.03f * wp + 0.1f * drop);
+    set1f(progFinal_, "uSatF", 0.98f);
     set1f(progFinal_, "uContrast", 1.1f);
     set1f(progFinal_, "uSlow", slowE * 0.35f);
     set3f(progFinal_, "uSlowTint", vec3(1.08f, 0.92f, 0.8f));

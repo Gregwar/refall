@@ -137,20 +137,29 @@ layout(location = 4) in vec4 iY;
 layout(location = 5) in vec4 iZ;
 layout(location = 6) in vec4 iCol;
 uniform mat4 uVP;
+// (in a drop: how far the box's group stands out)
+uniform float uGroup[37];
 out vec3 vP, vL;
+out vec2 vW;
 flat out vec3 vLN, vHalf, vAX, vAY, vAZ;
 flat out vec4 vCol, vMat;
 void main() {
     vec3 P = iC.xyz + iX.xyz * aPos.x + iY.xyz * aPos.y + iZ.xyz * aPos.z;
+    float grp = floor(iC.w / 16.0 + 0.01);
     vHalf = vec3(length(iX.xyz), length(iY.xyz), length(iZ.xyz));
     vAX = iX.xyz / max(vHalf.x, 1e-6);
     vAY = iY.xyz / max(vHalf.y, 1e-6);
     vAZ = iZ.xyz / max(vHalf.z, 1e-6);
+    // the material keeps to the box: read where it stands at rest (or in its own frame), lit where it is
+    vec3 S = vec3(dot(P, vAX), dot(P, vAY), dot(P, vAZ));
+    if (grp > 35.5) S = aPos * vHalf + iCol.a * 37.0;
+    vW = abs(aNrm.x) > 0.5 ? S.zy : abs(aNrm.y) > 0.5 ? S.xz : S.xy;
+    P.z += uGroup[int(grp)];
     vP = P;
     vL = aPos;
     vLN = aNrm;
     vCol = iCol;
-    vMat = vec4(iC.w, iX.w, iY.w, iZ.w);
+    vMat = vec4(iC.w - 16.0 * grp, iX.w, iY.w, iZ.w);
     gl_Position = uVP * vec4(P, 1.0);
 }
 )";
@@ -161,10 +170,11 @@ layout(location = 3) in vec4 iX;
 layout(location = 4) in vec4 iY;
 layout(location = 5) in vec4 iZ;
 uniform mat4 uVP;
+uniform float uGroup[37]; // (in a drop: how far the box's group stands out)
 void main() {
     // the far city and the lights cast no shadow
-    float m = iC.w;
-    vec3 P = iC.xyz + iX.xyz * aPos.x + iY.xyz * aPos.y + iZ.xyz * aPos.z;
+    float grp = floor(iC.w / 16.0 + 0.01), m = iC.w - 16.0 * grp;
+    vec3 P = iC.xyz + iX.xyz * aPos.x + iY.xyz * aPos.y + iZ.xyz * aPos.z + vec3(0.0, 0.0, uGroup[int(grp)]);
     gl_Position = (abs(m - 7.0) < 0.5 || abs(m - 8.0) < 0.5) ? vec4(0.0, 0.0, -2.0, 1.0) : uVP * vec4(P, 1.0);
 }
 )";
@@ -173,10 +183,11 @@ void main() {}
 )";
 inline const char* BOX_FS = R"(#version 330 core
 in vec3 vP, vL;
+in vec2 vW;
 flat in vec3 vLN, vHalf, vAX, vAY, vAZ;
 flat in vec4 vCol, vMat;
 out vec4 frag;
-uniform float uStackA, uSnow, uWinOn, uGlint, uFlash, uShade;
+uniform float uStackA, uSnow, uWinOn, uFlash, uShade;
 uniform vec3 uSunCol, uAmbSky, uAmbGround, uWinCol, uFill, uFlood;
 
 // Board-marked concrete on a face (w.x along the boards, w.y up the wall): the pour's clouds and lifts, the boards'
@@ -257,7 +268,7 @@ void main() {
     else if (abs(vLN.y) > 0.5) { uv = vL.xz; sz = vHalf.xz; T = vAX; B = vAZ; N = vAY * sign(vLN.y); face = 1; }
     else { uv = vL.xy; sz = vHalf.xy; T = vAX; B = vAY; N = vAZ * sign(vLN.z); face = 2; }
     vec2 q = uv * sz;
-    vec2 w = vec2(dot(vP, T), dot(vP, B));
+    vec2 w = vW;
     vec3 alb = vCol.rgb;
     vec3 emit = vec3(0.0);
     float spec = 0.03, rough = 16.0, ao = 1.0, wrap = 0.0, fill = 0.0;
@@ -347,7 +358,7 @@ void main() {
         float lit = step(hash12(vec2(seed * 91.0, floor(w.x / 1.2))), vMat.y * uWinOn);
         c += uWinCol * lit * (0.7 + 0.5 * hash12(vec2(seed, floor(w.x / 1.2) + 4.0))) * (1.0 - mull);
         float sh = sunShadow(vP, N);
-        c += uSunCol * pow(max(dot(R, uSunDir), 0.0), 600.0) * 18.0 * sh * uGlint;
+        c += uSunCol * pow(max(dot(R, uSunDir), 0.0), 600.0) * 18.0 * sh;
         c += uSunCol * uFlash * (0.5 + 1.2 * fres) * (0.4 + 0.6 * sh) * (1.0 - mull);
         c = mix(c, vec3(0.05) * (uAmbSky + uSunCol * max(dot(N, uSunDir), 0.0) * sh), mull);
         c = applyFog(c, vP);

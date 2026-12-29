@@ -5,6 +5,7 @@
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/brutalist/world.hpp"
 
 class BrutalistUniverse : public Universe {
 public:
@@ -28,6 +29,7 @@ public:
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
+    HudInk hudInk(const HudText& h) override;
 
     // Instances (public for the geometry helpers in build.cpp).
     struct Box { float c[4], x[4], y[4], z[4], col[4]; }; // center + material, three half axes (+ params), color + seed
@@ -85,6 +87,18 @@ private:
     struct Mote { vec3 p, v; float life = 0, max = 1, size = 1, k = 1; int kind = 0; float seed = 0; };
     std::vector<Mote> motes_;
     void puff(const vec3& at, int count, float spread, float up, float k);
+
+    // ---- The drops, in turn: the facade's drawers, the monoliths (drops.cpp).
+    enum DropKind { DRAWERS, MONOLITHS };
+    void stepDrop(bool isDrop, float dt);
+    float moduleOut(const Module& m) const; // how far a module of the pile slides out
+    void dropBoxes(std::vector<Box>& out);
+    float group_[brutalist_world::GROUPS] = {}; // how far each group of the place's boxes stands out
+    float drawers_ = 0.f;
+    float dropBeat0_ = 0.f, dropOut_ = 0.f;
+    bool dropWas_ = false;
+    int dropCount_ = 0;
+    DropKind dropKind_ = DRAWERS;
 
     // ---- Building the place.
     void buildWorld();
@@ -146,7 +160,7 @@ private:
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
     float energy_ = 0.5f;
     bool dropMode_ = false;
-    float dropT_ = 99.f, dropAmt_ = 0.f, swell_ = 0.f, swellPeak_ = 0.f;
+    float dropT_ = 99.f, dropAmt_ = 0.f;
     float kickIn_ = 0.f, refreshK_ = 0.f;
     double time_ = 0.0;
     float worldTime_ = 0.f, beat_ = 0.f;

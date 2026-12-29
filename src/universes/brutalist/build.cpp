@@ -155,10 +155,24 @@ void BrutalistUniverse::buildWorld() {
         const float y1 = yCol + 1.1f, y2 = y1 + 4.4f;
         span(static_, vec3(CIV_X0, yCol, CIV_Z0), vec3(CIV_X1, y1, -31.f), conc, M_CONC, 0, 0.f, 0.6f, 0.21f);
         span(static_, vec3(CIV_X0, y1, CIV_Z0), vec3(CIV_X1, y2, -36.f), conc, M_CONC, 0.7f, 0.f, 0.4f, 0.23f);
+        // (the facade is made of bays 7.2 wide, each a deep block of its own that a drop slides out)
+        auto bay = [&](size_t from, int row, float x0, float x) {
+            const int col = std::clamp((int)((x0 - x) / BAY_W + 0.01f), 0, BAY_COLS - 1);
+            for (size_t i = from; i < static_.size(); i++) static_[i].c[3] += 16.f * (G_BAY + row * BAY_COLS + col);
+        };
+        auto bayLeft = [&](int c, float x0, float end) { return c == BAY_COLS - 1 ? end : x0 - BAY_W * (c + 1); };
+        for (int c = 0; c < BAY_COLS; c++) {
+            const size_t from = static_.size();
+            const float x0 = CIV_X1 - 0.6f, xr = x0 - BAY_W * c;
+            span(static_, vec3(bayLeft(c, x0, CIV_X0), y1 + 0.02f, -47.f), vec3(xr, y2 - 0.02f, -36.02f), conc, M_CONC, 0, 2.f, 0.4f, 0.23f);
+            bay(from, 0, x0, xr);
+        }
         for (float x = CIV_X1 - 0.6f; x > CIV_X0; x -= 3.6f) {
+            const size_t from = static_.size();
             span(static_, vec3(x - 1.2f, y1, -36.f), vec3(x, y2, -31.f), tone(0.04f), M_CONC, 0, 2.f, 0.6f, 0.25f + x * 0.01f);
             span(static_, vec3(x - 3.6f, y1 + 0.2f, -35.2f), vec3(x - 1.2f, y2 - 0.3f, -35.f), P.glass, M_GLASS, 0.7f, 0.38f, 0.f,
                  hashf((uint64_t)(x * 10.f + 400.f)));
+            bay(from, 0, CIV_X1 - 0.6f, x);
         }
         // the cantilevered upper floors: three storeys of spandrels and fins over the deep windows
         const float zF = -25.f, yTop = y2 + 12.f;
@@ -168,18 +182,36 @@ void BrutalistUniverse::buildWorld() {
         for (int k = 0; k < storeys; k++) {
             const float yb = y2 + sh * k;
             // the spandrel (a deep beam), its soffit seen from below on the first one
-            span(static_, vec3(CIV_X0 + 2.f, yb, -29.f), vec3(CIV_X1 + 0.5f, yb + 1.3f, zF), tone(0.03f), M_CONC, 0, 0.f, 0.85f, 0.3f + 0.05f * k);
             // windows deep in their reveals, fins between them
-            span(static_, vec3(CIV_X0 + 2.f, yb + 1.3f, -28.8f), vec3(CIV_X1 + 0.5f, yb + sh, -28.6f), P.glass, M_GLASS, 0.65f, 0.4f, 0.f,
-                 0.31f + 0.07f * k);
-            for (float x = CIV_X1 + 0.5f; x > CIV_X0 + 2.f; x -= 2.4f)
+            const float x0 = CIV_X1 + 0.5f;
+            const vec3 beamCol = tone(0.03f);
+            for (int c = 0; c < BAY_COLS; c++) {
+                const size_t from = static_.size();
+                const float xr = x0 - BAY_W * c, xl = bayLeft(c, x0, CIV_X0 + 2.f);
+                span(static_, vec3(xl, yb, -29.f), vec3(xr, yb + 1.3f, zF), beamCol, M_CONC, 0, 0.f, 0.85f, 0.3f + 0.05f * k);
+                span(static_, vec3(xl, yb + 1.3f, -28.8f), vec3(xr, yb + sh, -28.6f), P.glass, M_GLASS, 0.65f, 0.4f, 0.f, 0.31f + 0.07f * k);
+                span(static_, vec3(xl, yb + 0.02f, -41.f), vec3(xr, yb + sh - 0.02f, -29.02f), conc, M_CONC, 0, 0.f, 0.4f, 0.27f);
+                bay(from, 1 + k, x0, xr);
+            }
+            for (float x = x0; x > CIV_X0 + 2.f; x -= 2.4f) {
+                const size_t from = static_.size();
                 span(static_, vec3(x - 0.45f, yb + 1.3f, -28.6f), vec3(x, yb + sh, zF - 0.02f), tone(0.03f), M_CONC, 0, 1.f, 0.5f, 0.6f + x * 0.01f);
+                bay(from, 1 + k, x0, x);
+            }
         }
         // the attic: a heavy ribbed band, a little proud, with three deep slots
-        span(static_, vec3(CIV_X0 + 1.5f, yTop, CIV_Z0), vec3(CIV_X1 + 1.f, yTop + 4.2f, zF + 0.6f), conc * 1.02f, M_CONC, 0, 2.f, 0.9f, 0.71f);
+        const float xa = CIV_X1 + 1.f;
+        for (int c = 0; c < BAY_COLS; c++) {
+            const size_t from = static_.size();
+            const float xr = xa - BAY_W * c;
+            span(static_, vec3(bayLeft(c, xa, CIV_X0 + 1.5f), yTop, CIV_Z0), vec3(xr, yTop + 4.2f, zF + 0.6f), conc * 1.02f, M_CONC, 0, 2.f, 0.9f, 0.71f);
+            bay(from, 4, xa, xr);
+        }
         for (int k = 0; k < 3; k++) {
             const float x = CIV_X1 - 8.f - 11.f * k;
+            const size_t from = static_.size();
             span(static_, vec3(x - 1.8f, yTop + 1.2f, zF + 0.55f), vec3(x + 1.8f, yTop + 2.6f, zF + 0.7f), P.lining * 0.5f, M_LINING, 0.3f, 0.f, 0.f, 0.73f);
+            bay(from, 4, xa, x);
         }
         span(static_, vec3(CIV_X0 + 1.2f, yTop + 4.2f, CIV_Z0), vec3(CIV_X1 + 1.3f, yTop + 4.7f, zF + 0.9f), conc * 1.05f, M_CONC, 0, 3.f, 0.4f, 0.77f);
         // the stair tower at its right end: blind, ribbed, a tall slot of a window

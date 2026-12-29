@@ -23,4 +23,10 @@ constexpr float MOD_W = 7.2f, MOD_H = 3.7f, MOD_D = 9.f;   // a module of the gr
 constexpr float GROW_Y0 = Y_P + 5.2f;                        // its first floor, over the pilotis
 constexpr float CRANE_X = 50.f, CRANE_Z = -52.f, CRANE_TOP = 28.f, JIB_Y = 25.f; // the tower crane
 
+// What moves in a drop: each bay of the civic building's facade is a group of boxes (a box's material + 16 x its group),
+// slid out as one. 0: what never moves.
+enum Group { G_FIXED = 0, G_BAY = 1, BAY_ROWS = 5, BAY_COLS = 7,
+             G_LOCAL = G_BAY + BAY_ROWS * BAY_COLS, GROUPS = G_LOCAL + 1 }; // (G_LOCAL: placed on the CPU, its texture its own)
+constexpr float BAY_W = 7.2f; // a bay's width
+
 } // namespace brutalist_world
