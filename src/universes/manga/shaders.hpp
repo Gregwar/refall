@@ -211,9 +211,8 @@ void main() {
             there = there || (all(greaterThan(q, uSolid[i].xy)) && all(lessThan(q, uSolid[i].zw)));
         }
         if (!here) {
-            at.x = q.x / uRes.x;
-            u.x += (q.x - p.x) / uUnit;
-            whole = there || abs(p.y - uRent.x) < uRent.z ? 0.0 : 1.0;
+            if (!there) { at.x = q.x / uRes.x; u.x += (q.x - p.x) / uUnit; }
+            whole = abs(p.y - uRent.x) < uRent.z ? 0.0 : 1.0;
         }
     }
     vec4 w = texture(uWash, at + vec2(1.1, -0.8) * uUnit / 45.0 / uRes) * whole, m = texture(uInkT, at) * whole;

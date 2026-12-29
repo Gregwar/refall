@@ -6,10 +6,13 @@
 // comes in pencil, is inked, then toned, in a few seconds; its colors are laid one panel after the other, more slowly
 // in a calm, all at once in a chorus. Small things live in them: clouds, grass, a train, a crossing's lamps.
 //
+// Monsters fly round the well over it all (beasts.cpp); a cleared row is a stroke of a blade across the screen that slices
+// those on its line (blade.cpp).
+//
 // The drop is the first page's: it is turned to some seconds ahead (MusicState::toDrop), inked and toned, its colors held
-// back. On the hit the hill's panel opens its frame to both pages at once, one drawing across them, and its color runs out
-// from the girl over the ink; the wind carries the clouds and the grass, the paddies' train goes by along the shore, a few
-// lines of speed; at its end the frames close again on the colored page.
+// back. On the hit the hill's panel opens its frame to both pages at once, one drawing across them, its color running out
+// from the swordswoman over the ink; the wind carries the clouds and the grass, and a great serpent circles the well; at its
+// end the frames close again on the colored page.
 //
 // Everything is one list of triangles, drawn for its colors, then for its ink and tones, and put together on the paper; the
 // pieces are drawn over it on whole pixels.
@@ -710,7 +713,7 @@ void MangaUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_manga() {
     static const UniverseEntry e{
-        "MANGA", "a page of a manga: a town by the sea in slanted panels, pencilled, inked, toned and colored as the song goes, its pages turned; in the drop a panel opens its frame to both pages",
+        "MANGA", "a page of a manga: a town by the sea in slanted panels, pencilled, inked, toned and colored as the song goes, monsters flying over it; a cleared row is a blade's stroke across the screen that slices them; in the drop a great serpent circles the well",
         [] { return std::unique_ptr<Universe>(new MangaUniverse()); },
         // Graphic and dramatic: it suits energetic songs with clear drops best.
         [](const SongLook& l) { return 0.75f + 0.25f * l.dynamics + 0.15f * l.density; },
