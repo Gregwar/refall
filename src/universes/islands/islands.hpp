@@ -1,12 +1,13 @@
 #pragma once
-// ISLANDS: one continuous flight over an endless tropical archipelago, like drone footage, behind the well, as a flat
-// vector illustration in large plain colours; the pieces flat tiles (see islands.cpp).
+// ISLANDS: one continuous flight over an endless tropical archipelago, like drone footage, behind the well; in the drops
+// the camera dives and explores under the water (under.cpp); the pieces painted shells (see islands.cpp).
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "ugl.hpp"
 #include "universe.hpp"
+#include "universes/islands/reef.hpp"
 #include "universes/islands/world.hpp"
 
 class IslandsUniverse : public Universe {
@@ -115,9 +116,6 @@ private:
     struct Lantern { vec3 p; float t; float seed; std::weak_ptr<isl::Island> on; };
     std::vector<Lantern> lanterns_;
     void lightLanterns(int n);
-    struct Puff { vec3 rel; float r, seed, alpha, base, shade, d2; };
-    std::vector<Puff> puffs_;
-    void buildClouds(float worldTime);
 
     // ---- Per-frame geometry.
     std::vector<Inst> inst_[isl::M_COUNT];
@@ -125,37 +123,69 @@ private:
     void glow(const vec3& world, float size, const vec3& col, float soft = 0.3f);
     void push(const isl::Part& p);
     void gatherIslands();
-    // ---- The drop: the islands in view leave the sea and hang over it, their cascades pouring down to it.
-    Spring lift_;                          // 0 on the sea .. 1 in the air
-    float stir_ = 0.f, near01_ = 0.f; // the water stirred before they go; the camera readied; the slow swell
-    float swell_[2] = {0.f, 0.f};
-    void updateFlight(const MusicState& music, float dt);
-    float flightOf(isl::Island& I, float dist, float& up) const; // how high it hangs now (m), and how far off the sea (0..1)
+    // ---- The drop: the camera goes through the surface on its first beat, and stays under the water for the section
+    // (under.cpp). Its height is this move's from the seconds before until it is well up again.
+    isl::Reef reef_;
+    enum DiveHow { ABOVE, COMING, DEEP, RISING, CLIMB };
+    struct Dive {
+        DiveHow how = ABOVE;
+        float y = 60.f, v = 0.f, a = 0.f;      // the eye's height, its speed, its push
+        float p[6] = {}, len = 1.f, at = 0.f;  // an eased course: its height along it, how long, where on it
+        bool song = false;                     // on the song's clock (a drop foreseen), else on ours
+        float since = 99.f;                    // seconds since the camera went in
+    } dive_;
+    float low_ = 0.f;                          // how much the flight makes ready for the water, or is in it (0..1)
+    float swell_ = 0.f;                        // the slow surge, every two beats
+    float line_ = -1.f, lineTilt_ = 0.f;       // the waterline across the picture (0 its foot .. 1 its top; beyond: none)
+    void updateDive(const MusicState& music, float dt);
+    void diveCourse(float y, float v, float T);
+    void diveAlong(float t);
+    float diveDepth() const;                   // the height the eye wants down there
+    struct Shoal { double s = 0; float lat = 0, up = 0, v = 0, seed = 0, age = 0, wide = 1; int n = 0, kind = 0; };
+    std::vector<Shoal> shoals_;
+    struct Swimmer { double s = 0; float lat = 0, up = 0, v = 0, age = 0; bool on = false; } turtle_, ray_;
+    float turtleWait_ = 0.f, rayWait_ = 0.f;
+    int swimSide_ = 1;
+    struct Hull { vec3 p{0, 0, 0}; float head = 0, v = 0, age = 0; bool on = false; } hulls_[3];
+    struct Bubble { vec3 p, v; float r, t, life; };
+    std::vector<Bubble> bubbles_;
+    void updateUnder(float dt);
+    void gatherUnder();
+    void setUnder(GLuint p);
+    void drawUnder(bool crossing);
+    void drawShafts();
+    std::vector<Inst> life_[isl::R_COUNT];
+    std::vector<isl::Reef::Seg*> reefDraws_;
+    // ---- The clouds, painted once for the hour into a panorama: at once as the universe is made, a strip a frame after
+    ugl::Target clouds_[2];
+    int cloudOn_ = 0, cloudRow_ = -1;
+    void bakeClouds(bool whole);
+    std::vector<float> shades_;                // the trees' shadows
     // ---- The cascades off the cliffs, and the foam at their feet (cascades.cpp).
-    struct Foam { vec3 p; float r; float tone; }; // (relative to the eye; tone: how far its shade goes to the lagoon's)
+    struct Foam { vec3 p; float r, dense, seed; }; // (relative to the eye)
     std::vector<Foam> foam_;
     std::vector<float> falls_;
-    void foamPuff(const vec3& p, float r, float tone = 0.5f);
+    void foamPuff(const vec3& p, float r, float dense, float seed);
     void buildCascades();
     void drawCascades();
-    struct Draw { isl::Island* I; float dist; float off = 0.f, up = 0.f; }; // (off, up: its flight, see flightOf)
+    struct Draw { isl::Island* I; float dist; };
     std::vector<Draw> draws_;
 
     // ---- The well.
-    int ids_[22][10] = {};      // each cell's piece (its lock's number * 8 + its type + 1; 0 empty, < 0 alone): its tile
+    int ids_[22][10] = {};      // each cell's piece (its lock's number * 8 + its type + 1; 0 empty, < 0 alone): its shell
                                 // runs on into its piece's other cells
+    int loc_[22][10] = {};      // its place in its piece (x + y * 8), and the piece's own number (* 64): its shell's markings
     int lockCount_ = 0;
     float gridMask(int x, int y) const;
     void syncCells(const Game& g);
     void buildBoard(const Game& g);
-    struct ClearCell { int x, y, type; float t, delay, mask; };
+    struct ClearCell { int x, y, type; float t, delay, mask, loc; };
     std::vector<ClearCell> clearing_;
     struct Grain { vec3 p, v; float t, life, size; };
     std::vector<Grain> grains_;
     std::vector<float> flat_;
-    std::vector<float> tiles_;             // the pieces' tiles (flat_'s format, drawn over it)
+    std::vector<float> pieces_;            // the pieces, a cell each (PIECE_VS), their shadows and the ghost first
     void quad(const vec3& c, float hw, float hh, const vec3& col, float a, float sx, float sy);
-    void line(float x0, float y0, float x1, float y1, float z, float w, const vec3& col, float a);
     vec3 pieceCol(int type) const;
     float overT_ = -1.f;
     bool hardPending_ = false;
@@ -168,42 +198,41 @@ private:
     const char* hourName() const;
 
     // ---- GL.
-    GLuint progSky_ = 0, progTerrain_ = 0, progFlying_ = 0, progObj_ = 0, progWater_ = 0, progCloud_ = 0, progGlow_ = 0, progFall_ = 0, progFoam_ = 0, progFlat_ = 0,
-           progFinal_ = 0, progShape_ = 0;
+    GLuint progSky_ = 0, progTerrain_ = 0, progSeabed_ = 0, progObj_ = 0, progShade_ = 0, progWater_ = 0, progClouds_ = 0, progGlow_ = 0, progFall_ = 0,
+           progFoam_ = 0, progFlat_ = 0, progPiece_ = 0, progFinal_ = 0, progShape_ = 0;
+    GLuint progReef_ = 0, progLife_ = 0, progBlue_ = 0, progShaft_ = 0, progBubble_ = 0, progMask_ = 0, progEdge_ = 0;
+    GLuint tex_[4] = {}; // (bakeTextures)
+    GLuint lifeVao_[isl::R_COUNT] = {}, lifeVbo_[isl::R_COUNT] = {}, lifeInst_[isl::R_COUNT] = {};
+    int lifeCount_[isl::R_COUNT] = {};
+    GLuint reefVao_[isl::REEF_SLOTS] = {}, reefVbo_[isl::REEF_SLOTS] = {}, reefIdx_ = 0;
+    int reefIdxCount_ = 0;
+    GLuint bubbleVao_ = 0, bubbleVbo_ = 0, shadeVao_ = 0, shadeVbo_ = 0, pieceVao_ = 0, pieceVbo_ = 0;
+    ugl::Target shaftT_;
     GLuint meshVao_[isl::M_COUNT] = {}, meshVbo_[isl::M_COUNT] = {}, instVbo_[isl::M_COUNT] = {};
     int meshCount_[isl::M_COUNT] = {};
     GLuint idx_[isl::LOD_COUNT] = {};
     int idxCount_[isl::LOD_COUNT] = {};
-    GLuint quadVbo_ = 0, glowVao_ = 0, glowVbo_ = 0, cloudVao_ = 0, cloudVbo_ = 0, foamVao_ = 0, foamVbo_ = 0, fallVao_ = 0, fallVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0,
+    GLuint quadVbo_ = 0, glowVao_ = 0, glowVbo_ = 0, foamVao_ = 0, foamVbo_ = 0, fallVao_ = 0, fallVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0,
            shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
     wsplit::World split_; // the world's drawing over several frames (worldSplit)
     ugl::Target sceneT_, seabedT_;
     ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
-    ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
     int wW_ = 1, wH_ = 1;
     GLuint seabedDepth_ = 0;
     int samples_ = 4;
     void sift();
     bool light_ = false; // (gfx::light, as it is made)
-    void drawTerrain(int mode);
-    void drawTerrain(GLuint prog, int mode, bool flying);
+    void drawTerrain(GLuint prog, bool seabed);
     void drawObjects(GLuint prog);
     void setCommon(GLuint p);
 
     // ---- Song, variant, the hour.
     int variant_ = 0;
     uint64_t seed_ = 1;
-    vec3 sunDir_{0, 1, 0};
+    vec3 sunDir_{0, 1, 0}, sunUnder_{0, 1, 0};  // (as it is, and as it comes under the water)
     float lights_ = 0.f;                   // the windows and the lanterns lit (the variant's hour)
     vec3 backdrop() const;
-    // ---- The sea's strokes: their clock (faster with the energy), the soft beat swell, their field under the eye;
-    // the ringed sun's heading
-    float swirlScale() const;
-    vec2 swirlO_{0.f, 0.f};
-    float flowT_ = 0.f, pulse_ = 0.f, ringSunYaw_ = 0.f;
-    bool ringSunInit_ = false;
-    vec3 ringSun_{1, 0.1f, 0};
     // ---- Staging: continuous level 0 calm .. 2 peak.
     int level_ = 1;
     bool hasLevel_ = false;

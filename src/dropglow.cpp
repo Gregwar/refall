@@ -108,7 +108,7 @@ const Known KNOWN[] = {
     {"SWISS POSTER", {0.45f, 0.f}}, {"LIMBO", {0.12f, 0.f}}, {"RAIN", {0.22f, 0.22f}}, {"NEON", {0.2f, 0.2f}},
     {"SONAR", {0.22f, 0.72f}}, {"GLOWING FOREST", {0.4f, 0.f, 0.f, true}}, {"DOCKS", {0.1f, 0.17f}}, {"BAUHAUS", {0.06f, 0.f}}, {"BRUTALIST", {0.04f, 0.f, 0.f, true}}, {"DIORAMA", {0.75f, 0.1f}},
     {"FRACTAL", {0.15f, 0.15f, 0.15f}}, {"PINK VIBE", {0.2f, 0.2f, 0.4f}}, {"CELESTIAL OCEAN", {0.1f, 0.11f}},
-    {"ISLANDS", {0.06f, 0.f, 0.f, false, 0, true}}, {"RUINS", {0.f, 0.f}}, {"MANGA", {0.08f, 0.f, 0.f, true}}, {"TILES", {0.02f, 0.07f}},
+    {"ISLANDS", {0.06f, 0.f, 0.f, false, 0, true, true}}, {"RUINS", {0.f, 0.f}}, {"MANGA", {0.08f, 0.f, 0.f, true}}, {"TILES", {0.02f, 0.07f}},
     {"GIANT TREE", {0.f, 0.f}}, {"MYCELIUM", {0.02f, 0.f}}, {"TERRARIUM", {0.02f, 0.02f, 0.f, false, 0, true}}, {"MEGACITY", {0.f, 0.f}},
     {"ORBITAL STATION", {0.02f, 0.f}}, {"LIBRARY", {0.38f, 0.55f, 0.f, false, 0, true}}, {"SKY WHALE", {0.f, 0.f}}, {"TIDE POOL", {0.f, 0.f}},
     {"LOST PANDA", {0.03f, 0.03f}}, {"CORAL REEF", {0.1f, 0.12f}}, {"GLACIER", {0.1f, 0.08f}}, {"VANILLA", {0.41f, 0.41f, 0.54f}},
@@ -221,7 +221,7 @@ Glow::Look Glow::look(const State& s) {
 
 // Which way the light goes at each spot where the scenery is a mid-grey: paler or deeper than it, away from the well's own
 // lightness, too; kept until the scenery is clearly on the other side.
-void Glow::ways(const Ground& g, bool one) {
+void Glow::ways(const Ground& g, bool one, bool pale) {
     pane_ = fresh_ ? g.pane : approach(pane_, g.pane, 1.f, dt_);
     const float turn = lerpf(0.75f, 0.56f, smoothstepf(0.35f, 0.65f, pane_)); // (0.6: a mid-grey, 0.5 in sRGB)
     float mean = 0.f;
@@ -234,6 +234,7 @@ void Glow::ways(const Ground& g, bool one) {
     // (the whole's way: by its lightness over a second or two, and kept, not to turn over in a drop)
     mean_ = fresh_ ? mean : approach(mean_, mean, 0.8f, dt_);
     if (fresh_ || std::fabs(mean_ - 0.66f) > 0.08f) whole_ = mean_ < 0.66f ? 1.f : -1.f;
+    if (pale) whole_ = 1.f;
     one_ = fresh_ ? (one ? whole_ : 0.f) : approach(one_, one ? whole_ : 0.f, 6.f, dt_);
 }
 
@@ -297,7 +298,7 @@ void Glow::draw(int w, int h, const std::function<vec2(const vec3&)>& project, c
                 const vec2* piece, float alpha, float apart) {
     if (!prog_ || alpha <= 0.f) return;
     // the scenery behind, followed over a third of a second
-    ways(g, e.one);
+    ways(g, e.one, e.pale);
     const auto ease = [&](float& v, float to) { v = fresh_ ? to : approach(v, to, 5.f, dt_); };
     for (int i = 0; i < 4; i++) {
         ease(luma_[i], g.left[i].luma);

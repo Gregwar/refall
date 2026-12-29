@@ -106,8 +106,61 @@ void sphere(MB& m, int su, int sv, float y0 = -1.f) {
         }
 }
 
+float noise3(const vec3& p, uint32_t seed) {
+    const float z = std::floor(p.z);
+    float t = p.z - z;
+    t = t * t * (3.f - 2.f * t);
+    const uint32_t k = seed + (uint32_t)(int)z * 7741u;
+    return lerpf(noise2(p.x, p.y, k), noise2(p.x, p.y, k + 7741u), t);
+}
+// a lumpy ball (a clump of leaves, a boulder), unit sized, its normals its own; flat: how much of a boulder's broken
+// faces
+void lump(MB& m, int su, int sv, float amp, float freq, float flat) {
+    auto P = [&](float i, float j) {
+        const float th = PI * j / (float)sv, ph = TAU * i / (float)su;
+        const vec3 d(std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph));
+        const vec3 q = d * freq + vec3(9.f);
+        float k = 0.62f * noise3(q, 3u) + 0.38f * noise3(q * 2.3f, 5u);
+        if (flat > 0.f) k = lerpf(k, std::floor(k * 5.f) / 5.f, flat);
+        return d * (0.5f * (1.f - amp + 2.f * amp * k));
+    };
+    auto V = [&](int i, int j) {
+        const float I = (float)(i % su), J = (float)j;
+        const vec3 p = P(I, J);
+        vec3 n = cross(P(I, std::min(J + 0.3f, (float)sv - 0.01f)) - P(I, std::max(J - 0.3f, 0.01f)), P(I + 0.3f, std::clamp(J, 0.05f, sv - 0.05f)) - P(I - 0.3f, std::clamp(J, 0.05f, sv - 0.05f)));
+        if (dot(n, p) < 0.f) n = n * -1.f;
+        m.vert(p, normalize(n), 0.f, p.y + 0.5f);
+    };
+    for (int j = 0; j < sv; j++)
+        for (int i = 0; i < su; i++) {
+            V(i, j); V(i + 1, j); V(i + 1, j + 1);
+            V(i, j); V(i + 1, j + 1); V(i, j + 1);
+        }
+}
+
+// a tree's crown (a bush, a hedge): five heads of leaves grown into one another, unit sized, open underneath
+void crown(MB& m) {
+    const float head[5][4] = {{0.02f, 0.14f, 0.f, 0.36f}, {0.23f, -0.02f, 0.13f, 0.26f}, {-0.2f, 0.02f, 0.18f, 0.27f}, {-0.16f, -0.04f, -0.2f, 0.28f}, {0.17f, -0.01f, -0.21f, 0.25f}};
+    for (const auto& h : head) {
+        const vec3 c(h[0], h[1], h[2]);
+        const int su = 8, sv = 4;
+        auto V = [&](int i, int j) {
+            const float th = PI * 0.62f * (float)j / (float)sv, ph = TAU * (float)(i % su) / (float)su + h[3] * 9.f;
+            const vec3 d(std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph));
+            const float k = 0.86f + 0.3f * noise3(d * 2.6f + c * 7.f + vec3(5.f), 3u);
+            const vec3 p = c + d * (h[3] * k);
+            m.vert(p, normalize(d + p * 0.9f), 0.f, p.y + 0.5f); // (shaded as one, a little)
+        };
+        for (int j = 0; j < sv; j++)
+            for (int i = 0; i < su; i++) {
+                V(i, j); V(i + 1, j + 1); V(i, j + 1);
+                if (j) { V(i, j); V(i + 1, j); V(i + 1, j + 1); }
+            }
+    }
+}
+
 // a tube along a polyline of centers and radii (a palm's trunk), aux = (part, t)
-void tube(MB& m, const std::vector<vec3>& c, const std::vector<float>& r, int sides, float part) {
+void tube(MB& m, const std::vector<vec3>& c, const std::vector<float>& r, int sides, float part, float from = 0.f, float to = 1.f) {
     const int n = (int)c.size();
     std::vector<vec3> ring((size_t)n * sides), nr((size_t)n * sides);
     for (int i = 0; i < n; i++) {
@@ -125,7 +178,7 @@ void tube(MB& m, const std::vector<vec3>& c, const std::vector<float>& r, int si
         for (int k = 0; k < sides; k++) {
             const int k1 = (k + 1) % sides;
             const size_t A = (size_t)i * sides + k, B = (size_t)i * sides + k1, C = (size_t)(i + 1) * sides + k1, D = (size_t)(i + 1) * sides + k;
-            const float t0 = (float)i / (n - 1), t1 = (float)(i + 1) / (n - 1);
+            const float t0 = lerpf(from, to, (float)i / (n - 1)), t1 = lerpf(from, to, (float)(i + 1) / (n - 1));
             m.vert(ring[A], nr[A], part, t0); m.vert(ring[C], nr[C], part, t1); m.vert(ring[B], nr[B], part, t0);
             m.vert(ring[A], nr[A], part, t0); m.vert(ring[D], nr[D], part, t1); m.vert(ring[C], nr[C], part, t1);
         }
@@ -292,35 +345,12 @@ void bird(MB& m) {
     }
 }
 
-// A dolphin, 1 long along +x (the beak forward): a tapered body, a curved dorsal fin, flippers, flukes.
-void dolphin(MB& m) {
-    const int NS = 18, NR = 10;
-    auto R = [](float u) { // u 0 tail .. 1 beak
-        const float body = std::pow(std::sin(PI * std::min(1.f, u * 1.08f)), 0.75f) * 0.085f;
-        return u > 0.92f ? body * 0.55f + 0.012f : body + 0.006f;
-    };
-    auto P = [&](int i, int k) {
-        const float u = (float)i / NS, a = TAU * k / NR;
-        const float r = R(u);
-        return vec3(u - 0.5f, std::sin(a) * r * 1.05f + 0.01f * std::sin(PI * u), std::cos(a) * r * 0.9f);
-    };
-    for (int i = 0; i < NS; i++)
-        for (int k = 0; k < NR; k++) {
-            const vec3 a = P(i, k), b = P(i + 1, k), c = P(i + 1, k + 1), d = P(i, k + 1);
-            const float belly = std::sin(TAU * k / NR) < -0.2f ? 1.f : 0.f;
-            m.quad(a, b, c, d, belly, (float)i / NS);
-        }
-    // the dorsal fin, the flippers, the flukes (both faces)
-    auto tri2 = [&](const vec3& a, const vec3& b, const vec3& c) { m.tri(a, b, c); m.tri(a, c, b); };
-    tri2(vec3(0.02f, 0.07f, 0), vec3(-0.14f, 0.07f, 0), vec3(-0.12f, 0.2f, 0));
-    for (int sd = -1; sd <= 1; sd += 2) {
-        tri2(vec3(0.18f, -0.04f, 0.05f * sd), vec3(0.08f, -0.05f, 0.06f * sd), vec3(0.06f, -0.1f, 0.17f * sd));
-        tri2(vec3(-0.46f, 0.f, 0.f), vec3(-0.56f, 0.f, 0.15f * sd), vec3(-0.5f, 0.f, 0.02f * sd));
-        tri2(vec3(-0.44f, 0.f, 0.f), vec3(-0.56f, 0.f, 0.15f * sd), vec3(-0.47f, 0.f, 0.f));
-    }
-}
-
 } // namespace
+
+void addTube(std::vector<float>& v, const std::vector<vec3>& c, const std::vector<float>& r, int sides, float part, float from, float to) {
+    MB m{v};
+    tube(m, c, r, sides, part, from, to);
+}
 
 std::vector<float> buildMesh(int mesh) {
     std::vector<float> v;
@@ -337,14 +367,14 @@ std::vector<float> buildMesh(int mesh) {
         }
         break;
     }
-    // (low poly: few facets, each flat shaded)
-    case M_SPHERE: sphere(m, 10, 7); break;
-    case M_LUMP: sphere(m, 7, 5); break;
-    case M_DOME: sphere(m, 10, 6, 0.f); break;
+    case M_SPHERE: sphere(m, 16, 10); break;
+    case M_LUMP: crown(m); break;
+    case M_ROCK: lump(m, 18, 12, 0.42f, 1.9f, 0.3f); break;
+    case M_DOME: sphere(m, 16, 8, 0.f); break;
     case M_CYL:
     case M_CONE:
     case M_FRUSTUM: {
-        const int S = 9;
+        const int S = 14;
         const float rt = mesh == M_CYL ? 0.5f : mesh == M_CONE ? 0.f : 0.32f;
         const float slope = (0.5f - rt);
         for (int i = 0; i < S; i++) {
@@ -388,7 +418,6 @@ std::vector<float> buildMesh(int mesh) {
     case M_PALM1: palm(m, 1); break;
     case M_PALM2: palm(m, 2); break;
     case M_BIRD: bird(m); break;
-    case M_DOLPHIN: dolphin(m); break;
     default: break;
     }
     return v;
@@ -566,12 +595,6 @@ Ground groundAt(const Island& I, float lx, float lz) {
     return g;
 }
 
-// The grid's vertices jittered (not on the border): the facets of the flat shading irregular, low poly.
-static float gridJitter(const Island& I, int n, float step, int i, int j, uint32_t k) {
-    if (i == 0 || j == 0 || i == n - 1 || j == n - 1) return 0.f;
-    return (hashf(I.seed * 7919u + (uint32_t)(j * n + i) * 2654435761u + k) - 0.5f) * 0.62f * step;
-}
-
 // A vertex's height: the ground there, the grid's border sinking into the deep (so no edge shows).
 static float gridHeight(const Ground& g0, const Island& I, float x, float z) {
     float h = g0.h;
@@ -580,89 +603,86 @@ static float gridHeight(const Ground& g0, const Island& I, float x, float z) {
     return h;
 }
 
-std::vector<float> buildTerrain(const Island& I, int n) {
+std::vector<TerrainVert> buildTerrain(const Island& I, int n) {
     std::vector<float> h((size_t)n * n);
     std::vector<Ground> gr((size_t)n * n);
     const float step = 2.f * I.ext / (n - 1);
-    auto jit = [&](int i, int j, uint32_t k) { return gridJitter(I, n, step, i, j, k); };
-    std::vector<float> px((size_t)n * n), pz((size_t)n * n);
+    float hmax = 0.f;
     for (int j = 0; j < n; j++)
         for (int i = 0; i < n; i++) {
-            const float x = -I.ext + i * step + jit(i, j, 1u), z = -I.ext + j * step + jit(i, j, 2u);
-            px[(size_t)j * n + i] = x;
-            pz[(size_t)j * n + i] = z;
+            const float x = -I.ext + i * step, z = -I.ext + j * step;
             Ground g = groundAt(I, x, z);
             g.h = gridHeight(g, I, x, z);
             gr[(size_t)j * n + i] = g;
             h[(size_t)j * n + i] = g.h;
+            hmax = std::max(hmax, g.h);
         }
-    std::vector<float> v((size_t)n * n * TERRAIN_FLOATS);
+    std::vector<TerrainVert> v((size_t)n * n);
     auto H = [&](int i, int j) { return h[(size_t)std::clamp(j, 0, n - 1) * n + std::clamp(i, 0, n - 1)]; };
+    // the height between the vertices (in grid steps)
+    auto at = [&](float x, float y) {
+        const int i = (int)std::floor(x), j = (int)std::floor(y);
+        const float u = x - (float)i, w = y - (float)j;
+        return lerpf(lerpf(H(i, j), H(i + 1, j), u), lerpf(H(i, j + 1), H(i + 1, j + 1), u), w);
+    };
+    // the way to the sun over the ground, and how much it climbs a meter
+    const float sh = std::max(1e-3f, std::sqrt(I.sun.x * I.sun.x + I.sun.z * I.sun.z));
+    const float climb = I.sun.y / sh, dx = I.sun.x / sh / step, dz = I.sun.z / sh / step;
+    auto s8 = [](float f) { return (signed char)std::clamp((int)std::lround(f * 127.f), -127, 127); };
+    auto u8 = [](float f) { return (unsigned char)std::clamp((int)std::lround(f * 255.f), 0, 255); };
     for (int j = 0; j < n; j++)
         for (int i = 0; i < n; i++) {
-            const float x = px[(size_t)j * n + i], z = pz[(size_t)j * n + i];
             const Ground& g = gr[(size_t)j * n + i];
             const vec3 nr = normalize(vec3(H(i - 1, j) - H(i + 1, j), 2.f * step, H(i, j - 1) - H(i, j + 1)));
-            // a cavity term: lower than the neighbourhood is darker
+            // a cavity term, at two sizes: lower than the neighbourhood is darker
+            const int far = std::max(2, (int)std::lround(28.f / step));
             const float avg = (H(i - 2, j) + H(i + 2, j) + H(i, j - 2) + H(i, j + 2)) * 0.25f;
-            const float ao = g.h > -0.5f ? 0.55f + 0.45f * saturate(1.f - std::max(0.f, avg - g.h) / (step * 1.2f)) : 1.f;
-            float rock = g.rock, veg = g.veg, sand = g.sand;
+            const float avg2 = (H(i - far, j) + H(i + far, j) + H(i, j - far) + H(i, j + far)) * 0.25f;
+            float ao = 1.f;
+            if (g.h > -0.5f)
+                ao = (1.f - 0.4f * saturate(std::max(0.f, avg - g.h) / (step * 1.2f))) * (1.f - 0.45f * saturate(std::max(0.f, avg2 - g.h) / (step * far * 0.6f)));
+            float rock = g.rock, veg = g.veg;
             if (g.h > 0.8f) {
                 const float steep = ss(0.42f, 0.7f, 1.f - nr.y);
                 rock = std::max(rock, steep);
                 veg *= 1.f - steep * 0.85f;
             }
-            float* o = &v[((size_t)j * n + i) * TERRAIN_FLOATS];
-            o[0] = x; o[1] = g.h; o[2] = z;
-            o[3] = nr.x; o[4] = nr.y; o[5] = nr.z;
-            o[6] = sand; o[7] = veg; o[8] = rock; o[9] = g.reef;
-            o[10] = ao;
+            // the island's own shadow: whether its relief stands before the sun, softly
+            float lit = 1.f;
+            if (g.h > -2.f && hmax > 6.f) {
+                const float reach = std::min((hmax - g.h) / std::max(climb, 0.02f), 2.f * I.ext);
+                const int steps = 26;
+                for (int k = 1; k <= steps && lit > 0.f; k++) {
+                    const float t = step * 1.2f + reach * std::pow((float)k / steps, 1.6f);
+                    if (t > reach) break;
+                    const float over = at(i + dx * t, j + dz * t) - (g.h + 0.6f + t * climb);
+                    lit = std::min(lit, 1.f - (over + 0.02f * t) / (0.05f * t + 1.f));
+                }
+            }
+            TerrainVert& o = v[(size_t)j * n + i];
+            o.h = g.h;
+            o.nx = s8(nr.x); o.nz = s8(nr.z);
+            o.ao = u8(ao); o.sun = u8(saturate(lit));
+            o.sand = u8(g.sand); o.veg = u8(veg); o.rock = u8(rock); o.reef = u8(g.reef);
         }
     return v;
 }
 
 float drawnHeight(const Island& I, float lx, float lz) {
-    // (the grid's triangles, as the index buffer splits each quad: a c b, b c d; a vertex strays up to 0.31 steps
-    // from its place, so the point is in a quad of the 3 x 3 around its cell)
+    // (the grid's triangles, as the index buffer splits each quad: a c b, b c d)
     const int n = LOD_N[std::max(I.lod, 0)];
     const float step = 2.f * I.ext / (float)(n - 1);
-    const int ci = (int)std::floor((lx + I.ext) / step), cj = (int)std::floor((lz + I.ext) / step);
-    if (ci < -1 || cj < -1 || ci > n - 1 || cj > n - 1) return -45.f;
-    float vx[4][4], vz[4][4], vh[4][4];
-    bool have[4][4] = {};
-    auto vert = [&](int a, int b) { // (a, b in 0..3: vertex ci - 1 + a, cj - 1 + b)
-        if (have[a][b]) return;
-        const int i = ci - 1 + a, j = cj - 1 + b;
-        const float x = -I.ext + (float)i * step + gridJitter(I, n, step, i, j, 1u);
-        const float z = -I.ext + (float)j * step + gridJitter(I, n, step, i, j, 2u);
-        vx[a][b] = x;
-        vz[a][b] = z;
-        vh[a][b] = gridHeight(groundAt(I, x, z), I, x, z);
-        have[a][b] = true;
+    const float x = (lx + I.ext) / step, z = (lz + I.ext) / step;
+    const int i = (int)std::floor(x), j = (int)std::floor(z);
+    if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return -45.f;
+    auto H = [&](int a, int b) {
+        const float px = -I.ext + (float)a * step, pz = -I.ext + (float)b * step;
+        return gridHeight(groundAt(I, px, pz), I, px, pz);
     };
-    auto tri = [&](int a0, int b0, int a1, int b1, int a2, int b2, float& out) {
-        vert(a0, b0); vert(a1, b1); vert(a2, b2);
-        const float x0 = vx[a0][b0], z0 = vz[a0][b0], x1 = vx[a1][b1], z1 = vz[a1][b1], x2 = vx[a2][b2], z2 = vz[a2][b2];
-        const float det = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
-        if (std::fabs(det) < 1e-9f) return false;
-        const float w0 = ((z1 - z2) * (lx - x2) + (x2 - x1) * (lz - z2)) / det;
-        const float w1 = ((z2 - z0) * (lx - x2) + (x0 - x2) * (lz - z2)) / det;
-        const float w2 = 1.f - w0 - w1;
-        const float eps = -1e-4f;
-        if (w0 < eps || w1 < eps || w2 < eps) return false;
-        out = w0 * vh[a0][b0] + w1 * vh[a1][b1] + w2 * vh[a2][b2];
-        return true;
-    };
-    for (int db = 0; db < 3; db++)
-        for (int da = 0; da < 3; da++) {
-            const int i = ci - 1 + da, j = cj - 1 + db;
-            if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) continue;
-            float h;
-            // (quad corners: a (i, j), b (i + 1, j), c (i, j + 1), d (i + 1, j + 1))
-            if (tri(da, db, da, db + 1, da + 1, db, h)) return h;
-            if (tri(da + 1, db, da, db + 1, da + 1, db + 1, h)) return h;
-        }
-    return -45.f;
+    const float u = x - (float)i, w = z - (float)j, b = H(i + 1, j), c = H(i, j + 1);
+    if (u + w < 1.f) { const float a = H(i, j); return a + (b - a) * u + (c - a) * w; }
+    const float d = H(i + 1, j + 1);
+    return d + (c - d) * (1.f - u) + (b - d) * (1.f - w);
 }
 
 // =====================================================================================================
@@ -707,6 +727,13 @@ struct Furn {
         add(mesh, MAT_PALM, vec3(wx, g - 0.3f, wz), vec3(sc), q, vec3(1.f), rnd());
         const float off = 1.6f * sc;
         obst(wx + std::cos(lean) * off, wz + std::sin(lean) * off, 4.5f * sc, g + 10.5f * sc);
+        shade(wx + std::cos(lean) * off, g, wz + std::sin(lean) * off, 3.4f * sc, 9.f * sc, 0.6f);
+    }
+    // a shadow on the ground, as long as what stands there is high for the sun
+    void shade(float x, float g, float z, float w, float high, float dark) {
+        const float sx = groundW(x + 2.f, z) - groundW(x - 2.f, z), sz = groundW(x, z + 2.f) - groundW(x, z - 2.f);
+        const float flat = std::max(0.05f, std::sqrt(I.sun.x * I.sun.x + I.sun.z * I.sun.z));
+        I.shades.push_back({vec3(x, g, z), w, sx * 0.25f, sz * 0.25f, std::min(high * flat / std::max(I.sun.y, 0.05f), 26.f), dark});
     }
     void treeAt(float wx, float wz, float sc, bool olive) {
         const float g = groundW(wx, wz);
@@ -715,9 +742,9 @@ struct Furn {
             add(M_CYL, MAT_WOOD, vec3(wx, g + 0.9f * sc, wz), vec3(0.35f * sc, 1.9f * sc, 0.35f * sc), qYaw(rnd() * 6.f), st.accentWood * 0.6f);
             add(M_LUMP, MAT_FOLIAGE, vec3(wx, g + 2.6f * sc, wz), vec3(4.2f * sc, 2.8f * sc, 4.f * sc), qYaw(rnd() * 6.f), vec3(0.3f, 0.36f, 0.22f), 1.f);
             obst(wx, wz, 2.5f * sc, g + 4.2f * sc);
+            shade(wx, g, wz, 2.2f * sc, 2.4f * sc, 0.6f);
         } else {
-            if (rnd() > 0.2f) return; // (a few trees only: the greens are plain flat fills)
-            add(M_LUMP, MAT_FOLIAGE, vec3(wx, g + 2.4f * sc, wz), vec3(8.f * sc, 7.f * sc, 8.f * sc), qYaw(rnd() * 6.f), vec3(1.f), 0.f);
+            add(M_LUMP, MAT_FOLIAGE, vec3(wx, g + 1.9f * sc, wz), vec3(10.f * sc, 8.f * sc, 10.f * sc), qYaw(rnd() * 6.f), vec3(1.f), 0.f);
             obst(wx, wz, 4.f * sc, g + 6.f * sc);
         }
     }
@@ -1060,7 +1087,7 @@ void furnish(Island& I, const Style& st) {
         for (int i = 0; i < 5; i++) {
             const float a = f.range(0.f, TAU), d = f.range(0.85f, 1.25f) * I.R;
             const float g = heightAt(I, std::cos(a) * d, std::sin(a) * d);
-            f.add(M_LUMP, MAT_ROCK, vec3(I.x + std::cos(a) * d, g, I.z + std::sin(a) * d), vec3(f.range(3.f, 6.f), f.range(2.f, 4.f), f.range(3.f, 6.f)), qYaw(a), vec3(1.f), 1.f);
+            f.add(M_ROCK, MAT_ROCK, vec3(I.x + std::cos(a) * d, g, I.z + std::sin(a) * d), vec3(f.range(3.f, 6.f), f.range(2.f, 4.f), f.range(3.f, 6.f)), qYaw(a), vec3(1.f), 1.f);
         }
         I.birdSpots.push_back(vec3(I.x, I.H + 4.f, I.z));
         I.focus = vec3(I.x, I.H * 0.7f + 6.f, I.z);
@@ -1079,7 +1106,7 @@ void furnish(Island& I, const Style& st) {
         break;
     default: // T_VOLCANO
         f.beachRing(st.dry ? 14.f : 10.f, st.dry ? 0.f : 0.6f, 1.05f);
-        f.jungle(st.dry ? 20.f : 15.f, st.dry ? 0.32f : 0.55f, st.dry);
+        f.jungle(st.dry ? 18.f : 11.f, st.dry ? 0.4f : 0.6f, st.dry);
         if (!I.falls.empty()) {
             const float a = I.falls[0].a;
             I.focus = vec3(I.x + std::cos(a) * I.R, I.H * 0.12f + 8.f, I.z + std::sin(a) * I.R);
@@ -1128,7 +1155,7 @@ void World::work() {
             j = jobs_.front();
             jobs_.pop_front();
         }
-        std::vector<float> v = buildTerrain(*j.isl, LOD_N[j.lod]);
+        std::vector<TerrainVert> v = buildTerrain(*j.isl, LOD_N[j.lod]);
         std::lock_guard<std::mutex> l(mu_);
         done_.push_back({j.isl, {j.lod, std::move(v)}});
     }
@@ -1222,42 +1249,26 @@ bool World::clearOf(float x, float z, float r, bool routeToo) const {
     return true;
 }
 
-// An island's cascades: one or two off its highest cliffs, on the side it shows the route, and, for when it flies, a few
-// more off its shores.
+// An island's cascades: one or two off its highest cliffs, on the side it shows the route.
 static void findFalls(Island& I) {
-    if (I.type == T_ATOLL) return;
-    auto shore = [&](float a) {
-        const float ca = std::cos(a), sa = std::sin(a);
+    if (I.type != T_VOLCANO && I.type != T_VILLAGE) return;
+    for (int n = 0; n < (I.type == T_VILLAGE ? 1 : 2); n++) {
+        float best = 0.7f, ba = 0.f;
+        for (int k = -20; k <= 20; k++) {
+            const float a = I.face + k * 0.06f;
+            const float c = cliffAt(I, std::cos(a), std::sin(a)) - 0.12f * std::fabs(k * 0.06f);
+            bool taken = false;
+            for (const Island::Fall& f : I.falls) taken = taken || std::fabs(std::remainder(f.a - a, TAU)) < 0.55f;
+            if (!taken && c > best) { best = c; ba = a; }
+        }
+        if (best <= 0.7f) continue;
+        const float ca = std::cos(ba), sa = std::sin(ba);
         float r = I.R * 1.5f;
         while (r > I.R * 0.3f && heightAt(I, ca * r, sa * r) < 0.f) r -= I.R * 0.02f;
-        return r;
-    };
-    auto add = [&](float a, bool always) {
-        for (const Island::Fall& f : I.falls)
-            if (std::fabs(std::remainder(f.a - a, TAU)) < 0.5f) return;
-        const float r = shore(a), h = hashf(I.seed * 17u + (uint32_t)(a * 100.f + 900.f));
-        const float in = always ? 0.95f : 1.f;
-        const float y = std::max(0.3f, heightAt(I, std::cos(a) * r * in, std::sin(a) * r * in));
-        if (always && y < cliffHeight(I) * 0.6f) return;
-        I.falls.push_back({a, r, y, std::min(I.R, 260.f) * (0.014f + 0.018f * h) + (always ? 1.8f : 1.f), h, always});
-    };
-    if (I.type == T_VOLCANO || I.type == T_VILLAGE) {
-        for (int n = 0; n < 2; n++) {
-            float best = 0.7f, ba = 0.f;
-            for (int k = -20; k <= 20; k++) {
-                const float a = I.face + k * 0.06f;
-                const float c = cliffAt(I, std::cos(a), std::sin(a)) - 0.12f * std::fabs(k * 0.06f);
-                bool taken = false;
-                for (const Island::Fall& f : I.falls) taken = taken || std::fabs(std::remainder(f.a - a, TAU)) < 0.55f;
-                if (!taken && c > best) { best = c; ba = a; }
-            }
-            if (best > 0.7f) add(ba, true);
-            if (I.type == T_VILLAGE) break;
-        }
-    }
-    for (int k = 0; k < 9; k++) {
-        const uint32_t h = I.seed * 53u + (uint32_t)k;
-        if (hashf(h) < 0.45f) add(TAU * (k + 0.6f * hashf(h + 1u)) / 9.f, false);
+        const float y = std::max(0.3f, heightAt(I, ca * r * 0.95f, sa * r * 0.95f));
+        if (y < cliffHeight(I) * 0.6f) continue;
+        const float h = hashf(I.seed * 17u + (uint32_t)(ba * 100.f + 900.f));
+        I.falls.push_back({ba, r, y, std::min(I.R, 260.f) * (0.007f + 0.009f * h) + 1.2f, h});
     }
 }
 
@@ -1270,14 +1281,15 @@ std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t s
     I->hero = hero;
     I->face = face;
     I->dry = st_.dry;
+    I->sun = st_.sun;
     auto r = [&](uint32_t k) { return hashf(seed * 31u + k); };
     switch (type) {
     case T_VOLCANO:
         I->R = lerpf(240.f, 520.f, r(1)) * sizeK;
         I->H = lerpf(150.f, 380.f, r(2)) * sizeK * (st_.dry ? 0.75f : 1.f);
         I->cliffK = 1.25f;
-        I->shelfW = st_.dry ? 0.45f : 1.f;
-        I->ext = I->R * 1.65f;
+        I->shelfW = st_.dry ? 0.6f : 1.7f;
+        I->ext = I->R * 2.05f;
         break;
     case T_CAY:
         I->R = lerpf(18.f, 60.f, r(1)) * sizeK;
@@ -1325,7 +1337,6 @@ std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t s
     findFalls(*I);
     if (content) {
         furnish(*I, st_);
-        for (Part& p : I->parts) p.wet = heightAt(*I, p.in.a[0] - x, p.in.a[2] - z) < 0.f;
     }
     return I;
 }
@@ -1333,17 +1344,40 @@ std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t s
 void World::placeHero(int kind) {
     const float hx = g_.x, hz = g_.z, hh = g_.head;
     const vec3 nrm(-std::sin(hh), 0, std::cos(hh)); // left of the heading
-    const float side = (hashf(nextSeed()) < 0.5f) ? 1.f : -1.f;
+    float side = (hashf(nextSeed()) < 0.5f) ? 1.f : -1.f;
     Hero h;
     h.side = side;
     h.sc = g_.s;
     auto faceTo = [&](float ix, float iz) { return std::atan2(hz - iz, hx - ix); };
+    // (pushed aside until no land is on the route, as it came here and as it goes on: the camera may dive anywhere)
+    auto aside = [&](int type, uint32_t sd, float sgn, float off, float sizeK) {
+        for (int k = 0; k < 24; k++, off += 25.f) {
+            const float ix = hx + nrm.x * off * sgn, iz = hz + nrm.z * off * sgn;
+            const auto I = makeIsland(type, ix, iz, sd, true, faceTo(ix, iz), sizeK, false);
+            bool land = false;
+            auto test = [&](float x, float z) {
+                const float lx = x - ix, lz = z - iz;
+                if (std::fabs(lx) < I->R * 1.7f && std::fabs(lz) < I->R * 1.7f) land = land || heightAt(*I, lx, lz) > -1.2f;
+            };
+            for (size_t i = pts.size() > 700 ? pts.size() - 700 : 0; i < pts.size() && !land; i++) test(pts[i].x, pts[i].z);
+            float x = hx, z = hz, head = hh, curv = g_.curv; // (as extendRoute holds it)
+            for (int i = 1; i < 130 && !land; i++) {
+                curv *= 0.97f;
+                head += curv * 8.f;
+                x += std::cos(head) * 8.f;
+                z += std::sin(head) * 8.f;
+                test(x, z);
+            }
+            if (!land) break;
+        }
+        return off;
+    };
     if (kind == 200) {
         // a gap: two islands either side, the route between
         const uint32_t s1 = nextSeed(), s2 = nextSeed();
         auto mk = [&](uint32_t sd, float sgn) {
-            auto tmp = makeIsland(T_VOLCANO, 0, 0, sd, true, 0.f, 0.8f, false);
-            const float off = tmp->R * 1.08f + 55.f;
+            auto tmp = makeIsland(T_VOLCANO, 0, 0, sd, true, 0.f, 0.8f);
+            const float off = aside(T_VOLCANO, sd, sgn, tmp->R * 1.1f + 50.f, 0.8f);
             const float ix = hx + nrm.x * off * sgn, iz = hz + nrm.z * off * sgn;
             return makeIsland(T_VOLCANO, ix, iz, sd, true, faceTo(ix, iz), 0.8f);
         };
@@ -1359,43 +1393,54 @@ void World::placeHero(int kind) {
         g_.nextHero = g_.s + L * 1.4 + 700.0;
         return;
     }
-    const bool orbit = kind >= 100;
+    bool orbit = kind >= 100;
     const int type = kind % 100;
     const uint32_t sd = nextSeed();
     auto tmp = makeIsland(type, 0, 0, sd, true, 0.f, type == T_VOLCANO ? 0.75f : 1.f, false);
     float off;
+    const float loopR = tmp->R * (type == T_CAY ? 1.6f : type == T_ATOLL ? 1.12f : 1.05f) + (type == T_ISLET ? 170.f : 200.f);
     if (orbit) {
-        const float land = tmp->R * (type == T_CAY ? 1.6f : type == T_ATOLL ? 1.12f : 1.05f);
-        const float r = land + (type == T_ISLET ? 170.f : 200.f);
+        // (the loop, and the way out of it, over no island met before: on the other side else, or no loop at all)
+        auto open = [&](float sgn) {
+            float x = hx, z = hz, head = hh, curv = g_.curv;
+            const int n = (int)(loopR * TAU * 0.62f / 8.f);
+            for (int i = 0; i < n + 110; i++) {
+                const float kT = i < n ? sgn / loopR : 0.f, maxD = 8.f * std::max(std::fabs(curv), std::fabs(kT)) / 70.f + 1e-6f;
+                curv += std::clamp(kT - curv, -maxD, maxD);
+                head += curv * 8.f;
+                x += std::cos(head) * 8.f;
+                z += std::sin(head) * 8.f;
+                for (const Hero& e : heroes)
+                    for (const auto& I : {e.isl, e.isl2})
+                        if (I && std::fabs(x - I->x) < I->ext && std::fabs(z - I->z) < I->ext && heightAt(*I, x - I->x, z - I->z) > -1.2f) return false;
+            }
+            return true;
+        };
+        if (!open(side)) {
+            side = -side;
+            h.side = side;
+            orbit = open(side);
+        }
+    }
+    if (orbit) {
+        const float r = loopR;
         off = r;
         g_.orbitK = side / r;
         g_.orbitLeft = (int)(r * TAU * 0.62f / 8.f);
         h.orbit = true;
     } else {
         switch (type) {
-        case T_VILLA: off = tmp->R * 0.62f + 42.f; break;
-        case T_CAY: off = tmp->R * 0.5f; break;
-        case T_ATOLL: off = tmp->R * 0.4f; break;
+        case T_VILLA: off = tmp->R * 0.9f + 30.f; break;
+        case T_CAY: off = tmp->R * 1.4f + 26.f; break;
+        case T_ATOLL: off = tmp->R * 1.3f + 30.f; break;
         case T_ISLET: off = tmp->R + 45.f; break;
-        case T_VILLAGE: off = tmp->R * 1.15f + 70.f; break;
-        default: off = tmp->R * 1.08f + 110.f; break;
+        case T_VILLAGE: off = tmp->R * 1.15f + 50.f; break;
+        default: off = tmp->R * 1.08f + 90.f; break;
         }
+        off = aside(type, sd, side, off, type == T_VOLCANO ? 0.75f : 1.f) + 12.f;
     }
     const float ix = hx + nrm.x * off * side, iz = hz + nrm.z * off * side;
     h.isl = makeIsland(type, ix, iz, sd, true, faceTo(ix, iz), type == T_VOLCANO ? 0.75f : 1.f);
-    if (type == T_ATOLL || type == T_CAY) {
-        // nothing tall right on the route: palms in the corridor go
-        auto& parts = h.isl->parts;
-        auto& ob = h.isl->obst;
-        auto nearRoute = [&](float x, float z) {
-            // the route here is nearly straight along the heading
-            const float rx = x - hx, rz = z - hz;
-            const float lat = std::fabs(rx * nrm.x + rz * nrm.z);
-            return lat < 16.f;
-        };
-        parts.erase(std::remove_if(parts.begin(), parts.end(), [&](const Part& p) { return p.mesh >= M_PALM0 && p.mesh <= M_PALM2 && nearRoute(p.in.a[0], p.in.a[2]); }), parts.end());
-        ob.erase(std::remove_if(ob.begin(), ob.end(), [&](const Obst& o) { return nearRoute(o.x, o.z); }), ob.end());
-    }
     islands.push_back(h.isl);
     const float L = h.isl->ext;
     if (orbit) {
@@ -1536,29 +1581,13 @@ void World::rebase(float dx, float dz) {
         for (Part& p : I->parts) { p.in.a[0] -= dx; p.in.a[2] -= dz; }
         for (Obst& o : I->obst) { o.x -= dx; o.z -= dz; }
         for (Light& l : I->lights) { l.p.x -= dx; l.p.z -= dz; }
+        for (Island::Shade& s : I->shades) { s.p.x -= dx; s.p.z -= dz; }
         for (vec3& p : I->shore) { p.x -= dx; p.z -= dz; }
         for (vec3& p : I->birdSpots) { p.x -= dx; p.z -= dz; }
     }
     for (RoutePt& p : pts) { p.x -= dx; p.z -= dz; }
     g_.x -= dx;
     g_.z -= dz;
-}
-
-bool World::mayFly(Island& I) const {
-    if (I.flies < 0) {
-        const float r = I.R * 1.8f + 30.f;
-        I.flies = I.type != T_ATOLL && (I.type != T_CAY || I.R > 24.f);
-        for (size_t i = 0; i < pts.size() && I.flies; i += 2) {
-            const float dx = pts[i].x - I.x, dz = pts[i].z - I.z;
-            if (dx * dx + dz * dz > r * r) continue;
-            // (its land, some thirty meters round the way: never one flown over, nor under)
-            for (int k = 0; k < 9 && I.flies; k++) {
-                const float a = (float)k * (TAU / 8.f), m = k < 8 ? 30.f : 0.f;
-                if (heightAt(I, dx + std::cos(a) * m, dz + std::sin(a) * m) > -0.7f) I.flies = 0;
-            }
-        }
-    }
-    return I.flies > 0;
 }
 
 const Hero* World::heroNear(double s, double ahead, double behind) const {
@@ -1625,20 +1654,22 @@ void World::fillSides(double toS) {
     while (sideS_ < toS && made < 3) {
         const uint32_t h = hashu((uint32_t)seed_ * 97u + (uint32_t)(sideS_ / 8.0));
         const double s = sideS_;
-        sideS_ += 380.0 + 220.0 * hashf(h);
+        sideS_ += 300.0 + 200.0 * hashf(h);
         bool orbit = false;
         for (const Hero& e : heroes) orbit = orbit || (e.orbit && s > e.s0 + 200.0 && s < e.s1);
         if (orbit || s < pts.front().s) continue;
         const RoutePt r = route(s);
-        const float K = 0.3f + 0.16f * hashf(h + 1u);
-        const float R = lerpf(240.f, 520.f, hashf(h * 31u + 1u)) * K; // (as makeIsland will have it)
-        const float off = R * 1.4f + 60.f + 70.f * hashf(h + 2u);
+        // (a small mountain with its cliffs, or, half of the time, a cay on its turquoise flats)
+        const bool cay = hashf(h + 7u) < (st_.dry ? 0.25f : 0.5f);
+        const float K = cay ? 1.15f : 0.3f + 0.16f * hashf(h + 1u);
+        const float R = (cay ? lerpf(18.f, 60.f, hashf(h * 31u + 1u)) * 2.6f : lerpf(240.f, 520.f, hashf(h * 31u + 1u))) * K; // (as makeIsland will have it, with a cay's flats)
+        const float off = R * (cay ? 0.8f : 1.4f) + (cay ? 40.f : 60.f) + 70.f * hashf(h + 2u);
         // (on its side, else on the other, where nothing stands)
         for (int k = 0; k < 2; k++) {
             const float side = (sideN_ + k) % 2 ? 1.f : -1.f;
             const float x = r.x - std::sin(r.head) * off * side, z = r.z + std::cos(r.head) * off * side;
             if (!clearOf(x, z, R * 1.35f + 40.f, true)) continue;
-            islands.push_back(makeIsland(T_VOLCANO, x, z, h, false, std::atan2(r.z - z, r.x - x), K));
+            islands.push_back(makeIsland(cay ? T_CAY : T_VOLCANO, x, z, h, false, std::atan2(r.z - z, r.x - x), K));
             sideN_ += k + 1;
             break;
         }

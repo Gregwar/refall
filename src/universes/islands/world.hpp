@@ -27,6 +27,8 @@ float noise2(float x, float y, uint32_t seed);
 float fbm2(float x, float y, uint32_t seed, int oct);
 float smooth01(float t);
 
+mat4 inverse(const mat4& m);
+
 struct Q { float x = 0, y = 0, z = 0, w = 1; };
 Q qAxis(const vec3& axis, float a);
 Q qMul(const Q& a, const Q& b);
@@ -36,7 +38,7 @@ inline Q qYaw(float a) { return qAxis(vec3(0, 1, 0), a); }
 // ---------------------------------------------------------------- meshes and materials
 enum Mesh {
     M_BOX, M_SPHERE, M_LUMP, M_CYL, M_CONE, M_FRUSTUM, M_DOME, M_GABLE, M_HIP, M_HULL, M_SAIL, M_JIB,
-    M_PALM0, M_PALM1, M_PALM2, M_BIRD, M_DOLPHIN, M_COUNT
+    M_PALM0, M_PALM1, M_PALM2, M_BIRD, M_ROCK, M_COUNT
 };
 enum Mat {
     MAT_RENDER, MAT_GLASS, MAT_DECK, MAT_WOOD, MAT_THATCH, MAT_POOL, MAT_PAINT, MAT_FOLIAGE, MAT_PALM, MAT_SAIL,
@@ -45,10 +47,12 @@ enum Mat {
 // One instance of a mesh: a = position, seed; b = scale, material; c = color, param; d = rotation.
 struct Inst { float a[4], b[4], c[4], d[4]; };
 Inst inst(int mat, const vec3& p, const vec3& s, const Q& q, const vec3& col, float param = 0.f, float seed = 0.f);
-struct Part { int mesh; Inst in; bool wet = false; }; // (wet: standing in the water beside the island)
+struct Part { int mesh; Inst in; };
 
 // The object meshes, built once: pos, normal, aux (part, along) per vertex (8 floats), unit sized.
 std::vector<float> buildMesh(int mesh);
+// A tube along points and radii added to such a mesh, its aux the part and, along it, from .. to.
+void addTube(std::vector<float>& v, const std::vector<vec3>& c, const std::vector<float>& r, int sides, float part, float from, float to);
 
 // ---------------------------------------------------------------- the variants' world style
 struct Style {
@@ -58,6 +62,7 @@ struct Style {
     bool dry;            // limestone (GOLDEN): olives and cypresses, white cube villages, narrow shelves, more cliffs
     bool thatch;         // atolls (CORAL): overwater bungalows on most villages, peaks in the atolls
     vec3 villageWalls[4];
+    vec3 sun;            // toward the sun (the islands' own shadows are worked out with their meshes)
     vec3 roof, hull[3], sailCol, canvas[3], accentWood;
 };
 
@@ -66,6 +71,14 @@ enum Type { T_VOLCANO, T_CAY, T_ATOLL, T_ISLET, T_VILLAGE, T_VILLA, T_COUNT };
 
 struct Obst { float x, z, r, top; };   // what stands above the terrain (the camera passes over it)
 struct Light { vec3 p; float size; vec3 col; int kind; }; // the lights at night (0 window, 1 lamp, 2 pool, 3 lighthouse)
+
+// A vertex of an island's grid (its place in it from its number): its height, its normal (x, z), its occlusion, the sun
+// it gets past the island's own relief, its materials.
+struct TerrainVert {
+    float h;
+    signed char nx, nz;
+    unsigned char ao, sun, sand, veg, rock, reef;
+};
 
 struct Island {
     int type = T_CAY;
@@ -78,16 +91,17 @@ struct Island {
     float cliffK = 0.5f, shelfW = 1.f;
     // the villa's pad (local, along the face): its center and half sizes, its height
     float padX = 0, padZ = 0, padA = 0, padHW = 0, padHD = 0, padH = 0;
-    // its cascades: from a point of its shore (the angle, the distance there, the height it leaves from), half as wide
-    // as w; always: off a cliff, there at any time (the others only pour while it flies)
-    struct Fall { float a, r, y, w, seed; bool always; };
+    // its cascades: from a point of its shore (the angle, the distance there, the height it leaves from), half as wide as w
+    struct Fall { float a, r, y, w, seed; };
     std::vector<Fall> falls;
+    vec3 sun{0, 1, 0};
     vec3 focus{0, 0, 0};               // the spot the camera turns to (world)
-    signed char flies = -1;            // whether it may leave the sea (0 when the route crosses it), -1 not looked at yet
     float top = 0;                     // the highest point (with the objects)
     std::vector<Part> parts;           // world coordinates
     std::vector<Obst> obst;
     std::vector<Light> lights;
+    struct Shade { vec3 p; float w, sx, sz, len, dark; };
+    std::vector<Shade> shades;         // the shadows of the trees standing alone: the foot, how wide, the ground's slope, how long, how dark
     std::vector<vec3> shore;           // points along the beach (the clears' lanterns)
     std::vector<vec3> birdSpots;       // where flocks rise from
     // GL (main thread only; freed through the graveyard, see takeGraveyard)
@@ -96,12 +110,11 @@ struct Island {
     int lod = -1;                      // the grid size uploaded (index into LOD_N), -1 none
     int want = -1, jobLod = -1;
     bool busy = false;
-    std::vector<float> ready;          // a finished mesh waiting for its upload
+    std::vector<TerrainVert> ready;    // a finished mesh waiting for its upload
     int readyLod = -1;
 };
 constexpr int LOD_COUNT = 5;
 constexpr int LOD_N[LOD_COUNT] = {33, 65, 129, 257, 385};
-constexpr int TERRAIN_FLOATS = 11;     // pos 3, normal 3, attr 4 (sand, vegetation, rock, reef), occlusion 1
 
 // The island's ground at a local point: its height and materials.
 struct Ground { float h, sand, veg, rock, reef; };
@@ -110,9 +123,8 @@ Ground groundAt(const Island& I, float lx, float lz);
 float cliffHeight(const Island& I);
 inline float heightAt(const Island& I, float lx, float lz) { return groundAt(I, lx, lz).h; }
 // The terrain grid of an island (N x N vertices over [-ext, ext]^2, local coordinates).
-std::vector<float> buildTerrain(const Island& I, int n);
-// The island's terrain as drawn at a local point: its grid at the level of detail uploaded (flat facets between
-// jittered vertices, which stand above the height function where it dips between them); -45 off the grid.
+std::vector<TerrainVert> buildTerrain(const Island& I, int n);
+// The island's terrain as drawn at a local point (its grid at the level of detail uploaded); -45 off the grid.
 float drawnHeight(const Island& I, float lx, float lz);
 
 // ---------------------------------------------------------------- the route and the archipelago
@@ -148,8 +160,6 @@ public:
     static float solidAmong(const std::vector<const Island*>& list, float x, float z);
     // Moves everything by (-dx, -dz) (the camera stays near the origin).
     void rebase(float dx, float dz);
-    // Whether an island may rise off the sea: nowhere over the route.
-    bool mayFly(Island& I) const;
     const Hero* heroNear(double s, double ahead, double behind) const;
     std::shared_ptr<Island> nearestIsland(const vec3& p, float maxDist) const;
 
@@ -195,13 +205,16 @@ private:
     std::mutex mu_;
     std::condition_variable cv_;
     std::deque<Job> jobs_;
-    std::vector<std::pair<std::shared_ptr<Island>, std::pair<int, std::vector<float>>>> done_;
+    std::vector<std::pair<std::shared_ptr<Island>, std::pair<int, std::vector<TerrainVert>>>> done_;
     bool quit_ = false;
     void work();
 };
 
 // The GL buffers of the islands gone (an island may be released on any thread): the main thread frees them.
 void takeGraveyard(std::vector<unsigned>& vaos, std::vector<unsigned>& vbos);
+
+// The small repeating textures: the noises, the ripples, the crowns, the light's net (textures.cpp).
+void bakeTextures(unsigned tex[4]);
 
 // Builds an island's content (palms, trees, its villa, village, bungalows, lighthouse...) and its obstacles.
 void furnish(Island& I, const Style& st);

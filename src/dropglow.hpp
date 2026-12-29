@@ -35,6 +35,7 @@ struct WellEdge {
     bool shaft = false;
     int steps = 0;
     bool one = false; // the light goes paler, or deeper, all round: a scenery that is both light and dark, or a pale mid-tone
+    bool pale = false; // (with one) paler always: a dark well before a bright scenery, a deeper light would be lost against it
 };
 WellEdge wellEdge(const char* universe);
 
@@ -75,7 +76,7 @@ private:
     float way_[9] = {}, side_[9] = {}, pane_ = 0.f; // which way it goes there (-1 deeper .. 1 paler), eased; the well's luma
     float whole_ = 1.f, mean_ = 0.f, one_ = 0.f;   // the way of the whole, and as it is held all round (WellEdge::one)
     bool fresh_ = true;
-    void ways(const Ground& g, bool one);
+    void ways(const Ground& g, bool one, bool pale);
     float dt_ = 0.f;
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0;
 };
