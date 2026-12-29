@@ -10,8 +10,8 @@
 // Shots: {"u": "id[:VARIANT]", "len": "4bars" | "6beats" (fixed) or "weight": 2 (a share of what is left),
 //         "start": anchor (pins where the shot begins), "fade_in": "1bar" (from black), "env": {...}, "seed": N}.
 // "accelerate": R makes a chapter's first shots R times longer than its last ones (whole grid units).
-// With "cover_all": true, a chapter with "fill": true also gets every enabled universe that no chapter names (in
-// `fill_order`, then in registry order), so all of them appear and a new universe shows up without editing this file.
+// With "cover_all": true, a chapter with "fill": true also gets every enabled world that no chapter names (in
+// `fill_order`, then in registry order), so all of them appear and a new world shows up without editing this file.
 {
   "song": "ytdl:9Sh9ZSecyFU",
   "song_title": "callah x Laura Brehm - skyline",
@@ -20,7 +20,7 @@
   "seed": 2026,
   "max_mb": 29.5,
   "min_shot": "1bar",
-  // false: only the universes the chapters name (true: every enabled universe, the ones no chapter names added to
+  // false: only the worlds the chapters name (true: every enabled world, the ones no chapter names added to
   // the "fill" chapter)
   "cover_all": false,
   // the play speeds up over the video, from the first shot to the last one: the autoplay's pace (x the clip's calm
@@ -40,11 +40,11 @@
   // overrides it, "clear": null turns it off
   "clear": {"tries": 12, "pick_of": 3, "lead": 0.4, "tail": 0.8},
 
-  // The environment of every shot (the game's test hooks): progression universes on their 50-line reference
+  // The environment of every shot (the game's test hooks): progression worlds on their 50-line reference
   // scale, a short warm-up started on a played-in stack.
   "env": {"REFALL_SCENE_LINES": "50", "REFALL_WARMUP": "10", "REFALL_CLIP_FILL": "1"},
-  // Per universe, wherever it appears (a shot's own env overrides it): a nice stage of the progression ones.
-  "universe_env": {
+  // Per world, wherever it appears (a shot's own env overrides it): a nice stage of the progression ones.
+  "world_env": {
     "gianttree": {"REFALL_GIANTTREE_LINES": "16"},
     "megacity": {"REFALL_MEGACITY_LINES": "14"},
     "orbital": {"REFALL_ORBITAL_LINES": "26"},
@@ -75,13 +75,13 @@
 
     // the intro and the verse: light in the dark and crafts, fading in from black
     {"id": "discover", "end": "drop:1 - 1bar",
-     "card": {"text": "Discover many universes", "bars": 2, "enabled": false},
+     "card": {"text": "Discover many worlds", "bars": 2, "enabled": false},
      "grid": "bar", "fill": true,
      "shots": [{"u": "lanterns", "fade_in": "1bar", "env": {"REFALL_CLIP_FILL": "0"},
                 "clear": {"tries": 12, "pick_of": 3, "lead": 0.4, "tail": 0.8, "quad": false}}, {"u": "origami"}, {"u": "rainy"}, {"u": "sonar"},
                {"u": "pixel:PINE DUSK"}, {"u": "topography:CYANOTYPE"}]},
 
-    // a bar before the first drop, a universe that reacts to it: the drop lands on it
+    // a bar before the first drop, a world that reacts to it: the drop lands on it
     {"id": "listen", "end": "drop:1 + 2bars",
      "card": {"text": "Listen to your music", "len": "6beats", "enabled": false},
      "grid": "bar",

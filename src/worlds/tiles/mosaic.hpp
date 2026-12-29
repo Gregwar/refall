@@ -57,7 +57,7 @@ struct Tessera {
     int idx = 0;
 };
 
-// Where things are (board units), so the universe can aim at them.
+// Where things are (board units), so the world can aim at them.
 struct Layout {
     bool sides = false;     // the side panels hold medallions (wide enough screens)
     vec2 med[2];            // medallion centers

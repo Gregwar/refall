@@ -3,7 +3,7 @@
 // a row, each a song at a velocity fixed by the campaign data, data/campaign.tsv), the player's campaign progress
 // (levels beaten, zones cleared and best scores, per difficulty, saved in the user data folder) and a run through it.
 //
-// The player knows LEVELS alone: one song in its universe each, numbered through the whole voyage (1 .. 60). The data and
+// The player knows LEVELS alone: one song in its world each, numbered through the whole voyage (1 .. 60). The data and
 // the save files put them in groups (4 in the shipped campaign), which the code calls zones, or "stages", with a level's
 // "song" its place in its zone. Everything here counts from 0.
 #include <cstdint>
@@ -29,7 +29,7 @@ float expertVelocity(float hard);
 struct CampaignSong {
     std::string id;       // YouTube video id
     std::string title;
-    std::string universe; // "NAME" or "NAME:VARIANT" (as --universe takes it)
+    std::string world; // "NAME" or "NAME:VARIANT" (as --world takes it)
     float level[DIFF_COUNT] = {1, 1, 1, 1, 1}; // the velocity (1 .. Game::MAX_VELOCITY, may be fractional; MASTER: the top)
     std::string entry() const { return "ytdl:" + id + "\t" + title; } // a library entry
 };
@@ -52,7 +52,7 @@ public:
     int levelAt(int zone, int song = 0) const;                   // the level at a zone's place
     int zoneSize(int zone) const { return (int)stages_[zone].songs.size(); }
     const std::string& source() const { return source_; }
-    // Universes the data names that the game doesn't know are printed by load() and replaced by a picked universe.
+    // Worlds the data names that the game doesn't know are printed by load() and replaced by a picked world.
 private:
     bool parse(const std::string& text);
     std::vector<CampaignStage> stages_;

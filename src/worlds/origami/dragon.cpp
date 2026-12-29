@@ -8,8 +8,8 @@
 #include <cmath>
 
 #include "layout.hpp"
-#include "universes/origami/origami.hpp"
-#include "universes/origami/papers.hpp"
+#include "worlds/origami/origami.hpp"
+#include "worlds/origami/papers.hpp"
 
 using namespace origami;
 
@@ -19,7 +19,7 @@ float hash1(int i) { const float s = std::sin(i * 127.1f + 3.7f) * 43758.5453f; 
 constexpr float HIT = 0.16f, LEAVE = 1.0f; // seconds
 } // namespace
 
-void OrigamiUniverse::Spring::step(float to, float freq, float damp, float dt) {
+void OrigamiWorld::Spring::step(float to, float freq, float damp, float dt) {
     const float w = TAU * freq;
     for (int i = 0; i < 4; i++) {
         v += (w * w * (to - x) - 2.f * damp * w * v) * dt * 0.25f;
@@ -28,14 +28,14 @@ void OrigamiUniverse::Spring::step(float to, float freq, float damp, float dt) {
 }
 
 // The section's own clock: its beats and bars, and what moves with them.
-void OrigamiUniverse::dropStart() {
+void OrigamiWorld::dropStart() {
     drop_ = Drop();
     drop_.on = true;
     drop_.bars = 1;
     drop_.kick.v = 9.f;
 }
 
-void OrigamiUniverse::dropUpdate(const MusicState& m, float dt) {
+void OrigamiWorld::dropUpdate(const MusicState& m, float dt) {
     Drop& s = drop_;
     if (!s.on || dt <= 0.f) return;
     s.t += dt;
@@ -62,7 +62,7 @@ void OrigamiUniverse::dropUpdate(const MusicState& m, float dt) {
 }
 
 // Its body along its way, from the head back: a bellows of pleats, a crest, a head folded from a few sheets.
-void OrigamiUniverse::drawDragon(const Dragon& d) {
+void OrigamiWorld::drawDragon(const Dragon& d) {
     const Drop& s = drop_;
     const VariantDef& D = VARIANTS[variant_];
     const vec3 back = d.back, belly = d.belly, fin = d.fin, core = lin(D.core);
@@ -165,7 +165,7 @@ void OrigamiUniverse::drawDragon(const Dragon& d) {
     }
 }
 
-void OrigamiUniverse::buildDrop() {
+void OrigamiWorld::buildDrop() {
     glow_ = sunGlow_ = vec3(0.f);
     if (!drop_.on || bare_) return;
     const Drop& s = drop_;

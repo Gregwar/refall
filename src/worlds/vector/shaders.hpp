@@ -224,7 +224,7 @@ void main() { frag = uColor; }
 )";
 
 // The glass: the picture and its glow exposed, the curved face, faint scan lines, the tube switching on and off, the
-// bridge of a change of universe.
+// bridge of a change of world.
 inline const char* COMPOSITE_FS = R"(#version 330 core
 in vec2 vUv;
 uniform sampler2D uAccum, uBloom;

@@ -36,7 +36,7 @@
 // (most culled in the vertex shader: not yet born, or far under a pixel), the visible mushrooms turned on a lathe
 // (~4.5k triangles each), a few thousand puffs and billboards, clouds; a quarter-resolution bloom; the stars, the veil,
 // the pieces and the lettering at full resolution. Nothing is uploaded while the network grows (one upload a game).
-#include "universes/mycelium/mycelium.hpp"
+#include "worlds/mycelium/mycelium.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -45,21 +45,21 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/mycelium/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/mycelium/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Josefin Sans (light labels, regular numbers) and Yrsa Italic (the song, the notices), SIL Open Font License, see
 // OFL-JosefinSans.txt and OFL-Yrsa.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/mycelium/JosefinSans-Light.ttf.inc"
+#include "worlds/mycelium/JosefinSans-Light.ttf.inc"
 };
 const unsigned char FONT_CAPSB[] = {
-#include "universes/mycelium/JosefinSans-Regular.ttf.inc"
+#include "worlds/mycelium/JosefinSans-Regular.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/mycelium/Yrsa-Italic.ttf.inc"
+#include "worlds/mycelium/Yrsa-Italic.ttf.inc"
 };
 
 namespace shaders = mycelium_shaders;
@@ -147,7 +147,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = MyceliumUniverse::Palette;
+using Palette = MyceliumWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -251,7 +251,7 @@ CamPose cameraFor(float G, float aspect, float wobble, float spin = 0.f) {
 // Setup
 // =====================================================================================================
 
-bool MyceliumUniverse::init(int width, int height) {
+bool MyceliumWorld::init(int width, int height) {
     if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash", "hash3");
     progSky_ = compileWorld(ugl::FULLSCREEN_VS, shaders::SKY_FS, "mycelium sky");
     progThread_ = compileWorld(shaders::THREAD_VS, shaders::THREAD_FS, "mycelium thread");
@@ -345,7 +345,7 @@ bool MyceliumUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void MyceliumUniverse::resize(int width, int height) {
+void MyceliumWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     aspect_ = (float)width_ / height_;
@@ -356,16 +356,16 @@ void MyceliumUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
     // the sky at a reduced resolution (at most 720 lines), with its depth
-    const int sh = std::max(180, std::min(gfx::effectsLow() ? 540 : 720, (int)(worldLines(height_) * 0.66f)));
+    const int sh = std::max(180, std::min(gfx::effectsLow() ? 540 : 720, (int)(sceneHeight(height_) * 0.66f)));
     const int sw = std::max(320, (int)std::lround((float)sh * width_ / height_));
     skyT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     skyT_.attachDepthTexture();
     // the meshes: multisampled (4x) at the full resolution, up to 1440 lines
-    const int wh = std::max(180, std::min(1440, worldLines(height_)));
+    const int wh = std::max(180, std::min(1440, sceneHeight(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     msT_.create(ww, wh, 4);
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    if (worldSplit() > 1) worldT_.attachDepthTexture();
+    if (sceneSplit() > 1) worldT_.attachDepthTexture();
     split_.reset();
     // the bloom from the sky's resolution / 4, as before
     bloomA_.create(std::max(16, sw / 4), std::max(16, sh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -375,7 +375,7 @@ void MyceliumUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-MyceliumUniverse::~MyceliumUniverse() {
+MyceliumWorld::~MyceliumWorld() {
     lattice_.destroy();
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     msT_.destroy();
@@ -393,7 +393,7 @@ MyceliumUniverse::~MyceliumUniverse() {
 // The world: the network, the mushrooms, the ground cover, the village, the clouds
 // =====================================================================================================
 
-void MyceliumUniverse::uploadNet() {
+void MyceliumWorld::uploadNet() {
     net_ = buildMycNet(netSeed_);
     glBindBuffer(GL_ARRAY_BUFFER, threadVbo_);
     glBufferData(GL_ARRAY_BUFFER, net_.seg.size() * sizeof(float), net_.seg.data(), GL_STATIC_DRAW);
@@ -407,7 +407,7 @@ void MyceliumUniverse::uploadNet() {
 // before, at about half the network's reach, where the camera will see it in the open beside the well; each a third of
 // the network's reach tall when it bursts up (capped at some 60 km: then glowing pins all over the globe), with two or
 // three smaller ones at its foot.
-void MyceliumUniverse::planMushrooms() {
+void MyceliumWorld::planMushrooms() {
     shrooms_ = formShrooms_;
     Rng r(netSeed_ ^ 0x5A00ull);
     if (net_.sites.empty()) return;
@@ -477,20 +477,20 @@ void MyceliumUniverse::planMushrooms() {
 }
 
 // The height: it bursts up when born, then keeps growing (some 2.6 times taller over the next scales).
-float MyceliumUniverse::shroomHeight(const Mushroom& m, float G) const {
+float MyceliumWorld::shroomHeight(const Mushroom& m, float G) const {
     const float e = (G - m.g) / 0.45f;
     if (e < -0.3f) return 0.f;
     const float rise = smoothstepf(-0.3f, 0.35f, e);
     return m.h0 * rise * (1.f + 2.2f * smoothstepf(0.f, 3.5f, G - m.g));
 }
-float MyceliumUniverse::shroomOpen(const Mushroom& m, float G) const {
+float MyceliumWorld::shroomOpen(const Mushroom& m, float G) const {
     const float o = smoothstepf(0.05f, 1.f, (G - m.g) / 0.45f);
     return o * (1.f + 0.18f * std::sin(o * PI));
 }
 
 // Ground cover at every scale, around the spore: dew drops and moss sprigs with their capsules, moss cushions and
 // pebbles, grass tufts, bushes, trees; each scale is shown while it is a sensible size on screen.
-void MyceliumUniverse::buildFlora() {
+void MyceliumWorld::buildFlora() {
     plants_.clear();
     formShrooms_.clear();
     formShown_.clear();
@@ -550,7 +550,7 @@ void MyceliumUniverse::buildFlora() {
 // The forms on the left of the view, one every 0.45 e-fold of growth, each placed where the camera will see it beside the
 // scores, at that scale: it comes in from the edge as the view pulls back, and withdraws before it would pass behind the
 // scores (formShown). A stone, ferns, a few mushrooms of their own, the foot of a great trunk, a grove.
-void MyceliumUniverse::buildForms() {
+void MyceliumWorld::buildForms() {
     Rng r(0xF0A5ull);
     auto at = [&](float G, float sx, float sy, float& x, float& z) { // the ground there on the screen; meters a half screen there
         const CamPose c = cameraFor(G, 16.f / 9.f, 0.f);
@@ -612,7 +612,7 @@ void MyceliumUniverse::buildForms() {
     }
 }
 
-void MyceliumUniverse::buildClouds() {
+void MyceliumWorld::buildClouds() {
     Rng r(0xC10Dull);
     clouds_.clear();
     const int near = 9, mid = 34, all = 70;
@@ -641,7 +641,7 @@ void MyceliumUniverse::buildClouds() {
 // Camera
 // =====================================================================================================
 
-void MyceliumUniverse::updateCamera(float dt) {
+void MyceliumWorld::updateCamera(float dt) {
     if (gc_ < -50.f) { gc_ = g_; gcVel_ = 0.f; }
     {
         // a critically damped spring, slower than the growth's: the network spurts out, the camera follows
@@ -690,7 +690,7 @@ void MyceliumUniverse::updateCamera(float dt) {
 
 // A wave of light out from the spore, leaving the color `tint` behind it (-1: the variant's own); false: all four on
 // their way (the caller tries again).
-bool MyceliumUniverse::launchWave(float amp, int tint) {
+bool MyceliumWorld::launchWave(float amp, int tint) {
     Wave& w = waves_[waveNext_];
     if (w.paint) return false;
     w = {std::min(std::log(camD_ * 0.012f), g_ - 3.4f), amp, true, tint};
@@ -698,7 +698,7 @@ bool MyceliumUniverse::launchWave(float amp, int tint) {
     return true;
 }
 // The network's color at a distance (as the shaders' tintAt), `own` where no wave left another; mix: its place in the pair.
-vec3 MyceliumUniverse::tintAt(float lr, float mix, const vec3& own) const {
+vec3 MyceliumWorld::tintAt(float lr, float mix, const vec3& own) const {
     auto of = [&](int t) {
         if (t < 0) return own;
         const auto& p = TINTS[wrapV(variant_)][t % 3];
@@ -712,14 +712,14 @@ vec3 MyceliumUniverse::tintAt(float lr, float mix, const vec3& own) const {
     return c;
 }
 
-float MyceliumUniverse::waveLight(float lr) const {
+float MyceliumWorld::waveLight(float lr) const {
     float s = 0.f;
     for (const Wave& w : waves_)
         if (w.amp > 0.f) s += w.amp * std::exp(-sq((lr - w.q + 0.1f) / (lr > w.q - 0.1f ? 0.12f : 0.4f)));
     return s;
 }
 
-vec2 MyceliumUniverse::toBoard(const vec3& w) const {
+vec2 MyceliumWorld::toBoard(const vec3& w) const {
     const vec4 c = vp3_ * vec4(w - eye_, 1.f);
     if (c.w <= 1e-12f) return V(viewC_.x + viewH_.x, viewC_.y);
     return V(viewC_.x + c.x / c.w * viewH_.x, viewC_.y + c.y / c.w * viewH_.y);
@@ -729,7 +729,7 @@ vec2 MyceliumUniverse::toBoard(const vec3& w) const {
 // Song, level
 // =====================================================================================================
 
-void MyceliumUniverse::setSong(const SongLook& t, float seconds) {
+void MyceliumWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -751,7 +751,7 @@ void MyceliumUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void MyceliumUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void MyceliumWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -772,16 +772,16 @@ void MyceliumUniverse::setLevel(int level, float energy, float seconds, float im
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void MyceliumUniverse::drop(float strength) {
+void MyceliumWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.4f + 0.4f * strength);
 }
 
-void MyceliumUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.25f * strength); }
+void MyceliumWorld::refresh(float strength) { swell_ = std::max(swell_, 0.25f * strength); }
 
-vec2 MyceliumUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 MyceliumWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints MyceliumUniverse::hints() const {
+TransitionHints MyceliumWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.skyTop, p.mist, 0.5f);
@@ -796,7 +796,7 @@ TransitionHints MyceliumUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void MyceliumUniverse::syncIds(const Game& g) {
+void MyceliumWorld::syncIds(const Game& g) {
     bool ok = true;
     for (int y = 0; y < Game::H && ok; y++)
         for (int x = 0; x < Game::W; x++)
@@ -826,12 +826,12 @@ void MyceliumUniverse::syncIds(const Game& g) {
         }
 }
 
-void MyceliumUniverse::addMote(const Mote& m) {
+void MyceliumWorld::addMote(const Mote& m) {
     if ((int)motes_.size() >= MAX_MOTES) return;
     motes_.push_back(m);
 }
 
-void MyceliumUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void MyceliumWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -947,12 +947,12 @@ void MyceliumUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void MyceliumUniverse::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase) {
+void MyceliumWorld::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, 0.f, 0.f}});
 }
 
-void MyceliumUniverse::buildBoard(const Game& g) {
+void MyceliumWorld::buildBoard(const Game& g) {
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
@@ -1043,7 +1043,7 @@ void MyceliumUniverse::buildBoard(const Game& g) {
     }
 }
 
-void MyceliumUniverse::sprite(vec2 p, float size, const vec3& col, float alpha) {
+void MyceliumWorld::sprite(vec2 p, float size, const vec3& col, float alpha) {
     if (alpha <= 0.004f || size <= 0.f) return;
     sprites_.push_back({{p.x, p.y, size, 0.f}, {col.x, col.y, col.z, alpha}});
 }
@@ -1052,7 +1052,7 @@ void MyceliumUniverse::sprite(vec2 p, float size, const vec3& col, float alpha) 
 // The HUD
 // =====================================================================================================
 
-void MyceliumUniverse::drawHud(const std::vector<HudRect>& panels) {
+void MyceliumWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -1074,7 +1074,7 @@ void MyceliumUniverse::drawHud(const std::vector<HudRect>& panels) {
 // weight, the song, the variant and the notices in Yrsa italics; each line on a soft halo of the night's veil, in a
 // glow of its ink. The inks are the scene's (linear), toned as the post tones the scene: dimmed, their highlights
 // rolled off, to sRGB.
-void MyceliumUniverse::hudLine(const HudText& h, text::Line& out) {
+void MyceliumWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* caps = text::font(FONT_CAPS);
     text::Font* capsB = text::font(FONT_CAPSB);
     text::Font* ital = text::font(FONT_ITAL);
@@ -1095,10 +1095,10 @@ void MyceliumUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in spaced capitals, the variant in italics after it, a little higher
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         size_t n = 1;
         while (n < var.size() && ((unsigned char)var[n] & 0xC0) == 0x80) n++;
         if (!var.empty()) var = var.substr(0, n) + text::lower(var.substr(n));
@@ -1144,9 +1144,9 @@ void MyceliumUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
+void MyceliumWorld::render(const Frame& f, GLuint fbo) {
     if (lattice_.tex2) lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1665,7 +1665,7 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
 
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     // =========================================================== the world (the sky at a reduced resolution, the meshes
     // multisampled at the full resolution)
     // the macro start: the background out of focus (a thicker mist behind the tuft, a soft tree line and moon, few
@@ -1950,7 +1950,7 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
     glDepthFunc(GL_LESS);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    msT_.resolve(worldT_, worldSplit() > 1);
+    msT_.resolve(worldT_, sceneSplit() > 1);
 
     // ---- The bloom (the sky's resolution / 4, its taps as far apart as before).
     bloomA_.bind();
@@ -1979,7 +1979,7 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrScene(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, split_.tex(bloomA_));
@@ -2056,10 +2056,10 @@ void MyceliumUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_mycelium() {
-    static const UniverseEntry e{
+const WorldEntry& world_mycelium() {
+    static const WorldEntry e{
         "MYCELIUM", "a glowing fungal network growing over the forest floor at night, from a single spore among the moss until it wraps the Earth in light",
-        [] { return std::unique_ptr<Universe>(new MyceliumUniverse()); },
+        [] { return std::unique_ptr<World>(new MyceliumWorld()); },
         // Fits most songs; darker, denser ones a little better.
         [](const SongLook& l) { return 0.85f + 0.2f * (1.f - l.brightness) + 0.1f * l.density; },
         [] {

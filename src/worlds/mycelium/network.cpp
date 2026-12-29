@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universes/mycelium/mycelium.hpp"
+#include "worlds/mycelium/mycelium.hpp"
 
 namespace {
 

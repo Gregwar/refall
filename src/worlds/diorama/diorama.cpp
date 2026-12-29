@@ -4,9 +4,9 @@
 // up (the setup), and pulls back up there as the light goes (the teardown).
 //
 // Layout contract: the camera is a long lens, slightly elevated and turned, framing the whole island; the well
-// stays near the layout's rectangle, and while a change of universe runs the camera glides to the layout's front
-// view (same pixels for the well as every other universe) and back.
-#include "universes/diorama/diorama.hpp"
+// stays near the layout's rectangle, and while a change of world runs the camera glides to the layout's front
+// view (same pixels for the well as every other world) and back.
+#include "worlds/diorama/diorama.hpp"
 
 #include <cstddef>
 #include <cstdio>
@@ -15,14 +15,14 @@
 
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universes/diorama/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/diorama/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Comfortaa Bold (SIL Open Font License, see OFL-Comfortaa.txt beside this file).
 const unsigned char FONT_TTF[] = {
-#include "universes/diorama/Comfortaa-Bold.ttf.inc"
+#include "worlds/diorama/Comfortaa-Bold.ttf.inc"
 };
 namespace shaders = diorama_shaders;
 
@@ -465,11 +465,11 @@ void cellsMin(const int (*k)[2], int& minx, int& miny) {
 
 // =========================================================================================================
 
-GLuint DioramaUniverse::compile(const char* vs, const char* fs, const char* name) {
+GLuint DioramaWorld::compile(const char* vs, const char* fs, const char* name) {
     return ugl::program(vs, fs, name);
 }
 
-bool DioramaUniverse::init(int width, int height) {
+bool DioramaWorld::init(int width, int height) {
     using namespace shaders;
     const std::string V = "#version 330 core\n", D = "#version 330 core\n#define DEPTH_ONLY\n";
     progBlock_ = compile((V + BLOCK_VS).c_str(), (V + COMMON + BLOCK_FS).c_str(), "block");
@@ -559,7 +559,7 @@ bool DioramaUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void DioramaUniverse::uploadWorld(Mesh& m, const std::vector<float>& v) {
+void DioramaWorld::uploadWorld(Mesh& m, const std::vector<float>& v) {
     glGenVertexArrays(1, &m.vao);
     glGenBuffers(1, &m.vbo);
     glBindVertexArray(m.vao);
@@ -575,7 +575,7 @@ void DioramaUniverse::uploadWorld(Mesh& m, const std::vector<float>& v) {
     m.count = (int)(v.size() / 9);
 }
 
-void DioramaUniverse::uploadInstMesh(Mesh& m, const std::vector<float>& v) {
+void DioramaWorld::uploadInstMesh(Mesh& m, const std::vector<float>& v) {
     glGenVertexArrays(1, &m.vao);
     glGenBuffers(1, &m.vbo);
     glBindVertexArray(m.vao);
@@ -597,7 +597,7 @@ void DioramaUniverse::uploadInstMesh(Mesh& m, const std::vector<float>& v) {
 
 // The static world: the island, the clay tower holding the well, two steles for the previews, distant layered
 // hills; trees and rocks are separate props (they regrow when the landscape changes).
-void DioramaUniverse::buildWorld() {
+void DioramaWorld::buildWorld() {
     // ---- Island: an elliptical low-poly mound: grass top, a soft bank, a sand beach sloping under the water.
     {
         std::vector<float> v;
@@ -803,13 +803,13 @@ void DioramaUniverse::buildWorld() {
     }
 }
 
-void DioramaUniverse::resize(int width, int height) {
+void DioramaWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     createTargets();
 }
 
-void DioramaUniverse::destroyTargets() {
+void DioramaWorld::destroyTargets() {
     if (!msFbo_) return;
     glDeleteFramebuffers(1, &msFbo_);
     glDeleteRenderbuffers(1, &msColor_);
@@ -824,7 +824,7 @@ void DioramaUniverse::destroyTargets() {
     msFbo_ = 0;
 }
 
-DioramaUniverse::~DioramaUniverse() {
+DioramaWorld::~DioramaWorld() {
     destroyTargets();
     for (GLuint p : {progBlock_, progWorld_, progBlockDepth_, progWorldDepth_, progSky_, progWater_, progSprite_, progDown_,
                      progBlur_, progComp_, progPanel_})
@@ -841,7 +841,7 @@ DioramaUniverse::~DioramaUniverse() {
     glDeleteFramebuffers(1, &shadowFbo_);
 }
 
-void DioramaUniverse::createTargets() {
+void DioramaWorld::createTargets() {
     destroyTargets();
     glGenFramebuffers(1, &msFbo_);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
@@ -894,7 +894,7 @@ void DioramaUniverse::createTargets() {
 // Scenes: the light moves to the new time of day; a new song's landscape blends in and its trees regrow.
 
 // The song picks the place (variant); the phase picks the time of day.
-void DioramaUniverse::setSong(const SongLook& look, float seconds) {
+void DioramaWorld::setSong(const SongLook& look, float seconds) {
     seed_ = look.seed;
     int v = look.variant >= 0 ? look.variant % VARIANT_COUNT : variantOf(look);
     if (look.variant < 0 && v == look.avoidVariant) v = (v + 1 + (int)(look.seed % (VARIANT_COUNT - 1))) % VARIANT_COUNT;
@@ -908,7 +908,7 @@ void DioramaUniverse::setSong(const SongLook& look, float seconds) {
     startLight(todOf(level_, energy_), v, seconds, 0.f);
 }
 
-void DioramaUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void DioramaWorld::setLevel(int level, float energy, float seconds, float impact) {
     level_ = level;
     if (level < 2) inDrop_ = false;
     energy_ = energy;
@@ -923,16 +923,16 @@ void DioramaUniverse::setLevel(int level, float energy, float seconds, float imp
 }
 
 // The drop's first downbeat: the sun comes back low over the place, a dusk for the whole drop.
-void DioramaUniverse::drop(float strength) {
+void DioramaWorld::drop(float strength) {
     if (level_ >= 2) inDrop_ = true;
     gust_ = std::max(gust_, saturate(strength));
 }
 
 // A new section or a level up: a breath of wind.
-void DioramaUniverse::refresh(float strength) { gust_ = std::max(gust_, 0.5f * saturate(strength)); }
+void DioramaWorld::refresh(float strength) { gust_ = std::max(gust_, 0.5f * saturate(strength)); }
 
 // The light moves to the new time of day; a new landscape blends in and its trees regrow.
-void DioramaUniverse::startLight(float tod, int world, float seconds, float impact) {
+void DioramaWorld::startLight(float tod, int world, float seconds, float impact) {
     // Start from wherever the light is now (a transition can be retargeted midway without a jump).
     const float m = smoothstepf(0.f, 1.f, transT_);
     todFrom_ = tod_;
@@ -949,12 +949,12 @@ void DioramaUniverse::startLight(float tod, int world, float seconds, float impa
     }
 }
 
-vec3 DioramaUniverse::cellPos(float x, float y) const { return layout::cellPos(x, y); }
+vec3 DioramaWorld::cellPos(float x, float y) const { return layout::cellPos(x, y); }
 
-vec2 DioramaUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 DioramaWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
 // From afar: the day sky over pale clay, warm brown ink (the HUD's), the variant's T piece as the accent.
-TransitionHints DioramaUniverse::hints() const {
+TransitionHints DioramaWorld::hints() const {
     const Variant& V = VARIANTS[worldTo_];
     TransitionHints h;
     h.background = lerp(hex(V.sky[1][1]), hex(V.c[S_TOWER]), 0.4f);
@@ -973,7 +973,7 @@ TransitionHints DioramaUniverse::hints() const {
 // ---------------------------------------------------------------------------------------------------------
 // Effects.
 
-void DioramaUniverse::spawnDust(vec3 pos, vec3 dir, int n, float strength) {
+void DioramaWorld::spawnDust(vec3 pos, vec3 dir, int n, float strength) {
     for (int i = 0; i < n && parts_.size() < 3000; i++) {
         Particle p;
         p.kind = 0;
@@ -992,7 +992,7 @@ void DioramaUniverse::spawnDust(vec3 pos, vec3 dir, int n, float strength) {
     }
 }
 
-void DioramaUniverse::addRipple(float x, float z, float strength) {
+void DioramaWorld::addRipple(float x, float z, float strength) {
     if (ripples_.size() >= 16) {
         size_t oldest = 0;
         for (size_t i = 1; i < ripples_.size(); i++)
@@ -1002,7 +1002,7 @@ void DioramaUniverse::addRipple(float x, float z, float strength) {
     ripples_.push_back({x, z, 0.f, strength});
 }
 
-void DioramaUniverse::splash(vec3 pos, float strength) {
+void DioramaWorld::splash(vec3 pos, float strength) {
     addRipple(pos.x, pos.z, strength);
     for (int i = 0; i < 7 && parts_.size() < 3000; i++) {
         Particle p;
@@ -1021,7 +1021,7 @@ void DioramaUniverse::splash(vec3 pos, float strength) {
     }
 }
 
-void DioramaUniverse::spawnBody(vec3 pos, int type, vec3 vel, float delay, float spin, float life) {
+void DioramaWorld::spawnBody(vec3 pos, int type, vec3 vel, float delay, float spin, float life) {
     if (bodies_.size() >= 400) return;
     Body b;
     b.pos = pos;
@@ -1039,13 +1039,13 @@ void DioramaUniverse::spawnBody(vec3 pos, int type, vec3 vel, float delay, float
     bodies_.push_back(b);
 }
 
-void DioramaUniverse::levelUp() {
+void DioramaWorld::levelUp() {
     rings_.push_back({0.f, 1.5f});
     birdTimer_ = 0.f;
     gust_ = std::max(gust_, 0.6f);
 }
 
-void DioramaUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void DioramaWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock:
     case GameEvent::Fill: {
@@ -1199,7 +1199,7 @@ void DioramaUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // ---------------------------------------------------------------------------------------------------------
 // Light of the moment.
 
-void DioramaUniverse::computeEnv(float dt, const MusicState& music) {
+void DioramaWorld::computeEnv(float dt, const MusicState& music) {
     // Time of day, eased along the transition: the sun sweeps.
     transT_ = std::min(1.f, transT_ + dt / std::max(0.01f, transDur_));
     const float m = smoothstepf(0.f, 1.f, transT_);
@@ -1276,7 +1276,7 @@ void DioramaUniverse::computeEnv(float dt, const MusicState& music) {
 
 // ---------------------------------------------------------------------------------------------------------
 
-void DioramaUniverse::simulate(const Game& game, const MusicState& music, float dt) {
+void DioramaWorld::simulate(const Game& game, const MusicState& music, float dt) {
     // The bonus slows the world down with the game.
     const float wdt = dt * lerpf(1.f, 0.35f, night_);
     worldTime_ += wdt;
@@ -1429,7 +1429,7 @@ void DioramaUniverse::simulate(const Game& game, const MusicState& music, float 
 // ---------------------------------------------------------------------------------------------------------
 // What to draw this frame: blocks (board, piece, ghost, previews, tumbling bodies), sprites.
 
-void DioramaUniverse::collect(const Game& g, const MusicState& music, double time) {
+void DioramaWorld::collect(const Game& g, const MusicState& music, double time) {
     solid_.clear();
     ghost_.clear();
     sprites_.clear();
@@ -1440,7 +1440,7 @@ void DioramaUniverse::collect(const Game& g, const MusicState& music, double tim
 
 // The pieces of the stack: a cell not seen locked (or not the one locked there: the board filled anew) takes its piece
 // as the game knows it.
-void DioramaUniverse::syncCells(const Game& g) {
+void DioramaWorld::syncCells(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
@@ -1450,7 +1450,7 @@ void DioramaUniverse::syncCells(const Game& g) {
 }
 
 // A stack cell's neighbours in its piece (a row still falling after a clear joins its piece once it has landed).
-int DioramaUniverse::gridMask(const Game& g, int x, int y) const {
+int DioramaWorld::gridMask(const Game& g, int x, int y) const {
     const int id = ids_[y][x];
     if (id <= 0) return 0;
     return neighbourMask(x, y, [&](int a, int b) {
@@ -1460,7 +1460,7 @@ int DioramaUniverse::gridMask(const Game& g, int x, int y) const {
 }
 
 // The game's blocks: the stack, the piece and its ghost, the previews, the tumbling bodies.
-void DioramaUniverse::collectBlocks(const Game& g, double time) {
+void DioramaWorld::collectBlocks(const Game& g, double time) {
     const float S = 0.95f;
     // One cell of a piece's shape (nb: its neighbours in the piece, as neighbourMask; occ: its crevices; half: half
     // its pitch, to reach the next cell): one box joined on every side toward the piece, or, around an inner corner
@@ -1599,7 +1599,7 @@ void DioramaUniverse::collectBlocks(const Game& g, double time) {
 }
 
 // The sprites: dust, splashes, leaves, birds, the lanterns' halos and fireflies (a break: the world's own only).
-void DioramaUniverse::collectSprites() {
+void DioramaWorld::collectSprites() {
     auto spr = [&](vec3 p, float size, vec3 col, float a, float kind, float rot = 0, float aspect = 1) {
         sprites_.push_back({vec4(p, size), vec4(col, a), vec4(kind, rot, 0, aspect)});
     };
@@ -1634,7 +1634,7 @@ void DioramaUniverse::collectSprites() {
 // ---------------------------------------------------------------------------------------------------------
 // Drawing.
 
-void DioramaUniverse::setCommonUniforms(GLuint p) {
+void DioramaWorld::setCommonUniforms(GLuint p) {
     const Env& e = env_;
     set3f(p, "uSunDir", e.sunDir);
     set3f(p, "uSkySunDir", e.skySunDir);
@@ -1661,7 +1661,7 @@ void DioramaUniverse::setCommonUniforms(GLuint p) {
     set1i(p, "uShadow", 1);
 }
 
-void DioramaUniverse::drawInstances(const Mesh& m, const std::vector<Inst>& inst, GLuint) {
+void DioramaWorld::drawInstances(const Mesh& m, const std::vector<Inst>& inst, GLuint) {
     if (inst.empty()) return;
     glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
     glBufferData(GL_ARRAY_BUFFER, inst.size() * sizeof(Inst), inst.data(), GL_STREAM_DRAW);
@@ -1669,7 +1669,7 @@ void DioramaUniverse::drawInstances(const Mesh& m, const std::vector<Inst>& inst
     glDrawArraysInstanced(GL_TRIANGLES, 0, m.count, (GLsizei)inst.size());
 }
 
-void DioramaUniverse::drawWorld(GLuint prog, bool) {
+void DioramaWorld::drawWorld(GLuint prog, bool) {
     setMat(prog, "uModel", mat4::identity());
     glBindVertexArray(island_.vao);
     glDrawArrays(GL_TRIANGLES, 0, island_.count);
@@ -1694,7 +1694,7 @@ void DioramaUniverse::drawWorld(GLuint prog, bool) {
 }
 
 // The diorama's geometry: world and blocks (depth only for the shadow map; mirrored for the reflection).
-void DioramaUniverse::drawScene(bool depthOnly, bool mirror) {
+void DioramaWorld::drawScene(bool depthOnly, bool mirror) {
     const mat4 VP = depthOnly ? lightVP_ : vp_;
     const mat4 M = mirror ? mirror_ : mat4::identity();
     const float clipY = mirror ? WATER_Y - 0.05f : -1e6f;
@@ -1726,8 +1726,8 @@ void DioramaUniverse::drawScene(bool depthOnly, bool mirror) {
     drawInstances(cube_, solid_, pb);
 }
 
-void DioramaUniverse::setCamera(float t) {
-    // A long lens, slightly elevated, a quarter turn to the side, slowly swaying; during a change of universe it
+void DioramaWorld::setCamera(float t) {
+    // A long lens, slightly elevated, a quarter turn to the side, slowly swaying; during a change of world it
     // glides to the layout's front view (the same lens, straight on, at the reference scale on the board plane).
     const float aspect = (float)width_ / height_;
     const float fov = 22.f * PI / 180.f;
@@ -1752,7 +1752,7 @@ void DioramaUniverse::setCamera(float t) {
     camUp_ = vec3(view_.at(1, 0), view_.at(1, 1), view_.at(1, 2));
 }
 
-void DioramaUniverse::render(const Frame& f, GLuint fbo) {
+void DioramaWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1994,7 +1994,7 @@ void DioramaUniverse::render(const Frame& f, GLuint fbo) {
 // scene, each line on a feathered dark shadow a touch lower than its letters, so it reads on the pale clay by day and
 // on the night sea alike. The host's panels are the diorama's own.
 
-void DioramaUniverse::drawHud(const std::vector<HudRect>& panels) {
+void DioramaWorld::drawHud(const std::vector<HudRect>& panels) {
     const vec3 CARD = hexS(0x4A3329), ACCENT_INK = hexS(0xC4603F);
     auto quad = [&](float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, std::vector<float>& out) {
         const float q[24] = {x0, y0, u0, v0, x1, y0, u1, v0, x1, y1, u1, v1, x0, y0, u0, v0, x1, y1, u1, v1, x0, y1, u0, v1};
@@ -2025,7 +2025,7 @@ void DioramaUniverse::drawHud(const std::vector<HudRect>& panels) {
 
 // The host's lines (text, anchor, size) in the diorama's typography: the song and the place in the corners, the
 // stats on the left stele (their labels small in the gold accent), the slot labels above their slots.
-void DioramaUniverse::hudLine(const HudText& h0, text::Line& out) {
+void DioramaWorld::hudLine(const HudText& h0, text::Line& out) {
     const vec3 LIGHT = hexS(0xFFF5E4), ACCENT_LIGHT = hexS(0xFFCF8A), SHADOW = hexS(0x2A1C1E);
     const float hs = std::max(1.f, height_ / 900.f), s = height_ / 1080.f;
     HudText t = h0;
@@ -2050,7 +2050,7 @@ void DioramaUniverse::hudLine(const HudText& h0, text::Line& out) {
         lead = nudge(10.f, 1.3f);
         t.scale *= 0.92f; t.alpha = 0.9f;
         break;
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         const int mi = tod_ < 0.5f ? 0 : tod_ < 1.5f ? 1 : tod_ < 2.3f ? 2 : 3;
         t.text += std::string("  ") + (night_ > 0.5f ? "DAY" : eve_ > 0.5f ? "DUSK" : NIGHT_NAMES[mi]);
         lead = nudge(10.f, 1.3f);
@@ -2110,9 +2110,9 @@ void DioramaUniverse::hudLine(const HudText& h0, text::Line& out) {
 // ---------------------------------------------------------------------------------------------------------
 // Registry
 
-const UniverseEntry& universe_diorama() {
-    static const UniverseEntry e{
-        "DIORAMA", "a sunlit clay miniature on an island", [] { return std::unique_ptr<Universe>(new DioramaUniverse()); },
+const WorldEntry& world_diorama() {
+    static const WorldEntry e{
+        "DIORAMA", "a sunlit clay miniature on an island", [] { return std::unique_ptr<World>(new DioramaWorld()); },
         // Bright, warm songs suit the little world best; anything can play there.
         [](const SongLook& l) { return 0.7f + 0.5f * l.brightness + 0.3f * (l.minor ? 0.f : 1.f); },
         [] {

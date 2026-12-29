@@ -20,7 +20,7 @@
 // pieces as instanced cells drawing their crosses procedurally.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/embroidery/embroidery.hpp"
+#include "worlds/embroidery/embroidery.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -29,8 +29,8 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/embroidery/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/embroidery/shaders.hpp"
+#include "worlds/registry.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -40,10 +40,10 @@ namespace {
 // Lora (Medium: the numbers and labels; Italic: the song, the section, the celebrations), SIL Open Font License,
 // see OFL-Lora.txt.
 const unsigned char FONT_REG[] = {
-#include "universes/embroidery/Lora-Medium.ttf.inc"
+#include "worlds/embroidery/Lora-Medium.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/embroidery/Lora-Italic.ttf.inc"
+#include "worlds/embroidery/Lora-Italic.ttf.inc"
 };
 
 namespace shaders = embroidery_shaders;
@@ -152,7 +152,7 @@ std::string ascii(const std::string& s) {
 // Setup
 // =====================================================================================================
 
-bool EmbroideryUniverse::init(int width, int height) {
+bool EmbroideryWorld::init(int width, int height) {
     using shaders::withCommon;
     progCloth_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::CLOTH_FS).c_str(), "embroidery cloth");
     progCell_ = ugl::program(shaders::CELL_VS, withCommon(shaders::CELL_FS).c_str(), "embroidery cells");
@@ -212,7 +212,7 @@ bool EmbroideryUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void EmbroideryUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void EmbroideryWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] embroidery font init failed\n");
@@ -257,7 +257,7 @@ void EmbroideryUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void EmbroideryUniverse::resize(int width, int height) {
+void EmbroideryWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -285,7 +285,7 @@ void EmbroideryUniverse::resize(int width, int height) {
     if (half_) design_[((size_t)plan_[done_].j * gw_ + plan_[done_].i) * 4 + 3] = 128;
 }
 
-EmbroideryUniverse::~EmbroideryUniverse() {
+EmbroideryWorld::~EmbroideryWorld() {
     sceneT_.destroy();
     for (GLuint p : {progCloth_, progCell_, progSeg_, progFinal_, progShape_, progText_}) glDeleteProgram(p);
     for (GLuint v : {cellVao_, segVao_, shapeVao_, textVao_}) glDeleteVertexArrays(1, &v);
@@ -304,7 +304,7 @@ EmbroideryUniverse::~EmbroideryUniverse() {
 // Plans the sampler of this song: in each outer margin (clear of the HUD columns) a panel framed by a budding vine,
 // motifs stacked in it; the order the needle stitches them (motifs alternating left and right, bottom up, then the
 // frames).
-void EmbroideryUniverse::planDesign() {
+void EmbroideryWorld::planDesign() {
     plan_.clear();
     design_.assign((size_t)gw_ * gh_ * 4, 0);
     done_ = 0;
@@ -373,7 +373,7 @@ void EmbroideryUniverse::planDesign() {
 }
 
 // One pass of the needle: the first strand of the next cross, or its second (the cross is done).
-void EmbroideryUniverse::stitchStep() {
+void EmbroideryWorld::stitchStep() {
     if (done_ >= plan_.size() || designOut_) return;
     const Stitch& s = plan_[done_];
     unsigned char* t = &design_[((size_t)s.j * gw_ + s.i) * 4];
@@ -397,7 +397,7 @@ void EmbroideryUniverse::stitchStep() {
 }
 
 // The needle over the cloth (its tip at the last stitch, lifted while it travels) and its thread back to the cloth.
-void EmbroideryUniverse::buildNeedle() {
+void EmbroideryWorld::buildNeedle() {
     segs_.clear();
     if (plan_.empty() || needleA_ <= 0.01f || !needleSet_) return;
     const float e = smoothstepf(0.f, 1.f, needleT_);
@@ -438,12 +438,12 @@ void EmbroideryUniverse::buildNeedle() {
 // Song, level
 // =====================================================================================================
 
-vec3 EmbroideryUniverse::cloth() const {
+vec3 EmbroideryWorld::cloth() const {
     const VariantDef& V = VARIANTS[variant_];
     return lerp(lin(V.cloth), lin(V.dropCloth), smoothstepf(0.f, 1.f, dev_));
 }
 
-vec3 EmbroideryUniverse::thread(int i) const {
+vec3 EmbroideryWorld::thread(int i) const {
     const VariantDef& V = VARIANTS[variant_];
     const float k = smoothstepf(0.f, 1.f, dev_);
     if (i >= 0 && i < 7) return lerp(lin(V.thread[i]), lin(V.dropThread[i]), k);
@@ -452,7 +452,7 @@ vec3 EmbroideryUniverse::thread(int i) const {
     return lerp(lin(V.ink), lin(V.dropInk), k);
 }
 
-void EmbroideryUniverse::setSong(const SongLook& t, float seconds) {
+void EmbroideryWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -471,7 +471,7 @@ void EmbroideryUniverse::setSong(const SongLook& t, float seconds) {
     else designOut_ = true;
 }
 
-void EmbroideryUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void EmbroideryWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -492,7 +492,7 @@ void EmbroideryUniverse::setLevel(int level, float energy, float seconds, float 
 }
 
 // The drop: the cloth is turned to its drop side and the threads to bright silks; every piece catches the light.
-void EmbroideryUniverse::drop(float strength) {
+void EmbroideryWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.6f + 0.4f * strength);
     for (int y = 0; y < Game::H; y++)
@@ -501,13 +501,13 @@ void EmbroideryUniverse::drop(float strength) {
 }
 
 // A new section: a few stitches at once.
-void EmbroideryUniverse::refresh(float strength) { credit_ += 4.f + 6.f * strength; }
+void EmbroideryWorld::refresh(float strength) { credit_ += 4.f + 6.f * strength; }
 
-void EmbroideryUniverse::levelUp() { credit_ += 12.f; }
+void EmbroideryWorld::levelUp() { credit_ += 12.f; }
 
-vec2 EmbroideryUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 EmbroideryWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints EmbroideryUniverse::hints() const {
+TransitionHints EmbroideryWorld::hints() const {
     TransitionHints h;
     h.background = cloth();
     h.light = ugl::luma(h.background) > 0.2f;
@@ -522,7 +522,7 @@ TransitionHints EmbroideryUniverse::hints() const {
 // =====================================================================================================
 
 // Keeps the pieces' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
-void EmbroideryUniverse::syncIds(const Game& g) {
+void EmbroideryWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -554,7 +554,7 @@ void EmbroideryUniverse::syncIds(const Game& g) {
         }
 }
 
-void EmbroideryUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void EmbroideryWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -626,7 +626,7 @@ void EmbroideryUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void EmbroideryUniverse::buildBoard(const Game& g) {
+void EmbroideryWorld::buildBoard(const Game& g) {
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, 1, -1};
         int m = 0;
@@ -736,7 +736,7 @@ void EmbroideryUniverse::buildBoard(const Game& g) {
 // Text and the HUD
 // =====================================================================================================
 
-float EmbroideryUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float EmbroideryWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const float k = size / f.px;
     float w = 0;
@@ -748,7 +748,7 @@ float EmbroideryUniverse::textWidth(const Font& f, const std::string& s, float s
     return w - track;
 }
 
-void EmbroideryUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
+void EmbroideryWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
                                    std::vector<float>& out) const {
     if (!f.ok) return;
     const float k = size / f.px;
@@ -768,7 +768,7 @@ void EmbroideryUniverse::textQuads(const Font& f, const std::string& s, float x,
     }
 }
 
-void EmbroideryUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha) {
+void EmbroideryWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha) {
     if (q.empty() || !f.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -785,7 +785,7 @@ void EmbroideryUniverse::drawText(const Font& f, const std::vector<float>& q, co
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(q.size() / 4));
 }
 
-void EmbroideryUniverse::flushShapes() {
+void EmbroideryWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -797,7 +797,7 @@ void EmbroideryUniverse::flushShapes() {
 }
 
 // The lettering in a thread color over the cloth (dark on a pale cloth, pale on a dark one).
-void EmbroideryUniverse::drawHud(const Game& g, const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void EmbroideryWorld::drawHud(const Game& g, const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const float s = height_ / 1080.f;
     const vec3 cl = cloth();
     const bool pale = ugl::luma(cl) > 0.2f;
@@ -828,7 +828,7 @@ void EmbroideryUniverse::drawHud(const Game& g, const std::vector<HudText>& hud,
             textQuads(f, text, ugl::hudLeft(h, w, width_), h.y + dy, size, track, q);
         };
         switch (h.role) {
-        case HUD_UNIVERSE: {
+        case HUD_WORLD: {
             std::string t = h.text;
             for (char& c : t) c = (char)std::toupper((unsigned char)c);
             place(fontReg_, t, base * 0.78f, base * 0.16f, base * 0.08f);
@@ -895,7 +895,7 @@ void EmbroideryUniverse::drawHud(const Game& g, const std::vector<HudText>& hud,
 // Frame
 // =====================================================================================================
 
-void EmbroideryUniverse::render(const Frame& f, GLuint fbo) {
+void EmbroideryWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1077,10 +1077,10 @@ void EmbroideryUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_embroidery() {
-    static const UniverseEntry e{
+const WorldEntry& world_embroidery() {
+    static const WorldEntry e{
         "EMBROIDERY", "cross-stitch on aida: the pieces embroidered, a sampler stitched in the margins over the song",
-        [] { return std::unique_ptr<Universe>(new EmbroideryUniverse()); },
+        [] { return std::unique_ptr<World>(new EmbroideryWorld()); },
         // Gentle, acoustic songs suit the needlework best; it fits most songs.
         [](const SongLook& l) { return 0.8f + 0.2f * (1.f - l.dynamics) + 0.1f * l.brightness; },
         [] {

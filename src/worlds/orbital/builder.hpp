@@ -2,7 +2,7 @@
 // ORBITAL STATION: the helper that turns a module's parts (in its own frame) into instances (station frame).
 #include <vector>
 
-#include "universes/orbital/orbital.hpp"
+#include "worlds/orbital/orbital.hpp"
 
 namespace orbital {
 enum Mat { M_HULL = 0, M_GOLD = 1, M_SOLAR = 2, M_RADIATOR = 3, M_TRUSS = 4, M_DARK = 5, M_EMIT = 6, M_HAB = 7, M_LAND = 8,
@@ -15,7 +15,7 @@ inline void basisOf(const vec3& v, vec3& a, vec3& b) {
 }
 } // namespace orbital
 
-struct OrbitalUniverse::Builder {
+struct OrbitalWorld::Builder {
     std::vector<Part>& box;
     std::vector<Part>& fine;
     std::vector<Part>& coarse;

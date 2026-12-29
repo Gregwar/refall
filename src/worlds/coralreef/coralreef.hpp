@@ -8,7 +8,7 @@
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 // The reef's world (meters, y up, the sand around y = 0, the surface at reef::SURF_Y), shared by the C++ side and
 // the shaders (REEF_GLSL repeats groundH).
@@ -60,9 +60,9 @@ Mesh buildFish(int species);              // unit length along +x (the nose), ce
 Mesh buildManta();                        // unit half span along x, the head toward +z
 } // namespace reef
 
-class CoralReefUniverse : public Universe {
+class CoralReefWorld : public World {
 public:
-    ~CoralReefUniverse() override;
+    ~CoralReefWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -73,8 +73,8 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -236,7 +236,7 @@ private:
     GLsizei groundCount_ = 0;
     // the world multisampled (4x) at the full resolution (up to 1440 lines), resolved into worldT_ (alpha: the
     // distance); lowH_: the lines of the reduced resolution it had, the sizes in pixels kept from it
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
     ugl::Target worldT_, sceneT_;
     GLuint noiseTex_ = 0; // the shaders' noise lattice (ugl::bakeNoise)
     ugl::Target caustT_; // the caustics' animated tile

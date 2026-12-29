@@ -8,11 +8,11 @@
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class SkyWhaleUniverse : public Universe {
+class SkyWhaleWorld : public World {
 public:
-    ~SkyWhaleUniverse() override;
+    ~SkyWhaleWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -25,8 +25,8 @@ public:
     void levelUp() override;
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -240,7 +240,7 @@ private:
     GLuint quadVbo_ = 0, puffVao_ = 0, puffVbo_ = 0, glowVao_ = 0, glowVbo_ = 0, cloudVao_ = 0, cloudVbo_ = 0,
            ribbonVao_ = 0, ribbonVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0,
            shapeVbo_ = 0;
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
     ugl::Target skyT_, worldT_, bloomA_, bloomB_, sceneT_;
     // The world's geometry is drawn multisampled at (up to) the full resolution over the ray-traced sky (which stays
     // at a reduced resolution, upsampled with its depth), then resolved into worldT_.

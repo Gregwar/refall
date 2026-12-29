@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 namespace manga {
 
@@ -24,9 +24,9 @@ inline V2 polar(float a, float r = 1.f) { return {std::cos(a) * r, std::sin(a) *
 
 } // namespace manga
 
-class MangaUniverse : public Universe {
+class MangaWorld : public World {
 public:
-    ~MangaUniverse() override;
+    ~MangaWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

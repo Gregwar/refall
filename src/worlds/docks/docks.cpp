@@ -29,7 +29,7 @@
 //
 // Layout contract: the reference camera raised to EYE_Y and looking straight ahead, its image shifted back down (a
 // lens shift): the board's plane keeps its pixels, the port recedes in perspective.
-#include "universes/docks/docks.hpp"
+#include "worlds/docks/docks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,18 +38,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/docks/shaders.hpp"
-#include "universes/docks/shutter.hpp"
-#include "universes/docks/world.hpp"
-#include "universes/registry.hpp"
+#include "worlds/docks/shaders.hpp"
+#include "worlds/docks/shutter.hpp"
+#include "worlds/docks/scene.hpp"
+#include "worlds/registry.hpp"
 
-using namespace docks_world;
+using namespace docks_scene;
 
 namespace {
 
 // Barlow, SIL Open Font License, see OFL-Barlow.txt.
 const unsigned char FONT_BARLOW[] = {
-#include "universes/docks/Barlow-Medium.ttf.inc"
+#include "worlds/docks/Barlow-Medium.ttf.inc"
 };
 
 namespace shaders = docks_shaders;
@@ -155,7 +155,7 @@ const unsigned PIECES[7] = {0x8cdcf2, 0xffe48c, 0xcaa6f0, 0x9ede9a, 0xf7a0a0, 0x
 // Setup
 // =====================================================================================================
 
-void DocksUniverse::setupBoxVao(GLuint& vao, GLuint& vbo) {
+void DocksWorld::setupBoxVao(GLuint& vao, GLuint& vbo) {
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glBindVertexArray(vao);
@@ -173,7 +173,7 @@ void DocksUniverse::setupBoxVao(GLuint& vao, GLuint& vbo) {
     glBindVertexArray(0);
 }
 
-bool DocksUniverse::init(int width, int height) {
+bool DocksWorld::init(int width, int height) {
     using shaders::withCommon;
     if (const char* b = std::getenv("REFALL_DOCKS_BLOCK")) blockStyle_ = std::clamp(std::atoi(b), 0, 5);
     shutter_ = std::make_unique<DocksShutter>();
@@ -308,12 +308,12 @@ bool DocksUniverse::init(int width, int height) {
 
 // The layout's reference camera raised to EYE_Y and looking straight ahead, its image shifted back down: the board
 // plane lands exactly on the reference camera's pixels.
-void DocksUniverse::resize(int width, int height) {
+void DocksWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
-    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // the scene at its share of the resolution (sceneScale): drawn there, upscaled into a full resolution
     // multisampled target where the well and the pieces are drawn sharp
-    wH_ = worldLines(height_);
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     if (wW_ != width_ || wH_ != height_) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
@@ -361,7 +361,7 @@ void DocksUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-DocksUniverse::~DocksUniverse() {
+DocksWorld::~DocksWorld() {
     lattice_.destroy();
     for (ugl::Target* t : {&sceneT_, &reflT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progSky_, progWater_, progBox_, progBoxClip_, progSprite_, progLine_, progCone_, progVeil_, progDown_, progBlur_, progFinal_, progShape_})
@@ -377,17 +377,17 @@ DocksUniverse::~DocksUniverse() {
 // Song, level
 // =====================================================================================================
 
-vec3 DocksUniverse::pieceColor(int type) const { return pal_.piece[std::clamp(type, 0, 6)]; }
+vec3 DocksWorld::pieceColor(int type) const { return pal_.piece[std::clamp(type, 0, 6)]; }
 
 // The alternative looks' paint: each look its own colors (the piece's hue kept), a piece a little different from the
 // next by its seed (weathered paint).
-float DocksUniverse::pieceSeed(int serial) const { return hashf((uint64_t)serial * 0x9E3779B97F4A7C15ull + seed_); }
+float DocksWorld::pieceSeed(int serial) const { return hashf((uint64_t)serial * 0x9E3779B97F4A7C15ull + seed_); }
 
-float DocksUniverse::cellSeed(int serial, int rx, int ry) const {
+float DocksWorld::cellSeed(int serial, int rx, int ry) const {
     return hashf((uint64_t)serial * 0x9E3779B97F4A7C15ull + (uint64_t)(rx * 7 + ry * 131 + 1) * 0xBF58476D1CE4E5B9ull + seed_);
 }
 
-vec3 DocksUniverse::blockColor(int type, float ps) const {
+vec3 DocksWorld::blockColor(int type, float ps) const {
     type = std::clamp(type, 0, 6);
     // per look: I O T S Z J L
     static const unsigned REAL[7] = {0x3d8fb4, 0xd2a12e, 0x80508e, 0x4e8a4c, 0xae3a2e, 0x34508e, 0xcc6a2a};
@@ -404,7 +404,7 @@ vec3 DocksUniverse::blockColor(int type, float ps) const {
 
 // The pieces of the stack, when the board was set without a lock (a test fill, a restart): cells of a type grouped by
 // four, linked to each other.
-void DocksUniverse::syncIds(const Game& g) {
+void DocksWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -452,14 +452,14 @@ void DocksUniverse::syncIds(const Game& g) {
         }
 }
 
-vec3 DocksUniverse::cargoColor(int idx) const {
+vec3 DocksWorld::cargoColor(int idx) const {
     if (idx >= 0 && idx < 7) return palT_.piece[idx];
     if (idx == 7) return lin(0xd6d6d0);
     if (idx == 8) return lin(0x50555c);
     return lin(0x8c4c34);
 }
 
-void DocksUniverse::setSong(const SongLook& t, float seconds) {
+void DocksWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -492,7 +492,7 @@ void DocksUniverse::setSong(const SongLook& t, float seconds) {
     if (changed || instant || static_.empty()) buildPort();
 }
 
-void DocksUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void DocksWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     (void)impact;
@@ -513,18 +513,18 @@ void DocksUniverse::setLevel(int level, float energy, float seconds, float impac
 }
 
 // The drop: the shutter opens on the port (shutter.hpp), its masts coming on in a sequence from the well outward.
-void DocksUniverse::drop(float strength) {
+void DocksWorld::drop(float strength) {
     dropMode_ = true;
     dropT_ = 0.f;
     swellPeak_ = std::max(swellPeak_, 0.2f * (0.7f + 0.3f * strength));
     shutter_->hit();
 }
 
-void DocksUniverse::refresh(float strength) { refreshK_ = std::max(refreshK_, strength); }
+void DocksWorld::refresh(float strength) { refreshK_ = std::max(refreshK_, strength); }
 
-vec2 DocksUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 DocksWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints DocksUniverse::hints() const {
+TransitionHints DocksWorld::hints() const {
     TransitionHints h;
     h.background = lerp(pal_.mid, pal_.fog, 0.5f) * 0.6f;
     h.light = false;
@@ -538,7 +538,7 @@ TransitionHints DocksUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void DocksUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void DocksWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -672,7 +672,7 @@ void DocksUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // The well: containers, the falling piece on its lifting beam, the ghost, the previews
 // =====================================================================================================
 
-void DocksUniverse::buildBoard(const Game& g) {
+void DocksWorld::buildBoard(const Game& g) {
     auto cell = [&](const vec3& c, float half, int type, float seed, bool doors = true) {
         box(cells_, vec3(c.x, c.y, c.z - CELL_D * half / CELL_H), vec3(half, half, CELL_D * half / CELL_H), pieceColor(type), M_BOX,
             doors ? 0.f : 1.f, 0, 0, seed);
@@ -831,7 +831,7 @@ void DocksUniverse::buildBoard(const Game& g) {
 
 // The gantry's lifting beam over the falling piece: it spans the piece, a hanger reaches down to each column whose top
 // is lower, hairline cables run up out of frame. On a lock it lets go and rises away.
-void DocksUniverse::buildSpreader(const Game& g, float dt) {
+void DocksWorld::buildSpreader(const Game& g, float dt) {
     const vec3 beamCol(0.09f, 0.09f, 0.1f), capCol = lin(0xe0a020);
     const vec3 cableCol(0.6f, 0.6f, 0.58f);
     const float wpx = std::max(1.f, 1.05f * height_ / 1080.f);
@@ -909,7 +909,7 @@ void DocksUniverse::buildSpreader(const Game& g, float dt) {
 // Text and the HUD
 // =====================================================================================================
 
-void DocksUniverse::flushShapes() {
+void DocksWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -921,14 +921,14 @@ void DocksUniverse::flushShapes() {
 }
 
 // The HUD's inks (sRGB): stencil white on a soft halo of the dusk, the accent in the sodium lamps' amber.
-void DocksUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
+void DocksWorld::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     ink = vec3(0.9f, 0.9f, 0.88f);
     halo = ugl::toSrgb(lerp(pal_.zen, pal_.fog, 0.3f)) * 0.45f;
     accent = lerp(ugl::toSrgb(pal_.lampA), vec3(1.f), 0.15f);
 }
 
 // The panels (the lettering: hudLine).
-void DocksUniverse::drawHud(const std::vector<HudRect>& panels) {
+void DocksWorld::drawHud(const std::vector<HudRect>& panels) {
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
     if (!panels.empty() && !bare_) {
@@ -945,7 +945,7 @@ void DocksUniverse::drawHud(const std::vector<HudRect>& panels) {
 
 // The lettering, by the host (text.hpp): Barlow Medium, a touch heavier, widely tracked capitals for the names and
 // labels; stencil white on a soft halo of the dusk, the accent the sodium lamps' amber.
-void DocksUniverse::hudLine(const HudText& h, text::Line& out) {
+void DocksWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
@@ -958,7 +958,7 @@ void DocksUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(text::upper(h.text), base * 0.72f, base * 0.28f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.06f); break;
+    case HUD_WORLD: put(text::upper(h.text), base * 0.72f, base * 0.28f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.06f); break;
     case HUD_SECTION: put(text::upper(h.text), base * 0.8f, base * 0.3f, accent, 0.3f + h.alpha * 1.7f, -base * 0.04f); break;
     case HUD_TITLE: put(h.text, base * 1.1f, base * 0.02f, ink, h.alpha * 1.3f, -base * 0.1f); break;
     case HUD_INFO: put(text::upper(h.text), base * 0.64f, base * 0.22f, ink, saturate(alpha * 1.2f) * 0.72f); break;
@@ -987,7 +987,7 @@ void DocksUniverse::hudLine(const HudText& h, text::Line& out) {
 // Drawing
 // =====================================================================================================
 
-void DocksUniverse::drawBoxes(GLuint vao, GLuint vbo, const std::vector<Box>* data, size_t count, const mat4& vp, float clipY, bool upload) {
+void DocksWorld::drawBoxes(GLuint vao, GLuint vbo, const std::vector<Box>* data, size_t count, const mat4& vp, float clipY, bool upload) {
     if (!count) return;
     (void)vp;
     (void)clipY;
@@ -999,9 +999,9 @@ void DocksUniverse::drawBoxes(GLuint vao, GLuint vbo, const std::vector<Box>* da
     glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)count);
 }
 
-void DocksUniverse::render(const Frame& f, GLuint fbo) {
+void DocksWorld::render(const Frame& f, GLuint fbo) {
     if (lattice_.tex2) lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1535,7 +1535,7 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
     glCullFace(GL_BACK);
     drawSolids(vp_, -1e9f);
     const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
-    if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_, true);
+    if (low) ugl::upscaleScene(msFbo_, wW_, wH_, lowT_, upT_, true);
     // the stack
     if (!cells_.empty()) {
         set1f(progBox_, "uStackA", 1.f);
@@ -1639,10 +1639,10 @@ void DocksUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_docks() {
-    static const UniverseEntry e{
+const WorldEntry& world_docks() {
+    static const WorldEntry e{
         "DOCKS", "a container port at dusk in 3D: the pieces are containers lowered by a gantry, cleared rows are craned onto ships",
-        [] { return std::unique_ptr<Universe>(new DocksUniverse()); },
+        [] { return std::unique_ptr<World>(new DocksWorld()); },
         // A big, busy world: suits driving, rhythmic songs best; fits most.
         [](const SongLook& l) { return 0.75f + 0.2f * l.density + 0.15f * l.bassWeight; },
         [] {

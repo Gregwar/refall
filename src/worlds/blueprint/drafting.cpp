@@ -1,5 +1,5 @@
 // BLUEPRINT's machines on the GPU (see drafting.hpp).
-#include "universes/blueprint/drafting.hpp"
+#include "worlds/blueprint/drafting.hpp"
 
 #include <algorithm>
 #include <cmath>

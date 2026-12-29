@@ -5,7 +5,7 @@
 // like the rest of the picture (r temperature, b light, a coverage) into a target of its own, then laid round the well
 // and the previews' boxes, dimmed behind the HUD's columns.
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 class HeatTube {
 public:

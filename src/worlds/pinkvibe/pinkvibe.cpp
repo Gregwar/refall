@@ -37,18 +37,18 @@
 
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universes/registry.hpp"
-#include "universes/pinkvibe/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/pinkvibe/shaders.hpp"
 
 namespace {
 
-// Quicksand Medium (the song, labels, toasts) and Nunito SemiBold (numbers, the universe's name), SIL Open Font
+// Quicksand Medium (the song, labels, toasts) and Nunito SemiBold (numbers, the world's name), SIL Open Font
 // License, see OFL-Quicksand.txt and OFL-Nunito.txt.
 const unsigned char FONT_SOFT[] = {
-#include "universes/pinkvibe/Quicksand-Medium.ttf.inc"
+#include "worlds/pinkvibe/Quicksand-Medium.ttf.inc"
 };
 const unsigned char FONT_ROUND[] = {
-#include "universes/pinkvibe/Nunito-SemiBold.ttf.inc"
+#include "worlds/pinkvibe/Nunito-SemiBold.ttf.inc"
 };
 
 namespace sh = pinkvibe_shaders;
@@ -99,9 +99,9 @@ float ease(float t) {
     return t * t * (3.f - 2.f * t);
 }
 
-class PinkVibeUniverse : public Universe {
+class PinkVibeWorld : public World {
 public:
-    ~PinkVibeUniverse() override;
+    ~PinkVibeWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -180,7 +180,7 @@ private:
 // Setup
 // =====================================================================================================
 
-bool PinkVibeUniverse::init(int width, int height) {
+bool PinkVibeWorld::init(int width, int height) {
     const std::string head = "#version 330 core\n";
     progBg_ = ugl::program(ugl::FULLSCREEN_VS, (head + sh::PAINT_GLSL + sh::BG_FS).c_str(), "pinkvibe bands");
     progSprite_ = ugl::program(sh::SPRITE_VS, (head + sh::PAINT_GLSL + sh::SPRITE_FS).c_str(), "pinkvibe sprites");
@@ -213,7 +213,7 @@ bool PinkVibeUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void PinkVibeUniverse::resize(int width, int height) {
+void PinkVibeWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -224,7 +224,7 @@ void PinkVibeUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
 }
 
-PinkVibeUniverse::~PinkVibeUniverse() {
+PinkVibeWorld::~PinkVibeWorld() {
     for (GLuint p : {progBg_, progSprite_, progCell_, progSolid_}) glDeleteProgram(p);
     for (GLuint v : {spriteVao_, cellVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, spriteVbo_, cellVbo_}) glDeleteBuffers(1, &b);
@@ -234,7 +234,7 @@ PinkVibeUniverse::~PinkVibeUniverse() {
 // Song, level, events
 // =====================================================================================================
 
-void PinkVibeUniverse::setSong(const SongLook& t, float seconds) {
+void PinkVibeWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -254,7 +254,7 @@ void PinkVibeUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) colSet_ = false;
 }
 
-void PinkVibeUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void PinkVibeWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     (void)impact;
     level = std::clamp(level, 0, 2);
@@ -274,7 +274,7 @@ void PinkVibeUniverse::setLevel(int level, float energy, float seconds, float im
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 2.5f, 5.f);
 }
 
-TransitionHints PinkVibeUniverse::hints() const {
+TransitionHints PinkVibeWorld::hints() const {
     const VariantDef& V = VARIANTS[variant_];
     TransitionHints h;
     vec3 bg(0.f);
@@ -287,7 +287,7 @@ TransitionHints PinkVibeUniverse::hints() const {
     return h;
 }
 
-void PinkVibeUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void PinkVibeWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::HardDrop: {
@@ -403,7 +403,7 @@ void PinkVibeUniverse::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-void PinkVibeUniverse::dust(float x, float y, int count, float spread) {
+void PinkVibeWorld::dust(float x, float y, int count, float spread) {
     for (int i = 0; i < count; i++) {
         Part q;
         q.x = x + rng_.range(-spread, spread);
@@ -427,13 +427,13 @@ void PinkVibeUniverse::dust(float x, float y, int count, float spread) {
 // Board
 // =====================================================================================================
 
-void PinkVibeUniverse::cell(float x, float y, float half, float rot, int type, float alpha, int mode, float scale, float k) {
+void PinkVibeWorld::cell(float x, float y, float half, float rot, int type, float alpha, int mode, float scale, float k) {
     if (alpha <= 0.003f || scale <= 0.f) return;
     const vec3 c = piece_[std::clamp(type, 0, 6)];
     cells_.push_back({{x, y, half, rot}, {(float)type, alpha, (float)mode, scale}, {c.x, c.y, c.z, k}});
 }
 
-void PinkVibeUniverse::buildBoard(const Game& g) {
+void PinkVibeWorld::buildBoard(const Game& g) {
     const float overRows = over_ * 26.f;
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -493,7 +493,7 @@ void PinkVibeUniverse::buildBoard(const Game& g) {
     }
 }
 
-void PinkVibeUniverse::flushSprites() {
+void PinkVibeWorld::flushSprites() {
     if (sprites_.empty()) return;
     glUseProgram(progSprite_);
     ugl::setMat(progSprite_, "uVP", vp_);
@@ -504,7 +504,7 @@ void PinkVibeUniverse::flushSprites() {
     sprites_.clear();
 }
 
-void PinkVibeUniverse::solid(float r, float g, float b, float a) {
+void PinkVibeWorld::solid(float r, float g, float b, float a) {
     if (a <= 0.002f) return;
     glUseProgram(progSolid_);
     set4f(progSolid_, "uColor", r * a, g * a, b * a, a);
@@ -516,7 +516,7 @@ void PinkVibeUniverse::solid(float r, float g, float b, float a) {
 // =====================================================================================================
 
 // The HUD: deep plum letters on a feathered blush halo; Quicksand for the words, Nunito for the numbers.
-void PinkVibeUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void PinkVibeWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     if (!panels.empty()) {
         glUseProgram(progSolid_);
         glEnable(GL_SCISSOR_TEST);
@@ -531,9 +531,9 @@ void PinkVibeUniverse::drawHud(const std::vector<HudText>& hud, const std::vecto
 
 
 // The lettering, by the host (text.hpp): deep plum letters on a wide feathered blush halo, Quicksand for the words,
-// Nunito for the numbers and the universe's name (its variant after it, larger, in Quicksand and the accent); at the
+// Nunito for the numbers and the world's name (its variant after it, larger, in Quicksand and the accent); at the
 // drop's sunset the letters pale and the halo turns to the well's dusk. The scene's fade to black goes over them.
-void PinkVibeUniverse::hudLine(const HudText& h, text::Line& out) {
+void PinkVibeWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* soft = text::font(FONT_SOFT);
     text::Font* round = text::font(FONT_ROUND);
     const float base = h.scale * 12.f, alpha = saturate(h.alpha);
@@ -544,10 +544,10 @@ void PinkVibeUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name, then its variant ("Blush": only its first letter a capital), larger and set a little higher
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         var = text::lower(var);
         if (!var.empty()) var = text::upper(var.substr(0, 1)) + var.substr(1);
         const float sz = base * 0.9f, vsz = base * 1.15f, a = saturate(0.35f + h.alpha * 1.6f);
@@ -584,7 +584,7 @@ void PinkVibeUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void PinkVibeUniverse::render(const Frame& f, GLuint fbo) {
+void PinkVibeWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -770,10 +770,10 @@ void PinkVibeUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_pinkvibe() {
-    static const UniverseEntry e{
+const WorldEntry& world_pinkvibe() {
+    static const WorldEntry e{
         "PINK VIBE", "a soft pink world of satin ribbons in relief, pearl blocks with gold inlays in a rose neon frame, a rose sunset on the drop",
-        [] { return std::unique_ptr<Universe>(new PinkVibeUniverse()); },
+        [] { return std::unique_ptr<World>(new PinkVibeWorld()); },
         // Bright, sweet, airy songs suit it best.
         [](const SongLook& l) { return 0.6f + 0.35f * l.brightness + (l.minor ? 0.f : 0.15f) + 0.15f * l.airWeight - 0.1f * l.bassWeight; },
         [] {

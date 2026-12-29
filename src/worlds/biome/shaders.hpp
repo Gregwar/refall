@@ -1,6 +1,6 @@
 #pragma once
 // BIOME's shared shaders (see biome.hpp): the helpers, the sky and its light, the sun's shadow map, the glass cube
-// (the stack's cells, with each world's fill inside), the particles, the rain, the well's pane, the lens, the
+// (the stack's cells, with each realm's fill inside), the particles, the rain, the well's pane, the lens, the
 // HUD's letters and the final pass. Each world adds its own (sea_shaders.hpp, land_shaders.hpp): its WORLD_GLSL (its
 // ground, its haze, `partFog`), its sky's main, its meshes, its cells' fill.
 
@@ -555,7 +555,7 @@ void main() {
 
 // ---------------------------------------------------------------- the well's pane and the bridge
 // The well: a calm, even pane over the world behind it (more opaque over the sea's dark depths), with a fine edge;
-// and, while a change of universe runs, the whole world fading to the bridge's color (premultiplied).
+// and, while a change of world runs, the whole scene fading to the bridge's color (premultiplied).
 inline const char* VEIL_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
@@ -577,7 +577,7 @@ void main() {
 )";
 
 // ---------------------------------------------------------------- the lens: what the camera does with the world
-// before the stack is laid over it (Ctx::drawLens, called by a world at the end of its drawing). The world (encoded) is taken down to a quarter (`LENS_DOWN_FS`)
+// before the stack is laid over it (Ctx::drawLens, called by a realm at the end of its drawing). The world (encoded) is taken down to a quarter (`LENS_DOWN_FS`)
 // and blurred (`BLUR_FS`: what the frosted glass shows); its brightest light is taken further down and blurred wide
 // (the bloom); then `LENS_FS` lays it all back over the world: the bloom, the sun's glare in the lens, the well's
 // smoky glass with its fine grid and bright rim, the panels of the held and next pieces in the same glass.

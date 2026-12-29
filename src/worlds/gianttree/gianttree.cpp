@@ -36,7 +36,7 @@
 //
 // Layout contract: the board is drawn flat (orthographic at the reference camera's scale); only the world behind
 // it has its own 3D camera.
-#include "universes/gianttree/gianttree.hpp"
+#include "worlds/gianttree/gianttree.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -44,18 +44,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/gianttree/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/gianttree/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
-// Marcellus (the labels and numbers, carved capitals) and Cormorant Garamond Italic (the song, the universe's
+// Marcellus (the labels and numbers, carved capitals) and Cormorant Garamond Italic (the song, the world's
 // name, the notices), SIL Open Font License, see OFL-Marcellus.txt and OFL-CormorantGaramond.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/gianttree/Marcellus-Regular.ttf.inc"
+#include "worlds/gianttree/Marcellus-Regular.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/gianttree/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/gianttree/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = gianttree_shaders;
@@ -130,7 +130,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = GiantTreeUniverse::Palette;
+using Palette = GiantTreeWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -189,7 +189,7 @@ int extraLines(double t) {
 // Setup
 // =====================================================================================================
 
-bool GiantTreeUniverse::init(int width, int height) {
+bool GiantTreeWorld::init(int width, int height) {
     progSky_ = compileWorld(ugl::FULLSCREEN_VS, shaders::SKY_FS, "gianttree sky", false);
     progBark_ = compileWorld(shaders::BARK_VS, shaders::BARK_FS, "gianttree bark", true);
     flight_.init(compileWorld(shaders::FLIGHT_VS, shaders::FLIGHT_FS, "gianttree flight", false));
@@ -259,7 +259,7 @@ bool GiantTreeUniverse::init(int width, int height) {
 }
 
 // Grass tufts and wildflowers around the sapling's foot (meters).
-void GiantTreeUniverse::buildMeadow() {
+void GiantTreeWorld::buildMeadow() {
     Rng tr(0x6A55ull);
     tufts_.clear();
     for (int i = 0; i < 1100; i++) {
@@ -274,7 +274,7 @@ void GiantTreeUniverse::buildMeadow() {
     }
 }
 
-void GiantTreeUniverse::resize(int width, int height) {
+void GiantTreeWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -286,16 +286,16 @@ void GiantTreeUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
     // the sky at a reduced resolution (at most 720 lines), with its depth
-    const int sh = std::max(180, std::min(720, (int)(worldLines(height_) * 0.66f)));
+    const int sh = std::max(180, std::min(720, (int)(sceneHeight(height_) * 0.66f)));
     const int sw = std::max(320, (int)std::lround((float)sh * width_ / height_));
     skyT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     skyT_.attachDepthTexture();
     // the meshes: multisampled (4x) at the full resolution, up to 1440 lines
-    const int wh = std::max(180, std::min(1440, worldLines(height_)));
+    const int wh = std::max(180, std::min(1440, sceneHeight(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     msT_.create(ww, wh, 4);
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    if (worldSplit() > 1) worldT_.attachDepthTexture();
+    if (sceneSplit() > 1) worldT_.attachDepthTexture();
     split_.reset();
     // the bloom from the sky's resolution / 4, as before
     bloomA_.create(std::max(16, sw / 4), std::max(16, sh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -304,7 +304,7 @@ void GiantTreeUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-GiantTreeUniverse::~GiantTreeUniverse() {
+GiantTreeWorld::~GiantTreeWorld() {
     flight_.destroy();
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     msT_.destroy();
@@ -323,7 +323,7 @@ GiantTreeUniverse::~GiantTreeUniverse() {
 // =====================================================================================================
 
 // Lines -> G: the journey's table, then a slow climb on (some 30% taller every ten lines), up to G_MAX.
-float GiantTreeUniverse::growthOf(float lines) const {
+float GiantTreeWorld::growthOf(float lines) const {
     const float l = std::max(0.f, lines);
     float h;
     if (l >= STAGES[STAGE_COUNT - 1].lines) {
@@ -337,14 +337,14 @@ float GiantTreeUniverse::growthOf(float lines) const {
     return std::min(h, gtree::G_MAX);
 }
 
-vec3 GiantTreeUniverse::crownCenter(float G) const { return gtree::tip(G, tree_.wob) + tree_.crownC * gtree::crownW(G); }
+vec3 GiantTreeWorld::crownCenter(float G) const { return gtree::tip(G, tree_.wob) + tree_.crownC * gtree::crownW(G); }
 
 // The crown's horizontal radius (meters): only the dome on the sapling, its limbs spreading over the first lines.
-float GiantTreeUniverse::crownRadius(float G) const {
+float GiantTreeWorld::crownRadius(float G) const {
     return gtree::crownW(G) * lerpf(0.36f, tree_.crownR, smoothstepf(0.3f, 3.3f, G));
 }
 
-void GiantTreeUniverse::uploadTree() {
+void GiantTreeWorld::uploadTree() {
     tree_ = buildGiantTree(treeSeed_);
     flight_.reset();
     glBindVertexArray(barkVao_);
@@ -391,7 +391,7 @@ void GiantTreeUniverse::uploadTree() {
 // little tree in view), then rising with the crown and looking down along the soaring trunk at the land falling
 // away, the clouds sinking under it, the horizon curving, the planet a ball far below. Only this camera moves: the
 // board is drawn on its own. The world is drawn relative to the eye (vp3_ has the eye at its origin).
-void GiantTreeUniverse::updateCamera(float dt) {
+void GiantTreeWorld::updateCamera(float dt) {
     if (gc_ < -50.f) { gc_ = g_; gcVel_ = 0.f; }
     {
         // a critically damped spring, slower than the growth's (partly fed its speed): the crown shoots up, we follow
@@ -565,7 +565,7 @@ void GiantTreeUniverse::updateCamera(float dt) {
     vp3_ = proj3_ * view3;
 }
 
-vec2 GiantTreeUniverse::toBoard(const vec3& w) const {
+vec2 GiantTreeWorld::toBoard(const vec3& w) const {
     const vec4 c = vp3_ * vec4(w - eye_, 1.f);
     if (c.w <= 1e-4f) return V(viewC_.x + viewH_.x, viewC_.y);
     return V(viewC_.x + c.x / c.w * viewH_.x, viewC_.y + c.y / c.w * viewH_.y);
@@ -575,7 +575,7 @@ vec2 GiantTreeUniverse::toBoard(const vec3& w) const {
 // Song, level
 // =====================================================================================================
 
-void GiantTreeUniverse::setSong(const SongLook& t, float seconds) {
+void GiantTreeWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -597,7 +597,7 @@ void GiantTreeUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void GiantTreeUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void GiantTreeWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -619,16 +619,16 @@ void GiantTreeUniverse::setLevel(int level, float energy, float seconds, float i
 }
 
 // The drop: the leaves' flight (only on a real drop: see render).
-void GiantTreeUniverse::drop(float strength) {
+void GiantTreeWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
 }
 
-void GiantTreeUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+void GiantTreeWorld::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
 
-vec2 GiantTreeUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 GiantTreeWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints GiantTreeUniverse::hints() const {
+TransitionHints GiantTreeWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.zenith, p.horizon, 0.45f) * (p.night > 0.5f ? 1.f : 0.75f);
@@ -643,7 +643,7 @@ TransitionHints GiantTreeUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void GiantTreeUniverse::syncIds(const Game& g) {
+void GiantTreeWorld::syncIds(const Game& g) {
     bool ok = true;
     for (int y = 0; y < Game::H && ok; y++)
         for (int x = 0; x < Game::W; x++)
@@ -673,12 +673,12 @@ void GiantTreeUniverse::syncIds(const Game& g) {
         }
 }
 
-void GiantTreeUniverse::addMote(const Mote& m) {
+void GiantTreeWorld::addMote(const Mote& m) {
     if ((int)motes_.size() >= MAX_MOTES) return;
     motes_.push_back(m);
 }
 
-void GiantTreeUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void GiantTreeWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -822,13 +822,13 @@ void GiantTreeUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void GiantTreeUniverse::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase,
+void GiantTreeWorld::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase,
                              float shine) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, shine, 0.f}});
 }
 
-void GiantTreeUniverse::buildBoard(const Game& g) {
+void GiantTreeWorld::buildBoard(const Game& g) {
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
@@ -919,7 +919,7 @@ void GiantTreeUniverse::buildBoard(const Game& g) {
     }
 }
 
-void GiantTreeUniverse::sprite(vec2 p, float size, const vec3& col, float alpha, int mode) {
+void GiantTreeWorld::sprite(vec2 p, float size, const vec3& col, float alpha, int mode) {
     if (alpha <= 0.004f || size <= 0.f) return;
     sprites_.push_back({{p.x, p.y, size, (float)mode}, {col.x, col.y, col.z, alpha}});
 }
@@ -928,7 +928,7 @@ void GiantTreeUniverse::sprite(vec2 p, float size, const vec3& col, float alpha,
 // The HUD
 // =====================================================================================================
 
-void GiantTreeUniverse::drawHud(const std::vector<HudRect>& panels) {
+void GiantTreeWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -949,7 +949,7 @@ void GiantTreeUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The lettering, by the host (text.hpp): Marcellus capitals, widely spaced, the song, the variant and the notices
 // in Cormorant italics; each line on a soft halo of the sky's veil (fainter at night), in a glow of its ink. The
 // inks are the scene's (linear), toned as the post tones the scene: dimmed, their highlights rolled off, to sRGB.
-void GiantTreeUniverse::hudLine(const HudText& h, text::Line& out) {
+void GiantTreeWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* caps = text::font(FONT_CAPS);
     text::Font* ital = text::font(FONT_ITAL);
     const float s = height_ / 1080.f;
@@ -969,10 +969,10 @@ void GiantTreeUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in spaced capitals, the variant in italics after it, a little higher
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         size_t n = 1;
         while (n < var.size() && ((unsigned char)var[n] & 0xC0) == 0x80) n++;
         if (!var.empty()) var = var.substr(0, n) + text::lower(var.substr(n));
@@ -1018,8 +1018,8 @@ void GiantTreeUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void GiantTreeWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1280,7 +1280,7 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game); // (a break: the world alone)
 
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     // =========================================================== the world (the sky at a reduced resolution, the meshes
     // multisampled at the full resolution)
     const vec3 sunDir = normalize(vec3(std::sin(pal_.sunAz) * std::cos(pal_.sunEl), std::sin(pal_.sunEl),
@@ -1448,7 +1448,7 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
         if (f.hudBoxes && f.hudBoxes->size() == f.hud.size())
             for (size_t i = 0; i < f.hud.size(); i++) {
                 const HudRole r = f.hud[i].role;
-                if (r != HUD_TITLE && r != HUD_INFO && r != HUD_SECTION && r != HUD_UNIVERSE) continue;
+                if (r != HUD_TITLE && r != HUD_INFO && r != HUD_SECTION && r != HUD_WORLD) continue;
                 const vec4& b = (*f.hudBoxes)[i];
                 if (b.z <= b.x || f.hud[i].alpha < 0.05f) continue;
                 const float m = 0.008f * height_, sx = 2.f / width_, sy = 2.f / height_;
@@ -1611,7 +1611,7 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    msT_.resolve(worldT_, worldSplit() > 1);
+    msT_.resolve(worldT_, sceneSplit() > 1);
 
     // ---- The bloom (the sky's resolution / 4, its taps as far apart as before).
     bloomA_.bind();
@@ -1640,7 +1640,7 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrScene(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, split_.tex(bloomA_));
@@ -1720,10 +1720,10 @@ void GiantTreeUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_gianttree() {
-    static const UniverseEntry e{
+const WorldEntry& world_gianttree() {
+    static const WorldEntry e{
         "GIANT TREE", "a toon world tree shooting up with every cleared line, from a round sapling in a meadow through the clouds into space",
-        [] { return std::unique_ptr<Universe>(new GiantTreeUniverse()); },
+        [] { return std::unique_ptr<World>(new GiantTreeWorld()); },
         // Fits most songs; the calm, airy ones a little better.
         [](const SongLook& l) { return 0.85f + 0.2f * (1.f - l.density) + 0.15f * l.airWeight; },
         [] {

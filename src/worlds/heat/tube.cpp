@@ -1,5 +1,5 @@
 // HEAT's drop, the lava tube (see tube.hpp).
-#include "universes/heat/tube.hpp"
+#include "worlds/heat/tube.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,7 @@
 #include <string>
 
 #include "layout.hpp"
-#include "universes/heat/tube_shaders.hpp"
+#include "worlds/heat/tube_shaders.hpp"
 
 namespace {
 

@@ -17,7 +17,7 @@
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI).
 #include "title.hpp"
-#include "universes/blueprint/blueprint.hpp"
+#include "worlds/blueprint/blueprint.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -26,8 +26,8 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/blueprint/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/blueprint/shaders.hpp"
+#include "worlds/registry.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -36,7 +36,7 @@ namespace {
 
 // Share Tech (a technical, DIN-like lettering), SIL Open Font License, see OFL-ShareTech.txt.
 const unsigned char FONT[] = {
-#include "universes/blueprint/ShareTech-Regular.ttf.inc"
+#include "worlds/blueprint/ShareTech-Regular.ttf.inc"
 };
 
 namespace shaders = blueprint_shaders;
@@ -60,7 +60,7 @@ vec2 rot(vec2 v, float a) {
 
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 
-using Palette = BlueprintUniverse::Palette;
+using Palette = BlueprintWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 
 void lerpPalette(Palette& a, const Palette& b, float k) {
@@ -103,7 +103,7 @@ std::vector<vec2> rectPts(float x0, float y0, float x1, float y1) {
 // Setup
 // =====================================================================================================
 
-bool BlueprintUniverse::init(int width, int height) {
+bool BlueprintWorld::init(int width, int height) {
     progPaper_ = ugl::program(ugl::FULLSCREEN_VS, shaders::PAPER_FS, "blueprint paper");
     progLine_ = ugl::program(shaders::LINE_VS, shaders::LINE_FS, "blueprint line");
     progLayer_ = ugl::program(ugl::FULLSCREEN_VS, shaders::LAYER_FS, "blueprint layer");
@@ -158,7 +158,7 @@ bool BlueprintUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void BlueprintUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void BlueprintWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] blueprint font init failed\n");
@@ -202,7 +202,7 @@ void BlueprintUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void BlueprintUniverse::resize(int width, int height) {
+void BlueprintWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -217,7 +217,7 @@ void BlueprintUniverse::resize(int width, int height) {
     drafting_.resize(width_, height_);
 }
 
-BlueprintUniverse::~BlueprintUniverse() {
+BlueprintWorld::~BlueprintWorld() {
     sceneT_.destroy();
     lineT_.destroy();
     for (GLuint p : {progPaper_, progLine_, progLayer_, progCell_, progShape_, progText_, progPanel_, progPost_}) glDeleteProgram(p);
@@ -231,7 +231,7 @@ BlueprintUniverse::~BlueprintUniverse() {
 // Pen strokes
 // =====================================================================================================
 
-vec3 BlueprintUniverse::roleColor(Role r) const {
+vec3 BlueprintWorld::roleColor(Role r) const {
     switch (r) {
     case R_CONS: return pal_.cons;
     case R_DIM: return pal_.dim;
@@ -240,7 +240,7 @@ vec3 BlueprintUniverse::roleColor(Role r) const {
     }
 }
 
-float BlueprintUniverse::weightPx(Weight w) const {
+float BlueprintWorld::weightPx(Weight w) const {
     const float s = height_ / 1080.f;
     switch (w) {
     case W_THIN: return std::max(0.8f, 1.15f * s);
@@ -249,14 +249,14 @@ float BlueprintUniverse::weightPx(Weight w) const {
     }
 }
 
-float BlueprintUniverse::strokeLen(const Stroke& s) const {
+float BlueprintWorld::strokeLen(const Stroke& s) const {
     float L = 0.f;
     for (size_t i = 1; i < s.pts.size(); i++) L += len(sub(s.pts[i], s.pts[i - 1]));
     return L;
 }
 
 // Emits the stroke's segments up to `reveal` of its length (the pen's progress).
-void BlueprintUniverse::emit(const Stroke& s, float reveal, float alpha, float scale) {
+void BlueprintWorld::emit(const Stroke& s, float reveal, float alpha, float scale) {
     const float a = alpha * s.alpha;
     if (a <= 0.004f || reveal <= 0.f || s.pts.size() < 2) return;
     const float total = strokeLen(s);
@@ -276,7 +276,7 @@ void BlueprintUniverse::emit(const Stroke& s, float reveal, float alpha, float s
     }
 }
 
-void BlueprintUniverse::emitAll(const std::vector<Stroke>& ss, float reveal, float alpha) {
+void BlueprintWorld::emitAll(const std::vector<Stroke>& ss, float reveal, float alpha) {
     if (reveal <= 0.f || alpha <= 0.004f) return;
     if (reveal >= 1.f) {
         for (const Stroke& s : ss) emit(s, 1.f, alpha);
@@ -298,7 +298,7 @@ void BlueprintUniverse::emitAll(const std::vector<Stroke>& ss, float reveal, flo
 // Dimensions and the sheet
 // =====================================================================================================
 
-void BlueprintUniverse::arrow(vec2 tip, vec2 dir, Role role, float alpha, std::vector<Stroke>& out) const {
+void BlueprintWorld::arrow(vec2 tip, vec2 dir, Role role, float alpha, std::vector<Stroke>& out) const {
     // a closed, narrow arrowhead (drawn as two strokes and a short base)
     const float L = 0.32f, W = 0.09f;
     const vec2 n = V(-dir.y, dir.x);
@@ -319,7 +319,7 @@ void BlueprintUniverse::arrow(vec2 tip, vec2 dir, Role role, float alpha, std::v
 }
 
 // A horizontal dimension from x0 to x1 at height y, its extension lines rising from yRef (the part's edge).
-void BlueprintUniverse::dimH(float x0, float x1, float y, float yRef0, float yRef1, float reveal, float alpha, Role role,
+void BlueprintWorld::dimH(float x0, float x1, float y, float yRef0, float yRef1, float reveal, float alpha, Role role,
                              std::vector<Stroke>& out) const {
     if (reveal <= 0.f || alpha <= 0.004f) return;
     const float gap = 0.12f, over = 0.2f;
@@ -340,7 +340,7 @@ void BlueprintUniverse::dimH(float x0, float x1, float y, float yRef0, float yRe
 }
 
 // A vertical dimension from y0 to y1 at x, its extension lines from xRef.
-void BlueprintUniverse::dimV(float y0, float y1, float x, float xRef, float reveal, float alpha, Role role,
+void BlueprintWorld::dimV(float y0, float y1, float x, float xRef, float reveal, float alpha, Role role,
                              std::vector<Stroke>& out) const {
     if (reveal <= 0.f || alpha <= 0.004f) return;
     const float gap = 0.1f, over = 0.2f;
@@ -353,7 +353,7 @@ void BlueprintUniverse::dimV(float y0, float y1, float x, float xRef, float reve
     }
 }
 
-void BlueprintUniverse::buildSheet(std::vector<Stroke>& out, float lvA, bool bare) {
+void BlueprintWorld::buildSheet(std::vector<Stroke>& out, float lvA, bool bare) {
     const float hw = viewH_.x, hh = viewH_.y, cx = viewC_.x, cy = viewC_.y;
     const float b = 0.3f;
     const float X0 = cx - hw + b, X1 = cx + hw - b, Y0 = cy - hh + b, Y1 = cy + hh - b;
@@ -475,7 +475,7 @@ void BlueprintUniverse::buildSheet(std::vector<Stroke>& out, float lvA, bool bar
 // Song, level
 // =====================================================================================================
 
-void BlueprintUniverse::setSong(const SongLook& t, float seconds) {
+void BlueprintWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANTS;
     else {
@@ -498,7 +498,7 @@ void BlueprintUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void BlueprintUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void BlueprintWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy; (void)seconds; (void)impact;
     level = std::clamp(level, 0, 2);
     if (level < 2) dropMode_ = false;
@@ -506,13 +506,13 @@ void BlueprintUniverse::setLevel(int level, float energy, float seconds, float i
     level_ = level;
 }
 
-void BlueprintUniverse::refresh(float strength) {
+void BlueprintWorld::refresh(float strength) {
     if (strength > 0.3f) wantNew_ = true;
 }
 
-vec2 BlueprintUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 BlueprintWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints BlueprintUniverse::hints() const {
+TransitionHints BlueprintWorld::hints() const {
     const Palette p = sheetPalette(variant_, false);
     TransitionHints h;
     h.background = p.paper;
@@ -527,7 +527,7 @@ TransitionHints BlueprintUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void BlueprintUniverse::syncIds(const Game& g) {
+void BlueprintWorld::syncIds(const Game& g) {
     bool ok = true;
     for (int y = 0; y < Game::H && ok; y++)
         for (int x = 0; x < Game::W; x++)
@@ -557,7 +557,7 @@ void BlueprintUniverse::syncIds(const Game& g) {
         }
 }
 
-void BlueprintUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void BlueprintWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock: {
         const int id = nextId_++;
@@ -627,21 +627,21 @@ void BlueprintUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void BlueprintUniverse::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int kind, int style,
+void BlueprintWorld::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int kind, int style,
                              float hatchA, float erase, const vec3& line, float front) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)kind, (float)style, hatchA, erase},
                       {line.x, line.y, line.z, front}});
 }
 
-float BlueprintUniverse::cellLineW() const { return std::max(1.2f, 2.2f * (height_ / 1080.f)); }
+float BlueprintWorld::cellLineW() const { return std::max(1.2f, 2.2f * (height_ / 1080.f)); }
 
 // The ghost as a clean hidden line: the outline of the whole part (the cells' edges shared inside the part are
 // never drawn), traced as a polygon and inset to where the parts' solid outline runs; each straight run of it is
 // dashed on its own, its dash count fitted to its length so that it starts and ends on a dash with equal dashes
 // and gaps between, so the two dashes meeting at every corner (outer and inner) close it. Only whole cells and
 // fixed fractions of them: the pattern is the same wherever the part stands, nothing crawls when it moves.
-void BlueprintUniverse::buildGhost(const int (&cells)[4][2], const vec3& color, float alpha) {
+void BlueprintWorld::buildGhost(const int (&cells)[4][2], const vec3& color, float alpha) {
     // cell (x, y) spans the integer corners (x, -y) .. (x + 1, -y + 1), y up; its edges counterclockwise
     struct E { int x0, y0, x1, y1; };
     std::vector<E> edges;
@@ -709,7 +709,7 @@ void BlueprintUniverse::buildGhost(const int (&cells)[4][2], const vec3& color, 
     }
 }
 
-void BlueprintUniverse::buildBoard(const Game& g) {
+void BlueprintWorld::buildBoard(const Game& g) {
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
     const vec3 edge = pal_.outline;
     auto maskOf = [&](int x, int y, auto same) {
@@ -807,7 +807,7 @@ void BlueprintUniverse::buildBoard(const Game& g) {
 // Text
 // =====================================================================================================
 
-float BlueprintUniverse::textWidth(const std::string& s, float size, float track) const {
+float BlueprintWorld::textWidth(const std::string& s, float size, float track) const {
     const Font& f = font_;
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const stbtt_fontinfo* info = (const stbtt_fontinfo*)f.info;
@@ -826,7 +826,7 @@ float BlueprintUniverse::textWidth(const std::string& s, float size, float track
     return w - track;
 }
 
-void BlueprintUniverse::textQuads(const std::string& s, float x, float y, float size, float track, std::vector<float>& out,
+void BlueprintWorld::textQuads(const std::string& s, float x, float y, float size, float track, std::vector<float>& out,
                                   float slant, bool vertical) const {
     const Font& f = font_;
     if (!f.ok) return;
@@ -860,7 +860,7 @@ void BlueprintUniverse::textQuads(const std::string& s, float x, float y, float 
     }
 }
 
-void BlueprintUniverse::drawText(const std::vector<float>& q, const vec3& ink, float alpha, float halo) {
+void BlueprintWorld::drawText(const std::vector<float>& q, const vec3& ink, float alpha, float halo) {
     if (q.empty() || !font_.ok || alpha <= 0.004f) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -879,7 +879,7 @@ void BlueprintUniverse::drawText(const std::vector<float>& q, const vec3& ink, f
 }
 
 // World lettering (dimensions, the title block, zone marks): slanted like hand lettering on a drawing.
-void BlueprintUniverse::drawLabels() {
+void BlueprintWorld::drawLabels() {
     const float world = 1.f - smoothstepf(0.f, 0.6f, bridge_.amount);
     std::vector<float> q;
     for (const Label& l : labels_) {
@@ -896,7 +896,7 @@ void BlueprintUniverse::drawLabels() {
 }
 
 // The HUD's plates (its lettering: hudLine, the host's).
-void BlueprintUniverse::drawHud(const std::vector<HudRect>& panels) {
+void BlueprintWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -917,7 +917,7 @@ void BlueprintUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The HUD in BLUEPRINT's lettering, by the host (text.hpp): condensed technical capitals, labels spaced like the
 // captions of a title block, the song and the shouts slanted like hand lettering; crisp on the empty paper, no halo.
 // (The palette is linear: the lettering, over the post now, takes it to sRGB.)
-void BlueprintUniverse::hudLine(const HudText& h, text::Line& out) {
+void BlueprintWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* font = text::font(FONT);
     const float s = height_ / 1080.f;
     const float b = smoothstepf(0.3f, 0.95f, bridge_.amount);
@@ -930,9 +930,9 @@ void BlueprintUniverse::hudLine(const HudText& h, text::Line& out) {
         out.look.slant = slant;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.1f, vsz = base * 0.66f, gap = base * 0.8f, a = saturate(0.35f + h.alpha * 1.6f);
         out.add(name, font, sz, ink, 0.16f, a);
         if (!var.empty()) {
@@ -976,7 +976,7 @@ void BlueprintUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
+void BlueprintWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1164,15 +1164,15 @@ void BlueprintUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_blueprint() {
-    static const UniverseEntry e{
+const WorldEntry& world_blueprint() {
+    static const WorldEntry e{
         "BLUEPRINT", "a technical drawing, always blue: drafted parts, machines drawn on both sides of the well that open on the drop",
-        [] { return std::unique_ptr<Universe>(new BlueprintUniverse()); },
+        [] { return std::unique_ptr<World>(new BlueprintWorld()); },
         // Driving, structured songs suit the machine best; it fits most songs.
         [](const SongLook& l) { return 0.8f + 0.25f * l.dynamics + 0.15f * l.density; },
         [] {
             std::vector<std::string> v;
-            for (int i = 0; i < BlueprintUniverse::VARIANTS; i++) v.push_back(BlueprintUniverse::sheetName(i));
+            for (int i = 0; i < BlueprintWorld::VARIANTS; i++) v.push_back(BlueprintWorld::sheetName(i));
             return v;
         }(),
         false, {{"VELLUM", 1}}};

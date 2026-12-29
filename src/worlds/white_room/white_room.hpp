@@ -5,14 +5,14 @@
 
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 class q3Scene;
 class q3Body;
 
-class WhiteRoomUniverse : public Universe {
+class WhiteRoomWorld : public World {
 public:
-    ~WhiteRoomUniverse() override;
+    ~WhiteRoomWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -22,8 +22,8 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override;
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    int wW_ = 1, wH_ = 1; // the room's target (the world's share of the resolution)
+    bool scalableScene() const override { return true; }
+    int wW_ = 1, wH_ = 1; // the room's target (the scene's share of the resolution)
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -166,7 +166,7 @@ private:
     // ---- Beat.
     double beat_ = 0.0;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, over_ = 0.f;

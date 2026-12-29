@@ -12,7 +12,7 @@
 // soft puff of mist from under the piece; a cleared row dissolves into mist that drifts away on the wind; a quad
 // parts the high veil around the sun and the light bursts through; slow motion is night above the clouds (the moon,
 // stars, silver cloud tops); game over drops the stack through the sea of clouds while the mist rises over it.
-// A change of universe closes the clouds in: the camera sinks into the sea and the fog takes the world.
+// A change of world closes the clouds in: the camera sinks into the sea and the fog takes the sky.
 //
 // Cost: the sky and the clouds (a 2.5D heightfield of cloud tops ray-marched through a tileable noise texture, the
 // towering cumulus as lit impostors on the horizon) are drawn at a reduced resolution (at most 540 lines), the god
@@ -21,15 +21,15 @@
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI), so the
 // well, the previews and the HUD anchors sit exactly where the layout puts them; the world behind has a camera of
 // its own.
-#include "universes/cloudscape/cloudscape.hpp"
+#include "worlds/cloudscape/cloudscape.hpp"
 
 #include <cctype>
 #include <cstdio>
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/cloudscape/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/cloudscape/shaders.hpp"
+#include "worlds/registry.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -39,10 +39,10 @@ namespace {
 // EB Garamond Italic (the titles, a light serif) and Lato (labels and numbers), SIL Open Font License, see
 // OFL-*.txt beside this file.
 const unsigned char FONT_SERIF[] = {
-#include "universes/cloudscape/EBGaramond12-Italic.ttf.inc"
+#include "worlds/cloudscape/EBGaramond12-Italic.ttf.inc"
 };
 const unsigned char FONT_SANS[] = {
-#include "universes/cloudscape/Lato-Regular.ttf.inc"
+#include "worlds/cloudscape/Lato-Regular.ttf.inc"
 };
 
 namespace shaders = cloudscape_shaders;
@@ -110,7 +110,7 @@ const VariantDef VARIANTS[] = {
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 constexpr int POLAR = 4;
 
-using Palette = CloudscapeUniverse::Palette;
+using Palette = CloudscapeWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -170,7 +170,7 @@ std::string titleCase(const std::string& s) {
 // Setup
 // =====================================================================================================
 
-bool CloudscapeUniverse::init(int width, int height) {
+bool CloudscapeWorld::init(int width, int height) {
     progCloud_ = compile(ugl::FULLSCREEN_VS, shaders::CLOUD_FS, "cloudscape clouds");
     progRays_ = compile(ugl::FULLSCREEN_VS, shaders::RAYS_FS, "cloudscape rays");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMPOSITE_FS, "cloudscape composite");
@@ -234,7 +234,7 @@ bool CloudscapeUniverse::init(int width, int height) {
 
 // A tileable 256x256 noise texture: r and b gradient noise (two scales), g and a heightfields of round puffs (domes
 // on a jittered grid, two scales): the clouds are made of these.
-void CloudscapeUniverse::buildNoise() {
+void CloudscapeWorld::buildNoise() {
     const int N = 256;
     std::vector<unsigned char> px(N * N * 4);
     auto hash2 = [](int x, int y, int s) {
@@ -292,7 +292,7 @@ void CloudscapeUniverse::buildNoise() {
 }
 
 // Glyphs baked as signed distance fields: they scale cleanly, and the distance gives the halo of mist.
-void CloudscapeUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void CloudscapeWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] cloudscape font init failed\n");
@@ -336,7 +336,7 @@ void CloudscapeUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void CloudscapeUniverse::resize(int width, int height) {
+void CloudscapeWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -349,7 +349,7 @@ void CloudscapeUniverse::resize(int width, int height) {
     createTargets();
 }
 
-void CloudscapeUniverse::createTargets() {
+void CloudscapeWorld::createTargets() {
     // The clouds at most 540 lines (half resolution at 1080p), the rays at a quarter of that.
     const int ch = std::max(90, std::min(540, height_ / 2));
     const int cw = std::max(160, (int)std::lround((float)ch * width_ / height_));
@@ -368,7 +368,7 @@ void CloudscapeUniverse::createTargets() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-CloudscapeUniverse::~CloudscapeUniverse() {
+CloudscapeWorld::~CloudscapeWorld() {
     cloudT_.destroy();
     raysT_.destroy();
     sceneT_.destroy();
@@ -390,7 +390,7 @@ CloudscapeUniverse::~CloudscapeUniverse() {
 
 // The sky from the song: night songs (minor and dark) fly at night or into the storm, bright major ones into the
 // day; the key's hue picks among them.
-int CloudscapeUniverse::pickVariant(const SongLook& t) const {
+int CloudscapeWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     const bool night = t.hasSong && t.minor && t.brightness < 0.45f;
@@ -409,7 +409,7 @@ int CloudscapeUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void CloudscapeUniverse::setSong(const SongLook& look, float seconds) {
+void CloudscapeWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     seedF_ = (float)(look.seed % 1000) * 0.137f;
@@ -419,7 +419,7 @@ void CloudscapeUniverse::setSong(const SongLook& look, float seconds) {
     else rayPulse_ = std::max(rayPulse_, 0.6f);
 }
 
-void CloudscapeUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void CloudscapeWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -441,19 +441,19 @@ void CloudscapeUniverse::setLevel(int level, float energy, float seconds, float 
     if (rising) rayPulse_ = std::max(rayPulse_, 0.4f + 0.8f * impact);
 }
 
-void CloudscapeUniverse::refresh(float strength) { rayPulse_ = std::max(rayPulse_, 0.5f * strength); }
+void CloudscapeWorld::refresh(float strength) { rayPulse_ = std::max(rayPulse_, 0.5f * strength); }
 
-void CloudscapeUniverse::setBonus(bool on) { slowOn_ = on; }
+void CloudscapeWorld::setBonus(bool on) { slowOn_ = on; }
 
-void CloudscapeUniverse::levelUp() {
+void CloudscapeWorld::levelUp() {
     rayPulse_ = std::max(rayPulse_, 0.9f);
     for (int i = 0; i < 3; i++)
         glints_.push_back({v2((i == 1 ? 1.f : -1.f) * WELL_X, WELL_Y - (i == 2 ? 6.f : 0.f)), -0.12f * i, 0.8f, 1.1f});
 }
 
-vec2 CloudscapeUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 CloudscapeWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints CloudscapeUniverse::hints() const {
+TransitionHints CloudscapeWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.horizon, p.zenith, 0.45f);
@@ -465,7 +465,7 @@ TransitionHints CloudscapeUniverse::hints() const {
 }
 
 // Where the light is on screen (uv, bottom-left origin), through the world camera.
-vec2 CloudscapeUniverse::sunUv() const {
+vec2 CloudscapeWorld::sunUv() const {
     const vec3 d = sunDirOf(cur_.sunAz, cur_.sunEl);
     const float cp = std::cos(pitch_), sp = std::sin(pitch_);
     const vec3 fwd(0.f, -sp, -cp), up(0.f, cp, -sp);
@@ -475,7 +475,7 @@ vec2 CloudscapeUniverse::sunUv() const {
     return v2(nx * 0.5f + 0.5f, ny * 0.5f + 0.5f);
 }
 
-void CloudscapeUniverse::puff(vec2 p, vec2 v, float r, float grow, float life, float alpha, float delay, float stretch) {
+void CloudscapeWorld::puff(vec2 p, vec2 v, float r, float grow, float life, float alpha, float delay, float stretch) {
     Puff q;
     q.p = p; q.v = v; q.r = r; q.grow = grow; q.t = 0.f; q.life = life; q.alpha = alpha; q.delay = delay;
     q.stretch = stretch;
@@ -487,7 +487,7 @@ void CloudscapeUniverse::puff(vec2 p, vec2 v, float r, float grow, float life, f
 // Game events
 // =====================================================================================================
 
-void CloudscapeUniverse::onEvent(const GameEvent& ev, const Game&) {
+void CloudscapeWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     // Locks and hard drops: no mist (only the tile's own breath of light, in the tile shader).
     case GameEvent::Clear: {
@@ -539,7 +539,7 @@ void CloudscapeUniverse::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void CloudscapeUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void CloudscapeWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     worldTime_ += wdt;
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
@@ -667,17 +667,17 @@ void CloudscapeUniverse::simulate(const Game& game, const MusicState& music, flo
 // Geometry
 // =====================================================================================================
 
-void CloudscapeUniverse::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age,
+void CloudscapeWorld::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age,
                               float angle, float fog, float e0, float e1, float e2, float e3) {
     tiles_.push_back({{x, y, hw, hh}, {c.x, c.y, c.z, alpha}, {(float)kind, age, angle, fog}, {e0, e1, e2, e3}});
 }
 
-void CloudscapeUniverse::line(std::vector<Line>& out, vec2 a, vec2 b, const vec3& c, float width, float glow, int kind, float alpha) {
+void CloudscapeWorld::line(std::vector<Line>& out, vec2 a, vec2 b, const vec3& c, float width, float glow, int kind, float alpha) {
     if (alpha <= 0.003f) return;
     out.push_back({{a.x, a.y, b.x, b.y}, {c.x, c.y, c.z, 0.f}, {width, glow, (float)kind, alpha}});
 }
 
-void CloudscapeUniverse::buildBirds() {
+void CloudscapeWorld::buildBirds() {
     if (flocks_.empty()) return;
     const float beat = beats_ + lastBeatPhase_;
     const vec3 col = lerp(lerp(cur_.deep, cur_.shade, 0.3f), cur_.haze, 0.25f);
@@ -706,7 +706,7 @@ void CloudscapeUniverse::buildBirds() {
     }
 }
 
-void CloudscapeUniverse::buildBoard(const Game& g) {
+void CloudscapeWorld::buildBoard(const Game& g) {
     // Locked cells.
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -791,7 +791,7 @@ void CloudscapeUniverse::buildBoard(const Game& g) {
     }
 }
 
-void CloudscapeUniverse::buildFx() {
+void CloudscapeWorld::buildFx() {
     mists_.clear();
     const vec3 mistCol = lerp(cur_.lit * cur_.sun * (0.75f + 0.4f * cur_.sunGain), vec3(1.f), 0.3f);
     for (const Puff& p : puffs_) {
@@ -813,7 +813,7 @@ void CloudscapeUniverse::buildFx() {
 // Text
 // =====================================================================================================
 
-float CloudscapeUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float CloudscapeWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const stbtt_fontinfo* info = (const stbtt_fontinfo*)f.info;
     const float k = size / f.px;
@@ -831,7 +831,7 @@ float CloudscapeUniverse::textWidth(const Font& f, const std::string& s, float s
     return w - track;
 }
 
-float CloudscapeUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
+float CloudscapeWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
                                     std::vector<float>& out) const {
     if (!f.ok) return 0.f;
     const stbtt_fontinfo* info = (const stbtt_fontinfo*)f.info;
@@ -858,7 +858,7 @@ float CloudscapeUniverse::textQuads(const Font& f, const std::string& s, float x
     return pen - track - x;
 }
 
-void CloudscapeUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& color, float alpha, float halo, float bias) {
+void CloudscapeWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& color, float alpha, float halo, float bias) {
     if (q.empty() || !f.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -880,7 +880,7 @@ void CloudscapeUniverse::drawText(const Font& f, const std::vector<float>& q, co
 
 // The HUD in CLOUDSCAPE's typography: a light italic serif for the song, the sky's name, the section and the
 // celebrations; small, widely spaced capitals for labels; light numbers. Ink on a halo of mist.
-void CloudscapeUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void CloudscapeWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const float s = height_ / 1080.f;
     if (!panels.empty()) {
         std::vector<Vert> v;
@@ -913,7 +913,7 @@ void CloudscapeUniverse::drawHud(const std::vector<HudText>& hud, const std::vec
             textQuads(f, text, ugl::hudLeft(h, w, width_), h.y + dy, size, track, q);
         };
         switch (h.role) {
-        case HUD_UNIVERSE: {
+        case HUD_WORLD: {
             // "Cloudscape" in the italic serif, the sky's name in small spaced capitals after it.
             std::string name = h.text, var;
             const size_t dot = name.find("\xC2\xB7");
@@ -994,7 +994,7 @@ void CloudscapeUniverse::drawHud(const std::vector<HudText>& hud, const std::vec
 // =====================================================================================================
 
 // Seeded tower positions: on both sides of the well, the nearer ones bigger and clearer.
-void CloudscapeUniverse::drawClouds() {
+void CloudscapeWorld::drawClouds() {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float sink = smoothstepf(0.05f, 0.8f, bridge_.amount);
     const float aspect = (float)width_ / height_;
@@ -1078,7 +1078,7 @@ void CloudscapeUniverse::drawClouds() {
     ugl::drawFullscreen();
 }
 
-void CloudscapeUniverse::render(const Frame& f, GLuint fbo) {
+void CloudscapeWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1276,9 +1276,9 @@ void CloudscapeUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_cloudscape() {
-    static const UniverseEntry e{
-        "CLOUDSCAPE", "above an endless sea of clouds", [] { return std::unique_ptr<Universe>(new CloudscapeUniverse()); },
+const WorldEntry& world_cloudscape() {
+    static const WorldEntry e{
+        "CLOUDSCAPE", "above an endless sea of clouds", [] { return std::unique_ptr<World>(new CloudscapeWorld()); },
         // Airy, open songs suit the sky best (slow or mid tempo, light highs, room in the mix); everything still flies.
         [](const SongLook& l) {
             return 0.65f + 0.35f * (1.f - smoothstepf(110.f, 150.f, l.bpm)) + 0.3f * l.airWeight + 0.2f * (1.f - l.density);

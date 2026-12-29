@@ -1,9 +1,9 @@
 #!/bin/bash
-# Renders every variant of a universe off screen (xvfb) into one contact sheet.
-# usage: tools/universesheet.sh UNIVERSE OUT.png [LEVEL 0|1|2 (default 1)] [SIZE (default 640x360)] [SONG]
+# Renders every variant of a world off screen (xvfb) into one contact sheet.
+# usage: tools/worldsheet.sh WORLD OUT.png [LEVEL 0|1|2 (default 1)] [SIZE (default 640x360)] [SONG]
 set -e
 cd "$(dirname "$0")/.."
-U=${1:?universe}; OUT=${2:?output png}; L=${3:-1}; SIZE=${4:-640x360}
+U=${1:?world}; OUT=${2:?output png}; L=${3:-1}; SIZE=${4:-640x360}
 SONG=${5:-}
 # a downloaded song when none is given
 DEFAULT_SONG=$(ls ~/.cache/refall/youtube/*.mp3 2>/dev/null | head -1)
@@ -12,7 +12,7 @@ mapfile -t VARS < <(./build/refall --list 2>/dev/null | grep -i "^  $U[^:]*:" | 
 [ ${#VARS[@]} -gt 0 ] || { echo "no variants for $U"; exit 1; }
 i=0
 for v in "${VARS[@]}"; do
-    ./build/refall --hidden --mute --size "$SIZE" --universe "$v" --review-shot "$TMP/$(printf %02d $i).png" \
+    ./build/refall --hidden --mute --size "$SIZE" --world "$v" --review-shot "$TMP/$(printf %02d $i).png" \
         --review-level "$L" "${SONG:-$DEFAULT_SONG}" >/dev/null 2>&1 &
     i=$((i + 1))
 done

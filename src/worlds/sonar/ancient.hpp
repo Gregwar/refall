@@ -14,7 +14,7 @@
 #include <functional>
 
 #include "ugl.hpp"
-#include "universes/sonar/scene.hpp"
+#include "worlds/sonar/scene.hpp"
 
 class AncientCity {
 public:

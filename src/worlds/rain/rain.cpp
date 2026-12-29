@@ -19,7 +19,7 @@
 //
 // The music sets the rain: fine in a calm, steady at mid, heavy at a peak. The drop is the storm: see street.cpp. Slow
 // motion slows the rain. Around a song the street's lights come on one by one as the rain sets in, and go out after it.
-#include "universes/rain/rain.hpp"
+#include "worlds/rain/rain.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,18 +28,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/rain/look.hpp"
-#include "universes/rain/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/rain/look.hpp"
+#include "worlds/rain/shaders.hpp"
 
 namespace {
 
 // Manrope (Medium for the values, Light for the labels), SIL Open Font License, see OFL-Manrope.txt.
 const unsigned char FONT_MED[] = {
-#include "universes/rain/Manrope-Medium.ttf.inc"
+#include "worlds/rain/Manrope-Medium.ttf.inc"
 };
 const unsigned char FONT_LIGHT[] = {
-#include "universes/rain/Manrope-Light.ttf.inc"
+#include "worlds/rain/Manrope-Light.ttf.inc"
 };
 
 namespace shaders = rain_shaders;
@@ -76,7 +76,7 @@ float hudCover(float x, float y) {
 // Setup
 // =====================================================================================================
 
-bool RainUniverse::init(int width, int height) {
+bool RainWorld::init(int width, int height) {
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "rain shapes");
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
@@ -108,7 +108,7 @@ bool RainUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void RainUniverse::resize(int width, int height) {
+void RainWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -125,7 +125,7 @@ void RainUniverse::resize(int width, int height) {
     resizeStreet();
 }
 
-RainUniverse::~RainUniverse() {
+RainWorld::~RainWorld() {
     freeStreet();
     glDeleteProgram(progShape_);
     for (GLuint v : {shapeVao_, tileVao_}) glDeleteVertexArrays(1, &v);
@@ -136,7 +136,7 @@ RainUniverse::~RainUniverse() {
 // Song, level
 // =====================================================================================================
 
-void RainUniverse::setSong(const SongLook& t, float seconds) {
+void RainWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -156,7 +156,7 @@ void RainUniverse::setSong(const SongLook& t, float seconds) {
         for (Fore& f : fores_) f.rate = std::max(f.rate, 0.6f);
 }
 
-void RainUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void RainWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level_ = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -167,9 +167,9 @@ void RainUniverse::setLevel(int level, float energy, float seconds, float impact
     }
 }
 
-vec2 RainUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 RainWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints RainUniverse::hints() const {
+TransitionHints RainWorld::hints() const {
     const VariantDef& V = VARIANTS[variant_];
     TransitionHints h;
     h.background = ugl::toLinear(lerp(hex(V.dark), hex(V.pal[0].c[1]), 0.3f));
@@ -180,13 +180,13 @@ TransitionHints RainUniverse::hints() const {
     return h;
 }
 
-vec3 RainUniverse::pieceColor(int type) const { return hex(VARIANTS[variant_].piece[std::clamp(type, 0, 6)]); }
+vec3 RainWorld::pieceColor(int type) const { return hex(VARIANTS[variant_].piece[std::clamp(type, 0, 6)]); }
 
 // =====================================================================================================
 // Game events
 // =====================================================================================================
 
-void RainUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void RainWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock:
@@ -272,7 +272,7 @@ void RainUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // The rain
 // =====================================================================================================
 
-void RainUniverse::buildSolids(const Game& g) {
+void RainWorld::buildSolids(const Game& g) {
     for (auto& c : cols_) {
         c.clear();
         c.push_back({-30.f, -10.f, 2, 0, 0}); // the well's floor
@@ -296,7 +296,7 @@ void RainUniverse::buildSolids(const Game& g) {
     }
 }
 
-bool RainUniverse::solidAt(float x, float y) const {
+bool RainWorld::solidAt(float x, float y) const {
     if (x >= -5.f && x < 5.f) {
         const int c = std::clamp((int)std::floor(x + 5.f), 0, Game::W - 1);
         for (const Span& s : cols_[c])
@@ -306,7 +306,7 @@ bool RainUniverse::solidAt(float x, float y) const {
     return false;
 }
 
-float RainUniverse::surfaceBelow(float x, float y, int* kind, int* cx, int* cy, bool* inside) const {
+float RainWorld::surfaceBelow(float x, float y, int* kind, int* cx, int* cy, bool* inside) const {
     *inside = false;
     if (x >= -5.f && x < 5.f) {
         const int c = std::clamp((int)std::floor(x + 5.f), 0, Game::W - 1);
@@ -321,7 +321,7 @@ float RainUniverse::surfaceBelow(float x, float y, int* kind, int* cx, int* cy, 
     return -1e9f;
 }
 
-void RainUniverse::impact(float x, float y, float speed, int kind, int cx, int cy) {
+void RainWorld::impact(float x, float y, float speed, int kind, int cx, int cy) {
     if (sparks_.size() < 1400) {
         const int n = 1 + (rng_.chance(0.55f) ? 1 : 0);
         const float sp = std::min(1.f, speed / 25.f);
@@ -341,7 +341,7 @@ void RainUniverse::impact(float x, float y, float speed, int kind, int cx, int c
     }
 }
 
-void RainUniverse::stepRain(float dt, float rdt) {
+void RainWorld::stepRain(float dt, float rdt) {
     const float hh = viewH_.y, bottom = viewC_.y - hh - 1.5f;
     const float slant = slantNow();
     // spawn: a drizzle .. a downpour
@@ -422,7 +422,7 @@ void RainUniverse::stepRain(float dt, float rdt) {
     }
 }
 
-void RainUniverse::drawRain() {
+void RainWorld::drawRain() {
     const float s = height_ / 1080.f;
     const float vis = 1.f - smoothstepf(0.f, 0.7f, bridge_.amount);
     if (vis <= 0.01f || bare_) return;
@@ -454,7 +454,7 @@ void RainUniverse::drawRain() {
 }
 
 // The water in the air (splashes, drips): the mist's color, nearly white
-vec3 RainUniverse::waterTint() const {
+vec3 RainWorld::waterTint() const {
     return lerp(lerp(hex(VARIANTS[variant_].pal[0].c[6]), vec3(0.95f, 0.97f, 1.f), 0.65f), vec3(0.85f, 0.92f, 1.f), flash_);
 }
 
@@ -462,13 +462,13 @@ vec3 RainUniverse::waterTint() const {
 // The heaps: thrown tiles, then rigid boxes
 // =====================================================================================================
 
-bool RainUniverse::bodyInside(const Body& b, float x, float y) const {
+bool RainWorld::bodyInside(const Body& b, float x, float y) const {
     const float c = std::cos(b.a), s = std::sin(b.a), dx = x - b.x, dy = y - b.y;
     const float lx = c * dx + s * dy, ly = -s * dx + c * dy;
     return std::fabs(lx) < b.half && std::fabs(ly) < b.half;
 }
 
-float RainUniverse::textCover(float x, float y) const {
+float RainWorld::textCover(float x, float y) const {
     float c = 0.f;
     for (const vec4& r : textRects_) {
         const float dx = std::max(r.x - x, x - r.z), dy = std::max(r.y - y, y - r.w);
@@ -479,7 +479,7 @@ float RainUniverse::textCover(float x, float y) const {
 
 // A cleared tile is thrown out of the well (an arc out and up, behind the stack and the HUD) to its release over its
 // band, where it falls, tumbling, onto the heap.
-void RainUniverse::eject(int x, int y, int type, float delay) {
+void RainWorld::eject(int x, int y, int type, float delay) {
     const int side = x < Game::W / 2 ? 0 : 1;
     const float dir = side == 0 ? -1.f : 1.f;
     // a full heap: its oldest tile sinks and fades away
@@ -543,7 +543,7 @@ inline float cross2(float ax, float ay, float bx, float by) { return ax * by - a
 // One step of the boxes: gravity, contacts (box-box by SAT and clipping, corners against the street and the band's walls), a few
 // iterations of sequential impulses with friction, sleeping. A sleeping box is static for the others; one hit
 // hard wakes up.
-void RainUniverse::physicsStep(float h) {
+void RainWorld::physicsStep(float h) {
     const int N = (int)bodies_.size();
     auto live = [&](int i) { const Body& b = bodies_[i]; return b.solid && !b.thrown; };
     for (Body& b : bodies_)
@@ -727,7 +727,7 @@ void RainUniverse::physicsStep(float h) {
     }
 }
 
-void RainUniverse::stepHeaps(float dt) {
+void RainWorld::stepHeaps(float dt) {
     // the throws: each tile waits its turn in its row, then gets its impulse (out, up, a spin) and flies
     for (Body& b : bodies_) {
         if (!b.thrown) continue;
@@ -791,7 +791,7 @@ void RainUniverse::stepHeaps(float dt) {
     bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(), [&](const Body& b) { return b.y < ground_ - 3.f || (!b.thrown && std::fabs(b.x - viewC_.x) > edge); }), bodies_.end());
 }
 
-void RainUniverse::drawHeaps() {
+void RainWorld::drawHeaps() {
     const float gone = 1.f - smoothstepf(0.f, 0.6f, bridge_.amount);
     auto shown = [&](const Body& b) { // dimmed behind the HUD's columns and its corner lines
         return (1.f - 0.6f * hudCover(b.x, b.y)) * (1.f - 0.75f * textCover(b.x, b.y)) * (b.thrown ? 1.f : gone);
@@ -822,14 +822,14 @@ constexpr float FORE_OUT = 14.5f;    // the foreground's outer limit (in front o
 constexpr float FORE_DEPTH = 0.34f;  // the cube's visible depth (of its half size)
 } // namespace
 
-bool RainUniverse::foreTake(int side) {
+bool RainWorld::foreTake(int side) {
     int n = 0;
     for (const Fore& f : fores_)
         if (f.side == side && f.melt < 0.7f) n++;
     return n < FORE_CAP;
 }
 
-void RainUniverse::ejectFore(int x, int y, int type, float delay) {
+void RainWorld::ejectFore(int x, int y, int type, float delay) {
     Fore f{};
     f.type = type;
     f.side = x < Game::W / 2 ? 0 : 1;
@@ -847,14 +847,14 @@ void RainUniverse::ejectFore(int x, int y, int type, float delay) {
 }
 
 // Half the tile's width as drawn at scale s (its turn, the cube's depth toward the vanishing point included).
-float RainUniverse::foreExt(const Fore& f, float s) const {
+float RainWorld::foreExt(const Fore& f, float s) const {
     const float h = f.half * s;
     return h * (std::fabs(std::cos(f.a)) + std::fabs(std::sin(f.a))) + FORE_DEPTH * h;
 }
 
 // Keeps a foreground tile (its center x, its half extent) out of the glass case and clear of the HUD: the lettering
 // beside it, and above the columns' bottoms the previews and the bonus ring.
-float RainUniverse::foreClampX(int side, float x, float y, float ext) const {
+float RainWorld::foreClampX(int side, float x, float y, float ext) const {
     const float dir = side == 0 ? -1.f : 1.f;
     const float lo = y - ext < 10.4f && y + ext > -10.35f ? FORE_WELL + ext : 0.f;
     float hi = FORE_OUT - ext;
@@ -872,7 +872,7 @@ float RainUniverse::foreClampX(int side, float x, float y, float ext) const {
     return dir * ax;
 }
 
-void RainUniverse::foreSplash(float x, float y, float s, float strength, const vec3& col) {
+void RainWorld::foreSplash(float x, float y, float s, float strength, const vec3& col) {
     (void)col;
     const int n = (int)(8 + 24 * strength);
     for (int i = 0; i < n && fsparks_.size() < 900; i++) {
@@ -893,7 +893,7 @@ void RainUniverse::foreSplash(float x, float y, float s, float strength, const v
     fcrowns_.push_back({x, y - 0.05f, -0.06f, (1.4f + 1.f * strength) * s});
 }
 
-void RainUniverse::stepFore(float dt, float rdt) {
+void RainWorld::stepFore(float dt, float rdt) {
     const float g = 22.f;
     foreGround_ = viewC_.y - viewH_.y + 0.5f;
     // the cap: beyond it the oldest on that side melts away fast
@@ -1048,7 +1048,7 @@ void RainUniverse::stepFore(float dt, float rdt) {
     }
 }
 
-void RainUniverse::drawFore() {
+void RainWorld::drawFore() {
     const float vis = 1.f - smoothstepf(0.f, 0.6f, bridge_.amount);
     const float s1080 = height_ / 1080.f;
     auto shape = [&](const Fore& f, float& hx, float& hy, float& cx, float& cy, float& ang) {
@@ -1131,31 +1131,31 @@ void RainUniverse::drawFore() {
 // Drawing primitives
 // =====================================================================================================
 
-vec2 RainUniverse::px(float x, float y) const {
+vec2 RainWorld::px(float x, float y) const {
     return {(x - viewC_.x) * unitPx_ + width_ * 0.5f, height_ * 0.5f - (y - viewC_.y) * unitPx_};
 }
 
-void RainUniverse::box(float cx, float cy, float hx, float hy, const vec3& c, float a, float round, float outline) {
+void RainWorld::box(float cx, float cy, float hx, float hy, const vec3& c, float a, float round, float outline) {
     if (a <= 0.002f) return;
     shapes_.push_back({{cx, cy, hx, hy}, {c.x, c.y, c.z, a}, {0.f, round, outline, 1.f}});
 }
 
-void RainUniverse::disc(float cx, float cy, float rx, float ry, const vec3& c, float a, float soft) {
+void RainWorld::disc(float cx, float cy, float rx, float ry, const vec3& c, float a, float soft) {
     if (a <= 0.002f) return;
     shapes_.push_back({{cx, cy, rx, ry}, {c.x, c.y, c.z, a}, {1.f, 0.f, 0.f, soft}});
 }
 
-void RainUniverse::ring(float cx, float cy, float rx, float ry, float w, const vec3& c, float a) {
+void RainWorld::ring(float cx, float cy, float rx, float ry, float w, const vec3& c, float a) {
     if (a <= 0.002f) return;
     shapes_.push_back({{cx, cy, rx, ry}, {c.x, c.y, c.z, a}, {1.f, 0.f, w, 0.f}});
 }
 
-void RainUniverse::seg(float x0, float y0, float x1, float y1, float w, const vec3& c, float a, float tail) {
+void RainWorld::seg(float x0, float y0, float x1, float y1, float w, const vec3& c, float a, float tail) {
     if (a <= 0.002f) return;
     shapes_.push_back({{x0, y0, x1, y1}, {c.x, c.y, c.z, a}, {2.f, w, 0.f, tail}});
 }
 
-void RainUniverse::flushShapes() {
+void RainWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -1170,7 +1170,7 @@ void RainUniverse::flushShapes() {
 // The board
 // =====================================================================================================
 
-void RainUniverse::drawBoard(const Game& g) {
+void RainWorld::drawBoard(const Game& g) {
     const float br = saturate(bridge_.amount);
     const vec3 bInk = ugl::toSrgb(bridge_.ink);
     const float bk = smoothstepf(0.f, 1.f, br);
@@ -1249,7 +1249,7 @@ void RainUniverse::drawBoard(const Game& g) {
     drawStack(g);
 }
 
-void RainUniverse::drawPreviews(const Game& g) {
+void RainWorld::drawPreviews(const Game& g) {
     const float vis = 1.f - smoothstepf(0.3f, 0.8f, bridge_.amount);
     if (vis <= 0.01f) return;
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -1269,7 +1269,7 @@ void RainUniverse::drawPreviews(const Game& g) {
 // =====================================================================================================
 
 // The HUD's panels (the lettering: hudLine, the host letters it).
-void RainUniverse::drawHud(const std::vector<HudRect>& panels) {
+void RainWorld::drawHud(const std::vector<HudRect>& panels) {
     const VariantDef& V = VARIANTS[variant_];
     const vec3 accent = lerp(hex(V.pal[0].neon[0]), vec3(1.f), 0.15f), halo = hex(V.panel);
 
@@ -1284,7 +1284,7 @@ void RainUniverse::drawHud(const std::vector<HudRect>& panels) {
 
 // Manrope in a pale rain-light white over a soft dark halo (readable over the rain and the piles), labels light and
 // spaced, the section in the street's first neon. Sizes are the capitals' heights, the tracking in capitals.
-void RainUniverse::hudLine(const HudText& h, text::Line& out) {
+void RainWorld::hudLine(const HudText& h, text::Line& out) {
     const VariantDef& V = VARIANTS[variant_];
     const float s = height_ / 1080.f;
     const vec3 ink(0.92f, 0.93f, 0.96f), accent = lerp(hex(V.pal[0].neon[0]), vec3(1.f), 0.15f), halo = hex(V.panel);
@@ -1297,7 +1297,7 @@ void RainUniverse::hudLine(const HudText& h, text::Line& out) {
     float cap = base * 0.5f, track = 0.04f, dy = 0.f, a = alpha;
     vec3 col = h.accent ? accent : ink;
     switch (h.role) {
-    case HUD_UNIVERSE: cap = base * 0.5f; track = 0.14f; a = saturate(0.35f + h.alpha * 1.4f) * vis; break;
+    case HUD_WORLD: cap = base * 0.5f; track = 0.14f; a = saturate(0.35f + h.alpha * 1.4f) * vis; break;
     case HUD_SECTION: font = med; cap = base * 0.55f; track = 0.2f; col = accent; a = saturate(0.4f + h.alpha * 1.5f) * vis; break;
     case HUD_TITLE: font = med; cap = base * 0.6f; track = 0.01f; a = saturate(h.alpha * 1.6f) * vis; break;
     case HUD_INFO: cap = base * 0.5f; track = 0.06f; col = ink; a = saturate(alpha * 1.3f) * 0.85f; break;
@@ -1328,7 +1328,7 @@ void RainUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void RainUniverse::render(const Frame& f, GLuint fbo) {
+void RainWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const float dt = std::min(f.dt, 0.1f);
     bare_ = f.bare;
@@ -1399,10 +1399,10 @@ void RainUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_rain() {
-    static const UniverseEntry e{
+const WorldEntry& world_rain() {
+    static const WorldEntry e{
         "RAIN", "rain over a colorful street at dusk, its neon mirrored in the wet ground, falling on blocks of sugar; cleared cubes melt in it; the drop is a storm that turns the street's light",
-        [] { return std::unique_ptr<Universe>(new RainUniverse()); },
+        [] { return std::unique_ptr<World>(new RainWorld()); },
         // An atmosphere for most songs, moody and mid-tempo ones best.
         [](const SongLook& l) { return 0.85f + 0.15f * (1.f - l.brightness) + 0.1f * l.dynamics; },
         [] {

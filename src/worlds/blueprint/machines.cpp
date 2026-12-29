@@ -1,5 +1,5 @@
 // BLUEPRINT's subjects (see machines.hpp).
-#include "universes/blueprint/machines.hpp"
+#include "worlds/blueprint/machines.hpp"
 
 #include <cmath>
 

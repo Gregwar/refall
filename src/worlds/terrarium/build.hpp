@@ -1,12 +1,12 @@
 #pragma once
-// TERRARIUM's mesh builders (world.cpp, lab.cpp): a vertex builder, parametric surfaces with exact normals,
+// TERRARIUM's mesh builders (scene.cpp, lab.cpp): a vertex builder, parametric surfaces with exact normals,
 // ellipsoids, tubes with parallel-transported frames, lathes.
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <vector>
 
-#include "universes/terrarium/world.hpp"
+#include "worlds/terrarium/scene.hpp"
 
 namespace terra {
 namespace bld {
@@ -37,7 +37,7 @@ struct B {
     std::vector<Vtx>* v;
     float mat = 1.f, ao = 1.f, seed = 0.f, two = 0.f;
     float sw[4] = {0, 0, 0, 0};
-    float gr[4] = {0, 0, 0, -1000.f}; // the growth: pivot, appear line (-1000: none; see world.hpp)
+    float gr[4] = {0, 0, 0, -1000.f}; // the growth: pivot, appear line (-1000: none; see scene.hpp)
     void vert(const vec3& p, const vec3& n, const vec4& f) {
         Vtx x;
         x.p[0] = p.x; x.p[1] = p.y; x.p[2] = p.z;

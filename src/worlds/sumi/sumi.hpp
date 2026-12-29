@@ -3,12 +3,12 @@
 #include <vector>
 
 #include "text.hpp"
-#include "universe.hpp"
-#include "universes/sumi/stage.hpp"
+#include "world.hpp"
+#include "worlds/sumi/stage.hpp"
 
-class SumiUniverse : public Universe {
+class SumiWorld : public World {
 public:
-    ~SumiUniverse() override;
+    ~SumiWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -70,14 +70,14 @@ private:
     GLuint paperFbo_ = 0, paperTex_ = 0, sceneFbo_ = 0, sceneTex_ = 0;
     // The HUD: lettered by the host in the bitmap font, its ink bleeding into the paper (hudLine).
     text::Lettering bleed_;
-    bool levelWord_ = true; // the level's name fits after the universe's (clear of the well)
+    bool levelWord_ = true; // the level's name fits after the world's (clear of the well)
     float fade_ = 1.f;
 
     // Scene level (0 calm, 1 mid, 2 peak): the one shown, a queued one while a wash runs.
     bool hasLevel_ = false, hasPending_ = false;
     int level_ = 1, pendingLevel_ = 1;
     float pendingDur_ = 1.f, pendingImpact_ = 0.f;
-    // The wash (in-universe scene change): levels before / after, progress, its front radius in world units.
+    // The wash (a change of scene level): levels before / after, progress, its front radius in world units.
     float lvA_ = 1.f, lvB_ = 1.f, washT_ = 1.f, washDur_ = 1.f, washImpact_ = 0.f, washFront_ = -1.f, washSeed_ = 0.f;
     float lvShown_ = 1.f;            // level for the sprites (eased as the wash passes them)
     // The song's ink variant; the current colors ease toward it.

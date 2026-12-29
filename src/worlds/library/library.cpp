@@ -7,7 +7,7 @@
 // its books through falls and clears (its seed follows it). When a row
 // clears, its blocks dissolve into light where they stand, and three of its cells send a book to the room: from behind
 // the cells' places on the board, at a depth behind the well, only ever going deeper (never in front of the board or
-// the HUD), turning over once on the way. Each lands in the next free place (the order of the runs in world.cpp) with
+// the HUD), turning over once on the way. Each lands in the next free place (the order of the runs in scene.cpp) with
 // a soft glow and never moves again, so the room is the history of the game.
 //
 // The room is a diorama seen from above through a long lens, drawn as a toon picture book (Link's Awakening): a
@@ -23,7 +23,7 @@
 // Layout contract: the board is drawn through a camera closer than the reference one and raised above the well, its
 // field widened and its image shifted so the board plane keeps the reference pixels (the books' tops and inner sides
 // show); the room has its own camera behind it.
-#include "universes/library/library.hpp"
+#include "worlds/library/library.hpp"
 
 #include <chrono>
 #include <algorithm>
@@ -34,12 +34,12 @@
 #include <ctime>
 
 #include "layout.hpp"
-#include "universes/library/drops.hpp"
-#include "universes/library/shaders.hpp"
-#include "universes/library/world.hpp"
-#include "universes/registry.hpp"
+#include "worlds/library/drops.hpp"
+#include "worlds/library/shaders.hpp"
+#include "worlds/library/scene.hpp"
+#include "worlds/registry.hpp"
 
-using namespace lib_world;
+using namespace lib_scene;
 
 namespace {
 // Where the HUD's two cards end, the same height both: under the score's last line.
@@ -48,13 +48,13 @@ float cardHw() { return layout::PANE_HW + 0.2f; } // (their half width, round th
 
 // Instrument Sans (Regular, SemiBold, Italic), SIL Open Font License, see OFL-InstrumentSans.txt.
 const unsigned char FONT_REG[] = {
-#include "universes/library/InstrumentSans-Regular.ttf.inc"
+#include "worlds/library/InstrumentSans-Regular.ttf.inc"
 };
 const unsigned char FONT_SEMI[] = {
-#include "universes/library/InstrumentSans-SemiBold.ttf.inc"
+#include "worlds/library/InstrumentSans-SemiBold.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/library/InstrumentSans-Italic.ttf.inc"
+#include "worlds/library/InstrumentSans-Italic.ttf.inc"
 };
 
 
@@ -165,7 +165,7 @@ float easeOutBack(float t) {
 // Setup
 // =====================================================================================================
 
-void LibraryUniverse::setupInstVao(GLuint vao, GLuint vbo, int mesh) {
+void LibraryWorld::setupInstVao(GLuint vao, GLuint vbo, int mesh) {
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, meshVbo_[mesh]);
     glEnableVertexAttribArray(0);
@@ -182,7 +182,7 @@ void LibraryUniverse::setupInstVao(GLuint vao, GLuint vbo, int mesh) {
     glBindVertexArray(0);
 }
 
-bool LibraryUniverse::init(int width, int height) {
+bool LibraryWorld::init(int width, int height) {
     using shaders::withCommon;
     if (gfx::light()) lattice_.make(shaders::COMMON, "hash12");
     std::string vs = withCommon(shaders::SOLID_VS);
@@ -372,12 +372,12 @@ bool LibraryUniverse::init(int width, int height) {
 // The board: a camera at BOARD_EYE_D from the board plane (its field widened so that plane keeps the reference's
 // scale), raised to BOARD_EYE_Y and looking straight ahead, its image shifted back down so the board plane keeps the
 // reference pixels.
-void LibraryUniverse::resize(int width, int height) {
+void LibraryWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
-    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // the scene at its share of the resolution (sceneScale): drawn there, upscaled into a full resolution
     // multisampled target where the well and the pieces are drawn sharp
-    wH_ = worldLines(height_);
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     if (wW_ != width_ || wH_ != height_) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
@@ -423,7 +423,7 @@ void LibraryUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-LibraryUniverse::~LibraryUniverse() {
+LibraryWorld::~LibraryWorld() {
     lattice_.destroy();
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progFirst_, progSolid_, progShadow_, progSprite_, progLine_, progVeil_, progDown_, progBlur_, progFinal_, progShape_})
@@ -451,9 +451,9 @@ LibraryUniverse::~LibraryUniverse() {
 // Song, level
 // =====================================================================================================
 
-vec3 LibraryUniverse::pieceColor(int type) const { return pal_.piece[std::clamp(type, 0, 6)]; }
+vec3 LibraryWorld::pieceColor(int type) const { return pal_.piece[std::clamp(type, 0, 6)]; }
 
-void LibraryUniverse::setSong(const SongLook& t, float seconds) {
+void LibraryWorld::setSong(const SongLook& t, float seconds) {
     (void)seconds;
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
@@ -498,7 +498,7 @@ void LibraryUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void LibraryUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void LibraryWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     (void)impact;
@@ -517,9 +517,9 @@ void LibraryUniverse::setLevel(int level, float energy, float seconds, float imp
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-vec2 LibraryUniverse::project(const vec3& p) const { return layout::project(vpB_, p, width_, height_); }
+vec2 LibraryWorld::project(const vec3& p) const { return layout::project(vpB_, p, width_, height_); }
 
-TransitionHints LibraryUniverse::hints() const {
+TransitionHints LibraryWorld::hints() const {
     TransitionHints h;
     h.background = pal_.light ? lerp(pal_.wall, pal_.oak, 0.25f) : lerp(pal_.skyB, pal_.floor, 0.5f) * 0.6f;
     h.light = pal_.light;
@@ -543,7 +543,7 @@ TransitionHints LibraryUniverse::hints() const {
 // toward the back), same: the sides on which it touches its own piece (the shader inks a cell's outline, darker and
 // wider where it meets another piece or the empty well; the seams between its own books faint). Each book carries the
 // sides it has on the cell's outline (1 left, 2 right) and the cell's `same` (x4) in e[1].
-void LibraryUniverse::pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, float fade,
+void LibraryWorld::pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, float fade,
                                uint32_t seed, bool covered, int same) {
     const float sw = k * (1.f + 0.05f * fade);
     const vec3 outD = cross(along, up);
@@ -567,10 +567,10 @@ void LibraryUniverse::pushCell(std::vector<Inst>& out, int type, const vec3& c, 
     put(c + up * (bh * 0.5f - H) - outD * (bd * 0.5f), along * H, up * (bh * 0.5f), outD * (bd * 0.5f), col, M_BOOK, 12.f, 0.f, 3);
 }
 
-uint32_t LibraryUniverse::cellSeed(int x, int y, int type) {
+uint32_t LibraryWorld::cellSeed(int x, int y, int type) {
     if (y < 0 || y >= Game::H || x < 0 || x >= Game::W) return hash32((uint64_t)(x * 131 + y));
     if (typeGrid_[y][x] != type) {
-        // not seen lock (a universe entering mid-game): a seed of its own
+        // not seen lock (a world entering mid-game): a seed of its own
         seedGrid_[y][x] = hash32(0xC0FFEEull + (uint64_t)(x * 977 + y * 31) + ((uint64_t)spawnN_ << 20));
         pieceGrid_[y][x] = 0x80000000u | (uint32_t)type; // (its piece unknown: one with its neighbours of its color)
         typeGrid_[y][x] = (int8_t)type;
@@ -584,7 +584,7 @@ uint32_t LibraryUniverse::cellSeed(int x, int y, int type) {
 
 // A book's place: the next free one along the runs (a shelf: standing side by side; a row of piles on the floor:
 // lying, three to five a pile, each pile a little askew). Its size and look come from its seed.
-bool LibraryUniverse::place(Group& g) {
+bool LibraryWorld::place(Group& g) {
     Rng r(0xB00Cull ^ ((uint64_t)g.seed * 2654435761ull));
     const float h = r.range(0.58f, 0.84f), t = r.range(0.23f, 0.37f), d = r.range(0.4f, 0.5f);
     g.style = r.irange(0, 4);
@@ -639,7 +639,7 @@ bool LibraryUniverse::place(Group& g) {
     return false;
 }
 
-bool LibraryUniverse::shelve(int type, uint32_t seed) {
+bool LibraryWorld::shelve(int type, uint32_t seed) {
     Group g;
     g.type = type;
     g.seed = seed;
@@ -651,7 +651,7 @@ bool LibraryUniverse::shelve(int type, uint32_t seed) {
 
 // A book as an instance: centered at c in its frame (along / up / out), k its size, grown from its foot by `grow`.
 // The shelved books keep to the pieces' colors, muted toward the walls so the board stays the brightest thing.
-void LibraryUniverse::pushBook(std::vector<Inst>& out, const Group& g, const vec3& c, const vec3& along, const vec3& outD, float k,
+void LibraryWorld::pushBook(std::vector<Inst>& out, const Group& g, const vec3& c, const vec3& along, const vec3& outD, float k,
                                float grow, float glow, int index, float vivid) {
     if (grow <= 0.001f) return;
     const float hx = g.hx * k * grow, hy = g.hy * k * grow, hd = g.hd * k * grow;
@@ -673,7 +673,7 @@ void LibraryUniverse::pushBook(std::vector<Inst>& out, const Group& g, const vec
     out.push_back(in);
 }
 
-void LibraryUniverse::fly(int type, uint32_t seed, const vec3& board, float delay) {
+void LibraryWorld::fly(int type, uint32_t seed, const vec3& board, float delay) {
     if (!shelve(type, seed)) return;
     groups_.back().t0 = 1e9f; // (not in its place until it lands)
     Flight fl;
@@ -684,13 +684,13 @@ void LibraryUniverse::fly(int type, uint32_t seed, const vec3& board, float dela
     flights_.push_back(fl);
 }
 
-int LibraryUniverse::booksFor() {
+int LibraryWorld::booksFor() {
     const float before = bookAcc_;
     bookAcc_ += BOOKS_LINE * paceScale();
     return std::clamp((int)std::floor(bookAcc_ + 1e-4f) - (int)std::floor(before + 1e-4f), 0, Game::W);
 }
 
-void LibraryUniverse::resetGrowth() {
+void LibraryWorld::resetGrowth() {
     groups_.clear();
     bookAcc_ = 0.f;
     flights_.clear();
@@ -708,7 +708,7 @@ void LibraryUniverse::resetGrowth() {
 // Game events
 // =====================================================================================================
 
-void LibraryUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void LibraryWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Spawn: spawnN_++; break;
@@ -792,7 +792,7 @@ void LibraryUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // The board
 // =====================================================================================================
 
-void LibraryUniverse::buildBoard(const Game& g) {
+void LibraryWorld::buildBoard(const Game& g) {
     const vec3 X(1.f, 0.f, 0.f), Z(0.f, 0.f, 1.f);
     stLevel_ = -1.f;
     // the stack
@@ -921,7 +921,7 @@ void LibraryUniverse::buildBoard(const Game& g) {
 // The HUD
 // =====================================================================================================
 
-void LibraryUniverse::flushShapes() {
+void LibraryWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -933,7 +933,7 @@ void LibraryUniverse::flushShapes() {
 }
 
 // The HUD's plates (the lettering: hudLine, the host's).
-void LibraryUniverse::drawHud(const Game& g, const std::vector<HudRect>& panels) {
+void LibraryWorld::drawHud(const Game& g, const std::vector<HudRect>& panels) {
     const vec3 halo = pal_.halo;
     const vec3 accent = pal_.accent;
     if (!panels.empty()) {
@@ -949,9 +949,9 @@ void LibraryUniverse::drawHud(const Game& g, const std::vector<HudRect>& panels)
 }
 
 // The lettering, by the host (text.hpp): a clean grotesque, Instrument Sans, charcoal (or warm white at night) on a
-// soft halo, the variant's one accent for the labels. The corner lines (the song, its section, the universe) sit on
+// soft halo, the variant's one accent for the labels. The corner lines (the song, its section, the world) sit on
 // little rounded tags in the card's color, so they read over the busy shelves.
-void LibraryUniverse::hudLine(const HudText& h, text::Line& out) {
+void LibraryWorld::hudLine(const HudText& h, text::Line& out) {
     const vec3 ink = pal_.ink, halo = pal_.halo, accent = pal_.accent;
     text::Font* reg = text::font(FONT_REG);
     text::Font* semi = text::font(FONT_SEMI);
@@ -964,7 +964,7 @@ void LibraryUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(semi, text::upper(h.text), base * 0.66f, base * 0.16f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.85f, base * 0.06f); break;
+    case HUD_WORLD: put(semi, text::upper(h.text), base * 0.66f, base * 0.16f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.85f, base * 0.06f); break;
     case HUD_SECTION: put(semi, text::upper(h.text), base * 0.72f, base * 0.22f, accent, 0.3f + h.alpha * 1.7f); break;
     case HUD_TITLE: put(ital, h.text, base * 1.06f, 0.f, ink, h.alpha * 1.5f, -base * 0.08f); break;
     case HUD_INFO: put(reg, text::upper(h.text), base * 0.62f, base * 0.14f, ink, saturate(alpha * 1.5f) * 0.85f); break;
@@ -988,7 +988,7 @@ void LibraryUniverse::hudLine(const HudText& h, text::Line& out) {
     out.look.haloW = 0.095f;
     out.look.haloSmooth = true;
     // the corner lines' tags: a pill in the card's color
-    if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_UNIVERSE || h.role == HUD_SECTION) {
+    if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_WORLD || h.role == HUD_SECTION) {
         out.plate.color = ugl::toSrgb(pal_.card);
         out.plate.alpha = std::min(1.f, alpha * 1.6f) * 0.92f;
         out.plate.padX = 0.585f;
@@ -1004,12 +1004,12 @@ void LibraryUniverse::hudLine(const HudText& h, text::Line& out) {
 
 // The diorama's view: from above and far, through a long lens (a tabletop model), the whole room framed around the
 // well, drifting very slowly.
-float LibraryUniverse::lampOn(int i) const {
+float LibraryWorld::lampOn(int i) const {
     const float k = std::fmod((float)i * 0.618034f, 1.f); // each lamp its turn
     return smoothstepf(0.15f + 0.6f * k, 0.25f + 0.6f * k, setup_) * (1.f - smoothstepf(0.6f * k, 0.1f + 0.6f * k, teardown_));
 }
 
-void LibraryUniverse::updateCamera(float dt) {
+void LibraryWorld::updateCamera(float dt) {
     (void)dt;
     tanW_ = std::tan(13.f * PI / 180.f);
     const float sway = 0.4f * std::sin(worldTime_ * 0.045f), bob = 0.12f * std::sin(worldTime_ * 0.063f);
@@ -1028,7 +1028,7 @@ void LibraryUniverse::updateCamera(float dt) {
     drop_->camera();
 }
 
-void LibraryUniverse::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vector<Inst>* data, size_t count) {
+void LibraryWorld::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vector<Inst>* data, size_t count) {
     if (!count) return;
     glBindVertexArray(vao);
     if (data) {
@@ -1043,21 +1043,21 @@ void LibraryUniverse::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vect
 // Frame
 // =====================================================================================================
 
-void LibraryUniverse::rehearseDrop(int k) {
+void LibraryWorld::rehearseDrop(int k) {
     drop_->show(seed_, k);
 }
 
-void LibraryUniverse::render(const Frame& f, GLuint fbo) {
+void LibraryWorld::render(const Frame& f, GLuint fbo) {
     if (lattice_.tex2) lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     bare_ = f.bare;
     // REFALL_LIBRARY_TIMING=1: the frame's cost (GPU included: glFinish around it), every 200 frames
     static const bool timing = std::getenv("REFALL_LIBRARY_TIMING") != nullptr;
     struct Timer {
         bool on;
         double t0 = 0;
-        const LibraryUniverse* u;
-        Timer(bool o, const LibraryUniverse* uu) : on(o), u(uu) {
+        const LibraryWorld* u;
+        Timer(bool o, const LibraryWorld* uu) : on(o), u(uu) {
             if (on) { glFinish(); t0 = now(); }
         }
         static double now() {
@@ -1157,8 +1157,8 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         // way up as soon as the back wall's bookcase comes (it reaches the top storey's)
         const float rise = 0.5f * (featUnlocked_[4] ? 1.f : 0.f) + 0.5f * (featUnlocked_[5] || featUnlocked_[7] ? 1.f : 0.f);
         wallRise_ = approach(wallRise_, rise, 0.9f, dt);
-        featGrow_[6] = (lib_world::WALL_H + wallRise_ * (lib_world::WALL_FULL - lib_world::WALL_H)) / lib_world::WALL_FULL;
-        spread_ = smoothstepf(0.f, 1.f, std::min(1.f, wallRise_ * 2.f)) * lib_world::SPREAD;   // (wide from the first storey)
+        featGrow_[6] = (lib_scene::WALL_H + wallRise_ * (lib_scene::WALL_FULL - lib_scene::WALL_H)) / lib_scene::WALL_FULL;
+        spread_ = smoothstepf(0.f, 1.f, std::min(1.f, wallRise_ * 2.f)) * lib_scene::SPREAD;   // (wide from the first storey)
     }
     levelOn_[0] = 1.f;
     levelOn_[1] = smoothstepf(0.5f, 1.f, featGrow_[F_MEZZ]);
@@ -1583,7 +1583,7 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)sprites_.size());
     }
     const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
-    if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_);
+    if (low) ugl::upscaleScene(msFbo_, wW_, wH_, lowT_, upT_);
     // the frosted panel behind the well and the HUD's columns (none in a break)
     glDisable(GL_DEPTH_TEST);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -1764,10 +1764,10 @@ void LibraryUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_library() {
-    static const UniverseEntry e{
+const WorldEntry& world_library() {
+    static const WorldEntry e{
         "LIBRARY", "the blocks are books; each cleared line sends three big books to a cosy toon library room, a diorama that fills over one song, in 3D",
-        [] { return std::unique_ptr<Universe>(new LibraryUniverse()); },
+        [] { return std::unique_ptr<World>(new LibraryWorld()); },
         // A calm, bright world: suits calm and mid-tempo songs best; fits most.
         [](const SongLook& l) { return 0.8f + 0.2f * (1.f - l.density) + 0.1f * (1.f - l.bassWeight); },
         [] {

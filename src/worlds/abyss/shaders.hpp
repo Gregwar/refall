@@ -120,7 +120,7 @@ void main() {
         col = c;
     }
 
-    // Quiet behind the HUD columns and the corner where the universe's name is written.
+    // Quiet behind the HUD columns and the corner where the world's name is written.
     float cl = sdBox(p - (uColL.xy + uColL.zw) * 0.5, (uColL.zw - uColL.xy) * 0.5);
     float cr = sdBox(p - (uColR.xy + uColR.zw) * 0.5, (uColR.zw - uColR.xy) * 0.5);
     float cm = 1.0 - smoothstep(-2.0, 4.0, min(cl, cr));
@@ -134,7 +134,7 @@ void main() {
     glass += uWater * 0.05 * (0.6 + 0.4 * sin((p.x - wc.x) * 0.9 + uTime * 0.2)) * smoothstep(bot, top, p.y);
     col = mix(col, glass, inside);
 
-    // The bridge (a change of universe): the water closes over everything.
+    // The bridge (a change of world): the water closes over everything.
     if (uBridge > 0.0) col = mix(col, uBridgeCol, smoothstep(0.0, 0.85, uBridge));
     frag = vec4(col, 1.0);
 }

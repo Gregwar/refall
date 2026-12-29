@@ -7,8 +7,8 @@
 #include <string>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/polar/shaders.hpp"
+#include "world.hpp"
+#include "worlds/polar/shaders.hpp"
 
 namespace polar_corona {
 
@@ -115,7 +115,7 @@ public:
     }
     void hit(float strength) {
         in_ = fresh_ = true;
-        hitT_ = strength < 0.9f ? 1.f : 0.f; // (a universe coming in during the drop: already there)
+        hitT_ = strength < 0.9f ? 1.f : 0.f; // (a world coming in during the drop: already there)
         if (hitT_ > 0.f) on_ = 1.f;
     }
     void leave() { in_ = false; }

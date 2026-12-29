@@ -47,7 +47,7 @@
 // light the stone around them without throwing beams).
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/stainedglass/stainedglass.hpp"
+#include "worlds/stainedglass/stainedglass.hpp"
 
 #include <algorithm>
 #include <array>
@@ -57,8 +57,8 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/stainedglass/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/stainedglass/shaders.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -68,10 +68,10 @@ namespace {
 // Marcellus (the labels and numbers, capitals cut in stone) and EB Garamond Italic (the song, the section, the
 // celebrations), SIL Open Font License, see OFL-Marcellus.txt and OFL-EBGaramond.txt.
 const unsigned char FONT_REG[] = {
-#include "universes/stainedglass/Marcellus-Regular.ttf.inc"
+#include "worlds/stainedglass/Marcellus-Regular.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/stainedglass/EBGaramond12-Italic.ttf.inc"
+#include "worlds/stainedglass/EBGaramond12-Italic.ttf.inc"
 };
 
 namespace shaders = stainedglass_shaders;
@@ -183,7 +183,7 @@ template <class F> int maskOf(int x, int y, F same) {
 // Setup
 // =====================================================================================================
 
-bool StainedGlassUniverse::init(int width, int height) {
+bool StainedGlassWorld::init(int width, int height) {
     using shaders::withCommon;
     progWall_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::WALL_FS).c_str(), "stained glass chapel");
     progCell_ = ugl::program(shaders::CELL_VS, withCommon(shaders::CELL_FS).c_str(), "stained glass cells");
@@ -237,7 +237,7 @@ bool StainedGlassUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void StainedGlassUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void StainedGlassWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] stained glass font init failed\n");
@@ -282,7 +282,7 @@ void StainedGlassUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void StainedGlassUniverse::resize(int width, int height) {
+void StainedGlassWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -300,7 +300,7 @@ void StainedGlassUniverse::resize(int width, int height) {
     placeCandles();
 }
 
-StainedGlassUniverse::~StainedGlassUniverse() {
+StainedGlassWorld::~StainedGlassWorld() {
     for (ugl::Target* t : {&sceneT_, &emitT_, &glowA_, &glowB_, &shaftT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progWall_, progCell_, progShard_, progSprite_, progShaft_, progDown_, progBlur_, progFinal_, progShape_, progText_, progFlow_})
         glDeleteProgram(p);
@@ -318,7 +318,7 @@ StainedGlassUniverse::~StainedGlassUniverse() {
 
 // A two-light window in each margin (one lancet on narrow screens), under a pointed arch that stays clear of the
 // title, its base above the corner's lettering; the rose as big as the head allows.
-void StainedGlassUniverse::placeWindows() {
+void StainedGlassWorld::placeWindows() {
     const std::vector<Pane> old = panes_;
     panes_.clear();
     lancetOrder_.clear();
@@ -441,7 +441,7 @@ void StainedGlassUniverse::placeWindows() {
 // the window's moulding and along its sill (where the molten glass runs); the window's own leads (its mullion, the
 // saddle bars, the rose's ring and spokes) only show when molten light runs through them at the drop. Each knows
 // how far it is from the well (the drop's light runs out from it).
-void StainedGlassUniverse::placeChannels() {
+void StainedGlassWorld::placeChannels() {
     channels_.clear();
     if (!winOn_) return;
     riserX_ = std::max(5.9f, (11.2f + (winCx_ - winA0_ - 0.75f)) * 0.5f);
@@ -496,7 +496,7 @@ void StainedGlassUniverse::placeChannels() {
 
 // The path of a cleared row's molten glass to a window (side sgn): across the row to the well's side, down the
 // jamb's groove, along the string course, up beside the window and along its sill to the foot of its mullion.
-std::vector<vec2> StainedGlassUniverse::trunk(int sgn, float rowY) const {
+std::vector<vec2> StainedGlassWorld::trunk(int sgn, float rowY) const {
     const float s = (float)sgn, sillY = winBase_ - 0.2f;
     const float xr = winCx_ - (lancets_ == 2 ? 0.f : winA0_ - 0.07f);
     return {vec2{-s * 4.6f, rowY}, vec2{s * 5.0f, rowY}, vec2{s * 5.38f, rowY}, vec2{s * 5.38f, gutterY_},
@@ -505,7 +505,7 @@ std::vector<vec2> StainedGlassUniverse::trunk(int sgn, float rowY) const {
 
 // From the mullion's foot up to the pane: up the mullion, along the saddle bar under it; for the rose, around its
 // ring and in along a spoke.
-void StainedGlassUniverse::paneTail(int pane, std::vector<vec2>& pts) const {
+void StainedGlassWorld::paneTail(int pane, std::vector<vec2>& pts) const {
     const Pane& p = panes_[pane];
     const float s = pane / std::max(1, slotsPerWin_) == 0 ? -1.f : 1.f;
     const float xr = s * (winCx_ - (lancets_ == 2 ? 0.f : winA0_ - 0.07f));
@@ -529,7 +529,7 @@ void StainedGlassUniverse::paneTail(int pane, std::vector<vec2>& pts) const {
 }
 
 // Candles on both windows' sills (lit at night, and in slow motion).
-void StainedGlassUniverse::placeCandles() {
+void StainedGlassWorld::placeCandles() {
     candles_.clear();
     if (!winOn_) return;
     Rng r(0x5CA9D1Eull);
@@ -545,7 +545,7 @@ void StainedGlassUniverse::placeCandles() {
 
 // The next empty pane is promised a cleared row's glass (the oldest one once both windows are complete): its old
 // glass drains away while the molten glass runs to it.
-int StainedGlassUniverse::fillPane(const vec3& a, const vec3& b) {
+int StainedGlassWorld::fillPane(const vec3& a, const vec3& b) {
     if (panes_.empty()) return -1;
     int pick = -1;
     for (int s : lancetOrder_)
@@ -571,7 +571,7 @@ int StainedGlassUniverse::fillPane(const vec3& a, const vec3& b) {
 }
 
 // A quad glazes a whole rose: the emptier one.
-int StainedGlassUniverse::roseSide() {
+int StainedGlassWorld::roseSide() {
     int side = 0, best = -1;
     for (int s = 0; s < 2; s++) {
         int empty = 0;
@@ -584,7 +584,7 @@ int StainedGlassUniverse::roseSide() {
 }
 
 // A row's molten glass sets out (after `delay`, while the row melts) along its path to the pane.
-void StainedGlassUniverse::addFlow(int sgn, float rowY, const vec3* cols, int pane, float delay, float speed, float vol) {
+void StainedGlassWorld::addFlow(int sgn, float rowY, const vec3* cols, int pane, float delay, float speed, float vol) {
     Flow fl;
     fl.pts = trunk(sgn, rowY);
     if (pane >= 0) paneTail(pane, fl.pts);
@@ -611,7 +611,7 @@ void StainedGlassUniverse::addFlow(int sgn, float rowY, const vec3* cols, int pa
 // Song, level, the sun
 // =====================================================================================================
 
-void StainedGlassUniverse::setSong(const SongLook& t, float seconds) {
+void StainedGlassWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -638,7 +638,7 @@ void StainedGlassUniverse::setSong(const SongLook& t, float seconds) {
     aimSun(seconds);
 }
 
-void StainedGlassUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void StainedGlassWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropOn_ = false;
@@ -662,7 +662,7 @@ void StainedGlassUniverse::setLevel(int level, float energy, float seconds, floa
 
 // Where the sun glares through the glass: low at one side in a calm part, higher at mid, high at a peak, overhead
 // when it strikes (the drop); each section takes it to the other side.
-void StainedGlassUniverse::aimSun(float seconds) {
+void StainedGlassWorld::aimSun(float seconds) {
     const float side = (sunTurn_ % 2) ? 1.f : -1.f;
     const float H = viewH_.y;
     vec2 to;
@@ -682,7 +682,7 @@ void StainedGlassUniverse::aimSun(float seconds) {
 }
 
 // The drop: the sun strikes full through the window (a chorus's rise only brightens it a little: see render).
-void StainedGlassUniverse::drop(float strength) {
+void StainedGlassWorld::drop(float strength) {
     dropOn_ = true;
     dropBeat_ = beat_;
     dropStart_ = time_;
@@ -691,7 +691,7 @@ void StainedGlassUniverse::drop(float strength) {
 }
 
 // A new section of the same level: the sun moves on to the other side.
-void StainedGlassUniverse::refresh(float strength) {
+void StainedGlassWorld::refresh(float strength) {
     (void)strength;
     sunTurn_++;
     refreshAt_ = time_;
@@ -701,7 +701,7 @@ void StainedGlassUniverse::refresh(float strength) {
 
 // A new game level is not a new section of the song: take back the move that came with it (same frame); a few
 // panes glint.
-void StainedGlassUniverse::levelUp() {
+void StainedGlassWorld::levelUp() {
     if (refreshAt_ == time_ && sunMovedByRefresh_) {
         sunTurn_--;
         aimSun(5.f);
@@ -710,9 +710,9 @@ void StainedGlassUniverse::levelUp() {
         if (p.order >= 0 && rng_.chance(0.3f)) p.glint = std::max(p.glint, 0.5f);
 }
 
-vec2 StainedGlassUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 StainedGlassWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints StainedGlassUniverse::hints() const {
+TransitionHints StainedGlassWorld::hints() const {
     const VariantDef& V = VARIANTS[variant_];
     TransitionHints h;
     h.background = lin(V.stone) * 1.6f + lin(V.stoneLit) * 0.1f;
@@ -728,8 +728,8 @@ TransitionHints StainedGlassUniverse::hints() const {
 // =====================================================================================================
 
 // Keeps the sheets in step with the board. Cells that appear behind our back (a new board, a stack inherited from
-// another universe) are cut into sheets of at most four cells of one type.
-void StainedGlassUniverse::syncIds(const Game& g) {
+// another world) are cut into sheets of at most four cells of one type.
+void StainedGlassWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -762,7 +762,7 @@ void StainedGlassUniverse::syncIds(const Game& g) {
         }
 }
 
-void StainedGlassUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void StainedGlassWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock: {
         // the sheet is set in its came; a little dust from under it at the contact
@@ -937,7 +937,7 @@ void StainedGlassUniverse::onEvent(const GameEvent& ev, const Game& game) {
 }
 
 // A cell of glass breaks into n shards that fall to the floor (`lift` throws them a little higher).
-void StainedGlassUniverse::shatter(float x, float y, const vec3& col, int n, float lift) {
+void StainedGlassWorld::shatter(float x, float y, const vec3& col, int n, float lift) {
     for (int k = 0; k < n; k++) {
         Shard s;
         const vec2 o{rng_.range(-0.34f, 0.34f), rng_.range(-0.34f, 0.34f)};
@@ -960,7 +960,7 @@ void StainedGlassUniverse::shatter(float x, float y, const vec3& col, int n, flo
 // Geometry
 // =====================================================================================================
 
-void StainedGlassUniverse::buildBoard(const Game& g) {
+void StainedGlassWorld::buildBoard(const Game& g) {
     auto cell = [&](float x, float y, float half, int mask, int type, const vec3& col, float alpha, float glint, int kind,
                     float dark, float px, float py, float seed, float crack) {
         cells_.push_back({{x, y, half, (float)mask}, {col.x, col.y, col.z, alpha}, {(float)type, glint, (float)kind, dark}, {px, py, seed, crack}});
@@ -1075,7 +1075,7 @@ void StainedGlassUniverse::buildBoard(const Game& g) {
 }
 
 // Drops of molten glass spat out around p (within spread), thrown up a little (`up`), falling.
-void StainedGlassUniverse::spit(vec2 p, vec2 spread, int n, const vec3& col, float up) {
+void StainedGlassWorld::spit(vec2 p, vec2 spread, int n, const vec3& col, float up) {
     for (int k = 0; k < n && sparks_.size() < 160; k++) {
         Spark s;
         s.p = vec2{p.x + rng_.range(-spread.x, spread.x), p.y + rng_.range(-spread.y, spread.y)};
@@ -1091,7 +1091,7 @@ void StainedGlassUniverse::spit(vec2 p, vec2 spread, int n, const vec3& col, flo
 // The streams as capsules: each one from its tail to its head (thick across the well where the row was, as thin
 // as a came in the channels, a rounder head), hottest at its head, the row's glass running along it cell by cell;
 // behind it a trace of light cooling in the lead. Then the channels (dark grooves; at a real drop, molten light).
-void StainedGlassUniverse::buildFlows() {
+void StainedGlassWorld::buildFlows() {
     flowInst_.clear();
     chanInst_.clear();
     auto push = [&](std::vector<FlowInst>& out, vec2 a, vec2 b, float r0, float r1, float s0, float s1, const vec3& c,
@@ -1164,7 +1164,7 @@ void StainedGlassUniverse::buildFlows() {
     }
 }
 
-void StainedGlassUniverse::drawFlows(const std::vector<FlowInst>& v, bool molten, int emit) {
+void StainedGlassWorld::drawFlows(const std::vector<FlowInst>& v, bool molten, int emit) {
     if (v.empty()) return;
     glUseProgram(progFlow_);
     wallUniforms(progFlow_);
@@ -1184,7 +1184,7 @@ void StainedGlassUniverse::drawFlows(const std::vector<FlowInst>& v, bool molten
     glBlendEquation(GL_FUNC_ADD);
 }
 
-void StainedGlassUniverse::drawSprites() {
+void StainedGlassWorld::drawSprites() {
     if (sprites_.empty()) return;
     glUseProgram(progSprite_);
     setMat(progSprite_, "uVP", vp_);
@@ -1200,7 +1200,7 @@ void StainedGlassUniverse::drawSprites() {
 // Text and the HUD
 // =====================================================================================================
 
-float StainedGlassUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float StainedGlassWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const float k = size / f.px;
     float w = 0;
@@ -1212,7 +1212,7 @@ float StainedGlassUniverse::textWidth(const Font& f, const std::string& s, float
     return w - track;
 }
 
-void StainedGlassUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
+void StainedGlassWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
                                      std::vector<float>& out) const {
     if (!f.ok) return;
     const float k = size / f.px;
@@ -1232,7 +1232,7 @@ void StainedGlassUniverse::textQuads(const Font& f, const std::string& s, float 
     }
 }
 
-void StainedGlassUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha) {
+void StainedGlassWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha) {
     if (q.empty() || !f.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -1249,7 +1249,7 @@ void StainedGlassUniverse::drawText(const Font& f, const std::vector<float>& q, 
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(q.size() / 4));
 }
 
-void StainedGlassUniverse::flushShapes() {
+void StainedGlassWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -1261,7 +1261,7 @@ void StainedGlassUniverse::flushShapes() {
 }
 
 // The lettering pale as lit stone over a dark halo; the section followed by the hour of its light.
-void StainedGlassUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void StainedGlassWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const VariantDef& V = VARIANTS[variant_];
     const float s = height_ / 1080.f;
     const vec3 ink = hex(V.ink), halo = hex(V.stone) * 0.5f;
@@ -1295,7 +1295,7 @@ void StainedGlassUniverse::drawHud(const std::vector<HudText>& hud, const std::v
             return t;
         };
         switch (h.role) {
-        case HUD_UNIVERSE:
+        case HUD_WORLD:
             place(fontReg_, upper(h.text), base * 0.82f, base * 0.24f, base * 0.06f);
             drawText(fontReg_, q, ink, halo, saturate(0.3f + h.alpha * 1.5f) * 0.85f);
             continue;
@@ -1368,7 +1368,7 @@ void StainedGlassUniverse::drawHud(const std::vector<HudText>& hud, const std::v
 // Frame
 // =====================================================================================================
 
-void StainedGlassUniverse::wallUniforms(GLuint p) {
+void StainedGlassWorld::wallUniforms(GLuint p) {
     const VariantDef& V = VARIANTS[variant_];
     set4f(p, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
     set1f(p, "uSeed", (float)(seed_ % 1000) * 0.137f);
@@ -1378,7 +1378,7 @@ void StainedGlassUniverse::wallUniforms(GLuint p) {
     set1f(p, "uMotif", V.motif);
 }
 
-void StainedGlassUniverse::drawCells(bool emit) {
+void StainedGlassWorld::drawCells(bool emit) {
     if (cells_.empty()) return;
     glUseProgram(progCell_);
     wallUniforms(progCell_);
@@ -1392,7 +1392,7 @@ void StainedGlassUniverse::drawCells(bool emit) {
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)n);
 }
 
-void StainedGlassUniverse::render(const Frame& f, GLuint fbo) {
+void StainedGlassWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1923,10 +1923,10 @@ void StainedGlassUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_stainedglass() {
-    static const UniverseEntry e{
+const WorldEntry& world_stainedglass() {
+    static const WorldEntry e{
         "STAINED GLASS", "a chapel's window: leaded glass pieces lit by the sun, cleared rows run as molten glass into the side windows",
-        [] { return std::unique_ptr<Universe>(new StainedGlassUniverse()); },
+        [] { return std::unique_ptr<World>(new StainedGlassWorld()); },
         // Fits most songs; dynamic ones a little more (the light striking on the drop).
         [](const SongLook& l) { return 0.85f + 0.2f * l.dynamics; },
         [] {

@@ -6,11 +6,11 @@
 #include "dropmove.hpp"
 #include "text.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class RisographUniverse : public Universe {
+class RisographWorld : public World {
 public:
-    ~RisographUniverse() override;
+    ~RisographWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -105,7 +105,7 @@ private:
     struct Dying { int x, type, mask; float y, t, delay; };            // game over: the drum running dry
     std::vector<Dying> dying_;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float dimT_ = 0.f;

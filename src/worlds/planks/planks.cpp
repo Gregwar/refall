@@ -28,7 +28,7 @@
 // cells drop into the plinth, from the top down, and every plank of the village topples gracefully, from the top
 // down; the next game starts a new village. Before a song the camera comes down and in from a step back as the
 // studio's light comes up; after it the camera pulls back up into an evening light that dims.
-#include "universes/planks/planks.hpp"
+#include "worlds/planks/planks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -37,17 +37,17 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/planks/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/planks/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Nunito (SemiBold and Light), SIL Open Font License, see OFL-Nunito.txt.
 const unsigned char FONT_MED[] = {
-#include "universes/planks/Nunito-SemiBold.ttf.inc"
+#include "worlds/planks/Nunito-SemiBold.ttf.inc"
 };
 const unsigned char FONT_LIGHT[] = {
-#include "universes/planks/Nunito-Light.ttf.inc"
+#include "worlds/planks/Nunito-Light.ttf.inc"
 };
 
 namespace shaders = planks_shaders;
@@ -183,7 +183,7 @@ mat4 inverse(const mat4& mm) {
 // Setup
 // =====================================================================================================
 
-bool PlanksUniverse::init(int width, int height) {
+bool PlanksWorld::init(int width, int height) {
     using shaders::with;
     progStudio_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::STUDIO_FS, shaders::COMMON, shaders::SHADOW_GLSL).c_str(), "planks studio");
     std::string vs = shaders::PLANK_VS, wood = with(shaders::PLANK_FS, shaders::COMMON, (std::string(shaders::SHADOW_GLSL) + shaders::PLANK_COMMON).c_str());
@@ -281,12 +281,12 @@ bool PlanksUniverse::init(int width, int height) {
 
 // The layout's reference camera raised to EYE_Y and looking straight ahead, its image shifted back down (a lens
 // shift): the board's plane lands exactly on the reference camera's pixels and the table recedes in perspective.
-void PlanksUniverse::resize(int width, int height) {
+void PlanksWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
-    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // the scene at its share of the resolution (sceneScale): drawn there, upscaled into a full resolution
     // multisampled target where the well and the pieces are drawn sharp
-    wH_ = worldLines(height_);
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     if (wW_ != width_ || wH_ != height_) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
@@ -358,7 +358,7 @@ void PlanksUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-PlanksUniverse::~PlanksUniverse() {
+PlanksWorld::~PlanksWorld() {
     sceneT_.destroy();
     for (auto& t : aoT_) t.destroy();
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
@@ -381,14 +381,14 @@ PlanksUniverse::~PlanksUniverse() {
 // Song, level
 // =====================================================================================================
 
-vec3 PlanksUniverse::pieceTint(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
+vec3 PlanksWorld::pieceTint(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
 
-vec3 PlanksUniverse::backdrop() const {
+vec3 PlanksWorld::backdrop() const {
     const VariantDef& V = VARIANTS[variant_];
     return mixDisplay(lin(V.tableFar), lin(V.wallTop), 0.3f);
 }
 
-void PlanksUniverse::setSong(const SongLook& t, float seconds) {
+void PlanksWorld::setSong(const SongLook& t, float seconds) {
     (void)seconds;
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
@@ -405,7 +405,7 @@ void PlanksUniverse::setSong(const SongLook& t, float seconds) {
     seed_ = t.seed ? t.seed : 1;
 }
 
-void PlanksUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void PlanksWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -427,7 +427,7 @@ void PlanksUniverse::setLevel(int level, float energy, float seconds, float impa
 
 // The drop: the train sets off fast, the village bursts apart and builds itself again (see shakePose), the light
 // warms once.
-void PlanksUniverse::drop(float strength) {
+void PlanksWorld::drop(float strength) {
     dropMode_ = true;
     if (!shake_ && overT_ < 0.f) {
         shake_ = true;
@@ -440,21 +440,21 @@ void PlanksUniverse::drop(float strength) {
     rippleA_ = 0.16f;
 }
 
-void PlanksUniverse::refresh(float strength) {
+void PlanksWorld::refresh(float strength) {
     if (strength > 0.3f && lv_ > 0.5f && rippleT_ > 1.5f) {
         rippleT_ = 0.f;
         rippleA_ = 0.08f;
     }
 }
 
-void PlanksUniverse::levelUp() {
+void PlanksWorld::levelUp() {
     rippleT_ = 0.f;
     rippleA_ = 0.1f;
 }
 
-vec2 PlanksUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 PlanksWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints PlanksUniverse::hints() const {
+TransitionHints PlanksWorld::hints() const {
     TransitionHints h;
     const VariantDef& V = VARIANTS[variant_];
     h.background = backdrop();
@@ -469,24 +469,24 @@ TransitionHints PlanksUniverse::hints() const {
 // A cell: a solid block of three planks
 // =====================================================================================================
 
-int PlanksUniverse::cellPlanks() const { return CELL_PLANKS; }
+int PlanksWorld::cellPlanks() const { return CELL_PLANKS; }
 
 // The k-th plank of a unit cell (centered on 0): three thick planks laid flat along the row, bottom to top, tight
 // (fine seams between them and a small gap around the cell): their wide faces to the front, their end grain at the
 // cell's sides.
-vec3 PlanksUniverse::cellPlankPos(int k, vec3* size, Q* q) const {
+vec3 PlanksWorld::cellPlankPos(int k, vec3* size, Q* q) const {
     *size = vec3(SLAB_L, SLAB_H, SLAB_D);
     *q = Q{};
     return vec3(0.f, (k - 1) * SLAB_STEP, 0.f);
 }
 
-void PlanksUniverse::push(const vec3& c, const vec3& size, const Q& q, const vec3& tint, float tintK, float seed,
+void PlanksWorld::push(const vec3& c, const vec3& size, const Q& q, const vec3& tint, float tintK, float seed,
                           float stack, float grain, float mat, float glow, float fog) {
     inst_.push_back({{c.x, c.y, c.z, seed}, {size.x, size.y, size.z, mat}, {tint.x, tint.y, tint.z, tintK},
                      {q.x, q.y, q.z, q.w}, {stack, glow, fog, grain}});
 }
 
-void PlanksUniverse::pushCell(const vec3& c, float sc, const Q& q, int type, float seed, float stack, float gap,
+void PlanksWorld::pushCell(const vec3& c, float sc, const Q& q, int type, float seed, float stack, float gap,
                               int skipPlank, float glow) {
     const VariantDef& V = VARIANTS[variant_];
     const vec3 tint = pieceTint(type);
@@ -507,8 +507,8 @@ void PlanksUniverse::pushCell(const vec3& c, float sc, const Q& q, int type, flo
 // The well
 // =====================================================================================================
 
-void PlanksUniverse::syncCells(const Game& g) {
-    // a cell that appeared without a lock (a scene review's filled board, a universe coming in mid-game): its seed
+void PlanksWorld::syncCells(const Game& g) {
+    // a cell that appeared without a lock (a scene review's filled board, a world coming in mid-game): its seed
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool full = g.cell(x, y).type >= 0;
@@ -517,7 +517,7 @@ void PlanksUniverse::syncCells(const Game& g) {
         }
 }
 
-void PlanksUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void PlanksWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -640,7 +640,7 @@ void PlanksUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // The village
 // =====================================================================================================
 
-void PlanksUniverse::resetVillage() {
+void PlanksWorld::resetVillage() {
     for (int s = 0; s < 2; s++) {
         prog_[s] = pb::program(s);
         slots_[s].assign(prog_[s].size(), Slot{});
@@ -658,7 +658,7 @@ void PlanksUniverse::resetVillage() {
         for (int x = 0; x < Game::W; x++) placeNow(x < 5 ? 0 : 1, rng_.irange(0, 6));
 }
 
-void PlanksUniverse::ensureProgram(int side, int n) {
+void PlanksWorld::ensureProgram(int side, int n) {
     // beyond the authored builds: more builds farther back
     while ((int)prog_[side].size() < n) {
         const std::vector<pb::PDef> more = pb::extra(side, extras_[side]++);
@@ -669,13 +669,13 @@ void PlanksUniverse::ensureProgram(int side, int n) {
 
 // How much of its piece's color a village plank keeps: a little (the natural variants), all of it (the colored
 // planks), and a quad's planks keep their paint.
-float PlanksUniverse::slotTintK(bool painted) const {
+float PlanksWorld::slotTintK(bool painted) const {
     const VariantDef& V = VARIANTS[variant_];
     return painted ? std::max(V.buildK, V.accentK) : V.buildK;
 }
 
-// A plank of the village laid at once (the test hook's lines, a universe coming in mid-game).
-void PlanksUniverse::placeNow(int side, int type) {
+// A plank of the village laid at once (the test hook's lines, a world coming in mid-game).
+void PlanksWorld::placeNow(int side, int type) {
     ensureProgram(side, reserved_[side] + 1);
     Slot& s = slots_[side][reserved_[side]];
     s.state = 2;
@@ -686,7 +686,7 @@ void PlanksUniverse::placeNow(int side, int type) {
     reserved_[side]++;
 }
 
-bool PlanksUniverse::trainBuilt() const {
+bool PlanksWorld::trainBuilt() const {
     for (size_t i = 0; i < prog_[1].size(); i++)
         if (prog_[1][i].group && slots_[1][i].state != 2) return false;
     return true;
@@ -694,7 +694,7 @@ bool PlanksUniverse::trainBuilt() const {
 
 // The places of a cycle's boundary: each placed plank (not the train's) in its own (an even boundary) or in another's,
 // shuffled (an odd one); -1 for the slots not taking part.
-void PlanksUniverse::shakeMap(int cycle, int side, std::vector<int>& out) const {
+void PlanksWorld::shakeMap(int cycle, int side, std::vector<int>& out) const {
     out.assign(slots_[side].size(), -1);
     // (not the train's, nor those behind the well or the HUD's columns, e.g. the track's: their way would cross them)
     auto clear = [&](const vec3& c) {
@@ -721,7 +721,7 @@ void PlanksUniverse::shakeMap(int cycle, int side, std::vector<int>& out) const 
     for (size_t n = 0; n < in.size(); n++) out[in[n]] = to[n];
 }
 
-bool PlanksUniverse::keptOut(const vec3& p) const {
+bool PlanksWorld::keptOut(const vec3& p) const {
     const vec2 sp = layout::project(vp_, p, width_, height_);
     for (const vec4& r : keepOut_)
         if (sp.x > r.x && sp.x < r.z && sp.y > r.y && sp.y < r.w) return true;
@@ -731,7 +731,7 @@ bool PlanksUniverse::keptOut(const vec3& p) const {
 // A plank in the drop's shake-up, within a cycle of two bars: it bursts off its place (away from the well and the
 // camera, up, tumbling) on the downbeat, drifts round in the air, then flies to its next place, the builds rising
 // again from the bottom up, and lands with a little bounce before the next downbeat.
-void PlanksUniverse::shakePose(int side, int i, pb::PDef& d) const {
+void PlanksWorld::shakePose(int side, int i, pb::PDef& d) const {
     if (i >= (int)shakeFrom_[side].size() || i >= (int)shakeTo_[side].size()) return;
     const int a = shakeFrom_[side][i], b = shakeTo_[side][i];
     if (a < 0 || b < 0) return;
@@ -830,7 +830,7 @@ void PlanksUniverse::shakePose(int side, int i, pb::PDef& d) const {
 }
 
 // A plank's pose now: the train's planks ride their car along the track; the landing's settle and the ripples.
-pb::PDef PlanksUniverse::placed(int side, int i, bool withMotion) const {
+pb::PDef PlanksWorld::placed(int side, int i, bool withMotion) const {
     pb::PDef d = prog_[side][i];
     if (d.group) {
         const float s = d.group == 1 ? trainS_ : trainS_ - pb::CAR_GAP;
@@ -858,7 +858,7 @@ pb::PDef PlanksUniverse::placed(int side, int i, bool withMotion) const {
 }
 
 // Game over: every plank of the village topples, from the top down, onto the table around its build.
-void PlanksUniverse::toppleVillage() {
+void PlanksWorld::toppleVillage() {
     if (toppled_) return;
     toppled_ = true;
     float maxH = 0.f;
@@ -894,7 +894,7 @@ void PlanksUniverse::toppleVillage() {
     toppleFade_ = 0.f;
 }
 
-void PlanksUniverse::updateFlights(float dt) {
+void PlanksWorld::updateFlights(float dt) {
     for (Flight& f : flights_) {
         f.t += dt;
         if (f.phase == 0 && f.t >= f.slideDur) { f.phase = 1; f.t -= f.slideDur; }
@@ -923,7 +923,7 @@ void PlanksUniverse::updateFlights(float dt) {
     for (Topple& t : topple_) t.t += dt;
 }
 
-void PlanksUniverse::buildVillage() {
+void PlanksWorld::buildVillage() {
     const VariantDef& V = VARIANTS[variant_];
     const vec3 size(pb::LC, pb::WC, pb::TC);
     for (int s = 0; s < 2; s++)
@@ -978,7 +978,7 @@ void PlanksUniverse::buildVillage() {
     }
 }
 
-void PlanksUniverse::buildBoard(const Game& g) {
+void PlanksWorld::buildBoard(const Game& g) {
     if (bare_) {
         flat_.clear();
         previewStart_ = previewEnd_ = inst_.size();
@@ -1159,7 +1159,7 @@ void PlanksUniverse::buildBoard(const Game& g) {
 // Text and the HUD
 // =====================================================================================================
 
-void PlanksUniverse::flushShapes() {
+void PlanksWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     ugl::set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -1171,7 +1171,7 @@ void PlanksUniverse::flushShapes() {
 }
 
 // The HUD's inks (sRGB), warm: dark walnut on the pale studios, cream on the dark one, the halo the other.
-void PlanksUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
+void PlanksWorld::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     const VariantDef& V = VARIANTS[variant_];
     const bool pale = ugl::luma(backdrop()) > 0.25f;
     ink = ugl::toSrgb(pale ? lin(0x3a2e24) : lin(0xf2e6d2));
@@ -1180,7 +1180,7 @@ void PlanksUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
 }
 
 // The panels (the lettering: hudLine).
-void PlanksUniverse::drawHud(const Game& g, const std::vector<HudRect>& panels) {
+void PlanksWorld::drawHud(const Game& g, const std::vector<HudRect>& panels) {
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
 
@@ -1198,7 +1198,7 @@ void PlanksUniverse::drawHud(const Game& g, const std::vector<HudRect>& panels) 
 
 // The lettering, by the host (text.hpp): Nunito, SemiBold for the names, labels and keys, Light for the rest, in a
 // walnut ink on a pale studio (cream on a dark one) on a soft halo.
-void PlanksUniverse::hudLine(const HudText& h, text::Line& out) {
+void PlanksWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
@@ -1211,7 +1211,7 @@ void PlanksUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(med, text::upper(h.text), base * 0.7f, base * 0.2f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
+    case HUD_WORLD: put(med, text::upper(h.text), base * 0.7f, base * 0.2f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
     case HUD_SECTION: put(med, text::upper(h.text), base * 0.88f, base * 0.18f, accent, 0.25f + h.alpha * 1.7f); break;
     case HUD_TITLE: put(light, h.text, base * 1.12f, 0.f, ink, h.alpha * 1.3f, -base * 0.1f); break;
     case HUD_INFO: put(light, h.text, base * 0.72f, base * 0.06f, ink, saturate(alpha * 1.2f) * 0.75f); break;
@@ -1238,7 +1238,7 @@ void PlanksUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void PlanksUniverse::drawPlanks(GLuint prog, bool shadow, size_t from, size_t to) {
+void PlanksWorld::drawPlanks(GLuint prog, bool shadow, size_t from, size_t to) {
     if (inst_.empty()) return;
     glUseProgram(prog);
     glBindVertexArray(boxVao_);
@@ -1272,8 +1272,8 @@ void PlanksUniverse::drawPlanks(GLuint prog, bool shadow, size_t from, size_t to
         glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(Inst), (void*)(sizeof(float) * 4 * i));
 }
 
-void PlanksUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void PlanksWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1322,7 +1322,7 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
             const vec2 b = layout::project(vp_, vec3(boxes[n][2], boxes[n][3], 0.f), width_, height_);
             keepOut_[n] = vec4(std::min(a.x, b.x), std::min(a.y, b.y), std::max(a.x, b.x), std::max(a.y, b.y));
         }
-        // (the corners' text: the song's title at the top left, the section and the universe at the bottom left)
+        // (the corners' text: the song's title at the top left, the section and the world at the bottom left)
         keepOut_[3] = vec4(0.f, 0.f, 0.34f * width_, 0.1f * height_);
         keepOut_[4] = vec4(0.f, 0.85f * height_, 0.27f * width_, (float)height_);
         const double rel = (beat_ - shakeBeat0_) / 8.0;
@@ -1660,7 +1660,7 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
     };
     if (low) {
         planks(0, villageEnd_); // the village at the world's resolution
-        ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_, true);
+        ugl::upscaleScene(msFbo_, wW_, wH_, lowT_, upT_, true);
         set1f(progPlank_, "uAoK", (float)wH_ / height_);
         planks(villageEnd_, inst_.size()); // the board over it, at the full resolution
     } else planks(0, inst_.size());
@@ -1710,10 +1710,10 @@ void PlanksUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_planks() {
-    static const UniverseEntry e{
+const WorldEntry& world_planks() {
+    static const WorldEntry e{
         "PLANKS", "wooden plank blocks in a white studio: every cleared row pushes its planks out to build a plank village",
-        [] { return std::unique_ptr<Universe>(new PlanksUniverse()); },
+        [] { return std::unique_ptr<World>(new PlanksWorld()); },
         // Calm, warm, acoustic songs suit the wooden studio best; it fits most songs.
         [](const SongLook& l) { return 0.8f + 0.2f * (1.f - l.airWeight) + 0.15f * l.brightness; },
         [] {

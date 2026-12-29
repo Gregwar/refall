@@ -1,5 +1,5 @@
 #pragma once
-// Small shared GL helpers for universes and the host: shader programs, uniforms, render targets, a fullscreen
+// Small shared GL helpers for worlds and the host: shader programs, uniforms, render targets, a fullscreen
 // triangle, HUD text placement. Nothing here imposes a look.
 #include <functional>
 #include <string>
@@ -7,8 +7,8 @@
 #include <glad/gl.h>
 
 #include "mathutil.hpp"
-#include "universe.hpp"
-#include "worldsplit.hpp"
+#include "world.hpp"
+#include "scenesplit.hpp"
 
 namespace ugl {
 
@@ -20,11 +20,11 @@ void texSub(GLsizei w, GLsizei h, GLenum format, GLenum type, const void* px);
 void drawFullscreen();
 // A program drawn once into a framebuffer, over its pixel (0, 0) only (a fullscreen triangle, the scissor on one
 // pixel; the next frame draws it over): a driver builds a program for the target it guesses at its link (Mesa: not
-// multisampled, a color buffer) and again at its first draw into another, up to a second for a big world's; so done
-// while the universe is made (on the web under LOADING), not in play. The state (program, framebuffer, viewport,
+// multisampled, a color buffer) and again at its first draw into another, up to a second for a big scene's; so done
+// while the world is made (on the web under LOADING), not in play. The state (program, framebuffer, viewport,
 // scissor, blending, depth test) is put back.
 void warm(GLuint prog, GLuint fbo);
-// A texture over the whole viewport, filtered (e.g. a world drawn at a share of the resolution, upscaled)
+// A texture over the whole viewport, filtered (e.g. a scene drawn at a share of the resolution, upscaled)
 void drawTexture(GLuint tex);
 
 // Compiles and links a program; errors go to stderr, prefixed by `name`.
@@ -37,7 +37,7 @@ void keepPrograms(); // (not on the web)
 // the web later (settlePrograms): a status asked waits for that program's build, one after the other, while the browser
 // builds side by side those asked in a row.
 void checkProgram(GLuint p, GLuint vs, GLuint fs, const char* name);
-// The web: the programs not checked yet, waited for (a universe made, before its first drawing).
+// The web: the programs not checked yet, waited for (a world made, before its first drawing).
 void settlePrograms();
 // The uniforms a program keeps for good (its textures' units), set by `set` (which uses it): at once, or on the web at
 // its first use or once all are built, as using a program waits for its build.
@@ -67,16 +67,16 @@ inline void set3f(GLuint p, const char* n, const vec3& v) { glUniform3f(U(p, n),
 inline void set4f(GLuint p, const char* n, float a, float b, float c, float d) { glUniform4f(U(p, n), a, b, c, d); }
 inline void setMat(GLuint p, const char* n, const mat4& m) { glUniformMatrix4fv(U(p, n), 1, GL_FALSE, m.m); }
 
-// A universe's own value noise's lattice in a texture (256 x 256, repeating): `hashGlsl` defines `float hash(vec2 p)`,
+// A world's own value noise's lattice in a texture (256 x 256, repeating): `hashGlsl` defines `float hash(vec2 p)`,
 // its value at each whole point of -128 .. 127 kept, so a shader reads its four corners mixed in one fetch instead of
 // working out four hashes: textureLod(tex, (floor(p) + smoothed fract(p) + 0.5) / 256.0, 0.0).r, the same pattern. (The
 // filter's fractions have 8 bits: for cells up to some 256 pixels on screen.)
 GLuint bakeNoise(const char* hashGlsl);
 // The same for any value (GLSL: a vec4 of `vec2 i`), read with texelFetch(tex, ivec2(i) & 255, 0).
 GLuint bakeLattice(const char* hashGlsl, const char* value, GLenum internal, GLenum format);
-// A universe's value noises on baked lattices, for its fragment shaders: LATTICE_GLSL, put before its noise, gives
+// A world's value noises on baked lattices, for its fragment shaders: LATTICE_GLSL, put before its noise, gives
 // corners(vec2 i) and corners3(vec3 i, out near z, out far z), the hashes at a cell's corners (x, y: 00 10 01 11),
-// in one fetch and two instead of four and eight hashes. make() bakes them from the universe's own hash(vec2) (and
+// in one fetch and two instead of four and eight hashes. make() bakes them from the world's own hash(vec2) (and
 // hash3(vec3), if any); use() once on each program; bind() at each frame's start.
 extern const char* LATTICE_GLSL;
 struct Lattice {
@@ -111,12 +111,12 @@ struct MsTarget {
     void bind() const;
     void resolve(const Target& dst, bool withDepth = false) const; // the color (and the depth) averaged into dst
 };
-// A world drawn at a share of the resolution (Universe::scalableWorld) under what stays sharp (the well, the pieces):
+// A scene drawn at a share of the resolution (World::scalableScene) under what stays sharp (the well, the pieces):
 // its multisampled framebuffer `msFbo` (w x h) resolved into `low`, upscaled into `up` (the full resolution,
 // multisampled), left bound with its depth cleared (the blending, the depth test and its writes as they were). With
-// `depth` (low has a depth texture of msFbo's depth format, attachDepthTexture): the world's depth upscaled too,
+// `depth` (low has a depth texture of msFbo's depth format, attachDepthTexture): the scene's depth upscaled too,
 // so what is drawn after it hides behind what stands in front.
-void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth = false);
+void upscaleScene(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth = false);
 // AMD FidelityFX Super Resolution 1 (FSR 1, MIT): a texture at a share of the resolution (w x h) upscaled to the full
 // one (W x H) along its edges (EASU, into an inner target), its texture returned for fsrSharpen; then sharpened by its
 // local contrast (RCAS) wherever the caller draws (a fullscreen pass; with `depth`, that texture's depth written too).
@@ -125,10 +125,10 @@ bool fsrOn();
 GLuint fsrUpscale(GLuint tex, int w, int h, int W, int H);
 void fsrSharpen(GLuint upscaled, GLuint depth = 0);
 void prebuild(); // FSR's and the upscale's programs built and drawn once (at the start: not at their first use in play)
-// A world's texture (w x h) for a universe's own composite at the full resolution (W x H): FSR 1's upscale and sharpening
+// A scene's texture (w x h) for a world's own composite at the full resolution (W x H): FSR 1's upscale and sharpening
 // into a texture of the full resolution (its alpha kept), or the texture itself where it is already whole or FSR is off.
 // The caller's framebuffer, viewport, program, blending, depth test and textures 0, 1 are given back.
-GLuint fsrWorld(GLuint tex, int w, int h, int W, int H);
+GLuint fsrScene(GLuint tex, int w, int h, int W, int H);
 
 
 // Reduced resolution under full resolution: draws a low-resolution layer (uColor, filtered) with its depth (uDepth,
@@ -140,8 +140,8 @@ const char* programName(GLuint p);
 } // namespace ugl
 
 // The graphics settings (OPTIONS > GRAPHICS), each AUTO (0) or forced. AUTO picks by the GPU: an integrated one (a
-// laptop's Intel, a phone's) gets the lighter choices, a dedicated one the full ones. The universes ask here when they
-// make their buffers (a change shows from the next universe made).
+// laptop's Intel, a phone's) gets the lighter choices, a dedicated one the full ones. The worlds ask here when they
+// make their buffers (a change shows from the next world made).
 namespace gfx {
 enum { AA_AUTO, AA_MSAA4, AA_MSAA2, AA_FXAA, AA_OFF, AA_COUNT };
 struct Settings {
@@ -161,13 +161,13 @@ void setGpuName(const std::string& name);
 const std::string& gpuName();
 bool integrated();
 int msaa(int want, int integrated = 2);       // the samples for a multisampled buffer asked `want` (at most the GPU's own); 0: none
-// (integrated: AUTO's cap on an integrated GPU; a universe of thin geometry (ORBITAL's spokes, cables, trusses) may ask 4)
+// (integrated: AUTO's cap on an integrated GPU; a world of thin geometry (ORBITAL's spokes, cables, trusses) may ask 4)
 bool fxaa();              // the frame smoothed at its end (FXAA) instead
 int shadowSize(int base); // a shadow map's size asked `base`
 bool effectsLow();
 // A machine with little to spare: the lighter ways of drawing (the depth laid first, noises baked, a heavy pass drawn
 // smaller), the look the same or nearly. EFFECTS decides (HIGH: never, LOW: yes); AUTO: an Xbox, or a GPU measured slow for
-// its window (WorldPace::measure), or an integrated one. REFALL_LIGHT=0 or 1: held there (testing). A universe asks as it is made, and
+// its window (WorldPace::measure), or an integrated one. REFALL_LIGHT=0 or 1: held there (testing). A world asks as it is made, and
 // keeps to it.
 bool light();
 void setLight(bool on);

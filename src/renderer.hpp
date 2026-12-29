@@ -1,7 +1,7 @@
 #pragma once
-// The host renderer: owns the active universe (universe.hpp) and, during a change of universe, the incoming one;
+// The host renderer: owns the active world (world.hpp) and, during a change of world, the incoming one;
 // renders each into its own texture and composites them with a transition (transitions.hpp). Outside changes,
-// only the active universe renders, straight to the window.
+// only the active world renders, straight to the window.
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -19,58 +19,58 @@
 #include "titlecard.hpp"
 #include "transitions.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/registry.hpp"
+#include "world.hpp"
+#include "worlds/registry.hpp"
 
 class Renderer {
 public:
     ~Renderer();
     bool init(int width, int height);
     void resize(int width, int height);
-    // A HUD line's width in pixels as the current universe letters it (0 before one is set).
+    // A HUD line's width in pixels as the current world letters it (0 before one is set).
     float hudWidth(const HudText& h);
 
-    // ---- Universes.
-    // Switches to universe `index` (registry) at once: no transition.
-    void setUniverse(int index, const SongLook& look, int level, float energy);
-    // Changes to universe `index` with a transition, started on the next downbeat and lasting a few bars. A change
-    // asked while another runs finishes that one first. Universe `index` may be the active one: a fresh instance
+    // ---- Worlds.
+    // Switches to world `index` (registry) at once: no transition.
+    void setWorld(int index, const SongLook& look, int level, float energy);
+    // Changes to world `index` with a transition, started on the next downbeat and lasting a few bars. A change
+    // asked while another runs finishes that one first. World `index` may be the active one: a fresh instance
     // (e.g. with another variant) replaces it.
     struct Change {
-        int transition = -1;   // transitions::Kind, -1: picked from both universes' hints
+        int transition = -1;   // transitions::Kind, -1: picked from both worlds' hints
         transitions::Reason why = transitions::NEW_SCENE;
         float bars = 0;        // length in bars, 0: about 4 s at the song's tempo (1 to 4 bars)
         bool onBeat = true;    // wait for the next downbeat (or beat) to start
     };
-    void changeUniverse(int index, const SongLook& look, int level, float energy, const Change& c);
-    void changeUniverse(int index, const SongLook& look, int level, float energy) {
-        changeUniverse(index, look, level, energy, Change{});
+    void changeWorld(int index, const SongLook& look, int level, float energy, const Change& c);
+    void changeWorld(int index, const SongLook& look, int level, float energy) {
+        changeWorld(index, look, level, energy, Change{});
     }
-    // A new song in the same universe: the universe performs its own change.
+    // A new song in the same world: the world performs its own change.
     void setSong(const SongLook& look, float seconds);
-    int universe() const;              // the universe shown (the incoming one during a change)
-    // Whether the universe shown draws its world at a share of the resolution (Universe::scalableWorld), and that
-    // share, for the universes on screen
-    bool scalableWorld() const;
-    bool splittableWorld() const;
-    void setWorldSplit(int n) { each([n](Universe& u) { u.setWorldSplit(n); }); }
-    // The whole universe at a share of the size, enlarged along its edges, under the host's lettering, gauges and card, at
+    int world() const;              // the world shown (the incoming one during a change)
+    // Whether the world shown draws its scene at a share of the resolution (World::scalableScene), and that
+    // share, for the worlds on screen
+    bool scalableScene() const;
+    bool splittableScene() const;
+    void setSceneSplit(int n) { each([n](World& u) { u.setSceneSplit(n); }); }
+    // The whole world at a share of the size, enlarged along its edges, under the host's lettering, gauges and card, at
     // the whole one (WorldPace: a GPU that can't do better). A change remakes its buffers.
-    void setShare(float s, bool now = true); // (now = false: for the next universe made, the one there about to go)
+    void setShare(float s, bool now = true); // (now = false: for the next world made, the one there about to go)
     float share() const { return share_; }
-    void setWorldScale(float s) {
-        worldScale_ = s;
-        each([s](Universe& u) { u.setWorldScale(s); });
+    void setSceneScale(float s) {
+        sceneScale_ = s;
+        each([s](World& u) { u.setSceneScale(s); });
     }
-    float worldScale() const { return worldScale_; }
-    static bool scalable(int index); // whether that universe has a world of its own (Universe::scalableWorld)
+    float sceneScale() const { return sceneScale_; }
+    static bool scalable(int index); // whether that world has a scene drawn apart (World::scalableScene)
     int variant() const;               // its variant
     std::string label() const;         // "VECTOR · MONARCH"
     bool changing() const { return state_ != IDLE; }
     float changeProgress() const { return state_ == RUNNING ? p_ : (state_ == PENDING ? 0.f : -1.f); }
     const char* transitionName() const { return transitions::name(kind_); }
 
-    // ---- Song phase and game, forwarded to the universe(s).
+    // ---- Song phase and game, forwarded to the world(s).
     void setLevel(int level, float energy, float seconds, float impact);
     void refresh(float strength);
     void drop(float strength);
@@ -81,8 +81,8 @@ public:
     void setBonus(bool on);
     void setDim(bool d) { dim_ = d; }
     void setPanels(std::vector<HudRect> p) { panels_ = std::move(p); }
-    // The unified HUD (hud.hpp): the host letters every universe's HUD in one typographic system, each universe
-    // giving only its colors (Universe::hudInk). On by default; REFALL_HUD=universe turns it off at start.
+    // The unified HUD (hud.hpp): the host letters every world's HUD in one typographic system, each world
+    // giving only its colors (World::hudInk). On by default; REFALL_HUD=world turns it off at start.
     void setUnifiedHud(bool on) { unified_ = on; }
     bool unifiedHud() const { return unified_; }
 
@@ -110,14 +110,14 @@ public:
         float black = 0;             // 0 .. 1: the frame fades to black (under the title card)
         const Game* blank = nullptr; // the blank board drawn while the game is hidden (needed when play < 1)
         std::vector<HudText> bareHud; // the HUD while the game is hidden (the corner title)
-        TitleCard::Line card[2];     // the title card (the song, the universe), over everything
-        // The title card in the universe's own lettering: its corner lines (the title, the universe: the HUD's own
+        TitleCard::Line card[2];     // the title card (the song, the world), over everything
+        // The title card in the world's own lettering: its corner lines (the title, the world: the HUD's own
         // entries) captured big once per card (`cardId`), shown big in the middle, then shrinking onto the very
-        // spot where the universe's HUD letters them (cardShrink 0 .. 1). Empty: the host's lettering (`card`).
+        // spot where the world's HUD letters them (cardShrink 0 .. 1). Empty: the host's lettering (`card`).
         std::vector<HudText> cardHud;
         int cardId = 0;
         float cardShrink = 0, cardAlpha = 0;
-        float cardIn = 0; // the card's lines coming up (0 .. 1, held: a universe the host letters glides them home)
+        float cardIn = 0; // the card's lines coming up (0 .. 1, held: a world the host letters glides them home)
         float hud = 1;    // the game's letters, while it is there whole (they go as a level is cleared, clearedword.hpp; the slow motion's look too)
         bool leaving = false; // after a song (the teardown), else before one (the setup)
         float setup = 1, teardown = 0; // the scene's phases (Frame::setup / teardown), on the break's clock
@@ -126,29 +126,29 @@ public:
     bool twice() const { return brk_.play > 0.f && brk_.play < 1.f; } // (the world alone and the whole frame, both drawn)
     const TitleCard& titleCard() const { return card_; }
     float lightAt(const vec4& box); // how light the frame before was in a box (pixels, x0, y0, x1, y1), 0 .. 1
-    // The title card in the frame just rendered: the size of its small line and its ink (white, the universe's own as a
-    // light world comes up), for what is drawn with it (carddiff.hpp).
+    // The title card in the frame just rendered: the size of its small line and its ink (white, the world's own as a
+    // light scene comes up), for what is drawn with it (carddiff.hpp).
     struct CardPlace {
         bool ok = false; // the card shown
-        float cap = 0;   // the universe's capitals, pixels, big in the middle
+        float cap = 0;   // the world's capitals, pixels, big in the middle
         vec3 ink{1, 1, 1};
-        float day = 0;   // 0 on the black .. 1 a light world come up
+        float day = 0;   // 0 on the black .. 1 a light scene come up
     };
     const CardPlace& cardPlace() const { return cardPlace_; }
     void forceFx(int slow, int quadClear);
 
     void render(const Game& game, const MusicState& music, double time, float dt, bool paused,
                 const std::vector<HudText>& hud, float fade);
-    // The universe(s) just made drawn once, as in play (into the window) and as in a break or a change (into the
+    // The world(s) just made drawn once, as in play (into the window) and as in a break or a change (into the
     // host's textures), nothing of it kept (the next frame draws over it): the drivers build their programs again for
-    // each target at its first draw, up to a second for a big world's, so while it loads (on the web under LOADING)
+    // each target at its first draw, up to a second for a big scene's, so while it loads (on the web under LOADING)
     void warm(const Game& game, const MusicState& music, double time, const Game* blank = nullptr);
-    // A universe about to be made, played through beforehand by a copy of it then thrown away: the scene at each stage,
+    // A world about to be made, played through beforehand by a copy of it then thrown away: the scene at each stage,
     // the drop, a clear of each size, the bonus, the game over, drawn a few frames each and never shown. For the console,
     // whose driver finishes a program at its first draw with each set of states, up to a fifth of a second in the middle
-    // of a drop: with the programs kept (ugl::keepPrograms), the universe made next finds them all ready.
-    void rehearse(int index, const SongLook& look, double time, float worldScale);
-    // Board space -> window pixels, through the universe shown (blended during a change).
+    // of a drop: with the programs kept (ugl::keepPrograms), the world made next finds them all ready.
+    void rehearse(int index, const SongLook& look, double time, float sceneScale);
+    // Board space -> window pixels, through the world shown (blended during a change).
     vec2 project(const vec3& p) const;
     bool screenshot(const std::string& path);
     // The frame just rendered, RGB, rows bottom to top.
@@ -158,7 +158,7 @@ public:
 
 private:
     struct Slot {
-        std::unique_ptr<Universe> u;
+        std::unique_ptr<World> u;
         int index = -1;
     };
     Slot make(int index, const SongLook& look, int level, float energy, int share = 1); // (share: at 1 / share of the size)
@@ -185,19 +185,19 @@ private:
     bool bonus_ = false, dim_ = false;
     std::vector<HudRect> panels_;
     int w_ = 1, h_ = 1;
-    float share_ = 1.f, worldScale_ = 1.f;
-    ugl::Target small_; // (the universe's frame at its share)
-    int uw() const { return share_ < 1.f ? std::max(1, (int)std::lround(w_ * share_)) : w_; } // the universes' size
+    float share_ = 1.f, sceneScale_ = 1.f;
+    ugl::Target small_; // (the world's frame at its share)
+    int uw() const { return share_ < 1.f ? std::max(1, (int)std::lround(w_ * share_)) : w_; } // the worlds' size
     int uh() const { return share_ < 1.f ? std::max(1, (int)std::lround(h_ * share_)) : h_; }
-    void draw(Universe& u, const Frame& f, GLuint fbo); // (its render(), at its share)
+    void draw(World& u, const Frame& f, GLuint fbo); // (its render(), at its share)
     Break brk_;
     int dark_ = 0;       // (its frames in the black: see renderBreak)
-    bool sung_ = false;  // the universe has its song's look (at the start it is made before the song is known)
+    bool sung_ = false;  // the world has its song's look (at the start it is made before the song is known)
     bool faded_ = false; // (a light machine: what fades away in a break's crossfade drawn once more, then held)
     CardPlace cardPlace_;
     TitleCard card_;
     GLuint mixProg_ = 0;
-    // ---- The slow-motion bonus's common look, over every universe: the world drained to a cold silver, a dark
+    // ---- The slow-motion bonus's common look, over every world: its scene drained to a cold silver, a dark
     // vignette and a pale halo round the well (the well keeps its colors).
     ugl::Target post_;
     GLuint bonusProg_ = 0, veilProg_ = 0;
@@ -225,23 +225,23 @@ private:
     void dropGlowUnder(const Game& game, bool paused, float alpha);
     void dropGlowOver(bool paused, float alpha);
     void dropGlow(float alpha, float apart);
-    // ---- The bonus gauge, the same in every universe: a fine ring round layout::GAUGE_CENTER in the label ink, its
+    // ---- The bonus gauge, the same in every world: a fine ring round layout::GAUGE_CENTER in the label ink, its
     // charge running clockwise from 12 o'clock; full, it takes the accent and a soft glow; in the bonus it drains.
     GLuint ringProg_ = 0;
     float ringShown_ = 0.f, ringHot_ = 0.f; // the charge and the full / running look as shown (eased)
-    void bonusRing(Universe& u, const Game& game, double time, float alpha = 1.f);
+    void bonusRing(World& u, const Game& game, double time, float alpha = 1.f);
     // the label ink and its accent where a label at (x, y) (pixels) is lettered: the unified HUD's, or u's own
     // hudLine's (false: u letters its own HUD, none to read)
-    bool labelInks(Universe& u, float x, float y, vec3& ink, vec3& acc);
-    // ---- The HUD lettered by the host (Universe::hostText, or every universe in the unified HUD).
+    bool labelInks(World& u, float x, float y, vec3& ink, vec3& acc);
+    // ---- The HUD lettered by the host (World::hostText, or every world in the unified HUD).
     text::Engine text_;
     bool unified_ = false;
-    Universe* mixWith_ = nullptr; // the unified HUD during a change: the incoming universe's colors, mixed by mixT_
+    World* mixWith_ = nullptr; // the unified HUD during a change: the incoming world's colors, mixed by mixT_
     float mixT_ = 0.f;
-    bool hosted(const Universe& u) const { return unified_ || u.hostText(); }
+    bool hosted(const World& u) const { return unified_ || u.hostText(); }
     // line h in the HUD's style: the unified one in u's colors, else u's own hudLine
-    void style(Universe& u, const HudText& h, text::Line& out);
-    HudInk inkOf(Universe& u, const HudText& h);
+    void style(World& u, const HudText& h, text::Line& out);
+    HudInk inkOf(World& u, const HudText& h);
     // what is behind each line, read from the frame (see sampleFrame), each line's side (pale / deep ink) eased
     struct Sampler {
         GLuint tex = 0, fbo = 0, pbo[3] = {0, 0, 0}; // (the desktop reads back through two, the web three)
@@ -264,17 +264,17 @@ private:
     GLuint fxaaProg_ = 0;
     void fxaa();
     void backdrop(const HudText& h, float x0, float y0, float x1, float y1, bool quick, hud::Backdrop& out);
-    // the HUD handed to u's render(): in the unified HUD, a universe lettering its own gets its lines silent
+    // the HUD handed to u's render(): in the unified HUD, a world lettering its own gets its lines silent
     // (alpha 0, their text and roles kept for what it reads from them), so it draws no text of its own
-    const std::vector<HudText>& quiet(const Universe& u, const std::vector<HudText>& hud, std::vector<HudText>& store) const;
+    const std::vector<HudText>& quiet(const World& u, const std::vector<HudText>& hud, std::vector<HudText>& store) const;
     static Frame withHud(const Frame& f, const std::vector<HudText>& hud);
     // each line of `hud` as `u` styles it, with its box (pixels) where it is lettered
-    void hudLines(Universe& u, const std::vector<HudText>& hud, std::vector<text::Line>& lines, std::vector<vec4>& boxes);
+    void hudLines(World& u, const std::vector<HudText>& hud, std::vector<text::Line>& lines, std::vector<vec4>& boxes);
     // letters them (alpha x `weight`); `night` 0..1 turns them to white letters on the black (the effects fade)
-    void letter(Universe& u, const std::vector<HudText>& hud, float weight, double time, float night = 0.f);
-    void letterCard(Universe& u, double time);
+    void letter(World& u, const std::vector<HudText>& hud, float weight, double time, float night = 0.f);
+    void letterCard(World& u, double time);
     void renderBreak(const Frame& f);
-    // ---- The title card captured from the universe's own HUD lettering (see Break::cardHud).
+    // ---- The title card captured from the world's own HUD lettering (see Break::cardHud).
     struct CardLine {
         bool ok = false;
         GLuint tex = 0;          // the lettering: its colors and coverage (RGBA, mipmapped), cropped to its box

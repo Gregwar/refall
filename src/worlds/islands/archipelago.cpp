@@ -1,5 +1,5 @@
-// ISLANDS' world: the archipelago, the islands' shapes and content, the route (see world.hpp).
-#include "universes/islands/world.hpp"
+// ISLANDS' world: the archipelago, the islands' shapes and content, the route (see archipelago.hpp).
+#include "worlds/islands/archipelago.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1134,8 +1134,8 @@ void boatPartsStatic(Furn& f, int kind, const vec3& p, float head, const Style& 
 // The world: route, heroes, fillers, streaming
 // =====================================================================================================
 
-World::World() { worker_ = std::thread([this] { work(); }); }
-World::~World() {
+Archipelago::Archipelago() { worker_ = std::thread([this] { work(); }); }
+Archipelago::~Archipelago() {
     {
         std::lock_guard<std::mutex> l(mu_);
         quit_ = true;
@@ -1145,7 +1145,7 @@ World::~World() {
     if (worker_.joinable()) worker_.join();
 }
 
-void World::work() {
+void Archipelago::work() {
     for (;;) {
         Job j;
         {
@@ -1161,7 +1161,7 @@ void World::work() {
     }
 }
 
-void World::requestMesh(const std::shared_ptr<Island>& I, int lod) {
+void Archipelago::requestMesh(const std::shared_ptr<Island>& I, int lod) {
     if (I->busy) return;
     I->busy = true;
     I->jobLod = lod;
@@ -1172,7 +1172,7 @@ void World::requestMesh(const std::shared_ptr<Island>& I, int lod) {
     cv_.notify_one();
 }
 
-void World::collectReady(std::vector<std::shared_ptr<Island>>& out) {
+void Archipelago::collectReady(std::vector<std::shared_ptr<Island>>& out) {
     std::lock_guard<std::mutex> l(mu_);
     for (auto& d : done_) {
         d.first->ready = std::move(d.second.second);
@@ -1183,9 +1183,9 @@ void World::collectReady(std::vector<std::shared_ptr<Island>>& out) {
     done_.clear();
 }
 
-uint32_t World::nextSeed() { return hashu((uint32_t)seed_ * 2654435761u + (seedCounter_++) * 40503u + 7u); }
+uint32_t Archipelago::nextSeed() { return hashu((uint32_t)seed_ * 2654435761u + (seedCounter_++) * 40503u + 7u); }
 
-void World::reset(uint64_t seed, const Style& st) {
+void Archipelago::reset(uint64_t seed, const Style& st) {
     {
         std::lock_guard<std::mutex> l(mu_);
         jobs_.clear();
@@ -1211,7 +1211,7 @@ void World::reset(uint64_t seed, const Style& st) {
     extendRoute(3000.0);
 }
 
-void World::stepRoute() {
+void Archipelago::stepRoute() {
     const float ds = 8.f;
     float kT;
     if (g_.orbitLeft > 0) {
@@ -1235,7 +1235,7 @@ void World::stepRoute() {
     pts.push_back({g_.x, g_.z, g_.head, g_.curv, g_.s});
 }
 
-bool World::clearOf(float x, float z, float r, bool routeToo) const {
+bool Archipelago::clearOf(float x, float z, float r, bool routeToo) const {
     for (const auto& I : islands) {
         const float dx = I->x - x, dz = I->z - z;
         const float rr = r + I->R * (I->type == T_CAY ? 2.4f : 1.25f) + 40.f;
@@ -1272,7 +1272,7 @@ static void findFalls(Island& I) {
     }
 }
 
-std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t seed, bool hero, float face, float sizeK, bool content) {
+std::shared_ptr<Island> Archipelago::makeIsland(int type, float x, float z, uint32_t seed, bool hero, float face, float sizeK, bool content) {
     auto I = std::make_shared<Island>();
     I->type = type;
     I->x = x;
@@ -1341,7 +1341,7 @@ std::shared_ptr<Island> World::makeIsland(int type, float x, float z, uint32_t s
     return I;
 }
 
-void World::placeHero(int kind) {
+void Archipelago::placeHero(int kind) {
     const float hx = g_.x, hz = g_.z, hh = g_.head;
     const vec3 nrm(-std::sin(hh), 0, std::cos(hh)); // left of the heading
     float side = (hashf(nextSeed()) < 0.5f) ? 1.f : -1.f;
@@ -1455,7 +1455,7 @@ void World::placeHero(int kind) {
     heroes.push_back(h);
 }
 
-void World::extendRoute(double toS) {
+void Archipelago::extendRoute(double toS) {
     while (g_.s < toS) {
         // hold the heading while passing a hero (so the route does not turn into it)
         bool hold = false;
@@ -1481,7 +1481,7 @@ void World::extendRoute(double toS) {
     }
 }
 
-RoutePt World::route(double s) const {
+RoutePt Archipelago::route(double s) const {
     if (pts.empty()) return {0, 0, 0, 0, s};
     if (s <= pts.front().s) return pts.front();
     if (s >= pts.back().s) return pts.back();
@@ -1504,7 +1504,7 @@ RoutePt World::route(double s) const {
     return r;
 }
 
-float World::terrain(float x, float z) const {
+float Archipelago::terrain(float x, float z) const {
     float h = -45.f;
     for (const auto& I : islands) {
         const float lx = x - I->x, lz = z - I->z;
@@ -1514,7 +1514,7 @@ float World::terrain(float x, float z) const {
     return h;
 }
 
-float World::obstacle(float x, float z) const { return std::max(0.f, solid(x, z)); }
+float Archipelago::obstacle(float x, float z) const { return std::max(0.f, solid(x, z)); }
 
 // (the terrain of one island at a point, and what stands on it there; h unchanged off its grid)
 static void solidOf(const Island& I, float x, float z, float& h) {
@@ -1527,25 +1527,25 @@ static void solidOf(const Island& I, float x, float z, float& h) {
     }
 }
 
-float World::solid(float x, float z) const {
+float Archipelago::solid(float x, float z) const {
     float h = -45.f;
     for (const auto& I : islands) solidOf(*I, x, z, h);
     return h;
 }
 
-float World::solidAmong(const std::vector<const Island*>& list, float x, float z) {
+float Archipelago::solidAmong(const std::vector<const Island*>& list, float x, float z) {
     float h = -45.f;
     for (const Island* I : list) solidOf(*I, x, z, h);
     return h;
 }
 
-void World::islandsNear(float x, float z, float r, std::vector<const Island*>& out) const {
+void Archipelago::islandsNear(float x, float z, float r, std::vector<const Island*>& out) const {
     out.clear();
     for (const auto& I : islands)
         if (std::fabs(x - I->x) < I->ext + r && std::fabs(z - I->z) < I->ext + r) out.push_back(I.get());
 }
 
-float World::groundMax(float x, float z, float r) const {
+float Archipelago::groundMax(float x, float z, float r) const {
     float h = -45.f;
     for (const auto& I : islands) {
         const float lx = x - I->x, lz = z - I->z;
@@ -1564,13 +1564,13 @@ float World::groundMax(float x, float z, float r) const {
     return h;
 }
 
-bool World::landNear(float x, float z, float r) const {
+bool Archipelago::landNear(float x, float z, float r) const {
     for (const auto& I : islands)
         if (std::fabs(x - I->x) < I->ext + r && std::fabs(z - I->z) < I->ext + r) return true;
     return false;
 }
 
-void World::rebase(float dx, float dz) {
+void Archipelago::rebase(float dx, float dz) {
     ox += dx;
     oz += dz;
     for (auto& I : islands) {
@@ -1590,7 +1590,7 @@ void World::rebase(float dx, float dz) {
     g_.z -= dz;
 }
 
-const Hero* World::heroNear(double s, double ahead, double behind) const {
+const Hero* Archipelago::heroNear(double s, double ahead, double behind) const {
     const Hero* best = nullptr;
     double bd = 1e18;
     for (const Hero& h : heroes) {
@@ -1601,7 +1601,7 @@ const Hero* World::heroNear(double s, double ahead, double behind) const {
     return best;
 }
 
-std::shared_ptr<Island> World::nearestIsland(const vec3& p, float maxDist) const {
+std::shared_ptr<Island> Archipelago::nearestIsland(const vec3& p, float maxDist) const {
     std::shared_ptr<Island> best;
     float bd = maxDist * maxDist;
     for (const auto& I : islands) {
@@ -1612,7 +1612,7 @@ std::shared_ptr<Island> World::nearestIsland(const vec3& p, float maxDist) const
     return best;
 }
 
-void World::fillCells(const vec3& cam, float radius) {
+void Archipelago::fillCells(const vec3& cam, float radius) {
     const double C = 1150.0;
     const double ax = cam.x + ox, az = cam.z + oz;
     const long long i0 = (long long)std::floor((ax - radius) / C), i1 = (long long)std::floor((ax + radius) / C);
@@ -1649,7 +1649,7 @@ void World::fillCells(const vec3& cam, float radius) {
         }
 }
 
-void World::fillSides(double toS) {
+void Archipelago::fillSides(double toS) {
     int made = sideS_ > 5000.0 ? 0 : -64; // (all of them at once around the start, before the others take their place)
     while (sideS_ < toS && made < 3) {
         const uint32_t h = hashu((uint32_t)seed_ * 97u + (uint32_t)(sideS_ / 8.0));
@@ -1677,7 +1677,7 @@ void World::fillSides(double toS) {
     }
 }
 
-void World::update(const vec3& cam, double s, float viewDist) {
+void Archipelago::update(const vec3& cam, double s, float viewDist) {
     extendRoute(s + 32000.0);
     // forget the route far behind
     while (pts.size() > 2 && pts.front().s < s - 4000.0) pts.pop_front();

@@ -6,13 +6,13 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 // See Renderer::rehearse.
 namespace {
 
 struct Rehearsal {
-    Universe& u;
+    World& u;
     int w, h;
     double time;
     std::vector<HudText> hud;
@@ -23,7 +23,7 @@ struct Rehearsal {
     bool bonus = false;
     float setup = 1.f, teardown = 0.f;
 
-    Rehearsal(Universe& u_, int w_, int h_, double t, uint64_t seed, const SongLook& look) : u(u_), w(w_), h(h_), time(t) {
+    Rehearsal(World& u_, int w_, int h_, double t, uint64_t seed, const SongLook& look) : u(u_), w(w_), h(h_), time(t) {
         game.reset(seed);
         game.setRunDifficulty(look.difficulty);
         blank.makeBlank();
@@ -46,7 +46,7 @@ struct Rehearsal {
         f.setup = setup;
         f.teardown = teardown;
         if (bare) f.live = &game;
-        // (into a texture of the host's as in a break and a change of universe, else into the window)
+        // (into a texture of the host's as in a break and a change of world, else into the window)
         glBindFramebuffer(GL_FRAMEBUFFER, into);
         glViewport(0, 0, w, h);
         u.render(f, into);
@@ -94,7 +94,7 @@ struct Rehearsal {
 
 } // namespace
 
-void Renderer::rehearse(int index, const SongLook& look, double time, float worldScale) {
+void Renderer::rehearse(int index, const SongLook& look, double time, float sceneScale) {
     const auto t0 = std::chrono::steady_clock::now();
     auto since = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
     const bool drop0 = inDrop_, bonus0 = bonus_;
@@ -105,10 +105,10 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
     inDrop_ = drop0;
     bonus_ = bonus0;
     if (!s.u) return;
-    s.u->setWorldScale(worldScale);
+    s.u->setSceneScale(sceneScale);
     const double made = since();
     Rehearsal r(*s.u, uw() / SHARE, uh() / SHARE, time, look.seed ^ 0x5EEDull, look);
-    Universe& u = *s.u;
+    World& u = *s.u;
     const int scene = (int)std::ceil(sceneLinesFor(look));
     // the world alone, the setup, then the game
     if (!texA_.fbo) {
@@ -141,14 +141,14 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         r.play(2, 0.05f);
         r.play(2, 0.1f);
         r.play(2, 0.5f);
-        if (k == 0 && u.scalableWorld()) { // (its world at another share of the resolution, as it may be brought to in play)
-            u.setWorldScale(worldScale < 1.f ? 1.f : 0.72f);
+        if (k == 0 && u.scalableScene()) { // (its scene at another share of the resolution, as it may be brought to in play)
+            u.setSceneScale(sceneScale < 1.f ? 1.f : 0.72f);
             r.play(2, 0.05f);
-            u.setWorldScale(worldScale);
+            u.setSceneScale(sceneScale);
             r.play(1, 0.05f);
         }
         if (!k) continue;
-        // a drop, coming then there, then gone (at each stage: many universes have several, one after the other)
+        // a drop, coming then there, then gone (at each stage: many worlds have several, one after the other)
         u.rehearseDrop(k - 1);
         r.music.toDrop = 1.2f;
         r.play(2, 0.2f);
@@ -206,7 +206,7 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float worl
         const float x = 0.3f * w_, y = 0.5f * h_, size = 1.4f * layout::hudScale(w_, h_);
         // (every letter the game may write in play: a new one is drawn into the letters' texture, which waits for the GPU)
         std::vector<HudText> all;
-        for (const HudRole role : {HUD_PLAIN, HUD_TITLE, HUD_INFO, HUD_SECTION, HUD_UNIVERSE, HUD_LABEL, HUD_VALUE, HUD_NOTICE, HUD_KEY, HUD_TOAST, HUD_TOAST_SUB, HUD_HINT})
+        for (const HudRole role : {HUD_PLAIN, HUD_TITLE, HUD_INFO, HUD_SECTION, HUD_WORLD, HUD_LABEL, HUD_VALUE, HUD_NOTICE, HUD_KEY, HUD_TOAST, HUD_TOAST_SUB, HUD_HINT})
             for (const char* t : {"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789 +-x:.,/&'()!%#", "abcdefghijklmnopqrstuvwxyz"})
                 all.push_back({t, x, y, size, 0.01f, role == HUD_TOAST, true, role});
         letter(u, all, 1.f, time);

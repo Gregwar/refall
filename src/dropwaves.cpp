@@ -88,7 +88,7 @@ constexpr float TOP = 13.f, FLOOR = -9.5f, POURED = (TOP - FLOOR) / (10.5f - FLO
 
 // Those whose blocks are not just their cells: solid ones seen a little from above, their tops; those falling row by row; the
 // previews as big as the well's blocks, in its squares.
-struct Known { const char* universe; DropWaves::Fit fit; };
+struct Known { const char* world; DropWaves::Fit fit; };
 const Known KNOWN[] = {
     {"BRICKS", {0.24f}}, {"BIOME", {0.17f}}, {"DOCKS", {0.13f}}, {"PLANKS", {0.2f}}, {"LIBRARY", {0.14f}}, {"MIRROR", {0.1f}},
     {"BRUTALIST", {0.1f}}, {"WHITE ROOM", {0.1f}}, {"CITY", {0.f, true, true}}, {"NOTEPAD", {0.f, true, false, true}},
@@ -96,9 +96,9 @@ const Known KNOWN[] = {
 
 } // namespace
 
-DropWaves::Fit DropWaves::fit(const char* universe) {
+DropWaves::Fit DropWaves::fit(const char* world) {
     for (const Known& k : KNOWN)
-        if (std::strcmp(k.universe, universe) == 0) return k.fit;
+        if (std::strcmp(k.world, world) == 0) return k.fit;
     return {};
 }
 

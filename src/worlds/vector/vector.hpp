@@ -4,8 +4,8 @@
 #include <vector>
 
 #include "text.hpp"
-#include "universe.hpp"
-#include "universes/vector/butterfly.hpp"
+#include "world.hpp"
+#include "worlds/vector/butterfly.hpp"
 
 text::Font* vectorFont(); // the stroke font (strokes.cpp)
 
@@ -18,10 +18,10 @@ struct VectorVariant {
     unsigned world[4];
 };
 
-class VectorUniverse : public Universe {
+class VectorWorld : public World {
 public:
-    VectorUniverse() { colors(); }
-    ~VectorUniverse() override;
+    VectorWorld() { colors(); }
+    ~VectorWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

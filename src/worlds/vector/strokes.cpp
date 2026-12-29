@@ -1,6 +1,6 @@
 // VECTOR's lettering: a stroke font, each letter a few strokes of a beam, given to the host's text engine (text.hpp).
 #include "library.hpp"
-#include "universes/vector/vector.hpp"
+#include "worlds/vector/vector.hpp"
 
 #include <algorithm>
 #include <cctype>

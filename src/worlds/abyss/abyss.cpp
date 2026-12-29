@@ -16,22 +16,22 @@
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane, so the well, the
 // previews and the HUD anchors sit exactly where the layout puts them.
-#include "universes/abyss/abyss.hpp"
+#include "worlds/abyss/abyss.hpp"
 
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universes/abyss/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/abyss/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
-// Cantarell Light (the HUD's humanist sans, converted from its CFF outlines to TrueType ones for stb_truetype) and EB Garamond 12 Italic (the universe's name, sections, toasts), SIL
+// Cantarell Light (the HUD's humanist sans, converted from its CFF outlines to TrueType ones for stb_truetype) and EB Garamond 12 Italic (the world's name, sections, toasts), SIL
 // Open Font License, see OFL-*.txt beside this file.
 const unsigned char FONT_SANS[] = {
-#include "universes/abyss/Cantarell-Light.ttf.inc"
+#include "worlds/abyss/Cantarell-Light.ttf.inc"
 };
 const unsigned char FONT_SERIF[] = {
-#include "universes/abyss/EBGaramond12-Italic.ttf.inc"
+#include "worlds/abyss/EBGaramond12-Italic.ttf.inc"
 };
 
 namespace shaders = abyss_shaders;
@@ -97,17 +97,17 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-AbyssUniverse::Palette paletteOf(int v) {
+AbyssWorld::Palette paletteOf(int v) {
     const VariantDef& d = VARIANTS[((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT];
     auto L = [](unsigned c) { return ugl::toLinear(hex(c)); };
-    AbyssUniverse::Palette p;
+    AbyssWorld::Palette p;
     p.deep = L(d.deep); p.water = L(d.water); p.surf = L(d.surf); p.glow = L(d.glow); p.glow2 = L(d.glow2);
     p.snow = L(d.snow);
     for (int i = 0; i < 7; i++) p.piece[i] = L(d.piece[i]);
     return p;
 }
 
-void lerpPalette(AbyssUniverse::Palette& a, const AbyssUniverse::Palette& b, float k) {
+void lerpPalette(AbyssWorld::Palette& a, const AbyssWorld::Palette& b, float k) {
     vec3* pa[] = {&a.deep, &a.water, &a.surf, &a.glow, &a.glow2, &a.snow};
     const vec3* pb[] = {&b.deep, &b.water, &b.surf, &b.glow, &b.glow2, &b.snow};
     for (int i = 0; i < 6; i++) *pa[i] = lerp(*pa[i], *pb[i], k);
@@ -120,7 +120,7 @@ void lerpPalette(AbyssUniverse::Palette& a, const AbyssUniverse::Palette& b, flo
 // Setup
 // =====================================================================================================
 
-bool AbyssUniverse::init(int width, int height) {
+bool AbyssWorld::init(int width, int height) {
     progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "abyss world");
     progTile_ = compile(shaders::TILE_VS, shaders::TILE_FS, "abyss tile");
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "abyss sprite");
@@ -170,7 +170,7 @@ bool AbyssUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void AbyssUniverse::resize(int width, int height) {
+void AbyssWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -184,7 +184,7 @@ void AbyssUniverse::resize(int width, int height) {
     createTargets();
 }
 
-void AbyssUniverse::destroyTargets() {
+void AbyssWorld::destroyTargets() {
     if (sceneFbo_) { glDeleteFramebuffers(1, &sceneFbo_); glDeleteTextures(1, &sceneTex_); }
     for (int i = 0; i < BLOOM_MIPS; i++)
         if (bloomFbo_[i]) { glDeleteFramebuffers(1, &bloomFbo_[i]); glDeleteTextures(1, &bloomTex_[i]); }
@@ -192,7 +192,7 @@ void AbyssUniverse::destroyTargets() {
     for (int i = 0; i < BLOOM_MIPS; i++) bloomFbo_[i] = bloomTex_[i] = 0;
 }
 
-void AbyssUniverse::createTargets() {
+void AbyssWorld::createTargets() {
     destroyTargets();
     auto makeTex = [](GLuint& fbo, GLuint& tex, int w, int h) {
         glGenTextures(1, &tex);
@@ -218,7 +218,7 @@ void AbyssUniverse::createTargets() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-AbyssUniverse::~AbyssUniverse() {
+AbyssWorld::~AbyssWorld() {
     destroyTargets();
     creatures_.destroy();
     for (GLuint p : {progWorld_, progTile_, progSprite_, progShape_, progDown_, progUp_, progPost_})
@@ -233,7 +233,7 @@ AbyssUniverse::~AbyssUniverse() {
 
 // The variant from the song: the key's hue picks the palette's family; dark minor songs go to the deepest
 // palettes, bright major ones to the pale lights.
-int AbyssUniverse::pickVariant(const SongLook& t) const {
+int AbyssWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     const bool dark = t.hasSong && t.minor && t.brightness < 0.45f;
@@ -254,7 +254,7 @@ int AbyssUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void AbyssUniverse::setSong(const SongLook& look, float seconds) {
+void AbyssWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     creatures_.setScene(VARIANTS[variant_].scene, look.seed);
@@ -263,7 +263,7 @@ void AbyssUniverse::setSong(const SongLook& look, float seconds) {
     else flash_ = std::max(flash_, 0.6f);
 }
 
-void AbyssUniverse::setLevel(int level, float, float seconds, float) {
+void AbyssWorld::setLevel(int level, float, float seconds, float) {
     level = std::clamp(level, 0, 2);
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
@@ -284,19 +284,19 @@ void AbyssUniverse::setLevel(int level, float, float seconds, float) {
     lvDur_ = std::clamp(seconds, rising ? 0.6f : 1.5f, 5.f);
 }
 
-void AbyssUniverse::setBonus(bool on) {
+void AbyssWorld::setBonus(bool on) {
     if (on == slowOn_) return;
     slowOn_ = on;
     slowT_ = 0.f;
 }
 
-void AbyssUniverse::levelUp() {
+void AbyssWorld::levelUp() {
     flash_ = std::max(flash_, 0.8f);
 }
 
-vec2 AbyssUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 AbyssWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints AbyssUniverse::hints() const {
+TransitionHints AbyssWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.deep, p.water, 0.35f);
@@ -311,7 +311,7 @@ TransitionHints AbyssUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void AbyssUniverse::onEvent(const GameEvent& ev, const Game&) {
+void AbyssWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::HardDrop: {
         if (ev.cells.empty()) break;
@@ -415,7 +415,7 @@ void AbyssUniverse::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void AbyssUniverse::simulate(float dt, float wdt) {
+void AbyssWorld::simulate(float dt, float wdt) {
     worldTime_ += wdt;
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
@@ -525,20 +525,20 @@ void AbyssUniverse::simulate(float dt, float wdt) {
 // Geometry builders
 // =====================================================================================================
 
-void AbyssUniverse::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age, int type,
+void AbyssWorld::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age, int type,
                          int mask, float scale, float light, float e2, float e3) {
     Tile t{{x, y, hw, hh}, {c.x, c.y, c.z, alpha}, {(float)kind, age, (float)type, (float)mask}, {scale, light, e2, e3}};
     tiles_.push_back(t);
 }
 
-void AbyssUniverse::sprite(std::vector<Sprite>& out, int kind, vec2 a, vec2 b, float size, const vec3& c, float alpha,
+void AbyssWorld::sprite(std::vector<Sprite>& out, int kind, vec2 a, vec2 b, float size, const vec3& c, float alpha,
                            float p0, float p1) {
     if (alpha <= 0.003f) return;
     Sprite s{{a.x, a.y, b.x, b.y}, {c.x, c.y, c.z, alpha}, {(float)kind, size, p0, p1}};
     out.push_back(s);
 }
 
-void AbyssUniverse::buildBoard(const Game& g) {
+void AbyssWorld::buildBoard(const Game& g) {
     // Locked cells: same-type neighbors merge into one jelly mass (a faint seam stays at the cells' edges).
     auto sameAt = [&](int x, int y, int type, float off) {
         if (x < 0 || x >= Game::W || y < Game::HIDDEN || y >= Game::H) return false;
@@ -649,7 +649,7 @@ void AbyssUniverse::buildBoard(const Game& g) {
     }
 }
 
-void AbyssUniverse::buildFx() {
+void AbyssWorld::buildFx() {
     const float world = 1.f - saturate(bridge_.amount);
     // The well's glass: a thin line on its walls and under it.
     if (!bare_) {
@@ -673,7 +673,7 @@ void AbyssUniverse::buildFx() {
 // =====================================================================================================
 
 // The panels under the HUD text (the text itself: hudLine, lettered by the host).
-void AbyssUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void AbyssWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -691,7 +691,7 @@ void AbyssUniverse::drawPanels(const std::vector<HudRect>& panels) {
 }
 
 // A scene color (linear) as the post shows it: the soft shoulder (none at the bridge), then the screen's gamma.
-vec3 AbyssUniverse::display(const vec3& linear) const {
+vec3 AbyssWorld::display(const vec3& linear) const {
     vec3 c = linear;
     const float over = std::max(c.x - 1.f, 0.f) + std::max(c.y - 1.f, 0.f) + std::max(c.z - 1.f, 0.f);
     c = c + vec3(over * 0.12f);
@@ -702,9 +702,9 @@ vec3 AbyssUniverse::display(const vec3& linear) const {
 }
 
 // The HUD in ABYSS's typography, like a nature film's titles: Cantarell Light, widely spaced, for labels and
-// numbers, EB Garamond Italic for the universe's name, the song's section and the celebrations; each line on a
+// numbers, EB Garamond Italic for the world's name, the song's section and the celebrations; each line on a
 // soft dark halo, no glow. The bridge turns the inks to the bridge's.
-void AbyssUniverse::hudLine(const HudText& h, text::Line& out) {
+void AbyssWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* sans = text::font(FONT_SANS);
     text::Font* serif = text::font(FONT_SERIF);
     // the sans' cap height sets every line (the italic's baseline too): the italic's own, taller, moved back down
@@ -720,10 +720,10 @@ void AbyssUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = f == serif ? (CAP_SANS - CAP_SERIF) * size : 0.f;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "Abyss" in italic, the variant in small spaced capitals after it
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.6f, vsz = base * 0.72f;
         out.add(text::titleCase(name), serif, sz, ink(lerp(pale, glowC, 0.35f)), 0.f, saturate(0.35f + h.alpha * 1.6f));
         out.dy = -base * 0.1f + (CAP_SANS - CAP_SERIF) * sz;
@@ -804,7 +804,7 @@ void AbyssUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 // The well and the HUD columns, where the sea quiets down behind the game (a break: nowhere, far off screen).
-void AbyssUniverse::setBoxes(GLuint p) const {
+void AbyssWorld::setBoxes(GLuint p) const {
     if (bare_) {
         for (const char* n : {"uWell", "uColL", "uColR"}) set4f(p, n, 1e4f, 1e4f, 1e4f + 1.f, 1e4f + 1.f);
         return;
@@ -814,7 +814,7 @@ void AbyssUniverse::setBoxes(GLuint p) const {
     set4f(p, "uColR", layout::RIGHT_COLUMN[0], layout::RIGHT_COLUMN[1], layout::RIGHT_COLUMN[2], layout::RIGHT_COLUMN[3]);
 }
 
-void AbyssUniverse::drawWorld() {
+void AbyssWorld::drawWorld() {
     glUseProgram(progWorld_);
     // (the descent: the water's view starts higher up)
     set4f(progWorld_, "uView", viewC_.x, viewC_.y + 10.f * descent_ * descent_, viewH_.x, viewH_.y);
@@ -843,7 +843,7 @@ void AbyssUniverse::drawWorld() {
     ugl::drawFullscreen();
 }
 
-void AbyssUniverse::drawSprites(const std::vector<Sprite>& v) {
+void AbyssWorld::drawSprites(const std::vector<Sprite>& v) {
     if (v.empty()) return;
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(progSprite_);
@@ -856,7 +856,7 @@ void AbyssUniverse::drawSprites(const std::vector<Sprite>& v) {
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)v.size());
 }
 
-void AbyssUniverse::render(const Frame& f, GLuint fbo) {
+void AbyssWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -922,7 +922,7 @@ void AbyssUniverse::render(const Frame& f, GLuint fbo) {
     bloomAndPost(f, fbo, world);
 }
 
-void AbyssUniverse::drawTiles(const std::vector<Tile>& tiles) {
+void AbyssWorld::drawTiles(const std::vector<Tile>& tiles) {
     if (!tiles.empty()) {
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glUseProgram(progTile_);
@@ -944,7 +944,7 @@ void AbyssUniverse::drawTiles(const std::vector<Tile>& tiles) {
     }
 }
 
-void AbyssUniverse::bloomAndPost(const Frame& f, GLuint fbo, float world) {
+void AbyssWorld::bloomAndPost(const Frame& f, GLuint fbo, float world) {
     // ---- Bloom: the living lights, blurred down and back up.
     glUseProgram(progDown_);
     set1i(progDown_, "uTex", 0);
@@ -1005,9 +1005,9 @@ void AbyssUniverse::bloomAndPost(const Frame& f, GLuint fbo, float world) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_abyss() {
-    static const UniverseEntry e{
-        "ABYSS", "the deep sea, lit only by living things", [] { return std::unique_ptr<Universe>(new AbyssUniverse()); },
+const WorldEntry& world_abyss() {
+    static const WorldEntry e{
+        "ABYSS", "the deep sea, lit only by living things", [] { return std::unique_ptr<World>(new AbyssWorld()); },
         // Slow, dark, spacious songs suit the deep best; anything still sinks in, faster songs less often.
         [](const SongLook& l) {
             return 0.55f + 0.45f * (1.f - smoothstepf(95.f, 140.f, l.bpm)) + 0.3f * (1.f - l.brightness) +

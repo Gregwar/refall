@@ -8,7 +8,7 @@
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 // The world is in meters: the spore at the origin on the planet's surface, y up, the planet's center at (0, -R, 0).
 // The network grows in a plane of geodesic polar coordinates around the spore (its distance along the surface, its
@@ -48,9 +48,9 @@ struct MycNet {
 };
 MycNet buildMycNet(uint64_t seed);
 
-class MyceliumUniverse : public Universe {
+class MyceliumWorld : public World {
 public:
-    ~MyceliumUniverse() override;
+    ~MyceliumWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -62,8 +62,8 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -215,7 +215,7 @@ private:
     GLsizei threadCount_ = 0, shroomIdx_ = 0;
     // the sky (ray traced) at a reduced resolution with its depth; the meshes over it multisampled at the full
     // resolution (up to 1440 lines), resolved into worldT_
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
     ugl::Target skyT_, worldT_, bloomA_, bloomB_, sceneT_;
     ugl::MsTarget msT_;
     mat4 vp_;

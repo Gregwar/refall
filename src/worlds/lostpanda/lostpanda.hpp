@@ -9,11 +9,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class LostPandaUniverse : public Universe {
+class LostPandaWorld : public World {
 public:
-    ~LostPandaUniverse() override;
+    ~LostPandaWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -33,7 +33,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }

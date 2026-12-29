@@ -24,8 +24,8 @@
 
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/registry.hpp"
+#include "world.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
@@ -139,9 +139,9 @@ void main() {
 
 } // namespace
 
-class VanillaUniverse : public Universe {
+class VanillaWorld : public World {
 public:
-    ~VanillaUniverse() override {
+    ~VanillaWorld() override {
         glDeleteProgram(prog_);
         glDeleteProgram(ground_);
         glDeleteVertexArrays(1, &vao_);
@@ -210,7 +210,7 @@ public:
     }
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override {
-        Universe::hudLine(h, out);
+        World::hudLine(h, out);
         for (auto& s : out.spans) s.ink = h.accent ? now_.accent : now_.ink;
         out.look.halo = now_.ground;
     }
@@ -261,14 +261,14 @@ private:
 };
 
 // A cell, its middle at (x, y), `size` wide (cells). still: its edges on whole pixels.
-void VanillaUniverse::cell(float x, float y, float size, const vec3& c, float a, bool still) {
+void VanillaWorld::cell(float x, float y, float size, const vec3& c, float a, bool still) {
     const float h = 0.5f * size, in = still ? px(INSET * size) : INSET * size * unit_;
     float b[4] = {X(x - h), Y(y + h), X(x + h), Y(y - h)};
     if (still) for (float& v : b) v = std::round(v);
     rect(b[0] + in, b[1] + in, b[2] - in, b[3] - in, c, a, ROUND * size * unit_);
 }
 
-void VanillaUniverse::flush() {
+void VanillaWorld::flush() {
     if (shapes_.empty()) return;
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -283,7 +283,7 @@ void VanillaUniverse::flush() {
     shapes_.clear();
 }
 
-void VanillaUniverse::onEvent(const GameEvent& ev, const Game&) {
+void VanillaWorld::onEvent(const GameEvent& ev, const Game&) {
     const bool over = ev.type == GameEvent::TopOut;
     if (ev.type != GameEvent::Clear && !over) return;
     Row r[Game::H] = {};
@@ -306,7 +306,7 @@ void VanillaUniverse::onEvent(const GameEvent& ev, const Game&) {
     }
 }
 
-void VanillaUniverse::drawGround(const Frame& f, float dt) {
+void VanillaWorld::drawGround(const Frame& f, float dt) {
     const MusicState& m = f.music;
     const bool on = m.hasSong && m.inDrop && !f.game.over();
     drop_ = std::clamp(drop_ + (on ? dt / RISE_S : -dt / BACK_S), 0.f, 1.f);
@@ -344,7 +344,7 @@ void VanillaUniverse::drawGround(const Frame& f, float dt) {
     ugl::drawFullscreen();
 }
 
-void VanillaUniverse::render(const Frame& f, GLuint fbo) {
+void VanillaWorld::render(const Frame& f, GLuint fbo) {
     const Game& g = f.game;
     const float dt = f.dt, still = f.paused ? 0.f : dt;
     if (turn_ < 1.f) {
@@ -447,10 +447,10 @@ void VanillaUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_vanilla() {
-    static const UniverseEntry e{
+const WorldEntry& world_vanilla() {
+    static const WorldEntry e{
         "VANILLA", "the game itself, plain: rounded squares in a dark, quiet well; a drop brings a slow gradient up in the ground",
-        [] { return std::unique_ptr<Universe>(new VanillaUniverse()); },
+        [] { return std::unique_ptr<World>(new VanillaWorld()); },
         [](const SongLook&) { return 0.9f; }, // (it suits any song)
         [] {
             std::vector<std::string> v;

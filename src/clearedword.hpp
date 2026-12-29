@@ -2,7 +2,7 @@
 // A song survived to its end, a level of the Voyage or one of free play's: the word CLEARED over the whole screen, the game
 // seen through its letters. From the moment the game stops, the picture goes dark but for them, one after another, on the song's beat; they stay as bright until they leave,
 // one after another too, and the black they leave is the next song's title card's.
-// The host does it over the finished picture, whatever the universe: the band of it behind the word is copied, the black laid,
+// The host does it over the finished picture, whatever the world: the band of it behind the word is copied, the black laid,
 // the letters drawn with it, lifted where it is dark. The scene is drawn once a frame, as in play.
 #include <glad/gl.h>
 

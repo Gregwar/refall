@@ -15,7 +15,7 @@
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI), so the
 // well, the previews and the HUD anchors sit exactly where the layout puts them.
-#include "universes/synthwave/synthwave.hpp"
+#include "worlds/synthwave/synthwave.hpp"
 
 #include <cctype>
 #include <cstdio>
@@ -24,8 +24,8 @@
 
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universes/registry.hpp"
-#include "universes/synthwave/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/synthwave/shaders.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -34,7 +34,7 @@ namespace {
 
 // Sora (a geometric sans), SIL Open Font License, see OFL-Sora.txt beside this file.
 const unsigned char FONT_TTF[] = {
-#include "universes/synthwave/Sora.ttf.inc"
+#include "worlds/synthwave/Sora.ttf.inc"
 };
 
 namespace shaders = synthwave_shaders;
@@ -92,10 +92,10 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-SynthwaveUniverse::Palette paletteOf(int v) {
+SynthwaveWorld::Palette paletteOf(int v) {
     const VariantDef& d = VARIANTS[((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT];
     auto L = [](unsigned c) { return ugl::toLinear(hex(c)); };
-    SynthwaveUniverse::Palette p;
+    SynthwaveWorld::Palette p;
     p.skyTop = L(d.skyTop); p.haze = L(d.haze); p.sunCore = L(d.sunCore); p.sunEdge = L(d.sunEdge);
     p.floor = L(d.floor); p.grid = L(d.grid); p.accent = L(d.accent); p.flare = L(d.flare); p.lamp = L(d.lamp);
     for (int i = 0; i < 7; i++) p.piece[i] = L(d.piece[i]);
@@ -103,7 +103,7 @@ SynthwaveUniverse::Palette paletteOf(int v) {
     return p;
 }
 
-void lerpPalette(SynthwaveUniverse::Palette& a, const SynthwaveUniverse::Palette& b, float k) {
+void lerpPalette(SynthwaveWorld::Palette& a, const SynthwaveWorld::Palette& b, float k) {
     vec3* pa[] = {&a.skyTop, &a.haze, &a.sunCore, &a.sunEdge, &a.floor, &a.grid, &a.accent, &a.flare, &a.lamp};
     const vec3* pb[] = {&b.skyTop, &b.haze, &b.sunCore, &b.sunEdge, &b.floor, &b.grid, &b.accent, &b.flare, &b.lamp};
     for (int i = 0; i < 9; i++) *pa[i] = lerp(*pa[i], *pb[i], k);
@@ -124,7 +124,7 @@ std::string upperCase(std::string s) {
 // Setup
 // =====================================================================================================
 
-bool SynthwaveUniverse::init(int width, int height) {
+bool SynthwaveWorld::init(int width, int height) {
     progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "synthwave world");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "synthwave shape");
     progTile_ = compile(shaders::TILE_VS, shaders::TILE_FS, "synthwave tile");
@@ -185,7 +185,7 @@ bool SynthwaveUniverse::init(int width, int height) {
 }
 
 // Glyphs baked as signed distance fields: they scale cleanly, and the distance gives soft shadows and glows.
-void SynthwaveUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void SynthwaveWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] synthwave font init failed\n");
@@ -233,7 +233,7 @@ void SynthwaveUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void SynthwaveUniverse::resize(int width, int height) {
+void SynthwaveWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -246,7 +246,7 @@ void SynthwaveUniverse::resize(int width, int height) {
     createTargets();
 }
 
-void SynthwaveUniverse::destroyTargets() {
+void SynthwaveWorld::destroyTargets() {
     if (msFbo_) { glDeleteFramebuffers(1, &msFbo_); glDeleteRenderbuffers(1, &msColor_); }
     if (sceneFbo_) { glDeleteFramebuffers(1, &sceneFbo_); glDeleteTextures(1, &sceneTex_); }
     for (int i = 0; i < BLOOM_MIPS; i++)
@@ -258,7 +258,7 @@ void SynthwaveUniverse::destroyTargets() {
     for (int i = 0; i < 2; i++) streakFbo_[i] = streakTex_[i] = 0;
 }
 
-void SynthwaveUniverse::createTargets() {
+void SynthwaveWorld::createTargets() {
     destroyTargets();
     auto makeTex = [](GLuint& fbo, GLuint& tex, int w, int h) {
         glGenTextures(1, &tex);
@@ -306,7 +306,7 @@ void SynthwaveUniverse::createTargets() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-SynthwaveUniverse::~SynthwaveUniverse() {
+SynthwaveWorld::~SynthwaveWorld() {
     destroyTargets();
     for (GLuint p : {progWorld_, progShape_, progTile_, progLine_, progText_, progDown_, progUp_, progStreak_, progPost_})
         glDeleteProgram(p);
@@ -322,7 +322,7 @@ SynthwaveUniverse::~SynthwaveUniverse() {
 
 // The variant from the song: the key's hue picks the family, dark minor songs go to the deepest nights (moon,
 // rain, violet fog), bright major ones to the dawns and dusks.
-int SynthwaveUniverse::pickVariant(const SongLook& t) const {
+int SynthwaveWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     const bool night = t.hasSong && t.minor && t.brightness < 0.45f;
@@ -340,7 +340,7 @@ int SynthwaveUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void SynthwaveUniverse::setSong(const SongLook& look, float seconds) {
+void SynthwaveWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     seedF_ = (float)(look.seed % 1000) * 0.137f;
@@ -355,7 +355,7 @@ void SynthwaveUniverse::setSong(const SongLook& look, float seconds) {
     }
 }
 
-void SynthwaveUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void SynthwaveWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -387,7 +387,7 @@ void SynthwaveUniverse::setLevel(int level, float energy, float seconds, float i
 // The drop's downbeat: the car punches into high speed (the road, the lines and the lamps streak past), the sun
 // and the haze bloom, an anamorphic line crosses the horizon, a wide ring of light runs into the fog. One soft
 // exposure flash, then the living peak takes over.
-void SynthwaveUniverse::drop(float strength) {
+void SynthwaveWorld::drop(float strength) {
     const float s = std::clamp(strength, 0.35f, 1.f);
     dropWait_ = -1.f;
     pk_ = 1.f;
@@ -404,7 +404,7 @@ void SynthwaveUniverse::drop(float strength) {
     glintBurst(2 + (int)(3 * s), 1.f);
 }
 
-void SynthwaveUniverse::pushKick(float amp, const vec3& col) {
+void SynthwaveWorld::pushKick(float amp, const vec3& col) {
     kickAge_[kickNext_] = 0.f;
     kickAmp_[kickNext_] = amp;
     kickCol_[kickNext_] = col;
@@ -412,26 +412,26 @@ void SynthwaveUniverse::pushKick(float amp, const vec3& col) {
     sinceKick_ = 0.f;
 }
 
-void SynthwaveUniverse::refresh(float strength) {
+void SynthwaveWorld::refresh(float strength) {
     horizonFlash_ = std::max(horizonFlash_, 0.4f * strength);
     if (strength > 0.4f) flareKick_ = std::max(flareKick_, 0.4f * strength);
 }
 
-void SynthwaveUniverse::setBonus(bool on) {
+void SynthwaveWorld::setBonus(bool on) {
     if (on == slowOn_) return;
     slowOn_ = on;
     slowT_ = 0.f;
 }
 
-void SynthwaveUniverse::levelUp() {
+void SynthwaveWorld::levelUp() {
     sunFlare_ = std::max(sunFlare_, 0.5f);
     horizonFlash_ = 1.f;
     glintBurst(2, 1.f);
 }
 
-vec2 SynthwaveUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 SynthwaveWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints SynthwaveUniverse::hints() const {
+TransitionHints SynthwaveWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = p.skyTop + p.haze * 0.25f;
@@ -442,13 +442,13 @@ TransitionHints SynthwaveUniverse::hints() const {
     return h;
 }
 
-float SynthwaveUniverse::horizon() const {
+float SynthwaveWorld::horizon() const {
     // game over: the camera tilts down into the fog (the horizon climbs the screen)
     const float tilt = overT_ >= 0.f ? smoothstepf(0.2f, 2.2f, overT_) : 0.f;
     return HORIZON + 7.f * tilt;
 }
 
-vec2 SynthwaveUniverse::sunPos() const {
+vec2 SynthwaveWorld::sunPos() const {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float R = lerpf(4.3f, 1.7f, pal_.moon);
     const float x = sunSideShown_ * std::clamp(viewH_.x * 0.68f, 13.5f, 17.f);
@@ -459,7 +459,7 @@ vec2 SynthwaveUniverse::sunPos() const {
 }
 
 // Anamorphic glints: on the well's rail tops and the sun's rim.
-void SynthwaveUniverse::glintBurst(int n, float spread) {
+void SynthwaveWorld::glintBurst(int n, float spread) {
     const vec2 sp = sunPos();
     const float R = lerpf(4.3f, 1.7f, pal_.moon);
     for (int i = 0; i < n; i++) {
@@ -482,7 +482,7 @@ void SynthwaveUniverse::glintBurst(int n, float spread) {
 // Game events
 // =====================================================================================================
 
-void SynthwaveUniverse::onEvent(const GameEvent& ev, const Game&) {
+void SynthwaveWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock: {
         if (ev.cells.empty()) break;
@@ -582,7 +582,7 @@ void SynthwaveUniverse::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void SynthwaveUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void SynthwaveWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     worldTime_ += wdt;
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
@@ -711,44 +711,44 @@ void SynthwaveUniverse::simulate(const Game& game, const MusicState& music, floa
 // Geometry builders
 // =====================================================================================================
 
-void SynthwaveUniverse::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age,
+void SynthwaveWorld::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age,
                              float aux, float e0, float e1, float e2, float e3) {
     Tile t{{x, y, hw, hh}, {c.x, c.y, c.z, alpha}, {(float)kind, age, aux, 0.f}, {e0, e1, e2, e3}};
     tiles_.push_back(t);
 }
 
-void SynthwaveUniverse::line(std::vector<Line>& out, vec2 a, vec2 b, const vec3& c, float width, float glow, float alpha) {
+void SynthwaveWorld::line(std::vector<Line>& out, vec2 a, vec2 b, const vec3& c, float width, float glow, float alpha) {
     if (alpha <= 0.003f) return;
     Line l{{a.x, a.y, b.x, b.y}, {c.x, c.y, c.z, 0.f}, {width, glow, 0.f, alpha}};
     out.push_back(l);
 }
 
-void SynthwaveUniverse::glint(std::vector<Line>& out, vec2 c, float size, const vec3& col, float alpha) {
+void SynthwaveWorld::glint(std::vector<Line>& out, vec2 c, float size, const vec3& col, float alpha) {
     if (alpha <= 0.003f) return;
     Line l{{c.x, c.y, c.x, c.y}, {col.x, col.y, col.z, 0.f}, {size, 0.f, 1.f, alpha}};
     out.push_back(l);
 }
 
-void SynthwaveUniverse::light(std::vector<Line>& out, vec2 c, float radius, const vec3& col, float alpha) {
+void SynthwaveWorld::light(std::vector<Line>& out, vec2 c, float radius, const vec3& col, float alpha) {
     if (alpha <= 0.003f) return;
     Line l{{c.x, c.y, c.x, c.y}, {col.x, col.y, col.z, 0.f}, {radius, 0.f, 2.f, alpha}};
     out.push_back(l);
 }
 
-void SynthwaveUniverse::tri(std::vector<Vert>& out, vec2 a, vec2 b, vec2 c, const vec3& col, float alpha) {
+void SynthwaveWorld::tri(std::vector<Vert>& out, vec2 a, vec2 b, vec2 c, const vec3& col, float alpha) {
     out.push_back({a.x, a.y, col.x, col.y, col.z, alpha});
     out.push_back({b.x, b.y, col.x, col.y, col.z, alpha});
     out.push_back({c.x, c.y, col.x, col.y, col.z, alpha});
 }
 
-void SynthwaveUniverse::quad(std::vector<Vert>& out, vec2 a, vec2 b, vec2 c, vec2 d, const vec3& col, float alpha) {
+void SynthwaveWorld::quad(std::vector<Vert>& out, vec2 a, vec2 b, vec2 c, vec2 d, const vec3& col, float alpha) {
     tri(out, a, b, c, col, alpha);
     tri(out, a, c, d, col, alpha);
 }
 
 // Street lamps along the road, passing with the drive: a light on a pole, its long reflection on the wet floor,
 // fading into the fog.
-void SynthwaveUniverse::buildLamps(float alpha) {
+void SynthwaveWorld::buildLamps(float alpha) {
     alpha *= pal_.lamps;
     if (alpha <= 0.01f) return;
     const float H = horizon();
@@ -786,7 +786,7 @@ void SynthwaveUniverse::buildLamps(float alpha) {
     }
 }
 
-void SynthwaveUniverse::buildBoard(const Game& g) {
+void SynthwaveWorld::buildBoard(const Game& g) {
     const float bridgeK = saturate(bridge_.amount);
     (void)bridgeK;
     // Locked cells.
@@ -865,7 +865,7 @@ void SynthwaveUniverse::buildBoard(const Game& g) {
     }
 }
 
-void SynthwaveUniverse::buildFx() {
+void SynthwaveWorld::buildFx() {
     const float world = 1.f - saturate(bridge_.amount);
     for (const Flare& f : flares_) {
         const float k = f.t / 0.7f;
@@ -924,7 +924,7 @@ void SynthwaveUniverse::buildFx() {
 // Text
 // =====================================================================================================
 
-float SynthwaveUniverse::textWidth(const std::string& s, float size, float track) const {
+float SynthwaveWorld::textWidth(const std::string& s, float size, float track) const {
     const Font& f = font_;
     if (!f.ok || s.empty()) return s.size() * size * 0.6f;
     const stbtt_fontinfo* info = (const stbtt_fontinfo*)f.info;
@@ -943,7 +943,7 @@ float SynthwaveUniverse::textWidth(const std::string& s, float size, float track
     return w - track;
 }
 
-float SynthwaveUniverse::textQuads(const std::string& s, float x, float y, float size, float track,
+float SynthwaveWorld::textQuads(const std::string& s, float x, float y, float size, float track,
                                    std::vector<float>& out) const {
     const Font& f = font_;
     if (!f.ok) return 0.f;
@@ -978,7 +978,7 @@ float SynthwaveUniverse::textQuads(const std::string& s, float x, float y, float
     return pen - track - x;
 }
 
-void SynthwaveUniverse::drawText(const std::vector<float>& q, const TextStyle& st) {
+void SynthwaveWorld::drawText(const std::vector<float>& q, const TextStyle& st) {
     if (q.empty() || !font_.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -1001,7 +1001,7 @@ void SynthwaveUniverse::drawText(const std::vector<float>& q, const TextStyle& s
 
 // The HUD in SYNTHWAVE's typography: one clean geometric sans, small quiet labels widely tracked, crisp values,
 // the variant's accent as the only color.
-void SynthwaveUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void SynthwaveWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const float s = height_ / 1080.f;
     if (!panels.empty()) {
         std::vector<Vert> v;
@@ -1034,7 +1034,7 @@ void SynthwaveUniverse::drawHud(const std::vector<HudText>& hud, const std::vect
             textQuads(text, x, h.y, size, track, q);
         };
         switch (h.role) {
-        case HUD_UNIVERSE: {
+        case HUD_WORLD: {
             // "SYNTHWAVE" quiet and widely spaced, a hairline, the variant in the accent.
             std::string name = h.text, var;
             size_t dot = name.find("\xC2\xB7");
@@ -1126,7 +1126,7 @@ void SynthwaveUniverse::drawHud(const std::vector<HudText>& hud, const std::vect
 }
 
 // Slow motion's caption, in the lower letterbox bar: the speed and the time left, like a film's timecode.
-void SynthwaveUniverse::drawOsd(const Game& game) {
+void SynthwaveWorld::drawOsd(const Game& game) {
     if (slow_ < 0.05f || !slowOn_ || bridge_.amount > 0.5f) return;
     const float s = height_ / 1080.f;
     char buf[64];
@@ -1152,7 +1152,7 @@ void SynthwaveUniverse::drawOsd(const Game& game) {
 // Frame
 // =====================================================================================================
 
-void SynthwaveUniverse::drawWorld(const MusicState& music) {
+void SynthwaveWorld::drawWorld(const MusicState& music) {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float over = overT_ >= 0.f ? smoothstepf(0.3f, 2.2f, overT_) : 0.f;
     const vec2 sp = sunPos();
@@ -1211,7 +1211,7 @@ void SynthwaveUniverse::drawWorld(const MusicState& music) {
     ugl::drawFullscreen();
 }
 
-void SynthwaveUniverse::render(const Frame& f, GLuint fbo) {
+void SynthwaveWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1376,9 +1376,9 @@ void SynthwaveUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_synthwave() {
-    static const UniverseEntry e{
-        "SYNTHWAVE", "a night drive, shot like a film", [] { return std::unique_ptr<Universe>(new SynthwaveUniverse()); },
+const WorldEntry& world_synthwave() {
+    static const WorldEntry e{
+        "SYNTHWAVE", "a night drive, shot like a film", [] { return std::unique_ptr<World>(new SynthwaveWorld()); },
         // Driving songs with a pulse suit the drive best; slower ones still cruise through the fog.
         [](const SongLook& l) { return 0.6f + 0.5f * smoothstepf(90.f, 125.f, l.bpm) + 0.3f * l.density + 0.2f * l.bassWeight; },
         [] {

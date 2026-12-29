@@ -2,7 +2,7 @@
 // the pieces are outlined with: no two petals alike, circles that close a little off, lines that overshoot or fall short.
 // The hand's errors come from what is drawn and its pose, so that a thing keeps them while it stays, and has others each
 // time it is drawn again. Petals behind others stop at their edge, as one draws them.
-#include "universes/notepad/art.hpp"
+#include "worlds/notepad/art.hpp"
 
 #include <algorithm>
 #include <cmath>

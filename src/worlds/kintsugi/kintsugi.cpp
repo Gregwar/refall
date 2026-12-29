@@ -19,31 +19,31 @@
 // seams and its shards fall away into the dark (well under half a second, at the real speed even in slow motion);
 // a quad sends a burst of molten veins out of the rows into the stone. Slow motion is moonlight: the light swings
 // to the other side, cold and silver, the metal turns to platinum, the gold leaf hangs in the air. Game over opens
-// every seam of the stack wide with gold, row by row, before it sinks into the dark. A change of universe dims the
+// every seam of the stack wide with gold, row by row, before it sinks into the dark. A change of world dims the
 // slab to the bridge, the stack turning to plain ink. Before a song the raking light comes across the slab from its
 // side, out of the dark, and after it the light withdraws there, leaving the stone in the dark.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane, like SMOKE.
-#include "universes/kintsugi/kintsugi.hpp"
+#include "worlds/kintsugi/kintsugi.hpp"
 
 #include <algorithm>
 
 #include "layout.hpp"
-#include "universes/kintsugi/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/kintsugi/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Cormorant Garamond (Medium, Italic: the song, the numbers, the celebrations) and Marcellus (engraved capitals:
 // the labels), SIL Open Font License, see OFL-*.txt beside this file.
 const unsigned char FONT_SERIF[] = {
-#include "universes/kintsugi/CormorantGaramond-Medium.ttf.inc"
+#include "worlds/kintsugi/CormorantGaramond-Medium.ttf.inc"
 };
 const unsigned char FONT_ITALIC[] = {
-#include "universes/kintsugi/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/kintsugi/CormorantGaramond-Italic.ttf.inc"
 };
 const unsigned char FONT_CAPS[] = {
-#include "universes/kintsugi/Marcellus-Regular.ttf.inc"
+#include "worlds/kintsugi/Marcellus-Regular.ttf.inc"
 };
 
 namespace shaders = kintsugi_shaders;
@@ -100,7 +100,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = KintsugiUniverse::Palette;
+using Palette = KintsugiWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -147,7 +147,7 @@ void lerpPalette(Palette& a, const Palette& b, float k) {
 // Where no vein may run: the well and the HUD columns, from the top of the slab to its foot (the veins live in the
 // open stone on both sides). Board x0 y0 x1 y1.
 constexpr float KEEP_L[4] = {-12.0f, -14.f, -5.4f, 14.f}, KEEP_R[4] = {5.4f, -14.f, 12.0f, 14.f};
-// The corners of the HUD on the left too: the song's title (top) and the universe and section (bottom).
+// The corners of the HUD on the left too: the song's title (top) and the world and section (bottom).
 constexpr float KEEP_TL[4] = {-40.f, 9.f, -5.4f, 14.f}, KEEP_BL[4] = {-40.f, -14.f, -5.4f, -8.f};
 bool blocked(float x, float y) {
     auto in = [&](const float r[4]) { return x > r[0] && x < r[2] && y > r[1] && y < r[3]; };
@@ -160,7 +160,7 @@ bool blocked(float x, float y) {
 // Setup
 // =====================================================================================================
 
-bool KintsugiUniverse::init(int width, int height) {
+bool KintsugiWorld::init(int width, int height) {
     progMarble_ = compile(ugl::FULLSCREEN_VS, shaders::MARBLE_FS, "kintsugi marble");
     progStone_ = compile(ugl::FULLSCREEN_VS, shaders::STONE_FS, "kintsugi stone");
     progVein_ = compile(shaders::VEIN_VS, shaders::VEIN_FS, "kintsugi vein");
@@ -220,7 +220,7 @@ bool KintsugiUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void KintsugiUniverse::resize(int width, int height) {
+void KintsugiWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -242,7 +242,7 @@ void KintsugiUniverse::resize(int width, int height) {
     marbleDirty_ = true;
 }
 
-KintsugiUniverse::~KintsugiUniverse() {
+KintsugiWorld::~KintsugiWorld() {
     marbleT_.destroy();
     sceneT_.destroy();
     for (auto& t : bloomT_) t.destroy();
@@ -253,7 +253,7 @@ KintsugiUniverse::~KintsugiUniverse() {
     for (GLuint b : {quadVbo_, blockVbo_, spriteVbo_, veinVbo_, shardVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
 }
 
-void KintsugiUniverse::bakeMarble() {
+void KintsugiWorld::bakeMarble() {
     marbleT_.bind();
     glDisable(GL_BLEND);
     glUseProgram(progMarble_);
@@ -269,7 +269,7 @@ void KintsugiUniverse::bakeMarble() {
 
 // The stone from the song: dark minor songs get the black stones, warm bright songs the porphyry and the copper,
 // cool ones the slate and the sodalite; the key's hue picks among them.
-int KintsugiUniverse::pickVariant(const SongLook& t) const {
+int KintsugiWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     int v;
@@ -279,7 +279,7 @@ int KintsugiUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void KintsugiUniverse::setSong(const SongLook& look, float seconds) {
+void KintsugiWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed ? look.seed : 1;
     seedF_ = (float)(seed_ % 1000) * 0.173f;
@@ -295,7 +295,7 @@ void KintsugiUniverse::setSong(const SongLook& look, float seconds) {
     }
 }
 
-void KintsugiUniverse::fadeNets(int kind, float dur) {
+void KintsugiWorld::fadeNets(int kind, float dur) {
     for (Net& n : nets_)
         if (n.kind == kind && n.fadeAt > now_) {
             n.fadeAt = now_;
@@ -304,13 +304,13 @@ void KintsugiUniverse::fadeNets(int kind, float dur) {
         }
 }
 
-bool KintsugiUniverse::hasNet(int kind) const {
+bool KintsugiWorld::hasNet(int kind) const {
     for (const Net& n : nets_)
         if (n.kind == kind && n.fadeAt > now_) return true;
     return false;
 }
 
-void KintsugiUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void KintsugiWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     const int old = level_;
@@ -359,7 +359,7 @@ void KintsugiUniverse::setLevel(int level, float energy, float seconds, float im
 
 // The drop's first downbeat: molten gold races out through the stone along new cracks, gold leaf bursts out of
 // them; the drop look (molten veins, a warm stone, glowing seams) holds for the whole drop.
-void KintsugiUniverse::drop(float strength) {
+void KintsugiWorld::drop(float strength) {
     if (level_ < 2) return;
     const float s = saturate(strength);
     dropPending_ = false;
@@ -397,17 +397,17 @@ void KintsugiUniverse::drop(float strength) {
     }
 }
 
-void KintsugiUniverse::refresh(float strength) {
+void KintsugiWorld::refresh(float strength) {
     // a new section in the same level: a glint runs over the veins
     surgeT_ = now_;
     surgeAmp_ = std::max(surgeAmp_, 0.5f * strength);
 }
 
-void KintsugiUniverse::levelUp() { levelGlint_ = 1.f; }
+void KintsugiWorld::levelUp() { levelGlint_ = 1.f; }
 
-vec2 KintsugiUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 KintsugiWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints KintsugiUniverse::hints() const {
+TransitionHints KintsugiWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.stone, p.cloud, 0.4f);
@@ -424,7 +424,7 @@ TransitionHints KintsugiUniverse::hints() const {
 
 // A crack running through the stone from (x, y): angular, jittered, braking around the HUD columns and the well;
 // branches leave it later and spread slowly.
-void KintsugiUniverse::walk(Net& n, Rng& r, float x, float y, float ang, float len, float w, float t0, float speed,
+void KintsugiWorld::walk(Net& n, Rng& r, float x, float y, float ang, float len, float w, float t0, float speed,
                             float dist0, int depth, float branchRate, float branchDelay, float branchSpeed) {
     Vein v;
     v.seed = r.uniform();
@@ -464,7 +464,7 @@ void KintsugiUniverse::walk(Net& n, Rng& r, float x, float y, float ang, float l
 
 // kind 0: a few thin veins creeping into the stone (mid); kind 1: the peak's network, trunks racing in from the edges
 // of the slab (speed: how fast), branches spreading for many seconds after; kind 2: a quad burst.
-void KintsugiUniverse::growNet(Net& n, int kind, float speed, uint64_t seed) {
+void KintsugiWorld::growNet(Net& n, int kind, float speed, uint64_t seed) {
     Rng r(seed);
     n.kind = kind;
     n.born = now_;
@@ -522,7 +522,7 @@ void KintsugiUniverse::growNet(Net& n, int kind, float speed, uint64_t seed) {
 }
 
 // The veins as line strips (two triangles per segment), with what VEIN_FS needs per vertex.
-void KintsugiUniverse::buildVeins(bool locks) {
+void KintsugiWorld::buildVeins(bool locks) {
     veinVerts_.clear();
     for (const Net& n : nets_) {
         if ((n.kind == 3) != locks) continue;
@@ -600,7 +600,7 @@ std::vector<PolyV> clipBisector(const std::vector<PolyV>& in, vec2 site, vec2 ot
 // A cleared row breaks along the gold seams of its pieces: each cell is cut by the seams' Voronoi diagram, and the
 // fragments of one piece that lie between the same seams (across its cells, across rows in a quad) fall as one
 // shard, its broken edges gold, its other edges (the piece's outline) plain.
-void KintsugiUniverse::breakRows(const GameEvent& ev, bool quadClear) {
+void KintsugiWorld::breakRows(const GameEvent& ev, bool quadClear) {
     struct Group { Shard s; float area = 0; vec2 sum = v2(0, 0); int id; };
     std::vector<Group> groups;
     std::vector<std::pair<long long, int>> index; // (piece id, site) -> group
@@ -743,7 +743,7 @@ void KintsugiUniverse::breakRows(const GameEvent& ev, bool quadClear) {
     }
 }
 
-void KintsugiUniverse::onEvent(const GameEvent& ev, const Game&) {
+void KintsugiWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock:
     case GameEvent::Fill: {
@@ -858,7 +858,7 @@ void KintsugiUniverse::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void KintsugiUniverse::spawnLeaves(int n, vec2 at, float speed, float spread) {
+void KintsugiWorld::spawnLeaves(int n, vec2 at, float speed, float spread) {
     for (int i = 0; i < n; i++) {
         Leaf l;
         l.p = at + v2(rng_.range(-spread, spread), rng_.range(-spread, spread));
@@ -874,7 +874,7 @@ void KintsugiUniverse::spawnLeaves(int n, vec2 at, float speed, float spread) {
     }
 }
 
-void KintsugiUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void KintsugiWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     now_ += wdt;
     sinceDrop_ += wdt;
     if (lvT_ < 1.f) {
@@ -983,7 +983,7 @@ void KintsugiUniverse::simulate(const Game& game, const MusicState& music, float
 // Geometry
 // =====================================================================================================
 
-void KintsugiUniverse::buildBoard(const Game& g) {
+void KintsugiWorld::buildBoard(const Game& g) {
     blocks_.clear();
     shardVerts_.clear();
     const float seamHeat = 0.85f * dropness_;
@@ -992,7 +992,7 @@ void KintsugiUniverse::buildBoard(const Game& g) {
         blocks_.push_back({{x, y, 0.5f * s, s}, {c.x, c.y, c.z, alpha}, {(float)kind, (float)mask, 0.f, heat}, {px, py, age, extra}});
     };
     auto valid = [](int x, int y) { return x >= 0 && x < Game::W && y >= Game::HIDDEN && y < Game::H; };
-    // the cells not seen locked (a change of universe): the vessels of the pieces the game knows, cracked already
+    // the cells not seen locked (a change of world): the vessels of the pieces the game knows, cracked already
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -1156,7 +1156,7 @@ void KintsugiUniverse::buildBoard(const Game& g) {
     }
 }
 
-void KintsugiUniverse::buildFx() {
+void KintsugiWorld::buildFx() {
     sprites_.clear();
     const float moon = smoothstepf(0.f, 1.f, slow_);
     // glints on the veins
@@ -1185,7 +1185,7 @@ void KintsugiUniverse::buildFx() {
 // =====================================================================================================
 
 // The panels under the HUD text (the text itself: hudLine, lettered by the host).
-void KintsugiUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void KintsugiWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     auto quad = [&](float x0, float y0, float x1, float y1, const vec3& c, float a) {
@@ -1208,7 +1208,7 @@ void KintsugiUniverse::drawPanels(const std::vector<HudRect>& panels) {
 // The HUD as if engraved in the slab: Marcellus capitals (an inscription in stone) for the labels, Cormorant for
 // the numbers, its italic for the song, the section and the celebrations, the accents in the metal; each line on a
 // soft pool of shadow (readable over a vein), which the bridge takes away with the inks turning to its own.
-void KintsugiUniverse::hudLine(const HudText& h, text::Line& out) {
+void KintsugiWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* serif = text::font(FONT_SERIF);
     text::Font* italic = text::font(FONT_ITALIC);
     text::Font* caps = text::font(FONT_CAPS);
@@ -1230,10 +1230,10 @@ void KintsugiUniverse::hudLine(const HudText& h, text::Line& out) {
         if (f != caps) bias = 0.03f;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "Kintsugi" in the italic, the stone and its metal in small engraved capitals after it
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.5f, vsz = base * 0.56f, a = 0.35f + h.alpha * 1.6f;
         put(italic, text::titleCase(name), sz, 0.f, inkC, a, -base * 0.15f);
         if (!var.empty()) {
@@ -1284,7 +1284,7 @@ void KintsugiUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void KintsugiUniverse::setLight(GLuint prog) {
+void KintsugiWorld::setLight(GLuint prog) {
     // the raking light comes from the upper left (from the right in moonlight); the soft box's reflection drifts
     // slowly across the slab over the song
     const float moon = smoothstepf(0.f, 1.f, slow_);
@@ -1295,7 +1295,7 @@ void KintsugiUniverse::setLight(GLuint prog) {
     set1f(prog, "uReach", reach_);
 }
 
-void KintsugiUniverse::render(const Frame& f, GLuint fbo) {
+void KintsugiWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1498,10 +1498,10 @@ void KintsugiUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_kintsugi() {
-    static const UniverseEntry e{
+const WorldEntry& world_kintsugi() {
+    static const WorldEntry e{
         "KINTSUGI", "dark polished stone, ceramic pieces mended with gold, gold veins in the marble",
-        [] { return std::unique_ptr<Universe>(new KintsugiUniverse()); },
+        [] { return std::unique_ptr<World>(new KintsugiWorld()); },
         // Songs that build and drop suit it best (the gold needs a peak to melt); everything still plays.
         [](const SongLook& l) { return 0.7f + 0.4f * l.dynamics + 0.15f * l.bassWeight; },
         [] {

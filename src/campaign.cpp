@@ -15,7 +15,7 @@
 #include <sstream>
 
 #include "platform.hpp"
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 namespace fs = std::filesystem;
 
@@ -120,7 +120,7 @@ bool Campaign::parse(const std::string& text) {
         if (line.empty() || line[0] == '#') continue;
         std::vector<std::string> c = splitTabs(line);
         if (c.size() < 7) {
-            std::fprintf(stderr, "[campaign] line %d: expected stage, song, id, universe, easy, normal, hard, expert, title\n", n);
+            std::fprintf(stderr, "[campaign] line %d: expected stage, song, id, world, easy, normal, hard, expert, title\n", n);
             continue;
         }
         const int stage = std::atoi(c[0].c_str()), song = std::atoi(c[1].c_str());
@@ -130,7 +130,7 @@ bool Campaign::parse(const std::string& text) {
         }
         CampaignSong s;
         s.id = c[2];
-        s.universe = c[3];
+        s.world = c[3];
         for (int d = 0; d <= DIFF_HARD; d++) s.level[d] = std::clamp((float)std::atof(c[4 + d].c_str()), 1.f, Game::MAX_VELOCITY);
         // EXPERT's column (after HARD's) may be missing in older or custom files: HARD + 7 then. It is there when the
         // eighth column is a number followed by a title.
@@ -141,9 +141,9 @@ bool Campaign::parse(const std::string& text) {
         const size_t t = expert ? 8 : 7;
         s.title = c.size() > t ? c[t] : s.id;
         int v = -1;
-        if (!s.universe.empty() && universes::parse(s.universe, &v) < 0) {
-            std::fprintf(stderr, "[campaign] line %d: unknown universe '%s' (one is picked for the song)\n", n, s.universe.c_str());
-            s.universe.clear();
+        if (!s.world.empty() && worlds::parse(s.world, &v) < 0) {
+            std::fprintf(stderr, "[campaign] line %d: unknown world '%s' (one is picked for the song)\n", n, s.world.c_str());
+            s.world.clear();
         }
         if ((int)stages_.size() < stage) stages_.resize(stage);
         auto& songs = stages_[stage - 1].songs;

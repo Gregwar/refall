@@ -28,7 +28,7 @@
 #include "title.hpp"
 #include "ugl.hpp"
 #include "voyages.hpp"
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 inline std::string gameTitle(bool upperCase) {
     std::string s = GAME_TITLE;
@@ -37,8 +37,8 @@ inline std::string gameTitle(bool upperCase) {
     return s;
 }
 
-// A colour per universe for the campaign's squares (the 8-bit palette, in order of first appearance).
-void menuUniverseColor(const Campaign* camp, const std::string& spec, unsigned char out[3]);
+// A colour per world for the campaign's squares (the 8-bit palette, in order of first appearance).
+void menuWorldColor(const Campaign* camp, const std::string& spec, unsigned char out[3]);
 
 class MenuLook;
 
@@ -48,7 +48,7 @@ public:
     // VOYAGES: the voyages (the game's own first, then the player's) and the making of one from a playlist; the one
     // chosen then shows as CAMPAIGN. SLOTS: the save slots (saveslots.hpp), one to use or erase.
     // HANDLING: how the held keys repeat (handling.hpp), with a small well to try it in (menuhandling.cpp).
-    // WORLDS: free play's universes, those it plays in switched on and off (menufree.cpp).
+    // WORLDS: those free play picks from, switched on and off (menufree.cpp).
     enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS, WORLDS, HANDLING };
     struct Choice {
         // SLOT_USE, SLOT_ERASE: the save slots' (`slot` the one: put in use, forgotten); PAD_REMAP, PAD_DEFAULT: the gamepad's (a remap started, its own mapping back); the menu stays
@@ -59,7 +59,7 @@ public:
         std::string playlist;    // PLAY_FREE: the playlist chosen ("" : the command line's songs or the default)
         int freeLevel = 1;       // PLAY_FREE: the (speed) level the game starts at
         int mode = FREE_CONTINUOUS; // PLAY_FREE: its mode (freemodes.hpp)
-        std::vector<char> universes; // PLAY_FREE: those it plays in, by their registry index (empty: all)
+        std::vector<char> worlds; // PLAY_FREE: those it plays in, by their registry index (empty: all)
     };
 
     Menu();
@@ -101,7 +101,7 @@ public:
         float t = 0;              // seconds since the card came; the last level survived joins the chain then
         float out = 0;            // 0 .. 1 as the card leaves
         Col ink;                  // the card's
-        float cap = 0;            // the height of the universe's capitals on it, pixels
+        float cap = 0;            // the height of the world's capitals on it, pixels
     };
     void prepareStreak(int w, int h);
     void drawStreak(int w, int h, const Streak& s);
@@ -115,9 +115,9 @@ public:
     int freeLevel() const { return FREE_LEVELS[lvlSel_]; }
     void setFreeMode(int mode) { freeMode_ = mode; }
     void setRecords(const freemodes::Records* r) { records_ = r; } // (the app's: the save slot's in use)
-    // The universes switched on, by their registry index (empty: all of them); switched on alone, by their names.
-    std::vector<char> universesOn() const;
-    void setUniversesOn(const std::vector<char>& on);
+    // The worlds switched on, by their registry index (empty: all of them); switched on alone, by their names.
+    std::vector<char> worldsOn() const;
+    void setWorldsOn(const std::vector<char>& on);
     void setCampaignDifficulty(int d) { diff_ = d; }
     // The Voyage's screen on a level and a difficulty (where a run left the player: what it changed then shows there).
     void showLevel(int level, int diff);
@@ -133,11 +133,11 @@ public:
         int beatShake = -1;     // OPTIONS > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
         int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
         int freeMode = -1;
-        std::string universesOff; // free play's universes switched off, by their ids ("a,b": one it doesn't know yet is on)
+        std::string worldsOff; // free play's worlds switched off, by their ids ("a,b": one it doesn't know yet is on)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && universesOff == o.universesOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && light == o.light && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && light == o.light && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -286,14 +286,14 @@ private:
     int freeMode_ = FREE_CONTINUOUS;
     const freemodes::Records* records_ = nullptr;
     void updateFree(const Input& in, int dx, int dy, Choice& ch);
-    // the universes as planets, the one that leads (UniverseEntry::leads), then the Voyage's, in its order (each with the face it has there), in rows
-    struct World { int universe = 0, face = 0; };
-    std::vector<World> worlds_;
-    const std::vector<World>& worlds();
+    // the worlds as planets, the one that leads (WorldEntry::leads), then the Voyage's, in its order (each with the face it has there), in rows
+    struct WorldPick { int world = 0, face = 0; };
+    std::vector<WorldPick> freeWorlds_;
+    const std::vector<WorldPick>& freeWorlds();
     struct WorldRows { std::vector<int> first; int row(int i) const; float x(int i) const; int rows() const { return (int)first.size() - 1; } };
     WorldRows worldRows();
     void updateWorlds(const Input& in, int dx, int dy, float dt);
-    bool worldOn(int i) { return !worldsOff_.count(universes::id(worlds()[(size_t)i].universe)); }
+    bool worldOn(int i) { return !worldsOff_.count(worlds::id(freeWorlds()[(size_t)i].world)); }
     int worldsOnCount();
     std::set<std::string> worldsOff_; // (ids)
     int worldSel_ = 0;

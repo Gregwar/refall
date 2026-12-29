@@ -27,7 +27,7 @@
 //
 // Layout contract: the reference camera lowered to EYE_Y and looking straight ahead, its image shifted back (a lens
 // shift): the board's plane keeps its pixels, the place recedes in perspective.
-#include "universes/brutalist/brutalist.hpp"
+#include "worlds/brutalist/brutalist.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -35,20 +35,20 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/brutalist/shaders.hpp"
-#include "universes/brutalist/world.hpp"
-#include "universes/registry.hpp"
+#include "worlds/brutalist/shaders.hpp"
+#include "worlds/brutalist/scene.hpp"
+#include "worlds/registry.hpp"
 
-using namespace brutalist_world;
+using namespace brutalist_scene;
 
 namespace {
 
 // Space Mono (Bold and Regular), SIL Open Font License, see OFL-SpaceMono.txt.
 const unsigned char FONT_BOLD[] = {
-#include "universes/brutalist/SpaceMono-Bold.ttf.inc"
+#include "worlds/brutalist/SpaceMono-Bold.ttf.inc"
 };
 const unsigned char FONT_REGULAR[] = {
-#include "universes/brutalist/SpaceMono-Regular.ttf.inc"
+#include "worlds/brutalist/SpaceMono-Regular.ttf.inc"
 };
 
 namespace shaders = brutalist_shaders;
@@ -158,7 +158,7 @@ float sunSweep(int hour) {
 // Setup
 // =====================================================================================================
 
-void BrutalistUniverse::setupBoxVao(GLuint& vao, GLuint& vbo) {
+void BrutalistWorld::setupBoxVao(GLuint& vao, GLuint& vbo) {
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glBindVertexArray(vao);
@@ -176,7 +176,7 @@ void BrutalistUniverse::setupBoxVao(GLuint& vao, GLuint& vbo) {
     glBindVertexArray(0);
 }
 
-bool BrutalistUniverse::init(int width, int height) {
+bool BrutalistWorld::init(int width, int height) {
     using shaders::withCommon;
     progSky_ = ugl::program(ugl::FULLSCREEN_VS, shaders::baked(withCommon(shaders::SKY_FS)).c_str(), "brutalist sky");
     if (gfx::light()) lattice_.make(shaders::COMMON, "hash12");
@@ -305,12 +305,12 @@ bool BrutalistUniverse::init(int width, int height) {
 
 // The layout's reference camera lowered to EYE_Y and looking straight ahead, its image shifted back: the board plane
 // lands exactly on the reference camera's pixels.
-void BrutalistUniverse::resize(int width, int height) {
+void BrutalistWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
-    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // the scene at its share of the resolution (sceneScale): drawn there, upscaled into a full resolution
     // multisampled target where the well and the pieces are drawn sharp
-    wH_ = worldLines(height_);
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     if (wW_ != width_ || wH_ != height_) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
@@ -353,7 +353,7 @@ void BrutalistUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-BrutalistUniverse::~BrutalistUniverse() {
+BrutalistWorld::~BrutalistWorld() {
     lattice_.destroy();
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progSky_, progBox_, progDepth_, progSprite_, progLine_, progDown_, progBlur_, progFinal_, progShape_})
@@ -371,9 +371,9 @@ BrutalistUniverse::~BrutalistUniverse() {
 // Song, level
 // =====================================================================================================
 
-vec3 BrutalistUniverse::pieceColor(int type) const { return pal_.piece[std::clamp(type, 0, 6)]; }
+vec3 BrutalistWorld::pieceColor(int type) const { return pal_.piece[std::clamp(type, 0, 6)]; }
 
-void BrutalistUniverse::setSong(const SongLook& t, float seconds) {
+void BrutalistWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -421,7 +421,7 @@ void BrutalistUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void BrutalistUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void BrutalistWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     (void)impact;
@@ -448,20 +448,20 @@ void BrutalistUniverse::setLevel(int level, float energy, float seconds, float i
 }
 
 // The drop (drops.cpp; on a real drop: render checks the section).
-void BrutalistUniverse::drop(float) {
+void BrutalistWorld::drop(float) {
     dropMode_ = true;
     dropT_ = 0.f;
 }
 
-void BrutalistUniverse::refresh(float strength) {
+void BrutalistWorld::refresh(float strength) {
     refreshK_ = std::max(refreshK_, strength);
     // a new section: the sun steps on a little
     sunAzTo_ += 0.04f * (sunSweep(hour_ + 1) > sunSweep(hour_) ? 1.f : -1.f);
 }
 
-vec2 BrutalistUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 BrutalistWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints BrutalistUniverse::hints() const {
+TransitionHints BrutalistWorld::hints() const {
     TransitionHints h;
     const bool day = pal_.hudDark > 0.5f;
     h.background = lerp(pal_.conc * 0.7f, pal_.hor, 0.35f);
@@ -477,7 +477,7 @@ TransitionHints BrutalistUniverse::hints() const {
 // =====================================================================================================
 
 // A puff of dust: motes pushed out from a point, settling.
-void BrutalistUniverse::puff(const vec3& at, int count, float spread, float up, float k) {
+void BrutalistWorld::puff(const vec3& at, int count, float spread, float up, float k) {
     for (int i = 0; i < count; i++) {
         Mote m;
         const float a = rng_.range(-1.f, 1.f);
@@ -492,7 +492,7 @@ void BrutalistUniverse::puff(const vec3& at, int count, float spread, float up, 
     }
 }
 
-void BrutalistUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void BrutalistWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock:
@@ -602,7 +602,7 @@ void BrutalistUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // The well: the cast blocks, the ghost, the previews
 // =====================================================================================================
 
-void BrutalistUniverse::buildBoard(const Game& g) {
+void BrutalistWorld::buildBoard(const Game& g) {
     // a block: its box reaches its neighbors of the same piece (one cast), else stops short of them (the joint)
     auto cell = [&](const vec3& c, float half, int type, float seed, int join) {
         const float gap = half * (0.5f / CELL_H - 1.f);
@@ -612,7 +612,7 @@ void BrutalistUniverse::buildBoard(const Game& g) {
         box(cells_, vec3(c.x + (rr - l) * 0.5f, c.y + (u - d) * 0.5f, c.z - dz), vec3((l + rr) * 0.5f, (u + d) * 0.5f, dz), pieceColor(type), M_BLOCK,
             (float)join, 0.f, (float)type, seed);
     };
-    // a stack not seen built (a change of universe): the pieces the game knows, each one cast
+    // a stack not seen built (a change of world): the pieces the game knows, each one cast
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -717,7 +717,7 @@ void BrutalistUniverse::buildBoard(const Game& g) {
 // Text and the HUD
 // =====================================================================================================
 
-void BrutalistUniverse::flushShapes() {
+void BrutalistWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -729,7 +729,7 @@ void BrutalistUniverse::flushShapes() {
 }
 
 // The HUD's inks (sRGB): charcoal on a pale halo by day, pale on a dark halo by night.
-void BrutalistUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
+void BrutalistWorld::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     const float day = pal_.hudDark;
     ink = lerp(vec3(0.92f, 0.91f, 0.88f), vec3(0.11f, 0.11f, 0.12f), day);
     halo = lerp(ugl::toSrgb(lerp(pal_.zen, pal_.lining, 0.5f)) * 0.5f, lerp(ugl::toSrgb(pal_.hor), vec3(1.f), 0.4f), day);
@@ -737,7 +737,7 @@ void BrutalistUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
 }
 
 // The panels (the lettering: hudLine).
-void BrutalistUniverse::drawHud(const std::vector<HudRect>& panels) {
+void BrutalistWorld::drawHud(const std::vector<HudRect>& panels) {
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
     if (!panels.empty()) {
@@ -755,7 +755,7 @@ void BrutalistUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The lettering, by the host (text.hpp): Space Mono, a mono grotesque like stencilled lettering, Bold nearly
 // everywhere (Regular for the small print), a touch heavier than the font; charcoal on a pale halo by day, pale on a
 // dark halo by night, the halo's strength by role.
-void BrutalistUniverse::hudLine(const HudText& h, text::Line& out) {
+void BrutalistWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
@@ -770,7 +770,7 @@ void BrutalistUniverse::hudLine(const HudText& h, text::Line& out) {
         haloA = ha;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(bold, text::upper(h.text), base * 0.72f, base * 0.14f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.85f, 0.7f, base * 0.06f); break;
+    case HUD_WORLD: put(bold, text::upper(h.text), base * 0.72f, base * 0.14f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.85f, 0.7f, base * 0.06f); break;
     case HUD_SECTION: put(bold, text::upper(h.text), base * 0.78f, base * 0.16f, accent, 0.3f + h.alpha * 1.7f, 0.55f, -base * 0.04f); break;
     case HUD_TITLE: put(bold, h.text, base * 1.0f, 0.f, ink, h.alpha * 1.3f, 0.55f, -base * 0.1f); break;
     case HUD_INFO: put(bold, text::upper(h.text), base * 0.7f, base * 0.1f, ink, saturate(alpha * 1.2f) * 0.85f, 0.7f); break;
@@ -798,7 +798,7 @@ void BrutalistUniverse::hudLine(const HudText& h, text::Line& out) {
 // Drawing
 // =====================================================================================================
 
-void BrutalistUniverse::drawBoxes(GLuint vao, GLuint vbo, const std::vector<Box>* data, size_t count, bool upload) {
+void BrutalistWorld::drawBoxes(GLuint vao, GLuint vbo, const std::vector<Box>* data, size_t count, bool upload) {
     if (!count) return;
     glBindVertexArray(vao);
     if (upload && data) {
@@ -808,9 +808,9 @@ void BrutalistUniverse::drawBoxes(GLuint vao, GLuint vbo, const std::vector<Box>
     glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)count);
 }
 
-void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
+void BrutalistWorld::render(const Frame& f, GLuint fbo) {
     if (lattice_.tex2) lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1266,7 +1266,7 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
     drawBoxes(staticVao_, staticVbo_, nullptr, bare_ ? worldCount_ : staticCount_, false);
     drawBoxes(boxVao_, boxVbo_, nullptr, boxes_.size(), false);
     const bool low = wW_ != width_ || wH_ != height_; // (the world upscaled under the well and the pieces)
-    if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_, true);
+    if (low) ugl::upscaleScene(msFbo_, wW_, wH_, lowT_, upT_, true);
     // the stack (the scene's alpha is the stack's, for the halo and the bridge)
     set1f(progBox_, "uStackA", 1.f);
     drawBoxes(cellVao_, cellVbo_, nullptr, cells_.size(), false);
@@ -1384,10 +1384,10 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_brutalist() {
-    static const UniverseEntry e{
+const WorldEntry& world_brutalist() {
+    static const WorldEntry e{
         "BRUTALIST", "raw concrete under a hard sun in 3D: the pieces are cast blocks, cleared rows grow a building of modules",
-        [] { return std::unique_ptr<Universe>(new BrutalistUniverse()); },
+        [] { return std::unique_ptr<World>(new BrutalistWorld()); },
         // A monumental, rhythmic place: suits steady, driving songs best; fits most.
         [](const SongLook& l) { return 0.75f + 0.2f * l.bassWeight + 0.15f * (1.f - l.airWeight); },
         [] {

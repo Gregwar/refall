@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universes/orbital/builder.hpp"
+#include "worlds/orbital/builder.hpp"
 
 using namespace orbital;
 
@@ -47,7 +47,7 @@ float hash1(float n) { return std::fmod(std::fabs(std::sin(n * 127.1f + 0.37f) *
 // The plan
 // =====================================================================================================
 
-void OrbitalUniverse::buildPlan() {
+void OrbitalWorld::buildPlan() {
     plan_.clear();
     auto add = [&](int kind, const Xf& f, const vec3& dim, const vec3& approach, float extent, bool armOk = false) -> Module& {
         Module m;
@@ -304,20 +304,20 @@ void OrbitalUniverse::buildPlan() {
     }
 }
 
-float OrbitalUniverse::flightA(const Module& m) const {
+float OrbitalWorld::flightA(const Module& m) const {
     if (m.kind >= K_NRING) return 5.2f;
     if (m.kind == K_BIGARC || m.kind == K_BIGSPOKE || m.kind == K_MIRROR || m.kind == K_AXLE) return 4.6f;
     if (m.kind == K_SHIP || m.kind == K_LINER) return 4.4f;
     return 3.4f;
 }
-float OrbitalUniverse::flightB(const Module& m) const {
+float OrbitalWorld::flightB(const Module& m) const {
     if (m.kind >= K_NRING) return 2.6f;
     if (m.kind == K_BIGARC || m.kind == K_BIGSPOKE || m.kind == K_MIRROR || m.kind == K_AXLE) return 2.2f;
     return 1.6f;
 }
 
 // A ring's turn: about its axis through its center.
-Xf OrbitalUniverse::ringXf(int ring) const {
+Xf OrbitalWorld::ringXf(int ring) const {
     Xf r;
     if (ring <= 0 || ring >= RINGS) return r;
     const vec3 c = rings_[ring].c, n = rings_[ring].n;
@@ -331,7 +331,7 @@ Xf OrbitalUniverse::ringXf(int ring) const {
 
 // Where a module is: on its seat (turning with its ring), or on its way in (carried by its tugs to a point off its
 // seat, then eased home), rolled a little as it comes.
-Xf OrbitalUniverse::moduleXf(const Module& m, float* tugAccel, vec3* tugPos, bool* tugOn) const {
+Xf OrbitalWorld::moduleXf(const Module& m, float* tugAccel, vec3* tugPos, bool* tugOn) const {
     const Xf R = ringXf(m.ring);
     Xf seat;
     seat.o = R.at(m.f.o);
@@ -376,7 +376,7 @@ Xf OrbitalUniverse::moduleXf(const Module& m, float* tugAccel, vec3* tugPos, boo
     return f;
 }
 
-void OrbitalUniverse::startFlight(int i, float delay) {
+void OrbitalWorld::startFlight(int i, float delay) {
     Module& m = plan_[i];
     m.state = 1;
     m.t = -delay;
@@ -402,7 +402,7 @@ void OrbitalUniverse::startFlight(int i, float delay) {
 // =====================================================================================================
 
 // A lamp's level: its group on with the song's level, off from the rim inward at game over (and the same around a song: powered up, then down).
-float OrbitalUniverse::lampK(int group, float order) const {
+float OrbitalWorld::lampK(int group, float order) const {
     float k = groupOn_[std::clamp(group, 0, 2)];
     k *= 1.f - smoothstepf(1.f - order - 0.1f, 1.f - order + 0.1f, std::max(over_, powerDown_) * 1.25f);
     k *= smoothstepf(order - 0.1f, order + 0.1f, powerUp_ * 1.25f - 0.1f);
@@ -415,7 +415,7 @@ float OrbitalUniverse::lampK(int group, float order) const {
 // Modules
 // =====================================================================================================
 
-void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
+void OrbitalWorld::emitModule(Builder& b, const Module& m, int idx) {
     const Palette& p = pal_;
     const vec3 X(1, 0, 0), Y(0, 1, 0), Z(0, 0, 1);
     const float sd = m.seed;
@@ -945,7 +945,7 @@ void OrbitalUniverse::emitModule(Builder& b, const Module& m, int idx) {
 
 // A tug: a squat craft with tanks and thrusters, pushing what it carries (its face toward it); its plumes along
 // `exhaust`, as strong as `thrust`.
-void OrbitalUniverse::emitTug(Builder& b, const vec3& pos, const vec3& face, float size, const vec3& exhaust, float thrust,
+void OrbitalWorld::emitTug(Builder& b, const vec3& pos, const vec3& face, float size, const vec3& exhaust, float thrust,
                               float k, float seed) {
     const Palette& p = pal_;
     k *= dropNear(pos);
@@ -982,7 +982,7 @@ void OrbitalUniverse::emitTug(Builder& b, const vec3& pos, const vec3& face, flo
 
 // The robot arm on the first lab: its tip eased between a folded rest and the module it brings in (two booms,
 // solved as a plane triangle, the elbow up).
-void OrbitalUniverse::emitArm(Builder& b, float dt) {
+void OrbitalWorld::emitArm(Builder& b, float dt) {
     if ((int)plan_.size() < 3) return;
     const Module& lab = plan_[2];
     if (lab.state != 2 || lab.present <= 0.01f) return;
@@ -1036,7 +1036,7 @@ void OrbitalUniverse::emitArm(Builder& b, float dt) {
 }
 
 // Drones about the station: a few on their rounds at mid, more at a peak.
-void OrbitalUniverse::emitDrones(Builder& b) {
+void OrbitalWorld::emitDrones(Builder& b) {
     const Palette& p = pal_;
     const int n = (int)std::lround(1.f + 3.f * wm_ + 4.f * wp_);
     const float F = std::max(camF_, 6.f);
@@ -1072,7 +1072,7 @@ void OrbitalUniverse::emitDrones(Builder& b) {
 }
 
 // The lines -> how many modules: two a line at first, then ever more, each stage an order of magnitude bigger.
-int OrbitalUniverse::wantOf(float lines) const {
+int OrbitalWorld::wantOf(float lines) const {
     struct P { float l, n; };
     // (lines on the 50-line scale: paceLines() rescales the real lines to the song's length, 50 for a 3:20 song)
     // (the finale done by 50 lines, one song: the wheel by ~5, the forest ring by ~11, then a new stage every four
@@ -1091,7 +1091,7 @@ int OrbitalUniverse::wantOf(float lines) const {
 
 // The Moon, always there (brought in close): grey seas and craters; as it is taken in hand, its works light up (a
 // grid of glowing seams, the great pit of its hollowing).
-void OrbitalUniverse::emitMoon(Builder& b) {
+void OrbitalWorld::emitMoon(Builder& b) {
     b.xf = Xf();
     b.pivot = vec3(0.f);
     b.s = 1.f;
@@ -1101,7 +1101,7 @@ void OrbitalUniverse::emitMoon(Builder& b) {
 }
 
 // Traffic: convoys and lone ships on their courses round the works, at the scale of the frame, their drives glowing.
-void OrbitalUniverse::emitTraffic(Builder& b) {
+void OrbitalWorld::emitTraffic(Builder& b) {
     const Palette& p = pal_;
     const float F = std::max(camF_, 6.f);
     if (F < 60.f) return;

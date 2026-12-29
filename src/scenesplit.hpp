@@ -1,16 +1,16 @@
 #pragma once
-// A world's drawing spread over frames (Universe::splittableWorld), under what is drawn at every frame (the well, the
-// pieces, the previews, the HUD): the GL commands of the world's drawing are recorded once every N frames, their data
-// copied (so the world stands as it was at that frame), then replayed in N shares of about the same GPU time, a heavy
+// A scene's drawing spread over frames (World::splittableScene), under what is drawn at every frame (the well, the
+// pieces, the previews, the HUD): the GL commands of the scene's drawing are recorded once every N frames, their data
+// copied (so the scene stands as it was at that frame), then replayed in N shares of about the same GPU time, a heavy
 // draw in slices (a fullscreen pass by bands, a mesh by its indices, instances by lots). Its targets are copied once
 // whole, and only the copies are shown: nothing half drawn ever is. In between, the copy is seen from where the camera
 // is now (its depth, or as if far away), so the camera keeps moving at every frame.
 //
-// A universe: `split_.begin(worldSplit(), f.time)` where its world's drawing starts, `split_.end({&worldT_, ...})`
+// A world: `split_.begin(sceneSplit(), f.time)` where its scene's drawing starts, `split_.end({&worldT_, ...})`
 // where it ends (what was drawn read from then on through split_.tex(worldT_)), `split_.reset()` in resize(). Between
 // them GL only writes: no glGet, no readback, no buffer object remade. At N = 1 all this does nothing.
 //
-// This header (through ugl.hpp) routes the GL calls it records; outside a world's drawing they go straight through.
+// This header (through ugl.hpp) routes the GL calls it records; outside a scene's drawing they go straight through.
 #include <initializer_list>
 #include <memory>
 
@@ -20,20 +20,20 @@
 
 namespace ugl { struct Target; }
 
-namespace wsplit {
+namespace scenesplit {
 
-// The warp's program built and drawn once (at the start: not at a split world's first frame, in play).
+// The warp's program built and drawn once (at the start: not at a split scene's first frame, in play).
 void prebuild();
 
-class World {
+class Scene {
 public:
-    World();
-    ~World();
+    Scene();
+    ~Scene();
     // n: the frames a drawing is spread over (1: none). time: the frame's (a frame may draw the scene twice: the world
     // goes on once).
     void begin(int n, double time);
-    // the targets the world's drawing made, the first one seen from this frame's camera: vp, its view-projection
-    // (nullptr: shown as it was), eye: where the eye is if vp has it at its origin (a world drawn relative to the eye:
+    // the targets the scene's drawing made, the first one seen from this frame's camera: vp, its view-projection
+    // (nullptr: shown as it was), eye: where the eye is if vp has it at its origin (a scene drawn relative to the eye:
     // the two composed in double, far from the origin); zFar: the depth (0 .. 1) taken where the target has no depth
     // texture.
     void end(std::initializer_list<const ugl::Target*> made, const mat4* vp = nullptr, const vec3* eye = nullptr, float zFar = 1.f);
@@ -121,127 +121,127 @@ void Uniform1iv(GLint l, GLsizei n, const GLint* v);
 void UniformMatrix3fv(GLint l, GLsizei n, GLboolean t, const GLfloat* v);
 void UniformMatrix4fv(GLint l, GLsizei n, GLboolean t, const GLfloat* v);
 
-} // namespace wsplit
+} // namespace scenesplit
 
-#ifndef WSPLIT_REAL_GL
+#ifndef SCENESPLIT_REAL_GL
 #undef glUseProgram
-#define glUseProgram wsplit::UseProgram
+#define glUseProgram scenesplit::UseProgram
 #undef glBindVertexArray
-#define glBindVertexArray wsplit::BindVertexArray
+#define glBindVertexArray scenesplit::BindVertexArray
 #undef glDeleteVertexArrays
-#define glDeleteVertexArrays wsplit::DeleteVertexArrays
+#define glDeleteVertexArrays scenesplit::DeleteVertexArrays
 #undef glBindBuffer
-#define glBindBuffer wsplit::BindBuffer
+#define glBindBuffer scenesplit::BindBuffer
 #undef glBufferData
-#define glBufferData wsplit::BufferData
+#define glBufferData scenesplit::BufferData
 #undef glBufferSubData
-#define glBufferSubData wsplit::BufferSubData
+#define glBufferSubData scenesplit::BufferSubData
 #undef glVertexAttribPointer
-#define glVertexAttribPointer wsplit::VertexAttribPointer
+#define glVertexAttribPointer scenesplit::VertexAttribPointer
 #undef glEnableVertexAttribArray
-#define glEnableVertexAttribArray wsplit::EnableVertexAttribArray
+#define glEnableVertexAttribArray scenesplit::EnableVertexAttribArray
 #undef glDisableVertexAttribArray
-#define glDisableVertexAttribArray wsplit::DisableVertexAttribArray
+#define glDisableVertexAttribArray scenesplit::DisableVertexAttribArray
 #undef glVertexAttribDivisor
-#define glVertexAttribDivisor wsplit::VertexAttribDivisor
+#define glVertexAttribDivisor scenesplit::VertexAttribDivisor
 #undef glActiveTexture
-#define glActiveTexture wsplit::ActiveTexture
+#define glActiveTexture scenesplit::ActiveTexture
 #undef glBindTexture
-#define glBindTexture wsplit::BindTexture
+#define glBindTexture scenesplit::BindTexture
 #undef glBindSampler
-#define glBindSampler wsplit::BindSampler
+#define glBindSampler scenesplit::BindSampler
 #undef glTexParameteri
-#define glTexParameteri wsplit::TexParameteri
+#define glTexParameteri scenesplit::TexParameteri
 #undef glBindFramebuffer
-#define glBindFramebuffer wsplit::BindFramebuffer
+#define glBindFramebuffer scenesplit::BindFramebuffer
 #undef glFramebufferTexture2D
-#define glFramebufferTexture2D wsplit::FramebufferTexture2D
+#define glFramebufferTexture2D scenesplit::FramebufferTexture2D
 #undef glFramebufferTextureLayer
-#define glFramebufferTextureLayer wsplit::FramebufferTextureLayer
+#define glFramebufferTextureLayer scenesplit::FramebufferTextureLayer
 #undef glDrawBuffer
-#define glDrawBuffer wsplit::DrawBuffer
+#define glDrawBuffer scenesplit::DrawBuffer
 #undef glDrawBuffers
-#define glDrawBuffers wsplit::DrawBuffers
+#define glDrawBuffers scenesplit::DrawBuffers
 #undef glReadBuffer
-#define glReadBuffer wsplit::ReadBuffer
+#define glReadBuffer scenesplit::ReadBuffer
 #undef glEnable
-#define glEnable wsplit::Enable
+#define glEnable scenesplit::Enable
 #undef glDisable
-#define glDisable wsplit::Disable
+#define glDisable scenesplit::Disable
 #undef glDepthMask
-#define glDepthMask wsplit::DepthMask
+#define glDepthMask scenesplit::DepthMask
 #undef glDepthFunc
-#define glDepthFunc wsplit::DepthFunc
+#define glDepthFunc scenesplit::DepthFunc
 #undef glDepthRange
-#define glDepthRange wsplit::DepthRange
+#define glDepthRange scenesplit::DepthRange
 #undef glColorMask
-#define glColorMask wsplit::ColorMask
+#define glColorMask scenesplit::ColorMask
 #undef glBlendFunc
-#define glBlendFunc wsplit::BlendFunc
+#define glBlendFunc scenesplit::BlendFunc
 #undef glBlendFuncSeparate
-#define glBlendFuncSeparate wsplit::BlendFuncSeparate
+#define glBlendFuncSeparate scenesplit::BlendFuncSeparate
 #undef glBlendEquation
-#define glBlendEquation wsplit::BlendEquation
+#define glBlendEquation scenesplit::BlendEquation
 #undef glBlendColor
-#define glBlendColor wsplit::BlendColor
+#define glBlendColor scenesplit::BlendColor
 #undef glCullFace
-#define glCullFace wsplit::CullFace
+#define glCullFace scenesplit::CullFace
 #undef glFrontFace
-#define glFrontFace wsplit::FrontFace
+#define glFrontFace scenesplit::FrontFace
 #undef glPolygonOffset
-#define glPolygonOffset wsplit::PolygonOffset
+#define glPolygonOffset scenesplit::PolygonOffset
 #undef glStencilFunc
-#define glStencilFunc wsplit::StencilFunc
+#define glStencilFunc scenesplit::StencilFunc
 #undef glStencilOp
-#define glStencilOp wsplit::StencilOp
+#define glStencilOp scenesplit::StencilOp
 #undef glViewport
-#define glViewport wsplit::Viewport
+#define glViewport scenesplit::Viewport
 #undef glScissor
-#define glScissor wsplit::Scissor
+#define glScissor scenesplit::Scissor
 #undef glClearColor
-#define glClearColor wsplit::ClearColor
+#define glClearColor scenesplit::ClearColor
 #undef glClearDepth
-#define glClearDepth wsplit::ClearDepth
+#define glClearDepth scenesplit::ClearDepth
 #undef glClear
-#define glClear wsplit::Clear
+#define glClear scenesplit::Clear
 #undef glBlitFramebuffer
-#define glBlitFramebuffer wsplit::BlitFramebuffer
+#define glBlitFramebuffer scenesplit::BlitFramebuffer
 #undef glGenerateMipmap
-#define glGenerateMipmap wsplit::GenerateMipmap
+#define glGenerateMipmap scenesplit::GenerateMipmap
 #undef glCopyTexSubImage2D
-#define glCopyTexSubImage2D wsplit::CopyTexSubImage2D
+#define glCopyTexSubImage2D scenesplit::CopyTexSubImage2D
 #undef glDrawArrays
-#define glDrawArrays wsplit::DrawArrays
+#define glDrawArrays scenesplit::DrawArrays
 #undef glDrawArraysInstanced
-#define glDrawArraysInstanced wsplit::DrawArraysInstanced
+#define glDrawArraysInstanced scenesplit::DrawArraysInstanced
 #undef glDrawElements
-#define glDrawElements wsplit::DrawElements
+#define glDrawElements scenesplit::DrawElements
 #undef glDrawElementsInstanced
-#define glDrawElementsInstanced wsplit::DrawElementsInstanced
+#define glDrawElementsInstanced scenesplit::DrawElementsInstanced
 #undef glUniform1f
-#define glUniform1f wsplit::Uniform1f
+#define glUniform1f scenesplit::Uniform1f
 #undef glUniform2f
-#define glUniform2f wsplit::Uniform2f
+#define glUniform2f scenesplit::Uniform2f
 #undef glUniform3f
-#define glUniform3f wsplit::Uniform3f
+#define glUniform3f scenesplit::Uniform3f
 #undef glUniform4f
-#define glUniform4f wsplit::Uniform4f
+#define glUniform4f scenesplit::Uniform4f
 #undef glUniform1i
-#define glUniform1i wsplit::Uniform1i
+#define glUniform1i scenesplit::Uniform1i
 #undef glUniform2i
-#define glUniform2i wsplit::Uniform2i
+#define glUniform2i scenesplit::Uniform2i
 #undef glUniform1fv
-#define glUniform1fv wsplit::Uniform1fv
+#define glUniform1fv scenesplit::Uniform1fv
 #undef glUniform2fv
-#define glUniform2fv wsplit::Uniform2fv
+#define glUniform2fv scenesplit::Uniform2fv
 #undef glUniform3fv
-#define glUniform3fv wsplit::Uniform3fv
+#define glUniform3fv scenesplit::Uniform3fv
 #undef glUniform4fv
-#define glUniform4fv wsplit::Uniform4fv
+#define glUniform4fv scenesplit::Uniform4fv
 #undef glUniform1iv
-#define glUniform1iv wsplit::Uniform1iv
+#define glUniform1iv scenesplit::Uniform1iv
 #undef glUniformMatrix3fv
-#define glUniformMatrix3fv wsplit::UniformMatrix3fv
+#define glUniformMatrix3fv scenesplit::UniformMatrix3fv
 #undef glUniformMatrix4fv
-#define glUniformMatrix4fv wsplit::UniformMatrix4fv
+#define glUniformMatrix4fv scenesplit::UniformMatrix4fv
 #endif

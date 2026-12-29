@@ -7,8 +7,8 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/manga/manga.hpp"
-#include "universes/manga/shaders.hpp"
+#include "worlds/manga/manga.hpp"
+#include "worlds/manga/shaders.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -18,7 +18,7 @@ using namespace manga;
 namespace {
 // Dela Gothic One (the street's signs, in katakana), SIL Open Font License, see OFL-DelaGothicOne.txt.
 const unsigned char FONT_DELA[] = {
-#include "universes/manga/DelaGothicOne-Regular.ttf.inc"
+#include "worlds/manga/DelaGothicOne-Regular.ttf.inc"
 };
 float crossZ(const V2& a, const V2& b, const V2& c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); }
 float areaOf(const std::vector<V2>& p) {
@@ -37,7 +37,7 @@ float wave(uint64_t seed, float x) {
 } // namespace
 
 // Ears cut off one by one (outlines of some tens of points).
-void MangaUniverse::ears(const Pts& p, std::vector<int>& out) {
+void MangaWorld::ears(const Pts& p, std::vector<int>& out) {
     std::vector<int>& idx = bufI_;
     idx.resize(p.size());
     for (size_t i = 0; i < p.size(); i++) idx[i] = (int)i;
@@ -64,7 +64,7 @@ void MangaUniverse::ears(const Pts& p, std::vector<int>& out) {
 }
 
 // A curve through the points; corners: a '!' for each point kept sharp.
-MangaUniverse::Pts MangaUniverse::curve(const Pts& p, bool closed, const char* corners, int n) {
+MangaWorld::Pts MangaWorld::curve(const Pts& p, bool closed, const char* corners, int n) {
     const int m = (int)p.size(), nc = (int)std::strlen(corners);
     std::vector<V2> out;
     for (int i = 0; i < (closed ? m : m - 1); i++) {
@@ -89,7 +89,7 @@ MangaUniverse::Pts MangaUniverse::curve(const Pts& p, bool closed, const char* c
 }
 
 // A limb along its joints, its half widths at them.
-MangaUniverse::Pts MangaUniverse::limb(const Pts& axis, const std::vector<float>& w) {
+MangaWorld::Pts MangaWorld::limb(const Pts& axis, const std::vector<float>& w) {
     const int n = (int)axis.size();
     Pts l, r;
     for (int i = 0; i < n; i++) {
@@ -104,14 +104,14 @@ MangaUniverse::Pts MangaUniverse::limb(const Pts& axis, const std::vector<float>
     return a;
 }
 
-bool MangaUniverse::unseen(const V2* q, int n, float m) const {
+bool MangaWorld::unseen(const V2* q, int n, float m) const {
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     for (int i = 0; i < n; i++) { x0 = std::min(x0, q[i].x); x1 = std::max(x1, q[i].x); y0 = std::min(y0, q[i].y); y1 = std::max(y1, q[i].y); }
     x0 -= m; y0 -= m; x1 += m; y1 += m;
     return x1 < cull_[0] || x0 > cull_[2] || y1 < cull_[1] || y0 > cull_[3] || (clip_ > 0 && x0 > hide_[0] && x1 < hide_[2] && y0 > hide_[1] && y1 < hide_[3]);
 }
 
-void MangaUniverse::setClip(int slot, const V2* q) {
+void MangaWorld::setClip(int slot, const V2* q) {
     for (int e = 0; e < 4; e++) {
         const V2 a = px(q[e]), b = px(q[(e + 1) % 4]);
         float nx = -(b.y - a.y), ny = b.x - a.x;
@@ -124,19 +124,19 @@ void MangaUniverse::setClip(int slot, const V2* q) {
     }
 }
 
-MangaUniverse::Vert MangaUniverse::vert(const Paint& k) const {
+MangaWorld::Vert MangaWorld::vert(const Paint& k) const {
     auto byte = [](float x) { return (uint8_t)(saturate(x) * 255.f + 0.5f); };
     return {0.f, 0.f, 0.f, 0.f, {k.p[0], k.p[1], k.p[2], k.p[3]}, {byte(k.c.x), byte(k.c.y), byte(k.c.z), byte(k.a)}, {byte(k.tone), byte(k.ink), (uint8_t)clip_, (uint8_t)k.kind}};
 }
 
-void MangaUniverse::tri(const V2& a, const V2& b, const V2& c, const Paint& k) {
+void MangaWorld::tri(const V2& a, const V2& b, const V2& c, const Paint& k) {
     const size_t n = verts_.size();
     verts_.resize(n + 3, vert(k));
     const V2* p[3] = {&a, &b, &c};
     for (int i = 0; i < 3; i++) { verts_[n + i].x = p[i]->x; verts_[n + i].y = p[i]->y; }
 }
 
-void MangaUniverse::quad(const V2& a, const V2& b, const V2& c, const V2& d, const Paint& k, const float* uv) {
+void MangaWorld::quad(const V2& a, const V2& b, const V2& c, const V2& d, const Paint& k, const float* uv) {
     static const int I[6] = {0, 1, 2, 0, 2, 3};
     const V2* p[4] = {&a, &b, &c, &d};
     const size_t n = verts_.size();
@@ -150,7 +150,7 @@ void MangaUniverse::quad(const V2& a, const V2& b, const V2& c, const V2& d, con
 }
 
 // A shape: its color and tone, its outline by pen, its weight on the side away from the light (the upper right).
-void MangaUniverse::shape(const V2* p, int n, const vec3& c, float tone, float line) {
+void MangaWorld::shape(const V2* p, int n, const vec3& c, float tone, float line) {
     if (n < 3) return;
     Pts& q = bufQ_;
     q.resize(n);
@@ -173,7 +173,7 @@ void MangaUniverse::shape(const V2* p, int n, const vec3& c, float tone, float l
 }
 
 // A shut line round what was just filled (pixels).
-void MangaUniverse::outline(const Pts& q, float line) {
+void MangaWorld::outline(const Pts& q, float line) {
     const int n = (int)q.size();
     const float o = areaOf(q) > 0 ? 1.f : -1.f, lw = (rim_ ? line * lineK_ + 9.f : line * lineK_) * s_;
     Paint pk;
@@ -202,7 +202,7 @@ void MangaUniverse::outline(const Pts& q, float line) {
     }
 }
 
-float MangaUniverse::taper(int kind, int i, int n) {
+float MangaWorld::taper(int kind, int i, int n) {
     if (kind == 0) return 1.f;
     static const auto table = [] { // (of a few points most of the time)
         std::vector<float> v(2 * 25 * 25, 1.f);
@@ -219,7 +219,7 @@ float MangaUniverse::taper(int kind, int i, int n) {
     return kind == 1 ? 0.15f + 0.85f * std::pow(std::max(0.f, std::sin(PI * u)), 0.6f) : std::pow(1.f - u, 0.8f);
 }
 
-void MangaUniverse::pen(const V2* p, int n, float w, int taper) {
+void MangaWorld::pen(const V2* p, int n, float w, int taper) {
     if (n < 2 || rim_) return;
     Pts &q = bufQ_, &l = bufL_, &r = bufR_;
     q.resize(n);
@@ -233,7 +233,7 @@ void MangaUniverse::pen(const V2* p, int n, float w, int taper) {
     if (lw < 0.9f) { k.a = lw / 0.9f; lw = 0.9f; }
     for (int i = 0; i < n; i++) {
         const V2 d = q[std::min(n - 1, i + 1)] - q[std::max(0, i - 1)];
-        const float m = std::max(1e-4f, len(d)), t = MangaUniverse::taper(taper, i, n);
+        const float m = std::max(1e-4f, len(d)), t = MangaWorld::taper(taper, i, n);
         const V2 nn{-d.y / m * lw * 0.5f * t, d.x / m * lw * 0.5f * t};
         l[i] = q[i] + nn;
         r[i] = q[i] - nn;
@@ -242,7 +242,7 @@ void MangaUniverse::pen(const V2* p, int n, float w, int taper) {
     for (int i = 0; i + 1 < n; i++) lay(l[i], l[i + 1], r[i + 1], r[i], t0);
 }
 
-void MangaUniverse::hatch(const V2& a0, const V2& a1, const V2& b0, const V2& b1, int n, float w, uint64_t seed) {
+void MangaWorld::hatch(const V2& a0, const V2& a1, const V2& b0, const V2& b1, int n, float w, uint64_t seed) {
     for (int i = 0; i < n; i++) {
         const float u = (i + 0.5f + 0.3f * knot(seed, (float)i)) / n, e = 0.72f + 0.28f * knot(seed + 7, (float)i);
         const V2 a = mix(a0, a1, u), b = mix(a, mix(b0, b1, u), e);
@@ -250,14 +250,14 @@ void MangaUniverse::hatch(const V2& a0, const V2& a1, const V2& b0, const V2& b1
     }
 }
 
-void MangaUniverse::disc(const V2& c, float r, const vec3& col, float tone, float line) {
+void MangaWorld::disc(const V2& c, float r, const vec3& col, float tone, float line) {
     Pts p;
     const int n = std::clamp((int)(r * k_ * unit_ * 0.9f), 10, 40);
     for (int i = 0; i < n; i++) p.push_back(c + polar(i * TAU / n, r));
     shape(p, col, tone, line);
 }
 
-void MangaUniverse::puff(const V2& c, float r, float h, float seed, float haze, float a) {
+void MangaWorld::puff(const V2& c, float r, float h, float seed, float haze, float a) {
     Paint k;
     k.kind = CLOUD;
     k.c = vec3(1.f);
@@ -271,7 +271,7 @@ void MangaUniverse::puff(const V2& c, float r, float h, float seed, float haze, 
     quad({q.x - R, q.y - R}, {q.x + R, q.y - R}, {q.x + R, q.y + R}, {q.x - R, q.y + R}, k, uv);
 }
 
-void MangaUniverse::grade(float x0, float y0, float x1, float y1, const vec3& c, float t0, float t1, float a0, float a1) {
+void MangaWorld::grade(float x0, float y0, float x1, float y1, const vec3& c, float t0, float t1, float a0, float a1) {
     Paint k;
     k.kind = GRADE;
     k.c = c;
@@ -283,7 +283,7 @@ void MangaUniverse::grade(float x0, float y0, float x1, float y1, const vec3& c,
 }
 
 // A sign's word, in katakana; size: a letter's height; ink: 1 lettered by pen, 0 in its color.
-void MangaUniverse::sign(const char* s, const V2& c, float size, bool vertical, const vec3& col, float ink) {
+void MangaWorld::sign(const char* s, const V2& c, float size, bool vertical, const vec3& col, float ink) {
     std::vector<int> cps;
     for (const unsigned char* q = (const unsigned char*)s; q[0] && q[1] && q[2]; q += 3) cps.push_back(((q[0] & 15) << 12) | ((q[1] & 63) << 6) | (q[2] & 63));
     const int n = (int)cps.size();
@@ -307,7 +307,7 @@ void MangaUniverse::sign(const char* s, const V2& c, float size, bool vertical, 
 }
 
 // A ruled line gone over by pen: its width breathing, running a hair past its ends (board units, whatever the scene's).
-void MangaUniverse::brush(const V2& a0, const V2& b0, float w0, uint64_t seed, float upTo) {
+void MangaWorld::brush(const V2& a0, const V2& b0, float w0, uint64_t seed, float upTo) {
     const V2 a = px(a0), b = px(b0), d = b - a;
     const float l = len(d), w = w0 * s_;
     if (l < 1.f || upTo <= 0.f) return;
@@ -331,7 +331,7 @@ void MangaUniverse::brush(const V2& a0, const V2& b0, float w0, uint64_t seed, f
 
 // =====================================================================================================
 
-void MangaUniverse::compose(GLuint fbo) {
+void MangaWorld::compose(GLuint fbo) {
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
     glBufferData(GL_ARRAY_BUFFER, verts_.size() * sizeof(Vert), verts_.data(), GL_STREAM_DRAW);
@@ -415,7 +415,7 @@ void MangaUniverse::compose(GLuint fbo) {
     glEnable(GL_BLEND);
 }
 
-void MangaUniverse::sharp() {
+void MangaWorld::sharp() {
     if (verts_.empty()) return;
     glUseProgram(prog_);
     ugl::set1i(prog_, "uPass", 2);
@@ -437,7 +437,7 @@ void MangaUniverse::sharp() {
 }
 
 // A buffer of triangles, and the one their next places are read from.
-void MangaUniverse::attribs(GLuint vbo, GLuint next) {
+void MangaWorld::attribs(GLuint vbo, GLuint next) {
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     auto attrib = [&](int i, int n, GLenum type, size_t at) {
         glEnableVertexAttribArray(i);
@@ -452,7 +452,7 @@ void MangaUniverse::attribs(GLuint vbo, GLuint next) {
     attrib(5, 2, GL_FLOAT, offsetof(Vert, x));
 }
 
-bool MangaUniverse::init(int width, int height) {
+bool MangaWorld::init(int width, int height) {
     if (gfx::light()) {
         lattice_.make("float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }", "hash");
         std::string fs = manga_shaders::FS;
@@ -521,7 +521,7 @@ bool MangaUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void MangaUniverse::resize(int width, int height) {
+void MangaWorld::resize(int width, int height) {
     for (Film& f : films_) f.fresh = true;
     width_ = std::max(1, width);
     height_ = std::max(1, height);
@@ -551,7 +551,7 @@ void MangaUniverse::resize(int width, int height) {
     for (ugl::Target* t : {&wash_, &ink_}) { t->destroy(); t->create(width_, height_); }
 }
 
-MangaUniverse::~MangaUniverse() {
+MangaWorld::~MangaWorld() {
     for (GLuint p : {prog_, pageProg_}) glDeleteProgram(p);
     glDeleteVertexArrays(1, &vao_);
     glDeleteBuffers(1, &vbo_);

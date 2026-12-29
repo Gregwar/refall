@@ -8,7 +8,7 @@
 #include <cstdlib>
 
 #include "mathutil.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 struct DropMove {
     float lead = 2.8f, back = 2.4f, spring = 3.6f; // about how long the way there is (whole pairs of beats), the way back; the spring's rate
@@ -22,7 +22,7 @@ struct DropMove {
     // One frame. `playing`: the song's drops count (not after a game over...). True as a new move starts from the usual
     // scene: the time to draw the drop.
     bool move(bool drop, const MusicState& m, bool playing, float dt) {
-        if (dt <= 0.f) return false; // (a frame drawn again, no time passing: a break's, the one drawn as a universe is made)
+        if (dt <= 0.f) return false; // (a frame drawn again, no time passing: a break's, the one drawn as a world is made)
         const bool known = m.hasSong && m.toDrop >= 0.f && playing;
         to = known ? m.toDrop : -1.f;
         const bool jumped = known && lastTo >= 0.f && std::fabs(lastTo - to - dt * rate) > 0.25f;

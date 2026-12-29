@@ -4,13 +4,13 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/sonar/ancient.hpp"
-#include "universes/sonar/scene.hpp"
+#include "world.hpp"
+#include "worlds/sonar/ancient.hpp"
+#include "worlds/sonar/scene.hpp"
 
-class SonarUniverse : public Universe {
+class SonarWorld : public World {
 public:
-    ~SonarUniverse() override;
+    ~SonarWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

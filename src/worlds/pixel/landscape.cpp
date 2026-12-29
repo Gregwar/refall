@@ -4,7 +4,7 @@
 // details; mid brings the near layer in, parallax sway, and critters animated on the beat; peak brings weather
 // (rain, sand, snow, petals, ash, leaves), the place's big event (lightning, aurora, eruption, searchlights,
 // lanterns, a rainbow) and foreground framing, everything hopping on the beat by whole pixels.
-#include "universes/pixel/world.hpp"
+#include "worlds/pixel/landscape.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -16,7 +16,7 @@ namespace {
 struct Ctx {
     Canvas& cv;
     const Variant& V;
-    const WorldState& s;
+    const LandscapeState& s;
     uint32_t seed;
     int W, H, hz;
     int sunSide; // -1: the sun is on the left, +1: on the right
@@ -365,7 +365,7 @@ int slideOf(float presence, int dist) { return iround((1.f - smoothstepf(0.f, 1.
 
 // The sun's place across the sky: the variant's, or just clear of the HUD's column when that would hide it (if the screen
 // has room there).
-int sunColumn(const Variant& V, const WorldState& s, int r) {
+int sunColumn(const Variant& V, const LandscapeState& s, int r) {
     const int x = iround(V.sunX * s.W), room = r + 12;
     if (V.sunX < 0.5f) return x + r > s.cardL && s.cardL >= 2 * room ? s.cardL - room : x;
     return x - r <= s.cardR && s.W - s.cardR >= 2 * room ? s.cardR + room : x;
@@ -373,9 +373,9 @@ int sunColumn(const Variant& V, const WorldState& s, int r) {
 
 } // namespace
 
-// ================================================================== World
+// ================================================================== Landscape
 
-void World::setVariant(int v, uint64_t seed) {
+void Landscape::setVariant(int v, uint64_t seed) {
     v_ = std::clamp(v, 0, VARIANT_COUNT - 1);
     seed_ = seed;
     pal_ = makePalette(VARIANTS[v_]);
@@ -388,9 +388,9 @@ void World::setVariant(int v, uint64_t seed) {
     boltOn_ = false;
 }
 
-void World::gust(float strength) { gust_ = std::max(gust_, strength); }
+void Landscape::gust(float strength) { gust_ = std::max(gust_, strength); }
 
-void World::update(const WorldState& s, float wdt) {
+void Landscape::update(const LandscapeState& s, float wdt) {
     const Variant& V = VARIANTS[v_];
     const float e = saturate(s.energy);
     const int beat = s.beatIndex();
@@ -607,7 +607,7 @@ void World::update(const WorldState& s, float wdt) {
 
 // ------------------------------------------------------------------ back
 
-void World::drawBack(Canvas& cv, const WorldState& s) {
+void Landscape::drawBack(Canvas& cv, const LandscapeState& s) {
     const Variant& V = VARIANTS[v_];
     const Palette& P = pal_;
     Ctx c{cv, V, s, (uint32_t)(seed_ & 0xFFFFFFFF), s.W, s.H, s.hz, V.sunX < 0.5f ? -1 : 1};
@@ -1397,7 +1397,7 @@ void World::drawBack(Canvas& cv, const WorldState& s) {
 
 // ------------------------------------------------------------------ front
 
-void World::drawFront(Canvas& cv, const WorldState& s) {
+void Landscape::drawFront(Canvas& cv, const LandscapeState& s) {
     const Variant& V = VARIANTS[v_];
     Ctx c{cv, V, s, (uint32_t)(seed_ & 0xFFFFFFFF), s.W, s.H, s.hz, V.sunX < 0.5f ? -1 : 1};
     const int slide = slideOf(s.peak, 40);

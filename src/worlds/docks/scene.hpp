@@ -1,7 +1,7 @@
 #pragma once
 // DOCKS: the port's dimensions, in board units (one unit = one container's height, about 2.6 m). The well's cells lie
 // on the plane z = 0 (the layout contract); the port recedes toward -z.
-namespace docks_world {
+namespace docks_scene {
 
 constexpr float EYE_Y = 3.2f;     // the camera's height (the horizon sits at this board y)
 constexpr float Y_W = -13.f;      // the water
@@ -21,4 +21,4 @@ constexpr float Z_YARD = -92.f;     // the yard's first block row
 constexpr float CRANE_TOP = Y_F + 13.5f, CRANE_APEX = Y_F + 26.f;
 constexpr float NEAR_LEG_X = 18.f, NEAR_LEG_Z0 = 12.f, NEAR_LEG_Z1 = -4.5f; // the gantry over the well
 
-} // namespace docks_world
+} // namespace docks_scene

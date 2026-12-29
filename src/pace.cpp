@@ -24,7 +24,7 @@ static double slowed() {
     return k;
 }
 
-// ---- The probe: a pass like the universes' own (noise from sines, blending, half floats), its time the GPU's measure
+// ---- The probe: a pass like the worlds' own (noise from sines, blending, half floats), its time the GPU's measure
 namespace {
 struct Probe {
     static constexpr int N = 1024;
@@ -274,11 +274,11 @@ double FramePace::takeGpu() {
 namespace {
 constexpr int SHARES = 7;
 constexpr float SHARE[SHARES] = {1.f, 0.85f, 0.72f, 0.61f, 0.52f, 0.44f, 0.37f};
-// A universe's level: its world's shares first, then (or at once, without a world of its own) the whole universe's.
+// A world's level: its scene's shares first, then (or at once, without a scene drawn apart) the whole world's.
 int levels(bool scalable) { return scalable ? 2 * SHARES - 2 : SHARES - 1; } // (the last one)
-void sharesAt(int level, bool scalable, float& world, float& whole) {
+void sharesAt(int level, bool scalable, float& scene, float& whole) {
     level = std::clamp(level, 0, levels(scalable));
-    world = scalable ? SHARE[std::min(level, SHARES - 1)] : 1.f;
+    scene = scalable ? SHARE[std::min(level, SHARES - 1)] : 1.f;
     whole = scalable ? SHARE[std::max(0, level - (SHARES - 1))] : SHARE[level];
 }
 double pixels(int level, bool scalable) {
@@ -287,7 +287,7 @@ double pixels(int level, bool scalable) {
     return (double)a * a * b * b;
 }
 // The heaviest half seconds measured on an Xbox Series S at 1080 lines (its drop, its late stage): at which level, ms.
-// A universe not here: light, or not measured.
+// A world not here: light, or not measured.
 struct Cost { const char* name; int level; float ms; };
 constexpr Cost COSTS[] = {
     {"ARCHITECT", 2, 8.2f}, {"BIOME", 3, 8.f}, {"BRICKS", 1, 6.4f}, {"BRUTALIST", 2, 8.8f}, {"CITY", 3, 8.4f},
@@ -311,7 +311,7 @@ void WorldPace::measure(int width, int height) {
     gpu_ = gfx::gpuName();
     fresh_ = std::getenv("REFALL_PACE_FRESH") != nullptr;
     file_ = (platform::appDataDir() / "gpu-pace.tsv").string();
-    // Lines: "gpu <name> <ms of a pass>", "at <universe> <level>", "ready <version> <universe>"
+    // Lines: "gpu <name> <ms of a pass>", "at <world> <level>", "ready <version> <world>"
     double pass = 0;
     const std::string build = __DATE__ " " __TIME__;
     if (!fresh_) {
@@ -353,10 +353,10 @@ void WorldPace::measure(int width, int height) {
     if (!measured) save();
 }
 
-int WorldPace::predicted(const char* universe) const {
+int WorldPace::predicted(const char* world) const {
     for (const Cost& c : COSTS)
-        if (!std::strcmp(c.name, universe)) {
-            const auto it = known_.find(universe);
+        if (!std::strcmp(c.name, world)) {
+            const auto it = known_.find(world);
             const bool scalable = it != known_.end() && it->second.scalable;
             // (some of a frame's cost is not its pixels': its meshes, its shadows, its fixed buffers)
             for (int l = 0; l <= levels(scalable); l++)
@@ -366,21 +366,21 @@ int WorldPace::predicted(const char* universe) const {
     return speed_ > 2.0 ? std::min(3, (int)std::ceil(speed_ - 1.0) / 2) : 0;
 }
 
-void WorldPace::apply(const Known& k) { sharesAt(std::max(0, k.level), k.scalable, world, whole); }
+void WorldPace::apply(const Known& k) { sharesAt(std::max(0, k.level), k.scalable, scene, whole); }
 
-void WorldPace::start(const char* universe, bool scalable) {
-    Known& k = known_[universe];
+void WorldPace::start(const char* world, bool scalable) {
+    Known& k = known_[world];
     k.scalable = scalable;
-    if (k.level < 0) k.level = predicted(universe);
-    universe_ = universe;
+    if (k.level < 0) k.level = predicted(world);
+    world_ = world;
     before_ = 0;
     stuck_ = over_ = 0;
     apply(k);
-    if (world < 1.f || whole < 1.f) std::printf("[pace] %s starts at level %d: its world x%.2f, the whole x%.2f\n", universe, k.level, world, whole);
+    if (scene < 1.f || whole < 1.f) std::printf("[pace] %s starts at level %d: its scene x%.2f, the whole x%.2f\n", world, k.level, scene, whole);
 }
 
-void WorldPace::update(double now, const char* universe, bool busy, FramePace& pace) {
-    if (universe_ != universe) return;
+void WorldPace::update(double now, const char* world, bool busy, FramePace& pace) {
+    if (world_ != world) return;
     if (busy || now - changed_ < 0.3) {
         pace.forget();
         looked_ = now;
@@ -390,7 +390,7 @@ void WorldPace::update(double now, const char* universe, bool busy, FramePace& p
     const double gpu = pace.takeGpu(); // (over the last 8 frames at least)
     if (gpu < 0) return;
     looked_ = now;
-    Known& k = known_[universe_];
+    Known& k = known_[world_];
     if (before_ > 0) { // the first look after a step down: did it help?
         // (its geometry, not its pixels: on, but by one level at a time, a few times)
         if (gpu > 0.95 * before_ && gpu > TOO_MUCH) stuck_++;
@@ -406,26 +406,26 @@ void WorldPace::update(double now, const char* universe, bool busy, FramePace& p
     k.level = l;
     changed_ = now;
     apply(k);
-    std::printf("[pace] %s: its world x%.2f, the whole x%.2f (GPU %.1f ms)\n", universe, world, whole, gpu);
-    if (!gfx::light()) { gfx::setLight(true); std::printf("[pace] the lighter ways of drawing from the next universe on\n"); }
+    std::printf("[pace] %s: its scene x%.2f, the whole x%.2f (GPU %.1f ms)\n", world, scene, whole, gpu);
+    if (!gfx::light()) { gfx::setLight(true); std::printf("[pace] the lighter ways of drawing from the next world on\n"); }
     save();
 }
 
-void WorldPace::songEnded(const char* universe, FramePace& pace) {
-    pace.report(universe);
-    const auto it = known_.find(universe);
+void WorldPace::songEnded(const char* world, FramePace& pace) {
+    pace.report(world);
+    const auto it = known_.find(world);
     if (it == known_.end() || it->second.level <= 0 || pace.worstGpu() <= 0) return;
     Known& k = it->second;
     // (all of it at ease where the level above would have been too: that one next time)
     if (pace.worstGpu() * pixels(k.level - 1, k.scalable) / pixels(k.level, k.scalable) < startsAt(k.level - 1, k.scalable) * 0.95) {
         k.level--;
-        std::printf("[pace] %s: a level higher next time (the GPU's heaviest %.1f ms)\n", universe, pace.worstGpu());
+        std::printf("[pace] %s: a level higher next time (the GPU's heaviest %.1f ms)\n", world, pace.worstGpu());
         save();
     }
 }
 
-void WorldPace::setPrepared(const char* universe) {
-    if (prepared_.insert(universe).second) save();
+void WorldPace::setPrepared(const char* world) {
+    if (prepared_.insert(world).second) save();
 }
 
 void WorldPace::save() const {

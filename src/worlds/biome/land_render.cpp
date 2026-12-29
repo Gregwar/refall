@@ -10,10 +10,10 @@
 #include <cstdio>
 
 #include "layout.hpp"
-#include "universes/biome/gl.hpp"
-#include "universes/biome/land.hpp"
-#include "universes/biome/land_shaders.hpp"
-#include "universes/biome/shaders.hpp"
+#include "worlds/biome/gl.hpp"
+#include "worlds/biome/land.hpp"
+#include "worlds/biome/land_shaders.hpp"
+#include "worlds/biome/shaders.hpp"
 
 namespace biome {
 
@@ -212,7 +212,7 @@ struct PlantBuilder {
 // Setup
 // =====================================================================================================
 
-bool LandWorld::init() {
+bool LandRealm::init() {
     const char* W = common::SKY_GLSL;
     const char* S = common::SHADOW_GLSL;
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "land sky", {W, shaders::WORLD_GLSL});
@@ -245,7 +245,7 @@ bool LandWorld::init() {
 
 // The world's meshes: the land (a grid denser near the well, wider far out, its cut face along the front) and the
 // plants (each kind near and far: a simpler one for the distant forest).
-void LandWorld::buildMeshes() {
+void LandRealm::buildMeshes() {
     {
         std::vector<float> v;
         std::vector<unsigned> idx;
@@ -499,7 +499,7 @@ void LandWorld::buildMeshes() {
     glBindVertexArray(0);
 }
 
-LandWorld::~LandWorld() {
+LandRealm::~LandRealm() {
     for (GLuint p : {progSky_, progGround_, progPlant_, progDepth_, progBird_, progPart_, progCell_, progShaft_, progShaftUp_}) glDeleteProgram(p);
     shaftT_.destroy();
     glDeleteFramebuffers(1, &depthFbo_);
@@ -516,7 +516,7 @@ LandWorld::~LandWorld() {
 // Uniforms, plants
 // =====================================================================================================
 
-void LandWorld::worldUniforms(GLuint p) {
+void LandRealm::worldUniforms(GLuint p) {
     // the light: the sun's, a steady glow per section (brighter at a peak), dimmed by the rain's overcast; a few high
     // wisps over the dry land, more clouds over the living one, an overcast in the rain; the dust veiling the dry sky
     const float calm = 1.f - smoothstepf(0.f, 1.f, ctx.lv);
@@ -530,7 +530,7 @@ void LandWorld::worldUniforms(GLuint p) {
     set1i(p, "uLifeMap", 6);
 }
 
-void LandWorld::plantUniforms(GLuint p) {
+void LandRealm::plantUniforms(GLuint p) {
     set1f(p, "uSwayT", swayT_);
     set1f(p, "uWind", wind_);
     set1f(p, "uGust", ctx.gust * ctx.world());
@@ -540,7 +540,7 @@ void LandWorld::plantUniforms(GLuint p) {
 
 // The plants, one instanced draw per kind and detail (the far forest simpler), the sown seeds' mounds and sprouts with
 // them; `shadow`: into the shadow map (the near ones only).
-void LandWorld::drawPlants(bool shadow) {
+void LandRealm::drawPlants(bool shadow) {
     if (plants_.empty() && sows_.empty()) return;
     glBindVertexArray(plantVao_);
     glBindBuffer(GL_ARRAY_BUFFER, plantInstVbo_);
@@ -596,7 +596,7 @@ void LandWorld::drawPlants(bool shadow) {
 }
 
 // The life map, uploaded when it changed (a few times a second at most).
-void LandWorld::uploadLife(float dt) {
+void LandRealm::uploadLife(float dt) {
     lifeUpload_ -= dt;
     if (lifeDirty_ && lifeUpload_ <= 0.f) {
         lifeUpload_ = 0.15f;
@@ -616,7 +616,7 @@ void LandWorld::uploadLife(float dt) {
 // Passes
 // =====================================================================================================
 
-void LandWorld::shadowPass() {
+void LandRealm::shadowPass() {
     const vec3 L = ctx.keyDir();
     const vec3 c(0.f, -6.f, -26.f);
     const vec3 up = std::fabs(L.y) > 0.95f ? vec3(0, 0, 1) : vec3(0, 1, 0);
@@ -627,7 +627,7 @@ void LandWorld::shadowPass() {
     drawPlants(true);
 }
 
-void LandWorld::drawWorld() {
+void LandRealm::drawWorld() {
     const float world = ctx.world();
     uploadLife(ctx.time - lastFrame_);
     lastFrame_ = ctx.time;
@@ -796,7 +796,7 @@ void LandWorld::drawWorld() {
 
 // The light shafts (SHAFT_FS) through the canopy into the mist, added over the world: stronger as the forest closes
 // over the land (its gaps), dimmed by the rain's overcast but never gone (the light breaking through).
-void LandWorld::drawShafts() {
+void LandRealm::drawShafts() {
     const Palette& pal = ctx.pal;
     const float canopy = smoothstepf(0.12f, 0.7f, life_);
     const float k = (0.09f + 0.32f * canopy) * lerpf(1.f, 0.3f + (0.55f / std::max(0.09f + 0.32f * canopy, 0.1f)) * ctx.breakK, ctx.storm) * ctx.world();
@@ -868,7 +868,7 @@ void LandWorld::drawShafts() {
 
 // Over the well's glass, behind the stack: the falling piece's warm glow on the glass, and the green sparks of life
 // (out of a cleared row, rising around the sprouts), added, behind what stands in front of them in the world.
-void LandWorld::drawAfterPane() {
+void LandRealm::drawAfterPane() {
     if (ctx.bare) return;
     const float world = ctx.world();
     std::vector<float> v;
@@ -900,7 +900,7 @@ void LandWorld::drawAfterPane() {
 }
 
 // The puffs of dust under a lock (at the contact, small), over the stack.
-void LandWorld::drawAfterStack() {
+void LandRealm::drawAfterStack() {
     if (puffs_.empty() || ctx.bare) return;
     std::vector<float> pv;
     const vec3 dc = lerp(ctx.pal.soilDry, ctx.pal.dust, 0.5f);
@@ -919,7 +919,7 @@ void LandWorld::drawAfterStack() {
 
 // The world's color behind a point of the board plane: the sky above the horizon, the land below it (its soil or its
 // green), the cut face under it.
-vec3 LandWorld::behind(float bx, float by, float ndc) const {
+vec3 LandRealm::behind(float bx, float by, float ndc) const {
     const Palette& pal = ctx.pal;
     vec3 c;
     if (by < groundH(bx, FRONT_Z)) c = pal.soilCut * 0.7f;
@@ -936,7 +936,7 @@ vec3 LandWorld::behind(float bx, float by, float ndc) const {
 }
 
 // The seeds' cubes: no bulge, seen a little more from above; a glossy reflection, a sharp highlight, bright edges.
-void LandWorld::cellUniforms(GLuint p) const {
+void LandRealm::cellUniforms(GLuint p) const {
     set1f(p, "uBulge", 0.f);
     set1f(p, "uTiltY", 0.3f);
     set4f(p, "uSurf", 0.2f, 0.9f, 1.4f, 0.55f);

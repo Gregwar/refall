@@ -4,11 +4,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class CloudscapeUniverse : public Universe {
+class CloudscapeWorld : public World {
 public:
-    ~CloudscapeUniverse() override;
+    ~CloudscapeWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -118,7 +118,7 @@ private:
     std::vector<Glint> glints_;
     float quadT_ = 9.f;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, overFog_ = 0.f;

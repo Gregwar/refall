@@ -5,16 +5,16 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universes/library/library.hpp"
-#include "universes/library/world.hpp"
+#include "worlds/library/library.hpp"
+#include "worlds/library/scene.hpp"
 
-using namespace lib_world;
+using namespace lib_scene;
 
 namespace {
 const vec3 UP(0.f, 1.f, 0.f);
 } // namespace
 
-void LibraryUniverse::put(Mesh m, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col, int mat, float p0,
+void LibraryWorld::put(Mesh m, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col, int mat, float p0,
                           float p1, float p2, float seed) {
     Inst in;
     in.c[0] = c.x; in.c[1] = c.y; in.c[2] = c.z; in.c[3] = (float)mat;
@@ -27,7 +27,7 @@ void LibraryUniverse::put(Mesh m, const vec3& c, const vec3& ax, const vec3& ay,
     else (putTo_ ? putTo_[m] : stat_[m]).push_back(in);
 }
 
-void LibraryUniverse::lamp(const vec3& p, const vec3& col, float r, float k, float range, int level) {
+void LibraryWorld::lamp(const vec3& p, const vec3& col, float r, float k, float range, int level) {
     Lamp l;
     l.p = p;
     l.col = col;
@@ -51,7 +51,7 @@ constexpr float SIDE_T = 0.1f; // a bookcase's sides
 // The places the books go, in order: the two big bookcases shelf by shelf from the bottom (right, left, alternating);
 // piles on the floor in front of them; the mezzanine's bookcases; the second bookcases at the back. At three books a
 // line: the ladder at about line 14, the piles at 21, the mezzanine at 27, the back bookcases at 40, all full by 50.
-void LibraryUniverse::buildRuns() {
+void LibraryWorld::buildRuns() {
     runs_.clear();
     auto shelf = [&](const CaseSpec& cs, int j, int level, int feat) {
         const WallFrame w = wallAt(cs.side, cs.t1);
@@ -110,7 +110,7 @@ void LibraryUniverse::buildRuns() {
     }
 }
 
-void LibraryUniverse::buildWorld() {
+void LibraryWorld::buildWorld() {
     for (auto& v : stat_) v.clear();
     glass_.clear();
     lamps_.clear();

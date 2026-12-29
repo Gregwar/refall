@@ -4,12 +4,12 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/lightsource/clouds.hpp"
+#include "world.hpp"
+#include "worlds/lightsource/clouds.hpp"
 
-class LightsourceUniverse : public Universe {
+class LightsourceWorld : public World {
 public:
-    ~LightsourceUniverse() override;
+    ~LightsourceWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

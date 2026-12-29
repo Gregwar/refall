@@ -9,7 +9,7 @@
 
 class SumiStage {
 public:
-    // What the universe draws with, this frame.
+    // What the world draws with, this frame.
     struct Sheet {
         vec3 paper, ink, ink2, accent;
         float onDark = 0.f, show = 1.f, px = 0.02f;
@@ -18,7 +18,7 @@ public:
         GLuint paperTex = 0;
     };
     ~SumiStage();
-    // compile: the universe's (its noise put in front)
+    // compile: the world's (its noise put in front)
     bool init(GLuint (*compile)(const char* vs, const char* fs, const char* name));
     void song(uint64_t seed);                   // the draw of the drops, by the song
     void nextIs(int k) { next_ = k % DROPS; }   // (the rehearsal: each of them in turn)

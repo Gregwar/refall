@@ -27,7 +27,7 @@
 // in the teardown the lake's lanterns lift away into the sky and the stars go out.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/lanterns/lanterns.hpp"
+#include "worlds/lanterns/lanterns.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -35,18 +35,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/lanterns/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/lanterns/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Josefin Sans (labels, numbers) and Cormorant Garamond Italic (the song, the section, the celebrations), SIL Open
 // Font License, see OFL-JosefinSans.txt and OFL-CormorantGaramond.txt.
 const unsigned char FONT_REG[] = {
-#include "universes/lanterns/JosefinSans-Regular.ttf.inc"
+#include "worlds/lanterns/JosefinSans-Regular.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/lanterns/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/lanterns/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = lanterns_shaders;
@@ -117,7 +117,7 @@ float flameOf(int key, int i) {
 // Setup
 // =====================================================================================================
 
-bool LanternsUniverse::init(int width, int height) {
+bool LanternsWorld::init(int width, int height) {
     using shaders::withCommon;
     progEnv_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::ENV_FS).c_str(), "lanterns env");
     progBox_ = ugl::program(shaders::BOX_VS, withCommon(shaders::BOX_FS).c_str(), "lanterns boxes");
@@ -195,7 +195,7 @@ bool LanternsUniverse::init(int width, int height) {
 // The layout's reference camera raised to EYE_Y and looking straight ahead, its image shifted back down (a lens
 // shift): the board's plane lands exactly on the reference camera's pixels, the horizon at EYE_Y on it, and the
 // lake, a true plane at the well's floor, recedes up to it.
-void LanternsUniverse::resize(int width, int height) {
+void LanternsWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera ref = layout::camera(width_, height_);
@@ -222,7 +222,7 @@ void LanternsUniverse::resize(int width, int height) {
     bloomB_.create(std::max(1, width_ / 4), std::max(1, height_ / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
 }
 
-LanternsUniverse::~LanternsUniverse() {
+LanternsWorld::~LanternsWorld() {
     sceneT_.destroy();
     reflT_.destroy();
     bloomA_.destroy();
@@ -236,19 +236,19 @@ LanternsUniverse::~LanternsUniverse() {
 // Song, level
 // =====================================================================================================
 
-vec3 LanternsUniverse::tint(int i) const { return lin(VARIANTS[variant_].paper[std::clamp(i, 0, 6)]); }
+vec3 LanternsWorld::tint(int i) const { return lin(VARIANTS[variant_].paper[std::clamp(i, 0, 6)]); }
 
-vec3 LanternsUniverse::skyHor() const {
+vec3 LanternsWorld::skyHor() const {
     const VariantDef& V = VARIANTS[variant_];
     return lin(V.skyHor);
 }
 
-vec3 LanternsUniverse::skyTop() const {
+vec3 LanternsWorld::skyTop() const {
     const VariantDef& V = VARIANTS[variant_];
     return mixDisplay(lin(V.skyTop), lin(V.dropTop), smoothstepf(0.f, 1.f, dev_));
 }
 
-void LanternsUniverse::setSong(const SongLook& t, float seconds) {
+void LanternsWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -270,7 +270,7 @@ void LanternsUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void LanternsUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void LanternsWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -290,7 +290,7 @@ void LanternsUniverse::setLevel(int level, float energy, float seconds, float im
     (void)impact;
 }
 
-TransitionHints LanternsUniverse::hints() const {
+TransitionHints LanternsWorld::hints() const {
     TransitionHints h;
     h.background = mixDisplay(skyTop(), skyHor(), 0.4f);
     h.light = false;
@@ -302,7 +302,7 @@ TransitionHints LanternsUniverse::hints() const {
 
 
 // The drop: hundreds of lanterns torn off the water, whirling round the well (buildWhirl).
-void LanternsUniverse::drop(float) {
+void LanternsWorld::drop(float) {
     dropMode_ = true;
     if (whirl_ > 0.5f) return;
     whirlStart_ = true;
@@ -310,7 +310,7 @@ void LanternsUniverse::drop(float) {
 }
 
 // The whirl's clock, and the rings it sends over the water.
-void LanternsUniverse::updateWhirl(const MusicState& m, float dt) {
+void LanternsWorld::updateWhirl(const MusicState& m, float dt) {
     whirlAge_ += dt;
     const double beat = m.hasSong ? m.beat : whirlAge_ * 2.0;
     if (whirlStart_) {
@@ -334,7 +334,7 @@ void LanternsUniverse::updateWhirl(const MusicState& m, float dt) {
 }
 
 // Its lanterns, among the lake's own (sorted far to near), quiet behind the well's glass and the HUD.
-void LanternsUniverse::buildWhirl() {
+void LanternsWorld::buildWhirl() {
     if (whirl_ <= 0.001f) return;
     Rng r(seed_ ^ 0x3417ull);
     const float in = 1.f - std::pow(1.f - saturate(whirlAge_ / 0.7f), 3.f), leave = dropMode_ ? 0.f : 1.f - whirl_;
@@ -357,28 +357,28 @@ void LanternsUniverse::buildWhirl() {
 }
 
 // A new section: a far lantern goes up.
-void LanternsUniverse::refresh(float strength) {
+void LanternsWorld::refresh(float strength) {
     if (strength > 0.3f && lv_ > 0.5f) spawnSky(rng_.chance(0.5f) ? 1 : -1, true);
 }
 
-void LanternsUniverse::levelUp() {
+void LanternsWorld::levelUp() {
     for (int i = 0; i < 4; i++) spawnSky(i % 2 ? 1 : -1, false);
 }
 
-vec2 LanternsUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 LanternsWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
 // =====================================================================================================
 // The lanterns
 // =====================================================================================================
 
-vec2 LanternsUniverse::screenBoard(const vec3& p) const {
+vec2 LanternsWorld::screenBoard(const vec3& p) const {
     const vec2 s = project(p);
     return {viewC_.x + (s.x / width_ * 2.f - 1.f) * viewH_.x, viewC_.y + (1.f - s.y / height_ * 2.f) * viewH_.y};
 }
 
 // The HUD's lettering on screen (in the board plane's units): the score column down to its last value, the next
-// column down to the gauge's word, the corner lines (the section, the universe's name) and the song's title.
-float LanternsUniverse::hudDim(const vec3& p) const {
+// column down to the gauge's word, the corner lines (the section, the world's name) and the song's title.
+float LanternsWorld::hudDim(const vec3& p) const {
     if (bare_) return 1.f; // a break: only the corner title, nothing to keep clear
     const vec2 b = screenBoard(p);
     const float R[4][4] = {{-11.4f, -9.4f, -5.8f, 10.6f}, {5.8f, -5.9f, 11.4f, 10.6f}, {-23.f, -11.6f, -8.2f, -7.3f},
@@ -393,7 +393,7 @@ float LanternsUniverse::hudDim(const vec3& p) const {
 
 // A free place on the lake on one side (-1 left, 1 right), seen clear of the HUD and of the well: the best of a few
 // candidates (the farthest from the lanterns already there).
-bool LanternsUniverse::pickTarget(int side, float& bx, float& bz) {
+bool LanternsWorld::pickTarget(int side, float& bx, float& bz) {
     const float xmax = viewC_.x + viewH_.x - 0.4f;
     float best = -1.f;
     for (int k = 0; k < 30; k++) {
@@ -424,7 +424,7 @@ bool LanternsUniverse::pickTarget(int side, float& bx, float& bz) {
 }
 
 // A sky lantern going up from the lake (a quad, a new section): far away or nearer, seen beside the well.
-void LanternsUniverse::spawnSky(int side, bool far) {
+void LanternsWorld::spawnSky(int side, bool far) {
     const float xmax = viewC_.x + viewH_.x - 0.4f;
     Lantern L;
     L.sky = true;
@@ -445,7 +445,7 @@ void LanternsUniverse::spawnSky(int side, bool far) {
 }
 
 // Every lantern on the lake lifts off the water, each in its own time within `spread` seconds.
-void LanternsUniverse::liftAll(float spread) {
+void LanternsWorld::liftAll(float spread) {
     for (Lantern& L : lanterns_) {
         if (L.sky || L.state == L_RISE) continue;
         // still on its way: it lifts once there
@@ -454,7 +454,7 @@ void LanternsUniverse::liftAll(float spread) {
     }
 }
 
-void LanternsUniverse::liftOne(Lantern& L, float spread) {
+void LanternsWorld::liftOne(Lantern& L, float spread) {
     const float near = saturate((L.z + 150.f) / 145.f);
     L.state = L_RISE;
     L.vy = 0.f;
@@ -462,7 +462,7 @@ void LanternsUniverse::liftOne(Lantern& L, float spread) {
     L.delay = rng_.range(0.f, spread) * (0.4f + 0.6f * (1.f - near)) + rng_.range(0.f, 0.3f);
 }
 
-void LanternsUniverse::updateLanterns(float dt, float wdt) {
+void LanternsWorld::updateLanterns(float dt, float wdt) {
     const float top = viewC_.y + viewH_.y + 1.5f;
     const float wm = smoothstepf(0.2f, 1.f, lv_);
     for (Lantern& L : lanterns_) {
@@ -565,7 +565,7 @@ void LanternsUniverse::updateLanterns(float dt, float wdt) {
 }
 
 // The lanterns as boxes (far ones first), the far lights and the embers as points of light.
-void LanternsUniverse::buildLamps() {
+void LanternsWorld::buildLamps() {
     lamps_.clear();
     sprites_.clear();
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
@@ -624,7 +624,7 @@ void LanternsUniverse::buildLamps() {
 // =====================================================================================================
 
 // Keeps the pieces' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
-void LanternsUniverse::syncIds(const Game& g) {
+void LanternsWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -671,7 +671,7 @@ void LanternsUniverse::syncIds(const Game& g) {
 }
 
 
-void LanternsUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void LanternsWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -845,7 +845,7 @@ void LanternsUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void LanternsUniverse::buildBoard(const Game& g) {
+void LanternsWorld::buildBoard(const Game& g) {
     stack_.clear();
     ghost_.clear();
     frame_.clear();
@@ -1008,7 +1008,7 @@ void LanternsUniverse::buildBoard(const Game& g) {
 // Text and the HUD
 // =====================================================================================================
 
-void LanternsUniverse::flushShapes() {
+void LanternsWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -1021,7 +1021,7 @@ void LanternsUniverse::flushShapes() {
 
 // The HUD's inks (sRGB): warm paper light over the night on a dark halo (dark ink if the night ever got pale behind
 // it).
-void LanternsUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
+void LanternsWorld::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     // the backdrop behind the HUD columns: the sky between the horizon and the top, as the shader draws it
     const vec3 bg = mixDisplay(skyHor(), skyTop(), 0.45f) + lin(VARIANTS[variant_].dropGlow) * (0.25f * dev_) * 0.15f;
     const bool pale = ugl::luma(bg) > 0.3f;
@@ -1031,7 +1031,7 @@ void LanternsUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
 }
 
 // The panels (the lettering: hudLine).
-void LanternsUniverse::drawHud(const std::vector<HudRect>& panels) {
+void LanternsWorld::drawHud(const std::vector<HudRect>& panels) {
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
     if (!panels.empty() && !bare_) {
@@ -1049,7 +1049,7 @@ void LanternsUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The lettering, by the host (text.hpp): Josefin Sans for the labels and numbers, Cormorant Garamond Italic for the
 // song, the section and the celebrations; warm paper light over the night on a dark halo (dark ink if the night
 // ever got pale behind it).
-void LanternsUniverse::hudLine(const HudText& h, text::Line& out) {
+void LanternsWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
@@ -1062,7 +1062,7 @@ void LanternsUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(reg, text::upper(h.text), base * 0.74f, base * 0.2f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
+    case HUD_WORLD: put(reg, text::upper(h.text), base * 0.74f, base * 0.2f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
     case HUD_SECTION: put(it, h.text, base * 1.05f, base * 0.04f, accent, 0.25f + h.alpha * 1.7f, -base * 0.1f); break;
     case HUD_TITLE: put(it, h.text, base * 1.12f, 0.f, ink, h.alpha * 1.3f, -base * 0.12f); break;
     case HUD_INFO: put(reg, h.text, base * 0.7f, base * 0.08f, ink, saturate(alpha * 1.2f) * 0.7f); break;
@@ -1093,7 +1093,7 @@ void LanternsUniverse::hudLine(const HudText& h, text::Line& out) {
 // How strongly the stack shows in the water under the well (its color and coverage in the mirrored render).
 constexpr float STACK_REFLECTION = 0.45f;
 
-void LanternsUniverse::drawBoxes(const std::vector<BoxInst>& v, const mat4& vp, bool mirror, float stackA) {
+void LanternsWorld::drawBoxes(const std::vector<BoxInst>& v, const mat4& vp, bool mirror, float stackA) {
     if (v.empty()) return;
     glUseProgram(progBox_);
     setMat(progBox_, "uVP", vp);
@@ -1110,7 +1110,7 @@ void LanternsUniverse::drawBoxes(const std::vector<BoxInst>& v, const mat4& vp, 
     glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)v.size());
 }
 
-void LanternsUniverse::drawSprites(const mat4& vp, bool mirror) {
+void LanternsWorld::drawSprites(const mat4& vp, bool mirror) {
     if (sprites_.empty()) return;
     glUseProgram(progSprite_);
     setMat(progSprite_, "uVP", vp);
@@ -1123,7 +1123,7 @@ void LanternsUniverse::drawSprites(const mat4& vp, bool mirror) {
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)sprites_.size());
 }
 
-void LanternsUniverse::render(const Frame& f, GLuint fbo) {
+void LanternsWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1340,10 +1340,10 @@ void LanternsUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_lanterns() {
-    static const UniverseEntry e{
+const WorldEntry& world_lanterns() {
+    static const WorldEntry e{
         "LANTERNS", "paper lanterns on a night lake: the pieces lit from inside, each clear releasing its lanterns onto the water",
-        [] { return std::unique_ptr<Universe>(new LanternsUniverse()); },
+        [] { return std::unique_ptr<World>(new LanternsWorld()); },
         // Gentle and emotional songs suit the lake best; it fits most songs.
         [](const SongLook& l) { return 0.8f + 0.2f * (1.f - l.brightness) + 0.15f * (1.f - l.dynamics); },
         [] {

@@ -20,7 +20,7 @@
 // a cleared row burns out (gone in under half a second, at the real speed even in slow motion) while the projectors
 // of its cells get weak, blink and switch off (a piece cleared in part keeps its projector for its other cells); a
 // quad flares every projector white once; slow motion freezes them in a thick, cold haze (ice white, like rods of
-// light); game over switches them off one by one while the stack goes dark row by row. A change of universe fills the
+// light); game over switches them off one by one while the stack goes dark row by row. A change of world fills the
 // room with haze.
 //
 // Cost: the haze and the projectors' sheets are drawn at a reduced resolution (at most 360 lines); the rays, the well, the blocks
@@ -28,21 +28,21 @@
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane, so the well, the
 // previews and the HUD anchors sit exactly where the layout puts them.
-#include "universes/laser/laser.hpp"
+#include "worlds/laser/laser.hpp"
 
 
 #include "layout.hpp"
-#include "universes/laser/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/laser/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Jura Light (most of the HUD) and Jura Medium (numbers, the section), SIL Open Font License, see OFL-Jura.txt.
 const unsigned char FONT_LIGHT[] = {
-#include "universes/laser/Jura-Light.ttf.inc"
+#include "worlds/laser/Jura-Light.ttf.inc"
 };
 const unsigned char FONT_MEDIUM[] = {
-#include "universes/laser/Jura-Medium.ttf.inc"
+#include "worlds/laser/Jura-Medium.ttf.inc"
 };
 
 namespace shaders = laser_shaders;
@@ -100,7 +100,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = LaserUniverse::Palette;
+using Palette = LaserWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -152,7 +152,7 @@ float bell(float t, float in, float hold, float out) {
 // Setup
 // =====================================================================================================
 
-bool LaserUniverse::init(int width, int height) {
+bool LaserWorld::init(int width, int height) {
     progHaze_ = compile(ugl::FULLSCREEN_VS, shaders::HAZE_FS, "laser haze");
     progCone_ = compile(shaders::CONE_VS, shaders::CONE_FS, "laser cone");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMPOSITE_FS, "laser composite");
@@ -207,7 +207,7 @@ bool LaserUniverse::init(int width, int height) {
 
 // The noise: a tileable 64^3 volume for the haze (r an fbm, g a finer one) and a tileable 256^2 texture (the burn,
 // the bridge's haze front).
-void LaserUniverse::buildNoise() {
+void LaserWorld::buildNoise() {
     auto hash3 = [](int x, int y, int z, int s) {
         return splitmix64((uint64_t)(uint32_t)x * 73856093ull ^ (uint64_t)(uint32_t)y * 19349663ull ^
                           (uint64_t)(uint32_t)z * 83492791ull ^ (uint64_t)s * 2654435761ull);
@@ -275,7 +275,7 @@ void LaserUniverse::buildNoise() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 }
 
-void LaserUniverse::resize(int width, int height) {
+void LaserWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -288,7 +288,7 @@ void LaserUniverse::resize(int width, int height) {
     createTargets();
 }
 
-void LaserUniverse::createTargets() {
+void LaserWorld::createTargets() {
     // The haze glow at most 360 lines (it is soft; the beams' cores are drawn at full resolution).
     const int sh = std::max(90, std::min(360, height_ / 2));
     const int sw = std::max(160, (int)std::lround((float)sh * width_ / height_));
@@ -303,7 +303,7 @@ void LaserUniverse::createTargets() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-LaserUniverse::~LaserUniverse() {
+LaserWorld::~LaserWorld() {
     hazeT_.destroy();
     sceneT_.destroy();
     for (auto& t : bloomT_) t.destroy();
@@ -321,7 +321,7 @@ LaserUniverse::~LaserUniverse() {
 
 // The lasers from the song: dark minor songs get the red, the violet or the magenta, bright major ones the green,
 // the white or the amber; the key's hue picks among them.
-int LaserUniverse::pickVariant(const SongLook& t) const {
+int LaserWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     const bool dark = t.hasSong && t.minor && t.brightness < 0.45f;
@@ -334,7 +334,7 @@ int LaserUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void LaserUniverse::setSong(const SongLook& look, float seconds) {
+void LaserWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     seedF_ = (float)(look.seed % 1000) * 0.137f;
@@ -343,7 +343,7 @@ void LaserUniverse::setSong(const SongLook& look, float seconds) {
     if (seconds <= 0.f) palSet_ = false; // snap on the first frame
 }
 
-void LaserUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void LaserWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     const bool rising = level > level_;
@@ -370,7 +370,7 @@ void LaserUniverse::setLevel(int level, float energy, float seconds, float impac
 
 // The drop's downbeat: the fans burst open (a drop: full fans from every projector in the drop's colors; a chorus:
 // five beams a side). One swell of the haze, settling over seconds.
-void LaserUniverse::drop(float strength) {
+void LaserWorld::drop(float strength) {
     if (level_ < 2) return;
     dropWait_ = -1.f;
     const float s = saturate(strength);
@@ -383,15 +383,15 @@ void LaserUniverse::drop(float strength) {
     }
 }
 
-void LaserUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.25f * strength); }
+void LaserWorld::refresh(float strength) { swell_ = std::max(swell_, 0.25f * strength); }
 
-void LaserUniverse::setBonus(bool on) { slowOn_ = on; }
+void LaserWorld::setBonus(bool on) { slowOn_ = on; }
 
-void LaserUniverse::levelUp() { swell_ = std::max(swell_, 0.4f); }
+void LaserWorld::levelUp() { swell_ = std::max(swell_, 0.4f); }
 
-vec2 LaserUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 LaserWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints LaserUniverse::hints() const {
+TransitionHints LaserWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = p.haze * 0.5f + p.laser[0] * 0.01f;
@@ -406,7 +406,7 @@ TransitionHints LaserUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void LaserUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void LaserWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock:
     case GameEvent::Fill: {
@@ -576,7 +576,7 @@ void LaserUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // =====================================================================================================
 
 // A spot for a projector: somewhere in the dark room, never on the well, the HUD's columns or the corners' text.
-vec2 LaserUniverse::randomSpot(Rng& rng) {
+vec2 LaserWorld::randomSpot(Rng& rng) {
     const float xMax = std::max(8.f, viewH_.x - 2.8f), yMax = viewH_.y - 2.2f;
     vec2 best = v2(-xMax, 0.f);
     for (int tries = 0; tries < 40; tries++) {
@@ -584,7 +584,7 @@ vec2 LaserUniverse::randomSpot(Rng& rng) {
         if (std::fabs(p.x) < WELL_X + 1.4f) continue;
         if (p.x > layout::LEFT_COLUMN[0] - 0.8f && p.x < layout::LEFT_COLUMN[2] + 0.4f && p.y > layout::LEFT_COLUMN[1] - 0.8f) continue;
         if (p.x > layout::RIGHT_COLUMN[0] - 0.4f && p.x < layout::RIGHT_COLUMN[2] + 0.8f && p.y > layout::RIGHT_COLUMN[1] - 0.8f) continue;
-        if (p.x < -12.f && (p.y > 8.f || p.y < -7.5f)) continue; // the title, the section and the universe's name
+        if (p.x < -12.f && (p.y > 8.f || p.y < -7.5f)) continue; // the title, the section and the world's name
         best = p;
         break;
     }
@@ -593,7 +593,7 @@ vec2 LaserUniverse::randomSpot(Rng& rng) {
 
 // Where a projector is this frame: it drifts slowly around its spot (more with the music, a slow sweep in a drop, a
 // small breath every two beats), frozen in slow motion.
-vec2 LaserUniverse::srcPos(const Proj& p) const {
+vec2 LaserWorld::srcPos(const Proj& p) const {
     const float amp = 0.25f * wCalm_ + 0.5f * wMid_ + 0.9f * wChorus_ + 2.2f * wDrop_;
     const float bc = beatClock_;
     const float sx = std::sin(bc * TAU / 32.f + p.seed * 6.28f), sy = std::cos(bc * TAU / 24.f + p.seed * 4.1f);
@@ -603,14 +603,14 @@ vec2 LaserUniverse::srcPos(const Proj& p) const {
 
 // A piece's color: its own, or during a drop one of the drop's pair (the pieces alternate by id, so the stack is
 // split evenly between the two).
-vec3 LaserUniverse::pieceColor(int type, int id) const {
+vec3 LaserWorld::pieceColor(int type, int id) const {
     const int t = std::clamp(type, 0, 6);
     const int side = id >= 0 ? (id & 1) : (t & 1);
     return lerp(pal_.piece[t], pal_.dropLaser[side], dropColor_);
 }
 
 // A projector's light: its piece's color, ice white in slow motion.
-vec3 LaserUniverse::laserColor(int type, int id) const {
+vec3 LaserWorld::laserColor(int type, int id) const {
     vec3 c = pieceColor(type, id);
     c = lerp(c, lin(0xd6e6ff), smoothstepf(0.f, 1.f, slow_) * 0.75f);
     c = lerp(c, vec3(1.f), bell(saluteT_, 0.3f, 0.5f, 1.2f) * 0.45f);
@@ -619,7 +619,7 @@ vec3 LaserUniverse::laserColor(int type, int id) const {
 
 // The outline's corners of a set of cells: the grid points where the outline turns (one or three of the four cells
 // around it in the set, or two diagonal ones), each placed at its cell's drawn position.
-std::vector<vec2> LaserUniverse::outline(const std::vector<std::pair<int, int>>& cells, const Game* game, float dx, float dy) const {
+std::vector<vec2> LaserWorld::outline(const std::vector<std::pair<int, int>>& cells, const Game* game, float dx, float dy) const {
     auto in = [&](int x, int y) {
         for (auto& c : cells)
             if (c.first == x && c.second == y) return true;
@@ -650,7 +650,7 @@ std::vector<vec2> LaserUniverse::outline(const std::vector<std::pair<int, int>>&
 
 // One projection: a soft cone from the lens to the piece (its two outermost corners as seen from the lens), drawn into
 // the haze at a reduced resolution, thin rays to every corner of the outline at full resolution, and the lens.
-void LaserUniverse::addProjection(vec2 src, const std::vector<vec2>& corners, const vec3& col, float power, float depth, bool lens) {
+void LaserWorld::addProjection(vec2 src, const std::vector<vec2>& corners, const vec3& col, float power, float depth, bool lens) {
     if (power < 0.004f || corners.empty()) return;
     const float gain = (0.65f * wCalm_ + 0.8f * wMid_ + 1.0f * wChorus_ + 1.3f * wDrop_) * (1.f + 0.5f * swell_) *
                        (1.f - smoothstepf(0.1f, 0.7f, bridge_.amount)) * (1.f + 0.4f * smoothstepf(0.f, 1.f, slow_));
@@ -685,14 +685,14 @@ void LaserUniverse::addProjection(vec2 src, const std::vector<vec2>& corners, co
     if (lens) addLens(src, col, power, gain);
 }
 
-void LaserUniverse::addLens(vec2 src, const vec3& col, float power, float gain) {
+void LaserWorld::addLens(vec2 src, const vec3& col, float power, float gain) {
     const vec3 lc = lerp(col, vec3(1.f), 0.35f) * (1.4f * power * std::min(1.f, gain));
     lenses_.push_back({{src.x, src.y, 0.32f, 0.5f}, {lc.x, lc.y, lc.z, 1.f}, {1.f, 0.f, 0.f, 0.f}});
 }
 
 // A break: the projectors stay where they hang, lit as they were, but project nothing (the stack is hidden, and the
 // board given is blank: the projectors are kept as they are, not matched against it).
-void LaserUniverse::buildLenses() {
+void LaserWorld::buildLenses() {
     beams_.clear();
     cones_.clear();
     lenses_.clear();
@@ -707,7 +707,7 @@ void LaserUniverse::buildLenses() {
 }
 
 // The projectors follow the moment: how many are on (the newest pieces first), how bright, how far they drift.
-void LaserUniverse::updateProjectors(const Game& game, const MusicState& music, float dt) {
+void LaserWorld::updateProjectors(const Game& game, const MusicState& music, float dt) {
     const float freeze = 1.f - 0.96f * slow_;
     {
         double d = music.beat - lastBeat_;
@@ -750,7 +750,7 @@ void LaserUniverse::updateProjectors(const Game& game, const MusicState& music, 
     }
 }
 
-void LaserUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void LaserWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     worldTime_ += wdt;
     // the section's pace and glow: a drop runs faster and brighter than a chorus
     sig_ = 0.5f * (music.speed + music.glow);
@@ -815,7 +815,7 @@ void LaserUniverse::simulate(const Game& game, const MusicState& music, float dt
 }
 
 // This frame's projections: every piece's projector, the falling piece's, and the dying ones.
-void LaserUniverse::buildProjection(const Game& g) {
+void LaserWorld::buildProjection(const Game& g) {
     beams_.clear();
     cones_.clear();
     lenses_.clear();
@@ -880,7 +880,7 @@ void LaserUniverse::buildProjection(const Game& g) {
 // The show's warm-up and its close, around a song, as a laser show opens: the room's projectors switch on one after
 // the other, each sweeping a thin fan of light slowly through the haze above the room (no target: beams into the
 // dark), and fade as the game comes in; after the song they sweep again and switch off one by one.
-void LaserUniverse::buildStage(float setup, float teardown) {
+void LaserWorld::buildStage(float setup, float teardown) {
     if (setup >= 1.f && teardown <= 0.f) return;
     if (stage_.empty()) {
         Rng rng(seed_ ^ 0x5a5a);
@@ -913,13 +913,13 @@ void LaserUniverse::buildStage(float setup, float teardown) {
 // Geometry
 // =====================================================================================================
 
-void LaserUniverse::tile(float x, float y, float h, const vec3& c, float alpha, int kind, int mask, float flash, float scale,
+void LaserWorld::tile(float x, float y, float h, const vec3& c, float alpha, int kind, int mask, float flash, float scale,
                          float e0, float e1, float e2, float e3) {
     tiles_.push_back({{x, y, h, h}, {c.x, c.y, c.z, alpha}, {(float)kind, (float)mask, flash, scale}, {e0, e1, e2, e3}});
 }
 
-void LaserUniverse::buildBoard(const Game& g) {
-    // Cells whose piece is unknown (a stack inherited from another universe, a prefilled board): grouped into shapes
+void LaserWorld::buildBoard(const Game& g) {
+    // Cells whose piece is unknown (a stack inherited from another world, a prefilled board): grouped into shapes
     // by the piece that laid them (Game::samePiece), so they read as pieces rather than loose tiles.
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -1041,7 +1041,7 @@ void LaserUniverse::buildBoard(const Game& g) {
 }
 
 // The HUD's quiet zones: where the text, the previews and the gauge are, the beams fade (board rectangles).
-void LaserUniverse::buildMasks(const Frame& f) {
+void LaserWorld::buildMasks(const Frame& f) {
     maskRects_.clear();
     auto rect = [&](float x0, float y0, float x1, float y1) {
         if (maskRects_.size() >= 24 * 4) return;
@@ -1073,7 +1073,7 @@ void LaserUniverse::buildMasks(const Frame& f) {
 // =====================================================================================================
 
 // The panels under the HUD text (the text itself: hudLine, lettered by the host).
-void LaserUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void LaserWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<Vert> v;
     auto quad = [&](float x0, float y0, float x1, float y1, const vec3& c, float a) {
@@ -1094,10 +1094,10 @@ void LaserUniverse::drawPanels(const std::vector<HudRect>& panels) {
 }
 
 // The HUD in LASER SHOW's typography, like the labels of a lighting console: a thin technical sans (Jura), small
-// widely spaced capitals for the labels, light numbers, the section and the universe's own word in the laser's
+// widely spaced capitals for the labels, light numbers, the section and the world's own word in the laser's
 // color (the drop's while it lasts); each line on a soft pool of darkness (readable when a beam passes behind it),
 // the bright ones with a faint light of their own (the bloom they had).
-void LaserUniverse::hudLine(const HudText& h, text::Line& out) {
+void LaserWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* light = text::font(FONT_LIGHT);
     text::Font* medium = text::font(FONT_MEDIUM);
     const float s = height_ / 1080.f, base = h.scale * 12.f, alpha = saturate(h.alpha);
@@ -1122,10 +1122,10 @@ void LaserUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "LASER SHOW" in spaced light capitals, the laser set's name after it in the laser's color
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 0.9f, vsz = base * 0.68f, a = 0.35f + h.alpha * 1.6f;
         put(light, text::upper(name), sz, sz * 0.22f, inkC, a);
         if (!var.empty()) {
@@ -1174,7 +1174,7 @@ void LaserUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void LaserUniverse::setHazeUniforms(GLuint prog) {
+void LaserWorld::setHazeUniforms(GLuint prog) {
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_3D, volTex_);
     set1i(prog, "uVol", 2);
@@ -1187,7 +1187,7 @@ void LaserUniverse::setHazeUniforms(GLuint prog) {
     glActiveTexture(GL_TEXTURE0);
 }
 
-void LaserUniverse::render(const Frame& f, GLuint fbo) {
+void LaserWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1405,10 +1405,10 @@ void LaserUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_laser() {
-    static const UniverseEntry e{
+const WorldEntry& world_laser() {
+    static const WorldEntry e{
         "LASER SHOW", "every piece projected by its own laser in a dark haze, edge-lit acrylic pieces",
-        [] { return std::unique_ptr<Universe>(new LaserUniverse()); },
+        [] { return std::unique_ptr<World>(new LaserWorld()); },
         // Electronic, driving songs suit it best (a steady tempo, bass, dynamics: drops to open the fans); quiet
         // acoustic songs still play, with a beam or two.
         [](const SongLook& l) {

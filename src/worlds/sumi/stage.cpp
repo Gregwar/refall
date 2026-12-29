@@ -1,12 +1,12 @@
 // SUMI's drops (see stage.hpp).
-#include "universes/sumi/stage.hpp"
+#include "worlds/sumi/stage.hpp"
 
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
 
 #include "layout.hpp"
-#include "universes/sumi/stageshaders.hpp"
+#include "worlds/sumi/stageshaders.hpp"
 
 namespace {
 

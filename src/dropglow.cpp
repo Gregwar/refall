@@ -6,7 +6,7 @@
 
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 namespace {
 
@@ -145,9 +145,9 @@ bool plane(int w, int h, const std::function<vec2(const vec3&)>& project, float 
     return true;
 }
 
-WellEdge wellEdge(const char* universe) {
+WellEdge wellEdge(const char* world) {
     for (const Known& k : KNOWN)
-        if (std::strcmp(k.name, universe) == 0) return k.edge;
+        if (std::strcmp(k.name, world) == 0) return k.edge;
     return {};
 }
 

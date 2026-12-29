@@ -3,7 +3,7 @@
 #include <cmath>
 #include <vector>
 
-#include "universes/biome/biome.hpp"
+#include "worlds/biome/biome.hpp"
 
 namespace biome {
 
@@ -80,10 +80,10 @@ inline float calmAt(float x, float z) {
 }
 } // namespace sea
 
-class SeaWorld : public World {
+class SeaRealm : public Realm {
 public:
-    explicit SeaWorld(Ctx& ctx) : World(ctx) {}
-    ~SeaWorld() override;
+    explicit SeaRealm(Ctx& ctx) : Realm(ctx) {}
+    ~SeaRealm() override;
     bool init() override;
     Palette palette(int i) const override;
     int pickVariant(const SongLook& look) const override;

@@ -27,7 +27,7 @@
 //
 // Layout contract: the board is drawn flat (orthographic at the reference camera's scale); only the world behind it
 // has its own 3D camera.
-#include "universes/megacity/megacity.hpp"
+#include "worlds/megacity/megacity.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -37,19 +37,19 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/megacity/shaders.hpp"
-#include "universes/megacity/tunnel.hpp"
-#include "universes/registry.hpp"
+#include "worlds/megacity/shaders.hpp"
+#include "worlds/megacity/tunnel.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Jura (Light for the song and the notices, Medium for the labels and numbers), SIL Open Font License, see
 // OFL-Jura.txt.
 const unsigned char FONT_LIGHT[] = {
-#include "universes/megacity/Jura-Light.ttf.inc"
+#include "worlds/megacity/Jura-Light.ttf.inc"
 };
 const unsigned char FONT_MEDIUM[] = {
-#include "universes/megacity/Jura-Medium.ttf.inc"
+#include "worlds/megacity/Jura-Medium.ttf.inc"
 };
 
 namespace shaders = megacity_shaders;
@@ -167,7 +167,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = MegaCityUniverse::Palette;
+using Palette = MegaCityWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -233,7 +233,7 @@ int extraLines(double t) {
 // Setup
 // =====================================================================================================
 
-bool MegaCityUniverse::init(int width, int height) {
+bool MegaCityWorld::init(int width, int height) {
     if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash", "hash3");
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "megacity sky", true);
     progBld_ = compile(shaders::BLD_VS, shaders::BLD_FS, "megacity buildings", true);
@@ -343,7 +343,7 @@ bool MegaCityUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void MegaCityUniverse::resize(int width, int height) {
+void MegaCityWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     aspect_ = (float)width_ / height_;
@@ -354,16 +354,16 @@ void MegaCityUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
     // the sky and the ground at a reduced resolution (at most 1080 lines), with their depth
-    const int sh = std::max(180, std::min(1080, worldLines(height_)));
+    const int sh = std::max(180, std::min(1080, sceneHeight(height_)));
     const int sw = std::max(320, (int)std::lround((float)sh * width_ / height_));
     skyT_.create(sw, sh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     skyT_.attachDepthTexture();
     // the meshes: multisampled (4x) at the full resolution, up to 1440 lines
-    const int wh = std::max(180, std::min(1440, worldLines(height_)));
+    const int wh = std::max(180, std::min(1440, sceneHeight(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     msT_.create(ww, wh, 4);
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    if (worldSplit() > 1) worldT_.attachDepthTexture();
+    if (sceneSplit() > 1) worldT_.attachDepthTexture();
     split_.reset();
     // the bloom from the sky's resolution / 4, as before
     bloomA_.create(std::max(16, sw / 4), std::max(16, sh / 4), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -372,7 +372,7 @@ void MegaCityUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-MegaCityUniverse::~MegaCityUniverse() {
+MegaCityWorld::~MegaCityWorld() {
     lattice_.destroy();
     for (ugl::Target* t : {&skyT_, &worldT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     msT_.destroy();
@@ -388,7 +388,7 @@ MegaCityUniverse::~MegaCityUniverse() {
 // =====================================================================================================
 
 // Lines -> G = ln(the city's radius), up to the planet covered.
-float MegaCityUniverse::growthOf(float lines) const {
+float MegaCityWorld::growthOf(float lines) const {
     const float l = std::max(0.f, lines);
     if (l >= STAGES[STAGE_COUNT - 1].lines) return G_MAX;
     int i = 0;
@@ -397,7 +397,7 @@ float MegaCityUniverse::growthOf(float lines) const {
     return lerpf(std::log(STAGES[i].radius), std::log(STAGES[i + 1].radius), t);
 }
 
-void MegaCityUniverse::uploadCity() {
+void MegaCityWorld::uploadCity() {
     if (tunnel_) tunnel_->forget();
     plan_ = buildMegaCity(citySeed_);
     glBindBuffer(GL_ARRAY_BUFFER, bldVbo_);
@@ -412,7 +412,7 @@ void MegaCityUniverse::uploadCity() {
 
 // Pulls back with the city, a moment behind its growth: low by the hut at the right of the well, then over the
 // village, then higher and farther, the skyline against the sky, then the planet's curve, then the planet as a ball.
-void MegaCityUniverse::updateCamera(float dt) {
+void MegaCityWorld::updateCamera(float dt) {
     const float gGoal = std::min(g_, G_MAX) + 0.9f * orbit_;
     if (gc_ < -50.f) { gc_ = gGoal; gcVel_ = 0.f; }
     {
@@ -484,7 +484,7 @@ void MegaCityUniverse::updateCamera(float dt) {
     vp3_ = proj3 * view3;
 }
 
-vec2 MegaCityUniverse::toBoard(const vec3& w) const {
+vec2 MegaCityWorld::toBoard(const vec3& w) const {
     const vec4 c = vp3_ * vec4(w - eye_, 1.f);
     if (c.w <= 1e-4f) return V(viewC_.x + viewH_.x, viewC_.y);
     return V(viewC_.x + c.x / c.w * viewH_.x, viewC_.y + c.y / c.w * viewH_.y);
@@ -494,7 +494,7 @@ vec2 MegaCityUniverse::toBoard(const vec3& w) const {
 // Song, level
 // =====================================================================================================
 
-void MegaCityUniverse::setSong(const SongLook& t, float seconds) {
+void MegaCityWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -516,7 +516,7 @@ void MegaCityUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void MegaCityUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void MegaCityWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -538,16 +538,16 @@ void MegaCityUniverse::setLevel(int level, float energy, float seconds, float im
 }
 
 // The drop: the land curls up into a tunnel (tunnel.hpp), the sky's hue turns (only on a real drop: see render).
-void MegaCityUniverse::drop(float strength) {
+void MegaCityWorld::drop(float strength) {
     dropMode_ = true;
     (void)strength; // (no swell of light on the drop: only the sky's color changes)
 }
 
-void MegaCityUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+void MegaCityWorld::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
 
-vec2 MegaCityUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 MegaCityWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints MegaCityUniverse::hints() const {
+TransitionHints MegaCityWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.nightZenith, p.nightHorizon, 0.5f) * 1.2f;
@@ -562,7 +562,7 @@ TransitionHints MegaCityUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void MegaCityUniverse::syncIds(const Game& g) {
+void MegaCityWorld::syncIds(const Game& g) {
     bool ok = true;
     for (int y = 0; y < Game::H && ok; y++)
         for (int x = 0; x < Game::W; x++)
@@ -592,12 +592,12 @@ void MegaCityUniverse::syncIds(const Game& g) {
         }
 }
 
-void MegaCityUniverse::addMote(const Mote& m) {
+void MegaCityWorld::addMote(const Mote& m) {
     if ((int)motes_.size() >= MAX_MOTES) return;
     motes_.push_back(m);
 }
 
-void MegaCityUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void MegaCityWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -743,12 +743,12 @@ void MegaCityUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void MegaCityUniverse::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase) {
+void MegaCityWorld::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, 0.f, 0.f}});
 }
 
-void MegaCityUniverse::buildBoard(const Game& g) {
+void MegaCityWorld::buildBoard(const Game& g) {
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
@@ -839,7 +839,7 @@ void MegaCityUniverse::buildBoard(const Game& g) {
     }
 }
 
-void MegaCityUniverse::sprite(vec2 p, float size, const vec3& col, float alpha) {
+void MegaCityWorld::sprite(vec2 p, float size, const vec3& col, float alpha) {
     if (alpha <= 0.004f || size <= 0.f) return;
     sprites_.push_back({{p.x, p.y, size, 0.f}, {col.x, col.y, col.z, alpha}});
 }
@@ -848,7 +848,7 @@ void MegaCityUniverse::sprite(vec2 p, float size, const vec3& col, float alpha) 
 // The HUD
 // =====================================================================================================
 
-void MegaCityUniverse::drawHud(const std::vector<HudRect>& panels) {
+void MegaCityWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -869,7 +869,7 @@ void MegaCityUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The lettering, by the host (text.hpp): Jura, the labels in widely spaced medium capitals, the song, the variant
 // and the notices light; each line on a soft halo of the sky's veil, in a glow of its ink. The inks are the scene's
 // (linear), toned as the post tones the scene: dimmed, their highlights rolled off, to sRGB.
-void MegaCityUniverse::hudLine(const HudText& h, text::Line& out) {
+void MegaCityWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* medium = text::font(FONT_MEDIUM);
     text::Font* light = text::font(FONT_LIGHT);
     const float s = height_ / 1080.f;
@@ -889,10 +889,10 @@ void MegaCityUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in spaced medium capitals, the variant light after it, as big
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 0.9f, tr = sz * 0.32f, gap = base * 0.8f;
         const float a = saturate(0.35f + h.alpha * 1.6f);
         put(medium, name, sz, tr, ink, a);
@@ -933,9 +933,9 @@ void MegaCityUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
+void MegaCityWorld::render(const Frame& f, GLuint fbo) {
     if (lattice_.tex2) lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1443,7 +1443,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game); // (a break: the world alone)
 
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     // =========================================================== the world (the sky and the ground at a reduced
     // resolution, the meshes multisampled at the full resolution)
     const vec3 skyAmb = lerp(lerp(skyBase.duskZenith, skyBase.duskHorizon, 0.45f) * 1.1f, skyBase.nightZenith * 1.8f + vec3(0.006f, 0.007f, 0.012f), nightK);
@@ -1636,7 +1636,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    msT_.resolve(worldT_, worldSplit() > 1);
+    msT_.resolve(worldT_, sceneSplit() > 1);
 
     // ---- The bloom (the sky's resolution / 4, its taps as far apart as before).
     bloomA_.bind();
@@ -1665,7 +1665,7 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrScene(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, split_.tex(bloomA_));
@@ -1743,10 +1743,10 @@ void MegaCityUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_megacity() {
-    static const UniverseEntry e{
+const WorldEntry& world_megacity() {
+    static const WorldEntry e{
         "MEGACITY", "a hut on a riverbank growing with every cleared line into a city that covers the whole planet",
-        [] { return std::unique_ptr<Universe>(new MegaCityUniverse()); },
+        [] { return std::unique_ptr<World>(new MegaCityWorld()); },
         // Fits most songs; the driving, dense ones a little better.
         [](const SongLook& l) { return 0.85f + 0.15f * l.density + 0.1f * l.bassWeight; },
         [] {

@@ -31,17 +31,17 @@
 // A drop is a storm (the shell gathers it ahead of the hit): big waves with whitecaps and spray, rain, dark clouds,
 // lightning in them on its first downbeat and every four bars, the sun or the moon breaking through; long swells roll in
 // from the horizon and pass at the cut face (rollH), the camera down near the water. Slow motion brings dusk and a glassy sea, game over
-// cracks the stack row by row and throws it out, a change of universe fades the world to the bridge.
+// cracks the stack row by row and throws it out, a change of world fades the sea to the bridge.
 //
 // Layout contract: the board plane (z = 0) falls exactly on the layout's reference camera (the shift lens).
-#include "universes/biome/sea.hpp"
+#include "worlds/biome/sea.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
 #include "layout.hpp"
-#include "universes/biome/gl.hpp"
+#include "worlds/biome/gl.hpp"
 
 namespace biome {
 
@@ -154,7 +154,7 @@ constexpr float INERTIA = (2.f * CH) * (2.f * CH) / 6.f;
 
 } // namespace
 
-Palette SeaWorld::palette(int v) const {
+Palette SeaRealm::palette(int v) const {
     const VariantDef& d = VARIANTS[((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT];
     Palette p{};
     p.skyTop = lin(d.skyTop); p.skyLow = lin(d.skyLow); p.sun = lin(d.sun); p.cloud = lin(d.cloud); p.stormSky = lin(d.stormSky);
@@ -191,7 +191,7 @@ const char* sea::variantName(int i) { return VARIANTS[i].name; }
 
 // The sea from the song: bright major songs at noon or at the golden hour; minor songs on the grey North Sea or in a
 // night harbor; the key's hue picks among them.
-int SeaWorld::pickVariant(const SongLook& t) const {
+int SeaRealm::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     int v;
@@ -202,7 +202,7 @@ int SeaWorld::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void SeaWorld::setSong(const SongLook& look, float seconds, bool fresh) {
+void SeaRealm::setSong(const SongLook& look, float seconds, bool fresh) {
     dir_ = (look.seed >> 7) & 1 ? 1.f : -1.f;
     // a new song: the sea goes back down (at once before the first frame, else it drains over a few seconds)
     waterLines_ = 0.f;
@@ -216,7 +216,7 @@ void SeaWorld::setSong(const SongLook& look, float seconds, bool fresh) {
     }
     // (testing: REFALL_BIOME_FULL=1 starts every song on a full sea, its life in it: clips of the creatures)
     if (std::getenv("REFALL_BIOME_FULL")) grown();
-    // (testing: REFALL_BIOME_GROW=N starts every song on a world N lines grown, either world)
+    // (testing: REFALL_BIOME_GROW=N starts every song N lines grown, in either realm)
     if (const char* n = std::getenv("REFALL_BIOME_GROW")) {
         waterLines_ = 0.f;
         grown();
@@ -229,7 +229,7 @@ void SeaWorld::setSong(const SongLook& look, float seconds, bool fresh) {
     }
 }
 
-void SeaWorld::dropHit() {
+void SeaRealm::dropHit() {
     // a gust tearing spray off the crests far out
     for (int i = 0; i < 4; i++) {
         float x, z;
@@ -245,7 +245,7 @@ void SeaWorld::dropHit() {
 }
 
 // a kick at a peak: spray torn off the crests
-void SeaWorld::kick() {
+void SeaRealm::kick() {
     float x, z;
     if (ctx.storm > 0.5f) {
         for (int i = 0; i < 2; i++) {
@@ -259,7 +259,7 @@ void SeaWorld::kick() {
 }
 
 // a spot of the sea for spray, at the sides of the well
-void SeaWorld::sprayAt(float& x, float& z) {
+void SeaRealm::sprayAt(float& x, float& z) {
     z = -ctx.rng.range(2.f, 22.f);
     x = (ctx.rng.chance(0.5f) ? -1.f : 1.f) * ctx.rng.range(7.f, ctx.hwAt(z) - 1.f);
 }
@@ -270,7 +270,7 @@ void SeaWorld::sprayAt(float& x, float& z) {
 
 
 // The swell (WORLD_GLSL's waveH), the drop's long one with it (its rollH).
-float SeaWorld::waveH(float x, float z) const {
+float SeaRealm::waveH(float x, float z) const {
     const float A = amp_ * calmAt(x, z);
     auto nd = [](float a, float b) { const float l = std::sqrt(a * a + b * b); return v2(a / l, b / l); };
     const vec2 d1 = nd(dir_, 0.42f), d2 = nd(dir_ * 0.7f, -0.7f), d3 = nd(dir_ * 0.25f, 1.f), d4 = nd(-dir_, 0.6f);
@@ -282,7 +282,7 @@ float SeaWorld::waveH(float x, float z) const {
     return A * (0.55f * s1 + 0.32f * s2 + 0.13f * s3 + 0.06f * s4) + rollH(x, z);
 }
 
-float SeaWorld::rollH(float x, float z) const {
+float SeaRealm::rollH(float x, float z) const {
     if (rollA_ < 0.001f) return 0.f;
     const float d = z - rollZ_ - 3.f * std::sin(x * 0.05f + 1.f) - 0.012f * x * x * 0.4f;
     const float w = rollW_ * (d > 0.f ? 0.62f : 1.f);
@@ -291,7 +291,7 @@ float SeaWorld::rollH(float x, float z) const {
 
 // A boat comes in from one side (or is already out there when the song starts): the deeper the sea, the bigger; the
 // small ones near, the big ships far out, each where the water is deep enough for it.
-bool SeaWorld::spawnBoat(bool onScreen) {
+bool SeaRealm::spawnBoat(bool onScreen) {
     if (boats_.size() >= 9) return false;
     const float S = seaLevel();
     if (S < BOAT_LEVEL) return false;
@@ -328,19 +328,19 @@ bool SeaWorld::spawnBoat(bool onScreen) {
 // Life in the sea
 // =====================================================================================================
 
-float SeaWorld::waterDepth() const { return seaLevel() - sandH(0.f, FRONT_Z - 2.f); }
-float SeaWorld::critterY(const Critter& c) const {
+float SeaRealm::waterDepth() const { return seaLevel() - sandH(0.f, FRONT_Z - 2.f); }
+float SeaRealm::critterY(const Critter& c) const {
     const float bed = sandH(c.x, c.z) + 0.45f, surf = seaLevel() - 0.45f;
     return lerpf(bed, surf, c.u + c.du) + c.dartY;
 }
 // A fish swims with its school: they wander together in depth (behind the cut face only), bobbing a little.
-vec3 SeaWorld::critterPos(const Critter& c) const {
+vec3 SeaRealm::critterPos(const Critter& c) const {
     if (c.kind != L_FISH) return vec3(c.x, critterY(c), c.z);
     return vec3(c.x, critterY(c) + 0.04f * std::sin(lifeClock_ * 1.3f + c.phase * 3.f), c.z + c.zo);
 }
 
 // Something new comes into the water (or is already there): what the sea's depth asks for and is missing.
-void SeaWorld::spawnLife(bool onScreen) {
+void SeaRealm::spawnLife(bool onScreen) {
     const float D = waterDepth();
     int have[5] = {0, 0, 0, 0, 0};
     for (const Critter& c : critters_)
@@ -427,7 +427,7 @@ void SeaWorld::spawnLife(bool onScreen) {
 }
 
 // (for a rehearsal: a submarine in the water, a boat near enough to cast its shadow there)
-bool SeaWorld::rare(int k) {
+bool SeaRealm::rare(int k) {
     if (k) return false;
     spawnSub();
     for (Critter& c : critters_)
@@ -438,7 +438,7 @@ bool SeaWorld::rare(int k) {
 }
 
 // A submarine crossing the deep water slowly, its portholes and its headlight lit.
-void SeaWorld::spawnSub() {
+void SeaRealm::spawnSub() {
     for (const Critter& o : critters_)
         if (o.kind == L_SUB) return;
     Critter c{};
@@ -457,7 +457,7 @@ void SeaWorld::spawnSub() {
     critters_.push_back(c);
 }
 
-void SeaWorld::simulateLife(float dt, float wdt, float world) {
+void SeaRealm::simulateLife(float dt, float wdt, float world) {
     lifeT_ -= wdt;
     if (lifeT_ <= 0.f && world > 0.5f && !ctx.over) {
         spawnLife(false);
@@ -502,7 +502,7 @@ void SeaWorld::simulateLife(float dt, float wdt, float world) {
 // The thrown cubes
 // =====================================================================================================
 
-void SeaWorld::throwCube(const vec3& p, int type, const vec3& v, const vec3& w, float delay, float water) {
+void SeaRealm::throwCube(const vec3& p, int type, const vec3& v, const vec3& w, float delay, float water) {
     if (bodies_.size() >= 260) return;
     Body b{};
     b.p = p;
@@ -520,7 +520,7 @@ void SeaWorld::throwCube(const vec3& p, int type, const vec3& v, const vec3& w, 
 
 // The crack opens at the corner that hit first (the cube's frame: it turns with it); the water jets out of it a moment
 // later, along the outward normal there.
-void SeaWorld::crackAt(Body& b, const vec3& corner) {
+void SeaRealm::crackAt(Body& b, const vec3& corner) {
     if (b.hit) return;
     b.hit = true;
     b.hitT = b.age;
@@ -532,7 +532,7 @@ void SeaWorld::crackAt(Body& b, const vec3& corner) {
 // The rigid bodies: gravity; in the water, buoyancy and drag; contacts with the dunes at the cube's eight corners
 // (impulses with restitution and friction, so they tumble, bounce and come to rest on a face); collisions between the
 // cubes (as spheres); the glass of the diorama's front once they are behind it. Real time, small substeps.
-void SeaWorld::simulateBodies(float dt) {
+void SeaRealm::simulateBodies(float dt) {
     const int N = 4;
     const float h = std::min(dt, 0.05f) / N;
     static const vec3 K[8] = {vec3(-1, -1, -1), vec3(1, -1, -1), vec3(-1, 1, -1), vec3(1, 1, -1),
@@ -666,7 +666,7 @@ void SeaWorld::simulateBodies(float dt) {
 
 // The crack opens, then the water jets out of it: a blast, then a fine strong jet tapering off over a couple of
 // seconds as the pressure drops (the cube stays full while under pressure, then its level drops); empty, it sinks.
-void SeaWorld::leak(Body& b, float dt) {
+void SeaRealm::leak(Body& b, float dt) {
     if (!b.hit) return;
     const float since = b.age - b.hitT;
     b.crack = smoothstepf(0.f, 0.18f, since);
@@ -771,7 +771,7 @@ void SeaWorld::leak(Body& b, float dt) {
 
 // A whole stack filled at once while shown (a board filled for a review): its sea has risen
 // already, deep, with its boats and its life.
-void SeaWorld::grown() {
+void SeaRealm::grown() {
     if (waterLines_ >= 48.f) return;
     waterLines_ = 48.f;
     rise_ = riseTarget();
@@ -795,7 +795,7 @@ void SeaWorld::grown() {
 // =====================================================================================================
 
 // A splash: a crown of drops thrown up and out, white in the light.
-void SeaWorld::splash(const vec3& p, float power, const vec3& col) {
+void SeaRealm::splash(const vec3& p, float power, const vec3& col) {
     if (parts_.size() > 5500) return;
     const int n = 3 + (int)(power * 7.f);
     for (int i = 0; i < n; i++) {
@@ -813,7 +813,7 @@ void SeaWorld::splash(const vec3& p, float power, const vec3& col) {
 }
 
 // A cube landing hard on the sand: grains thrown up, a puff of dust drifting off with the wind.
-void SeaWorld::kickSand(const vec3& p, float power) {
+void SeaRealm::kickSand(const vec3& p, float power) {
     for (int i = 0; i < 4 + (int)(power * 14.f) && parts_.size() < 6000; i++) {
         Particle q{};
         const bool puff = i % 3 == 0;
@@ -838,7 +838,7 @@ void SeaWorld::kickSand(const vec3& p, float power) {
 }
 
 // Spray torn off a crest by the wind.
-void SeaWorld::sprayBurst(float x, float z, int n, float power) {
+void SeaRealm::sprayBurst(float x, float z, int n, float power) {
     for (int i = 0; i < n && parts_.size() < 3000; i++) {
         Particle q{};
         const float px = x + ctx.rng.range(-0.6f, 0.6f), pz = z + ctx.rng.range(-0.6f, 0.6f);
@@ -853,7 +853,7 @@ void SeaWorld::sprayBurst(float x, float z, int n, float power) {
     }
 }
 
-void SeaWorld::onEvent(const GameEvent& ev, const Game&) {
+void SeaRealm::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Clear: {
         // The row's cubes are thrown out of the well into the world behind it (the row itself is gone from the board
@@ -922,7 +922,7 @@ void SeaWorld::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void SeaWorld::simulateParticles(float dt, float wdt) {
+void SeaRealm::simulateParticles(float dt, float wdt) {
     struct Hit { vec3 p; vec3 col; float power; };
     std::vector<Hit> hits;
     for (Particle& p : parts_) {
@@ -987,7 +987,7 @@ void SeaWorld::simulateParticles(float dt, float wdt) {
     for (const Hit& h : hits) splash(h.p, h.power, h.col);
 }
 
-void SeaWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void SeaRealm::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     (void)game;
     (void)music;
     const float wm = ctx.wm(), wp = ctx.wp();
@@ -1067,7 +1067,7 @@ void SeaWorld::simulate(const Game& game, const MusicState& music, float dt, flo
 }
 
 // Water spread on the sand at (x, z) (the grid's cells around it).
-void SeaWorld::soak(float x, float z, float amount) {
+void SeaRealm::soak(float x, float z, float amount) {
     const float u = (x + PUD_X) / (2.f * PUD_X) * PUD_W - 0.5f, v = (z - PUD_Z0) / (PUD_Z1 - PUD_Z0) * PUD_H - 0.5f;
     const int i = (int)std::floor(u), j = (int)std::floor(v);
     const float fu = u - i, fv = v - j;
@@ -1081,7 +1081,7 @@ void SeaWorld::soak(float x, float z, float amount) {
 
 // The water on the sand spreads while it is deep enough to flow (a film stops), soaks in and dries in the sun; the
 // sand stays dark where it was wet a while longer. Under the sea it is the sea's.
-void SeaWorld::simulatePuddle(float dt) {
+void SeaRealm::simulatePuddle(float dt) {
     const float k = std::min(0.2f, 14.f * dt);
     const float S = seaLevel();
     if (pudSand_.empty())
@@ -1111,7 +1111,7 @@ void SeaWorld::simulatePuddle(float dt) {
 }
 
 // Game over: a cracked cube of the stack is thrown out behind the well, as a cleared one.
-void SeaWorld::breakOut(const vec3& p, int type) {
+void SeaRealm::breakOut(const vec3& p, int type) {
     const float side = p.x < 0.f ? -1.f : 1.f;
     const vec3 axis = normalize(vec3(ctx.rng.range(-1.f, 1.f), ctx.rng.range(-1.f, 1.f), ctx.rng.range(-1.f, 1.f)));
     throwCube(p, type, vec3(side * ctx.rng.range(1.5f, 6.f), ctx.rng.range(2.f, 7.f), -ctx.rng.range(4.f, 9.f)),

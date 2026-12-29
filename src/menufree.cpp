@@ -1,5 +1,5 @@
-// FREE PLAY's screens: what to play (the mode, the difficulty, the playlist, the starting level, the universes: a framed row
-// to each, those a mode has no use for gone) and the universes themselves, all of them as planets, switched on and off.
+// FREE PLAY's screens: what to play (the mode, the difficulty, the playlist, the starting level, the worlds: a framed row
+// to each, those a mode has no use for gone) and the worlds themselves, all of them as planets, switched on and off.
 // The keys (Menu) and the drawing (MenuLook).
 #include <algorithm>
 #include <chrono>
@@ -22,7 +22,7 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
         ch.mode = freeMode_;
         ch.difficulty = freeDiff_;
         ch.freeLevel = freeLevel();
-        ch.universes = universesOn();
+        ch.worlds = worldsOn();
         ch.playlist = playlist;
     };
     const auto choices = plChoices();
@@ -95,29 +95,29 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
     if (back) { if (freeRow_ != FR_MODE) freeRow_ = FR_MODE; else open(TITLE); }
 }
 
-// ---- the universes
+// ---- the worlds
 
-const std::vector<Menu::World>& Menu::worlds() {
-    if (!worlds_.empty()) return worlds_;
+const std::vector<Menu::WorldPick>& Menu::freeWorlds() {
+    if (!freeWorlds_.empty()) return freeWorlds_;
     const Campaign* c = voyages_ ? &voyages_->main() : camp_;
-    std::vector<char> in((size_t)universes::count(), 0);
+    std::vector<char> in((size_t)worlds::count(), 0);
     for (int l = 0; c && l < c->levels(); l++) {
         int variant = 0;
-        const std::string& spec = c->level(l).universe;
-        const int u = spec.empty() ? -1 : universes::parse(spec, &variant);
-        if (u < 0 || in[(size_t)u] || universes::entry(u).hidden) continue;
+        const std::string& spec = c->level(l).world;
+        const int u = spec.empty() ? -1 : worlds::parse(spec, &variant);
+        if (u < 0 || in[(size_t)u] || worlds::entry(u).hidden) continue;
         in[(size_t)u] = 1;
-        worlds_.push_back({u, l});
+        freeWorlds_.push_back({u, l});
     }
-    for (int u = 0, face = c ? c->levels() : 0; u < universes::count(); u++) // (those the Voyage doesn't go to: faces of their own)
-        if (!in[(size_t)u] && !universes::entry(u).hidden) worlds_.push_back({u, face++});
-    std::stable_partition(worlds_.begin(), worlds_.end(), [](const World& w) { return universes::entry(w.universe).leads; }); // (each keeps its face)
-    return worlds_;
+    for (int u = 0, face = c ? c->levels() : 0; u < worlds::count(); u++) // (those the Voyage doesn't go to: faces of their own)
+        if (!in[(size_t)u] && !worlds::entry(u).hidden) freeWorlds_.push_back({u, face++});
+    std::stable_partition(freeWorlds_.begin(), freeWorlds_.end(), [](const WorldPick& w) { return worlds::entry(w.world).leads; }); // (each keeps its face)
+    return freeWorlds_;
 }
 
 // The rows they stand in: as long as each other, the longer ones in the middle.
 Menu::WorldRows Menu::worldRows() {
-    const int n = (int)worlds().size(), rows = std::clamp(portrait_ ? 9 : 5, 1, std::max(1, n));
+    const int n = (int)freeWorlds().size(), rows = std::clamp(portrait_ ? 9 : 5, 1, std::max(1, n));
     std::vector<int> count((size_t)rows, n / rows), order;
     for (int r = 0; r < rows; r++) order.push_back(r);
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return std::abs(2 * a - rows + 1) < std::abs(2 * b - rows + 1); });
@@ -139,31 +139,31 @@ float Menu::WorldRows::x(int i) const { // (from the middle of its row, in plane
 
 int Menu::worldsOnCount() {
     int c = 0;
-    for (int i = 0; i < (int)worlds().size(); i++) c += worldOn(i);
+    for (int i = 0; i < (int)freeWorlds().size(); i++) c += worldOn(i);
     return c;
 }
 
-std::vector<char> Menu::universesOn() const {
+std::vector<char> Menu::worldsOn() const {
     if (worldsOff_.empty()) return {};
-    std::vector<char> on((size_t)universes::count(), 0);
+    std::vector<char> on((size_t)worlds::count(), 0);
     int c = 0;
-    for (int u = 0; u < universes::count(); u++) {
-        on[(size_t)u] = !universes::entry(u).hidden && !worldsOff_.count(universes::id(u));
+    for (int u = 0; u < worlds::count(); u++) {
+        on[(size_t)u] = !worlds::entry(u).hidden && !worldsOff_.count(worlds::id(u));
         c += on[(size_t)u];
     }
     return c ? on : std::vector<char>{};
 }
 
-void Menu::setUniversesOn(const std::vector<char>& on) {
+void Menu::setWorldsOn(const std::vector<char>& on) {
     worldsOff_.clear();
-    for (int u = 0; !on.empty() && u < universes::count(); u++)
-        if (!universes::entry(u).hidden && !(u < (int)on.size() && on[(size_t)u])) worldsOff_.insert(universes::id(u));
+    for (int u = 0; !on.empty() && u < worlds::count(); u++)
+        if (!worlds::entry(u).hidden && !(u < (int)on.size() && on[(size_t)u])) worldsOff_.insert(worlds::id(u));
 }
 
 // The arrows go over the planets (left and right on to the next row at a row's end), OK switches the one chosen, ALONE leaves
 // it alone, ALL switches them all on again. One at least stays on.
 void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
-    const int n = (int)worlds().size();
+    const int n = (int)freeWorlds().size();
     if (in.pressed(A_UI_BACK) || n == 0) {
         open(FREE);
         freeRow_ = FR_WORLDS;
@@ -183,7 +183,7 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
         worldSel_ = best;
     }
     worldsNo_ = worldSel_ != was ? 0.f : std::max(0.f, worldsNo_ - dt);
-    const auto idOf = [&](int i) { return std::string(universes::id(worlds_[(size_t)i].universe)); };
+    const auto idOf = [&](int i) { return std::string(worlds::id(freeWorlds_[(size_t)i].world)); };
     if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) { worldsOff_.clear(); worldsNo_ = 0; } // (the pad's Y is the second action too: this one first)
     else if (in.pressed(A_UI_ALT)) {
         for (int i = 0; i < n; i++)
@@ -368,7 +368,7 @@ void MenuLook::freePlay(float a) {
         if (v.hyperFrom < Menu::FREE_LEVEL_COUNT) // (from there on, the pieces fall at once; on an upright phone, over them: no room under)
             text(REG, "HYPERDROP", x + (float)v.hyperFrom * st, pt && touch() ? y : yl + sz * 0.32f + sub1, 28, GOLD, -1, 0.08f);
     }
-    if (!v.worlds.empty()) { // the universes: how many, a dot to each, in its colour while it is on
+    if (!v.worlds.empty()) { // the worlds: how many, a dot to each, in its colour while it is on
         const float y = row(Menu::FR_WORLDS, "WORLDS"), ye = y + (pt ? 72 : 14);
         entry(E_DOT - 20, v.worldsState, "", x, ye, sz, true, v.freeRow == Menu::FR_WORLDS);
         hit(x0, top[Menu::FR_WORLDS], w0, tall[Menu::FR_WORLDS], Menu::T_ROW, Menu::FR_WORLDS);
@@ -387,9 +387,9 @@ void MenuLook::freePlay(float a) {
     fade(1.f);
 }
 
-// All the universes at once, in rows bent like far orbits, each the planet it is in the Voyage: in its colours while it is on,
+// All the worlds at once, in rows bent like far orbits, each the planet it is in the Voyage: in its colours while it is on,
 // in the Voyage's grey while it is off; the one chosen ringed, its name under them.
-void MenuLook::worlds(float a) {
+void MenuLook::worldsPage(float a) {
     pagePlane(cam_.now, rest(Menu::WORLDS));
     fade(a);
     const bool pt = v.portrait;
@@ -433,7 +433,7 @@ void MenuLook::worlds(float a) {
             for (const At& e : at)
                 if (e.s > 0.01f) p.ring(X(e.x), Y(e.y), (1.5f * e.r + 1.5f * std::sin(v.t * 2.f)) * k, 3.4f * k, withA(WHITE, e.s));
         for (int i = 0; i < n; i++) {
-            const View::World& u = v.worlds[(size_t)i];
+            const View::WorldItem& u = v.worlds[(size_t)i];
             const At& e = at[(size_t)i];
             if ((e.s > 0.01f) == chosen) planet(u.face, u.col, X(e.x), Y(e.y), e.r * k, ss(0.f, 1.f, e.l), fade_);
         }
@@ -443,7 +443,7 @@ void MenuLook::worlds(float a) {
         if (const float l = at[(size_t)i].l; v.worlds[(size_t)i].on && l < 1.f && wave_ > 1.2f)
             p.ring(X(at[(size_t)i].x), Y(at[(size_t)i].y), at[(size_t)i].r * (1.2f + 1.0f * l) * k, 3.f * k, withA(mixc(v.worlds[(size_t)i].col, WHITE, 0.5f), 0.7f * std::sin(PI * l)));
     // the one chosen: its name in its colour, whether it is on, its variants
-    const View::World& u = v.worlds[(size_t)std::clamp(v.world, 0, n - 1)];
+    const View::WorldItem& u = v.worlds[(size_t)std::clamp(v.world, 0, n - 1)];
     const float in = lerpf(0.45f, 1.f, ss(0.f, 0.14f, v.worldAge)), lit = at[(size_t)std::clamp(v.world, 0, n - 1)].l, wide = VW - x0 - side;
     fade(a * in);
     const float nw = fitText(BOLD, u.name, x0, wordsY, pt ? 68 : 70, pt ? 0.72f * wide : 900.f, mixc(tone(0xb9b6cc), plain(u.col) ? WHITE : readable(u.col), lit), 0.04f, 0.6f);

@@ -7,11 +7,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class LibraryUniverse : public Universe {
+class LibraryWorld : public World {
 public:
-    ~LibraryUniverse() override;
+    ~LibraryWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -21,7 +21,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     void rehearseDrop(int k) override;
@@ -32,12 +32,12 @@ public:
     void hudLine(const HudText& h, text::Line& out) override;
 
     // An instance: center + material, three half axes (+ material params), color + seed, (born, die, level, style).
-    // Public for the world builder (world.cpp).
+    // Public for the world builder (scene.cpp).
     struct Inst { float c[4], x[4], y[4], z[4], col[4], e[4]; };
     struct Sprite { float p[4], c[4]; };
     struct Line { float a[4], b[4], c[4]; };
     enum Mesh { MESH_BOX = 0, MESH_CYL = 1, MESH_DOME = 2, MESH_COUNT = 3 };
-    static constexpr int F_COUNT_ = 8; // the features that grow in (world.hpp's Feature)
+    static constexpr int F_COUNT_ = 8; // the features that grow in (scene.hpp's Feature)
     float spread_ = 0.f;               // the room's sides drawn apart (meters, each)
     float camLift_ = 0.f;              // the camera drawn back and up as the library rises (0 .. 1)
     float wallRise_ = 0.f;             // the walls risen (0 the room's height .. 1 the full one)
@@ -56,7 +56,7 @@ public:
     float spreadX(const Lamp& l) const { return l.fixed ? l.p.x : l.p.x + spread_ * std::max(-1.f, std::min(1.f, l.p.x / 2.f)); }
 
 private:
-    // ---- The world (world.cpp).
+    // ---- The world (scene.cpp).
     void buildWorld();
     void put(Mesh m, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col, int mat, float p0 = 0, float p1 = 0,
              float p2 = 0, float seed = 0);
@@ -194,7 +194,7 @@ private:
     GLuint dynVao_[MESH_COUNT] = {}, dynVbo_[MESH_COUNT] = {};
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, lineVao_ = 0, lineVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
-    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    ugl::Target lowT_;  // the scene at its share of the resolution (sceneScale), resolved
     ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
     int wW_ = 1, wH_ = 1;
     GLuint shadowFbo_ = 0, shadowTex_ = 0, shadowKeptFbo_ = 0, shadowKeptTex_ = 0;

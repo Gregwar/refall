@@ -50,7 +50,7 @@ uniform vec3 uSunDir, uSunCol, uSkyZ, uSkyH, uAmb, uFog;
 uniform vec3 uStone, uStone2, uMoss, uMoss2, uLeaf, uLeafLit, uBark, uGround;
 uniform float uGap, uSway, uWorldA;
 uniform float uHaze; // the flat haze's strength (the variant's, thicker in the calm parts)
-uniform float uLineK; // the world's pixels per screen pixel (1, or its share of the resolution): the lines' widths
+uniform float uLineK; // the scene's pixels per screen pixel (1, or its share of the resolution): the lines' widths
                       // are the screen's, the same whatever the world's resolution
 uniform vec3 uBridgeCol;
 // the restoration: the jungle's cover, the temple's repair, the share of blocks still missing, the wear, the prime
@@ -77,7 +77,7 @@ float inkLine(float x, float w, float lw) { lw = max(lw * uLineK, 0.5); return 1
 uniform vec4 uView;            // the board's view (its centre, its half size), the panes' space
 uniform vec4 uPaneL, uPaneR;   // the HUD's panes (x0, y0, x1, y1; the well's is x -5..5, y -10..10)
 uniform float uPaneK, uPaneEdge;
-uniform vec2 uWorldRes;        // the world's buffers' size (gl_FragCoord to the screen's uv)
+uniform vec2 uWorldRes;        // the scene's buffers' size (gl_FragCoord to the screen's uv)
 float paneRect(vec2 w, vec4 r) { vec2 c = (r.xy + r.zw) * 0.5, h = (r.zw - r.xy) * 0.5; return max(abs(w.x - c.x) - h.x, abs(w.y - c.y) - h.y); }
 float paneMask(vec2 uv) {
     vec2 w = uView.xy + (uv * 2.0 - 1.0) * uView.zw;
@@ -517,7 +517,7 @@ void main() {
     bool core = shell > 0.5, inside = !gl_FrontFacing || core;
     bool can = vB.y > 8.5 && vB.y < 10.5;
     // a flat clump: its shell's front only (the core shows through nothing), its own green, three tones by the sun
-    // (a shell's inside: culled, see RuinsUniverse::render)
+    // (a shell's inside: culled, see RuinsWorld::render)
     vec3 alb = uLeaf * (1.25 + 0.4 * hash1(seed * 3.1)) * (can ? 0.8 : 1.0);
     vec3 c = inkTone(alb * 0.9, Nf, pStep(0.5, vSh));
     frag = vec4(max(inkHaze(c, length(vW - uEye)), 0.0), 1.0);

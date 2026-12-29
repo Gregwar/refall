@@ -10,10 +10,10 @@
 #include <cstdio>
 
 #include "layout.hpp"
-#include "universes/biome/gl.hpp"
-#include "universes/biome/sea.hpp"
-#include "universes/biome/sea_shaders.hpp"
-#include "universes/biome/shaders.hpp"
+#include "worlds/biome/gl.hpp"
+#include "worlds/biome/sea.hpp"
+#include "worlds/biome/sea_shaders.hpp"
+#include "worlds/biome/shaders.hpp"
 
 namespace biome {
 
@@ -120,7 +120,7 @@ struct MeshBuilder {
 // flattened on its sides, a forked tail, its fins), the submarine (a hull of revolution, its sail and planes, the
 // rudders, a five-bladed screw, the headlight), the anglerfish and its lure, a jellyfish (its bell, its tentacles), the
 // submarine's beam (a cone along +x).
-void SeaWorld::buildCreatures(std::vector<float>& v) {
+void SeaRealm::buildCreatures(std::vector<float>& v) {
     MeshBuilder b{v};
     auto mark = [&](int t) { creatureFirst_[t] = (int)(v.size() / 7); };
     auto done = [&](int t) { creatureCount_[t] = (int)(v.size() / 7) - creatureFirst_[t]; };
@@ -260,7 +260,7 @@ void SeaWorld::buildCreatures(std::vector<float>& v) {
 // Setup
 // =====================================================================================================
 
-bool SeaWorld::init() {
+bool SeaRealm::init() {
     const char* W = common::SKY_GLSL;
     const char* S = common::SHADOW_GLSL;
     const char* G = common::GLASS_GLSL;
@@ -296,7 +296,7 @@ bool SeaWorld::init() {
 // The world's meshes: the sandy bed (a grid denser near the well, wider far out, its cut face along the front), the
 // sea's surface (a grid lifted by the swell in its vertex shader), the water's cut face (a strip along the front), the
 // boats and a box for the cubes' shadows.
-void SeaWorld::buildMeshes() {
+void SeaRealm::buildMeshes() {
     auto upload = [](Mesh& m, const std::vector<float>& v, const std::vector<unsigned>& idx, const std::vector<int>& comps) {
         glGenVertexArrays(1, &m.vao);
         glGenBuffers(1, &m.vbo);
@@ -505,7 +505,7 @@ void SeaWorld::buildMeshes() {
     }
 }
 
-SeaWorld::~SeaWorld() {
+SeaRealm::~SeaRealm() {
     for (GLuint p : {progSky_, progSand_, progSurf_, progFront_, progBoat_, progDepth_, progPass_, progCube_, progLife_, progPart_, progCell_, progCreature_,
                      progSubBlur_, progSubComp_})
         glDeleteProgram(p);
@@ -526,7 +526,7 @@ SeaWorld::~SeaWorld() {
 // =====================================================================================================
 
 // The world's uniforms (SKY_GLSL, WORLD_GLSL).
-void SeaWorld::worldUniforms(GLuint p) {
+void SeaRealm::worldUniforms(GLuint p) {
     const float world = ctx.world();
     // the sun dimmed by the storm's overcast; the clouds heavier in a storm
     ctx.skyUniforms(p, 1.f - 0.45f * ctx.storm, ctx.pal.clouds + (0.92f - ctx.pal.clouds) * 0.85f * ctx.storm, 0.26f, 0.f);
@@ -547,7 +547,7 @@ void SeaWorld::worldUniforms(GLuint p) {
 }
 
 // The boats, one instanced draw per type (depthOnly: into the shadow map).
-void SeaWorld::drawBoats(bool depthOnly) {
+void SeaRealm::drawBoats(bool depthOnly) {
     if (boats_.empty()) return;
     glBindVertexArray(boatVao_);
     glBindBuffer(GL_ARRAY_BUFFER, meshInstVbo_);
@@ -581,7 +581,7 @@ void SeaWorld::drawBoats(bool depthOnly) {
 }
 
 // The thrown cubes as boxes (their shadows), each with the color of the light its water lets through, its fill.
-void SeaWorld::drawBoxes() {
+void SeaRealm::drawBoxes() {
     std::vector<float> inst;
     for (const Body& b : bodies_) {
         if (b.age < b.delay || b.fade > 0.6f || ctx.bare) continue;
@@ -599,7 +599,7 @@ void SeaWorld::drawBoxes() {
 
 // The life in the water this frame: each creature's place, its heading and how it is turned, its animation; the quads
 // of the lights (the deep's lights, the halos around the creatures' own).
-void SeaWorld::creatureInstances(CreatureDraw& d) const {
+void SeaRealm::creatureInstances(CreatureDraw& d) const {
     const float world = ctx.world(), S = seaLevel();
     auto put = [&](int t, const vec3& pos, const vec3& fx, const vec3& fy, float scale, float a, float seed, float anim, const vec3& col, float glow) {
         const mat4 m = model(pos, fx, fy, cross(fx, fy), scale);
@@ -684,7 +684,7 @@ void SeaWorld::creatureInstances(CreatureDraw& d) const {
 }
 
 // The creatures' meshes from `first` to `last`, one instanced draw each (the program bound).
-void SeaWorld::drawCreatures(const CreatureDraw& d, int first, int last) {
+void SeaRealm::drawCreatures(const CreatureDraw& d, int first, int last) {
     glBindVertexArray(creatureVao_);
     glBindBuffer(GL_ARRAY_BUFFER, creatureInstVbo_);
     for (int t = first; t <= last; t++) {
@@ -697,7 +697,7 @@ void SeaWorld::drawCreatures(const CreatureDraw& d, int first, int last) {
 // The fish, the anglerfish, the submarine and the jellyfish, soft in the water: drawn on their own at half the
 // resolution, blurred a little, laid over the world (premultiplied). Leaves the creature program bound (solid mode),
 // the depth test and its writes on, no blending.
-void SeaWorld::drawLifeBlurred(const CreatureDraw& d) {
+void SeaRealm::drawLifeBlurred(const CreatureDraw& d) {
     if (d.inst[M_FISH].empty() && d.inst[M_SUB].empty() && d.inst[M_ANGLER].empty() && d.inst[M_JELLY].empty()) return;
     const int w = std::max(1, ctx.width / 2), h = std::max(1, ctx.height / 2);
     if (subLayer_[0].w != w || subLayer_[0].h != h) {
@@ -749,7 +749,7 @@ void SeaWorld::drawLifeBlurred(const CreatureDraw& d) {
 
 // The sun's shadow map: the thrown cubes and the near boats on the sand around the well. Then, from the same view, the
 // light the cubes' water lets through (their colored shadows, brighter where it is focused; nothing through a boat).
-void SeaWorld::shadowPass() {
+void SeaRealm::shadowPass() {
     const vec3 L = ctx.keyDir();
     const vec3 c(0.f, -9.f, -14.f);
     const vec3 up = std::fabs(L.y) > 0.95f ? vec3(0, 0, 1) : vec3(0, 1, 0);
@@ -779,7 +779,7 @@ void SeaWorld::shadowPass() {
     glViewport(vp[0], vp[1], vp[2], vp[3]);
 }
 
-void SeaWorld::drawWorld() {
+void SeaRealm::drawWorld() {
     const float world = ctx.world();
     auto shadowUniforms = [&](GLuint p) {
         set1i(p, "uShadow", 5);
@@ -969,7 +969,7 @@ void SeaWorld::drawWorld() {
 // The lens in the sea's glass: smoky, darker than the world in every light (the variant's panel toward its deep sea),
 // the world half seen through it, darker still over the deep water; the sun's glare (faint for the moon and in
 // the storm), its rays.
-void SeaWorld::drawLens() {
+void SeaRealm::drawLens() {
     const Palette& pal = ctx.pal;
     Ctx::Lens l;
     l.deepY = seaLevel();
@@ -986,7 +986,7 @@ void SeaWorld::drawLens() {
 
 // How the world looks behind a point of the board plane (the HUD's ink): the sky above the horizon, the water's cut face
 // under the sea's level, the sand's cut face, the sea's surface seen from above.
-vec3 SeaWorld::behind(float bx, float by, float ndc) const {
+vec3 SeaRealm::behind(float bx, float by, float ndc) const {
     const float S = seaLevel();
     const Palette& pal = ctx.pal;
     vec3 c;
@@ -1004,7 +1004,7 @@ vec3 SeaWorld::behind(float bx, float by, float ndc) const {
 
 // The stack's cubes: full of the sea's water, under pressure, always over the dark glass of the well and the panels
 // (their water luminous, a bright reflection), whatever the light outside.
-void SeaWorld::cellUniforms(GLuint p) const {
+void SeaRealm::cellUniforms(GLuint p) const {
     set1f(p, "uBulge", 0.012f);
     set1f(p, "uTiltY", 0.27f);
     set1f(p, "uLightPanel", 0.f);

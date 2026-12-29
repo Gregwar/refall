@@ -201,7 +201,7 @@ void main() {
     dens += 0.45 * exp(min(d, 0.0) / 0.12) * cov;
     dens += 0.5 * tide;
     dens *= 0.88 + 0.24 * vnoise(nw * 14.0);
-    // the corner where the section and the universe are written stays quiet (fainter, no windows)
+    // the corner where the section and the world are written stays quiet (fainter, no windows)
     bool quiet = vW.x < uView.x - uView.z + 6.2 && vW.y < uView.y - uView.w + 4.2;
     // its color: the spectrum at its place on the screen, of the song's phase it was painted in, dark
     float u = (vW.x / uView.z) * 0.5 + 0.5;

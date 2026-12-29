@@ -10,7 +10,7 @@
 
 #include "mathutil.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 namespace shadow_storm {
 

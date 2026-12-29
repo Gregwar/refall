@@ -6,14 +6,14 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/architect/day.hpp"
-#include "universes/architect/site.hpp"
-#include "universes/architect/yard.hpp"
+#include "world.hpp"
+#include "worlds/architect/day.hpp"
+#include "worlds/architect/site.hpp"
+#include "worlds/architect/yard.hpp"
 
-class ArchitectUniverse : public Universe {
+class ArchitectWorld : public World {
 public:
-    ~ArchitectUniverse() override;
+    ~ArchitectWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -24,8 +24,8 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -65,7 +65,7 @@ private:
     void updateWorks(float dt, float workDt);
     float sinceThrow_ = 99.f, sink_ = 0.f;         // sink_: a new game, the works going back into the ground (0 .. 1)
     int siteLines_ = 0;                            // the rows the plan was made for
-    bool newSong_ = false;                         // another song in the same universe: a new site as soon as the picture is black
+    bool newSong_ = false;                         // another song in the same world: a new site as soon as the picture is black
     int lastLines_ = -1;
     float rowAcc_ = 0.f;                           // (test hook: the rows sent by themselves)
     float p_ = 0.f;                                // how far the works are, 0 .. 1 (the hour follows it)
@@ -147,8 +147,8 @@ private:
     GLuint blockVao_ = 0, blockVbo_ = 0;
     GLuint glowVao_ = 0, glowQuad_ = 0, glowVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
-    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
+    ugl::Target lowT_;  // the scene at its share of the resolution (sceneScale), resolved
     ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
     int wW_ = 1, wH_ = 1;
     GLuint shadowFbo_ = 0, shadowTex_ = 0;

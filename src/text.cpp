@@ -452,7 +452,7 @@ std::string thousands(long long n) {
     }
     return n < 0 ? "-" + o : o;
 }
-void splitUniverse(const std::string& s, std::string& name, std::string& variant) {
+void splitWorld(const std::string& s, std::string& name, std::string& variant) {
     const size_t dot = s.find("\xC2\xB7");
     auto trim = [](std::string t) {
         while (!t.empty() && t.back() == ' ') t.pop_back();

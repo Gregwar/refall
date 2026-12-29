@@ -168,7 +168,7 @@ if (PHP_SAPI === 'cli-server') {
     // (the saves and the songs kept on the device: asked not to be cleared when the browser runs short of space)
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     canvas.focus();
-    // (?args=...: the game's command line, for testing, e.g. ?args=--voyage-level 5 --universe NOTEPAD)
+    // (?args=...: the game's command line, for testing, e.g. ?args=--voyage-level 5 --world NOTEPAD)
     const args = new URLSearchParams(location.search).get("args");
     Module.callMain(args ? args.split(" ").filter((a) => a) : []);
     showPad();

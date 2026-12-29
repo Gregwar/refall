@@ -1,8 +1,8 @@
-#include "universes/pixel/blocks.hpp"
+#include "worlds/pixel/blocks.hpp"
 
 #include <algorithm>
 
-#include "universes/pixel/canvas.hpp"
+#include "worlds/pixel/canvas.hpp"
 
 namespace pixu {
 

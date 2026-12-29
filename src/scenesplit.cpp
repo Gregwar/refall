@@ -1,5 +1,5 @@
-#define WSPLIT_REAL_GL
-#include "worldsplit.hpp"
+#define SCENESPLIT_REAL_GL
+#include "scenesplit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,7 @@
 
 #include "ugl.hpp"
 
-namespace wsplit {
+namespace scenesplit {
 namespace {
 
 // ---- A recorded stream: each command a small copyable call in an arena, its data (uniform arrays, buffers) in another.
@@ -73,7 +73,7 @@ struct Track {
     std::unordered_map<GLuint, std::vector<Attrib>> vaos;
 };
 thread_local Track g_t;
-int g_pending = 0;                                         // the worlds being drawn over several frames
+int g_pending = 0;                                         // the scenes being drawn over several frames
 std::unordered_map<GLuint, uint64_t> g_touched;            // the buffers uploaded outside, and when
 uint64_t g_clock = 0;
 
@@ -310,10 +310,10 @@ void setTimers(bool on, void (*pause)()) {
 }
 
 // =====================================================================================================
-// A world
+// A scene
 // =====================================================================================================
 
-struct World::Impl {
+struct Scene::Impl {
     Stream s, late;
     int n = 1;
     bool pending = false;  // a drawing begun, not whole
@@ -349,7 +349,7 @@ struct World::Impl {
     void copyOut(const std::vector<const ugl::Target*>& made);
 };
 
-void World::Impl::plan() {
+void Scene::Impl::plan() {
     // the draws in a row of one program into one framebuffer, the key its program and how many such came before
     s.groups.clear();
     std::unordered_map<uint64_t, int> seen;
@@ -387,7 +387,7 @@ void World::Impl::plan() {
 }
 
 // What the dropped frames set up, before a new drawing (a buffer filled again since: only its last data).
-void World::Impl::runLate() {
+void Scene::Impl::runLate() {
     if (late.cmds.empty()) return;
     std::unordered_map<uint32_t, size_t> last;
     for (size_t i = 0; i < late.cmds.size(); i++)
@@ -408,7 +408,7 @@ void World::Impl::runLate() {
     glBindVertexArray(0);
 }
 
-void World::Impl::replay(bool whole) {
+void Scene::Impl::replay(bool whole) {
     const uint8_t* calls = s.calls.data();
     const uint8_t* data = s.data.data();
     auto run = [&](const Cmd& c) { c.run(calls + c.at, data); };
@@ -484,7 +484,7 @@ void World::Impl::replay(bool whole) {
     }
     close();
     left--;
-    // ---- the state as the world's drawing leaves it
+    // ---- the state as the scene's drawing leaves it
     if (cmd < s.cmds.size()) {
         std::unordered_map<uint64_t, size_t> last;
         for (size_t i = cmd; i < s.cmds.size(); i++)
@@ -497,7 +497,7 @@ void World::Impl::replay(bool whole) {
     }
 }
 
-void World::Impl::copyOut(const std::vector<const ugl::Target*>& made) {
+void Scene::Impl::copyOut(const std::vector<const ugl::Target*>& made) {
     GLint rd = 0, dr = 0;
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rd);
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &dr);
@@ -532,19 +532,19 @@ void World::Impl::copyOut(const std::vector<const ugl::Target*>& made) {
 Direct::Direct() : mode_((int)g_mode) { g_mode = M_OFF; }
 Direct::~Direct() { g_mode = (Mode)mode_; }
 
-World::World() : p_(new Impl) {}
-World::~World() {
+Scene::Scene() : p_(new Impl) {}
+Scene::~Scene() {
     reset();
     for (auto& o : p_->outs) o.copy.destroy();
     for (ugl::Target& t : p_->warped) t.destroy();
 }
 
-void World::reset() {
+void Scene::reset() {
     p_->setPending(false);
     p_->ready = false;
 }
 
-void World::begin(int n, double time) {
+void Scene::begin(int n, double time) {
     Impl& w = *p_;
     if (n < 1) n = 1;
     if (n == 1 || g_mode != M_OFF) { // (whole, straight)
@@ -568,7 +568,7 @@ void World::begin(int n, double time) {
     g_mode = M_RECORD;
 }
 
-void World::end(std::initializer_list<const ugl::Target*> made, const mat4* vp, const vec3* eye, float zFar) {
+void Scene::end(std::initializer_list<const ugl::Target*> made, const mat4* vp, const vec3* eye, float zFar) {
     Impl& w = *p_;
     if (!w.used) return;
     w.used = false;
@@ -606,7 +606,7 @@ void World::end(std::initializer_list<const ugl::Target*> made, const mat4* vp, 
             w.ready = true;
         }
     } else {
-        // (only the state as the world's drawing leaves it)
+        // (only the state as the scene's drawing leaves it)
         const size_t c0 = w.cmd;
         w.cmd = 0;
         const int p0 = w.part;
@@ -680,7 +680,7 @@ void World::end(std::initializer_list<const ugl::Target*> made, const mat4* vp, 
     static GLuint empty = 0;
     if (!empty) glGenVertexArrays(1, &empty);
     glBindVertexArray(empty);
-    // (all of them moved alike: their bloom with the world, by the first one's depth)
+    // (all of them moved alike: their bloom with the scene, by the first one's depth)
     w.warped.resize(w.outs.size());
     for (size_t i = 0; i < w.outs.size(); i++) {
         const ugl::Target& from = w.outs[i].copy;
@@ -707,14 +707,14 @@ void World::end(std::initializer_list<const ugl::Target*> made, const mat4* vp, 
     w.warpOn = true;
 }
 
-const ugl::Target& World::target(const ugl::Target& made) const {
+const ugl::Target& Scene::target(const ugl::Target& made) const {
     const Impl& w = *p_;
     if (w.n <= 1 || !w.ready) return made;
     for (size_t i = 0; i < w.outs.size(); i++)
         if (w.outs[i].tex == made.tex) return w.warpOn && i < w.warped.size() ? w.warped[i] : w.outs[i].copy;
     return made;
 }
-// The warp's program built and drawn once at the start (not at a split world's first frame, in play).
+// The warp's program built and drawn once at the start (not at a split scene's first frame, in play).
 void prebuild() {
     if (!g_warpProg) g_warpProg = ugl::program(ugl::FULLSCREEN_VS, WARP_FS, "world split warp");
     ugl::Target t;
@@ -743,8 +743,8 @@ void prebuild() {
     o.destroy();
 }
 
-GLuint World::tex(const ugl::Target& made) const { return target(made).tex; }
-GLuint World::depth(const ugl::Target& made) const {
+GLuint Scene::tex(const ugl::Target& made) const { return target(made).tex; }
+GLuint Scene::depth(const ugl::Target& made) const {
     const Impl& w = *p_;
     if (w.n <= 1 || !w.ready) return made.depthTex;
     for (const auto& o : w.outs)
@@ -969,4 +969,4 @@ MATRIX(UniformMatrix3fv, 9)
 MATRIX(UniformMatrix4fv, 16)
 #undef MATRIX
 
-} // namespace wsplit
+} // namespace scenesplit

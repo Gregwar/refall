@@ -1,7 +1,7 @@
 #pragma once
-// The title card of a break between songs: the new song's title and its universe, lettered by the host (the
-// same in every universe) on the black between two songs, then shrinking into their corners as the new universe
-// fades in, where the universe's own HUD takes them over.
+// The title card of a break between songs: the new song's title and its world, lettered by the host (the
+// same in every world) on the black between two songs, then shrinking into their corners as the new world
+// fades in, where the world's own HUD takes them over.
 #include <string>
 
 #include <glad/gl.h>

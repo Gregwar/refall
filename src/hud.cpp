@@ -10,10 +10,10 @@
 namespace {
 // Josefin Sans (SIL Open Font License, src/embed/OFL-JosefinSans.txt): the menu's family.
 const unsigned char HUD_LIGHT[] = {
-#include "universes/host/JosefinSans-Light.ttf.inc"
+#include "worlds/host/JosefinSans-Light.ttf.inc"
 };
 const unsigned char HUD_REGULAR[] = {
-#include "universes/host/JosefinSans-Regular.ttf.inc"
+#include "worlds/host/JosefinSans-Regular.ttf.inc"
 };
 
 float luma(const vec3& c) { return 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z; }
@@ -32,7 +32,7 @@ Style styleOf(HudRole r) {
     case HUD_TITLE: return {true, 1.05f, 0.02f, false, 1.f};
     case HUD_INFO: return {true, 0.8f, 0.24f, true, 0.9f};
     case HUD_SECTION: return {true, 0.9f, 0.32f, true, 1.f};
-    case HUD_UNIVERSE: return {true, 0.9f, 0.32f, true, 1.f};
+    case HUD_WORLD: return {true, 0.9f, 0.32f, true, 1.f};
     case HUD_LABEL: return {true, 0.68f, 0.32f, true, 1.f};
     case HUD_VALUE: return {true, 0.92f, 0.03f, false, 1.f};
     case HUD_NOTICE: return {true, 0.8f, 0.24f, true, 1.f};
@@ -52,7 +52,7 @@ namespace hud {
 bool unifiedFromEnv() {
     static const bool on = [] {
         const char* v = std::getenv("REFALL_HUD");
-        return !(v && std::strcmp(v, "universe") == 0);
+        return !(v && (std::strcmp(v, "world") == 0 || std::strcmp(v, "universe") == 0)); // ("universe": its old value)
     }();
     return on;
 }
@@ -65,7 +65,7 @@ vec3 accentFor(const vec3& acc, bool overDark) {
     if (!overDark && la > 0.25f) return acc * (0.25f / la);
     return acc;
 }
-// an ink kept on its side (a universe's pale ink a little too dim, its deep ink a little too light)
+// an ink kept on its side (a world's pale ink a little too dim, its deep ink a little too light)
 vec3 sideOf(const vec3& c, bool pale) {
     const float l = luma(c);
     if (pale && l < 0.7f) return lerp(c, vec3(1.f), saturate((0.7f - l) / std::max(0.05f, 1.f - l)));
@@ -98,14 +98,14 @@ void line(const HudText& h, const HudInk& ink, const Backdrop& back, text::Line&
     // their quiet lines still read, a fade still ends at 0; the others keep theirs (a dimmed choice in a menu says
     // it is not the one)
     const float a0 = saturate(h.alpha);
-    const bool corner = h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_SECTION || h.role == HUD_UNIVERSE;
+    const bool corner = h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_SECTION || h.role == HUD_WORLD;
     const bool lift = corner || h.role == HUD_LABEL || h.role == HUD_VALUE;
     const float q = 1.f - a0, kept = corner ? q * q * q * q * q : q * q * q;
     const float a = (lift ? 1.f - kept : a0) * st.opacity;
-    if (h.role == HUD_UNIVERSE) {
-        // the universe in Regular, its variant after a slash in Light, a little dimmer
+    if (h.role == HUD_WORLD) {
+        // the world in Regular, its variant after a slash in Light, a little dimmer
         std::string name, variant;
-        text::splitUniverse(h.text, name, variant);
+        text::splitWorld(h.text, name, variant);
         out.add(text::upper(name), regular, size, col, st.track, a);
         if (!variant.empty()) {
             out.add(" / ", light, size, col, 0.3f, a * 0.8f);

@@ -1,4 +1,4 @@
-// ISLANDS' small repeating textures, worked out once as the universe is made (mipmapped: what is finer than a pixel fades
+// ISLANDS' small repeating textures, worked out once as the world is made (mipmapped: what is finer than a pixel fades
 // into its mean, nothing shimmers far away): the noises, the sea's ripples and its foam, the forest's crowns seen from
 // above, the light's net under the water.
 #include <algorithm>
@@ -7,7 +7,7 @@
 
 #include <glad/gl.h>
 
-#include "universes/islands/world.hpp"
+#include "worlds/islands/archipelago.hpp"
 
 namespace isl {
 

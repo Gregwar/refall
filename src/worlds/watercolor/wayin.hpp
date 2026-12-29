@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universe.hpp"
+#include "world.hpp"
 
 class WayIn {
 public:

@@ -196,7 +196,7 @@ flat in vec4 vQuat, vE;
 flat in float vSeed, vMat, vTintK;
 out vec4 frag;
 uniform sampler2D uAO;
-uniform float uAoK; // the occlusion's pixels per this target's (a world at a share of the resolution under a sharp well)
+uniform float uAoK; // the occlusion's pixels per this target's (a scene at a share of the resolution under a sharp well)
 uniform vec3 uAmbTop, uAmbBot, uFillDir, uFillCol;
 uniform vec3 uEarly, uLate;      // the natural wood: earlywood, latewood (linear)
 uniform float uShadowK, uSheen, uClipZ, uClipY;

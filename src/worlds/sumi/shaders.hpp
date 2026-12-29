@@ -4,7 +4,7 @@
 // Color space: everything is authored and composed in display (sRGB) values, like pigments on paper.
 // Ink layers are drawn with a multiplicative blend (dst *= 1 - absorbance): overlapping inks darken
 // each other as real ink does, and the paper's fibers always show through a wash.
-// NOISE_GLSL is inserted after the #version line of every fragment shader (see SumiUniverse::compile).
+// NOISE_GLSL is inserted after the #version line of every fragment shader (see SumiWorld::compile).
 
 namespace sumi_shaders {
 
@@ -96,7 +96,7 @@ uniform float uDriftFar, uDriftMid, uDriftNear;
 uniform vec4 uLevel;      // level A, level B, wash front radius (world, <0: none), wash progress 0..1
 uniform float uImpact, uSeed;
 uniform vec2 uWell;       // board half extents
-uniform float uWorld;     // 1: the landscape, 0: bare paper (the bridge of a change of universe)
+uniform float uWorld;     // 1: the landscape, 0: bare paper (the bridge of a change of world)
 uniform vec3 uSkyCol;     // the peak's sky wash: its pigment, its density, the sun (center xy, radius)
 uniform float uSky;
 uniform vec3 uSun;
@@ -499,7 +499,7 @@ uniform sampler2D uScene;
 uniform float uAspect, uFade, uDim, uInvert, uInvFront;
 uniform vec2 uInvCenter;
 uniform vec3 uPaperCol, uLacquer, uIvory;
-uniform float uBridge;           // change of universe: 0 itself .. 1 the bridge
+uniform float uBridge;           // change of world: 0 itself .. 1 the bridge
 uniform vec3 uBridgeColor, uBridgeInk; // display values
 uniform float uNeg; // the variant itself is a negative (light ink on lacquer): slow motion then turns it to paper
 vec3 negative(vec3 c) {
@@ -528,7 +528,7 @@ void main() {
     inv = abs(uNeg - inv);
     col = mix(col, negative(col), inv);
     col *= 1.0 + (hash12(gl_FragCoord.xy + 0.5) - 0.5) * 0.025;
-    // The bridge (a change of universe): the paper turns to the bridge's color and the ink to its ink, by how
+    // The bridge (a change of world): the paper turns to the bridge's color and the ink to its ink, by how
     // inked each pixel is (the landscape is already gone, so what is left is the well, the stack and the HUD).
     if (uBridge > 0.0) {
         float flip = abs(uNeg - uInvert);

@@ -9,7 +9,7 @@
 
 #include "mathutil.hpp"
 
-namespace lib_world {
+namespace lib_scene {
 
 constexpr float BACK_Z = -4.5f, BACK_HALF = 3.4f;  // the back wall's inner face (half its width)
 constexpr float FRONT_X = 9.4f, FRONT_Z = 0.8f;    // where the angled walls end, cut, toward us
@@ -61,4 +61,4 @@ inline WallFrame wallAt(int side, float t) {
     return w;
 }
 
-} // namespace lib_world
+} // namespace lib_scene

@@ -4,12 +4,12 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/smoke/organ.hpp"
+#include "world.hpp"
+#include "worlds/smoke/organ.hpp"
 
-class SmokeUniverse : public Universe {
+class SmokeWorld : public World {
 public:
-    ~SmokeUniverse() override;
+    ~SmokeWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -128,7 +128,7 @@ private:
     struct Sweep { float y, t, dir; };
     std::vector<Sweep> sweeps_;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, over_ = 0.f, overFog_ = 0.f;

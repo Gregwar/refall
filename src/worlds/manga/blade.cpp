@@ -6,7 +6,7 @@
 #include <cstdlib>
 
 #include "layout.hpp"
-#include "universes/manga/manga.hpp"
+#include "worlds/manga/manga.hpp"
 
 using namespace manga;
 
@@ -20,7 +20,7 @@ float turnTo180(float a) { while (a > PI) a -= TAU; while (a < -PI) a += TAU; re
 // ------------------------------------------------------------------------------------------------- their flight
 
 // Where it goes next: a place beside the well, most of the time one of them near the row about to go, on either side.
-void MangaUniverse::aim(Beast& b, int self) {
+void MangaWorld::aim(Beast& b, int self) {
     const float W = viewH_.x, lo = W > 13.6f ? 14.2f : 6.8f, hi = std::max(lo + 0.6f, W > 13.6f ? W - 2.2f : W - 2.4f);
     const float top = layout::compact ? viewC_.y + viewH_.y - 1.f : 9.6f, foot = layout::compact ? viewC_.y - viewH_.y + 1.f : -9.6f;
     int low[2] = {0, 0}, all[2] = {0, 0};
@@ -50,7 +50,7 @@ void MangaUniverse::aim(Beast& b, int self) {
 }
 
 // A new one, from outside the page (or already there: scatter).
-void MangaUniverse::hatchBeast(int i, bool scatter) {
+void MangaWorld::hatchBeast(int i, bool scatter) {
     Beast& b = beasts_[i];
     b = Beast{};
     films_[i].fresh = true;
@@ -75,7 +75,7 @@ void MangaUniverse::hatchBeast(int i, bool scatter) {
     for (int j = 0; j < PEDE_N; j++) b.way[j] = b.p + V2{s * 0.42f * j, 0.f};
 }
 
-void MangaUniverse::fly(const Frame& f, float dt, float real, bool in) {
+void MangaWorld::fly(const Frame& f, float dt, float real, bool in) {
     worldDt_ = dt;
     // the row that will likely go next: the fullest of those whose gaps are open from above (several alike: their middle)
     {
@@ -200,7 +200,7 @@ void MangaUniverse::fly(const Frame& f, float dt, float real, bool in) {
 }
 
 // The great one's way: an ellipse round the well, in from the right, out by the top.
-manga::V2 MangaUniverse::greatAt(float th) const {
+manga::V2 MangaWorld::greatAt(float th) const {
     const float A = std::min(16.6f, viewH_.x - 4.4f), B = 8.3f;
     V2 p{A * std::cos(th) + 1.1f * std::sin(th * 2.3f + 1.f), B * std::sin(th) + 1.0f * std::sin(th * 1.7f) - 0.3f};
     const float a = std::max(0.f, 0.35f - th);
@@ -211,7 +211,7 @@ manga::V2 MangaUniverse::greatAt(float th) const {
 
 // ------------------------------------------------------------------------------------------------- the blade
 
-void MangaUniverse::clearCut(const std::vector<int>& rows) {
+void MangaWorld::clearCut(const std::vector<int>& rows) {
     if (rows.empty()) return;
     goneWay_ = -goneWay_;
     const bool great = rows.size() >= 4;
@@ -231,7 +231,7 @@ void MangaUniverse::clearCut(const std::vector<int>& rows) {
 }
 
 // The heights (pixels) of the blades that have just reached the height's x (pixels) this frame.
-int MangaUniverse::cutLines(float* y, float x) const {
+int MangaWorld::cutLines(float* y, float x) const {
     int n = 0;
     for (const Slash& s : slashes_) {
         if (!s.on || n >= 5 || s.t > 0.30f) continue;
@@ -242,7 +242,7 @@ int MangaUniverse::cutLines(float* y, float x) const {
     return n;
 }
 
-void MangaUniverse::slice(size_t from, const float* y, int n, const V2& vel, int way) {
+void MangaWorld::slice(size_t from, const float* y, int n, const V2& vel, int way) {
     for (int b = 0; b <= n; b++) shards_[b].clear();
     std::vector<vec4>& spans = spans_;
     spans.clear(); // x0, x1, line
@@ -321,7 +321,7 @@ void MangaUniverse::slice(size_t from, const float* y, int n, const V2& vel, int
     }
 }
 
-void MangaUniverse::drawPart(Part& p) {
+void MangaWorld::drawPart(Part& p) {
     // (the two halves slide along the cut, hold there, then come apart)
     const float sl = p.slide * (0.72f * easeOut((p.t - 0.05f) / 0.10f) + 0.28f * saturate(p.t / std::max(0.01f, p.hold)));
     const float open = saturate((p.t - p.hold) * 3.f), c = std::cos(p.ang), s = std::sin(p.ang);
@@ -369,7 +369,7 @@ void MangaUniverse::drawPart(Part& p) {
 }
 
 // A pose now and then, the picture going from the one before to it: what shows is a pose's time behind.
-template <class F> float MangaUniverse::pose(Film& f, F drawIt) {
+template <class F> float MangaWorld::pose(Film& f, F drawIt) {
     f.t += worldDt_;
     if (f.t >= POSE_S || f.fresh) {
         f.t = f.fresh ? POSE_S * 0.618f * (float)((&f - films_) * 5 % 8) / 8.f : // (each its turn)
@@ -392,12 +392,12 @@ template <class F> float MangaUniverse::pose(Film& f, F drawIt) {
     return clampf(f.t / POSE_S, 0.f, 1.f);
 }
 
-vec4 MangaUniverse::extent(const Film& f, float m) const {
+vec4 MangaWorld::extent(const Film& f, float m) const {
     const vec4 &a = f.box[f.cur ^ 1], &b = f.box[f.cur];
     return vec4(lerpf(a.x, b.x, m), lerpf(a.y, b.y, m), lerpf(a.z, b.z, m), lerpf(a.w, b.w, m));
 }
 
-void MangaUniverse::still(const Film& f, float m) {
+void MangaWorld::still(const Film& f, float m) {
     const std::vector<Vert> &a = f.v[f.cur ^ 1], &b = f.v[f.cur];
     const size_t n = verts_.size();
     verts_.insert(verts_.end(), b.begin(), b.end());
@@ -405,7 +405,7 @@ void MangaUniverse::still(const Film& f, float m) {
 }
 
 // All of them, the far ones first, over the page's drawings and under the clean paper of the game's panels.
-void MangaUniverse::monsters() {
+void MangaWorld::monsters() {
     clip_ = OPEN;
     for (int e = 0; e < 4; e++) { clipEq_[OPEN - 1][e][0] = clipEq_[OPEN - 1][e][1] = 0.f; clipEq_[OPEN - 1][e][2] = 9.f; }
     stage_[OPEN - 1] = std::min(setup_ < 1.f ? saturate((setup_ - 0.4f) * 1.8f) : 1.f, 1.f - ease((teardown_ - 0.1f) / 0.6f));
@@ -523,7 +523,7 @@ void MangaUniverse::monsters() {
 
 // The strokes themselves: a blade of white light edged with ink, tapering, then the thread it leaves. Beside the well at
 // its full width, over the well inside the row alone and no longer than the row stands.
-void MangaUniverse::slash(bool well) {
+void MangaWorld::slash(bool well) {
     const bool night = ugl::luma(K(PAPER)) < 0.4f;
     const vec3 dark = night ? vec3(0.02f, 0.03f, 0.07f) : K(INK), light = night ? vec3(0.93f, 0.96f, 1.f) : vec3(1.f);
     const float W = viewH_.x + 1.5f;

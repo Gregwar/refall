@@ -16,7 +16,7 @@
 // The drop recomposes the poster at a stroke, its sheet unchanged: on the hit and on every bar after it all the forms jump
 // at once into the next composition, turning over in the air (half a second, a little too far and back); between two
 // jumps they swell on each beat and swing one way, then the other.
-#include "universes/bauhaus/bauhaus.hpp"
+#include "worlds/bauhaus/bauhaus.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -26,16 +26,16 @@
 #include <memory>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/bauhaus/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/bauhaus/shaders.hpp"
 
 namespace {
 
 const unsigned char FONT_MED[] = {
-#include "universes/bauhaus/Outfit-Medium.ttf.inc"
+#include "worlds/bauhaus/Outfit-Medium.ttf.inc"
 };
 const unsigned char FONT_LIGHT[] = {
-#include "universes/bauhaus/Outfit-Light.ttf.inc"
+#include "worlds/bauhaus/Outfit-Light.ttf.inc"
 };
 
 namespace shaders = bauhaus_shaders;
@@ -48,7 +48,7 @@ using ugl::set4f;
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 constexpr float RAD = PI / 180.f;
 
-#include "universes/bauhaus/compositions.hpp"
+#include "worlds/bauhaus/compositions.hpp"
 
 // The gutter around a piece (board units, each side), the clear's slide (seconds).
 constexpr float GAP = 0.055f;
@@ -160,7 +160,7 @@ std::vector<unsigned char> makePulp() {
 // Setup
 // =====================================================================================================
 
-bool BauhausUniverse::init(int width, int height) {
+bool BauhausWorld::init(int width, int height) {
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "bauhaus shapes");
     const std::string common = shaders::CARD_COMMON, paper = shaders::PAPER, version = "#version 330 core\n";
     progComp_ = ugl::program(ugl::FULLSCREEN_VS, (version + paper + shaders::COMP_FS).c_str(), "bauhaus composite");
@@ -228,7 +228,7 @@ bool BauhausUniverse::init(int width, int height) {
 }
 
 
-void BauhausUniverse::resize(int width, int height) {
+void BauhausWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -252,7 +252,7 @@ void BauhausUniverse::resize(int width, int height) {
     if (bar_ > -1000) compose(bar_, 0.f, true);
 }
 
-BauhausUniverse::~BauhausUniverse() {
+BauhausWorld::~BauhausWorld() {
     posterT_.destroy();
     for (GLuint p : {progShape_, progComp_, progCard_, progShadow_}) glDeleteProgram(p);
     for (GLuint v : {shapeVao_, cubeVao_, quadVao_}) glDeleteVertexArrays(1, &v);
@@ -266,7 +266,7 @@ BauhausUniverse::~BauhausUniverse() {
 // =====================================================================================================
 
 
-void BauhausUniverse::setSong(const SongLook& t, float seconds) {
+void BauhausWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % LOOK_COUNT;
     else {
@@ -286,7 +286,7 @@ void BauhausUniverse::setSong(const SongLook& t, float seconds) {
     bar_ = -1000; // recompose on the next frame
 }
 
-void BauhausUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void BauhausWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     (void)impact;
     level = std::clamp(level, 0, 2);
@@ -305,9 +305,9 @@ void BauhausUniverse::setLevel(int level, float energy, float seconds, float imp
 }
 
 
-vec2 BauhausUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 BauhausWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints BauhausUniverse::hints() const {
+TransitionHints BauhausWorld::hints() const {
     const Look& V = LOOKS[variant_];
     TransitionHints h;
     h.background = ugl::toLinear(hex(V.sheet));
@@ -327,7 +327,7 @@ TransitionHints BauhausUniverse::hints() const {
 // Keeps the pieces' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
 // Each cell's piece, as the game has it (its serial, moving with the cell): a stack replaced at once is never read with the
 // pieces of the one before. A cell without one is a piece alone (kept apart from the serials: below 0).
-void BauhausUniverse::syncIds(const Game& g) {
+void BauhausWorld::syncIds(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -335,7 +335,7 @@ void BauhausUniverse::syncIds(const Game& g) {
         }
 }
 
-void BauhausUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void BauhausWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -434,11 +434,11 @@ void BauhausUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // =====================================================================================================
 
 
-vec2 BauhausUniverse::px(float x, float y) const {
+vec2 BauhausWorld::px(float x, float y) const {
     return {(x - viewC_.x) * unitPx_ + width_ * 0.5f, height_ * 0.5f - (y - viewC_.y) * unitPx_};
 }
 
-void BauhausUniverse::shape(Kind kind, float cx, float cy, float hx, float hy, float rot, const vec3& c, float a,
+void BauhausWorld::shape(Kind kind, float cx, float cy, float hx, float hy, float rot, const vec3& c, float a,
                             float p1, float p2, float p3, const float* clip, float p4) {
     if (a <= 0.002f || hx <= 0.05f || hy <= 0.05f) return;
     Shape s{{cx, cy, hx, hy}, {c.x, c.y, c.z, a}, {(float)kind, rot, p1, p2}, {p3, p4, 0, 0},
@@ -446,12 +446,12 @@ void BauhausUniverse::shape(Kind kind, float cx, float cy, float hx, float hy, f
     shapes_.push_back(s);
 }
 
-void BauhausUniverse::rectPx(float x0, float y0, float x1, float y1, const vec3& c, float a, const float* clip) {
+void BauhausWorld::rectPx(float x0, float y0, float x1, float y1, const vec3& c, float a, const float* clip) {
     if (x1 <= x0 || y1 <= y0) return;
     shape(K_BOX, 0.5f * (x0 + x1), 0.5f * (y0 + y1), 0.5f * (x1 - x0), 0.5f * (y1 - y0), 0.f, c, a, 0.f, 0.f, 0.f, clip);
 }
 
-void BauhausUniverse::flushShapes() {
+void BauhausWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -477,7 +477,7 @@ float reachOf(FormKind k, float s, float s2) { return k == BOX || k == TRI ? std
 // A place designed on the 16:9 sheet, on this one: the zones stretched to the screen's, the forms' sizes kept in
 // proportion. On a screen held upright the strip lies across: the design's right is above it, its left below. `flip`: the
 // composition upside down.
-BauhausUniverse::Form BauhausUniverse::place(float x, float y, float s, float s2, float rotDeg, bool flip) const {
+BauhausWorld::Form BauhausWorld::place(float x, float y, float s, float s2, float rotDeg, bool flip) const {
     Form f;
     if (flip) { y = -y; rotDeg = 180.f - rotDeg; }
     f.x = std::fabs(x) <= STRIP_W ? x : std::copysign(STRIP_W + (std::fabs(x) - STRIP_W) * zoneK_, x);
@@ -495,7 +495,7 @@ BauhausUniverse::Form BauhausUniverse::place(float x, float y, float s, float s2
 
 // Where a form goes when the composition leaves it out: under the strip, on its side (a line that crosses the poster
 // draws itself in).
-BauhausUniverse::Form BauhausUniverse::parked(int slot, const Form& at) const {
+BauhausWorld::Form BauhausWorld::parked(int slot, const Form& at) const {
     Form f = at;
     f.on = false;
     const FormKind k = LOOKS[variant_].slot[slot].kind;
@@ -508,7 +508,7 @@ BauhausUniverse::Form BauhausUniverse::parked(int slot, const Form& at) const {
 
 // The composition of this bar: one of the variant's four, or one of them upside down; the next every eight bars.
 // Its forms leave one after the other; on the bars between, some turn by a notch or slide a little.
-void BauhausUniverse::compose(long bar, float dur, bool instant, bool jump) {
+void BauhausWorld::compose(long bar, float dur, bool instant, bool jump) {
     const Look& V = LOOKS[variant_];
     const int period = 8;
     const long era = (long)std::floor((double)bar / period) * period + period;
@@ -549,7 +549,7 @@ void BauhausUniverse::compose(long bar, float dur, bool instant, bool jump) {
 
 // The forms that go from one side of the sheet to the other: how much of the way they are wholly under the strip, the
 // layers of one form alike.
-void BauhausUniverse::crossings() {
+void BauhausWorld::crossings() {
     const Look& V = LOOKS[variant_];
     auto across = [&](const Form& f) { return upright_ ? f.y : f.x; };
     auto reach = [&](int i) {
@@ -571,7 +571,7 @@ void BauhausUniverse::crossings() {
     }
 }
 
-void BauhausUniverse::setTarget(int slot, const Form& target, float dur, float wait, bool instant) {
+void BauhausWorld::setTarget(int slot, const Form& target, float dur, float wait, bool instant) {
     Element& e = el_[slot];
     const FormKind kind = LOOKS[variant_].slot[slot].kind;
     Form to = target;
@@ -596,13 +596,13 @@ void BauhausUniverse::setTarget(int slot, const Form& target, float dur, float w
     e.snap = false;
 }
 
-bool BauhausUniverse::settled() const {
+bool BauhausWorld::settled() const {
     for (const Element& e : el_)
         if (e.t < 1.f) return false;
     return true;
 }
 
-void BauhausUniverse::updateElements(float dt) {
+void BauhausWorld::updateElements(float dt) {
     for (Element& e : el_) {
         if (e.t >= 1.f) { e.cur = e.to; continue; }
         if (e.wait > 0.f) { e.wait -= dt; continue; }
@@ -621,7 +621,7 @@ void BauhausUniverse::updateElements(float dt) {
 }
 
 // Every form's card: on the sheet at its height, lifted a little while it moves, high as it jumps in a drop.
-void BauhausUniverse::buildCards() {
+void BauhausWorld::buildCards() {
     const Look& V = LOOKS[variant_];
     cards_.clear();
     const float D = camDist_;
@@ -712,14 +712,14 @@ void BauhausUniverse::buildCards() {
     std::stable_sort(cards_.begin(), cards_.end(), [](const Card& a, const Card& b) { return a.c.z < b.c.z; });
 }
 
-void BauhausUniverse::setLight(GLuint p) {
+void BauhausWorld::setLight(GLuint p) {
     set3f(p, "uLight", lamp_);
     set3f(p, "uLit", lit_);
 }
 
 // The poster (into posterT_, its alpha the forms): each card from the lowest up, its shadow multiplying what lies under it
 // (on a plane just under the card), then the card itself, ray-cast in its box.
-void BauhausUniverse::drawPoster() {
+void BauhausWorld::drawPoster() {
     const Look& V = LOOKS[variant_];
     const bool dark = ugl::luma(hex(V.sheet)) < 0.4f;
     const vec3 shade = dark ? vec3(0.4f, 0.4f, 0.42f) : vec3(0.42f, 0.4f, 0.47f);
@@ -812,7 +812,7 @@ void BauhausUniverse::drawPoster() {
 // =====================================================================================================
 
 
-vec3 BauhausUniverse::pieceColor(int type) const {
+vec3 BauhausWorld::pieceColor(int type) const {
     const Look& V = LOOKS[variant_];
     vec3 c = hex(V.piece[std::clamp(type, 0, 6)]);
     // on the photogram's dark ground the darkest piece turns pale
@@ -824,7 +824,7 @@ vec3 BauhausUniverse::pieceColor(int type) const {
 // outline the piece's; bounds snapped to pixels so the cells of a piece meet without
 // a seam. mask bits: 1 left, 2 right, 4 below, 8 above, 16 below-left, 32 below-right, 64 above-left, 128 above-right.
 // round > 0 turns a lone cell toward a disc.
-void BauhausUniverse::drawCell(float x, float y, float half, int m, const vec3& c, float a, float round, const float* clip) {
+void BauhausWorld::drawCell(float x, float y, float half, int m, const vec3& c, float a, float round, const float* clip) {
     vec2 p0 = px(x - half, y + half), p1 = px(x + half, y - half);
     p0 = vec2{std::round(p0.x), std::round(p0.y)};
     p1 = vec2{std::round(p1.x), std::round(p1.y)};
@@ -837,7 +837,7 @@ void BauhausUniverse::drawCell(float x, float y, float half, int m, const vec3& 
     shape(K_CELL, 0.5f * (p0.x + p1.x), 0.5f * (p0.y + p1.y), 0.5f * (p1.x - p0.x), 0.5f * (p1.y - p0.y), 0.f, c, a, (float)m, g, 0.f, clip);
 }
 
-void BauhausUniverse::drawBoard(const Game& g) {
+void BauhausWorld::drawBoard(const Game& g) {
     const float br = saturate(bridge_.amount);
     const vec3 bInk = ugl::toSrgb(bridge_.ink);
     const float bk = smoothstepf(0.f, 1.f, br);
@@ -1002,7 +1002,7 @@ float hudCap(const HudText& h) { return h.scale * 12.f * (h.role == HUD_SECTION 
 
 // The panels and the small forms before the section (a disc in the signature color) and each label (a square, a
 // disc, a triangle in the primaries), placed by the lines as the host letters them (hudLine).
-void BauhausUniverse::drawHud(const Frame& f) {
+void BauhausWorld::drawHud(const Frame& f) {
     const Look& V = LOOKS[variant_];
     const vec3 ground = ground_, accent = hex(V.pal[V.accent]);
     const float vis = 1.f - smoothstepf(0.3f, 0.8f, bridge_.amount);
@@ -1040,7 +1040,7 @@ void BauhausUniverse::drawHud(const Frame& f) {
 
 // Outfit on the paper, lowercase in the Bauhaus manner: labels light and spaced, values medium, the section in the
 // signature color; plain ink, no effect (print on paper). The sizes are cap heights, the spacing in caps.
-void BauhausUniverse::hudLine(const HudText& h, text::Line& out) {
+void BauhausWorld::hudLine(const HudText& h, text::Line& out) {
     const Look& V = LOOKS[variant_];
     text::Font* med = text::font(FONT_MED);
     text::Font* light = text::font(FONT_LIGHT);
@@ -1055,7 +1055,7 @@ void BauhausUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(light, text::lower(h.text), base * 0.55f, 0.06f, ink, saturate(0.35f + h.alpha * 1.4f) * vis, base * 0.1f); break;
+    case HUD_WORLD: put(light, text::lower(h.text), base * 0.55f, 0.06f, ink, saturate(0.35f + h.alpha * 1.4f) * vis, base * 0.1f); break;
     case HUD_SECTION: put(med, text::lower(h.text), hudCap(h), 0.04f, accent, saturate(0.4f + h.alpha * 1.5f) * vis, base * 0.05f); break;
     case HUD_TITLE: put(med, text::lower(h.text), base * 0.62f, 0.f, ink, saturate(h.alpha * 1.6f) * vis, base * 0.02f); break;
     case HUD_INFO: put(light, text::lower(h.text), base * 0.5f, 0.05f, ink, saturate(alpha * 1.3f) * 0.85f, base * 0.1f); break;
@@ -1078,7 +1078,7 @@ void BauhausUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void BauhausUniverse::render(const Frame& f, GLuint fbo) {
+void BauhausWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1204,14 +1204,14 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
     set2f(progComp_, "uViewC", viewC_.x, viewC_.y);
     set1f(progComp_, "uUnitPx", unitPx_);
     set1f(progComp_, "uGrain", 1.f - saturate(bridge_.amount));
-    // a long title (or the universe's name on a narrow screen) running on over the band: its corner cut out for it
+    // a long title (or the world's name on a narrow screen) running on over the band: its corner cut out for it
     if (!bare_) {
         float want[2] = {-STRIP_W, -STRIP_W};
         const float x0 = px(-STRIP_W, 0.f).x, pad = 0.35f;
         for (size_t i = 0; f.hudBoxes && !upright_ && i < f.hud.size() && i < f.hudBoxes->size(); i++) {
             const HudText& h = f.hud[i];
             const vec4& b = (*f.hudBoxes)[i];
-            if (h.text.empty() || (h.role != HUD_TITLE && h.role != HUD_INFO && h.role != HUD_SECTION && h.role != HUD_UNIVERSE)) continue;
+            if (h.text.empty() || (h.role != HUD_TITLE && h.role != HUD_INFO && h.role != HUD_SECTION && h.role != HUD_WORLD)) continue;
             if (b.x > x0 || b.z < x0 - pad * unitPx_) continue;
             const float right = std::min(-5.4f, viewC_.x + (b.z - width_ * 0.5f) / unitPx_ + pad);
             const float top = viewC_.y + (height_ * 0.5f - b.y) / unitPx_ + pad, foot = viewC_.y + (height_ * 0.5f - b.w) / unitPx_ - pad;
@@ -1251,10 +1251,10 @@ void BauhausUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_bauhaus() {
-    static const UniverseEntry e{
+const WorldEntry& world_bauhaus() {
+    static const WorldEntry e{
         "BAUHAUS", "a Bauhaus poster: great discs, squares, wedges and bars cut out of thick colored paper, moving from one composition to the next; on the drop the whole poster recomposes at a stroke on every bar, its forms jumping and turning over, swinging on the beats",
-        [] { return std::unique_ptr<Universe>(new BauhausUniverse()); },
+        [] { return std::unique_ptr<World>(new BauhausWorld()); },
         // Graphic and clean, it suits most songs, rhythmic and bright ones best.
         [](const SongLook& l) { return 0.8f + 0.2f * l.density + 0.1f * l.brightness; },
         [] {

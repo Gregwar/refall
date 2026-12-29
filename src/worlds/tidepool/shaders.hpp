@@ -448,7 +448,7 @@ vec4 orb(vec2 q, vec2 c, float R, vec3 tint, float px) {
 // stage's start, 1/16 at its end): an opaque background `bg` and its things `obj` (premultiplied, over the
 // background), all of a fixed size in the world, so that zooming in makes every one of them grow and stream out
 // from the focus. `host`: where the next stage's things may be seen (the pool's water, the diatom's pores).
-struct World { vec3 bg; vec4 obj; float host; };
+struct StageLook { vec3 bg; vec4 obj; float host; };
 
 // A scatter of things on a grid of cells `C` wide: the cell's id and the thing's center (in the stage's units).
 // (cells under a pixel and a half: what they hold would only shimmer under the pixel; left out)
@@ -463,8 +463,8 @@ struct World { vec3 bg; vec4 obj; float host; };
 #define END_SCATTER }
 
 // ---- 6. the rock pool at low tide
-World stagePool(vec2 q, float px) {
-    World W;
+StageLook stagePool(vec2 q, float px) {
+    StageLook W;
     float t = gT;
     float level = 0.4 + 0.012 * uTide * uTideAmp + 0.04 * uWave.y * bump(uWave.x - 3.0, 2.2);
     float e = max(px * 1.5, 0.004);
@@ -549,8 +549,8 @@ vec4 barnacleAt(vec2 q, vec2 c, float R, float seed, float px) {
     float sh = fillA(length(d - vec2(0.18, -0.22)) - 1.12, pw * 3.0 + 0.25) * 0.4;
     return over(layerC(bc, body), vec4(0.0, 0.0, 0.0, sh));
 }
-World stageFloor(vec2 q, float px) {
-    World W;
+StageLook stageFloor(vec2 q, float px) {
+    StageLook W;
     float t = gT;
     float wave = uWave.y * bump(uWave.x - 3.0, 2.2);
     // the bed: sand and gravel, and stones (cells of a coarse Voronoi) standing out of it (as the next stage, before
@@ -693,8 +693,8 @@ vec4 frustule(vec2 q, float R, float px, out float poreMask) {
     o.rgb += uLight * 0.12 * exp(-sq((r - R) / (R * 0.06))) * (1.0 - alpha);
     return o;
 }
-World stagePlankton(vec2 q, float px) {
-    World W;
+StageLook stagePlankton(vec2 q, float px) {
+    StageLook W;
     float t = gT;
     // luminous water, lit from above left, clouds of fine matter
     vec3 col = mix(uWater, uShallow, 0.5 + 0.12 * sin(q.x * 0.7 + q.y * 0.9 + 1.0));
@@ -741,8 +741,8 @@ World stagePlankton(vec2 q, float px) {
 }
 
 // ---- 9. one diatom, a jewel of glass among others, the living cell glowing through its pores
-World stageDiatom(vec2 q, float px) {
-    World W;
+StageLook stageDiatom(vec2 q, float px) {
+    StageLook W;
     float t = gT;
     vec3 col = mix(uWater, uShallow, 0.5 + 0.12 * sin(q.x * 0.7 / 16.0 + q.y * 0.9 / 16.0 + 1.0));
     col *= 0.92 + 0.1 * fbm(q * 0.3 + t * 0.02);
@@ -767,8 +767,8 @@ World stageDiatom(vec2 q, float px) {
     return W;
 }
 // ---- 10. the living cell: cytoplasm streaming
-World stageCell(vec2 q0, float px) {
-    World W;
+StageLook stageCell(vec2 q0, float px) {
+    StageLook W;
     float t = gT;
     // (a constant pace: a pace that follows the music, multiplied by the clock, would make the stream jump)
     float sp = 0.035;
@@ -809,8 +809,8 @@ World stageCell(vec2 q0, float px) {
 }
 
 // ---- 11. molecules jostling
-World stageMolecules(vec2 q, float px) {
-    World W;
+StageLook stageMolecules(vec2 q, float px) {
+    StageLook W;
     float t = gT;
     float jit = 0.5 + 0.5 * uTideAmp * (0.7 + 0.3 * uTide) + 0.2 * uKick;
     vec3 col = mix(uDeep, uWater, 0.32 + 0.1 * fbm(q * 0.7));
@@ -871,8 +871,8 @@ R"(        m = over(orb(q, h2p, R * 0.6, mix(uCool, uLight, 0.3), px), m);
 }
 
 // ---- 12. the atom: breathing orbital clouds, drawn as contours of light
-World stageAtom(vec2 q, float px) {
-    World W;
+StageLook stageAtom(vec2 q, float px) {
+    StageLook W;
     float t = gT;
     float r = length(q);
     float th = atan(q.y, q.x);
@@ -916,8 +916,8 @@ World stageAtom(vec2 q, float px) {
 }
 
 // ---- 13. inside the nucleus: quantum foam
-World stageFoam(vec2 q, float px) {
-    World W;
+StageLook stageFoam(vec2 q, float px) {
+    StageLook W;
     float t = gT;
     float r = length(q);
     float boil = 0.08;                 // (constant: it multiplies the clock)
@@ -971,8 +971,8 @@ World stageFoam(vec2 q, float px) {
 }
 
 // ---- 14. strings, ringing with the music, on a fabric that ripples like a pool
-World stageStrings(vec2 q, float px) {
-    World W;
+StageLook stageStrings(vec2 q, float px) {
+    StageLook W;
     float t = gT;
     vec3 col = mix(uDeep, uWater, 0.3);
     // ripples from a few sources, interfering
@@ -1451,8 +1451,8 @@ vec4 moon(vec2 q, float px, vec3 L) {
 }
 
 // ---- 0. the universe: the cosmic web, galaxies strung along its filaments, a cluster at the focus
-World stageWeb(vec2 q, float px) {
-    World W;
+StageLook stageWeb(vec2 q, float px) {
+    StageLook W;
     // (deep in the strings, the whole universe is a knot of light at the focus that opens as it comes: past a
     // ten-thousandth of it, not worked out)
     float knot = gNext > 0.5 ? exp(-dot(q, q) / sq(mix(1.0, 40.0, uTau * uTau))) : 1.0;
@@ -1463,16 +1463,16 @@ World stageWeb(vec2 q, float px) {
     return W;
 }
 // ---- 1. a galaxy among its neighbours
-World stageGalaxy(vec2 q, float px) {
-    World W;
+StageLook stageGalaxy(vec2 q, float px) {
+    StageLook W;
     W.bg = spaceBg() + (gWantBg > 0.5 ? webLight(up(q), px * 0.0625, true) : vec3(0.0));
     W.obj = vec4(heroGalaxy(q, px), 0.0);
     W.host = 1.0;
     return W;
 }
 // ---- 2. a star, in an arm of the galaxy, by a nebula
-World stageStar(vec2 q, float px) {
-    World W;
+StageLook stageStar(vec2 q, float px) {
+    StageLook W;
     W.bg = spaceBg();
     if (gWantBg > 0.5) W.bg += heroGalaxy(up(q), px * 0.0625);      // (the web's glow is all resolved by now)
     W.obj = starSystem(q, px);
@@ -1480,8 +1480,8 @@ World stageStar(vec2 q, float px) {
     return W;
 }
 // ---- 3. the planet, its moon
-World stagePlanet(vec2 q, float px) {
-    World W;
+StageLook stagePlanet(vec2 q, float px) {
+    StageLook W;
     W.bg = spaceBg();
     if (gWantBg > 0.5) W.bg += heroGalaxy(up(up(q)), px / 256.0) + starSystem(up(q), px * 0.0625).rgb;
     vec3 L = sunL();
@@ -1497,16 +1497,16 @@ World stagePlanet(vec2 q, float px) {
     return W;
 }
 // ---- 4. the coast, from high above
-World stageCoast(vec2 q, float px) {
-    World W;
+StageLook stageCoast(vec2 q, float px) {
+    StageLook W;
     W.bg = gWantBg > 0.5 ? planetSurface(up(q), px * 0.0625) : vec3(0.0);
     W.obj = vec4(0.0);
     W.host = 1.0;
     return W;
 }
 // ---- 5. the shore: rocks by the sea, tide pools in them, the one at the focus the very rock pool of the next stage
-World stageShore(vec2 q, float px) {
-    World W;
+StageLook stageShore(vec2 q, float px) {
+    StageLook W;
     W.bg = gWantBg > 0.5 ? planetSurface(up(up(q)), px / 256.0) : vec3(0.0);
     W.obj = vec4(0.0);
     vec2 qd = down(q);
@@ -1519,7 +1519,7 @@ World stageShore(vec2 q, float px) {
     if (inPool > 0.0) {
         float t0 = gT;
         gT = gTn;
-        World P = stagePool(qd, px * 16.0);
+        StageLook P = stagePool(qd, px * 16.0);
         gT = t0;
         float m = 1.0 - smoothstep(2.6, 4.2, rr);
         W.obj = vec4(P.bg * m, m);
@@ -1528,7 +1528,7 @@ World stageShore(vec2 q, float px) {
     return W;
 }
 
-World stage(int s, vec2 q, float px) {
+StageLook stage(int s, vec2 q, float px) {
 #ifdef ONLY_STAGE
     // (a program of its own for each stage: only its own stage called, the others' code never compiled into it: the
     // web's driver took seconds over each of the thirty programs with all fifteen stages in, see worldPass)
@@ -1646,7 +1646,7 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
     gWantBg = !nextPass || uTau > 0.0 ? 1.0 : 0.0;
     gTop = 1.0;
     vec4 L = nextPass ? L1 : L0;
-    World A = stage(int(L.x + 0.5), rot(L.w) * p * L.z, (uPxP + blurP) * L.z);
+    StageLook A = stage(int(L.x + 0.5), rot(L.w) * p * L.z, (uPxP + blurP) * L.z);
     if (nextPass) {
         frag = A.obj;
         fragBg = vec4(A.bg, 1.0);
@@ -1654,7 +1654,7 @@ R"(        vec4 cr = i == 0 ? vec4(-11.2, -6.8, -6.0, 10.4) : vec4(6.0, -3.6, 11
     }
     fragBg = vec4(0.0);
     gTop = 0.0;
-    World B = World(vec3(0.0), vec4(0.0), 0.0);
+    StageLook B = StageLook(vec3(0.0), vec4(0.0), 0.0);
     if (uHaveNext > 0.5) {
         B.obj = texelFetch(uNextObj, ivec2(gl_FragCoord.xy), 0);
         B.bg = texelFetch(uNextBg, ivec2(gl_FragCoord.xy), 0).rgb;

@@ -40,9 +40,9 @@ scenes.jsonl with what reproduces each scene), threads.json (the threads and the
 message, appended, for later processing).
 Needs a built refall (build/refall).
 
-With universes, a scene "code" is a universe and its variant ("VECTOR:MONARCH", as refall --universe
+With worlds, a scene "code" is a world and its variant ("VECTOR:MONARCH", as refall --world
 takes it); "scene" is its label ("VECTOR · MONARCH"). Old threads keep their old scene codes, which the
-current binaries no longer understand (re-rendering those falls back to a random universe).
+current binaries no longer understand (re-rendering those falls back to a random world).
 """
 import argparse
 import concurrent.futures
@@ -348,7 +348,7 @@ def cmd_suggest(args):
     tmp_before, tmp_after = os.path.join(folder, f"in-{tag}-a.png"), os.path.join(folder, f"in-{tag}-b.png")
     # the same song, seed and level before and after: only the branch's change differs
     seed = random.getrandbits(63) | 1
-    cmd = [GAME, "--hidden", "--mute", "--size", args.size, "--seed", str(seed), "--universe", args.code,
+    cmd = [GAME, "--hidden", "--mute", "--size", args.size, "--seed", str(seed), "--world", args.code,
            "--review-shot", tmp_before, "--review-level", str(args.level), songs[0][2]]
     info = run_snapshot(cmd)
     after_cmd = [args.after_bin] + cmd[1:]

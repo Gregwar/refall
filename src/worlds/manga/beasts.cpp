@@ -7,7 +7,7 @@
 #include <cmath>
 
 #include "layout.hpp"
-#include "universes/manga/manga.hpp"
+#include "worlds/manga/manga.hpp"
 
 using namespace manga;
 
@@ -22,7 +22,7 @@ constexpr unsigned BLACK = 0x1a1722, SHEEN = 0x5a5478, BONE = 0xf4ecd8, BONED = 
 
 // ------------------------------------------------------------------------------------------------- the stencils
 // Outlines that keep their shape: their curves and triangles worked out once.
-void MangaUniverse::makeStencils() {
+void MangaWorld::makeStencils() {
     auto add = [&](Sten id, const Pts& p, const char* corners, int n = 5) {
         Stencil& s = stencils_[id];
         s.p = curve(p, true, corners, n);
@@ -60,7 +60,7 @@ void MangaUniverse::makeStencils() {
 }
 
 // A stencil through a map of its points; line: its outline's width (see shape()).
-template <class F> void MangaUniverse::stencil(Sten id, F at, const vec3& c, float tone, float line) {
+template <class F> void MangaWorld::stencil(Sten id, F at, const vec3& c, float tone, float line) {
     const Stencil& s = stencils_[id];
     const int n = (int)s.p.size();
     Pts& q = bufQ_;
@@ -76,7 +76,7 @@ template <class F> void MangaUniverse::stencil(Sten id, F at, const vec3& c, flo
 }
 
 // A band between two edges, open or shut at its ends by them; inked all round.
-void MangaUniverse::band(const Pts& l, const Pts& r, const vec3& c, float tone, float line) {
+void MangaWorld::band(const Pts& l, const Pts& r, const vec3& c, float tone, float line) {
     const int n = (int)std::min(l.size(), r.size());
     Pts& q = bufQ_;
     q.clear();
@@ -92,7 +92,7 @@ void MangaUniverse::band(const Pts& l, const Pts& r, const vec3& c, float tone, 
 }
 
 // A limb: a band along an axis, its half widths going through the given ones.
-void MangaUniverse::spine(const Pts& a, std::initializer_list<float> w, const vec3& c, float tone, float line) {
+void MangaWorld::spine(const Pts& a, std::initializer_list<float> w, const vec3& c, float tone, float line) {
     const int n = (int)a.size(), m = (int)w.size();
     Pts &l = bandL_, &r = bandR_;
     l.clear();
@@ -109,7 +109,7 @@ void MangaUniverse::spine(const Pts& a, std::initializer_list<float> w, const ve
 }
 
 // A line drawn in a color: bone on the black.
-void MangaUniverse::scratch(const V2* p, int n, float w, int taper, const vec3& c) {
+void MangaWorld::scratch(const V2* p, int n, float w, int taper, const vec3& c) {
     if (rim_ || n < 2) return;
     Paint k;
     k.c = c;
@@ -119,7 +119,7 @@ void MangaUniverse::scratch(const V2* p, int n, float w, int taper, const vec3& 
     V2 l0, r0;
     for (int i = 0; i < n; i++) {
         const V2 q = X(p[i]), s = side(X(p[std::min(n - 1, i + 1)]) - X(p[std::max(0, i - 1)]));
-        const float t = MangaUniverse::taper(taper, i, n);
+        const float t = MangaWorld::taper(taper, i, n);
         const V2 a = q + s * (lw * 0.5f * t), b = q - s * (lw * 0.5f * t);
         if (i) lay(l0, a, b, r0, tv);
         l0 = a;
@@ -129,7 +129,7 @@ void MangaUniverse::scratch(const V2* p, int n, float w, int taper, const vec3& 
 
 // ------------------------------------------------------------------------------------------------- the crow
 // Its wings are feathers on three bones, turned in space; its body flies along +x.
-void MangaUniverse::crow(const Pose& o) {
+void MangaWorld::crow(const Pose& o) {
     const float cy = std::cos(o.yaw), sy = std::sin(o.yaw), sp = 0.30f, cp = 0.95f, w = o.t * 5.2f, glide = o.glide;
     auto P = [&](float x, float y, float z) { return V2{x * cy + z * sy, y * cp + (z * cy - x * sy) * sp}; };
     auto P3 = [&](const vec3& p) { return P(p.x, p.y, p.z); };
@@ -241,7 +241,7 @@ void MangaUniverse::crow(const Pose& o) {
 }
 
 // ------------------------------------------------------------------------------------------------- the moth
-void MangaUniverse::moth(const Pose& o) {
+void MangaWorld::moth(const Pose& o) {
     const float w = o.t * 4.0f;
     const vec3 blk = shd(BLACK), shn = lerp(shd(BLACK), shd(SHEEN), 0.62f), bone = lit(BONE), boneD = shd(BONED), pale = lerp(blk, bone, 0.85f);
     const float bob = 2.0f * std::sin(w - 0.6f);
@@ -346,7 +346,7 @@ void MangaUniverse::moth(const Pose& o) {
 }
 
 // ------------------------------------------------------------------------------------------------- the stag's wraith
-void MangaUniverse::wraith(const Pose& o) {
+void MangaWorld::wraith(const Pose& o) {
     const vec3 blk = shd(BLACK), shn = lerp(shd(BLACK), shd(SHEEN), 0.55f), bone = lit(BONE), boneD = shd(BONED), pale = lerp(blk, bone, 0.8f);
     const float t = o.t, drift = clampf(o.lean, -1.2f, 1.2f), sway = std::sin(t * 1.1f + o.seed * 6.f);
     // a cloth hanging from a yoke: columns of it swing late, its foot torn
@@ -465,7 +465,7 @@ void MangaUniverse::wraith(const Pose& o) {
 }
 
 // ------------------------------------------------------------------------------------------------- the fish of bones
-void MangaUniverse::fish(const Pose& o) {
+void MangaWorld::fish(const Pose& o) {
     const float cy = std::cos(o.yaw), sy = std::sin(o.yaw);
     const vec3 blk = shd(BLACK), shn = lerp(shd(BLACK), shd(SHEEN), 0.6f), bone = lit(BONE), boneD = shd(BONED);
     const float fx = cy >= 0.f ? std::max(0.5f, cy) : std::min(-0.5f, cy);
@@ -542,7 +542,7 @@ void MangaUniverse::fish(const Pose& o) {
 
 // ------------------------------------------------------------------------------------------------- the centipede
 // Seen from above, along the way its head has gone (`way`: board units, its head first, evenly spaced; `u`: its scale).
-void MangaUniverse::pede(const V2* way, int n, float u, float t) {
+void MangaWorld::pede(const V2* way, int n, float u, float t) {
     const vec3 blk = shd(BLACK), shn = lerp(shd(BLACK), shd(SHEEN), 0.62f), bone = lit(BONE), pale = lerp(blk, bone, 0.85f), red = K(RED) * lerp(K(AMB), K(SHD), 0.5f);
     auto width = [&](float v) { return u * 5.6f * (0.72f + 0.42f * std::sin(PI * std::min(1.f, v * 1.5f + 0.18f))) * (1.f - 0.62f * smoothstepf(0.55f, 1.f, v)); };
     for (int i = n - 2; i >= 1; i--) {
@@ -600,7 +600,7 @@ void MangaUniverse::pede(const V2* way, int n, float u, float t) {
 
 // ------------------------------------------------------------------------------------------------- the great serpent
 // Along `way` (its head first, evenly spaced; the crest to `out`'s side of it), from the point i0 to i1; u: its scale.
-void MangaUniverse::serpent(const V2* way, int n, int i0, int i1, int full, float u, float t, float out) {
+void MangaWorld::serpent(const V2* way, int n, int i0, int i1, int full, float u, float t, float out) {
     const vec3 blk = shd(BLACK), shn = lerp(shd(BLACK), shd(SHEEN), 0.6f), bone = lit(BONE), boneD = shd(BONED), pale = lerp(blk, bone, 0.8f), red = K(RED);
     auto width = [&](int i) { const float v = i / (float)full; return u * 13.f * (0.62f + 0.38f * smoothstepf(0.f, 0.16f, v)) * (1.f - 0.92f * smoothstepf(0.45f, 1.f, v)); };
     auto fwd = [&](int i) { const V2 d = way[std::max(0, i - 1)] - way[std::min(n - 1, i + 1)]; return d * (1.f / std::max(1e-4f, len(d))); };
@@ -711,7 +711,7 @@ void MangaUniverse::serpent(const V2* way, int n, int i0, int i1, int full, floa
 }
 
 // One of them, where it is; its rim of paper first.
-void MangaUniverse::draw(const Beast& b) {
+void MangaWorld::draw(const Beast& b) {
     const V2 org = org_;
     const float k0 = k_;
     lineK_ = clampf(0.85f + 0.50f * b.size, 0.9f, 1.6f);

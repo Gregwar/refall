@@ -261,7 +261,7 @@ void main() {
         col += hazeCol(p) * r * uRain * 0.35 * lit;
     }
 
-    // quiet behind the HUD columns and the corner where the universe's name is written
+    // quiet behind the HUD columns and the corner where the world's name is written
     float cl = sdBox(p - (uColL.xy + uColL.zw) * 0.5, (uColL.zw - uColL.xy) * 0.5);
     float cr = sdBox(p - (uColR.xy + uColR.zw) * 0.5, (uColR.zw - uColR.xy) * 0.5);
     col *= 1.0 - uQuiet * (1.0 - smoothstep(-0.6, 1.6, min(cl, cr)));
@@ -288,7 +288,7 @@ void main() {
     col += uGrid * (rail + base * 1.2) * uRail;
     col += uGrid * exp(-abs(p.y - uWell.y) * 3.0) * step(abs(p.x - wc.x), wh.x + 0.3) * step(p.y, uWell.y) * 0.05 * uRail;
 
-    // the bridge (a change of universe): the fog takes the world, in drifting folds
+    // the bridge (a change of world): the fog takes the scene, in drifting folds
     if (uBridge > 0.0) {
         float n = fbm3(p * 0.16 + vec2(uTime * 0.05, 0.0));
         float w = smoothstep(n - 0.3, n + 0.3, uBridge * 1.6 - 0.3);
@@ -603,7 +603,7 @@ void main() {
     float wcx = (uWellUv.x + uWellUv.z) * 0.5, whw = (uWellUv.z - uWellUv.x) * 0.5;
     float inCols = 1.0 - smoothstep(whw * 2.2, whw * 2.6, abs(uv.x - wcx));
     c += texture(uStreak, uv).rgb * uStreakTint * uStreakAmt * (1.0 - 0.35 * inCols - 0.25 * inWell);
-    vec3 raw = c; // the bridge is shown as is (both universes meet on the same color)
+    vec3 raw = c; // the bridge is shown as is (both worlds meet on the same color)
     // slow motion: the night drained of color, cooler, a little darker
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(c, l * vec3(0.78, 0.9, 1.1) * 1.05 + c * 0.2, uSlow * 0.6);

@@ -21,7 +21,7 @@ uniform vec3 uPaperCol, uAccent;
 uniform float uPx;       // world units per pixel
 uniform float uOnDark;   // shown as light ink on lacquer (0 .. 1): the pale washes laid thicker
 uniform vec4 uQuiet;     // the HUD's columns: |x| from, |x| to, y from, y to
-uniform float uShow;     // all of it (a change of universe, the setup, the teardown)
+uniform float uShow;     // all of it (a change of world, the setup, the teardown)
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 // 0 on the board (up to its frame's strokes), 1 beside it
 float beside(vec2 p) {

@@ -1,10 +1,10 @@
-// PIXEL: a hand-made pixel-art world at a true low resolution.
+// PIXEL: a hand-made pixel-art landscape at a true low resolution.
 //
-// The whole universe is drawn on the CPU into an indexed canvas where one board cell is 8 x 8 pixels (about
+// The whole world is drawn on the CPU into an indexed canvas where one board cell is 8 x 8 pixels (about
 // 340 x 190 pixels on a 16:9 screen), in one variant's sixteen colors; the canvas is then palette-mapped and
 // scaled up to the window with nearest filtering, so every pixel is a crisp square on one fixed grid. The grid
 // is anchored on the well: the well's edges fall exactly on the shared layout's board rectangle (the canvas
-// pixel is the layout cell size / 8, whatever the window), so the stack sits where every universe puts it.
+// pixel is the layout cell size / 8, whatever the window), so the stack sits where every world puts it.
 // Gradients (sky, light, fog, fades) are ordered Bayer dithers; motion is in whole pixels, sprite animation is
 // stepped (6 to 12 frames per second), and the beat makes things hop by a pixel.
 //
@@ -12,11 +12,11 @@
 // the parallax and lets critters loose on the beat; peak brings the weather and the place's big event, and the
 // foreground. Locks squash for two frames and puff dust; cleared rows flash and burst into their pixels; a
 // quad fires a screen-wide pixel firework; the slow motion dissolves the night palette in (ordered dither,
-// stars, a moon); a game over crumbles the stack pixel by pixel into a sand pile. Changing universe, the world
+// stars, a moon); a game over crumbles the stack pixel by pixel into a sand pile. Changing world, the landscape
 // fades smoothly into the bridge while the stack turns to plain ink (no dither there: easy on the eyes). Before a
 // song the place comes out of the dark at dawn, the sun rising and the night palette dissolving away; after it,
 // dusk: the sun sets, the night and its stars come in, then the dark (ordered-dither steps all along).
-#include "universes/pixel/pixel.hpp"
+#include "worlds/pixel/pixel.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -24,7 +24,7 @@
 
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 using namespace pixu;
 
@@ -45,7 +45,7 @@ void main() {
 
 const Variant& VAR(int v) { return VARIANTS[std::clamp(v, 0, VARIANT_COUNT - 1)]; }
 
-// Level names after the universe's name in the HUD corner.
+// Level names after the world's name in the HUD corner.
 const char* LEVEL_WORDS[3] = {"DUSK", "BREEZE", "STORM"};
 
 float lumaOf(const Palette& p, int i) { return luminance(p.linear(i)); }
@@ -54,23 +54,23 @@ float lumaOf(const Palette& p, int i) { return luminance(p.linear(i)); }
 
 // ================================================================== setup
 
-PixelUniverse::~PixelUniverse() {
+PixelWorld::~PixelWorld() {
     if (prog_) glDeleteProgram(prog_);
     if (tex_) glDeleteTextures(1, &tex_);
     if (vao_) glDeleteVertexArrays(1, &vao_);
 }
 
-bool PixelUniverse::init(int width, int height) {
+bool PixelWorld::init(int width, int height) {
     prog_ = ugl::program(ugl::FULLSCREEN_VS, UPSCALE_FS, "pixel upscale");
     glGenVertexArrays(1, &vao_);
     pal_ = makePalette(VARIANTS[0]);
-    world_.setVariant(0, 1);
+    landscape_.setVariant(0, 1);
     prepareBlocks();
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
 
-void PixelUniverse::resize(int width, int height) {
+void PixelWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     // The native grid: a board cell is CELL canvas pixels, the well's top-left corner on a canvas pixel corner.
@@ -100,7 +100,7 @@ void PixelUniverse::resize(int width, int height) {
 
 // ================================================================== song, level
 
-int PixelUniverse::pickVariant(const SongLook& l) const {
+int PixelWorld::pickVariant(const SongLook& l) const {
     Rng r(l.seed ^ 0x919E1ull);
     if (!l.hasSong) return r.irange(0, VARIANT_COUNT - 1);
     float h = std::fmod(l.hue / TAU, 1.f);
@@ -128,7 +128,7 @@ int PixelUniverse::pickVariant(const SongLook& l) const {
     return VARIANT_COUNT - 1;
 }
 
-void PixelUniverse::setSong(const SongLook& look, float seconds) {
+void PixelWorld::setSong(const SongLook& look, float seconds) {
     int v = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     if (look.variant < 0 && v == look.avoidVariant) v = (v + 1 + (int)(look.seed % (VARIANT_COUNT - 1))) % VARIANT_COUNT;
     seed_ = look.seed;
@@ -137,16 +137,16 @@ void PixelUniverse::setSong(const SongLook& look, float seconds) {
         // A new place dissolves in over the old one, in ordered-dither steps.
         prevVariant_ = variant_;
         prevPal_ = pal_;
-        prevWorld_ = world_;
+        prevLandscape_ = landscape_;
         wipeT_ = 0;
         wipeDur_ = std::clamp(seconds, 1.2f, 3.f);
     }
     variant_ = v;
     pal_ = makePalette(VARIANTS[v]);
-    world_.setVariant(v, look.seed);
+    landscape_.setVariant(v, look.seed);
 }
 
-void PixelUniverse::setLevel(int level, float, float seconds, float impact) {
+void PixelWorld::setLevel(int level, float, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     const bool rising = level > level_;
     level_ = level;
@@ -164,17 +164,17 @@ void PixelUniverse::setLevel(int level, float, float seconds, float impact) {
     }
 }
 
-void PixelUniverse::refresh(float strength) {
-    world_.gust(strength);
+void PixelWorld::refresh(float strength) {
+    landscape_.gust(strength);
 }
 
-void PixelUniverse::drop(float) { rings_.start(beat_); }
+void PixelWorld::drop(float) { rings_.start(beat_); }
 
-void PixelUniverse::setBonus(bool on) { bonus_ = on; }
+void PixelWorld::setBonus(bool on) { bonus_ = on; }
 
-void PixelUniverse::levelUp() { levelUpT_ = 0; }
+void PixelWorld::levelUp() { levelUpT_ = 0; }
 
-TransitionHints PixelUniverse::hints() const {
+TransitionHints PixelWorld::hints() const {
     const Variant& V = VAR(variant_);
     TransitionHints h;
     vec3 bg(0.f);
@@ -191,7 +191,7 @@ TransitionHints PixelUniverse::hints() const {
 
 // One puff of dust for the piece, pushed out from under it at the contact: from the two ends of its lowest row,
 // outward (not a puff per cell).
-void PixelUniverse::contactDust(const GameEvent& ev, int perSide, float strength) {
+void PixelWorld::contactDust(const GameEvent& ev, int perSide, float strength) {
     int maxY = -1;
     for (auto& c : ev.cells) maxY = std::max(maxY, c.y);
     if (maxY < Game::HIDDEN) return;
@@ -208,7 +208,7 @@ void PixelUniverse::contactDust(const GameEvent& ev, int perSide, float strength
     }
 }
 
-void PixelUniverse::onEvent(const GameEvent& ev, const Game& g) {
+void PixelWorld::onEvent(const GameEvent& ev, const Game& g) {
     const Variant& V = VAR(variant_);
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -291,7 +291,7 @@ void PixelUniverse::onEvent(const GameEvent& ev, const Game& g) {
     }
 }
 
-void PixelUniverse::burst(float x, float y, int n, float speed, uint8_t c1, uint8_t c2, bool big) {
+void PixelWorld::burst(float x, float y, int n, float speed, uint8_t c1, uint8_t c2, bool big) {
     for (int i = 0; i < n; i++) {
         const float a = i * TAU / n + rng_.range(-0.08f, 0.08f);
         const float sp = speed * rng_.range(0.85f, 1.15f);
@@ -308,7 +308,7 @@ void PixelUniverse::burst(float x, float y, int n, float speed, uint8_t c1, uint
 
 // ================================================================== simulation
 
-void PixelUniverse::simulate(const Game& g, const MusicState& m, float dt, float wdt) {
+void PixelWorld::simulate(const Game& g, const MusicState& m, float dt, float wdt) {
     const Variant& V = VAR(variant_);
     // Scene level: presences ease toward the level (the near layer, critters, weather follow them).
     lv_ = approach(lv_, (float)level_, levelRate_, dt);
@@ -415,7 +415,7 @@ void PixelUniverse::simulate(const Game& g, const MusicState& m, float dt, float
 // ================================================================== drawing: the well
 
 // A block's pixel, in its color's ramp (blocks.hpp); lit, a tone or two up it.
-bool PixelUniverse::blockPixel(int i, int j, int size, int type, uint8_t joins, int flash, uint8_t& c) const {
+bool PixelWorld::blockPixel(int i, int j, int size, int type, uint8_t joins, int flash, uint8_t& c) const {
     const Variant& V = VAR(variant_);
     const uint8_t dark = V.pieceDark[type], lit = V.pieceLit[type];
     Tone t = blockTone(size, joins, i, j);
@@ -426,7 +426,7 @@ bool PixelUniverse::blockPixel(int i, int j, int size, int type, uint8_t joins, 
     return true;
 }
 
-void PixelUniverse::drawBlock(int px, int py, int type, uint8_t joins, int size, int flash, uint8_t kind, bool aboveWell) {
+void PixelWorld::drawBlock(int px, int py, int type, uint8_t joins, int size, int flash, uint8_t kind, bool aboveWell) {
     for (int j = 0; j < size; j++)
         for (int i = 0; i < size; i++) {
             const int X = px + i, Y = py + j;
@@ -436,7 +436,7 @@ void PixelUniverse::drawBlock(int px, int py, int type, uint8_t joins, int size,
         }
 }
 
-void PixelUniverse::drawOutline(int px, int py, uint8_t joins, int size, uint8_t kind, bool aboveWell) {
+void PixelWorld::drawOutline(int px, int py, uint8_t joins, int size, uint8_t kind, bool aboveWell) {
     for (int j = -1; j < size; j++)
         for (int i = -1; i < size; i++) {
             const int X = px + i, Y = py + j;
@@ -450,7 +450,7 @@ void PixelUniverse::drawOutline(int px, int py, uint8_t joins, int size, uint8_t
 
 // Where each piece of the stack goes on, from one cell to the next: laid by the same piece, and level with it (a row
 // still falling after a clear is on its own).
-void PixelUniverse::readJoins(const Game& g) {
+void PixelWorld::readJoins(const Game& g) {
     static const int8_t D[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
     int off[Game::H];
     for (int y = 0; y < Game::H; y++) off[y] = iround(-g.rowOffset(y) * CELL);
@@ -466,7 +466,7 @@ void PixelUniverse::readJoins(const Game& g) {
         }
 }
 
-void PixelUniverse::drawWell(const Game& g) {
+void PixelWorld::drawWell(const Game& g) {
     const Variant& V = VAR(variant_);
     const int x0 = bx0_, y0 = by0_, x1 = bx0_ + 10 * CELL, y1 = by0_ + 20 * CELL; // exclusive
     // The pedestal under the well, down into the ground / water.
@@ -524,7 +524,7 @@ void PixelUniverse::drawWell(const Game& g) {
     }
 }
 
-void PixelUniverse::drawStack(const Game& g) {
+void PixelWorld::drawStack(const Game& g) {
     const Variant& V = VAR(variant_);
     auto inLock = [&](int x, int y) {
         if (!lock_.active || lock_.age >= 1.f / 12.f) return false;
@@ -667,7 +667,7 @@ std::string fold(const std::string& in) {
 }
 } // namespace
 
-void PixelUniverse::layoutHud(const std::vector<HudText>& hud, std::vector<HudItem>& out) const {
+void PixelWorld::layoutHud(const std::vector<HudText>& hud, std::vector<HudItem>& out) const {
     const Variant& V = VAR(variant_);
     const float hs = std::max(1.f, height_ / 900.f);
     const bool lightText = lumaOf(pal_, V.text) > 0.35f;
@@ -697,7 +697,7 @@ void PixelUniverse::layoutHud(const std::vector<HudText>& hud, std::vector<HudIt
             break;
         case HUD_INFO: st.color = V.accent; st.shadow = V.ink; break;
         case HUD_SECTION: st.color = V.text; st.outline = outlineCol; break;
-        case HUD_UNIVERSE: st.color = V.text; st.outline = outlineCol; break;
+        case HUD_WORLD: st.color = V.text; st.outline = outlineCol; break;
         case HUD_LABEL: st.color = onCard ? V.textDim : V.text; if (!onCard) st.outline = outlineCol; if (h.accent) st.color = V.accent; break;
         case HUD_VALUE: it.font = k < 2.4f ? FONT_SMALL : FONT_BIG; st.color = V.text; break;
         case HUD_NOTICE: it.font = FONT_BIG; st.color = V.accent; st.outline = V.ink; break;
@@ -725,7 +725,7 @@ void PixelUniverse::layoutHud(const std::vector<HudText>& hud, std::vector<HudIt
         }
         // Fades: full, then the dim color, then ordered dither.
         if (h.alpha < 0.5f && h.role != HUD_TOAST && h.role != HUD_DIALOG && h.role != HUD_TITLE && h.role != HUD_INFO &&
-            h.role != HUD_SECTION && h.role != HUD_UNIVERSE) {
+            h.role != HUD_SECTION && h.role != HUD_WORLD) {
             if (h.alpha > 0.22f) { if (onCard) st.color = V.textDim; } // off the cards, the outline keeps it legible
             else st.alpha = h.alpha / 0.22f;
             if (!onCard && h.role != HUD_TITLE && h.role != HUD_INFO && st.outline < 0) st.outline = outlineCol;
@@ -745,7 +745,7 @@ void PixelUniverse::layoutHud(const std::vector<HudText>& hud, std::vector<HudIt
                 it.w = textWidth(it.font, it.text, 1);
             }
         }
-        if (h.role == HUD_UNIVERSE) {
+        if (h.role == HUD_WORLD) {
             std::string word = LEVEL_WORDS[std::clamp(level_, 0, 2)];
             it.text += "  " + word;
             it.w = textWidth(it.font, it.text, 1);
@@ -760,13 +760,13 @@ void PixelUniverse::layoutHud(const std::vector<HudText>& hud, std::vector<HudIt
         out.push_back(it);
     }
     // The host spaces its lines for its own font, which is smaller than ours at high resolutions: the info line
-    // goes under the title, the section name above the universe's line.
+    // goes under the title, the section name above the world's line.
     auto overlapX = [](const HudItem& a, const HudItem& b) { return a.x < b.x + b.w && b.x < a.x + a.w; };
     for (const HudItem& t : out)
         for (HudItem& o : out) {
             if (t.role == HUD_TITLE && o.role == HUD_INFO && overlapX(t, o) && o.y < t.y + t.h + 2 && o.y >= t.y)
                 o.y = t.y + t.h + 2;
-            if (t.role == HUD_UNIVERSE && o.role == HUD_SECTION && overlapX(t, o) && o.y + o.h > t.y - 2 && o.y <= t.y)
+            if (t.role == HUD_WORLD && o.role == HUD_SECTION && overlapX(t, o) && o.y + o.h > t.y - 2 && o.y <= t.y)
                 o.y = t.y - 2 - o.h;
         }
     // The score column: label / value pairs stacked on the card (the host's spacing is for its own font).
@@ -786,7 +786,7 @@ void PixelUniverse::layoutHud(const std::vector<HudText>& hud, std::vector<HudIt
     }
 }
 
-void PixelUniverse::drawCard(int x0, int y0, int x1, int y1, int tabW) {
+void PixelWorld::drawCard(int x0, int y0, int x1, int y1, int tabW) {
     const Variant& V = VAR(variant_);
     // shadow, border with cut corners, fill, an inner highlight line
     for (int y = y0 + 1; y <= y1 + 1; y++) cv_.set(x1 + 1, y, V.ink, K_PANEL);
@@ -813,7 +813,7 @@ void PixelUniverse::drawCard(int x0, int y0, int x1, int y1, int tabW) {
     }
 }
 
-void PixelUniverse::drawSide(const Game& g, const std::vector<HudItem>& items, int hop) {
+void PixelWorld::drawSide(const Game& g, const std::vector<HudItem>& items, int hop) {
     const Variant& V = VAR(variant_);
     const int cxL = lx(-layout::COL_X), cxR = lx(layout::COL_X), hw = layout::compact ? 15 : 19;
     auto find = [&](const char* text) -> const HudItem* {
@@ -869,7 +869,7 @@ void PixelUniverse::drawSide(const Game& g, const std::vector<HudItem>& items, i
     for (int i = 0; i < 3; i++) if (g.next(i) >= 0) preview(g.next(i), cxR, ly(layout::nextCenter(i).y) - hop, i == 0 ? 6 : 5, false);
 }
 
-void PixelUniverse::drawText(const std::vector<HudItem>& items, const std::vector<HudRect>& panels, int hop) {
+void PixelWorld::drawText(const std::vector<HudItem>& items, const std::vector<HudRect>& panels, int hop) {
     const Variant& V = VAR(variant_);
     for (const HudRect& r : panels) {
         const int x0 = iround((r.x - ox_) / s_), y0 = iround((r.y - oy_) / s_);
@@ -886,7 +886,7 @@ void PixelUniverse::drawText(const std::vector<HudItem>& items, const std::vecto
         if (std::abs(mid - cxL) < 24 || std::abs(mid - cxR) < 24) y -= hop;
         if (it.role == HUD_NOTICE && peakP_ > 0.5f && lastBeat_ % 2 == 0) y -= 1;
         pixu::drawText(cv_, it.font, it.text, it.x, y, it.st);
-        if (it.role == HUD_UNIVERSE) { // the level as three pips
+        if (it.role == HUD_WORLD) { // the level as three pips
             for (int i = 0; i < 3; i++) {
                 const int px = it.x + it.w + 4 + i * 4;
                 const uint8_t c = i <= level_ ? V.accent : V.textDim;
@@ -899,12 +899,12 @@ void PixelUniverse::drawText(const std::vector<HudItem>& items, const std::vecto
 
 // ================================================================== effects
 
-uint8_t PixelUniverse::bright() const {
+uint8_t PixelWorld::bright() const {
     const Variant& V = VAR(variant_);
     return lumaOf(pal_, V.text) > 0.35f ? V.text : V.panel;
 }
 
-void PixelUniverse::drawFx() {
+void PixelWorld::drawFx() {
     const Variant& V = VAR(variant_);
     for (const Px& p : px_) {
         const int x = iround(p.x), y = iround(p.y);
@@ -961,7 +961,7 @@ void PixelUniverse::drawFx() {
 
 // ================================================================== compose
 
-void PixelUniverse::compose(const Frame& f) {
+void PixelWorld::compose(const Frame& f) {
     const Variant& V = VAR(variant_);
     const float b = saturate(bridge_.amount);
     uint8_t bc[3], bi[3];
@@ -971,7 +971,7 @@ void PixelUniverse::compose(const Frame& f) {
         bi[0] = (uint8_t)(saturate(k.x) * 255); bi[1] = (uint8_t)(saturate(k.y) * 255); bi[2] = (uint8_t)(saturate(k.z) * 255);
     }
     const float bt = smoothstepf(0.f, 1.f, b);
-    const float lightning = rings_.any() ? 0.f : world_.lightning(); // (the drop's sky keeps its light steady)
+    const float lightning = rings_.any() ? 0.f : landscape_.lightning(); // (the drop's sky keeps its light steady)
     // the setup is a dawn (out of the dark, through the night palette, to the place's own light), the teardown a
     // dusk (the night palette and its stars dissolving in, then the dark)
     const float dawn = std::min(f.setup, 1.f - f.teardown);
@@ -1004,8 +1004,8 @@ void PixelUniverse::compose(const Frame& f) {
                 const bool tw = (hash2(x, y, (uint32_t)(worldT_ * 3)) & 7) != 0;
                 out[0] = tw ? 235 : 150; out[1] = tw ? 238 : 160; out[2] = 255;
             }
-            // the bridge: a smooth fade (no dither, no pixelation: a change of universe must stay easy on the eyes
-            // and the stack readable): the world into the bridge's color, the stack and the HUD into its ink
+            // the bridge: a smooth fade (no dither, no pixelation: a change of world must stay easy on the eyes
+            // and the stack readable): the landscape into the bridge's color, the stack and the HUD into its ink
             if (bt > 0.f) {
                 const uint8_t* to = (worldish || k == K_GAP) ? bc : bi;
                 for (int c = 0; c < 3; c++) out[c] = (uint8_t)(out[c] + (to[c] - out[c]) * bt);
@@ -1019,7 +1019,7 @@ void PixelUniverse::compose(const Frame& f) {
 
 // ================================================================== frame
 
-void PixelUniverse::render(const Frame& f, GLuint fbo) {
+void PixelWorld::render(const Frame& f, GLuint fbo) {
     const Game& g = f.game;
     const MusicState& m = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1032,7 +1032,7 @@ void PixelUniverse::render(const Frame& f, GLuint fbo) {
     if (!f.paused) simulate(g, m, dt, wdt);
 
     // The world's state for this frame.
-    WorldState ws;
+    LandscapeState ws;
     ws.W = W_; ws.H = H_;
     ws.bx0 = bx0_ - 4; ws.by0 = by0_; ws.bx1 = bx0_ + 10 * CELL + 4; ws.by1 = by0_ + 20 * CELL;
     ws.hz = hz_;
@@ -1073,16 +1073,16 @@ void PixelUniverse::render(const Frame& f, GLuint fbo) {
             for (const HudItem& it : items) ws.letters.push_back({it.x, it.y, it.x + it.w, it.y + it.h});
     }
     if (!f.paused) {
-        world_.update(ws, wdt);
-        if (wipeT_ >= 0) prevWorld_.update(ws, wdt);
+        landscape_.update(ws, wdt);
+        if (wipeT_ >= 0) prevLandscape_.update(ws, wdt);
     }
 
     cv_.fill(0, K_SKY);
-    world_.drawBack(cv_, ws);
+    landscape_.drawBack(cv_, ws);
     if (wipeT_ >= 0 && prevVariant_ >= 0) {
         // The previous place, where the dissolve has not reached yet (ordered dither, eight steps).
         prevCv_.fill(0, K_SKY);
-        prevWorld_.drawBack(prevCv_, ws);
+        prevLandscape_.drawBack(prevCv_, ws);
         const float q = std::floor(smoothstepf(0.f, 1.f, wipeT_) * 8.f) / 8.f;
         for (int y = 0; y < H_; y++)
             for (int x = 0; x < W_; x++) {
@@ -1100,7 +1100,7 @@ void PixelUniverse::render(const Frame& f, GLuint fbo) {
     }
     const int hop = ws.bounce > 0 ? 1 : 0;
     if (!f.bare) drawSide(g, items, hop);
-    world_.drawFront(cv_, ws);
+    landscape_.drawFront(cv_, ws);
     drawFx();
     drawText(items, f.panels, hop);
     compose(f);
@@ -1124,10 +1124,10 @@ void PixelUniverse::render(const Frame& f, GLuint fbo) {
 
 // ================================================================== registry
 
-const UniverseEntry& universe_pixel() {
-    static const UniverseEntry e{
+const WorldEntry& world_pixel() {
+    static const WorldEntry e{
         "PIXEL", "native low-resolution pixel art, sixteen colors, dithered skies, parallax places",
-        [] { return std::unique_ptr<Universe>(new PixelUniverse()); },
+        [] { return std::unique_ptr<World>(new PixelWorld()); },
         // Pixel art loves a beat: livelier songs suit it best; anything can play.
         [](const SongLook& l) { return 0.75f + 0.35f * smoothstepf(95.f, 135.f, l.bpm) + 0.2f * l.density; },
         [] {

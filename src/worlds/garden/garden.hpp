@@ -4,11 +4,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class GardenUniverse : public Universe {
+class GardenWorld : public World {
 public:
-    ~GardenUniverse() override;
+    ~GardenWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -189,7 +189,7 @@ private:
     double beat_ = 0.0;
     bool hasBeat_ = false;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f;

@@ -24,22 +24,22 @@
 // layout's camera and lit by the room.
 //
 // Layout contract: the layout's own camera (the well's plane z = 0 is exactly where the layout puts it).
-#include "universes/white_room/white_room.hpp"
+#include "worlds/white_room/white_room.hpp"
 
 #include <cstdio>
 
-#include "universes/registry.hpp"
-#include "universes/white_room/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/white_room/shaders.hpp"
 #include "q3.h"
 
 namespace {
 
 // Manrope Light and Medium (SIL Open Font License, see OFL-Manrope.txt beside this file).
 const unsigned char FONT_LIGHT[] = {
-#include "universes/white_room/Manrope-Light.ttf.inc"
+#include "worlds/white_room/Manrope-Light.ttf.inc"
 };
 const unsigned char FONT_MEDIUM[] = {
-#include "universes/white_room/Manrope-Medium.ttf.inc"
+#include "worlds/white_room/Manrope-Medium.ttf.inc"
 };
 
 namespace shaders = white_room_shaders;
@@ -93,7 +93,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = WhiteRoomUniverse::Palette;
+using Palette = WhiteRoomWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -132,7 +132,7 @@ const vec3 GEL_A(-19.f, -10.f, 13.f), GEL_B(19.f, -10.2f, 13.f);
 // Setup
 // =====================================================================================================
 
-bool WhiteRoomUniverse::init(int width, int height) {
+bool WhiteRoomWorld::init(int width, int height) {
     progRoom_ = compile(ugl::FULLSCREEN_VS, shaders::ROOM_FS, "white room", true);
     progCube_ = compile(shaders::CUBE_VS, shaders::CUBE_FS, "white room cube", true);
     progShadow_ = compile(shaders::SHADOW_VS, shaders::SHADOW_FS, "white room shadow");
@@ -280,20 +280,20 @@ bool WhiteRoomUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void WhiteRoomUniverse::resize(int width, int height) {
+void WhiteRoomWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     cam_ = layout::camera(width_, height_);
     vp_ = cam_.vp;
     const float hh = cam_.dist * std::tan(cam_.fovDeg * 0.5f * PI / 180.f);
     px_ = 2.f * hh / height_;
-    // the room at the world's share of the resolution (worldScale), copied under the cubes at the full one
-    wH_ = worldLines(height_);
+    // the room at the scene's share of the resolution (sceneScale), copied under the cubes at the full one
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     createTargets();
 }
 
-void WhiteRoomUniverse::createTargets() {
+void WhiteRoomWorld::createTargets() {
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     // the scene is drawn multisampled (the cubes' edges), with a depth (the room's, then the cubes'), then resolved
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
@@ -343,7 +343,7 @@ void WhiteRoomUniverse::createTargets() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-WhiteRoomUniverse::~WhiteRoomUniverse() {
+WhiteRoomWorld::~WhiteRoomWorld() {
     delete world_;
     sceneT_.destroy();
     for (ugl::Target& t : frostT_) t.destroy();
@@ -367,7 +367,7 @@ WhiteRoomUniverse::~WhiteRoomUniverse() {
 
 // The room from the song: bright major songs get the clean whites (GALLERY, NORDIC), warm ones the linen and the
 // ceramics, dark minor ones the dark room or the cold sea; the key's hue picks among them.
-int WhiteRoomUniverse::pickVariant(const SongLook& t) const {
+int WhiteRoomWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     const bool dark = t.hasSong && t.minor && t.brightness < 0.42f;
@@ -385,14 +385,14 @@ int WhiteRoomUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void WhiteRoomUniverse::setSong(const SongLook& look, float seconds) {
+void WhiteRoomWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     rng_ = Rng(look.seed ^ 0x3417ull);
     if (seconds <= 0.f) palSet_ = false; // snap on the first frame
 }
 
-void WhiteRoomUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void WhiteRoomWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -414,7 +414,7 @@ void WhiteRoomUniverse::setLevel(int level, float energy, float seconds, float i
 
 // The drop's downbeat: the gels flare in (one swell, settling over seconds) and swing in from far out on either side
 // (the stack's two colored shadows sweep in across the wall and settle).
-void WhiteRoomUniverse::drop(float strength) {
+void WhiteRoomWorld::drop(float strength) {
     swell_ = std::max(swell_, saturate(strength));
     sinceDrop_ = 0.f;
     dropSwing_ = 1.f;
@@ -428,15 +428,15 @@ void WhiteRoomUniverse::drop(float strength) {
 }
 
 // A new section: the light swings across to the other side of the room (the shadows turn around the stack).
-void WhiteRoomUniverse::refresh(float strength) {
+void WhiteRoomWorld::refresh(float strength) {
     if (strength >= 0.25f) sideTo_ = -sideTo_;
 }
 
-void WhiteRoomUniverse::setBonus(bool on) { slowOn_ = on; }
+void WhiteRoomWorld::setBonus(bool on) { slowOn_ = on; }
 
-vec2 WhiteRoomUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 WhiteRoomWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints WhiteRoomUniverse::hints() const {
+TransitionHints WhiteRoomWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     const float e = p.exposure * (variant_ == 4 ? 0.62f : 1.f);
@@ -513,7 +513,7 @@ struct Waker : q3QueryCallback {
 
 // The room as the cubes feel it (static boxes): the floor, the plinth, the well (a solid from the plinth's back up and
 // forward: nothing goes in front of the well, over it, or rests on the plinth behind the pane), the cove and the back wall, and the bounds of the room.
-void WhiteRoomUniverse::physicsInit() {
+void WhiteRoomWorld::physicsInit() {
     world_ = new q3Scene(STEP, q3Vec3(0.f, -GRAVITY, 0.f), 10);
     q3BodyDef def;
     def.bodyType = eStaticBody;
@@ -549,7 +549,7 @@ void WhiteRoomUniverse::physicsInit() {
 
 // A cube's body at its pose: dynamic (moving), or static (frozen: a cube long at rest costs nothing, and a pile of
 // them is no longer one big island that a landing cube wakes whole).
-void WhiteRoomUniverse::makeBody(Ejected& e, bool dynamic, const vec3& v, const vec3& w) {
+void WhiteRoomWorld::makeBody(Ejected& e, bool dynamic, const vec3& v, const vec3& w) {
     if (e.body) world_->RemoveBody(e.body);
     q3BodyDef def;
     def.bodyType = dynamic ? eDynamicBody : eStaticBody;
@@ -579,7 +579,7 @@ void WhiteRoomUniverse::makeBody(Ejected& e, bool dynamic, const vec3& v, const 
 
 // A cube moved (or is gone): the frozen ones it touches wake, those above it (they may have rested or leant on it), or
 // all of them after a hit.
-void WhiteRoomUniverse::unfreezeAround(const Ejected& m, bool hard) {
+void WhiteRoomWorld::unfreezeAround(const Ejected& m, bool hard) {
     for (Ejected& o : ejected_) {
         if (!o.frozen || &o == &m) continue;
         const vec3 d = o.p1 - m.p1, r = o.ext + m.ext + vec3(0.08f);
@@ -589,7 +589,7 @@ void WhiteRoomUniverse::unfreezeAround(const Ejected& m, bool hard) {
 }
 
 // A resting cube raises the piles' heightmap under it to its top (a little under it).
-void WhiteRoomUniverse::hmStamp(const vec3& p, const vec3 (&ax)[3], float h) {
+void WhiteRoomWorld::hmStamp(const vec3& p, const vec3 (&ax)[3], float h) {
     int u = 0;
     for (int k = 1; k < 3; k++)
         if (std::fabs(ax[k].y) > std::fabs(ax[u].y)) u = k;
@@ -614,7 +614,7 @@ void WhiteRoomUniverse::hmStamp(const vec3& p, const vec3 (&ax)[3], float h) {
 
 // A cleared block thrown out: left, right (mostly toward its own side of the well) or back toward the wall, with an
 // upward kick and a tumble; power grows with the lines cleared.
-void WhiteRoomUniverse::eject(float x, float y, int color, float power) {
+void WhiteRoomWorld::eject(float x, float y, int color, float power) {
     if (!world_) physicsInit();
     Ejected e;
     const float side = x + rng_.range(-3.5f, 3.5f) < 0.f ? -1.f : 1.f;
@@ -660,7 +660,7 @@ void WhiteRoomUniverse::eject(float x, float y, int color, float power) {
 
 // The rigid bodies at a fixed step (120 Hz); the cubes are drawn between the last two steps. A cube long asleep
 // freezes (static); a moving cube wakes the frozen ones it may have held, and a cube gone wakes its neighbours.
-void WhiteRoomUniverse::stepEjected(float dt) {
+void WhiteRoomWorld::stepEjected(float dt) {
     if (!world_) return;
     physAcc_ += dt;
     bool moved = false;
@@ -771,7 +771,7 @@ void WhiteRoomUniverse::stepEjected(float dt) {
 // Game events
 // =====================================================================================================
 
-void WhiteRoomUniverse::onEvent(const GameEvent& ev, const Game&) {
+void WhiteRoomWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock:
         // the piece presses into the panel (more after a hard drop)
@@ -809,7 +809,7 @@ void WhiteRoomUniverse::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void WhiteRoomUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void WhiteRoomWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     worldTime_ += wdt;
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
@@ -834,7 +834,7 @@ void WhiteRoomUniverse::simulate(const Game& game, const MusicState& music, floa
 
 // The light of this frame: the section's look (calm, mid, chorus) and the drop's two gels, the side, the slow
 // circling at a peak, slow motion's lamp and the game over's sunset.
-void WhiteRoomUniverse::computeLights(const MusicState& music) {
+void WhiteRoomWorld::computeLights(const MusicState& music) {
     const float l = std::clamp(lv_, 0.f, 2.f);
     const int i0 = std::min(1, (int)l);
     const float k = l - i0;
@@ -900,7 +900,7 @@ void WhiteRoomUniverse::computeLights(const MusicState& music) {
 // Geometry
 // =====================================================================================================
 
-void WhiteRoomUniverse::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float e0, float e1,
+void WhiteRoomWorld::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float e0, float e1,
                              float e2, float e3) {
     tiles_.push_back({{x, y, hw, hh}, {c.x, c.y, c.z, alpha}, {(float)kind, 0.f, 0.f, 0.f}, {e0, e1, e2, e3}});
 }
@@ -908,14 +908,14 @@ void WhiteRoomUniverse::tile(float x, float y, float hw, float hh, const vec3& c
 // A block is a cube: its front face on the board's plane, the rest of it running back from it (the camera's
 // perspective shows the sides turned toward it, the pane veils its back). The well's blocks also throw the shadow
 // play (the occupancy map); the previews do not (far from the wall).
-void WhiteRoomUniverse::block(float x, float y, float s, const vec3& c, float alpha, float plaster, int kind) {
+void WhiteRoomWorld::block(float x, float y, float s, const vec3& c, float alpha, float plaster, int kind) {
     const float h = 0.45f * s;
     const CubeInst ci{{x, y, -h, h}, {1.f, 0.f, 0.f, alpha}, {0.f, 1.f, 0.f, plaster}, {c.x, c.y, c.z, (float)kind}};
     (alpha >= 0.999f ? board_ : boardFade_).push_back(ci);
     if (kind == 0) occ_.push_back({{x, y, 0.46f * s, alpha}});
 }
 
-void WhiteRoomUniverse::buildBoard(const Game& g) {
+void WhiteRoomWorld::buildBoard(const Game& g) {
     occ_.clear();
     board_.clear();
     boardFade_.clear();
@@ -985,7 +985,7 @@ void WhiteRoomUniverse::buildBoard(const Game& g) {
 // =====================================================================================================
 
 // The HUD's panels (its lettering: hudLine, the host letters it).
-void WhiteRoomUniverse::drawHud(const std::vector<HudRect>& panels) {
+void WhiteRoomWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     const float lit = smoothstepf(0.04f, 0.13f, wallLum_);
     std::vector<Vert> v;
@@ -1009,7 +1009,7 @@ void WhiteRoomUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The HUD as a gallery's wall text, lettered by the host (text.hpp): the song in a medium weight, small widely spaced
 // capitals for the labels, light numbers; the section in a large light weight. Dark ink on the lit wall, pale ink
 // when the room is dark; vinyl letters with a faint soft shadow away from the key light.
-void WhiteRoomUniverse::hudLine(const HudText& h, text::Line& out) {
+void WhiteRoomWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* light = text::font(FONT_LIGHT);
     text::Font* medium = text::font(FONT_MEDIUM);
     const float s = height_ / 1080.f;
@@ -1031,10 +1031,10 @@ void WhiteRoomUniverse::hudLine(const HudText& h, text::Line& out) {
         bias = b;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "White Room" in the medium weight, the room's name in small spaced capitals after it
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.15f, vsz = base * 0.6f, vtr = vsz * 0.45f;
         const float a = saturate(0.35f + h.alpha * 1.6f);
         put(medium, text::titleCase(name), sz, 0.f, ink, a, 0.f);
@@ -1076,7 +1076,7 @@ void WhiteRoomUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void WhiteRoomUniverse::setLightUniforms(GLuint p) {
+void WhiteRoomWorld::setLightUniforms(GLuint p) {
     set3f(p, "uL0", l0_.pos);
     set3f(p, "uC0", l0_.col);
     set1f(p, "uS0", l0_.radius);
@@ -1089,7 +1089,7 @@ void WhiteRoomUniverse::setLightUniforms(GLuint p) {
 
 // The room's light and shadows (the room and the cubes share them): the lamps, the ambient, the occupancy map, the
 // piles' heightmap, the shadow maps.
-void WhiteRoomUniverse::setRoomUniforms(GLuint p) {
+void WhiteRoomWorld::setRoomUniforms(GLuint p) {
     setLightUniforms(p);
     set3f(p, "uAmb", amb_);
     set1f(p, "uFloor", FLOOR);
@@ -1129,7 +1129,7 @@ void WhiteRoomUniverse::setRoomUniforms(GLuint p) {
 }
 
 // Instances [first, first + count) of the cube buffer.
-void WhiteRoomUniverse::drawCubes(int first, int count) {
+void WhiteRoomWorld::drawCubes(int first, int count) {
     if (count <= 0) return;
     glBindVertexArray(cubeVao_);
     glBindBuffer(GL_ARRAY_BUFFER, cubeVbo_);
@@ -1141,7 +1141,7 @@ void WhiteRoomUniverse::drawCubes(int first, int count) {
 
 // The thrown cubes (the first `count` instances) seen from each lamp: a perspective from the lamp framing their
 // bounds (lo, hi). A lamp that is off (or no cube) has no map.
-void WhiteRoomUniverse::renderShadowMaps(int count, const vec3& lo, const vec3& hi) {
+void WhiteRoomWorld::renderShadowMaps(int count, const vec3& lo, const vec3& hi) {
     shP_[0] = shP_[1] = vec4(0.f, 0.f, 0.f, 0.f);
     if (count <= 0) return;
     const vec3 c = (lo + hi) * 0.5f;
@@ -1189,8 +1189,8 @@ void WhiteRoomUniverse::renderShadowMaps(int count, const vec3& lo, const vec3& 
     glDisable(GL_DEPTH_TEST);
 }
 
-void WhiteRoomUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void WhiteRoomWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1444,10 +1444,10 @@ void WhiteRoomUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_white_room() {
-    static const UniverseEntry e{
+const WorldEntry& world_white_room() {
+    static const WorldEntry e{
         "WHITE ROOM", "a seamless white studio, matte blocks and soft shadows",
-        [] { return std::unique_ptr<Universe>(new WhiteRoomUniverse()); },
+        [] { return std::unique_ptr<World>(new WhiteRoomWorld()); },
         // A quiet room for almost any song; it leans a little toward clean, bright, airy mixes.
         [](const SongLook& l) { return 0.8f + 0.25f * l.brightness + 0.15f * l.airWeight; },
         [] {

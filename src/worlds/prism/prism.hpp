@@ -4,13 +4,13 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/prism/dispersion.hpp"
-#include "universes/prism/silk.hpp"
+#include "world.hpp"
+#include "worlds/prism/dispersion.hpp"
+#include "worlds/prism/silk.hpp"
 
-class PrismUniverse : public Universe {
+class PrismWorld : public World {
 public:
-    ~PrismUniverse() override;
+    ~PrismWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

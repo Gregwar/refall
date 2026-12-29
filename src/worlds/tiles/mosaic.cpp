@@ -10,7 +10,7 @@
 // echoes the figures in rows rippling out from them, the medial seams where rows meet as real mosaics show them.
 // Holes left where rows pinch out are filled with smaller pieces. The trencadis variant breaks the rows into
 // irregular shards. Then each tessera takes its color, material (stone, glass, gold, silver) and tilt.
-#include "universes/tiles/mosaic.hpp"
+#include "worlds/tiles/mosaic.hpp"
 
 #include <algorithm>
 #include <cmath>

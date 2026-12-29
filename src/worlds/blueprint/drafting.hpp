@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universes/blueprint/machines.hpp"
+#include "worlds/blueprint/machines.hpp"
 
 namespace blueprint {
 

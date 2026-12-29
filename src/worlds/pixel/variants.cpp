@@ -1,5 +1,5 @@
 // PIXEL's variants: eight places, each with its own sixteen colors.
-#include "universes/pixel/variants.hpp"
+#include "worlds/pixel/variants.hpp"
 
 #include <cmath>
 

@@ -5,14 +5,14 @@
 #include <string>
 #include <vector>
 
-#include "universe.hpp"
-#include "universes/garden16/canvas.hpp"
+#include "world.hpp"
+#include "worlds/garden16/canvas.hpp"
 
 struct Garden16Year; // the drop (year.hpp)
 
-class Garden16Universe : public Universe {
+class Garden16World : public World {
 public:
-    ~Garden16Universe() override;
+    ~Garden16World() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -188,7 +188,7 @@ private:
     double beat_ = 0.0;
     bool hasBeat_ = false;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     bool bare_ = false; // this frame is a break's: the world alone (no well, no stack, no side panel)
     float slow_ = 0.f, overT_ = -1.f, dimT_ = 0.f, rush_ = 0.f;

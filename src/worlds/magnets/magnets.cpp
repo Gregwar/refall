@@ -14,15 +14,15 @@
 // paint, and for the whole peak the kicks tap the paper hard while every four bars half of the magnets flip again
 // and the lines re-route. A cleared row is lifted off the paper and the filings under it jump and resettle; a
 // landing piece pushes a little dust of filings out from under it.
-#include "universes/magnets/magnets.hpp"
+#include "worlds/magnets/magnets.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/magnets/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/magnets/shaders.hpp"
+#include "worlds/registry.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -31,7 +31,7 @@ namespace {
 
 // Space Mono (Colophon Foundry), SIL Open Font License, see OFL-SpaceMono.txt.
 const unsigned char FONT_TTF[] = {
-#include "universes/magnets/SpaceMono-Regular.ttf.inc"
+#include "worlds/magnets/SpaceMono-Regular.ttf.inc"
 };
 
 namespace sh = magnets_shaders;
@@ -122,7 +122,7 @@ std::vector<int> slots(const std::string& s) {
 // Setup
 // =====================================================================================================
 
-bool MagnetsUniverse::init(int width, int height) {
+bool MagnetsWorld::init(int width, int height) {
     progSim_ = ugl::program(ugl::FULLSCREEN_VS, (std::string(sh::SIM_FS).insert(std::strlen("#version 330 core\n"), sh::HASH_GLSL)).c_str(), "magnets filings sim");
     progFiling_ = ugl::program(sh::FILING_VS, sh::FILING_FS, "magnets filings");
     progCell_ = ugl::program(sh::CELL_VS, sh::CELL_FS, "magnets cells");
@@ -198,7 +198,7 @@ bool MagnetsUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-MagnetsUniverse::~MagnetsUniverse() {
+MagnetsWorld::~MagnetsWorld() {
     sceneT_.destroy();
     for (GLuint p : {progSim_, progFiling_, progCell_, progShape_, progPaper_, progText_, progPost_})
         if (p) glDeleteProgram(p);
@@ -211,7 +211,7 @@ MagnetsUniverse::~MagnetsUniverse() {
     delete (stbtt_fontinfo*)font_.info;
 }
 
-void MagnetsUniverse::resize(int width, int height) {
+void MagnetsWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     // A flat view of the paper at the reference camera's scale on the board plane (layout contract).
@@ -226,13 +226,13 @@ void MagnetsUniverse::resize(int width, int height) {
     if (!seeded_) seedFilings();
 }
 
-void MagnetsUniverse::createTargets() {
+void MagnetsWorld::createTargets() {
     sceneT_.destroy();
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
 }
 
 // Filings strewn at random over the whole sheet, every one at its own angle.
-void MagnetsUniverse::seedFilings() {
+void MagnetsWorld::seedFilings() {
     std::vector<float> a(FW * FH * 4), b(FW * FH * 4, 0.f);
     Rng r(0x5EED5EEDull);
     const float x0 = viewC_.x - viewH_.x - 0.3f, x1 = viewC_.x + viewH_.x + 0.3f;
@@ -252,7 +252,7 @@ void MagnetsUniverse::seedFilings() {
     seeded_ = true;
 }
 
-void MagnetsUniverse::buildFont() {
+void MagnetsWorld::buildFont() {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, FONT_TTF, stbtt_GetFontOffsetForIndex(FONT_TTF, 0))) {
         std::fprintf(stderr, "[gl] magnets font init failed\n");
@@ -298,7 +298,7 @@ void MagnetsUniverse::buildFont() {
     f.ok = true;
 }
 
-float MagnetsUniverse::textWidth(const std::string& s, float size) const {
+float MagnetsWorld::textWidth(const std::string& s, float size) const {
     const std::vector<int> sl = slots(s);
     if (!font_.ok) return sl.size() * size * 0.6f;
     float w = 0;
@@ -307,7 +307,7 @@ float MagnetsUniverse::textWidth(const std::string& s, float size) const {
 }
 
 // A line of lettering (pixels, top of the capitals at y); `track`: extra spacing, in em.
-void MagnetsUniverse::text(const std::string& s, float x, float y, float size, vec3 col, float alpha, float track) {
+void MagnetsWorld::text(const std::string& s, float x, float y, float size, vec3 col, float alpha, float track) {
     if (!font_.ok || alpha <= 0.003f) return;
     const float k = size / font_.px;
     const float baseline = y + font_.capH * k;
@@ -331,7 +331,7 @@ void MagnetsUniverse::text(const std::string& s, float x, float y, float size, v
 // Song, staging, events
 // =====================================================================================================
 
-int MagnetsUniverse::pickVariant(const SongLook& t) const {
+int MagnetsWorld::pickVariant(const SongLook& t) const {
     if (!t.hasSong) return 0;
     const int r = (int)((t.seed >> 9) % 100);
     if (t.brightness >= 0.55f && !t.minor) return r < 75 ? 0 : 2;  // bright: white paper, now and then a blueprint
@@ -340,7 +340,7 @@ int MagnetsUniverse::pickVariant(const SongLook& t) const {
     return r % VARIANT_COUNT;
 }
 
-void MagnetsUniverse::setSong(const SongLook& look, float seconds) {
+void MagnetsWorld::setSong(const SongLook& look, float seconds) {
     (void)seconds;
     int v = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     if (look.variant < 0 && v == look.avoidVariant) v = (v + 1 + (int)(look.seed % (VARIANT_COUNT - 1))) % VARIANT_COUNT;
@@ -348,7 +348,7 @@ void MagnetsUniverse::setSong(const SongLook& look, float seconds) {
     rng_ = Rng(look.seed ^ 0x3A6E7Eull);
 }
 
-void MagnetsUniverse::setLevel(int level, float, float seconds, float) {
+void MagnetsWorld::setLevel(int level, float, float seconds, float) {
     level_ = std::clamp(level, 0, 2);
     if (level_ < 2) dropOn_ = false;
     stage_ = level_ == 0 ? 0 : level_ == 1 ? 1 : dropOn_ ? 3 : 2;
@@ -361,7 +361,7 @@ void MagnetsUniverse::setLevel(int level, float, float seconds, float) {
 
 // The drop's first downbeat: every magnet's polarity turns over at once. Every filing spins half a turn (the same
 // way), the magnets change their paint, and the sheet is tapped hard.
-void MagnetsUniverse::drop(float strength) {
+void MagnetsWorld::drop(float strength) {
     if (level_ < 2) return;
     const float s = 0.6f + 0.4f * saturate(strength);
     dropOn_ = true;
@@ -377,11 +377,11 @@ void MagnetsUniverse::drop(float strength) {
     barsInDrop_ = 0;
 }
 
-void MagnetsUniverse::refresh(float strength) { tap(0.08f + 0.12f * saturate(strength)); }
+void MagnetsWorld::refresh(float strength) { tap(0.08f + 0.12f * saturate(strength)); }
 
-vec2 MagnetsUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 MagnetsWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints MagnetsUniverse::hints() const {
+TransitionHints MagnetsWorld::hints() const {
     const Variant& V = VARIANTS[variant_];
     TransitionHints h;
     h.background = ugl::toLinear(hexc(V.paper));
@@ -392,18 +392,18 @@ TransitionHints MagnetsUniverse::hints() const {
     return h;
 }
 
-vec3 MagnetsUniverse::pieceColor(int type) const {
+vec3 MagnetsWorld::pieceColor(int type) const {
     const Variant& V = VARIANTS[variant_];
     const int t = std::clamp(type, 0, 6);
     return lerp(hexc(V.calm[t]), hexc(V.drop[t]), pal_);
 }
 
-void MagnetsUniverse::impulse(float x0, float y0, float x1, float y1, float speed, float spin, float reach, float up) {
+void MagnetsWorld::impulse(float x0, float y0, float x1, float y1, float speed, float spin, float reach, float up) {
     if (imps_.size() >= 8) return;
     imps_.push_back({{x0, y0, x1, y1}, {speed, spin, reach, up}});
 }
 
-void MagnetsUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void MagnetsWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Spawn:
@@ -504,9 +504,9 @@ void MagnetsUniverse::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-// Cells of the board the stack doesn't know (a stack inherited from another universe) become magnets of their own,
+// Cells of the board the stack doesn't know (a stack inherited from another world) become magnets of their own,
 // vertical, one per piece; emptied cells are forgotten.
-void MagnetsUniverse::syncStack(const Game& g) {
+void MagnetsWorld::syncStack(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -538,7 +538,7 @@ void MagnetsUniverse::syncStack(const Game& g) {
 // =====================================================================================================
 
 // A cell's dipole: a north charge on the face its axis points to, a south one on the opposite face.
-void MagnetsUniverse::addCharges(vec2 c, vec2 axis, float q, std::vector<float>& out) {
+void MagnetsWorld::addCharges(vec2 c, vec2 axis, float q, std::vector<float>& out) {
     const vec2 n = add(c, mul(axis, 0.5f)), s = sub(c, mul(axis, 0.5f));
     out.insert(out.end(), {n.x, n.y, q, 0.f, s.x, s.y, -q, 0.f});
 }
@@ -563,7 +563,7 @@ int mergeCharges(std::vector<float>& v, size_t from) {
 }
 } // namespace
 
-void MagnetsUniverse::buildCharges(const Game& game) {
+void MagnetsWorld::buildCharges(const Game& game) {
     charges_.clear();
     // the stack
     for (int y = 0; y < Game::H; y++)
@@ -618,7 +618,7 @@ void MagnetsUniverse::buildCharges(const Game& game) {
     }
 }
 
-vec2 MagnetsUniverse::fieldAt(vec2 p) const {
+vec2 MagnetsWorld::fieldAt(vec2 p) const {
     vec2 B = v2(0, 0);
     for (size_t i = 0; i + 3 < charges_.size(); i += 4) {
         const vec2 d = v2(p.x - charges_[i], p.y - charges_[i + 1]);
@@ -631,13 +631,13 @@ vec2 MagnetsUniverse::fieldAt(vec2 p) const {
 // Drawing helpers
 // =====================================================================================================
 
-void MagnetsUniverse::shape(vec2 a, vec2 b, float w0, float w1, vec3 col, float alpha) {
+void MagnetsWorld::shape(vec2 a, vec2 b, float w0, float w1, vec3 col, float alpha) {
     if (alpha <= 0.003f) return;
     shapes_.push_back({{a.x, a.y, b.x, b.y}, {w0, w1, 0.f, 0.f}, {col.x, col.y, col.z, alpha}});
 }
 
 // Cells of one piece (game cell coordinates, laid out from `origin` at `scale`): merged into one magnet.
-void MagnetsUniverse::addPieceCells(const int (*cells)[2], int n, int type, vec2 origin, float scale, bool gameCoords,
+void MagnetsWorld::addPieceCells(const int (*cells)[2], int n, int type, vec2 origin, float scale, bool gameCoords,
                                     vec2 axis, float shown, float alpha, int mode, float lift, std::vector<CellInst>& out) {
     const Variant& V = VARIANTS[variant_];
     const vec3 cn = pieceColor(type), cs = cn * V.south;
@@ -672,7 +672,7 @@ void MagnetsUniverse::addPieceCells(const int (*cells)[2], int n, int type, vec2
 // The filings
 // =====================================================================================================
 
-void MagnetsUniverse::simulate(float dt) {
+void MagnetsWorld::simulate(float dt) {
     float thr = 0, mig = 0, torque = 0;
     for (int i = 0; i < 4; i++) {
         thr += stg_[i] * THR[i];
@@ -734,7 +734,7 @@ void MagnetsUniverse::simulate(float dt) {
 // Frame
 // =====================================================================================================
 
-void MagnetsUniverse::render(const Frame& f, GLuint fbo) {
+void MagnetsWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const Variant& V = VARIANTS[variant_];
@@ -1011,7 +1011,7 @@ void MagnetsUniverse::render(const Frame& f, GLuint fbo) {
         case HUD_TITLE: size = base * 0.95f; break;
         case HUD_INFO: size = base * 0.95f; a *= 0.75f; col = ink; break;
         case HUD_SECTION: size = base * 0.95f; track = 0.25f; col = stage_ == 3 ? accent : ink; break;
-        case HUD_UNIVERSE: size = base * 0.9f; track = 0.12f; a *= 0.7f; break;
+        case HUD_WORLD: size = base * 0.9f; track = 0.12f; a *= 0.7f; break;
         case HUD_LABEL: size = base * 0.82f; track = 0.3f; a *= 0.8f; col = ink; break;
         case HUD_VALUE: size = base * 0.92f; break;
         case HUD_TOAST: size = base * 0.9f; track = 0.2f; break;
@@ -1054,10 +1054,10 @@ void MagnetsUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_magnets() {
-    static const UniverseEntry e{
+const WorldEntry& world_magnets() {
+    static const WorldEntry e{
         "MAGNETS", "magnets on a sheet of paper, iron filings tracing their field",
-        [] { return std::unique_ptr<Universe>(new MagnetsUniverse()); },
+        [] { return std::unique_ptr<World>(new MagnetsWorld()); },
         // anything fits; punchy, dynamic songs make the most of the taps and the flips
         [](const SongLook& l) { return 0.8f + 0.4f * l.dynamics; },
         [] {

@@ -6,17 +6,17 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/origami/crane.hpp"
+#include "world.hpp"
+#include "worlds/origami/crane.hpp"
 
 namespace origami {
 struct Mountain;
 struct Range;
 }
 
-class OrigamiUniverse : public Universe {
+class OrigamiWorld : public World {
 public:
-    ~OrigamiUniverse() override;
+    ~OrigamiWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

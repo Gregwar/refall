@@ -3,11 +3,11 @@
 #include <string>
 #include <vector>
 
-#include "universe.hpp"
+#include "world.hpp"
 
-class SynthwaveUniverse : public Universe {
+class SynthwaveWorld : public World {
 public:
-    ~SynthwaveUniverse() override;
+    ~SynthwaveWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -153,7 +153,7 @@ private:
     void glintBurst(int n, float spread);
     float quadT_ = 9.f;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f, slowT_ = 0.f;
     float overT_ = -1.f;

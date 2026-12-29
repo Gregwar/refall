@@ -97,7 +97,7 @@ void MenuLook::fill(int w, int h) {
     for (int i = 0; m.camp_ && i < m.camp_->levels(); i++) {
         const CampaignSong& g = m.camp_->level(i);
         Level l;
-        l.universe = universeName(g.universe);
+        l.world = worldName(g.world);
         const std::string t = asciiFold(g.title);
         const size_t cut = t.find(" - ");
         l.song = cut == std::string::npos ? t : t.substr(cut + 3);
@@ -106,7 +106,7 @@ void MenuLook::fill(int w, int h) {
         if (l.cleared) { l.best = pr->levelBest(i, v.diff); v.cleared++; }
         l.speed = carddiff::levelSpeed(g, v.diff);
         l.heat = carddiff::share(l.speed, slow, fast);
-        l.col = universeCol(l.universe);
+        l.col = worldCol(l.world);
         v.levels.push_back(l);
     }
     v.level = std::clamp(v.level, 0, std::max(0, n() - 1));
@@ -157,16 +157,16 @@ void MenuLook::fill(int w, int h) {
     for (int r = 0; r < Menu::FREE_ROWS; r++) v.freeShown[r] = m.freeRowShown(r);
     for (int q = 0; q < FREE_MODE_COUNT; q++) v.record[q] = m.records_ ? m.records_->best(q, m.freeDiff_) : 0;
     {
-        const auto& ws = m.worlds();
+        const auto& ws = m.freeWorlds();
         v.worlds.resize(ws.size());
         v.worldsOn = 0;
         std::string alone;
         for (size_t i = 0; i < ws.size(); i++) {
-            View::World& w = v.worlds[i];
+            View::WorldItem& w = v.worlds[i];
             if (w.name.empty()) { // (once: they don't change)
-                const UniverseEntry& e = universes::entry(ws[i].universe);
+                const WorldEntry& e = worlds::entry(ws[i].world);
                 w.name = text::upper(e.name);
-                w.col = palette(universeCol(w.name));
+                w.col = palette(worldCol(w.name));
                 w.face = ws[i].face;
                 for (const std::string& q : e.variants) w.variants += (w.variants.empty() ? "" : "   ") + q;
             }
@@ -413,7 +413,7 @@ void MenuLook::draw() {
     wasH_ = VH;
     cam_.go(rest(s), s == Menu::CAMPAIGN || v.from == Menu::CAMPAIGN ? 1.35f : 1.15f, v.dt);
     p.rrect(-10.f, -10.f, across() + 20.f, VH * U + 20.f, 0.f, GROUND, 1.f);
-    for (int i = 0, some = 2; i < std::max(n(), (int)v.worlds.size()) && some > 0; i++) // (the planets' faces made ahead of the Voyage and of free play's universes, two a frame)
+    for (int i = 0, some = 2; i < std::max(n(), (int)v.worlds.size()) && some > 0; i++) // (the planets' faces made ahead of the Voyage and of free play's worlds, two a frame)
         if (faces_.empty() || faces_[(size_t)i % faces_.size()] < 0) { face(i); some--; }
     nebula();
     stars();
@@ -431,7 +431,7 @@ void MenuLook::draw() {
     shows(Menu::FREE);
     if (const float a = near_(Menu::FREE); a > 0.f) freePlay(a);
     shows(Menu::WORLDS);
-    if (const float a = near_(Menu::WORLDS); a > 0.f) worlds(a);
+    if (const float a = near_(Menu::WORLDS); a > 0.f) worldsPage(a);
     shows(Menu::SLOTS);
     if (const float a = near_(Menu::SLOTS); a > 0.f) slots(a);
     shows(Menu::OPTIONS);

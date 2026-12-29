@@ -6,7 +6,7 @@
 #include <cstring>
 #include <functional>
 
-#include "universes/garden16/canvas.hpp"
+#include "worlds/garden16/canvas.hpp"
 
 namespace g16 {
 

@@ -15,8 +15,8 @@ struct Cell {
     int8_t type = -1;   // -1 empty, else PieceType
     float flash = 0.f;  // 1 when the cell locks, down to 0 over Game::LOCK_FX_SECONDS (lock effects)
     bool dropped = false; // locked by a hard drop (an impact), not after resting through the lock delay
-    // the piece that laid it (a serial, 0 none): it moves with the cell as the rows come down, so a universe meeting a
-    // stack it did not see built (a change of universe) still knows which cells were one piece (Game::samePiece)
+    // the piece that laid it (a serial, 0 none): it moves with the cell as the rows come down, so a world meeting a
+    // stack it did not see built (a change of world) still knows which cells were one piece (Game::samePiece)
     int32_t piece = 0;
 };
 
@@ -75,7 +75,7 @@ public:
     // The stack gone, all the rest kept (the score, the lines, the held piece, the next ones, the bonus): see the app's
     // ZONE_EMPTIES_STACK.
     void clearStack();
-    // An empty board with no piece and no previews (next() is -1): what universes draw when the game is hidden.
+    // An empty board with no piece and no previews (next() is -1): what worlds draw when the game is hidden.
     void makeBlank();
     // Testing (B key): fill the bonus gauge.
     void debugChargeBonus() {
@@ -86,7 +86,7 @@ public:
     // Testing (scene reviews): replaces the board with a mid-game stack that uses every piece color, with a
     // well so no row is full, a held piece and a fresh piece at the top.
     void debugFillBoard(uint64_t seed);
-    void debugClearBoard(); // (some frames before it, over a stack that was played: the universes let go of its pieces)
+    void debugClearBoard(); // (some frames before it, over a stack that was played: the worlds let go of its pieces)
     // A piece of a stack that was not played (free play's garbage): its cells laid at once as one piece, told as a Fill event.
     void lay(const std::vector<GameEvent::CellInfo>& cells);
     // Free play's modes: a run won (no piece comes any more, what is cleared settles; until the next game), and one without
@@ -94,7 +94,7 @@ public:
     void halt() { halted_ = true; active_ = false; endBonus(); }
     void setBonusAllowed(bool on) { bonusAllowed_ = on; }
     bool bonusAllowed() const { return bonusAllowed_; }
-    // The host's rehearsal of a universe (Renderer::rehearse): lines cleared, with no play.
+    // The host's rehearsal of a world (Renderer::rehearse): lines cleared, with no play.
     void debugAddLines(int n) { lines_ += n; }
     // Debugging: add the lines needed to reach the next level.
     void skipToNextLevel() {
@@ -258,8 +258,8 @@ private:
     std::vector<GameEvent> events_;
 };
 
-// For a universe whose pieces are ids of the form n * 8 + type + 1 (n its own lock count), the id of a stack's cell it
-// did not see locked (a change of universe): one for all the cells of that piece, out of the range of its own ids; a
+// For a world whose pieces are ids of the form n * 8 + type + 1 (n its own lock count), the id of a stack's cell it
+// did not see locked (a change of world): one for all the cells of that piece, out of the range of its own ids; a
 // cell of no known piece: alone (-1 - its index).
 inline int foreignPieceId(const Game& g, int x, int y) {
     const Cell& c = g.cell(x, y);

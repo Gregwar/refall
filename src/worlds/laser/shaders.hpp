@@ -106,7 +106,7 @@ void main() {
                 + texture(uNoise, p * 0.11 + vec2(-uTime * 0.012, -uTime * 0.03)).g * 0.4;
         col = mix(col, uMist * (0.6 + 0.8 * n), uOverFog * 0.6);
     }
-    // the bridge (a change of universe): the haze thickens until it fills the room
+    // the bridge (a change of world): the haze thickens until it fills the room
     if (uBridge > 0.0) {
         float n = texture(uNoise, p * 0.03 + vec2(uTime * 0.01, uTime * 0.02)).r * 0.55
                 + texture(uNoise, p * 0.08 + vec2(-uTime * 0.02, uTime * 0.01)).g * 0.45;

@@ -8,7 +8,7 @@
 // tower behind it all. Right: a temple (a core tower, two porches on columns under lean-to roofs, a stepped
 // top), the right half of the track, the train (a locomotive and a carriage, which shuttles along the track once
 // built), a long house with a gable roof, then an endless tower.
-#include "universes/planks/build.hpp"
+#include "worlds/planks/build.hpp"
 
 #include <algorithm>
 

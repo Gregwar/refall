@@ -12,7 +12,7 @@
 // camera comes in from a step back onto the inked ruins; after it the camera pulls back as the sun weakens. The well
 // and the HUD's two columns sit on panes of frosted glass.
 //
-// The world is meshes (world.cpp), built per variant on the CPU from the ruin's parameters and drawn instanced at the
+// The world is meshes (scene.cpp), built per variant on the CPU from the ruin's parameters and drawn instanced at the
 // full resolution with no multisampling (up to 1440 lines): the temple (a Maya pyramid, a Khmer temple mountain with a
 // strangler fig, a Doric temple), the avenue, the trunks and the ground; the repairs are instance transforms (parts
 // flying back into place) and dissolves (stones and tiers re-forming out of golden dust), the wear and the jungle's
@@ -23,7 +23,7 @@
 // clumps of blobs. The light version (a modest GPU, on the web) has fewer noise octaves and shadow taps and no
 // creases.
 #include <array>
-#include "universes/ruins/ruins.hpp"
+#include "worlds/ruins/ruins.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -35,8 +35,8 @@
 #include <map>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/ruins/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/ruins/shaders.hpp"
 #ifdef REFALL_WEB
 #include "web.hpp"
 #endif
@@ -46,10 +46,10 @@ namespace {
 // Marcellus (labels, numbers) and Cormorant Garamond Italic (the song, the variant, the notices), SIL Open Font
 // License, see OFL-Marcellus.txt and OFL-CormorantGaramond.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/ruins/Marcellus-Regular.ttf.inc"
+#include "worlds/ruins/Marcellus-Regular.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/ruins/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/ruins/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = ruins_shaders;
@@ -59,14 +59,14 @@ using ugl::set2f;
 using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
-using Palette = RuinsUniverse::Palette;
+using Palette = RuinsWorld::Palette;
 
 GLuint compile(const char* vs, const char* fs, const char* name, bool scene = false) {
     const std::string common = std::string(shaders::COMMON_GLSL) + (scene ? std::string(shaders::SCENE_GLSL) + ruins_burst::GLSL : "");
     std::string f(fs);
     f.insert(f.find('\n') + 1, "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) + common);
     // (the shared code's derivatives, for its fragment shaders, mean nothing in a vertex shader, and GLSL ES refuses
-    // them there: a WebGL vertex shader with fwidth doesn't compile, and the whole universe went black)
+    // them there: a WebGL vertex shader with fwidth doesn't compile, and the whole world went black)
     std::string v(vs);
     v.insert(v.find('\n') + 1, "#define fwidth(x) ((x) * 0.0)\n" + common);
     if (const size_t i = v.find("invariant gl_Position;"); i != std::string::npos && !gfx::light()) v.erase(i, 22);
@@ -174,7 +174,7 @@ int extraLines(double t) {
 // Setup
 // =====================================================================================================
 
-bool RuinsUniverse::init(int width, int height) {
+bool RuinsWorld::init(int width, int height) {
     lattice_.make(shaders::COMMON_GLSL, "hash", nullptr); // (baked: the noises' hashes)
     // (a console lays the depth of what is lit first, see render(): its test then comes before the shading there)
     first_ = gfx::light();
@@ -332,7 +332,7 @@ bool RuinsUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void RuinsUniverse::resize(int width, int height) {
+void RuinsWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -342,9 +342,9 @@ void RuinsUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
     // the world: drawn straight into its colour and its depth texture (no multisampling: its flat colours need none,
-    // its outlines are inked over the edges), at the full resolution (up to 1440 lines) or its share (worldScale, the
+    // its outlines are inked over the edges), at the full resolution (up to 1440 lines) or its share (sceneScale, the
     // pieces, the well and the lettering staying sharp over it)
-    msH_ = std::max(180, std::min(1440, worldLines(height_)));
+    msH_ = std::max(180, std::min(1440, sceneHeight(height_)));
     msW_ = std::max(320, (int)std::lround((float)msH_ * width_ / height_));
     worldT_.create(msW_, msH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     auto tex = [](GLuint& t, int w, int h, GLenum internal, GLenum format, GLenum type, GLenum filter) {
@@ -375,7 +375,7 @@ void RuinsUniverse::resize(int width, int height) {
 
 // The drift: a slow orbit around the temple's court (about 0.3 rad either way over ~4 minutes), a slow dolly in and
 // out, the eye's height breathing a little; it looks a little up, at the temple, a little ahead of its swing.
-void RuinsUniverse::updateCamera() {
+void RuinsWorld::updateCamera() {
     const float t = camPhase_;
     const float ang = side_ * 0.12f + 0.24f * std::sin(t * 0.026f) + 0.06f * std::sin(t * 0.017f + 1.3f);
     const float R = 64.f + 5.f * std::sin(t * 0.019f + 0.7f);
@@ -396,7 +396,7 @@ void RuinsUniverse::updateCamera() {
 
 // The camera glides to its goal (the overview, or the repair to watch) on critically damped springs: slow, smooth,
 // no jumps.
-void RuinsUniverse::stepCamera(float dt) {
+void RuinsWorld::stepCamera(float dt) {
     dt = std::min(dt, 0.05f);
     const float w = 1.0f;
     eyeV_ = eyeV_ + ((goalEye_ - camEye_) * (w * w) - eyeV_ * (2.f * w)) * dt;
@@ -411,7 +411,7 @@ void RuinsUniverse::stepCamera(float dt) {
 
 // A repair framed beside the well: the camera a little in front of it (in the avenue for a column, outside the
 // colonnade for the temple), turned so the repair sits in the open band beside the well, at its height.
-void RuinsUniverse::focusPose(const Ev& e, vec3& eye, vec3& tgt) const {
+void RuinsWorld::focusPose(const Ev& e, vec3& eye, vec3& tgt) const {
     const vec3 P = e.focus;
     const float s = e.side;
     const float yaw = e.kind == 2 ? s * 0.12f : -s * 0.5f;
@@ -430,7 +430,7 @@ using ruins::ghash; // (GLSL's hash: which columns are broken)
 
 // The plan: first the avenue's columns (down this song's side, back up the other: each broken one's top, then the
 // block beside it), then the temple in eight steps through its parts (as shaders.hpp sequences them on uTemple).
-void RuinsUniverse::buildPlan() {
+void RuinsWorld::buildPlan() {
     plan_.clear();
     const int kind = VARIANTS[wrapV(variant_)].kind;
     const float H = kind == 0 ? 5.4f : (kind == 1 ? 4.8f : 7.6f);
@@ -462,13 +462,13 @@ void RuinsUniverse::buildPlan() {
 }
 
 // the repairs owed at L (50-line scale): spread over 12 .. 45
-int RuinsUniverse::owedEvents(float L) const {
+int RuinsWorld::owedEvents(float L) const {
     const int n = (int)plan_.size();
     if (L < 12.f || n == 0) return 0;
     return std::min(n, (int)((L - 12.f) / (33.f / n)) + 1);
 }
 
-void RuinsUniverse::applyEv(const Ev& e, float t) {
+void RuinsWorld::applyEv(const Ev& e, float t) {
     const float v = lerpf(e.from, e.to, t);
     if (e.kind == 2) templeRep_ = std::max(templeRep_, v);
     else colRep_[e.idx] = std::max(colRep_[e.idx], v);
@@ -477,7 +477,7 @@ void RuinsUniverse::applyEv(const Ev& e, float t) {
 // The arc, on the 50-line scale: the jungle recedes (1..12); the repairs (12..45, one event at a time, see the
 // plan) drive the columns, the temple, the missing blocks (re-forming with the temple) and the wear; the prime
 // (43..50: paint, braziers) once the last repair is done.
-void RuinsUniverse::updateRewind(float L) {
+void RuinsWorld::updateRewind(float L) {
     jungle_ = 0.4f * (1.f - smoothstepf(1.f, 12.f, L)); // (overgrown, never a wall: the ruins seen from the start)
     for (int i = 0; i < 8; i++) col_[i] = colRep_[i];
     temple_ = templeRep_;
@@ -490,7 +490,7 @@ void RuinsUniverse::updateRewind(float L) {
     prime_ = finished ? smoothstepf(43.f, 50.f, L) : std::min(prime_, smoothstepf(43.f, 50.f, L));
 }
 
-bool RuinsUniverse::toBoard(const vec3& w, vec2& b) const {
+bool RuinsWorld::toBoard(const vec3& w, vec2& b) const {
     const vec3 v = w - eye_;
     const float z = dot(v, fwd_);
     if (z < 0.5f) return false;
@@ -500,7 +500,7 @@ bool RuinsUniverse::toBoard(const vec3& w, vec2& b) const {
 }
 
 // golden dust converging on a world point (a stone re-forming), behind the well
-void RuinsUniverse::dustAt(const vec3& w, int n) {
+void RuinsWorld::dustAt(const vec3& w, int n) {
     vec2 b;
     if (!toBoard(w, b) || swirls_.size() > 400) return;
     const float z = std::max(5.f, dot(w - eye_, fwd_));
@@ -519,7 +519,7 @@ void RuinsUniverse::dustAt(const vec3& w, int n) {
     }
 }
 
-RuinsUniverse::~RuinsUniverse() {
+RuinsWorld::~RuinsWorld() {
     lattice_.destroy();
     for (ugl::Target* t : {&worldT_, &sceneT_, &lowT_, &halfT_, &frostA_, &frostB_}) t->destroy();
     for (GLuint p : {progShadowW_, progMesh_, progShadow_, progSky_, progFol_, progComp_, progSprite_, progVeil_, progBlur_, progCell_, progShape_, progPost_,
@@ -536,7 +536,7 @@ RuinsUniverse::~RuinsUniverse() {
 // Song, level
 // =====================================================================================================
 
-void RuinsUniverse::setSong(const SongLook& t, float seconds) {
+void RuinsWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -561,7 +561,7 @@ void RuinsUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void RuinsUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void RuinsWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -582,17 +582,17 @@ void RuinsUniverse::setLevel(int level, float energy, float seconds, float impac
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void RuinsUniverse::drop(float strength) {
+void RuinsWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
     releaseBirds(9, 0);
 }
 
-void RuinsUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+void RuinsWorld::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
 
-vec2 RuinsUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 RuinsWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints RuinsUniverse::hints() const {
+TransitionHints RuinsWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.fog, p.leaf, 0.55f) * 0.55f;
@@ -607,7 +607,7 @@ TransitionHints RuinsUniverse::hints() const {
 // Events
 // =====================================================================================================
 
-void RuinsUniverse::releaseBirds(int n, int side) {
+void RuinsWorld::releaseBirds(int n, int side) {
     // from the trees beside the well (one side, or both), up and away
     for (int i = 0; i < n && birds_.size() < 40; i++) {
         const float s = side != 0 ? (float)side : (i % 2 ? 1.f : -1.f);
@@ -622,7 +622,7 @@ void RuinsUniverse::releaseBirds(int n, int side) {
     }
 }
 
-void RuinsUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void RuinsWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::HardDrop: {
@@ -717,14 +717,14 @@ void RuinsUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void RuinsUniverse::cell(float x, float y, float half, int type, float alpha, int mode, float erase, float seed) {
+void RuinsWorld::cell(float x, float y, float half, int type, float alpha, int mode, float erase, float seed) {
     type = std::clamp(type, 0, 6);
     const vec3& tint = pal_.piece[type];
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, seed}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, 0.f, (float)type}});
 }
 
-void RuinsUniverse::buildBoard(const Game& g) {
+void RuinsWorld::buildBoard(const Game& g) {
     auto seedOf = [](int x, int y) { return (float)((x * 7 + y * 13) % 17) / 17.f; };
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -787,13 +787,13 @@ void RuinsUniverse::buildBoard(const Game& g) {
     }
 }
 
-void RuinsUniverse::sprite(std::vector<SpriteInst>& to, vec2 p, float size, const vec3& col, float alpha, int mode, float param,
+void RuinsWorld::sprite(std::vector<SpriteInst>& to, vec2 p, float size, const vec3& col, float alpha, int mode, float param,
                            float param2) {
     if (alpha <= 0.004f || size <= 0.f) return;
     to.push_back({{p.x, p.y, size, (float)mode}, {col.x, col.y, col.z, alpha}, {param, param2, 0.f, 0.f}});
 }
 
-void RuinsUniverse::drawSprites(const std::vector<SpriteInst>& list) {
+void RuinsWorld::drawSprites(const std::vector<SpriteInst>& list) {
     if (list.empty()) return;
     glUseProgram(progSprite_);
     setMat(progSprite_, "uVP", vp_);
@@ -808,7 +808,7 @@ void RuinsUniverse::drawSprites(const std::vector<SpriteInst>& list) {
 // The HUD
 // =====================================================================================================
 
-void RuinsUniverse::drawHud(const std::vector<HudRect>& panels) {
+void RuinsWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -827,10 +827,10 @@ void RuinsUniverse::drawHud(const std::vector<HudRect>& panels) {
 }
 
 // The lettering, by the host (text.hpp): Marcellus' carved capitals, widely spaced (like an inscription); the song,
-// the variant and the notices in Cormorant Garamond's italics, the universe's line ending with the hour of the light;
+// the variant and the notices in Cormorant Garamond's italics, the world's line ending with the hour of the light;
 // each line on a halo of the veil. The inks are the scene's (linear), toned as the post tones the scene: dimmed,
 // their highlights rolled off, to sRGB.
-void RuinsUniverse::hudLine(const HudText& h, text::Line& out) {
+void RuinsWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* caps = text::font(FONT_CAPS);
     text::Font* ital = text::font(FONT_ITAL);
     const float s = height_ / 1080.f;
@@ -850,7 +850,7 @@ void RuinsUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in spaced capitals, then the variant and the moment in italics, higher
         const char* hour = slow_ > 0.5f ? "blue hour"
                            : clock_.on ? "stones aloft"
@@ -858,7 +858,7 @@ void RuinsUniverse::hudLine(const HudText& h, text::Line& out) {
                            : prime_ > 0.5f ? "in its prime"
                                            : "time rewinding";
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         size_t n = 1;
         while (n < var.size() && ((unsigned char)var[n] & 0xC0) == 0x80) n++;
         if (!var.empty()) var = var.substr(0, n) + text::lower(var.substr(n));
@@ -906,8 +906,8 @@ void RuinsUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void RuinsUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void RuinsWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     lattice_.bind();
     const Game& game = f.game;
     const MusicState& music = f.music;
@@ -1175,7 +1175,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
 
     // =========================================================== the world (meshes)
     if (scene_.kind() != kind) buildScene(kind);
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     {
         ruins::State st;
         st.kind = kind;
@@ -1191,7 +1191,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
         glBufferData(GL_ARRAY_BUFFER, inst_.size() * sizeof(ruins::Inst), inst_.data(), GL_STREAM_DRAW);
         if (scene_.cornerChanged()) {
-            const wsplit::Direct direct; // (changed once in a while: not left to the next drawing)
+            const scenesplit::Direct direct; // (changed once in a while: not left to the next drawing)
             const auto& ct = scene_.cornerTex();
             glBindTexture(GL_TEXTURE_2D, cornerTex_);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, ruins::Scene::CORNER_W, (int)ct.size() / ruins::Scene::CORNER_W, 0, GL_RED,
@@ -1216,7 +1216,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
         lightVp_ = mat4::ortho(mn[0], mx[0], mn[1], mx[1], -mx[2] - 5.f, -mn[2] + 5.f) * lv;
     }
     // the light version, for a modest GPU: on the web once the resolution has to come down in RUINS (kept for the
-    // universe's life, the resolution then climbing back), ?lite=0/1 to force it; REFALL_RUINS_LITE=1 natively
+    // world's life, the resolution then climbing back), ?lite=0/1 to force it; REFALL_RUINS_LITE=1 natively
 #ifdef REFALL_WEB
     if (web::liteOverride() >= 0) lite_ = web::liteOverride() == 1;
     else if (!lite_ && web::strained()) { lite_ = true; std::printf("[ruins] the light version\n"); }
@@ -1366,7 +1366,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     split_.end({&worldT_}, &vp3_);
 
     // =========================================================== the scene (full resolution)
-    // (a world at a share of the resolution composed at its own, then upscaled smoothly as a whole)
+    // (a scene at a share of the resolution composed at its own, then upscaled smoothly as a whole)
     const bool low = msW_ != width_ || msH_ != height_;
     if (low) lowT_.bind();
     else sceneT_.bind();
@@ -1374,7 +1374,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
     setScene(progComp_);
     set1f(progComp_, "uPx", 2.f * tanH_ / msH_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, width_, height_)); // (FSR 1 where at a share of the resolution)
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrScene(split_.tex(worldT_), worldT_.w, worldT_.h, width_, height_)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uColor", 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, split_.depth(worldT_) ? split_.depth(worldT_) : worldDepth_);
@@ -1478,7 +1478,7 @@ void RuinsUniverse::render(const Frame& f, GLuint fbo) {
 // The drop (burst.hpp)
 // =====================================================================================================
 
-void RuinsUniverse::stepBurst(bool want, double beat, float dt) {
+void RuinsWorld::stepBurst(bool want, double beat, float dt) {
     clock_.step(want, beat, dt);
     if (!clock_.live()) return;
     // the heart: in the temple, off the score's column
@@ -1496,16 +1496,16 @@ void RuinsUniverse::stepBurst(bool want, double beat, float dt) {
     heartAng_ += dt * 0.35f;
 }
 
-void RuinsUniverse::burstUniforms(GLuint P) const {
+void RuinsWorld::burstUniforms(GLuint P) const {
     const float beatK = clock_.kick(3.5f, 0.6f);
     set1f(P, "uDk", clock_.k);
     set4f(P, "uDb", clock_.beat, beatK, clock_.on && clock_.n() % 4 == 0 ? beatK : 0.f, heartAng_);
     set3f(P, "uCore", heart_);
 }
 
-// The world's meshes for a variant (world.cpp), uploaded, and its foliage cards (planes whose leafy masks the
+// The world's meshes for a variant (scene.cpp), uploaded, and its foliage cards (planes whose leafy masks the
 // shader computes where they are: the far jungle's walls, the lianas) and its bushes and canopy (instanced blobs)
-void RuinsUniverse::buildScene(int kind) {
+void RuinsWorld::buildScene(int kind) {
     const auto t0 = std::chrono::steady_clock::now();
     wholeRange_.clear();
     scene_.build(kind);
@@ -1675,7 +1675,7 @@ void RuinsUniverse::buildScene(int kind) {
 
 // The bushes' instances [first, first + count) (their shells, then their cores); part: a light machine's, as sifted (1 the
 // cores, 2 the shells).
-void RuinsUniverse::drawBushes(int first, int count, int part) {
+void RuinsWorld::drawBushes(int first, int count, int part) {
     glBindVertexArray(bushVao_);
     const auto draw = [&](GLuint from, int at, int n, int idx, size_t skip) {
         if (n <= 0) return;
@@ -1697,7 +1697,7 @@ void RuinsUniverse::drawBushes(int first, int count, int part) {
 
 // A light machine: the bushes in the view alone, those small on the screen by a simpler blob (their outlines are worked out at
 // each vertex): the cores near and far, then the shells.
-void RuinsUniverse::siftBushes() {
+void RuinsWorld::siftBushes() {
     std::vector<float> part[4];
     const float scale = 0.5f * (float)msH_ / tanH_;
     const auto row = [&](int i) { return std::sqrt(vp3_.at(i, 0) * vp3_.at(i, 0) + vp3_.at(i, 1) * vp3_.at(i, 1) + vp3_.at(i, 2) * vp3_.at(i, 2)); };
@@ -1725,7 +1725,7 @@ void RuinsUniverse::siftBushes() {
     glBufferData(GL_ARRAY_BUFFER, all.size() * sizeof(float), all.data(), GL_STREAM_DRAW);
 }
 
-bool RuinsUniverse::whole(const ruins::Draw& d) {
+bool RuinsWorld::whole(const ruins::Draw& d) {
     if (d.dyn) return false;
     for (int i = d.first; i < d.first + d.count; i++)
         if (inst_[i].s[3] > 0.f) return false;
@@ -1737,7 +1737,7 @@ bool RuinsUniverse::whole(const ruins::Draw& d) {
     return it->second;
 }
 
-void RuinsUniverse::drawMeshes(int part) {
+void RuinsWorld::drawMeshes(int part) {
     for (const ruins::Draw& d : draws_) {
         if (part && whole(d) != (part == 1)) continue;
         if (d.dyn && scene_.figVerts().empty()) continue;
@@ -1755,10 +1755,10 @@ void RuinsUniverse::drawMeshes(int part) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_ruins() {
-    static const UniverseEntry e{
+const WorldEntry& world_ruins() {
+    static const WorldEntry e{
         "RUINS", "time runs backwards over the song: the jungle recedes from overgrown ruins that repair themselves, fallen drums flying back onto their columns and stones re-forming from dust, until the temple stands in its prime, all drawn and inked like a comic; the blocks are drawn in ink with a glyph each, and on the drop the temple bursts into its stones, hanging around a heart of gold",
-        [] { return std::unique_ptr<Universe>(new RuinsUniverse()); },
+        [] { return std::unique_ptr<World>(new RuinsWorld()); },
         // Fits most songs; the calm, contemplative ones a little better.
         [](const SongLook& l) { return 0.8f + 0.25f * (1.f - l.density) + 0.1f * (1.f - l.dynamics); },
         [] {

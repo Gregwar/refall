@@ -26,7 +26,7 @@
 //
 // Layout contract: the camera is the layout's reference camera (straight on the board's plane, which is the
 // counter's top seen from above).
-#include "universes/groceries/groceries.hpp"
+#include "worlds/groceries/groceries.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -36,9 +36,9 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/groceries/shaders.hpp"
-#include "universes/groceries/world.hpp"
-#include "universes/registry.hpp"
+#include "worlds/groceries/shaders.hpp"
+#include "worlds/groceries/counter.hpp"
+#include "worlds/registry.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -49,10 +49,10 @@ namespace {
 
 // Figtree, SIL Open Font License, see OFL-Figtree.txt.
 const unsigned char FONT_BOLD[] = {
-#include "universes/groceries/Figtree-SemiBold.ttf.inc"
+#include "worlds/groceries/Figtree-SemiBold.ttf.inc"
 };
 const unsigned char FONT_MEDIUM[] = {
-#include "universes/groceries/Figtree-Medium.ttf.inc"
+#include "worlds/groceries/Figtree-Medium.ttf.inc"
 };
 
 namespace shaders = groceries_shaders;
@@ -115,9 +115,9 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-GroceriesUniverse::Palette makePalette(int v) {
+GroceriesWorld::Palette makePalette(int v) {
     const VariantDef& V = VARIANTS[v];
-    GroceriesUniverse::Palette P;
+    GroceriesWorld::Palette P;
     P.light = lin(V.light) * V.lightK;
     P.amb = lin(V.amb) * V.ambK;
     P.ambLow = lin(V.ambLow) * V.ambLowK;
@@ -129,7 +129,7 @@ GroceriesUniverse::Palette makePalette(int v) {
     return P;
 }
 
-void lerpPal(GroceriesUniverse::Palette& a, const GroceriesUniverse::Palette& b, float k) {
+void lerpPal(GroceriesWorld::Palette& a, const GroceriesWorld::Palette& b, float k) {
     vec3* va = &a.light;
     const vec3* vb = &b.light;
     const int n = (int)((&a.fabric[3] - &a.light) + 1);
@@ -184,7 +184,7 @@ constexpr int EDGE_BAGS = 8;           // full bags the counter's edge holds bef
 // Setup
 // =====================================================================================================
 
-void GroceriesUniverse::setupBoxVao(GLuint& vao, GLuint& vbo) {
+void GroceriesWorld::setupBoxVao(GLuint& vao, GLuint& vbo) {
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glBindVertexArray(vao);
@@ -202,7 +202,7 @@ void GroceriesUniverse::setupBoxVao(GLuint& vao, GLuint& vbo) {
     glBindVertexArray(0);
 }
 
-void GroceriesUniverse::setupBlobVao(GLuint& vao, GLuint& vbo) {
+void GroceriesWorld::setupBlobVao(GLuint& vao, GLuint& vbo) {
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glBindVertexArray(vao);
@@ -219,7 +219,7 @@ void GroceriesUniverse::setupBlobVao(GLuint& vao, GLuint& vbo) {
 }
 
 
-void GroceriesUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void GroceriesWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] groceries font init failed\n");
@@ -265,7 +265,7 @@ void GroceriesUniverse::buildFont(Font& f, const unsigned char* ttf) {
 }
 
 
-float GroceriesUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float GroceriesWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const float k = size / f.px;
     float w = 0;
@@ -273,7 +273,7 @@ float GroceriesUniverse::textWidth(const Font& f, const std::string& s, float si
     return w - track;
 }
 
-void GroceriesUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track, std::vector<float>& out) const {
+void GroceriesWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track, std::vector<float>& out) const {
     if (!f.ok) return;
     const float k = size / f.px;
     const float baseline = y + f.capH * k;
@@ -290,7 +290,7 @@ void GroceriesUniverse::textQuads(const Font& f, const std::string& s, float x, 
     }
 }
 
-void GroceriesUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha, float haloA) {
+void GroceriesWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha, float haloA) {
     if (q.empty() || !f.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -307,7 +307,7 @@ void GroceriesUniverse::drawText(const Font& f, const std::vector<float>& q, con
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(q.size() / 4));
 }
 
-void GroceriesUniverse::flushShapes() {
+void GroceriesWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -318,7 +318,7 @@ void GroceriesUniverse::flushShapes() {
     shapes_.clear();
 }
 
-void GroceriesUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void GroceriesWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const float s = height_ / 1080.f;
     // clean white lettering, like a shop's digital price displays, on a soft dark halo; the accent the store's color
     const vec3 ink(0.95f, 0.95f, 0.93f), halo = ugl::toSrgb(pal_.veil) * 0.8f;
@@ -351,7 +351,7 @@ void GroceriesUniverse::drawHud(const std::vector<HudText>& hud, const std::vect
             return t;
         };
         switch (h.role) {
-        case HUD_UNIVERSE:
+        case HUD_WORLD:
             place(bold_, upper(h.text), base * 0.72f, base * 0.2f, base * 0.06f);
             drawText(bold_, q, ink, halo, saturate(0.3f + h.alpha * 1.5f) * 0.75f * vis);
             continue;
@@ -409,7 +409,7 @@ void GroceriesUniverse::drawHud(const std::vector<HudText>& hud, const std::vect
 }
 
 
-void GroceriesUniverse::line(std::vector<Line>& out, const vec3& a, const vec3& b, float wpx, const vec3& col, float alpha) {
+void GroceriesWorld::line(std::vector<Line>& out, const vec3& a, const vec3& b, float wpx, const vec3& col, float alpha) {
     Line l;
     l.a[0] = a.x; l.a[1] = a.y; l.a[2] = a.z; l.a[3] = wpx;
     l.b[0] = b.x; l.b[1] = b.y; l.b[2] = b.z; l.b[3] = alpha;
@@ -417,7 +417,7 @@ void GroceriesUniverse::line(std::vector<Line>& out, const vec3& a, const vec3& 
     out.push_back(l);
 }
 
-void GroceriesUniverse::sprite(std::vector<Sprite>& out, const vec3& p, float r, const vec3& col, float k) {
+void GroceriesWorld::sprite(std::vector<Sprite>& out, const vec3& p, float r, const vec3& col, float k) {
     if (k <= 0.002f) return;
     Sprite s;
     s.p[0] = p.x; s.p[1] = p.y; s.p[2] = p.z; s.p[3] = r;
@@ -427,7 +427,7 @@ void GroceriesUniverse::sprite(std::vector<Sprite>& out, const vec3& p, float r,
 
 
 
-bool GroceriesUniverse::init(int width, int height) {
+bool GroceriesWorld::init(int width, int height) {
     using shaders::withCommon;
     progBox_ = ugl::program(shaders::BOX_VS, withCommon(shaders::BOX_FS).c_str(), "groceries solids");
     progBlob_ = ugl::program(shaders::BLOB_VS, shaders::BLOB_FS, "groceries shadows");
@@ -524,7 +524,7 @@ bool GroceriesUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void GroceriesUniverse::resize(int width, int height) {
+void GroceriesWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_, 1.f, 0.f, 0.5f, 200.f);
@@ -562,7 +562,7 @@ void GroceriesUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-GroceriesUniverse::~GroceriesUniverse() {
+GroceriesWorld::~GroceriesWorld() {
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progBox_, progBlob_, progSprite_, progLine_, progVeil_, progDown_, progBlur_, progFinal_, progShape_, progText_})
         glDeleteProgram(p);
@@ -582,7 +582,7 @@ GroceriesUniverse::~GroceriesUniverse() {
 // Song, level
 // =====================================================================================================
 
-void GroceriesUniverse::setSong(const SongLook& t, float seconds) {
+void GroceriesWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -604,7 +604,7 @@ void GroceriesUniverse::setSong(const SongLook& t, float seconds) {
     counterDirty_ = true;
 }
 
-void GroceriesUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void GroceriesWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     (void)impact;
@@ -624,14 +624,14 @@ void GroceriesUniverse::setLevel(int level, float energy, float seconds, float i
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void GroceriesUniverse::drop(float strength) {
+void GroceriesWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
 }
 
-void GroceriesUniverse::refresh(float strength) { refreshK_ = std::max(refreshK_, strength); }
+void GroceriesWorld::refresh(float strength) { refreshK_ = std::max(refreshK_, strength); }
 
-TransitionHints GroceriesUniverse::hints() const {
+TransitionHints GroceriesWorld::hints() const {
     TransitionHints h;
     h.background = pal_.counter * (pal_.amb + pal_.light * 0.8f);
     h.light = ugl::luma(h.background) > 0.3f;
@@ -645,7 +645,7 @@ TransitionHints GroceriesUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void GroceriesUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void GroceriesWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock:
@@ -721,13 +721,13 @@ void GroceriesUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // The board
 // =====================================================================================================
 
-void GroceriesUniverse::product(std::vector<Box>& out, const vec3& c, float half, int type, float seed, float flash, float rot) {
+void GroceriesWorld::product(std::vector<Box>& out, const vec3& c, float half, int type, float seed, float flash, float rot) {
     type = std::clamp(type, 0, 6);
     const float ca = std::cos(rot), sa = std::sin(rot);
     obox(out, c, vec3(ca, sa, 0.f) * half, vec3(-sa, ca, 0.f) * half, vec3(0.f, 0.f, half), vec3(1.f), M_PRODUCT, (float)type, flash, 0, seed);
 }
 
-void GroceriesUniverse::buildBoard(const Game& g) {
+void GroceriesWorld::buildBoard(const Game& g) {
     const float half = CELL;
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -805,7 +805,7 @@ void GroceriesUniverse::buildBoard(const Game& g) {
 // Drawing
 // =====================================================================================================
 
-void GroceriesUniverse::render(const Frame& f, GLuint fbo) {
+void GroceriesWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     // REFALL_GPUTIME: the GPU time of a frame, printed every 240 frames
     static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;
@@ -1304,10 +1304,10 @@ void GroceriesUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_groceries() {
-    static const UniverseEntry e{
+const WorldEntry& world_groceries() {
+    static const WorldEntry e{
         "GROCERIES", "a checkout counter seen from above: the pieces are groceries on the belt, cleared rows are scanned and packed into bags",
-        [] { return std::unique_ptr<Universe>(new GroceriesUniverse()); },
+        [] { return std::unique_ptr<World>(new GroceriesWorld()); },
         // A calm, everyday scene: fits most songs, the gentler ones a little better.
         [](const SongLook& l) { return 0.85f + 0.15f * (1.f - l.density) + 0.1f * l.airWeight; },
         [] {

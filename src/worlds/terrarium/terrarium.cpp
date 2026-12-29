@@ -11,7 +11,7 @@
 //
 // The world is meshes at the full resolution (up to 1440 lines), 4x multisampled: the sky, the lab and the city and
 // everything growing over them (lab.cpp: one static mesh, each part growing out of its pivot from its own line in the
-// vertex shader), the jar's contents in its own units (world.cpp: the soil and its section against the glass, the
+// vertex shader), the jar's contents in its own units (scene.cpp: the soil and its section against the glass, the
 // pond, the slots' plants at their growth, rebuilt only when it changes; the sprouts and the beetle at their pose
 // each frame), lit with a soft shadow map from the lab's cold key light; then the jar's glass: its far side laid over
 // what is behind it (the room's faint reflection, mist, drops, vines), the world resolved with its depth, and the
@@ -21,7 +21,7 @@
 // in the air (fireflies, seeds, spores, neon) as glows at their depth. The pieces are shards of fogged glass with
 // moss growing in their cracks. Before a song the misted jar clears as the light comes up; after it the jar mists
 // over again and the light goes down.
-#include "universes/terrarium/terrarium.hpp"
+#include "worlds/terrarium/terrarium.hpp"
 
 #include <algorithm>
 #include <array>
@@ -31,18 +31,18 @@
 #include <unordered_map>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/terrarium/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/terrarium/shaders.hpp"
 
 namespace {
 
 // Fraunces Soft Italic (the song, the variant, the notices) and M PLUS Rounded 1c Medium (labels, numbers), SIL Open
 // Font License, see OFL-Fraunces.txt and OFL-MPLUSRounded1c.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/terrarium/MPLUSRounded1c-Medium.ttf.inc"
+#include "worlds/terrarium/MPLUSRounded1c-Medium.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/terrarium/Fraunces-SoftItalic.ttf.inc"
+#include "worlds/terrarium/Fraunces-SoftItalic.ttf.inc"
 };
 
 
@@ -53,7 +53,7 @@ using ugl::set2f;
 using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
-using Slot = TerrariumUniverse::Slot;
+using Slot = TerrariumWorld::Slot;
 
 // (a light machine: its noises read from a baked lattice, ugl::Lattice)
 std::string baked() { return gfx::light() ? "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL) : ""; }
@@ -125,74 +125,74 @@ constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 // The slots: type, x, z, size, rotation, birth (lines on the 50-line scale), param.
 // The forest's: the start (a pebble, a tuft of moss), then one new thing every ~3 lines, the last at 45.
 const Slot SLOTS_MOSS[] = {
-    {TerrariumUniverse::S_PEBBLE, 0.80f, 0.12f, 0.11f, 0.6f, -1.f, 0.f},
-    {TerrariumUniverse::S_MOSS, -0.55f, 0.36f, 0.10f, 0.f, -1.f, 0.f},
-    {TerrariumUniverse::S_MOSS, -0.72f, -0.10f, 0.23f, 0.f, 1.f, 0.f},
-    {TerrariumUniverse::S_FERN, -0.62f, -0.45f, 0.66f, 0.3f, 3.5f, 0.f},
-    {TerrariumUniverse::S_ROCK, 0.66f, 0.62f, 0.15f, 0.4f, 16.f, 1.f},
-    {TerrariumUniverse::S_MUSH, 0.15f, -0.40f, 0.16f, 0.f, 28.f, 0.f},
-    {TerrariumUniverse::S_FERN, 0.02f, -0.86f, 0.85f, 1.4f, 34.f, 0.f},
-    {TerrariumUniverse::S_MUSH, -0.86f, -0.32f, 0.15f, 0.f, 40.f, 0.f},
-    {TerrariumUniverse::S_MUSH, -0.40f, 0.56f, 0.22f, 0.f, 6.f, 0.f},
-    {TerrariumUniverse::S_MOSS, 0.68f, -0.20f, 0.20f, 0.f, 9.f, 0.f},
-    {TerrariumUniverse::S_TWIG, 0.56f, -0.52f, 0.50f, 0.f, 12.f, 1.f},
-    {TerrariumUniverse::S_FLOWER, -0.80f, 0.20f, 0.22f, 0.f, 18.f, 0.f},
-    {TerrariumUniverse::S_FERN, 0.80f, -0.40f, 0.51f, 1.1f, 21.f, 0.f},
-    {TerrariumUniverse::S_MUSH, 0.86f, 0.36f, 0.16f, 0.f, 24.f, 0.f},
-    {TerrariumUniverse::S_MOSS, 0.20f, 0.62f, 0.16f, 0.f, 27.f, 0.f},
-    {TerrariumUniverse::S_FERN, -0.25f, -0.72f, 0.45f, 2.0f, 30.f, 0.f},
-    {TerrariumUniverse::S_FLOWER, 0.40f, 0.05f, 0.18f, 0.f, 33.f, 0.f},
-    {TerrariumUniverse::S_MOSS, -0.30f, 0.76f, 0.14f, 0.f, 36.f, 0.f},
-    {TerrariumUniverse::S_FLOWER, -0.46f, -0.12f, 0.18f, 0.f, 39.f, 0.f},
-    {TerrariumUniverse::S_MUSH, -0.18f, 0.32f, 0.14f, 0.f, 42.f, 0.f},
-    {TerrariumUniverse::S_FERN, 0.28f, -0.80f, 0.42f, 0.6f, 45.f, 0.f},
+    {TerrariumWorld::S_PEBBLE, 0.80f, 0.12f, 0.11f, 0.6f, -1.f, 0.f},
+    {TerrariumWorld::S_MOSS, -0.55f, 0.36f, 0.10f, 0.f, -1.f, 0.f},
+    {TerrariumWorld::S_MOSS, -0.72f, -0.10f, 0.23f, 0.f, 1.f, 0.f},
+    {TerrariumWorld::S_FERN, -0.62f, -0.45f, 0.66f, 0.3f, 3.5f, 0.f},
+    {TerrariumWorld::S_ROCK, 0.66f, 0.62f, 0.15f, 0.4f, 16.f, 1.f},
+    {TerrariumWorld::S_MUSH, 0.15f, -0.40f, 0.16f, 0.f, 28.f, 0.f},
+    {TerrariumWorld::S_FERN, 0.02f, -0.86f, 0.85f, 1.4f, 34.f, 0.f},
+    {TerrariumWorld::S_MUSH, -0.86f, -0.32f, 0.15f, 0.f, 40.f, 0.f},
+    {TerrariumWorld::S_MUSH, -0.40f, 0.56f, 0.22f, 0.f, 6.f, 0.f},
+    {TerrariumWorld::S_MOSS, 0.68f, -0.20f, 0.20f, 0.f, 9.f, 0.f},
+    {TerrariumWorld::S_TWIG, 0.56f, -0.52f, 0.50f, 0.f, 12.f, 1.f},
+    {TerrariumWorld::S_FLOWER, -0.80f, 0.20f, 0.22f, 0.f, 18.f, 0.f},
+    {TerrariumWorld::S_FERN, 0.80f, -0.40f, 0.51f, 1.1f, 21.f, 0.f},
+    {TerrariumWorld::S_MUSH, 0.86f, 0.36f, 0.16f, 0.f, 24.f, 0.f},
+    {TerrariumWorld::S_MOSS, 0.20f, 0.62f, 0.16f, 0.f, 27.f, 0.f},
+    {TerrariumWorld::S_FERN, -0.25f, -0.72f, 0.45f, 2.0f, 30.f, 0.f},
+    {TerrariumWorld::S_FLOWER, 0.40f, 0.05f, 0.18f, 0.f, 33.f, 0.f},
+    {TerrariumWorld::S_MOSS, -0.30f, 0.76f, 0.14f, 0.f, 36.f, 0.f},
+    {TerrariumWorld::S_FLOWER, -0.46f, -0.12f, 0.18f, 0.f, 39.f, 0.f},
+    {TerrariumWorld::S_MUSH, -0.18f, 0.32f, 0.14f, 0.f, 42.f, 0.f},
+    {TerrariumWorld::S_FERN, 0.28f, -0.80f, 0.42f, 0.6f, 45.f, 0.f},
 };
 const Slot SLOTS_DESERT[] = {
-    {TerrariumUniverse::S_PEBBLE, 0.80f, 0.12f, 0.11f, 0.6f, -1.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, -0.55f, 0.36f, 0.09f, 0.f, -1.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, -0.72f, -0.10f, 0.18f, 0.4f, 1.f, 0.f},
-    {TerrariumUniverse::S_ROCK, 0.66f, 0.62f, 0.16f, 0.4f, 16.f, 0.f},
-    {TerrariumUniverse::S_CACTUS, 0.15f, -0.40f, 0.15f, 0.f, 28.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, 0.02f, -0.86f, 0.36f, 1.4f, 34.f, 1.f},
-    {TerrariumUniverse::S_CACTUS, -0.86f, -0.32f, 0.11f, 0.f, 40.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, -0.62f, -0.45f, 0.30f, 0.2f, 3.5f, 1.f},
-    {TerrariumUniverse::S_CACTUS, -0.40f, 0.56f, 0.14f, 0.f, 6.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, 0.68f, -0.20f, 0.16f, 1.f, 9.f, 0.f},
-    {TerrariumUniverse::S_TWIG, 0.56f, -0.52f, 0.50f, 0.f, 12.f, 0.f},
-    {TerrariumUniverse::S_CACTUS, 0.50f, 0.42f, 0.16f, 0.f, 15.f, 0.f},
-    {TerrariumUniverse::S_FLOWER, -0.80f, 0.20f, 0.16f, 0.f, 18.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, 0.80f, -0.40f, 0.27f, 0.5f, 21.f, 1.f},
-    {TerrariumUniverse::S_CACTUS, 0.86f, 0.36f, 0.11f, 0.f, 24.f, 0.f},
-    {TerrariumUniverse::S_PEBBLE, 0.20f, 0.62f, 0.09f, 2.f, 27.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, -0.25f, -0.72f, 0.20f, 0.f, 30.f, 0.f},
-    {TerrariumUniverse::S_CACTUS, 0.40f, 0.05f, 0.12f, 0.f, 33.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, -0.30f, 0.76f, 0.12f, 0.7f, 36.f, 0.f},
-    {TerrariumUniverse::S_FLOWER, -0.46f, -0.12f, 0.14f, 0.f, 39.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, -0.18f, 0.32f, 0.11f, 0.3f, 42.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, 0.28f, -0.80f, 0.24f, 0.9f, 45.f, 1.f},
+    {TerrariumWorld::S_PEBBLE, 0.80f, 0.12f, 0.11f, 0.6f, -1.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, -0.55f, 0.36f, 0.09f, 0.f, -1.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, -0.72f, -0.10f, 0.18f, 0.4f, 1.f, 0.f},
+    {TerrariumWorld::S_ROCK, 0.66f, 0.62f, 0.16f, 0.4f, 16.f, 0.f},
+    {TerrariumWorld::S_CACTUS, 0.15f, -0.40f, 0.15f, 0.f, 28.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, 0.02f, -0.86f, 0.36f, 1.4f, 34.f, 1.f},
+    {TerrariumWorld::S_CACTUS, -0.86f, -0.32f, 0.11f, 0.f, 40.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, -0.62f, -0.45f, 0.30f, 0.2f, 3.5f, 1.f},
+    {TerrariumWorld::S_CACTUS, -0.40f, 0.56f, 0.14f, 0.f, 6.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, 0.68f, -0.20f, 0.16f, 1.f, 9.f, 0.f},
+    {TerrariumWorld::S_TWIG, 0.56f, -0.52f, 0.50f, 0.f, 12.f, 0.f},
+    {TerrariumWorld::S_CACTUS, 0.50f, 0.42f, 0.16f, 0.f, 15.f, 0.f},
+    {TerrariumWorld::S_FLOWER, -0.80f, 0.20f, 0.16f, 0.f, 18.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, 0.80f, -0.40f, 0.27f, 0.5f, 21.f, 1.f},
+    {TerrariumWorld::S_CACTUS, 0.86f, 0.36f, 0.11f, 0.f, 24.f, 0.f},
+    {TerrariumWorld::S_PEBBLE, 0.20f, 0.62f, 0.09f, 2.f, 27.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, -0.25f, -0.72f, 0.20f, 0.f, 30.f, 0.f},
+    {TerrariumWorld::S_CACTUS, 0.40f, 0.05f, 0.12f, 0.f, 33.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, -0.30f, 0.76f, 0.12f, 0.7f, 36.f, 0.f},
+    {TerrariumWorld::S_FLOWER, -0.46f, -0.12f, 0.14f, 0.f, 39.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, -0.18f, 0.32f, 0.11f, 0.3f, 42.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, 0.28f, -0.80f, 0.24f, 0.9f, 45.f, 1.f},
 };
 const Slot SLOTS_ORCHID[] = {
-    {TerrariumUniverse::S_PEBBLE, 0.80f, 0.12f, 0.11f, 0.6f, -1.f, 0.f},
-    {TerrariumUniverse::S_MOSS, -0.55f, 0.36f, 0.10f, 0.f, -1.f, 0.f},
-    {TerrariumUniverse::S_MOSS, -0.72f, -0.10f, 0.23f, 0.f, 1.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, -0.62f, -0.45f, 0.35f, 0.3f, 3.5f, 2.f},
-    {TerrariumUniverse::S_ROCK, 0.66f, 0.62f, 0.15f, 0.4f, 16.f, 1.f},
-    {TerrariumUniverse::S_MUSH, 0.15f, -0.40f, 0.15f, 0.f, 28.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, 0.02f, -0.86f, 0.38f, 1.4f, 34.f, 2.f},
-    {TerrariumUniverse::S_MUSH, -0.86f, -0.32f, 0.13f, 0.f, 40.f, 0.f},
-    {TerrariumUniverse::S_MUSH, -0.40f, 0.56f, 0.18f, 0.f, 6.f, 0.f},
-    {TerrariumUniverse::S_MOSS, 0.68f, -0.20f, 0.20f, 0.f, 9.f, 0.f},
-    {TerrariumUniverse::S_TWIG, 0.56f, -0.52f, 0.50f, 0.f, 12.f, 1.f},
-    {TerrariumUniverse::S_FLOWER, -0.80f, 0.20f, 0.20f, 0.f, 18.f, 1.f},
-    {TerrariumUniverse::S_FERN, 0.80f, -0.40f, 0.54f, 1.1f, 21.f, 0.f},
-    {TerrariumUniverse::S_FLOWER, 0.86f, 0.36f, 0.16f, 0.f, 24.f, 1.f},
-    {TerrariumUniverse::S_MOSS, 0.20f, 0.62f, 0.16f, 0.f, 27.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, -0.25f, -0.72f, 0.28f, 1.4f, 30.f, 2.f},
-    {TerrariumUniverse::S_FLOWER, 0.40f, 0.05f, 0.16f, 0.f, 33.f, 0.f},
-    {TerrariumUniverse::S_MOSS, -0.30f, 0.76f, 0.14f, 0.f, 36.f, 0.f},
-    {TerrariumUniverse::S_FERN, -0.46f, -0.12f, 0.36f, 0.4f, 39.f, 0.f},
-    {TerrariumUniverse::S_MUSH, -0.18f, 0.32f, 0.14f, 0.f, 42.f, 0.f},
-    {TerrariumUniverse::S_ROSETTE, 0.28f, -0.80f, 0.27f, 0.9f, 45.f, 2.f},
+    {TerrariumWorld::S_PEBBLE, 0.80f, 0.12f, 0.11f, 0.6f, -1.f, 0.f},
+    {TerrariumWorld::S_MOSS, -0.55f, 0.36f, 0.10f, 0.f, -1.f, 0.f},
+    {TerrariumWorld::S_MOSS, -0.72f, -0.10f, 0.23f, 0.f, 1.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, -0.62f, -0.45f, 0.35f, 0.3f, 3.5f, 2.f},
+    {TerrariumWorld::S_ROCK, 0.66f, 0.62f, 0.15f, 0.4f, 16.f, 1.f},
+    {TerrariumWorld::S_MUSH, 0.15f, -0.40f, 0.15f, 0.f, 28.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, 0.02f, -0.86f, 0.38f, 1.4f, 34.f, 2.f},
+    {TerrariumWorld::S_MUSH, -0.86f, -0.32f, 0.13f, 0.f, 40.f, 0.f},
+    {TerrariumWorld::S_MUSH, -0.40f, 0.56f, 0.18f, 0.f, 6.f, 0.f},
+    {TerrariumWorld::S_MOSS, 0.68f, -0.20f, 0.20f, 0.f, 9.f, 0.f},
+    {TerrariumWorld::S_TWIG, 0.56f, -0.52f, 0.50f, 0.f, 12.f, 1.f},
+    {TerrariumWorld::S_FLOWER, -0.80f, 0.20f, 0.20f, 0.f, 18.f, 1.f},
+    {TerrariumWorld::S_FERN, 0.80f, -0.40f, 0.54f, 1.1f, 21.f, 0.f},
+    {TerrariumWorld::S_FLOWER, 0.86f, 0.36f, 0.16f, 0.f, 24.f, 1.f},
+    {TerrariumWorld::S_MOSS, 0.20f, 0.62f, 0.16f, 0.f, 27.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, -0.25f, -0.72f, 0.28f, 1.4f, 30.f, 2.f},
+    {TerrariumWorld::S_FLOWER, 0.40f, 0.05f, 0.16f, 0.f, 33.f, 0.f},
+    {TerrariumWorld::S_MOSS, -0.30f, 0.76f, 0.14f, 0.f, 36.f, 0.f},
+    {TerrariumWorld::S_FERN, -0.46f, -0.12f, 0.36f, 0.4f, 39.f, 0.f},
+    {TerrariumWorld::S_MUSH, -0.18f, 0.32f, 0.14f, 0.f, 42.f, 0.f},
+    {TerrariumWorld::S_ROSETTE, 0.28f, -0.80f, 0.27f, 0.9f, 45.f, 2.f},
 };
 const std::vector<Slot> SLOT_LISTS[VARIANT_COUNT] = {
     std::vector<Slot>(std::begin(SLOTS_MOSS), std::end(SLOTS_MOSS)),
@@ -242,7 +242,7 @@ float soilAt(float x, float z, const PondDef& pd, float pondFill) {
     return h;
 }
 
-using Palette = TerrariumUniverse::Palette;
+using Palette = TerrariumWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -359,13 +359,13 @@ int pieceMask(const int (*k)[2], int x, int y) {
 
 } // namespace
 
-const std::vector<Slot>& TerrariumUniverse::slots() const { return SLOT_LISTS[wrapV(variant_)]; }
+const std::vector<Slot>& TerrariumWorld::slots() const { return SLOT_LISTS[wrapV(variant_)]; }
 
 // =====================================================================================================
 // Setup
 // =====================================================================================================
 
-bool TerrariumUniverse::init(int width, int height) {
+bool TerrariumWorld::init(int width, int height) {
     if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash", "hash3");
     locCache().clear();
     {
@@ -549,7 +549,7 @@ bool TerrariumUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void TerrariumUniverse::resize(int width, int height) {
+void TerrariumWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -560,7 +560,7 @@ void TerrariumUniverse::resize(int width, int height) {
     pxPerUnit_ = height_ / (2.f * hh);
     // the world: multisampled at the full resolution (up to 1440 lines), resolved with its depth twice: once under
     // the jar's front glass (which reads it), once whole
-    msH_ = std::max(180, std::min(1440, worldLines(height_)));
+    msH_ = std::max(180, std::min(1440, sceneHeight(height_)));
     msW_ = std::max(320, (int)std::lround((float)msH_ * width_ / height_));
     if (!msFbo_) { glGenFramebuffers(1, &msFbo_); glGenRenderbuffers(1, &msColor_); glGenRenderbuffers(1, &msDepth_); }
     glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
@@ -593,7 +593,7 @@ void TerrariumUniverse::resize(int width, int height) {
     updateCamera();
 }
 
-void TerrariumUniverse::updateCamera(float lines) {
+void TerrariumWorld::updateCamera(float lines) {
     aspect_ = (float)width_ / height_;
     const float L = std::clamp(lines, 0.f, CAMS[CAM_KEYS - 1].lines);
     int k = 0;
@@ -616,7 +616,7 @@ void TerrariumUniverse::updateCamera(float lines) {
     far_ = 6000.f;
 }
 
-bool TerrariumUniverse::toScreen(const vec3& w, vec2& b) const {
+bool TerrariumWorld::toScreen(const vec3& w, vec2& b) const {
     const vec3 v = w - eye_;
     const float z = dot(v, fwd_);
     if (z < 0.01f) return false;
@@ -625,12 +625,12 @@ bool TerrariumUniverse::toScreen(const vec3& w, vec2& b) const {
     return true;
 }
 
-vec3 TerrariumUniverse::boardRay(vec2 b) const {
+vec3 TerrariumWorld::boardRay(vec2 b) const {
     const float nx = (b.x - viewC_.x) / viewH_.x, ny = (b.y - viewC_.y) / viewH_.y;
     return normalize(fwd_ + right_ * (nx * tanH_ * aspect_) + up_ * (ny * tanH_));
 }
 
-TerrariumUniverse::~TerrariumUniverse() {
+TerrariumWorld::~TerrariumWorld() {
     lattice_.destroy();
     for (ugl::Target* t : {&worldT_, &backT_, &sceneT_}) t->destroy();
     for (GLuint p : {progLab_, progCity_, progGrowth_, progSky_, progContent_, progShadow_, progDepth_, progGlass_, progGlassBack_, progTube_, progGlow_, progComp_, progSprite_, progVeil_,
@@ -654,7 +654,7 @@ TerrariumUniverse::~TerrariumUniverse() {
         if (rb) glDeleteRenderbuffers(1, &rb);
 }
 
-void TerrariumUniverse::upload(Mesh& m, const std::vector<terra::Vtx>& v, bool dynamic) {
+void TerrariumWorld::upload(Mesh& m, const std::vector<terra::Vtx>& v, bool dynamic) {
     if (!m.vao) {
         glGenVertexArrays(1, &m.vao);
         glGenBuffers(1, &m.vbo);
@@ -684,7 +684,7 @@ void TerrariumUniverse::upload(Mesh& m, const std::vector<terra::Vtx>& v, bool d
 // Song, level
 // =====================================================================================================
 
-void TerrariumUniverse::setSong(const SongLook& t, float seconds) {
+void TerrariumWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -707,7 +707,7 @@ void TerrariumUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void TerrariumUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void TerrariumWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -728,16 +728,16 @@ void TerrariumUniverse::setLevel(int level, float energy, float seconds, float i
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void TerrariumUniverse::drop(float strength) {
+void TerrariumWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
 }
 
-void TerrariumUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+void TerrariumWorld::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
 
-vec2 TerrariumUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 TerrariumWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints TerrariumUniverse::hints() const {
+TransitionHints TerrariumWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     const float tod = tod_;
@@ -754,11 +754,11 @@ TransitionHints TerrariumUniverse::hints() const {
 // The soil, places to stand
 // =====================================================================================================
 
-float TerrariumUniverse::soilHeight(float x, float z) const {
+float TerrariumWorld::soilHeight(float x, float z) const {
     return soilAt(x, z, PondDef{0.5f, 0.42f, 0.19f, VARIANTS[wrapV(variant_)].pondDepth}, pond_);
 }
 
-bool TerrariumUniverse::blocked(float x, float z, float r) const {
+bool TerrariumWorld::blocked(float x, float z, float r) const {
     if (x * x + z * z > (bugGoing_ ? 0.86f : JAR_IN) * (bugGoing_ ? 0.86f : JAR_IN)) return true;
     const std::vector<Slot>& sl = slots();
     for (size_t i = 0; i < sl.size(); i++) {
@@ -767,13 +767,13 @@ bool TerrariumUniverse::blocked(float x, float z, float r) const {
         const Slot& s = sl[i];
         float rad;
         switch (s.type) {
-        case TerrariumUniverse::S_MOSS: rad = s.size * 0.95f * g; break;
-        case TerrariumUniverse::S_FERN: rad = 0.07f; break;
-        case TerrariumUniverse::S_MUSH: rad = s.size * 0.75f; break;
-        case TerrariumUniverse::S_TWIG: rad = 0.06f; break;
-        case TerrariumUniverse::S_FLOWER: rad = s.size * 0.6f; break;
-        case TerrariumUniverse::S_ROSETTE: rad = s.size * (s.param > 1.5f ? 0.3f : 0.9f); break;
-        case TerrariumUniverse::S_CACTUS: rad = s.size * 0.7f; break;
+        case TerrariumWorld::S_MOSS: rad = s.size * 0.95f * g; break;
+        case TerrariumWorld::S_FERN: rad = 0.07f; break;
+        case TerrariumWorld::S_MUSH: rad = s.size * 0.75f; break;
+        case TerrariumWorld::S_TWIG: rad = 0.06f; break;
+        case TerrariumWorld::S_FLOWER: rad = s.size * 0.6f; break;
+        case TerrariumWorld::S_ROSETTE: rad = s.size * (s.param > 1.5f ? 0.3f : 0.9f); break;
+        case TerrariumWorld::S_CACTUS: rad = s.size * 0.7f; break;
         default: rad = s.size * 1.05f; break;
         }
         const float dx = x - s.x, dz = z - s.z;
@@ -787,7 +787,7 @@ bool TerrariumUniverse::blocked(float x, float z, float r) const {
 }
 
 // A free spot on the soil, beside the well on screen.
-bool TerrariumUniverse::pickSpot(float& x, float& z, float clearance) {
+bool TerrariumWorld::pickSpot(float& x, float& z, float clearance) {
     for (int k = 0; k < 40; k++) {
         const float a = rng_.range(0.f, TAU), rr = std::sqrt(rng_.uniform()) * JAR_IN;
         const float cx = std::cos(a) * rr, cz = std::sin(a) * rr;
@@ -807,7 +807,7 @@ bool TerrariumUniverse::pickSpot(float& x, float& z, float clearance) {
 }
 
 // A free spot on the bench around the jar (once it is broken), beside the well on screen.
-bool TerrariumUniverse::pickBenchSpot(vec3& at) {
+bool TerrariumWorld::pickBenchSpot(vec3& at) {
     for (int k = 0; k < 30; k++) {
         const float a = rng_.range(0.f, TAU), rr = rng_.range(1.15f, 3.2f);
         const vec3 p(std::sin(a) * rr, 0.f, std::cos(a) * rr);
@@ -825,7 +825,7 @@ bool TerrariumUniverse::pickBenchSpot(vec3& at) {
 // Life
 // =====================================================================================================
 
-void TerrariumUniverse::addSeed(const vec3& from) {
+void TerrariumWorld::addSeed(const vec3& from) {
     if ((int)seeds_.size() >= MAX_SEEDS) return;
     Seed s;
     s.p = from;
@@ -847,7 +847,7 @@ void TerrariumUniverse::addSeed(const vec3& from) {
 
 // Spores and pollen: from the crack while the camera is near it, from the flowers and the crowns already grown that
 // are in view
-void TerrariumUniverse::sporeBurst(int n, float speed) {
+void TerrariumWorld::sporeBurst(int n, float speed) {
     std::vector<int> vis;
     for (int i = 0; i < (int)blooms_.size(); i++) {
         const terra::Bloom& b = blooms_[i];
@@ -888,7 +888,7 @@ void TerrariumUniverse::sporeBurst(int n, float speed) {
 }
 
 // The glass's pieces: from the hole (falling out, or flying at a burst), each a jagged little triangle of glass
-void TerrariumUniverse::spawnShards(int n, float speed, bool landed) {
+void TerrariumWorld::spawnShards(int n, float speed, bool landed) {
     for (int k = 0; k < n && (int)shards_.size() < MAX_SHARDS; k++) {
         Shard s;
         const float u = terra::lab::CRACK_U + rng_.range(-0.13f, 0.13f), v = terra::lab::CRACK_V + rng_.range(-0.11f, 0.11f);
@@ -915,7 +915,7 @@ void TerrariumUniverse::spawnShards(int n, float speed, bool landed) {
 // =====================================================================================================
 
 // The jar as it is drawn this frame: its palette, pond, moss, vines and its slots at their growth.
-void TerrariumUniverse::computeJar(const std::vector<Slot>& sl, float after) {
+void TerrariumWorld::computeJar(const std::vector<Slot>& sl, float after) {
     const VariantDef& vd = VARIANTS[wrapV(variant_)];
     JarState& J = jar_;
     const vec3* pc = &pal_.soil;
@@ -945,7 +945,7 @@ void TerrariumUniverse::computeJar(const std::vector<Slot>& sl, float after) {
 
 // The jar's mesh: its soil, its pond and its slots, each slot rebuilt only when what it was built for changed (its
 // growth by more than a hair, its soil, its size; a rock's trickle with the pond).
-void TerrariumUniverse::updateJarMesh() {
+void TerrariumWorld::updateJarMesh() {
     const JarState& J = jar_;
     JarMesh& M = jarMesh_;
     bool dirty = M.dirty;
@@ -998,7 +998,7 @@ void TerrariumUniverse::updateJarMesh() {
 
 // The beetle's excursion, once the glass is broken: from inside the crack over its lip, a hop down onto the bench, a
 // walk out, a long look at us, a wander, another look, back to the crack, a hop up, home. (World units: the jar's.)
-void TerrariumUniverse::updateExcursion(float dt) {
+void TerrariumWorld::updateExcursion(float dt) {
     const float cu = terra::lab::CRACK_U;
     auto at = [&](float da, float r) { return vec3(std::sin(cu + da) * r, 0.f, std::cos(cu + da) * r); };
     const vec3 inside = at(0.f, 0.74f) + vec3(0.f, soilHeight(at(0.f, 0.74f).x, at(0.f, 0.74f).z) - 0.002f, 0.f);
@@ -1054,7 +1054,7 @@ void TerrariumUniverse::updateExcursion(float dt) {
     }
 }
 
-void TerrariumUniverse::updateBeetle(float dt, float wm, float wp) {
+void TerrariumWorld::updateBeetle(float dt, float wm, float wp) {
     Beetle& b = bug_;
     (void)wp;
     auto wrapA = [](float a) {
@@ -1100,7 +1100,7 @@ void TerrariumUniverse::updateBeetle(float dt, float wm, float wp) {
             if (g <= 0.02f) continue;
             const float ox = b.x - sl[i].x, oz = b.z - sl[i].z;
             const float od = std::sqrt(ox * ox + oz * oz) + 1e-4f;
-            const float rad = (sl[i].type == TerrariumUniverse::S_FERN || sl[i].type == TerrariumUniverse::S_TWIG) ? 0.08f : sl[i].size * 0.9f;
+            const float rad = (sl[i].type == TerrariumWorld::S_FERN || sl[i].type == TerrariumWorld::S_TWIG) ? 0.08f : sl[i].size * 0.9f;
             const float push = smoothstepf(rad + 0.16f, rad + 0.04f, od) * 1.6f;
             hx += ox / od * push;
             hz += oz / od * push;
@@ -1134,7 +1134,7 @@ void TerrariumUniverse::updateBeetle(float dt, float wm, float wp) {
 // Game events
 // =====================================================================================================
 
-void TerrariumUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void TerrariumWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Spawn:
@@ -1274,12 +1274,12 @@ void TerrariumUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void TerrariumUniverse::cell(float x, float y, float half, const vec3& tint, float alpha, int mode, float erase, float seed, int mask, float lx, float ly) {
+void TerrariumWorld::cell(float x, float y, float half, const vec3& tint, float alpha, int mode, float erase, float seed, int mask, float lx, float ly) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, seed}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, 0.f, (float)mask}, {lx, ly, 0.f, 0.f}});
 }
 
-void TerrariumUniverse::syncCells(const Game& g) {
+void TerrariumWorld::syncCells(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool full = g.cell(x, y).type >= 0;
@@ -1301,7 +1301,7 @@ void TerrariumUniverse::syncCells(const Game& g) {
 }
 
 // A stack cell's mask (a row still falling after a clear joins its piece's cells once it has landed).
-int TerrariumUniverse::gridMask(const Game& g, int x, int y) const {
+int TerrariumWorld::gridMask(const Game& g, int x, int y) const {
     const int id = ids_[y][x];
     if (id <= 0) return 0;
     return neighbourMask(x, y, [&](int a, int b) {
@@ -1310,7 +1310,7 @@ int TerrariumUniverse::gridMask(const Game& g, int x, int y) const {
     });
 }
 
-void TerrariumUniverse::buildBoard(const Game& g) {
+void TerrariumWorld::buildBoard(const Game& g) {
     syncCells(g);
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
     for (int y = Game::HIDDEN; y < Game::H; y++)
@@ -1386,7 +1386,7 @@ void TerrariumUniverse::buildBoard(const Game& g) {
     }
 }
 
-void TerrariumUniverse::sprite(vec2 p, float size, const vec3& col, float alpha, int mode, float param, float param2) {
+void TerrariumWorld::sprite(vec2 p, float size, const vec3& col, float alpha, int mode, float param, float param2) {
     if (alpha <= 0.004f || size <= 0.f) return;
     sprites_.push_back({{p.x, p.y, size, (float)mode}, {col.x, col.y, col.z, alpha}, {param, param2, 0.f, 0.f}});
 }
@@ -1396,7 +1396,7 @@ void TerrariumUniverse::sprite(vec2 p, float size, const vec3& col, float alpha,
 // =====================================================================================================
 
 // The HUD's plates (its lettering: hudLine, the host's).
-void TerrariumUniverse::drawHud(const std::vector<HudRect>& panels) {
+void TerrariumWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -1415,9 +1415,9 @@ void TerrariumUniverse::drawHud(const std::vector<HudRect>& panels) {
 }
 
 // The HUD, lettered by the host (text.hpp): M PLUS Rounded capitals, spaced; the song, the variant and the notices in
-// Fraunces' soft italics, all on a soft halo of the room's veil. The universe's line ends with the story's stage
+// Fraunces' soft italics, all on a soft halo of the room's veil. The world's line ends with the story's stage
 // (sealed, cracked, loose, overgrown, the city). (The palette is linear: the lettering, over the post now, takes it to sRGB.)
-void TerrariumUniverse::hudLine(const HudText& h, text::Line& out) {
+void TerrariumWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* caps = text::font(FONT_CAPS);
     text::Font* ital = text::font(FONT_ITAL);
     const float s = height_ / 1080.f;
@@ -1431,9 +1431,9 @@ void TerrariumUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         // the variant as a word: its first letter kept, the rest small
         if (!var.empty()) {
             size_t n = 1;
@@ -1486,9 +1486,9 @@ void TerrariumUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 
-void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
+void TerrariumWorld::render(const Frame& f, GLuint fbo) {
     if (lattice_.tex2) lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1813,7 +1813,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game);
 
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     // =========================================================== the world (meshes, multisampled, full resolution)
     const VariantDef& vd = VARIANTS[wrapV(variant_)];
     const float timeU = std::fmod(time_, 3000.f);
@@ -2323,12 +2323,12 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
         glBufferData(GL_ARRAY_BUFFER, GW.size() * sizeof(float), GW.data(), GL_STREAM_DRAW);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)(GW.size() / 8));
     }
-    // ---- resolved (its depth too where the world's drawing is spread over frames: wsplit sees it from the camera
+    // ---- resolved (its depth too where the scene's drawing is spread over frames: scenesplit sees it from the camera
     // of the frame shown)
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, worldT_.fbo);
     glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    if (worldSplit() > 1) glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    if (sceneSplit() > 1) glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     worldT_.bind();
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
@@ -2339,7 +2339,7 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrScene(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
     set1f(progComp_, "uSlow", slow_);
     set1f(progComp_, "uWorldA", world);
@@ -2415,10 +2415,10 @@ void TerrariumUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_terrarium() {
-    static const UniverseEntry e{
+const WorldEntry& world_terrarium() {
+    static const WorldEntry e{
         "TERRARIUM", "a sealed specimen jar on a lab bench; its little world grows, cracks the glass and breaks out, swallowing the lab and then the city at night under its neon",
-        [] { return std::unique_ptr<Universe>(new TerrariumUniverse()); },
+        [] { return std::unique_ptr<World>(new TerrariumWorld()); },
         // Fits most songs; the calm, gentle ones a little better.
         [](const SongLook& l) { return 0.85f + 0.2f * (1.f - l.density) + 0.1f * (1.f - l.dynamics); },
         [] {

@@ -29,7 +29,7 @@
 // instanced gems, a quarter-resolution bloom.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/crystal/crystal.hpp"
+#include "worlds/crystal/crystal.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -39,18 +39,18 @@
 #include <utility>
 
 #include "layout.hpp"
-#include "universes/crystal/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/crystal/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Marcellus (the labels and numbers, carved capitals) and Cormorant Garamond Italic (the song, the section, the
 // celebrations), SIL Open Font License, see OFL-Marcellus.txt and OFL-CormorantGaramond.txt.
 const unsigned char FONT_REG[] = {
-#include "universes/crystal/Marcellus-Regular.ttf.inc"
+#include "worlds/crystal/Marcellus-Regular.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/crystal/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/crystal/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = crystal_shaders;
@@ -139,7 +139,7 @@ void instAttribs(GLuint vao, GLuint vbo, GLuint quadVbo, int vec4s, size_t strid
 // Setup
 // =====================================================================================================
 
-bool CrystalUniverse::init(int width, int height) {
+bool CrystalWorld::init(int width, int height) {
     using shaders::withCommon;
     progBg_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::BG_FS, false).c_str(), "crystal rock");
     progPool_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::POOL_FS, false).c_str(), "crystal pool");
@@ -182,7 +182,7 @@ bool CrystalUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void CrystalUniverse::resize(int width, int height) {
+void CrystalWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -201,7 +201,7 @@ void CrystalUniverse::resize(int width, int height) {
     placeCrystals();
 }
 
-CrystalUniverse::~CrystalUniverse() {
+CrystalWorld::~CrystalWorld() {
     for (ugl::Target* t : {&bgT_, &sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progBg_, progPool_, progCrys_, progGlow_, progCell_, progShard_, progDown_, progBlur_, progFinal_,
                      progShape_})
@@ -216,7 +216,7 @@ CrystalUniverse::~CrystalUniverse() {
 
 // Clusters lining the geode's walls in the outer margins (clear of the HUD columns), a few hanging from the vault
 // (the water drips from their points), a few on the pool's far shore, and a druse of small ones along both walls.
-void CrystalUniverse::placeCrystals() {
+void CrystalWorld::placeCrystals() {
     crys_.clear();
     clusters_.clear();
     dripSrc_.clear();
@@ -316,14 +316,14 @@ void CrystalUniverse::placeCrystals() {
 // Song, level, minerals
 // =====================================================================================================
 
-vec3 CrystalUniverse::mineralColor(int m, int tone) const {
+vec3 CrystalWorld::mineralColor(int m, int tone) const {
     const VariantDef& V = VARIANTS[variant_];
     return lin(V.min[std::clamp(m, 0, 3)][((tone % 3) + 3) % 3]);
 }
 
-vec3 CrystalUniverse::currentColor() const { return curSet_ ? ugl::toLinear(cur_) : mineralColor(mineral_, tone_[mineral_]); }
+vec3 CrystalWorld::currentColor() const { return curSet_ ? ugl::toLinear(cur_) : mineralColor(mineral_, tone_[mineral_]); }
 
-void CrystalUniverse::setSong(const SongLook& t, float seconds) {
+void CrystalWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -351,7 +351,7 @@ void CrystalUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void CrystalUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void CrystalWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropOn_ = false;
@@ -381,7 +381,7 @@ void CrystalUniverse::setLevel(int level, float energy, float seconds, float imp
 }
 
 // The drop: its stone (if it is not up yet), the crystals' burst and a ring of light.
-void CrystalUniverse::drop(float strength) {
+void CrystalWorld::drop(float strength) {
     if (!dropOn_ || std::fabs(beat_ - dropBeat_) > 2.0) {
         dropOn_ = true;
         dropBeat_ = beat_;
@@ -395,14 +395,14 @@ void CrystalUniverse::drop(float strength) {
 
 // A mineral coming back later in the song (a second verse, a second drop) takes its next tone, so that the two
 // strata stay apart.
-void CrystalUniverse::enterMineral(int m) {
+void CrystalWorld::enterMineral(int m) {
     m = std::clamp(m, 0, 3);
     if (used_[m]) tone_[m]++;
     used_[m] = true;
 }
 
 // A new section of the same level: the mineral moves on to its next tone.
-void CrystalUniverse::refresh(float strength) {
+void CrystalWorld::refresh(float strength) {
     (void)strength;
     const int m = mineral_;
     for (int i = 0; i < 4; i++) prevTone_[i] = tone_[i];
@@ -411,15 +411,15 @@ void CrystalUniverse::refresh(float strength) {
 }
 
 // A new game level is not a new section of the song: take back the refresh that came with it (same frame).
-void CrystalUniverse::levelUp() {
+void CrystalWorld::levelUp() {
     if (refreshAt_ == time_)
         for (int i = 0; i < 4; i++) tone_[i] = prevTone_[i];
     for (Crys& c : crys_) c.glint = std::max(c.glint, 0.35f);
 }
 
-vec2 CrystalUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 CrystalWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints CrystalUniverse::hints() const {
+TransitionHints CrystalWorld::hints() const {
     const VariantDef& V = VARIANTS[variant_];
     TransitionHints h;
     h.background = lin(V.rock) * 1.4f + lin(V.rockLit) * 0.15f;
@@ -435,9 +435,9 @@ TransitionHints CrystalUniverse::hints() const {
 // =====================================================================================================
 
 // Keeps the stones in step with the board. Cells that appear behind our back (a new board, a stack inherited from
-// another universe) are cut in strata of the cave's minerals from the bottom up, grouped into stones of at most
+// another world) are cut in strata of the cave's minerals from the bottom up, grouped into stones of at most
 // four cells of one type.
-void CrystalUniverse::syncIds(const Game& g) {
+void CrystalWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -473,7 +473,7 @@ void CrystalUniverse::syncIds(const Game& g) {
         }
 }
 
-void CrystalUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void CrystalWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Spawn:
         if (deal_) fallCut_ = ++cuts_;
@@ -601,7 +601,7 @@ void CrystalUniverse::onEvent(const GameEvent& ev, const Game& game) {
 }
 
 // A cell breaks into n shards that tumble down into the pool (`lift` throws them a little higher).
-void CrystalUniverse::shatter(float x, float y, const vec3& col, int n, float lift) {
+void CrystalWorld::shatter(float x, float y, const vec3& col, int n, float lift) {
     for (int k = 0; k < n; k++) {
         Shard s;
         const vec2 o{rng_.range(-0.32f, 0.32f), rng_.range(-0.32f, 0.32f)};
@@ -624,7 +624,7 @@ void CrystalUniverse::shatter(float x, float y, const vec3& col, int n, float li
 // Geometry
 // =====================================================================================================
 
-void CrystalUniverse::buildBoard(const Game& g) {
+void CrystalWorld::buildBoard(const Game& g) {
     const vec3 curLin = currentColor();
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
@@ -738,7 +738,7 @@ void CrystalUniverse::buildBoard(const Game& g) {
     }
 }
 
-void CrystalUniverse::drawGlows() {
+void CrystalWorld::drawGlows() {
     if (glows_.empty()) return;
     glUseProgram(progGlow_);
     setMat(progGlow_, "uVP", vp_);
@@ -753,7 +753,7 @@ void CrystalUniverse::drawGlows() {
 // Text and the HUD
 // =====================================================================================================
 
-void CrystalUniverse::flushShapes() {
+void CrystalWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -765,7 +765,7 @@ void CrystalUniverse::flushShapes() {
 }
 
 // The HUD's panels, on a dark halo of the cave (the lettering: hudLine).
-void CrystalUniverse::drawHud(const std::vector<HudRect>& panels) {
+void CrystalWorld::drawHud(const std::vector<HudRect>& panels) {
     const VariantDef& V = VARIANTS[variant_];
     const vec3 halo = hex(V.rock) * 0.6f;
     vec3 accent = ugl::toSrgb(currentColor());
@@ -786,7 +786,7 @@ void CrystalUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The lettering, by the host (text.hpp): Marcellus for the names, labels and numbers, Cormorant Garamond Italic for
 // the song, the section and the celebrations; pale crystal light on a soft halo of the cave's dark, the accent the
 // mineral of the moment.
-void CrystalUniverse::hudLine(const HudText& h, text::Line& out) {
+void CrystalWorld::hudLine(const HudText& h, text::Line& out) {
     const VariantDef& V = VARIANTS[variant_];
     const float s = height_ / 1080.f;
     const vec3 ink = hex(V.ink), halo = hex(V.rock) * 0.6f;
@@ -800,7 +800,7 @@ void CrystalUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(reg, text::upper(h.text), base * 0.82f, base * 0.24f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.85f, base * 0.06f); break;
+    case HUD_WORLD: put(reg, text::upper(h.text), base * 0.82f, base * 0.24f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.85f, base * 0.06f); break;
     case HUD_SECTION: {
         // the section, then the mineral of the moment, quieter
         const float a = saturate(0.25f + h.alpha * 1.7f);
@@ -832,7 +832,7 @@ void CrystalUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void CrystalUniverse::render(const Frame& f, GLuint fbo) {
+void CrystalWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1319,10 +1319,10 @@ void CrystalUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_crystal() {
-    static const UniverseEntry e{
+const WorldEntry& world_crystal() {
+    static const WorldEntry e{
         "CRYSTAL CAVE", "gemstone pieces in a geode cave; each phase of the song its own mineral, frozen into the stack as strata",
-        [] { return std::unique_ptr<Universe>(new CrystalUniverse()); },
+        [] { return std::unique_ptr<World>(new CrystalWorld()); },
         // Fits most songs; airy, dynamic ones a little more (the glints, the drop's light).
         [](const SongLook& l) { return 0.8f + 0.15f * l.airWeight + 0.15f * l.dynamics; },
         [] {

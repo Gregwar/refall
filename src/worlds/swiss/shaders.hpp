@@ -58,7 +58,7 @@ void main() {
 }
 )";
 
-// ---- The country (world.hpp): every surface in the few flat tones of what it is made of, cut along crisp edges.
+// ---- The country (landscape.hpp): every surface in the few flat tones of what it is made of, cut along crisp edges.
 // Vertex: a place, a normal, (material, u, v, a peak's snow line), (its form's middle, its class). INST: drawn many
 // times (its place and scale; forward and its height's scale; paint, paint, phase, kind). DEPTH: the light's view.
 inline const char* WORLD_VS = R"(

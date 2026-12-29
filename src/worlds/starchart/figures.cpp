@@ -4,7 +4,7 @@
 // doubled where the body has a width, with a little hatching for the shade; in a drop it comes alive (the serpent
 // winds, the fish beats its tail, the swan its wings, the bow is drawn, the scales rock, the ship rides the swell,
 // the scorpion lifts its tail), always slowly and around its stars, which never move.
-#include "universes/starchart/figures.hpp"
+#include "worlds/starchart/figures.hpp"
 
 #include <cmath>
 

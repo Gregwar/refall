@@ -1,24 +1,24 @@
 #pragma once
-// BIOME: glass cubes over a 3D diorama world that the cleared lines bring to life (see biome.cpp). Two worlds share
-// the universe, each a set of variants: the sea (cubes of water thrown out onto dry sand, the sea rising, sea.cpp) and
+// BIOME: glass cubes over a 3D landscape that the cleared lines bring to life (see biome.cpp). Two realms share
+// the world, each a set of variants: the sea (cubes of water thrown out onto dry sand, the sea rising, sea.cpp) and
 // the land (cubes of seeds breaking open over parched clay, a jungle growing, land.cpp).
 //
-// This header holds what both worlds share: the palette, the state the frame and the worlds read (the camera, the
-// song's level, the weather, the GL targets), and the interface a world implements. The shell (biome.cpp, render.cpp)
+// This header holds what both realms share: the palette, the state the frame and the realms read (the camera, the
+// song's level, the weather, the GL targets), and the interface a realm implements. The shell (biome.cpp, render.cpp)
 // owns the camera, the glass cubes of the stack, the well's pane, the rain, the HUD, the variant pick and
-// the transitions; a world owns its ground, its life and what a clear does to it.
+// the transitions; a realm owns its ground, its life and what a clear does to it.
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 namespace biome {
 
 // A variant's colors, linear RGB once loaded (floats only: palettes blend). Each world fills the shared block and its
-// own; the other world's block stays zero.
+// own; the other realm's block stays zero.
 struct Palette {
     // the sky and its light
     vec3 skyTop, skyLow, sun, cloud, stormSky, stormCloud, haze, dusk;
@@ -54,7 +54,7 @@ inline vec2 v2(float x, float y) { return vec2{x, y}; }
 // The diorama's cut face, just behind the board plane: the world lies behind it.
 constexpr float FRONT_Z = -1.0f;
 
-// What the frame and the worlds share.
+// What the frame and the realms share.
 struct Ctx {
     int width = 1, height = 1;
     // ---- The camera: the layout's reference lens raised above the world, its image shifted back down (a shift lens),
@@ -101,7 +101,7 @@ struct Ctx {
     // the particles (PART_VS / PART_FS, 16 floats each), the program in use with its world uniforms
     void drawParts(GLuint p, const std::vector<float>& v) const;
 
-    // ---- The lens (LENS_FS), a world's last pass over what it drew, before the shell's rain and the stack: the bloom,
+    // ---- The lens (LENS_FS), a realm's last pass over what it drew, before the shell's rain and the stack: the bloom,
     // the sun's glare, the dark smoky glass of the well (a fine grid, a bright rim) and of the previews' panels.
     struct Lens {
         float rays = 0.f, raysFrom = 1.1f; // the rays of light from the sun, the light they start from
@@ -118,23 +118,23 @@ struct Ctx {
     ugl::Target quarterT[2], eighthT[2];   // the world at a quarter (the frosted glass), its brightest at an eighth
 };
 
-// A world: its ground and its life, what the clears do to it, its variants.
-class World {
+// A realm: its ground and its life, what the clears do to it, its variants.
+class Realm {
 public:
-    explicit World(Ctx& ctx) : ctx(ctx) {}
-    virtual ~World() = default;
+    explicit Realm(Ctx& ctx) : ctx(ctx) {}
+    virtual ~Realm() = default;
     virtual bool init() = 0;   // GL resources (the context is current); freed by the destructor
 
     virtual Palette palette(int i) const = 0;
-    virtual int pickVariant(const SongLook& look) const = 0;   // the variant (in this world) for a song
+    virtual int pickVariant(const SongLook& look) const = 0;   // the variant (in this realm) for a song
 
-    // A song in this world: `fresh` when the world was not on screen before (it starts over at once).
+    // A song in this realm: `fresh` when the realm was not on screen before (it starts over at once).
     virtual void setSong(const SongLook& look, float seconds, bool fresh) = 0;
     virtual void refresh(float strength) { (void)strength; }
     virtual void onEvent(const GameEvent& ev, const Game& game) = 0;
     virtual void breakOut(const vec3& p, int type) = 0;   // game over: a cracked cube leaves the stack
     virtual void dropHit() = 0;                           // the drop's hit (the shell flashes the lightning)
-    virtual bool rare(int k) { (void)k; return false; }  // (Universe::rehearseRare)
+    virtual bool rare(int k) { (void)k; return false; }  // (World::rehearseRare)
     virtual void kick() = 0;                              // a kick at a peak
     virtual void grown() = 0;                             // a whole stack filled at once while shown (a review)
     virtual void simulate(const Game& game, const MusicState& music, float dt, float wdt) = 0;
@@ -153,7 +153,7 @@ public:
     virtual float rainFloorY() const { return -1e4f; }  // no rain under it (the sea's cut face)
     virtual vec3 rainColor() const = 0;
     virtual float rainSlant() const { return 1.f; }
-    virtual GLuint cellProgram() const = 0;   // the stack's glass cubes (CELL_FS with this world's fill)
+    virtual GLuint cellProgram() const = 0;   // the stack's glass cubes (CELL_FS with this realm's fill)
     virtual void cellUniforms(GLuint p) const { (void)p; }
     virtual vec3 background(const Palette& p) const = 0; // the transitions' backdrop
 
@@ -163,10 +163,10 @@ protected:
 
 } // namespace biome
 
-class BiomeUniverse : public Universe {
+class BiomeWorld : public World {
 public:
-    BiomeUniverse();
-    ~BiomeUniverse() override;
+    BiomeWorld();
+    ~BiomeWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -179,7 +179,7 @@ public:
     void levelUp() override { refresh(1.f); }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -188,18 +188,18 @@ public:
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
-    // The variants of both worlds, in registry order: the sea's, then the land's.
+    // The variants of both realms, in registry order: the sea's, then the land's.
     static int variantCount();
     static const char* variantName(int i);
 
 private:
     ugl::Lattice lattice_; // the noises' baked hashes
     biome::Ctx c_;
-    std::unique_ptr<biome::World> worlds_[2];
-    biome::World* w_ = nullptr;
-    int variant_ = 0;           // over both worlds
+    std::unique_ptr<biome::Realm> realms_[2];
+    biome::Realm* w_ = nullptr;
+    int variant_ = 0;           // over both realms
     int mask_ = 0;              // the next cube's sides joined to its piece's
-    int worldOf(int v) const;   // 0 sea, 1 land
+    int realmOf(int v) const;   // 0 sea, 1 land
     int localOf(int v) const;   // its index in its world
     int pickVariant(const SongLook& look) const;
     bool palSet_ = false;
@@ -243,10 +243,10 @@ private:
     GLuint cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0;
     int samples_ = 4;
-    int wW_ = 1, wH_ = 1;               // the world's buffers (its share of the resolution)
-    float pxFull_ = 0.05f, pxWorld_ = 0.05f; // a pixel in board units, at the full resolution and the world's
+    int wW_ = 1, wH_ = 1;               // the scene's buffers (its share of the resolution)
+    float pxFull_ = 0.05f, pxWorld_ = 0.05f; // a pixel in board units, at the full resolution and the scene's
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float dimT_ = 0.f;
 };

@@ -23,7 +23,7 @@
 //
 // Layout contract: a flat orthographic view of the wall at the reference camera's scale on the board plane; the
 // model is ray marched in its own corner with a camera of its own.
-#include "universes/shadow/shadow.hpp"
+#include "worlds/shadow/shadow.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -31,14 +31,14 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/shadow/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/shadow/shaders.hpp"
 
 namespace {
 
 // Marcellus, SIL Open Font License, see OFL-Marcellus.txt.
 const unsigned char FONT_MARCELLUS[] = {
-#include "universes/shadow/Marcellus-Regular.ttf.inc"
+#include "worlds/shadow/Marcellus-Regular.ttf.inc"
 };
 
 namespace shaders = shadow_shaders;
@@ -132,7 +132,7 @@ float joinMask(const int cells[4][2], int i) {
 // Setup
 // =====================================================================================================
 
-bool ShadowUniverse::init(int width, int height) {
+bool ShadowWorld::init(int width, int height) {
     storm_.init();
     progWall_ = compile(ugl::FULLSCREEN_VS, shaders::WALL_FS, "shadow wall", true);
     progModel_ = compile(shaders::RECT_VS, shaders::MODEL_FS, "shadow model", true);
@@ -181,7 +181,7 @@ bool ShadowUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void ShadowUniverse::resize(int width, int height) {
+void ShadowWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -209,7 +209,7 @@ void ShadowUniverse::resize(int width, int height) {
     bakeMatter();
 }
 
-void ShadowUniverse::setupModelCamera() {
+void ShadowWorld::setupModelCamera() {
     // the camera looks at the model from the front right, a little from above; the projector stands at its left
     const vec3 target(-4.4f, -3.4f, 2.f);
     eye_ = vec3(12.f, 11.5f, 66.f);
@@ -225,7 +225,7 @@ void ShadowUniverse::setupModelCamera() {
     if (std::getenv("REFALL_SHADOW_DEBUG")) std::fprintf(stderr, "[shadow] lens on screen %.2f %.2f\n", lensScreen_.x, lensScreen_.y);
 }
 
-void ShadowUniverse::placeLens(const vec3& pos, const vec3& dir) {
+void ShadowWorld::placeLens(const vec3& pos, const vec3& dir) {
     lensPos_ = pos;
     lensDir_ = dir;
     // where the lens is on screen (board space)
@@ -235,7 +235,7 @@ void ShadowUniverse::placeLens(const vec3& pos, const vec3& dir) {
     lensScreen_ = vec2{lerpf(modelRect_[0], modelRect_[2], nx * 0.5f + 0.5f), lerpf(modelRect_[1], modelRect_[3], ny * 0.5f + 0.5f)};
 }
 
-ShadowUniverse::~ShadowUniverse() {
+ShadowWorld::~ShadowWorld() {
     storm_.destroy();
     sceneT_.destroy();
     modelT_.destroy();
@@ -253,7 +253,7 @@ ShadowUniverse::~ShadowUniverse() {
 // Song, level
 // =====================================================================================================
 
-void ShadowUniverse::setSong(const SongLook& t, float seconds) {
+void ShadowWorld::setSong(const SongLook& t, float seconds) {
     (void)seconds;
     if (t.variant >= 0) variant_ = t.variant % VARIANT_COUNT;
     else {
@@ -269,7 +269,7 @@ void ShadowUniverse::setSong(const SongLook& t, float seconds) {
     rng_ = Rng(t.seed ^ 0x5AD0ull);
 }
 
-void ShadowUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void ShadowWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     (void)energy;
     if (seconds < 0.1f) {
@@ -286,15 +286,15 @@ void ShadowUniverse::setLevel(int level, float energy, float seconds, float impa
     lvDur_ = std::clamp(seconds, rising ? 0.8f + 0.8f * (1.f - impact) : 2.5f, 6.f);
 }
 
-void ShadowUniverse::drop(float strength) {
+void ShadowWorld::drop(float strength) {
     (void)strength;
     storm_.hit();
     swirlAmp_ = std::max(swirlAmp_, 1.2f);
 }
 
-vec2 ShadowUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 ShadowWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints ShadowUniverse::hints() const {
+TransitionHints ShadowWorld::hints() const {
     const VariantDef& d = VARIANTS[variant_];
     TransitionHints h;
     h.background = lin(d.white);
@@ -309,9 +309,9 @@ TransitionHints ShadowUniverse::hints() const {
 // The board
 // =====================================================================================================
 
-void ShadowUniverse::syncIds(const Game& g) {
+void ShadowWorld::syncIds(const Game& g) {
     // an id is kept only while its cells are one piece's: filled, one type, at most four (anything else, such as a
-    // board filled for a review or a stack inherited from another universe, is grouped again below)
+    // board filled for a review or a stack inherited from another world, is grouped again below)
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -331,7 +331,7 @@ void ShadowUniverse::syncIds(const Game& g) {
             }
         }
     if (!wrong) return;
-    // cells of unknown origin (a filled board, a stack inherited from another universe): grouped into pieces of at
+    // cells of unknown origin (a filled board, a stack inherited from another world): grouped into pieces of at
     // most four cells of one color
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -356,7 +356,7 @@ void ShadowUniverse::syncIds(const Game& g) {
         }
 }
 
-void ShadowUniverse::uploadBoard(const Game& g) {
+void ShadowWorld::uploadBoard(const Game& g) {
     unsigned char data[Game::H][Game::W][4];
     for (int y = 0; y < Game::H; y++) {
         rowY_[y] = layout::cellPos(0.f, y - g.rowOffset(y)).y;
@@ -459,17 +459,17 @@ void ShadowUniverse::uploadBoard(const Game& g) {
     for (int i = 0; i < 3; i++) preview(g.next(i), layout::nextCenter(i), layout::previewScale(i));
 }
 
-vec2 ShadowUniverse::pileCenter(int type) const {
+vec2 ShadowWorld::pileCenter(int type) const {
     // a low tray at the table's front right, out of the beam: four stacks in front, three behind
     if (type < 4) return vec2{1.6f + type * 1.55f, 6.0f};
     return vec2{2.4f + (type - 4) * 1.55f, 4.45f};
 }
 
-int ShadowUniverse::pileDest(int type) const {
+int ShadowWorld::pileDest(int type) const {
     return pile_[type] + reserved_[type] < TRAY_MAX ? type : 7;
 }
 
-vec3 ShadowUniverse::pileSlot(int dest, int n) const {
+vec3 ShadowWorld::pileSlot(int dest, int n) const {
     const bool box = dest >= 7;
     const int N = box ? 4 : 3, per = N * N;
     if (box && n >= BOX_MAX) n = BOX_MAX - per + n % per; // (a full box: on its top layer)
@@ -480,7 +480,7 @@ vec3 ShadowUniverse::pileSlot(int dest, int n) const {
     return vec3(c.x - H + (i % N + 0.5f) * PILE_S, TABLE_Y + 0.12f + (layer + 0.5f) * PILE_S, c.y - H + (i / N + 0.5f) * PILE_S);
 }
 
-void ShadowUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void ShadowWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock:
@@ -562,7 +562,7 @@ void ShadowUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Text
 // =====================================================================================================
 
-float ShadowUniverse::wallLightAt(float px, float py) const {
+float ShadowWorld::wallLightAt(float px, float py) const {
     // (the CPU twin of the wall's circle: is this pixel on the lit wall or in the dark around it?)
     const float bx = viewC_.x + (px / width_ * 2.f - 1.f) * viewH_.x;
     const float by = viewC_.y + (1.f - py / height_ * 2.f) * viewH_.y;
@@ -572,7 +572,7 @@ float ShadowUniverse::wallLightAt(float px, float py) const {
 }
 
 // The HUD's panels (its lettering: hudLine, the host letters it).
-void ShadowUniverse::drawHud(const std::vector<HudRect>& panels) {
+void ShadowWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     const vec3 acc = hex(VARIANTS[variant_].accent);
     glUseProgram(progPanel_);
@@ -592,7 +592,7 @@ void ShadowUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The HUD in SHADOW's typography, lettered by the host (text.hpp): Marcellus, set on the wall like the titles of a
 // magic-lantern slide. On the lit wall the letters are dark (shadows themselves), in the dark around the circle they
 // are pale, each on a soft halo of the other.
-void ShadowUniverse::hudLine(const HudText& h, text::Line& out) {
+void ShadowWorld::hudLine(const HudText& h, text::Line& out) {
     const VariantDef& d = VARIANTS[variant_];
     const vec3 dark = hex(d.inkDark), pale = hex(d.inkLight), acc = hex(d.accent);
     text::Font* marcellus = text::font(FONT_MARCELLUS);
@@ -617,10 +617,10 @@ void ShadowUniverse::hudLine(const HudText& h, text::Line& out) {
         out.look.shadowA = lerpf(0.7f, 0.25f, lit);
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in the accent, the variant smaller and pale after it, on a dark halo
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 0.9f, tr = base * 0.34f, vsz = base * 0.68f, vtr = base * 0.26f;
         const float a = saturate(0.35f + h.alpha * 1.6f) * mul;
         out.add(name, marcellus, sz, acc * mul, tr / sz, a);
@@ -654,7 +654,7 @@ void ShadowUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void ShadowUniverse::setCommon(GLuint prog) {
+void ShadowWorld::setCommon(GLuint prog) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, cellsTex_);
     set1i(prog, "uCells", 0);
@@ -667,7 +667,7 @@ void ShadowUniverse::setCommon(GLuint prog) {
 // The setup's choreography, from its progress (0 .. 1, ~5.2 s: the black lifting over its first 0.38, the game
 // coming in over its last 0.31). Only from `setup`, so the world alone and the whole frame always agree; all of it
 // at rest at 1.
-ShadowUniverse::Setup ShadowUniverse::setupAt(float s) const {
+ShadowWorld::Setup ShadowWorld::setupAt(float s) const {
     Setup u;
     const float t = s * 5.2f; // (seconds)
     // a faint cool room light while the projector is off: the model on its table, dim, its stack in the well barely
@@ -702,7 +702,7 @@ ShadowUniverse::Setup ShadowUniverse::setupAt(float s) const {
 // =====================================================================================================
 
 // The wall's matter for this size of the screen, and the glow's buffers.
-void ShadowUniverse::bakeMatter() {
+void ShadowWorld::bakeMatter() {
     GLint fbo = 0, vp[4];
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
     glGetIntegerv(GL_VIEWPORT, vp);
@@ -739,7 +739,7 @@ void ShadowUniverse::bakeMatter() {
 }
 
 // The pieces' light on the wall round them: each cell's color on a small grid, blurred.
-void ShadowUniverse::uploadSpill() {
+void ShadowWorld::uploadSpill() {
     static thread_local float a[SPILL_H][SPILL_W][4], b[SPILL_H][SPILL_W][4];
     std::memset(a, 0, sizeof(a));
     vec3 c[7];
@@ -784,7 +784,7 @@ void ShadowUniverse::uploadSpill() {
     ugl::texSub(SPILL_W, SPILL_H, GL_RGBA, GL_UNSIGNED_BYTE, px);
 }
 
-void ShadowUniverse::drawWall(const Setup& su, const vec3& lamp, const float* circle, bool model, bool bare, const std::vector<float>& clr) {
+void ShadowWorld::drawWall(const Setup& su, const vec3& lamp, const float* circle, bool model, bool bare, const std::vector<float>& clr) {
     uploadSpill();
     const GLuint p = progWall_;
     const VariantDef& V = VARIANTS[variant_];
@@ -829,7 +829,7 @@ void ShadowUniverse::drawWall(const Setup& su, const vec3& lamp, const float* ci
 }
 
 // The model's glow (three small passes): added over it, past its corner.
-void ShadowUniverse::drawGlow(const vec3& light1) {
+void ShadowWorld::drawGlow(const vec3& light1) {
     glUseProgram(progGlow_);
     set1i(progGlow_, "uTex", 0);
     glActiveTexture(GL_TEXTURE0);
@@ -846,7 +846,7 @@ void ShadowUniverse::drawGlow(const vec3& light1) {
     }
 }
 
-void ShadowUniverse::render(const Frame& f, GLuint fbo) {
+void ShadowWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1054,10 +1054,10 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_shadow() {
-    static const UniverseEntry e{
+const WorldEntry& world_shadow() {
+    static const WorldEntry e{
         "SHADOW", "a little model of the game on a table, lit by a projector: the playfield is its shadow on the wall",
-        [] { return std::unique_ptr<Universe>(new ShadowUniverse()); },
+        [] { return std::unique_ptr<World>(new ShadowWorld()); },
         // A quiet, cinematic world: suits most songs, a little more the moodier ones.
         [](const SongLook& l) { return 0.8f + 0.2f * (1.f - l.brightness) + 0.1f * l.dynamics; },
         [] {

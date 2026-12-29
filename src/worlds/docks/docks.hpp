@@ -5,13 +5,13 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 struct DocksShutter; // the drop (shutter.hpp)
 
-class DocksUniverse : public Universe {
+class DocksWorld : public World {
 public:
-    ~DocksUniverse() override;
+    ~DocksWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -23,7 +23,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -171,7 +171,7 @@ private:
     GLuint cubeVbo_ = 0, quadVbo_ = 0, quadVao_ = 0, staticVao_ = 0, staticVbo_ = 0, boxVao_ = 0, boxVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0,
            lineVao_ = 0, lineVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
-    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    ugl::Target lowT_;  // the scene at its share of the resolution (sceneScale), resolved
     ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
     int wW_ = 1, wH_ = 1;
     ugl::Target sceneT_, reflT_, bloomA_, bloomB_;

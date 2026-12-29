@@ -19,7 +19,7 @@
 // The pieces are pigmented architectural concrete, one block per cell: chamfered, a cloudy mottle, fine pores and the
 // four tie holes of its formwork, one strong pigment per piece type, a crisp darker rim, a soft contact shadow on the
 // deep backing of the well. Out of it they are the same blocks (shaders.hpp, material 20).
-#include "universes/architect/architect.hpp"
+#include "worlds/architect/architect.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,17 +28,17 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/architect/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/architect/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Josefin Sans (Regular and Light), SIL Open Font License, see OFL-JosefinSans.txt.
 const unsigned char FONT_REG[] = {
-#include "universes/architect/JosefinSans-Regular.ttf.inc"
+#include "worlds/architect/JosefinSans-Regular.ttf.inc"
 };
 const unsigned char FONT_LIGHT[] = {
-#include "universes/architect/JosefinSans-Light.ttf.inc"
+#include "worlds/architect/JosefinSans-Light.ttf.inc"
 };
 
 namespace shaders = architect_shaders;
@@ -212,7 +212,7 @@ constexpr float BACK_Z = -0.62f;  // the well's backing (board space)
 // Setup
 // =====================================================================================================
 
-bool ArchitectUniverse::init(int width, int height) {
+bool ArchitectWorld::init(int width, int height) {
     using shaders::with;
     const std::string common = std::string(shaders::COMMON) + shaders::SHADOW_GLSL;
     progBg_ = ugl::program(ugl::FULLSCREEN_VS, with(shaders::WORLD_BG_FS, common.c_str()).c_str(), "architect world");
@@ -398,17 +398,17 @@ bool ArchitectUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void ArchitectUniverse::resize(int width, int height) {
+void ArchitectWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
-    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // the scene at its share of the resolution (sceneScale): drawn there, upscaled into a full resolution
     // multisampled target where the well and the pieces are drawn sharp
-    wH_ = worldLines(height_);
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     split_.reset();
-    if (wW_ != width_ || wH_ != height_ || worldSplit() > 1) {
+    if (wW_ != width_ || wH_ != height_ || sceneSplit() > 1) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
-        if (worldSplit() > 1) lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (for the world's drawing over several frames)
+        if (sceneSplit() > 1) lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (for the scene's drawing over several frames)
         upT_.create(width_, height_, samples_, GL_RGBA16F);
     } else {
         lowT_.destroy();
@@ -476,7 +476,7 @@ void ArchitectUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-ArchitectUniverse::~ArchitectUniverse() {
+ArchitectWorld::~ArchitectWorld() {
     sceneT_.destroy();
     for (auto& t : aoT_) t.destroy();
     for (ugl::Target* t : {&halfT_, &frostA_, &frostB_, &dofRes_, &dofA_, &dofB_}) t->destroy();
@@ -503,7 +503,7 @@ ArchitectUniverse::~ArchitectUniverse() {
 // The world's camera: the board's (the layout's), raised and a little to one side, its lens shifted back so that the plane
 // of the well stays on the very same pixels: the horizon higher, the ground seen from above, the verticals upright. Around
 // a song it rises, draws back and looks down on the site.
-void ArchitectUniverse::updateCamera() {
+void ArchitectWorld::updateCamera() {
     const layout::Camera ref = layout::camera(width_, height_, 1.f, 0.f, 0.5f, 3000.f);
     const float up = layout::compact ? 14.f : 3.2f, R = camRise_;
     const vec3 e0 = ref.eye + vec3(camSide_, as::WELL_Y + up, 0.f);
@@ -522,15 +522,15 @@ void ArchitectUniverse::updateCamera() {
 // Song, level
 // =====================================================================================================
 
-vec3 ArchitectUniverse::backdrop() const {
+vec3 ArchitectWorld::backdrop() const {
     const Sky s = skyAt(lerpf(HOUR0, HOUR1, p_));
     return mixDisplay(s.hor, lin(VARIANTS[variant_].grassA), 0.4f);
 }
 
-vec3 ArchitectUniverse::pieceCol(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
+vec3 ArchitectWorld::pieceCol(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
 
-void ArchitectUniverse::setSong(const SongLook& t, float seconds) {
-    newSong_ = seconds > 0.f && laidN_ > 0; // (the same universe into another song: another arena)
+void ArchitectWorld::setSong(const SongLook& t, float seconds) {
+    newSong_ = seconds > 0.f && laidN_ > 0; // (the same world into another song: another arena)
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -548,7 +548,7 @@ void ArchitectUniverse::setSong(const SongLook& t, float seconds) {
     seed_ = t.seed ? t.seed : 1;
 }
 
-void ArchitectUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void ArchitectWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -569,16 +569,16 @@ void ArchitectUniverse::setLevel(int level, float energy, float seconds, float i
 }
 
 // The drop: all is ready already (day.hpp), the sun rises.
-void ArchitectUniverse::drop(float strength) {
+void ArchitectWorld::drop(float strength) {
     (void)strength;
     dropMode_ = true;
 }
 
-void ArchitectUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.2f * strength); }
+void ArchitectWorld::refresh(float strength) { swell_ = std::max(swell_, 0.2f * strength); }
 
-vec2 ArchitectUniverse::project(const vec3& p) const { return layout::project(bvp_, p, width_, height_); }
+vec2 ArchitectWorld::project(const vec3& p) const { return layout::project(bvp_, p, width_, height_); }
 
-TransitionHints ArchitectUniverse::hints() const {
+TransitionHints ArchitectWorld::hints() const {
     TransitionHints h;
     const VariantDef& V = VARIANTS[variant_];
     h.background = backdrop();
@@ -593,7 +593,7 @@ TransitionHints ArchitectUniverse::hints() const {
 // The site
 // =====================================================================================================
 
-void ArchitectUniverse::buildLand() {
+void ArchitectWorld::buildLand() {
     const VariantDef& V = VARIANTS[variant_];
     as::Palette& P = pal_;
     P.concrete = lin(V.concrete);
@@ -606,18 +606,18 @@ void ArchitectUniverse::buildLand() {
     builtVariant_ = variant_;
 }
 
-void ArchitectUniverse::push(const Part& p) {
+void ArchitectWorld::push(const Part& p) {
     inst_[p.mesh].push_back({{p.c.x, p.c.y, p.c.z, hashf((uint32_t)(p.c.x * 131.f + p.c.z * 977.f + p.c.y * 37.f)) + 0.001f},
                              {p.s.x, p.s.y, p.s.z, (float)p.mat},
                              {p.col.x, p.col.y, p.col.z, p.param},
                              {p.q.x, p.q.y, p.q.z, p.q.w},
                              {0.f, 0.f, 0.f, 0.f}});
 }
-void ArchitectUniverse::pushRaw(int mesh, const vec3& c, const vec3& s, const Q& q, int mat, const vec3& col) {
+void ArchitectWorld::pushRaw(int mesh, const vec3& c, const vec3& s, const Q& q, int mat, const vec3& col) {
     inst_[mesh].push_back({{c.x, c.y, c.z, 0.37f}, {s.x, s.y, s.z, (float)mat}, {col.x, col.y, col.z, 0.f}, {q.x, q.y, q.z, q.w}, {0.f, 0.f, 0.f, 0.f}});
 }
 
-void ArchitectUniverse::glow(const vec3& p, float size, const vec3& col, float soft) {
+void ArchitectWorld::glow(const vec3& p, float size, const vec3& col, float soft) {
     const float v[8] = {p.x, p.y, p.z, size, col.x, col.y, col.z, soft};
     glows_.insert(glows_.end(), v, v + 8);
 }
@@ -626,7 +626,7 @@ void ArchitectUniverse::glow(const vec3& p, float size, const vec3& col, float s
 // The well
 // =====================================================================================================
 
-void ArchitectUniverse::syncCells(const Game& g) {
+void ArchitectWorld::syncCells(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool full = g.cell(x, y).type >= 0;
@@ -635,7 +635,7 @@ void ArchitectUniverse::syncCells(const Game& g) {
         }
 }
 
-void ArchitectUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void ArchitectWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -704,14 +704,14 @@ void ArchitectUniverse::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-void ArchitectUniverse::quad(const vec3& c, float hw, float hh, const vec3& col, float a, float sx, float sy) {
+void ArchitectWorld::quad(const vec3& c, float hw, float hh, const vec3& col, float a, float sx, float sy) {
     const float q[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
     for (auto& k : q) {
         const float v[11] = {c.x + k[0] * hw, c.y + k[1] * hh, c.z, col.x, col.y, col.z, a, k[0], k[1], sx, sy};
         flat_.insert(flat_.end(), v, v + 11);
     }
 }
-void ArchitectUniverse::line(float x0, float y0, float x1, float y1, float z, float w, const vec3& col, float a) {
+void ArchitectWorld::line(float x0, float y0, float x1, float y1, float z, float w, const vec3& col, float a) {
     const float ex = x1 - x0, ey = y1 - y0, l = std::sqrt(ex * ex + ey * ey);
     if (l < 1e-5f) return;
     const float nx = -ey / l * w * 0.5f, ny = ex / l * w * 0.5f;
@@ -722,7 +722,7 @@ void ArchitectUniverse::line(float x0, float y0, float x1, float y1, float z, fl
     }
 }
 
-void ArchitectUniverse::buildBoard(const Game& g) {
+void ArchitectWorld::buildBoard(const Game& g) {
     blocks_.clear();
     flat_.clear();
     if (bare_) return;
@@ -837,7 +837,7 @@ void ArchitectUniverse::buildBoard(const Game& g) {
 // Text and the HUD
 // =====================================================================================================
 
-void ArchitectUniverse::flushShapes() {
+void ArchitectWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     ugl::set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -848,13 +848,13 @@ void ArchitectUniverse::flushShapes() {
     shapes_.clear();
 }
 
-const char* ArchitectUniverse::stageName() const {
+const char* ArchitectWorld::stageName() const {
     const float k = (float)laidN_ / std::max(1, plan_.need);
     return k <= 0.f ? "setting out" : k < 0.3f ? "the first arches" : k < 0.75f ? "rising" : k < 1.f ? "the last courses" : "completed";
 }
 
 // The HUD's inks (sRGB): a dark graphite by day, a warm white at dusk, the halo the other.
-void ArchitectUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
+void ArchitectWorld::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     const VariantDef& V = VARIANTS[variant_];
     const float dark = inkDark_;
     ink = ugl::toSrgb(lerp(lin(0x22252a), lin(0xf4eee2), dark));
@@ -864,7 +864,7 @@ void ArchitectUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
 
 // The panes: the well's (with its drawing grid) and the HUD's two round its columns, level with the well's top, at
 // the depth of the well's backing; smoked glass over the frost (render).
-void ArchitectUniverse::drawPanes() {
+void ArchitectWorld::drawPanes() {
     const VariantDef& V = VARIANTS[variant_];
     const float hw = layout::PANE_HW + 0.3f, top = 10.12f;
     // (HOLD's comes down behind the numbers too: the works behind them are too busy to read them on)
@@ -897,7 +897,7 @@ void ArchitectUniverse::drawPanes() {
 }
 
 // The panels (the lettering: hudLine).
-void ArchitectUniverse::drawHud(const std::vector<HudRect>& panels) {
+void ArchitectWorld::drawHud(const std::vector<HudRect>& panels) {
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
     if (!panels.empty() && !bare_) {
@@ -913,8 +913,8 @@ void ArchitectUniverse::drawHud(const std::vector<HudRect>& panels) {
 }
 
 // The lettering, by the host (text.hpp): Josefin Sans, Regular for the names and the labels, Light for the rest,
-// the works' stage after the universe's name.
-void ArchitectUniverse::hudLine(const HudText& h, text::Line& out) {
+// the works' stage after the world's name.
+void ArchitectWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
@@ -927,7 +927,7 @@ void ArchitectUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE:
+    case HUD_WORLD:
         put(reg, text::upper(h.text), base * 0.7f, base * 0.22f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f);
         // the site's stage after it (on the left only), its cap line on the name's
         if (h.x >= 0 && !h.center) {
@@ -964,7 +964,7 @@ void ArchitectUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 // (`whole`: the program for what has no hole in it, the first whole_[m] of each mesh, prog drawing the others)
-void ArchitectUniverse::drawInstances(GLuint prog, GLuint whole) {
+void ArchitectWorld::drawInstances(GLuint prog, GLuint whole) {
     for (const GLuint p : {whole, prog}) {
         if (!p) continue;
         glUseProgram(p);
@@ -986,8 +986,8 @@ void ArchitectUniverse::drawInstances(GLuint prog, GLuint whole) {
     }
 }
 
-void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void ArchitectWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     // REFALL_GPUTIME: the GPU time of a frame, printed every 120 frames
     static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;
@@ -1112,7 +1112,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
                 }
         lightVp_ = mat4::ortho(mn[0], mx[0], mn[1], mx[1], -mx[2] - 60.f, -mn[2] + 10.f) * lv;
     }
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     for (int m = 0; m < as::MESH_COUNT; m++) {
         if (progShadowW_) { // (lattices, fronds)
             auto holes = [&](const Inst& i) { const int mat = (int)(i.b[3] + 0.5f); return (mat == 7 && m == 0) || mat == 15; };
@@ -1327,8 +1327,8 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
     }
 
     // (the world upscaled under the well and the pieces)
-    const bool low = wW_ != width_ || wH_ != height_ || worldSplit() > 1;
-    if (worldSplit() > 1) {
+    const bool low = wW_ != width_ || wH_ != height_ || sceneSplit() > 1;
+    if (sceneSplit() > 1) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, lowT_.fbo);
         glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
@@ -1337,11 +1337,11 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         glDisable(GL_DEPTH_TEST);
         ugl::drawTexture(split_.tex(lowT_));
         glEnable(GL_DEPTH_TEST);
-    } else if (low) ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_);
+    } else if (low) ugl::upscaleScene(msFbo_, wW_, wH_, lowT_, upT_);
     // ---- The panes' frost: the world as shown, halved, quartered, blurred.
     if (!bare_) {
         GLuint src;
-        if (worldSplit() > 1) src = split_.tex(lowT_);
+        if (sceneSplit() > 1) src = split_.tex(lowT_);
         else if (low) src = lowT_.tex;
         else {
             glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
@@ -1461,10 +1461,10 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_architect() {
-    static const UniverseEntry e{
+const WorldEntry& world_architect() {
+    static const WorldEntry e{
         "ARCHITECT", "the cleared blocks thrown out of the well pile up beside it, and tower cranes build an arena round it with them",
-        [] { return std::unique_ptr<Universe>(new ArchitectUniverse()); },
+        [] { return std::unique_ptr<World>(new ArchitectWorld()); },
         // Calm, warm, steady songs suit the slow construction best; it fits most songs.
         [](const SongLook& l) { return 0.85f + 0.2f * (1.f - l.dynamics) + 0.1f * l.brightness; },
         [] {

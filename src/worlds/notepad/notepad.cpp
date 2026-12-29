@@ -19,7 +19,7 @@
 // page's grid is ruled in from the top down; after it, once the game is gone, what is left is wiped off in three passes
 // of broad strokes, each taking away much of what is left: on the blackboard the felt drags the chalk into long streaks
 // and leaves a haze of dust, on paper the rubber takes nearly all and leaves its crumbs; the printed grid stays.
-#include "universes/notepad/notepad.hpp"
+#include "worlds/notepad/notepad.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,14 +28,14 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/notepad/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/notepad/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Kalam (Indian Type Foundry), SIL Open Font License, see OFL-Kalam.txt (subset to Latin).
 const unsigned char FONT_TTF[] = {
-#include "universes/notepad/Kalam-Regular.ttf.inc"
+#include "worlds/notepad/Kalam-Regular.ttf.inc"
 };
 
 namespace sh = notepad_shaders;
@@ -180,7 +180,7 @@ vec3 cellPos(float x, float y) { return layout::cellPos(x, y); }
 // GL setup
 // =====================================================================================================
 
-bool NotepadUniverse::init(int width, int height) {
+bool NotepadWorld::init(int width, int height) {
     progPaper_ = compile(sh::FULLSCREEN_VS, sh::PAPER_FS, "notepad paper");
     progMark_ = compile(sh::MARK_VS, sh::MARK_FS, "notepad marks");
     progPost_ = compile(sh::FULLSCREEN_VS, sh::POST_FS, "notepad post");
@@ -241,7 +241,7 @@ vec4 letter(Letter L) {
     return glGetError() == GL_NO_ERROR;
 }
 
-NotepadUniverse::~NotepadUniverse() {
+NotepadWorld::~NotepadWorld() {
     residueT_.destroy();
     sceneT_.destroy();
     for (GLuint p : {progPaper_, progMark_, progPost_, progFade_}) glDeleteProgram(p);
@@ -249,7 +249,7 @@ NotepadUniverse::~NotepadUniverse() {
     for (GLuint b : {quadVbo_, markVbo_}) glDeleteBuffers(1, &b);
 }
 
-void NotepadUniverse::resize(int width, int height) {
+void NotepadWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     // A flat view of the page at the reference camera's scale on the board plane (layout contract).
@@ -267,7 +267,7 @@ void NotepadUniverse::resize(int width, int height) {
     dirty_ = true;
 }
 
-void NotepadUniverse::createTargets() {
+void NotepadWorld::createTargets() {
     residueT_.destroy();
     sceneT_.destroy();
     residueT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -282,7 +282,7 @@ void NotepadUniverse::createTargets() {
 // Song, staging, events
 // =====================================================================================================
 
-int NotepadUniverse::pickVariant(const SongLook& t) const {
+int NotepadWorld::pickVariant(const SongLook& t) const {
     if (!t.hasSong) return 0;
     const int r = (int)((t.seed >> 7) % 100);
     // the blackboard: any song now and then; the dark ones, but for some of those that are full and quick
@@ -290,7 +290,7 @@ int NotepadUniverse::pickVariant(const SongLook& t) const {
     return r < 55 || r % 2 || t.density < 0.45f || t.bpm < 100.f;
 }
 
-void NotepadUniverse::setSong(const SongLook& look, float seconds) {
+void NotepadWorld::setSong(const SongLook& look, float seconds) {
     int v = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     if (look.variant < 0 && v == look.avoidVariant) v = (v + 1) % VARIANT_COUNT;
     rng_ = Rng(look.seed ^ 0x4E07EBADull);
@@ -307,7 +307,7 @@ void NotepadUniverse::setSong(const SongLook& look, float seconds) {
     dirty_ = true;
 }
 
-void NotepadUniverse::setLevel(int level, float, float, float) {
+void NotepadWorld::setLevel(int level, float, float, float) {
     level_ = std::clamp(level, 0, 2);
     if (level_ < 2) dropOn_ = false;
     dirty_ = true;
@@ -315,7 +315,7 @@ void NotepadUniverse::setLevel(int level, float, float, float) {
 
 // The drop's first downbeat: the hand goes frantic at once: the well is gone over in marker and the margins'
 // drawings are coloured and move (see art.cpp).
-void NotepadUniverse::drop(float strength) {
+void NotepadWorld::drop(float strength) {
     (void)strength;
     if (level_ < 2) return;
     dropOn_ = true;
@@ -325,14 +325,14 @@ void NotepadUniverse::drop(float strength) {
     dropNow_ = true;
 }
 
-void NotepadUniverse::dropEnd() {
+void NotepadWorld::dropEnd() {
     dropOn_ = false;
     if (dropEnd_ < 0.f) dropEnd_ = 0.f;
 }
 
-vec2 NotepadUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 NotepadWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints NotepadUniverse::hints() const {
+TransitionHints NotepadWorld::hints() const {
     const Variant& V = VARIANTS[variant_];
     TransitionHints h;
     h.background = hexc(V.paper);
@@ -343,9 +343,9 @@ TransitionHints NotepadUniverse::hints() const {
     return h;
 }
 
-vec3 NotepadUniverse::inkOf(const vec3& c) const { return VARIANTS[variant_].light ? c : vec3(1.f) - c; }
+vec3 NotepadWorld::inkOf(const vec3& c) const { return VARIANTS[variant_].light ? c : vec3(1.f) - c; }
 
-void NotepadUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void NotepadWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Spawn:
         activeId_ = serial_++;
@@ -446,10 +446,10 @@ void NotepadUniverse::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-// Cells of the board the drawing doesn't know yet (a stack inherited from another universe) become pieces of
+// Cells of the board the drawing doesn't know yet (a stack inherited from another world) become pieces of
 // their own; emptied cells are forgotten.
 // Unknown cells are grouped by the piece that laid them.
-void NotepadUniverse::syncInk(const Game& g) {
+void NotepadWorld::syncInk(const Game& g) {
     bool unknown[Game::H][Game::W] = {};
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -483,7 +483,7 @@ void NotepadUniverse::syncInk(const Game& g) {
 // The stars
 // =====================================================================================================
 
-bool NotepadUniverse::freeSpot(float size, vec2& out) {
+bool NotepadWorld::freeSpot(float size, vec2& out) {
     struct Box { float x0, y0, x1, y1; };
     const float L = viewC_.x - viewH_.x, R = viewC_.x + viewH_.x, B = viewC_.y - viewH_.y, T = viewC_.y + viewH_.y;
     const Box boxes[3] = {
@@ -514,7 +514,7 @@ bool NotepadUniverse::freeSpot(float size, vec2& out) {
 // A drawing
 // =====================================================================================================
 
-void NotepadUniverse::style(const MusicState& music) {
+void NotepadWorld::style(const MusicState& music) {
     (void)music;
     const Variant& V = VARIANTS[variant_];
     // the style follows the eased stage, so a calm part settles in over a few drawings instead of one
@@ -544,7 +544,7 @@ void NotepadUniverse::style(const MusicState& music) {
 
 // A piece drawn in the squares: its cells coloured in, one outline around them all. `cells` are board-like
 // cells (x right, row down) at `origin` (cell 0, 0) and `scale`.
-void NotepadUniverse::addPiece(std::vector<Item>& out, uint64_t base, const int (*cells)[2], int count, vec2 origin,
+void NotepadWorld::addPiece(std::vector<Item>& out, uint64_t base, const int (*cells)[2], int count, vec2 origin,
                                float scale, int type, float alpha, bool ghost, float residue, float moveResidue,
                                int maskCells) {
     (void)maskCells;
@@ -609,7 +609,7 @@ void NotepadUniverse::addPiece(std::vector<Item>& out, uint64_t base, const int 
     out.push_back(o);
 }
 
-void NotepadUniverse::buildDrawing(const Frame& f, std::vector<Item>& out) {
+void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
     const Game& g = f.game;
     const Variant& V = VARIANTS[variant_];
     syncInk(g);
@@ -856,7 +856,7 @@ void NotepadUniverse::buildDrawing(const Frame& f, std::vector<Item>& out) {
 // ink by role. The host letters it over the page (hudLine); the drawings keep it as an item all the same, for the
 // stop motion (a line steps in and fades on the drawings), the eraser's ghost when it changes and the pencil
 // underline under a label.
-NotepadUniverse::Word NotepadUniverse::word(const HudText& h) const {
+NotepadWorld::Word NotepadWorld::word(const HudText& h) const {
     const Variant& V = VARIANTS[variant_];
     const vec3 pen = outlineCol_, accent = hexc(V.marginN ? V.margin : V.accent);
     const vec3 pencil = lerp(graphite_, pen, 0.35f);
@@ -869,7 +869,7 @@ NotepadUniverse::Word NotepadUniverse::word(const HudText& h) const {
     case HUD_TITLE: w.size = base * 1.7f; w.dy = -base * 0.3f; break;
     case HUD_INFO: w.size = base * 1.15f; w.col = pencil; break;
     case HUD_SECTION: w.size = base * 1.6f; w.text = text::titleCase(w.text); w.dy = -base * 0.2f; if (stage_ >= 3) w.col = accent; break;
-    case HUD_UNIVERSE: w.size = base * 1.2f; w.text = text::titleCase(w.text); w.col = pencil; break;
+    case HUD_WORLD: w.size = base * 1.2f; w.text = text::titleCase(w.text); w.col = pencil; break;
     case HUD_LABEL: w.size = base * 1.2f; w.text = text::titleCase(w.text); w.col = lerp(pencil, pen, 0.5f); w.underline = true; break;
     case HUD_VALUE: w.size = base * 1.5f; w.dy = -base * 0.1f; break;
     case HUD_NOTICE: w.size = base * 1.4f; w.col = accent; break;
@@ -879,12 +879,12 @@ NotepadUniverse::Word NotepadUniverse::word(const HudText& h) const {
     case HUD_DIALOG: w.size = h.scale >= 3.5f * height_ / 1080.f ? base * 1.7f : base * 1.15f; break;
     default: w.size = base * 1.08f; if (h.accent) w.col = accent; break;
     }
-    const bool firm = h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_UNIVERSE || h.role == HUD_SECTION || h.role == HUD_DIALOG;
+    const bool firm = h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_WORLD || h.role == HUD_SECTION || h.role == HUD_DIALOG;
     w.boost = firm ? 1.8f : 1.2f;
     return w;
 }
 
-void NotepadUniverse::hudItems(const Frame& f, std::vector<Item>& out) {
+void NotepadWorld::hudItems(const Frame& f, std::vector<Item>& out) {
     const Variant& V = VARIANTS[variant_];
     const vec3 pencil = lerp(graphite_, outlineCol_, 0.35f);
     int counter = 0;
@@ -940,7 +940,7 @@ vec3 toSrgb(const vec3& c) {
 // A line lettered by the host as the last drawing wrote it: its fading step, its ink and its hand (the seed of its
 // letters' jitter) change on the drawings only; multiplied into the paper like felt or graphite, screened onto the
 // blackboard like chalk. A break's page (no drawings) writes what it is given.
-void NotepadUniverse::hudLine(const HudText& h, text::Line& out) {
+void NotepadWorld::hudLine(const HudText& h, text::Line& out) {
     const Variant& V = VARIANTS[variant_];
     const Word w = word(h);
     const Item* drawn = nullptr;
@@ -981,7 +981,7 @@ float eraseNow = 0.f, eraseSeedNow = 0.f; // the cell being emitted is being rub
 int boilSeedNow = 0;
 }
 
-void NotepadUniverse::stroke(std::vector<Mark>& out, vec2 a, vec2 b, float width, vec3 ink, float alpha, int tool,
+void NotepadWorld::stroke(std::vector<Mark>& out, vec2 a, vec2 b, float width, vec3 ink, float alpha, int tool,
                              float seed, float wobble, float reveal, float bow, float dash, bool world, int joints) {
     Mark m{};
     m.head[0] = world ? 10.f : 0.f;
@@ -996,7 +996,7 @@ void NotepadUniverse::stroke(std::vector<Mark>& out, vec2 a, vec2 b, float width
     out.push_back(m);
 }
 
-void NotepadUniverse::emitPolyline(const std::vector<vec2>& pts, float width, vec3 ink, float alpha, int tool,
+void NotepadWorld::emitPolyline(const std::vector<vec2>& pts, float width, vec3 ink, float alpha, int tool,
                                    float seed, float wobble, float reveal, bool world, std::vector<Mark>& out) {
     if (pts.size() < 2) return;
     float total = 0.f;
@@ -1012,7 +1012,7 @@ void NotepadUniverse::emitPolyline(const std::vector<vec2>& pts, float width, ve
     }
 }
 
-void NotepadUniverse::emit(const Item& it, int age, bool residue, std::vector<Mark>& out, std::vector<Item>* words) {
+void NotepadWorld::emit(const Item& it, int age, bool residue, std::vector<Mark>& out, std::vector<Item>* words) {
     // drawn with the hand it was first drawn with: a change of section doesn't redraw what stays
     const float keepWeight = weight_, keepWobble = wobble_;
     weight_ = it.wt;
@@ -1022,7 +1022,7 @@ void NotepadUniverse::emit(const Item& it, int age, bool residue, std::vector<Ma
     wobble_ = keepWobble;
 }
 
-void NotepadUniverse::emitKind(const Item& it, int age, bool residue, std::vector<Mark>& out, std::vector<Item>* words) {
+void NotepadWorld::emitKind(const Item& it, int age, bool residue, std::vector<Mark>& out, std::vector<Item>* words) {
     eraseNow = 0.f;
     switch (it.kind) {
     case IT_CELL: emitCell(it, age, residue, out); break;
@@ -1097,7 +1097,7 @@ void NotepadUniverse::emitKind(const Item& it, int age, bool residue, std::vecto
 }
 
 // A coloured-in square (or, while being rubbed out, a square with its own outline).
-void NotepadUniverse::emitCell(const Item& it, int age, bool residue, std::vector<Mark>& out) {
+void NotepadWorld::emitCell(const Item& it, int age, bool residue, std::vector<Mark>& out) {
     const Variant& V = VARIANTS[variant_];
     const int type = std::clamp(it.i0, 0, 6);
     const float s = it.s, h = 0.5f * s;
@@ -1143,7 +1143,7 @@ void NotepadUniverse::emitCell(const Item& it, int age, bool residue, std::vecto
 
 // A piece's outline: the edges of its cells that face outside, joined into long lines, drawn inside the squares
 // (inset) with the pen overshooting the corners.
-void NotepadUniverse::emitOutline(const Item& it, int age, bool residue, std::vector<Mark>& out) {
+void NotepadWorld::emitOutline(const Item& it, int age, bool residue, std::vector<Mark>& out) {
     const Variant& V = VARIANTS[variant_];
     const int n = std::clamp(it.n, 1, 4);
     int ci[4], cj[4]; // grid cells, j up
@@ -1239,7 +1239,7 @@ void NotepadUniverse::emitOutline(const Item& it, int age, bool residue, std::ve
 
 // The free page: left of the HUD's left column (under the title, over the corner's words) and right of its right
 // column, never the well or the HUD. On an upright screen, under NEXT, its one free place (`solo`).
-bool NotepadUniverse::margins(notepad_sketches::Rect m[2], bool& solo) const {
+bool NotepadWorld::margins(notepad_sketches::Rect m[2], bool& solo) const {
     const float L = viewC_.x - viewH_.x, R = viewC_.x + viewH_.x, B = viewC_.y - viewH_.y, T = viewC_.y + viewH_.y;
     m[0] = {L + 0.7f, B + 2.9f, layout::LEFT_COLUMN[0] - 0.7f, T - 2.0f};
     m[1] = {layout::RIGHT_COLUMN[2] + 0.7f, B + 0.7f, R - 0.7f, T - 0.6f};
@@ -1251,7 +1251,7 @@ bool NotepadUniverse::margins(notepad_sketches::Rect m[2], bool& solo) const {
 }
 
 // One frame of them.
-void NotepadUniverse::stepStudy(const Frame& f, float dt) {
+void NotepadWorld::stepStudy(const Frame& f, float dt) {
     notepad_sketches::Rect m[2];
     bool solo;
     if (!margins(m, solo)) { dropNow_ = false; return; }
@@ -1274,7 +1274,7 @@ void NotepadUniverse::stepStudy(const Frame& f, float dt) {
 
 // The sketches at this beat, as the page's things: the pieces' outlines as the board's are, in the pen alone; the lines and
 // the hatchings drawn in from their beat at the hand's pace, the words lettered over the page (drawLabels).
-void NotepadUniverse::addStudy(std::vector<Item>& out) {
+void NotepadWorld::addStudy(std::vector<Item>& out) {
     study_.build(VARIANTS[variant_].light, beatNow_, elems_, laid_);
     const size_t first = out.size();
     for (const notepad_sketches::Laid& l : laid_) {
@@ -1331,7 +1331,7 @@ void NotepadUniverse::addStudy(std::vector<Item>& out) {
 }
 
 // The margin's drawing (art.cpp), the page's things like the others: what changes pose is another thing, the old one rubbed out.
-void NotepadUniverse::addArt(std::vector<Item>& out) {
+void NotepadWorld::addArt(std::vector<Item>& out) {
     const Variant& V = VARIANTS[variant_];
     for (int side = 0; side < 2; side++) for (const notepad_art::Line& l : art_.lines(side)) {
         if (l.t0 > art_.drawn()) continue;
@@ -1358,7 +1358,7 @@ void NotepadUniverse::addArt(std::vector<Item>& out) {
 }
 
 // A line of the margins as far as the hand has drawn it, or its strokes one after the other.
-void NotepadUniverse::emitSketch(const Item& it, std::vector<Mark>& out) {
+void NotepadWorld::emitSketch(const Item& it, std::vector<Mark>& out) {
     const double now = it.i1 ? (double)art_.drawn() : beatNow_; // (a drawing's strokes go with its progress)
     const float rev = it.b <= 1e-4f ? 1.f : saturate((float)(now - it.a) / it.b);
     if (rev <= 0.f) return;
@@ -1391,7 +1391,7 @@ void NotepadUniverse::emitSketch(const Item& it, std::vector<Mark>& out) {
 }
 
 // The eraser over the margins once more, the ghosts there fainter under it (into the residue, bound).
-void NotepadUniverse::rubMargins() {
+void NotepadWorld::rubMargins() {
     notepad_sketches::Rect m[2];
     bool solo;
     margins(m, solo);
@@ -1415,7 +1415,7 @@ void NotepadUniverse::rubMargins() {
 
 // The margins' words, lettered by hand over the page (multiplied in like the marks: felt or graphite on the
 // paper, chalk on the board).
-void NotepadUniverse::drawLabels() {
+void NotepadWorld::drawLabels() {
     if (rehearsed_) { // (both hands written once, unseen: their programs come up minutes into a song)
         rehearsed_ = false;
         Item it{};
@@ -1454,7 +1454,7 @@ void NotepadUniverse::drawLabels() {
 // =====================================================================================================
 
 namespace {
-bool sameItem(const NotepadUniverse::Item& a, const NotepadUniverse::Item& b) {
+bool sameItem(const NotepadWorld::Item& a, const NotepadWorld::Item& b) {
     if (a.kind != b.kind || a.i0 != b.i0 || a.i1 != b.i1 || a.n != b.n || a.tool != b.tool || a.text != b.text) return false;
     const float fa[] = {a.x, a.y, a.s, a.r, a.b, a.c, a.col.x, a.col.y, a.col.z, a.alpha};
     const float fb[] = {b.x, b.y, b.s, b.r, b.b, b.c, b.col.x, b.col.y, b.col.z, b.alpha};
@@ -1467,7 +1467,7 @@ bool sameItem(const NotepadUniverse::Item& a, const NotepadUniverse::Item& b) {
     return a.d == b.d;
 }
 // the same thing at the same place, whatever its style
-bool sameShape(const NotepadUniverse::Item& a, const NotepadUniverse::Item& b) {
+bool sameShape(const NotepadWorld::Item& a, const NotepadWorld::Item& b) {
     if (a.kind != b.kind || a.i0 != b.i0 || a.i1 != b.i1 || a.n != b.n) return false;
     const float fa[] = {a.x, a.y, a.s, a.r, a.a};
     const float fb[] = {b.x, b.y, b.s, b.r, b.a};
@@ -1475,12 +1475,12 @@ bool sameShape(const NotepadUniverse::Item& a, const NotepadUniverse::Item& b) {
     for (int k = 0; k < 8; k++) if (a.pts[k] != b.pts[k]) return false;
     return a.d == b.d;
 }
-bool movedItem(const NotepadUniverse::Item& a, const NotepadUniverse::Item& b) {
+bool movedItem(const NotepadWorld::Item& a, const NotepadWorld::Item& b) {
     return std::fabs(a.x - b.x) + std::fabs(a.y - b.y) > 0.01f;
 }
 } // namespace
 
-void NotepadUniverse::tick(const Frame& f, float since) {
+void NotepadWorld::tick(const Frame& f, float since) {
     drawing_++;
     lastTick_ = clock_;
     framesSinceTick_ = 0;
@@ -1595,7 +1595,7 @@ void NotepadUniverse::tick(const Frame& f, float since) {
     markCount_ = marks_.size();
 }
 
-void NotepadUniverse::drawMarks(const std::vector<Mark>& m, bool residue, vec2 smear) {
+void NotepadWorld::drawMarks(const std::vector<Mark>& m, bool residue, vec2 smear) {
     glUseProgram(progMark_);
     setMat(progMark_, "uVP", vp_);
     set1f(progMark_, "uPx", px_);
@@ -1623,7 +1623,7 @@ void NotepadUniverse::drawMarks(const std::vector<Mark>& m, bool residue, vec2 s
 
 // The words the eraser went over, written faintly into the residue (multiplied in like the marks' ghosts), a little
 // smeared, blotchy where it missed.
-void NotepadUniverse::drawGhostWords(const std::vector<Item>& words) {
+void NotepadWorld::drawGhostWords(const std::vector<Item>& words) {
     for (const Item& it : words) {
         Rng r(splitmix64((uint64_t)(it.seed * 1000.f) + 11));
         const float a = r.range(0.f, TAU);
@@ -1640,7 +1640,7 @@ void NotepadUniverse::drawGhostWords(const std::vector<Item>& words) {
     glDisable(GL_BLEND);
 }
 
-void NotepadUniverse::render(const Frame& f, GLuint fbo) {
+void NotepadWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1792,10 +1792,10 @@ void NotepadUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_notepad() {
-    static const UniverseEntry e{
+const WorldEntry& world_notepad() {
+    static const WorldEntry e{
         "NOTEPAD", "a squared notebook drawn by hand in stop motion",
-        [] { return std::unique_ptr<Universe>(new NotepadUniverse()); },
+        [] { return std::unique_ptr<World>(new NotepadWorld()); },
         // anything can be sketched; busy, punchy songs suit the frantic hand a little better
         [](const SongLook& l) { return 0.85f + 0.3f * l.density; },
         [] {

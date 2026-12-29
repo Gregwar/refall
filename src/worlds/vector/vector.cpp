@@ -4,16 +4,16 @@
 // (each piece one lit shape with a beam running along its contour), its clears, and the clocks the music gives. The board
 // and the picture ignore each other: a cleared row folds up and goes out inside the well, and the butterfly follows the
 // song alone.
-#include "universes/vector/vector.hpp"
+#include "worlds/vector/vector.hpp"
 
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-#include "universes/vector/shaders.hpp"
+#include "worlds/vector/shaders.hpp"
 
 using namespace ugl;
 
@@ -32,10 +32,10 @@ vec3 hexLin(unsigned h) { return toLinear(vec3((h >> 16 & 255) / 255.f, (h >> 8 
 const int NX[8] = {1, -1, 0, 0, 1, -1, 1, -1}, NY[8] = {0, 0, -1, 1, -1, -1, 1, 1}; // (game rows go down)
 } // namespace
 
-const VectorVariant& VectorUniverse::pal() const { return VARIANTS[var_]; }
+const VectorVariant& VectorWorld::pal() const { return VARIANTS[var_]; }
 
 // The variant's colors, linear (a phosphor's is purer than a screen's: the pieces a little over their table's saturation).
-void VectorUniverse::colors() {
+void VectorWorld::colors() {
     for (int i = 0; i < 7; i++) {
         const vec3 c = hexLin(pal().piece[i]), g(luminance(c)), v = g + (c - g) * 1.28f;
         pieceC_[i] = vec3(std::max(0.f, v.x), std::max(0.f, v.y), std::max(0.f, v.z));
@@ -45,7 +45,7 @@ void VectorUniverse::colors() {
 
 // ---- Setup
 
-bool VectorUniverse::init(int width, int height) {
+bool VectorWorld::init(int width, int height) {
     pLine_ = program(vector_shaders::LINE_VS, vector_shaders::LINE_FS, "tube-beams");
     pCell_ = program(vector_shaders::CELL_VS, vector_shaders::CELL_FS, "tube-pieces");
     pPanel_ = program(vector_shaders::PANEL_VS, vector_shaders::PANEL_FS, "tube-panels");
@@ -82,7 +82,7 @@ bool VectorUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void VectorUniverse::resize(int width, int height) {
+void VectorWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     px_ = height_ / 1080.f;
@@ -90,7 +90,7 @@ void VectorUniverse::resize(int width, int height) {
     targets();
 }
 
-VectorUniverse::~VectorUniverse() {
+VectorWorld::~VectorWorld() {
     freeTargets();
     for (GLuint p : {pLine_, pCell_, pPanel_, pDecay_, pDown_, pUp_, pComp_})
         if (p) glDeleteProgram(p);
@@ -99,7 +99,7 @@ VectorUniverse::~VectorUniverse() {
     glDeleteVertexArrays(3, v);
 }
 
-void VectorUniverse::freeTargets() {
+void VectorWorld::freeTargets() {
     if (!fbo_[0]) return;
     glDeleteFramebuffers(4, fbo_);
     glDeleteTextures(4, tex_);
@@ -108,7 +108,7 @@ void VectorUniverse::freeTargets() {
     fbo_[0] = 0;
 }
 
-void VectorUniverse::targets() {
+void VectorWorld::targets() {
     freeTargets();
     auto make = [](GLuint& tex, int w, int h) {
         glGenTextures(1, &tex);
@@ -141,7 +141,7 @@ void VectorUniverse::targets() {
 
 // ---- The song
 
-void VectorUniverse::setSong(const SongLook& l, float) {
+void VectorWorld::setSong(const SongLook& l, float) {
     if (l.variant >= 0) var_ = l.variant % 4;
     else {
         const int idx = ((int)std::lround(l.hue / TAU * 24.f) % 24 + 24) % 24;
@@ -154,20 +154,20 @@ void VectorUniverse::setSong(const SongLook& l, float) {
     butterfly_.song(l.duration, worldC_[2], worldC_[3], worldC_[0], worldC_[1]);
 }
 
-void VectorUniverse::setLevel(int level, float, float seconds, float) {
+void VectorWorld::setLevel(int level, float, float seconds, float) {
     lvTo_ = (float)level;
     if (level < 2) inDrop_ = false;
     if (seconds < 0.1f) lv_ = lvTo_;
 }
 
-void VectorUniverse::drop(float) {
+void VectorWorld::drop(float) {
     inDrop_ = true;
     dropT_ = 0.f;
     barT_ = 0.f;
     butterfly_.hit();
 }
 
-TransitionHints VectorUniverse::hints() const {
+TransitionHints VectorWorld::hints() const {
     TransitionHints h;
     h.background = pal().ink * 0.004f;
     h.ink = pal().ink * 0.6f;
@@ -176,7 +176,7 @@ TransitionHints VectorUniverse::hints() const {
     return h;
 }
 
-vec2 VectorUniverse::project(const vec3& p) const {
+vec2 VectorWorld::project(const vec3& p) const {
     const vec4 c = vp_ * vec4(p, 1.f);
     if (c.w <= 1e-4f) return {-1000, -1000};
     return {(c.x / c.w * 0.5f + 0.5f) * width_, (0.5f - c.y / c.w * 0.5f) * height_};
@@ -184,7 +184,7 @@ vec2 VectorUniverse::project(const vec3& p) const {
 
 // ---- Beams and cells
 
-void VectorUniverse::beam(const vec3& a, const vec3& b, const vec3& ca, const vec3& cb, float width, float hotA, float hotB, int layer) {
+void VectorWorld::beam(const vec3& a, const vec3& b, const vec3& ca, const vec3& cb, float width, float hotA, float hotB, int layer) {
     const float m = std::max(std::max(ca.x + cb.x, ca.y + cb.y), std::max(ca.z + cb.z, hotA + hotB));
     if (m <= 0.008f) return;
     float w = std::fabs(width) * 1.15f * px_;
@@ -192,11 +192,11 @@ void VectorUniverse::beam(const vec3& a, const vec3& b, const vec3& ca, const ve
     beams_.push_back({vec4(a, width < 0 ? -w : w), vec4(b, (float)layer), vec4(ca, hotA), vec4(cb, hotB)});
 }
 
-void VectorUniverse::cell(const vec3& c, float size, int mask, int type, float in, float hot, float sx, float sy) {
+void VectorWorld::cell(const vec3& c, float size, int mask, int type, float in, float hot, float sx, float sy) {
     cells_.push_back({vec4(c, size), vec4((float)mask, (float)type, in, hot), {sx, sy}});
 }
 
-void VectorUniverse::shape(const int q[4][2], const vec3& org, float size, int type, float in, float hot) {
+void VectorWorld::shape(const int q[4][2], const vec3& org, float size, int type, float in, float hot) {
     for (int i = 0; i < 4; i++) {
         if (org.y - q[i][1] * size > 10.45f && size >= 1.f) continue; // still above the well
         int m = 0;
@@ -209,7 +209,7 @@ void VectorUniverse::shape(const int q[4][2], const vec3& org, float size, int t
 
 // ---- The board
 
-void VectorUniverse::board(const Game& g) {
+void VectorWorld::board(const Game& g) {
     const float gain = 1.f - 0.6f * dim_;
     const vec3 ink = pal().ink * gain;
     {
@@ -278,7 +278,7 @@ void VectorUniverse::board(const Game& g) {
 
 // ---- Clears: each cell folds into a line, then a point, where it is: nothing leaves the well.
 
-void VectorUniverse::onEvent(const GameEvent& ev, const Game&) {
+void VectorWorld::onEvent(const GameEvent& ev, const Game&) {
     if (ev.type == GameEvent::Clear) {
         for (auto& c : ev.cells) {
             int m = 0;
@@ -293,7 +293,7 @@ void VectorUniverse::onEvent(const GameEvent& ev, const Game&) {
     }
 }
 
-void VectorUniverse::folds(float dt, bool draw) {
+void VectorWorld::folds(float dt, bool draw) {
     for (auto& f : folds_) {
         f.t += dt;
         const float u = saturate((f.t - f.delay) / 0.2f);
@@ -306,7 +306,7 @@ void VectorUniverse::folds(float dt, bool draw) {
 
 // ---- The HUD: the stroke font, in the tube's light
 
-void VectorUniverse::hudLine(const HudText& h, text::Line& out) {
+void VectorWorld::hudLine(const HudText& h, text::Line& out) {
     const float a = std::min(1.f, h.alpha), b = saturate(bridge_.amount);
     vec3 c = pal().ink * ((h.accent ? 1.25f : 1.05f) * a * hudGain_) + vec3((h.accent ? 0.2f : 0.06f) * a);
     const float mx = std::max(c.x, std::max(c.y, c.z));
@@ -325,7 +325,7 @@ void VectorUniverse::hudLine(const HudText& h, text::Line& out) {
 
 // ---- The frame
 
-void VectorUniverse::render(const Frame& f, GLuint fbo) {
+void VectorWorld::render(const Frame& f, GLuint fbo) {
     const MusicState& mu = f.music;
     const float dt = f.dt, wdt = f.paused ? 0.f : dt;
     slow_ = approach(slow_, bonus_ ? 1.f : 0.f, 3.f, dt);
@@ -571,10 +571,10 @@ void VectorUniverse::render(const Frame& f, GLuint fbo) {
 
 // ---- Registry
 
-const UniverseEntry& universe_vector() {
-    static const UniverseEntry e{
+const WorldEntry& world_vector() {
+    static const WorldEntry e{
         "VECTOR", "a butterfly of light drawn by the beams of a strange attractor on a dark tube, following the song",
-        [] { return std::unique_ptr<Universe>(new VectorUniverse()); },
+        [] { return std::unique_ptr<World>(new VectorWorld()); },
         // Driving, electronic songs suit the tube best; anything can play on it.
         [](const SongLook& l) { return 0.7f + 0.6f * smoothstepf(95.f, 135.f, l.bpm) + 0.3f * l.density; },
         {VARIANTS[0].name, VARIANTS[1].name, VARIANTS[2].name, VARIANTS[3].name},

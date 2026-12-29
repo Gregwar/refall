@@ -3,7 +3,7 @@
 //
 // The frame: the sun's shadow map (the world's casters); then the world, multisampled, with depth (the world's passes,
 // ending with the shared lens: the bloom, the rays, the glare, the well's smoky glass, the grade); the rain; the bridge
-// (and the well's pane for a world without the lens); what the world draws over the pane; resolved, a copy of it (what
+// (and the well's pane for a realm without the lens); what the realm draws over the pane; resolved, a copy of it (what
 // the stack's glass shows behind it); the ghost, the stack, the falling piece, the previews (glass cubes with the
 // world's fill); what the world draws over the stack; the HUD; the final pass.
 #include <algorithm>
@@ -11,9 +11,9 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/biome/biome.hpp"
-#include "universes/biome/gl.hpp"
-#include "universes/biome/shaders.hpp"
+#include "worlds/biome/biome.hpp"
+#include "worlds/biome/gl.hpp"
+#include "worlds/biome/shaders.hpp"
 
 using namespace biome;
 
@@ -21,10 +21,10 @@ namespace {
 
 // Lora (Italic for titles, Medium for labels and numbers), SIL Open Font License, see OFL-Lora.txt.
 const unsigned char FONT_ITALIC[] = {
-#include "universes/biome/Lora-Italic.ttf.inc"
+#include "worlds/biome/Lora-Italic.ttf.inc"
 };
 const unsigned char FONT_ROMAN[] = {
-#include "universes/biome/Lora-Medium.ttf.inc"
+#include "worlds/biome/Lora-Medium.ttf.inc"
 };
 
 
@@ -232,7 +232,7 @@ void Ctx::drawLens(const Lens& l) {
 // Setup
 // =====================================================================================================
 
-bool BiomeUniverse::init(int width, int height) {
+bool BiomeWorld::init(int width, int height) {
     lattice_.make(shaders::COMMON_GLSL, "hash12"); // (baked: the noises' hashes)
     progRain_ = compile(ugl::FULLSCREEN_VS, shaders::RAIN_FS, "biome rain", {});
     progVeil_ = compile(ugl::FULLSCREEN_VS, shaders::VEIL_FS, "biome pane", {});
@@ -277,18 +277,18 @@ bool BiomeUniverse::init(int width, int height) {
     c_.width = std::max(1, width);
     c_.height = std::max(1, height);
     bool ok = true;
-    for (auto& w : worlds_) ok = w->init() && ok;
+    for (auto& w : realms_) ok = w->init() && ok;
     c_.pal = w_->palette(0);
     resize(width, height);
     return ok && glGetError() == GL_NO_ERROR;
 }
 
-void BiomeUniverse::resize(int width, int height) {
+void BiomeWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
-    // the world at its share of the resolution (worldScale): its buffers (and c_'s size, its passes') that big, upscaled
+    // the scene at its share of the resolution (sceneScale): its buffers (and c_'s size, its passes') that big, upscaled
     // under the pieces, drawn at the full resolution
-    wH_ = worldLines(height_);
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     c_.width = wW_;
     c_.height = wH_;
@@ -324,9 +324,9 @@ void BiomeUniverse::resize(int width, int height) {
     setCamera();
 }
 
-BiomeUniverse::~BiomeUniverse() {
+BiomeWorld::~BiomeWorld() {
     lattice_.destroy();
-    for (auto& w : worlds_) w.reset();
+    for (auto& w : realms_) w.reset();
     c_.sceneT.destroy();
     c_.bgT.destroy();
     for (ugl::Target* t : {&c_.quarterT[0], &c_.quarterT[1], &c_.eighthT[0], &c_.eighthT[1], &c_.raysT}) t->destroy();
@@ -348,7 +348,7 @@ BiomeUniverse::~BiomeUniverse() {
 // surface stays seen from above) and looking straight ahead, its image shifted back down: the board plane lands on the
 // reference camera's pixels. Around a song (away_) it is craned up and back, still looking straight ahead, so the
 // diorama sinks down the picture and is seen from high above.
-void BiomeUniverse::setCamera() {
+void BiomeWorld::setCamera() {
     const layout::Camera ref = layout::camera(width_, height_);
     const float aspect = (float)width_ / height_;
     const float half = ref.fovDeg * 0.5f * PI / 180.f;
@@ -405,14 +405,14 @@ static int pieceMask(const int (&cells)[4][2], int i) {
 }
 
 // (mask_: how it is joined to its piece's, joins)
-void BiomeUniverse::cube(float x, float y, float size, int type, float alpha, bool ghost, float seed, float crack) {
+void BiomeWorld::cube(float x, float y, float size, int type, float alpha, bool ghost, float seed, float crack) {
     if (alpha <= 0.003f) return;
     type = std::clamp(type, 0, 6);
     const vec3 col = c_.pal.cell[type];
     cells_.push_back({{x, y, size, (float)type}, {col.x, col.y, col.z, alpha}, {ghost ? 1.f : 0.f, crack, 0.f, 0.f}, {seed, (float)mask_, 0.1f, -0.13f}});
 }
 
-void BiomeUniverse::flushCells() {
+void BiomeWorld::flushCells() {
     if (cells_.empty()) return;
     const GLuint p = w_->cellProgram();
     const Palette& pal = c_.pal;
@@ -459,7 +459,7 @@ void BiomeUniverse::flushCells() {
 
 // How light the world is behind a point (board space): the world's own color there, dusk in slow motion, the well's
 // pane over it.
-float BiomeUniverse::bgLuma(float bx, float by) const {
+float BiomeWorld::bgLuma(float bx, float by) const {
     const Palette& pal = c_.pal;
     const float ndc = (by - c_.viewC.y) / c_.viewH.y;
     vec3 c = w_->behind(bx, by, ndc);
@@ -470,7 +470,7 @@ float BiomeUniverse::bgLuma(float bx, float by) const {
 }
 
 // The HUD's plates (its lettering: hudLine, the host's).
-void BiomeUniverse::drawHud(const std::vector<HudRect>& panels) {
+void BiomeWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     const Palette& pal = c_.pal;
     std::vector<float> v;
@@ -495,7 +495,7 @@ void BiomeUniverse::drawHud(const std::vector<HudRect>& panels) {
 // italic for the song, the section and the celebrations, spaced capitals for labels. Each run's ink dark or light,
 // whichever reads best over what is behind it (the world sampled where it will stand), always on a soft halo of the
 // other value. (The palette is linear: the lettering, over the post now, takes it to sRGB.)
-void BiomeUniverse::hudLine(const HudText& h, text::Line& out) {
+void BiomeWorld::hudLine(const HudText& h, text::Line& out) {
     const Palette& pal = c_.pal;
     text::Font* italic = text::font(FONT_ITALIC);
     text::Font* roman = text::font(FONT_ROMAN);
@@ -530,10 +530,10 @@ void BiomeUniverse::hudLine(const HudText& h, text::Line& out) {
         bias = f == italic ? 0.03f : 0.02f;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "Biome" in the italic, the variant's name in small spaced capitals after it
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         name = text::titleCase(name);
         const float sz = base * 1.4f, vsz = base * 0.64f, vtr = vsz * 0.3f, gap = base * 0.8f;
         const float wName = widthOf(italic, name, sz, 0.f), wVar = var.empty() ? 0.f : widthOf(roman, var, vsz, vtr);
@@ -585,7 +585,7 @@ void BiomeUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 // The rain slanting across the world in a storm.
-void BiomeUniverse::drawRain() {
+void BiomeWorld::drawRain() {
     const float a = c_.storm * c_.world();
     if (a <= 0.01f) return;
     glDisable(GL_DEPTH_TEST);
@@ -602,7 +602,7 @@ void BiomeUniverse::drawRain() {
 
 // The well's pane over the world (and the bridge: the world fading to its color). A world drawing its own pane leaves
 // only the bridge here.
-void BiomeUniverse::drawPane() {
+void BiomeWorld::drawPane() {
     const float bridge = saturate(c_.bridge.amount);
     const float pane = w_->ownPane() ? 0.f : 1.f;
     glDisable(GL_DEPTH_TEST);
@@ -622,9 +622,9 @@ void BiomeUniverse::drawPane() {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
-void BiomeUniverse::render(const Frame& f, GLuint fbo) {
+void BiomeWorld::render(const Frame& f, GLuint fbo) {
     lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const float dt = f.dt;
     {

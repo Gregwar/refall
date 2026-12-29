@@ -32,7 +32,7 @@
 // the teardown drains them back down one after another, leaving the night.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/neon/neon.hpp"
+#include "worlds/neon/neon.hpp"
 
 #include <algorithm>
 #include <map>
@@ -42,18 +42,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/neon/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/neon/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Marcellus (capitals, numbers) and Cormorant Garamond Italic (the song, the celebrations), SIL Open Font License,
 // see OFL-Marcellus.txt and OFL-CormorantGaramond.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/neon/Marcellus-Regular.ttf.inc"
+#include "worlds/neon/Marcellus-Regular.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/neon/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/neon/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = neon_shaders;
@@ -139,7 +139,7 @@ void instVao(GLuint quad, GLuint& vao, GLuint& vbo, int n, size_t stride) {
 // Setup
 // =====================================================================================================
 
-bool NeonUniverse::init(int width, int height) {
+bool NeonWorld::init(int width, int height) {
     using shaders::withCommon;
     progSky_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::SKY_FS).c_str(), "neon sky");
     progBuild_ = ugl::program(shaders::BUILD_VS, withCommon(shaders::BUILD_FS).c_str(), "neon skyline");
@@ -176,7 +176,7 @@ bool NeonUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void NeonUniverse::resize(int width, int height) {
+void NeonWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -204,7 +204,7 @@ void NeonUniverse::resize(int width, int height) {
     }
 }
 
-NeonUniverse::~NeonUniverse() {
+NeonWorld::~NeonWorld() {
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progSky_, progBuild_, progVeil_, progPiece_, progWisp_, progDown_, progBlur_, progFinal_, progShape_})
         glDeleteProgram(p);
@@ -216,7 +216,7 @@ NeonUniverse::~NeonUniverse() {
 // The spectrum
 // =====================================================================================================
 
-vec3 NeonUniverse::spectrumAt(float u, float phase) const {
+vec3 NeonWorld::spectrumAt(float u, float phase) const {
     u = saturate(u - phase * 0.5f) * 4.f;
     phase *= 0.45f;
     const int i = std::min(3, (int)std::floor(u));
@@ -230,12 +230,12 @@ vec3 NeonUniverse::spectrumAt(float u, float phase) const {
     return fromLab(l);
 }
 
-float NeonUniverse::phaseOf(int section) const {
+float NeonWorld::phaseOf(int section) const {
     if (section < 0) return DROP_TURN * drift_;
     return SECTION_TURN[section % 8] * drift_;
 }
 
-void NeonUniverse::setSpectrum(GLuint prog) {
+void NeonWorld::setSpectrum(GLuint prog) {
     float v[15];
     for (int i = 0; i < 5; i++) { v[i * 3] = lab_[i].x; v[i * 3 + 1] = lab_[i].y; v[i * 3 + 2] = lab_[i].z; }
     glUniform3fv(ugl::U(prog, "uLab"), 5, v);
@@ -247,7 +247,7 @@ void NeonUniverse::setSpectrum(GLuint prog) {
 
 // The skyline's slots, from the song's seed: a back row of taller, fainter buildings (dark ghosts at first), a
 // front row of lower ones (empty at first). Near the well and under the HUD's columns they stay low.
-void NeonUniverse::buildCity(bool instant) {
+void NeonWorld::buildCity(bool instant) {
     strokes_.forget();
     if (!instant) {
         // the old city fades away
@@ -337,7 +337,7 @@ void NeonUniverse::buildCity(bool instant) {
 
 // Paints the next slot in (or re-tints the oldest when every slot is in color), after `delay` seconds, in the
 // phase's spectrum. `prefer` (-1 left, 1 right, 0 either) picks the side when it can. Returns the building.
-int NeonUniverse::paintBuilding(float phase, float delay, int prefer) {
+int NeonWorld::paintBuilding(float phase, float delay, int prefer) {
     int bi = -1;
     for (size_t k = 0; k < paintOrder_.size(); k++) {
         const int i = paintOrder_[k];
@@ -382,7 +382,7 @@ int NeonUniverse::paintBuilding(float phase, float delay, int prefer) {
 }
 
 // A quad: a block of neighbouring slots painted at once.
-int NeonUniverse::paintBlock(float phase, float delay, int side) {
+int NeonWorld::paintBlock(float phase, float delay, int side) {
     const int first = paintBuilding(phase, delay, side);
     if (first < 0) return -1;
     const float x0 = city_[first].x;
@@ -411,7 +411,7 @@ int NeonUniverse::paintBlock(float phase, float delay, int side) {
 // Song, level
 // =====================================================================================================
 
-void NeonUniverse::setSong(const SongLook& t, float seconds) {
+void NeonWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -447,7 +447,7 @@ void NeonUniverse::setSong(const SongLook& t, float seconds) {
     buildCity(instant);
 }
 
-void NeonUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void NeonWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     (void)impact;
@@ -473,14 +473,14 @@ void NeonUniverse::setLevel(int level, float energy, float seconds, float impact
 }
 
 // The drop: its own turn of the spectrum (the strokes follow the song by themselves: render).
-void NeonUniverse::drop(float strength) {
+void NeonWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.6f + 0.4f * strength);
     phaseTarget_ = phaseOf(-1);
 }
 
 // A new section inside the same level: the spectrum moves on.
-void NeonUniverse::refresh(float strength) {
+void NeonWorld::refresh(float strength) {
     (void)strength;
     prevSection_ = section_;
     section_++;
@@ -489,16 +489,16 @@ void NeonUniverse::refresh(float strength) {
 }
 
 // A new game level is not a new section of the song: take back the refresh that came with it (same frame).
-void NeonUniverse::levelUp() {
+void NeonWorld::levelUp() {
     if (refreshAt_ == time_) {
         section_ = prevSection_;
         if (!dropMode_) phaseTarget_ = phaseOf(section_);
     }
 }
 
-vec2 NeonUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 NeonWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints NeonUniverse::hints() const {
+TransitionHints NeonWorld::hints() const {
     TransitionHints h;
     h.background = lerp(sky_[0], sky_[1], 0.6f);
     h.light = false;
@@ -514,7 +514,7 @@ TransitionHints NeonUniverse::hints() const {
 
 // A piece's wash: its noise origin (the cell's place within the piece, so the wash moves with it and stays put once
 // it locks), its seed, a slight nuance of its own (brightness, a shift along the spectrum), the phase it shows.
-NeonUniverse::CellLook NeonUniverse::lookOf(int id, float relX, float relY, float phase) const {
+NeonWorld::CellLook NeonWorld::lookOf(int id, float relX, float relY, float phase) const {
     CellLook l;
     const uint64_t h = splitmix64((uint64_t)id * 0x9E3779B97F4A7C15ull ^ seed_);
     l.nx = hashf(h) * 180.f + relX;
@@ -527,8 +527,8 @@ NeonUniverse::CellLook NeonUniverse::lookOf(int id, float relX, float relY, floa
 }
 
 // Keeps the ids in step with the board: cells that appear behind our back (a new board, a stack inherited from
-// another universe) are grouped into pieces of up to four cells of one type, in the phase of the moment.
-void NeonUniverse::syncIds(const Game& g) {
+// another world) are grouped into pieces of up to four cells of one type, in the phase of the moment.
+void NeonWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -561,7 +561,7 @@ void NeonUniverse::syncIds(const Game& g) {
         }
 }
 
-void NeonUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void NeonWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock: {
         // the piece keeps the wash and the phase it fell with
@@ -740,14 +740,14 @@ void NeonUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void NeonUniverse::addCell(float x, float y, float half, int mask, const CellLook& l, float xoff, float alpha, int kind,
+void NeonWorld::addCell(float x, float y, float half, int mask, const CellLook& l, float xoff, float alpha, int kind,
                            float prog) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {l.nx, l.ny, l.seed, l.phase}, {xoff, l.bright, alpha, (float)kind},
                       {prog, l.hue, 0.f, 0.f}});
 }
 
-void NeonUniverse::buildBoard(const Game& g) {
+void NeonWorld::buildBoard(const Game& g) {
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -842,7 +842,7 @@ void NeonUniverse::buildBoard(const Game& g) {
     }
 }
 
-void NeonUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
+void NeonWorld::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
     if (!count) return;
     glUseProgram(prog);
     setMat(prog, "uVP", vp_);
@@ -856,7 +856,7 @@ void NeonUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* dat
 // Text and the HUD
 // =====================================================================================================
 
-void NeonUniverse::flushShapes() {
+void NeonWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -867,7 +867,7 @@ void NeonUniverse::flushShapes() {
     shapes_.clear();
 }
 
-void NeonUniverse::drawHud(const std::vector<HudRect>& panels) {
+void NeonWorld::drawHud(const std::vector<HudRect>& panels) {
     // the panels on a soft halo of the night
     const vec3 halo = ugl::toSrgb(sky_[1]) * 0.6f;
     vec3 accent = ugl::toSrgb(spectrumAt(0.62f, phase_));
@@ -888,7 +888,7 @@ void NeonUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The lettering, by the host (text.hpp): Marcellus in spaced capitals for the names, the numbers and the
 // celebrations, Cormorant Garamond Italic for the song and the notices; pale grey ink like a caption, the accent
 // drifting with the spectrum, on a soft halo of the night.
-void NeonUniverse::hudLine(const HudText& h, text::Line& out) {
+void NeonWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const vec3 ink = vec3(0.80f, 0.79f, 0.82f), halo = ugl::toSrgb(sky_[1]) * 0.6f;
     const vec3 accent = lerp(ugl::toSrgb(spectrumAt(0.62f, phase_)), vec3(1.f), 0.25f);
@@ -902,7 +902,7 @@ void NeonUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(caps, text::upper(h.text), base * 0.78f, base * 0.34f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.8f, base * 0.06f); break;
+    case HUD_WORLD: put(caps, text::upper(h.text), base * 0.78f, base * 0.34f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.8f, base * 0.06f); break;
     case HUD_SECTION: put(caps, text::upper(h.text), base * 0.86f, base * 0.36f, accent, 0.3f + h.alpha * 1.7f, -base * 0.04f); break;
     case HUD_TITLE: put(it, h.text, base * 1.16f, base * 0.02f, ink, h.alpha * 1.3f, -base * 0.12f); break;
     case HUD_INFO: put(caps, text::upper(h.text), base * 0.7f, base * 0.26f, ink, saturate(alpha * 1.2f) * 0.78f); break;
@@ -932,7 +932,7 @@ void NeonUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-NeonStrokes::View NeonUniverse::strokesView(const Frame& f) const {
+NeonStrokes::View NeonWorld::strokesView(const Frame& f) const {
     NeonStrokes::View v;
     v.c = viewC_;
     v.h = viewH_;
@@ -944,7 +944,7 @@ NeonStrokes::View NeonUniverse::strokesView(const Frame& f) const {
     return v;
 }
 
-void NeonUniverse::render(const Frame& f, GLuint fbo) {
+void NeonWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1197,10 +1197,10 @@ void NeonUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_neon() {
-    static const UniverseEntry e{
+const WorldEntry& world_neon() {
+    static const WorldEntry e{
         "NEON", "glowing watercolor shapes in a spectrum over a painted night skyline; each cleared row paints a building in",
-        [] { return std::unique_ptr<Universe>(new NeonUniverse()); },
+        [] { return std::unique_ptr<World>(new NeonWorld()); },
         // A night world: fits most songs, a little more the airy, dynamic ones.
         [](const SongLook& l) { return 0.8f + 0.15f * l.airWeight + 0.15f * l.dynamics; },
         [] {

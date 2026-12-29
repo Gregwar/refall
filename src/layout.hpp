@@ -1,12 +1,12 @@
 #pragma once
-// The common layout contract: every universe puts the well, the previews, the gauge and the HUD anchors at the
-// same screen places, so a change of universe keeps the stack where it is (only its material and world change).
+// The common layout contract: every world puts the well, the previews, the gauge and the HUD anchors at the
+// same screen places, so a change of world keeps the stack where it is (only its material and scene change).
 //
 // Board space: the well's cells lie on the plane z = 0, one unit per cell, centered on the origin: x in [-5, 5]
-// (10 columns), y in [-10, 10] (20 visible rows), y up. Universes draw the board in board space through the
-// reference camera below (or one that maps the z = 0 plane to the same pixels: 3D universes may move their world
-// and their light, but the well stays put). A universe may let its camera breathe slightly (a dolly of up
-// to ~4% at peaks): main.cpp places the HUD through the universe's own project().
+// (10 columns), y in [-10, 10] (20 visible rows), y up. Worlds draw the board in board space through the
+// reference camera below (or one that maps the z = 0 plane to the same pixels: 3D worlds may move their scene
+// and their light, but the well stays put). A world may let its camera breathe slightly (a dolly of up
+// to ~4% at peaks): main.cpp places the HUD through the world's own project().
 #include "game.hpp"
 #include "mathutil.hpp"
 
@@ -22,7 +22,7 @@ inline vec3 cellPos(float x, float y) {
 // Anchors (board space, z = 0). Two sets: the wide one (a landscape screen) and a compact one for a narrow
 // screen (a phone held upright: aspect under COMPACT_ASPECT), the HUD columns narrower and nearer the well, the
 // previews and the gauge smaller, so the camera frames less and the well is bigger. setScreen() picks the set
-// (the host calls it before making universes and on every resize); the anchors read like constants.
+// (the host calls it before making worlds and on every resize); the anchors read like constants.
 constexpr float COMPACT_ASPECT = 0.8f;
 inline bool compact = false;
 inline float COL_X = 8.6f;                                 // the HUD columns' centers (+-)

@@ -24,7 +24,7 @@
 // evening light raking in from the right; game over pops the stack's bricks off the board, from the top down.
 // Before a song the studio's light opens out of a small spot on the well until it fills the studio, and the
 // turntables start turning; after it they slow to a stop and the light closes back onto the well, then goes out.
-#include "universes/bricks/bricks.hpp"
+#include "worlds/bricks/bricks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -32,18 +32,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/bricks/models.hpp"
-#include "universes/bricks/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/bricks/models.hpp"
+#include "worlds/bricks/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Outfit (Medium and Light), SIL Open Font License, see OFL-Outfit.txt.
 const unsigned char FONT_MED[] = {
-#include "universes/bricks/Outfit-Medium.ttf.inc"
+#include "worlds/bricks/Outfit-Medium.ttf.inc"
 };
 const unsigned char FONT_LIGHT[] = {
-#include "universes/bricks/Outfit-Light.ttf.inc"
+#include "worlds/bricks/Outfit-Light.ttf.inc"
 };
 
 namespace shaders = bricks_shaders;
@@ -157,7 +157,7 @@ vec3 bezier(const vec3& a, const vec3& b, const vec3& c, const vec3& d, float t)
 // Setup
 // =====================================================================================================
 
-bool BricksUniverse::init(int width, int height) {
+bool BricksWorld::init(int width, int height) {
     using shaders::withCommon;
     progStudio_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::STUDIO_FS).c_str(), "bricks studio");
     progBrick_ = ugl::program(shaders::BRICK_VS, withCommon(shaders::BRICK_FS).c_str(), "bricks solids");
@@ -275,12 +275,12 @@ bool BricksUniverse::init(int width, int height) {
 
 // The layout's reference camera raised to EYE_Y and looking straight ahead, its image shifted back down (a lens
 // shift): the board's plane lands exactly on the reference camera's pixels and the table recedes in perspective.
-void BricksUniverse::resize(int width, int height) {
+void BricksWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
-    // the world at its share of the resolution (worldScale): drawn there, upscaled into a full resolution
+    // the scene at its share of the resolution (sceneScale): drawn there, upscaled into a full resolution
     // multisampled target where the well and the pieces are drawn sharp
-    wH_ = worldLines(height_);
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     if (wW_ != width_ || wH_ != height_) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
@@ -335,7 +335,7 @@ void BricksUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-BricksUniverse::~BricksUniverse() {
+BricksWorld::~BricksWorld() {
     sceneT_.destroy();
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
     if (msColor_) glDeleteRenderbuffers(1, &msColor_);
@@ -352,14 +352,14 @@ BricksUniverse::~BricksUniverse() {
 // Song, level
 // =====================================================================================================
 
-vec3 BricksUniverse::pieceColor(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
+vec3 BricksWorld::pieceColor(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
 
-vec3 BricksUniverse::backdrop() const {
+vec3 BricksWorld::backdrop() const {
     const VariantDef& V = VARIANTS[variant_];
     return mixDisplay(lin(V.tableFar), lin(V.wallTop), 0.3f);
 }
 
-void BricksUniverse::setSong(const SongLook& t, float seconds) {
+void BricksWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -394,7 +394,7 @@ void BricksUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void BricksUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void BricksWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -415,7 +415,7 @@ void BricksUniverse::setLevel(int level, float energy, float seconds, float impa
 }
 
 // The drop: the turntables spin up and the models come apart and back together on the beat grid.
-void BricksUniverse::drop(float strength) {
+void BricksWorld::drop(float strength) {
     if (!dropMode_ || dropRelease_ <= 0.01f) {
         dropBeat0_ = hasBeat_ ? std::floor(beat_ / 2.0 + 0.5) * 2.0 : worldTime_ * 2.0;
         dropCycle_ = -1;
@@ -426,14 +426,14 @@ void BricksUniverse::drop(float strength) {
 }
 
 // A new section: the models on the turntables lift gently, whole (outside the drop a model never comes apart).
-void BricksUniverse::refresh(float strength) {
+void BricksWorld::refresh(float strength) {
     if (strength > 0.3f && lv_ > 0.5f) liftModels(1.f);
 }
 
-void BricksUniverse::levelUp() { liftModels(0.8f); }
+void BricksWorld::levelUp() { liftModels(0.8f); }
 
 // Both models on their turntables rise a little and settle (the whole model, its bricks never move apart).
-void BricksUniverse::liftModels(float amount) {
+void BricksWorld::liftModels(float amount) {
     for (int s = 0; s < 2; s++) {
         if (liftT_[s] < 0.4f) continue;
         liftT_[s] = 0.f;
@@ -441,9 +441,9 @@ void BricksUniverse::liftModels(float amount) {
     }
 }
 
-vec2 BricksUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 BricksWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints BricksUniverse::hints() const {
+TransitionHints BricksWorld::hints() const {
     TransitionHints h;
     const VariantDef& V = VARIANTS[variant_];
     h.background = backdrop();
@@ -458,7 +458,7 @@ TransitionHints BricksUniverse::hints() const {
 // The models
 // =====================================================================================================
 
-BricksUniverse::Model* BricksUniverse::model(int id) {
+BricksWorld::Model* BricksWorld::model(int id) {
     if (!id) return nullptr;
     for (Model& m : models_)
         if (m.id == id) return &m;
@@ -466,7 +466,7 @@ BricksUniverse::Model* BricksUniverse::model(int id) {
 }
 
 // A turntable's center on the table: in the margin, its model seen beside the HUD column.
-vec3 BricksUniverse::tableCenter(int side) const {
+vec3 BricksWorld::tableCenter(int side) const {
     const layout::Camera ref = layout::camera(width_, height_);
     const float s = ref.dist / (ref.dist - TABLE_Z);
     const float aspect = (float)width_ / height_;
@@ -476,7 +476,7 @@ vec3 BricksUniverse::tableCenter(int side) const {
     return vec3((side ? 1.f : -1.f) * sx / s, TABLE, TABLE_Z);
 }
 
-BricksUniverse::Model& BricksUniverse::newModel(int side, float readyAt) {
+BricksWorld::Model& BricksWorld::newModel(int side, float readyAt) {
     Model m;
     m.id = nextModelId_++;
     m.side = side;
@@ -496,7 +496,7 @@ BricksUniverse::Model& BricksUniverse::newModel(int side, float readyAt) {
 
 // The model a brick ejected now from this side goes to: the one on the turntable while it still needs bricks, else the
 // next one (it comes onto the turntable once the finished one has left).
-int BricksUniverse::targetModel(int side, float when) {
+int BricksWorld::targetModel(int side, float when) {
     Model* c = model(cur_[side]);
     if (c && c->reserved < (int)c->state.size()) return c->id;
     Model* q = model(queued_[side]);
@@ -512,7 +512,7 @@ int BricksUniverse::targetModel(int side, float when) {
 
 // The brick a run of `len` studs of piece `colorType` becomes: among the bricks the model can take now (bottom-up, a
 // course at a time, nothing missing under it), one of its color, the closest in length; else the next one (repainted).
-int BricksUniverse::pickBrick(Model& m, int colorType, int len) {
+int BricksWorld::pickBrick(Model& m, int colorType, int len) {
     const bm::ModelDef& d = bm::all()[m.def];
     const int n = (int)d.bricks.size();
     int minLayer = 999;
@@ -553,12 +553,12 @@ int BricksUniverse::pickBrick(Model& m, int colorType, int len) {
     return best;
 }
 
-vec3 BricksUniverse::brickSizeWorld(int def, int i) const {
+vec3 BricksWorld::brickSizeWorld(int def, int i) const {
     const bm::BrickDef& b = bm::all()[def].bricks[i];
     return vec3(b.len * P - 0.025f, BRICK_H - 0.012f, b.wid * P - 0.025f);
 }
 
-vec3 BricksUniverse::brickColor(int def, int i) const {
+vec3 BricksWorld::brickColor(int def, int i) const {
     const VariantDef& V = VARIANTS[variant_];
     const int r = bm::all()[def].bricks[i].role;
     if (r < 7) return lin(V.piece[bm::ROLE_PIECE[r]]);
@@ -567,7 +567,7 @@ vec3 BricksUniverse::brickColor(int def, int i) const {
 
 // A brick of a model in the world (its center) and its turn; withMotion adds its snap and the drop's choreography
 // (the only time a model comes apart).
-vec3 BricksUniverse::brickWorld(const Model& m, int i, Quat* qo, bool withMotion) const {
+vec3 BricksWorld::brickWorld(const Model& m, int i, Quat* qo, bool withMotion) const {
     const bm::ModelDef& d = bm::all()[m.def];
     const bm::BrickDef& b = d.bricks[i];
     vec3 c((b.x0 + b.fx * 0.5f - d.W * 0.5f) * P, PLATE + (b.layer + 0.5f) * BRICK_H, (b.z0 + b.fz * 0.5f - d.D * 0.5f) * P);
@@ -634,7 +634,7 @@ vec3 BricksUniverse::brickWorld(const Model& m, int i, Quat* qo, bool withMotion
 }
 
 // The gallery: the finished models of a side, receding along the table into the haze.
-void BricksUniverse::layoutGallery(int side) {
+void BricksWorld::layoutGallery(int side) {
     const layout::Camera ref = layout::camera(width_, height_);
     const float aspect = (float)width_ / height_;
     const float halfW = ref.dist * std::tan(ref.fovDeg * 0.5f * PI / 180.f) * aspect;
@@ -667,14 +667,14 @@ void BricksUniverse::layoutGallery(int side) {
     }
 }
 
-void BricksUniverse::startGallery(Model& m) {
+void BricksWorld::startGallery(Model& m) {
     m.onTable = false;
     m.slot = -1;
     m.glow = 0.f;
     layoutGallery(m.side);
 }
 
-void BricksUniverse::updateModels(float dt, float wdt) {
+void BricksWorld::updateModels(float dt, float wdt) {
     // the turntables: slow, livelier at a peak, fast in the drop (eased), nearly still in slow motion
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     for (int s = 0; s < 2; s++) {
@@ -752,7 +752,7 @@ void BricksUniverse::updateModels(float dt, float wdt) {
 // Flights
 // =====================================================================================================
 
-void BricksUniverse::updateFlights(float dt, float wdt) {
+void BricksWorld::updateFlights(float dt, float wdt) {
     (void)wdt;
     for (Flight& f : flights_) {
         f.t += dt;
@@ -787,7 +787,7 @@ void BricksUniverse::updateFlights(float dt, float wdt) {
 // Game events
 // =====================================================================================================
 
-void BricksUniverse::syncIds(const Game& g) {
+void BricksWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -819,7 +819,7 @@ void BricksUniverse::syncIds(const Game& g) {
         }
 }
 
-void BricksUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void BricksWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock:
@@ -975,19 +975,19 @@ void BricksUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void BricksUniverse::pushBox(const vec3& c, const vec3& size, const vec3& col, const Quat& q, int mask, float slope,
+void BricksWorld::pushBox(const vec3& c, const vec3& size, const vec3& col, const Quat& q, int mask, float slope,
                              float stack, float mat, float bevel, float fog, float glow) {
     boxes_.push_back({{c.x, c.y, c.z, (float)mask}, {size.x, size.y, size.z, slope}, {col.x, col.y, col.z, fog},
                       {q.x, q.y, q.z, q.w}, {stack, mat, bevel, glow}});
 }
 
-void BricksUniverse::pushStud(const vec3& base, float r, float h, const vec3& col, const Quat& q, float stack, float fog,
+void BricksWorld::pushStud(const vec3& base, float r, float h, const vec3& col, const Quat& q, float stack, float fog,
                               float glow, float mat) {
     studs_.push_back({{base.x, base.y, base.z, 0.f}, {r, h, r, 0.f}, {col.x, col.y, col.z, fog}, {q.x, q.y, q.z, q.w},
                       {stack, mat, 0.f, glow}});
 }
 
-void BricksUniverse::buildBoard(const Game& g) {
+void BricksWorld::buildBoard(const Game& g) {
     if (bare_) {
         // a break: no board, floor plate, stack, piece, ghost nor previews
         const unsigned char none[Game::H][Game::W] = {};
@@ -1194,7 +1194,7 @@ void BricksUniverse::buildBoard(const Game& g) {
 }
 
 // The turntables, the models (placed bricks), the bricks in flight and the falling debris.
-void BricksUniverse::buildModels() {
+void BricksWorld::buildModels() {
     const VariantDef& V = VARIANTS[variant_];
     const Quat id;
     for (int s = 0; s < 2; s++) {
@@ -1313,7 +1313,7 @@ void BricksUniverse::buildModels() {
 // Text and the HUD
 // =====================================================================================================
 
-void BricksUniverse::flushShapes() {
+void BricksWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     ugl::set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -1325,7 +1325,7 @@ void BricksUniverse::flushShapes() {
 }
 
 // The HUD's inks (sRGB), the studio's own: graphite on a pale studio, chalk on a dark one, the halo the other.
-void BricksUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
+void BricksWorld::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     const VariantDef& V = VARIANTS[variant_];
     const bool pale = ugl::luma(backdrop()) > 0.25f;
     ink = ugl::toSrgb(pale ? lin(0x26262c) : lin(0xf4f1ea));
@@ -1334,7 +1334,7 @@ void BricksUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
 }
 
 // The panels (the lettering: hudLine).
-void BricksUniverse::drawHud(const std::vector<HudRect>& panels) {
+void BricksWorld::drawHud(const std::vector<HudRect>& panels) {
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
     if (!panels.empty() && !bare_) {
@@ -1351,7 +1351,7 @@ void BricksUniverse::drawHud(const std::vector<HudRect>& panels) {
 
 // The lettering, by the host (text.hpp): Outfit, Medium for the names, labels and numbers, Light for the rest, in the
 // studio's own ink on a soft halo.
-void BricksUniverse::hudLine(const HudText& h, text::Line& out) {
+void BricksWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
@@ -1364,7 +1364,7 @@ void BricksUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(med, text::upper(h.text), base * 0.72f, base * 0.18f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
+    case HUD_WORLD: put(med, text::upper(h.text), base * 0.72f, base * 0.18f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
     case HUD_SECTION: put(med, text::upper(h.text), base * 0.9f, base * 0.16f, accent, 0.25f + h.alpha * 1.7f); break;
     case HUD_TITLE: put(light, h.text, base * 1.1f, 0.f, ink, h.alpha * 1.3f, -base * 0.1f); break;
     case HUD_INFO: put(light, h.text, base * 0.72f, base * 0.06f, ink, saturate(alpha * 1.2f) * 0.75f); break;
@@ -1391,7 +1391,7 @@ void BricksUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void BricksUniverse::drawSolids(const mat4& vp, bool shadow) {
+void BricksWorld::drawSolids(const mat4& vp, bool shadow) {
     const GLuint prog = shadow ? progShadow_ : progBrick_;
     glUseProgram(prog);
     setMat(prog, "uVP", vp);
@@ -1424,8 +1424,8 @@ void BricksUniverse::drawSolids(const mat4& vp, bool shadow) {
     draw(studs_, studVao_, studInstVbo_, studVerts_, 1, previewStart_[1], previewEnd_[1], boardEnd_[1]);
 }
 
-void BricksUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void BricksWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1646,7 +1646,7 @@ void BricksUniverse::render(const Frame& f, GLuint fbo) {
         solidsPart_ = 1; // the models at the world's resolution
         drawSolids(vp_, false);
         glUseProgram(progBrick_);
-        ugl::upscaleWorld(msFbo_, wW_, wH_, lowT_, upT_, true);
+        ugl::upscaleScene(msFbo_, wW_, wH_, lowT_, upT_, true);
         solidsPart_ = 2; // the board over them, at the full resolution
     }
     drawSolids(vp_, false);
@@ -1698,10 +1698,10 @@ void BricksUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_bricks() {
-    static const UniverseEntry e{
+const WorldEntry& world_bricks() {
+    static const WorldEntry e{
         "BRICKS", "glossy toy bricks in a photo studio: every cleared row flies off as bricks that build models on turntables",
-        [] { return std::unique_ptr<Universe>(new BricksUniverse()); },
+        [] { return std::unique_ptr<World>(new BricksWorld()); },
         // Playful, bright, rhythmic songs suit the toy studio best; it fits most songs.
         [](const SongLook& l) { return 0.8f + 0.25f * l.brightness + 0.15f * l.density; },
         [] {

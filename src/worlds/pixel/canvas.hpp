@@ -1,8 +1,8 @@
 #pragma once
-// PIXEL's drawing surface: an indexed-color canvas at the universe's native low resolution (one board cell is
-// CELL x CELL pixels, about 340 x 190 on a 16:9 screen). Everything in the universe is drawn here on the CPU,
+// PIXEL's drawing surface: an indexed-color canvas at the world's native low resolution (one board cell is
+// CELL x CELL pixels, about 340 x 190 on a 16:9 screen). Everything in the world is drawn here on the CPU,
 // pixel by pixel, in palette indices (0..15); the host's screen only gets it at the end, palette-mapped and
-// scaled up with nearest filtering. Each pixel also carries its class (sky, world, well, stack, HUD...), so
+// scaled up with nearest filtering. Each pixel also carries its class (sky, landscape, well, stack, HUD...), so
 // the composition can treat them apart (the night palette's stars, the bridge, dimming).
 #include <cmath>
 #include <algorithm>

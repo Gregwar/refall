@@ -46,7 +46,7 @@
 // from above, lit from the front; a colour per piece, each block its own grain), ray cast in the cells' quads (see
 // the cells in shaders.hpp); a cleared row shrinks away. Before a song the camera
 // comes down out of the sky to the cub; after it the camera rises back into the sky.
-#include "universes/lostpanda/lostpanda.hpp"
+#include "worlds/lostpanda/lostpanda.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -54,18 +54,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/lostpanda/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/lostpanda/shaders.hpp"
 
 namespace {
 
 // Fraunces Soft Italic (the song, the stage, the notices) and Nunito SemiBold (labels, numbers), SIL Open Font
 // License, see OFL-Fraunces.txt and OFL-Nunito.txt.
 const unsigned char FONT_ITAL[] = {
-#include "universes/lostpanda/Fraunces-SoftItalic.ttf.inc"
+#include "worlds/lostpanda/Fraunces-SoftItalic.ttf.inc"
 };
 const unsigned char FONT_SANS[] = {
-#include "universes/lostpanda/Nunito-SemiBold.ttf.inc"
+#include "worlds/lostpanda/Nunito-SemiBold.ttf.inc"
 };
 
 namespace shaders = lostpanda_shaders;
@@ -285,7 +285,7 @@ enum Act { A_STAND, A_LOOK, A_LOOKUP, A_SIT, A_WIPE, A_STROLL, A_BUTTERFLY, A_HO
 // Setup
 // =====================================================================================================
 
-bool LostPandaUniverse::init(int width, int height) {
+bool LostPandaWorld::init(int width, int height) {
     if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash");
     one_ = gfx::light(); // (three such programs took the Xbox 24 s to build, at every launch)
     progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "lostpanda world", one_ ? "#define ZONES_ASKED\n" : "");
@@ -343,7 +343,7 @@ bool LostPandaUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void LostPandaUniverse::resize(int width, int height) {
+void LostPandaWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -377,7 +377,7 @@ void LostPandaUniverse::resize(int width, int height) {
     pEnd_ = C_END + (kidEndX_ - xP_);
     // the world at the full resolution (at most 1440 lines; every edge is antialiased in its shader); three quarters of
     // it on a small GPU, enlarged by FSR
-    const int wh = std::max(180, std::min(1440, worldLines(gfx::effectsLow() ? height_ * 3 / 4 : height_)));
+    const int wh = std::max(180, std::min(1440, sceneHeight(gfx::effectsLow() ? height_ * 3 / 4 : height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     lastT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -391,7 +391,7 @@ void LostPandaUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-LostPandaUniverse::~LostPandaUniverse() {
+LostPandaWorld::~LostPandaWorld() {
     lattice_.destroy();
     for (ugl::Target* t : {&worldT_, &lastT_, &sceneT_}) t->destroy();
     for (GLuint p : {progWorld_, progWorldCity_, progWorldCountry_, progFront_, progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_, progPanda_, progNear_})
@@ -404,7 +404,7 @@ LostPandaUniverse::~LostPandaUniverse() {
 // Song, level
 // =====================================================================================================
 
-void LostPandaUniverse::setSong(const SongLook& t, float seconds) {
+void LostPandaWorld::setSong(const SongLook& t, float seconds) {
     (void)seconds;
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
@@ -425,7 +425,7 @@ void LostPandaUniverse::setSong(const SongLook& t, float seconds) {
     rng_ = Rng(seed_ ^ 0x9A4DAull);
 }
 
-void LostPandaUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void LostPandaWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -445,16 +445,16 @@ void LostPandaUniverse::setLevel(int level, float energy, float seconds, float i
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void LostPandaUniverse::drop(float strength) {
+void LostPandaWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
 }
 
-void LostPandaUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+void LostPandaWorld::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
 
-vec2 LostPandaUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 LostPandaWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints LostPandaUniverse::hints() const {
+TransitionHints LostPandaWorld::hints() const {
     const Look l = lookAt(C_);
     TransitionHints h;
     h.background = lerp(l.skyHor, l.fog, 0.5f) * 0.6f;
@@ -469,7 +469,7 @@ TransitionHints LostPandaUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void LostPandaUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void LostPandaWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     const VariantDef& vd = VARIANTS[wrapV(variant_)];
     switch (ev.type) {
@@ -567,7 +567,7 @@ void LostPandaUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // The pandas' life
 // =====================================================================================================
 
-void LostPandaUniverse::chooseAct(float mood, int stage, bool home) {
+void LostPandaWorld::chooseAct(float mood, int stage, bool home) {
     float w[A_COUNT] = {};
     const float sad = 1.f - mood;
     w[A_STAND] = 0.8f;
@@ -591,7 +591,7 @@ void LostPandaUniverse::chooseAct(float mood, int stage, bool home) {
     if (a == A_STROLL) stroll_ = std::min(P_ + rng_.range(0.6f, 1.1f), lineTarget_ + 1.3);
 }
 
-void LostPandaUniverse::updatePose(Pose& p, float dt, const Pose& t, float rate) {
+void LostPandaWorld::updatePose(Pose& p, float dt, const Pose& t, float rate) {
     const float turned = p.turn;
     // facing the other way: at once, mirrored (never turning round through the front view); a slight turn the other
     // way goes only as far as facing us
@@ -639,7 +639,7 @@ void LostPandaUniverse::updatePose(Pose& p, float dt, const Pose& t, float rate)
     if (rng_.chance(dt * 0.18f)) (rng_.chance(0.5f) ? p.earVN : p.earVF) += rng_.range(-2.5f, 2.5f);
 }
 
-void LostPandaUniverse::updateKid(float dt, float stageMood, int stage, bool travelling, float speed) {
+void LostPandaWorld::updateKid(float dt, float stageMood, int stage, bool travelling, float speed) {
     Pose t = kid_;
     const bool home = P_ >= pEnd_ - 0.05;
     const float mood = std::clamp(stageMood + 0.35f * joy_ + 0.5f * reunion_ - (overT_ >= 0.f ? 0.4f : 0.f), 0.f, 1.f);
@@ -760,15 +760,15 @@ void LostPandaUniverse::updateKid(float dt, float stageMood, int stage, bool tra
 // Drawing helpers
 // =====================================================================================================
 
-void LostPandaUniverse::cell(float x, float y, float half, const vec3& tint, float alpha, int mode, float erase, float glow,
+void LostPandaWorld::cell(float x, float y, float half, const vec3& tint, float alpha, int mode, float erase, float glow,
                              float seed, int nb) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)nb}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, glow, seed}});
 }
 
-float LostPandaUniverse::rideS() const { return T_RIDE_S * std::min(1.f, 1.f / paceScale()); }
+float LostPandaWorld::rideS() const { return T_RIDE_S * std::min(1.f, 1.f / paceScale()); }
 
-void LostPandaUniverse::buildBoard(const Game& g) {
+void LostPandaWorld::buildBoard(const Game& g) {
     const VariantDef& vd = VARIANTS[wrapV(variant_)];
     auto tintOf = [&](int t) { return lin(vd.piece[std::clamp(t, 0, 6)]); };
     const float darken = 1.f - 0.45f * smoothstepf(0.f, 1.f, over_);
@@ -877,13 +877,13 @@ void LostPandaUniverse::buildBoard(const Game& g) {
     });
 }
 
-void LostPandaUniverse::sprite(std::vector<SpriteInst>& out, vec2 p, float size, const vec3& col, float alpha, int mode,
+void LostPandaWorld::sprite(std::vector<SpriteInst>& out, vec2 p, float size, const vec3& col, float alpha, int mode,
                                float param, float param2) {
     if (alpha <= 0.004f || size <= 0.f) return;
     out.push_back({{p.x, p.y, size, (float)mode}, {col.x, col.y, col.z, alpha}, {param, param2, 0.f, 0.f}});
 }
 
-void LostPandaUniverse::drawSprites(const std::vector<SpriteInst>& v, bool additive) {
+void LostPandaWorld::drawSprites(const std::vector<SpriteInst>& v, bool additive) {
     if (v.empty()) return;
     (void)additive;
     glUseProgram(progSprite_);
@@ -899,7 +899,7 @@ void LostPandaUniverse::drawSprites(const std::vector<SpriteInst>& v, bool addit
 // The HUD
 // =====================================================================================================
 
-void LostPandaUniverse::drawHud(const std::vector<HudRect>& panels) {
+void LostPandaWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     const Look lk = lookAt(C_);
     std::vector<float> v;
@@ -919,10 +919,10 @@ void LostPandaUniverse::drawHud(const std::vector<HudRect>& panels) {
 }
 
 // The lettering, by the host (text.hpp): Nunito capitals, widely spaced, for the labels and the numbers; Fraunces'
-// soft italics for the song, the variant, the notices, and the place on the way home after the universe's name;
+// soft italics for the song, the variant, the notices, and the place on the way home after the world's name;
 // each line on a soft halo of the night's veil. The inks are the scene's (linear), toned as the post tones the
 // scene: dimmed, their highlights rolled off, to sRGB.
-void LostPandaUniverse::hudLine(const HudText& h, text::Line& out) {
+void LostPandaWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* sans = text::font(FONT_SANS);
     text::Font* ital = text::font(FONT_ITAL);
     const float b = smoothstepf(0.3f, 0.95f, bridge_.amount), dim = 1.f - dimT_ * 0.5f;
@@ -942,10 +942,10 @@ void LostPandaUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in spaced capitals, then the variant and the place in italics, a little higher
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         size_t n = 1;
         while (n < var.size() && ((unsigned char)var[n] & 0xC0) == 0x80) n++;
         if (!var.empty()) var = var.substr(0, n) + text::lower(var.substr(n));
@@ -993,7 +993,7 @@ void LostPandaUniverse::hudLine(const HudText& h, text::Line& out) {
 // The pandas
 // =====================================================================================================
 
-void LostPandaUniverse::drawPanda(const Pose& p, vec2 feet, float h, float face, float adult, float alpha, float haze,
+void LostPandaWorld::drawPanda(const Pose& p, vec2 feet, float h, float face, float adult, float alpha, float haze,
                                   bool reflect, int part) {
     if (alpha <= 0.003f) return;
     const float x0 = feet.x - 0.75f * h, x1 = feet.x + 0.75f * h;
@@ -1049,7 +1049,7 @@ void LostPandaUniverse::drawPanda(const Pose& p, vec2 feet, float h, float face,
 }
 
 // the test hook REFALL_LOSTPANDA_SHEET: the pandas alone, big, posed
-void LostPandaUniverse::drawSheet(int which) {
+void LostPandaWorld::drawSheet(int which) {
     sceneT_.bind();
     glClearColor(0.79f, 0.745f, 0.665f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -1097,9 +1097,9 @@ void LostPandaUniverse::drawSheet(int which) {
 // Frame
 // =====================================================================================================
 
-void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
+void LostPandaWorld::render(const Frame& f, GLuint fbo) {
     if (lattice_.tex2) lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1568,7 +1568,7 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(worldT_.tex, worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrScene(worldT_.tex, worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
     // (sharpened only when upscaled, and FSR 1 not already: a texel of 0 leaves it as it is)
     const bool up = worldT_.h < height_ && !ugl::fsrOn();
@@ -1707,10 +1707,10 @@ void LostPandaUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_lostpanda() {
-    static const UniverseEntry e{
+const WorldEntry& world_lostpanda() {
+    static const WorldEntry e{
         "LOST PANDA", "a little panda lost in the city at night; every cleared line takes it further on its way home, through the subway, the canal at dawn and the bamboo forest to its family",
-        [] { return std::unique_ptr<Universe>(new LostPandaUniverse()); },
+        [] { return std::unique_ptr<World>(new LostPandaWorld()); },
         // Fits most songs; the gentle, warm ones a little better.
         [](const SongLook& l) { return 0.85f + 0.15f * (1.f - l.density) + 0.1f * (1.f - l.bassWeight); },
         [] {

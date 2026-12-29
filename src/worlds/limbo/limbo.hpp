@@ -4,11 +4,11 @@
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class LimboUniverse : public Universe {
+class LimboWorld : public World {
 public:
-    ~LimboUniverse() override;
+    ~LimboWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

@@ -374,7 +374,7 @@ void Game::debugFillBoard(uint64_t seed) {
     over_ = false;
     const int well = (int)(r.next() % W);
     int h = 5 + (int)(r.next() % 4);
-    // Test hook: REFALL_FILL_HEIGHT=N fills the columns about N rows high instead (1..18: a universe's look as its
+    // Test hook: REFALL_FILL_HEIGHT=N fills the columns about N rows high instead (1..18: a world's look as its
     // stack grows; the same draws, so the same well).
     static const int fillH = std::getenv("REFALL_FILL_HEIGHT") ? std::clamp(std::atoi(std::getenv("REFALL_FILL_HEIGHT")), 1, 18) : 0;
     const int lo = fillH ? std::max(1, fillH - 2) : 3, hi = fillH ? fillH + 1 : 10;
@@ -385,7 +385,7 @@ void Game::debugFillBoard(uint64_t seed) {
         target[x] = x == well ? 0 : h;
     }
     // Real pieces (in bags of seven) dropped into place up to about those heights, each where it leaves the flattest
-    // surface, never over a hole, the well kept open; each told as a Fill event: the universes that join a piece's
+    // surface, never over a hole, the well kept open; each told as a Fill event: the worlds that join a piece's
     // cells join them, and nothing lands.
     Rng pr(seed ^ 0x5EEDF111ull);
     int bag[7], bagN = 0, misses = 0;
@@ -610,7 +610,7 @@ bool Game::planMove(int& bestRot, int& bestX) const {
             double s = -0.51 * agg + 0.76 * cleared * cleared - 0.36 * holes * 3 - 0.18 * bump - 0.1 * wells -
                        0.05 * landing;
             // Test hook: REFALL_TEST_QUAD=1 keeps the right column free and waits for an I to clear four lines at once
-            // (to check a universe's quad in a clip).
+            // (to check a world's quad in a clip).
             static const bool quadTest = std::getenv("REFALL_TEST_QUAD") != nullptr;
             if (quadTest) {
                 bool right = false;

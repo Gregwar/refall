@@ -17,7 +17,7 @@
 // one clean shape and two pieces always keep a hairline of paper between them. A cleared row is torn off as a strip of
 // paper (ragged edges, its dots shrinking away); a quad stamps the third ink's dots over the whole sheet; slow motion is a
 // monotone print (one ink, the drums locked in register); game over runs the drum dry, the stack fading in streaks. A
-// change of universe lifts the ink off the paper, leaving the stack plain. Before a song a blank drum prints the forms on
+// change of world lifts the ink off the paper, leaving the stack plain. Before a song a blank drum prints the forms on
 // the blank sheet from the top down; after it, the drum runs dry, leaving the bare sheet.
 //
 // Rendering: the forms go into a buffer, the pieces and the marks into another (one channel per drum, screened where
@@ -26,7 +26,7 @@
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI); the
 // stack and the HUD are always printed in register.
-#include "universes/risograph/risograph.hpp"
+#include "worlds/risograph/risograph.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -34,17 +34,17 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/risograph/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/risograph/shaders.hpp"
 
 namespace {
 
 // Space Mono (Bold and Regular), SIL Open Font License, see OFL-SpaceMono.txt.
 const unsigned char FONT_BOLD[] = {
-#include "universes/risograph/SpaceMono-Bold.ttf.inc"
+#include "worlds/risograph/SpaceMono-Bold.ttf.inc"
 };
 const unsigned char FONT_REGULAR[] = {
-#include "universes/risograph/SpaceMono-Regular.ttf.inc"
+#include "worlds/risograph/SpaceMono-Regular.ttf.inc"
 };
 
 namespace shaders = risograph_shaders;
@@ -147,7 +147,7 @@ float dropTurnover(int which, float beats) {
 // Setup
 // =====================================================================================================
 
-bool RisographUniverse::init(int width, int height) {
+bool RisographWorld::init(int width, int height) {
     progForms_ = compile(ugl::FULLSCREEN_VS, shaders::FORMS_FS, "risograph forms");
     progMark_ = compile(shaders::MARK_VS, shaders::MARK_FS, "risograph marks");
     progPanel_ = compile(shaders::PANEL_VS, shaders::PANEL_FS, "risograph panel");
@@ -199,7 +199,7 @@ vec4 letter(Letter L) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void RisographUniverse::resize(int width, int height) {
+void RisographWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -213,7 +213,7 @@ void RisographUniverse::resize(int width, int height) {
     formsT_.create(width_, height_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
 }
 
-RisographUniverse::~RisographUniverse() {
+RisographWorld::~RisographWorld() {
     inkT_.destroy();
     formsT_.destroy();
     for (GLuint p : {progForms_, progMark_, progPanel_, progComp_}) glDeleteProgram(p);
@@ -227,7 +227,7 @@ RisographUniverse::~RisographUniverse() {
 
 // The print from the song: night songs (dark, minor) sometimes go to black paper; otherwise the key's hue picks
 // the ink pair (warm keys the warm pairs, cool keys the cool ones).
-int RisographUniverse::pickVariant(const SongLook& t) const {
+int RisographWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     const bool night = t.hasSong && t.minor && t.brightness < 0.45f;
@@ -242,7 +242,7 @@ int RisographUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void RisographUniverse::setSong(const SongLook& look, float seconds) {
+void RisographWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     rng_ = Rng(look.seed ^ 0x4150ull);
     // the drums' misregistration: a direction of their own per song, roughly diagonal
@@ -251,7 +251,7 @@ void RisographUniverse::setSong(const SongLook& look, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void RisographUniverse::setLevel(int level, float, float seconds, float impact) {
+void RisographWorld::setLevel(int level, float, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     if (level < 2) inDrop_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -271,7 +271,7 @@ void RisographUniverse::setLevel(int level, float, float seconds, float impact) 
     lvDur_ = std::clamp(seconds, rising ? 1.0f + 0.8f * (1.f - impact) : 2.5f, 6.f);
 }
 
-void RisographUniverse::drop(float strength) {
+void RisographWorld::drop(float strength) {
     if (level_ >= 2) inDrop_ = true;
     dropWait_ = 0.f;
     dropT_ = 0.f;
@@ -279,13 +279,13 @@ void RisographUniverse::drop(float strength) {
     lv_ = std::max(lv_, 1.6f);
 }
 
-void RisographUniverse::refresh(float strength) { kickTgt_ = std::max(kickTgt_, 0.5f * strength); }
+void RisographWorld::refresh(float strength) { kickTgt_ = std::max(kickTgt_, 0.5f * strength); }
 
-void RisographUniverse::levelUp() { kickTgt_ = std::max(kickTgt_, 0.7f); }
+void RisographWorld::levelUp() { kickTgt_ = std::max(kickTgt_, 0.7f); }
 
-vec2 RisographUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 RisographWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints RisographUniverse::hints() const {
+TransitionHints RisographWorld::hints() const {
     const VariantDef& d = VARIANTS[variant_];
     TransitionHints h;
     h.background = ugl::toLinear(hex(d.paper));
@@ -301,7 +301,7 @@ TransitionHints RisographUniverse::hints() const {
 // =====================================================================================================
 
 // Same-piece neighbors of a board cell, as the 8-bit mask MARK_FS expects (L R D U, LD RD LU RU; y up).
-int RisographUniverse::maskAt(const Game& g, int x, int y) const {
+int RisographWorld::maskAt(const Game& g, int x, int y) const {
     const Cell& c = g.cell(x, y);
     const InkCell& ic = ink_[y][x];
     const bool known = ic.type == c.type && ic.id >= 0;
@@ -313,7 +313,7 @@ int RisographUniverse::maskAt(const Game& g, int x, int y) const {
         const InkCell& oc = ink_[ny][nx];
         const bool oknown = oc.type == o.type && oc.id >= 0;
         if (known && oknown) return oc.id == ic.id;
-        return !known && !oknown; // a stack inherited from another universe: same types join
+        return !known && !oknown; // a stack inherited from another world: same types join
     };
     const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1}; // game y grows down
     int m = 0;
@@ -322,7 +322,7 @@ int RisographUniverse::maskAt(const Game& g, int x, int y) const {
     return m;
 }
 
-void RisographUniverse::onEvent(const GameEvent& ev, const Game&) {
+void RisographWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock: {
         const int id = pieceCounter_++;
@@ -416,7 +416,7 @@ void RisographUniverse::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void RisographUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void RisographWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     worldTime_ += wdt;
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
@@ -488,7 +488,7 @@ void RisographUniverse::simulate(const Game& game, const MusicState& music, floa
 }
 
 // The forms, as they float, turn in the drop, and stand on a phone held upright.
-void RisographUniverse::drawForms() {
+void RisographWorld::drawForms() {
     static_assert(sizeof(FORMS) / sizeof(FORMS[0]) == FORM_COUNT, "a form a slot");
     constexpr int NS = 8; // FORMS_FS's NSHAPES
     float A[NS * 4] = {}, B[NS * 4] = {}, C[NS * 4] = {};
@@ -570,7 +570,7 @@ void RisographUniverse::drawForms() {
 // Marks
 // =====================================================================================================
 
-void RisographUniverse::rule(vec2 a, vec2 b, float width, const vec4& ink) {
+void RisographWorld::rule(vec2 a, vec2 b, float width, const vec4& ink) {
     const float dx = b.x - a.x, dy = b.y - a.y, len = std::sqrt(dx * dx + dy * dy);
     Inst q{{(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, len * 0.5f + 2.f * px_, width * 0.5f + 2.f * px_},
            {std::atan2(dy, dx), 1.f, 0.f, 0.f},
@@ -579,12 +579,12 @@ void RisographUniverse::rule(vec2 a, vec2 b, float width, const vec4& ink) {
     inst_.push_back(q);
 }
 
-void RisographUniverse::ring(vec2 c, float r, float width, const vec4& ink) {
+void RisographWorld::ring(vec2 c, float r, float width, const vec4& ink) {
     const float h = r + width + 2.f * px_;
     inst_.push_back({{c.x, c.y, h, h}, {0.f, 2.f, 0.f, 0.f}, {ink.x, ink.y, ink.z, ink.w}, {r, width, 0.f, 0.f}});
 }
 
-void RisographUniverse::cell(vec2 pos, float scale, float rot, int type, int mask, float alpha, float tear, float starve,
+void RisographWorld::cell(vec2 pos, float scale, float rot, int type, int mask, float alpha, float tear, float starve,
                              bool ghost, float seed) {
     if (alpha <= 0.003f) return;
     const float* r = RECIPE[VARIANTS[variant_].recipes][std::clamp(type, 0, 6)];
@@ -593,9 +593,9 @@ void RisographUniverse::cell(vec2 pos, float scale, float rot, int type, int mas
                      {tear, starve, ghost ? 1.f : 0.f, seed}});
 }
 
-// Cells this universe did not see lock (a stack inherited from another universe, a test board): grouped into
+// Cells this world did not see lock (a stack inherited from another world, a test board): grouped into
 // pieces of up to four connected cells of the same type, so they print as piece shapes without fusing into blobs.
-void RisographUniverse::adoptUnknown(const Game& g) {
+void RisographWorld::adoptUnknown(const Game& g) {
     for (int y = Game::H - 1; y >= Game::HIDDEN; y--)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
@@ -620,7 +620,7 @@ void RisographUniverse::adoptUnknown(const Game& g) {
         }
 }
 
-void RisographUniverse::buildBoard(const Game& g) {
+void RisographWorld::buildBoard(const Game& g) {
     adoptUnknown(g);
     // Locked cells, always in register.
     for (int y = Game::HIDDEN; y < Game::H; y++)
@@ -747,7 +747,7 @@ vec3 toSrgb(const vec3& c) {
 // section, the notices and the line under a celebration in the second ink; the celebrations' big words printed
 // by both drums. Lettered by the host in register, as ink: multiplied into the paper (laid like light on the black
 // stocks), with the drums' grain fixed in the paper (riso_).
-void RisographUniverse::hudLine(const HudText& h, text::Line& out) {
+void RisographWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* bold = text::font(FONT_BOLD);
     text::Font* reg = text::font(FONT_REGULAR);
     const float s = height_ / 1080.f;
@@ -759,10 +759,10 @@ void RisographUniverse::hudLine(const HudText& h, text::Line& out) {
     // a run: its size and letter spacing in pixels
     auto put = [&](text::Font* f, const std::string& t, float size, float track) { out.add(t, f, size, vec3(1.f), track / size); };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "RISOGRAPH" in the bold, the inks after it in the regular
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 0.95f, tr = base * 0.12f, vsz = base * 0.8f, vtr = base * 0.06f;
         a = saturate(0.35f + h.alpha * 1.6f);
         put(bold, name, sz, tr);
@@ -816,7 +816,7 @@ void RisographUniverse::hudLine(const HudText& h, text::Line& out) {
 }
 
 // The menus' panels: paper (the ink under it lifted) or a screened patch of the second ink.
-void RisographUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void RisographWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     glUseProgram(progPanel_);
     set2f(progPanel_, "uRes", (float)width_, (float)height_);
@@ -842,7 +842,7 @@ void RisographUniverse::drawPanels(const std::vector<HudRect>& panels) {
 // Frame
 // =====================================================================================================
 
-void RisographUniverse::render(const Frame& f, GLuint fbo) {
+void RisographWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -927,9 +927,9 @@ void RisographUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_risograph() {
-    static const UniverseEntry e{
-        "RISOGRAPH", "a two-ink risograph print", [] { return std::unique_ptr<Universe>(new RisographUniverse()); },
+const WorldEntry& world_risograph() {
+    static const WorldEntry e{
+        "RISOGRAPH", "a two-ink risograph print", [] { return std::unique_ptr<World>(new RisographWorld()); },
         // Punchy, rhythmic songs suit the drums best (mid to fast tempo, strong dynamics and bass).
         [](const SongLook& l) {
             return 0.65f + 0.35f * smoothstepf(95.f, 135.f, l.bpm) + 0.25f * l.dynamics + 0.15f * l.bassWeight;

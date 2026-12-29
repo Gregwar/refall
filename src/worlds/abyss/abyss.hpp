@@ -3,12 +3,12 @@
 #include <string>
 #include <vector>
 
-#include "universe.hpp"
-#include "universes/abyss/creatures.hpp"
+#include "world.hpp"
+#include "worlds/abyss/creatures.hpp"
 
-class AbyssUniverse : public Universe {
+class AbyssWorld : public World {
 public:
-    ~AbyssUniverse() override;
+    ~AbyssWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -107,7 +107,7 @@ private:
     std::vector<Bubble> bubbles_;
     float quadT_ = 99.f;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f, slowT_ = 0.f;
     float lureX_ = -15.f, lureY_ = -2.f;

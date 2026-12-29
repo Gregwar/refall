@@ -24,7 +24,7 @@
 //
 // Layout contract: the board is drawn through the reference camera (raised a little and shifted back, so the
 // plates' edges show); the box has its own camera behind it.
-#include "universes/musicbox/musicbox.hpp"
+#include "worlds/musicbox/musicbox.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -34,23 +34,23 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/musicbox/shaders.hpp"
-#include "universes/musicbox/world.hpp"
-#include "universes/registry.hpp"
+#include "worlds/musicbox/shaders.hpp"
+#include "worlds/musicbox/scene.hpp"
+#include "worlds/registry.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
 
-using namespace mb_world;
+using namespace mb_scene;
 
 namespace {
 
 // Playfair Display (Roman, Italic), SIL Open Font License, see OFL-PlayfairDisplay.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/musicbox/PlayfairDisplay.ttf.inc"
+#include "worlds/musicbox/PlayfairDisplay.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/musicbox/PlayfairDisplay-Italic.ttf.inc"
+#include "worlds/musicbox/PlayfairDisplay-Italic.ttf.inc"
 };
 
 namespace shaders = musicbox_shaders;
@@ -149,7 +149,7 @@ vec3 rotateAbout(const vec3& v, const vec3& k, float a) {
 // Setup
 // =====================================================================================================
 
-void MusicBoxUniverse::setupInstVao(GLuint vao, GLuint vbo, int mesh) {
+void MusicBoxWorld::setupInstVao(GLuint vao, GLuint vbo, int mesh) {
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, meshVbo_[mesh]);
     glEnableVertexAttribArray(0);
@@ -166,7 +166,7 @@ void MusicBoxUniverse::setupInstVao(GLuint vao, GLuint vbo, int mesh) {
     glBindVertexArray(0);
 }
 
-bool MusicBoxUniverse::init(int width, int height) {
+bool MusicBoxWorld::init(int width, int height) {
     using shaders::withCommon;
     progSolid_ = ugl::program(withCommon(shaders::SOLID_VS).c_str(), withCommon(shaders::SOLID_FS, true).c_str(), "musicbox solids");
     progShadow_ = ugl::program(withCommon(shaders::SOLID_VS).c_str(), shaders::SHADOW_FS, "musicbox shadow");
@@ -340,7 +340,7 @@ bool MusicBoxUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void MusicBoxUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void MusicBoxWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] musicbox font init failed\n");
@@ -385,7 +385,7 @@ void MusicBoxUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void MusicBoxUniverse::resize(int width, int height) {
+void MusicBoxWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     aspect_ = (float)width_ / height_;
@@ -424,7 +424,7 @@ void MusicBoxUniverse::resize(int width, int height) {
     updateCamera(0.f);
 }
 
-MusicBoxUniverse::~MusicBoxUniverse() {
+MusicBoxWorld::~MusicBoxWorld() {
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progSolid_, progShadow_, progSprite_, progLine_, progVeil_, progDown_, progBlur_, progFinal_, progShape_, progText_})
         glDeleteProgram(p);
@@ -453,7 +453,7 @@ MusicBoxUniverse::~MusicBoxUniverse() {
 // Song, level
 // =====================================================================================================
 
-void MusicBoxUniverse::setSong(const SongLook& t, float seconds) {
+void MusicBoxWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -491,7 +491,7 @@ void MusicBoxUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void MusicBoxUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void MusicBoxWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     (void)impact;
@@ -511,16 +511,16 @@ void MusicBoxUniverse::setLevel(int level, float energy, float seconds, float im
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void MusicBoxUniverse::drop(float strength) {
+void MusicBoxWorld::drop(float strength) {
     (void)strength;
     dropMode_ = true;
 }
 
-void MusicBoxUniverse::levelUp() { levelT_ = 0.f; }
+void MusicBoxWorld::levelUp() { levelT_ = 0.f; }
 
-vec2 MusicBoxUniverse::project(const vec3& p) const { return layout::project(vpB_, p, width_, height_); }
+vec2 MusicBoxWorld::project(const vec3& p) const { return layout::project(vpB_, p, width_, height_); }
 
-TransitionHints MusicBoxUniverse::hints() const {
+TransitionHints MusicBoxWorld::hints() const {
     TransitionHints h;
     h.background = lerp(pal_.wood, pal_.velvet, 0.5f) * 0.6f;
     h.light = false;
@@ -534,11 +534,11 @@ TransitionHints MusicBoxUniverse::hints() const {
 // The cylinder
 // =====================================================================================================
 
-float MusicBoxUniverse::slotAngle(int slot) const { return (float)(wrapd(phi_ - slot, SLOTS) * (TAU / SLOTS)); }
+float MusicBoxWorld::slotAngle(int slot) const { return (float)(wrapd(phi_ - slot, SLOTS) * (TAU / SLOTS)); }
 
 // The cylinder's center: the current one in its bearings (shifted for its tune, or coming in), the ones set aside
 // on the table to the right of the box (moving there).
-vec3 MusicBoxUniverse::cylCenter(int ci) const {
+vec3 MusicBoxWorld::cylCenter(int ci) const {
     const Cylinder& c = cyls_[ci];
     const vec3 home(shiftX_, CY, CZ);
     if (c.rest < 0) {
@@ -554,7 +554,7 @@ vec3 MusicBoxUniverse::cylCenter(int ci) const {
 }
 
 // The cylinder's axis (along x in the box; one set aside is turned to lie along the box's side) and its front.
-vec3 MusicBoxUniverse::cylAxis(int ci, vec3* front) const {
+vec3 MusicBoxWorld::cylAxis(int ci, vec3* front) const {
     const Cylinder& c = cyls_[ci];
     const float yaw = c.rest < 0 ? 0.f : -0.5f * PI * smoothstepf(0.25f, 0.75f, saturate(c.swapT));
     const vec3 ax(std::cos(yaw), 0.f, -std::sin(yaw));
@@ -563,7 +563,7 @@ vec3 MusicBoxUniverse::cylAxis(int ci, vec3* front) const {
 }
 
 // A pin's head center on cylinder ci (its radial direction out), lifted off it by `lift` (cm).
-vec3 MusicBoxUniverse::pinPos(int ci, const Pin& p, float lift, vec3* radial) const {
+vec3 MusicBoxWorld::pinPos(int ci, const Pin& p, float lift, vec3* radial) const {
     const Cylinder& c = cyls_[ci];
     const float a = c.rest < 0 ? slotAngle(p.slot) : (float)(wrapd(c.phiAt - p.slot, SLOTS) * (TAU / SLOTS));
     vec3 fr;
@@ -573,7 +573,7 @@ vec3 MusicBoxUniverse::pinPos(int ci, const Pin& p, float lift, vec3* radial) co
     return cylCenter(ci) + ax * (trackX(p.track) + tuneDx(p.tune)) + r * (RC + PIN_L + lift);
 }
 
-void MusicBoxUniverse::newCylinder() {
+void MusicBoxWorld::newCylinder() {
     // the full one is set aside on the table (its turn kept), a fresh one is set in
     if (!cyls_.empty()) {
         Cylinder& old = cyls_.back();
@@ -593,7 +593,7 @@ void MusicBoxUniverse::newCylinder() {
 
 // A free slot of the current cylinder for a row landing in `landBeats`: where it will be in view on the cylinder's
 // front, just over the comb, or the nearest free one to that.
-int MusicBoxUniverse::reserveSlot(float landBeats) {
+int MusicBoxWorld::reserveSlot(float landBeats) {
     if (cyls_.empty()) newCylinder();
     for (int guard = 0; guard < TUNES + 2; guard++) {
         Cylinder& c = cyls_.back();
@@ -615,7 +615,7 @@ int MusicBoxUniverse::reserveSlot(float landBeats) {
 }
 
 // A cleared row: ten pins reserved on the cylinder, ten cells flying there from the well.
-void MusicBoxUniverse::pinRow(const std::vector<GameEvent::CellInfo>& cells, int row, int rowsInClear, bool hold, float extraDelay) {
+void MusicBoxWorld::pinRow(const std::vector<GameEvent::CellInfo>& cells, int row, int rowsInClear, bool hold, float extraDelay) {
     (void)rowsInClear;
     std::vector<GameEvent::CellInfo> cs;
     for (auto& c : cells)
@@ -656,7 +656,7 @@ void MusicBoxUniverse::pinRow(const std::vector<GameEvent::CellInfo>& cells, int
 // Game events
 // =====================================================================================================
 
-void MusicBoxUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void MusicBoxWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Clear: {
@@ -679,7 +679,7 @@ void MusicBoxUniverse::onEvent(const GameEvent& ev, const Game& game) {
 }
 
 // The hand-off: the cell leaves the well's space for the box's, at the same pixel and the same apparent size.
-void MusicBoxUniverse::launch(Flight& fl) {
+void MusicBoxWorld::launch(Flight& fl) {
     const vec3 bp = fl.b0 + vec3(0.f, 0.f, 0.9f);
     const vec4 c0 = vpB_ * vec4(bp, 1.f);
     const vec4 ct = vpB_ * vec4(bp + vec3(0.f, CELL_H, 0.f), 1.f);
@@ -699,7 +699,7 @@ void MusicBoxUniverse::launch(Flight& fl) {
 // The board
 // =====================================================================================================
 
-void MusicBoxUniverse::cellInst(std::vector<Inst>& out, const vec3& c, float sc, int type, float glow, float seed, float dim) {
+void MusicBoxWorld::cellInst(std::vector<Inst>& out, const vec3& c, float sc, int type, float glow, float seed, float dim) {
     Inst in{};
     const vec3 col = pal_.piece[std::clamp(type, 0, 6)] * dim;
     const float en = pal_.enamel[std::clamp(type, 0, 6)];
@@ -711,7 +711,7 @@ void MusicBoxUniverse::cellInst(std::vector<Inst>& out, const vec3& c, float sc,
     out.push_back(in);
 }
 
-void MusicBoxUniverse::buildBoard(const Game& g) {
+void MusicBoxWorld::buildBoard(const Game& g) {
     const float overDim = overT_ >= 0.f ? 1.f - 0.45f * smoothstepf(0.f, 3.f, overT_) : 1.f;
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -780,7 +780,7 @@ void MusicBoxUniverse::buildBoard(const Game& g) {
 // Text and the HUD
 // =====================================================================================================
 
-float MusicBoxUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float MusicBoxWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const float k = size / f.px;
     float w = 0;
@@ -788,7 +788,7 @@ float MusicBoxUniverse::textWidth(const Font& f, const std::string& s, float siz
     return w - track;
 }
 
-void MusicBoxUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track, std::vector<float>& out) const {
+void MusicBoxWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track, std::vector<float>& out) const {
     if (!f.ok) return;
     const float k = size / f.px;
     const float baseline = y + f.capH * k;
@@ -805,7 +805,7 @@ void MusicBoxUniverse::textQuads(const Font& f, const std::string& s, float x, f
     }
 }
 
-void MusicBoxUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha, float haloA) {
+void MusicBoxWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha, float haloA) {
     if (q.empty() || !f.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -822,7 +822,7 @@ void MusicBoxUniverse::drawText(const Font& f, const std::vector<float>& q, cons
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(q.size() / 4));
 }
 
-void MusicBoxUniverse::flushShapes() {
+void MusicBoxWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -833,7 +833,7 @@ void MusicBoxUniverse::flushShapes() {
     shapes_.clear();
 }
 
-void MusicBoxUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void MusicBoxWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const float s = height_ / 1080.f;
     const vec3 ink = pal_.ink, halo = ugl::toSrgb(pal_.veil) * 0.6f;
     const vec3 accent = pal_.accent;
@@ -865,7 +865,7 @@ void MusicBoxUniverse::drawHud(const std::vector<HudText>& hud, const std::vecto
             textQuads(f, text, ugl::hudLeft(h, w, width_), h.y + dy, size, track, q);
         };
         switch (h.role) {
-        case HUD_UNIVERSE:
+        case HUD_WORLD:
             place(ital_, h.text, base * 0.8f, base * 0.03f, base * 0.04f);
             drawText(ital_, q, ink, halo, saturate(0.3f + h.alpha * 1.5f) * 0.8f * vis);
             continue;
@@ -926,7 +926,7 @@ void MusicBoxUniverse::drawHud(const std::vector<HudText>& hud, const std::vecto
 // The camera: in front of the box, a little above, the cylinder's ten tracks over the well's ten columns
 // =====================================================================================================
 
-void MusicBoxUniverse::updateCamera(float dt) {
+void MusicBoxWorld::updateCamera(float dt) {
     (void)dt;
     const layout::Rect br = layout::boardRect(width_, height_);
     const float wf = std::max(0.05f, (br.x1 - br.x0) / (float)width_);
@@ -949,7 +949,7 @@ void MusicBoxUniverse::updateCamera(float dt) {
     vpW_ = shift * mat4::perspective(2.f * std::atan(tanW_), aspect_, camD_ * 0.2f, camD_ * 6.f) * view;
 }
 
-void MusicBoxUniverse::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vector<Inst>* data, size_t count) {
+void MusicBoxWorld::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vector<Inst>* data, size_t count) {
     if (!count) return;
     glBindVertexArray(vao);
     if (data) {
@@ -964,10 +964,10 @@ void MusicBoxUniverse::drawInst(GLuint vao, GLuint vbo, int mesh, const std::vec
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_musicbox() {
-    static const UniverseEntry e{
+const WorldEntry& world_musicbox() {
+    static const WorldEntry e{
         "MUSIC BOX", "a wooden cylinder music box under a warm lamp; every cleared row is pinned on its cylinder and plucks the comb on the beat, in 3D",
-        [] { return std::unique_ptr<Universe>(new MusicBoxUniverse()); },
+        [] { return std::unique_ptr<World>(new MusicBoxWorld()); },
         // A calm, intimate world: suits gentle and mid-tempo songs, airy and sparse ones best.
         [](const SongLook& l) { return 0.75f + 0.25f * (1.f - l.density) + 0.15f * l.airWeight - 0.1f * l.bassWeight; },
         [] {

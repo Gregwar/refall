@@ -1,4 +1,4 @@
-// TERRARIUM's lab and city as meshes (see world.hpp): the lab room on the third floor of a concrete building (its
+// TERRARIUM's lab and city as meshes (see scene.hpp): the lab room on the third floor of a concrete building (its
 // benches, cabinets, the reagent shelf and its bottles, the microscope, the test tube rack, the petri dishes, the
 // notebook, the steel shelving and its specimen jars, the second bench and its monitor, the ceiling's tubes, the
 // windows), the jar's specimen tag; the glassware laid over as glass; the city all around (the street, its
@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "universes/terrarium/build.hpp"
-#include "universes/terrarium/world.hpp"
+#include "worlds/terrarium/build.hpp"
+#include "worlds/terrarium/scene.hpp"
 
 namespace terra {
 

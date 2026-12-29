@@ -5,7 +5,7 @@
 // The cave is worked out once for a size of the screen (BAKE_FS: where the ice is, its slope, how much light came through
 // it, how much falls from the opening; its matter: the scallops, the glacier's layers, the old breaks, the bubbles), then
 // only lit, each frame: it can be rich and still cost little (about 0.2 ms at 1080p on an RTX 4090). A rough one is made
-// at once, the fine one a band a frame behind it, so that a universe coming in makes no hitch.
+// at once, the fine one a band a frame behind it, so that a world coming in makes no hitch.
 //
 // The water: a lake whose edge crosses the picture, as if the well stood in it; the cleared rows melt into it and it
 // rises with the lines (paceLines(): a third of the screen at the scene's 50).
@@ -19,7 +19,7 @@
 // The music besides: the light of the ice is a level for each part of the song; in a chorus the day comes into the cave in
 // a few broad beams; a slow wave of light leaves the opening on the bars and runs through the ice; a ring now and then on
 // the lake.
-#include "universes/glacier/glacier.hpp"
+#include "worlds/glacier/glacier.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,17 +28,17 @@
 #include <string>
 
 #include "layout.hpp"
-#include "universes/glacier/blocks.hpp"
-#include "universes/glacier/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/glacier/blocks.hpp"
+#include "worlds/glacier/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 const unsigned char FONT_LIGHT[] = {
-#include "universes/glacier/JosefinSans-Light.ttf.inc"
+#include "worlds/glacier/JosefinSans-Light.ttf.inc"
 };
 const unsigned char FONT_REGULAR[] = {
-#include "universes/glacier/JosefinSans-Regular.ttf.inc"
+#include "worlds/glacier/JosefinSans-Regular.ttf.inc"
 };
 
 namespace shaders = glacier_shaders;
@@ -105,7 +105,7 @@ float extraLines(double t) {
 // =====================================================================================================
 
 // The blocks' program, and their tile of ice, worked out here once.
-void GlacierUniverse::makeBlocks() {
+void GlacierWorld::makeBlocks() {
     progCell_ = compile(glacier_blocks::CELL_VS, glacier_blocks::CELL_FS, "glacier block");
     const GLuint p = compile(ugl::FULLSCREEN_VS, glacier_blocks::ICE_FS, "glacier ice");
     ice_.create(1024, 1024, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
@@ -121,7 +121,7 @@ void GlacierUniverse::makeBlocks() {
     glGenerateMipmap(GL_TEXTURE_2D);
 }
 
-bool GlacierUniverse::init(int width, int height) {
+bool GlacierWorld::init(int width, int height) {
     progBake_ = compile(ugl::FULLSCREEN_VS, shaders::BAKE_FS, "glacier bake");
     progCaustic_ = compile(ugl::FULLSCREEN_VS, shaders::CAUSTIC_FS, "glacier caustic");
     progWorld_ = compile(ugl::FULLSCREEN_VS, shaders::WORLD_FS, "glacier world");
@@ -173,7 +173,7 @@ bool GlacierUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void GlacierUniverse::resize(int width, int height) {
+void GlacierWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -221,7 +221,7 @@ void GlacierUniverse::resize(int width, int height) {
 }
 
 // Works out one more band of `bands` of a cave.
-void GlacierUniverse::bake(Cave& c, int bands) {
+void GlacierWorld::bake(Cave& c, int bands) {
     if (c.done >= bands) return;
     const bool rough = &c == &caves_[0];
     glBindFramebuffer(GL_FRAMEBUFFER, c.fbo);
@@ -242,7 +242,7 @@ void GlacierUniverse::bake(Cave& c, int bands) {
     c.done++;
 }
 
-GlacierUniverse::~GlacierUniverse() {
+GlacierWorld::~GlacierWorld() {
     world_.destroy();
     caustic_.destroy();
     ice_.destroy();
@@ -259,7 +259,7 @@ GlacierUniverse::~GlacierUniverse() {
 // Song, level
 // =====================================================================================================
 
-void GlacierUniverse::setSong(const SongLook& t, float seconds) {
+void GlacierWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % LOOKS_N;
     else {
@@ -281,18 +281,18 @@ void GlacierUniverse::setSong(const SongLook& t, float seconds) {
     (void)seconds;
 }
 
-void GlacierUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void GlacierWorld::setLevel(int level, float energy, float seconds, float impact) {
     lvl_ = std::clamp(level, 0, 2);
     energy_ = energy;
     if (seconds < 0.1f) { lv_ = (float)lvl_; energyS_ = energy; }
     (void)impact;
 }
 
-void GlacierUniverse::drop(float strength) { (void)strength; drop_ = true; }
+void GlacierWorld::drop(float strength) { (void)strength; drop_ = true; }
 
-vec2 GlacierUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 GlacierWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints GlacierUniverse::hints() const {
+TransitionHints GlacierWorld::hints() const {
     const Look& k = LOOKS[variant_];
     TransitionHints h;
     const vec3 g = k.glow * k.gain;
@@ -307,13 +307,13 @@ TransitionHints GlacierUniverse::hints() const {
 // The water
 // =====================================================================================================
 
-float GlacierUniverse::levelFor(float lines) const {
+float GlacierWorld::levelFor(float lines) const {
     const float k = std::pow(std::clamp(lines, 0.f, SCENE_REF_LINES) / SCENE_REF_LINES, 0.85f);
     const float extra = lines > SCENE_REF_LINES ? 0.12f * (1.f - std::exp(-(lines - SCENE_REF_LINES) / 40.f)) : 0.f;
     return bottom_ + (top_ - bottom_) * (k + extra);
 }
 
-void GlacierUniverse::ring(float x, float z, float k) {
+void GlacierWorld::ring(float x, float z, float k) {
     if (rings_.size() >= 6) rings_.erase(rings_.begin());
     rings_.push_back({x, z, 0.f, k});
 }
@@ -346,12 +346,12 @@ float seedOf(int n) { return 8.f * std::fmod((float)(n % 1000) * 0.6180340f, 1.f
 constexpr int NEW = -7; // (just laid: its serial not read yet)
 } // namespace
 
-GlacierUniverse::Lie GlacierUniverse::lieOf(const Piece& p, const int (&c)[2], float seed) {
+GlacierWorld::Lie GlacierWorld::lieOf(const Piece& p, const int (&c)[2], float seed) {
     const float mid = p.type == 0 ? 1.5f : p.type == 1 ? 0.5f : 1.f; // (the middle of the box it turns in)
     return {c[0] - p.x - mid, mid - (c[1] - p.y), ((p.rot % 4) + 4) % 4, seed, NEW};
 }
 
-const GlacierUniverse::Lie& GlacierUniverse::lieAt(const Game& g, int x, int y) {
+const GlacierWorld::Lie& GlacierWorld::lieAt(const Game& g, int x, int y) {
     const Cell& c = g.cell(x, y);
     Lie& l = lies_[y][x];
     if (l.piece == NEW) l.piece = c.piece;
@@ -368,7 +368,7 @@ const GlacierUniverse::Lie& GlacierUniverse::lieAt(const Game& g, int x, int y) 
     return l;
 }
 
-void GlacierUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void GlacierWorld::onEvent(const GameEvent& ev, const Game& game) {
     // (the board no longer holds the cells told of: their piece is known by its lie)
     auto pieceMask = [&](const auto& c) {
         int m = 0;
@@ -423,14 +423,14 @@ void GlacierUniverse::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-void GlacierUniverse::cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog, float flash, float frost, const Lie* lie) {
+void GlacierWorld::cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog, float flash, float frost, const Lie* lie) {
     if (alpha <= 0.003f) return;
     const vec3 c = hex(LOOKS[variant_].piece[std::clamp(type, 0, 6)]);
     const Lie l = lie ? *lie : Lie{};
     cells_.push_back({{x, y, half, l.seed}, {c.x, c.y, c.z, alpha}, {(float)mode, prog, flash, frost}, {(float)mask, l.x, l.y, (float)l.rot}});
 }
 
-void GlacierUniverse::buildBoard(const Game& g) {
+void GlacierWorld::buildBoard(const Game& g) {
     for (const Melting& m : melting_) cell(m.x, m.y, 0.5f, m.type, 1.f, 2, m.mask, saturate((m.t - m.delay) / (MELT_T - 6.f * MELT_STAGGER)), 0.f, 0.f, &m.lie);
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -495,7 +495,7 @@ void GlacierUniverse::buildBoard(const Game& g) {
 // =====================================================================================================
 
 // Josefin Sans, light, widely spaced, in the ice's white.
-void GlacierUniverse::hudLine(const HudText& h, text::Line& out) {
+void GlacierWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* light = text::font(FONT_LIGHT);
     text::Font* regular = text::font(FONT_REGULAR);
     const float base = h.scale * 12.f, alpha = saturate(h.alpha), br = smoothstepf(0.3f, 0.95f, bridge_.amount);
@@ -503,9 +503,9 @@ void GlacierUniverse::hudLine(const HudText& h, text::Line& out) {
     const vec3 bi = ugl::toSrgb(bridge_.ink), ink = lerp(hex(k.ink), bi, br), acc = lerp(hex(k.accent), bi, br);
     auto put = [&](text::Font* f, const std::string& t, float size, float track, const vec3& c, float a) { out.add(t, f, size, c, track, saturate(a)); };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         put(light, text::upper(name), base * 0.8f, 0.2f, ink, 0.35f + h.alpha * 1.6f);
         if (!var.empty()) out.add(var, regular, base * 0.66f, acc, 0.12f, saturate(0.35f + h.alpha * 1.6f)).gap = 0.8f;
         break;
@@ -521,7 +521,7 @@ void GlacierUniverse::hudLine(const HudText& h, text::Line& out) {
     out.alpha = (1.f - dimT_ * 0.5f) * fade_;
 }
 
-HudInk GlacierUniverse::hudInk(const HudText& h) {
+HudInk GlacierWorld::hudInk(const HudText& h) {
     (void)h;
     const float br = smoothstepf(0.3f, 0.95f, bridge_.amount);
     const vec3 bi = ugl::toSrgb(bridge_.ink);
@@ -536,7 +536,7 @@ HudInk GlacierUniverse::hudInk(const HudText& h) {
 // Frame
 // =====================================================================================================
 
-void GlacierUniverse::render(const Frame& f, GLuint fbo) {
+void GlacierWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const Look& look = LOOKS[variant_];
@@ -843,10 +843,10 @@ void GlacierUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_glacier() {
-    static const UniverseEntry e{
+const WorldEntry& world_glacier() {
+    static const WorldEntry e{
         "GLACIER", "a hollow melted in the blue ice of a glacier, open on the day, the blocks cut out of its whitened ice, their colours deep in the crevasses; the lake rises with the lines, and in the drop floods the whole cave at once, the sun coming down through the water",
-        [] { return std::unique_ptr<Universe>(new GlacierUniverse()); },
+        [] { return std::unique_ptr<World>(new GlacierWorld()); },
         // Fits most songs; the cold, airy, calmer ones a little better.
         [](const SongLook& l) { return 0.85f + 0.15f * l.airWeight + 0.1f * (1.f - l.density) + (l.minor ? 0.05f : 0.f); },
         [] {

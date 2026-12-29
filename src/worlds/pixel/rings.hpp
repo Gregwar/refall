@@ -4,8 +4,8 @@
 // the water mirrors them. They thin out under the HUD's letters. At the drop's end no new one leaves and those on their way fade in a second.
 #include <vector>
 
-#include "universes/pixel/canvas.hpp"
-#include "universes/pixel/variants.hpp"
+#include "worlds/pixel/canvas.hpp"
+#include "worlds/pixel/variants.hpp"
 
 namespace pixu {
 

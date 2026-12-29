@@ -5,11 +5,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class KintsugiUniverse : public Universe {
+class KintsugiWorld : public World {
 public:
-    ~KintsugiUniverse() override;
+    ~KintsugiWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -138,7 +138,7 @@ private:
     int lastDrop_ = 0;
     void spawnLeaves(int n, vec2 at, float speed, float spread);
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, over_ = 0.f;

@@ -355,7 +355,7 @@ void MenuLook::words(float x, float y, float w) {
         text(BOLD, carddiff::ratio(l.speed), x + nw + 24 + of + 40, y, 50, readable(carddiff::heat(l.heat)), -1, 0.04f);
     }
     fade(f0 * in);
-    fitText(BOLD, l.universe, x, y + 122, 74, w * lerpf(1.f, 0.88f, wideE_), readable(palette(l.col)), 0.04f, 0.55f);
+    fitText(BOLD, l.world, x, y + 122, 74, w * lerpf(1.f, 0.88f, wideE_), readable(palette(l.col)), 0.04f, 0.55f);
     fitText(REG, l.song, x, y + 190, 46, w, WHITE, 0.01f, 0.7f);
     fitText(REG, l.artist, x, y + 240, 36, w, tone(0xffffff, 0.75f), 0.02f);
     if (l.cleared) text(BOLD, "BEST " + text::thousands(l.best), x, y + 324, 36, WHITE, -1, 0.05f);

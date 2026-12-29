@@ -5,13 +5,13 @@
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/swiss/posters.hpp"
-#include "universes/swiss/world.hpp"
+#include "world.hpp"
+#include "worlds/swiss/posters.hpp"
+#include "worlds/swiss/landscape.hpp"
 
-class SwissUniverse : public Universe {
+class SwissWorld : public World {
 public:
-    ~SwissUniverse() override;
+    ~SwissWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -20,7 +20,7 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }

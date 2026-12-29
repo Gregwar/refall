@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MSVC refuses a string literal over 16380 bytes (error C2026), and the universes' shaders are raw string literals,
+"""MSVC refuses a string literal over 16380 bytes (error C2026), and the worlds' shaders are raw string literals,
 often longer. This splits each long raw literal into pieces at line ends (`)"` then `R"(` on the next line: the
 compiler joins adjacent literals, so the string is unchanged). MSVC's limit for the joined string is 65535 bytes: a
 shader longer than that (`inline const char* NAME = R"(...)" R"(...)";`) is joined at run time instead, as a

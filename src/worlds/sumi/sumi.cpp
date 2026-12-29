@@ -13,7 +13,7 @@
 //
 // Around a song, the sheet is painted and let dry: in the setup the ranges soak into the paper in blots, the far one
 // first, the near one last; in the teardown the ink dries away from the sheet's edges inward to the bare paper.
-#include "universes/sumi/sumi.hpp"
+#include "worlds/sumi/sumi.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -25,9 +25,9 @@
 #include "library.hpp"
 #include "stb_easy_font.h"
 #include "ugl.hpp"
-#include "universes/registry.hpp"
-#include "universes/sumi/shaders.hpp"
-#include "universes/sumi/stageshaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/sumi/shaders.hpp"
+#include "worlds/sumi/stageshaders.hpp"
 
 namespace shaders = sumi_shaders;
 
@@ -97,12 +97,12 @@ const vec3 SKY[VARIANT_COUNT] = {
     {0.68f, 0.30f, 0.14f}, {0.90f, 0.44f, 0.16f}, {0.80f, 0.26f, 0.17f}, {0.82f, 0.64f, 0.26f}};
 vec3 cellPos(float x, float y) { return layout::cellPos(x, y); }
 
-// The level's name, after the universe's name in the HUD.
+// The level's name, after the world's name in the HUD.
 const char* LEVEL_WORDS[3] = {"STILL WATER", "DRIFTING MIST", "BOLD BRUSH"};
 
 } // namespace
 
-GLuint SumiUniverse::compile(const char* vs, const char* fs, const char* name) {
+GLuint SumiWorld::compile(const char* vs, const char* fs, const char* name) {
     // Insert the shared noise functions after the fragment shader's #version line.
     std::string f(fs);
     size_t nl = f.find('\n');
@@ -110,7 +110,7 @@ GLuint SumiUniverse::compile(const char* vs, const char* fs, const char* name) {
     return ugl::program(vs, f.c_str(), name);
 }
 
-bool SumiUniverse::init(int width, int height) {
+bool SumiWorld::init(int width, int height) {
     progPaper_ = compile(shaders::FULLSCREEN_VS, shaders::PAPER_FS, "paper");
     progBg_ = compile(shaders::FULLSCREEN_VS, shaders::BG_FS, "background");
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "ink");
@@ -169,7 +169,7 @@ vec4 letter(Letter L) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void SumiUniverse::resize(int width, int height) {
+void SumiWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     // Flat orthographic view of the desk, at the reference camera's scale on the board plane (layout contract).
@@ -182,7 +182,7 @@ void SumiUniverse::resize(int width, int height) {
     createTargets();
 }
 
-void SumiUniverse::destroyTargets() {
+void SumiWorld::destroyTargets() {
     if (!sceneFbo_) return;
     glDeleteFramebuffers(1, &sceneFbo_);
     glDeleteTextures(1, &sceneTex_);
@@ -191,7 +191,7 @@ void SumiUniverse::destroyTargets() {
     sceneFbo_ = 0;
 }
 
-SumiUniverse::~SumiUniverse() {
+SumiWorld::~SumiWorld() {
     destroyTargets();
     for (GLuint p : {progPaper_, progBg_, progSprite_, progPost_, progPanel_}) glDeleteProgram(p);
     glDeleteVertexArrays(1, &emptyVao_);
@@ -202,7 +202,7 @@ SumiUniverse::~SumiUniverse() {
     glDeleteBuffers(1, &panelVbo_);
 }
 
-void SumiUniverse::createTargets() {
+void SumiWorld::createTargets() {
     destroyTargets();
     auto makeTex = [](GLuint& tex, int w, int h) {
         glGenTextures(1, &tex);
@@ -234,7 +234,7 @@ void SumiUniverse::createTargets() {
 
 // ---------------------------------------------------------------- song, level, bridge
 
-void SumiUniverse::setSong(const SongLook& look, float seconds) {
+void SumiWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     if (look.variant < 0 && variant_ == look.avoidVariant) {
         // Following itself: the neighbouring variant of the same kind (print / negative).
@@ -246,7 +246,7 @@ void SumiUniverse::setSong(const SongLook& look, float seconds) {
     else if (hasLevel_) startWash(level_, seconds, 0.3f); // a new song arrives with its wash, the colors ease in
 }
 
-void SumiUniverse::setLevel(int level, float, float seconds, float impact) {
+void SumiWorld::setLevel(int level, float, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     if (!hasLevel_ || seconds < 0.1f) {
         level_ = level;
@@ -278,7 +278,7 @@ void SumiUniverse::setLevel(int level, float, float seconds, float impact) {
 
 // The peak's plum branch, from the right edge of the paper above the enso: an old limb in a few angular
 // strokes, young shoots rising from its joints, blossoms (an accent wash or an ink outline) and dark buds.
-void SumiUniverse::buildBranch() {
+void SumiWorld::buildBranch() {
     branch_.clear();
     blossoms_.clear();
     // From the bottom right corner, under the enso, reaching left below the right HUD column (it ends above
@@ -364,7 +364,7 @@ void SumiUniverse::buildBranch() {
 }
 
 // A petal on the wind: from an open blossom of the branch or from beyond the paper's edge.
-void SumiUniverse::spawnPetal(vec2 pos, bool fromBranch) {
+void SumiWorld::spawnPetal(vec2 pos, bool fromBranch) {
     if (petals_.size() >= 180) return;
     Petal p;
     p.pos = pos;
@@ -383,12 +383,12 @@ void SumiUniverse::spawnPetal(vec2 pos, bool fromBranch) {
 }
 
 // A new section at the same level, or a level up: a soft wash.
-void SumiUniverse::refresh(float strength) {
+void SumiWorld::refresh(float strength) {
     if (!hasLevel_) return;
     setLevel(hasPending_ ? pendingLevel_ : level_, 0.f, 1.6f, strength);
 }
 
-void SumiUniverse::startWash(int level, float seconds, float impact) {
+void SumiWorld::startWash(int level, float seconds, float impact) {
     level_ = level;
     lvA_ = lvB_;
     lvB_ = (float)level;
@@ -399,20 +399,20 @@ void SumiUniverse::startWash(int level, float seconds, float impact) {
     washFront_ = 0.f;
 }
 
-void SumiUniverse::setBonus(bool on) {
+void SumiWorld::setBonus(bool on) {
     if (on == inverted_) return;
     inverted_ = on;
     invT_ = 0.f;
 }
 
-void SumiUniverse::levelUp() {
+void SumiWorld::levelUp() {
     spawnBloom(v2(0, 0), 12.5f, 0.6f, inkC_);
 }
 
-vec2 SumiUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 SumiWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
 // From afar: the paper (or the lacquer of a negative), the ink, the vermilion. Linear RGB.
-TransitionHints SumiUniverse::hints() const {
+TransitionHints SumiWorld::hints() const {
     const Variant& V = VARIANTS[variant_];
     TransitionHints h;
     if (V.negative) {
@@ -430,14 +430,14 @@ TransitionHints SumiUniverse::hints() const {
 }
 
 // A point on the paper beside the board (and beside the side panels), for blooms.
-vec2 SumiUniverse::randomSidePoint() {
+vec2 SumiWorld::randomSidePoint() {
     float side = rng_.chance(0.5f) ? 1.f : -1.f;
     float x = rng_.range(11.f, std::max(12.f, viewH_.x - 0.5f));
     float y = rng_.range(-viewH_.y + 1.f, viewH_.y - 1.f) + viewC_.y;
     return v2(side * x, y);
 }
 
-void SumiUniverse::spawnBloom(vec2 pos, float size, float strength, vec3 col) {
+void SumiWorld::spawnBloom(vec2 pos, float size, float strength, vec3 col) {
     if (blooms_.size() >= 18) blooms_.erase(blooms_.begin());
     Bloom b;
     b.pos = pos;
@@ -455,7 +455,7 @@ void SumiUniverse::spawnBloom(vec2 pos, float size, float strength, vec3 col) {
 
 // ---------------------------------------------------------------- game events
 
-void SumiUniverse::onEvent(const GameEvent& ev, const Game&) {
+void SumiWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock:
     case GameEvent::Fill: {
@@ -586,7 +586,7 @@ void SumiUniverse::onEvent(const GameEvent& ev, const Game&) {
 
 // ---------------------------------------------------------------- simulation
 
-void SumiUniverse::simulate(const Game&, const MusicState& music, float dt, float wdt) {
+void SumiWorld::simulate(const Game&, const MusicState& music, float dt, float wdt) {
     const float lv = lvShown_;
     const float e = saturate(music.energy);
     // Mountains drift (parallax), slower when calm.
@@ -694,7 +694,7 @@ void SumiUniverse::simulate(const Game&, const MusicState& music, float dt, floa
 
 // ---------------------------------------------------------------- sprites
 
-void SumiUniverse::addBlock(std::vector<Sprite>& out, vec2 pos, int type, int mask, float scale, vec2 nc, float seed,
+void SumiWorld::addBlock(std::vector<Sprite>& out, vec2 pos, int type, int mask, float scale, vec2 nc, float seed,
                         float wet, float age, float dissolve, float alpha, int kind) {
     Sprite s;
     s.x = pos.x;
@@ -709,7 +709,7 @@ void SumiUniverse::addBlock(std::vector<Sprite>& out, vec2 pos, int type, int ma
     out.push_back(s);
 }
 
-void SumiUniverse::collectScenery(const MusicState& music, std::vector<Sprite>& out, bool bare) {
+void SumiWorld::collectScenery(const MusicState& music, std::vector<Sprite>& out, bool bare) {
     auto put = [&](float x, float y, float hw, float hh, float rot, int kind, float seed, float alpha, vec3 c, float cw,
                    float d0, float d1, float d2, float d3) {
         Sprite s{x, y, hw, hh, rot, (float)kind, seed, alpha, {c.x, c.y, c.z, cw}, {d0, d1, d2, d3}};
@@ -804,8 +804,8 @@ void SumiUniverse::collectScenery(const MusicState& music, std::vector<Sprite>& 
     }
 }
 
-// The cells not seen locked (a change of universe): brushed as the pieces the game knows.
-void SumiUniverse::adoptStack(const Game& g) {
+// The cells not seen locked (a change of world): brushed as the pieces the game knows.
+void SumiWorld::adoptStack(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -827,7 +827,7 @@ void SumiUniverse::adoptStack(const Game& g) {
         }
 }
 
-void SumiUniverse::collectBoard(const Game& g, const MusicState&, std::vector<Sprite>& out) {
+void SumiWorld::collectBoard(const Game& g, const MusicState&, std::vector<Sprite>& out) {
     auto valid = [](int x, int y) { return x >= 0 && x < Game::W && y >= 0 && y < Game::H; };
     // Locked cells: the cells of one piece join into one brushed shape.
     for (int y = Game::HIDDEN; y < Game::H; y++)
@@ -1017,17 +1017,17 @@ vec3 negativeOf(const vec3& c, const vec3& lacquer, const vec3& ivory) {
 } // namespace
 
 // SUMI's typography for each kind of HUD line: airy letter spacing (in the font's pixels), quieter labels, the
-// level's name after the universe's. The letters are ink on the paper (multiplied in, bleeding at their edges);
+// level's name after the world's. The letters are ink on the paper (multiplied in, bleeding at their edges);
 // where the print is a negative (a lacquer variant, slow motion's front once it has passed them) they are its light
 // ink, and the bridge turns them to its ink.
-void SumiUniverse::hudLine(const HudText& h, text::Line& out) {
+void SumiWorld::hudLine(const HudText& h, text::Line& out) {
     std::string t = h.text;
     float scale = h.scale, spacing = 0.5f, alpha = h.alpha;
     switch (h.role) {
     case HUD_TITLE: spacing = 1.f; scale *= 0.91f; alpha = std::min(0.9f, alpha * 1.45f); break;
     case HUD_INFO: spacing = 1.2f; scale *= 0.93f; alpha = std::min(1.f, alpha * 1.1f); break;
     case HUD_SECTION: spacing = 1.5f; scale *= 1.077f; alpha = std::min(1.f, alpha * 1.43f); break;
-    case HUD_UNIVERSE:
+    case HUD_WORLD:
         spacing = 1.5f;
         alpha = std::min(1.f, alpha * 1.2f);
         if (levelWord_) t += std::string("   ") + LEVEL_WORDS[std::min(std::max(level_, 0), 2)];
@@ -1062,7 +1062,7 @@ void SumiUniverse::hudLine(const HudText& h, text::Line& out) {
 }
 
 // Panels (refall-scene's menu): plain paint, normal blending.
-void SumiUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void SumiWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     glUseProgram(progPanel_);
     set2f(progPanel_, "uRes", (float)width_, (float)height_);
@@ -1080,12 +1080,12 @@ void SumiUniverse::drawPanels(const std::vector<HudRect>& panels) {
 
 // ---------------------------------------------------------------- frame
 
-void SumiUniverse::render(const Frame& f, GLuint fbo) {
+void SumiWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
     const bool paused = f.paused;
-    // The bridge (a change of universe): the landscape and the paper's events dry out, the stack stays.
+    // The bridge (a change of world): the landscape and the paper's events dry out, the stack stays.
     const float world = 1.f - saturate(bridge_.amount);
     // ---- Wash (scene transition).
     if (washT_ < 1.f) {
@@ -1239,11 +1239,11 @@ void SumiUniverse::render(const Frame& f, GLuint fbo) {
 
     drawPanels(f.panels);
     glDisable(GL_BLEND);
-    // whether the level's name clears the well after the universe's (decided on the corner line itself, so that
+    // whether the level's name clears the well after the world's (decided on the corner line itself, so that
     // the title card's big line says the same)
     fade_ = saturate(f.fade);
     for (const HudText& h : f.hud)
-        if (h.role == HUD_UNIVERSE && h.scale > 0.f) {
+        if (h.role == HUD_WORLD && h.scale > 0.f) {
             const std::string t = h.text + "   " + LEVEL_WORDS[std::min(std::max(level_, 0), 2)];
             levelWord_ = h.x + easyWidth(t, 1.5f) * h.scale <= layout::boardRect(width_, height_).x0 - 24.f * h.scale;
         }
@@ -1280,7 +1280,7 @@ void SumiUniverse::render(const Frame& f, GLuint fbo) {
 // The variant of a scene: its key hue picks the family (warm reds -> shu, oranges -> persimmon, greens -> matcha,
 // cyans -> celadon, blues -> aizome, violets -> murasaki); half of the dark (night mood) scenes and about one song
 // in five take a lacquer negative.
-int SumiUniverse::pickVariant(const SongLook& t) const {
+int SumiWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     const bool warm = h < 0.15f || h > 0.80f;
@@ -1298,9 +1298,9 @@ int SumiUniverse::pickVariant(const SongLook& t) const {
 
 // ---------------------------------------------------------------- registry
 
-const UniverseEntry& universe_sumi() {
-    static const UniverseEntry e{
-        "SUMI", "ink on washi paper", [] { return std::unique_ptr<Universe>(new SumiUniverse()); },
+const WorldEntry& world_sumi() {
+    static const WorldEntry e{
+        "SUMI", "ink on washi paper", [] { return std::unique_ptr<World>(new SumiWorld()); },
         // Unhurried songs suit the brush best; anything can be painted.
         [](const SongLook& l) { return 0.7f + 0.6f * (1.f - smoothstepf(100.f, 140.f, l.bpm)) + 0.2f * l.dynamics; },
         [] {

@@ -4,12 +4,12 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/polar/corona.hpp"
+#include "world.hpp"
+#include "worlds/polar/corona.hpp"
 
-class PolarUniverse : public Universe {
+class PolarWorld : public World {
 public:
-    ~PolarUniverse() override;
+    ~PolarWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -122,7 +122,7 @@ private:
     int pieceCounter_ = 0;
     std::vector<Glint> glints_;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, overDrift_ = 0.f, overFade_ = 0.f;

@@ -8,7 +8,7 @@
 #include <thread>
 
 #include "platform.hpp"
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 namespace fs = std::filesystem;
 
@@ -102,10 +102,10 @@ void WorldPool::workerLoop() {
             busy_ = spec;
         }
         int variant = -1;
-        const int idx = universes::parse(spec, &variant);
+        const int idx = worlds::parse(spec, &variant);
         std::vector<unsigned char> px;
         if (idx >= 0) {
-            std::unique_ptr<Universe> u = universes::entry(idx).make();
+            std::unique_ptr<World> u = worlds::entry(idx).make();
             u->init(LW, LH);
             SongLook look = makeSongLook(nullptr, specSeed(spec));
             look.hasSong = true;
@@ -167,13 +167,13 @@ void WorldPool::want(const std::string& spec, float fps) {
     f = std::max(f, fps);
 }
 
-std::unique_ptr<Universe> WorldPool::make(const std::string& spec, double time) {
+std::unique_ptr<World> WorldPool::make(const std::string& spec, double time) {
     int variant = -1;
-    const int idx = universes::parse(spec, &variant);
+    const int idx = worlds::parse(spec, &variant);
     if (idx < 0) return nullptr;
     const double t0 = nowMs();
-    std::unique_ptr<Universe> u = universes::entry(idx).make();
-    if (!u->init(LW, LH)) std::fprintf(stderr, "[menu] universe %s: init reported a GL error\n", spec.c_str());
+    std::unique_ptr<World> u = worlds::entry(idx).make();
+    if (!u->init(LW, LH)) std::fprintf(stderr, "[menu] world %s: init reported a GL error\n", spec.c_str());
     SongLook look = makeSongLook(nullptr, specSeed(spec));
     look.hasSong = true;
     look.variant = variant;

@@ -1,15 +1,15 @@
 #pragma once
-// A universe: one complete, hand-directed art direction (its world, palette, materials, HUD typography, effects,
+// A world: one complete, hand-directed art direction (its scene, palette, materials, HUD typography, effects,
 // and its own way of staging calm / mid / peak, beats, kicks, line clears, slow motion and game over).
 //
-// The host (Renderer, renderer.hpp) owns the universes: one renders at a time, two during a change of universe,
+// The host (Renderer, renderer.hpp) owns the worlds: one renders at a time, two during a change of world,
 // each into the framebuffer the host gives it; the host then composites them with a transition (transitions.hpp).
-// Every universe follows the common layout contract (layout.hpp): the well, previews, gauge and HUD anchors sit
-// at the same pixels whatever the universe, so a change of universe keeps the stack in place and only changes
-// its material and its world.
+// Every world follows the common layout contract (layout.hpp): the well, previews, gauge and HUD anchors sit
+// at the same pixels whatever the world, so a change of world keeps the stack in place and only changes
+// its material and its scene.
 //
-// Adding a universe: see docs/adding-a-universe.md (a folder in src/universes/ and one line in
-// src/universes/registry.def, with its weight).
+// Adding a world: see docs/adding-a-world.md (a folder in src/worlds/ and one line in
+// src/worlds/registry.def, with its weight).
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -51,14 +51,14 @@ struct MusicState {
     bool hasSong = false;    // false while no song plays (no beat grid)
 };
 
-// What a HUD line is, so a universe can give each kind its own typography (letter spacing, weight, a word of its
-// own after the universe's name...). The text, anchor and size stay the host's (the layout contract).
+// What a HUD line is, so a world can give each kind its own typography (letter spacing, weight, a word of its
+// own after the world's name...). The text, anchor and size stay the host's (the layout contract).
 enum HudRole {
     HUD_PLAIN,    // anything else (toasts, hints, menus)
     HUD_TITLE,    // the song's title
     HUD_INFO,     // tempo and key under the title
     HUD_SECTION,  // the song section (VERSE, DROP...)
-    HUD_UNIVERSE, // "UNIVERSE · VARIANT"
+    HUD_WORLD,    // "WORLD · VARIANT"
     HUD_LABEL,    // HOLD, NEXT, SCORE, LINES...
     HUD_VALUE,    // the numbers under the labels
     HUD_NOTICE,   // a short notice floating on its own (combo, seek position)
@@ -81,8 +81,8 @@ struct HudText {
     bool clock = false; // a running time: every figure as wide as any other (it doesn't shiver)
 };
 
-// The unified HUD (hud.hpp, the default): the host letters every universe's HUD in one typographic system and
-// picks, line by line, the pale or the deep ink from the frame behind the letters; a universe only gives the two
+// The unified HUD (hud.hpp, the default): the host letters every world's HUD in one typographic system and
+// picks, line by line, the pale or the deep ink from the frame behind the letters; a world only gives the two
 // inks and its accent in its own colors. sRGB.
 struct HudInk {
     vec3 pale{0.95f, 0.94f, 0.91f};   // the letters over a dark world
@@ -91,8 +91,8 @@ struct HudInk {
     bool quick = false;               // the world behind is turning over at once: the letters follow it at once too
 };
 
-// A filled rectangle under the HUD text (pixels, top-left origin): the universe's backdrop tone (dark on dark
-// universes, light on pale ones), the accent color, or a given color.
+// A filled rectangle under the HUD text (pixels, top-left origin): the world's backdrop tone (dark on dark
+// worlds, light on pale ones), the accent color, or a given color.
 struct HudRect {
     float x, y, w, h;
     float alpha;
@@ -101,7 +101,7 @@ struct HudRect {
     vec3 color{};
 };
 
-// What a song brings to a universe: a few song-derived inputs. A universe may pick a variant from them (VECTOR
+// What a song brings to a world: a few song-derived inputs. A world may pick a variant from them (VECTOR
 // picks its butterfly from the key's hue); the rest of its look is its own.
 struct SongLook {
     bool hasSong = false;
@@ -111,20 +111,20 @@ struct SongLook {
     bool minor = false;
     float bpm = 120.f;
     float brightness = 0.5f, bassWeight = 0.5f, airWeight = 0.5f, dynamics = 0.5f, density = 0.5f;
-    int variant = -1;       // forced variant index (--universe NAME:VARIANT), -1: the universe picks one
-    int avoidVariant = -1;  // a variant not to pick (the one on screen when a universe follows itself), -1: none
+    int variant = -1;       // forced variant index (--world NAME:VARIANT), -1: the world picks one
+    int avoidVariant = -1;  // a variant not to pick (the one on screen when a world follows itself), -1: none
     float duration = 0;     // the song's length in seconds (0: unknown)
-    float remaining = 0;    // seconds of the song left when this look is handed over (a universe coming in mid-song)
+    float remaining = 0;    // seconds of the song left when this look is handed over (a world coming in mid-song)
     int difficulty = 2;     // the run's difficulty (DIFF_EASY 0, DIFF_NORMAL 1, DIFF_HARD 2, DIFF_EXPERT 3, DIFF_MASTER 4): the progression's pace
 };
 SongLook makeSongLook(const Footprint* fp, uint64_t seed); // fp null: no song (loading)
 
-// The pace of the progression universes (GIANT TREE, MEGACITY, LIBRARY...): they complete their scene in
+// The pace of the progression worlds (GIANT TREE, MEGACITY, LIBRARY...): they complete their scene in
 // linesPerMinute() lines per minute of song, so one song of normal play sees the whole journey whatever its length;
 // fewer on the easier difficulties (EASY, NORMAL, HARD, EXPERT), whose players clear fewer lines.
 constexpr float LINES_PER_MINUTE[4] = {10.f, 12.f, 15.f, 17.f};
 inline float linesPerMinute(int difficulty) { return LINES_PER_MINUTE[difficulty < 0 ? 0 : difficulty > 3 ? 3 : difficulty]; }
-// Their tables are tuned on this many lines (a 3:20 song); a universe scales its lines by SCENE_REF_LINES / sceneLines().
+// Their tables are tuned on this many lines (a 3:20 song); a world scales its lines by SCENE_REF_LINES / sceneLines().
 constexpr float SCENE_REF_LINES = 50.f;
 constexpr float SCENE_LINES_MIN = 20.f, SCENE_LINES_MAX = 100.f;
 // The lines a scene takes for the time left in the song (look.remaining, else its duration): linesPerMinute() x
@@ -132,12 +132,12 @@ constexpr float SCENE_LINES_MIN = 20.f, SCENE_LINES_MAX = 100.f;
 // the viewer). Test hooks: REFALL_SCENE_LINES=N forces N, REFALL_LINES_PER_MINUTE=R changes the pace.
 float sceneLinesFor(const SongLook& look);
 
-// How a universe looks from afar, used by the host to color transition fronts and to bridge very different
+// How a world looks from afar, used by the host to color transition fronts and to bridge very different
 // brightnesses (paper white vs CRT black). Linear RGB.
-// Declared once per universe: the transition library is driven only by this data (no code or tuning per pair of
-// universes, so any universe pairs with any other).
+// Declared once per world: the transition library is driven only by this data (no code or tuning per pair of
+// worlds, so any world pairs with any other).
 enum TransitionStyle : unsigned {
-    TS_REBUILD = 1u << 0, // the stack re-materializes row by row, then the world follows outward
+    TS_REBUILD = 1u << 0, // the stack re-materializes row by row, then the scene follows outward
     TS_RIPPLE = 1u << 1,  // a refracting ring from the board
     TS_INK = 1u << 2,     // an organic dissolve with inked / glowing edges
     TS_CURTAIN = 1u << 3, // the old world opens like curtains from the board's axis
@@ -149,21 +149,21 @@ struct TransitionHints {
     vec3 background{0.f};   // dominant backdrop color
     vec3 ink{1.f};          // the board's lines / blocks color (what the stack is drawn with)
     vec3 accent{1.f};       // a highlight color (glows, seals, phosphor)
-    bool light = false;     // a light universe (dark marks on a light ground)
-    unsigned styles = 0;    // TransitionStyle bits this universe likes to leave / enter by (0: no preference)
+    bool light = false;     // a light world (dark marks on a light ground)
+    unsigned styles = 0;    // TransitionStyle bits this world likes to leave / enter by (0: no preference)
 };
 
-// The bridge: the neutral state every universe can go to (when leaving) and come from (when entering), defined
-// by the host from both universes' hints: the world gone, the well and the stack left in a plain form, drawn in
-// `ink` over `color`. Both universes meet there, so any pair stitches without knowing each other.
+// The bridge: the neutral state every world can go to (when leaving) and come from (when entering), defined
+// by the host from both worlds' hints: the scene gone, the well and the stack left in a plain form, drawn in
+// `ink` over `color`. Both worlds meet there, so any pair stitches without knowing each other.
 struct Bridge {
-    vec3 color{0.f};   // linear RGB: the backdrop (a blend of both universes' backgrounds)
+    vec3 color{0.f};   // linear RGB: the backdrop (a blend of both worlds' backgrounds)
     vec3 ink{1.f};     // linear RGB: the stack's lines / fill
     float amount = 0;  // 0: fully itself .. 1: fully the bridge
-    bool entering = false; // false: leaving (the outgoing universe), true: entering (the incoming one)
+    bool entering = false; // false: leaving (the outgoing world), true: entering (the incoming one)
 };
 
-// Everything a universe needs to draw one frame.
+// Everything a world needs to draw one frame.
 struct Frame {
     const Game& game;
     const MusicState& music;
@@ -172,23 +172,23 @@ struct Frame {
     bool paused;                        // paused (or waiting for a song): the world holds still, dimmed
     bool dim;                           // dimmed without freezing (behind the game-over screen)
     float fade;                         // 0 black .. 1: startup fade in
-    const std::vector<HudText>& hud;    // HUD text, in the universe's own typography
+    const std::vector<HudText>& hud;    // HUD text, in the world's own typography
     const std::vector<HudRect>& panels; // rectangles under the HUD text (refall-scene's menu)
     // A break between songs: the game is hidden. Draw the world alone, as if there were no game: no well (its
     // walls, glass, back panel, grid, floor), no hold / next boxes, no bonus gauge, no HUD plates; only the HUD
     // text given in `hud` (the corner title). `game` is then a blank board. The host crossfades this frame with
     // the whole one, so it must keep the same world, camera and light.
     bool bare = false;
-    // The host captures the HUD's corner lines, big, for its title card (shown on black): a universe whose lettering
-    // adapts to the world behind it (dark ink where the world is light) letters them as over its darkest.
+    // The host captures the HUD's corner lines, big, for its title card (shown on black): a world whose lettering
+    // adapts to the scene behind it (dark ink where the scene is light) letters them as over its darkest.
     bool card = false;
-    // A universe lettered by the host (Universe::hostText): each HUD line's box as the host letters it (pixels,
-    // top-left origin: x0, y0, x1, y1), in `hud`'s order, for a world that makes room for the text.
+    // A world lettered by the host (World::hostText): each HUD line's box as the host letters it (pixels,
+    // top-left origin: x0, y0, x1, y1), in `hud`'s order, for a scene that makes room for the text.
     const std::vector<vec4>* hudBoxes = nullptr;
     // The scene's setup and teardown, around a song: `setup` rises 0 -> 1 from the black before a song (the world
     // appearing, alone, then the game coming in) and stays 1; `teardown` rises 0 -> 1 after a song (the game fading
     // away, then the world alone fading to black) and is 0 otherwise. The same values in the world-alone frame and in
-    // the whole one. A universe makes something happen in them (its scene assembling, coming to life, or settling
+    // the whole one. A world makes something happen in them (its scene assembling, coming to life, or settling
     // and going away) rather than standing still; they run on the break's clock (through its holds too: the world
     // alone, a song's outro), and time keeps passing in them.
     // Test hooks: REFALL_TEST_SETUP=x / REFALL_TEST_TEARDOWN=x force them (with REFALL_BARE=1 for the world alone).
@@ -198,27 +198,27 @@ struct Frame {
     const Game* live = nullptr;
 };
 
-class Universe {
+class World {
 public:
-    virtual ~Universe() = default;
+    virtual ~World() = default;
     // Creates the GL resources (the context is current). The destructor frees them.
     virtual bool init(int width, int height) = 0;
     virtual void resize(int width, int height) = 0;
-    // The song: before the first frame (seconds 0, instant), then for each new song played in this universe
-    // (seconds > 0: the universe performs its own change, e.g. its new colors fading in).
+    // The song: before the first frame (seconds 0, instant), then for each new song played in this world
+    // (seconds > 0: the world performs its own change, e.g. its new colors fading in).
     virtual void setSong(const SongLook& look, float seconds) = 0;
     // Song phase: scene level 0 calm, 1 mid, 2 peak, with that phase's energy. seconds <= 0.1: instant (first
-    // frame, viewer); else the universe performs its own in-universe transition, in about `seconds`. impact 0..1:
+    // frame, viewer); else the world performs its own transition, in about `seconds`. impact 0..1:
     // how strongly a rising change hits (1: into a DROP section; a chorus's peak less).
     virtual void setLevel(int level, float energy, float seconds, float impact) = 0;
     // The first downbeat of a DROP section (never of a chorus, however loud), on the beat itself (setLevel came ~0.5 s
-    // before): the universe's signature hit, 0..1. The section that follows should stay alive and punchy with the music.
+    // before): the world's signature hit, 0..1. The section that follows should stay alive and punchy with the music.
     virtual void drop(float strength) { (void)strength; }
     // The DROP section ends (MusicState::inDrop falls, DROP_OUT_LEAD before its last beat), whatever comes next: the
     // drop's look leaves.
     virtual void dropEnd() {}
-    // A copy played through unseen while the universe loads (Renderer::rehearse), before each of its drops, k = 0, 1...: a
-    // universe with several, each too long to be done with there, brings the kth on.
+    // A copy played through unseen while the world loads (Renderer::rehearse), before each of its drops, k = 0, 1...: a
+    // world with several, each too long to be done with there, brings the kth on.
     virtual void rehearseDrop(int k) { (void)k; }
     // There too, k = 0, 1... until it returns false: what comes rarely (an animal passing by, minutes into a song) shown at
     // once, for a few frames.
@@ -238,58 +238,58 @@ public:
     // the default is the layout's reference camera.
     virtual vec2 project(const vec3& p) const;
     virtual TransitionHints hints() const = 0;
-    // The HUD's lettering. A universe the host letters (hostText() true; see text.hpp) draws no HUD text itself:
+    // The HUD's lettering. A world the host letters (hostText() true; see text.hpp) draws no HUD text itself:
     // after render() the host letters each line of the frame's `hud` as hudLine styles it (its spans from h.text at
     // the size h.scale gives, its inks and effects, read every frame), at the line's anchor (ugl::hudLeft of its
     // width), and so is the title card, gliding from the middle into the very same lines. The default: a plain style.
     virtual bool hostText() const { return false; }
     virtual void hudLine(const HudText& h, text::Line& out);
-    // The unified HUD's inks for line h (read every frame, like hudLine). The default: a universe the host letters
+    // The unified HUD's inks for line h (read every frame, like hudLine). The default: a world the host letters
     // gives its hudLine's ink (as the pale or the deep one, by its lightness) and accent; one lettering its own HUD
-    // gives its hints(): its ink as the deep one on a light universe, its accent. In unified mode a universe
+    // gives its hints(): its ink as the deep one on a light world, its accent. In unified mode a world
     // lettering its own HUD is handed its lines with alpha 0 (their text and roles kept): it draws none.
     virtual HudInk hudInk(const HudText& h);
-    // Optional native exit / entrance: while a change of universe runs, the host calls setBridge every frame
-    // before render() (amount rises while leaving, falls while entering; 0 once it's over). A universe that
-    // supports it (returns true from bridgeable()) dissolves its own way toward the bridge: its world calms and
+    // Optional native exit / entrance: while a change of world runs, the host calls setBridge every frame
+    // before render() (amount rises while leaving, falls while entering; 0 once it's over). A world that
+    // supports it (returns true from bridgeable()) dissolves its own way toward the bridge: its scene calms and
     // fades to bridge.color, its stack turns to bridge.ink. Otherwise the host blends its frame toward the bridge.
     virtual bool bridgeable() const { return false; }
     virtual void setBridge(const Bridge& b) { (void)b; }
-    // Variants: every universe ships a few curated variants (palettes, materials... VECTOR's butterflies), listed in
+    // Variants: every world ships a few curated variants (palettes, materials... VECTOR's butterflies), listed in
     // its registry entry. setSong picks one from the SongLook (look.variant >= 0 forces it). The HUD shows
-    // "UNIVERSE · VARIANT", and hints() describes the active variant.
+    // "WORLD · VARIANT", and hints() describes the active variant.
     virtual int variant() const { return 0; }
     // Testing: force the next slow-motion / quad animation (index in its pool, -1 = random).
     virtual void forceFx(int slow, int quadClear) { (void)slow; (void)quadClear; }
-    // A world drawn at a share of the resolution (scalableWorld() true): its background in buffers of
-    // worldScale() of the frame's size, upscaled, the pieces, the well, the previews and the HUD drawn over it at the
+    // A scene drawn at a share of the resolution (scalableScene() true): made in buffers of
+    // sceneScale() of the frame's size, upscaled, the pieces, the well, the previews and the HUD drawn over it at the
     // full resolution, sharp. The web's adaptive resolution lowers it (to 0.35) where frames come late, instead of the
-    // whole page's; REFALL_WORLD_SCALE=x sets it natively (testing). A universe reads it in render() and resizes its
-    // world's buffers when it changed.
-    virtual bool scalableWorld() const { return false; }
-    void setWorldScale(float s) { worldScale_ = std::clamp(s, 0.2f, 1.f); }
-    float worldScale() const { return worldScale_; }
-    // A world drawn apart (splittableWorld() true), that may be spread over several frames (worldsplit.hpp), the pieces
+    // whole page's; REFALL_WORLD_SCALE=x sets it natively (testing). A world reads it in render() and resizes its
+    // scene's buffers when it changed.
+    virtual bool scalableScene() const { return false; }
+    void setSceneScale(float s) { sceneScale_ = std::clamp(s, 0.2f, 1.f); }
+    float sceneScale() const { return sceneScale_; }
+    // A scene drawn apart (splittableScene() true), that may be spread over several frames (scenesplit.hpp), the pieces
     // and the HUD still drawn at every frame: 1, whole at each, to 3 (a third of the frame rate). The web's adaptation
-    // raises it first where frames come late, before lowering the world's resolution; REFALL_SPLIT=n sets it natively
+    // raises it first where frames come late, before lowering the scene's resolution; REFALL_SPLIT=n sets it natively
     // (testing).
-    virtual bool splittableWorld() const { return false; }
-    void setWorldSplit(int n) { worldSplit_ = std::clamp(n, 1, 6); }
-    int worldSplit() const { return worldSplit_; }
-    // The host, before setSong: the lines this universe's scene takes from now on (sceneLinesFor). A new target
-    // (the next song in the same universe) applies from the lines played so far: what grew stays where it is.
+    virtual bool splittableScene() const { return false; }
+    void setSceneSplit(int n) { sceneSplit_ = std::clamp(n, 1, 6); }
+    int sceneSplit() const { return sceneSplit_; }
+    // The host, before setSong: the lines this world's scene takes from now on (sceneLinesFor). A new target
+    // (the next song in the same world) applies from the lines played so far: what grew stays where it is.
     void setSceneLines(float lines) { pendingScene_ = std::max(1.f, lines); }
 
 protected:
     int width_ = 1, height_ = 1;
-    int worldSplit_ = 1;
+    int sceneSplit_ = 1;
     bool splitAt_ = false;
-    float worldScale_ = 1.f, worldAt_ = 1.f; // (see scalableWorld; worldAt_: the share the world's buffers were made at)
-    // A world's height in pixels at its share of the resolution (resize(), recording that share), and whether render()
+    float sceneScale_ = 1.f, sceneAt_ = 1.f; // (see scalableScene; sceneAt_: the share the scene's buffers were made at)
+    // A scene's height in pixels at its share of the resolution (resize(), recording that share), and whether render()
     // must remake its buffers (the share changed since, or whether it is drawn over several frames)
-    int worldLines(int lines) { worldAt_ = worldScale_; splitAt_ = worldSplit_ > 1; return std::max(1, (int)std::lround(lines * worldScale_)); }
-    bool worldRescaled() const { return worldScale_ != worldAt_ || splitAt_ != (worldSplit_ > 1); }
-    // The lines cleared since this universe came in, for the universes that grow with the play: one coming in
+    int sceneHeight(int lines) { sceneAt_ = sceneScale_; splitAt_ = sceneSplit_ > 1; return std::max(1, (int)std::lround(lines * sceneScale_)); }
+    bool sceneRescaled() const { return sceneScale_ != sceneAt_ || splitAt_ != (sceneSplit_ > 1); }
+    // The lines cleared since this world came in, for the worlds that grow with the play: one coming in
     // mid-game starts small and grows with the lines played in it; a new game starts it again from nothing.
     // (Test hook: REFALL_LINES_HERE=N holds it at N whatever the game does: exact stills of a stage.)
     int linesHere(const Game& g) {

@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universes/gianttree/shaders.hpp"
+#include "worlds/gianttree/shaders.hpp"
 
 class LeafFlight {
 public:

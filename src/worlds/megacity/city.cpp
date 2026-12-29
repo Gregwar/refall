@@ -16,7 +16,7 @@
 #include <cmath>
 #include <numeric>
 
-#include "universes/megacity/megacity.hpp"
+#include "worlds/megacity/megacity.hpp"
 
 namespace {
 

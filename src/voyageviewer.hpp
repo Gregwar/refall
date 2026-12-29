@@ -1,7 +1,7 @@
 #pragma once
-// refall-voyage-viewer: a campaign reviewed with the game playing itself. The app plays each song in its universe (the
+// refall-voyage-viewer: a campaign reviewed with the game playing itself. The app plays each song in its world (the
 // computer clearing lines); this is the overlay over it, drawn with the menu's painter: a strip of the campaign's songs
-// by stage (each card the universe in miniature, the song's YouTube thumbnail, its title, universe and velocity), the
+// by stage (each card the world in miniature, the song's YouTube thumbnail, its title, world and velocity), the
 // current song's timeline (its sections, scene levels, the playhead), and the tour that plays each section of a song a
 // few seconds, then moves on to the next song.
 #include <condition_variable>

@@ -7,11 +7,11 @@
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class FluoUniverse : public Universe {
+class FluoWorld : public World {
 public:
-    ~FluoUniverse() override;
+    ~FluoWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

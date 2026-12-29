@@ -31,7 +31,7 @@
 //
 // Layout contract: the well, the blocks and the HUD are drawn through a flat orthographic view at the reference
 // camera's scale on the board plane, and never move; only the world behind them has its own moving camera.
-#include "universes/sonar/sonar.hpp"
+#include "worlds/sonar/sonar.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -40,18 +40,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/sonar/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/sonar/shaders.hpp"
 
 namespace {
 
 // Tenor Sans (capitals, numbers) and Cormorant Garamond Italic (the song, the notices), SIL Open Font License,
 // see OFL-TenorSans.txt and OFL-CormorantGaramond.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/sonar/TenorSans-Regular.ttf.inc"
+#include "worlds/sonar/TenorSans-Regular.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/sonar/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/sonar/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = sonar_shaders;
@@ -121,7 +121,7 @@ void instVao(GLuint quad, GLuint& vao, GLuint& vbo, int n, size_t stride) {
 // Setup
 // =====================================================================================================
 
-bool SonarUniverse::init(int width, int height) {
+bool SonarWorld::init(int width, int height) {
     using shaders::withCommon;
     progWater_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::WATER_FS, true).c_str(), "sonar water");
     progMesh_ = ugl::program(shaders::MESH_VS, withCommon(shaders::MESH_FS, true).c_str(), "sonar world");
@@ -198,7 +198,7 @@ bool SonarUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void SonarUniverse::resize(int width, int height) {
+void SonarWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -213,7 +213,7 @@ void SonarUniverse::resize(int width, int height) {
     bloomB_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
 }
 
-SonarUniverse::~SonarUniverse() {
+SonarWorld::~SonarWorld() {
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progWater_, progMesh_, progSnow_, progWell_, progPiece_, progMote_, progDown_, progBlur_, progFinal_, progShape_, progFish_})
         glDeleteProgram(p);
@@ -227,7 +227,7 @@ SonarUniverse::~SonarUniverse() {
 
 // The glide along the loop: the speed follows its target through a critically damped spring (it eases up and down
 // over a couple of seconds, never a jerk), and the path parameter integrates it (never a jump).
-void SonarUniverse::updateCamera(float wdt, float targetSpeed, float dt) {
+void SonarWorld::updateCamera(float wdt, float targetSpeed, float dt) {
     const float w = 1.6f;
     if (dt > 0.f) {
         const float a = w * w * (targetSpeed - speed_) - 2.f * w * speedV_;
@@ -253,7 +253,7 @@ void SonarUniverse::updateCamera(float wdt, float targetSpeed, float dt) {
     wvp_ = mat4::perspective(FOV_Y * PI / 180.f, aspect, 0.3f, 260.f) * mat4::lookAt(camPos_, camPos_ + camF_, up);
 }
 
-bool SonarUniverse::toNdc(const vec3& p, vec2& ndc, float& depth) const {
+bool SonarWorld::toNdc(const vec3& p, vec2& ndc, float& depth) const {
     const vec4 c = wvp_ * vec4(p, 1.f);
     if (c.w < 0.3f) return false;
     ndc = vec2{c.x / c.w, c.y / c.w};
@@ -261,7 +261,7 @@ bool SonarUniverse::toNdc(const vec3& p, vec2& ndc, float& depth) const {
     return true;
 }
 
-bool SonarUniverse::toBoard(const vec3& p, vec2& board) const {
+bool SonarWorld::toBoard(const vec3& p, vec2& board) const {
     vec2 n;
     float d;
     if (!toNdc(p, n, d)) return false;
@@ -269,7 +269,7 @@ bool SonarUniverse::toBoard(const vec3& p, vec2& board) const {
     return true;
 }
 
-bool SonarUniverse::seabedAt(float nx, float ny, vec3& hit) const {
+bool SonarWorld::seabedAt(float nx, float ny, vec3& hit) const {
     const float aspect = (float)width_ / height_;
     const vec3 d = normalize(camF_ + camR_ * (nx * wTan_ * aspect) + camU_ * (ny * wTan_));
     float prev = 0.5f;
@@ -291,7 +291,7 @@ bool SonarUniverse::seabedAt(float nx, float ny, vec3& hit) const {
     return false;
 }
 
-void SonarUniverse::ping(const vec3& p, float strength, float reach) {
+void SonarWorld::ping(const vec3& p, float strength, float reach) {
     Ping& q = pings_[pingNext_];
     pingNext_ = (pingNext_ + 1) % 8;
     q.p = p;
@@ -302,7 +302,7 @@ void SonarUniverse::ping(const vec3& p, float strength, float reach) {
 
 // A ping on one side of the screen (-1 left, 1 right), outside the well: a building in view (the city with some
 // chance), a rock or the wreck, or a point of the seabed.
-void SonarUniverse::pingSomewhere(int side, float strength, float reach, int maxLayer, float cityChance) {
+void SonarWorld::pingSomewhere(int side, float strength, float reach, int maxLayer, float cityChance) {
     using namespace sonar_scene;
     const float wellN = 5.4f / viewH_.x;
     const bool city = maxLayer >= 2 && rng_.chance(cityChance);
@@ -340,7 +340,7 @@ void SonarUniverse::pingSomewhere(int side, float strength, float reach, int max
 
 // Charts a spot in view on one side (a point of the seabed, now and then a building) after `delay` seconds;
 // returns its index in charts_ (-1 if none could be found or the chart is full).
-int SonarUniverse::chartSpot(int side, float delay) {
+int SonarWorld::chartSpot(int side, float delay) {
     using namespace sonar_scene;
     if (charts_.size() >= 64) return -1;
     const float wellN = 5.4f / viewH_.x;
@@ -388,7 +388,7 @@ int SonarUniverse::chartSpot(int side, float delay) {
 // across the glide's path at its own slow pace, turning gently; its fish keep loose places around it, each with
 // its own slow sway and tail beat. A school the camera has passed (or that has lived its time) leaves, another is
 // born ahead.
-void SonarUniverse::updateFish(float wdt) {
+void SonarWorld::updateFish(float wdt) {
     for (School& sc : schools_) {
         sc.age += wdt;
         sc.turn += wdt * 0.35f;
@@ -458,7 +458,7 @@ void SonarUniverse::updateFish(float wdt) {
 // Song, level
 // =====================================================================================================
 
-void SonarUniverse::setSong(const SongLook& t, float seconds) {
+void SonarWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -508,7 +508,7 @@ void SonarUniverse::setSong(const SongLook& t, float seconds) {
     chartCount_ = 0;
 }
 
-void SonarUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void SonarWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     (void)energy;
     (void)impact;
@@ -527,14 +527,14 @@ void SonarUniverse::setLevel(int level, float energy, float seconds, float impac
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 3.f, 6.f);
 }
 
-void SonarUniverse::refresh(float strength) {
+void SonarWorld::refresh(float strength) {
     // a new section inside the same level: one echo from the city, the other side
     if (strength > 0.2f) pingSomewhere(-pingSide_, 0.7f, 5.5f, 2, 1.f);
 }
 
-vec2 SonarUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 SonarWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints SonarUniverse::hints() const {
+TransitionHints SonarWorld::hints() const {
     TransitionHints h;
     h.background = lerp(waterTop_, waterLow_, 0.6f);
     h.light = false;
@@ -548,7 +548,7 @@ TransitionHints SonarUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void SonarUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void SonarWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::HardDrop: {
         // a faint glint of light at the contact, under the piece
@@ -657,12 +657,12 @@ void SonarUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void SonarUniverse::addCell(float x, float y, float half, int kind, const vec3& col, float alpha, float flash, float prog, float seed) {
+void SonarWorld::addCell(float x, float y, float half, int kind, const vec3& col, float alpha, float flash, float prog, float seed) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)kind}, {col.x, col.y, col.z, alpha}, {flash, prog, 1.f, seed}});
 }
 
-void SonarUniverse::buildBoard(const Game& g) {
+void SonarWorld::buildBoard(const Game& g) {
     // the ghost: the blocks' edges where the piece will land
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -733,7 +733,7 @@ void SonarUniverse::buildBoard(const Game& g) {
     }
 }
 
-void SonarUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
+void SonarWorld::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
     if (!count) return;
     glUseProgram(prog);
     setMat(prog, "uVP", vp_);
@@ -747,7 +747,7 @@ void SonarUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* da
 // Text and the HUD
 // =====================================================================================================
 
-void SonarUniverse::flushShapes() {
+void SonarWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -758,7 +758,7 @@ void SonarUniverse::flushShapes() {
     shapes_.clear();
 }
 
-void SonarUniverse::drawHud(const std::vector<HudRect>& panels) {
+void SonarWorld::drawHud(const std::vector<HudRect>& panels) {
     // the panels on a soft halo of the dark water; the accent is the echo
     const vec3 halo = ugl::toSrgb(waterLow_) * 0.6f;
     const vec3 accent = lerp(ugl::toSrgb(echo_), vec3(1.f), 0.2f);
@@ -776,7 +776,7 @@ void SonarUniverse::drawHud(const std::vector<HudRect>& panels) {
 
 
 // A fine line in pixels (top-left origin), feathered by a pixel on both sides.
-void SonarUniverse::line(float x0, float y0, float x1, float y1, float w, const vec3& c, float a) {
+void SonarWorld::line(float x0, float y0, float x1, float y1, float w, const vec3& c, float a) {
     float dx = x1 - x0, dy = y1 - y0;
     const float l = std::sqrt(dx * dx + dy * dy);
     if (l < 1e-3f || a <= 0.002f) return;
@@ -797,7 +797,7 @@ void SonarUniverse::line(float x0, float y0, float x1, float y1, float w, const 
 // The wireframe submarine above the corner lettering: a side view of a long hull (blunt bow to the right, the
 // stern tapering to its cruciform fins and screw), its sail and masts, its longitudinal lines and ribs in a fine
 // pale ink. A sonar sweep runs along it on the beat grid, in the echo's color.
-void SonarUniverse::drawSub(const Frame& f) {
+void SonarWorld::drawSub(const Frame& f) {
     if (width_ < height_) return; // (upright: the lettering is close under the well, the submarine would run behind it)
     const float H = (float)height_;
     float bottom = 0.885f * H, left = 0.031f * H;
@@ -805,7 +805,7 @@ void SonarUniverse::drawSub(const Frame& f) {
         float top = 1e9f;
         for (size_t i = 0; i < f.hud.size(); i++) {
             const HudText& t = f.hud[i];
-            if ((t.role == HUD_SECTION || t.role == HUD_UNIVERSE) && t.x >= 0.f && t.y > 0.55f * H) {
+            if ((t.role == HUD_SECTION || t.role == HUD_WORLD) && t.x >= 0.f && t.y > 0.55f * H) {
                 top = std::min(top, (*f.hudBoxes)[i].y);
                 left = (*f.hudBoxes)[i].x;
             }
@@ -904,7 +904,7 @@ void SonarUniverse::drawSub(const Frame& f) {
 // The lettering, by the host (text.hpp): Tenor Sans in widely spaced capitals for the names, the numbers and the
 // celebrations, Cormorant Garamond Italic for the song and the notices; pale ink on a soft halo of the dark water,
 // the accent the echo.
-void SonarUniverse::hudLine(const HudText& h, text::Line& out) {
+void SonarWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const vec3 ink = vec3(0.78f, 0.81f, 0.84f), halo = ugl::toSrgb(waterLow_) * 0.6f;
     const vec3 accent = lerp(ugl::toSrgb(echo_), vec3(1.f), 0.2f);
@@ -918,7 +918,7 @@ void SonarUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(caps, text::upper(h.text), base * 0.74f, base * 0.36f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.06f); break;
+    case HUD_WORLD: put(caps, text::upper(h.text), base * 0.74f, base * 0.36f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.06f); break;
     case HUD_SECTION: put(caps, text::upper(h.text), base * 0.82f, base * 0.4f, accent, 0.3f + h.alpha * 1.7f, -base * 0.04f); break;
     case HUD_TITLE: put(it, h.text, base * 1.16f, base * 0.02f, ink, h.alpha * 1.3f, -base * 0.12f); break;
     case HUD_INFO: put(caps, text::upper(h.text), base * 0.66f, base * 0.28f, ink, saturate(alpha * 1.2f) * 0.72f); break;
@@ -948,7 +948,7 @@ void SonarUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void SonarUniverse::setWorldUniforms(GLuint prog) {
+void SonarWorld::setWorldUniforms(GLuint prog) {
     float pv[32], ps[16];
     for (int i = 0; i < 8; i++) {
         const Ping& p = pings_[i];
@@ -971,7 +971,7 @@ void SonarUniverse::setWorldUniforms(GLuint prog) {
     set1f(prog, "uSeed", seedF_);
 }
 
-void SonarUniverse::render(const Frame& f, GLuint fbo) {
+void SonarWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1276,10 +1276,10 @@ void SonarUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_sonar() {
-    static const UniverseEntry e{
+const WorldEntry& world_sonar() {
+    static const WorldEntry e{
         "SONAR", "a dark sea where shapes glow up from the black as echoes return; each cleared row charts the seabed",
-        [] { return std::unique_ptr<Universe>(new SonarUniverse()); },
+        [] { return std::unique_ptr<World>(new SonarWorld()); },
         // A dark, calm world: fits most songs, a little more the darker, bass-heavy ones.
         [](const SongLook& l) { return 0.8f + 0.2f * (1.f - l.brightness) + 0.1f * l.bassWeight; },
         [] {

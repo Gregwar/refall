@@ -3,11 +3,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class CityUniverse : public Universe {
+class CityWorld : public World {
 public:
-    ~CityUniverse() override;
+    ~CityWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -21,7 +21,7 @@ public:
     void render(const Frame& f, GLuint fbo) override;
     TransitionHints hints() const override;
     HudInk hudInk(const HudText& h) override;
-    bool scalableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }

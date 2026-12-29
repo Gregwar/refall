@@ -21,7 +21,7 @@
 // map is one full-screen pass sampling it with a B-spline.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI).
-#include "universes/topography/topography.hpp"
+#include "worlds/topography/topography.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -31,18 +31,18 @@
 #include <queue>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/topography/shaders.hpp"
-#include "universes/topography/sheets.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/topography/shaders.hpp"
+#include "worlds/topography/sheets.hpp"
 
 namespace {
 
 // Barlow (Italic for names, Medium for labels and numbers), SIL Open Font License, see OFL-Barlow.txt.
 const unsigned char FONT_ITALIC[] = {
-#include "universes/topography/Barlow-Italic.ttf.inc"
+#include "worlds/topography/Barlow-Italic.ttf.inc"
 };
 const unsigned char FONT_ROMAN[] = {
-#include "universes/topography/Barlow-Medium.ttf.inc"
+#include "worlds/topography/Barlow-Medium.ttf.inc"
 };
 
 namespace shaders = topography_shaders;
@@ -88,7 +88,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = TopographyUniverse::Palette;
+using Palette = TopographyWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -196,7 +196,7 @@ constexpr float POND_MIN = 0.35f;   // the depth of a hollow that holds a pond i
 // Setup
 // =====================================================================================================
 
-bool TopographyUniverse::init(int width, int height) {
+bool TopographyWorld::init(int width, int height) {
     progMap_ = ugl::program(ugl::FULLSCREEN_VS, shaders::MAP_FS, "topography map");
     progCell_ = ugl::program(shaders::CELL_VS, shaders::CELL_FS, "topography cell");
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "topography shape");
@@ -242,7 +242,7 @@ bool TopographyUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void TopographyUniverse::resize(int width, int height) {
+void TopographyWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -255,7 +255,7 @@ void TopographyUniverse::resize(int width, int height) {
     buildGrid();
 }
 
-TopographyUniverse::~TopographyUniverse() {
+TopographyWorld::~TopographyWorld() {
     sceneT_.destroy();
     for (GLuint p : {progMap_, progCell_, progShape_, progPost_}) glDeleteProgram(p);
     for (GLuint v : {cellVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
@@ -267,7 +267,7 @@ TopographyUniverse::~TopographyUniverse() {
 // The terrain grid
 // =====================================================================================================
 
-void TopographyUniverse::buildGrid() {
+void TopographyWorld::buildGrid() {
     gx0_ = viewC_.x - viewH_.x - 1.f;
     gy0_ = viewC_.y - viewH_.y - 1.f;
     gw_ = (int)std::ceil(2.f * (viewH_.x + 1.f) / gs_) + 1;
@@ -287,7 +287,7 @@ void TopographyUniverse::buildGrid() {
 
 // The ground of the sheet, from the song's seed: rolling hills in the outer margins, gentler beside the well and
 // under the HUD columns, the well a shallow valley; woodland patches on the low, gentle ground.
-void TopographyUniverse::buildGround() {
+void TopographyWorld::buildGround() {
     if (gw_ <= 0) return;
     nC_.clear(); // everything afresh
     evolveGround();
@@ -313,12 +313,12 @@ void TopographyUniverse::buildGround() {
 }
 
 // Where a spot height may stand: the outer margins, clear of the HUD's corners.
-bool TopographyUniverse::spotFree(float x, float y) const {
+bool TopographyWorld::spotFree(float x, float y) const {
     if (std::fabs(x) < 13.f || std::fabs(x) > viewH_.x - 1.5f || y < -8.f || y > viewC_.y + viewH_.y - 3.f) return false;
     return !(x < -9.f && (y > viewC_.y + 5.5f || y < -6.f));
 }
 
-void TopographyUniverse::evolveGround() {
+void TopographyWorld::evolveGround() {
     if (gw_ <= 0) return;
     const uint64_t s = seed_ * 31 + 7;
     const float t = evo_;
@@ -362,7 +362,7 @@ void TopographyUniverse::evolveGround() {
     }
 }
 
-void TopographyUniverse::splat(std::vector<float>& f, float x, float y, float v) {
+void TopographyWorld::splat(std::vector<float>& f, float x, float y, float v) {
     const int i = (int)std::floor(x), j = (int)std::floor(y);
     if (i < 0 || j < 0 || i >= gw_ - 1 || j >= gh_ - 1) return;
     const float fx = x - i, fy = y - j;
@@ -374,7 +374,7 @@ void TopographyUniverse::splat(std::vector<float>& f, float x, float y, float v)
     r1[1] += v * fx * fy;
 }
 
-void TopographyUniverse::shower(float x, float y, float r, float amt, float life) {
+void TopographyWorld::shower(float x, float y, float r, float amt, float life) {
     if (showers_.size() > 24) showers_.erase(showers_.begin());
     showers_.push_back({x, y, r, 0.f, life, amt});
 }
@@ -382,7 +382,7 @@ void TopographyUniverse::shower(float x, float y, float r, float amt, float life
 // The drainage network, from the terrain shown: every node drains to its steepest lower neighbour, the rain
 // (a drizzle everywhere, more under the showers) gathers downstream; the runoff carves its beds (stream power,
 // kept for the whole song, gentler inside the well).
-void TopographyUniverse::drainage(float interval) {
+void TopographyWorld::drainage(float interval) {
     const int n = cw_ * ch_;
     if (n <= 0) return;
     const float cs = gs_ * 2.f;
@@ -474,7 +474,7 @@ void TopographyUniverse::drainage(float interval) {
 }
 
 // The HUD's text and the previews, as boxes in pixels (padded): the map fades behind them.
-void TopographyUniverse::buildHudRects(const Frame& f, const std::vector<HudText>& hud, bool bare) {
+void TopographyWorld::buildHudRects(const Frame& f, const std::vector<HudText>& hud, bool bare) {
     hudRects_.clear();
     auto add = [&](float x0, float y0, float x1, float y1) {
         if (hudRects_.size() / 4 >= 40) return;
@@ -496,7 +496,7 @@ void TopographyUniverse::buildHudRects(const Frame& f, const std::vector<HudText
     for (int i = 0; i < 3; i++) piece(layout::nextCenter(i), layout::previewScale(i));
 }
 
-float TopographyUniverse::waterPercentile(float p) {
+float TopographyWorld::waterPercentile(float p) {
     if (sorted_.empty()) return -99.f;
     if (p <= 0.f) return sorted_.front() - 1.f + p * 10.f;
     if (p >= 1.f) return sorted_.back() + 1.5f;
@@ -505,7 +505,7 @@ float TopographyUniverse::waterPercentile(float p) {
     return lerpf(sorted_[i], sorted_[std::min(i + 1, sorted_.size() - 1)], f - i);
 }
 
-void TopographyUniverse::updateTerrain(const Game& game, float dt, float wdt, bool bare) {
+void TopographyWorld::updateTerrain(const Game& game, float dt, float wdt, bool bare) {
     // The ground drifts on.
     {
         evo_ += wdt * 1.05f;
@@ -635,7 +635,7 @@ void TopographyUniverse::updateTerrain(const Game& game, float dt, float wdt, bo
 // Song, level
 // =====================================================================================================
 
-void TopographyUniverse::setSong(const SongLook& t, float seconds) {
+void TopographyWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -663,24 +663,24 @@ void TopographyUniverse::setSong(const SongLook& t, float seconds) {
 }
 
 // The map keeps its regime through every phase, whatever the scene's level.
-void TopographyUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void TopographyWorld::setLevel(int level, float energy, float seconds, float impact) {
     energy_ = energy;
     (void)level;
     (void)seconds;
     (void)impact;
 }
 
-void TopographyUniverse::refresh(float strength) {
+void TopographyWorld::refresh(float strength) {
     // a shower over one side of the sheet
     const float side = rng_.chance(0.5f) ? -1.f : 1.f;
     shower(side * rng_.range(13.f, 18.f), rng_.range(-6.f, 8.f), 4.f + 2.f * strength, 1.5f + 2.f * strength);
 }
 
-void TopographyUniverse::levelUp() { shower(rng_.chance(0.5f) ? -15.f : 15.f, rng_.range(-5.f, 7.f), 5.f, 2.5f); }
+void TopographyWorld::levelUp() { shower(rng_.chance(0.5f) ? -15.f : 15.f, rng_.range(-5.f, 7.f), 5.f, 2.5f); }
 
-vec2 TopographyUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 TopographyWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints TopographyUniverse::hints() const {
+TransitionHints TopographyWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = p.paper;
@@ -696,8 +696,8 @@ TransitionHints TopographyUniverse::hints() const {
 // =====================================================================================================
 
 // Keeps one id per locked piece (so two pieces of the same type side by side stay two shapes); when the board was
-// changed behind our back (a new universe mid-game), the ids are rebuilt from runs of the same type.
-void TopographyUniverse::syncIds(const Game& g) {
+// changed behind our back (a new world mid-game), the ids are rebuilt from runs of the same type.
+void TopographyWorld::syncIds(const Game& g) {
     bool ok = true;
     for (int y = 0; y < Game::H && ok; y++)
         for (int x = 0; x < Game::W; x++)
@@ -728,7 +728,7 @@ void TopographyUniverse::syncIds(const Game& g) {
         }
 }
 
-void TopographyUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void TopographyWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock: {
         const int id = nextId_++;
@@ -810,14 +810,14 @@ void TopographyUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void TopographyUniverse::cell(float x, float y, float half, int mask, const vec3& fill, float alpha, int kind, float inset,
+void TopographyWorld::cell(float x, float y, float half, int mask, const vec3& fill, float alpha, int kind, float inset,
                               float formA, float shrink, const vec3& line) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {fill.x, fill.y, fill.z, alpha}, {(float)kind, inset, formA, shrink},
                       {line.x, line.y, line.z, 0.f}});
 }
 
-void TopographyUniverse::buildBoard(const Game& g) {
+void TopographyWorld::buildBoard(const Game& g) {
     auto lineOf = [&](const vec3& c) { return pal_.dark > 0.5f ? c * 0.42f : c * 0.5f; };
     auto pieceCol = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
     // the mask of a cell's same-piece neighbors (bits: left right down up, down-left down-right up-left up-right;
@@ -929,7 +929,7 @@ void TopographyUniverse::buildBoard(const Game& g) {
 // =====================================================================================================
 
 // The HUD's panels (its lettering: hudLine below).
-void TopographyUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void TopographyWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     if (!panels.empty()) {
         std::vector<float> v;
         for (const HudRect& r : panels) {
@@ -953,7 +953,7 @@ void TopographyUniverse::drawHud(const std::vector<HudText>& hud, const std::vec
 // contours by a crisp rim of paper; toward the bridge the ink and the paper turn to the bridge's. The scene is
 // linear (the post's gamma): the HUD, lettered over the post, takes `lin`, the color as it reaches the screen with
 // the post's fade and dim on it; the spot heights, in the scene, the colors as they are.
-text::Look TopographyUniverse::paperLook(bool screen) const {
+text::Look TopographyWorld::paperLook(bool screen) const {
     text::Look k;
     const vec3 paper = lerp(pal_.paper, bridge_.color, smoothstepf(0.3f, 0.95f, bridge_.amount));
     k.outline = screen ? lin(paper) : paper;
@@ -962,14 +962,14 @@ text::Look TopographyUniverse::paperLook(bool screen) const {
     return k;
 }
 
-vec3 TopographyUniverse::lin(const vec3& c) const {
+vec3 TopographyWorld::lin(const vec3& c) const {
     return ugl::toSrgb(c * ((1.f - dimT_ * 0.5f) * fade_));
 }
 
 // The HUD in TOPOGRAPHY's lettering, by the host (text.hpp): a map's. Barlow italic for names (the song, the sheet,
 // like the names of waters), small spaced capitals for labels and the section (like the names of regions), the
 // numbers upright.
-void TopographyUniverse::hudLine(const HudText& h, text::Line& out) {
+void TopographyWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const float b = smoothstepf(0.3f, 0.95f, bridge_.amount);
     const vec3 ink = lin(lerp(pal_.ink, bridge_.ink, b)), accent = lin(lerp(pal_.accent, bridge_.ink, b));
@@ -982,9 +982,9 @@ void TopographyUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.25f, vsz = base * 0.62f, a = saturate(0.35f + h.alpha * 1.6f);
         put(it, text::titleCase(name), sz, 0.f, ink, a, -base * 0.1f);
         if (!var.empty()) {
@@ -1021,7 +1021,7 @@ void TopographyUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void TopographyUniverse::render(const Frame& f, GLuint fbo) {
+void TopographyWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1196,10 +1196,10 @@ void TopographyUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_topography() {
-    static const UniverseEntry e{
+const WorldEntry& world_topography() {
+    static const WorldEntry e{
         "TOPOGRAPHY", "a contour map whose terrain is the stack, rain carving it; in the drop its contours leave the table as sheets of card",
-        [] { return std::unique_ptr<Universe>(new TopographyUniverse()); },
+        [] { return std::unique_ptr<World>(new TopographyWorld()); },
         // Songs with a build and a drop suit it best; it fits most songs.
         [](const SongLook& l) { return 0.75f + 0.3f * l.dynamics + 0.15f * (1.f - l.airWeight); },
         [] {

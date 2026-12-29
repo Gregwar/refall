@@ -29,7 +29,7 @@
 // instanced domes (a few hundred), a 400 x 225 mist grid on the CPU, one full-screen pass for the pane.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/rainy/rainy.hpp"
+#include "worlds/rainy/rainy.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -37,17 +37,17 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/rainy/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/rainy/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Josefin Sans (Light: the labels, the song; Regular: the numbers), SIL Open Font License, see OFL-JosefinSans.txt.
 const unsigned char FONT_LIGHT[] = {
-#include "universes/rainy/JosefinSans-Light.ttf.inc"
+#include "worlds/rainy/JosefinSans-Light.ttf.inc"
 };
 const unsigned char FONT_REG[] = {
-#include "universes/rainy/JosefinSans-Regular.ttf.inc"
+#include "worlds/rainy/JosefinSans-Regular.ttf.inc"
 };
 
 namespace shaders = rainy_shaders;
@@ -111,7 +111,7 @@ constexpr float MULLION = 5.17f, MULLION_HW = 0.13f, RAIL = -10.02f;
 // Setup
 // =====================================================================================================
 
-bool RainyUniverse::init(int width, int height) {
+bool RainyWorld::init(int width, int height) {
     using shaders::withCommon;
     progSky_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::SKY_FS).c_str(), "rainy sky");
     progBokeh_ = ugl::program(shaders::BOKEH_VS, withCommon(shaders::BOKEH_FS).c_str(), "rainy bokeh");
@@ -175,7 +175,7 @@ bool RainyUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void RainyUniverse::resize(int width, int height) {
+void RainyWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -198,7 +198,7 @@ void RainyUniverse::resize(int width, int height) {
     planCity();
 }
 
-RainyUniverse::~RainyUniverse() {
+RainyWorld::~RainyWorld() {
     for (ugl::Target* t : {&cityT_, &blurA_, &blurB_, &waterT_, &sceneT_, &brokenT_}) t->destroy();
     for (GLuint p : {progSky_, progBokeh_, progBlur_, progWater_, progGlass_, progCell_, progFinal_, progShape_, progBroken_, progShard_})
         glDeleteProgram(p);
@@ -213,7 +213,7 @@ RainyUniverse::~RainyUniverse() {
 
 // The city of this song, out of focus: far lights (small discs, most of them low, where the streets are), a few
 // near ones (big and dim), some up high (towers), cars drifting along a street far below.
-void RainyUniverse::planCity() {
+void RainyWorld::planCity() {
     lights_.clear();
     Rng r(seed_ ^ 0xB0E4ull);
     const float X = viewH_.x + 1.5f;
@@ -272,12 +272,12 @@ void RainyUniverse::planCity() {
     }
 }
 
-vec3 RainyUniverse::sky(int i) const {
+vec3 RainyWorld::sky(int i) const {
     const VariantDef& V = VARIANTS[variant_];
     return lin(i == 0 ? V.skyTop : V.skyLow);
 }
 
-vec3 RainyUniverse::lamp(int i) const {
+vec3 RainyWorld::lamp(int i) const {
     const VariantDef& V = VARIANTS[variant_];
     return mixDisplay(V.lamp[i & 3], V.dropLamp[i & 3], dev_);
 }
@@ -287,9 +287,9 @@ vec3 RainyUniverse::lamp(int i) const {
 constexpr float FADE_SECONDS = 0.35f;
 
 // The pieces' hues: the same all along, the drop included.
-vec3 RainyUniverse::tint(int i) const { return lin(VARIANTS[variant_].piece[std::clamp(i, 0, 6)]); }
+vec3 RainyWorld::tint(int i) const { return lin(VARIANTS[variant_].piece[std::clamp(i, 0, 6)]); }
 
-vec3 RainyUniverse::accent() const {
+vec3 RainyWorld::accent() const {
     const VariantDef& V = VARIANTS[variant_];
     return mixDisplay(V.accent, V.dropLamp[0], dev_);
 }
@@ -298,7 +298,7 @@ vec3 RainyUniverse::accent() const {
 // Song, level
 // =====================================================================================================
 
-void RainyUniverse::setSong(const SongLook& t, float seconds) {
+void RainyWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -320,7 +320,7 @@ void RainyUniverse::setSong(const SongLook& t, float seconds) {
         for (Light& l : lights_) l.on = l.onTo;
 }
 
-void RainyUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void RainyWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -341,7 +341,7 @@ void RainyUniverse::setLevel(int level, float energy, float seconds, float impac
 
 // A peak's first downbeat (a chorus's too): every hanging drop lets go. The city's colors shift in a DROP section only,
 // see render.
-void RainyUniverse::drop(float strength) {
+void RainyWorld::drop(float strength) {
     (void)strength;
     for (Drop& d : drops_)
         if (d.st == STUCK && d.r > 0.17f) { d.st = RUN; d.vy = 0.5f; }
@@ -349,7 +349,7 @@ void RainyUniverse::drop(float strength) {
 }
 
 // A new section: a few of the city's lights go out and others come on.
-void RainyUniverse::refresh(float strength) {
+void RainyWorld::refresh(float strength) {
     const int n = 3 + (int)(5 * strength);
     for (int i = 0; i < n && !lights_.empty(); i++) {
         Light& l = lights_[(size_t)rng_.irange(0, (int)lights_.size() - 1)];
@@ -357,11 +357,11 @@ void RainyUniverse::refresh(float strength) {
     }
 }
 
-void RainyUniverse::levelUp() { releaseRuns(4, true); }
+void RainyWorld::levelUp() { releaseRuns(4, true); }
 
-vec2 RainyUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 RainyWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints RainyUniverse::hints() const {
+TransitionHints RainyWorld::hints() const {
     TransitionHints h;
     h.background = lerp(sky(0), sky(1), 0.6f);
     h.light = false;
@@ -379,11 +379,11 @@ TransitionHints RainyUniverse::hints() const {
 
 // Keeps the pieces' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
 // A piece's own place in the pattern of the beads of rain on the pieces.
-vec2 RainyUniverse::pieceShift(int id) {
+vec2 RainyWorld::pieceShift(int id) {
     return {(float)((id * 37) % 97) * 1.7f, (float)((id * 53) % 89) * 1.3f};
 }
 
-void RainyUniverse::syncIds(const Game& g) {
+void RainyWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -418,7 +418,7 @@ void RainyUniverse::syncIds(const Game& g) {
         }
 }
 
-void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void RainyWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     // a melting tile's neighbour mask (the shader's bits), among the cells melting with it (rows: the cleared rows,
     // null: the whole board)
@@ -558,15 +558,15 @@ void RainyUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // The water on the glass
 // =====================================================================================================
 
-bool RainyUniverse::occupied(const Game& g, int cx, int cy) const {
+bool RainyWorld::occupied(const Game& g, int cx, int cy) const {
     if (cx < 0 || cx >= Game::W || cy < 0) return false;
     if (cy >= Game::H) return true;
     return g.cell(cx, cy).type >= 0;
 }
 
 // The HUD's places in board space (x0, y0, x1, y1): the two columns, the top left corner (the song), the bottom left
-// corner (the section, the universe).
-float RainyUniverse::hudBox(int b, int k) const {
+// corner (the section, the world).
+float RainyWorld::hudBox(int b, int k) const {
     const float left = viewC_.x - viewH_.x, bottom = viewC_.y - viewH_.y, top = viewC_.y + viewH_.y;
     const float boxes[4][4] = {
         {layout::LEFT_COLUMN[0], layout::LEFT_COLUMN[1], layout::LEFT_COLUMN[2], layout::LEFT_COLUMN[3]},
@@ -577,7 +577,7 @@ float RainyUniverse::hudBox(int b, int k) const {
     return boxes[b & 3][k & 3];
 }
 
-float RainyUniverse::hudMask(float x, float y) const {
+float RainyWorld::hudMask(float x, float y) const {
     float m = 0.f;
     for (int b = bare_ ? 2 : 0; b < 4; b++) { // (a break keeps only the corners' lettering)
         const float dx = std::max(hudBox(b, 0) - x, x - hudBox(b, 2)), dy = std::max(hudBox(b, 1) - y, y - hudBox(b, 3));
@@ -586,7 +586,7 @@ float RainyUniverse::hudMask(float x, float y) const {
     return m;
 }
 
-void RainyUniverse::spawnBead(float x, float y, float r, float grow) {
+void RainyWorld::spawnBead(float x, float y, float r, float grow) {
     if (std::fabs(std::fabs(x) - MULLION) < MULLION_HW + r || y - r < RAIL) return;
     const size_t cap = 900;
     if (beads_.size() >= cap) {
@@ -599,7 +599,7 @@ void RainyUniverse::spawnBead(float x, float y, float r, float grow) {
 }
 
 // A drop hanging on the glass (anywhere: a new one fed by the rain; else from the top of the pane).
-bool RainyUniverse::spawnStuck(bool anywhere) {
+bool RainyWorld::spawnStuck(bool anywhere) {
     for (int tries = 0; tries < 6; tries++) {
         Drop d;
         d.x = rng_.range(-viewH_.x + 0.5f, viewH_.x - 0.5f);
@@ -617,7 +617,7 @@ bool RainyUniverse::spawnStuck(bool anywhere) {
 }
 
 // Lets n hanging drops go (the biggest, the highest first), or new ones from above the pane when there are too few.
-void RainyUniverse::releaseRuns(int n, bool upper) {
+void RainyWorld::releaseRuns(int n, bool upper) {
     for (int k = 0; k < n; k++) {
         int best = -1;
         float bs = -1e9f;
@@ -639,7 +639,7 @@ void RainyUniverse::releaseRuns(int n, bool upper) {
     }
 }
 
-void RainyUniverse::clearMist(float x, float y, float r) {
+void RainyWorld::clearMist(float x, float y, float r) {
     if (mist_.empty()) return;
     const float cw = 2.f * viewH_.x / mw_, ch = 2.f * viewH_.y / mh_;
     const float gx = (x - (viewC_.x - viewH_.x)) / cw, gy = (y - (viewC_.y - viewH_.y)) / ch;
@@ -656,7 +656,7 @@ void RainyUniverse::clearMist(float x, float y, float r) {
     }
 }
 
-void RainyUniverse::stepWater(const Game& g, float dt) {
+void RainyWorld::stepWater(const Game& g, float dt) {
     if (dt <= 0.f) return;
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float top = viewC_.y + viewH_.y;
@@ -843,7 +843,7 @@ void RainyUniverse::stepWater(const Game& g, float dt) {
 }
 
 // The water's height field: hanging and running drops, beads, the pools on the stack.
-void RainyUniverse::buildWater(const Game& g) {
+void RainyWorld::buildWater(const Game& g) {
     water_.clear();
     auto push = [&](float x, float y, float r, float elong, float h) {
         if (std::fabs(x) < 5.f) r *= 1.f - brkDry_; // (the board stays dry while the panes are broken)
@@ -880,7 +880,7 @@ void RainyUniverse::buildWater(const Game& g) {
 // Geometry
 // =====================================================================================================
 
-void RainyUniverse::buildBoard(const Game& g) {
+void RainyWorld::buildBoard(const Game& g) {
     // neighbour mask (board space bits: 0 -x, 1 +x, 2 up, 3 down, 4 -x up, 5 +x up, 6 -x down, 7 +x down), in game
     // coordinates (y grows down)
     auto maskOf = [&](int x, int y, auto same) {
@@ -993,7 +993,7 @@ void RainyUniverse::buildBoard(const Game& g) {
 // Text and the HUD
 // =====================================================================================================
 
-void RainyUniverse::flushShapes() {
+void RainyWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -1005,7 +1005,7 @@ void RainyUniverse::flushShapes() {
 }
 
 // A filled disc (pixels), with a one-pixel feather.
-void RainyUniverse::disc(float cx, float cy, float r, const vec3& c, float a) {
+void RainyWorld::disc(float cx, float cy, float r, const vec3& c, float a) {
     const int N = 16;
     for (int i = 0; i < N; i++) {
         const float a0 = TAU * i / N, a1 = TAU * (i + 1) / N;
@@ -1017,7 +1017,7 @@ void RainyUniverse::disc(float cx, float cy, float r, const vec3& c, float a) {
 }
 
 // The HUD's inks (sRGB): pale on the night on a soft halo of its dark, dark on a pale sky.
-void RainyUniverse::hudInks(vec3& ink, vec3& halo, vec3& acc) const {
+void RainyWorld::hudInks(vec3& ink, vec3& halo, vec3& acc) const {
     const vec3 bg = lerp(sky(0), sky(1), 0.5f);
     const bool pale = ugl::luma(bg) > 0.3f;
     ink = ugl::toSrgb(pale ? lin(0x1e2230) : lin(0xe8ecf3));
@@ -1026,7 +1026,7 @@ void RainyUniverse::hudInks(vec3& ink, vec3& halo, vec3& acc) const {
 }
 
 // The panels (the lettering: hudLine).
-void RainyUniverse::drawHud(const Game& g, const std::vector<HudRect>& panels) {
+void RainyWorld::drawHud(const Game& g, const std::vector<HudRect>& panels) {
     vec3 ink, halo, acc;
     hudInks(ink, halo, acc);
 
@@ -1044,7 +1044,7 @@ void RainyUniverse::drawHud(const Game& g, const std::vector<HudRect>& panels) {
 
 // The lettering, by the host (text.hpp): Josefin Sans, Regular for the names, labels and keys, Light for the song,
 // the numbers and the notices; pale on the night on a soft halo of the sky's own dark (dark ink on a pale sky).
-void RainyUniverse::hudLine(const HudText& h, text::Line& out) {
+void RainyWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     vec3 ink, halo, acc;
     hudInks(ink, halo, acc);
@@ -1058,7 +1058,7 @@ void RainyUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(reg, text::upper(h.text), base * 0.74f, base * 0.2f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.85f, base * 0.1f); break;
+    case HUD_WORLD: put(reg, text::upper(h.text), base * 0.74f, base * 0.2f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.85f, base * 0.1f); break;
     case HUD_SECTION: put(reg, text::upper(h.text), base * 0.82f, base * 0.24f, acc, 0.25f + h.alpha * 1.7f, base * 0.02f); break;
     case HUD_TITLE: put(light, h.text, base * 1.05f, base * 0.02f, ink, h.alpha * 1.3f, -base * 0.06f); break;
     case HUD_INFO: put(light, h.text, base * 0.8f, base * 0.06f, ink, saturate(alpha * 1.2f) * 0.75f); break;
@@ -1086,7 +1086,7 @@ void RainyUniverse::hudLine(const HudText& h, text::Line& out) {
 // The drop: the side panes shatter
 // =====================================================================================================
 
-void RainyUniverse::stepBreak(const MusicState& music, float wdt) {
+void RainyWorld::stepBreak(const MusicState& music, float wdt) {
     if (dropMode_) {
         if (brkOut_ > 0.f) { // its first beat
             brkAge_ = brkBeat_ = 0.f;
@@ -1103,7 +1103,7 @@ void RainyUniverse::stepBreak(const MusicState& music, float wdt) {
     stepShards(wdt);
 }
 
-void RainyUniverse::breakUniforms(GLuint p, float seedU, const float* hudBoxes) {
+void RainyWorld::breakUniforms(GLuint p, float seedU, const float* hudBoxes) {
     const VariantDef& V = VARIANTS[variant_];
     float a[12], b[12];
     for (int i = 0; i < 4; i++) {
@@ -1128,7 +1128,7 @@ void RainyUniverse::breakUniforms(GLuint p, float seedU, const float* hudBoxes) 
 }
 
 // The city seen through the broken panes, into brokenT_: what is behind them, then the shards.
-void RainyUniverse::drawBreak(float seedU, const float* hudBoxes) {
+void RainyWorld::drawBreak(float seedU, const float* hudBoxes) {
     brokenT_.bind();
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, cityT_.tex);
@@ -1140,7 +1140,7 @@ void RainyUniverse::drawBreak(float seedU, const float* hudBoxes) {
 }
 
 // The two side panes cut in shards, along rays out of the board and chords across them.
-void RainyUniverse::breakPanes() {
+void RainyWorld::breakPanes() {
     shards_.clear();
     shardBeat_ = 0;
     const vec2 o{0.f, -1.f};
@@ -1220,7 +1220,7 @@ void RainyUniverse::breakPanes() {
         if (rng_.chance(0.16f)) s.hitK = 9.f;
 }
 
-void RainyUniverse::stepShards(float dt) {
+void RainyWorld::stepShards(float dt) {
     if (shards_.empty() || dt <= 0.f) return;
     if (!dropMode_ && brkOut_ >= 1.f) { shards_.clear(); return; }
     size_t gone = 0;
@@ -1280,7 +1280,7 @@ void RainyUniverse::stepShards(float dt) {
     }
 }
 
-void RainyUniverse::drawShards() {
+void RainyWorld::drawShards() {
     std::vector<float> v[2]; // in the pane, falling (drawn over it)
     const float shut = 1.f - smoothstepf(0.f, 0.9f, brkOut_);
     for (const Shard& s : shards_) {
@@ -1330,7 +1330,7 @@ void RainyUniverse::drawShards() {
 // Frame
 // =====================================================================================================
 
-void RainyUniverse::render(const Frame& f, GLuint fbo) {
+void RainyWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1604,10 +1604,10 @@ void RainyUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_rainy() {
-    static const UniverseEntry e{
+const WorldEntry& world_rainy() {
+    static const WorldEntry e{
         "RAINY WINDOW", "a night window pane in the rain, the city out of focus behind it, the pieces pale lacquer with beads of rain on it",
-        [] { return std::unique_ptr<Universe>(new RainyUniverse()); },
+        [] { return std::unique_ptr<World>(new RainyWorld()); },
         // Quiet, melancholic and mid-tempo songs suit the rain best; it fits most songs.
         [](const SongLook& l) {
             return 0.75f + 0.2f * (1.f - l.brightness) + (l.minor ? 0.1f : 0.f) + 0.1f * (1.f - std::fabs(l.bpm - 110.f) / 60.f);

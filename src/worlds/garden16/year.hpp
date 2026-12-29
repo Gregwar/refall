@@ -122,8 +122,8 @@ Tree makeTree(int w, int h, uint64_t seed) {
 using namespace g16year;
 
 struct Garden16Year {
-    Garden16Universe& U;
-    explicit Garden16Year(Garden16Universe& u) : U(u) { make(); }
+    Garden16World& U;
+    explicit Garden16Year(Garden16World& u) : U(u) { make(); }
 
     // ---- The clock.
     bool on = false;
@@ -401,7 +401,7 @@ struct Garden16Year {
         }
     }
     // The letters keep a ring round them while things pass behind.
-    void ink(Garden16Universe::HudItem& it) const {
+    void ink(Garden16World::HudItem& it) const {
         if (!live() || it.earth) return;
         const bool dark = it.ringCol == HALO;
         it.ring = true;

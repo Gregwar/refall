@@ -10,7 +10,7 @@
 #include <cstdlib>
 
 #include "layout.hpp"
-#include "universes/architect/architect.hpp"
+#include "worlds/architect/architect.hpp"
 
 namespace as = arch_site;
 using as::qAxis;
@@ -71,12 +71,12 @@ Q squareTo(const Q& now, float yaw) {
 // The site
 // =====================================================================================================
 
-vec3 ArchitectUniverse::heapAt(int arm) const {
+vec3 ArchitectWorld::heapAt(int arm) const {
     const float s = arm ? 1.f : -1.f;
     return narrow_ ? vec3(s * 9.2f, 0.f, -5.2f) : vec3(s * HEAP_X, 0.f, HEAP_Z);
 }
 
-void ArchitectUniverse::newSite(int lines) {
+void ArchitectWorld::newSite(int lines) {
     narrow_ = layout::compact;
     siteLines_ = lines;
     // (the arms start clear of the HUD's panes, a little nearer on a squarer screen)
@@ -94,7 +94,7 @@ void ArchitectUniverse::newSite(int lines) {
 }
 
 // Two cranes for each arm, behind it: one with its mast in sight, one behind the HUD's pane, its jib alone seen.
-void ArchitectUniverse::placeCranes() {
+void ArchitectWorld::placeCranes() {
     for (int i = 0; i < 4; i++) {
         Crane& c = cranes_[i];
         c = Crane{};
@@ -108,19 +108,19 @@ void ArchitectUniverse::placeCranes() {
     }
 }
 
-int ArchitectUniverse::heapCount(int arm) const {
+int ArchitectWorld::heapCount(int arm) const {
     int n = 0;
     for (const arch_yard::Block& b : yard_.blocks()) n += (b.p1.x > 0.f) == (arm == 1) && b.frozen && b.gone <= 0.f;
     return n;
 }
 
-float ArchitectUniverse::reserve(int arm) const {
+float ArchitectWorld::reserve(int arm) const {
     const float end = smoothstepf(0.7f, 0.95f, (float)brought_ / std::max(1, plan_.need));
     return lerpf(std::min(lerpf(18.f, 9.f, smoothstepf(5.f, 14.f, sinceThrow_)), 6.f + 0.25f * broughtTo_[arm]), laidN_ >= plan_.need ? 18.f : 0.f, end);
 }
 
 // A block of the well thrown out of it (x, y: its cell), to the side its colour is wanted on.
-void ArchitectUniverse::throwBlock(int x, int y, int type, float seed, float power) {
+void ArchitectWorld::throwBlock(int x, int y, int type, float seed, float power) {
     int side = HUE[type] < 0.49f ? 0 : HUE[type] > 0.51f ? 1 : broughtTo_[0] <= broughtTo_[1] ? 0 : 1;
     // (the arms take as many each: a colour that comes more than the others spills over)
     if (broughtTo_[side] > broughtTo_[1 - side] + 24) side = 1 - side;
@@ -139,7 +139,7 @@ void ArchitectUniverse::throwBlock(int x, int y, int type, float seed, float pow
 }
 
 // A still: `blocks` blocks have come out of the well, all laid but the heaps.
-void ArchitectUniverse::layAtOnce(int blocks) {
+void ArchitectWorld::layAtOnce(int blocks) {
     Rng r(seed_ ^ 0xA11CEull);
     int bag[7], left = 0;
     auto draw = [&] {
@@ -198,16 +198,16 @@ void ArchitectUniverse::layAtOnce(int blocks) {
 // The cranes
 // =====================================================================================================
 
-vec3 ArchitectUniverse::trolleyPos(const Crane& c) const {
+vec3 ArchitectWorld::trolleyPos(const Crane& c) const {
     return vec3(c.base.x + std::cos(c.a) * c.r, c.mast + 0.2f, c.base.z - std::sin(c.a) * c.r);
 }
-vec3 ArchitectUniverse::hookPos(const Crane& c) const {
+vec3 ArchitectWorld::hookPos(const Crane& c) const {
     const vec3 t = trolleyPos(c);
     return vec3(t.x + c.sx, c.h, t.z + c.sz);
 }
 
 // The next bay to work on, and where in the heap to go for its blocks. False: nothing to do for now.
-bool ArchitectUniverse::startJob(Crane& c) {
+bool ArchitectWorld::startJob(Crane& c) {
     const std::vector<arch_yard::Block>& B = yard_.blocks();
     const Crane* other = nullptr;
     for (const Crane& o : cranes_)
@@ -259,7 +259,7 @@ bool ArchitectUniverse::startJob(Crane& c) {
 }
 
 // Over the heap: the blocks it takes (as many as are free round there), each to its place.
-void ArchitectUniverse::hookOn(Crane& c) {
+void ArchitectWorld::hookOn(Crane& c) {
     const std::vector<arch_yard::Block>& B = yard_.blocks();
     const as::Bay& y = plan_.bays[c.bay];
     BayState& bay = bays_[c.bay];
@@ -336,7 +336,7 @@ void ArchitectUniverse::hookOn(Crane& c) {
     std::sort(c.load.begin(), c.load.end(), [&](const Held& a, const Held& b) { return a.slot < b.slot; });
 }
 
-void ArchitectUniverse::updateCrane(Crane& c, float dt) {
+void ArchitectWorld::updateCrane(Crane& c, float dt) {
     const float s = c.arm ? 1.f : -1.f;
     auto angleTo = [&](const vec3& p) { return c.a + wrapPi(std::atan2(-(p.z - c.base.z), p.x - c.base.x) - c.a); };
     auto radiusTo = [&](const vec3& p) {
@@ -487,7 +487,7 @@ void ArchitectUniverse::updateCrane(Crane& c, float dt) {
 // A frame of the works
 // =====================================================================================================
 
-void ArchitectUniverse::updateWorks(float dt, float workDt) {
+void ArchitectWorld::updateWorks(float dt, float workDt) {
     if (sink_ > 0.f) { // (a new game: all of it goes back into the ground, then the bare court)
         sink_ += dt / 1.3f;
         if (sink_ >= 1.f) newSite((int)std::lround(sceneLines()));
@@ -515,13 +515,13 @@ void ArchitectUniverse::updateWorks(float dt, float workDt) {
     p_ = std::min(saturate((float)brought_ / std::max(1, plan_.need)), p_ + 0.02f * workDt);
 }
 
-void ArchitectUniverse::pushBlock(const vec3& p, const Q& q, int type, float seed, float scale) {
+void ArchitectWorld::pushBlock(const vec3& p, const Q& q, int type, float seed, float scale) {
     const vec3 col = pieceCol(type);
     const float s = as::BLOCK_S * scale;
     inst_[as::BOX].push_back({{p.x, p.y, p.z, seed}, {s, s, s, (float)as::BLOCK}, {col.x, col.y, col.z, 0.f}, {q.x, q.y, q.z, q.w}, {0.f, 0.f, 0.f, 0.f}});
 }
 
-void ArchitectUniverse::drawWorks() {
+void ArchitectWorld::drawWorks() {
     const float down = sink_ > 0.f ? -(plan_.top + 2.f) * smoothstepf(0.f, 1.f, sink_) : 0.f;
     for (size_t i = 0; i < laid_.size(); i++)
         if (laid_[i].type >= 0) pushBlock(plan_.slots[i].c + vec3(0.f, down, 0.f), laid_[i].q, laid_[i].type, laid_[i].seed);
@@ -539,7 +539,7 @@ void ArchitectUniverse::drawWorks() {
     }
 }
 
-void ArchitectUniverse::drawCranes() {
+void ArchitectWorld::drawCranes() {
     const as::Palette& P = pal_;
     const vec3 paint = P.crane, dark(0.05f, 0.05f, 0.055f), steel(0.35f, 0.36f, 0.38f);
     auto rod = [&](const vec3& a, const vec3& b, float w, int mat, const vec3& col) {

@@ -1,9 +1,9 @@
 // BIOME's GL helpers (see gl.hpp).
-#include "universes/biome/gl.hpp"
+#include "worlds/biome/gl.hpp"
 
 #include <cmath>
 
-#include "universes/biome/shaders.hpp"
+#include "worlds/biome/shaders.hpp"
 
 namespace biome {
 

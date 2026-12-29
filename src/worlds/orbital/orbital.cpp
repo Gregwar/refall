@@ -39,7 +39,7 @@
 //
 // Layout contract: the board is drawn flat (orthographic at the reference camera's scale); only the world behind it
 // has its own 3D camera.
-#include "universes/orbital/orbital.hpp"
+#include "worlds/orbital/orbital.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -48,10 +48,10 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/orbital/builder.hpp"
-#include "universes/orbital/drops.hpp"
-#include "universes/orbital/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/orbital/builder.hpp"
+#include "worlds/orbital/drops.hpp"
+#include "worlds/orbital/shaders.hpp"
+#include "worlds/registry.hpp"
 
 using namespace orbital;
 
@@ -59,10 +59,10 @@ namespace {
 
 // Jura (Medium and Light), SIL Open Font License, see OFL-Jura.txt.
 const unsigned char FONT_MED[] = {
-#include "universes/orbital/Jura-Medium.ttf.inc"
+#include "worlds/orbital/Jura-Medium.ttf.inc"
 };
 const unsigned char FONT_LIGHT[] = {
-#include "universes/orbital/Jura-Light.ttf.inc"
+#include "worlds/orbital/Jura-Light.ttf.inc"
 };
 
 namespace shaders = orbital_shaders;
@@ -94,7 +94,7 @@ vec2 mul(vec2 a, float k) { return {a.x * k, a.y * k}; }
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 vec3 L(unsigned v) { return ugl::toLinear(hex(v)); }
 
-using Palette = OrbitalUniverse::Palette;
+using Palette = OrbitalWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 const char* VARIANT_NAMES[] = {"BLUE MARBLE", "ORBITAL DAWN", "AURORA NIGHT", "RED PLANET"};
@@ -208,9 +208,9 @@ constexpr int MAX_SPARKS = 600;
 // Setup
 // =====================================================================================================
 
-OrbitalUniverse::OrbitalUniverse() = default;
+OrbitalWorld::OrbitalWorld() = default;
 
-bool OrbitalUniverse::init(int width, int height) {
+bool OrbitalWorld::init(int width, int height) {
     if (const char* b = std::getenv("REFALL_ORBITAL_BLOCK")) blockStyle_ = std::clamp(std::atoi(b), 0, 4);
     // the planet's sky, its noise on a baked lattice (NOISE3_TEX: from 16 to 11 ms on an Intel iGPU at 1080p, the
     // planet across the screen)
@@ -399,7 +399,7 @@ bool OrbitalUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void OrbitalUniverse::resize(int width, int height) {
+void OrbitalWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     aspect_ = (float)width_ / height_;
@@ -409,12 +409,12 @@ void OrbitalUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
-    // the world at its share of the resolution (worldScale), composed at the full resolution under the pieces
-    wH_ = worldLines(height_);
+    // the scene at its share of the resolution (sceneScale), composed at the full resolution under the pieces
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     skyT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, GL_NEAREST);
     resolveT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    if (worldSplit() > 1) resolveT_.attachDepthTexture(GL_DEPTH_COMPONENT24);
+    if (sceneSplit() > 1) resolveT_.attachDepthTexture(GL_DEPTH_COMPONENT24);
     split_.reset();
     const int qw = std::max(16, wW_ / 4), qh = std::max(16, wH_ / 4);
     bloomA_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -445,7 +445,7 @@ void OrbitalUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-OrbitalUniverse::~OrbitalUniverse() {
+OrbitalWorld::~OrbitalWorld() {
     for (ugl::Target* t : {&skyT_, &resolveT_, &bloomA_, &bloomB_, &bloomC_, &bloomD_, &sceneT_}) t->destroy();
     for (GLuint p : {progBoxC_, progParamC_, progBoxShS_, progParamShS_, progSky_, progBg_, progBox_, progParam_, progBoxSh_, progParamSh_, progGlow_, progBright_, progBlur_,
                      progComp_, progSprite_, progVeil_, progCell_, progShape_, progPost_})
@@ -466,7 +466,7 @@ OrbitalUniverse::~OrbitalUniverse() {
 // Song, level
 // =====================================================================================================
 
-void OrbitalUniverse::setSong(const SongLook& t, float seconds) {
+void OrbitalWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -488,7 +488,7 @@ void OrbitalUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void OrbitalUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void OrbitalWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -509,16 +509,16 @@ void OrbitalUniverse::setLevel(int level, float energy, float seconds, float imp
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void OrbitalUniverse::drop(float strength) {
+void OrbitalWorld::drop(float strength) {
     dropMode_ = true;
     (void)strength;
 }
 
-void OrbitalUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+void OrbitalWorld::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
 
-vec2 OrbitalUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 OrbitalWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints OrbitalUniverse::hints() const {
+TransitionHints OrbitalWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.space, p.ocean, 0.35f) + p.veil * 0.5f;
@@ -533,7 +533,7 @@ TransitionHints OrbitalUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void OrbitalUniverse::syncIds(const Game& g) {
+void OrbitalWorld::syncIds(const Game& g) {
     bool ok = true;
     for (int y = 0; y < Game::H && ok; y++)
         for (int x = 0; x < Game::W; x++)
@@ -563,13 +563,13 @@ void OrbitalUniverse::syncIds(const Game& g) {
         }
 }
 
-vec2 OrbitalUniverse::toBoard(const vec3& w) const {
+vec2 OrbitalWorld::toBoard(const vec3& w) const {
     const vec4 c = vp3_ * vec4(w - eye_, 1.f);
     if (c.w <= 1e-4f) return V(viewC_.x + viewH_.x * 0.6f, viewC_.y + viewH_.y * 0.3f);
     return V(viewC_.x + c.x / c.w * viewH_.x, viewC_.y + c.y / c.w * viewH_.y);
 }
 
-void OrbitalUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void OrbitalWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -683,14 +683,14 @@ void OrbitalUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void OrbitalUniverse::cell(float x, float y, float half, int mask, int type, float seed, float alpha, int mode, float erase, float glow) {
+void OrbitalWorld::cell(float x, float y, float half, int mask, int type, float seed, float alpha, int mode, float erase, float glow) {
     if (alpha <= 0.003f) return;
     const vec3 tint = pal_.piece[std::clamp(type, 0, 6)];
     cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, glow, 0.f},
                       {seed, (float)std::clamp(type, 0, 6), 0.f, 0.f}});
 }
 
-void OrbitalUniverse::buildBoard(const Game& g) {
+void OrbitalWorld::buildBoard(const Game& g) {
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -782,7 +782,7 @@ void OrbitalUniverse::buildBoard(const Game& g) {
     }
 }
 
-void OrbitalUniverse::sprite(vec2 p, float size, const vec3& col, float alpha, int mode, float param, float param2) {
+void OrbitalWorld::sprite(vec2 p, float size, const vec3& col, float alpha, int mode, float param, float param2) {
     if (alpha <= 0.004f || size <= 0.f) return;
     sprites_.push_back({{p.x, p.y, size, (float)mode}, {col.x, col.y, col.z, alpha}, {param, param2, 0.f, 0.f}});
 }
@@ -791,7 +791,7 @@ void OrbitalUniverse::sprite(vec2 p, float size, const vec3& col, float alpha, i
 // The HUD
 // =====================================================================================================
 
-void OrbitalUniverse::drawHud(const std::vector<HudRect>& panels) {
+void OrbitalWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -812,7 +812,7 @@ void OrbitalUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The lettering, by the host (text.hpp): Jura, the labels in widely spaced medium capitals, the song, the variant
 // and the notices light; each line on a soft halo of space's veil, in a glow of its ink. The inks are the scene's
 // (linear), toned as the post tones the scene: dimmed, their highlights rolled off, to sRGB.
-void OrbitalUniverse::hudLine(const HudText& h, text::Line& out) {
+void OrbitalWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* medium = text::font(FONT_MED);
     text::Font* light = text::font(FONT_LIGHT);
     const float s = height_ / 1080.f;
@@ -832,10 +832,10 @@ void OrbitalUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in spaced medium capitals, the variant light after it, as big
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 0.9f, tr = sz * 0.3f, gap = base * 0.9f;
         const float a = saturate(0.35f + h.alpha * 1.6f);
         put(medium, name, sz, tr, ink, a);
@@ -879,7 +879,7 @@ void OrbitalUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frames the station from its +x +z side, a little above, the planet's limb low across the screen: the station
 // right of the well while it is small, the camera pulling back (a spring in log space) and the framing centering
 // as it grows, looking down a little more onto the great ring.
-void OrbitalUniverse::updateCamera(float dt) {
+void OrbitalWorld::updateCamera(float dt) {
     int idx = 0;
     for (int i = 0; i < (int)plan_.size(); i++) {
         const Module& m = plan_[i];
@@ -975,7 +975,7 @@ void OrbitalUniverse::updateCamera(float dt) {
 // Frame
 // =====================================================================================================
 
-void OrbitalUniverse::uploadParts() {
+void OrbitalWorld::uploadParts() {
     glBindBuffer(GL_ARRAY_BUFFER, boxInst_);
     glBufferData(GL_ARRAY_BUFFER, boxes_.size() * sizeof(Part), boxes_.empty() ? nullptr : boxes_.data(), GL_STREAM_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, fineInst_);
@@ -988,7 +988,7 @@ void OrbitalUniverse::uploadParts() {
 }
 
 // part: 0 all of them, 1 the solid ones, 2 the others; seen: those in the view alone (both: see sortParts)
-void OrbitalUniverse::drawParts(GLuint progBox, GLuint progParam, int part, bool seen) {
+void OrbitalWorld::drawParts(GLuint progBox, GLuint progParam, int part, bool seen) {
     const std::vector<Part>* lists[4] = {&boxes_, &fine_, &coarse_, &mid_};
     const GLuint vao[4] = {boxVao_, fineVao_, coarseVao_, midVao_}, vbo[4] = {boxInst_, fineInst_, coarseInst_, midInst_};
     const GLsizei count[4] = {0, fineCount_, coarseCount_, midCount_};
@@ -1012,7 +1012,7 @@ void OrbitalUniverse::drawParts(GLuint progBox, GLuint progParam, int part, bool
 // A light machine's order: the solid parts first (no lattice, no glow, none nearer than nearTo, where they thin out), then the
 // others; of each, those in the view first, the nearest of them first. The round ones by a mesh as fine as their size on the
 // screen asks for (its facets less than half a pixel off).
-void OrbitalUniverse::sortParts(float nearTo) {
+void OrbitalWorld::sortParts(float nearTo) {
     auto len = [](const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); };
     // a ball round it, from the eye (a ring's arc: round the arc alone)
     struct Ball { float d[3], r; };
@@ -1085,8 +1085,8 @@ void OrbitalUniverse::sortParts(float nearTo) {
     }
 }
 
-void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void OrbitalWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1421,7 +1421,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
             b.light(s.p, s.size, s.col, (1.f - t) * 2.f, 0);
         }
     }
-    split_.begin(worldSplit(), f.time); // (the world's drawing, over a few frames where it must)
+    split_.begin(sceneSplit(), f.time); // (the scene's drawing, over a few frames where it must)
     if (progBoxC_) sortParts(2.f * nearA);
     uploadParts();
 
@@ -1685,7 +1685,7 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolveT_.fbo);
     glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    if (worldSplit() > 1) glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    if (sceneSplit() > 1) glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 
     // ---- The bloom (a quarter and a sixteenth of the resolution).
     bloomA_.bind();
@@ -1721,8 +1721,8 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
     split_.end({&resolveT_, &bloomA_, &bloomC_}, &vp3_, &eye_);
 
     // =========================================================== the scene (full resolution)
-    // (the world at its share of the resolution: FSR 1's upscale before the composite, the bricks after it untouched)
-    const GLuint worldTex = ugl::fsrWorld(split_.tex(resolveT_), resolveT_.w, resolveT_.h, sceneT_.w, sceneT_.h);
+    // (the scene at its share of the resolution: FSR 1's upscale before the composite, the bricks after it untouched)
+    const GLuint worldTex = ugl::fsrScene(split_.tex(resolveT_), resolveT_.w, resolveT_.h, sceneT_.w, sceneT_.h);
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
@@ -1823,10 +1823,10 @@ void OrbitalUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_orbital() {
-    static const UniverseEntry e{
+const WorldEntry& world_orbital() {
+    static const WorldEntry e{
         "ORBITAL STATION", "a space station building itself in orbit, modules docked with every cleared line, from a lone capsule to a great forest ring",
-        [] { return std::unique_ptr<Universe>(new OrbitalUniverse()); },
+        [] { return std::unique_ptr<World>(new OrbitalWorld()); },
         // Fits most songs; the spacious, steady ones a little better.
         [](const SongLook& l) { return 0.85f + 0.15f * (1.f - l.density) + 0.1f * l.dynamics; },
         [] {

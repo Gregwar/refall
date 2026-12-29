@@ -1,5 +1,5 @@
 // BLUEPRINT's solids (see solid.hpp).
-#include "universes/blueprint/solid.hpp"
+#include "worlds/blueprint/solid.hpp"
 
 #include <algorithm>
 #include <cmath>

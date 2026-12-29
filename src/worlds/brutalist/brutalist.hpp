@@ -4,12 +4,12 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/brutalist/world.hpp"
+#include "world.hpp"
+#include "worlds/brutalist/scene.hpp"
 
-class BrutalistUniverse : public Universe {
+class BrutalistWorld : public World {
 public:
-    ~BrutalistUniverse() override;
+    ~BrutalistWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -21,7 +21,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -93,7 +93,7 @@ private:
     void stepDrop(bool isDrop, float dt);
     float moduleOut(const Module& m) const; // how far a module of the pile slides out
     void dropBoxes(std::vector<Box>& out);
-    float group_[brutalist_world::GROUPS] = {}; // how far each group of the place's boxes stands out
+    float group_[brutalist_scene::GROUPS] = {}; // how far each group of the place's boxes stands out
     float drawers_ = 0.f;
     float dropBeat0_ = 0.f, dropOut_ = 0.f;
     bool dropWas_ = false;
@@ -128,7 +128,7 @@ private:
     GLuint cubeVbo_ = 0, quadVbo_ = 0, quadVao_ = 0, staticVao_ = 0, staticVbo_ = 0, boxVao_ = 0, boxVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0,
            lineVao_ = 0, lineVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
-    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    ugl::Target lowT_;  // the scene at its share of the resolution (sceneScale), resolved
     ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
     int wW_ = 1, wH_ = 1;
     GLuint shadowFbo_ = 0, shadowTex_ = 0;

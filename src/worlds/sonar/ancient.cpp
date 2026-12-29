@@ -1,10 +1,10 @@
 // SONAR's drop: the ancient city drawn over its ruins (see ancient.hpp).
-#include "universes/sonar/ancient.hpp"
+#include "worlds/sonar/ancient.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-#include "universes/sonar/shaders.hpp"
+#include "worlds/sonar/shaders.hpp"
 
 using namespace sonar_scene;
 using ugl::set1f;

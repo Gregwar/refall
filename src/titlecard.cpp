@@ -14,10 +14,10 @@ namespace {
 
 // Cormorant Garamond Italic and Tenor Sans, SIL Open Font License, see src/embed/OFL-*.txt.
 const unsigned char SERIF_TTF[] = {
-#include "universes/host/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/host/CormorantGaramond-Italic.ttf.inc"
 };
 const unsigned char SANS_TTF[] = {
-#include "universes/host/TenorSans-Regular.ttf.inc"
+#include "worlds/host/TenorSans-Regular.ttf.inc"
 };
 
 const char* VS = R"(#version 330 core
@@ -95,7 +95,7 @@ bool TitleCard::build(Font& f, const unsigned char* ttf) {
     for (int ch = 32; ch < 128; ch++) {
         Glyph& g = f.g[ch - 32];
         int adv, lsb;
-        const int cp = ch == 127 ? 0xB7 : ch; // 127: the middle dot of "UNIVERSE \xB7 VARIANT"
+        const int cp = ch == 127 ? 0xB7 : ch; // 127: the middle dot of "WORLD \xB7 VARIANT"
         stbtt_GetCodepointHMetrics(&info, cp, &adv, &lsb);
         g.adv = adv * scale;
         int w = 0, h = 0, xo = 0, yo = 0;

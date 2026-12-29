@@ -5,12 +5,12 @@
 
 #include "text.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/watercolor/wayin.hpp"
+#include "world.hpp"
+#include "worlds/watercolor/wayin.hpp"
 
-class WatercolorUniverse : public Universe {
+class WatercolorWorld : public World {
 public:
-    ~WatercolorUniverse() override;
+    ~WatercolorWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -112,7 +112,7 @@ private:
     float flood_ = 0.f, floodT_ = 9.f;
     vec3 floodK_{0.f};
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, run_ = 0.f;

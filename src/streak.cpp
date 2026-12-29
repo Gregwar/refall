@@ -1,5 +1,5 @@
 // The streak on the Voyage's title card (Menu::Streak): the chain of the levels survived one after another in this run, a
-// little planet to each, in its universe's colours, and at its end the one of the level about to be played, larger, still
+// little planet to each, in its world's colours, and at its end the one of the level about to be played, larger, still
 // in grey, ringed. It stands at the top of the card as the difficulty's scale does at its foot. As the card comes the
 // level just survived takes its colours, and the line goes on to the next. All of the run is there, up to the 60 levels: when
 // they don't fit, the last ones keep their size and the older ones draw closer, smaller and dimmer, like beads going away.
@@ -76,7 +76,7 @@ void Menu::drawStreak(int w, int h, const Streak& s) {
         if (a <= 0.004f) continue;
         const float bump = joins ? std::sin(3.14159265f * k) : 0.f;
         const float size = std::max(0.9f, r * bead(sc)) * (1.f + (AHEAD - 1.f) * (next ? 1.f : ahead) + 0.10f * bump);
-        look().levelPlanet(w, h, s.level - s.count + i, camp_->level(s.level - s.count + i).universe, x, y, size, next ? 0.f : joins ? k : 1.f, a, 0.f, s.t, false);
+        look().levelPlanet(w, h, s.level - s.count + i, camp_->level(s.level - s.count + i).world, x, y, size, next ? 0.f : joins ? k : 1.f, a, 0.f, s.t, false);
     }
     look().flush(); // (all together)
     for (int i = std::max(0, s.count - 1); i <= s.count; i++) { // the ring round the one to play, going from the one before to it

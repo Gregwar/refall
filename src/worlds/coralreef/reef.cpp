@@ -3,7 +3,7 @@
 // corals on a stem, lacy sea fans, clusters of tube sponges, anemones with swaying tentacles, sea whips), the fish
 // (a lathe body per species, a tail and fins as thin sheets) and the manta. Everything is smooth and organic:
 // tapered tubes with rounded tips, lathes and parametric sheets with their normals taken from the surface itself.
-#include "universes/coralreef/coralreef.hpp"
+#include "worlds/coralreef/coralreef.hpp"
 
 #include <algorithm>
 #include <cmath>

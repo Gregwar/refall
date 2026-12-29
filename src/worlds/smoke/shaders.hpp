@@ -224,7 +224,7 @@ void main() {
         float m = smoothstep(top + 3.0, top - 3.0, p.y + (n - 0.5) * 7.0);
         col = mix(col, uMist * (0.7 + 0.6 * n), m * 0.94);
     }
-    // the bridge (a change of universe): the smoke thickens until it fills the frame
+    // the bridge (a change of world): the smoke thickens until it fills the frame
     if (uBridge > 0.0) {
         float n = texture(uNoise, p * 0.03 + vec2(uTime * 0.01, uTime * 0.02)).r * 0.55
                 + texture(uNoise, p * 0.08 + vec2(-uTime * 0.02, uTime * 0.01)).g * 0.45;

@@ -10,10 +10,10 @@
 #include <cstdlib>
 
 #include "layout.hpp"
-#include "universes/islands/islands.hpp"
-#include "universes/islands/look.hpp"
-#include "universes/islands/shaders.hpp"
-#include "universes/islands/under_shaders.hpp"
+#include "worlds/islands/islands.hpp"
+#include "worlds/islands/look.hpp"
+#include "worlds/islands/shaders.hpp"
+#include "worlds/islands/under_shaders.hpp"
 
 using isl::inverse;
 using isl::lin;
@@ -45,7 +45,7 @@ bool hookSudden() {
 // =====================================================================================================
 
 // A course from where the eye is to the height y at the speed v, in T seconds, smooth to the second order.
-void IslandsUniverse::diveCourse(float y, float v, float T) {
+void IslandsWorld::diveCourse(float y, float v, float T) {
     Dive& d = dive_;
     const float D = y - d.y, T2 = T * T, T3 = T2 * T;
     d.p[0] = d.y; d.p[1] = d.v; d.p[2] = 0.5f * d.a;
@@ -55,7 +55,7 @@ void IslandsUniverse::diveCourse(float y, float v, float T) {
     d.len = T;
     d.at = 0.f;
 }
-void IslandsUniverse::diveAlong(float t) {
+void IslandsWorld::diveAlong(float t) {
     Dive& d = dive_;
     d.at = std::clamp(t, 0.f, d.len);
     const float t1 = d.at, t2 = t1 * t1, t3 = t2 * t1;
@@ -66,7 +66,7 @@ void IslandsUniverse::diveAlong(float t) {
 }
 
 // The height wanted under the water: over the reef's channel as it comes, well under the surface.
-float IslandsUniverse::diveDepth() const {
+float IslandsWorld::diveDepth() const {
     float g = -100.f;
     for (int i = 0; i <= 8; i++)
         for (const float lat : {-2.5f, 0.f, 2.5f}) g = std::max(g, reef_.height(s_ + 2.5 * i, lat));
@@ -74,7 +74,7 @@ float IslandsUniverse::diveDepth() const {
     return std::clamp(g + 4.6f, -11.f, -3.2f) + 0.35f * std::sin(worldTime_ * 0.37f);
 }
 
-void IslandsUniverse::updateDive(const MusicState& music, float dt) {
+void IslandsWorld::updateDive(const MusicState& music, float dt) {
     Dive& d = dive_;
     const bool playing = music.hasSong && overT_ < 0.f;
     const float to = playing && music.toDrop >= 0.f && !hookSudden() ? music.toDrop : 1e9f;
@@ -170,9 +170,9 @@ void IslandsUniverse::updateDive(const MusicState& music, float dt) {
 // What lives there
 // =====================================================================================================
 
-void IslandsUniverse::updateUnder(float dt) {
+void IslandsWorld::updateUnder(float dt) {
     // (the reef made ahead at all times; the further the faster it flies)
-    reef_.update(*world_, s_, 26.f, 150.f + 2.5f * vel_);
+    reef_.update(*archipelago_, s_, 26.f, 150.f + 2.5f * vel_);
     for (const auto& g : reef_.segs)
         if (g->fresh) {
             glBindBuffer(GL_ARRAY_BUFFER, reefVbo_[g->slot]);
@@ -235,7 +235,7 @@ void IslandsUniverse::updateUnder(float dt) {
         const vec3 d = h.p - eye_;
         if (h.on && (dot(d, fwd_) < -14.f || length(d) > 110.f)) h.on = false;
         if (!h.on) {
-            const isl::RoutePt r = world_->route(s_ + 30.0 + 22.0 * i);
+            const isl::RoutePt r = archipelago_->route(s_ + 30.0 + 22.0 * i);
             const float lat = (i % 2 ? 1.f : -1.f) * rng_.range(9.f, 24.f);
             h.on = true;
             h.age = 0.f;
@@ -270,7 +270,7 @@ void IslandsUniverse::updateUnder(float dt) {
 }
 
 // What is in view: the reef's stretches, what grows on them, the shoals, the animals, the hulls.
-void IslandsUniverse::gatherUnder() {
+void IslandsWorld::gatherUnder() {
     using namespace isl;
     for (auto& v : life_) v.clear();
     reefDraws_.clear();
@@ -304,7 +304,7 @@ void IslandsUniverse::gatherUnder() {
     std::sort(reefDraws_.begin(), reefDraws_.end(), [&](const Reef::Seg* a, const Reef::Seg* b) { return length(a->o - eye_) < length(b->o - eye_); });
     // a point beside the route, and how it runs there
     auto at = [&](double s, float lat, float y, float& head) {
-        const RoutePt r = world_->route(s);
+        const RoutePt r = archipelago_->route(s);
         head = r.head;
         return vec3(r.x - std::sin(r.head) * lat, y, r.z + std::cos(r.head) * lat);
     };
@@ -353,7 +353,7 @@ void IslandsUniverse::gatherUnder() {
 // Drawn
 // =====================================================================================================
 
-void IslandsUniverse::setUnder(GLuint p) {
+void IslandsWorld::setUnder(GLuint p) {
     const isl::VariantDef& V = isl::VARIANTS[variant_];
     set3f(p, "uEye", eye_);
     set3f(p, "uSunDir", sunUnder_);
@@ -374,7 +374,7 @@ void IslandsUniverse::setUnder(GLuint p) {
     set1i(p, "uShaftT", 0);
 }
 
-void IslandsUniverse::drawShafts() {
+void IslandsWorld::drawShafts() {
     shaftT_.bind();
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
@@ -390,7 +390,7 @@ void IslandsUniverse::drawShafts() {
 }
 
 // The picture from under the water; crossing: only below the waterline, over what is drawn above it.
-void IslandsUniverse::drawUnder(bool crossing) {
+void IslandsWorld::drawUnder(bool crossing) {
     const float eyeY = eye_.y;
     eye_.y = std::min(eyeY, dive_.y);
     eye_.y = std::min(eye_.y, -0.25f);
@@ -448,7 +448,7 @@ void IslandsUniverse::drawUnder(bool crossing) {
     setUnder(progReef_);
     setMat(progReef_, "uVP", vp_);
     {
-        const double ax = (double)eye_.x + world_->ox, az = (double)eye_.z + world_->oz, T = 4032.0; // (a whole number of each repeat)
+        const double ax = (double)eye_.x + archipelago_->ox, az = (double)eye_.z + archipelago_->oz, T = 4032.0; // (a whole number of each repeat)
         ugl::set2f(progReef_, "uTile", (float)(ax - std::floor(ax / T) * T), (float)(az - std::floor(az / T) * T));
         const GLint uOff = ugl::U(progReef_, "uOff");
         for (const isl::Reef::Seg* g : reefDraws_) {

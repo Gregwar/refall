@@ -1,5 +1,5 @@
 #pragma once
-// BIOME's GL helpers, shared by the shell and the worlds: compiling a program with the shared GLSL pieces, a 4x4
+// BIOME's GL helpers, shared by the shell and the realms: compiling a program with the shared GLSL pieces, a 4x4
 // inverse, model matrices, quaternion rotation.
 #include <initializer_list>
 #include <string>

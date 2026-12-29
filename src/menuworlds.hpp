@@ -1,5 +1,5 @@
 #pragma once
-// The universes in miniature, for the voyage viewer's strip: a snapshot of each one's bare world (no board, no HUD), kept on
+// The worlds in miniature, for the voyage viewer's strip: a snapshot of each one bare (no board, no HUD), kept on
 // disk, made once on a worker thread; or real instances rendered live, at a low resolution and their own frame rate.
 #include <atomic>
 #include <condition_variable>
@@ -17,7 +17,7 @@
 
 #include "game.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 class WorldPool {
 public:
@@ -27,7 +27,7 @@ public:
 
     WorldPool();
     ~WorldPool();
-    // Each frame: say what shows (a universe spec "NAME" or "NAME:VARIANT"; fps > 0 wants it live at that rate,
+    // Each frame: say what shows (a world spec "NAME" or "NAME:VARIANT"; fps > 0 wants it live at that rate,
     // 0 a snapshot is enough), then update() renders what is due. Creating an instance (its init) costs the most:
     // at most one per frame, the live ones first.
     void want(const std::string& spec, float fps);
@@ -57,7 +57,7 @@ public:
 
 private:
     struct Live {
-        std::unique_ptr<Universe> u;
+        std::unique_ptr<World> u;
         ugl::Target tgt;
         double last = -1, lastWanted = 0, born = 0;
         bool snapDone = false;
@@ -90,7 +90,7 @@ private:
     Game blank_;
     std::vector<HudText> noHud_;
     std::vector<HudRect> noPanels_;
-    std::unique_ptr<Universe> make(const std::string& spec, double time);
+    std::unique_ptr<World> make(const std::string& spec, double time);
     void renderOne(Live& l, const std::string& spec, double time, float dt, const MusicState& music);
     void snapshot(const std::string& spec, const ugl::Target& from);
     bool loadSnap(const std::string& spec);

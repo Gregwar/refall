@@ -342,7 +342,7 @@ void main() {
         float k = clamp((p.y - uWell.y) / (uWell.w - uWell.y), 0.0, 1.0);
         col += uRim * rim * (0.35 + 0.65 * k) * uWellAlpha;
     }
-    // quiet behind the corner where the universe's name is written
+    // quiet behind the corner where the world's name is written
     {
         vec2 corner = vec2(uView.x - uView.z, uView.y - uView.w);
         float m = exp(-length((p - corner) * vec2(0.075, 0.28)) * 2.0);
@@ -365,7 +365,7 @@ void main() {
         float m = smoothstep(top + 3.0, top - 3.0, p.y + (n - 0.5) * 6.0);
         col = mix(col, uSnow * (0.7 + 0.4 * n), m * 0.85);
     }
-    // the bridge (a change of universe): a whiteout of blowing snow
+    // the bridge (a change of world): a whiteout of blowing snow
     if (uBridge > 0.0) {
         float n = texture(uNoise, vec2(p.x * 0.012 - uTime * 0.09, p.y * 0.07)).r * 0.55
                 + texture(uNoise, vec2(p.x * 0.035 - uTime * 0.22, p.y * 0.21 + 0.3)).b * 0.45;

@@ -22,7 +22,7 @@
 //
 // Layout contract: the board on z = 0 through a lens-shifted front view (its plane keeps the layout's pixels), the
 // eye low over the water; nothing of the world is ever drawn over the well.
-#include "universes/origami/origami.hpp"
+#include "worlds/origami/origami.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -31,9 +31,9 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/origami/papers.hpp"
-#include "universes/origami/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/origami/papers.hpp"
+#include "worlds/origami/shaders.hpp"
+#include "worlds/registry.hpp"
 
 using namespace origami;
 
@@ -42,10 +42,10 @@ namespace {
 // Josefin Sans (Regular: the numbers and labels; Light: the song, the section, the celebrations), SIL Open Font
 // License, see OFL-JosefinSans.txt.
 const unsigned char FONT_REG[] = {
-#include "universes/origami/JosefinSans-Regular.ttf.inc"
+#include "worlds/origami/JosefinSans-Regular.ttf.inc"
 };
 const unsigned char FONT_LIGHT[] = {
-#include "universes/origami/JosefinSans-Light.ttf.inc"
+#include "worlds/origami/JosefinSans-Light.ttf.inc"
 };
 
 using ugl::set1f;
@@ -139,7 +139,7 @@ GLuint makeFibres() {
 
 } // namespace
 
-bool OrigamiUniverse::init(int width, int height) {
+bool OrigamiWorld::init(int width, int height) {
     namespace s = origami_shaders;
     first_ = gfx::light(); // (the folds hide each other: on a light machine only what shows is lit)
     auto vs = [&](const char* v) { std::string t = v; return first_ ? t.insert(t.find('\n') + 1, "#define FIRST\n") : t; };
@@ -182,7 +182,7 @@ bool OrigamiUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void OrigamiUniverse::resize(int width, int height) {
+void OrigamiWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -204,7 +204,7 @@ void OrigamiUniverse::resize(int width, int height) {
     }
 }
 
-OrigamiUniverse::~OrigamiUniverse() {
+OrigamiWorld::~OrigamiWorld() {
     ms_.destroy();
     flat_.destroy();
     for (GLuint p : {prog_, progDepth_, progFinal_}) glDeleteProgram(p);
@@ -219,7 +219,7 @@ OrigamiUniverse::~OrigamiUniverse() {
 // Facets
 // =====================================================================================================
 
-OrigamiUniverse::Rot OrigamiUniverse::rotation(float yaw, float pitch, float roll) {
+OrigamiWorld::Rot OrigamiWorld::rotation(float yaw, float pitch, float roll) {
     const float cy = std::cos(yaw), sy = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch), cr = std::cos(roll), sr = std::sin(roll);
     auto f = [&](vec3 p) {
         p = {cr * p.x - sr * p.y, sr * p.x + cr * p.y, p.z};
@@ -229,7 +229,7 @@ OrigamiUniverse::Rot OrigamiUniverse::rotation(float yaw, float pitch, float rol
     return {f({1, 0, 0}), f({0, 1, 0}), f({0, 0, 1})};
 }
 
-void OrigamiUniverse::tri(Mesh& o, const Pt& a, const Pt& b, const Pt& c, float mat, float layers, int open, const float* cut) const {
+void OrigamiWorld::tri(Mesh& o, const Pt& a, const Pt& b, const Pt& c, float mat, float layers, int open, const float* cut) const {
     vec3 n = cross(b.p - a.p, c.p - a.p);
     const float l = length(n);
     if (l < 1e-6f) return;
@@ -246,12 +246,12 @@ void OrigamiUniverse::tri(Mesh& o, const Pt& a, const Pt& b, const Pt& c, float 
 }
 
 // (open: a bit per edge ab, bc, cd, da without a crease)
-void OrigamiUniverse::quad(Mesh& o, const Pt& a, const Pt& b, const Pt& c, const Pt& d, float mat, float layers, int open) const {
+void OrigamiWorld::quad(Mesh& o, const Pt& a, const Pt& b, const Pt& c, const Pt& d, float mat, float layers, int open) const {
     tri(o, a, b, c, mat, layers, (open & 3) | 4);
     tri(o, a, c, d, mat, layers, 1 | ((open & 4) >> 1) | ((open & 8) >> 1));
 }
 
-void OrigamiUniverse::flat(Mesh& o, float x0, float y0, float x1, float y1, float z, const vec3& col, float mat) const {
+void OrigamiWorld::flat(Mesh& o, float x0, float y0, float x1, float y1, float z, const vec3& col, float mat) const {
     const float k = 1.f - z / eye_.z;
     auto P = [&](float x, float y) { return Pt{vec3(eye_.x + (x - eye_.x) * k, eye_.y + (y - eye_.y) * k, z), col}; };
     quad(o, P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1), mat, 3.f, 15);
@@ -262,7 +262,7 @@ void OrigamiUniverse::flat(Mesh& o, float x0, float y0, float x1, float y1, floa
 // =====================================================================================================
 
 // A mountain: one sheet gathered at its peak, every other pleat pressed in; it comes up as a closed fold, then opens.
-void OrigamiUniverse::mountain(const Mountain& m, float g, float open) {
+void OrigamiWorld::mountain(const Mountain& m, float g, float open) {
     if (g <= 0.001f) return;
     const VariantDef& D = VARIANTS[variant_];
     const vec3 peak = lin(D.peak), foot = lin(D.foot);
@@ -289,7 +289,7 @@ void OrigamiUniverse::mountain(const Mountain& m, float g, float open) {
 }
 
 // A range: one long sheet pleated across its ridge, seen from the front.
-void OrigamiUniverse::range(const Range& r, float g, float open) {
+void OrigamiWorld::range(const Range& r, float g, float open) {
     if (g <= 0.001f) return;
     const VariantDef& D = VARIANTS[variant_];
     const vec3 peak = lin(D.peak), foot = lin(D.foot);
@@ -310,7 +310,7 @@ void OrigamiUniverse::range(const Range& r, float g, float open) {
 }
 
 // A pine: three pleated cones on one another.
-void OrigamiUniverse::pine(const vec3& foot, float h, float g, int seed) {
+void OrigamiWorld::pine(const vec3& foot, float h, float g, int seed) {
     if (g <= 0.01f) return;
     const VariantDef& D = VARIANTS[variant_];
     const vec3 dark = mixs(lin(D.foot), lin(D.water), 0.4f) * 0.55f, tip = mixs(lin(D.foot), lin(D.peak), 0.25f);
@@ -331,7 +331,7 @@ void OrigamiUniverse::pine(const vec3& foot, float h, float g, int seed) {
     }
 }
 
-void OrigamiUniverse::buildLand(float lines, float open) {
+void OrigamiWorld::buildLand(float lines, float open) {
     land_.clear();
     const VariantDef& D = VARIANTS[variant_];
     // the sky, one tall pleated sheet
@@ -360,7 +360,7 @@ void OrigamiUniverse::buildLand(float lines, float open) {
 }
 
 // The water: a sheet folded into rows of pointed waves, dyed deep in its valleys, a swell running through it.
-void OrigamiUniverse::buildWater(float open) {
+void OrigamiWorld::buildWater(float open) {
     const VariantDef& D = VARIANTS[variant_];
     const vec3 deep = lin(D.water), pale = mixs(deep, lin(D.haze), 0.62f);
     const int NX = 17, NZ = 40;
@@ -380,10 +380,10 @@ void OrigamiUniverse::buildWater(float open) {
 }
 
 // The sun's place on screen: it climbs with the lines.
-vec2 OrigamiUniverse::sunAt() const { return {viewC_.x - std::min(15.6f, viewH_.x - 3.f) * lerpf(0.4f, 1.f, open_), 1.6f + 3.6f * ease(0.f, 50.f, grown_)}; }
+vec2 OrigamiWorld::sunAt() const { return {viewC_.x - std::min(15.6f, viewH_.x - 3.f) * lerpf(0.4f, 1.f, open_), 1.6f + 3.6f * ease(0.f, 50.f, grown_)}; }
 
 // The sun: a rosette of pleats in two tiers, a fan that opens.
-void OrigamiUniverse::buildSun(float open) {
+void OrigamiWorld::buildSun(float open) {
     const VariantDef& D = VARIANTS[variant_];
     const vec2 at = sunAt();
     const float o = saturate(sun_) * open;
@@ -405,7 +405,7 @@ void OrigamiUniverse::buildSun(float open) {
 
 // The clouds: half fans side by side, drifting across the sky; they fold shut before the HUD's columns and open again
 // past them.
-void OrigamiUniverse::buildClouds(float open) {
+void OrigamiWorld::buildClouds(float open) {
     const VariantDef& D = VARIANTS[variant_];
     struct Cloud { float x, y, z, r, speed; };
     const Cloud CLOUDS[] = {{17.2f, 5.2f, -75.4f, 2.5f, 0.10f}, {-9.5f, 7.6f, -75.f, 1.7f, 0.07f}, {12.4f, 0.6f, -74.6f, 1.6f, 0.13f}, {-20.5f, -1.8f, -74.4f, 2.0f, 0.12f},
@@ -436,13 +436,13 @@ void OrigamiUniverse::buildClouds(float open) {
 // The board
 // =====================================================================================================
 
-vec3 OrigamiUniverse::paper(int i) const {
+vec3 OrigamiWorld::paper(int i) const {
     const VariantDef& D = VARIANTS[variant_];
     return lin(i >= 0 && i < 7 ? D.piece[i] : D.accent);
 }
 
 // The well: a deep tray, its lip folded over.
-void OrigamiUniverse::buildWell() {
+void OrigamiWorld::buildWell() {
     const VariantDef& D = VARIANTS[variant_];
     const vec3 well = lin(D.well), lip = lin(D.lip);
     const float top = viewC_.y + viewH_.y + 1.f;
@@ -462,7 +462,7 @@ void OrigamiUniverse::buildWell() {
 
 // A cell of a piece. A piece is one sheet folded on its straight skeleton: ridges through its cells' middles, mitred at
 // the ends and the turns, valleys in the inner corners, its edges folded down.
-void OrigamiUniverse::cell(float x, float y, float z, float sc, int m, bool square, const vec3& col) {
+void OrigamiWorld::cell(float x, float y, float z, float sc, int m, bool square, const vec3& col) {
     const float up = 0.55f * sc;
     const int nb[4] = {(m >> 1) & 1, (m >> 3) & 1, m & 1, (m >> 2) & 1}; // right, up, left, down
     const float dx[4] = {1, 0, -1, 0}, dy[4] = {0, 1, 0, -1};
@@ -505,7 +505,7 @@ int maskIn(const int (*c)[2], int x, int y) {
 }
 } // namespace
 
-void OrigamiUniverse::buildBoard(const Game& g) {
+void OrigamiWorld::buildBoard(const Game& g) {
     const VariantDef& D = VARIANTS[variant_];
     constexpr float REST = -0.26f;
     // the ghost: a dashed valley fold on the well's bottom, the paper's color behind it
@@ -596,7 +596,7 @@ void OrigamiUniverse::buildBoard(const Game& g) {
 // =====================================================================================================
 
 // The threads and the places on them, in the order they fill: from the top of each thread down, the front ones first.
-void OrigamiUniverse::planSlots() {
+void OrigamiWorld::planSlots() {
     slots_.clear();
     strands_.clear();
     const float top = viewC_.y + viewH_.y, bottom = viewC_.y - viewH_.y, right = viewH_.x - 1.75f;
@@ -637,7 +637,7 @@ void OrigamiUniverse::planSlots() {
     for (const Cand& c : cand) slots_.push_back(c.s);
 }
 
-int OrigamiUniverse::takeSlot(float side) {
+int OrigamiWorld::takeSlot(float side) {
     for (int pass = 0; pass < 2; pass++)
         for (size_t i = 0; i < slots_.size(); i++)
             if (!slots_[i].used && (pass || (slots_[i].at.x < viewC_.x) == (side < 0.f))) { slots_[i].used = true; return (int)i; }
@@ -652,7 +652,7 @@ int OrigamiUniverse::takeSlot(float side) {
     return -1;
 }
 
-void OrigamiUniverse::addCrane(float rowY, const int* strip, int color, bool quad) {
+void OrigamiWorld::addCrane(float rowY, const int* strip, int color, bool quad) {
     // the rows leave by one wall, then the other
     float side = -lastSide_;
     const int s = takeSlot(side);
@@ -681,7 +681,7 @@ void OrigamiUniverse::addCrane(float rowY, const int* strip, int color, bool qua
     cranes_.push_back(c);
 }
 
-void OrigamiUniverse::flockAway() {
+void OrigamiWorld::flockAway() {
     for (Crane& c : cranes_) {
         if (c.leaving) continue;
         c.leaving = true;
@@ -692,14 +692,14 @@ void OrigamiUniverse::flockAway() {
 }
 
 // How far a thread is carried aside at height y.
-vec2 OrigamiUniverse::sway(int strand, float y) const {
+vec2 OrigamiWorld::sway(int strand, float y) const {
     if (strand < 0) return {0.12f * std::sin(time_ * 0.7f + y), 0.12f * std::sin(time_ * 0.9f + y * 2.f)};
     const float l = std::max(0.f, viewC_.y + viewH_.y + 1.f - y), p = strand * 1.7f;
     const float breeze = 0.008f + 0.007f * ease(0.2f, 1.f, lv_), dance = 0.020f * wave_;
     return {l * (breeze * std::sin(time_ * 0.55f + p + y * 0.05f) + dance * std::sin(TAU * swayT_ * 0.25f + p * 0.4f + y * 0.10f)), 0.f};
 }
 
-void OrigamiUniverse::updateCranes(const MusicState& m, float dt, float wdt, bool paused) {
+void OrigamiWorld::updateCranes(const MusicState& m, float dt, float wdt, bool paused) {
     // every two beats: the wing beats
     bool tick = false;
     if (!paused) {
@@ -787,7 +787,7 @@ void OrigamiUniverse::updateCranes(const MusicState& m, float dt, float wdt, boo
     cranes_.erase(std::remove_if(cranes_.begin(), cranes_.end(), [&](const Crane& c) { return c.leaving && (c.leaveT > 8.f || c.at.y > viewC_.y + viewH_.y + 3.f); }), cranes_.end());
 }
 
-void OrigamiUniverse::drawCrane(Mesh& o, vec2 at, float z, float scale, const Rot& R, const paper_crane::Pose& k, const vec3& front, const vec3& back) {
+void OrigamiWorld::drawCrane(Mesh& o, vec2 at, float z, float scale, const Rot& R, const paper_crane::Pose& k, const vec3& front, const vec3& back) {
     const vec3 c = fromScreen(at, z);
     const float s = scale * (1.f - z / eye_.z);
     facets_.clear();
@@ -812,7 +812,7 @@ void OrigamiUniverse::drawCrane(Mesh& o, vec2 at, float z, float scale, const Ro
 
 // The row on its way: a strip of ten cells sliding out under the well's lip, pleating a cell at a time, the packet carried
 // off over the water, opened in one pull into a square of the same area.
-void OrigamiUniverse::buildStrip(const Crane& c) {
+void OrigamiWorld::buildStrip(const Crane& c) {
     const float t = c.age;
     const vec3 target = paper(c.color);
     if (t < CARRIED) {
@@ -868,7 +868,7 @@ void OrigamiUniverse::buildStrip(const Crane& c) {
         for (int j = 0; j < 3; j++) quad(world_, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), WORLD, 1.f);
 }
 
-void OrigamiUniverse::buildCranes(const MusicState& m) {
+void OrigamiWorld::buildCranes(const MusicState& m) {
     const VariantDef& D = VARIANTS[variant_];
     const float half = m.hasSong ? (float)std::fmod(m.beat * 0.5, 1.0) : std::fmod(time_, 1.f);
     for (Strand& s : strands_) s.low = 99.f;
@@ -930,7 +930,7 @@ void OrigamiUniverse::buildCranes(const MusicState& m) {
 // Song, level, events
 // =====================================================================================================
 
-void OrigamiUniverse::setSong(const SongLook& t, float seconds) {
+void OrigamiWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -952,7 +952,7 @@ void OrigamiUniverse::setSong(const SongLook& t, float seconds) {
     } else flockAway();
 }
 
-void OrigamiUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void OrigamiWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     level = std::clamp(level, 0, 2);
     if (!hasLevel_ || seconds < 0.1f) {
@@ -971,20 +971,20 @@ void OrigamiUniverse::setLevel(int level, float energy, float seconds, float imp
     if (rising && impact > 0.95f) hush_ = 0.75f; // the drop is half a second away: a breath held
 }
 
-void OrigamiUniverse::drop(float strength) {
+void OrigamiWorld::drop(float strength) {
     (void)strength;
     hush_ = 0.f;
     if (!bare_) dropStart();
 }
 
 // A new section: a wing beat running out through the strings.
-void OrigamiUniverse::refresh(float strength) {
+void OrigamiWorld::refresh(float strength) {
     (void)strength;
     for (Crane& c : cranes_)
         if (!c.leaving && c.age > HOME) c.wing = -std::max(0.f, std::fabs(c.at.x - viewC_.x) - 10.f) * 0.06f;
 }
 
-TransitionHints OrigamiUniverse::hints() const {
+TransitionHints OrigamiWorld::hints() const {
     const VariantDef& D = VARIANTS[variant_];
     TransitionHints h;
     h.background = mixs(lin(D.skyLow), lin(D.haze), 0.5f);
@@ -995,7 +995,7 @@ TransitionHints OrigamiUniverse::hints() const {
     return h;
 }
 
-HudInk OrigamiUniverse::hudInk(const HudText&) {
+HudInk OrigamiWorld::hudInk(const HudText&) {
     const VariantDef& D = VARIANTS[variant_];
     HudInk k;
     k.pale = lerp(hex(D.core), vec3(1.f), 0.5f);
@@ -1006,7 +1006,7 @@ HudInk OrigamiUniverse::hudInk(const HudText&) {
 
 // The lettering, by the host (text.hpp): Josefin Sans, Regular for the names, numbers and notices, Light for the
 // song, the section and the celebrations; the set's own inks (hudInk) on a faint halo of its air.
-void OrigamiUniverse::hudLine(const HudText& h, text::Line& out) {
+void OrigamiWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const VariantDef& D = VARIANTS[variant_];
     const HudInk k = hudInk(h);
@@ -1020,7 +1020,7 @@ void OrigamiUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(reg, text::upper(h.text), base * 0.74f, base * 0.2f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
+    case HUD_WORLD: put(reg, text::upper(h.text), base * 0.74f, base * 0.2f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
     case HUD_SECTION: put(light, text::upper(h.text), base * 0.9f, base * 0.28f, ink, 0.25f + h.alpha * 1.7f, -base * 0.02f); break;
     case HUD_TITLE: put(light, h.text, base * 1.02f, base * 0.02f, ink, h.alpha * 1.3f, -base * 0.04f); break;
     case HUD_INFO: put(reg, h.text, base * 0.72f, base * 0.06f, ink, saturate(alpha * 1.2f) * 0.72f, base * 0.04f); break;
@@ -1043,7 +1043,7 @@ void OrigamiUniverse::hudLine(const HudText& h, text::Line& out) {
     out.alpha = 1.f - smoothstepf(0.4f, 0.9f, bridge_.amount);
 }
 
-void OrigamiUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void OrigamiWorld::onEvent(const GameEvent& ev, const Game& game) {
     if (ev.type == GameEvent::Clear) {
         // each row becomes a crane of its commonest paper; one of a quad's four, a large one in the accent
         int strips[Game::H][10] = {}, counts[Game::H][7] = {}, seen[Game::H] = {}, k = 0;
@@ -1084,7 +1084,7 @@ void OrigamiUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Frame
 // =====================================================================================================
 
-void OrigamiUniverse::render(const Frame& f, GLuint fbo) {
+void OrigamiWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const VariantDef& D = VARIANTS[variant_];
@@ -1339,10 +1339,10 @@ void OrigamiUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_origami() {
-    static const UniverseEntry e{
+const WorldEntry& world_origami() {
+    static const WorldEntry e{
         "ORIGAMI", "a landscape folded out of dyed paper; each cleared row is folded into a crane that hangs in its sky",
-        [] { return std::unique_ptr<Universe>(new OrigamiUniverse()); },
+        [] { return std::unique_ptr<World>(new OrigamiWorld()); },
         // Calm, airy songs suit the paper best; it fits most songs.
         [](const SongLook& l) { return 0.85f + 0.2f * (1.f - l.dynamics) + 0.1f * l.airWeight; },
         [] {

@@ -18,7 +18,7 @@
 // is an auroral substorm (the whole sky flares and dances); slow motion freezes time (the falling snow hangs in the
 // air and glints, the aurora barely moves, the colors drain to silver, frost creeps in from the edges of the screen);
 // game over freezes the stack white from the bottom up, then it crumbles into powder while the blowing snow buries
-// the field. A change of universe goes through a whiteout of blowing snow. Around a song the stars come out and the
+// the field. A change of world goes through a whiteout of blowing snow. Around a song the stars come out and the
 // aurora's ribbons rise from the horizon one by one while the camera tilts down from the sky to the field (the
 // setup), and sink back and go out, the stars after them, the camera looking up again (the teardown).
 //
@@ -28,21 +28,21 @@
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like CLOUDSCAPE), so
 // the well, the previews and the HUD anchors sit exactly where the layout puts them; the world behind has a camera of
 // its own.
-#include "universes/polar/polar.hpp"
+#include "worlds/polar/polar.hpp"
 
 
 #include "layout.hpp"
-#include "universes/polar/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/polar/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Josefin Sans Light and Regular, SIL Open Font License, see OFL-JosefinSans.txt beside this file.
 const unsigned char FONT_LIGHT[] = {
-#include "universes/polar/JosefinSans-Light.ttf.inc"
+#include "worlds/polar/JosefinSans-Light.ttf.inc"
 };
 const unsigned char FONT_REGULAR[] = {
-#include "universes/polar/JosefinSans-Regular.ttf.inc"
+#include "worlds/polar/JosefinSans-Regular.ttf.inc"
 };
 
 namespace shaders = polar_shaders;
@@ -136,7 +136,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = PolarUniverse::Palette;
+using Palette = PolarWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -186,7 +186,7 @@ const int RIB_BANDS[6][2] = {{0, 3}, {3, 3}, {6, 3}, {9, 2}, {11, 2}, {13, 3}};
 // Setup
 // =====================================================================================================
 
-bool PolarUniverse::init(int width, int height) {
+bool PolarWorld::init(int width, int height) {
     corona_.init();
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "polar sky");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMPOSITE_FS, "polar composite");
@@ -236,7 +236,7 @@ bool PolarUniverse::init(int width, int height) {
 }
 
 // A tileable 256x256 noise texture: r and b gradient noise (two scales), g and a heightfields of round puffs.
-void PolarUniverse::buildNoise() {
+void PolarWorld::buildNoise() {
     const int N = 256;
     std::vector<unsigned char> px(N * N * 4);
     auto hash2 = [](int x, int y, int s) {
@@ -293,7 +293,7 @@ void PolarUniverse::buildNoise() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 }
 
-void PolarUniverse::resize(int width, int height) {
+void PolarWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -318,7 +318,7 @@ void PolarUniverse::resize(int width, int height) {
     }
 }
 
-void PolarUniverse::createTargets() {
+void PolarWorld::createTargets() {
     // The world at most 540 lines (half resolution at 1080p).
     const int ch = std::max(90, std::min(540, height_ / 2));
     const int cw = std::max(160, (int)std::lround((float)ch * width_ / height_));
@@ -336,7 +336,7 @@ void PolarUniverse::createTargets() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-PolarUniverse::~PolarUniverse() {
+PolarWorld::~PolarWorld() {
     corona_.destroy();
     skyT_.destroy();
     sceneT_.destroy();
@@ -354,7 +354,7 @@ PolarUniverse::~PolarUniverse() {
 
 // The night from the song: wild, dense songs get the storm, dark minor ones the deep auroras (crimson, violet,
 // emerald), bright major ones the moonlit and twilight nights, soft sparse ones the ice fog; otherwise the key's hue.
-int PolarUniverse::pickVariant(const SongLook& t) const {
+int PolarWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     int v;
@@ -371,7 +371,7 @@ int PolarUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void PolarUniverse::setSong(const SongLook& look, float seconds) {
+void PolarWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     seedF_ = (float)(look.seed % 1000) * 0.137f;
@@ -381,7 +381,7 @@ void PolarUniverse::setSong(const SongLook& look, float seconds) {
     else { surge_ = std::max(surge_, 0.8f); surgeX_ = rng_.range(-60.f, 60.f); }
 }
 
-void PolarUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void PolarWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -400,23 +400,23 @@ void PolarUniverse::setLevel(int level, float energy, float seconds, float impac
     if (rising) { surge_ = std::max(surge_, 0.6f + 0.9f * impact); surgeX_ = rng_.range(-50.f, 50.f); }
 }
 
-void PolarUniverse::refresh(float strength) {
+void PolarWorld::refresh(float strength) {
     surge_ = std::max(surge_, 0.6f * strength);
     surgeX_ = rng_.range(-70.f, 70.f);
 }
 
-void PolarUniverse::setBonus(bool on) { slowOn_ = on; }
+void PolarWorld::setBonus(bool on) { slowOn_ = on; }
 
-void PolarUniverse::levelUp() {
+void PolarWorld::levelUp() {
     surge_ = std::max(surge_, 1.f);
     surgeX_ = rng_.range(-40.f, 40.f);
     for (int i = 0; i < 4; i++)
         glints_.push_back({v2((i & 1 ? 1.f : -1.f) * WELL_X, (i < 2 ? 1.f : -1.f) * WELL_Y), -0.1f * i, 0.8f, 0.9f});
 }
 
-vec2 PolarUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 PolarWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints PolarUniverse::hints() const {
+TransitionHints PolarWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.horizon, p.zenith, 0.5f);
@@ -427,7 +427,7 @@ TransitionHints PolarUniverse::hints() const {
     return h;
 }
 
-void PolarUniverse::powder(vec2 p, vec2 v, float size, float life, float alpha, float delay, bool puff) {
+void PolarWorld::powder(vec2 p, vec2 v, float size, float life, float alpha, float delay, bool puff) {
     Powder q;
     q.p = p; q.v = v; q.size = size; q.t = 0.f; q.life = life; q.alpha = alpha; q.delay = delay; q.puff = puff;
     q.seed = rng_.uniform();
@@ -435,7 +435,7 @@ void PolarUniverse::powder(vec2 p, vec2 v, float size, float life, float alpha, 
 }
 
 // A block of ice turned to snow, crumbling: fine powder blown off by the wind, gone in a moment.
-void PolarUniverse::cellToPowder(float x, float y, float delay, float wind, float strength) {
+void PolarWorld::cellToPowder(float x, float y, float delay, float wind, float strength) {
     const int n = (int)(4 + 3 * strength);
     for (int k = 0; k < n; k++)
         powder(v2(x + rng_.range(-0.45f, 0.45f), y + rng_.range(-0.45f, 0.45f)),
@@ -447,7 +447,7 @@ void PolarUniverse::cellToPowder(float x, float y, float delay, float wind, floa
 // Game events
 // =====================================================================================================
 
-void PolarUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void PolarWorld::onEvent(const GameEvent& ev, const Game& game) {
     // the cells of one piece inside an event's cells (cleared rows, a topped-out stack): one body of ice
     auto idAt = [&](int x, int y, int type) {
         if (x < 0 || x >= Game::W || y < 0 || y >= Game::H) return -1;
@@ -570,7 +570,7 @@ void PolarUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Simulation
 // =====================================================================================================
 
-void PolarUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void PolarWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     worldTime_ += wdt;
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
@@ -692,21 +692,21 @@ void PolarUniverse::simulate(const Game& game, const MusicState& music, float dt
 // Geometry
 // =====================================================================================================
 
-void PolarUniverse::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age,
+void PolarWorld::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age,
                          int mask, float fog, float e0, float e1, float e2, float e3) {
     tiles_.push_back({{x, y, hw, hh}, {c.x, c.y, c.z, alpha}, {(float)kind, age, (float)mask, fog}, {e0, e1, e2, e3}});
 }
 
 // Seconds since the piece of a locked cell landed while it is still freezing, else -1.
-float PolarUniverse::freezeAge(const Game& g, int x, int y) const {
+float PolarWorld::freezeAge(const Game& g, int x, int y) const {
     const IceCell& ic = ice_[y][x];
     if (ic.id < 0 || g.cell(x, y).type != ic.type) return -1.f;
     const float a = iceClock_ - ic.t0;
     return a < FREEZE_SECONDS ? a : -1.f;
 }
 
-void PolarUniverse::buildBoard(const Game& g) {
-    // Cells whose piece is unknown (a stack inherited from another universe, a prefilled board): grouped into bodies
+void PolarWorld::buildBoard(const Game& g) {
+    // Cells whose piece is unknown (a stack inherited from another world, a prefilled board): grouped into bodies
     // of ice by the piece that laid them (Game::samePiece), so they read as pieces rather than loose tiles.
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -857,7 +857,7 @@ void PolarUniverse::buildBoard(const Game& g) {
     }
 }
 
-void PolarUniverse::buildFx() {
+void PolarWorld::buildFx() {
     backDots_.clear();
     dots_.clear();
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
@@ -914,7 +914,7 @@ void PolarUniverse::buildFx() {
 // =====================================================================================================
 
 // The panels under the HUD text (the text itself: hudLine, lettered by the host).
-void PolarUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void PolarWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<Vert> v;
     auto quad = [&](float x0, float y0, float x1, float y1, const vec3& c, float a) {
@@ -937,7 +937,7 @@ void PolarUniverse::drawPanels(const std::vector<HudRect>& panels) {
 // The HUD in POLAR NIGHT's typography: Josefin Sans, light and widely spaced capitals (a cold, airy, Nordic hand);
 // icy white ink on a soft halo of night (readable over the aurora), the variant's name in the aurora's color, the
 // ink with a faint cold light of its own (the bloom it had).
-void PolarUniverse::hudLine(const HudText& h, text::Line& out) {
+void PolarWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* light = text::font(FONT_LIGHT);
     text::Font* regular = text::font(FONT_REGULAR);
     const float s = height_ / 1080.f, base = h.scale * 12.f, alpha = saturate(h.alpha);
@@ -962,10 +962,10 @@ void PolarUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "POLAR NIGHT" in light spaced capitals, the night's name after it in the aurora's color
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 0.82f, vsz = base * 0.66f, a = 0.35f + h.alpha * 1.6f;
         put(light, text::upper(name), sz, sz * 0.16f, inkC, a);
         if (!var.empty()) {
@@ -1013,7 +1013,7 @@ void PolarUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void PolarUniverse::drawSky() {
+void PolarWorld::drawSky() {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float world = 1.f - smoothstepf(0.1f, 0.85f, bridge_.amount);
     const float aspect = (float)width_ / height_;
@@ -1083,7 +1083,7 @@ void PolarUniverse::drawSky() {
     glGenerateMipmap(GL_TEXTURE_2D);
 }
 
-void PolarUniverse::render(const Frame& f, GLuint fbo) {
+void PolarWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1288,9 +1288,9 @@ void PolarUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_polar() {
-    static const UniverseEntry e{
-        "POLAR NIGHT", "a snowfield under the stars, aurora ribbons", [] { return std::unique_ptr<Universe>(new PolarUniverse()); },
+const WorldEntry& world_polar() {
+    static const WorldEntry e{
+        "POLAR NIGHT", "a snowfield under the stars, aurora ribbons", [] { return std::unique_ptr<World>(new PolarWorld()); },
         // Spacious, nocturnal songs suit the polar night best (slow or mid tempo, darker, room for the highs);
         // everything can still be played under the aurora.
         [](const SongLook& l) {

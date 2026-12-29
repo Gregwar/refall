@@ -6,7 +6,7 @@
 #include "menulook.hpp"
 #include "layout.hpp"
 #include "text.hpp"
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 // eight colours that go together on the ground and cream, each with a planet's two of that hue
@@ -402,14 +402,14 @@ void MenuLook::planet(int i, Col own, float x, float y, float r, float lit, floa
     if (b.mooned && std::sin(th) >= 0.f) body(moon);
 }
 
-void MenuLook::levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha, float next, float later, bool last) {
+void MenuLook::levelPlanet(int w, int h, int level, const std::string& world, float x, float y, float r, float lit, float alpha, float next, float later, bool last) {
     U = h > w ? Menu::uprightUnit((float)w, layout::areaH((float)h)) : std::min((float)w / 1920.f, (float)h / 1080.f);
     LEFT = 0.f;
     VW = (float)w / U;
     VH = (float)h / U;
     v.t = m.time_ + later;
     pale_ = false; // (over the debrief's black)
-    planet(level, palette(universeCol(universeName(universe))), x, y, r, lit, alpha, next);
+    planet(level, palette(worldCol(worldName(world))), x, y, r, lit, alpha, next);
     if (last) flush();
 }
 
@@ -469,7 +469,7 @@ void MenuLook::galaxy(const Arm& a, float farFrom, float farTo, float slide, flo
 
 // ---- colours
 
-Col MenuLook::universeCol(const std::string& name) {
+Col MenuLook::worldCol(const std::string& name) {
     static const std::unordered_map<std::string, uint32_t> C = {
         {"PRISM", 0x8f7bff}, {"WATERCOLOR", 0xffb45e}, {"TOPOGRAPHY", 0x2f7fe0}, {"ORIGAMI", 0x3cc7a0}, {"SMOKE", 0xd8bf94}, {"NOTEPAD", 0x7ec8ff},
         {"LIGHTSOURCE", 0xff8a3c}, {"FRACTAL", 0xf0d770}, {"GARDEN", 0x4fd06a}, {"BRICKS", 0xff6a5a}, {"WHITE ROOM", 0x3fd6e6}, {"RISOGRAPH", 0xff7fb8},
@@ -485,15 +485,15 @@ Col MenuLook::universeCol(const std::string& name) {
     const std::string base = name.substr(0, name.find(':'));
     auto it = C.find(base);
     if (it != C.end()) return hex(it->second);
-    uint32_t h = 2166136261u; // (another universe: a hue of its own from its name)
+    uint32_t h = 2166136261u; // (another world: a hue of its own from its name)
     for (char c : base) h = (h ^ (unsigned char)c) * 16777619u;
     return hex(PALETTE[h % 8u][0]);
 }
 
-std::string MenuLook::universeName(const std::string& spec) {
+std::string MenuLook::worldName(const std::string& spec) {
     int variant = 0;
-    const int idx = spec.empty() ? -1 : universes::parse(spec, &variant);
-    return idx >= 0 ? text::upper(universes::entry(idx).name) : spec.empty() ? "SURPRISE" : text::upper(spec);
+    const int idx = spec.empty() ? -1 : worlds::parse(spec, &variant);
+    return idx >= 0 ? text::upper(worlds::entry(idx).name) : spec.empty() ? "SURPRISE" : text::upper(spec);
 }
 
 Col MenuLook::palette(Col c) {

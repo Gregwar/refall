@@ -1,5 +1,5 @@
 // NOTEPAD's free place on an upright screen: a player's small sketches (see sketches.hpp).
-#include "universes/notepad/sketches.hpp"
+#include "worlds/notepad/sketches.hpp"
 
 #include <algorithm>
 #include <cmath>

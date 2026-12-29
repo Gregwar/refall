@@ -6,13 +6,13 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/islands/reef.hpp"
-#include "universes/islands/world.hpp"
+#include "world.hpp"
+#include "worlds/islands/reef.hpp"
+#include "worlds/islands/archipelago.hpp"
 
-class IslandsUniverse : public Universe {
+class IslandsWorld : public World {
 public:
-    ~IslandsUniverse() override;
+    ~IslandsWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -20,8 +20,8 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -33,7 +33,7 @@ public:
 private:
     using Inst = isl::Inst;
     // ---- The world.
-    std::unique_ptr<isl::World> world_;
+    std::unique_ptr<isl::Archipelago> archipelago_;
     int builtVariant_ = -1;
     void buildWorld();
     void uploadMeshes();
@@ -156,7 +156,7 @@ private:
     void drawShafts();
     std::vector<Inst> life_[isl::R_COUNT];
     std::vector<isl::Reef::Seg*> reefDraws_;
-    // ---- The clouds, painted once for the hour into a panorama: at once as the universe is made, a strip a frame after
+    // ---- The clouds, painted once for the hour into a panorama: at once as the world is made, a strip a frame after
     ugl::Target clouds_[2];
     int cloudOn_ = 0, cloudRow_ = -1;
     void bakeClouds(bool whole);
@@ -215,9 +215,9 @@ private:
     GLuint quadVbo_ = 0, glowVao_ = 0, glowVbo_ = 0, foamVao_ = 0, foamVbo_ = 0, fallVao_ = 0, fallVbo_ = 0, flatVao_ = 0, flatVbo_ = 0, shapeVao_ = 0,
            shapeVbo_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0;
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
     ugl::Target sceneT_, seabedT_;
-    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    ugl::Target lowT_;  // the scene at its share of the resolution (sceneScale), resolved
     int wW_ = 1, wH_ = 1;
     GLuint seabedDepth_ = 0;
     int samples_ = 4;

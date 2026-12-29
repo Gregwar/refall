@@ -1,5 +1,5 @@
 // VECTOR's butterfly (see butterfly.hpp).
-#include "universes/vector/butterfly.hpp"
+#include "worlds/vector/butterfly.hpp"
 
 #include <algorithm>
 #include <cmath>

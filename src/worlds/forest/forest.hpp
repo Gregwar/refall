@@ -5,11 +5,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class ForestUniverse : public Universe {
+class ForestWorld : public World {
 public:
-    ~ForestUniverse() override;
+    ~ForestWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -20,8 +20,8 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool splittableWorld() const override { return true; }
-    bool scalableWorld() const override { return true; } // (its plates at a share of the resolution, FSR 1 to the print)
+    bool splittableScene() const override { return true; }
+    bool scalableScene() const override { return true; } // (its plates at a share of the resolution, FSR 1 to the print)
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -46,7 +46,7 @@ private:
     std::vector<Fade> clears_;   // cleared cells gouged away
     std::vector<Fade> outs_;     // game over: the stack inked over
 
-    // ---- The forest: its big trees, and the glowing life placed among them (it stays for the universe's life).
+    // ---- The forest: its big trees, and the glowing life placed among them (it stays for the world's life).
     struct Trunk {
         float x, H, rad, lean, ph;  // its foot, height, radius at the foot, lean, its bends' phase
         float cx, open;             // its own x; the side its crown opens to (-1 left .. 1 right)
@@ -107,7 +107,7 @@ private:
            progLamp_ = 0, progTrees_ = 0;
     GLuint quadVbo_ = 0, plantVao_ = 0, plantVbo_ = 0, haloVao_ = 0, haloVbo_ = 0, pieceVao_ = 0, pieceVbo_ = 0,
            shapeVao_ = 0, shapeVbo_ = 0;
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
     ugl::Target plateT_, lightT_, bloomA_, bloomB_;
     bool printed_ = false; // (plateT_ holds a print)
     ugl::Target sceneT_;            // the drop's sheet

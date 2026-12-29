@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/gianttree/flight.hpp"
+#include "world.hpp"
+#include "worlds/gianttree/flight.hpp"
 
 // The tree's growth is G = ln(the trunk's height in meters): from a sapling of about a meter (G ~ 0.3) to a tree
 // reaching past the moon (G ~ 21). Its shape is parametric (the same functions on the CPU and in the shaders, see
@@ -40,9 +40,9 @@ struct GiantTreeMesh {
 };
 GiantTreeMesh buildGiantTree(uint64_t seed);
 
-class GiantTreeUniverse : public Universe {
+class GiantTreeWorld : public World {
 public:
-    ~GiantTreeUniverse() override;
+    ~GiantTreeWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -54,8 +54,8 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -164,7 +164,7 @@ private:
     GLsizei barkCount_ = 0, leafCount_ = 0;
     // the sky (ray traced) at a reduced resolution with its depth; the meshes over it multisampled at the full
     // resolution (up to 1440 lines), resolved into worldT_
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
     ugl::Target skyT_, worldT_, bloomA_, bloomB_, sceneT_;
     ugl::MsTarget msT_;
     mat4 vp_;

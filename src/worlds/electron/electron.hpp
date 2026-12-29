@@ -5,11 +5,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class ElectronUniverse : public Universe {
+class ElectronWorld : public World {
 public:
-    ~ElectronUniverse() override;
+    ~ElectronWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

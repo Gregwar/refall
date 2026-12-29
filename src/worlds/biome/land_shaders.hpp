@@ -4,7 +4,7 @@
 
 namespace land_shaders {
 
-// The world: the land, its haze, its life (land.hpp's groundH is the same function); the sky is SKY_GLSL's. World
+// The world: the land, its haze, its life (land.hpp's groundH is the same function); the sky is SKY_GLSL's. Realm
 // units are board units; the board plane is z = 0, the diorama is cut at z = uFrontZ behind it.
 inline const char* WORLD_GLSL = R"(
 uniform float uLife, uWet;   // how alive the land is, how wet its soil

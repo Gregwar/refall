@@ -392,7 +392,7 @@ void main() {
         frost = mix(frost, uPaneDeep * (0.9 + 0.2 * grain), uPaneDeepAmt * inW);
         col = mix(col, frost, inside * uPaneAlpha);
     }
-    // quiet behind the corner where the universe's name is written
+    // quiet behind the corner where the world's name is written
     {
         vec2 corner = vec2(uView.x - uView.z, uView.y - uView.w);
         float m = exp(-length((p - corner) * vec2(0.075, 0.28)) * 2.0);
@@ -412,7 +412,7 @@ void main() {
         float m = smoothstep(top + 2.5, top - 2.5, p.y + (n - 0.5) * 5.0);
         col = mix(col, uMist * (0.85 + 0.3 * n), m * 0.92);
     }
-    // the bridge (a change of universe): the clouds close in
+    // the bridge (a change of world): the clouds close in
     if (uBridge > 0.0) {
         float n = texture(uNoise, p * 0.035 + vec2(uTime * 0.012, uTime * 0.004)).r * 0.55
                 + texture(uNoise, p * 0.09 + vec2(-uTime * 0.02, 0.0)).g * 0.45;

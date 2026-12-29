@@ -5,12 +5,12 @@
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/blueprint/drafting.hpp"
+#include "world.hpp"
+#include "worlds/blueprint/drafting.hpp"
 
-class BlueprintUniverse : public Universe {
+class BlueprintWorld : public World {
 public:
-    ~BlueprintUniverse() override;
+    ~BlueprintWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

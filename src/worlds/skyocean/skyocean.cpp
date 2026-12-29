@@ -14,23 +14,23 @@
 //
 // Four places: MIDNIGHT (a thin moon on a blue night), RED GIANT (the edge of a huge planet over a wine-dark sea), ICE MOON
 // (a great pale moon low on the left, teal water), FIRST LIGHT (violet to pink, a small crescent).
-#include "universes/skyocean/skyocean.hpp"
+#include "worlds/skyocean/skyocean.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/skyocean/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/skyocean/shaders.hpp"
 
 namespace {
 
 // Josefin Sans Light (the capitals) and Cormorant Garamond Italic (the song, the notices).
 const unsigned char FONT_SANS[] = {
-#include "universes/skyocean/JosefinSans-Light.ttf.inc"
+#include "worlds/skyocean/JosefinSans-Light.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/skyocean/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/skyocean/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = skyocean_shaders;
@@ -94,7 +94,7 @@ template <typename F> int maskOf(int x, int y, F same) {
 
 } // namespace
 
-bool SkyOceanUniverse::init(int width, int height) {
+bool SkyOceanWorld::init(int width, int height) {
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenBuffers(1, &quadVbo_);
     glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
@@ -133,7 +133,7 @@ bool SkyOceanUniverse::init(int width, int height) {
 }
 
 // The sea's sheet: across (-1 .. 1) and away (0 .. 1), laid out by the vertex shader.
-void SkyOceanUniverse::makeSea() {
+void SkyOceanWorld::makeSea() {
     const bool low = gfx::effectsLow();
     const int U = low ? 220 : 320, V = low ? 180 : 300;
     std::vector<float> v;
@@ -160,7 +160,7 @@ void SkyOceanUniverse::makeSea() {
     glBindVertexArray(0);
 }
 
-void SkyOceanUniverse::resize(int width, int height) {
+void SkyOceanWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -174,7 +174,7 @@ void SkyOceanUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-SkyOceanUniverse::~SkyOceanUniverse() {
+SkyOceanWorld::~SkyOceanWorld() {
     ms_.destroy();
     sceneT_.destroy();
     lattice_.destroy();
@@ -187,7 +187,7 @@ SkyOceanUniverse::~SkyOceanUniverse() {
 // Song, level, events
 // =====================================================================================================
 
-void SkyOceanUniverse::setSong(const SongLook& t, float seconds) {
+void SkyOceanWorld::setSong(const SongLook& t, float seconds) {
     const int n = PLACE_COUNT;
     int v;
     if (t.variant >= 0) v = t.variant % n;
@@ -204,7 +204,7 @@ void SkyOceanUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) colorsSet_ = false;
 }
 
-void SkyOceanUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void SkyOceanWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy; (void)impact;
     level = std::clamp(level, 0, 2);
     if (!hasLevel_ || seconds < 0.1f) {
@@ -220,9 +220,9 @@ void SkyOceanUniverse::setLevel(int level, float energy, float seconds, float im
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 2.5f, 6.f);
 }
 
-vec2 SkyOceanUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 SkyOceanWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints SkyOceanUniverse::hints() const {
+TransitionHints SkyOceanWorld::hints() const {
     TransitionHints h;
     h.background = lin(PLACES[variant_].veil);
     h.light = false;
@@ -233,7 +233,7 @@ TransitionHints SkyOceanUniverse::hints() const {
 }
 
 // The stack met rather than built: its pieces found from the cells' serials.
-void SkyOceanUniverse::syncTags(const Game& g) {
+void SkyOceanWorld::syncTags(const Game& g) {
     bool ok = true;
     for (int y = 0; y < Game::H && ok; y++)
         for (int x = 0; x < Game::W; x++)
@@ -271,7 +271,7 @@ void SkyOceanUniverse::syncTags(const Game& g) {
         }
 }
 
-void SkyOceanUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void SkyOceanWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     auto in = [](int x, int y) { return x >= 0 && x < Game::W && y >= 0 && y < Game::H; };
     if (ev.type == GameEvent::Lock) {
@@ -318,7 +318,7 @@ void SkyOceanUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void SkyOceanUniverse::cell(float x, float y, float half, int mask, int type, float alpha, int mode, float erase, float drain, Tag t) {
+void SkyOceanWorld::cell(float x, float y, float half, int mask, int type, float alpha, int mode, float erase, float drain, Tag t) {
     if (alpha <= 0.003f) return;
     const vec3 c = piece_[std::clamp(type, 0, 6)];
     const float s = std::sin(t.id * 12.9898f + type * 4.1f) * 43758.55f;
@@ -326,7 +326,7 @@ void SkyOceanUniverse::cell(float x, float y, float half, int mask, int type, fl
                       {(float)t.px, (float)t.py, (float)type, 0.f}});
 }
 
-void SkyOceanUniverse::buildBoard(const Game& g) {
+void SkyOceanWorld::buildBoard(const Game& g) {
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -396,7 +396,7 @@ void SkyOceanUniverse::buildBoard(const Game& g) {
     }
 }
 
-void SkyOceanUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void SkyOceanWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -417,7 +417,7 @@ void SkyOceanUniverse::drawPanels(const std::vector<HudRect>& panels) {
 // The HUD: Josefin Sans Light capitals, Cormorant italics for the song and the notices
 // =====================================================================================================
 
-void SkyOceanUniverse::hudLine(const HudText& h, text::Line& out) {
+void SkyOceanWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* sans = text::font(FONT_SANS);
     text::Font* ital = text::font(FONT_ITAL);
     const float b = smoothstepf(0.3f, 0.95f, bridge_.amount), dim = 1.f - dim_ * 0.5f;
@@ -432,7 +432,7 @@ void SkyOceanUniverse::hudLine(const HudText& h, text::Line& out) {
     switch (h.role) {
     case HUD_SECTION: put(sans, h.text, base * 0.9f, base * 0.55f, ink, 0.2f + h.alpha * 1.9f); break;
     case HUD_TITLE: put(ital, h.text, base * 1.5f, base * 0.02f, ink, h.alpha * 1.3f, -base * 0.25f); break;
-    case HUD_UNIVERSE: put(sans, h.text, base, base * 0.3f, ink, 0.35f + h.alpha * 1.6f); break;
+    case HUD_WORLD: put(sans, h.text, base, base * 0.3f, ink, 0.35f + h.alpha * 1.6f); break;
     case HUD_LABEL: put(sans, h.text, base * 0.74f, base * 0.45f, accent, alpha); break;
     case HUD_VALUE: put(sans, h.text, base * 1.12f, base * 0.1f, ink, alpha); break;
     case HUD_NOTICE: put(ital, h.text, base * 1.4f, base * 0.02f, accent, alpha); break;
@@ -453,7 +453,7 @@ void SkyOceanUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void SkyOceanUniverse::stage(const Frame& f, float dt, float wdt) {
+void SkyOceanWorld::stage(const Frame& f, float dt, float wdt) {
     const MusicState& music = f.music;
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
@@ -484,7 +484,7 @@ void SkyOceanUniverse::stage(const Frame& f, float dt, float wdt) {
 }
 
 // The place, and where the eye stands over its sea.
-void SkyOceanUniverse::setPlace(GLuint p) const {
+void SkyOceanWorld::setPlace(GLuint p) const {
     const Place& pl = PLACES[variant_];
     float c[21];
     for (int i = 0; i < 7; i++) {
@@ -518,7 +518,7 @@ void SkyOceanUniverse::setPlace(GLuint p) const {
     set1f(p, "uSlowed", slow_);
 }
 
-void SkyOceanUniverse::drawScene() {
+void SkyOceanWorld::drawScene() {
     ms_.bind();
     glClear(GL_DEPTH_BUFFER_BIT);
     glUseProgram(progSky_);
@@ -544,7 +544,7 @@ void SkyOceanUniverse::drawScene() {
     sceneT_.bind();
 }
 
-void SkyOceanUniverse::render(const Frame& f, GLuint fbo) {
+void SkyOceanWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const float dt = f.dt;
     if (!f.bare) syncTags(game); // (a break's blank board keeps the stack's)
@@ -632,10 +632,10 @@ void SkyOceanUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_skyocean() {
-    static const UniverseEntry e{
+const WorldEntry& world_skyocean() {
+    static const WorldEntry e{
         "CELESTIAL OCEAN", "a dark ocean under space, lit by the moon or the planet that hangs over it, its swell following the song",
-        [] { return std::unique_ptr<Universe>(new SkyOceanUniverse()); },
+        [] { return std::unique_ptr<World>(new SkyOceanWorld()); },
         // Fits most songs; the airy, spacious ones a little better.
         [](const SongLook& l) { return 0.85f + 0.25f * (1.f - l.density) + 0.15f * l.airWeight; },
         {PLACES[0].name, PLACES[1].name, PLACES[2].name, PLACES[3].name},

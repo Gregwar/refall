@@ -2,18 +2,18 @@
 #include <map>
 #include <utility>
 // RUINS: time running backwards from overgrown ruins to a temple in its prime, in 3D behind the well (meshes, see
-// world.hpp), drawn and inked; the pieces are stone blocks drawn in ink with a glyph each (see ruins.cpp).
+// scene.hpp), drawn and inked; the pieces are stone blocks drawn in ink with a glyph each (see ruins.cpp).
 #include <string>
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/ruins/burst.hpp"
-#include "universes/ruins/world.hpp"
+#include "world.hpp"
+#include "worlds/ruins/burst.hpp"
+#include "worlds/ruins/scene.hpp"
 
-class RuinsUniverse : public Universe {
+class RuinsWorld : public World {
 public:
-    ~RuinsUniverse() override;
+    ~RuinsWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -25,8 +25,8 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -116,12 +116,12 @@ private:
     bool first_ = false; // a light machine: the meshes' depth laid before they are lit
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, cellVao_ = 0, cellVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0,
            textVbo_ = 0;
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
     ugl::Target halfT_, frostA_, frostB_; // the panes' frosted glass (the scene halved, quartered, blurred)
-    ugl::Target worldT_, sceneT_, lowT_; // (lowT_: the scene at the world's share of the resolution)
+    ugl::Target worldT_, sceneT_, lowT_; // (lowT_: the scene at its share of the resolution)
     GLuint worldDepth_ = 0;
 
-    // ---- The world as meshes (world.hpp): built per variant, drawn instanced (no multisampling) at the full
+    // ---- The world as meshes (scene.hpp): built per variant, drawn instanced (no multisampling) at the full
     // resolution (up to 1440 lines), with the sun's shadow map; inked in the composite (its outlines, its creases).
     ruins::Scene scene_;
     std::vector<ruins::Inst> inst_;
@@ -138,7 +138,7 @@ private:
     int bushIdx_ = 0, bushShells_ = 0, bushCores_ = 0, canCores_ = 0;
     void drawBushes(int first, int count, int part = 0);
     GLuint shadowFbo_ = 0, shadowTex_ = 0, cornerTex_ = 0;
-    int msW_ = 1, msH_ = 1; // the world's buffers' size
+    int msW_ = 1, msH_ = 1; // the scene's buffers' size
     mat4 vp3_, lightVp_;
     bool lite_ = false;        // the light version (a modest GPU, see render)
     void buildScene(int kind);

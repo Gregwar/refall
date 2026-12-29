@@ -16,25 +16,25 @@
 // bare of the lines' paint, old splashes hidden in it show (layHidden); after the drop they sink slowly.
 //
 // Slow motion drains the paint of its color; a game over throws the whole stack on the wall, clean again about six
-// seconds later; a new song in FLUO lets what is there sink; a change of universe arrives on a clean wall. Around a song:
+// seconds later; a new song in FLUO lets what is there sink; a change of world arrives on a clean wall. Around a song:
 // the lamp comes up on the clean wall (the setup); it goes, and the painting glows a last time (the teardown).
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like RISOGRAPH).
-#include "universes/fluo/fluo.hpp"
+#include "worlds/fluo/fluo.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/fluo/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/fluo/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Syne, SIL Open Font License, see OFL-Syne.txt.
 const unsigned char FONT_SYNE[] = {
-#include "universes/fluo/Syne.ttf.inc"
+#include "worlds/fluo/Syne.ttf.inc"
 };
 
 namespace shaders = fluo_shaders;
@@ -104,7 +104,7 @@ float len2(vec2 a) { return std::sqrt(a.x * a.x + a.y * a.y); }
 // Setup
 // =====================================================================================================
 
-bool FluoUniverse::init(int width, int height) {
+bool FluoWorld::init(int width, int height) {
     if (gfx::light()) lattice_.make(shaders::COMMON_GLSL, "hash12");
     progWall_ = compile(ugl::FULLSCREEN_VS, shaders::WALL_FS, "fluo wall");
     progField_ = compile(shaders::FIELD_VS, shaders::FIELD_FS, "fluo field");
@@ -143,7 +143,7 @@ bool FluoUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void FluoUniverse::resize(int width, int height) {
+void FluoWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -189,7 +189,7 @@ void FluoUniverse::resize(int width, int height) {
     glowDirty_ = true;
 }
 
-FluoUniverse::~FluoUniverse() {
+FluoWorld::~FluoWorld() {
     lattice_.destroy();
     for (auto* p : {wall_, paint_, coat_, glow_, flood_, hidden_})
         for (int i = 0; i < 2; i++) p[i].destroy();
@@ -204,7 +204,7 @@ FluoUniverse::~FluoUniverse() {
 // Song, level
 // =====================================================================================================
 
-void FluoUniverse::setSong(const SongLook& t, float seconds) {
+void FluoWorld::setSong(const SongLook& t, float seconds) {
     if (t.variant >= 0) variant_ = t.variant % VARIANT_COUNT;
     else {
         // the key's hue picks the wall; night songs (minor, dark) lean to the black or night-blue ones
@@ -232,7 +232,7 @@ void FluoUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void FluoUniverse::clearPaint() {
+void FluoWorld::clearPaint() {
     flies_.clear();
     dying_.clear();
     splashes_.clear();
@@ -244,7 +244,7 @@ void FluoUniverse::clearPaint() {
     cleared_ = true; // done on the next frame (GL)
 }
 
-void FluoUniverse::setLevel(int level, float, float seconds, float impact) {
+void FluoWorld::setLevel(int level, float, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     if (level < 2) inDrop_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -262,15 +262,15 @@ void FluoUniverse::setLevel(int level, float, float seconds, float impact) {
     lvDur_ = std::clamp(seconds, rising ? 1.4f + 0.8f * (1.f - impact) : 2.5f, 6.f);
 }
 
-void FluoUniverse::drop(float) {
+void FluoWorld::drop(float) {
     inDrop_ = true;
     waves_ = 0;
     dropT_ = 0.f;
 }
 
-vec2 FluoUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 FluoWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints FluoUniverse::hints() const {
+TransitionHints FluoWorld::hints() const {
     const VariantDef& d = VARIANTS[variant_];
     TransitionHints h;
     h.background = ugl::toLinear(hex(d.wallB));
@@ -285,7 +285,7 @@ TransitionHints FluoUniverse::hints() const {
 // Paint
 // =====================================================================================================
 
-void FluoUniverse::add(Splash& s, vec2 a, vec2 b, float ra, float rb, float at, float grow, const vec3& c, float rough) {
+void FluoWorld::add(Splash& s, vec2 a, vec2 b, float ra, float rb, float at, float grow, const vec3& c, float rough) {
     s.strokes.push_back({a, b, ra, rb, at, grow, c, rough});
     const float r = std::max(ra, rb) * 1.4f + 0.3f;
     s.lo = v2(std::min(s.lo.x, std::min(a.x, b.x) - r), std::min(s.lo.y, std::min(a.y, b.y) - r));
@@ -294,7 +294,7 @@ void FluoUniverse::add(Splash& s, vec2 a, vec2 b, float ra, float rb, float at, 
 }
 
 // Paint running down from p: a thin trail, a bead at its end.
-void FluoUniverse::addRun(Splash& s, vec2 p, float w, float len, float at, const vec3& c) {
+void FluoWorld::addRun(Splash& s, vec2 p, float w, float len, float at, const vec3& c) {
     Run r{p, w, len, at, rng_.range(0.9f, 1.7f) * std::sqrt(std::max(len, 0.5f)), rng_.range(0.f, 100.f), c};
     s.runs.push_back(r);
     s.lo.y = std::min(s.lo.y, p.y - len - 0.6f);
@@ -302,7 +302,7 @@ void FluoUniverse::addRun(Splash& s, vec2 p, float w, float len, float at, const
 }
 
 // A ray flung from p: a ligament tapering to a thread, a drop at its tip, others flown further on the same line.
-void FluoUniverse::ray(Splash& s, vec2 p, float ang, float len, float w, float at, float speed, const vec3& c, float sag) {
+void FluoWorld::ray(Splash& s, vec2 p, float ang, float len, float w, float at, float speed, const vec3& c, float sag) {
     Rng& r = rng_;
     const vec2 d = v2(std::cos(ang), std::sin(ang));
     auto on = [&](float l) { return v2(p.x + d.x * l, p.y + d.y * l - sag * l * l); };
@@ -330,7 +330,7 @@ void FluoUniverse::ray(Splash& s, vec2 p, float ang, float len, float w, float a
 }
 
 // Fine drops thrown about `ang`, thick near it and near the source, rare far away.
-void FluoUniverse::spatter(Splash& s, vec2 p, float ang, float cone, float reach, int n, float size, float at, float speed, const vec3& c) {
+void FluoWorld::spatter(Splash& s, vec2 p, float ang, float cone, float reach, int n, float size, float at, float speed, const vec3& c) {
     Rng& r = rng_;
     for (int i = 0; i < n; i++) {
         const float g = r.uniform() + r.uniform() + r.uniform() - 1.5f;
@@ -345,7 +345,7 @@ void FluoUniverse::spatter(Splash& s, vec2 p, float ang, float cone, float reach
 
 // Paint thrown along a path (0..1, L long) in `seconds`: several strands side by side, W wide in all at its fullest,
 // weaving, holes opening between them, thinning and breaking into drops at the end.
-void FluoUniverse::whip(Splash& s, const std::function<vec2(float)>& path, float seconds, float W, int strands,
+void FluoWorld::whip(Splash& s, const std::function<vec2(float)>& path, float seconds, float W, int strands,
                      const std::vector<vec3>& colors, float at, float threads) {
     Rng& r = rng_;
     float L = 0.f;
@@ -397,7 +397,7 @@ void FluoUniverse::whip(Splash& s, const std::function<vec2(float)>& path, float
 
 // A line's splash at c, coming in along dir, R its size, made of the line's colors (the first its main one). No two
 // alike: struck head on, a heavy body and its crown of rays; struck slantwise, drawn out, a long whip flung onward.
-void FluoUniverse::splash(vec2 c, vec2 dir, float R, const std::vector<vec3>& colors, float delay) {
+void FluoWorld::splash(vec2 c, vec2 dir, float R, const std::vector<vec3>& colors, float delay) {
     Rng& r = rng_;
     Splash s;
     s.birth = clock_;
@@ -455,7 +455,7 @@ void FluoUniverse::splash(vec2 c, vec2 dir, float R, const std::vector<vec3>& co
 
 // The old splashes hidden in the wall, of the same hand as the lines': the drop's black light shows them where the wall is
 // still bare.
-void FluoUniverse::layHidden() {
+void FluoWorld::layHidden() {
     std::vector<Splash> kept;
     std::vector<Mark> marks;
     kept.swap(splashes_);
@@ -494,7 +494,7 @@ void FluoUniverse::layHidden() {
 
 // Where a splash of size R goes, on this side, from a line at this height: beside what is fresh there, touching it at
 // times, never on it, out of the HUD's way, near the height it came from.
-vec2 FluoUniverse::landing(float side, float y, float R) {
+vec2 FluoWorld::landing(float side, float y, float R) {
     Rng& r = rng_;
     const float edge = std::fabs(viewC_.x * side + viewH_.x);
     const float x0 = std::min(12.6f + R * 0.4f, edge * 0.8f), x1 = std::max(x0 + 0.3f, edge - 1.2f - R * 0.5f);
@@ -508,7 +508,7 @@ vec2 FluoUniverse::landing(float side, float y, float R) {
             p.y = r.chance(0.6f) ? r.range(std::min(12.f + R, y1), y1 + 1.f) : r.range(y0 - 1.f, std::max(-12.f - R, y0));
         }
         float s = -0.035f * std::fabs(p.y - (0.5f * y + 5.5f)) + r.range(0.f, 0.35f);
-        if (p.x < -10.5f && (p.y > y1 - 1.5f || p.y < y0 + 3.f)) s -= 1.2f; // the song's name, the universe's
+        if (p.x < -10.5f && (p.y > y1 - 1.5f || p.y < y0 + 3.f)) s -= 1.2f; // the song's name, the world's
         for (const Mark& m : marks_) {
             const float age = clock_ - m.birth;
             if (age > LIFE.y * 0.9f) continue;
@@ -522,7 +522,7 @@ vec2 FluoUniverse::landing(float side, float y, float R) {
 
 // Cleared (or dying) cells bursting: the runs of one color along a row become gobs of paint, thrown together out of the
 // well, to land as one splash of their colors: one side, then the other; three lines or more, both.
-void FluoUniverse::burst(const std::vector<GameEvent::CellInfo>& cells, int lines, float delay0, float rowDelay) {
+void FluoWorld::burst(const std::vector<GameEvent::CellInfo>& cells, int lines, float delay0, float rowDelay) {
     Rng& r = rng_;
     std::vector<GameEvent::CellInfo> cs;
     for (auto& c : cells)
@@ -581,7 +581,7 @@ void FluoUniverse::burst(const std::vector<GameEvent::CellInfo>& cells, int line
     }
 }
 
-void FluoUniverse::updatePaint(float dt) {
+void FluoWorld::updatePaint(float dt) {
     clock_ += dt;
     for (Fly& f : flies_) f.t += dt;
     flies_.erase(std::remove_if(flies_.begin(), flies_.end(), [](const Fly& f) { return f.t >= f.delay + f.dur; }), flies_.end());
@@ -591,12 +591,12 @@ void FluoUniverse::updatePaint(float dt) {
     marks_.erase(std::remove_if(marks_.begin(), marks_.end(), [&](const Mark& m) { return clock_ - m.birth > LIFE.y; }), marks_.end());
 }
 
-bool FluoUniverse::touch(const Splash& a, const Splash& b) {
+bool FluoWorld::touch(const Splash& a, const Splash& b) {
     return a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.y < b.hi.y && b.lo.y < a.hi.y;
 }
 
 // The strokes and the runs of these splashes as they are now.
-void FluoUniverse::buildWet(const std::vector<const Splash*>& of, std::vector<Inst>& out) const {
+void FluoWorld::buildWet(const std::vector<const Splash*>& of, std::vector<Inst>& out) const {
     out.clear();
     float under = 0.f; // how many splashes came after this one, over it
     auto put = [&](vec2 a, vec2 b, float ra, float rb, float rough, const vec3& c) {
@@ -644,7 +644,7 @@ void FluoUniverse::buildWet(const std::vector<const Splash*>& of, std::vector<In
     }
 }
 
-void FluoUniverse::drawField(const ugl::Target& to, const std::vector<Inst>& q) {
+void FluoWorld::drawField(const ugl::Target& to, const std::vector<Inst>& q) {
     to.bind();
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -661,7 +661,7 @@ void FluoUniverse::drawField(const ugl::Target& to, const std::vector<Inst>& q) 
     glDisable(GL_BLEND);
 }
 
-void FluoUniverse::setPaintTextures(GLuint prog, bool wet, bool before) {
+void FluoWorld::setPaintTextures(GLuint prog, bool wet, bool before) {
     const int k = before ? 1 - cur_ : cur_;
     const GLuint tex[3] = {paint_[k].tex, coat_[k].tex, before ? field2_.tex : field_.tex};
     const char* names[3] = {"uPaint", "uCoat", "uField"};
@@ -679,7 +679,7 @@ void FluoUniverse::setPaintTextures(GLuint prog, bool wet, bool before) {
 }
 
 // These splashes, still, laid into the persistent coat over what is there.
-void FluoUniverse::lay(const std::vector<const Splash*>& of, float birth) {
+void FluoWorld::lay(const std::vector<const Splash*>& of, float birth) {
     std::vector<Inst> q;
     buildWet(of, q);
     drawField(field_, q);
@@ -699,7 +699,7 @@ void FluoUniverse::lay(const std::vector<const Splash*>& of, float birth) {
 // =====================================================================================================
 
 // Same-piece neighbors of a board cell, as the 8-bit mask PLAY_FS expects (L R D U, LD RD LU RU; y up).
-int FluoUniverse::maskAt(const Game& g, int x, int y) const {
+int FluoWorld::maskAt(const Game& g, int x, int y) const {
     const Cell& c = g.cell(x, y);
     const PCell& ic = cells_[y][x];
     const bool known = ic.type == c.type && ic.id >= 0;
@@ -720,9 +720,9 @@ int FluoUniverse::maskAt(const Game& g, int x, int y) const {
     return m;
 }
 
-// Cells this universe did not see lock (a stack inherited from another universe): grouped into pieces of up to
+// Cells this world did not see lock (a stack inherited from another world): grouped into pieces of up to
 // four connected cells of the same type.
-void FluoUniverse::adoptUnknown(const Game& g) {
+void FluoWorld::adoptUnknown(const Game& g) {
     for (int y = Game::H - 1; y >= Game::HIDDEN; y--)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
@@ -747,7 +747,7 @@ void FluoUniverse::adoptUnknown(const Game& g) {
         }
 }
 
-void FluoUniverse::onEvent(const GameEvent& ev, const Game&) {
+void FluoWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::HardDrop:
         hardK_ = std::min(1.f, 0.5f + ev.count * 0.05f);
@@ -841,7 +841,7 @@ void FluoUniverse::onEvent(const GameEvent& ev, const Game&) {
 // The play: pieces, ghost, previews, specks
 // =====================================================================================================
 
-void FluoUniverse::cellInst(vec2 pos, float scale, int type, int mask, float alpha, float flash, bool ghost) {
+void FluoWorld::cellInst(vec2 pos, float scale, int type, int mask, float alpha, float flash, bool ghost) {
     if (alpha <= 0.003f) return;
     const vec3 c = pieceColor(type);
     const float h = 0.5f * scale + 0.25f * scale; // room for the glow
@@ -849,7 +849,7 @@ void FluoUniverse::cellInst(vec2 pos, float scale, int type, int mask, float alp
                      {scale, flash, 0.f, 0.f}});
 }
 
-void FluoUniverse::buildPlay(const Game& g, float) {
+void FluoWorld::buildPlay(const Game& g, float) {
     adoptUnknown(g);
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -939,7 +939,7 @@ void FluoUniverse::buildPlay(const Game& g, float) {
     }
 }
 
-void FluoUniverse::buildFlight() {
+void FluoWorld::buildFlight() {
     // specks of paint flicked by the locks
     for (const Speck& s : specks_) {
         const float a = 1.f - smoothstepf(0.5f, 1.f, s.t / s.life);
@@ -953,7 +953,7 @@ void FluoUniverse::buildFlight() {
 // =====================================================================================================
 
 // The HUD's panels (its lettering: hudLine, the host letters it).
-void FluoUniverse::drawHud(const std::vector<HudRect>& panels, float mul) {
+void FluoWorld::drawHud(const std::vector<HudRect>& panels, float mul) {
     if (panels.empty()) return;
     const float bridge = saturate(bridge_.amount);
     const vec3 acc = lerp(accent_, bridge_.ink, bridge) * mul;
@@ -975,7 +975,7 @@ void FluoUniverse::drawHud(const std::vector<HudRect>& panels, float mul) {
 // The HUD in FLUO's typography, lettered by the host (text.hpp): Syne, wide and a little wild, in chalk white on the
 // wall; the section, the notices and the celebrations in the variant's accent paint. Each line sits on a soft
 // shadow of the wall, so it reads over the paint.
-void FluoUniverse::hudLine(const HudText& h, text::Line& out) {
+void FluoWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* syne = text::font(FONT_SYNE);
     const float bridge = saturate(bridge_.amount);
     const vec3 ink = ugl::toSrgb(lerp(text_, bridge_.ink, bridge) * hudMul_);
@@ -991,10 +991,10 @@ void FluoUniverse::hudLine(const HudText& h, text::Line& out) {
         bias = b;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in the accent, the variant smaller in chalk after it
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.0f, tr = base * 0.1f, vsz = base * 0.75f, vtr = base * 0.12f;
         const float a = saturate(0.35f + h.alpha * 1.6f);
         put(name, sz, tr, 0.f, acc, a, 0.06f);
@@ -1031,7 +1031,7 @@ void FluoUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void FluoUniverse::render(const Frame& f, GLuint fbo) {
+void FluoWorld::render(const Frame& f, GLuint fbo) {
     if (lattice_.tex2) lattice_.bind();
     const Game& game = f.game;
     const MusicState& music = f.music;
@@ -1051,7 +1051,7 @@ void FluoUniverse::render(const Frame& f, GLuint fbo) {
     dimT_ = approach(dimT_, f.paused ? 1.f : (f.dim ? 0.5f : 0.f), 3.f, dt);
     const float bridge = saturate(bridge_.amount);
 
-    // a change of universe arrives on a clean wall
+    // a change of world arrives on a clean wall
     if (bridge_.entering && bridge > 0.9f && !cleanedForEntry_) { clearPaint(); cleanedForEntry_ = true; }
     if (bridge < 0.01f) cleanedForEntry_ = false;
 
@@ -1370,9 +1370,9 @@ void FluoUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_fluo() {
-    static const UniverseEntry e{
-        "FLUO", "fluorescent paint splashed on a dark wall", [] { return std::unique_ptr<Universe>(new FluoUniverse()); },
+const WorldEntry& world_fluo() {
+    static const WorldEntry e{
+        "FLUO", "fluorescent paint splashed on a dark wall", [] { return std::unique_ptr<World>(new FluoWorld()); },
         // Energetic, punchy songs with drops suit it best (the blacklight); slow, airy ones less.
         [](const SongLook& l) {
             return 0.55f + 0.3f * smoothstepf(95.f, 130.f, l.bpm) + 0.3f * l.dynamics + 0.2f * l.bassWeight;

@@ -4,12 +4,12 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/neon/strokes.hpp"
+#include "world.hpp"
+#include "worlds/neon/strokes.hpp"
 
-class NeonUniverse : public Universe {
+class NeonWorld : public World {
 public:
-    ~NeonUniverse() override;
+    ~NeonWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

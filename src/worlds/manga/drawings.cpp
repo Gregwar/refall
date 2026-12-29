@@ -5,7 +5,7 @@
 #include <cmath>
 
 #include "layout.hpp"
-#include "universes/manga/manga.hpp"
+#include "worlds/manga/manga.hpp"
 
 using namespace manga;
 
@@ -23,10 +23,10 @@ const char* TOBACCO = "\xE3\x82\xBF\xE3\x83\x90\xE3\x82\xB3"; // tobacco
 const char* BUS = "\xE3\x83\x90\xE3\x82\xB9"; // bus
 } // namespace
 
-vec3 MangaUniverse::lit(unsigned c) const { return rgb(c) * K(AMB); }
-vec3 MangaUniverse::shd(unsigned c) const { return rgb(c) * K(SHD); }
+vec3 MangaWorld::lit(unsigned c) const { return rgb(c) * K(AMB); }
+vec3 MangaWorld::shd(unsigned c) const { return rgb(c) * K(SHD); }
 
-void MangaUniverse::sky(float x0, float y0, float x1, float y1, float dusk, float tone) {
+void MangaWorld::sky(float x0, float y0, float x1, float y1, float dusk, float tone) {
     Paint k;
     k.kind = SKY;
     k.p[0] = dusk;
@@ -39,7 +39,7 @@ void MangaUniverse::sky(float x0, float y0, float x1, float y1, float dusk, floa
 }
 
 // A great cloud: its base's middle, its width, its height.
-void MangaUniverse::heap(float cx, float cy, float w, float h, uint64_t seed, float haze) {
+void MangaWorld::heap(float cx, float cy, float w, float h, uint64_t seed, float haze) {
     struct P { V2 c; float r, h; uint64_t q; };
     P ps[72];
     const int n = low_ ? 46 : 72;
@@ -55,7 +55,7 @@ void MangaUniverse::heap(float cx, float cy, float w, float h, uint64_t seed, fl
 }
 
 // A clump of leaves: a dark mass, its lit clumps over it, leaves ticked along their rims.
-void MangaUniverse::leaves(const V2& c, float r, uint64_t seed, unsigned col, float dark) {
+void MangaWorld::leaves(const V2& c, float r, uint64_t seed, unsigned col, float dark) {
     auto clump = [&](const V2& m, float q, uint64_t s, const vec3& k, float tone, float line) {
         Pts p;
         const int n = 20;
@@ -81,7 +81,7 @@ void MangaUniverse::leaves(const V2& c, float r, uint64_t seed, unsigned col, fl
 }
 
 // A house from its street: walls, a tiled roof, a window.
-void MangaUniverse::house(float x, float y, float w, float h, uint64_t s, float far) {
+void MangaWorld::house(float x, float y, float w, float h, uint64_t s, float far) {
     const unsigned W[4] = {0xf4ead8, 0xe6ddd0, 0xf2e2d8, 0xdfe6e4}, R[4] = {0x5c6c8c, 0x8c5a50, 0x66707a, 0x4f6a72};
     const vec3 haze = K(S3);
     const vec3 wall = lerp(lit(W[s % 4]), haze, far), roof = lerp(shd(R[s / 4 % 4]), haze, far);
@@ -98,7 +98,7 @@ void MangaUniverse::house(float x, float y, float w, float h, uint64_t s, float 
     }
 }
 
-void MangaUniverse::wires(const Pts& a, const Pts& b, float sag) {
+void MangaWorld::wires(const Pts& a, const Pts& b, float sag) {
     for (size_t i = 0; i < a.size(); i++) {
         Pts l;
         for (int j = 0; j <= 22; j++) {
@@ -110,7 +110,7 @@ void MangaUniverse::wires(const Pts& a, const Pts& b, float sag) {
 }
 
 // A pole, its arms, insulators, transformer (s: its size).
-void MangaUniverse::pole(float x, float y0, float y1, float s) {
+void MangaWorld::pole(float x, float y0, float y1, float s) {
     const vec3 c = lit(0x9a958c), d = shd(0x8a857c);
     box(x - 0.13f * s, y0, x + 0.13f * s, y1, c, 0.f, 1.5f);
     box(x - 0.13f * s, y0, x - 0.01f * s, y1, d, 0.45f, 0.f);
@@ -124,7 +124,7 @@ void MangaUniverse::pole(float x, float y0, float y1, float s) {
 }
 
 // Her sword: from the hand along `ang` (0 up), its blade as far out as `out`.
-void MangaUniverse::sword(const V2& hand, float ang, float out) {
+void MangaWorld::sword(const V2& hand, float ang, float out) {
     const V2 d{std::sin(ang), std::cos(ang)}, n{-d.y, d.x};
     const float L = 66.f * ease(out);
     shape(limb({hand - d * 8.f, hand, hand + d * 5.5f}, {1.5f, 1.3f, 1.5f}), shd(0x2a2630), 1.f, 1.2f);
@@ -144,7 +144,7 @@ void MangaUniverse::sword(const V2& hand, float ang, float out) {
 }
 
 // The girl, seen from behind, small, a sword at her side (0 in its sheath .. 1 in her hand, held out, still).
-void MangaUniverse::girl(const V2& feet, float k, float wind, float drawn) {
+void MangaWorld::girl(const V2& feet, float k, float wind, float drawn) {
     const V2 org = org_;
     const float k0 = k_, t = windT_;
     org_ = V2{org_.x + feet.x * k_, org_.y + feet.y * k_};
@@ -236,7 +236,7 @@ void MangaUniverse::girl(const V2& feet, float k, float wind, float drawn) {
 }
 
 // A white bird: a body, two long wings (flap -1 .. 1).
-void MangaUniverse::bird(const V2& c, float k, float b, float fl) {
+void MangaWorld::bird(const V2& c, float k, float b, float fl) {
     auto P = [&](float x, float y) { return V2{c.x + (x * std::cos(b) - y * std::sin(b)) * k, c.y + (x * std::sin(b) + y * std::cos(b)) * k}; };
     for (int d = -1; d <= 1; d += 2) {
         const float el = 0.42f + 0.34f * fl, ti = 0.18f + 0.8f * fl;
@@ -245,7 +245,7 @@ void MangaUniverse::bird(const V2& c, float k, float b, float fl) {
     shape(curve({P(-0.16f, 0.f), P(0.f, 0.24f), P(0.16f, 0.f), P(0.f, -0.42f)}, true, "", 3), lit(0xf4f4f0), 0.f, 1.1f);
 }
 
-void MangaUniverse::gulls(float x0, float x1, float y0, float y1, int n, float s) {
+void MangaWorld::gulls(float x0, float x1, float y0, float y1, int n, float s) {
     for (int i = 0; i < n; i++) {
         const float ph = time_ * (0.22f + 0.04f * i) + i * 1.9f;
         bird({lerpf(x0, x1, 0.5f + 0.5f * std::sin(ph)), lerpf(y0, y1, 0.5f + 0.5f * std::sin(ph * 0.73f + i))}, s * (0.6f + 0.4f * h01(i * 5 + 1)), 0.40f * std::cos(ph),
@@ -256,7 +256,7 @@ void MangaUniverse::gulls(float x0, float x1, float y0, float y1, int n, float s
 // ===================================================================================================== the drawings
 
 // The hill over the bay (page units): its panel is a window on it; the drop opens it to both pages.
-void MangaUniverse::hill(float gust, float drawn, float wide, float late, float evening) {
+void MangaWorld::hill(float gust, float drawn, float wide, float late, float evening) {
     const float W = std::max(viewH_.x + 1.f, layout::compact ? 36.f : 23.f), dx = time_ * 0.05f, blow = wide * windT_ * 0.35f;
     sky(-W, HORIZON, W, 13.f, evening, 0.62f);
     for (int i = 0; i < 6; i++) heap(-19.f + i * 7.8f + 2.f * h01(i * 3 + 1) + dx, HORIZON - 0.4f, 7.f + 4.f * h01(i * 5), 2.2f + 2.4f * h01(i * 7 + 2), (uint64_t)(11 + i), 0.70f);
@@ -337,7 +337,7 @@ void MangaUniverse::hill(float gust, float drawn, float wide, float late, float 
 }
 
 // A train over the paddies, evening.
-void MangaUniverse::train(float W, float H) {
+void MangaWorld::train(float W, float H) {
     const float hz = 2.55f;
     sky(-1.f, hz, W + 1.f, H + 0.5f, 0.85f, 0.45f);
     disc({W * 0.30f, hz + 1.55f}, 0.62f, lerp(K(SUN), vec3(1.f), 0.35f), 0.f, 1.2f);
@@ -400,7 +400,7 @@ void MangaUniverse::train(float W, float H) {
 }
 
 // The stairs of a shrine under the trees.
-void MangaUniverse::stairs(float W, float H) {
+void MangaWorld::stairs(float W, float H) {
     sky(-1.f, H * 0.45f, W + 1.f, H + 0.5f, 0.f, 0.40f);
     heap(W * 0.5f + time_ * 0.03f, H * 0.54f, W * 0.9f, H * 0.22f, 83, 0.15f);
     const float top = H * 0.56f, cx = W * 0.50f;
@@ -478,7 +478,7 @@ void MangaUniverse::stairs(float W, float H) {
 }
 
 // The bay from the sea wall.
-void MangaUniverse::bay(float W, float H) {
+void MangaWorld::bay(float W, float H) {
     const float hz = H * 0.42f;
     sky(-1.f, hz, W + 1.f, H + 0.5f, 0.f, 0.50f);
     heap(W * 0.80f + time_ * 0.035f, hz - 0.2f, W * 0.46f, H * 0.50f, 41, 0.06f);
@@ -523,7 +523,7 @@ void MangaUniverse::bay(float W, float H) {
 }
 
 // The level crossing, its lamps lit in turn on the beats.
-void MangaUniverse::crossing(float W, float H) {
+void MangaWorld::crossing(float W, float H) {
     const float hz = H * 0.34f;
     sky(-1.f, hz, W + 1.f, H + 0.5f, 0.f, 0.60f);
     heap(W * 0.62f + time_ * 0.03f, hz + 0.2f, W * 1.05f, H * 0.40f, 91, 0.05f);
@@ -578,7 +578,7 @@ void MangaUniverse::crossing(float W, float H) {
 }
 
 // A cat on a wall.
-void MangaUniverse::cat(float W, float H) {
+void MangaWorld::cat(float W, float H) {
     sky(-1.f, 0.4f, W + 1.f, H + 0.5f, 0.25f, 0.40f);
     heap(W * 0.24f + time_ * 0.03f, 1.6f, 7.f, 2.4f, 53, 0.10f);
     // roofs behind
@@ -598,7 +598,7 @@ void MangaUniverse::cat(float W, float H) {
 }
 
 // The roof of an old block: laundry, a tank, the town.
-void MangaUniverse::rooftop(float W, float H) {
+void MangaWorld::rooftop(float W, float H) {
     const float hz = H * 0.26f;
     sky(-1.f, hz, W + 1.f, H + 0.5f, 0.6f, 0.58f);
     heap(W * 0.30f + time_ * 0.04f, hz + 0.2f, W * 0.95f, H * 0.34f, 63, 0.08f);
@@ -661,7 +661,7 @@ void MangaUniverse::rooftop(float W, float H) {
 }
 
 // Rain on a street of small shops, someone going home.
-void MangaUniverse::rain(float W, float H) {
+void MangaWorld::rain(float W, float H) {
     const V2 V{W * 0.52f, H * 0.44f};
     sky(-1.f, V.y, W + 1.f, H + 0.5f, 0.35f, 0.70f);
     grade(-1.f, V.y, W + 1.f, H + 0.5f, shd(0x8894a8), 0.60f, 0.20f, 0.75f, 0.35f);
@@ -723,7 +723,7 @@ void MangaUniverse::rain(float W, float H) {
 }
 
 // A wind chime under the eaves.
-void MangaUniverse::chime(float W, float H) {
+void MangaWorld::chime(float W, float H) {
     sky(-1.f, 0.f, W + 1.f, H + 0.5f, 0.f, 0.45f);
     heap(W * 0.68f + time_ * 0.03f, H * 0.06f, W * 1.0f, H * 0.52f, 77, 0.05f);
     leaves({W * 0.02f, H * 0.10f}, W * 0.20f, 411, 0x62a058, 0.62f);
@@ -765,7 +765,7 @@ void MangaUniverse::chime(float W, float H) {
 }
 
 // A bus stop above the sea, sunflowers.
-void MangaUniverse::stop(float W, float H) {
+void MangaWorld::stop(float W, float H) {
     const float hz = H * 0.36f;
     sky(-1.f, hz, W + 1.f, H + 0.5f, 0.f, 0.52f);
     heap(W * 0.42f + time_ * 0.03f, hz - 0.1f, W * 0.40f, H * 0.42f, 47, 0.10f);
@@ -816,7 +816,7 @@ void MangaUniverse::stop(float W, float H) {
 }
 
 // A street going down to the sea.
-void MangaUniverse::slope(float W, float H) {
+void MangaWorld::slope(float W, float H) {
     const float hz = H * 0.48f;
     sky(-1.f, hz, W + 1.f, H + 0.5f, 0.9f, 0.62f);
     disc({W * 0.52f, hz + H * 0.075f}, W * 0.085f, lerp(K(SUN), vec3(1.f), 0.4f), 0.f, 1.3f);
@@ -864,7 +864,7 @@ void MangaUniverse::slope(float W, float H) {
 }
 
 // A vending machine, its light on the evening.
-void MangaUniverse::vending(float W, float H) {
+void MangaWorld::vending(float W, float H) {
     sky(-1.f, H * 0.2f, W + 1.f, H + 0.5f, 0.7f, 0.85f);
     box(-1.f, H * 0.17f, W + 1.f, H * 0.86f, shd(0x8c94a8), 0.55f, 1.4f);
     for (int j = 0; j < 7; j++) pen({{-1.f, H * (0.27f + 0.095f * j)}, {W + 1.f, H * (0.27f + 0.095f * j)}}, 1.f, 0);
@@ -887,7 +887,7 @@ void MangaUniverse::vending(float W, float H) {
 }
 
 // A gull on a post.
-void MangaUniverse::post(float W, float H) {
+void MangaWorld::post(float W, float H) {
     const float hz = H * 0.42f;
     sky(-1.f, hz, W + 1.f, H + 0.5f, 0.3f, 0.35f);
     heap(W * 0.2f + time_ * 0.03f, hz - 0.1f, W * 0.9f, H * 0.35f, 97, 0.25f);
@@ -909,7 +909,7 @@ void MangaUniverse::post(float W, float H) {
 }
 
 // What comes out of its frame: the cat, its tail hanging over the page (page units, the panel's corners).
-void MangaUniverse::over(int scene, const V2* q, float a) {
+void MangaWorld::over(int scene, const V2* q, float a) {
     if (scene != CAT || a < 0.5f) return;
     const V2 org = org_;
     const float k0 = k_;

@@ -1,5 +1,5 @@
 // SWISS POSTER's country drawn: its meshes, its inks, its light, what moves in it. See swiss.hpp.
-#include "universes/swiss/swiss.hpp"
+#include "worlds/swiss/swiss.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <string>
 
 #include "layout.hpp"
-#include "universes/swiss/shaders.hpp"
+#include "worlds/swiss/shaders.hpp"
 
 using namespace swiss;
 namespace shaders = swiss_shaders;
@@ -64,9 +64,9 @@ mat4 lightView(const vec3& at, float half, float depth) {
 
 } // namespace
 
-bool SwissUniverse::initCountry() {
+bool SwissWorld::initCountry() {
     light_ = gfx::light();
-    const World& w = world();
+    const Landscape& w = landscape();
     const std::string head = "#version 330 core\n", many = head + "#define INST\n", depth = head + "#define DEPTH\n", depthMany = many + "#define DEPTH\n";
     progWorld_ = ugl::program((head + shaders::WORLD_VS).c_str(), shaders::WORLD_FS, "swiss country");
     progMany_ = ugl::program((many + shaders::WORLD_VS).c_str(), shaders::WORLD_FS, "swiss train and firs");
@@ -120,7 +120,7 @@ bool SwissUniverse::initCountry() {
     return progWorld_ && progMany_ && progDepth_ && progDepthMany_ && progSky_ && progLake_;
 }
 
-void SwissUniverse::freeCountry() {
+void SwissWorld::freeCountry() {
     for (GLuint p : {progWorld_, progMany_, progDepth_, progDepthMany_, progSky_, progLake_}) glDeleteProgram(p);
     auto drop = [](Buf& b) { glDeleteVertexArrays(1, &b.vao); glDeleteBuffers(1, &b.vbo); glDeleteBuffers(1, &b.ibo); };
     for (Buf* b : {&land_, &built_, &tunnel_, &clouds_}) drop(*b);
@@ -134,7 +134,7 @@ void SwissUniverse::freeCountry() {
 }
 
 // The poster's inks: three flat tones of each material.
-void SwissUniverse::mix() {
+void SwissWorld::mix() {
     const Poster& P = poster();
     auto set = [&](int m, const vec3& lit, const vec3& mid, const vec3& sh) { tones_[m * 3] = lit; tones_[m * 3 + 1] = mid; tones_[m * 3 + 2] = sh; };
     auto two = [&](int m, unsigned a, unsigned b) { set(m, hex(a), lerp(hex(a), hex(b), 0.55f), hex(b)); };
@@ -164,14 +164,14 @@ void SwissUniverse::mix() {
     set(M_SAIL, hex(P.paper), hex(P.paper), lerp(hex(P.paper), hex(P.wallSh), 0.45f));
 }
 
-void SwissUniverse::drawMany(int k) {
+void SwissWorld::drawMany(int k) {
     if (many_[k].empty()) return;
     glBindVertexArray(toy_[k].vao);
     glDrawElementsInstanced(GL_TRIANGLES, toy_[k].n, GL_UNSIGNED_INT, nullptr, (GLsizei)many_[k].size());
 }
 
 // The country's own shadows, cast once for all: neither it nor the light moves.
-void SwissUniverse::layShadows() {
+void SwissWorld::layShadows() {
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
     glViewport(0, 0, shadowN_, shadowN_);
     glDepthMask(GL_TRUE);
@@ -200,8 +200,8 @@ void SwissUniverse::layShadows() {
 }
 
 // The train, what flies to it, the balloons, the steam, the boats, where they are now.
-void SwissUniverse::fillTrain() {
-    const Track& t = world().track;
+void SwissWorld::fillTrain() {
+    const Track& t = landscape().track;
     for (int k = 1; k < TOYS; k++) many_[k].clear();
     const Track::At cam = t.at(s_ - 9.f);
     const int side = ride_ > 0.5f && cam.out < 0.f ? cam.side : -1; // (the tunnel the camera is in)
@@ -252,7 +252,7 @@ void SwissUniverse::fillTrain() {
         const Balloon& b = balloons_[i];
         if (b.t <= 0.f) continue;
         const float x = 1.f - std::exp(-0.75f * b.t), ph = (float)i * 2.1f;
-        const vec3 foot(b.at.x, std::max(0.5f, world().ground(b.at.x, b.at.z)), b.at.z);
+        const vec3 foot(b.at.x, std::max(0.5f, landscape().ground(b.at.x, b.at.z)), b.at.z);
         vec3 p = lerp(foot, b.at, x);
         p += vec3(0.8f * std::sin(sceneT_ * 0.16f + ph), 0.6f * std::sin(sceneT_ * 0.27f + ph), 0.5f * std::cos(sceneT_ * 0.13f + ph)) * x;
         many_[T_BALLOON].push_back({vec4(p, 3.1f * smoothstepf(0.f, 0.9f, b.t)), vec4(std::cos(0.05f * sceneT_ + ph), 0.f, std::sin(0.05f * sceneT_ + ph), 1.f), vec4(b.a, b.b, 0, 1.f)});
@@ -275,8 +275,8 @@ void SwissUniverse::fillTrain() {
 }
 
 // The train's shadow, round what the camera looks at.
-void SwissUniverse::trainShadow() {
-    const Track::At a = world().track.at(s_ - 12.f);
+void SwissWorld::trainShadow() {
+    const Track::At a = landscape().track.at(s_ - 12.f);
     const float half = ride_ > 0.5f ? 34.f : 60.f;
     // (held to the map's own texels, so the shadow does not crawl)
     vec3 at = a.pos;
@@ -301,7 +301,7 @@ void SwissUniverse::trainShadow() {
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
 
-void SwissUniverse::dress(GLuint p, const mat4& vp, bool mirror) {
+void SwissWorld::dress(GLuint p, const mat4& vp, bool mirror) {
     const Poster& P = poster();
     glUseProgram(p);
     ugl::setMat(p, "uVP", vp);
@@ -337,7 +337,7 @@ void SwissUniverse::dress(GLuint p, const mat4& vp, bool mirror) {
     set1i(p, "uShadowT", 2);
 }
 
-void SwissUniverse::drawCountry(GLuint fbo) {
+void SwissWorld::drawCountry(GLuint fbo) {
     const Poster& P = poster();
     if (!shadowLaid_) layShadows();
     fillTrain();

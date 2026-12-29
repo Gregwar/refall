@@ -2832,7 +2832,7 @@ void main() {
     }
     float rail = clamp(1.0 - abs(dw) * uPx * 0.9, 0.0, 1.0) * 0.5 + exp(-abs(dw) * 3.0) * 0.08;
     b *= 1.0 - a;
-    // the corner of the section and the universe's name
+    // the corner of the section and the world's name
     vec2 co = (w - (uView.xy - uView.zw)) / vec2(9.5, 4.2);
     float e = 0.42 * uColA / 0.44 * exp(-dot(co, co) * 1.5) * (1.0 - a);
     a += min(e, 0.45);

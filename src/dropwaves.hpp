@@ -1,10 +1,10 @@
 #pragma once
 // The drop told by the blocks too: waves of light run down through them, each block lighter in its own color, the same over every
-// universe. The glow round the well (dropglow) alone announces it; from the hit on, a wave runs down the well, the way the
+// world. The glow round the well (dropglow) alone announces it; from the hit on, a wave runs down the well, the way the
 // pieces fall, through the falling piece, the stack, HOLD and NEXT: the first one is on the floor a beat after the hit, then
 // one lands on each of the glow's beats (every second one of the song, every one in a very slow song). Over the drop's last
 // bars they are slower and fainter as the glow goes, the last one gone with it.
-// The host makes it over the finished picture, under the HUD's letters and the slow motion's look, without the universe
+// The host makes it over the finished picture, under the HUD's letters and the slow motion's look, without the world
 // knowing: it draws the cells it knows to be full, each pixel read from a copy of the picture (the one the HUD's eyes make
 // anyway, or its own) and laid back lighter. Never darker, never paler: under a ceiling a little below a light well's own
 // lightness, what is left of the way goes to the color. A stack all white (LIMBO's) has nowhere to go: the gaps between its
@@ -21,7 +21,7 @@
 
 class DropWaves {
 public:
-    // Where a universe's blocks are not just their cells.
+    // Where a world's blocks are not just their cells.
     struct Fit {
         float lid = 0.f;     // their tops, seen over them (in cells)
         bool rows = false;   // the stack falls by whole rows after a clear, a piece moves by whole columns
@@ -36,13 +36,13 @@ public:
     void step(float dt, bool playing);
     bool shows() const { return n_ > 0; }
     // Over the bound framebuffer (w x h pixels). `picture`: a copy of it, w x h, or 0: it copies what it needs. `seen`: the
-    // picture's color round a place (pixels, top-left origin), a frame late, small; false: not known. `fit`: the universe's.
+    // picture's color round a place (pixels, top-left origin), a frame late, small; false: not known. `fit`: the world's.
     void draw(int w, int h, const Game& game, const std::function<vec2(const vec3&)>& project, GLuint picture,
               const std::function<bool(const vec2&, vec3&)>& seen, const Fit& fit, float alpha, float dt);
-    static Fit fit(const char* universe);
+    static Fit fit(const char* world);
 
 private:
-    // ---- The course, from the song's clock alone (a pause holds it, slow motion stretches it, a universe coming in finds it
+    // ---- The course, from the song's clock alone (a pause holds it, slow motion stretches it, a world coming in finds it
     // as it is): where the waves are (board units) and how strong.
     void wave(float at, float way, float k, bool last);
     float at(float y) const;    // how much of a wave there is at a height, a quick rise, a long tail behind

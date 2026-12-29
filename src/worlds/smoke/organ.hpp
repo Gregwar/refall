@@ -11,7 +11,7 @@
 #include "layout.hpp"
 #include "mathutil.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 namespace smoke_organ {
 

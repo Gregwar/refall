@@ -9,7 +9,7 @@
 #include <random>
 #include <sstream>
 
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 #include "youtube.hpp"
 
 namespace fs = std::filesystem;
@@ -76,17 +76,17 @@ std::string makeVoyageCampaign(const std::string& title, const std::vector<std::
     }
     const int n = (int)entries.size();
     const int S = std::max(1, (n + VoyageStore::STAGE_SONGS - 1) / VoyageStore::STAGE_SONGS);
-    // the universes: the main campaign's (each once, in a shuffled deck, dealt again when it runs out)
+    // the worlds: the main campaign's (each once, in a shuffled deck, dealt again when it runs out)
     std::vector<int> pool;
     for (const CampaignStage& st : curve.stages())
         for (const CampaignSong& s : st.songs) {
             int v = -1;
-            const int u = universes::parse(s.universe, &v);
+            const int u = worlds::parse(s.world, &v);
             if (u >= 0 && std::find(pool.begin(), pool.end(), u) == pool.end()) pool.push_back(u);
         }
     if (pool.empty())
-        for (int u = 0; u < universes::count(); u++)
-            if (!universes::entry(u).hidden) pool.push_back(u);
+        for (int u = 0; u < worlds::count(); u++)
+            if (!worlds::entry(u).hidden) pool.push_back(u);
     std::vector<int> deck;
     std::vector<int> stageUs;
     auto deal = [&]() {
@@ -94,7 +94,7 @@ std::string makeVoyageCampaign(const std::string& title, const std::vector<std::
             if (deck.empty()) { deck = pool; std::shuffle(deck.begin(), deck.end(), rng); }
             const int u = deck.back();
             deck.pop_back();
-            // a reshuffled deck may deal a universe of this stage again: put it back under the deck
+            // a reshuffled deck may deal a world of this stage again: put it back under the deck
             if (std::find(stageUs.begin(), stageUs.end(), u) != stageUs.end() && (int)pool.size() > VoyageStore::STAGE_SONGS) {
                 deck.insert(deck.begin(), u);
                 continue;
@@ -119,8 +119,8 @@ std::string makeVoyageCampaign(const std::string& title, const std::vector<std::
             const std::string name = youtubeEntryTitle(e);
             const int u = deal();
             stageUs.push_back(u);
-            const auto& vars = universes::entry(u).variants;
-            std::string spec = universes::entry(u).name;
+            const auto& vars = worlds::entry(u).variants;
+            std::string spec = worlds::entry(u).name;
             if (vars.size() > 1) spec += ":" + vars[rng() % vars.size()];
             o << s + 1 << '\t' << k + 1 << '\t' << id << '\t' << spec << '\t' << velocities(curve, i, n) << '\t' << clean(name) << '\n';
         }
@@ -262,7 +262,7 @@ void VoyageStore::climb() const {
                 if (!said) out << CLIMBS << '\n';
                 said = true;
                 std::vector<std::string> c = splitTabs(l);
-                if (c.size() >= 9) { // stage, song, id, universe, four velocities, title
+                if (c.size() >= 9) { // stage, song, id, world, four velocities, title
                     out << c[0] << '\t' << c[1] << '\t' << c[2] << '\t' << c[3] << '\t' << velocities(curve_, i, n);
                     for (size_t k = 8; k < c.size(); k++) out << '\t' << c[k];
                     out << '\n';

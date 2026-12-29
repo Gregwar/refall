@@ -17,7 +17,7 @@
 // back into the paper in a moment (nothing painted over the row, nothing left behind), a quad floods the sheet with
 // water (a great backrun blooming out from the well) and a fresh glaze, slow motion is a night glaze of indigo
 // with the moon lifted out of it, game over tilts the wet sheet (the stack runs down in drips and the painting is
-// washed back to paper). A change of universe washes the sheet back to plain paper from the well outward (and
+// washed back to paper). A change of world washes the sheet back to plain paper from the well outward (and
 // paints it in from the edges when entering).
 //
 // Around a song: in the setup one loaded brush lays the washes down the white sheet from the top, a wet bead at its
@@ -27,7 +27,7 @@
 // once per size.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like SUMI).
-#include "universes/watercolor/watercolor.hpp"
+#include "worlds/watercolor/watercolor.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -35,17 +35,17 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/watercolor/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/watercolor/shaders.hpp"
 
 namespace {
 
 // Yrsa (Italic for the titles, Medium for labels and numbers), SIL Open Font License, see OFL-Yrsa.txt.
 const unsigned char FONT_ITALIC[] = {
-#include "universes/watercolor/Yrsa-Italic.ttf.inc"
+#include "worlds/watercolor/Yrsa-Italic.ttf.inc"
 };
 const unsigned char FONT_ROMAN[] = {
-#include "universes/watercolor/Yrsa-Medium.ttf.inc"
+#include "worlds/watercolor/Yrsa-Medium.ttf.inc"
 };
 
 namespace shaders = watercolor_shaders;
@@ -113,7 +113,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = WatercolorUniverse::Palette;
+using Palette = WatercolorWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -148,7 +148,7 @@ vec3 absorb(const vec3& c, const vec3& paper) {
 // Setup
 // =====================================================================================================
 
-bool WatercolorUniverse::init(int width, int height) {
+bool WatercolorWorld::init(int width, int height) {
     progPaper_ = compile(ugl::FULLSCREEN_VS, shaders::PAPER_FS, "watercolor paper");
     progLand_ = compile(ugl::FULLSCREEN_VS, shaders::LAND_FS, "watercolor land");
     progBloom_ = compile(shaders::BLOOM_VS, shaders::BLOOM_FS, "watercolor bloom");
@@ -213,7 +213,7 @@ vec4 letter(Letter L) {
 
 // A tileable 256x256 noise texture: r, g, b gradient noise (periods 8, 16, 32 across it), a the cold-press
 // relief (round domes of mixed sizes on a jittered grid).
-void WatercolorUniverse::buildNoise() {
+void WatercolorWorld::buildNoise() {
     const int N = 256;
     std::vector<unsigned char> px(N * N * 4);
     auto hash2 = [](int x, int y, int s) {
@@ -270,13 +270,13 @@ void WatercolorUniverse::buildNoise() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 }
 
-void WatercolorUniverse::bindNoise(GLuint prog, int unit) {
+void WatercolorWorld::bindNoise(GLuint prog, int unit) {
     glActiveTexture(GL_TEXTURE0 + unit);
     glBindTexture(GL_TEXTURE_2D, noiseTex_);
     set1i(prog, "uNoise", unit);
 }
 
-void WatercolorUniverse::resize(int width, int height) {
+void WatercolorWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -289,7 +289,7 @@ void WatercolorUniverse::resize(int width, int height) {
     createTargets();
 }
 
-void WatercolorUniverse::createTargets() {
+void WatercolorWorld::createTargets() {
     paperT_.create(width_, height_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
     const int lh = std::max(90, std::min(540, height_ / 2));
     const int lw = std::max(160, (int)std::lround((float)lh * width_ / height_));
@@ -320,7 +320,7 @@ void WatercolorUniverse::createTargets() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-WatercolorUniverse::~WatercolorUniverse() {
+WatercolorWorld::~WatercolorWorld() {
     paperT_.destroy();
     landT_.destroy();
     wetT_.destroy();
@@ -339,7 +339,7 @@ WatercolorUniverse::~WatercolorUniverse() {
 
 // The painting from the song: dark minor songs paint the cold fjord (or the storm when they are dynamic), bright
 // major ones a sunny day; the key's hue picks among the rest.
-int WatercolorUniverse::pickVariant(const SongLook& t) const {
+int WatercolorWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     const bool night = t.hasSong && t.minor && t.brightness < 0.42f;
@@ -352,7 +352,7 @@ int WatercolorUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void WatercolorUniverse::setSong(const SongLook& look, float seconds) {
+void WatercolorWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     seedF_ = (float)(look.seed % 1000) * 0.137f;
@@ -369,7 +369,7 @@ void WatercolorUniverse::setSong(const SongLook& look, float seconds) {
     }
 }
 
-void WatercolorUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void WatercolorWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -392,20 +392,20 @@ void WatercolorUniverse::setLevel(int level, float energy, float seconds, float 
     }
 }
 
-void WatercolorUniverse::refresh(float strength) {
+void WatercolorWorld::refresh(float strength) {
     const int n = 1 + (int)(strength * 2.5f);
     for (int i = 0; i < n; i++) drop(skySpot(false), rng_.range(0.7f, 1.2f), 12.f, dropColor(0.3f), 0.35f * strength + 0.1f);
 }
 
-void WatercolorUniverse::setBonus(bool on) { slowOn_ = on; }
+void WatercolorWorld::setBonus(bool on) { slowOn_ = on; }
 
-void WatercolorUniverse::levelUp() {
+void WatercolorWorld::levelUp() {
     for (int i = 0; i < 2; i++) drop(skySpot(true), rng_.range(1.0f, 1.5f), 14.f, absorb(pal_.accent, pal_.paper), 0.6f);
 }
 
-vec2 WatercolorUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 WatercolorWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints WatercolorUniverse::hints() const {
+TransitionHints WatercolorWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     // the sheet seen from afar: mostly paper, a touch of the sky's wash
@@ -418,10 +418,10 @@ TransitionHints WatercolorUniverse::hints() const {
 }
 
 // (laid thicker than the palette's wash: the pieces stand out on the paper)
-vec3 WatercolorUniverse::pieceK(int type) const { return absorb(pal_.piece[std::clamp(type, 0, 6)], pal_.paper) * 1.65f; }
+vec3 WatercolorWorld::pieceK(int type) const { return absorb(pal_.piece[std::clamp(type, 0, 6)], pal_.paper) * 1.65f; }
 
 // A drop's pigment: the sky's own colors when calm, more of the accent and the sun as it rises.
-vec3 WatercolorUniverse::dropColor(float wp) {
+vec3 WatercolorWorld::dropColor(float wp) {
     const float r = rng_.uniform();
     vec3 c;
     if (r < 0.35f - 0.15f * wp) c = pal_.skyTop;
@@ -432,7 +432,7 @@ vec3 WatercolorUniverse::dropColor(float wp) {
 }
 
 // Somewhere in the painted sky, away from the well and the HUD columns: beside the columns, or above them.
-vec2 WatercolorUniverse::skySpot(bool big) {
+vec2 WatercolorWorld::skySpot(bool big) {
     const float top = std::min(viewC_.y + viewH_.y - 1.f, pal_.horizon + pal_.reach * (0.42f + 0.58f * smoothstepf(0.f, 1.f, laid_)) - 2.2f);
     const float edge = viewH_.x - (big ? 2.2f : 1.6f);
     for (int tries = 0; tries < 8; tries++) {
@@ -447,7 +447,7 @@ vec2 WatercolorUniverse::skySpot(bool big) {
     return v2((rng_.chance(0.5f) ? -1.f : 1.f) * 15.f, pal_.horizon + 4.f);
 }
 
-void WatercolorUniverse::drop(vec2 p, float r, float life, const vec3& K, float strength, int kind) {
+void WatercolorWorld::drop(vec2 p, float r, float life, const vec3& K, float strength, int kind) {
     if (blooms_.size() > 160) blooms_.erase(blooms_.begin());
     blooms_.push_back({p, r, 0.f, life, K, strength, rng_.range(0.f, 50.f), kind});
 }
@@ -456,7 +456,7 @@ void WatercolorUniverse::drop(vec2 p, float r, float life, const vec3& K, float 
 // Game events
 // =====================================================================================================
 
-void WatercolorUniverse::onEvent(const GameEvent& ev, const Game&) {
+void WatercolorWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::HardDrop: {
         if (ev.count < 4) break;
@@ -517,7 +517,7 @@ void WatercolorUniverse::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void WatercolorUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void WatercolorWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
         lv_ = lerpf(lvFrom_, lvTo_, smoothstepf(0.f, 1.f, lvT_));
@@ -589,19 +589,19 @@ void WatercolorUniverse::simulate(const Game& game, const MusicState& music, flo
 // Geometry
 // =====================================================================================================
 
-void WatercolorUniverse::cell(float x, float y, float half, int mask, const vec3& K, float alpha, int kind, float wet,
+void WatercolorWorld::cell(float x, float y, float half, int mask, const vec3& K, float alpha, int kind, float wet,
                               float seed, float extra, const vec3& body, float bodyAmt) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {K.x, K.y, K.z, alpha}, {(float)kind, wet, seed, extra},
                       {body.x, body.y, body.z, bodyAmt}});
 }
 
-void WatercolorUniverse::pencilLine(vec2 a, vec2 b, float width, float alpha, float seed) {
+void WatercolorWorld::pencilLine(vec2 a, vec2 b, float width, float alpha, float seed) {
     if (alpha <= 0.003f) return;
     pencil_.push_back({{a.x, a.y, b.x, b.y}, {width, alpha, seed, 0.f}});
 }
 
-void WatercolorUniverse::buildBoard(const Game& g) {
+void WatercolorWorld::buildBoard(const Game& g) {
     const float body = pal_.body;
     auto bodyCol = [&](int type) { return pal_.piece[std::clamp(type, 0, 6)]; };
     // Same-color neighbors merge into one wash: an 8-bit mask of them (L R D U, LD RD LU RU).
@@ -736,7 +736,7 @@ vec3 toSrgb(const vec3& c) {
 // celebrations, like a title penciled under a painting; small spaced capitals for labels; the numbers in the
 // roman. All in the painting's own ink (a sepia, an indigo...), transparent like the washes (multiplied in, a touch
 // darker at the edges where it dried: ink_), white gouache on the toned paper.
-void WatercolorUniverse::hudLine(const HudText& h, text::Line& out) {
+void WatercolorWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* italic = text::font(FONT_ITALIC);
     text::Font* roman = text::font(FONT_ROMAN);
     const float s = height_ / 1080.f;
@@ -753,10 +753,10 @@ void WatercolorUniverse::hudLine(const HudText& h, text::Line& out) {
         if (f == italic) weight = 0.01f;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "Watercolor" in the italic, the painting's name in small spaced capitals after it.
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.5f, vsz = base * 0.68f, a = saturate(0.35f + h.alpha * 1.6f);
         put(italic, text::titleCase(name), sz, 0.f, ink, a, -base * 0.15f);
         if (!var.empty()) {
@@ -794,7 +794,7 @@ void WatercolorUniverse::hudLine(const HudText& h, text::Line& out) {
 }
 
 // The menus' panels: plain paint.
-void WatercolorUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void WatercolorWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<Vert> v;
     auto quad = [&](float x0, float y0, float x1, float y1, const vec3& c, float a) {
@@ -818,7 +818,7 @@ void WatercolorUniverse::drawPanels(const std::vector<HudRect>& panels) {
 // Frame
 // =====================================================================================================
 
-void WatercolorUniverse::drawLand() {
+void WatercolorWorld::drawLand() {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float full = smoothstepf(0.f, 1.f, laid_);
     const Palette& P = pal_;
@@ -867,7 +867,7 @@ void WatercolorUniverse::drawLand() {
     ugl::drawFullscreen();
 }
 
-void WatercolorUniverse::drawBlooms() {
+void WatercolorWorld::drawBlooms() {
     wetT_.bind();
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -887,7 +887,7 @@ void WatercolorUniverse::drawBlooms() {
     glDisable(GL_BLEND);
 }
 
-void WatercolorUniverse::render(const Frame& f, GLuint fbo) {
+void WatercolorWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1012,9 +1012,9 @@ void WatercolorUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_watercolor() {
-    static const UniverseEntry e{
-        "WATERCOLOR", "wet watercolor on cold-press paper", [] { return std::unique_ptr<Universe>(new WatercolorUniverse()); },
+const WorldEntry& world_watercolor() {
+    static const WorldEntry e{
+        "WATERCOLOR", "wet watercolor on cold-press paper", [] { return std::unique_ptr<World>(new WatercolorWorld()); },
         // Gentle, acoustic, airy songs suit the paper best (slow to mid tempo, soft dynamics, room in the mix).
         [](const SongLook& l) {
             return 0.6f + 0.35f * (1.f - smoothstepf(115.f, 155.f, l.bpm)) + 0.25f * l.airWeight + 0.25f * (1.f - l.density) +

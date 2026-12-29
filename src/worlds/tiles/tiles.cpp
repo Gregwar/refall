@@ -42,7 +42,7 @@
 // frame is one full-screen lighting pass over it, instanced tiles, fragments and sprites, a quarter-resolution bloom.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/tiles/tiles.hpp"
+#include "worlds/tiles/tiles.hpp"
 
 #include <unordered_map>
 #include <algorithm>
@@ -52,18 +52,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/tiles/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/tiles/shaders.hpp"
 
 namespace {
 
 // Cinzel (the labels and numbers: Roman capitals) and Cormorant Garamond Italic (the song, the section, the
 // celebrations), SIL Open Font License, see OFL-Cinzel.txt and OFL-CormorantGaramond.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/tiles/Cinzel.ttf.inc"
+#include "worlds/tiles/Cinzel.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/tiles/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/tiles/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = tiles_shaders;
@@ -132,7 +132,7 @@ vec2 bezier(vec2 a, vec2 b, vec2 c, vec2 d, float t) {
 // Setup
 // =====================================================================================================
 
-bool TilesUniverse::init(int width, int height) {
+bool TilesWorld::init(int width, int height) {
     using shaders::withCommon;
     progGb_ = ugl::program(shaders::GB_VS, withCommon(shaders::GB_FS).c_str(), "tiles gbuffer");
     progComp_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::COMP_FS).c_str(), "tiles wall");
@@ -188,7 +188,7 @@ bool TilesUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void TilesUniverse::resize(int width, int height) {
+void TilesWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -204,7 +204,7 @@ void TilesUniverse::resize(int width, int height) {
     gbDirty_ = true;
 }
 
-void TilesUniverse::createGbuffer() {
+void TilesWorld::createGbuffer() {
     if (gbFbo_) {
         glDeleteFramebuffers(1, &gbFbo_);
         glDeleteTextures(3, gbTex_);
@@ -229,7 +229,7 @@ void TilesUniverse::createGbuffer() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-TilesUniverse::~TilesUniverse() {
+TilesWorld::~TilesWorld() {
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progGb_, progComp_, progCell_, progFrag_, progSprite_, progDown_, progBlur_, progFinal_, progShape_})
         glDeleteProgram(p);
@@ -249,7 +249,7 @@ TilesUniverse::~TilesUniverse() {
 // =====================================================================================================
 
 // Lays the mosaic for the variant and the screen (the ground set, the figures only sketched).
-void TilesUniverse::rebuild() {
+void TilesWorld::rebuild() {
     design_ = tiles::build(variant_, viewC_, viewH_, seed_ ^ 0x7115ull);
     designVariant_ = variant_;
     designC_ = viewC_;
@@ -288,7 +288,7 @@ void TilesUniverse::rebuild() {
     gbDirty_ = true;
 }
 
-void TilesUniverse::uploadDesign() {
+void TilesWorld::uploadDesign() {
     const int n = (int)design_.tess.size(), nAll = n + (int)fill_.size();
     auto put = [](std::vector<float>& v, const tiles::Tessera& t, int id) {
         const float o[16] = {t.c[0].x, t.c[0].y, t.c[1].x, t.c[1].y, t.c[2].x, t.c[2].y, t.c[3].x, t.c[3].y,
@@ -331,7 +331,7 @@ void TilesUniverse::uploadDesign() {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, STATE_W, stateRows_, 0, GL_RGBA, GL_FLOAT, geo.data());
 }
 
-void TilesUniverse::renderGbuffer(bool bare) {
+void TilesWorld::renderGbuffer(bool bare) {
     glBindFramebuffer(GL_FRAMEBUFFER, gbFbo_);
     glViewport(0, 0, width_, height_);
     glClearColor(0.f, 0.f, 0.f, 0.f);
@@ -365,7 +365,7 @@ void TilesUniverse::renderGbuffer(bool bare) {
 }
 
 // A new song in the same mosaic: the figures are pried out (over a second and a half) back to the sketch.
-void TilesUniverse::resetFigures(float seconds) {
+void TilesWorld::resetFigures(float seconds) {
     frags_.clear();
     const int n = (int)design_.tess.size();
     for (int i = 0; i < n; i++) {
@@ -380,7 +380,7 @@ void TilesUniverse::resetFigures(float seconds) {
 }
 
 // The next n figure tesserae of a side (the other side's once it is complete; none once both are).
-std::vector<int> TilesUniverse::takeTargets(int side, int n) {
+std::vector<int> TilesWorld::takeTargets(int side, int n) {
     std::vector<int> out;
     for (int pass = 0; pass < 2 && (int)out.size() < n; pass++) {
         const int s = pass == 0 ? side : 1 - side;
@@ -392,7 +392,7 @@ std::vector<int> TilesUniverse::takeTargets(int side, int n) {
 
 // A row's fragments: each target tessera gets a chip from the tile of the closest color (the load spread over the
 // row), out of the well in a stream along an arc, landing one after another `tap` apart from t0.
-void TilesUniverse::sendRow(const std::vector<vec3>& cellCols, const std::vector<float>& cellY, const std::vector<int>& targets,
+void TilesWorld::sendRow(const std::vector<vec3>& cellCols, const std::vector<float>& cellY, const std::vector<int>& targets,
                             float t0, float tap, bool renew) {
     const int M = (int)targets.size();
     if (!M || cellCols.empty()) return;
@@ -430,7 +430,7 @@ void TilesUniverse::sendRow(const std::vector<vec3>& cellCols, const std::vector
 // Song, level
 // =====================================================================================================
 
-void TilesUniverse::setSong(const SongLook& t, float seconds) {
+void TilesWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -452,7 +452,7 @@ void TilesUniverse::setSong(const SongLook& t, float seconds) {
     // otherwise the mosaic is laid anew before the next frame (render)
 }
 
-void TilesUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void TilesWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -473,7 +473,7 @@ void TilesUniverse::setLevel(int level, float energy, float seconds, float impac
 }
 
 // The drop (or a chorus's rise: see render, only a real DROP sets the gold ablaze).
-void TilesUniverse::drop(float strength) {
+void TilesWorld::drop(float strength) {
     dropOn_ = true;
     dropBeat_ = beat_;
     dropStart_ = time_;
@@ -487,7 +487,7 @@ void TilesUniverse::drop(float strength) {
 // The drop's show, on the beat grid: every bar a wave turns the tesserae over to a new design (kept gentle: one
 // wave a bar, no full spins); once the drop is over, a last wave lays the mosaic back. Successive drops start from
 // other designs and sweeps.
-void TilesUniverse::updateShow(bool want) {
+void TilesWorld::updateShow(bool want) {
     static const int PATS[5] = {1, 2, 3, 4, 5};
     static const int TURN_SWEEPS[7] = {1, 2, 4, 6, 3, 5, 7};
     if (!show_) {
@@ -523,12 +523,12 @@ void TilesUniverse::updateShow(bool want) {
 }
 
 // A new section of the same level: the lamp moves on.
-void TilesUniverse::refresh(float strength) {
+void TilesWorld::refresh(float strength) {
     (void)strength;
     lightPhase_ += 1.3f;
 }
 
-void TilesUniverse::levelUp() {
+void TilesWorld::levelUp() {
     // a few gold smalti glint
     for (int k = 0; k < 6 && !design_.field.empty(); k++) {
         const int i = design_.field[rng_.irange(0, (int)design_.field.size() - 1)];
@@ -536,9 +536,9 @@ void TilesUniverse::levelUp() {
     }
 }
 
-vec2 TilesUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 TilesWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints TilesUniverse::hints() const {
+TransitionHints TilesWorld::hints() const {
     const tiles::VariantDef& V = VARIANTS[variant_];
     TransitionHints h;
     h.background = lin(V.field[0]) * 0.45f;
@@ -549,13 +549,13 @@ TransitionHints TilesUniverse::hints() const {
     return h;
 }
 
-vec3 TilesUniverse::pieceColor(int type) const { return lin(VARIANTS[variant_].piece[std::clamp(type, 0, 6)]); }
+vec3 TilesWorld::pieceColor(int type) const { return lin(VARIANTS[variant_].piece[std::clamp(type, 0, 6)]); }
 
 // =====================================================================================================
 // Game events
 // =====================================================================================================
 
-void TilesUniverse::syncIds(const Game& g) {
+void TilesWorld::syncIds(const Game& g) {
     std::unordered_map<int32_t, int> known; // (cells not seen locked: one id for each piece the game knows)
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -572,7 +572,7 @@ void TilesUniverse::syncIds(const Game& g) {
         }
 }
 
-void TilesUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void TilesWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock: {
         // the tile pressed into the bed: a little mortar squeezed out from under it
@@ -711,7 +711,7 @@ void TilesUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void TilesUniverse::buildBoard(const Game& g) {
+void TilesWorld::buildBoard(const Game& g) {
     std::vector<CellInst> shadows;
     auto cell = [&](float x, float y, float half, float rot, int type, const vec3& col, float alpha, int kind, float crack,
                     float flash, float px, float py, float seed, float dark) {
@@ -807,7 +807,7 @@ void TilesUniverse::buildBoard(const Game& g) {
 // Text and the HUD
 // =====================================================================================================
 
-void TilesUniverse::flushShapes() {
+void TilesWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -819,7 +819,7 @@ void TilesUniverse::flushShapes() {
 }
 
 // The lettering in pale Roman capitals over a dark halo.
-void TilesUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void TilesWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const tiles::VariantDef& V = VARIANTS[variant_];
     const vec3 halo = hex(V.well) * 0.6f, accent = hex(V.accent);
     if (!panels.empty()) {
@@ -838,7 +838,7 @@ void TilesUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<H
 // The lettering, by the host (text.hpp): Cinzel in capitals for the names, the numbers and the celebrations,
 // Cormorant Garamond Italic for the song, the section and the notices; the variant's pale ink on a soft halo of the
 // well's dark.
-void TilesUniverse::hudLine(const HudText& h, text::Line& out) {
+void TilesWorld::hudLine(const HudText& h, text::Line& out) {
     const tiles::VariantDef& V = VARIANTS[variant_];
     const float s = height_ / 1080.f;
     const vec3 ink = hex(V.ink), halo = hex(V.well) * 0.6f, accent = hex(V.accent);
@@ -851,7 +851,7 @@ void TilesUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(caps, text::upper(h.text), base * 0.86f, base * 0.18f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.9f, base * 0.04f); break;
+    case HUD_WORLD: put(caps, text::upper(h.text), base * 0.86f, base * 0.18f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.9f, base * 0.04f); break;
     case HUD_SECTION: put(it, h.text, base * 1.15f, base * 0.03f, accent, 0.25f + h.alpha * 1.7f, -base * 0.12f); break;
     case HUD_TITLE: put(it, h.text, base * 1.2f, 0.f, ink, h.alpha * 1.3f, -base * 0.14f); break;
     case HUD_INFO: put(caps, text::upper(h.text), base * 0.74f, base * 0.1f, ink, saturate(alpha * 1.3f) * 0.8f); break;
@@ -877,7 +877,7 @@ void TilesUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void TilesUniverse::render(const Frame& f, GLuint fbo) {
+void TilesWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1273,10 +1273,10 @@ void TilesUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_tiles() {
-    static const UniverseEntry e{
+const WorldEntry& world_tiles() {
+    static const WorldEntry e{
         "TILES", "a great wall mosaic of tesserae; the pieces are glazed tiles, each cleared row breaks into tesserae set one by one into the mosaic's figures",
-        [] { return std::unique_ptr<Universe>(new TilesUniverse()); },
+        [] { return std::unique_ptr<World>(new TilesWorld()); },
         // Fits most songs; dynamic ones a little more (the gold ablaze on the drop).
         [](const SongLook& l) { return 0.85f + 0.2f * l.dynamics; },
         [] {

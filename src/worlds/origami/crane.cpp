@@ -1,5 +1,5 @@
 // The paper crane (see crane.hpp).
-#include "universes/origami/crane.hpp"
+#include "worlds/origami/crane.hpp"
 
 namespace paper_crane {
 

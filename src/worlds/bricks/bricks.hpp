@@ -5,11 +5,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class BricksUniverse : public Universe {
+class BricksWorld : public World {
 public:
-    ~BricksUniverse() override;
+    ~BricksWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -22,7 +22,7 @@ public:
     void levelUp() override;
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -37,7 +37,7 @@ private:
     std::vector<Inst> boxes_, studs_;
     size_t previewStart_[2] = {0, 0}, previewEnd_[2] = {0, 0}; // the previews' instances (no shadow)
     size_t boardEnd_[2] = {0, 0}; // where the board's instances end (the models' after)
-    int solidsPart_ = 0;          // drawSolids: 0 all, 1 the models, 2 the board (a world at a share of the resolution)
+    int solidsPart_ = 0;          // drawSolids: 0 all, 1 the models, 2 the board (a scene at a share of the resolution)
     struct Quat { float x = 0, y = 0, z = 0, w = 1; };
     void pushBox(const vec3& c, const vec3& size, const vec3& col, const Quat& q, int mask, float slope, float stack,
                  float mat, float bevel, float fog = 0.f, float glow = 0.f);
@@ -127,7 +127,7 @@ private:
            flatVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;
     int studVerts_ = 0;
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0, shadowFbo_ = 0, shadowTex_ = 0, occTex_ = 0;
-    ugl::Target lowT_;  // the world at its share of the resolution (worldScale), resolved
+    ugl::Target lowT_;  // the scene at its share of the resolution (sceneScale), resolved
     ugl::MsTarget upT_; // it upscaled, the well and the pieces drawn over it at the full resolution
     int wW_ = 1, wH_ = 1;
     ugl::Target sceneT_;

@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universes/docks/docks.hpp"
-#include "universes/docks/world.hpp"
+#include "worlds/docks/docks.hpp"
+#include "worlds/docks/scene.hpp"
 
 namespace docks_shutter {
 
@@ -50,7 +50,7 @@ void main() {
 } // namespace docks_shutter
 
 struct DocksShutter {
-    using U = DocksUniverse;
+    using U = DocksWorld;
 
     bool on = false;
     float t = 99.f;      // seconds since the hit
@@ -97,7 +97,7 @@ struct DocksShutter {
 
     // The clock, and what each beat throws.
     void update(const U& u, float dt) {
-        using namespace docks_world;
+        using namespace docks_scene;
         if (on && !u.dropMode_) { on = false; out = 0.f; }
         t += dt;
         out += dt;
@@ -173,7 +173,7 @@ struct DocksShutter {
 
     // This frame's strips.
     void build(const U& u) {
-        using namespace docks_world;
+        using namespace docks_scene;
         // ---- OPEN SHUTTER
         ribbon.clear();
         const vec3 A = u.pal_.lampA, W = u.pal_.lampB, red(1.f, 0.06f, 0.03f);

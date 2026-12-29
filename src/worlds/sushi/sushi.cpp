@@ -19,7 +19,7 @@
 // sleepy); game over feeds the whole stack to the cats, from the top down.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/sushi/sushi.hpp"
+#include "worlds/sushi/sushi.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -28,8 +28,8 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/sushi/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/sushi/shaders.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -39,10 +39,10 @@ namespace {
 // M PLUS Rounded 1c (Bold: labels, numbers, the title; Medium: the small lines), SIL Open Font License, see
 // OFL-MPLUSRounded1c.txt. Subset to ASCII, the middle dot and four kana.
 const unsigned char FONT_BOLD[] = {
-#include "universes/sushi/MPLUSRounded1c-Bold.ttf.inc"
+#include "worlds/sushi/MPLUSRounded1c-Bold.ttf.inc"
 };
 const unsigned char FONT_MEDIUM[] = {
-#include "universes/sushi/MPLUSRounded1c-Medium.ttf.inc"
+#include "worlds/sushi/MPLUSRounded1c-Medium.ttf.inc"
 };
 
 namespace shaders = sushi_shaders;
@@ -90,7 +90,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = SushiUniverse::Palette;
+using Palette = SushiWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -190,7 +190,7 @@ void instVao(GLuint quad, GLuint& vao, GLuint& vbo, int n, size_t stride) {
 }
 } // namespace
 
-bool SushiUniverse::init(int width, int height) {
+bool SushiWorld::init(int width, int height) {
     using shaders::withCommon;
     progBack_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::BACK_FS).c_str(), "sushi shop");
     progSprite_ = ugl::program(withCommon(shaders::SPRITE_VS).c_str(), withCommon(shaders::SPRITE_FS).c_str(), "sushi sprites");
@@ -232,7 +232,7 @@ bool SushiUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void SushiUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void SushiWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] sushi font init failed\n");
@@ -281,7 +281,7 @@ void SushiUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void SushiUniverse::resize(int width, int height) {
+void SushiWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -294,7 +294,7 @@ void SushiUniverse::resize(int width, int height) {
     layoutSlots();
 }
 
-SushiUniverse::~SushiUniverse() {
+SushiWorld::~SushiWorld() {
     sceneT_.destroy();
     for (GLuint p : {progBack_, progSprite_, progCat_, progMaki_, progFinal_, progShape_, progText_}) glDeleteProgram(p);
     for (GLuint v : {spriteVao_, makiVao_, catVao_, shapeVao_, textVao_}) glDeleteVertexArrays(1, &v);
@@ -311,9 +311,9 @@ SushiUniverse::~SushiUniverse() {
 
 // The seats along the counter on one side (the other mirrors them), from beside the box to the screen's edge, and
 // the order they fill in (spread out first, the gaps filled later).
-void SushiUniverse::layoutSlots() {
+void SushiWorld::layoutSlots() {
     for (int sd = 0; sd < 2; sd++) {
-        // on the left, the seats stop short of the corner where the song's section and the universe are written
+        // on the left, the seats stop short of the corner where the song's section and the world are written
         const float xa = 7.2f, xb = std::max(xa, sd == 0 ? viewH_.x - 6.7f : viewH_.x - 1.3f);
         const int n = std::max(1, (int)std::floor((xb - xa) / CAT_PITCH) + 1);
         slotX_[sd].clear();
@@ -332,7 +332,7 @@ void SushiUniverse::layoutSlots() {
     }
 }
 
-bool SushiUniverse::addCat(int side, bool instant) {
+bool SushiWorld::addCat(int side, bool instant) {
     bool used[64] = {};
     for (const Cat& c : cats_)
         if (c.side == side && c.leave < 0.f && c.slot < 64) used[c.slot] = true;
@@ -363,14 +363,14 @@ bool SushiUniverse::addCat(int side, bool instant) {
     return true;
 }
 
-int SushiUniverse::catIndex(int uid) const {
+int SushiWorld::catIndex(int uid) const {
     for (size_t i = 0; i < cats_.size(); i++)
         if (cats_[i].uid == uid) return (int)i;
     return -1;
 }
 
 // A cat to feed on that side: the one with the fewest maki coming, spread along the counter.
-int SushiUniverse::pickCat(int side, int seq) {
+int SushiWorld::pickCat(int side, int seq) {
     int best = -1;
     float bestScore = 1e9f;
     for (int pass = 0; pass < 2 && best < 0; pass++) {
@@ -387,17 +387,17 @@ int SushiUniverse::pickCat(int side, int seq) {
     return best;
 }
 
-float SushiUniverse::catLift(const Cat& c) const {
+float SushiWorld::catLift(const Cat& c) const {
     float lift = -3.4f * (1.f - backOut(c.appear));
     if (c.leave >= 0.f) lift -= 3.6f * c.leave * c.leave;
     return lift;
 }
 
-vec2 SushiUniverse::mouthOf(const Cat& c) const {
+vec2 SushiWorld::mouthOf(const Cat& c) const {
     return {c.x, BELT_TOP + (catLift(c) + 1.98f - 0.3f) * c.scale};
 }
 
-void SushiUniverse::eat(Cat& c) {
+void SushiWorld::eat(Cat& c) {
     c.chew = 0.9f;
     c.happy = 1.5f;
     c.eaten++;
@@ -417,7 +417,7 @@ void SushiUniverse::eat(Cat& c) {
 // Song, level
 // =====================================================================================================
 
-void SushiUniverse::setSong(const SongLook& t, float seconds) {
+void SushiWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -452,7 +452,7 @@ void SushiUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void SushiUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void SushiWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -473,7 +473,7 @@ void SushiUniverse::setLevel(int level, float energy, float seconds, float impac
 }
 
 // The drop: a festival (eased in over the next beat or two: see render).
-void SushiUniverse::drop(float strength) {
+void SushiWorld::drop(float strength) {
     dropMode_ = true;
     dropT_ = 0.f;
     swell_ = std::max(swell_, 0.6f + 0.4f * strength);
@@ -487,7 +487,7 @@ void SushiUniverse::drop(float strength) {
 }
 
 // A new section: a cat on each side is pleased.
-void SushiUniverse::refresh(float strength) {
+void SushiWorld::refresh(float strength) {
     (void)strength;
     for (int s = -1; s <= 1; s += 2) {
         std::vector<int> idx;
@@ -497,14 +497,14 @@ void SushiUniverse::refresh(float strength) {
     }
 }
 
-void SushiUniverse::levelUp() {
+void SushiWorld::levelUp() {
     feastBonus_++;
     swell_ = std::max(swell_, 0.3f);
 }
 
-vec2 SushiUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 SushiWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints SushiUniverse::hints() const {
+TransitionHints SushiWorld::hints() const {
     TransitionHints h;
     h.background = lerp(pal_.wallTop, pal_.wallBot, 0.5f);
     h.light = pal_.night < 0.5f;
@@ -518,7 +518,7 @@ TransitionHints SushiUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void SushiUniverse::syncIds(const Game& g) {
+void SushiWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -550,7 +550,7 @@ void SushiUniverse::syncIds(const Game& g) {
         }
 }
 
-void SushiUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void SushiWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -660,7 +660,7 @@ void SushiUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Flights
 // =====================================================================================================
 
-void SushiUniverse::updateFlights(float dt) {
+void SushiWorld::updateFlights(float dt) {
     for (Cat& c : cats_) c.incoming = 0.f;
     for (size_t i = 0; i < flights_.size();) {
         Flight& f = flights_[i];
@@ -718,7 +718,7 @@ void SushiUniverse::updateFlights(float dt) {
 // Geometry
 // =====================================================================================================
 
-void SushiUniverse::addMaki(float x, float y, float half, int mask, int type, float alpha, float plateA, float spin,
+void SushiWorld::addMaki(float x, float y, float half, int mask, int type, float alpha, float plateA, float spin,
                             float scale, int kind, float makiA, float shadow) {
     if (alpha <= 0.003f) return;
     const vec3 c = pal_.plate[std::clamp(type, 0, 6)];
@@ -726,7 +726,7 @@ void SushiUniverse::addMaki(float x, float y, float half, int mask, int type, fl
                       {(float)kind, makiA, shadow, 0.f}});
 }
 
-void SushiUniverse::buildBoard(const Game& g) {
+void SushiWorld::buildBoard(const Game& g) {
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -819,7 +819,7 @@ void SushiUniverse::buildBoard(const Game& g) {
 
 // The shop's one ornament (behind the cats): the noren; the belt's dishes
 // and the pops go to front_.
-void SushiUniverse::buildShop(float beat, float wm, float wp) {
+void SushiWorld::buildShop(float beat, float wm, float wp) {
     auto push = [&](std::vector<Inst>& v, float x, float y, float hw, float hh, int kind, float rot, float alpha, float param,
                     const vec3& c, float pc = 0.f, const vec3& d = vec3(0.f), float pd = 0.f) {
         v.push_back({{x, y, hw, hh}, {(float)kind, rot, alpha, param}, {c.x, c.y, c.z, pc}, {d.x, d.y, d.z, pd}});
@@ -845,7 +845,7 @@ void SushiUniverse::buildShop(float beat, float wm, float wp) {
 }
 
 // The cats' instances (and their idle life: dozing, blinking, bobbing on the beat grid, cheering).
-void SushiUniverse::buildCats(float beat, float wm, float wp, float dt) {
+void SushiWorld::buildCats(float beat, float wm, float wp, float dt) {
     const float half = PI * beat * 0.5f; // the two-beat grid
     for (Cat& c : cats_) {
         if (c.leave >= 0.f) c.leave += dt / 0.7f;
@@ -920,7 +920,7 @@ void SushiUniverse::buildCats(float beat, float wm, float wp, float dt) {
     cats_.erase(std::remove_if(cats_.begin(), cats_.end(), [](const Cat& c) { return c.leave >= 1.f; }), cats_.end());
 }
 
-void SushiUniverse::drawInst(GLuint prog, GLuint vao, const std::vector<Inst>& v) {
+void SushiWorld::drawInst(GLuint prog, GLuint vao, const std::vector<Inst>& v) {
     if (v.empty()) return;
     glUseProgram(prog);
     setMat(prog, "uVP", vp_);
@@ -934,7 +934,7 @@ void SushiUniverse::drawInst(GLuint prog, GLuint vao, const std::vector<Inst>& v
 // Text and the HUD
 // =====================================================================================================
 
-float SushiUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float SushiWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const float k = size / f.px;
     float w = 0;
@@ -942,7 +942,7 @@ float SushiUniverse::textWidth(const Font& f, const std::string& s, float size, 
     return w - track;
 }
 
-void SushiUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
+void SushiWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
                               std::vector<float>& out) const {
     if (!f.ok) return;
     const float k = size / f.px;
@@ -960,7 +960,7 @@ void SushiUniverse::textQuads(const Font& f, const std::string& s, float x, floa
     }
 }
 
-void SushiUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha, float haloA) {
+void SushiWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha, float haloA) {
     if (q.empty() || !f.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -977,7 +977,7 @@ void SushiUniverse::drawText(const Font& f, const std::vector<float>& q, const v
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(q.size() / 4));
 }
 
-void SushiUniverse::flushShapes() {
+void SushiWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -989,7 +989,7 @@ void SushiUniverse::flushShapes() {
 }
 
 // "nom" and "z" floating by the cats (display colors, after the frame).
-void SushiUniverse::drawPops() {
+void SushiWorld::drawPops() {
     const float vis = (1.f - smoothstepf(0.2f, 0.7f, bridge_.amount)) * (1.f - 0.5f * dimT_);
     if (vis <= 0.01f) return;
     const float s = height_ / 1080.f;
@@ -1016,7 +1016,7 @@ void SushiUniverse::drawPops() {
     }
 }
 
-void SushiUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void SushiWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const float s = height_ / 1080.f;
     const vec3 ink = ugl::toSrgb(pal_.ink), halo = ugl::toSrgb(lerp(pal_.wallTop, pal_.wallBot, 0.5f)),
                accent = ugl::toSrgb(pal_.accent);
@@ -1052,7 +1052,7 @@ void SushiUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<H
             return t;
         };
         switch (h.role) {
-        case HUD_UNIVERSE:
+        case HUD_WORLD:
             place(fontM_, upper(h.text), base * 0.85f, base * 0.14f, base * 0.06f);
             drawText(fontM_, q, ink, halo, saturate(0.3f + h.alpha * 1.5f) * vis);
             continue;
@@ -1113,7 +1113,7 @@ void SushiUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<H
 // Frame
 // =====================================================================================================
 
-void SushiUniverse::render(const Frame& f, GLuint fbo) {
+void SushiWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1346,10 +1346,10 @@ void SushiUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_sushi() {
-    static const UniverseEntry e{
+const WorldEntry& world_sushi() {
+    static const WorldEntry e{
         "SUSHI", "maki rolls in a bento box at a kaiten counter; cleared rows hop to kawaii cats who eat them",
-        [] { return std::unique_ptr<Universe>(new SushiUniverse()); },
+        [] { return std::unique_ptr<World>(new SushiWorld()); },
         // A cheerful world: bright, mid-tempo songs suit it best.
         [](const SongLook& l) { return 0.6f + 0.35f * l.brightness + 0.15f * (1.f - l.bassWeight); },
         [] {

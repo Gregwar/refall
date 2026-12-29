@@ -1,5 +1,5 @@
 #pragma once
-// RUINS' world as meshes (world.cpp): built once per scene on the CPU, procedurally, from the same parameters the
+// RUINS' world as meshes (scene.cpp): built once per scene on the CPU, procedurally, from the same parameters the
 // ruin's restoration uses (no asset files): the ground, the avenue of columns and its fallen pieces, the temple of
 // the variant (MAYA's terraces, stairs, shrine and roof comb; KHMER's terrace, gallery and redented towers with
 // their tiers and lotus buds, the strangler fig; GREEK's stylobate, cella, fluted columns, entablature and
@@ -80,7 +80,7 @@ struct Piece {
     vec3 from{0, 0, 0}, rot{0, 0, 0};
 };
 
-// The restoration, as the universe drives it (see ruins.cpp)
+// The restoration, as the world drives it (see ruins.cpp)
 struct State {
     int kind = 0;
     float jungle = 0.f, temple = 0.f, broken = 0.f, wear = 1.f, prime = 0.f;

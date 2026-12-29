@@ -18,15 +18,15 @@
 // close and the silk's own colors come back. The setup lets the silk flow in, the teardown draws it out.
 //
 // Layout contract: a flat view at the reference camera's scale on the board plane.
-#include "universes/prism/prism.hpp"
+#include "worlds/prism/prism.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/prism/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/prism/shaders.hpp"
+#include "worlds/registry.hpp"
 
 using ugl::set1f;
 using ugl::set1i;
@@ -38,7 +38,7 @@ namespace {
 
 // Tenor Sans, SIL Open Font License, see OFL-TenorSans.txt.
 const unsigned char FONT[] = {
-#include "universes/prism/TenorSans-Regular.ttf.inc"
+#include "worlds/prism/TenorSans-Regular.ttf.inc"
 };
 
 // A variant is a tint of the light, its seven glasses (I O T S Z J L) pure colors near one another's from one to the next.
@@ -66,7 +66,7 @@ constexpr float BOTTOM = -10.f; // the well's
 
 } // namespace
 
-bool PrismUniverse::init(int width, int height) {
+bool PrismWorld::init(int width, int height) {
     using namespace prism_shaders;
     progAir_ = ugl::program(ugl::FULLSCREEN_VS, AIR_FS, "prism air");
     progCell_ = ugl::program(CELL_VS, CELL_FS, "prism glass");
@@ -98,7 +98,7 @@ bool PrismUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void PrismUniverse::resize(int width, int height) {
+void PrismWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -112,7 +112,7 @@ void PrismUniverse::resize(int width, int height) {
     drop_.resize(width_, height_);
 }
 
-PrismUniverse::~PrismUniverse() {
+PrismWorld::~PrismWorld() {
     silk_.destroy();
     drop_.destroy();
     scene_.destroy();
@@ -123,7 +123,7 @@ PrismUniverse::~PrismUniverse() {
 
 // ==================================================================================================== song, HUD
 
-void PrismUniverse::setSong(const SongLook& t, float seconds) {
+void PrismWorld::setSong(const SongLook& t, float seconds) {
     if (t.variant >= 0) variant_ = t.variant % COUNT;
     else {
         // the key's hue picks the light; night songs (minor and dark) lean to moonlight or the aurora
@@ -138,14 +138,14 @@ void PrismUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) set_ = false;
 }
 
-void PrismUniverse::setLevel(int level, float, float seconds, float) {
+void PrismWorld::setLevel(int level, float, float seconds, float) {
     level_ = std::clamp(level, 0, 2);
     if (level_ < 2) inDrop_ = false;
     if (!hasLevel_ || seconds < 0.1f) lv_ = (float)level_;
     hasLevel_ = true;
 }
 
-TransitionHints PrismUniverse::hints() const {
+TransitionHints PrismWorld::hints() const {
     const LookDef& d = LOOKS[variant_];
     TransitionHints h;
     h.background = vec3(0.f);
@@ -157,7 +157,7 @@ TransitionHints PrismUniverse::hints() const {
 }
 
 // Tenor Sans, widely tracked, pale on the black.
-void PrismUniverse::hudLine(const HudText& h, text::Line& out) {
+void PrismWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* f = text::font(FONT);
     const float b = saturate(bridge_.amount), base = h.scale * 12.f, a = saturate(h.alpha);
     const vec3 ink = ugl::toSrgb(lerp(ink_, bridge_.ink, b)), acc = ugl::toSrgb(lerp(accent_, bridge_.ink, b));
@@ -167,7 +167,7 @@ void PrismUniverse::hudLine(const HudText& h, text::Line& out) {
     case HUD_TITLE: size = 1.05f; track = 0.02f; break;
     case HUD_INFO: size = 0.78f; track = 0.1f; k = a * 0.65f; break;
     case HUD_SECTION: size = 0.95f; track = 0.4f; c = acc; k = saturate(0.2f + h.alpha * 1.9f); break;
-    case HUD_UNIVERSE: size = 0.9f; track = 0.33f; k = saturate(0.35f + h.alpha * 1.6f); break;
+    case HUD_WORLD: size = 0.9f; track = 0.33f; k = saturate(0.35f + h.alpha * 1.6f); break;
     case HUD_LABEL: size = 0.66f; track = 0.5f; k = a * 0.55f; break;
     case HUD_VALUE: size = 1.05f; track = 0.04f; break;
     case HUD_NOTICE: size = 1.f; track = 0.12f; c = acc; break;
@@ -180,7 +180,7 @@ void PrismUniverse::hudLine(const HudText& h, text::Line& out) {
 // ==================================================================================================== the pieces
 
 // each cell of the stack in its piece (what is left of it): its neighbours, its place in it
-void PrismUniverse::look(const Game& g) {
+void PrismWorld::look(const Game& g) {
     bool done[Game::H][Game::W] = {};
     static const int DX[8] = {1, -1, 0, 0, 1, -1, 1, -1}, DY[8] = {0, 0, -1, 1, -1, -1, 1, 1};
     for (int y = 0; y < Game::H; y++)
@@ -209,13 +209,13 @@ void PrismUniverse::look(const Game& g) {
         }
 }
 
-void PrismUniverse::put(vec2 at, float size, int type, float alpha, float kind, const Seen& s, float glint, float gone) {
+void PrismWorld::put(vec2 at, float size, int type, float alpha, float kind, const Seen& s, float glint, float gone) {
     if (type < 0 || alpha < 0.003f) return;
     const vec3 c = tint_[type];
     cells_.push_back({{at.x, at.y, size, alpha}, {c.x, c.y, c.z, kind}, {s.in.x, s.in.y, s.half.x, s.half.y}, {(float)s.mask, glint, gone, 0.f}});
 }
 
-void PrismUniverse::pieces(const Game& g) {
+void PrismWorld::pieces(const Game& g) {
     cells_.clear();
     look(g);
     // a whole piece: on the board (off: its glide), or a preview (off: its middle)
@@ -269,7 +269,7 @@ void PrismUniverse::pieces(const Game& g) {
 }
 
 // Where the silk leaves the stack: its low rows, so that it passes under the HUD's columns.
-void PrismUniverse::stack(const Game& g, float dt) {
+void PrismWorld::stack(const Game& g, float dt) {
     int rows = 0;
     for (int y = Game::H - 1; y >= Game::HIDDEN && rows < 4; y--) {
         bool any = false;
@@ -314,7 +314,7 @@ void PrismUniverse::stack(const Game& g, float dt) {
     }
 }
 
-void PrismUniverse::onEvent(const GameEvent& ev, const Game&) {
+void PrismWorld::onEvent(const GameEvent& ev, const Game&) {
     auto gone = [&](const GameEvent::CellInfo& c, float delay, float life, float four) {
         if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) return;
         const vec3 w = layout::cellPos((float)c.x, (float)c.y);
@@ -358,7 +358,7 @@ void PrismUniverse::onEvent(const GameEvent& ev, const Game&) {
 
 // ==================================================================================================== the frame
 
-void PrismUniverse::render(const Frame& f, GLuint fbo) {
+void PrismWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -498,9 +498,9 @@ void PrismUniverse::render(const Frame& f, GLuint fbo) {
 
 // ==================================================================================================== registry
 
-const UniverseEntry& universe_prism() {
-    static const UniverseEntry e{
-        "PRISM", "a stack of clear glass in the dark, a silken veil of colored light flowing out of it", [] { return std::unique_ptr<Universe>(new PrismUniverse()); },
+const WorldEntry& world_prism() {
+    static const WorldEntry e{
+        "PRISM", "a stack of clear glass in the dark, a silken veil of colored light flowing out of it", [] { return std::unique_ptr<World>(new PrismWorld()); },
         // Songs with air and contrast suit it best (the light in the dark, its colors parting on the drop).
         [](const SongLook& l) { return 0.65f + 0.25f * l.airWeight + 0.2f * (1.f - l.brightness) + 0.2f * l.dynamics; },
         [] {

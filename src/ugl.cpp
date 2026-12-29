@@ -386,7 +386,7 @@ void main() {
     vec4 f4 = texelFetch(uTex, clamp(p, ivec2(0), uMax), 0), g4 = texelFetch(uTex, clamp(p + ivec2(1, 0), ivec2(0), uMax), 0);
     vec4 j4 = texelFetch(uTex, clamp(p + ivec2(0, 1), ivec2(0), uMax), 0), k4 = texelFetch(uTex, clamp(p + ivec2(1, 1), ivec2(0), uMax), 0);
     vec3 fC = f4.rgb, gC = g4.rgb, jC = j4.rgb, kC = k4.rgb;
-    // (its alpha, where the world keeps one: bilinear)
+    // (its alpha, where the scene keeps one: bilinear)
     float alpha = mix(mix(f4.a, g4.a, pp.x), mix(j4.a, k4.a, pp.x), pp.y);
     float fL = lum(fC), gL = lum(gC), jL = lum(jC), kL = lum(kC);
     // (no edge between the four texels around it, a flat sky, a plain wall: their bilinear mix, the same to the eye,
@@ -437,7 +437,7 @@ void main() {
     frag = vec4(min(mx4, max(mn4, aC / aW)), alpha);
 }
 )";
-// (RCAS on a world in linear light, above 1 where it glows: its lobe from the colours clamped to 0..1, applied to them
+// (RCAS on a scene in linear light, above 1 where it glows: its lobe from the colours clamped to 0..1, applied to them
 // as they are)
 const char* RCAS_FS = R"(#version 330 core
 out vec4 frag;
@@ -450,7 +450,7 @@ void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     vec4 e4 = texelFetch(uTex, clamp(p, ivec2(0), uMax), 0);
     vec3 b = tx(p + ivec2(0, -1)), d = tx(p + ivec2(-1, 0)), e = e4.rgb, f = tx(p + ivec2(1, 0)), h = tx(p + ivec2(0, 1));
-    // (its depth: at the world's own resolution, its texel under this pixel)
+    // (its depth: at the scene's own resolution, its texel under this pixel)
     if (uWithDepth != 0) gl_FragDepth = texelFetch(uDepth, ivec2(gl_FragCoord.xy * vec2(textureSize(uDepth, 0)) / vec2(uMax + 1)), 0).r;
     // (flat around it: nothing to sharpen)
     vec3 lo = min(min(min(b, d), min(f, h)), e), hi = max(max(max(b, d), max(f, h)), e);
@@ -467,7 +467,7 @@ void main() {
     frag = vec4((lobe * (b + d + h + f) + e) / (4.0 * lobe + 1.0), e4.a);
 }
 )";
-// Two sizes at once, the last ones asked for: a world enlarged into its universe, the universe into the screen, each frame.
+// Two sizes at once, the last ones asked for: a scene enlarged into its world, the world into the screen, each frame.
 struct Two {
     Target t[2];
     int last = 0;
@@ -521,7 +521,7 @@ void fsrSharpen(GLuint upscaled, GLuint depth) {
     drawFullscreen();
 }
 
-GLuint fsrWorld(GLuint tex, int w, int h, int W, int H) {
+GLuint fsrScene(GLuint tex, int w, int h, int W, int H) {
     if (!fsrOn() || (w >= W && h >= H)) return tex;
     static Two outs;
     Target& out = outs.at(W, H, GL_LINEAR);
@@ -555,8 +555,8 @@ GLuint fsrWorld(GLuint tex, int w, int h, int W, int H) {
 }
 
 #ifdef REFALL_XBOX
-// A multisampled depth blitted into a plain one comes out all 0 on this console (the enlarged world then hid the well, the
-// pieces, and the skies drawn after it): it is read by a shader instead. That takes a texture where the universes
+// A multisampled depth blitted into a plain one comes out all 0 on this console (the enlarged scene then hid the well, the
+// pieces, and the skies drawn after it): it is read by a shader instead. That takes a texture where the worlds
 // have a renderbuffer: at a framebuffer's first call its depth is changed for one, used from the next frame on (this
 // one's depth: the far plane). False then.
 static bool readMsDepth(GLuint msFbo, int w, int h, const Target& low) {
@@ -627,7 +627,7 @@ void main() { frag = vec4(0.0); gl_FragDepth = texelFetch(uMs, ivec2(gl_FragCoor
 }
 #endif
 
-void upscaleWorld(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth) {
+void upscaleScene(GLuint msFbo, int w, int h, const Target& low, const MsTarget& up, bool depth) {
     const GLboolean blendOn = glIsEnabled(GL_BLEND), depthOn = glIsEnabled(GL_DEPTH_TEST), cullOn = glIsEnabled(GL_CULL_FACE);
     GLboolean mask = GL_TRUE;
     glGetBooleanv(GL_DEPTH_WRITEMASK, &mask);
@@ -753,7 +753,7 @@ static std::string rolledLoops(const char* src) {
 namespace {
 struct KeptUniform { GLint at; GLenum type; float f[16]; GLint i[4]; };
 struct Kept { GLuint p; bool used; std::vector<KeptUniform> start; };
-constexpr size_t KEPT_IDLE = 250; // (the programs of some 15 universes; the oldest let go beyond)
+constexpr size_t KEPT_IDLE = 250; // (the programs of some 15 worlds; the oldest let go beyond)
 bool g_keep = false;
 std::mutex g_keepMutex; // (a worker thread's context makes programs too)
 std::unordered_map<std::string, std::vector<Kept>> g_kept; // by their shaders
@@ -1025,7 +1025,7 @@ void corners3(vec3 i, out vec4 a, out vec4 b) {
     b = texelFetch(uLat3, (k + ivec3(0, 0, 1)) & 63, 0);
 }
 )";
-constexpr int LAT2_UNIT = 14, LAT3_UNIT = 15; // (the last two: no universe has that many textures)
+constexpr int LAT2_UNIT = 14, LAT3_UNIT = 15; // (the last two: no world has that many textures)
 
 void Lattice::make(const char* hashGlsl, const char* hash2d, const char* hash3d) {
     destroy();
@@ -1138,7 +1138,7 @@ void main() {
 }
 )";
 
-// The programs used only once a world is drawn smaller than the screen, built and drawn once at the start: the
+// The programs used only once a scene is drawn smaller than the screen, built and drawn once at the start: the
 // driver's (the browser's GPU process') work done then, not at their first use in play. (Their inputs: any texture.)
 void prebuild() {
     Target a, b;
@@ -1204,7 +1204,7 @@ void setGpuName(const std::string& name) {
 const std::string& gpuName() { return g_gpu; }
 bool integrated() { return g_integrated; }
 int msaa(int want, int integrated) {
-    // (AUTO: what the universe asks on a dedicated GPU, 2x at most on an integrated one or a slow one; FXAA: none, the frame
+    // (AUTO: what the world asks on a dedicated GPU, 2x at most on an integrated one or a slow one; FXAA: none, the frame
     // smoothed at its end instead)
     int cap = want;
     switch (g_settings.aa) {

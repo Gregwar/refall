@@ -4,11 +4,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class SunprintUniverse : public Universe {
+class SunprintWorld : public World {
 public:
-    ~SunprintUniverse() override;
+    ~SunprintWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

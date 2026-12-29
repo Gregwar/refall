@@ -5,11 +5,11 @@
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class MirrorUniverse : public Universe {
+class MirrorWorld : public World {
 public:
-    ~MirrorUniverse() override;
+    ~MirrorWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -19,8 +19,8 @@ public:
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    int wW_ = 1, wH_ = 1; // the room's buffer (the world's share of the resolution)
+    bool scalableScene() const override { return true; }
+    int wW_ = 1, wH_ = 1; // the room's buffer (the scene's share of the resolution)
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }

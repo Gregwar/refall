@@ -2,10 +2,10 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universes/docks/docks.hpp"
-#include "universes/docks/world.hpp"
+#include "worlds/docks/docks.hpp"
+#include "worlds/docks/scene.hpp"
 
-using namespace docks_world;
+using namespace docks_scene;
 
 namespace {
 float hashf(uint64_t x) { return (splitmix64(x) >> 40) * (1.0f / 16777216.0f); }
@@ -15,19 +15,19 @@ float hashf(uint64_t x) { return (splitmix64(x) >> 40) * (1.0f / 16777216.0f); }
 // Geometry helpers
 // =====================================================================================================
 
-void DocksUniverse::box(std::vector<Box>& out, const vec3& c, const vec3& h, const vec3& col, int mat, float p0, float p1, float p2,
+void DocksWorld::box(std::vector<Box>& out, const vec3& c, const vec3& h, const vec3& col, int mat, float p0, float p1, float p2,
                         float seed) {
     out.push_back({{c.x, c.y, c.z, (float)mat}, {h.x, 0, 0, p0}, {0, h.y, 0, p1}, {0, 0, h.z, p2}, {col.x, col.y, col.z, seed}});
 }
 
-void DocksUniverse::obox(std::vector<Box>& out, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col, int mat,
+void DocksWorld::obox(std::vector<Box>& out, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col, int mat,
                          float p0, float p1, float p2, float seed) {
     out.push_back({{c.x, c.y, c.z, (float)mat}, {ax.x, ax.y, ax.z, p0}, {ay.x, ay.y, ay.z, p1}, {az.x, az.y, az.z, p2},
                    {col.x, col.y, col.z, seed}});
 }
 
 // A square beam from a to b, w thick.
-void DocksUniverse::beam(std::vector<Box>& out, const vec3& a, const vec3& b, float w, const vec3& col, int mat) {
+void DocksWorld::beam(std::vector<Box>& out, const vec3& a, const vec3& b, float w, const vec3& col, int mat) {
     const vec3 d = b - a;
     const float len = length(d);
     if (len < 1e-4f) return;
@@ -38,12 +38,12 @@ void DocksUniverse::beam(std::vector<Box>& out, const vec3& a, const vec3& b, fl
     obox(out, (a + b) * 0.5f, dir * (len * 0.5f), u * (w * 0.5f), s * (w * 0.5f), col, mat);
 }
 
-void DocksUniverse::line(std::vector<Line>& out, const vec3& a, const vec3& b, float wpx, const vec3& col, float alpha) {
+void DocksWorld::line(std::vector<Line>& out, const vec3& a, const vec3& b, float wpx, const vec3& col, float alpha) {
     if (alpha <= 0.002f) return;
     out.push_back({{a.x, a.y, a.z, wpx}, {b.x, b.y, b.z, alpha}, {col.x, col.y, col.z, 0}});
 }
 
-void DocksUniverse::sprite(const vec3& p, float r, const vec3& col, float k) {
+void DocksWorld::sprite(const vec3& p, float r, const vec3& col, float k) {
     if (k <= 0.002f) return;
     sprites_.push_back({{p.x, p.y, p.z, r}, {col.x, col.y, col.z, k}});
 }
@@ -52,7 +52,7 @@ void DocksUniverse::sprite(const vec3& p, float r, const vec3& col, float k) {
 // The static port: the near quay and its gantry, the far quay, the yard, the masts, the sheds and offices
 // =====================================================================================================
 
-void DocksUniverse::buildPort() {
+void DocksWorld::buildPort() {
     static_.clear();
     lamps_.clear();
     Rng r(seed_ ^ 0x9047ull);
@@ -186,7 +186,7 @@ void DocksUniverse::buildPort() {
 // A ship-to-shore crane on the far quay
 // =====================================================================================================
 
-void DocksUniverse::buildCrane(std::vector<Box>& out, const Crane& c, bool) const {
+void DocksWorld::buildCrane(std::vector<Box>& out, const Crane& c, bool) const {
     const Palette& P = pal_;
     const vec3 paint = P.crane, paint2 = P.crane2;
     const float x = c.x;
@@ -245,7 +245,7 @@ void DocksUniverse::buildCrane(std::vector<Box>& out, const Crane& c, bool) cons
 }
 
 // The spreader's height under a crane's boom: low over the quay or the ship's cargo, up under the boom.
-float DocksUniverse::craneHook(const Crane& c) const {
+float DocksWorld::craneHook(const Crane& c) const {
     const float overShip = smoothstepf(0.4f, 0.6f, c.trolley);
     const float low = lerpf(Y_F + 1.2f, DECK_Y + 4.9f, overShip);
     return lerpf(BOOM_Y - 2.3f, low, c.hoist);
@@ -255,7 +255,7 @@ float DocksUniverse::craneHook(const Crane& c) const {
 // Ships
 // =====================================================================================================
 
-vec3 DocksUniverse::slotPos(int i, int slot) const {
+vec3 DocksWorld::slotPos(int i, int slot) const {
     const Ship& sh = ships_[i];
     const float s = i == 0 ? 1.f : -1.f;
     const float xStern = sh.x - s * SHIP_LEN * 0.5f;
@@ -265,7 +265,7 @@ vec3 DocksUniverse::slotPos(int i, int slot) const {
     return vec3(xStern + s * u, DECK_Y + 0.3f + 0.49f + tier * 0.98f, SHIP_Z + (row - (ROWS - 1) * 0.5f) * 0.98f);
 }
 
-void DocksUniverse::newShip(int i, bool docked) {
+void DocksWorld::newShip(int i, bool docked) {
     Ship& sh = ships_[i];
     Rng r(seed_ ^ (uint64_t)(0x5419 + i * 7919 + sh.seed * 31));
     sh.seed = sh.seed + 1 + (int)r.irange(0, 50);
@@ -307,13 +307,13 @@ void DocksUniverse::newShip(int i, bool docked) {
 }
 
 // The next free slot of a ship (-1 if none): reserved for a container on its way.
-int DocksUniverse::reserveSlot(int i) {
+int DocksWorld::reserveSlot(int i) {
     Ship& sh = ships_[i];
     if (sh.state != 0 || sh.reserved >= (int)sh.order.size()) return -1;
     return sh.order[sh.reserved++];
 }
 
-void DocksUniverse::buildShip(std::vector<Box>& out, int i) {
+void DocksWorld::buildShip(std::vector<Box>& out, int i) {
     const Ship& sh = ships_[i];
     if (sh.state == 3) return;
     const float s = i == 0 ? 1.f : -1.f;

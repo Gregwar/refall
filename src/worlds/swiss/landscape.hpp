@@ -58,7 +58,7 @@ struct Track {
     vec3 on(int side, float d, vec3* fwd = nullptr) const; // (straight on beyond its ends)
 };
 
-struct World {
+struct Landscape {
     Mesh land, built, tunnel, clouds; // the ground and the peaks; the line and the houses; the tunnels' inside; the sky's
     Mesh fir, loco, coach, balloon, puff, boat; // drawn many times
     std::vector<Inst> firs;
@@ -70,6 +70,6 @@ struct World {
     bool hides(const vec3& eye, const vec3& at) const; // the ground between them
     std::vector<float> grid;
 };
-const World& world(); // (built at its first use)
+const Landscape& landscape(); // (built at its first use)
 
 } // namespace swiss

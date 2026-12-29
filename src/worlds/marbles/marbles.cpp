@@ -30,22 +30,22 @@
 // in the reverse order, swinging away, and leave the table in the dark.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like GARDEN).
-#include "universes/marbles/marbles.hpp"
+#include "worlds/marbles/marbles.hpp"
 
 #include <algorithm>
 
 #include "layout.hpp"
-#include "universes/marbles/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/marbles/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Outfit (Light for titles, Medium for labels and numbers), SIL Open Font License, see OFL-Outfit.txt.
 const unsigned char FONT_LIGHT[] = {
-#include "universes/marbles/Outfit-Light.ttf.inc"
+#include "worlds/marbles/Outfit-Light.ttf.inc"
 };
 const unsigned char FONT_MEDIUM[] = {
-#include "universes/marbles/Outfit-Medium.ttf.inc"
+#include "worlds/marbles/Outfit-Medium.ttf.inc"
 };
 
 namespace shaders = marbles_shaders;
@@ -129,7 +129,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = MarblesUniverse::Palette;
+using Palette = MarblesWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -160,7 +160,7 @@ float jolt(float amp, float t) { return amp <= 0.f ? 0.f : -amp * std::exp(-t * 
 // Setup
 // =====================================================================================================
 
-bool MarblesUniverse::init(int width, int height) {
+bool MarblesWorld::init(int width, int height) {
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "marbles sky");
     progMarble_ = compile(shaders::MARBLE_VS, shaders::MARBLE_FS, "marbles marble");
     progFx_ = compile(shaders::FX_VS, shaders::FX_FS, "marbles fx");
@@ -210,7 +210,7 @@ bool MarblesUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void MarblesUniverse::resize(int width, int height) {
+void MarblesWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -243,7 +243,7 @@ void MarblesUniverse::resize(int width, int height) {
     gridH_ = (int)std::ceil((2.f * hh + 4.f) / GRID) + 1;
 }
 
-MarblesUniverse::~MarblesUniverse() {
+MarblesWorld::~MarblesWorld() {
     sceneT_.destroy();
     bgT_.destroy();
     lightT_.destroy();
@@ -256,7 +256,7 @@ MarblesUniverse::~MarblesUniverse() {
 
 // Inside the HUD (its columns, a line of its text, with a margin of r): the way out, to the nearest side away from the
 // well (zero outside it).
-vec2 MarblesUniverse::hudSlope(vec2 p, float r) const {
+vec2 MarblesWorld::hudSlope(vec2 p, float r) const {
     for (const KeepOut& o : keepOut_) {
         const float x0 = o.x0 - r, x1 = o.x1 + r, y0 = o.y0 - r, y1 = o.y1 + r;
         if (p.x <= x0 || p.x >= x1 || p.y <= y0 || p.y >= y1) continue;
@@ -273,7 +273,7 @@ vec2 MarblesUniverse::hudSlope(vec2 p, float r) const {
 }
 
 // Under the HUD's columns or a line of its text (the marbles roll under them, dimmed there: the HUD stays readable).
-float MarblesUniverse::hudShade(vec2 p) const {
+float MarblesWorld::hudShade(vec2 p) const {
     float k = 0.f;
     for (const KeepOut& o : keepOut_) {
         const float dx = std::max(o.x0 - p.x, p.x - o.x1), dy = std::max(o.y0 - p.y, p.y - o.y1);
@@ -289,7 +289,7 @@ float MarblesUniverse::hudShade(vec2 p) const {
 // The table from the song (only dark ones: the light is what the marbles live by): dark minor songs on OBSIDIAN or
 // MIDNIGHT, brighter ones on SEA GLASS or MIDNIGHT, and the same for major songs the other way round; the key's hue
 // picks between them.
-int MarblesUniverse::pickVariant(const SongLook& t) const {
+int MarblesWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     int v;
@@ -301,7 +301,7 @@ int MarblesUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void MarblesUniverse::setSong(const SongLook& look, float seconds) {
+void MarblesWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     seedF_ = (float)(look.seed % 1000) * 0.0137f;
@@ -321,7 +321,7 @@ void MarblesUniverse::setSong(const SongLook& look, float seconds) {
     }
 }
 
-void MarblesUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void MarblesWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -340,13 +340,13 @@ void MarblesUniverse::setLevel(int level, float energy, float seconds, float imp
 }
 
 // The drop's first downbeat: its hit fires as soon as the section is known to be a drop.
-void MarblesUniverse::drop(float strength) {
+void MarblesWorld::drop(float strength) {
     (void)strength;
     dropPending_ = 2.5f;
 }
 
 // A new section: a few marbles catch the light.
-void MarblesUniverse::refresh(float strength) {
+void MarblesWorld::refresh(float strength) {
     int n = 2 + (int)(strength * 5.f);
     for (int k = 0; k < 24 && n > 0 && !marbles_.empty(); k++) {
         Marble& m = marbles_[rng_.irange(0, (int)marbles_.size() - 1)];
@@ -357,11 +357,11 @@ void MarblesUniverse::refresh(float strength) {
     }
 }
 
-void MarblesUniverse::levelUp() { refresh(1.f); }
+void MarblesWorld::levelUp() { refresh(1.f); }
 
-vec2 MarblesUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 MarblesWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints MarblesUniverse::hints() const {
+TransitionHints MarblesWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.felt, p.fiber, 0.4f);
@@ -376,7 +376,7 @@ TransitionHints MarblesUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void MarblesUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void MarblesWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::HardDrop:
         lastDrop_ = ev.count;
@@ -476,9 +476,9 @@ void MarblesUniverse::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-// The stack's marbles follow the board: cells the universe has not seen land (a board filled for a review) get a
+// The stack's marbles follow the board: cells the world has not seen land (a board filled for a review) get a
 // look of their own.
-void MarblesUniverse::syncSlots(const Game& g) {
+void MarblesWorld::syncSlots(const Game& g) {
     int unseen = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -498,14 +498,14 @@ void MarblesUniverse::syncSlots(const Game& g) {
             }
         }
     // a whole board filled at once some time into an empty table: a review's board (a song never starts with marbles
-    // on the table; a change of universe brings its stack on its first frames)
+    // on the table; a change of world brings its stack on its first frames)
     if (unseen >= 24 && (int)marbles_.size() < 60 && time_ > 5.f) seedMarbles(80 + 30 * std::clamp(level_, 0, 2));
 }
 
-float MarblesUniverse::bounceOf(const Slot& s) const { return jolt(s.bounce, s.bounceT); }
+float MarblesWorld::bounceOf(const Slot& s) const { return jolt(s.bounce, s.bounceT); }
 
 // The drop's glow around a many-colored marble: its colors in turn on the beats (as inside it: the shader's multiCol)
-vec3 MarblesUniverse::multiGlow(float seed) const {
+vec3 MarblesWorld::multiGlow(float seed) const {
     const double st = std::floor(beatNow_) + std::floor((seed - std::floor(seed)) * 7.f);
     const float g = smoothstepf(0.f, 0.3f, (float)(beatNow_ - std::floor(beatNow_)));
     const int a = (int)std::fmod(st, 7.0), b = (a + 1) % 7, c = (a + 2) % 7;
@@ -520,7 +520,7 @@ vec3 MarblesUniverse::multiGlow(float seed) const {
 // A cleared block breaks along random cracks (its own each time, never following the marble inside): its face cut
 // into seven or so irregular pieces (a Voronoi diagram of random points), each a slab of glass (its fracture walls
 // fresh, its outer walls the cube's sides) thrown out from the block and tumbling, uncovering the marble cut out of it.
-void MarblesUniverse::breakShell(vec2 at, const vec3& col, float delay, float vigor) {
+void MarblesWorld::breakShell(vec2 at, const vec3& col, float delay, float vigor) {
     const float hf = TILE_H * 0.985f;
     const int n = rng_.irange(6, 8);
     std::vector<vec2> sites;
@@ -582,7 +582,7 @@ void MarblesUniverse::breakShell(vec2 at, const vec3& col, float delay, float vi
 
 // The shards as triangles on the board: each turned in 3D about its axis (Rodrigues) and seen straight on, its walls
 // that face the camera first, then its face; lit from up left; fading out at the end of their flight.
-void MarblesUniverse::drawShards() {
+void MarblesWorld::drawShards() {
     if (shards_.empty()) return;
     shardVerts_.clear();
     const vec3 Ld = normalize(vec3(-0.5f, 0.6f, 0.8f));
@@ -635,7 +635,7 @@ void MarblesUniverse::drawShards() {
 
 // A marble leaves its tile: dropped onto the table under it and shot out along its row to its own side (a slight
 // spread), at a real speed (it rolls out from under the well and on past the HUD's columns).
-void MarblesUniverse::launch(vec2 from, int type, float seed, float rot, float delay, float vigor) {
+void MarblesWorld::launch(vec2 from, int type, float seed, float rot, float delay, float vigor) {
     Marble m;
     m.p = from;
     m.type = type;
@@ -654,7 +654,7 @@ void MarblesUniverse::launch(vec2 from, int type, float seed, float rot, float d
     marbles_.push_back(m);
 }
 
-void MarblesUniverse::buildGrid() {
+void MarblesWorld::buildGrid() {
     const int n = (int)marbles_.size();
     gridHead_.assign(gridW_ * gridH_, -1);
     gridNext_.assign(n, -1);
@@ -670,7 +670,7 @@ void MarblesUniverse::buildGrid() {
 
 // A stain of dye on the felt (queued: painted into the dye target with the frame), in a slightly richer shade of the
 // glass's color (the glass is already saturated: more would turn the dye louder than the marbles).
-void MarblesUniverse::stain(vec2 p, float radius, const vec3& col, float alpha, vec2 stretch) {
+void MarblesWorld::stain(vec2 p, float radius, const vec3& col, float alpha, vec2 stretch) {
     if (stains_.size() > 6000 || alpha <= 0.002f) return;
     // no dye settles under the HUD
     for (const KeepOut& o : keepOut_)
@@ -685,7 +685,7 @@ void MarblesUniverse::stain(vec2 p, float radius, const vec3& col, float alpha, 
 // chains). A marble at rest sleeps until it is hit hard enough (a gentle touch leaves it be: no jitter, no creeping).
 // Each hit stains the felt with both marbles' colors around them, the harder the wider; rolling leaves faint traces.
 // A marble pushed off the edge of the picture is gone.
-void MarblesUniverse::stepPhysics(float h, bool stains) {
+void MarblesWorld::stepPhysics(float h, bool stains) {
     const float xL = viewC_.x - viewH_.x, xR = viewC_.x + viewH_.x, yB = viewC_.y - viewH_.y, yT = viewC_.y + viewH_.y;
     const int n = (int)marbles_.size();
     for (Marble& m : marbles_) {
@@ -803,7 +803,7 @@ void MarblesUniverse::stepPhysics(float h, bool stains) {
     }
 }
 
-void MarblesUniverse::simulateMarbles(float dt) {
+void MarblesWorld::simulateMarbles(float dt) {
     if (dt <= 0.f) return;
     const int steps = std::clamp((int)std::ceil(dt * 120.f), 1, 8);
     for (int s = 0; s < steps; s++) stepPhysics(dt / steps, true);
@@ -850,7 +850,7 @@ void MarblesUniverse::simulateMarbles(float dt) {
 }
 
 // A board filled for a review shot: the table as it would be late in a song, marbles lying about on dyed felt.
-void MarblesUniverse::seedMarbles(int n) {
+void MarblesWorld::seedMarbles(int n) {
     Rng r(seed_ ^ 0x5EEDull);
     const float X = viewH_.x - 0.7f, Y = viewH_.y - 0.7f;
     for (int k = 0, placed = 0; k < n * 30 && placed < n; k++) {
@@ -887,12 +887,12 @@ void MarblesUniverse::seedMarbles(int n) {
 // Light: waves, glints
 // =====================================================================================================
 
-void MarblesUniverse::glint(vec2 p, float size, const vec3& col) {
+void MarblesWorld::glint(vec2 p, float size, const vec3& col) {
     if (glints_.size() > 140) return;
     glints_.push_back({p, 0.f, rng_.range(0.3f, 0.45f), size * rng_.range(0.8f, 1.2f), col});
 }
 
-void MarblesUniverse::spark(vec2 p, vec2 dir, int n, float speed, const vec3& tint, float spread) {
+void MarblesWorld::spark(vec2 p, vec2 dir, int n, float speed, const vec3& tint, float spread) {
     if (hudShade(p) > 0.3f) return;
     const vec3 hot = lerp(vec3(1.f, 0.62f, 0.28f), tint, 0.25f);
     for (int i = 0; i < n && sparks_.size() < 160; i++) {
@@ -902,7 +902,7 @@ void MarblesUniverse::spark(vec2 p, vec2 dir, int n, float speed, const vec3& ti
     }
 }
 
-void MarblesUniverse::startWave(int shape, float gain, int bands) {
+void MarblesWorld::startWave(int shape, float gain, int bands) {
     Wave w;
     w.t = 0.f;
     w.shape = shape;
@@ -928,7 +928,7 @@ void MarblesUniverse::startWave(int shape, float gain, int bands) {
     waves_.push_back(w);
 }
 
-float MarblesUniverse::waveCoord(const Wave& w, vec2 p) const {
+float MarblesWorld::waveCoord(const Wave& w, vec2 p) const {
     const float X = viewH_.x;
     switch (w.shape) {
     case 0: return std::max(std::fabs(p.x) - WELL_HALF, std::fabs(p.y) - WELL_TOP);
@@ -944,7 +944,7 @@ float MarblesUniverse::waveCoord(const Wave& w, vec2 p) const {
 // Simulation
 // =====================================================================================================
 
-void MarblesUniverse::simulate(const Game& game, const MusicState& music, float dt) {
+void MarblesWorld::simulate(const Game& game, const MusicState& music, float dt) {
     time_ += dt;
     buildGrid();
     hasBeat_ = music.hasSong;
@@ -1115,7 +1115,7 @@ constexpr float OPEN = 0.12f;         // how fast a ray's band widens out of a m
 const vec3 SPEC3[3] = {{1.15f, 0.22f, 0.12f}, {0.25f, 1.05f, 0.35f}, {0.12f, 0.3f, 1.2f}};
 } // namespace
 
-void MarblesUniverse::emitShaft(vec2 a, vec2 b, float w0, float w1, const vec3& c, float gain, float fall) {
+void MarblesWorld::emitShaft(vec2 a, vec2 b, float w0, float w1, const vec3& c, float gain, float fall) {
     if (segs_ >= MAX_SEGS || lum3(c) * gain < 0.0004f) return;
     segs_++;
     // a widening band spreads the same light: dimmer as it opens (and as it goes)
@@ -1125,7 +1125,7 @@ void MarblesUniverse::emitShaft(vec2 a, vec2 b, float w0, float w1, const vec3& 
 // The nearest marble along a ray, between t0 and tMax: marching the hashed grid, the circles of each new cell's
 // neighborhood tested exactly (a circle reached at t has its center in a neighbor of the cell holding the point at
 // t, so once the march passes the best hit nothing nearer is left).
-bool MarblesUniverse::hitMarble(vec2 o, vec2 d, float t0, float tMax, float& tHit, int& idx) const {
+bool MarblesWorld::hitMarble(vec2 o, vec2 d, float t0, float tMax, float& tHit, int& idx) const {
     float best = tMax;
     idx = -1;
     int lastCx = -9999, lastCy = -9999;
@@ -1158,7 +1158,7 @@ bool MarblesUniverse::hitMarble(vec2 o, vec2 d, float t0, float tMax, float& tHi
 // its glass on the way), out of it refracted again: a ball lens, the rays crossing in a bright caustic just behind it
 // and opening out (its band widening), the shadow around them tinted by the glass; on the drop the first marble
 // splits it into a spectrum.
-void MarblesUniverse::traceRay(const Ray& first) {
+void MarblesWorld::traceRay(const Ray& first) {
     rays_.clear();
     rays_.push_back(first);
     const float xL = viewC_.x - viewH_.x - 1.f, xR = viewC_.x + viewH_.x + 1.f;
@@ -1254,7 +1254,7 @@ void MarblesUniverse::traceRay(const Ray& first) {
 // well, turning and drifting very slowly (a minute or more); the second one comes up from mid on; stronger and whiter
 // at a drop, where the marbles split them into spectra. Each marble is lit by the light that actually crosses it
 // (smoothed, nothing flickers); the drop's waves are light too, travelling through the marbles.
-void MarblesUniverse::traceLight(float dt, float world) {
+void MarblesWorld::traceLight(float dt, float world) {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     // the beams drift slowly, livelier in a drop
     beamWorld_ += dt * lerpf(0.35f, 1.f, drive_) * lerpf(1.f, 0.35f, slow_);
@@ -1338,7 +1338,7 @@ void MarblesUniverse::traceLight(float dt, float world) {
 // Drawing
 // =====================================================================================================
 
-void MarblesUniverse::put(float x, float y, float half, float radius, const vec3& col, float alpha, float rot, float glow,
+void MarblesWorld::put(float x, float y, float half, float radius, const vec3& col, float alpha, float rot, float glow,
                           float seed, int kind, float mx, float my, float flare, float haze, const vec3* lit, float lightAngle) {
     if (alpha <= 0.003f) return;
     const vec3 L = lit ? *lit : vec3{0.f, 0.f, 0.f};
@@ -1346,12 +1346,12 @@ void MarblesUniverse::put(float x, float y, float half, float radius, const vec3
                      {L.x, L.y, L.z, lit ? lightAngle : -9.f}});
 }
 
-void MarblesUniverse::putFx(float x, float y, float size, float rot, const vec3& col, float alpha, int kind, float aspect) {
+void MarblesWorld::putFx(float x, float y, float size, float rot, const vec3& col, float alpha, int kind, float aspect) {
     if (alpha <= 0.003f) return;
     fx_.push_back({{x, y, size, rot}, {col.x, col.y, col.z, alpha}, {(float)kind, aspect, 0.f, 0.f}});
 }
 
-void MarblesUniverse::flush() {
+void MarblesWorld::flush() {
     if (inst_.empty()) return;
     const float bb = smoothstepf(0.3f, 0.95f, bridge_.amount);
     glUseProgram(progMarble_);
@@ -1401,7 +1401,7 @@ void MarblesUniverse::flush() {
     inst_.clear();
 }
 
-void MarblesUniverse::flushFx() {
+void MarblesWorld::flushFx() {
     if (fx_.empty()) return;
     glBlendFunc(GL_ONE, GL_ONE);
     glUseProgram(progFx_);
@@ -1415,7 +1415,7 @@ void MarblesUniverse::flushFx() {
 }
 
 // The marbles on the table (once they have left the well), their shadows, their light.
-void MarblesUniverse::drawWorld(float world) {
+void MarblesWorld::drawWorld(float world) {
     if (world <= 0.01f) return;
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float base = 0.03f * wm + 0.07f * wp * (1.f - drive_) + 0.1f * drive_ + 0.35f * swell_ * drive_ + 0.32f * slow_;
@@ -1479,7 +1479,7 @@ void MarblesUniverse::drawWorld(float world) {
     flushFx();
 }
 
-void MarblesUniverse::drawBoard(const Game& g, float world) {
+void MarblesWorld::drawBoard(const Game& g, float world) {
     const float bb = smoothstepf(0.3f, 0.95f, bridge_.amount);
     const float glow = 0.3f * slow_;
     // The well: its floor dark glass over the table with a dim grid between the cells, no frame around it.
@@ -1549,7 +1549,7 @@ void MarblesUniverse::drawBoard(const Game& g, float world) {
 // =====================================================================================================
 
 // The panels under the HUD text (the text itself: hudLine, lettered by the host).
-void MarblesUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void MarblesWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<Vert> v;
     auto quad = [&](float x0, float y0, float x1, float y1, const vec3& c, float a) {
@@ -1569,10 +1569,10 @@ void MarblesUniverse::drawPanels(const std::vector<HudRect>& panels) {
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)v.size());
 }
 
-// The HUD in MARBLES' typography: Outfit Light for the song, the universe's name, the section and the celebrations;
+// The HUD in MARBLES' typography: Outfit Light for the song, the world's name, the section and the celebrations;
 // widely spaced small capitals in Outfit Medium for the labels, the numbers in Light. Set straight on the table, no
 // halo: the ink dark or pale from the table behind it (pale on its dark felt), the bridge's ink taking over.
-void MarblesUniverse::hudLine(const HudText& h, text::Line& out) {
+void MarblesWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* light = text::font(FONT_LIGHT);
     text::Font* medium = text::font(FONT_MEDIUM);
     const float s = height_ / 1080.f, base = h.scale * 12.f, alpha = saturate(h.alpha);
@@ -1599,10 +1599,10 @@ void MarblesUniverse::hudLine(const HudText& h, text::Line& out) {
         bias = f == light ? 0.03f : 0.02f;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "Marbles" in the light weight, the variant's name in small spaced capitals after it
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.35f, vsz = base * 0.66f, a = saturate(0.35f + h.alpha * 1.6f);
         put(light, text::titleCase(name), sz, sz * 0.02f, ink, a, -base * 0.1f);
         if (!var.empty()) {
@@ -1641,7 +1641,7 @@ void MarblesUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void MarblesUniverse::render(const Frame& f, GLuint fbo) {
+void MarblesWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1871,10 +1871,10 @@ void MarblesUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_marbles() {
-    static const UniverseEntry e{
+const WorldEntry& world_marbles() {
+    static const WorldEntry e{
         "MARBLES", "glass marbles cut out of colored blocks, shot out across a dark table where they collide and stain the felt",
-        [] { return std::unique_ptr<Universe>(new MarblesUniverse()); },
+        [] { return std::unique_ptr<World>(new MarblesWorld()); },
         // Songs with a real drop and some density suit it best (the table fills up and the waves have a stage).
         [](const SongLook& l) { return 0.75f + 0.25f * l.density + 0.2f * l.dynamics; },
         [] {

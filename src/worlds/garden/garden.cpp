@@ -17,13 +17,13 @@
 // A cleared row collapses (the earth above slumps into it and crushes it flat, one mass all along; its flowers fall), a hard landing pushes a
 // puff of dust out from the contact, a quad sends dandelion seeds up from the whole ground line and opens the
 // stack's flowers at once, slow motion brings dusk and fireflies, game over crumbles the stack back into the earth,
-// and a change of universe lets the plants sink and the sky fade to the bridge.
+// and a change of world lets the plants sink and the sky fade to the bridge.
 //
 // A falling clod sheds crumbs of soil that fall until they touch something; earthworms crawl inside the earth (the
 // ground line and the landed clods), a few when calm, many more and faster through a drop.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like WATERCOLOR).
-#include "universes/garden/garden.hpp"
+#include "worlds/garden/garden.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -31,8 +31,8 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/garden/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/garden/shaders.hpp"
+#include "worlds/registry.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -41,10 +41,10 @@ namespace {
 
 // Lora (Italic for titles, Medium for labels and numbers), SIL Open Font License, see OFL-Lora.txt.
 const unsigned char FONT_ITALIC[] = {
-#include "universes/garden/Lora-Italic.ttf.inc"
+#include "worlds/garden/Lora-Italic.ttf.inc"
 };
 const unsigned char FONT_ROMAN[] = {
-#include "universes/garden/Lora-Medium.ttf.inc"
+#include "worlds/garden/Lora-Medium.ttf.inc"
 };
 
 namespace shaders = garden_shaders;
@@ -149,7 +149,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = GardenUniverse::Palette;
+using Palette = GardenWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -203,7 +203,7 @@ const int NDY[8] = {0, 0, 1, -1, 1, 1, -1, -1};
 // Setup
 // =====================================================================================================
 
-bool GardenUniverse::init(int width, int height) {
+bool GardenWorld::init(int width, int height) {
     progSky_ = compile(ugl::FULLSCREEN_VS, shaders::SKY_FS, "garden sky");
     progCell_ = compile(shaders::CELL_VS, shaders::CELL_FS, "garden cell");
     progSprite_ = compile(shaders::SPRITE_VS, shaders::SPRITE_FS, "garden sprite");
@@ -266,7 +266,7 @@ bool GardenUniverse::init(int width, int height) {
 }
 
 // Glyphs baked as signed distance fields (they scale cleanly).
-void GardenUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void GardenWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] garden font init failed\n");
@@ -310,7 +310,7 @@ void GardenUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void GardenUniverse::resize(int width, int height) {
+void GardenWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -324,7 +324,7 @@ void GardenUniverse::resize(int width, int height) {
     buildGround();
 }
 
-GardenUniverse::~GardenUniverse() {
+GardenWorld::~GardenWorld() {
     sceneT_.destroy();
     for (GLuint p : {progSky_, progCell_, progSprite_, progText_, progShape_, progPost_, progWorm_}) glDeleteProgram(p);
     for (GLuint v : {cellVao_, spriteVao_, textVao_, shapeVao_, wormVao_}) glDeleteVertexArrays(1, &v);
@@ -337,7 +337,7 @@ GardenUniverse::~GardenUniverse() {
 
 // The ground line's plants: blades every few hundredths of a unit across the whole width, and the flowers that
 // open there at a drop (outside the well, a few to each stretch).
-void GardenUniverse::buildGround() {
+void GardenWorld::buildGround() {
     blades_.clear();
     gflowers_.clear();
     Rng r(seed_ ^ 0x6A4DE1ull);
@@ -365,7 +365,7 @@ void GardenUniverse::buildGround() {
 
 // The garden from the song: bright major songs in spring or at a summer dusk; minor songs in autumn or at dawn; the
 // key's hue picks among them.
-int GardenUniverse::pickVariant(const SongLook& t) const {
+int GardenWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     int v;
@@ -376,7 +376,7 @@ int GardenUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void GardenUniverse::setSong(const SongLook& look, float seconds) {
+void GardenWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     seedF_ = (float)(look.seed % 1000) * 0.0137f;
@@ -385,7 +385,7 @@ void GardenUniverse::setSong(const SongLook& look, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void GardenUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void GardenWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -413,12 +413,12 @@ void GardenUniverse::setLevel(int level, float energy, float seconds, float impa
 
 // The drop's first downbeat: its hit fires as soon as the section is known to be a drop (a chorus rising to the
 // peak stays lush and green).
-void GardenUniverse::drop(float strength) {
+void GardenWorld::drop(float strength) {
     (void)strength;
     dropPending_ = 2.5f;
 }
 
-void GardenUniverse::refresh(float strength) {
+void GardenWorld::refresh(float strength) {
     gust_ = std::max(gust_, 0.35f * strength);
     const int n = 2 + (int)(strength * 4.f);
     for (int i = 0; i < n; i++) {
@@ -433,11 +433,11 @@ void GardenUniverse::refresh(float strength) {
     }
 }
 
-void GardenUniverse::levelUp() { refresh(1.f); }
+void GardenWorld::levelUp() { refresh(1.f); }
 
-vec2 GardenUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 GardenWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints GardenUniverse::hints() const {
+TransitionHints GardenWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.skyLow, p.skyTop, 0.45f);
@@ -452,7 +452,7 @@ TransitionHints GardenUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void GardenUniverse::emitDust(vec2 p, vec2 v, const vec3& col, float size, float life, float grav, bool real) {
+void GardenWorld::emitDust(vec2 p, vec2 v, const vec3& col, float size, float life, float grav, bool real) {
     if (parts_.size() > 2500) return;
     Particle q{};
     q.p = p; q.v = v; q.life = life; q.size = size; q.grav = grav; q.drag = 1.2f; q.kind = P_DUST; q.col = col;
@@ -460,9 +460,9 @@ void GardenUniverse::emitDust(vec2 p, vec2 v, const vec3& col, float size, float
     parts_.push_back(q);
 }
 
-float GardenUniverse::slumpOff(int y) const { return slumpFrom_[y] * collapseLeft(slumpT_[y]); }
+float GardenWorld::slumpOff(int y) const { return slumpFrom_[y] * collapseLeft(slumpT_[y]); }
 
-int GardenUniverse::maskOf(int x, int y) const {
+int GardenWorld::maskOf(int x, int y) const {
     const Soil& s = soil_[y][x];
     int m = 0;
     for (int i = 0; i < 8; i++) {
@@ -473,9 +473,9 @@ int GardenUniverse::maskOf(int x, int y) const {
     return m;
 }
 
-float GardenUniverse::growthAt(const Soil& s) const { return smoothstepf(0.2f, 2.6f, s.age); }
+float GardenWorld::growthAt(const Soil& s) const { return smoothstepf(0.2f, 2.6f, s.age); }
 
-void GardenUniverse::onEvent(const GameEvent& ev, const Game&) {
+void GardenWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::HardDrop:
         lastDrop_ = ev.count;
@@ -667,9 +667,9 @@ void GardenUniverse::onEvent(const GameEvent& ev, const Game&) {
     }
 }
 
-// The stack's earth follows the board: cells the universe has not seen land (a board filled for a review) are
+// The stack's earth follows the board: cells the world has not seen land (a board filled for a review) are
 // taken as they are, fully grown; open tops grow, covered ones fold their growth back into the soil.
-void GardenUniverse::syncSoil(const Game& g, float gdt) {
+void GardenWorld::syncSoil(const Game& g, float gdt) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -700,7 +700,7 @@ void GardenUniverse::syncSoil(const Game& g, float gdt) {
 // Simulation
 // =====================================================================================================
 
-float GardenUniverse::sway(float x, float seed) const {
+float GardenWorld::sway(float x, float seed) const {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     // on the beat grid, one sway every four beats (never faster than every two)
     const float phase = hasBeat_ ? (float)(beat_ * PI * 0.5) : worldTime_ * 1.2f;
@@ -708,7 +708,7 @@ float GardenUniverse::sway(float x, float seed) const {
     return amp * std::sin(phase + seed * 2.1f + x * 0.04f);
 }
 
-void GardenUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void GardenWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     worldTime_ += wdt;
     hasBeat_ = music.hasSong;
     beat_ = music.beat;
@@ -916,14 +916,14 @@ void GardenUniverse::simulate(const Game& game, const MusicState& music, float d
 // Crumbs and worms
 // =====================================================================================================
 
-vec3 GardenUniverse::earthCol(float y) const {
+vec3 GardenWorld::earthCol(float y) const {
     const vec3 floorC = lerp(pal_.ground, pal_.piece[0], 0.2f);
     if (y < -10.f) return lerp(floorC, pal_.groundDeep, smoothstepf(0.f, 3.5f, -10.f - y));
     return lerp(floorC, pal_.piece[0] * 1.12f, smoothstepf(-10.f, 8.f, y));
 }
 
 // The falling clod sheds a crumb of soil now and then from its underside (more when it is pushed down fast).
-void GardenUniverse::shedCrumbs(const Game& g, float dt) {
+void GardenWorld::shedCrumbs(const Game& g, float dt) {
     if (!g.hasPiece() || dt <= 0.f) { crumbAcc_ = 0.f; prevPieceType_ = -1; return; }
     const Piece& p = g.piece();
     const float visY = g.pieceVisualY();
@@ -961,7 +961,7 @@ void GardenUniverse::shedCrumbs(const Game& g, float dt) {
 }
 
 // Does a crumb at p touch something: the stack, the well's floor or the ground, the clod itself? (it falls through the ghost)
-bool GardenUniverse::crumbHits(const Game& g, vec2 p) const {
+bool GardenWorld::crumbHits(const Game& g, vec2 p) const {
     if (p.y < groundY(p.x, seedF_) || (std::fabs(p.x) < 5.f && p.y < -10.f)) return true;
     if (inStack(p)) return true;
     if (g.hasPiece() && !g.over()) {
@@ -976,7 +976,7 @@ bool GardenUniverse::crumbHits(const Game& g, vec2 p) const {
     return false;
 }
 
-int GardenUniverse::stackRowAt(vec2 p) const {
+int GardenWorld::stackRowAt(vec2 p) const {
     const int cx = (int)std::floor(p.x + 5.f);
     if (cx < 0 || cx >= Game::W) return -1;
     for (int y = Game::HIDDEN; y < Game::H; y++) {
@@ -987,10 +987,10 @@ int GardenUniverse::stackRowAt(vec2 p) const {
     return -1;
 }
 
-bool GardenUniverse::inStack(vec2 p) const { return stackRowAt(p) >= 0; }
+bool GardenWorld::inStack(vec2 p) const { return stackRowAt(p) >= 0; }
 
 // The ground line's earth in the picture (below its lip); under the well it joins the stack's root.
-bool GardenUniverse::inGround(vec2 p) const {
+bool GardenWorld::inGround(vec2 p) const {
     const float bottom = viewC_.y - viewH_.y + 0.06f;
     if (p.y < bottom || std::fabs(p.x - viewC_.x) > viewH_.x - 0.1f) return false;
     if (p.y < groundY(p.x, seedF_) - 0.14f) return true;
@@ -1001,14 +1001,14 @@ bool GardenUniverse::inGround(vec2 p) const {
     return false;
 }
 
-bool GardenUniverse::inEarth(vec2 p, float m) const {
+bool GardenWorld::inEarth(vec2 p, float m) const {
     auto in = [&](vec2 q) { return inGround(q) || inStack(q); };
     if (!in(p)) return false;
     if (m <= 0.f) return true;
     return in(v2(p.x + m, p.y)) && in(v2(p.x - m, p.y)) && in(v2(p.x, p.y + m)) && in(v2(p.x, p.y - m));
 }
 
-bool GardenUniverse::spawnWorm() {
+bool GardenWorld::spawnWorm() {
     std::vector<vec2> stack;
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -1047,7 +1047,7 @@ bool GardenUniverse::spawnWorm() {
 }
 
 // A few worms crawl slowly through the earth; a drop brings many more, and they hurry (eased in and out).
-void GardenUniverse::simulateWorms(const MusicState& music, float dt, float wdt) {
+void GardenWorld::simulateWorms(const MusicState& music, float dt, float wdt) {
     (void)music;
     const float wm = smoothstepf(0.2f, 1.f, lv_);
     const float drop = drive_;
@@ -1113,7 +1113,7 @@ void GardenUniverse::simulateWorms(const MusicState& music, float dt, float wdt)
     worms_.erase(std::remove_if(worms_.begin(), worms_.end(), [](const Worm& w) { return w.state != 0 && w.vis <= 0.f; }), worms_.end());
 }
 
-void GardenUniverse::drawWorms(float world) {
+void GardenWorld::drawWorms(float world) {
     if (worms_.empty() || world <= 0.01f) return;
     glUseProgram(progWorm_);
     setMat(progWorm_, "uVP", vp_);
@@ -1157,7 +1157,7 @@ void GardenUniverse::drawWorms(float world) {
 // Geometry
 // =====================================================================================================
 
-void GardenUniverse::cell(float x, float y, float size, int mask, const vec3& col, float alpha, vec2 nc, float crumble,
+void GardenWorld::cell(float x, float y, float size, int mask, const vec3& col, float alpha, vec2 nc, float crumble,
                           bool ghost, float seed, float moss, const float* blend, float root, float squash) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, size, (float)mask}, {col.x, col.y, col.z, alpha}, {nc.x, nc.y, crumble, ghost ? 1.f : 0.f},
@@ -1166,7 +1166,7 @@ void GardenUniverse::cell(float x, float y, float size, int mask, const vec3& co
                       {surf_.x, surf_.y, surf_.z, 0.f}});
 }
 
-void GardenUniverse::colTops(float* tops) const {
+void GardenWorld::colTops(float* tops) const {
     for (int x = 0; x < Game::W; x++) {
         tops[x] = -10.05f;
         for (int y = Game::HIDDEN; y < Game::H; y++)
@@ -1174,19 +1174,19 @@ void GardenUniverse::colTops(float* tops) const {
     }
 }
 
-float GardenUniverse::packSoil(const vec3& c) const {
+float GardenWorld::packSoil(const vec3& c) const {
     // sqrt-encoded 8 bits per channel (the dark earths keep their steps fine), exact in a float
     auto q = [](float v) { return (int)std::lround(std::sqrt(std::clamp(v, 0.f, 1.f)) * 255.f); };
     return (float)(q(c.x) * 65536 + q(c.y) * 256 + q(c.z));
 }
 
-void GardenUniverse::sprite(float x, float y, float hx, float hy, float rot, int kind, const vec3& col, float alpha,
+void GardenWorld::sprite(float x, float y, float hx, float hy, float rot, int kind, const vec3& col, float alpha,
                             float p0, float p1, float p2, float p3, float seed) {
     if (alpha <= 0.003f) return;
     sprites_.push_back({{x, y, hx, hy}, {rot, (float)kind, p0, p1}, {col.x, col.y, col.z, alpha}, {p2, p3, seed, 0.f}});
 }
 
-void GardenUniverse::flushCells() {
+void GardenWorld::flushCells() {
     if (cells_.empty()) return;
     glUseProgram(progCell_);
     setMat(progCell_, "uVP", vp_);
@@ -1206,7 +1206,7 @@ void GardenUniverse::flushCells() {
     cells_.clear();
 }
 
-void GardenUniverse::flushSprites() {
+void GardenWorld::flushSprites() {
     if (sprites_.empty()) return;
     glUseProgram(progSprite_);
     setMat(progSprite_, "uVP", vp_);
@@ -1219,7 +1219,7 @@ void GardenUniverse::flushSprites() {
 }
 
 // The ground line's plants: blades of grass (dry stems when calm), the flowers of a drop.
-void GardenUniverse::drawGround(const MusicState& music, float world) {
+void GardenWorld::drawGround(const MusicState& music, float world) {
     (void)music;
     if (world <= 0.01f) return;
     const float wp = smoothstepf(1.1f, 2.f, lv_);
@@ -1300,14 +1300,14 @@ void GardenUniverse::drawGround(const MusicState& music, float world) {
 }
 
 // A plant at x rooted at y0 stays below the HUD letters near the ground line.
-float GardenUniverse::plantCap(float x, float y0, float len) const {
+float GardenWorld::plantCap(float x, float y0, float len) const {
     for (const KeepOut& k : keepOut_)
         if (x > k.x0 && x < k.x1 && k.y1 > y0) len = std::min(len, std::max(0.f, k.y0 - 0.15f - y0));
     return len;
 }
 
 // Grass and flowers on the open tops of the stack.
-void GardenUniverse::drawStackGrowth(const Game& g, float world) {
+void GardenWorld::drawStackGrowth(const Game& g, float world) {
     if (world <= 0.01f) return;
     const float dusk = 1.f - 0.4f * slow_;
     const float minW = px_ * 0.7f;
@@ -1377,7 +1377,7 @@ void GardenUniverse::drawStackGrowth(const Game& g, float world) {
     }
 }
 
-void GardenUniverse::drawBoard(const Game& g, float world) {
+void GardenWorld::drawBoard(const Game& g, float world) {
     (void)world;
     // The ghost: a faint shadow of the clod on the ground where it will land.
     if (g.hasPiece() && !g.over()) {
@@ -1468,7 +1468,7 @@ void GardenUniverse::drawBoard(const Game& g, float world) {
     surf_ = vec3(-1e4f, -1e4f, -1e4f);
 }
 
-void GardenUniverse::drawParticles(bool front, float world) {
+void GardenWorld::drawParticles(bool front, float world) {
     const float dusk = 1.f - 0.4f * slow_;
     for (const Particle& p : parts_) {
         if (p.front != front || p.age < 0.f) continue;
@@ -1508,7 +1508,7 @@ void GardenUniverse::drawParticles(bool front, float world) {
 // Text
 // =====================================================================================================
 
-float GardenUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float GardenWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const stbtt_fontinfo* info = (const stbtt_fontinfo*)f.info;
     const float k = size / f.px;
@@ -1526,7 +1526,7 @@ float GardenUniverse::textWidth(const Font& f, const std::string& s, float size,
     return w - track;
 }
 
-float GardenUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
+float GardenWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
                                 std::vector<float>& out) const {
     if (!f.ok) return 0.f;
     const stbtt_fontinfo* info = (const stbtt_fontinfo*)f.info;
@@ -1553,7 +1553,7 @@ float GardenUniverse::textQuads(const Font& f, const std::string& s, float x, fl
     return pen - track - x;
 }
 
-void GardenUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, float alpha, float bias) {
+void GardenWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, float alpha, float bias) {
     if (q.empty() || !f.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -1580,7 +1580,7 @@ void GardenUniverse::drawText(const Font& f, const std::vector<float>& q, const 
 // The HUD in GARDEN's typography: Lora italic for the song, the garden's name, the section and the celebrations,
 // like a label on a seed packet; spaced small capitals for labels; the numbers in the medium roman. All in the
 // garden's own ink, straight on the sky.
-void GardenUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void GardenWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const float s = height_ / 1080.f;
     if (!panels.empty()) {
         std::vector<Vert> v;
@@ -1632,7 +1632,7 @@ void GardenUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<
             textQuads(f, text, x, h.y + dy, size, track, q);
         };
         switch (h.role) {
-        case HUD_UNIVERSE: {
+        case HUD_WORLD: {
             // "Garden" in the italic, the variant's name in small spaced capitals after it.
             std::string name = h.text, var;
             const size_t dot = name.find("\xC2\xB7");
@@ -1712,7 +1712,7 @@ void GardenUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<
 // Frame
 // =====================================================================================================
 
-void GardenUniverse::render(const Frame& f, GLuint fbo) {
+void GardenWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1925,9 +1925,9 @@ void GardenUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_garden() {
-    static const UniverseEntry e{
-        "GARDEN", "clods of earth that grow grass and flowers", [] { return std::unique_ptr<Universe>(new GardenUniverse()); },
+const WorldEntry& world_garden() {
+    static const WorldEntry e{
+        "GARDEN", "clods of earth that grow grass and flowers", [] { return std::unique_ptr<World>(new GardenWorld()); },
         // Warm, organic songs suit the garden best (mid tempo, acoustic air, a drop to bloom on), any of them a little.
         [](const SongLook& l) {
             return 0.7f + 0.25f * l.airWeight + 0.2f * l.dynamics + 0.15f * (1.f - smoothstepf(130.f, 170.f, l.bpm));

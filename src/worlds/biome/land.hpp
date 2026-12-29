@@ -3,7 +3,7 @@
 #include <cmath>
 #include <vector>
 
-#include "universes/biome/biome.hpp"
+#include "worlds/biome/biome.hpp"
 
 namespace biome {
 
@@ -52,10 +52,10 @@ int variantCount();
 const char* variantName(int i);
 } // namespace land
 
-class LandWorld : public World {
+class LandRealm : public Realm {
 public:
-    explicit LandWorld(Ctx& ctx) : World(ctx) {}
-    ~LandWorld() override;
+    explicit LandRealm(Ctx& ctx) : Realm(ctx) {}
+    ~LandRealm() override;
     bool init() override;
     Palette palette(int i) const override;
     int pickVariant(const SongLook& look) const override;

@@ -8,14 +8,14 @@
 #include <vector>
 
 #include "text.hpp"
-#include "universes/notepad/art.hpp"
-#include "universes/notepad/sketches.hpp"
+#include "worlds/notepad/art.hpp"
+#include "worlds/notepad/sketches.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class NotepadUniverse : public Universe {
+class NotepadWorld : public World {
 public:
-    ~NotepadUniverse() override;
+    ~NotepadWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

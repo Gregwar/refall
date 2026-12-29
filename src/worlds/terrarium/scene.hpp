@@ -1,5 +1,5 @@
 #pragma once
-// TERRARIUM's world as meshes, built on the CPU (no asset files). The jar (world.cpp), from the same shapes it always
+// TERRARIUM's world as meshes, built on the CPU (no asset files). The jar (scene.cpp), from the same shapes it always
 // had: its glass (its outer surface and its cavity, a revolved profile found from its signed distance), its cork, its
 // soil (the heightfield and its section against the glass), its pond, the slots' plants at their growth (moss
 // cushions, ferns with their pinnae and fiddleheads, toadstools, saplings, flowers, rosettes, cacti, pebbles, mossy
@@ -36,7 +36,7 @@ float gnoise3(const vec3& p);
 struct Pond { float x = 0.5f, z = 0.42f, r = 0.19f, depth = 0.f; };
 float soilH(float x, float z, const Pond& p);
 
-// One slot as it is drawn: type (TerrariumUniverse::SlotType), base (on the soil), size, growth, seed, rotation, param
+// One slot as it is drawn: type (TerrariumWorld::SlotType), base (on the soil), size, growth, seed, rotation, param
 struct SlotDraw { int type; vec3 base; float size, g, seed, rot, param; };
 // The pond as the rock's trickle needs it
 struct PondState { Pond pd; float level = 0.f, fill = 0.f; };

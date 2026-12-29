@@ -1,7 +1,7 @@
 #pragma once
-// The text engine: every HUD line is lettered here, by the host, over the universe's frame (always crisp, never
+// The text engine: every HUD line is lettered here, by the host, over the world's frame (always crisp, never
 // under its post-processing), and so is the title card gliding into its corners: the same line, the same code, at
-// every size. A universe only styles its lines (Universe::hudLine): fonts, case, tracking, inks and effects, and
+// every size. A world only styles its lines (World::hudLine): fonts, case, tracking, inks and effects, and
 // for a lettering of its own medium (chalk, ink bleed, pigment...) a small GLSL function.
 //
 // Fonts are TrueType files built into the game, their glyphs baked on demand (UTF-8: accents and symbols too) as
@@ -25,7 +25,7 @@ class Font;
 Font* font(const unsigned char* ttf, size_t size);
 template <size_t N> Font* font(const unsigned char (&ttf)[N]) { return font(ttf, N); }
 
-// A font of the universe's own letter shapes (a pixel font, a stroke font...): `raster` draws a letter's coverage
+// A font of the world's own letter shapes (a pixel font, a stroke font...): `raster` draws a letter's coverage
 // (0..255, row by row from the top) for a font size of `px` pixels, its top-left corner at (ox, oy) pixels from the
 // pen on the baseline (y down), and gives its advance; false when it has no such letter. The engine turns it into a
 // distance field like any other. `cap` and `descent` are the capitals' height and the descent, in em. The same
@@ -118,7 +118,7 @@ struct Line {
     Look look;
     Plate plate;
     Blend blend = BLEND_OVER;
-    const Lettering* lettering = nullptr; // (the universe keeps it alive)
+    const Lettering* lettering = nullptr; // (the world keeps it alive)
     float alpha = 1;            // the whole line
     float dx = 0, dy = 0;       // pixels: the line moved from its anchor
     // Convenience: a span appended (with the line's last span's font when none is given).
@@ -132,18 +132,18 @@ struct Box {
     float width() const { return x1 - x0; }
 };
 
-// The line's box from its anchor (a universe sampling its world behind a line: its left x is the anchor's, as
+// The line's box from its anchor (a world sampling its scene behind a line: its left x is the anchor's, as
 // ugl::hudLeft gives it for this width).
 Box measure(const Line& l);
 
-// Text transforms the universes use.
+// Text transforms the worlds use.
 std::string upper(const std::string& utf8);
 std::string lower(const std::string& utf8);
 std::string titleCase(const std::string& utf8); // "VERSE" -> "Verse", "LIMBO" -> "Limbo"
 // A number with its thousands grouped: 123635 -> "123,635".
 std::string thousands(long long n);
 // "NAME · VARIANT" split at its middle dot (variant empty when there is none).
-void splitUniverse(const std::string& utf8, std::string& name, std::string& variant);
+void splitWorld(const std::string& utf8, std::string& name, std::string& variant);
 
 class Engine {
 public:

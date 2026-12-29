@@ -1,9 +1,9 @@
 // GARDEN: tiles of earth growing pixel grass and flowers, a 16-bit indie game. (It replaced the first GARDEN, smooth
-// and painterly, whose code stays in src/universes/garden/, left out of the default build.)
+// and painterly, whose code stays in src/worlds/garden/, left out of the default build.)
 //
-// The same world as the first GARDEN (clods of earth that grow grass and flowers over a line of earth, banks rising toward the
+// The same place as the first GARDEN (clods of earth that grow grass and flowers over a line of earth, banks rising toward the
 // edges and beside the well with its outer columns, worms in the dirt, a plain sky with one sun or moon), drawn as
-// pixel art at a true low resolution: the whole universe is drawn on the CPU into an indexed canvas where one board
+// pixel art at a true low resolution: the whole world is drawn on the CPU into an indexed canvas where one board
 // cell is a 12 x 12 tile (about 530 x 300 pixels on a 16:9 screen), then palette-mapped and scaled up with nearest
 // filtering. Gradients are flat bands with thin ordered-dither seams, every shape has its pixel outline, and motion
 // is in whole pixels with stepped sprite frames.
@@ -21,7 +21,7 @@
 // landing pushes two small dust puffs out from the contact; a quad sends dandelion seeds up from the ground line.
 // Around a song: dawn before it (the sun rising from behind the ground, the grass sprouting tuft by tuft), dusk after
 // it (the sun setting back behind the ground, the stars coming out).
-#include "universes/garden16/garden16.hpp"
+#include "worlds/garden16/garden16.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -29,7 +29,7 @@
 #include "layout.hpp"
 #include "library.hpp"
 #include "ugl.hpp"
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 using namespace g16;
 
@@ -202,19 +202,19 @@ const char* LEVEL_WORDS[3] = {"DRY", "GREEN", "BLOOM"};
 
 } // namespace
 
-#include "universes/garden16/year.hpp"
+#include "worlds/garden16/year.hpp"
 
 // =====================================================================================================
 // Setup
 // =====================================================================================================
 
-Garden16Universe::~Garden16Universe() {
+Garden16World::~Garden16World() {
     if (prog_) glDeleteProgram(prog_);
     if (tex_) glDeleteTextures(1, &tex_);
     if (vao_) glDeleteVertexArrays(1, &vao_);
 }
 
-bool Garden16Universe::init(int width, int height) {
+bool Garden16World::init(int width, int height) {
     prog_ = ugl::program(ugl::FULLSCREEN_VS, UPSCALE_FS, "garden16 upscale");
     glGenVertexArrays(1, &vao_);
     buildPatterns();
@@ -226,7 +226,7 @@ bool Garden16Universe::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void Garden16Universe::resize(int width, int height) {
+void Garden16World::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     // The native grid: a board cell is CELL canvas pixels, the well's top-left corner on a canvas pixel corner.
@@ -260,7 +260,7 @@ void Garden16Universe::resize(int width, int height) {
 
 // Eight hand-made dirt tiles (0 base, 1 shadow lump, 2 light grain, 3..5 a pebble), shared by the ground and the
 // clods: a few lumps with a lit grain above each, a pebble on every other tile.
-void Garden16Universe::buildPatterns() {
+void Garden16World::buildPatterns() {
     Rng r(0x16B17ull);
     for (int p = 0; p < 8; p++) {
         auto& t = pat_[p];
@@ -289,7 +289,7 @@ void Garden16Universe::buildPatterns() {
 // =====================================================================================================
 
 // Bright major songs in the spring day or at the golden dusk; minor songs in the April rain or the firefly night.
-int Garden16Universe::pickVariant(const SongLook& t) const {
+int Garden16World::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     int v;
@@ -300,7 +300,7 @@ int Garden16Universe::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void Garden16Universe::setSong(const SongLook& look, float seconds) {
+void Garden16World::setSong(const SongLook& look, float seconds) {
     (void)seconds;
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
@@ -310,7 +310,7 @@ void Garden16Universe::setSong(const SongLook& look, float seconds) {
     clouds_.clear();
 }
 
-void Garden16Universe::setLevel(int level, float energy, float seconds, float impact) {
+void Garden16World::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -333,17 +333,17 @@ void Garden16Universe::setLevel(int level, float energy, float seconds, float im
     lvDur_ = std::clamp(seconds, 1.5f, 6.f);
 }
 
-void Garden16Universe::drop(float strength) {
+void Garden16World::drop(float strength) {
     (void)strength;
     dropPending_ = 2.5f;
     year_->hit();
 }
 
-void Garden16Universe::dropEnd() {
+void Garden16World::dropEnd() {
     year_->end();
 }
 
-void Garden16Universe::refresh(float strength) {
+void Garden16World::refresh(float strength) {
     gust_ = std::max(gust_, 0.35f * strength);
     const int n = 2 + (int)(strength * 4.f);
     for (int i = 0; i < n; i++) {
@@ -358,9 +358,9 @@ void Garden16Universe::refresh(float strength) {
     }
 }
 
-void Garden16Universe::levelUp() { refresh(1.f); }
+void Garden16World::levelUp() { refresh(1.f); }
 
-TransitionHints Garden16Universe::hints() const {
+TransitionHints Garden16World::hints() const {
     const VariantDef& V = VAR(variant_);
     TransitionHints h;
     h.background = lerp(lin(V.sky[2]), lin(V.sky[4]), 0.5f);
@@ -376,7 +376,7 @@ TransitionHints Garden16Universe::hints() const {
 // =====================================================================================================
 
 // Whole tiles above the well's floor for a column of the ground (0 under the well).
-int Garden16Universe::baseRows(int c) const {
+int Garden16World::baseRows(int c) const {
     if (c >= 0 && c < Game::W) return 0;
     const float u = (float)c - 5.f + 0.5f;
     const float gy = groundYBase(u, seedF_) + 10.f;
@@ -389,16 +389,16 @@ int Garden16Universe::baseRows(int c) const {
     return h;
 }
 
-void Garden16Universe::computeTops() {
+void Garden16World::computeTops() {
     for (int c = cMin_; c <= cMax_; c++) tops_[c - cMin_] = floor_ - baseRows(c) * CELL;
 }
 
-int Garden16Universe::topOf(int c) const {
+int Garden16World::topOf(int c) const {
     c = std::clamp(c, cMin_, cMax_);
     return tops_[c - cMin_];
 }
 
-int Garden16Universe::tileAt(int X, int Y, int* gx, int* gy) const {
+int Garden16World::tileAt(int X, int Y, int* gx, int* gy) const {
     const int x = floorDiv(X - bx0_, CELL), row = floorDiv(Y - by0_, CELL);
     const int y = row + Game::HIDDEN;
     if (x < 0 || x >= Game::W || y < 0 || y >= Game::H) return 0;
@@ -407,14 +407,14 @@ int Garden16Universe::tileAt(int X, int Y, int* gx, int* gy) const {
     return soil_[y][x].id >= 0 ? 1 : 0;
 }
 
-bool Garden16Universe::solidAt(int X, int Y) const {
+bool Garden16World::solidAt(int X, int Y) const {
     if (Y >= floor_ && X >= bx0_ && X < bx0_ + Game::W * CELL) return true;
     const int c = floorDiv(X - bx0_, CELL);
     if (Y >= topOf(c)) return true;
     return tileAt(X, Y, nullptr, nullptr) != 0;
 }
 
-bool Garden16Universe::earthAt(int X, int Y) const {
+bool Garden16World::earthAt(int X, int Y) const {
     auto in = [&](int x, int y) {
         if (x < 1 || x >= W_ - 1 || y >= H_ - 1) return false;
         const int c = floorDiv(x - bx0_, CELL);
@@ -428,7 +428,7 @@ bool Garden16Universe::earthAt(int X, int Y) const {
 // Game events
 // =====================================================================================================
 
-int Garden16Universe::maskOf(int x, int y) const {
+int Garden16World::maskOf(int x, int y) const {
     const Soil& s = soil_[y][x];
     int m = 0;
     for (int i = 0; i < 8; i++) {
@@ -439,7 +439,7 @@ int Garden16Universe::maskOf(int x, int y) const {
     return m;
 }
 
-void Garden16Universe::puff(int X, int Y, float dir) {
+void Garden16World::puff(int X, int Y, float dir) {
     Part p{};
     p.x = (float)X; p.y = (float)Y;
     p.vx = dir * rng_.range(38.f, 52.f); p.vy = -rng_.range(4.f, 9.f);
@@ -455,7 +455,7 @@ void Garden16Universe::puff(int X, int Y, float dir) {
 }
 
 // A tile bursts into sixteen 3x3 bits of its own pixels, thrown out and falling, shrinking away.
-void Garden16Universe::chunks(int X0, int Y0, int type, int mask, uint32_t seed, float age, float delay, float power, bool real) {
+void Garden16World::chunks(int X0, int Y0, int type, int mask, uint32_t seed, float age, float delay, float power, bool real) {
     uint8_t t[CELL][CELL];
     for (int j = 0; j < CELL; j++)
         for (int i = 0; i < CELL; i++) t[j][i] = tilePx(type, mask, seed, i, j);
@@ -482,7 +482,7 @@ void Garden16Universe::chunks(int X0, int Y0, int type, int mask, uint32_t seed,
         }
 }
 
-void Garden16Universe::onEvent(const GameEvent& ev, const Game& game) {
+void Garden16World::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::HardDrop: lastDrop_ = ev.count; break;
@@ -583,7 +583,7 @@ void Garden16Universe::onEvent(const GameEvent& ev, const Game& game) {
 
 // The stack's earth follows the board: cells never seen landing (a board filled for a review) are taken as they
 // are, fully grown, the cells of one type next to each other as one piece.
-void Garden16Universe::syncSoil(const Game& g, float gdt) {
+void Garden16World::syncSoil(const Game& g, float gdt) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -605,7 +605,7 @@ void Garden16Universe::syncSoil(const Game& g, float gdt) {
 // Simulation
 // =====================================================================================================
 
-void Garden16Universe::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void Garden16World::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     worldT_ += wdt;
     hasBeat_ = music.hasSong;
     beat_ = music.beat;
@@ -799,7 +799,7 @@ void Garden16Universe::simulate(const Game& game, const MusicState& music, float
 }
 
 // The falling clod sheds a crumb of soil now and then from its underside.
-void Garden16Universe::shedCrumbs(const Game& g, float dt) {
+void Garden16World::shedCrumbs(const Game& g, float dt) {
     if (!g.hasPiece() || dt <= 0.f) { crumbAcc_ = 0.f; return; }
     const Piece& p = g.piece();
     if (g.ghostY() <= p.y) { crumbAcc_ = 0.f; return; }
@@ -828,7 +828,7 @@ void Garden16Universe::shedCrumbs(const Game& g, float dt) {
     }
 }
 
-bool Garden16Universe::spawnWorm() {
+bool Garden16World::spawnWorm() {
     std::vector<std::pair<int, int>> stack;
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -866,7 +866,7 @@ bool Garden16Universe::spawnWorm() {
 }
 
 // A few worms crawl slowly through the dirt; a drop brings many more, and they hurry.
-void Garden16Universe::simulateWorms(float dt, float wdt) {
+void Garden16World::simulateWorms(float dt, float wdt) {
     const float wm = smoothstepf(0.2f, 1.f, lv_);
     const bool over = overT_ >= 0.f;
     const float target = over ? 0.f : 2.f + 2.f * wm + 8.f * drive_;
@@ -920,7 +920,7 @@ void Garden16Universe::simulateWorms(float dt, float wdt) {
 
 // Butterflies over the banks (more at mid, a swarm at a drop), birds crossing the sky in a chorus, fireflies at night
 // and in slow motion.
-void Garden16Universe::simulateCritters(float dt, float wdt) {
+void Garden16World::simulateCritters(float dt, float wdt) {
     const VariantDef& V = VAR(variant_);
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const bool over = overT_ >= 0.f;
@@ -1011,7 +1011,7 @@ void Garden16Universe::simulateCritters(float dt, float wdt) {
 }
 
 // Light rain through the drops (APRIL RAIN): thin streaks, a tiny splash where each lands.
-void Garden16Universe::simulateRain(float dt) {
+void Garden16World::simulateRain(float dt) {
     const int want = (int)(70.f * rainAmt_ * (float)W_ / 530.f);
     while ((int)rain_.size() < want) {
         Drop d{rng_.range(0.f, (float)W_ + 40.f), rng_.range(-40.f, rain_.empty() ? (float)H_ : 0.f), rng_.range(190.f, 240.f)};
@@ -1043,7 +1043,7 @@ void Garden16Universe::simulateRain(float dt) {
 // The palette of this frame
 // =====================================================================================================
 
-void Garden16Universe::buildPalette() {
+void Garden16World::buildPalette() {
     const VariantDef& V = VAR(variant_);
     C3 p[256];
     for (C3& c : p) c = C3{1.f, 0.f, 1.f};
@@ -1132,7 +1132,7 @@ void Garden16Universe::buildPalette() {
 // Drawing: the world
 // =====================================================================================================
 
-void Garden16Universe::drawSky() {
+void Garden16World::drawSky() {
     const VariantDef& V = VAR(variant_);
     const int hz = std::max(1, floor_);
     for (int Y = 0; Y < H_; Y++) {
@@ -1211,7 +1211,7 @@ void Garden16Universe::drawSky() {
     }
 }
 
-void Garden16Universe::drawWellPanel() {
+void Garden16World::drawWellPanel() {
     const int x0 = bx0_ - 2, x1 = bx0_ + Game::W * CELL + 1, y0 = by0_ - 3, y1 = floor_ - 1;
     for (int Y = y0; Y <= y1; Y++)
         for (int X = x0; X <= x1; X++) {
@@ -1223,7 +1223,7 @@ void Garden16Universe::drawWellPanel() {
         }
 }
 
-void Garden16Universe::drawGround() {
+void Garden16World::drawGround() {
     for (int c = cMin_; c <= cMax_; c++) {
         const int X0 = bx0_ + c * CELL, top = topOf(c), tl = topOf(c - 1), tr = topOf(c + 1);
         // the well's floor under a block is bare earth: no grass line where the bottom row is filled
@@ -1274,7 +1274,7 @@ void Garden16Universe::drawGround() {
     }
 }
 
-int Garden16Universe::swayAt(int X, float seed) const {
+int Garden16World::swayAt(int X, float seed) const {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float phase = hasBeat_ ? (float)(beat_ * PI * 0.5) : worldT_ * 1.2f;
     const float amp = 0.3f + 0.45f * wm + 0.55f * wp + 1.2f * gust_;
@@ -1282,14 +1282,14 @@ int Garden16Universe::swayAt(int X, float seed) const {
     return v > 0.55f ? 1 : (v < -0.55f ? -1 : 0);
 }
 
-int Garden16Universe::plantCap(int X, int yBase, int h) const {
+int Garden16World::plantCap(int X, int yBase, int h) const {
     for (const KeepOut& k : keepOut_)
         if (X >= k.x0 && X <= k.x1 && yBase - h <= k.y1 && yBase >= k.y0) h = std::min(h, std::max(0, yBase - k.y1 - 2));
     return h;
 }
 
 // A tuft of three blades rooted at yBase (they grow up from the row above it), swaying a pixel.
-void Garden16Universe::tuft(Canvas& cv, int x, int yBase, int h, int sway, uint8_t cls, uint32_t seed) {
+void Garden16World::tuft(Canvas& cv, int x, int yBase, int h, int sway, uint8_t cls, uint32_t seed) {
     if (h <= 0) return;
     if (h == 1) { cv.set(x, yBase - 1, GR_BASE, cls); return; }
     const int hs[3] = {h - 1 - (int)(seed & 1), h, h - 1 - (int)((seed >> 1) & 1)};
@@ -1306,7 +1306,7 @@ void Garden16Universe::tuft(Canvas& cv, int x, int yBase, int h, int sway, uint8
 }
 
 // A flower on its stem, frame by frame: 0 the stem growing (stem pixels), 1 a bud, 2 half open, 3 open.
-void Garden16Universe::flower(Canvas& cv, int x, int yBase, int stem, int stage, int color, int sway, uint8_t cls) {
+void Garden16World::flower(Canvas& cv, int x, int yBase, int stem, int stage, int color, int sway, uint8_t cls) {
     if (stem <= 0) return;
     for (int k = 0; k < stem; k++) cv.set(x + (k >= stem * 3 / 5 && stem >= 3 ? sway : 0), yBase - 1 - k, GR_SH, cls);
     if (stem >= 4) cv.set(x + ((color & 1) ? 1 : -1), yBase - 2, GR_BASE, cls);
@@ -1349,7 +1349,7 @@ void Garden16Universe::flower(Canvas& cv, int x, int yBase, int stem, int stage,
 }
 
 // A flower slot of the banks (column c, slot k): where it stands, its color, when it opens (bloom), its stem.
-bool Garden16Universe::flowerSlot(int c, int k, int& X, int& Y, int& color, float& u, int& stem) const {
+bool Garden16World::flowerSlot(int c, int k, int& X, int& Y, int& color, float& u, int& stem) const {
     if (c >= -1 && c <= Game::W) return false;
     const float h3 = hash01(c * 3 + k, 13, seedU_);
     if (h3 > 0.7f) return false;
@@ -1362,7 +1362,7 @@ bool Garden16Universe::flowerSlot(int c, int k, int& X, int& Y, int& color, floa
     return true;
 }
 
-void Garden16Universe::drawGroundPlants() {
+void Garden16World::drawGroundPlants() {
     for (int c = cMin_; c <= cMax_; c++) {
         const int top = topOf(c), X0 = bx0_ + c * CELL;
         const bool inWell = c >= 0 && c < Game::W;
@@ -1414,7 +1414,7 @@ void Garden16Universe::drawGroundPlants() {
 }
 
 // The air: petals, seeds, pollen, butterflies, fireflies, the rain (far: the birds, behind the well's panel).
-void Garden16Universe::drawAir(bool far) {
+void Garden16World::drawAir(bool far) {
     if (far) {
         for (const Critter& c : critters_) {
             if (c.kind != C_BIRD) continue;
@@ -1512,7 +1512,7 @@ void Garden16Universe::drawAir(bool far) {
 // One pixel of a 12 x 12 tile of earth: the very tile the ground is made of (the same lumps, specks and pebbles
 // from the same patterns, the same lit left edge and shaded right edge on a step), in the ground's ramp tinted a
 // little toward the piece's own soil; a clean dark outline around the piece, no seam inside it. 255: transparent.
-uint8_t Garden16Universe::tilePx(int t, int m, uint32_t seed, int i, int j) const {
+uint8_t Garden16World::tilePx(int t, int m, uint32_t seed, int i, int j) const {
     const bool oL = !(m & M_L), oR = !(m & M_R), oD = !(m & M_D), oU = !(m & M_U);
     const int E = CELL - 1;
     if ((oL && i == 0) || (oR && i == E) || (oU && j == 0) || (oD && j == E)) return PC(t, 0);
@@ -1533,7 +1533,7 @@ uint8_t Garden16Universe::tilePx(int t, int m, uint32_t seed, int i, int j) cons
     return col;
 }
 
-void Garden16Universe::drawTile(int X0, int Y0, int type, int mask, uint32_t seed, uint8_t cls) {
+void Garden16World::drawTile(int X0, int Y0, int type, int mask, uint32_t seed, uint8_t cls) {
     for (int j = 0; j < CELL; j++)
         for (int i = 0; i < CELL; i++) {
             const uint8_t v = tilePx(type, mask, seed, i, j);
@@ -1543,7 +1543,7 @@ void Garden16Universe::drawTile(int X0, int Y0, int type, int mask, uint32_t see
 
 // The growth on an open tile top: a grass cap in three frames, then tufts, then (one tile in two) a flower that
 // blooms frame by frame.
-void Garden16Universe::drawGrowth(int X0, int Y0, float age, uint32_t seed, bool openL, bool openR) {
+void Garden16World::drawGrowth(int X0, int Y0, float age, uint32_t seed, bool openL, bool openR) {
     const int st = age < 0.2f ? 0 : age < 0.45f ? 1 : age < 0.8f ? 2 : 3;
     if (st == 0) return;
     for (int i = 0; i < CELL; i++) {
@@ -1584,7 +1584,7 @@ void Garden16Universe::drawGrowth(int X0, int Y0, float age, uint32_t seed, bool
     }
 }
 
-void Garden16Universe::drawStack(const Game& g) {
+void Garden16World::drawStack(const Game& g) {
     // the ghost: the landing place as a dashed outline, three pixels in four
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -1632,7 +1632,7 @@ void Garden16Universe::drawStack(const Game& g) {
         }
 }
 
-void Garden16Universe::drawPiece(const Game& g) {
+void Garden16World::drawPiece(const Game& g) {
     if (!g.hasPiece() || g.over()) return;
     const Piece& p = g.piece();
     int cells[4][2];
@@ -1654,7 +1654,7 @@ void Garden16Universe::drawPiece(const Game& g) {
     }
 }
 
-void Garden16Universe::drawWorms() {
+void Garden16World::drawWorms() {
     for (const Worm& w : worms_) {
         const int shown = std::min(w.n, (int)std::ceil(saturate(w.vis) * w.len));
         for (int i = shown - 1; i >= 0; i--) {
@@ -1676,7 +1676,7 @@ void Garden16Universe::drawWorms() {
     }
 }
 
-void Garden16Universe::drawFront() {
+void Garden16World::drawFront() {
     for (const Part& p : parts_) {
         if (p.kind == P_PETAL || p.kind == P_SEED || p.kind == P_POLLEN || p.kind == P_LEAF) continue;
         if (bare_ && p.kind != P_SPLASH) continue; // a break: the game's debris (clods, crumbs, puffs) hidden
@@ -1720,7 +1720,7 @@ void Garden16Universe::drawFront() {
 // Drawing: previews, HUD (into the HUD layer, merged with a pale halo where the earth is behind)
 // =====================================================================================================
 
-void Garden16Universe::drawMini(Canvas& cv, int X0, int Y0, int size, int t, int m, uint8_t cls) {
+void Garden16World::drawMini(Canvas& cv, int X0, int Y0, int size, int t, int m, uint8_t cls) {
     const bool oL = !(m & M_L), oR = !(m & M_R), oD = !(m & M_D), oU = !(m & M_U);
     const int E = size - 1;
     for (int j = 0; j < size; j++)
@@ -1740,7 +1740,7 @@ void Garden16Universe::drawMini(Canvas& cv, int X0, int Y0, int size, int t, int
         }
 }
 
-void Garden16Universe::drawSide(const Game& g) {
+void Garden16World::drawSide(const Game& g) {
     auto preview = [&](int type, int cx, int cy, int size, bool used) {
         if (type < 0) return;
         Piece p{type, 0, 0, 0};
@@ -1779,8 +1779,8 @@ void Garden16Universe::drawSide(const Game& g) {
 }
 
 // A HUD line as GARDEN sets it, in canvas pixels: PIXEL's fonts at one font pixel per canvas pixel (two for the
-// celebrations and the big dialogs), the title shortened to fit, the level's word after the universe's name.
-Garden16Universe::HudItem Garden16Universe::itemOf(const HudText& h, bool fit) const {
+// celebrations and the big dialogs), the title shortened to fit, the level's word after the world's name.
+Garden16World::HudItem Garden16World::itemOf(const HudText& h, bool fit) const {
     HudItem it;
     const float hs = std::max(1.f, height_ / 900.f);
     it.src = h.text;
@@ -1816,7 +1816,7 @@ Garden16Universe::HudItem Garden16Universe::itemOf(const HudText& h, bool fit) c
             it.w = textWidth(it.font, it.text, 1);
         }
     }
-    if (h.role == HUD_UNIVERSE) {
+    if (h.role == HUD_WORLD) {
         it.text += "  " + std::string(LEVEL_WORDS[std::clamp(level_, 0, 2)]);
         it.w = textWidth(it.font, it.text, 1);
     }
@@ -1832,12 +1832,12 @@ Garden16Universe::HudItem Garden16Universe::itemOf(const HudText& h, bool fit) c
 
 // Where the item goes from the host's own anchor for the line (screen pixels: the host letters it there moved by
 // these, scaled with the line when the title card blows it up).
-void Garden16Universe::anchor(const HudText& h, HudItem& it) const {
+void Garden16World::anchor(const HudText& h, HudItem& it) const {
     it.offX = ox_ + it.x * s_ - ugl::hudLeft(h, it.w * s_, width_);
     it.offY = oy_ + it.y * s_ - h.y;
 }
 
-void Garden16Universe::layoutHud(const std::vector<HudText>& hud) {
+void Garden16World::layoutHud(const std::vector<HudText>& hud) {
     items_.clear();
     const int leftX0 = lx(-11.6f), leftX1 = lx(-5.6f);
     for (const HudText& h : hud) {
@@ -1847,12 +1847,12 @@ void Garden16Universe::layoutHud(const std::vector<HudText>& hud) {
         nominal_[h.role] = h.scale;
     }
     // the host spaces its lines for its own font: the info line goes under the title, the section above the
-    // universe's line, the score column's labels and values stacked
+    // world's line, the score column's labels and values stacked
     auto overlapX = [](const HudItem& a, const HudItem& b) { return a.x < b.x + b.w && b.x < a.x + a.w; };
     for (const HudItem& t : items_)
         for (HudItem& o : items_) {
             if (t.role == HUD_TITLE && o.role == HUD_INFO && overlapX(t, o) && o.y < t.y + t.h + 3 && o.y >= t.y) o.y = t.y + t.h + 3;
-            if (t.role == HUD_UNIVERSE && o.role == HUD_SECTION && overlapX(t, o) && o.y + o.h > t.y - 3 && o.y <= t.y) o.y = t.y - 3 - o.h;
+            if (t.role == HUD_WORLD && o.role == HUD_SECTION && overlapX(t, o) && o.y + o.h > t.y - 3 && o.y <= t.y) o.y = t.y - 3 - o.h;
         }
     std::vector<HudItem*> col;
     for (HudItem& it : items_)
@@ -1873,7 +1873,7 @@ void Garden16Universe::layoutHud(const std::vector<HudText>& hud) {
 }
 
 // The plants keep below the letters in the lower part of the picture (the boxes the host letters them in).
-void Garden16Universe::keepOutOf(const Frame& f) {
+void Garden16World::keepOutOf(const Frame& f) {
     keepOut_.clear();
     auto keep = [&](int x0, int y0, int x1, int y1) {
         if (y1 > ly(-4.f)) keepOut_.push_back({x0 - 3, x1 + 3, y0 - 3, y1 + 2});
@@ -1893,7 +1893,7 @@ void Garden16Universe::keepOutOf(const Frame& f) {
 // A line's inks, from what is behind it on the canvas: over the earth pale straw letters with a dark shadow, set in
 // the earth; over the sky the sky's ink at that height (dark on a pale sky, pale on a dark one), with a pixel ring
 // of the other tone where it crosses the earth.
-void Garden16Universe::inkItem(HudItem& it) const {
+void Garden16World::inkItem(HudItem& it) const {
     const int band = std::clamp((int)(std::pow(saturate((float)(it.y + it.h / 2) / std::max(1, floor_)), 0.9f) * 5.999f), 0, 5);
     const float* sc = pal_[SKY0 + band];
     const bool darkInk = 0.2126f * sc[0] + 0.7152f * sc[1] + 0.0722f * sc[2] > 0.3f;
@@ -1911,8 +1911,8 @@ void Garden16Universe::inkItem(HudItem& it) const {
     it.kind = it.earth ? (uint8_t)(K_HUD + 2) : darkInk ? (uint8_t)K_HUD : (uint8_t)(K_HUD + 1);
 }
 
-// The menus' panels, and the level as three small sprouts after the universe's line (where the host letters it).
-void Garden16Universe::drawPanels(const Frame& f) {
+// The menus' panels, and the level as three small sprouts after the world's line (where the host letters it).
+void Garden16World::drawPanels(const Frame& f) {
     if (!bare_)
         for (const HudRect& r : f.panels) {
             const int x0 = iround((r.x - ox_) / s_), y0 = iround((r.y - oy_) / s_);
@@ -1923,7 +1923,7 @@ void Garden16Universe::drawPanels(const Frame& f) {
                     if (r.alpha >= 0.6f || dith(r.alpha / 0.6f, x, y)) cv_.set(x, y, c, K_HUD);
         }
     for (size_t i = 0; i < f.hud.size(); i++) {
-        if (f.hud[i].role != HUD_UNIVERSE) continue;
+        if (f.hud[i].role != HUD_WORLD) continue;
         const HudItem* it = itemFor(f.hud[i]);
         if (!it) continue;
         int right = it->x + it->w, top = it->y;
@@ -1941,7 +1941,7 @@ void Garden16Universe::drawPanels(const Frame& f) {
     }
 }
 
-const Garden16Universe::HudItem* Garden16Universe::itemFor(const HudText& h) const {
+const Garden16World::HudItem* Garden16World::itemFor(const HudText& h) const {
     for (const HudItem& it : items_)
         if (it.role == h.role && it.src == h.text) return &it;
     return nullptr;
@@ -1950,7 +1950,7 @@ const Garden16Universe::HudItem* Garden16Universe::itemFor(const HudText& h) con
 // A line lettered by the host as GARDEN set it: PIXEL's font at the canvas' pixel size, where the layout put it, in
 // the palette's inks of this frame (a shadow one pixel down in the earth, a pixel ring where a sky line crosses the
 // earth); a celebration's word waves letter by letter at ten frames a second.
-void Garden16Universe::hudLine(const HudText& h, text::Line& out) {
+void Garden16World::hudLine(const HudText& h, text::Line& out) {
     if (h.alpha < 0.18f) return;
     const HudItem* it = itemFor(h);
     HudItem made;
@@ -1964,7 +1964,7 @@ void Garden16Universe::hudLine(const HudText& h, text::Line& out) {
         const float hs = std::max(1.f, height_ / 900.f);
         auto n = nominal_.find(h.role);
         h0.scale = n != nominal_.end() ? n->second
-                   : h.role == HUD_TITLE ? 2.2f * hs : h.role == HUD_UNIVERSE || h.role == HUD_SECTION ? 1.3f * hs
+                   : h.role == HUD_TITLE ? 2.2f * hs : h.role == HUD_WORLD || h.role == HUD_SECTION ? 1.3f * hs
                    : h.role == HUD_INFO ? 1.5f * hs : h.scale;
         made = itemOf(h0, false);
         inkItem(made);
@@ -1998,7 +1998,7 @@ void Garden16Universe::hudLine(const HudText& h, text::Line& out) {
 
 // The HUD layer over the scene (the previews, the sprouts): where the earth is behind it, a soft pale
 // halo of two pixel rings around it.
-void Garden16Universe::mergeLayer() {
+void Garden16World::mergeLayer() {
     auto earthy = [](uint8_t k) { return k == K_DIRT || k == K_GRASS || k == K_PLANT; };
     for (int Y = 0; Y < H_; Y++)
         for (int X = 0; X < W_; X++) {
@@ -2031,7 +2031,7 @@ void Garden16Universe::mergeLayer() {
 // Frame
 // =====================================================================================================
 
-void Garden16Universe::compose(const Frame& f) {
+void Garden16World::compose(const Frame& f) {
     const float bt = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const vec3 bc = ugl::toSrgb(bridge_.color), bi = ugl::toSrgb(bridge_.ink);
     const float dim = dimT_, fade = saturate(f.fade);
@@ -2061,7 +2061,7 @@ void Garden16Universe::compose(const Frame& f) {
     });
 }
 
-void Garden16Universe::render(const Frame& f, GLuint fbo) {
+void Garden16World::render(const Frame& f, GLuint fbo) {
     const Game& g = f.game;
     const MusicState& m = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -2145,10 +2145,10 @@ void Garden16Universe::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_garden16() {
-    static const UniverseEntry e{
+const WorldEntry& world_garden16() {
+    static const WorldEntry e{
         "GARDEN", "tiles of earth growing pixel grass and flowers",
-        [] { return std::unique_ptr<Universe>(new Garden16Universe()); },
+        [] { return std::unique_ptr<World>(new Garden16World()); },
         [](const SongLook& l) {
             return 0.7f + 0.25f * l.airWeight + 0.2f * l.dynamics + 0.15f * (1.f - smoothstepf(130.f, 170.f, l.bpm));
         },

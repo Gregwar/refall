@@ -1,6 +1,6 @@
 #pragma once
 // GARBAGE's line: a fine row of round dots across the well, the rows allowed under it, drawn by the host over every
-// universe (and its pieces) at the same place. Each dot is pale with a dark rim, so that it reads on light and dark worlds
+// world (and its pieces) at the same place. Each dot is pale with a dark rim, so that it reads on light and dark ones
 // and over any block; round, evenly apart and running a little out of the well on both sides, it is never taken for the
 // ghost. Won, it lights up in gold from the middle out.
 #include <glad/gl.h>

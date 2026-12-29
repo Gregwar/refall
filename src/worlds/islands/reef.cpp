@@ -1,5 +1,5 @@
 // ISLANDS' reef: its ground along the route, what grows on it, the animals' shapes (see reef.hpp).
-#include "universes/islands/reef.hpp"
+#include "worlds/islands/reef.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -382,7 +382,7 @@ void Reef::rebase(float dx, float dz) {
     for (auto& g : segs) { g->o.x -= dx; g->o.z -= dz; }
 }
 
-void Reef::update(const World& w, double s, float behind, float ahead) {
+void Reef::update(const Archipelago& w, double s, float behind, float ahead) {
     {
         std::lock_guard<std::mutex> l(mu_);
         for (auto& g : done_) {

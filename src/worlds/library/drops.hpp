@@ -14,11 +14,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universes/library/library.hpp"
+#include "worlds/library/library.hpp"
 
-struct LibraryUniverse::Drop {
+struct LibraryWorld::Drop {
     enum Which { PAPER_SAILS, ENDLESS_SHELVES, COUNT };
-    explicit Drop(LibraryUniverse& lib) : u(lib) {}
+    explicit Drop(LibraryWorld& lib) : u(lib) {}
     ~Drop();
     void init();
     void update(const MusicState& m, bool playing, float step);
@@ -27,7 +27,7 @@ struct LibraryUniverse::Drop {
     bool shelves() const { return how != AWAY && which == ENDLESS_SHELVES; }
     bool roomSeen() const { return !(shelves() && s >= 1.f && rise > 2.6f); }  // (else well below us)
 
-    // the frame's steps, in their order (LibraryUniverse::render)
+    // the frame's steps, in their order (LibraryWorld::render)
     void camera();      // the room's camera moved (its usual one just set)
     void props();       // the ship's parts, the spray, among the room's moving instances
     void sky();         // under everything, in the backdrop's place
@@ -39,7 +39,7 @@ struct LibraryUniverse::Drop {
     void show(uint64_t seed, int k) { song(seed); which = k % COUNT; } // (the kth one next)
 
 private:
-    LibraryUniverse& u;
+    LibraryWorld& u;
     Rng draw{1};
     int which = 0;      // the one on its way, on, or going back; else the next to come
     int last = -1;      // the last one seen

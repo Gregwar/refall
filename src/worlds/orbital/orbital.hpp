@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 namespace orbital {
 constexpr float R_PLANET = 6.371e6f;  // the planet's radius (meters)
@@ -32,10 +32,10 @@ struct Xf {
 vec3 rotateAxis(const vec3& v, const vec3& axis, float ang);
 } // namespace orbital
 
-class OrbitalUniverse : public Universe {
+class OrbitalWorld : public World {
 public:
-    OrbitalUniverse();
-    ~OrbitalUniverse() override;
+    OrbitalWorld();
+    ~OrbitalWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -47,9 +47,9 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
-    int wW_ = 1, wH_ = 1; // the world's buffers (its share of the resolution)
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
+    int wW_ = 1, wH_ = 1; // the scene's buffers (its share of the resolution)
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -213,7 +213,7 @@ private:
     GLuint noise3Tex_ = 0; // the planet's noise lattice (NOISE3_TEX)
     int msSamples_ = 4;
     const int SHADOW_N = gfx::shadowSize(2048); // (OPTIONS > GRAPHICS > SHADOWS)
-    wsplit::World split_;
+    scenesplit::Scene split_;
     ugl::Target skyT_, resolveT_, bloomA_, bloomB_, bloomC_, bloomD_, sceneT_;
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};

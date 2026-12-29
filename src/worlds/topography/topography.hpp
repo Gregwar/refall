@@ -5,13 +5,13 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 class TopographySheets;
 
-class TopographyUniverse : public Universe {
+class TopographyWorld : public World {
 public:
-    ~TopographyUniverse() override;
+    ~TopographyWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

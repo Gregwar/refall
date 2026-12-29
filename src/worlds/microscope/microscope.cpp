@@ -37,25 +37,25 @@
 // field fading to the bridge, the stack in its ink.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/microscope/microscope.hpp"
+#include "worlds/microscope/microscope.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <map>
 
 #include "layout.hpp"
-#include "universes/microscope/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/microscope/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Lato (labels, numbers) and EB Garamond Italic (the song, like a species' name), SIL Open Font License, see
 // OFL-Lato.txt and OFL-EBGaramond.txt.
 const unsigned char FONT_SANS[] = {
-#include "universes/microscope/Lato-Regular.ttf.inc"
+#include "worlds/microscope/Lato-Regular.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/microscope/EBGaramond12-Italic.ttf.inc"
+#include "worlds/microscope/EBGaramond12-Italic.ttf.inc"
 };
 
 namespace shaders = microscope_shaders;
@@ -169,7 +169,7 @@ void instVao(GLuint quad, GLuint& vao, GLuint& vbo, int n, size_t stride) {
 // Setup
 // =====================================================================================================
 
-bool MicroscopeUniverse::init(int width, int height) {
+bool MicroscopeWorld::init(int width, int height) {
     using shaders::withCommon;
     for (auto& l : fallLook_) l = lookOf();
     std::fill(&has_[0][0], &has_[0][0] + Game::H * Game::W, (int8_t)-1);
@@ -206,7 +206,7 @@ bool MicroscopeUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void MicroscopeUniverse::resize(int width, int height) {
+void MicroscopeWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -222,7 +222,7 @@ void MicroscopeUniverse::resize(int width, int height) {
     for (Org& o : orgs_) o.goal = pickGoal(o.side, o.size);
 }
 
-MicroscopeUniverse::~MicroscopeUniverse() {
+MicroscopeWorld::~MicroscopeWorld() {
     for (ugl::Target* t : {&sceneT_, &blurA_, &blurB_}) t->destroy();
     for (GLuint p : {progField_, progOrg_, progPiece_, progSpeck_, progDown_, progBlur_, progFinal_, progShape_}) glDeleteProgram(p);
     for (GLuint v : {pieceVao_, orgVao_, speckVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
@@ -233,7 +233,7 @@ MicroscopeUniverse::~MicroscopeUniverse() {
 // Song, level
 // =====================================================================================================
 
-void MicroscopeUniverse::setSong(const SongLook& t, float seconds) {
+void MicroscopeWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -273,7 +273,7 @@ void MicroscopeUniverse::setSong(const SongLook& t, float seconds) {
     focus_ = focusT_ = 0.f;
 }
 
-void MicroscopeUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void MicroscopeWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     (void)energy;
     (void)impact;
@@ -293,16 +293,16 @@ void MicroscopeUniverse::setLevel(int level, float energy, float seconds, float 
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 3.f, 6.f);
 }
 
-void MicroscopeUniverse::refresh(float strength) {
+void MicroscopeWorld::refresh(float strength) {
     (void)strength;
     focusT_ = rng_.range(-0.4f, 0.4f);
 }
 
-vec2 MicroscopeUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 MicroscopeWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-float MicroscopeUniverse::darkNow() const { return lerpf(own_.dark, drop_.dark, smoothstepf(0.f, 1.f, dropK_)); }
+float MicroscopeWorld::darkNow() const { return lerpf(own_.dark, drop_.dark, smoothstepf(0.f, 1.f, dropK_)); }
 
-TransitionHints MicroscopeUniverse::hints() const {
+TransitionHints MicroscopeWorld::hints() const {
     TransitionHints h;
     const bool dark = darkNow() > 0.5f;
     h.light = !dark;
@@ -321,7 +321,7 @@ TransitionHints MicroscopeUniverse::hints() const {
 
 // The cast: on one side a large paramecium, a pennate diatom and a centric one; on the other a smaller paramecium,
 // an amoeba and a volvox.
-void MicroscopeUniverse::populate() {
+void MicroscopeWorld::populate() {
     orgs_.clear();
     const int hero = rng_.chance(0.5f) ? -1 : 1;
     struct Role { int kind, side; float size, depth; };
@@ -346,7 +346,7 @@ void MicroscopeUniverse::populate() {
 }
 
 // A place for an organism to head for on its side: clear of the well and the HUD, rather away from the others.
-vec2 MicroscopeUniverse::pickGoal(int side, float size) {
+vec2 MicroscopeWorld::pickGoal(int side, float size) {
     vec2 best{side * (viewH_.x - size * 0.6f), 0.f};
     float bestScore = -1e9f;
     const float margin = 0.5f * size;
@@ -368,7 +368,7 @@ vec2 MicroscopeUniverse::pickGoal(int side, float size) {
 
 // Distance from p to the places the life keeps away from (the well, the HUD's columns and corner lines, the screen's
 // edge, a little beyond it): positive outside them, negative inside; its gradient (pointing out).
-float MicroscopeUniverse::zoneDist(const vec2& p, vec2* grad) const {
+float MicroscopeWorld::zoneDist(const vec2& p, vec2* grad) const {
     auto f = [&](const vec2& q) {
         float d = sdBox(q, vec2{0.f, 0.6f}, vec2{5.6f, 11.6f});
         d = std::min(d, sdBox(q, vec2{-8.6f, 1.8f}, vec2{2.8f, 8.8f}));
@@ -394,7 +394,7 @@ float MicroscopeUniverse::zoneDist(const vec2& p, vec2* grad) const {
 // Game events
 // =====================================================================================================
 
-MicroscopeUniverse::CellLook MicroscopeUniverse::lookOf() {
+MicroscopeWorld::CellLook MicroscopeWorld::lookOf() {
     CellLook l;
     const float a = rng_.range(0.f, TAU), d = rng_.range(0.03f, 0.1f);
     l.nx = std::cos(a) * d;
@@ -403,9 +403,9 @@ MicroscopeUniverse::CellLook MicroscopeUniverse::lookOf() {
     return l;
 }
 
-// Keeps the looks in step with the board (a new board, a stack inherited from another universe or played while this
+// Keeps the looks in step with the board (a new board, a stack inherited from another world or played while this
 // one was away: its cells joined by piece).
-void MicroscopeUniverse::syncLooks(const Game& g) {
+void MicroscopeWorld::syncLooks(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int type = g.cell(x, y).type;
@@ -417,7 +417,7 @@ void MicroscopeUniverse::syncLooks(const Game& g) {
         }
 }
 
-void MicroscopeUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void MicroscopeWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock: {
         // the falling colony settles as it is (its anchor: its cells' lowest x and y, as while it fell)
@@ -554,14 +554,14 @@ void MicroscopeUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void MicroscopeUniverse::addCell(float x, float y, float half, int type, const CellLook& l, int kind, float prog, float alpha,
+void MicroscopeWorld::addCell(float x, float y, float half, int type, const CellLook& l, int kind, float prog, float alpha,
                                  float flash, int mask, float gx, float gy) {
     if (alpha <= 0.003f) return;
     const vec2 off = colonyOffset(l.colony < 0 ? 0 : l.colony);
     cells_.push_back({{x, y, half, (float)kind}, {(float)type, l.seed, prog, alpha}, {l.nx, l.ny, flash, (float)mask}, {gx + off.x, gy + off.y, 0.f, 0.f}});
 }
 
-void MicroscopeUniverse::buildBoard(const Game& g) {
+void MicroscopeWorld::buildBoard(const Game& g) {
     // the falling colony: its cells, their anchor (their lowest x and y, as once locked) and joins
     int pc[4][2] = {};
     int ax = 0, ay = 0, fmask[4] = {};
@@ -652,7 +652,7 @@ void MicroscopeUniverse::buildBoard(const Game& g) {
     }
 }
 
-void MicroscopeUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
+void MicroscopeWorld::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
     if (!count) return;
     glUseProgram(prog);
     setMat(prog, "uVP", vp_);
@@ -662,7 +662,7 @@ void MicroscopeUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const voi
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)count);
 }
 
-void MicroscopeUniverse::setLight(GLuint prog) {
+void MicroscopeWorld::setLight(GLuint prog) {
     auto arr = [&](const char* name, const vec3* v, int n) {
         float f[21];
         for (int i = 0; i < n; i++) { f[i * 3] = v[i].x; f[i * 3 + 1] = v[i].y; f[i * 3 + 2] = v[i].z; }
@@ -683,7 +683,7 @@ void MicroscopeUniverse::setLight(GLuint prog) {
 // The HUD
 // =====================================================================================================
 
-void MicroscopeUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void MicroscopeWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty() || bare_) return;
     const VariantDef& V = VARIANTS[variant_];
     const vec3 acc = hex(V.accent), back = darkNow() > 0.5f ? vec3(0.02f) : ugl::toSrgb(own_.field[0]);
@@ -704,7 +704,7 @@ void MicroscopeUniverse::drawPanels(const std::vector<HudRect>& panels) {
 }
 
 // The unified HUD's inks: a deep slate of the field's own tint, a pale one, the stain's accent.
-HudInk MicroscopeUniverse::hudInk(const HudText& h) {
+HudInk MicroscopeWorld::hudInk(const HudText& h) {
     (void)h;
     const VariantDef& V = VARIANTS[variant_];
     HudInk k;
@@ -714,10 +714,10 @@ HudInk MicroscopeUniverse::hudInk(const HudText& h) {
     return k;
 }
 
-// The HUD's own lettering (REFALL_HUD=universe): Lato in spaced capitals for the names, the labels and the numbers, EB
+// The HUD's own lettering (REFALL_HUD=world): Lato in spaced capitals for the names, the labels and the numbers, EB
 // Garamond Italic for the song and the notices, like a slide's label; the deep ink on a lit field, the pale one in
 // dark-field, on a faint halo of the field.
-void MicroscopeUniverse::hudLine(const HudText& h, text::Line& out) {
+void MicroscopeWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const VariantDef& V = VARIANTS[variant_];
     const bool dark = darkNow() > 0.5f;
@@ -730,7 +730,7 @@ void MicroscopeUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(sans, text::upper(h.text), base * 0.66f, base * 0.3f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.08f); break;
+    case HUD_WORLD: put(sans, text::upper(h.text), base * 0.66f, base * 0.3f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.08f); break;
     case HUD_SECTION: put(sans, text::upper(h.text), base * 0.72f, base * 0.34f, accent, 0.3f + h.alpha * 1.7f); break;
     case HUD_TITLE: put(it, h.text, base * 1.12f, base * 0.01f, ink, h.alpha * 1.3f, -base * 0.12f); break;
     case HUD_INFO: put(sans, text::upper(h.text), base * 0.6f, base * 0.24f, ink, saturate(alpha * 1.2f) * 0.72f); break;
@@ -758,7 +758,7 @@ void MicroscopeUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void MicroscopeUniverse::render(const Frame& f, GLuint fbo) {
+void MicroscopeWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1020,10 +1020,10 @@ void MicroscopeUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_microscope() {
-    static const UniverseEntry e{
+const WorldEntry& world_microscope() {
+    static const WorldEntry e{
         "MICROSCOPE", "a microscope's field of view in a soft micrograph look: pieces of living cells, a few organisms wandering by",
-        [] { return std::unique_ptr<Universe>(new MicroscopeUniverse()); },
+        [] { return std::unique_ptr<World>(new MicroscopeWorld()); },
         // A quiet, precise world: fits most songs, a little more the calm and airy ones.
         [](const SongLook& l) { return 0.8f + 0.15f * l.airWeight + 0.15f * (1.f - l.density); },
         [] {

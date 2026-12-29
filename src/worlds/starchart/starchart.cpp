@@ -31,7 +31,7 @@
 // dims.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like BLUEPRINT).
-#include "universes/starchart/starchart.hpp"
+#include "worlds/starchart/starchart.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -40,9 +40,9 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/starchart/figures.hpp"
-#include "universes/starchart/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/starchart/figures.hpp"
+#include "worlds/starchart/shaders.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -52,10 +52,10 @@ namespace {
 // Marcellus (engraved roman capitals) and Cormorant Garamond Italic (the song, the constellations' names), SIL Open
 // Font License, see OFL-Marcellus.txt and OFL-CormorantGaramond.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/starchart/Marcellus-Regular.ttf.inc"
+#include "worlds/starchart/Marcellus-Regular.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/starchart/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/starchart/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = starchart_shaders;
@@ -65,7 +65,7 @@ using ugl::set2f;
 using ugl::set3f;
 using ugl::set4f;
 using ugl::setMat;
-using Stroke = StarChartUniverse::Stroke;
+using Stroke = StarChartWorld::Stroke;
 
 vec2 V(float x, float y) { return vec2{x, y}; }
 vec2 add(vec2 a, vec2 b) { return {a.x + b.x, a.y + b.y}; }
@@ -109,7 +109,7 @@ const ChartDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = StarChartUniverse::Palette;
+using Palette = StarChartWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -152,7 +152,7 @@ constexpr int DISC_FAINT = 90;         // faint stars the clears may add to a he
 // Setup
 // =====================================================================================================
 
-bool StarChartUniverse::init(int width, int height) {
+bool StarChartWorld::init(int width, int height) {
     progSky_ = ugl::program(ugl::FULLSCREEN_VS, shaders::SKY_FS, "starchart sky");
     progLine_ = ugl::program(shaders::LINE_VS, shaders::LINE_FS, "starchart line");
     progLayer_ = ugl::program(ugl::FULLSCREEN_VS, shaders::LAYER_FS, "starchart layer");
@@ -209,7 +209,7 @@ bool StarChartUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void StarChartUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void StarChartWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] starchart font init failed\n");
@@ -253,7 +253,7 @@ void StarChartUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void StarChartUniverse::resize(int width, int height) {
+void StarChartWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -268,7 +268,7 @@ void StarChartUniverse::resize(int width, int height) {
     layoutDiscs();
 }
 
-StarChartUniverse::~StarChartUniverse() {
+StarChartWorld::~StarChartWorld() {
     sceneT_.destroy();
     lineT_.destroy();
     for (GLuint p : {progSky_, progLine_, progLayer_, progCell_, progStar_, progShape_, progText_, progPost_}) glDeleteProgram(p);
@@ -284,9 +284,9 @@ StarChartUniverse::~StarChartUniverse() {
 // Engraved lines
 // =====================================================================================================
 
-float StarChartUniverse::fineW() const { return std::max(0.8f, 1.15f * (height_ / 1080.f)); }
+float StarChartWorld::fineW() const { return std::max(0.8f, 1.15f * (height_ / 1080.f)); }
 
-vec3 StarChartUniverse::roleColor(int role) const {
+vec3 StarChartWorld::roleColor(int role) const {
     switch (role) {
     case 1: return pal_.faint;
     case 2: return pal_.accent;
@@ -296,12 +296,12 @@ vec3 StarChartUniverse::roleColor(int role) const {
     }
 }
 
-void StarChartUniverse::segment(vec2 a, vec2 b, const vec3& c, float alpha, float w, float glow) {
+void StarChartWorld::segment(vec2 a, vec2 b, const vec3& c, float alpha, float w, float glow) {
     lines_.push_back({{a.x, a.y, b.x, b.y}, {c.x, c.y, c.z, alpha}, {w, glow * pal_.glowA, 0.f, 0.f}});
 }
 
 // Emits the stroke's segments up to `reveal` of its length (the burin's progress).
-void StarChartUniverse::emit(const Stroke& s, float reveal, float alpha) {
+void StarChartWorld::emit(const Stroke& s, float reveal, float alpha) {
     const float a = alpha * s.alpha;
     if (a <= 0.004f || reveal <= 0.f || s.pts.size() < 2) return;
     float total = 0.f;
@@ -320,7 +320,7 @@ void StarChartUniverse::emit(const Stroke& s, float reveal, float alpha) {
     }
 }
 
-void StarChartUniverse::emitAll(const std::vector<Stroke>& ss, float reveal, float alpha) {
+void StarChartWorld::emitAll(const std::vector<Stroke>& ss, float reveal, float alpha) {
     if (reveal <= 0.f || alpha <= 0.004f) return;
     if (reveal >= 1.f) {
         for (const Stroke& s : ss) emit(s, 1.f, alpha);
@@ -345,7 +345,7 @@ void StarChartUniverse::emitAll(const std::vector<Stroke>& ss, float reveal, flo
 // The plate: the hemispheres, the neatline, the well, the ornaments
 // =====================================================================================================
 
-void StarChartUniverse::layoutDiscs() {
+void StarChartWorld::layoutDiscs() {
     const float hw = viewH_.x, hh = viewH_.y;
     const float outer = viewC_.x + hw - 0.85f, inner = 10.75f;
     const float rt = std::clamp((outer - inner) * 0.5f, 2.2f, 6.4f);
@@ -372,14 +372,14 @@ void StarChartUniverse::layoutDiscs() {
     legendC_ = V(-cx, belowY1 - legendH_ * 0.5f - 0.1f);
 }
 
-vec2 StarChartUniverse::toWorld(int d, vec2 local) const {
+vec2 StarChartWorld::toWorld(int d, vec2 local) const {
     const Disc& k = disc_[d];
     return add(k.c, rot(mul(local, k.R), k.rot));
 }
 
 // A hemisphere: the fixed rim (a double rule, ticks every 5 and 15 degrees, the hours in Roman numerals) and the
 // turning sky (the pole, declination circles, hour lines, the ecliptic as a graduated double band).
-void StarChartUniverse::buildDisc(int d, std::vector<Stroke>& out, float detail) const {
+void StarChartWorld::buildDisc(int d, std::vector<Stroke>& out, float detail) const {
     const Disc& k = disc_[d];
     const vec2 c = k.c;
     const float R = k.R;
@@ -440,7 +440,7 @@ void StarChartUniverse::buildDisc(int d, std::vector<Stroke>& out, float detail)
 }
 
 // The neatline: a heavy and a fine rule around the sheet, alternate bars between them every unit (the degrees).
-void StarChartUniverse::buildBorder(std::vector<Stroke>& out) const {
+void StarChartWorld::buildBorder(std::vector<Stroke>& out) const {
     const float x0 = viewC_.x - viewH_.x + 0.28f, x1 = viewC_.x + viewH_.x - 0.28f;
     const float y0 = viewC_.y - viewH_.y + 0.28f, y1 = viewC_.y + viewH_.y - 0.28f;
     const float g = 0.17f;
@@ -464,7 +464,7 @@ void StarChartUniverse::buildBorder(std::vector<Stroke>& out) const {
 }
 
 // The well: a double rule, a tick per row on both sides (longer every five).
-void StarChartUniverse::buildWell(std::vector<Stroke>& out) const {
+void StarChartWorld::buildWell(std::vector<Stroke>& out) const {
     const float a = 5.1f, b = 10.1f, e = 0.16f;
     out.push_back(Stroke{{V(-a, b), V(a, b), V(a, -b), V(-a, -b), V(-a, b)}, 1.2f, 0.9f, 0});
     out.push_back(Stroke{{V(-a - e, b + e), V(a + e, b + e), V(a + e, -b - e), V(-a - e, -b - e), V(-a - e, b + e)}, 0.7f, 0.7f, 0});
@@ -477,7 +477,7 @@ void StarChartUniverse::buildWell(std::vector<Stroke>& out) const {
 }
 
 // A compass rose: sixteen points, the cardinal ones long and half shaded with fine hatching, a ring of degrees.
-void StarChartUniverse::buildRose(vec2 c, float r, std::vector<Stroke>& out) const {
+void StarChartWorld::buildRose(vec2 c, float r, std::vector<Stroke>& out) const {
     out.push_back(Stroke{circlePts(c, r * 0.62f, 90), 0.8f, 0.8f, 0});
     out.push_back(Stroke{circlePts(c, r * 0.68f, 90), 0.6f, 0.6f, 1});
     for (int i = 0; i < 64; i++) {
@@ -505,7 +505,7 @@ void StarChartUniverse::buildRose(vec2 c, float r, std::vector<Stroke>& out) con
 }
 
 // A cartouche: a scroll of parchment drawn in line, its two ends rolled, a fine inner rule.
-void StarChartUniverse::buildCartouche(vec2 c, float w, float h, std::vector<Stroke>& out) const {
+void StarChartWorld::buildCartouche(vec2 c, float w, float h, std::vector<Stroke>& out) const {
     const float x0 = c.x - w * 0.5f, x1 = c.x + w * 0.5f, y0 = c.y - h * 0.5f, y1 = c.y + h * 0.5f;
     const float rr = h * 0.18f;
     // the body with a gentle wave on its long sides
@@ -534,7 +534,7 @@ void StarChartUniverse::buildCartouche(vec2 c, float w, float h, std::vector<Str
 }
 
 // The table of magnitudes: a framed strip with a star of each of the six magnitudes (the stars are sprites).
-void StarChartUniverse::buildLegend(vec2 c, float w, float h, std::vector<Stroke>& out) const {
+void StarChartWorld::buildLegend(vec2 c, float w, float h, std::vector<Stroke>& out) const {
     const float x0 = c.x - w * 0.5f, x1 = c.x + w * 0.5f, y0 = c.y - h * 0.5f, y1 = c.y + h * 0.5f;
     out.push_back(Stroke{{V(x0, y0), V(x1, y0), V(x1, y1), V(x0, y1), V(x0, y0)}, 0.9f, 0.85f, 0});
     const float e = 0.1f;
@@ -548,7 +548,7 @@ void StarChartUniverse::buildLegend(vec2 c, float w, float h, std::vector<Stroke
 
 // An armillary sphere (slow motion): the meridian ring, the horizon, the equator and the tilted ecliptic band,
 // the colures, all turning slowly about the tilted axis, drawn as ellipses in a light projection.
-void StarChartUniverse::buildArmillary(vec2 c, float r, float t, std::vector<Stroke>& out) const {
+void StarChartWorld::buildArmillary(vec2 c, float r, float t, std::vector<Stroke>& out) const {
     const float tilt = 0.41f, spin = t * 0.25f, view = 0.32f;
     // a ring: a great circle of normal n (3D), drawn through a projection looking slightly from above
     auto ring = [&](float ax, float ay, float az, float rad, float w, float a) {
@@ -605,7 +605,7 @@ void StarChartUniverse::buildArmillary(vec2 c, float r, float t, std::vector<Str
 // =====================================================================================================
 
 // The fixed field of each hemisphere: a few hundred stars, most of them faint, denser along the Milky Way.
-void StarChartUniverse::seedField() {
+void StarChartWorld::seedField() {
     stars_.clear();
     cons_.clear();
     flights_.clear();
@@ -630,7 +630,7 @@ void StarChartUniverse::seedField() {
     figureBagN_ = 0;
 }
 
-int StarChartUniverse::nextFigure() {
+int StarChartWorld::nextFigure() {
     // a shuffled bag of the ordinary figures (the scorpion is kept for a quad)
     if (figureBagN_ <= 0) {
         const int n = starchart::figureCount() - 1;
@@ -641,13 +641,13 @@ int StarChartUniverse::nextFigure() {
     return figureBag_[--figureBagN_];
 }
 
-vec2 StarChartUniverse::consPoint(const Constellation& k, vec2 p) const {
+vec2 StarChartWorld::consPoint(const Constellation& k, vec2 p) const {
     if (k.mirror) p.x = -p.x;
     return add(k.c, mul(rot(p, k.ang), k.scale));
 }
 
 // A clear: a new constellation in the emptier hemisphere, at its emptiest spot; the cells fly there as its stars.
-void StarChartUniverse::addConstellation(const std::vector<vec2>& from, bool big) {
+void StarChartWorld::addConstellation(const std::vector<vec2>& from, bool big) {
     if (from.empty()) return;
     const int d = disc_[0].count == disc_[1].count ? rng_.irange(0, 1) : disc_[0].count < disc_[1].count ? 0 : 1;
     Disc& D = disc_[d];
@@ -739,7 +739,7 @@ void StarChartUniverse::addConstellation(const std::vector<vec2>& from, bool big
 }
 
 // The burin engraves the next lines: the oldest unfinished constellation whose stars are all lit.
-void StarChartUniverse::penStep(float speed) {
+void StarChartWorld::penStep(float speed) {
     int steps = 1;
     int backlog = 0;
     for (const Constellation& k : cons_)
@@ -760,7 +760,7 @@ void StarChartUniverse::penStep(float speed) {
 // Song, level
 // =====================================================================================================
 
-void StarChartUniverse::setSong(const SongLook& t, float seconds) {
+void StarChartWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -786,7 +786,7 @@ void StarChartUniverse::setSong(const SongLook& t, float seconds) {
     if (old != seed_) seedField();
 }
 
-void StarChartUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void StarChartWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -809,18 +809,18 @@ void StarChartUniverse::setLevel(int level, float energy, float seconds, float i
 }
 
 // The drop: the figures come alive and the skies turn (only on a real drop: see render).
-void StarChartUniverse::drop(float strength) {
+void StarChartWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.6f + 0.4f * strength);
 }
 
-void StarChartUniverse::refresh(float strength) {
+void StarChartWorld::refresh(float strength) {
     if (strength > 0.3f) penStep(1.f);
 }
 
-vec2 StarChartUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 StarChartWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints StarChartUniverse::hints() const {
+TransitionHints StarChartWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = p.sky;
@@ -835,7 +835,7 @@ TransitionHints StarChartUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void StarChartUniverse::syncIds(const Game& g) {
+void StarChartWorld::syncIds(const Game& g) {
     bool ok = true;
     for (int y = 0; y < Game::H && ok; y++)
         for (int x = 0; x < Game::W; x++)
@@ -865,7 +865,7 @@ void StarChartUniverse::syncIds(const Game& g) {
         }
 }
 
-void StarChartUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void StarChartWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock:
     case GameEvent::HardDrop: {
@@ -981,13 +981,13 @@ void StarChartUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void StarChartUniverse::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase,
+void StarChartWorld::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase,
                              float shine) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, shine, 0.f}});
 }
 
-void StarChartUniverse::buildBoard(const Game& g) {
+void StarChartWorld::buildBoard(const Game& g) {
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
@@ -1081,7 +1081,7 @@ void StarChartUniverse::buildBoard(const Game& g) {
     }
 }
 
-void StarChartUniverse::sprite(vec2 p, float size, const vec3& c, float alpha, float rays, float glow, float spin) {
+void StarChartWorld::sprite(vec2 p, float size, const vec3& c, float alpha, float rays, float glow, float spin) {
     if (alpha <= 0.004f || size <= 0.f) return;
     sprites_.push_back({{p.x, p.y, size, spin}, {c.x, c.y, c.z, alpha}, {rays, glow * pal_.glowA, pal_.starStyle, 0.f}});
 }
@@ -1090,7 +1090,7 @@ void StarChartUniverse::sprite(vec2 p, float size, const vec3& c, float alpha, f
 // Text
 // =====================================================================================================
 
-float StarChartUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float StarChartWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const stbtt_fontinfo* info = (const stbtt_fontinfo*)f.info;
     const float k = size / f.px;
@@ -1108,7 +1108,7 @@ float StarChartUniverse::textWidth(const Font& f, const std::string& s, float si
     return w - track;
 }
 
-void StarChartUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
+void StarChartWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
                                   std::vector<float>& out) const {
     if (!f.ok) return;
     const stbtt_fontinfo* info = (const stbtt_fontinfo*)f.info;
@@ -1136,7 +1136,7 @@ void StarChartUniverse::textQuads(const Font& f, const std::string& s, float x, 
     }
 }
 
-void StarChartUniverse::arcQuads(const Font& f, const std::string& s, vec2 c, float r, float a, float size, float track,
+void StarChartWorld::arcQuads(const Font& f, const std::string& s, vec2 c, float r, float a, float size, float track,
                                  bool under, std::vector<float>& out) const {
     if (!f.ok || r <= 1.f) return;
     const float k = size / f.px;
@@ -1168,7 +1168,7 @@ void StarChartUniverse::arcQuads(const Font& f, const std::string& s, vec2 c, fl
     }
 }
 
-void StarChartUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, float alpha, float halo) {
+void StarChartWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, float alpha, float halo) {
     if (q.empty() || !f.ok || alpha <= 0.004f) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -1187,7 +1187,7 @@ void StarChartUniverse::drawText(const Font& f, const std::vector<float>& q, con
 }
 
 // The plate's lettering: the hemispheres' titles along their rims, the hours, the cartouche, the constellations.
-void StarChartUniverse::drawLabels(float world) {
+void StarChartWorld::drawLabels(float world) {
     std::vector<float> q;
     for (const Label& l : labels_) {
         if (l.alpha <= 0.004f || l.text.empty()) continue;
@@ -1224,7 +1224,7 @@ void StarChartUniverse::drawLabels(float world) {
 }
 
 // The HUD in engraved lettering: Marcellus capitals, widely spaced, the song in Cormorant italics.
-void StarChartUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void StarChartWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const float s = height_ / 1080.f;
     if (!panels.empty()) {
         std::vector<float> v;
@@ -1255,7 +1255,7 @@ void StarChartUniverse::drawHud(const std::vector<HudText>& hud, const std::vect
             textQuads(f, text, ugl::hudLeft(h, w, width_), h.y + dy, size, track, q);
         };
         switch (h.role) {
-        case HUD_UNIVERSE: {
+        case HUD_WORLD: {
             std::string name = h.text, var;
             const size_t dot = name.find("\xC2\xB7");
             if (dot != std::string::npos) { var = name.substr(dot + 2); name = name.substr(0, dot); }
@@ -1335,7 +1335,7 @@ void StarChartUniverse::drawHud(const std::vector<HudText>& hud, const std::vect
 // Frame
 // =====================================================================================================
 
-void StarChartUniverse::render(const Frame& f, GLuint fbo) {
+void StarChartWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1760,10 +1760,10 @@ void StarChartUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_starchart() {
-    static const UniverseEntry e{
+const WorldEntry& world_starchart() {
+    static const WorldEntry e{
         "STAR CHART", "an antique engraved celestial map: enamelled pieces, cleared rows fly out as stars into new constellations",
-        [] { return std::unique_ptr<Universe>(new StarChartUniverse()); },
+        [] { return std::unique_ptr<World>(new StarChartWorld()); },
         // Fits most songs; the quieter, more spacious ones a little better.
         [](const SongLook& l) { return 0.85f + 0.2f * (1.f - l.density) + 0.1f * l.airWeight; },
         [] {

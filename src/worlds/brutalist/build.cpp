@@ -3,16 +3,16 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universes/brutalist/brutalist.hpp"
-#include "universes/brutalist/world.hpp"
+#include "worlds/brutalist/brutalist.hpp"
+#include "worlds/brutalist/scene.hpp"
 
-using namespace brutalist_world;
+using namespace brutalist_scene;
 
 namespace {
 float hashf(uint64_t x) { return (splitmix64(x) >> 40) * (1.0f / 16777216.0f); }
 
 // A box between two corners.
-void span(std::vector<BrutalistUniverse::Box>& out, const vec3& a, const vec3& b, const vec3& col, int mat, float p0 = 0, float p1 = 0,
+void span(std::vector<BrutalistWorld::Box>& out, const vec3& a, const vec3& b, const vec3& col, int mat, float p0 = 0, float p1 = 0,
           float p2 = 0, float seed = 0) {
     const vec3 c = (a + b) * 0.5f;
     const vec3 h(std::fabs(b.x - a.x) * 0.5f, std::fabs(b.y - a.y) * 0.5f, std::fabs(b.z - a.z) * 0.5f);
@@ -24,19 +24,19 @@ void span(std::vector<BrutalistUniverse::Box>& out, const vec3& a, const vec3& b
 // Geometry helpers
 // =====================================================================================================
 
-void BrutalistUniverse::box(std::vector<Box>& out, const vec3& c, const vec3& h, const vec3& col, int mat, float p0, float p1, float p2,
+void BrutalistWorld::box(std::vector<Box>& out, const vec3& c, const vec3& h, const vec3& col, int mat, float p0, float p1, float p2,
                             float seed) {
     out.push_back({{c.x, c.y, c.z, (float)mat}, {h.x, 0, 0, p0}, {0, h.y, 0, p1}, {0, 0, h.z, p2}, {col.x, col.y, col.z, seed}});
 }
 
-void BrutalistUniverse::obox(std::vector<Box>& out, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col, int mat,
+void BrutalistWorld::obox(std::vector<Box>& out, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col, int mat,
                              float p0, float p1, float p2, float seed) {
     out.push_back({{c.x, c.y, c.z, (float)mat}, {ax.x, ax.y, ax.z, p0}, {ay.x, ay.y, ay.z, p1}, {az.x, az.y, az.z, p2},
                    {col.x, col.y, col.z, seed}});
 }
 
 // A square beam from a to b, w thick.
-void BrutalistUniverse::beam(std::vector<Box>& out, const vec3& a, const vec3& b, float w, const vec3& col, int mat) {
+void BrutalistWorld::beam(std::vector<Box>& out, const vec3& a, const vec3& b, float w, const vec3& col, int mat) {
     const vec3 d = b - a;
     const float len = length(d);
     if (len < 1e-4f) return;
@@ -47,13 +47,13 @@ void BrutalistUniverse::beam(std::vector<Box>& out, const vec3& a, const vec3& b
     obox(out, (a + b) * 0.5f, dir * (len * 0.5f), u * (w * 0.5f), s * (w * 0.5f), col, mat);
 }
 
-void BrutalistUniverse::line(std::vector<Line>& out, const vec3& a, const vec3& b, float wpx, const vec3& col, float alpha) {
+void BrutalistWorld::line(std::vector<Line>& out, const vec3& a, const vec3& b, float wpx, const vec3& col, float alpha) {
     if (alpha <= 0.002f) return;
     out.push_back({{a.x, a.y, a.z, wpx}, {b.x, b.y, b.z, alpha}, {col.x, col.y, col.z, 0}});
 }
 
 // A tuft of weeds: thin blades leaning out from a crack.
-void BrutalistUniverse::tuft(std::vector<Box>& out, const vec3& base, float size, int blades, uint64_t seed, const vec3& col) {
+void BrutalistWorld::tuft(std::vector<Box>& out, const vec3& base, float size, int blades, uint64_t seed, const vec3& col) {
     for (int i = 0; i < blades; i++) {
         const float a = hashf(seed * 31 + i) * TAU;
         const float lean = 0.25f + 0.7f * hashf(seed * 17 + i * 3);
@@ -72,7 +72,7 @@ void BrutalistUniverse::tuft(std::vector<Box>& out, const vec3& base, float size
 // The static place
 // =====================================================================================================
 
-void BrutalistUniverse::buildWorld() {
+void BrutalistWorld::buildWorld() {
     static_.clear();
     Rng r(seed_ ^ 0xB2B2ull);
     const Palette& P = palT_;
@@ -308,7 +308,7 @@ void BrutalistUniverse::buildWorld() {
 
 // The slots of the pile, in the order they fill: level by level from the deck, each level in a shuffled order, every
 // other level shifted half a module (its end cantilevered into the air); then a second, slimmer pile behind.
-void BrutalistUniverse::planGrowth() {
+void BrutalistWorld::planGrowth() {
     plan_.clear();
     Rng r(seed_ ^ 0x6A0Bull);
     auto pile = [&](float x0, float y0, float zc, int cols, int levels, float shift) {
@@ -337,7 +337,7 @@ void BrutalistUniverse::planGrowth() {
 
 // A module: a cast shell, its face deep set behind a frame, a balcony's parapet; a cantilevered one has a deeper
 // hood. `at` is where it hangs (its place once landed).
-void BrutalistUniverse::buildModule(std::vector<Box>& out, const Module& m, const vec3& at, float alpha) const {
+void BrutalistWorld::buildModule(std::vector<Box>& out, const Module& m, const vec3& at, float alpha) const {
     (void)alpha;
     const vec3 conc = pal_.conc * m.tone;
     const float hw = MOD_W * 0.5f - 0.04f, hh = MOD_H * 0.5f - 0.03f, hd = MOD_D * 0.5f;
@@ -363,7 +363,7 @@ void BrutalistUniverse::buildModule(std::vector<Box>& out, const Module& m, cons
 }
 
 // The tower crane beside the pile: a lattice mast, its slewing jib and counter-jib with their ballast, the cab.
-void BrutalistUniverse::buildCrane(std::vector<Box>& out) {
+void BrutalistWorld::buildCrane(std::vector<Box>& out) {
     const vec3 col = pal_.steel;
     const float x = CRANE_X, z = CRANE_Z, m = 1.0f, w = 0.12f;
     // the mast: four chords and their zigzag bracing

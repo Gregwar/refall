@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstring>
 
-#include "universes/limbo/limbo.hpp"
+#include "worlds/limbo/limbo.hpp"
 
 namespace {
 vec2 V2(float x, float y) { return vec2{x, y}; }
@@ -28,7 +28,7 @@ struct Line1 {
 
 // It grows toward points of light scattered in its crown (space colonization): its limbs share the room as a real
 // tree's do, no two alike; as thick as what they carry. h: its height; lean, wind: how its trunk and its crown are bent.
-LimboUniverse::Tree LimboUniverse::growTree(uint64_t seed, float h, float lean, float wide, float wind, int points, float trunk) {
+LimboWorld::Tree LimboWorld::growTree(uint64_t seed, float h, float lean, float wide, float wind, int points, float trunk) {
     Rng r(seed);
     Tree t;
     t.h = h;
@@ -159,7 +159,7 @@ LimboUniverse::Tree LimboUniverse::growTree(uint64_t seed, float h, float lean, 
 // Where everything stands
 // =====================================================================================================
 
-float LimboUniverse::groundAt(int layer, float x) const {
+float LimboWorld::groundAt(int layer, float x) const {
     const std::vector<float>& h = ridge_[layer];
     if (h.empty()) return -10.f;
     const float u = clampf((x - ridgeX0_) / ridgeW_ * RIDGE_N - 0.5f, 0.f, RIDGE_N - 1.001f);
@@ -167,7 +167,7 @@ float LimboUniverse::groundAt(int layer, float x) const {
     return lerpf(h[i], h[i + 1], u - i);
 }
 
-void LimboUniverse::placeWorld() {
+void LimboWorld::placeWorld() {
     things_.clear();
     worldDirty_ = true;
     grownInit_ = false;
@@ -193,7 +193,7 @@ void LimboUniverse::placeWorld() {
             case L_EDGE: y = -7.9f + 1.5f * u * u + 0.6f * n1.at(x * 0.19f + o) + 0.2f * n2.at(x * 0.57f + o) + 0.05f * n3.at(x * 2.3f + o); break;
             case L_MID: y = -9.75f + 1.1f * bump(x, X(-15.6f), 3.6f) + 0.5f * bump(x, X(19.f), 4.f) + 0.28f * n1.at(x * 0.23f + o) + 0.12f * n2.at(x * 0.8f + o) + 0.05f * n3.at(x * 3.1f + o); break;
             case L_NEAR: y = -11.05f + 1.25f * bump(x, X(17.2f), 3.4f) + 0.35f * bump(x, X(-12.f), 4.f) + 0.14f * n1.at(x * 0.31f + o) + 0.07f * n2.at(x * 1.3f + o) + 0.035f * n3.at(x * 5.f + o); break;
-            default: // the nearest: a black bank in the left corner, under the section and the universe's name, another right
+            default: // the nearest: a black bank in the left corner, under the section and the world's name, another right
                 y = -11.75f + 3.6f * smoothstepf(X(-11.4f), X(-17.5f), x) + 1.4f * smoothstepf(X(16.8f), X(22.f), x) +
                     0.16f * n1.at(x * 0.4f + o) + 0.06f * n2.at(x * 1.9f + o);
             }
@@ -285,7 +285,7 @@ void LimboUniverse::placeWorld() {
 // Drawing them
 // =====================================================================================================
 
-void LimboUniverse::put(std::vector<Prim>& out, const Thing& t) {
+void LimboWorld::put(std::vector<Prim>& out, const Thing& t) {
     const float g = smoothstepf(0.f, 1.f, t.shown), L = (float)t.layer;
     Rng r(t.seed);
     auto limb = [&](vec2 a, vec2 b, float r0, float r1, float f0 = 0.f, float f1 = 0.f, float al = 1.f, float bark = 0.f, float lay = -1.f) {
@@ -500,7 +500,7 @@ void LimboUniverse::put(std::vector<Prim>& out, const Thing& t) {
     }
 }
 
-void LimboUniverse::buildStill() {
+void LimboWorld::buildStill() {
     still_.clear();
     lamps_.clear();
     for (const Thing& t : things_)
@@ -508,7 +508,7 @@ void LimboUniverse::buildStill() {
 }
 
 // What moves by itself: the windmill's sails, the birds (landing, perched, in flight).
-void LimboUniverse::buildMoving() {
+void LimboWorld::buildMoving() {
     moving_.clear();
     auto limb = [&](float L, vec2 a, vec2 b, float r0, float r1, float al = 1.f, float f = 0.f) {
         moving_.push_back({{a.x, a.y, b.x, b.y}, {r0, r1, 0.f, 0.f}, {f, f, L, al}});
@@ -572,7 +572,7 @@ void LimboUniverse::buildMoving() {
 }
 
 // A flock leaves the forest's edge.
-void LimboUniverse::takeOff(int n, float x, float spread, float side, float speed) {
+void LimboWorld::takeOff(int n, float x, float spread, float side, float speed) {
     for (int k = 0; k < n; k++) {
         Bird b;
         const float bx = x + rng_.range(-spread, spread);

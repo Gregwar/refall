@@ -6,12 +6,12 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/tiles/mosaic.hpp"
+#include "world.hpp"
+#include "worlds/tiles/mosaic.hpp"
 
-class TilesUniverse : public Universe {
+class TilesWorld : public World {
 public:
-    ~TilesUniverse() override;
+    ~TilesWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

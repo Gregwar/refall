@@ -7,12 +7,12 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/terrarium/world.hpp"
+#include "world.hpp"
+#include "worlds/terrarium/scene.hpp"
 
-class TerrariumUniverse : public Universe {
+class TerrariumWorld : public World {
 public:
-    ~TerrariumUniverse() override;
+    ~TerrariumWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -24,8 +24,8 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -183,7 +183,7 @@ private:
     // behind it), with its depth; the key light's shadow map
     GLuint msFbo_ = 0, msColor_ = 0, msDepth_ = 0, worldDepth_ = 0, backDepth_ = 0, shadowTex_ = 0, shadowFbo_ = 0;
     int msW_ = 0, msH_ = 0, samples_ = 4;
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
     ugl::Target worldT_, backT_, sceneT_;
     mat4 vp_, vp3_, lightVp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};

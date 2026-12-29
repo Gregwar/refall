@@ -86,7 +86,7 @@ void layGarbage(Game& game, uint64_t seed) {
         above[0] = h[0];
         above[1] = h[1];
     }
-    // cut into pieces: of a few ways, the one that leaves the fewest odd bits and the fewest neighbours alike (some universes
+    // cut into pieces: of a few ways, the one that leaves the fewest odd bits and the fewest neighbours alike (some worlds
     // draw those as one)
     std::vector<std::vector<GameEvent::CellInfo>> best;
     int leastOdd = 1 << 20;

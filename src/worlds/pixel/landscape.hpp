@@ -1,17 +1,17 @@
 #pragma once
 // PIXEL's landscapes: the sky, the parallax ranges, water, critters and weather of each variant's place,
-// drawn on the native canvas around the well (see world.cpp).
+// drawn on the native canvas around the well (see landscape.cpp).
 #include <vector>
 
 #include "mathutil.hpp"
-#include "universes/pixel/canvas.hpp"
-#include "universes/pixel/rings.hpp"
-#include "universes/pixel/variants.hpp"
+#include "worlds/pixel/canvas.hpp"
+#include "worlds/pixel/rings.hpp"
+#include "worlds/pixel/variants.hpp"
 
 namespace pixu {
 
 // Everything the landscape reacts to, for one frame (canvas pixels, world seconds).
-struct WorldState {
+struct LandscapeState {
     int W = 0, H = 0;             // canvas
     int bx0 = 0, by0 = 0, bx1 = 0, by1 = 0; // the well (its cells), canvas pixels
     int hz = 0;                   // horizon row
@@ -33,12 +33,12 @@ struct WorldState {
     int step(float fps) const { return (int)std::floor(t * fps); } // stepped animation frames
 };
 
-class World {
+class Landscape {
 public:
     void setVariant(int v, uint64_t seed);
-    void update(const WorldState& s, float wdt);
-    void drawBack(Canvas& cv, const WorldState& s);  // sky to ground, critters: behind the well
-    void drawFront(Canvas& cv, const WorldState& s); // foreground framing and weather (skips the board and HUD)
+    void update(const LandscapeState& s, float wdt);
+    void drawBack(Canvas& cv, const LandscapeState& s);  // sky to ground, critters: behind the well
+    void drawFront(Canvas& cv, const LandscapeState& s); // foreground framing and weather (skips the board and HUD)
     float lightning() const { return flash_; }       // 0..1: a lightning flash lights the sky
     void gust(float strength);                        // a refresh: birds take off, a gust of weather
     int variant() const { return v_; }

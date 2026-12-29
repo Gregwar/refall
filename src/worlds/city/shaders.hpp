@@ -637,7 +637,7 @@ void main() {
     frag = vec4(mix(uInk, uAcc, on) * k, k) * uA;
 }
 )";
-// The board drawn plainly over the picture as the universe comes in or goes out (the bridge).
+// The board drawn plainly over the picture as the world comes in or goes out (the bridge).
 inline const char* PLAIN_FS = R"(#version 330 core
 in vec2 vP;
 out vec4 frag;

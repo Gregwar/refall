@@ -1,7 +1,7 @@
 // What a run has to say when it ends, on nothing but the dark: a word, the score, large, a quiet line, the choices in
 // plain words. For a Voyage run, its path under the score, the heart of the screen, on black: a planet to a level, in the
-// colours of its universe, and what is new on it told once, quickly, as the line goes along: the levels beaten for the first
-// time, which take their colours. For free play, the last universe behind them, alone, much darkened. The end of a Voyage run
+// colours of its world, and what is new on it told once, quickly, as the line goes along: the levels beaten for the first
+// time, which take their colours. For free play, the last world behind them, alone, much darkened. The end of a Voyage run
 // and free play's game over: a screen of its own, a key leaves it.
 #include <algorithm>
 #include <cmath>
@@ -10,7 +10,7 @@
 #include "menu.hpp"
 #include "layout.hpp"
 #include "menulook.hpp"
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 using F = Painter::Font;
@@ -159,7 +159,7 @@ void Menu::drawLight(float cx, float y, float half, float k, Col c, float u) {
 
 void Menu::drawLevelPlanet(int level, float x, float y, float r, float lit, float alpha, float next) {
     if (alpha <= 0.004f || r <= 0.5f || !camp_ || level < 0 || level >= camp_->levels()) return;
-    look().levelPlanet((int)std::lround(fw_), (int)std::lround(fh_), level, camp_->level(level).universe, x, y, r, lit, alpha, next);
+    look().levelPlanet((int)std::lround(fw_), (int)std::lround(fh_), level, camp_->level(level).world, x, y, r, lit, alpha, next);
 }
 
 // ---- the path
@@ -282,7 +282,7 @@ float Menu::drawPath(const PathLayout& l, float t, float out) {
         const float ry = y - 0.16f * r * bump, rr = r * (1.f + 0.13f * bump + 0.10f * wave) * (come < 1.f && isNew ? 0.62f + 0.38f * come : 1.f);
         if (bump > 0.f || wave > 0.02f) {
             p.setAdditive(true);
-            p.glow(x, ry, 1.9f * r, withA(mixc(look().levelColor(camp_->level(level).universe), INK, 0.3f), (0.30f * bump + 0.30f * wave) * out));
+            p.glow(x, ry, 1.9f * r, withA(mixc(look().levelColor(camp_->level(level).world), INK, 0.3f), (0.30f * bump + 0.30f * wave) * out));
             p.setAdditive(false);
         }
         p.circle(x, ry, rr + 4.f * u, hex(0x000000, a)); // (the line stops short of it)
@@ -333,7 +333,7 @@ void Menu::drawDebrief(int w, int h) {
     const bool path = !d.free && camp_ && d.last >= d.from && d.last < camp_->levels();
     const float out = leaveT_ >= 0 ? 1.f - sstep(leaveT_ / LEAVE) : 1.f, t = debT_;
     const bool joy = d.newBest || d.end == Debrief::COMPLETE;
-    // the last universe, alone: it darkens and stays behind free play's words, its colours an instant for a new best; behind
+    // the last world, alone: it darkens and stays behind free play's words, its colours an instant for a new best; behind
     // a path, a sky of its own, it goes to black
     if (backdrop_) {
         const float k = std::max(w / (float)backW_, h / (float)backH_), bw = backW_ * k, bh = backH_ * k;

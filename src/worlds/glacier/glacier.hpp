@@ -6,11 +6,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class GlacierUniverse : public Universe {
+class GlacierWorld : public World {
 public:
-    ~GlacierUniverse() override;
+    ~GlacierWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

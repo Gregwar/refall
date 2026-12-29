@@ -5,12 +5,12 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
-#include "universes/shadow/storm.hpp"
+#include "world.hpp"
+#include "worlds/shadow/storm.hpp"
 
-class ShadowUniverse : public Universe {
+class ShadowWorld : public World {
 public:
-    ~ShadowUniverse() override;
+    ~ShadowWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

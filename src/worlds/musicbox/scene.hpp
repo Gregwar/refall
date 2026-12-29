@@ -4,7 +4,7 @@
 
 #include "mathutil.hpp"
 
-namespace mb_world {
+namespace mb_scene {
 
 // ---- The box (centimeters; the table at y = 0, the box centered on x = 0, its front toward +z).
 constexpr float BX = 31.f, BZ = 15.f, BH = 13.f, WT = 1.2f; // half width, half depth, height, walls
@@ -45,4 +45,4 @@ inline int rateLinesHook(double t) {
     return (int)(rate * t);
 }
 
-} // namespace mb_world
+} // namespace mb_scene

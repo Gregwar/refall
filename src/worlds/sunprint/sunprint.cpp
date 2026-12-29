@@ -19,7 +19,7 @@
 // half-resolution float targets (each frame reads the last); one full-screen pass lights the sheet.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/sunprint/sunprint.hpp"
+#include "worlds/sunprint/sunprint.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -28,8 +28,8 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/sunprint/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/sunprint/shaders.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -39,10 +39,10 @@ namespace {
 // Cormorant Garamond (Medium: the numbers and labels; Italic: the song, the section, the celebrations), SIL Open
 // Font License, see OFL-CormorantGaramond.txt.
 const unsigned char FONT_REG[] = {
-#include "universes/sunprint/CormorantGaramond-Medium.ttf.inc"
+#include "worlds/sunprint/CormorantGaramond-Medium.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/sunprint/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/sunprint/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = sunprint_shaders;
@@ -121,7 +121,7 @@ std::string ascii(const std::string& s) {
 // Setup
 // =====================================================================================================
 
-bool SunprintUniverse::init(int width, int height) {
+bool SunprintWorld::init(int width, int height) {
     using shaders::withCommon;
     progOcc_ = ugl::program(shaders::CELL_VS, withCommon(shaders::OCC_FS, true).c_str(), "sunprint occluders");
     progPlate_ = ugl::program(shaders::CELL_VS, withCommon(shaders::PLATE_FS, true).c_str(), "sunprint plates");
@@ -185,7 +185,7 @@ bool SunprintUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void SunprintUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void SunprintWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] sunprint font init failed\n");
@@ -230,7 +230,7 @@ void SunprintUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void SunprintUniverse::resize(int width, int height) {
+void SunprintWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -250,7 +250,7 @@ void SunprintUniverse::resize(int width, int height) {
     placeFronds();
 }
 
-SunprintUniverse::~SunprintUniverse() {
+SunprintWorld::~SunprintWorld() {
     for (ugl::Target* t : {&occT_, &fallT_, &blurT_, &expoT_, &expoB_, &sceneT_}) t->destroy();
     for (GLuint p : {progOcc_, progPlate_, progLeaf_, progBlur_, progExpose_, progPaper_, progFinal_, progShape_, progText_})
         glDeleteProgram(p);
@@ -267,7 +267,7 @@ SunprintUniverse::~SunprintUniverse() {
 // =====================================================================================================
 
 // Two fronds pressed on the sheet in the outer margins (clear of the HUD columns), when the screen leaves room.
-void SunprintUniverse::placeFronds() {
+void SunprintWorld::placeFronds() {
     fronds_.clear();
     const float room = viewH_.x - 11.8f;
     if (room < 2.2f) return;
@@ -284,7 +284,7 @@ void SunprintUniverse::placeFronds() {
 
 // The leaflets of every frond: a rachis curling slightly, pinnae in alternate pairs shortening toward the tip, each
 // pinna a row of pinnules. `sway` bends the fronds (more toward the tip).
-void SunprintUniverse::buildFronds(float sway) {
+void SunprintWorld::buildFronds(float sway) {
     leaves_.clear();
     for (const Frond& fr : fronds_) {
         const int N = 22;
@@ -327,7 +327,7 @@ void SunprintUniverse::buildFronds(float sway) {
 // Song, level
 // =====================================================================================================
 
-void SunprintUniverse::setSong(const SongLook& t, float seconds) {
+void SunprintWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -349,7 +349,7 @@ void SunprintUniverse::setSong(const SongLook& t, float seconds) {
     else rinse_ = 1.f;
 }
 
-void SunprintUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void SunprintWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -370,7 +370,7 @@ void SunprintUniverse::setLevel(int level, float energy, float seconds, float im
 }
 
 // The drop: the print develops (its deep colors come up on the downbeat), the sun swells, every plate catches it.
-void SunprintUniverse::drop(float strength) {
+void SunprintWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.6f + 0.4f * strength);
     for (int y = 0; y < Game::H; y++)
@@ -379,7 +379,7 @@ void SunprintUniverse::drop(float strength) {
 }
 
 // A new section: one plate catches the sun.
-void SunprintUniverse::refresh(float strength) {
+void SunprintWorld::refresh(float strength) {
     int n = 0, pick = -1;
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -390,11 +390,11 @@ void SunprintUniverse::refresh(float strength) {
             if (ids_[y][x] == pick) glint_[y][x] = std::max(glint_[y][x], 0.4f + 0.3f * strength);
 }
 
-void SunprintUniverse::levelUp() { swell_ = std::max(swell_, 0.35f); }
+void SunprintWorld::levelUp() { swell_ = std::max(swell_, 0.35f); }
 
-vec2 SunprintUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 SunprintWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints SunprintUniverse::hints() const {
+TransitionHints SunprintWorld::hints() const {
     const VariantDef& V = VARIANTS[variant_];
     TransitionHints h;
     h.background = coatColor(V, tintShown_, dev_);
@@ -410,7 +410,7 @@ TransitionHints SunprintUniverse::hints() const {
 // =====================================================================================================
 
 // Keeps the plates' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
-void SunprintUniverse::syncIds(const Game& g) {
+void SunprintWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -442,7 +442,7 @@ void SunprintUniverse::syncIds(const Game& g) {
         }
 }
 
-void SunprintUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void SunprintWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -520,7 +520,7 @@ void SunprintUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void SunprintUniverse::buildBoard(const Game& g) {
+void SunprintWorld::buildBoard(const Game& g) {
     const VariantDef& V = VARIANTS[variant_];
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
@@ -626,7 +626,7 @@ void SunprintUniverse::buildBoard(const Game& g) {
     }
 }
 
-void SunprintUniverse::drawCells(const std::vector<CellInst>& v, int pass) {
+void SunprintWorld::drawCells(const std::vector<CellInst>& v, int pass) {
     if (v.empty()) return;
     const GLuint p = pass == 0 ? progOcc_ : progPlate_;
     glUseProgram(p);
@@ -638,7 +638,7 @@ void SunprintUniverse::drawCells(const std::vector<CellInst>& v, int pass) {
 }
 
 // A separable blur of a shadow target (through blurT_), `radius` in its texels.
-void SunprintUniverse::blur(ugl::Target& t, float radius) {
+void SunprintWorld::blur(ugl::Target& t, float radius) {
     glDisable(GL_BLEND);
     glUseProgram(progBlur_);
     set1i(progBlur_, "uSrc", 0);
@@ -661,7 +661,7 @@ void SunprintUniverse::blur(ugl::Target& t, float radius) {
 // Text and the HUD
 // =====================================================================================================
 
-float SunprintUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float SunprintWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const float k = size / f.px;
     float w = 0;
@@ -673,7 +673,7 @@ float SunprintUniverse::textWidth(const Font& f, const std::string& s, float siz
     return w - track;
 }
 
-void SunprintUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
+void SunprintWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
                                  std::vector<float>& out) const {
     if (!f.ok) return;
     const float k = size / f.px;
@@ -693,7 +693,7 @@ void SunprintUniverse::textQuads(const Font& f, const std::string& s, float x, f
     }
 }
 
-void SunprintUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha) {
+void SunprintWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha) {
     if (q.empty() || !f.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -710,7 +710,7 @@ void SunprintUniverse::drawText(const Font& f, const std::vector<float>& q, cons
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(q.size() / 4));
 }
 
-void SunprintUniverse::flushShapes() {
+void SunprintWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -722,7 +722,7 @@ void SunprintUniverse::flushShapes() {
 }
 
 // The lettering in ink on the sheet.
-void SunprintUniverse::drawHud(const Game& g, const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void SunprintWorld::drawHud(const Game& g, const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const VariantDef& V = VARIANTS[variant_];
     const float s = height_ / 1080.f;
     const vec3 ink = hex(V.ink), halo = hex(V.paper), accent = hex(V.accent);
@@ -751,7 +751,7 @@ void SunprintUniverse::drawHud(const Game& g, const std::vector<HudText>& hud, c
             textQuads(f, text, ugl::hudLeft(h, w, width_), h.y + dy, size, track, q);
         };
         switch (h.role) {
-        case HUD_UNIVERSE: {
+        case HUD_WORLD: {
             std::string t = h.text;
             for (char& c : t) c = (char)std::toupper((unsigned char)c);
             place(fontReg_, t, base * 0.9f, base * 0.2f, base * 0.06f);
@@ -818,7 +818,7 @@ void SunprintUniverse::drawHud(const Game& g, const std::vector<HudText>& hud, c
 // Frame
 // =====================================================================================================
 
-void SunprintUniverse::render(const Frame& f, GLuint fbo) {
+void SunprintWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1053,10 +1053,10 @@ void SunprintUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_sunprint() {
-    static const UniverseEntry e{
+const WorldEntry& world_sunprint() {
+    static const WorldEntry e{
         "SUNPRINT", "glass plates on a sheet that turns between two tints on the bar grid, keeping the old tint where the stack lay",
-        [] { return std::unique_ptr<Universe>(new SunprintUniverse()); },
+        [] { return std::unique_ptr<World>(new SunprintWorld()); },
         // Bright, airy songs suit the sun best; it fits most songs.
         [](const SongLook& l) { return 0.75f + 0.25f * l.brightness + 0.15f * l.airWeight; },
         [] {

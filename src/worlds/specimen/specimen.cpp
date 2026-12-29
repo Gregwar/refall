@@ -23,7 +23,7 @@
 // song the lamp's pool of light opens over the bench from its middle (the setup) and closes back (the teardown).
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/specimen/specimen.hpp"
+#include "worlds/specimen/specimen.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -32,18 +32,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/specimen/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/specimen/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Lato (labels, numbers) and EB Garamond Italic (the song, like a species' name), SIL Open Font License, see
 // OFL-Lato.txt and OFL-EBGaramond.txt.
 const unsigned char FONT_SANS[] = {
-#include "universes/specimen/Lato-Regular.ttf.inc"
+#include "worlds/specimen/Lato-Regular.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/specimen/EBGaramond12-Italic.ttf.inc"
+#include "worlds/specimen/EBGaramond12-Italic.ttf.inc"
 };
 
 namespace shaders = specimen_shaders;
@@ -143,7 +143,7 @@ void instVao(GLuint quad, GLuint& vao, GLuint& vbo, int n, size_t stride) {
 // Setup
 // =====================================================================================================
 
-bool SpecimenUniverse::init(int width, int height) {
+bool SpecimenWorld::init(int width, int height) {
     using shaders::withCommon;
     for (auto& l : fallLook_) l = lookOf(0, 0);
     progField_ = ugl::program(ugl::FULLSCREEN_VS, withCommon(shaders::FIELD_FS).c_str(), "specimen field");
@@ -183,7 +183,7 @@ bool SpecimenUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void SpecimenUniverse::resize(int width, int height) {
+void SpecimenWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -198,7 +198,7 @@ void SpecimenUniverse::resize(int width, int height) {
     bloomB_.create(qw, qh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
 }
 
-SpecimenUniverse::~SpecimenUniverse() {
+SpecimenWorld::~SpecimenWorld() {
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_}) t->destroy();
     for (GLuint p : {progField_, progOrg_, progPiece_, progSpeck_, progDown_, progBlur_, progFinal_, progShape_,
                       progLens_, progLine_})
@@ -211,7 +211,7 @@ SpecimenUniverse::~SpecimenUniverse() {
 // Song, level
 // =====================================================================================================
 
-void SpecimenUniverse::setSong(const SongLook& t, float seconds) {
+void SpecimenWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -248,7 +248,7 @@ void SpecimenUniverse::setSong(const SongLook& t, float seconds) {
     dropMode_ = false;
 }
 
-void SpecimenUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void SpecimenWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     (void)energy;
     (void)impact;
@@ -269,18 +269,18 @@ void SpecimenUniverse::setLevel(int level, float energy, float seconds, float im
 }
 
 // The drop: the variant's second set of dyes soaks into the tissue, with one swell of light.
-void SpecimenUniverse::drop(float strength) {
+void SpecimenWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.6f + 0.4f * strength);
 }
 
-void SpecimenUniverse::refresh(float strength) {
+void SpecimenWorld::refresh(float strength) {
     (void)strength;
 }
 
-vec2 SpecimenUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 SpecimenWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints SpecimenUniverse::hints() const {
+TransitionHints SpecimenWorld::hints() const {
     TransitionHints h;
     h.light = false;
     h.background = lerp(back_[0], back_[1], 0.5f);
@@ -296,7 +296,7 @@ TransitionHints SpecimenUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-SpecimenUniverse::CellLook SpecimenUniverse::lookOf(int x, int y) {
+SpecimenWorld::CellLook SpecimenWorld::lookOf(int x, int y) {
     (void)x;
     (void)y;
     CellLook l;
@@ -309,8 +309,8 @@ SpecimenUniverse::CellLook SpecimenUniverse::lookOf(int x, int y) {
     return l;
 }
 
-// Keeps the looks in step with the board (a new board, a stack inherited from another universe).
-void SpecimenUniverse::syncLooks(const Game& g) {
+// Keeps the looks in step with the board (a new board, a stack inherited from another world).
+void SpecimenWorld::syncLooks(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool on = g.cell(x, y).type >= 0;
@@ -319,7 +319,7 @@ void SpecimenUniverse::syncLooks(const Game& g) {
         }
 }
 
-int SpecimenUniverse::pickKind() {
+int SpecimenWorld::pickKind() {
     const float w[K_COUNT] = {0.27f, 0.15f, 0.2f, 0.14f, 0.16f, 0.08f};
     int k = rng_.weighted(w);
     // not the same kind twice in a row
@@ -330,7 +330,7 @@ int SpecimenUniverse::pickKind() {
 
 // A cell's organism as it is now: small, turning slowly about the middle of the cell (the same on every frame for a
 // given look and time, so that it leaves the cell exactly as it was in it).
-SpecimenUniverse::Org SpecimenUniverse::dweller(const CellLook& l, float x, float y, int type) const {
+SpecimenWorld::Org SpecimenWorld::dweller(const CellLook& l, float x, float y, int type) const {
     Org o;
     const int kind = std::clamp(l.life, 0, (int)K_COUNT - 1);
     const float t = worldTime_ + l.seed * 50.f, s = l.seed * 37.f;
@@ -347,7 +347,7 @@ SpecimenUniverse::Org SpecimenUniverse::dweller(const CellLook& l, float x, floa
     return o;
 }
 
-void SpecimenUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void SpecimenWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock: {
         for (size_t i = 0; i < ev.cells.size() && i < 4; i++) {
@@ -471,18 +471,18 @@ void SpecimenUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // =====================================================================================================
 
 // In the middle of the band beyond the HUD's column, at the height of its block (clear of the corners' text).
-const SpecimenUniverse::Crawler* SpecimenUniverse::crawler(int id) const {
+const SpecimenWorld::Crawler* SpecimenWorld::crawler(int id) const {
     for (const Crawler& c : crawlers_)
         if (c.id == id) return &c;
     return nullptr;
 }
 
-vec2 SpecimenUniverse::lensCenter(int side) const {
+vec2 SpecimenWorld::lensCenter(int side) const {
     const float sx = side == 0 ? -1.f : 1.f;
     return vec2{sx * (11.9f + viewH_.x) * 0.5f, lenses_[side].ly};
 }
 
-void SpecimenUniverse::updateLenses(const Game& g, float dt, float wdt) {
+void SpecimenWorld::updateLenses(const Game& g, float dt, float wdt) {
     lensR_ = std::clamp((viewH_.x - 11.9f) * 0.5f - 0.6f, 2.2f, 4.3f);
     const float ylo = -6.6f + lensR_, yhi = 8.8f - lensR_;
     const bool can = overT_ < 0.f && !g.over();
@@ -545,13 +545,13 @@ void SpecimenUniverse::updateLenses(const Game& g, float dt, float wdt) {
 // Geometry
 // =====================================================================================================
 
-void SpecimenUniverse::addCell(float x, float y, float half, int type, const CellLook& l, int kind, float prog, float alpha,
+void SpecimenWorld::addCell(float x, float y, float half, int type, const CellLook& l, int kind, float prog, float alpha,
                                  float flash) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)kind}, {(float)type, l.seed, prog, alpha}, {l.nx, l.ny, flash, l.life >= 0 ? 1.f : 0.f}, {x, y, 0.f, 0.f}});
 }
 
-void SpecimenUniverse::buildBoard(const Game& g) {
+void SpecimenWorld::buildBoard(const Game& g) {
     // the ghost: the wall alone, where the piece will land
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -616,7 +616,7 @@ void SpecimenUniverse::buildBoard(const Game& g) {
     }
 }
 
-void SpecimenUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
+void SpecimenWorld::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
     if (!count) return;
     glUseProgram(prog);
     setMat(prog, "uVP", vp_);
@@ -626,7 +626,7 @@ void SpecimenUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void*
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)count);
 }
 
-void SpecimenUniverse::setStain(GLuint prog) {
+void SpecimenWorld::setStain(GLuint prog) {
     auto arr = [&](const char* name, const vec3* v, int n) {
         float f[21];
         for (int i = 0; i < n; i++) { f[i * 3] = v[i].x; f[i * 3 + 1] = v[i].y; f[i * 3 + 2] = v[i].z; }
@@ -649,7 +649,7 @@ void SpecimenUniverse::setStain(GLuint prog) {
 // Text and the HUD
 // =====================================================================================================
 
-void SpecimenUniverse::flushShapes() {
+void SpecimenWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -660,7 +660,7 @@ void SpecimenUniverse::flushShapes() {
     shapes_.clear();
 }
 
-void SpecimenUniverse::drawHud(const Game& g, const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void SpecimenWorld::drawHud(const Game& g, const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const vec3 acc = hex(VARIANTS[variant_].accent);
     if (!panels.empty() && !bare_) {
         for (const HudRect& r : panels) {
@@ -677,7 +677,7 @@ void SpecimenUniverse::drawHud(const Game& g, const std::vector<HudText>& hud, c
 // The lettering, by the host (text.hpp): Lato in spaced capitals for the names, the labels and the numbers, EB
 // Garamond Italic for the song and the notices, like a slide's label; pale ink (or the stain's accent) on a faint
 // black halo against the bench.
-void SpecimenUniverse::hudLine(const HudText& h, text::Line& out) {
+void SpecimenWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const vec3 ink = hex(0xc6ccd4), accent = lerp(hex(VARIANTS[variant_].accent), vec3(1.f), 0.15f);
     text::Font* sans = text::font(FONT_SANS);
@@ -689,7 +689,7 @@ void SpecimenUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(sans, text::upper(h.text), base * 0.66f, base * 0.3f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.08f); break;
+    case HUD_WORLD: put(sans, text::upper(h.text), base * 0.66f, base * 0.3f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.08f); break;
     case HUD_SECTION: put(sans, text::upper(h.text), base * 0.72f, base * 0.34f, accent, 0.3f + h.alpha * 1.7f); break;
     case HUD_TITLE: put(it, h.text, base * 1.12f, base * 0.01f, ink, h.alpha * 1.3f, -base * 0.12f); break;
     case HUD_INFO: put(sans, text::upper(h.text), base * 0.6f, base * 0.24f, ink, saturate(alpha * 1.2f) * 0.72f); break;
@@ -718,7 +718,7 @@ void SpecimenUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void SpecimenUniverse::render(const Frame& f, GLuint fbo) {
+void SpecimenWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -979,10 +979,10 @@ void SpecimenUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_specimen() {
-    static const UniverseEntry e{
+const WorldEntry& world_specimen() {
+    static const WorldEntry e{
         "SPECIMEN", "lumps of living tissue on a dark bench, loupes on the sides looking into them; a cleared row's organisms crawl off the screen",
-        [] { return std::unique_ptr<Universe>(new SpecimenUniverse()); },
+        [] { return std::unique_ptr<World>(new SpecimenWorld()); },
         // A quiet, precise world: fits most songs, a little more the calm and airy ones.
         [](const SongLook& l) { return 0.8f + 0.15f * l.airWeight + 0.15f * (1.f - l.density); },
         [] {

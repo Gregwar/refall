@@ -3,11 +3,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class BauhausUniverse : public Universe {
+class BauhausWorld : public World {
 public:
-    ~BauhausUniverse() override;
+    ~BauhausWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

@@ -14,5 +14,5 @@ that Mesa).
   Home, set the app's type to **Game** (as an App it only gets a share of the GPU and of the memory).
 - **Songs:** the console downloads nothing itself. `portal.py songs campaign` (or `all`) copies the songs this computer
   has already downloaded into the game's own folder there; they stay from one version to the next.
-- **Tests:** `portal.py start -- --universe ABYSS --autoplay ytdl:<id>` starts it with arguments, `portal.py log` reads
+- **Tests:** `portal.py start -- --world ABYSS --autoplay ytdl:<id>` starts it with arguments, `portal.py log` reads
   its log, `portal.py shot out.png` takes a picture of the screen.

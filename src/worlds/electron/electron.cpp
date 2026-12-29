@@ -22,25 +22,25 @@
 // (traces and charges fade) and the terminals power down in turn.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/electron/electron.hpp"
+#include "worlds/electron/electron.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/electron/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/electron/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Jura Medium (the song, the section, the celebrations) and Jura Light (labels and numbers), SIL Open Font License,
 // see OFL-Jura.txt beside this file.
 const unsigned char FONT_SERIF[] = {
-#include "universes/electron/Jura-Medium.ttf.inc"
+#include "worlds/electron/Jura-Medium.ttf.inc"
 };
 const unsigned char FONT_SANS[] = {
-#include "universes/electron/Jura-Light.ttf.inc"
+#include "worlds/electron/Jura-Light.ttf.inc"
 };
 
 namespace sh = electron_shaders;
@@ -112,7 +112,7 @@ constexpr int MAX_GRAINS = 1400;
 // GL
 // =====================================================================================================
 
-bool ElectronUniverse::init(int width, int height) {
+bool ElectronWorld::init(int width, int height) {
     progGround_ = compile(ugl::FULLSCREEN_VS, sh::GROUND_FS, "electron ground");
     progSprite_ = compile(sh::SPRITE_VS, sh::SPRITE_FS, "electron sprites");
     progShape_ = compile(sh::SHAPE_VS, sh::SHAPE_FS, "electron shapes");
@@ -150,14 +150,14 @@ bool ElectronUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-ElectronUniverse::~ElectronUniverse() {
+ElectronWorld::~ElectronWorld() {
     for (GLuint p : {progGround_, progSprite_, progVeil_, progShape_}) glDeleteProgram(p);
     for (GLuint v : {spriteVao_, shapeVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, spriteVbo_, shapeVbo_}) glDeleteBuffers(1, &b);
     if (pherTex_) glDeleteTextures(1, &pherTex_);
 }
 
-void ElectronUniverse::resize(int width, int height) {
+void ElectronWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -199,7 +199,7 @@ void ElectronUniverse::resize(int width, int height) {
 // Song, staging, events
 // =====================================================================================================
 
-void ElectronUniverse::setSong(const SongLook& t, float seconds) {
+void ElectronWorld::setSong(const SongLook& t, float seconds) {
     int v = 0;
     if (t.variant >= 0) {
         v = t.variant % VARIANT_COUNT;
@@ -217,7 +217,7 @@ void ElectronUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) warm_ = false;
 }
 
-void ElectronUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void ElectronWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level_ = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -226,17 +226,17 @@ void ElectronUniverse::setLevel(int level, float energy, float seconds, float im
 }
 
 // The drop's first downbeat: the charges pour out of both terminals (if it lands in a DROP section; see simulate).
-void ElectronUniverse::drop(float strength) { hit_ = std::max(hit_, saturate(strength)); }
+void ElectronWorld::drop(float strength) { hit_ = std::max(hit_, saturate(strength)); }
 
-void ElectronUniverse::refresh(float strength) {
+void ElectronWorld::refresh(float strength) {
     const int n = 4 + (int)(10 * saturate(strength));
     pour(0, n);
     pour(1, n);
 }
 
-vec2 ElectronUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 ElectronWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints ElectronUniverse::hints() const {
+TransitionHints ElectronWorld::hints() const {
     const Variant& V = VARIANTS[variant_];
     TransitionHints h;
     h.background = ugl::toLinear(hex(V.ground));
@@ -247,7 +247,7 @@ TransitionHints ElectronUniverse::hints() const {
     return h;
 }
 
-vec3 ElectronUniverse::pieceColor(int type) const {
+vec3 ElectronWorld::pieceColor(int type) const {
     const Variant& V = VARIANTS[variant_];
     type = std::clamp(type, 0, 6);
     return hex(V.piece[type]); // (the same in a DROP)
@@ -255,7 +255,7 @@ vec3 ElectronUniverse::pieceColor(int type) const {
 
 // Loose grains of a cube: thrown out mostly sideways, along the row (the ones that land outside the well stay there
 // for the ants; inside the well they melt away at once).
-void ElectronUniverse::burst(float x, float y, int type, int n, float speedK, bool quadClear) {
+void ElectronWorld::burst(float x, float y, int type, int n, float speedK, bool quadClear) {
     const vec3 c = pieceColor(type);
     for (int k = 0; k < n && (int)grains_.size() < MAX_GRAINS; k++) {
         Grain g;
@@ -275,7 +275,7 @@ void ElectronUniverse::burst(float x, float y, int type, int n, float speedK, bo
 }
 
 // Sparks thrown from a point, mostly along dir (fast, short-lived, slowed by drag), with a flash where they start.
-void ElectronUniverse::sparks(vec2 at, vec2 dir, const vec3& col, int n, float speed, float spread, float flash) {
+void ElectronWorld::sparks(vec2 at, vec2 dir, const vec3& col, int n, float speed, float spread, float flash) {
     const float base = std::atan2(dir.y, dir.x);
     for (int k = 0; k < n && (int)sparks_.size() < MAX_SPARKS; k++) {
         Spark s;
@@ -290,7 +290,7 @@ void ElectronUniverse::sparks(vec2 at, vec2 dir, const vec3& col, int n, float s
     if (flash > 0.f && (int)flashes_.size() < 64) flashes_.push_back({at, col, 0.f, 0.12f + 0.05f * flash, 0.16f + 0.14f * flash});
 }
 
-void ElectronUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void ElectronWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::HardDrop:
@@ -392,7 +392,7 @@ void ElectronUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // The colony
 // =====================================================================================================
 
-bool ElectronUniverse::sugarAt(vec2 p, float half, int* gx, int* gy) const {
+bool ElectronWorld::sugarAt(vec2 p, float half, int* gx, int* gy) const {
     const int cx = (int)std::floor(p.x + 5.f), cy = (int)std::floor(12.f - p.y); // the cell under p
     for (int y = cy - 1; y <= cy + 1; y++) {
         if (y < Game::HIDDEN || y >= Game::H) continue;
@@ -409,7 +409,7 @@ bool ElectronUniverse::sugarAt(vec2 p, float half, int* gx, int* gy) const {
     return false;
 }
 
-bool ElectronUniverse::blocked(vec2 p) const {
+bool ElectronWorld::blocked(vec2 p) const {
     const float x0 = viewC_.x - viewH_.x + 0.15f, x1 = viewC_.x + viewH_.x - 0.15f;
     const float y0 = viewC_.y - viewH_.y + 0.15f, y1 = viewC_.y + viewH_.y - 0.15f;
     if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) {
@@ -431,7 +431,7 @@ bool ElectronUniverse::blocked(vec2 p) const {
     return sugarAt(p, 0.56f);
 }
 
-float ElectronUniverse::pher(const std::vector<float>& f, vec2 p) const {
+float ElectronWorld::pher(const std::vector<float>& f, vec2 p) const {
     const float fx = (p.x - g0_.x) / CELL - 0.5f, fy = (p.y - g0_.y) / CELL - 0.5f;
     const int ix = (int)std::floor(fx), iy = (int)std::floor(fy);
     if (ix < 0 || iy < 0 || ix + 1 >= gw_ || iy + 1 >= gh_) return 0.f;
@@ -441,7 +441,7 @@ float ElectronUniverse::pher(const std::vector<float>& f, vec2 p) const {
     return lerpf(lerpf(r0[0], r0[1], tx), lerpf(r1[0], r1[1], tx), ty);
 }
 
-void ElectronUniverse::deposit(std::vector<float>& f, vec2 p, float amount) {
+void ElectronWorld::deposit(std::vector<float>& f, vec2 p, float amount) {
     const float fx = (p.x - g0_.x) / CELL - 0.5f, fy = (p.y - g0_.y) / CELL - 0.5f;
     const int ix = (int)std::floor(fx), iy = (int)std::floor(fy);
     if (ix < 0 || iy < 0 || ix + 1 >= gw_ || iy + 1 >= gh_) return;
@@ -454,7 +454,7 @@ void ElectronUniverse::deposit(std::vector<float>& f, vec2 p, float amount) {
     r1[1] = std::min(3.f, r1[1] + amount * tx * ty);
 }
 
-void ElectronUniverse::wear(vec2 p, float amount) {
+void ElectronWorld::wear(vec2 p, float amount) {
     const float fx = (p.x - t0_.x) / TCELL - 0.5f, fy = (p.y - t0_.y) / TCELL - 0.5f;
     const int ix = (int)std::floor(fx), iy = (int)std::floor(fy);
     if (ix < 0 || iy < 0 || ix + 1 >= tw_ || iy + 1 >= th_) return;
@@ -469,7 +469,7 @@ void ElectronUniverse::wear(vec2 p, float amount) {
 
 // A new ant leaves the nest in a random direction. A recruit (called out by a forager that brought sugar home)
 // follows trails faithfully; a wanderer explores, half-heeding what it smells.
-void ElectronUniverse::spawn(int nest, bool recruit) {
+void ElectronWorld::spawn(int nest, bool recruit) {
     Ant a;
     const vec2 c = nest_[nest];
     const float toward = nest == 0 ? 0.f : PI;
@@ -485,7 +485,7 @@ void ElectronUniverse::spawn(int nest, bool recruit) {
     ants_.push_back(a);
 }
 
-void ElectronUniverse::syncCells(const Game& game) {
+void ElectronWorld::syncCells(const Game& game) {
     float top = -10.f;
     int appeared = 0;
     for (int y = 0; y < Game::H; y++)
@@ -512,7 +512,7 @@ void ElectronUniverse::syncCells(const Game& game) {
 // Searching ants lay "home" pheromone and climb the "food" one; ants carrying a crumb lay "food" pheromone (weaker
 // the further they have walked from the sugar) and climb the "home" one, helped by their sense of the nest's
 // direction. Both fields diffuse and evaporate, so the trails that are walked most (the shorter ones) win.
-void ElectronUniverse::stepAnts(float dt, float speedK, float explore, float layK) {
+void ElectronWorld::stepAnts(float dt, float speedK, float explore, float layK) {
     const float sense = 0.5f, sideA = 0.55f;
     const float nestIn = nestR_ * 0.6f;
     for (size_t i = 0; i < ants_.size(); i++) {
@@ -726,7 +726,7 @@ void ElectronUniverse::stepAnts(float dt, float speedK, float explore, float lay
 }
 
 // The fields spread a little and fade.
-void ElectronUniverse::relax(std::vector<float>& f, float tau, float dt) {
+void ElectronWorld::relax(std::vector<float>& f, float tau, float dt) {
     const float ke = std::exp(-dt / tau);
     const float kd = 0.5f * (1.f - std::exp(-dt * 2.f));
     tmp_.resize(f.size());
@@ -740,7 +740,7 @@ void ElectronUniverse::relax(std::vector<float>& f, float tau, float dt) {
     f.swap(tmp_);
 }
 
-void ElectronUniverse::simulate(const Game& game, float wdt, float dt, const MusicState& music) {
+void ElectronWorld::simulate(const Game& game, float wdt, float dt, const MusicState& music) {
     (void)game;
     (void)dt;
     // the staging: a DROP section alone floods the circuit (a chorus stays a busy circuit, the level below)
@@ -834,7 +834,7 @@ void ElectronUniverse::simulate(const Game& game, float wdt, float dt, const Mus
     for (float& v : trace_) v *= kt;
 }
 
-void ElectronUniverse::warmUp(const Game& game, bool bare) {
+void ElectronWorld::warmUp(const Game& game, bool bare) {
     // the colony has been there a while: its trails already lead to the stack
     MusicState quiet;
     if (!bare) syncCells(game);
@@ -849,7 +849,7 @@ void ElectronUniverse::warmUp(const Game& game, bool bare) {
 // =====================================================================================================
 
 // The panels under the HUD text (the text itself: hudLine, lettered by the host).
-void ElectronUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void ElectronWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     const Variant& V = VARIANTS[variant_];
     std::vector<float> v;
@@ -871,7 +871,7 @@ void ElectronUniverse::drawPanels(const std::vector<HudRect>& panels) {
 // The HUD as an instrument panel: Jura Medium for the song, the section and the celebrations, small spaced capitals
 // of Jura Light for the labels, light numbers; each line on a halo of the substrate's own color. The inks turn to
 // the bridge's, and the lines dim with the world under the veil (startup, pause, game over).
-void ElectronUniverse::hudLine(const HudText& h, text::Line& out) {
+void ElectronWorld::hudLine(const HudText& h, text::Line& out) {
     const Variant& V = VARIANTS[variant_];
     text::Font* medium = text::font(FONT_SERIF);
     text::Font* light = text::font(FONT_SANS);
@@ -887,9 +887,9 @@ void ElectronUniverse::hudLine(const HudText& h, text::Line& out) {
         if (f == medium) bias = 0.04f;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.3f, vsz = base * 0.62f, a = 0.35f + h.alpha * 1.6f;
         put(medium, text::upper(name), sz, sz * 0.22f, inkC, a, -base * 0.06f);
         if (!var.empty()) {
@@ -930,18 +930,18 @@ void ElectronUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void ElectronUniverse::cube(std::vector<Sprite>& out, float x, float y, float scale, const vec3& col, float alpha, float nib,
+void ElectronWorld::cube(std::vector<Sprite>& out, float x, float y, float scale, const vec3& col, float alpha, float nib,
                         float seed, float glint, bool ghost, float crumbled) {
     const float h = 0.5f * scale;
     out.push_back({{x, y, h, h}, {0.f, 0.f, seed, alpha}, {col.x, col.y, col.z, nib}, {CUBE * scale, glint, ghost ? 1.f : 0.f, crumbled}});
 }
 
-void ElectronUniverse::shadow(std::vector<Sprite>& out, float x, float y, float half, float blur, float alpha) {
+void ElectronWorld::shadow(std::vector<Sprite>& out, float x, float y, float half, float blur, float alpha) {
     const float h = half + blur * 1.5f;
     out.push_back({{x, y, h, h}, {0.f, 1.f, 0.f, alpha}, {0.f, 0.f, 0.f, 0.f}, {half, blur, 0.f, 0.f}});
 }
 
-void ElectronUniverse::drawSprites(const std::vector<Sprite>& v) {
+void ElectronWorld::drawSprites(const std::vector<Sprite>& v) {
     if (v.empty()) return;
     glBindVertexArray(spriteVao_);
     glBindBuffer(GL_ARRAY_BUFFER, spriteVbo_);
@@ -949,7 +949,7 @@ void ElectronUniverse::drawSprites(const std::vector<Sprite>& v) {
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)v.size());
 }
 
-void ElectronUniverse::render(const Frame& f, GLuint fbo) {
+void ElectronWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1234,10 +1234,10 @@ void ElectronUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_electron() {
-    static const UniverseEntry e{
+const WorldEntry& world_electron() {
+    static const WorldEntry e{
         "ELECTRON", "bare silicon dies on a dark substrate, and charges wiring themselves to them",
-        [] { return std::unique_ptr<Universe>(new ElectronUniverse()); },
+        [] { return std::unique_ptr<World>(new ElectronWorld()); },
         // busy, lively songs suit the circuit a little better
         [](const SongLook& l) { return 0.8f + 0.3f * l.density; },
         [] {

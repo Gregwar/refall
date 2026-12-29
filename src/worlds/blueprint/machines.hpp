@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-#include "universes/blueprint/solid.hpp"
+#include "worlds/blueprint/solid.hpp"
 
 namespace blueprint {
 

@@ -108,9 +108,9 @@ struct Options {
     float clipAt = -1.f; // the clip's moment (song seconds), the first drop when < 0
     bool clipBreak = false; // --clip-break: the clip spans the break after the first song
     std::string analysisPath; // --analysis: write the first song's beat grid, structure and scene plan as JSON, then exit
-    std::string universe;   // forced universe "NAME" or "NAME:VARIANT" (as shown in the corner), "" = picked per song
-    bool universeOnPeak = false; // also change universe when a long song rises into a peak
-    std::string toUniverse, transition; // --transition-shots: the universe changed to, the transition forced
+    std::string world;   // forced world "NAME" or "NAME:VARIANT" (as shown in the corner), "" = picked per song
+    bool worldOnPeak = false; // also change world when a long song rises into a peak
+    std::string toWorld, transition; // --transition-shots: the world changed to, the transition forced
     std::string transitionShots; int transitionShotCount = 8;
     std::string reviewPath; // --review-shot: one snapshot of a song scene with a filled board, then exit
     int reviewLevel = -1;   // scene level to show (0 calm, 1 mid, 2 peak), -1 any
@@ -123,7 +123,7 @@ struct Options {
     int difficulty = DIFF_HARD; bool difficultyGiven = false;
     int level = 1; bool levelGiven = false; // --level: free play's starting level
     int mode = FREE_CONTINUOUS; bool modeGiven = false; // --mode: free play's
-    std::string universes;     // --universes A,B: free play in these alone
+    std::string worlds;        // --worlds A,B: free play in these alone
     std::string runClip;       // --clip with --mode 40 or garbage: the whole run
     float speedMul = 1.f;      // free play's gravity multiplier (--difficulty: HARD 1, or a number)
     std::string stage;         // a Voyage run straight away: --zone Z[:K], or "L<n>" for --voyage-level n
@@ -135,7 +135,7 @@ struct Options {
     bool menuDemo = false;
     std::string menuDemoKind; // --menu-demo start, middle, late: how far the Voyage went; normal-done: all of it cleared on NORMAL, some on EASY, none on HARD
     bool menuMusic = true;     // --no-menu-music: the menu stays silent (no music bed)
-    // refall-voyage-viewer: a campaign reviewed (its songs in their universes, the computer playing), from a song
+    // refall-voyage-viewer: a campaign reviewed (its songs in their worlds, the computer playing), from a song
     bool viewer = false;
     int viewStage = 1, viewSong = 1;
     std::string viewShot;     // --shot: the viewer saved after --shot-after seconds of the first song, then exit
@@ -179,7 +179,7 @@ static std::vector<std::pair<double, std::string>> testList(const char* env) {
 }
 
 // Test hook: REFALL_WARMUP=S plays S seconds (default 12) before a shot or a clip, so that the board fills and a
-// universe that accumulates (FLUO's paint) has time to build up.
+// world that accumulates (FLUO's paint) has time to build up.
 // Test hook: REFALL_CLIP_VELOCITY / REFALL_CLIP_PACE given as "A:B" ramp from A to B over the song times of REFALL_CLIP_RAMP
 // ("T0:T1"); a single number is constant. (tools/demo.py: every shot of a continuous trailer at the same values.)
 static float clipRamp(const char* var, double songTime, float none) {
@@ -206,10 +206,10 @@ static void usage() {
         "  --fullscreen         start fullscreen\n"
         "  --size WxH           window size (default 1600x900)\n"
         "  --seed N             fixed run seed (default: random each run)\n"
-        "  --universe NAME[:VARIANT]  play every song in this universe (and variant), as shown in the bottom-left\n"
+        "  --world NAME[:VARIANT]  play every song in this world (and variant), as shown in the bottom-left\n"
         "                       corner (e.g. vector, vector:monarch, vector:1); T / Y moves on to the next one\n"
-        "  --list               print the universes and their variants, then exit\n"
-        "  --universe-on-peak   also change universe when a song rises into a peak after a minute in one universe\n"
+        "  --list               print the worlds and their variants, then exit\n"
+        "  --world-on-peak      also change world when a song rises into a peak after a minute in one world\n"
         "  --in-order           play songs in order (default: random order)\n"
         "  --air-announces      a trial: streaks of air round the screen announce a drop, instead of the glow round the well\n"
         "  --negative-well      a trial: the well and its blocks turn to their negative through the drops\n"
@@ -223,11 +223,11 @@ static void usage() {
         "  --shots PREFIX N     render N screenshots of different scenes then exit (testing)\n"
         "  --shot-time SEC      song position used for screenshots (default 25)\n"
         "  --phase-shots PREFIX one screenshot per phase of the first song, then exit (testing)\n"
-        "  --review-shot OUT.png  one screenshot of the first song's universe (random, or --universe), in a\n"
+        "  --review-shot OUT.png  one screenshot of the first song's world (random, or --world), in a\n"
         "                       random part of the song (of level --review-level 0|1|2), with a filled board;\n"
         "                       prints a [review] JSON line describing it, then exits (tools/scenereview.py)\n"
         "  --transition-shots PREFIX N  at --shot-time in the first song (with a filled board), changes from the\n"
-        "                       universe (--universe) to --to NAME[:VARIANT] (default: the next one) with --transition\n"
+        "                       world (--world) to --to NAME[:VARIANT] (default: the next one) with --transition\n"
         "                       NAME (default: picked), saves N frames across the transition, then exits (testing)\n"
         "  --clip OUT.mp4       record a video (with sound, needs ffmpeg) around the first drop of the first\n"
         "                       song, then exit; --clip-before / --clip-after SEC set the span (default 4 / 6),\n"
@@ -243,7 +243,7 @@ static void usage() {
         "  --40-lines, --garbage  a run of 40 LINES (also --40l) or of GARBAGE straight away, without the menu\n"
         "  --mode M             free play's mode: continuous, 40 (40 lines against the clock) or garbage (clean the well);\n"
         "                       with --clip (and no --clip-at), the whole run, the computer playing, to its end screen\n"
-        "  --universes A,B,...  free play in these universes alone\n"
+        "  --worlds A,B,...     free play in these worlds alone\n"
         "  --level N            free play's starting level (1..40, default 1; the menu picks the nearest of its steps)\n"
         "  --voyage-level N     a voyage run straight away, from its level N (1..60)\n"
         "  --zone Z[:K]         the same from zone Z (1..15), its level K (default 1); --stage too\n"
@@ -272,26 +272,26 @@ private:
     void writeAnalysis();
     int phaseLevel(int phase) const;
     float phaseEnergy(int phase) const;
-    int songUniverse(int* variant);
-    void changeUniverse(int index, int variant, transitions::Reason why, bool instant);
-    void doChangeUniverse(int index, int variant, transitions::Reason why, bool instant);
+    int songWorld(int* variant);
+    void changeWorld(int index, int variant, transitions::Reason why, bool instant);
+    void doChangeWorld(int index, int variant, transitions::Reason why, bool instant);
     bool loadsApart(int index) const;
     void rehearse(int index, int variant);
     void startPace(int index, bool instant);
     void endPace();
     std::vector<int> rehearsedLast_; // (the oldest first)
-    std::set<std::pair<int, int>> rehearsed_; // the universes (and variants) played through since the start
-    // The web (and the Xbox, whose driver takes seconds over a heavy shader's first draw): a universe's start (its shaders compiled and linked, its meshes built) stalls the page, and the
+    std::set<std::pair<int, int>> rehearsed_; // the worlds (and variants) played through since the start
+    // The web (and the Xbox, whose driver takes seconds over a heavy shader's first draw): a world's start (its shaders compiled and linked, its meshes built) stalls the page, and the
     // browser, short of audio blocks, repeats the song's last one. So a change waits: the song fades out and a
-    // LOADING hint is shown (a page element, web::showLoading; that frame returned to the browser), and once silent blocks have gone out the universe
-    // is made; then the song comes back where it was. Not for a universe this device has made quickly before.
-    struct PendingUniverse { int index = -1, variant = -1; transitions::Reason why{}; bool instant = false; double since = 0; int frames = 0; };
-    PendingUniverse pendingUniverse_;
-    std::map<int, double> universeMs_; // how long each universe took to make here (ms)
-    void runPendingUniverse();
+    // LOADING hint is shown (a page element, web::showLoading; that frame returned to the browser), and once silent blocks have gone out the world
+    // is made; then the song comes back where it was. Not for a world this device has made quickly before.
+    struct PendingWorld { int index = -1, variant = -1; transitions::Reason why{}; bool instant = false; double since = 0; int frames = 0; };
+    PendingWorld pendingWorld_;
+    std::map<int, double> worldMs_; // how long each world took to make here (ms)
+    void runPendingWorld();
     double firstDropTime() const;
     void printScene() const;
-    std::string universeSpec() const; // "VECTOR:MONARCH": --universe gives it back
+    std::string worldSpec() const; // "VECTOR:MONARCH": --world gives it back
     void handleEvents();
     void updateGravity(double songTime, float dt);
     void autoplay(float dt);
@@ -401,10 +401,10 @@ private:
     // free play from the menu: what to play again, and the best score of each difficulty since the game was started
     Menu::Choice lastFree_;
     int freeBest_[DIFF_COUNT] = {};
-    // free play's modes (freemodes.hpp): the run, the save slot's records, the universes it may play in (empty: all)
+    // free play's modes (freemodes.hpp): the run, the save slot's records, the worlds it may play in (empty: all)
     freemodes::Run freeRun_;
     freemodes::Records records_;
-    std::vector<char> universesOn_;
+    std::vector<char> worldsOn_;
     GoalLine goalLine_;
     RunClip runClip_;
     float clipTail_ = 0;
@@ -433,7 +433,7 @@ private:
     // The break between songs: a little before a song ends the game freezes and the word CLEARED takes the screen, down to
     // black (clearedword.hpp); as the player goes on to the next song, or over a game lost, the game fades away with its HUD, the
     // world stays alone a moment, then fades to black; the next song starts on the black with its title and
-    // universe lettered big in the middle, which then shrink into their corners as the new world fades in; the
+    // world lettered big in the middle, which then shrink into their corners as it fades in; the
     // game comes back last, its falling piece back at the top. REFALL_NO_BREAK=1 goes back to the transitions.
     enum BreakStage { BREAK_OFF, BREAK_OUT, BREAK_IN } break_ = BREAK_OFF;
     float breakT_ = 0;         // seconds into the stage
@@ -443,7 +443,7 @@ private:
     // A song without an intro waits silent through its title card and starts with the game (see startTrack).
     bool songHeld_ = false;
     bool songHasIntro() const;
-    Game blank_;               // what the universes draw while the game is hidden
+    Game blank_;               // what the worlds draw while the game is hidden
     // the outro starts this long before the song's end (REFALL_OUT_LEAD=SECONDS: earlier or later, for demo videos)
     // The outro starts on a piece landing, so the game never fades out mid-fall: from OUT_EARLY s before outLead() to
     // OUT_LATE s after it the first lock starts it, and at the window's end it starts anyway.
@@ -547,7 +547,7 @@ private:
         web::endFrame(); // (the browser shows the canvas once frame() returns, and calls it again at its next frame)
 #else
         if (held_) { glfwWaitEventsTimeout(1.0 / 30.0); return; }
-        if (pendingUniverse_.index >= 0) { // LOADING, top right, while the universe is made
+        if (pendingWorld_.index >= 0) { // LOADING, top right, while the world is made
             int sw = 0, sh = 0;
             fbSize(sw, sh);
             static TitleCard card;
@@ -572,7 +572,7 @@ private:
 #endif
     }
 #ifndef REFALL_WEB
-    bool inPlay() const { return mode_ != MODE_MENU && track_ && break_ == BREAK_OFF && !paused_ && pendingUniverse_.index < 0 && trackAge_ > 0.5f; }
+    bool inPlay() const { return mode_ != MODE_MENU && track_ && break_ == BREAK_OFF && !paused_ && pendingWorld_.index < 0 && trackAge_ > 0.5f; }
     FramePace framePace_;
     WorldPace worldPace_;
     bool paced() const { return testVsync() > 0.0 || (win_ && !offline_ && !runClip_.on()); } // (offline renders: always at their best)
@@ -593,10 +593,10 @@ private:
     uint64_t sceneCounter_ = 0;
     int songSerial_ = 0; // (each song played: the web's adaptive resolution starts again at its best)
     std::shared_ptr<Track> track_, nextTrack_;
-    SongLook look_;              // the song's inputs to universes
-    int forcedUniverse_ = -1, forcedVariant_ = -1;
-    float universeAge_ = 0;      // seconds in the current universe
-    std::vector<int> recentUniverses_; // the last universes played, oldest first (left out of the next picks)
+    SongLook look_;              // the song's inputs to worlds
+    int forcedWorld_ = -1, forcedVariant_ = -1;
+    float worldAge_ = 0;      // seconds in the current world
+    std::vector<int> recentWorlds_; // the last worlds played, oldest first (left out of the next picks)
     // Song phases: detected sections, with long sections split into sub-phases so the scene keeps evolving.
     SongPlan plan_;
     int lastPhase_ = 0;
@@ -629,7 +629,7 @@ private:
     bool offline_ = false; // shots and clips: the song runs on simSongTime_, not on the audio's clock
     // The song reached its end: by the audio's clock when playing, by the simulated song time offline (a slow
     // offline render must not run past the song's real length and start the next one).
-    // Test hook: REFALL_TEST_SONG_CUT=S ends each song after S seconds (with REFALL_SCENE_LINES, a universe's whole
+    // Test hook: REFALL_TEST_SONG_CUT=S ends each song after S seconds (with REFALL_SCENE_LINES, a world's whole
     // growth and the transitions to the next ones in a few minutes: the web's frame times measured along a stage).
     bool songFinished() const {
         static const double cut = std::getenv("REFALL_TEST_SONG_CUT") ? std::atof(std::getenv("REFALL_TEST_SONG_CUT")) : 0.0;
@@ -642,7 +642,7 @@ private:
     // Slow-motion bonus: nothing falls, whatever the velocity, while the music keeps its speed (only a short tape bend
     // marks the start and the end).
     static constexpr float BONUS_GAME_SPEED = 0.25f;
-    static constexpr float TRANSITION_GAME_SPEED = 0.25f; // gravity during a change of universe
+    static constexpr float TRANSITION_GAME_SPEED = 0.25f; // gravity during a change of world
     double rowAcc_ = 0, lastGravityTime_ = -1; // gravity rows accumulated, song time at the last update
     static constexpr float GRAVITY_BPM = 130.f; // the tempo gravity counts its beats in, whatever the song's
     float gameRate_ = 1.f; // gravity speed in real time (eased)
@@ -663,7 +663,7 @@ private:
     void pickReviewTime();
     void printReview() const;
     // ---- refall-voyage-viewer: the campaign's songs in a row (VoyageViewer's indices), each at its velocity in its
-    // universe, the computer playing; the overlay jumps from song to song and seeks.
+    // world, the computer playing; the overlay jumps from song to song and seeks.
     bool viewer_ = false;
     std::unique_ptr<VoyageViewer> vv_;
     int viewCur_ = -1, viewWant_ = -1; // the song playing, the one jumped to (still loading)
@@ -681,7 +681,7 @@ void App::startTrack(std::shared_ptr<Track> t) {
     bool first = !track_;
     endPace();
     track_ = std::move(t);
-    if (dropSeg_ >= 0) { // the song before ended on a DROP: over with it, before the next one's universe is made
+    if (dropSeg_ >= 0) { // the song before ended on a DROP: over with it, before the next one's world is made
         R_.dropEnd();
         dropSeg_ = -1;
     }
@@ -723,27 +723,27 @@ void App::startTrack(std::shared_ptr<Track> t) {
         std::printf("[app] song %d:%02d: a progression scene completes in %.0f lines (%.0f lines/min on %s)\n", sec / 60,
                     sec % 60, sceneLinesFor(look_), linesPerMinute(look_.difficulty), difficultyName(look_.difficulty));
     }
-    // Each song gets its universe (picked from its footprint, never the same twice in a row), swept in with a
-    // transition on the beat; a universe alone (forced) follows itself, made anew: what grew with a song goes with it.
-    // The universe shown while the first song loaded stays (the game doesn't jump to another world as the music starts).
+    // Each song gets its world (picked from its footprint, never the same twice in a row), swept in with a
+    // transition on the beat; a world alone (forced) follows itself, made anew: what grew with a song goes with it.
+    // The world shown while the first song loaded stays (the game doesn't jump to another one as the music starts).
     int variant = -1;
     const bool offline = !opt_.shotPrefix.empty() || !opt_.clipPath.empty();
     const bool keep = first && !offline && opt_.reviewPath.empty() && !viewer_;
-    // Test hook: REFALL_TEST_FROM=NAME plays the first song in that universe, the next ones in --universe's: a stack met
+    // Test hook: REFALL_TEST_FROM=NAME plays the first song in that world, the next ones in --world's: a stack met
     // on the way in, next to one built there, must show the same pieces (tools/entrycheck.py)
     if (const char* from = first ? std::getenv("REFALL_TEST_FROM") : nullptr) {
         int fv = -1;
-        const int fu = universes::parse(from, &fv);
-        if (fu >= 0) doChangeUniverse(fu, fv, transitions::SONG_CHANGE, true);
+        const int fu = worlds::parse(from, &fv);
+        if (fu >= 0) doChangeWorld(fu, fv, transitions::SONG_CHANGE, true);
     }
-    const int u = keep ? R_.universe() : songUniverse(&variant);
+    const int u = keep ? R_.world() : songWorld(&variant);
     if (keep) variant = forcedVariant_ >= 0 ? forcedVariant_ : R_.variant();
-    if (keep && u == R_.universe()) {
+    if (keep && u == R_.world()) {
         look_.variant = variant;
         R_.setSong(look_, 1.5f);
         R_.setLevel(phaseLevel(lastPhase_), phaseEnergy(lastPhase_), 1.5f, 0.f);
     } else {
-        changeUniverse(u, variant, transitions::SONG_CHANGE, offline || break_ != BREAK_OFF);
+        changeWorld(u, variant, transitions::SONG_CHANGE, offline || break_ != BREAK_OFF);
     }
     sceneNameTimer_ = 8.f;
     printScene();
@@ -794,29 +794,29 @@ bool App::songHasIntro() const {
     return intro;
 }
 
-// The universe for the current song: the forced one, else one picked from the song's footprint.
-int App::songUniverse(int* variant) {
+// The world for the current song: the forced one, else one picked from the song's footprint.
+int App::songWorld(int* variant) {
     *variant = forcedVariant_;
-    if (forcedUniverse_ >= 0) return forcedUniverse_;
-    return universes::pick(look_, look_.seed, R_.universe(), recentUniverses_, mode_ == MODE_FREE ? universesOn_ : std::vector<char>{});
+    if (forcedWorld_ >= 0) return forcedWorld_;
+    return worlds::pick(look_, look_.seed, R_.world(), recentWorlds_, mode_ == MODE_FREE ? worldsOn_ : std::vector<char>{});
 }
 
-// Whether a change of universe waits for the song to be held, under LOADING: always on the web, and on the Xbox, whose
+// Whether a change of world waits for the song to be held, under LOADING: always on the web, and on the Xbox, whose
 // drivers take seconds over its programs; elsewhere where they are not built yet (this machine's first time in it), or on a machine
 // with little to spare. A machine that has made it before changes at once.
 bool App::loadsApart(int index) const {
 #if defined(REFALL_WEB) || defined(REFALL_XBOX)
     // (the first one too: made at once, its programs were built by the GPU while its song started)
-    const auto known = universeMs_.find(index);
-    return known == universeMs_.end() || known->second > 40.0;
+    const auto known = worldMs_.find(index);
+    return known == worldMs_.end() || known->second > 40.0;
 #else
-    return paced() && !rehearsed_.count({index, -1}) && (gfx::light() || !worldPace_.prepared(universes::entry(index).name));
+    return paced() && !rehearsed_.count({index, -1}) && (gfx::light() || !worldPace_.prepared(worlds::entry(index).name));
 #endif
 }
 
-void App::changeUniverse(int index, int variant, transitions::Reason why, bool instant) {
+void App::changeWorld(int index, int variant, transitions::Reason why, bool instant) {
     if (loadsApart(index)) {
-        pendingUniverse_ = {index, variant, why, instant, clock(), 0};
+        pendingWorld_ = {index, variant, why, instant, clock(), 0};
         audio_.setHeld(true);
 #ifdef REFALL_WEB
         web::showLoading(true); // (elsewhere: written by swap())
@@ -824,24 +824,24 @@ void App::changeUniverse(int index, int variant, transitions::Reason why, bool i
         return;
     }
     const double t0 = clock();
-    doChangeUniverse(index, variant, why, instant);
+    doChangeWorld(index, variant, why, instant);
     ugl::settlePrograms();
-    universeMs_[index] = (clock() - t0) * 1000.0;
+    worldMs_[index] = (clock() - t0) * 1000.0;
 }
 
-// A pending universe change: made once the frame with the LOADING hint has gone to the browser and the song's fade
+// A pending world change: made once the frame with the LOADING hint has gone to the browser and the song's fade
 // has reached the speakers as silence (or after a quarter of a second, the audio stuck or blocked).
-void App::runPendingUniverse() {
-    PendingUniverse& p = pendingUniverse_;
+void App::runPendingWorld() {
+    PendingWorld& p = pendingWorld_;
     if (p.index < 0) return;
     if (++p.frames < 2 || (!audio_.heldSilent() && clock() - p.since < 0.25)) return;
-    const PendingUniverse go = p;
+    const PendingWorld go = p;
     p.index = -1;
 #ifndef REFALL_WEB
     rehearse(go.index, go.variant);
 #endif
     const double t0 = clock();
-    doChangeUniverse(go.index, go.variant, go.why, go.instant);
+    doChangeWorld(go.index, go.variant, go.why, go.instant);
     ugl::settlePrograms();
     const double t1 = clock();
     // (drawn once as in play and as in a break: its programs built again by the driver for those targets now, not at
@@ -853,8 +853,8 @@ void App::runPendingUniverse() {
     glFinish();
     const double ms = (clock() - t0) * 1000.0;
     std::printf("[app] its making %.0f ms, its first drawing %.0f ms, the GPU %.0f ms\n", (t1 - t0) * 1000.0, (t2 - t1) * 1000.0, (clock() - t2) * 1000.0);
-    universeMs_[go.index] = ms;
-    std::printf("[app] universe made in %.0f ms (the song held %.0f ms)\n", ms, (clock() - go.since) * 1000.0);
+    worldMs_[go.index] = ms;
+    std::printf("[app] world made in %.0f ms (the song held %.0f ms)\n", ms, (clock() - go.since) * 1000.0);
     audio_.setHeld(false);
 #ifdef REFALL_WEB
     web::showLoading(false);
@@ -866,14 +866,14 @@ void App::runPendingUniverse() {
 // A level is over (or the first one starts): what its frames took.
 void App::endPace() {
 #ifndef REFALL_WEB
-    if (R_.universe() >= 0 && trackAge_ > 20.f) worldPace_.songEnded(universes::entry(R_.universe()).name, framePace_);
+    if (R_.world() >= 0 && trackAge_ > 20.f) worldPace_.songEnded(worlds::entry(R_.world()).name, framePace_);
     framePace_.begin();
 #endif
 }
 
 #ifndef REFALL_WEB
-// A universe about to be made for the first time is played through beforehand, unseen (Renderer::rehearse), so that its
-// drop finds its programs ready. (REFALL_REHEARSE=0: never; =1: before each universe, offline renders too, to check it
+// A world about to be made for the first time is played through beforehand, unseen (Renderer::rehearse), so that its
+// drop finds its programs ready. (REFALL_REHEARSE=0: never; =1: before each world, offline renders too, to check it
 // with REFALL_DRAW_KEYS)
 void App::rehearse(int index, int variant) {
     static const char* v = std::getenv("REFALL_REHEARSE");
@@ -887,34 +887,34 @@ void App::rehearse(int index, int variant) {
         const int old = rehearsedLast_.front();
         rehearsedLast_.erase(rehearsedLast_.begin());
         for (auto it = rehearsed_.begin(); it != rehearsed_.end();) it = it->first == old ? rehearsed_.erase(it) : std::next(it);
-        universeMs_.erase(old);
+        worldMs_.erase(old);
     }
     ugl::keepPrograms();
     SongLook l = look_;
     l.variant = variant;
     startPace(index, true);
     gpuprofile::rehearsing(true);
-    R_.rehearse(index, l, runTime_, R_.worldScale());
+    R_.rehearse(index, l, runTime_, R_.sceneScale());
     gpuprofile::rehearsing(false);
-    worldPace_.setPrepared(universes::entry(index).name);
+    worldPace_.setPrepared(worlds::entry(index).name);
 }
 
-// The shares of the resolution a universe starts at (WorldPace), set before it is made.
+// The shares of the resolution a world starts at (WorldPace), set before it is made.
 void App::startPace(int index, bool instant) {
     static const float held = std::getenv("REFALL_WORLD_SCALE") ? (float)std::atof(std::getenv("REFALL_WORLD_SCALE")) : 0.f;
-    float world = held > 0.f ? held : 1.f, whole = 1.f;
+    float scene = held > 0.f ? held : 1.f, whole = 1.f;
     static const float heldWhole = std::getenv("REFALL_SHARE") ? (float)std::atof(std::getenv("REFALL_SHARE")) : 0.f; // (testing)
     if (held <= 0.f && paced() && gfx::resolution() <= 0.f) {
-        worldPace_.start(universes::entry(index).name, R_.scalable(index));
-        world = worldPace_.world;
+        worldPace_.start(worlds::entry(index).name, R_.scalable(index));
+        scene = worldPace_.scene;
         whole = worldPace_.whole;
-    } else if (gfx::resolution() > 0.f) world = gfx::resolution();
+    } else if (gfx::resolution() > 0.f) scene = gfx::resolution();
     R_.setShare(heldWhole > 0.f ? heldWhole : whole, !instant);
-    R_.setWorldScale(world);
+    R_.setSceneScale(scene);
 }
 #endif
 
-void App::doChangeUniverse(int index, int variant, transitions::Reason why, bool instant) {
+void App::doChangeWorld(int index, int variant, transitions::Reason why, bool instant) {
 #ifndef REFALL_WEB
     static const bool check = std::getenv("REFALL_REHEARSE") && std::getenv("REFALL_REHEARSE")[0] == '1';
     if (check) rehearse(index, variant);
@@ -922,54 +922,54 @@ void App::doChangeUniverse(int index, int variant, transitions::Reason why, bool
 #endif
     SongLook l = look_;
     l.variant = variant;
-    if (mode_ == MODE_FREE && variant < 0 && index == R_.universe()) l.avoidVariant = R_.variant(); // (free play's one universe on: another of its variants)
+    if (mode_ == MODE_FREE && variant < 0 && index == R_.world()) l.avoidVariant = R_.variant(); // (free play's one world on: another of its variants)
     if (track_) l.remaining = (float)std::max(0.0, track_->duration() - songTime_); // mid-song: the time left
     const int lv = phaseLevel(lastPhase_);
     const float en = phaseEnergy(lastPhase_);
-    universeAge_ = 0;
-    recentUniverses_.erase(std::remove(recentUniverses_.begin(), recentUniverses_.end(), index), recentUniverses_.end());
-    recentUniverses_.push_back(index);
-    if ((int)recentUniverses_.size() > universes::RECENT_UNIVERSES)
-        recentUniverses_.erase(recentUniverses_.begin());
+    worldAge_ = 0;
+    recentWorlds_.erase(std::remove(recentWorlds_.begin(), recentWorlds_.end(), index), recentWorlds_.end());
+    recentWorlds_.push_back(index);
+    if ((int)recentWorlds_.size() > worlds::RECENT_WORLDS)
+        recentWorlds_.erase(recentWorlds_.begin());
     if (instant) {
-        R_.setUniverse(index, l, lv, en);
+        R_.setWorld(index, l, lv, en);
         return;
     }
     Renderer::Change c;
     c.why = why;
-    R_.changeUniverse(index, l, lv, en, c);
+    R_.changeWorld(index, l, lv, en, c);
 }
 
-// T / Y: the next universe, with a transition. With --universe the universe stays locked: T moves on to its next
+// T / Y: the next world, with a transition. With --world the world stays locked: T moves on to its next
 // variant (or, with a forced variant, just a new seed) so its configurations can be tested one after the other.
 void App::newScene(bool instant) {
     sceneCounter_++;
     look_.seed = splitmix64(look_.seed ^ sceneCounter_);
-    if (forcedUniverse_ >= 0) {
+    if (forcedWorld_ >= 0) {
         int variant = forcedVariant_;
         if (variant < 0) {
-            const int n = std::max<int>(1, (int)universes::entry(forcedUniverse_).variants.size());
+            const int n = std::max<int>(1, (int)worlds::entry(forcedWorld_).variants.size());
             variant = (R_.variant() + 1) % n;
         }
-        changeUniverse(forcedUniverse_, variant, transitions::NEW_SCENE, instant);
+        changeWorld(forcedWorld_, variant, transitions::NEW_SCENE, instant);
     } else {
-        changeUniverse(universes::next(R_.universe(), false, mode_ == MODE_FREE ? universesOn_ : std::vector<char>{}), -1, transitions::NEW_SCENE, instant);
+        changeWorld(worlds::next(R_.world(), false, mode_ == MODE_FREE ? worldsOn_ : std::vector<char>{}), -1, transitions::NEW_SCENE, instant);
     }
     sceneNameTimer_ = 6.f;
     printScene();
 }
 
-std::string App::universeSpec() const {
-    const UniverseEntry& e = universes::entry(R_.universe());
+std::string App::worldSpec() const {
+    const WorldEntry& e = worlds::entry(R_.world());
     const int v = std::clamp(R_.variant(), 0, std::max(0, (int)e.variants.size() - 1));
     return std::string(e.name) + (e.variants.empty() ? "" : ":" + e.variants[v]);
 }
 
-// Prints the universe and the command line that shows it again (same universe and variant, same song).
+// Prints the world and the command line that shows it again (same world and variant, same song).
 void App::printScene() const {
-    const UniverseEntry& e = universes::entry(R_.universe());
-    std::printf("[app] universe: %s (%s)\n[app] same universe: refall --universe %s", R_.label().c_str(), e.blurb,
-                platform::quoteArg(universeSpec()).c_str());
+    const WorldEntry& e = worlds::entry(R_.world());
+    std::printf("[app] world: %s (%s)\n[app] same world: refall --world %s", R_.label().c_str(), e.blurb,
+                platform::quoteArg(worldSpec()).c_str());
     if (track_) std::printf(" %s", platform::quoteArg(track_->path).c_str());
     std::printf("\n");
 }
@@ -1020,7 +1020,7 @@ void App::printReview() const {
     std::printf("[review] {\"file\": %s, \"code\": %s, \"scene\": %s, \"song\": %s, \"title\": %s, \"time\": %.1f, "
                 "\"duration\": %.1f, \"level\": %d, \"phase\": %d, \"phases\": %d, \"energy\": %.2f, \"section\": %s, "
                 "\"bpm\": %.0f, \"levels\": %s, \"lines\": %d, \"scene_lines\": %.1f}\n",
-                jsonStr(opt_.reviewPath).c_str(), jsonStr(universeSpec()).c_str(), jsonStr(R_.label()).c_str(),
+                jsonStr(opt_.reviewPath).c_str(), jsonStr(worldSpec()).c_str(), jsonStr(R_.label()).c_str(),
                 jsonStr(track_->path).c_str(), jsonStr(track_->title).c_str(), t, track_->duration(), ph ? ph->level : 1,
                 ph ? plan_.phaseAt(t) : 0, (int)plan_.phases.size(), ph ? ph->energy : 0.f, jsonStr(section).c_str(),
                 an.fp.bpm, jsonStr([&] {
@@ -1150,7 +1150,7 @@ void App::updateGravity(double songTime, float dt) {
         const float k = smoothstepf(0.f, run_.velRamp, (float)songTime);
         game_.setFixedLevel(run_.velFrom + (run_.velTo - run_.velFrom) * k);
     }
-    // Gravity slows right down during a change of universe (the stack can be hard to read while two worlds
+    // Gravity slows right down during a change of world (the stack can be hard to read while two worlds
     // blend) and the slow-motion bonus (20G lets go meanwhile); it eases back over about a second.
     // 40 LINES: one slow fall all along, whatever the song does.
     const bool constant = !fallFollowsSong();
@@ -1311,7 +1311,7 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         b.play = 1.f - smoothstepf(bareAt, bareAt + 1.f, (float)songTime_);
         if (b.play < 1.f)
             for (const HudText& h : hud)
-                if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_UNIVERSE) b.bareHud.push_back(h);
+                if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_WORLD) b.bareHud.push_back(h);
     }
     // Test hook: REFALL_TEST_PHASES=T plays a scene's setup then its teardown around song time T, as a break would
     // (from black: the world alone, then the game for two seconds, then the game away and the world to black), for
@@ -1332,7 +1332,7 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         }
         if (b.play < 1.f)
             for (const HudText& h : hud)
-                if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_UNIVERSE) b.bareHud.push_back(h);
+                if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_WORLD) b.bareHud.push_back(h);
     }
     // A game over with a debrief to come: the game fades away, its board dissolved, the world left alone; the frame of a
     // run's end is the world as it is.
@@ -1397,11 +1397,11 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         b.setup = saturate((t - IN_SHRINK) / (IN_END - IN_SHRINK));
         const float bareA = smoothstepf(IN_WORLD - 0.6f, IN_WORLD + 0.2f, t);
         for (const HudText& h : hud)
-            if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_UNIVERSE) {
+            if (h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_WORLD) {
                 b.bareHud.push_back(h);
                 b.bareHud.back().alpha *= bareA;
             }
-        // The title card: big in the middle, then shrinking into the corners where the universe's HUD letters them.
+        // The title card: big in the middle, then shrinking into the corners where the world's HUD letters them.
         int w, h;
         fbSize(w, h);
         const float s = layout::hudScale(w, h), H = layout::areaH((float)h);
@@ -1436,9 +1436,9 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         un.x = lerpf(uLeftBig, 28.f * s, e);
         un.y = lerpf(H * 0.48f, h - 48.f * s - cornerFoot(h, s), e);
         un.alpha = a * lerpf(0.85f, 0.6f, e);
-        // the same card in the universe's own lettering (the host's above when it can't be captured)
+        // the same card in the world's own lettering (the host's above when it can't be captured)
         for (const HudText& h : hud)
-            if (h.role == HUD_TITLE || h.role == HUD_UNIVERSE) b.cardHud.push_back(h);
+            if (h.role == HUD_TITLE || h.role == HUD_WORLD) b.cardHud.push_back(h);
         b.cardId = sceneCounter_;
         b.cardShrink = e;
         b.cardAlpha = a;
@@ -1554,9 +1554,9 @@ std::vector<HudText> App::buildHud(float dt) {
         const Segment& sg = track_->analysis.segments[track_->analysis.segmentAt(songTime_)];
         hud.push_back({segmentName(sg.kind), 28 * s, h - 80.f * s - foot, 1.3f * s, 0.42f, true, false, HUD_SECTION});
     }
-    // The universe and its variant ("VECTOR · MONARCH").
+    // The world and its variant ("VECTOR · MONARCH").
     const float sceneA = 0.26f + 0.3f * smoothstepf(0, 2, sceneNameTimer_);
-    hud.push_back({R_.label(), 28 * s, h - 50.f * s - foot, 1.3f * s, sceneA, false, false, HUD_UNIVERSE});
+    hud.push_back({R_.label(), 28 * s, h - 50.f * s - foot, 1.3f * s, sceneA, false, false, HUD_WORLD});
 
     // Score panel under the hold slot, labels above previews.
     vec2 hold = R_.project(layout::HOLD_LABEL), next = R_.project(layout::NEXT_LABEL);
@@ -1719,7 +1719,7 @@ std::vector<HudText> App::buildHud(float dt) {
         else
             lines = {{"MOVE", "ARROWS"}, {"ROTATE", "UP / Z"}, {"HARD DROP", "SPACE"}, {"HOLD", "C"}, {"SLOW MOTION", "V"},
                      {"NEW SCENE", "T"}, {"NEXT SONG", "N"}, {"SEEK", "CTRL+SHIFT+ARROWS"}, {"FULLSCREEN", "F"}, {"PAUSE", "ESC"}};
-        if (mode_ == MODE_CAMPAIGN) // no skipping in a campaign, its universes are set
+        if (mode_ == MODE_CAMPAIGN) // no skipping in a campaign, its worlds are set
             lines.erase(std::remove_if(lines.begin(), lines.end(), [](const std::pair<const char*, const char*>& l) {
                 const std::string a = l.first;
                 return a == "NEXT SONG" || a == "SEEK" || a == "NEW SCENE"; }), lines.end());
@@ -1749,10 +1749,10 @@ std::vector<HudText> App::buildHud(float dt) {
             pauseRows_.push_back({w * 0.5f, y + 12.f * z});
         }
     }
-    // the viewer's overlay shows the song, its universe and its section: the corners' lines go while it shows
+    // the viewer's overlay shows the song, its world and its section: the corners' lines go while it shows
     if (viewer_ && vv_ && vv_->visible())
         hud.erase(std::remove_if(hud.begin(), hud.end(), [](const HudText& t) {
-            return t.role == HUD_TITLE || t.role == HUD_INFO || t.role == HUD_UNIVERSE || t.role == HUD_SECTION; }), hud.end());
+            return t.role == HUD_TITLE || t.role == HUD_INFO || t.role == HUD_WORLD || t.role == HUD_SECTION; }), hud.end());
     return hud;
 }
 
@@ -1925,7 +1925,7 @@ int App::run() {
 #else
     gfx::setGpuName((const char*)glGetString(GL_RENDERER));
 #endif
-    // The voyage viewer's universe snapshots are made on a worker thread with its own context (an instance's init can
+    // The voyage viewer's world snapshots are made on a worker thread with its own context (an instance's init can
     // take seconds): a hidden window's context, or a second EGL context when headless.
 #ifndef REFALL_WEB
     if (opt_.viewer) {
@@ -1967,16 +1967,16 @@ int App::run() {
 #endif
     menu_.setFreeDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     menu_.setFreeLevel(opt_.level);
-    if (!opt_.universes.empty()) { // (--universes)
-        std::vector<char> on((size_t)universes::count(), 0);
-        for (size_t a = 0; a < opt_.universes.size();) {
-            const size_t b = std::min(opt_.universes.find(',', a), opt_.universes.size());
-            if (const int u = universes::find(opt_.universes.substr(a, b - a)); u >= 0) on[(size_t)u] = 1;
-            else std::fprintf(stderr, "[app] unknown universe '%s'\n", opt_.universes.substr(a, b - a).c_str());
+    if (!opt_.worlds.empty()) { // (--worlds)
+        std::vector<char> on((size_t)worlds::count(), 0);
+        for (size_t a = 0; a < opt_.worlds.size();) {
+            const size_t b = std::min(opt_.worlds.find(',', a), opt_.worlds.size());
+            if (const int u = worlds::find(opt_.worlds.substr(a, b - a)); u >= 0) on[(size_t)u] = 1;
+            else std::fprintf(stderr, "[app] unknown world '%s'\n", opt_.worlds.substr(a, b - a).c_str());
             a = b + 1;
         }
-        if (std::count(on.begin(), on.end(), 1) > 0) menu_.setUniversesOn(on);
-        universesOn_ = menu_.universesOn();
+        if (std::count(on.begin(), on.end(), 1) > 0) menu_.setWorldsOn(on);
+        worldsOn_ = menu_.worldsOn();
     }
     if (opt_.modeGiven) menu_.setFreeMode(opt_.mode);
     menu_.setCampaignDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
@@ -2011,7 +2011,7 @@ int App::run() {
     lib_.setSampleRate(audio_.sampleRate());
     lib_.setShuffle(opt_.shuffle);
     menu_.init(&campaign_, &progress_);
-    if (Menu::Place pl; opt_.keptOptions && Menu::loadPlace(slots_.globalPlacePath(), pl)) { // (before any universe is made: it asks for GRAPHICS)
+    if (Menu::Place pl; opt_.keptOptions && Menu::loadPlace(slots_.globalPlacePath(), pl)) { // (before any world is made: it asks for GRAPHICS)
         menu_.restoreOptions(pl);
         gfx::set(menu_.graphics());
     }
@@ -2026,16 +2026,16 @@ int App::run() {
     blank_.makeBlank();
     breaks_ = !std::getenv("REFALL_NO_BREAK") && (!shotMode || clipMode) && !viewer_; // (the viewer goes straight from song to song)
     introAtStart_ = breaks_ && (!shotMode || std::getenv("REFALL_INTRO_TEST"));
-    // A universe while the first song loads (the forced one, else one picked from the run seed); the first song
+    // A world while the first song loads (the forced one, else one picked from the run seed); the first song
     // keeps it.
-    if (!opt_.universe.empty()) {
-        forcedUniverse_ = universes::parse(opt_.universe, &forcedVariant_);
+    if (!opt_.world.empty()) {
+        forcedWorld_ = worlds::parse(opt_.world, &forcedVariant_);
     }
     if (viewer_ && !viewerStart()) return 1;
     look_ = makeSongLook(nullptr, runSeed_);
-    if (mode_ != MODE_MENU) { // (on the menu, the first session makes its universe: the menu's first frame comes at once)
+    if (mode_ != MODE_MENU) { // (on the menu, the first session makes its world: the menu's first frame comes at once)
         int variant = -1;
-        changeUniverse(songUniverse(&variant), variant, transitions::NEW_SCENE, true);
+        changeWorld(songWorld(&variant), variant, transitions::NEW_SCENE, true);
     }
 
     if (mode_ == MODE_FREE) makeWord(); // (songs on the command line)
@@ -2061,7 +2061,7 @@ int App::run() {
         c.mode = opt_.mode;
         c.difficulty = opt_.difficulty;
         c.freeLevel = opt_.level;
-        c.universes = universesOn_;
+        c.worlds = worldsOn_;
         beginSession(c);
     }
     if (mode_ == MODE_MENU) menu_.open(Menu::TITLE);
@@ -2074,8 +2074,8 @@ int App::run() {
         if (known) {
             if (!pl.voyage.empty()) menu_.selectVoyage(pl.voyage); // (unless it was deleted since)
             if (opt_.levelGiven) pl.freeLevel = -1; // (--level wins)
-            if (opt_.modeGiven) pl.freeMode = -1;   // (--mode, --universes too)
-            if (!opt_.universes.empty()) pl.universesOff = menu_.place().universesOff;
+            if (opt_.modeGiven) pl.freeMode = -1;   // (--mode, --worlds too)
+            if (!opt_.worlds.empty()) pl.worldsOff = menu_.place().worldsOff;
             menu_.restore(pl, !opt_.difficultyGiven);
         }
         savedPlace_ = lastPlace_ = menu_.place();
@@ -2120,7 +2120,7 @@ bool App::frame() {
         // (a tested run's clock waits for its first song, whatever its loading takes: the same game each time)
         const bool loadingTest = testPlay() && mode_ != MODE_MENU && !track_ && runTime_ > 0.0;
         if (!loadingTest) runTime_ += dt;
-        runPendingUniverse();
+        runPendingWorld();
         if (win_) {
             glfwPollEvents();
 #ifndef REFALL_XBOX // (no mouse)
@@ -2194,7 +2194,7 @@ bool App::frame() {
         }
 
         updateMenuMusic();
-        // OPTIONS > GRAPHICS: the universes ask for it as they make their buffers (on the web the GPU's choice is
+        // OPTIONS > GRAPHICS: the worlds ask for it as they make their buffers (on the web the GPU's choice is
         // kept for the page's next start)
         static bool gfxSet = false;
         static gfx::Settings gfxLast;
@@ -2208,24 +2208,24 @@ bool App::frame() {
         }
 #ifdef REFALL_WEB
         web::persist(runTime_);
-        // (each universe its own resolution; the 3D worlds' backgrounds alone, the pieces and the HUD kept sharp)
-        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.universe(), mode_ != MODE_MENU && R_.scalableWorld(),
-                             mode_ != MODE_MENU && R_.splittableWorld(), songSerial_);
+        // (each world its own resolution; the 3D ones' scenes alone, the pieces and the HUD kept sharp)
+        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.world(), mode_ != MODE_MENU && R_.scalableScene(),
+                             mode_ != MODE_MENU && R_.splittableScene(), songSerial_);
         layout::renderShare = web::pageShare();
-        R_.setWorldScale(web::worldScale());
-        R_.setWorldSplit(web::worldSplit());
+        R_.setSceneScale(web::sceneScale());
+        R_.setSceneSplit(web::sceneSplit());
 #else
         if (mode_ != MODE_MENU && paced()) {
             static const bool held = std::getenv("REFALL_WORLD_SCALE") || std::getenv("REFALL_SHARE");
-            if (!held && gfx::resolution() <= 0.f && R_.universe() >= 0) {
-                worldPace_.update(runTime_, universes::entry(R_.universe()).name, R_.changing() || R_.twice() || pendingUniverse_.index >= 0, framePace_);
+            if (!held && gfx::resolution() <= 0.f && R_.world() >= 0) {
+                worldPace_.update(runTime_, worlds::entry(R_.world()).name, R_.changing() || R_.twice() || pendingWorld_.index >= 0, framePace_);
                 R_.setShare(worldPace_.whole);
-                R_.setWorldScale(worldPace_.world);
-            } else if (gfx::resolution() > 0.f) R_.setWorldScale(gfx::resolution()); // (OPTIONS > GRAPHICS > RESOLUTION)
+                R_.setSceneScale(worldPace_.scene);
+            } else if (gfx::resolution() > 0.f) R_.setSceneScale(gfx::resolution()); // (OPTIONS > GRAPHICS > RESOLUTION)
         }
-        static const int worldSplit = std::getenv("REFALL_SPLIT") ? std::atoi(std::getenv("REFALL_SPLIT")) : 1;
-        R_.setWorldSplit(worldSplit);
-        wsplit::setTimers(!std::getenv("REFALL_GPU_PROFILE") && !std::getenv("REFALL_GPUTIME"), nullptr);
+        static const int sceneSplit = std::getenv("REFALL_SPLIT") ? std::atoi(std::getenv("REFALL_SPLIT")) : 1;
+        R_.setSceneSplit(sceneSplit);
+        scenesplit::setTimers(!std::getenv("REFALL_GPU_PROFILE") && !std::getenv("REFALL_GPUTIME"), nullptr);
 #endif
 
         // ---- The menus.
@@ -2504,7 +2504,7 @@ bool App::frame() {
             wantSkip_ = true;
             skipToast_ = 2.5f;
         }
-        if (input_.pressed(A_NEW_SCENE) && mode_ != MODE_CAMPAIGN && !viewer_) newScene(false); // the Voyage keeps its universes
+        if (input_.pressed(A_NEW_SCENE) && mode_ != MODE_CAMPAIGN && !viewer_) newScene(false); // the Voyage keeps its worlds
         // Ctrl+Shift+Left/Right: jump 10 s in the song (repeats while held) to test sections quickly.
         {
             int dir = input_.repeatSteps(A_SEEK_FWD) - input_.repeatSteps(A_SEEK_BACK);
@@ -2546,7 +2546,7 @@ bool App::frame() {
                 }
             } else if (opt_.autoplay || shotMode) {
                 // Test hook: REFALL_TEST_OVER=T hard-drops every piece from T seconds into a shot's settle (a game
-                // over in screenshots, to check each universe's top out).
+                // over in screenshots, to check each world's top out).
                 // REFALL_TEST_OVER_LEVEL=N: the computer's Voyage run (--autoplay) is lost so on level N, and its free play after
                 // some seconds.
                 static const int testOverLevel = std::getenv("REFALL_TEST_OVER_LEVEL") ? std::atoi(std::getenv("REFALL_TEST_OVER_LEVEL")) : 0;
@@ -2772,15 +2772,15 @@ bool App::frame() {
                         lastPhase_ = nxt;
                         float impact = rising ? (an.segments[to.seg].kind == SEG_DROP ? 1.f : 0.5f) : 0.f;
                         R_.setLevel(to.level, to.energy, rising ? 1.8f : 4.5f, impact);
-                        // Optional (--universe-on-peak): a long song may also move to another universe when it
+                        // Optional (--world-on-peak): a long song may also move to another world when it
                         // rises into a peak, after a minute in the current one.
-                        if (opt_.universeOnPeak && rising && to.level >= 2 && universeAge_ > 60.f && forcedUniverse_ < 0 &&
+                        if (opt_.worldOnPeak && rising && to.level >= 2 && worldAge_ > 60.f && forcedWorld_ < 0 &&
                             opt_.shotPrefix.empty() && opt_.clipPath.empty()) {
                             sceneCounter_++;
                             look_.seed = splitmix64(look_.seed ^ sceneCounter_);
                             int variant = -1;
-                            const int to = songUniverse(&variant);
-                            changeUniverse(to, variant, transitions::PHASE_PEAK, false);
+                            const int to = songWorld(&variant);
+                            changeWorld(to, variant, transitions::PHASE_PEAK, false);
                         }
                         lastSeg_ = to.seg;
                         const Segment& sg = an.segments[to.seg];
@@ -2808,7 +2808,7 @@ bool App::frame() {
                 dropSeg_ = seg;
             }
         }
-        universeAge_ += dt;
+        worldAge_ += dt;
         // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         R_.setNegativeWell(opt_.negativeWell);
         R_.setAirAnnounces(opt_.airAnnounces);
@@ -2921,7 +2921,7 @@ bool App::frame() {
             if (fxEnv && shotSettle < 12.f - fxAt && shotSettle + dt >= 12.f - fxAt) {
                 playFx(fxEnv, std::atoi(std::strchr(fxEnv, ':') ? std::strchr(fxEnv, ':') + 1 : "0") + shotsTaken);
             }
-            // --transition-shots: a filled board, then a change of universe at the shot time, N frames across it.
+            // --transition-shots: a filled board, then a change of world at the shot time, N frames across it.
             if (!opt_.transitionShots.empty()) {
                 static int tShots = -1; // -1: not triggered yet
                 if (!reviewFilled_ && shotSettle > 10.5f) {
@@ -2931,8 +2931,8 @@ bool App::frame() {
                 shotSettle += dt;
                 if (tShots < 0 && shotSettle > 12.f) {
                     int variant = -1;
-                    int to = opt_.toUniverse.empty() ? universes::next(R_.universe(), true) : universes::parse(opt_.toUniverse, &variant);
-                    if (to < 0) { std::fprintf(stderr, "[app] unknown universe '%s'\n", opt_.toUniverse.c_str()); return false; }
+                    int to = opt_.toWorld.empty() ? worlds::next(R_.world(), true) : worlds::parse(opt_.toWorld, &variant);
+                    if (to < 0) { std::fprintf(stderr, "[app] unknown world '%s'\n", opt_.toWorld.c_str()); return false; }
                     SongLook l = look_;
                     l.variant = variant;
                     if (track_) l.remaining = (float)std::max(0.0, track_->duration() - songTime_);
@@ -2941,7 +2941,7 @@ bool App::frame() {
                     if (!opt_.transition.empty() && c.transition < 0)
                         std::fprintf(stderr, "[app] unknown transition '%s'\n", opt_.transition.c_str());
                     c.why = transitions::SONG_CHANGE;
-                    R_.changeUniverse(to, l, phaseLevel(plan_.phaseAt(songTime_)), phaseEnergy(plan_.phaseAt(songTime_)), c);
+                    R_.changeWorld(to, l, phaseLevel(plan_.phaseAt(songTime_)), phaseEnergy(plan_.phaseAt(songTime_)), c);
                     tShots = 0;
                 } else if (tShots >= 0) {
                     const int N = opt_.transitionShotCount;
@@ -3216,7 +3216,7 @@ void App::touchFrame() {
     using M = web::TouchMode;
     const Menu::Screen sc = menu_.screen();
     const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::HANDLING;
-    const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingUniverse_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
+    const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingWorld_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
     web::setTouchMode(mode_ == MODE_MENU ? (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : break_ == BREAK_OUT && word_.on() ? M::TOUCH_WORD : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
                       mode_ != MODE_MENU && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1);
     if (px <= 0.f) return;
@@ -3300,9 +3300,9 @@ void App::beginSession(const Menu::Choice& c) {
     std::vector<std::string> paths;
     float fixed = 0.f;
     int diff = c.difficulty;
-    universesOn_ = camp ? std::vector<char>{} : c.universes;
-    forcedUniverse_ = forcedVariant_ = -1;
-    if (!opt_.universe.empty()) forcedUniverse_ = universes::parse(opt_.universe, &forcedVariant_);
+    worldsOn_ = camp ? std::vector<char>{} : c.worlds;
+    forcedWorld_ = forcedVariant_ = -1;
+    if (!opt_.world.empty()) forcedWorld_ = worlds::parse(opt_.world, &forcedVariant_);
     if (camp) {
         const CampaignSong& first = campaign_.level(c.level);
         voyageRun_.start(&campaign_, &progress_, c.level, c.difficulty);
@@ -3310,7 +3310,7 @@ void App::beginSession(const Menu::Choice& c) {
         fixed = first.level[c.difficulty];
         // EXPERT's fall is a little faster again on top of its velocities (which stop at the top, 40), MASTER's too
         speedMul_ = expertRules(c.difficulty) ? carddiff::EXPERT_VOYAGE_SPEED : 1.f;
-        if (opt_.universe.empty() && !first.universe.empty()) forcedUniverse_ = universes::parse(first.universe, &forcedVariant_);
+        if (opt_.world.empty() && !first.world.empty()) forcedWorld_ = worlds::parse(first.world, &forcedVariant_);
         int w, h;
         fbSize(w, h);
         menu_.prepareStreak(w, h); // (now, on the black: nothing to make in a break)
@@ -3362,7 +3362,7 @@ void App::beginSession(const Menu::Choice& c) {
     pace_ = -1;
     look_ = makeSongLook(nullptr, runSeed_ ^ splitmix64(sceneCounter_ * 31));
     int variant = -1;
-    changeUniverse(songUniverse(&variant), variant, transitions::NEW_SCENE, true);
+    changeWorld(songWorld(&variant), variant, transitions::NEW_SCENE, true);
 }
 
 // The pause's RETRY: on the Voyage a new run from the level being played (the one left is over: its best score kept), as the
@@ -3384,7 +3384,7 @@ void App::retryRun() {
             c.mode = opt_.mode;
             c.difficulty = opt_.difficulty;
             c.freeLevel = opt_.level;
-            c.universes = universesOn_;
+            c.worlds = worldsOn_;
         }
         song = track_;
     }
@@ -3412,7 +3412,7 @@ void App::toMenu(Menu::Screen s, const std::string& msg, const std::string& sub,
     menu_.open(s, msg, sub, bad);
 }
 
-// A Voyage level starts: its velocity and universe, from the data.
+// A Voyage level starts: its velocity and world, from the data.
 void App::campaignSongStarted() {
     if (!voyageRun_.active()) return;
     const bool first = !run_.started;
@@ -3443,13 +3443,13 @@ void App::campaignSongStarted() {
     }
     game_.setFixedLevel(run_.velFrom);
     lastLevel_ = game_.level();
-    if (opt_.universe.empty()) {
-        forcedUniverse_ = forcedVariant_ = -1;
-        if (!s.universe.empty()) forcedUniverse_ = universes::parse(s.universe, &forcedVariant_);
+    if (opt_.world.empty()) {
+        forcedWorld_ = forcedVariant_ = -1;
+        if (!s.world.empty()) forcedWorld_ = worlds::parse(s.world, &forcedVariant_);
     }
     std::printf("[campaign] level %d/%d (zone %d, %d/%d): %s, %s, velocity %.1f (%s)\n", l + 1, n, campaign_.zoneOf(l) + 1,
                 campaign_.songOf(l) + 1, campaign_.zoneSize(campaign_.zoneOf(l)), s.title.c_str(),
-                s.universe.empty() ? "a picked universe" : s.universe.c_str(), s.level[diff], difficultyName(diff));
+                s.world.empty() ? "a picked world" : s.world.c_str(), s.level[diff], difficultyName(diff));
 }
 
 // The level was survived to its end: recorded as beaten, with the points scored during it.
@@ -3566,7 +3566,7 @@ VoyageViewer::Now App::viewerNow() const {
     return n;
 }
 
-// The campaign's songs, the first one (--voyage-level, --zone) on its way, its universe shown while it loads.
+// The campaign's songs, the first one (--voyage-level, --zone) on its way, its world shown while it loads.
 bool App::viewerStart() {
     if (campaign_.size() == 0) { std::fprintf(stderr, "[viewer] the campaign has no songs\n"); return false; }
     vv_ = std::make_unique<VoyageViewer>(&campaign_, opt_.difficulty);
@@ -3578,9 +3578,9 @@ bool App::viewerStart() {
     std::printf("[viewer] %d songs (%s), velocities of %s\n", vv_->count(), campaign_.source().c_str(),
                 difficultyName(opt_.difficulty));
     lib_.setShuffle(false);
-    const std::string& u = vv_->song(start).s->universe;
-    forcedUniverse_ = forcedVariant_ = -1;
-    if (!u.empty()) forcedUniverse_ = universes::parse(u, &forcedVariant_);
+    const std::string& u = vv_->song(start).s->world;
+    forcedWorld_ = forcedVariant_ = -1;
+    if (!u.empty()) forcedWorld_ = worlds::parse(u, &forcedVariant_);
     viewerJump(start);
     return true;
 }
@@ -3650,7 +3650,7 @@ void App::seekSong(double t) {
     R_.setLevel(to.level, to.energy, 1.f, to.level >= 2 ? 1.f : 0.f);
 }
 
-// A song starts: its title, velocity and universe, from the campaign.
+// A song starts: its title, velocity and world, from the campaign.
 void App::viewerSongStarted() {
     viewCur_ = vv_->indexOf(track_->path);
     if (viewCur_ < 0) viewCur_ = std::max(0, viewWant_);
@@ -3660,11 +3660,11 @@ void App::viewerSongStarted() {
     track_->title = v.s->title; // (a song no cached listing names would show its id)
     game_.setFixedLevel(v.s->level[opt_.difficulty]);
     lastLevel_ = game_.level();
-    forcedUniverse_ = forcedVariant_ = -1;
-    if (!v.s->universe.empty()) forcedUniverse_ = universes::parse(v.s->universe, &forcedVariant_);
+    forcedWorld_ = forcedVariant_ = -1;
+    if (!v.s->world.empty()) forcedWorld_ = worlds::parse(v.s->world, &forcedVariant_);
     vv_->songStarted();
     std::printf("[viewer] stage %d song %d: %s, %s, velocity %.1f\n", v.stage + 1, v.song + 1, v.s->title.c_str(),
-                v.s->universe.empty() ? "a picked universe" : v.s->universe.c_str(), v.s->level[opt_.difficulty]);
+                v.s->world.empty() ? "a picked world" : v.s->world.c_str(), v.s->level[opt_.difficulty]);
 }
 
 // --menu-shot: a menu screen, rendered offline, saved, then exit. --menu-clip: a video walking through the menus (a
@@ -3932,7 +3932,7 @@ int App::runMenuShot() {
 static void viewerUsage() {
     std::printf(
         "usage: refall-voyage-viewer [campaign] [options]\n"
-        "  a campaign reviewed: its songs in their universes, the computer playing; the overlay (Tab / H) shows\n"
+        "  a campaign reviewed: its songs in their worlds, the computer playing; the overlay (Tab / H) shows\n"
         "  the songs by zone and the song's sections, and its tour plays each section a few seconds (Space)\n"
         "  campaign             a campaign .tsv, or a custom voyage (its id or title); default: the main campaign\n"
         "  --difficulty D       the velocities played: easy, normal (default), hard, expert or master\n"
@@ -4014,8 +4014,8 @@ static int start(int argc, char** argv) {
         else if (a == "--fullscreen") o.fullscreen = true;
         else if (a == "--hidden") o.hidden = true;
         else if (a == "--list") {
-            for (int k = 0; k < universes::count(); k++) {
-                const UniverseEntry& e = universes::entry(k);
+            for (int k = 0; k < worlds::count(); k++) {
+                const WorldEntry& e = worlds::entry(k);
                 std::printf("%-10s %s%s\n", e.name, e.blurb, e.hidden ? " (test, never picked)" : "");
                 for (size_t v = 0; v < e.variants.size(); v++) std::printf("  %s:%s\n", e.name, e.variants[v].c_str());
             }
@@ -4023,9 +4023,10 @@ static int start(int argc, char** argv) {
         }
         else if (a == "--stream") o.stream = o.hidden = true;
         else if (a == "--seed" && i + 1 < argc) o.seed = std::stoull(argv[++i]);
-        else if ((a == "--universe" || a == "--scene") && i + 1 < argc) o.universe = argv[++i];
-        else if (a == "--universe-on-peak") o.universeOnPeak = true;
-        else if (a == "--to" && i + 1 < argc) o.toUniverse = argv[++i];
+        // (the worlds were called universes, and scenes before that: older command lines still work)
+        else if ((a == "--world" || a == "--universe" || a == "--scene") && i + 1 < argc) o.world = argv[++i];
+        else if (a == "--world-on-peak" || a == "--universe-on-peak") o.worldOnPeak = true;
+        else if (a == "--to" && i + 1 < argc) o.toWorld = argv[++i];
         else if (a == "--transition" && i + 1 < argc) o.transition = argv[++i];
         else if (a == "--transition-shots" && i + 2 < argc) {
             o.transitionShots = argv[++i];
@@ -4064,7 +4065,7 @@ static int start(int argc, char** argv) {
             }
             o.modeGiven = true;
         }
-        else if (a == "--universes" && i + 1 < argc) o.universes = argv[++i];
+        else if ((a == "--worlds" || a == "--universes") && i + 1 < argc) o.worlds = argv[++i];
         else if (a == "--level" && i + 1 < argc) {
             o.level = std::atoi(argv[++i]);
             if (o.level < 1 || o.level > Game::MAX_LEVEL) {
@@ -4112,8 +4113,8 @@ static int start(int argc, char** argv) {
     o.menuEnabled = !offline && ((!freePlay && o.paths.empty()) || direct) && o.menuShot.empty() && o.menuClip.empty();
     o.menu = o.menuEnabled && o.stage.empty() && !direct;
     o.keptOptions = !offline && o.menuShot.empty() && o.menuClip.empty() && o.runClip.empty();
-    if (!o.universe.empty() && !universes::check(o.universe)) return 1;
-    if (!o.toUniverse.empty() && !universes::check(o.toUniverse)) return 1;
+    if (!o.world.empty() && !worlds::check(o.world)) return 1;
+    if (!o.toWorld.empty() && !worlds::check(o.toWorld)) return 1;
     // No songs given: the default playlist (free play: the chillout one)
     if (o.paths.empty()) o.paths.push_back(freePlay ? CHILL_PLAYLIST : DEFAULT_PLAYLIST);
 #ifdef REFALL_WEB

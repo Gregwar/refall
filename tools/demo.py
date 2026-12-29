@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Demo video: the game played in many universes over one whole song, in chapters with title cards on black.
+"""Demo video: the game played in many worlds over one whole song, in chapters with title cards on black.
 
 usage: tools/demo.py [CONFIG] [-o OUT.mp4] [--plan-only] [-j N] [--game PATH] [--work DIR] [--size WxH] [--fps N]
                      [--seed N] [--max-mb MB | --crf N] [--only U,U] [--sheet PNG] [--song SPEC]
 
 CONFIG is tools/demo.json by default: the song, the chapters (an end anchored on the song's structure, an optional
-title card on black) and their shots (universe, variant, game test hooks, length; `min_shot` the shortest cut). Its header documents the format.
+title card on black) and their shots (world, variant, game test hooks, length; `min_shot` the shortest cut). Its header documents the format.
 The pipeline, one function each:
   1. song + analysis: the song (a file or ytdl:<id>, from the game's YouTube cache or yt-dlp) and the game's own
      analysis of it (refall --analysis: beats, downbeat, sections, drops), so cuts land on the beats the
-     universes react to;
+     worlds react to;
   2. plan: the config turned into a timeline (chapter ends snapped to downbeats, shot lengths cut on the grid,
-     with "cover_all", the universes no chapter names added to the "fill" chapter); --plan-only prints it, with the coverage of the
-     enabled universes (the build's registry_enabled.def, else registry.def minus CMake's default disabled list;
-     weight-0 universes such as DEBUG are left out);
-  3. record: every shot is the real game (--hidden --clip, autoplay at the clip's calm pace) in its universe at
+     with "cover_all", the worlds no chapter names added to the "fill" chapter); --plan-only prints it, with the coverage of the
+     enabled worlds (the build's registry_enabled.def, else registry.def minus CMake's default disabled list;
+     weight-0 worlds such as DEBUG are left out);
+  3. record: every shot is the real game (--hidden --clip, autoplay at the clip's calm pace) in its world at
      that very moment of the song, so the music-reactive visuals match the audio under them; shots run in
      parallel (-j) and are cached in WORK/clips by everything that defines them: a re-run re-records only the
      shots that changed. With "clear", every shot shows a line clear: the game logs its clears with their song
@@ -28,7 +28,7 @@ The pipeline, one function each:
 Game options used (added for this tool): `--analysis OUT.json` writes the song analysis and exits; REFALL_CLIP_FILL=1
 starts a clip's warm-up on a played-in stack (a shot early in the song has no time to fill the board); with --clip
 the game prints `[clip] clear N at SONG_TIME` for each line clear. Other hooks
-(REFALL_WARMUP, REFALL_SCENE_LINES, REFALL_<UNIVERSE>_LINES, REFALL_GROW_RATE...) come from the config's env; REFALL_TEST_BONUS=0
+(REFALL_WARMUP, REFALL_SCENE_LINES, REFALL_<WORLD>_LINES, REFALL_GROW_RATE...) come from the config's env; REFALL_TEST_BONUS=0
 keeps the slow-motion bonus out of every shot; REFALL_CLIP_PACE and REFALL_CLIP_VELOCITY speed a shot's play and fall
 up ("pace" and "velocity" in the config); with "continuous", REFALL_CLIP_FROM_START plays one game across all the shots.
 Needs a built refall (default build/refall), ffmpeg, numpy and Pillow; yt-dlp for a song not
@@ -226,20 +226,20 @@ class Grid:
 # ---------------------------------------------------------------------------------------------------------------
 # 2. The plan
 
-def enabled_universes(game):
-    """Registry ids of the universes the build has, in registry order, without weight-0 ones (DEBUG)."""
-    gen = os.path.join(os.path.dirname(os.path.abspath(game)), "generated", "universes", "registry_enabled.def")
+def enabled_worlds(game):
+    """Registry ids of the worlds the build has, in registry order, without weight-0 ones (DEBUG)."""
+    gen = os.path.join(os.path.dirname(os.path.abspath(game)), "generated", "worlds", "registry_enabled.def")
     if os.path.exists(gen):
         path, disabled = gen, set()
     else:
-        path = os.path.join(ROOT, "src", "universes", "registry.def")
+        path = os.path.join(ROOT, "src", "worlds", "registry.def")
         with open(os.path.join(ROOT, "CMakeLists.txt")) as f:
             m = re.search(r'set\(REFALL_DEFAULT_DISABLED "([^"]*)"\)', f.read())
         disabled = set(m.group(1).split(";")) if m else set()
     out = []
     with open(path) as f:
         for line in f:
-            m = re.match(r"UNIVERSE\((\w+),\s*([\d.]+)\)", line)
+            m = re.match(r"WORLD\((\w+),\s*([\d.]+)\)", line)
             if m and m.group(1) not in disabled and float(m.group(2)) > 0:
                 out.append(m.group(1))
     return out
@@ -283,11 +283,11 @@ def cut_lengths(points, n, accelerate, fixed, minimum=1):
     return bounds
 
 
-def plan(cfg, grid, universes):
+def plan(cfg, grid, worlds):
     """The timeline: cards and shots with their song times, from the config."""
     seed = int(cfg.get("seed", 1))
     named = {s["u"].split(":")[0] for ch in cfg["chapters"] if ch.get("enabled", True) for s in ch.get("shots", [])}
-    for u in sorted(named - set(universes)):
+    for u in sorted(named - set(worlds)):
         log(f"note: {u} is named in the config but not enabled in this build: skipped")
     timeline, t = [], 0.0
     min_shot = grid.length(cfg.get("min_shot", "1bar"), grid.bars[len(grid.bars) // 2])
@@ -306,10 +306,10 @@ def plan(cfg, grid, universes):
                 card_end = min(end, t + grid.length(card["len"], t))
             timeline.append({"kind": "card", "chapter": ch["id"], "t0": t, "t1": card_end, **card})
             shots_at = card_end
-        shots = [dict(s) for s in ch.get("shots", []) if s["u"].split(":")[0] in universes]
+        shots = [dict(s) for s in ch.get("shots", []) if s["u"].split(":")[0] in worlds]
         if ch.get("fill") and cfg.get("cover_all", True):
-            order = [u for u in ch.get("fill_order", []) if u in universes]
-            order += [u for u in universes if u not in order]
+            order = [u for u in ch.get("fill_order", []) if u in worlds]
+            order += [u for u in worlds if u not in order]
             shots += [{"u": u} for u in order if u not in named]
             named |= set(order)
         if not shots:
@@ -353,7 +353,7 @@ def plan(cfg, grid, universes):
                 u, _, variant = s["u"].partition(":")
                 env = {"REFALL_TEST_BONUS": "0"}  # (no slow-motion bonus in a trailer: the autoplay would start it)
                 env.update(cfg.get("env", {}))
-                env.update(cfg.get("universe_env", {}).get(u, {}))
+                env.update(cfg.get("world_env", cfg.get("universe_env", {})).get(u, {}))  # (the second: older configs')
                 env.update(s.get("env", {}))
                 timeline.append({"kind": "shot", "chapter": ch["id"], "u": u, "variant": variant,
                                  "t0": points[bounds[i]], "t1": points[bounds[i + 1]], "env": env,
@@ -385,7 +385,7 @@ def plan(cfg, grid, universes):
     for e in timeline:
         if e["kind"] == "shot":
             e["c0"], e["c1"] = max(0.0, e["t0"] - half), min(grid.duration, e["t1"] + half)
-    missing = [u for u in universes if u not in {e.get("u") for e in timeline}]
+    missing = [u for u in worlds if u not in {e.get("u") for e in timeline}]
     # the play speeds up over the video, from the first shot to the last one (by their starts): "pace": [first, last]
     # (the autoplay's, REFALL_CLIP_PACE) and "velocity": [first, last] (the fall's, REFALL_CLIP_VELOCITY: at 37.5 and over,
     # 20G in the drops); a shot's own env overrides them
@@ -417,7 +417,7 @@ def plan(cfg, grid, universes):
     return timeline, missing
 
 
-def print_plan(timeline, grid, universes, missing):
+def print_plan(timeline, grid, worlds, missing):
     log(f"{'#':>3} {'chapter':<9} {'what':<28} {'start':>7} {'end':>7} {'len':>6} {'bar':>6}  env")
     k = 0
     for e in timeline:
@@ -430,7 +430,7 @@ def print_plan(timeline, grid, universes, missing):
             f"{grid.bar_of(e['t0']):6.2f}  {extra}")
         k += 1
     shown = [e["u"] for e in timeline if e["kind"] == "shot"]
-    log(f"\ncoverage: {len(set(shown))}/{len(universes)} enabled universes in {len(shown)} shots"
+    log(f"\ncoverage: {len(set(shown))}/{len(worlds)} enabled worlds in {len(shown)} shots"
         + (f"; not shown: {', '.join(missing)}" if missing else " (all)"))
     log("  " + " ".join(sorted(set(shown))))
 
@@ -452,7 +452,7 @@ def run_clip(e, seed, game, song, size, out):
     dur = e["c1"] - e["c0"] + 0.25
     spec = e["u"] + (":" + e["variant"] if e["variant"] else "")
     tmp = out + ".part.mp4"
-    cmd = [game, "--hidden", "--seed", str(seed), "--size", size, "--universe", spec, "--clip", tmp,
+    cmd = [game, "--hidden", "--seed", str(seed), "--size", size, "--world", spec, "--clip", tmp,
            "--clip-at", f"{start:.4f}", "--clip-before", "0", "--clip-after", f"{dur:.3f}", song]
     env = dict(os.environ)
     env.update({k: str(v) for k, v in e["env"].items()})
@@ -490,7 +490,7 @@ def clear_score(e, clears, grid):
 
 
 def record_shot(e, game, song, size, clips, grid):
-    """One shot: the game in its universe at that moment of the song, a cached clip. When the shot asks for a line
+    """One shot: the game in its world at that moment of the song, a cached clip. When the shot asks for a line
     clear ("clear" in the config), game seeds are tried until one shows a clear inside the shot (the best of the
     first few that do); the song time never moves, so the picture stays in sync with the music."""
     key = shot_key(e, game, song, size)
@@ -554,7 +554,7 @@ def continuous_seed(timeline, cfg, game, song, size, work, jobs, grid):
     def run(k):
         seed = base + 7919 * k
         out = os.path.join(work, f"seed-search-{seed}.mp4")
-        cmd = [game, "--hidden", "--seed", str(seed), "--size", "320x180", "--universe", "lanterns", "--clip", out,
+        cmd = [game, "--hidden", "--seed", str(seed), "--size", "320x180", "--world", "lanterns", "--clip", out,
                "--clip-at", f"{end:.3f}", "--clip-before", "0", "--clip-after", "0.2", song]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, env={**os.environ, **env})
         if os.path.exists(out):
@@ -865,7 +865,7 @@ def encode_final(inter, song, out, duration, max_mb, crf, work):
 
 
 def contact_sheet(timeline, out_png, path_video, fps):
-    """A tile per shot (its middle frame from the final video), labelled with the time and universe."""
+    """A tile per shot (its middle frame from the final video), labelled with the time and world."""
     shots = [e for e in timeline if e["kind"] in ("shot", "card")]
     tw, th, cols = 384, 216, 6
     rows = (len(shots) + cols - 1) // cols
@@ -907,7 +907,7 @@ def main():
     ap.add_argument("--crf", type=int, help="constant quality instead of a size target")
     ap.add_argument("-j", "--jobs", type=int, default=6, help="shots recorded at once")
     ap.add_argument("--plan-only", action="store_true", help="print the timeline and the coverage, then exit")
-    ap.add_argument("--only", help="record only these universes (comma separated), for tests")
+    ap.add_argument("--only", help="record only these worlds (comma separated), for tests")
     ap.add_argument("--sheet", help="contact sheet PNG (default: next to the video)")
     args = ap.parse_args()
 
@@ -928,9 +928,9 @@ def main():
     grid = Grid(an)
     log(f"song: {os.path.basename(song)}  {an['duration']:.1f} s, {an['bpm']:.1f} BPM, sections: "
         + " ".join(f"{s['kind']}@{s['start']:.1f}" for s in an["segments"]))
-    universes = enabled_universes(game)
-    timeline, missing = plan(cfg, grid, universes)
-    print_plan(timeline, grid, universes, missing)
+    worlds = enabled_worlds(game)
+    timeline, missing = plan(cfg, grid, worlds)
+    print_plan(timeline, grid, worlds, missing)
     if args.plan_only:
         return
     if cfg.get("continuous"):

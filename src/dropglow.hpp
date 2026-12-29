@@ -1,5 +1,5 @@
 #pragma once
-// The drop's glow, the same over every universe: a light behind the well that turns what is there into its negative. It
+// The drop's glow, the same over every world: a light behind the well that turns what is there into its negative. It
 // announces a drop: in the last bars before the hit it climbs the well's sides and closes over its top on the hit, then
 // leaves in the second after it (dropwaves.hpp tells the rest of the drop). Nothing inside the well: a full negative at its very edge, gone about two cells away; near a mid-grey,
 // its own negative, pushed paler or deeper. So it shows on any world, in no color of its own. All of it is told from the
@@ -27,7 +27,7 @@ struct State {
 };
 State at(const Analysis& an, double songTime);
 
-// Where a universe's well ends outside its cells (its frame, its walls), in cells: beside them, over them, its corners'
+// Where a world's well ends outside its cells (its frame, its walls), in cells: beside them, over them, its corners'
 // radius; `shaft`: open upwards, its walls running off the screen (the light climbs them, nothing across); `steps`: storeys
 // over it, each a cell narrower on both sides and a cell higher.
 struct WellEdge {
@@ -37,7 +37,7 @@ struct WellEdge {
     bool one = false; // the light goes paler, or deeper, all round: a scenery that is both light and dark, or a pale mid-tone
     bool pale = false; // (with one) paler always: a dark well before a bright scenery, a deeper light would be lost against it
 };
-WellEdge wellEdge(const char* universe);
+WellEdge wellEdge(const char* world);
 
 // The homography of the well's plane (board space) to clip space, column by column; false: seen edge on.
 bool plane(int w, int h, const std::function<vec2(const vec3&)>& project, float m[9]);

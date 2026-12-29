@@ -30,11 +30,11 @@ public:
     // menu's own time, by which it turns;
     // `last` false: others follow at once, flush() then sends them out together). `lit`: 0 in grey, not beaten yet, to 1 in its
     // colours; `next` 0 .. 1: the light round the one to beat.
-    void levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha,
+    void levelPlanet(int w, int h, int level, const std::string& world, float x, float y, float r, float lit, float alpha,
                      float next = 0.f, float later = 0.f, bool last = true);
     void flush();
     void levelFaces(int levels); // the first levels' faces made now, and all their planets are drawn with
-    static Col levelColor(const std::string& universe) { return palette(universeCol(universeName(universe))); } // its planet's
+    static Col levelColor(const std::string& world) { return palette(worldCol(worldName(world))); } // its planet's
 
 private:
     using F = Painter::Font;
@@ -44,12 +44,12 @@ private:
 
     // ---- the menu as it stands
     struct Level {
-        std::string universe, song, artist;
+        std::string world, song, artist;
         bool cleared = false, next = false;
         int best = 0;
         float speed = 1.f; // how fast it falls on the difficulty chosen, as the card before its song says it (carddiff.hpp)
         float heat = 0.f; // that speed's place among its difficulty's, 0 .. 1: its colour
-        Col col; // its universe's
+        Col col; // its world's
     };
     struct Row { std::string label, value; bool off = false; };
     struct Card { std::string name; int percent = 0, songs = 0; bool add = false; };
@@ -78,8 +78,8 @@ private:
         int freeMode = 0, freeDiff = 0, freeRow = 0, playlist = 0, freeLevel = 0, hyperFrom = 99;
         bool freeShown[Menu::FREE_ROWS] = {};
         int64_t record[FREE_MODE_COUNT] = {}; // (hundredths of a second; 0: none)
-        struct World { std::string name, variants; Col col; int face = 0; bool on = true; };
-        std::vector<World> worlds; // free play's universes
+        struct WorldItem { std::string name, variants; Col col; int face = 0; bool on = true; };
+        std::vector<WorldItem> worlds; // free play's worlds
         std::string worldsState;   // "ALL 61", "12 OF 61", the one on alone
         int world = 0, worldsOn = 0;
         float worldAge = 99.f, worldsNo = 0; // (since this one was chosen; the word when the last one stays on)
@@ -182,7 +182,7 @@ private:
     void draw();
     void title(float a);
     void freePlay(float a);
-    void worlds(float a);
+    void worldsPage(float a);
     // words sliding sideways in a frame `w` wide at x: near its sides, where there are more (`more` 0 .. 1: left, right),
     // their letters go one after the other
     static float sideways(float at, float w, const float more[2]);
@@ -197,12 +197,12 @@ private:
     void tryWell(float x, float y, float cell);
     void typed(float x, float y, float w, float size, const char* what); // the line typed
 
-    // ---- colours: eight that go together on the ground, and cream; a universe's nearest among them
-    static Col universeCol(const std::string& name);
+    // ---- colours: eight that go together on the ground, and cream; a world's nearest among them
+    static Col worldCol(const std::string& name);
     static Col palette(Col c);
     static bool plain(Col c) { return c.r > 0.99f && c.g > 0.99f && c.b > 0.99f; } // (white, out of the palette: VANILLA's, a bare sphere)
     static Col worldOf(Col c, int which); // a planet's two colours for one of them
-    static std::string universeName(const std::string& spec); // as it is said (spec: its id, a variant after it)
+    static std::string worldName(const std::string& spec); // as it is said (spec: its id, a variant after it)
 
     // ---- discs, drawn together: flush() sends them out, the painter's shapes then go over them (pixels)
     // STAR a plain one; BALL a moon, lit; PLANET a little planet with its own face, drawn from its

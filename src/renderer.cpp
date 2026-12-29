@@ -1,5 +1,5 @@
 #include "renderer.hpp"
-#include "worldsplit.hpp"
+#include "scenesplit.hpp"
 
 #include <algorithm>
 #include <array>
@@ -38,7 +38,7 @@ namespace {
 // The slow-motion bonus's common look (uK eases it in and out): outside the well the world goes a cold desaturated
 // silver, darker, with a vignette; a pale halo hugs the well's edge. The well (uv, x0 y0 x1 y1) and the bonus gauge
 // (uv center, radius in screen heights) keep their colors, and a bright ring round the gauge empties clockwise with
-// the time left (uLeft), so the bonus is seen running out whatever the universe's own gauge looks like.
+// the time left (uLeft), so the bonus is seen running out whatever the world's own gauge looks like.
 const char* BONUS_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
@@ -75,7 +75,7 @@ void main() {
 
 // The bonus gauge: a ring of radius uRing.z round uRing.xy (window pixels, bottom-left origin), uRing.w thick: a faint
 // track and the charge (uFill, clockwise from 12 o'clock) in the ink, the accent and a soft glow while hot. uAuto:
-// the universe letters its own HUD, the ink is pale or dark on what is behind (uBg).
+// the world letters its own HUD, the ink is pale or dark on what is behind (uBg).
 const char* RING_FS = R"(#version 330 core
 out vec4 frag;
 uniform sampler2D uBg;
@@ -145,7 +145,7 @@ void main() {
 bool Renderer::init(int width, int height) {
     w_ = std::max(1, width);
     h_ = std::max(1, height);
-    layout::setScreen(w_, h_); // the wide or the compact layout, before any universe is made
+    layout::setScreen(w_, h_); // the wide or the compact layout, before any world is made
     unified_ = hud::unifiedFromEnv();
     comp_.init();
     card_.init();
@@ -166,11 +166,11 @@ bool Renderer::init(int width, int height) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     const bool ok = glGetError() == GL_NO_ERROR;
-    // the programs used only later (a change of universe, a world drawn smaller or spread over frames) built and drawn
+    // the programs used only later (a change of world, a scene drawn smaller or spread over frames) built and drawn
     // once now: at their first use in play they stalled a frame, and on the web the sound looped while it lasted
     comp_.warm(cellsTex_);
     ugl::prebuild();
-    wsplit::prebuild();
+    scenesplit::prebuild();
     ugl::settlePrograms();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, w_, h_);
@@ -182,7 +182,7 @@ void Renderer::resize(int width, int height) {
     w_ = std::max(1, width);
     h_ = std::max(1, height);
     if (layout::setScreen(w_, h_)) std::printf("[layout] %s\n", layout::compact ? "compact (upright screen)" : "wide");
-    each([&](Universe& u) { u.resize(uw(), uh()); });
+    each([&](World& u) { u.resize(uw(), uh()); });
     if (!pictureAtHand()) waves_.room(w_, h_);
     shake_.room(w_, h_);
     if (texA_.fbo) {
@@ -192,15 +192,15 @@ void Renderer::resize(int width, int height) {
 }
 
 // =====================================================================================================
-// Universes
+// Worlds
 // =====================================================================================================
 
 Renderer::Slot Renderer::make(int index, const SongLook& look, int level, float energy, int share) {
     Slot s;
-    s.index = std::clamp(index, 0, universes::count() - 1);
-    s.u = universes::entry(s.index).make();
-    s.u->setWorldScale(worldScale_); // (its buffers made at that share at once)
-    if (!s.u->init(uw() / share, uh() / share)) std::fprintf(stderr, "[gl] warning: universe %s init reported a GL error\n", universes::entry(s.index).name);
+    s.index = std::clamp(index, 0, worlds::count() - 1);
+    s.u = worlds::entry(s.index).make();
+    s.u->setSceneScale(sceneScale_); // (its buffers made at that share at once)
+    if (!s.u->init(uw() / share, uh() / share)) std::fprintf(stderr, "[gl] warning: world %s init reported a GL error\n", worlds::entry(s.index).name);
     s.u->setSceneLines(sceneLinesFor(look));
     s.u->setSong(look, 0.f);
     s.u->setLevel(level, energy, 0.f, 0.f);
@@ -209,7 +209,7 @@ Renderer::Slot Renderer::make(int index, const SongLook& look, int level, float 
     return s;
 }
 
-void Renderer::setUniverse(int index, const SongLook& look, int level, float energy) {
+void Renderer::setWorld(int index, const SongLook& look, int level, float energy) {
     level_ = level;
     energy_ = energy;
     next_ = Slot{};
@@ -217,7 +217,7 @@ void Renderer::setUniverse(int index, const SongLook& look, int level, float ene
     cur_ = Slot{}; // the old one's GL resources go first
     cur_ = make(index, look, level, energy);
     sung_ = false;
-    std::printf("[universe] %s\n", label().c_str());
+    std::printf("[world] %s\n", label().c_str());
 }
 
 void Renderer::finishChange() {
@@ -229,9 +229,9 @@ void Renderer::finishChange() {
     state_ = IDLE;
 }
 
-void Renderer::changeUniverse(int index, const SongLook& look, int level, float energy, const Change& c) {
+void Renderer::changeWorld(int index, const SongLook& look, int level, float energy, const Change& c) {
     if (!cur_.u) {
-        setUniverse(index, look, level, energy);
+        setWorld(index, look, level, energy);
         return;
     }
     if (state_ == RUNNING) finishChange(); // a change asked during another: that one ends at once
@@ -239,7 +239,7 @@ void Renderer::changeUniverse(int index, const SongLook& look, int level, float 
     energy_ = energy;
     next_ = Slot{};
     SongLook l = look;
-    if (index == cur_.index && l.variant < 0) l.avoidVariant = cur_.u->variant(); // a universe following itself: another variant
+    if (index == cur_.index && l.variant < 0) l.avoidVariant = cur_.u->variant(); // a world following itself: another variant
     next_ = make(index, l, level, energy);
     want_ = c;
     changes_++;
@@ -255,7 +255,7 @@ void Renderer::changeUniverse(int index, const SongLook& look, int level, float 
         texA_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
         texB_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
     }
-    std::printf("[universe] %s -> %s (%s)\n", universes::label(cur_.index, cur_.u->variant()).c_str(), label().c_str(),
+    std::printf("[world] %s -> %s (%s)\n", worlds::label(cur_.index, cur_.u->variant()).c_str(), label().c_str(),
                 transitions::name(kind_));
 }
 
@@ -263,70 +263,70 @@ void Renderer::setSong(const SongLook& look, float seconds) {
     finishChange();
     if (!cur_.u) return;
     sung_ = true;
-    cur_.u->setSceneLines(sceneLinesFor(look)); // the same universe into the next song: on at its pace
+    cur_.u->setSceneLines(sceneLinesFor(look)); // the same world into the next song: on at its pace
     cur_.u->setSong(look, seconds);
 }
 
-int Renderer::universe() const { return next_.u ? next_.index : cur_.index; }
+int Renderer::world() const { return next_.u ? next_.index : cur_.index; }
 bool Renderer::scalable(int index) {
     static std::map<int, bool> known;
     const auto it = known.find(index);
     if (it != known.end()) return it->second;
-    return known[index] = universes::entry(index).make()->scalableWorld();
+    return known[index] = worlds::entry(index).make()->scalableScene();
 }
-bool Renderer::scalableWorld() const {
+bool Renderer::scalableScene() const {
     const Slot& s = next_.u ? next_ : cur_;
-    return s.u && s.u->scalableWorld();
+    return s.u && s.u->scalableScene();
 }
-bool Renderer::splittableWorld() const {
+bool Renderer::splittableScene() const {
     const Slot& s = next_.u ? next_ : cur_;
-    return s.u && s.u->splittableWorld();
+    return s.u && s.u->splittableScene();
 }
 int Renderer::variant() const {
     const Slot& s = next_.u ? next_ : cur_;
     return s.u ? s.u->variant() : 0;
 }
-std::string Renderer::label() const { return universe() < 0 ? std::string() : universes::label(universe(), variant()); }
+std::string Renderer::label() const { return world() < 0 ? std::string() : worlds::label(world(), variant()); }
 
 // =====================================================================================================
-// Forwarding: both universes hear everything during a change (locks and clears look right in both halves)
+// Forwarding: both worlds hear everything during a change (locks and clears look right in both halves)
 // =====================================================================================================
 
 void Renderer::setLevel(int level, float energy, float seconds, float impact) {
     level_ = level;
     energy_ = energy;
-    each([&](Universe& u) { u.setLevel(level, energy, seconds, impact); });
+    each([&](World& u) { u.setLevel(level, energy, seconds, impact); });
 }
-void Renderer::refresh(float strength) { each([&](Universe& u) { u.refresh(strength); }); }
+void Renderer::refresh(float strength) { each([&](World& u) { u.refresh(strength); }); }
 void Renderer::drop(float strength) {
     inDrop_ = true;
-    each([&](Universe& u) { u.drop(strength); });
+    each([&](World& u) { u.drop(strength); });
 }
 void Renderer::dropEnd() {
     inDrop_ = false;
-    each([&](Universe& u) { u.dropEnd(); });
+    each([&](World& u) { u.dropEnd(); });
 }
 void Renderer::onEvent(const GameEvent& ev, const Game& game) {
     shake_.onEvent(ev);
-    each([&](Universe& u) { u.onEvent(ev, game); });
+    each([&](World& u) { u.onEvent(ev, game); });
 }
-void Renderer::kick(float amount) { each([&](Universe& u) { u.kick(amount); }); }
-void Renderer::levelUp() { each([&](Universe& u) { u.levelUp(); }); }
+void Renderer::kick(float amount) { each([&](World& u) { u.kick(amount); }); }
+void Renderer::levelUp() { each([&](World& u) { u.levelUp(); }); }
 void Renderer::setBonus(bool on) {
     bonus_ = on;
-    each([&](Universe& u) { u.setBonus(on); });
+    each([&](World& u) { u.setBonus(on); });
 }
-void Renderer::forceFx(int slow, int quadClear) { each([&](Universe& u) { u.forceFx(slow, quadClear); }); }
+void Renderer::forceFx(int slow, int quadClear) { each([&](World& u) { u.forceFx(slow, quadClear); }); }
 
 void Renderer::setShare(float s, bool now) {
     s = std::clamp(s, 0.25f, 1.f);
     if (s == share_) return;
     share_ = s;
     if (!now) return;
-    each([&](Universe& u) { u.resize(uw(), uh()); });
+    each([&](World& u) { u.resize(uw(), uh()); });
 }
 
-void Renderer::draw(Universe& u, const Frame& f, GLuint fbo) {
+void Renderer::draw(World& u, const Frame& f, GLuint fbo) {
     if (share_ >= 1.f) { u.render(f, fbo); return; }
     if (small_.w != uw() || small_.h != uh()) small_.create(uw(), uh(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
     Frame g = f;
@@ -338,7 +338,7 @@ void Renderer::draw(Universe& u, const Frame& f, GLuint fbo) {
     }
     small_.bind();
     u.render(g, small_.fbo);
-    const GLuint whole = ugl::fsrWorld(small_.tex, small_.w, small_.h, w_, h_);
+    const GLuint whole = ugl::fsrScene(small_.tex, small_.w, small_.h, w_, h_);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, w_, h_);
     glDisable(GL_BLEND);
@@ -360,7 +360,7 @@ vec2 Renderer::project(const vec3& p) const {
 // Frame
 // =====================================================================================================
 
-// The host's targets off the texture units (0 .. n - 1) once composited: a universe is drawn into them again at the next
+// The host's targets off the texture units (0 .. n - 1) once composited: a world is drawn into them again at the next
 // frame, and WebGL drops every draw of a program with a sampler, even one it doesn't read, on the texture drawn into.
 static void unbindInputs(int n) {
     for (int i = n - 1; i >= 0; i--) {
@@ -376,7 +376,7 @@ void Renderer::warm(const Game& game, const MusicState& music, double time, cons
     }
     std::vector<HudText> none;
     Frame f{game, music, time, 0.f, false, dim_, 1.f, none, panels_};
-    for (Universe* u : {cur_.u.get(), next_.u.get()}) {
+    for (World* u : {cur_.u.get(), next_.u.get()}) {
         if (!u) continue;
         texA_.bind();
         draw(*u, f, texA_.fbo);
@@ -483,7 +483,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
         return;
     }
 
-    // ---- Both universes, each in its own texture, meeting at the bridge in the middle of the change.
+    // ---- Both worlds, each in its own texture, meeting at the bridge in the middle of the change.
     const float p = saturate(p_);
     const TransitionHints ha = cur_.u->hints(), hb = next_.u->hints();
     const float depth = transitions::bridgeDepth(kind_);
@@ -565,7 +565,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     if (p_ >= 1.f) finishChange();
 }
 
-bool Renderer::labelInks(Universe& u, float x, float y, vec3& ink, vec3& acc) {
+bool Renderer::labelInks(World& u, float x, float y, vec3& ink, vec3& acc) {
     ink = vec3(0.94f, 0.93f, 0.9f);
     acc = vec3(0.95f, 0.8f, 0.55f);
     if (!hosted(u)) return false;
@@ -580,7 +580,7 @@ bool Renderer::labelInks(Universe& u, float x, float y, vec3& ink, vec3& acc) {
     return true;
 }
 
-void Renderer::bonusRing(Universe& u, const Game& game, double time, float alpha) {
+void Renderer::bonusRing(World& u, const Game& game, double time, float alpha) {
     if (!ringProg_ || alpha <= 0.f || game.over() || !game.bonusAllowed()) return;
     const vec2 c = project(layout::GAUGE_CENTER), e = project(layout::GAUGE_CENTER + vec3(0.f, layout::GAUGE_R, 0.f));
     const float r = std::fabs(e.y - c.y);
@@ -636,7 +636,7 @@ void Renderer::dropWaves(const Game& game, float alpha) {
         return true;
     };
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    const DropWaves::Fit fit = DropWaves::fit(universes::entry(state_ == RUNNING && next_.u && p_ > 0.5f ? next_.index : cur_.index).name);
+    const DropWaves::Fit fit = DropWaves::fit(worlds::entry(state_ == RUNNING && next_.u && p_ > 0.5f ? next_.index : cur_.index).name);
     waves_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, pictureAtHand() ? smp_.tex : 0, seen, fit, alpha, hudDt_);
 }
 
@@ -646,7 +646,7 @@ void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
     if (negativeWell_ && !game.over() && alpha > 0.5f && cur_.u) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         const bool next = state_ == RUNNING && next_.u && p_ > 0.5f;
-        glow_.turnWell(w_, h_, [this](const vec3& p) { return project(p); }, dropglow::wellEdge(universes::entry(next ? next_.index : cur_.index).name));
+        glow_.turnWell(w_, h_, [this](const vec3& p) { return project(p); }, dropglow::wellEdge(worlds::entry(next ? next_.index : cur_.index).name));
     }
     if (!glowShows_) return;
     const auto spot = [&](float x0, float y0, float x1, float y1) {
@@ -688,7 +688,7 @@ void Renderer::pauseVeil() {
 
 void Renderer::shakeWell() {
     if (!cur_.u) return;
-    const dropglow::WellEdge e = dropglow::wellEdge(universes::entry(state_ == RUNNING && next_.u && p_ > 0.5f ? next_.index : cur_.index).name);
+    const dropglow::WellEdge e = dropglow::wellEdge(worlds::entry(state_ == RUNNING && next_.u && p_ > 0.5f ? next_.index : cur_.index).name);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     shake_.draw(w_, h_, [this](const vec3& p) { return project(p); }, e.side, e.top);
 }
@@ -699,10 +699,10 @@ void Renderer::dropGlowOver(bool paused, float alpha) {
 
 void Renderer::dropGlow(float alpha, float apart) {
     if (alpha <= 0.f || !cur_.u) return;
-    // the well's outer edge, from one universe's to the other's in a change
-    dropglow::WellEdge e = dropglow::wellEdge(universes::entry(cur_.index).name);
+    // the well's outer edge, from one world's to the other's in a change
+    dropglow::WellEdge e = dropglow::wellEdge(worlds::entry(cur_.index).name);
     if (state_ == RUNNING && next_.u) {
-        const dropglow::WellEdge b = dropglow::wellEdge(universes::entry(next_.index).name);
+        const dropglow::WellEdge b = dropglow::wellEdge(worlds::entry(next_.index).name);
         const float t = smoothstepf(0.35f, 0.65f, p_);
         const dropglow::WellEdge& nearer = t < 0.5f ? e : b;
         e = {lerpf(e.side, b.side, t), lerpf(e.top, b.top, t), lerpf(e.round, b.round, t), nearer.shaft, nearer.steps, nearer.one};
@@ -759,7 +759,7 @@ void Renderer::bonusLook(const Game& game, double time) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, post_.tex);
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w_, h_);
-    // the well, from board units to the screen's uv (through the universe's own projection)
+    // the well, from board units to the screen's uv (through the world's own projection)
     auto box = [&](float x0, float y0, float x1, float y1) {
         const vec2 a = project({x0, y0, 0.f}), b = project({x1, y1, 0.f});
         return std::array<float, 4>{std::min(a.x, b.x) / w_, 1.f - std::max(a.y, b.y) / h_, std::max(a.x, b.x) / w_, 1.f - std::min(a.y, b.y) / h_};
@@ -784,7 +784,7 @@ void Renderer::bonusLook(const Game& game, double time) {
 }
 
 // A break: the world alone (a blank board, the bare HUD) and the whole frame, each in its own texture while both
-// show (the world alone renders without time passing, the whole frame moves the universe on), mixed, darkened,
+// show (the world alone renders without time passing, the whole frame moves it on), mixed, darkened,
 // then the title card on top.
 void Renderer::renderBreak(const Frame& f) {
     if (!texA_.fbo) {
@@ -803,7 +803,7 @@ void Renderer::renderBreak(const Frame& f) {
     faded_ = both;
     // (in the black before a song nothing of the world is drawn, and after a second of it its first frame took the Xbox 80 to
     // 130 ms, as it came up; why is not known. Drawn now and then, unseen, it does not. On a light machine; not before its
-    // song's look is known: a universe keeps what its first frame finds)
+    // song's look is known: a world keeps what its first frame finds)
     if (sung_ && brk_.black >= 0.999f && !brk_.leaving && brk_.blank && gfx::light() && ++dark_ % 10 == 0) {
         std::vector<HudText> none;
         Frame fb{*brk_.blank, f.music, f.time, 0.f, false, false, f.fade, none, panels_, true};
@@ -850,7 +850,7 @@ void Renderer::renderBreak(const Frame& f) {
     ugl::drawFullscreen();
     unbindInputs(2);
     if (unified_) sampleFrame();
-    // White on the black; on a light universe it turns to the universe's ink as its world comes up.
+    // White on the black; on a light world it turns to the world's ink as it comes up.
     const TransitionHints hi = cur_.u->hints();
     const float day = hi.light ? 1.f - saturate(brk_.black) : 0.f;
     const vec3 white(0.96f, 0.95f, 0.92f), dark = ugl::toSrgb(hi.ink) * 0.8f;
@@ -881,12 +881,12 @@ void Renderer::renderBreak(const Frame& f) {
         // (the tempo and key under the title wait for it to land)
         const float landed = card ? smoothstepf(0.85f, 1.f, brk_.cardShrink) : 1.f;
         for (const HudText& h : f.hud) {
-            if (card && (h.role == HUD_TITLE || h.role == HUD_UNIVERSE)) continue;
+            if (card && (h.role == HUD_TITLE || h.role == HUD_WORLD)) continue;
             lines.push_back(h);
             lines.back().alpha *= (whole ? (bare ? play : 1.f) : 0.f) * (h.role == HUD_INFO ? landed : 1.f);
         }
         for (const HudText& h : brk_.bareHud) {
-            if (!bare || (card && (h.role == HUD_TITLE || h.role == HUD_UNIVERSE))) continue;
+            if (!bare || (card && (h.role == HUD_TITLE || h.role == HUD_WORLD))) continue;
             const float a = h.alpha * (1.f - play) * (h.role == HUD_INFO ? landed : 1.f);
             auto same = std::find_if(lines.begin(), lines.end(), [&](const HudText& o) { return o.role == h.role && o.text == h.text; });
             if (same != lines.end()) same->alpha += a;
@@ -915,20 +915,20 @@ void Renderer::renderBreak(const Frame& f) {
 namespace {
 // The default style: the title card's fonts (Cormorant Garamond Italic, Tenor Sans), pale ink on a soft dark halo.
 const unsigned char HOST_SERIF[] = {
-#include "universes/host/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/host/CormorantGaramond-Italic.ttf.inc"
 };
 const unsigned char HOST_SANS[] = {
-#include "universes/host/TenorSans-Regular.ttf.inc"
+#include "worlds/host/TenorSans-Regular.ttf.inc"
 };
 } // namespace
 
-void Universe::hudLine(const HudText& h, text::Line& out) {
+void World::hudLine(const HudText& h, text::Line& out) {
     text::Font* serif = text::font(HOST_SERIF);
     text::Font* sans = text::font(HOST_SANS);
     const float b = h.scale * 12.f;
     const vec3 ink(0.94f, 0.93f, 0.9f), accent(0.95f, 0.8f, 0.55f);
     const bool italic = h.role == HUD_TITLE || h.role == HUD_SECTION || h.role == HUD_NOTICE || h.role == HUD_TOAST;
-    const bool caps = h.role == HUD_UNIVERSE || h.role == HUD_LABEL || h.role == HUD_INFO;
+    const bool caps = h.role == HUD_WORLD || h.role == HUD_LABEL || h.role == HUD_INFO;
     out.add(caps ? text::upper(h.text) : h.text, italic ? serif : sans, italic ? b * 1.25f : b, h.accent ? accent : ink,
             caps ? 0.25f : 0.02f, std::min(1.f, h.alpha));
     out.look.halo = vec3(0.f);
@@ -936,11 +936,11 @@ void Universe::hudLine(const HudText& h, text::Line& out) {
     out.look.haloW = 0.12f;
 }
 
-HudInk Universe::hudInk(const HudText& h) {
+HudInk World::hudInk(const HudText& h) {
     HudInk k;
     const TransitionHints hi = hints();
     if (hostText()) {
-        // the universe's own lettering of this line: its ink (the pale or the deep one, by its lightness), its accent
+        // the world's own lettering of this line: its ink (the pale or the deep one, by its lightness), its accent
         HudText q = h;
         q.alpha = 1.f;
         q.accent = false;
@@ -950,18 +950,18 @@ HudInk Universe::hudInk(const HudText& h) {
         q.accent = true;
         text::Line la;
         hudLine(q, la);
-        // (a lettering whose accent doesn't show on this kind of line: the universe's accent)
+        // (a lettering whose accent doesn't show on this kind of line: the world's accent)
         const bool same = la.spans.empty() || l.spans.empty() || length(la.spans[0].ink - l.spans[0].ink) < 0.02f;
         k.accent = same ? ugl::toSrgb(hi.accent) : la.spans[0].ink;
     } else {
-        // a universe lettering its own HUD: the board's ink as the deep one on a light universe, its accent
+        // a world lettering its own HUD: the board's ink as the deep one on a light world, its accent
         if (hi.light) k.deep = ugl::toSrgb(hi.ink);
         k.accent = ugl::toSrgb(hi.accent);
     }
     return k;
 }
 
-HudInk Renderer::inkOf(Universe& u, const HudText& h) {
+HudInk Renderer::inkOf(World& u, const HudText& h) {
     HudInk k = u.hudInk(h);
     if (mixWith_) k = hud::mix(k, mixWith_->hudInk(h), mixT_);
     return k;
@@ -974,7 +974,7 @@ float Renderer::hudWidth(const HudText& h) {
     return text_.measure(l).width();
 }
 
-void Renderer::style(Universe& u, const HudText& h, text::Line& out) {
+void Renderer::style(World& u, const HudText& h, text::Line& out) {
     if (!unified_) {
         u.hudLine(h, out);
         return;
@@ -1035,7 +1035,7 @@ void main() {
 constexpr float SAMPLE_EVERY = 0.045f;
 
 // WebGL maps no buffers: reading one back makes the page wait for the browser's GPU process to be through with all it was
-// sent (2 to 6 ms a frame, asked after the universe's drawing). So: three buffers in turn, each read once its fence has
+// sent (2 to 6 ms a frame, asked after the world's drawing). So: three buffers in turn, each read once its fence has
 // passed (asked, never waited for), at the frame's very start, before anything is sent; and what the letters see goes
 // from one read to the next (mix), not in steps.
 void Renderer::takeSample() {
@@ -1160,7 +1160,7 @@ void Renderer::sampleFrame() {
         smp_.fence[smp_.cur] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         smp_.cur = (smp_.cur + 1) % 3;
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0); // (always: the universe may have left its own bound for reading)
+    glBindFramebuffer(GL_FRAMEBUFFER, 0); // (always: the world may have left its own bound for reading)
 #else
     // last frame's read
     const int prev = smp_.cur ^ 1;
@@ -1222,7 +1222,7 @@ void Renderer::backdrop(const HudText& h, float x0, float y0, float x1, float y1
                 n += 1.f;
             }
     }
-    if (n <= 0.f) { // nothing read yet: the universe's own idea of its ground
+    if (n <= 0.f) { // nothing read yet: the world's own idea of its ground
         const TransitionHints hi = cur_.u->hints();
         out.color = ugl::toSrgb(hi.background);
         out.luma = hi.light ? 0.8f : 0.12f;
@@ -1235,7 +1235,7 @@ void Renderer::backdrop(const HudText& h, float x0, float y0, float x1, float y1
     // deep ink over a light world; between the thresholds a line keeps its side, and it turns over gently
     // (a line shown once at a time, which may glide or grow, is known by its role, a toast by its text too; the
     // others, many of a role, by their place)
-    const bool single = h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_SECTION || h.role == HUD_UNIVERSE;
+    const bool single = h.role == HUD_TITLE || h.role == HUD_INFO || h.role == HUD_SECTION || h.role == HUD_WORLD;
     const bool toast = h.role == HUD_TOAST || h.role == HUD_TOAST_SUB || h.role == HUD_NOTICE;
     const uint64_t key = single ? (uint64_t)h.role << 48
                          : toast ? ((uint64_t)h.role << 48) ^ (std::hash<std::string>{}(h.text) & 0xFFFFFFFFFFFull)
@@ -1265,7 +1265,7 @@ float Renderer::lightAt(const vec4& b) {
     return back.luma;
 }
 
-const std::vector<HudText>& Renderer::quiet(const Universe& u, const std::vector<HudText>& hud, std::vector<HudText>& store) const {
+const std::vector<HudText>& Renderer::quiet(const World& u, const std::vector<HudText>& hud, std::vector<HudText>& store) const {
     if (!unified_ || u.hostText()) return hud;
     store = hud;
     for (HudText& h : store) h.alpha = 0.f;
@@ -1280,7 +1280,7 @@ Frame Renderer::withHud(const Frame& f, const std::vector<HudText>& hud) {
     return g;
 }
 
-void Renderer::hudLines(Universe& u, const std::vector<HudText>& hud, std::vector<text::Line>& lines, std::vector<vec4>& boxes) {
+void Renderer::hudLines(World& u, const std::vector<HudText>& hud, std::vector<text::Line>& lines, std::vector<vec4>& boxes) {
     lines.clear();
     boxes.clear();
     for (const HudText& h : hud) {
@@ -1292,7 +1292,7 @@ void Renderer::hudLines(Universe& u, const std::vector<HudText>& hud, std::vecto
     }
 }
 
-void Renderer::letter(Universe& u, const std::vector<HudText>& hud, float weight, double time, float night) {
+void Renderer::letter(World& u, const std::vector<HudText>& hud, float weight, double time, float night) {
     if (weight <= 0.002f) return;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     const vec3 white(0.96f, 0.95f, 0.92f);
@@ -1322,14 +1322,14 @@ void Renderer::letter(Universe& u, const std::vector<HudText>& hud, float weight
     }
 }
 
-// The title card of a universe the host letters: its corner lines (the song, the universe) big in the middle, then
+// The title card of a world the host letters: its corner lines (the song, the world) big in the middle, then
 // gliding and shrinking onto the corner, where they are the HUD's own lines: the same line all along.
-void Renderer::letterCard(Universe& u, double time) {
+void Renderer::letterCard(World& u, double time) {
     const HudText* t = nullptr;
     const HudText* un = nullptr;
     for (const HudText& h : brk_.cardHud) {
         if (h.role == HUD_TITLE) t = &h;
-        if (h.role == HUD_UNIVERSE) un = &h;
+        if (h.role == HUD_WORLD) un = &h;
     }
     const float e = saturate(brk_.cardShrink), night = saturate(brk_.black), in = saturate(brk_.cardIn);
     // each line's size in the middle: its capitals as tall as asked, never wider than most of the screen
@@ -1351,7 +1351,7 @@ void Renderer::letterCard(Universe& u, double time) {
     };
     Big bt = bigOf(t, layout::areaH((float)h_) * 0.075f);
     float under = layout::areaH((float)h_) * 0.022f;
-    if (t && layout::compact) { // (upright, a title made smaller to fit: the universe under it smaller still)
+    if (t && layout::compact) { // (upright, a title made smaller to fit: the world under it smaller still)
         text::Line lt;
         style(u, *t, lt);
         under = std::min(under, 0.62f * bt.k * text_.measure(lt).cap);
@@ -1386,17 +1386,17 @@ void Renderer::letterCard(Universe& u, double time) {
     letter(u, lines, 1.f, time, night);
 }
 
-// ---- The title card in the universe's lettering. Each corner line is rendered by the universe on its bare world
+// ---- The title card in the world's lettering. Each corner line is rendered by the world on its bare scene
 // at k times its size (about the screen's corner it hangs from: offsets proportional to the text size scale with
 // it), and once without: the difference is the lettering. Its coverage is kept with one ink; shrunk back by k about
-// the same corner, it lands exactly on the universe's own corner lettering, which takes over at the end.
+// the same corner, it lands exactly on the world's own corner lettering, which takes over at the end.
 void Renderer::captureCard(const Frame& f) {
     for (CardLine& l : cardLines_) l.ok = false;
     const HudText* title = nullptr;
     const HudText* uni = nullptr;
     for (const HudText& h : brk_.cardHud) {
         if (h.role == HUD_TITLE) title = &h;
-        if (h.role == HUD_UNIVERSE) uni = &h;
+        if (h.role == HUD_WORLD) uni = &h;
     }
     if (!title || !uni) return;
     if (!captureLine(f, *title, false, layout::areaH((float)h_) * 0.075f, cardLines_[0])) return;
@@ -1417,8 +1417,8 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
         px.resize((size_t)w_ * h_ * 4);
         glReadPixels(0, 0, w_, h_, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
     };
-    std::vector<unsigned char> world, base, with;
-    grab(none, world);
+    std::vector<unsigned char> bare, base, with;
+    grab(none, bare);
     // the lettering at scale 1 first: its height gives the scale that makes it as big as the card asks
     float k = 1.f;
     for (int pass = 0; pass < 6; pass++) {
@@ -1429,7 +1429,7 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
         big.x = line.x * k;
         big.y = ay + (line.y - ay) * k;
         grab({big}, with);
-        base = world;
+        base = bare;
         // the difference, and the lettering's ink (the color where it differs most)
         std::vector<float> d((size_t)w_ * h_);
         float dMax = 0;
@@ -1456,8 +1456,8 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
             return std::max({std::fabs(dv.x), std::fabs(dv.y), std::fabs(dv.z)});
         };
         if (pass > 0) {
-            // The lettering again lower (or higher) on the world, each of its pixels kept from where it stands out
-            // most: where the world behind it is as light as its ink (a beam of light, a bright sky) another place
+            // The lettering again lower (or higher) on the scene, each of its pixels kept from where it stands out
+            // most: where the scene behind it is as light as its ink (a beam of light, a bright sky) another place
             // shows it.
             std::vector<float> best(d.size());
             for (size_t i = 0; i < d.size(); i++) best[i] = toward(&base[i * 4], &with[i * 4]);
@@ -1474,10 +1474,10 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
                     const size_t r0 = (size_t)(h_ - 1 - y) * w_, rs = (size_t)(h_ - 1 - ys) * w_;
                     for (int x = 0; x < w_; x++) {
                         const size_t i = r0 + x, is = rs + x;
-                        const float v = toward(&world[is * 4], &shot[is * 4]);
+                        const float v = toward(&bare[is * 4], &shot[is * 4]);
                         if (v > best[i] + 0.02f) {
                             best[i] = v;
-                            for (int c = 0; c < 4; c++) { base[i * 4 + c] = world[is * 4 + c]; with[i * 4 + c] = shot[is * 4 + c]; }
+                            for (int c = 0; c < 4; c++) { base[i * 4 + c] = bare[is * 4 + c]; with[i * 4 + c] = shot[is * 4 + c]; }
                             d[i] = v;
                         }
                     }
@@ -1485,9 +1485,9 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
             }
         }
         // coverage: how much each pixel differs, against the lettering's core (its strongest differences), with a
-        // firm threshold: a soft glow or halo around the letters (the universe's style over its world, a blob on
+        // firm threshold: a soft glow or halo around the letters (the world's style over its scene, a blob on
         // black) is left out, the letters' own edges kept. Only a move toward the ink counts: a halo or a plate
-        // lifting a line of the world into the paper's color (MANGA's panel borders) is not the lettering.
+        // lifting a line of the scene into the paper's color (MANGA's panel borders) is not the lettering.
         std::vector<float> strong;
         for (float v : d)
             if (v > 0.15f * dMax) strong.push_back(v);
@@ -1527,7 +1527,7 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
         if (bx1 < 0) return false;
         const float bw = (float)(bx1 - bx0 + 1), bh = (float)(by1 - by0 + 1);
         if (pass == 0) {
-            // the scale for the card, from the lettering at its own size (bigger, a universe may leave out what runs
+            // the scale for the card, from the lettering at its own size (bigger, a world may leave out what runs
             // off the screen, and the box would shrink): the capital height asked (the box is a little taller than
             // the capitals), never wider than most of the screen
             k = std::min({bigCap * 1.25f / bh, w_ * layout::cardW() / bw, 6.f});
@@ -1584,11 +1584,11 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
         out.ay = fromBottom ? (float)h_ : 0.f;
         out.aMax = aMax;
         out.ok = true;
-        // Test hook: REFALL_CARD_DEBUG=DIR writes each capture (the world, the world with the lettering, the coverage).
+        // Test hook: REFALL_CARD_DEBUG=DIR writes each capture (the scene, the scene with the lettering, the coverage).
         if (const char* dbg = std::getenv("REFALL_CARD_DEBUG")) {
             const std::string pre = std::string(dbg) + "/card-" + std::to_string(fromBottom ? 1 : 0);
             stbi_flip_vertically_on_write(1);
-            stbi_write_png((pre + "-world.png").c_str(), w_, h_, 4, world.data(), w_ * 4);
+            stbi_write_png((pre + "-scene.png").c_str(), w_, h_, 4, bare.data(), w_ * 4);
             stbi_write_png((pre + "-with.png").c_str(), w_, h_, 4, with.data(), w_ * 4);
             stbi_flip_vertically_on_write(0);
             stbi_write_png((pre + "-cov.png").c_str(), cw, ch, 4, cov.data(), cw * 4);
@@ -1599,8 +1599,8 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
     return false;
 }
 
-// The captured lines: big in the middle (the title above the universe), shrinking onto their corners, in their
-// own colors (dark ink white on the black, taking its color as the world comes up).
+// The captured lines: big in the middle (the title above the world), shrinking onto their corners, in their
+// own colors (dark ink white on the black, taking its color as its scene comes up).
 void Renderer::drawCard() {
     const float e = saturate(brk_.cardShrink), day = 1.f - saturate(brk_.black);
     const vec3 white(0.96f, 0.95f, 0.92f);

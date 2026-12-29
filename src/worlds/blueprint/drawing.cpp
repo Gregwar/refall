@@ -10,7 +10,7 @@
 #include <cstdlib>
 
 #include "layout.hpp"
-#include "universes/blueprint/blueprint.hpp"
+#include "worlds/blueprint/blueprint.hpp"
 
 using namespace blueprint;
 using ugl::set1f;
@@ -56,9 +56,9 @@ std::vector<vec2> ringPts(vec2 c, float r, int n) {
 }
 } // namespace
 
-const char* BlueprintUniverse::sheetName(int v) { return SHEETS[v & 3].name; }
+const char* BlueprintWorld::sheetName(int v) { return SHEETS[v & 3].name; }
 
-BlueprintUniverse::Palette BlueprintUniverse::sheetPalette(int v, bool drop) {
+BlueprintWorld::Palette BlueprintWorld::sheetPalette(int v, bool drop) {
     const Sheet& s = SHEETS[v & 3];
     Palette p;
     p.paper = lin(drop ? s.deep : s.paper);
@@ -71,7 +71,7 @@ BlueprintUniverse::Palette BlueprintUniverse::sheetPalette(int v, bool drop) {
 }
 
 // A new song: the first of its drops' two ways drawn from it, another machine
-void BlueprintUniverse::newSong() {
+void BlueprintWorld::newSong() {
     draw_ = Rng(seed_ ^ 0xB1DEull);
     opening_ = nextDrop(draw_, -1, 2, "REFALL_BLUEPRINT_DROP");
     opened_ = false;
@@ -80,7 +80,7 @@ void BlueprintUniverse::newSong() {
 
 // ---- Views
 
-BlueprintUniverse::Aim BlueprintUniverse::mixAim(const Aim& a, const Aim& b, float t) {
+BlueprintWorld::Aim BlueprintWorld::mixAim(const Aim& a, const Aim& b, float t) {
     Aim o;
     const float *p = &a.a, *q = &b.a;
     float* r = &o.a;
@@ -89,7 +89,7 @@ BlueprintUniverse::Aim BlueprintUniverse::mixAim(const Aim& a, const Aim& b, flo
     return o;
 }
 
-View BlueprintUniverse::viewOf(const Aim& a) {
+View BlueprintWorld::viewOf(const Aim& a) {
     View v;
     v.turn = turnOf(a.a, a.b, a.c, a.size);
     v.center = {a.x, a.y};
@@ -101,7 +101,7 @@ View BlueprintUniverse::viewOf(const Aim& a) {
 
 // ---- The drop: where a machine stands round the well, taken apart or in section
 
-BlueprintUniverse::Aim BlueprintUniverse::openAim(int subject, int how, float bars) {
+BlueprintWorld::Aim BlueprintWorld::openAim(int subject, int how, float bars) {
     const float sway = std::sin(bars * TAU / 16.f), turn = 0.8f * bars; // (a slow life of the view's own)
     Aim t;
     t.k = 1.f / 60.f;
@@ -126,7 +126,7 @@ BlueprintUniverse::Aim BlueprintUniverse::openAim(int subject, int how, float ba
 
 // `bars` after the hit (0: as it hits). Eight of them one way, on the bar lines: open at once, a breath half way, shut
 // again; it turns to the other way while it is shut, and opens there on the next bar.
-BlueprintUniverse::Opened BlueprintUniverse::openedAs(int subject, int first, float bars) {
+BlueprintWorld::Opened BlueprintWorld::openedAs(int subject, int first, float bars) {
     const float held = 0.6f; // how far apart it already is as it is about to burst: its parts beside the well, not behind
     const int eights = (int)std::floor(std::max(bars, 0.f) / 8.f);
     const float u = std::max(bars, 0.f) - 8.f * eights;
@@ -152,7 +152,7 @@ BlueprintUniverse::Opened BlueprintUniverse::openedAs(int subject, int first, fl
 
 // The section plane, `in` 0 (in front of the whole machine) .. 1 (in its middle): across the axis, or along it, facing
 // the eye.
-vec4 BlueprintUniverse::cutPlane(int subject, const Aim& a, float in) {
+vec4 BlueprintWorld::cutPlane(int subject, const Aim& a, float in) {
     // (across: it comes in aslant, the flat faces it takes off going bit by bit)
     const float slant = 0.32f * (1.f - in), sn = std::sin(slant), cs = std::cos(slant);
     switch (subject) {
@@ -168,7 +168,7 @@ vec4 BlueprintUniverse::cutPlane(int subject, const Aim& a, float in) {
     return {e.x, e.y, 0, lerpf(subject == TURBINE ? 1.42f : 1.06f, 0.f, in)};
 }
 
-void BlueprintUniverse::stageMachine(const Frame& f, bool isDrop, float dt) {
+void BlueprintWorld::stageMachine(const Frame& f, bool isDrop, float dt) {
     const MusicState& m = f.music;
     const bool playing = overT_ < 0.f;
     // ---- the drop's move
@@ -329,7 +329,7 @@ void BlueprintUniverse::stageMachine(const Frame& f, bool isDrop, float dt) {
 
 // The construction: axes through the views and from one to the other, the circles everything is set out on, the
 // overall dimension.
-void BlueprintUniverse::annotate(float alpha) {
+void BlueprintWorld::annotate(float alpha) {
     if (subject_ < 0 || views_.empty()) return;
     const Machine& m = drafting_.machine(subject_);
     const float s = move_.s, gone = 1.f - smoothstepf(0.f, 0.4f, s);
@@ -389,7 +389,7 @@ void BlueprintUniverse::annotate(float alpha) {
     }
 }
 
-void BlueprintUniverse::penLayer(const std::vector<LineInst>& lines) {
+void BlueprintWorld::penLayer(const std::vector<LineInst>& lines) {
     if (lines.empty()) return;
     GLint back = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &back);
@@ -418,7 +418,7 @@ void BlueprintUniverse::penLayer(const std::vector<LineInst>& lines) {
 }
 
 // The machine: its faces, its lines; in a drop, the well's ground over it.
-void BlueprintUniverse::drawMachine(float alpha, bool bare) {
+void BlueprintWorld::drawMachine(float alpha, bool bare) {
     if (subject_ < 0 || views_.empty() || alpha <= 0.004f) return;
     std::vector<View> v = views_;
     for (View& w : v) { w.ink *= alpha; w.wash *= alpha; }

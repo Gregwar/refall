@@ -6,7 +6,7 @@
 #include <cmath>
 
 #include "mathutil.hpp"
-#include "universes/ruins/world.hpp"
+#include "worlds/ruins/scene.hpp"
 
 namespace ruins_burst {
 

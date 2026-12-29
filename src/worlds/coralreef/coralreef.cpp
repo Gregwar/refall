@@ -33,7 +33,7 @@
 // form and level of detail, then the shafts (360 lines at most) and the lens (half the resolution): about 0.5 ms a frame of
 // an RTX 4090 at 1080p, 0.65 ms with the full tower. Low effects (low_, the shaders' LOW): 0.35 to 0.45 ms, a coarser tile
 // of caustics and seabed, simpler corals sooner, softer shafts, no depth of field, no shadow map round the tower.
-#include "universes/coralreef/coralreef.hpp"
+#include "worlds/coralreef/coralreef.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -41,18 +41,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/coralreef/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/coralreef/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Fraunces Soft Italic (the song, the variant, the notices) and Nunito SemiBold (labels, numbers), SIL Open Font
 // License, see OFL-Fraunces.txt and OFL-Nunito.txt.
 const unsigned char FONT_ITAL[] = {
-#include "universes/coralreef/Fraunces-SoftItalic.ttf.inc"
+#include "worlds/coralreef/Fraunces-SoftItalic.ttf.inc"
 };
 const unsigned char FONT_SANS[] = {
-#include "universes/coralreef/Nunito-SemiBold.ttf.inc"
+#include "worlds/coralreef/Nunito-SemiBold.ttf.inc"
 };
 
 namespace shaders = coralreef_shaders;
@@ -128,7 +128,7 @@ const VariantDef VARIANTS[] = {
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 int wrapV(int v) { return ((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT; }
 
-using Palette = CoralReefUniverse::Palette;
+using Palette = CoralReefWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -268,7 +268,7 @@ float towerLineFor(float depth) {
 // Setup
 // =====================================================================================================
 
-void CoralReefUniverse::upload(MeshGL& m, const reef::Mesh& mesh, int instFloats) {
+void CoralReefWorld::upload(MeshGL& m, const reef::Mesh& mesh, int instFloats) {
     glGenVertexArrays(1, &m.vao);
     glGenBuffers(1, &m.vbo);
     glGenBuffers(1, &m.ibo);
@@ -294,7 +294,7 @@ void CoralReefUniverse::upload(MeshGL& m, const reef::Mesh& mesh, int instFloats
     glBindVertexArray(0);
 }
 
-bool CoralReefUniverse::init(int width, int height) {
+bool CoralReefWorld::init(int width, int height) {
     progWater_ = compile(shaders::WATER_VS, shaders::WATER_FS, "coralreef water", true);
     low_ = gfx::effectsLow();
     light_ = gfx::light();
@@ -399,7 +399,7 @@ bool CoralReefUniverse::init(int width, int height) {
 }
 
 // The light's own passes: the caustics' tile, the reef's shadow, the shafts, the lens; the brain corals' texture.
-void CoralReefUniverse::initLight() {
+void CoralReefWorld::initLight() {
     dusk_.lead = 4.4f; dusk_.back = 4.6f; dusk_.spring = 2.6f;
     progCaustic_ = ugl::program(shaders::CAUSTIC_VS, shaders::CAUSTIC_FS, "coralreef caustics");
     progShadow_ = compile(shaders::CORAL_VS, shaders::SHADOW_FS, "coralreef shadow", true);
@@ -511,7 +511,7 @@ void CoralReefUniverse::initLight() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void CoralReefUniverse::resize(int width, int height) {
+void CoralReefWorld::resize(int width, int height) {
     const bool framing = width != width_ || height != height_ || slots_.empty();
     width_ = std::max(1, width);
     height_ = std::max(1, height);
@@ -522,8 +522,8 @@ void CoralReefUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     pxPerUnit_ = height_ / (2.f * hh);
-    lowH_ = std::max(180, std::min(720, (int)(worldLines(height_) * 0.7f)));
-    const int wh = std::max(180, std::min(1440, worldLines(height_)));
+    lowH_ = std::max(180, std::min(720, (int)(sceneHeight(height_) * 0.7f)));
+    const int wh = std::max(180, std::min(1440, sceneHeight(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * aspect_));
     msT_.create(ww, wh, std::max(1, gfx::msaa(4)));
     {
@@ -536,7 +536,7 @@ void CoralReefUniverse::resize(int width, int height) {
         softT_.create(shaftT_.w, shaftT_.h, GL_R16F, GL_RED, GL_HALF_FLOAT);
     }
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
-    if (worldSplit() > 1) worldT_.attachDepthTexture();
+    if (sceneSplit() > 1) worldT_.attachDepthTexture();
     split_.reset();
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -546,7 +546,7 @@ void CoralReefUniverse::resize(int width, int height) {
     if (framing) reefDirty_ = true; // (the slots favor what the reef's framing sees; not for a new share of the resolution: 80 ms)
 }
 
-CoralReefUniverse::~CoralReefUniverse() {
+CoralReefWorld::~CoralReefWorld() {
     for (ugl::Target* t : {&worldT_, &sceneT_, &caustT_, &blurT_, &shaftT_, &softT_, &halfT_}) t->destroy();
     if (noiseTex_) glDeleteTextures(1, &noiseTex_);
     msT_.destroy();
@@ -582,7 +582,7 @@ CoralReefUniverse::~CoralReefUniverse() {
 // The growth's camera (see CAMKEYS): what it frames (the polyp, then the reef) set at a place
 // of the screen, at its distance, looking down a little more as it rises; it breathes a little. Its depth range
 // follows its scale (near and far a fixed ratio of the distance), the world drawn relative to the eye.
-void CoralReefUniverse::poseAt(float L, float t, vec3* eyeOut, vec3* anchorOut, vec3* fwdOut, vec3* rightOut, vec3* upOut) const {
+void CoralReefWorld::poseAt(float L, float t, vec3* eyeOut, vec3* anchorOut, vec3* fwdOut, vec3* rightOut, vec3* upOut) const {
     const CamKey k = camAt(std::max(0.f, L));
     const vec3 polyp = P0_ + vec3(0.f, 0.011f, 0.f);
     const vec3 mark = P0_ + vec3(0.f, 0.3f, 0.f);
@@ -606,7 +606,7 @@ void CoralReefUniverse::poseAt(float L, float t, vec3* eyeOut, vec3* anchorOut, 
     *eyeOut = eye; *anchorOut = A; *fwdOut = fwd; *rightOut = right; *upOut = up;
 }
 
-void CoralReefUniverse::updateCamera() {
+void CoralReefWorld::updateCamera() {
     tanH_ = std::tan(CAM_FOV * 0.5f * PI / 180.f);
     vec3 eye, A, fwd, right, up;
     poseAt(camL_, time_, &eye, &A, &fwd, &right, &up);
@@ -626,14 +626,14 @@ void CoralReefUniverse::updateCamera() {
     vp3_ = proj3_ * view3_;
 }
 
-bool CoralReefUniverse::toScreenRef(const vec3& w, vec2* ndc) const {
+bool CoralReefWorld::toScreenRef(const vec3& w, vec2* ndc) const {
     const vec4 c = refVP_ * vec4(w - EYE0, 1.f);
     if (c.w <= 0.05f) return false;
     *ndc = V(c.x / c.w, c.y / c.w);
     return true;
 }
 
-vec3 CoralReefUniverse::boardToWorld(vec2 b, float dist) const {
+vec3 CoralReefWorld::boardToWorld(vec2 b, float dist) const {
     const float nx = (b.x - viewC_.x) / viewH_.x, ny = (b.y - viewC_.y) / viewH_.y;
     const vec3 d = normalize(look_ + camR_ * (nx * tanH_ * aspect_) + camU_ * (ny * tanH_));
     // (in the water: short of the sand where the ray comes down to it)
@@ -642,7 +642,7 @@ vec3 CoralReefUniverse::boardToWorld(vec2 b, float dist) const {
     return eye_ + d * std::max(dist, 0.16f * camD_);
 }
 
-bool CoralReefUniverse::toScreen(const vec3& w, vec2* ndc) const {
+bool CoralReefWorld::toScreen(const vec3& w, vec2* ndc) const {
     const vec4 c = vp3_ * vec4(w - eye_, 1.f);
     if (c.w <= 0.05f) return false;
     *ndc = V(c.x / c.w, c.y / c.w);
@@ -656,7 +656,7 @@ bool CoralReefUniverse::toScreen(const vec3& w, vec2* ndc) const {
 // The outcrops, then the slots: one after the other in the order they are planted, each where it is seen best for
 // its turn (the first ones in the open bands left and right of the HUD, at a middle distance; the later ones
 // anywhere, farther, behind the HUD and the well), spaced out, on the rocks rather than the sand.
-void CoralReefUniverse::buildReef() {
+void CoralReefWorld::buildReef() {
     Rng r(reefSeed_ ^ 0x5EEDC0A1ull);
     const float M[][4] = {
         {-13.f, -3.f, 3.2f, 1.5f},  {-9.5f, -9.f, 3.5f, 1.9f}, {-17.5f, -12.f, 4.2f, 2.2f}, {-7.f, 1.5f, 2.f, 0.9f},
@@ -955,7 +955,7 @@ void CoralReefUniverse::buildReef() {
     reefDirty_ = false;
 }
 
-float CoralReefUniverse::surfaceAt(float x, float z) const {
+float CoralReefWorld::surfaceAt(float x, float z) const {
     float y = reef::groundH(x, z, mounds_, moundCount_);
     for (const Rock& b : rocks_) {
         const float R = b.size * 0.5f;
@@ -966,7 +966,7 @@ float CoralReefUniverse::surfaceAt(float x, float z) const {
     return y;
 }
 
-void CoralReefUniverse::buildSchools() {
+void CoralReefWorld::buildSchools() {
     schools_.clear();
     Rng r(reefSeed_ ^ 0xF15Bull);
     for (const SchoolDef& d : SCHOOLS) {
@@ -989,7 +989,7 @@ void CoralReefUniverse::buildSchools() {
 // Song, level
 // =====================================================================================================
 
-void CoralReefUniverse::setSong(const SongLook& t, float seconds) {
+void CoralReefWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -1011,7 +1011,7 @@ void CoralReefUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void CoralReefUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void CoralReefWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -1031,14 +1031,14 @@ void CoralReefUniverse::setLevel(int level, float energy, float seconds, float i
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void CoralReefUniverse::drop(float strength) {
+void CoralReefWorld::drop(float strength) {
     dropMode_ = true;
     (void)strength;
 }
 
-vec2 CoralReefUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 CoralReefWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints CoralReefUniverse::hints() const {
+TransitionHints CoralReefWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.water, p.deep, 0.4f);
@@ -1053,7 +1053,7 @@ TransitionHints CoralReefUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void CoralReefUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void CoralReefWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Spawn:
@@ -1210,7 +1210,7 @@ void CoralReefUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // school's target, stays over the reef and under the surface; its heading turns at a limited rate (smooth arcs,
 // never a snap), its speed eases. The schools' targets wander along their stretch of reef, their height following
 // the melody, their pace the energy.
-void CoralReefUniverse::updateFish(float dt, float energy, float melody, float swirl) {
+void CoralReefWorld::updateFish(float dt, float energy, float melody, float swirl) {
     const float L = shownLines_;
     // the schools' size with the reef; new fish swim in from out of view
     for (int si = 0; si < (int)schools_.size(); si++) {
@@ -1391,7 +1391,7 @@ void CoralReefUniverse::updateFish(float dt, float energy, float melody, float s
 // =====================================================================================================
 
 // A bundle of eggs leaves a coral's top and rises slowly, wavering (upside-down snow).
-void CoralReefUniverse::spawnEgg(const Slot& sl, float delay) {
+void CoralReefWorld::spawnEgg(const Slot& sl, float delay) {
     if ((int)eggs_.size() >= MAX_EGGS) return;
     static const unsigned COLS[5] = {0xffb4c8, 0xffc8a0, 0xfff0d2, 0xff9ab4, 0xffd6b8};
     Egg e;
@@ -1407,7 +1407,7 @@ void CoralReefUniverse::spawnEgg(const Slot& sl, float delay) {
 }
 
 // One rising through the water in view, at any scale: from low in the picture, near or far.
-void CoralReefUniverse::eggInView(float delay) {
+void CoralReefWorld::eggInView(float delay) {
     Slot sl{};
     const float d = camD_ * (camD_ < 5.f ? rng_.range(0.88f, 1.2f) : rng_.range(0.55f, 2.2f));
     const vec3 dir = normalize(look_ + camR_ * (rng_.range(-1.05f, 1.05f) * tanH_ * aspect_) + camU_ * (rng_.range(-0.75f, 0.6f) * tanH_));
@@ -1421,7 +1421,7 @@ void CoralReefUniverse::eggInView(float delay) {
 
 // The mantas' loop: a slow, wide figure in one side band and the open water above it, seen from the side, coming
 // near and going away (placed in screen space so it stays in view on a 16:9 screen); `enter` 0 .. 1 glides it in.
-vec3 CoralReefUniverse::mantaAt(float t, float enter) const {
+vec3 CoralReefWorld::mantaAt(float t, float enter) const {
     const float w = TAU / 26.f;
     const float nx = mantaSide_ * (0.8f + 0.07f * std::sin(w * t) + 0.9f * (1.f - enter));
     const float ny = 0.32f + 0.2f * std::sin(2.f * w * t + 0.6f);
@@ -1436,14 +1436,14 @@ vec3 CoralReefUniverse::mantaAt(float t, float enter) const {
 // Board
 // =====================================================================================================
 
-void CoralReefUniverse::cell(float x, float y, float half, const vec3& tint, float alpha, int mode, float erase, int type,
+void CoralReefWorld::cell(float x, float y, float half, const vec3& tint, float alpha, int mode, float erase, int type,
                              float seed, float colony, int nb, int place) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)((nb & 15) + 16 * std::clamp(type, 0, 6) + 128 * (place & 63) + 8192 * ((nb >> 4) & 15))}, {tint.x, tint.y, tint.z, alpha},
                       {(float)mode, erase, colony, seed}});
 }
 
-void CoralReefUniverse::buildBoard(const Game& g) {
+void CoralReefWorld::buildBoard(const Game& g) {
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
     const float darken = 1.f - 0.45f * smoothstepf(0.f, 1.f, over_);
     // a piece's block's neighbours among its own four
@@ -1581,7 +1581,7 @@ void CoralReefUniverse::buildBoard(const Game& g) {
     }
 }
 
-void CoralReefUniverse::sprite(vec2 p, float size, const vec3& col, float alpha) {
+void CoralReefWorld::sprite(vec2 p, float size, const vec3& col, float alpha) {
     if (alpha <= 0.004f || size <= 0.f) return;
     sprites_.push_back({{p.x, p.y, size, 0.f}, {col.x, col.y, col.z, alpha}});
 }
@@ -1590,7 +1590,7 @@ void CoralReefUniverse::sprite(vec2 p, float size, const vec3& col, float alpha)
 // The HUD
 // =====================================================================================================
 
-void CoralReefUniverse::drawHud(const std::vector<HudRect>& panels) {
+void CoralReefWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -1609,10 +1609,10 @@ void CoralReefUniverse::drawHud(const std::vector<HudRect>& panels) {
 }
 
 // The lettering, by the host (text.hpp): Nunito capitals, widely spaced, for the labels and the numbers; Fraunces'
-// soft italics for the song, the variant, the notices, and the reef's stage after the universe's name; each line on
+// soft italics for the song, the variant, the notices, and the reef's stage after the world's name; each line on
 // a soft halo of the water's veil. The inks are the scene's (linear), toned as the post tones the scene: dimmed,
 // their highlights rolled off, to sRGB.
-void CoralReefUniverse::hudLine(const HudText& h, text::Line& out) {
+void CoralReefWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* sans = text::font(FONT_SANS);
     text::Font* ital = text::font(FONT_ITAL);
     const float b = smoothstepf(0.3f, 0.95f, bridge_.amount), dim = 1.f - dimT_ * 0.5f;
@@ -1631,10 +1631,10 @@ void CoralReefUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in spaced capitals, then the variant and the reef's stage in italics, a little higher
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         size_t n = 1;
         while (n < var.size() && ((unsigned char)var[n] & 0xC0) == 0x80) n++;
         if (!var.empty()) var = var.substr(0, n) + text::lower(var.substr(n));
@@ -1682,8 +1682,8 @@ void CoralReefUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void CoralReefWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -2012,7 +2012,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     sprites_.clear();
     if (!f.bare) buildBoard(game);
 
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     // =========================================================== the world (multisampled, at the full resolution)
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     const vec3 sunDir = normalize(vec3(std::sin(pal_.sunAz) * std::cos(pal_.sunEl), std::sin(pal_.sunEl),
@@ -2455,7 +2455,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     glDepthMask(GL_TRUE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    msT_.resolve(worldT_, worldSplit() > 1);
+    msT_.resolve(worldT_, sceneSplit() > 1);
     split_.end({&worldT_}, &vp3_, &eye_);
 
     // =========================================================== the scene (full resolution)
@@ -2474,7 +2474,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
         shaftT_.bind();
         glUseProgram(progShaft_);
         setReef(progShaft_);
-        if (worldSplit() > 1) set1f(progShaft_, "uShadowOn", 0.f); // (its map is being drawn, over several frames)
+        if (sceneSplit() > 1) set1f(progShaft_, "uShadowOn", 0.f); // (its map is being drawn, over several frames)
         set1i(progShaft_, "uWorld", 0);
         set3f(progShaft_, "uLook", look_);
         set3f(progShaft_, "uCamR", camR_);
@@ -2534,7 +2534,7 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
     glUseProgram(progComp_);
     set1f(progComp_, "uBridge", bridge);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrScene(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
     set3f(progComp_, "uRayC", pal_.ray * (1.f - bridge));
     set1f(progComp_, "uSat", pal_.sat);
@@ -2628,10 +2628,10 @@ void CoralReefUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_coralreef() {
-    static const UniverseEntry e{
+const WorldEntry& world_coralreef() {
+    static const WorldEntry e{
         "CORAL REEF", "a sunny shallow reef that grows with every cleared line, from bare rock and white sand to corals full of fish",
-        [] { return std::unique_ptr<Universe>(new CoralReefUniverse()); },
+        [] { return std::unique_ptr<World>(new CoralReefWorld()); },
         // Fits most songs; the bright, flowing ones a little better.
         [](const SongLook& l) { return 0.85f + 0.2f * l.brightness + 0.1f * (1.f - l.density); },
         [] {

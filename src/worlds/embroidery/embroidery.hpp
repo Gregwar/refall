@@ -4,11 +4,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class EmbroideryUniverse : public Universe {
+class EmbroideryWorld : public World {
 public:
-    ~EmbroideryUniverse() override;
+    ~EmbroideryWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

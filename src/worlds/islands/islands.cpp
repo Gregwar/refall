@@ -1,6 +1,6 @@
 // ISLANDS: one continuous flight over an endless tropical archipelago, behind the well, like drone footage.
 //
-// The world (world.cpp) is procedural and endless: a route steered through the sea, hero islands placed along it
+// The world (archipelago.cpp) is procedural and endless: a route steered through the sea, hero islands placed along it
 // (a white villa with its pool, its deck and its jetty, little sandy cays with a few palms, atolls with their
 // lagoon and their reef, a rocky islet with its lighthouse, a village with its bungalows on stilts, big green
 // volcanic islands with cliffs and a waterfall, a gap between two of them), filler islands all around for the
@@ -27,7 +27,7 @@
 //
 // The well is a dense dark pane, HOLD and NEXT in matching ones, pale lettering; the pieces are painted shells, their
 // growth lines following each piece's outline.
-#include "universes/islands/islands.hpp"
+#include "worlds/islands/islands.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -37,10 +37,10 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/islands/look.hpp"
-#include "universes/islands/shaders.hpp"
-#include "universes/islands/under_shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/islands/look.hpp"
+#include "worlds/islands/shaders.hpp"
+#include "worlds/islands/under_shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace isl {
 mat4 inverse(const mat4& mm) {
@@ -75,13 +75,13 @@ namespace {
 
 // Outfit (Medium, Light) and Playfair Display Italic, SIL Open Font License, see OFL-Outfit.txt, OFL-PlayfairDisplay.txt.
 const unsigned char FONT_MED[] = {
-#include "universes/islands/Outfit-Medium.ttf.inc"
+#include "worlds/islands/Outfit-Medium.ttf.inc"
 };
 const unsigned char FONT_LIGHT[] = {
-#include "universes/islands/Outfit-Light.ttf.inc"
+#include "worlds/islands/Outfit-Light.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/islands/PlayfairDisplay-Italic.ttf.inc"
+#include "worlds/islands/PlayfairDisplay-Italic.ttf.inc"
 };
 
 namespace sh = islands_shaders;
@@ -108,7 +108,7 @@ float wrapPi(float a) {
     return a;
 }
 
-// The variants' former names (saved settings, campaigns, --universe): each to the one nearest its look.
+// The variants' former names (saved settings, campaigns, --world): each to the one nearest its look.
 const std::vector<std::pair<std::string, int>> FORMER_VARIANTS = {
     {"CARIBBEAN", 0}, {"FLAT", 0}, {"TRIP", 0}, {"CORAL", 1}, {"POLYNESIA", 1}, {"GOLDEN", 2}, {"MEDITERRANEAN", 2}, {"ULTRAVIOLET", 3}};
 
@@ -183,7 +183,7 @@ constexpr float PANE_A = 0.982f, HUD_PANE_A = PANE_A;
 // Setup
 // =====================================================================================================
 
-bool IslandsUniverse::init(int width, int height) {
+bool IslandsWorld::init(int width, int height) {
     light_ = gfx::light();
     using sh::with;
     auto above = [&](const char* fs) { return with(fs, sh::FILM, sh::COMMON); };
@@ -344,25 +344,25 @@ bool IslandsUniverse::init(int width, int height) {
         glBindTexture(GL_TEXTURE_2D, t.tex);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     }
-    world_.reset(new isl::World());
+    archipelago_.reset(new isl::Archipelago());
     resize(width, height);
     return glGetError() == GL_NO_ERROR;
 }
 
-void IslandsUniverse::resize(int width, int height) {
+void IslandsWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera ref = layout::camera(width_, height_);
     bvp_ = ref.vp;
     beye_ = ref.eye;
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
-    // the world at its share of the resolution (worldScale): drawn there, then upscaled under the well and the pieces
-    wH_ = worldLines(height_);
+    // the scene at its share of the resolution (sceneScale): drawn there, then upscaled under the well and the pieces
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     split_.reset();
-    if (wW_ != width_ || wH_ != height_ || worldSplit() > 1) {
+    if (wW_ != width_ || wH_ != height_ || sceneSplit() > 1) {
         lowT_.create(wW_, wH_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false);
-        if (worldSplit() > 1) lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (for the world's drawing over several frames)
+        if (sceneSplit() > 1) lowT_.attachDepthTexture(GL_DEPTH_COMPONENT24); // (for the scene's drawing over several frames)
     } else lowT_.destroy();
     shaftT_.create(std::max(1, wW_ / 4), std::max(1, wH_ / 4), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false);
     // the seabed's target, the world's resolution (the shore's lines are crisp), and its depth buffer
@@ -391,8 +391,8 @@ void IslandsUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-IslandsUniverse::~IslandsUniverse() {
-    world_.reset();
+IslandsWorld::~IslandsWorld() {
+    archipelago_.reset();
     std::vector<unsigned> vaos, vbos;
     isl::takeGraveyard(vaos, vbos);
     for (unsigned v : vaos) glDeleteVertexArrays(1, &v);
@@ -432,10 +432,10 @@ IslandsUniverse::~IslandsUniverse() {
 // Song, level
 // =====================================================================================================
 
-vec3 IslandsUniverse::backdrop() const { return mixDisplay(lin(VARIANTS[variant_].pal[4]), lin(VARIANTS[variant_].pal[16]), 0.5f); }
-vec3 IslandsUniverse::pieceCol(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
+vec3 IslandsWorld::backdrop() const { return mixDisplay(lin(VARIANTS[variant_].pal[4]), lin(VARIANTS[variant_].pal[16]), 0.5f); }
+vec3 IslandsWorld::pieceCol(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
 
-void IslandsUniverse::setSong(const SongLook& t, float seconds) {
+void IslandsWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -455,7 +455,7 @@ void IslandsUniverse::setSong(const SongLook& t, float seconds) {
     if (changed && seconds > 0.f) builtVariant_ = -2; // rebuilt on the next frame (a new archipelago)
 }
 
-void IslandsUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void IslandsWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level = std::clamp(level, 0, 2);
     energy_ = energy;
@@ -474,9 +474,9 @@ void IslandsUniverse::setLevel(int level, float energy, float seconds, float imp
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 7.f);
 }
 
-vec2 IslandsUniverse::project(const vec3& p) const { return layout::project(bvp_, p, width_, height_); }
+vec2 IslandsWorld::project(const vec3& p) const { return layout::project(bvp_, p, width_, height_); }
 
-TransitionHints IslandsUniverse::hints() const {
+TransitionHints IslandsWorld::hints() const {
     TransitionHints h;
     const VariantDef& V = VARIANTS[variant_];
     h.background = backdrop();
@@ -491,9 +491,9 @@ TransitionHints IslandsUniverse::hints() const {
 // The world
 // =====================================================================================================
 
-void IslandsUniverse::buildWorld() {
+void IslandsWorld::buildWorld() {
     isl::Style st = styleFor(variant_);
-    world_->reset(seed_, st);
+    archipelago_->reset(seed_, st);
     reef_.reset(seed_);
     shoals_.clear();
     bubbles_.clear();
@@ -509,13 +509,13 @@ void IslandsUniverse::buildWorld() {
     builtVariant_ = variant_;
     // the world around the start, all of it at once (later islands stream in a few a frame): the first boats are
     // placed on a sea whose islands are all there
-    world_->update(vec3(0, 60, 0), s_, 9000.f);
+    archipelago_->update(vec3(0, 60, 0), s_, 9000.f);
     {
-        const isl::RoutePt r0 = world_->route(s_);
+        const isl::RoutePt r0 = archipelago_->route(s_);
         for (int i = 0; i < 80; i++) {
-            const size_t n = world_->islands.size();
-            world_->update(vec3(r0.x, 60, r0.z), s_, 9000.f);
-            if (i > 4 && world_->islands.size() == n) break;
+            const size_t n = archipelago_->islands.size();
+            archipelago_->update(vec3(r0.x, 60, r0.z), s_, 9000.f);
+            if (i > 4 && archipelago_->islands.size() == n) break;
         }
     }
     fleet_.clear();
@@ -536,14 +536,14 @@ void IslandsUniverse::buildWorld() {
         flocks_.clear();
     }
     if (std::getenv("REFALL_ISLANDS_DEBUG"))
-        for (const isl::Hero& h : world_->heroes)
+        for (const isl::Hero& h : archipelago_->heroes)
             if (h.sc < 12000.0)
                 std::fprintf(stderr, "[islands] hero at s %.0f: type %d%s%s\n", h.sc, h.isl ? h.isl->type : -1, h.orbit ? " (orbit)" : "", h.gap ? " (gap)" : "");
 }
 
-void IslandsUniverse::uploadMeshes() {
+void IslandsWorld::uploadMeshes() {
     std::vector<std::shared_ptr<isl::Island>> ready;
-    world_->collectReady(ready);
+    archipelago_->collectReady(ready);
     for (auto& I : ready) {
         if (I->ready.empty()) continue;
         if (!I->vao) {
@@ -576,7 +576,7 @@ void IslandsUniverse::uploadMeshes() {
 // =====================================================================================================
 
 // A critically damped spring toward the target (implicit, stable at any step).
-void IslandsUniverse::Spring::step(float target, float omega, float dt) {
+void IslandsWorld::Spring::step(float target, float omega, float dt) {
     if (dt <= 0.f) return;
     const float f = 1.f + 2.f * dt * omega, oo = omega * omega, hoo = dt * oo, hhoo = dt * hoo;
     const float inv = 1.f / (f + hhoo);
@@ -592,7 +592,7 @@ void IslandsUniverse::Spring::step(float target, float omega, float dt) {
 // drawn (its facets stand above the height function where it dips between their vertices), around the route, a
 // little along the view too (no hillside right in front of the lens), and the boats where they will be when the
 // camera gets there.
-float IslandsUniverse::floorAhead(const vec3& from, float yaw, float v, float& hard) const {
+float IslandsWorld::floorAhead(const vec3& from, float yaw, float v, float& hard) const {
     float need = 3.2f;
     hard = 0.f;
     const float reach = std::max(1200.f, v * 25.f);
@@ -606,18 +606,18 @@ float IslandsUniverse::floorAhead(const vec3& from, float yaw, float v, float& h
         }
     for (int i = 0; i <= 70; i++) {
         const float d = i < 40 ? i * 6.f : 240.f + (i - 40) * (reach - 240.f) / 30.f;
-        const isl::RoutePt r = world_->route(s_ + d);
+        const isl::RoutePt r = archipelago_->route(s_ + d);
         // (around the samples near, where the eye and its near plane will be; along the line further on)
-        const float h = i < 40 ? world_->groundMax(r.x, r.z, d < slack + 18.f ? 4.f : 0.f) : world_->obstacle(r.x, r.z);
+        const float h = i < 40 ? archipelago_->groundMax(r.x, r.z, d < slack + 18.f ? 4.f : 0.f) : archipelago_->obstacle(r.x, r.z);
         if (h > 0.3f) {
             need = std::max(need, h + 45.f - d * 0.26f);
             hard = std::max(hard, h + 8.f - std::max(0.f, d - slack) * 0.6f);
         }
         // (and what rises beside the route: never flying along a cliff or a peak's flank close by, looking into it;
         // the further aside, the less over it)
-        if ((i % 2 == 0 || i >= 40) && world_->landNear(r.x, r.z, 90.f)) {
+        if ((i % 2 == 0 || i >= 40) && archipelago_->landNear(r.x, r.z, 90.f)) {
             for (const float rr : {15.f, 40.f, 80.f}) {
-                const float w = world_->groundMax(r.x, r.z, rr);
+                const float w = archipelago_->groundMax(r.x, r.z, rr);
                 if (w > 0.3f) need = std::max(need, w + 40.f - d * 0.26f - 0.25f * rr);
                 if (rr < 20.f && i < 40 && w > 0.3f) hard = std::max(hard, w + 2.f - std::max(0.f, d - slack) * 0.6f);
             }
@@ -639,7 +639,7 @@ float IslandsUniverse::floorAhead(const vec3& from, float yaw, float v, float& h
     // (along the view: a hillside it looks at from close fills the picture; it rises to look down on it instead)
     for (int i = 1; i <= 20; i++) {
         const float d = i * 15.f;
-        const float h = world_->groundMax(from.x + std::cos(yaw) * d, from.z + std::sin(yaw) * d, 0.f);
+        const float h = archipelago_->groundMax(from.x + std::cos(yaw) * d, from.z + std::sin(yaw) * d, 0.f);
         if (h > 0.3f) need = std::max(need, (h + 35.f - std::max(0.f, d - 120.f) * 0.3f) * (1.f - low_));
     }
     return need;
@@ -647,20 +647,20 @@ float IslandsUniverse::floorAhead(const vec3& from, float yaw, float v, float& h
 
 // The top of a boat's mast (or cabin) and how far it reaches around (with a margin), as drawn, or as it will be
 // drawn once grown while it fades in (a boat appearing under the camera must not lift it at once); 0 when gone.
-float IslandsUniverse::boatTop(const Boat& b, float* reach) const {
+float IslandsWorld::boatTop(const Boat& b, float* reach) const {
     const float k = b.appear < 1.f && b.sink <= 0.f ? std::max(b.scale, b.size) : b.scale;
     if (reach) *reach = k > 0.02f ? 0.6f * b.len * k + 4.f : 0.f;
     const float top = b.kind == 0 ? 0.9f + 1.35f * b.len : b.kind == 1 ? 1.2f + 1.3f * b.len : b.kind == 2 ? 2.2f : 1.2f;
     return k > 0.02f ? top * k : 0.f;
 }
 
-void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
+void IslandsWorld::fly(float dt, float wdt, const std::string& section) {
     (void)dt;
     const float wc = 1.f - smoothstepf(0.f, 1.f, lv_), wp = smoothstepf(1.f, 2.f, lv_);
     const float wm = std::max(0.f, 1.f - wc - wp);
     calmPhase_ += wdt * wc / 100.f;
     cruisePhase_ += wdt / 30.f;
-    const isl::Hero* hero = world_->heroNear(s_, 1100.0, 200.0);
+    const isl::Hero* hero = archipelago_->heroNear(s_, 1100.0, 200.0);
 
     // ---- the altitude wanted, always well above the sea (a drone looking down on it): calm wide (and only now and then
     // a climb above the clouds), mid cruising with climbs and dives, a peak at its lowest, still well above the water
@@ -684,7 +684,7 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
     if (hookAlt() > 0.f) target = std::log(hookAlt());
     // ahead: the terrain and what stands on it
     float hard = 0.f;
-    const float fl = floorAhead(vec3(world_->route(s_).x, 0.f, world_->route(s_).z), yaw_, vel_, hard);
+    const float fl = floorAhead(vec3(archipelago_->route(s_).x, 0.f, archipelago_->route(s_).z), yaw_, vel_, hard);
     if (std::log(fl) > target) {
         target = std::log(fl);
         // (quicker the further below it is: a hillside rising in the view is climbed over before it fills it)
@@ -721,7 +721,7 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
     {
         // never a fast turn: the speed is capped by the route's curvature a little ahead (a turn rate under ~7 deg/s)
         float k = 0.f;
-        for (int i = 0; i <= 8; i++) k = std::max(k, std::fabs(world_->route(s_ + i * std::max(25.f, vel_ * 0.8f)).curv));
+        for (int i = 0; i <= 8; i++) k = std::max(k, std::fabs(archipelago_->route(s_ + i * std::max(25.f, vel_ * 0.8f)).curv));
         vT = std::min(vT, 0.19f / std::max(k, 1e-5f));
         // (slower as it comes down to the water; under it a glide, swelling a little with the music)
         vT = lerpf(vT, std::min(vT, 12.f), low_);
@@ -733,13 +733,13 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
     s_ += (double)(vel_ * wdt);
 
     // ---- the position and the heading (the route a moment ahead)
-    const isl::RoutePt rp = world_->route(s_);
-    const isl::RoutePt ra = world_->route(s_ + std::max(30.f, vel_ * 1.6f));
+    const isl::RoutePt rp = archipelago_->route(s_);
+    const isl::RoutePt ra = archipelago_->route(s_ + std::max(30.f, vel_ * 1.6f));
     eye_ = vec3(rp.x, alt_, rp.z);
     // never into a hill, a roof, a boat: the eye kept above the ground as drawn where it is now (the floor ahead
     // makes it climb well before; this only catches what it missed), with room for the near plane
     {
-        float here = std::max({0.f, world_->groundMax(eye_.x, eye_.z, 4.f), world_->groundMax(eye_.x, eye_.z, 12.f) - 2.f});
+        float here = std::max({0.f, archipelago_->groundMax(eye_.x, eye_.z, 4.f), archipelago_->groundMax(eye_.x, eye_.z, 12.f) - 2.f});
         for (const std::vector<Boat>* list : {&boats_, &fleet_})
             for (const Boat& b : *list) {
                 float rad;
@@ -807,7 +807,7 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
         dbgT = 0.f;
         std::fprintf(stderr, "[islands] s %.0f alt %.1f (target %.1f, floor %.1f) v %.1f pitch %.2f yawOff %.2f lv %.2f sec %s hero %d islands %zu, land under it %.1f, reef %.1f\n",
                      s_, eye_.y, std::exp(target), fl, vel_, pitch_.x, yawOff_.x, lv_, section.c_str(), hero ? (hero->orbit ? 2 : 1) : 0,
-                     world_->islands.size(), world_->terrain(eye_.x, eye_.z), reef_.height(s_, 0.f));
+                     archipelago_->islands.size(), archipelago_->terrain(eye_.x, eye_.z), reef_.height(s_, 0.f));
     }
 
     const float cp = std::cos(pitch_.x);
@@ -828,30 +828,30 @@ void IslandsUniverse::fly(float dt, float wdt, const std::string& section) {
 
 // The water is open at (x, z) for a hull reaching r around it: deeper than `depth` there and at eight points around
 // it, nothing standing in it either (jetties, stilts, rocks).
-bool IslandsUniverse::seaClear(float x, float z, float r, float depth) const {
-    if (!world_->landNear(x, z, r)) return true;
-    if (world_->solid(x, z) > -depth) return false;
+bool IslandsWorld::seaClear(float x, float z, float r, float depth) const {
+    if (!archipelago_->landNear(x, z, r)) return true;
+    if (archipelago_->solid(x, z) > -depth) return false;
     for (int k = 0; k < 8; k++) {
         const float a = (float)k * (TAU / 8.f);
-        if (world_->solid(x + std::cos(a) * r, z + std::sin(a) * r) > -depth) return false;
+        if (archipelago_->solid(x + std::cos(a) * r, z + std::sin(a) * r) > -depth) return false;
     }
     return true;
 }
 
 // A boat touching land: the water under its middle, bow, stern or sides (its hull as drawn) too shallow, by the
 // height function or by the facets drawn (coarser far away).
-bool IslandsUniverse::aground(const Boat& b) const {
+bool IslandsWorld::aground(const Boat& b) const {
     const vec3 d(std::cos(b.head), 0.f, std::sin(b.head)), sd(-d.z, 0.f, d.x);
     const float L = 0.5f * b.len * b.size, W = 0.5f * b.beam * b.size;
-    if (!world_->landNear(b.p.x, b.p.z, L + W)) return false;
+    if (!archipelago_->landNear(b.p.x, b.p.z, L + W)) return false;
     const vec3 pts[5] = {b.p, b.p + d * L, b.p - d * L, b.p + sd * W, b.p - sd * W};
     for (const vec3& q : pts)
-        if (world_->solid(q.x, q.z) > -0.3f || world_->groundMax(q.x, q.z, 0.f) > -0.3f) return true;
+        if (archipelago_->solid(q.x, q.z) > -0.3f || archipelago_->groundMax(q.x, q.z, 0.f) > -0.3f) return true;
     return false;
 }
 
 // How far from the camera's track (the route it flies, from a little behind it to well ahead) a point is.
-float IslandsUniverse::trackDist(const vec3& q, vec3* nearest) const {
+float IslandsWorld::trackDist(const vec3& q, vec3* nearest) const {
     float best = 1e9f;
     for (size_t i = 0; i + 1 < track_.size(); i++) {
         const vec3 a = track_[i], ab = track_[i + 1] - a;
@@ -869,16 +869,16 @@ float IslandsUniverse::trackDist(const vec3& q, vec3* nearest) const {
 // How far a boat can sail on a heading (up to `look`): open water under its bow and a margin on each side of its
 // hull all along, and (keep > 0) never nearer the camera's track than that, unless it is moving away from it (the
 // camera overtakes the fleet: a boat stays off its way, and one caught on it gets off).
-float IslandsUniverse::seaRun(const Boat& b, float head, float look, float keep) const {
+float IslandsWorld::seaRun(const Boat& b, float head, float look, float keep) const {
     const vec3 d(std::cos(head), 0.f, std::sin(head)), sd(-d.z, 0.f, d.x);
     const float S = b.len * b.size;
     const float bow = 0.5f * S + 2.f, half = 0.5f * b.beam * b.size + 2.f + 0.12f * S;
     const float depth = b.kind == 3 ? 0.4f : 1.f;
     static std::vector<const isl::Island*> near; // (the islands along the way, once: many tests there)
-    world_->islandsNear(b.p.x + d.x * (0.5f * look + bow), b.p.z + d.z * (0.5f * look + bow), 0.5f * look + bow + half, near);
+    archipelago_->islandsNear(b.p.x + d.x * (0.5f * look + bow), b.p.z + d.z * (0.5f * look + bow), 0.5f * look + bow + half, near);
     const bool land = !near.empty();
     if (!land && keep <= 0.f) return look;
-    auto solid = [&](const vec3& q) { return isl::World::solidAmong(near, q.x, q.z); };
+    auto solid = [&](const vec3& q) { return isl::Archipelago::solidAmong(near, q.x, q.z); };
     float prevTrack = keep > 0.f ? trackDist(b.p) : 0.f;
     if (prevTrack > look + bow + half + keep) keep = 0.f; // (far from it whatever the heading)
     if (!land && keep <= 0.f) return look;
@@ -901,7 +901,7 @@ float IslandsUniverse::seaRun(const Boat& b, float head, float look, float keep)
 // The helm: a boat only ever moves along its heading (bow first, never sideways). A few times a second it looks for
 // the open heading nearest the course it wants (land and a margin ahead, far enough to turn before the shore), it
 // turns toward it no faster than its rate (the rudder eased in and out), and it slows down while the way is closed.
-void IslandsUniverse::steer(Boat& b, float goal, float cruise, float keep, float dt) {
+void IslandsWorld::steer(Boat& b, float goal, float cruise, float keep, float dt) {
     const float rate = (b.kind == 2 ? 0.45f : b.kind == 3 ? 0.6f : 0.28f) / std::sqrt(std::max(1.f, b.size));
     const float look = std::min(650.f, b.len * b.size * 1.2f + std::max(b.speed, 0.5f * cruise) * (6.f + 2.f / rate));
     b.plan -= dt;
@@ -937,7 +937,7 @@ void IslandsUniverse::steer(Boat& b, float goal, float cruise, float keep, float
     b.p = b.p + vec3(std::cos(b.head), 0.f, std::sin(b.head)) * (b.speed * dt);
 }
 
-void IslandsUniverse::spawnBoat(bool initial) {
+void IslandsWorld::spawnBoat(bool initial) {
     for (int tries = 0; tries < 16; tries++) {
         Boat b;
         const float r = rng_.uniform();
@@ -946,7 +946,7 @@ void IslandsUniverse::spawnBoat(bool initial) {
         if (shallow) {
             // near an island ahead: kayaks off its beach, a catamaran anchored in its shallows
             std::vector<std::shared_ptr<isl::Island>> near;
-            for (const auto& I : world_->islands) {
+            for (const auto& I : archipelago_->islands) {
                 const float dx = I->x - eye_.x, dz = I->z - eye_.z;
                 const float d = std::sqrt(dx * dx + dz * dz);
                 if (d > 2600.f || d < 100.f) continue;
@@ -959,7 +959,7 @@ void IslandsUniverse::spawnBoat(bool initial) {
             const float a = rng_.range(0.f, TAU);
             const float d = I->R * rng_.range(1.05f, I->type == isl::T_CAY ? 2.6f : 1.5f);
             p = vec3(I->x + std::cos(a) * d, 0.f, I->z + std::sin(a) * d);
-            const float h = world_->terrain(p.x, p.z);
+            const float h = archipelago_->terrain(p.x, p.z);
             if (h > -0.9f || h < -6.f) continue;
             b.kind = rng_.chance(0.55f) ? 3 : 1;
             b.moored = b.kind == 1 || rng_.chance(0.3f);
@@ -1005,7 +1005,7 @@ void IslandsUniverse::spawnBoat(bool initial) {
     }
 }
 
-void IslandsUniverse::updateBoats(float dt) {
+void IslandsWorld::updateBoats(float dt) {
     for (Boat& b : boats_) {
         b.phase += dt;
         b.age += dt;
@@ -1042,7 +1042,7 @@ void IslandsUniverse::updateBoats(float dt) {
     for (int k = 0; k < 2 && live + k < want; k++) spawnBoat(false);
 }
 
-void IslandsUniverse::boatParts(const Boat& b) {
+void IslandsWorld::boatParts(const Boat& b) {
     using namespace isl;
     const float bob = 0.07f * std::sin(b.phase * 1.3f);
     const float pitch = 0.025f * std::sin(b.phase * 1.1f + 1.f) + (b.kind == 2 ? 0.05f * saturate(b.speed / 12.f) : 0.f);
@@ -1110,7 +1110,7 @@ void IslandsUniverse::boatParts(const Boat& b) {
     }
 }
 
-void IslandsUniverse::updatePlane(float dt) {
+void IslandsWorld::updatePlane(float dt) {
     using namespace isl;
     if (!plane_.on) {
         planeWait_ -= dt;
@@ -1145,7 +1145,7 @@ void IslandsUniverse::updatePlane(float dt) {
 
 // A flock of seabirds rises beside the well (the sides alternate), flying along with the camera, drifting outward
 // and up, and leaves after a few seconds.
-void IslandsUniverse::releaseFlock(int n, bool big) {
+void IslandsWorld::releaseFlock(int n, bool big) {
     Flock f;
     const int side = flockSide_;
     flockSide_ = -flockSide_;
@@ -1153,7 +1153,7 @@ void IslandsUniverse::releaseFlock(int n, bool big) {
     // from the island nearest that band if there is one close, else over the water
     const vec3 band = normalize(fwd_ + right_ * (0.58f * side));
     vec3 c = eye_ + band * D;
-    for (const auto& I : world_->islands)
+    for (const auto& I : archipelago_->islands)
         for (const vec3& bs : I->birdSpots) {
             const vec3 d = bs - eye_;
             const float l = length(d);
@@ -1188,7 +1188,7 @@ void IslandsUniverse::releaseFlock(int n, bool big) {
 }
 
 // A burst of seabirds rising from a point on the sea (a boat's launch), flying with the camera, outward and up.
-void IslandsUniverse::releaseFlockAt(const vec3& c0, int n) {
+void IslandsWorld::releaseFlockAt(const vec3& c0, int n) {
     Flock f;
     const vec3 d = c0 - eye_;
     const float D = std::max(30.f, length(d));
@@ -1216,7 +1216,7 @@ void IslandsUniverse::releaseFlockAt(const vec3& c0, int n) {
 
 // A point on the sea in the band beside the well (side -1 left, +1 right), about `dist` away (or where the band's
 // ray meets the sea, from high up).
-vec3 IslandsUniverse::seaPointInBand(int side, float dist) const {
+vec3 IslandsWorld::seaPointInBand(int side, float dist) const {
     const vec3 dir = normalize(fwd_ + right_ * (0.62f * side) - up_ * 0.12f);
     if (dir.y < -0.03f) {
         const float t = eye_.y / -dir.y;
@@ -1229,7 +1229,7 @@ vec3 IslandsUniverse::seaPointInBand(int side, float dist) const {
 // A cleared row launches a sailboat: from the shore nearest the camera in the band beside the well (or from the
 // open sea there), its sails unfurling in bands of the row's piece colors, a burst of seabirds; then it joins the
 // fleet sailing along the route with the camera. The fleet grows over the song.
-void IslandsUniverse::launchBoat(const std::vector<int>& types, bool big) {
+void IslandsWorld::launchBoat(const std::vector<int>& types, bool big) {
     const int side = flockSide_;
     flockSide_ = -flockSide_;
     const float dist = std::clamp(vel_ * 2.2f + 70.f, 80.f, 320.f);
@@ -1239,7 +1239,7 @@ void IslandsUniverse::launchBoat(const std::vector<int>& types, bool big) {
     float bd = 260.f * spread_;
     vec3 shore = p;
     bool found = false;
-    for (const auto& I : world_->islands)
+    for (const auto& I : archipelago_->islands)
         for (const vec3& sp : I->shore) {
             const float dd = length(vec3(sp.x - p.x, 0, sp.z - p.z));
             if (dd < bd) { bd = dd; shore = sp; found = true; }
@@ -1249,7 +1249,7 @@ void IslandsUniverse::launchBoat(const std::vector<int>& types, bool big) {
     const float reach = (big ? 17.f : 11.f) * size * 0.65f + 2.f;
     vec3 out = normalize(vec3(fwd_.x, 0, fwd_.z));
     if (found) {
-        std::shared_ptr<isl::Island> I = world_->nearestIsland(shore, 50.f);
+        std::shared_ptr<isl::Island> I = archipelago_->nearestIsland(shore, 50.f);
         out = I ? normalize(vec3(shore.x - I->x, 0, shore.z - I->z)) : normalize(vec3(p.x - eye_.x, 0, p.z - eye_.z));
         p = vec3(shore.x, 0, shore.z);
         for (int k = 0; k < 60 && !seaClear(p.x, p.z, reach, 1.2f); k++) p = p + out * std::max(5.f, 0.25f * reach);
@@ -1320,14 +1320,14 @@ void IslandsUniverse::launchBoat(const std::vector<int>& types, bool big) {
     releaseFlockAt(p, big ? 22 : 10);
 }
 
-void IslandsUniverse::updateFleet(float dt) {
+void IslandsWorld::updateFleet(float dt) {
     spread_ = approach(spread_, std::clamp(1.f + alt_ / 420.f, 1.f, 5.f), 0.25f, dt);
     const float scaleT = std::clamp(1.f + alt_ / 160.f, 1.f, 10.f);
     track_.clear();
     {
         const float ahead = std::min(2400.f, 1600.f * spread_), step = std::max(40.f, ahead / 32.f);
         for (float d = -60.f; d <= ahead; d += step) {
-            const isl::RoutePt r = world_->route(s_ + d);
+            const isl::RoutePt r = archipelago_->route(s_ + d);
             track_.push_back(vec3(r.x, 0.f, r.z));
         }
     }
@@ -1358,7 +1358,7 @@ void IslandsUniverse::updateFleet(float dt) {
             b.sb = s_ + rng_.range(750.f, 1150.f) * spread_;
             b.place = true;
         }
-        const isl::RoutePt rp = world_->route(b.sb);
+        const isl::RoutePt rp = archipelago_->route(b.sb);
         const vec3 rr(-std::sin(rp.head), 0.f, std::cos(rp.head)), rf(std::cos(rp.head), 0.f, std::sin(rp.head));
         // its place beside the route; on land, the nearest open water aside (the detour, latOff, held while needed)
         float lat0 = b.latN * spread_;
@@ -1394,7 +1394,7 @@ void IslandsUniverse::updateFleet(float dt) {
             // the helm: out from the shore it was launched from first, then toward a point a little ahead of its place
             // (faster when behind it, slower when ahead), never closer to the camera than it should loom
             const float lead = std::max(40.f * std::sqrt(spread_), cruise * 6.f);
-            const isl::RoutePt ra = world_->route(b.sb + lead);
+            const isl::RoutePt ra = archipelago_->route(b.sb + lead);
             const vec3 aim(ra.x - std::sin(ra.head) * lat, 0.f, ra.z + std::cos(ra.head) * lat);
             float goal = std::atan2(aim.z - b.p.z, aim.x - b.p.x);
             if (b.launchT < 2.5f) goal = b.goal;
@@ -1418,7 +1418,7 @@ void IslandsUniverse::updateFleet(float dt) {
 }
 
 // Test hook: REFALL_ISLANDS_POPCHECK=1 reports a boat that pops (its size or place jumps in one frame) while in view.
-void IslandsUniverse::popCheck(std::vector<Boat>& list, const char* what, float dt) {
+void IslandsWorld::popCheck(std::vector<Boat>& list, const char* what, float dt) {
     static const bool on = std::getenv("REFALL_ISLANDS_POPCHECK") != nullptr;
     for (Boat& b : list) {
         if (on && b.prevS >= 0.f && dt > 0.f) {
@@ -1437,7 +1437,7 @@ void IslandsUniverse::popCheck(std::vector<Boat>& list, const char* what, float 
     }
 }
 
-void IslandsUniverse::updateBirds(float dt) {
+void IslandsWorld::updateBirds(float dt) {
     for (Flock& f : flocks_) {
         f.age += dt;
         // they keep up with the camera, slowly rising and drifting out
@@ -1453,11 +1453,11 @@ void IslandsUniverse::updateBirds(float dt) {
     flocks_.erase(std::remove_if(flocks_.begin(), flocks_.end(), [](const Flock& f) { return f.age > f.life; }), flocks_.end());
 }
 
-void IslandsUniverse::lightLanterns(int n) {
+void IslandsWorld::lightLanterns(int n) {
     // along the shore of the nearest island in view (the lights at night)
     std::shared_ptr<isl::Island> best;
     float bd = 1e9f;
-    for (const auto& I : world_->islands) {
+    for (const auto& I : archipelago_->islands) {
         if (I->shore.empty()) continue;
         const vec3 d = vec3(I->x, 0, I->z) - eye_;
         const float l = length(d);
@@ -1476,17 +1476,17 @@ void IslandsUniverse::lightLanterns(int n) {
     }
 }
 
-void IslandsUniverse::glow(const vec3& world, float size, const vec3& col, float soft) {
+void IslandsWorld::glow(const vec3& world, float size, const vec3& col, float soft) {
     const vec3 r = world - eye_;
     const float v[8] = {r.x, r.y - 0.5f * curv_ * (r.x * r.x + r.z * r.z), r.z, size, col.x, col.y, col.z, soft};
     glows_.insert(glows_.end(), v, v + 8);
 }
 
-void IslandsUniverse::push(const isl::Part& p) { inst_[p.mesh].push_back(p.in); }
+void IslandsWorld::push(const isl::Part& p) { inst_[p.mesh].push_back(p.in); }
 
 // The islands in view (and around where the camera looks: their lights and beams reach into the view): their level
 // of detail (requested from the worker), their content.
-void IslandsUniverse::gatherIslands() {
+void IslandsWorld::gatherIslands() {
     draws_.clear();
     for (auto& v : inst_) v.clear();
     shades_.clear();
@@ -1507,7 +1507,7 @@ void IslandsUniverse::gatherIslands() {
     const float nearR = std::clamp(alt_ * 1.6f + 140.f, 180.f, 5000.f);
     const vec3 shC = eye_ + vec3(fwd_.x, 0, fwd_.z) * std::clamp(alt_ * 1.2f, 60.f, 2600.f);
     const float objDist = lerpf(4200.f, 3600.f, smoothstepf(900.f, 1500.f, alt_));
-    for (const auto& Ip : world_->islands) {
+    for (const auto& Ip : archipelago_->islands) {
         isl::Island& I = *Ip;
         const float dx = I.x - eye_.x, dz = I.z - eye_.z;
         const float dc = std::sqrt(dx * dx + dz * dz + eye_.y * eye_.y);
@@ -1518,7 +1518,7 @@ void IslandsUniverse::gatherIslands() {
         const float need = 2.f * I.ext / spacing;
         int want = 0;
         while (want < isl::LOD_COUNT - 1 && (float)(isl::LOD_N[want] - 1) < need) want++;
-        if (!I.busy && (I.lod < 0 || want > I.lod || want < I.lod - 1)) world_->requestMesh(Ip, want);
+        if (!I.busy && (I.lod < 0 || want > I.lod || want < I.lod - 1)) archipelago_->requestMesh(Ip, want);
         if (I.lod < 0) continue;
         // in view? (the bound: a sphere around the island, its height)
         const vec3 c(dx, std::max(I.top, 1.f) * 0.5f - eye_.y - 0.5f * curv_ * (dx * dx + dz * dz), dz);
@@ -1562,7 +1562,7 @@ void IslandsUniverse::gatherIslands() {
 // The well
 // =====================================================================================================
 
-void IslandsUniverse::syncCells(const Game& g) {
+void IslandsWorld::syncCells(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool full = g.cell(x, y).type >= 0;
@@ -1588,7 +1588,7 @@ void IslandsUniverse::syncCells(const Game& g) {
             if (l <= -2) l = -2 - l;
 }
 
-void IslandsUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void IslandsWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Fill: // (a filled board: each blob one piece)
@@ -1683,7 +1683,7 @@ void IslandsUniverse::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-void IslandsUniverse::quad(const vec3& c, float hw, float hh, const vec3& col, float a, float sx, float sy) {
+void IslandsWorld::quad(const vec3& c, float hw, float hh, const vec3& col, float a, float sx, float sy) {
     const float q[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
     for (auto& k : q) {
         const float v[11] = {c.x + k[0] * hw, c.y + k[1] * hh, c.z, col.x, col.y, col.z, a, k[0], k[1], sx, sy};
@@ -1699,13 +1699,13 @@ template <class F> static float neighbourMask(int x, int y, F same) {
         if (same(x + d[k][0], y + d[k][1])) m |= 1 << k;
     return (float)m;
 }
-float IslandsUniverse::gridMask(int x, int y) const {
+float IslandsWorld::gridMask(int x, int y) const {
     const int id = ids_[y][x];
     if (id <= 0) return 0.f;
     return neighbourMask(x, y, [&](int a, int b) { return a >= 0 && a < Game::W && b >= 0 && b < Game::H && ids_[b][a] == id; });
 }
 
-void IslandsUniverse::buildBoard(const Game& g) {
+void IslandsWorld::buildBoard(const Game& g) {
     flat_.clear();
     pieces_.clear();
     if (bare_) return;
@@ -1832,7 +1832,7 @@ void IslandsUniverse::buildBoard(const Game& g) {
 // Text and the HUD
 // =====================================================================================================
 
-void IslandsUniverse::flushShapes() {
+void IslandsWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     ugl::set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -1843,16 +1843,16 @@ void IslandsUniverse::flushShapes() {
     shapes_.clear();
 }
 
-const char* IslandsUniverse::hourName() const { return VARIANTS[variant_].hour; }
+const char* IslandsWorld::hourName() const { return VARIANTS[variant_].hour; }
 
-void IslandsUniverse::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
+void IslandsWorld::hudInks(vec3& ink, vec3& halo, vec3& accent) const {
     ink = hex(0xf6f4ee);
     halo = hex(0x0c1c30);
     accent = hex(0x9fe0ee);
 }
 
 // The panels (the lettering: hudLine).
-void IslandsUniverse::drawHud(const Game& g, const std::vector<HudRect>& panels) {
+void IslandsWorld::drawHud(const Game& g, const std::vector<HudRect>& panels) {
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
 
@@ -1869,9 +1869,9 @@ void IslandsUniverse::drawHud(const Game& g, const std::vector<HudRect>& panels)
 }
 
 // The lettering, by the host (text.hpp): Outfit Medium for the names and labels, Light for the numbers and hints,
-// Playfair Display Italic for the song, the notices and the hour after the universe's name; a warm white on the navy
+// Playfair Display Italic for the song, the notices and the hour after the world's name; a warm white on the navy
 // panes, a faint dark halo.
-void IslandsUniverse::hudLine(const HudText& h, text::Line& out) {
+void IslandsWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     vec3 ink, halo, accent;
     hudInks(ink, halo, accent);
@@ -1885,7 +1885,7 @@ void IslandsUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE:
+    case HUD_WORLD:
         put(med, text::upper(h.text), base * 0.68f, base * 0.26f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f);
         // the hour after it (on the left only), its cap line a little above the name's
         if (h.x >= 0 && !h.center) {
@@ -1921,7 +1921,7 @@ void IslandsUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void IslandsUniverse::setCommon(GLuint p) {
+void IslandsWorld::setCommon(GLuint p) {
     const VariantDef& V = VARIANTS[variant_];
     set3f(p, "uSunDir", sunDir_);
     set3f(p, "uEye", eye_);
@@ -1942,8 +1942,8 @@ void IslandsUniverse::setCommon(GLuint p) {
     set1i(p, "uCloudT", 5);
 }
 
-// The clouds for the hour: all at once while the universe is made, else a strip a frame, then shown.
-void IslandsUniverse::bakeClouds(bool whole) {
+// The clouds for the hour: all at once while the world is made, else a strip a frame, then shown.
+void IslandsWorld::bakeClouds(bool whole) {
     if (whole || cloudRow_ < 0) cloudRow_ = 0;
     const ugl::Target& t = clouds_[1 - cloudOn_];
     const int rows = whole ? t.h : t.h / 64;
@@ -1965,7 +1965,7 @@ void IslandsUniverse::bakeClouds(bool whole) {
     }
 }
 
-void IslandsUniverse::drawTerrain(GLuint prog, bool seabed) {
+void IslandsWorld::drawTerrain(GLuint prog, bool seabed) {
     glUseProgram(prog);
     setMat(prog, "uVP", vp_);
     set1f(prog, "uCurv", curv_);
@@ -1984,7 +1984,7 @@ void IslandsUniverse::drawTerrain(GLuint prog, bool seabed) {
 }
 
 // What is out of the view, or under a pixel, left out of the objects; on a light machine the nearest first.
-void IslandsUniverse::sift() {
+void IslandsWorld::sift() {
     auto row = [&](int i) { return std::sqrt(vp_.at(i, 0) * vp_.at(i, 0) + vp_.at(i, 1) * vp_.at(i, 1) + vp_.at(i, 2) * vp_.at(i, 2)); };
     const float sx = row(0), sy = row(1);
     std::vector<std::pair<float, int>> order;
@@ -2008,7 +2008,7 @@ void IslandsUniverse::sift() {
     }
 }
 
-void IslandsUniverse::drawObjects(GLuint prog) {
+void IslandsWorld::drawObjects(GLuint prog) {
     glUseProgram(prog);
     for (int m = 0; m < isl::M_COUNT; m++) {
         if (inst_[m].empty()) continue;
@@ -2017,8 +2017,8 @@ void IslandsUniverse::drawObjects(GLuint prog) {
     }
 }
 
-void IslandsUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void IslandsWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     static const bool gpuTime = std::getenv("REFALL_GPUTIME") != nullptr;
     static GLuint gpuQ = 0;
@@ -2065,11 +2065,11 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
         }
     }
     curv_ = lerpf(1.f / 6.4e6f, 1.f / 1.3e5f, smoothstepf(250.f, 2600.f, alt_));
-    world_->update(eye_, s_, std::clamp(alt_ * 6.f, 9000.f, 14000.f));
+    archipelago_->update(eye_, s_, std::clamp(alt_ * 6.f, 9000.f, 14000.f));
     if (std::fabs(eye_.x) > 50000.f || std::fabs(eye_.z) > 50000.f) {
         // (far from the origin: everything moves back, in whole 4096 m steps)
         const float dx = std::round(eye_.x / 4096.f) * 4096.f, dz = std::round(eye_.z / 4096.f) * 4096.f;
-        world_->rebase(dx, dz);
+        archipelago_->rebase(dx, dz);
         reef_.rebase(dx, dz);
         for (Hull& h : hulls_) { h.p.x -= dx; h.p.z -= dz; }
         for (Bubble& b : bubbles_) { b.p.x -= dx; b.p.z -= dz; }
@@ -2226,7 +2226,7 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
         if (falls_.empty()) falls_.assign(18, 0.f);
         if (foam_.empty()) foam_.push_back({vec3(0.f), 0.f, 0.f, 0.f});
     }
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     for (int k = 1; k < 6; k++) {
         glActiveTexture(GL_TEXTURE0 + k);
         glBindTexture(GL_TEXTURE_2D, k < 5 ? tex_[k - 1] : clouds_[cloudOn_].tex);
@@ -2376,18 +2376,18 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
     if (beneath) drawUnder(crossing);
     eye_.y = eyeY;
 
-    // ---- Resolved, upscaled where the world is at a share of the resolution; then the well over it, through the layout's
+    // ---- Resolved, upscaled where the scene is at a share of the resolution; then the well over it, through the layout's
     // camera (its edges smoothed by their own shaders).
-    const bool low = wW_ != width_ || wH_ != height_ || worldSplit() > 1;
+    const bool low = wW_ != width_ || wH_ != height_ || sceneSplit() > 1;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, low ? lowT_.fbo : sceneT_.fbo);
-    glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, low && worldSplit() > 1 ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBlitFramebuffer(0, 0, wW_, wH_, 0, 0, wW_, wH_, low && sceneSplit() > 1 ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT, GL_NEAREST);
     if (low) split_.end({&lowT_}, &vp_, &eye_);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     sceneT_.bind();
     if (low) {
-        const GLuint up = ugl::fsrWorld(split_.tex(lowT_), lowT_.w, lowT_.h, sceneT_.w, sceneT_.h); // (FSR 1 where at a share of the resolution)
+        const GLuint up = ugl::fsrScene(split_.tex(lowT_), lowT_.w, lowT_.h, sceneT_.w, sceneT_.h); // (FSR 1 where at a share of the resolution)
         sceneT_.bind();
         ugl::drawTexture(up);
     }
@@ -2460,10 +2460,10 @@ void IslandsUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_islands() {
-    static const UniverseEntry e{
+const WorldEntry& world_islands() {
+    static const WorldEntry e{
         "ISLANDS", "a drone's flight over an endless tropical archipelago; in the drops the camera dives through the surface and explores the reef under it, then comes back up; the pieces painted shells",
-        [] { return std::unique_ptr<Universe>(new IslandsUniverse()); },
+        [] { return std::unique_ptr<World>(new IslandsWorld()); },
         // bright, airy, flowing songs suit the flight best; it fits most songs
         [](const SongLook& l) { return 0.85f + 0.2f * l.brightness + 0.1f * l.airWeight; },
         [] {

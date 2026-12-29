@@ -6,11 +6,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class LaserUniverse : public Universe {
+class LaserWorld : public World {
 public:
-    ~LaserUniverse() override;
+    ~LaserWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -148,7 +148,7 @@ private:
     Owner own_[Game::H][Game::W];
     int pieceCounter_ = 0;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f, over_ = 0.f;

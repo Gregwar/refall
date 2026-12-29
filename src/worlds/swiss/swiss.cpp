@@ -1,6 +1,6 @@
 // SWISS POSTER: a vintage travel poster that is a real country, and a little red train living in it.
 //
-// One world (world.cpp), true geometry drawn in the flat manner of a mid-century poster: few flat tones a form, cut
+// One world (landscape.cpp), true geometry drawn in the flat manner of a mid-century poster: few flat tones a form, cut
 // along crisp edges, flat cast shadows, each form in one haze. A lake that mirrors it, a village on its shore, a gorge
 // and its stone viaduct, a hill with a chapel the line winds up to, a high shelf under snowy peaks. No lettering.
 //
@@ -17,7 +17,7 @@
 // coaches' panels: flat color, one clean shape a piece, a pale lining inside its edge; the ghost is an outline.
 //
 // Layout contract: the board is drawn in a flat orthographic view at the reference camera's scale.
-#include "universes/swiss/swiss.hpp"
+#include "worlds/swiss/swiss.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -25,18 +25,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/swiss/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/swiss/shaders.hpp"
 
 namespace {
 
 // Inter (Bold: the values; Regular: the information, the labels), SIL Open Font License, see OFL-Inter.txt: the
-// HUD's own lettering when the host does not unify it (REFALL_HUD=universe).
+// HUD's own lettering when the host does not unify it (REFALL_HUD=world).
 const unsigned char FONT_BOLD[] = {
-#include "universes/swiss/Inter-Bold.ttf.inc"
+#include "worlds/swiss/Inter-Bold.ttf.inc"
 };
 const unsigned char FONT_REG[] = {
-#include "universes/swiss/Inter-Regular.ttf.inc"
+#include "worlds/swiss/Inter-Regular.ttf.inc"
 };
 
 namespace shaders = swiss_shaders;
@@ -54,7 +54,7 @@ constexpr float WIPE_S = 0.3f;
 // Setup
 // =====================================================================================================
 
-bool SwissUniverse::init(int width, int height) {
+bool SwissWorld::init(int width, int height) {
     progShape_ = ugl::program(shaders::SHAPE_VS, shaders::SHAPE_FS, "swiss shapes");
 
     const float quad[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
@@ -81,7 +81,7 @@ bool SwissUniverse::init(int width, int height) {
     return progShape_ && ok && glGetError() == GL_NO_ERROR;
 }
 
-void SwissUniverse::resize(int width, int height) {
+void SwissWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -91,8 +91,8 @@ void SwissUniverse::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     unitPx_ = height_ / (2.f * hh);
-    // the country at the world's share of the resolution (worldScale), upscaled under the paper and the game
-    wH_ = worldLines(height_);
+    // the country at the scene's share of the resolution (sceneScale), upscaled under the paper and the game
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     worldMs_.create(wW_, wH_, 4, GL_RGBA8);
     worldT_.create(wW_, wH_);
@@ -103,7 +103,7 @@ void SwissUniverse::resize(int width, int height) {
     upright_ = layout::compact;
 }
 
-SwissUniverse::~SwissUniverse() {
+SwissWorld::~SwissWorld() {
     glDeleteProgram(progShape_);
     glDeleteVertexArrays(1, &shapeVao_);
     freeCountry();
@@ -114,7 +114,7 @@ SwissUniverse::~SwissUniverse() {
 // Song, level
 // =====================================================================================================
 
-void SwissUniverse::setSong(const SongLook& t, float seconds) {
+void SwissWorld::setSong(const SongLook& t, float seconds) {
     (void)seconds;
     int v;
     if (t.variant >= 0) v = t.variant % POSTER_COUNT;
@@ -132,7 +132,7 @@ void SwissUniverse::setSong(const SongLook& t, float seconds) {
     mix();
 }
 
-void SwissUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void SwissWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     (void)impact;
     (void)seconds;
@@ -142,9 +142,9 @@ void SwissUniverse::setLevel(int level, float energy, float seconds, float impac
     level_ = level;
 }
 
-vec2 SwissUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 SwissWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints SwissUniverse::hints() const {
+TransitionHints SwissWorld::hints() const {
     const Poster& V = poster();
     TransitionHints h;
     const vec3 bg = hex(V.skyMid);
@@ -161,7 +161,7 @@ TransitionHints SwissUniverse::hints() const {
 // =====================================================================================================
 
 // Keeps the pieces' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
-void SwissUniverse::syncIds(const Game& g) {
+void SwissWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -193,7 +193,7 @@ void SwissUniverse::syncIds(const Game& g) {
         }
 }
 
-void SwissUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void SwissWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -273,34 +273,34 @@ void SwissUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Shapes
 // =====================================================================================================
 
-vec2 SwissUniverse::px(float x, float y) const {
+vec2 SwissWorld::px(float x, float y) const {
     return {(x - viewC_.x) * unitPx_ + width_ * 0.5f, height_ * 0.5f - (y - viewC_.y) * unitPx_};
 }
 
-void SwissUniverse::rectPx(float x0, float y0, float x1, float y1, const vec3& c, float a) {
+void SwissWorld::rectPx(float x0, float y0, float x1, float y1, const vec3& c, float a) {
     const float clip[4] = {-1e5f, -1e5f, 1e5f, 1e5f};
     rectPxClip(x0, y0, x1, y1, c, a, clip);
 }
 
-void SwissUniverse::rectPxClip(float x0, float y0, float x1, float y1, const vec3& c, float a, const float clip[4]) {
+void SwissWorld::rectPxClip(float x0, float y0, float x1, float y1, const vec3& c, float a, const float clip[4]) {
     if (a <= 0.002f || x1 <= x0 || y1 <= y0) return;
     Shape s{{x0, y0, x1, y1}, {c.x, c.y, c.z, a}, {0, 0, 0, 0}, {clip[0], clip[1], clip[2], clip[3]}};
     shapes_.push_back(s);
 }
 
-void SwissUniverse::rectB(float x0, float y0, float x1, float y1, const vec3& c, float a) {
+void SwissWorld::rectB(float x0, float y0, float x1, float y1, const vec3& c, float a) {
     const vec2 p0 = px(std::min(x0, x1), std::max(y0, y1)), p1 = px(std::max(x0, x1), std::min(y0, y1));
     rectPx(p0.x, p0.y, p1.x, p1.y, c, a);
 }
 
-void SwissUniverse::plateB(float x0, float y0, float x1, float y1, float radius, const vec3& c, float a) {
+void SwissWorld::plateB(float x0, float y0, float x1, float y1, float radius, const vec3& c, float a) {
     if (a <= 0.002f) return;
     const vec2 p0 = px(std::min(x0, x1), std::max(y0, y1)), p1 = px(std::max(x0, x1), std::min(y0, y1));
     Shape s{{p0.x, p0.y, p1.x, p1.y}, {c.x, c.y, c.z, a}, {1, radius * unitPx_, 0, 0}, {-1e5f, -1e5f, 1e5f, 1e5f}};
     shapes_.push_back(s);
 }
 
-void SwissUniverse::discB(float cx, float cy, float r, const vec3& c, float a) {
+void SwissWorld::discB(float cx, float cy, float r, const vec3& c, float a) {
     if (r <= 0.01f || a <= 0.002f) return;
     const vec2 p = px(cx, cy);
     const float rp = r * unitPx_;
@@ -308,7 +308,7 @@ void SwissUniverse::discB(float cx, float cy, float r, const vec3& c, float a) {
     shapes_.push_back(s);
 }
 
-void SwissUniverse::flushShapes() {
+void SwissWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -323,13 +323,13 @@ void SwissUniverse::flushShapes() {
 // The board
 // =====================================================================================================
 
-vec3 SwissUniverse::pieceColor(int type) const { return hex(poster().pieces[std::clamp(type, 0, 6)]); }
+vec3 SwissWorld::pieceColor(int type) const { return hex(poster().pieces[std::clamp(type, 0, 6)]); }
 
 // One cell of a piece: a flat square, inset by the gutter on the sides it does not share with its piece, its corner
 // cut where two shared sides meet around a missing diagonal (so the piece's outline stays clean). Edges snapped to
 // pixels so the cells of a piece meet without a seam. mask bits: 1 left, 2 right, 4 below, 8 above, 16 below-left,
 // 32 below-right, 64 above-left, 128 above-right.
-void SwissUniverse::drawCell(float x, float y, float half, int m, const vec3& c, float a, bool snap) {
+void SwissWorld::drawCell(float x, float y, float half, int m, const vec3& c, float a, bool snap) {
     const float g = GAP * half * 2.f;
     const float x0 = x - half + ((m & 1) ? 0.f : g), x1 = x + half - ((m & 2) ? 0.f : g);
     const float yb = y - half + ((m & 4) ? 0.f : g), yt = y + half - ((m & 8) ? 0.f : g);
@@ -353,7 +353,7 @@ void SwissUniverse::drawCell(float x, float y, float half, int m, const vec3& c,
 // The rule that runs inside a piece's edge, `in` board units from its cells' sides, `th` pixels wide: one closed line. A
 // side runs to the inset corner where the piece turns outward, straight on into its neighbor's side where it goes on, and
 // across its neighbor's rule where it turns inward.
-void SwissUniverse::drawRule(float x, float y, float half, int m, float in, float th, const vec3& c, float a) {
+void SwissWorld::drawRule(float x, float y, float half, int m, float in, float th, const vec3& c, float a) {
     auto X = [&](float bx) { return std::round(px(bx, 0.f).x); };
     auto Y = [&](float by) { return std::round(px(0.f, by).y); };
     const float xl = x - half, xr = x + half, yb = y - half, yt = y + half;
@@ -370,7 +370,7 @@ void SwissUniverse::drawRule(float x, float y, float half, int m, float in, floa
 }
 
 // A cell of a piece, as a coach's panel: its color, the pale lining inside its edge.
-void SwissUniverse::drawPiece(float x, float y, float half, int m, int type, float a) {
+void SwissWorld::drawPiece(float x, float y, float half, int m, int type, float a) {
     const vec3 c = lerp(pieceColor(type), ugl::toSrgb(bridge_.ink), toInk_);
     drawCell(x, y, half, m, c, a);
     const float th = std::max(1.f, std::round(height_ / 1080.f * 2.f * (half < 0.45f ? 0.6f : 1.f)));
@@ -380,7 +380,7 @@ void SwissUniverse::drawPiece(float x, float y, float half, int m, int type, flo
     shapes_.swap(rules_);
 }
 
-void SwissUniverse::drawBoard(const Game& g) {
+void SwissWorld::drawBoard(const Game& g) {
     const Poster& V = poster();
     const float br = saturate(bridge_.amount);
     const vec3 bInk = ugl::toSrgb(bridge_.ink);
@@ -538,7 +538,7 @@ void SwissUniverse::drawBoard(const Game& g) {
 
 // The unified HUD's inks: the poster's paper over the dark parts of the scene, its ink over the light ones, the
 // roofs' red (or the scene's accent).
-HudInk SwissUniverse::hudInk(const HudText& h) {
+HudInk SwissWorld::hudInk(const HudText& h) {
     (void)h;
     const Poster& V = poster();
     HudInk k;
@@ -548,9 +548,9 @@ HudInk SwissUniverse::hudInk(const HudText& h) {
     return k;
 }
 
-// The HUD's own lettering (REFALL_HUD=universe): Inter, labels small and spaced in capitals, values bold and set tight,
+// The HUD's own lettering (REFALL_HUD=world): Inter, labels small and spaced in capitals, values bold and set tight,
 // in the poster's ink and accent.
-void SwissUniverse::hudLine(const HudText& h, text::Line& out) {
+void SwissWorld::hudLine(const HudText& h, text::Line& out) {
     const Poster& V = poster();
     text::Font* bold = text::font(FONT_BOLD);
     text::Font* reg = text::font(FONT_REG);
@@ -567,7 +567,7 @@ void SwissUniverse::hudLine(const HudText& h, text::Line& out) {
         out.look.haloW = 0.18f;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(reg, text::upper(h.text), base * 0.5f, 0.08f, ink, saturate(0.35f + h.alpha * 1.4f) * vis, base * 0.1f); break;
+    case HUD_WORLD: put(reg, text::upper(h.text), base * 0.5f, 0.08f, ink, saturate(0.35f + h.alpha * 1.4f) * vis, base * 0.1f); break;
     case HUD_SECTION: put(bold, text::upper(h.text), base * 0.55f, 0.06f, accent, saturate(0.4f + h.alpha * 1.5f) * vis, base * 0.05f); break;
     case HUD_TITLE: put(bold, h.text, base * 0.62f, -0.01f, ink, saturate(h.alpha * 1.6f) * vis, base * 0.02f); break;
     case HUD_INFO: put(reg, h.text, base * 0.48f, 0.06f, ink, saturate(alpha * 1.3f) * 0.8f, base * 0.1f); break;
@@ -589,8 +589,8 @@ void SwissUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void SwissUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void SwissWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -664,10 +664,10 @@ void SwissUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_swiss() {
-    static const UniverseEntry e{
+const WorldEntry& world_swiss() {
+    static const WorldEntry e{
         "SWISS POSTER", "a vintage travel poster that is a real country in depth: a red train in it, each cleared row a coach that joins it; the drop bursts out of a tunnel over the valley and rides along",
-        [] { return std::unique_ptr<Universe>(new SwissUniverse()); },
+        [] { return std::unique_ptr<World>(new SwissWorld()); },
         // Bright and calm: it suits most songs, airy, melodic ones best.
         [](const SongLook& l) { return 0.8f + 0.2f * l.brightness + 0.1f * (1.f - l.dynamics); },
         [] {

@@ -3,16 +3,16 @@
 #include <string>
 #include <vector>
 
-#include "universe.hpp"
-#include "universes/pixel/blocks.hpp"
-#include "universes/pixel/canvas.hpp"
-#include "universes/pixel/rings.hpp"
-#include "universes/pixel/variants.hpp"
-#include "universes/pixel/world.hpp"
+#include "world.hpp"
+#include "worlds/pixel/blocks.hpp"
+#include "worlds/pixel/canvas.hpp"
+#include "worlds/pixel/rings.hpp"
+#include "worlds/pixel/variants.hpp"
+#include "worlds/pixel/landscape.hpp"
 
-class PixelUniverse : public Universe {
+class PixelWorld : public World {
 public:
-    ~PixelUniverse() override;
+    ~PixelWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -75,7 +75,7 @@ private:
     // Variant (and the previous one while a new song dissolves in).
     int variant_ = 0, prevVariant_ = -1;
     pixu::Palette pal_{}, prevPal_{};
-    pixu::World world_, prevWorld_;
+    pixu::Landscape landscape_, prevLandscape_;
     float wipeT_ = -1, wipeDur_ = 2.f;
     uint64_t seed_ = 1;
 

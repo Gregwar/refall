@@ -24,8 +24,8 @@
 
 #include "layout.hpp"
 #include "title.hpp"
-#include "universes/manga/manga.hpp"
-#include "universes/registry.hpp"
+#include "worlds/manga/manga.hpp"
+#include "worlds/registry.hpp"
 
 using namespace manga;
 
@@ -33,7 +33,7 @@ namespace {
 
 // Comic Neue Bold, SIL Open Font License, see OFL-ComicNeue.txt.
 const unsigned char FONT_COMIC[] = {
-#include "universes/manga/ComicNeue-Bold.ttf.inc"
+#include "worlds/manga/ComicNeue-Bold.ttf.inc"
 };
 
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
@@ -67,7 +67,7 @@ constexpr float GONE_S = 0.32f, BLANK = 0.13f, TONED = 0.62f;
 
 } // namespace
 
-void MangaUniverse::setSong(const SongLook& t, float seconds) {
+void MangaWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % LOOK_COUNT;
     else {
@@ -94,7 +94,7 @@ void MangaUniverse::setSong(const SongLook& t, float seconds) {
     else { page_ = 1; last_ = -1; turn_ = 1.f; age_ = 0.f; for (float& i : inkT_) i = BLANK; }
 }
 
-void MangaUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void MangaWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     (void)impact;
     lvTo_ = (float)std::clamp(level, 0, 2);
@@ -103,7 +103,7 @@ void MangaUniverse::setLevel(int level, float energy, float seconds, float impac
     lvRate_ = 2.f / clampf(seconds, 0.6f, 4.f);
 }
 
-TransitionHints MangaUniverse::hints() const {
+TransitionHints MangaWorld::hints() const {
     TransitionHints h;
     h.background = ugl::toLinear(K(PAPER));
     h.ink = ugl::toLinear(K(INK));
@@ -117,7 +117,7 @@ TransitionHints MangaUniverse::hints() const {
 // The page
 // =====================================================================================================
 
-void MangaUniverse::turnTo(int page) {
+void MangaWorld::turnTo(int page) {
     last_ = page_;
     page_ = page;
     turn_ = 0.f;
@@ -127,13 +127,13 @@ void MangaUniverse::turnTo(int page) {
 
 // The drawings' panels of a page (corners clockwise from the upper left, board units).
 // Where the score's panel ends: under the last line of the score.
-float MangaUniverse::scoreFoot() const {
+float MangaWorld::scoreFoot() const {
     const float y = layout::SCORE_FOOT - 0.55f;
     if (layout::compact) return clampf(y, -10.35f, -4.9f);
     return y < -9.f ? -11.15f : std::min(y, -4.9f); // (a small window: down to the page's foot)
 }
 
-std::vector<MangaUniverse::Panel> MangaUniverse::layout(int page) const {
+std::vector<MangaWorld::Panel> MangaWorld::layout(int page) const {
     const float W = viewH_.x - 0.35f, T = 11.95f, B = -11.15f, in = 11.45f, bl = 5.36f;
     std::vector<Panel> p;
     if (layout::compact) { // a phone held upright: a band of sky over the game, a band under it
@@ -181,18 +181,18 @@ std::vector<MangaUniverse::Panel> MangaUniverse::layout(int page) const {
     return p;
 }
 
-std::vector<MangaUniverse::Panel> MangaUniverse::hudPanels() const {
+std::vector<MangaWorld::Panel> MangaWorld::hudPanels() const {
     const float a = layout::compact ? std::min(viewH_.x - 0.2f, 9.1f) : 11.1f, b = 5.36f, T = 11.95f;
     return {{0, {{-a, T}, {-b, T}, {-b, 5.5f}, {-a, 5.5f}}}, {0, {{-a, 5.15f}, {-b, 5.15f}, {-b, scoreFoot()}, {-a, scoreFoot()}}},
             {0, {{b, T}, {a, T}, {a, -0.55f}, {b, -0.55f}}}, {0, {{b, -0.9f}, {a, -0.9f}, {a, -4.25f}, {b, -4.25f}}}};
 }
 
-void MangaUniverse::frame(const V2* q, uint64_t seed, float w, float upTo) {
+void MangaWorld::frame(const V2* q, uint64_t seed, float w, float upTo) {
     for (int e = 0; e < 4; e++) brush(q[e], q[(e + 1) % 4], w, seed * 4 + e, saturate(upTo * 4.f - e));
 }
 
 // A panel's drawing, through its clip, moved by `slide`.
-void MangaUniverse::art(const Panel& p, int slot, const V2& slide) {
+void MangaWorld::art(const Panel& p, int slot, const V2& slide) {
     V2 q[4];
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     for (int i = 0; i < 4; i++) {
@@ -236,14 +236,14 @@ void MangaUniverse::art(const Panel& p, int slot, const V2& slide) {
 // The game
 // =====================================================================================================
 
-void MangaUniverse::rect(float x0, float y0, float x1, float y1, const vec3& c, float a) {
+void MangaWorld::rect(float x0, float y0, float x1, float y1, const vec3& c, float a) {
     Paint k;
     k.c = c;
     k.a = a;
     quad({x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}, k);
 }
 
-void MangaUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void MangaWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     if (ev.type == GameEvent::Clear) {
         std::vector<int> rows;
@@ -261,7 +261,7 @@ void MangaUniverse::onEvent(const GameEvent& ev, const Game& game) {
 
 // A piece, inked and colored as a cel (the shader's block()), on whole pixels; touch: the stack it lies in, whose pieces
 // share one line where they touch.
-void MangaUniverse::piece(const int cells[][2], int n, int type, float dx, float dy, float a, const Game* touch) {
+void MangaWorld::piece(const int cells[][2], int n, int type, float dx, float dy, float a, const Game* touch) {
     if (a <= 0.002f) return;
     static const int N8[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
     int x0 = 99, y0 = 99, x1 = -99, y1 = -99;
@@ -297,7 +297,7 @@ void MangaUniverse::piece(const int cells[][2], int n, int type, float dx, float
     }
 }
 
-void MangaUniverse::preview(const Game& g, int type, const vec3& c, float scale, float a) {
+void MangaWorld::preview(const Game& g, int type, const vec3& c, float scale, float a) {
     if (type < 0) return;
     Piece p{type, 0, 0, 0};
     int cells[4][2], cc[4][2];
@@ -319,7 +319,7 @@ void MangaUniverse::preview(const Game& g, int type, const vec3& c, float scale,
     }
 }
 
-void MangaUniverse::board(const Game& g) {
+void MangaWorld::board(const Game& g) {
     const float br = ease(bridge_.amount);
     const vec3 bInk = ugl::toSrgb(bridge_.ink);
     auto cellRect = [&](int x, int y, float* r) {
@@ -423,7 +423,7 @@ void MangaUniverse::board(const Game& g) {
     sharp();
 }
 
-HudInk MangaUniverse::hudInk(const HudText& h) {
+HudInk MangaWorld::hudInk(const HudText& h) {
     (void)h;
     HudInk i;
     const bool night = ugl::luma(K(PAPER)) < 0.4f;
@@ -433,13 +433,13 @@ HudInk MangaUniverse::hudInk(const HudText& h) {
     return i;
 }
 
-void MangaUniverse::hudLine(const HudText& h, text::Line& out) {
+void MangaWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* comic = text::font(FONT_COMIC);
     const float base = h.scale * 12.f;
     float cap = 0.5f, track = 0.04f, a = h.alpha;
     vec3 c = h.accent ? K(RED) : K(INK);
     switch (h.role) {
-    case HUD_UNIVERSE: cap = 0.45f; track = 0.06f; a = 0.4f + h.alpha * 1.5f; break;
+    case HUD_WORLD: cap = 0.45f; track = 0.06f; a = 0.4f + h.alpha * 1.5f; break;
     case HUD_SECTION: cap = 0.55f; c = K(RED); a = 0.4f + h.alpha * 1.5f; break;
     case HUD_TITLE: cap = 0.6f; track = 0.01f; a *= 1.6f; break;
     case HUD_INFO: a *= 1.3f; break;
@@ -461,7 +461,7 @@ void MangaUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void MangaUniverse::render(const Frame& f, GLuint fbo) {
+void MangaWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -659,7 +659,7 @@ void MangaUniverse::render(const Frame& f, GLuint fbo) {
         for (size_t i = 0; i < f.hud.size(); i++) {
             const HudText& h = f.hud[i];
             const vec4& b = (*f.hudBoxes)[i];
-            const int g = h.role == HUD_TITLE || h.role == HUD_INFO ? 0 : h.role == HUD_SECTION || h.role == HUD_UNIVERSE ? 1 : -1;
+            const int g = h.role == HUD_TITLE || h.role == HUD_INFO ? 0 : h.role == HUD_SECTION || h.role == HUD_WORLD ? 1 : -1;
             if (g < 0 || h.text.empty() || b.z <= b.x) continue;
             r[g][0] = std::min(r[g][0], b.x); r[g][1] = std::min(r[g][1], b.y); r[g][2] = std::max(r[g][2], b.z); r[g][3] = std::max(r[g][3], b.w);
         }
@@ -711,10 +711,10 @@ void MangaUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_manga() {
-    static const UniverseEntry e{
+const WorldEntry& world_manga() {
+    static const WorldEntry e{
         "MANGA", "a page of a manga: a town by the sea in slanted panels, pencilled, inked, toned and colored as the song goes, monsters flying over it; a cleared row is a blade's stroke across the screen that slices them; in the drop a great serpent circles the well",
-        [] { return std::unique_ptr<Universe>(new MangaUniverse()); },
+        [] { return std::unique_ptr<World>(new MangaWorld()); },
         // Graphic and dramatic: it suits energetic songs with clear drops best.
         [](const SongLook& l) { return 0.75f + 0.25f * l.dynamics + 0.15f * l.density; },
         [] {

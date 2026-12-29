@@ -1,8 +1,8 @@
-// BIOME: glass cubes over a 3D diorama world that the cleared lines bring to life.
+// BIOME: glass cubes over a 3D landscape that the cleared lines bring to life.
 //
-// One universe, two worlds, each a few hand-made variants (a light, a season, a palette). Both are seen the same way: a
-// lens raised above the world and shifted back down (the board plane keeps the layout's pixels while the world behind
-// the well is seen from above), travelling slowly, the picture graded like a film's; the world cut open just behind the
+// One world, two realms, each a few hand-made variants (a light, a season, a palette). Both are seen the same way: a
+// lens raised above the landscape and shifted back down (the board plane keeps the layout's pixels while the landscape behind
+// the well is seen from above), travelling slowly, the picture graded like a film's; it is cut open just behind the
 // well like a diorama, its section showing its layers; the stack a clean grid of small glass cubes traced per pixel in
 // front of it, behind the calm pane of the well. A clear sends the row's cubes into the world behind, and the world
 // answers:
@@ -17,21 +17,21 @@
 // (Each piece is one block of glass, its cubes joined.) A drop's storm gathers ahead of its hit, where the sun or the
 // moon breaks through it, its light sweeping the world.
 //
-// This file is the shell both worlds share: the variants over both worlds and the pick from the song, the scene's
+// This file is the shell both realms share: the variants over both of them and the pick from the song, the scene's
 // level, the weather's director (a drop's storm, its lightning, the kicks), game over, the registry. render.cpp draws
 // the frame around the world's passes: the camera, the stack's cubes, the well's pane, the rain, the HUD.
 //
 // Around a song, the lens is craned: the setup brings it down from high above onto the diorama, the teardown lifts
 // it back up and away.
-#include "universes/biome/biome.hpp"
+#include "worlds/biome/biome.hpp"
 
 #include <algorithm>
 #include <cstdio>
 
 #include "layout.hpp"
-#include "universes/biome/land.hpp"
-#include "universes/biome/sea.hpp"
-#include "universes/registry.hpp"
+#include "worlds/biome/land.hpp"
+#include "worlds/biome/sea.hpp"
+#include "worlds/registry.hpp"
 
 using namespace biome;
 
@@ -48,39 +48,39 @@ void lerpPalette(Palette& a, const Palette& b, float k) {
 // Variants: the sea's, then the land's
 // =====================================================================================================
 
-int BiomeUniverse::variantCount() { return sea::variantCount() + land::variantCount(); }
-const char* BiomeUniverse::variantName(int i) {
+int BiomeWorld::variantCount() { return sea::variantCount() + land::variantCount(); }
+const char* BiomeWorld::variantName(int i) {
     return i < sea::variantCount() ? sea::variantName(i) : land::variantName(i - sea::variantCount());
 }
-int BiomeUniverse::worldOf(int v) const { return v >= sea::variantCount() ? 1 : 0; }
-int BiomeUniverse::localOf(int v) const { return v >= sea::variantCount() ? v - sea::variantCount() : v; }
+int BiomeWorld::realmOf(int v) const { return v >= sea::variantCount() ? 1 : 0; }
+int BiomeWorld::localOf(int v) const { return v >= sea::variantCount() ? v - sea::variantCount() : v; }
 
 // The world from the song: the sea for airy, flowing songs over a deep bass; the land for dense songs that build and
 // drop (the run's seed tips the close ones either way). Then the world picks its light from the key and the mode.
-int BiomeUniverse::pickVariant(const SongLook& t) const {
+int BiomeWorld::pickVariant(const SongLook& t) const {
     const float jitter = (float)((t.seed >> 21) % 1000) / 1000.f - 0.5f;
     const float seaness = (t.airWeight + t.bassWeight) - (t.density + t.dynamics) + 0.5f * jitter;
-    // (air and bass weigh more than density and dynamics on most songs: the threshold keeps the two worlds even)
+    // (air and bass weigh more than density and dynamics on most songs: the threshold keeps the two realms even)
     const int w = t.hasSong ? (seaness > 0.18f ? 0 : 1) : (int)((t.seed >> 9) & 1);
     SongLook l = t;
-    l.avoidVariant = t.avoidVariant >= 0 && worldOf(t.avoidVariant) == w ? localOf(t.avoidVariant) : -1;
-    return (w ? sea::variantCount() : 0) + worlds_[w]->pickVariant(l);
+    l.avoidVariant = t.avoidVariant >= 0 && realmOf(t.avoidVariant) == w ? localOf(t.avoidVariant) : -1;
+    return (w ? sea::variantCount() : 0) + realms_[w]->pickVariant(l);
 }
 
-BiomeUniverse::BiomeUniverse() {
-    worlds_[0].reset(new SeaWorld(c_));
-    worlds_[1].reset(new LandWorld(c_));
-    w_ = worlds_[0].get();
+BiomeWorld::BiomeWorld() {
+    realms_[0].reset(new SeaRealm(c_));
+    realms_[1].reset(new LandRealm(c_));
+    w_ = realms_[0].get();
 }
 
 // =====================================================================================================
 // Song, level
 // =====================================================================================================
 
-void BiomeUniverse::setSong(const SongLook& look, float seconds) {
+void BiomeWorld::setSong(const SongLook& look, float seconds) {
     const int v = look.variant >= 0 ? look.variant % variantCount() : pickVariant(look);
-    biome::World* w = worlds_[worldOf(v)].get();
-    // another world: it starts over at once, in its own light
+    biome::Realm* w = realms_[realmOf(v)].get();
+    // the other realm: it starts over at once, in its own light
     const bool fresh = w != w_ || seconds <= 0.f;
     variant_ = v;
     w_ = w;
@@ -90,7 +90,7 @@ void BiomeUniverse::setSong(const SongLook& look, float seconds) {
     w_->setSong(look, seconds, fresh);
 }
 
-void BiomeUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void BiomeWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)impact;
     level = std::clamp(level, 0, 2);
     c_.energy = energy;
@@ -109,22 +109,22 @@ void BiomeUniverse::setLevel(int level, float energy, float seconds, float impac
 }
 
 // The drop's first downbeat: its hit fires as soon as the section is known to be a drop (a chorus stays dry).
-bool BiomeUniverse::rehearseRare(int k) { return w_->rare(k); }
+bool BiomeWorld::rehearseRare(int k) { return w_->rare(k); }
 
-void BiomeUniverse::drop(float strength) {
+void BiomeWorld::drop(float strength) {
     (void)strength;
     dropPending_ = 2.5f;
 }
 
-void BiomeUniverse::refresh(float strength) {
+void BiomeWorld::refresh(float strength) {
     c_.gust = std::max(c_.gust, 0.4f * strength);
     w_->refresh(strength);
 }
 
-vec2 BiomeUniverse::project(const vec3& p) const { return layout::project(c_.vp, p, width_, height_); }
+vec2 BiomeWorld::project(const vec3& p) const { return layout::project(c_.vp, p, width_, height_); }
 
-TransitionHints BiomeUniverse::hints() const {
-    const biome::World* w = worlds_[worldOf(variant_)].get();
+TransitionHints BiomeWorld::hints() const {
+    const biome::Realm* w = realms_[realmOf(variant_)].get();
     const Palette p = w->palette(localOf(variant_));
     TransitionHints h;
     h.background = w->background(p);
@@ -139,7 +139,7 @@ TransitionHints BiomeUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void BiomeUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void BiomeWorld::onEvent(const GameEvent& ev, const Game& game) {
     if (ev.type == GameEvent::TopOut) {
         // game over: the stack cracks row by row from the top, and each cube leaves it
         int top = Game::H;
@@ -160,9 +160,9 @@ void BiomeUniverse::onEvent(const GameEvent& ev, const Game& game) {
 }
 
 // A whole stack filled at once while the world is shown (a board filled for a review): the world has grown already.
-// The stack found on entering the universe (a game going on when the song or a peak switches to BIOME) grows nothing:
-// the world always starts bare and grows only from the lines cleared in it.
-void BiomeUniverse::watchBoard(const Game& g) {
+// The stack found on entering the world (a game going on when the song or a peak switches to BIOME) grows nothing:
+// it always starts bare and grows only from the lines cleared in it.
+void BiomeWorld::watchBoard(const Game& g) {
     int n = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) n += g.cell(x, y).type >= 0;
@@ -174,7 +174,7 @@ void BiomeUniverse::watchBoard(const Game& g) {
 // The weather's director
 // =====================================================================================================
 
-void BiomeUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void BiomeWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     Ctx& c = c_;
     c.worldTime += wdt;
     if (lvT_ < 1.f) {
@@ -263,15 +263,15 @@ void BiomeUniverse::simulate(const Game& game, const MusicState& music, float dt
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_biome() {
-    static const UniverseEntry e{
+const WorldEntry& world_biome() {
+    static const WorldEntry e{
         "BIOME", "glass cubes of water or seeds bringing a 3D world to life",
-        [] { return std::unique_ptr<Universe>(new BiomeUniverse()); },
+        [] { return std::unique_ptr<World>(new BiomeWorld()); },
         // Songs that build and drop suit it best (the storm, the rain); any of them a little.
         [](const SongLook& l) { return 0.75f + 0.22f * l.dynamics + 0.12f * l.airWeight + 0.05f * l.bassWeight + 0.05f * l.density; },
         [] {
             std::vector<std::string> v;
-            for (int i = 0; i < BiomeUniverse::variantCount(); i++) v.push_back(BiomeUniverse::variantName(i));
+            for (int i = 0; i < BiomeWorld::variantCount(); i++) v.push_back(BiomeWorld::variantName(i));
             return v;
         }()};
     return e;

@@ -1,6 +1,6 @@
 #pragma once
 // Custom voyages: a campaign made from a YouTube playlist. Up to 60 of its songs (a random choice, in the playlist's
-// order, past 60), in stages of 4 (as even as can be), each song in a universe of the main campaign drawn at random
+// order, past 60), in stages of 4 (as even as can be), each song in a world of the main campaign drawn at random
 // (each once before any comes back) with a random variant, and at the velocity the main campaign has at the same point
 // of its journey: the same climb from its first level to its last, in fewer steps when there are fewer songs.
 // Registered in the user data folder (voyages/ next to the campaign progress): an index, and per voyage its campaign

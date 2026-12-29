@@ -37,7 +37,7 @@
 // light goes out plant by plant and the sheet sinks into the dark. A new song in the same forest only changes its inks.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/forest/forest.hpp"
+#include "worlds/forest/forest.hpp"
 
 #include <unordered_map>
 #include <algorithm>
@@ -48,18 +48,18 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/forest/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/forest/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Cormorant Garamond Medium (capitals, numbers) and EB Garamond Italic (the song, the celebrations), SIL Open Font License, see
 // OFL-CormorantGaramond.txt and OFL-EBGaramond.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/forest/CormorantGaramond-Medium.ttf.inc"
+#include "worlds/forest/CormorantGaramond-Medium.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/forest/EBGaramond12-Italic.ttf.inc"
+#include "worlds/forest/EBGaramond12-Italic.ttf.inc"
 };
 
 namespace shaders = forest_shaders;
@@ -170,7 +170,7 @@ bool inHud(float x, float y) {
 // Setup
 // =====================================================================================================
 
-bool ForestUniverse::init(int width, int height) {
+bool ForestWorld::init(int width, int height) {
     lattice_.make(shaders::COMMON, "hash12", nullptr); // (baked: the noises' hashes)
     using shaders::withCommon;
     const std::string lat = "#define LATTICE\n" + std::string(ugl::LATTICE_GLSL);
@@ -213,7 +213,7 @@ bool ForestUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void ForestUniverse::resize(int width, int height) {
+void ForestWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -222,7 +222,7 @@ void ForestUniverse::resize(int width, int height) {
     bool rebuild = std::fabs(hw - viewH_.x) > 0.05f || std::fabs(hh - viewH_.y) > 0.05f;
     viewH_ = vec2{hw, hh};
     viewC_ = vec2{cam.target.x, cam.target.y};
-    // the mossy rock carries the bottom-left corner's text (the section and the universe's name) on its dark face:
+    // the mossy rock carries the bottom-left corner's text (the section and the world's name) on its dark face:
     // its top stays above the text, and the floor's plants keep to the right of it
     const float oldRock = rock_[0] + rock_[1] + rock_[2];
     {
@@ -237,9 +237,9 @@ void ForestUniverse::resize(int width, int height) {
     }
     if (std::fabs(rock_[0] + rock_[1] + rock_[2] - oldRock) > 0.05f) rebuild = true;
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
-    // the plates and the drop's sheet at the world's share of the resolution (the web's steps: worldScale), the print
+    // the plates and the drop's sheet at the scene's share of the resolution (the web's steps: sceneScale), the print
     // at the full one (the plates upscaled to it by FSR 1)
-    const int ph = worldLines(height_), pw = std::max(1, (int)std::lround((float)ph * width_ / height_));
+    const int ph = sceneHeight(height_), pw = std::max(1, (int)std::lround((float)ph * width_ / height_));
     plateT_.create(pw, ph, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
     printed_ = false;
     sceneT_.create(pw, ph, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
@@ -258,7 +258,7 @@ void ForestUniverse::resize(int width, int height) {
     }
 }
 
-ForestUniverse::~ForestUniverse() {
+ForestWorld::~ForestWorld() {
     lattice_.destroy();
     for (ugl::Target* t : {&plateT_, &lightT_, &bloomA_, &bloomB_, &sceneT_}) t->destroy();
     glDeleteVertexArrays(2, strokeVao_);
@@ -273,11 +273,11 @@ ForestUniverse::~ForestUniverse() {
 // The forest
 // =====================================================================================================
 
-// The big trees, in the free strips beside the HUD's columns (they stay for the universe's life): on the left three
+// The big trees, in the free strips beside the HUD's columns (they stay for the world's life): on the left three
 // (the far one at the edge, a big one, a slimmer one by the column), their crowns opening outward; on the right a big
 // one by the column, a short leafy one and a leafy one at the edge, the moon high between them; the glade low on the
 // left, the pool on the right floor.
-void ForestUniverse::buildTrunks() {
+void ForestWorld::buildTrunks() {
     trunks_.clear();
     Rng r(trunkSeed_);
     const float Wv = viewH_.x, room = std::max(Wv - 11.8f, 3.f);
@@ -312,18 +312,18 @@ void ForestUniverse::buildTrunks() {
     }
 }
 
-vec2 ForestUniverse::trunkAt(const Trunk& t, float u) const {
+vec2 ForestWorld::trunkAt(const Trunk& t, float u) const {
     const float g = groundY(t.x, groundSeed_, Rock{rock_[0], rock_[1], rock_[2]}, pool_) - 0.2f;
     return vec2{t.x + t.lean * u * u * 1.6f + 0.22f * std::sin(u * 2.5f + t.ph) - 0.22f * std::sin(t.ph), g + u * t.H};
 }
 
-float ForestUniverse::trunkRad(const Trunk& t, float u) const { return t.rad * (1.f - 0.45f * u) * (1.f + 0.6f * std::exp(-u * 14.f)); }
+float ForestWorld::trunkRad(const Trunk& t, float u) const { return t.rad * (1.f - 0.45f * u) * (1.f + 0.6f * std::exp(-u * 14.f)); }
 
 // The life, placed among the trunks: a row on the floor beside the well and under the HUD's columns (low there),
 // large plants out at the sides, a smaller row behind them, life on the rock's top and the pool's banks, glowworm
 // threads hanging from the canopy (never across the moon or the title), bracket fungi up the near trunks; nothing
 // behind the HUD's text or in the bottom-left corner's.
-void ForestUniverse::buildForest() {
+void ForestWorld::buildForest() {
     plants_.clear();
     Rng r(forestSeed_ ^ 0xF0E57ull);
     const float edge = viewH_.x - 0.4f;
@@ -365,7 +365,7 @@ void ForestUniverse::buildForest() {
             scale = std::min(scale, room / KIND_H[kind]);
             if (kind == 1 && room < 1.f) scale = std::min(scale, 0.45f);
             if (row) scale *= 0.7f;
-            // the bottom-left corner holds the section and the universe's names: nothing grows there; nor in the pool
+            // the bottom-left corner holds the section and the world's names: nothing grows there; nor in the pool
             const bool corner = (side < 0 && ax > cornerX) || poolK(x, pool_) > 0.0f || poolK(x - 0.6f, pool_) > 0.0f ||
                                 poolK(x + 0.6f, pool_) > 0.0f;
             if (scale > 0.3f && !corner) add(x, y, kind, scale, r.chance(0.5f));
@@ -424,12 +424,12 @@ void ForestUniverse::buildForest() {
     }
 }
 
-// The forest's strokes, laid out with the forest (they stay for the universe's life): the big trees (their trunks and
+// The forest's strokes, laid out with the forest (they stay for the world's life): the big trees (their trunks and
 // limbs a tinted fill between two bright edges, their limbs curving up and forking into ever thinner twigs, most of
 // them in the crown), young trees, a dense floor (mushroom clusters, coral bushes, ferns), the moon's rim
 // and strokes of cloud, a path of steps at the far right. The print carves them (black, their edges and
 // lines cut), the drop throws their shadows. Strokes in board units.
-void ForestUniverse::buildStrokes() {
+void ForestWorld::buildStrokes() {
     std::vector<Inst> fill, tube;
     Rng r(forestSeed_ ^ 0x4E30ull);
     const Rock rock{rock_[0], rock_[1], rock_[2]};
@@ -633,7 +633,7 @@ void ForestUniverse::buildStrokes() {
     }
 }
 
-vec2 ForestUniverse::plantTop(const Plant& p) const {
+vec2 ForestWorld::plantTop(const Plant& p) const {
     if (p.kind == 2) return vec2{p.x, p.y - 3.f * p.scale};
     if (p.kind == 6) return vec2{p.x + (p.flip ? -0.4f : 0.4f) * p.scale, p.y};
     return vec2{p.x, p.y + p.height * 0.55f * p.scale};
@@ -643,7 +643,7 @@ vec2 ForestUniverse::plantTop(const Plant& p) const {
 // Song, level
 // =====================================================================================================
 
-void ForestUniverse::setSong(const SongLook& t, float seconds) {
+void ForestWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -680,7 +680,7 @@ void ForestUniverse::setSong(const SongLook& t, float seconds) {
     }
     seed_ = t.seed ? t.seed : 1;
     rng_ = Rng(seed_ ^ 0xF02E57ull);
-    // the forest is laid out with the universe's first song and stays: a new song only changes its inks
+    // the forest is laid out with the world's first song and stays: a new song only changes its inks
     if (instant || !forestSeed_) {
         forestSeed_ = seed_;
         seedF_ = (float)((seed_ >> 20) % 1000) * 0.137f;
@@ -690,7 +690,7 @@ void ForestUniverse::setSong(const SongLook& t, float seconds) {
     }
 }
 
-void ForestUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void ForestWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     (void)impact;
@@ -712,7 +712,7 @@ void ForestUniverse::setLevel(int level, float energy, float seconds, float impa
 
 // The drop: the lamp comes on behind the well, the glow plates are knocked out of register on the downbeat, a wave of light
 // runs through the forest.
-void ForestUniverse::drop(float strength) {
+void ForestWorld::drop(float strength) {
     dropMode_ = true;
     dropT_ = 0.f;
     waveT_ = 0.f;
@@ -721,9 +721,9 @@ void ForestUniverse::drop(float strength) {
     lampBeat0_ = std::round(beat_);
 }
 
-vec2 ForestUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 ForestWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints ForestUniverse::hints() const {
+TransitionHints ForestWorld::hints() const {
     TransitionHints h;
     h.background = key_;
     h.light = false;
@@ -737,7 +737,7 @@ TransitionHints ForestUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-ForestUniverse::CellLook ForestUniverse::lookOf(int id, float relX, float relY) const {
+ForestWorld::CellLook ForestWorld::lookOf(int id, float relX, float relY) const {
     CellLook l;
     const uint64_t h = splitmix64((uint64_t)id * 0x9E3779B97F4A7C15ull ^ seed_);
     l.nx = hashf(h) * 180.f + relX * 1.13f;
@@ -746,8 +746,8 @@ ForestUniverse::CellLook ForestUniverse::lookOf(int id, float relX, float relY) 
     return l;
 }
 
-// Keeps the ids in step with the board (a new board, a stack inherited from another universe).
-void ForestUniverse::syncIds(const Game& g) {
+// Keeps the ids in step with the board (a new board, a stack inherited from another world).
+void ForestWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -768,7 +768,7 @@ void ForestUniverse::syncIds(const Game& g) {
         }
 }
 
-void ForestUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void ForestWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Lock: {
         // the piece keeps the flesh it fell with
@@ -885,16 +885,16 @@ void ForestUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-vec3 ForestUniverse::pieceColor(int type) const { return piece_[std::clamp(type, 0, 6)]; }
+vec3 ForestWorld::pieceColor(int type) const { return piece_[std::clamp(type, 0, 6)]; }
 
-void ForestUniverse::addCell(float x, float y, float half, int type, const CellLook& l, float alpha, int kind, float prog) {
+void ForestWorld::addCell(float x, float y, float half, int type, const CellLook& l, float alpha, int kind, float prog) {
     if (alpha <= 0.003f) return;
     const vec3 c = pieceColor(type);
     cells_.push_back({{x, y, half, (float)kind}, {l.nx, l.ny, l.seed, (float)std::clamp(type, 0, 6)}, {c.x, c.y, c.z, alpha},
                       {prog, 0.f, 0.f, 0.f}});
 }
 
-void ForestUniverse::buildBoard(const Game& g) {
+void ForestWorld::buildBoard(const Game& g) {
     auto pieceLook = [&](int cells[4][2], int id, int cx, int cy) {
         int minX = 99, minY = 99;
         for (int i = 0; i < 4; i++) { minX = std::min(minX, cells[i][0]); minY = std::min(minY, cells[i][1]); }
@@ -958,7 +958,7 @@ void ForestUniverse::buildBoard(const Game& g) {
     }
 }
 
-void ForestUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
+void ForestWorld::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
     if (!count) return;
     glUseProgram(prog);
     setMat(prog, "uVP", vp_);
@@ -972,7 +972,7 @@ void ForestUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* d
 // Text and the HUD
 // =====================================================================================================
 
-void ForestUniverse::flushShapes() {
+void ForestWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -983,7 +983,7 @@ void ForestUniverse::flushShapes() {
     shapes_.clear();
 }
 
-void ForestUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void ForestWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const vec3 halo = ugl::toSrgb(key_), accent = lerp(ugl::toSrgb(glow_[0]), vec3(1.f), 0.2f);
     if (!panels.empty() && !bare_) {
         for (const HudRect& r : panels) {
@@ -998,7 +998,7 @@ void ForestUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<
 }
 
 
-void ForestUniverse::readBoxes(const Frame& f) {
+void ForestWorld::readBoxes(const Frame& f) {
     boxN_ = 0;
     if (!f.hudBoxes) return;
     const float sx = 2.f * viewH_.x / width_, sy = 2.f * viewH_.y / height_;
@@ -1013,7 +1013,7 @@ void ForestUniverse::readBoxes(const Frame& f) {
     }
 }
 
-void ForestUniverse::setBoxes(GLuint prog) const {
+void ForestWorld::setBoxes(GLuint prog) const {
     glUniform4fv(ugl::U(prog, "uBox"), MAX_BOXES, boxes_);
     set1i(prog, "uBoxes", boxN_);
 }
@@ -1021,7 +1021,7 @@ void ForestUniverse::setBoxes(GLuint prog) const {
 // The lettering, by the host (text.hpp): Cormorant Garamond Medium in spaced capitals for the names, the numbers and
 // the celebrations, EB Garamond Italic for the song and the notices; the paper's white cut out of the key, the
 // accents in the first glow ink, on a soft halo of the key's ink.
-void ForestUniverse::hudLine(const HudText& h, text::Line& out) {
+void ForestWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const vec3 ink = ugl::toSrgb(paper_) * 0.88f, halo = ugl::toSrgb(key_);
     const vec3 accent = lerp(ugl::toSrgb(glow_[0]), vec3(1.f), 0.2f);
@@ -1035,7 +1035,7 @@ void ForestUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(caps, text::upper(h.text), base * 0.74f, base * 0.3f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.06f); break;
+    case HUD_WORLD: put(caps, text::upper(h.text), base * 0.74f, base * 0.3f, ink, saturate(0.3f + h.alpha * 1.5f) * 0.75f, base * 0.06f); break;
     case HUD_SECTION: put(caps, text::upper(h.text), base * 0.82f, base * 0.32f, accent, 0.3f + h.alpha * 1.7f, -base * 0.04f); break;
     case HUD_TITLE: put(it, h.text, base * 1.2f, base * 0.01f, ink, h.alpha * 1.3f, -base * 0.14f); break;
     case HUD_INFO: put(caps, text::upper(h.text), base * 0.66f, base * 0.24f, ink, saturate(alpha * 1.2f) * 0.72f); break;
@@ -1066,7 +1066,7 @@ void ForestUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 // The forest's own strokes, scaled by k from the ground, moved by dx.
-void ForestUniverse::drawTrees(float k, float dx, const vec3& solid, const vec3& line, bool flat, float grow) {
+void ForestWorld::drawTrees(float k, float dx, const vec3& solid, const vec3& line, bool flat, float grow) {
     mat4 m = vp_;
     m.at(0, 3) += m.at(0, 0) * dx;
     m.at(1, 3) += m.at(1, 1) * -11.f * (1.f - k);
@@ -1091,7 +1091,7 @@ void ForestUniverse::drawTrees(float k, float dx, const vec3& solid, const vec3&
     }
 }
 
-void ForestUniverse::drawLamp(float bass) {
+void ForestWorld::drawLamp(float bass) {
     const float bt = std::max(0.f, beat_ - lampBeat0_);
     const int bar = (int)(bt / 4.f);
     const vec3 inks[3] = {glow_[1], dropInk_, glow_[0]};
@@ -1123,9 +1123,9 @@ void ForestUniverse::drawLamp(float bass) {
 // Frame
 // =====================================================================================================
 
-void ForestUniverse::render(const Frame& f, GLuint fbo) {
+void ForestWorld::render(const Frame& f, GLuint fbo) {
     lattice_.bind();
-    if (worldRescaled()) resize(width_, height_); // (the plates at the world's share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the plates at the scene's share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1441,7 +1441,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     const float aaPrint = 2.f * viewH_.y / (float)height_;
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     lightT_.bind();
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -1452,7 +1452,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
     const float lampK = lampK_ * (1.f - slow_); // (slow motion shows the cold print)
     // ---- The plates. (On a light machine they stay as they are while the drop's sheet is out: it covers the print, or
     // solid ink does)
-    const bool covered = printed_ && gfx::light() && worldSplit() <= 1 && lampK > 0.9f && dropT_ > 0.4f && f.setup >= 1.f && f.teardown <= 0.f && bridge_.amount <= 0.f;
+    const bool covered = printed_ && gfx::light() && sceneSplit() <= 1 && lampK > 0.9f && dropT_ > 0.4f && f.setup >= 1.f && f.teardown <= 0.f && bridge_.amount <= 0.f;
     printed_ = true;
     if (!covered) {
     plateT_.bind();
@@ -1553,7 +1553,7 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The print.
     // (the plates at a share of the resolution: upscaled by FSR 1, sharp edges; at the full one, as they are)
-    const GLuint plates = ugl::fsrWorld(split_.tex(plateT_), plateT_.w, plateT_.h, width_, height_);
+    const GLuint plates = ugl::fsrScene(split_.tex(plateT_), plateT_.w, plateT_.h, width_, height_);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
     glUseProgram(progFinal_);
@@ -1621,10 +1621,10 @@ void ForestUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_forest() {
-    static const UniverseEntry e{
+const WorldEntry& world_forest() {
+    static const WorldEntry e{
         "GLOWING FOREST", "a night forest as a relief print in black ink and fluorescent inks, neon-tube blocks; in the drop a lamp swings behind it and throws the trees' giant shadows",
-        [] { return std::unique_ptr<Universe>(new ForestUniverse()); },
+        [] { return std::unique_ptr<World>(new ForestWorld()); },
         // A night world: fits most songs, a little more the slower, airy ones.
         [](const SongLook& l) { return 0.75f + 0.2f * l.airWeight + 0.15f * (1.f - l.density); },
         [] {

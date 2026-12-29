@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universes/gianttree/gianttree.hpp"
+#include "worlds/gianttree/gianttree.hpp"
 
 namespace {
 

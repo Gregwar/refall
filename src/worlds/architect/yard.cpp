@@ -1,14 +1,14 @@
 // ARCHITECT's yard (see yard.hpp): WHITE ROOM's way with its cubes. A fixed step (120 Hz), a block still for a moment
 // turned into a static body (a heap costs nothing, and a block landing on it wakes only what it hits), a block gone waking
 // those it held.
-#include "universes/architect/yard.hpp"
+#include "worlds/architect/yard.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib> // (before q3.h, which takes rand() for granted)
 
 #include "q3.h"
-#include "universes/architect/site.hpp"
+#include "worlds/architect/site.hpp"
 
 namespace arch_yard {
 

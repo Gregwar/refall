@@ -14,13 +14,13 @@
 namespace {
 
 const unsigned char TTF_JOSEFIN_LIGHT[] = {
-#include "universes/host/JosefinSans-Light.ttf.inc"
+#include "worlds/host/JosefinSans-Light.ttf.inc"
 };
 const unsigned char TTF_JOSEFIN[] = {
-#include "universes/host/JosefinSans-Regular.ttf.inc"
+#include "worlds/host/JosefinSans-Regular.ttf.inc"
 };
 const unsigned char TTF_JOSEFIN_BOLD[] = {
-#include "universes/host/JosefinSans-Bold.ttf.inc"
+#include "worlds/host/JosefinSans-Bold.ttf.inc"
 };
 const unsigned char* TTFS[Painter::FONT_COUNT] = {TTF_JOSEFIN_LIGHT, TTF_JOSEFIN, TTF_JOSEFIN_BOLD, TTF_JOSEFIN_LIGHT};
 

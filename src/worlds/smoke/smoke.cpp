@@ -15,7 +15,7 @@
 // a quad blows the smoke outward and opens the light; slow motion is a pin
 // spot (the lamp swings straight overhead, cold and narrow, the smoke hangs almost still); game over turns the lamp
 // off (its filament cooling to orange), the stack going dark row by row while the smoke rises over it. A change of
-// universe thickens the smoke until it fills the frame. Before a song the lamp warms up from its filament and its
+// world thickens the smoke until it fills the frame. Before a song the lamp warms up from its filament and its
 // iris opens while the smoke rises in; after one the iris closes, the lamp cools back down and dies, the smoke thinning.
 //
 // Cost: the smoke (a slab of noise ray-marched through the beam, with a few steps toward the lamp for the shafts)
@@ -24,23 +24,23 @@
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane, so the well, the
 // previews and the HUD anchors sit exactly where the layout puts them.
-#include "universes/smoke/smoke.hpp"
+#include "worlds/smoke/smoke.hpp"
 
 #include <map>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/smoke/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/smoke/shaders.hpp"
 
 namespace {
 
 // Yrsa Light Italic (the song, the section, the celebrations) and Lato Light (labels and numbers), SIL Open Font
 // License, see OFL-*.txt beside this file.
 const unsigned char FONT_SERIF[] = {
-#include "universes/smoke/Yrsa-LightItalic.ttf.inc"
+#include "worlds/smoke/Yrsa-LightItalic.ttf.inc"
 };
 const unsigned char FONT_SANS[] = {
-#include "universes/smoke/Lato-Light.ttf.inc"
+#include "worlds/smoke/Lato-Light.ttf.inc"
 };
 
 namespace shaders = smoke_shaders;
@@ -103,7 +103,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = SmokeUniverse::Palette;
+using Palette = SmokeWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -169,7 +169,7 @@ void pieceLinks(const int cells[4][2], int pack[4]) {
 // Setup
 // =====================================================================================================
 
-bool SmokeUniverse::init(int width, int height) {
+bool SmokeWorld::init(int width, int height) {
     progSmoke_ = compile(ugl::FULLSCREEN_VS, shaders::SMOKE_FS, "smoke smoke");
     progComp_ = compile(ugl::FULLSCREEN_VS, shaders::COMPOSITE_FS, "smoke composite");
     progShape_ = compile(shaders::SHAPE_VS, shaders::SHAPE_FS, "smoke shape");
@@ -231,7 +231,7 @@ bool SmokeUniverse::init(int width, int height) {
 
 // The noise: a tileable 64^3 volume for the smoke (r an fbm, g a finer noise whose ridges make the curling sheets,
 // b and a two warp fields) and a tileable 256^2 texture for the sprites and the fog fronts.
-void SmokeUniverse::buildNoise() {
+void SmokeWorld::buildNoise() {
     auto hash3 = [](int x, int y, int z, int s) {
         uint64_t h = splitmix64((uint64_t)(uint32_t)x * 73856093ull ^ (uint64_t)(uint32_t)y * 19349663ull ^
                                 (uint64_t)(uint32_t)z * 83492791ull ^ (uint64_t)s * 2654435761ull);
@@ -320,7 +320,7 @@ void SmokeUniverse::buildNoise() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 }
 
-void SmokeUniverse::resize(int width, int height) {
+void SmokeWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -334,7 +334,7 @@ void SmokeUniverse::resize(int width, int height) {
     createTargets();
 }
 
-void SmokeUniverse::createTargets() {
+void SmokeWorld::createTargets() {
     // The smoke at most 540 lines (soft; the beam's edge stays crisp enough once upsampled; at 400 its grain showed
     // as small squares on a big screen).
     const int sh = std::max(90, std::min(540, height_ / 2));
@@ -351,7 +351,7 @@ void SmokeUniverse::createTargets() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-SmokeUniverse::~SmokeUniverse() {
+SmokeWorld::~SmokeWorld() {
     smokeT_.destroy();
     sceneT_.destroy();
     for (auto& t : bloomT_) t.destroy();
@@ -371,7 +371,7 @@ SmokeUniverse::~SmokeUniverse() {
 
 // The light from the song: dark minor songs get the colored gels and the noir, bright major ones the white lights;
 // the key's hue picks among them.
-int SmokeUniverse::pickVariant(const SongLook& t) const {
+int SmokeWorld::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     const bool dark = t.hasSong && t.minor && t.brightness < 0.45f;
@@ -391,7 +391,7 @@ int SmokeUniverse::pickVariant(const SongLook& t) const {
     return v;
 }
 
-void SmokeUniverse::setSong(const SongLook& look, float seconds) {
+void SmokeWorld::setSong(const SongLook& look, float seconds) {
     variant_ = look.variant >= 0 ? look.variant % VARIANT_COUNT : pickVariant(look);
     seed_ = look.seed;
     seedF_ = (float)(look.seed % 1000) * 0.137f;
@@ -401,7 +401,7 @@ void SmokeUniverse::setSong(const SongLook& look, float seconds) {
     else swell_ = std::max(swell_, 0.4f);
 }
 
-void SmokeUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void SmokeWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -420,15 +420,15 @@ void SmokeUniverse::setLevel(int level, float energy, float seconds, float impac
     if (rising) swell_ = std::max(swell_, 0.25f + 0.5f * impact);
 }
 
-void SmokeUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+void SmokeWorld::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
 
-void SmokeUniverse::setBonus(bool on) { slowOn_ = on; }
+void SmokeWorld::setBonus(bool on) { slowOn_ = on; }
 
-void SmokeUniverse::levelUp() { swell_ = std::max(swell_, 0.5f); }
+void SmokeWorld::levelUp() { swell_ = std::max(swell_, 0.5f); }
 
-vec2 SmokeUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 SmokeWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints SmokeUniverse::hints() const {
+TransitionHints SmokeWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = p.fill * 0.6f + p.light * 0.025f;
@@ -439,11 +439,11 @@ TransitionHints SmokeUniverse::hints() const {
     return h;
 }
 
-vec3 SmokeUniverse::lampPos() const { return cur_.lpos; }
-vec3 SmokeUniverse::lampAxis() const { return normalize(cur_.aim - cur_.lpos); }
+vec3 SmokeWorld::lampPos() const { return cur_.lpos; }
+vec3 SmokeWorld::lampAxis() const { return normalize(cur_.aim - cur_.lpos); }
 
 // The same cone as the shaders' spot() (soft edge), for what the CPU lights: the motes, the puffs.
-float SmokeUniverse::spotAt(const vec3& p) const {
+float SmokeWorld::spotAt(const vec3& p) const {
     const vec3 lp = lampPos(), ax = lampAxis();
     const vec3 v = p - lp;
     const float a = dot(v, ax);
@@ -455,7 +455,7 @@ float SmokeUniverse::spotAt(const vec3& p) const {
     return edge * lerpf(1.f, 0.7f, r * r) / (1.f + a * a * 0.0004f);
 }
 
-void SmokeUniverse::puff(vec2 p, vec2 v, float r, float grow, float life, float alpha, float delay, float stretch, int kind) {
+void SmokeWorld::puff(vec2 p, vec2 v, float r, float grow, float life, float alpha, float delay, float stretch, int kind) {
     Puff q;
     q.p = p; q.v = v; q.r = r; q.grow = grow; q.t = 0.f; q.life = life; q.alpha = alpha; q.delay = delay;
     q.stretch = stretch; q.kind = kind;
@@ -470,7 +470,7 @@ void SmokeUniverse::puff(vec2 p, vec2 v, float r, float grow, float life, float 
 // Dust kicked up by a hard drop's impact: it shoots up from the ends of the contact under the piece (only where a
 // block or the floor is right under it, and only toward open air: a bar resting on its left end puffs on the left
 // alone), quickly, then the air brakes it and it sags back down a little as it thins out.
-void SmokeUniverse::landDust(const Game& game) {
+void SmokeWorld::landDust(const Game& game) {
     auto inPiece = [&](int x, int y) {
         for (auto& q : landed_)
             if (q.x == x && q.y == y) return true;
@@ -509,7 +509,7 @@ void SmokeUniverse::landDust(const Game& game) {
     landedFull_.clear();
 }
 
-void SmokeUniverse::onEvent(const GameEvent& ev, const Game&) {
+void SmokeWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock:
         if (blockStyle_ && ev.cells.size() == 4) {
@@ -621,7 +621,7 @@ void SmokeUniverse::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void SmokeUniverse::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void SmokeWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     worldTime_ += wdt;
     if (lvT_ < 1.f) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
@@ -703,14 +703,14 @@ void SmokeUniverse::simulate(const Game& game, const MusicState& music, float dt
 // Geometry
 // =====================================================================================================
 
-void SmokeUniverse::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float e0, float e1,
+void SmokeWorld::tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float e0, float e1,
                          float e2, float e3, float angle, float age) {
     tiles_.push_back({{x, y, hw, hh}, {c.x, c.y, c.z, alpha}, {(float)kind, age, angle, 0.f}, {e0, e1, e2, e3}});
 }
 
 // The pieces of the stack when the board was set without a lock (a test fill, a restart): cells of a type grouped
 // by four, linked to each other.
-void SmokeUniverse::syncIds(const Game& g) {
+void SmokeWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -753,7 +753,7 @@ void SmokeUniverse::syncIds(const Game& g) {
         }
 }
 
-void SmokeUniverse::buildBoard(const Game& g) {
+void SmokeWorld::buildBoard(const Game& g) {
     // The shadows the blocks cast on the glass, away from the lamp (drawn first, under every block).
     std::vector<Tile> blocks;
     fallN_ = 0;
@@ -869,7 +869,7 @@ void SmokeUniverse::buildBoard(const Game& g) {
     tiles_.insert(tiles_.end(), blocks.begin(), blocks.end());
 }
 
-void SmokeUniverse::buildFx() {
+void SmokeWorld::buildFx() {
     sprites_.clear();
     blades_.clear();
     motes_.clear();
@@ -938,7 +938,7 @@ void SmokeUniverse::buildFx() {
 // =====================================================================================================
 
 // The panels under the HUD text (the text itself: hudLine, lettered by the host).
-void SmokeUniverse::drawPanels(const std::vector<HudRect>& panels) {
+void SmokeWorld::drawPanels(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<Vert> v;
     auto quad = [&](float x0, float y0, float x1, float y1, const vec3& c, float a) {
@@ -961,7 +961,7 @@ void SmokeUniverse::drawPanels(const std::vector<HudRect>& panels) {
 // The HUD in SMOKE's typography, like a theatre programme: Yrsa Light Italic for the song, the section and the
 // celebrations, Lato Light in small spaced capitals for the labels; each line on a soft pool of darkness (readable
 // when the smoke drifts behind it), the light's color for the accents.
-void SmokeUniverse::hudLine(const HudText& h, text::Line& out) {
+void SmokeWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* serif = text::font(FONT_SERIF);
     text::Font* sans = text::font(FONT_SANS);
     const float s = height_ / 1080.f, base = h.scale * 12.f, alpha = saturate(h.alpha);
@@ -983,10 +983,10 @@ void SmokeUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // "Smoke" in the italic serif, the light's name in small spaced capitals after it
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.5f, vsz = base * 0.62f, a = 0.35f + h.alpha * 1.6f;
         put(serif, text::titleCase(name), sz, 0.f, inkC, a, -base * 0.12f);
         if (!var.empty()) {
@@ -1035,12 +1035,12 @@ void SmokeUniverse::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 // The well's flag of black glass (a break: none, the beam and the far wall run on through its place).
-void SmokeUniverse::setWell(GLuint p) const {
+void SmokeWorld::setWell(GLuint p) const {
     if (bare_) set4f(p, "uWell", 1e4f, 1e4f, 1e4f + 1.f, 1e4f + 1.f);
     else set4f(p, "uWell", -WELL_X, -WELL_Y, WELL_X, WELL_Y);
 }
 
-void SmokeUniverse::drawSmoke() {
+void SmokeWorld::drawSmoke() {
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float thick = smoothstepf(0.0f, 0.85f, bridge_.amount);
     const float blast = blastT_ < 4.f ? smoothstepf(0.f, 0.25f, blastT_) * (1.f - smoothstepf(1.f, 4.f, blastT_)) : 0.f;
@@ -1080,7 +1080,7 @@ void SmokeUniverse::drawSmoke() {
     ugl::drawFullscreen();
 }
 
-void SmokeUniverse::render(const Frame& f, GLuint fbo) {
+void SmokeWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1315,9 +1315,9 @@ void SmokeUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_smoke() {
-    static const UniverseEntry e{
-        "SMOKE", "a dark stage, slow smoke and one hard spotlight", [] { return std::unique_ptr<Universe>(new SmokeUniverse()); },
+const WorldEntry& world_smoke() {
+    static const WorldEntry e{
+        "SMOKE", "a dark stage, slow smoke and one hard spotlight", [] { return std::unique_ptr<World>(new SmokeWorld()); },
         // Dark, heavy songs suit the stage best (bass in the mix, a dark timbre, slow or mid tempo); everything still plays.
         [](const SongLook& l) {
             return 0.6f + 0.35f * l.bassWeight + 0.3f * (1.f - l.brightness) + 0.15f * (1.f - smoothstepf(110.f, 160.f, l.bpm));

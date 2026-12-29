@@ -5,10 +5,10 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/musicbox/musicbox.hpp"
-#include "universes/musicbox/world.hpp"
+#include "worlds/musicbox/musicbox.hpp"
+#include "worlds/musicbox/scene.hpp"
 
-using namespace mb_world;
+using namespace mb_scene;
 using ugl::set1f;
 using ugl::set1i;
 using ugl::set2f;
@@ -36,7 +36,7 @@ double wrapd(double x, double n) {
 constexpr float SLIDE_T = 0.3f;
 } // namespace
 
-void MusicBoxUniverse::put(Mesh m, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col, int mat, float p0, float p1,
+void MusicBoxWorld::put(Mesh m, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col, int mat, float p0, float p1,
                            float p2, float seed, const vec4& e) {
     Inst in;
     in.c[0] = c.x; in.c[1] = c.y; in.c[2] = c.z; in.c[3] = (float)mat;
@@ -48,14 +48,14 @@ void MusicBoxUniverse::put(Mesh m, const vec3& c, const vec3& ax, const vec3& ay
     (out_ ? out_ : stat_)[m].push_back(in);
 }
 
-void MusicBoxUniverse::cylAx(const vec3& c, const vec3& axis, float r, float h, const vec3& col, int mat, float p0, float p1, float p2,
+void MusicBoxWorld::cylAx(const vec3& c, const vec3& axis, float r, float h, const vec3& col, int mat, float p0, float p1, float p2,
                              float seed, const vec4& e) {
     vec3 u, w;
     basis(axis, u, w);
     put(MESH_CYL, c, u * r, axis * h, w * r, col, mat, p0, p1, p2, seed, e);
 }
 
-void MusicBoxUniverse::gear(const vec3& c, const vec3& axis, float r, float halfW, int teeth, float angle, int spokes, const vec3& col) {
+void MusicBoxWorld::gear(const vec3& c, const vec3& axis, float r, float halfW, int teeth, float angle, int spokes, const vec3& col) {
     vec3 u, w;
     basis(axis, u, w);
     const vec3 ur = rot(u, axis, angle), wr = rot(w, axis, angle);
@@ -77,7 +77,7 @@ void MusicBoxUniverse::gear(const vec3& c, const vec3& axis, float r, float half
 // The box: built once per variant (the static parts)
 // =====================================================================================================
 
-void MusicBoxUniverse::buildStatic() {
+void MusicBoxWorld::buildStatic() {
     for (auto& v : stat_) v.clear();
     out_ = nullptr;
     const Palette& P = pal_;
@@ -173,7 +173,7 @@ void MusicBoxUniverse::buildStatic() {
 }
 
 // The dancer's foot: under the floor, rising through the trap to stand over the cylinder.
-vec3 MusicBoxUniverse::dancerBase() const {
+vec3 MusicBoxWorld::dancerBase() const {
     const float k = smoothstepf(0.2f, 1.f, dancer_);
     const float e = k * k * (3.f - 2.f * k);
     return STAGE + UP * lerpf(-11.f, 10.2f, e);
@@ -184,7 +184,7 @@ vec3 MusicBoxUniverse::dancerBase() const {
 // dancer, the ratchet
 // =====================================================================================================
 
-void MusicBoxUniverse::buildMoving(float lidOpen) {
+void MusicBoxWorld::buildMoving(float lidOpen) {
     (void)lidOpen;
     const Palette& P = pal_;
     out_ = dyn_;
@@ -347,7 +347,7 @@ void MusicBoxUniverse::buildMoving(float lidOpen) {
 // Frame
 // =====================================================================================================
 
-void MusicBoxUniverse::render(const Frame& f, GLuint fbo) {
+void MusicBoxWorld::render(const Frame& f, GLuint fbo) {
     bare_ = f.bare;
     const Game& game = f.game;
     const MusicState& music = f.music;

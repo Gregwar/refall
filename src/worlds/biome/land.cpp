@@ -25,7 +25,7 @@
 // Shot like a film (land_render.cpp): light shafts through the canopy into a layered mist, wet glossy leaves and soil,
 // a thick undergrowth (ferns, broad-leaved plants); a cleared row sets green sparks of life free, the sprouts near
 // glow as they come up, the falling piece warms the well's dark glass.
-#include "universes/biome/land.hpp"
+#include "worlds/biome/land.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -103,12 +103,12 @@ const VariantDef VARIANTS[] = {
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
 // How fast each kind grows (seconds to full size at the base pace) and how wide it greens the soil.
-constexpr float GROW_S[LandWorld::K_COUNT] = {7.f, 11.f, 18.f, 26.f, 95.f, 150.f, 80.f, 1.f, 1.f, 1.f, 20.f};
-constexpr float COVER_R[LandWorld::K_COUNT] = {1.6f, 1.3f, 2.f, 2.6f, 4.5f, 6.f, 3.5f, 0.f, 0.f, 0.f, 2.f};
+constexpr float GROW_S[LandRealm::K_COUNT] = {7.f, 11.f, 18.f, 26.f, 95.f, 150.f, 80.f, 1.f, 1.f, 1.f, 20.f};
+constexpr float COVER_R[LandRealm::K_COUNT] = {1.6f, 1.3f, 2.f, 2.6f, 4.5f, 6.f, 3.5f, 0.f, 0.f, 0.f, 2.f};
 
 } // namespace
 
-Palette LandWorld::palette(int v) const {
+Palette LandRealm::palette(int v) const {
     const VariantDef& d = VARIANTS[((v % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT];
     Palette p{};
     p.skyTop = lin(d.skyTop); p.skyLow = lin(d.skyLow); p.sun = lin(d.sun); p.cloud = lin(d.cloud); p.dust = lin(d.dust);
@@ -144,7 +144,7 @@ const char* land::variantName(int i) { return VARIANTS[i].name; }
 
 // The land from the song: major songs in the sun (a savanna noon, an ochre haze, a red earth at dusk), minor songs
 // in the grey and the dark (a misty morning, a monsoon sky, a moonlit plain); the key's hue picks among them.
-int LandWorld::pickVariant(const SongLook& t) const {
+int LandRealm::pickVariant(const SongLook& t) const {
     float h = std::fmod(t.hue / TAU, 1.f);
     if (h < 0) h += 1.f;
     int v;
@@ -157,7 +157,7 @@ int LandWorld::pickVariant(const SongLook& t) const {
 }
 
 // A parched land, a few dead trees.
-void LandWorld::resetLand() {
+void LandRealm::resetLand() {
     lines_ = life_ = 0.f;
     plants_.clear();
     birds_.clear();
@@ -174,11 +174,11 @@ void LandWorld::resetLand() {
     started_ = true;
 }
 
-void LandWorld::setSong(const SongLook& look, float seconds, bool fresh) {
+void LandRealm::setSong(const SongLook& look, float seconds, bool fresh) {
     (void)seconds;
     if (fresh || !started_) {
         resetLand();
-        if (const char* n = std::getenv("REFALL_BIOME_GROW"))   // (testing, see SeaWorld::setSong)
+        if (const char* n = std::getenv("REFALL_BIOME_GROW"))   // (testing, see SeaRealm::setSong)
             if (std::atof(n) > 0.) seedInstant((float)std::atof(n));
         return;
     }
@@ -199,10 +199,10 @@ void LandWorld::setSong(const SongLook& look, float seconds, bool fresh) {
     lifeDirty_ = true;
 }
 
-void LandWorld::refresh(float strength) { ctx.gust = std::max(ctx.gust, 0.5f * strength); }
+void LandRealm::refresh(float strength) { ctx.gust = std::max(ctx.gust, 0.5f * strength); }
 
 // The drop's hit: a growth surge, every flower opening, a flock lifting from the trees.
-void LandWorld::dropHit() {
+void LandRealm::dropHit() {
     surge_ = 1.f;
     bloom_ = 1.f;
     if (life_ > 0.1f && ctx.world() > 0.5f)
@@ -210,22 +210,22 @@ void LandWorld::dropHit() {
 }
 
 // A kick at a peak: a gust through the leaves.
-void LandWorld::kick() { ctx.gust = std::max(ctx.gust, 0.35f + 0.3f * ctx.storm); }
+void LandRealm::kick() { ctx.gust = std::max(ctx.gust, 0.35f + 0.3f * ctx.storm); }
 
 // A whole stack filled at once while shown (a review): the land has grown already.
-void LandWorld::grown() {
+void LandRealm::grown() {
     if (lines_ < 40.f) seedInstant(46.f);
 }
 
 // Game over: a cracked cube breaks open like a cleared one (its seeds sown far).
-void LandWorld::breakOut(const vec3& p, int type) { breakCube(p, type, 0.8f, 1.2f, 0, 0.f); }
+void LandRealm::breakOut(const vec3& p, int type) { breakCube(p, type, 0.8f, 1.2f, 0, 0.f); }
 
 // =====================================================================================================
 // The plants
 // =====================================================================================================
 
 // The dead trees standing on the parched plain (each leafs out again once the land is alive enough).
-void LandWorld::plantStumps() {
+void LandRealm::plantStumps() {
     Rng r(ctx.seed ^ 0xDEADull);
     const float Z[6] = {-9.f, -15.f, -24.f, -34.f, -48.f, -70.f};
     for (int i = 0; i < 6; i++) {
@@ -250,7 +250,7 @@ void LandWorld::plantStumps() {
 // What a seed grows into: grass, flowers in the seed's own color, ferns, broad-leaved plants, bushes (a thick
 // undergrowth), and trees (more of them as the land comes alive: a jungle); only low plants right behind the HUD's
 // columns.
-int LandWorld::pickKind(float x, float z, int type) {
+int LandRealm::pickKind(float x, float z, int type) {
     (void)type;
     // the HUD's columns as seen from the eye (x scaled back to the board plane): only low plants there, near
     const float xs = std::fabs(x) * ctx.camDist / (ctx.camDist - z);
@@ -273,7 +273,7 @@ int LandWorld::pickKind(float x, float z, int type) {
     return k;
 }
 
-void LandWorld::plant(const vec3& p, int kind, float g0, bool wild, int type) {
+void LandRealm::plant(const vec3& p, int kind, float g0, bool wild, int type) {
     if (plants_.size() >= 3800) return;
     Plant q{};
     q.p = p;
@@ -301,7 +301,7 @@ void LandWorld::plant(const vec3& p, int kind, float g0, bool wild, int type) {
 }
 
 // The life map: grass cover (R), damp dark soil (G), flowers (B), in soft round stamps.
-void LandWorld::stamp(float x, float z, float radius, float g, float m, float f) {
+void LandRealm::stamp(float x, float z, float radius, float g, float m, float f) {
     if (radius <= 0.f) return;
     const float cx = (x - LIFE_X0) / LIFE_CELL, cz = (LIFE_Z0 - z) / LIFE_CELL;
     const float r = radius / LIFE_CELL;
@@ -321,7 +321,7 @@ void LandWorld::stamp(float x, float z, float radius, float g, float m, float f)
     lifeDirty_ = true;
 }
 
-void LandWorld::growPlants(float wdt) {
+void LandRealm::growPlants(float wdt) {
     // the pace: slower in calm parts, faster at the peaks, several times faster in the rain (and the drop's surge)
     const float pace = (0.75f + 0.2f * ctx.lv) * (1.f + 2.2f * ctx.storm + 1.6f * surge_ + 0.4f * wet_);
     const float revive = smoothstepf(0.35f, 0.75f, life_);
@@ -362,7 +362,7 @@ void LandWorld::growPlants(float wdt) {
 
 // The forest spreading on its own far out (the seeds carried further by the wind and the birds): clumps of trees on
 // the plain and the hills, more and more of them as the land comes alive.
-void LandWorld::spreadWild(float wdt, bool instant) {
+void LandRealm::spreadWild(float wdt, bool instant) {
     int have = 0;
     for (const Plant& p : plants_) have += p.wild && p.wither <= 0.f;
     const int want = (int)(1300.f * std::pow(smoothstepf(0.06f, 1.f, life_), 1.15f));
@@ -396,7 +396,7 @@ void LandWorld::spreadWild(float wdt, bool instant) {
 
 // A land already grown (a review's stack): as if `lines` lines had been
 // cleared over the last minutes, the oldest plants grown, the latest still young.
-void LandWorld::seedInstant(float lines) {
+void LandRealm::seedInstant(float lines) {
     lines_ = std::max(lines_, lines);
     life_ = lifeTarget();
     const int seeds = (int)(lines * 22.f);
@@ -431,7 +431,7 @@ void LandWorld::seedInstant(float lines) {
 // Birds, butterflies, fireflies
 // =====================================================================================================
 
-void LandWorld::spawnBird(int kind, bool onScreen, bool flock) {
+void LandRealm::spawnBird(int kind, bool onScreen, bool flock) {
     if (birds_.size() >= 90) return;
     Bird b{};
     b.kind = kind;
@@ -489,7 +489,7 @@ void LandWorld::spawnBird(int kind, bool onScreen, bool flock) {
     birds_.push_back(b);
 }
 
-void LandWorld::simulateBirds(float dt, float wdt, float world) {
+void LandRealm::simulateBirds(float dt, float wdt, float world) {
     const float wm = smoothstepf(0.2f, 1.f, ctx.lv), wp = smoothstepf(1.1f, 2.f, ctx.lv);
     int have[4] = {0, 0, 0, 0};
     for (const Bird& b : birds_) have[b.kind == 1 ? 0 : b.kind]++;
@@ -544,7 +544,7 @@ void LandWorld::simulateBirds(float dt, float wdt, float world) {
 // A cube breaks open: it is gone at once (nothing over the cleared row), and its seeds burst out of where it was, each
 // on its own high arc to a spot of the land behind the well. The `heroes` are sown near, in the open land on either
 // side (where they will be seen sprouting); the others anywhere further out.
-void LandWorld::breakCube(const vec3& p, int type, float power, float seeds, int heroes, float pause) {
+void LandRealm::breakCube(const vec3& p, int type, float power, float seeds, int heroes, float pause) {
     type = std::clamp(type, 0, 6);
     const int n = std::max(heroes, (int)seeds + (ctx.rng.uniform() < seeds - std::floor(seeds) ? 1 : 0));
     // the life in it set free: green sparks (a few of the seed's own color) rising out of where it was
@@ -589,7 +589,7 @@ void LandWorld::breakCube(const vec3& p, int type, float power, float seeds, int
     }
 }
 
-void LandWorld::dustPuff(const vec3& p, int n, float power) {
+void LandRealm::dustPuff(const vec3& p, int n, float power) {
     for (int i = 0; i < n && parts_.size() < 7000; i++) {
         Particle q{};
         q.p = p + vec3(ctx.rng.range(-0.12f, 0.12f), 0.04f, ctx.rng.range(-0.12f, 0.12f));
@@ -604,7 +604,7 @@ void LandWorld::dustPuff(const vec3& p, int n, float power) {
 }
 
 // A green spark of life, glowing (drawn over the well's glass, behind the stack).
-void LandWorld::spark(const vec3& p, const vec3& v, float life, float size, const vec3& col) {
+void LandRealm::spark(const vec3& p, const vec3& v, float life, float size, const vec3& col) {
     if (parts_.size() >= 7000) return;
     Particle q{};
     q.p = p;
@@ -619,9 +619,9 @@ void LandWorld::spark(const vec3& p, const vec3& v, float life, float size, cons
 }
 
 // Life's glow: a bioluminescent green, brighter at night (bright enough for the lens to bloom it).
-vec3 LandWorld::glowColor() const { return lerp(ctx.pal.grassLush, vec3(0.5f, 1.f, 0.32f), 0.75f) * (1.7f + 0.8f * ctx.pal.night); }
+vec3 LandRealm::glowColor() const { return lerp(ctx.pal.grassLush, vec3(0.5f, 1.f, 0.32f), 0.75f) * (1.7f + 0.8f * ctx.pal.night); }
 
-int LandWorld::heroes() const {
+int LandRealm::heroes() const {
     int n = 0;
     for (const Sow& s : sows_) n += s.hero;
     for (const Particle& p : parts_) n += p.kind == P_SEED && p.hero;
@@ -629,7 +629,7 @@ int LandWorld::heroes() const {
 }
 
 // A seed at rest on the soil: it will bury itself, and sprout.
-void LandWorld::settle(const Particle& s) {
+void LandRealm::settle(const Particle& s) {
     Sow w{};
     w.p = vec3(s.p.x, groundH(s.p.x, s.p.z), s.p.z);
     w.col = s.col;
@@ -650,7 +650,7 @@ void LandWorld::settle(const Particle& s) {
 // The sown seeds: each one settles (0.35 s), sinks into the soil as a small mound heaps up over it (to 0.95 s);
 // near, after its pause, a sprout pushes out of the mound and opens (1.8 s), the plant grows out of it, the sprout's
 // seed leaves wither away and the mound settles flat. Far out, the plant just comes up after its pause.
-void LandWorld::simulateSows(float dt) {
+void LandRealm::simulateSows(float dt) {
     const vec3 glow = glowColor();
     for (Sow& s : sows_) {
         s.t += dt;
@@ -681,7 +681,7 @@ void LandWorld::simulateSows(float dt) {
                 sows_.end());
 }
 
-void LandWorld::onEvent(const GameEvent& ev, const Game&) {
+void LandRealm::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Clear: {
         // The row's cubes break open at once (the row itself is gone from the board), their seeds flying out; a few
@@ -745,7 +745,7 @@ void LandWorld::onEvent(const GameEvent& ev, const Game&) {
 // Simulation
 // =====================================================================================================
 
-void LandWorld::simulateParticles(float dt, float wdt) {
+void LandRealm::simulateParticles(float dt, float wdt) {
     std::vector<Particle> rest;
     std::vector<Particle> trails;
     for (Particle& p : parts_) {
@@ -821,7 +821,7 @@ void LandWorld::simulateParticles(float dt, float wdt) {
     puffs_.erase(std::remove_if(puffs_.begin(), puffs_.end(), [](const Puff& q) { return q.age > q.life; }), puffs_.end());
 }
 
-void LandWorld::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
+void LandRealm::simulate(const Game& game, const MusicState& music, float dt, float wdt) {
     (void)music;
     // the falling piece, as the shell draws it (its glow on the glass)
     fallN_ = 0;

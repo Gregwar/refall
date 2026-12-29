@@ -44,19 +44,19 @@
 #include "dropmove.hpp"
 #include "layout.hpp"
 #include "ugl.hpp"
-#include "universes/fractal/descent.hpp"
-#include "universes/fractal/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/fractal/descent.hpp"
+#include "worlds/fractal/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Fraunces Soft Italic (a soft, Windsor-like 70s serif) and Comfortaa Bold (rounded), SIL Open Font License, see
-// OFL-Fraunces.txt and OFL-Comfortaa.txt: the universe's own lettering (REFALL_HUD=universe).
+// OFL-Fraunces.txt and OFL-Comfortaa.txt: the world's own lettering (REFALL_HUD=world).
 const unsigned char FONT_DISPLAY[] = {
-#include "universes/fractal/Fraunces-SoftItalic.ttf.inc"
+#include "worlds/fractal/Fraunces-SoftItalic.ttf.inc"
 };
 const unsigned char FONT_ROUND[] = {
-#include "universes/fractal/Comfortaa-Bold.ttf.inc"
+#include "worlds/fractal/Comfortaa-Bold.ttf.inc"
 };
 
 namespace sh = fractal_shaders;
@@ -165,9 +165,9 @@ int pieceMask(const int (*k)[2], int x, int y) {
     });
 }
 
-class FractalUniverse : public Universe {
+class FractalWorld : public World {
 public:
-    ~FractalUniverse() override;
+    ~FractalWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -250,7 +250,7 @@ private:
 // Setup
 // =====================================================================================================
 
-bool FractalUniverse::init(int width, int height) {
+bool FractalWorld::init(int width, int height) {
     const std::string head = "#version 330 core\n";
     progPaper_ = ugl::program(ugl::FULLSCREEN_VS, (head + sh::PAINT_GLSL + sh::PAPER_FS).c_str(), "fractal paper");
     progCell_ = ugl::program(sh::CELL_VS, (head + sh::PAINT_GLSL + sh::CELL_FS).c_str(), "fractal blocks");
@@ -278,7 +278,7 @@ bool FractalUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void FractalUniverse::resize(int width, int height) {
+void FractalWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -289,7 +289,7 @@ void FractalUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
 }
 
-FractalUniverse::~FractalUniverse() {
+FractalWorld::~FractalWorld() {
     for (GLuint p : {progPaper_, progCell_, progSolid_}) glDeleteProgram(p);
     glDeleteVertexArrays(1, &cellVao_);
     for (GLuint b : {quadVbo_, cellVbo_}) glDeleteBuffers(1, &b);
@@ -299,7 +299,7 @@ FractalUniverse::~FractalUniverse() {
 // Song, level, events
 // =====================================================================================================
 
-void FractalUniverse::setSong(const SongLook& t, float seconds) {
+void FractalWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -325,10 +325,10 @@ void FractalUniverse::setSong(const SongLook& t, float seconds) {
         int c = rng_.irange(0, n - 1);
         if (const char* e = std::getenv("REFALL_FRACTAL_TARGET")) c = std::clamp(std::atoi(e), 0, n - 1);
         way_.start(c);
-    } else leave();   // a new song in the same universe: off to another point
+    } else leave();   // a new song in the same world: off to another point
 }
 
-void FractalUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void FractalWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     (void)impact;
     level = std::clamp(level, 0, 2);
@@ -337,12 +337,12 @@ void FractalUniverse::setLevel(int level, float energy, float seconds, float imp
     level_ = level;
 }
 
-void FractalUniverse::refresh(float strength) {
+void FractalWorld::refresh(float strength) {
     (void)strength;
     if (level_ < 2 && sinceLeave_ > 50.f) leave();
 }
 
-TransitionHints FractalUniverse::hints() const {
+TransitionHints FractalWorld::hints() const {
     const VariantDef& V = VARIANTS[variant_];
     TransitionHints h;
     h.background = ugl::toLinear(lerp(hex(V.c[WASH]), hex(V.c[DAY + 2]), 0.35f));
@@ -353,7 +353,7 @@ TransitionHints FractalUniverse::hints() const {
     return h;
 }
 
-void FractalUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void FractalWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock:
@@ -421,7 +421,7 @@ void FractalUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Board
 // =====================================================================================================
 
-void FractalUniverse::syncCells(const Game& g) {
+void FractalWorld::syncCells(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const bool full = g.cell(x, y).type >= 0;
@@ -432,7 +432,7 @@ void FractalUniverse::syncCells(const Game& g) {
 }
 
 // A stack cell's mask (a row still falling after a clear joins its piece's cells once it has landed).
-int FractalUniverse::gridMask(const Game& g, int x, int y) const {
+int FractalWorld::gridMask(const Game& g, int x, int y) const {
     const int id = ids_[y][x];
     if (id <= 0) return 0;
     return neighbourMask(x, y, [&](int a, int b) {
@@ -441,13 +441,13 @@ int FractalUniverse::gridMask(const Game& g, int x, int y) const {
     });
 }
 
-void FractalUniverse::cell(float x, float y, int type, float alpha, int mode, float scale, float k, int mask) {
+void FractalWorld::cell(float x, float y, int type, float alpha, int mode, float scale, float k, int mask) {
     if (alpha <= 0.003f || scale <= 0.f) return;
     const vec3 c = piece_[std::clamp(type, 0, 6)];
     cells_.push_back({{x, y, 0.5f, 0.f}, {(float)mask, alpha, (float)mode, scale}, {c.x, c.y, c.z, k}});
 }
 
-void FractalUniverse::buildBoard(const Game& g) {
+void FractalWorld::buildBoard(const Game& g) {
     syncCells(g);
     const float overRows = over_ * 26.f;
     for (int y = Game::HIDDEN; y < Game::H; y++)
@@ -506,7 +506,7 @@ void FractalUniverse::buildBoard(const Game& g) {
     }
 }
 
-void FractalUniverse::solid(float r, float g, float b, float a) {
+void FractalWorld::solid(float r, float g, float b, float a) {
     if (a <= 0.002f) return;
     glUseProgram(progSolid_);
     set4f(progSolid_, "uColor", r * a, g * a, b * a, a);
@@ -518,7 +518,7 @@ void FractalUniverse::solid(float r, float g, float b, float a) {
 // =====================================================================================================
 
 // The HUD's plates: plain rectangles in the well's color (its lettering: the host's).
-void FractalUniverse::drawHud(const std::vector<HudRect>& panels) {
+void FractalWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     glUseProgram(progSolid_);
     glEnable(GL_SCISSOR_TEST);
@@ -531,7 +531,7 @@ void FractalUniverse::drawHud(const std::vector<HudRect>& panels) {
 }
 
 // The unified HUD's inks: a warm cream, the palette's deep tone, its accent.
-HudInk FractalUniverse::hudInk(const HudText& h) {
+HudInk FractalWorld::hudInk(const HudText& h) {
     (void)h;
     HudInk k;
     k.pale = col_[HUD_PALE];
@@ -540,9 +540,9 @@ HudInk FractalUniverse::hudInk(const HudText& h) {
     return k;
 }
 
-// The universe's own lettering (REFALL_HUD=universe): the deep ink on the pastel bands (cream on the dark ones), a soft
+// The world's own lettering (REFALL_HUD=world): the deep ink on the pastel bands (cream on the dark ones), a soft
 // halo; Comfortaa for the labels and numbers, Fraunces' soft italics for the song, the notices and the toasts.
-void FractalUniverse::hudLine(const HudText& h, text::Line& out) {
+void FractalWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* disp = text::font(FONT_DISPLAY);
     text::Font* round = text::font(FONT_ROUND);
     const vec3 ink = darkVariant(variant_) ? col_[HUD_PALE] : col_[HUD_DEEP];
@@ -553,9 +553,9 @@ void FractalUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         if (!var.empty()) {
             size_t n = 1;
             while (n < var.size() && ((unsigned char)var[n] & 0xC0) == 0x80) n++;
@@ -598,13 +598,13 @@ void FractalUniverse::hudLine(const HudText& h, text::Line& out) {
 
 // Off to another point of the flower (descent.hpp): the ways to each are weighed, one a frame (weigh), then the best taken,
 // a little at random.
-void FractalUniverse::leave() {
+void FractalWorld::leave() {
     if (weighing_ >= 0) return;
     weighing_ = 0;
     best_ = {};
     sinceLeave_ = 0.f;
 }
-void FractalUniverse::weigh() {
+void FractalWorld::weigh() {
     if (weighing_ < 0) return;
     if (way_.count != weighed_) { weighing_ = 0; best_ = {}; weighed_ = way_.count; }   // (a level passed: begin again)
     fractal_descent::Descent::Leave l = way_.look(weighing_);
@@ -625,7 +625,7 @@ float wellNight(float night) { return smoothstepf(0.32f, 0.57f, night); }
 // The well and the pieces at this hour. A pale palette's well has to cross every tone the pieces have: while it does, each
 // piece wears a crisp outline in the coming night's ink, drawn before the well moves and gone once it is dark, and the
 // pieces lighten with it.
-void FractalUniverse::setNight(float night) {
+void FractalWorld::setNight(float night) {
     const float w = wellNight(night);
     // (the red goes last, as on the paper: a sunset on the way)
     const vec3 a = col_[WELL], b = col_[NWELL];
@@ -639,7 +639,7 @@ void FractalUniverse::setNight(float night) {
     }
 }
 
-void FractalUniverse::paper(const Frame& f, const MusicState& music, float dt, float wdt, bool inDrop) {
+void FractalWorld::paper(const Frame& f, const MusicState& music, float dt, float wdt, bool inDrop) {
     // ---- The drop: night falls on the paper over the last bars before it, from the well outward, the descent holding its
     // breath, and the light comes through the cuts; on the hit the descent surges, then glides on, and the whole flower
     // sways: its parameter goes round its rest, the petals turning one inside the other.
@@ -748,7 +748,7 @@ void FractalUniverse::paper(const Frame& f, const MusicState& music, float dt, f
 // Frame
 // =====================================================================================================
 
-void FractalUniverse::render(const Frame& f, GLuint fbo) {
+void FractalWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -817,10 +817,10 @@ void FractalUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_fractal() {
-    static const UniverseEntry e{
+const WorldEntry& world_fractal() {
+    static const WorldEntry e{
         "FRACTAL", "an infinite flower of cut paper: a Julia set zoomed for ever, its contour revealing finer petals",
-        [] { return std::unique_ptr<Universe>(new FractalUniverse()); },
+        [] { return std::unique_ptr<World>(new FractalWorld()); },
         // Bright, happy, easy songs suit it best.
         [](const SongLook& l) { return 0.65f + 0.35f * l.brightness + (l.minor ? 0.f : 0.15f) + 0.1f * (1.f - l.bassWeight); },
         [] {

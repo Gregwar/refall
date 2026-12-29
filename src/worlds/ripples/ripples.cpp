@@ -23,7 +23,7 @@
 // third of their speed. Game over sinks the stack row by row from the top, each row closing in a ring.
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/ripples/ripples.hpp"
+#include "worlds/ripples/ripples.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -32,8 +32,8 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/ripples/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/ripples/shaders.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
@@ -43,10 +43,10 @@ namespace {
 // Tenor Sans (capitals, numbers) and Cormorant Garamond Italic (the song, the celebrations), SIL Open Font License,
 // see OFL-TenorSans.txt and OFL-CormorantGaramond.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/ripples/TenorSans-Regular.ttf.inc"
+#include "worlds/ripples/TenorSans-Regular.ttf.inc"
 };
 const unsigned char FONT_IT[] = {
-#include "universes/ripples/CormorantGaramond-Italic.ttf.inc"
+#include "worlds/ripples/CormorantGaramond-Italic.ttf.inc"
 };
 
 namespace shaders = ripples_shaders;
@@ -169,7 +169,7 @@ void set3v(GLuint p, const char* n, const vec3* v, int count) {
 // Setup
 // =====================================================================================================
 
-bool RipplesUniverse::init(int width, int height) {
+bool RipplesWorld::init(int width, int height) {
     using shaders::withCommon;
     progMask_ = ugl::program(shaders::MASK_VS, shaders::MASK_FS, "ripples mask");
     progBlur1_ = ugl::program(ugl::FULLSCREEN_VS, shaders::BLUR1_FS, "ripples soft");
@@ -219,7 +219,7 @@ bool RipplesUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void RipplesUniverse::buildFont(Font& f, const unsigned char* ttf) {
+void RipplesWorld::buildFont(Font& f, const unsigned char* ttf) {
     stbtt_fontinfo* info = new stbtt_fontinfo;
     if (!stbtt_InitFont(info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
         std::fprintf(stderr, "[gl] ripples font init failed\n");
@@ -264,7 +264,7 @@ void RipplesUniverse::buildFont(Font& f, const unsigned char* ttf) {
     f.ok = true;
 }
 
-void RipplesUniverse::resize(int width, int height) {
+void RipplesWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -295,7 +295,7 @@ void RipplesUniverse::resize(int width, int height) {
     }
 }
 
-RipplesUniverse::~RipplesUniverse() {
+RipplesWorld::~RipplesWorld() {
     for (ugl::Target* t : {&sceneT_, &bloomA_, &bloomB_, &state_[0], &state_[1], &src_, &mask_, &softA_, &softB_}) t->destroy();
     for (GLuint p : {progMask_, progBlur1_, progSplat_, progStep_, progWater_, progStone_, progPad_, progDown_, progBlur_, progFinal_,
                      progShape_, progText_})
@@ -312,7 +312,7 @@ RipplesUniverse::~RipplesUniverse() {
 // Looks
 // =====================================================================================================
 
-RipplesUniverse::Look RipplesUniverse::makeLook(int v) const {
+RipplesWorld::Look RipplesWorld::makeLook(int v) const {
     const VariantDef& V = VARIANTS[v];
     Look l;
     l.bed = lin(V.bed); l.bedFar = lin(V.bedFar); l.zenith = lin(V.zenith); l.horizon = lin(V.horizon);
@@ -328,7 +328,7 @@ RipplesUniverse::Look RipplesUniverse::makeLook(int v) const {
 }
 
 // Slow motion: the same pond at night, under a moon.
-RipplesUniverse::Look RipplesUniverse::nightOf(const Look& a) const {
+RipplesWorld::Look RipplesWorld::nightOf(const Look& a) const {
     Look l = a;
     const vec3 navy = lin(0x0a1424);
     l.bed = lerp(a.bed * 0.25f, navy, 0.8f);
@@ -360,7 +360,7 @@ RipplesUniverse::Look RipplesUniverse::nightOf(const Look& a) const {
     return l;
 }
 
-RipplesUniverse::Look RipplesUniverse::mix(const Look& a, const Look& b, float t) {
+RipplesWorld::Look RipplesWorld::mix(const Look& a, const Look& b, float t) {
     Look l;
     l.bed = lerp(a.bed, b.bed, t); l.bedFar = lerp(a.bedFar, b.bedFar, t); l.zenith = lerp(a.zenith, b.zenith, t);
     l.horizon = lerp(a.horizon, b.horizon, t); l.light = lerp(a.light, b.light, t); l.kerb = lerp(a.kerb, b.kerb, t);
@@ -380,7 +380,7 @@ RipplesUniverse::Look RipplesUniverse::mix(const Look& a, const Look& b, float t
 // Song, level
 // =====================================================================================================
 
-void RipplesUniverse::setSong(const SongLook& t, float seconds) {
+void RipplesWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -413,7 +413,7 @@ void RipplesUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.1f) pads_.clear();
 }
 
-void RipplesUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void RipplesWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     (void)energy;
     (void)impact;
@@ -434,7 +434,7 @@ void RipplesUniverse::setLevel(int level, float energy, float seconds, float imp
 }
 
 // The drop: a gust of wind over the whole pond and a swell of the light (eased in, settling over the bars).
-void RipplesUniverse::drop(float strength) {
+void RipplesWorld::drop(float strength) {
     dropMode_ = true;
     dropT_ = 0.f;
     swell_ = std::max(swell_, 0.6f + 0.4f * strength);
@@ -443,14 +443,14 @@ void RipplesUniverse::drop(float strength) {
 }
 
 // A new section inside the same level: a single drop falls somewhere on the outer pond.
-void RipplesUniverse::refresh(float strength) {
+void RipplesWorld::refresh(float strength) {
     const float s = rng_.chance(0.5f) ? -1.f : 1.f;
     ripple(s * rng_.range(13.f, viewH_.x - 1.f), rng_.range(-viewH_.y + 1.f, viewH_.y - 3.f), 0.15f, 0.08f + 0.05f * strength);
 }
 
-vec2 RipplesUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 RipplesWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints RipplesUniverse::hints() const {
+TransitionHints RipplesWorld::hints() const {
     const Look& L = look_to_;
     TransitionHints h;
     h.background = lerp(L.bed, L.zenith, L.refl);
@@ -467,13 +467,13 @@ TransitionHints RipplesUniverse::hints() const {
 // The water
 // =====================================================================================================
 
-void RipplesUniverse::splat(float x0, float y0, float x1, float y1, float r, float amp) {
+void RipplesWorld::splat(float x0, float y0, float x1, float y1, float r, float amp) {
     if (splats_.size() > 4000) return;
     splats_.push_back({{x0, y0, x1, y1}, {r, amp, 0.f, 0.f}});
 }
 
 // A soft push all around a piece's outline (outward, `out` from its faces): `amp` per face.
-void RipplesUniverse::outlineRing(const int cells[][2], int n, float dx, float dy, float amp, float out) {
+void RipplesWorld::outlineRing(const int cells[][2], int n, float dx, float dy, float amp, float out) {
     auto inPiece = [&](int x, int y) {
         for (int i = 0; i < n; i++)
             if (cells[i][0] == x && cells[i][1] == y) return true;
@@ -493,7 +493,7 @@ void RipplesUniverse::outlineRing(const int cells[][2], int n, float dx, float d
     }
 }
 
-void RipplesUniverse::simulate(int steps, float damp) {
+void RipplesWorld::simulate(int steps, float damp) {
     glDisable(GL_BLEND);
     // the obstacles
     mask_.bind();
@@ -572,10 +572,10 @@ void RipplesUniverse::simulate(int steps, float damp) {
 // The pond's lily pads
 // =====================================================================================================
 
-bool RipplesUniverse::freeSpot(float x, float y, float r) const {
+bool RipplesWorld::freeSpot(float x, float y, float r) const {
     const float hw = viewH_.x, hh = viewH_.y;
     if (std::fabs(x) > hw - r - 0.3f || std::fabs(y) > hh - r - 0.3f) return false;
-    // not on the basin, not under the HUD's columns, not on the song's title or the universe's name
+    // not on the basin, not under the HUD's columns, not on the song's title or the world's name
     if (std::fabs(x) < 6.f + r) return false;
     const float L[4] = {layout::LEFT_COLUMN[0] - 0.6f, layout::LEFT_COLUMN[1] - 0.6f, layout::LEFT_COLUMN[2] + 0.6f, layout::LEFT_COLUMN[3] + 1.f};
     const float R[4] = {layout::RIGHT_COLUMN[0] - 0.6f, layout::RIGHT_COLUMN[1] - 0.6f, layout::RIGHT_COLUMN[2] + 0.6f, layout::RIGHT_COLUMN[3] + 1.f};
@@ -583,7 +583,7 @@ bool RipplesUniverse::freeSpot(float x, float y, float r) const {
     if (inRect(L) || inRect(R)) return false;
     if (x < 0.f && x + r > -12.4f) return false;        // under the score column: the numbers stay clear
     if (x < -hw + 8.5f && y > hh - 3.6f) return false;   // the title
-    if (x < -hw + 9.5f && y < -hh + 4.6f) return false;  // the section and the universe
+    if (x < -hw + 9.5f && y < -hh + 4.6f) return false;  // the section and the world
     for (const Pad& p : pads_) {
         if (p.fade >= 0.f) continue;
         const float dx = p.x - x, dy = p.y - y;
@@ -593,7 +593,7 @@ bool RipplesUniverse::freeSpot(float x, float y, float r) const {
 }
 
 // A new pad (or a lotus) near a place, or near the pads already there; false when the pond is full.
-bool RipplesUniverse::placePad(int kind, float nearX, float nearY, float delay) {
+bool RipplesWorld::placePad(int kind, float nearX, float nearY, float delay) {
     int alive = 0;
     for (const Pad& p : pads_) alive += p.fade < 0.f;
     if (alive >= MAX_PADS) return false;
@@ -633,7 +633,7 @@ bool RipplesUniverse::placePad(int kind, float nearX, float nearY, float delay) 
 // Game events
 // =====================================================================================================
 
-RipplesUniverse::CellLook RipplesUniverse::lookOf(int id, float relX, float relY) const {
+RipplesWorld::CellLook RipplesWorld::lookOf(int id, float relX, float relY) const {
     CellLook l;
     const uint64_t h = splitmix64((uint64_t)id * 0x9E3779B97F4A7C15ull ^ seed_);
     l.nx = hashf(h) * 180.f + relX;
@@ -643,8 +643,8 @@ RipplesUniverse::CellLook RipplesUniverse::lookOf(int id, float relX, float relY
 }
 
 // Keeps the ids in step with the board: cells that appear behind our back (a new board, a stack inherited from
-// another universe) are grouped into pieces of up to four cells of one type.
-void RipplesUniverse::syncIds(const Game& g) {
+// another world) are grouped into pieces of up to four cells of one type.
+void RipplesWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -677,7 +677,7 @@ void RipplesUniverse::syncIds(const Game& g) {
         }
 }
 
-void RipplesUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void RipplesWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::Spawn:
     case GameEvent::Hold:
@@ -856,12 +856,12 @@ void RipplesUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void RipplesUniverse::addCell(float x, float y, float half, int mask, int type, const CellLook& l, float alpha, int kind, float prog) {
+void RipplesWorld::addCell(float x, float y, float half, int mask, int type, const CellLook& l, float alpha, int kind, float prog) {
     if (alpha <= 0.003f) return;
     stones_.push_back({{x, y, half, (float)mask}, {l.nx, l.ny, l.seed, (float)std::clamp(type, 0, 6)}, {alpha, prog, (float)kind, 0.f}});
 }
 
-void RipplesUniverse::buildBoard(const Game& g) {
+void RipplesWorld::buildBoard(const Game& g) {
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -966,7 +966,7 @@ void RipplesUniverse::buildBoard(const Game& g) {
     rects_.push_back({{-5.36f, -10.36f, 5.36f, -10.06f}});
 }
 
-void RipplesUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
+void RipplesWorld::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count) {
     if (!count) return;
     glUseProgram(prog);
     setMat(prog, "uVP", vp_);
@@ -980,7 +980,7 @@ void RipplesUniverse::drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* 
 // Text and the HUD
 // =====================================================================================================
 
-float RipplesUniverse::textWidth(const Font& f, const std::string& s, float size, float track) const {
+float RipplesWorld::textWidth(const Font& f, const std::string& s, float size, float track) const {
     if (!f.ok || s.empty()) return s.size() * size * 0.5f;
     const float k = size / f.px;
     float w = 0;
@@ -988,7 +988,7 @@ float RipplesUniverse::textWidth(const Font& f, const std::string& s, float size
     return w - track;
 }
 
-void RipplesUniverse::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
+void RipplesWorld::textQuads(const Font& f, const std::string& s, float x, float y, float size, float track,
                                 std::vector<float>& out) const {
     if (!f.ok) return;
     const float k = size / f.px;
@@ -1006,7 +1006,7 @@ void RipplesUniverse::textQuads(const Font& f, const std::string& s, float x, fl
     }
 }
 
-void RipplesUniverse::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha, float haloA) {
+void RipplesWorld::drawText(const Font& f, const std::vector<float>& q, const vec3& ink, const vec3& halo, float alpha, float haloA) {
     if (q.empty() || !f.ok) return;
     glUseProgram(progText_);
     glActiveTexture(GL_TEXTURE0);
@@ -1023,7 +1023,7 @@ void RipplesUniverse::drawText(const Font& f, const std::vector<float>& q, const
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(q.size() / 4));
 }
 
-void RipplesUniverse::flushShapes() {
+void RipplesWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -1034,7 +1034,7 @@ void RipplesUniverse::flushShapes() {
     shapes_.clear();
 }
 
-void RipplesUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void RipplesWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     const float s = height_ / 1080.f;
     const Look& L = look_cur_;
     const vec3 ink = L.ink, halo = L.halo, accent = L.accent;
@@ -1066,7 +1066,7 @@ void RipplesUniverse::drawHud(const std::vector<HudText>& hud, const std::vector
             return t;
         };
         switch (h.role) {
-        case HUD_UNIVERSE:
+        case HUD_WORLD:
             place(fontCap_, upper(h.text), base * 0.72f, base * 0.32f, base * 0.06f);
             drawText(fontCap_, q, ink, halo, saturate(0.3f + h.alpha * 1.5f) * 0.75f * vis);
             continue;
@@ -1127,7 +1127,7 @@ void RipplesUniverse::drawHud(const std::vector<HudText>& hud, const std::vector
 // Frame
 // =====================================================================================================
 
-void RipplesUniverse::render(const Frame& f, GLuint fbo) {
+void RipplesWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = std::min(f.dt, 0.1f);
@@ -1443,10 +1443,10 @@ void RipplesUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_ripples() {
-    static const UniverseEntry e{
+const WorldEntry& world_ripples() {
+    static const WorldEntry e{
         "RIPPLES", "cut stone blocks in still water seen from above; every move sends fine ripples, cleared rows sink and open lily pads",
-        [] { return std::unique_ptr<Universe>(new RipplesUniverse()); },
+        [] { return std::unique_ptr<World>(new RipplesWorld()); },
         // A quiet world: suits calm, airy songs best, still fine for most.
         [](const SongLook& l) { return 0.75f + 0.25f * (1.f - l.density) + 0.15f * l.airWeight; },
         [] {

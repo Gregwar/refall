@@ -1,9 +1,9 @@
 // ABYSS's living things (see creatures.hpp).
-#include "universes/abyss/creatures.hpp"
+#include "worlds/abyss/creatures.hpp"
 
 #include <string>
 
-#include "universes/abyss/creature_shaders.hpp"
+#include "worlds/abyss/creature_shaders.hpp"
 
 namespace {
 namespace sh = abyss_creatures;

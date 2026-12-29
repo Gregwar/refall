@@ -1,12 +1,12 @@
 // LIBRARY's drops (see drops.hpp).
-#include "universes/library/drops.hpp"
+#include "worlds/library/drops.hpp"
 
 #include <cstdlib>
 
-#include "universes/library/drop_shaders.hpp"
-#include "universes/library/world.hpp"
+#include "worlds/library/drop_shaders.hpp"
+#include "worlds/library/scene.hpp"
 
-using namespace lib_world;
+using namespace lib_scene;
 using ugl::set1f;
 using ugl::set1i;
 using ugl::set2f;
@@ -28,7 +28,7 @@ constexpr SeaPalette SEA[4] = {{0x17708c, 0x4fc2b4, 0xfff6e2, 0x6fa8e0, 0xffc890
 constexpr float SEA_Y = -1.55f; // its level, under the ship's floor
 } // namespace
 
-LibraryUniverse::Drop::~Drop() {
+LibraryWorld::Drop::~Drop() {
     for (GLuint q : {progSheet, progSea, progSky}) if (q) glDeleteProgram(q);
     for (GLuint q : {sheetVao, seaVao}) if (q) glDeleteVertexArrays(1, &q);
     for (GLuint q : {sheetMesh, sheetIdx, sheetInst, seaMesh, seaIdx}) if (q) glDeleteBuffers(1, &q);
@@ -39,7 +39,7 @@ LibraryUniverse::Drop::~Drop() {
 }
 
 // a grid over -1 .. 1, indexed
-void LibraryUniverse::Drop::grid(int nx, int ny, GLuint& vb, GLuint& ib, GLsizei& count) {
+void LibraryWorld::Drop::grid(int nx, int ny, GLuint& vb, GLuint& ib, GLsizei& count) {
     std::vector<float> pos;
     std::vector<unsigned> idx;
     for (int j = 0; j <= ny; j++)
@@ -60,7 +60,7 @@ void LibraryUniverse::Drop::grid(int nx, int ny, GLuint& vb, GLuint& ib, GLsizei
     count = (GLsizei)idx.size();
 }
 
-void LibraryUniverse::Drop::init() {
+void LibraryWorld::Drop::init() {
     using namespace library_drops;
     progSheet = ugl::program(SHEET_VS, withToon(SHEET_FS).c_str(), "library paper");
     progSea = ugl::program(with(SEA_VS, SEA_H).c_str(), withToon(SEA_FS, SEA_H).c_str(), "library sea");
@@ -86,13 +86,13 @@ void LibraryUniverse::Drop::init() {
 // =====================================================================================================
 
 // Draws the next one, ahead: any but the last (test hook: REFALL_LIBRARY_DROP=1..2 keeps to one, in the order above).
-void LibraryUniverse::Drop::pick() {
+void LibraryWorld::Drop::pick() {
     static const int forced = std::getenv("REFALL_LIBRARY_DROP") ? std::atoi(std::getenv("REFALL_LIBRARY_DROP")) : 0;
     if (forced >= 1 && forced <= COUNT) which = forced - 1;
     else which = last < 0 ? draw.irange(0, COUNT - 1) : (last + draw.irange(1, COUNT - 1)) % COUNT;
 }
 
-void LibraryUniverse::Drop::song(uint64_t seed) {
+void LibraryWorld::Drop::song(uint64_t seed) {
     draw = Rng(seed);
     pick();
     how = AWAY;
@@ -103,7 +103,7 @@ void LibraryUniverse::Drop::song(uint64_t seed) {
     leaves.clear();
 }
 
-void LibraryUniverse::Drop::course(float to, float T) {
+void LibraryWorld::Drop::course(float to, float T) {
     const float d = to - s, T2 = T * T, T3 = T2 * T;
     p[0] = s; p[1] = v; p[2] = 0.5f * a;
     p[3] = (20.f * d - 12.f * v * T - 3.f * a * T2) / (2.f * T3);
@@ -112,18 +112,18 @@ void LibraryUniverse::Drop::course(float to, float T) {
     len = T;
     at = 0.f;
 }
-void LibraryUniverse::Drop::along(float t) {
+void LibraryWorld::Drop::along(float t) {
     at = std::clamp(t, 0.f, len);
     const float t1 = at, t2 = t1 * t1, t3 = t2 * t1;
     s = p[0] + p[1] * t1 + p[2] * t2 + p[3] * t3 + p[4] * t2 * t2 + p[5] * t3 * t2;
     v = p[1] + 2.f * p[2] * t1 + 3.f * p[3] * t2 + 4.f * p[4] * t3 + 5.f * p[5] * t2 * t2;
     a = 2.f * p[2] + 6.f * p[3] * t1 + 12.f * p[4] * t2 + 20.f * p[5] * t3;
 }
-float LibraryUniverse::Drop::wayTime() const { return which == ENDLESS_SHELVES ? 5.f : 4.f; }
+float LibraryWorld::Drop::wayTime() const { return which == ENDLESS_SHELVES ? 5.f : 4.f; }
 // (longer from high in the shelves)
-float LibraryUniverse::Drop::backTime() const { return which == ENDLESS_SHELVES ? 6.6f + 0.35f * rise : 3.6f; }
+float LibraryWorld::Drop::backTime() const { return which == ENDLESS_SHELVES ? 6.6f + 0.35f * rise : 3.6f; }
 
-void LibraryUniverse::Drop::update(const MusicState& m, bool playing, float step) {
+void LibraryWorld::Drop::update(const MusicState& m, bool playing, float step) {
     dt = step;
     buildWell(); // (ahead: once a variant)
     if (dt <= 0.f) return;
@@ -200,11 +200,11 @@ void LibraryUniverse::Drop::update(const MusicState& m, bool playing, float step
 // What both use
 // =====================================================================================================
 
-void LibraryUniverse::Drop::sheet(const vec3& c, const vec3& X, const vec3& Y, float bend, float sag, const vec3& col, float lines, float seed) {
+void LibraryWorld::Drop::sheet(const vec3& c, const vec3& X, const vec3& Y, float bend, float sag, const vec3& col, float lines, float seed) {
     sheets.push_back({{c.x, c.y, c.z, lines}, {X.x, X.y, X.z, bend}, {Y.x, Y.y, Y.z, sag}, {col.x, col.y, col.z, seed}});
 }
 
-LibraryUniverse::Inst LibraryUniverse::Drop::solid(const vec3& c, const vec3& X, const vec3& Y, const vec3& Z, const vec3& col, int mat, float p0) {
+LibraryWorld::Inst LibraryWorld::Drop::solid(const vec3& c, const vec3& X, const vec3& Y, const vec3& Z, const vec3& col, int mat, float p0) {
     Inst in{};
     in.c[0] = c.x; in.c[1] = c.y; in.c[2] = c.z; in.c[3] = (float)mat;
     in.x[0] = X.x; in.x[1] = X.y; in.x[2] = X.z; in.x[3] = p0;
@@ -215,30 +215,30 @@ LibraryUniverse::Inst LibraryUniverse::Drop::solid(const vec3& c, const vec3& X,
     return in;
 }
 
-void LibraryUniverse::Drop::toon(GLuint prog) const {
+void LibraryWorld::Drop::toon(GLuint prog) const {
     set3f(prog, "uAmb", u.pal_.ambSky * 0.9f);
     set3f(prog, "uKeyDir", u.pal_.keyDir);
     set3f(prog, "uKeyCol", u.pal_.key * (1.f - 0.4f * u.slow_));
     set3f(prog, "uLineCol", u.pal_.line);
 }
 
-void LibraryUniverse::Drop::camera() {
+void LibraryWorld::Drop::camera() {
     if (how == AWAY) return;
     if (which == PAPER_SAILS) sailsCamera();
     else shelvesCamera();
 }
 
-void LibraryUniverse::Drop::props() {
+void LibraryWorld::Drop::props() {
     sheets.clear();
     if (sails()) ship();
 }
 
-float LibraryUniverse::Drop::faint(const vec3& q) const {
+float LibraryWorld::Drop::faint(const vec3& q) const {
     if (!shelves()) return 1.f;
     return (1.f - smoothstepf(0.35f, 0.75f, s)) * smoothstepf(1.f, 8.f, dot(q - u.eyeW_, u.fwdW_));
 }
 
-void LibraryUniverse::Drop::sky() {
+void LibraryWorld::Drop::sky() {
     if (how == AWAY) return;
     const Palette& P = u.pal_;
     const SeaPalette& C = SEA[u.variant_ & 3];
@@ -269,7 +269,7 @@ void LibraryUniverse::Drop::sky() {
     glEnable(GL_DEPTH_TEST);
 }
 
-void LibraryUniverse::Drop::world() {
+void LibraryWorld::Drop::world() {
     if (how == AWAY) return;
     if (which == ENDLESS_SHELVES) { well(); return; }
     if (!sheets.empty()) {
@@ -290,7 +290,7 @@ void LibraryUniverse::Drop::world() {
 // PAPER SAILS
 // =====================================================================================================
 
-void LibraryUniverse::Drop::sailsCamera() {
+void LibraryWorld::Drop::sailsCamera() {
     seaK = smoothstepf(0.25f, 1.f, s);
     // (the water comes up from far below, out of a haze that draws back)
     seaY = SEA_Y - 8.f * (1.f - smoothstepf(0.f, 0.72f, s));
@@ -336,18 +336,18 @@ void LibraryUniverse::Drop::sailsCamera() {
     shipAx[0] = inv(vec3(1, 0, 0)); shipAx[1] = inv(vec3(0, 1, 0)); shipAx[2] = inv(vec3(0, 0, 1));
 }
 // from the sea's space to the ship's (the room's)
-vec3 LibraryUniverse::Drop::toShip(const vec3& q) const {
+vec3 LibraryWorld::Drop::toShip(const vec3& q) const {
     const vec3 c(0.f, SEA_Y, -0.8f), w = q - c - vec3(0.f, heave, 0.f);
     return shipAx[0] * w.x + shipAx[1] * w.y + shipAx[2] * w.z + c;
 }
 // a place to be kept where it is by the shader's widening of the room
-vec3 LibraryUniverse::Drop::unspread(const vec3& q) const {
+vec3 LibraryWorld::Drop::unspread(const vec3& q) const {
     if (u.spread_ <= 0.f) return q;
     const float ax = std::fabs(q.x), sx = q.x < 0.f ? -1.f : 1.f;
     return vec3(sx * (ax <= 2.f + u.spread_ ? ax / (1.f + u.spread_ * 0.5f) : ax - u.spread_), q.y, q.z);
 }
 
-void LibraryUniverse::Drop::ship() {
+void LibraryWorld::Drop::ship() {
     auto& box = u.dyn_[MESH_BOX];
     const Palette& P = u.pal_;
     const float wallH = WALL_FULL * u.featGrow_[F_RISE];
@@ -440,7 +440,7 @@ void LibraryUniverse::Drop::ship() {
         if (q.c[3] > 10.f || q.c[3] < 1.f) q.c[0] += u.spread_ * (q.c[0] < 0.f ? -1.f : 1.f);   // (hers go with her sides)
 }
 
-void LibraryUniverse::Drop::sea() {
+void LibraryWorld::Drop::sea() {
     const SeaPalette& C = SEA[u.variant_ & 3];
     const vec3 t = lerp(vec3(1.f), vec3(0.72f, 0.84f, 1.18f) * 0.6f, u.slow_);
     const GLuint q = progSea;
@@ -471,14 +471,14 @@ void LibraryUniverse::Drop::sea() {
 // ENDLESS SHELVES
 // =====================================================================================================
 
-float LibraryUniverse::Drop::wellBase() const { return WALL_FULL * u.featGrow_[F_RISE] + 0.5f; }
-vec3 LibraryUniverse::Drop::wellFog() const {
+float LibraryWorld::Drop::wellBase() const { return WALL_FULL * u.featGrow_[F_RISE] + 0.5f; }
+vec3 LibraryWorld::Drop::wellFog() const {
     const Palette& P = u.pal_;
     return (P.light ? lerp(P.skyB, vec3(1.f), 0.35f) : lerp(P.skyB, P.led, 0.15f) * 1.2f) * lerp(vec3(1.f), vec3(0.6f, 0.7f, 1.f), u.slow_);
 }
 
 // The camera: in over the floor in a low arc, tipping up on the way, to the foot of the shaft; then up it.
-void LibraryUniverse::Drop::shelvesCamera() {
+void LibraryWorld::Drop::shelvesCamera() {
     const vec3 E0 = u.eyeW_, E2(0.f, wellBase() - 3.9f, WELL_Z), E1(0.f, E2.y + 0.6f, lerpf(E0.z, E2.z, 0.92f));
     const float e = s * (1.6f - 0.6f * s), n = 1.f - e;   // (in under the walls' top before the shelves close in front)
     u.eyeW_ = E0 * (n * n) + E1 * (2.f * n * e) + E2 * (e * e);
@@ -500,7 +500,7 @@ void LibraryUniverse::Drop::shelvesCamera() {
     u.vpW_ = mat4::perspective(2.f * std::atan(u.tanW_), u.aspect_, 0.1f, 200.f) * mat4::lookAt(vec3(0.f), u.fwdW_, u.upW_);
 }
 
-void LibraryUniverse::Drop::buildWell() {
+void LibraryWorld::Drop::buildWell() {
     if (wellVariant == u.variant_) return;
     wellVariant = u.variant_;
     std::vector<Inst> parts[B_COUNT];
@@ -519,7 +519,7 @@ void LibraryUniverse::Drop::buildWell() {
 
 // A floor of the well, round its axis: bookcases in the room's wood, their books in one color, a round window in place of
 // two of them, lamps on the posts, a gallery with its rail.
-void LibraryUniverse::Drop::buildFloor(int hue, std::vector<Inst>& boxes, std::vector<Inst>* cyls, std::vector<Inst>* domes) {
+void LibraryWorld::Drop::buildFloor(int hue, std::vector<Inst>& boxes, std::vector<Inst>* cyls, std::vector<Inst>* domes) {
     const Palette& P = u.pal_;
     Rng r(0x70BE);
     const float half = PI / CASES, W = WELL_R * std::tan(half);   // a case's half angle, its half width at the front
@@ -573,7 +573,7 @@ void LibraryUniverse::Drop::buildFloor(int hue, std::vector<Inst>& boxes, std::v
     }
 }
 
-void LibraryUniverse::Drop::well() {
+void LibraryWorld::Drop::well() {
     if (!wellN[0]) return;
     const GLuint q = u.progSolid_;
     const Palette& P = u.pal_;

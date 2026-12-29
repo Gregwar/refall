@@ -1,8 +1,8 @@
-// TERRARIUM's jar as meshes (see world.hpp; the builders are build.hpp's): the glass and the cork from the jar's
+// TERRARIUM's jar as meshes (see scene.hpp; the builders are build.hpp's): the glass and the cork from the jar's
 // signed distance, and every plant and creature from the shapes the ray march used (the same parameters, hashes and
 // growth), now explicit geometry.
-#include "universes/terrarium/world.hpp"
-#include "universes/terrarium/build.hpp"
+#include "worlds/terrarium/scene.hpp"
+#include "worlds/terrarium/build.hpp"
 
 #include <algorithm>
 #include <cmath>

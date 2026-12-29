@@ -1,7 +1,7 @@
 #pragma once
 // BRUTALIST: the place's dimensions, in board units (one unit = one cast block, about 0.8 m). The well's cells lie on
 // the plane z = 0 (the layout contract), cut into the monument's face; the plaza and its buildings recede toward -z.
-namespace brutalist_world {
+namespace brutalist_scene {
 
 constexpr float EYE_Y = -1.5f;     // the camera's height (the horizon sits at this board y)
 constexpr float Y_G = -11.4f;      // the plaza
@@ -29,4 +29,4 @@ enum Group { G_FIXED = 0, G_BAY = 1, BAY_ROWS = 5, BAY_COLS = 7,
              G_LOCAL = G_BAY + BAY_ROWS * BAY_COLS, GROUPS = G_LOCAL + 1 }; // (G_LOCAL: placed on the CPU, its texture its own)
 constexpr float BAY_W = 7.2f; // a bay's width
 
-} // namespace brutalist_world
+} // namespace brutalist_scene

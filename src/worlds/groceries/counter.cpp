@@ -4,8 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universes/groceries/groceries.hpp"
-#include "universes/groceries/world.hpp"
+#include "worlds/groceries/groceries.hpp"
+#include "worlds/groceries/counter.hpp"
 
 using namespace groc;
 
@@ -18,12 +18,12 @@ vec3 hex(unsigned v) { return ugl::toLinear(vec3(((v >> 16) & 255) / 255.f, ((v 
 // Helpers
 // =====================================================================================================
 
-void GroceriesUniverse::box(std::vector<Box>& out, const vec3& c, const vec3& h, const vec3& col, int mat, float p0, float p1,
+void GroceriesWorld::box(std::vector<Box>& out, const vec3& c, const vec3& h, const vec3& col, int mat, float p0, float p1,
                             float p2, float seed, int group) {
     obox(out, c, vec3(h.x, 0.f, 0.f), vec3(0.f, h.y, 0.f), vec3(0.f, 0.f, h.z), col, mat, p0, p1, p2, seed, group);
 }
 
-void GroceriesUniverse::obox(std::vector<Box>& out, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col,
+void GroceriesWorld::obox(std::vector<Box>& out, const vec3& c, const vec3& ax, const vec3& ay, const vec3& az, const vec3& col,
                              int mat, float p0, float p1, float p2, float seed, int group) {
     Box b;
     b.c[0] = c.x; b.c[1] = c.y; b.c[2] = c.z; b.c[3] = (float)mat;
@@ -35,14 +35,14 @@ void GroceriesUniverse::obox(std::vector<Box>& out, const vec3& c, const vec3& a
     out.push_back(b);
 }
 
-void GroceriesUniverse::blob(std::vector<Blob>& out, const vec3& c, float hx, float hy, float a, float soft) {
+void GroceriesWorld::blob(std::vector<Blob>& out, const vec3& c, float hx, float hy, float a, float soft) {
     Blob b;
     b.p[0] = c.x; b.p[1] = c.y; b.p[2] = c.z; b.p[3] = a;
     b.r[0] = hx; b.r[1] = hy; b.r[2] = soft; b.r[3] = 0.f;
     out.push_back(b);
 }
 
-int GroceriesUniverse::fabricStyle(float h, vec3& fabric) const {
+int GroceriesWorld::fabricStyle(float h, vec3& fabric) const {
     // mostly kraft paper, some reusable fabric bags, a few white paper ones
     fabric = palT_.fabric[(int)(h * 997.f) % 4];
     if (h < 0.55f) return 0;
@@ -52,7 +52,7 @@ int GroceriesUniverse::fabricStyle(float h, vec3& fabric) const {
 
 // A product's place in the bag being packed (relative to the bag's center at the counter's top): six on the bottom
 // in two rows of three, four on top.
-vec3 GroceriesUniverse::slotPos(int i) const {
+vec3 GroceriesWorld::slotPos(int i) const {
     const float s = 0.76f, h = CELL * PACK;
     const int layer = i < 6 ? 0 : 1;
     const int j = layer ? i - 6 : i;
@@ -62,7 +62,7 @@ vec3 GroceriesUniverse::slotPos(int i) const {
 }
 
 // A full bag's place at the counter's right edge: two columns, from the bottom up.
-vec3 GroceriesUniverse::shelfPos(int i) const {
+vec3 GroceriesWorld::shelfPos(int i) const {
     // past the edge's eight places, a second layer on top of the first
     const int layer = i / 8, j = i % 8;
     const int col = j % 2, row = j / 2;
@@ -71,7 +71,7 @@ vec3 GroceriesUniverse::shelfPos(int i) const {
 
 // A bag seen from above, open: four walls of paper or fabric, its floor in shade, two handles, and `filled`
 // products packed neatly inside.
-void GroceriesUniverse::buildBag(std::vector<Box>& out, const vec3& c, float s, int style, const vec3& fabric, int filled, float seed,
+void GroceriesWorld::buildBag(std::vector<Box>& out, const vec3& c, float s, int style, const vec3& fabric, int filled, float seed,
                                  float yaw) {
     const vec3 col = style == 1 ? fabric : palT_.kraft;
     const float hx = BAG_HX * s, hy = BAG_HY * s, H = BAG_H * s, t = 0.1f * s;
@@ -110,7 +110,7 @@ void GroceriesUniverse::buildBag(std::vector<Box>& out, const vec3& c, float s, 
 // The static counter
 // =====================================================================================================
 
-void GroceriesUniverse::buildCounter() {
+void GroceriesWorld::buildCounter() {
     static_.clear();
     staticBlobs_.clear();
     const Palette& P = palT_;
@@ -195,7 +195,7 @@ void GroceriesUniverse::buildCounter() {
 // The receipt: printed line by line, it drapes from the printer onto the counter and curls at its end
 // =====================================================================================================
 
-void GroceriesUniverse::buildReceipt(float len, float t) {
+void GroceriesWorld::buildReceipt(float len, float t) {
     (void)t;
     const Palette& P = pal_;
     const float w = 0.72f, seg = 0.3f;
@@ -249,7 +249,7 @@ void GroceriesUniverse::buildReceipt(float len, float t) {
 // The customer's things, set down on the counter one after the other over the song
 // =====================================================================================================
 
-void GroceriesUniverse::buildThings(float L) {
+void GroceriesWorld::buildThings(float L) {
     const Palette& P = pal_;
     auto pop = [&](float at) { return smoothstepf(at, at + 0.6f, L); };
     auto turn = [](float a) { return std::make_pair(vec3(std::cos(a), std::sin(a), 0.f), vec3(-std::sin(a), std::cos(a), 0.f)); };

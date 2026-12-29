@@ -41,7 +41,7 @@ Col kindCol(int k) {
     static const uint32_t C[SEG_COUNT] = {0x6c7a96, 0x3f8f8a, 0xc79a3c, 0xc0567e, 0xd8613c, 0x6a5fb0, 0x5c6474};
     return hex(C[std::clamp(k, 0, SEG_COUNT - 1)]);
 }
-std::string specOf(const CampaignSong* s) { return s && !s->universe.empty() ? s->universe : std::string("VECTOR"); }
+std::string specOf(const CampaignSong* s) { return s && !s->world.empty() ? s->world : std::string("VECTOR"); }
 } // namespace
 
 VoyageViewer::VoyageViewer(const Campaign* c, int difficulty) : camp_(c), diff_(difficulty) {
@@ -51,7 +51,7 @@ VoyageViewer::VoyageViewer(const Campaign* c, int difficulty) : camp_(c), diff_(
             songs_.push_back({st, k, &c->stages()[st].songs[k]});
             specs.push_back(specOf(songs_.back().s));
         }
-    // the universes in miniature: cached snapshots, the missing ones made on the worker thread
+    // the worlds in miniature: cached snapshots, the missing ones made on the worker thread
     worlds_ = std::make_unique<WorldPool>();
     worlds_->setSnapshotsOnly(true);
     worlds_->setGenerate(true, 0.4f);
@@ -342,7 +342,7 @@ void VoyageViewer::drawStrip(int w, int h, const Now& now) {
         cards_[i] = Rect{x, y, CW, CH};
         const bool cur = i == now.current, want = i == now.wanted, hov = cards_[i].in(mx_, my_) && !dragging_;
         unsigned char uc[3];
-        menuUniverseColor(camp_, specOf(sg.s), uc);
+        menuWorldColor(camp_, specOf(sg.s), uc);
         const Col ucol = rgb8(uc);
         if (cur) {
             p.setAdditive(true);
@@ -351,7 +351,7 @@ void VoyageViewer::drawStrip(int w, int h, const Now& now) {
         }
         p.rrect(x, y + 6 * s, CW, CH, 9 * s, hex(0x000000, 0.35f), 12 * s);
         p.rrect(x, y, CW, CH, 8 * s, hex(0x0c0c14, cur ? 0.94f : 0.84f));
-        // the universe, and the song's thumbnail in its corner
+        // the world, and the song's thumbnail in its corner
         const float ix = x + pad, iy = y + pad;
         const float dim = cur || want || hov ? 1.f : 0.72f;
         if (GLuint t = worlds_->tex(specOf(sg.s))) p.image(t, ix, iy, IW, IH, Col{dim, dim, dim, 1.f}, true);
@@ -373,7 +373,7 @@ void VoyageViewer::drawStrip(int w, int h, const Now& now) {
             p.rrect(ix + IW * 0.5f - lw * 0.5f, iy + IH * 0.5f - 13 * s, lw, 24 * s, 12 * s, hex(0x05050a, 0.8f));
             p.text(F::JOSEFIN, label, ix + IW * 0.5f, iy + IH * 0.5f + 4 * s, 11 * s, withA(accent, 0.6f + 0.4f * pulse), 0, 0.3f);
         }
-        // its title, universe and velocity
+        // its title, world and velocity
         const float ty0 = iy + IH + 18 * s;
         p.text(F::JOSEFIN, fit(p, F::JOSEFIN, asciiFold(sg.s->title), 12.5f * s, IW - 4 * s), ix + 2 * s, ty0, 12.5f * s,
                hex(0xffffff, cur ? 1.f : 0.8f));
@@ -398,14 +398,14 @@ void VoyageViewer::drawTimeline(int w, int h, const Now& now) {
     const Col ink = hex(0xffffff), dim = hex(0xe0e0f0, 0.6f), accent = hex(0xffd27a);
     const int shownSong = now.current >= 0 ? now.current : now.wanted;
     const Song* sg = shownSong >= 0 ? &songs_[shownSong] : nullptr;
-    // the song: where it is in the campaign, its title, universe and velocity
+    // the song: where it is in the campaign, its title, world and velocity
     if (sg) {
         char b[96];
         std::snprintf(b, sizeof(b), "LEVEL %d OF %d   /   %s", camp_->levelAt(sg->stage, sg->song) + 1, count(),
                       difficultyName(diff_));
         p.text(F::JOSEFIN, b, x0, h - 132 * s, 11.5f * s, dim, -1, 0.3f);
         unsigned char uc[3];
-        menuUniverseColor(camp_, specOf(sg->s), uc);
+        menuWorldColor(camp_, specOf(sg->s), uc);
         char vel[32];
         std::snprintf(vel, sizeof(vel), "VELOCITY %.1f", sg->s->level[diff_]);
         const float vw = p.text(F::JOSEFIN, vel, x1, h - 98 * s, 13 * s, dim, 1, 0.3f);

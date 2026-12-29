@@ -1,13 +1,13 @@
-// DEBUG: a plain, flat, light universe for developing the framework and judging transitions between a dark and a
-// light universe. Flat colored cells with ink outlines on tinted paper, stb_easy_font HUD. Hidden from the random
-// choice (--universe debug, or the viewer, reach it). It doesn't draw the bridge itself: the host does it.
+// DEBUG: a plain, flat, light world for developing the framework and judging transitions between a dark and a
+// light world. Flat colored cells with ink outlines on tinted paper, stb_easy_font HUD. Hidden from the random
+// choice (--world debug, or the viewer, reach it). It doesn't draw the bridge itself: the host does it.
 #include <cstdio>
 #include <vector>
 
 #include "layout.hpp"
 #include "stb_easy_font.h"
 #include "ugl.hpp"
-#include "universes/registry.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
@@ -60,9 +60,9 @@ const Variant VARIANTS[3] = {
       {0.2f, 0.2f, 0.55f}, {0.85f, 0.4f, 0.2f}}},
 };
 
-class DebugUniverse : public Universe {
+class DebugWorld : public World {
 public:
-    ~DebugUniverse() override {
+    ~DebugWorld() override {
         glDeleteProgram(bg_);
         glDeleteProgram(quad_);
         glDeleteBuffers(1, &vbo_);
@@ -239,9 +239,9 @@ private:
 
 } // namespace
 
-const UniverseEntry& universe_debug() {
-    static const UniverseEntry e{"DEBUG", "flat test universe: colored cells on paper",
-                                 [] { return std::unique_ptr<Universe>(new DebugUniverse()); }, nullptr,
+const WorldEntry& world_debug() {
+    static const WorldEntry e{"DEBUG", "flat test world: colored cells on paper",
+                                 [] { return std::unique_ptr<World>(new DebugWorld()); }, nullptr,
                                  {VARIANTS[0].name, VARIANTS[1].name, VARIANTS[2].name}, true};
     return e;
 }

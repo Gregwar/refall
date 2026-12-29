@@ -21,7 +21,7 @@ void persist(double now, bool force = false);
 void runFrames(std::function<bool()> frame);
 // The frame drawn (the browser shows it once `frame` returns): its cost sampled for adaptResolution.
 void endFrame();
-// A LOADING hint over the page (a universe being made: the page about to stall).
+// A LOADING hint over the page (a world being made: the page about to stall).
 void showLoading(bool on);
 // The WebGL extensions the game uses where the browser has them (float render targets, dual-source blending, clip
 // distances), and the canvas following the page's size.
@@ -31,19 +31,19 @@ void toggleFullscreen(GLFWwindow* win);
 // frames a second kept at any cost), raised one step at a time: soon when the frame's measured cost (CPU, and GPU where
 // the browser times it) leaves room, else after a long calm (a step that brings the late frames back waits twice as
 // long before the next try); late frames while the frame's measured cost is small aren't the game's (the browser's
-// compositor, the system) and lower nothing. Per scene (a universe, the menu), as their costs differ: a universe starts at the top
+// compositor, the system) and lower nothing. Per scene (a world, the menu), as their costs differ: a world starts at the top
 // each time it comes and at each new `song`, the menu keeps its own; the top is the screen's own ratio, at most 2. The page hidden or unfocused, and its first 2 s back, aren't measured.
-// A scene whose world is drawn at a share of the resolution (`scalable`, Universe::scalableWorld) keeps the page at
-// its full resolution and lowers that share instead (to 0.35), the pieces and the HUD staying sharp: worldScale().
-// Before either, a world drawn apart (`splittable`, Universe::splittableWorld) is drawn over 2 then 3 frames (a half, a
-// third of the frame rate), the pieces and the HUD at every frame: worldSplit().
+// A world whose scene is drawn at a share of the resolution (`scalable`, World::scalableScene) keeps the page at
+// its full resolution and lowers that share instead (to 0.35), the pieces and the HUD staying sharp: sceneScale().
+// Before either, a scene drawn apart (`splittable`, World::splittableScene) is drawn over 2 then 3 frames (a half, a
+// third of the frame rate), the pieces and the HUD at every frame: sceneSplit().
 void adaptResolution(int scene, bool scalable, bool splittable, int song);
-float worldScale();
+float sceneScale();
 float pageShare(); // the canvas's pixels against its best (each way): 1, less once lowered
-int worldSplit();
-// Whether the current scene's frames already cost too much: its resolution (or its world's) two steps down or more
-// (its world's frame rate aside)
-// (a universe's light version then)
+int sceneSplit();
+// Whether the current world's frames already cost too much: its resolution (or its scene's) two steps down or more
+// (its scene's frame rate aside)
+// (its light version then)
 bool strained();
 // The GPU's name as the browser has it (its debug extension's unmasked renderer, else the masked one)
 std::string gpuName();
@@ -52,7 +52,7 @@ std::string gpuName();
 void setGpuPreference(int gpu);
 // ?gfx=... in the page's address ("" without)
 std::string gfxParam();
-// ?lite=1 / ?lite=0 in the page's address: the universes' light versions forced on or off (-1: neither)
+// ?lite=1 / ?lite=0 in the page's address: the worlds' light versions forced on or off (-1: neither)
 int liteOverride();
 
 // ---- A touch screen. The page says whether it is what one plays with (a touch: yes; a key, a gamepad: no more) and sends

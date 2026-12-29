@@ -1,11 +1,11 @@
 // NEON's drop: great strokes of the skyline's own paint (see strokes.hpp).
-#include "universes/neon/strokes.hpp"
+#include "worlds/neon/strokes.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 #include "layout.hpp"
-#include "universes/neon/shaders.hpp"
+#include "worlds/neon/shaders.hpp"
 
 namespace {
 using ugl::set1f;

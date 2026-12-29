@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 class NeonStrokes {
 public:

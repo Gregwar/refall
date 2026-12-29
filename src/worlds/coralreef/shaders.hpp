@@ -1134,7 +1134,7 @@ void main() {
     // the lens falls off toward its corners, the floor's near edge in the shade
     vec2 q = (vUv - vec2(0.5, 0.56)) * vec2(1.0, 0.95);
     c *= 1.0 - 0.75 * smoothstep(0.1, 0.62, dot(q, q) * 1.5) * (1.0 - uBridge);
-    // (the floor's near edge in the shade, where the section and the universe's name are read)
+    // (the floor's near edge in the shade, where the section and the world's name are read)
     c *= mix(0.55, 1.0, smoothstep(0.0, 0.3, vUv.y + 0.25 * smoothstep(0.1, 0.4, vUv.x))) * (1.0 - uBridge) + uBridge;
     // the film: contrast round a middle tone, its shadows and lights each their own tint, the lights rolled off
     c *= uExpo;

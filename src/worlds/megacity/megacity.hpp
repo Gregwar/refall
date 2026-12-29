@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 // The world: meters, the hut at the origin on the ground, y up, the planet's center at (0, -R, 0). The lines drive
 // the city's frontier F (meters); each place rises when F passes its organic distance D (see field()): the distance
@@ -128,9 +128,9 @@ struct MegaCityPlan {
 MegaCityPlan buildMegaCity(uint64_t seed);
 struct MegaCityDrop; // (tunnel.hpp)
 
-class MegaCityUniverse : public Universe {
+class MegaCityWorld : public World {
 public:
-    ~MegaCityUniverse() override;
+    ~MegaCityWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -142,8 +142,8 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -235,7 +235,7 @@ private:
     GLsizei meshCount_ = 0, bldCount_ = 0;
     // the sky and the ground (ray traced) at a reduced resolution with their depth; the meshes over them multisampled
     // at the full resolution (up to 1440 lines), resolved into worldT_
-    wsplit::World split_; // the world's drawing over several frames (worldSplit)
+    scenesplit::Scene split_; // the scene's drawing over several frames (sceneSplit)
     ugl::Target skyT_, worldT_, bloomA_, bloomB_, sceneT_;
     ugl::MsTarget msT_;
     mat4 vp_;

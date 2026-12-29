@@ -17,9 +17,9 @@
 #include <cstdlib>
 
 #include "layout.hpp"
-#include "universes/rain/look.hpp"
-#include "universes/rain/rain.hpp"
-#include "universes/rain/shaders.hpp"
+#include "worlds/rain/look.hpp"
+#include "worlds/rain/rain.hpp"
+#include "worlds/rain/shaders.hpp"
 
 namespace {
 namespace sh = rain_shaders;
@@ -98,7 +98,7 @@ GLuint bakeGlyphs() {
 }
 } // namespace
 
-void RainUniverse::initStreet() {
+void RainWorld::initStreet() {
     const std::string common = sh::COMMON, tone = sh::TONE;
     glyphs_ = bakeGlyphs();
     progStreet_ = ugl::program(ugl::FULLSCREEN_VS, (common + sh::STREET_FS).c_str(), "rain street");
@@ -125,8 +125,8 @@ void RainUniverse::initStreet() {
     move_.back = 3.f;
 }
 
-void RainUniverse::resizeStreet() {
-    const int lines = worldLines(std::min(height_, gfx::effectsLow() ? 540 : 900));
+void RainWorld::resizeStreet() {
+    const int lines = sceneHeight(std::min(height_, gfx::effectsLow() ? 540 : 900));
     const int w = std::max(1, (int)std::lround((double)lines * width_ / height_));
     street_.create(w, lines, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     const int gw = std::max(1, w * 180 / lines), ww = std::max(1, w * 45 / lines);
@@ -136,7 +136,7 @@ void RainUniverse::resizeStreet() {
     wideB_.create(ww, 45, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
 }
 
-void RainUniverse::freeStreet() {
+void RainWorld::freeStreet() {
     for (GLuint p : {progStreet_, progBlur_, progPic_, progWell_, progRain_, progStreak_, progSugar_}) glDeleteProgram(p);
     glDeleteVertexArrays(1, &streakVao_);
     glDeleteBuffers(1, &streakVbo_);
@@ -144,7 +144,7 @@ void RainUniverse::freeStreet() {
     for (ugl::Target* t : {&street_, &glowA_, &glowB_, &wideA_, &wideB_}) t->destroy();
 }
 
-void RainUniverse::palettes(GLuint p) const {
+void RainWorld::palettes(GLuint p) const {
     float c[63], n[36];
     const float sn = smoothstepf(0.f, 1.f, slow_);
     for (int k = 0; k < 3; k++) {
@@ -170,10 +170,10 @@ void RainUniverse::palettes(GLuint p) const {
     set4f(p, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
 }
 
-float RainUniverse::slantNow() const { return VARIANTS[variant_].slant + 0.16f * storm_ + 0.02f * std::sin(gustT_ * 0.31f); }
+float RainWorld::slantNow() const { return VARIANTS[variant_].slant + 0.16f * storm_ + 0.02f * std::sin(gustT_ * 0.31f); }
 
 // The storm: it comes with the song's clock, all of it there on the hit.
-void RainUniverse::stage(const Frame& f, float dt, float rdt) {
+void RainWorld::stage(const Frame& f, float dt, float rdt) {
     const MusicState& m = f.music;
     const bool drop = (m.inDrop || (dropMode_ && level_ == 2)) && !f.game.over();
     const float p0 = move_.s;
@@ -217,8 +217,8 @@ void RainUniverse::stage(const Frame& f, float dt, float rdt) {
     flash_ = strikeAmp_ * smoothstepf(0.f, 0.16f, strikeT_) * std::exp(-strikeT_ * 2.2f) * s;
 }
 
-void RainUniverse::drawStreet(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resizeStreet();
+void RainWorld::drawStreet(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resizeStreet();
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
@@ -333,7 +333,7 @@ void RainUniverse::drawStreet(const Frame& f, GLuint fbo) {
     }
 }
 
-void RainUniverse::drawFarRain() {
+void RainWorld::drawFarRain() {
     const float vis = (1.f - smoothstepf(0.f, 0.7f, bridge_.amount)) * (1.f - 0.5f * dimT_);
     if (vis <= 0.01f || shower_ <= 0.f) return;
     glUseProgram(progRain_);
@@ -368,7 +368,7 @@ void RainUniverse::drawFarRain() {
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, DROPS);
 }
 
-void RainUniverse::flushStreaks() {
+void RainWorld::flushStreaks() {
     if (streaks_.empty()) return;
     glUseProgram(progStreak_);
     glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, glowA_.tex);
@@ -390,7 +390,7 @@ void RainUniverse::flushStreaks() {
 // The sugar
 // =====================================================================================================
 
-int RainUniverse::links(const Game& g, int x, int y) const {
+int RainWorld::links(const Game& g, int x, int y) const {
     auto in = [&](int dx, int dy) { // (dy: up)
         const int u = x + dx, v = y - dy;
         return u >= 0 && u < Game::W && v >= 0 && v < Game::H && g.samePiece(x, y, u, v);
@@ -418,13 +418,13 @@ int linksOf(const int c[4][2], int i) {
 }
 } // namespace
 
-void RainUniverse::cell(float bx, float by, float half, const vec3& c, float a, float seed, float wet, bool plain, int mask) {
+void RainWorld::cell(float bx, float by, float half, const vec3& c, float a, float seed, float wet, bool plain, int mask) {
     const vec2 p = px(bx, by);
     tiles_.push_back({{p.x, p.y, half * unitPx_, half * unitPx_}, {c.x, c.y, c.z, a}, {seed, wet, plain ? 1.f : 0.f, 0.f},
                       {(float)mask, 0.f, 0.f, 0.f}, {1.f, 1.f, 0.f, 0.f}});
 }
 
-void RainUniverse::ghost(const int c[4][2], const vec3& col) {
+void RainWorld::ghost(const int c[4][2], const vec3& col) {
     for (int i = 0; i < 4; i++) {
         if (c[i][1] < Game::HIDDEN) continue;
         const vec3 w = layout::cellPos((float)c[i][0], (float)c[i][1]);
@@ -433,7 +433,7 @@ void RainUniverse::ghost(const int c[4][2], const vec3& col) {
     }
 }
 
-void RainUniverse::drawStack(const Game& g) {
+void RainWorld::drawStack(const Game& g) {
     const vec3 bInk = ugl::toSrgb(bridge_.ink);
     const float bk = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
     for (int y = Game::HIDDEN; y < Game::H; y++)
@@ -460,7 +460,7 @@ void RainUniverse::drawStack(const Game& g) {
     flushTiles();
 }
 
-void RainUniverse::drawPiece(const Game& g, int type, vec2 center, float sc, float alpha) {
+void RainWorld::drawPiece(const Game& g, int type, vec2 center, float sc, float alpha) {
     Piece p{type, 0, 0, 0};
     int c[4][2];
     g.pieceCells(p, c);
@@ -471,7 +471,7 @@ void RainUniverse::drawPiece(const Game& g, int type, vec2 center, float sc, flo
              type * 5.f + i, 0.25f, true, linksOf(c, i));
 }
 
-void RainUniverse::flushTiles() {
+void RainWorld::flushTiles() {
     if (tiles_.empty()) return;
     glUseProgram(progSugar_);
     glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, wideA_.tex);
@@ -489,14 +489,14 @@ void RainUniverse::flushTiles() {
     tiles_.clear();
 }
 
-void RainUniverse::cube(float bx, float by, float hx, float hy, float angle, const vec3& c, float a, float seed, float melt, float light) {
+void RainWorld::cube(float bx, float by, float hx, float hy, float angle, const vec3& c, float a, float seed, float melt, float light) {
     if (a <= 0.002f || std::max(hx, hy) * unitPx_ < 0.5f) return;
     const vec2 p = px(bx, by);
     const vec3 k = lerp(c, ugl::toSrgb(bridge_.ink), smoothstepf(0.f, 1.f, saturate(bridge_.amount)));
     tiles_.push_back({{p.x, p.y, hx * unitPx_, hy * unitPx_}, {k.x, k.y, k.z, a}, {seed, 0.5f, 0.f, angle}, {0.f, 0.f, melt, 0.f}, {3.f, light, 0.f, 0.f}});
 }
 
-void RainUniverse::pool(float bx, float by, float r, const vec3& c, float a, float seed) {
+void RainWorld::pool(float bx, float by, float r, const vec3& c, float a, float seed) {
     if (a <= 0.002f) return;
     const vec2 p = px(bx, by);
     tiles_.push_back({{p.x, p.y, r * unitPx_, r * 0.26f * unitPx_}, {c.x, c.y, c.z, a}, {seed, 1.f, 0.f, 0.f}, {0.f, 0.f, 0.f, 0.f}, {4.f, 1.f, 0.f, 0.f}});

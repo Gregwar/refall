@@ -28,7 +28,7 @@
 //
 // Cost: one traced pass for the room, one for the mirrors over their part of the screen, instanced glass cubes (4x MSAA),
 // a mip-chain bloom of the room.
-#include "universes/mirror/mirror.hpp"
+#include "worlds/mirror/mirror.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -37,17 +37,17 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/mirror/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/mirror/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Manrope, SIL Open Font License, see OFL-Manrope.txt.
 const unsigned char FONT_LIGHT[] = {
-#include "universes/mirror/Manrope-Light.ttf.inc"
+#include "worlds/mirror/Manrope-Light.ttf.inc"
 };
 const unsigned char FONT_MED[] = {
-#include "universes/mirror/Manrope-Medium.ttf.inc"
+#include "worlds/mirror/Manrope-Medium.ttf.inc"
 };
 
 namespace shaders = mirror_shaders;
@@ -133,7 +133,7 @@ const float QID[4] = {0.f, 0.f, 0.f, 1.f};
 // Setup
 // =====================================================================================================
 
-bool MirrorUniverse::init(int width, int height) {
+bool MirrorWorld::init(int width, int height) {
     progRoom_ = compileC(ugl::FULLSCREEN_VS, shaders::ROOM_FS, "mirror room", true);
     progMirror_ = compileC(ugl::FULLSCREEN_VS, shaders::MIRROR_FS, "mirror mirrors", true);
     progCube_ = compileC(shaders::CUBE_VS, shaders::CUBE_FS, "mirror cube", false);
@@ -214,7 +214,7 @@ bool MirrorUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void MirrorUniverse::resize(int width, int height) {
+void MirrorWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_, 1.f, 0.f, 0.5f, 600.f);
@@ -222,9 +222,9 @@ void MirrorUniverse::resize(int width, int height) {
     eye_ = cam.eye;
     upright_ = layout::compact;
     tanH_ = std::tan(cam.fovDeg * 0.5f * PI / 180.f);
-    // the room and its reflections at the world's share of the resolution (worldScale); the glass cubes over it at the
+    // the room and its reflections at the scene's share of the resolution (sceneScale); the glass cubes over it at the
     // full resolution
-    wH_ = worldLines(height_);
+    wH_ = sceneHeight(height_);
     wW_ = std::max(1, (int)std::lround((float)wH_ * width_ / height_));
     roomT_.destroy();
     sceneT_.destroy();
@@ -253,7 +253,7 @@ void MirrorUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-MirrorUniverse::~MirrorUniverse() {
+MirrorWorld::~MirrorWorld() {
     roomT_.destroy();
     sceneT_.destroy();
     if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
@@ -270,7 +270,7 @@ MirrorUniverse::~MirrorUniverse() {
 // Song, level
 // =====================================================================================================
 
-void MirrorUniverse::setSong(const SongLook& t, float seconds) {
+void MirrorWorld::setSong(const SongLook& t, float seconds) {
     if (t.variant >= 0) variant_ = t.variant % VARIANT_COUNT;
     else {
         // dark, minor songs to the night; bright ones to the dawn or the pastels, by the key's hue
@@ -286,7 +286,7 @@ void MirrorUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void MirrorUniverse::setLevel(int level, float, float seconds, float) {
+void MirrorWorld::setLevel(int level, float, float seconds, float) {
     level = std::clamp(level, 0, 2);
     if (!hasLevel_ || seconds < 0.1f) {
         hasLevel_ = true;
@@ -303,18 +303,18 @@ void MirrorUniverse::setLevel(int level, float, float seconds, float) {
     lvDur_ = std::clamp(seconds, rising ? 1.2f : 2.5f, 6.f);
 }
 
-void MirrorUniverse::refresh(float strength) { sheen(0, 0.4f + 0.4f * saturate(strength)); }
+void MirrorWorld::refresh(float strength) { sheen(0, 0.4f + 0.4f * saturate(strength)); }
 
-void MirrorUniverse::sheen(int i, float amp) {
+void MirrorWorld::sheen(int i, float amp) {
     if (i < 0 || i >= MIRRORS) return;
     if (mir_[i].sheenT < 1.f && mir_[i].sheenAmp > amp) return;
     mir_[i].sheenT = 0.f;
     mir_[i].sheenAmp = amp;
 }
 
-vec2 MirrorUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 MirrorWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints MirrorUniverse::hints() const {
+TransitionHints MirrorWorld::hints() const {
     const VariantDef& d = VARIANTS[variant_];
     TransitionHints h;
     h.background = lin(d.top) * 0.5f;
@@ -326,7 +326,7 @@ TransitionHints MirrorUniverse::hints() const {
 }
 
 // A piece's glass: its own color; in the drop, one of its two (bich_, eased: see render).
-vec3 MirrorUniverse::tintOf(int t) const {
+vec3 MirrorWorld::tintOf(int t) const {
     const vec3 base = lin(VARIANTS[variant_].tint[std::clamp(t, 0, 6)]);
     return bichK_ > 0.001f ? lerp(base, bich_[std::clamp(t, 0, 6) % 2], bichK_) : base;
 }
@@ -335,7 +335,7 @@ vec3 MirrorUniverse::tintOf(int t) const {
 // Play
 // =====================================================================================================
 
-void MirrorUniverse::onEvent(const GameEvent& ev, const Game&) {
+void MirrorWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Clear: {
         // the cubes shatter into shards that drift back into the room, glinting, and dissolve
@@ -373,14 +373,14 @@ void MirrorUniverse::onEvent(const GameEvent& ev, const Game&) {
     }
 }
 
-void MirrorUniverse::cube(std::vector<Inst>& out, const vec3& c, float half, const float q[4], const vec3& tint,
+void MirrorWorld::cube(std::vector<Inst>& out, const vec3& c, float half, const float q[4], const vec3& tint,
                           float kind, float alpha, float flash, float frost) {
     if (alpha <= 0.003f) return;
     Inst in = {{c.x, c.y, c.z, half}, {q[0], q[1], q[2], q[3]}, {tint.x, tint.y, tint.z, kind}, {alpha, flash, frost, 0.f}};
     out.push_back(in);
 }
 
-void MirrorUniverse::buildCubes(const Game& g) {
+void MirrorWorld::buildCubes(const Game& g) {
     world_.clear();
     ui_.clear();
     unsigned char board[20][Game::W][4];
@@ -525,7 +525,7 @@ void MirrorUniverse::buildCubes(const Game& g) {
 // =====================================================================================================
 
 // The drop's two colors at a beat: one a side, swapping on each bar in a quarter of a beat, a soft breath on each beat.
-vec3 MirrorUniverse::edgeAt(int side, double beat) const {
+vec3 MirrorWorld::edgeAt(int side, double beat) const {
     const double bar = beat / 4.0, b = std::floor(bar);
     const long n = (long)b;
     const float in = smoothstepf(0.f, 0.0625f, (float)(bar - b));
@@ -535,7 +535,7 @@ vec3 MirrorUniverse::edgeAt(int side, double beat) const {
     return c * (1.f - 1.4f * in * (1.f - in)) * (0.55f + 0.75f * smoothstepf(0.f, 0.12f, f) * std::exp(-2.2f * f));
 }
 
-void MirrorUniverse::updateMirrors(float dt, float wdt) {
+void MirrorWorld::updateMirrors(float dt, float wdt) {
     // each on its own slow curves (their reach follows the energy), turned to show the stack (its normal halves the
     // angle between the camera and the stack), hardly rolling
     path_ += wdt * (0.05f + 0.1f * reach_);
@@ -594,7 +594,7 @@ void MirrorUniverse::updateMirrors(float dt, float wdt) {
 // =====================================================================================================
 
 // The HUD's panels (its lettering: hudLine, the host letters it).
-void MirrorUniverse::drawHud(const std::vector<HudRect>& panels) {
+void MirrorWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     const VariantDef& V = VARIANTS[variant_];
     const float bridge = saturate(bridge_.amount);
@@ -616,7 +616,7 @@ void MirrorUniverse::drawHud(const std::vector<HudRect>& panels) {
 
 // The HUD in Manrope, lettered by the host (text.hpp): light figures, widely tracked small capitals for the labels,
 // each line on a soft halo of the room's tone; the section and the notices in the variant's accent.
-void MirrorUniverse::hudLine(const HudText& h, text::Line& out) {
+void MirrorWorld::hudLine(const HudText& h, text::Line& out) {
     const VariantDef& V = VARIANTS[variant_];
     text::Font* light = text::font(FONT_LIGHT);
     text::Font* med = text::font(FONT_MED);
@@ -634,10 +634,10 @@ void MirrorUniverse::hudLine(const HudText& h, text::Line& out) {
         bias = b;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in Medium, the variant in Light and the accent after it
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 0.8f, tr = base * 0.34f, vsz = base * 0.66f, vtr = base * 0.26f;
         const float a = saturate(0.35f + h.alpha * 1.6f);
         put(med, name, sz, tr, 0.f, ink, a, 0.f);
@@ -676,7 +676,7 @@ void MirrorUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void MirrorUniverse::drawCubes(const std::vector<Inst>& v) {
+void MirrorWorld::drawCubes(const std::vector<Inst>& v) {
     if (v.empty()) return;
     glBindVertexArray(cubeVao_);
     glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
@@ -684,9 +684,9 @@ void MirrorUniverse::drawCubes(const std::vector<Inst>& v) {
     glDrawArraysInstanced(GL_TRIANGLES, 0, cubeVerts_, (GLsizei)v.size());
 }
 
-void MirrorUniverse::render(const Frame& f, GLuint fbo) {
+void MirrorWorld::render(const Frame& f, GLuint fbo) {
     lightDt_ = std::min(f.dt, 0.1f);
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -942,10 +942,10 @@ void MirrorUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_mirror() {
-    static const UniverseEntry e{
+const WorldEntry& world_mirror() {
+    static const WorldEntry e{
         "MIRROR", "glass cubes in a softly lit, liminal room, among floating mirrors that reflect them and open endless corridors on the drop",
-        [] { return std::unique_ptr<Universe>(new MirrorUniverse()); },
+        [] { return std::unique_ptr<World>(new MirrorWorld()); },
         // Calm, spacious songs suit the quiet room best; it fits most songs.
         [](const SongLook& l) { return 0.85f + 0.2f * (1.f - l.density) + 0.1f * l.airWeight; },
         [] {

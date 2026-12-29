@@ -1,5 +1,5 @@
 #pragma once
-// ISLANDS' world: the endless archipelago the flight crosses (world.cpp), its islands, their shapes (one height
+// ISLANDS' world: the endless archipelago the flight crosses (archipelago.cpp), its islands, their shapes (one height
 // function per island type, shared by the terrain meshes and the camera's terrain following) and their content
 // (palms, villas, decks, jetties, bungalows on stilts, villages, lighthouses, umbrellas), and the route the flight
 // follows through them (a smooth steered curve, with loops around some islands for the orbits).
@@ -137,10 +137,10 @@ struct Hero {
     bool orbit = false, gap = false;
 };
 
-class World {
+class Archipelago {
 public:
-    World();
-    ~World();
+    Archipelago();
+    ~Archipelago();
     void reset(uint64_t seed, const Style& st);
     // Streams the world around the camera (route ahead, filler islands, meshes to build).
     void update(const vec3& cam, double s, float viewDist);

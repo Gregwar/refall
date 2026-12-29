@@ -13,8 +13,8 @@
 #include "freemodes.hpp"
 #include "handling.hpp"
 #include "saveslots.hpp"
-#include "universe.hpp"
-#include "universes/registry.hpp"
+#include "world.hpp"
+#include "worlds/registry.hpp"
 #include "voyages.hpp"
 
 namespace fs = std::filesystem;
@@ -402,13 +402,13 @@ int main(int argc, char** argv) {
         slots.erase(0);
         CHECK(!fs::exists(f) && slots.summary(0).empty);
     }
-    { // free play's universes: only those switched on, whatever the song, never the same twice running when there are more
+    { // free play's worlds: only those switched on, whatever the song, never the same twice running when there are more
         for (int n : {1, 2, 3, 7, 30})
             for (int go = 0; go < 40; go++) {
                 Rng rng((uint64_t)(n * 1000 + go));
-                std::vector<char> on((size_t)universes::count(), 0);
+                std::vector<char> on((size_t)worlds::count(), 0);
                 for (int k = 0; k < n;)
-                    if (const int u = (int)(rng.next() % (uint64_t)universes::count()); !on[(size_t)u] && !universes::entry(u).hidden) { on[(size_t)u] = 1; k++; }
+                    if (const int u = (int)(rng.next() % (uint64_t)worlds::count()); !on[(size_t)u] && !worlds::entry(u).hidden) { on[(size_t)u] = 1; k++; }
                 int at = 0;
                 std::vector<int> recent;
                 for (int song = 0; song < 40; song++) {
@@ -419,11 +419,11 @@ int main(int argc, char** argv) {
                     fp.brightness = rng.uniform();
                     fp.density = rng.uniform();
                     const SongLook look = makeSongLook(&fp, rng.next());
-                    const int u = universes::pick(look, look.seed, at, recent, on);
+                    const int u = worlds::pick(look, look.seed, at, recent, on);
                     CHECK(on[(size_t)u] && (n == 1 || u != at));
-                    CHECK(on[(size_t)universes::next(at, false, on)]);
+                    CHECK(on[(size_t)worlds::next(at, false, on)]);
                     recent.push_back(at = u);
-                    if ((int)recent.size() > universes::RECENT_UNIVERSES) recent.erase(recent.begin());
+                    if ((int)recent.size() > worlds::RECENT_WORLDS) recent.erase(recent.begin());
                 }
             }
     }

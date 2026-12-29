@@ -83,14 +83,14 @@ vec3 sampleB(vec2 px) {
     vec3 c = lin(texture(uB, px / uRes).rgb);
     return uHostBridgeB > 0.0 ? mix(c, bridgeImage(px, uBridgeColorB, uBridgeInkB), uHostBridgeB) : c;
 }
-// A -> B by m, luminance-aware: between a dark and a light universe the blend never passes through gray mush:
+// A -> B by m, luminance-aware: between a dark and a light world the blend never passes through gray mush:
 // toward a lighter one, light blooms in first (max), toward a darker one, ink spreads first (min).
 vec3 bridgeMix(vec3 a, vec3 b, float m) {
     float gap = clamp(abs(luma(uBgB) - luma(uBgA)) * 2.5, 0.0, 1.0);
     vec3 mid = mix(mix(a, b, 0.5), luma(uBgB) > luma(uBgA) ? max(a, b) : min(a, b), gap);
     return m < 0.5 ? mix(a, mid, m * 2.0) : mix(mid, b, m * 2.0 - 1.0);
 }
-// The front: a glow in the incoming universe's accent when it's dark, an ink line when it's light.
+// The front: a glow in the incoming world's accent when it's dark, an ink line when it's light.
 vec3 front(vec3 col, float s) {
     s = clamp(s, 0.0, 1.5);
     vec3 glow = mix(uAccB, uAccA, 0.3) * (0.55 + 0.45 * uKick) + vec3(0.12) * s;
@@ -167,7 +167,7 @@ vec3 compose(vec2 px) {
     return front(col, ring * 0.7 + echo * 0.4);
 }
 )"},
-    // INK: an organic dissolve spreading from the well, with fibrous edges (inked toward a light universe,
+    // INK: an organic dissolve spreading from the well, with fibrous edges (inked toward a light world,
     // glowing toward a dark one).
     {"INK", 1.0f, 0.7f, R"(
 vec3 compose(vec2 px) {
@@ -195,7 +195,7 @@ vec3 compose(vec2 px) {
     float dx = abs(px.x - cx);
     vec3 b = sampleB(px);
     if (dx < o) {
-        // The revealed universe, shaded by the curtains' edges.
+        // The revealed world, shaded by the curtains' edges.
         float sh = exp(-(o - dx) / (uRes.y * 0.05));
         return mix(b, b * 0.35, sh * (1.0 - 0.5 * uLightB) * (1.0 - e));
     }
@@ -287,7 +287,7 @@ int pick(const TransitionHints& a, const TransitionHints& b, Reason why, uint64_
         if (a.styles & style(k)) w[k] *= 1.7f;
         if (b.styles & style(k)) w[k] *= 1.7f;
     }
-    // Between a dark and a light universe: transitions that bridge brightness gracefully.
+    // Between a dark and a light world: transitions that bridge brightness gracefully.
     w[LUMA] *= 1.f + 1.5f * gap;
     w[INK] *= 1.f + 1.f * gap;
     w[CURTAIN] *= 1.f - 0.4f * gap;
@@ -301,10 +301,10 @@ int pick(const TransitionHints& a, const TransitionHints& b, Reason why, uint64_
 Bridge bridgeFor(const TransitionHints& self, const TransitionHints& other, bool entering) {
     Bridge br;
     br.entering = entering;
-    // Neutral in form (no world, a plain stack), in the universe's own tones leaning a little toward the other's:
+    // Neutral in form (no scene, a plain stack), in the world's own tones leaning a little toward the other's:
     // the front between the two halves then only changes the material, never passes through a gray screen.
     br.color = ugl::toLinear(lerp(ugl::toSrgb(self.background), ugl::toSrgb(other.background), 0.15f)); // perceptual
-    // The ink: the universe's own (its lines on a light ground, its glow on a dark one), kept readable.
+    // The ink: the world's own (its lines on a light ground, its glow on a dark one), kept readable.
     vec3 ink = self.light ? self.ink : self.accent;
     const float lc = ugl::luma(br.color);
     const float li = ugl::luma(ink);

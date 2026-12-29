@@ -1,9 +1,9 @@
 // ORBITAL STATION's drops (see drops.hpp): the cameras of the three moves, what each draws.
-#include "universes/orbital/drops.hpp"
+#include "worlds/orbital/drops.hpp"
 
-#include "universes/orbital/builder.hpp"
-#include "universes/orbital/drop_shaders.hpp"
-#include "universes/orbital/shaders.hpp"
+#include "worlds/orbital/builder.hpp"
+#include "worlds/orbital/drop_shaders.hpp"
+#include "worlds/orbital/shaders.hpp"
 
 using namespace orbital;
 using ugl::set1f;
@@ -31,7 +31,7 @@ static void instances(GLuint& vbo, const std::vector<float>& in, int n) {
 }
 } // namespace
 
-void OrbitalUniverse::Drop::init() {
+void OrbitalWorld::Drop::init() {
     namespace ds = orbital_drop_shaders;
     // (the noise from the planet's baked lattice)
     const std::string head = std::string("#define NOISE3_TEX\n#define NOISE3_N 128.0\n") + orbital_shaders::COMMON_GLSL;
@@ -47,7 +47,7 @@ void OrbitalUniverse::Drop::init() {
 }
 
 // The boulders: a ball (an icosahedron, cut finer for the big ones), thrown over their field once.
-void OrbitalUniverse::Drop::makeIce(int m) {
+void OrbitalWorld::Drop::makeIce(int m) {
     const float g = 1.618034f;
     const vec3 V[12] = {{-1, g, 0}, {1, g, 0}, {-1, -g, 0}, {1, -g, 0}, {0, -1, g}, {0, 1, g}, {0, -1, -g}, {0, 1, -g}, {g, 0, -1}, {g, 0, 1}, {-g, 0, -1}, {-g, 0, 1}};
     const int F[20][3] = {{0, 11, 5}, {0, 5, 1}, {0, 1, 7}, {0, 7, 10}, {0, 10, 11}, {1, 5, 9}, {5, 11, 4}, {11, 10, 2}, {10, 7, 6}, {7, 1, 8},
@@ -83,7 +83,7 @@ void OrbitalUniverse::Drop::makeIce(int m) {
     instances(iceInst[m], in, 2);
 }
 
-void OrbitalUniverse::Drop::update(bool drop, const MusicState& m, bool playing, float step, bool planetScale) {
+void OrbitalWorld::Drop::update(bool drop, const MusicState& m, bool playing, float step, bool planetScale) {
     dt = step;
     if (dt <= 0.f) return;
     if (drop && !on) {
@@ -173,7 +173,7 @@ void turnTo(vec3& l, vec3& r, vec3& u, const vec3& l1, const vec3& r1, const vec
 } // namespace
 
 // The drop's camera and lights for this frame, from the station's camera (updateCamera has set it).
-void OrbitalUniverse::dropCamera() {
+void OrbitalWorld::dropCamera() {
     Drop& T = *drop_;
     const float s = T.s;
     const vec3 E0 = eye_ - EARTH_C, L0 = look_, R0 = camR_, U0 = camU_;
@@ -293,7 +293,7 @@ void OrbitalUniverse::dropCamera() {
 }
 
 // The station's camera turned to look along fw, the station framed as it was (k: how far the framing has followed).
-void OrbitalUniverse::swing(const vec3& fw, const vec3& r, const vec3& u, float k) {
+void OrbitalWorld::swing(const vec3& fw, const vec3& r, const vec3& u, float k) {
     float need0 = 1e-3f, need1 = 1e-3f;
     const float lr = lerpf(0.2f, 0.97f, smoothstepf(std::log(250.f), std::log(5000.f), std::log(std::max(camF_, 1.f))));
     const vec3 r1 = camR_, u1 = normalize(cross(camR_, vec3(0, -1, 0) * 0.94f + cross(vec3(0, 1, 0), camR_) * 0.34f));
@@ -326,7 +326,7 @@ void OrbitalUniverse::swing(const vec3& fw, const vec3& r, const vec3& u, float 
 }
 
 // Where a thing far off (the Moon) shows from the station: the sky's camera laid on the station's.
-vec3 OrbitalUniverse::dropPlace(const vec3& p) const {
+vec3 OrbitalWorld::dropPlace(const vec3& p) const {
     if (drop_->s <= 0.f || drop_->whole) return p;
     const Drop::Cam& c = drop_->cam;
     const vec3 d = p - EARTH_C - c.E;
@@ -334,7 +334,7 @@ vec3 OrbitalUniverse::dropPlace(const vec3& p) const {
 }
 
 // Over the sky, on the planet (premultiplied; the stars' share, in alpha, hidden behind it).
-void OrbitalUniverse::dropSky(float world) {
+void OrbitalWorld::dropSky(float world) {
     Drop& T = *drop_;
     const GLuint p = T.which == Drop::ICE_RINGS ? T.progSheet : T.which == Drop::EYE_OF_THE_STORM ? T.progStorm : T.progDawn;
     if (T.s <= 0.f || world <= 0.f) return;
@@ -414,14 +414,14 @@ void OrbitalUniverse::dropSky(float world) {
 }
 
 // The ice: blue white, rose at dawn, copper by the red planet; the light on it.
-vec3 OrbitalUniverse::iceTone() const { return pal_.planetType > 0.5f ? vec3(1.f, 0.70f, 0.50f) : variant_ == 1 ? vec3(0.86f, 0.86f, 1.f) : vec3(0.68f, 0.86f, 1.f); }
-vec3 OrbitalUniverse::iceLight() const {
+vec3 OrbitalWorld::iceTone() const { return pal_.planetType > 0.5f ? vec3(1.f, 0.70f, 0.50f) : variant_ == 1 ? vec3(0.86f, 0.86f, 1.f) : vec3(0.68f, 0.86f, 1.f); }
+vec3 OrbitalWorld::iceLight() const {
     if (pal_.keyMoon > 0.5f) return vec3(0.62f, 0.74f, 0.95f);
     return variant_ == 1 ? vec3(1.62f, 1.18f, 1.10f) : pal_.keyC * 0.75f;
 }
 
 // The rings' boulders round the station (depth tested with it).
-void OrbitalUniverse::dropSolids(float world) {
+void OrbitalWorld::dropSolids(float world) {
     Drop& T = *drop_;
     if (T.which != 1 || T.s <= 0.f || world <= 0.f) return;
     const GLuint p = T.progIce;
@@ -456,7 +456,7 @@ void OrbitalUniverse::dropSolids(float world) {
 }
 
 // Seen from right above (EYE OF THE STORM), what comes in from over the station would pass before the eye: gone there.
-float OrbitalUniverse::dropNear(const vec3& at) const {
+float OrbitalWorld::dropNear(const vec3& at) const {
     if (drop_->which != Drop::EYE_OF_THE_STORM || drop_->s <= 0.f || drop_->whole) return 1.f;
     const float z = dot(at - eye_, look_) / std::max(length(camA_ - eye_), 1.f);
     return lerpf(1.f, smoothstepf(0.62f, 0.85f, z), smoothstepf(0.f, 0.5f, drop_->s));

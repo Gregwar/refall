@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universes/topography/topography.hpp"
+#include "worlds/topography/topography.hpp"
 
 namespace topography_sheets {
 
@@ -147,7 +147,7 @@ void main() {
 class TopographySheets {
 public:
     struct In {
-        const TopographyUniverse::Palette& pal;
+        const TopographyWorld::Palette& pal;
         GLuint field;
         vec4 grid;
         vec2 viewC, viewH;

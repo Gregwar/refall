@@ -4,7 +4,7 @@
 // city, and none of them ever stands in the camera's way. Every polygon carries the distances to its own edges, so
 // the shader can draw its outline as a fine line of light (the ribs and strakes of the hull, the courses of the
 // pyramid, the columns' flutes, the dome's grid).
-#include "universes/sonar/scene.hpp"
+#include "worlds/sonar/scene.hpp"
 
 #include <cmath>
 

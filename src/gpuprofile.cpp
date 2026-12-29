@@ -16,7 +16,7 @@
 
 // Every draw, blit, clear and mipmap generation timed on the GPU (GL_TIME_ELAPSED around each), the times summed by
 // the program drawing (its name from ugl::program), printed every REFALL_GPU_PROFILE frames. The glad function
-// pointers are swapped for wrappers: no universe changes. The timing serializes the GPU a little: the sums are what
+// pointers are swapped for wrappers: no world changes. The timing serializes the GPU a little: the sums are what
 // each pass costs, the frame's total a little more than without.
 namespace {
 

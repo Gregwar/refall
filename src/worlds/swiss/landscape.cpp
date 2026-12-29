@@ -1,5 +1,5 @@
-// SWISS POSTER's country and its railway: see world.hpp.
-#include "universes/swiss/world.hpp"
+// SWISS POSTER's country and its railway: see landscape.hpp.
+#include "worlds/swiss/landscape.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -388,7 +388,7 @@ void stand(Mesh& m) { m.at = vec3(0.f); m.yaw = 0.f; m.scale = 1.f; }
 // ---- The line's works: its bed, its viaducts, its tunnels' mouths and insides.
 vec3 sideOf(const vec3& f) { return normalize(cross(f, vec3(0, 1, 0))); } // (to the right of the way it goes)
 
-void works(World& w) {
+void works(Landscape& w) {
     Mesh& m = w.built;
     stand(m);
     const Track& t = w.track;
@@ -539,7 +539,7 @@ void works(World& w) {
 }
 
 // ---- What is drawn many times (each along x, its foot at the origin).
-void toys(World& w) {
+void toys(Landscape& w) {
     { // a fir: three tiers
         Mesh& m = w.fir;
         m.cls = C_TREES;
@@ -668,7 +668,7 @@ float mouth(const Track& t, int k, float x, float z, float& in, float& across) {
     return o.y;
 }
 
-void land(World& w) {
+void land(Landscape& w) {
     // the line cut into the ground, where it is not on a viaduct
     const Track& t = w.track;
     std::vector<float> near(GW * GH, 1e9f), ty(GW * GH, 0.f);
@@ -762,7 +762,7 @@ void land(World& w) {
     }
 }
 
-void settle(World& w) {
+void settle(Landscape& w) {
     Mesh& m = w.built;
     auto on = [&](float x, float z) { return vec3(x, w.ground(x, z), z); };
     m.cls = C_BUILT;
@@ -893,8 +893,8 @@ void cloud(Mesh& m, float az, float dist, float y, float s, float flat, int seed
     }
 }
 
-World make() {
-    World w;
+Landscape make() {
+    Landscape w;
     w.hill = HILL;
     layTrack(w.track);
     land(w);
@@ -912,9 +912,9 @@ World make() {
 
 } // namespace
 
-float World::ground(float x, float z) const { return gridAt(grid, x, z); }
+float Landscape::ground(float x, float z) const { return gridAt(grid, x, z); }
 
-bool World::hides(const vec3& eye, const vec3& at) const {
+bool Landscape::hides(const vec3& eye, const vec3& at) const {
     for (int k = 1; k < 60; k++) {
         const vec3 p = lerp(at, eye, k / 60.f);
         if (k * length(eye - at) > 60.f * 2.f && ground(p.x, p.z) > p.y) return true;
@@ -922,9 +922,9 @@ bool World::hides(const vec3& eye, const vec3& at) const {
     return false;
 }
 
-const World& world() {
-    static const World w = [] {
-        World o = make();
+const Landscape& landscape() {
+    static const Landscape w = [] {
+        Landscape o = make();
         Rng r(5);
         for (int k = 0; k < 11; k++) cloud(o.clouds, TAU * (k + r.range(0.2f, 0.8f)) / 11.f, r.range(250.f, 300.f), r.range(74.f, 128.f), r.range(8.f, 14.f), 1.f, k);
         for (int k = 0; k < 9; k++) cloud(o.clouds, TAU * (k + r.range(0.2f, 0.8f)) / 9.f, r.range(170.f, 215.f), r.range(56.f, 82.f), r.range(5.f, 8.f), 0.55f, 40 + k);

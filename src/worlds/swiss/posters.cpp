@@ -1,4 +1,4 @@
-#include "universes/swiss/posters.hpp"
+#include "worlds/swiss/posters.hpp"
 
 namespace swiss {
 

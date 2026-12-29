@@ -5,7 +5,7 @@
 
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
 // How the ocean is seen and what it does: as the drops change it (drops.cpp).
 struct OceanScene {
@@ -21,9 +21,9 @@ struct OceanScene {
     float sunK = 0.f;
 };
 
-class SkyOceanUniverse : public Universe {
+class SkyOceanWorld : public World {
 public:
-    ~SkyOceanUniverse() override;
+    ~SkyOceanWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;

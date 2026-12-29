@@ -8,10 +8,10 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universes/brutalist/brutalist.hpp"
-#include "universes/brutalist/world.hpp"
+#include "worlds/brutalist/brutalist.hpp"
+#include "worlds/brutalist/scene.hpp"
 
-using namespace brutalist_world;
+using namespace brutalist_scene;
 
 namespace {
 
@@ -64,7 +64,7 @@ float pierAt(float beat, int col, int row) {
 } // namespace
 
 // The drop's own clock: beats since the hit; `dropOut_` 1 in the drop, down to 0 as everything goes back to its place.
-void BrutalistUniverse::stepDrop(bool isDrop, float dt) {
+void BrutalistWorld::stepDrop(bool isDrop, float dt) {
     if (isDrop && !dropWas_) {
         dropBeat0_ = std::round(beat_);
         // one, then the other; the song tells which comes first
@@ -79,18 +79,18 @@ void BrutalistUniverse::stepDrop(bool isDrop, float dt) {
 }
 
 // (what stands behind the HUD changes at once: the letters follow it at once)
-HudInk BrutalistUniverse::hudInk(const HudText& h) {
-    HudInk k = Universe::hudInk(h);
+HudInk BrutalistWorld::hudInk(const HudText& h) {
+    HudInk k = World::hudInk(h);
     k.quick = dropOut_ > 0.f;
     return k;
 }
 
-float BrutalistUniverse::moduleOut(const Module& m) const {
+float BrutalistWorld::moduleOut(const Module& m) const {
     // (far off, and few of them at first: they come out twice as far)
     return drawers_ > 0.f ? 25.f * drawers_ * drawerAt(std::max(0.f, beat_ - dropBeat0_), m.col, m.level + 1) : 0.f;
 }
 
-void BrutalistUniverse::dropBoxes(std::vector<Box>& out) {
+void BrutalistWorld::dropBoxes(std::vector<Box>& out) {
     if (dropOut_ <= 0.f || dropKind_ != MONOLITHS) return;
     const float b = std::max(0.f, beat_ - dropBeat0_), k = smoothstepf(0.f, 1.f, dropOut_);
     for (int side = -1; side <= 1; side += 2)

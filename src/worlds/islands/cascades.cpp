@@ -3,14 +3,14 @@
 #include <algorithm>
 #include <cmath>
 
-#include "universes/islands/islands.hpp"
-#include "universes/islands/shaders.hpp"
+#include "worlds/islands/islands.hpp"
+#include "worlds/islands/shaders.hpp"
 
-void IslandsUniverse::foamPuff(const vec3& p, float r, float dense, float seed) {
+void IslandsWorld::foamPuff(const vec3& p, float r, float dense, float seed) {
     if (r > 0.02f) foam_.push_back({p - eye_, r, dense, seed});
 }
 
-void IslandsUniverse::buildCascades() {
+void IslandsWorld::buildCascades() {
     falls_.clear();
     foam_.clear();
     const float reach = gfx::effectsLow() ? 1800.f : 3200.f;
@@ -60,7 +60,7 @@ void IslandsUniverse::buildCascades() {
     }
 }
 
-void IslandsUniverse::drawCascades() {
+void IslandsWorld::drawCascades() {
     using ugl::set1f;
     using ugl::set3f;
     using ugl::setMat;

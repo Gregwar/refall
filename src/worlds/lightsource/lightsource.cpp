@@ -19,7 +19,7 @@
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane (like PRISM); the sky is
 // seen in perspective through that same plane, so the well never moves in it.
-#include "universes/lightsource/lightsource.hpp"
+#include "worlds/lightsource/lightsource.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -27,14 +27,14 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/lightsource/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/lightsource/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Sora, SIL Open Font License, see OFL-Sora.txt.
 const unsigned char FONT_SORA[] = {
-#include "universes/lightsource/Sora.ttf.inc"
+#include "worlds/lightsource/Sora.ttf.inc"
 };
 
 namespace shaders = lightsource_shaders;
@@ -105,7 +105,7 @@ float burnDelay(int x) { return std::fabs(x - 4.5f) * 0.008f; }
 // Setup
 // =====================================================================================================
 
-bool LightsourceUniverse::init(int width, int height) {
+bool LightsourceWorld::init(int width, int height) {
     progLight_ = compile(ugl::FULLSCREEN_VS, shaders::LIGHT_FS, "lightsource light");
     progScene_ = compile(ugl::FULLSCREEN_VS, shaders::SCENE_FS, "lightsource scene");
     progBlock_ = compile(shaders::BLOCK_VS, shaders::BLOCK_FS, "lightsource block");
@@ -150,7 +150,7 @@ bool LightsourceUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void LightsourceUniverse::resize(int width, int height) {
+void LightsourceWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -187,7 +187,7 @@ void LightsourceUniverse::resize(int width, int height) {
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
 }
 
-LightsourceUniverse::~LightsourceUniverse() {
+LightsourceWorld::~LightsourceWorld() {
     sceneT_.destroy();
     if (lightFbo_) glDeleteFramebuffers(1, &lightFbo_);
     if (lightTex_) glDeleteTextures(1, &lightTex_);
@@ -202,7 +202,7 @@ LightsourceUniverse::~LightsourceUniverse() {
 // Song, level
 // =====================================================================================================
 
-void LightsourceUniverse::setSong(const SongLook& t, float seconds) {
+void LightsourceWorld::setSong(const SongLook& t, float seconds) {
     if (t.variant >= 0) variant_ = t.variant % VARIANT_COUNT;
     else {
         // warm songs (major, bright) get the tungsten or the candle, night songs the neon or the silver
@@ -218,7 +218,7 @@ void LightsourceUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void LightsourceUniverse::setLevel(int level, float, float seconds, float impact) {
+void LightsourceWorld::setLevel(int level, float, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     if (level < 2) inDrop_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -238,7 +238,7 @@ void LightsourceUniverse::setLevel(int level, float, float seconds, float impact
     lvDur_ = std::clamp(seconds, rising ? 0.8f + 0.8f * (1.f - impact) : 2.5f, 6.f);
 }
 
-void LightsourceUniverse::drop(float strength) {
+void LightsourceWorld::drop(float strength) {
     if (level_ >= 2) inDrop_ = true;
     if (open_ > 0.6f) wave_ = 2.f; // (already in one: another wave of light)
     dropWait_ = 0.f;
@@ -246,14 +246,14 @@ void LightsourceUniverse::drop(float strength) {
     dropAmp_ = 0.6f + 0.4f * saturate(strength);
 }
 
-void LightsourceUniverse::refresh(float strength) {
+void LightsourceWorld::refresh(float strength) {
     // (nothing lights up on its own: a block brightening out of the blue reads as a glitch)
     (void)strength;
 }
 
-vec2 LightsourceUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 LightsourceWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints LightsourceUniverse::hints() const {
+TransitionHints LightsourceWorld::hints() const {
     const VariantDef& d = VARIANTS[variant_];
     TransitionHints h;
     h.background = ugl::toLinear(hex(d.air)) * 0.06f;
@@ -268,12 +268,12 @@ TransitionHints LightsourceUniverse::hints() const {
 // The board, the lamps
 // =====================================================================================================
 
-void LightsourceUniverse::syncBoard(const Game& g) {
+void LightsourceWorld::syncBoard(const Game& g) {
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             if (g.cell(x, y).type < 0) ids_[y][x] = 0;
         }
-    // cells of unknown origin (a board filled for a review, a stack inherited from another universe): grouped into
+    // cells of unknown origin (a board filled for a review, a stack inherited from another world): grouped into
     // pieces of at most four cells of one color, so that they light like pieces
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -298,7 +298,7 @@ void LightsourceUniverse::syncBoard(const Game& g) {
 }
 
 // The rows shown this frame: the game's own, or for a clear's first instants the board as it was before it.
-void LightsourceUniverse::showRows(const Game& g) {
+void LightsourceWorld::showRows(const Game& g) {
     held_ = goneT_ < GONE_FADE && !g.over();
     int r = Game::H - 1;
     for (int d = Game::H - 1; d >= 0 && held_; d--) {
@@ -316,7 +316,7 @@ void LightsourceUniverse::showRows(const Game& g) {
 }
 
 // The stack's pieces and, in a drop, how much each one shines.
-void LightsourceUniverse::buildPieces(const Game& g, float dropK) {
+void LightsourceWorld::buildPieces(const Game& g, float dropK) {
     pieces_.clear();
     for (int y = Game::HIDDEN; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -356,13 +356,13 @@ void LightsourceUniverse::buildPieces(const Game& g, float dropK) {
     }
 }
 
-float LightsourceUniverse::pieceLevel(int id) const {
+float LightsourceWorld::pieceLevel(int id) const {
     for (const PieceInfo& q : pieces_)
         if (q.id == id) return q.level;
     return 0.f;
 }
 
-void LightsourceUniverse::collapseRows(const bool cleared[Game::H]) {
+void LightsourceWorld::collapseRows(const bool cleared[Game::H]) {
     int ni[Game::H][Game::W];
     float nl[Game::H][Game::W];
     for (int y = 0; y < Game::H; y++)
@@ -378,7 +378,7 @@ void LightsourceUniverse::collapseRows(const bool cleared[Game::H]) {
 }
 
 // A lamp's intensity: the impact's small flare, the steady light (slowly tiring), a smooth fade.
-float LightsourceUniverse::lampLevel(const Lamp& l) const {
+float LightsourceWorld::lampLevel(const Lamp& l) const {
     const float a = l.age;
     // it takes over the falling piece's light exactly (no flash on the lock), slowly tiring
     if (a < l.hold) return l.power * (1.f - 0.14f * a / std::max(0.1f, l.hold));
@@ -388,11 +388,11 @@ float LightsourceUniverse::lampLevel(const Lamp& l) const {
     // (0.86: where the steady light ends)
 }
 
-bool LightsourceUniverse::lampAlive(const Lamp& l) const {
+bool LightsourceWorld::lampAlive(const Lamp& l) const {
     return l.age < l.hold + FADE;
 }
 
-void LightsourceUniverse::onEvent(const GameEvent& ev, const Game& g) {
+void LightsourceWorld::onEvent(const GameEvent& ev, const Game& g) {
     switch (ev.type) {
     case GameEvent::HardDrop:
         hardPending_ = true;
@@ -519,7 +519,7 @@ void LightsourceUniverse::onEvent(const GameEvent& ev, const Game& g) {
 // =====================================================================================================
 
 // The light a piece's lamp throws: the variant's light, tinted by the piece; the drop's light, slow motion's cold.
-vec3 LightsourceUniverse::lightOf(int type) const {
+vec3 LightsourceWorld::lightOf(int type) const {
     vec3 p = pieceCol(type);
     p = p * (1.f / std::max(0.05f, std::max(p.x, std::max(p.y, p.z))));
     vec3 c = lerp(light_, p, tintK_);
@@ -529,7 +529,7 @@ vec3 LightsourceUniverse::lightOf(int type) const {
 }
 
 // A lamp's face: the piece's own color (the pieces stay apart), a little of the light's.
-vec3 LightsourceUniverse::emitOf(int type) const {
+vec3 LightsourceWorld::emitOf(int type) const {
     vec3 p = pieceCol(type);
     p = p * (1.f / std::max(0.05f, std::max(p.x, std::max(p.y, p.z))));
     vec3 c = lerp(p, lightOf(type) * (1.f / 0.6f) * 0.75f, 0.3f);
@@ -538,9 +538,9 @@ vec3 LightsourceUniverse::emitOf(int type) const {
     return c * (0.5f / std::max(0.05f, lum(c)) * lerpf(1.f, SHADE[t], 0.5f));
 }
 
-vec3 LightsourceUniverse::pieceCol(int type) const { return piece_[type < 0 ? 0 : type > 6 ? 6 : type]; }
+vec3 LightsourceWorld::pieceCol(int type) const { return piece_[type < 0 ? 0 : type > 6 ? 6 : type]; }
 
-void LightsourceUniverse::buildRows(const Game& g) {
+void LightsourceWorld::buildRows(const Game& g) {
     rowMin_ = Game::H;
     for (int r = 0; r < Game::H; r++) {
         int m = 0;
@@ -570,7 +570,7 @@ void LightsourceUniverse::buildRows(const Game& g) {
     ugl::texSub(Game::W, Game::H, GL_RGBA_INTEGER, GL_INT, own_);
 }
 
-void LightsourceUniverse::setRowUniforms(GLuint prog) {
+void LightsourceWorld::setRowUniforms(GLuint prog) {
     glUniform1fv(ugl::U(prog, "uRowY"), Game::H, rowY_);
     glUniform1iv(ugl::U(prog, "uRowMask"), Game::H, rowMask_);
     glUniform1fv(ugl::U(prog, "uRowT"), Game::H, rowT_);
@@ -582,7 +582,7 @@ void LightsourceUniverse::setRowUniforms(GLuint prog) {
 // The play: blocks, ghost, previews
 // =====================================================================================================
 
-void LightsourceUniverse::block(vec2 pos, float scale, const vec3& alb, float kind, const vec3& em, int conn, float alpha,
+void LightsourceWorld::block(vec2 pos, float scale, const vec3& alb, float kind, const vec3& em, int conn, float alpha,
                                 float seed, float burnT, float hot) {
     if (alpha <= 0.003f) return;
     blocks_.push_back({{pos.x, pos.y, scale, alpha}, {alb.x, alb.y, alb.z, kind}, {em.x, em.y, em.z, (float)conn}, {seed, burnT, hot, 0.f}});
@@ -590,7 +590,7 @@ void LightsourceUniverse::block(vec2 pos, float scale, const vec3& alb, float ki
 
 // A cell's neighbors inside its piece: left 1, right 2, up 4, down 8, and the diagonals up-left 16, up-right 32,
 // down-left 64, down-right 128 (game rows: up is y - 1).
-int LightsourceUniverse::connMask(int cc[4][2], int i) {
+int LightsourceWorld::connMask(int cc[4][2], int i) {
     int conn = 0;
     for (int j = 0; j < 4; j++) {
         if (j == i) continue;
@@ -607,7 +607,7 @@ int LightsourceUniverse::connMask(int cc[4][2], int i) {
     return conn;
 }
 
-void LightsourceUniverse::buildBlocks(const Game& g, float ember) {
+void LightsourceWorld::buildBlocks(const Game& g, float ember) {
     // the lamps' levels by lock id
     auto lampOf = [&](int id) -> const Lamp* {
         if (id <= 0) return nullptr;
@@ -753,7 +753,7 @@ void LightsourceUniverse::buildBlocks(const Game& g, float ember) {
 // =====================================================================================================
 
 // The HUD's panels (its lettering: hudLine, the host letters it).
-void LightsourceUniverse::drawHud(const std::vector<HudRect>& panels, float mul) {
+void LightsourceWorld::drawHud(const std::vector<HudRect>& panels, float mul) {
     if (panels.empty()) return;
     const float bridge = saturate(bridge_.amount);
     const vec3 acc = lerp(accent_, bridge_.ink, bridge) * mul;
@@ -774,8 +774,8 @@ void LightsourceUniverse::drawHud(const std::vector<HudRect>& panels, float mul)
 
 // The HUD in LIGHTSOURCE's typography, lettered by the host (text.hpp): Sora, small widely tracked capitals for the
 // labels, the numbers plain and pale, each line on a soft shadow of the night's dark (it reads over a lit
-// cloud); the section, the notices and the universe's name in the variant's light.
-void LightsourceUniverse::hudLine(const HudText& h, text::Line& out) {
+// cloud); the section, the notices and the world's name in the variant's light.
+void LightsourceWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* sora = text::font(FONT_SORA);
     const float bridge = saturate(bridge_.amount);
     const vec3 ink = ugl::toSrgb(lerp(text_, bridge_.ink, bridge) * hudMul_);
@@ -791,10 +791,10 @@ void LightsourceUniverse::hudLine(const HudText& h, text::Line& out) {
         bias = b;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         // the name in the accent, the variant smaller and quieter after it
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 0.86f, tr = base * 0.36f, vsz = base * 0.66f, vtr = base * 0.28f;
         const float a = saturate(0.35f + h.alpha * 1.6f);
         put(name, sz, tr, 0.f, acc, a, 0.03f);
@@ -832,7 +832,7 @@ void LightsourceUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void LightsourceUniverse::drawInst(const std::vector<Inst>& v) {
+void LightsourceWorld::drawInst(const std::vector<Inst>& v) {
     if (v.empty()) return;
     glBindVertexArray(instVao_);
     glBindBuffer(GL_ARRAY_BUFFER, instVbo_);
@@ -840,7 +840,7 @@ void LightsourceUniverse::drawInst(const std::vector<Inst>& v) {
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)v.size());
 }
 
-void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
+void LightsourceWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1247,7 +1247,7 @@ void LightsourceUniverse::render(const Frame& f, GLuint fbo) {
 // =====================================================================================================
 
 // A lamp's hue: the piece's own, deeper than on its face, the same light whatever the hue.
-vec3 LightsourceUniverse::lampHue(int type) const {
+vec3 LightsourceWorld::lampHue(int type) const {
     vec3 c = pieceCol(type);
     c = c * (1.f / std::max(0.05f, std::max(c.x, std::max(c.y, c.z))));
     const float deep = c.x >= c.z ? 1.25f : 1.7f; // (an amber as deep as a blue would be a red)
@@ -1255,7 +1255,7 @@ vec3 LightsourceUniverse::lampHue(int type) const {
     return c * (0.5f / std::max(0.08f, lum(c)));
 }
 
-void LightsourceUniverse::stepSky(const Frame& f, float dt) {
+void LightsourceWorld::stepSky(const Frame& f, float dt) {
     const Game& g = f.game;
     const float td = f.music.toDrop;
     const float ready = !inDrop_ && td >= 0.f && td < 1.6f ? smoothstepf(1.6f, 0.f, td) : 0.f;
@@ -1301,7 +1301,7 @@ void LightsourceUniverse::stepSky(const Frame& f, float dt) {
     skySet_ = true;
 }
 
-void LightsourceUniverse::drawSky(const Frame& f) {
+void LightsourceWorld::drawSky(const Frame& f) {
     lightsource_clouds::View v;
     v.w = width_; v.h = height_;
     v.view = vec4(viewC_.x, viewC_.y, viewH_.x, viewH_.y);
@@ -1335,10 +1335,10 @@ void LightsourceUniverse::drawSky(const Frame& f) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_lightsource() {
-    static const UniverseEntry e{
+const WorldEntry& world_lightsource() {
+    static const WorldEntry e{
         "LIGHTSOURCE", "the blocks are the only light, over a sea of clouds at night",
-        [] { return std::unique_ptr<Universe>(new LightsourceUniverse()); },
+        [] { return std::unique_ptr<World>(new LightsourceWorld()); },
         // Darker songs with contrast suit it best (a light in the dark), any tempo.
         [](const SongLook& l) { return 0.7f + 0.3f * (1.f - l.brightness) + 0.2f * l.dynamics; },
         [] {

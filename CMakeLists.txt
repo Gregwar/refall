@@ -102,57 +102,62 @@ if(MSVC)
   target_compile_definitions(refallcore PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX _USE_MATH_DEFINES)
 endif()
 
-# The renderer: the host (src/renderer.*), the transitions between universes, and every universe (one folder each
-# in src/universes/, picked up automatically; the list of universes is src/universes/registry.def).
-# Universes listed in REFALL_DISABLED_UNIVERSES are not built at all: their sources and assets are skipped and their
-# line is dropped from the registry the game is compiled with (generated/universes/registry_enabled.def).
+# The renderer: the host (src/renderer.*), the transitions between worlds, and every world (one folder each
+# in src/worlds/, picked up automatically; the list of worlds is src/worlds/registry.def).
+# Worlds listed in REFALL_DISABLED_WORLDS are not built at all: their sources and assets are skipped and their
+# line is dropped from the registry the game is compiled with (generated/worlds/registry_enabled.def).
 # An existing build directory follows changes to the default list: the cached value is replaced while it still is
 # a default (the last default seen, or, in a cache from before that was recorded, any subset of the default), and
 # kept once it was set by hand (-D...).
 set(REFALL_DEFAULT_DISABLED "cloudscape;synthwave;garden;magnets;sunprint;embroidery;sushi;ripples;starchart;stainedglass;groceries;musicbox;specimen;microscope")
 set(refall_follow_default FALSE)
-if(NOT DEFINED REFALL_DISABLED_UNIVERSES)
+if(DEFINED REFALL_DISABLED_UNIVERSES) # its former name, still taken: from a build directory of then, or a script's -D
+  set(REFALL_DISABLED_WORLDS "${REFALL_DISABLED_UNIVERSES}" CACHE STRING
+      "Worlds (folder names in src/worlds/) left out of the build, separated by ;" FORCE)
+  unset(REFALL_DISABLED_UNIVERSES CACHE)
+endif()
+if(NOT DEFINED REFALL_DISABLED_WORLDS)
   set(refall_follow_default TRUE)
 elseif(DEFINED REFALL_LAST_DEFAULT_DISABLED)
-  if("${REFALL_DISABLED_UNIVERSES}" STREQUAL "${REFALL_LAST_DEFAULT_DISABLED}")
+  if("${REFALL_DISABLED_WORLDS}" STREQUAL "${REFALL_LAST_DEFAULT_DISABLED}")
     set(refall_follow_default TRUE)
   endif()
-elseif(REFALL_DISABLED_UNIVERSES)
+elseif(REFALL_DISABLED_WORLDS)
   set(refall_follow_default TRUE)
-  foreach(id ${REFALL_DISABLED_UNIVERSES})
+  foreach(id ${REFALL_DISABLED_WORLDS})
     if(NOT id IN_LIST REFALL_DEFAULT_DISABLED)
       set(refall_follow_default FALSE)
     endif()
   endforeach()
 endif()
 if(refall_follow_default)
-  set(REFALL_DISABLED_UNIVERSES "${REFALL_DEFAULT_DISABLED}" CACHE STRING
-      "Universes (folder names in src/universes/) left out of the build, separated by ;" FORCE)
+  set(REFALL_DISABLED_WORLDS "${REFALL_DEFAULT_DISABLED}" CACHE STRING
+      "Worlds (folder names in src/worlds/) left out of the build, separated by ;" FORCE)
 endif()
-set(REFALL_LAST_DEFAULT_DISABLED "${REFALL_DEFAULT_DISABLED}" CACHE INTERNAL "The default list of disabled universes last seen")
-file(GLOB REFALL_UNIVERSE_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/universes/*/*.cpp)
-foreach(id ${REFALL_DISABLED_UNIVERSES})
-  list(FILTER REFALL_UNIVERSE_SOURCES EXCLUDE REGEX "/src/universes/${id}/")
+set(REFALL_LAST_DEFAULT_DISABLED "${REFALL_DEFAULT_DISABLED}" CACHE INTERNAL "The default list of disabled worlds last seen")
+file(GLOB REFALL_WORLD_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/worlds/*/*.cpp)
+foreach(id ${REFALL_DISABLED_WORLDS})
+  list(FILTER REFALL_WORLD_SOURCES EXCLUDE REGEX "/src/worlds/${id}/")
 endforeach()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/universes/registry.def)
-file(STRINGS ${CMAKE_SOURCE_DIR}/src/universes/registry.def REFALL_REGISTRY)
-set(REFALL_REGISTRY_OUT "// Generated from src/universes/registry.def without the disabled universes.\n")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/worlds/registry.def)
+file(STRINGS ${CMAKE_SOURCE_DIR}/src/worlds/registry.def REFALL_REGISTRY)
+set(REFALL_REGISTRY_OUT "// Generated from src/worlds/registry.def without the disabled worlds.\n")
 foreach(line IN LISTS REFALL_REGISTRY)
   set(keep TRUE)
-  foreach(id ${REFALL_DISABLED_UNIVERSES})
-    if(line MATCHES "^UNIVERSE\\(${id},")
+  foreach(id ${REFALL_DISABLED_WORLDS})
+    if(line MATCHES "^WORLD\\(${id},")
       set(keep FALSE)
     endif()
   endforeach()
-  if(keep AND line MATCHES "^UNIVERSE\\(")
+  if(keep AND line MATCHES "^WORLD\\(")
     string(APPEND REFALL_REGISTRY_OUT "${line}\n")
   endif()
 endforeach()
-file(WRITE ${CMAKE_BINARY_DIR}/generated/universes/registry_enabled.def.tmp "${REFALL_REGISTRY_OUT}")
-configure_file(${CMAKE_BINARY_DIR}/generated/universes/registry_enabled.def.tmp
-               ${CMAKE_BINARY_DIR}/generated/universes/registry_enabled.def COPYONLY)
-if(REFALL_DISABLED_UNIVERSES)
-  message(STATUS "Universes left out of the build: ${REFALL_DISABLED_UNIVERSES}")
+file(WRITE ${CMAKE_BINARY_DIR}/generated/worlds/registry_enabled.def.tmp "${REFALL_REGISTRY_OUT}")
+configure_file(${CMAKE_BINARY_DIR}/generated/worlds/registry_enabled.def.tmp
+               ${CMAKE_BINARY_DIR}/generated/worlds/registry_enabled.def COPYONLY)
+if(REFALL_DISABLED_WORLDS)
+  message(STATUS "Worlds left out of the build: ${REFALL_DISABLED_WORLDS}")
 endif()
 add_library(refallrender STATIC
   src/renderer.cpp
@@ -166,22 +171,22 @@ add_library(refallrender STATIC
   src/transitions.cpp
   src/layout.cpp
   src/ugl.cpp
-  src/worldsplit.cpp
-  src/universes/registry.cpp
-  ${REFALL_UNIVERSE_SOURCES}
+  src/scenesplit.cpp
+  src/worlds/registry.cpp
+  ${REFALL_WORLD_SOURCES}
 )
 target_link_libraries(refallrender PUBLIC refallcore glad PRIVATE qu3e)
 target_include_directories(refallrender PUBLIC src)
 
-# Universe assets: every file in src/universes/<id>/embed/ is compiled in as a byte array, included with
-# `#include "universes/<id>/<file name>.inc"` (e.g. a font: `const unsigned char TTF[] = {\n#include "..."\n};`).
-file(GLOB REFALL_UNIVERSE_EMBEDS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/universes/*/embed/*)
-foreach(id ${REFALL_DISABLED_UNIVERSES})
-  list(FILTER REFALL_UNIVERSE_EMBEDS EXCLUDE REGEX "/src/universes/${id}/")
+# World assets: every file in src/worlds/<id>/embed/ is compiled in as a byte array, included with
+# `#include "worlds/<id>/<file name>.inc"` (e.g. a font: `const unsigned char TTF[] = {\n#include "..."\n};`).
+file(GLOB REFALL_WORLD_EMBEDS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/worlds/*/embed/*)
+foreach(id ${REFALL_DISABLED_WORLDS})
+  list(FILTER REFALL_WORLD_EMBEDS EXCLUDE REGEX "/src/worlds/${id}/")
 endforeach()
-# The host's own assets (src/embed/: the title card's fonts) are included as "universes/host/<file name>.inc".
+# The host's own assets (src/embed/: the title card's fonts) are included as "worlds/host/<file name>.inc".
 file(GLOB REFALL_HOST_EMBEDS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/embed/*.ttf)
-foreach(f ${REFALL_UNIVERSE_EMBEDS} ${REFALL_HOST_EMBEDS})
+foreach(f ${REFALL_WORLD_EMBEDS} ${REFALL_HOST_EMBEDS})
   get_filename_component(dir ${f} DIRECTORY)
   get_filename_component(dir ${dir} DIRECTORY)
   get_filename_component(id ${dir} NAME)
@@ -192,23 +197,23 @@ foreach(f ${REFALL_UNIVERSE_EMBEDS} ${REFALL_HOST_EMBEDS})
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${f})
   file(READ ${f} hex HEX)
   string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," arr "${hex}")
-  file(WRITE ${CMAKE_BINARY_DIR}/generated/universes/${id}/${name}.inc.tmp "${arr}\n")
-  configure_file(${CMAKE_BINARY_DIR}/generated/universes/${id}/${name}.inc.tmp
-                 ${CMAKE_BINARY_DIR}/generated/universes/${id}/${name}.inc COPYONLY)
+  file(WRITE ${CMAKE_BINARY_DIR}/generated/worlds/${id}/${name}.inc.tmp "${arr}\n")
+  configure_file(${CMAKE_BINARY_DIR}/generated/worlds/${id}/${name}.inc.tmp
+                 ${CMAKE_BINARY_DIR}/generated/worlds/${id}/${name}.inc COPYONLY)
 endforeach()
 target_include_directories(refallrender PRIVATE ${CMAKE_BINARY_DIR}/generated)
-# When each universe last changed (its last commit, or its files' time when it has local changes), refreshed at
-# every build: the list printed for an unknown universe shows the newest last.
-set(REFALL_UNIVERSE_DATES ${CMAKE_BINARY_DIR}/generated/universes/universe_dates.def)
-add_custom_target(universe_dates
-  COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${REFALL_UNIVERSE_DATES}
-          -P ${CMAKE_SOURCE_DIR}/tools/universe_dates.cmake
-  BYPRODUCTS ${REFALL_UNIVERSE_DATES}
-  COMMENT "Universe dates")
-add_dependencies(refallrender universe_dates)
+# When each world last changed (its last commit, or its files' time when it has local changes), refreshed at
+# every build: the list printed for an unknown world shows the newest last.
+set(REFALL_WORLD_DATES ${CMAKE_BINARY_DIR}/generated/worlds/world_dates.def)
+add_custom_target(world_dates
+  COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${REFALL_WORLD_DATES}
+          -P ${CMAKE_SOURCE_DIR}/tools/world_dates.cmake
+  BYPRODUCTS ${REFALL_WORLD_DATES}
+  COMMENT "World dates")
+add_dependencies(refallrender world_dates)
 
 # The game, and refall-voyage-viewer: the same program started on a campaign's review (its songs in their
-# universes, the computer playing, an overlay to go from song to song; REFALL_VOYAGE_VIEWER).
+# worlds, the computer playing, an overlay to go from song to song; REFALL_VOYAGE_VIEWER).
 set(REFALL_GAME_SOURCES
   src/main.cpp
   src/game.cpp

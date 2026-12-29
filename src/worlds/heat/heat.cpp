@@ -35,7 +35,7 @@
 // and a semi-Lagrangian step a frame); two full-screen passes and a quarter-resolution blur (~0.5 ms at 1080p).
 //
 // Layout contract: a flat orthographic view at the reference camera's scale on the board plane.
-#include "universes/heat/heat.hpp"
+#include "worlds/heat/heat.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -44,14 +44,14 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/heat/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/heat/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
 // Noto Sans Mono (a subset), SIL Open Font License, see OFL-NotoSansMono.txt.
 const unsigned char FONT_TTF[] = {
-#include "universes/heat/NotoSansMono-Regular.ttf.inc"
+#include "worlds/heat/NotoSansMono-Regular.ttf.inc"
 };
 
 namespace shaders = heat_shaders;
@@ -125,7 +125,7 @@ vec2 lavaAt(int id, int x, int y, int x0, int y0) {
 // Setup
 // =====================================================================================================
 
-bool HeatUniverse::init(int width, int height) {
+bool HeatWorld::init(int width, int height) {
     progBg_ = ugl::program(ugl::FULLSCREEN_VS, shaders::BG_FS, "heat room");
     progCell_ = ugl::program(shaders::CELL_VS, shaders::CELL_FS, "heat cell");
     progMap_ = ugl::program(ugl::FULLSCREEN_VS, shaders::MAP_FS, "heat map");
@@ -178,7 +178,7 @@ bool HeatUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void HeatUniverse::resize(int width, int height) {
+void HeatWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -194,7 +194,7 @@ void HeatUniverse::resize(int width, int height) {
     buildAir();
 }
 
-HeatUniverse::~HeatUniverse() {
+HeatWorld::~HeatWorld() {
     tube_.destroy();
     tempT_.destroy();
     glowA_.destroy();
@@ -206,7 +206,7 @@ HeatUniverse::~HeatUniverse() {
         if (t) glDeleteTextures(1, &t);
 }
 
-void HeatUniverse::buildLuts() {
+void HeatWorld::buildLuts() {
     const VariantDef& v = VARIANTS[variant_];
     const Colormap& m = MAPS[v.map];
     std::vector<unsigned char> px(256 * 3);
@@ -226,7 +226,7 @@ void HeatUniverse::buildLuts() {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 }
 
-vec3 HeatUniverse::lutAt(float t) const {
+vec3 HeatWorld::lutAt(float t) const {
     const int i = std::clamp((int)std::lround(saturate(t) * 255.f), 0, 255);
     return {lut_[i][0], lut_[i][1], lut_[i][2]};
 }
@@ -235,7 +235,7 @@ vec3 HeatUniverse::lutAt(float t) const {
 // The air
 // =====================================================================================================
 
-void HeatUniverse::buildAir() {
+void HeatWorld::buildAir() {
     ax0_ = viewC_.x - viewH_.x - 1.f;
     ay0_ = viewC_.y - viewH_.y - 1.f;
     aw_ = (int)std::ceil((2.f * viewH_.x + 2.f) / as_) + 1;
@@ -244,7 +244,7 @@ void HeatUniverse::buildAir() {
     airTmp_.assign(air_.size(), 0.f);
 }
 
-void HeatUniverse::splatAir(float x, float y, float r, float amt) {
+void HeatWorld::splatAir(float x, float y, float r, float amt) {
     if (aw_ <= 0 || amt == 0.f) return;
     const float gx = (x - ax0_) / as_, gy = (y - ay0_) / as_;
     if (r <= as_) {
@@ -275,7 +275,7 @@ void HeatUniverse::splatAir(float x, float y, float r, float amt) {
     }
 }
 
-void HeatUniverse::updateAir(const Game& g, float dt) {
+void HeatWorld::updateAir(const Game& g, float dt) {
     if (dt <= 0.f || aw_ <= 0) return;
     airT_ += dt;
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
@@ -358,7 +358,7 @@ void HeatUniverse::updateAir(const Game& g, float dt) {
 }
 
 // Far away: two or three soft warm shapes in the margins, clear of the HUD columns.
-void HeatUniverse::placeBlobs() {
+void HeatWorld::placeBlobs() {
     blobs_.clear();
     Rng r(seed_ ^ 0xB10Bull);
     const float side = r.chance(0.5f) ? -1.f : 1.f;
@@ -373,8 +373,8 @@ void HeatUniverse::placeBlobs() {
 // =====================================================================================================
 
 // Keeps the heat map and the piece ids in step with the board; when the board was changed behind our back (a new
-// universe mid-game, a test board), the unknown cells get a plausible history: warmer toward the top.
-void HeatUniverse::syncCells(const Game& g) {
+// world mid-game, a test board), the unknown cells get a plausible history: warmer toward the top.
+void HeatWorld::syncCells(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -421,7 +421,7 @@ void HeatUniverse::syncCells(const Game& g) {
 }
 
 // Conduction between neighbouring cells and into the walls and the floor, losses through the exposed faces.
-void HeatUniverse::conduct(const Game& g, float dt) {
+void HeatWorld::conduct(const Game& g, float dt) {
     if (dt <= 0.f) return;
     const float wm = smoothstepf(0.2f, 1.f, lv_), wp = smoothstepf(1.1f, 2.f, lv_);
     const float warm = saturate(0.5f * wm + 0.5f * wp);
@@ -475,7 +475,7 @@ void HeatUniverse::conduct(const Game& g, float dt) {
 // Song, level
 // =====================================================================================================
 
-void HeatUniverse::setSong(const SongLook& t, float seconds) {
+void HeatWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -496,7 +496,7 @@ void HeatUniverse::setSong(const SongLook& t, float seconds) {
     (void)seconds;
 }
 
-void HeatUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void HeatWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) tube_.end();
@@ -517,24 +517,24 @@ void HeatUniverse::setLevel(int level, float energy, float seconds, float impact
 }
 
 // The drop: the cave opens into a lava tube, the camera flying down it (tube.hpp).
-void HeatUniverse::drop(float strength) {
+void HeatWorld::drop(float strength) {
     (void)strength;
     tube_.hit(seed_);
 }
 
-void HeatUniverse::refresh(float strength) {
+void HeatWorld::refresh(float strength) {
     if (blobs_.empty()) return;
     Blob& b = blobs_[rng_.irange(0, (int)blobs_.size() - 1)];
     b.temp = std::max(b.temp, 0.12f + 0.12f * strength);
 }
 
-void HeatUniverse::levelUp() {
+void HeatWorld::levelUp() {
     for (auto& b : blobs_) b.temp = std::max(b.temp, 0.2f);
 }
 
-vec2 HeatUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 HeatWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints HeatUniverse::hints() const {
+TransitionHints HeatWorld::hints() const {
     TransitionHints h;
     auto L = [&](int i) { return ugl::toLinear(vec3(lut_[i][0], lut_[i][1], lut_[i][2])); };
     h.background = L(14);
@@ -549,7 +549,7 @@ TransitionHints HeatUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void HeatUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void HeatWorld::onEvent(const GameEvent& ev, const Game& game) {
     switch (ev.type) {
     case GameEvent::HardDrop:
         hardPending_ = true;
@@ -686,7 +686,7 @@ void HeatUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void HeatUniverse::buildBoard(const Game& g) {
+void HeatWorld::buildBoard(const Game& g) {
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -804,14 +804,14 @@ void HeatUniverse::buildBoard(const Game& g) {
 // Text and the overlay
 // =====================================================================================================
 
-void HeatUniverse::rect(float x0, float y0, float x1, float y1, const vec3& c, float a) {
+void HeatWorld::rect(float x0, float y0, float x1, float y1, const vec3& c, float a) {
     if (a <= 0.003f) return;
     const float q[6][6] = {{x0, y0, c.x, c.y, c.z, a}, {x1, y0, c.x, c.y, c.z, a}, {x1, y1, c.x, c.y, c.z, a},
                            {x0, y0, c.x, c.y, c.z, a}, {x1, y1, c.x, c.y, c.z, a}, {x0, y1, c.x, c.y, c.z, a}};
     for (auto& p : q) shapes_.insert(shapes_.end(), p, p + 6);
 }
 
-void HeatUniverse::flushShapes() {
+void HeatWorld::flushShapes() {
     if (shapes_.empty()) return;
     glUseProgram(progShape_);
     set2f(progShape_, "uRes", (float)width_, (float)height_);
@@ -823,7 +823,7 @@ void HeatUniverse::flushShapes() {
 }
 
 // The camera's overlay: the scale bar (the colormap and its range in degrees) on the right edge.
-void HeatUniverse::drawOverlay(float shown) {
+void HeatWorld::drawOverlay(float shown) {
     const float s = height_ / 1080.f;
     const float vis = (1.f - smoothstepf(0.3f, 0.8f, bridge_.amount)) * (1.f - 0.6f * dimT_) * shown;
     const vec3 ink(0.93f, 0.94f, 0.95f), shadow(0.f);
@@ -859,7 +859,7 @@ void HeatUniverse::drawOverlay(float shown) {
 }
 
 // The HUD in the camera's lettering: one monospace, light on a soft dark outline, labels spaced out.
-void HeatUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
+void HeatWorld::drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels) {
     if (!panels.empty()) {
         for (const HudRect& r : panels) {
             const vec3 c = r.custom ? r.color : r.accent ? lutAt(0.8f) : vec3(0.02f);
@@ -872,7 +872,7 @@ void HeatUniverse::drawHud(const std::vector<HudText>& hud, const std::vector<Hu
 
 // The lettering, by the host (text.hpp): the camera's monospace (Noto Sans Mono), light characters on a soft dark
 // outline readable over any temperature; the accent a hot reading of the palette.
-void HeatUniverse::hudLine(const HudText& h, text::Line& out) {
+void HeatWorld::hudLine(const HudText& h, text::Line& out) {
     const float s = height_ / 1080.f;
     const vec3 ink(0.93f, 0.94f, 0.95f), accent = lutAt(0.84f);
     text::Font* mono = text::font(FONT_TTF);
@@ -883,7 +883,7 @@ void HeatUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: put(text::upper(h.text), base * 0.8f, base * 0.18f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
+    case HUD_WORLD: put(text::upper(h.text), base * 0.8f, base * 0.18f, ink, 0.3f + h.alpha * 1.5f, base * 0.1f); break;
     case HUD_SECTION: put(h.text, base * 0.8f, base * 0.3f, accent, 0.25f + h.alpha * 1.7f); break;
     case HUD_TITLE: put(h.text, base * 0.95f, 0.f, ink, h.alpha * 1.3f); break;
     case HUD_INFO: put(h.text, base * 0.75f, base * 0.05f, ink, saturate(alpha * 1.2f) * 0.7f); break;
@@ -910,7 +910,7 @@ void HeatUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void HeatUniverse::render(const Frame& f, GLuint fbo) {
+void HeatWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1162,10 +1162,10 @@ void HeatUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_heat() {
-    static const UniverseEntry e{
+const WorldEntry& world_heat() {
+    static const WorldEntry e{
         "HEAT", "a thermal camera: pieces land white hot and cool down, the heat conducts and rises, the drop flies down a lava tube",
-        [] { return std::unique_ptr<Universe>(new HeatUniverse()); },
+        [] { return std::unique_ptr<World>(new HeatWorld()); },
         // Energetic, bass-heavy songs suit the heat best; it fits most songs.
         [](const SongLook& l) { return 0.75f + 0.25f * l.bassWeight + 0.2f * l.dynamics; },
         [] {

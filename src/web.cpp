@@ -60,8 +60,8 @@ EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gp
                           "padding:4px 6px;white-space:pre;pointer-events:none";
         document.body.appendChild(d);
     }
-    // the pieces, the well and the HUD (BRICKS) drawn at every frame at the canvas's resolution; the world behind them
-    // (WORLD) at its share of it (a 3D world's, scalable) and, split over n frames, whole once every n frames
+    // the pieces, the well and the HUD (BRICKS) drawn at every frame at the canvas's resolution; the scene behind them
+    // (WORLD) at its share of it (a 3D one's, scalable) and, split over n frames, whole once every n frames
     const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
     const ws = scalable ? world : 1;
     const n = Math.max(1, split);
@@ -149,9 +149,9 @@ struct SceneRes {
 };
 std::map<int, SceneRes> g_scenes;
 std::vector<double> g_levels;  // the ratios, the sharpest first
-std::vector<double> g_wlevels; // a scalable world's shares of the resolution, the sharpest first (the page at its best)
-bool g_scalable = false;       // the current scene's world scalable: its steps g_wlevels
-double g_world = 1.0;
+std::vector<double> g_wlevels; // a scalable scene's shares of the resolution, the sharpest first (the page at its best)
+bool g_scalable = false;       // the current world's scene scalable: its steps g_wlevels
+double g_sceneScale = 1.0;
 int g_level = 0, g_scene = -1000000, g_frames = 0, g_slow = 0;
 int g_lateRun = 0;             // half seconds of late frames in a row
 // a few late frames a second, never 15 % of a half second (a GPU just over the budget, its peaks late): counted over
@@ -178,15 +178,15 @@ void resetCost() {
     g_busyN = 0;
 }
 
-// The current scene's steps: a scalable world's share of the resolution first (FSR 1 upscaling it, at 60 frames a
-// second still), then that world drawn apart over 2 frames (at 30 its frames a second at the least, never over 3: its
+// The current world's steps: a scalable scene's share of the resolution first (FSR 1 upscaling it, at 60 frames a
+// second still), then that scene drawn apart over 2 frames (at 30 its frames a second at the least, never over 3: its
 // things moving there trailed behind themselves), then the page's resolution too, as a last resort
 bool g_splittable = false;
 int g_split = 1;
 int splits() { return g_splittable ? 1 : 0; }
-int worldSteps() { return g_scalable ? (int)g_wlevels.size() : 1; } // (the first: whole)
-int steps() { return worldSteps() + splits() + (int)g_levels.size() - 1; }
-bool splitStep(int level) { return level >= worldSteps() && level < worldSteps() + splits(); }
+int sceneSteps() { return g_scalable ? (int)g_wlevels.size() : 1; } // (the first: whole)
+int steps() { return sceneSteps() + splits() + (int)g_levels.size() - 1; }
+bool splitStep(int level) { return level >= sceneSteps() && level < sceneSteps() + splits(); }
 
 void applyLevel(int level, double now) {
     level = std::clamp(level, 0, steps() - 1);
@@ -197,18 +197,18 @@ void applyLevel(int level, double now) {
     g_longFrames = g_longSlow = g_longN = 0;
     g_longBusy = 0;
     g_longT = now;
-    const int nw = worldSteps();
+    const int nw = sceneSteps();
     g_split = level >= nw ? 1 + splits() : 1;
     const int page = std::max(0, level - nw - splits() + 1);
     const double want = g_levels[std::min(page, (int)g_levels.size() - 1)];
     if (want != g_page) { g_page = want; refall_set_scale(want); }
-    g_world = !g_scalable ? 1.0 : g_wlevels[std::min(level, nw - 1)];
-    if (g_scalable) std::printf("[web] world 1/%d x%.2f, resolution x%.2f (step %d of %d)\n", g_split, g_world, want, g_level + 1, steps());
-    else std::printf("[web] world 1/%d, resolution x%.2f (step %d of %d)\n", g_split, want, g_level + 1, steps());
+    g_sceneScale = !g_scalable ? 1.0 : g_wlevels[std::min(level, nw - 1)];
+    if (g_scalable) std::printf("[web] scene 1/%d x%.2f, resolution x%.2f (step %d of %d)\n", g_split, g_sceneScale, want, g_level + 1, steps());
+    else std::printf("[web] scene 1/%d, resolution x%.2f (step %d of %d)\n", g_split, want, g_level + 1, steps());
 }
 } // namespace
 
-// A discreet LOADING with a turning ring, top right, while a universe is made (its shaders compiled): a page element,
+// A discreet LOADING with a turning ring, top right, while a world is made (its shaders compiled): a page element,
 // so it shows whatever the frame (a black break too), and its ring keeps turning on the compositor while the page's
 // own thread is stalled.
 EM_JS(void, refall_loading, (int on), {
@@ -282,7 +282,7 @@ void setTouchMode(TouchMode m, bool slowReady, bool skips) {
     refall_touch_mode((int)m, slowReady ? 1 : 0, skips ? 1 : 0);
 }
 
-bool g_loading = false; // LOADING shown (a universe made, its first frames): its frames' times not counted
+bool g_loading = false; // LOADING shown (a world made, its first frames): its frames' times not counted
 void showLoading(bool on) {
     refall_loading(on ? 1 : 0);
     g_loading = on;
@@ -322,11 +322,11 @@ void adaptResolution(int scene, bool scalable, bool splittable, int song) {
     g_last = now;
     static const bool fixed = refall_fixres_wanted();
     if (fixed) return;
-    // OPTIONS > GRAPHICS > RESOLUTION forced: the screen's ratio times it, the world whole, nothing adapted
+    // OPTIONS > GRAPHICS > RESOLUTION forced: the screen's ratio times it, the scene whole, nothing adapted
     if (gfx::resolution() > 0.f) {
         const double want = g_levels[0] * gfx::resolution();
         if (want != g_page) { g_page = want; refall_set_scale(want); }
-        g_world = 1.0;
+        g_sceneScale = 1.0;
         g_split = 1;
         g_fixed = true;
         return;
@@ -336,7 +336,7 @@ void adaptResolution(int scene, bool scalable, bool splittable, int song) {
         applyLevel(g_level, now);
     }
     static int lastSong = song;
-    if (song != lastSong) { // a new song: a universe's step learned again (the same universe too)
+    if (song != lastSong) { // a new song: a world's step learned again (the same world too)
         lastSong = song;
         if (scene >= 0 && scene == g_scene) g_scene = -1000000;
     }
@@ -344,8 +344,8 @@ void adaptResolution(int scene, bool scalable, bool splittable, int song) {
         if (g_scene != -1000000) g_scenes[g_scene].level = g_level;
         g_scene = scene;
         SceneRes& sr = g_scenes[scene];
-        // a universe (a new song) starts at its best and adapts again: neither its last song's step nor the previous
-        // universe's (whose steps may not mean the same: a scalable world's share, a flat scene's page resolution);
+        // a world (a new song) starts at its best and adapts again: neither its last song's step nor the previous
+        // world's (whose steps may not mean the same: a scalable scene's share, a flat world's page resolution);
         // the menu keeps its own
         if (scene >= 0 || sr.level < 0) sr = SceneRes{0};
         resetCost();
@@ -428,11 +428,11 @@ void adaptResolution(int scene, bool scalable, bool splittable, int song) {
 
 bool strained() { return g_level >= 2 + splits(); }
 
-float worldScale() { return (float)g_world; }
+float sceneScale() { return (float)g_sceneScale; }
 
 float pageShare() { return g_page > 0 && !g_levels.empty() ? (float)(g_page / g_levels[0]) : 1.f; }
 
-int worldSplit() {
+int sceneSplit() {
     static const int forced = std::getenv("REFALL_SPLIT") ? std::atoi(std::getenv("REFALL_SPLIT")) : 0; // (testing)
     return forced > 0 ? forced : g_split;
 }
@@ -477,9 +477,9 @@ void runFrames(std::function<bool()> frame) {
         static double t0 = 0, cpu = 0, cpuMax = 0, gpu = 0;
         constexpr GLenum TIME_ELAPSED = 0x88BF, QUERY_RESULT = 0x8866, QUERY_RESULT_AVAILABLE = 0x8867, GPU_DISJOINT = 0x8FBB;
         if (timer && !q[0]) glGenQueries(4, q);
-        // (the frame's timer stops where a world's shares are timed: that frame's measure dropped)
+        // (the frame's timer stops where a scene's shares are timed: that frame's measure dropped)
         static bool running = false, partial[4] = {};
-        if (timer) wsplit::setTimers(true, [] {
+        if (timer) scenesplit::setTimers(true, [] {
             if (!running) return;
             glEndQuery(TIME_ELAPSED);
             running = false;
@@ -521,7 +521,7 @@ void runFrames(std::function<bool()> frame) {
             if (now - t0 >= 1000.0) {
                 const int step = g_levels.empty() ? 1 : g_level + 1;
                 refall_stats_show(frames * 1000.0 / (now - t0), cpu / frames, cpuMax, gpuN ? gpu / gpuN : -1.0,
-                                  g_world, g_scalable ? 1 : 0, worldSplit(), step, std::max(1, steps()));
+                                  g_sceneScale, g_scalable ? 1 : 0, sceneSplit(), step, std::max(1, steps()));
                 t0 = now;
                 frames = gpuN = 0;
                 cpu = cpuMax = gpu = 0;

@@ -1,7 +1,7 @@
-// RUINS' world as meshes (see world.hpp): the builders (boxes with chamfered edges, prisms, lofts, lathes, fluted
+// RUINS' world as meshes (see scene.hpp): the builders (boxes with chamfered edges, prisms, lofts, lathes, fluted
 // drums, trunks with buttress roots, tubes, the ground), the scene of each variant, and the restoration's
 // animation.
-#include "universes/ruins/world.hpp"
+#include "worlds/ruins/scene.hpp"
 
 #include <algorithm>
 #include <cmath>

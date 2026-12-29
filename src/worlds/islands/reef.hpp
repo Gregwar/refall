@@ -7,7 +7,7 @@
 #include <mutex>
 #include <thread>
 
-#include "universes/islands/world.hpp"
+#include "worlds/islands/archipelago.hpp"
 
 namespace isl {
 
@@ -36,7 +36,7 @@ public:
     ~Reef();
     void reset(uint64_t seed);
     // Keeps the stretches from `behind` to `ahead` of s; those made come in.
-    void update(const World& w, double s, float behind, float ahead);
+    void update(const Archipelago& w, double s, float behind, float ahead);
     void rebase(float dx, float dz);
     // The ground's height at s along the route, lat beside it (-100: not made yet).
     float height(double s, float lat) const;

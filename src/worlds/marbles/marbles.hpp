@@ -5,11 +5,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class MarblesUniverse : public Universe {
+class MarblesWorld : public World {
 public:
-    ~MarblesUniverse() override;
+    ~MarblesWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -227,7 +227,7 @@ private:
     float prevKick_ = 0.f, kickIn_ = 0.f, sinceKick_ = 9.f;
     bool hasBeat_ = false;
 
-    // ---- Game state seen by the universe.
+    // ---- Game state seen by the world.
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f;

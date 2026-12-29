@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstring>
 
-#include "universes/pixel/canvas.hpp"
+#include "worlds/pixel/canvas.hpp"
 
 namespace pixu {
 

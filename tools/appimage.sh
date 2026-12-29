@@ -24,7 +24,7 @@ cat > "$app/refall.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Refall
-Comment=A falling-block puzzle game across many universes, staged by your music
+Comment=A falling-block puzzle game across many worlds, staged by your music
 Exec=refall
 Icon=refall
 Categories=Game;BlocksGame;

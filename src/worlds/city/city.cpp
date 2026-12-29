@@ -15,15 +15,15 @@
 // fronts, thin lines of light in the night's own colour, the well's a little fainter. The windows go out one after the
 // other over the last second before it (MusicState::toDrop), the outlines light on its first beat. On each beat a light
 // climbs some of them; they turn a few degrees, slowly. Nothing else.
-#include "universes/city/city.hpp"
+#include "worlds/city/city.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/city/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/city/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 
@@ -173,7 +173,7 @@ mat4 inverse(const mat4& M) {
 }
 } // namespace
 
-bool CityUniverse::init(int width, int height) {
+bool CityWorld::init(int width, int height) {
     namespace s = city;
     const std::string c = s::COMMON, w = c + s::WINDOW;
     std::string vs = c + s::THING_VS;
@@ -233,7 +233,7 @@ bool CityUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void CityUniverse::resize(int width, int height) {
+void CityWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -258,7 +258,7 @@ void CityUniverse::resize(int width, int height) {
     vp_ = P * v;
     inv_ = inverse(vp_);
     const float s = low_ ? 0.75f : 1.f;
-    const int lines = worldLines(height_), h = std::max(8, (int)(lines * s)), w = std::max(8, (int)((lines == height_ ? width_ : std::lround((double)width_ * lines / height_)) * s));
+    const int lines = sceneHeight(height_), h = std::max(8, (int)(lines * s)), w = std::max(8, (int)((lines == height_ ? width_ : std::lround((double)width_ * lines / height_)) * s));
     ms_.create(w, h, gfx::msaa(4));
     auto make = [](ugl::Target& q, int a, int c, bool depth = false) { q.create(std::max(2, a), std::max(2, c), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, depth); };
     make(scene_, w, h);
@@ -269,7 +269,7 @@ void CityUniverse::resize(int width, int height) {
     make(bloomD_, w / 16, h / 16);
 }
 
-CityUniverse::~CityUniverse() {
+CityWorld::~CityWorld() {
     ms_.destroy();
     for (ugl::Target* t : {&scene_, &refl_, &bloomA_, &bloomB_, &bloomC_, &bloomD_}) t->destroy();
     for (GLuint p : {progThing_, progMirror_, progDepth_, progMirrorDepth_, progSky_, progGround_, progTower_, progCell_, progDot_, progDown_, progBlur_, progFinal_, progRing_, progPlain_})
@@ -279,7 +279,7 @@ CityUniverse::~CityUniverse() {
     for (GLuint t : {cellsTex_, linksTex_}) glDeleteTextures(1, &t);
 }
 
-vec2 CityUniverse::toScreen(const vec3& p) const {
+vec2 CityWorld::toScreen(const vec3& p) const {
     const float k = eye_.z / std::max(1.f, eye_.z - p.z);
     return {eye_.x + (p.x - eye_.x) * k, eye_.y + (p.y - eye_.y) * k};
 }
@@ -288,7 +288,7 @@ vec2 CityUniverse::toScreen(const vec3& p) const {
 // The plan
 // =====================================================================================================
 
-void CityUniverse::plan() {
+void CityWorld::plan() {
     towers_.clear();
     Rng r(0x51C7);
     // x, z: the front's middle; floors: from the start
@@ -349,7 +349,7 @@ void CityUniverse::plan() {
 // What happens on the board
 // =====================================================================================================
 
-void CityUniverse::onEvent(const GameEvent& ev, const Game&) {
+void CityWorld::onEvent(const GameEvent& ev, const Game&) {
     if (ev.type == GameEvent::Clear) {
         bool row[Game::H] = {};
         for (const auto& c : ev.cells) {
@@ -371,7 +371,7 @@ void CityUniverse::onEvent(const GameEvent& ev, const Game&) {
 // The board's windows
 // =====================================================================================================
 
-void CityUniverse::updateWindows(const Game* game, float dt) {
+void CityWorld::updateWindows(const Game* game, float dt) {
     const VariantDef& D = VARIANTS[variant_];
     std::vector<float> a(Game::W * Game::H * 4), b(Game::W * Game::H * 4, 0.f);
     auto upload = [&] {
@@ -453,7 +453,7 @@ void CityUniverse::updateWindows(const Game* game, float dt) {
     upload();
 }
 
-void CityUniverse::previews(const Game& g) {
+void CityWorld::previews(const Game& g) {
     cells_.clear();
     auto show = [&](int type, const vec3& at, float sc, float light) {
         if (type < 0) return;
@@ -482,7 +482,7 @@ void CityUniverse::previews(const Game& g) {
 // The song
 // =====================================================================================================
 
-void CityUniverse::setSong(const SongLook& look, float) {
+void CityWorld::setSong(const SongLook& look, float) {
     int v = look.variant;
     if (v < 0 || v >= VARIANT_COUNT) {
         v = (int)(splitmix64(look.seed ^ 0xC17Eull) % VARIANT_COUNT);
@@ -490,19 +490,19 @@ void CityUniverse::setSong(const SongLook& look, float) {
     }
     variant_ = v;
 }
-void CityUniverse::setLevel(int level, float, float seconds, float) {
+void CityWorld::setLevel(int level, float, float seconds, float) {
     lvTo_ = (float)level;
     if (seconds <= 0.1f) lv_ = lvTo_;
     lvRate_ = 2.6f / std::max(0.3f, seconds);
 }
-void CityUniverse::refresh(float strength) {
+void CityWorld::refresh(float strength) {
     rises_[nextRise_++ & 3] = {-10.f, 0.f, 0.35f * strength}; // (a light up the corners)
 }
-void CityUniverse::drop(float) {
+void CityWorld::drop(float) {
     inDrop_ = true;
     dropT_ = 0.f;
 }
-TransitionHints CityUniverse::hints() const {
+TransitionHints CityWorld::hints() const {
     const VariantDef& D = VARIANTS[variant_];
     TransitionHints h;
     h.background = lin(D.skyTop);
@@ -511,7 +511,7 @@ TransitionHints CityUniverse::hints() const {
     h.styles = TS_REBUILD | TS_LUMA | TS_CURTAIN;
     return h;
 }
-HudInk CityUniverse::hudInk(const HudText&) {
+HudInk CityWorld::hudInk(const HudText&) {
     const VariantDef& D = VARIANTS[variant_];
     HudInk k;
     k.pale = k.deep = hex(D.ink); // one ink for the night
@@ -523,12 +523,12 @@ HudInk CityUniverse::hudInk(const HudText&) {
 // The scene
 // =====================================================================================================
 
-void CityUniverse::dot(const vec3& p, float r, const vec3& c, float a, int shape, const vec3& half) {
+void CityWorld::dot(const vec3& p, float r, const vec3& c, float a, int shape, const vec3& half) {
     if (a <= 0.003f) return;
     (shape == 1 || shape == 3 ? solids_ : dots_).push_back({{p.x, p.y, p.z, r, c.x, c.y, c.z, (float)shape, half.x, half.y, half.z, a}});
 }
 
-CityUniverse::Inst& CityUniverse::put(Shape s, const vec3& foot, float yaw, const vec3& size, float seed, const vec3& col, int kind) {
+CityWorld::Inst& CityWorld::put(Shape s, const vec3& foot, float yaw, const vec3& size, float seed, const vec3& col, int kind) {
     Inst i{{foot.x, foot.y, foot.z, yaw, size.x, size.y, size.z, seed, col.x, col.y, col.z, (float)kind, 0, 1, -1, 0, 0, GROUND, 1, 0, foot.x, foot.z, 0, 0}};
     if (now_) {
         i.a[16] = now_->twist; i.a[18] = nowH_; i.a[19] = now_->edge; i.a[20] = now_->x; i.a[21] = now_->z;
@@ -538,14 +538,14 @@ CityUniverse::Inst& CityUniverse::put(Shape s, const vec3& foot, float yaw, cons
 }
 
 // A front's outline in a drop: its two corners, its top.
-void CityUniverse::outline(float x, float y, float z, float hw, float h, float thin, float seed) {
+void CityWorld::outline(float x, float y, float z, float hw, float h, float thin, float seed) {
     const vec3 c = lin(VARIANTS[variant_].line);
     for (int s = -1; s <= 1; s += 2) put(BLOCK, {x + s * hw, y, z}, 0.f, {thin, h, thin}, seed, c, 6).a[13] = 0.95f;
     put(BOX, {x, y + h - thin, z}, 0.f, {hw + thin, thin * 2.f, thin}, seed, c, 6).a[13] = 0.95f;
 }
 
 // The towers in a drop: they turn a few degrees about their axes, one way over two bars, then the other.
-void CityUniverse::dance(float dt) {
+void CityWorld::dance(float dt) {
     const float beat = (float)std::fmod(beat_, 4096.0);
     int i = 0;
     for (Tower& t : towers_) {
@@ -557,7 +557,7 @@ void CityUniverse::dance(float dt) {
     }
 }
 
-void CityUniverse::build(Tower& t) {
+void CityWorld::build(Tower& t) {
     const VariantDef& D = VARIANTS[variant_];
     const vec3 stone = lin(D.stone[t.stone]), dark = stone * 0.45f;
     const float at = 0.02f + 0.45f * (0.5f * t.far + 0.5f * t.phase);
@@ -656,7 +656,7 @@ void CityUniverse::build(Tower& t) {
     now_ = nullptr;
 }
 
-void CityUniverse::buildScene() {
+void CityWorld::buildScene() {
     const VariantDef& D = VARIANTS[variant_];
     for (auto& t : things_) t.clear();
     dots_.clear();
@@ -827,7 +827,7 @@ void CityUniverse::buildScene() {
 // The frame
 // =====================================================================================================
 
-void CityUniverse::common(GLuint p, bool mirror) {
+void CityWorld::common(GLuint p, bool mirror) {
     const VariantDef& D = VARIANTS[variant_];
     glUseProgram(p);
     setMat(p, "uVP", vp_);
@@ -883,7 +883,7 @@ void CityUniverse::common(GLuint p, bool mirror) {
     many("uWarm", D.warm, 5);
 }
 
-void CityUniverse::drawThings() {
+void CityWorld::drawThings() {
     glBindVertexArray(thingVao_);
     std::vector<Inst> all;
     int at[SHAPES] = {};
@@ -907,7 +907,7 @@ void CityUniverse::drawThings() {
     }
 }
 
-void CityUniverse::drawDots(const std::vector<Dot>& d, bool mirror) {
+void CityWorld::drawDots(const std::vector<Dot>& d, bool mirror) {
     if (d.empty()) return;
     glUseProgram(progDot_);
     setMat(progDot_, "uVP", vp_);
@@ -919,9 +919,9 @@ void CityUniverse::drawDots(const std::vector<Dot>& d, bool mirror) {
     glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (int)d.size());
 }
 
-void CityUniverse::render(const Frame& f, GLuint fbo) {
+void CityWorld::render(const Frame& f, GLuint fbo) {
     const VariantDef& D = VARIANTS[variant_];
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const float real = f.paused ? 0.f : std::min(f.dt, 0.1f), dt = real;
     if (towers_.empty()) plan();
     beat_ = f.music.beat;
@@ -1025,7 +1025,7 @@ void CityUniverse::render(const Frame& f, GLuint fbo) {
 
     // ---- The picture.
     const float bri = saturate(bridge_.amount), fade = f.fade * (1.f - 0.45f * dimT_), world = fade * (1.f - ease(0.f, 0.85f, bri));
-    const GLuint whole = worldScale() < 1.f ? ugl::fsrWorld(scene_.tex, scene_.w, scene_.h, width_, height_) : scene_.tex;
+    const GLuint whole = sceneScale() < 1.f ? ugl::fsrScene(scene_.tex, scene_.w, scene_.h, width_, height_) : scene_.tex;
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width_, height_);
     glUseProgram(progFinal_);
@@ -1117,10 +1117,10 @@ void CityUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_city() {
-    static const UniverseEntry e{
+const WorldEntry& world_city() {
+    static const WorldEntry e{
         "CITY", "a skyscraper's facade in a dark city, its lit rooms the blocks",
-        [] { return std::unique_ptr<Universe>(new CityUniverse()); },
+        [] { return std::unique_ptr<World>(new CityWorld()); },
         // Busy, driving songs suit it best (a city at night), any tempo.
         [](const SongLook& l) { return 0.75f + 0.25f * l.density + 0.15f * (1.f - l.brightness); },
         [] {

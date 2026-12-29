@@ -38,7 +38,7 @@
 //
 // Before a song the view glides in toward the focus from an octave and a half out (from the scale before, round the
 // loop at the very start), and after it the view drifts back out the same way.
-#include "universes/tidepool/tidepool.hpp"
+#include "worlds/tidepool/tidepool.hpp"
 
 #include <chrono>
 #include <algorithm>
@@ -47,21 +47,21 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/tidepool/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/tidepool/shaders.hpp"
 
 namespace {
 
 // Instrument Serif (the labels, the song, the notices) and DM Mono Light (the numbers, the scale), SIL Open Font
 // License, see OFL-InstrumentSerif.txt and OFL-DMMono.txt.
 const unsigned char FONT_CAPS[] = {
-#include "universes/tidepool/InstrumentSerif-Regular.ttf.inc"
+#include "worlds/tidepool/InstrumentSerif-Regular.ttf.inc"
 };
 const unsigned char FONT_ITAL[] = {
-#include "universes/tidepool/InstrumentSerif-Italic.ttf.inc"
+#include "worlds/tidepool/InstrumentSerif-Italic.ttf.inc"
 };
 const unsigned char FONT_MONO[] = {
-#include "universes/tidepool/DMMono-Light.ttf.inc"
+#include "worlds/tidepool/DMMono-Light.ttf.inc"
 };
 
 
@@ -116,7 +116,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = TidePoolUniverse::Palette;
+using Palette = TidePoolWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -177,13 +177,13 @@ int extraLines(double t) {
 // =====================================================================================================
 
 // The world's program of a stage (its own pass, and with uNextPass its pass as the next stage): all built in init.
-void TidePoolUniverse::stagePrograms(int st, bool check) {
+void TidePoolWorld::stagePrograms(int st, bool check) {
     if (!progWorld_[st]) progWorld_[st] = compile(ugl::FULLSCREEN_VS, shaders::worldPass(2, st).c_str(), "tidepool world", check);
 }
 
-bool TidePoolUniverse::init(int width, int height) {
+bool TidePoolWorld::init(int width, int height) {
     static_assert(sizeof(progWorld_) / sizeof(progWorld_[0]) == STAGES);
-    // every stage's program now, while the universe loads (on the web under LOADING, the song held: some 4 s on an
+    // every stage's program now, while the world loads (on the web under LOADING, the song held: some 4 s on an
     // Intel iGPU the first time, less once the browser keeps them): a build stalls the page's GPU process, even with
     // KHR_parallel_shader_compile (the drivers' GLSL compiler on its thread), so none of it in play, where a stage's
     // build cost frames of up to a second (REFALL_TIDEPOOL_COMPILE_TIMES: each one's, ms)
@@ -257,7 +257,7 @@ bool TidePoolUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void TidePoolUniverse::resize(int width, int height) {
+void TidePoolWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -271,7 +271,7 @@ void TidePoolUniverse::resize(int width, int height) {
     focus_ = V(x0 - std::max(1.2f, (x0 - x1) * 0.5f), viewC_.y + 0.5f);
     // the world at the full resolution up to 1080 lines (every edge is antialiased in its shader; at 1440 lines the
     // rock pool's stages cost 2.7 times what they did at 810)
-    const int wh = std::max(180, std::min(1080, worldLines(height_)));
+    const int wh = std::max(180, std::min(1080, sceneHeight(height_)));
     const int ww = std::max(320, (int)std::lround((float)wh * width_ / height_));
     worldT_.create(ww, wh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     split_.reset();
@@ -332,7 +332,7 @@ void TidePoolUniverse::resize(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-TidePoolUniverse::~TidePoolUniverse() {
+TidePoolWorld::~TidePoolWorld() {
     for (ugl::Target* t : {&worldT_, &sceneT_}) t->destroy();
     for (int i = 0; i < 2; i++)
         if (limpFbo_[i]) { glDeleteFramebuffers(1, &limpFbo_[i]); glDeleteTextures(1, &limpTex_[i]); }
@@ -349,7 +349,7 @@ TidePoolUniverse::~TidePoolUniverse() {
 // Song, level
 // =====================================================================================================
 
-void TidePoolUniverse::setSong(const SongLook& t, float seconds) {
+void TidePoolWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -371,7 +371,7 @@ void TidePoolUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void TidePoolUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void TidePoolWorld::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
     energy_ = energy;
     if (level < 2) dropMode_ = false;
@@ -392,16 +392,16 @@ void TidePoolUniverse::setLevel(int level, float energy, float seconds, float im
     lvDur_ = std::clamp(seconds, rising ? 1.5f : 3.f, 6.f);
 }
 
-void TidePoolUniverse::drop(float strength) {
+void TidePoolWorld::drop(float strength) {
     dropMode_ = true;
     swell_ = std::max(swell_, 0.5f + 0.5f * strength);
 }
 
-void TidePoolUniverse::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
+void TidePoolWorld::refresh(float strength) { swell_ = std::max(swell_, 0.3f * strength); }
 
-vec2 TidePoolUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 TidePoolWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints TidePoolUniverse::hints() const {
+TransitionHints TidePoolWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = lerp(p.deep, p.water, 0.45f);
@@ -412,13 +412,13 @@ TransitionHints TidePoolUniverse::hints() const {
     return h;
 }
 
-double TidePoolUniverse::zTarget(float lines) const { return zBase_ + lines * STEP + bonus_ + creep_ + breath_; }
+double TidePoolWorld::zTarget(float lines) const { return zBase_ + lines * STEP + bonus_ + creep_ + breath_; }
 
 // =====================================================================================================
 // Game events
 // =====================================================================================================
 
-void TidePoolUniverse::syncIds(const Game& g) {
+void TidePoolWorld::syncIds(const Game& g) {
     bool ok = true;
     for (int y = 0; y < Game::H && ok; y++)
         for (int x = 0; x < Game::W; x++)
@@ -448,7 +448,7 @@ void TidePoolUniverse::syncIds(const Game& g) {
         }
 }
 
-void TidePoolUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void TidePoolWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
@@ -560,12 +560,12 @@ void TidePoolUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void TidePoolUniverse::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase) {
+void TidePoolWorld::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, 0.f, 0.f}});
 }
 
-void TidePoolUniverse::buildBoard(const Game& g) {
+void TidePoolWorld::buildBoard(const Game& g) {
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
@@ -658,7 +658,7 @@ void TidePoolUniverse::buildBoard(const Game& g) {
     }
 }
 
-void TidePoolUniverse::sprite(vec2 p, float size, const vec3& col, float alpha, int mode) {
+void TidePoolWorld::sprite(vec2 p, float size, const vec3& col, float alpha, int mode) {
     if (alpha <= 0.004f || size <= 0.f) return;
     sprites_.push_back({{p.x, p.y, size, (float)mode}, {col.x, col.y, col.z, alpha}});
 }
@@ -668,7 +668,7 @@ void TidePoolUniverse::sprite(vec2 p, float size, const vec3& col, float alpha, 
 // =====================================================================================================
 
 // The HUD's plates (its lettering: hudLine, the host's).
-void TidePoolUniverse::drawHud(const std::vector<HudRect>& panels) {
+void TidePoolWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -687,10 +687,10 @@ void TidePoolUniverse::drawHud(const std::vector<HudRect>& panels) {
 }
 
 // The HUD, lettered by the host (text.hpp): Instrument Serif capitals, widely spaced; the song and the notices in its
-// italics; the numbers in DM Mono; all on a soft halo of the veil. The universe's line ends with the scale of what
+// italics; the numbers in DM Mono; all on a soft halo of the veil. The world's line ends with the scale of what
 // is behind the well (a power of ten, in meters, its exponent raised) and the stage's name. (The palette is linear:
 // the lettering, over the post now, takes it to sRGB.)
-void TidePoolUniverse::hudLine(const HudText& h, text::Line& out) {
+void TidePoolWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* caps = text::font(FONT_CAPS);
     text::Font* ital = text::font(FONT_ITAL);
     text::Font* mono = text::font(FONT_MONO);
@@ -705,9 +705,9 @@ void TidePoolUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         // the variant as a word: its first letter kept, the rest small
         if (!var.empty()) {
             size_t n = 1;
@@ -771,8 +771,8 @@ void TidePoolUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
-    if (worldRescaled()) resize(width_, height_); // (the world's buffers at its share of the resolution)
+void TidePoolWorld::render(const Frame& f, GLuint fbo) {
+    if (sceneRescaled()) resize(width_, height_); // (the scene's buffers at its share of the resolution)
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -929,7 +929,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
     cells_.clear();
     if (!f.bare) buildBoard(game); // (a break: the world alone)
 
-    split_.begin(worldSplit(), f.time);
+    split_.begin(sceneSplit(), f.time);
     // =========================================================== the world (full resolution, up to 1080 lines)
     {
         // the focus (left of the HUD's left column) wanders a little; the two stages' frames from the depth
@@ -1026,7 +1026,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
                 limpN[i][a2] = std::min(1024, (int)std::floor(hi[a2] / 0.32f) + 3 - limpOrg[i][a2]);
             }
             if (limpW_[i] < limpN[i][0] || limpH_[i] < limpN[i][1]) {
-                wsplit::Direct direct; // (its texture remade: straight away, not recorded)
+                scenesplit::Direct direct; // (its texture remade: straight away, not recorded)
                 limpW_[i] = std::max(limpW_[i], limpN[i][0]);
                 limpH_[i] = std::max(limpH_[i], limpN[i][1]);
                 if (!limpFbo_[i]) { glGenFramebuffers(1, &limpFbo_[i]); glGenTextures(1, &limpTex_[i]); }
@@ -1065,7 +1065,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
         // them shows before the crossfade)
         const int nextStage = (int)layers[4];
         {
-            wsplit::Direct direct;
+            scenesplit::Direct direct;
             stagePrograms((int)layers[0]); // (built in init: nothing to do here)
             stagePrograms(nextStage);
         }
@@ -1114,7 +1114,7 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
     sceneT_.bind();
     glUseProgram(progComp_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ugl::fsrWorld(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
+    glBindTexture(GL_TEXTURE_2D, ugl::fsrScene(split_.tex(worldT_), worldT_.w, worldT_.h, sceneT_.w, sceneT_.h)); // (FSR 1 where at a share of the resolution)
     set1i(progComp_, "uWorld", 0);
     // (sharpened only when upscaled, and FSR 1 not already: a texel of 0 leaves it as it is)
     const bool up = worldT_.h < height_ && !ugl::fsrOn();
@@ -1203,10 +1203,10 @@ void TidePoolUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_tidepool() {
-    static const UniverseEntry e{
+const WorldEntry& world_tidepool() {
+    static const WorldEntry e{
         "TIDE POOL", "the whole universe; every cleared line zooms deeper, one continuous dive into a galaxy, a star, a planet, its coast and a rock pool, then through anemones, plankton, a diatom, a cell, molecules, an atom and beyond",
-        [] { return std::unique_ptr<Universe>(new TidePoolUniverse()); },
+        [] { return std::unique_ptr<World>(new TidePoolWorld()); },
         // Fits most songs; the calm, airy ones a little better.
         [](const SongLook& l) { return 0.85f + 0.15f * (1.f - l.density) + 0.15f * l.airWeight; },
         [] {

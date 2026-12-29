@@ -20,7 +20,7 @@
 //
 // Layout contract: the eye is straight above the layout's center, high up (a long lens): the tops of the cubes at rest in
 // the well lie on z = 0, exactly on the layout; what stands higher leans away from the middle a little, as it should.
-#include "universes/recycle/recycle.hpp"
+#include "worlds/recycle/recycle.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,17 +28,17 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "universes/registry.hpp"
-#include "universes/recycle/shaders.hpp"
+#include "worlds/registry.hpp"
+#include "worlds/recycle/shaders.hpp"
 
 namespace {
 
 // Outfit (Light for names and numbers, Medium for labels), SIL Open Font License, see OFL-Outfit.txt.
 const unsigned char FONT_LIGHT[] = {
-#include "universes/recycle/Outfit-Light.ttf.inc"
+#include "worlds/recycle/Outfit-Light.ttf.inc"
 };
 const unsigned char FONT_MEDIUM[] = {
-#include "universes/recycle/Outfit-Medium.ttf.inc"
+#include "worlds/recycle/Outfit-Medium.ttf.inc"
 };
 
 namespace shaders = recycle_shaders;
@@ -94,7 +94,7 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
-using Palette = RecycleUniverse::Palette;
+using Palette = RecycleWorld::Palette;
 static_assert(sizeof(Palette) % sizeof(float) == 0, "a palette is floats only");
 constexpr int PAL_FLOATS = (int)(sizeof(Palette) / sizeof(float));
 
@@ -215,7 +215,7 @@ float easeOut(float u) {
 // Setup
 // =====================================================================================================
 
-bool RecycleUniverse::init(int width, int height) {
+bool RecycleWorld::init(int width, int height) {
     progMatter_ = ugl::program(ugl::FULLSCREEN_VS, shaders::MATTER_FS.c_str(), "recycle matter");
     progTable_ = ugl::program(ugl::FULLSCREEN_VS, shaders::TABLE_FS.c_str(), "recycle table");
     progShadow_ = ugl::program(shaders::SHADOW_VS.c_str(), shaders::SHADOW_FS.c_str(), "recycle shadow");
@@ -281,7 +281,7 @@ bool RecycleUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void RecycleUniverse::resize(int width, int height) {
+void RecycleWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -323,7 +323,7 @@ void RecycleUniverse::resize(int width, int height) {
     if (changed && !piles_.empty()) switchForm(form_, 0.f); // the margins changed: lay the heaps out again
 }
 
-RecycleUniverse::~RecycleUniverse() {
+RecycleWorld::~RecycleWorld() {
     ms_.destroy();
     sceneT_.destroy();
     spreadT_.destroy();
@@ -340,7 +340,7 @@ RecycleUniverse::~RecycleUniverse() {
 // =====================================================================================================
 
 // The formations, in each margin (u: from the well's side outward, v: up), clear of the HUD's corners.
-void RecycleUniverse::buildForm(Form f, std::vector<Pile>& out) {
+void RecycleWorld::buildForm(Form f, std::vector<Pile>& out) {
     out.clear();
     const float X0 = 12.4f, W = std::max(5.f, std::min(viewH_.x - 0.9f, 21.4f) - X0);
     Rng r(0xC0BEull + (uint64_t)f * 977u);
@@ -412,7 +412,7 @@ static float dome(float u, float v) {
 }
 
 // How late a wave reaches a slot, 0 .. 1: from the well outward, turning round the middle as a spiral, in rings, aslant.
-float RecycleUniverse::front(int way, float u, float v, int side) {
+float RecycleWorld::front(int way, float u, float v, int side) {
     const float x = u * 2.9f, y = v * 7.6f, r = std::sqrt(x * x + y * y);
     switch (way) {
     case 0: return 0.85f * (u + 1.f) * 0.5f + 0.15f * std::fabs(v);
@@ -425,7 +425,7 @@ float RecycleUniverse::front(int way, float u, float v, int side) {
     }
 }
 
-RecycleUniverse::Show RecycleUniverse::show(const Pile& p, int i) const {
+RecycleWorld::Show RecycleWorld::show(const Pile& p, int i) const {
     const Slot& s = p.slots[i];
     Show r;
     r.up = r.under = pal_.pile;
@@ -456,12 +456,12 @@ RecycleUniverse::Show RecycleUniverse::show(const Pile& p, int i) const {
     return r;
 }
 
-float RecycleUniverse::toneAt(const Pile& p, int i, float z) const {
+float RecycleWorld::toneAt(const Pile& p, int i, float z) const {
     const Occ& o = p.occ[i];
     return z - show(p, i).still * (o.dur > 0.f ? smooth((o.t - o.delay) / o.dur) : 1.f);
 }
 
-vec3 RecycleUniverse::slotPos(const Pile& p, int i) const {
+vec3 RecycleWorld::slotPos(const Pile& p, int i) const {
     const Occ& o = p.occ[i];
     vec3 q = p.slots[i].home;
     q.z += show(p, i).z;
@@ -475,7 +475,7 @@ vec3 RecycleUniverse::slotPos(const Pile& p, int i) const {
     return q;
 }
 
-void RecycleUniverse::switchForm(Form f, float seconds) {
+void RecycleWorld::switchForm(Form f, float seconds) {
     std::vector<Pile> np;
     buildForm(f, np);
     for (int side = -1; side <= 1; side += 2) {
@@ -545,7 +545,7 @@ void RecycleUniverse::switchForm(Form f, float seconds) {
     }
 }
 
-bool RecycleUniverse::takeCube(int side, vec3& pos, float& rot, vec3& col) {
+bool RecycleWorld::takeCube(int side, vec3& pos, float& rot, vec3& col) {
     // from the last heap holding cubes, the last one laid
     for (int k = (int)piles_.size() - 1; k >= 0; k--) {
         Pile& p = piles_[k];
@@ -563,7 +563,7 @@ bool RecycleUniverse::takeCube(int side, vec3& pos, float& rot, vec3& col) {
     return false;
 }
 
-bool RecycleUniverse::reserveSlot(int side, int& pile, int& slot) {
+bool RecycleWorld::reserveSlot(int side, int& pile, int& slot) {
     for (int k = 0; k < (int)piles_.size(); k++) {
         Pile& p = piles_[k];
         if (p.side != side) continue;
@@ -579,7 +579,7 @@ bool RecycleUniverse::reserveSlot(int side, int& pile, int& slot) {
     return false;
 }
 
-int RecycleUniverse::boardCubes(const Game& g) const {
+int RecycleWorld::boardCubes(const Game& g) const {
     int n = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) n += g.cell(x, y).type >= 0;
@@ -587,7 +587,7 @@ int RecycleUniverse::boardCubes(const Game& g) const {
 }
 
 // A hop rippling through the heaps, outward from the well.
-void RecycleUniverse::ripple(float amp, float spread, float delay) {
+void RecycleWorld::ripple(float amp, float spread, float delay) {
     for (Pile& p : piles_)
         for (size_t i = 0; i < p.occ.size(); i++) {
             Occ& o = p.occ[i];
@@ -603,7 +603,7 @@ void RecycleUniverse::ripple(float amp, float spread, float delay) {
 // Cubes in the air
 // =====================================================================================================
 
-vec3 RecycleUniverse::targetPos(const Flight& fl, const Game& g) const {
+vec3 RecycleWorld::targetPos(const Flight& fl, const Game& g) const {
     if (fl.target == T_PIECE) {
         if (g.hasPiece() && pieceIn_) {
             int c[4][2];
@@ -634,7 +634,7 @@ vec3 RecycleUniverse::targetPos(const Flight& fl, const Game& g) const {
 
 // The way of a cube between the well and the heaps, seen from above: never over a HUD column, but along the lanes
 // beside it, under it or over it, and up or down the margin.
-std::vector<vec2> RecycleUniverse::way(const Flight& fl, const vec3& to) const {
+std::vector<vec2> RecycleWorld::way(const Flight& fl, const vec3& to) const {
     const bool out = fl.path == 1;
     const float s = (out ? to.x : fl.from.x) < 0.f ? -1.f : 1.f;
     const float in = s * (5.05f + layout::COL_X - layout::PANE_HW) * 0.5f, off = s * (layout::COL_X + layout::PANE_HW + 1.9f);
@@ -646,7 +646,7 @@ std::vector<vec2> RecycleUniverse::way(const Flight& fl, const vec3& to) const {
     return {a, {in, a.y}, {in, y}, {off, y}, b};
 }
 
-void RecycleUniverse::sendHome(const vec3& from, int type, float delay, float dur, float arc, bool realTime, int floor) {
+void RecycleWorld::sendHome(const vec3& from, int type, float delay, float dur, float arc, bool realTime, int floor) {
     int side = from.x < -0.01f ? -1 : (from.x > 0.01f ? 1 : (rng_.chance(0.5f) ? -1 : 1));
     int pi, si;
     if (!reserveSlot(side, pi, si) && !reserveSlot(-side, pi, si)) return; // no room: never (capacity > cubes)
@@ -668,7 +668,7 @@ void RecycleUniverse::sendHome(const vec3& from, int type, float delay, float du
 }
 
 // A new piece: four cubes from the top of a heap fly to it.
-void RecycleUniverse::assemblePiece(const Game& g, bool instant) {
+void RecycleWorld::assemblePiece(const Game& g, bool instant) {
     pieceIn_ = true;
     fallAge_ = 0.f;
     pieceType_ = g.piece().type;
@@ -694,7 +694,7 @@ void RecycleUniverse::assemblePiece(const Game& g, bool instant) {
     launchCubes(g, g.piece(), T_PIECE, pace);
 }
 
-void RecycleUniverse::launchCubes(const Game& g, const Piece& piece, Target target, float pace) {
+void RecycleWorld::launchCubes(const Game& g, const Piece& piece, Target target, float pace) {
     // from the fuller side (both sides take turns when they are even)
     int nl = 0, nr = 0;
     for (const Pile& p : piles_)
@@ -732,7 +732,7 @@ void RecycleUniverse::launchCubes(const Game& g, const Piece& piece, Target targ
 
 // The next piece: its cubes leave the heaps as a piece locks, to its place at the top, so it appears whole (a line's
 // clear leaves them half a second).
-void RecycleUniverse::preassemble(const Game& g, float window) {
+void RecycleWorld::preassemble(const Game& g, float window) {
     sendSpawnHome();
     const int type = g.next(0);
     if (type < 0 || g.over()) return;
@@ -742,7 +742,7 @@ void RecycleUniverse::preassemble(const Game& g, float window) {
     launchCubes(g, Piece{type, 0, type == O ? 4 : 3, 1}, T_SPAWN, pace);
 }
 
-void RecycleUniverse::sendSpawnHome() {
+void RecycleWorld::sendSpawnHome() {
     for (Flight& fl : flights_)
         if (fl.target == T_SPAWN && fl.a >= 0) {
             int pi, si;
@@ -753,9 +753,9 @@ void RecycleUniverse::sendSpawnHome() {
         }
 }
 
-// The stack as the game has it vs as we know it (a board filled behind our back, a universe entering mid-game):
+// The stack as the game has it vs as we know it (a board filled behind our back, a world entering mid-game):
 // cubes fly in from the heaps, or back to them.
-void RecycleUniverse::reconcile(const Game& g) {
+void RecycleWorld::reconcile(const Game& g) {
     if (fresh_) {
         fresh_ = false;
         flights_.clear();
@@ -856,7 +856,7 @@ void RecycleUniverse::reconcile(const Game& g) {
 // Song, level
 // =====================================================================================================
 
-void RecycleUniverse::setSong(const SongLook& t, float seconds) {
+void RecycleWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
     else {
@@ -872,7 +872,7 @@ void RecycleUniverse::setSong(const SongLook& t, float seconds) {
     if (seconds <= 0.f) palSet_ = false;
 }
 
-void RecycleUniverse::setLevel(int level, float energy, float seconds, float impact) {
+void RecycleWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     level = std::clamp(level, 0, 2);
     (void)impact;
@@ -892,24 +892,24 @@ void RecycleUniverse::setLevel(int level, float energy, float seconds, float imp
 }
 
 // The drop: on the hit a wave leaves the well on both sides (see show()); the next ones, each bar, in render().
-void RecycleUniverse::drop(float strength) {
+void RecycleWorld::drop(float strength) {
     (void)strength;
     dropMode_ = true;
     hit_ = true;
 }
 
-void RecycleUniverse::dropEnd() {
+void RecycleWorld::dropEnd() {
     if (move_.to >= 0.f && move_.to < 4.f) return; // another one at once: the waves go on to it
     dropMode_ = false;                             // (those on their way go to their end)
 }
 
-void RecycleUniverse::refresh(float strength) { ripple(0.25f + 0.3f * strength, 0.5f); }
+void RecycleWorld::refresh(float strength) { ripple(0.25f + 0.3f * strength, 0.5f); }
 
-void RecycleUniverse::levelUp() { ripple(0.45f, 0.6f); }
+void RecycleWorld::levelUp() { ripple(0.45f, 0.6f); }
 
-vec2 RecycleUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 RecycleWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints RecycleUniverse::hints() const {
+TransitionHints RecycleWorld::hints() const {
     const Palette p = paletteOf(variant_);
     TransitionHints h;
     h.background = p.table;
@@ -924,7 +924,7 @@ TransitionHints RecycleUniverse::hints() const {
 // Game events
 // =====================================================================================================
 
-void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
+void RecycleWorld::onEvent(const GameEvent& ev, const Game& game) {
     if (fresh_) return; // the first frame takes the board as it is
     switch (ev.type) {
     case GameEvent::Spawn:
@@ -1047,7 +1047,7 @@ void RecycleUniverse::onEvent(const GameEvent& ev, const Game& game) {
 // Drawing
 // =====================================================================================================
 
-void RecycleUniverse::addCube(const vec3& p, float side, const vec3& up, const vec3& under, float split, float glow, float yaw,
+void RecycleWorld::addCube(const vec3& p, float side, const vec3& up, const vec3& under, float split, float glow, float yaw,
                               float turn, float axis, int mask, float seed, float squash, bool piece) {
     if (side <= 0.02f) return;
     cubes_.push_back({{p.x, p.y, p.z, side}, {up.x, up.y, up.z, glow}, {under.x, under.y, under.z, split}, {yaw, turn, axis, (float)mask},
@@ -1056,10 +1056,10 @@ void RecycleUniverse::addCube(const vec3& p, float side, const vec3& up, const v
 
 // The higher a cube stands, the more it takes its table's precious color (a blue glaze, gold, pale maple, a lamp's light).
 static float rise(float z) { return smoothstepf(ON_TABLE + 0.35f, ON_TABLE + 3.1f, z); }
-vec3 RecycleUniverse::toned(const vec3& c, float z) const { return lerp(c, pal_.high, pal_.tone * rise(z)); }
-float RecycleUniverse::glowOf(float z) const { return pal_.glow * (0.02f + 0.85f * rise(z)); }
+vec3 RecycleWorld::toned(const vec3& c, float z) const { return lerp(c, pal_.high, pal_.tone * rise(z)); }
+float RecycleWorld::glowOf(float z) const { return pal_.glow * (0.02f + 0.85f * rise(z)); }
 
-void RecycleUniverse::buildScene(const Game& g, bool bare) {
+void RecycleWorld::buildScene(const Game& g, bool bare) {
     const float bridgeA = 1.f - smoothstepf(0.f, 0.8f, bridge_.amount);
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
@@ -1259,7 +1259,7 @@ void RecycleUniverse::buildScene(const Game& g, bool bare) {
     }
 }
 
-void RecycleUniverse::drawInst(GLuint prog, const std::vector<Inst>& v, int count) {
+void RecycleWorld::drawInst(GLuint prog, const std::vector<Inst>& v, int count) {
     if (v.empty()) return;
     glUseProgram(prog);
     set4f(prog, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
@@ -1272,7 +1272,7 @@ void RecycleUniverse::drawInst(GLuint prog, const std::vector<Inst>& v, int coun
 }
 
 // The light and its maps, for the table and the cubes.
-void RecycleUniverse::lightUniforms(GLuint p, float bridge) const {
+void RecycleWorld::lightUniforms(GLuint p, float bridge) const {
     glUseProgram(p);
     const float ev = slow_;
     set3f(p, "uL", light_);
@@ -1304,7 +1304,7 @@ void RecycleUniverse::lightUniforms(GLuint p, float bridge) const {
 // =====================================================================================================
 
 // The HUD's plates (its lettering: hudLine, the host's).
-void RecycleUniverse::drawHud(const std::vector<HudRect>& panels) {
+void RecycleWorld::drawHud(const std::vector<HudRect>& panels) {
     if (panels.empty()) return;
     std::vector<float> v;
     for (const HudRect& r : panels) {
@@ -1325,7 +1325,7 @@ void RecycleUniverse::drawHud(const std::vector<HudRect>& panels) {
 // The HUD in RECYCLE's lettering, by the host (text.hpp): Outfit, light and generous for names and numbers, small
 // spaced capitals for labels, like the labels on a designer's storage boxes; plain ink on the table. (The palette is
 // linear: the lettering, over the post now, takes it to sRGB.)
-void RecycleUniverse::hudLine(const HudText& h, text::Line& out) {
+void RecycleWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* light = text::font(FONT_LIGHT);
     text::Font* medium = text::font(FONT_MEDIUM);
     const float s = height_ / 1080.f;
@@ -1338,9 +1338,9 @@ void RecycleUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: {
+    case HUD_WORLD: {
         std::string name, var;
-        text::splitUniverse(h.text, name, var);
+        text::splitWorld(h.text, name, var);
         const float sz = base * 1.2f, vsz = base * 0.6f, gap = base * 0.7f, a = saturate(0.35f + h.alpha * 1.6f);
         out.add(text::titleCase(name), light, sz, ink, 0.02f, a);
         out.dy = -base * 0.1f;
@@ -1383,7 +1383,7 @@ void RecycleUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void RecycleUniverse::render(const Frame& f, GLuint fbo) {
+void RecycleWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -1656,10 +1656,10 @@ void RecycleUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_recycle() {
-    static const UniverseEntry e{
+const WorldEntry& world_recycle() {
+    static const WorldEntry e{
         "RECYCLE", "a table seen from above: pieces assembled from heaps of cubes, cleared rows recycled into them",
-        [] { return std::unique_ptr<Universe>(new RecycleUniverse()); },
+        [] { return std::unique_ptr<World>(new RecycleWorld()); },
         // Rhythmic songs suit its waves best; it fits most songs.
         [](const SongLook& l) { return 0.8f + 0.25f * l.dynamics + 0.1f * l.density; },
         [] {

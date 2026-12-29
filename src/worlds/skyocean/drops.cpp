@@ -11,14 +11,14 @@
 #include <cmath>
 
 #include "layout.hpp"
-#include "universes/skyocean/skyocean.hpp"
+#include "worlds/skyocean/skyocean.hpp"
 
 namespace {
 float ease(float t) { t = saturate(t); return t * t * t * (t * (t * 6.f - 15.f) + 10.f); }
 float wave(double beats, double period, float at = 0.f) { return std::cos(TAU * (float)(beats / period - std::floor(beats / period)) - at); }
 } // namespace
 
-void SkyOceanUniverse::stepDrop(const MusicState& m, float dt, float wdt) {
+void SkyOceanWorld::stepDrop(const MusicState& m, float dt, float wdt) {
     if (dt <= 0.f) return; // (a pause: all as it is)
     // (a jump in the song: its movements go on from where they are)
     if (lastSeen_ >= 0.0 && std::fabs(beat_ - lastSeen_) > 1.0) base_ += std::round(beat_ - lastSeen_);
@@ -48,7 +48,7 @@ void SkyOceanUniverse::stepDrop(const MusicState& m, float dt, float wdt) {
     else playMoonrise(drop_.s, b);
 }
 
-void SkyOceanUniverse::playMirror(float s, float wdt) {
+void SkyOceanWorld::playMirror(float s, float wdt) {
     OceanScene& c = scene_;
     c.horizon = lerpf(c.horizon, -1.4f, s);
     c.eye = lerpf(c.eye, 5.5f, s);
@@ -71,7 +71,7 @@ void SkyOceanUniverse::playMirror(float s, float wdt) {
     }
 }
 
-void SkyOceanUniverse::playMoonrise(float s, double b) {
+void SkyOceanWorld::playMoonrise(float s, double b) {
     OceanScene& c = scene_;
     const float wide = std::min(1.f, viewH_.x / 21.2f);
     c.world[1] = lerpf(-16.f, -2.6f + 0.5f * wave(b, 8.0) * go_, ease(s));

@@ -1,5 +1,5 @@
 // SWISS POSTER's train and the camera that watches it: see swiss.hpp.
-#include "universes/swiss/swiss.hpp"
+#include "worlds/swiss/swiss.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include "layout.hpp"
 
 using swiss::Track;
-using swiss::world;
+using swiss::landscape;
 
 namespace {
 
@@ -32,10 +32,10 @@ vec3 sideOf(const vec3& f) { return normalize(cross(f, vec3(0, 1, 0))); }
 
 // With the train: in the tunnels just behind the engine, beside the coaches; outside it swings away over the valley, and goes round the spiral hill
 // while the train winds up it. A table along the line, smoothed, so nothing ever turns sharply.
-void SwissUniverse::layChase() {
-    const Track& t = world().track;
+void SwissWorld::layChase() {
+    const Track& t = landscape().track;
     struct Key { float d; vec3 eye, look; };
-    const vec3 C = world().hill;
+    const vec3 C = landscape().hill;
     const float h0 = t.helix0, h1 = t.helix1, L0 = t.len[0], L1 = t.len[1];
     const bool tall = layout::compact; // (a phone upright: nearer over the train, which runs out from under the well)
     std::vector<Key> keys[2];
@@ -136,8 +136,8 @@ void SwissUniverse::layChase() {
     }
 }
 
-SwissUniverse::Pose SwissUniverse::chaseAt(float s) const {
-    const Track& t = world().track;
+SwissWorld::Pose SwissWorld::chaseAt(float s) const {
+    const Track& t = landscape().track;
     // (the stretch the camera itself is on, or under the hill the one whose tunnel it is in)
     const Track::At a = t.at(s - LEAD);
     float d = t.wrap(s - LEAD);
@@ -151,7 +151,7 @@ SwissUniverse::Pose SwissUniverse::chaseAt(float s) const {
 
 // The composed views: posters, from over the lake and its shores. A phone held upright has its own (the well fills its
 // width: the peaks over it, the train under it).
-void SwissUniverse::composeViews() {
+void SwissWorld::composeViews() {
     if (layout::compact)
         views_ = {
             {{12.f, 24.f, 92.f}, {28.f, 24.5f, -20.f}, 44.f},
@@ -173,8 +173,8 @@ void SwissUniverse::composeViews() {
 }
 
 // How much of the train a view shows, some seconds from now: clear of the well and its plates, not behind a hill.
-float SwissUniverse::shows(int view) const {
-    const Track& t = world().track;
+float SwissWorld::shows(int view) const {
+    const Track& t = landscape().track;
     const Pose& p = views_[view];
     const mat4 vp = viewOf(p);
     float sum = 0.f;
@@ -187,13 +187,13 @@ float SwissUniverse::shows(int view) const {
             if (a.out < 1.f || !inWorld(vp, a.pos, b)) continue;
             const float ax = std::fabs(b.x);
             if (layout::compact ? ax < 5.5f && std::fabs(b.y) < 10.5f : ax < 6.f || (ax < 11.f && b.y > -6.f)) continue;
-            if (!world().hides(p.eye, a.pos + vec3(0, 1.f, 0))) sum += 1.f;
+            if (!landscape().hides(p.eye, a.pos + vec3(0, 1.f, 0))) sum += 1.f;
         }
     }
     return sum / std::max(1, n);
 }
 
-void SwissUniverse::nextView(int to) {
+void SwissWorld::nextView(int to) {
     if (to == view_) return;
     from_ = pose_;
     view_ = to;
@@ -201,11 +201,11 @@ void SwissUniverse::nextView(int to) {
     viewT_ = 0.f;
 }
 
-mat4 SwissUniverse::viewOf(const Pose& p) const {
+mat4 SwissWorld::viewOf(const Pose& p) const {
     return mat4::perspective(p.fov * PI / 180.f, (float)width_ / height_, 0.4f, 620.f) * mat4::lookAt(p.eye, p.look, vec3(0, 1, 0));
 }
 
-void SwissUniverse::moveCamera(const MusicState& m, float dt, float sdt) {
+void SwissWorld::moveCamera(const MusicState& m, float dt, float sdt) {
     (void)m;
     // the composed view: it stays, then goes slowly to another
     viewT_ += sdt;
@@ -228,7 +228,7 @@ void SwissUniverse::moveCamera(const MusicState& m, float dt, float sdt) {
     pose_.eye += vec3(1.3f * std::sin(sceneT_ * 0.071f), 0.5f * std::sin(sceneT_ * 0.093f + 1.f), 0.f);
 
     // with the train, for a drop
-    const Track& t = world().track;
+    const Track& t = landscape().track;
     if (inDrop_ || dm_.how == DropMove::COMING) {
         rideBack_ = -1.f;
         ride_ = std::max(ride_, ease(dm_.s / FULL));
@@ -274,7 +274,7 @@ void SwissUniverse::moveCamera(const MusicState& m, float dt, float sdt) {
     worldVP_ = viewOf(shown_);
 }
 
-bool SwissUniverse::inWorld(const mat4& vp, const vec3& p, vec2& board) const {
+bool SwissWorld::inWorld(const mat4& vp, const vec3& p, vec2& board) const {
     const vec4 c = vp * vec4(p, 1.f);
     if (c.w < 0.5f) return false;
     board = {c.x / c.w * viewH_.x, c.y / c.w * viewH_.y + viewC_.y};
@@ -289,7 +289,7 @@ namespace {
 float paintOf(const int* t) { float v = 0.f, k = 1.f; for (int i = 0; i < 5; i++, k *= 8.f) v += k * (float)t[i]; return v; }
 } // namespace
 
-void SwissUniverse::trainOf(int n) {
+void SwissWorld::trainOf(int n) {
     coaches_.clear();
     const int red[5] = {7, 7, 7, 7, 7};
     for (int i = 0; i < n; i++) {
@@ -313,8 +313,8 @@ void SwissUniverse::trainOf(int n) {
 }
 
 // Where in the train a new coach is best seen joining it: in view, clear of the well and its plates, not behind a hill, near.
-int SwissUniverse::bestPlace(float& side) const {
-    const Track& t = world().track;
+int SwissWorld::bestPlace(float& side) const {
+    const Track& t = landscape().track;
     int best = (int)coaches_.size();
     float score = -1e9f;
     side = 0.f;
@@ -332,7 +332,7 @@ int SwissUniverse::bestPlace(float& side) const {
             if (!layout::compact) q -= 0.5f * std::fabs(ax - 15.f);
             if (ax < well && std::fabs(b.y) < 10.8f) q -= 30.f;
             else if (!layout::compact && ax < 11.f && b.y > -3.8f) q -= 6.f;
-            if (a.out > 1.f && world().hides(shown_.eye, a.pos + vec3(0, 1.f, 0))) q -= 25.f;
+            if (a.out > 1.f && landscape().hides(shown_.eye, a.pos + vec3(0, 1.f, 0))) q -= 25.f;
         }
         if (q > score) { score = q; best = i; side = in ? (b.x < 0.f ? -1.f : 1.f) : 0.f; }
     }
@@ -340,7 +340,7 @@ int SwissUniverse::bestPlace(float& side) const {
 }
 
 // The rows of a clear leave for the train: each a coach painted as it was. A quad sends a balloon up too, in their colors.
-bool SwissUniverse::joinTrain(const GameEvent& ev) {
+bool SwissWorld::joinTrain(const GameEvent& ev) {
     int type[Game::H][Game::W];
     bool row[Game::H] = {};
     for (auto& r : type) for (int& c : r) c = 7;
@@ -391,12 +391,12 @@ bool SwissUniverse::joinTrain(const GameEvent& ev) {
     return side > 0.f;
 }
 
-void SwissUniverse::moveTrain(const MusicState& music, bool playing, float dt, float sdt) {
+void SwissWorld::moveTrain(const MusicState& music, bool playing, float dt, float sdt) {
     // Test hook: REFALL_SWISS_BLIND=1, no drop announced
     static const bool blind = std::getenv("REFALL_SWISS_BLIND") != nullptr;
     MusicState m = music;
     if (blind) m.toDrop = -1.f;
-    const Track& t = world().track;
+    const Track& t = landscape().track;
     dm_.lead = 6.8f;
     dm_.spring = 2.4f; // (the way down to the train is long)
     dm_.move(inDrop_, m, playing, dt);

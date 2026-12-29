@@ -14,9 +14,9 @@
 // sky's camera, Drop::cam). Once it reaches over the planet (the elevator, the rings round it), the camera itself goes.
 #include "dropmove.hpp"
 #include "ugl.hpp"
-#include "universes/orbital/orbital.hpp"
+#include "worlds/orbital/orbital.hpp"
 
-struct OrbitalUniverse::Drop : DropMove {
+struct OrbitalWorld::Drop : DropMove {
     enum Which { RING_OF_DAWN, ICE_RINGS, EYE_OF_THE_STORM, COUNT };
     struct Cam { vec3 E, L, R, U; };  // the sky's camera, from the planet's center (meters)
     int which = -1;                   // the one on its way, on, or going back; else the last one seen

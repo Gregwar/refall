@@ -7,11 +7,11 @@
 #include <vector>
 
 #include "ugl.hpp"
-#include "universe.hpp"
+#include "world.hpp"
 
-class TidePoolUniverse : public Universe {
+class TidePoolWorld : public World {
 public:
-    ~TidePoolUniverse() override;
+    ~TidePoolWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -23,8 +23,8 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
-    bool scalableWorld() const override { return true; }
-    bool splittableWorld() const override { return true; }
+    bool scalableScene() const override { return true; }
+    bool splittableScene() const override { return true; }
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
@@ -96,7 +96,7 @@ private:
     GLuint noiseTex_ = 0;
     void stagePrograms(int stage, bool check = true);
     bool worldDirect_ = false; // the world drawn straight into the scene (at its size, not split)
-    wsplit::World split_;     // the world's drawing over several frames (worldSplit)    // the value noise's lattice (see NOISE_TABLE)
+    scenesplit::Scene split_;     // the scene's drawing over several frames (sceneSplit)    // the value noise's lattice (see NOISE_TABLE)
     mat4 vp_;
     vec2 viewC_{0, 0}, viewH_{21, 11.9f};
     float pxPerUnit_ = 20.f;

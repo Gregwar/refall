@@ -15,7 +15,7 @@
 //
 // A frame: every silhouette's coverage, one channel per depth (their maximum); a small copy of it for the shafts; the
 // fog's banks; then one pass for the whole scene, day and night at once; the flakes, the pieces.
-#include "universes/limbo/limbo.hpp"
+#include "worlds/limbo/limbo.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -24,17 +24,17 @@
 
 #include "layout.hpp"
 #include "text.hpp"
-#include "universes/limbo/shaders.hpp"
-#include "universes/registry.hpp"
+#include "worlds/limbo/shaders.hpp"
+#include "worlds/registry.hpp"
 
 namespace {
 // Lato Regular (labels, numbers) and EB Garamond Italic (the song, the section, the celebrations), SIL Open Font
 // License, see OFL-Lato.txt and OFL-EBGaramond.txt.
 const unsigned char FONT_SANS[] = {
-#include "universes/limbo/Lato-Regular.ttf.inc"
+#include "worlds/limbo/Lato-Regular.ttf.inc"
 };
 const unsigned char FONT_SERIF[] = {
-#include "universes/limbo/EBGaramond12-Italic.ttf.inc"
+#include "worlds/limbo/EBGaramond12-Italic.ttf.inc"
 };
 
 namespace shaders = limbo_shaders;
@@ -93,7 +93,7 @@ constexpr float NIGHT_OUT = 0.95f, NIGHT_BACK = 1.15f; // the night running out,
 // Setup
 // =====================================================================================================
 
-bool LimboUniverse::init(int width, int height) {
+bool LimboWorld::init(int width, int height) {
     progSil_ = ugl::program(shaders::with(shaders::SIL_VS, shaders::WIND).c_str(), shaders::with(shaders::SIL_FS).c_str(), "limbo silhouettes");
     progGround_ = ugl::program(ugl::FULLSCREEN_VS, shaders::with(shaders::GROUND_FS).c_str(), "limbo ground");
     progFog_ = ugl::program(ugl::FULLSCREEN_VS, shaders::with(shaders::FOG_FS).c_str(), "limbo fog");
@@ -132,7 +132,7 @@ bool LimboUniverse::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void LimboUniverse::freeMasks() {
+void LimboWorld::freeMasks() {
     if (maskFbo_) glDeleteFramebuffers(1, &maskFbo_);
     if (smallFbo_) glDeleteFramebuffers(1, &smallFbo_);
     glDeleteTextures(2, maskTex_);
@@ -140,7 +140,7 @@ void LimboUniverse::freeMasks() {
     maskFbo_ = smallFbo_ = 0;
 }
 
-void LimboUniverse::resize(int width, int height) {
+void LimboWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const float aspect = (float)width_ / height_;
@@ -179,7 +179,7 @@ void LimboUniverse::resize(int width, int height) {
     placeWorld();
 }
 
-LimboUniverse::~LimboUniverse() {
+LimboWorld::~LimboWorld() {
     freeMasks();
     sceneT_.destroy();
     fogT_.destroy();
@@ -195,7 +195,7 @@ LimboUniverse::~LimboUniverse() {
 // Song, level
 // =====================================================================================================
 
-void LimboUniverse::setSong(const SongLook& t, float) {
+void LimboWorld::setSong(const SongLook& t, float) {
     int v;
     if (t.variant >= 0) v = t.variant % MOOD_COUNT;
     else {
@@ -213,7 +213,7 @@ void LimboUniverse::setSong(const SongLook& t, float) {
     if (old != seed_) placeWorld();
 }
 
-void LimboUniverse::setLevel(int level, float, float seconds, float) {
+void LimboWorld::setLevel(int level, float, float seconds, float) {
     level = std::clamp(level, 0, 2);
     if (level < 2) dropMode_ = false;
     if (!hasLevel_ || seconds < 0.1f) {
@@ -232,7 +232,7 @@ void LimboUniverse::setLevel(int level, float, float seconds, float) {
 }
 
 // The hit: the night leaves the sun (render), a gust, the birds of the forest take off.
-void LimboUniverse::drop(float) {
+void LimboWorld::drop(float) {
     dropMode_ = true;
     gustGoal_ = 1.f;
     const float w = viewH_.x;
@@ -240,9 +240,9 @@ void LimboUniverse::drop(float) {
     takeOff(15, -w * 0.62f, 3.5f, -1.f, 1.f);
 }
 
-vec2 LimboUniverse::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
+vec2 LimboWorld::project(const vec3& p) const { return layout::project(vp_, p, width_, height_); }
 
-TransitionHints LimboUniverse::hints() const {
+TransitionHints LimboWorld::hints() const {
     const Mood& V = MOODS[variant_];
     TransitionHints h;
     h.background = lin(V.lo) + lin(V.light) * (V.glow * 0.3f);
@@ -258,7 +258,7 @@ TransitionHints LimboUniverse::hints() const {
 // =====================================================================================================
 
 // Keeps the pieces' ids in step with the board (a new board, or one changed behind our back, gets fresh ids).
-void LimboUniverse::syncIds(const Game& g) {
+void LimboWorld::syncIds(const Game& g) {
     int wrong = 0;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -290,7 +290,7 @@ void LimboUniverse::syncIds(const Game& g) {
         }
 }
 
-void LimboUniverse::onEvent(const GameEvent& ev, const Game&) {
+void LimboWorld::onEvent(const GameEvent& ev, const Game&) {
     switch (ev.type) {
     case GameEvent::Lock:
     case GameEvent::Fill: {
@@ -382,7 +382,7 @@ void LimboUniverse::onEvent(const GameEvent& ev, const Game&) {
 // The pieces
 // =====================================================================================================
 
-void LimboUniverse::buildBoard(const Game& g) {
+void LimboWorld::buildBoard(const Game& g) {
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -474,7 +474,7 @@ void LimboUniverse::buildBoard(const Game& g) {
 
 // Ash, dust, snow, sparks, fireflies: each on its own slow way, worked out from the time alone; none before the well,
 // few behind the lettering.
-void LimboUniverse::buildFlakes() {
+void LimboWorld::buildFlakes() {
     const Mood& V = MOODS[variant_];
     flakes_.clear();
     const int count[6] = {70, 46, 0, 15, 44, 120};
@@ -520,7 +520,7 @@ void LimboUniverse::buildFlakes() {
     }
 }
 
-void LimboUniverse::drawMotes(const std::vector<MoteInst>& v) {
+void LimboWorld::drawMotes(const std::vector<MoteInst>& v) {
     if (v.empty()) return;
     glBindVertexArray(moteVao_);
     glBindBuffer(GL_ARRAY_BUFFER, moteVbo_);
@@ -532,7 +532,7 @@ void LimboUniverse::drawMotes(const std::vector<MoteInst>& v) {
 // The lettering
 // =====================================================================================================
 
-HudInk LimboUniverse::hudInk(const HudText&) {
+HudInk LimboWorld::hudInk(const HudText&) {
     const Mood& V = MOODS[variant_];
     HudInk k;
     k.deep = hex(V.sil);
@@ -543,10 +543,10 @@ HudInk LimboUniverse::hudInk(const HudText&) {
 }
 
 // (the classic HUD: Lato for the labels and numbers, EB Garamond Italic for the song, the section, the celebrations)
-void LimboUniverse::hudLine(const HudText& h, text::Line& out) {
+void LimboWorld::hudLine(const HudText& h, text::Line& out) {
     const Mood& V = MOODS[variant_];
     const float s = height_ / 1080.f, k = V.dark ? 1.f : smoothstepf(0.3f, 0.7f, night_);
-    const bool corner = h.role == HUD_SECTION || h.role == HUD_UNIVERSE; // (on the black bank)
+    const bool corner = h.role == HUD_SECTION || h.role == HUD_WORLD; // (on the black bank)
     const float p = corner ? 1.f : k;
     const vec3 ink = lerp(hex(V.sil), hex(V.nSil), p), halo = lerp(hex(V.lo), hex(V.nHi), p), accent = lerp(hex(V.accent), hex(V.nAccent), p);
     text::Font *sans = text::font(FONT_SANS), *serif = text::font(FONT_SERIF);
@@ -556,7 +556,7 @@ void LimboUniverse::hudLine(const HudText& h, text::Line& out) {
         out.dy = dy;
     };
     switch (h.role) {
-    case HUD_UNIVERSE: line(sans, text::upper(h.text), base * 0.86f, base * 0.3f, ink, 0.3f + h.alpha * 1.5f, base * 0.08f); break;
+    case HUD_WORLD: line(sans, text::upper(h.text), base * 0.86f, base * 0.3f, ink, 0.3f + h.alpha * 1.5f, base * 0.08f); break;
     case HUD_SECTION: line(serif, h.text, base * 1.05f, base * 0.06f, accent, 0.25f + h.alpha * 1.7f, -base * 0.1f); break;
     case HUD_TITLE: line(serif, h.text, base * 1.12f, 0.f, ink, h.alpha * 1.3f, -base * 0.12f); break;
     case HUD_INFO: line(sans, h.text, base * 0.8f, base * 0.12f, ink, alpha * 1.3f); break;
@@ -585,7 +585,7 @@ void LimboUniverse::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void LimboUniverse::render(const Frame& f, GLuint fbo) {
+void LimboWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -929,10 +929,10 @@ void LimboUniverse::render(const Frame& f, GLuint fbo) {
 // Registry
 // =====================================================================================================
 
-const UniverseEntry& universe_limbo() {
-    static const UniverseEntry e{
+const WorldEntry& world_limbo() {
+    static const WorldEntry e{
         "LIMBO", "black silhouettes in a luminous fog that thickens and parts with the song, an eclipse in the drop; each cleared row adds to the landscape",
-        [] { return std::unique_ptr<Universe>(new LimboUniverse()); },
+        [] { return std::unique_ptr<World>(new LimboWorld()); },
         // Quiet, atmospheric songs suit the fog best; it fits most songs.
         [](const SongLook& l) { return 0.8f + 0.2f * (1.f - l.brightness) + 0.1f * (1.f - l.density); },
         [] {

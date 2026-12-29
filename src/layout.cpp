@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
-#include "universe.hpp"
+#include "world.hpp"
 
 namespace layout {
 
@@ -66,7 +66,7 @@ Rect boardRect(int width, int height) {
 
 } // namespace layout
 
-vec2 Universe::project(const vec3& p) const { return layout::project(p, width_, height_); }
+vec2 World::project(const vec3& p) const { return layout::project(p, width_, height_); }
 
 // The key's hue walks the circle of fifths (neighbouring keys get neighbouring hues), +-30 degrees per run.
 SongLook makeSongLook(const Footprint* fp, uint64_t seed) {
