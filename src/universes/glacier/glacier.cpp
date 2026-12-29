@@ -76,13 +76,13 @@ const Look LOOKS[] = {
      {0x35dcf5, 0xffd84a, 0xb072ff, 0x45e08c, 0xff5e78, 0x4a86ff, 0xff9c40}, 0x061426, 0xcdeeff, 0xf2fbff, 0x9fe4ff, 1.f, 0.48f, 0.f},
     // Night: the moon in the opening, indigo ice, black water.
     {"DEEP", {0.36f, 0.56f, 1.15f}, {2.9f, 2.0f, 0.95f}, 0x14265c, 0x24408c, 0xdcd6ff, 0x16265e, 0x1a3ce0, 0x6420c0, 0x000000,
-     {0x4fe0ff, 0xffe27a, 0xbd86ff, 0x62e6a4, 0xff6f92, 0x5f8cff, 0xffaa62}, 0x040a1e, 0x9db8ff, 0xeaf0ff, 0xa9c4ff, 0.95f, 0.30f, 0.15f},
+     {0x4fe0ff, 0xffe066, 0xc070ff, 0x5ce69a, 0xff6484, 0x4078ff, 0xff9c4c}, 0x040a1e, 0x9db8ff, 0xeaf0ff, 0xa9c4ff, 0.95f, 0.30f, 0.15f},
     // The aurora: emerald ice, violet in the heights of the light.
     {"AURORA", {0.16f, 1.00f, 0.62f}, {2.4f, 1.10f, 1.35f}, 0x0a2c3c, 0x123a58, 0xb8ffd0, 0x0c4444, 0x0a9464, 0x0a6c72, 0xe044c0,
      {0x48e2f8, 0xffe46a, 0xc27cff, 0x8cf26a, 0xff6a8c, 0x5a90ff, 0xffa656}, 0x031614, 0x9ff5d2, 0xecfff8, 0x9affd0, 0.95f, 0.32f, 0.8f},
     // A low sun: gold at the opening, rose ice, violet shade.
     {"SUNSET", {1.25f, 0.62f, 0.52f}, {1.15f, 2.3f, 1.05f}, 0xff9a5c, 0xffe2a8, 0xffb488, 0x4a2a66, 0x067c84, 0x0c4c80, 0x000000,
-     {0x45dcf0, 0xffdc58, 0xb884ff, 0x58e2a0, 0xff5470, 0x5c8cff, 0xff9838}, 0x150a22, 0xffd8c4, 0xfff6ee, 0xffc79a, 0.95f, 0.62f, 1.f},
+     {0x45dcf0, 0xffdc58, 0xbe72ff, 0x58e2a0, 0xff5470, 0x437eff, 0xff9838}, 0x150a22, 0xffd8c4, 0xfff6ee, 0xffc79a, 0.95f, 0.62f, 1.f},
 };
 constexpr int LOOKS_N = (int)(sizeof(LOOKS) / sizeof(LOOKS[0]));
 
@@ -457,7 +457,8 @@ void GlacierUniverse::buildBoard(const Game& g) {
             for (int i = 0; i < 4; i++) {
                 if (gc[i][1] < Game::HIDDEN) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
-                cell(w.x, w.y, 0.5f, p.type, 1.f, 1, maskOf(gc, i));
+                const Lie l = lieOf(gp, gc[i], seedOf(laid_));
+                cell(w.x, w.y, 0.5f, p.type, 1.f, 1, maskOf(gc, i), 0.f, 0.f, 0.f, &l);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
@@ -844,7 +845,7 @@ void GlacierUniverse::render(const Frame& f, GLuint fbo) {
 
 const UniverseEntry& universe_glacier() {
     static const UniverseEntry e{
-        "GLACIER", "a hollow melted in the blue ice of a glacier, open on the day, the blocks sawn out of coloured ice; the lake rises with the lines, and in the drop floods the whole cave at once, the sun coming down through the water",
+        "GLACIER", "a hollow melted in the blue ice of a glacier, open on the day, the blocks cut out of its whitened ice, their colours deep in the crevasses; the lake rises with the lines, and in the drop floods the whole cave at once, the sun coming down through the water",
         [] { return std::unique_ptr<Universe>(new GlacierUniverse()); },
         // Fits most songs; the cold, airy, calmer ones a little better.
         [](const SongLook& l) { return 0.85f + 0.15f * l.airWeight + 0.1f * (1.f - l.density) + (l.minor ? 0.05f : 0.f); },

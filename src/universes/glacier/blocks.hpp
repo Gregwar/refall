@@ -1,13 +1,13 @@
 #pragma once
-// GLACIER's blocks: clear ice, cracked. Each piece is one block of coloured ice with a break right through it and another
-// that runs into it, white where they catch the day; it lights one side of them, the other stays deep. A tile of the ice
-// is worked out once at the start (ICE_FS, tileable, 8 x 8 cells), then each piece is cut out of it: its cells share the
-// distance to its outline (smooth inside, for the light that travels in it) and a place of their own in it, that turns and
-// falls with it. The day comes from above on the right, as in the cave: the ice glows where it leaves, below on the left.
+// GLACIER's blocks: the glacier's own ice, white with the finest air, its colour deep in its crevasses and glowing by its
+// edges, where it is clear. Each piece is one block, its outline a little worn, with a crevasse right through it and another
+// that runs into it. A tile of the ice is worked out once at the start (ICE_FS, tileable, 8 x 8 cells), then each piece is
+// cut out of it: its cells share the distance to its outline (smooth inside) and a place of their own in it, that turns and
+// falls with it. The day comes from above on the right, as in the cave.
 
 namespace glacier_blocks {
 
-// The tile, repeating every 8 cells.
+// The tile, repeating every 8 cells: how the day falls on its broad hollows, two slow unevennesses, the grain of the air.
 inline const char* ICE_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
@@ -39,17 +39,12 @@ vec4 cells(vec2 p, float f) {
     return vec4(best / f, e / f, phash(bi, n));
 }
 vec4 ice(vec2 p) {
-    // the ripples of a break; its fine splinters; bubbles; the ice's own unevenness
-    float r = pfbm(p, 1.0);
-    vec2 w = p + 0.35 * vec2(pnoise(p, 2.0), pnoise(p + 4.0, 2.0));
-    vec4 v = cells(w, 1.0);
-    float hair = 1.0 - smoothstep(0.0, 0.03, v.z);
-    vec4 b = cells(p, 2.0);
-    float rad = b.w > 0.55 ? 0.03 + 0.05 * fract(b.w * 17.0) : 0.0, l = length(b.xy);
-    float bub = rad > 0.0 ? (1.0 - smoothstep(rad - 0.006, rad + 0.006, l)) * (0.35 + 0.65 * smoothstep(rad * 0.55, rad, l)) : 0.0;
-    return vec4(r, hair * smoothstep(0.45, 0.7, pnoise(p + 2.0, 1.0)), bub, pfbm(p + 2.7, 0.5));
+    vec2 w = p + 0.25 * vec2(pfbm(p, 1.0) - 0.5, pfbm(p + 4.0, 1.0) - 0.5) * 2.0;
+    vec4 v = cells(w, 1.25);
+    // broad shallow hollows; the grain of the air
+    return vec4(0.5 + 0.35 * dot(-v.xy, vec2(0.48, 0.877)) + 0.5 * (pfbm(p + 2.0, 1.5) - 0.5), pfbm(p + 3.3, 1.0), pfbm(p, 1.0), pnoise(p, 13.0) * 0.6 + pnoise(p, 26.0) * 0.4);
 }
-void main() { frag = ice(vUv * PER); }
+void main() { frag = clamp(ice(vUv * PER), 0.0, 1.0); }
 )";
 
 inline const char* CELL_VS = R"(#version 330 core
@@ -81,11 +76,8 @@ uniform sampler2D uIce;
 //COMMON
 const vec2 DAY = vec2(0.48, 0.877); // where the day comes from
 const vec3 COLD = vec3(0.93, 0.985, 1.0);
-vec4 sat4(vec4 x) { return clamp(x, 0.0, 1.0); }
 int M;
 bool has(int b) { return (M / b) % 2 == 1; }
-// (as it lies now, from how it lay before it turned)
-vec2 turn(vec2 v) { int r = int(vD.w + 0.5); return r == 1 ? vec2(v.y, -v.x) : r == 2 ? -v : r == 3 ? vec2(-v.y, v.x) : v; }
 vec4 tile(vec2 at) { return texture(uIce, (at + vA.w) / 8.0); }
 // how far the outline is, its convex corners rounded
 float outline(vec2 p, float round_) {
@@ -116,38 +108,47 @@ float inside(vec2 p, float k, out vec2 way) {
     return -k * log(sum);
 }
 vec3 deepen(vec3 c, float g) { return pow(c, vec3(g)); }
-#define ROUND 0.07
-#define SOFT 0.05
+
+vec3 rnd(float k) { return hash3(vec3(vA.w * 3.7 + k * 1.31, 3.1 + k, 8.7)); } // (the piece's own)
+// the breaks: one right through, another that runs into it
+struct Breaks { float x0, x1, past; }; // (how far each is, on which side; past the first)
+Breaks breaks(vec2 q, float a, float b, float aa) { // (a, b: what bends them)
+    Breaks k; vec3 h = rnd(0.0);
+    float a0 = 0.55 + 1.1 * (h.x - 0.5) + (h.y > 0.5 ? 1.5708 : 0.0), side = h.z > 0.5 ? 1.0 : -1.0;
+    vec2 u0 = vec2(cos(a0), sin(a0)), r = q - (h.xz - 0.5) * vec2(0.7, 0.4);
+    k.x0 = side * (dot(r, u0) + 0.34 * (b - 0.5) + 0.06 * (a - 0.5));
+    k.x1 = dot(r, vec2(cos(a0 + 1.25), sin(a0 + 1.25))) * side - 0.35 + 0.34 * (a - 0.5) + 0.1 * (b - 0.5);
+    k.past = smoothstep(-aa, aa, -k.x0);
+    return k;
+}
+vec3 lipped(vec3 c, float d, float day, float w, vec3 tint, float aa) { // the bright edge
+    return mix(c, mix(mix(tint, COLD, 0.42), COLD, smoothstep(-0.1, 0.9, day)), (1.0 - smoothstep(w, w + 0.002 + aa * 1.4, d)) * 0.9);
+}
+float edge(vec2 p, vec2 q) { // (a little worn)
+    return outline(p, 0.15) - 0.028 - 0.03 * smoothstep(0.45, 0.8, vnoise(q * 2.7 + vA.w * 5.0));
+}
 vec3 matter(vec2 p, vec2 q, float d, float s, vec2 n, vec3 tint, float aa) {
     vec4 t = tile(q);
-    vec3 deep = deepen(tint, 2.1) * 0.70, mid = tint * 0.96, pale = mix(tint, COLD, 0.72);
     float day = dot(n, DAY);
-    // the body: dark under the edge the day comes in by, lit where it goes out
-    float out_ = exp(-s / 0.20) * sat(-day), in2 = exp(-s / 0.13) * sat(day);
-    vec3 c = mix(deep, mid, 0.42 + 0.35 * t.a);
-    c = mix(c, mix(tint * 1.12, pale, 0.25), out_);
-    c = mix(c, deep, in2 * 0.55);
-    // the breaks: one right through, another that runs into it
-    vec3 h = hash3(vec3(vA.w * 3.7, 3.1, 8.7));
-    float a0 = 0.55 + 1.1 * (h.x - 0.5) + (h.y > 0.5 ? 1.5708 : 0.0), side = h.z > 0.5 ? 1.0 : -1.0;
-    vec2 u0 = vec2(cos(a0), sin(a0)), at = (h.xz - 0.5) * vec2(0.7, 0.4);
-    float x0 = side * (dot(q - at, u0) + 0.30 * (t.r - 0.5) + 0.05 * (t.a - 0.5)), y0 = dot(q - at, vec2(-u0.y, u0.x));
-    float a1 = a0 + 1.25, x1 = dot(q - at, vec2(cos(a1), sin(a1))) * side - 0.35 + 0.34 * (t.a - 0.5) + 0.1 * (t.r - 0.5);
-    float silk = (0.40 + 0.9 * smoothstep(0.38, 0.62, t.r)) * (0.86 + 0.28 * vnoise(vec2(y0 * 26.0, x0 * 3.0) + vA.w * 9.0));
-    float on = smoothstep(-aa, aa, x0) * (1.0 - smoothstep(0.0, 0.50, x0));
-    float past = smoothstep(-aa, aa, -x0);
-    // (what lies past a break gets less of the day)
-    c = mix(c, deep, past * (0.20 + 0.17 * smoothstep(-aa, aa, -x1)) * exp(-abs(x0) / 1.1));
-    c = mix(c, tint * 1.12, (1.0 - past) * 0.22);
-    c = mix(c, pale, on * on * silk * 0.68);
-    float on1 = smoothstep(-aa, aa, x1) * (1.0 - smoothstep(0.0, 0.34, x1)) * past;
-    c = mix(c, pale, on1 * on1 * silk * 0.42);
-    c = mix(c, COLD, (1.0 - smoothstep(0.004, 0.004 + aa * 1.3, abs(x1))) * 0.6 * past);
-    c = mix(c, COLD, (1.0 - smoothstep(0.010, 0.010 + aa * 1.3, abs(x0))) * (0.55 + 0.4 * smoothstep(0.4, 0.6, t.a)));
-    // the near edges
-    float lip = 1.0 - smoothstep(0.035, 0.035 + aa * 1.3, d);
-    c = mix(c, mix(mix(tint, COLD, 0.28), COLD, smoothstep(-0.2, 0.9, day)), lip * 0.92);
-    return c;
+    Breaks k = breaks(q, t.g, t.b, aa);
+    vec3 deep = deepen(tint, 1.7) * 0.62, snow = vec3(0.93, 0.975, 1.0);
+    // the face: white, a breath of colour, more in the hollows
+    vec3 c = mix(tint, snow, sat(0.49 + 0.80 * (t.r - 0.5) + 0.12 * (t.a - 0.5)));
+    // the colour by the edges, where the ice is clear
+    c = mix(c, tint * 1.03, exp(-s / 0.15) * (0.50 + 0.42 * sat(-day)));
+    c = mix(c, deep, exp(-s / 0.07) * sat(-day) * 0.45);
+    // the crevasses: a white lip, the colour going down
+    float un = 0.55 + 0.9 * smoothstep(0.35, 0.65, t.g);
+    float a = -k.x0 / (0.20 * un), b = -k.x1 / (0.11 * un);
+    float in0 = smoothstep(-aa * 6.0, aa * 2.0, a) * (1.0 - smoothstep(0.35, 1.0, a)), in1 = smoothstep(-aa * 8.0, aa * 3.0, b) * (1.0 - smoothstep(0.35, 1.0, b)) * k.past;
+    c = mix(c, tint, sat(exp(-max(a - 0.6, 0.0) * 0.9) * step(0.0, a)) * 0.55);
+    c = mix(c, mix(mix(deep, tint, 0.45), tint * 1.05, sat(a * 1.4)), in0 * 0.95);
+    c = mix(c, mix(mix(deep, tint, 0.55), tint * 1.05, sat(b)), in1 * 0.85);
+    c = mix(c, vec3(1.0), smoothstep(-aa, aa, k.x0) * exp(-max(k.x0, 0.0) / 0.035) * 0.8);
+    c = mix(c, vec3(1.0), smoothstep(-aa, aa, k.x1) * exp(-max(k.x1, 0.0) / 0.025) * k.past * 0.6);
+    // wet
+    float gl = (1.0 - smoothstep(0.016, 0.016 + aa * 1.3, abs(d - 0.085))) * smoothstep(0.93, 0.995, n.y) * smoothstep(0.42, 0.50, t.g);
+    return mix(lipped(c, d, day, 0.018, tint, aa), vec3(1.0), gl * 0.9);
 }
 void main() {
     int mode = int(vC.x + 0.5);
@@ -157,7 +158,7 @@ void main() {
     // a melting one sinks into a film at its foot
     float melt = mode == 2 ? vC.y : 0.0, hgt = 1.0 - smoothstep(0.0, 1.0, melt);
     if (mode == 2) { if (p.y + 0.5 > hgt) discard; p.y = (p.y + 0.5) / max(hgt, 0.02) - 0.5; }
-    float d = outline(p, ROUND) - 0.028;
+    float d = edge(p, vQ);
     float in_ = smoothstep(-aa * 0.5, aa * 0.5, d);
     if (in_ <= 0.0) discard;
     vec3 tint = vB.rgb;
@@ -168,7 +169,7 @@ void main() {
         return;
     }
     vec2 n;
-    float s = inside(p, SOFT, n);
+    float s = inside(p, 0.08, n);
     vec3 c = matter(p, vQ, d, s, n, tint, aa);
     c += uLitC * uLit * (0.5 + 0.5 * dot(n, DAY)) * (0.05 + 0.10 * exp(-d / 0.08));
     c = mix(c, vec3(1.0), vC.z * 0.30);
