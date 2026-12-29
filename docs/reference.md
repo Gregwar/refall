@@ -10,9 +10,9 @@ Started with no songs, the game opens on its menu: a flat galaxy under a soft li
 first launch the title opens with a short, sober animation. The camera leaves the planet for each screen, and the planets move a
 little with the menu's music. Behind the logo, one wide flat nebula falls from the top left to the bottom right: four tones close
 to the ground's, blue violet to plum, whose long contours hardly move (`src/menunebula.cpp`; none behind the Voyage's galaxy). The code: `src/menu.cpp` (the state, the keys), `src/menulook.cpp` (the words, the screens),
-`src/menuspace.cpp` (the planets, the stars, the galaxy), `src/menulogo.cpp` (the logo), `src/menuvoyage.cpp` (the Voyage's screen), `src/menufree.cpp` (free play's: its rows, its universes). The menu remembers
+`src/menuspace.cpp` (the planets, the stars, the galaxy), `src/menulogo.cpp` (the logo), `src/menuvoyage.cpp` (the Voyage's screen), `src/menufree.cpp` (free play's: its rows, its worlds). The menu remembers
 where it was (`menu-state.tsv` next to the progress: the title entry, the voyage open and its difficulty, free play's
-mode, difficulty, starting level, playlist and universes) and opens there on the next launch (per save slot; ERASE forgets it). The menu has
+mode, difficulty, starting level, playlist and worlds) and opens there on the next launch (per save slot; ERASE forgets it). The menu has
 its own music, [`data/menu_music.mp3`](data/menu_music.mp3), looping seamlessly (a 1 s crossfade at its loop point) at about 70% of a
 game song's level: it fades in when the menu appears, fades out (0.8 s) when a game starts and starts over from the top
 back on the menu (`--no-menu-music` keeps the menu silent; `--mute` silences everything; offline renders never play it).
@@ -33,7 +33,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   (the playlist's title to start with, editable) and whether its songs are shuffled, Enter registers the voyage and opens it.
   Delete twice deletes a player's voyage with its progress. A voyage
   made from a playlist takes up to 60 of its songs (60 drawn at random, in the playlist's order, from a longer one) in
-  zones of 4, each in a universe of the main campaign dealt at random (each once before any comes back, never twice in
+  zones of 4, each in a world of the main campaign dealt at random (each once before any comes back, never twice in
   a zone) with a random variant, at the velocity the main campaign has at the same point of its journey: the same curve
   for 60 songs, the same climb in fewer steps for a shorter playlist. It plays like the main one (the runs,
   scores, the debriefs) with its own progress, in `voyages/` next to the campaign progress:
@@ -47,19 +47,19 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   - **GARBAGE**: the well starts with 10 rows of garbage, a hole or two in each, never one under another, another garbage each
     time; the run is won as soon as a piece placed leaves nothing above the dotted line, three rows from the bottom, which lights
     up. No other garbage comes. Difficulty, starting level, levels and bonus as in CONTINUOUS. The garbage is laid as welded
-    pieces, two of a kind never side by side, told to the universes as a filled board is (`GameEvent::Fill`); the line is the
+    pieces, two of a kind never side by side, told to the worlds as a filled board is (`GameEvent::Fill`); the line is the
     host's (`src/goalline.cpp`).
   - Both are timed: the clock runs from the first piece's appearance, in play only (neither in a pause nor in a break between two
     songs), in real time. The end screen says the time, the record (NEW RECORD), the pieces; AGAIN or MENU. A game over sets no
     record. The title card before a song names the mode: GARBAGE before the difficulty, 40 LINES alone with its record, no scale.
     The records, one for 40 LINES and one per difficulty for GARBAGE, are each save slot's (`free-records.tsv` next to its
     progress, erased with it; older versions of the game leave it alone) and stand under the modes' names. `--autoplay` sets none.
-  - **WORLDS** (the universes, as the screens call them), in every mode, opens a screen of them all, the planets they are in the Voyage, in colour when they are on, in
+  - **WORLDS**, in every mode, opens a screen of them all, the planets they are in the Voyage, in colour when they are on, in
     grey when they are off: the arrows go over them, Enter (gamepad A) switches one on or off, Space (X) leaves it **alone**, A
     (Y) switches **all** on again; one at least stays on. Free play only plays in those that are on: at each song, with NEW SCENE
-    (T), at a peak (`--universe-on-peak`); one alone comes back for every song in another of its variants. Kept with
-    the menu's place, per save slot, as the ids of those that are off (a universe a later version brings is on). `--universe` wins over it.
-- **CONTINUOUS**: the playlist in a random order, a universe picked for each song, levels
+    (T), at a peak (`--world-on-peak`); one alone comes back for every song in another of its variants. Kept with
+    the menu's place, per save slot, as the ids of those that are off (a world a later version brings is on). `--world` wins over it.
+- **CONTINUOUS**: the playlist in a random order, a world picked for each song, levels
   rising with the lines (one per 20 lines, up to level 40: the Voyage's velocities, on the same scale). Each song
   starts with a warm-up: half the level's velocity, back to all of it over its first 20 seconds (EXPERT: from 80%, over 8 s). Choose a difficulty:
   EASY, NORMAL, HARD or EXPERT, a multiplier on the gravity of every level (x0.45, x0.6, x1, x1.4: HARD is the full
@@ -75,8 +75,8 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
 - **On the web** (`tools/web.sh`), Voyage is the game's own campaign alone, and free play has all of the above but the choice of
   a playlist: its PLAYLIST row is locked on the campaign's songs, those the site serves (`songs/<id>.mp3`), and the cursor passes over
   it. Only the song playing and the next one are fetched.
-- **Voyage** (the campaign) is 60 **levels**, each a song in its universe (`src/campaign.hpp`). Each
-  level has its velocity (on the scale of free play's own levels, its speed; fixed for the whole song) and its universe
+- **Voyage** (the campaign) is 60 **levels**, each a song in its world (`src/campaign.hpp`). Each
+  level has its velocity (on the scale of free play's own levels, its speed; fixed for the whole song) and its world
   set by the voyage, higher with each level, and with the difficulty (EASY, NORMAL, HARD, EXPERT, MASTER, chosen
   on the Voyage's screen).
   - Every level is open from the first launch, on every difficulty: a run starts from any of them. Surviving a level to its
@@ -102,7 +102,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   - **Scores**: per level (the points made during it) and the **best run**, the best score of a
     whole run on each difficulty however it ended: in the game's BEST, on the Voyage screen, and on the debrief (NEW BEST).
   - **The end of a run** has its debrief (`src/debrief.cpp`), on black: the score, large (gold and counting up for a NEW
-    BEST), the run's path across the screen, a planet to a level in its universe's colour (the level lost in grey,
+    BEST), the run's path across the screen, a planet to a level in its world's colour (the level lost in grey,
     ringed; the voyage's levels before and after it on either side; a long run in up to three lines,
     seven in portrait), and one line under it (the lines, the difficulty, the best). What is new on the path is told once,
     in under two seconds: its line goes along, the levels beaten for the first time rise a little as they take their
@@ -110,7 +110,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
     lost) and MENU. A run left before its first level is survived goes back to the menu at once. A song that can't be
     loaded ends the run after the level being played.
   - **The screen**: the levels are little planets along a galaxy's arm, each with its own face (gas giants and their storms,
-    seas and lands, craters, deserts, ice, fire under a crust; some ringed, some with a moon) in a colour of its universe's.
+    seas and lands, craters, deserts, ice, fire under a crust; some ringed, some with a moon) in a colour of its world's.
     The levels beaten are in their colours; the others are in grey, like moons, a
     gold edge and a slow light round the one to beat; the way is bright between two levels beaten. It
     opens on the whole voyage for a moment (when something changed since it was last seen; any key cuts it short), then goes
@@ -134,7 +134,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
     Records name their difficulty `EASY`, `NORMAL`, `HARD`, `EXPERT2` or `MASTER`: EXPERT is written `EXPERT2` because a
     bare `EXPERT` is HARD's former name, which files written before it still use and which is read as HARD.
     `cmake --build build --target campaigncheck` then `./build/campaigncheck FOLDER` (an empty one) checks the rules and
-    the files, free play's modes, garbage, records and choice of universes too.
+    the files, free play's modes, garbage, records and choice of worlds too.
 - **SAVE SLOTS** (`src/saveslots.cpp`): three slots, one in use. Each shows its main voyage's progress (the songs
   beaten in %, the best scores summed, when it was last played). Left / right chooses a slot; Enter puts it in use (the main voyage opens
   with its progress, the menu where it was on that slot); on the one in use, ERASE forgets it, once confirmed. A slot
@@ -154,7 +154,7 @@ command line it is told over the world, and a key plays again.
 | `--difficulty easy\|normal\|hard\|expert` | free play's difficulty (default: hard, the menu's normal; or `e`, `n`, `h`, `x`), or a gravity multiplier such as `0.7`; also Voyage's |
 | `--40-lines` (or `--40l`), `--garbage` | a run of 40 LINES or of GARBAGE straight away, without the menu (`--free --mode 40`, `--free --mode garbage`) |
 | `--mode continuous\|40\|garbage` | free play's mode; with `--free`, or with songs, such a run straight away (its end screen, then the menu) |
-| `--universes A,B,...` | free play in these universes alone |
+| `--worlds A,B,...` | free play in these worlds alone |
 | `--voyage-level N` | a Voyage run straight away, from its level N (1 to 60) |
 | `--zone Z[:K]` | the same from the Z-th group of four, its level K (1 by default); `--stage`, its former name, works too |
 
@@ -177,14 +177,14 @@ with its licence.
 The campaign is [`data/campaign.tsv`](data/campaign.tsv), one song per line, tab-separated (`#` starts a comment):
 
 ```
-# stage  song  id           universe             easy  normal  hard  expert  title
+# stage  song  id           world             easy  normal  hard  expert  title
 1        1     1QmPstAR070  PRISM:AURORA         1.60  2.20    7.00  16.00   nimino - Beside Of Me (feat. Maverick Sabre)
 15       4     9Sh9ZSecyFU  SKY WHALE:MOONLIGHT  7.20  14.40   32.80 40.00   callah x Laura Brehm - skyline
 ```
 
 - `stage`, `song`: the group the level is in (1..; the shipped Voyage's are of 4) and its place in it (1..); any number of either works.
 - `id`: the YouTube video id (songs are downloaded and cached like the playlist's).
-- `universe`: `NAME` or `NAME:VARIANT` as `--universe` takes it (empty: picked for the song as in free play).
+- `world`: `NAME` or `NAME:VARIANT` as `--world` takes it (empty: picked for the song as in free play).
 - `easy`, `normal`, `hard`, `expert`: the song's velocity on each difficulty, as a game level from 1 (the first level)
   to 40 (20 is ten times velocity 1's gravity, 40 about twenty times); decimals are fine. `expert` may be left out
   (a line of seven columns and the title, as files written before EXPERT): it is then HARD's + 7, at most 40
@@ -192,7 +192,7 @@ The campaign is [`data/campaign.tsv`](data/campaign.tsv), one song per line, tab
 - `title`: shown in the menu and the title card.
 
 The game reads the file from the sources when it starts (or `--campaign FILE`), else from next to the executable,
-else the copy built into it. The shipped Voyage tours 60 universes once each (SKY WHALE in its MOONLIGHT variant
+else the copy built into it. The shipped Voyage tours 60 worlds once each (SKY WHALE in its MOONLIGHT variant
 ends it) on songs of the default playlist. Its velocities only climb, a little more at each level than at the
 one before: EASY goes from 1.6 to 7.2, NORMAL from 2.2 to 14.4, HARD from 7 to 32.8,
 EXPERT from 16 to 40 (reached three levels before the end), each on one curve (its formula is in the file).
@@ -239,7 +239,7 @@ well. On an upright phone it has the foot of the screen to itself, the picture s
 of its cross. A finger may slide between left, right and down; the hard drop only goes with a finger put down on it.
 
 **OPTIONS > WELL SHAKE** (OFF, LOW, MEDIUM, HIGH; MEDIUM at first; `src/wellshake.hpp`): the well knocked a little by its pieces, in every
-universe: down by a hard drop, the further it fell the harder, and barely by a piece landing on its own; sideways by a piece brought
+world: down by a hard drop, the further it fell the harder, and barely by a piece landing on its own; sideways by a piece brought
 against the left or right wall, harder when it slid there, or pushed into it again. A move that stays clear of the walls does nothing.
 **SHAKE ON BEAT** (OFF, EVERY BEAT, EVERY 2 BEATS; EVERY BEAT at first; nothing with WELL SHAKE off): in a drop, lightly, on its beats too, from its hit on.
 The host does it over the finished picture; HOLD, NEXT and the HUD stay where they are. Kept as the others (`well-shake`, `shake-beats`).
@@ -286,12 +286,12 @@ again, and from then on uses that one, updated once a week. Songs are downloaded
 ./build/refall-scope "https://www.youtube.com/watch?v=..."
 ```
 
-Options: `--in-order` (play songs in order: folders alphabetically, playlists in their order; the default is a random order), `--seed N` (repeat a run), `--universe NAME[:VARIANT]` (play every song in that universe, e.g. `--universe vector`
-or `--universe "vector:monarch"`, as the bottom-left corner names it; the terminal prints the command that shows
-the same universe again), `--universe-on-peak` (a long song may also change universe when it rises into a peak),
+Options: `--in-order` (play songs in order: folders alphabetically, playlists in their order; the default is a random order), `--seed N` (repeat a run), `--world NAME[:VARIANT]` (play every song in that world, e.g. `--world vector`
+or `--world "vector:monarch"`, as the bottom-left corner names it; the terminal prints the command that shows
+the same world again), `--world-on-peak` (a long song may also change world when it rises into a peak),
 `--autoplay`, `--mute`, `--size WxH`,
-`--shots PREFIX N` (renders N screenshots of different universes and exits), `--phase-shots PREFIX` (one screenshot per scene level of a song),
-`--transition-shots PREFIX N` (at `--shot-time` in the song, with a filled board, changes from `--universe` to `--to NAME`
+`--shots PREFIX N` (renders N screenshots of different worlds and exits), `--phase-shots PREFIX` (one screenshot per scene level of a song),
+`--transition-shots PREFIX N` (at `--shot-time` in the song, with a filled board, changes from `--world` to `--to NAME`
 with `--transition NAME`, saves N frames across the change and exits),
 `--free`, `--difficulty`, `--voyage-level`, `--zone`, `--campaign FILE`, `--progress FILE`, `--playlists FILE`,
 `--no-menu-music`, `--menu-shot`, `--menu-screen`, `--menu-level`, `--menu-time`, `--menu-demo` and `--menu-clip` (the menu, Voyage and
@@ -300,17 +300,17 @@ modes: see [the README](../README.md#modes)),
 with the game played at a calm pace; `--clip-before` / `--clip-after SEC` change the span; with `--mode 40` or `garbage`,
 and no `--clip-at`, the whole run from its first title card to its end screen, `REFALL_TEST_BONUS=0` for no slow motion: `src/runclip.cpp`).
 
-`tools/scenereview.py` reviews universes: `generate` renders 100 random snapshots (each for a downloaded song, at a
+`tools/scenereview.py` reviews worlds: `generate` renders 100 random snapshots (each for a downloaded song, at a
 calm, mid or peak part of it, with a filled board; `refall --review-shot OUT.png` makes one), and `serve [--lan]`
 opens a dashboard, on a computer or a phone, to skip scenes or comment on them. Comments become threads that
 `pending` / `watch` hand to whoever processes them, and `reply` answers one with before/after snapshots to accept
 or discuss further.
 
 `tools/promo.py [OUT.mp4]` makes a promo video: 5 random songs of the default playlist, each recorded around its
-first drop in its universe, stitched with crossfades (`--songs N`, `--before`, `--after`, `--fade`, `--size`).
+first drop in its world, stitched with crossfades (`--songs N`, `--before`, `--after`, `--fade`, `--size`).
 
 `tools/demo.py [tools/demo.json] -o demo.mp4` makes the demo video: the whole song of `tools/demo.json`, in chapters
-(shots of the game in many universes, cut on the song's bars, none shorter than `min_shot`; optional title cards on
+(shots of the game in many worlds, cut on the song's bars, none shorter than `min_shot`; optional title cards on
 black, crossfades on the cuts), each showing a line clear (`--plan-only` prints the timeline, `-j N` records shots in
 parallel, cached between runs). It uses `refall --analysis OUT.json` (the song's beats, structure and scene
 levels as JSON), the test hook `REFALL_CLIP_FILL=1` (a clip's warm-up starts on a filled board) and the
@@ -355,12 +355,12 @@ The game and refall-scope share the same analysis and song plan code (`src/songp
 
 ## refall-voyage-viewer: review a campaign
 
-`./build/refall-voyage-viewer [campaign]` plays a campaign's songs in a row, each in its universe and variant at its
+`./build/refall-voyage-viewer [campaign]` plays a campaign's songs in a row, each in its world and variant at its
 velocity, the computer playing (a game over starts a new board at once, the song plays on). The campaign is the
 main one by default (`data/campaign.tsv`, as the game reads it), or a campaign file, or a custom voyage (its id or
 its title). An overlay (Tab or H hides it) shows:
-- the campaign's songs by zone, each card the universe in miniature (the menu's snapshots), the video's thumbnail
-  (downloaded once into `~/.cache/refall/thumbs/`), its title, universe and velocity; the song playing is lit, and
+- the campaign's songs by zone, each card the world in miniature (the menu's snapshots), the video's thumbnail
+  (downloaded once into `~/.cache/refall/thumbs/`), its title, world and velocity; the song playing is lit, and
   a song being downloaded or prepared says so
 - the song's timeline: its sections (intro, verse, build, chorus, drop, break, outro), the scene levels over them
   (calm, mid, peak) and the playhead
@@ -383,26 +383,26 @@ pieces don't fall at all (whatever the velocity, 20G included), and a piece rest
 hard drop sets it down, so starting the bonus as a piece is about to lock gives all of it to think, or to hold; when it ends, a
 resting piece gets a fresh lock delay. The song keeps playing normally: only a very
 slight tape-like slow-down (and back) marks the start and the end. Use it to clean up the stack in a part that's too fast. Gravity gets
-back on the beat when the bonus ends. Meanwhile the universe shows the slow motion its own way (VECTOR's
-butterfly slows to half its beats), under a look common to every universe: outside the well the world
+back on the beat when the bonus ends. Meanwhile the world shows the slow motion its own way (VECTOR's
+butterfly slows to half its beats), under a look common to every world: outside the well the scene
 drains to a cold silver, darker, with a vignette and a pale halo round the well; the well and the gauge keep their
 colors, and a bright ring round the gauge empties with the time left.
 
-A quad scores a 400-point bonus (800 back-to-back) and the universe celebrates it its own way.
+A quad scores a 400-point bonus (800 back-to-back) and the world celebrates it its own way.
 
 ## How the music shapes the game
 
 Each song is decoded and analyzed in the background (under 1 s):
 
-- **Song sections**: gravity counts beats of a fixed 130 BPM (not the song's tempo: the same velocity falls as fast in every song), at a pace set by the current section, in rows per beat: break ×0.4, intro ×0.5, outro ×0.5, verse ×0.8, build ×1, chorus ×1.2, drop ×1.3 (at most ×1 in a song's first 20 s). During a change of universe gravity eases down to ×0.25 (the stack can be hard to read while two worlds blend) and back up over about a second once the new one is in.
+- **Song sections**: gravity counts beats of a fixed 130 BPM (not the song's tempo: the same velocity falls as fast in every song), at a pace set by the current section, in rows per beat: break ×0.4, intro ×0.5, outro ×0.5, verse ×0.8, build ×1, chorus ×1.2, drop ×1.3 (at most ×1 in a song's first 20 s). During a change of world gravity eases down to ×0.25 (the stack can be hard to read while two worlds blend) and back up over about a second once the new one is in.
 - **Levels**: one level per 20 lines, up to level 50 (980 lines). Each level speeds up the beat-locked gravity (the levels spread over the velocity 1 .. 40: ×10 at velocity 20, ×19.5 at 40, capped at 60 rows/s) and, up to level 20, shortens the lock delay (0.55 s → 0.5 s; EASY 0.8 s, NORMAL 0.7 s and EXPERT 0.4 s throughout). Every song starts with a warm-up (half the level's velocity, all of it after 20 s; EXPERT: 80%, after 8 s). On HARD, from level 38 on (velocity 30), the drops go 20G (at level 50 the choruses too), as in the Voyage; on EXPERT from velocity 24 on. Game over resets the level.
 - **The speed on the title card** (`src/carddiff.cpp`): before each song, a line at the bottom of the card is lit up to the speed of the level about to start, on a log scale, with the difficulty and that speed at its end (`EXPERT x13`) and a mark at each difficulty's speed at the same level. It is the fall's once the song has warmed up, in a section at ×1: (1 + 9 (velocity - 1) / 19) × the multiplier (free play's difficulty, ×1.15 for the Voyage's EXPERT and MASTER), so ×1 is level 1 on HARD and free play at level 1 shows the menu's figures.
-- **Key**: the song's hue follows the circle of fifths; universes may pick their variant from it (VECTOR's butterfly).
-- **Tempo, brightness, bass/air balance, dynamics, density**: weigh which universe suits the song.
+- **Key**: the song's hue follows the circle of fifths; worlds may pick their variant from it (VECTOR's butterfly).
+- **Tempo, brightness, bass/air balance, dynamics, density**: weigh which world suits the song.
 - **Song structure**: the song is split at bar lines into labelled segments (intro, verse, build, chorus, drop, break, outro), and segments that sound alike are grouped. A section that gets louder starts where it lands, on the first beat where its bass and loudness are back (after the gap, bass cut or riser before a drop), and a drop is the song's most intense material entered by a rise. That rise is measured against the section before it, or, when the section starts on a bass return, against how the one before it ended (a loud section that thins out into a breakdown keeps a high mean: the drop after it is no louder than it on average, only than its end). A drop is heard where the full bass comes back after a cut, so a bass return (a beat whose bass reaches the next two bars' level after a bar or more of clearly lower bass, into loud material) places a section boundary on that beat; a cut of a bar or so inside a section that already had the full bass is a fill and is ignored. A drop can also come out of a loud chorus without getting louder on average: after a gap of a beat or two, its hits land clearly harder (bass and loudness peaks above those of the steady full-bass bars before it, as in a pumping, sidechained drop); that landing starts a drop too. The gap may be shallower (a beat or two at 60% rather than cut) between two stretches of steady full bass: a pre-drop that already has the bass, then the drop itself. When two loud sections follow each other and the second is clearly fuller, the first is its build and the second the drop; a section's energy leaves out the fade at its tail (the song ending), so a final drop still counts. Then the drops are placed on their beat, the bass, the loudness and the drums (the transients) at the drop's own level: a drop whose drums are much thinner (under 65%) than a later drop's, counting the loud sections that carry it on, is a false drop (a vocal chorus over the full bass) and becomes a chorus; a drop whose boundary is not a full landing (no jump from the bars before it, or still clearly quieter than its body) starts where its drums and loudness reach its level for two bars, up to eight bars later, as after a pre-drop riding on the bass; a drop already full a bar or so before its boundary starts there, and one that landed out of a breakdown before a fill of a bar or two (the drums going on, the highs still filtered) starts on that landing, up to ten bars earlier; a drop ends where its drums thin out for four bars, even if the bass goes on; and the song's drop texture landing out of a breakdown inside a long section, for eight bars or more and not right before a drop, is a drop too. Each segment eases the scene's density, speed, glow and saturation (builds ramp up, breaks thin out).
-- **One universe per song**: at most three intensity levels (calm, mid, peak) are staged by the universe itself (VECTOR: a dim, slow butterfly, then more beams, then wider wings beating faster). Rising changes are quick and anticipated so they land on the boundary, falling ones slow and soft; a new section inside the same level gets a light refresh.
-- **The drop's waves** (`src/dropwaves.cpp`), the same over every universe: from a drop's hit on, waves run down the well through the falling piece, the stack, HOLD and NEXT, each block lighter in its own color as one passes, never darker nor near white. The first is on the floor a beat after the hit, then one lands on every second beat (every one under 80 BPM), slower and fainter over the drop's last bars. The host lays them over the finished picture: a new universe has nothing to do, unless its blocks are not just their cells (tops seen from above, previews of another size, a stack falling row by row: `KNOWN` there, beside how strong a wave is).
-- **The drop's glow** (`src/dropglow.cpp`), the same over every universe: about 4.5 s before a drop a light climbs behind the well's sides, which turns what is there into its negative (so it shows on any world), and closes over its top on the hit, then leaves in the second after it: it announces, the waves in the blocks tell the rest. `--air-announces`, a trial: streaks of air round the screen (`src/dropedge.cpp`) announce the drop instead of the glow. `--negative-well`, a trial: the well itself and its blocks turn to their negative on the hit, and back at the drop's end.
+- **One world per song**: at most three intensity levels (calm, mid, peak) are staged by the world itself (VECTOR: a dim, slow butterfly, then more beams, then wider wings beating faster). Rising changes are quick and anticipated so they land on the boundary, falling ones slow and soft; a new section inside the same level gets a light refresh.
+- **The drop's waves** (`src/dropwaves.cpp`), the same over every world: from a drop's hit on, waves run down the well through the falling piece, the stack, HOLD and NEXT, each block lighter in its own color as one passes, never darker nor near white. The first is on the floor a beat after the hit, then one lands on every second beat (every one under 80 BPM), slower and fainter over the drop's last bars. The host lays them over the finished picture: a new world has nothing to do, unless its blocks are not just their cells (tops seen from above, previews of another size, a stack falling row by row: `KNOWN` there, beside how strong a wave is).
+- **The drop's glow** (`src/dropglow.cpp`), the same over every world: about 4.5 s before a drop a light climbs behind the well's sides, which turns what is there into its negative (so it shows on any world), and closes over its top on the hit, then leaves in the second after it: it announces, the waves in the blocks tell the rest. `--air-announces`, a trial: streaks of air round the screen (`src/dropedge.cpp`) announce the drop instead of the glow. `--negative-well`, a trial: the well itself and its blocks turn to their negative on the hit, and back at the drop's end.
 - **Calm by design**: visuals follow slow (~1 s) envelopes of the music and there is no camera shake or flashing. Beat pulses appear only during peak sections (choruses, drops), stronger for faster songs; songs above ~110 BPM also get soft hits on strong transients there.
 - **Live bands and loudness**, heavily smoothed, drive particle motion and glow.
 

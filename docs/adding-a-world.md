@@ -1,23 +1,23 @@
-# Adding a universe
+# Adding a world
 
-A universe is one complete art direction: a world, a palette, materials, a HUD typography and its own way of
+A world is one complete art direction: a scene, a palette, materials, a HUD typography and its own way of
 staging the music. This guide covers how to design one, how to plug it in, and how to test it.
 
 ## Design
 
-**One world, not a set of options.** Everything on screen belongs to the same place, lit by the same light and
+**One place, not a set of options.** Everything on screen belongs to the same place, lit by the same light and
 made of the same materials: the background, the well, the pieces, the particles and the HUD text. The song changes
-the intensity inside that world (calm, mid, peak), never the world itself. Avoid random combinations of effects.
+the intensity inside it (calm, mid, peak), never the place itself. Avoid random combinations of effects.
 
 **Restraint.** Fewer elements, done well. A busy, over-textured background competes with the stack: the player must
-read the pieces at a glance at any level. Keep the world quiet behind the well and let the music bring it to life.
+read the pieces at a glance at any level. Keep the scene quiet behind the well and let the music bring it to life.
 Aim for a look that could be a screenshot from an indie game, not a demo of shader effects.
 
-**The pieces.** They are the main material of the universe (brushed ink, phosphor lines, clay, frosted glass,
+**The pieces.** They are the main material of the world (brushed ink, phosphor lines, clay, frosted glass,
 jelly...). The seven piece types must stay easy to tell apart, by color, value or pattern, in every variant.
 
 **Variants.** Ship about 6 to 8 curated variants: hand-designed sets of background, light, accent **and their own
-7 piece colors** (two variants with the same pieces look like the same universe). Pick one per song from the
+7 piece colors** (two variants with the same pieces look like the same world). Pick one per song from the
 `SongLook` (key, mode, brightness, dynamics...), never with random hue math.
 
 **Staging the music.** Plan each moment, quietly at first:
@@ -26,7 +26,7 @@ jelly...). The seven piece types must stay easy to tell apart, by color, value o
 |---|---|
 | Calm | A still, sparse version of the world: little motion, slow envelopes |
 | Mid | The world starts moving with the tempo, events on beats and bars |
-| Peak | The big picture of the universe; beat pulses and kick hits only here |
+| Peak | The big picture of the world; beat pulses and kick hits only here |
 | Lock, hard drop | A small, local reaction |
 | Line clear | How the row leaves, in the world's own material |
 | Quad | One memorable celebration |
@@ -61,7 +61,7 @@ noticeable at a glance) matter far more than the slow motion bonus or the game o
 - Nothing frequent may be big: an effect on every lock (a glow wave around the piece, a ring) quickly feels like
   too much.
 - No preview of the falling piece's path beyond the ghost.
-- Changes of universe stay easy on the eyes and keep the stack readable from start to end: smooth fades, no
+- Changes of world stay easy on the eyes and keep the stack readable from start to end: smooth fades, no
   dither checkerboards, pixelation or scattered flickering cells over the screen.
 - The stack must contrast clearly with what is behind it, in every variant (pale pieces on a pale sky do not
   read).
@@ -77,11 +77,11 @@ noticeable at a glance) matter far more than the slow motion bonus or the game o
 - Rhythmic motion of the scene (the world surging) stays regular and slow: on the beat grid, never
   on detected onsets (they fire on syncopations and miss beats: irregular pulses are dizzying), and every two beats
   or slower, never on every beat. The host's `kick` and `beatPulse` already follow this (every two beats, their
-  strength from the music); a universe keeping its own beat clock pulses at half time (`music.beat / 2`).
-- Merging cells into one shape is fine when it is the universe's design (one brush stroke per piece in SUMI),
+  strength from the music); a world keeping its own beat clock pulses at half time (`music.beat / 2`).
+- Merging cells into one shape is fine when it is the world's design (one brush stroke per piece in SUMI),
   never by accident (different pieces of the same color fusing).
 
-**Taste, from play testing the first ten universes.** In one line: minimalist, no bloat, and original, never a
+**Taste, from play testing the first ten worlds.** In one line: minimalist, no bloat, and original, never a
 classic falling-block look. What worked and what did not:
 
 | Liked | Disliked |
@@ -94,15 +94,15 @@ classic falling-block look. What worked and what did not:
 | Drops that clearly change the energy, with elegance | Too much animation on drops (VECTOR's first punchy peak), shockwaves and glow rings |
 | Night moods (players asked for DIORAMA's bonus night as a normal look) | Odd scenery: towering clouds above the horizon, a skyline added for its own sake |
 
-When a universe starts to feel busy, remove elements instead of tuning them. When the right direction is unclear,
+When a world starts to feel busy, remove elements instead of tuning them. When the right direction is unclear,
 render two or three alternatives side by side and let the player pick.
 
-**Progression universes.** A universe that grows or travels with the lines cleared in the game (`linesHere(g)`:
+**Progression worlds.** A world that grows or travels with the lines cleared in the game (`linesHere(g)`:
 GIANT TREE, MYCELIUM, MEGACITY, ORBITAL STATION, LIBRARY, SKY WHALE, TIDE POOL, LOST PANDA...) completes its scene,
 its most advanced stage, in one song of normal play, whatever the song's length: at `linesPerMinute()` lines a minute of
-song (`src/universe.hpp`: 17 on EXPERT, 15 on HARD, 12 on NORMAL, 10 on EASY, the run's difficulty in `SongLook::difficulty`), clamped
+song (`src/world.hpp`: 17 on EXPERT, 15 on HARD, 12 on NORMAL, 10 on EASY, the run's difficulty in `SongLook::difficulty`), clamped
 to 20..100 lines (50 for a 3:20 song on HARD, the default playlist's average; 50 too when the length is unknown: no
-song, the viewer). A universe coming in mid-song paces on the time
+song, the viewer). A world coming in mid-song paces on the time
 left; one following itself into the next song keeps its progress and goes on at the new song's pace. Write the tables
 for **50 lines** (`SCENE_REF_LINES`) and read the lines through `paceLines(g)`: linesHere() rescaled so that scene
 completion is always 50 (a float; `sceneLines()` is the real target, `paceScale()` the factor). Spread the stages
@@ -120,59 +120,59 @@ half), `REFALL_LINES_PER_MINUTE=R` changes the pace, and `REFALL_LINES_HERE=N` h
 shot's bot clears (exact stills).
 
 **Typography.** One or two fonts that fit the world, under the SIL Open Font License, placed in
-`src/universes/<id>/embed/` with their license text next to the universe (`src/universes/<id>/OFL-*.txt`).
+`src/worlds/<id>/embed/` with their license text next to the world (`src/worlds/<id>/OFL-*.txt`).
 
 ## Implementation
 
-1. Make a folder `src/universes/<id>/` (CMake picks up every `.cpp` in it) with a class deriving from `Universe`
-   (`src/universe.hpp`), and a function `const UniverseEntry& universe_<id>()` returning its registry entry:
+1. Make a folder `src/worlds/<id>/` (CMake picks up every `.cpp` in it) with a class deriving from `World`
+   (`src/world.hpp`), and a function `const WorldEntry& world_<id>()` returning its registry entry:
    its name (upper case), a one-line blurb, a factory, an affinity function (how well it suits a song, from the
    `SongLook`: tempo, brightness, bass/air, dynamics, density; ~1 neutral, 0 never) and its variants.
-2. Add one line to `src/universes/registry.def`: `UNIVERSE(<id>, weight)`. Nothing else in the host changes. The weight
+2. Add one line to `src/worlds/registry.def`: `WORLD(<id>, weight)`. Nothing else in the host changes. The weight
    is how often it is picked: 1 for an atmosphere that fits almost any song and stays fresh when it comes back,
    lower for a world with a strong identity that would feel repetitive if it came back often (DIORAMA is 0.3).
-3. Implement the interface. The universe owns all its GL resources (created in `init`, freed in its destructor)
+3. Implement the interface. The world owns all its GL resources (created in `init`, freed in its destructor)
    and draws the whole frame into the framebuffer `render` is given (not necessarily the window: during a
-   transition it is a texture): world, well, stack, piece, ghost, previews, bonus gauge and effects. The HUD text
+   transition it is a texture): scene, well, stack, piece, ghost, previews, bonus gauge and effects. The HUD text
    is lettered by the host on top of that frame (`src/text.hpp`): return true from `hostText()` and style each line
    in `hudLine(h, out)` (its spans from `h.text` at the size `h.scale` gives: fonts, case, tracking, inks; its
    `text::Look`: halo, glow, outline, shadow, weight, slant; a plate; for a lettering of the medium, a
-   `text::Lettering` GLSL function and a blend). Each line's `HudRole` says what it is, so a universe can space,
+   `text::Lettering` GLSL function and a blend). Each line's `HudRole` says what it is, so a world can space,
    weigh or extend each kind its own way (SUMI adds the level's name after its own, DIORAMA sets them on a
    feathered shadow). Sizes and offsets derive from `h` only: the title card letters the same lines big in the
    middle and glides them into their corners. A world that makes room for the text reads `Frame::hudBoxes`.
-   - Assets: every file in `src/universes/<id>/embed/` is compiled in as a byte array, to include as
-     `"universes/<id>/<file>.inc"`.
+   - Assets: every file in `src/worlds/<id>/embed/` is compiled in as a byte array, to include as
+     `"worlds/<id>/<file>.inc"`.
    - `setSong` picks the variant (`look.variant >= 0` forces it; avoid `look.avoidVariant`, the one on screen
-     when the universe follows itself); `setLevel` stages calm / mid / peak with its own in-universe change.
+     when the world follows itself); `setLevel` stages calm / mid / peak with its own change inside the world.
    - `refresh`, `onEvent` (locks, hard drops, clears, quads, top out), `setBonus` (slow motion), `levelUp` and
      `Frame::music` (beat phase, beat grid, kick, bands) make it react. `Frame::dim` / `paused` / `fade` dim it.
 4. **Layout contract** (`src/layout.hpp`): the well's cells lie on the plane z = 0 of board space (one unit per
    cell, x in [-5, 5], y in [-10, 10]); draw them through `layout::camera()` (or a camera mapping that plane to the
    same pixels; a slight breathing is fine, report it through `project()`), with the previews, the gauge and the
-   HUD columns at the `layout::` anchors. This is what lets transitions keep the stack in place. A universe with a
+   HUD columns at the `layout::` anchors. This is what lets transitions keep the stack in place. A world with a
    camera of its own (DIORAMA's elevated long lens) glides to the layout's front view while a change runs (from
    `setBridge`) and reports its camera through `project()`, so the HUD follows it.
-5. **Transition contract**: there is no code per pair of universes, so any universe pairs with any other.
+5. **Transition contract**: there is no code per pair of worlds, so any world pairs with any other.
    - `hints()`: the active variant's background, ink and accent colors, light or dark, and the transition styles
      it likes (`TS_*`). The host's transitions only use this.
    - Optionally, a native exit and entrance: return true from `bridgeable()` and honor `setBridge(Bridge)`, called
-     every frame of a change before `render` (amount 0 = itself .. 1 = the bridge): fade the world out toward
-     `bridge.color`, keep the camera on the layout, draw the stack plainly in `bridge.ink`. Universes that don't do
+     every frame of a change before `render` (amount 0 = itself .. 1 = the bridge): fade the scene out toward
+     `bridge.color`, keep the camera on the layout, draw the stack plainly in `bridge.ink`. Worlds that don't do
      it get it from the host (the stack drawn plainly from the game's cells over their own frame).
 6. **Portability**: the Windows build uses MSVC, which rejects `[]` lambdas that use local constants: capture
    explicitly (`[&]`). No VLAs or GCC extensions. Keep expensive passes (ray marching, simulations) at a reduced
    resolution.
 7. **60 frames a second everywhere**: the game holds that pace first, on an Xbox Series S and on a laptop's integrated GPU
-   too (`src/pace.hpp`). For a universe that means:
+   too (`src/pace.hpp`). For a world that means:
    - an opaque shader must hold no `discard` if it can: the GPU then runs it on every pixel hidden behind others too. Keep
      what has holes (lattices, leaves, a cut) in a program of its own, or clear a rectangle's depth to keep it empty;
    - where many surfaces hide each other, lay their depth first on a light machine (`gfx::light()`, asked once in `init`),
      with `invariant gl_Position` in both programs and `#define EARLY_DEPTH` in the shading one, drawn with `GL_LEQUAL` and
      no depth written. The picture must stay the same;
-   - a heavy 3D world is drawn at `worldScale()` of the resolution (`scalableWorld`), the well and the pieces whole;
+   - a heavy 3D scene is drawn at `sceneScale()` of the resolution (`scalableScene`), the well and the pieces whole;
    - nothing may be made, compiled or drawn in a new state for the first time in the middle of a drop. The first time a
-     machine meets a universe, a copy of it is played through unseen while it loads (`Renderer::rehearse`): check that it covers everything
+     machine meets a world, a copy of it is played through unseen while it loads (`Renderer::rehearse`): check that it covers everything
      with `REFALL_REHEARSE=1 REFALL_DRAW_KEYS=1` (each `[keys] ... new` line past the first second is a possible stall),
      over a whole song. What comes only minutes in (an animal passing by) is shown there by `rehearseRare`; a blending by
      maximum still states its factors, or the state depends on what was drawn before;
@@ -186,7 +186,7 @@ shot's bot clears (exact stills).
      had to do, `REFALL_GPU_PROFILE=300` what each program costs (a `*`: it may drop pixels). `REFALL_GPU_SLOW=5` takes
      this GPU for one five times slower, `REFALL_TEST_VSYNC=60 REFALL_DEBUG_FALL=/dev/null --hidden` plays in real time
      with no window.
-8. Document it: a section in [universes.md](universes.md) with a screenshot in `docs/universes/<id>.jpg`, a short
+8. Document it: a section in [worlds.md](worlds.md) with a screenshot in `docs/worlds/<id>.jpg`, a short
    line in the README gallery.
 
 ## Testing
@@ -195,20 +195,20 @@ Always test **off screen** (never on your display) and at a low resolution unles
 judged (full 1920x1080 only for final checks):
 
 ```sh
-xvfb-run -a -s "-screen 0 1280x720x24" ./build/refall --size 960x540 --universe <id> --review-level 2 --review-shot out.png song.mp3
-xvfb-run -a -s "-screen 0 1280x720x24" ./build/refall --size 640x360 --universe <id> --phase-shots out_ song.mp3
-xvfb-run -a -s "-screen 0 1280x720x24" ./build/refall --size 640x360 --universe vector --to <id> --transition ink --transition-shots tr_ 6 song.mp3
-tools/universesheet.sh <id> sheet.png 2      # every variant in one contact sheet (level 0, 1 or 2)
+xvfb-run -a -s "-screen 0 1280x720x24" ./build/refall --size 960x540 --world <id> --review-level 2 --review-shot out.png song.mp3
+xvfb-run -a -s "-screen 0 1280x720x24" ./build/refall --size 640x360 --world <id> --phase-shots out_ song.mp3
+xvfb-run -a -s "-screen 0 1280x720x24" ./build/refall --size 640x360 --world vector --to <id> --transition ink --transition-shots tr_ 6 song.mp3
+tools/worldsheet.sh <id> sheet.png 2      # every variant in one contact sheet (level 0, 1 or 2)
 ```
 
-- Review every variant side by side (`tools/universesheet.sh`) at calm, mid and peak.
-- Check a few transitions with a dark and a light universe, both ways (`--universe A --to B` and back).
-- A universe is often entered with a stack on the board it never saw built (no Lock event for it). A universe that
+- Review every variant side by side (`tools/worldsheet.sh`) at calm, mid and peak.
+- Check a few transitions with a dark and a light world, both ways (`--world A --to B` and back).
+- A world is often entered with a stack on the board it never saw built (no Lock event for it). A world that
   joins the cells of a piece must take those in by the piece that laid them (`Cell::piece`, `Game::samePiece()`), never
-  by their color nor as loose cells. `tools/entrycheck.py SONGS_DIR OUT_DIR --only "my universe" --seed 2 --skip-at 45`
+  by their color nor as loose cells. `tools/entrycheck.py SONGS_DIR OUT_DIR --only "my world" --seed 2 --skip-at 45`
   plays the same game twice, built there and met there, and puts the two wells side by side (no `--only`: every
-  universe); run it for every new universe.
+  world); run it for every new world.
 - `REFALL_TEST_OVER=9` before a shot command hard-drops every piece from 9 s into the shot's settle (the shot then
   shows the game over).
 - `REFALL_WARMUP=60` before a shot or `--clip` command plays 60 s (default 12) before the picture is taken or the
-  recording starts, so that a universe that accumulates (FLUO's paint) has time to build up.
+  recording starts, so that a world that accumulates (FLUO's paint) has time to build up.

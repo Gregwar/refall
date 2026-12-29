@@ -17,7 +17,7 @@ contribution terms in CONTRIBUTING.md").
 
 ## Practical notes
 
-- Build and run as described in the [README](README.md); every universe is documented in
-  [docs/universes.md](docs/universes.md), and [docs/adding-a-universe.md](docs/adding-a-universe.md) explains how to
+- Build and run as described in the [README](README.md); every world is documented in
+  [docs/worlds.md](docs/worlds.md), and [docs/adding-a-world.md](docs/adding-a-world.md) explains how to
   make a new one.
 - Fonts must be under the SIL Open Font License, with their license text beside them.
