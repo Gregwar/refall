@@ -59,6 +59,7 @@ public:
         std::string playlist;    // PLAY_FREE: the playlist chosen ("" : the command line's songs or the default)
         int freeLevel = 1;       // PLAY_FREE: the (speed) level the game starts at
         int mode = FREE_CONTINUOUS; // PLAY_FREE: its mode (freemodes.hpp)
+        bool nonstop = false;    // PLAY_FREE: CONTINUOUS in one world, its songs following each other without a break
         std::vector<char> worlds; // PLAY_FREE: those it plays in, by their registry index (empty: all)
     };
 
@@ -114,6 +115,7 @@ public:
     void setFreeLevel(int level, bool focus = false);
     int freeLevel() const { return FREE_LEVELS[lvlSel_]; }
     void setFreeMode(int mode) { freeMode_ = mode; }
+    void setNonstop(bool on) { nonstop_ = on; }
     void setRecords(const freemodes::Records* r) { records_ = r; } // (the app's: the save slot's in use)
     // The worlds switched on, by their registry index (empty: all of them); switched on alone, by their names.
     std::vector<char> worldsOn() const;
@@ -133,11 +135,12 @@ public:
         int beatShake = -1;     // OPTIONS > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
         int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
         int freeMode = -1;
+        int nonstop = -1;
         std::string worldsOff; // free play's worlds switched off, by their ids ("a,b": one it doesn't know yet is on)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && light == o.light && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && nonstop == o.nonstop && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && light == o.light && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -281,9 +284,13 @@ private:
     float okAt_ = -9.f;         // when OK was last pressed on a level (shown: a pulse, or a lock that holds)
     // free play
     PlaylistStore* playlists_ = nullptr;
-    enum FreeRow { FR_MODE, FR_DIFFICULTY, FR_PLAYLIST, FR_LEVEL, FR_WORLDS, FREE_ROWS }; // (from the top)
-    bool freeRowShown(int row) const { return freemodes::levels(freeMode_) || (row != FR_DIFFICULTY && row != FR_LEVEL); }
+    enum FreeRow { FR_MODE, FR_DIFFICULTY, FR_LEVEL, FR_PLAYLIST, FR_SONGS, FR_WORLDS, FREE_ROWS }; // (from the top; the difficulty and the level in one frame)
+    bool freeRowShown(int row) const {
+        if (row == FR_SONGS) return freeMode_ == FREE_CONTINUOUS; // (the other modes never stop between two songs)
+        return freemodes::levels(freeMode_) || (row != FR_DIFFICULTY && row != FR_LEVEL);
+    }
     int freeMode_ = FREE_CONTINUOUS;
+    bool nonstop_ = false;
     const freemodes::Records* records_ = nullptr;
     void updateFree(const Input& in, int dx, int dy, Choice& ch);
     // the worlds as planets, the one that leads (WorldEntry::leads), then the Voyage's, in its order (each with the face it has there), in rows

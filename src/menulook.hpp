@@ -75,6 +75,7 @@ private:
         int voyageSel = 0, step = 0;
         bool shuffle = false, onShuffle = false, typing = false, msgBad = false, playlistLocked = false;
         std::string text, msg, hintKey, hint;
+        bool nonstop = false;
         int freeMode = 0, freeDiff = 0, freeRow = 0, playlist = 0, freeLevel = 0, hyperFrom = 99;
         bool freeShown[Menu::FREE_ROWS] = {};
         int64_t record[FREE_MODE_COUNT] = {}; // (hundredths of a second; 0: none)

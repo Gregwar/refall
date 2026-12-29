@@ -182,6 +182,7 @@ void MenuLook::fill(int w, int h) {
     }
     v.freeDiff = m.freeDiff_;
     v.freeRow = m.freeRow_;
+    v.nonstop = m.nonstop_;
     v.playlist = std::clamp(m.plSel_, 0, std::max(0, (int)v.playlists.size() - 1));
     v.freeLevel = m.freeDiff_ == DIFF_MASTER ? Menu::FREE_LEVEL_COUNT - 1 : m.lvlSel_; // (MASTER: the top one, no choice)
     v.hyperFrom = 99;

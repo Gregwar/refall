@@ -153,6 +153,7 @@ command line it is told over the world, and a key plays again.
 | `--free` | free play straight away, without the menu |
 | `--difficulty easy\|normal\|hard\|expert` | free play's difficulty (default: hard, the menu's normal; or `e`, `n`, `h`, `x`), or a gravity multiplier such as `0.7`; also Voyage's |
 | `--40-lines` (or `--40l`), `--garbage` | a run of 40 LINES or of GARBAGE straight away, without the menu (`--free --mode 40`, `--free --mode garbage`) |
+| `--nonstop` | free play in one world, the songs following each other without a break (the menu's SONGS row; 40 LINES and GARBAGE always do) |
 | `--mode continuous\|40\|garbage` | free play's mode; with `--free`, or with songs, such a run straight away (its end screen, then the menu) |
 | `--worlds A,B,...` | free play in these worlds alone |
 | `--voyage-level N` | a Voyage run straight away, from its level N (1 to 60) |

@@ -122,7 +122,7 @@ struct Options {
     bool keptOptions = false;  // played, not rendered to a file: with the menu's OPTIONS as they were left, menu or not
     int difficulty = DIFF_HARD; bool difficultyGiven = false;
     int level = 1; bool levelGiven = false; // --level: free play's starting level
-    int mode = FREE_CONTINUOUS; bool modeGiven = false; // --mode: free play's
+    int mode = FREE_CONTINUOUS; bool modeGiven = false, nonstop = false; // --mode: free play's
     std::string worlds;        // --worlds A,B: free play in these alone
     std::string runClip;       // --clip with --mode 40 or garbage: the whole run
     float speedMul = 1.f;      // free play's gravity multiplier (--difficulty: HARD 1, or a number)
@@ -241,6 +241,7 @@ static void usage() {
         "                       free play's speed (EASY x0.45, NORMAL x0.6, HARD x1, EXPERT x1.4, MASTER x1.4 from the top\n"
         "                       level), the voyage's difficulty\n"
         "  --40-lines, --garbage  a run of 40 LINES (also --40l) or of GARBAGE straight away, without the menu\n"
+        "  --nonstop            free play in one world, the songs following each other without a break\n"
         "  --mode M             free play's mode: continuous, 40 (40 lines against the clock) or garbage (clean the well);\n"
         "                       with --clip (and no --clip-at), the whole run, the computer playing, to its end screen\n"
         "  --worlds A,B,...     free play in these worlds alone\n"
@@ -410,6 +411,10 @@ private:
     float clipTail_ = 0;
     void startMode(int mode); // (on the game just reset)
     void drawGoalLine(int w, int h, float dt);
+    // The songs follow each other without a break, in the same world: CONTINUOUS if asked (NONSTOP), the other modes always
+    // (their clock never stops for a song).
+    bool nonstop_ = false, chained_ = false; // (chained_: the song being started comes so)
+    bool nonstop() const { return mode_ == MODE_FREE && !viewer_ && (nonstop_ || freemodes::timed(freeRun_.mode)); }
     bool timedMode() const { return mode_ == MODE_FREE && freemodes::timed(freeRun_.mode); }
     // whether the fall goes faster and slower with the song (its sections, its drops): not in 40 LINES
     bool fallFollowsSong() const { return !(mode_ == MODE_FREE && freeRun_.mode == FREE_FORTY); }
@@ -450,6 +455,7 @@ private:
     // A lock clearing lines waits for the stack to settle (up to OUT_SETTLE s more at the window's end).
     static constexpr float OUT_EARLY = 0.5f, OUT_LATE = 0.75f, OUT_SETTLE = 0.75f;
     bool landed_ = false; // a piece locked since the last check (or since its clear, until the stack settled)
+    static constexpr double CHAIN_S = 1.1; // NONSTOP: the two songs' crossfade (audio.cpp's is 1.2 s)
     static float outLead() {
         static const float lead = std::getenv("REFALL_OUT_LEAD") ? (float)std::atof(std::getenv("REFALL_OUT_LEAD")) : 3.75f;
         return lead;
@@ -736,11 +742,13 @@ void App::startTrack(std::shared_ptr<Track> t) {
         const int fu = worlds::parse(from, &fv);
         if (fu >= 0) doChangeWorld(fu, fv, transitions::SONG_CHANGE, true);
     }
-    const int u = keep ? R_.world() : songWorld(&variant);
-    if (keep) variant = forcedVariant_ >= 0 ? forcedVariant_ : R_.variant();
-    if (keep && u == R_.world()) {
+    const bool same = keep || chained_;
+    const int u = same ? R_.world() : songWorld(&variant);
+    if (same) variant = keep && forcedVariant_ >= 0 ? forcedVariant_ : R_.variant();
+    if (same && u == R_.world()) {
         look_.variant = variant;
-        R_.setSong(look_, 1.5f);
+        // (a song chained to the last: the world goes on as it stands, its colours, its picture and what grew in it)
+        if (!chained_) R_.setSong(look_, 1.5f);
         R_.setLevel(phaseLevel(lastPhase_), phaseEnergy(lastPhase_), 1.5f, 0.f);
     } else {
         changeWorld(u, variant, transitions::SONG_CHANGE, offline || break_ != BREAK_OFF);
@@ -1979,6 +1987,8 @@ int App::run() {
         worldsOn_ = menu_.worldsOn();
     }
     if (opt_.modeGiven) menu_.setFreeMode(opt_.mode);
+    if (opt_.nonstop) menu_.setNonstop(true);
+    nonstop_ = opt_.nonstop; // (free play without the menu)
     menu_.setCampaignDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     if (!opt_.menuShot.empty() || !opt_.menuClip.empty()) return runMenuShot();
     menuEnabled_ = opt_.menuEnabled;
@@ -2059,6 +2069,7 @@ int App::run() {
         Menu::Choice c;
         c.kind = Menu::Choice::PLAY_FREE;
         c.mode = opt_.mode;
+        c.nonstop = opt_.nonstop;
         c.difficulty = opt_.difficulty;
         c.freeLevel = opt_.level;
         c.worlds = worldsOn_;
@@ -2321,7 +2332,16 @@ bool App::frame() {
             const bool outroDue = (left <= outLead() + OUT_EARLY && landed_ && rest) || (left <= outLead() - OUT_LATE && rest) ||
                                   left <= outLead() - OUT_LATE - OUT_SETTLE;
             if (rest) landed_ = false;
-            if (break_ == BREAK_OFF && !lost && ((wantSkip_ && nextTrack_) || outroDue || songFinished())) {
+            if (break_ == BREAK_OFF && nonstop()) { // the next song comes in over this one's last second, the game going on
+                if (!lost && nextTrack_ && !game_.over() && (wantSkip_ || left <= CHAIN_S || songFinished())) {
+                    wantSkip_ = false;
+                    skipToast_ = 0;
+                    chained_ = true;
+                    startTrack(std::move(nextTrack_));
+                    chained_ = false;
+                    std::printf("[app] nonstop: the next song, in the same world\n");
+                }
+            } else if (break_ == BREAK_OFF && !lost && ((wantSkip_ && nextTrack_) || outroDue || songFinished())) {
                 if (mode_ == MODE_CAMPAIGN && !wantSkip_) campaignSongSurvived();
                 break_ = BREAK_OUT;
                 breakT_ = 0;
@@ -3318,6 +3338,7 @@ void App::beginSession(const Menu::Choice& c) {
                     difficultyName(c.difficulty), voyageRun_.best());
     } else {
         lastFree_ = c;
+        nonstop_ = c.nonstop;
         paths = c.playlist.empty() ? opt_.paths : std::vector<std::string>{c.playlist};
         if (!c.playlist.empty()) std::printf("[app] free play on %s\n", c.playlist.c_str());
         if (c.mode == FREE_FORTY) { diff = DIFF_EASY; fixed = 1.f; } // (one slow fall: EASY's level 1)
@@ -3382,6 +3403,7 @@ void App::retryRun() {
         if (c.kind != Menu::Choice::PLAY_FREE) { // (songs on the command line: no choice made in the menu)
             c.kind = Menu::Choice::PLAY_FREE;
             c.mode = opt_.mode;
+            c.nonstop = opt_.nonstop;
             c.difficulty = opt_.difficulty;
             c.freeLevel = opt_.level;
             c.worlds = worldsOn_;
@@ -4047,6 +4069,7 @@ static int start(int argc, char** argv) {
         else if (a == "--clip-after" && i + 1 < argc) o.clipAfter = std::stof(argv[++i]);
         else if (a == "--analysis" && i + 1 < argc) { o.analysisPath = argv[++i]; o.mute = true; }
         else if (a == "--free") freePlay = true;
+        else if (a == "--nonstop") freePlay = o.nonstop = true;
         else if (a == "--40-lines" || a == "--40l" || a == "--garbage") { // (--free --mode 40, --free --mode garbage)
             freePlay = o.modeGiven = true;
             o.mode = a == "--garbage" ? FREE_GARBAGE : FREE_FORTY;
