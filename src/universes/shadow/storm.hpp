@@ -35,8 +35,10 @@ void main() {
     if ((m & 4) != 0) e = min(e, 1.0 - vF.y);
     if ((m & 8) != 0) e = min(e, 1.0 + vF.y);
     // (glass: its edges bend the light away, a bright seam inside them)
-    float rim = smoothstep(0.17, 0.07, e), glow = smoothstep(0.12, 0.2, e) * smoothstep(0.42, 0.2, e);
-    frag = vec4(vB.rgb * mix(1.0 + 0.12 * glow, 0.32, rim), 1.0);
+    float rim = smoothstep(0.17, 0.07, e);
+    // (its edges gather the light: their brightness apart, 1 - alpha)
+    float line = smoothstep(0.16, 0.04, e);
+    frag = vec4(vB.rgb * mix(1.0, 0.8, rim), 1.0 - 0.6 * line);
 }
 )";
 
@@ -45,7 +47,7 @@ inline float cubicOut(float t) { t = 1.f - saturate(t); return 1.f - t * t * t; 
 
 class Storm {
 public:
-    float env = 0.f; // the drop's look: 0 .. 1 in a tenth of a second, back over its last second
+    float env = 0.f; // the drop's look: 0 .. 1 in a fifth of a second, back over its last second
     vec3 col;        // the lamp's light on the wall opened wide, and on the model
 
     void init() {
@@ -89,7 +91,7 @@ public:
         if (music.hasSong) beat_ = std::max(beat_, (float)(music.beat - beat0_));
         else beat_ += dt * 2.f;
         const float back = 1.f - out_;
-        env = out_ >= 1.f ? 0.f : saturate(age_ / 0.09f) * smoothstepf(0.f, 0.75f, back);
+        env = out_ >= 1.f ? 0.f : saturate(age_ / 0.22f) * smoothstepf(0.f, 0.75f, back);
         gather_ = smoothstepf(0.f, 1.f, back); // (the pieces come home a little before the light)
         const float b = std::max(0.f, beat_), bi = std::floor(b), bf = b - bi;
         beatS_ = bi + backOut(bf / 0.42f);
@@ -124,7 +126,6 @@ public:
     }
     void wallUniforms(GLuint p) const {
         ugl::set1f(p, "uStorm", env);
-        ugl::set3f(p, "uWide", col);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, castT_.tex);
         ugl::set1i(p, "uCast", 1);

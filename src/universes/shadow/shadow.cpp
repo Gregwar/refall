@@ -4,14 +4,13 @@
 // little glass blocks in it, the falling piece moving and turning in it, lit by a vintage projector standing beside
 // it. The big board on screen is that model's shadow, cast on the plaster wall behind, cell for cell (the model is
 // built at the board's own scale, so its shadow lands exactly on the grid): the frame's posts and base in solid
-// shadow, each glass block a pool of colored light with a darker rim where the glass bends the light away and a
-// brighter heart. The ghost is a faint outline, the previews are small shadows beside it. The beam links them:
+// shadow, each glass block a pool of pure colored light with a deep rim, a fine bright line inside it and a clear
+// heart. The ghost is an outline in its color, the previews are small shadows beside it. The beam links them:
 // haze and dust drifting near the lamp (never over the well or the HUD).
 //
-// Staging: calm is a dimmer lamp and a few motes; mid brightens it; a peak warms it, the dust swirls on the kicks
-// and the lens glints. In a drop glass pieces tumble between the lamp, opened wide and turned to another color, and the
-// wall: their giant see-through shadows rush out over the sides on the beats (storm.hpp), never over the well. The lamp
-// breathes with the energy and flickers very slightly, never pulses.
+// Staging: the lamp is steady, whatever the music; the dust in its beam swirls on the kicks, more at a peak. In a drop
+// glass pieces tumble between the lamp, opened wide and turned to another color, and the wall: their giant see-through
+// shadows rush out over the sides on the beats (storm.hpp), never over the well.
 // A cleared row's shadow shrinks away while, on the model, its blocks are lifted out and set aside on the table,
 // sorted on stacks by color: the table fills up with spent blocks over the song. Slow motion turns the lamp to a cool
 // moonlight; game over dims it.
@@ -60,30 +59,46 @@ vec3 lin(unsigned v) { return ugl::toLinear(hex(v)); }
 
 struct VariantDef {
     const char* name;
-    unsigned light, light2, wall, ambient;
-    unsigned gel[7];        // the glass blocks (I O T S Z J L)
+    unsigned light, light2;          // the lamp on the model; what the drop turns it to
+    unsigned white, near, far, wide; // the wall as it comes out on screen: lit, the dark near the circle and far, the drop's
+    unsigned gel[7];                 // the glass blocks (I O T S Z J L)
     unsigned wood, table, body, room;
-    float tableKind, wallKind;
+    float tableKind;
     unsigned inkDark, inkLight, accent;
 };
 const VariantDef VARIANTS[] = {
-    // a tungsten lamp on a plaster wall, walnut and birch, jewel-colored glass; the drop: a cold blue light
-    {"CINEMA", 0xffd29c, 0x6aa8ff, 0xcfc4b2, 0x0c0907,
-     {0x3cc0cc, 0xeedc3a, 0xa45ad2, 0x66c447, 0xe8413a, 0x3a6ee0, 0xf3801e},
-     0xc89a64, 0x7a5034, 0x1f1c1a, 0x070504, 0.f, 0.f, 0x2b2119, 0xeadcc6, 0xffcf8a},
-    // a cold daylight lamp on pale drafting paper, a blue-grey board; the drop: an amber light
-    {"BLUEPRINT", 0xd2e6ff, 0xffaa55, 0xc9d3da, 0x07090c,
-     {0x2ac8e2, 0xf6dc40, 0xa47ae8, 0x40cc98, 0xf2605a, 0x3460d6, 0xf89a3c},
-     0xd9c9a8, 0x5f7686, 0x9cadb9, 0x040608, 1.f, 0.4f, 0x1b2733, 0xdde8f2, 0xa8d4ff},
-    // a white stage lamp on a cinema screen, black velvet, theatre gels; the drop: a magenta light
-    {"COLOR GEL", 0xfff3e4, 0xff4fb4, 0xd8d6d2, 0x080708,
-     {0x00ccd8, 0xffd600, 0xc42ccc, 0x4cd63a, 0xff2a3c, 0x2a4cff, 0xff7a00},
-     0xb89870, 0x2c2930, 0x6a1c1a, 0x050405, 2.f, 1.f, 0x1d1a1f, 0xeee8e2, 0xffb0dc},
+    // a tungsten lamp on a plaster wall in a brown dark, walnut and birch; the drop: a cold blue light
+    {"CINEMA", 0xffd29c, 0x6aa8ff, 0xf4e7d2, 0x4a2418, 0x1c0d0f, 0x2e60c0,
+     {0x12c4d6, 0xffd018, 0xa43cf0, 0x3ecc3a, 0xf4202c, 0x2458ff, 0xff7a10},
+     0xc89a64, 0x7a5034, 0x1f1c1a, 0x070504, 0.f, 0x2b2119, 0xeadcc6, 0xffcf8a},
+    // a cold daylight lamp on drafting paper in Prussian blue, a blue-grey board; the drop: an amber light
+    {"BLUEPRINT", 0xd2e6ff, 0xffaa55, 0xe9f1f8, 0x1c4272, 0x0a1a36, 0xaa6618,
+     {0x10d0ee, 0xffde30, 0x9660ff, 0x18d498, 0xfa4656, 0x2050f0, 0xff8f28},
+     0xd9c9a8, 0x5f7686, 0x9cadb9, 0x040608, 1.f, 0x1b2733, 0xdde8f2, 0xa8d4ff},
+    // a white stage lamp on a hung screen in a violet dark, black velvet, theatre gels; the drop: a magenta light
+    {"COLOR GEL", 0xfff3e4, 0xff4fb4, 0xf5f2ee, 0x3c2a5c, 0x140f26, 0xa83a80,
+     {0x00d6e4, 0xffda00, 0xcc24dc, 0x40dc24, 0xff1836, 0x2242ff, 0xff7600},
+     0xb89870, 0x2c2930, 0x6a1c1a, 0x050405, 2.f, 0x1d1a1f, 0xeee8e2, 0xffb0dc},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
+// the light that comes out of the final pass as this color (its curve undone)
+vec3 inkOfLight(const vec3& c) {
+    auto f = [](float v) { return -std::log(1.f - std::min(v, 0.97f)) / 1.6f; };
+    return {f(c.x), f(c.y), f(c.z)};
+}
+vec3 glow(unsigned v) { return inkOfLight(lin(v)); }
+// the light through a block's glass: a little under its color's, the color a touch richer
+vec3 glassGlow(unsigned v) {
+    const vec3 c = lin(v);
+    const float m = std::max(c.x, std::max(c.y, c.z));
+    auto f = [&](float x) { return 0.88f * m * std::pow(x / m, 1.03f); };
+    return inkOfLight({f(c.x), f(c.y), f(c.z)});
+}
+
 const vec3 MOON(0.42f, 0.58f, 1.0f);
 constexpr float TABLE_Y = -10.8f, PILE_S = 0.44f;
+constexpr int SPILL_W = 32, SPILL_H = 52; // the pieces' light on the wall: x -8 .. 8, y -13 .. 13
 constexpr int MAX_FLIGHTS = 24, MAX_SHRINKS = 40;
 // the spent blocks stay low: two layers per color in the tray, then the oldest go into the box (three layers)
 constexpr int TRAY_MAX = 18, BOX_MAX = 48;
@@ -122,6 +137,14 @@ bool ShadowUniverse::init(int width, int height) {
     progWall_ = compile(ugl::FULLSCREEN_VS, shaders::WALL_FS, "shadow wall", true);
     progModel_ = compile(shaders::RECT_VS, shaders::MODEL_FS, "shadow model", true);
     progHaze_ = compile(ugl::FULLSCREEN_VS, shaders::HAZE_FS, "shadow haze", false);
+    progMatter_ = compile(ugl::FULLSCREEN_VS, shaders::MATTER_FS, "shadow matter", false);
+    progCaustic_ = compile(ugl::FULLSCREEN_VS, shaders::CAUSTIC_FS, "shadow caustic", false);
+    progGlow_ = compile(ugl::FULLSCREEN_VS, shaders::GLOW_FS, "shadow glow", false);
+    glGenTextures(1, &spillTex_);
+    glBindTexture(GL_TEXTURE_2D, spillTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, SPILL_W, SPILL_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    for (GLenum f : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, f, GL_LINEAR);
+    for (GLenum f : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, f, GL_CLAMP_TO_EDGE);
     progFinal_ = compile(ugl::FULLSCREEN_VS, shaders::FINAL_FS, "shadow final", false);
     progCompose_ = compile(shaders::RECT_VS, shaders::COMPOSE_FS, "shadow compose", false);
     progPanel_ = compile(shaders::PANEL_VS, shaders::PANEL_FS, "shadow panel", false);
@@ -169,6 +192,8 @@ void ShadowUniverse::resize(int width, int height) {
     vp_ = mat4::ortho(viewC_.x - hw, viewC_.x + hw, viewC_.y - hh, viewC_.y + hh, -1.f, 1.f);
     // the model's corner: from the screen's left edge to the HUD column, from the bottom up
     modelRect_[0] = viewC_.x - hw - 0.2f;
+    corner_ = modelRect_[0] < -14.f; // (an upright screen has no room for the model)
+    modelRect_[0] = std::min(modelRect_[0], -21.97f); // (on a narrower screen the model keeps its place by the well)
     sceneT_.destroy();
     sceneT_.create(width_, height_, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     const float pxPerUnit = height_ / (2.f * hh);
@@ -181,6 +206,7 @@ void ShadowUniverse::resize(int width, int height) {
     modelT_.create(mw, mh, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
     setupModelCamera();
     storm_.resize(width_, height_, viewC_, viewH_);
+    bakeMatter();
 }
 
 void ShadowUniverse::setupModelCamera() {
@@ -213,7 +239,11 @@ ShadowUniverse::~ShadowUniverse() {
     storm_.destroy();
     sceneT_.destroy();
     modelT_.destroy();
-    for (GLuint p : {progWall_, progModel_, progHaze_, progFinal_, progCompose_, progPanel_}) glDeleteProgram(p);
+    matterT_.destroy();
+    foldsT_.destroy();
+    for (ugl::Target& t : glowT_) t.destroy();
+    if (spillTex_) glDeleteTextures(1, &spillTex_);
+    for (GLuint p : {progWall_, progModel_, progHaze_, progFinal_, progCompose_, progPanel_, progMatter_, progCaustic_, progGlow_}) glDeleteProgram(p);
     for (GLuint v : {rectVao_, panelVao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, panelVbo_}) glDeleteBuffers(1, &b);
     if (cellsTex_) glDeleteTextures(1, &cellsTex_);
@@ -241,7 +271,7 @@ void ShadowUniverse::setSong(const SongLook& t, float seconds) {
 
 void ShadowUniverse::setLevel(int level, float energy, float seconds, float impact) {
     level = std::clamp(level, 0, 2);
-    energy_ = energy;
+    (void)energy;
     if (seconds < 0.1f) {
         level_ = level;
         lv_ = lvFrom_ = lvTo_ = (float)level;
@@ -257,8 +287,8 @@ void ShadowUniverse::setLevel(int level, float energy, float seconds, float impa
 }
 
 void ShadowUniverse::drop(float strength) {
+    (void)strength;
     storm_.hit();
-    dropSwell_ = std::max(dropSwell_, 0.5f + 0.5f * saturate(strength));
     swirlAmp_ = std::max(swirlAmp_, 1.2f);
 }
 
@@ -267,7 +297,7 @@ vec2 ShadowUniverse::project(const vec3& p) const { return layout::project(vp_, 
 TransitionHints ShadowUniverse::hints() const {
     const VariantDef& d = VARIANTS[variant_];
     TransitionHints h;
-    h.background = lin(d.wall) * lin(d.light) * 0.5f;
+    h.background = lin(d.white);
     h.ink = lin(d.inkDark);
     h.accent = lin(d.accent);
     h.light = true;
@@ -347,6 +377,7 @@ void ShadowUniverse::uploadBoard(const Game& g) {
                     if ((m & bx) && (m & by) && xx >= 0 && xx < Game::W && yy >= 0 && yy < Game::H && ids_[yy][xx] == id) m |= 16 << k;
                 }
             }
+            board_[y][x] = c.type;
             data[y][x][0] = (unsigned char)(c.type + 1);
             data[y][x][1] = (unsigned char)m;
             data[y][x][2] = (unsigned char)std::lround(255.f * saturate(c.flash * c.flash));
@@ -519,7 +550,7 @@ void ShadowUniverse::onEvent(const GameEvent& ev, const Game& game) {
                 reserved_[dest]++;
             } else pile_[dest] = std::min(dest >= 7 ? BOX_MAX : TRAY_MAX, pile_[dest] + 1);
         }
-        if (ev.count >= 4) { quadFlash_ = 1.f; swirlAmp_ = std::max(swirlAmp_, 1.5f); }
+        if (ev.count >= 4) swirlAmp_ = std::max(swirlAmp_, 1.5f);
         break;
     }
     case GameEvent::TopOut: overT_ = 0.f; break;
@@ -666,6 +697,155 @@ ShadowUniverse::Setup ShadowUniverse::setupAt(float s) const {
     return u;
 }
 
+// =====================================================================================================
+// The wall, the model's glow
+// =====================================================================================================
+
+// The wall's matter for this size of the screen, and the glow's buffers.
+void ShadowUniverse::bakeMatter() {
+    GLint fbo = 0, vp[4];
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
+    glGetIntegerv(GL_VIEWPORT, vp);
+    matterT_.destroy();
+    matterT_.create(width_, height_);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    if (!foldsT_.tex) {
+        foldsT_.create(512, 512, GL_R8, GL_RED);
+        foldsT_.bind();
+        glUseProgram(progCaustic_);
+        ugl::drawFullscreen();
+        glBindTexture(GL_TEXTURE_2D, foldsT_.tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        for (GLenum w : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, w, GL_REPEAT);
+        glGenerateMipmap(GL_TEXTURE_2D);
+    }
+    matterT_.bind();
+    glUseProgram(progMatter_);
+    set2f(progMatter_, "uViewC", viewC_.x, viewC_.y);
+    set2f(progMatter_, "uViewH", viewH_.x, viewH_.y);
+    set2f(progMatter_, "uFrom", -30.f, -16.f);
+    ugl::drawFullscreen();
+    const float m = 2.5f; // (its halo goes past the model's corner)
+    glowRect_[0] = modelRect_[0]; glowRect_[1] = modelRect_[1];
+    glowRect_[2] = modelRect_[2] + m; glowRect_[3] = modelRect_[3] + m;
+    const float px = height_ / (2.f * viewH_.y) / 5.f;
+    for (ugl::Target& t : glowT_) {
+        t.destroy();
+        t.create(std::max(4, (int)((glowRect_[2] - glowRect_[0]) * px)), std::max(4, (int)((glowRect_[3] - glowRect_[1]) * px)), GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(vp[0], vp[1], vp[2], vp[3]);
+}
+
+// The pieces' light on the wall round them: each cell's color on a small grid, blurred.
+void ShadowUniverse::uploadSpill() {
+    static thread_local float a[SPILL_H][SPILL_W][4], b[SPILL_H][SPILL_W][4];
+    std::memset(a, 0, sizeof(a));
+    vec3 c[7];
+    for (int i = 0; i < 7; i++) {
+        c[i] = lin(VARIANTS[variant_].gel[i]);
+        c[i] = c[i] * (1.f / std::max(c[i].x, std::max(c[i].y, c[i].z)));
+    }
+    auto put = [&](float x, float y, int type, float k) {
+        const float gx = (x - 0.5f + 8.f) * 2.f, gy = (y - 0.5f + 13.f) * 2.f;
+        const int ix = (int)std::floor(gx), iy = (int)std::floor(gy);
+        for (int j = 0; j < 3; j++)
+            for (int i = 0; i < 3; i++) {
+                const int xx = ix + i, yy = iy + j;
+                if (xx < 0 || yy < 0 || xx >= SPILL_W || yy >= SPILL_H) continue;
+                const float w = k * saturate(std::min(gx + 2.f, xx + 1.f) - std::max(gx, (float)xx)) * saturate(std::min(gy + 2.f, yy + 1.f) - std::max(gy, (float)yy));
+                float* t = a[yy][xx];
+                t[0] += c[type].x * w; t[1] += c[type].y * w; t[2] += c[type].z * w; t[3] += w;
+            }
+    };
+    for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int x = 0; x < Game::W; x++)
+            if (board_[y][x] >= 0) put(x - 4.5f, rowY_[y], board_[y][x], 1.f);
+    for (int i = 0; i < 4; i++)
+        if (piece_[i * 4 + 3] > 0.5f) put(piece_[i * 4], piece_[i * 4 + 1], (int)pieceType_, 1.f);
+    const float K[6] = {0.176f, 0.161f, 0.123f, 0.079f, 0.042f, 0.007f};
+    for (int y = 0; y < SPILL_H; y++)
+        for (int x = 0; x < SPILL_W; x++)
+            for (int k = 0; k < 4; k++) {
+                float s = a[y][x][k] * K[0];
+                for (int i = 1; i < 6; i++) s += K[i] * ((x >= i ? a[y][x - i][k] : 0.f) + (x + i < SPILL_W ? a[y][x + i][k] : 0.f));
+                b[y][x][k] = s;
+            }
+    unsigned char px[SPILL_H][SPILL_W][4];
+    for (int y = 0; y < SPILL_H; y++)
+        for (int x = 0; x < SPILL_W; x++)
+            for (int k = 0; k < 4; k++) {
+                float s = b[y][x][k] * K[0];
+                for (int i = 1; i < 6; i++) s += K[i] * ((y >= i ? b[y - i][x][k] : 0.f) + (y + i < SPILL_H ? b[y + i][x][k] : 0.f));
+                px[y][x][k] = (unsigned char)(255.f * std::sqrt(saturate(s)) + 0.5f);
+            }
+    glBindTexture(GL_TEXTURE_2D, spillTex_);
+    ugl::texSub(SPILL_W, SPILL_H, GL_RGBA, GL_UNSIGNED_BYTE, px);
+}
+
+void ShadowUniverse::drawWall(const Setup& su, const vec3& lamp, const float* circle, bool model, bool bare, const std::vector<float>& clr) {
+    uploadSpill();
+    const GLuint p = progWall_;
+    const VariantDef& V = VARIANTS[variant_];
+    glUseProgram(p);
+    setCommon(p);
+    set2f(p, "uViewC", viewC_.x, viewC_.y);
+    set2f(p, "uViewH", viewH_.x, viewH_.y);
+    set3f(p, "uLamp", lamp);
+    set3f(p, "uWhite", glow(V.white));
+    set3f(p, "uNear", glow(V.near));
+    set3f(p, "uFar", glow(V.far));
+    set3f(p, "uKind", vec3(variant_ == 0 ? 1.f : 0.f, variant_ == 1 ? 1.f : 0.f, variant_ == 2 ? 1.f : 0.f));
+    set4f(p, "uCircle1", circle[0], circle[1], circle[2], circle[3]);
+    set1f(p, "uBare", model ? 0.f : 1.f);
+    set1f(p, "uBlur", su.blur);
+    set4f(p, "uWarp", su.key.x, su.key.y, su.rot, 0.f);
+    set4f(p, "uWarpS", su.off.x, su.off.y, su.scale.x, su.scale.y);
+    vec3 gel[7];
+    for (int i = 0; i < 7; i++) gel[i] = glassGlow(V.gel[i]);
+    glUniform3fv(ugl::U(p, "uGel"), 7, &gel[0].x);
+    glUniform4fv(ugl::U(p, "uGhost"), 4, ghost_);
+    set1f(p, "uGhostA", bare ? 0.f : 1.f);
+    const int prevN = std::min(16, (int)prev_.size() / 4), clrN = std::min(40, (int)clr.size() / 4);
+    if (prevN) glUniform4fv(ugl::U(p, "uPrev"), prevN, prev_.data());
+    set1i(p, "uPrevN", prevN);
+    if (clrN) glUniform4fv(ugl::U(p, "uClr"), clrN, clr.data());
+    set1i(p, "uClrN", clrN);
+    storm_.wallUniforms(p);
+    set3f(p, "uWide", glow(V.wide) * ugl::luma(lamp));
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, matterT_.tex);
+    set1i(p, "uMatter", 2);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, spillTex_);
+    set1i(p, "uSpill", 3);
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, foldsT_.tex);
+    set1i(p, "uFolds", 4);
+    set1f(p, "uFoldLod", std::log2(foldsT_.w * 0.165f * 2.f * viewH_.y / height_));
+    glActiveTexture(GL_TEXTURE0);
+    ugl::drawFullscreen();
+}
+
+// The model's glow (three small passes): added over it, past its corner.
+void ShadowUniverse::drawGlow(const vec3& light1) {
+    glUseProgram(progGlow_);
+    set1i(progGlow_, "uTex", 0);
+    glActiveTexture(GL_TEXTURE0);
+    for (int i = 0; i < 3; i++) {
+        glowT_[i & 1].bind();
+        glBindTexture(GL_TEXTURE_2D, i == 0 ? modelT_.tex : glowT_[(i + 1) & 1].tex);
+        const float sx = (glowRect_[2] - glowRect_[0]) / (modelRect_[2] - modelRect_[0]), sy = (glowRect_[3] - glowRect_[1]) / (modelRect_[3] - modelRect_[1]);
+        set4f(progGlow_, "uMap", 0.f, 0.f, i ? 1.f : sx, i ? 1.f : sy);
+        set4f(progGlow_, "uLens", (lensScreen_.x - glowRect_[0]) / (glowRect_[2] - glowRect_[0]), (lensScreen_.y - glowRect_[1]) / (glowRect_[3] - glowRect_[1]),
+              0.55f / (glowRect_[2] - glowRect_[0]), 0.55f / (glowRect_[3] - glowRect_[1]));
+        set3f(progGlow_, "uLight1", light1);
+        set2f(progGlow_, "uStep", i == 1 ? 1.f / glowT_[0].w : 0.f, i == 2 ? 1.f / glowT_[0].h : 0.f);
+        ugl::drawFullscreen();
+    }
+}
+
 void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
@@ -690,32 +870,16 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
         lvT_ = std::min(1.f, lvT_ + dt / lvDur_);
         lv_ = lerpf(lvFrom_, lvTo_, easeInOut(lvT_));
     }
-    energyS_ = approach(energyS_, saturate(0.5f * energy_ + 0.5f * music.energy), 0.8f, dt);
     const float peak = saturate(lv_ - 1.f);
     storm_.step(music, wdt, seed_);
-    dropSwell_ = approach(dropSwell_, 0.f, 0.35f, dt);
-    // the kicks: the dust swirls, the lens glints (peaks only)
+    // the kicks: the dust swirls
     if (!f.paused) {
         const float k = std::max(kickIn_, music.kick * 0.8f);
-        if (k > 0.05f) {
-            swirlAmp_ = std::max(swirlAmp_, k * lerpf(0.25f, 1.1f, peak));
-            lensGlow_ = std::max(lensGlow_, k * 0.35f * peak);
-        }
+        if (k > 0.05f) swirlAmp_ = std::max(swirlAmp_, k * lerpf(0.25f, 1.1f, peak));
     }
     kickIn_ = 0.f;
-    lensGlow_ = std::max(lensGlow_, glowIn_);
-    glowIn_ = 0.f;
     swirlAmp_ = approach(swirlAmp_, 0.f, 0.9f, dt);
-    lensGlow_ = approach(lensGlow_, 0.f, 1.6f, dt);
-    quadFlash_ = approach(quadFlash_, 0.f, 0.6f, dt);
     swirl_ += wdt * (0.15f + 2.2f * swirlAmp_);
-    // a slight warm flicker of the lamp (no pulse)
-    flickT_ -= dt;
-    if (flickT_ <= 0.f) { flickT_ = 0.06f + 0.12f * rng_.uniform(); flickTo_ = 1.f + (rng_.uniform() - 0.5f) * (0.02f + 0.015f * lv_); }
-    flicker_ = approach(flicker_, flickTo_, 6.f, dt);
-
-    float intensity = lerpf(0.8f, 1.02f, saturate(lv_ * 0.5f)) * (0.95f + 0.1f * energyS_) * flicker_ * (1.f + 0.12f * dropSwell_);
-    if (overT_ >= 0.f) intensity *= 1.f - 0.55f * smoothstepf(0.f, 0.6f, overT_) * (1.f - smoothstepf(2.2f, 4.f, overT_));
     // the scene's setup and teardown: the projector rolled in beside the model and switched on (its lamp warming up
     // from a dull filament, its iris opening on the wall), its shadow first thrown askew and blurred, then aligned
     // and focused; switched off (the iris closing, the lamp cooling down)
@@ -723,11 +887,12 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     placeLens(su.lensPos, su.lensDir);
     const float lamp = std::min(su.lamp, 1.f - smoothstepf(0.4f, 0.95f, f.teardown));
     const float iris = 0.12f + 0.88f * std::min(su.iris, 1.f - smoothstepf(0.05f, 0.7f, f.teardown));
-    intensity *= lamp * lamp;
-    vec3 light1 = lin(V.light) * intensity * lerp(vec3(1.f, 0.35f, 0.08f), vec3(1.f), lamp);
-    light1 = lerp(light1, MOON * 0.8f * intensity, 0.75f * slow_);
-    // a peak warms the tungsten a touch
-    light1 = light1 * lerp(vec3(1.f), vec3(1.05f, 1.f, 0.92f), peak * (variant_ == 1 ? 0.3f : 1.f));
+    // (steady: the lamp follows neither the music nor the level)
+    float intensity = lamp * lamp;
+    if (overT_ >= 0.f) intensity *= 1.f - 0.5f * smoothstepf(0.f, 0.6f, overT_) * (1.f - smoothstepf(2.2f, 4.f, overT_));
+    const vec3 warmth = lerp(vec3(1.f, 0.35f, 0.08f), vec3(1.f), lamp) * intensity;
+    const vec3 wallLamp = lerp(vec3(1.f), vec3(0.42f, 0.6f, 1.05f), 0.75f * slow_) * warmth;
+    const vec3 light1 = lerp(lin(V.light) * warmth, MOON * 0.8f * intensity, 0.75f * slow_);
     const vec3 light2 = lin(V.light2) * 0.5f * intensity;
 
     // ---- The clears: lifted blocks, shrinking shadows (at the real speed, even in slow motion).
@@ -771,17 +936,8 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     uploadBoard(board);
     if (bare) { for (float& v : piece_) v = 0.f; for (float& v : ghost_) v = 0.f; prev_.clear(); }
 
-    vec3 gelShadow[7], gelModel[7];
-    for (int i = 0; i < 7; i++) {
-        gelModel[i] = lin(V.gel[i]);
-        // (the light's own tint is partly taken out of the glass's: the seven hues stay apart under a warm or a
-        // cold lamp)
-        const vec3 lt = lin(V.light);
-        const float mx = std::max(lt.x, std::max(lt.y, lt.z));
-        const vec3 comp(std::pow(mx / std::max(0.05f, lt.x), 0.7f), std::pow(mx / std::max(0.05f, lt.y), 0.7f), std::pow(mx / std::max(0.05f, lt.z), 0.7f));
-        gelShadow[i] = gelModel[i] * comp * 0.6f;
-        gelShadow[i] = vec3(std::min(gelShadow[i].x, 1.1f), std::min(gelShadow[i].y, 1.1f), std::min(gelShadow[i].z, 1.1f));
-    }
+    vec3 gelModel[7];
+    for (int i = 0; i < 7; i++) gelModel[i] = lin(V.gel[i]);
     const float circle1[4] = {0.f, 0.3f, 13.6f * iris, 12.9f * iris};
     storm_.cast(light1, light2, gelModel);
 
@@ -789,97 +945,63 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     sceneT_.bind();
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
-    glUseProgram(progWall_);
-    setCommon(progWall_);
-    set2f(progWall_, "uViewC", viewC_.x, viewC_.y);
-    set2f(progWall_, "uViewH", viewH_.x, viewH_.y);
-    set3f(progWall_, "uLight1", light1);
-    set3f(progWall_, "uWall", lin(V.wall));
-    set3f(progWall_, "uAmbient", lin(V.ambient) * (1.f + 1.5f * su.fill) + light1 * 0.075f);
-    set4f(progWall_, "uCircle1", circle1[0], circle1[1], circle1[2], circle1[3]);
-    set1f(progWall_, "uWallKind", V.wallKind);
-    set1f(progWall_, "uBare", model ? 0.f : 1.f);
-    set4f(progWall_, "uWarp", su.key.x, su.key.y, su.rot, 0.f);
-    set4f(progWall_, "uWarpS", su.off.x, su.off.y, su.scale.x, su.scale.y);
-    set1f(progWall_, "uBlur", su.blur);
-    set1f(progWall_, "uTime", worldTime_);
-    glUniform3fv(ugl::U(progWall_, "uGel"), 7, &gelShadow[0].x);
-    glUniform4fv(ugl::U(progWall_, "uGhost"), 4, ghost_);
-    set1f(progWall_, "uGhostA", bare ? 0.f : 0.55f);
-    const int prevN = std::min(16, (int)prev_.size() / 4);
-    if (prevN) glUniform4fv(ugl::U(progWall_, "uPrev"), prevN, prev_.data());
-    set1i(progWall_, "uPrevN", prevN);
-    const int clrN = std::min(40, (int)clr.size() / 4);
-    if (clrN) glUniform4fv(ugl::U(progWall_, "uClr"), clrN, clr.data());
-    set1i(progWall_, "uClrN", clrN);
-    storm_.wallUniforms(progWall_);
-    set2f(progWall_, "uLens", lensScreen_.x, lensScreen_.y);
-    ugl::drawFullscreen();
+    drawWall(su, wallLamp, circle1, model, bare, clr);
 
     // ---- The model, in its corner.
-    modelT_.bind();
-    glClearColor(0, 0, 0, 0);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glUseProgram(progModel_);
-    setCommon(progModel_);
-    set4f(progModel_, "uRect", -1.f, -1.f, 1.f, 1.f);
-    set3f(progModel_, "uEye", eye_);
-    set3f(progModel_, "uFwd", fwd_);
-    set3f(progModel_, "uRight", right_);
-    set3f(progModel_, "uUp", up_);
-    set2f(progModel_, "uTan", tan_.x, tan_.y);
-    set3f(progModel_, "uLensPos", lensPos_);
-    set3f(progModel_, "uLensDir", lensDir_);
-    const vec3 lensS = normalize(cross(lensDir_, vec3(0.f, 1.f, 0.f)));
-    set3f(progModel_, "uLensS", lensS);
-    set3f(progModel_, "uLensU", cross(lensS, lensDir_));
-    set3f(progModel_, "uLight1", light1);
-    set3f(progModel_, "uLight2", storm_.col);
-    set3f(progModel_, "uL2Pos", vec3(22.f, 8.f, 18.f));
-    set1f(progModel_, "uDrop", storm_.env);
-    set1f(progModel_, "uBare", model ? 0.f : 1.f);
-    set1f(progModel_, "uTime", worldTime_);
-    glUniform3fv(ugl::U(progModel_, "uGelC"), 7, &gelModel[0].x);
-    set3f(progModel_, "uWood", lin(V.wood));
-    set3f(progModel_, "uTable", lin(V.table));
-    set3f(progModel_, "uBody", lin(V.body));
-    // (in the setup the room is darker until the lamp is up: the model comes to life in its light)
-    set3f(progModel_, "uRoom", lin(V.room) * (0.3f + 0.7f * su.lamp) + light1 * 0.006f);
-    set3f(progModel_, "uFill", vec3(0.55f, 0.66f, 0.9f) * 0.014f * su.fill);
-    set1f(progModel_, "uTableKind", V.tableKind);
-    const int flyN = (int)flyS.size();
-    if (flyN) {
-        glUniform4fv(ugl::U(progModel_, "uFly"), flyN, fly.data());
-        glUniform4fv(ugl::U(progModel_, "uFlyR"), flyN, flyR.data());
-        glUniform1fv(ugl::U(progModel_, "uFlyS"), flyN, flyS.data());
-    }
-    set1i(progModel_, "uFlyN", flyN);
-    float piles[28];
-    for (int i = 0; i < 7; i++) {
-        const vec2 c = pileCenter(i);
-        piles[i * 4 + 0] = c.x; piles[i * 4 + 1] = c.y; piles[i * 4 + 2] = (float)pile_[i]; piles[i * 4 + 3] = (float)i;
-    }
-    glUniform4fv(ugl::U(progModel_, "uPile"), 7, piles);
-    set4f(progModel_, "uBasket", BOX_C.x, BOX_C.y, (float)pile_[7], 0.f);
-    set1f(progModel_, "uLensGlow", lensGlow_ + 0.6f * quadFlash_);
-    glBindVertexArray(rectVao_);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if (corner_) {
+        modelT_.bind();
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glUseProgram(progModel_);
+        setCommon(progModel_);
+        set4f(progModel_, "uRect", -1.f, -1.f, 1.f, 1.f);
+        set3f(progModel_, "uEye", eye_);
+        set3f(progModel_, "uFwd", fwd_);
+        set3f(progModel_, "uRight", right_);
+        set3f(progModel_, "uUp", up_);
+        set2f(progModel_, "uTan", tan_.x, tan_.y);
+        set3f(progModel_, "uLensPos", lensPos_);
+        set3f(progModel_, "uLensDir", lensDir_);
+        const vec3 lensS = normalize(cross(lensDir_, vec3(0.f, 1.f, 0.f)));
+        set3f(progModel_, "uLensS", lensS);
+        set3f(progModel_, "uLensU", cross(lensS, lensDir_));
+        set3f(progModel_, "uLight1", light1);
+        set3f(progModel_, "uLight2", storm_.col);
+        set3f(progModel_, "uL2Pos", vec3(22.f, 8.f, 18.f));
+        set1f(progModel_, "uDrop", storm_.env);
+        set1f(progModel_, "uBare", model ? 0.f : 1.f);
+        set1f(progModel_, "uTime", worldTime_);
+        glUniform3fv(ugl::U(progModel_, "uGelC"), 7, &gelModel[0].x);
+        set3f(progModel_, "uWood", lin(V.wood));
+        set3f(progModel_, "uTable", lin(V.table));
+        set3f(progModel_, "uBody", lin(V.body));
+        // (in the setup the room is darker until the lamp is up: the model comes to life in its light)
+        set3f(progModel_, "uRoom", lin(V.room) * (0.3f + 0.7f * su.lamp) + light1 * 0.006f);
+        set3f(progModel_, "uFill", vec3(0.55f, 0.66f, 0.9f) * 0.014f * su.fill);
+        set1f(progModel_, "uTableKind", V.tableKind);
+        const int flyN = (int)flyS.size();
+        if (flyN) {
+            glUniform4fv(ugl::U(progModel_, "uFly"), flyN, fly.data());
+            glUniform4fv(ugl::U(progModel_, "uFlyR"), flyN, flyR.data());
+            glUniform1fv(ugl::U(progModel_, "uFlyS"), flyN, flyS.data());
+        }
+        set1i(progModel_, "uFlyN", flyN);
+        float piles[28];
+        for (int i = 0; i < 7; i++) {
+            const vec2 c = pileCenter(i);
+            piles[i * 4 + 0] = c.x; piles[i * 4 + 1] = c.y; piles[i * 4 + 2] = (float)pile_[i]; piles[i * 4 + 3] = (float)i;
+        }
+        glUniform4fv(ugl::U(progModel_, "uPile"), 7, piles);
+        set4f(progModel_, "uBasket", BOX_C.x, BOX_C.y, (float)pile_[7], 0.f);
+        glBindVertexArray(rectVao_);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
-    // composite it over the wall
+        drawGlow(light1);
+    }
+
+    // the beam's haze and dust, behind the model: its glass keeps its colors
     sceneT_.bind();
     glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(progCompose_);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, modelT_.tex);
-    set1i(progCompose_, "uTex", 0);
-    auto ndcX = [&](float bx) { return (bx - viewC_.x) / viewH_.x; };
-    auto ndcY = [&](float by) { return (by - viewC_.y) / viewH_.y; };
-    set4f(progCompose_, "uRect", ndcX(modelRect_[0]), ndcY(modelRect_[1]), ndcX(modelRect_[2]), ndcY(modelRect_[3]));
-    glBindVertexArray(rectVao_);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-
-    // the beam's haze and dust
     glBlendFunc(GL_ONE, GL_ONE);
     glUseProgram(progHaze_);
     set2f(progHaze_, "uViewC", viewC_.x, viewC_.y);
@@ -890,10 +1012,23 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     set1f(progHaze_, "uTime", worldTime_);
     set1f(progHaze_, "uSwirl", swirl_);
     set1f(progHaze_, "uSwirlAmp", 0.3f + swirlAmp_);
-    set1f(progHaze_, "uDust", saturate(0.3f + 0.35f * lv_ + 0.3f * quadFlash_));
-    set1f(progHaze_, "uHaze", 0.65f + 0.25f * lv_);
-    set1f(progHaze_, "uLensGlow", lensGlow_ + 0.6f * quadFlash_);
     ugl::drawFullscreen();
+    // the model over them, then its glow
+    if (corner_) {
+        auto compose = [&](GLuint tex, const float* b) {
+            glBindTexture(GL_TEXTURE_2D, tex);
+            set4f(progCompose_, "uRect", (b[0] - viewC_.x) / viewH_.x, (b[1] - viewC_.y) / viewH_.y, (b[2] - viewC_.x) / viewH_.x, (b[3] - viewC_.y) / viewH_.y);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        };
+        glUseProgram(progCompose_);
+        glActiveTexture(GL_TEXTURE0);
+        set1i(progCompose_, "uTex", 0);
+        glBindVertexArray(rectVao_);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        compose(modelT_.tex, modelRect_);
+        glBlendFunc(GL_ONE, GL_ONE);
+        compose(glowT_[0].tex, glowRect_);
+    }
     glDisable(GL_BLEND);
 
     // ---- The final pass, then the HUD.
@@ -913,7 +1048,6 @@ void ShadowUniverse::render(const Frame& f, GLuint fbo) {
     hudMul_ = fade;
     if (!bare) drawHud(f.panels);
     glDisable(GL_BLEND);
-    (void)lastHalf_;
 }
 
 // =====================================================================================================

@@ -26,7 +26,6 @@ float vnoise3(vec3 p) {
     float b = mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y);
     return mix(a, b, f.z);
 }
-float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
 
 // A cell's shape from its merge mask: two bars, one reaching toward its piece's neighbours left and right, one up
 // and down (to their centers), so that a piece is one seamless block and its inner corners stay square.
@@ -89,15 +88,81 @@ float boardSDF2(vec2 p, float r, out float type, out float flash) {
 )";
 
 // ---------------------------------------------------------------------------------------------------------------
-// The wall: plaster lit by the projector's circle, the model's shadow cast on it (the playfield).
+// The wall. Its matter and the glass's waves are worked out once for a size of the screen, then only read. Its colors are
+// given as light: what a hex color takes to come out of the final pass as itself (inkOfLight in shadow.cpp).
+
+// One texture for the whole screen: the relief of the plaster, of the paper and of the screen under the lamp's raking
+// light (r, g, b: 0.5 where flat).
+inline const char* MATTER_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform vec2 uViewC, uViewH, uFrom;
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+}
+vec2 turn(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+vec3 relief(vec2 p) {
+    // plaster: broad trowel strokes, their ridges, a grain
+    vec2 w = p + 1.6 * vec2(vnoise(p * 0.31), vnoise(p * 0.27 + 9.0));
+    float a = vnoise(turn(w, 0.5) * vec2(0.35, 0.8)) * 0.16 + vnoise(turn(w, -0.7) * vec2(0.45, 1.1) + 5.0) * 0.12 + vnoise(w * 0.3 + 2.0) * 0.4
+            + vnoise(p * 2.6) * 0.035 + vnoise(p * 7.0) * 0.016 + vnoise(p * 17.0) * 0.007;
+    // paper: large soft waves of the sheet, fibres
+    float b = vnoise(p * 0.33 + 3.0) * 0.55 + vnoise(turn(p, 0.3) * vec2(3.0, 22.0)) * 0.007 + vnoise(turn(p, -1.1) * vec2(3.0, 24.0)) * 0.006;
+    // the screen: cloth hung in long soft folds, its weave
+    float c = vnoise(vec2(p.x * 0.75 + 0.5 * vnoise(p * 0.2), p.y * 0.055)) * 0.42 + vnoise(p * vec2(2.0, 17.0)) * 0.006 + vnoise(p * vec2(17.0, 2.0)) * 0.006;
+    return vec3(a, b, c);
+}
+void main() {
+    vec2 p = uViewC + (vUv * 2.0 - 1.0) * uViewH;
+    vec2 d = normalize(p - uFrom) * 0.045;
+    vec3 g = (relief(p - d) - relief(p + d)) / 0.09;
+    frag = vec4(clamp(0.5 + g * vec3(1.0, 1.3, 1.1), 0.0, 1.0), 1.0);
+}
+)";
+
+// The light behind a sheet of wavy glass, a tile of 8 x 8 cells that repeats: the rays of a fine grid, bent by the waves,
+// gathered where they land (a third of its value: the light with no glass).
+inline const char* CAUSTIC_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+const float TAU8 = 0.785398; // (2 pi / 8: every wave closes over the tile)
+vec2 bend(vec2 p) {
+    vec2 d = vec2(0.0);
+    d += vec2(3.0, 2.0) * 0.032 * cos(TAU8 * dot(p, vec2(3.0, 2.0)) + 0.3);
+    d += vec2(-2.0, 4.0) * 0.026 * cos(TAU8 * dot(p, vec2(-2.0, 4.0)) + 2.1);
+    d += vec2(5.0, -1.0) * 0.018 * cos(TAU8 * dot(p, vec2(5.0, -1.0)) + 4.0);
+    d += vec2(1.0, -6.0) * 0.014 * cos(TAU8 * dot(p, vec2(1.0, -6.0)) + 1.2);
+    d += vec2(6.0, 5.0) * 0.008 * cos(TAU8 * dot(p, vec2(6.0, 5.0)) + 5.1);
+    d += vec2(-7.0, 5.0) * 0.006 * cos(TAU8 * dot(p, vec2(-7.0, 5.0)) + 0.9);
+    return d;
+}
+void main() {
+    const float H = 0.05, SIG = 0.046;
+    vec2 p = vUv * 8.0, g = floor(p / H) * H;
+    float sum = 0.0;
+    for (int j = -13; j <= 13; j++)
+        for (int i = -13; i <= 13; i++) {
+            vec2 s = g + vec2(float(i), float(j)) * H;
+            vec2 e = s + bend(s) - p;
+            sum += exp(-dot(e, e) / (2.0 * SIG * SIG));
+        }
+    frag = vec4(vec3(sum * H * H / (6.2832 * SIG * SIG) / 3.0), 1.0);
+}
+)";
+
+// The wall (the board, its shadows, the previews) and, in a drop, the giant shadows round it.
 inline const char* WALL_FS = R"(#version 330 core
 in vec2 vUv;
 out vec4 frag;
 uniform vec2 uViewC, uViewH;
-uniform vec3 uLight1, uWall, uAmbient;
+uniform vec3 uLamp;                // the lamp's light against its usual one
+uniform vec3 uWhite, uNear, uFar;  // the lit wall; the dark round the circle, near it and far
+uniform vec3 uKind;                // the wall's matter
 uniform vec4 uCircle1;             // center, radii
-uniform float uWallKind, uBare, uTime;
-uniform vec3 uGel[7];              // what each piece's glass lets through (linear)
+uniform float uBare, uBlur;
+uniform vec3 uGel[7];              // the light through each piece's glass
 uniform vec4 uGhost[4];            // x, y, mask, on
 uniform float uGhostA;
 uniform vec4 uPrev[16];            // the previews' cells: x, y, size, type
@@ -106,116 +171,26 @@ uniform vec4 uClr[40];             // cleared cells shrinking: x, y, scale, type
 uniform int uClrN;
 uniform float uStorm;              // the drop (storm.hpp): its look, 0 .. 1
 uniform vec3 uWide;                // the lamp's light, opened wide
-uniform sampler2D uCast;           // the glass pieces' shadows
-uniform vec2 uLens;                // where the beam comes from (board space, on screen)
+uniform sampler2D uCast, uMatter;
+uniform sampler2D uFolds;          // the light behind wavy glass (CAUSTIC_FS)
+uniform float uFoldLod;            // its level on this screen, for a cell of the board
+uniform sampler2D uSpill;          // the pieces' light, spread on the wall round them (its color x its share, its share; square roots)
 uniform vec4 uWarp, uWarpS;        // the setup's misaligned projector: keystone (xy), turn; shift (xy), stretch (zw)
-uniform float uBlur;               // and its focus (added to the penumbra)
 
-float lightCircle(vec2 p, vec4 c, float spread) {
-    vec2 q = (p - c.xy) / c.zw;
-    float r = length(q);
-    float core = smoothstep(1.0, 0.955 - spread, r);
-    return core * (1.0 - 0.22 * r * r) + 0.035 * exp(-4.0 * max(r - 1.0, 0.0)) * step(0.9, r);
+// The light a glass block lets through, d from its edge (negative inside): deep at the edge, a thin bright line inside it
+// where the glass gathers the light, a clear heart, and the waves of the glass in bright folds. s: its cells' size
+vec3 glassLight(vec3 g, float d, float fold, float s) {
+    float e = -d / s;
+    float peak = max(g.r, max(g.g, g.b));
+    float body = mix(0.72, 1.05, smoothstep(0.03, 0.23, e)) * (1.0 + 0.05 * (fold - 1.0) * smoothstep(0.02, 0.22, e));
+    float line = smoothstep(0.05, 0.085, e) * smoothstep(0.17, 0.10, e) * 0.12;
+    float hot = max(body + line - 0.95, 0.0);
+    vec3 c = g * (body + line) + (vec3(peak) * 0.55 + g * 0.45 - g) * min(hot, 1.0) * 0.3;
+    return mix(c, g * g * 0.30 / max(peak, 1e-3), smoothstep(0.075, 0.035, e));
 }
-
-// The transmission at p of what stands between the projector and the wall: the model's frame and table (opaque
-// wood), its gel blocks (colored light, a darker rim where the glass bends it away, a brighter heart), the ghost
-// (a faint outline), the previews, the cleared blocks lifted away. pen: the penumbra's half width.
-vec3 transmit(vec2 p, float pen) {
-    vec3 T = vec3(1.0);
-    // the frame: two posts and the base, and the table's edge under it
-    if (uBare < 0.5) {
-        float fr = min(sdBox2(vec2(abs(p.x) - 5.36, p.y - 0.0), vec2(0.31, 10.3)), sdBox2(p - vec2(0.0, -10.42), vec2(5.67, 0.38)));
-        float cov = smoothstep(pen, -pen, fr);
-        T *= 1.0 - cov;
-    }
-    float table = smoothstep(-10.8 + pen * 2.0, -10.8 - pen * 2.0, p.y);
-    T *= 1.0 - table;
-    // the blocks
-    float type, flash;
-    float d = boardSDF2(p, 0.07, type, flash);
-    if (type >= 0.0 && d < 0.35) {
-        // (a soft fringe outside the crisp edge: the lamp's filament is not a point)
-        T *= 1.0 - 0.16 * smoothstep(0.35, 0.0, d) * step(pen, d);
-    }
-    if (type >= 0.0 && d < pen) {
-        float cov = smoothstep(pen, -pen, d);
-        vec3 g = uGel[int(type)];
-        // glass: a dark rim where the light bends away, a bright seam just inside it (the light it focuses),
-        // a heart with the glass's slight waviness
-        float rim = smoothstep(-0.15, -0.07, d);
-        float wav = vnoise(p * 2.7 + type * 3.1) * 0.6 + vnoise(p * 6.3 - type) * 0.4;
-        vec3 t = g * mix(1.0, 0.3, rim) * (0.88 + 0.24 * wav) * (1.0 + 0.5 * flash);
-        T *= mix(vec3(1.0), t, cov);
-    }
-    // the ghost: the outline of the landing place
-    if (uGhostA > 0.001) {
-        float gd = 1e3;
-        for (int i = 0; i < 4; i++) {
-            if (uGhost[i].w < 0.5) continue;
-            gd = min(gd, cellShape(p, uGhost[i].xy, uGhost[i].z, 0.07));
-        }
-        float line = smoothstep(0.05, 0.015, abs(gd + 0.03));
-        T *= mix(vec3(1.0), uGel[int(uPieceType)] * 0.75, line * uGhostA);
-    }
-    // the cleared blocks, shrinking away
-    for (int i = 0; i < uClrN; i++) {
-        float s = uClr[i].z;
-        float e = sdRBox2(p - uClr[i].xy, vec2(HALF * s), 0.07 * s);
-        if (e < pen) {
-            float cov = smoothstep(pen, -pen, e) * smoothstep(0.0, 0.25, s);
-            T *= mix(vec3(1.0), uGel[int(uClr[i].w)] * mix(1.0, 0.4, smoothstep(-0.12 * s, -0.04 * s, e)), cov);
-        }
-    }
-    // small shadows of the pieces, the same as the falling one's (the cells joined into one glass shape)
-    for (int i = 0; i < uPrevN; i++) {
-        float s = uPrev[i].z;
-        vec2 c = uPrev[i].xy;
-        if (sdBox2(p - c, vec2(0.5 * s)) > 0.35 * s) continue;
-        float pt = mod(uPrev[i].w, 8.0);
-        float e = 1e3;
-        for (int j = 0; j < uPrevN; j++) {
-            if (abs(uPrev[j].z - s) > 1e-3 || mod(uPrev[j].w, 8.0) != pt || length(uPrev[j].xy - c) > 4.0 * s) continue;
-            e = min(e, cellShape(uPrev[j].xy + (p - uPrev[j].xy) / s, uPrev[j].xy, floor(uPrev[j].w / 8.0), 0.07) * s);
-        }
-        if (e < 0.35 * s) T *= 1.0 - 0.16 * smoothstep(0.35 * s, 0.0, e) * step(pen, e);
-        if (e < pen) {
-            float cov = smoothstep(pen, -pen, e);
-            float rim = smoothstep(-0.15 * s, -0.07 * s, e);
-            float wav = vnoise(p * 2.7 / s + pt * 3.1) * 0.6 + vnoise(p * 6.3 / s - pt) * 0.4;
-            T *= mix(vec3(1.0), uGel[int(pt)] * mix(1.0, 0.3, rim) * (0.88 + 0.24 * wav), cov);
-        }
-        break;
-    }
-    return T;
-}
-
-// the well, up to the middle of its posts; above them, where no post hides the seam, a soft one
-float seam(vec2 p) {
-    float ax = abs(p.x);
-    return p.y < 10.28 ? step(ax, 5.36) : smoothstep(11.2, 10.28, p.y) * smoothstep(5.4, 4.6, ax);
-}
-// the lit circle, holding the HUD: what falls there is washed out by the lamp's own light
-float quiet(vec2 p) { return smoothstep(1.03, 0.96, length((p - uCircle1.xy) / uCircle1.zw)); }
-// L, the drop's light, outside the well; a piece out there (HOLD, NEXT, one coming in) keeps the lamp's own, its colors
-vec3 lay(vec2 p, vec3 light, vec3 L, vec3 T1, float env) {
-    float piece = p.y > -9.9 && (abs(p.x) > 5.75 || p.y > 10.4) ? smoothstep(0.2, 0.32, 1.0 - min(T1.r, min(T1.g, T1.b))) : 0.0;
-    return mix(light, mix(L, uLight1 * 0.85, piece) * T1, env * (1.0 - seam(p)));
-}
-void storm(vec2 p, vec3 T1, inout vec3 light) {
-    float q = quiet(p);
-    vec3 T = texture(uCast, vUv).rgb;
-    T = mix(T, vec3(1.0), 0.80 * q);
-    // the lamp opened wide: the whole wall lit, falling off toward the corners
-    vec2 e = (p - uCircle1.xy) / vec2(24.0, 19.0);
-    float r = length(e);
-    vec3 wide = uWide * (1.0 - 0.55 * smoothstep(0.35, 1.1, r));
-    float in1 = lightCircle(p, uCircle1, 0.03);
-    vec3 L = mix(wide, uLight1 * (1.0 - 0.22 * r * r), clamp(in1, 0.0, 1.0)) * T;
-    // (the glass gathers the light: brighter than the bare wall, in its own color)
-    L *= 1.0 + 5.0 * (max(T.r, max(T.g, T.b)) - min(T.r, min(T.g, T.b))) * (1.0 - q);
-    light = lay(p, light, L, T1, uStorm);
-}
+// the light of the wavy glass at a point of the wall (1: as if there were no glass), each type its own part of it
+// (s: how much the pattern is shrunk on the screen; its level given: read in branches, there are no derivatives)
+float folds(vec2 p, float type, float s) { return textureLod(uFolds, p * 0.165 + vec2(0.37, 0.61) * type, max(0.0, uFoldLod - log2(s))).r * 3.0; }
 
 void main() {
     vec2 p = uViewC + (vUv * 2.0 - 1.0) * uViewH;
@@ -228,24 +203,107 @@ void main() {
         r /= max(0.3, 1.0 + dot(uWarp.xy, r));
         p = uCircle1.xy + r;
     }
-    // the wall: plaster (soft, a fine grain), or a woven screen
-    float n = fbm(pw * 0.45) * 0.6 + fbm(pw * 2.3 + 3.0) * 0.4;
-    float grain = vnoise(pw * 14.0) * 0.5 + vnoise(pw * 31.0) * 0.5;
-    vec3 alb = uWall * (0.9 + 0.12 * (n - 0.5) * (1.0 - 0.6 * uWallKind) + 0.05 * (grain - 0.5));
-    // the projector: a focused circle, slightly brighter toward the lamp's side, a faint colored fringe at its edge
-    vec2 toLens = normalize(uLens - uCircle1.xy);
-    float side = 1.0 + 0.1 * dot(normalize(p - uCircle1.xy + 1e-4), toLens) * length((p - uCircle1.xy) / uCircle1.zw);
-    float ca = 1.0 + 1.5 * uBlur, sp = 0.05 * uBlur;
-    vec3 c1 = vec3(lightCircle(p, uCircle1 * vec4(1, 1, 1.0 + 0.006 * ca, 1.0 + 0.006 * ca), sp), lightCircle(p, uCircle1, sp),
-                   lightCircle(p, uCircle1 * vec4(1, 1, 1.0 - 0.008 * ca, 1.0 - 0.008 * ca), sp));
-    // the penumbra widens a little with the distance from the model (higher up the wall)
-    float pen = 0.045 + 0.03 * clamp((p.y + 10.0) / 20.0, 0.0, 1.0) + uBlur;
-    vec3 T1 = transmit(p, pen);
-    vec3 light = uLight1 * c1 * side * T1;
-    if (uStorm > 0.0005) storm(pw, T1, light);
-    vec3 col = alb * (light + uAmbient * (0.6 + 0.4 * n));
-    p = pw;
-    frag = vec4(col, 1.0);
+    vec4 mt = texture(uMatter, vUv);
+    float rake = dot(mt.rgb, uKind) * 2.0 - 1.0;
+    float lum = dot(uLamp, vec3(0.3, 0.5, 0.2));
+
+    // ---- The dark round the circle: a hue of its own, the lit wall's light coming back on it.
+    vec2 q = (p - uCircle1.xy) / uCircle1.zw;
+    float r = length(q);
+    float back = exp(-3.4 * max(r - 1.0, 0.0));
+    vec3 dark = mix(uFar, uNear, back) * (1.0 + 0.6 * rake) * (0.25 + 0.75 * lum);
+
+    // ---- The circle: white, a little brighter toward the lamp, its edge split in fine colors.
+    float sp = 0.004 + 0.05 * uBlur, k = 0.004 * (1.0 + 1.5 * uBlur);
+    vec3 er = vec3(1.0 + k, 1.0, 1.0 - k);
+    vec3 c1 = smoothstep(er + sp, er - 0.014 - sp, vec3(r));
+    float pour = (1.0 - 0.10 * r * r) * (1.0 + 0.05 * dot(q, vec2(-0.8, -0.6)));
+    vec3 white = uWhite * pour * (1.0 + 0.16 * rake);
+
+    // ---- What stands in the light. pen: the penumbra's half width.
+    float pen = 0.032 + 0.022 * clamp((p.y + 10.0) / 20.0, 0.0, 1.0) + uBlur;
+    float type, flash;
+    float d = boardSDF2(p, 0.07, type, flash);
+    vec3 board = white;
+    float inWell = step(abs(p.x), 5.36) * smoothstep(10.36, 10.28, p.y) * step(-10.4, p.y) * (1.0 - uBare);
+    // the pieces' own light on the wall round them
+    vec4 spl = texture(uSpill, vec2(p.x + 8.0, p.y + 13.0) / vec2(16.0, 26.0));
+    spl *= spl;
+    vec3 tint = spl.rgb / max(spl.a, 1e-3);
+    float veil = textureLod(uFolds, p * 0.13 + 0.3, 3.3).r * 3.0; // (the folds, out of focus)
+    board *= mix(vec3(1.0), (tint + 1e-4) / max(tint.r + 1e-4, max(tint.g, tint.b) + 1e-4), min(spl.a * 0.35 * (0.95 + 0.05 * veil), 0.75) * step(abs(p.x), 5.05));
+    // the ghost: its landing place, a clear outline in its color, faintly filled
+    if (uGhostA > 0.001 && uGhost[0].w + uGhost[1].w + uGhost[2].w + uGhost[3].w > 0.5) {
+        float gd = 1e3;
+        for (int i = 0; i < 4; i++) {
+            if (uGhost[i].w < 0.5) continue;
+            gd = min(gd, cellShape(p, uGhost[i].xy, uGhost[i].z, 0.07));
+        }
+        float line = smoothstep(0.08, 0.045, abs(gd + 0.06));
+        vec3 g = uGel[int(uPieceType)];
+        vec3 h = g / max(g.r, max(g.g, g.b));
+        board *= mix(vec3(1.0), h, 0.16 * smoothstep(0.03, -0.03, gd));
+        board = mix(board, g * mix(0.7, 0.55, step(0.5, h.g * h.r)), line);
+    }
+    // the frame's posts and base, the table's edge: solid shadow
+    float solid = smoothstep(-10.8 + pen * 2.0, -10.8 - pen * 2.0, p.y);
+    if (uBare < 0.5) {
+        float fr = min(sdBox2(vec2(abs(p.x) - 5.36, p.y), vec2(0.31, 10.3)), sdBox2(p - vec2(0.0, -10.42), vec2(5.67, 0.38)));
+        solid = max(solid, smoothstep(pen, -pen, fr));
+    }
+    // the blocks: a soft dark at their foot, then their light
+    if (type >= 0.0 && d < 0.3) {
+        vec3 g = uGel[int(type)];
+        board *= mix(vec3(1.0), g / max(g.r, max(g.g, g.b)), 0.3 * smoothstep(0.3, 0.0, d));
+        board = mix(board, glassLight(g, d, folds(p, type, 1.0), 1.0) * mix(1.0, pour, 0.4) * (1.0 + 0.35 * flash), smoothstep(pen, -pen, d));
+    }
+    // the cleared blocks, shrinking away
+    for (int i = 0; i < uClrN; i++) {
+        float s = uClr[i].z;
+        float e = sdRBox2(p - uClr[i].xy, vec2(HALF * s), 0.07 * s);
+        if (e < pen) board = mix(board, glassLight(uGel[int(uClr[i].w)], e, 1.0, max(s, 0.05)), smoothstep(pen, -pen, e) * smoothstep(0.0, 0.25, s));
+    }
+    // HOLD and NEXT: the same glass, smaller (the cells joined into one shape)
+    for (int i = 0; i < uPrevN; i++) {
+        float s = uPrev[i].z;
+        vec2 c = uPrev[i].xy;
+        if (sdBox2(p - c, vec2(0.5 * s)) > 0.35 * s) continue;
+        float pt = mod(uPrev[i].w, 8.0);
+        float e = 1e3;
+        for (int j = 0; j < uPrevN; j++) {
+            if (abs(uPrev[j].z - s) > 1e-3 || mod(uPrev[j].w, 8.0) != pt || length(uPrev[j].xy - c) > 4.0 * s) continue;
+            e = min(e, cellShape(uPrev[j].xy + (p - uPrev[j].xy) / s, uPrev[j].xy, floor(uPrev[j].w / 8.0), 0.07) * s);
+        }
+        vec3 g = uGel[int(pt)];
+        board *= mix(vec3(1.0), g / max(g.r, max(g.g, g.b)), 0.3 * smoothstep(0.3 * s, 0.0, e));
+        if (e < pen) board = mix(board, glassLight(g, e, folds(p / s, pt, s), s), smoothstep(pen, -pen, e));
+        break;
+    }
+
+    // ---- The drop: the lamp opened wide, its second color over the whole wall, the glass's giant shadows on it.
+    vec3 ground = dark;
+    if (uStorm > 0.0005) {
+        vec4 T = texture(uCast, vUv);
+        float mx = max(T.r, max(T.g, T.b)), mn = min(T.r, min(T.g, T.b));
+        float net = folds(pw * 0.4, 2.0, 2.5);
+        vec2 e = (pw - uCircle1.xy) / vec2(24.0, 19.0);
+        vec3 wide = uWide * (1.0 - 0.72 * smoothstep(0.35, 1.1, length(e))) * (1.0 + 0.4 * rake);
+        // (each glass its own pure color, deeper where two of its faces cross, threads of light in it, its edges bright)
+        vec3 pure = mix(T.rgb / max(mx, 1e-3), (T.rgb - mn) / max(mx - mn, 1e-3), 0.6);
+        float in1 = smoothstep(0.0, 0.6, mx - mn);
+        pure *= sqrt(pure);
+        vec3 glass = pure * (0.2 + 1.0 * mx * mx) * (1.0 + 0.15 * (net - 1.0));
+        glass += mix(pure, vec3(1.0), 0.18) * (1.0 - T.a) * 0.9;
+        ground = mix(dark, mix(wide, glass, in1), uStorm);
+        // (under the HUD, in the lit circle: hardly there)
+        board *= mix(vec3(1.0), mix(vec3(1.0), pure, 0.16 * in1), uStorm * (1.0 - inWell));
+    }
+    vec3 shade = mix(uFar, uNear, 0.35) * (0.8 + 0.4 * rake) * (0.25 + 0.75 * lum) * 0.55;
+    // (the lamp still cold: the circle is as dark as the wall round it)
+    board = board * uLamp + dark * smoothstep(0.12, 0.0, lum);
+    vec3 col = mix(ground, mix(board, shade, solid), c1);
+    // under the table's edge: the dark, in a drop the wall lit by the lamp opened wide
+    frag = vec4(mix(col, mix(shade, ground, uStorm), smoothstep(-10.8 + pen * 2.0, -10.8 - pen * 2.0, p.y)), 1.0);
 }
 )";
 
@@ -272,7 +330,6 @@ uniform float uFlyS[24];            // their size
 uniform int uFlyN;
 uniform vec4 uPile[7];             // the spent blocks' stacks: x, z, count, type
 uniform vec4 uBasket;              // the box of the oldest ones: x, z, count
-uniform float uLensGlow;
 uniform vec3 uFill;                // the setup's dim room light, before the lamp (cool, from above)
 
 const float TABLE_Y = -10.8, PILE_S = 0.44, TABLE_R = 9.4;
@@ -462,7 +519,7 @@ vec3 lampLight(vec3 ro, vec3 rd, float tmax) {
         if (g < 0.0) { tr *= pow(mix(vec3(1.0), gelTint(gGType), 0.92), vec3(s * 1.1)); through = true; }
         t += s;
     }
-    return clamp(res, 0.0, 1.0) * tr * (through ? 1.7 : 1.0);
+    return clamp(res, 0.0, 1.0) * tr * (through ? 2.0 : 1.0);
 }
 float ambientOcc(vec3 p, vec3 n) {
     float o = 0.0, s = 1.0;
@@ -483,6 +540,7 @@ vec3 lampAt(vec3 p, vec3 n, out vec3 L) {
     return uLight1 * cone * lampLight(p + n * 0.03, L, dist - 2.0) * 2.1 / (1.0 + dist * dist * 0.0009);
 }
 
+float lum1() { return dot(uLight1, vec3(0.3, 0.5, 0.2)); }
 // An opaque surface: the table, the wood, the lamp, the spent blocks.
 vec3 shadeSolid(vec3 p, vec3 n, vec3 rd, int mat, float type) {
     vec3 v = -rd;
@@ -515,10 +573,21 @@ vec3 shadeSolid(vec3 p, vec3 n, vec3 rd, int mat, float type) {
         float gloss = mat == 1 ? 0.35 : (uTableKind > 1.5 ? 0.0 : 0.18);
         col += gloss * (lit * pow(max(dot(n, h), 0.0), 40.0) + lit2 * pow(max(dot(n, h2), 0.0), 40.0) * 0.5);
         if (mat == 0) col *= mix(0.6, 1.0, smoothstep(0.0, 0.4, ao));
+        // the polished table: the glass and its light mirrored in it (the front of the well, a plane)
+        if (mat == 0 && n.y > 0.9) {
+            vec3 rl = reflect(rd, n);
+            float s = (0.465 - p.z) / rl.z;
+            if (s > 0.0 && uBare < 0.5) {
+                vec2 q = p.xy + rl.xy * s;
+                float ty, fl, d = boardSDF2(q, 0.09, ty, fl);
+                float fade = exp(-s * 0.16);
+                if (ty >= 0.0) col += gelTint(ty) * lum1() * fade * 0.10 * smoothstep(0.0 + s * 0.02, -0.10 - s * 0.03, d);
+            }
+        }
     } else if (mat == 5) {
         vec3 q = projLocal(p);
         float r = length(q.xy) / 1.02;
-        col = uLight1 * (3.0 + 6.0 * uLensGlow) * (1.0 - 0.5 * r * r) + uLight1 * 0.5;
+        col = uLight1 * 3.0 * (1.0 - 0.5 * r * r) + uLight1 * 0.5;
     } else {
         vec3 base = mat == 4 ? vec3(0.62, 0.44, 0.2) : uBody;
         float spec = mat == 4 ? 1.0 : 0.5;
@@ -543,7 +612,11 @@ vec3 shadeGlass(vec3 p, vec3 n, vec3 rd, float type, float flash, float F) {
     float edge = 1.0 - max(abs(n.x), max(abs(n.y), abs(n.z)));
     vec3 h = normalize(L + v), h2 = normalize(L2 + v);
     vec3 col = g * lit * (0.08 + 0.2 * max(dot(-n, L), 0.0)) + g * lit2 * 0.1 + g * uRoom * 1.5;
-    col += lit * (pow(max(dot(n, h), 0.0), 120.0) * 2.6 + edge * edge * 4.0 * mix(g, vec3(1.0), 0.35));
+    // (cut like a jewel: a small hard highlight, its edges bright in its own color, a window of light sliding over it)
+    float hl = max(dot(n, h), 0.0);
+    vec3 rj = reflect(rd, n);
+    col += lit * (pow(hl, 400.0) * 7.0 + pow(hl, 40.0) * 0.8 * g + edge * edge * 1.6 * g);
+    col += uLight1 * smoothstep(0.93, 0.985, dot(rj, normalize(vec3(-0.35, 0.75, 0.55)))) * 0.9;
     col += lit2 * pow(max(dot(n, h2), 0.0), 80.0) * 1.2;
     vec3 rl = reflect(rd, n);
     col += F * (uRoom * 3.0 + uLight1 * 0.12 * smoothstep(0.2, 1.0, dot(rl, normalize(vec3(-0.2, 0.25, -1.0)))));
@@ -594,7 +667,7 @@ void main() {
                 float ds = max(-gd, 0.04);
                 tr *= pow(mix(vec3(1.0), gelTint(gGType), 0.85), vec3(ds * 0.55));
                 // (the lamp's light crossing the glass, scattered toward the eye: it glows in its color)
-                acc += tr * gelTint(gGType) * uLight1 * 0.05 * ds;
+                acc += tr * gelTint(gGType) * lum1() * 0.10 * ds;
                 s += ds;
             }
             ro = p + ri * s + rd * 0.03;
@@ -622,7 +695,7 @@ uniform vec2 uViewC, uViewH;
 uniform vec2 uLens;
 uniform vec4 uCircle1;
 uniform vec3 uLight1;
-uniform float uTime, uSwirl, uSwirlAmp, uDust, uHaze, uLensGlow;
+uniform float uTime, uSwirl, uSwirlAmp;
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -642,7 +715,7 @@ void main() {
     float keep = smoothstep(-6.4, -10.5, p.x);
     float dens = exp(-along / 8.0) * 0.9 + 0.1;
     float swirlN = vnoise(p * 0.32 + vec2(uTime * 0.05, -uTime * 0.03) + uSwirl * 0.05) * 0.7 + vnoise(p * 0.9 - uTime * 0.04) * 0.3;
-    vec3 col = uLight1 * beam * keep * dens * uHaze * (0.5 + 0.9 * swirlN) * 0.06;
+    vec3 col = uLight1 * beam * keep * dens * (0.5 + 0.9 * swirlN) * 0.066;
     // dust motes drifting in the beam, swirled by the beat
     vec2 sp = p + uSwirlAmp * vec2(sin(p.y * 0.55 + uSwirl), cos(p.x * 0.5 + uSwirl * 0.8)) * 0.8;
     float dust = 0.0;
@@ -651,7 +724,7 @@ void main() {
         vec2 g = sp / cs + float(l) * 17.3 + vec2(uTime * 0.05, uTime * 0.03 * (l == 0 ? 1.0 : -1.0));
         vec2 id = floor(g);
         float h1 = hash12(id), h2 = hash12(id + 5.7), h3 = hash12(id + 13.1);
-        if (h3 > 0.35 + 0.5 * (1.0 - uDust)) {
+        if (h3 > 0.4) {
             vec2 c = id + 0.5 + 0.32 * vec2(sin(uTime * (0.3 + h1) + h2 * 6.28), cos(uTime * (0.25 + h2 * 0.8) + h1 * 6.28));
             float d = length(g - c) * cs;
             float tw = 0.5 + 0.5 * sin(uTime * (1.0 + 2.0 * h1) + h3 * 20.0);
@@ -661,8 +734,41 @@ void main() {
     col += uLight1 * dust * beam * keep * (0.4 + dens) * 0.55;
     // the lens's glow
     float r = length(p - uLens);
-    col += uLight1 * (exp(-r * r / 0.5) * 0.8 + 0.06 / (1.0 + r * r * 0.6)) * (0.6 + uLensGlow) * keep;
+    col += uLight1 * (exp(-r * r / 0.5) * 0.8 + 0.06 / (1.0 + r * r * 0.6)) * 0.6 * keep;
     frag = vec4(col, 0.0);
+}
+)";
+
+// The model's glow in the air round it: its picture drawn small (uStep: 0, the bright part kept), then blurred.
+inline const char* GLOW_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform sampler2D uTex;
+uniform vec2 uStep;
+uniform vec4 uMap; // where the texture lies in this picture: offset, scale
+uniform vec4 uLens; // the lamp's lens in this picture, its size there
+uniform vec3 uLight1;
+void main() {
+    vec2 uv = vUv * uMap.zw + uMap.xy;
+    vec3 c = vec3(0.0);
+    if (uStep.x + uStep.y == 0.0) {
+        vec2 px = fwidth(uv) * 0.25;
+        for (int i = 0; i < 4; i++) {
+            vec2 u = uv + px * vec2((i & 1) == 0 ? -1.0 : 1.0, (i & 2) == 0 ? -1.0 : 1.0);
+            vec3 t = min(texture(uTex, u).rgb, 3.0);
+            float m = max(t.r, max(t.g, t.b)), lo = min(t.r, min(t.g, t.b));
+            vec2 in1 = step(vec2(0.0), u) * step(u, vec2(1.0));
+            c += t * smoothstep(0.2, 0.9, m) * (0.2 + 0.8 * (m - lo) / max(m, 1e-3)) * in1.x * in1.y;
+        }
+        c *= 0.25;
+        vec2 q = (vUv - uLens.xy) / uLens.zw;
+        float r2 = dot(q, q);
+        c += uLight1 * (1.5 * exp(-r2 * 1.6) + 0.045 / (1.0 + r2 * 0.35));
+    } else {
+        for (int i = -5; i <= 5; i++) c += texture(uTex, uv + uStep * float(i)).rgb * exp(-float(i * i) * 0.11);
+        c *= 0.1873;
+    }
+    frag = vec4(c, 0.0);
 }
 )";
 

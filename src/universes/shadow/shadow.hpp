@@ -17,7 +17,6 @@ public:
     void setLevel(int level, float energy, float seconds, float impact) override;
     void drop(float strength) override;
     void dropEnd() override { storm_.end(); }
-    void refresh(float strength) override { glowIn_ = std::max(glowIn_, 0.4f * strength); }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void setBonus(bool on) override { slowOn_ = on; }
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
@@ -30,7 +29,7 @@ public:
 
 private:
     // ---- The board: piece ids (a piece's cells merge into one block), uploaded as a small texture.
-    int ids_[22][10] = {};
+    int ids_[22][10] = {}, board_[22][10] = {};
     int nextId_ = 1;
     void syncIds(const Game& g);
     void uploadBoard(const Game& g);
@@ -70,8 +69,6 @@ private:
     vec3 lensPos_, lensDir_;   // the projector this frame (rolled in and aimed in the setup)
     vec3 lensPos0_, lensDir0_; // its place once set up
     vec2 lensScreen_{-18, -7};
-    void setupModelCamera();
-    void placeLens(const vec3& pos, const vec3& dir);
     // the setup's choreography (setupAt: from the frame's setup, at rest at 1)
     struct Setup {
         vec3 lensPos, lensDir;
@@ -79,6 +76,17 @@ private:
         vec2 key{0, 0}, off{0, 0}, scale{1, 1}; // the shadow thrown askew: keystone, shift, stretch
         float rot = 0.f, blur = 0.f;
     };
+    void setupModelCamera();
+    void placeLens(const vec3& pos, const vec3& dir);
+    // the wall: its matter, the glass's waves, the pieces' light round them; the model's glow
+    bool corner_ = true; // the model is on the screen
+    GLuint progMatter_ = 0, progCaustic_ = 0, progGlow_ = 0, spillTex_ = 0;
+    ugl::Target matterT_, foldsT_, glowT_[2];
+    float glowRect_[4] = {};
+    void bakeMatter();
+    void uploadSpill();
+    void drawWall(const Setup& su, const vec3& lamp, const float* circle, bool model, bool bare, const std::vector<float>& clr);
+    void drawGlow(const vec3& light1);
     Setup setupAt(float s) const;
     void setCommon(GLuint prog);
 
@@ -87,18 +95,13 @@ private:
     uint64_t seed_ = 1;
     int level_ = 1;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;
-    float energy_ = 0.5f, energyS_ = 0.5f;
     shadow_storm::Storm storm_; // the drop (storm.hpp)
-    float dropSwell_ = 0.f;
-    float kickIn_ = 0.f, glowIn_ = 0.f, lensGlow_ = 0.f;
+    float kickIn_ = 0.f;
     float swirl_ = 0.f, swirlAmp_ = 0.f;
-    float flicker_ = 1.f, flickT_ = 0.f, flickTo_ = 1.f;
     float time_ = 0.f, worldTime_ = 0.f;
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f;
     float dimT_ = 0.f;
-    float quadFlash_ = 0.f;
-    double lastHalf_ = -1.0;
     Rng rng_{139};
 };
