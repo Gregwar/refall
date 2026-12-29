@@ -176,7 +176,7 @@ in vec3 vP, vL;
 flat in vec3 vLN, vHalf, vAX, vAY, vAZ;
 flat in vec4 vCol, vMat;
 out vec4 frag;
-uniform float uStackA, uSnow, uWinOn, uGlint, uFlash;
+uniform float uStackA, uSnow, uWinOn, uGlint, uFlash, uShade;
 uniform vec3 uSunCol, uAmbSky, uAmbGround, uWinCol, uFill, uFlood;
 
 // Board-marked concrete on a face (w.x along the boards, w.y up the wall): the pour's clouds and lifts, the boards'
@@ -395,7 +395,8 @@ void main() {
     // (the shadow follows the face's own normal: the bent normals only shade)
     float sh = dot(N, uSunDir) > -0.05 || wrap > 0.0 ? sunShadow(vP, N) : 0.0;
     vec3 amb = mix(uAmbGround, uAmbSky, 0.5 + 0.5 * Nb.y) * ao;
-    vec3 c = alb * (uSunCol * lam * sh + amb);
+    // (the place's cast shadows let a share of the sunlight through, as bounced off the plaza: what stands in them reads)
+    vec3 c = alb * (uSunCol * lam * (mat == 1 || mat == 2 ? sh : mix(uShade, 1.0, sh)) + amb);
     vec3 H = normalize(uSunDir + V);
     c += uSunCol * pow(max(dot(Nb, H), 0.0), rough) * spec * sh * step(0.0, nl);
     c += alb * uFill * fill * (0.35 + 0.65 * max(Nb.z, 0.0));

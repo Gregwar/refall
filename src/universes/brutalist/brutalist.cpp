@@ -97,15 +97,15 @@ const VariantDef VARIANTS[] = {
      {0xeee4d2, 0xcf9a3c, 0xa84a32, 0x7f9a74, 0xd49480, 0x5f7c9e, 0xb39a74},
      1.f, 0.55f, 1.f, 0.f, 0.0038f, 0.f, 0.f, 0.f, 1.f},
     // dusk: the sun on the horizon, orange light on the concrete, the windows lighting up
-    {"DUSK", 0x26325c, 0xf09666, 0xff8846, 0xff9a58, 0x55588a, 0x5c4a44, 0xaca298, 0x2e2e34, 0x181a22, 0xffc070, 0x5a6a3a, 0xd6d6d2,
+    {"DUSK", 0x26325c, 0xf09666, 0xff8846, 0xff9a58, 0x686ca4, 0x5c4a44, 0xaca298, 0x2e2e34, 0x181a22, 0xffc070, 0x5a6a3a, 0xd6d6d2,
      0x6a6680,
      {0xeee6dc, 0xe2ae54, 0xc2563c, 0x8cb094, 0xeaa496, 0x7896c4, 0xd2bc96},
-     -1.05f, 0.12f, 1.f, 0.f, 0.0062f, 0.f, 0.15f, 0.75f, 0.f},
+     -1.05f, 0.12f, 1.f, 0.f, 0.005f, 0.f, 0.15f, 0.75f, 0.f},
     // moonlight: a cold moon, stars, the windows and the floodlights
-    {"MOONLIGHT", 0x060a18, 0x1c2842, 0x34446a, 0x8ea8d8, 0x2a3656, 0x14161e, 0x9c9ea6, 0x1e2026, 0x10131a, 0xffbe6c, 0x3a4a34, 0xb0b4bc,
+    {"MOONLIGHT", 0x060a18, 0x1c2842, 0x34446a, 0x8ea8d8, 0x525c78, 0x302e34, 0x9c9ea6, 0x1e2026, 0x10131a, 0xffbe6c, 0x3a4a34, 0xb0b4bc,
      0x2a3044,
      {0xe6e8ee, 0xe2b45c, 0xd06a50, 0x8ec4a2, 0xeaa6b0, 0x82a6e0, 0xd4c4a2},
-     0.75f, 0.7f, 0.42f, 0.f, 0.0055f, 0.f, 1.f, 1.f, 0.f, 1.35f},
+     0.75f, 0.7f, 0.6f, 0.f, 0.0055f, 0.f, 1.f, 1.f, 0.f, 1.35f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
@@ -1201,10 +1201,10 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
     const Palette& P = pal_;
     // the light by level: a veiled sun when calm, out at mid, hard at a peak; the drop's swell on top
     const float veil = std::max(P.veil, saturate(1.f - 0.45f * wm - 0.3f * wp - 0.25f * drop)) * (1.f - 0.6f * eveE);
-    const float sunK = (0.33f + 0.3f * wm + 0.22f * wp + 0.15f * drop + 0.3f * swell_) * (1.f + 0.3f * eveE) * (1.f - 0.6f * dusk);
+    const float sunK = (0.5f + 0.16f * wm + 0.19f * wp + 0.15f * drop + 0.3f * swell_) * (1.f + 0.3f * eveE) * (1.f - 0.6f * dusk);
     const vec3 warm = vec3(1.f, 0.62f, 0.34f);
     const vec3 sunCol = lerp(lerp(P.sun, P.sun * vec3(1.06f, 0.98f, 0.88f), drop), P.sun * warm * 1.1f, eveE) * sunK;
-    const float ambK = (1.f + 0.6f * veil) * (1.f - 0.25f * eveE);
+    const float ambK = (1.1f + 0.6f * veil) * (1.f - 0.25f * eveE);
     const vec3 ambSky = lerp(P.sky, P.sky * vec3(0.8f, 0.75f, 1.f), eveE) * ambK, ambGround = P.ground * ambK * lerpf(1.f, 0.7f, eveE);
     const float soft = lerpf(1.f, 7.f, veil) * (1.f - 0.3f * drop);
     const float sat = 0.9f + 0.06f * wm + 0.04f * wp + 0.1f * drop;
@@ -1222,7 +1222,7 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
         set3f(p, "uGlow", glow * 0.5f);
         set3f(p, "uSunDir", sunDir);
         set3f(p, "uSunTint", sunCol);
-        set1f(p, "uFogD", P.haze * (1.f + 0.25f * veil));
+        set1f(p, "uFogD", P.haze);
         set1f(p, "uTime", worldTime_);
         set1f(p, "uSat", sat);
         set1f(p, "uVeil", veil);
@@ -1260,6 +1260,7 @@ void BrutalistUniverse::render(const Frame& f, GLuint fbo) {
     // (more of it when the sun is low or veiled, or by night: the stack keeps its contrast with the lining)
     set3f(progBox_, "uFill", (ambSky + ambGround) * 0.55f + vec3(0.1f) * (1.f - P.hudDark) + P.sun * 0.05f * (1.f - std::max(0.f, sunDir.z)));
     set1f(progBox_, "uSnow", P.snow);
+    set1f(progBox_, "uShade", 0.36f);
     set3f(progBox_, "uFlood", lin(0xffc488) * (P.warmLights * (1.f - P.hudDark) * (0.25f + 0.15f * wm + 0.1f * wp + 0.7f * drop + 0.4f * swell_)));
     set1f(progBox_, "uWinOn", winOn);
     set1f(progBox_, "uGlint", glint);
