@@ -1731,7 +1731,7 @@ std::vector<HudText> App::buildHud(float dt) {
             hud.push_back({"BACK", w * 0.5f, yb, 2.4f * z, 0.95f, true, true, HUD_DIALOG});
             pauseRows_ = {{w * 0.5f, yb + 12 * z}};
         } else for (int i = 0; i < 3; i++)
-            hud.push_back({items[i], w * 0.5f, y0 + 40.f * i * s, 2.f * s, ctrlSel_ == i ? 0.95f : 0.4f, ctrlSel_ == i, true, HUD_DIALOG});
+            hud.push_back({items[i], w * 0.5f, y0 + 40.f * i * s, 2.f * s, ctrlSel_ == i ? 1.f : 0.6f, ctrlSel_ == i, true, HUD_DIALOG});
         if (ctrlNoteT_ > 0)
             hud.push_back({ctrlNote_, w * 0.5f, y0 + 140 * s, 1.6f * s, 0.8f * std::min(1.f, ctrlNoteT_), false, true, HUD_DIALOG});
     } else if (paused_ || testPause >= 0) {
@@ -1740,7 +1740,7 @@ std::vector<HudText> App::buildHud(float dt) {
         const char* items[PAUSE_ITEMS] = {"CONTINUE", "RETRY", "CONTROLS", menuEnabled_ ? "MENU" : "QUIT"};
         for (int i = 0; i < PAUSE_ITEMS; i++) {
             const float y = h * 0.5f - 2.f * z + i * std::max(44.f * z, 46.f * layout::touchPx);
-            hud.push_back({items[i], w * 0.5f, y, 2.4f * z, pauseSel_ == i ? 0.95f : 0.4f, pauseSel_ == i, true, HUD_DIALOG});
+            hud.push_back({items[i], w * 0.5f, y, 2.4f * z, pauseSel_ == i ? 1.f : 0.6f, pauseSel_ == i, true, HUD_DIALOG});
             pauseRows_.push_back({w * 0.5f, y + 12.f * z});
         }
     }

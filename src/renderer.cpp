@@ -153,6 +153,7 @@ bool Renderer::init(int width, int height) {
     mixProg_ = ugl::program(ugl::FULLSCREEN_VS, BREAK_FS, "break");
     cardProg_ = ugl::program(ugl::FULLSCREEN_VS, CARD_FS, "card");
     bonusProg_ = ugl::program(ugl::FULLSCREEN_VS, BONUS_FS, "bonus look");
+    veilProg_ = ugl::program(ugl::FULLSCREEN_VS, "#version 330 core\nout vec4 frag;\nuniform float uK;\nvoid main() { frag = vec4(0.0, 0.0, 0.0, uK); }\n", "pause veil");
     glow_.init();
     waves_.init();
     shake_.init();
@@ -412,6 +413,8 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     ringHot_ = approach(ringHot_, game.bonusReady() || game.bonusActive() ? 1.f : 0.f, 4.f, dt);
     const float bpm = music.hasSong ? std::clamp(music.bpm, 40.f, 220.f) : 120.f;
     hudDt_ = dt;
+    const bool asks = std::any_of(hud.begin(), hud.end(), [](const HudText& h) { return h.role == HUD_DIALOG && h.alpha > 0.f; });
+    veilK_ = std::clamp(veilK_ + (asks ? dt : -dt) / 0.12f, 0.f, 1.f);
     waves_.step(dt, !paused && !game.over()); // (every frame, drawn or not: none left over for the next song)
     shake_.step(dt, game, !paused && !game.over());
 #ifdef REFALL_WEB
@@ -461,7 +464,8 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             if (unified_) sampleFrame();
             dropGlowUnder(game, paused, 1.f);
             shakeWell();
-            letter(*cur_.u, hud, brk_.hud, time);
+            pauseVeil();
+            letter(*cur_.u, hud, brk_.hud, time, veilK_);
             bonusRing(*cur_.u, game, time, brk_.hud);
             bonusLook(game, time);
             dropGlowOver(paused, 1.f);
@@ -546,7 +550,8 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     if (unified_) { // one lettering all along, its colors crossing over
         mixWith_ = next_.u.get();
         mixT_ = handover;
-        letter(*cur_.u, hud, 1.f, time);
+        pauseVeil();
+        letter(*cur_.u, hud, 1.f, time, veilK_);
         mixWith_ = nullptr;
     } else {
         if (cur_.u->hostText()) letter(*cur_.u, hud, 1.f - handover, time);
@@ -667,6 +672,18 @@ void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
         }
     }
     dropGlow(alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)), 0.f); // (dimmed with the world by a pause)
+}
+
+// The pause menu's ground: the picture gone dark, under every letter.
+void Renderer::pauseVeil() {
+    if (veilK_ <= 0.f) return;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram(veilProg_);
+    ugl::set1f(veilProg_, "uK", 0.74f * smoothstepf(0.f, 1.f, veilK_));
+    ugl::drawFullscreen();
+    glDisable(GL_BLEND);
 }
 
 void Renderer::shakeWell() {
@@ -882,7 +899,8 @@ void Renderer::renderBreak(const Frame& f) {
         const float lit = 1.f - saturate(brk_.black);
         for (HudText& h : lines)
             if (h.role != HUD_DIALOG) h.alpha *= lit;
-        letter(*cur_.u, lines, 1.f, f.time, saturate(brk_.black));
+        pauseVeil();
+        letter(*cur_.u, lines, 1.f, f.time, std::max(saturate(brk_.black), veilK_));
         if (card) letterCard(*cur_.u, f.time);
         if (brk_.card[0].alpha > 0.f || brk_.card[1].alpha > 0.f)
             if (!card) card_.draw(brk_.card, 2, w_, h_, cardInk, cardHalo);
@@ -1284,7 +1302,14 @@ void Renderer::letter(Universe& u, const std::vector<HudText>& hud, float weight
         style(u, h, l);
         l.alpha *= weight;
         if (night > 0.f) {
-            for (text::Span& s : l.spans) s.ink = s.ink + (white - s.ink) * night;
+            // (the line chosen in the pause menu, in the accent, made light)
+            vec3 to = white;
+            if (h.role == HUD_DIALOG && h.accent) {
+                to = inkOf(u, h).accent;
+                const float l = ugl::luma(to);
+                if (l < 0.7f) to = lerp(to, vec3(1.f), (0.7f - l) / (1.f - l));
+            }
+            for (text::Span& s : l.spans) s.ink = s.ink + (to - s.ink) * night;
             l.look.haloA *= 1.f - night;
             l.look.shadowA *= 1.f - night;
             l.look.outlineA *= 1.f - night;

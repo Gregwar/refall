@@ -200,7 +200,9 @@ private:
     // ---- The slow-motion bonus's common look, over every universe: the world drained to a cold silver, a dark
     // vignette and a pale halo round the well (the well keeps its colors).
     ugl::Target post_;
-    GLuint bonusProg_ = 0;
+    GLuint bonusProg_ = 0, veilProg_ = 0;
+    float veilK_ = 0.f; // the pause menu's dark ground
+    void pauseVeil();
     float bonusK_ = 0.f;
     void bonusLook(const Game& game, double time);
     // ---- The drop's glow, drawn under the HUD's letters; and over the bonus's look, as much as that one is on (a warm
