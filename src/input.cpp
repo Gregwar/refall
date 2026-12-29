@@ -485,6 +485,7 @@ void Input::update(float dt) {
     kb[A_UI_NEXT] = key(GLFW_KEY_PAGE_DOWN);
     kb[A_UI_LAST] = key(GLFW_KEY_END) || key(GLFW_KEY_HOME);
     kb[A_UI_ALL] = !ctrl && letter('a');
+    kb[A_UI_BEAT] = !ctrl && letter('b');
     kb[A_UI_BACK] = key(GLFW_KEY_ESCAPE) || key(GLFW_KEY_BACKSPACE);
     kb[A_UI_ENTER] = key(GLFW_KEY_ENTER) || key(GLFW_KEY_KP_ENTER);
     kb[A_UI_ERASE] = key(GLFW_KEY_BACKSPACE);

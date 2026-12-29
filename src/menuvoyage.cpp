@@ -418,7 +418,7 @@ void MenuLook::hints(float x, float y, float a) {
     Hints q = {{v.pad ? "A" : "ENTER", "PLAY FROM HERE"}};
     if (n() > 1) q.push_back({"^", "ALL LEVELS"});
     q.push_back({v.pad ? "X" : "SPACE", "DIFFICULTY"});
-    if (v.level != v.next) q.push_back({v.pad ? "Y" : "END", "LEVEL TO BEAT"});
+    if (v.level != v.next) q.push_back({v.pad ? "Y" : "B", "LEVEL TO BEAT"});
     row(hold_ > 0.f ? 0.f : 1.f - ss(0.f, 0.45f, wideE_), q);
     if (wide_ && hold_ <= 0.f) {
         q = {{v.pad ? "A" : "ENTER", "CLOSER"}};

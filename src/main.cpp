@@ -2178,7 +2178,7 @@ bool App::frame() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1)); // background loads keep up with the simulated clock
             static const std::pair<const char*, Action> NAMES[] = {{"up", A_UI_UP}, {"down", A_UI_DOWN}, {"left", A_UI_LEFT},
                 {"right", A_UI_RIGHT}, {"ok", A_UI_OK}, {"back", A_UI_BACK}, {"alt", A_UI_ALT}, {"pause", A_PAUSE}, {"quit", A_QUIT},
-                {"skip", A_CHEAT_SKIP}, {"scene", A_NEW_SCENE}, {"song", A_NEXT_SONG}, {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"all", A_UI_ALL}, {"del", A_UI_DELETE}, {"cw", A_CW}, {"hard", A_HARD}, {"hold", A_HOLD}};
+                {"skip", A_CHEAT_SKIP}, {"scene", A_NEW_SCENE}, {"song", A_NEXT_SONG}, {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"all", A_UI_ALL}, {"beat", A_UI_BEAT}, {"del", A_UI_DELETE}, {"cw", A_CW}, {"hard", A_HARD}, {"hold", A_HOLD}};
             for (auto& [t, k] : keys)
                 if (runTime_ - dt < t && runTime_ >= t)
                     for (auto& [n, a] : NAMES)
@@ -3802,7 +3802,7 @@ int App::runMenuShot() {
         if (!pipe) { std::fprintf(stderr, "[clip] could not start ffmpeg\n"); return 1; }
         static const std::pair<const char*, Action> NAMES[] = {{"up", A_UI_UP}, {"down", A_UI_DOWN}, {"left", A_UI_LEFT},
             {"right", A_UI_RIGHT}, {"ok", A_UI_OK}, {"back", A_UI_BACK}, {"enter", A_UI_ENTER}, {"alt", A_UI_ALT},
-            {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"all", A_UI_ALL}, {"del", A_UI_DELETE}, {"cw", A_CW}, {"hard", A_HARD}};
+            {"prev", A_UI_PREV}, {"next", A_UI_NEXT}, {"last", A_UI_LAST}, {"all", A_UI_ALL}, {"beat", A_UI_BEAT}, {"del", A_UI_DELETE}, {"cw", A_CW}, {"hard", A_HARD}};
         std::vector<unsigned char> px((size_t)w * h * 3);
         const int frames = (int)(END * 60);
         // its sound: the menu's song and its small sounds, mixed by the game's own mixer (--mute: none)

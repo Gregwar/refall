@@ -286,9 +286,9 @@ void Menu::updateVoyage(const Input& in, Choice& ch) {
     MenuLook& l = look();
     int to = std::clamp(level_, 0, n - 1) + in.repeatSteps(A_UI_RIGHT) - in.repeatSteps(A_UI_LEFT);
     const int page = (in.pressed(A_UI_NEXT) ? 1 : 0) - (in.pressed(A_UI_PREV) ? 1 : 0);
-    const bool wide = in.pressed(A_UI_UP) || in.pressed(A_UI_DOWN) || page;
+    const bool wide = in.pressed(A_UI_UP) || in.pressed(A_UI_DOWN) || page, toBeat = in.pressed(A_UI_BEAT) || in.pressed(A_UI_LAST);
     if (l.opening()) { // (any key cuts it short, and does its own work too, but OK's, for the level it plays, and up's)
-        if (!back && (ok || wide || to != level_ || in.pressed(A_UI_LAST) || in.pressed(A_UI_ALT))) {
+        if (!back && (ok || wide || to != level_ || toBeat || in.pressed(A_UI_ALT))) {
             l.setWide(false);
             wideHeld_ = true;
             if (ok || wide) return;
@@ -303,7 +303,7 @@ void Menu::updateVoyage(const Input& in, Choice& ch) {
         wideHeld_ = true;
         return;
     }
-    if (in.pressed(A_UI_LAST)) to = next;
+    if (toBeat) to = next;
     else if (in.pressed(A_UI_ALT)) diff_ = (diff_ + 1) % DIFF_COUNT;
     level_ = std::clamp(to, 0, n - 1);
     if (ok) {

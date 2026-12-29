@@ -116,7 +116,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
     opens on the whole voyage for a moment (when something changed since it was last seen; any key cuts it short), then goes
     down to the level to beat. Left / right goes from level to level, up or down
     (or Page Up / Down, gamepad LB / RB) shows the whole voyage again, where up / down go 10 levels on or back and Enter or Esc
-    comes close. **Enter starts a run from the level chosen**, Space (or Tab, gamepad X) takes the next difficulty, End (gamepad
+    comes close. **Enter starts a run from the level chosen**, Space (or Tab, gamepad X) takes the next difficulty, B (gamepad
     Y) goes to the level to beat. A line of marks along the foot of the screen says how far the voyage has come; the speed
     of the one chosen on the difficulty chosen (`x2.4`, the title card's own figure and colours, from orange where a difficulty begins to red where it ends,
     `src/carddiff.cpp`) stands under its mark, beside its number in the whole view; the best run
@@ -317,7 +317,7 @@ levels as JSON), the test hook `REFALL_CLIP_FILL=1` (a clip's warm-up starts on 
 
 Test hook for the menus and Voyage: `REFALL_TEST_PLAY=1` runs the game as when played (title screen, breaks, game
 overs) without a window, the songs on a simulated clock, with `REFALL_TEST_KEYS="T:KEY,..."` (up, down, left, right, ok,
-back, alt (Space), pause, quit, prev, next (Page Up / Down), last (End), del, skip (S with `--cheat-skip`), cw, hard, hold pressed at T seconds; `hold-left-0.6`, `hold-right-...`, `hold-down-...` held as long), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
+back, alt (Space), pause, quit, prev, next (Page Up / Down), last (End), all (A), beat (B), del, skip (S with `--cheat-skip`), cw, hard, hold pressed at T seconds; `hold-left-0.6`, `hold-right-...`, `hold-down-...` held as long), `REFALL_TEST_SHOTS="T:FILE.png,..."`, `REFALL_TEST_QUIT=T` and `REFALL_TEST_TAIL=S`
 (each song starts S seconds before its end), e.g. a few levels run through with `--autoplay`, lost on level N with
 `REFALL_TEST_OVER_LEVEL=N`. In real play (`--stream` too) `REFALL_TEST_SONG_FROM=S` jumps each song to S seconds, or, negative, to
 that long before its end. Measuring the menu:
