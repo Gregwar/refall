@@ -99,7 +99,7 @@ Keyboard and gamepad both work, at the same time.
 | Slow motion (when the gauge is full) | V / E | ZL / ZR (LT / RT) |
 | Next universe (with `--universe`: its next variant, a new seed) | T | Y |
 | Next song | N / Tab / Enter / PageDown | Back |
-| Pause (its menu: continue, the controls, back to the menu; Q quits at once) | Esc / P | Start |
+| Pause (its menu: continue, retry, the controls, back to the menu; Q quits at once) | Esc / P | Start |
 | Fullscreen | F / F11 | |
 
 Testing keys, gamepad mappings and playing from a phone: [docs/reference.md](https://github.com/Gregwar/refall/blob/main/docs/reference.md#controls-in-detail).

@@ -83,7 +83,9 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
     end **beats** it, on that difficulty; the first one not beaten is the **NEXT** one, where the Voyage's screen opens.
   - **A run** goes straight on, level after level, up to the voyage's last level, a game over or the
     player leaving. The stack, the score, the lines and the bonus carry on from song to song (`REFALL_ZONE_STACK=empty`:
-    every four levels start on an empty board; `ZONE_EMPTIES_STACK` in `src/main.cpp`). The pause menu leaves it.
+    every four levels start on an empty board; `ZONE_EMPTIES_STACK` in `src/main.cpp`). The pause menu leaves it, or starts it
+    again from the level being played (**RETRY**, as the debrief's RETRY LEVEL: the score starts from zero; in free play,
+    the same game from its start, on the same song).
   - **A level cleared** (`src/clearedword.cpp`), as a song of free play survived to its end: the game stops and the word CLEARED
     comes over the whole screen, a letter after the other on the beat; all goes dark but the letters, through which the game
     is still seen, lifted where the picture is dark so that they always read. They leave one after another, on the black of the

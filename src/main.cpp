@@ -388,6 +388,7 @@ private:
     }
     std::string testShot_; // REFALL_TEST_SHOTS: a screenshot of this frame
     void beginSession(const Menu::Choice& c);
+    void retryRun(); // the pause's RETRY
     void toMenu(Menu::Screen s, const std::string& msg = "", const std::string& sub = "", bool bad = false);
     void campaignSongStarted();
     void campaignSongSurvived();
@@ -612,7 +613,8 @@ private:
     bool quadB2B_ = false;
     bool paused_ = false, wantSkip_ = false, pauseControls_ = false; // (the pause menu's controls page)
     std::atomic<bool> quit_{false}; // (also set by --stream's input thread)
-    int pauseSel_ = 0; // the pause menu's choice: 0 continue, 1 controls, 2 quit (to the menu)
+    enum { PAUSE_CONTINUE, PAUSE_RETRY, PAUSE_CONTROLS, PAUSE_QUIT, PAUSE_ITEMS }; // (quit: to the menu)
+    int pauseSel_ = PAUSE_CONTINUE;
     int ctrlSel_ = 2;  // the controls page's: 0 remap the gamepad, 1 its default back, 2 back
     std::string ctrlNote_; // what the controls page just did ("GAMEPAD REMAPPED"), for a few seconds
     float ctrlNoteT_ = 0;
@@ -1682,12 +1684,12 @@ std::vector<HudText> App::buildHud(float dt) {
         hud.push_back({d, -28 * s, 70.f * s, 1.5f * s, std::min(1.f, input_.deviceChangedTimer()), true, false, HUD_HINT});
     }
 
-    // Test hook: REFALL_TEST_PAUSE=0|1|2 shows the pause menu (that choice lit) without pausing, e.g. in a review shot;
-    // 3 its controls page.
+    // Test hook: REFALL_TEST_PAUSE=0..3 shows the pause menu (that choice lit) without pausing, e.g. in a review shot;
+    // 4 its controls page.
     static const int testPause = std::getenv("REFALL_TEST_PAUSE") ? std::atoi(std::getenv("REFALL_TEST_PAUSE")) : -1;
     if (testPause >= 0) {
-        pauseSel_ = std::min(testPause, 2);
-        pauseControls_ = testPause == 3;
+        pauseSel_ = std::min(testPause, (int)PAUSE_QUIT);
+        pauseControls_ = testPause == PAUSE_ITEMS;
     }
     const float z = std::max(s, 0.72f * layout::touchPx); // (the pause menu's size: larger on a phone, to be read and touched)
     pauseRows_.clear();
@@ -1733,12 +1735,11 @@ std::vector<HudText> App::buildHud(float dt) {
         if (ctrlNoteT_ > 0)
             hud.push_back({ctrlNote_, w * 0.5f, y0 + 140 * s, 1.6f * s, 0.8f * std::min(1.f, ctrlNoteT_), false, true, HUD_DIALOG});
     } else if (paused_ || testPause >= 0) {
-        hud.push_back({"PAUSED", w * 0.5f, h * 0.5f - 60 * z, 5.f * z, 0.95f, true, true, HUD_DIALOG});
+        hud.push_back({"PAUSED", w * 0.5f, h * 0.5f - 82 * z, 5.f * z, 0.95f, true, true, HUD_DIALOG});
         // the menu: the choice lit in the accent, the others dimmed
-        const char* items[3] = {"CONTINUE", "CONTROLS", menuEnabled_ ? "MENU" : "QUIT"};
-        for (int i = 0; i < 3; i++)
-        {
-            const float y = h * 0.5f + 20.f * z + i * std::max(44.f * z, 46.f * layout::touchPx);
+        const char* items[PAUSE_ITEMS] = {"CONTINUE", "RETRY", "CONTROLS", menuEnabled_ ? "MENU" : "QUIT"};
+        for (int i = 0; i < PAUSE_ITEMS; i++) {
+            const float y = h * 0.5f - 2.f * z + i * std::max(44.f * z, 46.f * layout::touchPx);
             hud.push_back({items[i], w * 0.5f, y, 2.4f * z, pauseSel_ == i ? 0.95f : 0.4f, pauseSel_ == i, true, HUD_DIALOG});
             pauseRows_.push_back({w * 0.5f, y + 12.f * z});
         }
@@ -2423,9 +2424,9 @@ bool App::frame() {
         // ---- Global controls.
         // Until the first song is ready the game waits, paused (no play without music).
         const bool waiting = !track_;
-        // Pause: a menu (continue / controls / quit), with the arrows or the gamepad; Esc / Start / B resume (back
+        // Pause: a menu (continue / retry / controls / quit), with the arrows or the gamepad; Esc / Start / B resume (back
         // from the controls page), Q quits at once.
-        bool quitNow = false;
+        bool quitNow = false, retryNow = false;
         ctrlNoteT_ = std::max(0.f, ctrlNoteT_ - dt);
         if (paused_ && pauseControls_) {
             if (input_.remapDone()) { ctrlNote_ = "GAMEPAD REMAPPED"; ctrlNoteT_ = 4.f; }
@@ -2440,22 +2441,33 @@ bool App::frame() {
                 }
             }
         } else if (paused_) {
-            if (input_.pressed(A_UI_UP)) pauseSel_ = (pauseSel_ + 2) % 3;
-            if (input_.pressed(A_UI_DOWN)) pauseSel_ = (pauseSel_ + 1) % 3;
+            if (input_.pressed(A_UI_UP)) pauseSel_ = (pauseSel_ + PAUSE_ITEMS - 1) % PAUSE_ITEMS;
+            if (input_.pressed(A_UI_DOWN)) pauseSel_ = (pauseSel_ + 1) % PAUSE_ITEMS;
             if (input_.pressed(A_PAUSE) || input_.pressed(A_UI_BACK)) {
                 paused_ = false;
             } else if (input_.pressed(A_UI_OK)) {
-                if (pauseSel_ == 0) paused_ = false;
-                else if (pauseSel_ == 1) { pauseControls_ = true; ctrlSel_ = 2; ctrlNoteT_ = 0; }
+                if (pauseSel_ == PAUSE_CONTINUE) paused_ = false;
+                else if (pauseSel_ == PAUSE_RETRY) retryNow = true;
+                else if (pauseSel_ == PAUSE_CONTROLS) { pauseControls_ = true; ctrlSel_ = 2; ctrlNoteT_ = 0; }
                 else quitNow = true;
             }
             if (input_.pressed(A_QUIT)) quitNow = true;
             if (!paused_) audio_.setPaused(songHeld_);
         } else if (input_.pressed(A_PAUSE) && !game_.over() && !(freeRun_.won && mode_ == MODE_FREE) && !waiting) {
             paused_ = true;
-            pauseSel_ = 0;
+            pauseSel_ = PAUSE_CONTINUE;
             pauseControls_ = false;
             audio_.setPaused(true);
+        }
+        if (retryNow) {
+            fbSize(fbw, fbh); // (black, as the new run opens)
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, fbw, fbh);
+            glClearColor(0.f, 0.f, 0.f, 1.f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            swap();
+            retryRun();
+            return true;
         }
         if (quitNow) {
             if (menuEnabled_) {
@@ -3342,6 +3354,34 @@ void App::beginSession(const Menu::Choice& c) {
     look_ = makeSongLook(nullptr, runSeed_ ^ splitmix64(sceneCounter_ * 31));
     int variant = -1;
     changeUniverse(songUniverse(&variant), variant, transitions::NEW_SCENE, true);
+}
+
+// The pause's RETRY: on the Voyage a new run from the level being played (the one left is over: its best score kept), as the
+// debrief's RETRY LEVEL; in free play the same game from its start, on the same song.
+void App::retryRun() {
+    Menu::Choice c;
+    std::shared_ptr<Track> song;
+    if (mode_ == MODE_CAMPAIGN && voyageRun_.active()) {
+        c.kind = Menu::Choice::PLAY_CAMPAIGN;
+        c.level = voyageRun_.level();
+        c.difficulty = voyageRun_.diff();
+        const CampaignRun::End e = voyageRun_.end(game_.score(), game_.lines());
+        std::printf("[campaign] retry: the run from level %d is over, %d points%s\n", e.from + 1, e.score, e.newBest ? ", a new best" : "");
+        menu_.showLevel(c.level, c.difficulty);
+    } else {
+        c = lastFree_;
+        if (c.kind != Menu::Choice::PLAY_FREE) { // (songs on the command line: no choice made in the menu)
+            c.kind = Menu::Choice::PLAY_FREE;
+            c.mode = opt_.mode;
+            c.difficulty = opt_.difficulty;
+            c.freeLevel = opt_.level;
+            c.universes = universesOn_;
+        }
+        song = track_;
+    }
+    toMenu(c.kind == Menu::Choice::PLAY_CAMPAIGN ? Menu::CAMPAIGN : Menu::FREE);
+    beginSession(c);
+    nextTrack_ = song;
 }
 
 void App::toMenu(Menu::Screen s, const std::string& msg, const std::string& sub, bool bad) {
