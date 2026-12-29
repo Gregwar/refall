@@ -96,7 +96,8 @@ Analysis analyzeAudio(const std::vector<float>& mono, uint32_t sr) {
     for (int b = 1; b <= NUM_BANDS; b++) edges[b] = std::max(edges[b], edges[b - 1] + 1);
 
     std::vector<std::array<float, NUM_BANDS>> rawBands(nFrames);
-    std::vector<float> rawLoud(nFrames), rawFlux(nFrames), centroid(nFrames);
+    std::vector<float> rawLoud(nFrames), rawFlux(nFrames), centroid(nFrames), rawLow(nFrames);
+    const int low0 = std::max(1, (int)std::lround(30.0 * N / sr)), low1 = std::max(low0 + 1, (int)std::lround(120.0 * N / sr));
     std::array<double, 12> chroma{};
     std::array<double, NUM_BANDS> bandPowerSum{};
 
@@ -133,6 +134,9 @@ Analysis analyzeAudio(const std::vector<float>& mono, uint32_t sr) {
             }
             std::swap(prevLog, curLog);
             rawFlux[f] = (float)flux;
+            double low = 0;
+            for (int k = low0; k <= low1; k++) low += std::norm(buf[k]);
+            rawLow[f] = (float)std::sqrt(low);
             centroid[f] = msum > 1e-9 ? (float)(wsum / msum) : 0.f;
             for (int b = 0; b < NUM_BANDS; b++) {
                 double p = 0;
@@ -222,6 +226,11 @@ Analysis analyzeAudio(const std::vector<float>& mono, uint32_t sr) {
     {
         std::vector<float> o(nFrames);
         for (int f = 0; f < nFrames; f++) o[f] = onset[f] / onsetHi;
+        // The beats are the kicks', not the hats' halfway between them, as marked in the flux: the low end's attacks (over two
+        // frames, a kick's rise) count four times as much. The tempo is the flux's.
+        std::vector<float> kick(nFrames, 0.f);
+        for (int f = 2; f < nFrames; f++) kick[f] = std::max(0.f, rawLow[f] - rawLow[f - 2]);
+        const float kickHi = percentile(kick, 0.985f) + 1e-6f;
         const float minBpm = 60, maxBpm = 190;
         int lagMin = (int)(60.0 / (maxBpm * an.hop)), lagMax = (int)(60.0 / (minBpm * an.hop)) + 1;
         std::vector<double> ac(lagMax * 2 + 2, 0.0);
@@ -252,7 +261,7 @@ Analysis analyzeAudio(const std::vector<float>& mono, uint32_t sr) {
 
         std::vector<double> score(nFrames, 0.0);
         std::vector<int> back(nFrames, -1);
-        const double tightness = 10.0;
+        const double tightness = 40.0; // (steady: a half beat's jump, from the kicks to the hats and back, costs more than it brings)
         for (int t = 0; t < nFrames; t++) {
             int a = t - (int)std::lround(2 * period), b = t - (int)std::lround(period / 2);
             double bestPrev = 0;
@@ -262,7 +271,7 @@ Analysis analyzeAudio(const std::vector<float>& mono, uint32_t sr) {
                 double v = score[p] - tightness * lr * lr;
                 if (bestIdx < 0 || v > bestPrev) { bestPrev = v; bestIdx = p; }
             }
-            score[t] = o[t] + (bestIdx >= 0 ? std::max(0.0, bestPrev) : 0.0);
+            score[t] = 0.5 * o[t] + 2.0 * std::min(1.f, kick[t] / kickHi) + (bestIdx >= 0 ? std::max(0.0, bestPrev) : 0.0);
             back[t] = (bestIdx >= 0 && bestPrev > 0) ? bestIdx : -1;
         }
         // Start from the best score in the last period.
