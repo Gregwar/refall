@@ -173,9 +173,9 @@ float hookS() {
 }
 
 constexpr float BACK_Z = -0.3f;
-// The well's pane, dense (the world barely through), and the HUD's, lighter (about 88 % and 62 % in
+// The panes, the well's and the HUD's as dense (the world barely through: about 88 % in
 // display terms), blended in the scene's linear light (the corner lines, the title and the section, have none)
-constexpr float PANE_A = 0.982f, HUD_PANE_A = 0.88f;
+constexpr float PANE_A = 0.982f, HUD_PANE_A = PANE_A;
 
 } // namespace
 
