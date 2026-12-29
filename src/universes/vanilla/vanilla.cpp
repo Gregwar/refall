@@ -9,8 +9,9 @@
 // middle and is gone (rows cleared together into lines side by side); a game over thins the stack into its lines, from the
 // top down, and leaves them there.
 //
-// The drop is in the ground alone: one large, smooth gradient of the palette's own hues comes up out of it over the seconds
-// before the hit (DropMove), is whole on it, and goes back after the section. Three wide lights turn slowly round the well,
+// The drop is in the ground alone: one large, smooth gradient of the palette's own hues comes up out of it on the hit,
+// at once (until then the ground stays plain, for the host's glow round the well that announces it), and goes back after the
+// section. Three wide lights turn slowly round the well,
 // mixed into each other, a little push every two beats, a breath over two bars. The colors are deep on a dark ground, pale
 // on a light one, for the letters over them; dithered. The well stays as it is. The rest of the time the same gradient is
 // there at a tenth, still.
@@ -21,7 +22,6 @@
 #include <string>
 #include <vector>
 
-#include "dropmove.hpp"
 #include "layout.hpp"
 #include "ugl.hpp"
 #include "universe.hpp"
@@ -83,6 +83,7 @@ constexpr float INSET = 1.5f / 33.f, ROUND = 0.18f, PAD = 12.f / 33.f, FRAME = 3
 constexpr float GHOST_INSET = 2.f / 33.f, GHOST_ROUND = 0.16f, GHOST_LINE = 2.f / 33.f;
 constexpr float LAID = 0.85f, LAND_S = 0.3f;     // how much of its color a laid cell keeps, how long it takes
 constexpr float THIN_S = 0.16f, CLOSE_S = 0.13f; // a cleared row: into a line, the line closing (the stack falls at 0.3 s)
+constexpr float RISE_S = 0.16f, BACK_S = 3.f;    // the gradient: up on the hit, back after the drop
 constexpr float REST = 0.1f;                     // how much of the gradient there is out of a drop
 
 const char* VS = R"(#version 330 core
@@ -161,8 +162,6 @@ public:
         }
         glBindVertexArray(0);
         shapes_.reserve(400);
-        move_.lead = 4.2f;
-        move_.back = 3.f;
         resize(width, height);
         return prog_ && ground_ && glGetError() == GL_NO_ERROR;
     }
@@ -254,7 +253,7 @@ private:
     struct Row { float y, to; int type[Game::W]; float t; bool stays; };
     std::vector<Row> rows_;
 
-    DropMove move_;
+    float drop_ = 0.f; // how far the gradient is up
     double beat_ = 0.0;
     float way_ = 0.f; // how far the lights have turned, in beats
     float dim_ = 0.f;
@@ -309,8 +308,9 @@ void VanillaUniverse::onEvent(const GameEvent& ev, const Game&) {
 
 void VanillaUniverse::drawGround(const Frame& f, float dt) {
     const MusicState& m = f.music;
-    move_.move(m.hasSong && m.inDrop && !f.game.over(), m, !f.game.over(), dt);
-    const float s = move_.s;
+    const bool on = m.hasSong && m.inDrop && !f.game.over();
+    drop_ = std::clamp(drop_ + (on ? dt / RISE_S : -dt / BACK_S), 0.f, 1.f);
+    const float s = ease(drop_);
     // the lights turn with the beats: a push every two of them, eased, never stopping
     const auto pushed = [](double b) {
         const double n = std::floor(b * 0.5), k = b * 0.5 - n;
@@ -323,11 +323,11 @@ void VanillaUniverse::drawGround(const Frame& f, float dt) {
     const float breath = 0.5f - 0.5f * std::cos((float)std::fmod(m.beat, 8.0) / 8.f * TAU);
     const float aspect = (float)width_ / (float)height_, ax = std::max(aspect, 0.75f), ay = std::max(1.f, 0.9f / aspect);
 
-    // (a turn every 40 beats, a third of it from each other, each wavering on its way: both sides always have some)
+    // (a turn every 24 beats, a third of it from each other, each wavering on its way: both sides always have some)
     const float FROM[3] = {0.45f, 0.11f, 0.78f}, WAVE[3] = {32.f, 24.f, 19.2f};
     float at[9];
     for (int i = 0; i < 3; i++) {
-        const float t = (FROM[i] + way_ / 40.f + 0.035f * std::sin(way_ / WAVE[i] * TAU)) * TAU;
+        const float t = (FROM[i] + way_ / 24.f + 0.035f * std::sin(way_ / WAVE[i] * TAU)) * TAU;
         at[3 * i] = 0.74f * ax * std::cos(t);
         at[3 * i + 1] = 0.62f * ay * std::sin(t);
         at[3 * i + 2] = std::max(ax, ay) * (0.56f + 0.09f * s * (i == 1 ? 1.f - breath : breath));
