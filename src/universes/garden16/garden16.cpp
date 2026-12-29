@@ -1107,16 +1107,18 @@ void Garden16Universe::buildPalette() {
     p[ROOT] = mix(H(V.dry), C3{1.f, 0.95f, 0.85f}, 0.25f);
     p[EARTH_INK] = C3{0.96f, 0.91f, 0.78f}; // straw letters set in the earth, in every light
     for (int t = 0; t < 7; t++) ramp5(mix(H(V.ground), H(V.soil[t]), 0.4f), shade, &p[PIECE0 + t * 5]);
-    // slow motion: dusk falls over the garden (the stack keeps more of its color, the HUD all of it)
+    // slow motion: dusk falls over the garden; the pieces come out of it, lighter than by day (HOLD and NEXT, which the host
+    // darkens with the world, stay clear), the HUD keeps its colors. Around a song, the stack darkens with the rest
     const float duskK = std::max(slow_, evening_);
     if (duskK > 0.001f) {
         const C3 dusk = H(V.dusk);
         for (int i = 0; i < PAL_N; i++) {
             if (i >= INK && i <= HALO2) continue;
             if (i == FIREFLY || i == FIREFLY_DIM) continue;
-            const float k = duskK * (i >= PIECE0 ? 0.35f : 0.75f);
+            const float k = i >= PIECE0 ? 0.35f * evening_ : 0.75f * duskK;
             const C3 n = {p[i].r * 0.42f + dusk.r * 0.35f, p[i].g * 0.42f + dusk.g * 0.35f, p[i].b * 0.5f + dusk.b * 0.45f};
             p[i] = mix(p[i], n, k);
+            if (i >= PIECE0 && (i - PIECE0) % 5 > 0) p[i] = mul(p[i], 1.f + 0.4f * slow_);
         }
     }
     for (int i = 0; i < 256; i++) {
