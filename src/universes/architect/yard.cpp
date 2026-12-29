@@ -15,7 +15,7 @@ namespace {
 constexpr float GRAVITY = 30.f, STEP = 1.f / 120.f;
 constexpr int MAX_STEPS = 4;      // per frame (after a long frame the blocks lag rather than cost more)
 constexpr float H = arch_site::BLOCK_S * 0.5f;
-// A block thrown out from inside blocks lying behind the well is a ghost: it has a layer of its own (one of 30), which
+// A block that turns solid (see land) inside one lying there is a ghost: it has a layer of its own (one of 30), which
 // those leave until it is clear of them.
 constexpr int GHOST = 1 << 30, SOLID = ~GHOST;
 constexpr float GHOST_MAX = 1.f;  // (one still inside another by then meets it all the same)
@@ -23,9 +23,6 @@ constexpr float BUSY_MAX = 6.f;   // seconds a block may keep moving (wedged, ji
 constexpr float FREEZE = 0.25f;   // seconds still before a block turns static
 constexpr float STILL_V = 0.15f, STILL_W = 0.3f; // still: slower than this (units/s, radians/s)
 constexpr float SKIN = 0.004f;    // (a resting box sinks into what holds it by the solver's slop: the colliders a little larger)
-constexpr float FRONT_Z = -0.85f; // nothing comes nearer than this: the well and the HUD's panes stand before it
-constexpr float SIDE_Z = -4.2f;   // (beside the well)
-constexpr float CLEAR_X = 6.7f;   // nothing stays behind the well (it would show through its pane)
 
 q3Vec3 qv(const vec3& v) { return q3Vec3(v.x, v.y, v.z); }
 vec3 vq(const q3Vec3& v) { return vec3(v.x, v.y, v.z); }
@@ -65,15 +62,22 @@ struct Waker : q3QueryCallback {
 
 } // namespace
 
-// The place as the blocks feel it (static boxes): the ground, the well (a solid from its back forward: nothing goes in
-// front of it), the front of the yard, its far sides, and the arena's foot.
-Yard::Yard() {
-    b_.reserve(CAP + 64);
+Yard::Yard() { b_.reserve(CAP + 64); }
+Yard::~Yard() = default;
+
+// The place as the blocks feel it (static boxes): the ground, the front of the yard (nothing comes nearer than `front`: the
+// well and the HUD's panes stand before it, and the HUD's lines in the screen's lower corners), its far sides, the arena's
+// foot, and a wall far behind the well.
+void Yard::place(float front, float clear, float eye) {
+    clearX_ = clear;
+    eyeZ_ = eye;
+    b_.clear();
+    acc_ = 0.f;
     world_ = std::make_unique<q3Scene>(STEP, q3Vec3(0.f, -GRAVITY, 0.f), 10);
     q3BodyDef def;
     def.bodyType = eStaticBody;
     def.layers = ~0;
-    q3Body* place = world_->CreateBody(def);
+    q3Body* ground = world_->CreateBody(def);
     auto add = [&](const vec3& c, const vec3& size, float yaw) {
         q3Transform tx;
         q3Identity(tx);
@@ -83,24 +87,17 @@ Yard::Yard() {
         box.Set(tx, qv(size));
         box.SetFriction(0.9f);
         box.SetRestitution(0.f);
-        place->AddBox(box);
+        ground->AddBox(box);
     };
     const float BIG = 60.f;
     add(vec3(0.f, -1.f + SKIN, 0.f), vec3(2.f * BIG, 2.f, 2.f * BIG), 0.f);
-    add(vec3(0.f, BIG * 0.5f, FRONT_Z + 5.f), vec3(2.f * BIG, BIG, 10.f), 0.f);
-    for (int s = -1; s <= 1; s += 2) add(vec3(s * (9.5f + 20.f), BIG * 0.5f, SIDE_Z + 5.f), vec3(40.f, BIG, 10.f), 0.f); // (the screen's lower corners have the HUD's lines)
+    add(vec3(0.f, BIG * 0.5f, front + 5.f), vec3(2.f * BIG, BIG, 10.f), 0.f);
+    add(vec3(0.f, 5.f, -17.f), vec3(26.f, 10.f, 5.f), 0.f);
     for (int s = -1; s <= 1; s += 2) add(vec3(s * 28.f, BIG * 0.5f, -10.f), vec3(4.f, BIG, 40.f), 0.f);
     for (int k = -4; k <= 4; k++) { // (a wall of flat strips round the arena's foot)
         const float a = k * 0.3f, r = arch_site::RADIUS - 5.6f + 1.f;
         add(vec3(std::sin(a) * r, 5.f, -std::cos(a) * r), vec3(8.2f, 10.f, 2.f), -a);
     }
-}
-Yard::~Yard() = default;
-
-void Yard::clear() {
-    for (Block& e : b_) world_->RemoveBody(e.body);
-    b_.clear();
-    acc_ = 0.f;
 }
 
 // A block's body at its pose: dynamic (moving), or static (frozen).
@@ -143,26 +140,19 @@ void Yard::wake(const Block& m, bool hard) {
     }
 }
 
-void Yard::throwOut(const vec3& from, const vec3& to, float up, const vec3& spin, int type, float seed) {
+void Yard::throwOut(const vec3& from, const vec3& to, float up, const vec3& spin, int type, float seed, int side) {
     Block e;
     const float T = (up + std::sqrt(up * up + 2.f * GRAVITY * std::max(0.f, from.y - to.y))) / GRAVITY; // its flight
     const vec3 v((to.x - from.x) / T, up, (to.z - from.z) / T);
     e.p0 = e.p1 = e.rest = from;
     e.q0 = e.q1 = vec4(0.f, 0.f, 0.f, 1.f);
     e.ext = vec3(H, H, H);
-    e.layers = SOLID;
     e.type = type;
     e.seed = seed;
     e.id = ++idSeq_;
-    for (Block& o : b_)
-        if (!o.ghost && length(o.p1 - e.p1) < 3.5f * H && overlap(e.p1, e.q1, o.p1, o.q1) > 0.f) {
-            if (!e.ghost) {
-                e.ghost = 1 << (ghostSeq_++ % 30);
-                e.layers = e.ghost | GHOST;
-            }
-            o.layers &= ~e.ghost;
-            o.body->SetLayers(o.layers);
-        }
+    e.side = side;
+    e.layers = 0;
+    e.flying = true;
     make(e, true, v, spin);
     b_.push_back(e);
     // over the cap (rows still coming when there is nothing left to build): the oldest at rest shrinks away
@@ -173,6 +163,24 @@ void Yard::throwOut(const vec3& from, const vec3& to, float up, const vec3& spin
             if (o.frozen && o.gone <= 0.f) { o.gone = 1e-3f; break; }
 }
 
+// Behind the well a row's blocks fly through each other (they would knock each other down there); from its side on, they are
+// solid: those inside another at that moment, once they are clear of it.
+void Yard::land(size_t i) {
+    Block& e = b_[i];
+    e.flying = false;
+    e.layers = SOLID;
+    for (Block& o : b_)
+        if (&o != &e && !o.ghost && !o.flying && length(o.p1 - e.p1) < 3.5f * H && overlap(e.p1, e.q1, o.p1, o.q1) > 0.f) {
+            if (!e.ghost) {
+                e.ghost = 1 << (ghostSeq_++ % 30);
+                e.layers = e.ghost | GHOST;
+            }
+            o.layers &= ~e.ghost;
+            o.body->SetLayers(o.layers);
+        }
+    make(e, true, vq(e.body->GetLinearVelocity()), vq(e.body->GetAngularVelocity()));
+}
+
 void Yard::step(float dt) {
     acc_ += dt;
     int n = 0;
@@ -181,11 +189,15 @@ void Yard::step(float dt) {
             e.p0 = e.p1;
             e.q0 = e.q1;
             if (e.frozen) { e.lain += STEP; continue; }
+            if (e.flying) {
+                if (std::fabs(e.p1.x) < clearX_ * (1.f - e.p1.z / eyeZ_) + 0.3f && e.p1.y > 1.f) continue;
+                land(&e - b_.data());
+            }
             const q3Vec3 lv = e.body->GetLinearVelocity(), av = e.body->GetAngularVelocity();
             const bool awake = e.body->IsAwake();
-            if (std::fabs(e.p1.x) < CLEAR_X && std::fabs(lv.x) < 5.f && lv.y < 3.f && e.p1.y < 4.f) { // behind the well: out of there
+            if (std::fabs(e.p1.x) < clearX_ * (1.f - e.p1.z / eyeZ_) && std::fabs(lv.x) < 6.f && lv.y < 3.f && e.p1.y < 4.f) { // out of there
                 if (!awake) e.body->SetToAwake();
-                e.body->SetLinearVelocity(q3Vec3(approach(lv.x, e.p1.x < 0.f ? -6.f : 6.f, 5.f, STEP), lv.y, lv.z));
+                e.body->SetLinearVelocity(q3Vec3(approach(lv.x, e.side ? 6.f : -6.f, 14.f, STEP), lv.y, lv.z));
                 e.still = 0.f;
                 e.busy = std::min(e.busy, 2.f);
                 continue;
@@ -207,7 +219,7 @@ void Yard::step(float dt) {
         }
         for (size_t i = 0; i < b_.size(); i++) {
             const Block& e = b_[i];
-            if (e.frozen || !e.body->IsAwake()) continue;
+            if (e.frozen || e.flying || !e.body->IsAwake()) continue;
             const q3Vec3 v = e.body->GetLinearVelocity();
             const vec3 d = e.p1 - e.rest;
             if (dot(d, d) > 0.08f * 0.08f) {
@@ -223,14 +235,14 @@ void Yard::step(float dt) {
         if (!clear) {
             clear = true;
             for (const Block& o : b_) {
-                if (&o == &e || o.ghost || (o.layers & e.ghost)) continue;
+                if (&o == &e || o.ghost || o.flying || (o.layers & e.ghost)) continue;
                 const vec3 d = o.p1 - e.p1, r = o.ext + e.ext;
                 if (std::fabs(d.x) < r.x && std::fabs(d.y) < r.y && std::fabs(d.z) < r.z && overlap(e.p1, e.q1, o.p1, o.q1) > 0.f) { clear = false; break; }
             }
         }
         if (!clear) continue;
         for (Block& o : b_)
-            if (&o != &e && !o.ghost && !(o.layers & e.ghost)) {
+            if (&o != &e && !o.ghost && !o.flying && !(o.layers & e.ghost)) {
                 o.layers |= e.ghost;
                 o.body->SetLayers(o.layers);
             }
@@ -252,7 +264,7 @@ void Yard::drop(size_t i) {
     world_->RemoveBody(e.body);
     if (e.ghost)
         for (Block& o : b_)
-            if (!o.ghost && !(o.layers & e.ghost)) {
+            if (!o.ghost && !o.flying && !(o.layers & e.ghost)) {
                 o.layers |= e.ghost;
                 o.body->SetLayers(o.layers);
             }

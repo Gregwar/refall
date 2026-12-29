@@ -84,7 +84,7 @@ void ArchitectUniverse::newSite(int lines) {
     plan_ = as::makePlan(lines * 10, narrow_ ? 0.2f : lerpf(0.46f, 0.615f, smoothstepf(1.33f, 1.72f, aspect)));
     laid_.assign(plan_.slots.size(), Laid{});
     bays_.assign(plan_.bays.size(), BayState{});
-    yard_.clear();
+    yard_.place(narrow_ ? -0.85f : -4.2f, narrow_ ? 6.1f : 8.f, layout::camera(width_, height_).dist);
     laidN_ = brought_ = broughtTo_[0] = broughtTo_[1] = 0;
     clearing_.clear();
     sink_ = 0.f;
@@ -115,7 +115,7 @@ int ArchitectUniverse::heapCount(int arm) const {
 }
 
 float ArchitectUniverse::reserve(int arm) const {
-    const float end = smoothstepf(0.8f, 1.f, (float)brought_ / std::max(1, plan_.need));
+    const float end = smoothstepf(0.7f, 0.95f, (float)brought_ / std::max(1, plan_.need));
     return lerpf(std::min(lerpf(18.f, 9.f, smoothstepf(5.f, 14.f, sinceThrow_)), 6.f + 0.25f * broughtTo_[arm]), laidN_ >= plan_.need ? 18.f : 0.f, end);
 }
 
@@ -135,7 +135,7 @@ void ArchitectUniverse::throwBlock(int x, int y, int type, float seed, float pow
     const vec3 to((heap.x + s * (0.8f * u - 1.5f)) * (0.9f + 0.1f * power), as::BLOCK_S * 0.5f, heap.z + 0.8f + 0.55f * v);
     const vec3 dir = normalize(vec3(to.x - from.x, 0.f, to.z - from.z));
     const vec3 axis = normalize(cross(vec3(0.f, 1.f, 0.f), dir) + vec3(rng_.range(-0.5f, 0.5f), rng_.range(-0.5f, 0.5f), rng_.range(-0.5f, 0.5f)));
-    yard_.throwOut(from, to, rng_.range(6.f, 13.5f) * power, axis * (rng_.range(3.f, 9.f) * (rng_.chance(0.8f) ? 1.f : -1.f)), type, seed);
+    yard_.throwOut(from, to, rng_.range(6.f, 13.5f) * power, axis * (rng_.range(3.f, 9.f) * (rng_.chance(0.8f) ? 1.f : -1.f)), type, seed, side);
 }
 
 // A still: `blocks` blocks have come out of the well, all laid but the heaps.
@@ -322,7 +322,8 @@ void ArchitectUniverse::hookOn(Crane& c) {
         Held& h = c.load[i];
         h.slot = order[i];
         const as::Slot& s = plan_.slots[h.slot];
-        h.off = (s.c - mid) * 1.48f;
+        // (drawn apart, each on a sling of its own length: never a row of blocks side by side, that would look like a piece)
+        h.off = (s.c - mid) * 1.62f + vec3(0.f, 0.62f * ((h.slot - y.first) % 3), 0.f);
         h.q1 = squareTo(h.q0, s.yaw);
         top = std::max(top, h.off.y);
         high = std::max(high, s.c.y);
@@ -351,7 +352,7 @@ void ArchitectUniverse::updateCrane(Crane& c, float dt) {
         c.lastT = trolleyPos(c);
         c.primed = true;
     }
-    const float speed = 1.f + 0.75f * rush_;
+    const float speed = 1.f + 0.6f * rush_;
     if (c.phase == 0 && sink_ <= 0.f) startJob(c);
     c.t += dt;
     const vec3 at = c.phase >= 5 ? c.to : c.from;
@@ -454,7 +455,7 @@ void ArchitectUniverse::updateCrane(Crane& c, float dt) {
             v = std::clamp(v, -vmax, vmax);
             x += v * h;
         };
-        spring(c.a, c.av, c.ta, 2.9f * std::sqrt(speed), 0.72f * speed * idle);
+        spring(c.a, c.av, c.ta, 2.9f * std::sqrt(speed), 0.58f * speed * idle);
         spring(c.r, c.rv, c.tr, 3.f * std::sqrt(speed), 9.5f * speed * idle);
         spring(c.h, c.hv, c.th, 4.f * std::sqrt(speed), 10.f * speed * idle);
         const vec3 tp = trolleyPos(c), v = (tp - c.lastT) / h, acc = (v - c.lastV) / h;
@@ -505,7 +506,7 @@ void ArchitectUniverse::updateWorks(float dt, float workDt) {
     yard_.step(dt);
     if (workDt <= 1e-6f) return; // (a paused frame moves nothing)
     const int most = std::max(heapCount(0), heapCount(1));
-    const float want = std::max(smoothstepf(16.f, 52.f, (float)most), brought_ >= plan_.need && laidN_ < plan_.need ? 0.6f : 0.f);
+    const float want = std::max(smoothstepf(16.f, 52.f, (float)most), laidN_ < plan_.need ? 1.5f * smoothstepf(0.75f, 0.95f, (float)brought_ / plan_.need) : 0.f); // (the end: nothing may be left out)
     rush_ = approach(rush_, want, 0.8f, workDt);
     for (Crane& c : cranes_) {
         updateCrane(c, workDt);
@@ -583,7 +584,7 @@ void ArchitectUniverse::drawCranes() {
         pushRaw(as::BOX, hk + vec3(0, 0.15f, 0), vec3(0.6f, 0.8f, 0.42f), q, as::STEEL, vec3(0.88f, 0.54f, 0.02f));
         // the slings, one to a block: going down to it, holding it, coming up again
         const vec3 ring = hk - vec3(0, 0.25f, 0);
-        const float speed = 1.f + 0.75f * rush_;
+        const float speed = 1.f + 0.6f * rush_;
         for (const Held& b : c.load) {
             const vec3 lug = b.p + vec3(0, as::BLOCK_S * 0.5f, 0);
             float k = 1.f;

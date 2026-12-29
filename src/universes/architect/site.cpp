@@ -201,7 +201,7 @@ Course courseOf(int storey, int row, bool in, bool out) {
 
 Plan makePlan(int blocks, float angle0) {
     // its size: how thick it is, how high each pier (a stair, from the well out), for nearest under what the song brings
-    const int target = std::max(80, (int)(blocks * 0.925f));
+    const int target = std::max(80, (int)(blocks * 0.92f));
     int h[PIERS] = {1, 1, 1, 1}, thick = 1;
     float least = 1e9f;
     auto layers = [](int T, int storey) { return storey == 0 ? T : std::max(1, T - 1); };

@@ -107,7 +107,7 @@ private:
     std::vector<int> free_;                        // (scratch) the heap's blocks a crane may take
     int heapCount(int arm) const;                  // the blocks lying there
     float reserve(int arm) const;                  // those the cranes leave there for now, so that a heap is always seen
-    float rush_ = 0.f;                             // how pressed the cranes are, 0 .. 1
+    float rush_ = 0.f;                             // how pressed the cranes are, 0 .. 1 (1.5: the end)
 
     std::vector<float> glows_;                    // x y z size, r g b soft
     void glow(const vec3& p, float size, const vec3& col, float soft = 0.3f);
@@ -117,7 +117,7 @@ private:
     void syncCells(const Game& g);
     void buildBoard(const Game& g);
     struct ClearCell { int x, y, type; float seed, t, delay, power; };
-    std::vector<ClearCell> clearing_;
+    std::vector<ClearCell> clearing_, lost_; // (lost_: a game over's stack)
     struct Dust { vec3 p, v; float t, life, size; };
     std::vector<Dust> dust_;
     std::vector<float> flat_;                     // soft quads in board space: x y z, r g b a, qx qy sx sy

@@ -675,7 +675,7 @@ void ArchitectUniverse::onEvent(const GameEvent& ev, const Game& game) {
             for (auto& c : ev.cells) {
                 if (c.y != y) continue;
                 clearing_.push_back({c.x, y, std::clamp(c.type, 0, 6), seeds_[y][c.x] > 0.f ? seeds_[y][c.x] : 0.5f, 0.f,
-                                     0.012f * std::fabs(c.x - 4.5f) + 0.03f * rowK, 1.f + 0.06f * (ev.count - 1)});
+                                     0.035f * (4.5f - std::fabs(c.x - 4.5f)) + 0.05f * rowK, 1.f + 0.06f * (ev.count - 1)});
             }
             rowK++;
         }
@@ -694,7 +694,12 @@ void ArchitectUniverse::onEvent(const GameEvent& ev, const Game& game) {
         break;
     }
     case GameEvent::HardDrop: hardPending_ = true; break;
-    case GameEvent::TopOut: overT_ = 0.f; break;
+    case GameEvent::TopOut: // (the board is emptied: its stack stays here, going grey)
+        overT_ = 0.f;
+        lost_.clear();
+        for (auto& c : ev.cells)
+            if (c.y >= Game::HIDDEN && c.y < Game::H) lost_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), seeds_[c.y][c.x] > 0.f ? seeds_[c.y][c.x] : 0.5f, 0.f, 0.f, 1.f});
+        break;
     default: break;
     }
 }
@@ -745,6 +750,8 @@ void ArchitectUniverse::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             block(p, 1.f, c.type, seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, dullAt(y), 0.f, 0.4f);
         }
+    if (overT_ >= 0.f)
+        for (const ClearCell& c : lost_) block(layout::cellPos((float)c.x, (float)c.y), 1.f, c.type, c.seed, dullAt(c.y), 0.f, 0.4f);
     // the cleared rows: the blocks pushed back through the well's pane; behind it they are thrown (works.cpp)
     for (const ClearCell& cc : clearing_) {
         const float u = saturate((cc.t - cc.delay) / 0.13f);
@@ -1019,7 +1026,7 @@ void ArchitectUniverse::render(const Frame& f, GLuint fbo) {
         lastLines_ = lines;
         if (hookRate() > 0.f && !f.paused)
             for (rowAcc_ += hookRate() * dt; rowAcc_ >= 1.f; rowAcc_ -= 1.f)
-                for (int x = 0; x < Game::W; x++) clearing_.push_back({x, 20, rng_.irange(0, 6), rng_.range(0.001f, 1.f), 0.f, 0.012f * std::fabs(x - 4.5f), 1.f});
+                for (int x = 0; x < Game::W; x++) clearing_.push_back({x, 20, rng_.irange(0, 6), rng_.range(0.001f, 1.f), 0.f, 0.035f * (4.5f - std::fabs(x - 4.5f)), 1.f});
     }
     if (newSong_ && (f.setup < 0.05f || f.teardown > 0.97f)) {
         newSong_ = false;
