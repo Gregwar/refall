@@ -195,7 +195,12 @@ void main() {
     // a broad, still pool of light from its side
     c *= 1.0 + uLamp * (0.42 - length((pt - vec2(-9.0, 9.0)) / vec2(44.0, 34.0)));
     float lit = lightAt(P), open = openAt(P);
-    if (in_) open *= 1.0 - 0.35 * exp(sd / 0.28);
+    if (in_) { // (the shadows on the well's floor kept faint: the gaps and the pieces are what is read there; the slits between
+               // two pieces stay dark, they part them)
+        float wide = 1.0 - smoothstep(0.6, 0.9, textureLod(uSpread, spreadUv(P), 0.0).a - P.z); // (the map is too coarse to see a slit)
+        lit = mix(lit, mix(1.0, lit, 0.3), wide);
+        open = mix(open, mix(1.0, open, 0.45), wide) * (1.0 - 0.2 * exp(sd / 0.28));
+    }
     float dif = clamp(dot(N, uL), 0.0, 1.0) / uL.z;
     vec3 col = c * (uKey * dif * lit + uAmb * open * open * (0.7 + 0.3 * N.z) + glowAt(P));
     if (shine > 0.0) {
