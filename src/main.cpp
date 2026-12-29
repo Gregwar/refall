@@ -29,6 +29,7 @@
 #include "audio.hpp"
 #include "campaign.hpp"
 #include "carddiff.hpp"
+#include "clearedword.hpp"
 #include "game.hpp"
 #include "freemodes.hpp"
 #include "goalline.hpp"
@@ -298,6 +299,9 @@ private:
     void updateBreak(float dt, const std::vector<HudText>& hud);
     float cardT_ = -1.f; // the title card's clock in this frame (< 0: not shown)
     void drawCardDifficulty();
+    // A level of the Voyage cleared: the word CLEARED over the break's first half, in place of the game's fading away
+    ClearedWord word_;
+    void startWord();
     void drawCardStreak(); // the Voyage's: the planets of the levels survived in the run (Menu::drawStreak)
     // The mouse pointer hides once it has stayed still a few seconds, and comes back as soon as it moves.
     double cursorX_ = -1, cursorY_ = -1;
@@ -436,7 +440,8 @@ private:
     // The outro starts on a piece landing, so the game never fades out mid-fall: from OUT_EARLY s before outLead() to
     // OUT_LATE s after it the first lock starts it, and at the window's end it starts anyway.
     // A lock clearing lines waits for the stack to settle (up to OUT_SETTLE s more at the window's end).
-    static constexpr float OUT_EARLY = 1.25f, OUT_LATE = 0.75f, OUT_SETTLE = 0.75f;
+    // (OUT_EARLY_VOYAGE: later in the Voyage, where the word that comes then needs less time than the world left alone)
+    static constexpr float OUT_EARLY_VOYAGE = 0.5f, OUT_EARLY = 1.25f, OUT_LATE = 0.75f, OUT_SETTLE = 0.75f;
     bool landed_ = false; // a piece locked since the last check (or since its clear, until the stack settled)
     static float outLead() {
         static const float lead = std::getenv("REFALL_OUT_LEAD") ? (float)std::atof(std::getenv("REFALL_OUT_LEAD")) : 3.75f;
@@ -1347,7 +1352,13 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         l.y = h * 0.5f;
         l.alpha = 0.45f * smoothstepf(0.5f, 1.5f, runTime_);
     }
-    if (break_ == BREAK_OUT) {
+    if (break_ == BREAK_OUT && word_.on()) { // the game whole under the word, up to its black
+        b.hud = paused_ ? 1.f : word_.hud(t);
+        if (word_.done(t)) {
+            b.black = 1.f;
+            b.leaving = true;
+        }
+    } else if (break_ == BREAK_OUT) {
         b.leaving = true;
         const float hide = breakSkip_ ? SKIP_HIDE : OUT_HIDE;
         // the teardown runs from the song's last game frame to the end of the black (with the song when it plays on)
@@ -1469,6 +1480,21 @@ void App::drawCardDifficulty() {
     int w, h;
     fbSize(w, h);
     carddiff::draw(menu_.painter(), w, h, R_.cardPlace(), s);
+}
+
+// A level of the Voyage cleared, the game stopped: its word comes.
+void App::startWord() {
+    word_.stop();
+    if (mode_ != MODE_CAMPAIGN || !voyageRun_.survived() || breakSkip_ || viewer_) return;
+    const Analysis& an = track_->analysis;
+    const double beat = 60.0 / std::max(30.f, an.fp.bpm), at = an.beatPosition(songTime_);
+    int w, h;
+    fbSize(w, h);
+    word_.start((float)(track_->duration() - songTime_), (float)beat, (float)((std::ceil(at) - at) * beat),
+                R_.project({0.f, 0.62f * game_.stackHeight() - 10.f, 0.f}).y,
+                voyageRun_.complete() ? "THE VOYAGE" : "LEVEL " + std::to_string(voyageRun_.level() + 1));
+    word_.setLight(R_.lightAt(word_.box(w, h)));
+    std::printf("[app] level cleared: black in %.2f s, the song ends in %.2f s\n", word_.end(), track_->duration() - songTime_);
 }
 
 // The run's streak on the title card.
@@ -2278,7 +2304,7 @@ bool App::frame() {
             const bool lost = ((mode_ == MODE_CAMPAIGN || menuEnabled_) && game_.over()) || (mode_ == MODE_FREE && freeRun_.won); // (its debrief is on its way)
             // (a lock that clears lines: once the rows above have fallen, so that the next song never opens on them falling)
             const bool rest = game_.settled();
-            const bool outroDue = (left <= outLead() + OUT_EARLY && landed_ && rest) || (left <= outLead() - OUT_LATE && rest) ||
+            const bool outroDue = (left <= outLead() + (mode_ == MODE_CAMPAIGN ? OUT_EARLY_VOYAGE : OUT_EARLY) && landed_ && rest) || (left <= outLead() - OUT_LATE && rest) ||
                                   left <= outLead() - OUT_LATE - OUT_SETTLE;
             if (rest) landed_ = false;
             if (break_ == BREAK_OFF && !lost && ((wantSkip_ && nextTrack_) || outroDue || songFinished())) {
@@ -2287,11 +2313,12 @@ bool App::frame() {
                 breakT_ = 0;
                 breakSkip_ = wantSkip_ || songFinished();
                 if (breakSkip_) audio_.fadeOut(SKIP_BLACK); // (the song goes with the picture)
+                startWord();
                 wantSkip_ = false;
                 skipToast_ = 0;
                 std::printf("[app] break: outro at %.2f s\n", songTime_);
             }
-            const bool outroDone = breakSkip_ ? breakT_ >= SKIP_END : songOver() && breakT_ >= OUT_HIDE + 1.f;
+            const bool outroDone = word_.on() ? word_.done(breakT_) && (songOver() || word_.skipped()) : breakSkip_ ? breakT_ >= SKIP_END : songOver() && breakT_ >= OUT_HIDE + 1.f;
             const bool runs = break_ == BREAK_OUT && mode_ == MODE_CAMPAIGN;
             if (runs && outroDone && voyageRun_.complete()) {
                 campaignEnd(RUN_COMPLETE, game_.score(), game_.lines());
@@ -2344,9 +2371,12 @@ bool App::frame() {
                 std::printf("[clip] moment at %.1f s: recording %.1f s .. %.1f s\n", drop, clipStart_,
                             clipStart_ + opt_.clipBefore + opt_.clipAfter);
             }
-            simSongTime_ += dt; // real song time: the recorded audio is cut from the same span
+            // (--clip-break: the song after the break is held through its title card as in play, and is no pre-roll)
+            static const int first = songSerial_;
+            const bool after = songSerial_ != first;
+            if (!after || !songHeld_) simSongTime_ += dt; // real song time: the recorded audio is cut from the same span
             songTime_ = simSongTime_;
-            preroll_ = simSongTime_ < clipStart_ - warmup();
+            preroll_ = !after && simSongTime_ < clipStart_ - warmup();
             // Test hook: REFALL_TEST_BONUS=1 also starts the slow-motion bonus REFALL_TEST_BONUS_AT s into a clip (default 3)
             static const char* tbc = std::getenv("REFALL_TEST_BONUS");
             static const double tbAt = std::getenv("REFALL_TEST_BONUS_AT") ? std::atof(std::getenv("REFALL_TEST_BONUS_AT")) : 3.0;
@@ -2472,6 +2502,7 @@ bool App::frame() {
 
         // ---- Game.
         if (!paused_ && !waiting && gameFrozen()) {
+            if (break_ == BREAK_OUT && (input_.pressed(A_UI_OK) || input_.pressed(A_NEXT_SONG)) && word_.skip(breakT_)) audio_.fadeOut(1.f); // (a key: straight to the next level)
             breakT_ += dt;
             if (break_ == BREAK_IN) {
                 trackAge_ = 1.f; // the corner title stays lit through the intro
@@ -2764,6 +2795,7 @@ bool App::frame() {
         static int lastW = 0, lastH = 0;
         if ((fbw != lastW || fbh != lastH) && fbw > 0 && fbh > 0) {
             R_.resize(fbw, fbh);
+            word_.room(fbw, fbh);
             lastW = fbw;
             lastH = fbh;
         }
@@ -2783,6 +2815,7 @@ bool App::frame() {
             if (!preroll_ && !held_) R_.render(game_, music_, runTime_, dt, paused_ || waiting, hud, shotMode ? 1.f : fade);
             if (!preroll_ && !held_) drawGoalLine(fbw, fbh, dt);
             if (!preroll_ && !held_) drawCardDifficulty();
+            if (!preroll_ && !held_ && word_.on() && break_ == BREAK_OUT && !paused_ && ending_ == END_NONE) word_.draw(menu_.painter(), breakT_, fbw, fbh);
             if (!preroll_ && !held_) drawCardStreak();
             if (stats) {
                 glEndQuery(GL_TIME_ELAPSED);
@@ -3250,6 +3283,7 @@ void App::beginSession(const Menu::Choice& c) {
         if (opt_.universe.empty() && !first.universe.empty()) forcedUniverse_ = universes::parse(first.universe, &forcedVariant_);
         int w, h;
         fbSize(w, h);
+        word_.prepare(menu_.painter(), w, h);
         menu_.prepareStreak(w, h); // (now, on the black: nothing to make in a break)
         std::printf("[campaign] a run from level %d (zone %d) on %s, best %d\n", c.level + 1, campaign_.zoneOf(c.level) + 1,
                     difficultyName(c.difficulty), voyageRun_.best());

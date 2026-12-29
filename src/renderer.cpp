@@ -407,7 +407,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
         if (ts) f.setup = saturate((float)std::atof(ts));
         if (tt) f.teardown = saturate((float)std::atof(tt));
     }
-    bonusK_ = std::clamp(bonusK_ + (game.bonusActive() && !game.over() ? dt / 0.5f : -dt / 0.9f), 0.f, 1.f);
+    bonusK_ = std::clamp(bonusK_ + (game.bonusActive() && !game.over() && brk_.hud >= 1.f ? dt / 0.5f : -dt / 0.9f), 0.f, 1.f);
     ringShown_ = approach(ringShown_, game.bonusActive() ? saturate(game.bonusLeft() / game.bonusSeconds()) : game.bonusGauge(), game.bonusActive() ? 12.f : 3.f, dt);
     ringHot_ = approach(ringHot_, game.bonusReady() || game.bonusActive() ? 1.f : 0.f, 4.f, dt);
     const float bpm = music.hasSong ? std::clamp(music.bpm, 40.f, 220.f) : 120.f;
@@ -461,8 +461,8 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             if (unified_) sampleFrame();
             dropGlowUnder(game, paused, 1.f);
             shakeWell();
-            letter(*cur_.u, hud, 1.f, time);
-            bonusRing(*cur_.u, game, time);
+            letter(*cur_.u, hud, brk_.hud, time);
+            bonusRing(*cur_.u, game, time, brk_.hud);
             bonusLook(game, time);
             dropGlowOver(paused, 1.f);
             dropEdge(game, paused, hud, boxes, 1.f);
@@ -575,8 +575,8 @@ bool Renderer::labelInks(Universe& u, float x, float y, vec3& ink, vec3& acc) {
     return true;
 }
 
-void Renderer::bonusRing(Universe& u, const Game& game, double time) {
-    if (!ringProg_ || game.over() || !game.bonusAllowed()) return;
+void Renderer::bonusRing(Universe& u, const Game& game, double time, float alpha) {
+    if (!ringProg_ || alpha <= 0.f || game.over() || !game.bonusAllowed()) return;
     const vec2 c = project(layout::GAUGE_CENTER), e = project(layout::GAUGE_CENTER + vec3(0.f, layout::GAUGE_R, 0.f));
     const float r = std::fabs(e.y - c.y);
     if (r < 2.f) return;
@@ -610,7 +610,7 @@ void Renderer::bonusRing(Universe& u, const Game& game, double time) {
     // full and waiting: the glow breathes a little
     const float breathe = game.bonusReady() ? 0.85f + 0.15f * std::sin((float)time * TAU * 0.4f) : 1.f;
     ugl::set1f(ringProg_, "uHot", saturate(ringHot_) * breathe);
-    ugl::set1f(ringProg_, "uAlpha", 1.f);
+    ugl::set1f(ringProg_, "uAlpha", alpha);
     ugl::set1f(ringProg_, "uAuto", host ? 0.f : 1.f);
     ugl::set3f(ringProg_, "uInk", ink);
     ugl::set3f(ringProg_, "uAcc", acc);
@@ -1239,6 +1239,12 @@ void Renderer::backdrop(const HudText& h, float x0, float y0, float x1, float y1
         sd.seen = smp_.frame;
     }
     out.deep = sd.deep;
+}
+
+float Renderer::lightAt(const vec4& b) {
+    hud::Backdrop back;
+    if (cur_.u) backdrop({"", b.x, b.y, 1.f, 1.f, false, false, HUD_PLAIN}, b.x, b.y, b.z, b.w, false, back);
+    return back.luma;
 }
 
 const std::vector<HudText>& Renderer::quiet(const Universe& u, const std::vector<HudText>& hud, std::vector<HudText>& store) const {

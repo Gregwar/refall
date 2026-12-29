@@ -734,7 +734,8 @@ Four variants, each an hour with its own light, ice, lake, flood and blocks: ICE
 
 A new song comes in through a break (`src/main.cpp`, `App::updateBreak`). Some 4 s before a song ends (on a piece
 landing, from 5 to 3 s before the end) the game freezes, and the HUD and the game fade away over 0.9 s: each universe then draws its world alone (`Frame::bare`: no well,
-previews, gauge or blocks, on a blank board), which stays a moment and fades to black as the song ends. The
+previews, gauge or blocks, on a blank board), which stays a moment and fades to black as the song ends. A level cleared in the Voyage leaves otherwise: the game stops from 4.25 to 3 s
+before the end and stays whole, seen through the letters of the word CLEARED (`src/clearedword.*`), with neither `Frame::bare` nor `teardown`. The
 next song starts on the black, its title and universe lettered big in the middle by the host (`src/titlecard.*`,
 Cormorant Garamond Italic and Tenor Sans, SIL Open Font License, `src/embed/`); they shrink into their corners as
 the new world fades in, where the universe's own HUD takes them over; the game comes back last, its falling piece

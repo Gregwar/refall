@@ -69,7 +69,9 @@ public:
     float width(Font f, const std::string& s, float size, float tracking = 0.f);
     // Text for large sizes (a glyph each in its own texture, drawn once at 640 px), stretched: `size` across, `sizeY` high.
     float big(Font f, const std::string& s, float x, float y, float size, float sizeY, Col c, int align = -1, float tracking = 0.f);
-    // one of its glyphs made beforehand (a few milliseconds)
+    // One of its glyphs, for a drawing of one's own; made at its first use (a few milliseconds: warm() beforehand).
+    struct BigGlyph { GLuint tex = 0; float x0 = 0, y0 = 0, x1 = 0, y1 = 0; }; // (its box, in ems)
+    const BigGlyph& bigGlyph(Font f, int ch);
     void warm(Font f, char c) { flush(); bigGlyph(f, c); }
     // Before and after GL drawing of one's own in the middle of a frame (what was drawn so far goes out; the state back).
     void beginCustom() { flush(); }
@@ -87,9 +89,7 @@ private:
     int w_ = 1, h_ = 1;
     bool additive_ = false;
     float fade_ = 1.f;
-    struct BigGlyph { GLuint tex = 0; float x0 = 0, y0 = 0, x1 = 0, y1 = 0; }; // (its box, in ems)
     BigGlyph big_[FONT_COUNT][95];
-    BigGlyph& bigGlyph(Font f, int ch);
     struct FontData {
         bool tried = false, ok = false;
         GLuint tex = 0;

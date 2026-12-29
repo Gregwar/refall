@@ -104,7 +104,7 @@ void Painter::endCustom() {
 }
 
 // A glyph alone in its texture, with its mipmaps.
-Painter::BigGlyph& Painter::bigGlyph(Font id, int ch) {
+const Painter::BigGlyph& Painter::bigGlyph(Font id, int ch) {
     BigGlyph& g = big_[id][ch - 32];
     if (g.tex) return g;
     constexpr float PX = 640.f;

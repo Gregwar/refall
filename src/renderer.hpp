@@ -118,12 +118,14 @@ public:
         int cardId = 0;
         float cardShrink = 0, cardAlpha = 0;
         float cardIn = 0; // the card's lines coming up (0 .. 1, held: a universe the host letters glides them home)
+        float hud = 1;    // the game's letters, while it is there whole (they go as a level is cleared, clearedword.hpp; the slow motion's look too)
         bool leaving = false; // after a song (the teardown), else before one (the setup)
         float setup = 1, teardown = 0; // the scene's phases (Frame::setup / teardown), on the break's clock
     };
     void setBreak(Break b) { brk_ = std::move(b); }
     bool twice() const { return brk_.play > 0.f && brk_.play < 1.f; } // (the world alone and the whole frame, both drawn)
     const TitleCard& titleCard() const { return card_; }
+    float lightAt(const vec4& box); // how light the frame before was in a box (pixels, x0, y0, x1, y1), 0 .. 1
     // The title card in the frame just rendered: the size of its small line and its ink (white, the universe's own as a
     // light world comes up), for what is drawn with it (carddiff.hpp).
     struct CardPlace {
@@ -225,7 +227,7 @@ private:
     // charge running clockwise from 12 o'clock; full, it takes the accent and a soft glow; in the bonus it drains.
     GLuint ringProg_ = 0;
     float ringShown_ = 0.f, ringHot_ = 0.f; // the charge and the full / running look as shown (eased)
-    void bonusRing(Universe& u, const Game& game, double time);
+    void bonusRing(Universe& u, const Game& game, double time, float alpha = 1.f);
     // the label ink and its accent where a label at (x, y) (pixels) is lettered: the unified HUD's, or u's own
     // hudLine's (false: u letters its own HUD, none to read)
     bool labelInks(Universe& u, float x, float y, vec3& ink, vec3& acc);
