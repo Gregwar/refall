@@ -302,7 +302,9 @@ void main() {
     }
     float side = clamp(0.5 - sd * 1.1, 0.0, 1.0);
     vec3 fill = mix(tint * (0.86 + 0.14 * side), mix(uPaper, uBridgeInk, 0.25), uBridge);
-    vec3 body = mix(fill, fill * 0.52, ha * 0.62);
+    // (a little deeper than the tint, its colour kept)
+    fill = mix(max(mix(vec3(dot(fill, vec3(0.299, 0.587, 0.114))), fill, 1.18), 0.0) * 0.78, fill, uBridge);
+    vec3 body = mix(fill, fill * mix(0.62, 0.52, uBridge), ha * 0.62);
     float a = inside * vB.a * keep;
     frag = vec4(mix(body, lineC, edge) * a, a);
 }
