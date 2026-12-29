@@ -20,7 +20,7 @@ ap.add_argument("--only", default="")
 ap.add_argument("--skip-at", type=float, default=28)
 ap.add_argument("--seed", default="3")
 ap.add_argument("-j", type=int, default=6)
-ap.add_argument("--mode", default="continuous", help="free play's mode (garbage: its stack, laid and not played)")
+ap.add_argument("--mode", default="journey", help="free play's mode (garbage: its stack, laid and not played)")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 names = [n.strip() for n in a.only.split(",") if n.strip()]
@@ -35,7 +35,7 @@ def run(job):
     env = dict(os.environ, REFALL_TEST_PLAY="1", REFALL_TEST_SKIP=str(a.skip_at), REFALL_TEST_BONUS="0", REFALL_TEST_QUIT=str(at + 0.3),
                REFALL_TEST_SHOTS=f"{at}:{out}", XDG_DATA_HOME=out + ".xdg", XDG_CONFIG_HOME=out + ".xdg")
     if src: env["REFALL_TEST_FROM"] = src
-    subprocess.run([a.exe, "--free", *(["--mode", a.mode] if a.mode != "continuous" else []), "--seed", a.seed, "--in-order", "--autoplay", "--size", "1280x720", "--world", name, a.songs], env=env,
+    subprocess.run([a.exe, "--free", *(["--mode", a.mode] if a.mode != "journey" else []), "--seed", a.seed, "--in-order", "--autoplay", "--size", "1280x720", "--world", name, a.songs], env=env,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
     return out
 

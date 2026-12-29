@@ -1,6 +1,8 @@
 #pragma once
 // FREE PLAY's modes, their rules and their records (the menu's MODE row; --mode on the command line):
-//   CONTINUOUS  the game goes on until it is lost, the levels rising with the lines
+//   JOURNEY     the game goes on until it is lost, the levels rising with the lines: a new world for each song, a break
+//               between two (called CONTINUOUS up to 1.1)
+//   NONSTOP     the same in one world, the songs following each other without a break, as they do in the modes below
 //   40 LINES    forty lines against the clock: one slow, constant fall (EASY's level 1), no level, no difficulty, no slow
 //               motion; the fortieth line ends it
 //   GARBAGE     a random, untidy stack to clean: won as soon as nothing is left above the third row from the bottom
@@ -10,7 +12,7 @@
 
 #include "game.hpp"
 
-enum FreeMode { FREE_CONTINUOUS = 0, FREE_FORTY, FREE_GARBAGE, FREE_MODE_COUNT };
+enum FreeMode { FREE_JOURNEY = 0, FREE_FORTY, FREE_GARBAGE, FREE_NONSTOP, FREE_MODE_COUNT }; // (their numbers are kept in the players' files)
 
 namespace freemodes {
 
@@ -18,11 +20,14 @@ constexpr int FORTY = 40;        // 40 LINES: how many
 constexpr int GARBAGE_ROWS = 10; // GARBAGE: the rows the well starts with
 constexpr int GOAL_ROWS = 3;     // and those that may be left at its end
 
+constexpr int SHOWN[FREE_MODE_COUNT] = {FREE_JOURNEY, FREE_NONSTOP, FREE_FORTY, FREE_GARBAGE}; // as the menu shows them
+inline int placeOf(int mode) { for (int i = 0; i < FREE_MODE_COUNT; i++) if (SHOWN[i] == mode) return i; return 0; }
 const char* name(int mode);  // "40 LINES"
 const char* about(int mode); // a word or two on it
-bool parse(const std::string& s, int* mode); // --mode: continuous, 40, garbage
-// Whether a mode's end is told by its time (all but CONTINUOUS), whether one chooses a difficulty and a level for it.
-inline bool timed(int mode) { return mode != FREE_CONTINUOUS; }
+bool parse(const std::string& s, int* mode); // --mode: journey, nonstop, 40, garbage
+// Whether a mode's end is told by its time (40 LINES, GARBAGE), whether one chooses a difficulty and a level for it.
+inline bool timed(int mode) { return mode == FREE_FORTY || mode == FREE_GARBAGE; }
+inline bool nonstop(int mode) { return mode != FREE_JOURNEY; } // (no break between two songs, the same world)
 inline bool levels(int mode) { return mode != FREE_FORTY; }
 
 // "1:23.45" from hundredths of a second.
@@ -38,7 +43,7 @@ bool planDig(const Game& game, int& rot, int& x);
 
 // A run's clock and its end. The clock starts as the first piece appears and only runs in play (tick).
 struct Run {
-    int mode = FREE_CONTINUOUS;
+    int mode = FREE_JOURNEY;
     bool started = false, won = false;
     double seconds = 0;
     float wonFor = 0;  // seconds since it was won

@@ -391,7 +391,7 @@ int main(int argc, char** argv) {
         r.load(f);
         CHECK(r.best(FREE_FORTY, E) == 0 && slots.summary(0).empty);
         CHECK(r.add(FREE_FORTY, E, 9000) && !r.add(FREE_FORTY, E, 9000) && !r.add(FREE_FORTY, E, 9500) && r.add(FREE_FORTY, H, 8345));
-        CHECK(r.add(FREE_GARBAGE, H, 4000) && r.add(FREE_GARBAGE, N, 3000) && !r.add(FREE_CONTINUOUS, N, 10));
+        CHECK(r.add(FREE_GARBAGE, H, 4000) && r.add(FREE_GARBAGE, N, 3000) && !r.add(FREE_JOURNEY, N, 10));
         std::ofstream(f, std::ios::app) << "sprint-of-later\t12\n";
         Records q;
         q.load(f);

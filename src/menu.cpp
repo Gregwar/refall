@@ -148,7 +148,6 @@ Menu::Place Menu::place() const {
     p.freeDiff = freeDiff_;
     p.freeLevel = freeLevel();
     p.freeMode = freeMode_;
-    p.nonstop = nonstop_ ? 1 : 0;
     for (const std::string& id : worldsOff_) p.worldsOff += (p.worldsOff.empty() ? "" : ",") + id;
     const auto ch = plChoices();
     if (plSel_ < (int)ch.size()) p.playlist = ch[plSel_].url;
@@ -180,7 +179,6 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (difficulties && p.freeDiff >= 0 && p.freeDiff < DIFF_COUNT) freeDiff_ = p.freeDiff;
     if (p.freeLevel >= 1) setFreeLevel(p.freeLevel);
     if (p.freeMode >= 0 && p.freeMode < FREE_MODE_COUNT) freeMode_ = p.freeMode;
-    if (p.nonstop >= 0) nonstop_ = p.nonstop != 0;
     worldsOff_.clear();
     for (size_t a = 0; a < p.worldsOff.size();) {
         const size_t b = std::min(p.worldsOff.find(',', a), p.worldsOff.size());
@@ -212,7 +210,6 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "free-difficulty") p.freeDiff = std::atoi(v.c_str());
         else if (k == "free-level") p.freeLevel = std::atoi(v.c_str());
         else if (k == "free-mode") p.freeMode = std::atoi(v.c_str());
-        else if (k == "free-nonstop") p.nonstop = std::atoi(v.c_str()) != 0;
         else if (k == "free-universes-off") p.worldsOff = v; // (the worlds' old name, kept in the file: older versions read it too)
         else if (k == "free-playlist") p.playlist = v;
         else if (k == "voyage") p.voyage = v;
@@ -243,10 +240,10 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     FILE* f = std::fopen(tmp.c_str(), "w");
     if (!f) return false;
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
-                    "free-difficulty\t%d\nfree-mode\t%d\nfree-nonstop\t%d\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
+                    "free-difficulty\t%d\nfree-mode\t%d\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n"
                     "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nwell-shake\t%d\nshake-beats\t%d\nmenu-light\t%d\n",
-                 p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.nonstop > 0 ? 1 : 0, p.worldsOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
+                 p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.worldsOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu,
                  p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.light > 0 ? 1 : 0);
     std::fclose(f);
@@ -267,8 +264,7 @@ void Menu::resetPlace() {
     level_ = 0;
     levelPlaced_ = false;
     freeRow_ = lvlSel_ = 0;
-    freeMode_ = FREE_CONTINUOUS;
-    nonstop_ = false;
+    freeMode_ = FREE_JOURNEY;
     worldsOff_.clear();
     worldSel_ = 0;
     plSel_ = 0; // (the chillout playlist, free play's default)
@@ -334,7 +330,7 @@ Menu::Focus Menu::focus() {
         f.value = hdSel_ < Handling::ROWS ? (int)std::lround(hd_.place((Handling::Row)hdSel_) * 400.f) : hd_.das + 401 * (hd_.arr + 101 * (hd_.dcd + 7 * hd_.sdf));
         break;
     case GAMEPAD: f.row = padSel_; break;
-    case FREE: f.step = editing_ ? 1 : 0; f.row = freeRow_; f.value = freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : freeRow_ == FR_PLAYLIST ? plSel_ : freeRow_ == FR_SONGS ? (int)nonstop_ : lvlSel_; break;
+    case FREE: f.step = editing_ ? 1 : 0; f.row = freeRow_; f.value = freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : freeRow_ == FR_PLAYLIST ? plSel_ : lvlSel_; break;
     case WORLDS: f.col = worldSel_; f.value = worldsOnCount(); break;
     case CAMPAIGN: f.col = level_; f.value = diff_; f.wide = look().wide(); break;
     case VOYAGES: f.step = vStep_; f.row = vStep_ == 2 ? vRow_ : vSel_; f.value = vShuffle_ ? 1 : 0; break;
@@ -440,8 +436,7 @@ void Menu::applyAim() {
     case T_PLAY: if (screen_ == FREE) freeRow_ = FR_MODE; break; // (OK on the worlds' row opens them)
     case T_FREE:
         freeRow_ = i / 16;
-        if (freeRow_ == FR_SONGS) nonstop_ = i % 16 != 0;
-        else (freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : lvlSel_) = i % 16;
+        (freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : lvlSel_) = i % 16;
         break;
     case T_SLOT: slotSel_ = i; slotConfirm_ = false; break;
     case T_ERASE: slotSel_ = slots_ ? slots_->active() : 0; break;

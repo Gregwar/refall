@@ -16,19 +16,20 @@
 namespace freemodes {
 
 const char* name(int mode) {
-    static const char* N[FREE_MODE_COUNT] = {"CONTINUOUS", "40 LINES", "GARBAGE"};
+    static const char* N[FREE_MODE_COUNT] = {"JOURNEY", "40 LINES", "GARBAGE", "NONSTOP"};
     return N[std::clamp(mode, 0, (int)FREE_MODE_COUNT - 1)];
 }
 
 const char* about(int mode) {
-    static const char* N[FREE_MODE_COUNT] = {"SONG AFTER SONG", "AGAINST THE CLOCK", "CLEAN THE WELL"};
+    static const char* N[FREE_MODE_COUNT] = {"NEW WORLDS", "ON THE CLOCK", "CLEAN THE WELL", "ONE WORLD"};
     return N[std::clamp(mode, 0, (int)FREE_MODE_COUNT - 1)];
 }
 
 bool parse(const std::string& s, int* mode) {
     std::string t;
     for (char c : s) t += (char)std::tolower((unsigned char)c);
-    if (t == "continuous") *mode = FREE_CONTINUOUS;
+    if (t == "journey" || t == "continuous") *mode = FREE_JOURNEY; // (continuous: its former name)
+    else if (t == "nonstop") *mode = FREE_NONSTOP;
     else if (t == "40" || t == "40lines" || t == "40-lines" || t == "40 lines") *mode = FREE_FORTY;
     else if (t == "garbage") *mode = FREE_GARBAGE;
     else return false;

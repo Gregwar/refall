@@ -39,18 +39,19 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   scores, the debriefs) with its own progress, in `voyages/` next to the campaign progress:
   `voyages.tsv` (the index), and per voyage `<id>.tsv` (`data/campaign.tsv`'s format, editable) and
   `<id>-progress.tsv` (the code: `src/voyages.cpp`).
-- **Free play** has three **modes** (the MODE row, the first; `src/freemodes.hpp`), the rows one has no use for gone:
-  - **CONTINUOUS**, the game as it always was (below).
+- **Free play** has four **modes** (the MODE row, the first; `src/freemodes.hpp`), the rows one has no use for gone:
+  - **JOURNEY**, the game as it always was (below): a new world for each song.
+  - **NONSTOP**, the same in one world, the songs following each other without a break.
   - **40 LINES**: forty lines against the clock. The fall is the slowest there is (EASY's level 1) and constant: it follows
     neither the song's sections nor its drops nor the lines (no glow announces them); no level, no difficulty, no slow-motion bonus (its ring hidden). The
     HUD has the time (hundredths), the lines of 40 and the record. The line that makes forty (or more) ends the run at once.
   - **GARBAGE**: the well starts with 10 rows of garbage, a hole or two in each, never one under another, another garbage each
     time; the run is won as soon as a piece placed leaves nothing above the dotted line, three rows from the bottom, which lights
-    up. No other garbage comes. Difficulty, starting level, levels and bonus as in CONTINUOUS. The garbage is laid as welded
+    up. No other garbage comes. Difficulty, starting level, levels and bonus as in JOURNEY. The garbage is laid as welded
     pieces, two of a kind never side by side, told to the worlds as a filled board is (`GameEvent::Fill`); the line is the
     host's (`src/goalline.cpp`).
-  - Both are timed: the clock runs from the first piece's appearance, in play only (neither in a pause nor in a break between two
-    songs), in real time. The end screen says the time, the record (NEW RECORD), the pieces; AGAIN or MENU. A game over sets no
+  - These two are timed: the clock runs from the first piece's appearance, in play only (not in a pause), in real time, and on
+    from a song to the next, which comes as in NONSTOP. The end screen says the time, the record (NEW RECORD), the pieces; AGAIN or MENU. A game over sets no
     record. The title card before a song names the mode: GARBAGE before the difficulty, 40 LINES alone with its record, no scale.
     The records, one for 40 LINES and one per difficulty for GARBAGE, are each save slot's (`free-records.tsv` next to its
     progress, erased with it; older versions of the game leave it alone) and stand under the modes' names. `--autoplay` sets none.
@@ -59,13 +60,13 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
     (Y) switches **all** on again; one at least stays on. Free play only plays in those that are on: at each song, with NEW SCENE
     (T), at a peak (`--world-on-peak`); one alone comes back for every song in another of its variants. Kept with
     the menu's place, per save slot, as the ids of those that are off (a world a later version brings is on). `--world` wins over it.
-- **CONTINUOUS**: the playlist in a random order, a world picked for each song, levels
+- **JOURNEY**: the playlist in a random order, a world picked for each song, levels
   rising with the lines (one per 20 lines, up to level 40: the Voyage's velocities, on the same scale). Each song
   starts with a warm-up: half the level's velocity, back to all of it over its first 20 seconds (EXPERT: from 80%, over 8 s). Choose a difficulty:
   EASY, NORMAL, HARD or EXPERT, a multiplier on the gravity of every level (x0.45, x0.6, x1, x1.4: HARD is the full
   speed, and goes 20G as the Voyage does: the drops from level 30 on, the choruses too at level 40; EXPERT falls 1.4
   times as fast, goes 20G from level 24 on and has a shorter lock delay, see below), a **starting level** (the
-  row under the playlists: 1, then every 5 up to 40; `--level N` on the command line, any level from 1 to 40), and a **playlist**: down to the PLAYLIST row, the built-in
+  line under the difficulty: 1, then every 5 up to 40; `--level N` on the command line, any level from 1 to 40), and a **playlist**: down to the PLAYLIST row, the built-in
   ones first (they can't be removed): **Chillout 2026**, the default (also `--free`'s
   when no songs are given), **Electro House 2026**, then the game's own; then the ones used before (most recent first); **ADD ONE** opens a field where a YouTube playlist link, a bare
   playlist ID (`PL...`) or a single video link is typed or pasted (Ctrl+V); Enter reads it (its song count, and its
@@ -152,9 +153,8 @@ command line it is told over the world, and a key plays again.
 |---|---|
 | `--free` | free play straight away, without the menu |
 | `--difficulty easy\|normal\|hard\|expert` | free play's difficulty (default: hard, the menu's normal; or `e`, `n`, `h`, `x`), or a gravity multiplier such as `0.7`; also Voyage's |
-| `--40-lines` (or `--40l`), `--garbage` | a run of 40 LINES or of GARBAGE straight away, without the menu (`--free --mode 40`, `--free --mode garbage`) |
-| `--nonstop` | free play in one world, the songs following each other without a break (the menu's SONGS row; 40 LINES and GARBAGE always do) |
-| `--mode continuous\|40\|garbage` | free play's mode; with `--free`, or with songs, such a run straight away (its end screen, then the menu) |
+| `--40-lines` (or `--40l`), `--garbage`, `--nonstop` | a run of 40 LINES, of GARBAGE or of NONSTOP straight away, without the menu (`--free --mode 40`, `--free --mode garbage`) |
+| `--mode journey\|nonstop\|40\|garbage` | free play's mode; with `--free`, or with songs, such a run straight away (its end screen, then the menu) |
 | `--worlds A,B,...` | free play in these worlds alone |
 | `--voyage-level N` | a Voyage run straight away, from its level N (1 to 60) |
 | `--zone Z[:K]` | the same from the Z-th group of four, its level K (1 by default); `--stage`, its former name, works too |
