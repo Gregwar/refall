@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The REFALL logo drawn at any size, for the icons, the README and the videos: the one of the game's menu
 (src/menulogo.cpp, the same model), a flat banded blue planet and four pieces of the game going round it, two short pointed
-lines of its colour behind each, a gap round what is in front of something else, darker lines between a piece's blocks, and
-the word letter-spaced under it. Two looks: "color" (the logo) and "outline" (its white contours only, to lay over a
+lines of its colour behind each, a gap round what is in front of something else, a darker border to each face of the blocks,
+and the word letter-spaced under it. Two looks: "color" (the logo) and "outline" (its white contours only, to lay over a
 picture). The icon is the same closer, to fill the square, with fewer and larger pieces the smaller it is.
 
 usage: tools/logo.py OUT.png [--size PX] [--outline]
@@ -36,12 +36,12 @@ class Scene:
     """What is drawn: `tilt` turned in the picture, `lean` how much of the way's top is seen (radians), the pieces (blocks,
     colour, place on the way, turned on itself, nodding: radians, 0 .. pi the near half), a block's size, the planet's radius,
     the way's; the pieces' lines: how long (radians), half as wide, half as far from each other; the gap round what is in
-    front, the lines between a piece's blocks (0: none); all of it as wide as `reach` on both sides."""
+    front; the border of a block's faces, in half a block (0: none); all of it as wide as `reach` on both sides."""
 
     def __init__(self, pieces, cell=37.0, tilt=-0.28, lean=0.34, globe=GLOBE, way=WAY, trail=1.1, width=12.5, apart=17.0, gap=10.0,
-                 line=6.0, reach=REACH, stripes=3):
+                 edge=0.16, reach=REACH, stripes=3):
         self.pieces, self.cell, self.tilt, self.lean, self.globe, self.way = pieces, cell, tilt, lean, globe, way
-        self.trail, self.width, self.apart, self.gap, self.line, self.reach, self.stripes = trail, width, apart, gap, line, reach, stripes
+        self.trail, self.width, self.apart, self.gap, self.edge, self.reach, self.stripes = trail, width, apart, gap, edge, reach, stripes
 
 
 def menu(t=0.0):
@@ -56,21 +56,21 @@ def menu(t=0.0):
 def icon_scene(N):
     if N > 80:
         return Scene([(T, GOLD, 1.95, 1.62, 0.05), (S, VIOLET, 0.42, 1.25, 0.0), (L, PINK, 5.58, 1.15, 0.1), (O, GREEN, 3.62, 1.15, 0.0)],
-                     cell=45.0, tilt=-0.34, lean=0.46, globe=150.0, way=228.0, trail=1.0, width=13.0, apart=18.0, gap=11.0, line=7.0, reach=272.0)
+                     cell=45.0, tilt=-0.34, lean=0.46, globe=150.0, way=228.0, trail=1.0, width=13.0, apart=18.0, gap=11.0, edge=0.16, reach=272.0)
     if N > 40:
         return Scene([(T, GOLD, 1.95, 1.62, 0.05), (L, PINK, 5.60, 1.35, 0.1)], cell=58.0, tilt=-0.34, lean=0.46, globe=160.0, way=222.0,
-                     trail=1.5, width=17.0, apart=24.0, gap=15.0, line=9.0, reach=262.0)
+                     trail=1.5, width=17.0, apart=24.0, gap=15.0, edge=0.17, reach=262.0)
     if N > 20:
-        return Scene([(T, GOLD, 1.70, 1.60, 0.0)], cell=80.0, tilt=-0.30, lean=0.22, globe=184.0, way=196.0, trail=0.0, gap=20.0, line=0.0,
+        return Scene([(T, GOLD, 1.70, 1.60, 0.0)], cell=80.0, tilt=-0.30, lean=0.22, globe=184.0, way=196.0, trail=0.0, gap=20.0, edge=0.0,
                      reach=216.0, stripes=2)
-    return Scene([(T, GOLD, 1.571, 1.571, 0.0)], cell=92.0, tilt=0.0, lean=0.14, globe=190.0, way=196.0, trail=0.0, gap=26.0, line=0.0,
+    return Scene([(T, GOLD, 1.571, 1.571, 0.0)], cell=92.0, tilt=0.0, lean=0.14, globe=190.0, way=196.0, trail=0.0, gap=26.0, edge=0.0,
                  reach=206.0, stripes=1)
 
 
 def _look(scene, W, H, cx, cy, k):
     """What is seen at each point of W x H, the planet's middle at (cx, cy), k pixels to a unit: its colour (0 .. 1, with its
-    opacity); which thing (0 none, 1 the planet, 2.. the pieces, 10.. their lines), which part of it, how near, how much of it
-    is seen."""
+    opacity); which thing (0 none, 1 the planet, 2.. the pieces, 10.. their lines), which part of it, how near, whether it
+    is a face's border."""
     ct, st, cl, sl = math.cos(scene.tilt), math.sin(scene.tilt), math.cos(scene.lean), math.sin(scene.lean)
     y, x = np.mgrid[0:H, 0:W].astype(np.float32) + 0.5
     qx, qy = (x - cx) / k, (y - cy) / k
@@ -78,7 +78,7 @@ def _look(scene, W, H, cx, cy, k):
     P, V = np.dstack([px, py * sl, -py * cl]), np.array([0, cl, sl], np.float32)
     rgb, alpha = np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)
     thing, part = np.zeros((H, W), np.int16), np.zeros((H, W), np.int16)
-    near, seen = np.full((H, W), -1e4, np.float32), np.ones((H, W), np.float32)
+    near, border = np.full((H, W), -1e4, np.float32), np.zeros((H, W), bool)
     G = scene.globe
     on = qx * qx + qy * qy < G * G
     z = np.sqrt(np.maximum(0, G * G - qx * qx - qy * qy))
@@ -101,7 +101,10 @@ def _look(scene, W, H, cx, cy, k):
             n, f, face = np.minimum(p, q).max(-1), hi.min(-1), hi.argmin(-1)
             hit = (n < f) & (f > near)
             rgb[hit], alpha[hit], thing[hit], near[hit] = np.float32(colour) / 255, 1, 2 + i, f[hit]
-            part[hit], seen[hit] = (j * 3 + face)[hit], np.abs(d)[face][hit]
+            part[hit] = (j * 3 + face)[hit]
+            # (how far out it is on its face, across and along: the two largest but the face's own)
+            out = np.sort(np.abs(r + d * f[..., None]) * 2 / scene.cell, -1)[..., 1]
+            border[hit] = (out > 1 - scene.edge)[hit]
     # the pieces' lines, in the way's plane, always under the pieces: pointed, fading over what is behind
     t = -P[..., 2] / V[2]
     ex, ey = P[..., 0], P[..., 1] + V[1] * t
@@ -117,16 +120,16 @@ def _look(scene, W, H, cx, cy, k):
         alpha[on] = all_
         bare = on & (thing == 0)
         thing[bare], near[bare] = 10 + i, t[bare]
-    return rgb, alpha, thing, part, near, seen
+    border &= (thing > 1) & (thing < 10)
+    return rgb, alpha, thing, part, near, border
 
 
 def _render(scene, W, H, cx, cy, k):
-    """W x H, transparent: what is seen, then the gaps and the lines, by the distance to the things around."""
-    rgb, alpha, thing, part, near, seen = _look(scene, W, H, cx, cy, k)
-    cut, line = np.zeros((H, W), bool), np.zeros((H, W), bool)
-    R = int(math.ceil(max(scene.gap, 0.5 * scene.line) * k))
-    a = [np.pad(v, R, mode="edge") for v in (thing, part, near, seen)]
-    piece = (thing > 1) & (thing < 10)
+    """W x H, transparent: what is seen, then the gaps, by the distance to the things around."""
+    rgb, alpha, thing, _, near, border = _look(scene, W, H, cx, cy, k)
+    cut = np.zeros((H, W), bool)
+    R = int(math.ceil(scene.gap * k))
+    a = [np.pad(v, R, mode="edge") for v in (thing, near)]
     for dy in range(-R, R + 1):
         for dx in range(-R, R + 1):
             d = math.hypot(dx, dy) / k
@@ -134,21 +137,14 @@ def _render(scene, W, H, cx, cy, k):
                 continue
             at = (slice(R + dy, R + dy + H), slice(R + dx, R + dx + W))
             B = a[0][at]
-            if d > 0.5 * scene.line and d < scene.gap - 2 / k and abs(d - 0.6 * scene.gap) > 2 / k:
+            if d < scene.gap - 2 / k and abs(d - 0.6 * scene.gap) > 2 / k:
                 continue  # (what is as far as that is seen from the circles round it)
             other = B != thing
             # in front of it (a piece is, of all lines; the planet's gap is thinner)
-            front = other & (B > 0) & (B < 10) & ((a[2][at] > near) | ((thing >= 10) & (B > 1)))
+            front = other & (B > 0) & (B < 10) & ((a[1][at] > near) | ((thing >= 10) & (B > 1)))
             cut |= front & ((B > 1) | (d <= 0.6 * scene.gap)) & (thing > 0)
-            if d <= 0.5 * scene.line:
-                line |= piece & ~other & (a[1][at] != part) & (d <= 0.5 * scene.line * _smooth(0.02, 0.34, np.minimum(seen, a[3][at])))
-    rgb = np.where(line[..., None], rgb * np.float32((0.50, 0.40, 0.55)), rgb)
+    rgb = np.where(border[..., None], rgb * np.float32((0.50, 0.40, 0.55)), rgb)
     return Image.fromarray((np.dstack([rgb, np.where(cut, 0, alpha)]) * 255).round().astype(np.uint8), "RGBA")
-
-
-def _smooth(a, b, x):
-    q = np.clip((x - a) / (b - a), 0, 1)
-    return q * q * (3 - 2 * q)
 
 
 def _shrink(im, size):
