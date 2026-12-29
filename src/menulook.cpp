@@ -60,8 +60,9 @@ void MenuLook::fill(int w, int h) {
     v.intro = m.introT_ < 0.f ? 99.f : m.introT_;
     v.enter = m.enterT_;
     v.pad = m.input_ && m.input_->active() == Input::Gamepad;
-    U = v.portrait ? Menu::uprightUnit((float)w, layout::areaH((float)h)) : std::min((float)w / 1920.f, (float)h / 1080.f);
-    VW = (float)w / U;
+    LEFT = v.portrait ? 0.f : std::round(layout::menuLeft * (float)w);
+    U = v.portrait ? Menu::uprightUnit((float)w, layout::areaH((float)h)) : std::min(((float)w - LEFT) / 1920.f, (float)h / 1080.f);
+    VW = ((float)w - LEFT) / U;
     VH = (float)h / U;
     TOP = v.portrait ? m.pTop_ : 0.f;
     BOT = v.portrait ? m.pBottom_ : VH;
@@ -400,7 +401,7 @@ MenuLook::Pose MenuLook::rest(Menu::Screen s) const {
     case Menu::WORLDS: return {VW - 60, -40, 1.6f};
     case Menu::SLOTS: return {VW - 200, 1080, 1.6f};
     case Menu::OPTIONS: return rowsScreen_ == Menu::HANDLING ? Pose{VW - 40, -110, 1.35f} : Pose{VW - 190, 860, 2.1f};
-    default: return touch() && !v.portrait ? Pose{VW * 0.5f, 270, 0.78f} : Pose{VW * 0.5f, 345, 1.f}; // (its rows a finger apart: the logo makes room)
+    default: return touch() && !v.portrait ? Pose{(VW - LEFT / U) * 0.5f, 270, 0.78f} : Pose{VW * 0.5f, 345, 1.f}; // (its rows a finger apart: the logo makes room)
     }
 }
 
@@ -411,7 +412,7 @@ void MenuLook::draw() {
     wasW_ = VW;
     wasH_ = VH;
     cam_.go(rest(s), s == Menu::CAMPAIGN || v.from == Menu::CAMPAIGN ? 1.35f : 1.15f, v.dt);
-    p.rrect(-10.f, -10.f, VW * U + 20.f, VH * U + 20.f, 0.f, GROUND, 1.f);
+    p.rrect(-10.f, -10.f, across() + 20.f, VH * U + 20.f, 0.f, GROUND, 1.f);
     for (int i = 0, some = 2; i < std::max(n(), (int)v.worlds.size()) && some > 0; i++) // (the planets' faces made ahead of the Voyage and of free play's universes, two a frame)
         if (faces_.empty() || faces_[(size_t)i % faces_.size()] < 0) { face(i); some--; }
     nebula();
@@ -419,7 +420,7 @@ void MenuLook::draw() {
     const bool voyaging = there(Menu::CAMPAIGN) > 0.f && n() > 0;
     if (voyaging) behind();
     else { was_ = v.screen; drift_ = 0.f; }
-    logo(cam_.now.x * U, cam_.now.y * U, cam_.now.s, v.intro);
+    logo(LEFT + cam_.now.x * U, cam_.now.y * U, cam_.now.s, v.intro);
     const auto shows = [&](Menu::Screen at) { live_ = s == at && near_(at) > 0.8f; };
     shows(Menu::CAMPAIGN);
     if (voyaging) voyage(near_(Menu::CAMPAIGN));

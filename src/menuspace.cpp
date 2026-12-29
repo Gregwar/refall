@@ -321,7 +321,7 @@ void MenuLook::make() {
 
 void MenuLook::body(const Body& b) {
     const float r = b.r * 2.1f;
-    if (b.alpha <= 0.f || b.r <= 0.f || b.x + r < 0 || b.y + r < 0 || b.x - r > VW * U || b.y - r > VH * U) return;
+    if (b.alpha <= 0.f || b.r <= 0.f || b.x + r < 0 || b.y + r < 0 || b.x - r > across() || b.y - r > VH * U) return;
     bodies_.push_back(b);
 }
 
@@ -330,7 +330,7 @@ void MenuLook::flush() {
     make();
     p.beginCustom();
     glUseProgram(bodyP_);
-    ugl::set2f(bodyP_, "uRes", std::round(VW * U), std::round(VH * U));
+    ugl::set2f(bodyP_, "uRes", std::round(across()), std::round(VH * U));
     ugl::set1f(bodyP_, "uPale", pale_ ? menuLight : 0.f);
     ugl::set1i(bodyP_, "uFaces", 0);
     glActiveTexture(GL_TEXTURE0);
@@ -404,6 +404,7 @@ void MenuLook::planet(int i, Col own, float x, float y, float r, float lit, floa
 
 void MenuLook::levelPlanet(int w, int h, int level, const std::string& universe, float x, float y, float r, float lit, float alpha, float next, float later, bool last) {
     U = h > w ? Menu::uprightUnit((float)w, layout::areaH((float)h)) : std::min((float)w / 1920.f, (float)h / 1080.f);
+    LEFT = 0.f;
     VW = (float)w / U;
     VH = (float)h / U;
     v.t = m.time_ + later;
@@ -433,13 +434,13 @@ void MenuLook::stars() {
         const bool near = i % 4 == 0;
         const float d = near ? 0.16f : 0.045f;
         const auto wrap = [](float x) { return x - 1.2f * std::floor(x / 1.2f) - 0.1f; };
-        const float x = wrap(stars_[i].x * 1.2f + dx * d * 1.2f) * VW, y = wrap(stars_[i].y * 1.2f + dy * d * 1.2f) * VH;
+        const float x = wrap(stars_[i].x * 1.2f + dx * d * 1.2f) * (across() / U) - LEFT / U, y = wrap(stars_[i].y * 1.2f + dy * d * 1.2f) * VH;
         // (none under the words of the title and of the voyage, faint among the rows of the others)
         const bool words = on > 0.5f ? v.portrait ? y > TOP + 1090 || y < TOP + 180 : (x < 720 && y > 270 && y < 720) || (x < 1600 && y > 945)
-                                     : v.portrait ? y > TOP + 0.24f * (BOT - TOP) + 270 : std::fabs(x - VW * 0.5f) < 340 && y > 520;
+                                     : v.portrait ? y > TOP + 0.24f * (BOT - TOP) + 270 : std::fabs(x - rest(Menu::TITLE).x) < 340 && y > 520;
         const float a = page > 0.5f ? 1.f - 0.75f * ss(0.5f, 1.f, page) * (y > 90 && (v.portrait || (x > 100 && x < 1500)) ? 1.f : 0.f) : words ? 1.f - ss(0.5f, 1.f, on > 0.5f ? on : home) : 1.f;
         const Col c = near ? tone(0xfff3dc) : tone(0x8d80e0);
-        body({x * U, y * U, (near ? 3.4f : 1.7f) * U, STAR, 0, 1, 0, 0, a, {c.r, c.g, c.b}, {c.r, c.g, c.b}, 0, 0});
+        body({LEFT + x * U, y * U, (near ? 3.4f : 1.7f) * U, STAR, 0, 1, 0, 0, a, {c.r, c.g, c.b}, {c.r, c.g, c.b}, 0, 0});
     }
     flush();
 }
@@ -450,7 +451,7 @@ void MenuLook::galaxy(const Arm& a, float farFrom, float farTo, float slide, flo
     make();
     p.beginCustom();
     glUseProgram(galaxyP_);
-    ugl::set2f(galaxyP_, "uC", a.c.x * U, a.c.y * U);
+    ugl::set2f(galaxyP_, "uC", LEFT + a.c.x * U, a.c.y * U);
     ugl::set1f(galaxyP_, "uH", std::round(VH * U));
     ugl::set1f(galaxyP_, "uR", a.r * U);
     ugl::set1f(galaxyP_, "uSquash", a.squash);

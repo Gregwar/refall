@@ -1416,7 +1416,7 @@ void App::updateBreak(float dt, const std::vector<HudText>& hud) {
         ti.face = TitleCard::SERIF_ITALIC;
         ti.cap = H * 0.075f;
         ti.track = 0.f;
-        const float bigW = std::min(1.f, w * 0.86f / std::max(1.f, R_.titleCard().width(ti)));
+        const float bigW = std::min(1.f, w * layout::cardW() / std::max(1.f, R_.titleCard().width(ti)));
         const float capBig = ti.cap * bigW, capSmall = 2.2f * s * 8.f;
         ti.cap = capBig;
         const float leftBig = w * 0.5f - R_.titleCard().width(ti) * 0.5f;
@@ -3210,6 +3210,7 @@ void App::touchFrame() {
     const float px = web::touching() ? web::cssPx() : 0.f;
     layout::touchPx = px;
     layout::area = px > 0.f ? web::area() : 1.f;
+    layout::menuLeft = px > 0.f ? web::menuLeft() : 0.f;
     menu_.setTouch(px);
     const bool waiting = !track_;
     using M = web::TouchMode;

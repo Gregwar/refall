@@ -105,11 +105,11 @@ void MenuLook::nebula() {
     const Pose home = rest(Menu::TITLE), &at = cam_.now;
     const float far = 0.24f, z = std::pow(at.s / home.s, 0.22f), mx = at.x - home.x + 12.f * drift_, my = at.y - home.y;
     const float cy = home.y - (v.portrait ? 0.24f * layout::areaH(1.f) : 0.3194f) * VH; // (its place goes with the logo's)
-    const float sx = 1.f / (VW * REACH * z * U), sy = 1.f / (VH * REACH * z * U); // (the texture's, for a pixel)
+    const float sx = 1.f / (across() * REACH * z), sy = 1.f / (VH * REACH * z * U); // (the texture's, for a pixel)
     const float lists = 1.f - there(Menu::TITLE); // (it slides aside from the lists of the other screens; the title's stand beside its crest)
     glUseProgram(nebulaP_);
     ugl::set1i(nebulaP_, "uField", 0);
-    ugl::set4f(nebulaP_, "uView", 0.5f - (VW * 0.5f + far * mx + (v.portrait ? 330.f : 170.f) * lists) * U * sx, 0.5f - (VH * 0.5f + cy + far * my - (v.portrait ? 330.f : 270.f) * lists) * U * sy, sx, sy);
+    ugl::set4f(nebulaP_, "uView", 0.5f - (0.5f * across() + (far * mx + (v.portrait ? 330.f : 170.f) * lists) * U) * sx, 0.5f - (VH * 0.5f + cy + far * my - (v.portrait ? 330.f : 270.f) * lists) * U * sy, sx, sy);
     const auto turn = [&](float seconds, float from) { return 0.17f * std::sin(v.t * TAU / seconds + from); };
     ugl::set2f(nebulaP_, "uTurn", turn(83.f, 0.3f), turn(107.f, 1.9f));
     ugl::set1f(nebulaP_, "uStrong", 0.62f * lerpf(1.f, 0.75f, lists) * (1.f - gone)); // (calmer yet there)

@@ -105,8 +105,10 @@ private:
     // ---- the plane drawn in: the frame in units, 1080 high (landscape; at least 1920 across) or 1080 across (portrait),
     // U pixels each; units (x, y) at the pixels ox + x k, oy + y k
     float U = 1, VW = 1920, VH = 1080, TOP = 0, BOT = 1080;
+    float LEFT = 0; // (pixels, at the left of x = 0: a phone held flat, the pad's cross there; the sky goes on under it)
+    float across() const { return LEFT + VW * U; } // the whole picture's width, pixels
     float ox = 0, oy = 0, k = 1;
-    void screenPlane() { ox = oy = 0.f; k = U; }
+    void screenPlane() { ox = LEFT; oy = 0.f; k = U; }
     float X(float x) const { return ox + x * k; }
     float Y(float y) const { return oy + y * k; }
     void rect(float x, float y, float w, float h, Col c, float r = 0.f) { p.rrect(X(x), Y(y), w * k, h * k, r * k, c, 1.f); }
@@ -174,7 +176,7 @@ private:
     float near_(Menu::Screen s) const; // how much its words show on the way (the ones left first, then the ones reached)
     Pose rest(Menu::Screen s) const;   // where the logo's planet is on a screen
     // the plane in which a page laid out for the camera at `at` shows, the camera being at `now`
-    void pagePlane(const Pose& now, const Pose& at) { k = U * now.s / at.s; ox = U * now.x - at.x * k; oy = U * now.y - at.y * k; }
+    void pagePlane(const Pose& now, const Pose& at) { k = U * now.s / at.s; ox = LEFT + U * now.x - at.x * k; oy = U * now.y - at.y * k; }
 
     // ---- the screens
     void draw();

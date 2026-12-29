@@ -120,7 +120,7 @@ void MenuLook::makeLogo() {
 // At (cx, cy) pixels: `opening`, the seconds since it began to come up (the planet, then the pieces with their lines).
 void MenuLook::logo(float cx, float cy, float s, float opening) {
     const float k = s * U; // (pixels to a unit)
-    const int W = (int)std::round(VW * U), H = (int)std::round(VH * U);
+    const int W = (int)std::round(across()), H = (int)std::round(VH * U);
     // the box round it, on the screen
     const int x0 = std::max(0, (int)std::floor(cx - REACH * k)), x1 = std::min(W, (int)std::ceil(cx + REACH * k));
     const int y0 = std::max(0, (int)std::floor(cy - 0.68f * REACH * k)), y1 = std::min(H, (int)std::ceil(cy + 0.68f * REACH * k));

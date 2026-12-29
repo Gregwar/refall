@@ -295,21 +295,16 @@ if (PHP_SAPI === 'cli-server') {
     const L = safe("left"), R = safe("right"), B = safe("bottom"), upright = W < 0.8 * H;
     const square = Math.min(H / 23.8, W / 24.68), band = W / 2 - 10.55 * square; // (flat: beside the columns, whose words reach that far)
     const menus = touched && ["home", "menu"].some((c) => pad.classList.contains(c));
-    const k = upright ? Math.min(1.15, W / 396, 0.38 * H / 216) : Math.max(0.8, Math.min(1.1, 0.88 * (band - Math.max(L, R) - 6) / 184)) * (menus ? 0.8 : 1); // (the keys' size; smaller over a flat menu)
-    // Upright, the picture has the whole screen, the pad over its foot: as low as it goes, and the game framed above it
-    // (layout::area; the world goes on behind the keys).
-    const h = H, foot = B + 8, share = upright && touched ? (H - foot - 200 * k - 4) / H : 1;
-    let w = W;
-    if (window.Module && Module._refall_area) Module._refall_area(share);
+    const flat = Math.max(0.8, Math.min(1.1, 0.88 * (band - Math.max(L, R) - 6) / 184)), k = upright ? Math.min(1.15, W / 396, 0.38 * H / 216) : flat * (menus ? 0.8 : 1); // (the keys' size; smaller over a flat menu)
+    // The picture has the whole screen. Upright, the pad lies over its foot, as low as it goes, and the game is framed above it
+    // (layout::area; the world goes on behind the keys); flat, the menus' lists stand right of the cross (layout::menuLeft).
+    const foot = B + 8, on = touched && window.Module && Module._refall_area;
+    if (on) Module._refall_area(upright ? (H - foot - 200 * k - 4) / H : 1, upright ? 0 : (L + 12 + 172 * 0.8 * flat) / W);
     const side = (n) => n + (upright ? 14 : menus ? 8 : Math.max(4, (band - n - 172 * k) / 2));
-    let x = Math.round((W - w) / 2);
-    // (flat, the menus stand right of the cross, their words being at the left; it would hide them)
-    if (!upright && menus) { x = Math.round(side(L) + 172 * k + 4); w = W - x; }
-    Object.assign(stage.style, { left: x + "px", top: "0", right: "auto", bottom: "auto", width: Math.round(w) + "px", height: Math.round(h) + "px" });
-    canvas.style.left = x + "px";
+    Object.assign(stage.style, { left: "0", top: "0", right: "auto", bottom: "auto", width: W + "px", height: H + "px" });
     pad.classList.toggle("under", upright);
     // the cross 168 wide, its keys 58; the round keys 76, SLOW 56, HOLD over them; 200 high in all
-    const low = upright ? foot : Math.max(H > 600 ? 0.10 * H : 52, B + 8); // (flat: over the corner's lines)
+    const low = upright ? foot : Math.max(H > 600 ? 0.08 * H : 38, B + 8); // (flat: just over the corner's lines)
     const box = (id, edge, from, y, a, b) =>
       Object.assign(document.getElementById(id).style, { [edge]: from + "px", bottom: y + "px", width: a * k + "px", height: b * k + "px" });
     const put = (sel, x, y, a, b) => Object.assign(pad.querySelector(sel).style, { left: x * k + "px", top: y * k + "px", width: a * k + "px", height: b * k + "px" });

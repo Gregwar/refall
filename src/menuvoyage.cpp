@@ -387,7 +387,7 @@ void MenuLook::hints(float x, float y, float a) {
                 size *= std::min(1.f, (room - 2 * pad * k - gap * (k - 1)) / words);
             }
             float bx = x;
-            const auto play = [&](float y) { button(VW - x - width(REG, "PLAY", size, 0.12f) - 2 * pad, y, "PLAY", true, Menu::T_PLAY, size, pad); };
+            const auto play = [&](float y) { button(VW - std::max(x, hand()) - width(REG, "PLAY", size, 0.12f) - 2 * pad, y, "PLAY", true, Menu::T_PLAY, size, pad); };
             for (const B& b : row)
                 if (b.main) play(yb);
                 else bx += button(bx, yb, b.s, false, b.what, size, pad) + gap;

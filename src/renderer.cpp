@@ -1341,7 +1341,7 @@ void Renderer::letterCard(Universe& u, double time) {
         style(u, *h, l);
         const text::Box b = text_.measure(l);
         // (smaller than the corner line itself when even that is wider than a narrow screen)
-        g.k = std::clamp(std::min(std::max(1.f, cap / std::max(1.f, b.cap)), w_ * 0.86f / std::max(1.f, b.width())), 0.2f, 8.f);
+        g.k = std::clamp(std::min(std::max(1.f, cap / std::max(1.f, b.cap)), w_ * layout::cardW() / std::max(1.f, b.width())), 0.2f, 8.f);
         HudText big = *h;
         big.scale *= g.k;
         text::Line lb;
@@ -1530,14 +1530,14 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
             // the scale for the card, from the lettering at its own size (bigger, a universe may leave out what runs
             // off the screen, and the box would shrink): the capital height asked (the box is a little taller than
             // the capitals), never wider than most of the screen
-            k = std::min({bigCap * 1.25f / bh, w_ * 0.86f / bw, 6.f});
+            k = std::min({bigCap * 1.25f / bh, w_ * layout::cardW() / bw, 6.f});
             continue;
         }
         // still too wide (a long title on a narrow screen: in portrait even the corner line, at its own size, ran
         // off the screen and measured short): smaller again, until it fits with a margin
         const bool clipped = bx0 <= 1 || bx1 >= w_ - 2;
         if ((clipped || bw > w_ * 0.9f) && pass < 5) {
-            k *= std::min(0.9f, w_ * 0.86f / bw * (clipped ? 0.8f : 1.f));
+            k *= std::min(0.9f, w_ * layout::cardW() / bw * (clipped ? 0.8f : 1.f));
             continue;
         }
         // keep it: the coverage cropped to its box (a margin for the glow), normalized

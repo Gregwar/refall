@@ -67,7 +67,7 @@ void draw(Painter& p, int w, int h, const Renderer::CardPlace& at, const State& 
     const float day = 1.f - 0.5f * at.day;
     auto ink = [&](float a) { return Col{at.ink.x, at.ink.y, at.ink.z, a * in}; };
     auto warm = [&](float speed) { const Col c = heat(share(speed, s.lo, s.hi)); return Col{c.r * day, c.g * day, c.b * day, in}; };
-    const float x0 = W * (layout::compact ? 0.08f : 0.16f), len = W - 2.f * x0, y = layout::areaH(H) * 0.84f;
+    const float x0 = W * (layout::compact ? 0.08f : layout::touchPx > 0.f ? 0.5f - 0.5f * layout::cardW() : 0.16f), len = W - 2.f * x0, y = layout::areaH(H) * 0.84f;
     const float lw = std::max(1.f, H / 720.f), to = len * place(s.speeds[s.diff]) * easeOut((s.t - 0.05f) / 0.8f);
     // the words: a share of the universe's capitals, never too small to read on a phone, never wider than the line
     const Painter::Font f = Painter::JOSEFIN;

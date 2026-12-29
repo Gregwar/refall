@@ -59,6 +59,7 @@ int liteOverride();
 // the touches on the picture; the game says what shows, so that the page puts its pad over play only.
 bool touching();
 float area();        // the share of the picture's height, from its top, that the page's pad leaves free (layout::area)
+float menuLeft();    // the share of its width the pad's cross takes in the menus, held flat (layout::menuLeft)
 float cssPx();       // the canvas's pixels in a CSS pixel
 Pointer& pointer();
 bool slowPressed(); // the pad's SLOW (the bonus), since last asked

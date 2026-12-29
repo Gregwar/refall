@@ -54,9 +54,13 @@ inline float renderShare = 1.f;
 // A touch screen in use (the web on a phone or a tablet): the frame's pixels in a CSS pixel, what fingers and small letters
 // are measured in; 0: not touched.
 inline float touchPx = 0.f;
+// The widest a title card's words go, of the screen's width: between the two hands' keys on a phone held flat.
+inline float cardW() { return touchPx > 0.f && !compact ? 0.46f : 0.86f; }
 // The share of the picture's height, from its top, that the game is framed in: under 1 on a phone held upright, whose touch
 // pad lies over the picture's foot (the world goes on behind it, the well stands clear above); 1 on any other screen.
 inline float area = 1.f;
+// The share of its width, from its left, that the menu's lists leave to the pad's cross on a phone held flat (0: none there).
+inline float menuLeft = 0.f;
 // What the game's words over the picture are centered in: its height, or that area's.
 inline float areaH(float height) { return height * area; }
 inline float hudScale(int width, int height) {

@@ -193,7 +193,7 @@ Menu::PathLayout Menu::pathLayout(float cx, float cy, float u) const {
     PathLayout l;
     l.u = u;
     const int n = d.last - d.from + 1;
-    const float room = (portrait_ ? 900.f : 1620.f) * u;
+    const float room = (portrait_ ? 900.f : touch_ > 0.f ? 1460.f : 1620.f) * u;
     const int line = portrait_ ? 9 : 20;
     if (n <= line - 2) {
         l.ends = true;
