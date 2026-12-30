@@ -53,7 +53,7 @@ private:
     int n_ = 0;
     // ---- The cells.
     struct Vert { float x, y, w, open[4], ground[3]; };
-    void quad(float x, float y, float half, int joined, const vec3& ground);
+    void quad(float x, float y, float half, int joined, const vec3& ground, float shown = 1.f); // (shown: how much of the cell is drawn)
     void look(const Game& game, const std::function<vec2(const vec3&)>& project, const std::function<bool(const vec2&, vec3&)>& seen, float dt);
     void paint(int w, int h, const float* m, float alpha);
     std::vector<Vert> verts_;

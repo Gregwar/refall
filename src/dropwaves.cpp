@@ -82,7 +82,7 @@ void main() {
 // full already, how much paler.
 constexpr float LIGHTER = 0.14f, RICHER = 0.55f, SEAMS = 0.45f, UNDARK = 0.24f, PALER = 0.36f;
 
-constexpr int MAX_VERTS = ((Game::H - Game::HIDDEN) * Game::W + 4 + 16) * 6;
+constexpr int MAX_VERTS = (Game::H * Game::W + 4 + 16) * 6;
 constexpr float TRAVEL = 1.1f; // how long one takes down the well, in seconds (two beats at least)
 constexpr float TOP = 13.f, FLOOR = -9.5f, POURED = (TOP - FLOOR) / (10.5f - FLOOR); // (the first: from the well's top on the hit)
 
@@ -266,9 +266,9 @@ void DropWaves::look(const Game& game, const std::function<vec2(const vec3&)>& p
 }
 
 // One cell, half a side `half`; joined: the sides (1 left, 2 below, 4 right, 8 above) another one lies against.
-void DropWaves::quad(float x, float y, float half, int joined, const vec3& ground) {
+void DropWaves::quad(float x, float y, float half, int joined, const vec3& ground, float shown) {
     if (verts_.size() + 6 > MAX_VERTS) return;
-    const float lo = at(y - half), hi = at(y + half);
+    const float lo = at(y - half) * shown, hi = at(y + half) * shown;
     if (std::max(lo, hi) < 0.004f) return;
     const float S = 2.f * half, FAR = 9.f, top = joined & 8 ? 0.f : lid_ * S;
     Vert v[4];
@@ -290,16 +290,16 @@ void DropWaves::draw(int w, int h, const Game& game, const std::function<vec2(co
     lid_ = fit.lid;
     const auto offset = [&](int y) { return fit.rows ? std::round(game.rowOffset(y)) : game.rowOffset(y); };
     verts_.clear();
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++) // (those over the top too, as faint as they are drawn: on the ground of the first row)
         for (int x = 0; x < Game::W; x++) {
             if (game.cell(x, y).type < 0) continue;
             const auto by = [&](int dx, int dy) { // (rows apart while they fall after a clear)
                 const int u = x + dx, v = y + dy;
-                return u >= 0 && u < Game::W && v >= Game::HIDDEN && v < Game::H && game.cell(u, v).type >= 0 &&
+                return u >= 0 && u < Game::W && v >= 0 && v < Game::H && game.cell(u, v).type >= 0 &&
                        std::fabs(offset(v) - offset(y)) < 0.02f;
             };
             const vec3 p = layout::cellPos((float)x, y - offset(y));
-            quad(p.x, p.y, 0.5f, (by(-1, 0) ? 1 : 0) | (by(0, 1) ? 2 : 0) | (by(1, 0) ? 4 : 0) | (by(0, -1) ? 8 : 0), ground_[y]);
+            quad(p.x, p.y, 0.5f, (by(-1, 0) ? 1 : 0) | (by(0, 1) ? 2 : 0) | (by(1, 0) ? 4 : 0) | (by(0, -1) ? 8 : 0), ground_[std::max(y, (int)Game::HIDDEN)], layout::shown(p.y));
         }
     const auto joined = [](const int (&c)[4][2], int i) {
         int j = 0;
@@ -315,7 +315,7 @@ void DropWaves::draw(int w, int h, const Game& game, const std::function<vec2(co
         game.pieceCells(p, c);
         for (int i = 0; i < 4; i++) {
             const float y = c[i][1] + (fit.floors ? 0.f : game.pieceVisualY() - p.y);
-            if (y < Game::HIDDEN - 1.5f) continue;
+            if (y < -0.5f) continue;
             const vec3 q = layout::cellPos(c[i][0] + (fit.rows ? 0.f : game.pieceVisualX() - p.x), y);
             quad(q.x, q.y, 0.5f, joined(c, i), ground_[std::clamp((int)std::lround(y), (int)Game::HIDDEN, Game::H - 1)]);
         }
