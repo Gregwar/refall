@@ -93,6 +93,10 @@
     {"MEGACITY:NEON", {{0.74f, 0.97f, 0.90f}, {0.18f, 0.90f, 0.69f}}},
     {"MEGACITY:AURORA", {{0.89f, 0.83f, 1.00f}, {0.65f, 0.48f, 1.00f}}},
     {"MEGACITY:DUNE", {{1.00f, 0.95f, 0.78f}, {1.00f, 0.84f, 0.31f}}},
+    {"MYCELIUM:GLACIER", {{1.f, 0.86f, 0.96f}, {0.96f, 0.45f, 0.84f}}},                      // the pulse's, as its blocks
+    {"MYCELIUM:ORCHID", {{1.f, 0.90f, 0.76f}, {1.f, 0.65f, 0.28f}}},
+    {"MYCELIUM:EMBER", {{0.96f, 0.86f, 1.f}, {0.84f, 0.50f, 1.f}}},
+    {"MYCELIUM:JADE", {{1.f, 0.86f, 0.88f}, {1.f, 0.42f, 0.55f}}},
     {"NOTEPAD:FELT PENS", {{0.18f, 0.25f, 0.50f}, {0.36f, 0.48f, 0.80f}}},             // a blue pen
     {"ORBITAL STATION:RED PLANET", {{0.98f, 0.98f, 0.97f}, {0.84f, 0.82f, 0.80f}}},
     {"ORIGAMI:KAMI", {{0.24f, 0.34f, 0.66f}, {0.42f, 0.54f, 0.88f}}},
