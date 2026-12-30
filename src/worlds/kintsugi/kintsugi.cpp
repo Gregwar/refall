@@ -964,11 +964,12 @@ void KintsugiWorld::simulate(const Game& game, const MusicState& music, float dt
     glints_.erase(std::remove_if(glints_.begin(), glints_.end(), [](const Glint& g) { return g.t > g.life; }), glints_.end());
     // a cleared row runs at the real speed, even in slow motion
     for (Shard& s : shards_) {
-        s.t += dt;
+        const float cdt = dt * clearPace_;
+        s.t += cdt;
         if (s.t < s.delay) continue;
-        s.v.y -= 22.f * dt;
-        s.pivot = add(s.pivot, mul(s.v, dt));
-        s.rot += s.spin * dt;
+        s.v.y -= 22.f * cdt;
+        s.pivot = add(s.pivot, mul(s.v, cdt));
+        s.rot += s.spin * cdt;
     }
     const float floorY = viewC_.y - viewH_.y - 2.f; // all the way down, out of the frame
     shards_.erase(std::remove_if(shards_.begin(), shards_.end(),

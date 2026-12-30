@@ -1008,12 +1008,13 @@ void CrystalWorld::render(const Frame& f, GLuint fbo) {
 
     // ---- Shards (real time, even in slow motion).
     for (Shard& s : shards_) {
-        s.t += dt;
+        const float cdt = dt * clearPace_;
+        s.t += cdt;
         if (!s.landed) {
-            s.v.y -= G_SHARD * dt;
-            s.p.x += s.v.x * dt;
-            s.p.y += s.v.y * dt;
-            s.rot += s.spin * dt;
+            s.v.y -= G_SHARD * cdt;
+            s.p.x += s.v.x * cdt;
+            s.p.y += s.v.y * cdt;
+            s.rot += s.spin * cdt;
             if (s.p.y < s.landY) {
                 s.landed = true;
                 s.life = s.t + 0.3f;
@@ -1021,9 +1022,9 @@ void CrystalWorld::render(const Frame& f, GLuint fbo) {
                 s.v = vec2{s.v.x * 0.1f, -0.9f};
             }
         } else {
-            s.p.y += s.v.y * dt;
-            s.v.y = approach(s.v.y, -0.25f, 3.f, dt);
-            s.rot += s.spin * 0.2f * dt;
+            s.p.y += s.v.y * cdt;
+            s.v.y = approach(s.v.y, -0.25f, 3.f, cdt);
+            s.rot += s.spin * 0.2f * cdt;
         }
     }
     shards_.erase(std::remove_if(shards_.begin(), shards_.end(), [](const Shard& s) { return s.t > s.life; }), shards_.end());

@@ -527,7 +527,7 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
                 if (r.t <= 0.f) cell((float)x - 4.5f, r.y, 1.f, laid(r.type[x]), a);
                 else rect(X(((float)x - 5.f) * close) + in * close, ym - 0.5f * h, X(((float)x - 4.f) * close) - in * close, ym + 0.5f * h, laid(r.type[x]), a, ROUND * unit_);
             }
-            r.t += still;
+            r.t += still * clearPace_;
         }
         // ---- the falling piece (over the frame's top as it comes in), the one held, the next ones
         if (g.hasPiece() && !g.over()) {

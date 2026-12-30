@@ -713,12 +713,13 @@ void MirrorWorld::render(const Frame& f, GLuint fbo) {
     energy_ = approach(energy_, saturate(music.energy), 0.4f, dt);
     reach_ = approach(reach_, saturate(0.15f + 0.45f * energy_ + 0.25f * wm + 0.35f * wp), 0.15f, dt);
     for (Shard& s : shards_) {
-        s.t += dt;
+        const float cdt = dt * clearPace_;
+        s.t += cdt;
         if (s.t < s.delay) continue;
-        s.v.y -= 9.f * dt;
-        s.p += s.v * dt;
-        s.v *= std::exp(-1.5f * dt);
-        s.ang += s.spin * dt;
+        s.v.y -= 9.f * cdt;
+        s.p += s.v * cdt;
+        s.v *= std::exp(-1.5f * cdt);
+        s.ang += s.spin * cdt;
     }
     shards_.erase(std::remove_if(shards_.begin(), shards_.end(), [](const Shard& s) { return s.t > s.delay + s.life; }), shards_.end());
 

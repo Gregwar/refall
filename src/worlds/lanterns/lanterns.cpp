@@ -473,7 +473,7 @@ void LanternsWorld::updateLanterns(float dt, float wdt) {
         switch (L.state) {
         case L_LEAVE: {
             // the run slides out of the well to its side, a little back, in the time the row stays empty
-            L.t += dt;
+            L.t += dt * clearPace_;
             const float e = smoothstepf(0.f, 1.f, L.t / L.dur);
             L.x = lerpf(L.x0, L.lx, e);
             L.z = lerpf(-0.5f * CELL_D, -1.7f, e);

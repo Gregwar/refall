@@ -1066,7 +1066,7 @@ void SonarWorld::render(const Frame& f, GLuint fbo) {
         m.p = vec2{a * a * m.p0.x + 2.f * a * e * c1.x + e * e * m.p1.x, a * a * m.p0.y + 2.f * a * e * c1.y + e * e * m.p1.y};
     }
     motes_.erase(std::remove_if(motes_.begin(), motes_.end(), [](const Mote& m) { return m.t > m.delay + m.life; }), motes_.end());
-    for (Sink& s : sinks_) s.t += dt;
+    for (Sink& s : sinks_) s.t += dt * clearPace_;
     sinks_.erase(std::remove_if(sinks_.begin(), sinks_.end(), [](const Sink& s) { return s.t > s.delay + s.dur; }), sinks_.end());
 
     // ---- Instances.

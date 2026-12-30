@@ -497,7 +497,7 @@ void ArchitectWorld::updateWorks(float dt, float workDt) {
     // the cleared blocks: pushed back through the well, then thrown (at the real speed, even in slow motion)
     for (size_t i = 0; i < clearing_.size();) {
         ClearCell& c = clearing_[i];
-        c.t += dt;
+        c.t += dt * clearPace_;
         if (c.t < c.delay + 0.13f) { i++; continue; }
         throwBlock(c.x, c.y, c.type, c.seed, c.power);
         clearing_[i] = clearing_.back();

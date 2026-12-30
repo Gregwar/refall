@@ -647,7 +647,7 @@ void PinkVibeWorld::render(const Frame& f, GLuint fbo) {
     }
 
     // ---- Particles, pops.
-    for (Pop& p : pops_) p.t += dt;
+    for (Pop& p : pops_) p.t += dt * clearPace_;
     pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.t > CLEAR_T; }), pops_.end());
     for (Part& p : parts_) {
         p.age += dt;

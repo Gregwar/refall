@@ -618,7 +618,7 @@ void TilesWorld::onEvent(const GameEvent& ev, const Game& game) {
         }
         const bool quadClear = ev.count >= 4 || forceQuad_ >= 0;
         forceQuad_ = -1;
-        const float t0 = time_ + CRACK_T;
+        const float t0 = time_ + CRACK_T / clearPace_;
         // the rows' tiles, cell by cell
         std::vector<std::vector<vec3>> rowCols;
         std::vector<float> rowY;
@@ -1031,7 +1031,7 @@ void TilesWorld::render(const Frame& f, GLuint fbo) {
 
     // ---- Cracks, flashes, sparkles, dust.
     for (auto it = cracks_.begin(); it != cracks_.end();) {
-        it->t += dt;
+        it->t += dt * clearPace_;
         if (it->t >= CRACK_T) it = cracks_.erase(it);
         else ++it;
     }

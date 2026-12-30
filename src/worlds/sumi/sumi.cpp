@@ -686,7 +686,7 @@ void SumiWorld::simulate(const Game&, const MusicState& music, float dt, float w
         i++;
     }
     for (size_t i = 0; i < dying_.size();) {
-        dying_[i].t += dt;
+        dying_[i].t += dt * clearPace_;
         if (dying_[i].t > dying_[i].delay + dying_[i].dur) { dying_[i] = dying_.back(); dying_.pop_back(); continue; }
         i++;
     }

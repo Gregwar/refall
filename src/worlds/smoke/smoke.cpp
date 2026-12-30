@@ -692,7 +692,7 @@ void SmokeWorld::simulate(const Game& game, const MusicState& music, float dt, f
     }
     puffs_.erase(std::remove_if(puffs_.begin(), puffs_.end(), [](const Puff& p) { return p.t > p.delay + p.life; }), puffs_.end());
     // a line clear runs at the real speed, even in slow motion (the row must not hide the stack for long)
-    for (auto& d : dying_) d.t += dt;
+    for (auto& d : dying_) d.t += dt * clearPace_;
     dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](const Dying& d) { return d.t > d.delay + (d.over ? 9.f : 1.5f); }), dying_.end());
     for (auto& s : sweeps_) s.t += wdt;
     sweeps_.erase(std::remove_if(sweeps_.begin(), sweeps_.end(), [](const Sweep& s) { return s.t > 0.6f; }), sweeps_.end());

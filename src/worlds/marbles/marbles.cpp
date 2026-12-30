@@ -436,7 +436,7 @@ void MarblesWorld::onEvent(const GameEvent& ev, const Game& game) {
             const float seed = s.known ? s.seed : hashf((float)c.x, (float)c.y), rot = s.known ? s.rot : 0.f;
             pops_.push_back({p.x, p.y, 0.f, 0.f, type, seed, rot});
             breakShell(v2(p.x, p.y), mcol(type), 0.f, quadClear ? 1.25f : 1.f);
-            launch(v2(p.x, p.y), type, seed, rot, RELEASE, quadClear ? 1.25f : 1.f);
+            launch(v2(p.x, p.y), type, seed, rot, RELEASE / clearPace_, quadClear ? 1.25f : 1.f);
         }
         // the rows above come down
         Slot next[Game::H][Game::W];
@@ -1081,13 +1081,14 @@ void MarblesWorld::simulate(const Game& game, const MusicState& music, float dt)
 
     simulateMarbles(dt);
 
-    for (Pop& p : pops_) p.t += dt;
+    for (Pop& p : pops_) p.t += dt * clearPace_;
     for (Shard& s : shards_) {
-        s.t += dt;
+        const float cdt = dt * clearPace_;
+        s.t += cdt;
         if (s.t < s.delay) continue;
-        s.v.y -= 18.f * dt;
-        s.pivot = v2(s.pivot.x + s.v.x * dt, s.pivot.y + s.v.y * dt);
-        s.rot += s.spin * dt;
+        s.v.y -= 18.f * cdt;
+        s.pivot = v2(s.pivot.x + s.v.x * cdt, s.pivot.y + s.v.y * cdt);
+        s.rot += s.spin * cdt;
     }
     shards_.erase(std::remove_if(shards_.begin(), shards_.end(), [](const Shard& s) { return s.t > s.delay + SHARD_LIFE; }), shards_.end());
     pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.t > p.delay + CARVE; }), pops_.end());

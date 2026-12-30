@@ -755,7 +755,7 @@ void BricksWorld::updateModels(float dt, float wdt) {
 void BricksWorld::updateFlights(float dt, float wdt) {
     (void)wdt;
     for (Flight& f : flights_) {
-        f.t += dt;
+        f.t += f.phase == 0 ? dt * clearPace_ : dt;
         if (f.phase == 0 && f.t >= f.slideDur) {
             f.phase = 1;
             f.t -= f.slideDur;

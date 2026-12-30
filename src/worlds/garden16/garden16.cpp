@@ -773,7 +773,7 @@ void Garden16World::simulate(const Game& game, const MusicState& music, float dt
     std::vector<std::pair<int, int>> hits;
     const float windX = 3.f * std::sin(worldT_ * 0.23f);
     for (Part& p : parts_) {
-        const float pdt = p.real ? dt : wdt;
+        const float pdt = p.real ? dt * clearPace_ : wdt;
         p.age += pdt;
         if (p.age < 0.f) continue;
         if (p.kind == P_PETAL || p.kind == P_SEED) p.vx += windX * pdt;

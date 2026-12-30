@@ -896,7 +896,7 @@ void PlanksWorld::toppleVillage() {
 
 void PlanksWorld::updateFlights(float dt) {
     for (Flight& f : flights_) {
-        f.t += dt;
+        f.t += f.phase == 0 ? dt * clearPace_ : dt;
         if (f.phase == 0 && f.t >= f.slideDur) { f.phase = 1; f.t -= f.slideDur; }
         if (f.phase == 1 && f.t >= f.runDur) { f.phase = 2; f.t -= f.runDur; }
         if (f.phase == 2 && f.t >= f.arcDur) {
@@ -915,7 +915,7 @@ void PlanksWorld::updateFlights(float dt) {
     for (int s = 0; s < 2; s++)
         for (Slot& sl : slots_[s])
             if (sl.state == 2 && sl.t < 9.f) sl.t += dt;
-    for (ClearCell& c : clearing_) c.t += dt;
+    for (ClearCell& c : clearing_) c.t += dt * clearPace_;
     clearing_.erase(std::remove_if(clearing_.begin(), clearing_.end(), [](const ClearCell& c) { return c.t > c.delay + 0.45f; }),
                     clearing_.end());
     for (Fall& f : falls_) f.t += dt;

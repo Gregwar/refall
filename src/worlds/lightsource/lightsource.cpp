@@ -893,8 +893,8 @@ void LightsourceWorld::render(const Frame& f, GLuint fbo) {
         lamps_.erase(std::remove_if(lamps_.begin(), lamps_.end(), [&](const Lamp& l) { return !lampAlive(l); }), lamps_.end());
         // effects at the real speed (a clear never hangs in slow motion)
         for (Burn& b : burns_) {
-            if (b.delay > 0.f) b.delay -= dt;
-            else b.t += dt;
+            if (b.delay > 0.f) b.delay -= dt * clearPace_;
+            else b.t += dt * clearPace_;
         }
         burns_.erase(std::remove_if(burns_.begin(), burns_.end(), [](const Burn& b) { return b.delay <= 0.f && b.t >= b.end(); }), burns_.end());
         afterT_ += dt;

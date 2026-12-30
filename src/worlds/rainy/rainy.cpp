@@ -1414,7 +1414,7 @@ void RainyWorld::render(const Frame& f, GLuint fbo) {
     // ---- The water.
     stepBreak(music, wdt);
     stepWater(game, wdt);
-    for (Melt& u : melt_) u.t += dt;
+    for (Melt& u : melt_) u.t += dt * clearPace_;
     melt_.erase(std::remove_if(melt_.begin(), melt_.end(),
                                [](const Melt& u) { return u.t > u.delay + (u.delay > 0.f ? 0.52f : 0.36f); }),
                 melt_.end());

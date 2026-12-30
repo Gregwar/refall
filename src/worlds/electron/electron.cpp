@@ -1000,7 +1000,7 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
         for (Flash& fl : flashes_) fl.t += dt;
         flashes_.erase(std::remove_if(flashes_.begin(), flashes_.end(), [](const Flash& fl) { return fl.t > fl.life; }),
                        flashes_.end());
-        for (Dying& d : dying_) d.t += dt;
+        for (Dying& d : dying_) d.t += dt * clearPace_;
         dying_.erase(std::remove_if(dying_.begin(), dying_.end(),
                                     [](const Dying& d) { return d.t > d.delay + (d.over ? 1.4f : 0.5f); }),
                      dying_.end());

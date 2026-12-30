@@ -1352,7 +1352,7 @@ void ForestWorld::render(const Frame& f, GLuint fbo) {
             }
         }
     }
-    for (Fade& c : clears_) c.t += dt;
+    for (Fade& c : clears_) c.t += dt * clearPace_;
     clears_.erase(std::remove_if(clears_.begin(), clears_.end(), [](const Fade& c) { return c.t > CLEAR_T; }), clears_.end());
 
     // ---- Instances.

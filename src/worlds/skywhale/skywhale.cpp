@@ -2292,7 +2292,7 @@ void SkyWhaleWorld::render(const Frame& f, GLuint fbo) {
         }
     }
     motes_.erase(std::remove_if(motes_.begin(), motes_.end(), [](const Mote& x) { return x.age >= x.life; }), motes_.end());
-    for (auto& fd : fading_) fd.t += dt;
+    for (auto& fd : fading_) fd.t += dt * clearPace_;
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > CLEAR_T; }), fading_.end());
 
     sprites_.clear();

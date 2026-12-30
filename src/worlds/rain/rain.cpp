@@ -731,7 +731,7 @@ void RainWorld::stepHeaps(float dt) {
     // the throws: each tile waits its turn in its row, then gets its impulse (out, up, a spin) and flies
     for (Body& b : bodies_) {
         if (!b.thrown) continue;
-        b.t += dt;
+        b.t += dt * clearPace_;
         if (b.t < b.delay) continue;
         b.thrown = false;
         b.vx = b.tx1;

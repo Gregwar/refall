@@ -912,7 +912,7 @@ void TidePoolWorld::render(const Frame& f, GLuint fbo) {
         else m.v = vec2{m.v.x * std::exp(-2.5f * dt), m.v.y * std::exp(-2.5f * dt)};
     }
     motes_.erase(std::remove_if(motes_.begin(), motes_.end(), [](const Mote& m) { return m.age >= m.life; }), motes_.end());
-    for (auto& fd : fading_) fd.t += dt;
+    for (auto& fd : fading_) fd.t += dt * clearPace_;
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > CLEAR_T; }), fading_.end());
 
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));

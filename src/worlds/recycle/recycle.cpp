@@ -1477,7 +1477,7 @@ void RecycleWorld::render(const Frame& f, GLuint fbo) {
             o.tintAge += rdt;
         }
     for (Flight& fl : flights_) {
-        fl.t += fl.realTime ? rdt : wdt;
+        fl.t += !fl.realTime ? wdt : fl.target == T_PILE ? rdt * clearPace_ : rdt;
         // a cube coming back takes the lowest free place of its heap (cubes were taken meanwhile): no cube left
         // hanging over a gap
         if (fl.target == T_PILE && fl.a >= 0 && fl.a < (int)piles_.size() && fl.t < fl.delay + 0.5f * fl.dur) {

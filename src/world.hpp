@@ -276,6 +276,10 @@ public:
     virtual bool splittableScene() const { return false; }
     void setSceneSplit(int n) { sceneSplit_ = std::clamp(n, 1, 6); }
     int sceneSplit() const { return sceneSplit_; }
+    // The host, at each frame: how much faster than usual a cleared row's blocks leave (Game::clearPace; 1: OPTIONS >
+    // HANDLING's usual pause after a line). With a short one the stack is down at once, and the next piece in play: what
+    // stands over it (the blocks melting, breaking, sliding out) runs by dt * clearPace_.
+    void setClearPace(float k) { clearPace_ = k; }
     // The host, before setSong: the lines this world's scene takes from now on (sceneLinesFor). A new target
     // (the next song in the same world) applies from the lines played so far: what grew stays where it is.
     void setSceneLines(float lines) { pendingScene_ = std::max(1.f, lines); }
@@ -283,6 +287,7 @@ public:
 protected:
     int width_ = 1, height_ = 1;
     int sceneSplit_ = 1;
+    float clearPace_ = 1.f;
     bool splitAt_ = false;
     float sceneScale_ = 1.f, sceneAt_ = 1.f; // (see scalableScene; sceneAt_: the share the scene's buffers were made at)
     // A scene's height in pixels at its share of the resolution (resize(), recording that share), and whether render()

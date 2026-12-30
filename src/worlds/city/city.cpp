@@ -356,7 +356,7 @@ void CityWorld::onEvent(const GameEvent& ev, const Game&) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             row[c.y] = true;
             // its lights go out from the middle to the corners
-            lit_[c.y][c.x].hold = 0.05f + 0.022f * std::fabs(c.x - 4.5f);
+            lit_[c.y][c.x].hold = (0.05f + 0.022f * std::fabs(c.x - 4.5f)) / clearPace_;
         }
         int n = 0;
         for (int y = 0; y < Game::H; y++)

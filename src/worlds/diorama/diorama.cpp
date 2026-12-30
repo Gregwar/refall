@@ -1311,12 +1311,13 @@ void DioramaWorld::simulate(const Game& game, const MusicState& music, float dt)
     // Tumbling blocks.
     for (size_t i = 0; i < bodies_.size();) {
         Body& b = bodies_[i];
-        if (b.delay > 0.f) { b.delay -= dt; i++; continue; }
-        b.life -= dt;
+        if (b.delay > 0.f) { b.delay -= dt * clearPace_; i++; continue; }
+        const float cdt = dt * clearPace_;
+        b.life -= cdt;
         if (!b.wet) {
-            b.vel.y -= 24.f * dt;
-            b.pos += b.vel * dt;
-            b.angle += b.spin * dt;
+            b.vel.y -= 24.f * cdt;
+            b.pos += b.vel * cdt;
+            b.angle += b.spin * cdt;
             // Ground: the plinth, then the island's top.
             float ground = -1e9f;
             const float qx = (b.pos.x - ISLAND_X) / ISLAND_RX, qz = (b.pos.z - ISLAND_Z) / ISLAND_RZ;
@@ -1340,9 +1341,9 @@ void DioramaWorld::simulate(const Game& game, const MusicState& music, float dt)
                 if (rng_.chance(0.4f)) spawnDust(b.pos + vec3(0, -0.4f, 0), vec3(0, 0.3f, 0), 1, 0.6f);
             }
             if (b.vel.y == 0.f && b.pos.y - low <= ground + 0.01f && !plinth) {
-                b.vel.x *= std::exp(-1.5f * dt);
-                b.vel.z *= std::exp(-1.5f * dt);
-                b.spin *= std::exp(-3.f * dt);
+                b.vel.x *= std::exp(-1.5f * cdt);
+                b.vel.z *= std::exp(-1.5f * cdt);
+                b.spin *= std::exp(-3.f * cdt);
                 b.life = std::min(b.life, 1.6f);
             }
             if (b.pos.y < WATER_Y + 0.2f) {
@@ -1351,11 +1352,11 @@ void DioramaWorld::simulate(const Game& game, const MusicState& music, float dt)
                 b.vel = b.vel * 0.2f;
             }
         } else {
-            b.vel.y = approach(b.vel.y, -1.4f, 3.f, dt);
-            b.vel.x *= std::exp(-2.f * dt);
-            b.vel.z *= std::exp(-2.f * dt);
-            b.pos += b.vel * dt;
-            b.angle += b.spin * 0.3f * dt;
+            b.vel.y = approach(b.vel.y, -1.4f, 3.f, cdt);
+            b.vel.x *= std::exp(-2.f * cdt);
+            b.vel.z *= std::exp(-2.f * cdt);
+            b.pos += b.vel * cdt;
+            b.angle += b.spin * 0.3f * cdt;
         }
         if (b.life < b.shrink) b.scale = std::max(0.f, b.life / b.shrink);
         if (b.life <= 0.f || b.pos.y < WATER_Y - 3.f) { b = bodies_.back(); bodies_.pop_back(); continue; }

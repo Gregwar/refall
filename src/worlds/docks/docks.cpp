@@ -1137,7 +1137,7 @@ void DocksWorld::render(const Frame& f, GLuint fbo) {
 
     // ---- The cleared containers on their way.
     for (Flight& fl : flights_) {
-        fl.t += fl.kind == 1 || fl.t < LIFT_T + fl.delay ? dt : wdt;
+        fl.t += fl.kind == 1 || fl.t < LIFT_T + fl.delay ? dt * clearPace_ : wdt;
         const float tt = fl.t - fl.delay;
         if (tt <= 0.f) { fl.cur = fl.p0; continue; }
         if (tt >= LIFT_T && fl.kind == 1) {

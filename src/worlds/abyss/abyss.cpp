@@ -450,7 +450,7 @@ void AbyssWorld::simulate(float dt, float wdt) {
                   sparks_.end());
     if (sparks_.size() > 1800) sparks_.erase(sparks_.begin(), sparks_.begin() + (sparks_.size() - 1800));
     for (Dying& d : dying_) {
-        d.t += dt;
+        d.t += dt * clearPace_;
         if (d.sink) {
             d.vy -= 0.55f * dt;
             d.vy *= std::exp(-0.4f * dt);

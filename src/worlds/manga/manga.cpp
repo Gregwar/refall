@@ -487,7 +487,7 @@ void MangaWorld::render(const Frame& f, GLuint fbo) {
         for (int i = 0; i < N; i++) cur_[i] = lerp(cur_[i], tgt_[i], k);
         duo_ += (duoTo_ - duo_) * k;
     }
-    for (Gone& g : gone_) g.t += dt;
+    for (Gone& g : gone_) g.t += dt * clearPace_;
     gone_.erase(std::remove_if(gone_.begin(), gone_.end(), [](const Gone& g) { return g.t >= (g.kind ? 0.75f : GONE_S); }), gone_.end());
 
     // ---- The page to be on: the drop's in time, else another when a chorus comes or goes.

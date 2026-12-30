@@ -382,7 +382,7 @@ void PrismWorld::render(const Frame& f, GLuint fbo) {
         lv_ = approach(lv_, (float)level_, 1.1f, dt);
         flare_ = approach(flare_, 0.f, 1.1f, dt);
         left_.z = std::max(0.f, left_.z * std::exp(-dt * 6.5f) - dt * 0.12f);
-        for (Gone& o : gone_) { if (o.delay > 0.f) o.delay -= dt; else o.t += dt; }
+        for (Gone& o : gone_) { if (o.delay > 0.f) o.delay -= dt * clearPace_; else o.t += dt * clearPace_; }
         gone_.erase(std::remove_if(gone_.begin(), gone_.end(), [](const Gone& o) { return o.t > o.life; }), gone_.end());
         drop_.update(music.hasSong ? music.inDrop : inDrop_, music.hasSong ? music.beat : (double)time_ * 2.0, spb, dt, music.hasSong ? music.toDrop : -1.f);
     }

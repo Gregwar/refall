@@ -1653,7 +1653,7 @@ void NotepadWorld::render(const Frame& f, GLuint fbo) {
         kick_ = std::max(approach(kick_, 0.f, 4.f, dt), music.kick);
         slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 3.f, dt);
         dropHeld_ = std::max(0.f, dropHeld_ - dt);
-        for (Dying& d : dying_) d.t += dt; // real time, even in slow motion
+        for (Dying& d : dying_) d.t += dt * clearPace_; // real time, even in slow motion
         dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](const Dying& d) { return d.t > d.dur + 0.2f; }), dying_.end());
         transients_.erase(std::remove_if(transients_.begin(), transients_.end(),
                                          [&](const Transient& t) { return clock_ > t.until + 0.5f; }), transients_.end());

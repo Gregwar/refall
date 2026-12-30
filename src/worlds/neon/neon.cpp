@@ -1029,7 +1029,7 @@ void NeonWorld::render(const Frame& f, GLuint fbo) {
         w.p = vec2{w.p0.x * k0 + c1.x * k1 + c2.x * k2 + w.target.x * k3, w.p0.y * k0 + c1.y * k1 + c2.y * k2 + w.target.y * k3};
     }
     wisps_.erase(std::remove_if(wisps_.begin(), wisps_.end(), [](const Wisp& w) { return w.t > w.delay + w.life; }), wisps_.end());
-    for (Lift& l : lifts_) l.t += dt;
+    for (Lift& l : lifts_) l.t += dt * clearPace_;
     lifts_.erase(std::remove_if(lifts_.begin(), lifts_.end(), [](const Lift& l) { return l.t > LIFT_T; }), lifts_.end());
 
     // ---- Instances.

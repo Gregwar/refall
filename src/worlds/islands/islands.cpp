@@ -2102,7 +2102,7 @@ void IslandsWorld::render(const Frame& f, GLuint fbo) {
                         return dx * dx + dz * dz > 6000.f * 6000.f || lights_ < 0.05f;
                     }),
                     lanterns_.end());
-    for (ClearCell& c : clearing_) c.t += dt;
+    for (ClearCell& c : clearing_) c.t += dt * clearPace_;
     clearing_.erase(std::remove_if(clearing_.begin(), clearing_.end(), [](const ClearCell& c) { return c.t > c.delay + 0.34f; }), clearing_.end());
     for (Grain& d : grains_) d.t += dt;
     grains_.erase(std::remove_if(grains_.begin(), grains_.end(), [](const Grain& d) { return d.t > d.life; }), grains_.end());

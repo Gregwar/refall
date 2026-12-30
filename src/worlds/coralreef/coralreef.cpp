@@ -1991,12 +1991,13 @@ void CoralReefWorld::render(const Frame& f, GLuint fbo) {
         }
     }
     seeds_.erase(std::remove_if(seeds_.begin(), seeds_.end(), [](const Seed& s) { return s.age >= s.life; }), seeds_.end());
-    for (auto& fd : fading_) fd.t += dt;
+    for (auto& fd : fading_) fd.t += dt * clearPace_;
     for (Chunk& ch : chunks_) { // (water: a drag on the sideways kick, a heavy sinking)
-        ch.age += dt;
-        const float drag = std::exp(-3.2f * dt);
-        ch.v = vec2{ch.v.x * drag, ch.v.y * std::exp(-0.8f * dt) - 20.f * dt};
-        ch.p = vec2{ch.p.x + ch.v.x * dt, ch.p.y + ch.v.y * dt};
+        const float cdt = dt * clearPace_;
+        ch.age += cdt;
+        const float drag = std::exp(-3.2f * cdt);
+        ch.v = vec2{ch.v.x * drag, ch.v.y * std::exp(-0.8f * cdt) - 20.f * cdt};
+        ch.p = vec2{ch.p.x + ch.v.x * cdt, ch.p.y + ch.v.y * cdt};
     }
     chunks_.erase(std::remove_if(chunks_.begin(), chunks_.end(), [](const Chunk& c) { return c.age > c.life; }), chunks_.end());
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > CLEAR_T; }), fading_.end());

@@ -973,7 +973,7 @@ void HeatWorld::render(const Frame& f, GLuint fbo) {
         for (auto& b : blobs_) b.temp = approach(b.temp, target * (overT_ >= 0.f ? 0.3f : 1.f), 0.5f, wdt);
     }
     for (auto& fd : fading_)
-        if (fd.t > -50.f) fd.t += dt; // a clear runs in real time, even in slow motion
+        if (fd.t > -50.f) fd.t += dt * clearPace_; // a clear runs in real time, even in slow motion
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > 0.4f; }), fading_.end());
 
     // ---- The heat.

@@ -896,11 +896,11 @@ void ShadowWorld::render(const Frame& f, GLuint fbo) {
     const vec3 light2 = lin(V.light2) * 0.5f * intensity;
 
     // ---- The clears: lifted blocks, shrinking shadows (at the real speed, even in slow motion).
-    for (auto& s : shrinks_) s.t += dt;
+    for (auto& s : shrinks_) s.t += dt * clearPace_;
     shrinks_.erase(std::remove_if(shrinks_.begin(), shrinks_.end(), [](const Shrink& s) { return s.t > 0.5f; }), shrinks_.end());
     std::vector<float> fly, flyR, flyS;
     for (auto& fl : flights_) {
-        fl.t += dt;
+        fl.t += dt * clearPace_;
         if (fl.t >= fl.dur) { pile_[fl.dest] = std::min(fl.dest >= 7 ? BOX_MAX : TRAY_MAX, pile_[fl.dest] + 1); reserved_[fl.dest]--; fl.type = -1; }
     }
     flights_.erase(std::remove_if(flights_.begin(), flights_.end(), [](const Flight& fl) { return fl.type < 0; }), flights_.end());

@@ -1095,7 +1095,7 @@ void RuinsWorld::render(const Frame& f, GLuint fbo) {
     stepBits(chips_, 13.f, 0.3f);
     stepBits(dust_, -0.2f, 1.2f);
     stepBits(puffs_, 0.f, 2.5f);
-    for (Crumble& c : crumbling_) c.t += dt;
+    for (Crumble& c : crumbling_) c.t += dt * clearPace_;
     crumbling_.erase(std::remove_if(crumbling_.begin(), crumbling_.end(), [](const Crumble& c) { return c.t > CLEAR_T; }), crumbling_.end());
 
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount));

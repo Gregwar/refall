@@ -775,7 +775,7 @@ void FractalWorld::render(const Frame& f, GLuint fbo) {
     // (not in the teardown: the camera pulls back out; a drop running at the song's end is let go)
     const bool inDrop = music.inDrop && overT_ < 0.f && f.teardown <= 0.f;
 
-    for (Pop& p : pops_) p.t += dt;
+    for (Pop& p : pops_) p.t += dt * clearPace_;
     pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.t > CLEAR_T; }), pops_.end());
 
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);

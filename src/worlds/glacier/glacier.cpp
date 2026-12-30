@@ -648,7 +648,7 @@ void GlacierWorld::render(const Frame& f, GLuint fbo) {
         if (d.p.y < level) { if (share < 0.05f) ring(d.p.x, d.p.z, 0.45f); d.p.y = -99.f; }
     }
     drops_.erase(std::remove_if(drops_.begin(), drops_.end(), [](const Drop& d) { return d.p.y < -50.f; }), drops_.end());
-    for (Melting& m : melting_) m.t += dt;
+    for (Melting& m : melting_) m.t += dt * clearPace_;
     melting_.erase(std::remove_if(melting_.begin(), melting_.end(), [](const Melting& m) { return m.t > MELT_T; }), melting_.end());
 
     const float bridge = smoothstepf(0.f, 1.f, saturate(bridge_.amount)), worldA = smoothstepf(0.f, 0.7f, bridge);

@@ -699,7 +699,7 @@ void LimboWorld::render(const Frame& f, GLuint fbo) {
         b.flap += wdt * (9.f + b.size * 8.f);
     }
     flock_.erase(std::remove_if(flock_.begin(), flock_.end(), [](const Bird& b) { return b.t > 14.f; }), flock_.end());
-    for (Fading& l : fading_) l.t += dt;
+    for (Fading& l : fading_) l.t += dt * clearPace_;
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& l) { return l.t > l.delay + (l.delay > 0.f ? 0.95f : 0.45f); }), fading_.end());
 
     cells_.clear();

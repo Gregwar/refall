@@ -1018,7 +1018,7 @@ void BlueprintWorld::render(const Frame& f, GLuint fbo) {
     }
     for (auto& l : lockFx_) l.t += dt;
     lockFx_.erase(std::remove_if(lockFx_.begin(), lockFx_.end(), [](const LockFx& l) { return l.t > 0.5f; }), lockFx_.end());
-    for (auto& fd : fading_) fd.t += dt; // a clear runs in real time, even in slow motion
+    for (auto& fd : fading_) fd.t += dt * clearPace_; // a clear runs in real time, even in slow motion
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > 0.36f; }), fading_.end());
     revT_ += dt;
     cloudT_ += dt;

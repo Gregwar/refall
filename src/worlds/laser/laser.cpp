@@ -805,10 +805,10 @@ void LaserWorld::simulate(const Game& game, const MusicState& music, float dt, f
     // effects at the real speed (a line clear must not linger in slow motion)
     for (auto& s : sparkFx_) s.t += dt;
     sparkFx_.erase(std::remove_if(sparkFx_.begin(), sparkFx_.end(), [](const SparkFx& s) { return s.t > s.life; }), sparkFx_.end());
-    for (auto& d : dying_) d.t += dt;
+    for (auto& d : dying_) d.t += dt * clearPace_;
     dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](const Dying& d) { return d.t > d.delay + (d.over ? 9.f : 0.45f); }),
                  dying_.end());
-    for (auto& d : dyingCones_) d.t += dt;
+    for (auto& d : dyingCones_) d.t += dt * clearPace_;
     dyingCones_.erase(std::remove_if(dyingCones_.begin(), dyingCones_.end(),
                                      [](const DyingCone& d) { return d.t > d.delay + 0.75f; }),
                       dyingCones_.end());

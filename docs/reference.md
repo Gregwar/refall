@@ -224,7 +224,7 @@ missing from it still works with a generic layout.
 
 **OPTIONS > HANDLING** (`src/handling.hpp`, `src/menuhandling.cpp`; the main menu only, not the pause menu) says how held keys
 repeat, for the keyboard, the gamepad (D-pad and stick) and the web's touch pad, in every mode, at once. **RESET TO** has two
-buttons that set them all: DEFAULT, the game's own, to the frame what it always did, and FAST (ARR 0, SDF INSTANT, DAS 100 ms, DCD 0). Left / right changes a value, faster as it is held:
+buttons that set them all: DEFAULT, the game's own, to the frame what it always did, and FAST (ARR 0, SDF INSTANT, DAS 100 ms, DCD 0, LCD 0). Left / right changes a value, faster as it is held:
 
 | | | Default | Range |
 |---|---|---|---|
@@ -232,6 +232,12 @@ buttons that set them all: DEFAULT, the game's own, to the frame what it always 
 | **SDF** | the soft drop: 30 rows a second whatever the fall, on top of it, or so many times the fall's speed, or INSTANT: to the floor at once, not locked | 30 rows/s | x5 to x40, INSTANT |
 | **DAS** | how long left or right is held before it repeats | 150 ms | 30 to 400, by 5 |
 | **DCD** | how long a direction already repeating waits when a piece appears (after a drop or a hold) or is turned; one just pressed never waits | 0 ms | 0 to 200, by 5 |
+| **LCD** | the pause after a line: from a clear to the next piece; 0: at once | 500 ms | 0 to 500, by 20 |
+
+LCD only moves the next piece's time (`Game::setClearDelay`): the board is compacted at once whatever it is, the same moves give the
+same board. The stack is seen coming down in the same way, faster with a shorter pause (a tenth of a second at the least), and is
+pushed down by a piece that gets there first; the cleared blocks leave faster too (`World::clearPace_`, up to 3.3 times).
+`REFALL_TEST_LCD=N` sets it in clips and shots, that don't read the kept options.
 
 **TRY IT** plays in the small well beside them with the values as they stand (Esc or B leaves it); on a phone it has the
 screen to itself (the corner's button or the arrow leaves it). A step is due at a time of its own, not at a count of frames, and taken by the first frame past it.

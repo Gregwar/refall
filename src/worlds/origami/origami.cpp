@@ -723,7 +723,7 @@ void OrigamiWorld::updateCranes(const MusicState& m, float dt, float wdt, bool p
     }
     for (Crane& c : cranes_) {
         const vec2 was = c.at;
-        c.age += c.age < FOLDS[6] ? (paused ? 0.f : dt) : wdt;
+        c.age += c.age < FOLDS[6] ? (paused ? 0.f : c.age < SLIDE ? dt * clearPace_ : dt) : wdt;
         c.wing += wdt;
         float yawTo = c.yaw, rollTo = 0.f;
         if (c.leaving) {

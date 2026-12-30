@@ -561,7 +561,7 @@ void SkyOceanWorld::render(const Frame& f, GLuint fbo) {
     down_ = f.teardown;
     fade_ = f.fade;
     stage(f, f.paused ? 0.f : dt, wdt);
-    for (Fading& x : fading_) x.t += dt;
+    for (Fading& x : fading_) x.t += dt * clearPace_;
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > CLEAR_T; }), fading_.end());
     {
         // the game's colors, easing to a new song's

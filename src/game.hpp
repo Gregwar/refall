@@ -61,8 +61,8 @@ public:
     // compacted at once whatever it is; the stack is seen coming down in the same way, only faster with a shorter one.
     static constexpr int CLEAR_DELAY = 500;
     void setClearDelay(int ms) { clearDelay_ = std::clamp(ms, 0, CLEAR_DELAY); }
-    // How long the stack takes to come down after a clear, to the usual (1): what a world times on it goes by.
-    float clearTime() const { return std::max(CLEAR_LEAST, (float)clearDelay_ / (float)CLEAR_DELAY); }
+    // How much faster than usual a cleared row's blocks go (World::clearPace_): they stand over the stack come down.
+    float clearPace() const { return 1.f / std::max(0.3f, (float)clearDelay_ / (float)CLEAR_DELAY); }
     // The fall as gravity runs it this frame, for the drawn piece: how far toward its next row the piece has got (0..1)
     // and the rows per second it falls at (0: no steady fall, the drawn piece slides after each step).
     void setFallGlide(float frac, float rowsPerSec) { fallFrac_ = frac; fallSpeed_ = rowsPerSec; }
@@ -235,6 +235,7 @@ private:
     void onMoved();
     bool tryPlace(const Piece& p);
     void pressRows();
+    float clearTime() const { return std::max(CLEAR_LEAST, (float)clearDelay_ / (float)CLEAR_DELAY); } // (how long the stack takes to come down, to the usual)
 
     Cell board_[H][W];
     Piece cur_;

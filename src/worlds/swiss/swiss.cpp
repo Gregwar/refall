@@ -627,7 +627,7 @@ void SwissWorld::render(const Frame& f, GLuint fbo) {
         moveTrain(music, overT_ < 0.f, wdt, sdt);
         moveCamera(music, wdt, sdt);
     }
-    for (Wipe& w : wipes_) w.t += dt;
+    for (Wipe& w : wipes_) w.t += dt * clearPace_;
     wipes_.erase(std::remove_if(wipes_.begin(), wipes_.end(), [](const Wipe& w) { return w.t > w.delay + WIPE_S; }), wipes_.end());
 
     drawCountry(fbo);

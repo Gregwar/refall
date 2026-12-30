@@ -1073,7 +1073,7 @@ void TopographyWorld::render(const Frame& f, GLuint fbo) {
     }
     tint_ = approach(tint_, 0.1f, 1.2f, dt);
     pond_ = approach(pond_, overT_ < 0.f ? 1.f : 0.f, 0.25f, dt); // the hollows fill slowly
-    for (auto& fd : fading_) fd.t += dt; // a clear runs in real time, even in slow motion
+    for (auto& fd : fading_) fd.t += dt * clearPace_; // a clear runs in real time, even in slow motion
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > 0.4f; }), fading_.end());
 
     updateTerrain(game, f.paused ? 0.f : dt, wdt, f.bare);

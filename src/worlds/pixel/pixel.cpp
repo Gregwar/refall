@@ -337,7 +337,7 @@ void PixelWorld::simulate(const Game& g, const MusicState& m, float dt, float wd
     // Cleared cells: lit for two frames, then they crumble softly into a few of their pixels.
     for (size_t i = 0; i < dying_.size();) {
         Dying& d = dying_[i];
-        d.age += wdt;
+        d.age += wdt * clearPace_;
         if (!d.burst && d.age >= 0.1f) {
             d.burst = true;
             const float cx = (float)(bx0_ + 5 * CELL), px0 = (float)(bx0_ + d.x * CELL), py0 = (float)(by0_ + (d.y - Game::HIDDEN) * CELL);
@@ -371,12 +371,13 @@ void PixelWorld::simulate(const Game& g, const MusicState& m, float dt, float wd
     }
     for (size_t i = 0; i < px_.size();) {
         Px& p = px_[i];
-        p.age += wdt;
+        const float pdt = p.kind == PX_DEBRIS ? wdt * clearPace_ : wdt;
+        p.age += pdt;
         if (p.age > p.life || p.y > H_ + 4 || p.x < -4 || p.x > W_ + 4) { px_[i] = px_.back(); px_.pop_back(); continue; }
-        p.vy += p.grav * wdt;
-        if (p.kind == PX_STAR || p.kind == PX_SPARK) { p.vx *= std::exp(-1.2f * wdt); p.vy *= std::exp(-0.6f * wdt); }
-        p.x += p.vx * wdt;
-        p.y += p.vy * wdt;
+        p.vy += p.grav * pdt;
+        if (p.kind == PX_STAR || p.kind == PX_SPARK) { p.vx *= std::exp(-1.2f * pdt); p.vy *= std::exp(-0.6f * pdt); }
+        p.x += p.vx * pdt;
+        p.y += p.vy * pdt;
         i++;
     }
     // Game over: grains come loose, fall, a few settle in a pile that sinks away.

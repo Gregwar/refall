@@ -296,7 +296,7 @@ void VectorWorld::onEvent(const GameEvent& ev, const Game&) {
 
 void VectorWorld::folds(float dt, bool draw) {
     for (auto& f : folds_) {
-        f.t += dt;
+        f.t += dt * clearPace_;
         const float u = saturate((f.t - f.delay) / 0.2f);
         if (u >= 1.f || !draw) continue;
         const float sy = std::max(0.07f, 1.f - 1.6f * u), sx = 1.f - smoothstepf(0.45f, 1.f, u);

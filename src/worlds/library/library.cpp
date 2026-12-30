@@ -1284,7 +1284,7 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
 
     // ---- A cleared row: its stacks swell and dissolve into light where they stand.
     for (auto it = fx_.begin(); it != fx_.end();) {
-        it->t += dt;
+        it->t += dt * clearPace_;
         if (it->t > FX_T) { it = fx_.erase(it); continue; }
         if (!f.bare && it->t > 0.f) {
             // shrinking away into the well, as its books grow behind it, off to the shelves

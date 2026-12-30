@@ -975,14 +975,15 @@ void BrutalistWorld::render(const Frame& f, GLuint fbo) {
     // ---- The cleared blocks leaving, the stack falling at game over.
     for (Flight& fl : flights_) {
         if (fl.kind == 0) {
-            fl.t += dt;
+            const float cdt = dt * clearPace_;
+            fl.t += cdt;
             const float tt = fl.t - fl.delay;
             if (tt <= 0.f) continue;
             // popped out of the slot, tumbling down onto the sill or the plaza, bouncing, then shrinking away
             const float rest = (fl.cur.z < 1.3f && std::fabs(fl.cur.x) < X_PIER ? Y_SILL : Y_G) + CELL_H * 0.7f;
             if (fl.cur.y > rest || fl.vel.y > 0.f) {
-                fl.vel.y -= 24.f * dt;
-                fl.cur = fl.cur + fl.vel * dt;
+                fl.vel.y -= 24.f * cdt;
+                fl.cur = fl.cur + fl.vel * cdt;
                 if (fl.cur.y <= rest) {
                     fl.cur.y = rest;
                     if (fl.vel.y < -4.f) puff(fl.cur + vec3(0.f, -CELL_H * 0.5f, 0.f), 3, 1.f, 0.7f, 0.8f);
@@ -992,14 +993,14 @@ void BrutalistWorld::render(const Frame& f, GLuint fbo) {
                 }
             } else {
                 // sliding to a stop, then gone
-                fl.vel = fl.vel * std::exp(-4.f * dt);
-                fl.cur = fl.cur + vec3(fl.vel.x, 0.f, fl.vel.z) * dt;
-                fl.spinK *= std::exp(-6.f * dt);
-                fl.rest = fl.rest < 0.f ? 0.f : fl.rest + dt;
+                fl.vel = fl.vel * std::exp(-4.f * cdt);
+                fl.cur = fl.cur + vec3(fl.vel.x, 0.f, fl.vel.z) * cdt;
+                fl.spinK *= std::exp(-6.f * cdt);
+                fl.rest = fl.rest < 0.f ? 0.f : fl.rest + cdt;
             }
-            fl.ang += dt * fl.spinK;
+            fl.ang += cdt * fl.spinK;
             if (fl.rest > 0.6f) fl.scale = std::max(0.f, 1.f - (fl.rest - 0.6f) / 0.45f);
-            if (tt > 4.f) fl.scale = std::max(0.f, fl.scale - dt * 3.f);
+            if (tt > 4.f) fl.scale = std::max(0.f, fl.scale - cdt * 3.f);
         } else {
             fl.t += dt;
             const float tt = fl.t - fl.delay;
