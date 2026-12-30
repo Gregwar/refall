@@ -202,6 +202,7 @@ private:
     ugl::Target post_;
     GLuint bonusProg_ = 0, veilProg_ = 0;
     float veilK_ = 0.f; // the pause menu's dark ground
+    float underVeil() const { return 1.f - 0.7f * smoothstepf(0.f, 1.f, veilK_); } // what it leaves of the HUD, drawn over it
     void pauseVeil();
     float bonusK_ = 0.f;
     void bonusLook(const Game& game, double time);

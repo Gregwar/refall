@@ -221,8 +221,8 @@ Controllers are recognised through the bundled [SDL_GameControllerDB](https://gi
 missing from it still works with a generic layout.
 
 **OPTIONS > HANDLING** (`src/handling.hpp`, `src/menuhandling.cpp`; the main menu only, not the pause menu) says how held keys
-repeat, for the keyboard, the gamepad (D-pad and stick) and the web's touch pad, in every mode, at once. **PRESET** sets them all: DEFAULT, the game's
-own, to the frame what it always did, or FAST (ARR 0, SDF INSTANT, DAS 100 ms, DCD 0); neither is lit once a value is changed (CUSTOM). Left / right changes a value, faster as it is held:
+repeat, for the keyboard, the gamepad (D-pad and stick) and the web's touch pad, in every mode, at once. **RESET TO** has two
+buttons that set them all: DEFAULT, the game's own, to the frame what it always did, and FAST (ARR 0, SDF INSTANT, DAS 100 ms, DCD 0). Left / right changes a value, faster as it is held:
 
 | | | Default | Range |
 |---|---|---|---|

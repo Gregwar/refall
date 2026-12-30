@@ -73,7 +73,7 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
     }
     if (s == GAMEPAD && message.empty()) padSel_ = 0;
     if (s == GRAPHICS && message.empty()) gfxSel_ = 0;
-    if (s == HANDLING && message.empty()) { hdSel_ = HD_PRESET; trying_ = false; emptyTry(); }
+    if (s == HANDLING && message.empty()) { hdSel_ = hdTo_ = 0; trying_ = false; emptyTry(); }
     if (s == VOYAGES) {
         editing_ = false;
         vStep_ = 0;
@@ -420,7 +420,7 @@ Action Menu::tap(float x, float y) {
     case T_WORLD: return aimedAt_ == worldSel_ ? A_UI_OK : A_COUNT; // (once to choose it, again to switch it)
     case T_DIFFICULTY: return aimedAt_ == diff_ ? A_UI_ALT : A_COUNT; // (the one chosen: the next)
     case T_SLOT: return slots_ && aimedAt_ != slots_->active() ? A_UI_OK : A_COUNT;
-    case T_FREE: case T_PRESET: return A_COUNT; // (chosen, no more)
+    case T_FREE: return A_COUNT; // (chosen, no more)
     case T_LEVEL: return aimedAt_ == level_ && !look().wide() ? A_UI_OK : A_COUNT; // (once to choose it, again to play)
     default: return A_UI_OK;
     }
@@ -458,7 +458,7 @@ void Menu::applyAim() {
     case T_CHOICE: if (leaveT_ < 0.f) debSel_ = i; break;
     case T_WORLD: worldSel_ = i; break;
     case T_LESS: case T_MORE: hdSel_ = i; break;
-    case T_PRESET: hdSel_ = HD_PRESET; hd_ = i ? Handling::fast() : Handling{}; break;
+    case T_PRESET: hdSel_ = HD_RESET; hdTo_ = i; break;
     default: break;
     }
 }

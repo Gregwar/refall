@@ -11,7 +11,7 @@
 struct Handling {
     static constexpr int SDF_STEADY = 0, SDF_LEAST = 5, SDF_MOST = 40, SDF_INSTANT = 1000;
     int das = 150, arr = 33, dcd = 0, sdf = SDF_STEADY;
-    static Handling fast() { Handling h; h.das = 100; h.arr = 0; h.sdf = SDF_INSTANT; return h; } // (the page's second preset; the first: the defaults)
+    static Handling fast() { Handling h; h.das = 100; h.arr = 0; h.sdf = SDF_INSTANT; return h; } // (the page's RESET TO: these, or the defaults)
 
     enum Row { ARR, SDF, DAS, DCD, ROWS }; // (the page's order)
     struct Range { int least, most, step; };

@@ -313,12 +313,12 @@ float MenuLook::say(float x, float y, float h, const std::string& key, const std
     return w + text(REG, what, x + w, y + h * 0.27f, h * 0.76f, withA(WHITE, a), -1, 0.1f);
 }
 
-float MenuLook::button(float x, float y, const std::string& s, bool main, Menu::What what, float size, float pad) {
+float MenuLook::button(float x, float y, const std::string& s, bool main, Menu::What what, float size, float pad, int i) {
     const float h = 92, w = width(REG, s, size, 0.12f) + 2 * pad;
     if (main) rect(x, y - h * 0.5f, w, h, GOLD, h * 0.5f);
     else p.rrectLine(X(x), Y(y - h * 0.5f), w * k, h * k, h * 0.5f * k, 3 * k, tone(0xffffff, 0.75f), 1.f);
     text(main ? BOLD : REG, s, x + w * 0.5f + 2.4f, y + 0.35f * size, size, main ? NIGHT : WHITE, 0, 0.12f);
-    hit(x, y - h * 0.5f, w, h, what);
+    hit(x, y - h * 0.5f, w, h, what, i);
     return w;
 }
 

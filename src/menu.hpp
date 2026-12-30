@@ -368,11 +368,10 @@ private:
     int gfxSel_ = 0;
     // the handling's page: its four values (left / right, faster as it is held), then the small well played in (Esc or B
     // leaves it), then the defaults back
-    enum { HD_PRESET = Handling::ROWS, HD_TRY, HD_ITEMS }; // (after the values' own)
-    static constexpr int HD_SHOWN[HD_ITEMS] = {HD_PRESET, Handling::ARR, Handling::SDF, Handling::DAS, Handling::DCD, HD_TRY}; // from the top
-    int hdPreset() const { return hd_ == Handling{} ? 0 : hd_ == Handling::fast() ? 1 : -1; } // (-1: neither)
+    enum { HD_TRY = Handling::ROWS, HD_RESET, HD_ITEMS };
+    int hdTo_ = 0; // RESET TO's button: DEFAULT, FAST
     Handling hd_;
-    int hdSel_ = HD_PRESET;
+    int hdSel_ = 0;
     float hdHeld_ = 0;
     bool trying_ = false, tryCut_ = false;
     Game tryGame_;

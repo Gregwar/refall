@@ -139,7 +139,7 @@ private:
     void hit(float x, float y, float w, float h, Menu::What what, int i = 0) {
         if (live_ && touch()) m.targets_.push_back({X(x), Y(y), X(x + w), Y(y + h), what, i});
     }
-    float button(float x, float y, const std::string& s, bool main, Menu::What what, float size = 40, float pad = 46); // y: its middle; its width
+    float button(float x, float y, const std::string& s, bool main, Menu::What what, float size = 40, float pad = 46, int i = 0); // y: its middle; its width
     void back(float x, float y);
     std::string fit(F f, std::string s, float size, float track, float w);                // cut to a width
     std::string dots(F f, const std::string& s, float size, float track, float w);        // the same, with dots

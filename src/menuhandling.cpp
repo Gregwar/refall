@@ -31,12 +31,13 @@ void Menu::updateHandling(const Input& in, int dx, int dy, float dt) {
         if (tryGame_.over()) tryGame_.restart();
         return;
     }
-    int at = 0;
-    while (at < HD_ITEMS - 1 && HD_SHOWN[at] != hdSel_) at++;
-    hdSel_ = HD_SHOWN[(at + dy + HD_ITEMS * 8) % HD_ITEMS];
+    hdSel_ = (hdSel_ + dy + HD_ITEMS * 8) % HD_ITEMS;
     hdHeld_ = in.down(A_UI_LEFT) || in.down(A_UI_RIGHT) ? hdHeld_ + dt : 0.f;
     if (hdSel_ < Handling::ROWS) hd_.change((Handling::Row)hdSel_, dx, hdHeld_ > 1.1f || touch_ > 0.f);
-    else if (hdSel_ == HD_PRESET) { if (dx) hd_ = dx > 0 ? Handling::fast() : Handling{}; }
+    else if (hdSel_ == HD_RESET) { // (two buttons)
+        if (dx) hdTo_ = dx > 0;
+        if (ok) hd_ = hdTo_ ? Handling::fast() : Handling{};
+    }
     else if (ok) { // (into the well, empty)
         emptyTry();
         trying_ = true;
@@ -67,20 +68,6 @@ void MenuLook::handling(float a, float y0) {
         tryWell(cx - 5 * cell, top, cell);
         fade(a * (1.f - in));
         if (in > 0.98f) return;
-    }
-    { // the presets: the values' own, side by side; neither lit once a value is changed
-        const float on = ease(9950 + Menu::HD_PRESET, !m.trying_ && v.row == Menu::HD_PRESET ? 1.f : 0.f, 14.f), yb = y + 0.5f * low + 14;
-        card(x0, y, w, low, on);
-        float x = x0 + 44 + text(REG, "PRESET", x0 + 44, yb, 38, tone(0xffffff, lerpf(DIM, 1.f, on)), -1, 0.1f) + (pt ? 70.f : 110.f);
-        const char* const P[2] = {"DEFAULT", "FAST"};
-        for (int i = 0; i < 2; i++) {
-            const float s = ease(9980 + i, m.hdPreset() == i ? 1.f : 0.f, 14.f), tw = text(REG, P[i], x, yb, 42, tone(0xffffff, lerpf(DIM, 1.f, s)), -1, 0.08f);
-            rect(x, yb + 13, tw, 5, withA(mixc(tone(0xffffff), GOLD, on), s * lerpf(0.55f, 1.f, on)));
-            hit(x - 30, y, tw + 60, low, Menu::T_PRESET, i);
-            x += tw + 80;
-        }
-        if (m.hdPreset() < 0) text(REG, "CUSTOM", x0 + w - 44, yb, 28, tone(0xffffff, 0.75f), 1, 0.06f);
-        y += low + gap;
     }
     for (int r = 0; r < Handling::ROWS; r++) {
         const float on = ease(9950 + r, !m.trying_ && v.row == r ? 1.f : 0.f, 14.f), mid = y + 0.5f * tall, right = x0 + w - 44;
@@ -114,12 +101,20 @@ void MenuLook::handling(float a, float y0) {
         hit(x0, y, w, low, Menu::T_ROW, Menu::HD_TRY);
         y += low + gap;
     }
+    { // the values set at once: two buttons
+        const bool here = !m.trying_ && v.row == Menu::HD_RESET;
+        const float yb = y + 50;
+        float x = x0 + 44 + text(REG, "RESET TO", x0 + 44, yb + 14, 38, tone(0xffffff, here ? 1.f : DIM), -1, 0.1f) + 44;
+        for (int i = 0; i < 2; i++) x += button(x, yb, i ? "FAST" : "DEFAULT", here && !touch() && m.hdTo_ == i, Menu::T_PRESET, 36, 44, i) + 26;
+        y += 100 + gap;
+    }
     if (touch()) return;
     const float cell = pt ? std::min(26.f, (foot - 70.f - y) / 20.f) : 33.f;
     if (pt) tryWell(0.5f * (VW - 10 * cell), y + 14, cell);
     else tryWell(0.5f * (x0 + w + VW - 60) - 5 * cell, 0.5f * (VH - 20 * cell), cell);
     const char *okKey = v.pad ? "A" : "ENTER", *backKey = v.pad ? "B" : "ESC";
     if (m.trying_) say(x0, foot, 46, backKey, "BACK TO THE VALUES");
+    else if (v.row == Menu::HD_RESET) say(x0, foot, 46, okKey, "SET THEM ALL");
     else if (v.row == Menu::HD_TRY) say(x0, foot, 46, okKey, "PLAY IN THE WELL");
     else say(x0, foot, 46, "< >", "CHANGE");
 }

@@ -581,6 +581,7 @@ bool Renderer::labelInks(World& u, float x, float y, vec3& ink, vec3& acc) {
 }
 
 void Renderer::bonusRing(World& u, const Game& game, double time, float alpha) {
+    alpha *= underVeil();
     if (!ringProg_ || alpha <= 0.f || game.over() || !game.bonusAllowed()) return;
     const vec2 c = project(layout::GAUGE_CENTER), e = project(layout::GAUGE_CENTER + vec3(0.f, layout::GAUGE_R, 0.f));
     const float r = std::fabs(e.y - c.y);
@@ -1301,6 +1302,7 @@ void Renderer::letter(World& u, const std::vector<HudText>& hud, float weight, d
         text::Line l;
         style(u, h, l);
         l.alpha *= weight;
+        if (h.role != HUD_DIALOG) l.alpha *= underVeil(); // (the game's own lines: under the pause's veil, as the rest)
         if (night > 0.f) {
             // (the line chosen in the pause menu, in the accent, made light)
             vec3 to = white;
