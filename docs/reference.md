@@ -323,7 +323,7 @@ first drop in its world, stitched with crossfades (`--songs N`, `--before`, `--a
 (shots of the game in many worlds, cut on the song's bars, none shorter than `min_shot`; optional title cards on
 black, crossfades on the cuts), each showing a line clear (`--plan-only` prints the timeline, `-j N` records shots in
 parallel, cached between runs). It uses `refall --analysis OUT.json` (the song's beats, structure and scene
-levels as JSON), the test hook `REFALL_CLIP_FILL=1` (a clip's warm-up starts on a filled board) and the
+levels as JSON), the test hook `REFALL_CLIP_FILL=1` (a clip's warm-up starts on a filled board; `REFALL_TEST_BOT=expert`: played as an expert does, moving while the pieces fall; `REFALL_TEST_FALL_LOG=FILE`: the fall, in rows a second) and the
 `[clip] clear N at T` lines a clip prints.
 
 Test hook for the menus and Voyage: `REFALL_TEST_PLAY=1` runs the game as when played (title screen, breaks, game

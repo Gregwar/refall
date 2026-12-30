@@ -295,6 +295,7 @@ private:
     void handleEvents();
     void updateGravity(double songTime, float dt);
     void autoplay(float dt);
+    void expertPlay(float dt); // (REFALL_TEST_BOT=expert)
     void toggleFullscreen();
     std::vector<HudText> buildHud(float dt);
     void updateBreak(float dt, const std::vector<HudText>& hud);
@@ -1264,6 +1265,11 @@ void App::autoplay(float dt) {
     static const bool noBonus = std::getenv("REFALL_TEST_BONUS") && std::getenv("REFALL_TEST_BONUS")[0] == '0';
     if (game_.bonusReady() && !viewer_ && !noBonus) game_.activateBonus(); // (the viewer keeps the song unmuffled)
     if (!game_.hasPiece()) { planned_ = false; return; }
+    // Test hook: REFALL_TEST_BOT=expert plays as an expert does: a short look, then moves and turns while the piece falls; most
+    // pieces fall on their own, some are pushed down at the end, some dropped. The same run every time (from the piece's place).
+    // REFALL_TEST_FALL_LOG=FILE: the song's time, the row the piece is seen at, the fall (rows a second), how it goes down.
+    static const bool expertBot = std::getenv("REFALL_TEST_BOT") && std::string(std::getenv("REFALL_TEST_BOT")) == "expert";
+    if (expertBot) { expertPlay(dt); return; }
     // Recording a clip: a calm, human pace (a moment to think, unhurried moves, the piece falls visibly).
     // Test hook: REFALL_CLIP_PACE=K plays a clip K times faster (tools/demo.py speeds the trailer up toward its end).
     const bool calm = !opt_.clipPath.empty() || !opt_.runClip.empty();
@@ -1310,6 +1316,48 @@ void App::autoplay(float dt) {
     if (watchFall) return;
     game_.hardDrop();
     planned_ = false;
+}
+
+void App::expertPlay(float dt) {
+    enum { FALL, SOFT, HARD };
+    static int pieces = 0, way = FALL;
+    static float since = 0.f, rows = 0.f;
+    static FILE* log = std::getenv("REFALL_TEST_FALL_LOG") ? std::fopen(std::getenv("REFALL_TEST_FALL_LOG"), "w") : nullptr;
+    if (!planned_) {
+        planned_ = game_.planMove(planRot_, planX_);
+        if (!planned_) return;
+        const int kinds[10] = {FALL, FALL, SOFT, FALL, HARD, FALL, FALL, HARD, FALL, SOFT};
+        way = kinds[pieces++ % 10];
+        since = rows = 0.f;
+        botTimer_ = 0.09f + 0.02f * (pieces % 3);
+    }
+    since += dt;
+    const Piece& p = game_.piece();
+    if (log) {
+        std::fprintf(log, "%.4f %.4f %.3f %d %d %d\n", songTime_, game_.pieceVisualY(), fall_, way, pieces, game_.stackHeight());
+        std::fflush(log);
+    }
+    botTimer_ -= dt;
+    const bool there = p.rot == planRot_ && p.x == planX_;
+    if (!there) {
+        if (botTimer_ > 0.f) return;
+        botTimer_ = 0.055f;
+        // (a turn and a slide at once)
+        bool moved = false;
+        if (p.rot != planRot_) moved = game_.rotate(1);
+        if (p.x < planX_) moved |= game_.move(1);
+        else if (p.x > planX_) moved |= game_.move(-1);
+        if (!moved) planned_ = false;
+        return;
+    }
+    static float down = 0.f; // (at rest where it is wanted: set down, not left to its lock delay)
+    down = game_.grounded() ? down + dt : 0.f;
+    if ((way == HARD && since > 0.42f) || down > 0.06f) {
+        down = 0.f;
+        game_.hardDrop();
+        planned_ = false;
+    } else if (way == SOFT && since > 0.55f && !game_.grounded())
+        for (rows += 45.f * dt; rows >= 1.f; rows -= 1.f) game_.softDrop();
 }
 
 // The break's frame: how much of the game shows, the black, the bare HUD and the title card.
