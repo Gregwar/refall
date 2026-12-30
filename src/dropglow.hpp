@@ -61,8 +61,6 @@ public:
     // whose pale halo lies along the well: the light stands off it, softer and wider.
     void draw(int w, int h, const std::function<vec2(const vec3&)>& project, const WellEdge& e, const Ground& g,
               const vec2* piece, float alpha, float apart);
-    // --negative-well, a trial: the well itself, its blocks with it, in its negative from the hit to the drop's end.
-    void turnWell(int w, int h, const std::function<vec2(const vec3&)>& project, const WellEdge& e);
 
 private:
     // How far the light goes (0 .. 1), its strength at its foot and at its tip, the tip's own, the way ahead's.

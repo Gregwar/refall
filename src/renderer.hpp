@@ -9,7 +9,6 @@
 
 #include <glad/gl.h>
 
-#include "dropedge.hpp"
 #include "dropglow.hpp"
 #include "dropwaves.hpp"
 #include "wellshake.hpp"
@@ -88,20 +87,14 @@ public:
 
     // The drop's glow (dropglow.hpp): where the song is round its drops, every frame; dropglow::State{}: none.
     void setDropGlow(const dropglow::State& s) {
-        glow_.set(air_ ? dropglow::State{} : s);
-        edge_.set(air_ ? s : dropglow::State{});
+        glow_.set(s);
         waves_.set(s);
         shake_.set(s);
-    }
-    void setAirAnnounces(bool on) { // --air-announces
-        if (on && !air_) edge_.init();
-        air_ = on;
     }
     void setWellShake(int level, int beats) { // OPTIONS > WELL SHAKE (WellShake::Level), SHAKE ON BEAT
         shake_.setLevel(level);
         shake_.setBeats(beats);
     }
-    void setNegativeWell(bool on) { negativeWell_ = on; } // --negative-well
 
     // ---- A break between songs (the app's timeline): the game and its HUD fade away, leaving the world alone,
     // the frame fades to black, the host's title card shows the new song, and everything comes back in turn.
@@ -214,12 +207,6 @@ private:
     WellShake shake_; // the well knocked by its pieces, with all that, under the HUD's letters
     void shakeWell();
     bool pictureAtHand() const; // (smp_.tex: this frame's)
-    bool negativeWell_ = false;
-    // --air-announces: the streaks round the screen in the glow's place. `hud`, `boxes`: the lines there and where each is.
-    bool air_ = false;
-    dropedge::Edge edge_;
-    dropedge::Place edgePlace_;
-    void dropEdge(const Game& game, bool paused, const std::vector<HudText>& hud, const std::vector<vec4>& boxes, float amount);
     bool glowShows_ = false, glowPiece_ = false;
     dropglow::Ground glowGround_;
     vec2 glowCells_[4];
