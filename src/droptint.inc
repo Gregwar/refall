@@ -11,7 +11,7 @@
     {"CELESTIAL OCEAN:RED GIANT", {true, {1.00f, 0.60f, 0.20f}}},
     {"CELESTIAL OCEAN:ICE MOON", {true, {0.08f, 0.84f, 0.77f}}},
     {"CITY", {true, {1.00f, 0.69f, 0.24f}}},                                        // every window lit
-    {"CORAL REEF", {true, {1.00f, 0.48f, 0.40f}}},                                  // coral
+    {"CORAL REEF", {true, {1.00f, 0.54f, 0.45f}}},                                  // coral
     {"DIORAMA", {true, {0.12f, 0.78f, 0.73f}}},                                     // a turquoise glaze
     {"DOCKS", {true, {0.13f, 0.69f, 0.96f}}},
     {"FLUO", {true, {0.20f, 0.90f, 0.23f}}},                                        // a fluorescent green
@@ -34,7 +34,7 @@
     {"MANGA:NEWSPRINT", {true, {0.93f, 0.45f, 0.12f}}},
     {"MEGACITY", {true, {0.13f, 0.75f, 0.96f}}},                                    // its neon
     {"NEON", {true, {0.12f, 0.85f, 0.78f}}},
-    {"ORIGAMI:KAMI", {true, {0.36f, 0.50f, 1.00f}}},
+    {"ORIGAMI:KAMI", {true, {1.00f, 0.36f, 0.61f}, {1.00f, 0.71f, 0.23f}, DropTint::UP, 0.75f}}, // one sheet, folded: from pink to gold
     {"PINK VIBE", {true, {1.00f, 0.30f, 0.64f}}},
     {"PIXEL", {true, {1.00f, 0.35f, 0.53f}}},
     {"PIXEL:NEON CITY", {true, {0.12f, 0.84f, 0.77f}}},
@@ -46,7 +46,7 @@
     {"PRISM", {true, {0.07f, 0.74f, 0.96f}, {1.00f, 0.31f, 0.68f}, DropTint::ACROSS}}, // the light split
     {"RISOGRAPH:FLUO PINK & BLUE", {true, {0.98f, 0.36f, 0.65f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // one ink
     {"SHADOW", {true, {0.39f, 0.47f, 1.00f}, {1.00f, 0.35f, 0.65f}, DropTint::ACROSS, 0.00f}}, // two gels
-    {"SKY WHALE", {true, {1.00f, 0.45f, 0.68f}}},
+    {"SKY WHALE", {true, {1.00f, 0.53f, 0.74f}}},
     {"SMOKE:TUNGSTEN", {true, {0.71f, 0.38f, 1.00f}}},
     {"SUMI", {true, {0.35f, 0.49f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.00f}},     // an indigo ink, flooded
     {"SUMI:AIZOME & OCHRE", {true, {0.86f, 0.57f, 0.12f}, vec3(-1.f), DropTint::TINT, 0.00f}},
