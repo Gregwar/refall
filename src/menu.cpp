@@ -149,6 +149,8 @@ Menu::Place Menu::place() const {
     p.freeLevel = freeLevel();
     p.freeMode = freeMode_;
     p.oneWorld = one_;
+    p.oneVariant = oneVariant_;
+    for (const std::string& id : variantsOff_) p.variantsOff += (p.variantsOff.empty() ? "" : ",") + id;
     for (const std::string& id : worldsOff_) p.worldsOff += (p.worldsOff.empty() ? "" : ",") + id;
     const auto ch = plChoices();
     if (plSel_ < (int)ch.size()) p.playlist = ch[plSel_].url;
@@ -181,6 +183,13 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (p.freeLevel >= 1) setFreeLevel(p.freeLevel);
     if (p.freeMode >= 0 && p.freeMode < FREE_MODE_COUNT) freeMode_ = p.freeMode;
     if (!p.oneWorld.empty()) one_ = p.oneWorld;
+    oneVariant_ = p.oneVariant;
+    variantsOff_.clear();
+    for (size_t a = 0; a < p.variantsOff.size();) {
+        const size_t b = std::min(p.variantsOff.find(',', a), p.variantsOff.size());
+        if (b > a) variantsOff_.insert(p.variantsOff.substr(a, b - a));
+        a = b + 1;
+    }
     worldsOff_.clear();
     for (size_t a = 0; a < p.worldsOff.size();) {
         const size_t b = std::min(p.worldsOff.find(',', a), p.worldsOff.size());
@@ -213,6 +222,8 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "free-level") p.freeLevel = std::atoi(v.c_str());
         else if (k == "free-mode") p.freeMode = std::atoi(v.c_str());
         else if (k == "nonstop-world") p.oneWorld = v;
+        else if (k == "nonstop-variant") p.oneVariant = v;
+        else if (k == "free-variants-off") p.variantsOff = v;
         else if (k == "free-universes-off") p.worldsOff = v; // (the worlds' old name, kept in the file: older versions read it too)
         else if (k == "free-playlist") p.playlist = v;
         else if (k == "voyage") p.voyage = v;
@@ -243,10 +254,10 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     FILE* f = std::fopen(tmp.c_str(), "w");
     if (!f) return false;
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
-                    "free-difficulty\t%d\nfree-mode\t%d\nnonstop-world\t%s\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
+                    "free-difficulty\t%d\nfree-mode\t%d\nnonstop-world\t%s\nnonstop-variant\t%s\nfree-variants-off\t%s\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n"
                     "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nwell-shake\t%d\nshake-beats\t%d\nmenu-light\t%d\n",
-                 p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.oneWorld.empty() ? "vanilla" : p.oneWorld.c_str(), p.worldsOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
+                 p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.oneWorld.empty() ? "vanilla" : p.oneWorld.c_str(), p.oneVariant.c_str(), p.variantsOff.c_str(), p.worldsOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu,
                  p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.light > 0 ? 1 : 0);
     std::fclose(f);
@@ -270,6 +281,8 @@ void Menu::resetPlace() {
     freeMode_ = FREE_JOURNEY;
     worldsOff_.clear();
     one_ = "vanilla";
+    oneVariant_.clear();
+    variantsOff_.clear();
     worldSel_ = 0;
     plSel_ = 0; // (the chillout playlist, free play's default)
     voyageLevel_.clear();
@@ -335,7 +348,7 @@ Menu::Focus Menu::focus() {
         break;
     case GAMEPAD: f.row = padSel_; break;
     case FREE: f.step = editing_ ? 1 : diffIn_ ? 2 : 0; f.row = freeRow_; f.value = freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : freeRow_ == FR_PLAYLIST ? plSel_ : lvlSel_; break;
-    case WORLDS: f.col = worldSel_; f.value = worldsOnCount(); break;
+    case WORLDS: f.step = worldIn_ ? 1 : 0; f.col = worldSel_ + 1000 * (variantAt_ + 1); f.value = worldsOnCount() + 1000 * (int)variantsOff_.size(); break;
     case CAMPAIGN: f.col = level_; f.value = diff_; f.wide = look().wide(); break;
     case VOYAGES: f.step = vStep_; f.row = vStep_ == 2 ? vRow_ : vSel_; f.value = vShuffle_ ? 1 : 0; break;
     case DEBRIEF: f.step = leaveT_ >= 0.f ? 1 : 0; f.col = debSel_; break;
@@ -420,7 +433,7 @@ Action Menu::tap(float x, float y) {
     case T_WORLD: return aimedAt_ == worldSel_ ? A_UI_OK : A_COUNT; // (once to choose it, again to switch it)
     case T_DIFFICULTY: return aimedAt_ == diff_ ? A_UI_ALT : A_COUNT; // (the one chosen: the next)
     case T_SLOT: return slots_ && aimedAt_ != slots_->active() ? A_UI_OK : A_COUNT;
-    case T_FREE: return A_COUNT; // (chosen, no more)
+    case T_FREE: case T_VARIANT: return A_COUNT; // (chosen, no more)
     case T_LEVEL: return aimedAt_ == level_ && !look().wide() ? A_UI_OK : A_COUNT; // (once to choose it, again to play)
     default: return A_UI_OK;
     }
@@ -439,7 +452,7 @@ void Menu::applyAim() {
         else if (screen_ == HANDLING) hdSel_ = i;
         else if (screen_ == FREE) { freeRow_ = i; diffIn_ = false; }
         break;
-    case T_PLAY: if (screen_ == FREE) { freeRow_ = FR_MODE; diffIn_ = false; } break; // (OK on the worlds' row opens them)
+    case T_PLAY: aimed1_ = screen_ == WORLDS; if (aimed1_) worldIn_ = false; if (screen_ == FREE) { freeRow_ = FR_MODE; diffIn_ = false; } break; // (OK on the worlds' row opens them)
     case T_FREE:
         freeRow_ = i / 16;
         (freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : lvlSel_) = i % 16;
@@ -456,7 +469,8 @@ void Menu::applyAim() {
         level_ = i;
         break;
     case T_CHOICE: if (leaveT_ < 0.f) debSel_ = i; break;
-    case T_WORLD: worldSel_ = i; break;
+    case T_WORLD: worldSel_ = i; worldIn_ = false; aimed1_ = true; break;
+    case T_VARIANT: worldIn_ = false; switchVariant(worldSel_, i); break;
     case T_LESS: case T_MORE: hdSel_ = i; break;
     case T_PRESET: hdSel_ = HD_RESET; hdTo_ = i; break;
     default: break;

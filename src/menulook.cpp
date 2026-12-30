@@ -170,14 +170,18 @@ void MenuLook::fill(int w, int h) {
                 w.name = text::upper(e.name);
                 w.col = palette(worldCol(w.name));
                 w.face = ws[i].face;
-                for (const std::string& q : e.variants) w.variants += (w.variants.empty() ? "" : "   ") + q;
             }
             w.on = v.oneWorld ? (int)i == one : m.worldOn((int)i);
             if (w.on) { v.worldsOn++; alone = w.name; }
         }
         const std::string all = std::to_string(ws.size());
-        v.worldsState = v.worldsOn == (int)ws.size() ? "ALL " + all : v.worldsOn == 1 ? alone : std::to_string(v.worldsOn) + " OF " + all;
+        v.worldsState = v.oneWorld ? alone + (m.oneVariant_.empty() ? "" : "  " + m.oneVariant_) : v.worldsOn == (int)ws.size() ? "ALL " + all : v.worldsOn == 1 ? alone : std::to_string(v.worldsOn) + " OF " + all;
         v.world = m.worldSel_;
+        v.worldIn = m.worldIn_;
+        v.variantAt = m.variantAt_;
+        v.variants.clear();
+        for (int k = 0; !ws.empty() && k < (int)m.variantsOf(m.worldSel_).size(); k++) v.variants.push_back({m.variantsOf(m.worldSel_)[(size_t)k], m.variantOn(m.worldSel_, k)});
+        v.anyVariant = v.oneWorld && m.worldSel_ == one && m.oneVariant_.empty();
         v.worldsNo = m.worldsNo_;
         v.worldAge = lastWorld_ == v.world ? v.worldAge + v.dt : 0.f;
         lastWorld_ = v.world;

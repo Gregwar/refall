@@ -78,11 +78,15 @@ private:
         int freeMode = 0, freeDiff = 0, freeRow = 0, playlist = 0, freeLevel = 0, hyperFrom = 99;
         bool freeShown[Menu::FREE_ROWS] = {};
         int64_t record[FREE_MODE_COUNT] = {}; // (hundredths of a second; 0: none)
-        struct WorldItem { std::string name, variants; Col col; int face = 0; bool on = true; };
+        struct WorldItem { std::string name; Col col; int face = 0; bool on = true; };
         std::vector<WorldItem> worlds; // free play's worlds
         std::string worldsState;   // "ALL 61", "12 OF 61", the one on alone
         int world = 0, worldsOn = 0;
         bool diffIn = false;      // the difficulty's frame entered
+        bool worldIn = false;     // in the world chosen, at its switch (-1) or a variant
+        int variantAt = -1;
+        std::vector<std::pair<std::string, bool>> variants; // the chosen world's, whether each is on
+        bool anyVariant = false;  // (NONSTOP: any of them)
         bool oneWorld = false;    // (NONSTOP: one to choose)
         float worldAge = 99.f, worldsNo = 0; // (since this one was chosen; the word when the last one stays on)
         // OPTIONS, GAMEPAD, GRAPHICS: rows (kept while the camera leaves them); a note or a question in their place

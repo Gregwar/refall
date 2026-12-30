@@ -23,6 +23,7 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
         ch.difficulty = freeDiff_;
         ch.freeLevel = freeLevel();
         ch.worlds = worldsOn();
+        ch.variantsOff = variantsLeftOut();
         ch.playlist = playlist;
     };
     const auto choices = plChoices();
@@ -89,6 +90,7 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
         if (freeRow_ == FR_DIFFICULTY) diffIn_ = true;
         else if (freeRow_ == FR_WORLDS) {
             if (oneWorld()) worldSel_ = theOne();
+            worldIn_ = false;
             open(WORLDS);
         }
         else if (freeRow_ == FR_PLAYLIST && plSel_ == nCh - 1) { editing_ = true; editText_.clear(); plMsg_.clear(); }
@@ -152,6 +154,33 @@ int Menu::theOne() {
     return 0; // (one this version hasn't: the first, VANILLA)
 }
 
+bool Menu::variantOn(int i, int k) {
+    if (oneWorld()) return i == theOne() && (oneVariant_.empty() || oneVariant_ == variantsOf(i)[(size_t)k]);
+    return !variantsOff_.count(variantId(i, k));
+}
+void Menu::switchVariant(int i, int k) {
+    const std::string id = worlds::id(freeWorlds()[(size_t)i].world);
+    if (oneWorld()) { // (NONSTOP: that one; -1: any)
+        one_ = id;
+        oneVariant_ = k < 0 ? "" : variantsOf(i)[(size_t)k];
+        return;
+    }
+    int on = 0;
+    for (int j = 0; j < (int)variantsOf(i).size(); j++) on += variantOn(i, j);
+    if (!variantOn(i, k)) variantsOff_.erase(variantId(i, k));
+    else if (on > 1) variantsOff_.insert(variantId(i, k));
+    else { worldsNo_ = 2.2f; refusedNow_ = true; return; }
+    worldsOff_.erase(id); // (a world whose variants are chosen is played)
+}
+std::set<std::string> Menu::variantsLeftOut() const {
+    if (!oneWorld()) return variantsOff_;
+    std::set<std::string> off;
+    const int u = worlds::find(one_);
+    for (size_t k = 0; u >= 0 && !oneVariant_.empty() && k < worlds::entry(u).variants.size(); k++)
+        if (worlds::entry(u).variants[k] != oneVariant_) off.insert(one_ + ":" + worlds::entry(u).variants[k]);
+    return off;
+}
+
 int Menu::worldsOnCount() {
     int c = 0;
     for (int i = 0; i < (int)freeWorlds().size(); i++) c += worldOn(i);
@@ -189,6 +218,28 @@ void Menu::setWorldsOn(const std::vector<char>& on) {
 // it alone, ALL switches them all on again. One at least stays on.
 void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
     const int n = (int)freeWorlds().size();
+    if (worldIn_ && n > 0) { // in a world: its switch, its variants
+        const int m = (int)variantsOf(worldSel_).size();
+        const std::string id = worlds::id(freeWorlds_[(size_t)worldSel_].world);
+        variantAt_ = dy < 0 ? -1 : dy > 0 ? std::max(0, variantAt_) : std::clamp(variantAt_ + dx, -1, m - 1);
+        worldsNo_ = dx || dy ? 0.f : std::max(0.f, worldsNo_ - dt);
+        if (oneWorld()) {
+            if (in.pressed(A_UI_OK)) { switchVariant(worldSel_, variantAt_); worldIn_ = false; open(FREE); freeRow_ = FR_WORLDS; return; }
+        } else if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) {
+            for (int k = 0; k < m; k++) variantsOff_.erase(variantId(worldSel_, k));
+        } else if (in.pressed(A_UI_ALT) && variantAt_ >= 0) {
+            for (int k = 0; k < m; k++) if (k != variantAt_) variantsOff_.insert(variantId(worldSel_, k));
+            variantsOff_.erase(variantId(worldSel_, variantAt_));
+            worldsOff_.erase(id);
+        } else if (in.pressed(A_UI_OK)) {
+            if (variantAt_ >= 0) switchVariant(worldSel_, variantAt_);
+            else if (!worldOn(worldSel_)) worldsOff_.erase(id);
+            else if (worldsOnCount() > 1) worldsOff_.insert(id);
+            else { worldsNo_ = 2.2f; refusedNow_ = true; }
+        }
+        if (in.pressed(A_UI_BACK)) worldIn_ = false;
+        return;
+    }
     if (in.pressed(A_UI_BACK) || n == 0) {
         open(FREE);
         freeRow_ = FR_WORLDS;
@@ -209,8 +260,16 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
     }
     worldsNo_ = worldSel_ != was ? 0.f : std::max(0.f, worldsNo_ - dt);
     const auto idOf = [&](int i) { return std::string(worlds::id(freeWorlds_[(size_t)i].world)); };
-    if (oneWorld()) { // (NONSTOP: chosen, and back)
+    const bool finger = std::exchange(aimed1_, false);
+    if (in.pressed(A_UI_OK) && finger && !oneWorld()) toggleWorld();
+    else if (in.pressed(A_UI_OK) && !finger) { // into it (under a finger all of it is there already)
+        worldIn_ = true;
+        variantAt_ = -1;
+        if (oneWorld() && worldSel_ == theOne())
+            for (int k = 0; k < (int)variantsOf(worldSel_).size(); k++) if (oneVariant_ == variantsOf(worldSel_)[(size_t)k]) variantAt_ = k;
+    } else if (oneWorld()) {
         if (!in.pressed(A_UI_OK)) return;
+        if (idOf(worldSel_) != one_) oneVariant_.clear();
         one_ = idOf(worldSel_);
         open(FREE);
         freeRow_ = FR_WORLDS;
@@ -220,11 +279,13 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
             if (i != worldSel_) worldsOff_.insert(idOf(i));
         worldsOff_.erase(idOf(worldSel_));
         worldsNo_ = 0;
-    } else if (in.pressed(A_UI_OK)) {
-        if (!worldOn(worldSel_)) worldsOff_.erase(idOf(worldSel_));
-        else if (worldsOnCount() > 1) worldsOff_.insert(idOf(worldSel_));
-        else { worldsNo_ = 2.2f; refusedNow_ = true; }
     }
+}
+void Menu::toggleWorld() {
+    const std::string id = worlds::id(freeWorlds()[(size_t)worldSel_].world);
+    if (!worldOn(worldSel_)) worldsOff_.erase(id);
+    else if (worldsOnCount() > 1) worldsOff_.insert(id);
+    else { worldsNo_ = 2.2f; refusedNow_ = true; }
 }
 
 // ---- the drawing
@@ -437,7 +498,7 @@ void MenuLook::worldsPage(float a) {
     const Menu::WorldRows q = m.worldRows();
     float most = 1.f;
     for (int r = 0; r < q.rows(); r++) most = std::max(most, (float)(q.first[(size_t)r + 1] - q.first[(size_t)r]));
-    const float wordsY = pt ? foot - (touch() ? 330.f : 380.f) : foot - (touch() ? 160.f : 116.f); // (the name's line)
+    const float wordsY = pt ? foot - (touch() ? 330.f : 380.f) : foot - (touch() ? 172.f : 140.f); // (the name's line)
     const float ground = y0 + (pt ? 110.f : 40.f), room = wordsY - (pt ? 150.f : 96.f) - ground, bend = pt ? 26.f : 44.f;
     const float dx = std::min((VW - x0 - side + 40.f) / most, pt ? 150.f : 140.f), dy = std::min((room - bend) / (float)q.rows(), 1.02f * dx), R = std::min(0.32f * dx, 0.37f * dy);
     const float top = ground + 0.5f * (room - bend - dy * (float)q.rows()) + 0.5f * dy;
@@ -466,41 +527,75 @@ void MenuLook::worldsPage(float a) {
         for (int i = 0; i < n; i++) {
             const View::WorldItem& u = v.worlds[(size_t)i];
             const At& e = at[(size_t)i];
-            if ((e.s > 0.01f) == chosen) planet(u.face, u.col, X(e.x), Y(e.y), e.r * k, ss(0.f, 1.f, e.l), fade_);
+            if ((e.s > 0.01f) == chosen) planet(u.face, u.col, X(e.x), Y(e.y), e.r * k, ss(0.f, 1.f, e.l), fade_ * lerpf(1.f, 0.35f, ease(E_SCROLL + 6, v.worldIn ? 1.f : 0.f, 14.f) * (1.f - e.s))); // (in the world chosen: the others wait)
         }
         flush();
     }
     for (int i = 0; i < n; i++) // (its colours come: a ring of light goes out from it)
         if (const float l = at[(size_t)i].l; lit1(i) && l < 1.f && wave_ > 1.2f)
             p.ring(X(at[(size_t)i].x), Y(at[(size_t)i].y), at[(size_t)i].r * (1.2f + 1.0f * l) * k, 3.f * k, withA(mixc(v.worlds[(size_t)i].col, WHITE, 0.5f), 0.7f * std::sin(PI * l)));
-    // the one chosen: its name in its colour, whether it is on, its variants
+    // the one chosen: its name in its colour, its switch, its variants, each with a dot, full while it is on
     const View::WorldItem& u = v.worlds[(size_t)std::clamp(v.world, 0, n - 1)];
     const float in = lerpf(0.45f, 1.f, ss(0.f, 0.14f, v.worldAge)), lit = at[(size_t)std::clamp(v.world, 0, n - 1)].l, wide = VW - x0 - side;
+    const float inside = ease(E_SCROLL + 5, v.worldIn ? 1.f : 0.f, 14.f), cardY = wordsY - 74;
+    if (inside > 0.f) { fade(a * inside); card(x0 - 34, cardY, wide + 68, pt ? 212 : 158, inside); }
     fade(a * in);
-    const float nw = fitText(BOLD, u.name, x0, wordsY, pt ? 68 : 70, pt ? 0.72f * wide : 900.f, mixc(tone(0xb9b6cc), plain(u.col) ? WHITE : readable(u.col), lit), 0.04f, 0.6f);
+    const Col own = plain(u.col) ? WHITE : readable(u.col);
+    const float nw = fitText(BOLD, u.name, x0, wordsY, pt ? 60 : 64, pt ? 0.6f * wide : 900.f, mixc(tone(0xb9b6cc), own, lit), 0.04f, 0.6f);
     fade(a);
     const float sx = x0 + nw + 40;
-    if (v.worldsNo > 0.f) text(REG, "ONE MUST STAY ON", pt ? x0 : sx + 130, pt ? wordsY + 116 : wordsY, 34, withA(GOLD, ss(0.f, 0.25f, v.worldsNo)), -1, 0.08f);
-    if (v.oneWorld) { if (u.on) text(BOLD, "CHOSEN", sx, wordsY, 40, WHITE, -1, 0.1f); }
-    else text(BOLD, u.on ? "ON" : "OFF", sx, wordsY, 40, u.on ? WHITE : tone(0xffffff, DIM), -1, 0.1f);
-    fade(a * in);
-    text(REG, dots(REG, u.variants, 28, 0.06f, wide), x0, wordsY + 50, 28, tone(0xffffff, 0.75f), -1, 0.06f);
-    fade(a);
+    const auto under = [&](float x, float y, float w, bool here) { if (here) rect(x, y, w, 5, GOLD); };
     if (v.oneWorld) {
-        if (touch()) button(x0, foot - 20, "CHOOSE", true, Menu::T_PLAY, 36, 40);
-        else say(x0, foot, 42, v.pad ? "A" : "ENTER", "CHOOSE");
-    } else if (touch()) {
+        if (u.on) text(BOLD, "CHOSEN", sx, wordsY, 34, WHITE, -1, 0.1f);
+    } else under(sx, wordsY + 13, text(BOLD, u.on ? "ON" : "OFF", sx, wordsY, 38, u.on ? WHITE : tone(0xffffff, DIM), -1, 0.1f), v.worldIn && v.variantAt < 0);
+    if (v.worldsNo > 0.f) text(REG, "ONE MUST STAY ON", x0 + wide, wordsY, 28, withA(GOLD, ss(0.f, 0.25f, v.worldsNo)), 1, 0.08f);
+    fade(a * in);
+    {
+        std::vector<std::pair<std::string, bool>> items = v.variants;
+        if (v.oneWorld) {
+            for (auto& q : items) q.second = q.second && !v.anyVariant;
+            items.insert(items.begin(), {"ANY", v.anyVariant});
+        }
+        const int first = v.oneWorld ? -1 : 0;
+        const float vs = pt ? 32.f : 34.f;
+        float xv = x0, yv = wordsY + 56; // (upright, on to a second line where they are too many for one)
+        float all = -38.f;
+        for (const auto& q : items) all += 68.f + width(REG, q.first, vs, 0.06f);
+        const float sq = pt ? 1.f : std::min(1.f, wide / std::max(1.f, all));
+        for (int i = 0; i < (int)items.size(); i++) {
+            const bool on = items[(size_t)i].second && (u.on || v.oneWorld), here = v.worldIn && v.variantAt == i + first;
+            const float r = 0.27f * vs, k30 = 30.f * sq, sz1 = vs * sq;
+            if (pt && i > 0 && xv + k30 + width(REG, items[(size_t)i].first, sz1, 0.06f) > x0 + wide) { xv = x0; yv += 56; }
+            if (on) disc(xv + r, yv - 0.34f * vs, r, own);
+            else p.ring(X(xv + r), Y(yv - 0.34f * vs), (r - 1.5f) * k, 2.6f * k, tone(0xffffff, 0.5f));
+            const float tw = text(REG, items[(size_t)i].first, xv + k30, yv, sz1, tone(0xffffff, on ? 1.f : 0.5f), -1, 0.06f);
+            under(xv + k30, yv + 11, tw, here);
+            hit(xv - 12, yv - 44, tw + k30 + 24, 64, Menu::T_VARIANT, i + first);
+            xv += k30 + tw + 38.f * sq;
+        }
+    }
+    fade(a);
+    const char *okKey = v.pad ? "A" : "ENTER", *altKey = v.pad ? "X" : "SPACE", *allKey = v.pad ? "Y" : "A", *backKey = v.pad ? "B" : "ESC";
+    if (touch()) {
         float bx = x0;
         const float yb = foot - 20;
-        bx += button(bx, yb, u.on ? "OFF" : "ON", true, Menu::T_PLAY, 36, 40) + 26;
-        bx += button(bx, yb, "ALONE", false, Menu::T_ALONE, 36, 34) + 26;
-        button(bx, yb, "ALL", false, Menu::T_ALL, 36, 34);
+        if (v.oneWorld) button(bx, yb, "CHOOSE", true, Menu::T_PLAY, 36, 40);
+        else {
+            bx += button(bx, yb, u.on ? "OFF" : "ON", true, Menu::T_PLAY, 36, 40) + 26;
+            bx += button(bx, yb, "ALONE", false, Menu::T_ALONE, 36, 34) + 26;
+            button(bx, yb, "ALL", false, Menu::T_ALL, 36, 34);
+        }
     } else {
-        const std::pair<std::string, std::string> keys[] = {{v.pad ? "A" : "ENTER", u.on ? "SWITCH OFF" : "SWITCH ON"}, {v.pad ? "X" : "SPACE", "ALONE"}, {v.pad ? "Y" : "A", "ALL ON"}};
-        float px = x0, py = pt ? foot - 58 : foot;
-        for (int i = 0; i < 3; i++) {
-            const float d = say(px, py, 42, keys[i].first, keys[i].second);
-            if (pt && i == 0) { py += 62; continue; }
+        std::vector<std::pair<std::string, std::string>> keys;
+        if (v.oneWorld) keys = {{okKey, v.worldIn ? "CHOOSE" : "OPEN"}};
+        else if (!v.worldIn) keys = {{okKey, "OPEN"}, {altKey, "ALONE"}, {allKey, "ALL ON"}};
+        else if (v.variantAt < 0) keys = {{okKey, u.on ? "SWITCH OFF" : "SWITCH ON"}};
+        else keys = {{okKey, v.variants[(size_t)std::min(v.variantAt, (int)v.variants.size() - 1)].second ? "SWITCH OFF" : "SWITCH ON"}, {altKey, "ALONE"}, {allKey, "ALL"}};
+        if (v.worldIn) keys.push_back({backKey, "DONE"});
+        float px = x0, py = pt && keys.size() > 2 ? foot - 58 : foot;
+        for (int i = 0; i < (int)keys.size(); i++) {
+            const float d = say(px, py, 42, keys[(size_t)i].first, keys[(size_t)i].second);
+            if (pt && keys.size() > 2 && i == (keys.size() > 3 ? 1 : 0)) { py += 62; px = x0; continue; }
             px += d + 56;
         }
     }

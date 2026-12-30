@@ -59,6 +59,7 @@ public:
         std::string playlist;    // PLAY_FREE: the playlist chosen ("" : the command line's songs or the default)
         int freeLevel = 1;       // PLAY_FREE: the (speed) level the game starts at
         int mode = FREE_JOURNEY; // PLAY_FREE: its mode (freemodes.hpp)
+        std::set<std::string> variantsOff; // PLAY_FREE: the variants it leaves out ("vanilla:EMBER")
         std::vector<char> worlds; // PLAY_FREE: those it plays in, by their registry index (empty: all)
     };
 
@@ -134,12 +135,12 @@ public:
         int beatShake = -1;     // OPTIONS > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
         int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
         int freeMode = -1;
-        std::string oneWorld;
+        std::string oneWorld, oneVariant, variantsOff;
         std::string worldsOff; // free play's worlds switched off, by their ids ("a,b": one it doesn't know yet is on)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && oneWorld == o.oneWorld && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && light == o.light && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && oneWorld == o.oneWorld && oneVariant == o.oneVariant && variantsOff == o.variantsOff && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && light == o.light && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -248,7 +249,7 @@ private:
 
     // ---- what can be touched on the screen as last drawn: the box an entry has (pixels), whatever its size a finger's
     // breadth across, and what it is
-    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL, T_LESS, T_MORE, T_FREE, T_PRESET }; // (T_FREE: an entry of free play's, its row * 16 + it)
+    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL, T_LESS, T_MORE, T_FREE, T_PRESET, T_VARIANT }; // (T_FREE: an entry of free play's, its row * 16 + it)
     struct Target { float x0, y0, x1, y1; What what; int i; };
     std::vector<Target> targets_;
     float touch_ = 0.f, dragged_ = 0.f;
@@ -304,7 +305,18 @@ private:
     // NONSTOP plays in one world alone, chosen by itself (an id; VANILLA at first).
     bool oneWorld() const { return freeMode_ == FREE_NONSTOP; }
     int theOne(); // (its place in freeWorlds)
-    std::string one_ = "vanilla";
+    std::string one_ = "vanilla", oneVariant_; // (its variant: a name, or empty: any)
+    // A world's variants, switched one by one: OK goes into the world chosen (its own switch, then its variants), BACK out of it.
+    std::set<std::string> variantsOff_; // ("vanilla:EMBER")
+    bool worldIn_ = false;
+    int variantAt_ = -1; // the cursor in it: -1 the world's switch (NONSTOP: any of them), then its variants
+    const std::vector<std::string>& variantsOf(int i) { return worlds::entry(freeWorlds()[(size_t)i].world).variants; }
+    std::string variantId(int i, int k) { return std::string(worlds::id(freeWorlds()[(size_t)i].world)) + ":" + variantsOf(i)[(size_t)k]; }
+    bool variantOn(int i, int k); // (NONSTOP: whether it is the one)
+    void switchVariant(int i, int k);
+    void toggleWorld();
+    bool aimed1_ = false; // (OK came from a finger on the world or its button, not from the pad's A)
+    std::set<std::string> variantsLeftOut() const;
     int worldSel_ = 0;
     float worldsNo_ = 0; // (seconds left of a word: the last one on stays on)
     bool refusedNow_ = false;

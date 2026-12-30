@@ -402,6 +402,8 @@ private:
     freemodes::Run freeRun_;
     freemodes::Records records_;
     std::vector<char> worldsOn_;
+    std::set<std::string> variantsOff_; // free play's: the variants left out ("vanilla:EMBER")
+    int variantOf(int world) const; // one of those left to it, or -1: all are, the world picks by itself
     GoalLine goalLine_;
     RunClip runClip_;
     float clipTail_ = 0;
@@ -802,7 +804,20 @@ bool App::songHasIntro() const {
 int App::songWorld(int* variant) {
     *variant = forcedVariant_;
     if (forcedWorld_ >= 0) return forcedWorld_;
-    return worlds::pick(look_, look_.seed, R_.world(), recentWorlds_, mode_ == MODE_FREE ? worldsOn_ : std::vector<char>{});
+    const int u = worlds::pick(look_, look_.seed, R_.world(), recentWorlds_, mode_ == MODE_FREE ? worldsOn_ : std::vector<char>{});
+    *variant = variantOf(u);
+    return u;
+}
+
+int App::variantOf(int world) const {
+    if (mode_ != MODE_FREE || variantsOff_.empty() || world < 0) return -1;
+    const std::vector<std::string>& all = worlds::entry(world).variants;
+    std::vector<int> on;
+    for (int k = 0; k < (int)all.size(); k++)
+        if (!variantsOff_.count(std::string(worlds::id(world)) + ":" + all[(size_t)k])) on.push_back(k);
+    if (on.empty() || on.size() == all.size()) return -1;
+    if (on.size() > 1 && world == R_.world()) on.erase(std::remove(on.begin(), on.end(), R_.variant()), on.end()); // (another than the one on screen)
+    return on[(size_t)((look_.seed >> 9) % on.size())];
 }
 
 // Whether a change of world waits for the song to be held, under LOADING: always on the web, and on the Xbox, whose
@@ -957,7 +972,8 @@ void App::newScene(bool instant) {
         }
         changeWorld(forcedWorld_, variant, transitions::NEW_SCENE, instant);
     } else {
-        changeWorld(worlds::next(R_.world(), false, mode_ == MODE_FREE ? worldsOn_ : std::vector<char>{}), -1, transitions::NEW_SCENE, instant);
+        const int u = worlds::next(R_.world(), false, mode_ == MODE_FREE ? worldsOn_ : std::vector<char>{});
+        changeWorld(u, variantOf(u), transitions::NEW_SCENE, instant);
     }
     sceneNameTimer_ = 6.f;
     printScene();
@@ -3313,6 +3329,7 @@ void App::beginSession(const Menu::Choice& c) {
     float fixed = 0.f;
     int diff = c.difficulty;
     worldsOn_ = camp ? std::vector<char>{} : c.worlds;
+    variantsOff_ = camp ? std::set<std::string>{} : c.variantsOff;
     forcedWorld_ = forcedVariant_ = -1;
     if (!opt_.world.empty()) forcedWorld_ = worlds::parse(opt_.world, &forcedVariant_);
     if (camp) {
