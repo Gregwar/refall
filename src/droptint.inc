@@ -92,4 +92,4 @@
     {"VANILLA:SLATE", {true, {0.45f, 0.67f, 1.00f}}},
     {"VECTOR:MORPHO", {true, {0.10f, 0.60f, 0.94f}, vec3(-1.f), DropTint::TINT, 0.75f, DropTint::Look::GLOW}},
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash
-    {"WHITE ROOM:GALLERY", {true, {1.00f, 0.48f, 0.20f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::CALM}}, // its one accent
+    {"WHITE ROOM:GALLERY", {true, {1.00f, 0.48f, 0.20f}}},
