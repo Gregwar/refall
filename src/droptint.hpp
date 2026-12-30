@@ -35,6 +35,7 @@ public:
     void set(const dropglow::State& s) { want_ = s; }
     // The world's colors, from now on (cheap when they are the same).
     void setLook(const Look& l);
+    void onEvent(const GameEvent& ev); // (a row cleared: its blocks keep the tint as they go)
     // One frame's time; `playing`: false in a pause and once the game is over.
     void step(float dt, bool playing, const Game& game);
     bool shows() const { return prog_ && amp_ * play_ > 0.f && look_.on; }
@@ -61,8 +62,20 @@ private:
     struct Vert { float x, y, amount, light; float open[4]; float color[3], how; float cells[8]; }; // (light: just laid; mode 0: a block, 1: its hue alone)
     void quad(float x, float y, float half, int joined, int near, float step, const float (&cells)[8], float shown, float light, float mode);
     std::vector<Vert> verts_;
+    // ---- What is no longer a block: a cleared row's as it goes, their debris, a trail, sparks. Each type's own color is kept as
+    // the world draws it (read from the picture into seven pixels, never read back): what has it in the well takes the tint's.
+    struct Gone { float x, y, step, age; int type; };
+    Gone gone_[Game::W * 4];
+    int goneN_ = 0;
+    float stepAt_[Game::H][Game::W] = {};
+    GLuint keyProg_ = 0, ownProg_ = 0, own_ = 0, ownFbo_ = 0, rampTex_ = 0;
+    void readOwn(int w, int h, const float* m, const Game& game);
+    void keyed(int w, int h, const float* m, float alpha);
+    bool ownNew_ = true;
     float lid_ = 0.f, spill_ = 0.f;
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0, tex_ = 0;
     int tw_ = 0, th_ = 0;
     void paint(int w, int h, const float* m, float alpha);
+    void send(const std::vector<Vert>& v);
+    std::vector<Vert> own2_; // (the two small passes')
 };

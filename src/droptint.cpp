@@ -19,6 +19,7 @@ layout(location = 3) in vec4 aCellA; // the piece's cells: their middles
 layout(location = 4) in vec4 aCellB;
 uniform mat3 uPlane;
 uniform sampler2D uPic;
+uniform sampler2D uOwn; // each type's color as its world draws it
 uniform float uGlow; // 1: the light parts tell how light a piece is: a dark block drawn in bright lines is its lines
 out vec4 vOpen;
 out vec3 vColor;
@@ -33,6 +34,14 @@ vec3 at(vec2 p) {
 void main() {
     vOpen = aOpen; vColor = aColor.rgb; vMore = aPos.zw; vMode = floor(aColor.a);
     float cell_ = 0.48 * fract(aColor.a); // (how far from a cell's middle it is read)
+    if (vMode > 1.5) { // (a cleared row's: its type's)
+        vec3 own = texelFetch(uOwn, ivec2(int(aCellA.x + 0.5), 0), 0).rgb;
+        own *= own;
+        vRef = vec4(own, dot(own, vec3(0.2126, 0.7152, 0.0722)));
+        vec3 q2 = uPlane * vec3(aPos.xy, 1.0);
+        gl_Position = vec4(q2.xy, 0.0, q2.z);
+        return;
+    }
     vec3 sum = vec3(0.0);
     float light = 0.0, all = 0.0;
     vec2 cell[4] = vec2[4](aCellA.xy, aCellA.zw, aCellB.xy, aCellB.zw);
@@ -54,7 +63,7 @@ in vec2 vMore;
 flat in vec4 vRef;
 flat in float vMode;
 out vec4 frag;
-uniform sampler2D uPic;
+uniform sampler2D uPic, uOwn;
 uniform float uSeam, uLine, uSoft, uCalm;
 uniform float uAlpha;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -62,7 +71,7 @@ void main() {
     vec3 s = texelFetch(uPic, ivec2(gl_FragCoord.xy), 0).rgb, c = s * s; // (a square for the screen's curve, both ways)
     float y = dot(c, LUMA), cover = vMore.x * uAlpha;
     vec3 k;
-    if (vMode > 0.5) {
+    if (vMode > 0.5 && vMode < 1.5) {
         // its hue alone (the ghost, a HOLD that waits): what has the piece's own color, at the light it has
         float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), top = max(vRef.r, max(vRef.g, vRef.b)), foot = min(vRef.r, min(vRef.g, vRef.b));
         vec3 one = (c - lo) / max(hi - lo, 1e-3), own = (vRef.rgb - foot) / max(top - foot, 1e-3);
@@ -73,6 +82,10 @@ void main() {
         k = mix(vec3(y), t / over, min(1.0, sat * 1.4));
     } else {
         // as much darker or lighter than its piece as it was
+        if (vMode > 1.5) { // (what is left of a cleared block: not the well showing where it was)
+            vec3 g = vec3(texelFetch(uOwn, ivec2(7, 0), 0).rgb), off = abs(s - g);
+            cover *= smoothstep(0.04, 0.16, max(off.r, max(off.g, off.b)));
+        }
         float ref = vRef.a + 0.012, r = (y + 0.012) / ref;
         if (uCalm > 0.5) r = mix(r, 0.94 + 0.08 * clamp(r - 0.5, 0.0, 1.5), smoothstep(0.12, 0.5, r));
         // (its lights: the same color as bright as it goes, white for a glint alone)
@@ -91,7 +104,73 @@ void main() {
 }
 )";
 
-constexpr int MAX_VERTS = (Game::H * Game::W + 8 + 16) * 6;
+// The well once more, under the blocks: what has a piece's own color there, as much of it as there is, gets the tint's.
+const char* KEY_VS = R"(#version 330 core
+layout(location = 0) in vec4 aPos;
+uniform mat3 uPlane;
+out vec2 vP;
+void main() {
+    vP = aPos.xy;
+    vec3 q = uPlane * vec3(aPos.xy, 1.0);
+    gl_Position = vec4(q.xy, 0.0, q.z);
+}
+)";
+const char* KEY_FS = R"(#version 330 core
+in vec2 vP;
+out vec4 frag;
+uniform sampler2D uPic, uOwn, uRamp;
+uniform float uAlpha, uIn, uStep[7];
+uniform int uWay;
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+float along(vec2 p) {
+    if (uWay == 1) return smoothstep(-10.0, 0.5, p.y);
+    if (uWay == 2) return smoothstep(-5.5, 5.5, p.x);
+    if (uWay == 3) return smoothstep(-14.0, 3.0, p.y + 0.8 * p.x);
+    if (uWay == 4) return smoothstep(0.5, 8.5, length(vec2(p.x, (p.y + 6.0) * 0.8)));
+    return 0.0;
+}
+void main() {
+    vec3 s = texelFetch(uPic, ivec2(gl_FragCoord.xy), 0).rgb, c = s * s, h = c - dot(c, LUMA);
+    float size = length(h), best = 0.0;
+    if (size < 0.012) discard;
+    vec3 k = c;
+    for (int i = 0; i < 7; i++) {
+        vec4 o = texelFetch(uOwn, ivec2(i, 0), 0);
+        vec3 own = o.rgb * o.rgb, w = own - dot(own, LUMA);
+        float n = length(w), like = dot(h, w) / max(size * n, 1e-5) * step(0.5, o.a) * step(0.03, n);
+        if (like <= best) continue;
+        best = like;
+        float a = min(size / n, 1.6); // (how much of it there is)
+        vec3 t = texture(uRamp, vec2(along(vP) * 32.0 / 33.0 + 0.5 / 33.0, uStep[i])).rgb;
+        k = max(c + a * (t * t - own), 0.0);
+        k = mix(c, k, smoothstep(0.8, 0.93, like) * smoothstep(0.05, 0.2, a));
+    }
+    float deep = max(min(5.0 - abs(vP.x), min(vP.y + 10.0, 10.0 - vP.y)), 0.0);
+    frag = vec4(sqrt(clamp(k, 0.0, 1.0)), uAlpha * clamp((uIn * 5.6 - deep) / 0.6, 0.0, 1.0));
+}
+)";
+// Seven pixels and one: a type's own color, where a block of it is whole in the picture; the well's, where it is empty.
+const char* OWN_VS = R"(#version 330 core
+layout(location = 0) in vec4 aPos;   // the pixel it goes to
+layout(location = 3) in vec4 aCellA; // where it is read
+uniform mat3 uPlane;
+uniform sampler2D uPic;
+flat out vec4 vC;
+void main() {
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < 9; k++) {
+        vec3 q = uPlane * vec3(aCellA.xy + aCellA.z * vec2(float(k % 3 - 1), float(k / 3 - 1)), 1.0);
+        vec3 c = textureLod(uPic, q.xy / q.z * 0.5 + 0.5, 0.0).rgb;
+        sum += c * c;
+    }
+    vC = vec4(sqrt(sum / 9.0), 1.0);
+    gl_Position = vec4(aPos.xy, 0.0, 1.0);
+}
+)";
+const char* OWN_FS = "#version 330 core\nflat in vec4 vC;\nout vec4 frag;\nvoid main() { frag = vC; }\n";
+constexpr float GONE_S = 0.8f; // how long a cleared row's blocks may be seen going
+
+constexpr int MAX_VERTS = (Game::H * Game::W + 8 + 16 + Game::W * 4) * 6;
 constexpr float COME = 0.34f, GO = 0.33f; // seconds: from the frame to the middle; back, all at once
 constexpr float DEEP = 5.f, SOFT = 0.6f;  // cells: from the frame to the middle; its front
 constexpr float DOWN = 0.155f, UPWARD = 0.085f, EVEN = 0.11f; // the darkest piece, the lightest (OKLab lightness)
@@ -158,6 +237,9 @@ DropTint::Look DropTint::look(const char* world, const char* variant, const vec3
 
 DropTint::~DropTint() {
     if (tex_) glDeleteTextures(1, &tex_);
+    if (own_) glDeleteTextures(1, &own_);
+    if (rampTex_) glDeleteTextures(1, &rampTex_);
+    if (ownFbo_) glDeleteFramebuffers(1, &ownFbo_);
 }
 
 void DropTint::init(bool on) {
@@ -176,6 +258,23 @@ void DropTint::init(bool on) {
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     verts_.reserve(MAX_VERTS);
+    own2_.reserve(48);
+    keyProg_ = ugl::program(KEY_VS, KEY_FS, "drop tint, what is left");
+    ownProg_ = ugl::program(OWN_VS, OWN_FS, "drop tint, own colors");
+    const auto small = [](GLuint& t, int w, int h, GLint filter) {
+        glGenTextures(1, &t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        for (const GLenum p : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, p, filter);
+        for (const GLenum p : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, p, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    };
+    small(own_, 8, 1, GL_NEAREST);
+    small(rampTex_, ALONG, STEPS, GL_LINEAR);
+    glGenFramebuffers(1, &ownFbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, ownFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, own_, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
     setLook(look_);
     // drawn once with the states of play, transparent: no driver builds it later
     room(1, 1);
@@ -183,8 +282,11 @@ void DropTint::init(bool on) {
     verts_[1].x = verts_[2].x = verts_[2].y = 1.f;
     const float m[9] = {1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f};
     glBindTexture(GL_TEXTURE_2D, tex_);
+    readOwn(64, 64, m, Game());
+    keyed(64, 64, m, 0.f);
     paint(64, 64, m, 0.f);
     verts_.clear();
+    ownNew_ = true;
 }
 
 // The copy's texture, at the picture's size (made at the start and as the window changes, where the picture is not at hand).
@@ -232,6 +334,19 @@ void DropTint::setLook(const Look& l) {
             ramp_[i][j] = shown({L, (k.y * cs - k.z * sn) * f, (k.y * sn + k.z * cs) * f});
         }
     }
+    ownNew_ = true; // (another world, maybe: its own colors to be read anew)
+    if (!rampTex_) return;
+    unsigned char px[STEPS][ALONG][4];
+    for (int i = 0; i < STEPS; i++)
+        for (int j = 0; j < ALONG; j++) {
+            const vec3& c = ramp_[i][j];
+            const float v[4] = {std::sqrt(c.x), std::sqrt(c.y), std::sqrt(c.z), 1.f};
+            for (int k = 0; k < 4; k++) px[i][j][k] = (unsigned char)std::lround(255.f * v[k]);
+        }
+    glBindTexture(GL_TEXTURE_2D, rampTex_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ALONG, STEPS, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 vec3 DropTint::colorAt(float step, float x, float y) const {
@@ -256,6 +371,8 @@ void DropTint::step(float dt, bool playing, const Game& game) {
     if (!prog_) return;
     play_ = std::clamp(play_ + (playing ? dt / 0.3f : -dt / 0.15f), 0.f, 1.f);
     lay(game, dt);
+    for (int i = 0; i < goneN_; i++) gone_[i].age += dt;
+    while (goneN_ && gone_[0].age > GONE_S) { goneN_--; std::copy(gone_ + 1, gone_ + 1 + goneN_, gone_); }
     // where the song jumps it leaves as it is, then comes in where it should be
     const dropglow::State& now = want_;
     const bool in = now.on && now.tau >= 0.f && now.left * now.beatSec > GO;
@@ -270,6 +387,16 @@ void DropTint::step(float dt, bool playing, const Game& game) {
         leaving_ = true;
         amp_ -= dt / GO;
         if (amp_ <= 0.f) { s_.on = leaving_ = false; amp_ = in_ = 0.f; }
+    }
+}
+
+void DropTint::onEvent(const GameEvent& ev) {
+    if (!prog_ || ev.type != GameEvent::Clear) return;
+    for (const auto& c : ev.cells) {
+        if (c.x < 0 || c.x >= Game::W || c.y < 0 || c.y >= Game::H) continue;
+        if (goneN_ == Game::W * 4) { goneN_--; std::copy(gone_ + 1, gone_ + 1 + goneN_, gone_); }
+        const vec3 p = layout::cellPos((float)c.x, (float)c.y);
+        gone_[goneN_++] = {p.x, p.y, stepAt_[c.y][c.x], 0.f, std::clamp(c.type, 0, 6)};
     }
 }
 
@@ -359,6 +486,12 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         }
         return j;
     };
+    // a cleared row's blocks as they go
+    for (int i = 0; i < goneN_; i++) {
+        const Gone& o = gone_[i];
+        const float type[8] = {(float)o.type};
+        quad(o.x, o.y, 0.5f, 15, 15, o.step, type, 1.f, 0.f, 2.f);
+    }
     // the falling piece, and its ghost under all the rest
     int c[4][2];
     float at[4][2], cells[8];
@@ -398,6 +531,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
                     }
             if (!n) { all[0] = p.x; all[1] = p.y; n = 1; }
             for (int i = n; i < 4; i++) { all[i * 2] = all[(i % n) * 2]; all[i * 2 + 1] = all[(i % n) * 2 + 1]; }
+            stepAt_[y][x] = stepOf(game, x, y);
             const float laid = (1.f - cell.flash) * Game::LOCK_FX_SECONDS;
             quad(p.x, p.y, 0.5f, (own(-1, 0) ? 1 : 0) | (own(0, 1) ? 2 : 0) | (own(1, 0) ? 4 : 0) | (own(0, -1) ? 8 : 0),
                  (level(x - 1, y) ? 1 : 0) | (level(x, y + 1) ? 2 : 0) | (level(x + 1, y) ? 4 : 0) | (level(x, y - 1) ? 8 : 0), stepOf(game, x, y),
@@ -451,7 +585,115 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         const int y0 = std::clamp((int)((lo.y * 0.5f + 0.5f) * h) - 1, 0, h), y1 = std::clamp((int)((hi.y * 0.5f + 0.5f) * h) + 2, y0, h);
         if (x1 > x0 && y1 > y0) glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x0, y0, x1 - x0, y1 - y0);
     }
+    readOwn(w, h, m, game);
+    keyed(w, h, m, alpha);
     paint(w, h, m, alpha);
+}
+
+// Each type's own color, from the picture bound: a block of the stack, not one just laid, else a piece of NEXT or HOLD, the falling
+// one; a type that is nowhere keeps the one it had. The eighth: the well's, in its highest empty row.
+void DropTint::readOwn(int w, int h, const float* m, const Game& game) {
+    float at[8][3];
+    bool has[8] = {};
+    const auto put = [&](int type, float x, float y, float half) {
+        if (type < 0 || type > 7 || has[type]) return;
+        has[type] = true;
+        at[type][0] = x; at[type][1] = y; at[type][2] = 0.5f * half;
+    };
+    for (int y = Game::H - 1; y >= Game::HIDDEN; y--)
+        for (int x = 0; x < Game::W; x++) {
+            const Cell& c = game.cell(x, y);
+            if (c.type < 0 || c.flash > 0.7f || game.rowOffset(y) != 0.f) continue;
+            const vec3 p = layout::cellPos((float)x, (float)y);
+            put(c.type, p.x, p.y, 0.5f);
+        }
+    int c[4][2];
+    const auto preview = [&](int t, const vec3& mid, float sc) {
+        if (t < 0) return;
+        game.pieceCells(Piece{t, 0, 0, 0}, c);
+        int x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+        for (const auto& q : c) { x0 = std::min(x0, q[0]); x1 = std::max(x1, q[0]); y0 = std::min(y0, q[1]); y1 = std::max(y1, q[1]); }
+        put(t, mid.x + (c[0][0] - (x0 + x1) * 0.5f) * sc, mid.y - (c[0][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc);
+    };
+    for (int i = 0; i < 3; i++) preview(game.next(i), layout::nextCenter(i), layout::previewScale(i));
+    if (!game.holdUsed()) preview(game.holdType(), layout::HOLD_CENTER, layout::previewScale(0));
+    if (game.hasPiece()) {
+        game.pieceCells(game.piece(), c);
+        const vec3 p = layout::cellPos(c[0][0] + game.pieceVisualX() - game.piece().x, c[0][1] + game.pieceVisualY() - game.piece().y);
+        put(game.piece().type, p.x, p.y, 0.5f);
+    }
+    for (int y = Game::HIDDEN + 1; y < Game::H && !has[7]; y++)
+        for (int x = 0; x < Game::W && !has[7]; x++) {
+            bool free = game.cell(x, y).type < 0;
+            if (game.hasPiece()) for (const auto& q : c) free = free && (std::abs(q[0] - x) > 1 || std::abs(q[1] - y) > 1);
+            const vec3 p = layout::cellPos((float)x, (float)y);
+            if (free) put(7, p.x, p.y, 0.5f);
+        }
+    std::vector<Vert>& v = own2_;
+    v.clear();
+    for (int i = 0; i < 8; i++) {
+        if (!has[i]) continue;
+        const float x0 = -1.f + 0.25f * i, x1 = x0 + 0.25f;
+        for (const vec2& p : {vec2{x0, -1.f}, vec2{x1, -1.f}, vec2{x1, 1.f}, vec2{x0, -1.f}, vec2{x1, 1.f}, vec2{x0, 1.f}}) {
+            Vert q{};
+            q.x = p.x; q.y = p.y;
+            std::copy(at[i], at[i] + 3, q.cells);
+            v.push_back(q);
+        }
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, ownFbo_);
+    glViewport(0, 0, 8, 1);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    if (ownNew_) { const float none[4] = {}; glClearBufferfv(GL_COLOR, 0, none); ownNew_ = false; }
+    glUseProgram(ownProg_);
+    glUniformMatrix3fv(ugl::U(ownProg_, "uPlane"), 1, GL_FALSE, m);
+    ugl::set1i(ownProg_, "uPic", 0);
+    send(v);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0); // (the picture's)
+    glViewport(0, 0, w, h);
+}
+
+// The well, under the blocks: what has one of those colors.
+void DropTint::keyed(int w, int h, const float* m, float alpha) {
+    std::vector<Vert>& v = own2_;
+    v.clear();
+    for (const vec2& p : {vec2{-5.f, -10.f}, vec2{5.f, -10.f}, vec2{5.f, 12.f}, vec2{-5.f, -10.f}, vec2{5.f, 12.f}, vec2{-5.f, 12.f}}) {
+        Vert q{};
+        q.x = p.x; q.y = p.y;
+        v.push_back(q);
+    }
+    glViewport(0, 0, w, h);
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glUseProgram(keyProg_);
+    glUniformMatrix3fv(ugl::U(keyProg_, "uPlane"), 1, GL_FALSE, m);
+    ugl::set1i(keyProg_, "uPic", 0);
+    ugl::set1i(keyProg_, "uOwn", 1);
+    ugl::set1i(keyProg_, "uRamp", 2);
+    ugl::set1i(keyProg_, "uWay", (int)look_.way);
+    ugl::set1f(keyProg_, "uIn", in_);
+    ugl::set1f(keyProg_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);
+    float step[7];
+    for (int i = 0; i < 7; i++) step[i] = ((0.5f + 0.5f * typeStep(i)) * (STEPS - 1) + 0.5f) / STEPS;
+    glUniform1fv(ugl::U(keyProg_, "uStep"), 7, step);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, own_);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, rampTex_);
+    glActiveTexture(GL_TEXTURE0);
+    send(v);
+}
+
+void DropTint::send(const std::vector<Vert>& v) {
+    glBindVertexArray(vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glBufferData(GL_ARRAY_BUFFER, MAX_VERTS * sizeof(Vert), nullptr, GL_DYNAMIC_DRAW);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(v.size() * sizeof(Vert)), v.data());
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)v.size());
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 // verts_, read from the texture bound
@@ -469,13 +711,14 @@ void DropTint::paint(int w, int h, const float* m, float alpha) {
     ugl::set1f(prog_, "uCalm", look_.drawn == Look::CALM ? 1.f : 0.f);
     ugl::set1f(prog_, "uGlow", look_.drawn == Look::GLOW || look_.drawn == Look::SOFT ? 1.f : 0.f);
     ugl::set1f(prog_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);
-    glBindVertexArray(vao_);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, MAX_VERTS * sizeof(Vert), nullptr, GL_DYNAMIC_DRAW);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(verts_.size() * sizeof(Vert)), verts_.data());
-    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts_.size());
-    glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    ugl::set1i(prog_, "uOwn", 1);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, own_);
+    glActiveTexture(GL_TEXTURE0);
+    send(verts_);
+    for (const GLenum u : {GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0}) {
+        glActiveTexture(u);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
     glDisable(GL_BLEND);
 }

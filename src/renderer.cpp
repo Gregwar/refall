@@ -315,6 +315,7 @@ void Renderer::dropEnd() {
     each([&](World& u) { u.dropEnd(); });
 }
 void Renderer::onEvent(const GameEvent& ev, const Game& game) {
+    tint_.onEvent(ev);
     shake_.onEvent(ev);
     each([&](World& u) { u.onEvent(ev, game); });
 }
