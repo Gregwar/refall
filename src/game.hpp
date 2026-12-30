@@ -57,6 +57,12 @@ public:
     // that way (an initial shift), before any gravity, so a direction held before it appears always counts (in 20G
     // the piece would otherwise reach the stack first, and a press shorter than the auto-repeat delay was lost).
     void setHeldShift(int dir) { heldShift_ = dir; }
+    // OPTIONS > HANDLING's LCD (kept by reset()): from a clear to the next piece, ms; 0: the frame after. The board is
+    // compacted at once whatever it is; the stack is seen coming down in the same way, only faster with a shorter one.
+    static constexpr int CLEAR_DELAY = 500;
+    void setClearDelay(int ms) { clearDelay_ = std::clamp(ms, 0, CLEAR_DELAY); }
+    // How long the stack takes to come down after a clear, to the usual (1): what a world times on it goes by.
+    float clearTime() const { return std::max(CLEAR_LEAST, (float)clearDelay_ / (float)CLEAR_DELAY); }
     // The fall as gravity runs it this frame, for the drawn piece: how far toward its next row the piece has got (0..1)
     // and the rows per second it falls at (0: no steady fall, the drawn piece slides after each step).
     void setFallGlide(float frac, float rowsPerSec) { fallFrac_ = frac; fallSpeed_ = rowsPerSec; }
@@ -228,6 +234,7 @@ private:
     int drawFromBag();
     void onMoved();
     bool tryPlace(const Piece& p);
+    void pressRows();
 
     Cell board_[H][W];
     Piece cur_;
@@ -248,6 +255,9 @@ private:
     float spawnDelay_ = 0;
     float rowOffset_[H] = {};
     float fallHold_ = 0;
+    static constexpr float CLEAR_LEAST = 0.15f; // (a clear still seen: a tenth of a second)
+    int clearDelay_ = CLEAR_DELAY;
+    bool justCleared_ = false;
     bool over_ = false, halted_ = false, bonusAllowed_ = true;
     float visX_ = 0, visY_ = 0;
     float fallFrac_ = 0, fallSpeed_ = 0;

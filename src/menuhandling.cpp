@@ -21,6 +21,7 @@ void Menu::updateHandling(const Input& in, int dx, int dy, float dt) {
     const bool ok = in.pressed(A_UI_OK), back = in.pressed(A_UI_BACK);
     if (trying_) {
         if (touch_ > 0.f ? in.pressed(A_PAUSE) : back) { trying_ = false; return; } // (under fingers: the corner's button, or the arrow; B turns the piece)
+        tryGame_.setClearDelay(hd_.lcd);
         playKeys(tryGame_, in);
         tryFall_ += dt * TRY_FALL;
         for (; tryFall_ >= 1.f; tryFall_ -= 1.f) tryGame_.gravityStep();
@@ -32,6 +33,10 @@ void Menu::updateHandling(const Input& in, int dx, int dy, float dt) {
         return;
     }
     hdSel_ = (hdSel_ + dy + HD_ITEMS * 8) % HD_ITEMS;
+    if (!portrait_ && !dy) { // (TRY IT and RESET TO side by side: left and right go across them)
+        if (dx > 0 && hdSel_ == HD_TRY) { hdSel_ = HD_RESET; hdTo_ = dx = 0; }
+        else if (dx < 0 && hdSel_ == HD_RESET && !hdTo_) { hdSel_ = HD_TRY; dx = 0; }
+    }
     hdHeld_ = in.down(A_UI_LEFT) || in.down(A_UI_RIGHT) ? hdHeld_ + dt : 0.f;
     if (hdSel_ < Handling::ROWS) hd_.change((Handling::Row)hdSel_, dx, hdHeld_ > 1.1f || touch_ > 0.f);
     else if (hdSel_ == HD_RESET) { // (two buttons)
@@ -48,16 +53,19 @@ void Menu::updateHandling(const Input& in, int dx, int dy, float dt) {
 namespace {
 const Tone WHITE{0xffffff}, GOLD{0xffcf6b};
 constexpr float DIM = 0.62f;
-const char* const NAME[Handling::ROWS] = {"ARR", "SDF", "DAS", "DCD"};
-const char* const WHAT[Handling::ROWS] = {"BETWEEN TWO REPEATED MOVES", "HOW FAST DOWN MAKES IT FALL", "BEFORE A HELD MOVE REPEATS", "PAUSE ON A NEW PIECE"};
+const char* const NAME[Handling::ROWS] = {"ARR", "SDF", "DAS", "DCD", "LCD"};
+const char* const WHAT[Handling::ROWS] = {"BETWEEN TWO REPEATED MOVES", "HOW FAST DOWN MAKES IT FALL", "BEFORE A HELD MOVE REPEATS", "PAUSE ON A NEW PIECE", "PAUSE AFTER A LINE"};
 } // namespace
 
 void MenuLook::handling(float a, float y0) {
     fade(a);
     const bool pt = v.portrait;
     const float x0 = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, foot = (pt ? BOT : VH) - 62.f;
-    const float tall = pt ? 140.f : 122.f, low = 78.f, gap = pt ? 20.f : 18.f;
     float y = y0 + (pt ? 60.f : 46.f);
+    // (the rows as tall as they like, a little less where the screen's foot comes sooner; on a wide one, TRY IT and RESET TO side by side)
+    const float room = (touch() ? (pt ? BOT : VH) - 24.f : foot - 44.f) - y;
+    const float fit = std::min(1.f, room / (pt ? Handling::ROWS * 160.f + 192.f : Handling::ROWS * 140.f + 92.f));
+    const float tall = (pt ? 140.f : 122.f) * fit, low = pt ? 78.f * fit : 86.f, gap = (pt ? 20.f : 18.f) * fit;
     const Handling& h = m.hd_;
     if (const float in = ease(9971, touch() && m.trying_ ? 1.f : 0.f, 14.f); in > 0.f && touch()) { // under fingers the well has the screen to itself
         fade(a * in);
@@ -96,17 +104,18 @@ void MenuLook::handling(float a, float y0) {
     }
     {
         const float on = ease(9950 + Menu::HD_TRY, v.row == Menu::HD_TRY ? 1.f : 0.f, 14.f);
-        card(x0, y, w, low, on);
+        const float tw = pt ? w : 270.f;
+        card(x0, y, tw, low, on);
         text(REG, "TRY IT", x0 + 44, y + 0.5f * low + 14, 38, tone(0xffffff, lerpf(DIM, 1.f, on)), -1, 0.1f);
-        hit(x0, y, w, low, Menu::T_ROW, Menu::HD_TRY);
-        y += low + gap;
+        hit(x0, y, tw, low, Menu::T_ROW, Menu::HD_TRY);
+        if (pt) y += low + gap;
     }
     { // the values set at once: two buttons
         const bool here = !m.trying_ && v.row == Menu::HD_RESET;
-        const float yb = y + 50;
-        float x = x0 + 44 + text(REG, "RESET TO", x0 + 44, yb + 14, 38, tone(0xffffff, here ? 1.f : DIM), -1, 0.1f) + 44;
-        for (int i = 0; i < 2; i++) x += button(x, yb, i ? "FAST" : "DEFAULT", here && !touch() && m.hdTo_ == i, Menu::T_PRESET, 36, 44, i) + 26;
-        y += 100 + gap;
+        const float yb = y + (pt ? 50.f * fit : 0.5f * low), left = pt ? x0 + 44 : x0 + 310;
+        float x = left + text(REG, "RESET TO", left, yb + 14, 38, tone(0xffffff, here ? 1.f : DIM), -1, 0.1f) + (pt ? 44 : 36);
+        for (int i = 0; i < 2; i++) x += button(x, yb, i ? "FAST" : "DEFAULT", here && !touch() && m.hdTo_ == i, Menu::T_PRESET, 36, 44, i) + (pt ? 26 : 22);
+        y += (pt ? 100.f * fit : low) + gap;
     }
     if (touch()) return;
     const float cell = pt ? std::min(26.f, (foot - 70.f - y) / 20.f) : 33.f;

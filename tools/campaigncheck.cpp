@@ -509,15 +509,104 @@ int main(int argc, char** argv) {
         }
         Handling h; // the values: kept in their ranges, read back from any file
         for (int i = 0; i < 400; i++) for (int r = 0; r < Handling::ROWS; r++) h.change((Handling::Row)r, 1, i % 2);
-        CHECK(h.das == 400 && h.arr == 100 && h.dcd == 200 && h.sdf == Handling::SDF_INSTANT && h.place(Handling::SDF) == 1.f);
+        CHECK(h.das == 400 && h.arr == 100 && h.dcd == 200 && h.lcd == 500 && h.sdf == Handling::SDF_INSTANT && h.place(Handling::SDF) == 1.f);
         for (int i = 0; i < 400; i++) for (int r = 0; r < Handling::ROWS; r++) h.change((Handling::Row)r, -1, i % 2);
-        CHECK(h.das == 30 && h.arr == 0 && h.dcd == 0 && h.sdf == Handling::SDF_STEADY);
-        h.das = -5, h.arr = 9999, h.dcd = 1000, h.sdf = 2;
+        CHECK(h.das == 30 && h.arr == 0 && h.dcd == 0 && h.lcd == 0 && h.sdf == Handling::SDF_STEADY);
+        h.das = -5, h.arr = 9999, h.dcd = 1000, h.sdf = 2, h.lcd = 700;
         h.clamp();
-        CHECK(h.das == 30 && h.arr == 100 && h.dcd == 200 && h.sdf == Handling::SDF_LEAST);
+        CHECK(h.das == 30 && h.arr == 100 && h.dcd == 200 && h.lcd == 500 && h.sdf == Handling::SDF_LEAST);
         h = Handling{};
         h.clamp();
         CHECK(h == Handling{});
+        CHECK(h.lcd == Game::CLEAR_DELAY && Handling::fast().lcd == 0);
+    }
+    { // the pause after a line (LCD): the computer's games, a piece laid by each hard drop or left to its lock delay
+        const auto row = [](const Game& g, int y) { int n = 0; for (int x = 0; x < Game::W; x++) n += g.cell(x, y).type >= 0; return n; };
+        for (const float dt : {1.f / 30, 1.f / 60, 1.f / 144}) {
+            std::vector<std::string> ends;
+            for (const int ms : {500, 480, 260, 100, 20, 0}) {
+                Game g;
+                g.reset(11);
+                g.setBonusAllowed(false);
+                g.setClearDelay(ms);
+                std::string end;
+                int clears = 0, wait = -1, pieces = 0, was = 0;
+                float hold = 0.f, delay = 0.f, seen[Game::H] = {}; // (the default's: as the game did before there was a choice)
+                for (int f = 0; f < 200000 && pieces < 150 && !g.over(); f++) {
+                    const bool drops = pieces % 5 != 4;
+                    int rot, x;
+                    if (g.hasPiece() && !g.grounded() && g.planMove(rot, x)) {
+                        while (g.piece().rot != rot && g.rotate(1)) {}
+                        while (g.piece().x < x && g.move(1)) {}
+                        while (g.piece().x > x && g.move(-1)) {}
+                        if (drops) g.hardDrop();
+                        else while (g.softDrop()) {}
+                    }
+                    const auto count = [&] {
+                        for (const GameEvent& e : g.events()) {
+                            if (e.type == GameEvent::Clear) {
+                                clears++;
+                                wait = 0;
+                                delay = 0.5f, hold = 0.3f;
+                                int gone = 0; // (the rows seen: each over the cleared ones, higher by as many)
+                                float next[Game::H] = {};
+                                for (int y = Game::H - 1, to = y; y >= 0; y--) {
+                                    bool full = false;
+                                    for (const auto& c : e.cells) full = full || c.y == y;
+                                    if (full) gone++;
+                                    else next[to] = seen[y] + (float)gone, to--;
+                                }
+                                std::copy(next, next + Game::H, seen);
+                            }
+                            if (e.type == GameEvent::Spawn) {
+                                pieces++;
+                                if (wait >= 0 && ms == 500) CHECK(delay <= 0.f);
+                                if (wait >= 0 && ms == 0) CHECK(wait <= 2); // (the frame it went on has none, the next one has)
+                                if (wait >= 0 && ms > 0 && ms < 500) CHECK(wait <= 2 || std::fabs((float)wait * dt - (float)ms * 1e-3f) <= dt + 1e-4f);
+                                wait = -1;
+                            }
+                        }
+                        g.events().clear();
+                    };
+                    count();
+                    const bool lone = !g.hasPiece();
+                    g.update(dt);
+                    if (ms == 500) {
+                        hold = std::max(0.f, hold - dt);
+                        for (float& o : seen) {
+                            if (hold <= 0) o = approach(o, 0.f, 7.f, dt);
+                            if (o < 0.001f) o = 0.f;
+                        }
+                        if (lone && wait >= 0) {
+                            delay -= dt;
+                            CHECK(g.hasPiece() == (delay <= 0.f));
+                        }
+                        bool same = true, now = false; // (a clear in this very frame: counted below)
+                        for (const GameEvent& e : g.events()) now = now || e.type == GameEvent::Clear;
+                        for (int y = 0; y < Game::H; y++) same = same && (row(g, y) == 0 || std::fabs(g.rowOffset(y) - seen[y]) < 1e-5f);
+                        CHECK(now || same);
+                    } else if (g.hasPiece()) { // (the piece as drawn never in the rows as drawn)
+                        int c[4][2];
+                        g.pieceCells(g.piece(), c);
+                        bool clear = true;
+                        for (const auto& q : c)
+                            for (int y = std::max(0, q[1] + 1); y < Game::H; y++)
+                                clear = clear && (g.cell(q[0], y).type < 0 || (float)y - g.rowOffset(y) >= (float)q[1] + g.pieceVisualY() - (float)g.piece().y + 0.999f);
+                        CHECK(clear);
+                    }
+                    if (wait >= 0 && lone) wait++;
+                    count();
+                    if (pieces != was) { // (at each new piece: the board, the score, what comes)
+                        was = pieces;
+                        for (int y = 0; y < Game::H; y++) for (int q = 0; q < Game::W; q++) end += (char)('a' + g.cell(q, y).type + 1);
+                        end += std::to_string(g.score()) + "/" + std::to_string(g.lines()) + "/" + std::to_string(g.hasPiece() ? g.piece().type : -1);
+                    }
+                }
+                CHECK(clears > 30 && pieces == 150);
+                ends.push_back(end);
+            }
+            for (const std::string& e : ends) CHECK(e == ends[0]);
+        }
     }
     std::printf("%d checks, %d failed\n", done, failed);
     return failed ? 1 : 0;

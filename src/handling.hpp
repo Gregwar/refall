@@ -5,15 +5,16 @@
 //   DCD  a piece appearing (after a drop or a hold) or turned under a direction already repeating: how long that one waits, ms
 //   SDF  the soft drop: so many times the fall's own speed, SDF_INSTANT to the floor at once (it doesn't lock), or
 //        SDF_STEADY, the same 30 rows a second whatever the fall
+//   LCD  the pause after a line: from a clear to the next piece, ms; 0: at once (Game::setClearDelay)
 // The defaults are the game's as it always was, to the frame (tools/campaigncheck.cpp).
 #include <string>
 
 struct Handling {
     static constexpr int SDF_STEADY = 0, SDF_LEAST = 5, SDF_MOST = 40, SDF_INSTANT = 1000;
-    int das = 150, arr = 33, dcd = 0, sdf = SDF_STEADY;
-    static Handling fast() { Handling h; h.das = 100; h.arr = 0; h.sdf = SDF_INSTANT; return h; } // (the page's RESET TO: these, or the defaults)
+    int das = 150, arr = 33, dcd = 0, sdf = SDF_STEADY, lcd = 500;
+    static Handling fast() { Handling h; h.das = 100; h.arr = 0; h.sdf = SDF_INSTANT; h.lcd = 0; return h; } // (the page's RESET TO: these, or the defaults)
 
-    enum Row { ARR, SDF, DAS, DCD, ROWS }; // (the page's order)
+    enum Row { ARR, SDF, DAS, DCD, LCD, ROWS }; // (the page's order)
     struct Range { int least, most, step; };
     static Range range(Row r); // (SDF: none of the kind, see change())
     // A row's value moved by `steps` steps (`fast`: a held key's, larger ones), kept in its range.
@@ -21,7 +22,9 @@ struct Handling {
     float place(Row r) const;       // where it is in its range, 0 to 1
     std::string say(Row r) const;   // "33 MS", "x12", "INSTANT"
     void clamp();
-    bool operator==(const Handling& o) const { return das == o.das && arr == o.arr && dcd == o.dcd && sdf == o.sdf; }
+    int& ms(Row r) { return r == ARR ? arr : r == DAS ? das : r == DCD ? dcd : lcd; } // (every row but SDF)
+    int ms(Row r) const { return const_cast<Handling*>(this)->ms(r); }
+    bool operator==(const Handling& o) const { return das == o.das && arr == o.arr && dcd == o.dcd && sdf == o.sdf && lcd == o.lcd; }
     bool operator!=(const Handling& o) const { return !(*this == o); }
 };
 

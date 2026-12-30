@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 namespace {
 
@@ -291,6 +292,8 @@ void Game::lockPiece(bool dropped) {
     events_.push_back(lockEv);
     active_ = false;
     holdUsed_ = false;
+    // (a piece laid while the stack still comes down: it is down, the piece's cells are of its rows)
+    if (clearDelay_ < CLEAR_DELAY) { std::fill(std::begin(rowOffset_), std::end(rowOffset_), 0.f); fallHold_ = 0; }
 
     // Line clears.
     std::vector<int> full;
@@ -336,8 +339,9 @@ void Game::lockPiece(bool dropped) {
         best_ = std::max(best_, score_);
         events_.push_back(ev);
         if (charged) events_.push_back({GameEvent::BonusReady});
-        spawnDelay_ = 0.5f;
-        fallHold_ = 0.3f; // let the cleared blocks dissolve before the stack settles
+        spawnDelay_ = (float)clearDelay_ / 1000.f;
+        justCleared_ = true;
+        fallHold_ = 0.3f * clearTime(); // let the cleared blocks dissolve before the stack settles
     } else {
         combo_ = -1;
         spawnDelay_ = 0.06f;
@@ -510,19 +514,23 @@ void Game::update(float dt) {
         if (bonusLeft_ <= 0) endBonus();
     }
     fallHold_ = std::max(0.f, fallHold_ - dt);
+    const float rate = 7.f / clearTime();
     for (int y = 0; y < H; y++) {
-        if (fallHold_ <= 0) rowOffset_[y] = approach(rowOffset_[y], 0.f, 7.f, dt);
+        if (fallHold_ <= 0) rowOffset_[y] = approach(rowOffset_[y], 0.f, rate, dt);
         if (rowOffset_[y] < 0.001f) rowOffset_[y] = 0;
         for (int x = 0; x < W; x++) board_[y][x].flash = std::max(0.f, board_[y][x].flash - dt / LOCK_FX_SECONDS);
     }
     if (!active_) {
         if (halted_) return;
         spawnDelay_ -= dt;
+        // (a frame at least without a piece: the run may end there, and the worlds see one go and another come)
+        if (std::exchange(justCleared_, false)) return;
         if (spawnDelay_ <= 0) {
             int n = next_.front();
             next_.pop_front();
             next_.push_back(drawFromBag());
             spawn(n);
+            pressRows();
         }
         return;
     }
@@ -545,15 +553,32 @@ void Game::update(float dt) {
     // (the lock's clock waits for the piece as it used to be drawn: an easing at 22/s behind the row, which trails the
     // real one a little in a fast fall; kept so the time on the stack stays what it was, the drawn piece arriving earlier)
     seenY_ = approach(seenY_, y, 22.f, dt);
+    pressRows();
     if (grounded_) {
         // (the bonus: a resting piece waits for a hard drop; and the clock waits until the piece, as above, has come to
         // rest too)
         const bool seen = seenY_ > (float)cur_.y - 0.2f;
         if (!bonusActive_ && seen) lockTimer_ += dt;
-        if (lockTimer_ >= lockDelay()) lockPiece();
+        if (lockTimer_ >= lockDelay()) { lockPiece(); justCleared_ = false; } // (this frame is the one without a piece)
     } else {
         lockTimer_ = 0;
     }
+}
+
+// With a short pause after a line the piece may meet rows still coming down: they are never seen higher than it lets them.
+void Game::pressRows() {
+    if (clearDelay_ >= CLEAR_DELAY || !active_) return;
+    int c[4][2];
+    pieceCells(cur_, c);
+    float over = 0.f;
+    for (const auto& q : c)
+        for (int y = std::max(0, q[1] + 1); y < H; y++)
+            if (board_[y][q[0]].type >= 0) { // (the first cell under this one)
+                over = std::max(over, rowOffset_[y] - ((float)(y - q[1] - 1) + (float)cur_.y - visY_));
+                break;
+            }
+    if (over > 0.f)
+        for (float& o : rowOffset_) o = std::max(0.f, o - over);
 }
 
 // ---- Autoplay: classic weighted heuristic (Pierre Dellacherie-lite).

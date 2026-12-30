@@ -2150,6 +2150,9 @@ bool App::frame() {
         }
         // (the touch pad, that the page gives as a gamepad, keeps the usual handling)
         input_.setHandling(menu_.handling());
+        // Test hook: REFALL_TEST_LCD=N plays with that pause after a line, ms (clips and shots don't read the kept options).
+        static const int testLcd = std::getenv("REFALL_TEST_LCD") ? std::atoi(std::getenv("REFALL_TEST_LCD")) : -1;
+        game_.setClearDelay(testLcd >= 0 ? testLcd : menu_.handling().lcd);
         input_.setFall(mode_ == MODE_MENU ? Menu::TRY_FALL : fall_);
         if (!shotMode && (win_ || opt_.stream)) input_.update(dt); // offline renders ignore the keyboard and gamepads: they must be reproducible
 #ifdef REFALL_WEB

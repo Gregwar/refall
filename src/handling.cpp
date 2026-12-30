@@ -8,6 +8,7 @@ Handling::Range Handling::range(Row r) {
     case ARR: return {0, 100, 1};
     case DAS: return {30, 400, 5};
     case DCD: return {0, 200, 5};
+    case LCD: return {0, 500, 20};
     default: return {SDF_LEAST, SDF_MOST, 1};
     }
 }
@@ -21,7 +22,7 @@ void Handling::change(Row r, int steps, bool fast) {
         sdf = to == 0 ? SDF_STEADY : to == n ? SDF_INSTANT : SDF_LEAST + to - 1;
         return;
     }
-    int& v = r == ARR ? arr : r == DAS ? das : dcd;
+    int& v = ms(r);
     const int by = g.step * (fast ? (r == ARR ? 4 : 3) : 1);
     v = std::clamp(v + steps * by, g.least, g.most);
 }
@@ -29,17 +30,17 @@ void Handling::change(Row r, int steps, bool fast) {
 float Handling::place(Row r) const {
     const Range g = range(r);
     if (r == SDF) return sdf == SDF_STEADY ? 0.f : sdf >= SDF_INSTANT ? 1.f : (float)(sdf - SDF_LEAST + 1) / (float)(SDF_MOST - SDF_LEAST + 2);
-    return (float)((r == ARR ? arr : r == DAS ? das : dcd) - g.least) / (float)(g.most - g.least);
+    return (float)(ms(r) - g.least) / (float)(g.most - g.least);
 }
 
 std::string Handling::say(Row r) const {
     if (r == SDF) return sdf == SDF_STEADY ? "30 ROWS/S" : sdf >= SDF_INSTANT ? "INSTANT" : "x" + std::to_string(sdf);
-    return std::to_string(r == ARR ? arr : r == DAS ? das : dcd) + " MS";
+    return std::to_string(ms(r)) + " MS";
 }
 
 void Handling::clamp() {
-    for (Row r : {ARR, DAS, DCD}) {
-        int& v = r == ARR ? arr : r == DAS ? das : dcd;
+    for (Row r : {ARR, DAS, DCD, LCD}) {
+        int& v = ms(r);
         v = std::clamp(v, range(r).least, range(r).most);
     }
     if (sdf < SDF_LEAST) sdf = sdf > 0 ? SDF_LEAST : SDF_STEADY;

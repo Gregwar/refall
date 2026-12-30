@@ -239,6 +239,7 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "handling-das") p.handling.das = std::atoi(v.c_str());
         else if (k == "handling-arr") p.handling.arr = std::atoi(v.c_str());
         else if (k == "handling-dcd") p.handling.dcd = std::atoi(v.c_str());
+        else if (k == "handling-lcd") p.handling.lcd = std::atoi(v.c_str());
         else if (k == "handling-sdf") p.handling.sdf = std::atoi(v.c_str());
         else if (k == "graphics-gpu") p.graphics.gpu = std::clamp(std::atoi(v.c_str()), 0, 2);
     }
@@ -256,10 +257,10 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
                     "free-difficulty\t%d\nfree-mode\t%d\nnonstop-world\t%s\nnonstop-variant\t%s\nfree-variants-off\t%s\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n"
-                    "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nwell-shake\t%d\nshake-beats\t%d\nmenu-light\t%d\n",
+                    "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nhandling-lcd\t%d\nwell-shake\t%d\nshake-beats\t%d\nmenu-light\t%d\n",
                  p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.oneWorld.empty() ? "vanilla" : p.oneWorld.c_str(), p.oneVariant.c_str(), p.variantsOff.c_str(), p.worldsOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu,
-                 p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.light > 0 ? 1 : 0);
+                 p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.handling.lcd, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.light > 0 ? 1 : 0);
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
     return !ec;
@@ -344,7 +345,7 @@ Menu::Focus Menu::focus() {
     case HANDLING:
         f.step = trying_ ? 1 : 0;
         f.row = hdSel_;
-        f.value = hdSel_ < Handling::ROWS ? (int)std::lround(hd_.place((Handling::Row)hdSel_) * 400.f) : hd_.das + 401 * (hd_.arr + 101 * (hd_.dcd + 7 * hd_.sdf));
+        f.value = hdSel_ < Handling::ROWS ? (int)std::lround(hd_.place((Handling::Row)hdSel_) * 400.f) : hd_.das + 401 * (hd_.arr + 101 * (hd_.dcd + 7 * hd_.sdf)) + 397 * hd_.lcd;
         break;
     case GAMEPAD: f.row = padSel_; break;
     case FREE: f.step = editing_ ? 1 : diffIn_ ? 2 : 0; f.row = freeRow_; f.value = freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : freeRow_ == FR_PLAYLIST ? plSel_ : lvlSel_; break;

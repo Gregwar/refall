@@ -376,7 +376,7 @@ private:
     static constexpr int GFX_ITEMS = 5;
     gfx::Settings gfx_;
     int gfxSel_ = 0;
-    // the handling's page: its four values (left / right, faster as it is held), then the small well played in (Esc or B
+    // the handling's page: its five values (left / right, faster as it is held), then the small well played in (Esc or B
     // leaves it), then the defaults back
     enum { HD_TRY = Handling::ROWS, HD_RESET, HD_ITEMS };
     int hdTo_ = 0; // RESET TO's button: DEFAULT, FAST
