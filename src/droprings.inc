@@ -56,7 +56,11 @@
     {"GIANT TREE:CANDY", {{0.86f, 0.81f, 1.00f}, {0.56f, 0.40f, 1.00f}}},
     {"GLACIER:DEEP", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.82f, 0.88f}}},
     {"GLACIER:SUNSET", {{1.00f, 0.91f, 0.75f}, {1.00f, 0.71f, 0.21f}}},
-    {"GLOWING FOREST:HONEYCAP", {{1.f, 0.88f, 0.60f}, {1.f, 0.70f, 0.28f}}},
+    {"GLOWING FOREST:FOXFIRE", {{1.f, 0.80f, 0.92f}, {1.f, 0.35f, 0.70f}}},                  // (one of the two colors of its ground)
+    {"GLOWING FOREST:MOONSHADE", {{1.f, 0.96f, 0.72f}, {0.96f, 0.86f, 0.32f}}},
+    {"GLOWING FOREST:HONEYCAP", {{0.78f, 0.93f, 1.f}, {0.28f, 0.74f, 0.94f}}},
+    {"GLOWING FOREST:SPOREBLOOM", {{0.78f, 0.93f, 1.f}, {0.28f, 0.74f, 0.94f}}},
+    {"GLOWING FOREST:VERDIGRIS", {{1.f, 0.80f, 0.92f}, {1.f, 0.35f, 0.70f}}},
     {"ISLANDS:LAGOON", {{1.f, 0.74f, 0.42f}, {1.f, 0.60f, 0.28f}, 0.9f}},
     {"ISLANDS:PINK HOUR", {{1.f, 0.88f, 0.93f}, {1.f, 0.58f, 0.78f}, 0.85f}},
     {"ISLANDS:SUNSET", {{1.f, 0.92f, 0.70f}, {1.f, 0.76f, 0.34f}, 0.85f}},

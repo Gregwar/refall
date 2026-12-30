@@ -67,14 +67,28 @@ flat in float vMode;
 flat in ivec2 vCell;
 out vec4 frag;
 uniform sampler2D uPic, uOwn;
-uniform float uSeam, uLine, uSoft, uCalm;
+uniform float uSeam, uLine, uSoft, uCalm, uShine, uHalo;
 uniform float uAlpha;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 void main() {
     vec3 s = texelFetch(uPic, ivec2(gl_FragCoord.xy), 0).rgb, c = s * s; // (a square for the screen's curve, both ways)
     float y = dot(c, LUMA), cover = vMore.x * uAlpha;
     vec3 k;
-    if (vMode > 0.5 && vMode < 1.5) {
+    if (vMode > 2.5) { // (the light round a block that shines: its own color's)
+        vec2 o = max(uHalo - min(vOpen.xy, vOpen.zw), 0.0);
+        float f = max(1.0 - length(o) / uHalo, 0.0);
+        k = vRef.rgb / max(max(vRef.r, max(vRef.g, vRef.b)), 0.02);
+        cover *= 0.30 * f * f;
+    } else if (uShine > 0.5) {
+        vec2 o = min(vOpen.xy, vOpen.zw);
+        float d = min(o.x, o.y), px = max(fwidth(d), 1e-4), heart = smoothstep(0.0, 0.5, d); // (stronger inside than at its limits)
+        k = max(mix(vec3(y), c, 1.3), 0.0) * (1.35 + 0.65 * heart);
+        k = mix(k, vec3(1.0), 0.10 * heart * smoothstep(0.0, 0.3, y));
+        float most = max(k.r, max(k.g, max(k.b, 1e-3)));
+        k *= (most > 0.6 ? 0.6 + 0.4 * (1.0 - exp(-(most - 0.6) / 0.4)) : most) / most; // (never a flat white)
+        cover *= clamp(d / px + 0.5, 0.0, 1.0);
+        k = mix(k, vec3(1.0), 0.35 * vMore.y);
+    } else if (vMode > 0.5 && vMode < 1.5) {
         // its hue alone (the ghost, a HOLD that waits): what has the piece's own color, at the light it has
         float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), top = max(vRef.r, max(vRef.g, vRef.b)), foot = min(vRef.r, min(vRef.g, vRef.b));
         vec3 one = (c - lo) / max(hi - lo, 1e-3), own = (vRef.rgb - foot) / max(top - foot, 1e-3);
@@ -200,11 +214,12 @@ const char* OWN_FS = "#version 330 core\nflat in vec4 vC;\nout vec4 frag;\nvoid 
 constexpr int OWN_W = Game::W, OWN_H = 1 + Game::H - Game::HIDDEN;
 constexpr float GONE_S = 0.8f; // how long a cleared row's blocks may be seen going
 
-constexpr int MAX_VERTS = (Game::H * Game::W + 8 + 16 + Game::W * 4) * 6;
+constexpr int MAX_VERTS = (Game::H * Game::W * 2 + 8 + 16 + Game::W * 4) * 6;
 constexpr float COME = 0.34f, GO = 0.33f; // seconds: from the frame to the middle; back, all at once
 constexpr float DEEP = 5.f, SOFT = 0.6f;  // cells: from the frame to the middle; its front
 constexpr float DOWN = 0.155f, UPWARD = 0.085f, EVEN = 0.11f; // the darkest piece, the lightest (OKLab lightness)
 constexpr float SEAM = 0.045f, SPILL = 0.08f; // the line at a piece's limits; how far a glow is followed (cells)
+constexpr float HALO = 0.7f;              // how far a block that shines lights what is round it (cells)
 constexpr float FLASH = 0.16f;            // a piece just laid
 
 struct Known { const char* world; DropTint::Look look; };
@@ -374,7 +389,7 @@ void DropTint::resolve() {
             const bool soft = l.drawn == Look::SOFT, flat = l.way == POSTER;
             // (a color no lighter than it can hold: a yellow stays one, its lightest step is no cream)
             const float mid = soft || fullness(k) < 0.05f ? k.x : std::min(k.x, 0.83f);
-            const float L = std::clamp(mid + (l.way == SCALE ? 0.6f : 1.f) * (flat ? (s < 0.f ? 0.05f : 0.f) : soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
+            const float L = std::clamp(mid + (l.way == SCALE || (flat && l.drawn == Look::GOLD) ? 0.6f : 1.f) * (flat ? (s < 0.f ? 0.05f : 0.f) : soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
             // (darker, a color keeps its share, and turns as paints do, or a yellow goes olive: the warm ones toward orange, the
             // greens toward teal, the light blues toward blue, the pinks toward violet)
             // (a white: its darker steps take more of its tint, or they are greys)
@@ -514,6 +529,7 @@ float DropTint::stepOf(const Game& game, int x, int y) const {
 // One cell, half a side `half`; joined: the sides (1 left, 2 below, 4 right, 8 above) its piece goes on; near: those any block lies against.
 void DropTint::quad(float x, float y, float half, int joined, int near, float step, const float (&cells)[8], float shown, float light, float mode) {
     if (verts_.size() + 6 > MAX_VERTS || shown < 0.004f) return;
+    if (look_.drawn == Look::SHINE && mode > 0.5f) return; // (a ghost, a cleared row: as they are)
     const float S = 2.f * half, FAR = 9.f, top = near & 8 || mode > 0.5f ? 0.f : lid_ * S, out = mode > 0.5f ? 0.f : spill_ * S;
     const float l = near & 1 ? 0.f : out, b = near & 2 ? 0.f : out, e = near & 4 ? 0.f : out, t = near & 8 ? 0.f : std::max(top, out);
     const auto here = [&](float px, float py) {
@@ -529,6 +545,19 @@ void DropTint::quad(float x, float y, float half, int joined, int near, float st
                 {joined & 1 ? FAR : r ? W : 0.f, joined & 2 ? FAR : u ? H : 0.f, joined & 4 ? FAR : r ? 0.f : W, joined & 8 ? FAR : u ? 0.f : H},
                 {c.x, c.y, c.z}, mode + half, {}};
         std::copy(cells, cells + 8, v[i].cells);
+    }
+    for (int i : {0, 1, 2, 0, 2, 3}) verts_.push_back(v[i]);
+}
+
+// The light round a block, on the well alone.
+void DropTint::halo(float x, float y, int type, int near, float shown) {
+    if (near == 15 || verts_.size() + 6 > MAX_VERTS || shown < 0.004f) return;
+    const float R = 0.5f + HALO;
+    Vert v[4];
+    for (int i = 0; i < 4; i++) {
+        const float px = std::clamp(x + (i == 1 || i == 2 ? R : -R), -5.f, 5.f), py = std::clamp(y + (i > 1 ? R : -R), -10.f, 10.f);
+        const float deep = std::max(std::min({5.f - std::fabs(px), py + 10.f, 10.f - py}), 0.f);
+        v[i] = {px, py, saturate((in_ * (DEEP + SOFT) - deep) / SOFT) * shown, 0.f, {px - x + R, py - y + R, x + R - px, y + R - py}, {}, 3.5f, {(float)type}};
     }
     for (int i : {0, 1, 2, 0, 2, 3}) verts_.push_back(v[i]);
 }
@@ -555,6 +584,13 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         const float type[8] = {(float)o.type, 0.f, std::floor(o.x + 5.f), 1.f + std::floor(10.f - o.y)};
         quad(o.x, o.y, 0.5f, 15, 15, o.step, type, 1.f, 0.f, 2.f);
     }
+    if (look_.drawn == Look::SHINE) // (under all the blocks)
+        for (int y = 0; y < Game::H; y++)
+            for (int x = 0; x < Game::W; x++) {
+                const auto full = [&](int u, int v) { return u < 0 || u >= Game::W || v >= Game::H || (v >= 0 && game.cell(u, v).type >= 0); };
+                const vec3 p = layout::cellPos((float)x, y - offset(y));
+                if (game.cell(x, y).type >= 0) halo(p.x, p.y, game.cell(x, y).type, (full(x - 1, y) ? 1 : 0) | (full(x, y + 1) ? 2 : 0) | (full(x + 1, y) ? 4 : 0) | (full(x, y - 1) ? 8 : 0), layout::shown(p.y));
+            }
     // the falling piece, and its ghost under all the rest
     int c[4][2];
     float at[4][2], cells[8];
@@ -649,7 +685,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         if (x1 > x0 && y1 > y0) glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x0, y0, x1 - x0, y1 - y0);
     }
     readOwn(w, h, m, game);
-    keyed(w, h, m, alpha);
+    if (look_.drawn != Look::SHINE) keyed(w, h, m, alpha);
     paint(w, h, m, alpha);
 }
 
@@ -805,6 +841,8 @@ void DropTint::paint(int w, int h, const float* m, float alpha) {
     ugl::set1f(prog_, "uLine", SEAM);
     ugl::set1f(prog_, "uSoft", look_.drawn == Look::SOFT ? 1.f : 0.f);
     ugl::set1f(prog_, "uCalm", look_.drawn == Look::CALM ? 1.f : 0.f);
+    ugl::set1f(prog_, "uShine", look_.drawn == Look::SHINE ? 1.f : 0.f);
+    ugl::set1f(prog_, "uHalo", HALO);
     ugl::set1f(prog_, "uGlow", look_.drawn == Look::GLOW || look_.drawn == Look::SOFT ? 1.f : 0.f);
     ugl::set1f(prog_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);
     ugl::set1i(prog_, "uOwn", 1);

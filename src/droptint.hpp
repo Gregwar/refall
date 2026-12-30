@@ -26,8 +26,8 @@ public:
     // is laid at the pieces' limits (0 .. 1); GLOW: blocks drawn in lines of light
     // on the dark, which spill a little out of their cells; SOFT: even steps, the light ones paler;
     // CALM: a matter too marked for one color (hot veins, cells of several tones): its limits alone kept; GOLD: a yellow whose dark
-    // steps stay gold, not orange.
-    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM, GOLD } drawn = PLAIN; bool slides = false; int others = 0; vec3 other[4]; }; // (slides: a cleared row goes out of the well sideways; others: one of them or `a`, drawn for each drop)
+    // steps stay gold, not orange; SHINE: no tint, each block its own color, lit from within, a little of it around the stack.
+    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM, GOLD, SHINE } drawn = PLAIN; bool slides = false; int others = 0; vec3 other[4]; }; // (slides: a cleared row goes out of the well sideways; others: one of them or `a`, drawn for each drop)
     // The one of a world's variant (its names, as the registry's); one with no line of its own: the hue of its rings (`ring`).
     static Look look(const char* world, const char* variant, const vec3& ring, bool lightWell);
 
@@ -70,6 +70,7 @@ private:
     // ---- The cells.
     struct Vert { float x, y, amount, light; float open[4]; float color[3], how; float cells[8]; }; // (light: just laid; mode 0: a block, 1: its hue alone)
     void quad(float x, float y, float half, int joined, int near, float step, const float (&cells)[8], float shown, float light, float mode);
+    void halo(float x, float y, int type, int near, float shown);
     std::vector<Vert> verts_;
     // ---- What is no longer a block: a cleared row's as it goes, their debris, a trail, sparks. Each type's own color is kept as
     // the world draws it (read from the picture into seven pixels, never read back): what has it in the well takes the tint's.

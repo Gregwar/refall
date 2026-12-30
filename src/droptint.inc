@@ -57,7 +57,6 @@
     {"GLACIER:AURORA", {true, {0.30f, 0.78f, 1.00f}, {0.68f, 0.54f, 1.00f}, DropTint::UP}}, // from its ice to the night
     {"GLACIER:DEEP", {true, {0.91f, 0.94f, 1.00f}}},
     {"GLACIER:SUNSET", {true, {1.00f, 0.71f, 0.21f}, {0.93f, 0.40f, 0.68f}, DropTint::UP}},
-    {"GLOWING FOREST:FOXFIRE", {true, {0.18f, 0.77f, 0.92f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}}, // its foxfire
     {"ISLANDS:LAGOON", {true, {1.00f, 0.82f, 0.23f}}},                              // the sun
     {"ISLANDS:PINK HOUR", {true, {0.16f, 0.80f, 0.83f}}},
     {"KINTSUGI:NERO & GOLD", {true, {1.00f, 0.73f, 0.20f}}},                        // all gold
@@ -82,7 +81,6 @@
     {"MEGACITY:DUNE", {true, {1.00f, 0.84f, 0.31f}}},
     {"MEGACITY:NEON", {true, {0.18f, 0.90f, 0.69f}}},
     {"MEGACITY:TWILIGHT", {true, {0.99f, 0.78f, 0.23f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // its lit windows
-    {"MYCELIUM:GLACIER", {true, {0.17f, 0.77f, 0.96f}}},
     {"NEON:AURORA", {true, {0.54f, 0.94f, 0.29f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{0.25f, 0.88f, 0.77f}, {0.50f, 0.57f, 1.00f}, {0.82f, 0.49f, 1.00f}}}},
     {"NEON:EMBER", {true, {1.00f, 0.69f, 0.18f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{1.00f, 0.43f, 0.24f}, {1.00f, 0.89f, 0.29f}, {1.00f, 0.35f, 0.64f}}}},
     {"NEON:NOCTURNE", {true, {0.12f, 0.85f, 0.78f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 4, {{1.00f, 0.41f, 0.77f}, {1.00f, 0.88f, 0.23f}, {0.80f, 0.60f, 1.00f}, {1.00f, 0.58f, 0.25f}}}},
@@ -90,8 +88,6 @@
     {"NEON:TIDE", {true, {0.18f, 0.88f, 0.82f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{0.32f, 0.64f, 1.00f}, {0.61f, 0.94f, 0.37f}, {0.71f, 0.58f, 1.00f}}}},
     {"NOTEPAD:CHALK", {true, {0.96f, 0.96f, 0.94f}}},                               // white chalk
     {"NOTEPAD:FELT PENS", {true, {0.93f, 0.52f, 0.40f}}},                           // one felt pen, the paper through it
-    {"ORBITAL STATION:BLUE MARBLE", {true, {0.13f, 0.72f, 0.88f}}},
-    {"ORBITAL STATION:RED PLANET", {true, {0.95f, 0.93f, 0.91f}}},
     {"ORIGAMI:INDIGO", {true, {0.96f, 0.95f, 0.92f}}},                              // white paper
     {"ORIGAMI:KAMI", {true, {1.00f, 0.36f, 0.61f}, {1.00f, 0.71f, 0.23f}, DropTint::UP, 0.75f}}, // one sheet, folded: from pink to gold
     {"PINK VIBE:BLUSH", {true, {0.99f, 0.95f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // ivory, a breath of gold
@@ -168,3 +164,13 @@
     {"VECTOR:MORPHO", {true, {0.18f, 0.58f, 1.00f}, {0.95f, 0.71f, 0.23f}, DropTint::POSTER, 0.75f, DropTint::Look::GLOW}}, // the blue and the gold of its rings
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash
     {"SWISS POSTER:ALPINE VILLAGE", {true, {0.12f, 0.49f, 0.35f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // the green of its firs
+    {"GLOWING FOREST:FOXFIRE", {true, {1.00f, 0.35f, 0.71f}, {0.66f, 0.77f, 0.18f}, DropTint::POSTER, 0.00f, DropTint::Look::GLOW}}, // the two flat colors of its ground in the drop
+    {"GLOWING FOREST:MOONSHADE", {true, {0.29f, 0.57f, 0.92f}, {0.96f, 0.90f, 0.31f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}},
+    {"GLOWING FOREST:HONEYCAP", {true, {0.27f, 0.74f, 0.94f}, {0.83f, 0.72f, 0.23f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}},
+    {"GLOWING FOREST:SPOREBLOOM", {true, {0.27f, 0.74f, 0.94f}, {0.90f, 0.24f, 0.55f}, DropTint::POSTER, 0.00f, DropTint::Look::GLOW}},
+    {"GLOWING FOREST:VERDIGRIS", {true, {1.00f, 0.35f, 0.71f}, {0.19f, 0.69f, 0.28f}, DropTint::POSTER, 0.00f, DropTint::Look::GLOW}},
+    {"MYCELIUM:GLACIER", {true, {1.00f, 0.60f, 0.29f}, {0.96f, 0.41f, 0.85f}, DropTint::RISING}}, // the warm colors of its mushrooms' pulse
+    {"MYCELIUM:ORCHID", {true, {1.00f, 0.65f, 0.24f}, {1.00f, 0.42f, 0.43f}, DropTint::RISING}},
+    {"MYCELIUM:EMBER", {true, {1.00f, 0.37f, 0.59f}, {0.83f, 0.49f, 1.00f}, DropTint::RISING}},
+    {"MYCELIUM:JADE", {true, {1.00f, 0.66f, 0.27f}, {1.00f, 0.37f, 0.55f}, DropTint::RISING}},
+    {"ORBITAL STATION", {true, {1.00f, 1.00f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::SHINE}}, // its modules lit, in their own colors
