@@ -20,7 +20,8 @@
 
 class DropTint {
 public:
-    enum Way { TINT, UP, ACROSS, RISING, HEART, POSTER }; // one tint; two colors: from the foot up, from left to right, from the lower left, from the stack's heart out; POSTER: each piece one or the other, flat
+    enum Way { TINT, UP, ACROSS, RISING, HEART, POSTER, SCALE }; // one tint; two colors: from the foot up, from left to right, from the lower left, from the stack's heart out; POSTER: each piece one or the other, flat;
+    // SCALE: `a` then `other`, from the foot up, a map's
     // A world's: its tint, or its two colors (sRGB); how it runs; how dark a line
     // is laid at the pieces' limits (0 .. 1); GLOW: blocks drawn in lines of light
     // on the dark, which spill a little out of their cells; SOFT: even steps, the light ones paler;

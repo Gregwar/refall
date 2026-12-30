@@ -1,6 +1,6 @@
     // {world, {on, the tint (or the first color), the second one, how it runs, a dark line at the pieces' limits (0.72), how it is drawn, a row slides out, how many others, the others: one drawn for each drop}}
     // The others take the hue of their rings (droprings.inc, else their HUD's accent, each variant's own).
-    {"LIMBO", {false}}, {"MARBLES", {false}}, {"MIRROR", {false}}, {"LASER SHOW", {false}}, {"GARDEN", {false}}, {"HEAT", {false}}, {"RECYCLE", {false}}, {"SMOKE", {false}}, {"WHITE ROOM", {false}}, // (as they are: their drop is plain enough, or their blocks already change in it)
+    {"LIMBO", {false}}, {"MARBLES", {false}}, {"MIRROR", {false}}, {"LASER SHOW", {false}}, {"GARDEN", {false}}, {"HEAT", {false}}, {"RECYCLE", {false}}, {"SMOKE", {false}}, {"WHITE ROOM", {false}}, {"LIBRARY", {false}}, // (as they are: their drop is plain enough, or their blocks already change in it)
     {"ABYSS:CORAL GHOST", {true, {0.96f, 0.93f, 0.96f}}},                           // ghosts
     {"ABYSS:CYAN LANTERN", {true, {0.36f, 0.60f, 1.00f}}},
     {"ABYSS:VIOLET VEIL", {true, {0.75f, 0.47f, 1.00f}}},
@@ -81,9 +81,6 @@
     {"LANTERNS:DUSK", {true, {0.76f, 0.52f, 1.00f}}},
     {"LANTERNS:MIDNIGHT", {true, {1.00f, 0.63f, 0.20f}}},                           // every lantern lit
     {"LANTERNS:MOONLESS", {true, {0.91f, 0.93f, 1.00f}}},
-    {"LIBRARY:GOLDEN HOUR", {true, {0.96f, 0.79f, 0.31f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // gold leaf, its shelves'
-    {"LIBRARY:MORNING", {true, {0.96f, 0.93f, 0.86f}}},                             // ivory
-    {"LIBRARY:SUNNY NOON", {true, {1.00f, 0.83f, 0.24f}}},
     {"LIGHTSOURCE:NEON", {true, {0.18f, 0.90f, 0.85f}}},
     {"LIGHTSOURCE:SILVER", {true, {0.94f, 0.95f, 0.98f}}},
     {"LIGHTSOURCE:TUNGSTEN", {true, {1.00f, 0.65f, 0.17f}}},
@@ -136,7 +133,7 @@
     {"PRISM:TUNGSTEN", {true, {1.00f, 0.82f, 0.23f}, {1.00f, 0.43f, 0.18f}, DropTint::ACROSS}},
     {"RAIN:FLOWER MARKET", {true, {1.00f, 0.85f, 0.29f}}},
     {"RAIN:MONSOON", {true, {0.25f, 0.83f, 0.64f}}},
-    {"RAIN:NEON STREET", {true, {0.98f, 0.94f, 0.14f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // a yellow sign
+    {"RAIN:NEON STREET", {true, {1.00f, 0.64f, 0.83f}}},                            // a pale pink sign
     {"RAINY WINDOW:BLUE HOUR", {true, {0.32f, 0.65f, 1.00f}}},
     {"RAINY WINDOW:HARBOR FOG", {true, {0.56f, 0.92f, 0.89f}}},
     {"RAINY WINDOW:NEON", {true, {0.20f, 0.90f, 0.78f}}},
@@ -167,7 +164,7 @@
     {"TOPOGRAPHY:CYANOTYPE", {true, {0.95f, 0.97f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"TOPOGRAPHY:GRAPHITE", {true, {0.17f, 0.18f, 0.20f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // graphite
     {"TOPOGRAPHY:QUADRANGLE", {true, {0.56f, 0.35f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.00f}},
-    {"TOPOGRAPHY:SWISS", {true, {0.92f, 0.72f, 0.15f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GOLD}}, // the high ground's yellow
+    {"TOPOGRAPHY:SWISS", {true, {0.29f, 0.65f, 0.88f}, vec3(-1.f), DropTint::SCALE, 0.00f, DropTint::Look::GOLD, false, 4, {{0.40f, 0.78f, 0.77f}, {0.42f, 0.75f, 0.49f}, {0.76f, 0.84f, 0.39f}, {0.96f, 0.82f, 0.29f}}}}, // its own map, from the water to the heights
     {"VANILLA:BLUSH", {true, {0.86f, 0.14f, 0.44f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"VANILLA:COBALT", {true, {1.00f, 0.88f, 0.12f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // a poster's yellow
     {"VANILLA:DAYLIGHT", {true, {0.43f, 0.24f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f}},
@@ -183,3 +180,4 @@
     {"VANILLA:SLATE", {true, {0.95f, 0.74f, 0.23f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GOLD}}, // gold
     {"VECTOR:MORPHO", {true, {0.18f, 0.58f, 1.00f}, {0.95f, 0.71f, 0.23f}, DropTint::POSTER, 0.75f, DropTint::Look::GLOW}}, // the blue and the gold of its rings
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash
+    {"WHITE ROOM:GALLERY", {true, {0.78f, 0.81f, 0.85f}}},                          // silver

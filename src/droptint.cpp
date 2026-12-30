@@ -136,7 +136,7 @@ uniform int uWay;
 uniform vec2 uSlide[4]; // the rows cleared: how high, how much there is of them outside
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 float along(vec2 p) {
-    if (uWay == 1) return smoothstep(-10.0, 0.5, p.y);
+    if (uWay == 1 || uWay == 6) return smoothstep(-10.0, 0.5, p.y);
     if (uWay == 2) return smoothstep(-5.5, 5.5, p.x);
     if (uWay == 3) return smoothstep(-14.0, 3.0, p.y + 0.8 * p.x);
     if (uWay == 4) return smoothstep(0.5, 8.5, length(vec2(p.x, (p.y + 6.0) * 0.8)));
@@ -353,14 +353,20 @@ void DropTint::setLook(const Look& l) {
 // The color this drop has drawn, and the ramp of it if it is not the one there.
 void DropTint::resolve() {
     Look l = asked_;
-    if (l.others && pick_ % (l.others + 1)) l.a = asked_.other[pick_ % (l.others + 1) - 1];
+    if (l.others && l.way != SCALE && pick_ % (l.others + 1)) l.a = asked_.other[pick_ % (l.others + 1) - 1];
     const auto same = [](const vec3& a, const vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-    if (made_ && l.on == look_.on && l.way == look_.way && l.drawn == look_.drawn && l.slides == look_.slides && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
+    if (made_ && l.on == look_.on && l.way == look_.way && l.drawn == look_.drawn && l.others == look_.others && l.slides == look_.slides && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
     made_ = true;
     look_ = l;
-    const vec3 a = okOf(l.a), b = l.way == TINT ? a : okOf(l.b);
     for (int j = 0; j < ALONG; j++) {
-        const float t = (float)j / (ALONG - 1);
+        float t = (float)j / (ALONG - 1);
+        vec3 a = okOf(l.a), b = l.way == TINT ? a : okOf(l.b);
+        if (l.way == SCALE) {
+            const int i = std::min((int)(t * l.others), l.others - 1);
+            t = t * l.others - i;
+            a = okOf(i ? l.other[i - 1] : l.a);
+            b = okOf(l.other[i]);
+        }
         vec3 k = lerp(a, b, t);
         const float c = lerpf(fullness(a), fullness(b), t) / std::max(fullness(k), 1e-3f);
         for (int i = 0; i < STEPS; i++) {
@@ -369,12 +375,12 @@ void DropTint::resolve() {
             const bool soft = l.drawn == Look::SOFT, flat = l.way == POSTER;
             // (a color no lighter than it can hold: a yellow stays one, its lightest step is no cream)
             const float mid = soft || fullness(k) < 0.05f ? k.x : std::min(k.x, 0.83f);
-            const float L = std::clamp(mid + (flat ? (s < 0.f ? 0.05f : 0.f) : soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
+            const float L = std::clamp(mid + (l.way == SCALE ? 0.6f : 1.f) * (flat ? (s < 0.f ? 0.05f : 0.f) : soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
             // (darker, a color keeps its share, and turns as paints do, or a yellow goes olive: the warm ones toward orange, the
             // greens toward teal, the light blues toward blue, the pinks toward violet)
             // (a white: its darker steps take more of its tint, or they are greys)
             const float f = c * (fullness(k) < 0.05f && k.x > 0.85f && s < 0.f ? 1.f - 1.6f * s : s < 0.f && (soft || !warm) ? 0.5f + 0.5f * L / std::max(k.x, 0.1f) : 1.f);
-            const float turn = l.drawn == Look::GOLD || (l.drawn == Look::GLOW && h > 70.f && h < 112.f) ? (h > 104.f ? -12.f : 70.f - h) : h > 50.f && h < 118.f ? 45.f - h : h < 200.f && h >= 118.f ? 22.f : h >= 200.f && h < 255.f ? 22.f : h > 320.f ? -16.f : 0.f;
+            const float turn = (l.drawn == Look::GOLD && h > 60.f && h < 125.f) || (l.drawn == Look::GLOW && h > 70.f && h < 112.f) ? (h > 104.f ? -12.f : 70.f - h) : h > 50.f && h < 118.f ? 45.f - h : h < 200.f && h >= 118.f ? 22.f : h >= 200.f && h < 255.f ? 22.f : h > 320.f ? -16.f : 0.f;
             // (lighter, the reds and oranges go to gold, the greens to a yellow green: luminous, not pale)
             const float rise = soft ? 0.f : h > 20.f && h < 85.f ? std::min(88.f - h, 34.f) : h > 125.f && h < 175.f ? -16.f : 0.f;
             const float by = (s < 0.f ? std::clamp(turn, -34.f, 34.f) * -s : rise * s) * PI / 180.f, cs = std::cos(by), sn = std::sin(by);
@@ -401,6 +407,7 @@ vec3 DropTint::colorAt(float step, float x, float y) const {
     switch (look_.way) {
     case TINT: break;
     case POSTER: t = saturate(0.5f + 6.f * (step + 0.25f)); break;
+    case SCALE:
     case UP: t = smoothstepf(-10.f, 0.5f, y); break;
     case ACROSS: t = smoothstepf(-5.5f, 5.5f, x); break;
     case RISING: t = smoothstepf(-14.f, 3.f, y + 0.8f * x); break;
@@ -426,7 +433,7 @@ void DropTint::step(float dt, bool playing, const Game& game) {
     if (now.on && !drawn_) { // (one drop's color, drawn as it is announced: never the last one's again)
         draw_ ^= draw_ << 13; draw_ ^= draw_ >> 17; draw_ ^= draw_ << 5;
         draw_ += (uint32_t)(now.beatSec * 1e5f);
-        const int n = asked_.others + 1;
+        const int n = asked_.way == SCALE ? 1 : asked_.others + 1;
         if (n > 1) pick_ = (pick_ % n + 1 + (int)(draw_ % (uint32_t)(n - 1))) % n;
         resolve();
     }
