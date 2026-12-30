@@ -280,6 +280,11 @@ public:
     // HANDLING's usual pause after a line). With a short one the stack is down at once, and the next piece in play: what
     // stands over it (the blocks melting, breaking, sliding out) runs by dt * clearPace_.
     void setClearPace(float k) { clearPace_ = k; }
+    // The host, at each frame: the seven pieces' colors in a drop told by the blocks (droptint.hpp; linear, at the board's left
+    // and right), how much of them there is (0: none). The host lays them over the well, HOLD and NEXT by itself: this is for a
+    // world that shows the blocks elsewhere too (SHADOW's model).
+    struct DropTones { vec3 color[2][7]; float amount = 0.f; };
+    void setDropTones(const DropTones& t) { dropTones_ = t; }
     // The host, before setSong: the lines this world's scene takes from now on (sceneLinesFor). A new target
     // (the next song in the same world) applies from the lines played so far: what grew stays where it is.
     void setSceneLines(float lines) { pendingScene_ = std::max(1.f, lines); }
@@ -288,6 +293,7 @@ protected:
     int width_ = 1, height_ = 1;
     int sceneSplit_ = 1;
     float clearPace_ = 1.f;
+    DropTones dropTones_;
     bool splitAt_ = false;
     float sceneScale_ = 1.f, sceneAt_ = 1.f; // (see scalableScene; sceneAt_: the share the scene's buffers were made at)
     // A scene's height in pixels at its share of the resolution (resize(), recording that share), and whether render()

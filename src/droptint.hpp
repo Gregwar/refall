@@ -20,12 +20,13 @@
 
 class DropTint {
 public:
-    enum Way { TINT, UP, ACROSS, RISING, HEART }; // one tint; two colors: from the foot up, from left to right, from the lower left, from the stack's heart out
+    enum Way { TINT, UP, ACROSS, RISING, HEART, POSTER }; // one tint; two colors: from the foot up, from left to right, from the lower left, from the stack's heart out; POSTER: each piece one or the other, flat
     // A world's: its tint, or its two colors (sRGB); how it runs; how dark a line
     // is laid at the pieces' limits (0 .. 1); GLOW: blocks drawn in lines of light
     // on the dark, which spill a little out of their cells; SOFT: even steps, the light ones paler;
-    // CALM: a matter too marked for one color (hot veins, cells of several tones): its limits alone kept.
-    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM } drawn = PLAIN; bool slides = false; }; // (slides: a cleared row goes out of the well sideways)
+    // CALM: a matter too marked for one color (hot veins, cells of several tones): its limits alone kept; GOLD: a yellow whose dark
+    // steps stay gold, not orange.
+    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM, GOLD } drawn = PLAIN; bool slides = false; int others = 0; vec3 other[4]; }; // (slides: a cleared row goes out of the well sideways; others: one of them or `a`, drawn for each drop)
     // The one of a world's variant (its names, as the registry's); one with no line of its own: the hue of its rings (`ring`).
     static Look look(const char* world, const char* variant, const vec3& ring, bool lightWell);
 
@@ -38,6 +39,8 @@ public:
     void onEvent(const GameEvent& ev); // (a row cleared: its blocks keep the tint as they go)
     // One frame's time; `playing`: false in a pause and once the game is over.
     void step(float dt, bool playing, const Game& game);
+    // The seven pieces' colors now (linear), at the board's left and at its right, and how much of them there is.
+    float tones(vec3 (&c)[2][7]) const;
     bool shows() const { return prog_ && amp_ * play_ > 0.f && look_.on; }
     // Over the bound framebuffer (w x h pixels). `picture`: a copy of it, w x h, or 0: it copies what it needs.
     void draw(int w, int h, const Game& game, const std::function<vec2(const vec3&)>& project, GLuint picture, const DropWaves::Fit& fit, float alpha);
@@ -46,7 +49,11 @@ private:
     dropglow::State want_, s_;
     float amp_ = 0.f, play_ = 1.f, in_ = 0.f; // how much of it there is; how far it has come from the frame
     bool leaving_ = false;
-    Look look_;
+    Look look_, asked_; // (what shows; what the world gives, others included)
+    int pick_ = 0;
+    bool drawn_ = false;
+    uint32_t draw_ = 0x9e3779b9u;
+    void resolve();
     // ---- The colors made ready: by step of lightness, then along the gradient (linear RGB).
     static constexpr int STEPS = 17, ALONG = 33;
     vec3 ramp_[STEPS][ALONG];

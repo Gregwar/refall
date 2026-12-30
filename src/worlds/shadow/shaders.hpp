@@ -323,6 +323,12 @@ uniform vec3 uLensS, uLensU;       // its frame's side and up
 uniform vec3 uLight1, uLight2, uL2Pos;
 uniform float uDrop, uBare, uTime;
 uniform vec3 uGelC[7];             // the glass blocks' colors (linear)
+uniform vec3 uGelR[7];             // in a drop told by the blocks (droptint.hpp): theirs at the board's right, uGelC at its left
+uniform float uGelK;
+vec3 gelOf(float type) {
+    int i = int(clamp(type, 0.0, 6.0));
+    return uGelK > 0.0 ? mix(uGelC[i], uGelR[i], fract(type) / 0.9) : uGelC[i]; // (its place across the board: the fraction)
+}
 uniform vec3 uWood, uTable, uBody, uRoom;
 uniform float uTableKind;          // 0 wood, 1 drafting board, 2 velvet
 uniform vec4 uFly[24];             // blocks in flight: position, type
@@ -465,6 +471,7 @@ float glassMap(vec3 p) {
             vec2 w = vec2(e2 + 0.135, abs(p.z) - 0.465 + 0.09);
             d = min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - 0.09;
             gGType = type; gGFlash = flash;
+            if (uGelK > 0.0) gGType += 0.9 * clamp(p.x * 0.1 + 0.5, 0.0, 1.0);
         } else d = max(e2, abs(p.z) - 0.5);
     } else d = wb;
     for (int i = 0; i < uFlyN; i++) {
@@ -501,7 +508,7 @@ vec3 normalGlass(vec3 p) {
     return normalize(n);
 }
 vec3 gelTint(float type) {
-    vec3 g = uGelC[int(clamp(type, 0.0, 6.0))];
+    vec3 g = gelOf(type);
     return g / max(max(g.r, g.g), max(g.b, 1e-3));
 }
 // The lamp's light reaching ro: soft shadows of the solids; through the glass it comes out colored (the light
@@ -557,7 +564,7 @@ vec3 shadeSolid(vec3 p, vec3 n, vec3 rd, int mat, float type) {
     vec3 col;
     if (mat == 6) {
         // the spent blocks: small glass cubes packed together, glowing in the light
-        vec3 g = uGelC[int(clamp(type, 0.0, 6.0))];
+        vec3 g = gelOf(type);
         float edge = 1.0 - max(abs(n.x), max(abs(n.y), abs(n.z)));
         col = g * lit * (0.25 * diff + 0.45) + g * lit2 * (0.3 + 0.7 * diff2) * 0.6 + g * bounce * 1.4 * ao;
         col += lit * (pow(max(dot(n, h), 0.0), 90.0) * 1.4 + edge * edge * 2.2 * g);
@@ -607,7 +614,7 @@ vec3 shadeGlass(vec3 p, vec3 n, vec3 rd, float type, float flash, float F) {
     vec3 v = -rd;
     vec3 L = vec3(0.0, 1.0, 0.0);
     vec3 lit = lampAt(p, n, L);
-    vec3 g = uGelC[int(clamp(type, 0.0, 6.0))];
+    vec3 g = gelOf(type);
     vec3 L2 = normalize(uL2Pos - p);
     vec3 lit2 = uLight2 * uDrop * 0.9;
     float edge = 1.0 - max(abs(n.x), max(abs(n.y), abs(n.z)));

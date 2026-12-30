@@ -34,7 +34,7 @@ vec3 at(vec2 p) {
 }
 void main() {
     vOpen = aOpen; vColor = aColor.rgb; vMore = aPos.zw; vMode = floor(aColor.a);
-    vCell = ivec2(aCellA.zw + 0.5);
+    vCell = aColor.a > 1.99 ? ivec2(aCellA.zw + 0.5) : ivec2(clamp(floor(aCellA.x + 5.0), 0.0, 9.0), 1.0 + clamp(floor(10.0 - aCellA.y), 0.0, 19.0));
     float cell_ = 0.48 * fract(aColor.a); // (how far from a cell's middle it is read)
     if (vMode > 1.5) { // (a cleared row's: its type's)
         vec3 own = texelFetch(uOwn, ivec2(int(aCellA.x + 0.5), 0), 0).rgb;
@@ -101,7 +101,11 @@ void main() {
         vec2 o = min(vOpen.xy, vOpen.zw);
         float d = min(o.x, o.y), px = max(fwidth(d), 1e-4);
         cover *= clamp(d / px + 0.5, 0.0, 1.0);
-        k *= 1.0 - uSeam * clamp((uLine - d) / px + 0.5, 0.0, 1.0);
+        // (a dark line at its limits: on the block, never on the well showing between cells drawn apart)
+        vec4 g = texelFetch(uOwn, vCell, 0);
+        if (g.a < 0.5) g = texelFetch(uOwn, ivec2(7, 0), 0);
+        vec3 off = abs(s - g.rgb);
+        k *= 1.0 - uSeam * smoothstep(0.08, 0.22, max(off.r, max(off.g, off.b))) * clamp((uLine - d) / px + 0.5, 0.0, 1.0);
         k = mix(k, vec3(1.0), 0.35 * vMore.y);
     }
     if (cover < 0.004) discard;
@@ -330,7 +334,20 @@ void DropTint::room(int w, int h) {
 // The colors
 // =====================================================================================================
 
+float DropTint::tones(vec3 (&c)[2][7]) const {
+    for (int i = 0; i < 7; i++) { c[0][i] = colorAt(typeStep(i), -5.f, -5.f); c[1][i] = colorAt(typeStep(i), 5.f, -5.f); }
+    return look_.on ? smoothstepf(0.f, 1.f, amp_) * play_ * in_ : 0.f;
+}
+
 void DropTint::setLook(const Look& l) {
+    asked_ = l;
+    resolve();
+}
+
+// The color this drop has drawn, and the ramp of it if it is not the one there.
+void DropTint::resolve() {
+    Look l = asked_;
+    if (l.others && pick_ % (l.others + 1)) l.a = asked_.other[pick_ % (l.others + 1) - 1];
     const auto same = [](const vec3& a, const vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
     if (made_ && l.on == look_.on && l.way == look_.way && l.drawn == look_.drawn && l.slides == look_.slides && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
     made_ = true;
@@ -343,15 +360,15 @@ void DropTint::setLook(const Look& l) {
         for (int i = 0; i < STEPS; i++) {
             const float s = 2.f * i / (STEPS - 1) - 1.f, hue = std::atan2(k.z, k.y) * 180.f / PI, h = hue < 0.f ? hue + 360.f : hue;
             const bool warm = h > 25.f && h < 112.f; // (a dark orange is a brown: less far down, and all its color)
-            const bool soft = l.drawn == Look::SOFT;
+            const bool soft = l.drawn == Look::SOFT, flat = l.way == POSTER;
             // (a color no lighter than it can hold: a yellow stays one, its lightest step is no cream)
             const float mid = soft || fullness(k) < 0.05f ? k.x : std::min(k.x, 0.83f);
-            const float L = std::clamp(mid + (soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
+            const float L = std::clamp(mid + (flat ? 0.05f : soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
             // (darker, a color keeps its share, and turns as paints do, or a yellow goes olive: the warm ones toward orange, the
             // greens toward teal, the light blues toward blue, the pinks toward violet)
             // (a white: its darker steps take more of its tint, or they are greys)
             const float f = c * (fullness(k) < 0.05f && k.x > 0.85f && s < 0.f ? 1.f - 1.6f * s : s < 0.f && (soft || !warm) ? 0.5f + 0.5f * L / std::max(k.x, 0.1f) : 1.f);
-            const float turn = h > 50.f && h < 118.f ? 45.f - h : h < 200.f && h >= 118.f ? 22.f : h >= 200.f && h < 255.f ? 22.f : h > 320.f ? -16.f : 0.f;
+            const float turn = l.drawn == Look::GOLD || (l.drawn == Look::GLOW && h > 70.f && h < 112.f) ? (h > 104.f ? -12.f : 70.f - h) : h > 50.f && h < 118.f ? 45.f - h : h < 200.f && h >= 118.f ? 22.f : h >= 200.f && h < 255.f ? 22.f : h > 320.f ? -16.f : 0.f;
             // (lighter, the reds and oranges go to gold, the greens to a yellow green: luminous, not pale)
             const float rise = soft ? 0.f : h > 20.f && h < 85.f ? std::min(88.f - h, 34.f) : h > 125.f && h < 175.f ? -16.f : 0.f;
             const float by = (s < 0.f ? std::clamp(turn, -34.f, 34.f) * -s : rise * s) * PI / 180.f, cs = std::cos(by), sn = std::sin(by);
@@ -377,6 +394,7 @@ vec3 DropTint::colorAt(float step, float x, float y) const {
     float t = 0.f;
     switch (look_.way) {
     case TINT: break;
+    case POSTER: t = saturate(0.5f + 6.f * (step + 0.25f)); break;
     case UP: t = smoothstepf(-10.f, 0.5f, y); break;
     case ACROSS: t = smoothstepf(-5.5f, 5.5f, x); break;
     case RISING: t = smoothstepf(-14.f, 3.f, y + 0.8f * x); break;
@@ -399,6 +417,14 @@ void DropTint::step(float dt, bool playing, const Game& game) {
     while (goneN_ && gone_[0].age > GONE_S) { goneN_--; std::copy(gone_ + 1, gone_ + 1 + goneN_, gone_); }
     // where the song jumps it leaves as it is, then comes in where it should be
     const dropglow::State& now = want_;
+    if (now.on && !drawn_) { // (one drop's color, drawn as it is announced: never the last one's again)
+        draw_ ^= draw_ << 13; draw_ ^= draw_ >> 17; draw_ ^= draw_ << 5;
+        draw_ += (uint32_t)(now.beatSec * 1e5f);
+        const int n = asked_.others + 1;
+        if (n > 1) pick_ = (pick_ % n + 1 + (int)(draw_ % (uint32_t)(n - 1))) % n;
+        resolve();
+    }
+    drawn_ = now.on;
     const bool in = now.on && now.tau >= 0.f && now.left * now.beatSec > GO;
     const bool jumped = in && s_.on && (now.tau < s_.tau - 0.05f || now.tau > s_.tau + dt + 0.25f);
     if (in && !jumped && !leaving_) {
@@ -714,7 +740,7 @@ void DropTint::keyed(int w, int h, const float* m, float alpha) {
             slide[rows++ * 2 + 1] = 1.f - smoothstepf(GONE_S - 0.2f, GONE_S, gone_[i].age);
         }
     const float X = rows ? 17.f : 5.f;
-    for (const vec2& p : {vec2{-X, -10.f}, vec2{X, -10.f}, vec2{X, 12.f}, vec2{-X, -10.f}, vec2{X, 12.f}, vec2{-X, 12.f}}) {
+    for (const vec2& p : {vec2{-X, -10.f}, vec2{X, -10.f}, vec2{X, 10.f}, vec2{-X, -10.f}, vec2{X, 10.f}, vec2{-X, 10.f}}) {
         Vert q{};
         q.x = p.x; q.y = p.y;
         v.push_back(q);

@@ -32,6 +32,12 @@
     {"ISLANDS:PINK HOUR", {{1.f, 0.88f, 0.93f}, {1.f, 0.58f, 0.78f}, 0.85f}},
     {"ISLANDS:SUNSET", {{1.f, 0.92f, 0.70f}, {1.f, 0.76f, 0.34f}, 0.85f}},
     {"KINTSUGI:BASALT & COPPER", {{1.f, 0.84f, 0.70f}, {0.90f, 0.60f, 0.42f}}},
+    {"LASER SHOW:GREEN", {{0.80f, 0.97f, 1.f}, {0.16f, 0.85f, 1.f}}},                   // one of the two its drop has, each variant's
+    {"LASER SHOW:RGB WHITE", {{0.82f, 0.88f, 1.f}, {0.35f, 0.53f, 1.f}}},
+    {"LASER SHOW:MAGENTA CYAN", {{1.f, 0.93f, 0.72f}, {1.f, 0.76f, 0.23f}}},
+    {"LASER SHOW:BLUE VIOLET", {{0.95f, 0.97f, 1.f}, {0.74f, 0.84f, 1.f}}},
+    {"LASER SHOW:AMBER", {{0.86f, 1.f, 0.89f}, {0.36f, 1.f, 0.49f}}},
+    {"LASER SHOW:AQUA", {{1.f, 0.92f, 0.72f}, {1.f, 0.69f, 0.20f}}},
     {"LASER SHOW:RED", {{0.88f, 0.82f, 1.f}, {0.66f, 0.50f, 1.f}}},                    // the violet of its drop
     {"LIBRARY:GOLDEN HOUR", {{0.27f, 0.20f, 0.50f}, {0.46f, 0.36f, 0.78f}, 0.85f}},
     {"LIBRARY:MORNING", {{0.10f, 0.34f, 0.36f}, {0.18f, 0.54f, 0.52f}, 0.85f}},
@@ -46,6 +52,7 @@
     {"ORIGAMI:KAMI", {{0.24f, 0.34f, 0.66f}, {0.42f, 0.54f, 0.88f}}},
     {"ORIGAMI:SAKURA", {{0.62f, 0.20f, 0.42f}, {0.84f, 0.42f, 0.62f}}},
     {"ORIGAMI:JADE", {{0.07f, 0.40f, 0.36f}, {0.20f, 0.60f, 0.52f}}},
+    {"PINK VIBE:BLUSH", {{1.f, 0.90f, 0.62f}, {0.95f, 0.71f, 0.24f}, 0.9f}},                // gold, as its blocks
     {"PINK VIBE", {{0.44f, 0.07f, 0.30f}, {0.68f, 0.17f, 0.45f}, 0.9f}},
     {"PIXEL:RED CANYON", {{1.f, 0.95f, 0.76f}, {1.f, 0.87f, 0.54f}, 0.8f, 1.35f}},
     {"PIXEL:SNOW PEAKS", {{0.13f, 0.21f, 0.42f}, {0.28f, 0.42f, 0.70f}, 0.8f, 1.2f}},

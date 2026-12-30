@@ -938,6 +938,9 @@ void ShadowWorld::render(const Frame& f, GLuint fbo) {
 
     vec3 gelModel[7];
     for (int i = 0; i < 7; i++) gelModel[i] = lin(V.gel[i]);
+    vec3 gelDrop[2][7]; // (the model's glass takes the drop's colors with its shadow)
+    for (int i = 0; i < 7; i++)
+        for (int k = 0; k < 2; k++) gelDrop[k][i] = lerp(gelModel[i], dropTones_.color[k][i], dropTones_.amount);
     const float circle1[4] = {0.f, 0.3f, 13.6f * iris, 12.9f * iris};
     storm_.cast(light1, light2, gelModel);
 
@@ -971,7 +974,9 @@ void ShadowWorld::render(const Frame& f, GLuint fbo) {
         set1f(progModel_, "uDrop", storm_.env);
         set1f(progModel_, "uBare", model ? 0.f : 1.f);
         set1f(progModel_, "uTime", worldTime_);
-        glUniform3fv(ugl::U(progModel_, "uGelC"), 7, &gelModel[0].x);
+        glUniform3fv(ugl::U(progModel_, "uGelC"), 7, &gelDrop[0][0].x);
+        glUniform3fv(ugl::U(progModel_, "uGelR"), 7, &gelDrop[1][0].x);
+        set1f(progModel_, "uGelK", dropTones_.amount);
         set3f(progModel_, "uWood", lin(V.wood));
         set3f(progModel_, "uTable", lin(V.table));
         set3f(progModel_, "uBody", lin(V.body));

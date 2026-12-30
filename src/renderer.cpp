@@ -337,6 +337,11 @@ void Renderer::setShare(float s, bool now) {
 
 void Renderer::draw(World& u, const Frame& f, GLuint fbo) {
     u.setClearPace(f.game.over() ? 1.f : f.game.clearPace());
+    if (rings_.on()) {
+        World::DropTones t;
+        t.amount = f.game.over() ? 0.f : tint_.tones(t.color);
+        u.setDropTones(t);
+    }
     if (share_ >= 1.f) { u.render(f, fbo); return; }
     if (small_.w != uw() || small_.h != uh()) small_.create(uw(), uh(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
     Frame g = f;
