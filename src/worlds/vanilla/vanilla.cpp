@@ -185,6 +185,9 @@ public:
             const bool light = t.brightness > (t.minor ? 0.72f : 0.55f);
             v = light ? LIGHT[draw % 2] : DARK[draw % 4];
             if (v == t.avoidVariant) v = light ? 5 - v : v == 0 ? 2 + (int)(draw % 2) : 0;
+        } else { // (no song yet: a run's first world, which 40 LINES, GARBAGE and NONSTOP then keep: any of them)
+            v = (int)((t.seed >> 9) % VARIANT_COUNT);
+            if (v == t.avoidVariant) v = (v + 1) % VARIANT_COUNT;
         }
         from_ = now_;
         to_ = paletteOf(v);

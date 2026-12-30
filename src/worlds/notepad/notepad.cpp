@@ -283,8 +283,8 @@ void NotepadWorld::createTargets() {
 // =====================================================================================================
 
 int NotepadWorld::pickVariant(const SongLook& t) const {
-    if (!t.hasSong) return 0;
     const int r = (int)((t.seed >> 7) % 100);
+    if (!t.hasSong) return r < 30; // (a run's first world, before its song: the blackboard now and then)
     // the blackboard: any song now and then; the dark ones, but for some of those that are full and quick
     if (!t.minor || t.brightness >= 0.45f) return r < 12;
     return r < 55 || r % 2 || t.density < 0.45f || t.bpm < 100.f;
