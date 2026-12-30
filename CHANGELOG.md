@@ -12,7 +12,7 @@ changes to the whole game, then those of single universes, each list with the mo
 - **New modes** in FREE PLAY: NONSTOP, one world and no break between two songs, 40 LINES against the clock and GARBAGE, the well to clean (`--nonstop`, `--40-lines`, `--garbage`); choose the worlds you play in, down to their variants.
 - **Voyage**: every level open from the start, planets that light up as you clear them, your streak on the title card.
 - **60 fps** on modest PCs and on Xbox, the resolution adapting ahead of the heavy moments.
-- **Options**: HANDLING (ARR, DAS, SDF, DCD; a FAST setting in one press), WELL SHAKE, dark or light menus.
+- **Options**: HANDLING (ARR, DAS, SDF, DCD, LCD; a FAST setting in one press), WELL SHAKE, dark or light menus.
 - RETRY in the pause menu, now readable over anything.
 - Blocks that stand over the well's top are drawn, fainter, no longer cut.
 - In the browser: free play, and the whole screen on phones, upright or flat, with better touch controls.
