@@ -525,36 +525,43 @@ void MenuLook::worldsPage(float a) {
     // the one chosen: its name in its colour, its switch, its variants, each with a dot, full while it is on
     const View::WorldItem& u = v.worlds[(size_t)std::clamp(v.world, 0, n - 1)];
     const float in = lerpf(0.45f, 1.f, ss(0.f, 0.14f, v.worldAge)), lit = at[(size_t)std::clamp(v.world, 0, n - 1)].l, wide = VW - x0 - side;
-    const float inside = ease(E_SCROLL + 5, v.worldIn ? 1.f : 0.f, 14.f), cardY = wordsY - 74;
-    float lines = 1.f; // (the variants', upright)
-    if (pt) {
+    const float inside = ease(E_SCROLL + 5, v.worldIn ? 1.f : 0.f, 14.f), vs = pt ? 32.f : 34.f, stepY = pt ? 54.f : 46.f;
+    float lines = 1.f; // (the variants', as many as they need)
+    {
         float xv = 0.f;
         for (int i = v.oneWorld ? -1 : 0; i < (int)v.variants.size(); i++) {
-            const float w1 = 30.f + width(REG, i < 0 ? "ANY" : v.variants[(size_t)i].first, 32.f, 0.06f);
+            const float w1 = 30.f + width(REG, i < 0 ? "ANY" : v.variants[(size_t)i].first, vs, 0.06f);
             if (xv > 0.f && xv + w1 > wide) { xv = 0.f; lines++; }
             xv += w1 + 38.f;
         }
     }
-    if (inside > 0.f) { fade(a * inside); card(x0 - 34, cardY, wide + 68, pt ? 100.f + 54.f * lines : 158, inside); }
+    // (upright there is room under the name; else its frame grows up, over the last planets)
+    const float nameY = wordsY - (pt ? 0.f : stepY * (lines - 1.f) * inside), cardY = nameY - 74;
+    if (inside > 0.f) {
+        const float tall = (pt ? 100.f : 112.f) + stepY * lines;
+        fade(a * inside);
+        rect(x0 - 34, cardY, wide + 68, tall, tone(0x0a0818, 0.92f), 26);
+        card(x0 - 34, cardY, wide + 68, tall, inside);
+    }
     fade(a * in);
     const Col own = plain(u.col) ? WHITE : readable(u.col);
-    const float nw = fitText(BOLD, u.name, x0, wordsY, pt ? 60 : 64, pt ? 0.6f * wide : 900.f, mixc(tone(0xb9b6cc), own, lit), 0.04f, 0.6f);
+    const float nw = fitText(BOLD, u.name, x0, nameY, pt ? 60 : 64, pt ? 0.6f * wide : 900.f, mixc(tone(0xb9b6cc), own, lit), 0.04f, 0.6f);
     fade(a);
     const float sx = x0 + nw + 40;
     const auto under = [&](float x, float y, float w, bool here) { if (here) rect(x, y, w, 5, GOLD); };
     if (v.oneWorld) {
-        if (u.on) text(BOLD, "CHOSEN", sx, wordsY, 34, WHITE, -1, 0.1f);
-    } else text(BOLD, u.on ? "ON" : "OFF", sx, wordsY, 38, u.on ? WHITE : tone(0xffffff, DIM), -1, 0.1f);
+        if (u.on) text(BOLD, "CHOSEN", sx, nameY, 34, WHITE, -1, 0.1f);
+    } else text(BOLD, u.on ? "ON" : "OFF", sx, nameY, 38, u.on ? WHITE : tone(0xffffff, DIM), -1, 0.1f);
     int left = 0;
     for (const auto& q : v.variants) left += q.second;
     if (inside < 1.f && (v.oneWorld ? u.on && !v.anyVariant : left < (int)v.variants.size())) { // (some left out: how many are in)
         fade(a * (1.f - inside));
         std::string one;
         for (const auto& q : v.variants) if (q.second) one = q.first;
-        text(REG, left == 1 ? one : std::to_string(left) + " OF " + std::to_string(v.variants.size()) + " VARIANTS", x0, wordsY + 50, 28, tone(0xffffff, 0.8f), -1, 0.06f);
+        text(REG, left == 1 ? one : std::to_string(left) + " OF " + std::to_string(v.variants.size()) + " VARIANTS", x0, nameY + 50, 28, tone(0xffffff, 0.8f), -1, 0.06f);
         fade(a);
     }
-    if (v.worldsNo > 0.f) text(REG, "ONE MUST STAY ON", x0 + wide, wordsY, 28, withA(GOLD, ss(0.f, 0.25f, v.worldsNo)), 1, 0.08f);
+    if (v.worldsNo > 0.f) text(REG, "ONE MUST STAY ON", x0 + wide, nameY, 28, withA(GOLD, ss(0.f, 0.25f, v.worldsNo)), 1, 0.08f);
     if (inside > 0.f) {
         fade(a * inside);
         std::vector<std::pair<std::string, bool>> items = v.variants;
@@ -563,23 +570,17 @@ void MenuLook::worldsPage(float a) {
             items.insert(items.begin(), {"ANY", v.anyVariant});
         }
         const int first = v.oneWorld ? -1 : 0;
-        const float vs = pt ? 32.f : 34.f;
-        float xv = x0, yv = wordsY + 56; // (upright, on to a second line where they are too many for one)
-        float all = -38.f;
-        for (const auto& q : items) all += 68.f + width(REG, q.first, vs, 0.06f);
-        const bool two = !pt && all > 1.15f * wide; // (held flat or on a wide screen: smaller, then on two lines)
-        const float sq = pt ? 1.f : std::min(1.f, (two ? 1.85f : 1.f) * wide / std::max(1.f, all)), stepY = pt ? 54.f : 42.f;
-        if (two) yv -= 8;
+        float xv = x0, yv = nameY + 56;
         for (int i = 0; i < (int)items.size(); i++) {
             const bool on = items[(size_t)i].second && (u.on || v.oneWorld), here = v.worldIn && v.variantAt == i + first;
-            const float r = 0.27f * vs, k30 = 30.f * sq, sz1 = vs * sq;
-            if ((pt || two) && i > 0 && xv + k30 + width(REG, items[(size_t)i].first, sz1, 0.06f) > x0 + wide) { xv = x0; yv += stepY; }
+            const float r = 0.27f * vs, k30 = 30.f;
+            if (i > 0 && xv + k30 + width(REG, items[(size_t)i].first, vs, 0.06f) > x0 + wide) { xv = x0; yv += stepY; }
             if (on) disc(xv + r, yv - 0.34f * vs, r, own);
             else p.ring(X(xv + r), Y(yv - 0.34f * vs), (r - 1.5f) * k, 2.6f * k, tone(0xffffff, 0.5f));
-            const float tw = text(REG, items[(size_t)i].first, xv + k30, yv, sz1, tone(0xffffff, on ? 1.f : 0.5f), -1, 0.06f);
+            const float tw = text(REG, items[(size_t)i].first, xv + k30, yv, vs, tone(0xffffff, on ? 1.f : 0.5f), -1, 0.06f);
             under(xv + k30, yv + 11, tw, here);
             if (v.worldIn) hit(xv - 12, yv - 44, tw + k30 + 24, 64, Menu::T_VARIANT, i + first);
-            xv += k30 + tw + 38.f * sq;
+            xv += k30 + tw + 38.f;
         }
     }
     fade(a);
