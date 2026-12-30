@@ -13,6 +13,7 @@ changes to the whole game, then those of single universes, each list with the mo
 - **Voyage**: every level open from the start, planets that light up as you clear them, your streak on the title card.
 - **60 fps** on modest PCs and on Xbox, the resolution adapting ahead of the heavy moments.
 - **Options**: HANDLING (ARR, DAS, SDF, DCD, LCD; a FAST setting in one press), WELL SHAKE, dark or light menus.
+- **Quick presses kept**: a turn or a hold pressed just before a piece appears is played on it.
 - RETRY in the pause menu, now readable over anything.
 - Blocks that stand over the well's top are drawn, fainter, no longer cut.
 - In the browser: free play, and the whole screen on phones, upright or flat, with better touch controls.

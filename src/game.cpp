@@ -53,6 +53,8 @@ void Game::reset(uint64_t seed) {
     bonusLeft_ = 0;
     active_ = false;
     over_ = halted_ = false;
+    earlyN_ = 0;
+    earlyHold_ = 0;
     twentyG_ = false; // a session started after a game over starts fresh
     spawnDelay_ = 0.4f;
     std::fill(std::begin(rowOffset_), std::end(rowOffset_), 0.f);
@@ -361,6 +363,8 @@ void Game::restart() {
     holdUsed_ = false;
     active_ = false;
     over_ = halted_ = false;
+    earlyN_ = 0;
+    earlyHold_ = 0;
     spawnDelay_ = 0.6f;
 }
 
@@ -523,6 +527,11 @@ void Game::update(float dt) {
     if (!active_) {
         if (halted_) return;
         spawnDelay_ -= dt;
+        earlyHold_ -= dt;
+        int kept = 0;
+        for (int i = 0; i < earlyN_; i++)
+            if ((earlyAt_[i] -= dt) > 0.f) { early_[kept] = early_[i]; earlyAt_[kept++] = earlyAt_[i]; }
+        earlyN_ = kept;
         // (a frame at least without a piece: the run may end there, and the worlds see one go and another come)
         if (std::exchange(justCleared_, false)) return;
         if (spawnDelay_ <= 0) {
@@ -530,6 +539,7 @@ void Game::update(float dt) {
             next_.pop_front();
             next_.push_back(drawFromBag());
             spawn(n);
+            playEarly();
             pressRows();
         }
         return;
@@ -563,6 +573,13 @@ void Game::update(float dt) {
     } else {
         lockTimer_ = 0;
     }
+}
+
+void Game::playEarly() {
+    if (active_ && earlyHold_ > 0.f) hold();
+    for (int i = 0; i < earlyN_ && active_; i++) rotate(early_[i]);
+    earlyN_ = 0;
+    earlyHold_ = 0;
 }
 
 // With a short pause after a line the piece may meet rows still coming down: they are never seen higher than it lets them.

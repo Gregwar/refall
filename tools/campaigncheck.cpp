@@ -89,6 +89,39 @@ static std::vector<double> held(const Handling& h, HeldKeys::Key key, double fps
 }
 
 int main(int argc, char** argv) {
+    { // a turn or a hold pressed between two pieces is the next one's; one pressed too long before is forgotten
+        for (int lcd : {0, 500}) for (int early : {1, 2, 10, 20}) {
+            Game g;
+            g.reset(11);
+            g.setClearDelay(lcd);
+            for (int f = 0; f < 200 && !g.hasPiece(); f++) g.update(1.f / 60);
+            for (int k = 0; k < 7; k++) {
+                g.hardDrop();
+                if (g.over()) break;
+                CHECK(!g.hasPiece());
+                const int coming = g.next(0);
+                int left = 0;
+                for (Game t = g; !t.hasPiece() && left < 100; left++) t.update(1.f / 60);
+                bool asked = false;
+                for (int f = left; !g.hasPiece() && f > -5; f--) {
+                    if (!asked && f <= std::max(early, 1)) { g.askTurn(1); asked = true; }
+                    g.update(1.f / 60);
+                }
+                const bool inTime = std::min(early, left) * (1.f / 60) < Game::EARLY - 0.02f;
+                CHECK(asked && g.hasPiece() && g.piece().type == coming);
+                if (coming != O && inTime) CHECK(g.piece().rot == 1);
+                if (early == 20 && left > 18 && coming != O) CHECK(g.piece().rot == 0);
+            }
+        }
+        Game g;
+        g.reset(4);
+        for (int f = 0; f < 200 && !g.hasPiece(); f++) g.update(1.f / 60);
+        g.hardDrop();
+        const int coming = g.next(0), after = g.next(1);
+        g.askHold();
+        for (int f = 0; f < 60 && !g.hasPiece(); f++) g.update(1.f / 60);
+        CHECK(g.holdType() == coming && g.piece().type == after);
+    }
     if (argc < 2) { std::printf("usage: campaigncheck FOLDER\n"); return 2; }
     const fs::path dir = argv[1];
     if (fs::exists(dir) && !fs::is_empty(dir)) { std::printf("%s isn't empty\n", argv[1]); return 2; }

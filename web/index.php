@@ -180,21 +180,29 @@ if (PHP_SAPI === 'cli-server') {
   const touch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
   const vpad = { id: "Touch pad (STANDARD GAMEPAD)", index: 3, connected: true, mapping: "standard", timestamp: 0,
                  axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
-  // (the game looks at it once a frame: a press lasts at least a few frames, or a quick tap would go unseen)
-  const since = new Array(17).fill(-1e4), later = new Array(17).fill(0);
-  function setButton(b, on) {
-    const now = performance.now(), left = since[b] + 60 - now;
-    clearTimeout(later[b]);
-    if (!on && vpad.buttons[b].pressed && left > 0) { later[b] = setTimeout(() => setButton(b, false), left + 1); return; }
-    if (on && vpad.buttons[b].pressed) { // (tapped again before that: two presses)
-      vpad.buttons[b] = { pressed: false, touched: false, value: 0 };
-      later[b] = setTimeout(() => setButton(b, true), 20);
-      return;
-    }
-    if (on) since[b] = now;
+  // The game looks at it once a frame: a press, and the button back up before the next one, each last a couple of frames, or a
+  // quick tap, or the second of two, would go unseen. What comes sooner waits its turn.
+  const LEAST = 34, since = new Array(17).fill(-1e4), asked = Array.from({ length: 17 }, () => []), later = new Array(17).fill(0);
+  function setNow(b, on) {
+    since[b] = vpad.timestamp = performance.now();
     vpad.buttons[b] = { pressed: on, touched: on, value: on ? 1 : 0 };
-    vpad.timestamp = now;
   }
+  function pump(b) {
+    later[b] = 0;
+    while (asked[b].length) {
+      const left = since[b] + LEAST - performance.now();
+      if (left > 0) { later[b] = setTimeout(pump, left + 0.5, b); return; }
+      setNow(b, asked[b].shift());
+    }
+  }
+  function setButton(b, on) {
+    const q = asked[b];
+    if ((q.length ? q[q.length - 1] : vpad.buttons[b].pressed) === on) return;
+    q.push(on);
+    if (!later[b]) pump(b);
+  }
+  // (let go at once, whatever was still to come)
+  function dropButton(b) { clearTimeout(later[b]); later[b] = 0; asked[b].length = 0; if (vpad.buttons[b].pressed) setNow(b, false); }
   if (touch && navigator.getGamepads) {
     const real = navigator.getGamepads.bind(navigator);
     navigator.getGamepads = () => { const l = Array.from(real()); while (l.length < 4) l.push(null); if (!l[3]) l[3] = vpad; return l; };
@@ -266,7 +274,7 @@ if (PHP_SAPI === 'cli-server') {
   // (any touch button still held released, so nothing sticks while the pad is away)
   function letGo() {
     const pad = document.getElementById("pad");
-    for (let b = 0; b < vpad.buttons.length; b++) if (vpad.buttons[b].pressed) setButton(b, false);
+    for (let b = 0; b < vpad.buttons.length; b++) dropButton(b);
     for (const hand of pad.querySelectorAll(".hand")) if (hand.letGo) hand.letGo();
     for (const el of pad.querySelectorAll(".down")) el.classList.remove("down");
   }

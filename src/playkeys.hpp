@@ -14,6 +14,11 @@ inline void playKeys(Game& game, const Input& in) {
     const bool rested = game.bonusActive() && game.grounded();
     for (int i = 0; i < in.repeatSteps(A_SOFT) && game.softDrop(); i++) {}
     if (rested && in.pressed(A_SOFT)) game.settle();
+    if (!game.hasPiece()) { // (between two pieces: for the next one)
+        if (in.pressed(A_CW)) game.askTurn(1);
+        if (in.pressed(A_CCW)) game.askTurn(-1);
+        if (in.pressed(A_HOLD)) game.askHold();
+    }
     if (in.pressed(A_CW)) game.rotate(1);
     if (in.pressed(A_CCW)) game.rotate(-1);
     if (in.pressed(A_HOLD)) game.hold();
