@@ -60,6 +60,8 @@ public:
     // A turn or a hold asked for between two pieces, too soon by a moment: kept for the next one, not lost.
     static constexpr float EARLY = 0.25f; // (how long before it, seconds; what was pressed earlier is forgotten)
     void askTurn(int dir) { if (!over_ && earlyN_ < 2) { early_[earlyN_] = dir; earlyAt_[earlyN_++] = EARLY; } }
+    // A tap to the side too, let go before the piece came (held, it moves the piece by itself: setHeldShift).
+    void askShift(int dir) { if (!over_) { earlyShift_ = std::clamp(earlyShift_ + dir, -3, 3); earlyShiftAt_ = EARLY; } }
     void askHold() { if (!over_) earlyHold_ = EARLY; }
     // OPTIONS > HANDLING's LCD (kept by reset()): from a clear to the next piece, ms; 0: the frame after. The board is
     // compacted at once whatever it is; the stack is seen coming down in the same way, only faster with a shorter one.
@@ -264,7 +266,8 @@ private:
     int clearDelay_ = CLEAR_DELAY;
     bool justCleared_ = false;
     int early_[2] = {}, earlyN_ = 0; // (askTurn, askHold)
-    float earlyAt_[2] = {}, earlyHold_ = 0;
+    float earlyAt_[2] = {}, earlyHold_ = 0, earlyShiftAt_ = 0;
+    int earlyShift_ = 0;
     void playEarly();
     bool over_ = false, halted_ = false, bonusAllowed_ = true;
     float visX_ = 0, visY_ = 0;

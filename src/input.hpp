@@ -5,10 +5,15 @@
 #include "gamepad_apple.hpp"
 #include "handling.hpp"
 
+#include <atomic>
+#include <bitset>
+#include <chrono>
+#include <cstdint>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 struct GLFWwindow;
@@ -33,9 +38,30 @@ enum Action {
     A_COUNT
 };
 
+// Nothing the player does goes unseen between two frames: the controllers are read by a thread of their own, 500 times a
+// second (the web, macOS: once a frame), the keyboard's events are taken one by one, each change with its time; a frame then
+// goes through them in their order (moments()), the auto-repeat counted from the press itself.
 class Input {
 public:
     enum Device { Keyboard, Gamepad };
+    ~Input() { stop(); }
+    // The window's events (glfwPollEvents), the controllers' thread kept out of GLFW meanwhile.
+    void poll();
+    // Ends that thread (before glfwTerminate).
+    void stop();
+    // Whether something was pressed or let go since the last update().
+    bool waiting();
+    // What the reading was worth since the last call, on the log.
+    void report();
+
+    // A moment of the frame: what was pressed then, and the steps of the held keys up to it.
+    struct Moment {
+        uint64_t down = 0; // (pressed at it)
+        int steps[3] = {}; // left, right, the soft drop
+        bool pressed(Action a) const { return down >> a & 1; }
+        int repeatSteps(Action a) const { return a <= A_SOFT ? steps[a] : 0; }
+    };
+    std::vector<Moment> moments() const;
 
     void init(GLFWwindow* w);
     // Loads SDL_GameControllerDB mappings so many more controllers are recognised as gamepads.
@@ -43,9 +69,9 @@ public:
     void update(float dt);
 
     bool down(Action a) const { return down_[a]; }
-    bool pressed(Action a) const { return down_[a] && !prev_[a]; }
+    bool pressed(Action a) const { return edge_[a] || (down_[a] && !prev_[a]); } // (let go again since, or let go and pressed again, too)
     // whether any action went down or up this frame
-    bool changed() const { return std::memcmp(down_, prev_, sizeof(down_)) != 0; }
+    bool changed() const { return !moments_.empty() || std::memcmp(down_, prev_, sizeof(down_)) != 0; }
     // Auto-repeat for movement (DAS / ARR): returns number of steps to apply this frame.
     int repeatSteps(Action a) const { return repeat_[a]; }
     // The sideways direction held (-1 left, +1 right, 0 none; both: the latest pressed).
@@ -69,17 +95,25 @@ public:
     const std::string& gamepadName() const { return padName_; }
     // Testing without a window (REFALL_TEST_PLAY): a new frame forgets the presses, testPress presses an action.
     void testFrame() {
-        for (int i = 0; i < A_COUNT; i++) { prev_[i] = down_[i]; down_[i] = false; repeat_[i] = 0; }
+        for (int i = 0; i < A_COUNT; i++) { prev_[i] = down_[i]; down_[i] = edge_[i] = false; repeat_[i] = 0; }
+        moments_.clear();
         typed_.clear();
     }
     void testPress(Action a) { down_[a] = true; repeat_[a] = 1; }
     void testHold(Action a, float dt) { down_[a] = true; repeat_[a] = steps(a, dt); } // (held: every frame, before the next testFrame)
     // The same in play: what a touch means, pressed for this frame (`steps` at once for a selection).
-    void press(Action a, int steps = 1) { down_[a] = true; repeat_[a] = steps; }
+    void press(Action a, int steps = 1) {
+        down_[a] = true;
+        repeat_[a] = steps;
+        if (moments_.empty()) return;
+        moments_.back().down |= uint64_t(1) << a;
+        if (a <= A_SOFT) moments_.back().steps[a] += steps;
+    }
     void testType(const std::string& s) { typed_ += s; }
     // The text typed this frame (printable ASCII), and the clipboard (Ctrl+V).
     const std::string& typed() const { return typed_; }
     std::string clipboard() const;
+    void onKey(int key, bool on);
     void onChar(unsigned int cp) { if (cp >= 32 && cp < 127) pending_ += (char)cp; }
     // A gamepad far away (--stream: the phone's, over the network), read as a local one: its buttons in GLFW's gamepad
     // order (15), its axes (6: the sticks, then the triggers from -1 to 1). Any thread.
@@ -108,6 +142,25 @@ public:
     bool customMapping() const;
 
 private:
+    using Clock = std::chrono::steady_clock;
+    // What happened since the last frame: a key, or the controllers' actions together as they changed.
+    struct Event { Clock::time_point t; int key; bool on; uint64_t pad; bool button; }; // (key < 0: the controllers)
+    std::vector<Event> events_;
+    std::vector<Moment> moments_; // the frame's (none: nothing changed in it)
+    std::recursive_mutex mutex_;  // the controllers (GLFW's joysticks, the mappings) and events_
+    std::thread reader_;
+    std::atomic<bool> reading_{false};
+    Clock::time_point last_{};     // the last frame's end, for the auto-repeat
+    uint64_t padSeen_ = 0, padNow_ = 0; // the controllers' actions as last read, as last played
+    bool padSeenButton_ = false, padNowButton_ = false;
+    std::bitset<512> keys_down_;
+    bool edge_[A_COUNT] = {};
+    struct { Clock::time_point since{}, last{}; long reads = 0, presses = 0, saved = 0; double gap = 0; } stats_;
+    void readLoop();
+    void sample();
+    uint64_t readPads(bool& button);
+    uint64_t readKeys();
+    void advance(double dt, Moment& m);
     void detectGamepad();
     // a control of the player's controller, read raw: a button, a hat's direction, or an axis pushed one way from rest
     struct Source {

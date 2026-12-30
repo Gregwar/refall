@@ -554,7 +554,13 @@ private:
 #ifdef REFALL_WEB
         web::endFrame(); // (the browser shows the canvas once frame() returns, and calls it again at its next frame)
 #else
-        if (held_) { glfwWaitEventsTimeout(1.0 / 30.0); return; }
+        if (held_) { // (nothing to draw: up to 1/30 s, less as soon as something is pressed)
+            for (int i = 0; i < 8 && !input_.waiting(); i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(4));
+                input_.poll();
+            }
+            return;
+        }
         if (pendingWorld_.index >= 0) { // LOADING, top right, while the world is made
             int sw = 0, sh = 0;
             fbSize(sw, sh);
@@ -889,6 +895,7 @@ void App::runPendingWorld() {
 // A level is over (or the first one starts): what its frames took.
 void App::endPace() {
 #ifndef REFALL_WEB
+    if (trackAge_ > 20.f) input_.report();
     if (R_.world() >= 0 && trackAge_ > 20.f) worldPace_.songEnded(worlds::entry(R_.world()).name, framePace_);
     framePace_.begin();
 #endif
@@ -1958,6 +1965,7 @@ int App::run() {
 #endif
         win_ = glfwCreateWindow(ww, wh, (opt_.viewer ? std::string(GAME_TITLE) + " voyage viewer" : std::string(GAME_TITLE)).c_str(), mon, nullptr);
         if (win_) break;
+        input_.stop();
         glfwTerminate();
         if (discrete) { undoDiscreteGpu(); discrete = false; continue; }
         std::fprintf(stderr, "could not create an OpenGL 3.3 window\n");
@@ -2206,7 +2214,7 @@ bool App::frame() {
         if (!loadingTest) runTime_ += dt;
         runPendingWorld();
         if (win_) {
-            glfwPollEvents();
+            input_.poll();
 #ifndef REFALL_XBOX // (no mouse)
             hideIdleCursor(dt);
 #endif
@@ -3112,6 +3120,7 @@ int App::finish() {
     if (headless_) headless::shutdown();
     else {
         glfwDestroyWindow(win_);
+        input_.stop();
         glfwTerminate();
     }
     return 0;
@@ -4034,7 +4043,7 @@ int App::runMenuShot() {
     const bool ok = menu_.screenshot(opt_.menuShot, w, h);
     std::printf("[shot] %s%s\n", opt_.menuShot.c_str(), ok ? "" : " FAILED");
     if (headless_) headless::shutdown();
-    else { glfwDestroyWindow(win_); glfwTerminate(); }
+    else { input_.stop(); glfwDestroyWindow(win_); glfwTerminate(); }
     return ok ? 0 : 1;
 }
 

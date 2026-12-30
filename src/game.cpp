@@ -53,7 +53,7 @@ void Game::reset(uint64_t seed) {
     bonusLeft_ = 0;
     active_ = false;
     over_ = halted_ = false;
-    earlyN_ = 0;
+    earlyN_ = earlyShift_ = 0;
     earlyHold_ = 0;
     twentyG_ = false; // a session started after a game over starts fresh
     spawnDelay_ = 0.4f;
@@ -363,7 +363,7 @@ void Game::restart() {
     holdUsed_ = false;
     active_ = false;
     over_ = halted_ = false;
-    earlyN_ = 0;
+    earlyN_ = earlyShift_ = 0;
     earlyHold_ = 0;
     spawnDelay_ = 0.6f;
 }
@@ -528,6 +528,7 @@ void Game::update(float dt) {
         if (halted_) return;
         spawnDelay_ -= dt;
         earlyHold_ -= dt;
+        if ((earlyShiftAt_ -= dt) <= 0.f) earlyShift_ = 0;
         int kept = 0;
         for (int i = 0; i < earlyN_; i++)
             if ((earlyAt_[i] -= dt) > 0.f) { early_[kept] = early_[i]; earlyAt_[kept++] = earlyAt_[i]; }
@@ -577,8 +578,11 @@ void Game::update(float dt) {
 
 void Game::playEarly() {
     if (active_ && earlyHold_ > 0.f) hold();
+    int tap = earlyShift_;
+    if (tap * heldShift_ > 0) tap -= heldShift_; // (the last one still held: the piece has moved by it)
+    for (; tap && active_ && move(tap > 0 ? 1 : -1); tap -= tap > 0 ? 1 : -1) {}
     for (int i = 0; i < earlyN_ && active_; i++) rotate(early_[i]);
-    earlyN_ = 0;
+    earlyN_ = earlyShift_ = 0;
     earlyHold_ = 0;
 }
 
