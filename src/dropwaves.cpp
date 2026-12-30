@@ -262,6 +262,18 @@ void DropWaves::look(const Game& game, const std::function<vec2(const vec3&)>& p
         const float t = fresh_ ? 1.f : approach(0.f, 1.f, 12.f, dt);
         ground_[y] = ground_[y] + (last - ground_[y]) * t;
     }
+    // (over the top: the scene's own there, where no cell lies)
+    for (int y = 0; y < Game::HIDDEN; y++) {
+        vec3 sum(0.f);
+        float k = 0.f;
+        for (int x = 0; x < Game::W; x++)
+            if (game.cell(x, y).type < 0 && !full[y][x] && seen(project(layout::cellPos((float)x, (float)y)), c)) {
+                sum = sum + c;
+                k += 1.f;
+            }
+        const vec3 to = k > 0.f ? sum * (1.f / k) : ground_[Game::HIDDEN];
+        ground_[y] = ground_[y] + (to - ground_[y]) * (fresh_ ? 1.f : approach(0.f, 1.f, 12.f, dt));
+    }
     fresh_ = false;
 }
 
@@ -290,7 +302,7 @@ void DropWaves::draw(int w, int h, const Game& game, const std::function<vec2(co
     lid_ = fit.lid;
     const auto offset = [&](int y) { return fit.rows ? std::round(game.rowOffset(y)) : game.rowOffset(y); };
     verts_.clear();
-    for (int y = 0; y < Game::H; y++) // (those over the top too, as faint as they are drawn: on the ground of the first row)
+    for (int y = 0; y < Game::H; y++) // (those over the top too, as faint as they are drawn)
         for (int x = 0; x < Game::W; x++) {
             if (game.cell(x, y).type < 0) continue;
             const auto by = [&](int dx, int dy) { // (rows apart while they fall after a clear)
@@ -299,7 +311,7 @@ void DropWaves::draw(int w, int h, const Game& game, const std::function<vec2(co
                        std::fabs(offset(v) - offset(y)) < 0.02f;
             };
             const vec3 p = layout::cellPos((float)x, y - offset(y));
-            quad(p.x, p.y, 0.5f, (by(-1, 0) ? 1 : 0) | (by(0, 1) ? 2 : 0) | (by(1, 0) ? 4 : 0) | (by(0, -1) ? 8 : 0), ground_[std::max(y, (int)Game::HIDDEN)], layout::shown(p.y));
+            quad(p.x, p.y, 0.5f, (by(-1, 0) ? 1 : 0) | (by(0, 1) ? 2 : 0) | (by(1, 0) ? 4 : 0) | (by(0, -1) ? 8 : 0), ground_[y], layout::shown(p.y));
         }
     const auto joined = [](const int (&c)[4][2], int i) {
         int j = 0;
@@ -317,7 +329,7 @@ void DropWaves::draw(int w, int h, const Game& game, const std::function<vec2(co
             const float y = c[i][1] + (fit.floors ? 0.f : game.pieceVisualY() - p.y);
             if (y < -0.5f) continue;
             const vec3 q = layout::cellPos(c[i][0] + (fit.rows ? 0.f : game.pieceVisualX() - p.x), y);
-            quad(q.x, q.y, 0.5f, joined(c, i), ground_[std::clamp((int)std::lround(y), (int)Game::HIDDEN, Game::H - 1)]);
+            quad(q.x, q.y, 0.5f, joined(c, i), ground_[std::clamp((int)std::lround(y), 0, Game::H - 1)]);
         }
     }
     const auto preview = [&](int type, vec3 at, float sc) {
