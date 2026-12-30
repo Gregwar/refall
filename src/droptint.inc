@@ -1,4 +1,4 @@
-    // {world, {on, the tint (or the first color), the second one, how it runs, a dark line at the pieces' limits (0.6), drawn in light}}
+    // {world, {on, the tint (or the first color), the second one, how it runs, a dark line at the pieces' limits (0.72), drawn in light}}
     // The others take the hue of their rings (droprings.inc, else their HUD's accent, each variant's own).
     {"LIMBO", {false}}, {"MARBLES", {false}}, {"MIRROR", {false}}, // (as they are)
     {"ARCHITECT", {true, {1.00f, 0.76f, 0.12f}}},                                   // its cranes
@@ -58,8 +58,10 @@
     {"TERRARIUM:MOSS", {true, {0.47f, 0.86f, 0.13f}}},                              // young shoots
     {"TIDE POOL", {true, {0.08f, 0.80f, 0.74f}}},
     {"TILES:BYZANTINE", {true, {0.96f, 0.69f, 0.16f}}},                             // all gold
-    {"TOPOGRAPHY:SWISS", {true, {0.24f, 0.47f, 0.91f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // its deepest water
+    {"TOPOGRAPHY:SWISS", {true, {1.00f, 0.50f, 0.22f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // the ink of its contours
     {"VANILLA:MIDNIGHT", {true, {1.00f, 0.36f, 0.80f}}},
     {"VECTOR:MORPHO", {true, {0.10f, 0.60f, 0.94f}, vec3(-1.f), DropTint::TINT, 0.75f, true}},
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash
     {"ABYSS:CYAN LANTERN", {true, {0.36f, 0.60f, 1.00f}}},
+    {"RECYCLE:PORCELAIN", {true, {0.24f, 0.81f, 0.45f}}},                           // sorted, all green
+    {"BRICKS:CLASSIC", {true, {1.00f, 0.79f, 0.16f}}},                              // one box of yellow bricks

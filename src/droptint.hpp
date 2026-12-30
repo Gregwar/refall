@@ -23,7 +23,7 @@ public:
     enum Way { TINT, UP, ACROSS, RISING, HEART }; // one tint; two colors: from the foot up, from left to right, from the lower left, from the stack's heart out
     // A world's: its tint, or its two colors (sRGB); how it runs; how dark a line
     // is laid at the pieces' limits (0 .. 1); blocks drawn in lines of light on the dark, which spill a little out of their cells.
-    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.6f; bool glow = false; };
+    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; bool glow = false; };
     // The one of a world's variant (its names, as the registry's); one with no line of its own: the hue of its rings (`ring`).
     static Look look(const char* world, const char* variant, const vec3& ring, bool lightWell);
 
