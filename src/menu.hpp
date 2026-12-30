@@ -114,6 +114,7 @@ public:
     void setFreeLevel(int level, bool focus = false);
     int freeLevel() const { return FREE_LEVELS[lvlSel_]; }
     void setFreeMode(int mode) { freeMode_ = mode; }
+    bool trying() const { return screen_ == HANDLING && trying_; } // (HANDLING's small well played in)
     void setRecords(const freemodes::Records* r) { records_ = r; } // (the app's: the save slot's in use)
     // The worlds switched on, by their registry index (empty: all of them); switched on alone, by their names.
     std::vector<char> worldsOn() const;
@@ -247,7 +248,7 @@ private:
 
     // ---- what can be touched on the screen as last drawn: the box an entry has (pixels), whatever its size a finger's
     // breadth across, and what it is
-    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL, T_LESS, T_MORE, T_FREE }; // (T_FREE: an entry of free play's, its row * 16 + it)
+    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL, T_LESS, T_MORE, T_FREE, T_PRESET }; // (T_FREE: an entry of free play's, its row * 16 + it)
     struct Target { float x0, y0, x1, y1; What what; int i; };
     std::vector<Target> targets_;
     float touch_ = 0.f, dragged_ = 0.f;
@@ -367,9 +368,11 @@ private:
     int gfxSel_ = 0;
     // the handling's page: its four values (left / right, faster as it is held), then the small well played in (Esc or B
     // leaves it), then the defaults back
-    enum { HD_TRY = Handling::ROWS, HD_RESET, HD_ITEMS };
+    enum { HD_PRESET = Handling::ROWS, HD_TRY, HD_ITEMS }; // (after the values' own)
+    static constexpr int HD_SHOWN[HD_ITEMS] = {HD_PRESET, Handling::ARR, Handling::SDF, Handling::DAS, Handling::DCD, HD_TRY}; // from the top
+    int hdPreset() const { return hd_ == Handling{} ? 0 : hd_ == Handling::fast() ? 1 : -1; } // (-1: neither)
     Handling hd_;
-    int hdSel_ = 0;
+    int hdSel_ = HD_PRESET;
     float hdHeld_ = 0;
     bool trying_ = false, tryCut_ = false;
     Game tryGame_;

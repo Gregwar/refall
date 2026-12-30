@@ -513,7 +513,8 @@ void MenuLook::options(float a) {
     const bool pt = v.portrait;
     const float x = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, y0 = pt ? TOP + 170 : 190;
     const float in = ss(0.f, 0.25f, v.rowsAge);
-    text(LIGHT, v.rowsTitle, x - 3, y0, 84, tone(0xffffff, lerpf(0.4f, 1.f, in)), -1, 0.2f);
+    const bool alone = touch() && m.trying(); // (HANDLING's well, the screen to itself; held flat, it stands right after the title)
+    text(LIGHT, alone ? "TRY IT" : v.rowsTitle, x - 3, y0, alone && !pt ? 60 : 84, tone(0xffffff, lerpf(0.4f, 1.f, in)), -1, 0.2f);
     back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
     if (rowsScreen_ == Menu::HANDLING) {
         handling(a * in, y0);

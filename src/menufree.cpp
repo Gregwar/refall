@@ -281,11 +281,12 @@ void MenuLook::freePlay(float a) {
     tall[Menu::FR_DIFFICULTY] -= tall[Menu::FR_LEVEL];
     seen[Menu::FR_LEVEL] = seen[Menu::FR_DIFFICULTY];
     const float within = ease(E_SCROLL + 4, v.diffIn ? 1.f : 0.f, 12.f); // (in the difficulty's frame: the others wait)
+    const float both1 = ease(E_CARD + 9, v.freeShown[Menu::FR_DIFFICULTY] && (v.freeRow == Menu::FR_DIFFICULTY || v.freeRow == Menu::FR_LEVEL) ? 1.f : 0.f, 14.f); // (one frame: as lit on either line)
     // a row's frame and its name; its middle (upright: the line under its name)
     const auto row = [&](int r, const char* what) {
         fade(a * seen[r] * (r == Menu::FR_DIFFICULTY || r == Menu::FR_LEVEL ? 1.f : lerpf(1.f, 0.4f, within)));
         const bool both = r == Menu::FR_DIFFICULTY;
-        if (r != Menu::FR_LEVEL) card(x0, top[r], w0, tall[r] + (both ? tall[Menu::FR_LEVEL] : 0.f), both ? std::max(on[r], on[Menu::FR_LEVEL]) : on[r]);
+        if (r != Menu::FR_LEVEL) card(x0, top[r], w0, tall[r] + (both ? tall[Menu::FR_LEVEL] : 0.f), both ? both1 : on[r]);
         const float y = pt ? top[r] + 50 : top[r] + (r == Menu::FR_DIFFICULTY ? 0.56f : r == Menu::FR_LEVEL ? 0.4f : 0.5f) * tall[r];
         text(REG, what, lx, pt ? y : y + 10, 28, tone(0xffffff, lerpf(0.75f, 1.f, on[r])), -1, pt ? 0.2f : 0.16f);
         return y;

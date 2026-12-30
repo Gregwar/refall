@@ -20,7 +20,7 @@ void Menu::emptyTry() {
 void Menu::updateHandling(const Input& in, int dx, int dy, float dt) {
     const bool ok = in.pressed(A_UI_OK), back = in.pressed(A_UI_BACK);
     if (trying_) {
-        if (back) { trying_ = false; return; }
+        if (touch_ > 0.f ? in.pressed(A_PAUSE) : back) { trying_ = false; return; } // (under fingers: the corner's button, or the arrow; B turns the piece)
         playKeys(tryGame_, in);
         tryFall_ += dt * TRY_FALL;
         for (; tryFall_ >= 1.f; tryFall_ -= 1.f) tryGame_.gravityStep();
@@ -31,11 +31,13 @@ void Menu::updateHandling(const Input& in, int dx, int dy, float dt) {
         if (tryGame_.over()) tryGame_.restart();
         return;
     }
-    hdSel_ = (hdSel_ + dy + HD_ITEMS * 8) % HD_ITEMS;
+    int at = 0;
+    while (at < HD_ITEMS - 1 && HD_SHOWN[at] != hdSel_) at++;
+    hdSel_ = HD_SHOWN[(at + dy + HD_ITEMS * 8) % HD_ITEMS];
     hdHeld_ = in.down(A_UI_LEFT) || in.down(A_UI_RIGHT) ? hdHeld_ + dt : 0.f;
     if (hdSel_ < Handling::ROWS) hd_.change((Handling::Row)hdSel_, dx, hdHeld_ > 1.1f || touch_ > 0.f);
-    else if (ok && hdSel_ == HD_RESET) hd_ = Handling{};
-    else if (ok && touch_ <= 0.f) { // (into the well, empty)
+    else if (hdSel_ == HD_PRESET) { if (dx) hd_ = dx > 0 ? Handling::fast() : Handling{}; }
+    else if (ok) { // (into the well, empty)
         emptyTry();
         trying_ = true;
     }
@@ -51,11 +53,35 @@ const char* const WHAT[Handling::ROWS] = {"BETWEEN TWO REPEATED MOVES", "HOW FAS
 
 void MenuLook::handling(float a, float y0) {
     fade(a);
-    const bool pt = v.portrait, well = !touch(); // (played with keys or a gamepad: no well under fingers)
+    const bool pt = v.portrait;
     const float x0 = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, foot = (pt ? BOT : VH) - 62.f;
     const float tall = pt ? 140.f : 122.f, low = 78.f, gap = pt ? 20.f : 18.f;
     float y = y0 + (pt ? 60.f : 46.f);
     const Handling& h = m.hd_;
+    if (const float in = ease(9971, touch() && m.trying_ ? 1.f : 0.f, 14.f); in > 0.f && touch()) { // under fingers the well has the screen to itself
+        fade(a * in);
+        std::string all;
+        for (int r = 0; r < Handling::ROWS; r++) all += (r ? "   " : "") + std::string(NAME[r]) + " " + h.say((Handling::Row)r);
+        const float top = y0 + (pt ? 110.f : -110.f), cell = std::min(pt ? 74.f : 60.f, ((pt ? BOT - 30.f : VH - 40.f) - top) / 20.f), cx = pt ? 0.5f * VW : 0.5f * (VW - LEFT / U);
+        if (pt) text(REG, all, x0, y0 + 62, 30 * std::min(1.f, w / width(REG, all, 30, 0.04f)), tone(0xffffff, 0.8f), -1, 0.04f);
+        tryWell(cx - 5 * cell, top, cell);
+        fade(a * (1.f - in));
+        if (in > 0.98f) return;
+    }
+    { // the presets: the values' own, side by side; neither lit once a value is changed
+        const float on = ease(9950 + Menu::HD_PRESET, !m.trying_ && v.row == Menu::HD_PRESET ? 1.f : 0.f, 14.f), yb = y + 0.5f * low + 14;
+        card(x0, y, w, low, on);
+        float x = x0 + 44 + text(REG, "PRESET", x0 + 44, yb, 38, tone(0xffffff, lerpf(DIM, 1.f, on)), -1, 0.1f) + (pt ? 70.f : 110.f);
+        const char* const P[2] = {"DEFAULT", "FAST"};
+        for (int i = 0; i < 2; i++) {
+            const float s = ease(9980 + i, m.hdPreset() == i ? 1.f : 0.f, 14.f), tw = text(REG, P[i], x, yb, 42, tone(0xffffff, lerpf(DIM, 1.f, s)), -1, 0.08f);
+            rect(x, yb + 13, tw, 5, withA(mixc(tone(0xffffff), GOLD, on), s * lerpf(0.55f, 1.f, on)));
+            hit(x - 30, y, tw + 60, low, Menu::T_PRESET, i);
+            x += tw + 80;
+        }
+        if (m.hdPreset() < 0) text(REG, "CUSTOM", x0 + w - 44, yb, 28, tone(0xffffff, 0.75f), 1, 0.06f);
+        y += low + gap;
+    }
     for (int r = 0; r < Handling::ROWS; r++) {
         const float on = ease(9950 + r, !m.trying_ && v.row == r ? 1.f : 0.f, 14.f), mid = y + 0.5f * tall, right = x0 + w - 44;
         const Col ink = tone(0xffffff, lerpf(DIM, 1.f, on));
@@ -81,21 +107,20 @@ void MenuLook::handling(float a, float y0) {
         }
         y += tall + gap;
     }
-    for (int r = well ? Menu::HD_TRY : Menu::HD_RESET; r < Menu::HD_ITEMS; r++) {
-        const float on = ease(9950 + r, v.row == r ? 1.f : 0.f, 14.f);
+    {
+        const float on = ease(9950 + Menu::HD_TRY, v.row == Menu::HD_TRY ? 1.f : 0.f, 14.f);
         card(x0, y, w, low, on);
-        text(REG, r == Menu::HD_TRY ? "TRY IT" : "RESET TO DEFAULTS", x0 + 44, y + 0.5f * low + 14, 38, tone(0xffffff, lerpf(DIM, 1.f, on)), -1, 0.1f);
-        hit(x0, y, w, low, Menu::T_ROW, r);
+        text(REG, "TRY IT", x0 + 44, y + 0.5f * low + 14, 38, tone(0xffffff, lerpf(DIM, 1.f, on)), -1, 0.1f);
+        hit(x0, y, w, low, Menu::T_ROW, Menu::HD_TRY);
         y += low + gap;
     }
-    if (touch()) { text(REG, "FOR A KEYBOARD OR A GAMEPAD", x0, y + 50, 28, tone(0xffffff, 0.75f), -1, 0.06f); return; }
+    if (touch()) return;
     const float cell = pt ? std::min(26.f, (foot - 70.f - y) / 20.f) : 33.f;
     if (pt) tryWell(0.5f * (VW - 10 * cell), y + 14, cell);
     else tryWell(0.5f * (x0 + w + VW - 60) - 5 * cell, 0.5f * (VH - 20 * cell), cell);
     const char *okKey = v.pad ? "A" : "ENTER", *backKey = v.pad ? "B" : "ESC";
     if (m.trying_) say(x0, foot, 46, backKey, "BACK TO THE VALUES");
     else if (v.row == Menu::HD_TRY) say(x0, foot, 46, okKey, "PLAY IN THE WELL");
-    else if (v.row == Menu::HD_RESET) say(x0, foot, 46, okKey, "RESET");
     else say(x0, foot, 46, "< >", "CHANGE");
 }
 

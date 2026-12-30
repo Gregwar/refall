@@ -2137,7 +2137,7 @@ bool App::frame() {
 #endif
         }
         // (the touch pad, that the page gives as a gamepad, keeps the usual handling)
-        input_.setHandling(layout::touchPx > 0.f ? Handling{} : menu_.handling());
+        input_.setHandling(menu_.handling());
         input_.setFall(mode_ == MODE_MENU ? Menu::TRY_FALL : fall_);
         if (!shotMode && (win_ || opt_.stream)) input_.update(dt); // offline renders ignore the keyboard and gamepads: they must be reproducible
 #ifdef REFALL_WEB
@@ -3235,7 +3235,7 @@ void App::touchFrame() {
     const Menu::Screen sc = menu_.screen();
     const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::HANDLING;
     const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingWorld_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
-    web::setTouchMode(mode_ == MODE_MENU ? (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : break_ == BREAK_OUT && word_.on() ? M::TOUCH_WORD : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
+    web::setTouchMode(mode_ == MODE_MENU ? menu_.trying() ? M::TOUCH_PLAY : (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : break_ == BREAK_OUT && word_.on() ? M::TOUCH_WORD : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
                       mode_ != MODE_MENU && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1);
     if (px <= 0.f) return;
     Pointer& p = web::pointer();

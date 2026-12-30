@@ -221,7 +221,8 @@ Controllers are recognised through the bundled [SDL_GameControllerDB](https://gi
 missing from it still works with a generic layout.
 
 **OPTIONS > HANDLING** (`src/handling.hpp`, `src/menuhandling.cpp`; the main menu only, not the pause menu) says how held keys
-repeat, for the keyboard and the gamepad (D-pad and stick), in every mode, at once. Left / right changes a value, faster as it is held:
+repeat, for the keyboard, the gamepad (D-pad and stick) and the web's touch pad, in every mode, at once. **PRESET** sets them all: DEFAULT, the game's
+own, to the frame what it always did, or FAST (ARR 0, SDF INSTANT, DAS 100 ms, DCD 0); neither is lit once a value is changed (CUSTOM). Left / right changes a value, faster as it is held:
 
 | | | Default | Range |
 |---|---|---|---|
@@ -230,10 +231,9 @@ repeat, for the keyboard and the gamepad (D-pad and stick), in every mode, at on
 | **DAS** | how long left or right is held before it repeats | 150 ms | 30 to 400, by 5 |
 | **DCD** | how long a direction already repeating waits when a piece appears (after a drop or a hold) or is turned; one just pressed never waits | 0 ms | 0 to 200, by 5 |
 
-**TRY IT** plays in the small well beside them with the values as they stand (Esc or B leaves it), RESET TO DEFAULTS brings back the game's
-own, which are to the frame what it always did. A step is due at a time of its own, not at a count of frames, and taken by the first frame past it.
+**TRY IT** plays in the small well beside them with the values as they stand (Esc or B leaves it); on a phone it has the
+screen to itself (the corner's button or the arrow leaves it). A step is due at a time of its own, not at a count of frames, and taken by the first frame past it.
 Kept with the menu's other options, the same on every save slot (`handling-*` in slot 1's `menu-state.tsv`; out of range: the nearest).
-The web's touch pad keeps the defaults.
 
 **The web's touch pad** (`web/index.php`, `placePad`): a cross at the left (left, right, faster down, the hard drop above), A and B at the right (both turns),
 SLOW (the bonus) and HOLD over them. The pause is at the top right, free play's next song beside it. It is there in the menus too: the cross moves, A chooses, B goes back, X is a gamepad's X; the menus can be touched directly as
