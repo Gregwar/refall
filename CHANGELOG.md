@@ -9,7 +9,7 @@ changes to the whole game, then those of single universes, each list with the mo
 
 - **In time with the music**: the game now follows the kick drum. In over half of the songs it was half a beat late.
 - **Every drop is an event**: a glow round the well announces it, light runs through the blocks, and almost every world has a new one.
-- **New modes** in FREE PLAY: NONSTOP, one world and no break between two songs, 40 LINES against the clock and GARBAGE, the well to clean (`--nonstop`, `--40-lines`, `--garbage`); choose the worlds you play in.
+- **New modes** in FREE PLAY: NONSTOP, one world and no break between two songs, 40 LINES against the clock and GARBAGE, the well to clean (`--nonstop`, `--40-lines`, `--garbage`); choose the worlds you play in, down to their variants.
 - **Voyage**: every level open from the start, planets that light up as you clear them, your streak on the title card.
 - **60 fps** on modest PCs and on Xbox, the resolution adapting ahead of the heavy moments.
 - **Options**: HANDLING (ARR, DAS, SDF, DCD; a FAST setting in one press), WELL SHAKE, dark or light menus.

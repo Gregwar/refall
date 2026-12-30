@@ -59,7 +59,9 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   - **WORLDS**, in the other modes, opens a screen of them all, the planets they are in the Voyage, in colour when they are on, in
     grey when they are off: the arrows go over them, Enter (gamepad A) switches one on or off, Space (X) leaves it **alone**, A
     (Y) switches **all** on again; one at least stays on. Free play only plays in those that are on: at each song, with NEW SCENE
-    (T), at a peak (`--world-on-peak`); one alone comes back for every song in another of its variants. Kept with
+    (T), at a peak (`--world-on-peak`); one alone comes back for every song in another of its variants.
+    **VARIANTS** (V, gamepad RB) opens those of the world chosen, to switch them one by one (one at least stays on); switching **all** the
+    worlds on brings them all back. NONSTOP's WORLD has it too, to choose one, or ANY. Where some are off, one of the others is drawn. Kept with
     the menu's place, per save slot, as the ids of those that are off (a world a later version brings is on). `--world` wins over it.
 - **JOURNEY**: the playlist in a random order, a world picked for each song, levels
   rising with the lines (one per 20 lines, up to level 40: the Voyage's velocities, on the same scale). Each song
