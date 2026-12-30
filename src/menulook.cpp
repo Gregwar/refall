@@ -562,26 +562,26 @@ void MenuLook::slots(float a) {
     back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
     const int n = (int)v.slots.size();
     // each slot on a card of its own; ERASE, then its question, in one line under the one in use (inside it, upright)
-    const float gap = 36, pad = 44, cw = pt ? w : (w + gap) / (float)std::max(1, n);
+    const float gap = 36, pad = 52, cw = pt ? w : (w + gap) / (float)std::max(1, n);
     float top = y0 + 70; // (upright, one under another: the one in use taller)
     for (int i = 0; i < n; i++) {
         const Slot& s = v.slots[(size_t)i];
-        const float cx = pt ? x : x + (float)i * cw, cy = top, wide = pt ? w : cw - gap, tall = !pt ? 372 : s.inUse ? (touch() ? 440 : 416) : 316;
+        const float cx = pt ? x : x + (float)i * cw, cy = top, wide = pt ? w : cw - gap, tall = !pt ? 380 : s.empty ? 274 : s.inUse ? (touch() ? 446 : 432) : 332;
         if (pt) top += tall + gap;
-        const float xx = cx + pad, y = cy + 82;
+        const float xx = cx + pad, y = cy + pad + 36;
         const float on = ease(6480 + i, i == v.slot ? 1.f : 0.f, 14.f);
         const Col ink = tone(0xffffff, lerpf(DIM, 1.f, on));
         card(cx, cy, wide, tall, on);
         hit(cx, cy, wide, tall, Menu::T_SLOT, i);
-        const float nw = text(REG, s.name, xx, y, 44, ink, -1, 0.14f);
+        const float nw = text(BOLD, s.name, xx, y, 50, ink, -1, 0.1f);
         if (s.inUse) text(BOLD, "IN USE", xx + nw + 36, y, 32, withA(GOLD, lerpf(0.8f, 1.f, on)), -1, 0.1f);
-        text(LIGHT, s.empty ? "EMPTY" : std::to_string(s.percent) + "%", xx - 3, y + 128, 112, ink, -1, 0.02f);
-        const float q = y + 190;
+        text(LIGHT, s.empty ? "EMPTY" : std::to_string(s.percent) + "%", xx - 3, y + 134, 112, ink, -1, 0.02f);
+        const float q = y + 192;
         text(REG, s.points, xx, q, 32, ink, -1, 0.06f);
         text(REG, s.played, pt ? cx + wide - pad : xx, pt ? q : q + 46, 32, ink, pt ? 1 : -1, 0.06f);
         if (!s.inUse) continue;
         const bool here = i == v.slot, asks = here && v.confirm;
-        const float size = 38, ay = pt ? q + (touch() ? 104 : 90) : cy + tall + (touch() ? 88 : 76);
+        const float size = 38, ay = pt && s.empty ? q - 8 : pt ? q + (touch() ? 104 : 90) : cy + tall + (touch() ? 88 : 76);
         if (here && !v.slotNote.empty()) { text(REG, v.slotNote, xx, ay, size, WHITE, -1, 0.06f); continue; }
         if (touch()) {
             const float mid = ay - 0.35f * size;

@@ -3814,6 +3814,15 @@ int App::runMenuShot() {
     if (opt_.menuLevel > 0) menu_.showLevel(std::min(opt_.menuLevel, campaign_.levels()) - 1, DIFF_NORMAL);
     menu_.setPlaylists(&playlists_);
     if (std::getenv("REFALL_MENU_INTRO") && sc == "title") menu_.startIntro(); // (the opening, as on a first launch)
+    if (const char* t = std::getenv("REFALL_TEST_TOUCH")) { // "PX,SHARE,LEFT": as on a phone, PX pixels to a CSS one, the pad under that share of the height, or left of that one of the width
+        float px = 0.f, share = 1.f, left = 0.f;
+        std::sscanf(t, "%f,%f,%f", &px, &share, &left);
+        menu_.setTouch(px);
+        layout::touchPx = px;
+        layout::area = share;
+        layout::menuLeft = left;
+        menu_.setPlaylists(nullptr); // (as on the web)
+    }
     int w, h;
     fbSize(w, h);
     if (!opt_.menuClip.empty()) {

@@ -302,17 +302,23 @@ void MenuLook::freePlay(float a) {
     const bool pt = v.portrait;
     const float foot = (pt ? BOT : VH) - (touch() ? 90.f : 62.f);
     const bool slim = hand() > 0.f; // (a phone held flat: beside the pad's keys, fewer words)
-    const float x0 = pt ? 70.f : 150.f, w0 = VW - x0 - (slim ? hand() : x0), lx = x0 + 44, x = pt ? lx : lx + (slim ? 290 : 330), w = x0 + w0 - 44 - x, y0 = pt ? TOP + 150 : 176;
+    const float x0 = pt ? 70.f : 150.f, w0 = VW - x0 - (slim ? hand() : x0), lx = x0 + 44, x = pt ? lx : lx + (slim ? 290 : 400), w = x0 + w0 - 44 - x, y0 = pt ? TOP + 150 : 176;
     text(LIGHT, "FREE PLAY", x0 - 3, y0, 84, WHITE, -1, 0.2f);
     back(pt ? x0 + 11 : 80, pt ? TOP + 20 : y0 - 30);
     // the rows' frames: the same place and height for each in every mode that has it up to it, all of them fitting the screen
-    const float TALL[2][Menu::FREE_ROWS] = {{168, 196, 0, 120, 120}, {216, 280, 0, 200, 196}};
+    bool counted = v.playlistLocked; // (how many songs the playlists have, once known: a line more)
+    for (const Card& q : v.playlists) counted = counted || q.songs > 0;
+    // (upright: a frame's name PAD under its top, what it holds NEXT lower, and PAD again under its last line)
+    const float PAD = 50, NEXT = 90, NAME = PAD + 33;
+    const float TALL[2][Menu::FREE_ROWS] = {{168, 196, 0, counted ? 146.f : 120.f, 120},
+        {NAME + NEXT + 68 + PAD, NAME + NEXT + 96 + NEXT + 16 + PAD, 0, NAME + NEXT + (counted ? 68 : 16) + PAD, NAME + NEXT + 58 + PAD}};
     const float first = y0 + (pt ? 62.f : 48.f), room = foot - 46.f - first;
     float gap = pt ? 26.f : 20.f, sum = (Menu::FREE_ROWS - 2) * gap;
     for (float t : TALL[pt]) sum += t;
     const bool few = !v.freeShown[Menu::FR_DIFFICULTY]; // (a mode with few rows: taller, the screen less empty)
-    const float more = ease(E_SCROLL + 3, std::clamp(room / sum, 0.8f, 1.22f) * (few ? (pt ? 1.15f : 1.36f) : 1.f), 11.f);
+    const float more = ease(E_SCROLL + 3, pt ? std::clamp(room / sum, 0.7f, 1.f) : std::clamp(room / sum, 0.8f, 1.22f) * (few ? 1.36f : 1.f), 11.f);
     gap *= more;
+    const float next = NEXT * more; // (upright, from a frame's name down to what it holds)
     float at = first, top[Menu::FREE_ROWS], tall[Menu::FREE_ROWS], seen[Menu::FREE_ROWS], on[Menu::FREE_ROWS];
     for (int r = 0; r < Menu::FREE_ROWS; r++) {
         tall[r] = TALL[pt][r] * more;
@@ -325,7 +331,7 @@ void MenuLook::freePlay(float a) {
         if (shown && tall[r] > 0.f) at += tall[r] + gap;
     }
     // (the level: the lower line of the difficulty's frame)
-    top[Menu::FR_LEVEL] = top[Menu::FR_DIFFICULTY] + (pt ? 156.f : 0.46f * tall[Menu::FR_DIFFICULTY]);
+    top[Menu::FR_LEVEL] = top[Menu::FR_DIFFICULTY] + (pt ? (NEXT + 96) * more : 0.46f * tall[Menu::FR_DIFFICULTY]);
     tall[Menu::FR_LEVEL] = top[Menu::FR_DIFFICULTY] + tall[Menu::FR_DIFFICULTY] - top[Menu::FR_LEVEL];
     tall[Menu::FR_DIFFICULTY] -= tall[Menu::FR_LEVEL];
     seen[Menu::FR_LEVEL] = seen[Menu::FR_DIFFICULTY];
@@ -336,8 +342,8 @@ void MenuLook::freePlay(float a) {
         fade(a * seen[r] * (r == Menu::FR_DIFFICULTY || r == Menu::FR_LEVEL ? 1.f : lerpf(1.f, 0.4f, within)));
         const bool both = r == Menu::FR_DIFFICULTY;
         if (r != Menu::FR_LEVEL) card(x0, top[r], w0, tall[r] + (both ? tall[Menu::FR_LEVEL] : 0.f), both ? both1 : on[r]);
-        const float y = pt ? top[r] + 50 : top[r] + (r == Menu::FR_DIFFICULTY ? 0.56f : r == Menu::FR_LEVEL ? 0.4f : 0.5f) * tall[r];
-        text(REG, what, lx, pt ? y : y + 10, 28, tone(0xffffff, lerpf(0.75f, 1.f, on[r])), -1, pt ? 0.2f : 0.16f);
+        const float y = pt ? top[r] + NAME * more : top[r] + (r == Menu::FR_DIFFICULTY ? 0.56f : r == Menu::FR_LEVEL ? 0.4f : 0.5f) * tall[r];
+        text(BOLD, what, lx, pt ? y : y + 12, pt ? 46 : 34, tone(0xffffff, lerpf(0.8f, 1.f, on[r])), -1, 0.1f);
         return y;
     };
     // an entry of a row: white when it is the one, underlined in gold where the cursor is
@@ -358,9 +364,9 @@ void MenuLook::freePlay(float a) {
         for (float q : wide) { xs.push_back(xq); xq += q + between; }
     };
     std::vector<float> wide, xs;
-    const float sz = slim ? 37.f : 46.f, high = pt ? 74.f : -10.f, alone = pt ? 78.f : 14.f; // (the baseline of a name with a line under it, of one without)
+    const float sz = slim ? 37.f : 46.f, high = pt ? next : -10.f, alone = pt ? next : 14.f; // (the baseline of a name with a line under it, of one without)
     { // the modes side by side; under the one chosen, what it is and its record
-        const float y = row(Menu::FR_MODE, "MODE"), ym = y + (pt ? 72.f : -14.f);
+        const float y = row(Menu::FR_MODE, "MODE"), ym = y + (pt ? next : -14.f);
         float sm = pt ? 42.f : slim ? 39.f : 46.f, names = 0.f;
         for (int q : freemodes::SHOWN) names += width(REG, freemodes::name(q), sm, 0.08f);
         sm *= std::min(1.f, (w - 3 * 32.f) / names); // (a narrow screen: smaller, not to touch each other)
@@ -390,7 +396,7 @@ void MenuLook::freePlay(float a) {
         for (int d = 0; d < DIFF_COUNT; d++) wide.push_back(width(REG, difficultyName(d), sm, 0.08f));
         apart_(wide, xs);
         for (int d = 0; d < DIFF_COUNT; d++) {
-            const float xe = xs[(size_t)d], ye = y + (pt ? 72.f : 18.f);
+            const float xe = xs[(size_t)d], ye = y + (pt ? next : 18.f);
             entry(E_DIFF + d, difficultyName(d), "", xe, ye, sm, d == v.freeDiff, v.diffIn && v.freeRow == Menu::FR_DIFFICULTY);
             hit(xe - 13, ye - 52, wide[(size_t)d] + 26, 74, Menu::T_FREE, Menu::FR_DIFFICULTY * 16 + d);
         }
@@ -407,14 +413,12 @@ void MenuLook::freePlay(float a) {
         const float y = row(Menu::FR_PLAYLIST, "PLAYLIST");
         const bool here = v.freeRow == Menu::FR_PLAYLIST;
         if (v.typing) {
-            typed(x, y + (pt ? 84 : 22), w, 44, "");
+            typed(x, y + (pt ? next + 8 : 22), w, 44, "");
             said(x + w * 0.4f, pt ? y : y - 28, w * 0.6f, 1);
         } else {
             const float between = 90;
             xs.clear();
             float t = 0;
-            bool counted = false; // (how many songs they have, once known)
-            for (const Card& q : v.playlists) counted = counted || q.songs > 0;
             const auto wid = [&](const Card& q) { return std::max(width(REG, q.name, sz, 0.08f), 130.f); };
             for (const Card& q : v.playlists) { xs.push_back(t); t += wid(q) + between; }
             const float sw = wid(v.playlists[(size_t)v.playlist]), last = std::max(0.f, t - between - w);
@@ -439,15 +443,15 @@ void MenuLook::freePlay(float a) {
         }
     }
     if (seen[Menu::FR_LEVEL] > 0.01f) {
-        const float y = row(Menu::FR_LEVEL, slim ? "LEVEL" : "STARTING LEVEL"), st = w / (float)Menu::FREE_LEVEL_COUNT, yl = y + (pt ? 72.f : 14.f);
+        const float y = row(Menu::FR_LEVEL, slim ? "LEVEL" : "STARTING LEVEL"), st = w / (float)Menu::FREE_LEVEL_COUNT, yl = y + (pt ? next : 14.f);
         for (int i = 0; i < Menu::FREE_LEVEL_COUNT; i++)
             entry(E_LEVEL + i, std::to_string(Menu::FREE_LEVELS[i]), "", x + (float)i * st, yl, sz, i == v.freeLevel, v.diffIn && v.freeRow == Menu::FR_LEVEL);
         for (int i = 0; i < Menu::FREE_LEVEL_COUNT && v.freeDiff != DIFF_MASTER; i++) hit(x + ((float)i - 0.2f) * st, top[Menu::FR_LEVEL], st, tall[Menu::FR_LEVEL], Menu::T_FREE, Menu::FR_LEVEL * 16 + i);
         if (v.hyperFrom < Menu::FREE_LEVEL_COUNT) // (from there on, the pieces fall at once; on an upright phone, over them: no room under)
-            text(REG, "HYPERDROP", x + (float)v.hyperFrom * st, pt && touch() ? y : yl + sz * 0.32f + (pt ? sub1 : 24.f), pt ? 28.f : 22.f, GOLD, -1, 0.08f);
+            text(REG, "HYPERDROP", pt ? std::max(x + (float)v.hyperFrom * st, lx + width(BOLD, "STARTING LEVEL", 46, 0.1f) + 36) : x + (float)v.hyperFrom * st, pt ? y : yl + sz * 0.32f + 24.f, pt ? 28.f : 22.f, GOLD, -1, 0.08f);
     }
     if (!v.worlds.empty()) { // the worlds: how many, a dot to each, in its colour while it is on
-        const float y = row(Menu::FR_WORLDS, v.oneWorld ? "WORLD" : "WORLDS"), ye = y + (pt ? 72 : 14);
+        const float y = row(Menu::FR_WORLDS, v.oneWorld ? "WORLD" : "WORLDS"), ye = y + (pt ? next : 14.f);
         entry(E_DOT - 20, v.worldsState, "", x, ye, sz, true, v.freeRow == Menu::FR_WORLDS);
         hit(x0, top[Menu::FR_WORLDS], w0, tall[Menu::FR_WORLDS], Menu::T_ROW, Menu::FR_WORLDS);
         const int n = (int)v.worlds.size();

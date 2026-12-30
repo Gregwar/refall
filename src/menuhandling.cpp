@@ -60,12 +60,14 @@ const char* const WHAT[Handling::ROWS] = {"BETWEEN TWO REPEATED MOVES", "HOW FAS
 void MenuLook::handling(float a, float y0) {
     fade(a);
     const bool pt = v.portrait;
-    const float x0 = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, foot = (pt ? BOT : VH) - 62.f;
+    const float x0 = pt ? 80.f : 150.f, w = pt ? VW - 160 : touch() ? 1060.f : 1160.f, foot = (pt ? BOT : VH) - 62.f;
     float y = y0 + (pt ? 60.f : 46.f);
     // (the rows as tall as they like, a little less where the screen's foot comes sooner; on a wide one, TRY IT and RESET TO side by side)
     const float room = (touch() ? (pt ? BOT : VH) - 24.f : foot - 44.f) - y;
-    const float fit = std::min(1.f, room / (pt ? Handling::ROWS * 160.f + 192.f : Handling::ROWS * 140.f + 92.f));
-    const float tall = (pt ? 140.f : 122.f) * fit, low = pt ? 78.f * fit : 86.f, gap = (pt ? 20.f : 18.f) * fit;
+    const float T = touch() ? 186.f : 150.f, L = touch() ? 124.f : 84.f; // (upright)
+    const bool line1 = !pt && !touch(); // (a name and what it is on one line)
+    const float fit = std::min(1.f, room / (pt ? Handling::ROWS * (T + 20.f) + L + 120.f : Handling::ROWS * 140.f + 92.f));
+    const float tall = (pt ? T : 122.f) * fit, low = pt ? L * fit : 86.f, gap = (pt ? 20.f : 18.f) * fit;
     const Handling& h = m.hd_;
     if (const float in = ease(9971, touch() && m.trying_ ? 1.f : 0.f, 14.f); in > 0.f && touch()) { // under fingers the well has the screen to itself
         fade(a * in);
@@ -84,13 +86,14 @@ void MenuLook::handling(float a, float y0) {
         const float on = ease(9950 + r, !m.trying_ && v.row == r ? 1.f : 0.f, 14.f), mid = y + 0.5f * tall, right = x0 + w - 44;
         const Col ink = tone(0xffffff, lerpf(DIM, 1.f, on));
         card(x0, y, w, tall, on);
-        text(REG, NAME[r], x0 + 44, mid - 4, 50, ink, -1, 0.1f);
-        text(REG, WHAT[r], x0 + 44, mid + 40, 28, tone(0xffffff, lerpf(DIM, 0.95f, on)), -1, 0.04f);
+        const float in = 0.5f * (tall - 36 - 58 * std::min(1.f, tall / T)); // (upright: as much over the name as under what it is)
+        text(BOLD, NAME[r], x0 + 48, line1 ? mid + 17 : pt ? y + in + 36 : mid - 4, 50, ink, -1, 0.1f);
+        text(REG, WHAT[r], x0 + (line1 ? 208 : 48), line1 ? mid + 11 : pt ? y + tall - in : mid + 40, 28, tone(0xffffff, lerpf(DIM, 0.95f, on)), -1, 0.04f);
         // the value, and where it stands in its range
         const std::string s = h.say((Handling::Row)r);
-        const float len = 250, side = touch() ? 90.f : 34.f, cx = right - side - 0.5f * len, at = ease(9960 + r, h.place((Handling::Row)r), 16.f);
+        const float len = pt || touch() ? 215.f : 250.f, side = touch() ? 76.f : 34.f, vy = pt && touch() ? mid + 14 : mid, cx = right - side - 0.5f * len, at = ease(9960 + r, h.place((Handling::Row)r), 16.f);
         const float size = 44.f * std::min(1.f, len / width(BOLD, s, 44, 0.04f));
-        text(BOLD, s, cx, mid + 2, size, withA(GOLD, lerpf(0.75f, 1.f, on)), 0, 0.04f);
+        text(BOLD, s, cx, vy + 2, size, withA(GOLD, lerpf(0.75f, 1.f, on)), 0, 0.04f);
         if (!touch()) { // (the words, larger on a phone, go under the value)
             rect(cx - 0.5f * len, mid + 30, len, 4, tone(0xffffff, 0.22f), 2);
             rect(cx - 0.5f * len, mid + 30, std::max(4.f, len * at), 4, withA(GOLD, lerpf(0.6f, 1.f, on)), 2);
@@ -99,8 +102,8 @@ void MenuLook::handling(float a, float y0) {
         for (const int d : {-1, 1}) { // (less, more)
             const bool can = d < 0 ? h.place((Handling::Row)r) > 0.f : h.place((Handling::Row)r) < 1.f;
             const float ax = cx + d * (0.5f * len + side * 0.5f + 10), k = (touch() ? 1.f : on) * (can ? 0.9f : 0.25f);
-            line(ax - 6.f * d, mid - 14 - 14, ax + 6.f * d, mid - 14, 4, tone(0xffffff, k));
-            line(ax + 6.f * d, mid - 14, ax - 6.f * d, mid - 14 + 14, 4, tone(0xffffff, k));
+            line(ax - 6.f * d, vy - 28, ax + 6.f * d, vy - 14, 4, tone(0xffffff, k));
+            line(ax + 6.f * d, vy - 14, ax - 6.f * d, vy, 4, tone(0xffffff, k));
             hit(ax - 0.5f * side - 10, y, side + 20, tall, d < 0 ? Menu::T_LESS : Menu::T_MORE, r);
         }
         y += tall + gap;
@@ -109,16 +112,16 @@ void MenuLook::handling(float a, float y0) {
         const float on = ease(9950 + Menu::HD_TRY, v.row == Menu::HD_TRY ? 1.f : 0.f, 14.f);
         const float tw = pt ? w : 270.f;
         card(x0, y, tw, low, on);
-        text(REG, "TRY IT", x0 + 44, y + 0.5f * low + 14, 38, tone(0xffffff, lerpf(DIM, 1.f, on)), -1, 0.1f);
+        text(BOLD, "TRY IT", x0 + 48, y + 0.5f * low + 15, pt ? 46 : 42, tone(0xffffff, lerpf(DIM, 1.f, on)), -1, 0.1f);
         hit(x0, y, tw, low, Menu::T_ROW, Menu::HD_TRY);
         if (pt) y += low + gap;
     }
     { // the values set at once: two buttons
         const bool here = !m.trying_ && v.row == Menu::HD_RESET;
-        const float yb = y + (pt ? 50.f * fit : 0.5f * low), left = pt ? x0 + 44 : x0 + 310;
+        const float yb = y + (pt ? 60.f * fit : 0.5f * low), left = pt ? x0 + 48 : x0 + 310;
         float x = left + text(REG, "RESET TO", left, yb + 14, 38, tone(0xffffff, here ? 1.f : DIM), -1, 0.1f) + (pt ? 44 : 36);
         for (int i = 0; i < 2; i++) x += button(x, yb, i ? "FAST" : "DEFAULT", here && !touch() && m.hdTo_ == i, Menu::T_PRESET, 36, 44, i) + (pt ? 26 : 22);
-        y += (pt ? 100.f * fit : low) + gap;
+        y += (pt ? 120.f * fit : low) + gap;
     }
     if (touch()) return;
     const float cell = pt ? std::min(26.f, (foot - 70.f - y) / 20.f) : 33.f;
