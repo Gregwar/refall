@@ -790,13 +790,13 @@ void SynthwaveWorld::buildBoard(const Game& g) {
     const float bridgeK = saturate(bridge_.amount);
     (void)bridgeK;
     // Locked cells.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : -1.f;
-            tile(p.x, p.y, 0.5f, 0.5f, pal_.piece[c.type], 1.f, 0, age, 0.f, 1.f, 1.f);
+            tile(p.x, p.y, 0.5f, 0.5f, pal_.piece[c.type], layout::shown(p.y), 0, age, 0.f, 1.f, 1.f);
         }
     // Cleared cells leaving as light trails; a topped-out stack whose lights go out.
     for (const Dying& d : dying_) {
@@ -805,7 +805,7 @@ void SynthwaveWorld::buildBoard(const Game& g) {
             const float on = 1.f - smoothstepf(0.f, 0.45f, t);
             const float flick = t > 0.f && t < 0.2f ? (std::sin(t * 90.f) > 0.f ? 1.f : 0.45f) : 1.f;
             const float sink = 0.35f * smoothstepf(0.f, 2.5f, t);
-            tile(d.x, d.y - sink, 0.5f, 0.5f, pal_.piece[d.type], 1.f - 0.5f * smoothstepf(0.5f, 3.f, t), 0, -1.f, 0.f,
+            tile(d.x, d.y - sink, 0.5f, 0.5f, pal_.piece[d.type], (1.f - 0.5f * smoothstepf(0.5f, 3.f, t)) * layout::shown(d.y), 0, -1.f, 0.f,
                  1.f, on * flick);
             continue;
         }
@@ -830,14 +830,14 @@ void SynthwaveWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 tile(w.x, w.y, 0.5f, 0.5f, col, 1.f, 1);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             tile(w.x, w.y, 0.5f, 0.5f, col, 1.f, 3, -1.f, 0.f, 1.f, 1.f);
         }

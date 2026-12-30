@@ -571,7 +571,7 @@ void SushiWorld::onEvent(const GameEvent& ev, const Game& game) {
             return da != db ? da > db : a.y < b.y;
         });
         for (auto& c : cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -623,7 +623,7 @@ void SushiWorld::onEvent(const GameEvent& ev, const Game& game) {
         // the whole stack goes to the cats, from the top down
         int seq[2] = {0, 0};
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -748,20 +748,20 @@ void SushiWorld::buildBoard(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 addMaki(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), p.type, 1.f, 0.f, 0.f, 1.f, 1, 0.f, 0.f);
             }
         }
     }
     // the stack
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
@@ -770,7 +770,7 @@ void SushiWorld::buildBoard(const Game& g) {
             // a lock: the maki give a small bounce
             const float t = (1.f - c.flash) * Game::LOCK_FX_SECONDS;
             const float bump = t < 0.32f ? std::sin(t / 0.32f * PI) * (1.f - t / 0.32f) * (c.dropped ? 0.2f : 0.12f) : 0.f;
-            addMaki(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, 1.f, 1.f, 0.f, 1.f + bump, 0, 1.f, 1.f);
+            addMaki(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, layout::shown(p.y), 1.f, 0.f, 1.f + bump, 0, 1.f, 1.f);
         }
     // the falling piece: the same maki
     if (g.hasPiece() && !g.over()) {
@@ -784,7 +784,7 @@ void SushiWorld::buildBoard(const Game& g) {
         };
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             addMaki(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, 1.f, 1.f, 0.f, 1.f, 0, 1.f, 1.f);
         }

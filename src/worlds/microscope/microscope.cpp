@@ -466,7 +466,7 @@ void MicroscopeWorld::onEvent(const GameEvent& ev, const Game& game) {
     case GameEvent::Clear: {
         std::vector<int> rows;
         for (auto& c : ev.cells)
-            if (c.y >= Game::HIDDEN && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
+            if (c.y >= 0 && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
         // the cells burst: each swells, comes apart from its neighbors and breaks into droplets of itself drifting
         // out (the shader's burst), its loose granules spilling from them
         auto clearedAt = [&](int x, int y) {
@@ -475,7 +475,7 @@ void MicroscopeWorld::onEvent(const GameEvent& ev, const Game& game) {
             return false;
         };
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int type = std::clamp(c.type, 0, 6);
             const bool known = has_[c.y][c.x] >= 0;
@@ -539,7 +539,7 @@ void MicroscopeWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             CellLook l = has_[c.y][c.x] >= 0 ? look_[c.y][c.x] : lookOf();
             dying_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), l, 0.25f + 0.07f * (c.y - top) + 0.1f * rng_.uniform()});
@@ -588,7 +588,7 @@ void MicroscopeWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (int i = 0; i < 4; i++) {
-                if (gc[i][1] < Game::HIDDEN) continue;
+                if (gc[i][1] < 0) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
                 addCell(w.x, w.y, 0.5f, p.type, fall[i], 1, 0.f, 1.f, 0.f, fmask[i], (float)(pc[i][0] - ax), (float)(ay - pc[i][1]));
             }
@@ -596,7 +596,7 @@ void MicroscopeWorld::buildBoard(const Game& g) {
     }
     // the stack (gone into the dying cells at a game over)
     if (overT_ < 0.f)
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0) continue;
@@ -607,7 +607,7 @@ void MicroscopeWorld::buildBoard(const Game& g) {
                 });
                 const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
                 const CellLook& l = look_[y][x];
-                addCell(p.x, p.y, 0.5f, c.type, l, 0, 0.f, 1.f, std::pow(saturate(c.flash), 10.f), m, (float)(x - l.ax), (float)(l.ay - y));
+                addCell(p.x, p.y, 0.5f, c.type, l, 0, 0.f, layout::shown(p.y), std::pow(saturate(c.flash), 10.f), m, (float)(x - l.ax), (float)(l.ay - y));
             }
     // the falling piece: exactly a locked one at its place
     if (piece) {

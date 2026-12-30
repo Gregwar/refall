@@ -572,7 +572,7 @@ void EmbroideryWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         // the cleared rows are unpicked
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -605,7 +605,7 @@ void EmbroideryWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         // the stack stays, then is unpicked row by row from the top
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -646,7 +646,7 @@ void EmbroideryWorld::buildBoard(const Game& g) {
         g.pieceCells(p, cells);
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             push(w.x + 0.16f, w.y - 0.2f, 0.5f, 0, vec3(0.f), 0.26f, 2, 0.f, 0.f, 0.f);
         }
@@ -661,31 +661,31 @@ void EmbroideryWorld::buildBoard(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), ink, 0.75f, 1, 0.f, 0.f, 0.f);
             }
         }
     }
     // The stack.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            push(p.x, p.y, 0.5f, maskOf(x, y, same), thread(c.type), 1.f, 0, 0.f, glint_[y][x], (float)(ids_[y][x] % 97));
+            push(p.x, p.y, 0.5f, maskOf(x, y, same), thread(c.type), layout::shown(p.y), 0, 0.f, glint_[y][x], (float)(ids_[y][x] % 97));
         }
     // Cells being unpicked (a clear at the real speed; game over from the top down).
     for (const Unpick& u : unpick_) {
         const float k = saturate((u.t - u.delay) / (u.delay > 0.f ? 0.55f : 0.33f));
-        push(u.x, u.y, 0.5f, u.mask, thread(u.type), 1.f, 3, k, 0.f, u.seed);
+        push(u.x, u.y, 0.5f, u.mask, thread(u.type), layout::shown(u.y), 3, k, 0.f, u.seed);
     }
     // The falling piece, held over the cloth.
     if (g.hasPiece() && !g.over()) {
@@ -699,7 +699,7 @@ void EmbroideryWorld::buildBoard(const Game& g) {
         };
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), thread(p.type), 1.f, 0, 0.f, 0.f, 7.f);
         }
@@ -930,7 +930,7 @@ void EmbroideryWorld::render(const Frame& f, GLuint fbo) {
     kickIn_ = approach(kickIn_, 0.f, 6.f, dt);
     if (!f.paused && overT_ < 0.f && wp > 0.5f && kick > 0.45f && kickPrev_ <= 0.3f) {
         int n = 0, pick = -1;
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++)
                 if (ids_[y][x] && rng_.irange(0, n++) == 0) pick = ids_[y][x];
         if (pick >= 0)

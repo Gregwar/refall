@@ -893,7 +893,7 @@ void StarChartWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         std::vector<vec2> from;
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN) continue;
+            if (c.y < 0) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -958,13 +958,13 @@ void StarChartWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) full[c.y][c.x] = true;
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.x < 0 || c.x >= Game::W || c.y >= Game::H) continue;
+            if (c.y < 0 || c.x < 0 || c.x >= Game::W || c.y >= Game::H) continue;
             const int id = ids_[c.y][c.x];
             int m = 0;
             const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
             for (int i = 0; i < 8; i++) {
                 const int nx = c.x + dx[i], ny = c.y + dy[i];
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H || !full[ny][nx]) continue;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H || !full[ny][nx]) continue;
                 if (id && ids_[ny][nx] == id) m |= 1 << i;
             }
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
@@ -996,26 +996,26 @@ void StarChartWorld::buildBoard(const Game& g) {
             if (same(x + dx[i], y + dy[i])) m |= 1 << i;
         return m;
     };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), 1.f, 0, 0.f, 0.f);
+            cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), layout::shown(p.y), 0, 0.f, 0.f);
         }
     // game over: the stack's enamel drains from the top down, then the plaques fade to their faint gold rims
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float rowFrac = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
             const float k = smoothstepf(rowFrac * 0.6f, rowFrac * 0.6f + 0.3f, over_);
-            cell(o.x, o.y, 0.5f, o.mask, tintOf(o.type), 1.f - 0.45f * smoothstepf(0.7f, 1.f, over_), 0, 0.f, 0.f);
+            cell(o.x, o.y, 0.5f, o.mask, tintOf(o.type), (1.f - 0.45f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f, 0.f);
             cells_.back().c[3] = k;
         }
     // rows flaking away (real time)
@@ -1041,14 +1041,14 @@ void StarChartWorld::buildBoard(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tintOf(p.type), 0.42f, 1, 0.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tintOf(p.type), 1.f, 0, 0.f, 0.f);
         }

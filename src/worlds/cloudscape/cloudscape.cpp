@@ -708,20 +708,20 @@ void CloudscapeWorld::buildBirds() {
 
 void CloudscapeWorld::buildBoard(const Game& g) {
     // Locked cells.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : -1.f;
-            tile(p.x, p.y, 0.5f, 0.5f, cur_.piece[c.type], 1.f, 0, age);
+            tile(p.x, p.y, 0.5f, 0.5f, cur_.piece[c.type], layout::shown(p.y), 0, age);
         }
     // Cleared cells dissolving into mist; a topped-out stack falling through the clouds.
     for (const Dying& d : dying_) {
         const float t = d.t - d.delay;
         if (d.fall) {
             if (t < 0.f) {
-                tile(d.x, d.y, 0.5f, 0.5f, cur_.piece[d.type], 1.f, 0);
+                tile(d.x, d.y, 0.5f, 0.5f, cur_.piece[d.type], layout::shown(d.y), 0);
                 continue;
             }
             const float y = d.y + d.vy * t - 0.5f * 16.f * t * t;
@@ -756,14 +756,14 @@ void CloudscapeWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 tile(w.x, w.y, 0.5f, 0.5f, col, 0.8f, 1);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             tile(w.x, w.y, 0.5f, 0.5f, col, 1.f, 3);
         }

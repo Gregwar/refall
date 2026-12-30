@@ -882,7 +882,7 @@ void StainedGlassWorld::onEvent(const GameEvent& ev, const Game& game) {
             roseLit_ = side;
         }
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const int id = ids_[c.y][c.x];
             const int m = maskOf(c.x, c.y, [&](int nx, int ny) { return inClear(nx, ny) && id && ids_[ny][nx] == id; });
             const Sheet& s = sh_[c.y][c.x];
@@ -922,10 +922,10 @@ void StainedGlassWorld::onEvent(const GameEvent& ev, const Game& game) {
             return false;
         };
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const int id = ids_[c.y][c.x];
             const int m = maskOf(c.x, c.y, [&](int nx, int ny) {
-                return nx >= 0 && nx < Game::W && ny >= Game::HIDDEN && ny < Game::H && inEv(nx, ny) && id && ids_[ny][nx] == id;
+                return nx >= 0 && nx < Game::W && ny >= 0 && ny < Game::H && inEv(nx, ny) && id && ids_[ny][nx] == id;
             });
             const Sheet& s = sh_[c.y][c.x];
             dead_.push_back({c.x, c.y, c.type, m, id ? s.px : (float)c.x, id ? s.py : (float)c.y, id ? s.seed : seedOf(nextId_), false});
@@ -980,27 +980,27 @@ void StainedGlassWorld::buildBoard(const Game& g) {
             };
             const vec3 col = glassColor(variant_, p.type);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), p.type, col, 0.45f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, 0.f);
             }
         }
     }
     // The stack.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
             const Sheet& s = sh_[y][x];
-            cell(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, glassColor(variant_, c.type), 1.f, glint_[y][x], 0, 0.f, s.px, -s.py, s.seed, 0.f);
+            cell(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, glassColor(variant_, c.type), layout::shown(p.y), glint_[y][x], 0, 0.f, s.px, -s.py, s.seed, 0.f);
         }
     // A cleared row, cracking.
     for (const Crack& k : cracks_) {
@@ -1040,7 +1040,7 @@ void StainedGlassWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         const vec3 col = glassColor(variant_, p.type);
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, col, 1.f, 0.f, 0, 0.f, (float)minCx, -(float)minCy, seedOf(nextId_), 0.f);
         }

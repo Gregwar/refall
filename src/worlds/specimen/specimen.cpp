@@ -387,12 +387,12 @@ void SpecimenWorld::onEvent(const GameEvent& ev, const Game& game) {
     case GameEvent::Clear: {
         std::vector<int> rows;
         for (auto& c : ev.cells)
-            if (c.y >= Game::HIDDEN && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
+            if (c.y >= 0 && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
         std::sort(rows.begin(), rows.end());
         const bool quadClear = ev.count >= 4;
         // the cells burst
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const CellLook l = has_[c.y][c.x] ? look_[c.y][c.x] : lookOf(c.x, c.y);
             lyses_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), l, 0.f});
@@ -408,7 +408,7 @@ void SpecimenWorld::onEvent(const GameEvent& ev, const Game& game) {
         // the organisms living in the cleared cells crawl out of the screen (a row with none frees nothing), the loupe
         // of their side following one
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             if (!has_[c.y][c.x] || look_[c.y][c.x].life < 0) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             Crawler cr;
@@ -455,7 +455,7 @@ void SpecimenWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const CellLook l = has_[c.y][c.x] ? look_[c.y][c.x] : lookOf(c.x, c.y);
             dying_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), l, 0.25f + 0.07f * (c.y - top) + 0.1f * hashf((uint64_t)(c.x * 31 + c.y))});
@@ -518,7 +518,7 @@ void SpecimenWorld::updateLenses(const Game& g, float dt, float wdt) {
         if (L.x < 0 && can) {
             const Lens& o = lenses_[1 - s];
             float best = -1.f;
-            for (int y = Game::HIDDEN; y < Game::H; y++)
+            for (int y = 0; y < Game::H; y++)
                 for (int x = s * Game::W / 2; x < (s + 1) * Game::W / 2; x++) {
                     if (g.cell(x, y).type < 0 || !has_[y][x] || (o.x == x && o.y == y)) continue;
                     const bool top = y == 0 || g.cell(x, y - 1).type < 0;
@@ -562,7 +562,7 @@ void SpecimenWorld::buildBoard(const Game& g) {
             g.pieceCells(gp, gc);
             CellLook l;
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 addCell(w.x, w.y, 0.5f, p.type, l, 1, 0.f, 1.f, 0.f);
             }
@@ -570,12 +570,12 @@ void SpecimenWorld::buildBoard(const Game& g) {
     }
     // the stack (gone into the dying cells at a game over)
     if (overT_ < 0.f)
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0) continue;
                 const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-                addCell(p.x, p.y, 0.5f, c.type, look_[y][x], 0, 0.f, 1.f, std::pow(saturate(c.flash), 14.f));
+                addCell(p.x, p.y, 0.5f, c.type, look_[y][x], 0, 0.f, layout::shown(p.y), std::pow(saturate(c.flash), 14.f));
             }
     // the falling piece: exactly a locked one at its place (its cells keep their looks when it locks)
     if (g.hasPiece() && !g.over()) {
