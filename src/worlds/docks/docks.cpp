@@ -1295,7 +1295,7 @@ void DocksWorld::render(const Frame& f, GLuint fbo) {
             if (fl.kind == 1 && tt < 0.f) continue;
             if (bare_ && (fl.kind == 1 || tt < LIFT_T)) continue; // the world alone: none still in or by the well
             const int type = std::clamp((int)fl.seed, 0, 6);
-            const vec3 col = blockStyle_ ? fl.col : pieceColor(type);
+            const vec3 col = inDrop(blockStyle_ ? fl.col : pieceColor(type), type);
             const vec3 hc(CELL_H, CELL_H, CELL_D);
             const vec3 hs(1.27f, 0.47f, 0.46f);
             const vec3 h = lerp(hc, hs, fl.sizeK);

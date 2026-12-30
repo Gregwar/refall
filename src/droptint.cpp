@@ -90,6 +90,9 @@ void main() {
             if (g.a < 0.5) g = texelFetch(uOwn, ivec2(7, 0), 0);
             vec3 off = abs(s - g.rgb);
             cover *= smoothstep(0.04, 0.16, max(off.r, max(off.g, off.b)));
+            vec3 h = c - y, w = vRef.rgb - vRef.a; // (its color, or a flash: a shade of the well is none)
+            float n = length(w);
+            if (n > 0.03) cover *= max(smoothstep(0.5, 0.8, dot(h, w) / max(length(h) * n, 1e-5)) * smoothstep(0.08, 0.3, length(h) / n), smoothstep(0.35, 0.6, y));
         }
         float ref = vRef.a + 0.012, r = (y + 0.012) / ref;
         if (uCalm > 0.5) r = mix(r, 0.94 + 0.08 * clamp(r - 0.5, 0.0, 1.5), smoothstep(0.12, 0.5, r));
@@ -158,6 +161,9 @@ void main() {
         float a = min(size / n, 1.6); // (how much of it there is)
         vec3 t = texture(uRamp, vec2(along(vP) * 32.0 / 33.0 + 0.5 / 33.0, uStep[i])).rgb;
         k = max(c + a * (t * t - own), 0.0);
+        // (what is of the tint's hue already, a block its world throws out in it, stays)
+        vec3 th = t * t - dot(t * t, LUMA);
+        k = mix(k, c, smoothstep(0.88, 0.96, dot(h, th) / max(size * length(th), 1e-5)));
         k = mix(c, k, smoothstep(0.8, 0.93, like) * (abs(vP.x) > 5.0 ? smoothstep(0.35, 0.6, a) : smoothstep(0.05, 0.2, a))); // (outside, a pale scenery is no block)
     }
     k = mix(k, c, ground);

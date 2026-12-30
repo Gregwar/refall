@@ -1117,7 +1117,7 @@ void BrutalistWorld::render(const Frame& f, GLuint fbo) {
     // the cleared blocks and the fallen ones (none in a break)
     for (const Flight& fl : flights_) {
         if ((fl.t < fl.delay && fl.kind == 1) || bare_) continue;
-        const vec3 col = pieceColor(fl.type);
+        const vec3 col = inDrop(pieceColor(fl.type), fl.type);
         {
             const float a = fl.ang * length(fl.spin), sc = fl.kind == 0 ? fl.scale : 1.f;
             const vec3 ax = normalize(fl.spin + vec3(1e-4f, 0, 0));

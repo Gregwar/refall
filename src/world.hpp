@@ -282,7 +282,7 @@ public:
     void setClearPace(float k) { clearPace_ = k; }
     // The host, at each frame: the seven pieces' colors in a drop told by the blocks (droptint.hpp; linear, at the board's left
     // and right), how much of them there is (0: none). The host lays them over the well, HOLD and NEXT by itself: this is for a
-    // world that shows the blocks elsewhere too (SHADOW's model).
+    // world that shows the blocks elsewhere too (SHADOW's model, those a cleared row throws out: inDrop()).
     struct DropTones { vec3 color[2][7]; float amount = 0.f; };
     void setDropTones(const DropTones& t) { dropTones_ = t; }
     // The host, before setSong: the lines this world's scene takes from now on (sceneLinesFor). A new target
@@ -294,6 +294,8 @@ protected:
     int sceneSplit_ = 1;
     float clearPace_ = 1.f;
     DropTones dropTones_;
+    // A block that has left the well, in the drop's colors as long as the drop lasts (own: its color, linear).
+    vec3 inDrop(const vec3& own, int type) const { return lerp(own, dropTones_.color[0][type < 0 ? 0 : type > 6 ? 6 : type], dropTones_.amount); }
     bool splitAt_ = false;
     float sceneScale_ = 1.f, sceneAt_ = 1.f; // (see scalableScene; sceneAt_: the share the scene's buffers were made at)
     // A scene's height in pixels at its share of the resolution (resize(), recording that share), and whether render()

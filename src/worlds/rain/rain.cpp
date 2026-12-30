@@ -799,13 +799,13 @@ void RainWorld::drawHeaps() {
     // the pools on the street
     for (const Body& b : bodies_)
         if (b.melt > 0.f && !b.thrown && b.y < ground_ + 2.2f)
-            pool(b.x, ground_ + 0.02f, 0.45f + 0.95f * std::sqrt(b.melt) + 0.5f * (1.f - b.fade), pieceColor(b.type), 0.8f * smoothstepf(0.f, 0.35f, b.melt) * b.fade * shown(b), b.seed);
+            pool(b.x, ground_ + 0.02f, 0.45f + 0.95f * std::sqrt(b.melt) + 0.5f * (1.f - b.fade), looseColor(b.type), 0.8f * smoothstepf(0.f, 0.35f, b.melt) * b.fade * shown(b), b.seed);
     // the cubes
     for (const Body& b : bodies_) {
         const float h = b.thrown ? 0.46f : b.half, m = b.thrown ? 0.f : b.melt;
         const float hx = h * (1.f + 0.6f * m), hy = h * (1.f - 0.45f * m);
         const bool side = std::lround(b.a / (PI * 0.5f)) & 1; // (lying on its side)
-        cube(b.x, b.y, side ? hy : hx, side ? hx : hy, b.a, pieceColor(b.type), shown(b) * (1.f - smoothstepf(0.8f, 1.f, m)), b.seed, m,
+        cube(b.x, b.y, side ? hy : hx, side ? hx : hy, b.a, looseColor(b.type), shown(b) * (1.f - smoothstepf(0.8f, 1.f, m)), b.seed, m,
              b.thrown ? 1.f : lerpf(1.f, 0.72f, saturate(b.awake + 1.5f)));
     }
     flushTiles();
@@ -943,7 +943,7 @@ void RainWorld::stepFore(float dt, float rdt) {
             const float ey = f.half * f.s * (std::fabs(std::cos(f.a)) + std::fabs(std::sin(f.a)));
             if (f.vy < 0.f && f.y - ey <= foreGround_) {
                 f.y = foreGround_ + ey;
-                foreSplash(f.x, foreGround_, f.s, std::min(1.f, -f.vy / 14.f), pieceColor(f.type));
+                foreSplash(f.x, foreGround_, f.s, std::min(1.f, -f.vy / 14.f), looseColor(f.type));
                 // the bounce: out to its own spot, landing flat (or nearly)
                 const float extF = f.half * f.sMax * 1.15f + FORE_DEPTH * f.half * f.sMax;
                 float best = -1.f, tx = f.x;
@@ -984,7 +984,7 @@ void RainWorld::stepFore(float dt, float rdt) {
                 f.t = 0.f;
                 f.wob = 1.f;
                 f.s = f.sMax;
-                foreSplash(f.x, foreGround_, f.s, 0.35f, pieceColor(f.type));
+                foreSplash(f.x, foreGround_, f.s, 0.35f, looseColor(f.type));
             }
             break;
         }
@@ -1079,13 +1079,13 @@ void RainWorld::drawFore() {
     flushShapes();
     for (const Fore& f : fores_)
         if (f.stage == 4 && f.melt > 0.f)
-            pool(f.x, foreGround_ - 0.02f, f.half * f.s * (1.1f + 1.7f * std::sqrt(f.melt) + 0.7f * f.gone), pieceColor(f.type), smoothstepf(0.f, 0.3f, f.melt) * (1.f - f.gone) * vis, f.seed);
+            pool(f.x, foreGround_ - 0.02f, f.half * f.s * (1.1f + 1.7f * std::sqrt(f.melt) + 0.7f * f.gone), looseColor(f.type), smoothstepf(0.f, 0.3f, f.melt) * (1.f - f.gone) * vis, f.seed);
     // the cubes
     for (const Fore& f : fores_) {
         if (f.melt >= 1.f) continue;
         float hx, hy, cx, cy, ang;
         shape(f, hx, hy, cx, cy, ang);
-        cube(cx, cy, hx, hy, ang, pieceColor(f.type), vis * (1.f - smoothstepf(0.8f, 1.f, f.melt)), f.seed, f.melt, 0.95f);
+        cube(cx, cy, hx, hy, ang, looseColor(f.type), vis * (1.f - smoothstepf(0.8f, 1.f, f.melt)), f.seed, f.melt, 0.95f);
     }
     flushTiles();
     // the splashes, in front of everything

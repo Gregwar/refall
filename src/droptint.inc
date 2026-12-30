@@ -1,6 +1,6 @@
     // {world, {on, the tint (or the first color), the second one, how it runs, a dark line at the pieces' limits (0.72), how it is drawn, a row slides out, how many others, the others: one drawn for each drop}}
     // The others take the hue of their rings (droprings.inc, else their HUD's accent, each variant's own).
-    {"LIMBO", {false}}, {"MARBLES", {false}}, {"MIRROR", {false}}, {"LASER SHOW", {false}}, // (as they are)
+    {"LIMBO", {false}}, {"MARBLES", {false}}, {"MIRROR", {false}}, {"LASER SHOW", {false}}, {"GARDEN", {false}}, {"HEAT", {false}}, {"RECYCLE", {false}}, {"SMOKE", {false}}, {"WHITE ROOM", {false}}, // (as they are: their drop is plain enough, or their blocks already change in it)
     {"ABYSS:CORAL GHOST", {true, {0.96f, 0.93f, 0.96f}}},                           // ghosts
     {"ABYSS:CYAN LANTERN", {true, {0.36f, 0.60f, 1.00f}}},
     {"ABYSS:VIOLET VEIL", {true, {0.75f, 0.47f, 1.00f}}},
@@ -45,7 +45,7 @@
     {"DIORAMA:LANTERN HARBOR", {true, {1.00f, 0.85f, 0.31f}}},
     {"DIORAMA:LAVENDER SNOW", {true, {0.95f, 0.94f, 1.00f}}},                       // snow
     {"DIORAMA:MANGO LAGOON", {true, {1.00f, 0.70f, 0.14f}}},
-    {"DIORAMA:MEADOW COVE", {true, {0.12f, 0.78f, 0.73f}}},                         // a turquoise glaze
+    {"DIORAMA:MEADOW COVE", {true, {1.00f, 0.63f, 0.29f}}},                         // apricot clay
     {"DIORAMA:MOONLIT COVE", {true, {0.53f, 0.67f, 1.00f}}},
     {"DIORAMA:PINE AND SEA", {true, {0.30f, 0.78f, 0.37f}}},
     {"DIORAMA:SAKURA STONES", {true, {0.56f, 0.44f, 1.00f}}},
@@ -64,19 +64,12 @@
     {"FRACTAL:OBSIDIAN", {true, {0.95f, 0.95f, 0.98f}}},
     {"FRACTAL:RAINBOW", {true, {0.96f, 0.95f, 1.00f}}},
     {"FRACTAL:SUNSHINE", {true, {1.00f, 0.81f, 0.18f}}},
-    {"GARDEN:FIREFLY NIGHT", {true, {0.71f, 0.94f, 0.23f}}},                        // fireflies
-    {"GARDEN:GOLDEN DUSK", {true, {1.00f, 0.82f, 0.25f}}},                          // ripe wheat
-    {"GARDEN:SPRING DAY", {true, {0.35f, 0.80f, 0.17f}}},                           // fresh grass
     {"GIANT TREE:CANDY", {true, {0.56f, 0.40f, 1.00f}}},
     {"GIANT TREE:MEADOW", {true, {1.00f, 0.47f, 0.71f}}},                           // all in blossom
     {"GLACIER:AURORA", {true, {0.30f, 0.78f, 1.00f}, {0.68f, 0.54f, 1.00f}, DropTint::UP}}, // from its ice to the night
     {"GLACIER:DEEP", {true, {0.91f, 0.94f, 1.00f}}},
     {"GLACIER:SUNSET", {true, {1.00f, 0.71f, 0.21f}, {0.93f, 0.40f, 0.68f}, DropTint::UP}},
     {"GLOWING FOREST:FOXFIRE", {true, {0.18f, 0.77f, 0.92f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}}, // its foxfire
-    {"HEAT:ARCTIC", {true, {0.90f, 0.98f, 1.00f}, {0.18f, 0.55f, 1.00f}, DropTint::UP, 0.72f, DropTint::Look::CALM}},
-    {"HEAT:IRONBOW", {true, {1.00f, 0.77f, 0.18f}, {0.93f, 0.25f, 0.56f}, DropTint::UP, 0.72f, DropTint::Look::CALM}}, // the hottest at its foot
-    {"HEAT:LAVA", {true, {1.00f, 0.82f, 0.23f}, {1.00f, 0.39f, 0.16f}, DropTint::UP, 0.72f, DropTint::Look::CALM}},
-    {"HEAT:WHITE HOT", {true, {0.97f, 0.97f, 0.98f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::CALM}}, // white hot
     {"ISLANDS:LAGOON", {true, {1.00f, 0.82f, 0.23f}}},                              // the sun
     {"ISLANDS:PINK HOUR", {true, {0.16f, 0.80f, 0.83f}}},
     {"KINTSUGI:NERO & GOLD", {true, {1.00f, 0.73f, 0.20f}}},                        // all gold
@@ -88,7 +81,7 @@
     {"LANTERNS:DUSK", {true, {0.76f, 0.52f, 1.00f}}},
     {"LANTERNS:MIDNIGHT", {true, {1.00f, 0.63f, 0.20f}}},                           // every lantern lit
     {"LANTERNS:MOONLESS", {true, {0.91f, 0.93f, 1.00f}}},
-    {"LIBRARY:GOLDEN HOUR", {true, {0.14f, 0.75f, 0.49f}}},                         // green leather
+    {"LIBRARY:GOLDEN HOUR", {true, {0.96f, 0.79f, 0.31f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // gold leaf, its shelves'
     {"LIBRARY:MORNING", {true, {0.96f, 0.93f, 0.86f}}},                             // ivory
     {"LIBRARY:SUNNY NOON", {true, {1.00f, 0.83f, 0.24f}}},
     {"LIGHTSOURCE:NEON", {true, {0.18f, 0.90f, 0.85f}}},
@@ -111,7 +104,7 @@
     {"NEON:ROSEWATER", {true, {0.96f, 0.94f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{1.00f, 0.49f, 0.74f}, {1.00f, 0.80f, 0.31f}, {0.71f, 0.52f, 1.00f}}}},
     {"NEON:TIDE", {true, {0.18f, 0.88f, 0.82f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{0.32f, 0.64f, 1.00f}, {0.61f, 0.94f, 0.37f}, {0.71f, 0.58f, 1.00f}}}},
     {"NOTEPAD:CHALK", {true, {0.96f, 0.96f, 0.94f}}},                               // white chalk
-    {"NOTEPAD:FELT PENS", {true, {0.39f, 0.53f, 0.98f}}},                           // one pen
+    {"NOTEPAD:FELT PENS", {true, {0.96f, 0.38f, 0.17f}}},                           // one orange pen
     {"ORBITAL STATION:BLUE MARBLE", {true, {0.13f, 0.72f, 0.88f}}},
     {"ORBITAL STATION:RED PLANET", {true, {0.95f, 0.93f, 0.91f}}},
     {"ORIGAMI:INDIGO", {true, {0.96f, 0.95f, 0.92f}}},                              // white paper
@@ -147,21 +140,13 @@
     {"RAINY WINDOW:BLUE HOUR", {true, {0.32f, 0.65f, 1.00f}}},
     {"RAINY WINDOW:HARBOR FOG", {true, {0.56f, 0.92f, 0.89f}}},
     {"RAINY WINDOW:NEON", {true, {0.20f, 0.90f, 0.78f}}},
-    {"RAINY WINDOW:SODIUM", {true, {1.00f, 0.71f, 0.21f}}},                         // its street lamps
-    {"RECYCLE:NIGHT", {true, {0.25f, 0.71f, 1.00f}}},
-    {"RECYCLE:ONYX", {true, {0.95f, 0.96f, 0.97f}}},
-    {"RECYCLE:PORCELAIN", {true, {0.24f, 0.81f, 0.45f}}},                           // sorted, all green
-    {"RECYCLE:TERRAZZO", {true, {0.12f, 0.66f, 0.56f}}},
+    {"RAINY WINDOW:SODIUM", {true, {1.00f, 0.42f, 0.71f}}},                         // a pink sign
     {"RISOGRAPH:FLUO PINK & BLUE", {true, {0.98f, 0.36f, 0.65f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // one ink
     {"RUINS:GREEK", {true, {0.95f, 0.94f, 0.91f}}},                                 // marble
     {"RUINS:MAYA", {true, {0.96f, 0.95f, 0.93f}}},                                  // white stone
     {"SHADOW:CINEMA", {true, {0.39f, 0.47f, 1.00f}, {1.00f, 0.35f, 0.65f}, DropTint::ACROSS, 0.00f}}, // two gels
     {"SKY WHALE:DUSK", {true, {1.00f, 0.81f, 0.27f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}},
     {"SKY WHALE:MOONLIGHT", {true, {0.91f, 0.95f, 1.00f}}},
-    {"SMOKE:RED GEL", {true, {0.18f, 0.82f, 1.00f}}},
-    {"SMOKE:SODIUM", {true, {1.00f, 0.82f, 0.12f}}},
-    {"SMOKE:TUNGSTEN", {true, {0.71f, 0.38f, 1.00f}}},
-    {"SMOKE:WHITE NOIR", {true, {0.97f, 0.97f, 0.98f}}},
     {"SONAR:TRENCH", {true, {0.18f, 0.77f, 0.71f}}},
     {"SUMI:AIZOME & OCHRE", {true, {0.86f, 0.57f, 0.12f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"SUMI:KAKI & CHARCOAL", {true, {0.20f, 0.20f, 0.24f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // charcoal ink
@@ -198,7 +183,3 @@
     {"VANILLA:SLATE", {true, {0.95f, 0.74f, 0.23f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GOLD}}, // gold
     {"VECTOR:MORPHO", {true, {0.89f, 0.67f, 0.19f}, vec3(-1.f), DropTint::TINT, 0.75f, DropTint::Look::GLOW}}, // the gold at the rings' heart
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash
-    {"WHITE ROOM:CERAMIC", {true, {0.18f, 0.42f, 0.89f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // a cobalt glaze
-    {"WHITE ROOM:DARK ROOM", {true, {0.20f, 0.89f, 0.77f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}},
-    {"WHITE ROOM:GALLERY", {true, {1.00f, 0.42f, 0.15f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // its one accent
-    {"WHITE ROOM:LINEN", {true, {0.18f, 0.54f, 0.41f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}},

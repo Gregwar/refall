@@ -43,7 +43,7 @@ private:
     std::vector<Inst> blocks_;                     // the well's pieces (boxes, the board's camera)
     void push(const Part& p);
     void pushRaw(int mesh, const vec3& c, const vec3& s, const Q& q, int mat, const vec3& col);
-    void pushBlock(const vec3& p, const Q& q, int type, float seed, float scale = 1.f);
+    void pushBlock(const vec3& p, const Q& q, int type, float seed, float scale = 1.f, float thrown = 0.f);
 
     // ---- The works (works.cpp): the plan, what is laid of it, the heaps.
     arch_site::Plan plan_;

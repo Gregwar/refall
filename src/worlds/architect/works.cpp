@@ -515,8 +515,8 @@ void ArchitectWorld::updateWorks(float dt, float workDt) {
     p_ = std::min(saturate((float)brought_ / std::max(1, plan_.need)), p_ + 0.02f * workDt);
 }
 
-void ArchitectWorld::pushBlock(const vec3& p, const Q& q, int type, float seed, float scale) {
-    const vec3 col = pieceCol(type);
+void ArchitectWorld::pushBlock(const vec3& p, const Q& q, int type, float seed, float scale, float thrown) {
+    const vec3 col = lerp(pieceCol(type), inDrop(pieceCol(type), type), thrown);
     const float s = as::BLOCK_S * scale;
     inst_[as::BOX].push_back({{p.x, p.y, p.z, seed}, {s, s, s, (float)as::BLOCK}, {col.x, col.y, col.z, 0.f}, {q.x, q.y, q.z, q.w}, {0.f, 0.f, 0.f, 0.f}});
 }
@@ -530,7 +530,7 @@ void ArchitectWorld::drawWorks() {
         vec3 p;
         vec4 q;
         yard_.pose(i, p, q);
-        pushBlock(p + vec3(0.f, down, 0.f), Q{q.x, q.y, q.z, q.w}, B[i].type, B[i].seed, 1.f - B[i].gone);
+        pushBlock(p + vec3(0.f, down, 0.f), Q{q.x, q.y, q.z, q.w}, B[i].type, B[i].seed, 1.f - B[i].gone, B[i].lain > 0.f ? 0.f : 1.f - smoothstepf(0.15f, 0.7f, B[i].still)); // (thrown in a drop: in its colors till it lies)
     }
     for (const Crane& c : cranes_) {
         if (c.phase < 4 || c.phase > 6) continue; // (before, they are the heap's; after, the arena's)

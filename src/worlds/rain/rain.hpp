@@ -131,6 +131,7 @@ private:
     float wet_[Game::H][Game::W] = {};
     float seeds_[Game::H][Game::W] = {};
     vec3 pieceColor(int type) const;
+    vec3 looseColor(int type) const { return dropTones_.amount > 0.f ? ugl::toSrgb(inDrop(ugl::toLinear(pieceColor(type)), type)) : pieceColor(type); } // (out of the stack)
     void drawBoard(const Game& g);
 
     // ---- GL.
