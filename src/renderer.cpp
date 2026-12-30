@@ -156,7 +156,7 @@ bool Renderer::init(int width, int height) {
     veilProg_ = ugl::program(ugl::FULLSCREEN_VS, "#version 330 core\nout vec4 frag;\nuniform float uK;\nvoid main() { frag = vec4(0.0, 0.0, 0.0, uK); }\n", "pause veil");
     glow_.init();
     waves_.init();
-    rings_.init(ringsAsked_);
+    rings_.init();
     shake_.init();
     shake_.room(w_, h_);
     if (!pictureAtHand()) waves_.room(w_, h_);

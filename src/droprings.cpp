@@ -110,8 +110,7 @@ DropRings::Look DropRings::mix(const Look& a, const Look& b, float t) {
     return l;
 }
 
-void DropRings::init(bool on) {
-    if (!on) return;
+void DropRings::init() {
     prog_ = ugl::program(VS, FS, "drop rings");
     if (!prog_) return;
     const auto at = [&](const char* n) { return ugl::U(prog_, n); };

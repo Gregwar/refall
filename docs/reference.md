@@ -254,6 +254,9 @@ against the left or right wall, harder when it slid there, or pushed into it aga
 **SHAKE ON BEAT** (OFF, EVERY BEAT, EVERY 2 BEATS; EVERY BEAT at first; nothing with WELL SHAKE off): in a drop, lightly, on its beats too, from its hit on.
 The host does it over the finished picture; HOLD, NEXT and the HUD stay where they are. Kept as the others (`well-shake`, `shake-beats`).
 
+**OPTIONS > DROP FRAME** (ON, OFF; OFF at first; `--drop-rings` puts it on): a drop told by rings that close in on the well's frame, which stays thick through it
+(`src/droprings.cpp`), in the place of the glow and the waves in the blocks. Taken up at once, kept (`drop-frame`) for every slot.
+
 **OPTIONS > MENU COLORS** (DARK, LIGHT; DARK at first): the menu's ground very dark under white words, or nearly white under dark ones, its waves lavender and
 pink, the Voyage's galaxy too (`tone()` in `src/menupaint.hpp`: each colour of the dark one has its own on the light one). The game itself, its pause and its debriefs do not
 change. Kept as the others (`menu-light`).

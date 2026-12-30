@@ -161,6 +161,7 @@ Menu::Place Menu::place() const {
     p.handling = hd_;
     p.shake = shake_;
     p.beatShake = beatShake_;
+    p.dropFrame = dropFrame_;
     p.light = light_ ? 1 : 0;
     return p;
 }
@@ -172,6 +173,7 @@ void Menu::restoreOptions(const Place& p) {
     hd_ = p.handling;
     if (p.shake >= 0) shake_ = p.shake;
     if (p.beatShake >= 0) beatShake_ = p.beatShake;
+    if (p.dropFrame >= 0) dropFrame_ = p.dropFrame;
     if (p.light >= 0) light_ = p.light != 0;
 }
 
@@ -234,6 +236,7 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "graphics-effects") p.graphics.effects = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "graphics-resolution") p.graphics.resolution = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "well-shake") p.shake = std::clamp(std::atoi(v.c_str()), 0, WellShake::LEVELS - 1);
+        else if (k == "drop-frame") p.dropFrame = std::clamp(std::atoi(v.c_str()), -1, 1);
         else if (k == "shake-beats") p.beatShake = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "menu-light") p.light = std::atoi(v.c_str()) != 0;
         else if (k == "handling-das") p.handling.das = std::atoi(v.c_str());
@@ -257,10 +260,10 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
                     "free-difficulty\t%d\nfree-mode\t%d\nnonstop-world\t%s\nnonstop-variant\t%s\nfree-variants-off\t%s\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n"
-                    "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nhandling-lcd\t%d\nwell-shake\t%d\nshake-beats\t%d\nmenu-light\t%d\n",
+                    "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nhandling-lcd\t%d\nwell-shake\t%d\nshake-beats\t%d\ndrop-frame\t%d\nmenu-light\t%d\n",
                  p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.oneWorld.empty() ? "vanilla" : p.oneWorld.c_str(), p.oneVariant.c_str(), p.variantsOff.c_str(), p.worldsOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu,
-                 p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.handling.lcd, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.light > 0 ? 1 : 0);
+                 p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.handling.lcd, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.dropFrame, p.light > 0 ? 1 : 0);
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
     return !ec;
@@ -339,7 +342,7 @@ Menu::Focus Menu::focus() {
     Focus f{screen_, 0, 0, 0, 0, false};
     switch (screen_) {
     case TITLE: f.row = titleItem_; break;
-    case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * beatShake_ + 12 * shake_ + 48 * (light_ ? 1 : 0); break;
+    case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * beatShake_ + 12 * shake_ + 48 * (light_ ? 1 : 0) + 96 * dropFrame(); break;
     case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
     case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * gfx_.gpu))); break;
     case HANDLING:
@@ -589,9 +592,10 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         else if (ok && optSel_ == 2) open(GRAPHICS);
         else if ((ok || dx) && optSel_ == 3) shake_ = (shake_ + (dx ? dx : 1) + WellShake::LEVELS) % WellShake::LEVELS;
         else if ((ok || dx) && optSel_ == 4) beatShake_ = (beatShake_ + (dx ? dx : 1) + 3) % 3;
-        else if (ok && optSel_ == 5) music_ = !music_; // (at once, no question)
-        else if (ok && optSel_ == 6) sounds_ = !sounds_;
-        else if ((ok || dx) && optSel_ == 7) light_ = !light_;
+        else if ((ok || dx) && optSel_ == 5) dropFrame_ = !dropFrame();
+        else if (ok && optSel_ == 6) music_ = !music_; // (at once, no question)
+        else if (ok && optSel_ == 7) sounds_ = !sounds_;
+        else if ((ok || dx) && optSel_ == 8) light_ = !light_;
         if (back) open(TITLE);
         break;
     case SLOTS: {

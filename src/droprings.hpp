@@ -24,8 +24,9 @@ public:
     static Look look(const char* world, const char* variant, const vec3& ink, const vec3& accent);
     static Look mix(const Look& a, const Look& b, float t); // (a change of world)
 
-    void init(bool on);
-    bool on() const { return prog_ != 0; }
+    void init();
+    void enable(bool on) { enabled_ = on; } // (OPTIONS > DROP FRAME)
+    bool on() const { return enabled_ && prog_ != 0; }
     void set(const dropglow::State& s) { want_ = s; }
     // One frame's time; `playing`: false once the game is over.
     void step(float dt, bool playing);
@@ -50,5 +51,6 @@ private:
     float width_ = 0.f;
     float most_ = 0.4f, room_ = 1.5f; // how thick it may be, how far out a ring may go, in this layout and round this well
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0;
+    bool enabled_ = false;
     struct { GLint plane, edge, foot, bands, count, frame, ring, most, piece, over, lid, alpha; } u_{};
 };

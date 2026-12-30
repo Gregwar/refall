@@ -95,7 +95,7 @@ struct Options {
     std::vector<std::string> paths;
     bool cheatSkip = false;  // --cheat-skip: S completes the song
     bool autoplay = false, mute = false, fullscreen = false, hidden = false, shuffle = true;
-    bool dropRings = false; // --drop-rings: the drop told by rings and a thick frame round the well (a trial)
+    bool dropRings = false; // --drop-rings: OPTIONS > DROP FRAME on
     bool stream = false; // --stream: played from afar (tools/stream.py)
     std::string shotPrefix;
     int shotCount = 0;
@@ -214,7 +214,7 @@ static void usage() {
         "  --cheat-skip         S completes the song, or on the Voyage's screen clears the four levels round the one chosen (testing;\n"
         "                       S is then no soft drop); Ctrl+Shift+Left/Right also seek in a Voyage's song\n"
         "  --mute               no sound\n"
-        "  --drop-rings         a trial: rings closing in on the well's frame announce a drop, and the frame stays thick\n"
+        "  --drop-rings         OPTIONS > DROP FRAME on: rings closing in on the well's frame announce a drop, and it stays thick\n"
         "                       through it (in the place of the glow and the waves of light in the blocks)\n"
         "  --stream             played from afar (tools/stream.py runs it): no window, in real time, each frame raw RGB\n"
         "                       on the fd REFALL_STREAM_VIDEO_FD, the sound (16-bit stereo) on REFALL_STREAM_AUDIO_FD, a\n"
@@ -2081,7 +2081,6 @@ int App::run() {
 
     int fbw, fbh;
     fbSize(fbw, fbh);
-    R_.setDropRings(opt_.dropRings);
     if (!R_.init(fbw, fbh)) std::fprintf(stderr, "[gl] warning: renderer init reported a GL error\n");
 #ifndef REFALL_WEB
     if (paced()) {
@@ -2170,6 +2169,7 @@ int App::run() {
             if (!opt_.worlds.empty()) pl.worldsOff = menu_.place().worldsOff;
             menu_.restore(pl, !opt_.difficultyGiven);
         }
+        if (opt_.dropRings) menu_.setDropFrame(true);
         savedPlace_ = lastPlace_ = menu_.place();
     }
     if (menuEnabled_ && opt_.menuMusic && menu_.music()) startMenuMusic();
@@ -2916,6 +2916,7 @@ bool App::frame() {
         // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         static const char *shakeHeld = std::getenv("REFALL_WELL_SHAKE"), *beatsHeld = std::getenv("REFALL_SHAKE_BEATS"); // (0 .. 3, 0 .. 2: clips)
         R_.setWellShake(shakeHeld ? std::atoi(shakeHeld) : menu_.wellShake(), beatsHeld ? std::atoi(beatsHeld) : menu_.beatShake());
+        R_.setDropRings(menuEnabled_ ? menu_.dropFrame() : opt_.dropRings);
         R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
@@ -3224,6 +3225,7 @@ bool App::loadPlace(Menu::Place& pl) const {
         pl.handling = g.handling;
         pl.shake = g.shake;
         pl.beatShake = g.beatShake;
+        pl.dropFrame = g.dropFrame;
         pl.light = g.light;
     }
     return known;
@@ -3290,6 +3292,7 @@ void App::applyOption(const Menu::Choice& c) {
                 g.handling = menu_.place().handling;
                 g.shake = menu_.place().shake;
                 g.beatShake = menu_.place().beatShake;
+                g.dropFrame = menu_.place().dropFrame;
                 g.light = menu_.place().light;
                 Menu::savePlace(slots_.globalPlacePath(), g);
             }
@@ -3373,7 +3376,7 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake || pl.light != savedPlace_.light)) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake || pl.dropFrame != savedPlace_.dropFrame || pl.light != savedPlace_.light)) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
@@ -3382,6 +3385,7 @@ void App::keepPlace(bool now) {
             g.handling = pl.handling;
             g.shake = pl.shake;
             g.beatShake = pl.beatShake;
+            g.dropFrame = pl.dropFrame;
             g.light = pl.light;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
