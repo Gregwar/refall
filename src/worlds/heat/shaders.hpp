@@ -266,6 +266,11 @@ void main() {
         frag = vec4(0.14 * a, a, line * vC.x * vB.w, a);
         return;
     }
+    // (half seen, over the well's top: each place by its own cell alone, or the cells of a piece add up where they overlap)
+    if (vB.w < 0.999) {
+        int m = int(vA.w + 0.5);
+        if ((has(m, 0) && vLocal.x < -0.5) || (has(m, 1) && vLocal.x >= 0.5) || (has(m, 2) && vLocal.y < -0.5) || (has(m, 3) && vLocal.y >= 0.5)) discard;
+    }
     // the heat: from the stack's heat map (smooth across the piece's cells) or given
     float h = vB.z;
     if (vB.x >= 0.0) {

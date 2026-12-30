@@ -288,6 +288,8 @@ void main() {
         frag = vec4(m * line * vCol.a, line * vCol.a);
         return;
     }
+    // (half seen, over the well's top: each place by its own cell alone, or the cells of a piece add up where they overlap)
+    if (vCol.a < 0.999 && (((mask & 1) != 0 && vQ.x < -0.5) || ((mask & 2) != 0 && vQ.x >= 0.5) || ((mask & 4) != 0 && vQ.y < -0.5) || ((mask & 8) != 0 && vQ.y >= 0.5))) a = 0.0;
     if (a <= 0.0) discard;
     float heat = vInfo.w;
     // age: since the piece landed (-2: still whole, falling or waiting; -1: cracked long ago). Landing cracks it: the

@@ -232,6 +232,11 @@ void main() {
     vec3 lineC = mix(vD.rgb, uBridgeInk, uBridge);
     float sd = shapeSdf(vLocal, int(vA.w + 0.5)) + vC.w;
     float aa = max(pxL, 1e-4);
+    // (half seen, over the well's top: each place by its own cell alone, or the cells of a piece add up where they overlap)
+    if (kind == 0 && vB.a < 0.999) {
+        int m = int(vA.w + 0.5);
+        if ((has(m, 0) && vLocal.x < -0.5) || (has(m, 1) && vLocal.x >= 0.5) || (has(m, 2) && vLocal.y < -0.5) || (has(m, 3) && vLocal.y >= 0.5)) discard;
+    }
     if (kind == 2) {
         // the hovering piece's soft shadow on the map, each place drawn once: by the nearest of the piece's cells (the
         // cells' padded quads overlap, and the shadows would add up into darker squares and seams)
