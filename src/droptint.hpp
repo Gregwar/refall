@@ -1,0 +1,66 @@
+#pragma once
+// The drop told by the blocks (with --drop-rings, droprings.hpp): while it lasts the whole stack, the falling piece, its
+// ghost, HOLD and NEXT are one thing, a single vivid tint of the world's, or one gradient between two colors running through
+// all of them; what is there is no longer a pile of seven colors, at any moment of it. The pieces are told apart by steps of
+// lightness (two that touch have not the same one) and by their own outlines.
+// The host makes it over the finished picture, before the rings and the HUD's letters, without the world knowing: it draws the
+// cells it knows to be full and gives each pixel, read from a copy of the picture, the tint, as much lighter or darker than its
+// piece's as it was: the blocks keep their matter, their bevels, their gaps. In each world's own colors (LOOKS, droptint.cpp).
+// It comes from the well's frame inwards, in a third of a second from the hit, and goes back all at once at the drop's end. All
+// of it is told from the song's clock; a pause gives the blocks back. Nothing is built, made nor compiled in play.
+#include <functional>
+#include <vector>
+
+#include <glad/gl.h>
+
+#include "dropglow.hpp"
+#include "dropwaves.hpp"
+#include "game.hpp"
+#include "mathutil.hpp"
+
+class DropTint {
+public:
+    enum Way { TINT, UP, ACROSS, RISING, HEART }; // one tint; two colors: from the foot up, from left to right, from the lower left, from the stack's heart out
+    // A world's: its tint, or its two colors (sRGB); how it runs; how far apart the pieces' steps of lightness are; a dark
+    // line at the pieces' limits, for blocks that have none (0 .. 1).
+    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float spread = 0.11f, seam = 0.f; };
+    // The one of a world's variant (its names, as the registry's); one with no line of its own: the hue of its rings (`ring`).
+    static Look look(const char* world, const char* variant, const vec3& ring, bool lightWell);
+
+    ~DropTint();
+    void init(bool on);
+    void room(int w, int h); // (its own copy of the picture made ready, where the host has none)
+    void set(const dropglow::State& s) { want_ = s; }
+    // The world's colors, from now on (cheap when they are the same).
+    void setLook(const Look& l);
+    // One frame's time; `playing`: false in a pause and once the game is over.
+    void step(float dt, bool playing, const Game& game);
+    bool shows() const { return prog_ && amp_ * play_ > 0.f && look_.on; }
+    // Over the bound framebuffer (w x h pixels). `picture`: a copy of it, w x h, or 0: it copies what it needs.
+    void draw(int w, int h, const Game& game, const std::function<vec2(const vec3&)>& project, GLuint picture, const DropWaves::Fit& fit, float alpha);
+
+private:
+    dropglow::State want_, s_;
+    float amp_ = 0.f, play_ = 1.f, in_ = 0.f; // how much of it there is; how far it has come from the frame
+    bool leaving_ = false;
+    Look look_;
+    // ---- The colors made ready: by step of lightness, then along the gradient (linear RGB).
+    static constexpr int STEPS = 17, ALONG = 33;
+    vec3 ramp_[STEPS][ALONG];
+    bool made_ = false;
+    vec3 colorAt(float step, float x, float y) const;
+    // ---- Each piece of the stack's step, by its number: chosen as it is laid, away from those it touches.
+    struct Laid { int32_t piece = 0; float from = 0.f, step = 0.f, age = 1e3f; };
+    static constexpr int LAID = 1024;
+    Laid laid_[LAID];
+    float stepOf(const Game& game, int x, int y) const;
+    void lay(const Game& game, float dt);
+    // ---- The cells.
+    struct Vert { float x, y, amount, light; float open[4]; float color[3], mode; float cells[8]; }; // (light: just laid; mode 0: a block, 1: its hue alone)
+    void quad(float x, float y, float half, int joined, int covered, float step, const float (&cells)[8], float shown, float light, float mode);
+    std::vector<Vert> verts_;
+    float lid_ = 0.f;
+    GLuint prog_ = 0, vao_ = 0, vbo_ = 0, tex_ = 0;
+    int tw_ = 0, th_ = 0;
+    void paint(int w, int h, const float* m, float alpha);
+};

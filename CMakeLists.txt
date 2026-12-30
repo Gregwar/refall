@@ -164,6 +164,7 @@ add_library(refallrender STATIC
   src/dropglow.cpp
   src/dropwaves.cpp
   src/droprings.cpp
+  src/droptint.cpp
   src/wellshake.cpp
   src/hud.cpp
   src/titlecard.cpp

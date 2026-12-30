@@ -157,9 +157,13 @@ bool Renderer::init(int width, int height) {
     glow_.init();
     waves_.init();
     rings_.init(ringsAsked_);
+    tint_.init(ringsAsked_);
     shake_.init();
     shake_.room(w_, h_);
-    if (!pictureAtHand()) waves_.room(w_, h_);
+    if (!pictureAtHand()) {
+        waves_.room(w_, h_);
+        tint_.room(w_, h_);
+    }
     ringProg_ = ugl::program(ugl::FULLSCREEN_VS, RING_FS, "bonus ring");
     glGenTextures(1, &cellsTex_);
     glBindTexture(GL_TEXTURE_2D, cellsTex_);
@@ -184,7 +188,10 @@ void Renderer::resize(int width, int height) {
     h_ = std::max(1, height);
     if (layout::setScreen(w_, h_)) std::printf("[layout] %s\n", layout::compact ? "compact (upright screen)" : "wide");
     each([&](World& u) { u.resize(uw(), uh()); });
-    if (!pictureAtHand()) waves_.room(w_, h_);
+    if (!pictureAtHand()) {
+        waves_.room(w_, h_);
+        tint_.room(w_, h_);
+    }
     shake_.room(w_, h_);
     if (texA_.fbo) {
         texA_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
@@ -418,6 +425,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     const bool asks = std::any_of(hud.begin(), hud.end(), [](const HudText& h) { return h.role == HUD_DIALOG && h.alpha > 0.f; });
     veilK_ = std::clamp(veilK_ + (asks ? dt : -dt) / 0.12f, 0.f, 1.f);
     rings_.step(dt, !game.over());
+    tint_.step(dt, !paused && !game.over(), game);
     if (rings_.on()) { // (their colors found as a world comes, not at its first drop)
         ringsLook(cur_, 0);
         if (next_.u) ringsLook(next_, 1);
@@ -645,23 +653,37 @@ void Renderer::dropWaves(const Game& game, float alpha) {
     waves_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, pictureAtHand() ? smp_.tex : 0, seen, fit, alpha, hudDt_);
 }
 
-const DropRings::Look& Renderer::ringsLook(const Slot& s, int slot) {
+const Renderer::RingsLook& Renderer::ringsLook(const Slot& s, int slot) {
     RingsLook& l = ringsLook_[slot];
     const int v = s.u->variant();
     if (l.of != s.u.get() || l.index != s.index || l.variant != v) {
         const auto& e = worlds::entry(s.index);
         const HudInk k = s.u->hudInk({"NEXT", 0.f, 0.f, 1.f, 1.f, false, true, HUD_LABEL});
-        l = {s.u.get(), s.index, v, DropRings::look(e.name, v >= 0 && v < (int)e.variants.size() ? e.variants[v].c_str() : "", s.u->hints().light ? k.deep : k.pale, k.accent)};
+        const char* variant = v >= 0 && v < (int)e.variants.size() ? e.variants[v].c_str() : "";
+        const bool light = s.u->hints().light;
+        const DropRings::Look rings = DropRings::look(e.name, variant, light ? k.deep : k.pale, k.accent);
+        l = {s.u.get(), s.index, v, rings, DropTint::look(e.name, variant, rings.ring, light)};
     }
-    return l.look;
+    return l;
+}
+
+// The blocks in the drop. In a change of world they go back to the one's own, then take the other's tint.
+void Renderer::dropTint(const Game& game, float alpha) {
+    if (!cur_.u || !tint_.shows()) { if (cur_.u && rings_.on()) tint_.setLook(ringsLook(cur_, 0).tint); return; }
+    const bool change = state_ == RUNNING && next_.u;
+    const Slot& s = change && p_ > 0.5f ? next_ : cur_;
+    tint_.setLook(ringsLook(s, change && p_ > 0.5f ? 1 : 0).tint);
+    if (change) alpha *= smoothstepf(0.f, 0.3f, std::fabs(2.f * p_ - 1.f) - 0.5f);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    tint_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, pictureAtHand() ? smp_.tex : 0, DropWaves::fit(worlds::entry(s.index).name), alpha);
 }
 
 void Renderer::dropRings(const Game& game, float alpha) {
     if (alpha <= 0.f || !cur_.u || !rings_.on()) return;
-    DropRings::Look look = ringsLook(cur_, 0);
+    DropRings::Look look = ringsLook(cur_, 0).look;
     const bool change = state_ == RUNNING && next_.u;
     if (change) {
-        const DropRings::Look& b = ringsLook(next_, 1);
+        const DropRings::Look& b = ringsLook(next_, 1).look;
         const float t = smoothstepf(0.35f, 0.65f, p_);
         look = DropRings::mix(look, b, t);
     }
@@ -671,6 +693,7 @@ void Renderer::dropRings(const Game& game, float alpha) {
 
 void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
     if (rings_.on()) {
+        dropTint(game, alpha);
         dropRings(game, alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)));
         return;
     }

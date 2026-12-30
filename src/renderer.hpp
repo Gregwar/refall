@@ -12,6 +12,7 @@
 #include "dropglow.hpp"
 #include "dropwaves.hpp"
 #include "droprings.hpp"
+#include "droptint.hpp"
 #include "wellshake.hpp"
 #include "layout.hpp"
 #include "hud.hpp"
@@ -91,6 +92,7 @@ public:
         glow_.set(rings_.on() ? dropglow::State{} : s);
         waves_.set(rings_.on() ? dropglow::State{} : s);
         rings_.set(s);
+        tint_.set(s);
         shake_.set(s);
     }
     // --drop-rings: rings and a thick frame round the well in the place of that glow and its waves (droprings.hpp). Before init().
@@ -210,9 +212,11 @@ private:
     void dropWaves(const Game& game, float alpha);
     DropRings rings_; // in their place (droprings.hpp), when asked for
     bool ringsAsked_ = false;
-    struct RingsLook { const World* of = nullptr; int index = -1, variant = -1; DropRings::Look look; };
+    DropTint tint_; // with them: the blocks in the drop (droptint.hpp)
+    void dropTint(const Game& game, float alpha);
+    struct RingsLook { const World* of = nullptr; int index = -1, variant = -1; DropRings::Look look; DropTint::Look tint; };
     RingsLook ringsLook_[2]; // the world's shown, the one coming in's: found once each
-    const DropRings::Look& ringsLook(const Slot& s, int slot);
+    const RingsLook& ringsLook(const Slot& s, int slot);
     void dropRings(const Game& game, float alpha);
     dropglow::WellEdge dropEdge() const; // the well's outer edge now, from one world's to the other's in a change
     WellShake shake_; // the well knocked by its pieces, with all that, under the HUD's letters
