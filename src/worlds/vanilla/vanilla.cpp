@@ -16,9 +16,13 @@
 // on a light one, for the letters over them; dithered. The well stays as it is. The rest of the time the same gradient is
 // there at a tenth, still.
 //
+// Test hook: REFALL_VANILLA_DROP=NAME plays another drop (drops.hpp: STEPS, DISCS...; or its number), two of them laid one
+// over the other (PLEATS+DISCS; GRADIENT is one too), or RANDOM, one or two drawn anew at each hit.
+//
 // Two programs, two draws. Layout contract: a flat view at the reference camera's scale on the board's plane.
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -26,6 +30,7 @@
 #include "ugl.hpp"
 #include "world.hpp"
 #include "worlds/registry.hpp"
+#include "worlds/vanilla/drops.hpp"
 
 namespace {
 
@@ -189,6 +194,14 @@ public:
         }
         glBindVertexArray(0);
         shapes_.reserve(400);
+        if (const char* e = std::getenv("REFALL_VANILLA_DROP")) {
+            const std::string what = e;
+            const std::vector<int> v = vanilla::Drops::parse(what);
+            random_ = what == "RANDOM";
+            for (size_t i = 0; i < v.size() && i < 2; i++) layer_[i] = v[i];
+            gradient_ = !random_ && (v.empty() || what.find("GRADIENT") != std::string::npos);
+            trial_ = (random_ || !v.empty()) && drops_.init();
+        }
         resize(width, height);
         return prog_ && ground_ && glGetError() == GL_NO_ERROR;
     }
@@ -218,6 +231,7 @@ public:
             v = (int)((t.seed >> 9) % VARIANT_COUNT);
             if (v == t.avoidVariant) v = (v + 1) % VARIANT_COUNT;
         }
+        draw_ = Rng(t.seed ^ 0xd20b);
         from_ = now_;
         to_ = paletteOf(v);
         variant_ = v;
@@ -254,6 +268,7 @@ public:
         k.accent = now_.accent;
         return k;
     }
+    void rehearseDrop(int k) override { rehearsed_ = k; }
     void onEvent(const GameEvent& ev, const Game& game) override;
     void render(const Frame& f, GLuint fbo) override;
 
@@ -273,6 +288,8 @@ private:
     }
     void cell(float x, float y, float size, const vec3& c, float a, bool still = true);
     void drawGround(const Frame& f, float dt);
+    void drawLots();
+    void drawDrop(const Frame& f, float dt, bool on, float beats, float way, float much);
     void flush();
     vec3 inked(const vec3& c) const { return lerp(c, ugl::toSrgb(bridge_.ink), ease(saturate(bridge_.amount))); }
 
@@ -288,6 +305,15 @@ private:
     float drop_ = 0.f; // how far the gradient is up
     double beat_ = 0.0;
     float way_ = 0.f; // how far the lights have turned, in beats
+    // The other drops (see the test hook).
+    vanilla::Drops drops_;
+    bool trial_ = false, random_ = false, gradient_ = true;
+    int layer_[2] = {-1, -1}; // what plays, one over the other (-1: none)
+    vanilla::DropTime time_;
+    bool playing_ = false, wasOn_ = false;
+    Rng draw_{1};
+    int rehearsed_ = -1;
+
     float dim_ = 0.f;
     Bridge bridge_;
 };
@@ -341,7 +367,8 @@ void VanillaWorld::onEvent(const GameEvent& ev, const Game&) {
 void VanillaWorld::drawGround(const Frame& f, float dt) {
     const MusicState& m = f.music;
     const bool on = m.hasSong && m.inDrop && !f.game.over();
-    drop_ = std::clamp(drop_ + (on ? dt / RISE_S : -dt / BACK_S), 0.f, 1.f);
+    if (trial_ && random_ && on && !wasOn_) drawLots();
+    drop_ = std::clamp(drop_ + (on && gradient_ ? dt / RISE_S : -dt / BACK_S), 0.f, 1.f);
     const float s = ease(drop_);
     // the lights turn with the beats: a push every two of them, eased, never stopping
     const auto pushed = [](double b) {
@@ -350,6 +377,7 @@ void VanillaWorld::drawGround(const Frame& f, float dt) {
     };
     double step = pushed(m.beat) - pushed(beat_);
     if (step < 0.0 || step > 3.0) step = 0.0; // (a jump in the song)
+    const float beats = m.beat > beat_ && m.beat < beat_ + 4.0 ? (float)(m.beat - beat_) : 0.f;
     beat_ = m.beat;
     way_ = std::fmod(way_ + s * (float)step, 480.f);
     const float breath = 0.5f - 0.5f * std::cos((float)std::fmod(m.beat, 8.0) / 8.f * TAU);
@@ -372,8 +400,64 @@ void VanillaWorld::drawGround(const Frame& f, float dt) {
     glUniform3fv(ugl::U(ground_, "uHue"), 3, &hue[0].x);
     glUniform3fv(ugl::U(ground_, "uAt"), 3, at);
     ugl::set1f(ground_, "uAspect", aspect);
-    ugl::set1f(ground_, "uMuch", lerpf(REST, 0.92f, s) * (1.f - br) * ease(f.setup) * (1.f - ease(f.teardown)));
+    const float much = (1.f - br) * ease(f.setup) * (1.f - ease(f.teardown));
+    ugl::set1f(ground_, "uMuch", lerpf(REST, 0.92f, s) * much);
     ugl::drawFullscreen();
+    if (trial_) drawDrop(f, dt, on, beats, 0.5f * (float)step, much);
+    wasOn_ = on;
+}
+
+// What plays next: one alone (this gradient or any other), or two times in five a quiet one (it, PLEATS...) with the few big
+// things of another over it. Never one of the last drop's again.
+void VanillaWorld::drawLots() {
+    if (rehearsed_ >= 0) { // (all of them seen while the world loads, two at a time)
+        const int n = vanilla::Drops::count();
+        gradient_ = true;
+        layer_[0] = 2 * rehearsed_ % n;
+        layer_[1] = (2 * rehearsed_ + 1) % n;
+        return;
+    }
+    const bool wasGradient = gradient_;
+    const int was[2] = {layer_[0], layer_[1]}, n = vanilla::Drops::count();
+    const auto again = [&](int i) { return i < 0 ? wasGradient : i == was[0] || i == was[1]; };
+    const auto one = [&](vanilla::Drops::Kind kind, bool any) { // (-1: the gradient)
+        for (;;) {
+            const int i = draw_.irange(kind == vanilla::Drops::OVER ? 0 : -1, n - 1);
+            if (!again(i) && (any || i < 0 || vanilla::Drops::kind(i) == kind)) return i;
+        }
+    };
+    const bool two = draw_.chance(0.4f);
+    const int first = one(vanilla::Drops::UNDER, !two);
+    gradient_ = first < 0;
+    layer_[0] = first;
+    layer_[1] = two ? one(vanilla::Drops::OVER, false) : -1;
+}
+
+// The drop's flat things over the ground: they come on the hit, go on by the beats, and leave by themselves after it.
+void VanillaWorld::drawDrop(const Frame& f, float dt, bool on, float beats, float way, float much) {
+    if (on && !playing_) { playing_ = true; time_ = {}; }
+    if (!playing_) return;
+    time_.beats += beats;
+    time_.way += way;
+    time_.gone = std::clamp(time_.gone + (on ? -dt / RISE_S : dt / BACK_S), 0.f, 1.f);
+    if (time_.gone >= 1.f) { playing_ = false; return; }
+    vanilla::DropLook l;
+    l.ground = now_.ground;
+    l.wide = (float)width_ / unit_;
+    l.high = (float)height_ / unit_;
+    l.x0 = mid_.x - 0.5f * l.wide;
+    l.y0 = mid_.y - 0.5f * l.high;
+    l.well = {5.f + PAD, 10.f + PAD};
+    l.round = FRAME_ROUND;
+    l.px = 1.f / unit_;
+    for (int k = 0; k < 2; k++) {
+        if (layer_[k] < 0) continue;
+        // (over another, lighter in weight, and a little nearer the letters' color, or it is lost where the hues are the same)
+        const bool over = k || gradient_;
+        l.much = much * (over ? 0.8f : 1.f);
+        for (int i = 0; i < 3; i++) l.hue[i] = over ? lerp(now_.hue[i], now_.ink, 0.08f) : now_.hue[i];
+        drops_.draw(layer_[k], time_, l);
+    }
 }
 
 void VanillaWorld::render(const Frame& f, GLuint fbo) {
