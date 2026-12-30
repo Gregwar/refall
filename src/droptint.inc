@@ -52,7 +52,7 @@
     {"FRACTAL:OBSIDIAN", {true, {0.95f, 0.95f, 0.98f}}},
     {"FRACTAL:RAINBOW", {true, {0.96f, 0.95f, 1.00f}}},
     {"FRACTAL:SUNSHINE", {true, {1.00f, 0.81f, 0.18f}}},
-    {"GIANT TREE:CANDY", {true, {0.56f, 0.40f, 1.00f}}},
+    {"GIANT TREE:CANDY", {true, {0.56f, 0.42f, 1.00f}, {1.00f, 0.52f, 0.80f}, DropTint::RISING}}, // violet, up to its blossom
     {"GIANT TREE:MEADOW", {true, {1.00f, 0.47f, 0.71f}}},                           // all in blossom
     {"GLACIER:AURORA", {true, {0.30f, 0.78f, 1.00f}, {0.68f, 0.54f, 1.00f}, DropTint::UP}}, // from its ice to the night
     {"GLACIER:DEEP", {true, {0.91f, 0.94f, 1.00f}}},
@@ -69,7 +69,7 @@
     {"LANTERNS:DUSK", {true, {0.76f, 0.52f, 1.00f}}},
     {"LANTERNS:MIDNIGHT", {true, {1.00f, 0.63f, 0.20f}}},                           // every lantern lit
     {"LANTERNS:MOONLESS", {true, {0.91f, 0.93f, 1.00f}}},
-    {"LIGHTSOURCE:NEON", {true, {0.18f, 0.90f, 0.85f}}},
+    {"LIGHTSOURCE:NEON", {true, {1.00f, 0.28f, 0.72f}, {0.18f, 0.80f, 0.96f}, DropTint::ACROSS}}, // its two lamps, each on its side
     {"LIGHTSOURCE:SILVER", {true, {0.94f, 0.95f, 0.98f}}},
     {"LIGHTSOURCE:TUNGSTEN", {true, {1.00f, 0.65f, 0.17f}}},
     {"LOST PANDA:LANTERN", {true, {0.58f, 0.84f, 0.18f}}},                          // bamboo
@@ -119,12 +119,12 @@
     {"PRISM:MOONLIGHT", {true, {0.56f, 0.82f, 1.00f}, {0.48f, 0.49f, 1.00f}, DropTint::ACROSS}},
     {"PRISM:ROSE QUARTZ", {true, {1.00f, 0.56f, 0.76f}, {0.71f, 0.52f, 1.00f}, DropTint::ACROSS}},
     {"PRISM:TUNGSTEN", {true, {1.00f, 0.82f, 0.23f}, {1.00f, 0.43f, 0.18f}, DropTint::ACROSS}},
-    {"RAIN:FLOWER MARKET", {true, {1.00f, 0.85f, 0.29f}}},
-    {"RAIN:MONSOON", {true, {0.25f, 0.83f, 0.64f}}},
-    {"RAIN:NEON STREET", {true, {1.00f, 0.64f, 0.83f}}},                            // a pale pink sign
-    {"RAINY WINDOW:BLUE HOUR", {true, {0.32f, 0.65f, 1.00f}}},
+    {"RAIN:FLOWER MARKET", {true, {0.56f, 0.64f, 1.00f}, {1.00f, 0.42f, 0.86f}, DropTint::ACROSS}}, // the blue sign and the pink one, each on its side
+    {"RAIN:MONSOON", {true, {1.00f, 0.78f, 0.31f}, {1.00f, 0.54f, 0.54f}, DropTint::RISING}}, // its lanterns
+    {"RAIN:NEON STREET", {true, {1.00f, 0.71f, 0.24f}, {1.00f, 0.38f, 0.74f}, DropTint::RISING}}, // the orange and the pink of its signs
+    {"RAINY WINDOW:BLUE HOUR", {true, {0.35f, 0.61f, 1.00f}, {1.00f, 0.49f, 0.77f}, DropTint::RISING}}, // the evening's blue, a pink light
     {"RAINY WINDOW:HARBOR FOG", {true, {0.56f, 0.92f, 0.89f}}},
-    {"RAINY WINDOW:NEON", {true, {0.20f, 0.90f, 0.78f}}},
+    {"RAINY WINDOW:NEON", {true, {1.00f, 0.67f, 0.24f}, {0.21f, 0.86f, 0.80f}, DropTint::RISING}}, // two of its signs
     {"RAINY WINDOW:SODIUM", {true, {1.00f, 0.42f, 0.74f}, {0.25f, 0.84f, 0.95f}, DropTint::RISING}}, // the pink and the cyan of its broken glass
     {"RISOGRAPH:FLUO PINK & BLUE", {true, {0.98f, 0.36f, 0.65f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // one ink
     {"RUINS:GREEK", {true, {0.95f, 0.94f, 0.91f}}},                                 // marble
@@ -167,5 +167,4 @@
     {"VANILLA:SLATE", {true, {0.95f, 0.74f, 0.23f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GOLD}}, // gold
     {"VECTOR:MORPHO", {true, {0.18f, 0.58f, 1.00f}, {0.95f, 0.71f, 0.23f}, DropTint::POSTER, 0.75f, DropTint::Look::GLOW}}, // the blue and the gold of its rings
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash
-    {"WHITE ROOM:GALLERY", {true, {0.78f, 0.81f, 0.85f}}},                          // silver
-    {"SWISS POSTER:ALPINE VILLAGE", {true, {0.07f, 0.35f, 0.26f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // the deep green of its firs
+    {"SWISS POSTER:ALPINE VILLAGE", {true, {0.12f, 0.49f, 0.35f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // the green of its firs

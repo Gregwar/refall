@@ -1,5 +1,5 @@
 #pragma once
-// The drop told by the blocks (with --drop-rings, droprings.hpp): while it lasts the whole stack, the falling piece, its
+// The drop told by the blocks (OPTIONS > DROP FRAME, with droprings.hpp): while it lasts the whole stack, the falling piece, its
 // ghost, HOLD and NEXT are one thing, a single vivid tint of the world's, or one gradient between two colors running through
 // all of them; what is there is no longer a pile of seven colors, at any moment of it. The pieces are told apart by steps of
 // lightness (two that touch have not the same one) and by their own outlines.
@@ -32,7 +32,8 @@ public:
     static Look look(const char* world, const char* variant, const vec3& ring, bool lightWell);
 
     ~DropTint();
-    void init(bool on);
+    void init();
+    void enable(bool on) { enabled_ = on; } // (at any moment: off, the blocks are their own again at once)
     void room(int w, int h); // (its own copy of the picture made ready, where the host has none)
     void set(const dropglow::State& s) { want_ = s; }
     // The world's colors, from now on (cheap when they are the same).
@@ -42,14 +43,14 @@ public:
     void step(float dt, bool playing, const Game& game);
     // The seven pieces' colors now (linear), at the board's left and at its right, and how much of them there is.
     float tones(vec3 (&c)[2][7]) const;
-    bool shows() const { return prog_ && amp_ * play_ > 0.f && look_.on; }
+    bool shows() const { return enabled_ && prog_ && amp_ * play_ > 0.f && look_.on; }
     // Over the bound framebuffer (w x h pixels). `picture`: a copy of it, w x h, or 0: it copies what it needs.
     void draw(int w, int h, const Game& game, const std::function<vec2(const vec3&)>& project, GLuint picture, const DropWaves::Fit& fit, float alpha);
 
 private:
     dropglow::State want_, s_;
     float amp_ = 0.f, play_ = 1.f, in_ = 0.f; // how much of it there is; how far it has come from the frame
-    bool leaving_ = false;
+    bool leaving_ = false, enabled_ = false;
     Look look_, asked_; // (what shows; what the world gives, others included)
     int pick_ = 0;
     bool drawn_ = false;

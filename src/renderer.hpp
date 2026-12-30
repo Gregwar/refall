@@ -95,8 +95,9 @@ public:
         tint_.set(s);
         shake_.set(s);
     }
-    // --drop-rings: rings and a thick frame round the well in the place of that glow and its waves (droprings.hpp). Before init().
-    void setDropRings(bool on) { ringsAsked_ = on; }
+    // OPTIONS > DROP FRAME: rings and a thick frame round the well in the place of that glow and its waves (droprings.hpp), and
+    // the blocks in the drop's colors (droptint.hpp); at any moment.
+    void setDropRings(bool on) { rings_.enable(on); tint_.enable(on); }
     void setWellShake(int level, int beats) { // OPTIONS > WELL SHAKE (WellShake::Level), SHAKE ON BEAT
         shake_.setLevel(level);
         shake_.setBeats(beats);
@@ -211,7 +212,6 @@ private:
     DropWaves waves_; // its waves through the blocks (dropwaves.hpp), laid before the glow
     void dropWaves(const Game& game, float alpha);
     DropRings rings_; // in their place (droprings.hpp), when asked for
-    bool ringsAsked_ = false;
     DropTint tint_; // with them: the blocks in the drop (droptint.hpp)
     void dropTint(const Game& game, float alpha);
     struct RingsLook { const World* of = nullptr; int index = -1, variant = -1; DropRings::Look look; DropTint::Look tint; };

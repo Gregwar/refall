@@ -156,8 +156,8 @@ bool Renderer::init(int width, int height) {
     veilProg_ = ugl::program(ugl::FULLSCREEN_VS, "#version 330 core\nout vec4 frag;\nuniform float uK;\nvoid main() { frag = vec4(0.0, 0.0, 0.0, uK); }\n", "pause veil");
     glow_.init();
     waves_.init();
-    rings_.init(ringsAsked_);
-    tint_.init(ringsAsked_);
+    rings_.init();
+    tint_.init();
     shake_.init();
     shake_.room(w_, h_);
     if (!pictureAtHand()) {
@@ -337,11 +337,9 @@ void Renderer::setShare(float s, bool now) {
 
 void Renderer::draw(World& u, const Frame& f, GLuint fbo) {
     u.setClearPace(f.game.over() ? 1.f : f.game.clearPace());
-    if (rings_.on()) {
-        World::DropTones t;
-        t.amount = f.game.over() ? 0.f : tint_.tones(t.color);
-        u.setDropTones(t);
-    }
+    World::DropTones tones;
+    if (tint_.shows() && !f.game.over()) tones.amount = tint_.tones(tones.color);
+    u.setDropTones(tones);
     if (share_ >= 1.f) { u.render(f, fbo); return; }
     if (small_.w != uw() || small_.h != uh()) small_.create(uw(), uh(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
     Frame g = f;

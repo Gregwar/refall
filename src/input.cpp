@@ -15,6 +15,13 @@
 #include <sstream>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #if defined(__linux__) && !defined(REFALL_WEB)
 #include <chrono>
 #include <fcntl.h>
@@ -26,8 +33,11 @@
 
 namespace {
 Input* g_input = nullptr;
-bool g_joystickEvent = false;
+std::atomic<bool> g_joystickEvent{false};
 void joystickCallback(int, int) { g_joystickEvent = true; }
+void keyCallback(GLFWwindow*, int key, int, int action, int) {
+    if (g_input && key >= 0 && action != GLFW_REPEAT) g_input->onKey(key, action == GLFW_PRESS);
+}
 void charCallback(GLFWwindow*, unsigned int cp) { if (g_input) g_input->onChar(cp); }
 
 // The remap's controls, in the order they are asked for: what each sets in the gamepad state (a button, or 100 + a
@@ -176,6 +186,7 @@ bool Input::twinMapped(int dev) const {
 // One line per controller: its GUID, then each control's source ("-" none, b<button>, h<hat>:<bits>,
 // a<axis>:<side>:<rest>, k<key>: a key of the controller that is no joystick button).
 void Input::setMappingFile(const std::string& path) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     mapPath_ = path;
     maps_.clear();
     std::ifstream f(path);
@@ -218,6 +229,7 @@ void Input::saveMappings() const {
 }
 
 void Input::startRemap() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     remapNew_.assign(REMAP_COUNT, Source{});
     remapStep_ = 0;
     remapJid_ = -1;
@@ -232,6 +244,7 @@ void Input::startRemap() {
 }
 
 void Input::skipRemap() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (remapStep_ < 0) return;
     remapNew_[remapStep_] = Source{};
     remapCalm_ = 0;
@@ -248,6 +261,7 @@ void Input::skipRemap() {
 }
 
 void Input::cancelRemap() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (remapStep_ >= 0) std::printf("[input] remap cancelled\n");
     remapStep_ = -1;
     padHold_ = true;
@@ -255,6 +269,7 @@ void Input::cancelRemap() {
 }
 
 void Input::resetMapping() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     bool any = false;
     for (int j = 0; j < DEVICES; j++)
         if (devicePresent(j)) any |= maps_.erase(guidOf(j)) > 0;
@@ -263,6 +278,7 @@ void Input::resetMapping() {
 }
 
 bool Input::customMapping() const {
+    std::lock_guard<std::recursive_mutex> lock(const_cast<Input*>(this)->mutex_);
     for (int j = 0; j < DEVICES; j++)
         if (devicePresent(j) && maps_.count(guidOf(j))) return true;
     return false;
@@ -387,7 +403,15 @@ void Input::init(GLFWwindow* w) {
     glfwSetJoystickCallback(joystickCallback);
     applepad::init([] { g_joystickEvent = true; });
     glfwSetCharCallback(w, charCallback);
+    glfwSetKeyCallback(w, keyCallback);
+    last_ = Clock::now();
     detectGamepad(); // (the keyboard stays active until one of its buttons is pressed)
+#if !defined(REFALL_WEB) && !defined(__APPLE__) // (macOS: IOKit and GameController are the main thread's)
+    if (w && !std::getenv("REFALL_INPUT_PER_FRAME")) {
+        reading_ = true;
+        reader_ = std::thread([this] { readLoop(); });
+    }
+#endif
 }
 
 void Input::detectGamepad() {
@@ -428,18 +452,91 @@ void Input::detectGamepad() {
     padOn_ = on;
 }
 
-void Input::update(float dt) {
-    if (g_joystickEvent) {
-        g_joystickEvent = false;
-        for (bool& l : stickLive_) l = false;
-        detectGamepad();
-    } else if (win_) {
-        applepad::read(&apple_);
-    }
-    changedTimer_ = std::max(0.f, changedTimer_ - dt);
-    for (int i = 0; i < A_COUNT; i++) prev_[i] = down_[i];
+namespace {
+uint64_t maskOf(const bool on[A_COUNT]) {
+    static_assert(A_COUNT <= 64);
+    uint64_t m = 0;
+    for (int i = 0; i < A_COUNT; i++) m |= uint64_t(on[i]) << i;
+    return m;
+}
+constexpr std::chrono::microseconds READ_EACH(2000); // (a controller sends its state every 4 to 8 ms, 1 at the least)
+constexpr size_t MOST_EVENTS = 4096;                 // (a minute's loading, not a leak)
+} // namespace
 
-    auto key = [&](int k) { return win_ && glfwGetKey(win_, k) == GLFW_PRESS; };
+// The controllers' thread. Windows' plain sleep lasts up to 15.6 ms: a timer of high resolution there.
+void Input::readLoop() {
+#ifdef _WIN32
+    HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 0x2 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+#endif
+    while (reading_) {
+        sample();
+#ifdef _WIN32
+        LARGE_INTEGER due;
+        due.QuadPart = -10LL * READ_EACH.count();
+        if (timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObjectEx(timer, 20, FALSE);
+        else
+#endif
+            std::this_thread::sleep_for(READ_EACH);
+    }
+#ifdef _WIN32
+    if (timer) CloseHandle(timer);
+#endif
+}
+
+void Input::stop() {
+    reading_ = false;
+    if (reader_.joinable()) reader_.join();
+}
+
+void Input::poll() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    glfwPollEvents();
+}
+
+bool Input::waiting() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    return !events_.empty();
+}
+
+void Input::onKey(int key, bool on) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (events_.size() < MOST_EVENTS) events_.push_back({Clock::now(), key, on, 0, false});
+}
+
+// The controllers read now, noted if anything changed.
+void Input::sample() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    const Clock::time_point now = Clock::now();
+    if (stats_.reads++) stats_.gap = std::max(stats_.gap, std::chrono::duration<double, std::milli>(now - stats_.last).count());
+    else stats_.since = now;
+    stats_.last = now;
+    if (remapStep_ >= 0) return; // (while the gamepad is remapped, its presses are the remap's only)
+    bool button = false;
+    const uint64_t pad = readPads(button);
+    if ((pad == padSeen_ && button == padSeenButton_) || events_.size() >= MOST_EVENTS) return;
+    padSeen_ = pad;
+    padSeenButton_ = button;
+    events_.push_back({now, -1, false, pad, button});
+}
+
+void Input::report() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    const double s = std::chrono::duration<double>(stats_.last - stats_.since).count();
+    if (s > 1.0) std::printf("[input] controllers read %.0f times a second (at most %.1f ms apart); %ld presses, %ld of them between two frames\n", (double)stats_.reads / s, stats_.gap, stats_.presses, stats_.saved);
+    stats_ = {};
+}
+
+std::vector<Input::Moment> Input::moments() const {
+    if (!moments_.empty()) return moments_;
+    Moment m;
+    for (int i = 0; i < A_COUNT; i++) if (pressed((Action)i)) m.down |= uint64_t(1) << i;
+    for (int i = 0; i <= A_SOFT; i++) m.steps[i] = repeat_[i];
+    return {m};
+}
+
+// The keys' actions, from keys_down_.
+uint64_t Input::readKeys() {
+    auto key = [&](int k) { return k >= 0 && k < (int)keys_down_.size() && keys_down_[(size_t)k]; };
     auto letter = [&](char c) { return key(letter_[c - 'a']); };
     bool kb[A_COUNT] = {};
     const bool ctrl = key(GLFW_KEY_LEFT_CONTROL) || key(GLFW_KEY_RIGHT_CONTROL);
@@ -492,16 +589,15 @@ void Input::update(float dt) {
     kb[A_UI_ERASE] = key(GLFW_KEY_BACKSPACE);
     kb[A_UI_DELETE] = key(GLFW_KEY_DELETE);
     kb[A_UI_PASTE] = ctrl && letter('v');
-    typed_ = pending_;
-    pending_.clear();
+    return maskOf(kb);
+}
 
+// The controllers' actions now.
+uint64_t Input::readPads(bool& padButton) {
     // Every connected controller is read and their presses combined: a Bluetooth controller that reconnected
     // can leave a stale duplicate device behind (listed first, sending nothing), which hid the live one.
-    // (While the gamepad is remapped, its presses are the remap's only.)
     bool pad[A_COUNT] = {};
-    const bool remap = remapStep_ >= 0;
-    if (remap) remapRead(dt);
-    bool padButton = false; // (a controller's button pressed: only that makes it the active device, never its axes)
+    padButton = false; // (a controller's button pressed: only that makes it the active device, never its axes)
     auto readPad = [&](const GLFWgamepadstate& st, bool& live) {
         auto b = [&](int i) { return st.buttons[i] == GLFW_PRESS; };
         for (int i = 0; i <= GLFW_GAMEPAD_BUTTON_LAST; i++) padButton |= b(i);
@@ -543,7 +639,7 @@ void Input::update(float dt) {
     };
     {
         std::lock_guard<std::mutex> lock(remoteMutex_);
-        if (remote_ && !remap) {
+        if (remote_) {
             GLFWgamepadstate st;
             std::memcpy(st.buttons, remoteButtons_, sizeof(st.buttons));
             std::memcpy(st.axes, remoteAxes_, sizeof(st.axes));
@@ -563,7 +659,7 @@ void Input::update(float dt) {
             else st.buttons[REMAP_TARGET[k]] = on ? GLFW_PRESS : GLFW_RELEASE;
         }
     };
-    for (int i = 0; win_ && !remap && i < (int)apple_.size(); i++) {
+    for (int i = 0; win_ && i < (int)apple_.size(); i++) {
         const int dev = GLFW_PADS + i;
         if (twinMapped(dev)) continue;
         GLFWgamepadstate st;
@@ -573,7 +669,7 @@ void Input::update(float dt) {
         custom(dev, st, ok);
         readPad(st, appleLive_[i]);
     }
-    for (int jid = GLFW_JOYSTICK_1; win_ && jid_ >= 0 && !remap && jid <= GLFW_JOYSTICK_LAST; jid++) {
+    for (int jid = GLFW_JOYSTICK_1; win_ && jid_ >= 0 && jid <= GLFW_JOYSTICK_LAST; jid++) {
         if (!glfwJoystickPresent(jid) || twinMapped(jid)) continue;
         const bool mapped = glfwJoystickIsGamepad(jid);
         GLFWgamepadstate st;
@@ -613,30 +709,92 @@ void Input::update(float dt) {
         if (ok) readPad(st, stickLive_[jid]);
     }
 
-    if (padHold_) { // (the remap's last press doesn't act)
-        padHoldT_ -= dt;
-        bool any = false;
-        for (int i = 0; i < A_COUNT; i++) any |= pad[i];
-        if (any || padHoldT_ > 0.f) std::memset(pad, 0, sizeof(pad));
-        else padHold_ = false;
-    }
-    if (padHold_) padButton = false;
-    bool padAny = padButton, keyAny = false;
-    for (int i = 0; i < A_COUNT; i++) {
-        keyAny |= kb[i];
-        down_[i] = kb[i] || pad[i];
-    }
-    // Switch the active device on a fresh press from the other one (a controller's: one of its buttons).
-    if (padAny && !prevPadAny_ && active_ != Gamepad) { active_ = Gamepad; changedTimer_ = 2.f; }
-    if (keyAny && !prevKeyAny_ && active_ != Keyboard) { active_ = Keyboard; changedTimer_ = 2.f; }
-    prevPadAny_ = padAny;
-    prevKeyAny_ = keyAny;
+    return maskOf(pad);
+}
 
-    // Auto-repeat.
-    for (int i = 0; i < A_COUNT; i++) repeat_[i] = steps(i, dt);
+// The held keys' time goes on: their steps, on top of the moment's.
+void Input::advance(double dt, Moment& m) {
+    int n[3];
+    for (int i = 0; i < 3; i++) n[i] = steps(i, (float)dt);
     // Opposite directions: latest wins.
-    if (down_[A_LEFT] && down_[A_RIGHT]) {
-        if (held_[A_LEFT] < held_[A_RIGHT]) repeat_[A_RIGHT] = 0; else repeat_[A_LEFT] = 0;
+    if (down_[A_LEFT] && down_[A_RIGHT]) (held_[A_LEFT] < held_[A_RIGHT] ? n[A_RIGHT] : n[A_LEFT]) = 0;
+    for (int i = 0; i < 3; i++) { m.steps[i] += n[i]; repeat_[i] += n[i]; }
+}
+
+void Input::update(float dt) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (g_joystickEvent) {
+        g_joystickEvent = false;
+        for (bool& l : stickLive_) l = false;
+        detectGamepad();
+    } else if (win_) {
+        applepad::read(&apple_);
+    }
+    changedTimer_ = std::max(0.f, changedTimer_ - dt);
+    typed_ = pending_;
+    pending_.clear();
+    if (remapStep_ >= 0) remapRead(dt);
+    sample(); // (up to now)
+
+    // What changed since the last frame, one after the other, each at its time in it.
+    bool before[A_COUNT];
+    std::memcpy(before, down_, sizeof(before));
+    for (int i = 0; i < A_COUNT; i++) { edge_[i] = false; repeat_[i] = 0; }
+    moments_.clear();
+    const Clock::time_point now = Clock::now();
+    const double real = std::max(1e-6, std::chrono::duration<double>(now - last_).count());
+    double done = 0; // (of dt)
+    if (padHold_) padHoldT_ -= dt;
+    const auto play = [&](double at) { // the actions as they are from there on
+        uint64_t pad = remapStep_ >= 0 ? 0 : padNow_;
+        bool button = remapStep_ < 0 && padNowButton_;
+        if (padHold_) { // (the remap's last press doesn't act)
+            if (pad || padHoldT_ > 0.f) pad = 0, button = false;
+            else padHold_ = false;
+        }
+        const uint64_t kb = readKeys(), all = kb | pad;
+        // Switch the active device on a fresh press from the other one (a controller's: one of its buttons).
+        if (button && !prevPadAny_ && active_ != Gamepad) { active_ = Gamepad; changedTimer_ = 2.f; }
+        if (kb && !prevKeyAny_ && active_ != Keyboard) { active_ = Keyboard; changedTimer_ = 2.f; }
+        prevPadAny_ = button;
+        prevKeyAny_ = kb != 0;
+        if (all == maskOf(down_)) return;
+        Moment to; // the time up to it, under what was held
+        std::memcpy(prev_, down_, sizeof(prev_));
+        advance(std::max(0.0, at - done), to);
+        done = std::max(done, at);
+        if (to.steps[0] || to.steps[1] || to.steps[2]) moments_.push_back(to);
+        Moment m;
+        for (int i = 0; i < A_COUNT; i++) {
+            down_[i] = all >> i & 1;
+            if (!down_[i] || prev_[i]) continue;
+            edge_[i] = true;
+            m.down |= uint64_t(1) << i;
+            stats_.presses += i <= A_HOLD;
+        }
+        advance(0.0, m); // (a press: its first step)
+        moments_.push_back(m);
+        std::memcpy(prev_, down_, sizeof(prev_));
+    };
+    play(0.0);
+    for (const Event& e : events_) {
+        if (e.key >= 0) { if (e.key < (int)keys_down_.size()) keys_down_[(size_t)e.key] = e.on; }
+        else { padNow_ = e.pad; padNowButton_ = e.button; }
+        play(std::clamp(std::chrono::duration<double>(e.t - last_).count() / real, 0.0, 1.0) * dt);
+    }
+    events_.clear();
+    last_ = now;
+    std::memcpy(prev_, down_, sizeof(prev_));
+    Moment rest;
+    advance(std::max(0.0, dt - done), rest);
+    if (!moments_.empty() && (rest.steps[0] || rest.steps[1] || rest.steps[2])) moments_.push_back(rest);
+
+    // The frame as a whole: what was down at its start, pressed in it; the other actions' own repeat.
+    std::memcpy(prev_, before, sizeof(prev_));
+    for (int i = 0; i <= A_HOLD; i++) stats_.saved += edge_[i] && (before[i] || !down_[i]);
+    for (int i = A_SOFT + 1; i < A_COUNT; i++) {
+        if (edge_[i]) { held_[i] = acc_[i] = 0; repeat_[i] = 1; }
+        else repeat_[i] = steps(i, dt);
     }
 }
 
@@ -661,10 +819,13 @@ int Input::steps(int i, float dt) {
 }
 
 void Input::setRemotePad(const unsigned char* buttons, const float* axes) {
-    std::lock_guard<std::mutex> lock(remoteMutex_);
+    std::lock_guard<std::recursive_mutex> all(mutex_);
+    std::unique_lock<std::mutex> lock(remoteMutex_);
     remote_ = true;
     std::memcpy(remoteButtons_, buttons, sizeof(remoteButtons_));
     std::memcpy(remoteAxes_, axes, sizeof(remoteAxes_));
+    lock.unlock();
+    sample(); // (each of them seen, however many come in a frame)
 }
 
 std::string Input::clipboard() const {

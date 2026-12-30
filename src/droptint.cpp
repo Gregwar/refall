@@ -276,8 +276,7 @@ DropTint::~DropTint() {
     if (ownFbo_) glDeleteFramebuffers(1, &ownFbo_);
 }
 
-void DropTint::init(bool on) {
-    if (!on) return;
+void DropTint::init() {
     prog_ = ugl::program(VS, FS, "drop tint");
     if (!prog_) return;
     glGenVertexArrays(1, &vao_);
@@ -342,7 +341,7 @@ void DropTint::room(int w, int h) {
 
 float DropTint::tones(vec3 (&c)[2][7]) const {
     for (int i = 0; i < 7; i++) { c[0][i] = colorAt(typeStep(i), -5.f, -5.f); c[1][i] = colorAt(typeStep(i), 5.f, -5.f); }
-    return look_.on ? smoothstepf(0.f, 1.f, amp_) * play_ * in_ : 0.f;
+    return shows() ? smoothstepf(0.f, 1.f, amp_) * play_ * in_ : 0.f;
 }
 
 void DropTint::setLook(const Look& l) {
@@ -424,6 +423,7 @@ vec3 DropTint::colorAt(float step, float x, float y) const {
 
 void DropTint::step(float dt, bool playing, const Game& game) {
     if (!prog_) return;
+    if (!enabled_) { s_.on = leaving_ = false; amp_ = in_ = 0.f; goneN_ = 0; return; }
     play_ = std::clamp(play_ + (playing ? dt / 0.3f : -dt / 0.15f), 0.f, 1.f);
     lay(game, dt);
     for (int i = 0; i < goneN_; i++) gone_[i].age += dt;

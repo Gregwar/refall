@@ -95,7 +95,7 @@ struct Options {
     std::vector<std::string> paths;
     bool cheatSkip = false;  // --cheat-skip: S completes the song
     bool autoplay = false, mute = false, fullscreen = false, hidden = false, shuffle = true;
-    bool dropRings = false; // --drop-rings: the drop told by rings and a thick frame round the well (a trial)
+    bool dropRings = false; // --drop-rings: OPTIONS > DROP FRAME on
     bool stream = false; // --stream: played from afar (tools/stream.py)
     std::string shotPrefix;
     int shotCount = 0;
@@ -214,9 +214,9 @@ static void usage() {
         "  --cheat-skip         S completes the song, or on the Voyage's screen clears the four levels round the one chosen (testing;\n"
         "                       S is then no soft drop); Ctrl+Shift+Left/Right also seek in a Voyage's song\n"
         "  --mute               no sound\n"
-        "  --drop-rings         a trial: rings closing in on the well's frame announce a drop, and the frame stays thick\n"
-        "                       through it, the blocks in one vivid tint of the world's, or two (in the place of the\n"
-        "                       glow and the waves of light in the blocks)\n"
+        "  --drop-rings         OPTIONS > DROP FRAME on: rings closing in on the well's frame announce a drop, and it stays thick\n"
+        "                       through it, the blocks in one vivid tint of the world's, or two (in the place of the glow and\n"
+        "                       the waves of light in the blocks)\n"
         "  --stream             played from afar (tools/stream.py runs it): no window, in real time, each frame raw RGB\n"
         "                       on the fd REFALL_STREAM_VIDEO_FD, the sound (16-bit stereo) on REFALL_STREAM_AUDIO_FD, a\n"
         "                       gamepad's state per line on stdin (\"pad BUTTONS AXES\": 15 digits, 6 numbers)\n"
@@ -555,7 +555,13 @@ private:
 #ifdef REFALL_WEB
         web::endFrame(); // (the browser shows the canvas once frame() returns, and calls it again at its next frame)
 #else
-        if (held_) { glfwWaitEventsTimeout(1.0 / 30.0); return; }
+        if (held_) { // (nothing to draw: up to 1/30 s, less as soon as something is pressed)
+            for (int i = 0; i < 8 && !input_.waiting(); i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(4));
+                input_.poll();
+            }
+            return;
+        }
         if (pendingWorld_.index >= 0) { // LOADING, top right, while the world is made
             int sw = 0, sh = 0;
             fbSize(sw, sh);
@@ -890,6 +896,7 @@ void App::runPendingWorld() {
 // A level is over (or the first one starts): what its frames took.
 void App::endPace() {
 #ifndef REFALL_WEB
+    if (trackAge_ > 20.f) input_.report();
     if (R_.world() >= 0 && trackAge_ > 20.f) worldPace_.songEnded(worlds::entry(R_.world()).name, framePace_);
     framePace_.begin();
 #endif
@@ -1959,6 +1966,7 @@ int App::run() {
 #endif
         win_ = glfwCreateWindow(ww, wh, (opt_.viewer ? std::string(GAME_TITLE) + " voyage viewer" : std::string(GAME_TITLE)).c_str(), mon, nullptr);
         if (win_) break;
+        input_.stop();
         glfwTerminate();
         if (discrete) { undoDiscreteGpu(); discrete = false; continue; }
         std::fprintf(stderr, "could not create an OpenGL 3.3 window\n");
@@ -2074,7 +2082,6 @@ int App::run() {
 
     int fbw, fbh;
     fbSize(fbw, fbh);
-    R_.setDropRings(opt_.dropRings);
     if (!R_.init(fbw, fbh)) std::fprintf(stderr, "[gl] warning: renderer init reported a GL error\n");
 #ifndef REFALL_WEB
     if (paced()) {
@@ -2163,6 +2170,7 @@ int App::run() {
             if (!opt_.worlds.empty()) pl.worldsOff = menu_.place().worldsOff;
             menu_.restore(pl, !opt_.difficultyGiven);
         }
+        if (opt_.dropRings) menu_.setDropFrame(true);
         savedPlace_ = lastPlace_ = menu_.place();
     }
     if (menuEnabled_ && opt_.menuMusic && menu_.music()) startMenuMusic();
@@ -2207,7 +2215,7 @@ bool App::frame() {
         if (!loadingTest) runTime_ += dt;
         runPendingWorld();
         if (win_) {
-            glfwPollEvents();
+            input_.poll();
 #ifndef REFALL_XBOX // (no mouse)
             hideIdleCursor(dt);
 #endif
@@ -2909,6 +2917,7 @@ bool App::frame() {
         // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         static const char *shakeHeld = std::getenv("REFALL_WELL_SHAKE"), *beatsHeld = std::getenv("REFALL_SHAKE_BEATS"); // (0 .. 3, 0 .. 2: clips)
         R_.setWellShake(shakeHeld ? std::atoi(shakeHeld) : menu_.wellShake(), beatsHeld ? std::atoi(beatsHeld) : menu_.beatShake());
+        R_.setDropRings(menuEnabled_ ? menu_.dropFrame() : opt_.dropRings);
         R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
@@ -3113,6 +3122,7 @@ int App::finish() {
     if (headless_) headless::shutdown();
     else {
         glfwDestroyWindow(win_);
+        input_.stop();
         glfwTerminate();
     }
     return 0;
@@ -3216,6 +3226,7 @@ bool App::loadPlace(Menu::Place& pl) const {
         pl.handling = g.handling;
         pl.shake = g.shake;
         pl.beatShake = g.beatShake;
+        pl.dropFrame = g.dropFrame;
         pl.light = g.light;
     }
     return known;
@@ -3282,6 +3293,7 @@ void App::applyOption(const Menu::Choice& c) {
                 g.handling = menu_.place().handling;
                 g.shake = menu_.place().shake;
                 g.beatShake = menu_.place().beatShake;
+                g.dropFrame = menu_.place().dropFrame;
                 g.light = menu_.place().light;
                 Menu::savePlace(slots_.globalPlacePath(), g);
             }
@@ -3365,7 +3377,7 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake || pl.light != savedPlace_.light)) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake || pl.dropFrame != savedPlace_.dropFrame || pl.light != savedPlace_.light)) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
@@ -3374,6 +3386,7 @@ void App::keepPlace(bool now) {
             g.handling = pl.handling;
             g.shake = pl.shake;
             g.beatShake = pl.beatShake;
+            g.dropFrame = pl.dropFrame;
             g.light = pl.light;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
@@ -4035,7 +4048,7 @@ int App::runMenuShot() {
     const bool ok = menu_.screenshot(opt_.menuShot, w, h);
     std::printf("[shot] %s%s\n", opt_.menuShot.c_str(), ok ? "" : " FAILED");
     if (headless_) headless::shutdown();
-    else { glfwDestroyWindow(win_); glfwTerminate(); }
+    else { input_.stop(); glfwDestroyWindow(win_); glfwTerminate(); }
     return ok ? 0 : 1;
 }
 

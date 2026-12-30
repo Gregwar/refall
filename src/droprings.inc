@@ -75,7 +75,7 @@
     {"LASER SHOW:AMBER", {{0.86f, 1.f, 0.89f}, {0.36f, 1.f, 0.49f}}},
     {"LASER SHOW:AQUA", {{1.f, 0.92f, 0.72f}, {1.f, 0.69f, 0.20f}}},
     {"LASER SHOW:RED", {{0.88f, 0.82f, 1.f}, {0.66f, 0.50f, 1.f}}},                    // the violet of its drop
-    {"LIBRARY:GOLDEN HOUR", {{0.27f, 0.20f, 0.50f}, {0.46f, 0.36f, 0.78f}, 0.85f}},
+    {"LIBRARY:GOLDEN HOUR", {{1.f, 0.98f, 0.93f}, {0.97f, 0.93f, 0.84f}, 0.9f}},              // ivory white
     {"LIBRARY:MORNING", {{0.10f, 0.34f, 0.36f}, {0.18f, 0.54f, 0.52f}, 0.85f}},
     {"LIGHTSOURCE:NEON", {{0.74f, 0.97f, 0.95f}, {0.18f, 0.90f, 0.85f}}},
     {"LIGHTSOURCE:SILVER", {{0.98f, 0.98f, 0.99f}, {0.83f, 0.84f, 0.87f}}},
@@ -110,12 +110,12 @@
     {"PRISM:MOONLIGHT", {{0.86f, 0.94f, 1.00f}, {0.56f, 0.82f, 1.00f}}},
     {"PRISM:ROSE QUARTZ", {{1.00f, 0.86f, 0.92f}, {1.00f, 0.56f, 0.76f}}},
     {"PRISM:AURORA", {{0.74f, 0.96f, 0.85f}, {0.18f, 0.88f, 0.54f}}},
-    {"RAIN:FLOWER MARKET", {{1.00f, 0.95f, 0.77f}, {1.00f, 0.85f, 0.29f}}},
-    {"RAIN:MONSOON", {{0.76f, 0.95f, 0.89f}, {0.25f, 0.83f, 0.64f}}},
+    {"RAIN:FLOWER MARKET", {{1.00f, 0.88f, 0.97f}, {0.95f, 0.52f, 0.90f}}},
+    {"RAIN:MONSOON", {{1.00f, 0.95f, 0.80f}, {1.00f, 0.80f, 0.42f}}},
     {"RAINY WINDOW:SODIUM", {{1.f, 0.88f, 0.96f}, {0.98f, 0.56f, 0.82f}}},             // the pink of its blocks
     {"RAINY WINDOW:TAIL LIGHTS", {{1.f, 0.88f, 0.70f}, {1.f, 0.70f, 0.40f}}},
     {"RAINY WINDOW:NEON", {{0.74f, 0.97f, 0.93f}, {0.20f, 0.90f, 0.78f}}},
-    {"RAINY WINDOW:BLUE HOUR", {{0.78f, 0.89f, 1.00f}, {0.32f, 0.65f, 1.00f}}},
+    {"RAINY WINDOW:BLUE HOUR", {{0.88f, 0.90f, 1.00f}, {0.52f, 0.64f, 1.00f}}},
     {"RAINY WINDOW:HARBOR FOG", {{0.86f, 0.97f, 0.96f}, {0.56f, 0.92f, 0.89f}}},
     {"RISOGRAPH:TEAL & YELLOW", {{0.08f, 0.40f, 0.42f}, {0.18f, 0.60f, 0.60f}}},
     {"RISOGRAPH:RED & FEDERAL BLUE", {{0.20f, 0.29f, 0.56f}, {0.35f, 0.46f, 0.76f}}},
