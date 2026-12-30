@@ -457,7 +457,7 @@ void DropTint::paint(int w, int h, const float* m, float alpha) {
     glUseProgram(prog_);
     glUniformMatrix3fv(ugl::U(prog_, "uPlane"), 1, GL_FALSE, m);
     ugl::set1i(prog_, "uPic", 0);
-    ugl::set1f(prog_, "uSeam", look_.glow ? 0.f : look_.seam);
+    ugl::set1f(prog_, "uSeam", look_.seam);
     ugl::set1f(prog_, "uLine", SEAM);
     ugl::set1f(prog_, "uGlow", look_.glow ? 1.f : 0.f);
     ugl::set1f(prog_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);
