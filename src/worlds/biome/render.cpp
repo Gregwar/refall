@@ -708,7 +708,7 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
                 game.pieceCells(gp, gc);
                 for (int i = 0; i < 4; i++) {
                     const auto& c = gc[i];
-                    if (c[1] < Game::HIDDEN) continue;
+                    if (c[1] < 0) continue;
                     mask_ = pieceMask(gc, i);
                     const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                     cube(w.x, w.y, 1.f, p.type, 1.f, true, 0.f);
@@ -716,7 +716,7 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
                 }
             }
         }
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const int t = game.cell(x, y).type;
                 if (t < 0) continue;
@@ -724,14 +724,14 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
                 const int pc = game.cell(x, y).piece;
                 mask_ = pc <= 0 ? 0 : joins([&](int dx, int dy) {
                     const int nx = x + dx, ny = y + dy;
-                    if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                    if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                     return game.cell(nx, ny).type >= 0 && game.cell(nx, ny).piece == pc && game.rowOffset(ny) == game.rowOffset(y);
                 });
                 // (one seed for the piece's cubes: the same grains, the same sparkle across them)
-                cube(p.x, p.y, 1.f, t, 1.f, false, pc > 0 ? (float)(pc % 50) : std::fmod((float)(x * 7 + y * 13 + t), 50.f));
+                cube(p.x, p.y, 1.f, t, layout::shown(p.y), false, pc > 0 ? (float)(pc % 50) : std::fmod((float)(x * 7 + y * 13 + t), 50.f));
                 mask_ = 0;
             }
-        for (const Dying& d : dying_) cube(d.x, d.y, 1.f, d.type, 1.f, false, d.x * 3.f + d.y, smoothstepf(d.delay - 0.15f, d.delay, d.t));
+        for (const Dying& d : dying_) cube(d.x, d.y, 1.f, d.type, layout::shown(d.y), false, d.x * 3.f + d.y, smoothstepf(d.delay - 0.15f, d.delay, d.t));
         if (game.hasPiece() && !game.over()) {
             const Piece& p = game.piece();
             int cells[4][2];
@@ -739,7 +739,7 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
             const float dx = game.pieceVisualX() - p.x, dy = game.pieceVisualY() - p.y;
             for (int i = 0; i < 4; i++) {
                 const auto& c = cells[i];
-                if (c[1] < Game::HIDDEN - 1) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
                 mask_ = pieceMask(cells, i);
                 cube(w.x, w.y, 1.f, p.type, 1.f, false, (float)(p.type * 7));

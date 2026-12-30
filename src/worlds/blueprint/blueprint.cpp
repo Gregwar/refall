@@ -585,7 +585,7 @@ void BlueprintWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN) continue;
+            if (c.y < 0) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -646,7 +646,7 @@ void BlueprintWorld::buildGhost(const int (&cells)[4][2], const vec3& color, flo
     struct E { int x0, y0, x1, y1; };
     std::vector<E> edges;
     for (auto& c : cells) {
-        if (c[1] < Game::HIDDEN) continue;
+        if (c[1] < 0) continue;
         const int i = c[0], j = -c[1];
         const E ce[4] = {{i, j, i + 1, j}, {i + 1, j, i + 1, j + 1}, {i + 1, j + 1, i, j + 1}, {i, j + 1, i, j}};
         for (const E& e : ce) {
@@ -720,13 +720,13 @@ void BlueprintWorld::buildBoard(const Game& g) {
         return m;
     };
     // locked parts (their hatching drawn up from the impact when they land)
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
@@ -738,13 +738,13 @@ void BlueprintWorld::buildBoard(const Game& g) {
                 if (l.id != ids_[y][x]) continue;
                 else if (l.dropped) front = lerpf(l.minY - 0.55f, l.maxY + 0.6f, smoothstepf(0.f, 0.26f, l.t));
                 else h = lerpf(0.5f, 1.f, smoothstepf(0.f, 0.3f, l.t)); // from the falling part's
-            float alpha = 1.f;
+            float alpha = layout::shown(p.y);
             if (overT_ >= 0.f) {
                 // game over: the parts are struck out from the bottom, leaving their outlines as hidden lines
                 const float rowFrac = (Game::H - 1 - y) / (float)(Game::H - Game::HIDDEN);
                 const float k = smoothstepf(rowFrac * 0.8f, rowFrac * 0.8f + 0.2f, over_);
                 h *= 1.f - k;
-                alpha = 1.f - 0.55f * k;
+                alpha *= 1.f - 0.55f * k;
             }
             cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), alpha, 0, c.type, h, 0.f, edge, front);
         }
@@ -770,7 +770,7 @@ void BlueprintWorld::buildBoard(const Game& g) {
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tintOf(p.type), 1.f, 0, p.type, 0.5f, 0.f, edge, 1e4f);
         }
@@ -1025,7 +1025,7 @@ void BlueprintWorld::render(const Frame& f, GLuint fbo) {
     if (pieceDim_.alive) {
         pieceDim_.t += dt;
         // the space above the part must stay free (a clear or a new part there lifts the dimension)
-        for (int y = Game::HIDDEN; y < Game::H; y++) {
+        for (int y = 0; y < Game::H; y++) {
             const float cy = layout::cellPos(0.f, (float)y).y;
             if (cy < pieceDim_.y || cy > pieceDim_.y + 1.5f) continue;
             for (int x = 0; x < Game::W; x++) {

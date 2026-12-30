@@ -544,12 +544,12 @@ TransitionHints LibraryWorld::hints() const {
 // wider where it meets another piece or the empty well; the seams between its own books faint). Each book carries the
 // sides it has on the cell's outline (1 left, 2 right) and the cell's `same` (x4) in e[1].
 void LibraryWorld::pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, float fade,
-                               uint32_t seed, bool covered, int same) {
+                               uint32_t seed, bool covered, int same, float top) {
     const float sw = k * (1.f + 0.05f * fade);
     const vec3 outD = cross(along, up);
     const float H = 0.468f * sw;          // the cell's half side
     const float D = 0.62f * sw;           // the books' depth
-    const vec3 col = pieceColor(type);
+    const vec3 col = layout::over(pieceColor(type), top);
     auto put = [&](const vec3& cc, const vec3& X, const vec3& Y, const vec3& Z, const vec3& cl, int mat, float p0, float sd, int edges) {
         Inst in;
         in.c[0] = cc.x; in.c[1] = cc.y; in.c[2] = cc.z; in.c[3] = (float)mat;
@@ -745,7 +745,7 @@ void LibraryWorld::onEvent(const GameEvent& ev, const Game& game) {
             const uint32_t sd = cellSeed(c.x, c.y, type);
             full[c.y] = true;
             const vec3 bp = layout::cellPos((float)c.x, (float)c.y);
-            if (c.y >= Game::HIDDEN) fx_.push_back({type, sd, bp, 0.f});
+            if (c.y >= 0) fx_.push_back({type, sd, bp, 0.f});
             // each line's books leave from some of its cells, in its pieces' colors
             if (c.y != lastRow) { lastRow = c.y; rowN++; }
             if (bookCell(c.x, rowBooks[c.y])) { fly(type, sd, bp, 0.02f * c.x + 0.12f * (rowN - 1)); i++; }
@@ -770,7 +770,7 @@ void LibraryWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             Tumble t;
             t.type = std::clamp(c.type, 0, 6);
             t.seed = cellSeed(c.x, c.y, t.type);
@@ -796,7 +796,7 @@ void LibraryWorld::buildBoard(const Game& g) {
     const vec3 X(1.f, 0.f, 0.f), Z(0.f, 0.f, 1.f);
     stLevel_ = -1.f;
     // the stack
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -814,7 +814,7 @@ void LibraryWorld::buildBoard(const Game& g) {
             };
             const int same = (own(x - 1, y) ? SAME_L : 0) | (own(x + 1, y) ? SAME_R : 0) | (own(x, y + 1) ? SAME_D : 0) |
                              (own(x, y - 1) ? SAME_U : 0);
-            pushCell(cells_, c.type, p, X, UP, 1.f, 0.f, cellSeed(x, y, c.type), y > 0 && g.cell(x, y - 1).type >= 0, same);
+            pushCell(cells_, c.type, p, X, UP, 1.f, 0.f, cellSeed(x, y, c.type), y > 0 && g.cell(x, y - 1).type >= 0, same, p.y);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -859,7 +859,7 @@ void LibraryWorld::buildBoard(const Game& g) {
                 return verts.back();
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 // (a cell's corners in doubled cell units: its column and row times 2, +- 1)
                 const int vx = 2 * c[0], vy = 2 * c[1];

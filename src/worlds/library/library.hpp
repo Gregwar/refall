@@ -92,7 +92,7 @@ private:
     // (same: the sides on which it touches a cell of its own piece, SAME_L | SAME_R | SAME_D | SAME_U)
     enum { SAME_L = 1, SAME_R = 2, SAME_D = 4, SAME_U = 8 };
     void pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, float fade, uint32_t seed,
-                  bool covered = false, int same = 0);
+                  bool covered = false, int same = 0, float top = 0.f);
 
     // ---- The collection: three big books for every cleared line, placed in the order they came along runs (a shelf,
     // or a row of piles on the floor), never moved again.

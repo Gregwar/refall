@@ -1488,7 +1488,7 @@ void DioramaWorld::collectBlocks(const Game& g, double time) {
     // Pieces locked together share one flash value: squash each about its own bottom.
     struct Group { float flash; float bottom; };
     std::vector<Group> groups;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0 || c.flash <= 0.f) continue;
@@ -1499,7 +1499,7 @@ void DioramaWorld::collectBlocks(const Game& g, double time) {
         }
     const float breath = 1.f; // (the stack never moves with the beat)
     unsigned char occ[22][12] = {};
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -1525,7 +1525,7 @@ void DioramaWorld::collectBlocks(const Game& g, double time) {
             }
             int mask = (occupied(x - 1, y) ? 1 : 0) | (occupied(x + 1, y) ? 2 : 0) | (occupied(x, y - 1) ? 4 : 0) |
                        (occupied(x, y + 1) ? 8 : 0);
-            cell(solid_, p, sc, env_.piece[c.type], 0, mask, gridMask(g, x, y), vec2{0.5f, 0.5f * pitch}, clay_[y][x]);
+            cell(solid_, p, sc, layout::over(env_.piece[c.type], cellPos(0.f, y - g.rowOffset(y)).y), 0, mask, gridMask(g, x, y), vec2{0.5f, 0.5f * pitch}, clay_[y][x]);
             const int ty = Game::H - 1 - y; // 0 at the bottom row
             if (ty >= 0 && ty < 20) occ[ty + 1][x + 1] = 255;
         }
@@ -1542,7 +1542,7 @@ void DioramaWorld::collectBlocks(const Game& g, double time) {
         cellsMin(cells, minx, miny);
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             cell(solid_, cellPos(c[0] + dx, c[1] + dy), vec3(S), env_.piece[p.type], 0, 0, pieceMask(cells, c[0], c[1]),
                  vec2{0.5f, 0.5f}, clayAt(lockCount_ + 1, c[0], c[1], minx, miny));
         }
@@ -1553,7 +1553,7 @@ void DioramaWorld::collectBlocks(const Game& g, double time) {
             g.pieceCells(gp, cells);
             cellsMin(cells, minx, miny);
             for (auto& c : cells) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 cell(ghost_, cellPos((float)c[0], (float)c[1]), vec3(S), env_.piece[p.type], 2.f, 0,
                      pieceMask(cells, c[0], c[1]), vec2{0.5f, 0.5f}, clayAt(lockCount_ + 1, c[0], c[1], minx, miny));
             }

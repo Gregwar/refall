@@ -547,7 +547,7 @@ void TopographyWorld::updateTerrain(const Game& game, float dt, float wdt, bool 
             }
         }
     };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
             if (game.cell(x, y).type >= 0)
                 mass(layout::cellPos((float)x, y - game.rowOffset(y)), (1.f + 0.03f * (Game::H - 1 - y)) * keep);
@@ -754,7 +754,7 @@ void TopographyWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN) continue;
+            if (c.y < 0) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -831,22 +831,22 @@ void TopographyWorld::buildBoard(const Game& g) {
     };
     const float form = 0.15f;
     // Locked cells: plateaus, exactly the falling piece's from the lock on.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            float alpha = 1.f;
+            float alpha = layout::shown(p.y);
             if (overT_ >= 0.f) {
                 const float rowFrac = (Game::H - 1 - y) / (float)(Game::H - Game::HIDDEN);
-                alpha = 1.f - smoothstepf(rowFrac * 0.8f, rowFrac * 0.8f + 0.2f, over_);
+                alpha *= 1.f - smoothstepf(rowFrac * 0.8f, rowFrac * 0.8f + 0.2f, over_);
             }
             cell(p.x, p.y, 0.5f, maskOf(x, y, same), pieceCol(c.type), alpha, 0, form, 1.f, 0.f, lineOf(pieceCol(c.type)));
         }
@@ -878,7 +878,7 @@ void TopographyWorld::buildBoard(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), lerp(pieceCol(p.type), pal_.index, 0.25f), 0.85f, 1, 0.f, 0.f, 0.f, vec3(0.f));
             }
@@ -886,12 +886,12 @@ void TopographyWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         const vec3 shadowCol = pal_.dark > 0.5f ? vec3(0.f) : pal_.index * 0.3f;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x + 0.14f, w.y - 0.2f, 0.5f, maskOf(c[0], c[1], inPiece), shadowCol, pal_.dark > 0.5f ? 0.55f : 0.16f, 2, 0.f, 0.f, 0.f, vec3(0.f));
         }
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), pieceCol(p.type), 1.f, 0, form, 1.f, 0.f, lineOf(pieceCol(p.type)));
         }

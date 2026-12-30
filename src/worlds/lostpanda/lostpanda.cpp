@@ -507,7 +507,7 @@ void LostPandaWorld::onEvent(const GameEvent& ev, const Game& game) {
         // each cleared cell shrinks away; each row sends lights of hope drifting to the panda, behind the well
         bool rows[Game::H] = {};
         for (auto& cl : ev.cells) {
-            if (cl.y < Game::HIDDEN) continue;
+            if (cl.y < 0) continue;
             const vec3 p = layout::cellPos((float)cl.x, (float)cl.y);
             fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), 0.f, cl.y < Game::H && cl.x >= 0 && cl.x < Game::W ? seeds_[cl.y][cl.x] : 0.f});
             if (cl.y >= 0 && cl.y < Game::H) rows[cl.y] = true;
@@ -799,7 +799,7 @@ void LostPandaWorld::buildBoard(const Game& g) {
             if (c[0] == xx && c[1] == yy) return true;
         return false;
     };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -808,11 +808,11 @@ void LostPandaWorld::buildBoard(const Game& g) {
             if (sd <= 0.f) sd = 0.02f + 0.96f * std::fmod(std::sin(x * 12.9898f + y * 78.233f) * 43758.5453f + 1e5f, 1.f);
             // (the blocks touching it: its grooves in their shade; a row still closing up after a clear touches none)
             auto at = [&](int xx, int yy) {
-                return xx >= 0 && xx < Game::W && yy >= Game::HIDDEN && yy < Game::H &&
+                return xx >= 0 && xx < Game::W && yy >= 0 && yy < Game::H &&
                        ((g.cell(xx, yy).type >= 0 && g.rowOffset(yy) == g.rowOffset(y)) || (pieceAt(xx, yy) && g.rowOffset(y) == 0.f));
             };
             const int nb = (at(x, y - 1) ? 1 : 0) | (at(x, y + 1) ? 2 : 0) | (at(x - 1, y) ? 4 : 0) | (at(x + 1, y) ? 8 : 0);
-            cell(p.x, p.y, 0.5f, tintOf(c.type) * darken, 1.f, 0, 0.f, 0.f, sd, nb);
+            cell(p.x, p.y, 0.5f, tintOf(c.type) * darken, layout::shown(p.y), 0, 0.f, 0.f, sd, nb);
         }
     for (const Fading& f : fading_) cell(f.x, f.y, 0.5f, tintOf(f.type), 1.f, 0, saturate(f.t / CLEAR_T), 0.f, f.seed);
     if (g.hasPiece() && !g.over()) {
@@ -825,7 +825,7 @@ void LostPandaWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, 0.5f, tintOf(p.type), 0.6f, 1, 0.f);
             }
@@ -833,12 +833,12 @@ void LostPandaWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
             const auto& c = cells[i];
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             int nb = pieceMask(cells, i);
             if (resting) {
                 auto stack = [&](int xx, int yy) {
-                    return xx >= 0 && xx < Game::W && yy >= Game::HIDDEN && yy < Game::H && g.cell(xx, yy).type >= 0 && g.rowOffset(yy) == 0.f;
+                    return xx >= 0 && xx < Game::W && yy >= 0 && yy < Game::H && g.cell(xx, yy).type >= 0 && g.rowOffset(yy) == 0.f;
                 };
                 nb |= (stack(c[0], c[1] - 1) ? 1 : 0) | (stack(c[0], c[1] + 1) ? 2 : 0) | (stack(c[0] - 1, c[1]) ? 4 : 0) |
                       (stack(c[0] + 1, c[1]) ? 8 : 0);

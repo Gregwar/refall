@@ -1135,7 +1135,7 @@ void RecycleWorld::buildScene(const Game& g, bool bare) {
                 return nx >= 0 && nx < Game::W && ny >= 0 && ny < Game::H && !incoming_[ny][nx] && g.samePiece(x, y, nx, ny) &&
                        std::fabs(g.rowOffset(ny) - g.rowOffset(y)) < 0.01f;
             });
-            const vec3 own = pieceCol(c.type), col = lerp(vec3(dot(own, vec3(0.3f, 0.5f, 0.2f)) * 0.5f + 0.35f), own, Game::shown(y)); // (over the top: paler, a cube can't be half there)
+            const vec3 col = layout::over(pieceCol(c.type), w.y); // (over the top: paler, a cube can't be half there)
             addCube(vec3(w.x, w.y, z), 1.f, col, col, 0.f, pal_.glowPiece, 0.f, 0.f, 0.f, mask, (float)((x * 7 + y * 13) % 97), sq, true);
         }
     // ---- The ghost (an outline over the well) and the piece, hovering.
@@ -1156,7 +1156,7 @@ void RecycleWorld::buildScene(const Game& g, bool bare) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 flat(w.x, w.y, maskOf(c[0], c[1], inGhost), pal_.dark > 0.5f ? col : col * 0.8f, 0.95f, 0.13f);
             }
@@ -1166,7 +1166,7 @@ void RecycleWorld::buildScene(const Game& g, bool bare) {
             const vec3 w = layout::cellPos(cells[k][0] + dx, cells[k][1] + dy);
             lastPiece_[k] = vec3(w.x, w.y, HOVER);
             if (!pieceIn_ || !pieceArrived_[k]) continue;
-            if (cells[k][1] < Game::HIDDEN - 1) continue;
+            if (cells[k][1] < 0) continue;
             const int mask = maskOf(cells[k][0], cells[k][1], [&](int nx, int ny) {
                 for (int j = 0; j < 4; j++)
                     if (cells[j][0] == nx && cells[j][1] == ny) return pieceArrived_[j];
@@ -1182,7 +1182,7 @@ void RecycleWorld::buildScene(const Game& g, bool bare) {
                 return false;
             };
             for (auto& c : cells) {
-                if (c[1] < Game::HIDDEN - 1) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
                 flat(w.x, w.y, maskOf(c[0], c[1], inPiece), col, 0.9f * pending_, 0.25f);
             }

@@ -541,11 +541,11 @@ void AbyssWorld::sprite(std::vector<Sprite>& out, int kind, vec2 a, vec2 b, floa
 void AbyssWorld::buildBoard(const Game& g) {
     // Locked cells: same-type neighbors merge into one jelly mass (a faint seam stays at the cells' edges).
     auto sameAt = [&](int x, int y, int type, float off) {
-        if (x < 0 || x >= Game::W || y < Game::HIDDEN || y >= Game::H) return false;
+        if (x < 0 || x >= Game::W || y < 0 || y >= Game::H) return false;
         const Cell& c = g.cell(x, y);
         return c.type == type && std::fabs(g.rowOffset(y) - off) < 0.01f;
     };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -557,7 +557,7 @@ void AbyssWorld::buildBoard(const Game& g) {
             if (sameAt(x, y - 1, c.type, off)) mask |= 4;
             if (sameAt(x, y + 1, c.type, off)) mask |= 8;
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : -1.f;
-            tile(p.x, p.y, 0.5f, 0.5f, pal_.piece[c.type], 1.f, 0, age, c.type, mask, 1.f, 1.f);
+            tile(p.x, p.y, 0.5f, 0.5f, pal_.piece[c.type], layout::shownLit(p.y), 0, age, c.type, mask, 1.f, 1.f);
         }
     // Cleared cells bursting; a topped-out stack sinking, its lights going out.
     for (const Dying& d : dying_) {
@@ -566,7 +566,7 @@ void AbyssWorld::buildBoard(const Game& g) {
             // a last flicker before the light goes out
             const float flick = (d.t > d.out - 0.35f && d.t < d.out) ? (std::sin(d.t * 60.f + d.x * 3.f) > 0.f ? 1.f : 0.4f) : 1.f;
             const float a = 1.f - smoothstepf(3.f, 7.f, d.t);
-            tile(d.x, d.y, 0.5f, 0.5f, pal_.piece[d.type], a, 0, -1.f, d.type, d.mask, 1.f, 0.08f + 0.92f * on * flick);
+            tile(d.x, d.y, 0.5f, 0.5f, pal_.piece[d.type], a * layout::shownLit(d.y), 0, -1.f, d.type, d.mask, 1.f, 0.08f + 0.92f * on * flick);
             continue;
         }
         const float k = smoothstepf(0.f, 0.3f, d.t - d.delay);
@@ -604,7 +604,7 @@ void AbyssWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 tile(w.x, w.y, 0.5f, 0.5f, col, 0.8f, 1, -1.f, p.type, 0);
             }

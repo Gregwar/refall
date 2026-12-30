@@ -376,7 +376,7 @@ void FractalWorld::onEvent(const GameEvent& ev, const Game& game) {
             return id > 0 && a >= 0 && a < Game::W && b >= 0 && b < Game::H && rows[b] && ids_[b][a] == id;
         };
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             const int m = neighbourMask(c.x, c.y, [&](int a, int b) { return popping(a, b, id); });
@@ -450,13 +450,13 @@ void FractalWorld::cell(float x, float y, int type, float alpha, int mode, float
 void FractalWorld::buildBoard(const Game& g) {
     syncCells(g);
     const float overRows = over_ * 26.f;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float k = over_ > 0.f ? 0.7f * saturate(overRows - (y - Game::HIDDEN)) : 0.f;
-            cell(p.x, p.y, c.type, 1.f, 0, 1.f, k, gridMask(g, x, y));
+            cell(p.x, p.y, c.type, layout::shown(p.y), 0, 1.f, k, gridMask(g, x, y));
         }
     for (const Pop& p : pops_) {
         const float t = saturate(p.t / CLEAR_T), s = 1.f - 0.6f * ease(t);
@@ -473,14 +473,14 @@ void FractalWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, p.type, 1.f, 1, 1.f, 0.f, pieceMask(gc, c[0], c[1]));
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cs) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, p.type, 1.f, 0, 1.f, 0.f, pieceMask(cs, c[0], c[1]));
         }

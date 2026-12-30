@@ -1748,11 +1748,12 @@ void IslandsWorld::buildBoard(const Game& g) {
         if (shadow) cell(pieces_, c + vec3(0.09f, -0.11f, 0.f) * sc, sc, vec3(0.f), mask, 0.f, 0.42f * alpha, 2.f, loc);
         cell(over, c, sc, pieceCol(type), mask, dull, alpha, 0.f, loc);
     };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
-            tile(layout::cellPos((float)x, y - g.rowOffset(y)), 1.f, c.type, dullAt(y), 1.f, true, gridMask(x, y), (float)loc_[y][x]);
+            const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
+            tile(p, 1.f, c.type, dullAt(y), layout::shown(p.y), true, gridMask(x, y), (float)loc_[y][x]);
         }
     // the cleared rows: the tiles shrink and melt away in their own colours, under half a second
     for (const ClearCell& cc : clearing_) {
@@ -1774,7 +1775,7 @@ void IslandsWorld::buildBoard(const Game& g) {
         for (auto& c : cells) { mx = std::min(mx, c[0]); my = std::min(my, c[1]); }
         const int seed = ((lockCount_ + 1) % 64) * 64;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             tile(layout::cellPos(c[0] + dx, c[1] + dy), 1.f, pc.type, 0.f, 1.f, true, neighbourMask(c[0], c[1], inPiece), (float)(c[0] - mx + (c[1] - my) * 8 + seed));
         }
         Piece gp = pc;
@@ -1789,7 +1790,7 @@ void IslandsWorld::buildBoard(const Game& g) {
             };
             const vec3 ink = mixDisplay(pieceCol(pc.type), vec3(1.f), 0.22f);
             for (auto& c : gc)
-                if (c[1] >= Game::HIDDEN) cell(pieces_, layout::cellPos((float)c[0], (float)c[1]), 1.f, ink, neighbourMask(c[0], c[1], inG), 0.f, 1.f, 1.f, 0.f);
+                if (c[1] >= 0) cell(pieces_, layout::cellPos((float)c[0], (float)c[1]), 1.f, ink, neighbourMask(c[0], c[1], inG), 0.f, 1.f, 1.f, 0.f);
         }
     }
     // the sand of a hard drop

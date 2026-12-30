@@ -145,7 +145,7 @@ void BiomeWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             Dying d;
             d.x = p.x; d.y = p.y; d.type = std::clamp((int)c.type, 0, 6);

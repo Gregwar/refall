@@ -337,7 +337,7 @@ int maskAt(const Game& g, int x, int y) {
     int m = 0;
     for (int k = 0; k < 8; k++) {
         const int nx = x + NX[k], ny = y + NY[k];
-        if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
+        if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) continue;
         if (g.samePiece(x, y, nx, ny) && std::fabs(g.rowOffset(ny) - g.rowOffset(y)) < 1e-3f) m |= 1 << k;
     }
     return m;
@@ -392,7 +392,7 @@ void GlacierWorld::onEvent(const GameEvent& ev, const Game& game) {
     }
     case GameEvent::Clear: {
         for (const auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             melting_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), pieceMask(c), 0.f, MELT_STAGGER * std::fabs(c.x - 4.5f), lies_[c.y][c.x]});
         }
@@ -415,7 +415,7 @@ void GlacierWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         over_.clear();
         for (const auto& c : ev.cells)
-            if (c.y >= Game::HIDDEN && c.y < Game::H && c.x >= 0 && c.x < Game::W) {
+            if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) {
                 over_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), pieceMask(c), lies_[c.y][c.x]});
             }
         break;
@@ -432,18 +432,18 @@ void GlacierWorld::cell(float x, float y, float half, int type, float alpha, int
 
 void GlacierWorld::buildBoard(const Game& g) {
     for (const Melting& m : melting_) cell(m.x, m.y, 0.5f, m.type, 1.f, 2, m.mask, saturate((m.t - m.delay) / (MELT_T - 6.f * MELT_STAGGER)), 0.f, 0.f, &m.lie);
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(p.x, p.y, 0.5f, c.type, 1.f, 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash), 0.f, &lieAt(g, x, y));
+            cell(p.x, p.y, 0.5f, c.type, layout::shown(p.y), 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash), 0.f, &lieAt(g, x, y));
         }
     if (overT_ >= 0.f)
         for (const Over& o : over_) {
             const vec3 p = layout::cellPos((float)o.x, (float)o.y);
             const float r = (o.y - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
-            cell(p.x, p.y, 0.5f, o.type, 1.f, 0, o.mask, 0.f, 0.f, smoothstepf(r * 0.6f, r * 0.6f + 0.35f, overK_), &o.lie);
+            cell(p.x, p.y, 0.5f, o.type, layout::shown(p.y), 0, o.mask, 0.f, 0.f, smoothstepf(r * 0.6f, r * 0.6f + 0.35f, overK_), &o.lie);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -455,7 +455,7 @@ void GlacierWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (int i = 0; i < 4; i++) {
-                if (gc[i][1] < Game::HIDDEN) continue;
+                if (gc[i][1] < 0) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
                 const Lie l = lieOf(gp, gc[i], seedOf(laid_));
                 cell(w.x, w.y, 0.5f, p.type, 1.f, 1, maskOf(gc, i), 0.f, 0.f, 0.f, &l);
@@ -463,7 +463,7 @@ void GlacierWorld::buildBoard(const Game& g) {
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
-            if (c[i][1] < Game::HIDDEN - 1) continue;
+            if (c[i][1] < 0) continue;
             const vec3 w = layout::cellPos(c[i][0] + dx, c[i][1] + dy);
             const Lie l = lieOf(p, c[i], seedOf(laid_));
             cell(w.x, w.y, 0.5f, p.type, 1.f, 0, maskOf(c, i), 0.f, 0.f, 0.f, &l);

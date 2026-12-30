@@ -324,7 +324,7 @@ void PinkVibeWorld::onEvent(const GameEvent& ev, const Game& game) {
     }
     case GameEvent::Clear: {
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN) continue;
+            if (c.y < 0) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             pops_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), 0.f});
             const float side = p.x + rng_.range(-1.f, 1.f) < 0.f ? -1.f : 1.f;
@@ -393,7 +393,7 @@ void PinkVibeWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells) {
             bool lowest = true;
             for (auto& o : ev.cells) lowest &= !(o.x == c.x && o.y == c.y + 1);
-            if (!lowest || c.y < Game::HIDDEN) continue;
+            if (!lowest || c.y < 0) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             dust(p.x, p.y - 0.45f, 2, 0.4f);
         }
@@ -435,14 +435,14 @@ void PinkVibeWorld::cell(float x, float y, float half, float rot, int type, floa
 
 void PinkVibeWorld::buildBoard(const Game& g) {
     const float overRows = over_ * 26.f;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             float k = -0.3f * std::pow(saturate(c.flash), 10.f);
             if (over_ > 0.f) k = 0.75f * saturate(overRows - (y - Game::HIDDEN));
-            cell(p.x, p.y, 0.5f, 0.f, c.type, 1.f, 0, 1.f, k);
+            cell(p.x, p.y, 0.5f, 0.f, c.type, layout::shown(p.y), 0, 1.f, k);
         }
     for (const Pop& p : pops_) {
         // a soft swell, then the tile shrinks away and fades
@@ -460,14 +460,14 @@ void PinkVibeWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, 0.5f, 0.f, p.type, 1.f, 1, 1.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cs) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, 0.f, p.type, 1.f, 3, 1.f, 0.f);
         }

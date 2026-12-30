@@ -278,7 +278,7 @@ void RainWorld::buildSolids(const Game& g) {
         c.push_back({-30.f, -10.f, 2, 0, 0}); // the well's floor
     }
     if (bare_) return;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             if (g.cell(x, y).type < 0) continue;
             const float cy = layout::cellPos((float)x, y - g.rowOffset(y)).y;

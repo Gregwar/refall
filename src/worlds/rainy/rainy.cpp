@@ -482,7 +482,7 @@ void RainyWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         // the cleared rows melt into water
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int m = maskAt(c.x, c.y, rows);
             melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.f, noise_[c.y][c.x][0], noise_[c.y][c.x][1]});
@@ -542,7 +542,7 @@ void RainyWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         // the stack stays a moment, then melts row by row from the top
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int m = maskAt(c.x, c.y, nullptr);
             melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.7f + 0.11f * (c.y - Game::HIDDEN), noise_[c.y][c.x][0], noise_[c.y][c.x][1]});
@@ -862,7 +862,7 @@ void RainyWorld::buildWater(const Game& g) {
         push(d.x, d.y + d.oy, r, elong, h);
     }
     // the pools resting on the tops of the pieces
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const float p = poolShow_[y][x];
             if (p < 0.005f || g.cell(x, y).type < 0) continue;
@@ -917,31 +917,31 @@ void RainyWorld::buildBoard(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tint(p.type), 1.f, 1, 0.f, 0.f, 0.f, pieceNoise(gc, 4, nextId_, c[0], c[1]));
             }
         }
     }
     // The stack.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 return g.samePiece(nx, ny, x, y);
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            push(p.x, p.y, 0.5f, maskOf(x, y, same), tint(c.type), 1.f, 0, 0.f, glint_[y][x], (float)(ids_[y][x] % 97),
+            push(p.x, p.y, 0.5f, maskOf(x, y, same), tint(c.type), layout::shownLit(p.y), 0, 0.f, glint_[y][x], (float)(ids_[y][x] % 97),
                  vec2{noise_[y][x][0], noise_[y][x][1]});
         }
     // Tiles melting (a clear at the real speed; game over from the top down).
     for (const Melt& u : melt_) {
         const float k = saturate((u.t - u.delay) / (u.delay > 0.f ? 0.5f : 0.34f));
-        push(u.x, u.y, 0.5f, u.mask, tint(u.type), 1.f, 3, k, 0.f, 0.f, vec2{u.nx, u.ny});
+        push(u.x, u.y, 0.5f, u.mask, tint(u.type), layout::shownLit(u.y), 3, k, 0.f, 0.f, vec2{u.nx, u.ny});
     }
     // The falling piece.
     if (g.hasPiece() && !g.over()) {
@@ -955,7 +955,7 @@ void RainyWorld::buildBoard(const Game& g) {
         };
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tint(p.type), 1.f, 0, 0.f, 0.1f, 7.f, pieceNoise(cells, 4, nextId_, c[0], c[1]));
         }

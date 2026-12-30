@@ -373,7 +373,7 @@ void ElectronWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (const auto& c : ev.cells) top = std::min(top, c.y);
         for (const auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             Dying d{p.x, p.y, std::clamp(c.type, 0, 6), 0.f, (c.y - top) * 0.07f + rng_.range(0.f, 0.06f),
                     seed_[c.y][c.x] > 0.f ? seed_[c.y][c.x] : rng_.range(1.f, 97.f), nib_[c.y][c.x], true};
@@ -395,7 +395,7 @@ void ElectronWorld::onEvent(const GameEvent& ev, const Game& game) {
 bool ElectronWorld::sugarAt(vec2 p, float half, int* gx, int* gy) const {
     const int cx = (int)std::floor(p.x + 5.f), cy = (int)std::floor(12.f - p.y); // the cell under p
     for (int y = cy - 1; y <= cy + 1; y++) {
-        if (y < Game::HIDDEN || y >= Game::H) continue;
+        if (y < 0 || y >= Game::H) continue;
         for (int x = cx - 1; x <= cx + 1; x++) {
             if (x < 0 || x >= Game::W || occ_[y][x] < 0) continue;
             const float ccx = x - 4.5f, ccy = 11.5f - y;
@@ -492,7 +492,7 @@ void ElectronWorld::syncCells(const Game& game) {
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = game.cell(x, y);
             const int8_t was = occ_[y][x];
-            occ_[y][x] = (int8_t)(y >= Game::HIDDEN ? c.type : -1);
+            occ_[y][x] = (int8_t)(y >= Game::HIDDEN ? c.type : -1); // (the colony keeps to the well)
             if (was < 0 && occ_[y][x] >= 0) appeared++;
             if (c.type < 0) {
                 nib_[y][x] = 0.f;
@@ -1030,14 +1030,15 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
     // a break: the substrate, its terminals, traces and charges alone (no cubes, fragments nor sparks)
     const bool gameOn = !f.bare;
     // the stack
-    for (int y = Game::HIDDEN; y < Game::H && gameOn; y++)
+    for (int y = 0; y < Game::H && gameOn; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = game.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - game.rowOffset(y));
-            shadow(under_, p.x + 0.07f, p.y - 0.1f, CUBE, 0.08f, shA);
-            shadow(under_, p.x + 0.015f, p.y - 0.06f, CUBE, 0.02f, shA * 0.7f); // the contact
-            cube(stack_, p.x, p.y, 1.f, pieceColor(c.type), 1.f, nib_[y][x], seed_[y][x], glint, false, 0.f);
+            const float on = layout::shown(p.y);
+            shadow(under_, p.x + 0.07f, p.y - 0.1f, CUBE, 0.08f, shA * on);
+            shadow(under_, p.x + 0.015f, p.y - 0.06f, CUBE, 0.02f, shA * 0.7f * on); // the contact
+            cube(stack_, p.x, p.y, 1.f, pieceColor(c.type), on, nib_[y][x], seed_[y][x], glint, false, 0.f);
         }
     // cleared cubes crumbling
     for (const Dying& d : dying_) {
@@ -1045,7 +1046,7 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
         const float t = d.t - d.delay;
         const float k = t < 0.f ? 0.f : saturate(t / (d.over ? 1.1f : 0.32f));
         if (k >= 1.f) continue;
-        cube(stack_, d.x, d.y, 1.f, pieceColor(d.type), 1.f, d.nib, d.seed, glint, false, std::max(0.02f, k));
+        cube(stack_, d.x, d.y, 1.f, pieceColor(d.type), layout::shown(d.y), d.nib, d.seed, glint, false, std::max(0.02f, k));
     }
     // the ghost and the falling piece (in the air: its shadow further off and softer)
     if (gameOn && game.hasPiece() && !game.over()) {
@@ -1059,7 +1060,7 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
             int gc[4][2];
             game.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cube(under_, w.x, w.y, 1.f, col, 0.9f, 0.f, 3.f, 0.f, true, 0.f);
             }

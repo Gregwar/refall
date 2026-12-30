@@ -919,7 +919,7 @@ void WhiteRoomWorld::buildBoard(const Game& g) {
     occ_.clear();
     board_.clear();
     boardFade_.clear();
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -927,12 +927,12 @@ void WhiteRoomWorld::buildBoard(const Game& g) {
             // the locked piece presses into the panel for an instant
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : 9.f;
             const float pr = age < 0.4f ? press_ * 0.07f * std::exp(-age * 6.f) : 0.f;
-            block(p.x, p.y, 1.f - pr, pal_.piece[c.type], 1.f, 0.f, 0);
+            block(p.x, p.y, 1.f - pr, pal_.piece[c.type], layout::shown(p.y), 0.f, 0);
         }
     // A topped-out stack turning to plaster (a break: the room alone, the board is blank).
     if (!bare_)
         for (const Dying& d : dying_)
-            block(d.x, d.y, 1.f, pal_.piece[d.type], 1.f, 0.85f * smoothstepf(0.f, 0.8f, d.t - d.delay), 0);
+            block(d.x, d.y, 1.f, pal_.piece[d.type], layout::shown(d.y), 0.85f * smoothstepf(0.f, 0.8f, d.t - d.delay), 0);
     // The falling piece and its ghost.
     if (g.hasPiece()) {
         const Piece& p = g.piece();
@@ -945,14 +945,14 @@ void WhiteRoomWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 tile(w.x, w.y, 0.5f, 0.5f, col, 0.9f, 1);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             block(w.x, w.y, 1.f, col, 1.f, 0.f, 0);
         }

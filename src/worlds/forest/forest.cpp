@@ -814,9 +814,9 @@ void ForestWorld::onEvent(const GameEvent& ev, const Game& game) {
         // each row is gouged away where it stands; a quad makes the whole forest flare and breathe out spores
         std::vector<int> rows;
         for (auto& c : ev.cells)
-            if (c.y >= Game::HIDDEN && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
+            if (c.y >= 0 && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             const CellLook l = id ? look_[c.y][c.x] : lookOf(nextId_ + 1000 + c.x, (float)c.x, 0.f);
@@ -868,7 +868,7 @@ void ForestWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             const CellLook l = id ? look_[c.y][c.x] : lookOf(5000 + c.y * 10 + c.x, 0.f, 0.f);
@@ -909,19 +909,19 @@ void ForestWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 addCell(w.x, w.y, 0.5f, p.type, pieceLook(gc, nextId_, c[0], c[1]), 1.f, 1, 0.f);
             }
         }
     }
     // the stack
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            addCell(p.x, p.y, 0.5f, c.type, look_[y][x], 1.f, 0, 0.f);
+            addCell(p.x, p.y, 0.5f, c.type, look_[y][x], layout::shownLit(p.y), 0, 0.f);
         }
     // the falling piece: exactly a locked one at its place
     if (g.hasPiece() && !g.over()) {
@@ -1384,7 +1384,7 @@ void ForestWorld::render(const Frame& f, GLuint fbo) {
         if (overT_ >= 0.f)
             for (const Fade& o : outs_) {
                 const float t = saturate((overT_ - o.delay) / OUT_T);
-                addCell(o.x, o.y, 0.5f, o.type, o.l, 1.f, 3, t);
+                addCell(o.x, o.y, 0.5f, o.type, o.l, layout::shownLit(o.y), 3, t);
             }
         buildBoard(game);
     }

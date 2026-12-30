@@ -248,14 +248,14 @@ void MangaWorld::onEvent(const GameEvent& ev, const Game& game) {
     if (ev.type == GameEvent::Clear) {
         std::vector<int> rows;
         for (auto& c : ev.cells)
-            if (c.y >= Game::HIDDEN && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
+            if (c.y >= 0 && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
         clearCut(rows);
         for (auto& c : ev.cells)
-            if (c.x >= 0 && c.x < Game::W && c.y >= Game::HIDDEN && c.y < Game::H) gone_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), 0.f, 0});
+            if (c.x >= 0 && c.x < Game::W && c.y >= 0 && c.y < Game::H) gone_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), 0.f, 0});
     } else if (ev.type == GameEvent::TopOut) {
         over_ = 0.f;
         for (auto& c : ev.cells)
-            if (c.x >= 0 && c.x < Game::W && c.y >= Game::HIDDEN && c.y < Game::H) gone_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), -0.3f - 0.05f * (c.y - Game::HIDDEN), 1});
+            if (c.x >= 0 && c.x < Game::W && c.y >= 0 && c.y < Game::H) gone_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), -0.3f - 0.05f * (c.y - Game::HIDDEN), 1});
     }
 }
 
@@ -289,7 +289,7 @@ void MangaWorld::piece(const int cells[][2], int n, int type, float dx, float dy
             else if (ny >= 0 && touch->cell(nx, ny).type >= 0 && std::fabs(touch->rowOffset(ny) - touch->rowOffset(y)) < 0.02f) bits |= 256 << j;
         }
         k.p[0] = (float)bits;
-        k.a = touch ? a * Game::shown(y) : a;
+        k.a = touch ? a * Game::shown(y + dy) : a;
         const vec3 p = layout::cellPos(x + dx, y + dy);
         const V2 q0 = px(p.x - 0.5f, p.y + 0.5f), q1 = px(p.x + 0.5f, p.y - 0.5f);
         const float l = std::round(q0.x), t = std::round(q0.y), r = std::round(q1.x), b = std::round(q1.y);
@@ -343,7 +343,7 @@ void MangaWorld::board(const Game& g) {
             };
             const float t = std::max(1.f, std::round(0.06f * unit_));
             for (auto& q : c) {
-                if (q[1] < Game::HIDDEN) continue;
+                if (q[1] < 0) continue;
                 float r[4];
                 cellRect(q[0], q[1], r);
                 rect(r[0], r[1], r[2], r[3], col, 0.16f);
@@ -391,7 +391,7 @@ void MangaWorld::board(const Game& g) {
         cellRect(o.x, o.y, r);
         const int c[1][2] = {{o.x, o.y}};
         if (o.kind == 1) {
-            piece(c, 1, o.type, 0.f, 0.f, 1.f - smoothstepf(0.f, 0.7f, o.t));
+            piece(c, 1, o.type, 0.f, 0.f, (1.f - smoothstepf(0.f, 0.7f, o.t)) * Game::shown((float)o.y));
             continue;
         }
         const float t0 = 0.05f + 0.0035f * (goneWay_ > 0 ? o.x : 9 - o.x), k = (o.t - t0) / (GONE_S - 0.09f);

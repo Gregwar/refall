@@ -698,7 +698,7 @@ void ArchitectWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         lost_.clear();
         for (auto& c : ev.cells)
-            if (c.y >= Game::HIDDEN && c.y < Game::H) lost_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), seeds_[c.y][c.x] > 0.f ? seeds_[c.y][c.x] : 0.5f, 0.f, 0.f, 1.f});
+            if (c.y >= 0 && c.y < Game::H) lost_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), seeds_[c.y][c.x] > 0.f ? seeds_[c.y][c.x] : 0.5f, 0.f, 0.f, 1.f});
         break;
     default: break;
     }
@@ -732,8 +732,8 @@ void ArchitectWorld::buildBoard(const Game& g) {
     quad(vec3(0.f, 0.f, BACK_Z - 0.01f), 5.9f, 10.9f, vec3(0.f), 0.28f, 0.14f, 0.075f);
 
     const float CS = 0.93f, CD = 0.5f;
-    auto block = [&](const vec3& c, float sc, int type, float seed, float dull, float lift, float shadowA) {
-        const vec3 col = pieceCol(type);
+    auto block = [&](const vec3& c, float sc, int type, float seed, float dull, float lift, float shadowA, float top = 0.f) {
+        const vec3 col = layout::over(pieceCol(type), top); // (top: the height a stack's block is seen at, paler over the well's)
         blocks_.push_back({{c.x, c.y, c.z - CD * 0.5f * sc, seed}, {CS * sc, CS * sc, CD * sc, 0.f},
                            {col.x, col.y, col.z, 0.f}, {0.f, 0.f, 0.f, 1.f}, {dull, lift, 0.f, 0.f}});
         if (shadowA > 0.f) quad(vec3(c.x + 0.07f * sc, c.y - 0.1f * sc, BACK_Z + 0.004f), 0.56f * sc, 0.56f * sc, vec3(0.f), shadowA, 0.45f, 0.45f);
@@ -743,15 +743,18 @@ void ArchitectWorld::buildBoard(const Game& g) {
         if (overT_ < 0.f) return 0.f;
         return smoothstepf(0.f, 0.5f, overT_ - 0.05f * (float)(y - Game::HIDDEN));
     };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            block(p, 1.f, c.type, seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, dullAt(y), 0.f, 0.4f);
+            block(p, 1.f, c.type, seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, dullAt(y), 0.f, 0.4f, p.y);
         }
     if (overT_ >= 0.f)
-        for (const ClearCell& c : lost_) block(layout::cellPos((float)c.x, (float)c.y), 1.f, c.type, c.seed, dullAt(c.y), 0.f, 0.4f);
+        for (const ClearCell& c : lost_) {
+            const vec3 p = layout::cellPos((float)c.x, (float)c.y);
+            block(p, 1.f, c.type, c.seed, dullAt(c.y), 0.f, 0.4f, p.y);
+        }
     // the cleared rows: the blocks pushed back through the well's pane; behind it they are thrown (works.cpp)
     for (const ClearCell& cc : clearing_) {
         const float u = saturate((cc.t - cc.delay) / 0.13f);
@@ -765,7 +768,7 @@ void ArchitectWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - pc.x, dy = g.pieceVisualY() - pc.y;
         for (int i = 0; i < 4; i++) {
             const auto& c = cells[i];
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             block(layout::cellPos(c[0] + dx, c[1] + dy), 1.f, pc.type, 0.17f + 0.13f * i, 0.f, 0.f, 0.35f);
         }
         Piece gp = pc;
@@ -781,7 +784,7 @@ void ArchitectWorld::buildBoard(const Game& g) {
             const vec3 ink = mixDisplay(back, lin(0xf4efe6), 0.45f);
             const float in = 0.08f, w = 0.05f, zz = BACK_Z + 0.006f;
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 p = layout::cellPos((float)c[0], (float)c[1]);
                 const float l = p.x - 0.5f + in, r = p.x + 0.5f - in, t = p.y + 0.5f - in, b = p.y - 0.5f + in;
                 const int x = c[0], y = c[1];

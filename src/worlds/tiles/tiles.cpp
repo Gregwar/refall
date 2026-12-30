@@ -613,7 +613,7 @@ void TilesWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             cracks_.push_back({c.x, c.y, c.type, (float)c.x, (float)-c.y, seedOf(ids_[c.y][c.x] ? ids_[c.y][c.x] : nextId_), 0.f});
         }
         const bool quadClear = ev.count >= 4 || forceQuad_ >= 0;
@@ -698,7 +698,7 @@ void TilesWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         dead_.clear();
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             dead_.push_back({c.x, c.y, c.type, (float)c.x, (float)-c.y, seedOf(ids_[c.y][c.x] ? ids_[c.y][c.x] : nextId_ + c.x)});
         }
         break;
@@ -732,19 +732,19 @@ void TilesWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, 0.5f, 0.f, p.type, pieceColor(p.type), 0.6f, 1, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f);
             }
         }
     }
     // the stack
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(p.x, p.y, 0.5f, 0.f, c.type, pieceColor(c.type), 1.f, 0, 0.f, flash_[y][x] * 0.6f, (float)x, (float)-y, seedOf(ids_[y][x]), 0.f);
+            cell(p.x, p.y, 0.5f, 0.f, c.type, pieceColor(c.type), layout::shown(p.y), 0, 0.f, flash_[y][x] * 0.6f, (float)x, (float)-y, seedOf(ids_[y][x]), 0.f);
         }
     // cleared tiles cracking
     for (const Crack& k : cracks_) {
@@ -756,11 +756,11 @@ void TilesWorld::buildBoard(const Game& g) {
         const float t = overT_ - 0.09f * (d.y - Game::HIDDEN) - 0.04f * std::fabs(d.x - 4.5f);
         const vec3 p = layout::cellPos((float)d.x, (float)d.y);
         if (t <= 0.f) {
-            cell(p.x, p.y, 0.5f, 0.f, d.type, pieceColor(d.type), 1.f, 0, 0.f, 0.f, d.px, d.py, d.seed, 0.f);
+            cell(p.x, p.y, 0.5f, 0.f, d.type, pieceColor(d.type), layout::shown(p.y), 0, 0.f, 0.f, d.px, d.py, d.seed, 0.f);
             continue;
         }
         const float fall = 12.f * t * t;
-        const float a = 1.f - smoothstepf(0.7f, 1.3f, t);
+        const float a = (1.f - smoothstepf(0.7f, 1.3f, t)) * layout::shown(p.y);
         if (a <= 0.f) continue;
         const float spin = (std::fmod(d.seed, 2.f) - 1.f) * 1.4f * t;
         cell(p.x + (d.x - 4.5f) * 0.12f * t, p.y - fall, 0.5f * (1.f - 0.1f * t), spin, d.type, pieceColor(d.type), a, 0, 0.f, 0.f,
@@ -773,7 +773,7 @@ void TilesWorld::buildBoard(const Game& g) {
         g.pieceCells(p, cs);
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cs) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, 0.f, p.type, pieceColor(p.type), 1.f, 0, 0.f, 0.f, (float)c[0], (float)-c[1], seedOf(nextId_), 0.f);
         }

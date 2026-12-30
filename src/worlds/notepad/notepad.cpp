@@ -384,7 +384,7 @@ void NotepadWorld::onEvent(const GameEvent& ev, const Game& game) {
         }
         // the eraser's crumbs, rolled off the rows
         for (int y = 0; y < Game::H; y++) {
-            if (!cleared[y] || y < Game::HIDDEN) continue;
+            if (!cleared[y] || y < 0) continue;
             const float wy = cellPos(0, (float)y).y;
             const int n = ev.count >= 4 ? 6 : 4;
             for (int k = 0; k < n; k++) {
@@ -667,7 +667,7 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
     if (overT_ < 0.f || g.over() == false) {
         struct Group { uint64_t id; int type; int n; int cells[4][2]; int idx[4]; };
         std::vector<Group> groups;
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0) continue;
@@ -691,6 +691,7 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
             for (size_t i = first; i < last; i++) {
                 out[i].i2 |= 16 | (slow_ > 0.01f ? 128 : 0);
                 if (out[i].kind != IT_CELL) continue;
+                out[i].alpha *= layout::shown(out[i].y); // (over the well's top: its colour fainter, the outline goes round it all)
                 out[i].key = mix(gr.id, 1 + (uint64_t)gr.idx[k]);
                 k++;
             }
@@ -755,7 +756,7 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
             g.pieceCells(gp, gc);
             int gv[4][2], gn = 0;
             for (auto& c : gc)
-                if (c[1] >= Game::HIDDEN) { gv[gn][0] = c[0]; gv[gn][1] = c[1]; gn++; }
+                if (c[1] >= 0) { gv[gn][0] = c[0]; gv[gn][1] = c[1]; gn++; }
             addPiece(out, mix(activeId_, 0x6057), gv, gn, v2(o.x, o.y), 1.f, p.type, 1.f, true, 0.f, 0.f);
         }
         // the piece: drawn as it will lie, outlined and coloured in, redrawn wherever it goes (its old place rubbed

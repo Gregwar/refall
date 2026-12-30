@@ -271,7 +271,7 @@ void PixelWorld::onEvent(const GameEvent& ev, const Game& g) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN) continue;
+            if (c.y < 0) continue;
             const float start = 0.25f + (c.y - top) * 0.07f + rng_.range(0.f, 0.15f);
             const int px0 = bx0_ + c.x * CELL, py0 = by0_ + (c.y - Game::HIDDEN) * CELL;
             for (int j = 0; j < CELL; j++)
@@ -430,7 +430,7 @@ void PixelWorld::drawBlock(int px, int py, int type, uint8_t joins, int size, in
     for (int j = 0; j < size; j++)
         for (int i = 0; i < size; i++) {
             const int X = px + i, Y = py + j;
-            if (Y < by0_ - 1 && kind == K_STACK && !aboveWell) continue; // above the well: hidden rows (not the falling piece)
+            if (Y < by0_ - 1 && kind == K_STACK && !aboveWell && ((X + Y) & 1)) continue; // above the well: one pixel in two (not the falling piece)
             uint8_t c;
             if (blockPixel(i, j, size, type, joins, flash, c)) cv_.set(X, Y, c, kind);
         }
@@ -440,10 +440,11 @@ void PixelWorld::drawOutline(int px, int py, uint8_t joins, int size, uint8_t ki
     for (int j = -1; j < size; j++)
         for (int i = -1; i < size; i++) {
             const int X = px + i, Y = py + j;
-            if (Y < by0_ - 1 && kind == K_STACK && !aboveWell) continue;
+            const bool over = Y < by0_ - 1 && kind == K_STACK && !aboveWell;
+            if (over && ((X + Y) & 1)) continue;
             if (!blockOutline(size, joins, i, j)) continue;
             const uint8_t on = cv_.kind(X, Y); // (never over the frame)
-            if (kind == K_HUD ? on != K_PANEL : on != K_WELL && !aboveWell) continue;
+            if (kind == K_HUD ? on != K_PANEL : on != K_WELL && !aboveWell && !over) continue;
             cv_.set(X, Y, VAR(variant_).ink, kind == K_HUD ? K_PANEL : K_GAP);
         }
 }
@@ -534,11 +535,11 @@ void PixelWorld::drawStack(const Game& g) {
     // Locked cells (rows that still have to fall after a clear are drawn higher).
     if (crumbleT_ < 0 || g.hasPiece()) {
         readJoins(g);
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++)
                 if (g.cell(x, y).type >= 0 && !inLock(x, y))
                     drawOutline(bx0_ + x * CELL, by0_ + iround((y - Game::HIDDEN - g.rowOffset(y)) * CELL), joins_[y][x], CELL, K_STACK);
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0 || inLock(x, y)) continue;

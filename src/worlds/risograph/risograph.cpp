@@ -307,7 +307,7 @@ int RisographWorld::maskAt(const Game& g, int x, int y) const {
     const bool known = ic.type == c.type && ic.id >= 0;
     const float off = g.rowOffset(y);
     auto same = [&](int nx, int ny) {
-        if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+        if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
         const Cell& o = g.cell(nx, ny);
         if (o.type != c.type || std::fabs(g.rowOffset(ny) - off) > 0.01f) return false;
         const InkCell& oc = ink_[ny][nx];
@@ -596,7 +596,7 @@ void RisographWorld::cell(vec2 pos, float scale, float rot, int type, int mask, 
 // Cells this world did not see lock (a stack inherited from another world, a test board): grouped into
 // pieces of up to four connected cells of the same type, so they print as piece shapes without fusing into blobs.
 void RisographWorld::adoptUnknown(const Game& g) {
-    for (int y = Game::H - 1; y >= Game::HIDDEN; y--)
+    for (int y = Game::H - 1; y >= 0; y--)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
             if (t < 0 || (ink_[y][x].type == t && ink_[y][x].id >= 0)) continue;
@@ -610,7 +610,7 @@ void RisographWorld::adoptUnknown(const Game& g) {
                 const int dx[4] = {1, 0, -1, 0}, dy[4] = {0, -1, 0, 1};
                 for (int k = 0; k < 4 && n < 4; k++) {
                     const int nx = cx + dx[k], ny = cy + dy[k];
-                    if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
+                    if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) continue;
                     if (!g.samePiece(nx, ny, cx, cy) || (ink_[ny][nx].type == t && ink_[ny][nx].id >= 0)) continue;
                     if (std::fabs(g.rowOffset(ny) - g.rowOffset(cy)) > 0.01f) continue;
                     ink_[ny][nx] = {id, t};
@@ -623,12 +623,12 @@ void RisographWorld::adoptUnknown(const Game& g) {
 void RisographWorld::buildBoard(const Game& g) {
     adoptUnknown(g);
     // Locked cells, always in register.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(v2(p.x, p.y), 1.f, 0.f, c.type, maskAt(g, x, y), 1.f);
+            cell(v2(p.x, p.y), 1.f, 0.f, c.type, maskAt(g, x, y), layout::shown(p.y));
         }
     // Cleared rows torn off: each strip lifts from its trailing end, slides away, its edges ripped and its dots
     // shrinking; gone in under half a second.
@@ -676,14 +676,14 @@ void RisographWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (int i = 0; i < 4; i++) {
-                if (gc[i][1] < Game::HIDDEN) continue;
+                if (gc[i][1] < 0) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
                 cell(v2(w.x, w.y), 1.f, 0.f, p.type, pieceMask(gc, i), 0.85f, 0.f, 0.f, true);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
+            if (cells[i][1] < 0) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
             cell(v2(w.x, w.y), 1.f, 0.f, p.type, pieceMask(cells, i), 1.f);
         }

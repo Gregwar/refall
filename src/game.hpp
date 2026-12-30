@@ -40,7 +40,8 @@ public:
     static constexpr int W = 10, H = 22, HIDDEN = 2;
     // A cell of the stack over the well's top (it is there: it stands in the way, and comes back down): drawn, fainter.
     static constexpr float OVER_TOP = 0.55f;
-    static float shown(int y) { return y < HIDDEN ? OVER_TOP : 1.f; }
+    // (y: where the cell is seen, y - rowOffset(y): it comes back to itself as it falls into the well)
+    static float shown(float y) { return OVER_TOP + (1.f - OVER_TOP) * std::clamp(y - (float)(HIDDEN - 1), 0.f, 1.f); }
     static constexpr float LOCK_FX_SECONDS = 4.f; // longest lock effect
 
     Game();

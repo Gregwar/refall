@@ -782,13 +782,13 @@ void SmokeWorld::buildBoard(const Game& g) {
     };
     auto cellPack = [&](int x, int y) { return links_[y][x] + 256 * rel_[y][x] + BOARD_BIT; };
     if (blockStyle_) syncIds(g);
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : -1.f;
-            block(p.x, p.y, 1.f, cur_.piece[c.type], 1.f, 1.f, age, true, cellPack(x, y), pseed_[y][x]);
+            block(p.x, p.y, 1.f, cur_.piece[c.type], layout::shownLit(p.y), 1.f, age, true, cellPack(x, y), pseed_[y][x]);
         }
     // Cleared blocks burning off into smoke; a topped-out stack going dark.
     for (const Dying& d : dying_) {
@@ -796,7 +796,7 @@ void SmokeWorld::buildBoard(const Game& g) {
         if (d.over) {
             const float k = smoothstepf(0.f, 0.7f, t);
             const float a = 1.f - smoothstepf(5.f, 8.f, d.t);
-            block(d.x, d.y, 1.f, cur_.piece[d.type], a, lerpf(1.f, 0.1f, k), -1.f, true, d.pack, d.pseed);
+            block(d.x, d.y, 1.f, cur_.piece[d.type], a * layout::shownLit(d.y), lerpf(1.f, 0.1f, k), -1.f, true, d.pack, d.pseed);
             continue;
         }
         if (t < 0.f) {
@@ -827,7 +827,7 @@ void SmokeWorld::buildBoard(const Game& g) {
             g.pieceCells(gp, gc);
             for (int i = 0; i < 4; i++) {
                 const int* c = gc[i];
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 blocks.push_back({{w.x, w.y, 0.5f, 0.5f}, {col.x, col.y, col.z, 0.9f}, {1.f, -1.f, 0.f, (float)pack[i]}, {1.f, 0.f, 0.f, ps}});
             }
@@ -835,7 +835,7 @@ void SmokeWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
             const int* c = cells[i];
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             fall_[fallN_++] = vec3(w.x, w.y, propHeight(ps));
             block(w.x, w.y, 1.f, col, 1.f, 1.f, -1.f, true, pack[i] + BOARD_BIT, ps);

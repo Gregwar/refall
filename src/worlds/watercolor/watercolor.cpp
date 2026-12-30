@@ -614,19 +614,19 @@ void WatercolorWorld::buildBoard(const Game& g) {
     };
     // Locked cells (a cell lands wet and dries in about two seconds).
     std::vector<int> liftedAt(Game::W * Game::H, 0);
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 return g.cell(nx, ny).type == c.type && std::fabs(g.rowOffset(ny) - off) < 0.02f;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : 9.f;
             const float wet = 1.f - smoothstepf(0.1f, 2.2f, age);
-            cell(p.x, p.y, 0.5f, maskAt(x, y, same), pieceK(c.type), 1.f, 0, wet, (float)c.type * 1.7f, 0.f, bodyCol(c.type), body);
+            cell(p.x, p.y, 0.5f, maskAt(x, y, same), pieceK(c.type), layout::shown(p.y), 0, wet, (float)c.type * 1.7f, 0.f, bodyCol(c.type), body);
         }
     // Cleared cells dissolving back into the paper (each cell alone: the row's wash is broken).
     for (const Lifted& l : lifted_) {
@@ -639,7 +639,7 @@ void WatercolorWorld::buildBoard(const Game& g) {
     for (const Running& r : running_) {
         const float t = std::max(0.f, r.t - r.delay);
         const float run = smoothstepf(0.f, 2.2f, t);
-        const float a = 1.f - smoothstepf(1.4f, 3.0f, t);
+        const float a = (1.f - smoothstepf(1.4f, 3.0f, t)) * layout::shown(r.y);
         cell(r.x, r.y - run * 1.2f, 0.5f, 0, pieceK(r.type), a, 2, 0.6f * (1.f - run), r.seed * 9.f, run, bodyCol(r.type), body);
     }
     // Spatter.
@@ -663,7 +663,7 @@ void WatercolorWorld::buildBoard(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 const float s = (float)(c[0] * 7 + c[1] * 13);
                 const float j = 0.015f;
@@ -680,7 +680,7 @@ void WatercolorWorld::buildBoard(const Game& g) {
             return false;
         };
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, maskAt(c[0], c[1], inPiece), pieceK(p.type), 1.f, 0, 0.55f, (float)p.type * 1.7f, 0.f, bodyCol(p.type), body);
         }

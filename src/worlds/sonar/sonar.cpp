@@ -602,11 +602,11 @@ void SonarWorld::onEvent(const GameEvent& ev, const Game& game) {
         // the row's blocks sink into the dark; its light sinks on to a spot of the seabed, which stays charted
         std::vector<int> rows;
         for (auto& c : ev.cells)
-            if (c.y >= Game::HIDDEN && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
+            if (c.y >= 0 && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
         std::sort(rows.begin(), rows.end());
         const bool quadClear = ev.count >= 4;
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             sinks_.push_back({p.x, p.y, pieceCol_[std::clamp(c.type, 0, 6)], 0.f, SINK_T, 0.012f * (float)(c.x % 3), 2});
         }
@@ -640,7 +640,7 @@ void SonarWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const float h = (float)((splitmix64((uint64_t)(c.x * 31 + c.y)) >> 40) & 255) / 255.f;
             sinks_.push_back({p.x, p.y, pieceCol_[std::clamp(c.type, 0, 6)], 0.f, OVER_T, 0.1f + 0.045f * (c.y - top) + 0.08f * h, 3});
@@ -672,21 +672,21 @@ void SonarWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 addCell(w.x, w.y, 0.5f, 1, pieceCol_[p.type], 1.f, 0.f, 0.f);
             }
         }
     }
     // the stack
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float fl = std::pow(saturate(c.flash), 8.f);
             if (seeds_[y][x] == 0.f) seeds_[y][x] = (float)(x * 7 + y * 13 + c.type * 3) + 0.5f;
-            addCell(p.x, p.y, 0.5f, 0, pieceCol_[c.type], 1.f, fl, 0.f, seeds_[y][x]);
+            addCell(p.x, p.y, 0.5f, 0, pieceCol_[c.type], layout::shownLit(p.y), fl, 0.f, seeds_[y][x]);
         }
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -1075,7 +1075,7 @@ void SonarWorld::render(const Frame& f, GLuint fbo) {
     for (const Sink& s : sinks_) {
         if (bare_) break; // the world alone: no blocks, no light sinking out of them
         const float t = saturate((s.t - s.delay) / s.dur);
-        addCell(s.x, s.y, 0.5f, s.kind, s.col, 1.f, 0.f, t, s.x * 3.f + s.y);
+        addCell(s.x, s.y, 0.5f, s.kind, s.col, layout::shownLit(s.y), 0.f, t, s.x * 3.f + s.y);
     }
     if (!bare_) buildBoard(game);
     for (const Mote& m : motes_) {

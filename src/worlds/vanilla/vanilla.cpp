@@ -290,15 +290,15 @@ void VanillaWorld::onEvent(const GameEvent& ev, const Game&) {
     bool any[Game::H] = {};
     for (Row& q : r) std::fill(std::begin(q.type), std::end(q.type), -1);
     for (const auto& c : ev.cells)
-        if (c.x >= 0 && c.x < Game::W && c.y >= Game::HIDDEN && c.y < Game::H) { r[c.y].type[c.x] = std::clamp(c.type, 0, 6); any[c.y] = true; }
-    for (int y = Game::HIDDEN; y < Game::H; y++) {
+        if (c.x >= 0 && c.x < Game::W && c.y >= 0 && c.y < Game::H) { r[c.y].type[c.x] = std::clamp(c.type, 0, 6); any[c.y] = true; }
+    for (int y = 0; y < Game::H; y++) {
         if (!any[y]) continue;
         r[y].y = r[y].to = layout::cellPos(0.f, (float)y).y;
         r[y].stays = over;
         r[y].t = over ? -0.35f - 0.045f * (float)(y - Game::HIDDEN) : 0.f;
         if (!over) { // (rows touching each other: into lines side by side, in their middle)
             int a = y, b = y;
-            while (a > Game::HIDDEN && any[a - 1]) a--;
+            while (a > 0 && any[a - 1]) a--;
             while (b + 1 < Game::H && any[b + 1]) b++;
             r[y].to = layout::cellPos(0.f, 0.5f * (float)(a + b)).y + (0.5f * (float)(a + b) - (float)y) * 0.13f;
         }
@@ -380,7 +380,7 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
                 g.pieceCells(p, cells);
                 const float in = px(GHOST_INSET), w = std::max(1.f, GHOST_LINE * unit_);
                 for (const auto& c : cells) {
-                    if (c[1] < Game::HIDDEN) continue;
+                    if (c[1] < 0) continue;
                     const vec3 q = layout::cellPos((float)c[0], (float)c[1]);
                     rect(std::round(X(q.x - 0.5f)) + in, std::round(Y(q.y + 0.5f)) + in, std::round(X(q.x + 0.5f)) - in, std::round(Y(q.y - 0.5f)) - in,
                          inked(now_.piece[std::clamp(p.type, 0, 6)]), 0.6f, GHOST_ROUND * unit_, w);
@@ -397,7 +397,7 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
                 const vec3 p = layout::cellPos((float)x, (float)y - off);
                 vec3 col = laid(c.type);
                 if (c.flash > 0.f && k > 0.f) col = lerp(col, inked(lerp(now_.piece[std::clamp((int)c.type, 0, 6)], vec3(1.f), c.dropped ? 0.3f : 0.12f)), ease(k));
-                cell(p.x, p.y, 1.f, col, Game::shown(y), off == 0.f);
+                cell(p.x, p.y, 1.f, col, layout::shown(p.y), off == 0.f);
             }
         // ---- the rows cleared: into a line, the line closing
         if (!g.over()) rows_.erase(std::remove_if(rows_.begin(), rows_.end(), [](const Row& r) { return r.stays || r.t > THIN_S + CLOSE_S; }), rows_.end());
@@ -406,8 +406,9 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
             const float in = px(INSET), h = lerpf(unit_ - 2.f * in, std::max(2.f, 0.07f * unit_), k), ym = Y(lerpf(r.y, r.to, k));
             for (int x = 0; x < Game::W; x++) {
                 if (r.type[x] < 0) continue;
-                if (r.t <= 0.f) cell((float)x - 4.5f, r.y, 1.f, laid(r.type[x]), 1.f);
-                else rect(X(((float)x - 5.f) * close) + in * close, ym - 0.5f * h, X(((float)x - 4.f) * close) - in * close, ym + 0.5f * h, laid(r.type[x]), 1.f, ROUND * unit_);
+                const float a = layout::shown(r.y);
+                if (r.t <= 0.f) cell((float)x - 4.5f, r.y, 1.f, laid(r.type[x]), a);
+                else rect(X(((float)x - 5.f) * close) + in * close, ym - 0.5f * h, X(((float)x - 4.f) * close) - in * close, ym + 0.5f * h, laid(r.type[x]), a, ROUND * unit_);
             }
             r.t += still;
         }

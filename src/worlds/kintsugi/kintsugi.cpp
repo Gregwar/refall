@@ -819,7 +819,7 @@ void KintsugiWorld::onEvent(const GameEvent& ev, const Game&) {
             return &own_[y][x];
         };
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H) continue; // (the hidden rows above the well stay hidden)
+            if (c.y < 0 || c.y >= Game::H) continue;
             const Owner& o = own_[c.y][c.x];
             const bool known = o.type == c.type && o.id >= 0;
             int mask = 0;
@@ -991,7 +991,7 @@ void KintsugiWorld::buildBoard(const Game& g) {
                      float extra, float heat) {
         blocks_.push_back({{x, y, 0.5f * s, s}, {c.x, c.y, c.z, alpha}, {(float)kind, (float)mask, 0.f, heat}, {px, py, age, extra}});
     };
-    auto valid = [](int x, int y) { return x >= 0 && x < Game::W && y >= Game::HIDDEN && y < Game::H; };
+    auto valid = [](int x, int y) { return x >= 0 && x < Game::W && y >= 0 && y < Game::H; };
     // the cells not seen locked (a change of world): the vessels of the pieces the game knows, cracked already
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -1007,7 +1007,7 @@ void KintsugiWorld::buildBoard(const Game& g) {
             for (auto [xx, yy] : cs) own_[yy][xx] = {g.cell(xx, yy).type, id, sx, sy, bottom, now_ - 60.f};
         }
     // the stack: the cells of one piece join into one vessel
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -1033,7 +1033,7 @@ void KintsugiWorld::buildBoard(const Game& g) {
             // since it landed: its seams crack open from the contact (a piece of unknown origin is cracked already)
             const float age = known ? std::min(now_ - o.at, 60.f) : 60.f;
             const float sx = known ? o.sx : 3.7f + x * 0.31f, sy = known ? o.sy : 1.3f + y * 0.17f;
-            block(p.x, p.y, 1.f, cur_.piece[c.type], 1.f, 0, mask, x + sx, -(float)y + sy, age, known ? (float)(o.base - y) : 0.f,
+            block(p.x, p.y, 1.f, cur_.piece[c.type], layout::shownLit(p.y), 0, mask, x + sx, -(float)y + sy, age, known ? (float)(o.base - y) : 0.f,
                   seamHeat);
         }
     // game over: the seams open with gold, row by row, then the stack sinks into the dark
@@ -1042,7 +1042,7 @@ void KintsugiWorld::buildBoard(const Game& g) {
         const float open = smoothstepf(0.f, 0.9f, t);
         const float dark = 1.f - 0.85f * smoothstepf(1.6f, 4.5f, t);
         const vec3 p = layout::cellPos((float)d.x, (float)d.y);
-        block(p.x, p.y, 1.f, cur_.piece[d.type] * dark, 1.f - smoothstepf(4.f, 5.8f, t), 2, d.mask, d.x + d.sx, -(float)d.y + d.sy,
+        block(p.x, p.y, 1.f, cur_.piece[d.type] * dark, (1.f - smoothstepf(4.f, 5.8f, t)) * layout::shownLit(p.y), 2, d.mask, d.x + d.sx, -(float)d.y + d.sy,
               -1.f, open, 0.6f * open * (1.f - smoothstepf(1.f, 3.5f, t)));
     }
     // the falling piece and its ghost
@@ -1074,14 +1074,14 @@ void KintsugiWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (int i = 0; i < 4; i++) {
-                if (gc[i][1] < Game::HIDDEN) continue;
+                if (gc[i][1] < 0) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
                 block(w.x, w.y, 1.f, col, 0.5f, 1, pieceMask(gc, i), 0.f, 0.f, -1.f, 0.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
+            if (cells[i][1] < 0) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
             // still whole: it cracks when it lands
             block(w.x, w.y, 1.f, col, 1.f, 0, pieceMask(cells, i), cells[i][0] - p.x + sx, -(float)(cells[i][1] - p.y) + sy, -2.f,

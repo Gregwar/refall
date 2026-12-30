@@ -43,7 +43,7 @@ private:
               float grain, float mat = 0.f, float glow = 0.f, float fog = 0.f);
     // A cell of the well: three thick planks laid flat (a unit block centered on c, scaled by sc, turned by q).
     void pushCell(const vec3& c, float sc, const Q& q, int type, float seed, float stack, float gap, int skipPlank = -1,
-                  float glow = 0.f);
+                  float glow = 0.f, float top = 0.f); // (top: the height a stack's cell is seen at, paler over the well's)
     vec3 cellPlankPos(int k, vec3* size, Q* q) const; // the cell's k-th plank (unit cell)
     int cellPlanks() const;
 

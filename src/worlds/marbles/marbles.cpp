@@ -457,7 +457,7 @@ void MarblesWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const Slot& s = slots_[c.y][c.x];
             const int type = std::clamp(c.type, 0, 6);
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
@@ -1502,26 +1502,26 @@ void MarblesWorld::drawBoard(const Game& g, float world) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 put(w.x, w.y, TILE_H, TILE_R, lerp(mcol(std::clamp(p.type, 0, 6)), pal_.ink, 0.25f), 0.5f, 0.f, 0.f, 0.f, 2);
             }
         }
     }
     // The stack.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const Slot& s = slots_[y][x];
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            put(p.x, p.y, TILE_H, TILE_R, mcol(std::clamp((int)c.type, 0, 6)), 1.f, s.rot, glow, mseed(c.type, s.seed), 1, 0.f, bounceOf(s), s.flare);
+            put(p.x, p.y, TILE_H, TILE_R, mcol(std::clamp((int)c.type, 0, 6)), layout::shownLit(p.y), s.rot, glow, mseed(c.type, s.seed), 1, 0.f, bounceOf(s), s.flare);
             if (dropK_ > 0.01f) putFx(p.x, p.y + bounceOf(s), TILE_R * 2.4f, 0.f, multiGlow(mseed(c.type, s.seed)), 0.32f * dropK_ / 0.9f, 0);
         }
     // Blocks breaking (the marble cut out of them, then gone), or waiting for their turn at game over.
     for (const Pop& p : pops_) {
         if (p.t < p.delay) {
-            put(p.x, p.y, TILE_H, TILE_R, mcol(p.type), 1.f, p.rot, glow, mseed(p.type, p.seed), 1);
+            put(p.x, p.y, TILE_H, TILE_R, mcol(p.type), layout::shownLit(p.y), p.rot, glow, mseed(p.type, p.seed), 1);
             continue;
         }
         const float k = saturate((p.t - p.delay) / CARVE);
@@ -1535,7 +1535,7 @@ void MarblesWorld::drawBoard(const Game& g, float world) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         const int type = std::clamp(p.type, 0, 6);
         for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
+            if (cells[i][1] < 0) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
             put(w.x, w.y, TILE_H, TILE_R, mcol(type), 1.f, hashf((float)nextId_, i + 10.f) * TAU, glow, mseed(type, hashf((float)nextId_, (float)i)), 1);
             if (dropK_ > 0.01f) putFx(w.x, w.y, TILE_R * 2.4f, 0.f, multiGlow(mseed(type, hashf((float)nextId_, (float)i))), 0.32f * dropK_ / 0.9f, 0);

@@ -610,7 +610,7 @@ void NeonWorld::onEvent(const GameEvent& ev, const Game& game) {
         // each row's pigment lifts off, drifts out to the skyline and paints a building in (a quad: a block)
         std::vector<int> rows;
         for (auto& c : ev.cells)
-            if (c.y >= Game::HIDDEN && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
+            if (c.y >= 0 && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
         std::sort(rows.begin(), rows.end());
         const bool quadClear = ev.count >= 4;
         std::vector<int> targets;
@@ -715,7 +715,7 @@ void NeonWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -775,26 +775,26 @@ void NeonWorld::buildBoard(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 addCell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), pieceLook(gc, nextId_, c[0], c[1], phase_), 0.f, 1.f, 1, 0.f);
             }
         }
     }
     // the stack
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return false;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            addCell(p.x, p.y, 0.5f, maskOf(x, y, same), look_[y][x], 0.f, 1.f, 0, 0.f);
+            addCell(p.x, p.y, 0.5f, maskOf(x, y, same), look_[y][x], 0.f, layout::shownLit(p.y), 0, 0.f);
         }
     // the falling piece: exactly a locked one at its place
     if (g.hasPiece() && !g.over()) {
@@ -1058,7 +1058,7 @@ void NeonWorld::render(const Frame& f, GLuint fbo) {
         if (overT_ >= 0.f)
             for (const Run& r : runs_) {
                 const float t = saturate((overT_ - r.delay) / RUN_T);
-                if (t < 1.f) addCell(r.x, r.y, 0.5f, r.mask, r.l, 0.f, 1.f, 3, t);
+                if (t < 1.f) addCell(r.x, r.y, 0.5f, r.mask, r.l, 0.f, layout::shownLit(r.y), 3, t);
             }
         buildBoard(game);
     }

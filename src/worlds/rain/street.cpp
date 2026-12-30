@@ -426,7 +426,7 @@ void RainWorld::cell(float bx, float by, float half, const vec3& c, float a, flo
 
 void RainWorld::ghost(const int c[4][2], const vec3& col) {
     for (int i = 0; i < 4; i++) {
-        if (c[i][1] < Game::HIDDEN) continue;
+        if (c[i][1] < 0) continue;
         const vec3 w = layout::cellPos((float)c[i][0], (float)c[i][1]);
         cell(w.x, w.y, 0.5f, col, 0.62f, 0.f, 0.f, true, linksOf(c, i));
         tiles_.back().e[1] = 1.f;
@@ -436,7 +436,7 @@ void RainWorld::ghost(const int c[4][2], const vec3& col) {
 void RainWorld::drawStack(const Game& g) {
     const vec3 bInk = ugl::toSrgb(bridge_.ink);
     const float bk = smoothstepf(0.f, 1.f, saturate(bridge_.amount));
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -445,7 +445,7 @@ void RainWorld::drawStack(const Game& g) {
             // (rows on their way down apart: no link between two at different heights)
             if (y > 0 && std::fabs(g.rowOffset(y) - g.rowOffset(y - 1)) > 0.02f) m &= ~(8 | 64 | 128);
             if (y + 1 < Game::H && std::fabs(g.rowOffset(y) - g.rowOffset(y + 1)) > 0.02f) m &= ~(4 | 16 | 32);
-            cell(p.x, p.y, 0.5f, lerp(pieceColor(c.type), bInk, bk), 1.f, seeds_[y][x], wet_[y][x], false, m);
+            cell(p.x, p.y, 0.5f, lerp(pieceColor(c.type), bInk, bk), layout::shown(p.y), seeds_[y][x], wet_[y][x], false, m);
         }
     if (g.hasPiece() && !g.over()) {
         int c[4][2];

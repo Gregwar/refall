@@ -283,7 +283,7 @@ void HeatWorld::updateAir(const Game& g, float dt) {
     // ---- sources: the stack's exposed faces, the falling piece, the vents, the far shapes
     const float kTop = 5.f * (0.9f + 0.5f * wm + 0.5f * wp) * live, kSide = 0.35f * kTop;
     auto filled = [&](int x, int y) { return x >= 0 && x < Game::W && y >= 0 && y < Game::H && g.cell(x, y).type >= 0; };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             if (g.cell(x, y).type < 0) continue;
             const float h = heat_[y][x];
@@ -294,7 +294,7 @@ void HeatWorld::updateAir(const Game& g, float dt) {
             if (x < Game::W - 1 && !filled(x + 1, y)) splatAir(p.x + 0.55f, p.y, 0.f, h * kSide * dt);
         }
     // the well's walls give off heat outside too, once very hot
-    for (int y = Game::HIDDEN; y < Game::H; y++) {
+    for (int y = 0; y < Game::H; y++) {
         const float wy = layout::cellPos(0.f, (float)y).y;
         splatAir(-5.3f, wy, 0.f, std::max(0.f, wallL_[y] - 0.5f) * kSide * dt);
         splatAir(5.3f, wy, 0.f, std::max(0.f, wallR_[y] - 0.5f) * kSide * dt);
@@ -612,7 +612,7 @@ void HeatWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         // the cleared cells fade out as they cool (their heat leaves with the plume)
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -673,7 +673,7 @@ void HeatWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         // the stack stays a while to cool into the room (the game has emptied its board)
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             fading_.push_back({p.x, p.y, c.x, c.y, std::clamp(c.type, 0, 6), 0, heat_[c.y][c.x], -100.f, tex_[c.y][c.x]});
         }
@@ -700,19 +700,19 @@ void HeatWorld::buildBoard(const Game& g) {
         cells_.push_back({{x, y, half, (float)mask}, {gx, gy, h, alpha}, {base, (float)kind, shrink, 0.f}, {tex.x, tex.y, 0.f, 0.f}});
     };
     // Locked cells: their heat from the heat map.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            push(p.x, p.y, 0.5f, maskOf(x, y, same), (float)x, (float)y, 0.f, 1.f, BASE[std::clamp((int)c.type, 0, 6)], 0, 0.f,
+            push(p.x, p.y, 0.5f, maskOf(x, y, same), (float)x, (float)y, 0.f, layout::shown(p.y), BASE[std::clamp((int)c.type, 0, 6)], 0, 0.f,
                  tex_[y][x]);
         }
     // Cleared cells cooling out (real time), the topped-out stack cooling into the room from the top.
@@ -721,7 +721,7 @@ void HeatWorld::buildBoard(const Game& g) {
             const float rowFrac = (Game::H - 1 - f.gy) / (float)(Game::H - Game::HIDDEN);
             const float k = smoothstepf(1.f - rowFrac * 0.75f - 0.25f, 1.f - rowFrac * 0.75f, over_ * 1.15f);
             const float base = lerpf(BASE[f.type], 0.06f, k);
-            push(f.x, f.y, 0.5f, 0, -1.f, 0.f, f.h * (1.f - k), 1.f - smoothstepf(0.6f, 1.f, k), base, 0, 0.f, f.tex);
+            push(f.x, f.y, 0.5f, 0, -1.f, 0.f, f.h * (1.f - k), (1.f - smoothstepf(0.6f, 1.f, k)) * layout::shown(f.y), base, 0, 0.f, f.tex);
             continue;
         }
         const float k = smoothstepf(0.f, 0.32f, f.t);
@@ -749,7 +749,7 @@ void HeatWorld::buildBoard(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), -1.f, 0.f, 0.f, 1.f, 0.8f, 1, 0.f, vec2{});
             }
@@ -761,7 +761,7 @@ void HeatWorld::buildBoard(const Game& g) {
             y0 = std::min(y0, c[1]);
         }
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             // (its lava as it will lock: the id it will get)
             push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), -1.f, 0.f, 1.05f, 1.f, BASE[p.type], 0, 0.f,
@@ -946,7 +946,7 @@ void HeatWorld::render(const Frame& f, GLuint fbo) {
             int col = bubbleSide_ > 0 ? rng_.irange(5, 9) : rng_.irange(0, 4);
             bubbleSide_ = -bubbleSide_;
             int top = Game::H;
-            for (int y = Game::HIDDEN; y < Game::H; y++)
+            for (int y = 0; y < Game::H; y++)
                 if (game.cell(col, y).type >= 0) { top = y; break; }
             const vec3 p = layout::cellPos((float)col, (float)top);
             splatAir(p.x, p.y + 0.4f, 0.55f, kick * 0.5f);

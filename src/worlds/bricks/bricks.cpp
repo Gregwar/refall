@@ -846,7 +846,7 @@ void BricksWorld::onEvent(const GameEvent& ev, const Game& game) {
         };
         const bool quadClear = ev.count >= 4;
         int rowK = -1;
-        for (int y = Game::H - 1; y >= Game::HIDDEN; y--) {
+        for (int y = Game::H - 1; y >= 0; y--) {
             if (!rows[y]) continue;
             rowK++;
             // the row's runs of one piece: 1 x N bricks
@@ -952,7 +952,7 @@ void BricksWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             Debris d;
             d.p = layout::cellPos((float)c.x, (float)c.y) + vec3(0.f, 0.f, -0.5f);
             d.v = vec3(rng_.range(-1.6f, 1.6f), rng_.range(1.0f, 3.5f), rng_.range(2.0f, 4.5f));
@@ -1018,7 +1018,7 @@ void BricksWorld::buildBoard(const Game& g) {
     // The stack: each piece one brick (the faces between its cells removed, bevels on its free edges), a stud on each
     // top face left open.
     auto sameAt = [&](int x, int y, int nx, int ny) {
-        if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+        if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
         if (g.cell(nx, ny).type < 0) return false;
         if (std::fabs(g.rowOffset(ny) - g.rowOffset(y)) > 0.02f) return false;
         if (std::fabs(press_[ny][nx] - press_[y][x]) > 0.02f) return false;
@@ -1033,7 +1033,7 @@ void BricksWorld::buildBoard(const Game& g) {
         return m;
     };
     unsigned char occ[Game::H][Game::W] = {};
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -1042,9 +1042,9 @@ void BricksWorld::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - off);
             const float z = press_[y][x];
             const int m = maskOf(x, y, sameAt);
-            const vec3 col = pieceColor(c.type);
+            const vec3 col = layout::over(pieceColor(c.type), p.y);
             pushBox(vec3(p.x, p.y, -0.5f + z), vec3(1.f, 1.f, 1.f), col, id, m, 0.f, 1.f, 0.f, bev);
-            const bool open = y == Game::HIDDEN || g.cell(x, y - 1).type < 0 || std::fabs(g.rowOffset(y - 1) - off) > 0.05f;
+            const bool open = y == 0 || g.cell(x, y - 1).type < 0 || std::fabs(g.rowOffset(y - 1) - off) > 0.05f;
             if (open) pushStud(vec3(p.x, p.y + 0.5f, -0.5f + z), 0.3f, 0.17f, col, id, 1.f);
         }
     glBindTexture(GL_TEXTURE_2D, occTex_);
@@ -1066,7 +1066,7 @@ void BricksWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - pc.x, dy = g.pieceVisualY() - pc.y;
         const vec3 col = pieceColor(pc.type);
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             pushBox(vec3(w.x, w.y, -0.5f + HOLD_Z), vec3(1.f, 1.f, 1.f), col, id, maskOf(c[0], c[1], inPiece), 0.f, 1.f, 0.f, bev);
             if (!inPiece(0, 0, c[0], c[1] - 1)) pushStud(vec3(w.x, w.y + 0.5f, -0.5f + HOLD_Z), 0.3f, 0.17f, col, id, 1.f);
@@ -1079,7 +1079,7 @@ void BricksWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             auto inG = [&](int x, int y) {
-                if (y < Game::HIDDEN) return false; // (the hidden rows: not drawn)
+                if (y < 0) return false; // (the hidden rows: not drawn)
                 for (auto& c : gc)
                     if (c[0] == x && c[1] == y) return true;
                 return false;

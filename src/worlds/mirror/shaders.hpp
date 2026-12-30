@@ -602,6 +602,8 @@ void main() {
         if (vLocal.z < 0.85) outA = 0.0;   // (its front face alone)
     }
     col = mix(col, uInk * (0.6 + 0.4 * bevel), uBridge);
+    // (the stack over the well's top: fainter; it is drawn with no blending, the room shows through it here)
+    if (kind < 0.5) { col = mix(texture(uScene, gl_FragCoord.xy / uRes).rgb, col, alpha); alpha = 1.0; }
     frag = vec4(col, outA * alpha);
 }
 )";

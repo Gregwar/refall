@@ -18,6 +18,16 @@ constexpr float BOARD_W = 10.f, BOARD_H = 20.f;
 inline vec3 cellPos(float x, float y) {
     return {x - (BOARD_W - 1) * 0.5f, (float)(Game::H - 1) - y - (BOARD_H - 1) * 0.5f, 0.f};
 }
+// Game::shown() at a height of board space: how much of a cell is drawn there (fainter over the well's top); where a cell
+// can't be half there (a solid one), `over` makes it paler instead, toward `ground` (by default a pale grey of its own light).
+inline float shown(float y) { return Game::shown((float)(Game::H - 1) - (BOARD_H - 1) * 0.5f - y); }
+// (`shownLit`: the same to the eye in a dark world that blends in light)
+inline float shownLit(float y) { const float k = shown(y); return k * k; }
+inline vec3 over(const vec3& c, float y, const vec3& ground) {
+    const float k = shown(y);
+    return k < 1.f ? lerp(ground, c, k) : c;
+}
+inline vec3 over(const vec3& c, float y) { return over(c, y, vec3(dot(c, vec3(0.3f, 0.5f, 0.2f)) * 0.5f + 0.35f)); }
 
 // Anchors (board space, z = 0). Two sets: the wide one (a landscape screen) and a compact one for a narrow
 // screen (a phone held upright: aspect under COMPACT_ASPECT), the HUD columns narrower and nearer the well, the

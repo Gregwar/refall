@@ -285,7 +285,7 @@ void SkyOceanWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || !in(c.x, c.y)) continue;
+            if (c.y < 0 || !in(c.x, c.y)) continue;
             const Tag t = tags_[c.y][c.x];
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int m = maskOf(c.x, c.y, [&](int x, int y) { return in(x, y) && rows[y] && t.id && tags_[y][x].id == t.id; });
@@ -305,7 +305,7 @@ void SkyOceanWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         overCells_.clear();
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || !in(c.x, c.y)) continue;
+            if (c.y < 0 || !in(c.x, c.y)) continue;
             const Tag t = tags_[c.y][c.x];
             const int m = maskOf(c.x, c.y, [&](int x, int y) { return in(x, y) && t.id && tags_[y][x].id == t.id; });
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
@@ -327,24 +327,24 @@ void SkyOceanWorld::cell(float x, float y, float half, int mask, int type, float
 }
 
 void SkyOceanWorld::buildBoard(const Game& g) {
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             const Tag t = tags_[y][x];
             const int m = maskOf(x, y, [&](int nx, int ny) {
-                return nx >= 0 && nx < Game::W && ny >= Game::HIDDEN && ny < Game::H && std::fabs(g.rowOffset(ny) - off) < 0.02f &&
+                return nx >= 0 && nx < Game::W && ny >= 0 && ny < Game::H && std::fabs(g.rowOffset(ny) - off) < 0.02f &&
                        t.id && tags_[ny][nx].id == t.id;
             });
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, m, c.type, 1.f, 0, 0.f, 0.f, t);
+            cell(p.x, p.y, 0.5f, m, c.type, layout::shownLit(p.y), 0, 0.f, 0.f, t);
         }
     // game over: the stack's color drains from the top down
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float row = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
-            cell(o.x, o.y, 0.5f, o.mask, o.type, 1.f - 0.5f * smoothstepf(0.7f, 1.f, over_), 0, 0.f,
+            cell(o.x, o.y, 0.5f, o.mask, o.type, (1.f - 0.5f * smoothstepf(0.7f, 1.f, over_)) * layout::shownLit(o.y), 0, 0.f,
                  smoothstepf(row * 0.6f, row * 0.6f + 0.3f, over_), o.tag);
         }
     for (const Fading& f : fading_) cell(f.x, f.y, 0.5f, f.mask, f.type, 1.f, 0, saturate(f.t / CLEAR_T) + 1e-3f, 0.f, f.tag);

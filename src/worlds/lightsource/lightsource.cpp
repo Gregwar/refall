@@ -318,7 +318,7 @@ void LightsourceWorld::showRows(const Game& g) {
 // The stack's pieces and, in a drop, how much each one shines.
 void LightsourceWorld::buildPieces(const Game& g, float dropK) {
     pieces_.clear();
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int id = shownId(x, y);
             if (id <= 0 || shownType(g, x, y) < 0) continue;
@@ -617,7 +617,7 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
         return best;
     };
     const float albK = 0.85f;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int type = shownType(g, x, y);
             if (type < 0) continue;
@@ -673,9 +673,9 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
             }
             // a gone cell stays under its burning one until that covers it; a piece cut by the clear gets its new edge softly
             const float over = smoothstepf(0.f, RISE, goneT_ - (gone ? burnDelay(x) : 0.f));
-            const float alpha = gone ? 1.f - smoothstepf(0.5f, 1.f, over) : 1.f;
+            const float top = layout::shownLit(p.y), alpha = gone ? (1.f - smoothstepf(0.5f, 1.f, over)) * top : top;
             block(v2(p.x, p.y), 1.f, pieceCol(type) * albK, 0.f, em, conn & ~cut, alpha, 0.f, 0.f, hot);
-            if (cut) block(v2(p.x, p.y), 1.f, pieceCol(type) * albK, 0.f, em, conn, 1.f - over, 0.f, 0.f, hot);
+            if (cut) block(v2(p.x, p.y), 1.f, pieceCol(type) * albK, 0.f, em, conn, (1.f - over) * top, 0.f, 0.f, hot);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -692,7 +692,7 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (int i = 0; i < 4; i++) {
-                if (gc[i][1] < Game::HIDDEN) continue;
+                if (gc[i][1] < 0) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
                 block(v2(w.x, w.y), 1.f, ghostCol, 1.f, vec3(0.f), connOf(gc, i), 1.f);
             }
@@ -700,7 +700,7 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         const vec3 lc = emitOf(p.type) * lerpf(0.35f, 1.f, smoothstepf(0.f, 1.f, pieceOn_));
         for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
+            if (cells[i][1] < 0) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
             block(v2(w.x, w.y), 1.f, pieceCol(p.type) * albK, 0.f, lc * (EMIT * FACE), connOf(cells, i), 1.f, 0.f, 0.f, 0.6f);
         }
@@ -708,7 +708,7 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
     // the burning cells of a cleared row (or of the game over)
     for (const Burn& b : burns_) {
         if (b.delay > 0.f) {
-            if (b.over) block(b.p, 1.f, pieceCol(b.type) * albK, 0.f, vec3(0.f), 0, 1.f);
+            if (b.over) block(b.p, 1.f, pieceCol(b.type) * albK, 0.f, vec3(0.f), 0, layout::shownLit(b.p.y));
             continue;
         }
         const float u = b.progress();
@@ -716,7 +716,7 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
         if (b.over) {
             // the light goes out: the block fades into the dark
             const float fl = 1.f - smoothstepf(0.f, 1.f, u);
-            block(b.p, 1.f, pieceCol(b.type) * albK * (1.f - u), 0.f, lc * (EMIT * 0.7f * fl * (1.f - u)), 0, 1.f - smoothstepf(0.6f, 1.f, u));
+            block(b.p, 1.f, pieceCol(b.type) * albK * (1.f - u), 0.f, lc * (EMIT * 0.7f * fl * (1.f - u)), 0, (1.f - smoothstepf(0.6f, 1.f, u)) * layout::shownLit(b.p.y));
             continue;
         }
         block(b.p, 1.f, vec3(0.f), 3.f, lc * (EMIT * 1.9f * b.power), 0, b.rise(), b.seed, u, 0.35f);
@@ -1275,7 +1275,7 @@ void LightsourceWorld::stepSky(const Frame& f, float dt) {
     bassSlow_ = approach(bassSlow_, saturate(0.5f * (f.music.bandsFast[0] + f.music.bandsFast[1])), 2.f, dt);
     float n[2] = {0.f, 0.f};
     vec3 s[2] = {vec3(0.f), vec3(0.f)};
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
             if (t < 0) continue;

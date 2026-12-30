@@ -487,9 +487,9 @@ void PlanksWorld::push(const vec3& c, const vec3& size, const Q& q, const vec3& 
 }
 
 void PlanksWorld::pushCell(const vec3& c, float sc, const Q& q, int type, float seed, float stack, float gap,
-                              int skipPlank, float glow) {
+                              int skipPlank, float glow, float top) {
     const VariantDef& V = VARIANTS[variant_];
-    const vec3 tint = pieceTint(type);
+    const vec3 tint = layout::over(pieceTint(type), top);
     const int n = cellPlanks();
     for (int k = 0; k < n; k++) {
         if (k == skipPlank) continue;
@@ -615,7 +615,7 @@ void PlanksWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             Fall f;
             f.p = layout::cellPos((float)c.x, (float)c.y) + vec3(0.f, 0.f, -0.5f);
             f.v = vec3(0.f, 0.f, 0.f);
@@ -1010,7 +1010,7 @@ void PlanksWorld::buildBoard(const Game& g) {
     }
 
     // the stack
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -1018,7 +1018,7 @@ void PlanksWorld::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - off) + vec3(0.f, 0.f, -0.5f + press_[y][x]);
             const float st = settle_[y][x];
             const float gap = st < 0.25f ? 0.0035f * (1.f - easeOutBack(saturate(st / 0.25f), 2.2f)) : 0.f;
-            pushCell(p, 1.f, id, c.type, seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, 1.f, gap);
+            pushCell(p, 1.f, id, c.type, seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, 1.f, gap, -1, 0.f, p.y);
         }
     // the cleared rows: the cells tipping back into the board (their middle plank already gone)
     for (const ClearCell& cc : clearing_) {
@@ -1048,7 +1048,7 @@ void PlanksWorld::buildBoard(const Game& g) {
         for (auto& c : cells) { minx = std::min(minx, c[0]); miny = std::min(miny, c[1]); }
         const float dx = g.pieceVisualX() - pc.x, dy = g.pieceVisualY() - pc.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy) + vec3(0.f, 0.f, -0.5f + HOLD_Z);
             const float seed = 0.001f + hashf((uint32_t)(lockCount_ * 7717 + (c[0] - minx) * 31 + (c[1] - miny) * 131));
             pushCell(w, 1.f, id, pc.type, seed, 1.f, 0.0035f);
@@ -1086,7 +1086,7 @@ void PlanksWorld::buildBoard(const Game& g) {
                 }
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const int cx = c[0], cy = c[1];
                 const vec3 w = layout::cellPos((float)cx, (float)cy);
                 const float l = w.x - 0.5f + in, r = w.x + 0.5f - in, t = w.y + 0.5f - in, b = w.y - 0.5f + in;

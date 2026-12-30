@@ -198,7 +198,7 @@ void VectorWorld::cell(const vec3& c, float size, int mask, int type, float in, 
 
 void VectorWorld::shape(const int q[4][2], const vec3& org, float size, int type, float in, float hot) {
     for (int i = 0; i < 4; i++) {
-        if (org.y - q[i][1] * size > 10.45f && size >= 1.f) continue; // still above the well
+        if (org.y - q[i][1] * size > 12.f && size >= 1.f) continue; // still above the picture
         int m = 0;
         for (int j = 0; j < 4; j++)
             for (int d = 0; d < 8; d++)
@@ -232,20 +232,21 @@ void VectorWorld::board(const Game& g) {
         for (int x = 1; x < 10; x++)
             beam(vec3(-5.f + x, WELL_BOT, -WELL_DEPTH), vec3(-5.f + x, WELL_BOT + 0.18f, -WELL_DEPTH), bk * 0.8f, bk * 0.8f, 1.f, 0, 0, 1);
     }
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             int m = 0;
             for (int d = 0; d < 8; d++) {
                 const int nx = x + NX[d], ny = y + NY[d];
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) continue;
                 if (std::fabs(g.rowOffset(ny) - g.rowOffset(y)) > 0.01f) continue; // rows still coming down
                 if (g.cell(nx, ny).type >= 0 && g.samePiece(x, y, nx, ny)) m |= 1 << d;
             }
             const float age = (1.f - c.flash) * Game::LOCK_FX_SECONDS;
             const float hot = std::exp(-age / 0.13f) * (c.dropped ? 0.5f : 0.3f);
-            cell(layout::cellPos((float)x, y - g.rowOffset(y)), 1.f, m, c.type, 0.92f * gain, hot * gain);
+            const vec3 at = layout::cellPos((float)x, y - g.rowOffset(y));
+            cell(at, 1.f, m, c.type, 0.92f * gain * layout::shownLit(at.y), hot * gain);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();

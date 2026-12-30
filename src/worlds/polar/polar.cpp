@@ -646,11 +646,11 @@ void PolarWorld::simulate(const Game& game, const MusicState& music, float dt, f
     }
 
     // Cold vapor: a slight wisp rising off the top faces of the pieces still freezing, thinning as they set.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const float age = freezeAge(game, x, y);
             if (age < 0.f) continue;
-            if (y > Game::HIDDEN && game.cell(x, y - 1).type >= 0) continue;
+            if (y > 0 && game.cell(x, y - 1).type >= 0) continue;
             const float k = age / FREEZE_SECONDS;
             const float rate = 1.3f * (1.f - k) * smoothstepf(0.f, 0.08f, k);
             if (rng_.uniform() > rate * wdt) continue;
@@ -731,13 +731,13 @@ void PolarWorld::buildBoard(const Game& g) {
         }
     // Which piece a locked cell belongs to (-1: none).
     auto idAt = [&](int x, int y) {
-        if (x < 0 || x >= Game::W || y < Game::HIDDEN || y >= Game::H) return -1;
+        if (x < 0 || x >= Game::W || y < 0 || y >= Game::H) return -1;
         const int t = g.cell(x, y).type;
         const IceCell& ic = ice_[y][x];
         return t >= 0 && ic.type == t ? ic.id : -1;
     };
     // Locked cells: the cells of one piece are one body of ice.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -764,29 +764,29 @@ void PolarWorld::buildBoard(const Game& g) {
             const int SX[4] = {-1, 1, 0, 0}, SY[4] = {0, 0, -1, 1};
             for (int i = 0; i < 4; i++) {
                 const int nx = x + SX[i], ny = y + SY[i];
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) continue;
                 if (g.cell(nx, ny).type < 0 || (mask >> i & 1)) continue;
                 if (SY[i] != 0 && std::fabs(g.rowOffset(ny) - g.rowOffset(y)) > 0.01f) continue;
                 const float an = freezeAge(g, nx, ny);
                 const float kn = an < 0.f ? 1.f : saturate(an / FREEZE_SECONDS);
                 fused |= (int)(std::min(kSelf, kn) * 15.f + 0.5f) << (4 * i);
             }
-            tile(p.x, p.y, 0.5f, 0.5f, cur_.piece[c.type], 1.f, 0, age, mask, 0.f, id >= 0 ? pieceSeed(id) : 0.f, cdx, cdy,
+            tile(p.x, p.y, 0.5f, 0.5f, cur_.piece[c.type], layout::shown(p.y), 0, age, mask, 0.f, id >= 0 ? pieceSeed(id) : 0.f, cdx, cdy,
                  (float)fused);
             // icicles hang from a free bottom face (the well's floor too)
             const float iseed = id >= 0 ? pieceSeed(id) : 0.f;
             if (y + 1 >= Game::H || g.cell(x, y + 1).type < 0)
-                tile(p.x, p.y - 0.78f, 0.5f, 0.32f, cur_.piece[c.type], 1.f, 6, age, 0, 0.f, iseed, p.y - 0.5f + 0.035f);
+                tile(p.x, p.y - 0.78f, 0.5f, 0.32f, cur_.piece[c.type], layout::shown(p.y), 6, age, 0, 0.f, iseed, p.y - 0.5f + 0.035f);
         }
     // Cleared cells turning to snow; a topped-out stack freezing white, then crumbling.
     for (const Dying& d : dying_) {
         const float t = d.t - d.delay;
         if (d.over) {
             const float frost = smoothstepf(0.f, 0.7f, t);
-            if (!d.crumbled) tile(d.x, d.y, 0.5f, 0.5f, cur_.piece[d.type], 1.f, 0, -1.f, d.mask, frost, d.pseed, d.cdx, d.cdy);
+            if (!d.crumbled) tile(d.x, d.y, 0.5f, 0.5f, cur_.piece[d.type], layout::shown(d.y), 0, -1.f, d.mask, frost, d.pseed, d.cdx, d.cdy);
             else {
                 const float k = 0.3f + saturate((t - 1.3f - d.seed * 0.5f) / 0.5f) * 0.7f;
-                tile(d.x, d.y, 0.5f, 0.5f, cur_.piece[d.type], 1.f, 2, -1.f, packContact(d.mask, d.cdx, d.cdy), 0.f, 1.f, k,
+                tile(d.x, d.y, 0.5f, 0.5f, cur_.piece[d.type], layout::shown(d.y), 2, -1.f, packContact(d.mask, d.cdx, d.cdy), 0.f, 1.f, k,
                      d.seed * 7.f, d.pseed);
             }
             continue;
@@ -817,14 +817,14 @@ void PolarWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (int i = 0; i < 4; i++) {
-                if (gc[i][1] < Game::HIDDEN) continue;
+                if (gc[i][1] < 0) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
                 tile(w.x, w.y, 0.5f, 0.5f, col, 0.8f, 1, -1.f, maskIn(gc, i));
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
+            if (cells[i][1] < 0) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
             tile(w.x, w.y, 0.5f, 0.5f, col, 1.f, 3, -1.f, maskIn(cells, i));
         }

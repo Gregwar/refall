@@ -363,7 +363,7 @@ void BauhausWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         // each cleared row closes into discs sliding out to a random side; it leaves no mark on the poster
-        for (int y = Game::HIDDEN; y < Game::H; y++) {
+        for (int y = 0; y < Game::H; y++) {
             if (!rows[y]) continue;
             Wipe w;
             w.y = layout::cellPos(0.f, (float)y).y;
@@ -395,7 +395,7 @@ void BauhausWorld::onEvent(const GameEvent& ev, const Game& game) {
     case GameEvent::TopOut:
         overT_ = 0.f;
         // the stack slides out row by row from the top
-        for (int y = Game::HIDDEN; y < Game::H; y++) {
+        for (int y = 0; y < Game::H; y++) {
             Wipe w;
             bool any = false;
             w.y = layout::cellPos(0.f, (float)y).y;
@@ -410,7 +410,7 @@ void BauhausWorld::onEvent(const GameEvent& ev, const Game& game) {
             for (int x = 0; x < Game::W; x++) {
                 const int id = ids_[y][x];
                 auto same = [&](int nx, int ny) {
-                    return id && nx >= 0 && nx < Game::W && ny >= Game::HIDDEN && ny < Game::H && ids_[ny][nx] == id;
+                    return id && nx >= 0 && nx < Game::W && ny >= 0 && ny < Game::H && ids_[ny][nx] == id;
                 };
                 const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
                 int m = 0;
@@ -878,7 +878,7 @@ void BauhausWorld::drawBoard(const Game& g) {
             const float th = std::max(1.f, std::round(height_ / 1080.f * 2.f));
             const vec3 c = tone(lerp(ground_, ink_, 0.5f));
             for (auto& cc : gc) {
-                if (cc[1] < Game::HIDDEN) continue;
+                if (cc[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)cc[0], (float)cc[1]);
                 const vec2 p0 = px(w.x - 0.5f + GAP, w.y + 0.5f - GAP), p1 = px(w.x + 0.5f - GAP, w.y - 0.5f + GAP);
                 const float L = std::round(p0.x), T = std::round(p0.y), R = std::round(p1.x), B = std::round(p1.y);
@@ -891,19 +891,19 @@ void BauhausWorld::drawBoard(const Game& g) {
     }
 
     // locked pieces
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return false;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            drawCell(p.x, p.y, 0.5f, mask8(x, y, same), tone(pieceColor(c.type)), 1.f);
+            drawCell(p.x, p.y, 0.5f, mask8(x, y, same), tone(pieceColor(c.type)), layout::shown(p.y));
         }
 
     // cleared rows: the cells round into discs and slide out sideways, clipped at the well's edges
@@ -915,7 +915,7 @@ void BauhausWorld::drawBoard(const Game& g) {
                 for (int x = 0; x < Game::W; x++) {
                     if (w.type[x] < 0) continue;
                     const vec3 p = layout::cellPos((float)x, 0.f);
-                    drawCell(p.x, w.y, 0.5f, w.mask[x], tone(pieceColor(w.type[x])), 1.f);
+                    drawCell(p.x, w.y, 0.5f, w.mask[x], tone(pieceColor(w.type[x])), layout::shown(w.y));
                 }
                 continue;
             }

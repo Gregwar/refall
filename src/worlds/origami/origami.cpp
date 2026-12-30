@@ -518,7 +518,7 @@ void OrigamiWorld::buildBoard(const Game& g) {
             const vec3 col = paper(gp.type), well = lin(D.well);
             const vec3 line = mixs(col, vec3(1.f), 0.45f), fill = lerp(well, col, 0.13f);
             for (auto& q : c) {
-                if (q[1] < Game::HIDDEN) continue;
+                if (q[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)q[0], (float)q[1]);
                 flat(board_, w.x - 0.5f, w.y - 0.5f, w.x + 0.5f, w.y + 0.5f, FLOOR + 0.02f, fill, LINE);
                 const int m = maskIn(c, q[0], q[1]);
@@ -534,24 +534,24 @@ void OrigamiWorld::buildBoard(const Game& g) {
             }
         }
     }
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int a, int b) {
-                return a >= 0 && a < Game::W && b >= Game::HIDDEN && b < Game::H && std::fabs(g.rowOffset(b) - off) < 0.02f && g.samePiece(x, y, a, b);
+                return a >= 0 && a < Game::W && b >= 0 && b < Game::H && std::fabs(g.rowOffset(b) - off) < 0.02f && g.samePiece(x, y, a, b);
             };
             const vec3 p = layout::cellPos((float)x, y - off);
             const int m = (same(x - 1, y) ? 1 : 0) | (same(x + 1, y) ? 2 : 0) | (same(x, y + 1) ? 4 : 0) | (same(x, y - 1) ? 8 : 0);
-            cell(p.x, p.y, REST, 1.f, m, c.type == O, paper(c.type));
+            cell(p.x, p.y, REST, 1.f, m, c.type == O, layout::over(paper(c.type), p.y));
         }
     // game over: the cells fold away toward their lower edge, the paper's back turning up
     for (const Folding& u : folding_) {
         const float k = saturate((u.t - u.delay) / 0.42f);
         if (k >= 1.f) continue;
         const size_t at = board_.size();
-        cell(u.x, u.y, REST, 1.f, u.mask, u.square, mixs(paper(u.type), lin(D.core), 0.7f * ease(0.2f, 1.f, k)));
+        cell(u.x, u.y, REST, 1.f, u.mask, u.square, mixs(layout::over(paper(u.type), u.y), lin(D.core), 0.7f * ease(0.2f, 1.f, k)));
         const float a = 0.5f * PI * ease(0.f, 1.f, k), ca = std::cos(a), sa = std::sin(a), y0 = u.y - 0.5f, z0 = REST - 0.3f;
         for (size_t i = at; i < board_.size(); i++) {
             Vtx& v = board_[i];
@@ -568,7 +568,7 @@ void OrigamiWorld::buildBoard(const Game& g) {
         g.pieceCells(p, c);
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& q : c) {
-            if (q[1] < Game::HIDDEN - 1) continue;
+            if (q[1] < 0) continue;
             const vec3 w = layout::cellPos(q[0] + dx, q[1] + dy);
             cell(w.x, w.y, lerpf(-0.02f, REST, g.lockProgress() * 0.5f), 1.f, maskIn(c, q[0], q[1]), p.type == O, paper(p.type));
         }
@@ -1048,13 +1048,13 @@ void OrigamiWorld::onEvent(const GameEvent& ev, const Game& game) {
         // each row becomes a crane of its commonest paper; one of a quad's four, a large one in the accent
         int strips[Game::H][10] = {}, counts[Game::H][7] = {}, seen[Game::H] = {}, k = 0;
         for (const auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const int t = std::clamp(c.type, 0, 6);
             strips[c.y][c.x] = t;
             counts[c.y][t]++;
             seen[c.y]++;
         }
-        for (int y = Game::H - 1; y >= Game::HIDDEN; y--) {
+        for (int y = Game::H - 1; y >= 0; y--) {
             if (!seen[y]) continue;
             const int best = (int)(std::max_element(counts[y], counts[y] + 7) - counts[y]);
             addCrane(layout::cellPos(0.f, (float)y).y, strips[y], best, ev.count >= 4 && k == 1);
@@ -1067,9 +1067,9 @@ void OrigamiWorld::onEvent(const GameEvent& ev, const Game& game) {
         int type[Game::H][Game::W];
         std::memset(type, -1, sizeof(type));
         for (const auto& c : ev.cells)
-            if (c.y >= Game::HIDDEN && c.y < Game::H && c.x >= 0 && c.x < Game::W) type[c.y][c.x] = std::clamp(c.type, 0, 6);
+            if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) type[c.y][c.x] = std::clamp(c.type, 0, 6);
         (void)game;
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 if (type[y][x] < 0) continue;
                 auto same = [&](int a, int b) { return a >= 0 && a < Game::W && b >= 0 && b < Game::H && type[b][a] == type[y][x] && ids_[b][a] == ids_[y][x]; };

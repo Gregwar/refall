@@ -320,7 +320,7 @@ void LimboWorld::onEvent(const GameEvent& ev, const Game&) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -363,7 +363,7 @@ void LimboWorld::onEvent(const GameEvent& ev, const Game&) {
         overT_ = 0.f;
         // the stack dissolves into the fog from the top down
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -407,7 +407,7 @@ void LimboWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(ghost_, w.x, w.y, 0.5f, maskOf(c[0], c[1], [&](int x, int y) { return among(gc, x, y); }), 1.f, 1.f, 0.f, 0.f);
             }
@@ -417,22 +417,22 @@ void LimboWorld::buildBoard(const Game& g) {
     // rows sliding down over them cover them.
     for (const Fading& l : fading_) {
         const float k = l.t < l.delay ? 0.f : smoothstepf(0.f, l.delay > 0.f ? 0.9f : 0.38f, l.t - l.delay);
-        cell(cells_, l.x, l.y + 0.25f * k * k, 0.5f, l.mask, 1.f, 0.f, std::max(k, 0.001f), l.seed);
+        cell(cells_, l.x, l.y + 0.25f * k * k, 0.5f, l.mask, layout::shown(l.y), 0.f, std::max(k, 0.001f), l.seed);
     }
     // Locked pieces.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(cells_, p.x, p.y, 0.5f, maskOf(x, y, same), 1.f, 0.f, 0.f, 0.f);
+            cell(cells_, p.x, p.y, 0.5f, maskOf(x, y, same), layout::shown(p.y), 0.f, 0.f, 0.f);
         }
     // The falling piece: the same silhouette.
     if (g.hasPiece() && !g.over()) {
@@ -441,7 +441,7 @@ void LimboWorld::buildBoard(const Game& g) {
         g.pieceCells(p, pc);
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : pc) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(cells_, w.x, w.y, 0.5f, maskOf(c[0], c[1], [&](int x, int y) { return among(pc, x, y); }), 1.f, 0.f, 0.f, 0.f);
         }

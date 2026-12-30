@@ -539,7 +539,7 @@ void BrutalistWorld::onEvent(const GameEvent& ev, const Game& game) {
         clearT_ = 0.f;
         queued_ += (int)rows.size();
         for (auto& c : ev.cells) {
-            if (c.x < 0 || c.x >= Game::W || c.y < Game::HIDDEN) continue;
+            if (c.x < 0 || c.x >= Game::W || c.y < 0) continue;
             Flight fl;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             fl.p0 = fl.cur = vec3(p.x, p.y, -CELL_D);
@@ -580,7 +580,7 @@ void BrutalistWorld::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             Flight fl;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             fl.p0 = fl.cur = vec3(p.x, p.y, -CELL_D);
@@ -604,12 +604,13 @@ void BrutalistWorld::onEvent(const GameEvent& ev, const Game& game) {
 
 void BrutalistWorld::buildBoard(const Game& g) {
     // a block: its box reaches its neighbors of the same piece (one cast), else stops short of them (the joint)
-    auto cell = [&](const vec3& c, float half, int type, float seed, int join) {
+    // (top: the height a block of the stack is seen at, paler over the well's)
+    auto cell = [&](const vec3& c, float half, int type, float seed, int join, float top = 0.f) {
         const float gap = half * (0.5f / CELL_H - 1.f);
         const float l = half + ((join & 1) ? gap : 0.f), rr = half + ((join & 2) ? gap : 0.f);
         const float u = half + ((join & 4) ? gap : 0.f), d = half + ((join & 8) ? gap : 0.f);
         const float dz = CELL_D * half / CELL_H;
-        box(cells_, vec3(c.x + (rr - l) * 0.5f, c.y + (u - d) * 0.5f, c.z - dz), vec3((l + rr) * 0.5f, (u + d) * 0.5f, dz), pieceColor(type), M_BLOCK,
+        box(cells_, vec3(c.x + (rr - l) * 0.5f, c.y + (u - d) * 0.5f, c.z - dz), vec3((l + rr) * 0.5f, (u + d) * 0.5f, dz), layout::over(pieceColor(type), top), M_BLOCK,
             (float)join, 0.f, (float)type, seed);
     };
     // a stack not seen built (a change of world): the pieces the game knows, each one cast
@@ -627,18 +628,18 @@ void BrutalistWorld::buildBoard(const Game& g) {
                     }
         }
     // the stack
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const int id = pid_[y][x];
             auto same = [&](int xx, int yy) {
-                if (xx < 0 || xx >= Game::W || yy < Game::HIDDEN || yy >= Game::H) return false;
+                if (xx < 0 || xx >= Game::W || yy < 0 || yy >= Game::H) return false;
                 return id != 0 && pid_[yy][xx] == id && g.cell(xx, yy).type == c.type && g.rowOffset(yy) == g.rowOffset(y);
             };
             const int join = (same(x - 1, y) ? 1 : 0) | (same(x + 1, y) ? 2 : 0) | (same(x, y - 1) ? 4 : 0) | (same(x, y + 1) ? 8 : 0);
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(p, CELL_H, c.type, seeds_[y][x], join);
+            cell(p, CELL_H, c.type, seeds_[y][x], join, p.y);
         }
     // the falling piece, one cast
     if (g.hasPiece() && !g.over()) {
@@ -671,7 +672,7 @@ void BrutalistWorld::buildBoard(const Game& g) {
             const vec3 col = lerp(pieceColor(p.type), vec3(1.f), 0.4f);
             const float wpx = std::max(1.f, 1.4f * height_ / 1080.f);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 const float h = 0.47f, z = 0.01f;
                 if (!gh(c[0], c[1] - 1)) line(cellLines_, vec3(w.x - h, w.y + h, z), vec3(w.x + h, w.y + h, z), wpx, col, 0.55f);

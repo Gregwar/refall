@@ -726,7 +726,7 @@ void LanternsWorld::onEvent(const GameEvent& ev, const Game& game) {
         // the well to the nearer side (each half as one block, in the 0.3 s the row stays empty), then floats down
         // beside the well onto the water behind it as a lantern, and drifts to its place on the lake.
         int rowK = -1;
-        for (int y = Game::H - 1; y >= Game::HIDDEN; y--) {
+        for (int y = Game::H - 1; y >= 0; y--) {
             if (!rows[y]) continue;
             rowK++;
             struct Run { int x0, x1, type; };
@@ -812,7 +812,7 @@ void LanternsWorld::onEvent(const GameEvent& ev, const Game& game) {
             return false;
         };
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             int m = 0;
@@ -882,7 +882,7 @@ void LanternsWorld::buildBoard(const Game& g) {
     // the candles' centers of the stack's pieces
     struct Ctr { int id; float sx, sy; int n; };
     std::vector<Ctr> ctr;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int id = ids_[y][x];
             if (!id || g.cell(x, y).type < 0) continue;
@@ -901,7 +901,7 @@ void LanternsWorld::buildBoard(const Game& g) {
     // The stack at game over, its candles going out.
     if (overT_ >= 0.f)
         for (const OverCell& o : overCells_)
-            push(stack_, o.x, o.y, 1.f, o.mask, tint(o.type), 1.f, 0, light * litOf(o.row), o.seed, o.cx, o.cy, o.r, o.flame);
+            push(stack_, o.x, o.y, 1.f, o.mask, tint(o.type), 1.f, 0, light * litOf(o.row) * layout::shownLit(o.y), o.seed, o.cx, o.cy, o.r, o.flame);
     // The ghost.
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -916,7 +916,7 @@ void LanternsWorld::buildBoard(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 push(ghost_, w.x, w.y, 1.f, maskOf(c[0], c[1], inGhost), tint(p.type), 0.8f, 1, 1.f, 0.f, w.x, w.y, 1.f, 0.f);
             }
@@ -924,13 +924,13 @@ void LanternsWorld::buildBoard(const Game& g) {
     }
     // The stack.
     if (!(overT_ >= 0.f && !overCells_.empty()))
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0) continue;
                 const float off = g.rowOffset(y);
                 auto same = [&](int nx, int ny) {
-                    if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                    if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                     if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                     if (g.cell(nx, ny).type != c.type) return false; // (stale ids never merge two papers)
                     if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
@@ -940,7 +940,7 @@ void LanternsWorld::buildBoard(const Game& g) {
                 float cx = p.x, cy = p.y, r = 0.9f;
                 for (const Ctr& q : ctr)
                     if (q.id == ids_[y][x]) { cx = q.sx / q.n; cy = q.sy / q.n; r = 0.75f + 0.18f * q.n; break; }
-                const float l = light * (1.f + flare_[y][x]) * litOf(y);
+                const float l = light * (1.f + flare_[y][x]) * litOf(y) * layout::shownLit(p.y); // (over the well's top: its flame low)
                 push(stack_, p.x, p.y, 1.f, maskOf(x, y, same), tint(c.type), 1.f, 0, l, (float)(ids_[y][x] % 97), cx, cy, r,
                      flame_[y][x]);
             }
@@ -964,7 +964,7 @@ void LanternsWorld::buildBoard(const Game& g) {
         // (its flames: the ones it keeps once locked, under the id it will take)
         for (int i = 0; i < 4; i++) {
             const int* c = cells[i];
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             push(stack_, w.x, w.y, 1.f, maskOf(c[0], c[1], inPiece), tint(p.type), 1.f, 0, light * 1.05f, 7.f, cx, cy, 1.5f,
                  flameOf(nextId_, i));
@@ -1175,7 +1175,7 @@ void LanternsWorld::render(const Frame& f, GLuint fbo) {
         for (Lantern& L : lanterns_)
             if (rng_.chance(0.2f)) L.flick = std::max(L.flick, 0.6f * kick);
         int n = 0, pick = -1;
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++)
                 if (ids_[y][x] && rng_.irange(0, n++) == 0) pick = ids_[y][x];
         if (pick >= 0)

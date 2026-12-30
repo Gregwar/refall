@@ -401,14 +401,14 @@ void MirrorWorld::buildCubes(const Game& g) {
         board[j][x][3] = (unsigned char)a;
     };
     if (!bare_) {
-        for (int y = Game::HIDDEN; y < Game::H; y++)
+        for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0) continue;
                 const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
                 float frost = 0.f;
                 if (overT_ >= 0.f) frost = saturate((overT_ - (y - overTop_) * 0.06f) / 0.5f);
-                cube(world_, vec3(p.x, p.y, CUBE_Z), CUBE_HALF, QID, tintOf(c.type), 0.f, 1.f, 0.f, frost);
+                cube(world_, vec3(p.x, p.y, CUBE_Z), CUBE_HALF, QID, tintOf(c.type), 0.f, layout::shownLit(p.y), 0.f, frost);
                 // (the lower cells light the floor most)
                 const float wgt = 1.f / (1.f + 0.25f * (p.y + 9.5f)) * (1.f - frost * 0.7f);
                 colSum[x] += tintOf(c.type) * wgt;
@@ -428,7 +428,7 @@ void MirrorWorld::buildCubes(const Game& g) {
                 int gc[4][2];
                 g.pieceCells(gp, gc);
                 for (int i = 0; i < 4; i++) {
-                    if (gc[i][1] < Game::HIDDEN) continue;
+                    if (gc[i][1] < 0) continue;
                     const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
                     cube(ui_, vec3(w.x, w.y, CUBE_Z), CUBE_HALF, QID, tint, 1.f, 1.f, 0.f, 0.f);
                 }
@@ -446,7 +446,7 @@ void MirrorWorld::buildCubes(const Game& g) {
             piece = true;
             fallTint_ = tint;
             for (int i = 0; i < 4; i++) {
-                if (cells[i][1] < Game::HIDDEN - 1) continue;
+                if (cells[i][1] < 0) continue;
                 const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
                 cube(world_, vec3(w.x, w.y, CUBE_Z), CUBE_HALF, QID, tint, 2.f, born, 0.f, 0.f);
                 mark(cells[i][0], (int)std::lround(cells[i][1] + dy), tint, 128);

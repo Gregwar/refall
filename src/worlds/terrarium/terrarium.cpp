@@ -1190,7 +1190,7 @@ void TerrariumWorld::onEvent(const GameEvent& ev, const Game& game) {
             return id > 0 && a >= 0 && a < Game::W && b >= 0 && b < Game::H && rows[b] && ids_[b][a] == id;
         };
         for (auto& cl : ev.cells) {
-            if (cl.y < Game::HIDDEN || cl.y >= Game::H || cl.x < 0 || cl.x >= Game::W) continue;
+            if (cl.y < 0 || cl.y >= Game::H || cl.x < 0 || cl.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)cl.x, (float)cl.y);
             const int id = ids_[cl.y][cl.x];
             const int m = neighbourMask(cl.x, cl.y, [&](int a, int b) { return clearing(a, b, id); });
@@ -1232,12 +1232,12 @@ void TerrariumWorld::onEvent(const GameEvent& ev, const Game& game) {
         // the glass is broken); once the lab is overgrown, a puff of pollen from what grows in view
         if (linesB_ > 27.f) {
             int n = 0;
-            for (int y = 0; y < Game::H; y++) n += rows[y] && y >= Game::HIDDEN ? 1 : 0;
+            for (int y = 0; y < Game::H; y++) n += rows[y] ? 1 : 0;
             sporeBurst(6 * n, 0.9f);
             break;
         }
         for (int y = 0; y < Game::H; y++) {
-            if (!rows[y] || y < Game::HIDDEN) continue;
+            if (!rows[y]) continue;
             const int n = 2;
             for (int k = 0; k < n; k++) {
                 const vec3 cp = layout::cellPos(rng_.range(0.f, 9.f), (float)y);
@@ -1256,7 +1256,7 @@ void TerrariumWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         overCells_.clear();
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.x < 0 || c.x >= Game::W || c.y >= Game::H) continue;
+            if (c.y < 0 || c.x < 0 || c.x >= Game::W || c.y >= Game::H) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             const int m = id > 0 ? neighbourMask(c.x, c.y, [&](int a, int b) {
@@ -1313,20 +1313,20 @@ int TerrariumWorld::gridMask(const Game& g, int x, int y) const {
 void TerrariumWorld::buildBoard(const Game& g) {
     syncCells(g);
     auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, tintOf(c.type), 1.f, 0, 0.f, pieceSeed(ids_[y][x]), gridMask(g, x, y), lx_[y][x], ly_[y][x]);
+            cell(p.x, p.y, 0.5f, tintOf(c.type), layout::shown(p.y), 0, 0.f, pieceSeed(ids_[y][x]), gridMask(g, x, y), lx_[y][x], ly_[y][x]);
         }
     // game over: the shards dull from the top down
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float rowFrac = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
             const float k = smoothstepf(rowFrac * 0.6f, rowFrac * 0.6f + 0.3f, over_);
-            cell(o.x, o.y, 0.5f, tintOf(o.type), 1.f - 0.4f * smoothstepf(0.7f, 1.f, over_), 0, 0.f, o.seed, o.mask, o.lx, o.ly);
+            cell(o.x, o.y, 0.5f, tintOf(o.type), (1.f - 0.4f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f, o.seed, o.mask, o.lx, o.ly);
             cells_.back().c[2] = k;
         }
     // the cleared cells: shrinking away together toward their shape's center
@@ -1344,7 +1344,7 @@ void TerrariumWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, 0.5f, tintOf(p.type), 0.55f * smoothstepf(0.04f, 0.22f, ghostT_), 1, 0.f, 0.f, pieceMask(gc, c[0], c[1]), 0.f, 0.f);
             }
@@ -1355,7 +1355,7 @@ void TerrariumWorld::buildBoard(const Game& g) {
         int mx, my;
         piecePlaces(cells, mx, my);
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, tintOf(p.type), 1.f, 0, 0.f, sd, pieceMask(cells, c[0], c[1]), (float)(c[0] - mx), (float)(c[1] - my));
         }

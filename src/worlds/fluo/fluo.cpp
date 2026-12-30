@@ -705,7 +705,7 @@ int FluoWorld::maskAt(const Game& g, int x, int y) const {
     const bool known = ic.type == c.type && ic.id >= 0;
     const float off = g.rowOffset(y);
     auto same = [&](int nx, int ny) {
-        if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+        if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
         const Cell& o = g.cell(nx, ny);
         if (o.type != c.type || std::fabs(g.rowOffset(ny) - off) > 0.01f) return false;
         const PCell& oc = cells_[ny][nx];
@@ -723,7 +723,7 @@ int FluoWorld::maskAt(const Game& g, int x, int y) const {
 // Cells this world did not see lock (a stack inherited from another world): grouped into pieces of up to
 // four connected cells of the same type.
 void FluoWorld::adoptUnknown(const Game& g) {
-    for (int y = Game::H - 1; y >= Game::HIDDEN; y--)
+    for (int y = Game::H - 1; y >= 0; y--)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
             if (t < 0 || (cells_[y][x].type == t && cells_[y][x].id >= 0)) continue;
@@ -737,7 +737,7 @@ void FluoWorld::adoptUnknown(const Game& g) {
                 const int dx[4] = {1, 0, -1, 0}, dy[4] = {0, -1, 0, 1};
                 for (int k = 0; k < 4 && n < 4; k++) {
                     const int nx = cx + dx[k], ny = cy + dy[k];
-                    if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) continue;
+                    if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) continue;
                     if (!g.samePiece(nx, ny, cx, cy) || (cells_[ny][nx].type == t && cells_[ny][nx].id >= 0)) continue;
                     if (std::fabs(g.rowOffset(ny) - g.rowOffset(cy)) > 0.01f) continue;
                     cells_[ny][nx] = {id, t, -9.f};
@@ -793,7 +793,7 @@ void FluoWorld::onEvent(const GameEvent& ev, const Game&) {
         burst(ev.cells, ev.count, 0.f, 0.f);
         // a few specks where each block was
         for (auto& c : ev.cells)
-            for (int i = 0; i < 2 && c.y >= Game::HIDDEN; i++) {
+            for (int i = 0; i < 2 && c.y >= 0; i++) {
                 const vec3 w = layout::cellPos((float)c.x, (float)c.y);
                 specks_.push_back({v2(w.x + rng_.range(-0.4f, 0.4f), w.y + rng_.range(-0.4f, 0.4f)),
                                    v2(rng_.range(-1.5f, 1.5f) + 0.5f * w.x, rng_.range(0.5f, 3.f)), pieceColor(c.type), 0.f,
@@ -851,14 +851,14 @@ void FluoWorld::cellInst(vec2 pos, float scale, int type, int mask, float alpha,
 
 void FluoWorld::buildPlay(const Game& g, float) {
     adoptUnknown(g);
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = time_ - cells_[y][x].lockT;
             const float flash = age >= 0.f && age < 0.18f ? 0.3f * (1.f - age / 0.18f) : 0.f;
-            cellInst(v2(p.x, p.y), 1.f, c.type, maskAt(g, x, y), 1.f, flash, false);
+            cellInst(v2(p.x, p.y), 1.f, c.type, maskAt(g, x, y), layout::shown(p.y), flash, false);
         }
     // game over's stack, each cell until its gob leaves, swelling bright just before (joined to its piece's cells
     // still there)
@@ -867,7 +867,7 @@ void FluoWorld::buildPlay(const Game& g, float) {
         for (const Dying& d : dying_) at[d.y][d.x] = &d;
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         for (const Dying& d : dying_) {
-            if (d.y < Game::HIDDEN) continue;
+            if (d.y < 0) continue;
             int m = 0;
             for (int i = 0; i < 8; i++) {
                 const int nx = d.x + dx[i], ny = d.y + dy[i];
@@ -876,7 +876,7 @@ void FluoWorld::buildPlay(const Game& g, float) {
                 if (o.type == d.type && o.id == d.id) m |= 1 << i;
             }
             const vec3 p = layout::cellPos((float)d.x, (float)d.y);
-            cellInst(v2(p.x, p.y), 1.f, d.type, m, 1.f, 0.5f * smoothstepf(d.delay - 0.15f, d.delay, d.t), false);
+            cellInst(v2(p.x, p.y), 1.f, d.type, m, layout::shown(p.y), 0.5f * smoothstepf(d.delay - 0.15f, d.delay, d.t), false);
         }
     }
     auto pieceMask = [](int cells[4][2], int i) {
@@ -897,14 +897,14 @@ void FluoWorld::buildPlay(const Game& g, float) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (int i = 0; i < 4; i++) {
-                if (gc[i][1] < Game::HIDDEN) continue;
+                if (gc[i][1] < 0) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
                 cellInst(v2(w.x, w.y), 1.f, p.type, pieceMask(gc, i), 0.55f, 0.f, true);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
+            if (cells[i][1] < 0) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
             cellInst(v2(w.x, w.y), 1.f, p.type, pieceMask(cells, i), 1.f, 0.f, false);
         }

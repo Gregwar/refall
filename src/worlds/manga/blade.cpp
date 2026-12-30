@@ -81,7 +81,7 @@ void MangaWorld::fly(const Frame& f, float dt, float real, bool in) {
     {
         bool roof[Game::W] = {};
         int n = 0, at = 0, alike = 0;
-        for (int y = Game::HIDDEN; y < Game::H; y++) {
+        for (int y = 0; y < Game::H; y++) {
             int c = 0;
             bool open = true;
             for (int x = 0; x < Game::W; x++) {

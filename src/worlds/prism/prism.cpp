@@ -224,7 +224,7 @@ void PrismWorld::pieces(const Game& g) {
         for (auto& c : q) { x0 = std::min(x0, c[0]); x1 = std::max(x1, c[0]); y0 = std::min(y0, c[1]); y1 = std::max(y1, c[1]); }
         static const int DX[8] = {1, -1, 0, 0, 1, -1, 1, -1}, DY[8] = {0, 0, -1, 1, -1, -1, 1, 1};
         for (auto& c : q) {
-            if (board && c[1] < Game::HIDDEN - 1) continue;
+            if (board && c[1] < 0) continue;
             Seen s;
             for (int k = 0; k < 8; k++) for (auto& o : q) if (o[0] == c[0] + DX[k] && o[1] == c[1] + DY[k]) s.mask |= 1 << k;
             s.in = {c[0] - (x0 + x1) * 0.5f, (y0 + y1) * 0.5f - c[1]};
@@ -244,7 +244,7 @@ void PrismWorld::pieces(const Game& g) {
     // (the cleared cubes under the rest: the rows come down over them)
     for (const Gone& o : gone_) {
         const float k = o.t / o.life;
-        put(o.at, 1.f, o.type, 1.f, 0.f, o.s, k > 0.f ? o.four : 0.f, k);
+        put(o.at, 1.f, o.type, layout::shown(o.at.y), 0.f, o.s, k > 0.f ? o.four : 0.f, k);
     }
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -252,7 +252,7 @@ void PrismWorld::pieces(const Game& g) {
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = time_ - lockT_[y][x];
-            put({p.x, p.y}, 1.f, c.type, Game::shown(y), 0.f, seen_[y][x], age < 0.25f ? 0.16f * (1.f - age / 0.25f) : 0.f, 0.f);
+            put({p.x, p.y}, 1.f, c.type, layout::shown(p.y), 0.f, seen_[y][x], age < 0.25f ? 0.16f * (1.f - age / 0.25f) : 0.f, 0.f);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -271,7 +271,7 @@ void PrismWorld::pieces(const Game& g) {
 // Where the silk leaves the stack: its low rows, so that it passes under the HUD's columns.
 void PrismWorld::stack(const Game& g, float dt) {
     int rows = 0;
-    for (int y = Game::H - 1; y >= Game::HIDDEN && rows < 4; y--) {
+    for (int y = Game::H - 1; y >= 0 && rows < 4; y--) {
         bool any = false;
         for (int x = 0; x < Game::W; x++) any = any || g.cell(x, y).type >= 0;
         if (!any) break;
@@ -283,7 +283,7 @@ void PrismWorld::stack(const Game& g, float dt) {
     // the light comes out of the blocks: none from an empty well, a thread from the first piece, all of it from a stack of
     // a few rows; on each side its own half's, in part in the color of its outermost blocks, from the foot up
     int top = 0;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) if (g.cell(x, y).type >= 0) top = std::max(top, Game::H - y);
     const float kc = first_ ? 1.f : 1.f - std::exp(-dt * 0.9f);
     for (int s = 0; s < 2; s++) {
@@ -316,7 +316,7 @@ void PrismWorld::stack(const Game& g, float dt) {
 
 void PrismWorld::onEvent(const GameEvent& ev, const Game&) {
     auto gone = [&](const GameEvent::CellInfo& c, float delay, float life, float four) {
-        if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) return;
+        if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) return;
         const vec3 w = layout::cellPos((float)c.x, (float)c.y);
         gone_.push_back({{w.x, w.y}, c.type, seen_[c.y][c.x], 0.f, delay, life, four});
     };

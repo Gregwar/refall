@@ -830,14 +830,14 @@ void SumiWorld::adoptStack(const Game& g) {
 void SumiWorld::collectBoard(const Game& g, const MusicState&, std::vector<Sprite>& out) {
     auto valid = [](int x, int y) { return x >= 0 && x < Game::W && y >= 0 && y < Game::H; };
     // Locked cells: the cells of one piece join into one brushed shape.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const InkCell& ic = ink_[y][x];
             const bool known = ic.type == c.type && ic.id >= 0;
             auto joined = [&](int nx, int ny) {
-                if (!valid(nx, ny) || ny < Game::HIDDEN) return false;
+                if (!valid(nx, ny)) return false;
                 const Cell& o = g.cell(nx, ny);
                 if (o.type != c.type) return false;
                 if (ny != y && std::fabs(g.rowOffset(ny) - g.rowOffset(y)) > 0.01f) return false;
@@ -859,12 +859,12 @@ void SumiWorld::collectBoard(const Game& g, const MusicState&, std::vector<Sprit
             float seed = known ? (float)(ic.id % 97) : 3.f;
             float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : -1.f;
             float wet = age >= 0.f ? 0.6f * std::exp(-age * 2.5f) : 0.f;
-            addBlock(out, v2(p.x, p.y), c.type, mask, 1.f, nc, seed, wet, age, 0.f, 1.f);
+            addBlock(out, v2(p.x, p.y), c.type, mask, 1.f, nc, seed, wet, age, 0.f, layout::shown(p.y));
         }
     for (const Dying& d : dying_) {
         float k = saturate((d.t - d.delay) / d.dur);
         vec3 p = cellPos((float)d.x, (float)d.y);
-        addBlock(out, v2(p.x, p.y), d.type, d.mask, 1.f, d.nc, d.seed, 0.f, -1.f, k, 1.f - k * k);
+        addBlock(out, v2(p.x, p.y), d.type, d.mask, 1.f, d.nc, d.seed, 0.f, -1.f, k, (1.f - k * k) * layout::shown(p.y));
     }
     // Mask of a piece's own cells (for the falling piece, its ghost and the previews).
     auto pieceMask = [](int cells[4][2], int i) {
@@ -905,7 +905,7 @@ void SumiWorld::collectBoard(const Game& g, const MusicState&, std::vector<Sprit
         }
         float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
-            if (cells[i][1] < Game::HIDDEN - 1) continue;
+            if (cells[i][1] < 0) continue;
             vec3 w = cellPos(cells[i][0] + dx, cells[i][1] + dy);
             vec2 nc = add(shift, v2((float)(cells[i][0] - minX), (float)-(cells[i][1] - minY)));
             addBlock(out, v2(w.x, w.y), p.type, pieceMask(cells, i), 1.f, nc, seed, 1.f, -1.f, 0.f, 1.f);

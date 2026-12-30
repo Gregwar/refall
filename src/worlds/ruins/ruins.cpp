@@ -657,7 +657,7 @@ void RuinsWorld::onEvent(const GameEvent& ev, const Game& game) {
     case GameEvent::Clear: {
         int nCells = 0;
         for (auto& cl : ev.cells) {
-            if (cl.y < Game::HIDDEN) continue;
+            if (cl.y < 0) continue;
             const vec3 p = layout::cellPos((float)cl.x, (float)cl.y);
             const int type = std::clamp(cl.type, 0, 6);
             crumbling_.push_back({p.x, p.y, type, 0.f, rng_.uniform()});
@@ -703,7 +703,7 @@ void RuinsWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         overCells_.clear();
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.x < 0 || c.x >= Game::W || c.y >= Game::H) continue;
+            if (c.y < 0 || c.x < 0 || c.x >= Game::W || c.y >= Game::H) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), (float)c.y});
         }
@@ -726,20 +726,20 @@ void RuinsWorld::cell(float x, float y, float half, int type, float alpha, int m
 
 void RuinsWorld::buildBoard(const Game& g) {
     auto seedOf = [](int x, int y) { return (float)((x * 7 + y * 13) % 17) / 17.f; };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, c.type, 1.f, 0, 0.f, seedOf(x, y));
+            cell(p.x, p.y, 0.5f, c.type, layout::shown(p.y), 0, 0.f, seedOf(x, y));
         }
     // game over: the blocks grey and darken from the top down, like stones long fallen
     if (overT_ >= 0.f)
         for (const Over& o : overCells_) {
             const float rowFrac = (o.row - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
             const float k = smoothstepf(rowFrac * 0.6f, rowFrac * 0.6f + 0.3f, over_);
-            cell(o.x, o.y, 0.5f, o.type, 1.f - 0.4f * smoothstepf(0.7f, 1.f, over_), 0, 0.f, 0.f);
+            cell(o.x, o.y, 0.5f, o.type, (1.f - 0.4f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f, 0.f);
             cells_.back().c[2] = k;
         }
     for (const Crumble& c : crumbling_) cell(c.x, c.y, 0.5f, c.type, 1.f, 0, std::max(0.001f, saturate(c.t / CLEAR_T)), c.seed);
@@ -753,14 +753,14 @@ void RuinsWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, 0.5f, p.type, 0.6f, 1, 0.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, p.type, 1.f, 0, 0.f, seedOf(c[0], c[1]));
         }

@@ -565,7 +565,7 @@ void Garden16World::onEvent(const GameEvent& ev, const Game& game) {
         int top = Game::H;
         for (auto& c : ev.cells) top = std::min(top, c.y);
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const Soil& s = soil_[c.y][c.x];
             const int type = std::clamp((int)c.type, 0, 6);
             chunks(bx0_ + c.x * CELL, by0_ + (c.y - Game::HIDDEN) * CELL, type, s.id >= 0 ? maskOf(c.x, c.y) : 0, s.seed, 0.f,
@@ -830,7 +830,7 @@ void Garden16World::shedCrumbs(const Game& g, float dt) {
 
 bool Garden16World::spawnWorm() {
     std::vector<std::pair<int, int>> stack;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
             if (soil_[y][x].id >= 0) stack.push_back({bx0_ + x * CELL + 6, by0_ + (y - Game::HIDDEN) * CELL + 6});
     for (int tries = 0; tries < 20; tries++) {
@@ -1537,6 +1537,7 @@ void Garden16World::drawTile(int X0, int Y0, int type, int mask, uint32_t seed, 
     for (int j = 0; j < CELL; j++)
         for (int i = 0; i < CELL; i++) {
             const uint8_t v = tilePx(type, mask, seed, i, j);
+            if (cls == K_TILE && Y0 + j < by0_ && ((X0 + i + Y0 + j) & 1)) continue; // (over the well's top: one pixel in two)
             if (v != 255) cv_.set(X0 + i, Y0 + j, v, cls);
         }
 }
@@ -1599,7 +1600,7 @@ void Garden16World::drawStack(const Game& g) {
                 return false;
             };
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const int X0 = bx0_ + c[0] * CELL, Y0 = by0_ + (c[1] - Game::HIDDEN) * CELL;
                 for (int k = 0; k < CELL; k++) {
                     const bool across = ((X0 + k - bx0_ + 3) & 3) < 3, up = ((Y0 + k - by0_ + 3) & 3) < 3;
@@ -1611,7 +1612,7 @@ void Garden16World::drawStack(const Game& g) {
             }
         }
     }
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -1619,7 +1620,7 @@ void Garden16World::drawStack(const Game& g) {
             const int X0 = bx0_ + x * CELL, Y0 = by0_ + iround((y - Game::HIDDEN - g.rowOffset(y)) * CELL);
             drawTile(X0, Y0, std::clamp((int)c.type, 0, 6), maskOf(x, y), s.seed, K_TILE);
         }
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -1645,7 +1646,7 @@ void Garden16World::drawPiece(const Game& g) {
     const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
     const uint32_t seed = hash2(nextId_, 77, seedU_);
     for (auto& c : cells) {
-        if (c[1] < Game::HIDDEN - 1) continue;
+        if (c[1] < 0) continue;
         int m = 0;
         for (int i = 0; i < 8; i++)
             if (in(c[0] + NDX[i], c[1] + NDY[i])) m |= 1 << i;

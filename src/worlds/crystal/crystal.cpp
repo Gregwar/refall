@@ -544,7 +544,7 @@ void CrystalWorld::onEvent(const GameEvent& ev, const Game& game) {
         // the row shatters: shards tumble down into the pool
         const int per = ev.count >= 4 ? 6 : 5;
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const vec3 col = ids_[c.y][c.x] ? typeTint(st_[c.y][c.x].col, c.type) : typeTint(currentColor(), c.type);
             shatter(p.x, p.y, col, per, ev.count >= 4 ? 1.5f : 0.f);
@@ -581,13 +581,13 @@ void CrystalWorld::onEvent(const GameEvent& ev, const Game& game) {
             return false;
         };
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
+            if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const int id = ids_[c.y][c.x];
             const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
             int m = 0;
             for (int i = 0; i < 8; i++) {
                 const int nx = c.x + dx[i], ny = c.y + dy[i];
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H || !inEv(nx, ny)) continue;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H || !inEv(nx, ny)) continue;
                 if (id ? ids_[ny][nx] == id : false) m |= 1 << i;
             }
             const Stone& st = st_[c.y][c.x];
@@ -652,20 +652,20 @@ void CrystalWorld::buildBoard(const Game& g) {
             };
             const vec3 gcCol = typeTint(curLin, p.type) * 1.2f;
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 gem(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), p.type, gcCol, 0.5f, 0.f, 0.f, 0.f, 0.f, 1, 0.f);
             }
         }
     }
     // The stones.
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             auto same = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < Game::HIDDEN || ny >= Game::H) return false;
+                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
                 if (std::fabs(g.rowOffset(ny) - off) > 0.02f) return false;
                 if (ids_[y][x] && ids_[ny][nx]) return ids_[ny][nx] == ids_[y][x];
                 return g.cell(nx, ny).type == c.type;
@@ -673,7 +673,7 @@ void CrystalWorld::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - off);
             const Stone& s = st_[y][x];
             const float dull = 0.f;
-            gem(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, typeTint(s.col, c.type), 1.f, glint_[y][x], dull, s.px, -s.py, 0, s.seed);
+            gem(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, typeTint(s.col, c.type), layout::shownLit(p.y), glint_[y][x], dull, s.px, -s.py, 0, s.seed);
         }
     // Game over: the stones' light goes out row by row from the top, then each row crumbles into the pool.
     for (Dead& d : dead_) {
@@ -688,7 +688,7 @@ void CrystalWorld::buildBoard(const Game& g) {
             continue;
         }
         const vec3 p = layout::cellPos((float)d.x, (float)d.y);
-        gem(p.x, p.y, 0.5f, d.mask, d.type, col, 1.f, 0.f, dull, d.px, -d.py, 0, d.seed);
+        gem(p.x, p.y, 0.5f, d.mask, d.type, col, layout::shownLit(p.y), 0.f, dull, d.px, -d.py, 0, d.seed);
     }
     // The falling piece: cut from the mineral of the moment (exactly as it will lock).
     if (g.hasPiece() && !g.over()) {
@@ -703,7 +703,7 @@ void CrystalWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         const vec3 col = typeTint(curLin, p.type);
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             gem(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, col, 1.f, 0.f, 0.f, (float)c[0], -(float)c[1], 0, seedOf(fallCut_));
         }
@@ -900,7 +900,7 @@ void CrystalWorld::render(const Frame& f, GLuint fbo) {
     float bins[4][3] = {};
     float total = 0.f;
     vec3 sum{0.f};
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
             if (ids_[y][x] && (bare_ || game.cell(x, y).type >= 0)) {
                 const Stone& s = st_[y][x];

@@ -1114,7 +1114,7 @@ void CoralReefWorld::onEvent(const GameEvent& ev, const Game& game) {
             return x >= 0 && x < Game::W && y >= 0 && y < Game::H && blockSeeds_[y][x] > 0.f && seedType_[y][x] == type + 1;
         };
         for (auto& cl : ev.cells) {
-            if (cl.y < Game::HIDDEN) continue;
+            if (cl.y < 0) continue;
             const vec3 p = layout::cellPos((float)cl.x, (float)cl.y);
             // (it keeps its seed, and its colony with the blocks of the rows cleared with it)
             float sd = 0.f, co = 0.5f;
@@ -1473,7 +1473,7 @@ void CoralReefWorld::buildBoard(const Game& g) {
     // in the colonies of the pieces that laid them; their seeds are theirs from then on
     // (kept through the falls and the clears, as the others')
     auto known = [&](int x, int y) { return blockSeeds_[y][x] > 0.f && seedType_[y][x] == g.cell(x, y).type + 1; };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int type = g.cell(x, y).type;
             if (type < 0 || known(x, y)) continue;
@@ -1488,7 +1488,7 @@ void CoralReefWorld::buildBoard(const Game& g) {
             for (int k = 0; k < n && n < 4; k++)
                 for (int dir = 0; dir < 4 && n < 4; dir++) {
                     const int xx = qx[k] + (dir == 0) - (dir == 1), yy = qy[k] + (dir == 2) - (dir == 3);
-                    if (xx < 0 || xx >= Game::W || yy < Game::HIDDEN || yy >= Game::H || !g.samePiece(xx, yy, qx[k], qy[k]) ||
+                    if (xx < 0 || xx >= Game::W || yy < 0 || yy >= Game::H || !g.samePiece(xx, yy, qx[k], qy[k]) ||
                         known(xx, yy) || g.rowOffset(yy) != g.rowOffset(y))
                         continue;
                     take(xx, yy);
@@ -1506,7 +1506,7 @@ void CoralReefWorld::buildBoard(const Game& g) {
     // (drawn in the order they came, each piece's blocks in its own: two blocks that touch overlap a little, the same
     // one over the other as while the piece fell)
     int order[Game::H * Game::W], count = 0;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
             if (g.cell(x, y).type >= 0) order[count++] = y * Game::W + x;
     std::stable_sort(order, order + count, [&](int a, int b) { return orders_[a / Game::W][a % Game::W] < orders_[b / Game::W][b % Game::W]; });
@@ -1516,13 +1516,13 @@ void CoralReefWorld::buildBoard(const Game& g) {
         const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
         // (the blocks of its colony touching it: a colony a clear cut is in two parts)
         auto with = [&](int xx, int yy) {
-            return xx >= 0 && xx < Game::W && yy >= Game::HIDDEN && yy < Game::H && g.cell(xx, yy).type == c.type &&
+            return xx >= 0 && xx < Game::W && yy >= 0 && yy < Game::H && g.cell(xx, yy).type == c.type &&
                    colonies_[yy][xx] == colonies_[y][x] && parts_[yy][xx] == parts_[y][x];
         };
         const int nb = (with(x, y - 1) ? 1 : 0) | (with(x, y + 1) ? 2 : 0) | (with(x - 1, y) ? 4 : 0) | (with(x + 1, y) ? 8 : 0) |
                        (with(x - 1, y - 1) ? 16 : 0) | (with(x + 1, y - 1) ? 32 : 0) | (with(x - 1, y + 1) ? 64 : 0) |
                        (with(x + 1, y + 1) ? 128 : 0);
-        cell(p.x, p.y, 0.5f, tintOf(c.type) * darken, 1.f, 0, 0.f, c.type, blockSeeds_[y][x], colonies_[y][x], nb, places_[y][x]);
+        cell(p.x, p.y, 0.5f, tintOf(c.type) * darken, layout::shown(p.y), 0, 0.f, c.type, blockSeeds_[y][x], colonies_[y][x], nb, places_[y][x]);
     }
     // the cleared blocks: a flash of the whole block (a few frames), then its chunks flying apart
     for (const Fading& f : fading_)
@@ -1544,7 +1544,7 @@ void CoralReefWorld::buildBoard(const Game& g) {
             g.pieceCells(gp, gc);
             for (int i = 0; i < 4; i++) {
                 const auto& c = gc[i];
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 cell(w.x, w.y, 0.5f, tintOf(p.type), 0.9f, 1, 0.f, p.type, pieceSeeds_[i], pieceColony_, pieceMask(gc, i), piecePlace(gc, i));
             }
@@ -1552,7 +1552,7 @@ void CoralReefWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
             const auto& c = cells[i];
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             cell(w.x, w.y, 0.5f, tintOf(p.type), 1.f, 0, 0.f, p.type, pieceSeeds_[i], pieceColony_, pieceMask(cells, i), piecePlace(cells, i));
         }

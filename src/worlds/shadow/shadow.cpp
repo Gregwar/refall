@@ -381,7 +381,7 @@ void ShadowWorld::uploadBoard(const Game& g) {
             data[y][x][0] = (unsigned char)(c.type + 1);
             data[y][x][1] = (unsigned char)m;
             data[y][x][2] = (unsigned char)std::lround(255.f * saturate(c.flash * c.flash));
-            data[y][x][3] = 255;
+            data[y][x][3] = (unsigned char)std::lround(255.f * layout::shown(rowY_[y])); // (fainter over the well's top)
         }
     }
     static const bool check = std::getenv("REFALL_SHADOW_CHECK") != nullptr;
@@ -402,7 +402,7 @@ void ShadowWorld::uploadBoard(const Game& g) {
         const float yc = 11.5f - s;
         int best = -1;
         float bd = 1.5f;
-        for (int r = Game::HIDDEN; r < Game::H; r++) {
+        for (int r = 0; r < Game::H; r++) {
             const float dd = std::fabs(rowY_[r] - yc);
             if (dd < bd) { bd = dd; best = r; }
         }
@@ -433,7 +433,7 @@ void ShadowWorld::uploadBoard(const Game& g) {
             for (int i = 0; i < 4; i++) {
                 const vec3 c = layout::cellPos((float)cells[i][0], (float)(cells[i][1] - p.y + gy));
                 ghost_[i * 4 + 0] = c.x; ghost_[i * 4 + 1] = c.y; ghost_[i * 4 + 2] = joinMask(cells, i);
-                ghost_[i * 4 + 3] = cells[i][1] - p.y + gy >= Game::HIDDEN ? 1.f : 0.f;
+                ghost_[i * 4 + 3] = 1.f;
             }
         }
     }
@@ -529,7 +529,7 @@ void ShadowWorld::onEvent(const GameEvent& ev, const Game& game) {
             std::memcpy(ids_, nb, sizeof(ids_));
         }
         for (auto& c : ev.cells) {
-            if (c.y < Game::HIDDEN || c.y >= Game::H) continue;
+            if (c.y < 0 || c.y >= Game::H) continue;
             const int type = std::clamp(c.type, 0, 6);
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const float order = (rowsSeen[c.y] - 1) * 0.22f + std::fabs(c.x - 4.5f) * 0.035f;
@@ -759,7 +759,7 @@ void ShadowWorld::uploadSpill() {
                 t[0] += c[type].x * w; t[1] += c[type].y * w; t[2] += c[type].z * w; t[3] += w;
             }
     };
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
             if (board_[y][x] >= 0) put(x - 4.5f, rowY_[y], board_[y][x], 1.f);
     for (int i = 0; i < 4; i++)

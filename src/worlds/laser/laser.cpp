@@ -821,7 +821,7 @@ void LaserWorld::buildProjection(const Game& g) {
     lenses_.clear();
     // the stack's pieces, from the owners (cells whose piece is unknown are grouped in buildBoard first)
     std::map<int, std::vector<std::pair<int, int>>> cells;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int t = g.cell(x, y).type;
             if (t >= 0 && own_[y][x].type == t && own_[y][x].id >= 0) cells[own_[y][x].id].push_back({x, y});
@@ -858,7 +858,7 @@ void LaserWorld::buildProjection(const Game& g) {
         g.pieceCells(pc, c4);
         std::vector<std::pair<int, int>> cs;
         for (auto& c : c4)
-            if (c[1] >= Game::HIDDEN - 1) cs.push_back({c[0], c[1]});
+            if (c[1] >= 0) cs.push_back({c[0], c[1]});
         const float dx = g.pieceVisualX() - pc.x, dy = g.pieceVisualY() - pc.y;
         addProjection(srcPos(fall_), outline(cs, nullptr, dx, dy), laserColor(pc.type, pieceCounter_), fall_.power * 1.7f,
                       std::fmod(fall_.seed * 7.3f + 0.1f, 1.f), true);
@@ -943,12 +943,12 @@ void LaserWorld::buildBoard(const Game& g) {
             }
         }
     auto idAt = [&](int x, int y) {
-        if (x < 0 || x >= Game::W || y < Game::HIDDEN || y >= Game::H) return -1;
+        if (x < 0 || x >= Game::W || y < 0 || y >= Game::H) return -1;
         const int t = g.cell(x, y).type;
         return t >= 0 && own_[y][x].type == t ? own_[y][x].id : -1;
     };
     const float glowOn = 1.f;
-    for (int y = Game::HIDDEN; y < Game::H; y++)
+    for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
@@ -959,7 +959,7 @@ void LaserWorld::buildBoard(const Game& g) {
                 return std::fabs(g.rowOffset(y + dy) - g.rowOffset(y)) < 0.01f;
             });
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : -1.f;
-            tile(p.x, p.y, 0.6f, pieceColor(c.type, id), 1.f, 0, mask, age, 1.f, glowOn);
+            tile(p.x, p.y, 0.6f, pieceColor(c.type, id), layout::shownLit(p.y), 0, mask, age, 1.f, glowOn);
         }
     // cleared blocks burning out; a topped-out stack going dark
     for (const Dying& d : dying_) {
@@ -967,7 +967,7 @@ void LaserWorld::buildBoard(const Game& g) {
         if (d.over) {
             const float k = smoothstepf(0.f, 0.6f, t);
             const float a = 1.f - smoothstepf(5.f, 8.f, d.t);
-            tile(d.x, d.y, 0.6f, pieceColor(d.type, d.id), a, 0, d.mask, -1.f, 1.f, lerpf(1.f, 0.08f, k));
+            tile(d.x, d.y, 0.6f, pieceColor(d.type, d.id), a * layout::shownLit(d.y), 0, d.mask, -1.f, 1.f, lerpf(1.f, 0.08f, k));
             continue;
         }
         const float k = saturate(t / 0.4f);
@@ -993,14 +993,14 @@ void LaserWorld::buildBoard(const Game& g) {
             int gc[4][2];
             g.pieceCells(gp, gc);
             for (auto& c : gc) {
-                if (c[1] < Game::HIDDEN) continue;
+                if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
                 tile(w.x, w.y, 0.6f, col, 1.f, 1, maskIn(gc, c[0], c[1]), -1.f, 1.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
-            if (c[1] < Game::HIDDEN - 1) continue;
+            if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
             tile(w.x, w.y, 0.6f, col, 1.f, 0, maskIn(cells, c[0], c[1]), -1.f, 1.f, 1.f);
         }

@@ -208,7 +208,7 @@ void SwissWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         // each cleared row closes into a flat bar and slides out, to the side of the train
         const float to = joinTrain(ev) ? 1.f : -1.f;
-        for (int y = Game::HIDDEN; y < Game::H; y++) {
+        for (int y = 0; y < Game::H; y++) {
             if (!rows[y]) continue;
             Wipe w;
             w.y = layout::cellPos(0.f, (float)y).y;
@@ -236,7 +236,7 @@ void SwissWorld::onEvent(const GameEvent& ev, const Game& game) {
     case GameEvent::TopOut:
         overT_ = 0.f;
         // the stack slides out row by row from the top
-        for (int y = Game::HIDDEN; y < Game::H; y++) {
+        for (int y = 0; y < Game::H; y++) {
             Wipe w;
             bool any = false;
             w.y = layout::cellPos(0.f, (float)y).y;
@@ -251,7 +251,7 @@ void SwissWorld::onEvent(const GameEvent& ev, const Game& game) {
             for (int x = 0; x < Game::W; x++) {
                 const int id = ids_[y][x];
                 auto same = [&](int nx, int ny) {
-                    return id && nx >= 0 && nx < Game::W && ny >= Game::HIDDEN && ny < Game::H && ids_[ny][nx] == id;
+                    return id && nx >= 0 && nx < Game::W && ny >= 0 && ny < Game::H && ids_[ny][nx] == id;
                 };
                 const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
                 int m = 0;
@@ -434,7 +434,7 @@ void SwissWorld::drawBoard(const Game& g) {
             const float th = std::max(1.f, std::round(height_ / 1080.f * 2.5f));
             const vec3 c = tone(lerp(pieceColor(p.type), ink, 0.25f));
             for (auto& cc : gc) {
-                if (cc[1] < Game::HIDDEN) continue;
+                if (cc[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)cc[0], (float)cc[1]);
                 const int m = mask8(cc[0], cc[1], in);
                 drawCell(w.x, w.y, 0.5f, m, c, 0.13f);
@@ -456,7 +456,7 @@ void SwissWorld::drawBoard(const Game& g) {
                 return false;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            drawPiece(p.x, p.y, 0.5f, mask8(x, y, same), c.type, Game::shown(y));
+            drawPiece(p.x, p.y, 0.5f, mask8(x, y, same), c.type, layout::shown(p.y));
         }
 
     // cleared rows: a flat bar sliding out sideways, clipped at the well's edges
@@ -468,7 +468,7 @@ void SwissWorld::drawBoard(const Game& g) {
                 for (int x = 0; x < Game::W; x++) {
                     if (w.type[x] < 0) continue;
                     const vec3 p = layout::cellPos((float)x, 0.f);
-                    drawPiece(p.x, w.y, 0.5f, w.mask[x], w.type[x], 1.f);
+                    drawPiece(p.x, w.y, 0.5f, w.mask[x], w.type[x], layout::shown(w.y));
                 }
                 continue;
             }

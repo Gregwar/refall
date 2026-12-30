@@ -53,8 +53,9 @@ vec4 cellAt(int x, int row) { return texelFetch(uCells, ivec2(x, row), 0); }
 
 // The nearest board block (the stack and the falling piece) to p, in the board plane: distance, type, flash.
 // Only the cell under p and its neighbours toward p are looked at (others are farther than ~0.4).
+float boardShown = 1.0; // (how much of it is drawn: fainter over the well's top)
 float boardSDF2(vec2 p, float r, out float type, out float flash) {
-    type = -1.0; flash = 0.0;
+    type = -1.0; flash = 0.0; boardShown = 1.0;
     float d = 1e3;
     float ob = sdBox2(p - vec2(0.0, 1.0), vec2(5.1, 11.6));
     if (ob < 0.6) {
@@ -68,12 +69,12 @@ float boardSDF2(vec2 p, float r, out float type, out float flash) {
             for (int k = 0; k < 4; k++) {
                 int x = (k & 1) == 0 ? cx : nx;
                 int row = (k & 2) == 0 ? r0 : r1;
-                if (x < 0 || x > 9 || row < 2 || row > 21) continue;
+                if (x < 0 || x > 9 || row < 0 || row > 21) continue;
                 vec4 c = cellAt(x, row);
                 float t = floor(c.r * 255.0 + 0.5) - 1.0;
                 if (t < 0.0) continue;
                 float e = cellShape(p, vec2(float(x) - 4.5, uRowY[row]), c.g * 255.0, r);
-                if (e < d) { d = e; type = t; flash = c.b; }
+                if (e < d) { d = e; type = t; flash = c.b; boardShown = c.a; }
             }
             d = min(d, max(ob, 0.0) + 0.42);
         } else d = max(ob, 0.0) + 0.42;
@@ -81,7 +82,7 @@ float boardSDF2(vec2 p, float r, out float type, out float flash) {
     for (int i = 0; i < 4; i++) {
         if (uPiece[i].w < 0.5) continue;
         float e = cellShape(p, uPiece[i].xy, uPiece[i].z, r);
-        if (e < d) { d = e; type = uPieceType; flash = 0.0; }
+        if (e < d) { d = e; type = uPieceType; flash = 0.0; boardShown = 1.0; }
     }
     return d;
 }
@@ -254,8 +255,8 @@ void main() {
     // the blocks: a soft dark at their foot, then their light
     if (type >= 0.0 && d < 0.3) {
         vec3 g = uGel[int(type)];
-        board *= mix(vec3(1.0), g / max(g.r, max(g.g, g.b)), 0.3 * smoothstep(0.3, 0.0, d));
-        board = mix(board, glassLight(g, d, folds(p, type, 1.0), 1.0) * mix(1.0, pour, 0.4) * (1.0 + 0.35 * flash), smoothstep(pen, -pen, d));
+        board *= mix(vec3(1.0), g / max(g.r, max(g.g, g.b)), 0.3 * boardShown * smoothstep(0.3, 0.0, d));
+        board = mix(board, glassLight(g, d, folds(p, type, 1.0), 1.0) * mix(1.0, pour, 0.4) * (1.0 + 0.35 * flash), boardShown * smoothstep(pen, -pen, d));
     }
     // the cleared blocks, shrinking away
     for (int i = 0; i < uClrN; i++) {
