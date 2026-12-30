@@ -249,7 +249,7 @@ private:
 
     // ---- what can be touched on the screen as last drawn: the box an entry has (pixels), whatever its size a finger's
     // breadth across, and what it is
-    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL, T_LESS, T_MORE, T_FREE, T_PRESET, T_VARIANT }; // (T_FREE: an entry of free play's, its row * 16 + it)
+    enum What { T_BACK, T_ROW, T_SLOT, T_ERASE, T_YES, T_NO, T_LEVEL, T_PLAY, T_WIDE, T_CLOSER, T_DIFFICULTY, T_TO_BEAT, T_CHOICE, T_WORLD, T_ALONE, T_ALL, T_LESS, T_MORE, T_FREE, T_PRESET, T_VARIANT, T_VARIANTS }; // (T_FREE: an entry of free play's, its row * 16 + it)
     struct Target { float x0, y0, x1, y1; What what; int i; };
     std::vector<Target> targets_;
     float touch_ = 0.f, dragged_ = 0.f;
@@ -306,16 +306,14 @@ private:
     bool oneWorld() const { return freeMode_ == FREE_NONSTOP; }
     int theOne(); // (its place in freeWorlds)
     std::string one_ = "vanilla", oneVariant_; // (its variant: a name, or empty: any)
-    // A world's variants, switched one by one: OK goes into the world chosen (its own switch, then its variants), BACK out of it.
+    // A world's variants, switched one by one: a button of their own shows them (V, RB), BACK leaves them.
     std::set<std::string> variantsOff_; // ("vanilla:EMBER")
     bool worldIn_ = false;
-    int variantAt_ = -1; // the cursor in it: -1 the world's switch (NONSTOP: any of them), then its variants
+    int variantAt_ = 0; // the cursor in it (-1, NONSTOP: any of them)
     const std::vector<std::string>& variantsOf(int i) { return worlds::entry(freeWorlds()[(size_t)i].world).variants; }
     std::string variantId(int i, int k) { return std::string(worlds::id(freeWorlds()[(size_t)i].world)) + ":" + variantsOf(i)[(size_t)k]; }
     bool variantOn(int i, int k); // (NONSTOP: whether it is the one)
     void switchVariant(int i, int k);
-    void toggleWorld();
-    bool aimed1_ = false; // (OK came from a finger on the world or its button, not from the pad's A)
     std::set<std::string> variantsLeftOut() const;
     int worldSel_ = 0;
     float worldsNo_ = 0; // (seconds left of a word: the last one on stays on)

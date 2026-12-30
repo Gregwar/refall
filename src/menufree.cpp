@@ -218,26 +218,20 @@ void Menu::setWorldsOn(const std::vector<char>& on) {
 // it alone, ALL switches them all on again. One at least stays on.
 void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
     const int n = (int)freeWorlds().size();
-    if (worldIn_ && n > 0) { // in a world: its switch, its variants
-        const int m = (int)variantsOf(worldSel_).size();
-        const std::string id = worlds::id(freeWorlds_[(size_t)worldSel_].world);
-        variantAt_ = dy < 0 ? -1 : dy > 0 ? std::max(0, variantAt_) : std::clamp(variantAt_ + dx, -1, m - 1);
-        worldsNo_ = dx || dy ? 0.f : std::max(0.f, worldsNo_ - dt);
-        if (oneWorld()) {
-            if (in.pressed(A_UI_OK)) { switchVariant(worldSel_, variantAt_); worldIn_ = false; open(FREE); freeRow_ = FR_WORLDS; return; }
+    if (worldIn_ && n > 0) { // the variants of the world chosen
+        const int m = (int)variantsOf(worldSel_).size(), was = variantAt_;
+        variantAt_ = std::clamp(variantAt_ + dx, oneWorld() ? -1 : 0, m - 1);
+        worldsNo_ = variantAt_ != was ? 0.f : std::max(0.f, worldsNo_ - dt);
+        if (in.pressed(A_UI_BACK) || in.pressed(A_UI_MORE)) worldIn_ = false;
+        else if (oneWorld()) {
+            if (in.pressed(A_UI_OK)) { switchVariant(worldSel_, variantAt_); open(FREE); freeRow_ = FR_WORLDS; }
         } else if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) {
             for (int k = 0; k < m; k++) variantsOff_.erase(variantId(worldSel_, k));
-        } else if (in.pressed(A_UI_ALT) && variantAt_ >= 0) {
+        } else if (in.pressed(A_UI_ALT)) {
             for (int k = 0; k < m; k++) if (k != variantAt_) variantsOff_.insert(variantId(worldSel_, k));
             variantsOff_.erase(variantId(worldSel_, variantAt_));
-            worldsOff_.erase(id);
-        } else if (in.pressed(A_UI_OK)) {
-            if (variantAt_ >= 0) switchVariant(worldSel_, variantAt_);
-            else if (!worldOn(worldSel_)) worldsOff_.erase(id);
-            else if (worldsOnCount() > 1) worldsOff_.insert(id);
-            else { worldsNo_ = 2.2f; refusedNow_ = true; }
-        }
-        if (in.pressed(A_UI_BACK)) worldIn_ = false;
+            worldsOff_.erase(worlds::id(freeWorlds_[(size_t)worldSel_].world));
+        } else if (in.pressed(A_UI_OK)) switchVariant(worldSel_, variantAt_);
         return;
     }
     if (in.pressed(A_UI_BACK) || n == 0) {
@@ -248,7 +242,6 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
     const WorldRows w = worldRows();
     const int was = worldSel_;
     worldSel_ = std::clamp(worldSel_ + dx, 0, n - 1);
-    dy += (in.pressed(A_UI_NEXT) ? w.rows() : 0) - (in.pressed(A_UI_PREV) ? w.rows() : 0); // (the bumpers, Page Up / Down: the last, the first row)
     if (dy) { // the nearest one of the row over or under
         const int r = w.row(worldSel_), to = std::clamp(r + dy, 0, w.rows() - 1);
         const float x = w.x(worldSel_);
@@ -260,32 +253,27 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
     }
     worldsNo_ = worldSel_ != was ? 0.f : std::max(0.f, worldsNo_ - dt);
     const auto idOf = [&](int i) { return std::string(worlds::id(freeWorlds_[(size_t)i].world)); };
-    const bool finger = std::exchange(aimed1_, false);
-    if (in.pressed(A_UI_OK) && finger && !oneWorld()) toggleWorld();
-    else if (in.pressed(A_UI_OK) && !finger) { // into it (under a finger all of it is there already)
+    if (in.pressed(A_UI_MORE)) {
         worldIn_ = true;
-        variantAt_ = -1;
-        if (oneWorld() && worldSel_ == theOne())
-            for (int k = 0; k < (int)variantsOf(worldSel_).size(); k++) if (oneVariant_ == variantsOf(worldSel_)[(size_t)k]) variantAt_ = k;
-    } else if (oneWorld()) {
+        variantAt_ = oneWorld() ? -1 : 0;
+        for (int k = 0; oneWorld() && worldSel_ == theOne() && k < (int)variantsOf(worldSel_).size(); k++) if (oneVariant_ == variantsOf(worldSel_)[(size_t)k]) variantAt_ = k;
+    } else if (oneWorld()) { // (NONSTOP: chosen, and back)
         if (!in.pressed(A_UI_OK)) return;
         if (idOf(worldSel_) != one_) oneVariant_.clear();
         one_ = idOf(worldSel_);
         open(FREE);
         freeRow_ = FR_WORLDS;
-    } else if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) { worldsOff_.clear(); worldsNo_ = 0; } // (the pad's Y is the second action too: this one first)
+    } else if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) { worldsOff_.clear(); variantsOff_.clear(); worldsNo_ = 0; } // (the pad's Y is the second action too: this one first)
     else if (in.pressed(A_UI_ALT)) {
         for (int i = 0; i < n; i++)
             if (i != worldSel_) worldsOff_.insert(idOf(i));
         worldsOff_.erase(idOf(worldSel_));
         worldsNo_ = 0;
+    } else if (in.pressed(A_UI_OK)) {
+        if (!worldOn(worldSel_)) worldsOff_.erase(idOf(worldSel_));
+        else if (worldsOnCount() > 1) worldsOff_.insert(idOf(worldSel_));
+        else { worldsNo_ = 2.2f; refusedNow_ = true; }
     }
-}
-void Menu::toggleWorld() {
-    const std::string id = worlds::id(freeWorlds()[(size_t)worldSel_].world);
-    if (!worldOn(worldSel_)) worldsOff_.erase(id);
-    else if (worldsOnCount() > 1) worldsOff_.insert(id);
-    else { worldsNo_ = 2.2f; refusedNow_ = true; }
 }
 
 // ---- the drawing
@@ -547,10 +535,19 @@ void MenuLook::worldsPage(float a) {
     const auto under = [&](float x, float y, float w, bool here) { if (here) rect(x, y, w, 5, GOLD); };
     if (v.oneWorld) {
         if (u.on) text(BOLD, "CHOSEN", sx, wordsY, 34, WHITE, -1, 0.1f);
-    } else under(sx, wordsY + 13, text(BOLD, u.on ? "ON" : "OFF", sx, wordsY, 38, u.on ? WHITE : tone(0xffffff, DIM), -1, 0.1f), v.worldIn && v.variantAt < 0);
+    } else text(BOLD, u.on ? "ON" : "OFF", sx, wordsY, 38, u.on ? WHITE : tone(0xffffff, DIM), -1, 0.1f);
+    int left = 0;
+    for (const auto& q : v.variants) left += q.second;
+    if (inside < 1.f && (v.oneWorld ? u.on && !v.anyVariant : left < (int)v.variants.size())) { // (some left out: how many are in)
+        fade(a * (1.f - inside));
+        std::string one;
+        for (const auto& q : v.variants) if (q.second) one = q.first;
+        text(REG, left == 1 ? one : std::to_string(left) + " OF " + std::to_string(v.variants.size()) + " VARIANTS", x0, wordsY + 50, 28, tone(0xffffff, 0.8f), -1, 0.06f);
+        fade(a);
+    }
     if (v.worldsNo > 0.f) text(REG, "ONE MUST STAY ON", x0 + wide, wordsY, 28, withA(GOLD, ss(0.f, 0.25f, v.worldsNo)), 1, 0.08f);
-    fade(a * in);
-    {
+    if (inside > 0.f) {
+        fade(a * inside);
         std::vector<std::pair<std::string, bool>> items = v.variants;
         if (v.oneWorld) {
             for (auto& q : items) q.second = q.second && !v.anyVariant;
@@ -570,28 +567,34 @@ void MenuLook::worldsPage(float a) {
             else p.ring(X(xv + r), Y(yv - 0.34f * vs), (r - 1.5f) * k, 2.6f * k, tone(0xffffff, 0.5f));
             const float tw = text(REG, items[(size_t)i].first, xv + k30, yv, sz1, tone(0xffffff, on ? 1.f : 0.5f), -1, 0.06f);
             under(xv + k30, yv + 11, tw, here);
-            hit(xv - 12, yv - 44, tw + k30 + 24, 64, Menu::T_VARIANT, i + first);
+            if (v.worldIn) hit(xv - 12, yv - 44, tw + k30 + 24, 64, Menu::T_VARIANT, i + first);
             xv += k30 + tw + 38.f * sq;
         }
     }
     fade(a);
-    const char *okKey = v.pad ? "A" : "ENTER", *altKey = v.pad ? "X" : "SPACE", *allKey = v.pad ? "Y" : "A", *backKey = v.pad ? "B" : "ESC";
+    const char *okKey = v.pad ? "A" : "ENTER", *altKey = v.pad ? "X" : "SPACE", *allKey = v.pad ? "Y" : "A", *backKey = v.pad ? "B" : "ESC", *moreKey = v.pad ? "RB" : "V";
     if (touch()) {
         float bx = x0;
         const float yb = foot - 20;
-        if (v.oneWorld) button(bx, yb, "CHOOSE", true, Menu::T_PLAY, 36, 40);
-        else {
-            bx += button(bx, yb, u.on ? "OFF" : "ON", true, Menu::T_PLAY, 36, 40) + 26;
-            bx += button(bx, yb, "ALONE", false, Menu::T_ALONE, 36, 34) + 26;
-            button(bx, yb, "ALL", false, Menu::T_ALL, 36, 34);
+        if (v.worldIn) {
+            bx += button(bx, yb, "DONE", true, Menu::T_VARIANTS, 36, 40) + 26;
+            if (!v.oneWorld) button(bx, yb, "ALL", false, Menu::T_ALL, 36, 34);
+        } else {
+            bx += button(bx, yb, v.oneWorld ? "CHOOSE" : u.on ? "OFF" : "ON", true, Menu::T_PLAY, 36, 40) + 22;
+            if (!v.oneWorld) {
+                bx += button(bx, yb, "ALONE", false, Menu::T_ALONE, 36, 30) + 22;
+                bx += button(bx, yb, "ALL", false, Menu::T_ALL, 36, 30) + 22;
+            }
+            button(bx, yb, "VARIANTS", false, Menu::T_VARIANTS, 36, 30);
         }
     } else {
         std::vector<std::pair<std::string, std::string>> keys;
-        if (v.oneWorld) keys = {{okKey, v.worldIn ? "CHOOSE" : "OPEN"}};
-        else if (!v.worldIn) keys = {{okKey, "OPEN"}, {altKey, "ALONE"}, {allKey, "ALL ON"}};
-        else if (v.variantAt < 0) keys = {{okKey, u.on ? "SWITCH OFF" : "SWITCH ON"}};
-        else keys = {{okKey, v.variants[(size_t)std::min(v.variantAt, (int)v.variants.size() - 1)].second ? "SWITCH OFF" : "SWITCH ON"}, {altKey, "ALONE"}, {allKey, "ALL"}};
-        if (v.worldIn) keys.push_back({backKey, "DONE"});
+        if (v.worldIn) {
+            keys = {{okKey, v.oneWorld ? "CHOOSE" : v.variants[(size_t)std::clamp(v.variantAt, 0, (int)v.variants.size() - 1)].second ? "SWITCH OFF" : "SWITCH ON"}};
+            if (!v.oneWorld) { keys.push_back({altKey, "ALONE"}); keys.push_back({allKey, "ALL"}); }
+            keys.push_back({backKey, "DONE"});
+        } else if (v.oneWorld) keys = {{okKey, "CHOOSE"}, {moreKey, "VARIANTS"}};
+        else keys = {{okKey, u.on ? "SWITCH OFF" : "SWITCH ON"}, {altKey, "ALONE"}, {allKey, "ALL ON"}, {moreKey, "VARIANTS"}};
         float px = x0, py = pt && keys.size() > 2 ? foot - 58 : foot;
         for (int i = 0; i < (int)keys.size(); i++) {
             const float d = say(px, py, 42, keys[(size_t)i].first, keys[(size_t)i].second);

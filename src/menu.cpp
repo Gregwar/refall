@@ -428,6 +428,7 @@ Action Menu::tap(float x, float y) {
     case T_WIDE: return A_UI_UP;
     case T_TO_BEAT: case T_ALL: return A_UI_LAST;
     case T_ALONE: return A_UI_ALT;
+    case T_VARIANTS: return A_UI_MORE;
     case T_LESS: return A_UI_LEFT;
     case T_MORE: return A_UI_RIGHT;
     case T_WORLD: return aimedAt_ == worldSel_ ? A_UI_OK : A_COUNT; // (once to choose it, again to switch it)
@@ -452,7 +453,7 @@ void Menu::applyAim() {
         else if (screen_ == HANDLING) hdSel_ = i;
         else if (screen_ == FREE) { freeRow_ = i; diffIn_ = false; }
         break;
-    case T_PLAY: aimed1_ = screen_ == WORLDS; if (aimed1_) worldIn_ = false; if (screen_ == FREE) { freeRow_ = FR_MODE; diffIn_ = false; } break; // (OK on the worlds' row opens them)
+    case T_PLAY: if (screen_ == FREE) { freeRow_ = FR_MODE; diffIn_ = false; } break; // (OK on the worlds' row opens them)
     case T_FREE:
         freeRow_ = i / 16;
         (freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : lvlSel_) = i % 16;
@@ -469,8 +470,8 @@ void Menu::applyAim() {
         level_ = i;
         break;
     case T_CHOICE: if (leaveT_ < 0.f) debSel_ = i; break;
-    case T_WORLD: worldSel_ = i; worldIn_ = false; aimed1_ = true; break;
-    case T_VARIANT: worldIn_ = false; switchVariant(worldSel_, i); break;
+    case T_WORLD: worldSel_ = i; worldIn_ = false; break;
+    case T_VARIANT: variantAt_ = i; switchVariant(worldSel_, i); break;
     case T_LESS: case T_MORE: hdSel_ = i; break;
     case T_PRESET: hdSel_ = HD_RESET; hdTo_ = i; break;
     default: break;

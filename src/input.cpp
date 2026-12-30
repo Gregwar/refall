@@ -485,6 +485,7 @@ void Input::update(float dt) {
     kb[A_UI_NEXT] = key(GLFW_KEY_PAGE_DOWN);
     kb[A_UI_LAST] = key(GLFW_KEY_END) || key(GLFW_KEY_HOME);
     kb[A_UI_ALL] = !ctrl && letter('a');
+    kb[A_UI_MORE] = !ctrl && letter('v');
     kb[A_UI_BEAT] = !ctrl && letter('b');
     kb[A_UI_BACK] = key(GLFW_KEY_ESCAPE) || key(GLFW_KEY_BACKSPACE);
     kb[A_UI_ENTER] = key(GLFW_KEY_ENTER) || key(GLFW_KEY_KP_ENTER);
@@ -536,6 +537,7 @@ void Input::update(float dt) {
         pad[A_UI_BACK] |= b(GLFW_GAMEPAD_BUTTON_B);
         pad[A_UI_PREV] |= b(GLFW_GAMEPAD_BUTTON_LEFT_BUMPER);
         pad[A_UI_NEXT] |= b(GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER);
+        pad[A_UI_MORE] |= b(GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER);
         pad[A_UI_LAST] |= b(GLFW_GAMEPAD_BUTTON_Y);
         pad[A_UI_ALT] |= b(GLFW_GAMEPAD_BUTTON_X) || b(GLFW_GAMEPAD_BUTTON_Y);
     };

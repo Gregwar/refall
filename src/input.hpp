@@ -28,6 +28,7 @@ enum Action {
     A_UI_PREV, A_UI_NEXT, A_UI_LAST, // the voyage's: ten levels back, on, in the whole of it (Page Up / Down, the bumpers), the level to beat (End, Y)
     A_UI_ALT, // the menu's second action (the next difficulty, a box ticked): Space / Tab, gamepad X / Y
     A_UI_ALL, // WORLDS' screen: them all on again: A (gamepad Y: A_UI_LAST)
+    A_UI_MORE, // WORLDS' screen: the variants of the one chosen: V (gamepad RB)
     A_UI_BEAT, // the voyage's: the level to beat: B (gamepad Y: A_UI_LAST)
     A_COUNT
 };
