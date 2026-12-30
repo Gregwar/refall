@@ -1,6 +1,6 @@
     // {world, {on, the tint (or the first color), the second one, how it runs, a dark line at the pieces' limits (0.72), how it is drawn, a row slides out, how many others, the others: one drawn for each drop}}
     // The others take the hue of their rings (droprings.inc, else their HUD's accent, each variant's own).
-    {"LIMBO", {false}}, {"MARBLES", {false}}, {"MIRROR", {false}}, {"LASER SHOW", {false}}, {"GARDEN", {false}}, {"HEAT", {false}}, {"RECYCLE", {false}}, {"SMOKE", {false}}, {"WHITE ROOM", {false}}, {"LIBRARY", {false}}, // (as they are: their drop is plain enough, or their blocks already change in it)
+    {"LIMBO", {false}}, {"MARBLES", {false}}, {"MIRROR", {false}}, {"LASER SHOW", {false}}, {"GARDEN", {false}}, {"HEAT", {false}}, {"RECYCLE", {false}}, {"SMOKE", {false}}, {"DIORAMA", {false}}, {"WHITE ROOM", {false}}, {"LIBRARY", {false}}, // (as they are: their drop is plain enough, or their blocks already change in it)
     {"ABYSS:CORAL GHOST", {true, {0.96f, 0.93f, 0.96f}}},                           // ghosts
     {"ABYSS:CYAN LANTERN", {true, {0.36f, 0.60f, 1.00f}}},
     {"ABYSS:VIOLET VEIL", {true, {0.75f, 0.47f, 1.00f}}},
@@ -38,18 +38,6 @@
     {"CITY:SNOWFALL", {true, {1.00f, 0.69f, 0.24f}}},                               // every window lit
     {"CORAL REEF:LAGOON", {true, {1.00f, 0.54f, 0.45f}}},                           // coral
     {"CRYSTAL CAVE:GEODE", {true, {1.00f, 0.82f, 0.16f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // the yellow of its crystals
-    {"DIORAMA:AUTUMN MAPLES", {true, {1.00f, 0.81f, 0.18f}}},
-    {"DIORAMA:FIREFLY FJORD", {true, {0.72f, 0.90f, 0.18f}}},
-    {"DIORAMA:HEATHER HIGHLANDS", {true, {0.72f, 0.45f, 0.96f}}},
-    {"DIORAMA:JADE VOLCANO", {true, {0.18f, 0.82f, 0.54f}}},
-    {"DIORAMA:LANTERN HARBOR", {true, {1.00f, 0.85f, 0.31f}}},
-    {"DIORAMA:LAVENDER SNOW", {true, {0.95f, 0.94f, 1.00f}}},                       // snow
-    {"DIORAMA:MANGO LAGOON", {true, {1.00f, 0.70f, 0.14f}}},
-    {"DIORAMA:MEADOW COVE", {true, {1.00f, 0.63f, 0.29f}}},                         // apricot clay
-    {"DIORAMA:MOONLIT COVE", {true, {0.53f, 0.67f, 1.00f}}},
-    {"DIORAMA:PINE AND SEA", {true, {0.30f, 0.78f, 0.37f}}},
-    {"DIORAMA:SAKURA STONES", {true, {0.56f, 0.44f, 1.00f}}},
-    {"DIORAMA:TERRACOTTA MESA", {true, {0.18f, 0.71f, 0.91f}}},
     {"DOCKS:AFTERGLOW", {true, {0.95f, 0.96f, 0.98f}}},
     {"DOCKS:BLUE HOUR", {true, {1.00f, 0.78f, 0.15f}}},
     {"DOCKS:DAWN", {true, {0.56f, 0.69f, 1.00f}}},
@@ -101,12 +89,12 @@
     {"NEON:ROSEWATER", {true, {0.96f, 0.94f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{1.00f, 0.49f, 0.74f}, {1.00f, 0.80f, 0.31f}, {0.71f, 0.52f, 1.00f}}}},
     {"NEON:TIDE", {true, {0.18f, 0.88f, 0.82f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{0.32f, 0.64f, 1.00f}, {0.61f, 0.94f, 0.37f}, {0.71f, 0.58f, 1.00f}}}},
     {"NOTEPAD:CHALK", {true, {0.96f, 0.96f, 0.94f}}},                               // white chalk
-    {"NOTEPAD:FELT PENS", {true, {0.96f, 0.38f, 0.17f}}},                           // one orange pen
+    {"NOTEPAD:FELT PENS", {true, {0.93f, 0.52f, 0.40f}}},                           // one felt pen, the paper through it
     {"ORBITAL STATION:BLUE MARBLE", {true, {0.13f, 0.72f, 0.88f}}},
     {"ORBITAL STATION:RED PLANET", {true, {0.95f, 0.93f, 0.91f}}},
     {"ORIGAMI:INDIGO", {true, {0.96f, 0.95f, 0.92f}}},                              // white paper
     {"ORIGAMI:KAMI", {true, {1.00f, 0.36f, 0.61f}, {1.00f, 0.71f, 0.23f}, DropTint::UP, 0.75f}}, // one sheet, folded: from pink to gold
-    {"PINK VIBE:BLUSH", {true, {0.97f, 0.76f, 0.22f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // gold
+    {"PINK VIBE:BLUSH", {true, {0.99f, 0.95f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // ivory, a breath of gold
     {"PINK VIBE:CANDY", {true, {0.25f, 0.86f, 0.93f}}},
     {"PINK VIBE:ROSE", {true, {0.48f, 0.41f, 1.00f}}},
     {"PIXEL:CHERRY HILLS", {true, {1.00f, 0.65f, 0.80f}}},                          // sakura
@@ -137,7 +125,7 @@
     {"RAINY WINDOW:BLUE HOUR", {true, {0.32f, 0.65f, 1.00f}}},
     {"RAINY WINDOW:HARBOR FOG", {true, {0.56f, 0.92f, 0.89f}}},
     {"RAINY WINDOW:NEON", {true, {0.20f, 0.90f, 0.78f}}},
-    {"RAINY WINDOW:SODIUM", {true, {1.00f, 0.42f, 0.71f}}},                         // a pink sign
+    {"RAINY WINDOW:SODIUM", {true, {1.00f, 0.42f, 0.74f}, {0.25f, 0.84f, 0.95f}, DropTint::RISING}}, // the pink and the cyan of its broken glass
     {"RISOGRAPH:FLUO PINK & BLUE", {true, {0.98f, 0.36f, 0.65f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // one ink
     {"RUINS:GREEK", {true, {0.95f, 0.94f, 0.91f}}},                                 // marble
     {"RUINS:MAYA", {true, {0.96f, 0.95f, 0.93f}}},                                  // white stone
@@ -153,7 +141,6 @@
     {"SUMI:SUMI & SHU", {true, {0.35f, 0.49f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // an indigo ink, flooded
     {"SUMI:URUSHI & SILVER", {true, {0.90f, 0.92f, 0.96f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // silver
     {"SUMI:YORU & GOLD", {true, {1.00f, 0.73f, 0.24f}, vec3(-1.f), DropTint::TINT, 0.00f}},
-    {"SWISS POSTER:ALPINE VILLAGE", {true, {0.95f, 0.40f, 0.16f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // a warm one, its train's
     {"SWISS POSTER:GRAND SOM", {true, {0.51f, 0.27f, 0.85f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"SWISS POSTER:LAKE AT DUSK", {true, {0.18f, 0.33f, 0.75f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"TERRARIUM:MOSS", {true, {0.47f, 0.86f, 0.13f}}},                              // young shoots
@@ -163,7 +150,7 @@
     {"TILES:TRENCADIS", {true, {0.19f, 0.74f, 0.90f}}},
     {"TOPOGRAPHY:CYANOTYPE", {true, {0.95f, 0.97f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"TOPOGRAPHY:GRAPHITE", {true, {0.17f, 0.18f, 0.20f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // graphite
-    {"TOPOGRAPHY:QUADRANGLE", {true, {0.56f, 0.35f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.00f}},
+    {"TOPOGRAPHY:QUADRANGLE", {true, {0.35f, 0.61f, 0.94f}, vec3(-1.f), DropTint::SCALE, 0.00f, DropTint::Look::GOLD, false, 3, {{0.45f, 0.80f, 0.58f}, {0.86f, 0.86f, 0.38f}, {0.96f, 0.64f, 0.30f}}}}, // its own map
     {"TOPOGRAPHY:SWISS", {true, {0.29f, 0.65f, 0.88f}, vec3(-1.f), DropTint::SCALE, 0.00f, DropTint::Look::GOLD, false, 4, {{0.40f, 0.78f, 0.77f}, {0.42f, 0.75f, 0.49f}, {0.76f, 0.84f, 0.39f}, {0.96f, 0.82f, 0.29f}}}}, // its own map, from the water to the heights
     {"VANILLA:BLUSH", {true, {0.86f, 0.14f, 0.44f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"VANILLA:COBALT", {true, {1.00f, 0.88f, 0.12f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // a poster's yellow
@@ -181,3 +168,4 @@
     {"VECTOR:MORPHO", {true, {0.18f, 0.58f, 1.00f}, {0.95f, 0.71f, 0.23f}, DropTint::POSTER, 0.75f, DropTint::Look::GLOW}}, // the blue and the gold of its rings
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash
     {"WHITE ROOM:GALLERY", {true, {0.78f, 0.81f, 0.85f}}},                          // silver
+    {"SWISS POSTER:ALPINE VILLAGE", {true, {0.07f, 0.35f, 0.26f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // the deep green of its firs

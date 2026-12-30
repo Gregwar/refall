@@ -94,7 +94,7 @@
     {"ORIGAMI:KAMI", {{0.24f, 0.34f, 0.66f}, {0.42f, 0.54f, 0.88f}}},
     {"ORIGAMI:SAKURA", {{0.62f, 0.20f, 0.42f}, {0.84f, 0.42f, 0.62f}}},
     {"ORIGAMI:JADE", {{0.07f, 0.40f, 0.36f}, {0.20f, 0.60f, 0.52f}}},
-    {"PINK VIBE:BLUSH", {{1.f, 0.90f, 0.62f}, {0.95f, 0.71f, 0.24f}, 0.9f}},                // gold, as its blocks
+    {"PINK VIBE:BLUSH", {{1.f, 0.97f, 0.90f}, {0.98f, 0.88f, 0.68f}, 0.9f}},                // ivory, as its blocks
     {"PINK VIBE", {{0.44f, 0.07f, 0.30f}, {0.68f, 0.17f, 0.45f}, 0.9f}},
     {"PIXEL:RED CANYON", {{1.f, 0.95f, 0.76f}, {1.f, 0.87f, 0.54f}, 0.8f, 1.35f}},
     {"PIXEL:SNOW PEAKS", {{0.13f, 0.21f, 0.42f}, {0.28f, 0.42f, 0.70f}, 0.8f, 1.2f}},
@@ -112,6 +112,7 @@
     {"PRISM:AURORA", {{0.74f, 0.96f, 0.85f}, {0.18f, 0.88f, 0.54f}}},
     {"RAIN:FLOWER MARKET", {{1.00f, 0.95f, 0.77f}, {1.00f, 0.85f, 0.29f}}},
     {"RAIN:MONSOON", {{0.76f, 0.95f, 0.89f}, {0.25f, 0.83f, 0.64f}}},
+    {"RAINY WINDOW:SODIUM", {{1.f, 0.88f, 0.96f}, {0.98f, 0.56f, 0.82f}}},             // the pink of its blocks
     {"RAINY WINDOW:TAIL LIGHTS", {{1.f, 0.88f, 0.70f}, {1.f, 0.70f, 0.40f}}},
     {"RAINY WINDOW:NEON", {{0.74f, 0.97f, 0.93f}, {0.20f, 0.90f, 0.78f}}},
     {"RAINY WINDOW:BLUE HOUR", {{0.78f, 0.89f, 1.00f}, {0.32f, 0.65f, 1.00f}}},
