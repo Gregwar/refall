@@ -29,7 +29,7 @@ void Library::scan(const std::vector<std::string>& paths) {
             continue;
         }
         if (isYoutubeEntry(p)) { // "ytdl:<id>[\t<title>]": one cached / downloadable YouTube song (its title looked up if not given)
-            files_.push_back(p.find('\t') != std::string::npos ? p : youtubeEntryForId(p.substr(5)));
+            if (once_ || canDownloadSongs() || isYoutubeCached(p)) files_.push_back(p.find('\t') != std::string::npos ? p : youtubeEntryForId(p.substr(5)));
             continue;
         }
         std::error_code ec;

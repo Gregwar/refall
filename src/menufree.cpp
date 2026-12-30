@@ -283,6 +283,11 @@ const Tone WHITE{0xffffff}, GOLD{0xffcf6b};
 constexpr float DIM = 0.62f; // (as the other screens: nothing written fainter than this)
 enum { E_CARD = 9000, E_TOP = 9010, E_SHOWN = 9020, E_MODE = 9030, E_DIFF = 9050, E_LEVEL = 9080, E_SCROLL = 9110, E_NAME = 9200, E_UNDER = 9400,
        E_DOT = 9600, E_LIT = 9700, E_ON = 9900 }; // (what each eased value is; those of an entry, + 10 its underline)
+#ifdef REFALL_WEB
+const char* const LOCKED = "LOCKED ON THE WEB";
+#else
+const char* const LOCKED = "LOCKED ON THE CONSOLE";
+#endif
 } // namespace
 
 float MenuLook::sideways(float at, float w, const float more[2]) {
@@ -408,7 +413,7 @@ void MenuLook::freePlay(float a) {
         rect(px - 15, py - 7, 30, 24, c, 5);
         text(REG, v.playlists[0].name, x + 48, y, sz, c, -1, 0.08f);
         text(REG, std::to_string(v.playlists[0].songs) + " SONGS", x + 48, y + sz * 0.32f + sub1, 28, tone(0xffffff, DIM), -1, 0.04f);
-        text(REG, "LOCKED ON THE WEB", x + w, y, 28, tone(0xffffff, DIM), 1, 0.08f);
+        text(REG, LOCKED, x + w, y, 28, tone(0xffffff, DIM), 1, 0.08f);
     } else {
         const float y = row(Menu::FR_PLAYLIST, "PLAYLIST");
         const bool here = v.freeRow == Menu::FR_PLAYLIST;

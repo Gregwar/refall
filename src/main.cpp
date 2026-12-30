@@ -1969,21 +1969,31 @@ int App::run() {
     records_.load(slots_.recordsPath(slots_.active()));
     menu_.setRecords(&records_);
     progress_.load(slots_.progressPath(slots_.active()), &campaign_);
-#ifdef REFALL_WEB // (the web build: the campaign's songs alone, those its site has, for free play too; no voyages of the player's own)
-    opt_.paths.clear();
-    for (int l = 0; l < campaign_.levels(); l++) opt_.paths.push_back(campaign_.level(l).entry());
+#ifdef REFALL_WEB
+    const bool ownSongs = true, given = false;
 #else
-    voyages_.load(VoyageStore::defaultDir(opt_.progressPath));
-    {
-        std::vector<std::string> dirs;
-        for (int i = 0; i < SaveSlots::COUNT; i++) dirs.push_back(slots_.voyagesDir(i));
-        voyages_.setProgressDirs(dirs, slots_.active());
+    const bool ownSongs = !canDownloadSongs(), given = !opt_.menuEnabled; // (given: songs on the command line)
+#endif
+    // (the web, whose site has the campaign's songs alone, and the Xbox, that can't download any: those for free play too, no
+    // playlist to choose nor add, no voyages of the player's own)
+    if (ownSongs && !given) {
+        opt_.paths.clear();
+        for (int l = 0; l < campaign_.levels(); l++) opt_.paths.push_back(campaign_.level(l).entry());
     }
-    voyages_.setMain(campaign_, slots_.progressPath(slots_.active()));
-    if (opt_.campaignPath.empty()) voyages_.climb();
-    menu_.setVoyages(&voyages_, [this](const std::string& id) { return openVoyage(id); });
-    playlists_.load(opt_.playlistsPath);
-    menu_.setPlaylists(&playlists_);
+#ifndef REFALL_WEB
+    if (!ownSongs) {
+        voyages_.load(VoyageStore::defaultDir(opt_.progressPath));
+        {
+            std::vector<std::string> dirs;
+            for (int i = 0; i < SaveSlots::COUNT; i++) dirs.push_back(slots_.voyagesDir(i));
+            voyages_.setProgressDirs(dirs, slots_.active());
+        }
+        voyages_.setMain(campaign_, slots_.progressPath(slots_.active()));
+        if (opt_.campaignPath.empty()) voyages_.climb();
+        menu_.setVoyages(&voyages_, [this](const std::string& id) { return openVoyage(id); });
+        playlists_.load(opt_.playlistsPath);
+        menu_.setPlaylists(&playlists_);
+    }
 #endif
     menu_.setFreeDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     menu_.setFreeLevel(opt_.level);
@@ -3361,7 +3371,7 @@ void App::beginSession(const Menu::Choice& c) {
     lib_.scan(paths);
     std::printf("[app] %zu songs found\n", lib_.size());
     if (lib_.empty() && !camp && menuEnabled_ && !canDownloadSongs()) { // (not LOADING for ever)
-        toMenu(Menu::FREE, "NO SONG", "NONE OF THIS PLAYLIST IS ON THE CONSOLE", true);
+        toMenu(Menu::FREE, "NO SONG", "NONE OF ITS SONGS IS ON THE CONSOLE", true);
         return;
     }
     sceneCounter_++;
