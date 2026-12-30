@@ -25,7 +25,7 @@ public:
     // is laid at the pieces' limits (0 .. 1); GLOW: blocks drawn in lines of light
     // on the dark, which spill a little out of their cells; SOFT: even steps, the light ones paler;
     // CALM: a matter too marked for one color (hot veins, cells of several tones): its limits alone kept.
-    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM } drawn = PLAIN; };
+    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM } drawn = PLAIN; bool slides = false; }; // (slides: a cleared row goes out of the well sideways)
     // The one of a world's variant (its names, as the registry's); one with no line of its own: the hue of its rings (`ring`).
     static Look look(const char* world, const char* variant, const vec3& ring, bool lightWell);
 
