@@ -56,6 +56,33 @@ const VariantDef VARIANTS[] = {
     {"BLUSH", true, 0xfbf3f1, 0xfffdfc, 0x4a1f35, 0xb8433a,
      {0x45aebf, 0xeeb038, 0xa568c4, 0x6fae52, 0xe5484d, 0x4a72c4, 0xf0854a},
      {0xfac4b4, 0xf6bfd9, 0xfadd9f}},
+    {"SLATE", false, 0x1a1f27, 0x12161c, 0xe9edf2, 0xe6bd84, // (a blue grey, dusty)
+     {0x97d9ea, 0xf0de99, 0xa285c7, 0x81bd8a, 0xcd5f62, 0x4a73aa, 0xf09742},
+     {0x34465e, 0x2f5458, 0x4a4060}},
+    {"PAPER", true, 0xeceae5, 0xf7f6f2, 0x23211f, 0xa8402c, // (newsprint and its inks)
+     {0x5fb0c8, 0xe3b93f, 0x7d5188, 0x5a9a74, 0xc23a2e, 0x26426c, 0xdd7a1c},
+     {0xd9cdb8, 0xc3d0d3, 0xe0c0b2}},
+    {"SILVER", false, 0x0b0c0e, 0x121316, 0xf2f3f5, 0xe8c9a0, // (greys, cold and warm by turns)
+     {0xcfe3ee, 0xfffaf0, 0x7486a6, 0x9fb6c4, 0xa07c68, 0x5b6776, 0xd6bd9a},
+     {0x34383f, 0x23272d, 0x45413d}},
+    {"FROST", true, 0xe6eff6, 0xf6fafd, 0x12304a, 0xb04a5e, // (a pale blue, cold deep pieces)
+     {0x3db5ea, 0xe0b02e, 0x7250ba, 0x25a58a, 0xc5395f, 0x18448c, 0xe07e58},
+     {0xb4d3ee, 0xb9e2e2, 0xcfc8f0}},
+    {"PLUM", false, 0x1d0f1f, 0x150a18, 0xfdeef4, 0xffc27d, // (aubergine)
+     {0x7bdaee, 0xf9d779, 0xa554aa, 0x67be8f, 0xe04f65, 0x6174dd, 0xf39151},
+     {0x5e2450, 0x3f2a72, 0x7a2f3e}},
+    {"FERN", false, 0x10170f, 0x0b110b, 0xf3f3e2, 0xe9c46a, // (a dark olive, earths)
+     {0x9ad6d6, 0xefe088, 0xb07fb4, 0x62b478, 0xc9513b, 0x527fa0, 0xe79032},
+     {0x1f4a2a, 0x3b5022, 0x14444e}},
+    {"SAGE", true, 0xe3eae0, 0xf5f8f2, 0x1e3a2c, 0x9a5a10, // (a light grey green)
+     {0x46b2c6, 0xdfc04a, 0x8a5a9c, 0x4a9a68, 0xbf3f33, 0x25507f, 0xe2803a},
+     {0xbfdcc0, 0xdfe0ae, 0xb5d9d8}},
+    {"COBALT", false, 0x10246e, 0x0b1a55, 0xf6f7ff, 0xffd84f, // (a full blue, a poster's colors)
+     {0x62dcf5, 0xfee252, 0xc08af0, 0x66d58a, 0xf45058, 0x3f79d1, 0xfc9417},
+     {0x1f49c0, 0x5a2fae, 0x0c6fae}},
+    {"ONYX", false, 0x000000, 0x0a0a0a, 0xffffff, 0xf0e442, // (black; the most apart for every eye)
+     {0x6ecbf8, 0xf8e95a, 0xd681c4, 0x32ae7d, 0xdb551d, 0x0670b6, 0xf2ab35},
+     {0x06405e, 0x47204f, 0x0b4a3c}},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
@@ -180,11 +207,13 @@ public:
         int v = 0;
         if (t.variant >= 0) v = t.variant % VARIANT_COUNT;
         else if (t.hasSong) { // (the first one most often; a light one for the bright songs)
-            static const int DARK[4] = {0, 2, 3, 0}, LIGHT[2] = {1, 4};
-            const uint64_t draw = t.seed >> 9;
             const bool light = t.brightness > (t.minor ? 0.72f : 0.55f);
-            v = light ? LIGHT[draw % 2] : DARK[draw % 4];
-            if (v == t.avoidVariant) v = light ? 5 - v : v == 0 ? 2 + (int)(draw % 2) : 0;
+            int of[VARIANT_COUNT + 1], n = 0;
+            if (!light) of[n++] = 0;
+            for (int i = 0; i < VARIANT_COUNT; i++) if (VARIANTS[i].light == light) of[n++] = i;
+            const int k = (int)((t.seed >> 9) % (uint64_t)n);
+            v = of[k];
+            for (int i = 1; v == t.avoidVariant; i++) v = of[(k + i) % n];
         } else { // (no song yet: a run's first world, which 40 LINES, GARBAGE and NONSTOP then keep: any of them)
             v = (int)((t.seed >> 9) % VARIANT_COUNT);
             if (v == t.avoidVariant) v = (v + 1) % VARIANT_COUNT;
