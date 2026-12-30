@@ -287,6 +287,7 @@ private:
         return freemodes::levels(freeMode_) || (row != FR_DIFFICULTY && row != FR_LEVEL);
     }
     int freeMode_ = FREE_JOURNEY;
+    bool diffIn_ = false; // in the difficulty's frame (OK, then BACK out of it): the arrows set the difficulty and the level
     const freemodes::Records* records_ = nullptr;
     void updateFree(const Input& in, int dx, int dy, Choice& ch);
     // the worlds as planets, the one that leads (WorldEntry::leads), then the Voyage's, in its order (each with the face it has there), in rows

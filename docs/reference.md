@@ -67,7 +67,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   EASY, NORMAL, HARD or EXPERT, a multiplier on the gravity of every level (x0.45, x0.6, x1, x1.4: HARD is the full
   speed, and goes 20G as the Voyage does: the drops from level 30 on, the choruses too at level 40; EXPERT falls 1.4
   times as fast, goes 20G from level 24 on and has a shorter lock delay, see below), a **starting level** (the
-  line under the difficulty: 1, then every 5 up to 40; `--level N` on the command line, any level from 1 to 40), and a **playlist**: down to the PLAYLIST row, the built-in
+  line under the difficulty, in the same frame: Enter or gamepad A to go into it, Esc or B out: 1, then every 5 up to 40; `--level N` on the command line, any level from 1 to 40), and a **playlist**: down to the PLAYLIST row, the built-in
   ones first (they can't be removed): **Chillout 2026**, the default (also `--free`'s
   when no songs are given), **Electro House 2026**, then the game's own; then the ones used before (most recent first); **ADD ONE** opens a field where a YouTube playlist link, a bare
   playlist ID (`PL...`) or a single video link is typed or pasted (Ctrl+V); Enter reads it (its song count, and its

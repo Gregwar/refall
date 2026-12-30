@@ -59,15 +59,20 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
         if (in.pressed(A_UI_BACK) && !in.down(A_UI_ERASE) && !fetch_.valid()) { editing_ = false; plMsg_.clear(); }
         return;
     }
-    for (int i = 0; i < std::abs(dy); i++) { // to the next row there is (MASTER starts at the top level, a locked playlist is the only one: no choice)
+    if (diffIn_) { // in the difficulty's frame: its two lines, till BACK (or OK)
+        if (dy) freeRow_ = dy > 0 && freeDiff_ != DIFF_MASTER ? FR_LEVEL : FR_DIFFICULTY;
+        if (freeRow_ == FR_DIFFICULTY) freeDiff_ = std::clamp(freeDiff_ + dx, 0, DIFF_COUNT - 1);
+        else lvlSel_ = std::clamp(lvlSel_ + dx, 0, FREE_LEVEL_COUNT - 1);
+        if (ok || back) { diffIn_ = false; freeRow_ = FR_DIFFICULTY; }
+        return;
+    }
+    for (int i = 0; i < std::abs(dy); i++) { // to the next row there is (the level is in the difficulty's frame; a locked playlist is the only one: no choice)
         int r = freeRow_;
         do r += dy > 0 ? 1 : -1;
-        while (r >= 0 && r < FREE_ROWS && (!freeRowShown(r) || (r == FR_LEVEL && freeDiff_ == DIFF_MASTER) || (r == FR_PLAYLIST && !playlists_)));
+        while (r >= 0 && r < FREE_ROWS && (!freeRowShown(r) || r == FR_LEVEL || (r == FR_PLAYLIST && !playlists_)));
         if (r >= 0 && r < FREE_ROWS) freeRow_ = r;
     }
     if (freeRow_ == FR_MODE) freeMode_ = freemodes::SHOWN[std::clamp(freemodes::placeOf(freeMode_) + dx, 0, (int)FREE_MODE_COUNT - 1)];
-    else if (freeRow_ == FR_DIFFICULTY) freeDiff_ = std::clamp(freeDiff_ + dx, 0, DIFF_COUNT - 1);
-    else if (freeRow_ == FR_LEVEL) lvlSel_ = std::clamp(lvlSel_ + dx, 0, FREE_LEVEL_COUNT - 1);
     else if (freeRow_ == FR_PLAYLIST) {
         plSel_ = std::clamp(plSel_ + dx, 0, nCh - 1);
         if (in.pressed(A_UI_DELETE) && plSel_ < (int)choices.size() && choices[plSel_].url != DEFAULT_PLAYLIST &&
@@ -81,7 +86,8 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
     }
     plSel_ = std::clamp(plSel_, 0, nCh - 1);
     if (ok) {
-        if (freeRow_ == FR_WORLDS) {
+        if (freeRow_ == FR_DIFFICULTY) diffIn_ = true;
+        else if (freeRow_ == FR_WORLDS) {
             if (oneWorld()) worldSel_ = theOne();
             open(WORLDS);
         }
@@ -251,7 +257,7 @@ void MenuLook::freePlay(float a) {
     text(LIGHT, "FREE PLAY", x0 - 3, y0, 84, WHITE, -1, 0.2f);
     back(pt ? x0 + 11 : 80, pt ? TOP + 20 : y0 - 30);
     // the rows' frames: the same place and height for each in every mode that has it up to it, all of them fitting the screen
-    const float TALL[2][Menu::FREE_ROWS] = {{158, 196, 0, 120, 120}, {204, 368, 0, 200, 196}};
+    const float TALL[2][Menu::FREE_ROWS] = {{168, 196, 0, 120, 120}, {216, 280, 0, 200, 196}};
     const float first = y0 + (pt ? 62.f : 48.f), room = foot - 46.f - first;
     float gap = pt ? 26.f : 20.f, sum = (Menu::FREE_ROWS - 2) * gap;
     for (float t : TALL[pt]) sum += t;
@@ -270,13 +276,14 @@ void MenuLook::freePlay(float a) {
         if (shown && tall[r] > 0.f) at += tall[r] + gap;
     }
     // (the level: the lower line of the difficulty's frame)
-    top[Menu::FR_LEVEL] = top[Menu::FR_DIFFICULTY] + (pt ? 230.f : 0.46f * tall[Menu::FR_DIFFICULTY]);
+    top[Menu::FR_LEVEL] = top[Menu::FR_DIFFICULTY] + (pt ? 156.f : 0.46f * tall[Menu::FR_DIFFICULTY]);
     tall[Menu::FR_LEVEL] = top[Menu::FR_DIFFICULTY] + tall[Menu::FR_DIFFICULTY] - top[Menu::FR_LEVEL];
     tall[Menu::FR_DIFFICULTY] -= tall[Menu::FR_LEVEL];
     seen[Menu::FR_LEVEL] = seen[Menu::FR_DIFFICULTY];
+    const float within = ease(E_SCROLL + 4, v.diffIn ? 1.f : 0.f, 12.f); // (in the difficulty's frame: the others wait)
     // a row's frame and its name; its middle (upright: the line under its name)
     const auto row = [&](int r, const char* what) {
-        fade(a * seen[r]);
+        fade(a * seen[r] * (r == Menu::FR_DIFFICULTY || r == Menu::FR_LEVEL ? 1.f : lerpf(1.f, 0.4f, within)));
         const bool both = r == Menu::FR_DIFFICULTY;
         if (r != Menu::FR_LEVEL) card(x0, top[r], w0, tall[r] + (both ? tall[Menu::FR_LEVEL] : 0.f), both ? std::max(on[r], on[Menu::FR_LEVEL]) : on[r]);
         const float y = pt ? top[r] + 50 : top[r] + (r == Menu::FR_DIFFICULTY ? 0.56f : r == Menu::FR_LEVEL ? 0.4f : 0.5f) * tall[r];
@@ -303,7 +310,7 @@ void MenuLook::freePlay(float a) {
     std::vector<float> wide, xs;
     const float sz = slim ? 37.f : 46.f, high = pt ? 74.f : -10.f, alone = pt ? 78.f : 14.f; // (the baseline of a name with a line under it, of one without)
     { // the modes side by side; under the one chosen, what it is and its record
-        const float y = row(Menu::FR_MODE, "MODE"), ym = y + (pt ? 72.f : -10.f);
+        const float y = row(Menu::FR_MODE, "MODE"), ym = y + (pt ? 72.f : -14.f);
         float sm = pt ? 42.f : slim ? 39.f : 46.f, names = 0.f;
         for (int q : freemodes::SHOWN) names += width(REG, freemodes::name(q), sm, 0.08f);
         sm *= std::min(1.f, (w - 3 * 32.f) / names); // (a narrow screen: smaller, not to touch each other)
@@ -319,21 +326,23 @@ void MenuLook::freePlay(float a) {
             if (s < 0.01f) continue;
             const std::string best = v.record[q] > 0 ? "BEST " + freemodes::clock(v.record[q]) : "";
             const float a1 = width(REG, freemodes::about(q), 28, 0.04f), all = a1 + (best.empty() ? 0.f : 34 + width(BOLD, best, 30, 0.04f));
-            const float xa = std::min(xe, x + w - all), ya = ym + sm * 0.32f + sub1; // (not past the frame's end)
+            const float xa = std::min(xe, x + w - all), ya = ym + sm * 0.32f + sub1 + 9; // (not past the frame's end)
             text(REG, freemodes::about(q), xa, ya, 28, tone(0xffffff, 0.95f * s), -1, 0.04f);
             if (!best.empty()) text(BOLD, best, xa + a1 + 34, ya, 30, withA(GOLD, s), -1, 0.04f);
         }
     }
     if (seen[Menu::FR_DIFFICULTY] > 0.01f) {
         const float y = row(Menu::FR_DIFFICULTY, "DIFFICULTY");
-        const int per = pt ? 3 : 5;
+        float sm = sz, names = 0.f;
+        for (int d = 0; d < DIFF_COUNT; d++) names += width(REG, difficultyName(d), sm, 0.08f);
+        sm *= std::min(1.f, (w - 4 * 26.f) / names);
         wide.clear();
-        for (int d = 0; d < DIFF_COUNT; d++) wide.push_back(width(REG, difficultyName(d), sz, 0.08f));
+        for (int d = 0; d < DIFF_COUNT; d++) wide.push_back(width(REG, difficultyName(d), sm, 0.08f));
         apart_(wide, xs);
         for (int d = 0; d < DIFF_COUNT; d++) {
-            const float xe = pt ? x + (float)(d % per) * w / (float)per : xs[(size_t)d], ye = y + (pt ? 72.f : 18.f) + (float)(d / per) * 74;
-            entry(E_DIFF + d, difficultyName(d), "", xe, ye, sz, d == v.freeDiff, v.freeRow == Menu::FR_DIFFICULTY);
-            hit(xe, ye - 52, pt ? w / (float)per : wide[(size_t)d], 74, Menu::T_FREE, Menu::FR_DIFFICULTY * 16 + d);
+            const float xe = xs[(size_t)d], ye = y + (pt ? 72.f : 18.f);
+            entry(E_DIFF + d, difficultyName(d), "", xe, ye, sm, d == v.freeDiff, v.diffIn && v.freeRow == Menu::FR_DIFFICULTY);
+            hit(xe - 13, ye - 52, wide[(size_t)d] + 26, 74, Menu::T_FREE, Menu::FR_DIFFICULTY * 16 + d);
         }
     }
     if (v.playlistLocked) { // (a padlock, its name with no line under it, dim: nothing to choose)
@@ -382,7 +391,7 @@ void MenuLook::freePlay(float a) {
     if (seen[Menu::FR_LEVEL] > 0.01f) {
         const float y = row(Menu::FR_LEVEL, slim ? "LEVEL" : "STARTING LEVEL"), st = w / (float)Menu::FREE_LEVEL_COUNT, yl = y + (pt ? 72.f : 14.f);
         for (int i = 0; i < Menu::FREE_LEVEL_COUNT; i++)
-            entry(E_LEVEL + i, std::to_string(Menu::FREE_LEVELS[i]), "", x + (float)i * st, yl, sz, i == v.freeLevel, v.freeRow == Menu::FR_LEVEL);
+            entry(E_LEVEL + i, std::to_string(Menu::FREE_LEVELS[i]), "", x + (float)i * st, yl, sz, i == v.freeLevel, v.diffIn && v.freeRow == Menu::FR_LEVEL);
         for (int i = 0; i < Menu::FREE_LEVEL_COUNT && v.freeDiff != DIFF_MASTER; i++) hit(x + ((float)i - 0.2f) * st, top[Menu::FR_LEVEL], st, tall[Menu::FR_LEVEL], Menu::T_FREE, Menu::FR_LEVEL * 16 + i);
         if (v.hyperFrom < Menu::FREE_LEVEL_COUNT) // (from there on, the pieces fall at once; on an upright phone, over them: no room under)
             text(REG, "HYPERDROP", x + (float)v.hyperFrom * st, pt && touch() ? y : yl + sz * 0.32f + (pt ? sub1 : 24.f), pt ? 28.f : 22.f, GOLD, -1, 0.08f);
@@ -401,8 +410,9 @@ void MenuLook::freePlay(float a) {
     }
     fade(a);
     if (touch()) button(pt ? VW - x0 - width(REG, "PLAY", 40, 0.12f) - 128 : x0, foot + 20, "PLAY", true, Menu::T_PLAY, 40, 64); // (upright, at the right, under the thumb)
+    else if (v.diffIn) say(x0, foot, 46, v.pad ? "B" : "ESC", "DONE");
     else say(x0, foot, 46, v.pad ? "A" : "ENTER",
-        v.typing ? "READ IT" : v.freeRow == Menu::FR_WORLDS ? v.oneWorld ? "CHOOSE IT" : "CHOOSE THEM" : v.freeRow == Menu::FR_PLAYLIST && v.playlist + 1 == (int)v.playlists.size() ? "ADD A PLAYLIST" : "PLAY");
+        v.typing ? "READ IT" : v.freeRow == Menu::FR_DIFFICULTY ? "SET IT" : v.freeRow == Menu::FR_WORLDS ? v.oneWorld ? "CHOOSE IT" : "CHOOSE THEM" : v.freeRow == Menu::FR_PLAYLIST && v.playlist + 1 == (int)v.playlists.size() ? "ADD A PLAYLIST" : "PLAY");
     fade(1.f);
 }
 

@@ -64,7 +64,7 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
     msgSub_ = sub;
     msgBad_ = bad;
     msgT_ = message.empty() ? 0.f : 5.f;
-    if (s == FREE) { freeRow_ = 0; editing_ = false; plMsg_.clear(); }
+    if (s == FREE) { freeRow_ = 0; editing_ = diffIn_ = false; plMsg_.clear(); }
     if (s == OPTIONS && message.empty()) optSel_ = 0;
     if (s == SLOTS && message.empty()) {
         slotSel_ = slots_ ? slots_->active() : 0;
@@ -334,7 +334,7 @@ Menu::Focus Menu::focus() {
         f.value = hdSel_ < Handling::ROWS ? (int)std::lround(hd_.place((Handling::Row)hdSel_) * 400.f) : hd_.das + 401 * (hd_.arr + 101 * (hd_.dcd + 7 * hd_.sdf));
         break;
     case GAMEPAD: f.row = padSel_; break;
-    case FREE: f.step = editing_ ? 1 : 0; f.row = freeRow_; f.value = freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : freeRow_ == FR_PLAYLIST ? plSel_ : lvlSel_; break;
+    case FREE: f.step = editing_ ? 1 : diffIn_ ? 2 : 0; f.row = freeRow_; f.value = freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : freeRow_ == FR_PLAYLIST ? plSel_ : lvlSel_; break;
     case WORLDS: f.col = worldSel_; f.value = worldsOnCount(); break;
     case CAMPAIGN: f.col = level_; f.value = diff_; f.wide = look().wide(); break;
     case VOYAGES: f.step = vStep_; f.row = vStep_ == 2 ? vRow_ : vSel_; f.value = vShuffle_ ? 1 : 0; break;
@@ -435,12 +435,14 @@ void Menu::applyAim() {
         else if (screen_ == GAMEPAD) padSel_ = i;
         else if (screen_ == GRAPHICS) gfxSel_ = i;
         else if (screen_ == HANDLING) hdSel_ = i;
-        else if (screen_ == FREE) freeRow_ = i;
+        else if (screen_ == FREE) { freeRow_ = i; diffIn_ = false; }
         break;
-    case T_PLAY: if (screen_ == FREE) freeRow_ = FR_MODE; break; // (OK on the worlds' row opens them)
+    case T_PLAY: if (screen_ == FREE) { freeRow_ = FR_MODE; diffIn_ = false; } break; // (OK on the worlds' row opens them)
     case T_FREE:
         freeRow_ = i / 16;
         (freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : lvlSel_) = i % 16;
+        if (freeRow_ == FR_LEVEL && !diffIn_) freeRow_ = FR_DIFFICULTY; // (set by the finger, its frame not entered)
+        else if (freeRow_ == FR_MODE) diffIn_ = false;
         break;
     case T_SLOT: slotSel_ = i; slotConfirm_ = false; break;
     case T_ERASE: slotSel_ = slots_ ? slots_->active() : 0; break;
