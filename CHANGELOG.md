@@ -3,6 +3,30 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.1.0
+
+### Game
+
+- **In time with the music**: the game now follows the kick drum. In over half of the songs it was half a beat late.
+- **Every drop is an event**: a glow round the well announces it, light runs through the blocks, and almost every world has a new one.
+- **New modes** in FREE PLAY: NONSTOP, one world and no break between two songs, 40 LINES against the clock and GARBAGE, the well to clean (`--nonstop`, `--40-lines`, `--garbage`); choose the worlds you play in.
+- **Voyage**: every level open from the start, planets that light up as you clear them, your streak on the title card.
+- **60 fps** on modest PCs and on Xbox, the resolution adapting ahead of the heavy moments.
+- **Options**: HANDLING (ARR, DAS, SDF, DCD; a FAST setting in one press), WELL SHAKE, dark or light menus.
+- RETRY in the pause menu, now readable over anything.
+- Blocks that stand over the well's top are drawn, fainter, no longer cut.
+- In the browser: free play, and the whole screen on phones, upright or flat, with better touch controls.
+- A new logo.
+
+### Worlds
+
+- **VANILLA**, a new one: the game at its plainest.
+- **Remade**: ISLANDS (dive under the sea on the drop), SWISS POSTER (each row a coach of the train), MANGA (monsters sliced by your rows), ARCHITECT (cranes build with your blocks), CITY, ABYSS, CELESTIAL OCEAN, BLUEPRINT, NOTEPAD, ORIGAMI, VECTOR.
+- **Better drawn**: SHADOW, GLACIER, CORAL REEF, BAUHAUS, RECYCLE, FLUO, LIMBO, FRACTAL, BIOME, RAIN, RISOGRAPH, LOST PANDA, SKY WHALE, LIGHTSOURCE, PRISM.
+- **Blocks easier to read** in PIXEL, SMOKE, WATERCOLOR, GARDEN, LANTERNS and RAINY WINDOW.
+
+The worlds were called universes in the options too: `--world` and `--worlds` now, the old names still work.
+
 ## 1.0.26
 
 ### Game
