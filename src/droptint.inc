@@ -25,14 +25,14 @@
     {"GIANT TREE:MEADOW", {true, {1.00f, 0.47f, 0.71f}}},                           // all in blossom
     {"GLACIER:AURORA", {true, {0.30f, 0.78f, 1.00f}, {0.68f, 0.54f, 1.00f}, DropTint::UP}}, // from its ice to the night
     {"GLOWING FOREST:FOXFIRE", {true, {0.18f, 0.77f, 0.92f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}}, // its foxfire
-    {"HEAT:IRONBOW", {true, {1.00f, 0.77f, 0.18f}, {0.93f, 0.25f, 0.56f}, DropTint::UP}}, // the hottest at its foot
+    {"HEAT:IRONBOW", {true, {1.00f, 0.77f, 0.18f}, {0.93f, 0.25f, 0.56f}, DropTint::UP, 0.72f, DropTint::Look::CALM}}, // the hottest at its foot
     {"ISLANDS:LAGOON", {true, {1.00f, 0.82f, 0.23f}}},                              // the sun
     {"KINTSUGI:NERO & GOLD", {true, {1.00f, 0.73f, 0.20f}}},                        // all gold
     {"LANTERNS:MIDNIGHT", {true, {1.00f, 0.63f, 0.20f}}},                           // every lantern lit
     {"LASER SHOW:BLUE", {true, {0.25f, 0.55f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}},
     {"LASER SHOW:GREEN", {true, {0.13f, 0.78f, 0.31f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}},
     {"LASER SHOW:RED", {true, {0.63f, 0.44f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}},
-    {"LIBRARY:GOLDEN HOUR", {true, {0.63f, 0.52f, 1.00f}}},
+    {"LIBRARY:GOLDEN HOUR", {true, {0.14f, 0.75f, 0.49f}}},                         // green leather
     {"LIGHTSOURCE:TUNGSTEN", {true, {1.00f, 0.65f, 0.17f}}},
     {"LOST PANDA:LANTERN", {true, {0.58f, 0.84f, 0.18f}}},                          // bamboo
     {"MANGA:AI", {true, {0.25f, 0.42f, 0.94f}}},
@@ -92,4 +92,4 @@
     {"VANILLA:SLATE", {true, {0.45f, 0.67f, 1.00f}}},
     {"VECTOR:MORPHO", {true, {0.10f, 0.60f, 0.94f}, vec3(-1.f), DropTint::TINT, 0.75f, DropTint::Look::GLOW}},
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash
-    {"WHITE ROOM:GALLERY", {true, {0.31f, 0.49f, 0.96f}}},
+    {"WHITE ROOM:GALLERY", {true, {1.00f, 0.48f, 0.20f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::CALM}}, // its one accent
