@@ -70,7 +70,10 @@ void MenuLook::handling(float a, float y0) {
     if (const float in = ease(9971, touch() && m.trying_ ? 1.f : 0.f, 14.f); in > 0.f && touch()) { // under fingers the well has the screen to itself
         fade(a * in);
         std::string all;
-        for (int r = 0; r < Handling::ROWS; r++) all += (r ? "   " : "") + std::string(NAME[r]) + " " + h.say((Handling::Row)r);
+        for (int r = 0; r < Handling::ROWS; r++) { // (without their "MS": the five of them on a phone's width)
+            const std::string one = h.say((Handling::Row)r);
+            all += (r ? "   " : "") + std::string(NAME[r]) + " " + one.substr(0, one.find(" MS"));
+        }
         const float top = y0 + (pt ? 110.f : -110.f), cell = std::min(pt ? 74.f : 60.f, ((pt ? BOT - 30.f : VH - 40.f) - top) / 20.f), cx = pt ? 0.5f * VW : 0.5f * (VW - LEFT / U);
         if (pt) text(REG, all, x0, y0 + 62, 30 * std::min(1.f, w / width(REG, all, 30, 0.04f)), tone(0xffffff, 0.8f), -1, 0.04f);
         tryWell(cx - 5 * cell, top, cell);
