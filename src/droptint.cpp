@@ -369,7 +369,7 @@ void DropTint::resolve() {
             const bool soft = l.drawn == Look::SOFT, flat = l.way == POSTER;
             // (a color no lighter than it can hold: a yellow stays one, its lightest step is no cream)
             const float mid = soft || fullness(k) < 0.05f ? k.x : std::min(k.x, 0.83f);
-            const float L = std::clamp(mid + (flat ? 0.05f : soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
+            const float L = std::clamp(mid + (flat ? (s < 0.f ? 0.05f : 0.f) : soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
             // (darker, a color keeps its share, and turns as paints do, or a yellow goes olive: the warm ones toward orange, the
             // greens toward teal, the light blues toward blue, the pinks toward violet)
             // (a white: its darker steps take more of its tint, or they are greys)

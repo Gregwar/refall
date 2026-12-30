@@ -7,7 +7,7 @@
     {"ARCHITECT:PINEWOOD", {true, {0.27f, 0.59f, 0.97f}}},
     {"ARCHITECT:RIVIERA", {true, {1.00f, 0.76f, 0.12f}}},                           // its cranes
     {"ARCHITECT:TROPICS", {true, {0.14f, 0.80f, 0.67f}}},
-    {"BAUHAUS:DESSAU", {true, {0.12f, 0.12f, 0.13f}, {0.97f, 0.76f, 0.11f}, DropTint::POSTER, 0.00f}}, // a poster in yellow and black
+    {"BAUHAUS:DESSAU", {true, {0.12f, 0.12f, 0.13f}, {0.94f, 0.68f, 0.00f}, DropTint::POSTER, 0.00f}}, // a poster in yellow and black
     {"BAUHAUS:MOHOLY", {true, {0.12f, 0.62f, 0.43f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"BAUHAUS:NACHT", {true, {1.00f, 0.72f, 0.11f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"BIOME:CALM NOON", {true, {0.16f, 0.65f, 1.00f}}},
@@ -100,7 +100,7 @@
     {"MYCELIUM:GLACIER", {true, {0.17f, 0.77f, 0.96f}}},
     {"NEON:AURORA", {true, {0.54f, 0.94f, 0.29f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{0.25f, 0.88f, 0.77f}, {0.50f, 0.57f, 1.00f}, {0.82f, 0.49f, 1.00f}}}},
     {"NEON:EMBER", {true, {1.00f, 0.69f, 0.18f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{1.00f, 0.43f, 0.24f}, {1.00f, 0.89f, 0.29f}, {1.00f, 0.35f, 0.64f}}}},
-    {"NEON:NOCTURNE", {true, {0.12f, 0.85f, 0.78f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 4, {{1.00f, 0.31f, 0.72f}, {1.00f, 0.88f, 0.23f}, {0.66f, 0.45f, 1.00f}, {1.00f, 0.56f, 0.20f}}}},
+    {"NEON:NOCTURNE", {true, {0.12f, 0.85f, 0.78f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 4, {{1.00f, 0.41f, 0.77f}, {1.00f, 0.88f, 0.23f}, {0.80f, 0.60f, 1.00f}, {1.00f, 0.58f, 0.25f}}}},
     {"NEON:ROSEWATER", {true, {0.96f, 0.94f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{1.00f, 0.49f, 0.74f}, {1.00f, 0.80f, 0.31f}, {0.71f, 0.52f, 1.00f}}}},
     {"NEON:TIDE", {true, {0.18f, 0.88f, 0.82f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{0.32f, 0.64f, 1.00f}, {0.61f, 0.94f, 0.37f}, {0.71f, 0.58f, 1.00f}}}},
     {"NOTEPAD:CHALK", {true, {0.96f, 0.96f, 0.94f}}},                               // white chalk
@@ -144,8 +144,8 @@
     {"RISOGRAPH:FLUO PINK & BLUE", {true, {0.98f, 0.36f, 0.65f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // one ink
     {"RUINS:GREEK", {true, {0.95f, 0.94f, 0.91f}}},                                 // marble
     {"RUINS:MAYA", {true, {0.96f, 0.95f, 0.93f}}},                                  // white stone
-    {"SHADOW:CINEMA", {true, {0.39f, 0.47f, 1.00f}, {1.00f, 0.35f, 0.65f}, DropTint::ACROSS, 0.00f}}, // two gels
-    {"SKY WHALE:DUSK", {true, {1.00f, 0.81f, 0.27f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}},
+    {"SHADOW:CINEMA", {true, {0.56f, 0.61f, 1.00f}, {1.00f, 0.47f, 0.72f}, DropTint::ACROSS, 0.00f}}, // two gels
+    {"SKY WHALE:DUSK", {true, {0.28f, 0.88f, 0.63f}, {0.73f, 0.55f, 1.00f}, DropTint::UP}}, // its northern lights
     {"SKY WHALE:MOONLIGHT", {true, {0.91f, 0.95f, 1.00f}}},
     {"SONAR:TRENCH", {true, {0.18f, 0.77f, 0.71f}}},
     {"SUMI:AIZOME & OCHRE", {true, {0.86f, 0.57f, 0.12f}, vec3(-1.f), DropTint::TINT, 0.00f}},
@@ -181,5 +181,5 @@
     {"VANILLA:PLUM", {true, {0.81f, 0.36f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"VANILLA:SAGE", {true, {0.06f, 0.60f, 0.36f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"VANILLA:SLATE", {true, {0.95f, 0.74f, 0.23f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GOLD}}, // gold
-    {"VECTOR:MORPHO", {true, {0.89f, 0.67f, 0.19f}, vec3(-1.f), DropTint::TINT, 0.75f, DropTint::Look::GLOW}}, // the gold at the rings' heart
+    {"VECTOR:MORPHO", {true, {0.18f, 0.58f, 1.00f}, {0.95f, 0.71f, 0.23f}, DropTint::POSTER, 0.75f, DropTint::Look::GLOW}}, // the blue and the gold of its rings
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash

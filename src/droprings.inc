@@ -62,9 +62,11 @@
     {"RISOGRAPH:TEAL & YELLOW", {{0.08f, 0.40f, 0.42f}, {0.18f, 0.60f, 0.60f}}},
     {"RISOGRAPH:RED & FEDERAL BLUE", {{0.20f, 0.29f, 0.56f}, {0.35f, 0.46f, 0.76f}}},
     {"RISOGRAPH:BURGUNDY & MINT", {{0.13f, 0.42f, 0.42f}, {0.28f, 0.68f, 0.66f}}},
+    {"RUINS:MAYA", {{0.99f, 0.98f, 0.95f}, {0.87f, 0.85f, 0.79f}}},                    // white stone, as its blocks
     {"SHADOW:CINEMA", {{0.24f, 0.15f, 0.11f}, {0.52f, 0.33f, 0.20f}}},
     {"SHADOW:BLUEPRINT", {{0.12f, 0.19f, 0.38f}, {0.28f, 0.42f, 0.74f}}},
     {"SHADOW:COLOR GEL", {{0.28f, 0.11f, 0.38f}, {0.58f, 0.27f, 0.74f}}},
+    {"SKY WHALE:DUSK", {{0.86f, 1.f, 0.94f}, {0.46f, 0.92f, 0.72f}}},                  // its northern lights
     {"SMOKE:RED GEL", {{1.f, 0.88f, 0.80f}, {1.f, 0.68f, 0.52f}}},
     {"SUMI", {{0.13f, 0.12f, 0.14f}, {0.34f, 0.32f, 0.35f}}},                          // its ink, each variant's
     {"SUMI:AIZOME & OCHRE", {{0.15f, 0.21f, 0.40f}, {0.35f, 0.43f, 0.64f}}},
