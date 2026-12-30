@@ -20,7 +20,7 @@ changes to the whole game, then those of single universes, each list with the mo
 
 ### Worlds
 
-- **VANILLA**, a new one: the game at its plainest.
+- **VANILLA**, a new one: the game at its plainest, in fourteen colours, its drop drawn among seven.
 - **Remade**: ISLANDS (dive under the sea on the drop), SWISS POSTER (each row a coach of the train), MANGA (monsters sliced by your rows), ARCHITECT (cranes build with your blocks), CITY, ABYSS, CELESTIAL OCEAN, BLUEPRINT, NOTEPAD, ORIGAMI, VECTOR.
 - **Better drawn**: SHADOW, GLACIER, CORAL REEF, BAUHAUS, RECYCLE, FLUO, LIMBO, FRACTAL, BIOME, RAIN, RISOGRAPH, LOST PANDA, SKY WHALE, LIGHTSOURCE, PRISM.
 - **Blocks easier to read** in PIXEL, SMOKE, WATERCOLOR, GARDEN, LANTERNS and RAINY WINDOW.

@@ -9,15 +9,16 @@
 // middle and is gone (rows cleared together into lines side by side); a game over thins the stack into its lines, from the
 // top down, and leaves them there.
 //
-// The drop is in the ground alone: one large, smooth gradient of the palette's own hues comes up out of it on the hit,
+// The drop is in the ground alone, drawn anew at each hit among seven (drops.hpp), one alone or a quiet one under another.
+// The first of them, GRADIENT: one large, smooth gradient of the palette's own hues comes up out of it on the hit,
 // at once (until then the ground stays plain, for the host's glow round the well that announces it), and goes back after the
 // section. Three wide lights turn slowly round the well,
 // mixed into each other, a little push every two beats, a breath over two bars. The colors are deep on a dark ground, pale
 // on a light one, for the letters over them; dithered. The well stays as it is. The rest of the time the same gradient is
 // there at a tenth, still.
 //
-// Test hook: REFALL_VANILLA_DROP=NAME plays another drop (drops.hpp: STEPS, DISCS...; or its number), two of them laid one
-// over the other (PLEATS+DISCS; GRADIENT is one too), or RANDOM, one or two drawn anew at each hit.
+// Test hook: REFALL_VANILLA_DROP=NAME plays that one (GRADIENT, STEPS, DISCS...; or its number), or two laid one over the
+// other (PLEATS+DISCS).
 //
 // Two programs, two draws. Layout contract: a flat view at the reference camera's scale on the board's plane.
 #include <algorithm>
@@ -194,14 +195,14 @@ public:
         }
         glBindVertexArray(0);
         shapes_.reserve(400);
-        if (const char* e = std::getenv("REFALL_VANILLA_DROP")) {
-            const std::string what = e;
-            const std::vector<int> v = vanilla::Drops::parse(what);
-            random_ = what == "RANDOM";
-            for (size_t i = 0; i < v.size() && i < 2; i++) layer_[i] = v[i];
-            gradient_ = !random_ && (v.empty() || what.find("GRADIENT") != std::string::npos);
-            trial_ = (random_ || !v.empty()) && drops_.init();
-        }
+        const char* const asked = std::getenv("REFALL_VANILLA_DROP");
+        const std::string what = asked ? asked : "RANDOM";
+        const std::vector<int> v = vanilla::Drops::parse(what);
+        random_ = what == "RANDOM";
+        for (size_t i = 0; i < v.size() && i < 2; i++) layer_[i] = v[i];
+        gradient_ = !random_ && (v.empty() || what.find("GRADIENT") != std::string::npos);
+        others_ = (random_ || !v.empty()) && drops_.init();
+        if (random_ && !others_) gradient_ = true;
         resize(width, height);
         return prog_ && ground_ && glGetError() == GL_NO_ERROR;
     }
@@ -307,7 +308,7 @@ private:
     float way_ = 0.f; // how far the lights have turned, in beats
     // The other drops (see the test hook).
     vanilla::Drops drops_;
-    bool trial_ = false, random_ = false, gradient_ = true;
+    bool others_ = false, random_ = false, gradient_ = true;
     int layer_[2] = {-1, -1}; // what plays, one over the other (-1: none)
     vanilla::DropTime time_;
     bool playing_ = false, wasOn_ = false;
@@ -367,7 +368,7 @@ void VanillaWorld::onEvent(const GameEvent& ev, const Game&) {
 void VanillaWorld::drawGround(const Frame& f, float dt) {
     const MusicState& m = f.music;
     const bool on = m.hasSong && m.inDrop && !f.game.over();
-    if (trial_ && random_ && on && !wasOn_) drawLots();
+    if (others_ && random_ && on && !wasOn_) drawLots();
     drop_ = std::clamp(drop_ + (on && gradient_ ? dt / RISE_S : -dt / BACK_S), 0.f, 1.f);
     const float s = ease(drop_);
     // the lights turn with the beats: a push every two of them, eased, never stopping
@@ -403,7 +404,7 @@ void VanillaWorld::drawGround(const Frame& f, float dt) {
     const float much = (1.f - br) * ease(f.setup) * (1.f - ease(f.teardown));
     ugl::set1f(ground_, "uMuch", lerpf(REST, 0.92f, s) * much);
     ugl::drawFullscreen();
-    if (trial_) drawDrop(f, dt, on, beats, 0.5f * (float)step, much);
+    if (others_) drawDrop(f, dt, on, beats, 0.5f * (float)step, much);
     wasOn_ = on;
 }
 
