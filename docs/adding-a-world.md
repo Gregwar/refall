@@ -65,6 +65,10 @@ noticeable at a glance) matter far more than the slow motion bonus or the game o
   dither checkerboards, pixelation or scattered flickering cells over the screen.
 - The stack must contrast clearly with what is behind it, in every variant (pale pieces on a pale sky do not
   read).
+- The stack's cells over the well's top (the board's first `Game::HIDDEN` rows: a piece may lock partly there) are drawn
+  too, in the world's own material but fainter: `layout::shown(y)` is how much of a cell is there at a height
+  (`shownLit` where the world blends in light), `layout::over(color, y)` the paler color of a solid one. A piece stays
+  whole across the line, the falling one in full. `REFALL_FILL_OVER=1` fills a review shot's board over the top.
 - Background textures stay soft (smooth gradients, a fine grain, a paper tone), never a pattern of visible dots,
   hatches or marks behind the UI: RISOGRAPH's halftone washes across the sheet were "totally ruining the UI".
 - Drops never move the stack, the pieces, the previews or the HUD (no registration offset, shake or jolt on them),
