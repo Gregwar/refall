@@ -156,6 +156,7 @@ bool Renderer::init(int width, int height) {
     veilProg_ = ugl::program(ugl::FULLSCREEN_VS, "#version 330 core\nout vec4 frag;\nuniform float uK;\nvoid main() { frag = vec4(0.0, 0.0, 0.0, uK); }\n", "pause veil");
     glow_.init();
     waves_.init();
+    rings_.init(ringsAsked_);
     shake_.init();
     shake_.room(w_, h_);
     if (!pictureAtHand()) waves_.room(w_, h_);
@@ -416,6 +417,11 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     hudDt_ = dt;
     const bool asks = std::any_of(hud.begin(), hud.end(), [](const HudText& h) { return h.role == HUD_DIALOG && h.alpha > 0.f; });
     veilK_ = std::clamp(veilK_ + (asks ? dt : -dt) / 0.12f, 0.f, 1.f);
+    rings_.step(dt, !game.over());
+    if (rings_.on()) { // (their colors found as a world comes, not at its first drop)
+        ringsLook(cur_, 0);
+        if (next_.u) ringsLook(next_, 1);
+    }
     waves_.step(dt, !paused && !game.over()); // (every frame, drawn or not: none left over for the next song)
     shake_.step(dt, game, !paused && !game.over());
 #ifdef REFALL_WEB
@@ -469,7 +475,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             letter(*cur_.u, hud, brk_.hud, time, veilK_);
             bonusRing(*cur_.u, game, time, brk_.hud);
             bonusLook(game, time);
-            dropGlowOver(paused, 1.f);
+            dropGlowOver(game, paused, 1.f);
             return;
         }
         draw(*cur_.u, f, 0);
@@ -478,7 +484,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
         shakeWell();
         bonusRing(*cur_.u, game, time);
         bonusLook(game, time);
-        dropGlowOver(paused, 1.f);
+        dropGlowOver(game, paused, 1.f);
         return;
     }
 
@@ -558,7 +564,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     }
     bonusRing(handover < 0.5f ? *cur_.u : *next_.u, game, time);
     bonusLook(game, time);
-    dropGlowOver(paused, 1.f);
+    dropGlowOver(game, paused, 1.f);
 
     if (p_ >= 1.f) finishChange();
 }
@@ -639,7 +645,35 @@ void Renderer::dropWaves(const Game& game, float alpha) {
     waves_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, pictureAtHand() ? smp_.tex : 0, seen, fit, alpha, hudDt_);
 }
 
+const DropRings::Look& Renderer::ringsLook(const Slot& s, int slot) {
+    RingsLook& l = ringsLook_[slot];
+    const int v = s.u->variant();
+    if (l.of != s.u.get() || l.index != s.index || l.variant != v) {
+        const auto& e = worlds::entry(s.index);
+        const HudInk k = s.u->hudInk({"NEXT", 0.f, 0.f, 1.f, 1.f, false, true, HUD_LABEL});
+        l = {s.u.get(), s.index, v, DropRings::look(e.name, v >= 0 && v < (int)e.variants.size() ? e.variants[v].c_str() : "", s.u->hints().light ? k.deep : k.pale, k.accent)};
+    }
+    return l.look;
+}
+
+void Renderer::dropRings(const Game& game, float alpha) {
+    if (alpha <= 0.f || !cur_.u || !rings_.on()) return;
+    DropRings::Look look = ringsLook(cur_, 0);
+    const bool change = state_ == RUNNING && next_.u;
+    if (change) {
+        const DropRings::Look& b = ringsLook(next_, 1);
+        const float t = smoothstepf(0.35f, 0.65f, p_);
+        look = DropRings::mix(look, b, t);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    rings_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, dropEdge(), DropWaves::fit(worlds::entry(change && p_ > 0.5f ? next_.index : cur_.index).name), look, alpha);
+}
+
 void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
+    if (rings_.on()) {
+        dropRings(game, alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)));
+        return;
+    }
     dropWaves(game, alpha);
     glowShows_ = glow_.step(paused ? 0.f : hudDt_, !game.over());
     if (!glowShows_) return;
@@ -684,16 +718,15 @@ void Renderer::shakeWell() {
     if (!cur_.u) return;
     const dropglow::WellEdge e = dropglow::wellEdge(worlds::entry(state_ == RUNNING && next_.u && p_ > 0.5f ? next_.index : cur_.index).name);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    shake_.draw(w_, h_, [this](const vec3& p) { return project(p); }, e.side, e.top);
+    shake_.draw(w_, h_, [this](const vec3& p) { return project(p); }, e.side + rings_.width(), e.top + rings_.width());
 }
 
-void Renderer::dropGlowOver(bool paused, float alpha) {
+void Renderer::dropGlowOver(const Game& game, bool paused, float alpha) {
+    if (rings_.on()) dropRings(game, alpha * (paused ? 0.5f : 1.f) * smoothstepf(0.f, 1.f, bonusK_));
     if (glowShows_) dropGlow(alpha * (paused ? 0.5f : 1.f) * smoothstepf(0.f, 1.f, bonusK_), 1.f);
 }
 
-void Renderer::dropGlow(float alpha, float apart) {
-    if (alpha <= 0.f || !cur_.u) return;
-    // the well's outer edge, from one world's to the other's in a change
+dropglow::WellEdge Renderer::dropEdge() const {
     dropglow::WellEdge e = dropglow::wellEdge(worlds::entry(cur_.index).name);
     if (state_ == RUNNING && next_.u) {
         const dropglow::WellEdge b = dropglow::wellEdge(worlds::entry(next_.index).name);
@@ -701,8 +734,13 @@ void Renderer::dropGlow(float alpha, float apart) {
         const dropglow::WellEdge& nearer = t < 0.5f ? e : b;
         e = {lerpf(e.side, b.side, t), lerpf(e.top, b.top, t), lerpf(e.round, b.round, t), nearer.shaft, nearer.steps, nearer.one};
     }
+    return e;
+}
+
+void Renderer::dropGlow(float alpha, float apart) {
+    if (alpha <= 0.f || !cur_.u) return;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glow_.draw(w_, h_, [this](const vec3& p) { return project(p); }, e, glowGround_, glowPiece_ ? glowCells_ : nullptr, alpha, apart);
+    glow_.draw(w_, h_, [this](const vec3& p) { return project(p); }, dropEdge(), glowGround_, glowPiece_ ? glowCells_ : nullptr, alpha, apart);
 }
 
 void Renderer::bonusLook(const Game& game, double time) {
@@ -817,7 +855,7 @@ void Renderer::renderBreak(const Frame& f) {
     if (whole) {
         const float shown = (bare ? play : 1.f) * (1.f - saturate(brk_.black));
         dropGlowUnder(f.game, f.paused, shown);
-        dropGlowOver(f.paused, shown);
+        dropGlowOver(f.game, f.paused, shown);
     }
     if (host) {
         // the HUD over the mixed frame: the world alone's lines and the whole frame's, each line once; the card's

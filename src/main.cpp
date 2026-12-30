@@ -95,6 +95,7 @@ struct Options {
     std::vector<std::string> paths;
     bool cheatSkip = false;  // --cheat-skip: S completes the song
     bool autoplay = false, mute = false, fullscreen = false, hidden = false, shuffle = true;
+    bool dropRings = false; // --drop-rings: the drop told by rings and a thick frame round the well (a trial)
     bool stream = false; // --stream: played from afar (tools/stream.py)
     std::string shotPrefix;
     int shotCount = 0;
@@ -213,6 +214,8 @@ static void usage() {
         "  --cheat-skip         S completes the song, or on the Voyage's screen clears the four levels round the one chosen (testing;\n"
         "                       S is then no soft drop); Ctrl+Shift+Left/Right also seek in a Voyage's song\n"
         "  --mute               no sound\n"
+        "  --drop-rings         a trial: rings closing in on the well's frame announce a drop, and the frame stays thick\n"
+        "                       through it (in the place of the glow and the waves of light in the blocks)\n"
         "  --stream             played from afar (tools/stream.py runs it): no window, in real time, each frame raw RGB\n"
         "                       on the fd REFALL_STREAM_VIDEO_FD, the sound (16-bit stereo) on REFALL_STREAM_AUDIO_FD, a\n"
         "                       gamepad's state per line on stdin (\"pad BUTTONS AXES\": 15 digits, 6 numbers)\n"
@@ -2022,6 +2025,7 @@ int App::run() {
 
     int fbw, fbh;
     fbSize(fbw, fbh);
+    R_.setDropRings(opt_.dropRings);
     if (!R_.init(fbw, fbh)) std::fprintf(stderr, "[gl] warning: renderer init reported a GL error\n");
 #ifndef REFALL_WEB
     if (paced()) {
@@ -4076,6 +4080,7 @@ static int start(int argc, char** argv) {
             }
             return 0;
         }
+        else if (a == "--drop-rings") o.dropRings = true;
         else if (a == "--stream") o.stream = o.hidden = true;
         else if (a == "--seed" && i + 1 < argc) o.seed = std::stoull(argv[++i]);
         // (the worlds were called universes, and scenes before that: older command lines still work)

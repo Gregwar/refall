@@ -225,15 +225,19 @@ void Renderer::rehearse(int index, const SongLook& look, double time, float scen
             glow_.step(10.f, true);
             waves_.set(hit); // (its waves through the blocks with it)
             waves_.step(1.f, true);
+            rings_.set(hit);
+            for (int i = 0; i < 3; i++) rings_.step(0.3f, true);
             for (const float k : {0.f, 1.f}) {
                 bonusK_ = k;
                 dropGlowUnder(r.game, false, 1.f);
-                dropGlowOver(false, 1.f);
+                dropGlowOver(r.game, false, 1.f);
             }
         }
         glow_ = glow;
         waves_.set({});
-        for (int i = 0; i < 2; i++) waves_.step(1.f, true);
+        rings_.set({});
+        for (int i = 0; i < 2; i++) { waves_.step(1.f, true); rings_.step(1.f, true); }
+        ringsLook_[0] = {};
         smp_.lines = lines;
         bonusK_ = bonusK;
         std::swap(cur_, s);
