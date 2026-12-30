@@ -669,10 +669,11 @@ const Renderer::RingsLook& Renderer::ringsLook(const Slot& s, int slot) {
 
 // The blocks in the drop. In a change of world they go back to the one's own, then take the other's tint.
 void Renderer::dropTint(const Game& game, float alpha) {
-    if (!cur_.u || !tint_.shows()) { if (cur_.u && rings_.on()) tint_.setLook(ringsLook(cur_, 0).tint); return; }
+    if (!cur_.u) return;
     const bool change = state_ == RUNNING && next_.u;
     const Slot& s = change && p_ > 0.5f ? next_ : cur_;
-    tint_.setLook(ringsLook(s, change && p_ > 0.5f ? 1 : 0).tint);
+    tint_.setLook(ringsLook(s, change && p_ > 0.5f ? 1 : 0).tint); // (made ready before it shows)
+    if (!tint_.shows()) return;
     if (change) alpha *= smoothstepf(0.f, 0.3f, std::fabs(2.f * p_ - 1.f) - 0.5f);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     tint_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, pictureAtHand() ? smp_.tex : 0, DropWaves::fit(worlds::entry(s.index).name), alpha);
