@@ -55,7 +55,7 @@ flat in vec4 vRef;
 flat in float vMode;
 out vec4 frag;
 uniform sampler2D uPic;
-uniform float uSeam, uLine, uSoft;
+uniform float uSeam, uLine, uSoft, uCalm;
 uniform float uAlpha;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 void main() {
@@ -74,10 +74,11 @@ void main() {
     } else {
         // as much darker or lighter than its piece as it was
         float ref = vRef.a + 0.012, r = (y + 0.012) / ref;
+        if (uCalm > 0.5) r = mix(r, 0.94 + 0.08 * clamp(r - 0.5, 0.0, 1.5), smoothstep(0.12, 0.5, r));
         // (its lights: the same color as bright as it goes, white for a glint alone)
         float most = 1.0 / max(vColor.r, max(vColor.g, max(vColor.b, 1e-3)));
         k = vColor * min(r, most);
-        float glint = (y - vRef.a) / max(1.0 - vRef.a, 0.05);
+        float glint = uCalm > 0.5 ? 0.0 : (y - vRef.a) / max(1.0 - vRef.a, 0.05);
         k = uSoft > 0.5 ? mix(vColor * min(r, 1.0), vec3(1.0), 0.8 * clamp(glint, 0.0, 1.0)) : mix(k, vec3(1.0), 0.9 * smoothstep(0.45, 1.0, glint));
         vec2 o = min(vOpen.xy, vOpen.zw);
         float d = min(o.x, o.y), px = max(fwidth(d), 1e-4);
@@ -465,7 +466,8 @@ void DropTint::paint(int w, int h, const float* m, float alpha) {
     ugl::set1f(prog_, "uSeam", look_.seam);
     ugl::set1f(prog_, "uLine", SEAM);
     ugl::set1f(prog_, "uSoft", look_.drawn == Look::SOFT ? 1.f : 0.f);
-    ugl::set1f(prog_, "uGlow", look_.drawn == Look::PLAIN ? 0.f : 1.f);
+    ugl::set1f(prog_, "uCalm", look_.drawn == Look::CALM ? 1.f : 0.f);
+    ugl::set1f(prog_, "uGlow", look_.drawn == Look::GLOW || look_.drawn == Look::SOFT ? 1.f : 0.f);
     ugl::set1f(prog_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
