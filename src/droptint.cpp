@@ -14,12 +14,12 @@ namespace {
 const char* VS = R"(#version 330 core
 layout(location = 0) in vec4 aPos;   // board space; how much of the tint there is; just laid
 layout(location = 1) in vec4 aOpen;  // how far each open side is (cells)
-layout(location = 2) in vec4 aColor; // the tint (linear); 1: its hue alone
+layout(location = 2) in vec4 aColor; // the tint (linear); half a cell's side here, + 1: its hue alone
 layout(location = 3) in vec4 aCellA; // the piece's cells: their middles
 layout(location = 4) in vec4 aCellB;
 uniform mat3 uPlane;
 uniform sampler2D uPic;
-uniform float uCell; // how far from a cell's middle it is read
+uniform float uGlow; // 1: the light parts tell how light a piece is: a dark block drawn in bright lines is its lines
 out vec4 vOpen;
 out vec3 vColor;
 out vec2 vMore;
@@ -31,15 +31,16 @@ vec3 at(vec2 p) {
     return c * c;
 }
 void main() {
-    vOpen = aOpen; vColor = aColor.rgb; vMore = aPos.zw; vMode = aColor.a;
+    vOpen = aOpen; vColor = aColor.rgb; vMore = aPos.zw; vMode = floor(aColor.a);
+    float cell_ = 0.48 * fract(aColor.a); // (how far from a cell's middle it is read)
     vec3 sum = vec3(0.0);
     float light = 0.0, all = 0.0;
     vec2 cell[4] = vec2[4](aCellA.xy, aCellA.zw, aCellB.xy, aCellB.zw);
     for (int i = 0; i < 4; i++)
         for (int k = 0; k < 9; k++) {
-            vec3 c = at(cell[i] + uCell * vec2(float(k % 3 - 1), float(k / 3 - 1)));
+            vec3 c = at(cell[i] + cell_ * vec2(float(k % 3 - 1), float(k / 3 - 1)));
             float y = dot(c, vec3(0.2126, 0.7152, 0.0722)) + 0.002;
-            sum += c; light += y * y; all += y; // (the light parts tell it: a dark block drawn in bright lines is its lines)
+            sum += c; light += mix(y, y * y, uGlow); all += mix(1.0, y, uGlow);
         }
     vRef = vec4(sum / 36.0, light / all);
     vec3 q = uPlane * vec3(aPos.xy, 1.0);
@@ -54,7 +55,7 @@ flat in vec4 vRef;
 flat in float vMode;
 out vec4 frag;
 uniform sampler2D uPic;
-uniform float uSeam;
+uniform float uSeam, uLine;
 uniform float uAlpha;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 void main() {
@@ -73,11 +74,14 @@ void main() {
     } else {
         // as much darker or lighter than its piece as it was
         float ref = vRef.a + 0.012, r = (y + 0.012) / ref;
-        k = r <= 1.0 ? vColor * r : mix(vColor, mix(vColor, vec3(1.0), 0.8), clamp((y - vRef.a) / max(1.0 - vRef.a, 0.05), 0.0, 1.0));
+        // (its lights: the same color as bright as it goes, white for a glint alone)
+        float most = 1.0 / max(vColor.r, max(vColor.g, max(vColor.b, 1e-3)));
+        k = vColor * min(r, most);
+        k = mix(k, vec3(1.0), 0.9 * smoothstep(0.45, 1.0, (y - vRef.a) / max(1.0 - vRef.a, 0.05)));
         vec2 o = min(vOpen.xy, vOpen.zw);
         float d = min(o.x, o.y), px = max(fwidth(d), 1e-4);
         cover *= clamp(d / px + 0.5, 0.0, 1.0);
-        k *= 1.0 - uSeam * clamp((0.035 - d) / px + 0.5, 0.0, 1.0);
+        k *= 1.0 - uSeam * clamp((uLine - d) / px + 0.5, 0.0, 1.0);
         k = mix(k, vec3(1.0), 0.35 * vMore.y);
     }
     if (cover < 0.004) discard;
@@ -88,6 +92,8 @@ void main() {
 constexpr int MAX_VERTS = (Game::H * Game::W + 8 + 16) * 6;
 constexpr float COME = 0.34f, GO = 0.33f; // seconds: from the frame to the middle; back, all at once
 constexpr float DEEP = 5.f, SOFT = 0.6f;  // cells: from the frame to the middle; its front
+constexpr float DOWN = 0.155f, UPWARD = 0.085f; // the darkest piece, the lightest (OKLab lightness)
+constexpr float SEAM = 0.045f, SPILL = 0.08f; // the line at a piece's limits; how far a glow is followed (cells)
 constexpr float FLASH = 0.16f;            // a piece just laid
 
 struct Known { const char* world; DropTint::Look look; };
@@ -198,7 +204,7 @@ void DropTint::room(int w, int h) {
 
 void DropTint::setLook(const Look& l) {
     const auto same = [](const vec3& a, const vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-    if (made_ && l.on == look_.on && l.way == look_.way && l.spread == look_.spread && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
+    if (made_ && l.on == look_.on && l.way == look_.way && l.glow == look_.glow && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
     made_ = true;
     look_ = l;
     const vec3 a = okOf(l.a), b = l.way == TINT ? a : okOf(l.b);
@@ -207,10 +213,17 @@ void DropTint::setLook(const Look& l) {
         vec3 k = lerp(a, b, t);
         const float c = lerpf(fullness(a), fullness(b), t) / std::max(fullness(k), 1e-3f);
         for (int i = 0; i < STEPS; i++) {
-            const float s = 2.f * i / (STEPS - 1) - 1.f, L = std::clamp(k.x + l.spread * s, 0.18f, 0.93f);
-            // (lighter, a color can hold less: it is not asked for more; darker, it keeps its share)
-            const float f = c * (s < 0.f ? 0.5f + 0.5f * L / std::max(k.x, 0.1f) : 1.f);
-            ramp_[i][j] = shown({L, k.y * f, k.z * f});
+            const float s = 2.f * i / (STEPS - 1) - 1.f, hue = std::atan2(k.z, k.y) * 180.f / PI, h = hue < 0.f ? hue + 360.f : hue;
+            const bool warm = h > 25.f && h < 112.f; // (a dark orange is a brown: less far down, and all its color)
+            const float L = std::clamp(k.x + (s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.18f, 0.93f);
+            // (darker, a color keeps its share, and turns as paints do, or a yellow goes olive: the warm ones toward orange, the
+            // greens toward teal, the light blues toward blue, the pinks toward violet)
+            const float f = c * (s < 0.f && !warm ? 0.5f + 0.5f * L / std::max(k.x, 0.1f) : 1.f);
+            const float turn = h > 50.f && h < 118.f ? 45.f - h : h < 200.f && h >= 118.f ? 22.f : h >= 200.f && h < 255.f ? 22.f : h > 320.f ? -16.f : 0.f;
+            // (lighter, the reds and oranges go to gold, the greens to a yellow green: luminous, not pale)
+            const float rise = h > 20.f && h < 85.f ? std::min(88.f - h, 34.f) : h > 125.f && h < 175.f ? -16.f : 0.f;
+            const float by = (s < 0.f ? std::clamp(turn, -34.f, 34.f) * -s : rise * s) * PI / 180.f, cs = std::cos(by), sn = std::sin(by);
+            ramp_[i][j] = shown({L, (k.y * cs - k.z * sn) * f, (k.y * sn + k.z * cs) * f});
         }
     }
 }
@@ -302,10 +315,11 @@ float DropTint::stepOf(const Game& game, int x, int y) const {
 // The picture
 // =====================================================================================================
 
-// One cell, half a side `half`; joined: the sides (1 left, 2 below, 4 right, 8 above) its piece goes on; covered: one lies over it.
-void DropTint::quad(float x, float y, float half, int joined, int covered, float step, const float (&cells)[8], float shown, float light, float mode) {
+// One cell, half a side `half`; joined: the sides (1 left, 2 below, 4 right, 8 above) its piece goes on; near: those any block lies against.
+void DropTint::quad(float x, float y, float half, int joined, int near, float step, const float (&cells)[8], float shown, float light, float mode) {
     if (verts_.size() + 6 > MAX_VERTS || shown < 0.004f) return;
-    const float S = 2.f * half, FAR = 9.f, top = covered || mode > 0.5f ? 0.f : lid_ * S;
+    const float S = 2.f * half, FAR = 9.f, top = near & 8 || mode > 0.5f ? 0.f : lid_ * S, out = mode > 0.5f ? 0.f : spill_ * S;
+    const float l = near & 1 ? 0.f : out, b = near & 2 ? 0.f : out, e = near & 4 ? 0.f : out, t = near & 8 ? 0.f : std::max(top, out);
     const auto here = [&](float px, float py) {
         const float deep = std::max(std::min({5.f - std::fabs(px), py + 10.f, 10.f - py}), 0.f);
         return saturate((in_ * (DEEP + SOFT) - deep) / SOFT) * shown;
@@ -313,11 +327,11 @@ void DropTint::quad(float x, float y, float half, int joined, int covered, float
     Vert v[4];
     for (int i = 0; i < 4; i++) { // left below, right below, right above, left above
         const bool r = i == 1 || i == 2, u = i > 1;
-        const float px = x + (r ? half : -half), py = y + (u ? half + top : -half);
+        const float px = x + (r ? half + e : -half - l), py = y + (u ? half + t : -half - b), W = S + l + e, H = S + b + t;
         const vec3 c = colorAt(step, px, py);
         v[i] = {px, py, here(px, py), light,
-                {joined & 1 ? FAR : r ? S : 0.f, joined & 2 ? FAR : u ? S + top : 0.f, joined & 4 ? FAR : r ? 0.f : S, joined & 8 ? FAR : u ? 0.f : S + top},
-                {c.x, c.y, c.z}, mode, {}};
+                {joined & 1 ? FAR : r ? W : 0.f, joined & 2 ? FAR : u ? H : 0.f, joined & 4 ? FAR : r ? 0.f : W, joined & 8 ? FAR : u ? 0.f : H},
+                {c.x, c.y, c.z}, mode + half, {}};
         std::copy(cells, cells + 8, v[i].cells);
     }
     for (int i : {0, 1, 2, 0, 2, 3}) verts_.push_back(v[i]);
@@ -328,6 +342,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
     float m[9];
     if (!dropglow::plane(w, h, project, m)) return;
     lid_ = fit.lid;
+    spill_ = look_.glow ? SPILL : 0.f;
     const auto offset = [&](int y) { return fit.rows ? std::round(game.rowOffset(y)) : game.rowOffset(y); };
     verts_.clear();
     const auto joined = [](const int (&c)[4][2], int i) {
@@ -355,7 +370,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         if (down > 0)
             for (int i = 0; i < 4; i++) {
                 const vec3 q = layout::cellPos((float)c[i][0], (float)(c[i][1] + down));
-                quad(q.x, q.y, 0.5f, 15, 1, typeStep(type), cells, 1.f, 0.f, 1.f);
+                quad(q.x, q.y, 0.5f, 15, 15, typeStep(type), cells, 1.f, 0.f, 1.f);
             }
     }
     for (int y = 0; y < Game::H; y++) // (those over the top too, as faint as they are drawn)
@@ -378,13 +393,14 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
             if (!n) { all[0] = p.x; all[1] = p.y; n = 1; }
             for (int i = n; i < 4; i++) { all[i * 2] = all[(i % n) * 2]; all[i * 2 + 1] = all[(i % n) * 2 + 1]; }
             const float laid = (1.f - cell.flash) * Game::LOCK_FX_SECONDS;
-            quad(p.x, p.y, 0.5f, (own(-1, 0) ? 1 : 0) | (own(0, 1) ? 2 : 0) | (own(1, 0) ? 4 : 0) | (own(0, -1) ? 8 : 0), level(x, y - 1), stepOf(game, x, y),
+            quad(p.x, p.y, 0.5f, (own(-1, 0) ? 1 : 0) | (own(0, 1) ? 2 : 0) | (own(1, 0) ? 4 : 0) | (own(0, -1) ? 8 : 0),
+                 (level(x - 1, y) ? 1 : 0) | (level(x, y + 1) ? 2 : 0) | (level(x + 1, y) ? 4 : 0) | (level(x, y - 1) ? 8 : 0), stepOf(game, x, y),
                  all, layout::shown(p.y), cell.flash > 0.f ? saturate(1.f - laid / FLASH) : 0.f, 0.f);
         }
     if (type >= 0)
         for (int i = 0; i < 4; i++) {
             const int j = joined(c, i);
-            if (c[i][1] + game.pieceVisualY() - game.piece().y >= -0.5f) quad(at[i][0], at[i][1], 0.5f, j, j & 8, typeStep(type), cells, 1.f, 0.f, 0.f);
+            if (c[i][1] + game.pieceVisualY() - game.piece().y >= -0.5f) quad(at[i][0], at[i][1], 0.5f, j, j, typeStep(type), cells, 1.f, 0.f, 0.f);
         }
     const auto preview = [&](int t, vec3 mid, float sc, bool waits) {
         if (t < 0) return;
@@ -405,7 +421,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         }
         for (int i = 0; i < 4; i++) {
             const int j = joined(c, i);
-            quad(cells[i * 2], cells[i * 2 + 1], 0.5f * sc, j, j & 8, typeStep(t), cells, 1.f, 0.f, waits ? 1.f : 0.f);
+            quad(cells[i * 2], cells[i * 2 + 1], 0.5f * sc, j, j, typeStep(t), cells, 1.f, 0.f, waits ? 1.f : 0.f);
         }
     };
     preview(game.holdType(), layout::HOLD_CENTER, layout::previewScale(0), game.holdUsed());
@@ -441,8 +457,9 @@ void DropTint::paint(int w, int h, const float* m, float alpha) {
     glUseProgram(prog_);
     glUniformMatrix3fv(ugl::U(prog_, "uPlane"), 1, GL_FALSE, m);
     ugl::set1i(prog_, "uPic", 0);
-    ugl::set1f(prog_, "uCell", 0.24f);
-    ugl::set1f(prog_, "uSeam", look_.seam);
+    ugl::set1f(prog_, "uSeam", look_.glow ? 0.f : look_.seam);
+    ugl::set1f(prog_, "uLine", SEAM);
+    ugl::set1f(prog_, "uGlow", look_.glow ? 1.f : 0.f);
     ugl::set1f(prog_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);

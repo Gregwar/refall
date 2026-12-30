@@ -21,9 +21,9 @@
 class DropTint {
 public:
     enum Way { TINT, UP, ACROSS, RISING, HEART }; // one tint; two colors: from the foot up, from left to right, from the lower left, from the stack's heart out
-    // A world's: its tint, or its two colors (sRGB); how it runs; how far apart the pieces' steps of lightness are; a dark
-    // line at the pieces' limits, for blocks that have none (0 .. 1).
-    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float spread = 0.11f, seam = 0.f; };
+    // A world's: its tint, or its two colors (sRGB); how it runs; how dark a line
+    // is laid at the pieces' limits (0 .. 1); blocks drawn in lines of light on the dark, which spill a little out of their cells.
+    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.6f; bool glow = false; };
     // The one of a world's variant (its names, as the registry's); one with no line of its own: the hue of its rings (`ring`).
     static Look look(const char* world, const char* variant, const vec3& ring, bool lightWell);
 
@@ -56,10 +56,10 @@ private:
     float stepOf(const Game& game, int x, int y) const;
     void lay(const Game& game, float dt);
     // ---- The cells.
-    struct Vert { float x, y, amount, light; float open[4]; float color[3], mode; float cells[8]; }; // (light: just laid; mode 0: a block, 1: its hue alone)
-    void quad(float x, float y, float half, int joined, int covered, float step, const float (&cells)[8], float shown, float light, float mode);
+    struct Vert { float x, y, amount, light; float open[4]; float color[3], how; float cells[8]; }; // (light: just laid; mode 0: a block, 1: its hue alone)
+    void quad(float x, float y, float half, int joined, int near, float step, const float (&cells)[8], float shown, float light, float mode);
     std::vector<Vert> verts_;
-    float lid_ = 0.f;
+    float lid_ = 0.f, spill_ = 0.f;
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0, tex_ = 0;
     int tw_ = 0, th_ = 0;
     void paint(int w, int h, const float* m, float alpha);
