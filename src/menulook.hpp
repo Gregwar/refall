@@ -82,6 +82,7 @@ private:
         std::vector<WorldItem> worlds; // free play's worlds
         std::string worldsState;   // "ALL 61", "12 OF 61", the one on alone
         int world = 0, worldsOn = 0;
+        bool oneWorld = false;    // (NONSTOP: one to choose)
         float worldAge = 99.f, worldsNo = 0; // (since this one was chosen; the word when the last one stays on)
         // OPTIONS, GAMEPAD, GRAPHICS: rows (kept while the camera leaves them); a note or a question in their place
         std::string rowsTitle;

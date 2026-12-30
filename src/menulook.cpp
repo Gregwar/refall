@@ -160,6 +160,8 @@ void MenuLook::fill(int w, int h) {
         const auto& ws = m.freeWorlds();
         v.worlds.resize(ws.size());
         v.worldsOn = 0;
+        v.oneWorld = m.oneWorld();
+        const int one = m.theOne();
         std::string alone;
         for (size_t i = 0; i < ws.size(); i++) {
             View::WorldItem& w = v.worlds[i];
@@ -170,7 +172,7 @@ void MenuLook::fill(int w, int h) {
                 w.face = ws[i].face;
                 for (const std::string& q : e.variants) w.variants += (w.variants.empty() ? "" : "   ") + q;
             }
-            w.on = m.worldOn((int)i);
+            w.on = v.oneWorld ? (int)i == one : m.worldOn((int)i);
             if (w.on) { v.worldsOn++; alone = w.name; }
         }
         const std::string all = std::to_string(ws.size());

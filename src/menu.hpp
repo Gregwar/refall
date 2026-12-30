@@ -133,11 +133,12 @@ public:
         int beatShake = -1;     // OPTIONS > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
         int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
         int freeMode = -1;
+        std::string oneWorld;
         std::string worldsOff; // free play's worlds switched off, by their ids ("a,b": one it doesn't know yet is on)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && light == o.light && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && oneWorld == o.oneWorld && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && light == o.light && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -298,6 +299,10 @@ private:
     bool worldOn(int i) { return !worldsOff_.count(worlds::id(freeWorlds()[(size_t)i].world)); }
     int worldsOnCount();
     std::set<std::string> worldsOff_; // (ids)
+    // NONSTOP plays in one world alone, chosen by itself (an id; VANILLA at first).
+    bool oneWorld() const { return freeMode_ == FREE_NONSTOP; }
+    int theOne(); // (its place in freeWorlds)
+    std::string one_ = "vanilla";
     int worldSel_ = 0;
     float worldsNo_ = 0; // (seconds left of a word: the last one on stays on)
     bool refusedNow_ = false;

@@ -41,7 +41,8 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
   `<id>-progress.tsv` (the code: `src/voyages.cpp`).
 - **Free play** has four **modes** (the MODE row, the first; `src/freemodes.hpp`), the rows one has no use for gone:
   - **JOURNEY**, the game as it always was (below): a new world for each song.
-  - **NONSTOP**, the same in one world, the songs following each other without a break.
+  - **NONSTOP**, the same in one world, the songs following each other without a break. Its row is WORLD: the one it plays in
+    (VANILLA at first; the same screen of planets, one to choose), kept apart from the other modes' WORLDS.
   - **40 LINES**: forty lines against the clock. The fall is the slowest there is (EASY's level 1) and constant: it follows
     neither the song's sections nor its drops nor the lines (no glow announces them); no level, no difficulty, no slow-motion bonus (its ring hidden). The
     HUD has the time (hundredths), the lines of 40 and the record. The line that makes forty (or more) ends the run at once.
@@ -55,7 +56,7 @@ plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUN
     record. The title card before a song names the mode: GARBAGE before the difficulty, 40 LINES alone with its record, no scale.
     The records, one for 40 LINES and one per difficulty for GARBAGE, are each save slot's (`free-records.tsv` next to its
     progress, erased with it; older versions of the game leave it alone) and stand under the modes' names. `--autoplay` sets none.
-  - **WORLDS**, in every mode, opens a screen of them all, the planets they are in the Voyage, in colour when they are on, in
+  - **WORLDS**, in the other modes, opens a screen of them all, the planets they are in the Voyage, in colour when they are on, in
     grey when they are off: the arrows go over them, Enter (gamepad A) switches one on or off, Space (X) leaves it **alone**, A
     (Y) switches **all** on again; one at least stays on. Free play only plays in those that are on: at each song, with NEW SCENE
     (T), at a peak (`--world-on-peak`); one alone comes back for every song in another of its variants. Kept with

@@ -1975,6 +1975,8 @@ int App::run() {
 #endif
     menu_.setFreeDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     menu_.setFreeLevel(opt_.level);
+    if (opt_.modeGiven) menu_.setFreeMode(opt_.mode);
+    if (opt_.mode == FREE_NONSTOP) worldsOn_ = menu_.worldsOn(); // (one)
     if (!opt_.worlds.empty()) { // (--worlds)
         std::vector<char> on((size_t)worlds::count(), 0);
         for (size_t a = 0; a < opt_.worlds.size();) {
@@ -1986,7 +1988,6 @@ int App::run() {
         if (std::count(on.begin(), on.end(), 1) > 0) menu_.setWorldsOn(on);
         worldsOn_ = menu_.worldsOn();
     }
-    if (opt_.modeGiven) menu_.setFreeMode(opt_.mode);
     menu_.setCampaignDifficulty(opt_.difficultyGiven ? opt_.difficulty : DIFF_NORMAL);
     if (!opt_.menuShot.empty() || !opt_.menuClip.empty()) return runMenuShot();
     menuEnabled_ = opt_.menuEnabled;

@@ -81,7 +81,10 @@ void Menu::updateFree(const Input& in, int dx, int dy, Choice& ch) {
     }
     plSel_ = std::clamp(plSel_, 0, nCh - 1);
     if (ok) {
-        if (freeRow_ == FR_WORLDS) open(WORLDS);
+        if (freeRow_ == FR_WORLDS) {
+            if (oneWorld()) worldSel_ = theOne();
+            open(WORLDS);
+        }
         else if (freeRow_ == FR_PLAYLIST && plSel_ == nCh - 1) { editing_ = true; editText_.clear(); plMsg_.clear(); }
         else {
             const PlaylistEntry e = choices[(size_t)std::min(plSel_, (int)choices.size() - 1)];
@@ -137,6 +140,12 @@ float Menu::WorldRows::x(int i) const { // (from the middle of its row, in plane
     return (float)(i - first[(size_t)r]) - 0.5f * (float)(first[(size_t)r + 1] - first[(size_t)r] - 1);
 }
 
+int Menu::theOne() {
+    const auto& w = freeWorlds();
+    for (int i = 0; i < (int)w.size(); i++) if (one_ == worlds::id(w[(size_t)i].world)) return i;
+    return 0; // (one this version hasn't: the first, VANILLA)
+}
+
 int Menu::worldsOnCount() {
     int c = 0;
     for (int i = 0; i < (int)freeWorlds().size(); i++) c += worldOn(i);
@@ -144,6 +153,14 @@ int Menu::worldsOnCount() {
 }
 
 std::vector<char> Menu::worldsOn() const {
+    if (oneWorld()) {
+        std::vector<char> on((size_t)worlds::count(), 0);
+        int u = 0;
+        for (int i = 0; i < worlds::count(); i++) if (worlds::entry(i).leads) u = i; // (VANILLA)
+        for (int i = 0; i < worlds::count(); i++) if (!worlds::entry(i).hidden && one_ == worlds::id(i)) u = i;
+        on[(size_t)u] = 1;
+        return on;
+    }
     if (worldsOff_.empty()) return {};
     std::vector<char> on((size_t)worlds::count(), 0);
     int c = 0;
@@ -155,6 +172,8 @@ std::vector<char> Menu::worldsOn() const {
 }
 
 void Menu::setWorldsOn(const std::vector<char>& on) {
+    for (int u = 0; oneWorld() && u < (int)on.size() && u < worlds::count(); u++)
+        if (on[(size_t)u]) { one_ = worlds::id(u); return; }
     worldsOff_.clear();
     for (int u = 0; !on.empty() && u < worlds::count(); u++)
         if (!worlds::entry(u).hidden && !(u < (int)on.size() && on[(size_t)u])) worldsOff_.insert(worlds::id(u));
@@ -184,7 +203,12 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
     }
     worldsNo_ = worldSel_ != was ? 0.f : std::max(0.f, worldsNo_ - dt);
     const auto idOf = [&](int i) { return std::string(worlds::id(freeWorlds_[(size_t)i].world)); };
-    if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) { worldsOff_.clear(); worldsNo_ = 0; } // (the pad's Y is the second action too: this one first)
+    if (oneWorld()) { // (NONSTOP: chosen, and back)
+        if (!in.pressed(A_UI_OK)) return;
+        one_ = idOf(worldSel_);
+        open(FREE);
+        freeRow_ = FR_WORLDS;
+    } else if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) { worldsOff_.clear(); worldsNo_ = 0; } // (the pad's Y is the second action too: this one first)
     else if (in.pressed(A_UI_ALT)) {
         for (int i = 0; i < n; i++)
             if (i != worldSel_) worldsOff_.insert(idOf(i));
@@ -227,7 +251,7 @@ void MenuLook::freePlay(float a) {
     text(LIGHT, "FREE PLAY", x0 - 3, y0, 84, WHITE, -1, 0.2f);
     back(pt ? x0 + 11 : 80, pt ? TOP + 20 : y0 - 30);
     // the rows' frames: the same place and height for each in every mode that has it up to it, all of them fitting the screen
-    const float TALL[2][Menu::FREE_ROWS] = {{170, 196, 0, 120, 120}, {336, 368, 0, 200, 196}};
+    const float TALL[2][Menu::FREE_ROWS] = {{158, 196, 0, 120, 120}, {204, 368, 0, 200, 196}};
     const float first = y0 + (pt ? 62.f : 48.f), room = foot - 46.f - first;
     float gap = pt ? 26.f : 20.f, sum = (Menu::FREE_ROWS - 2) * gap;
     for (float t : TALL[pt]) sum += t;
@@ -278,34 +302,26 @@ void MenuLook::freePlay(float a) {
     };
     std::vector<float> wide, xs;
     const float sz = slim ? 37.f : 46.f, high = pt ? 74.f : -10.f, alone = pt ? 78.f : 14.f; // (the baseline of a name with a line under it, of one without)
-    { // the mode, what it is, its record
-        const float y = row(Menu::FR_MODE, "MODE");
-        bool any = false;
-        for (int64_t q : v.record) any = any || q > 0;
-        const float ym = y + (slim ? any ? -8.f : 14.f : lerpf(-10.f, -32.f, ease(E_SCROLL + 2, any ? 1.f : 0.f, 9.f))), sm = slim ? 39.f : 46.f;
+    { // the modes side by side; under the one chosen, what it is and its record
+        const float y = row(Menu::FR_MODE, "MODE"), ym = y + (pt ? 72.f : -10.f);
+        float sm = pt ? 42.f : slim ? 39.f : 46.f, names = 0.f;
+        for (int q : freemodes::SHOWN) names += width(REG, freemodes::name(q), sm, 0.08f);
+        sm *= std::min(1.f, (w - 3 * 32.f) / names); // (a narrow screen: smaller, not to touch each other)
         wide.clear();
         for (int q : freemodes::SHOWN) wide.push_back(width(REG, freemodes::name(q), sm, 0.08f));
         apart_(wide, xs);
-        for (int at1 = 0; at1 < FREE_MODE_COUNT; at1++) {
-            const int q = freemodes::SHOWN[at1];
+        for (int i = 0; i < FREE_MODE_COUNT; i++) {
+            const int q = freemodes::SHOWN[i];
             const bool sel = q == v.freeMode;
+            const float xe = xs[(size_t)i], s = eased_.count(E_MODE + q) ? eased_[E_MODE + q] : sel ? 1.f : 0.f;
+            entry(E_MODE + q, freemodes::name(q), "", xe, ym, sm, sel, v.freeRow == Menu::FR_MODE);
+            hit(xe - 14, top[Menu::FR_MODE], wide[(size_t)i] + 28, tall[Menu::FR_MODE], Menu::T_FREE, Menu::FR_MODE * 16 + q);
+            if (s < 0.01f) continue;
             const std::string best = v.record[q] > 0 ? "BEST " + freemodes::clock(v.record[q]) : "";
-            const float s = eased_.count(E_MODE + q) ? eased_[E_MODE + q] : sel ? 1.f : 0.f;
-            const Col gold = withA(GOLD, lerpf(0.7f, 1.f, s));
-            if (pt) { // (one under the other)
-                const float ye = y + 66 + (float)at1 * 68;
-                entry(E_MODE + q, freemodes::name(q), "", x, ye, 42, sel, v.freeRow == Menu::FR_MODE);
-                if (best.empty()) text(REG, freemodes::about(q), x + w, ye, 28, tone(0xffffff, 0.95f * s), 1, 0.04f);
-                else text(BOLD, best, x + w, ye, 30, gold, 1, 0.04f);
-                hit(x, ye - 50, w, 68, Menu::T_FREE, Menu::FR_MODE * 16 + q);
-            } else {
-                const float xe = xs[(size_t)at1];
-                entry(E_MODE + q, freemodes::name(q), "", xe, ym, sm, sel, v.freeRow == Menu::FR_MODE);
-                // (what it is: the one chosen only; not past the frame's end)
-                if (s > 0.01f) text(REG, freemodes::about(q), std::min(xe, x + w - width(REG, freemodes::about(q), 28, 0.04f)), ym + sm * 0.32f + sub1, 28, tone(0xffffff, 0.95f * s), -1, 0.04f);
-                if (!best.empty()) text(BOLD, best, xe, y + 62, 30, gold, -1, 0.04f);
-                hit(xe, top[Menu::FR_MODE], wide[(size_t)at1], tall[Menu::FR_MODE], Menu::T_FREE, Menu::FR_MODE * 16 + q);
-            }
+            const float a1 = width(REG, freemodes::about(q), 28, 0.04f), all = a1 + (best.empty() ? 0.f : 34 + width(BOLD, best, 30, 0.04f));
+            const float xa = std::min(xe, x + w - all), ya = ym + sm * 0.32f + sub1; // (not past the frame's end)
+            text(REG, freemodes::about(q), xa, ya, 28, tone(0xffffff, 0.95f * s), -1, 0.04f);
+            if (!best.empty()) text(BOLD, best, xa + a1 + 34, ya, 30, withA(GOLD, s), -1, 0.04f);
         }
     }
     if (seen[Menu::FR_DIFFICULTY] > 0.01f) {
@@ -372,7 +388,7 @@ void MenuLook::freePlay(float a) {
             text(REG, "HYPERDROP", x + (float)v.hyperFrom * st, pt && touch() ? y : yl + sz * 0.32f + (pt ? sub1 : 24.f), pt ? 28.f : 22.f, GOLD, -1, 0.08f);
     }
     if (!v.worlds.empty()) { // the worlds: how many, a dot to each, in its colour while it is on
-        const float y = row(Menu::FR_WORLDS, "WORLDS"), ye = y + (pt ? 72 : 14);
+        const float y = row(Menu::FR_WORLDS, v.oneWorld ? "WORLD" : "WORLDS"), ye = y + (pt ? 72 : 14);
         entry(E_DOT - 20, v.worldsState, "", x, ye, sz, true, v.freeRow == Menu::FR_WORLDS);
         hit(x0, top[Menu::FR_WORLDS], w0, tall[Menu::FR_WORLDS], Menu::T_ROW, Menu::FR_WORLDS);
         const int n = (int)v.worlds.size();
@@ -386,7 +402,7 @@ void MenuLook::freePlay(float a) {
     fade(a);
     if (touch()) button(pt ? VW - x0 - width(REG, "PLAY", 40, 0.12f) - 128 : x0, foot + 20, "PLAY", true, Menu::T_PLAY, 40, 64); // (upright, at the right, under the thumb)
     else say(x0, foot, 46, v.pad ? "A" : "ENTER",
-        v.typing ? "READ IT" : v.freeRow == Menu::FR_WORLDS ? "CHOOSE THEM" : v.freeRow == Menu::FR_PLAYLIST && v.playlist + 1 == (int)v.playlists.size() ? "ADD A PLAYLIST" : "PLAY");
+        v.typing ? "READ IT" : v.freeRow == Menu::FR_WORLDS ? v.oneWorld ? "CHOOSE IT" : "CHOOSE THEM" : v.freeRow == Menu::FR_PLAYLIST && v.playlist + 1 == (int)v.playlists.size() ? "ADD A PLAYLIST" : "PLAY");
     fade(1.f);
 }
 
@@ -398,11 +414,11 @@ void MenuLook::worldsPage(float a) {
     const bool pt = v.portrait;
     const float x0 = pt ? 70.f : 150.f, y0 = pt ? TOP + 150 : 176, foot = (pt ? BOT : VH) - 62.f;
     const float side = hand() > 0.f ? hand() : x0, mid = 0.5f * (VW + x0 - side); // (a phone held flat: beside the pad's keys)
-    const float tw = text(LIGHT, "WORLDS", x0 - 3, y0, 84, WHITE, -1, 0.2f);
+    const float tw = text(LIGHT, v.oneWorld ? "WORLD" : "WORLDS", x0 - 3, y0, 84, WHITE, -1, 0.2f);
     const int n = (int)v.worlds.size();
     if (n == 0) { fade(1.f); return; }
     { // how many are on
-        const std::string s = v.worldsOn == n ? "ALL ON" : std::to_string(v.worldsOn) + " OF " + std::to_string(n) + " ON";
+        const std::string s = v.oneWorld ? "THE ONE TO PLAY IN" : v.worldsOn == n ? "ALL ON" : std::to_string(v.worldsOn) + " OF " + std::to_string(n) + " ON";
         if (pt) text(REG, s, x0, y0 + 62, 36, tone(0xffffff, 0.8f), -1, 0.1f);
         else text(REG, s, x0 + tw + 60, y0 - 2, 36, tone(0xffffff, 0.8f), -1, 0.1f);
     }
@@ -418,14 +434,15 @@ void MenuLook::worldsPage(float a) {
     worldsWere_ = v.worldsOn;
     wave_ += v.dt;
     const float cx = q.x(v.world), cy = (float)q.row(v.world);
+    const auto lit1 = [&](int i) { return v.oneWorld || v.worlds[(size_t)i].on; }; // (one to choose: all in their colours)
     struct At { float x, y, r, s, l; };
     std::vector<At> at;
     for (int i = 0; i < n; i++) {
         const float u = q.x(i) / (0.5f * most), s = ease(E_ON + i, i == v.world ? 1.f : 0.f, 14.f);
         // (its colours come and go at an even pace, as a level's does in the Voyage)
-        float& l = eased_.try_emplace(E_LIT + i, v.worlds[(size_t)i].on ? 1.f : 0.f).first->second;
+        float& l = eased_.try_emplace(E_LIT + i, lit1(i) ? 1.f : 0.f).first->second;
         const bool goes = wave_ > 0.035f * std::hypot(q.x(i) - cx, (float)q.row(i) - cy);
-        if (goes) l = v.worlds[(size_t)i].on ? std::min(1.f, l + v.dt / 0.45f) : std::max(0.f, l - v.dt / 0.35f);
+        if (goes) l = lit1(i) ? std::min(1.f, l + v.dt / 0.45f) : std::max(0.f, l - v.dt / 0.35f);
         at.push_back({mid + q.x(i) * dx, top + (float)q.row(i) * dy + bend * u * u, R * (1.f + 0.18f * s), s, l});
         shadow(X(at.back().x + 0.30f * R), Y(at.back().y + 0.42f * R), 1.05f * at.back().r * k, 0.5f * fade_);
         hit(at.back().x - 0.5f * dx, at.back().y - 0.5f * dy, dx, dy, Menu::T_WORLD, i);
@@ -443,7 +460,7 @@ void MenuLook::worldsPage(float a) {
         flush();
     }
     for (int i = 0; i < n; i++) // (its colours come: a ring of light goes out from it)
-        if (const float l = at[(size_t)i].l; v.worlds[(size_t)i].on && l < 1.f && wave_ > 1.2f)
+        if (const float l = at[(size_t)i].l; lit1(i) && l < 1.f && wave_ > 1.2f)
             p.ring(X(at[(size_t)i].x), Y(at[(size_t)i].y), at[(size_t)i].r * (1.2f + 1.0f * l) * k, 3.f * k, withA(mixc(v.worlds[(size_t)i].col, WHITE, 0.5f), 0.7f * std::sin(PI * l)));
     // the one chosen: its name in its colour, whether it is on, its variants
     const View::WorldItem& u = v.worlds[(size_t)std::clamp(v.world, 0, n - 1)];
@@ -453,11 +470,15 @@ void MenuLook::worldsPage(float a) {
     fade(a);
     const float sx = x0 + nw + 40;
     if (v.worldsNo > 0.f) text(REG, "ONE MUST STAY ON", pt ? x0 : sx + 130, pt ? wordsY + 116 : wordsY, 34, withA(GOLD, ss(0.f, 0.25f, v.worldsNo)), -1, 0.08f);
-    text(BOLD, u.on ? "ON" : "OFF", sx, wordsY, 40, u.on ? WHITE : tone(0xffffff, DIM), -1, 0.1f);
+    if (v.oneWorld) { if (u.on) text(BOLD, "CHOSEN", sx, wordsY, 40, WHITE, -1, 0.1f); }
+    else text(BOLD, u.on ? "ON" : "OFF", sx, wordsY, 40, u.on ? WHITE : tone(0xffffff, DIM), -1, 0.1f);
     fade(a * in);
     text(REG, dots(REG, u.variants, 28, 0.06f, wide), x0, wordsY + 50, 28, tone(0xffffff, 0.75f), -1, 0.06f);
     fade(a);
-    if (touch()) {
+    if (v.oneWorld) {
+        if (touch()) button(x0, foot - 20, "CHOOSE", true, Menu::T_PLAY, 36, 40);
+        else say(x0, foot, 42, v.pad ? "A" : "ENTER", "CHOOSE");
+    } else if (touch()) {
         float bx = x0;
         const float yb = foot - 20;
         bx += button(bx, yb, u.on ? "OFF" : "ON", true, Menu::T_PLAY, 36, 40) + 26;
