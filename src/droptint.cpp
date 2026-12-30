@@ -55,7 +55,7 @@ flat in vec4 vRef;
 flat in float vMode;
 out vec4 frag;
 uniform sampler2D uPic;
-uniform float uSeam, uLine;
+uniform float uSeam, uLine, uSoft;
 uniform float uAlpha;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 void main() {
@@ -77,7 +77,8 @@ void main() {
         // (its lights: the same color as bright as it goes, white for a glint alone)
         float most = 1.0 / max(vColor.r, max(vColor.g, max(vColor.b, 1e-3)));
         k = vColor * min(r, most);
-        k = mix(k, vec3(1.0), 0.9 * smoothstep(0.45, 1.0, (y - vRef.a) / max(1.0 - vRef.a, 0.05)));
+        float glint = (y - vRef.a) / max(1.0 - vRef.a, 0.05);
+        k = uSoft > 0.5 ? mix(vColor * min(r, 1.0), vec3(1.0), 0.8 * clamp(glint, 0.0, 1.0)) : mix(k, vec3(1.0), 0.9 * smoothstep(0.45, 1.0, glint));
         vec2 o = min(vOpen.xy, vOpen.zw);
         float d = min(o.x, o.y), px = max(fwidth(d), 1e-4);
         cover *= clamp(d / px + 0.5, 0.0, 1.0);
@@ -92,7 +93,7 @@ void main() {
 constexpr int MAX_VERTS = (Game::H * Game::W + 8 + 16) * 6;
 constexpr float COME = 0.34f, GO = 0.33f; // seconds: from the frame to the middle; back, all at once
 constexpr float DEEP = 5.f, SOFT = 0.6f;  // cells: from the frame to the middle; its front
-constexpr float DOWN = 0.155f, UPWARD = 0.085f; // the darkest piece, the lightest (OKLab lightness)
+constexpr float DOWN = 0.155f, UPWARD = 0.085f, EVEN = 0.11f; // the darkest piece, the lightest (OKLab lightness)
 constexpr float SEAM = 0.045f, SPILL = 0.08f; // the line at a piece's limits; how far a glow is followed (cells)
 constexpr float FLASH = 0.16f;            // a piece just laid
 
@@ -204,7 +205,7 @@ void DropTint::room(int w, int h) {
 
 void DropTint::setLook(const Look& l) {
     const auto same = [](const vec3& a, const vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-    if (made_ && l.on == look_.on && l.way == look_.way && l.glow == look_.glow && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
+    if (made_ && l.on == look_.on && l.way == look_.way && l.drawn == look_.drawn && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
     made_ = true;
     look_ = l;
     const vec3 a = okOf(l.a), b = l.way == TINT ? a : okOf(l.b);
@@ -215,13 +216,17 @@ void DropTint::setLook(const Look& l) {
         for (int i = 0; i < STEPS; i++) {
             const float s = 2.f * i / (STEPS - 1) - 1.f, hue = std::atan2(k.z, k.y) * 180.f / PI, h = hue < 0.f ? hue + 360.f : hue;
             const bool warm = h > 25.f && h < 112.f; // (a dark orange is a brown: less far down, and all its color)
-            const float L = std::clamp(k.x + (s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.18f, 0.93f);
+            const bool soft = l.drawn == Look::SOFT;
+            // (a color no lighter than it can hold: a yellow stays one, its lightest step is no cream)
+            const float mid = soft || fullness(k) < 0.05f ? k.x : std::min(k.x, 0.83f);
+            const float L = std::clamp(mid + (soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
             // (darker, a color keeps its share, and turns as paints do, or a yellow goes olive: the warm ones toward orange, the
             // greens toward teal, the light blues toward blue, the pinks toward violet)
-            const float f = c * (s < 0.f && !warm ? 0.5f + 0.5f * L / std::max(k.x, 0.1f) : 1.f);
+            // (a white: its darker steps take more of its tint, or they are greys)
+            const float f = c * (fullness(k) < 0.05f && k.x > 0.85f && s < 0.f ? 1.f - 1.6f * s : s < 0.f && (soft || !warm) ? 0.5f + 0.5f * L / std::max(k.x, 0.1f) : 1.f);
             const float turn = h > 50.f && h < 118.f ? 45.f - h : h < 200.f && h >= 118.f ? 22.f : h >= 200.f && h < 255.f ? 22.f : h > 320.f ? -16.f : 0.f;
             // (lighter, the reds and oranges go to gold, the greens to a yellow green: luminous, not pale)
-            const float rise = h > 20.f && h < 85.f ? std::min(88.f - h, 34.f) : h > 125.f && h < 175.f ? -16.f : 0.f;
+            const float rise = soft ? 0.f : h > 20.f && h < 85.f ? std::min(88.f - h, 34.f) : h > 125.f && h < 175.f ? -16.f : 0.f;
             const float by = (s < 0.f ? std::clamp(turn, -34.f, 34.f) * -s : rise * s) * PI / 180.f, cs = std::cos(by), sn = std::sin(by);
             ramp_[i][j] = shown({L, (k.y * cs - k.z * sn) * f, (k.y * sn + k.z * cs) * f});
         }
@@ -342,7 +347,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
     float m[9];
     if (!dropglow::plane(w, h, project, m)) return;
     lid_ = fit.lid;
-    spill_ = look_.glow ? SPILL : 0.f;
+    spill_ = look_.drawn == Look::GLOW ? SPILL : 0.f;
     const auto offset = [&](int y) { return fit.rows ? std::round(game.rowOffset(y)) : game.rowOffset(y); };
     verts_.clear();
     const auto joined = [](const int (&c)[4][2], int i) {
@@ -459,7 +464,8 @@ void DropTint::paint(int w, int h, const float* m, float alpha) {
     ugl::set1i(prog_, "uPic", 0);
     ugl::set1f(prog_, "uSeam", look_.seam);
     ugl::set1f(prog_, "uLine", SEAM);
-    ugl::set1f(prog_, "uGlow", look_.glow ? 1.f : 0.f);
+    ugl::set1f(prog_, "uSoft", look_.drawn == Look::SOFT ? 1.f : 0.f);
+    ugl::set1f(prog_, "uGlow", look_.drawn == Look::PLAIN ? 0.f : 1.f);
     ugl::set1f(prog_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);

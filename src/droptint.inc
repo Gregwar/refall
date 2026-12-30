@@ -1,12 +1,10 @@
-    // {world, {on, the tint (or the first color), the second one, how it runs, a dark line at the pieces' limits (0.72), drawn in light}}
+    // {world, {on, the tint (or the first color), the second one, how it runs, a dark line at the pieces' limits (0.72), how it is drawn}}
     // The others take the hue of their rings (droprings.inc, else their HUD's accent, each variant's own).
     {"LIMBO", {false}}, {"MARBLES", {false}}, {"MIRROR", {false}}, // (as they are)
     {"ARCHITECT", {true, {1.00f, 0.76f, 0.12f}}},                                   // its cranes
     {"BAUHAUS:DESSAU", {true, {0.25f, 0.42f, 0.94f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"BAUHAUS:NACHT", {true, {1.00f, 0.72f, 0.11f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"BLUEPRINT", {true, {1.00f, 0.77f, 0.23f}}},                                   // a yellow pencil
-    {"BRUTALIST", {true, {1.00f, 0.54f, 0.25f}}},                                   // terracotta in the sun
-    {"CELESTIAL OCEAN:FIRST LIGHT", {true, {1.00f, 0.50f, 0.35f}}},                 // its nebula's heart
     {"CELESTIAL OCEAN:MIDNIGHT", {true, {0.44f, 0.55f, 1.00f}}},
     {"CELESTIAL OCEAN:RED GIANT", {true, {1.00f, 0.60f, 0.20f}}},
     {"CELESTIAL OCEAN:ICE MOON", {true, {0.08f, 0.84f, 0.77f}}},
@@ -19,16 +17,15 @@
     {"GARDEN", {true, {0.93f, 0.35f, 0.62f}}},                                      // all in blossom
     {"GIANT TREE", {true, {1.00f, 0.47f, 0.71f}}},                                  // all in blossom
     {"GLACIER", {true, {0.30f, 0.78f, 1.00f}, {0.68f, 0.54f, 1.00f}, DropTint::UP}}, // from its ice to the night
-    {"GLOWING FOREST:FOXFIRE", {true, {0.18f, 0.77f, 0.92f}, vec3(-1.f), DropTint::TINT, 0.00f, true}}, // its foxfire
+    {"GLOWING FOREST:FOXFIRE", {true, {0.18f, 0.77f, 0.92f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}}, // its foxfire
     {"HEAT:IRONBOW", {true, {1.00f, 0.77f, 0.18f}, {0.93f, 0.25f, 0.56f}, DropTint::UP}}, // the hottest at its foot
     {"KINTSUGI", {true, {1.00f, 0.73f, 0.20f}}},                                    // all gold
     {"LANTERNS", {true, {1.00f, 0.63f, 0.20f}}},                                    // every lantern lit
-    {"LASER SHOW:GREEN", {true, {0.13f, 0.78f, 0.31f}, vec3(-1.f), DropTint::TINT, 0.00f, true}},
-    {"LASER SHOW:RED", {true, {0.63f, 0.44f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f, true}},
-    {"LASER SHOW:BLUE", {true, {0.25f, 0.55f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f, true}},
+    {"LASER SHOW:GREEN", {true, {0.13f, 0.78f, 0.31f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}},
+    {"LASER SHOW:RED", {true, {0.63f, 0.44f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}},
+    {"LASER SHOW:BLUE", {true, {0.25f, 0.55f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GLOW}},
     {"LIBRARY:GOLDEN HOUR", {true, {0.63f, 0.52f, 1.00f}}},
     {"LOST PANDA", {true, {0.58f, 0.84f, 0.18f}}},                                  // bamboo
-    {"MANGA", {true, {1.00f, 0.54f, 0.04f}}},                                       // one spot color
     {"MANGA:AI", {true, {0.25f, 0.42f, 0.94f}}},
     {"MANGA:YORU", {true, {0.51f, 0.60f, 1.00f}}},
     {"MANGA:NEWSPRINT", {true, {0.93f, 0.45f, 0.12f}}},
@@ -36,12 +33,6 @@
     {"NEON", {true, {0.12f, 0.85f, 0.78f}}},
     {"ORIGAMI:KAMI", {true, {1.00f, 0.36f, 0.61f}, {1.00f, 0.71f, 0.23f}, DropTint::UP, 0.75f}}, // one sheet, folded: from pink to gold
     {"PINK VIBE", {true, {1.00f, 0.30f, 0.64f}}},
-    {"PIXEL", {true, {1.00f, 0.35f, 0.53f}}},
-    {"PIXEL:NEON CITY", {true, {0.12f, 0.84f, 0.77f}}},
-    {"PIXEL:SNOW PEAKS", {true, {0.29f, 0.49f, 0.97f}}},
-    {"PIXEL:SEA CLIFFS", {true, {1.00f, 0.56f, 0.24f}}},
-    {"PIXEL:JADE FALLS", {true, {1.00f, 0.71f, 0.18f}}},
-    {"PIXEL:EMBER PEAKS", {true, {1.00f, 0.60f, 0.14f}}},
     {"POLAR NIGHT", {true, {0.13f, 0.88f, 0.64f}, {0.72f, 0.53f, 1.00f}, DropTint::UP}}, // an aurora
     {"PRISM", {true, {0.07f, 0.74f, 0.96f}, {1.00f, 0.31f, 0.68f}, DropTint::ACROSS}}, // the light split
     {"RISOGRAPH:FLUO PINK & BLUE", {true, {0.98f, 0.36f, 0.65f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // one ink
@@ -59,9 +50,32 @@
     {"TIDE POOL", {true, {0.08f, 0.80f, 0.74f}}},
     {"TILES:BYZANTINE", {true, {0.96f, 0.69f, 0.16f}}},                             // all gold
     {"TOPOGRAPHY:SWISS", {true, {1.00f, 0.50f, 0.22f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // the ink of its contours
-    {"VANILLA:MIDNIGHT", {true, {1.00f, 0.36f, 0.80f}}},
-    {"VECTOR:MORPHO", {true, {0.10f, 0.60f, 0.94f}, vec3(-1.f), DropTint::TINT, 0.75f, true}},
+    {"VECTOR:MORPHO", {true, {0.10f, 0.60f, 0.94f}, vec3(-1.f), DropTint::TINT, 0.75f, DropTint::Look::GLOW}},
     {"WATERCOLOR:TURNER SUNSET", {true, {0.60f, 0.36f, 0.85f}, {0.97f, 0.57f, 0.18f}, DropTint::UP, 0.00f}}, // a sunset wash
     {"ABYSS:CYAN LANTERN", {true, {0.36f, 0.60f, 1.00f}}},
     {"RECYCLE:PORCELAIN", {true, {0.24f, 0.81f, 0.45f}}},                           // sorted, all green
     {"BRICKS:CLASSIC", {true, {1.00f, 0.79f, 0.16f}}},                              // one box of yellow bricks
+    {"BRUTALIST", {true, {0.95f, 0.45f, 0.16f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // terracotta in the sun
+    {"CELESTIAL OCEAN:FIRST LIGHT", {true, {1.00f, 0.42f, 0.27f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // its nebula's heart
+    {"MANGA", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // one spot color
+    {"VANILLA:MIDNIGHT", {true, {0.98f, 0.29f, 0.78f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}},
+    {"VANILLA:DAYLIGHT", {true, {0.43f, 0.24f, 1.00f}}},
+    {"VANILLA:EMBER", {true, {1.00f, 0.63f, 0.07f}}},
+    {"VANILLA:LAGOON", {true, {0.08f, 0.86f, 0.80f}}},
+    {"VANILLA:BLUSH", {true, {0.86f, 0.14f, 0.44f}}},
+    {"VANILLA:SLATE", {true, {0.45f, 0.67f, 1.00f}}},
+    {"VANILLA:PAPER", {true, {0.20f, 0.20f, 0.23f}}},                               // all ink
+    {"VANILLA:FROST", {true, {0.11f, 0.36f, 0.94f}}},
+    {"VANILLA:PLUM", {true, {0.81f, 0.36f, 1.00f}}},
+    {"VANILLA:FERN", {true, {0.64f, 0.86f, 0.16f}}},
+    {"VANILLA:SAGE", {true, {0.06f, 0.60f, 0.36f}}},
+    {"VANILLA:COBALT", {true, {1.00f, 0.88f, 0.12f}}},                              // a poster's yellow
+    {"VANILLA:ONYX", {true, {0.96f, 0.96f, 0.99f}}},                                // white on black
+    {"PIXEL", {true, {0.95f, 0.94f, 1.00f}}},                                       // all white
+    {"PIXEL:PINE DUSK", {true, {0.51f, 0.69f, 1.00f}}},                             // moonlight
+    {"PIXEL:SNOW PEAKS", {true, {0.29f, 0.50f, 1.00f}}},
+    {"PIXEL:NEON CITY", {true, {0.12f, 0.86f, 1.00f}}},
+    {"PIXEL:SEA CLIFFS", {true, {1.00f, 0.84f, 0.25f}}},
+    {"PIXEL:CHERRY HILLS", {true, {0.55f, 0.36f, 0.96f}}},
+    {"PIXEL:EMBER PEAKS", {true, {1.00f, 0.89f, 0.31f}}},                           // white hot
+    {"PIXEL:JADE FALLS", {true, {0.18f, 0.86f, 0.55f}}},                            // jade
