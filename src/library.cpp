@@ -22,7 +22,10 @@ static bool isAudioFile(const fs::path& p) {
 void Library::scan(const std::vector<std::string>& paths) {
     for (const auto& p : paths) {
         if (isUrl(p)) { // YouTube playlist / video (through yt-dlp)
-            for (auto& e : resolveYoutube(p)) files_.push_back(e);
+            const std::vector<std::string> all = resolveYoutube(p);
+            for (const std::string& e : all)
+                if (canDownloadSongs() || isYoutubeCached(e)) files_.push_back(e); // (where none can be downloaded, those there: the others would be tried one after the other, for ever)
+            if (!canDownloadSongs()) std::printf("[library] %zu of its %zu songs are here\n", files_.size(), all.size());
             continue;
         }
         if (isYoutubeEntry(p)) { // "ytdl:<id>[\t<title>]": one cached / downloadable YouTube song (its title looked up if not given)

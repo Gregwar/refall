@@ -298,6 +298,15 @@ static std::string entryId(const std::string& entry) {
     return entry.substr(5, tab == std::string::npos ? std::string::npos : tab - 5);
 }
 
+bool canDownloadSongs() {
+#ifdef REFALL_XBOX
+    return false;
+#else
+    static const bool off = std::getenv("REFALL_TEST_NO_DOWNLOADS") != nullptr;
+    return !off;
+#endif
+}
+
 bool isYoutubeCached(const std::string& entry) {
     std::string id = entryId(entry);
     if (!safeId(id)) return false;
@@ -347,6 +356,7 @@ bool download(const std::string& id, const std::string& title) {
 }
 #else
 bool download(const std::string& id, const std::string& title) {
+    if (!canDownloadSongs()) return false;
     std::printf("[youtube] downloading %s ...\n", title.c_str());
     std::fflush(stdout);
     const std::string out = (fs::path(cacheDir()) / "%(id)s.%(ext)s").string();

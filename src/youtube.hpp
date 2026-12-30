@@ -34,6 +34,9 @@ std::string youtubeEntryForId(const std::string& id);
 
 // True if the entry's audio is already in the cache.
 bool isYoutubeCached(const std::string& entry);
+// Whether songs can be downloaded here at all: not on the Xbox (no program can be run there: it plays those copied to it).
+// REFALL_TEST_NO_DOWNLOADS=1: as there.
+bool canDownloadSongs();
 
 // Downloads (or reuses from cache) the audio of an entry now; returns a local file path, or "" on failure.
 // Never waits behind background downloads (only for the same song if it is already being downloaded).

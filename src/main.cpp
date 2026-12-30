@@ -2056,7 +2056,8 @@ int App::run() {
     look_ = makeSongLook(nullptr, runSeed_);
     if (mode_ != MODE_MENU) { // (on the menu, the first session makes its world: the menu's first frame comes at once)
         int variant = -1;
-        changeWorld(songWorld(&variant), variant, transitions::NEW_SCENE, true);
+        const int u = songWorld(&variant); // (apart: a call's arguments are worked out in any order, and the variant was read before it was drawn)
+        changeWorld(u, variant, transitions::NEW_SCENE, true);
     }
 
     if (mode_ == MODE_FREE) makeWord(); // (songs on the command line)
@@ -3359,6 +3360,10 @@ void App::beginSession(const Menu::Choice& c) {
     }
     lib_.scan(paths);
     std::printf("[app] %zu songs found\n", lib_.size());
+    if (lib_.empty() && !camp && menuEnabled_ && !canDownloadSongs()) { // (not LOADING for ever)
+        toMenu(Menu::FREE, "NO SONG", "NONE OF THIS PLAYLIST IS ON THE CONSOLE", true);
+        return;
+    }
     sceneCounter_++;
     lib_.prefetch(runSeed_ + sceneCounter_ * 7919);
 
@@ -3394,7 +3399,8 @@ void App::beginSession(const Menu::Choice& c) {
     pace_ = -1;
     look_ = makeSongLook(nullptr, runSeed_ ^ splitmix64(sceneCounter_ * 31));
     int variant = -1;
-    changeWorld(songWorld(&variant), variant, transitions::NEW_SCENE, true);
+    const int u = songWorld(&variant); // (apart: a call's arguments are worked out in any order, and the variant was read before it was drawn)
+    changeWorld(u, variant, transitions::NEW_SCENE, true);
 }
 
 // The pause's RETRY: on the Voyage a new run from the level being played (the one left is over: its best score kept), as the
