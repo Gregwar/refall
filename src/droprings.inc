@@ -4,6 +4,7 @@
     {"ABYSS:VIOLET VEIL", {{0.92f, 0.83f, 1.00f}, {0.75f, 0.47f, 1.00f}}},
     {"ABYSS:CORAL GHOST", {{0.99f, 0.98f, 0.99f}, {0.84f, 0.82f, 0.84f}}},
     {"ARCHITECT:TROPICS", {{0.99f, 0.99f, 1.f}, {0.78f, 0.80f, 0.83f}}},                   // white, as its blocks
+    {"ARCHITECT:PINEWOOD", {{0.99f, 0.99f, 1.f}, {0.78f, 0.80f, 0.83f}}},                 
     {"ARCHITECT", {{1.f, 0.88f, 0.50f}, {1.f, 0.74f, 0.20f}, 0.9f}},                   // its cranes
     {"BAUHAUS:DESSAU", {{0.12f, 0.22f, 0.52f}, {0.24f, 0.40f, 0.78f}}},
     {"BAUHAUS:NACHT", {{1.f, 0.90f, 0.55f}, {0.98f, 0.77f, 0.16f}}},
@@ -42,7 +43,7 @@
     {"DOCKS:BLUE HOUR", {{1.00f, 0.93f, 0.73f}, {1.00f, 0.78f, 0.15f}}},
     {"DOCKS:NIGHT SHIFT", {{0.91f, 0.98f, 0.74f}, {0.71f, 0.94f, 0.18f}}},
     {"DOCKS:DAWN", {{0.86f, 0.90f, 1.00f}, {0.56f, 0.69f, 1.00f}}},
-    {"DOCKS:NORTH SEA", {{0.71f, 0.94f, 0.93f}, {0.10f, 0.80f, 0.77f}}},
+    {"DOCKS:NORTH SEA", {{1.f, 0.87f, 0.82f}, {1.f, 0.50f, 0.38f}}},
     {"DOCKS:AFTERGLOW", {{0.98f, 0.99f, 0.99f}, {0.84f, 0.85f, 0.86f}}},
     {"FLUO:CONCRETE", {{1.00f, 0.98f, 0.73f}, {1.00f, 0.93f, 0.16f}}},
     {"FLUO:NIGHT BLUE", {{0.93f, 1.00f, 0.73f}, {0.78f, 1.00f, 0.16f}}},
@@ -70,7 +71,7 @@
     {"KINTSUGI:SODALITE & GOLD", {{0.77f, 0.84f, 0.99f}, {0.29f, 0.50f, 0.98f}}},
     {"KINTSUGI:OBSIDIAN & PLATINUM", {{0.98f, 0.98f, 0.99f}, {0.84f, 0.84f, 0.85f}}},
     {"LANTERNS:MOONLESS", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.82f, 0.88f}}},
-    {"LANTERNS:DUSK", {{0.96f, 0.91f, 1.00f}, {0.86f, 0.71f, 1.00f}}},
+    {"LANTERNS:DUSK", {{1.f, 0.87f, 0.92f}, {1.f, 0.50f, 0.68f}}},
     {"LASER SHOW:GREEN", {{0.80f, 0.97f, 1.f}, {0.16f, 0.85f, 1.f}}},                   // one of the two its drop has, each variant's
     {"LASER SHOW:RGB WHITE", {{0.82f, 0.88f, 1.f}, {0.35f, 0.53f, 1.f}}},
     {"LASER SHOW:MAGENTA CYAN", {{1.f, 0.93f, 0.72f}, {1.f, 0.76f, 0.23f}}},

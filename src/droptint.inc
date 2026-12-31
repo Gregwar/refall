@@ -4,7 +4,7 @@
     {"ABYSS:CORAL GHOST", {true, {0.96f, 0.93f, 0.96f}}},                           // ghosts
     {"ABYSS:CYAN LANTERN", {true, {0.36f, 0.60f, 1.00f}}},
     {"ABYSS:VIOLET VEIL", {true, {0.75f, 0.47f, 1.00f}}},
-    {"ARCHITECT:PINEWOOD", {true, {0.27f, 0.59f, 0.97f}}},
+    {"ARCHITECT:PINEWOOD", {true, {0.93f, 0.94f, 0.95f}}},                          // white
     {"ARCHITECT:RIVIERA", {true, {1.00f, 0.76f, 0.12f}}},                           // its cranes
     {"ARCHITECT:TROPICS", {true, {0.93f, 0.94f, 0.95f}}},                           // white
     {"BAUHAUS:DESSAU", {true, {0.12f, 0.12f, 0.13f}, {0.94f, 0.68f, 0.00f}, DropTint::POSTER, 0.00f}}, // a poster in yellow and black
@@ -42,7 +42,7 @@
     {"DOCKS:BLUE HOUR", {true, {1.00f, 0.78f, 0.15f}}},
     {"DOCKS:DAWN", {true, {0.56f, 0.69f, 1.00f}}},
     {"DOCKS:NIGHT SHIFT", {true, {0.71f, 0.94f, 0.18f}}},
-    {"DOCKS:NORTH SEA", {true, {0.10f, 0.80f, 0.77f}}},
+    {"DOCKS:NORTH SEA", {true, {1.00f, 0.60f, 0.50f}}},                             // the coral of its lights
     {"DOCKS:SODIUM DUSK", {true, {0.13f, 0.69f, 0.96f}}},
     {"ELECTRON:GRAPHITE", {true, {0.25f, 0.62f, 0.90f}}},
     {"FLUO:BLACKLIGHT", {true, {0.20f, 0.90f, 0.23f}}},                             // a fluorescent green
@@ -65,7 +65,7 @@
     {"KINTSUGI:SERPENTINE & GOLD", {true, {1.00f, 0.85f, 0.44f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // its lightning's gold
     {"KINTSUGI:SLATE & SILVER", {true, {0.91f, 0.93f, 0.96f}}},
     {"KINTSUGI:SODALITE & GOLD", {true, {0.29f, 0.50f, 0.98f}}},
-    {"LANTERNS:DUSK", {true, {0.86f, 0.71f, 1.00f}}},
+    {"LANTERNS:DUSK", {true, {1.00f, 0.75f, 0.29f}, {1.00f, 0.44f, 0.69f}, DropTint::RISING}}, // its lanterns' amber, its dusk's pink
     {"LANTERNS:MIDNIGHT", {true, {1.00f, 0.63f, 0.20f}}},                           // every lantern lit
     {"LANTERNS:MOONLESS", {true, {0.91f, 0.93f, 1.00f}}},
     {"LIGHTSOURCE:NEON", {true, {1.00f, 0.28f, 0.72f}, {0.18f, 0.80f, 0.96f}, DropTint::ACROSS}}, // its two lamps, each on its side
@@ -137,8 +137,8 @@
     {"SUMI:SUMI & SHU", {true, {0.35f, 0.49f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // an indigo ink, flooded
     {"SUMI:URUSHI & SILVER", {true, {0.90f, 0.92f, 0.96f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // silver
     {"SUMI:YORU & GOLD", {true, {1.00f, 0.73f, 0.24f}, vec3(-1.f), DropTint::TINT, 0.00f}},
-    {"SWISS POSTER:GRAND SOM", {true, {0.51f, 0.27f, 0.85f}, vec3(-1.f), DropTint::TINT, 0.00f}},
-    {"SWISS POSTER:LAKE AT DUSK", {true, {0.18f, 0.33f, 0.75f}, vec3(-1.f), DropTint::TINT, 0.00f}},
+    {"SWISS POSTER:GRAND SOM", {true, {0.12f, 0.48f, 0.34f}, {0.96f, 0.71f, 0.18f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // its firs, its sun
+    {"SWISS POSTER:LAKE AT DUSK", {true, {0.42f, 0.27f, 0.59f}, {0.98f, 0.55f, 0.43f}, DropTint::POSTER, 0.00f}}, // its viaduct, its evening light
     {"TERRARIUM:MOSS", {true, {0.47f, 0.86f, 0.13f}}},                              // young shoots
     {"TIDE POOL:MORNING", {true, {0.89f, 0.91f, 0.94f}}},                           // silver
     {"TILES:BYZANTINE", {true, {0.96f, 0.75f, 0.21f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // its gold tesserae
