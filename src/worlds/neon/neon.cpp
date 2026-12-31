@@ -602,6 +602,8 @@ void NeonWorld::onEvent(const GameEvent& ev, const Game& game) {
             w.stretch = 1.5f;
             w.peak = 0.3f;
             w.soft = true;
+            w.type = gp.type;
+            w.drop = dropLoose();
             wisps_.push_back(w);
         }
         break;
@@ -643,7 +645,7 @@ void NeonWorld::onEvent(const GameEvent& ev, const Game& game) {
                     if (c.x < Game::W - 1 && ids_[c.y][c.x + 1] == id) m |= 2;
                 }
                 const CellLook l = id ? look_[c.y][c.x] : lookOf(nextId_ + 1000 + c.x, (float)c.x, 0.f, phase_);
-                lifts_.push_back({p.x, p.y, m, l, 0.f});
+                lifts_.push_back({p.x, p.y, m, l, 0.f, c.type, dropAt(c.x, c.y)});
                 Wisp w;
                 w.p0 = w.p = vec2{p.x, p.y};
                 int bi = targets.empty() ? -1 : targets[(quadClear ? (size_t)c.x * targets.size() / Game::W : k % targets.size())];
@@ -664,6 +666,8 @@ void NeonWorld::onEvent(const GameEvent& ev, const Game& game) {
                 w.rot = rng_.range(0.f, TAU);
                 w.stretch = rng_.range(1.0f, 1.5f);
                 w.peak = quadClear ? 0.22f : 0.3f;
+                w.type = c.type;
+                w.drop = dropAt(c.x, c.y);
                 wisps_.push_back(w);
             }
         }
@@ -727,7 +731,7 @@ void NeonWorld::onEvent(const GameEvent& ev, const Game& game) {
                 }
             }
             const CellLook l = id ? look_[c.y][c.x] : lookOf(5000 + c.y * 10 + c.x, 0.f, 0.f, phase_);
-            runs_.push_back({p.x, p.y, m, l, 0.3f + 0.05f * (c.y - top) + 0.08f * hashf((uint64_t)(c.x * 31 + c.y))});
+            runs_.push_back({p.x, p.y, m, l, 0.3f + 0.05f * (c.y - top) + 0.08f * hashf((uint64_t)(c.x * 31 + c.y)), c.type, dropAt(c.x, c.y)});
         }
         std::memset(ids_, 0, sizeof(ids_));
         break;
@@ -741,10 +745,10 @@ void NeonWorld::onEvent(const GameEvent& ev, const Game& game) {
 // =====================================================================================================
 
 void NeonWorld::addCell(float x, float y, float half, int mask, const CellLook& l, float xoff, float alpha, int kind,
-                           float prog) {
+                           float prog, int type, float drop) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {l.nx, l.ny, l.seed, l.phase}, {xoff, l.bright, alpha, (float)kind},
-                      {prog, l.hue, 0.f, 0.f}});
+                      {prog, l.hue, (float)std::clamp(type, 0, 6), drop}});
 }
 
 void NeonWorld::buildBoard(const Game& g) {
@@ -777,7 +781,7 @@ void NeonWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                addCell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), pieceLook(gc, nextId_, c[0], c[1], phase_), 0.f, 1.f, 1, 0.f);
+                addCell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), pieceLook(gc, nextId_, c[0], c[1], phase_), 0.f, 1.f, 1, 0.f, p.type, dropLoose());
             }
         }
     }
@@ -794,7 +798,7 @@ void NeonWorld::buildBoard(const Game& g) {
                 return false;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            addCell(p.x, p.y, 0.5f, maskOf(x, y, same), look_[y][x], 0.f, layout::shownLit(p.y), 0, 0.f);
+            addCell(p.x, p.y, 0.5f, maskOf(x, y, same), look_[y][x], 0.f, layout::shownLit(p.y), 0, 0.f, c.type, dropAt(x, y));
         }
     // the falling piece: exactly a locked one at its place
     if (g.hasPiece() && !g.over()) {
@@ -809,7 +813,7 @@ void NeonWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy); // (whole above the well too: it spawns there)
-            addCell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), pieceLook(cells, nextId_, c[0], c[1], phase_), 0.f, 1.f, 0, 0.f);
+            addCell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), pieceLook(cells, nextId_, c[0], c[1], phase_), 0.f, 1.f, 0, 0.f, p.type, dropLoose());
         }
     }
     // the previews: in the colors of the well's middle, where they come in
@@ -831,7 +835,7 @@ void NeonWorld::buildBoard(const Game& g) {
         for (auto& c : cells) {
             const float ox = c[0] - (minx + maxx) * 0.5f, oy = c[1] - (miny + maxy) * 0.5f;
             const float px = center.x + ox * sc, py = center.y - oy * sc;
-            addCell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), pieceLook(cells, id, c[0], c[1], phase_), ox - px, alpha, 0, 0.f);
+            addCell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), pieceLook(cells, id, c[0], c[1], phase_), ox - px, alpha, 0, 0.f, type, dropLoose());
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.45f : 1.f,
@@ -1054,15 +1058,19 @@ void NeonWorld::render(const Frame& f, GLuint fbo) {
                                {b.phaseA, b.phaseB, b.mixAB, b.tint}, {(float)b.layer, b.windows ? 1.f : 0.f, b.left, 0.f}});
         }
     if (!bare_) { // the world alone: no stack, nothing lifting off or running down
-        for (const Lift& l : lifts_) addCell(l.x, l.y, 0.5f, l.mask, l.l, 0.f, 1.f, 2, saturate(l.t / LIFT_T));
+        for (Lift& l : lifts_) {
+            l.drop = thrownAt(l.drop);
+            addCell(l.x, l.y, 0.5f, l.mask, l.l, 0.f, 1.f, 2, saturate(l.t / LIFT_T), l.type, l.drop);
+        }
         if (overT_ >= 0.f)
             for (const Run& r : runs_) {
                 const float t = saturate((overT_ - r.delay) / RUN_T);
-                if (t < 1.f) addCell(r.x, r.y, 0.5f, r.mask, r.l, 0.f, layout::shownLit(r.y), 3, t);
+                if (t < 1.f) addCell(r.x, r.y, 0.5f, r.mask, r.l, 0.f, layout::shownLit(r.y), 3, t, r.type, r.drop);
             }
         buildBoard(game);
     }
-    for (const Wisp& w : wisps_) {
+    for (Wisp& w : wisps_) {
+        w.drop = thrownAt(w.drop);
         const float tt = w.t - w.delay;
         if (tt <= 0.f) continue;
         const float s = saturate(tt / w.life);
@@ -1070,7 +1078,7 @@ void NeonWorld::render(const Frame& f, GLuint fbo) {
         // softer while it is still over the well
         if (!w.soft) a *= lerpf(0.55f, 1.f, smoothstepf(5.f, 6.5f, std::fabs(w.p.x)));
         const float r = lerpf(w.r0, w.r1, easeOut(s));
-        wispInst_.push_back({{w.p.x, w.p.y, r, w.rot + s * 0.8f}, {w.u, w.phase, a, w.stretch}, {w.seed, 0.f, 0.f, 0.f}});
+        wispInst_.push_back({{w.p.x, w.p.y, r, w.rot + s * 0.8f}, {w.u, w.phase, a, w.stretch}, {w.seed, (float)std::clamp(w.type, 0, 6), w.drop, 0.f}});
     }
 
     // ---- Draw.
@@ -1133,12 +1141,14 @@ void NeonWorld::render(const Frame& f, GLuint fbo) {
     if (!wispInst_.empty()) {
         glUseProgram(progWisp_);
         setSpectrum(progWisp_);
+        if (dropBlocks_) glUniform3fv(ugl::U(progWisp_, "uDrop"), 7, &dropBlocks_->color[0].x);
         drawInst(progWisp_, wispVao_, wispVbo_, wispInst_.data(), wispInst_.size() * sizeof(WispInst), wispInst_.size());
     }
     // the pieces: the stack writes the scene's alpha
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glUseProgram(progPiece_);
     setSpectrum(progPiece_);
+    if (dropBlocks_) glUniform3fv(ugl::U(progPiece_, "uDrop"), 7, &dropBlocks_->color[0].x);
     set1f(progPiece_, "uGlow", (1.f + 0.08f * wp + 0.10f * strokes_.amount()) * (1.f - 0.25f * slow_));
     set3f(progPiece_, "uLitL", strokes_.light(sv, -1));
     set3f(progPiece_, "uLitR", strokes_.light(sv, 1));

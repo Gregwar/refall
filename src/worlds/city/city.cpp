@@ -345,6 +345,13 @@ void CityWorld::plan() {
         for (int s = -1; s <= 1; s += 2) add(AVENUE + s * r.range(10.5f, 12.f), z, 5.f, 6.f, r.range(14.f, 44.f), r.irange(0, 3), r.irange(0, 5), r.irange(0, 2));
 }
 
+// (a light is one color or the other, never between: the room goes dark for an instant, and is lit again in the other)
+vec3 CityWorld::pieceLight(int type, float k, float& on) const {
+    on = k <= 0.f || k >= 1.f ? 1.f : saturate(std::fabs(2.f * k - 1.f) * 1.25f - 0.1f);
+    if (dropBlocks_ && dropBlocks_->back) on = std::max(on, 0.5f); // (at the drop's end all of them at once: never a dark well)
+    return k < 0.5f ? roomLight(type) : blockColor(vec3(0.f), type, 1.f) * (1.75f * 0.88f);
+}
+
 // =====================================================================================================
 // What happens on the board
 // =====================================================================================================
@@ -393,7 +400,7 @@ void CityWorld::updateWindows(const Game* game, float dt) {
     }
     const Game& g = *game;
     int id[Game::H][Game::W] = {}, type[Game::H][Game::W];
-    float want[Game::H][Game::W] = {}, ghost[Game::H][Game::W] = {};
+    float want[Game::H][Game::W] = {}, drop[Game::H][Game::W] = {}, ghost[Game::H][Game::W] = {};
     for (auto& r : type) for (int& t : r) t = -1;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -404,6 +411,7 @@ void CityWorld::updateWindows(const Game* game, float dt) {
             if (r < 0 || r >= Game::H) continue;
             type[r][x] = c.type;
             id[r][x] = c.piece > 0 ? c.piece : -1 - c.type;
+            drop[r][x] = dropAt(x, y);
             want[r][x] = 1.f + 0.30f * smoothstepf(0.90f, 1.f, c.flash);
         }
     if (g.hasPiece() && !g.over()) {
@@ -411,7 +419,9 @@ void CityWorld::updateWindows(const Game* game, float dt) {
         int c[4][2];
         Piece q = p;
         q.y = g.ghostY();
-        ghostC_ = roomLight(p.type) * 0.62f;
+        float on = 1.f;
+        ghostC_ = pieceLight(p.type, dropLoose(), on) * 0.62f;
+        ghostC_ = ghostC_ * on;
         if (q.y > p.y) {
             g.pieceCells(q, c);
             for (auto& k : c) if (k[1] >= 0 && k[1] < Game::H && k[0] >= 0 && k[0] < Game::W) ghost[k[1]][k[0]] = 1.f;
@@ -422,6 +432,7 @@ void CityWorld::updateWindows(const Game* game, float dt) {
                 type[k[1]][k[0]] = p.type;
                 id[k[1]][k[0]] = 1 << 30;
                 want[k[1]][k[0]] = 1.12f;
+                drop[k[1]][k[0]] = dropLoose();
                 ghost[k[1]][k[0]] = 0.f;
             }
     }
@@ -435,8 +446,9 @@ void CityWorld::updateWindows(const Game* game, float dt) {
                 continue;
             }
             l.hold = 0.f;
-            if (type[y][x] >= 0) l.c = roomLight(type[y][x]);
-            l.on = want[y][x];
+            float on = 1.f;
+            if (type[y][x] >= 0) l.c = pieceLight(type[y][x], drop[y][x], on);
+            l.on = want[y][x] * on;
             l.ghost = ghost[y][x];
             auto same = [&](int a, int b) { return a >= 0 && a < Game::W && b >= 0 && b < Game::H && id[y][x] && id[b][a] == id[y][x]; };
             const bool r = same(x + 1, y), u = same(x, y - 1);
@@ -465,7 +477,9 @@ void CityWorld::previews(const Game& g) {
             x0 = std::min(x0, (float)q[0]); x1 = std::max(x1, (float)q[0]);
             y0 = std::min(y0, (float)q[1]); y1 = std::max(y1, (float)q[1]);
         }
-        const vec3 col = roomLight(type);
+        float on = 1.f;
+        vec3 col = pieceLight(type, dropLoose(), on);
+        col = col * on;
         for (auto& q : c) {
             int m = 0;
             static const int N[8][2] = {{-1, 0}, {1, 0}, {0, 1}, {0, -1}, {-1, 1}, {1, 1}, {-1, -1}, {1, -1}};

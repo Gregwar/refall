@@ -251,17 +251,22 @@ void MangaWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y >= 0 && c.y < Game::H && std::find(rows.begin(), rows.end(), c.y) == rows.end()) rows.push_back(c.y);
         clearCut(rows);
         for (auto& c : ev.cells)
-            if (c.x >= 0 && c.x < Game::W && c.y >= 0 && c.y < Game::H) gone_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), 0.f, 0});
+            if (c.x >= 0 && c.x < Game::W && c.y >= 0 && c.y < Game::H) gone_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), 0.f, 0, dropAt(c.x, c.y)});
     } else if (ev.type == GameEvent::TopOut) {
         over_ = 0.f;
         for (auto& c : ev.cells)
-            if (c.x >= 0 && c.x < Game::W && c.y >= 0 && c.y < Game::H) gone_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), -0.3f - 0.05f * (c.y - Game::HIDDEN), 1});
+            if (c.x >= 0 && c.x < Game::W && c.y >= 0 && c.y < Game::H) gone_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), -0.3f - 0.05f * (c.y - Game::HIDDEN), 1, dropAt(c.x, c.y)});
     }
 }
 
+vec3 MangaWorld::pieceInk(int type, float k) const {
+    const vec3 own = K(PIECE + std::clamp(type, 0, 6));
+    return k > 0.f ? ugl::toSrgb(blockColor(ugl::toLinear(own), type, k)) : own;
+}
+
 // A piece, inked and colored as a cel (the shader's block()), on whole pixels; touch: the stack it lies in, whose pieces
-// share one line where they touch.
-void MangaWorld::piece(const int cells[][2], int n, int type, float dx, float dy, float a, const Game* touch) {
+// share one line where they touch; drop: how far it has gone to its color in the drop.
+void MangaWorld::piece(const int cells[][2], int n, int type, float dx, float dy, float a, float drop, const Game* touch) {
     if (a <= 0.002f) return;
     static const int N8[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
     int x0 = 99, y0 = 99, x1 = -99, y1 = -99;
@@ -271,9 +276,10 @@ void MangaWorld::piece(const int cells[][2], int n, int type, float dx, float dy
     }
     Paint k;
     k.kind = BLOCK;
-    k.c = K(PIECE + std::clamp(type, 0, 6));
+    const bool turning = drop > 0.f && drop < 1.f, back = dropBlocks_ && dropBlocks_->back;
+    k.c = pieceInk(type, turning ? back ? 0.f : 1.f : drop);
     k.a = a;
-    k.p[1] = (float)type;
+    k.p[1] = (float)std::clamp(type, 0, 6) + (turning ? 0.98f * (back ? 1.f - drop : drop) : 0.f);
     k.p[2] = (float)(x1 - x0 + 1);
     k.p[3] = (float)(y1 - y0 + 1);
     for (int i = 0; i < n; i++) {
@@ -311,7 +317,7 @@ void MangaWorld::preview(const Game& g, int type, const vec3& c, float scale, fl
         cc[i][1] = cells[i][1] + 8;
     }
     const size_t before = verts_.size();
-    piece(cc, 4, type, 0.f, 0.f, a);
+    piece(cc, 4, type, 0.f, 0.f, a, dropLoose());
     const vec3 m = layout::cellPos((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 8.f);
     const V2 from = px(m.x, m.y), to = px(c.x, c.y);
     for (size_t v = before; v < verts_.size(); v++) {
@@ -334,7 +340,7 @@ void MangaWorld::board(const Game& g) {
         if (gp.y > g.piece().y) {
             int c[4][2];
             g.pieceCells(gp, c);
-            const vec3 base = K(PIECE + std::clamp(gp.type, 0, 6));
+            const vec3 base = pieceInk(gp.type, dropLoose());
             const bool night = ugl::luma(K(PAPER)) < 0.4f;
             const vec3 col = lerp(night ? lerp(base, vec3(1.f), 0.35f) : lerp(base, K(INK), 0.25f), bInk, br);
             auto in = [&](int x, int y) {
@@ -381,17 +387,18 @@ void MangaWorld::board(const Game& g) {
                     cells[n][1] = ny;
                     n++;
                 }
-            piece(cells, n, c.type, 0.f, -g.rowOffset(y), 1.f, &g);
+            piece(cells, n, c.type, 0.f, -g.rowOffset(y), 1.f, dropAt(x, y), &g);
         }
     // a cleared cell is cut along its middle as the blade comes by, its halves drawing back from it; at the end the stack
     // fades from its top
     const float L0 = std::round(px(-5.f, 0.f).x), L1 = std::round(px(5.f, 0.f).x);
-    for (const Gone& o : gone_) {
+    for (Gone& o : gone_) {
+        o.drop = thrownAt(o.drop);
         float r[4];
         cellRect(o.x, o.y, r);
         const int c[1][2] = {{o.x, o.y}};
         if (o.kind == 1) {
-            piece(c, 1, o.type, 0.f, 0.f, (1.f - smoothstepf(0.f, 0.7f, o.t)) * Game::shown((float)o.y));
+            piece(c, 1, o.type, 0.f, 0.f, (1.f - smoothstepf(0.f, 0.7f, o.t)) * Game::shown((float)o.y), o.drop);
             continue;
         }
         const float t0 = 0.05f + 0.0035f * (goneWay_ > 0 ? o.x : 9 - o.x), k = (o.t - t0) / (GONE_S - 0.09f);
@@ -404,11 +411,11 @@ void MangaWorld::board(const Game& g) {
             if (like(o.x - 1)) continue;
             int run[10][2], n = 0;
             for (int x = o.x; n < 10 && (x == o.x || like(x)); x++) { run[n][0] = x; run[n++][1] = o.y; }
-            piece(run, n, o.type, 0.f, 0.f, 1.f);
+            piece(run, n, o.type, 0.f, 0.f, 1.f, o.drop);
             continue;
         }
         const float m = (r[1] + r[3]) * 0.5f, H = (r[3] - r[1]) * 0.5f, e = easeOut(k), sh = (r[2] - r[0]) * 0.22f * e * goneWay_;
-        const vec3 col = lerp(lerp(K(PIECE + o.type), vec3(1.f), 0.35f * (1.f - k)), bInk, br);
+        const vec3 col = lerp(lerp(pieceInk(o.type, o.drop), vec3(1.f), 0.35f * (1.f - k)), bInk, br);
         const float in = H * (0.16f + 0.84f * e), l0 = std::max(r[0] + sh, L0), l1 = std::min(r[2] + sh, L1), q0 = std::max(r[0] - sh, L0), q1 = std::min(r[2] - sh, L1);
         rect(l0, r[1], l1, m - in, col, 1.f - k * k);
         rect(q0, m + in, q1, r[3], col, 1.f - k * k);
@@ -417,7 +424,7 @@ void MangaWorld::board(const Game& g) {
         const Piece& p = g.piece();
         int cells[4][2];
         g.pieceCells(p, cells);
-        piece(cells, 4, p.type, g.pieceVisualX() - p.x, g.pieceVisualY() - p.y, 1.f);
+        piece(cells, 4, p.type, g.pieceVisualX() - p.x, g.pieceVisualY() - p.y, 1.f, dropLoose());
     }
     preview(g, g.holdType(), layout::HOLD_CENTER, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
     for (int i = 0; i < 3; i++) preview(g, g.next(i), layout::nextCenter(i), layout::previewScale(i), 1.f);

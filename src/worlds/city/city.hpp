@@ -21,6 +21,8 @@ public:
     void render(const Frame& f, GLuint fbo) override;
     TransitionHints hints() const override;
     HudInk hudInk(const HudText& h) override;
+    bool dropColors() const override { return true; }
+    vec3 pieceLight(int type, float k, float& on) const; // a room's light; k: how far it has changed for the drop's (it goes out, and on again: `on`)
     bool scalableScene() const override { return true; }
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }

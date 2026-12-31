@@ -66,6 +66,16 @@ vec3 oklab(vec3 c) {
     return {0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s, 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s,
             0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s};
 }
+vec3 fromOklab(vec3 k) {
+    float l = k.x + 0.3963377774f * k.y + 0.2158037573f * k.z, m = k.x - 0.1055613458f * k.y - 0.0638541728f * k.z, s = k.x - 0.0894841775f * k.y - 1.2914855480f * k.z;
+    l *= l * l; m *= m * m; s *= s * s;
+    return {4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s, -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s, -0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s};
+}
+// A piece's color by moonlight: it keeps a good part of its own.
+vec3 moonlit(vec3 c, float keep, float share) {
+    const vec3 moon = vec3(0.30f, 0.42f, 0.85f) * (0.06f + 0.6f * std::pow(luminance(c), 1.15f)) * 0.55f;
+    return c * keep * share + moon * (1.f - keep * 0.6f);
+}
 float dist2(vec3 a, vec3 b) { vec3 d = a - b; return d.x * d.x * 2.f + (d.y * d.y + d.z * d.z) * 10.f; }
 } // namespace
 
@@ -87,10 +97,7 @@ Palette makePalette(const Variant& v) {
         lab[i] = oklab(c);
         // Night: moonlight. Colors sink toward a cool blue, keeping a part of their hue; the brightest (the sun)
         // turns to a pale moon; the pieces keep more of their color so they stay apart.
-        const float L = luminance(c);
-        const float keep = pieceIdx[i] ? 0.55f : 0.22f;
-        vec3 moon = vec3(0.30f, 0.42f, 0.85f) * (0.06f + 0.6f * std::pow(L, 1.15f)) * 0.55f;
-        vec3 n = c * keep * (pieceIdx[i] ? 1.f : 0.6f) + moon * (1.f - keep * 0.6f);
+        vec3 n = moonlit(c, pieceIdx[i] ? 0.55f : 0.22f, pieceIdx[i] ? 1.f : 0.6f);
         if (i == v.sun) n = lerp(n, vec3(0.78f, 0.84f, 1.0f), 0.85f); // the sun turns to a moon
         p.night[i][0] = (uint8_t)std::lround(toSrgbF(n.x) * 255);
         p.night[i][1] = (uint8_t)std::lround(toSrgbF(n.y) * 255);
@@ -117,7 +124,29 @@ Palette makePalette(const Variant& v) {
         p.lighter[i] = (uint8_t)(bl < 0 ? i : bl);
         p.shade[i] = (uint8_t)(bs < 0 ? i : bs);
     }
+    vec3 own[7];
+    for (int i = 0; i < 7; i++) own[i] = lin(v.pal[v.piece[i]]);
+    setDropColors(p, v, own); // (until a drop gives it others)
     return p;
+}
+
+void setDropColors(Palette& p, const Variant& v, const vec3 (&color)[7]) {
+    for (int t = 0; t < 7; t++) {
+        const vec3 k = oklab(color[t]);
+        static const float UP[4] = {-0.13f, 0.f, 0.07f, 0.14f}, FULL[4] = {1.05f, 1.f, 0.8f, 0.45f};
+        for (int i = 0; i < 4; i++) {
+            const vec3 c = i == 1 ? color[t] : fromOklab({std::min(0.985f, k.x + UP[i]), k.y * FULL[i], k.z * FULL[i]}), n = moonlit(c, 0.55f, 1.f);
+            const int at = dropTone(t, i);
+            const float d[3] = {c.x, c.y, c.z}, m[3] = {n.x, n.y, n.z};
+            for (int j = 0; j < 3; j++) {
+                p.day[at][j] = (uint8_t)std::lround(toSrgbF(d[j]) * 255);
+                p.night[at][j] = (uint8_t)std::lround(toSrgbF(m[j]) * 255);
+            }
+            p.darker[at] = i ? dropTone(t, i - 1) : v.ink;
+            p.lighter[at] = dropTone(t, std::min(i + 1, 3));
+            p.shade[at] = p.darker[at];
+        }
+    }
 }
 
 } // namespace pixu

@@ -27,6 +27,7 @@ public:
     void render(const Frame& f, GLuint fbo) override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     void forceFx(int slow, int quadClear) override { (void)slow; forcedQuad_ = quadClear; }
@@ -36,7 +37,7 @@ private:
     struct Px { float x, y, vx, vy, age, life, grav; uint8_t col, kind; };
     enum { PX_DEBRIS, PX_DUST, PX_SPARK, PX_STAR, PX_TRAIL };
     struct Rocket { float x, y, vy, top, delay; uint8_t col, col2; bool big; };
-    struct Dying { int x, y, type; float age; bool burst; uint8_t joins; };
+    struct Dying { int x, y, type; float age; bool burst; uint8_t joins; float drop; };
     struct Grain { float x, y, vx, vy, at; uint8_t col; bool loose, dead, sand; };
     struct LockFx { int cells[4][2]; int type; float age; bool active; };
     struct HudItem { std::string text; pixu::Font font; int x, y, scale, w, h; pixu::TextStyle st; HudRole role; bool center; };
@@ -47,8 +48,8 @@ private:
     void drawWell(const Game& g);
     void drawStack(const Game& g);
     // A block's pixel (i, j) of `size`: false where it is bare (the gap). `joins`: where its piece goes on (Join).
-    bool blockPixel(int i, int j, int size, int type, uint8_t joins, int flash, uint8_t& c) const;
-    void drawBlock(int px, int py, int type, uint8_t joins, int size, int flash, uint8_t kind, bool aboveWell = false);
+    bool blockPixel(int i, int j, int size, int type, uint8_t joins, int flash, float drop, uint8_t& c) const; // (drop: how far it has gone to its color in the drop)
+    void drawBlock(int px, int py, int type, uint8_t joins, int size, int flash, uint8_t kind, float drop, bool aboveWell = false);
     // The dark line round a piece, over the gaps and the well alone (before the blocks: they stand on it).
     void drawOutline(int px, int py, uint8_t joins, int size, uint8_t kind, bool aboveWell = false);
     void readJoins(const Game& g);

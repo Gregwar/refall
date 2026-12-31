@@ -29,6 +29,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -39,6 +40,7 @@ private:
     void ring(vec2 c, float r, float width, const vec4& ink);
     void cell(vec2 pos, float scale, float rot, int type, int mask, float alpha, float tear = 0.f, float starve = 0.f,
               bool ghost = false, float seed = 0.f);
+    float drop_ = 0.f; // how far the cells laid now have gone to the drop's print (World::dropAt)
     void buildBoard(const Game& g);
     void drawPanels(const std::vector<HudRect>& panels);
     void simulate(const Game& game, const MusicState& music, float dt, float wdt);
@@ -100,9 +102,9 @@ private:
     void adoptUnknown(const Game& g);
 
     // ---- Effects.
-    struct Strip { int x, row, type, mask; float y, t, delay, dir; };   // a cleared row torn off
+    struct Strip { int x, row, type, mask; float y, t, delay, dir, drop; };   // a cleared row torn off
     std::vector<Strip> strips_;
-    struct Dying { int x, type, mask; float y, t, delay; };            // game over: the drum running dry
+    struct Dying { int x, type, mask; float y, t, delay, drop; };            // game over: the drum running dry
     std::vector<Dying> dying_;
 
     // ---- Game state seen by the world.

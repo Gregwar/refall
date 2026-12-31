@@ -532,6 +532,8 @@ void CrystalWorld::onEvent(const GameEvent& ev, const Game& game) {
                 s.col = col;
                 s.seed = rng_.uniform();
                 s.landed = false;
+                s.type = game.piece().type;
+                s.drop = dropLoose();
                 shards_.push_back(s);
             }
         }
@@ -547,7 +549,7 @@ void CrystalWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const vec3 col = ids_[c.y][c.x] ? typeTint(st_[c.y][c.x].col, c.type) : typeTint(currentColor(), c.type);
-            shatter(p.x, p.y, col, per, ev.count >= 4 ? 1.5f : 0.f);
+            shatter(p.x, p.y, col, per, ev.count >= 4 ? 1.5f : 0.f, c.type, dropAt(c.x, c.y));
         }
         // compact the stones like the game did
         {
@@ -592,7 +594,7 @@ void CrystalWorld::onEvent(const GameEvent& ev, const Game& game) {
             }
             const Stone& st = st_[c.y][c.x];
             const vec3 col = id ? st.col : currentColor();
-            dead_.push_back({c.x, c.y, c.type, m, col, id ? st.px : (float)c.x, id ? st.py : (float)c.y, id ? st.seed : seedOf(fallCut_), false});
+            dead_.push_back({c.x, c.y, c.type, m, col, id ? st.px : (float)c.x, id ? st.py : (float)c.y, id ? st.seed : seedOf(fallCut_), false, dropAt(c.x, c.y)});
         }
         break;
     }
@@ -601,7 +603,7 @@ void CrystalWorld::onEvent(const GameEvent& ev, const Game& game) {
 }
 
 // A cell breaks into n shards that tumble down into the pool (`lift` throws them a little higher).
-void CrystalWorld::shatter(float x, float y, const vec3& col, int n, float lift) {
+void CrystalWorld::shatter(float x, float y, const vec3& col, int n, float lift, int type, float drop) {
     for (int k = 0; k < n; k++) {
         Shard s;
         const vec2 o{rng_.range(-0.32f, 0.32f), rng_.range(-0.32f, 0.32f)};
@@ -616,6 +618,8 @@ void CrystalWorld::shatter(float x, float y, const vec3& col, int n, float lift)
         s.col = col;
         s.seed = rng_.uniform();
         s.landed = false;
+        s.type = type;
+        s.drop = drop;
         shards_.push_back(s);
     }
 }
@@ -634,8 +638,8 @@ void CrystalWorld::buildBoard(const Game& g) {
         return m;
     };
     auto gem = [&](float x, float y, float half, int mask, int type, const vec3& col, float alpha, float glint, float dull,
-                   float px, float py, int kind, float seed) {
-        cells_.push_back({{x, y, half, (float)mask}, {col.x, col.y, col.z, alpha}, {(float)type, glint, (float)kind, dull}, {px, py, seed, 0.f}});
+                   float px, float py, int kind, float seed, float drop) {
+        cells_.push_back({{x, y, half, (float)mask}, {col.x, col.y, col.z, alpha}, {(float)type, glint, (float)kind, dull}, {px, py, seed, drop}});
     };
     // The ghost: a fine line of the mineral's light.
     if (g.hasPiece() && !g.over()) {
@@ -650,11 +654,11 @@ void CrystalWorld::buildBoard(const Game& g) {
                     if (c[0] == x && c[1] == y) return true;
                 return false;
             };
-            const vec3 gcCol = typeTint(curLin, p.type) * 1.2f;
+            const vec3 gcCol = blockColor(typeTint(curLin, p.type), p.type, dropLoose()) * 1.2f;
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                gem(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), p.type, gcCol, 0.5f, 0.f, 0.f, 0.f, 0.f, 1, 0.f);
+                gem(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), p.type, gcCol, 0.5f, 0.f, 0.f, 0.f, 0.f, 1, 0.f, 0.f);
             }
         }
     }
@@ -673,7 +677,7 @@ void CrystalWorld::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - off);
             const Stone& s = st_[y][x];
             const float dull = 0.f;
-            gem(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, typeTint(s.col, c.type), layout::shownLit(p.y), glint_[y][x], dull, s.px, -s.py, 0, s.seed);
+            gem(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, typeTint(s.col, c.type), layout::shownLit(p.y), glint_[y][x], dull, s.px, -s.py, 0, s.seed, dropAt(x, y));
         }
     // Game over: the stones' light goes out row by row from the top, then each row crumbles into the pool.
     for (Dead& d : dead_) {
@@ -683,12 +687,12 @@ void CrystalWorld::buildBoard(const Game& g) {
         const vec3 col = typeTint(d.col, d.type);
         if (rowT > 1.3f) {
             const vec3 p = layout::cellPos((float)d.x, (float)d.y);
-            shatter(p.x, p.y, lerp(col, vec3(luminance(col)) * 0.6f, 0.8f), 3, 1.f);
+            shatter(p.x, p.y, lerp(blockColor(col, d.type, d.drop), vec3(luminance(col)) * 0.6f, 0.8f), 3, 1.f);
             d.gone = true;
             continue;
         }
         const vec3 p = layout::cellPos((float)d.x, (float)d.y);
-        gem(p.x, p.y, 0.5f, d.mask, d.type, col, layout::shownLit(p.y), 0.f, dull, d.px, -d.py, 0, d.seed);
+        gem(p.x, p.y, 0.5f, d.mask, d.type, col, layout::shownLit(p.y), 0.f, dull, d.px, -d.py, 0, d.seed, d.drop);
     }
     // The falling piece: cut from the mineral of the moment (exactly as it will lock).
     if (g.hasPiece() && !g.over()) {
@@ -705,7 +709,7 @@ void CrystalWorld::buildBoard(const Game& g) {
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            gem(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, col, 1.f, 0.f, 0.f, (float)c[0], -(float)c[1], 0, seedOf(fallCut_));
+            gem(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, col, 1.f, 0.f, 0.f, (float)c[0], -(float)c[1], 0, seedOf(fallCut_), dropLoose());
         }
     }
     // Previews.
@@ -727,7 +731,7 @@ void CrystalWorld::buildBoard(const Game& g) {
         const vec3 col = typeTint(curLin, type);
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            gem(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), type, col, alpha, 0.f, 0.f, (float)c[0], -(float)c[1], 0, seed);
+            gem(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), type, col, alpha, 0.f, 0.f, (float)c[0], -(float)c[1], 0, seed, dropLoose());
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f, seedOf(holdCut_));
@@ -1008,6 +1012,7 @@ void CrystalWorld::render(const Frame& f, GLuint fbo) {
 
     // ---- Shards (real time, even in slow motion).
     for (Shard& s : shards_) {
+        s.drop = thrownAt(s.drop);
         const float cdt = dt * clearPace_;
         s.t += cdt;
         if (!s.landed) {
@@ -1231,7 +1236,8 @@ void CrystalWorld::render(const Frame& f, GLuint fbo) {
         const float under = s.landed ? saturate((s.landY - s.p.y) / 0.35f + 0.3f) : 0.f;
         float a = 1.f;
         if (s.landed) a = (1.f - smoothstepf(s.life - 0.3f, s.life, s.t)) * (1.f - 0.6f * under);
-        shardInst_.push_back({{s.p.x, s.p.y, s.size, s.rot}, {s.col.x, s.col.y, s.col.z, a * worldK},
+        const vec3 col = s.type < 0 ? s.col : blockColor(s.col, s.type, s.drop);
+        shardInst_.push_back({{s.p.x, s.p.y, s.size, s.rot}, {col.x, col.y, col.z, a * worldK},
                               {s.rot * 1.7f + s.seed * 9.f, under, s.seed, 0.f}});
     }
     if (!shardInst_.empty()) {
@@ -1251,6 +1257,7 @@ void CrystalWorld::render(const Frame& f, GLuint fbo) {
         common(progCell_);
         setMat(progCell_, "uVP", vp_);
         set3f(progCell_, "uLight", lightDir);
+        if (dropBlocks_) glUniform3fv(ugl::U(progCell_, "uDrop"), 7, &dropBlocks_->color[0].x);
         set1f(progCell_, "uSpark", 0.3f * wp + 0.3f * dropEnv_);
         glBindVertexArray(cellVao_);
         glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);

@@ -217,7 +217,7 @@ private:
     World::DropBlocks blocks_[2]; // what the world shown is told of it, and the one coming in
     DropTint tint_; // laid over the picture where a world does not do it yet (droptint.hpp)
     void dropTint(const Game& game, float alpha);
-    struct RingsLook { const World* of = nullptr; int index = -1, variant = -1; DropRings::Look look; DropTint::Look tint; bool own = false; }; // (own: the world has its drop's colors itself)
+    struct RingsLook { const World* of = nullptr; int index = -1, variant = -1; DropRings::Look look; DropTint::Look tint; bool own = false; int pick = 0; }; // (own: the world has its drop's colors itself)
     RingsLook ringsLook_[2]; // the world's shown, the one coming in's: found once each
     const RingsLook& ringsLook(const Slot& s, int slot);
     void dropRings(const Game& game, float alpha);

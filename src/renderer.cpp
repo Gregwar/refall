@@ -672,8 +672,13 @@ const Renderer::RingsLook& Renderer::ringsLook(const Slot& s, int slot) {
         const bool light = s.u->hints().light;
         const DropRings::Look rings = DropRings::look(e.name, variant, light ? k.deep : k.pale, k.accent);
         l = {s.u.get(), s.index, v, rings, DropTint::look(e.name, variant, rings.ring, light)};
-        l.own = s.u->dropColors() && DropColors::look(e.name, variant, blocks_[slot].color);
+        l.own = s.u->dropColors() && DropColors::look(e.name, variant, colors_.pick(), blocks_[slot].color);
+        l.pick = colors_.pick();
         if (l.own) l.tint.on = false;
+    } else if (l.own && l.pick != colors_.pick()) { // (another drop: another of its lines, if it has several)
+        const auto& e = worlds::entry(s.index);
+        l.pick = colors_.pick();
+        DropColors::look(e.name, v >= 0 && v < (int)e.variants.size() ? e.variants[v].c_str() : "", l.pick, blocks_[slot].color);
     }
     return l;
 }

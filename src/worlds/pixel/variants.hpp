@@ -39,11 +39,15 @@ extern const int VARIANT_COUNT;
 // A variant's palettes, ready to compose: day and night colors, and shade maps (index -> a darker / lighter
 // index of the same palette, for reflections, dimming and flashes).
 struct Palette {
-    uint8_t day[16][3], night[16][3];
-    uint8_t darker[16], lighter[16];
-    uint8_t shade[16]; // a gentle darker step (cloud undersides): never more than a little darker
+    // (after the sixteen, the drop's seven pieces, four tones each: dark, base, lit, shine; dropTone())
+    static constexpr int N = 16 + 7 * 4;
+    uint8_t day[N][3] = {}, night[N][3] = {};
+    uint8_t darker[N] = {}, lighter[N] = {};
+    uint8_t shade[N] = {}; // a gentle darker step (cloud undersides): never more than a little darker
     vec3 linear(int i) const; // linear RGB of a day color
 };
 Palette makePalette(const Variant& v);
+inline uint8_t dropTone(int type, int tone) { return (uint8_t)(16 + type * 4 + tone); } // 0 dark .. 3 shine
+void setDropColors(Palette& p, const Variant& v, const vec3 (&color)[7]); // (linear)
 
 } // namespace pixu
