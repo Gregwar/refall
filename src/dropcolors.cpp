@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "ugl.hpp"
 
@@ -38,8 +39,10 @@ bool DropColors::look(const char* world, const char* variant, int pick, vec3 (&c
 }
 
 void DropColors::step(float dt, const Game& game) {
+    if (game.over()) { over_ = true; return; }
     const dropglow::State& s = want_;
     const bool on = enabled_ && s.on && s.tau >= 0.f && s.left * s.beatSec > GO;
+    if (std::exchange(over_, false) && !on) { in_ = false; back_ = 0.f; } // (a new game, the drop over meanwhile: its first piece in its own color)
     // Another line of its colors, at the hit itself: what the drop before threw and still lies about has that one's until then.
     if (!s.on || s.tau < 0.f) drawn_ = false;
     else if (!drawn_ && back_ <= 0.f) {

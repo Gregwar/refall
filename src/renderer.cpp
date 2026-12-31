@@ -434,7 +434,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     veilK_ = std::clamp(veilK_ + (asks ? dt : -dt) / 0.12f, 0.f, 1.f);
     rings_.step(dt, !game.over());
     tint_.step(dt, !paused && !game.over(), game);
-    if (!paused && !game.over()) colors_.step(dt, game);
+    if (!paused) colors_.step(dt, game);
     { // (their colors found as a world comes, not at its first drop)
         ringsLook(cur_, 0);
         if (next_.u) ringsLook(next_, 1);
