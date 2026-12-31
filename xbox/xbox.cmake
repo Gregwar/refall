@@ -41,5 +41,5 @@ function(refall_xbox_package target)
   target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/xbox/start.cpp ${DLLS} ${DATA} ${LOGOS}
                  ${CMAKE_BINARY_DIR}/Package.appxmanifest)
   set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
-  target_link_libraries(${target} PRIVATE ${UWP}/lib/libuwp.lib WindowsApp.lib)
+  target_link_libraries(${target} PRIVATE ${UWP}/lib/libuwp.lib WindowsApp.lib dxgi.lib)
 endfunction()

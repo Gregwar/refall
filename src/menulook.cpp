@@ -30,7 +30,7 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
         static const char* RES[] = {"AUTO", "100%", "75%", "50%"};
         static const char* GPU[] = {"AUTO", "PERFORMANCE", "POWER SAVING"};
         auto a = [](const char* val, bool isAuto, const char* picked) { return std::string(val) + (isAuto ? std::string(" (") + picked + ")" : ""); };
-        return {{"ANTI-ALIASING", a(AA[g.aa], g.aa == 0, ig ? "MSAA 2X" : "MSAA 4X")},
+        std::vector<Row> rows{{"ANTI-ALIASING", a(AA[g.aa], g.aa == 0, ig ? "MSAA 2X" : "MSAA 4X")},
                 {"SHADOWS", a(LEVEL[g.shadows], g.shadows == 0, ig ? "LOW" : "HIGH")},
                 {"EFFECTS", a(LEVEL[g.effects], g.effects == 0, ig ? "LOW" : "HIGH")},
 #ifdef REFALL_WEB
@@ -39,6 +39,9 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
                 {"RESOLUTION", a(RES[g.resolution], g.resolution == 0, "100%")},
 #endif
                 {"GPU", GPU[g.gpu]}};
+        static const char* RATE[] = {"60", "120 (TEST)", "UNLOCKED (TEST)"};
+        if (Menu::rates()) rows.push_back({"FRAME RATE", RATE[m.rate_]});
+        return rows;
     }
     if (s == Menu::EXPERIENCE) {
         static const char* SHAKE[] = {"OFF", "LOW", "MEDIUM", "HIGH"};

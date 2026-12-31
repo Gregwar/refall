@@ -2,6 +2,7 @@
 // The menu: the title (VOYAGE, FREE PLAY, SAVE SLOTS, OPTIONS, QUIT), the save slots, the voyages to choose from (the game's
 // own, and those made from the player's YouTube playlists), the levels of the one chosen, free play's difficulty, playlist and
 // starting level, the options, and the end of a run (debrief.cpp). Its state and its keys are here (menu.cpp); MenuLook draws it.
+#include <algorithm>
 #include <functional>
 #include <future>
 #include <map>
@@ -164,6 +165,11 @@ public:
     std::vector<MenuSound> takeSounds() { return std::exchange(heard_, {}); }
     const gfx::Settings& graphics() const { return gfx_; } // OPTIONS > GRAPHICS
     const Handling& handling() const { return hd_; }        // OPTIONS > HANDLING
+    // OPTIONS > GRAPHICS > FRAME RATE, on the Xbox alone: the 60 frames a second it gives an app; 120 on a screen that has
+    // them, in the worlds light enough; as many as the machine can. On trial: not kept, each start is at 60 again.
+    enum { RATE_60, RATE_120, RATE_FREE, RATES };
+    int frameRate() const { return rate_; }
+    void setFrameRate(int r) { rate_ = std::clamp(r, 0, RATES - 1); }
     int wellShake() const { return shake_; }                // OPTIONS > EXPERIENCE > WELL SHAKE
     int beatShake() const { return beatShake_; }           // OPTIONS > EXPERIENCE > SHAKE ON BEAT
     // OPTIONS > EXPERIENCE > DROP INDICATOR: a ring and a thick frame round the well tell the drop (DropRings); DROP BLOCKS: so do the
@@ -385,6 +391,8 @@ private:
     // the graphics' page: anti-aliasing, shadows, effects, resolution, the GPU; each AUTO or forced (left / right or
     // OK go through its values)
     static constexpr int GFX_ITEMS = 5;
+    static bool rates(); // (the Xbox: a sixth row, FRAME RATE)
+    int rate_ = RATE_60;
     gfx::Settings gfx_;
     int gfxSel_ = 0;
     // the experience's page: how much the well shakes, by the drop's beats too, the drop's indicator, its blocks (left /

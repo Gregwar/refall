@@ -108,6 +108,16 @@ bool Menu::leftOptions() {
     return true;
 }
 
+// (Test hook: REFALL_TEST_RATES=1 shows the row elsewhere, where it does nothing.)
+bool Menu::rates() {
+#ifdef REFALL_XBOX
+    return true;
+#else
+    static const bool on = std::getenv("REFALL_TEST_RATES") != nullptr;
+    return on;
+#endif
+}
+
 void Menu::slotsChanged() {
     slotSum_.clear();
     if (slots_)
@@ -365,7 +375,7 @@ Menu::Focus Menu::focus() {
     case TITLE: f.row = titleItem_; break;
     case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * (light_ ? 1 : 0); break;
     case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
-    case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * gfx_.gpu))); break;
+    case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * (gfx_.gpu + 8 * rate_)))); break;
     case EXPERIENCE: f.row = xpSel_; f.value = shake_ + 8 * (beatShake_ + 8 * (dropFrame() + 8 * dropBlocks())); break;
     case HANDLING:
         f.step = trying_ ? 1 : 0;
@@ -640,12 +650,14 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         break;
     }
     case GRAPHICS: {
-        gfxSel_ = (gfxSel_ + dy + GFX_ITEMS * 8) % GFX_ITEMS;
+        if (noteT_ > 0.f) { if (ok || back || dx || dy) noteT_ = 0.f; break; }
+        const int items = GFX_ITEMS + rates();
+        gfxSel_ = (gfxSel_ + dy + items * 8) % items;
         // left / right (or OK, forward) through the row's values
         const int step = dx != 0 ? dx : ok ? 1 : 0;
         if (step) {
-            static const int COUNT[] = {gfx::AA_COUNT, 3, 3, 4, 3};
-            int* v[] = {&gfx_.aa, &gfx_.shadows, &gfx_.effects, &gfx_.resolution, &gfx_.gpu};
+            static const int COUNT[] = {gfx::AA_COUNT, 3, 3, 4, 3, RATES};
+            int* v[] = {&gfx_.aa, &gfx_.shadows, &gfx_.effects, &gfx_.resolution, &gfx_.gpu, &rate_};
             *v[gfxSel_] = (*v[gfxSel_] + step + COUNT[gfxSel_]) % COUNT[gfxSel_];
         }
         if (back) { open(OPTIONS); optSel_ = 2; }

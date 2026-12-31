@@ -23,6 +23,7 @@ public:
     void begin();         // the first frame of a level
     double takeGpu();     // the GPU's time for a frame since the last call, ms, their median (-1: too few frames to tell)
     void forget() { recent_.clear(); }
+    double gpu() const { return mean_; }        // the GPU's time for a frame, ms, smoothed
     double lateness() const { return lately_; } // the share of the last frames that came late
     double worstGpu() const; // the heaviest stretches since begin() (one half second in twenty is heavier), ms a frame
     void report(const char* scene); // the level's frames, told: how many over 17, 20 and 33 ms, the worst

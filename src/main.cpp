@@ -145,6 +145,11 @@ struct Options {
 // with no sound, the songs on a simulated clock; REFALL_TEST_TAIL=S starts each song S seconds before its end,
 // REFALL_TEST_KEYS="T:KEY,..." presses keys (up, down, left, right, ok, back, pause, quit, skip) at T seconds of the run,
 // REFALL_TEST_SHOTS="T:FILE.png,..." saves the frame at T seconds, REFALL_TEST_QUIT=T stops the run at T seconds.
+#ifdef REFALL_XBOX // (xbox/start.cpp)
+bool xboxScreen120(bool on); // the screen at 120 Hz, or back in the console's own mode: whether it is as asked
+void xboxHalfBlank();        // waits for the next blank of that screen, told to the app or not
+double xboxScanLine();       // how far down the screen's scan is, 0 to 1 (-1: in the blank, or not known)
+#endif
 static bool g_refresh = false; // the window must be drawn again (uncovered)
 static std::chrono::steady_clock::time_point g_startTime; // (the menu's first frame is timed from it)
 static bool testPlay() {
@@ -577,14 +582,83 @@ private:
             if (ok) card.draw(&l, 1, sw, sh, vec3(1.f), vec3(0.f));
         }
         framePace_.drawn();
+#ifdef REFALL_XBOX
+        const bool halves = pacedByRate();
+#endif
         glfwSwapBuffers(win_);
         // Wait for the frame to be shown: otherwise the driver queues up to a few frames ahead under vsync (more
         // through PRIME offload), and every key press waits behind them. REFALL_FRAME_QUEUE=1 lets it queue.
         static const bool queue = std::getenv("REFALL_FRAME_QUEUE") != nullptr;
         if (!queue) framePace_.wait();
         framePace_.shown(R_.label().c_str(), menuUp() ? -1.0 : songTime_, audio_.takeLate(), inPlay());
+#ifdef REFALL_XBOX
+        (void)halves;
+        freeAt_ = std::chrono::steady_clock::now();
+#endif
 #endif
     }
+#ifdef REFALL_XBOX
+    // OPTIONS > GRAPHICS > FRAME RATE. The console gives an app 60 blanks a second whatever its screen does: past that a frame
+    // is given without waiting for one. At 120 it is given whole, in a blank the game reckons itself (between two it is
+    // told of), where the world is light enough for it; the others stay on the 60 they are told, regular. UNLOCKED:
+    // given as soon as it is drawn (the picture may tear).
+    int rate_ = Menu::RATE_60, rateWanted_ = Menu::RATE_60;
+    double rateAt_ = 0, work_ = 0, fps_ = 60;
+    int calm_ = 0, interval_ = 1;
+    bool light120_ = false;
+    std::chrono::steady_clock::time_point freeAt_{};
+    bool pacedByRate() {
+        const auto now = std::chrono::steady_clock::now();
+        const double cpu = freeAt_.time_since_epoch().count() ? std::chrono::duration<double, std::milli>(now - freeAt_).count() : 0;
+        work_ += (std::min(cpu, 30.0) + framePace_.gpu() - work_) * 0.1;
+        // (8.3 ms a frame: out of it at once, back in it after a second and a half with room)
+        if (work_ > 7.9) { light120_ = false; calm_ = 0; }
+        else if (!light120_ && work_ < 7.0 && ++calm_ > 90) light120_ = true;
+        const bool halves = rate_ == Menu::RATE_120 && light120_;
+        const int want = rate_ == Menu::RATE_FREE || halves ? 0 : 1;
+        if (want != interval_) glfwSwapInterval(interval_ = want);
+        if (halves) { glFinish(); xboxHalfBlank(); }
+        if (rate_ != Menu::RATE_60) { // (told in the log every 5 s: the frames a second, where the scan is as they are given)
+            static int n = 0, blank = 0;
+            static double lines = 0;
+            static auto t0 = now;
+            const double line = xboxScanLine();
+            n++;
+            if (line < 0) blank++; else lines += line;
+            const double t = std::chrono::duration<double>(now - t0).count();
+            if (t >= 5.0) {
+                std::printf("[rate] %s: %.1f a second (%s, %.1f ms of work), %d%% given in the blank, the others at %.2f of the screen\n", R_.label().c_str(),
+                            n / t, halves ? "120" : want ? "60" : "free", work_, 100 * blank / n, n > blank ? lines / (n - blank) : 0.0);
+                n = blank = 0;
+                lines = 0;
+                t0 = now;
+            }
+        }
+        static auto last = now;
+        const double dt = std::chrono::duration<double>(now - last).count();
+        last = now;
+        if (dt > 0) fps_ += (1.0 / std::max(dt, 0.001) - fps_) * 0.05;
+        return halves;
+    }
+    // The menu's choice, once it rests for a moment (the screen goes black for a second or two as it changes).
+    void followRate() {
+        if (menu_.frameRate() != rateWanted_) { rateWanted_ = menu_.frameRate(); rateAt_ = runTime_ + 0.9; }
+        if (rateWanted_ == rate_ || runTime_ < rateAt_) return;
+        const bool was = rate_ != Menu::RATE_60, on = rateWanted_ != Menu::RATE_60;
+        if (was != on && !xboxScreen120(on) && on) {
+            xboxScreen120(false);
+            menu_.setFrameRate(Menu::RATE_60);
+            menu_.note(menu_.screen(), "THIS SCREEN HAS NO 120 HZ");
+            rateWanted_ = rate_ = Menu::RATE_60;
+            return;
+        }
+        rate_ = rateWanted_;
+        light120_ = true;
+        calm_ = 0;
+        work_ = 0;
+        std::printf("[rate] %s\n", rate_ == Menu::RATE_60 ? "60" : rate_ == Menu::RATE_120 ? "120" : "unlocked");
+    }
+#endif
 #ifndef REFALL_WEB
     bool inPlay() const { return mode_ != MODE_MENU && track_ && break_ == BREAK_OFF && !paused_ && pendingWorld_.index < 0 && trackAge_ > 0.5f; }
     FramePace framePace_;
@@ -1761,6 +1835,9 @@ std::vector<HudText> App::buildHud(float dt) {
         hud.push_back({"LEVEL " + std::to_string(game_.level()), c.x, c.y, 3.2f * s, 0.8f * a, true, true, HUD_TOAST});
     }
 
+#ifdef REFALL_XBOX
+    if (rate_ != Menu::RATE_60) hud.push_back({std::to_string((int)std::lround(fps_)) + " FPS", -28 * s, 100.f * s, 1.5f * s, 0.8f, true, false, HUD_HINT}); // (on trial)
+#endif
         // Input device toast.
     if (input_.deviceChangedTimer() > 0 && layout::touchPx <= 0.f && opt_.shotPrefix.empty() && opt_.clipPath.empty()) { // not in offline renders
         std::string d = input_.active() == Input::Gamepad ? "GAMEPAD  " + upper(input_.gamepadName()) : "KEYBOARD";
@@ -2060,6 +2137,8 @@ int App::run() {
     lib_.setSampleRate(audio_.sampleRate());
     lib_.setShuffle(opt_.shuffle);
     menu_.init(&campaign_, &progress_);
+    // Test hook: REFALL_TEST_RATE=1 (120), 2 (unlocked): OPTIONS > GRAPHICS > FRAME RATE set so (the Xbox)
+    if (const char* r = std::getenv("REFALL_TEST_RATE")) menu_.setFrameRate(std::atoi(r));
     if (Menu::Place pl; opt_.keptOptions && Menu::loadPlace(slots_.globalPlacePath(), pl)) { // (before any world is made: it asks for GRAPHICS)
         menu_.restoreOptions(pl);
         gfx::set(menu_.graphics());
@@ -2246,6 +2325,9 @@ bool App::frame() {
         }
 
         updateMenuMusic();
+#ifdef REFALL_XBOX
+        followRate();
+#endif
         // OPTIONS > GRAPHICS: the worlds ask for it as they make their buffers (on the web the GPU's choice is
         // kept for the page's next start)
         static bool gfxSet = false;
@@ -4196,6 +4278,9 @@ static int start(int argc, char** argv) {
 #endif
     App app(o);
     int rc = app.run();
+#ifdef REFALL_XBOX
+    xboxScreen120(false);
+#endif
     // Exit now: don't wait for background downloads/analysis (an unfinished download resumes next time).
     std::fflush(stdout);
     std::_Exit(rc);
