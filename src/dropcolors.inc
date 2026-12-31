@@ -1,4 +1,9 @@
     // {"WORLD:VARIANT", {I, O, T, S, Z, J, L}} (sRGB): the blocks' colors in its drop, seen by themselves on its well
+    {"CITY:SNOWFALL", {0xffcf7c, 0xffb84c, 0xff9a2c, 0xffc464, 0xff7c28, 0xffa844, 0xff8a24}},            // every room lit, warm
+    {"CITY:BLUE HOUR", {0xffdc80, 0xffcc48, 0xffb018, 0xffd460, 0xff9828, 0xffc030, 0xffa410}},          // gold in the blue hour
+    {"CITY:MIDNIGHT", {0x9cd8ff, 0x68bcff, 0x3c98ff, 0x80c8ff, 0x5080ff, 0x54acff, 0x6c94ff}},           // the blue of the screens
+    {"CITY:FOG", {0x9cf4bc, 0x6ceca0, 0x30d488, 0x84f0b0, 0x20bc90, 0x50e098, 0x40d868}},                // green in the fog
+    {"CITY:RAIN", {0xffb0dc, 0xff84c8, 0xf048ac, 0xff9cd4, 0xc858e4, 0xff68b8, 0xd870ec}},               // neon pink
     {"MANGA:SHONEN", {0xffd9a0, 0xffc04a, 0xff9a1c, 0xffcc80, 0xf27a10, 0xffae5c, 0xff8a0a}},             // its one spot color, gold to orange
     {"MANGA:NEWSPRINT", {0xffd6a0, 0xf8b848, 0xf0922a, 0xf6c47c, 0xe47620, 0xf4a65c, 0xee8420}},
     {"MANGA:AKA", {0xffc4a8, 0xff9a78, 0xf0684e, 0xffb090, 0xd84a3a, 0xf88466, 0xe85a44}},                // the red of its page
