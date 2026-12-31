@@ -25,6 +25,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
@@ -75,28 +76,30 @@ private:
     int nextId_ = 1;
     void syncIds(const Game& g);
     void buildBoard(const Game& g);
-    vec3 pieceColor(int type) const;
+    vec3 pieceColor(int type, float k) const; // k: how far it has changed for the drop's color
 
     // ---- A cleared row: its tiles crack, then break into fragments flying to their tesserae.
-    struct Crack { int x, y, type; float px, py, seed, t; };
+    struct Crack { int x, y, type; float px, py, seed, t, drop; }; // (drop: how much of the drop's color it has)
     std::vector<Crack> cracks_;
     struct Frag {
         int tess = -1;      // the tessera it becomes
         vec2 from, ctrl1, ctrl2;
         float appear = 0.f, launch = 0.f, land = 0.f; // seconds (time_): out of its broken tile, off, set
         float spin = 0.f, rot0 = 0.f;
-        vec3 col0;          // the tile's glaze
+        int type = 0;       // the tile's glaze
+        float drop = 0.f;   // how much of the drop's color it has
         bool renew = false; // re-sets a tessera already there (a glint), the figures being complete
     };
     std::vector<Frag> frags_;
     struct FragInst { float a[4], o01[4], o23[4], b[4], c[4]; };
     std::vector<FragInst> fragInst_;
-    void sendRow(const std::vector<vec3>& cellCols, const std::vector<float>& cellY, const std::vector<int>& targets, float t0,
+    struct Glaze { int type; float drop; }; // a broken tile's
+    void sendRow(const std::vector<Glaze>& cells, const std::vector<float>& cellY, const std::vector<int>& targets, float t0,
                  float tap, bool renew);
     std::vector<int> takeTargets(int side, int n);
 
     // ---- Game over: the tiles fall off the wall, row by row from the top.
-    struct Dead { int x, y, type; float px, py, seed; };
+    struct Dead { int x, y, type; float px, py, seed, drop; };
     std::vector<Dead> dead_;
     float overT_ = -1.f, over_ = 0.f;
 
