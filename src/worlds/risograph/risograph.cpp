@@ -117,15 +117,16 @@ const float RECIPE[3][7][4] = {
 // (a print has no other color), so dropcolors.inc has for these variants the colors those inks give.
 // ONE ink for the seven (its density, 1 hatched, 1 a keyline), told apart by its solids, its dots, its lines ...
 const float ONE_INK[7][3] = {{1.f, 0, 0}, {1.f, 0, 0}, {0.62f, 1, 1}, {0.30f, 0, 1}, {1.f, 0, 0}, {0.36f, 1, 1}, {0.62f, 0, 1}};
-// ... or both, in plain flats: 0 A, 1 B.
+// ... or two of them, in plain flats: 0 A, 1 the other.
 const int FLATS[7] = {1, 0, 0, 1, 0, 1, 0};
-// Each variant's: 0 the flats, 2 B alone, 3 C alone.
-const int DROP_PRINT[VARIANT_COUNT] = {2, 0, 0, 2, 0, 0, 3, 0};
+// Each variant's: 0 flats of A and B, 1 flats of A and C, 2 B alone, 3 C alone.
+const int DROP_PRINT[VARIANT_COUNT] = {2, 1, 0, 2, 0, 0, 3, 0};
 // The recipe of a piece in a drop (as RECIPE's; lines 3, 4: in C, plain, hatched).
 void dropRecipe(int variant, int type, float (&r)[4]) {
     const int print = DROP_PRINT[variant];
     const float* o = ONE_INK[type];
     if (print == 0) { r[0] = FLATS[type] ? 0.f : 1.f; r[1] = 1.f - r[0]; r[2] = r[3] = 0.f; }
+    else if (print == 1) { r[0] = 1.f; r[1] = r[3] = 0.f; r[2] = FLATS[type] ? 3.f : 0.f; }
     else if (print == 2) { r[0] = 0.f; r[1] = o[0]; r[2] = o[1] * 2.f; r[3] = o[2] * 2.f; }
     else { r[0] = o[0]; r[1] = 0.f; r[2] = 3.f + o[1]; r[3] = o[2]; }
 }
