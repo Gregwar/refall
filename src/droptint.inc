@@ -6,9 +6,9 @@
     {"ABYSS:VIOLET VEIL", {true, {0.75f, 0.47f, 1.00f}}},
     {"ARCHITECT:PINEWOOD", {true, {0.93f, 0.94f, 0.95f}}},                          // white
     {"ARCHITECT:RIVIERA", {true, {1.00f, 0.76f, 0.12f}}},                           // its cranes
-    {"ARCHITECT:TROPICS", {true, {0.93f, 0.94f, 0.95f}}},                           // white
+    {"ARCHITECT:TROPICS", {true, {0.70f, 0.70f, 0.68f}}},                           // raw concrete
     {"BAUHAUS:DESSAU", {true, {0.12f, 0.12f, 0.13f}, {0.94f, 0.68f, 0.00f}, DropTint::POSTER, 0.00f}}, // a poster in yellow and black
-    {"BAUHAUS:MOHOLY", {true, {0.12f, 0.62f, 0.43f}, vec3(-1.f), DropTint::TINT, 0.00f}},
+    {"BAUHAUS:MOHOLY", {true, {0.16f, 0.49f, 0.71f}, {0.94f, 0.71f, 0.16f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // the blue and the yellow of its picture
     {"BAUHAUS:NACHT", {true, {1.00f, 0.72f, 0.11f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"BIOME:CALM NOON", {true, {0.48f, 0.80f, 1.00f}}},                             // a light sky
     {"BIOME:OCHRE HAZE", {true, {1.00f, 0.96f, 0.78f}}},                            // its pale sun
@@ -91,8 +91,8 @@
     {"ORIGAMI:INDIGO", {true, {0.96f, 0.95f, 0.92f}}},                              // white paper
     {"ORIGAMI:KAMI", {true, {1.00f, 0.36f, 0.61f}, {1.00f, 0.71f, 0.23f}, DropTint::UP, 0.75f}}, // one sheet, folded: from pink to gold
     {"PINK VIBE:BLUSH", {true, {0.99f, 0.95f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // ivory, a breath of gold
-    {"PINK VIBE:CANDY", {true, {0.25f, 0.86f, 0.93f}}},
-    {"PINK VIBE:ROSE", {true, {0.48f, 0.41f, 1.00f}}},
+    {"PINK VIBE:CANDY", {true, {0.99f, 0.95f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}},
+    {"PINK VIBE:ROSE", {true, {0.99f, 0.95f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}},
     {"PIXEL:CHERRY HILLS", {true, {1.00f, 0.65f, 0.80f}}},                          // sakura
     {"PIXEL:EMBER PEAKS", {true, {1.00f, 0.89f, 0.31f}}},                           // white hot
     {"PIXEL:JADE FALLS", {true, {0.18f, 0.86f, 0.55f}}},                            // jade
