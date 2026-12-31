@@ -71,11 +71,11 @@ void DropColors::step(float dt, const Game& game) {
         for (int x = 0; x < Game::W; x++) {
             if (even || game.cell(x, y).type < 0) { b_.cell[y][x] = b_.loose; continue; }
             // (a piece as one: its cell nearest to the frame)
-            int far = std::min(x, Game::W - 1 - x);
+            int far = std::min(std::min(x, Game::W - 1 - x), Game::H - 1 - y);
             for (int v = std::max(0, y - 3); v < std::min(Game::H, y + 4); v++)
                 for (int u = std::max(0, x - 3); u < std::min(Game::W, x + 4); u++)
-                    if (game.cell(x, y).piece && game.cell(u, v).piece == game.cell(x, y).piece) far = std::min(far, std::min(u, Game::W - 1 - u));
-            b_.cell[y][x] = change((float)std::min(far, Game::H - 1 - y));
+                    if (game.cell(x, y).piece && game.cell(u, v).piece == game.cell(x, y).piece) far = std::min(far, std::min(std::min(u, Game::W - 1 - u), Game::H - 1 - v));
+            b_.cell[y][x] = change((float)far);
         }
 }
 
