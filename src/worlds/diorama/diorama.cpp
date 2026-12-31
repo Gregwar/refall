@@ -1035,7 +1035,7 @@ void DioramaWorld::spawnBody(vec3 pos, int type, vec3 vel, float delay, float sp
     b.scale = 1.f;
     b.type = type;
     b.wet = false;
-    b.color = inDrop(env_.piece[type], type);
+    b.color = env_.piece[type];
     bodies_.push_back(b);
 }
 

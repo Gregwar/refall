@@ -280,11 +280,6 @@ public:
     // HANDLING's usual pause after a line). With a short one the stack is down at once, and the next piece in play: what
     // stands over it (the blocks melting, breaking, sliding out) runs by dt * clearPace_.
     void setClearPace(float k) { clearPace_ = k; }
-    // The host, at each frame: the seven pieces' colors in a drop told by the blocks (droptint.hpp; linear, at the board's left
-    // and right), how much of them there is (0: none). The host lays them over the well, HOLD and NEXT by itself: this is for a
-    // world that shows the blocks elsewhere too (SHADOW's model, those a cleared row throws out: inDrop()).
-    struct DropTones { vec3 color[2][7]; float amount = 0.f; };
-    void setDropTones(const DropTones& t) { dropTones_ = t; }
     // The blocks in the drop, drawn by the world itself in seven other colors (dropcolors.hpp; docs/drop-colors.md). The host, at
     // each frame, before render() (and as events come, the last frame's): how far each has changed, 0 its own color .. 1 the drop's.
     struct DropBlocks {
@@ -293,7 +288,7 @@ public:
         float loose = 0.f;               // the falling piece, its ghost, HOLD, NEXT
         bool back = false;               // on their way back (the change from the drop's color to its own)
     };
-    // This world does it (else the host lays its filter over the picture: droptint.hpp).
+    // This world does it (else its blocks keep their own colors through a drop).
     virtual bool dropColors() const { return false; }
     void setDropBlocks(const DropBlocks* d) { dropBlocks_ = d; }
     // The host, before setSong: the lines this world's scene takes from now on (sceneLinesFor). A new target
@@ -304,7 +299,6 @@ protected:
     int width_ = 1, height_ = 1;
     int sceneSplit_ = 1;
     float clearPace_ = 1.f;
-    DropTones dropTones_;
     const DropBlocks* dropBlocks_ = nullptr;
     // How far a block of the stack has changed (the falling piece, its ghost, HOLD, NEXT: dropLoose()), and its color then: blockColor().
     // What a block throws (debris, dust, a splash) keeps that share, `k`, with it: dropAt() as it is thrown, and thrownAt(k) at each
@@ -314,8 +308,6 @@ protected:
     float dropLoose() const { return dropBlocks_ ? dropBlocks_->loose : 0.f; }
     float thrownAt(float k) const { return dropBlocks_ && !dropBlocks_->back ? std::max(k, dropBlocks_->loose) : k; }
     vec3 blockColor(const vec3& own, int type, float k) const { return k <= 0.f || !dropBlocks_ ? own : lerp(own, dropBlocks_->color[type < 0 ? 0 : type > 6 ? 6 : type], k); }
-    // A block that has left the well, in the drop's colors as long as the drop lasts (own: its color, linear).
-    vec3 inDrop(const vec3& own, int type) const { return lerp(own, dropTones_.color[0][type < 0 ? 0 : type > 6 ? 6 : type], dropTones_.amount); }
     bool splitAt_ = false;
     float sceneScale_ = 1.f, sceneAt_ = 1.f; // (see scalableScene; sceneAt_: the share the scene's buffers were made at)
     // A scene's height in pixels at its share of the resolution (resize(), recording that share), and whether render()

@@ -163,7 +163,7 @@ public:
     int wellShake() const { return shake_; }                // OPTIONS > EXPERIENCE > WELL SHAKE
     int beatShake() const { return beatShake_; }           // OPTIONS > EXPERIENCE > SHAKE ON BEAT
     // OPTIONS > EXPERIENCE > DROP INDICATOR: a ring and a thick frame round the well tell the drop (DropRings); DROP BLOCKS: so do the
-    // blocks, in the drop's colors (DropTint).
+    // blocks, in the drop's colors (DropColors).
     bool dropFrame() const { return dropFrame_ > 0; }
     bool dropBlocks() const { return dropBlocks_ != 0; }
     static constexpr float TRY_FALL = 1.5f; // its small well's fall, rows a second

@@ -3,8 +3,7 @@
 In a drop the blocks take other colors (OPTIONS > EXPERIENCE > DROP BLOCKS). A world draws them itself: its seven piece colors are
 replaced, from the hit to the drop's end, by seven others chosen by hand for each of its variants, and all it makes of a piece's
 color (matter, cracks, light, glow, reflections, ghost, HOLD, NEXT, what a cleared row throws) follows. Nothing is laid over the
-picture, so it costs nothing. A world that does not do it yet has the host's filter instead (`src/droptint.cpp`); the filter goes
-once all of them do. POLAR NIGHT is the example (`src/worlds/polar/`).
+picture, so it costs nothing. A world that does not do it keeps its own colors. POLAR NIGHT is the example (`src/worlds/polar/`).
 
 ## What the host gives
 
@@ -12,7 +11,7 @@ once all of them do. POLAR NIGHT is the example (`src/worlds/polar/`).
 
 | In a world | What it is |
 | --- | --- |
-| `bool dropColors() const override { return true; }` | this world does it; the filter is off for each variant that has a line in the table |
+| `bool dropColors() const override { return true; }` | this world does it, for each of its variants that has a line in the table |
 | `dropAt(x, y)` | how far the stack's block at column x, row y has changed: 0 its own color, 1 the drop's. One number for a whole piece |
 | `dropLoose()` | the same for the falling piece, its ghost, HOLD and NEXT |
 | `blockColor(own, type, k)` | the color then (linear in, linear out) |
@@ -20,7 +19,7 @@ once all of them do. POLAR NIGHT is the example (`src/worlds/polar/`).
 | `dropBlocks_->back` | the change goes the other way (the drop's end) |
 
 The colors: one line a variant in `src/dropcolors.inc`, `{"WORLD:VARIANT", {I, O, T, S, Z, J, L}}`, sRGB. A variant without a line
-keeps the filter. A variant with several lines (four or more: NEON) has one of them drawn at each drop.
+keeps its own colors. A variant with several lines (four or more: NEON, FLUO) has one of them drawn at each drop's hit, never the last one's.
 
 ## The steps
 
@@ -39,8 +38,7 @@ keeps the filter. A variant with several lines (four or more: NEON) has one of t
    is right for a start, and enough where the matter has no better way (a lamp, a screen).
 5. **Constants in shaders, textures, baked meshes** that hold a piece's color: turn them into the palette's uniform. A texture
    painted by type is painted a second time, at loading, for the drop. Nothing is made at the hit.
-6. **The seven colors**. The two hues (or the one) the owner has validated for the variant are the reference: `src/droptint.inc`.
-   A gradient becomes flat colors: some types in one hue, the others in the other, never a gradient through a piece. Choose them in
+6. **The seven colors**. One hue, or two (some types in one, the others in the other), never a gradient through a piece. Choose them in
    the world, by eye: the matter darkens and greys them (thick ice: the violets had to be much lighter than those wanted). Seven
    that are told apart, none dark, none grey, T S Z L J spread over both hues, for any two to meet in the stack.
 
@@ -57,7 +55,7 @@ keeps the filter. A variant with several lines (four or more: NEON) has one of t
 
 ## The worlds
 
-How each has its pieces' colors today, and what its debris carry. **A**: one function or palette entry read on the CPU at each
+All of them do it (or keep their own colors on purpose: the last row). How each had its pieces' colors before, and what its debris carried, for a new world to compare itself with. **A**: one function or palette entry read on the CPU at each
 draw (as POLAR NIGHT): an hour or less. **B**: the palette goes to a shader as an array and is read there by type: the share has to
 reach the shader with the block. **C**: more to do.
 
@@ -67,11 +65,11 @@ reach the shader with the block. **C**: more to do.
 | DIORAMA, NOTEPAD, PINK VIBE, FRACTAL, GLACIER, BLUEPRINT | A | palette entry by type | type (PINK VIBE's bubbles, NOTEPAD's stars: a color) |
 | GIANT TREE, MEGACITY, MYCELIUM, ORBITAL STATION, SKY WHALE, TIDE POOL, TERRARIUM, LOST PANDA | A | palette entry by type, one family of code | type, their motes a color |
 | CORAL REEF, TOPOGRAPHY, WATERCOLOR, RUINS | A | palette entry by type | type; RUINS' rubble a color |
-| BRUTALIST, DOCKS, ARCHITECT, RAIN, ELECTRON, FLUO, TILES, BRICKS, PLANKS, ISLANDS, RECYCLE, LIBRARY | A | one function by type | type; DOCKS, FLUO a color. BRUTALIST, DOCKS, ARCHITECT, RAIN have already taken the filter's: to replace |
+| BRUTALIST, DOCKS, ARCHITECT, RAIN, ELECTRON, FLUO, TILES, BRICKS, PLANKS, ISLANDS, RECYCLE, LIBRARY | A | one function by type | type; DOCKS, FLUO a color |
 | LANTERNS, RAINY WINDOW, MIRROR | A | one function by type (`tint`, `tintOf`) | type; MIRROR's shards a color |
 | BAUHAUS, SWISS POSTER, GLOWING FOREST | A | one function by type | the row's types |
 | LIGHTSOURCE | A | one function, and the light each block gives | type |
-| BIOME | A | palette (`pal.cell`) | type (`Ctx::loose`, done for the filter) |
+| BIOME | A | palette (`pal.cell`) | type (`Ctx::thrownAt`) |
 | VANILLA | A | palette by type | no debris of its own |
 | GARDEN | A | palette, earth over it | type; earth keeps its own |
 | VECTOR, SUMI, MARBLES, SHADOW, PRISM | B | `uniform vec3 [7]` read by type in the shader (SHADOW: light, glass and model; PRISM: two arrays more for its light) | type; SUMI's drops a color |

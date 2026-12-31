@@ -10,10 +10,8 @@
 #include <glad/gl.h>
 
 #include "dropglow.hpp"
-#include "dropwaves.hpp"
 #include "droprings.hpp"
 #include "dropcolors.hpp"
-#include "droptint.hpp"
 #include "wellshake.hpp"
 #include "layout.hpp"
 #include "hud.hpp"
@@ -91,15 +89,13 @@ public:
     // The drop's cues: where the song is round its drops, every frame; dropglow::State{}: none.
     void setDropGlow(const dropglow::State& s) {
         rings_.set(s);
-        tint_.set(s);
         colors_.set(s);
         shake_.set(s);
     }
-    // OPTIONS > EXPERIENCE > DROP INDICATOR: rings and a thick frame round the well (droprings.hpp); DROP BLOCKS: the blocks in the
-    // drop's colors (droptint.hpp). Each by itself, at any moment: both are ready from the start. (The glow and the waves they
-    // came in the place of, glow_ and waves_, are told nothing any more: they never show.)
+    // OPTIONS > EXPERIENCE > DROP INDICATOR: a ring and a thick frame round the well (droprings.hpp); DROP BLOCKS: the blocks in the
+    // drop's colors (dropcolors.hpp). Each by itself, at any moment: both are ready from the start.
+    void setDropCues(bool frame, bool blocks) { rings_.enable(frame); colors_.enable(blocks); }
     void seedDropColors(unsigned s) { colors_.seed(s); } // (which of its colors a world with several takes at a drop)
-    void setDropCues(bool frame, bool blocks) { rings_.enable(frame); tint_.enable(blocks); colors_.enable(blocks); }
     void setWellShake(int level, int beats) { // OPTIONS > EXPERIENCE > WELL SHAKE (WellShake::Level), SHAKE ON BEAT
         shake_.setLevel(level);
         shake_.setBeats(beats);
@@ -208,30 +204,20 @@ private:
     void pauseVeil();
     float bonusK_ = 0.f;
     void bonusLook(const Game& game, double time);
-    // ---- The drop's glow, drawn under the HUD's letters; and over the bonus's look, as much as that one is on (a warm
-    // light there, beside that look's cold halo).
-    dropglow::Glow glow_;
-    DropWaves waves_; // its waves through the blocks (dropwaves.hpp), laid before the glow
-    void dropWaves(const Game& game, float alpha);
-    DropRings rings_; // in their place (droprings.hpp), when asked for
-    DropColors colors_; // the blocks in the drop, drawn by their world (dropcolors.hpp)
+    // ---- The drop's cues: round the well, drawn under the HUD's letters (and over the bonus's look, as much as that one is on);
+    // in the blocks, drawn by their world.
+    DropRings rings_;
+    DropColors colors_;
     World::DropBlocks blocks_[2]; // what the world shown is told of it, and the one coming in
-    DropTint tint_; // laid over the picture where a world does not do it yet (droptint.hpp)
-    void dropTint(const Game& game, float alpha);
-    struct RingsLook { const World* of = nullptr; int index = -1, variant = -1; DropRings::Look look; DropTint::Look tint; bool own = false; int pick = 0; }; // (own: the world has its drop's colors itself)
-    RingsLook ringsLook_[2]; // the world's shown, the one coming in's: found once each
-    const RingsLook& ringsLook(const Slot& s, int slot);
+    struct DropLook { const World* of = nullptr; int index = -1, variant = -1; DropRings::Look rings; bool own = false; int pick = 0; }; // (own: it has its blocks' colors in the drop)
+    DropLook dropLook_[2]; // the world's shown, the one coming in's: found once each
+    const DropLook& dropLook(const Slot& s, int slot);
     void dropRings(const Game& game, float alpha);
     dropglow::WellEdge dropEdge() const; // the well's outer edge now, from one world's to the other's in a change
     WellShake shake_; // the well knocked by its pieces, with all that, under the HUD's letters
     void shakeWell();
-    bool pictureAtHand() const; // (smp_.tex: this frame's)
-    bool glowShows_ = false, glowPiece_ = false;
-    dropglow::Ground glowGround_;
-    vec2 glowCells_[4];
-    void dropGlowUnder(const Game& game, bool paused, float alpha);
-    void dropGlowOver(const Game& game, bool paused, float alpha);
-    void dropGlow(float alpha, float apart);
+    void dropCueUnder(const Game& game, bool paused, float alpha);
+    void dropCueOver(const Game& game, bool paused, float alpha);
     // ---- The bonus gauge, the same in every world: a fine ring round layout::GAUGE_CENTER in the label ink, its
     // charge running clockwise from 12 o'clock; full, it takes the accent and a soft glow; in the bonus it drains.
     GLuint ringProg_ = 0;

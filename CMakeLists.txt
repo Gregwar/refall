@@ -162,9 +162,7 @@ endif()
 add_library(refallrender STATIC
   src/renderer.cpp
   src/dropglow.cpp
-  src/dropwaves.cpp
   src/droprings.cpp
-  src/droptint.cpp
   src/dropcolors.cpp
   src/wellshake.cpp
   src/hud.cpp

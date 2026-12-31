@@ -50,7 +50,7 @@ void DropColors::step(float dt, const Game& game) {
         dice_ = (dice_ + (unsigned)(s.beatSec * 1e5f)) * 1664525u + 1013904223u;
         pick_ = (pick_ + 1 + (int)((dice_ >> 16) % 3)) % 27720; // (one of the next three: with four lines or more, never the last one's)
     }
-    if (on && !in_ && back_ <= 0.f) { // (a drop met on its way, the option put on: all at once)
+    if (on && !in_ && back_ <= 0.f) { // (a drop met on its way, the option put on: as at a hit)
         late_ = s.tau > 0.5f;
         t_ = 0.f;
     }
@@ -64,7 +64,7 @@ void DropColors::step(float dt, const Game& game) {
         back_ = std::max(0.f, back_ - dt / (enabled_ ? GO : 0.15f));
     }
     b_.back = !on;
-    const auto change = [&](float far) { return smoothstepf(0.f, 1.f, saturate((t_ - (late_ ? 0.f : APART * far)) / ONE)) * back_; };
+    const auto change = [&](float far) { return smoothstepf(0.f, 1.f, saturate((t_ - APART * far) / ONE)) * back_; };
     b_.loose = back_ > 0.f ? change(0.f) : 0.f;
     const bool even = back_ <= 0.f || t_ > ONE + APART * 6.f;
     for (int y = 0; y < Game::H; y++)
