@@ -34,7 +34,8 @@ keeps the filter.
    there keeps its own. A debris that stores a color and no type must store the type too.
 4. **The change** (a quarter of a second a piece, the ones against the frame first): a change in the matter, not a fade. In POLAR
    NIGHT the new ice grows in from each piece's faces behind a front of frost: the tile gets the color it goes to and, in a slot
-   it did not use, its type and how far it is; the shader has the seven colors it leaves in a uniform. A plain `blockColor` blend
+   it did not use, its type and how far it is; the shader has the seven colors it leaves in a uniform. `src/dropturn.hpp` has the same for any world's block
+   shader (`turned()`: a front through the matter, the world says which way it goes; BRUTALIST, BRICKS, TILES...). A plain `blockColor` blend
    is right for a start, and enough where the matter has no better way (a lamp, a screen).
 5. **Constants in shaders, textures, baked meshes** that hold a piece's color: turn them into the palette's uniform. A texture
    painted by type is painted a second time, at loading, for the drop. Nothing is made at the hit.

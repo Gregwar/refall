@@ -28,6 +28,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     HudInk hudInk(const HudText& h) override;
 
@@ -62,6 +63,7 @@ private:
         int kind = 0;   // 0 a cleared row's block, 1 game over
         float ang = 0;
         float spinK = 1.f, rest = -1.f, scale = 1.f; // (cleared blocks) tumble rate, time at rest, shrinking away
+        float drop = 0.f; // how much of the drop's color it has (World::thrownAt)
     };
     std::vector<Flight> flights_;
 
@@ -103,7 +105,7 @@ private:
     // ---- Building the place.
     void buildWorld();
     void buildBoard(const Game& g);
-    vec3 pieceColor(int type) const;
+    vec3 pieceColor(int type, float k) const; // k: how far it has changed for the drop's color
 
     std::vector<Box> static_, boxes_, cells_;
     std::vector<Sprite> sprites_;
