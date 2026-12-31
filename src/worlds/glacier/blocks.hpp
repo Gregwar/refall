@@ -171,11 +171,11 @@ void main() {
     }
     vec2 n;
     float s = inside(p, 0.08, n);
-    // the drop's hit: new ice, of another colour, grows in from the piece's faces, a front of frost ahead of it
+    // the drop's hit: new ice, of another colour, grows in from the piece's faces, a front of frost ahead of it (faster past 0.4: an O's heart is a cell deep)
     float line = 0.0;
     if (vC.w < 0.0) {
         vec4 t = tile(vQ);
-        float reach = s + 0.22 * (t.g - 0.5) + 0.10 * (t.a - 0.5), front = -0.08 + 0.72 * fract(-vC.w) / 0.98;
+        float reach = min(s, 0.35 + 0.12 * s) + 0.22 * (t.g - 0.5) + 0.10 * (t.a - 0.5), front = -0.08 + 0.72 * fract(-vC.w) / 0.98;
         tint = mix(uFrom[int(-vC.w) - 1], tint, 1.0 - smoothstep(front - 0.05, front, reach));
         line = exp(-pow((reach - front + 0.02) / 0.05, 2.0));
     }

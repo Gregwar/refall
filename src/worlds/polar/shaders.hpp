@@ -611,12 +611,12 @@ void main() {
             d = mix(d, d2, fuse * 0.85);
             cov = 1.0 - smoothstep(-px * 0.7, px * 0.7, (SEAM - d) * s);
         }
-        // the drop's hit: new ice, of another color, grows in from the body's faces, a front of frost ahead of it
+        // the drop's hit: new ice, of another color, grows in from the body's faces, a front of frost ahead of it (faster past 0.4: an O's heart is a cell deep)
         float line = 0.0;
         if (v2.w < 0.0) {
             float turn = -v2.w - 1.0;
             vec2 at = (kind == 0 ? wl : p / s) + seed;
-            float reach = d + 0.16 * (texture(uNoise, at * 0.31 + 0.4).b - 0.5) + 0.05 * (texture(uNoise, at * 1.3).r - 0.5);
+            float reach = min(d, 0.35 + 0.12 * d) + 0.16 * (texture(uNoise, at * 0.31 + 0.4).b - 0.5) + 0.05 * (texture(uNoise, at * 1.3).r - 0.5);
             float front = -0.08 + 0.72 * fract(turn) / 0.98;
             pc = mix(uFrom[int(turn)], pc, 1.0 - smoothstep(front - 0.05, front, reach));
             line = exp(-pow((reach - front + 0.02) / 0.05, 2.0));
