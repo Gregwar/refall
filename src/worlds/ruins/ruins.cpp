@@ -660,7 +660,7 @@ void RuinsWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (cl.y < 0) continue;
             const vec3 p = layout::cellPos((float)cl.x, (float)cl.y);
             const int type = std::clamp(cl.type, 0, 6);
-            crumbling_.push_back({p.x, p.y, type, 0.f, rng_.uniform()});
+            crumbling_.push_back({p.x, p.y, type, 0.f, rng_.uniform(), dropAt(cl.x, cl.y)});
             nCells++;
             // chips falling away behind the well, smaller as they recede
             for (int k = 0; k < 3; k++) {
@@ -672,7 +672,10 @@ void RuinsWorld::onEvent(const GameEvent& ev, const Game& game) {
                 b.size = rng_.range(0.07f, 0.16f);
                 b.spin = rng_.range(-6.f, 6.f);
                 b.seed = rng_.uniform();
-                b.col = pal_.piece[type] * rng_.range(0.6f, 0.9f);
+                b.type = type;
+                b.own = rng_.range(0.6f, 0.9f);
+                b.drop = dropAt(cl.x, cl.y);
+                b.col = pal_.piece[type] * b.own;
                 b.mode = 2;
                 b.alpha = 1.f;
                 chips_.push_back(b);
@@ -687,6 +690,9 @@ void RuinsWorld::onEvent(const GameEvent& ev, const Game& game) {
                 b.spin = 0.f;
                 b.seed = rng_.uniform();
                 b.col = lerp(pal_.stone, pal_.piece[type], 0.4f);
+                b.type = type;
+                b.own = 0.4f;
+                b.drop = dropAt(cl.x, cl.y);
                 b.mode = 0;
                 b.alpha = 0.3f;
                 dust_.push_back(b);
@@ -705,7 +711,7 @@ void RuinsWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.x < 0 || c.x >= Game::W || c.y >= Game::H) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), (float)c.y});
+            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), (float)c.y, dropAt(c.x, c.y)});
         }
         break;
     }
@@ -717,9 +723,9 @@ void RuinsWorld::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void RuinsWorld::cell(float x, float y, float half, int type, float alpha, int mode, float erase, float seed) {
+void RuinsWorld::cell(float x, float y, float half, int type, float drop, float alpha, int mode, float erase, float seed) {
     type = std::clamp(type, 0, 6);
-    const vec3& tint = pal_.piece[type];
+    const vec3 tint = blockColor(pal_.piece[type], type, drop);
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, seed}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, 0.f, (float)type}});
 }
@@ -732,17 +738,17 @@ void RuinsWorld::buildBoard(const Game& g) {
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, c.type, layout::shown(p.y), 0, 0.f, seedOf(x, y));
+            cell(p.x, p.y, 0.5f, c.type, dropAt(x, y), layout::shown(p.y), 0, 0.f, seedOf(x, y));
         }
     // game over: the blocks grey and darken from the top down, like stones long fallen
     if (overT_ >= 0.f)
         for (const Over& o : overCells_) {
             const float rowFrac = (o.row - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
             const float k = smoothstepf(rowFrac * 0.6f, rowFrac * 0.6f + 0.3f, over_);
-            cell(o.x, o.y, 0.5f, o.type, (1.f - 0.4f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f, 0.f);
+            cell(o.x, o.y, 0.5f, o.type, o.drop, (1.f - 0.4f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f, 0.f);
             cells_.back().c[2] = k;
         }
-    for (const Crumble& c : crumbling_) cell(c.x, c.y, 0.5f, c.type, 1.f, 0, std::max(0.001f, saturate(c.t / CLEAR_T)), c.seed);
+    for (Crumble& c : crumbling_) cell(c.x, c.y, 0.5f, c.type, c.drop = thrownAt(c.drop), 1.f, 0, std::max(0.001f, saturate(c.t / CLEAR_T)), c.seed);
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         int cells[4][2];
@@ -755,14 +761,14 @@ void RuinsWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, p.type, 0.6f, 1, 0.f, 0.f);
+                cell(w.x, w.y, 0.5f, p.type, dropLoose(), 0.6f, 1, 0.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, p.type, 1.f, 0, 0.f, seedOf(c[0], c[1]));
+            cell(w.x, w.y, 0.5f, p.type, dropLoose(), 1.f, 0, 0.f, seedOf(c[0], c[1]));
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -777,7 +783,7 @@ void RuinsWorld::buildBoard(const Game& g) {
         }
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, type, alpha, 0, 0.f, seedOf(c[0], c[1]));
+            cell(px, py, 0.5f * sc, type, dropLoose(), alpha, 0, 0.f, seedOf(c[0], c[1]));
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -1084,6 +1090,7 @@ void RuinsWorld::render(const Frame& f, GLuint fbo) {
     // ---- Dust, chips, crumbling blocks (at the real speed).
     auto stepBits = [&](std::vector<Bit>& v, float grav, float drag) {
         for (Bit& b : v) {
+            b.drop = thrownAt(b.drop);
             b.age += dt;
             if (b.age < 0.f) continue;
             b.v = V(b.v.x * std::exp(-drag * dt), (b.v.y - grav * dt) * std::exp(-drag * dt));
@@ -1137,11 +1144,11 @@ void RuinsWorld::render(const Frame& f, GLuint fbo) {
             const float t = b.age / b.life;
             // receding as it falls: smaller, darker, fading into the haze
             const float sz = b.size * (1.f - 0.55f * t);
-            sprite(back_, b.p, sz, b.col * (1.f - 0.5f * t), 1.f - smoothstepf(0.6f, 1.f, t), 2, b.spin * b.age + b.seed * 6.f, b.seed);
+            sprite(back_, b.p, sz, bitColor(b) * (1.f - 0.5f * t), 1.f - smoothstepf(0.6f, 1.f, t), 2, b.spin * b.age + b.seed * 6.f, b.seed);
         }
         for (const Bit& b : dust_) {
             const float t = b.age / b.life;
-            sprite(back_, b.p, b.size * (1.f + 0.8f * t), b.col, b.alpha * smoothstepf(0.f, 0.12f, t) * (1.f - smoothstepf(0.3f, 1.f, t)), 0, b.seed);
+            sprite(back_, b.p, b.size * (1.f + 0.8f * t), bitColor(b), b.alpha * smoothstepf(0.f, 0.12f, t) * (1.f - smoothstepf(0.3f, 1.f, t)), 0, b.seed);
         }
         for (const Bit& b : puffs_) {
             const float t = b.age / b.life;

@@ -30,6 +30,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -81,11 +82,11 @@ private:
     // ---- Pieces: one carved glyph block per cell.
     struct CellInst { float a[4], b[4], c[4]; }; // x y half seed | tint alpha | mode erase dull type
     std::vector<CellInst> cells_;
-    void cell(float x, float y, float half, int type, float alpha, int mode, float erase, float seed);
+    void cell(float x, float y, float half, int type, float drop, float alpha, int mode, float erase, float seed);
     void buildBoard(const Game& g);
-    struct Crumble { float x, y; int type; float t, seed; };
+    struct Crumble { float x, y; int type; float t, seed, drop; }; // (drop: World::thrownAt)
     std::vector<Crumble> crumbling_;
-    struct Over { float x, y; int type; float row; };
+    struct Over { float x, y; int type; float row, drop; };
     std::vector<Over> overCells_;
     float overT_ = -1.f, over_ = 0.f;
 
@@ -94,7 +95,11 @@ private:
     std::vector<SpriteInst> back_, front_;
     void sprite(std::vector<SpriteInst>& to, vec2 p, float size, const vec3& col, float alpha, int mode, float param = 0.f,
                 float param2 = 0.f);
-    struct Bit { vec2 p, v; float age, life, size, spin, seed; vec3 col; int mode; float alpha; };
+    struct Bit { vec2 p, v; float age, life, size, spin, seed; vec3 col; int mode; float alpha; int type = -1; float own = 0.f, drop = 0.f; }; // (a block's: its color, `own` of it in col, `drop` of the drop's)
+    vec3 bitColor(const Bit& b) const {
+        const vec3& own = pal_.piece[b.type < 0 ? 0 : b.type];
+        return b.col + (blockColor(own, b.type, b.drop) - own) * b.own;
+    }
     std::vector<Bit> chips_, dust_, puffs_;
     struct Bird { vec2 p, v; float age, phase, size, glide; };
     std::vector<Bird> birds_;
