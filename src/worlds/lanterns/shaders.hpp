@@ -5,8 +5,8 @@
 // moon in slow motion) and the lake, a true horizontal plane at the well's floor: rippled normals reflect the sky and
 // distort the planar reflection of the scene (a mirrored render, sampled in screen space, drawn out into wobbly
 // streaks), a finer chop near, a low moon's path of glitter off the left of the frame. BOX_FS shades every box: the
-// pieces (paper volumes lit from inside, each cell glowing at its core, a small candle flame in some cells, a thin
-// frame along the piece's edges), the lanterns (paper boxes with a dark cap and base, rounding into sky lanterns as
+// pieces (each one paper on bamboo hoops, lit over its whole face, a candle flame in its heart, the night in a thin line
+// round it), the lanterns (paper boxes with a dark cap and base, rounding into sky lanterns as
 // they rise), the frames of light (the well's, the hold box's), the well's glass and its grid; SPRITE_FS the points of light (far lanterns, embers); BRIGHT_FS /
 // BLUR_FS the glow; FINAL_FS composes and encodes the frame.
 #include <string>
@@ -174,7 +174,7 @@ layout(location = 1) in vec3 aNrm;
 layout(location = 2) in vec4 aA;      // center x, y, z, mask
 layout(location = 3) in vec4 aB;      // size x, y, z, kind
 layout(location = 4) in vec4 aC;      // paper (linear), alpha
-layout(location = 5) in vec4 aD;      // light, progress (cap; a rod: its middle's glow), seed, flame (0: none, else its phase)
+layout(location = 5) in vec4 aD;      // light, progress (cap; a rod: its middle's glow), seed, 0
 layout(location = 6) in vec4 aE;      // candle x, y, z, radius (a lantern: x its rounding into a sky lantern)
 uniform mat4 uVP;
 out vec3 vW;
@@ -204,7 +204,36 @@ flat in vec4 vE;
 out vec4 frag;
 uniform float uMirror, uWater, uStackA, uTime;
 uniform vec3 uFlame, uWood;
+uniform float uDrop; // how far the blocks have gone to the drop's colors: the paper deeper at its edge there
 bool has(int m, int b) { return ((m >> b) & 1) != 0; }
+// The paper of a piece: `d` to the piece's outline, `px` a pixel (both in cells). Its hem, its hoops and its light follow
+// the whole piece; it is bright to its edge, to stand out from the night of the well.
+vec3 piece(int face, vec2 q, float d, vec3 tint, float light, float px) {
+    vec2 lp = (vW.xy - vE.xy) / vB.x; // from the piece's heart: the paper's own place (it moves with the piece)
+    vec3 pale = mix(tint, vec3(1.0, 0.95, 0.86) * max(tint.r, max(tint.g, tint.b)), 0.5 - 0.38 * uDrop);
+    vec3 dark = uWood * 0.2 + tint * 0.02;
+    light = max(light, 0.05); // (its candle out at a game over: still a shape)
+    if (face != 0) return mix(dark, tint * light, face == 4 ? 0.42 : face == 5 ? 0.16 : 0.26);
+    float fib = vnoise(lp * vec2(2.5, 14.0) + vD.z) * 0.6 + vnoise(lp * vec2(8.0, 37.0) + vD.z * 3.0) * 0.4 - 0.5;
+    float hd = dot(lp, lp);
+    // bamboo hoops across the whole piece, the paper swelling between them, a hem of folded paper round it
+    float t = fract(q.y * 4.0 + 0.5), fine = clamp(1.6 - px * 14.0, 0.0, 1.0);
+    float hoop = 1.0 - smoothstep(0.0, 0.10 + px * 4.0, 0.5 - abs(t - 0.5));
+    float body = 0.90 + 0.07 * (t - 0.5) * fine + 0.05 * fib;
+    body *= mix(0.70, 1.0, smoothstep(0.08, 0.42, d));
+    vec3 c = tint * body * (1.0 - 0.32 * hoop * fine);
+    float hem = smoothstep(0.035, 0.035 + px, d) * (1.0 - smoothstep(0.10 - px * 0.5, 0.10 + px * 0.5, d));
+    c = mix(c, pale * 0.95, hem * 0.85);
+    c = mix(c, pale * (1.0 - 0.2 * hoop * fine), 0.42 * exp(-hd * 1.6));
+    // the candle in its heart: a small flame, swaying a little
+    float ph = vD.z, fh = 0.17 * (0.92 + 0.08 * sin(uTime * 9.7 + ph * 2.3));
+    vec2 fp = lp - vec2((0.012 * sin(uTime * 5.3 + ph) + 0.006 * sin(uTime * 13.1 + ph * 1.7)) * (lp.y + 0.2) / 0.3, -0.10);
+    float fw = 0.05 * (1.0 - 0.75 * smoothstep(-0.2, 1.0, fp.y / fh));
+    c += uFlame * vec3(1.0, 0.86, 0.6) * 0.7 * (1.0 - smoothstep(0.75, 1.15, length(vec2(fp.x / fw, fp.y / fh))));
+    vec3 rich = c * mix(vec3(1.0), sqrt(max(tint, 0.0)), 1.0 - 0.75 * smoothstep(0.05, 0.42, d));
+    float gap = 1.0 - smoothstep(0.035 - px * 0.5, 0.035 + px * 0.5, d); // the night between two pieces
+    return mix(mix(c, rich, uDrop) * light, dark, gap);
+}
 )" DROP_TURN_GLSL R"(void main() {
     float uPx = max(length(fwidth(vW)) * 0.6, 1e-4); // board units per pixel here
     if (uMirror > 0.5 && vW.y < uWater - 0.002) discard;
@@ -249,8 +278,8 @@ bool has(int m, int b) { return ((m >> b) & 1) != 0; }
         return;
     }
     if (kind == 0 || kind == 1) {
-        // (the drop: another light behind its paper, from the candle in its heart out)
-        tint = turned(tint, vD.y, clamp(length(q) * 1.3, 0.0, 1.0), 0.5);
+        // (the drop: another light behind its paper, from the candle in the piece's heart out)
+        tint = turned(tint, vD.y, clamp(length(vW.xy - vE.xy) / (2.1 * vB.x), 0.0, 1.0), 0.5);
         // a cell of a piece: hidden faces between the piece's own cells go
         if (face == 1) discard;
         if (face == 2 && has(m, 1)) discard;
@@ -283,70 +312,14 @@ bool has(int m, int b) { return ((m >> b) & 1) != 0; }
             // whole piece (the edges and the inner corners, nothing between its own cells)
             d = min(d, min(min(kc[0], kc[1]), min(kc[2], kc[3])));
             float line = 1.0 - smoothstep(0.035 - uPx, 0.035 + uPx, abs(d - 0.06));
-            float fill = 0.05 * smoothstep(0.05, 0.2, d);
-            float a = max(line * 0.55, fill) * vC.w;
+            float fill = 0.075 * smoothstep(0.05, 0.2, d);
+            float a = max(line * 0.88, fill) * vC.w;
             frag = vec4(tint * a, 0.0);
             return;
         }
-        const float ft = 0.07;
-        if (face != 0) {
-            // the rim (the top and the sides of a thin panel): plain, darker paper by its frame
-            float rimL = face == 4 ? 0.3 : face == 5 ? 0.12 : 0.2;
-            vec3 c = mix(uWood * 0.8, tint * light, rimL);
-            if (uMirror > 0.5) c *= uStackA; // the stack's reflection: faint
-            frag = vec4(c, uStackA * vC.w);
-            return;
-        }
-        // the inner corners (kc, above): a frame corner too
-        float g = 1.0;
-        for (int i = 0; i < 4; i++)
-            if (kc[i] < 9.0) { d = min(d, kc[i]); g *= smoothstep(ft, ft + 0.3, kc[i]); }
-        float frame = 1.0 - smoothstep(ft - uPx, ft + uPx, d);
-        if (eL) g *= smoothstep(ft, ft + 0.45, e0.x);
-        if (eR) g *= smoothstep(ft, ft + 0.45, e1.x);
-        if (eB) g *= smoothstep(ft, ft + 0.45, e0.y);
-        if (eT) g *= smoothstep(ft, ft + 0.45, e1.y);
-        // paper lit from inside: darker toward the frame, each cell glowing at its core, a soft warmth at the candle
-        // in the piece's heart
-        float hd = length(vW.xy - vE.xy) / max(vE.w, 0.1);
-        float hot = exp(-hd * hd * 1.2);
-        float core = exp(-dot(q, q) * 5.0);
-        float paper = 0.24 + 0.36 * pow(g, 0.7) + 0.08 * hot * g + 0.12 * core * g; // (soft: a color, never a white heart)
-        // the ribs seen through the paper (between the cells' junctions, never on them), a fine fiber
-        float rib = abs(fract(vW.y * 2.0 + 0.5) - 0.5) * 0.5;
-        paper *= 1.0 - 0.07 * (1.0 - smoothstep(0.0, 0.025 + uPx, rib));
-        float fib = vnoise(fc * vec2(3.0, 16.0) + vD.z) * 0.6 + vnoise(fc * vec2(9.0, 40.0) + vD.z * 3.0) * 0.4;
-        paper *= 0.95 + 0.08 * fib;
-        vec3 deep = pow(tint, vec3(1.5));
-        vec3 col = mix(deep, tint, smoothstep(0.0, 0.6, g)) * paper;
-        col = mix(col, col * uFlame * 1.15, 0.35 * hot);
-        vec3 c = max(col * light, tint * 0.05 * paper);
-        vec3 wood = uWood * 0.6 + tint * 0.04 * light;
-        // a fine seam of the frame between the piece's own cells, the paper a little darker along it: each cell
-        // reads as its own small lantern inside the lit piece
-        float ds = 9.0;
-        if (!eL) ds = min(ds, e0.x);
-        if (!eR) ds = min(ds, e1.x);
-        if (!eB) ds = min(ds, e0.y);
-        if (!eT) ds = min(ds, e1.y);
-        c *= 1.0 - 0.28 * (1.0 - smoothstep(0.02, 0.16, ds));
-        c = mix(c, wood, (1.0 - smoothstep(0.016 - uPx, 0.016 + uPx, ds)) * 0.9);
-        c = mix(c, wood, frame);
-        if (vD.w > 0.0) {
-            // the small flame of a candle standing in this cell: a teardrop of light, swaying a little, its glow
-            // warming the paper around it
-            float ph = vD.w * 40.0;
-            float sway = 0.012 * sin(uTime * 5.3 + ph) + 0.006 * sin(uTime * 13.1 + ph * 1.7);
-            float fh = 0.19 * (0.92 + 0.08 * sin(uTime * 9.7 + ph * 2.3));
-            vec2 fp = q - vec2(sway * (q.y + 0.2) / 0.3, -0.12);
-            float fw = 0.055 * (1.0 - 0.75 * smoothstep(-0.2, 1.0, fp.y / fh));
-            float fd = length(vec2(fp.x / fw, fp.y / fh));
-            float flame = 1.0 - smoothstep(0.75, 1.15, fd);
-            float glow = exp(-dot(fp, fp) * 26.0);
-            c += (uFlame * vec3(1.0, 0.82, 0.45) * flame * 1.5 + mix(tint, uFlame, 0.6) * glow * 0.2) * light;
-        }
-        if (uMirror > 0.5) c *= uStackA; // the stack's reflection: faint
-        frag = vec4(c, uStackA * vC.w);
+        // the piece is one lantern: one paper on its bamboo hoops, lit over its whole face, no line between its cells
+        d = min(d, min(min(kc[0], kc[1]), min(kc[2], kc[3]))) / vB.x;
+        frag = vec4(piece(face, q, d, tint, light, uPx / vB.x) * (uMirror > 0.5 ? uStackA : 1.0), uStackA * vC.w); // (mirrored: faint)
         return;
     }
     // kind 2: a paper lantern (and a run of a cleared row on its way to becoming one: cap 0 .. 1), rounding into a sky

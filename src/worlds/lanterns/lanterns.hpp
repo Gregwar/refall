@@ -34,16 +34,15 @@ public:
 private:
     // ---- Boxes (world units, the board's cells on z = 0, the water at y = WATER): pieces, lanterns, the frames of
     // light (the well's, mirrored in the water; the hold box's), the well's glass and its grid.
-    // center, mask | size, kind | paper, alpha | light, cap, seed, flame | candle (round for a lantern), r
+    // center, mask | size, kind | paper, alpha | light, cap, seed, 0 | candle (round for a lantern), r
     struct BoxInst { float a[4], b[4], c[4], d[4], e[4]; };
     std::vector<BoxInst> stack_, lamps_, frame_, glass_, ghost_;
     int ids_[22][10] = {};
     float flare_[22][10] = {};    // a piece's candle catching (lock, kick)
-    float flame_[22][10] = {};    // the small flames standing in some cells (0: none, else its flicker's phase)
     int nextId_ = 1;
     void syncIds(const Game& g);
     void buildBoard(const Game& g);
-    struct OverCell { float x, y; int row, type, mask; float cx, cy, r, seed, flame, drop; }; // the stack at game over
+    struct OverCell { float x, y; int row, type, mask; float cx, cy, r, seed, drop; }; // the stack at game over
     std::vector<OverCell> overCells_;
 
     // ---- The lanterns: the runs of a cleared row leaving the well and landing on the water, the lake's lanterns,
@@ -99,6 +98,7 @@ private:
     int variant_ = 0;
     uint64_t seed_ = 1;
     vec3 tint(int i, float k = 0.f) const; // a piece's paper (linear); k: how far it has changed for the drop's color
+    vec3 paper(int i, float k = 0.f) const; // the same for a piece in the well (its lighter papers)
     vec3 skyHor() const;       // the sky at the horizon now (linear)
     vec3 skyTop() const;
 

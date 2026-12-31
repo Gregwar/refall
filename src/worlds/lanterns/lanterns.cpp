@@ -6,10 +6,10 @@
 // scene (rendered mirrored, drawn out into wobbly streaks), a finer chop near, and the glitter path of a low moon off
 // the left of the frame. The well is a frame of light standing in the water (two uprights and a lintel, frosted
 // threads of light) around a glass etched with the fine grid of the cells, and the stack floats on the lake; the hold
-// box has a thin warm frame. The pieces are paper lanterns: every cell a thin opaque box, the faces inside a piece
-// removed, so each piece is one volume of lit paper, a fine seam of the frame between its cells (each cell glowing
-// at its core, darker toward its thin wooden frame, ribs and fibers seen through the paper, a warmth at the piece's
-// heart, a small candle flame standing in some cells), each of the seven types its own paper. The cleared row becomes lanterns: each run of one piece
+// box has a thin warm frame. The pieces are paper lanterns, one a piece: every cell a thin opaque box, the faces inside a
+// piece removed, its paper stretched over the whole piece on bamboo hoops, a pale hem round it, lit to its edge (it must stand
+// out from the night of the well: at least 5.5 to 1), a small candle flame in its heart, no line between its cells; each of the
+// seven types its own paper. The cleared row becomes lanterns: each run of one piece
 // in it slides out of the well to its side as a box of its paper (in the 0.3 s the row stays empty), folds into a box
 // lantern as it floats down beside the well onto the water behind it, and drifts to a free place on the lake, where
 // it stays lit for the whole song. So the lake fills up with the play. The drop tears hundreds of
@@ -98,18 +98,19 @@ const VariantDef VARIANTS[] = {
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
+// The pieces' papers in the well: the lanterns' own, their dark ones (reds, violets, blues) lighter, so that lit over the
+// whole piece each stands out from the night behind it.
+const unsigned PIECE_PAPER[VARIANT_COUNT][7] = {
+    {0xffb440, 0xfff3d8, 0xcb9cff, 0x8ff0b0, 0xff7050, 0x72bcff, 0xffa0c4},
+    {0xffac74, 0xfff6e0, 0xdea6ff, 0x9cf0b8, 0xff7c94, 0x84d4ff, 0xffea6c},
+    {0xffa224, 0xffea60, 0xce80ff, 0x4fe693, 0xff5c70, 0x64a8ff, 0xff94dc},
+    {0xff9c5c, 0xfff0d0, 0xbca8ff, 0x9fe8b0, 0xff6c74, 0x74d0ff, 0xffd84c},
+    {0x7cdcff, 0xf4f8ff, 0xd6b0ff, 0x88f0c0, 0xff9484, 0x80acff, 0xffd878},
+    {0xff6450, 0xffd840, 0xff94d0, 0x68ecac, 0xffa034, 0x74b8ff, 0xfff3d4},
+};
+
 // Mixes two display colors by an amount in display space (a blend toward a dark color stays rich, not grey).
 vec3 mixDisplay(const vec3& a, const vec3& b, float t) { return ugl::toLinear(lerp(ugl::toSrgb(a), ugl::toSrgb(b), t)); }
-
-// The small flame standing in the i-th cell of a piece (its id, or a fixed key for a preview): 0 none, else its
-// flicker's phase. Some cells of a piece have one, the same ones for the piece's whole life.
-float flameOf(int key, int i) {
-    uint32_t h = (uint32_t)key * 2654435761u ^ (uint32_t)(i + 1) * 40503u;
-    h ^= h >> 15;
-    h *= 2246822519u;
-    h ^= h >> 13;
-    return (h & 1023u) < 440u ? 0.5f + ((h >> 10) & 1023u) / 1023.f : 0.f;
-}
 
 } // namespace
 
@@ -239,6 +240,11 @@ LanternsWorld::~LanternsWorld() {
 vec3 LanternsWorld::tint(int i, float k) const {
     const vec3 own = lin(VARIANTS[variant_].paper[std::clamp(i, 0, 6)]);
     return k > 0.f ? blockColor(own * (1.f / 1.55f), i, k) * 1.55f : own; // (in a drop the flames burn high)
+}
+
+vec3 LanternsWorld::paper(int i, float k) const {
+    const vec3 own = lin(PIECE_PAPER[variant_][std::clamp(i, 0, 6)]);
+    return k > 0.f ? blockColor(own * (1.f / 1.18f), i, k) * 1.18f : own;
 }
 
 vec3 LanternsWorld::skyHor() const {
@@ -581,7 +587,7 @@ void LanternsWorld::buildLamps() {
         if (L.state == L_LEAVE || L.state == L_DESCEND || (L.drop > 0.f && L.drop < 1.f)) L.drop = thrownAt(L.drop);
         if (L.state == L_RISE && L.delay > 0.f && L.sky) continue;
         if (bare_ && (L.state == L_LEAVE || L.state == L_DESCEND)) continue; // a cleared run still by the well
-        const vec3 c = tint(L.type, L.drop) * (1.f - 0.35f * L.drop); // (its flame is bare: no brighter than the lake's)
+        const vec3 c = lerp(paper(L.type, L.drop), tint(L.type, L.drop), L.cap) * (1.f - 0.35f * L.drop); // (its flame is bare: no brighter than the lake's)
         const float a = L.alpha * (1.f - L.fade);
         if (a <= 0.003f) continue;
         // the runs leaving the well keep the stack's light (the link must read); elsewhere, dimmed behind the HUD
@@ -650,15 +656,14 @@ void LanternsWorld::syncIds(const Game& g) {
     if (!wrong) return;
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
-            if (g.cell(x, y).type < 0) { ids_[y][x] = 0; flare_[y][x] = 0.f; flame_[y][x] = 0.f; }
+            if (g.cell(x, y).type < 0) { ids_[y][x] = 0; flare_[y][x] = 0.f; }
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             if (g.cell(x, y).type < 0 || ids_[y][x]) continue;
             const int id = nextId_++;
-            int stack[8][2], sp = 0, count = 0, given = 0;
+            int stack[8][2], sp = 0, count = 0;
             stack[sp][0] = x; stack[sp][1] = y; sp++;
             ids_[y][x] = id;
-            flame_[y][x] = flameOf(id, given++);
             while (sp > 0 && count < 4) {
                 sp--;
                 const int cx = stack[sp][0], cy = stack[sp][1];
@@ -669,7 +674,6 @@ void LanternsWorld::syncIds(const Game& g) {
                     if (nx < 0 || ny < 0 || nx >= Game::W || ny >= Game::H || ids_[ny][nx]) continue;
                     if (!g.samePiece(nx, ny, x, y) || sp >= 8 || count + sp >= 4) continue;
                     ids_[ny][nx] = id;
-                    flame_[ny][nx] = flameOf(id, given++);
                     stack[sp][0] = nx; stack[sp][1] = ny; sp++;
                 }
             }
@@ -681,14 +685,11 @@ void LanternsWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     switch (ev.type) {
     case GameEvent::Lock: {
-        // (the cells in the falling piece's order: each keeps its flame)
         const int id = nextId_++;
-        for (size_t i = 0; i < ev.cells.size(); i++) {
-            const auto& c = ev.cells[i];
+        for (const auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             ids_[c.y][c.x] = id;
             flare_[c.y][c.x] = 0.3f * (1.f - dropLoose()); // the candle catching (in a drop, no flare: its color is the falling piece's)
-            flame_[c.y][c.x] = flameOf(id, (int)i);
         }
         break;
     }
@@ -783,18 +784,16 @@ void LanternsWorld::onEvent(const GameEvent& ev, const Game& game) {
         }
         {
             int nb[Game::H][Game::W] = {};
-            float nf[Game::H][Game::W] = {}, nl[Game::H][Game::W] = {};
+            float nf[Game::H][Game::W] = {};
             int dst = Game::H - 1;
             for (int y = Game::H - 1; y >= 0; y--) {
                 if (rows[y]) continue;
                 std::memcpy(nb[dst], ids_[y], sizeof(ids_[y]));
                 std::memcpy(nf[dst], flare_[y], sizeof(flare_[y]));
-                std::memcpy(nl[dst], flame_[y], sizeof(flame_[y]));
                 dst--;
             }
             std::memcpy(ids_, nb, sizeof(ids_));
             std::memcpy(flare_, nf, sizeof(flare_));
-            std::memcpy(flame_, nl, sizeof(flame_));
         }
         // too many on the lake: the oldest ones floating go out
         int floating = 0;
@@ -840,7 +839,6 @@ void LanternsWorld::onEvent(const GameEvent& ev, const Game& game) {
             oc.x = p.x; oc.y = p.y; oc.row = c.y; oc.type = std::clamp(c.type, 0, 6); oc.mask = m;
             oc.cx = n ? sx / n : p.x; oc.cy = n ? sy / n : p.y; oc.r = 0.75f + 0.18f * std::max(n, 1);
             oc.seed = (float)(id % 97);
-            oc.flame = flame_[c.y][c.x];
             oc.drop = dropAt(c.x, c.y);
             overCells_.push_back(oc);
         }
@@ -869,9 +867,9 @@ void LanternsWorld::buildBoard(const Game& g) {
     };
     // a cell: a box one cell deep behind the board's plane
     auto push = [&](std::vector<BoxInst>& v, float x, float y, float s, int mask, const vec3& c, float alpha, int kind,
-                    float l, float seed, float cx, float cy, float r, float flame, float turn = 0.f) { // (turn: dropturn.hpp)
+                    float l, float seed, float cx, float cy, float r, float turn = 0.f) { // (turn: dropturn.hpp)
         if (alpha <= 0.003f) return;
-        v.push_back({{x, y, -0.5f * CELL_D * s, (float)mask}, {s, s, CELL_D * s, (float)kind}, {c.x, c.y, c.z, alpha}, {l, turn, seed, flame},
+        v.push_back({{x, y, -0.5f * CELL_D * s, (float)mask}, {s, s, CELL_D * s, (float)kind}, {c.x, c.y, c.z, alpha}, {l, turn, seed, 0.f},
                      {cx, cy, -0.5f * CELL_D * s, r}});
     };
     // a rod of a frame of light (center, size), brighter toward its middle by `mid`
@@ -911,7 +909,7 @@ void LanternsWorld::buildBoard(const Game& g) {
     if (overT_ >= 0.f)
         for (OverCell& o : overCells_) {
             o.drop = thrownAt(o.drop);
-            push(stack_, o.x, o.y, 1.f, o.mask, tint(o.type, o.drop), 1.f, 0, light * litOf(o.row) * layout::shownLit(o.y), o.seed, o.cx, o.cy, o.r, o.flame);
+            push(stack_, o.x, o.y, 1.f, o.mask, paper(o.type, o.drop), 1.f, 0, light * litOf(o.row) * layout::shownLit(o.y), o.seed, o.cx, o.cy, o.r);
         }
     // The ghost.
     if (g.hasPiece() && !g.over()) {
@@ -929,7 +927,7 @@ void LanternsWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                push(ghost_, w.x, w.y, 1.f, maskOf(c[0], c[1], inGhost), tint(p.type, dropLoose()), 0.8f, 1, 1.f, 0.f, w.x, w.y, 1.f, 0.f);
+                push(ghost_, w.x, w.y, 1.f, maskOf(c[0], c[1], inGhost), paper(p.type, dropLoose()), 0.8f, 1, 1.f, 0.f, w.x, w.y, 1.f);
             }
         }
     }
@@ -954,8 +952,7 @@ void LanternsWorld::buildBoard(const Game& g) {
                 const float l = light * (1.f + flare_[y][x]) * litOf(y) * layout::shownLit(p.y); // (over the well's top: its flame low)
                 float k = dropAt(x, y);
                 const float turn = dropturn::of(dropBlocks_, c.type, k);
-                push(stack_, p.x, p.y, 1.f, maskOf(x, y, same), tint(c.type, k), 1.f, 0, l, (float)(ids_[y][x] % 97), cx, cy, r,
-                     flame_[y][x], turn);
+                push(stack_, p.x, p.y, 1.f, maskOf(x, y, same), paper(c.type, k), 1.f, 0, l, (float)(ids_[y][x] % 97), cx, cy, r, turn);
             }
     // The falling piece.
     if (g.hasPiece() && !g.over()) {
@@ -974,15 +971,14 @@ void LanternsWorld::buildBoard(const Game& g) {
             cx += w.x * 0.25f;
             cy += w.y * 0.25f;
         }
-        // (its flames: the ones it keeps once locked, under the id it will take)
+        // (its paper's fibers and its flame: those it keeps once locked, under the id it will take)
         float k = dropLoose();
         const float turn = dropturn::of(dropBlocks_, p.type, k);
         for (int i = 0; i < 4; i++) {
             const int* c = cells[i];
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            push(stack_, w.x, w.y, 1.f, maskOf(c[0], c[1], inPiece), tint(p.type, k), 1.f, 0, light * 1.05f, 7.f, cx, cy, 1.5f,
-                 flameOf(nextId_, i), turn);
+            push(stack_, w.x, w.y, 1.f, maskOf(c[0], c[1], inPiece), paper(p.type, k), 1.f, 0, light * 1.05f, (float)(nextId_ % 97), cx, cy, 1.5f, turn);
         }
     }
     // Previews.
@@ -1006,8 +1002,8 @@ void LanternsWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             const int* c = cells[i];
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            push(stack_, px, py, sc, maskOf(c[0], c[1], inPiece), tint(type, k), 1.f, 0, light * alpha, 3.f, center.x, center.y,
-                 1.4f * sc, flameOf(1000 + type, i), turn);
+            push(stack_, px, py, sc, maskOf(c[0], c[1], inPiece), paper(type, k), 1.f, 0, light * alpha, 3.f, center.x, center.y,
+                 1.4f * sc, turn);
             // a preview is a thin panel (seen off axis in the margins, a deep box would show a slab of its side)
             BoxInst& b = stack_.back();
             b.b[2] = 0.3f * sc;
@@ -1113,8 +1109,9 @@ constexpr float STACK_REFLECTION = 0.45f;
 void LanternsWorld::drawBoxes(const std::vector<BoxInst>& v, const mat4& vp, bool mirror, float stackA) {
     if (v.empty()) return;
     glUseProgram(progBox_);
-    dropturn::from(progBox_, dropBlocks_, [&](int i, float k) { return tint(i, k); });
+    dropturn::from(progBox_, dropBlocks_, [&](int i, float k) { return paper(i, k); });
     setMat(progBox_, "uVP", vp);
+    set1f(progBox_, "uDrop", dropLoose());
     set1f(progBox_, "uMirror", mirror ? 1.f : 0.f);
     set1f(progBox_, "uWater", WATER);
     set1f(progBox_, "uStackA", stackA);
