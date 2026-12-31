@@ -1,0 +1,74 @@
+#include "dropcolors.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "ugl.hpp"
+
+namespace {
+
+struct Known { const char* world; unsigned color[7]; }; // I O T S Z J L
+// "WORLD:VARIANT", or "WORLD" for all of its variants that have no line of their own.
+const Known LOOKS[] = {
+#include "dropcolors.inc"
+};
+
+constexpr float ONE = 0.24f, APART = 0.024f; // seconds: a piece's change; how much later a cell farther from the frame
+constexpr float GO = 0.33f;                  // back, all at once, before the drop's end
+
+} // namespace
+
+bool DropColors::look(const char* world, const char* variant, vec3 (&c)[7]) {
+    const size_t n = std::strlen(world);
+    const Known* found = nullptr;
+    for (const Known& k : LOOKS) {
+        if (std::strncmp(k.world, world, n) != 0) continue;
+        if (k.world[n] == ':' && std::strcmp(k.world + n + 1, variant) == 0) { found = &k; break; }
+        if (k.world[n] == 0) found = &k;
+    }
+    if (!found) return false;
+    for (int i = 0; i < 7; i++) {
+        const unsigned h = found->color[i];
+        c[i] = ugl::toLinear(vec3((float)(h >> 16 & 255), (float)(h >> 8 & 255), (float)(h & 255)) * (1.f / 255.f));
+    }
+    return true;
+}
+
+void DropColors::step(float dt, const Game& game) {
+    const dropglow::State& s = want_;
+    const bool on = enabled_ && s.on && s.tau >= 0.f && s.left * s.beatSec > GO;
+    if (on && !in_ && back_ <= 0.f) { // (a drop met on its way, the option put on: all at once)
+        late_ = s.tau > 0.5f;
+        t_ = 0.f;
+    }
+    if (on) {
+        in_ = true;
+        back_ = std::min(1.f, back_ + dt / GO);
+        if (t_ == 0.f) back_ = 1.f;
+        t_ = late_ ? t_ + dt : std::max(t_, s.tau);
+    } else {
+        in_ = false;
+        back_ = std::max(0.f, back_ - dt / (enabled_ ? GO : 0.15f));
+    }
+    b_.back = !on;
+    const auto change = [&](float far) { return smoothstepf(0.f, 1.f, saturate((t_ - (late_ ? 0.f : APART * far)) / ONE)) * back_; };
+    b_.loose = back_ > 0.f ? change(0.f) : 0.f;
+    const bool even = back_ <= 0.f || t_ > ONE + APART * 6.f;
+    for (int y = 0; y < Game::H; y++)
+        for (int x = 0; x < Game::W; x++) {
+            if (even || game.cell(x, y).type < 0) { b_.cell[y][x] = b_.loose; continue; }
+            // (a piece as one: its cell nearest to the frame)
+            int far = std::min(x, Game::W - 1 - x);
+            for (int v = std::max(0, y - 3); v < std::min(Game::H, y + 4); v++)
+                for (int u = std::max(0, x - 3); u < std::min(Game::W, x + 4); u++)
+                    if (game.cell(x, y).piece && game.cell(u, v).piece == game.cell(x, y).piece) far = std::min(far, std::min(u, Game::W - 1 - u));
+            b_.cell[y][x] = change((float)std::min(far, Game::H - 1 - y));
+        }
+}
+
+void DropColors::give(World::DropBlocks& to) const {
+    std::copy(&b_.cell[0][0], &b_.cell[0][0] + Game::H * Game::W, &to.cell[0][0]);
+    to.loose = b_.loose;
+    to.back = b_.back;
+}

@@ -285,6 +285,17 @@ public:
     // world that shows the blocks elsewhere too (SHADOW's model, those a cleared row throws out: inDrop()).
     struct DropTones { vec3 color[2][7]; float amount = 0.f; };
     void setDropTones(const DropTones& t) { dropTones_ = t; }
+    // The blocks in the drop, drawn by the world itself in seven other colors (dropcolors.hpp; docs/drop-colors.md). The host, at
+    // each frame, before render() (and as events come, the last frame's): how far each has changed, 0 its own color .. 1 the drop's.
+    struct DropBlocks {
+        vec3 color[7];                   // linear, by type
+        float cell[Game::H][Game::W] = {}; // the stack's blocks (one number a piece)
+        float loose = 0.f;               // the falling piece, its ghost, HOLD, NEXT
+        bool back = false;               // on their way back (the change from the drop's color to its own)
+    };
+    // This world does it (else the host lays its filter over the picture: droptint.hpp).
+    virtual bool dropColors() const { return false; }
+    void setDropBlocks(const DropBlocks* d) { dropBlocks_ = d; }
     // The host, before setSong: the lines this world's scene takes from now on (sceneLinesFor). A new target
     // (the next song in the same world) applies from the lines played so far: what grew stays where it is.
     void setSceneLines(float lines) { pendingScene_ = std::max(1.f, lines); }
@@ -294,6 +305,15 @@ protected:
     int sceneSplit_ = 1;
     float clearPace_ = 1.f;
     DropTones dropTones_;
+    const DropBlocks* dropBlocks_ = nullptr;
+    // How far a block of the stack has changed (the falling piece, its ghost, HOLD, NEXT: dropLoose()), and its color then: blockColor().
+    // What a block throws (debris, dust, a splash) keeps that share, `k`, with it: dropAt() as it is thrown, and thrownAt(k) at each
+    // frame as long as it moves (thrown just before the hit, it changes on its way), so that it stays in the drop's color wherever
+    // it goes, after the drop too, and what already lay there stays in its own.
+    float dropAt(int x, int y) const { return !dropBlocks_ ? 0.f : x < 0 || y < 0 || x >= Game::W || y >= Game::H ? dropBlocks_->loose : dropBlocks_->cell[y][x]; }
+    float dropLoose() const { return dropBlocks_ ? dropBlocks_->loose : 0.f; }
+    float thrownAt(float k) const { return dropBlocks_ && !dropBlocks_->back ? std::max(k, dropBlocks_->loose) : k; }
+    vec3 blockColor(const vec3& own, int type, float k) const { return k <= 0.f || !dropBlocks_ ? own : lerp(own, dropBlocks_->color[type < 0 ? 0 : type > 6 ? 6 : type], k); }
     // A block that has left the well, in the drop's colors as long as the drop lasts (own: its color, linear).
     vec3 inDrop(const vec3& own, int type) const { return lerp(own, dropTones_.color[0][type < 0 ? 0 : type > 6 ? 6 : type], dropTones_.amount); }
     bool splitAt_ = false;

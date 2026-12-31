@@ -12,6 +12,7 @@
 #include "dropglow.hpp"
 #include "dropwaves.hpp"
 #include "droprings.hpp"
+#include "dropcolors.hpp"
 #include "droptint.hpp"
 #include "wellshake.hpp"
 #include "layout.hpp"
@@ -91,12 +92,13 @@ public:
     void setDropGlow(const dropglow::State& s) {
         rings_.set(s);
         tint_.set(s);
+        colors_.set(s);
         shake_.set(s);
     }
     // OPTIONS > GRAPHICS > DROP FRAME: rings and a thick frame round the well (droprings.hpp); DROP BLOCKS: the blocks in the
     // drop's colors (droptint.hpp). Each by itself, at any moment: both are ready from the start. (The glow and the waves they
     // came in the place of, glow_ and waves_, are told nothing any more: they never show.)
-    void setDropCues(bool frame, bool blocks) { rings_.enable(frame); tint_.enable(blocks); }
+    void setDropCues(bool frame, bool blocks) { rings_.enable(frame); tint_.enable(blocks); colors_.enable(blocks); }
     void setWellShake(int level, int beats) { // OPTIONS > WELL SHAKE (WellShake::Level), SHAKE ON BEAT
         shake_.setLevel(level);
         shake_.setBeats(beats);
@@ -211,9 +213,11 @@ private:
     DropWaves waves_; // its waves through the blocks (dropwaves.hpp), laid before the glow
     void dropWaves(const Game& game, float alpha);
     DropRings rings_; // in their place (droprings.hpp), when asked for
-    DropTint tint_; // with them: the blocks in the drop (droptint.hpp)
+    DropColors colors_; // the blocks in the drop, drawn by their world (dropcolors.hpp)
+    World::DropBlocks blocks_[2]; // what the world shown is told of it, and the one coming in
+    DropTint tint_; // laid over the picture where a world does not do it yet (droptint.hpp)
     void dropTint(const Game& game, float alpha);
-    struct RingsLook { const World* of = nullptr; int index = -1, variant = -1; DropRings::Look look; DropTint::Look tint; };
+    struct RingsLook { const World* of = nullptr; int index = -1, variant = -1; DropRings::Look look; DropTint::Look tint; bool own = false; }; // (own: the world has its drop's colors itself)
     RingsLook ringsLook_[2]; // the world's shown, the one coming in's: found once each
     const RingsLook& ringsLook(const Slot& s, int slot);
     void dropRings(const Game& game, float alpha);

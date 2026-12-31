@@ -191,7 +191,8 @@ shot's bot clears (exact stills).
      had to do, `REFALL_GPU_PROFILE=300` what each program costs (a `*`: it may drop pixels). `REFALL_GPU_SLOW=5` takes
      this GPU for one five times slower, `REFALL_TEST_VSYNC=60 REFALL_DEBUG_FALL=/dev/null --hidden` plays in real time
      with no window.
-8. Document it: a section in [worlds.md](worlds.md) with a screenshot in `docs/worlds/<id>.jpg`, a short
+8. Give it the seven colors its blocks take in a drop: [drop-colors.md](drop-colors.md).
+9. Document it: a section in [worlds.md](worlds.md) with a screenshot in `docs/worlds/<id>.jpg`, a short
    line in the README gallery.
 
 ## Testing

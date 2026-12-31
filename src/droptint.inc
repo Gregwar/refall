@@ -87,11 +87,11 @@
     {"PLANKS:PINE", {true, {0.95f, 0.93f, 0.89f}}},                                 // white-washed
     {"POLAR NIGHT:ARCTIC TEAL", {true, {0.11f, 0.84f, 0.82f}, {0.49f, 0.58f, 1.00f}, DropTint::UP}},
     {"POLAR NIGHT:BLUE HOUR", {true, {0.35f, 0.66f, 1.00f}}},
-    {"POLAR NIGHT:EMERALD", {true, {0.13f, 0.88f, 0.64f}, {0.72f, 0.53f, 1.00f}, DropTint::UP}}, // an aurora
+    {"POLAR NIGHT:EMERALD", {true, {0.13f, 0.88f, 0.64f}, {0.80f, 0.64f, 1.00f}, DropTint::UP, 0.72f, DropTint::Look::BRIGHT}}, // an aurora
     {"POLAR NIGHT:ICE FOG", {true, {0.91f, 0.97f, 0.96f}}},
     {"POLAR NIGHT:MOONLIT", {true, {0.92f, 0.95f, 1.00f}}},
     {"POLAR NIGHT:SOLAR STORM", {true, {1.00f, 0.84f, 0.16f}, {0.37f, 0.86f, 0.23f}, DropTint::UP}},
-    {"POLAR NIGHT:VIOLET VEIL", {true, {0.71f, 0.47f, 1.00f}, {0.37f, 0.82f, 1.00f}, DropTint::UP}},
+    {"POLAR NIGHT:VIOLET VEIL", {true, {0.77f, 0.58f, 1.00f}, {0.37f, 0.82f, 1.00f}, DropTint::UP, 0.72f, DropTint::Look::BRIGHT}},
     {"PRISM:AURORA", {true, {0.18f, 0.88f, 0.54f}, {0.23f, 0.66f, 1.00f}, DropTint::ACROSS}},
     {"PRISM:CRYSTAL", {true, {0.07f, 0.74f, 0.96f}, {1.00f, 0.31f, 0.68f}, DropTint::ACROSS}}, // the light split
     {"PRISM:MOONLIGHT", {true, {0.56f, 0.82f, 1.00f}, {0.48f, 0.49f, 1.00f}, DropTint::ACROSS}},

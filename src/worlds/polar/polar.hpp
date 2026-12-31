@@ -28,6 +28,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
     // A night (linear RGB once loaded).
@@ -43,6 +44,10 @@ private:
     struct Vert { float x, y, r, g, b, a; };
     std::vector<Tile> tiles_;
     std::vector<Dot> backDots_, dots_;
+    // A piece's ice, k: how far it has changed for the drop's color. While it does, the new ice grows in from its faces (the tile
+    // shader): the tile is given the color it goes to, and `turn`, its type and how far it is (0: no change under way).
+    vec3 ice(int type, float k) const { return blockColor(cur_.piece[type], type, k); }
+    vec3 iceTurning(int type, float k, float& turn) const;
     void tile(float x, float y, float hw, float hh, const vec3& c, float alpha, int kind, float age = -1.f,
               int mask = 0, float fog = 0.f, float e0 = 1.f, float e1 = 0.f, float e2 = 0.f, float e3 = 0.f);
 
@@ -110,6 +115,7 @@ private:
         int type, mask;
         bool over, crumbled;
         float seed, ox = 0.f, power = 1.f;
+        float drop = 0.f; // how much of the drop's color it has (World::thrownAt)
         float pseed = 0.f, cdx = 0.f, cdy = 0.f; // its piece's frame (lakeIce in shaders.hpp)
     };
     std::vector<Dying> dying_;

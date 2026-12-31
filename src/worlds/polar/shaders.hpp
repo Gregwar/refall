@@ -428,6 +428,7 @@ uniform float uPx;
 uniform vec3 uAurLight, uMoonLight, uFrostCol;
 uniform float uBridge, uTime, uBeat, uGlint, uLod;
 uniform vec3 uBridgeInk;
+uniform vec3 uFrom[7]; // the seven ices before the change under way (the drop's hit, its end)
 
 // A piece is one body of ice: its outline is computed from the cell's 8 neighbours of the same piece (mask bits: 1 left,
 // 2 right, 4 up, 8 down, 16 up-left, 32 up-right, 64 down-left, 128 down-right), so nothing marks the junctions of its
@@ -571,7 +572,7 @@ void main() {
     float alpha = v1.a;
     float age = v2.y;
     int mask = int(v2.z + 0.5);
-    float frost = v2.w;
+    float frost = max(v2.w, 0.0);
     vec2 p = vLocal;
     float px = uPx;
     float bridgeK = smoothstep(0.2, 0.85, uBridge);
@@ -610,7 +611,18 @@ void main() {
             d = mix(d, d2, fuse * 0.85);
             cov = 1.0 - smoothstep(-px * 0.7, px * 0.7, (SEAM - d) * s);
         }
+        // the drop's hit: new ice, of another color, grows in from the body's faces, a front of frost ahead of it
+        float line = 0.0;
+        if (v2.w < 0.0) {
+            float turn = -v2.w - 1.0;
+            vec2 at = (kind == 0 ? wl : p / s) + seed;
+            float reach = d + 0.16 * (texture(uNoise, at * 0.31 + 0.4).b - 0.5) + 0.05 * (texture(uNoise, at * 1.3).r - 0.5);
+            float front = -0.08 + 0.72 * fract(turn) / 0.98;
+            pc = mix(uFrom[int(turn)], pc, 1.0 - smoothstep(front - 0.05, front, reach));
+            line = exp(-pow((reach - front + 0.02) / 0.05, 2.0));
+        }
         vec4 ic = iceCube(wl, max(d - SEAM, 0.0), pc, fr, seed);
+        ic.rgb = mix(ic.rgb, mix(pc, uFrostCol, 0.7) * 1.15, line * 0.75);
         ic.rgb = mix(ic.rgb, pc * 0.75, fuse * 0.35);
         // frozen over (game over): snow white
         float n = texture(uNoise, vWorld * 0.11 + 0.37).r;

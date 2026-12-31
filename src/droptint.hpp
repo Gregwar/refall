@@ -26,8 +26,9 @@ public:
     // is laid at the pieces' limits (0 .. 1); GLOW: blocks drawn in lines of light
     // on the dark, which spill a little out of their cells; SOFT: even steps, the light ones paler;
     // CALM: a matter too marked for one color (hot veins, cells of several tones): its limits alone kept; GOLD: a yellow whose dark
-    // steps stay gold, not orange; SHINE: no tint, each block its own color, lit from within, a little of it around the stack.
-    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM, GOLD, SHINE } drawn = PLAIN; bool slides = false; int others = 0; vec3 other[4]; bool sides = false, paper = false; }; // (slides: a cleared row goes out of the well sideways; others: one of them or `a`, drawn for each drop; sides: HOLD and NEXT are seen from the side, on a panel of their own; paper: printed on it, its white stays in the hatchings)
+    // steps stay gold, not orange; SHINE: no tint, each block its own color, lit from within, a little of it around the stack;
+    // BRIGHT: its violets' dark steps half as dark, as full.
+    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM, GOLD, SHINE, BRIGHT } drawn = PLAIN; bool slides = false; int others = 0; vec3 other[4]; bool sides = false, paper = false; }; // (slides: a cleared row goes out of the well sideways; others: one of them or `a`, drawn for each drop; sides: HOLD and NEXT are seen from the side, on a panel of their own; paper: printed on it, its white stays in the hatchings)
     // The one of a world's variant (its names, as the registry's); one with no line of its own: the hue of its rings (`ring`).
     static Look look(const char* world, const char* variant, const vec3& ring, bool lightWell);
 
@@ -81,7 +82,7 @@ private:
     float stepAt_[Game::H][Game::W] = {};
     GLuint keyProg_ = 0, ownProg_ = 0, own_ = 0, ownFbo_ = 0, rampTex_ = 0;
     void readOwn(int w, int h, const float* m, const Game& game);
-    void keyed(int w, int h, const float* m, float alpha);
+    void keyed(int w, int h, const float* m, const Game& game, float alpha);
     bool ownNew_ = true;
     float lid_ = 0.f, spill_ = 0.f;
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0, tex_ = 0;

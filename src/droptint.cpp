@@ -350,7 +350,7 @@ void DropTint::init() {
     const float m[9] = {1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f};
     glBindTexture(GL_TEXTURE_2D, tex_);
     readOwn(64, 64, m, Game());
-    keyed(64, 64, m, 0.f);
+    keyed(64, 64, m, Game(), 0.f);
     paint(64, 64, m, 0.f);
     verts_.clear();
     ownNew_ = true;
@@ -410,16 +410,18 @@ void DropTint::resolve() {
             const bool cream = l.drawn == Look::PLAIN && k.x > 0.9f && fullness(k) > 0.035f && fullness(k) < 0.09f && h > 80.f && h < 112.f; // (a yellow nearly white: so are its steps)
             // (a color no lighter than it can hold: a yellow stays one, its lightest step is no cream)
             const float mid = soft || cream || fullness(k) < 0.05f ? k.x : std::min(k.x, 0.83f);
-            const float L = std::clamp(mid + (l.way == SCALE || (flat && l.drawn == Look::GOLD) ? 0.6f : 1.f) * (flat ? (s < 0.f ? 0.05f : 0.f) : soft ? EVEN : s < 0.f ? cream ? 0.65f * DOWN : warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
+            const float bright = l.drawn == Look::BRIGHT && s < 0.f ? smoothstepf(268.f, 292.f, h) * (1.f - smoothstepf(325.f, 345.f, h)) : 0.f;
+            const float L = std::clamp(mid + (1.f - 0.5f * bright) * (l.way == SCALE || (flat && l.drawn == Look::GOLD) ? 0.6f : 1.f) * (flat ? (s < 0.f ? 0.05f : 0.f) : soft ? EVEN : s < 0.f ? cream ? 0.65f * DOWN : warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
             // (darker, a color keeps its share, and turns as paints do, or a yellow goes olive: the warm ones toward orange, the
             // greens toward teal, the light blues toward blue, the pinks toward violet)
             // (a white: its darker steps take more of its tint, or they are greys)
             const float f = c * (cream ? s < 0.f ? 1.f - 0.5f * s : 1.f - 0.3f * s : fullness(k) < 0.05f && k.x > 0.85f && s < 0.f ? 1.f - 1.6f * s : s < 0.f && (soft || !warm) ? 0.5f + 0.5f * L / std::max(k.x, 0.1f) : 1.f);
+            const float full = lerpf(f, c, bright);
             const float turn = cream ? 88.f - h : (l.drawn == Look::GOLD && h > 60.f && h < 125.f) || (l.drawn == Look::GLOW && h > 70.f && h < 112.f) ? (h > 104.f ? -12.f : 70.f - h) : h > 50.f && h < 118.f ? 45.f - h : h < 200.f && h >= 118.f ? 22.f : h >= 200.f && h < 255.f ? 22.f : h > 320.f ? -16.f : 0.f;
             // (lighter, the reds and oranges go to gold, the greens to a yellow green: luminous, not pale)
             const float rise = soft || (flat && h < 62.f) ? 0.f : h > 20.f && h < 85.f ? std::min(88.f - h, 34.f) : h > 125.f && h < 175.f ? -16.f : 0.f;
             const float by = (s < 0.f ? std::clamp(turn, -34.f, 34.f) * -s : rise * s) * PI / 180.f, cs = std::cos(by), sn = std::sin(by);
-            ramp_[i][j] = shown({L, (k.y * cs - k.z * sn) * f, (k.y * sn + k.z * cs) * f});
+            ramp_[i][j] = shown({L, (k.y * cs - k.z * sn) * full, (k.y * sn + k.z * cs) * full});
         }
     }
     ownNew_ = true; // (another world, maybe: its own colors to be read anew)
@@ -721,7 +723,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         if (x1 > x0 && y1 > y0) glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x0, y0, x1 - x0, y1 - y0);
     }
     readOwn(w, h, m, game);
-    if (look_.drawn != Look::SHINE) keyed(w, h, m, alpha);
+    if (look_.drawn != Look::SHINE) keyed(w, h, m, game, alpha);
     paint(w, h, m, alpha);
 }
 
@@ -811,7 +813,7 @@ void DropTint::readOwn(int w, int h, const float* m, const Game& game) {
 }
 
 // The well, under the blocks: what has one of those colors.
-void DropTint::keyed(int w, int h, const float* m, float alpha) {
+void DropTint::keyed(int w, int h, const float* m, const Game& game, float alpha) {
     std::vector<Vert>& v = own2_;
     v.clear();
     float slide[8] = {};
@@ -824,12 +826,24 @@ void DropTint::keyed(int w, int h, const float* m, float alpha) {
             slide[rows * 2] = gone_[i].y;
             slide[rows++ * 2 + 1] = 1.f - smoothstepf(GONE_S - 0.2f, GONE_S, gone_[i].age);
         }
-    const float X = rows ? 17.f : 5.f;
-    for (const vec2& p : {vec2{-X, -10.f}, vec2{X, -10.f}, vec2{X, 10.f}, vec2{-X, -10.f}, vec2{X, 10.f}, vec2{-X, 10.f}}) {
-        Vert q{};
-        q.x = p.x; q.y = p.y;
-        v.push_back(q);
-    }
+    const auto box = [&](float x0, float y0, float x1, float y1) {
+        for (const vec2& p : {vec2{x0, y0}, vec2{x1, y0}, vec2{x1, y1}, vec2{x0, y0}, vec2{x1, y1}, vec2{x0, y1}}) {
+            Vert q{};
+            q.x = p.x; q.y = p.y;
+            v.push_back(q);
+        }
+    };
+    if (rows) box(-17.f, -10.f, 17.f, 10.f);
+    else // (never under the blocks at rest, which cover all of their cells: on a light machine this is what costs)
+        for (int y = Game::HIDDEN; y < Game::H; y++) {
+            const bool still = game.rowOffset(y) == 0.f;
+            for (int x = 0, from = 0; x <= Game::W; x++) {
+                if (x < Game::W && !(still && game.cell(x, y).type >= 0)) continue;
+                const vec3 a = layout::cellPos((float)from, (float)y), b = layout::cellPos((float)(x - 1), (float)y);
+                if (x > from) box(a.x - 0.5f, a.y - 0.5f, b.x + 0.5f, a.y + 0.5f);
+                from = x + 1;
+            }
+        }
     v.insert(v.end(), sides_.begin(), sides_.end());
     glViewport(0, 0, w, h);
     glDisable(GL_DEPTH_TEST);

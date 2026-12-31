@@ -340,6 +340,10 @@ void Renderer::draw(World& u, const Frame& f, GLuint fbo) {
     World::DropTones tones;
     if (tint_.shows() && !f.game.over()) tones.amount = tint_.tones(tones.color);
     u.setDropTones(tones);
+    const int slot = &u == next_.u.get() ? 1 : 0;
+    const bool own = ringsLook(slot ? next_ : cur_, slot).own;
+    if (own) colors_.give(blocks_[slot]);
+    u.setDropBlocks(own ? &blocks_[slot] : nullptr);
     if (share_ >= 1.f) { u.render(f, fbo); return; }
     if (small_.w != uw() || small_.h != uh()) small_.create(uw(), uh(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
     Frame g = f;
@@ -430,6 +434,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     veilK_ = std::clamp(veilK_ + (asks ? dt : -dt) / 0.12f, 0.f, 1.f);
     rings_.step(dt, !game.over());
     tint_.step(dt, !paused && !game.over(), game);
+    if (!paused && !game.over()) colors_.step(dt, game);
     { // (their colors found as a world comes, not at its first drop)
         ringsLook(cur_, 0);
         if (next_.u) ringsLook(next_, 1);
@@ -667,6 +672,8 @@ const Renderer::RingsLook& Renderer::ringsLook(const Slot& s, int slot) {
         const bool light = s.u->hints().light;
         const DropRings::Look rings = DropRings::look(e.name, variant, light ? k.deep : k.pale, k.accent);
         l = {s.u.get(), s.index, v, rings, DropTint::look(e.name, variant, rings.ring, light)};
+        l.own = s.u->dropColors() && DropColors::look(e.name, variant, blocks_[slot].color);
+        if (l.own) l.tint.on = false;
     }
     return l;
 }
