@@ -60,7 +60,6 @@
     {"LIGHTSOURCE:NEON", {true, {1.00f, 0.28f, 0.72f}, {0.18f, 0.80f, 0.96f}, DropTint::ACROSS}}, // its two lamps, each on its side
     {"LIGHTSOURCE:SILVER", {true, {0.94f, 0.95f, 0.98f}}},
     {"LIGHTSOURCE:TUNGSTEN", {true, {1.00f, 0.65f, 0.17f}}},
-    {"LOST PANDA:LANTERN", {true, {0.58f, 0.84f, 0.18f}}},                          // bamboo
     {"MANGA:SHONEN", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // one spot color
     {"MEGACITY:DUNE", {true, {1.00f, 0.84f, 0.31f}}},
     {"MEGACITY:TWILIGHT", {true, {0.99f, 0.78f, 0.23f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // its lit windows
@@ -181,13 +180,11 @@
     {"ISLANDS:PINK HOUR", {true, {0.96f, 0.80f, 0.41f}, {1.00f, 0.54f, 0.53f}, DropTint::RISING}}, // the yellow of its sand, a coral pink
     {"MANGA:AKA", {true, {0.94f, 0.41f, 0.31f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // the red of its page
     {"RISOGRAPH:YELLOW & PURPLE", {true, {1.00f, 0.36f, 0.69f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // its pink
-    {"LOST PANDA:BLOSSOM", {true, {1.00f, 0.64f, 0.74f}}},
     {"MANGA:YORU", {true, {1.00f, 0.44f, 0.50f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // its dragon's crest
     {"GLACIER:DEEP", {true, {0.71f, 0.56f, 1.00f}, {0.47f, 0.72f, 1.00f}, DropTint::ACROSS}}, // its violet, its blue, light
     {"TIDE POOL:FEVER", {true, {0.89f, 0.91f, 0.94f}}},                             // white, as the others
     {"TIDE POOL:NORTH SEA", {true, {0.89f, 0.91f, 0.94f}}},
     {"TIDE POOL:MIDNIGHT", {true, {0.89f, 0.91f, 0.94f}}},
-    {"LOST PANDA:SUNNY", {true, {0.58f, 0.84f, 0.18f}}},                            // as LANTERN
     {"SHADOW:BLUEPRINT", {true, {1.00f, 0.71f, 0.24f}, {1.00f, 0.43f, 0.36f}, DropTint::ACROSS, 0.00f}}, // two warm lights
     {"GLACIER:ICE", {true, {0.36f, 0.89f, 0.86f}, {0.53f, 0.73f, 1.00f}, DropTint::ACROSS}}, // its two ices
     {"BRUTALIST:WINTER", {true, {1.00f, 0.65f, 0.53f}}},                            // its crane, warm in the grey, pale
@@ -196,3 +193,4 @@
     {"TERRARIUM:DESERT", {true, {1.00f, 0.55f, 0.73f}, {0.64f, 0.94f, 0.80f}, DropTint::POSTER}}, // its cactuses' flowers, their green, light
     {"TERRARIUM:ORCHID", {true, {1.00f, 0.50f, 0.80f}, {0.62f, 0.88f, 0.37f}, DropTint::POSTER}}, // its orchids, its leaves
     {"WATERCOLOR:STORM GREY", {true, {0.94f, 0.64f, 0.20f}, {0.49f, 0.71f, 0.94f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // gold and the blue of its sky
+    {"LOST PANDA", {true, {1.00f, 0.64f, 0.74f}}},                                  // its blossoms
