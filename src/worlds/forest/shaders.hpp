@@ -1140,7 +1140,7 @@ void main() {
 
 // ---------------------------------------------------------------- the blocks (instanced per cell, in register)
 // a: x, y, half, kind (0 block, 1 ghost, 2 clearing, 3 going out). b: noise origin x, y, seed, pattern.
-// c: color (linear), alpha. d: progress, -, -, -. The quad reaches a little past the cell, for its glow.
+// c: color (linear), alpha. d: progress, how far it has changed for the drop's color, its type + 1 as it does, -. The quad reaches a little past the cell, for its glow.
 inline const char* PIECE_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA;
@@ -1167,6 +1167,7 @@ flat in vec4 vA, vB, vC, vD;
 out vec4 frag;
 uniform vec3 uKey, uBridgeInk;
 uniform float uBridge, uFade, uDim;
+uniform vec3 uDrop[7]; // the drop's colors
 float sdRound(vec2 p, float b, float r) { vec2 q = abs(p) - (b - r); return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 void main() {
     vec2 p = vLocal;
@@ -1177,6 +1178,13 @@ void main() {
     vec3 col = vC.rgb;
     float d = sdRound(p, 0.42, 0.05);
     float inside = 1.0 - smoothstep(-aa, aa, d + 0.02);
+    // the drop's hit: another gas lights the tube, from its rim to its heart
+    float strike = 0.0;
+    if (vD.z > 0.5) {
+        float reach = clamp(-d / 0.42, 0.0, 1.0), front = vD.y * 1.3 - 0.15;
+        col = mix(uDrop[int(vD.z + 0.5) - 1], col, smoothstep(front - 0.08, front + 0.08, reach));
+        strike = exp(-pow((reach - front) / 0.12, 2.0));
+    }
     // the tube along the rim, and its glow
     float rimD = abs(d + 0.035);
     float rim = 1.0 - smoothstep(0.03, 0.03 + aa * 1.5, rimD);
@@ -1200,13 +1208,14 @@ void main() {
     float lit = kind == 1 ? 0.28 : 1.0;
     float a = vC.w;
     vec3 tube = col * 1.35 + vec3(0.5) * core;
-    vec3 c = col * 0.12 * inside;
+    vec3 c = col * (0.12 + 0.14 * vD.y) * inside; // (a little more light in it as long as the drop lasts)
     float alpha = inside * 0.92;
     c = mix(c, tube * lit, rim);
     alpha = max(alpha, rim);
     c += col * glow * 0.45 * lit * (1.0 - rim);
     c = mix(c, (col * 1.1 + vec3(0.12)) * lit, pl * 0.9);
     c += col * pg * 0.18 * lit * (1.0 - pl);
+    c += col * strike * inside * 0.5 * lit;
     if (kind == 1) {
         // the ghost: dark, its rim and pattern dim, a little less opaque
         alpha *= 0.75;
@@ -1220,7 +1229,7 @@ void main() {
         float k = step(t * 1.45 - 0.05, s * 0.9 + 0.1 * vnoise(nw * 6.0));
         a *= k;
         c *= k;
-        c = mix(c, vec3(1.0) * (inside + glow * 0.5), 0.5 * (1.0 - t) * smoothstep(0.0, 0.2, t));
+        c = mix(c, mix(vec3(1.0), col, 0.8 * vD.y) * (inside + glow * 0.5), 0.5 * (1.0 - t) * smoothstep(0.0, 0.2, t));
     }
     if (kind == 3) {
         // the game is over: the tube goes out from the top, flickering down to a dark cell
