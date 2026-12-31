@@ -179,6 +179,7 @@ public:
     vec2 project(const vec3& p) const override { return layout::project(vp_, p, width_, height_); }
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     HudInk hudInk(const HudText& h) override;
@@ -187,9 +188,9 @@ private:
     // ---- Blocks.
     struct CellInst { float a[4], b[4], c[4]; };
     std::vector<CellInst> cells_;
-    void cell(float x, float y, int type, float alpha, int mode, float scale, float k, int mask);
+    void cell(float x, float y, int type, float drop, float alpha, int mode, float scale, float k, int mask);
     void buildBoard(const Game& g);
-    struct Pop { float x, y; int type; float t; int mask; float cx, cy; };   // (cx, cy: its shape's center)
+    struct Pop { float x, y; int type; float t; int mask; float cx, cy, drop; };   // (cx, cy: its shape's center; drop: World::thrownAt)
     std::vector<Pop> pops_;
     // each cell's piece (its lock's number * 8 + its type + 1; 0 empty, < 0 alone): the cells of a piece one shape
     int ids_[Game::H][Game::W] = {};
@@ -397,7 +398,7 @@ void FractalWorld::onEvent(const GameEvent& ev, const Game& game) {
                     }
             }
             const vec3 o = layout::cellPos(sx / n, sy / n);
-            pops_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), 0.f, m, o.x, o.y});
+            pops_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), 0.f, m, o.x, o.y, dropAt(c.x, c.y)});
         }
         // the pieces' ids follow their rows down
         int ni[Game::H][Game::W] = {};
@@ -441,9 +442,10 @@ int FractalWorld::gridMask(const Game& g, int x, int y) const {
     });
 }
 
-void FractalWorld::cell(float x, float y, int type, float alpha, int mode, float scale, float k, int mask) {
+void FractalWorld::cell(float x, float y, int type, float drop, float alpha, int mode, float scale, float k, int mask) {
     if (alpha <= 0.003f || scale <= 0.f) return;
-    const vec3 c = piece_[std::clamp(type, 0, 6)];
+    vec3 c = piece_[std::clamp(type, 0, 6)];
+    if (drop > 0.f) c = ugl::toSrgb(blockColor(ugl::toLinear(c), type, drop)); // (its papers are in sRGB)
     cells_.push_back({{x, y, 0.5f, 0.f}, {(float)mask, alpha, (float)mode, scale}, {c.x, c.y, c.z, k}});
 }
 
@@ -456,11 +458,12 @@ void FractalWorld::buildBoard(const Game& g) {
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float k = over_ > 0.f ? 0.7f * saturate(overRows - (y - Game::HIDDEN)) : 0.f;
-            cell(p.x, p.y, c.type, layout::shown(p.y), 0, 1.f, k, gridMask(g, x, y));
+            cell(p.x, p.y, c.type, dropAt(x, y), layout::shown(p.y), 0, 1.f, k, gridMask(g, x, y));
         }
-    for (const Pop& p : pops_) {
+    for (Pop& p : pops_) {
+        p.drop = thrownAt(p.drop);
         const float t = saturate(p.t / CLEAR_T), s = 1.f - 0.6f * ease(t);
-        cell(p.cx + (p.x - p.cx) * s, p.cy + (p.y - p.cy) * s, p.type, 1.f - ease((t - 0.5f) / 0.5f), 0, s,
+        cell(p.cx + (p.x - p.cx) * s, p.cy + (p.y - p.cy) * s, p.type, p.drop, 1.f - ease((t - 0.5f) / 0.5f), 0, s,
              -0.35f * (1.f - t), p.mask);
     }
     if (g.hasPiece() && !g.over()) {
@@ -475,14 +478,14 @@ void FractalWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, p.type, 1.f, 1, 1.f, 0.f, pieceMask(gc, c[0], c[1]));
+                cell(w.x, w.y, p.type, dropLoose(), 1.f, 1, 1.f, 0.f, pieceMask(gc, c[0], c[1]));
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cs) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, p.type, 1.f, 0, 1.f, 0.f, pieceMask(cs, c[0], c[1]));
+            cell(w.x, w.y, p.type, dropLoose(), 1.f, 0, 1.f, 0.f, pieceMask(cs, c[0], c[1]));
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -496,7 +499,7 @@ void FractalWorld::buildBoard(const Game& g) {
             miny = std::min(miny, (float)c[1]); maxy = std::max(maxy, (float)c[1]);
         }
         for (auto& c : cs)
-            cell(center.x + (c[0] - (minx + maxx) * 0.5f) * sc, center.y - (c[1] - (miny + maxy) * 0.5f) * sc, type,
+            cell(center.x + (c[0] - (minx + maxx) * 0.5f) * sc, center.y - (c[1] - (miny + maxy) * 0.5f) * sc, type, dropLoose(),
                  alpha, 0, sc, 0.f, pieceMask(cs, c[0], c[1]));
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
