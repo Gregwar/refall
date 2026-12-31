@@ -1896,6 +1896,7 @@ void App::streamFrame() {
 int App::run() {
     runSeed_ = opt_.seed ? opt_.seed
                          : (std::random_device{}() ^ (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count());
+    R_.seedDropColors((unsigned)(runSeed_ ^ runSeed_ >> 32));
     const bool clipMode = !opt_.clipPath.empty();
     const bool shotMode = !opt_.shotPrefix.empty() || clipMode; // offline: fixed time step, no sound
     const bool reviewMode = !opt_.reviewPath.empty();

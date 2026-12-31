@@ -16,6 +16,7 @@ public:
     // lines (four or more) for one variant: one of them is drawn at each drop, never the last one's again (pick()).
     static bool look(const char* world, const char* variant, int pick, vec3 (&c)[7]);
     int pick() const { return pick_; }
+    void seed(unsigned s) { dice_ ^= s; pick_ = (int)(s % 27720u); } // (a run's own: not the same ones at each)
 
     void enable(bool on) { enabled_ = on; }
     void set(const dropglow::State& s) { want_ = s; }
