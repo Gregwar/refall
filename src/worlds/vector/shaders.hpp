@@ -93,7 +93,7 @@ void main() {
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 iP;        // center, size (1: a cell of the well)
-layout(location = 2) in vec4 iD;        // neighbours of the same piece (bits), type, intensity, hot (< -0.5: the ghost)
+layout(location = 2) in vec4 iD;        // neighbours of the same piece (bits), type (+ 0.9 x how far it has changed for the drop's color), intensity, hot (< -0.5: the ghost)
 layout(location = 3) in vec2 iS;        // the cell's own stretch
 uniform mat4 uVP;
 uniform vec2 uRes;
@@ -115,7 +115,7 @@ inline const char* CELL_FS = R"(#version 330 core
 in vec2 vL;
 flat in vec4 vD;
 flat in float vPx;
-uniform vec3 uCol[7];
+uniform vec3 uCol[7], uDrop[7]; // (the drop's)
 uniform float uLine;       // the contour's half width, pixels at a cell of the well
 out vec4 frag;
 const float G = 0.055;     // half the gap between two pieces
@@ -143,10 +143,16 @@ float ln(float x, float px, float w) { // a raster of lines, one per unit of x, 
     return exp(-0.5 * d * d / (w * w));
 }
 void main() {
-    int m = int(vD.x + 0.5), type = int(vD.y + 0.5);
+    int m = int(vD.x + 0.5), type = int(vD.y);
     float in_ = vD.z, hot = vD.w;
     float d = inside(vL, m);
     vec3 c = uCol[type];
+    float drop = min(fract(vD.y) / 0.9, 1.0), line = 0.0;
+    if (drop > 0.0) { // the beam draws the piece again in the drop's color, from its contour inwards
+        float front = drop * 0.62 - 0.08;
+        c = drop >= 1.0 ? uDrop[type] : mix(uDrop[type], c, smoothstep(front - 0.03, front + 0.03, d));
+        line = drop >= 1.0 ? 0.0 : exp(-pow((d - front) * 22.0, 2.0)) * step(0.0, d);
+    }
     float px = vPx, w = uLine * clamp(px / 26.0, 0.7, 3.0);
     if (hot < -0.5) {
         // the ghost: the contour alone, in one line, fainter than a piece's
@@ -168,7 +174,9 @@ void main() {
     else r = 0.0;
     float in2 = smoothstep(0.0, 2.0, d * px - w);
     float body = in2 * (0.30 + 0.30 * r * smoothstep(0.06, 0.12, d) + 0.16 * exp(-d * 9.0));
+    if (drop > 0.0) body = mix(body, in2 * (0.92 + 0.30 * r * smoothstep(0.06, 0.12, d) + 0.10 * exp(-d * 9.0)), drop); // (lit through)
     vec3 col = c * in_ * (1.05 * k + body);
+    col += c * in_ * line;
     col += vec3(1.0, 0.97, 0.93) * in_ * (0.16 * k * k + hot * (k + 0.35 * in2));
     frag = vec4(col, step(-0.05, d)); // (its outline whole, up to the gap)
 }

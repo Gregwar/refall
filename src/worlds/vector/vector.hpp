@@ -39,6 +39,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -67,10 +68,10 @@ private:
     struct CellI { vec4 p, d; vec2 s; };
     std::vector<CellI> cells_;
     void board(const Game& g);
-    void cell(const vec3& c, float size, int mask, int type, float in, float hot, float sx = 1.f, float sy = 1.f);
+    void cell(const vec3& c, float size, int mask, int type, float drop, float in, float hot, float sx = 1.f, float sy = 1.f); // (drop: how far it has changed for the drop's color)
     void shape(const int cells[4][2], const vec3& org, float size, int type, float in, float hot);
     // The cells of a cleared row (or of a lost game's stack) folding up where they are.
-    struct Fold { vec3 p; int type, mask; float t, delay; };
+    struct Fold { vec3 p; int type, mask; float t, delay, drop; };
     std::vector<Fold> folds_;
     void folds(float dt, bool draw);
 

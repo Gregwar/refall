@@ -192,8 +192,8 @@ void VectorWorld::beam(const vec3& a, const vec3& b, const vec3& ca, const vec3&
     beams_.push_back({vec4(a, width < 0 ? -w : w), vec4(b, (float)layer), vec4(ca, hotA), vec4(cb, hotB)});
 }
 
-void VectorWorld::cell(const vec3& c, float size, int mask, int type, float in, float hot, float sx, float sy) {
-    cells_.push_back({vec4(c, size), vec4((float)mask, (float)type, in, hot), {sx, sy}});
+void VectorWorld::cell(const vec3& c, float size, int mask, int type, float drop, float in, float hot, float sx, float sy) {
+    cells_.push_back({vec4(c, size), vec4((float)mask, (float)type + 0.9f * drop, in, hot), {sx, sy}});
 }
 
 void VectorWorld::shape(const int q[4][2], const vec3& org, float size, int type, float in, float hot) {
@@ -203,7 +203,7 @@ void VectorWorld::shape(const int q[4][2], const vec3& org, float size, int type
         for (int j = 0; j < 4; j++)
             for (int d = 0; d < 8; d++)
                 if (q[j][0] == q[i][0] + NX[d] && q[j][1] == q[i][1] + NY[d]) m |= 1 << d;
-        cell(org + vec3((float)q[i][0], (float)-q[i][1], 0) * size, size, m, type, in, hot);
+        cell(org + vec3((float)q[i][0], (float)-q[i][1], 0) * size, size, m, type, dropLoose(), in, hot);
     }
 }
 
@@ -244,9 +244,9 @@ void VectorWorld::board(const Game& g) {
                 if (g.cell(nx, ny).type >= 0 && g.samePiece(x, y, nx, ny)) m |= 1 << d;
             }
             const float age = (1.f - c.flash) * Game::LOCK_FX_SECONDS;
-            const float hot = std::exp(-age / 0.13f) * (c.dropped ? 0.5f : 0.3f);
+            const float hot = std::exp(-age / 0.13f) * (c.dropped ? 0.5f : 0.3f) * (1.f - 0.8f * dropAt(x, y)); // (in the drop its color holds as it lands)
             const vec3 at = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(at, 1.f, m, c.type, 0.92f * gain * layout::shownLit(at.y), hot * gain);
+            cell(at, 1.f, m, c.type, dropAt(x, y), 0.92f * gain * layout::shownLit(at.y), hot * gain);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -254,7 +254,7 @@ void VectorWorld::board(const Game& g) {
         g.pieceCells(p, q);
         const int gy = g.ghostY();
         if (gy > p.y) shape(q, layout::cellPos(0, (float)(gy - p.y)), 1.f, p.type, 0.62f * gain, -1.f);
-        shape(q, layout::cellPos(0, g.pieceVisualY() - p.y), 1.f, p.type, 1.08f * gain, (0.05f + 0.25f * g.lockProgress() * g.lockProgress()) * gain);
+        shape(q, layout::cellPos(0, g.pieceVisualY() - p.y), 1.f, p.type, lerpf(1.08f, 0.92f, dropLoose()) * gain, (0.05f + 0.25f * g.lockProgress() * g.lockProgress()) * (1.f - dropLoose()) * gain);
     }
     auto preview = [&](int type, const vec3& at, float s, float in) {
         int q[4][2];
@@ -268,7 +268,7 @@ void VectorWorld::board(const Game& g) {
     };
     if (g.holdType() >= 0) preview(g.holdType(), layout::HOLD_CENTER, layout::previewScale(0), g.holdUsed() ? 0.35f : 0.95f);
     for (int i = 0; i < 3; i++)
-        if (g.next(i) >= 0) preview(g.next(i), layout::nextCenter(i), layout::previewScale(i), i == 0 ? 1.f : 0.8f);
+        if (g.next(i) >= 0) preview(g.next(i), layout::nextCenter(i), layout::previewScale(i), i == 0 ? 1.f : lerpf(0.8f, 1.f, dropLoose()));
     for (float s : {-1.f, 1.f}) {
         const vec3 c = ink * 0.32f, a(s * (layout::COL_X - 2.f), 8.85f, 0), b(s * (layout::COL_X + 2.f), 8.85f, 0), d(0, -0.2f, 0);
         beam(a, b, c, c, 1.f, 0, 0, 1);
@@ -285,11 +285,11 @@ void VectorWorld::onEvent(const GameEvent& ev, const Game&) {
             int m = 0;
             for (auto& o : ev.cells)
                 if (o.y == c.y && o.type == c.type && std::abs(o.x - c.x) == 1) m |= o.x > c.x ? 1 : 2;
-            folds_.push_back({layout::cellPos((float)c.x, (float)c.y), c.type, m, 0.f, std::fabs(c.x - 4.5f) * 0.012f}); // from the middle out
+            folds_.push_back({layout::cellPos((float)c.x, (float)c.y), c.type, m, 0.f, std::fabs(c.x - 4.5f) * 0.012f, dropAt(c.x, c.y)}); // from the middle out
         }
         if (ev.count >= 4) flashWell_ = 0.5f;
     } else if (ev.type == GameEvent::TopOut) {
-        for (auto& c : ev.cells) folds_.push_back({layout::cellPos((float)c.x, (float)c.y), c.type, 0, 0.f, (c.y - 2) * 0.035f});
+        for (auto& c : ev.cells) folds_.push_back({layout::cellPos((float)c.x, (float)c.y), c.type, 0, 0.f, (c.y - 2) * 0.035f, dropAt(c.x, c.y)});
         overT_ = 0.f;
     }
 }
@@ -297,10 +297,11 @@ void VectorWorld::onEvent(const GameEvent& ev, const Game&) {
 void VectorWorld::folds(float dt, bool draw) {
     for (auto& f : folds_) {
         f.t += dt * clearPace_;
+        f.drop = thrownAt(f.drop);
         const float u = saturate((f.t - f.delay) / 0.2f);
         if (u >= 1.f || !draw) continue;
         const float sy = std::max(0.07f, 1.f - 1.6f * u), sx = 1.f - smoothstepf(0.45f, 1.f, u);
-        cell(f.p, 1.f, f.mask, f.type, 1.f + 0.5f * u, 0.12f, std::max(0.05f, sx), sy);
+        cell(f.p, 1.f, f.mask, f.type, f.drop, 1.f + 0.5f * u, 0.12f, std::max(0.05f, sx), sy);
     }
     folds_.erase(std::remove_if(folds_.begin(), folds_.end(), [](const Fold& f) { return f.t > f.delay + 0.2f; }), folds_.end());
 }
@@ -452,6 +453,12 @@ void VectorWorld::render(const Frame& f, GLuint fbo) {
             c[i * 3] = v.x; c[i * 3 + 1] = v.y; c[i * 3 + 2] = v.z;
         }
         glUniform3fv(U(pCell_, "uCol"), 7, c);
+        for (int i = 0; i < 7; i++) {
+            const vec3 v = blockColor(pieceC_[i], i, 1.f); // (what the glass turns into this color)
+            const float at = std::min(0.88f, 0.68f / std::max(std::max(v.x, v.y), std::max(v.z, 0.1f))), l[3] = {v.x * at, v.y * at, v.z * at};
+            for (int k = 0; k < 3; k++) c[i * 3 + k] = -std::log(1.f - std::min(l[k], 0.7f));
+        }
+        glUniform3fv(U(pCell_, "uDrop"), 7, c);
         glBindVertexArray(cellVao_);
         glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
         glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellI), cells_.data(), GL_STREAM_DRAW);
