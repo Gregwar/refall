@@ -69,6 +69,7 @@ struct Ctx {
 
     // ---- The song, the palette.
     Palette pal{};
+    vec3 loose[7]; // the cubes out of the well: pal.cell, in the drop's colors as long as it lasts (World::inDrop)
     uint64_t seed = 0;
     Rng rng{5150};
 

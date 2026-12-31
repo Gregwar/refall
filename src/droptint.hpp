@@ -27,7 +27,7 @@ public:
     // on the dark, which spill a little out of their cells; SOFT: even steps, the light ones paler;
     // CALM: a matter too marked for one color (hot veins, cells of several tones): its limits alone kept; GOLD: a yellow whose dark
     // steps stay gold, not orange; SHINE: no tint, each block its own color, lit from within, a little of it around the stack.
-    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM, GOLD, SHINE } drawn = PLAIN; bool slides = false; int others = 0; vec3 other[4]; }; // (slides: a cleared row goes out of the well sideways; others: one of them or `a`, drawn for each drop)
+    struct Look { bool on = true; vec3 a{0.9f, 0.6f, 0.2f}, b{-1.f}; Way way = TINT; float seam = 0.72f; enum Drawn { PLAIN, GLOW, SOFT, CALM, GOLD, SHINE } drawn = PLAIN; bool slides = false; int others = 0; vec3 other[4]; bool sides = false; }; // (slides: a cleared row goes out of the well sideways; others: one of them or `a`, drawn for each drop; sides: HOLD and NEXT are seen from the side, on a panel of their own)
     // The one of a world's variant (its names, as the registry's); one with no line of its own: the hue of its rings (`ring`).
     static Look look(const char* world, const char* variant, const vec3& ring, bool lightWell);
 
@@ -87,5 +87,5 @@ private:
     int tw_ = 0, th_ = 0;
     void paint(int w, int h, const float* m, float alpha);
     void send(const std::vector<Vert>& v);
-    std::vector<Vert> own2_; // (the two small passes')
+    std::vector<Vert> own2_, sides_; // (the two small passes'; round HOLD's and NEXT's cells)
 };

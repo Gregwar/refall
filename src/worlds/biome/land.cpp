@@ -584,7 +584,7 @@ void LandRealm::breakCube(const vec3& p, int type, float power, float seeds, int
         q.size = ctx.rng.range(0.17f, 0.22f) * (q.hero ? 1.15f : 1.f);
         q.drag = 0.f;
         q.kind = P_SEED; q.type = type; q.real = true; q.seed = ctx.rng.uniform(); q.spin = ctx.rng.range(-9.f, 9.f);
-        q.col = ctx.pal.piece[type];
+        q.col = ctx.loose[type];
         parts_.push_back(q);
     }
 }

@@ -179,3 +179,9 @@
     {"ARCHITECT:TROPICS", {true, {1.00f, 0.70f, 0.11f}, {0.82f, 0.81f, 0.78f}, DropTint::POSTER, 0.72f, DropTint::Look::GOLD}}, // its cranes' hooks, light concrete
     {"ARCHITECT:PINEWOOD", {true, {0.92f, 0.38f, 0.22f}, {0.82f, 0.81f, 0.78f}, DropTint::POSTER}}, // its cranes, light concrete
     {"MEGACITY:NEON", {true, {1.00f, 0.36f, 0.75f}, {0.13f, 0.83f, 0.70f}, DropTint::POSTER, 0.60f}}, // its pink, its green
+    {"WATERCOLOR:STORM GREY", {true, {0.93f, 0.61f, 0.18f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GOLD}}, // a gold wash against its blue
+    {"VECTOR:LUNA", {true, {1.00f, 0.42f, 0.56f}, {0.31f, 0.88f, 0.48f}, DropTint::POSTER, 0.75f, DropTint::Look::GLOW}}, // the green and the pink of its rings
+    {"CRYSTAL CAVE:AMETHYST", {true, {1.00f, 0.49f, 0.82f}}},                       // the pink of its crystals
+    {"RISOGRAPH:TEAL & YELLOW", {true, {0.08f, 0.60f, 0.59f}, {0.96f, 0.78f, 0.12f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // its two inks
+    {"WATERCOLOR:PROVENCE LAVENDER", {true, {0.45f, 0.71f, 0.36f}, {0.75f, 0.64f, 0.96f}, DropTint::POSTER, 0.00f}}, // its fields' green, its lavender
+    {"VECTOR:PEACOCK", {true, {0.19f, 0.80f, 0.50f}, {0.95f, 0.36f, 0.93f}, DropTint::POSTER, 0.75f, DropTint::Look::GLOW}}, // its magenta, its green

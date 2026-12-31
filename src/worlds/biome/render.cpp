@@ -632,6 +632,7 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
         if (!palSet_) { c_.pal = target; palSet_ = true; }
         else lerpPalette(c_.pal, target, 1.f - std::exp(-dt * 1.0f));
     }
+    for (int i = 0; i < 7; i++) c_.loose[i] = inDrop(c_.pal.cell[i], i);
     // the section, from the HUD (a drop brings the storm)
     sectionKnown_ = false;
     for (const HudText& h : f.hud)

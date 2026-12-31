@@ -135,14 +135,16 @@ const char* KEY_VS = R"(#version 330 core
 layout(location = 0) in vec4 aPos;
 uniform mat3 uPlane;
 out vec2 vP;
+flat out float vShown; // (HOLD, NEXT: the sides their pieces show)
 void main() {
-    vP = aPos.xy;
+    vP = aPos.xy; vShown = aPos.z;
     vec3 q = uPlane * vec3(aPos.xy, 1.0);
     gl_Position = vec4(q.xy, 0.0, q.z);
 }
 )";
 const char* KEY_FS = R"(#version 330 core
 in vec2 vP;
+flat in float vShown;
 out vec4 frag;
 uniform sampler2D uPic, uOwn, uRamp;
 uniform float uAlpha, uIn, uStep[7];
@@ -178,11 +180,11 @@ void main() {
         // (what is of the tint's hue already, a block its world throws out in it, stays)
         vec3 th = t * t - dot(t * t, LUMA);
         k = mix(k, c, smoothstep(0.88, 0.96, dot(h, th) / max(size * length(th), 1e-5)));
-        k = mix(c, k, smoothstep(0.8, 0.93, like) * (abs(vP.x) > 5.0 ? smoothstep(0.35, 0.6, a) : smoothstep(0.05, 0.2, a))); // (outside, a pale scenery is no block)
+        k = mix(c, k, smoothstep(0.8, 0.93, like) * (abs(vP.x) > 5.0 && vShown < 0.5 ? smoothstep(0.35, 0.6, a) : smoothstep(0.05, 0.2, a))); // (outside, a pale scenery is no block)
     }
     k = mix(k, c, ground);
     float out_ = 1.0;
-    if (abs(vP.x) > 5.0) { // (a row sliding out: beside where it was)
+    if (abs(vP.x) > 5.0 && vShown < 0.5) { // (a row sliding out: beside where it was)
         out_ = 0.0;
         for (int i = 0; i < 4; i++) out_ = max(out_, uSlide[i].y * smoothstep(1.7, 1.1, abs(vP.y - uSlide[i].x)));
         out_ *= smoothstep(17.0, 13.0, abs(vP.x));
@@ -266,6 +268,7 @@ DropTint::Look DropTint::look(const char* world, const char* variant, const vec3
     const size_t n = std::strlen(world);
     const auto slides = [&](Look l) {
         for (const char* w : {"BRICKS", "RECYCLE", "ORIGAMI", "LANTERNS"}) l.slides = l.slides || std::strcmp(w, world) == 0;
+        for (const char* w : {"BIOME", "ARCHITECT", "VECTOR"}) l.sides = l.sides || std::strcmp(w, world) == 0;
         return l;
     };
     const Known* all = nullptr;
@@ -307,6 +310,7 @@ void DropTint::init() {
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     verts_.reserve(MAX_VERTS);
     own2_.reserve(MAX_VERTS);
+    sides_.reserve(16 * 6);
     keyProg_ = ugl::program(KEY_VS, KEY_FS, "drop tint, what is left");
     ownProg_ = ugl::program(OWN_VS, OWN_FS, "drop tint, own colors");
     const auto small = [](GLuint& t, int w, int h, GLint filter) {
@@ -369,7 +373,7 @@ void DropTint::resolve() {
     Look l = asked_;
     if (l.others && l.way != SCALE && pick_ % (l.others + 1)) l.a = asked_.other[pick_ % (l.others + 1) - 1];
     const auto same = [](const vec3& a, const vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-    if (made_ && l.on == look_.on && l.way == look_.way && l.drawn == look_.drawn && l.others == look_.others && l.slides == look_.slides && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
+    if (made_ && l.on == look_.on && l.way == look_.way && l.drawn == look_.drawn && l.others == look_.others && l.slides == look_.slides && l.sides == look_.sides && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
     made_ = true;
     look_ = l;
     for (int j = 0; j < ALONG; j++) {
@@ -571,6 +575,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
     spill_ = look_.drawn == Look::GLOW ? SPILL : 0.f;
     const auto offset = [&](int y) { return fit.rows ? std::round(game.rowOffset(y)) : game.rowOffset(y); };
     verts_.clear();
+    sides_.clear();
     const auto joined = [](const int (&c)[4][2], int i) {
         int j = 0;
         for (const auto& q : c) {
@@ -658,6 +663,14 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         for (int i = 0; i < 4; i++) {
             cells[i * 2] = mid.x + (c[i][0] - (x0 + x1) * 0.5f) * sc;
             cells[i * 2 + 1] = mid.y - (c[i][1] - (y0 + y1) * 0.5f) * sc;
+        }
+        for (int i = 0; i < 4 && look_.sides; i++) {
+            const float R = 0.5f * sc + 0.25f;
+            for (const vec2& p : {vec2{-R, -R}, vec2{R, -R}, vec2{R, R}, vec2{-R, -R}, vec2{R, R}, vec2{-R, R}}) {
+                Vert q{};
+                q.x = cells[i * 2] + p.x; q.y = cells[i * 2 + 1] + p.y; q.amount = 1.f;
+                sides_.push_back(q);
+            }
         }
         for (int i = 0; i < 4; i++) {
             const int j = joined(c, i);
@@ -795,6 +808,7 @@ void DropTint::keyed(int w, int h, const float* m, float alpha) {
         q.x = p.x; q.y = p.y;
         v.push_back(q);
     }
+    v.insert(v.end(), sides_.begin(), sides_.end());
     glViewport(0, 0, w, h);
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
