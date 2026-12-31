@@ -234,7 +234,7 @@ void PixelWorld::onEvent(const GameEvent& ev, const Game& g) {
     }
     case GameEvent::Clear: {
         lock_.active = false;
-        for (auto& c : ev.cells) dying_.push_back({c.x, c.y, c.type, 0.f, false, joins_[c.y][c.x]});
+        for (auto& c : ev.cells) dying_.push_back({c.x, c.y, c.type, 0.f, false, joins_[c.y][c.x], dropAt(c.x, c.y)});
         if (ev.count >= 4 || forcedQuad_ >= 0) {
             forcedQuad_ = -1;
             // A screen-wide pixel firework.
@@ -248,8 +248,9 @@ void PixelWorld::onEvent(const GameEvent& ev, const Game& g) {
                 r.vy = -rng_.range(230.f, 290.f);
                 r.top = rng_.range(14.f, (float)hz_ - 40.f);
                 r.delay = 0.05f + 0.09f * (float)((i * 3) % n) + rng_.range(0.f, 0.04f);
-                r.col = V.piece[rng_.irange(0, 6)];
-                r.col2 = ev.backToBack ? V.sun : V.piece[rng_.irange(0, 6)];
+                const auto any = [&] { const int t = rng_.irange(0, 6); return dropLoose() > 0.5f ? dropTone(t, 1) : V.piece[t]; };
+                r.col = any();
+                r.col2 = ev.backToBack ? V.sun : any();
                 r.big = i % 3 == 1;
                 rockets_.push_back(r);
             }
@@ -277,7 +278,7 @@ void PixelWorld::onEvent(const GameEvent& ev, const Game& g) {
             for (int j = 0; j < CELL; j++)
                 for (int i = 0; i < CELL; i++) {
                     uint8_t col;
-                    if (!blockPixel(i, j, CELL, c.type, joins_[c.y][c.x], 0, col)) continue; // (the blocks as they were drawn)
+                    if (!blockPixel(i, j, CELL, c.type, joins_[c.y][c.x], 0, dropAt(c.x, c.y), col)) continue; // (the blocks as they were drawn)
                     Grain gr{(float)(px0 + i), (float)(py0 + j), 0, 0, start + rng_.range(0.f, 0.8f) + (CELL - j) * 0.02f, col,
                              false, false, rng_.chance(0.09f)};
                     grains_.push_back(gr);
@@ -338,13 +339,14 @@ void PixelWorld::simulate(const Game& g, const MusicState& m, float dt, float wd
     for (size_t i = 0; i < dying_.size();) {
         Dying& d = dying_[i];
         d.age += wdt * clearPace_;
+        d.drop = thrownAt(d.drop);
         if (!d.burst && d.age >= 0.1f) {
             d.burst = true;
             const float cx = (float)(bx0_ + 5 * CELL), px0 = (float)(bx0_ + d.x * CELL), py0 = (float)(by0_ + (d.y - Game::HIDDEN) * CELL);
             for (int j = 0; j < CELL; j++)
                 for (int k = 0; k < CELL; k++) {
                     uint8_t col;
-                    if (!blockPixel(k, j, CELL, d.type, d.joins, 1, col)) continue;
+                    if (!blockPixel(k, j, CELL, d.type, d.joins, 1, d.drop, col)) continue;
                     if (!rng_.chance(0.3f)) continue; // (a soft crumble: a few of its pixels, not all of them)
                     const float x = px0 + k, y = py0 + j;
                     const float out = (x - cx) * rng_.range(0.4f, 0.9f);
@@ -416,24 +418,28 @@ void PixelWorld::simulate(const Game& g, const MusicState& m, float dt, float wd
 // ================================================================== drawing: the well
 
 // A block's pixel, in its color's ramp (blocks.hpp); lit, a tone or two up it.
-bool PixelWorld::blockPixel(int i, int j, int size, int type, uint8_t joins, int flash, uint8_t& c) const {
+bool PixelWorld::blockPixel(int i, int j, int size, int type, uint8_t joins, int flash, float drop, uint8_t& c) const {
     const Variant& V = VAR(variant_);
     const uint8_t dark = V.pieceDark[type], lit = V.pieceLit[type];
     Tone t = blockTone(size, joins, i, j);
     if (t == T_NONE) return false;
+    if (drop > 0.f && t >= T_DARK && dith(drop, i, j)) { // (its other color comes on pixel after pixel, as all dissolves here)
+        c = dropTone(type, std::min(t - T_DARK + flash, 3));
+        return true;
+    }
     if (t == T_DARK && dark == V.well) t = T_BASE; // (its dark is the well's own: the top would look eaten)
     const uint8_t ramp[6] = {V.ink, V.ink, dark, V.piece[type], lit, pal_.lighter[lit]};
     c = ramp[std::min(t + flash, (int)T_SHINE)];
     return true;
 }
 
-void PixelWorld::drawBlock(int px, int py, int type, uint8_t joins, int size, int flash, uint8_t kind, bool aboveWell) {
+void PixelWorld::drawBlock(int px, int py, int type, uint8_t joins, int size, int flash, uint8_t kind, float drop, bool aboveWell) {
     for (int j = 0; j < size; j++)
         for (int i = 0; i < size; i++) {
             const int X = px + i, Y = py + j;
             if (Y < by0_ - 1 && kind == K_STACK && !aboveWell && ((X + Y) & 1)) continue; // above the well: one pixel in two (not the falling piece)
             uint8_t c;
-            if (blockPixel(i, j, size, type, joins, flash, c)) cv_.set(X, Y, c, kind);
+            if (blockPixel(i, j, size, type, joins, flash, drop, c)) cv_.set(X, Y, c, kind);
         }
 }
 
@@ -546,7 +552,7 @@ void PixelWorld::drawStack(const Game& g) {
                 if (c.type < 0 || inLock(x, y)) continue;
                 const float age = (1.f - c.flash) * Game::LOCK_FX_SECONDS;
                 const int fl = c.flash > 0 ? (age < 0.05f ? 2 : age < 0.1f ? 1 : 0) : 0;
-                drawBlock(bx0_ + x * CELL, by0_ + iround((y - Game::HIDDEN - g.rowOffset(y)) * CELL), c.type, joins_[y][x], CELL, fl, K_STACK);
+                drawBlock(bx0_ + x * CELL, by0_ + iround((y - Game::HIDDEN - g.rowOffset(y)) * CELL), c.type, joins_[y][x], CELL, fl, K_STACK, dropAt(x, y));
             }
     }
     // The landed piece's one-frame squash: a pixel shorter and wider, anchored on its bottom.
@@ -566,7 +572,7 @@ void PixelWorld::drawStack(const Game& g) {
         std::swap(cv_, tmp);
         bx0_ = -minX * CELL;
         by0_ = -(minY - Game::HIDDEN) * CELL;
-        for (auto& c : lock_.cells) drawBlock(bx0_ + c[0] * CELL, by0_ + (c[1] - Game::HIDDEN) * CELL, lock_.type, joinsOf(lock_.cells, 4, c[0], c[1]), CELL, 0, K_STACK);
+        for (auto& c : lock_.cells) drawBlock(bx0_ + c[0] * CELL, by0_ + (c[1] - Game::HIDDEN) * CELL, lock_.type, joinsOf(lock_.cells, 4, c[0], c[1]), CELL, 0, K_STACK, dropLoose());
         std::swap(cv_, tmp);
         bx0_ = saveBx;
         by0_ = saveBy;
@@ -591,7 +597,7 @@ void PixelWorld::drawStack(const Game& g) {
     // Cleared cells: lit, then they crumble (simulate()).
     for (const Dying& d : dying_) {
         if (d.burst) continue;
-        drawBlock(bx0_ + d.x * CELL, by0_ + (d.y - Game::HIDDEN) * CELL, d.type, d.joins, CELL, 1, K_STACK); // (lit, not a white flash)
+        drawBlock(bx0_ + d.x * CELL, by0_ + (d.y - Game::HIDDEN) * CELL, d.type, d.joins, CELL, 1, K_STACK, d.drop); // (lit, not a white flash)
     }
     // Game over grains and the sand pile.
     if (crumbleT_ >= 0) {
@@ -613,7 +619,7 @@ void PixelWorld::drawStack(const Game& g) {
     if (gp.y > p.y) {
         int gc[4][2];
         g.pieceCells(gp, gc);
-        const uint8_t col = V.pieceLit[p.type];
+        const uint8_t col = dropLoose() > 0.5f ? dropTone(p.type, 2) : V.pieceLit[p.type];
         int minX = 99, maxX = -1, minY = 99, maxY = -1;
         for (auto& c : gc) {
             minX = std::min(minX, c[0]); maxX = std::max(maxX, c[0]);
@@ -651,7 +657,7 @@ void PixelWorld::drawStack(const Game& g) {
         drawOutline(bx0_ + iround((c[0] + dx) * CELL), by0_ + iround((c[1] - Game::HIDDEN + dy) * CELL), joinsOf(cells, 4, c[0], c[1]), CELL, K_STACK, true);
     for (int i = 0; i < 4; i++) {
         // (whole from the moment it appears: its top row may stand above the well)
-        drawBlock(bx0_ + iround((cells[i][0] + dx) * CELL), by0_ + iround((cells[i][1] - Game::HIDDEN + dy) * CELL), p.type, joinsOf(cells, 4, cells[i][0], cells[i][1]), CELL, 0, K_STACK, true);
+        drawBlock(bx0_ + iround((cells[i][0] + dx) * CELL), by0_ + iround((cells[i][1] - Game::HIDDEN + dy) * CELL), p.type, joinsOf(cells, 4, cells[i][0], cells[i][1]), CELL, 0, K_STACK, dropLoose(), true);
     }
 }
 
@@ -860,7 +866,7 @@ void PixelWorld::drawSide(const Game& g, const std::vector<HudItem>& items, int 
             drawOutline(x0 + (c[0] - minx) * size, y0 + (c[1] - miny) * size, joinsOf(cells, 4, c[0], c[1]), size, K_HUD);
         for (auto& c : cells) {
             const int px = x0 + (c[0] - minx) * size, py = y0 + (c[1] - miny) * size;
-            drawBlock(px, py, type, joinsOf(cells, 4, c[0], c[1]), size, 0, K_HUD);
+            drawBlock(px, py, type, joinsOf(cells, 4, c[0], c[1]), size, 0, K_HUD, dropLoose());
             if (used)
                 for (int j = 0; j < size; j++)
                     for (int i = 0; i < size; i++)
@@ -1031,6 +1037,7 @@ void PixelWorld::render(const Frame& f, GLuint fbo) {
     worldT_ += wdt;
     const int beat = (int)std::floor(m.beat);
     lastBeat_ = beat;
+    if (dropBlocks_ && dropBlocks_->loose > 0.f) setDropColors(pal_, VAR(variant_), dropBlocks_->color);
     if (!f.paused) simulate(g, m, dt, wdt);
 
     // The world's state for this frame.
