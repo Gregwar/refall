@@ -393,13 +393,14 @@ vec3 DocksWorld::paintColor(int type, float ps, float k) const {
     static const unsigned REAL[7] = {0x3d8fb4, 0xd2a12e, 0x80508e, 0x4e8a4c, 0xae3a2e, 0x34508e, 0xcc6a2a};
     static const unsigned BOLD[7] = {0x2aa8de, 0xffc61e, 0xeeeeea, 0x20a048, 0xd2301c, 0x1c48a8, 0xff7400};
     static const unsigned FADED[7] = {0x6aa0b4, 0xd2b060, 0x9a7a9e, 0x7a9a6a, 0xb0604c, 0x5a6a94, 0xcc8a52};
-    static const unsigned NIGHT[7] = {0x70b8d8, 0xeccb6e, 0xae8cc8, 0x7cbf88, 0xe08478, 0x7f90d6, 0xeea070};
+    static const unsigned NIGHT[7] = {0x74d4f6, 0xffd862, 0xc89aee, 0x84dc90, 0xff8a7c, 0x8ea6ff, 0xffaa66};
     const unsigned* t = blockStyle_ == 3 ? BOLD : blockStyle_ == 4 ? FADED : blockStyle_ == 5 ? NIGHT : REAL;
     vec3 c = lin(t[type]);
     if (blockStyle_ == 3) return blockColor(c, type, k);
     // the weathered paint: a little lighter or darker, a little warmer or cooler
     const float v = 0.86f + 0.24f * ps, w = (hashf((uint64_t)(ps * 1e6f) + 7) - 0.5f) * 0.12f;
-    return dropPaint(vec3(c.x * (1.f + w), c.y, c.z * (1.f - w)) * v, type, k);
+    const float lit = blockStyle_ == 5 ? 2.5f : 1.f; // (the work lights on them: they must stand out from the dark hull)
+    return dropPaint(vec3(c.x * (1.f + w), c.y, c.z * (1.f - w)) * v * lit, type, k);
 }
 
 // The pieces of the stack, when the board was set without a lock (a test fill, a restart): cells of a type grouped by

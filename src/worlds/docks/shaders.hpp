@@ -635,11 +635,11 @@ R"(                vec2 ho = (cc - vec2(0.05, 0.048)) / vec2(0.03, 0.02);
                 bend.x = 0.8 * cg.y * rib * (1.0 - frame);
                 alb = mix(alb, vec3(0.6), 0.2);         // pastel: a little white in the paint
                 alb *= mix(1.0, 0.72 + 0.28 * cg.x, rib * (1.0 - frame));
-                alb = mix(alb, base * 0.55, frame);
+                alb = mix(alb, base * 0.68, frame);
                 // ambient occlusion toward the piece's outline (deep gaps), a seam between its containers
-                float ao = mix(0.12, 1.0, smoothstep(0.0, 0.2, od));
+                float ao = mix(0.12, 1.0, smoothstep(0.0, 0.14, od));
                 alb *= ao;
-                alb *= 1.0 - 0.75 * (1.0 - smoothstep(0.0, 0.014 + pw, ce));
+                alb *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.014 + pw, ce));
                 // the sodium light: on the flanks of the ribs facing it (brighter up the stack, toward the lamps), the
                 // header's lip, the posts' edges; and a highlight sweeping along the stack
                 vec3 W = vP;
