@@ -30,6 +30,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
     // Instances (public for the geometry helpers in port.cpp).
@@ -69,7 +70,9 @@ private:
     void syncIds(const Game& g);
     float pieceSeed(int serial) const;
     float cellSeed(int serial, int rx, int ry) const;
-    vec3 blockColor(int type, float pseed) const;
+    // (the drop's paint, bright in the port's low light)
+    vec3 dropPaint(const vec3& own, int type, float k) const { return k > 0.f ? blockColor(own * (1.f / 1.75f), type, k) * 1.75f : own; }
+    vec3 paintColor(int type, float pseed, float k = 0.f) const; // (k: how far it has changed for the drop's color)
 
     // ---- The crane holding the falling piece: a lifting beam over the piece, its extents eased.
     struct Spreader {
@@ -90,6 +93,7 @@ private:
         float t = 0, dur = 4.f, delay = 0, seed = 0;
         int kind = 0;          // 0 a cleared row's container, 1 game over (lifted out of frame)
         float sizeK = 1.f;     // 1 a cell's cube .. its slot's box once landed
+        float drop = 0.f;      // how much of the drop's color it has (World::thrownAt)
     };
     std::vector<Flight> flights_;
 
@@ -102,6 +106,7 @@ private:
         vec3 hull{0.1f}, band{1.f};
         std::vector<signed char> slot; // per cargo slot: -1 free, else a color index (0..6 pieces, 7.. neutral)
         std::vector<float> landT;      // seconds since the slot's container landed
+        std::vector<float> drop;       // how much of the drop's color it came with
         std::vector<int> order;        // free slots in the order they fill
         int reserved = 0;
         float wake = 0.f;
@@ -149,8 +154,8 @@ private:
     void buildBoard(const Game& g);
     void buildSpreader(const Game& g, float dt);
     void buildMoving(float t);
-    vec3 pieceColor(int type) const;
-    vec3 cargoColor(int idx) const;
+    vec3 pieceColor(int type, float k = 0.f) const;
+    vec3 cargoColor(int idx, float drop = 0.f) const;
 
     std::vector<Box> static_, boxes_, cells_;
     std::vector<Sprite> sprites_;
@@ -212,7 +217,7 @@ private:
     bool slowOn_ = false;
     float slow_ = 0.f;
     float overT_ = -1.f;
-    struct OverCell { signed char type = -1; unsigned char links = 0; float seed = 0, ps = 0, at = 0; };
+    struct OverCell { signed char type = -1; unsigned char links = 0; float seed = 0, ps = 0, at = 0, drop = 0; };
     OverCell over_[22][10]; // game over's stack, each container in the well until its row is lifted (at: overT_)
     bool bare_ = false; // this frame is the world alone (a break): the port, no stack, no beam, no shade
     float dimT_ = 0.f;

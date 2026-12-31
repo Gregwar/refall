@@ -10,6 +10,8 @@
 // FINAL_FS the frame.
 #include <string>
 
+#include "dropturn.hpp"
+
 #include "ugl.hpp"
 
 namespace docks_shaders {
@@ -327,7 +329,7 @@ vec2 corrug(float x) {
     float f = fract(x);
     return vec2(smoothstep(0.0, 0.2, f) - smoothstep(0.5, 0.7, f), f < 0.2 ? 1.0 : f < 0.5 ? 0.0 : f < 0.7 ? -1.0 : 0.0);
 }
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
 #ifdef CLIPPED
     if (vP.y < uClipY) discard;
 #endif
@@ -413,10 +415,10 @@ void main() {
         alb = saturateC(alb, mix(uSat, 1.0, stack));
     } else if (mat == 10) {
         // the well's containers in an alternative look (uBlock 1..5): vMat.y packs the cell's links to its piece (L R U
-        // D UL UR DL DR) and its place in its row of the piece, vMat.z the piece's seed, vMat.w the cell's size
+        // D UL UR DL DR) and its place in its row of the piece, vMat.z the piece's seed (+ 256 times its turning, dropturn.hpp), vMat.w the cell's size
         int m = int(vMat.y + 0.5);
         int mask = m & 255, runI = (m >> 8) & 3, runN = max((m >> 10) & 7, 1);
-        float S = max(vMat.w, 1e-3), ps = vMat.z;
+        float S = max(vMat.w, 1e-3), ps = fract(vMat.z);
         float g = uCellGap;
         bool jL = (mask & 1) != 0, jR = (mask & 2) != 0, jU = (mask & 4) != 0, jD = (mask & 8) != 0;
         bool jUL = (mask & 16) != 0, jUR = (mask & 32) != 0, jDL = (mask & 64) != 0, jDR = (mask & 128) != 0;
@@ -437,6 +439,8 @@ void main() {
         float cl = c.x + 0.5 - gA.x, cr = 0.5 - gB.x - c.x, cb = c.y + 0.5 - gA.y, ct = 0.5 - gB.y - c.y;
         float ce = min(min(cl, cr), min(cb, ct));
         float rib = 1.0 - smoothstep(0.04, 0.08, pw);    // the fine detail fades out when small (the previews)
+        // (the drop: another paint sprayed over it, from its left end to its right one)
+        if (vMat.z >= 1.0) alb = turned(alb, -floor(vMat.z) / 256.0, clamp(c.x + 0.5 + 0.3 * (vnoise(c * 9.0 + ps * 40.0) - 0.5), 0.0, 1.0), 0.25);
         vec3 base = alb;
         float lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
         spec = 0.2;
