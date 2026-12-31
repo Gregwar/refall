@@ -998,9 +998,12 @@ void PixelWorld::compose(const Frame& f) {
             const uint8_t* rgb = night ? P.night[idx] : P.day[idx];
             uint8_t out[3] = {rgb[0], rgb[1], rgb[2]};
             if (k == K_WELL) { // (the palette's dark lifted toward its dots' tone, and the dots as much: the outlines stand out)
-                const uint8_t dot = VAR(prev && prevVariant_ >= 0 ? prevVariant_ : variant_).wellDot;
+                const Variant& of = VAR(prev && prevVariant_ >= 0 ? prevVariant_ : variant_);
+                const uint8_t dot = of.wellDot;
                 const uint8_t* lit = (night ? P.night : P.day)[dot];
                 for (int c = 0; c < 3; c++) out[c] = (uint8_t)(idx == dot ? out[c] + (255 - out[c]) / 10 : out[c] + (std::max(lit[c], out[c]) - out[c]) * 13 / 20);
+                if (of.wellLight > 1.f)
+                    for (int c = 0; c < 3; c++) out[c] = (uint8_t)std::min(255.f, out[c] * of.wellLight);
             }
             if (night && k == K_SKY && hash01(x, y, 991) < 0.012f * (1.f - (float)y / std::max(1, hz_))) {
                 const bool tw = (hash2(x, y, (uint32_t)(worldT_ * 3)) & 7) != 0;

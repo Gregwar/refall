@@ -30,6 +30,7 @@ struct Variant {
     bool water;              // a lake / sea below the horizon
     float hue;               // circle-of-fifths hue it suits (0..1, see SongLook::hue)
     float mood;              // -1 night / minor .. +1 bright / major
+    float wellLight = 1.f;   // the well's inside, so much lighter than its tones
 };
 
 extern const Variant VARIANTS[];
