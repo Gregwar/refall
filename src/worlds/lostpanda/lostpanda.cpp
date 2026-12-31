@@ -496,6 +496,9 @@ void LostPandaWorld::onEvent(const GameEvent& ev, const Game& game) {
                 m.life = rng_.range(0.5f, 0.8f);
                 m.size = rng_.range(0.12f, 0.2f);
                 m.col = lerp(lin(vd.piece[std::clamp(c.type, 0, 6)]), vec3(0.8f), 0.5f);
+                m.type = std::clamp(c.type, 0, 6);
+                m.own = 0.5f;
+                m.drop = dropAt(c.x, c.y);
                 m.alpha = 0.3f;
                 motes_.push_back(m);
             }
@@ -509,7 +512,7 @@ void LostPandaWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& cl : ev.cells) {
             if (cl.y < 0) continue;
             const vec3 p = layout::cellPos((float)cl.x, (float)cl.y);
-            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), 0.f, cl.y < Game::H && cl.x >= 0 && cl.x < Game::W ? seeds_[cl.y][cl.x] : 0.f});
+            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), 0.f, cl.y < Game::H && cl.x >= 0 && cl.x < Game::W ? seeds_[cl.y][cl.x] : 0.f, dropAt(cl.x, cl.y)});
             if (cl.y >= 0 && cl.y < Game::H) rows[cl.y] = true;
         }
         {   // the blocks' seeds follow their rows down
@@ -770,7 +773,7 @@ float LostPandaWorld::rideS() const { return T_RIDE_S * std::min(1.f, 1.f / pace
 
 void LostPandaWorld::buildBoard(const Game& g) {
     const VariantDef& vd = VARIANTS[wrapV(variant_)];
-    auto tintOf = [&](int t) { return lin(vd.piece[std::clamp(t, 0, 6)]); };
+    auto tintOf = [&](int t, float drop) { return blockColor(lin(vd.piece[std::clamp(t, 0, 6)]), t, drop); }; // (drop: how far it is to the drop's color)
     const float darken = 1.f - 0.45f * smoothstepf(0.f, 1.f, over_);
     // a piece's block's neighbours among its own four
     auto pieceMask = [](const int (&cs)[4][2], int i) {
@@ -812,9 +815,9 @@ void LostPandaWorld::buildBoard(const Game& g) {
                        ((g.cell(xx, yy).type >= 0 && g.rowOffset(yy) == g.rowOffset(y)) || (pieceAt(xx, yy) && g.rowOffset(y) == 0.f));
             };
             const int nb = (at(x, y - 1) ? 1 : 0) | (at(x, y + 1) ? 2 : 0) | (at(x - 1, y) ? 4 : 0) | (at(x + 1, y) ? 8 : 0);
-            cell(p.x, p.y, 0.5f, tintOf(c.type) * darken, layout::shown(p.y), 0, 0.f, 0.f, sd, nb);
+            cell(p.x, p.y, 0.5f, tintOf(c.type, dropAt(x, y)) * darken, layout::shown(p.y), 0, 0.f, 0.f, sd, nb);
         }
-    for (const Fading& f : fading_) cell(f.x, f.y, 0.5f, tintOf(f.type), 1.f, 0, saturate(f.t / CLEAR_T), 0.f, f.seed);
+    for (Fading& f : fading_) cell(f.x, f.y, 0.5f, tintOf(f.type, f.drop = thrownAt(f.drop)), 1.f, 0, saturate(f.t / CLEAR_T), 0.f, f.seed);
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         int cells[4][2];
@@ -827,7 +830,7 @@ void LostPandaWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, tintOf(p.type), 0.6f, 1, 0.f);
+                cell(w.x, w.y, 0.5f, tintOf(p.type, dropLoose()), 0.6f, 1, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
@@ -843,7 +846,7 @@ void LostPandaWorld::buildBoard(const Game& g) {
                 nb |= (stack(c[0], c[1] - 1) ? 1 : 0) | (stack(c[0], c[1] + 1) ? 2 : 0) | (stack(c[0] - 1, c[1]) ? 4 : 0) |
                       (stack(c[0] + 1, c[1]) ? 8 : 0);
             }
-            cell(w.x, w.y, 0.5f, tintOf(p.type), 1.f, 0, 0.f, 0.f, pieceSeeds_[i], nb);
+            cell(w.x, w.y, 0.5f, tintOf(p.type, dropLoose()), 1.f, 0, 0.f, 0.f, pieceSeeds_[i], nb);
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -859,7 +862,7 @@ void LostPandaWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             const auto& c = cells[i];
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, tintOf(type), alpha, 0, 0.f, 0.f, 0.1f + 0.11f * type + 0.2f * i, pieceMask(cells, i));
+            cell(px, py, 0.5f * sc, tintOf(type, dropLoose()), alpha, 0, 0.f, 0.f, 0.1f + 0.11f * type + 0.2f * i, pieceMask(cells, i));
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -1389,6 +1392,7 @@ void LostPandaWorld::render(const Frame& f, GLuint fbo) {
     for (Light& l : lights_) l.age += wdt * (1.f - 0.4f * slow_) + dt * 0.4f * slow_;
     lights_.erase(std::remove_if(lights_.begin(), lights_.end(), [](const Light& l) { return l.age >= l.life; }), lights_.end());
     for (Mote& m : motes_) {
+        m.drop = thrownAt(m.drop);
         m.age += dt;
         m.p = vec2{m.p.x + m.v.x * dt, m.p.y + m.v.y * dt};
         m.v = vec2{m.v.x * std::exp(-2.5f * dt), m.v.y * std::exp(-2.5f * dt)};
@@ -1469,7 +1473,8 @@ void LostPandaWorld::render(const Frame& f, GLuint fbo) {
         for (const Mote& m : motes_) {
             const float t = m.age / m.life;
             const float a = smoothstepf(0.f, 0.1f, t) * (1.f - smoothstepf(0.5f, 1.f, t)) * m.alpha;
-            sprite(sprites_, m.p, m.size * (1.f + t), m.col, a, 0);
+            const vec3 own = lin(VARIANTS[wrapV(variant_)].piece[m.type]);
+            sprite(sprites_, m.p, m.size * (1.f + t), m.col + (blockColor(own, m.type, m.drop) - own) * m.own, a, 0);
         }
     }
     cells_.clear();

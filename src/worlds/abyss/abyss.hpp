@@ -24,6 +24,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -49,6 +50,8 @@ private:
 
     // ---- Scene parts.
     void simulate(float dt, float wdt);
+    // (drop: how far it is to the drop's color, more light in it than in the others)
+    vec3 jelly(int type, float drop) const { return blockColor(pal_.piece[type], type, drop) * (1.f + 0.4f * drop); }
     void buildBoard(const Game& game);
     void buildFx();
     void drawTiles(const std::vector<Tile>& v);
@@ -96,14 +99,14 @@ private:
     float flashS_ = 0.f; // flash_ as shown (eased in)
 
     // ---- Effects.
-    struct Spark { float x, y, vx, vy, t, life, delay, size; vec3 col; float twinkle; int kind; };
+    struct Spark { float x, y, vx, vy, t, life, delay, size; vec3 col; float twinkle; int kind; int type = -1; float drop = 0.f; }; // (type: a block's, 0.8 of its color in col; drop: World::thrownAt)
     std::vector<Spark> sparks_;
-    struct Dying { float x, y, t, delay, out, vx, vy; int type, mask; bool sink; };
+    struct Dying { float x, y, t, delay, out, vx, vy; int type, mask; bool sink; float drop = 0.f; };
     std::vector<Dying> dying_;
     // a cleared cell's jelly (type >= 0) or a tiny trailing bubble (type -1) rising in a bubble to the top, where it pops
     // ox, oy: a drawing offset left by a merge, eased back to zero; rd: the drawn radius, easing to r (a merge
     // never makes a bubble jump or pop)
-    struct Bubble { float x, y, vx, vy, t, delay, r, seed, buoy; int type; float ox = 0.f, oy = 0.f, rd = 0.f; };
+    struct Bubble { float x, y, vx, vy, t, delay, r, seed, buoy; int type; float ox = 0.f, oy = 0.f, rd = 0.f, drop = 0.f; };
     std::vector<Bubble> bubbles_;
     float quadT_ = 99.f;
 

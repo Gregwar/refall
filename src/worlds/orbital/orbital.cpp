@@ -625,7 +625,7 @@ void OrbitalWorld::onEvent(const GameEvent& ev, const Game& game) {
                     if (ids_[ny][nx] == id) msk |= 1 << i;
                 }
             }
-            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), msk, 0.f, seedOf(id)});
+            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), msk, 0.f, seedOf(id), dropAt(cl.x, cl.y)});
             if ((int)motes_.size() < MAX_MOTES) {
                 Mote mt;
                 mt.kind = 1;
@@ -671,7 +671,7 @@ void OrbitalWorld::onEvent(const GameEvent& ev, const Game& game) {
                 if (id && ids_[ny][nx] == id) msk |= 1 << i;
             }
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), msk, (float)c.y, seedOf(id)});
+            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), msk, (float)c.y, seedOf(id), dropAt(c.x, c.y)});
         }
         break;
     }
@@ -683,11 +683,11 @@ void OrbitalWorld::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void OrbitalWorld::cell(float x, float y, float half, int mask, int type, float seed, float alpha, int mode, float erase, float glow) {
+void OrbitalWorld::cell(float x, float y, float half, int mask, int type, float seed, float lit, float alpha, int mode, float erase, float glow) {
     if (alpha <= 0.003f) return;
-    const vec3 tint = pal_.piece[std::clamp(type, 0, 6)];
+    const vec3 tint = blockColor(pal_.piece[std::clamp(type, 0, 6)], type, lit);
     cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)mode, erase, glow, 0.f},
-                      {seed, (float)std::clamp(type, 0, 6), 0.f, 0.f}});
+                      {seed, (float)std::clamp(type, 0, 6), lit, 0.f}});
 }
 
 void OrbitalWorld::buildBoard(const Game& g) {
@@ -699,6 +699,16 @@ void OrbitalWorld::buildBoard(const Game& g) {
         return m;
     };
     const float glow = 0.25f * wp_ + 0.35f * drop_->s;
+    // the drop: a little light round the stack and the piece, under them
+    const auto full = [&](int x, int y) { return x >= 0 && x < Game::W && y >= 0 && y < Game::H && g.cell(x, y).type >= 0; };
+    for (int y = 0; y < Game::H; y++)
+        for (int x = 0; x < Game::W; x++) {
+            if (!full(x, y) || dropAt(x, y) <= 0.f) continue;
+            const int m = (full(x - 1, y) ? 1 : 0) | (full(x + 1, y) ? 2 : 0) | (full(x, y + 1) ? 4 : 0) | (full(x, y - 1) ? 8 : 0);
+            if (m == 15) continue;
+            const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
+            cell(p.x, p.y, 0.5f, m, g.cell(x, y).type, 0.f, dropAt(x, y), layout::shownLit(p.y), 2, 0.f, 0.f);
+        }
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
@@ -711,17 +721,17 @@ void OrbitalWorld::buildBoard(const Game& g) {
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, seedOf(ids_[y][x]), layout::shownLit(p.y), 0, 0.f, glow);
+            cell(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, seedOf(ids_[y][x]), dropAt(x, y), layout::shownLit(p.y), 0, 0.f, glow);
         }
     // game over: the stack's light drains from the top down
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float rowFrac = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
             const float k = smoothstepf(rowFrac * 0.6f, rowFrac * 0.6f + 0.3f, over_);
-            cell(o.x, o.y, 0.5f, o.mask, o.type, o.seed, (1.f - 0.5f * smoothstepf(0.7f, 1.f, over_)) * layout::shownLit(o.y), 0, 0.f, 0.f);
+            cell(o.x, o.y, 0.5f, o.mask, o.type, o.seed, o.drop, (1.f - 0.5f * smoothstepf(0.7f, 1.f, over_)) * layout::shownLit(o.y), 0, 0.f, 0.f);
             cells_.back().c[3] = k;
         }
-    for (const Fading& fd : fading_) cell(fd.x, fd.y, 0.5f, fd.mask, fd.type, fd.seed, 1.f, 0, saturate(fd.t / CLEAR_T), 1.f);
+    for (Fading& fd : fading_) cell(fd.x, fd.y, 0.5f, fd.mask, fd.type, fd.seed, fd.drop = thrownAt(fd.drop), 1.f, 0, saturate(fd.t / CLEAR_T), 1.f);
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         int cells[4][2];
@@ -744,14 +754,14 @@ void OrbitalWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), p.type, seedOf(nextId_), 0.6f, 1, 0.f, 0.f);
+                cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), p.type, seedOf(nextId_), dropLoose(), 0.6f, 1, 0.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, seedOf(nextId_), 1.f, 0, 0.f, glow + 0.15f);
+            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, seedOf(nextId_), dropLoose(), 1.f, 0, 0.f, glow + 0.15f);
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha, float seed) {
@@ -771,7 +781,7 @@ void OrbitalWorld::buildBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), type, seed, alpha, 0, 0.f, 0.f);
+            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), type, seed, dropLoose(), alpha, 0, 0.f, 0.f);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f,

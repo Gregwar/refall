@@ -471,6 +471,9 @@ void TidePoolWorld::onEvent(const GameEvent& ev, const Game& game) {
                 m.life = rng_.range(0.6f, 1.0f);
                 m.size = rng_.range(0.12f, 0.2f);
                 m.col = lerp(pal_.sand, pal_.piece[std::clamp(c.type, 0, 6)], 0.4f);
+                m.type = std::clamp(c.type, 0, 6);
+                m.own = 0.4f;
+                m.drop = dropAt(c.x, c.y);
                 m.alpha = 0.35f;
                 m.kind = 0;
                 m.seed = rng_.uniform();
@@ -497,7 +500,7 @@ void TidePoolWorld::onEvent(const GameEvent& ev, const Game& game) {
                     if (ids_[ny][nx] == id) m |= 1 << i;
                 }
             }
-            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), m, 0.f});
+            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), m, 0.f, dropAt(cl.x, cl.y)});
             // the glass melts into a few bubbles that rise and are gone
             const int nb = lines >= 4 ? 3 : 2;
             for (int i = 0; i < nb && (int)motes_.size() < MAX_MOTES; i++) {
@@ -509,6 +512,9 @@ void TidePoolWorld::onEvent(const GameEvent& ev, const Game& game) {
                 b.age = -rng_.range(0.f, 0.15f);
                 b.size = rng_.range(0.09f, 0.2f) * (lines >= 4 ? 1.2f : 1.f);
                 b.col = lerp(pal_.piece[std::clamp(cl.type, 0, 6)], vec3(1.f), 0.5f);
+                b.type = std::clamp(cl.type, 0, 6);
+                b.own = 0.5f;
+                b.drop = dropAt(cl.x, cl.y);
                 b.alpha = 0.9f;
                 b.seed = rng_.uniform();
                 motes_.push_back(b);
@@ -548,7 +554,7 @@ void TidePoolWorld::onEvent(const GameEvent& ev, const Game& game) {
                 if (id && ids_[ny][nx] == id) m |= 1 << i;
             }
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, (float)c.y});
+            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, (float)c.y, dropAt(c.x, c.y)});
         }
         break;
     }
@@ -566,7 +572,8 @@ void TidePoolWorld::cell(float x, float y, float half, int mask, const vec3& tin
 }
 
 void TidePoolWorld::buildBoard(const Game& g) {
-    auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
+    // (drop: how far it is to the drop's color; its silver a little over white, the glass's own shade taken off it)
+    auto tintOf = [&](int t, float drop) { return blockColor(pal_.piece[std::clamp(t, 0, 6)], t, drop) * (1.f + 0.3f * drop); };
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -588,17 +595,17 @@ void TidePoolWorld::buildBoard(const Game& g) {
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), layout::shown(p.y), 0, 0.f);
+            cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type, dropAt(x, y)), layout::shown(p.y), 0, 0.f);
         }
     // game over: the pebbles dull from the top down, left to dry
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float rowFrac = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
             const float k = smoothstepf(rowFrac * 0.6f, rowFrac * 0.6f + 0.3f, over_);
-            cell(o.x, o.y, 0.5f, o.mask, tintOf(o.type), (1.f - 0.5f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f);
+            cell(o.x, o.y, 0.5f, o.mask, tintOf(o.type, o.drop), (1.f - 0.5f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f);
             cells_.back().c[3] = k;
         }
-    for (const Fading& f : fading_) cell(f.x, f.y, 0.5f, f.mask, tintOf(f.type), 1.f, 0, saturate(f.t / CLEAR_T));
+    for (Fading& f : fading_) cell(f.x, f.y, 0.5f, f.mask, tintOf(f.type, f.drop = thrownAt(f.drop)), 1.f, 0, saturate(f.t / CLEAR_T));
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         int cells[4][2];
@@ -621,14 +628,14 @@ void TidePoolWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tintOf(p.type), 0.5f, 1, 0.f);
+                cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tintOf(p.type, dropLoose()), 0.5f, 1, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tintOf(p.type), 1.f, 0, 0.f);
+            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tintOf(p.type, dropLoose()), 1.f, 0, 0.f);
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -648,7 +655,7 @@ void TidePoolWorld::buildBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tintOf(type), alpha, 0, 0.f);
+            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tintOf(type, dropLoose()), alpha, 0, 0.f);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -905,6 +912,7 @@ void TidePoolWorld::render(const Frame& f, GLuint fbo) {
 
     // ---- Motes over the board.
     for (Mote& m : motes_) {
+        m.drop = thrownAt(m.drop);
         m.age += dt;
         if (m.age < 0.f) continue;
         m.p = vec2{m.p.x + m.v.x * dt, m.p.y + m.v.y * dt};
@@ -923,7 +931,7 @@ void TidePoolWorld::render(const Frame& f, GLuint fbo) {
             if (m.age < 0.f) continue;
             const float t = m.age / m.life;
             const float a = smoothstepf(0.f, 0.1f, t) * (1.f - smoothstepf(0.55f, 1.f, t)) * m.alpha;
-            sprite(m.p, m.size * (m.kind == 2 ? 1.f + 0.4f * t : 1.f + t), m.col, a, m.kind);
+            sprite(m.p, m.size * (m.kind == 2 ? 1.f + 0.4f * t : 1.f + t), moteColor(m), a, m.kind);
         }
     }
     cells_.clear();

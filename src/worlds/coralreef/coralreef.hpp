@@ -78,6 +78,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -205,9 +206,9 @@ private:
     int lockN_ = 0;
     float pieceSeeds_[4] = {0.13f, 0.37f, 0.61f, 0.89f}, pieceColony_ = 0.5f; // the falling piece's
     Rng blockRng_{9157};                // the blocks' seeds (apart from the world's draws)
-    struct Fading { float x, y; int type; float t, seed, colony; int nb, place; };
+    struct Fading { float x, y; int type; float t, seed, colony; int nb, place; float drop = 0.f; }; // (drop: World::thrownAt)
     // a cleared block bursts into chunks of its coral, flung out through the water, slowing, sinking, fading
-    struct Chunk { vec2 p, v; float half, age, life, seed, colony; int type; };
+    struct Chunk { vec2 p, v; float half, age, life, seed, colony; int type; float drop = 0.f; };
     std::vector<Chunk> chunks_;
     std::vector<Fading> fading_;
     struct Puff { vec2 p, v; float age, life, size; };

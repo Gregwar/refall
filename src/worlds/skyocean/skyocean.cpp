@@ -290,7 +290,7 @@ void SkyOceanWorld::onEvent(const GameEvent& ev, const Game& game) {
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int m = maskOf(c.x, c.y, [&](int x, int y) { return in(x, y) && rows[y] && t.id && tags_[y][x].id == t.id; });
             const int type = std::clamp(c.type, 0, 6);
-            fading_.push_back({p.x, p.y, type, m, 0.f, t});
+            fading_.push_back({p.x, p.y, type, m, 0.f, t, dropAt(c.x, c.y)});
         }
         int dst = Game::H - 1;
         Tag nb[Game::H][Game::W] = {};
@@ -309,7 +309,7 @@ void SkyOceanWorld::onEvent(const GameEvent& ev, const Game& game) {
             const Tag t = tags_[c.y][c.x];
             const int m = maskOf(c.x, c.y, [&](int x, int y) { return in(x, y) && t.id && tags_[y][x].id == t.id; });
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, (float)c.y, t});
+            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, (float)c.y, t, dropAt(c.x, c.y)});
         }
     }
 }
@@ -318,9 +318,9 @@ void SkyOceanWorld::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void SkyOceanWorld::cell(float x, float y, float half, int mask, int type, float alpha, int mode, float erase, float drain, Tag t) {
+void SkyOceanWorld::cell(float x, float y, float half, int mask, int type, float drop, float alpha, int mode, float erase, float drain, Tag t) {
     if (alpha <= 0.003f) return;
-    const vec3 c = piece_[std::clamp(type, 0, 6)];
+    const vec3 c = blockColor(piece_[std::clamp(type, 0, 6)], type, drop);
     const float s = std::sin(t.id * 12.9898f + type * 4.1f) * 43758.55f;
     cells_.push_back({{x, y, half, (float)mask}, {c.x, c.y, c.z, alpha}, {(float)mode, erase, s - std::floor(s), drain},
                       {(float)t.px, (float)t.py, (float)type, 0.f}});
@@ -338,16 +338,16 @@ void SkyOceanWorld::buildBoard(const Game& g) {
                        t.id && tags_[ny][nx].id == t.id;
             });
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, m, c.type, layout::shownLit(p.y), 0, 0.f, 0.f, t);
+            cell(p.x, p.y, 0.5f, m, c.type, dropAt(x, y), layout::shownLit(p.y), 0, 0.f, 0.f, t);
         }
     // game over: the stack's color drains from the top down
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float row = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
-            cell(o.x, o.y, 0.5f, o.mask, o.type, (1.f - 0.5f * smoothstepf(0.7f, 1.f, over_)) * layout::shownLit(o.y), 0, 0.f,
+            cell(o.x, o.y, 0.5f, o.mask, o.type, o.drop, (1.f - 0.5f * smoothstepf(0.7f, 1.f, over_)) * layout::shownLit(o.y), 0, 0.f,
                  smoothstepf(row * 0.6f, row * 0.6f + 0.3f, over_), o.tag);
         }
-    for (const Fading& f : fading_) cell(f.x, f.y, 0.5f, f.mask, f.type, 1.f, 0, saturate(f.t / CLEAR_T) + 1e-3f, 0.f, f.tag);
+    for (Fading& f : fading_) cell(f.x, f.y, 0.5f, f.mask, f.type, f.drop = thrownAt(f.drop), 1.f, 0, saturate(f.t / CLEAR_T) + 1e-3f, 0.f, f.tag);
     auto piece = [&](const int (*cs)[2], auto at, float half, int type, float alpha, int mode, int id) {
         int mx = 99, my = -99;
         for (int i = 0; i < 4; i++) { mx = std::min(mx, cs[i][0]); my = std::max(my, cs[i][1]); }
@@ -359,7 +359,7 @@ void SkyOceanWorld::buildBoard(const Game& g) {
             });
             const vec2 p = at(cs[i][0], cs[i][1]);
             if (p.y > 11.2f) continue;
-            cell(p.x, p.y, half, m, type, alpha, mode, 0.f, 0.f, Tag{id, (int8_t)(cs[i][0] - mx), (int8_t)(my - cs[i][1])});
+            cell(p.x, p.y, half, m, type, dropLoose(), alpha, mode, 0.f, 0.f, Tag{id, (int8_t)(cs[i][0] - mx), (int8_t)(my - cs[i][1])});
         }
     };
     if (g.hasPiece() && !g.over()) {

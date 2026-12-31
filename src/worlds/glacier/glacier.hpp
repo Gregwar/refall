@@ -24,6 +24,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -75,11 +76,11 @@ private:
     static Lie lieOf(const Piece& p, const int (&c)[2], float seed);
     struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
-    void cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog = 0.f, float flash = 0.f, float frost = 0.f, const Lie* lie = nullptr);
+    void cell(float x, float y, float half, int type, float drop, float alpha, int mode, int mask, float prog = 0.f, float flash = 0.f, float frost = 0.f, const Lie* lie = nullptr);
     void buildBoard(const Game& g);
-    struct Melting { float x, y; int type, mask; float t, delay; Lie lie; };
+    struct Melting { float x, y; int type, mask; float t, delay; Lie lie; float drop = 0.f; }; // (drop: World::thrownAt)
     std::vector<Melting> melting_;
-    struct Over { int x, y, type, mask; Lie lie; };
+    struct Over { int x, y, type, mask; Lie lie; float drop = 0.f; };
     std::vector<Over> over_;
     struct SpeckInst { float a[4], b[4]; };
     std::vector<SpeckInst> specks_;

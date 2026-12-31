@@ -1210,7 +1210,7 @@ void TerrariumWorld::onEvent(const GameEvent& ev, const Game& game) {
                     }
             }
             const vec3 o = layout::cellPos(sx / n, sy / n);
-            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), 0.f, m, o.x, o.y, pieceSeed(id), (float)lx_[cl.y][cl.x], (float)ly_[cl.y][cl.x]});
+            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), 0.f, m, o.x, o.y, pieceSeed(id), (float)lx_[cl.y][cl.x], (float)ly_[cl.y][cl.x], dropAt(cl.x, cl.y)});
         }
         // the pieces' ids follow their rows down
         {
@@ -1262,7 +1262,7 @@ void TerrariumWorld::onEvent(const GameEvent& ev, const Game& game) {
             const int m = id > 0 ? neighbourMask(c.x, c.y, [&](int a, int b) {
                 return a >= 0 && a < Game::W && b >= 0 && b < Game::H && ids_[b][a] == id && game.cell(a, b).type >= 0;
             }) : 0;
-            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), (float)c.y, m, p.x, p.y, pieceSeed(id), (float)lx_[c.y][c.x], (float)ly_[c.y][c.x]});
+            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), (float)c.y, m, p.x, p.y, pieceSeed(id), (float)lx_[c.y][c.x], (float)ly_[c.y][c.x], dropAt(c.x, c.y)});
         }
         break;
     }
@@ -1312,27 +1312,28 @@ int TerrariumWorld::gridMask(const Game& g, int x, int y) const {
 
 void TerrariumWorld::buildBoard(const Game& g) {
     syncCells(g);
-    auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
+    // (drop: how far it is to the drop's color, more light in it than in the others: its own matter dims it)
+    auto tintOf = [&](int t, float drop) { return blockColor(pal_.piece[std::clamp(t, 0, 6)], t, drop) * (1.f + 0.25f * drop); };
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float off = g.rowOffset(y);
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, tintOf(c.type), layout::shown(p.y), 0, 0.f, pieceSeed(ids_[y][x]), gridMask(g, x, y), lx_[y][x], ly_[y][x]);
+            cell(p.x, p.y, 0.5f, tintOf(c.type, dropAt(x, y)), layout::shown(p.y), 0, 0.f, pieceSeed(ids_[y][x]), gridMask(g, x, y), lx_[y][x], ly_[y][x]);
         }
     // game over: the shards dull from the top down
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float rowFrac = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
             const float k = smoothstepf(rowFrac * 0.6f, rowFrac * 0.6f + 0.3f, over_);
-            cell(o.x, o.y, 0.5f, tintOf(o.type), (1.f - 0.4f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f, o.seed, o.mask, o.lx, o.ly);
+            cell(o.x, o.y, 0.5f, tintOf(o.type, o.drop), (1.f - 0.4f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f, o.seed, o.mask, o.lx, o.ly);
             cells_.back().c[2] = k;
         }
     // the cleared cells: shrinking away together toward their shape's center
-    for (const Fading& f : fading_) {
+    for (Fading& f : fading_) {
         const float e = saturate(f.t / CLEAR_T), s = 1.f - 0.7f * smoothstepf(0.f, 1.f, e);
-        cell(f.cx + (f.x - f.cx) * s, f.cy + (f.y - f.cy) * s, 0.5f * s, tintOf(f.type), 1.f, 0, e, f.seed, f.mask, f.lx, f.ly);
+        cell(f.cx + (f.x - f.cx) * s, f.cy + (f.y - f.cy) * s, 0.5f * s, tintOf(f.type, f.drop = thrownAt(f.drop)), 1.f, 0, e, f.seed, f.mask, f.lx, f.ly);
     }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -1346,7 +1347,7 @@ void TerrariumWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, tintOf(p.type), 0.55f * smoothstepf(0.04f, 0.22f, ghostT_), 1, 0.f, 0.f, pieceMask(gc, c[0], c[1]), 0.f, 0.f);
+                cell(w.x, w.y, 0.5f, tintOf(p.type, dropLoose()), 0.55f * smoothstepf(0.04f, 0.22f, ghostT_), 1, 0.f, 0.f, pieceMask(gc, c[0], c[1]), 0.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
@@ -1357,7 +1358,7 @@ void TerrariumWorld::buildBoard(const Game& g) {
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, tintOf(p.type), 1.f, 0, 0.f, sd, pieceMask(cells, c[0], c[1]), (float)(c[0] - mx), (float)(c[1] - my));
+            cell(w.x, w.y, 0.5f, tintOf(p.type, dropLoose()), 1.f, 0, 0.f, sd, pieceMask(cells, c[0], c[1]), (float)(c[0] - mx), (float)(c[1] - my));
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha, float sd) {
@@ -1374,7 +1375,7 @@ void TerrariumWorld::buildBoard(const Game& g) {
         }
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, tintOf(type), alpha, 0, 0.f, sd, pieceMask(cells, c[0], c[1]), (float)(c[0] - mx), (float)(c[1] - my));
+            cell(px, py, 0.5f * sc, tintOf(type, dropLoose()), alpha, 0, 0.f, sd, pieceMask(cells, c[0], c[1]), (float)(c[0] - mx), (float)(c[1] - my));
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f,
