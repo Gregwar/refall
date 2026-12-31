@@ -95,7 +95,7 @@ struct Options {
     std::vector<std::string> paths;
     bool cheatSkip = false;  // --cheat-skip: S completes the song
     bool autoplay = false, mute = false, fullscreen = false, hidden = false, shuffle = true;
-    bool dropFrame = true, dropBlocks = true; // --no-drop-frame, --no-drop-blocks: without them, whatever OPTIONS > GRAPHICS says
+    bool dropFrame = false, dropBlocks = true; // --drop-frame: with it, --no-drop-blocks: without them, whatever OPTIONS > GRAPHICS says
     bool stream = false; // --stream: played from afar (tools/stream.py)
     std::string shotPrefix;
     int shotCount = 0;
@@ -214,7 +214,7 @@ static void usage() {
         "  --cheat-skip         S completes the song, or on the Voyage's screen clears the four levels round the one chosen (testing;\n"
         "                       S is then no soft drop); Ctrl+Shift+Left/Right also seek in a Voyage's song\n"
         "  --mute               no sound\n"
-        "  --no-drop-frame      without the ring closing in and the thick frame that tell a drop (OPTIONS > GRAPHICS > DROP FRAME)\n"
+        "  --drop-frame         the ring closing in and the thick frame that tell a drop (OPTIONS > GRAPHICS > DROP FRAME)\n"
         "  --no-drop-blocks     the blocks in their own colors through a drop (OPTIONS > GRAPHICS > DROP BLOCKS)\n"
         "  --stream             played from afar (tools/stream.py runs it): no window, in real time, each frame raw RGB\n"
         "                       on the fd REFALL_STREAM_VIDEO_FD, the sound (16-bit stereo) on REFALL_STREAM_AUDIO_FD, a\n"
@@ -2915,7 +2915,7 @@ bool App::frame() {
         // The drop's cues: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         static const char *shakeHeld = std::getenv("REFALL_WELL_SHAKE"), *beatsHeld = std::getenv("REFALL_SHAKE_BEATS"); // (0 .. 3, 0 .. 2: clips)
         R_.setWellShake(shakeHeld ? std::atoi(shakeHeld) : menu_.wellShake(), beatsHeld ? std::atoi(beatsHeld) : menu_.beatShake());
-        R_.setDropCues(opt_.dropFrame && menu_.dropFrame(), opt_.dropBlocks && menu_.dropBlocks());
+        R_.setDropCues(opt_.dropFrame || menu_.dropFrame(), opt_.dropBlocks && menu_.dropBlocks());
         R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
@@ -4143,7 +4143,7 @@ static int start(int argc, char** argv) {
             }
             return 0;
         }
-        else if (a == "--no-drop-frame") o.dropFrame = false;
+        else if (a == "--drop-frame") o.dropFrame = true;
         else if (a == "--no-drop-blocks") o.dropBlocks = false;
         else if (a == "--stream") o.stream = o.hidden = true;
         else if (a == "--seed" && i + 1 < argc) o.seed = std::stoull(argv[++i]);
