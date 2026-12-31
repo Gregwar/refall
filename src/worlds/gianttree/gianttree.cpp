@@ -700,6 +700,9 @@ void GiantTreeWorld::onEvent(const GameEvent& ev, const Game& game) {
                 m.life = rng_.range(0.6f, 1.1f);
                 m.size = rng_.range(0.07f, 0.12f);
                 m.col = pal_.piece[std::clamp(c.type, 0, 6)];
+                m.type = std::clamp(c.type, 0, 6);
+                m.own = 1.f;
+                m.drop = dropAt(c.x, c.y);
                 m.kind = 3;
                 m.seed = rng_.uniform();
                 addMote(m);
@@ -730,7 +733,7 @@ void GiantTreeWorld::onEvent(const GameEvent& ev, const Game& game) {
                     if (ids_[ny][nx] == id) m |= 1 << i;
                 }
             }
-            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), m, 0.f});
+            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), m, 0.f, dropAt(cl.x, cl.y)});
             for (int i = 0; i < 2; i++) {
                 Mote mt;
                 mt.kind = 1;
@@ -742,6 +745,9 @@ void GiantTreeWorld::onEvent(const GameEvent& ev, const Game& game) {
                 mt.age = -rng_.range(0.f, 0.25f) - (float)(side > 0 ? Game::W - 1 - cl.x : cl.x) * 0.015f;
                 mt.size = rng_.range(0.1f, 0.17f);
                 mt.col = lerp(pal_.piece[std::clamp(cl.type, 0, 6)], pal_.glow, 0.5f);
+                mt.type = std::clamp(cl.type, 0, 6);
+                mt.own = 0.5f;
+                mt.drop = dropAt(cl.x, cl.y);
                 mt.bright = 1.2f;
                 mt.seed = rng_.uniform();
                 addMote(mt);
@@ -809,7 +815,7 @@ void GiantTreeWorld::onEvent(const GameEvent& ev, const Game& game) {
                 if (id && ids_[ny][nx] == id) m |= 1 << i;
             }
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, (float)c.y});
+            overCells_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, (float)c.y, dropAt(c.x, c.y)});
         }
         petalAcc_ += 160.f;
         break;
@@ -829,7 +835,8 @@ void GiantTreeWorld::cell(float x, float y, float half, int mask, const vec3& ti
 }
 
 void GiantTreeWorld::buildBoard(const Game& g) {
-    auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
+    // (drop: how far it is to the drop's color, more light in it than in the others: its own matter dims it)
+    auto tintOf = [&](int t, float drop) { return blockColor(pal_.piece[std::clamp(t, 0, 6)], t, drop) * (1.f + 0.35f * drop); };
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -849,17 +856,17 @@ void GiantTreeWorld::buildBoard(const Game& g) {
                 return g.cell(nx, ny).type == c.type;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), layout::shown(p.y), 0, 0.f, 0.f);
+            cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type, dropAt(x, y)), layout::shown(p.y), 0, 0.f, 0.f);
         }
     // game over: the stack's light drains from the top down
     if (overT_ >= 0.f)
         for (const Fading& o : overCells_) {
             const float rowFrac = (o.t - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
             const float k = smoothstepf(rowFrac * 0.6f, rowFrac * 0.6f + 0.3f, over_);
-            cell(o.x, o.y, 0.5f, o.mask, tintOf(o.type), (1.f - 0.5f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f, 0.f);
+            cell(o.x, o.y, 0.5f, o.mask, tintOf(o.type, o.drop), (1.f - 0.5f * smoothstepf(0.7f, 1.f, over_)) * layout::shown(o.y), 0, 0.f, 0.f);
             cells_.back().c[3] = k;
         }
-    for (const Fading& f : fading_) cell(f.x, f.y, 0.5f, f.mask, tintOf(f.type), 1.f, 0, saturate(f.t / CLEAR_T), 0.f);
+    for (Fading& f : fading_) cell(f.x, f.y, 0.5f, f.mask, tintOf(f.type, f.drop = thrownAt(f.drop)), 1.f, 0, saturate(f.t / CLEAR_T), 0.f);
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         int cells[4][2];
@@ -882,14 +889,14 @@ void GiantTreeWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tintOf(p.type), 0.5f, 1, 0.f, 0.f);
+                cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tintOf(p.type, dropLoose()), 0.5f, 1, 0.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tintOf(p.type), 1.f, 0, 0.f, 0.f);
+            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tintOf(p.type, dropLoose()), 1.f, 0, 0.f, 0.f);
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -909,7 +916,7 @@ void GiantTreeWorld::buildBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tintOf(type), alpha, 0, 0.f, 0.f);
+            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tintOf(type, dropLoose()), alpha, 0, 0.f, 0.f);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -1255,6 +1262,7 @@ void GiantTreeWorld::render(const Frame& f, GLuint fbo) {
 
     // ---- 2D motes over the board.
     for (Mote& m : motes_) {
+        m.drop = thrownAt(m.drop);
         m.age += dt;
         if (m.kind == 1) {
             const float t = smoothstepf(0.f, 1.f, saturate(m.age / m.life));
@@ -1275,7 +1283,7 @@ void GiantTreeWorld::render(const Frame& f, GLuint fbo) {
         const float t = m.age / m.life;
         float a = smoothstepf(0.f, 0.12f, t) * (1.f - smoothstepf(0.6f, 1.f, t)) * m.bright;
         if (m.kind == 1) a = smoothstepf(0.f, 0.08f, t) * (1.f - smoothstepf(0.85f, 1.f, t)) * m.bright;
-        sprite(m.p, m.size * (m.kind == 1 ? 2.1f : 1.6f), m.col, a * world, 0);
+        sprite(m.p, m.size * (m.kind == 1 ? 2.1f : 1.6f), moteColor(m), a * world, 0);
     }
     cells_.clear();
     if (!f.bare) buildBoard(game); // (a break: the world alone)
