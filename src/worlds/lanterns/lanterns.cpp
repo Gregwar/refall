@@ -869,6 +869,13 @@ void LanternsWorld::buildBoard(const Game& g) {
     auto push = [&](std::vector<BoxInst>& v, float x, float y, float s, int mask, const vec3& c, float alpha, int kind,
                     float l, float seed, float cx, float cy, float r, float turn = 0.f) { // (turn: dropturn.hpp)
         if (alpha <= 0.003f) return;
+        // the candle stands in the middle of a cell, or between two (the piece's plain middle fell on the edge of an L's hollow)
+        const auto seat = [s](float c, float at) {
+            const float f = (c - at) / s, n = std::round(f);
+            return std::fabs(f - n) < 0.45f ? at + n * s : c;
+        };
+        cx = seat(cx, x);
+        cy = seat(cy, y);
         v.push_back({{x, y, -0.5f * CELL_D * s, (float)mask}, {s, s, CELL_D * s, (float)kind}, {c.x, c.y, c.z, alpha}, {l, turn, seed, 0.f},
                      {cx, cy, -0.5f * CELL_D * s, r}});
     };
@@ -999,10 +1006,15 @@ void LanternsWorld::buildBoard(const Game& g) {
         };
         float k = dropLoose();
         const float turn = dropturn::of(dropBlocks_, type, k);
+        float mx = 0.f, my = 0.f; // (its middle)
+        for (int i = 0; i < 4; i++) {
+            mx += center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc;
+            my += center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc;
+        }
         for (int i = 0; i < 4; i++) {
             const int* c = cells[i];
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            push(stack_, px, py, sc, maskOf(c[0], c[1], inPiece), paper(type, k), 1.f, 0, light * alpha, 3.f, center.x, center.y,
+            push(stack_, px, py, sc, maskOf(c[0], c[1], inPiece), paper(type, k), 1.f, 0, light * alpha, 3.f, mx * 0.25f, my * 0.25f,
                  1.4f * sc, turn);
             // a preview is a thin panel (seen off axis in the margins, a deep box would show a slab of its side)
             BoxInst& b = stack_.back();
