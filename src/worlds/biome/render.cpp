@@ -419,6 +419,7 @@ void BiomeWorld::flushCells() {
     const Palette& pal = c_.pal;
     glUseProgram(p);
     dropturn::from(p, dropBlocks_, [&](int i, float k) { return c_.cubeCol(i, k); });
+    set1f(p, "uGilt", dropLoose()); // (the sea's: sea_shaders.hpp)
     setMat(p, "uVP", c_.vp);
     set1f(p, "uPx", c_.px);
     set1f(p, "uTime", c_.time);

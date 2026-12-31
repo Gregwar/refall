@@ -581,6 +581,38 @@ float enterIn(vec3 p, vec3 d, float tMax) {
 // ---------------------------------------------------------------- the stack's cubes: solid glass full to the brim
 // with water, under pressure, each piece one block (its cubes joined: one water, no walls inside), traced through the glass and the water (CELL_HEAD + this + CELL_MAIN, shaders.hpp)
 inline const char* CELL_FILL = R"(
+uniform float uGilt; // how far the blocks have gone to the drop's: the low sun in their water, foam on it
+vec2 hash22(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+vec3 gilt(vec3 col, vec3 p1, float size, float px) {
+    vec2 w = v0.xy + p1.xy * size; // (one water over the whole stack)
+    // gold coming down from the top of each piece, through a paler water
+    float up = pieceUp(p1.y), k = smoothstep(0.30, 1.0, up + 0.10 * (vnoise(w * 1.7 + uTime * 0.3) - 0.5)) * 0.85;
+    const vec3 GOLD = vec3(1.0, 0.586, 0.058), PALE = vec3(1.0, 0.86, 0.55);
+    vec3 c = mix(col, GOLD * (0.85 + 0.3 * up), k);
+    c += PALE * 0.55 * k * (1.0 - k);
+    // sparks of it on small ripples, long and low, coming and going
+    vec2 g = vec2(w.x * 2.3, w.y * 6.5), h = hash22(floor(g)), q = fract(g) - 0.25 - 0.5 * h;
+    float tw = pow(max(sin(uTime * (1.5 + 2.0 * h.x) + 6.28 * h.y), 0.0), 6.0) * step(0.45, h.x);
+    c = mix(c, vec3(1.0, 0.95, 0.75), smoothstep(0.42, 0.10, length(q * vec2(1.0, 2.6))) * tw * 0.9);
+    // foam along the top of each piece, breathing as a wave's edge does: a froth, a lace under it
+    float top = cHi.y > 0.5 ? 9.0 : 0.5 - p1.y;
+    if (top < 0.65) {
+        float line = 0.24 + 0.07 * sin(w.x * 3.1 + uTime * 1.3 + v3.x) + 0.05 * sin(w.x * 7.3 - uTime * 1.9);
+        vec2 f = w * 6.0, a = floor(f), r = fract(f);
+        float n1 = 9.0, n2 = 9.0; // (the bubbles: the nearest one, the next)
+        for (int y = -1; y <= 1; y++)
+            for (int x = -1; x <= 1; x++) {
+                vec2 o = vec2(x, y);
+                float d = length(o + 0.5 + 0.38 * sin(uTime * 0.8 + 6.2831 * hash22(a + o)) - r);
+                if (d < n1) { n2 = n1; n1 = d; } else n2 = min(n2, d);
+            }
+        float bub = n2 - n1;
+        float froth = smoothstep(line + px, line - px - 0.02, top + 0.10 * (0.4 - bub));
+        float lace = smoothstep(line + 0.26, line, top) * smoothstep(0.16, 0.05, bub) * 0.8;
+        c = mix(c, vec3(0.93, 0.98, 1.0) * (0.86 + 0.14 * smoothstep(0.0, 0.3, bub)), clamp(max(froth, lace), 0.0, 1.0));
+    }
+    return mix(col, c, uGilt);
+}
 vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
     bool lightP = uLightPanel > 0.5;
     float seed = v3.x;
@@ -650,7 +682,7 @@ vec3 fill(vec3 p1, vec3 n1, vec3 D, vec3 tint, float size, float px) {
     float up = smoothstep(0.0, 1.0, pieceUp(p1.y));
     vec3 body = mix(tB * tB * 0.3 + tB * 0.12, tB * 0.98, up) * (0.92 + 0.12 * uNight);
     body += mix(tB, vec3(1.0), 0.5) * 0.14 * smoothstep(0.3, 0.06, underTop(p1.y));
-    return mix(col, body, 0.86 * inW);
+    return uGilt > 0.001 && n1.z > 0.3 ? gilt(mix(col, body, 0.86 * inW), p1, size, px) : mix(col, body, 0.86 * inW);
 }
 )";
 
