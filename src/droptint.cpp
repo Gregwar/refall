@@ -73,7 +73,7 @@ flat in float vFull;
 flat in ivec2 vCell;
 out vec4 frag;
 uniform sampler2D uPic, uOwn;
-uniform float uSeam, uLine, uSoft, uCalm, uShine, uHalo, uPaper;
+uniform float uSeam, uLine, uSoft, uCalm, uShine, uHalo, uPaper, uClean;
 uniform float uAlpha;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 void main() {
@@ -119,6 +119,11 @@ void main() {
         // (its lights: the same color as bright as it goes, white for a glint alone)
         float most = 1.0 / max(vColor.r, max(vColor.g, max(vColor.b, 1e-3)));
         k = vColor * min(r, most);
+        if (uClean > 0.5 && r < 1.0) { // (in flats, a yellow's shade goes to orange, less far down: darker as it is, it would be an olive)
+            float yellow = clamp(1.6 * (min(vColor.r, vColor.g) - vColor.b) / max(vColor.r, 1e-3), 0.0, 1.0) * step(vColor.g, 1.05 * vColor.r);
+            float up = pow(r, 1.0 - 0.6 * yellow);
+            k = vColor * up * vec3(1.0, pow(up, 0.45 * yellow), pow(up, 0.6 * yellow));
+        }
         float glint = uCalm > 0.5 ? 0.0 : (y - vRef.a) / max(1.0 - vRef.a, 0.05);
         // (a glint has lost its block's color: a white block, or a colored one in full sun, is no glint and takes all of the tint)
         float hi = max(c.r, max(c.g, c.b));
@@ -877,6 +882,7 @@ void DropTint::paint(int w, int h, const float* m, float alpha) {
     ugl::set1f(prog_, "uCalm", look_.drawn == Look::CALM ? 1.f : 0.f);
     ugl::set1f(prog_, "uShine", look_.drawn == Look::SHINE ? 1.f : 0.f);
     ugl::set1f(prog_, "uHalo", HALO);
+    ugl::set1f(prog_, "uClean", look_.way == POSTER ? 1.f : 0.f);
     ugl::set1f(prog_, "uPaper", look_.paper ? 1.f : 0.f);
     ugl::set1f(prog_, "uGlow", look_.drawn == Look::GLOW || look_.drawn == Look::SOFT ? 1.f : 0.f);
     ugl::set1f(prog_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);

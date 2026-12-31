@@ -156,8 +156,8 @@
     {"SWISS POSTER:LAKE AT DUSK", {{1.f, 0.82f, 0.68f}, {1.f, 0.67f, 0.50f}, 0.9f}},
     {"SWISS POSTER:AUTUMN VALLEY", {{1.00f, 0.86f, 0.54f}, {0.94f, 0.63f, 0.19f}}},
     {"SWISS POSTER:WINTER MORNING", {{0.14f, 0.34f, 0.53f}, {0.30f, 0.53f, 0.75f}}},
-    {"TERRARIUM:DESERT", {{0.09f, 0.42f, 0.40f}, {0.20f, 0.64f, 0.58f}}},              // its cactus
-    {"TERRARIUM:ORCHID", {{0.96f, 0.72f, 0.90f}, {0.90f, 0.42f, 0.76f}}},
+    {"TERRARIUM:DESERT", {{0.86f, 0.98f, 0.93f}, {0.55f, 0.89f, 0.74f}}},
+    {"TERRARIUM:ORCHID", {{0.93f, 0.98f, 0.83f}, {0.64f, 0.86f, 0.39f}}},
     {"TIDE POOL:FEVER", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.83f, 0.88f}}},
     {"TIDE POOL:NORTH SEA", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.83f, 0.88f}}},
     {"TIDE POOL:MIDNIGHT", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.83f, 0.88f}}},
