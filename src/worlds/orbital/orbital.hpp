@@ -53,6 +53,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; } // (its panels keep their colors, and light up)
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -179,17 +180,17 @@ private:
     std::vector<Mote> motes_;
 
     // ---- Pieces.
-    // A cell: (x, y, half, neighbour mask), (tint, alpha), (mode, erase, glow, drain), (piece seed, type, -, -).
+    // A cell: (x, y, half, neighbour mask), (tint, alpha), (mode, erase, glow, drain), (piece seed, type, lit: the drop, -).
     struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
     int ids_[22][10] = {};
     int blockStyle_ = 2; // REFALL_ORBITAL_BLOCK (2, the solar arrays, the default): 0 the circuit tiles, 1 hull modules, 2 solar arrays, 3 energy cores, 4 brighter tiles
     int nextId_ = 1;
     void syncIds(const Game& g);
-    void cell(float x, float y, float half, int mask, int type, float seed, float alpha, int mode, float erase, float glow);
+    void cell(float x, float y, float half, int mask, int type, float seed, float lit, float alpha, int mode, float erase, float glow);
     static float seedOf(int id) { return id ? std::fmod((float)id * 0.6180339f, 1.f) : 0.5f; } // a piece's circuit
     void buildBoard(const Game& g);
-    struct Fading { float x, y; int type, mask; float t, seed; };
+    struct Fading { float x, y; int type, mask; float t, seed; float drop = 0.f; }; // (drop: World::thrownAt)
     std::vector<Fading> fading_, overCells_;
     struct SpriteInst { float a[4], b[4], c[4]; };
     std::vector<SpriteInst> sprites_;

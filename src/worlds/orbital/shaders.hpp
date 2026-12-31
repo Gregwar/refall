@@ -1295,8 +1295,8 @@ inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, mask
 layout(location = 2) in vec4 aB; // tint rgb, alpha
-layout(location = 3) in vec4 aC; // mode (0 piece, 1 ghost), erase 0..1, glow, drain
-layout(location = 4) in vec4 aD; // the piece's seed, its type
+layout(location = 3) in vec4 aC; // mode (0 piece, 1 ghost, 2 the light round a lit one), erase 0..1, glow, drain
+layout(location = 4) in vec4 aD; // the piece's seed, its type, how far it is lit (the drop)
 uniform mat4 uVP;
 out vec2 vLocal;
 out vec2 vWorld;
@@ -1305,7 +1305,7 @@ flat out vec4 vB;
 flat out vec4 vC;
 flat out vec4 vD;
 void main() {
-    float ext = aA.z + 0.06;
+    float ext = aA.z + (aC.x > 1.5 ? 0.45 : 0.06);
     vec2 wp = aA.xy + aPos * ext;
     vLocal = aPos * ext / (2.0 * aA.z);
     vWorld = wp;
@@ -1571,6 +1571,7 @@ R"(    vec3 pv = mix(mix(uSolar, vec3(0.12, 0.17, 0.7), 0.65), tn * 0.55, 0.3) *
     // the frame: the piece's colour, anodised, bevelled
     vec3 fc = shade(tn * 0.8 + 0.06, n, 0.55, 26.0);
     c = mix(c, fc, frame);
+
     // its inner lip in shadow
     c *= 1.0 - 0.35 * fillA(abs(e - FR - 0.012) - 0.01, aa);
     return c * lift;
@@ -1621,6 +1622,15 @@ void main() {
     int mode = int(vC.x + 0.5);
     float aa = max(length(fwidth(vLocal)) * 0.7071, 1e-4);
     int mk = int(vA.w + 0.5);
+    if (mode == 2) {
+        // the light round it: over each of its free sides (the mask: those that are not), and round its corners
+        vec2 o = max(abs(vLocal) - 0.47, 0.0);
+        bool hx = vLocal.x < 0.0 ? has(mk, 0) : has(mk, 1), vy = vLocal.y < 0.0 ? has(mk, 2) : has(mk, 3);
+        if ((abs(vLocal.x) > 0.5 && hx) || (abs(vLocal.y) > 0.5 && vy)) discard;
+        float f = max(1.0 - length(o) / 0.45, 0.0);
+        frag = vec4(vB.rgb / max(max(vB.r, max(vB.g, vB.b)), 1e-3) * 0.16 * f * f * vB.a * vD.z * (1.0 - uBridge), 0.0);
+        return;
+    }
     {
         bool hx = vLocal.x < 0.0 ? has(mk, 0) : has(mk, 1);
         bool vy = vLocal.y < 0.0 ? has(mk, 2) : has(mk, 3);
@@ -1688,6 +1698,15 @@ void main() {
     deep = mix(deep, inkC * lift, max(line, ring));
     deep = mix(deep, markC * lift, core);
     col = mix(col, deep, inset);
+    }
+    // the drop: it is lit from within, in its own colors, stronger inside than at its limits, never a flat white
+    if (vD.z > 0.0) {
+        float y = dot(col, vec3(0.2126, 0.7152, 0.0722)), heart = smoothstep(0.0, 0.5, e);
+        vec3 k = max(mix(vec3(y), col, 1.35), 0.0) * (1.35 + 0.65 * heart);
+        k = mix(k, vec3(1.0), 0.10 * heart * smoothstep(0.0, 0.3, y));
+        float most = max(k.r, max(k.g, max(k.b, 1e-3)));
+        k *= (most > 0.6 ? 0.6 + 0.4 * (1.0 - exp(-(most - 0.6) / 0.4)) : most) / most;
+        col = mix(col, k, vD.z);
     }
     // game over drains the color; a cleared cell flashes to the circuit's tone as it shrinks
     col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * 0.3, vC.w);
