@@ -272,6 +272,7 @@ void DocksWorld::newShip(int i, bool docked) {
     const int n = BAYS * ROWS * TIERS;
     sh.slot.assign(n, -1);
     sh.landT.assign(n, 99.f);
+    sh.drop.assign(n, 0.f);
     sh.order.clear();
     sh.reserved = 0;
     sh.hull = palT_.hull[r.irange(0, 2)];
@@ -365,6 +366,6 @@ void DocksWorld::buildShip(std::vector<Box>& out, int i) {
         // a container just set down settles
         const float lt = sh.landT[k];
         if (lt < 0.5f) p.y += 0.12f * std::exp(-lt * 8.f) * std::cos(lt * 22.f);
-        box(out, p, vec3(1.27f, 0.47f, 0.46f), cargoColor(sh.slot[k]), M_BOX, 1.f, 0, 0, hashf((uint64_t)k * 31 + sh.seed));
+        box(out, p, vec3(1.27f, 0.47f, 0.46f), cargoColor(sh.slot[k], sh.drop[k]), M_BOX, 1.f, 0, 0, hashf((uint64_t)k * 31 + sh.seed));
     }
 }

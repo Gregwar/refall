@@ -142,7 +142,7 @@ void Yard::wake(const Block& m, bool hard) {
     }
 }
 
-void Yard::throwOut(const vec3& from, const vec3& to, float up, const vec3& spin, int type, float seed, int side) {
+void Yard::throwOut(const vec3& from, const vec3& to, float up, const vec3& spin, int type, float seed, int side, float drop) {
     Block e;
     const float T = (up + std::sqrt(up * up + 2.f * GRAVITY * std::max(0.f, from.y - to.y))) / GRAVITY; // its flight
     const vec3 v((to.x - from.x) / T, up, (to.z - from.z) / T);
@@ -151,6 +151,7 @@ void Yard::throwOut(const vec3& from, const vec3& to, float up, const vec3& spin
     e.ext = vec3(H, H, H);
     e.type = type;
     e.seed = seed;
+    e.drop = drop;
     e.id = ++idSeq_;
     e.side = side;
     e.layers = 0;
@@ -163,6 +164,13 @@ void Yard::throwOut(const vec3& from, const vec3& to, float up, const vec3& spin
     if (n > CAP)
         for (Block& o : b_)
             if (o.frozen && o.gone <= 0.f) { o.gone = 1e-3f; break; }
+}
+
+void Yard::turn(float k) {
+    for (Block& e : b_) {
+        e.settled |= e.lain > 0.f;
+        if (!e.settled || (e.drop > 0.f && e.drop < 1.f)) e.drop = std::max(e.drop, k);
+    }
 }
 
 // Behind the well a row's blocks fly through each other (they would knock each other down there); from its side on, they are

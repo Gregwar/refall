@@ -1,4 +1,5 @@
 #pragma once
+#include "dropturn.hpp"
 // RAIN's shaders: the street painted in linear light (its houses, shops, signs, people),
 // the picture (the street's glow, the wet ground that mirrors it, the rings of the drops, the well's dark glass), the rain
 // with its depth, lit by what it falls through, the sugar, the flat shapes of the glass and the splashes.
@@ -751,7 +752,7 @@ float box3(vec3 p) {
     float k = length(max(d, 0.)) + min(max(d.x, max(d.y, d.z)), 0.) - RR;
     return k + ML * (.09 * (vn3(p * 2.2 + SD) - .5) + .05 * (vn3(p * 7. + SD) - .5));
 }
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     vec3 base = lin(vCol.rgb);
     float s = vP.x, wet = clamp(vP.y, 0., 1.);
     if (vF.x < 2.5) {
@@ -765,6 +766,8 @@ void main() {
             return;
         }
         if (a <= 0.) discard;
+        // (the drop: another syrup soaking down through it)
+        base = lin(turned(vCol.rgb, vF.z, clamp(.5 - p.y + .5 * (vn(vec2(p.x * 7. + s, p.y * 3.)) - .5), 0., 1.), .25));
         vec2 e = vec2(.012, 0.);
         vec2 g = vec2(shape(p + e, vE.x) - shape(p - e, vE.x), shape(p + e.yx, vE.x) - shape(p - e.yx, vE.x)) / (2. * e.x);
         float bv = smoothstep(-.135, -.0, d);

@@ -247,16 +247,16 @@ TransitionHints ElectronWorld::hints() const {
     return h;
 }
 
-vec3 ElectronWorld::pieceColor(int type) const {
+vec3 ElectronWorld::pieceColor(int type, float k) const {
     const Variant& V = VARIANTS[variant_];
     type = std::clamp(type, 0, 6);
-    return hex(V.piece[type]); // (the same in a DROP)
+    const vec3 own = hex(V.piece[type]);
+    return k > 0.f ? ugl::toSrgb(blockColor(ugl::toLinear(own), type, k)) : own;
 }
 
 // Loose grains of a cube: thrown out mostly sideways, along the row (the ones that land outside the well stay there
 // for the ants; inside the well they melt away at once).
-void ElectronWorld::burst(float x, float y, int type, int n, float speedK, bool quadClear) {
-    const vec3 c = pieceColor(type);
+void ElectronWorld::burst(float x, float y, int type, float drop, int n, float speedK, bool quadClear) {
     for (int k = 0; k < n && (int)grains_.size() < MAX_GRAINS; k++) {
         Grain g;
         g.p = v2(x + rng_.range(-0.35f, 0.35f), y + rng_.range(-0.35f, 0.35f));
@@ -264,7 +264,9 @@ void ElectronWorld::burst(float x, float y, int type, int n, float speedK, bool 
         const float a = (side > 0 ? 0.f : PI) + rng_.range(-0.75f, 0.75f) + (quadClear ? rng_.range(-0.6f, 0.6f) : 0.f);
         const float sp = rng_.range(0.6f, 3.4f) * speedK * (rng_.chance(0.25f) ? 2.2f : 1.f);
         g.v = dirOf(a) * sp;
-        g.col = c * rng_.range(0.9f, 1.08f);
+        g.type = type;
+        g.drop = drop;
+        g.shade = rng_.range(0.9f, 1.08f);
         g.size = rng_.range(0.035f, 0.07f);
         g.rot = rng_.range(0.f, TAU);
         g.spin = rng_.range(-9.f, 9.f);
@@ -336,13 +338,13 @@ void ElectronWorld::onEvent(const GameEvent& ev, const Game& game) {
             cleared[c.y] = true;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             Dying d{p.x, p.y, std::clamp(c.type, 0, 6), 0.f, std::fabs(c.x - 4.5f) * 0.012f, seed_[c.y][c.x],
-                    nib_[c.y][c.x], false};
+                    nib_[c.y][c.x], false, dropAt(c.x, c.y)};
             if (d.seed <= 0.f) d.seed = rng_.range(1.f, 97.f);
             dying_.push_back(d);
-            burst(p.x, p.y, d.type, ev.count >= 4 ? 9 : 7, ev.count >= 4 ? 1.35f : 1.f, ev.count >= 4);
+            burst(p.x, p.y, d.type, d.drop, ev.count >= 4 ? 9 : 7, ev.count >= 4 ? 1.35f : 1.f, ev.count >= 4);
             {
                 const float side = p.x + rng_.range(-2.f, 2.f) > 0.f ? 1.f : -1.f;
-                sparks(v2(p.x, p.y), v2(side, rng_.range(-0.5f, 0.5f)), lerp(pieceColor(d.type), vec3(1.f), 0.5f),
+                sparks(v2(p.x, p.y), v2(side, rng_.range(-0.5f, 0.5f)), lerp(pieceColor(d.type, d.drop), vec3(1.f), 0.5f),
                        ev.count >= 4 ? 2 : 1, 7.f, 0.6f, 0.f);
             }
             sy += p.y;
@@ -376,7 +378,7 @@ void ElectronWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             Dying d{p.x, p.y, std::clamp(c.type, 0, 6), 0.f, (c.y - top) * 0.07f + rng_.range(0.f, 0.06f),
-                    seed_[c.y][c.x] > 0.f ? seed_[c.y][c.x] : rng_.range(1.f, 97.f), nib_[c.y][c.x], true};
+                    seed_[c.y][c.x] > 0.f ? seed_[c.y][c.x] : rng_.range(1.f, 97.f), nib_[c.y][c.x], true, dropAt(c.x, c.y)};
             dying_.push_back(d);
         }
         for (auto& row : nib_)
@@ -629,7 +631,7 @@ void ElectronWorld::stepAnts(float dt, float speedK, float explore, float layK) 
             int gx = 0, gy = 0;
             bool found = false;
             if (sugarAt(head, CUBE + 0.07f, &gx, &gy)) {
-                const vec3 cc = pieceColor(occ_[gy][gx]);
+                const vec3 cc = pieceColor(occ_[gy][gx], dropAt(gx, gy));
                 a.crumb = lerp(cc, vec3(1.f), 0.35f);
                 nib_[gy][gx] = std::min(1.f, nib_[gy][gx] + 0.55f);
                 found = true;
@@ -643,7 +645,7 @@ void ElectronWorld::stepAnts(float dt, float speedK, float explore, float layK) 
             } else {
                 for (Grain& g : grains_)
                     if (g.food && g.life > 0.f && len2(g.p - head) < 0.03f) {
-                        a.crumb = g.col;
+                        a.crumb = pieceColor(g.type, g.drop) * g.shade;
                         g.life = -1.f;
                         g.food = false;
                         found = true;
@@ -931,9 +933,9 @@ void ElectronWorld::hudLine(const HudText& h, text::Line& out) {
 // =====================================================================================================
 
 void ElectronWorld::cube(std::vector<Sprite>& out, float x, float y, float scale, const vec3& col, float alpha, float nib,
-                        float seed, float glint, bool ghost, float crumbled) {
+                        float seed, float glint, bool ghost, float crumbled, float turn) {
     const float h = 0.5f * scale;
-    out.push_back({{x, y, h, h}, {0.f, 0.f, seed, alpha}, {col.x, col.y, col.z, nib}, {CUBE * scale, glint, ghost ? 1.f : 0.f, crumbled}});
+    out.push_back({{x, y, h, h}, {0.f, 0.f, seed, alpha}, {col.x, col.y, col.z, nib}, {CUBE * scale, glint, ghost ? 1.f : turn, crumbled}});
 }
 
 void ElectronWorld::shadow(std::vector<Sprite>& out, float x, float y, float half, float blur, float alpha) {
@@ -971,6 +973,7 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
         // grains: fly, settle; inside the well they melt away, outside they wait for the ants
         for (Grain& g : grains_) {
             g.t += dt; // real time: a clear is never slowed
+            if (!g.food || (g.drop > 0.f && g.drop < 1.f)) g.drop = thrownAt(g.drop); // (thrown in a drop, it lies in its color)
             if (g.t < g.delay) continue;
             const float k = g.food ? wdt : dt;
             g.p = g.p + g.v * k;
@@ -1038,22 +1041,27 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
             const float on = layout::shown(p.y);
             shadow(under_, p.x + 0.07f, p.y - 0.1f, CUBE, 0.08f, shA * on);
             shadow(under_, p.x + 0.015f, p.y - 0.06f, CUBE, 0.02f, shA * 0.7f * on); // the contact
-            cube(stack_, p.x, p.y, 1.f, pieceColor(c.type), on, nib_[y][x], seed_[y][x], glint, false, 0.f);
+            float k = dropAt(x, y);
+            const float turn = dropturn::of(dropBlocks_, c.type, k);
+            cube(stack_, p.x, p.y, 1.f, pieceColor(c.type, k), on, nib_[y][x], seed_[y][x], glint, false, 0.f, turn);
         }
     // cleared cubes crumbling
-    for (const Dying& d : dying_) {
+    for (Dying& d : dying_) {
         if (!gameOn) break;
+        d.drop = thrownAt(d.drop);
         const float t = d.t - d.delay;
         const float k = t < 0.f ? 0.f : saturate(t / (d.over ? 1.1f : 0.32f));
         if (k >= 1.f) continue;
-        cube(stack_, d.x, d.y, 1.f, pieceColor(d.type), layout::shown(d.y), d.nib, d.seed, glint, false, std::max(0.02f, k));
+        cube(stack_, d.x, d.y, 1.f, pieceColor(d.type, d.drop), layout::shown(d.y), d.nib, d.seed, glint, false, std::max(0.02f, k));
     }
     // the ghost and the falling piece (in the air: its shadow further off and softer)
     if (gameOn && game.hasPiece() && !game.over()) {
         const Piece& p = game.piece();
         int cells[4][2];
         game.pieceCells(p, cells);
-        const vec3 col = pieceColor(p.type);
+        const vec3 col = pieceColor(p.type, dropLoose());
+        float k = dropLoose();
+        const float turn = dropturn::of(dropBlocks_, p.type, k);
         Piece gp = p;
         gp.y = game.ghostY();
         if (gp.y > p.y) {
@@ -1072,12 +1080,14 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
         }
         for (auto& c : cells) {
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cube(top_, w.x, w.y, 1.f, col, 1.f, 0.f, 11.f + c[0] * 3.f + c[1] * 7.f, glint, false, 0.f);
+            cube(top_, w.x, w.y, 1.f, pieceColor(p.type, k), 1.f, 0.f, 11.f + c[0] * 3.f + c[1] * 7.f, glint, false, 0.f, turn);
         }
     }
     // previews
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
         if (type < 0 || !gameOn) return;
+        float k = dropLoose();
+        const float turn = dropturn::of(dropBlocks_, type, k);
         Piece p{type, 0, 0, 0};
         int cells[4][2];
         game.pieceCells(p, cells);
@@ -1090,7 +1100,7 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
             const vec2 pos = v2(center.x + (c[0] - (minx + maxx) * 0.5f) * sc, center.y - (c[1] - (miny + maxy) * 0.5f) * sc);
             shadow(under_, pos.x + 0.06f * sc, pos.y - 0.09f * sc, CUBE * sc, 0.07f * sc, shA * alpha);
             shadow(under_, pos.x + 0.015f * sc, pos.y - 0.06f * sc, CUBE * sc, 0.02f * sc, shA * 0.7f * alpha);
-            cube(top_, pos.x, pos.y, sc, pieceColor(type), alpha, 0.f, 5.f + type * 13.f + c[0] * 3.f + c[1], glint, false, 0.f);
+            cube(top_, pos.x, pos.y, sc, pieceColor(type, k), alpha, 0.f, 5.f + type * 13.f + c[0] * 3.f + c[1], glint, false, 0.f, turn);
         }
     };
     preview(game.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), game.holdUsed() ? 0.4f : 1.f);
@@ -1103,9 +1113,10 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
         if (g.t < g.delay || !gameOn) continue;
         const float k = (g.t - g.delay) / g.life;
         float a = g.food ? (1.f - smoothstepf(0.93f, 1.f, k)) * world : 1.f - smoothstepf(0.55f, 1.f, k);
+        const vec3 col = pieceColor(g.type, g.drop) * g.shade;
         const float s = g.food ? g.size : g.size * (1.f - 0.5f * smoothstepf(0.5f, 1.f, k));
         if (a <= 0.f) continue;
-        Sprite sp{{g.p.x, g.p.y, s * 2.6f, s * 2.6f}, {g.rot, 3.f, 0.f, a}, {g.col.x, g.col.y, g.col.z, g.food ? 0.5f : 0.9f}, {s, 0.f, 0.f, 0.f}};
+        Sprite sp{{g.p.x, g.p.y, s * 2.6f, s * 2.6f}, {g.rot, 3.f, 0.f, a}, {col.x, col.y, col.z, g.food ? 0.5f : 0.9f}, {s, 0.f, 0.f, 0.f}};
         const bool inWell = std::fabs(g.p.x) < 5.05f && g.p.y > -10.05f;
         (g.food || inWell ? under_ : over_).push_back(sp);
     }
@@ -1202,6 +1213,7 @@ void ElectronWorld::render(const Frame& f, GLuint fbo) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(progSprite_);
+    dropturn::from(progSprite_, dropBlocks_, [&](int i, float k) { return pieceColor(i, k); });
     setMat(progSprite_, "uVP", vp_);
     set1f(progSprite_, "uPx", px_);
     const vec3 ld = normalize(vec3(-0.45f, 0.6f, 0.8f));

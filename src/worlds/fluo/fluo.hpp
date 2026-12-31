@@ -29,11 +29,15 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
     // One instanced quad (the paint's strokes and the play share the layout: see shaders.hpp).
     struct Inst { float a0[4], a1[4], a2[4], a3[4]; };
+
+    // A piece's paint, and its type: a drop's color takes its place.
+    struct Tint { vec3 c; int type = 0; };
 
     // ---- Paint. A splash is a set of tapered strokes, each showing when the paint reaches it, and of runs dripping
     // from it; all of it is redrawn in the wet field while it moves, then laid for good in the persistent coat.
@@ -41,22 +45,24 @@ private:
         vec2 a, b;
         float ra, rb;
         float at, grow;   // when the paint gets there (s after the hit), how long it takes to be whole
-        vec3 color;
+        Tint color;
         float rough;
     };
-    struct Run { vec2 p; float w, len, at, tau, seed; vec3 color; };
+    struct Run { vec2 p; float w, len, at, tau, seed; Tint color; };
     struct Splash {
         std::vector<Stroke> strokes;
         std::vector<Run> runs;
         float t = 0.f, end = 0.f;     // its clock, when all of it is still
         float birth = 0.f;
         int id = 0;                   // in the order they came
+        float drop = 0.f, lands = 0.f; // how much of the drop's color it has (World::thrownAt: until it has struck the wall)
         vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
     };
     struct Fly {                      // a gob in flight from a cleared row to the wall
         vec2 a, ctrl, b;
         float t = 0.f, delay = 0.f, dur = 0.4f, r = 0.3f;
-        vec3 color;
+        Tint color;
+        float drop = 0.f;
         float seed;
     };
     // ---- The drop: its waves of black light (how far each of the last three has gone, and the farthest), and the old
@@ -75,13 +81,13 @@ private:
     std::vector<Fly> flies_;
     std::vector<Mark> marks_;
     std::vector<Inst> wet_, wet2_;
-    void add(Splash& s, vec2 a, vec2 b, float ra, float rb, float at, float grow, const vec3& c, float rough);
-    void addRun(Splash& s, vec2 p, float w, float len, float at, const vec3& c);
-    void ray(Splash& s, vec2 p, float ang, float len, float w, float at, float speed, const vec3& c, float sag);
-    void spatter(Splash& s, vec2 p, float ang, float cone, float reach, int n, float size, float at, float speed, const vec3& c);
-    void splash(vec2 c, vec2 dir, float R, const std::vector<vec3>& colors, float delay);
+    void add(Splash& s, vec2 a, vec2 b, float ra, float rb, float at, float grow, const Tint& c, float rough);
+    void addRun(Splash& s, vec2 p, float w, float len, float at, const Tint& c);
+    void ray(Splash& s, vec2 p, float ang, float len, float w, float at, float speed, const Tint& c, float sag);
+    void spatter(Splash& s, vec2 p, float ang, float cone, float reach, int n, float size, float at, float speed, const Tint& c);
+    void splash(vec2 c, vec2 dir, float R, const std::vector<Tint>& colors, float delay, float drop = 0.f);
     void whip(Splash& s, const std::function<vec2(float)>& path, float seconds, float W, int strands,
-              const std::vector<vec3>& colors, float at, float threads);
+              const std::vector<Tint>& colors, float at, float threads);
     vec2 landing(float side, float y, float R);
     void burst(const std::vector<GameEvent::CellInfo>& cells, int lines, float delay0, float rowDelay);
     void updatePaint(float dt);
@@ -97,15 +103,15 @@ private:
     float side_ = 1.f;                // which side the next splash goes to
 
     // ---- Game over's cells, on until their gob leaves.
-    struct Dying { int x, y, type, id; float t, delay; };
+    struct Dying { int x, y, type, id; float t, delay, drop; };
     std::vector<Dying> dying_;
 
     // ---- Play.
     std::vector<Inst> play_;
-    void cellInst(vec2 pos, float scale, int type, int mask, float alpha, float flash, bool ghost);
+    void cellInst(vec2 pos, float scale, int type, float drop, int mask, float alpha, float flash, bool ghost);
     void buildPlay(const Game& g, float t);
     void buildFlight();
-    struct Speck { vec2 p, v; vec3 color; float t, life, r; };
+    struct Speck { vec2 p, v; Tint color; float t, life, r, drop; };
     std::vector<Speck> specks_;
 
     void drawHud(const std::vector<HudRect>& panels, float mul);
@@ -130,7 +136,8 @@ private:
     bool palSet_ = false;
     vec3 wallA_{0.f}, wallB_{0.f}, uvTint_{0.f}, text_{1.f}, accent_{1.f};
     vec3 piece_[7];
-    vec3 pieceColor(int type) const { return piece_[type < 0 ? 0 : type > 6 ? 6 : type]; }
+    Tint pieceTint(int type) const { return {piece_[type < 0 ? 0 : type > 6 ? 6 : type], type}; }
+    vec3 now(const Tint& c, float k) const { return blockColor(c.c, c.type, k); } // k: how far it has changed for the drop's color
 
     // ---- Level and drop.
     int level_ = 1;

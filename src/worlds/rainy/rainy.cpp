@@ -287,7 +287,7 @@ vec3 RainyWorld::lamp(int i) const {
 constexpr float FADE_SECONDS = 0.35f;
 
 // The pieces' hues: the same all along, the drop included.
-vec3 RainyWorld::tint(int i) const { return lin(VARIANTS[variant_].piece[std::clamp(i, 0, 6)]); }
+vec3 RainyWorld::tint(int i, float k) const { return blockColor(lin(VARIANTS[variant_].piece[std::clamp(i, 0, 6)]), i, k); }
 
 vec3 RainyWorld::accent() const {
     const VariantDef& V = VARIANTS[variant_];
@@ -485,7 +485,7 @@ void RainyWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int m = maskAt(c.x, c.y, rows);
-            melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.f, noise_[c.y][c.x][0], noise_[c.y][c.x][1]});
+            melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.f, noise_[c.y][c.x][0], noise_[c.y][c.x][1], dropAt(c.x, c.y)});
         }
         {
             int nb[Game::H][Game::W] = {};
@@ -527,12 +527,8 @@ void RainyWorld::onEvent(const GameEvent& ev, const Game& game) {
                 l.r = rng_.range(1.0f, 1.7f);
                 l.t = -0.08f * i;
                 l.life = rng_.range(3.8f, 5.0f);
-                {
-                    // the piece's color, deepened (a pale tint added to the city would read white)
-                    const vec3 t = tint(nt ? types[rng_.irange(0, nt - 1)] : i % 7);
-                    const float mx = std::max(t.x, std::max(t.y, t.z));
-                    l.col = vec3(std::pow(t.x / mx, 2.2f), std::pow(t.y / mx, 2.2f), std::pow(t.z / mx, 2.2f));
-                }
+                l.type = nt ? types[rng_.irange(0, nt - 1)] : i % 7;
+                l.drop = dropLoose();
                 lanterns_.push_back(l);
             }
         }
@@ -545,7 +541,7 @@ void RainyWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int m = maskAt(c.x, c.y, nullptr);
-            melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.7f + 0.11f * (c.y - Game::HIDDEN), noise_[c.y][c.x][0], noise_[c.y][c.x][1]});
+            melt_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, 0.7f + 0.11f * (c.y - Game::HIDDEN), noise_[c.y][c.x][0], noise_[c.y][c.x][1], dropAt(c.x, c.y)});
         }
         for (Drop& d : drops_)
             if (d.st == STUCK && d.r > 0.15f) { d.st = RUN; d.vy = 0.3f; }
@@ -892,9 +888,9 @@ void RainyWorld::buildBoard(const Game& g) {
     };
     // (n: the beads' pattern origin at the tile's center, cell units)
     auto push = [&](float x, float y, float half, int mask, const vec3& c, float alpha, int kind, float prog, float glint, float seed,
-                    vec2 n) {
+                    vec2 n, float turn = 0.f) { // (turn: dropturn.hpp)
         if (alpha <= 0.003f) return;
-        cells_.push_back({{x, y, half, (float)mask}, {c.x, c.y, c.z, alpha}, {(float)kind, prog, glint, seed}, {n.x, n.y, 0.f, 0.f}});
+        cells_.push_back({{x, y, half, (float)mask}, {c.x, c.y, c.z, alpha}, {(float)kind, prog, glint, seed}, {n.x, n.y, turn, 0.f}});
     };
     // a piece's tiles' pattern origins: relative to its cells' lowest column and top row (as the lock sets them)
     auto pieceNoise = [&](const int (*cells)[2], int n, int id, int cx, int cy) {
@@ -919,7 +915,7 @@ void RainyWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tint(p.type), 1.f, 1, 0.f, 0.f, 0.f, pieceNoise(gc, 4, nextId_, c[0], c[1]));
+                push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), tint(p.type, dropLoose()), 1.f, 1, 0.f, 0.f, 0.f, pieceNoise(gc, 4, nextId_, c[0], c[1]));
             }
         }
     }
@@ -935,13 +931,16 @@ void RainyWorld::buildBoard(const Game& g) {
                 return g.samePiece(nx, ny, x, y);
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            push(p.x, p.y, 0.5f, maskOf(x, y, same), tint(c.type), layout::shownLit(p.y), 0, 0.f, glint_[y][x], (float)(ids_[y][x] % 97),
-                 vec2{noise_[y][x][0], noise_[y][x][1]});
+            float k = dropAt(x, y);
+            const float turn = dropturn::of(dropBlocks_, c.type, k);
+            push(p.x, p.y, 0.5f, maskOf(x, y, same), tint(c.type, k), layout::shownLit(p.y), 0, 0.f, glint_[y][x], (float)(ids_[y][x] % 97),
+                 vec2{noise_[y][x][0], noise_[y][x][1]}, turn);
         }
     // Tiles melting (a clear at the real speed; game over from the top down).
-    for (const Melt& u : melt_) {
+    for (Melt& u : melt_) {
+        u.drop = thrownAt(u.drop);
         const float k = saturate((u.t - u.delay) / (u.delay > 0.f ? 0.5f : 0.34f));
-        push(u.x, u.y, 0.5f, u.mask, tint(u.type), layout::shownLit(u.y), 3, k, 0.f, 0.f, vec2{u.nx, u.ny});
+        push(u.x, u.y, 0.5f, u.mask, tint(u.type, u.drop), layout::shownLit(u.y), 3, k, 0.f, 0.f, vec2{u.nx, u.ny});
     }
     // The falling piece.
     if (g.hasPiece() && !g.over()) {
@@ -954,10 +953,12 @@ void RainyWorld::buildBoard(const Game& g) {
             return false;
         };
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
+        float k = dropLoose();
+        const float turn = dropturn::of(dropBlocks_, p.type, k);
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tint(p.type), 1.f, 0, 0.f, 0.1f, 7.f, pieceNoise(cells, 4, nextId_, c[0], c[1]));
+            push(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tint(p.type, k), 1.f, 0, 0.f, 0.1f, 7.f, pieceNoise(cells, 4, nextId_, c[0], c[1]), turn);
         }
     }
     // Previews.
@@ -976,10 +977,12 @@ void RainyWorld::buildBoard(const Game& g) {
                 if (c[0] == x && c[1] == y) return true;
             return false;
         };
+        float k = dropLoose();
+        const float turn = dropturn::of(dropBlocks_, type, k);
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            push(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tint(type), alpha, 0, 0.f, 0.f, 3.f + type,
-                 vec2{(float)c[0] - minx + pieceShift(100 + type).x, -((float)c[1] - miny) + pieceShift(100 + type).y});
+            push(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tint(type, k), alpha, 0, 0.f, 0.f, 3.f + type,
+                 vec2{(float)c[0] - minx + pieceShift(100 + type).x, -((float)c[1] - miny) + pieceShift(100 + type).y}, turn);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
@@ -1472,7 +1475,12 @@ void RainyWorld::render(const Frame& f, GLuint fbo) {
         l.y += 0.7f * dt;
         if (l.t <= 0.f) continue;
         const float k = std::sin(PI * saturate(l.t / l.life)) * 0.85f;
-        bokeh_.push_back({{l.x, l.y, l.r * (1.f + 0.2f * l.t / l.life), k}, {l.col.x, l.col.y, l.col.z, 0.2f}});
+        // the piece's color, deepened (a pale tint added to the city would read white)
+        l.drop = thrownAt(l.drop);
+        const vec3 t = tint(l.type, l.drop);
+        const float mx = std::max(t.x, std::max(t.y, t.z));
+        const vec3 col(std::pow(t.x / mx, 2.2f), std::pow(t.y / mx, 2.2f), std::pow(t.z / mx, 2.2f));
+        bokeh_.push_back({{l.x, l.y, l.r * (1.f + 0.2f * l.t / l.life), k}, {col.x, col.y, col.z, 0.2f}});
     }
     lanterns_.erase(std::remove_if(lanterns_.begin(), lanterns_.end(), [](const Lantern& l) { return l.t > l.life; }),
                     lanterns_.end());
@@ -1563,6 +1571,7 @@ void RainyWorld::render(const Frame& f, GLuint fbo) {
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (!cells_.empty()) {
         glUseProgram(progCell_);
+        dropturn::from(progCell_, dropBlocks_, [&](int i, float k) { return tint(i, k); });
         columns(progCell_);
         setMat(progCell_, "uVP", vp_);
         set2f(progCell_, "uRes", (float)width_, (float)height_);

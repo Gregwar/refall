@@ -8,6 +8,8 @@
 // the ghost, the pieces melting into water; BROKEN_FS and SHARD_* the drop's shattered side panes, over the city; FINAL_FS grades and encodes the frame.
 #include <string>
 
+#include "dropturn.hpp"
+
 namespace rainy_shaders {
 
 inline const char* COMMON = R"(
@@ -223,7 +225,7 @@ layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, mask
 layout(location = 2) in vec4 aB; // color (linear), alpha
 layout(location = 3) in vec4 aC; // kind, progress, glint, seed
-layout(location = 4) in vec4 aD; // the beads' pattern origin at the tile's center (cell units, fixed to its piece)
+layout(location = 4) in vec4 aD; // the beads' pattern origin at the tile's center (cell units, fixed to its piece); a piece turning (dropturn.hpp)
 uniform mat4 uVP;
 out vec2 vLocal;
 out vec2 vW;
@@ -231,7 +233,9 @@ out vec2 vN;
 flat out vec4 vA;
 flat out vec4 vB;
 flat out vec4 vC;
+flat out float vT;
 void main() {
+    vT = aD.z;
     vec2 wp = aA.xy + aPos * aA.z;
     vLocal = aPos * 0.5;
     vW = wp;
@@ -247,6 +251,7 @@ in vec2 vN;
 flat in vec4 vA;
 flat in vec4 vB;
 flat in vec4 vC;
+flat in float vT;
 out vec4 frag;
 uniform vec2 uRes;
 uniform float uPxCell;    // board units per pixel
@@ -338,12 +343,14 @@ vec3 pieceAt(vec2 p, int m, vec3 e, vec3 tint) {
     float head = max(dot(-e.yz, normalize(vec2(-0.35, 0.9))), 0.0);
     return c + mix(tint, vec3(1.0), 0.6) * 0.20 * head * exp(-pow((e.x - 0.115) / 0.050, 2.0));
 }
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     int kind = int(vC.x + 0.5);
     int m = int(vA.w + 0.5);
     float aa = uPxCell / max(vA.z * 2.0, 1e-3);
     vec2 p = vLocal;
-    vec3 tint = mix(vB.rgb, vec3(0.95), 0.10);
+    // (the drop: washed down by the rain, another lacquer under it)
+    vec3 own = turned(vB.rgb, vT, clamp(0.5 - p.y + 0.35 * (vnoise(vec2(vW.x * 5.0, vW.y * 0.8)) - 0.5), 0.0, 1.0), 0.25);
+    vec3 tint = mix(own, vec3(0.95), 0.10);
     vec3 e = edgeAt(p, m);
     e.x -= GAP;
     if (kind == 1) {

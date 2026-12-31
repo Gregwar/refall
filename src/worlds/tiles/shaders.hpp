@@ -10,6 +10,8 @@
 // SPRITE_* the glints and the dust; DOWN/BLUR make the bloom, FINAL_FS encodes the frame.
 #include <string>
 
+#include "dropturn.hpp"
+
 namespace tiles_shaders {
 
 inline const char* COMMON = R"(
@@ -515,7 +517,7 @@ float sdMotif(int type, vec2 p) {
     float l2 = length(vec2(q.y * 0.5, q.x * 1.7)) - 0.12;
     return min(min(l1, l2), length(cn) - 0.08);
 }
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     int kind = int(vC.y + 0.5);
     vec2 q = vLocal; // -0.5 .. 0.5 (a tile)
     float e = 0.455, rad = 0.075;
@@ -547,6 +549,8 @@ void main() {
     vec2 pq = vec2(vD.x + q.x + 0.5, vD.y + q.y + 0.5);
     // the motif, painted in a second glaze between thin dark lines (cuerda seca), standing a little proud
     float md = sdMotif(type, pq);
+    // (the drop: another glaze, spreading from its motif)
+    col = turned(col, vC.z, clamp(0.45 + md * 2.2 + 0.25 * (vnoise(pq * 5.0 + seed) - 0.5), 0.0, 1.0), 0.3);
     float aam = aa * 0.8 + 0.004;
     float fillM = 1.0 - smoothstep(-aam, aam, md);
     float lineM = 1.0 - smoothstep(0.008, 0.008 + aam * 1.5, abs(md + 0.004));

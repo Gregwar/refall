@@ -392,11 +392,13 @@ std::vector<int> TilesWorld::takeTargets(int side, int n) {
 
 // A row's fragments: each target tessera gets a chip from the tile of the closest color (the load spread over the
 // row), out of the well in a stream along an arc, landing one after another `tap` apart from t0.
-void TilesWorld::sendRow(const std::vector<vec3>& cellCols, const std::vector<float>& cellY, const std::vector<int>& targets,
+void TilesWorld::sendRow(const std::vector<Glaze>& cells, const std::vector<float>& cellY, const std::vector<int>& targets,
                             float t0, float tap, bool renew) {
     const int M = (int)targets.size();
-    if (!M || cellCols.empty()) return;
-    const int nc = (int)cellCols.size();
+    if (!M || cells.empty()) return;
+    const int nc = (int)cells.size();
+    std::vector<vec3> cellCols;
+    for (const Glaze& g : cells) cellCols.push_back(pieceColor(g.type, g.drop));
     std::vector<int> load(nc, 0);
     const float cap = (float)M / nc;
     for (int j = 0; j < M; j++) {
@@ -421,7 +423,8 @@ void TilesWorld::sendRow(const std::vector<vec3>& cellCols, const std::vector<fl
         f.launch = std::min(f.land - 0.45f, t0 + 0.34f * j / std::max(1, M - 1) + rng_.range(0.f, 0.04f));
         f.rot0 = rng_.range(-PI, PI);
         f.spin = rng_.range(5.f, 11.f) * (rng_.chance(0.5f) ? 1.f : -1.f);
-        f.col0 = cellCols[best];
+        f.type = cells[best].type;
+        f.drop = cells[best].drop;
         frags_.push_back(f);
     }
 }
@@ -549,7 +552,10 @@ TransitionHints TilesWorld::hints() const {
     return h;
 }
 
-vec3 TilesWorld::pieceColor(int type) const { return lin(VARIANTS[variant_].piece[std::clamp(type, 0, 6)]); }
+vec3 TilesWorld::pieceColor(int type, float k) const {
+    const vec3 own = lin(VARIANTS[variant_].piece[std::clamp(type, 0, 6)]);
+    return k > 0.f ? blockColor(own * (1.f / 1.8f), type, k) * 1.8f : own; // (the drop's glazes bright: the wall's light is low)
+}
 
 // =====================================================================================================
 // Game events
@@ -614,19 +620,19 @@ void TilesWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y >= 0 && c.y < Game::H) rows[c.y] = true;
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
-            cracks_.push_back({c.x, c.y, c.type, (float)c.x, (float)-c.y, seedOf(ids_[c.y][c.x] ? ids_[c.y][c.x] : nextId_), 0.f});
+            cracks_.push_back({c.x, c.y, c.type, (float)c.x, (float)-c.y, seedOf(ids_[c.y][c.x] ? ids_[c.y][c.x] : nextId_), 0.f, dropAt(c.x, c.y)});
         }
         const bool quadClear = ev.count >= 4 || forceQuad_ >= 0;
         forceQuad_ = -1;
         const float t0 = time_ + CRACK_T / clearPace_;
         // the rows' tiles, cell by cell
-        std::vector<std::vector<vec3>> rowCols;
+        std::vector<std::vector<Glaze>> rowCols;
         std::vector<float> rowY;
         for (int y = Game::H - 1; y >= 0; y--) {
             if (!rows[y]) continue;
-            std::vector<vec3> cols(10, pieceColor(0));
+            std::vector<Glaze> cols(10, Glaze{0, dropLoose()});
             for (auto& c : ev.cells)
-                if (c.y == y && c.x >= 0 && c.x < 10 && c.type >= 0) cols[c.x] = pieceColor(c.type);
+                if (c.y == y && c.x >= 0 && c.x < 10 && c.type >= 0) cols[c.x] = {c.type, dropAt(c.x, y)};
             rowCols.push_back(cols);
             rowY.push_back(layout::cellPos(0.f, (float)y).y);
         }
@@ -636,7 +642,7 @@ void TilesWorld::onEvent(const GameEvent& ev, const Game& game) {
             // a quad: a great part of a figure laid in one sweep, then a glint running around its medallion's
             // gold ring; once the figures are complete, the whole gold of that side catches the light in turn
             const int side = nextSide_;
-            std::vector<vec3> all;
+            std::vector<Glaze> all;
             std::vector<float> allY;
             for (size_t r = 0; r < rowCols.size(); r++) {
                 all.insert(all.end(), rowCols[r].begin(), rowCols[r].end());
@@ -699,7 +705,7 @@ void TilesWorld::onEvent(const GameEvent& ev, const Game& game) {
         dead_.clear();
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
-            dead_.push_back({c.x, c.y, c.type, (float)c.x, (float)-c.y, seedOf(ids_[c.y][c.x] ? ids_[c.y][c.x] : nextId_ + c.x)});
+            dead_.push_back({c.x, c.y, c.type, (float)c.x, (float)-c.y, seedOf(ids_[c.y][c.x] ? ids_[c.y][c.x] : nextId_ + c.x), dropAt(c.x, c.y)});
         }
         break;
     }
@@ -734,7 +740,7 @@ void TilesWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, 0.f, p.type, pieceColor(p.type), 0.6f, 1, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f);
+                cell(w.x, w.y, 0.5f, 0.f, p.type, pieceColor(p.type, dropLoose()), 0.6f, 1, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f);
             }
         }
     }
@@ -744,26 +750,30 @@ void TilesWorld::buildBoard(const Game& g) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(p.x, p.y, 0.5f, 0.f, c.type, pieceColor(c.type), layout::shown(p.y), 0, 0.f, flash_[y][x] * 0.6f, (float)x, (float)-y, seedOf(ids_[y][x]), 0.f);
+            float k = dropAt(x, y);
+            const float turn = dropturn::of(dropBlocks_, c.type, k);
+            cell(p.x, p.y, 0.5f, 0.f, c.type, pieceColor(c.type, k), layout::shown(p.y), 0, turn, flash_[y][x] * 0.6f * (1.f - dropAt(x, y)), (float)x, (float)-y, seedOf(ids_[y][x]), 0.f);
         }
     // cleared tiles cracking
-    for (const Crack& k : cracks_) {
+    for (Crack& k : cracks_) {
+        k.drop = thrownAt(k.drop);
         const vec3 p = layout::cellPos((float)k.x, (float)k.y);
-        cell(p.x, p.y, 0.5f, 0.f, k.type, pieceColor(k.type), 1.f, 2, saturate(k.t / CRACK_T), 0.f, k.px, k.py, k.seed, 0.f);
+        cell(p.x, p.y, 0.5f, 0.f, k.type, pieceColor(k.type, k.drop), 1.f, 2, saturate(k.t / CRACK_T), 0.f, k.px, k.py, k.seed, 0.f);
     }
     // game over: the tiles come off the wall, row by row from the top, and fall
-    for (const Dead& d : dead_) {
+    for (Dead& d : dead_) {
+        d.drop = thrownAt(d.drop);
         const float t = overT_ - 0.09f * (d.y - Game::HIDDEN) - 0.04f * std::fabs(d.x - 4.5f);
         const vec3 p = layout::cellPos((float)d.x, (float)d.y);
         if (t <= 0.f) {
-            cell(p.x, p.y, 0.5f, 0.f, d.type, pieceColor(d.type), layout::shown(p.y), 0, 0.f, 0.f, d.px, d.py, d.seed, 0.f);
+            cell(p.x, p.y, 0.5f, 0.f, d.type, pieceColor(d.type, d.drop), layout::shown(p.y), 0, 0.f, 0.f, d.px, d.py, d.seed, 0.f);
             continue;
         }
         const float fall = 12.f * t * t;
         const float a = (1.f - smoothstepf(0.7f, 1.3f, t)) * layout::shown(p.y);
         if (a <= 0.f) continue;
         const float spin = (std::fmod(d.seed, 2.f) - 1.f) * 1.4f * t;
-        cell(p.x + (d.x - 4.5f) * 0.12f * t, p.y - fall, 0.5f * (1.f - 0.1f * t), spin, d.type, pieceColor(d.type), a, 0, 0.f, 0.f,
+        cell(p.x + (d.x - 4.5f) * 0.12f * t, p.y - fall, 0.5f * (1.f - 0.1f * t), spin, d.type, pieceColor(d.type, d.drop), a, 0, 0.f, 0.f,
              d.px, d.py, d.seed, 0.25f * t);
     }
     // the falling piece
@@ -772,15 +782,19 @@ void TilesWorld::buildBoard(const Game& g) {
         int cs[4][2];
         g.pieceCells(p, cs);
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
+        float k = dropLoose();
+        const float turn = dropturn::of(dropBlocks_, p.type, k);
         for (auto& c : cs) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, 0.f, p.type, pieceColor(p.type), 1.f, 0, 0.f, 0.f, (float)c[0], (float)-c[1], seedOf(nextId_), 0.f);
+            cell(w.x, w.y, 0.5f, 0.f, p.type, pieceColor(p.type, k), 1.f, 0, turn, 0.f, (float)c[0], (float)-c[1], seedOf(nextId_), 0.f);
         }
     }
     // previews
     auto preview = [&](int type, vec2 center, float sc, float alpha, float seed) {
         if (type < 0) return;
+        float k = dropLoose();
+        const float turn = dropturn::of(dropBlocks_, type, k);
         Piece p{type, 0, 0, 0};
         int cs[4][2];
         g.pieceCells(p, cs);
@@ -791,7 +805,7 @@ void TilesWorld::buildBoard(const Game& g) {
         }
         for (auto& c : cs) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, 0.f, type, pieceColor(type), alpha, 0, 0.f, 0.f, (float)c[0], (float)-c[1], seed, 0.f);
+            cell(px, py, 0.5f * sc, 0.f, type, pieceColor(type, k), alpha, 0, turn, 0.f, (float)c[0], (float)-c[1], seed, 0.f);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f, seedOf(nextId_ + 7));
@@ -1148,6 +1162,7 @@ void TilesWorld::render(const Frame& f, GLuint fbo) {
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (!cells_.empty()) {
         glUseProgram(progCell_);
+        dropturn::from(progCell_, dropBlocks_, [&](int i, float k) { return pieceColor(i, k); });
         lightSet(progCell_);
         setMat(progCell_, "uVP", vp_);
         set3f(progCell_, "uKey", vec3(-0.45f, 0.6f, 0.75f));
@@ -1161,7 +1176,8 @@ void TilesWorld::render(const Frame& f, GLuint fbo) {
 
     // ---- The fragments in flight.
     fragInst_.clear();
-    for (const Frag& fr : frags_) {
+    for (Frag& fr : frags_) {
+        fr.drop = thrownAt(fr.drop);
         if (time_ < fr.appear || f.bare) continue; // its tile is still cracking (a break: none in flight)
         const tiles::Tessera& t = design_.tess[fr.tess];
         const float u = saturate((time_ - fr.launch) / std::max(0.05f, fr.land - fr.launch));
@@ -1170,7 +1186,8 @@ void TilesWorld::render(const Frame& f, GLuint fbo) {
         const float rot = fr.rot0 * std::pow(1.f - sEase, 1.4f);
         const float scale = lerpf(1.75f, 1.f, smoothstepf(0.f, 0.9f, u)) * (1.f + 0.2f * std::sin(PI * sEase));
         const float tumble = fr.spin * (time_ - fr.launch) * (1.f - sEase) * (u > 0.f ? 1.f : 0.f);
-        const vec3 c = lerp(fr.col0, fr.renew ? fr.col0 : t.color, smoothstepf(0.25f, 0.85f, u)) * (1.f + 0.4f * slow_);
+        const vec3 glaze = pieceColor(fr.type, fr.drop);
+        const vec3 c = lerp(glaze, fr.renew ? glaze : t.color, smoothstepf(0.25f, 0.85f, u)) * (1.f + 0.4f * slow_);
         FragInst fi;
         fi.a[0] = p.x; fi.a[1] = p.y; fi.a[2] = rot; fi.a[3] = scale;
         for (int k = 0; k < 2; k++) {

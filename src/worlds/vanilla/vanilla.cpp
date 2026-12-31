@@ -253,6 +253,7 @@ public:
         return h;
     }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override {
         World::hudLine(h, out);
         for (auto& s : out.spans) s.ink = h.accent ? now_.accent : now_.ink;
@@ -285,10 +286,16 @@ private:
         if (a > 0.002f && x1 > x0 && y1 > y0) shapes_.push_back({{x0, y0, x1, y1}, {c.x, c.y, c.z, a}, {std::min(round, 0.5f * std::min(x1 - x0, y1 - y0)), lineW}});
     }
     void cell(float x, float y, float size, const vec3& c, float a, bool still = true);
+    void turning(float x, float y, float size, const vec3& own, const vec3& drop, float k, float a, bool still = true);
     void drawGround(const Frame& f, float dt);
     void drawLots();
     void drawDrop(const Frame& f, float dt, bool on, float beats, float way, float much);
     void flush();
+    // A piece's color (sRGB); k: how far it has changed for the drop's.
+    vec3 pieceColor(int type, float k) const {
+        const vec3& own = now_.piece[std::clamp(type, 0, 6)];
+        return k > 0.f ? ugl::toSrgb(blockColor(ugl::toLinear(own), type, k)) : own;
+    }
     vec3 inked(const vec3& c) const { return lerp(c, ugl::toSrgb(bridge_.ink), ease(saturate(bridge_.amount))); }
 
     // The palette, going to the next song's.
@@ -297,7 +304,7 @@ private:
     float turn_ = 1.f;
     bool made_ = false;
 
-    struct Row { float y, to; int type[Game::W]; float t; bool stays; };
+    struct Row { float y, to; int type[Game::W]; float t; bool stays; float drop[Game::W]; }; // (drop: how much of the drop's color)
     std::vector<Row> rows_;
 
     float drop_ = 0.f; // how far the gradient is up
@@ -317,6 +324,14 @@ private:
 };
 
 // A cell, its middle at (x, y), `size` wide (cells). still: its edges on whole pixels.
+// A square on its way from its own color to the drop's (k: how far), or back: the new one grows out of its middle.
+void VanillaWorld::turning(float x, float y, float size, const vec3& own, const vec3& drop, float k, float a, bool still) {
+    if (k <= 0.f || k >= 1.f) { cell(x, y, size, k > 0.f ? drop : own, a, still); return; }
+    const bool back = dropBlocks_->back;
+    cell(x, y, size, back ? drop : own, a, still);
+    cell(x, y, size * (back ? 1.f - k : k), back ? own : drop, a, false);
+}
+
 void VanillaWorld::cell(float x, float y, float size, const vec3& c, float a, bool still) {
     const float h = 0.5f * size, in = still ? px(INSET * size) : INSET * size * unit_;
     float b[4] = {X(x - h), Y(y + h), X(x + h), Y(y - h)};
@@ -346,7 +361,7 @@ void VanillaWorld::onEvent(const GameEvent& ev, const Game&) {
     bool any[Game::H] = {};
     for (Row& q : r) std::fill(std::begin(q.type), std::end(q.type), -1);
     for (const auto& c : ev.cells)
-        if (c.x >= 0 && c.x < Game::W && c.y >= 0 && c.y < Game::H) { r[c.y].type[c.x] = std::clamp(c.type, 0, 6); any[c.y] = true; }
+        if (c.x >= 0 && c.x < Game::W && c.y >= 0 && c.y < Game::H) { r[c.y].type[c.x] = std::clamp(c.type, 0, 6); r[c.y].drop[c.x] = dropAt(c.x, c.y); any[c.y] = true; }
     for (int y = 0; y < Game::H; y++) {
         if (!any[y]) continue;
         r[y].y = r[y].to = layout::cellPos(0.f, (float)y).y;
@@ -497,21 +512,23 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
                     if (c[1] < 0) continue;
                     const vec3 q = layout::cellPos((float)c[0], (float)c[1]);
                     rect(std::round(X(q.x - 0.5f)) + in, std::round(Y(q.y + 0.5f)) + in, std::round(X(q.x + 0.5f)) - in, std::round(Y(q.y - 0.5f)) - in,
-                         inked(now_.piece[std::clamp(p.type, 0, 6)]), 0.6f, GHOST_ROUND * unit_, w);
+                         inked(pieceColor(p.type, dropLoose())), 0.6f, GHOST_ROUND * unit_, w);
                 }
             }
         }
-        // ---- the stack: a little of the well in it, a piece just laid still in its own color
-        const auto laid = [&](int type) { return inked(lerp(now_.well, now_.piece[std::clamp(type, 0, 6)], LAID)); };
+        // ---- the stack: a little of the well in it, a piece just laid still in its own color (in a drop, always its own)
+        const auto laid = [&](int type, float drop) { return inked(lerp(now_.well, pieceColor(type, drop), lerpf(LAID, 1.f, drop))); };
         for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0) continue;
                 const float off = g.rowOffset(y), k = 1.f - (1.f - c.flash) * Game::LOCK_FX_SECONDS / LAND_S;
                 const vec3 p = layout::cellPos((float)x, (float)y - off);
-                vec3 col = laid(c.type);
-                if (c.flash > 0.f && k > 0.f) col = lerp(col, inked(lerp(now_.piece[std::clamp((int)c.type, 0, 6)], vec3(1.f), c.dropped ? 0.3f : 0.12f)), ease(k));
-                cell(p.x, p.y, 1.f, col, layout::shown(p.y), off == 0.f);
+                const float drop = dropAt(x, y);
+                vec3 col = laid(c.type, drop);
+                if (c.flash > 0.f && k > 0.f) col = lerp(col, inked(lerp(pieceColor(c.type, drop), vec3(1.f), (c.dropped ? 0.3f : 0.12f) * (1.f - drop))), ease(k));
+                if (drop > 0.f && drop < 1.f) turning(p.x, p.y, 1.f, laid(c.type, 0.f), laid(c.type, 1.f), drop, layout::shown(p.y), off == 0.f);
+                else cell(p.x, p.y, 1.f, col, layout::shown(p.y), off == 0.f);
             }
         // ---- the rows cleared: into a line, the line closing
         if (!g.over()) rows_.erase(std::remove_if(rows_.begin(), rows_.end(), [](const Row& r) { return r.stays || r.t > THIN_S + CLOSE_S; }), rows_.end());
@@ -520,9 +537,10 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
             const float in = px(INSET), h = lerpf(unit_ - 2.f * in, std::max(2.f, 0.07f * unit_), k), ym = Y(lerpf(r.y, r.to, k));
             for (int x = 0; x < Game::W; x++) {
                 if (r.type[x] < 0) continue;
+                r.drop[x] = thrownAt(r.drop[x]);
                 const float a = layout::shown(r.y);
-                if (r.t <= 0.f) cell((float)x - 4.5f, r.y, 1.f, laid(r.type[x]), a);
-                else rect(X(((float)x - 5.f) * close) + in * close, ym - 0.5f * h, X(((float)x - 4.f) * close) - in * close, ym + 0.5f * h, laid(r.type[x]), a, ROUND * unit_);
+                if (r.t <= 0.f) cell((float)x - 4.5f, r.y, 1.f, laid(r.type[x], r.drop[x]), a);
+                else rect(X(((float)x - 5.f) * close) + in * close, ym - 0.5f * h, X(((float)x - 4.f) * close) - in * close, ym + 0.5f * h, laid(r.type[x], r.drop[x]), a, ROUND * unit_);
             }
             r.t += still * clearPace_;
         }
@@ -534,7 +552,7 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
             const bool rests = std::fabs(dx) < 0.01f && std::fabs(dy) < 0.01f;
             for (const auto& c : cells) {
                 const vec3 q = layout::cellPos((float)c[0] + dx, (float)c[1] + dy);
-                cell(q.x, q.y, 1.f, inked(now_.piece[std::clamp(p.type, 0, 6)]), 1.f, rests);
+                turning(q.x, q.y, 1.f, inked(pieceColor(p.type, 0.f)), inked(pieceColor(p.type, 1.f)), dropLoose(), 1.f, rests);
             }
         }
         const auto preview = [&](int type, const vec3& at, float size, float a) {
@@ -543,7 +561,8 @@ void VanillaWorld::render(const Frame& f, GLuint fbo) {
             int l = 9, r = -9, t = 9, b = -9;
             for (const auto& c : cells) { l = std::min(l, c[0]); r = std::max(r, c[0]); t = std::min(t, c[1]); b = std::max(b, c[1]); }
             for (const auto& c : cells)
-                cell(at.x + ((float)c[0] - 0.5f * (float)(l + r)) * size, at.y - ((float)c[1] - 0.5f * (float)(t + b)) * size, size, inked(now_.piece[std::clamp(type, 0, 6)]), a);
+                turning(at.x + ((float)c[0] - 0.5f * (float)(l + r)) * size, at.y - ((float)c[1] - 0.5f * (float)(t + b)) * size, size, inked(pieceColor(type, 0.f)),
+                        inked(pieceColor(type, 1.f)), dropLoose(), a);
         };
         preview(g.holdType(), layout::HOLD_CENTER, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
         for (int i = 0; i < 3; i++) preview(g.next(i), layout::nextCenter(i), layout::previewScale(i), 1.f);

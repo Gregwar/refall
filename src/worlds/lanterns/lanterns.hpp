@@ -28,6 +28,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -42,7 +43,7 @@ private:
     int nextId_ = 1;
     void syncIds(const Game& g);
     void buildBoard(const Game& g);
-    struct OverCell { float x, y; int row, type, mask; float cx, cy, r, seed, flame; }; // the stack at game over
+    struct OverCell { float x, y; int row, type, mask; float cx, cy, r, seed, flame, drop; }; // the stack at game over
     std::vector<OverCell> overCells_;
 
     // ---- The lanterns: the runs of a cleared row leaving the well and landing on the water, the lake's lanterns,
@@ -59,10 +60,11 @@ private:
         float cap = 1.f;                    // 0: still the piece's paper .. 1: a lantern (cap and base)
         float vy = 0, phase = 0, flick = 0, seed = 0, alpha = 1.f, fade = 0.f;
         bool dying = false, pendingLift = false;
+        float drop = 0.f;                   // how much of the drop's color it has (World::thrownAt)
         int slot = 0;                       // its order on its side when leaving the row (0: nearest the frame)
     };
     std::vector<Lantern> lanterns_;
-    struct Ember { float x, y, z, vx, vy, t, life; int type; };
+    struct Ember { float x, y, z, vx, vy, t, life; int type; float drop; };
     std::vector<Ember> embers_;
     struct SpriteInst { float a[4], b[4]; }; // x, y, z, size | color, alpha
     std::vector<SpriteInst> sprites_;
@@ -96,7 +98,7 @@ private:
     // ---- Song, variant.
     int variant_ = 0;
     uint64_t seed_ = 1;
-    vec3 tint(int i) const;    // a piece's paper (linear)
+    vec3 tint(int i, float k = 0.f) const; // a piece's paper (linear); k: how far it has changed for the drop's color
     vec3 skyHor() const;       // the sky at the horizon now (linear)
     vec3 skyTop() const;
 

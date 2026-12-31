@@ -1,4 +1,5 @@
 #pragma once
+#include "dropturn.hpp"
 // FLUO's shaders (see fluo.cpp).
 //
 // The paint is liquid: everything wet on the wall (a splash's body, its rays, whips, droplets, the runs) is drawn as
@@ -580,7 +581,7 @@ float cellSdf(vec2 p, int m, float s, float ext) {
     }
     return sd;
 }
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     int kind = int(vA2.x + 0.5);
     vec3 col = vA1.rgb;
     float alpha = vA1.a;
@@ -608,6 +609,8 @@ void main() {
             if (inside <= 0.0) discard;
             // the coat: flat fluo color, its edges a touch hotter, the top edges catching the light (a glossy
             // wet rim), the bottom ones a little deeper
+            // (the drop: fresh paint running down over it)
+            col = turned(col, vA3.z, clamp(0.5 - p.y / s + 0.16 * sin(p.x / s * 9.0 + vA3.w), 0.0, 1.0), 0.4);
             vec2 gr = vec2(dFdx(ds), dFdy(ds));
             vec2 n = length(gr) > 1e-6 ? normalize(gr) : vec2(0.0);
             float rim = smoothstep(-0.13 * s, 0.0, ds);

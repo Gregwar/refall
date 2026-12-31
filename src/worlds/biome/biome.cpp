@@ -152,10 +152,12 @@ void BiomeWorld::onEvent(const GameEvent& ev, const Game& game) {
             d.delay = 0.15f + (c.y - top) * 0.07f + std::fabs(c.x - 4.5f) * 0.015f;
             d.t = 0.f;
             d.gone = false;
+            d.drop = dropAt(c.x, c.y);
             dying_.push_back(d);
         }
         c_.over = true;
     }
+    c_.drop = dropBlocks_;
     w_->onEvent(ev, game);
 }
 
@@ -251,7 +253,7 @@ void BiomeWorld::simulate(const Game& game, const MusicState& music, float dt, f
         d.t += dt;
         if (!d.gone && d.t >= d.delay) {
             d.gone = true;
-            w_->breakOut(vec3(d.x, d.y, 0.f), d.type);
+            w_->breakOut(vec3(d.x, d.y, 0.f), d.type, d.drop);
         }
     }
     dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](const Dying& d) { return d.gone; }), dying_.end());

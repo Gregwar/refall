@@ -586,7 +586,7 @@ void SeaRealm::drawBoxes() {
     for (const Body& b : bodies_) {
         if (b.age < b.delay || b.fade > 0.6f || ctx.bare) continue;
         const mat4 m = model(b.p, qRot(b.q, vec3(1, 0, 0)), qRot(b.q, vec3(0, 1, 0)), qRot(b.q, vec3(0, 0, 1)), 1.f);
-        const vec3 c = ctx.loose[b.type];
+        const vec3 c = ctx.cubeCol(b.type, b.drop);
         inst.insert(inst.end(), m.m, m.m + 16);
         inst.insert(inst.end(), {c.x, c.y, c.z, b.fill});
     }
@@ -885,7 +885,7 @@ void SeaRealm::drawWorld() {
         });
         std::vector<float> inst;
         for (const Body* b : order) {
-            const vec3 col = ctx.loose[b->type];
+            const vec3 col = ctx.cubeCol(b->type, b->drop);
             const float alpha = (1.f - smoothstepf(0.f, 1.f, b->fade)) * world;
             const float v[20] = {b->p.x, b->p.y, b->p.z, 1.f, b->q[0], b->q[1], b->q[2], b->q[3], col.x, col.y, col.z, alpha,
                                  b->crackL.x, b->crackL.y, b->crackL.z, b->crack, b->fill, b->seed, 0.f, 0.f};

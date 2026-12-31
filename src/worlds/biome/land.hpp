@@ -62,7 +62,7 @@ public:
     void setSong(const SongLook& look, float seconds, bool fresh) override;
     void refresh(float strength) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
-    void breakOut(const vec3& p, int type) override;
+    void breakOut(const vec3& p, int type, float drop) override;
     void dropHit() override;
     void kick() override;
     void grown() override;
@@ -98,11 +98,12 @@ private:
         bool hero = false;  // a seed sown near, seen sprouting
         int bounces = 0;
         float trail = 0.f, pause = 0.f;
+        float drop = 0.f;   // a seed: how much of the drop's color it has
     };
     std::vector<Particle> parts_;
     // a cube breaks open: `seeds` seeds bursting out (`heroes` of them sown near, sprouting in view
     // after `pause` seconds and more)
-    void breakCube(const vec3& p, int type, float power, float seeds, int heroes, float pause);
+    void breakCube(const vec3& p, int type, float drop, float power, float seeds, int heroes, float pause);
     void dustPuff(const vec3& p, int n, float power);
     void spark(const vec3& p, const vec3& v, float life, float size, const vec3& col);
     vec3 glowColor() const;   // life's glow (sparks, sprouts)

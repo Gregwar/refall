@@ -27,6 +27,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -84,6 +85,8 @@ private:
         float t, delay, x0, y0, tx1, ty1;
         bool inBand;                   // reached its band (its walls hold it from then on)
         float age, melt, slump;        // seconds since its throw; 0 firm .. 1 gone; how far it has sunk since it last moved
+        float drop;                    // how much of the drop's color it has (World::thrownAt)
+        bool settled;                  // it has lain once: its color stays as it is
     };
     std::vector<Body> bodies_;
     int nextBody_ = 1;
@@ -111,6 +114,7 @@ private:
         int stage;                     // 0 waiting in its cell, 1 out through the glass, 2 falling, 3 bouncing, 4 melting
         float melt, rate, wet, gone;   // melt 0 firm .. 1 dissolved; gone: the puddle's fading after
         float rainAcc, wob;
+        float drop;                    // how much of the drop's color it has
     };
     std::vector<Fore> fores_;
     std::vector<Spark> fsparks_;      // the foreground's splashes (in front of everything)
@@ -130,8 +134,7 @@ private:
     // ---- The board.
     float wet_[Game::H][Game::W] = {};
     float seeds_[Game::H][Game::W] = {};
-    vec3 pieceColor(int type) const;
-    vec3 looseColor(int type) const { return dropTones_.amount > 0.f ? ugl::toSrgb(inDrop(ugl::toLinear(pieceColor(type)), type)) : pieceColor(type); } // (out of the stack)
+    vec3 pieceColor(int type, float k) const; // k: how far it has changed for the drop's color (sRGB)
     void drawBoard(const Game& g);
 
     // ---- GL.

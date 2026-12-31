@@ -10,6 +10,8 @@
 // cables and the ghost (screen-space hairlines); DOWN_FS / BLUR_FS the glow and FINAL_FS the frame.
 #include <string>
 
+#include "dropturn.hpp"
+
 #include "ugl.hpp"
 
 namespace brutalist_shaders {
@@ -259,7 +261,7 @@ vec3 weather(vec3 alb, vec2 w, vec2 q, vec2 sz, float k, float seed, float above
     return alb;
 }
 
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     int mat = int(vMat.x + 0.5);
     vec2 uv, sz;
     vec3 T, B, N;
@@ -304,6 +306,8 @@ void main() {
     } else if (mat == 1) {
         // a cast block of the stack: vMat.y which sides join the same piece (1 left, 2 right, 4 up, 8 down),
         // vMat.z the piece's type (its finish); a chamfer around the piece's outline only
+        // (the drop: new concrete, its pigment running down through it)
+        alb = turned(alb, vMat.w, 0.5 - 0.45 * vL.y + 0.25 * (vnoise(vP.xy * vec2(6.0, 2.0)) - 0.5), 0.25);
         float m = vMat.y;
         bool jl = mod(m, 2.0) >= 1.0, jr = mod(floor(m / 2.0), 2.0) >= 1.0;
         bool ju = mod(floor(m / 4.0), 2.0) >= 1.0, jd = mod(floor(m / 8.0), 2.0) >= 1.0;

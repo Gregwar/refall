@@ -405,11 +405,12 @@ static int pieceMask(const int (&cells)[4][2], int i) {
 }
 
 // (mask_: how it is joined to its piece's, joins)
-void BiomeWorld::cube(float x, float y, float size, int type, float alpha, bool ghost, float seed, float crack) {
+void BiomeWorld::cube(float x, float y, float size, int type, float drop, float alpha, bool ghost, float seed, float crack) {
     if (alpha <= 0.003f) return;
     type = std::clamp(type, 0, 6);
-    const vec3 col = c_.pal.cell[type];
-    cells_.push_back({{x, y, size, (float)type}, {col.x, col.y, col.z, alpha}, {ghost ? 1.f : 0.f, crack, 0.f, 0.f}, {seed, (float)mask_, 0.1f, -0.13f}});
+    const float turn = dropturn::of(dropBlocks_, type, drop);
+    const vec3 col = c_.cubeCol(type, drop);
+    cells_.push_back({{x, y, size, (float)type}, {col.x, col.y, col.z, alpha}, {ghost ? 1.f : 0.f, crack, turn, 0.f}, {seed, (float)mask_, 0.1f, -0.13f}});
 }
 
 void BiomeWorld::flushCells() {
@@ -417,6 +418,7 @@ void BiomeWorld::flushCells() {
     const GLuint p = w_->cellProgram();
     const Palette& pal = c_.pal;
     glUseProgram(p);
+    dropturn::from(p, dropBlocks_, [&](int i, float k) { return c_.cubeCol(i, k); });
     setMat(p, "uVP", c_.vp);
     set1f(p, "uPx", c_.px);
     set1f(p, "uTime", c_.time);
@@ -632,7 +634,8 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
         if (!palSet_) { c_.pal = target; palSet_ = true; }
         else lerpPalette(c_.pal, target, 1.f - std::exp(-dt * 1.0f));
     }
-    for (int i = 0; i < 7; i++) c_.loose[i] = inDrop(c_.pal.cell[i], i);
+    c_.drop = dropBlocks_;
+    c_.dropLit = w_ == realms_[0].get() ? 2.1f : 1.5f;
     // the section, from the HUD (a drop brings the storm)
     sectionKnown_ = false;
     for (const HudText& h : f.hud)
@@ -712,7 +715,7 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
                     if (c[1] < 0) continue;
                     mask_ = pieceMask(gc, i);
                     const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                    cube(w.x, w.y, 1.f, p.type, 1.f, true, 0.f);
+                    cube(w.x, w.y, 1.f, p.type, dropLoose(), 1.f, true, 0.f);
                     mask_ = 0;
                 }
             }
@@ -729,10 +732,13 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
                     return game.cell(nx, ny).type >= 0 && game.cell(nx, ny).piece == pc && game.rowOffset(ny) == game.rowOffset(y);
                 });
                 // (one seed for the piece's cubes: the same grains, the same sparkle across them)
-                cube(p.x, p.y, 1.f, t, layout::shown(p.y), false, pc > 0 ? (float)(pc % 50) : std::fmod((float)(x * 7 + y * 13 + t), 50.f));
+                cube(p.x, p.y, 1.f, t, dropAt(x, y), layout::shown(p.y), false, pc > 0 ? (float)(pc % 50) : std::fmod((float)(x * 7 + y * 13 + t), 50.f));
                 mask_ = 0;
             }
-        for (const Dying& d : dying_) cube(d.x, d.y, 1.f, d.type, layout::shown(d.y), false, d.x * 3.f + d.y, smoothstepf(d.delay - 0.15f, d.delay, d.t));
+        for (Dying& d : dying_) {
+            d.drop = thrownAt(d.drop);
+            cube(d.x, d.y, 1.f, d.type, d.drop, layout::shown(d.y), false, d.x * 3.f + d.y, smoothstepf(d.delay - 0.15f, d.delay, d.t));
+        }
         if (game.hasPiece() && !game.over()) {
             const Piece& p = game.piece();
             int cells[4][2];
@@ -743,7 +749,7 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
                 mask_ = pieceMask(cells, i);
-                cube(w.x, w.y, 1.f, p.type, 1.f, false, (float)(p.type * 7));
+                cube(w.x, w.y, 1.f, p.type, dropLoose(), 1.f, false, (float)(p.type * 7));
                 mask_ = 0;
             }
         }
@@ -762,7 +768,7 @@ void BiomeWorld::render(const Frame& f, GLuint fbo) {
                 const auto& c = cells[i];
                 const vec2 pos = v2(center.x + (c[0] - (minx + maxx) * 0.5f) * sc, center.y - (c[1] - (miny + maxy) * 0.5f) * sc);
                 mask_ = pieceMask(cells, i);
-                cube(pos.x, pos.y, sc, type, alpha, false, (float)(type * 3));
+                cube(pos.x, pos.y, sc, type, dropLoose(), alpha, false, (float)(type * 3));
                 mask_ = 0;
             }
         };

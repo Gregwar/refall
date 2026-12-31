@@ -12,6 +12,8 @@
 // shadows and the occlusion on it). FINAL tone maps and encodes the frame.
 #include <string>
 
+#include "dropturn.hpp"
+
 namespace planks_shaders {
 
 // ---------------------------------------------------------------- common: the studio (also seen in reflections)
@@ -200,7 +202,7 @@ uniform float uAoK; // the occlusion's pixels per this target's (a scene at a sh
 uniform vec3 uAmbTop, uAmbBot, uFillDir, uFillCol;
 uniform vec3 uEarly, uLate;      // the natural wood: earlywood, latewood (linear)
 uniform float uShadowK, uSheen, uClipZ, uClipY;
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     // (a plank pushed back into the board vanishes behind it)
     if (vE.x < -0.5 && vE.x > -1.5 && vWorld.z < uClipZ) discard;
     if (vE.x < -1.5 && vWorld.y < uClipY) discard;
@@ -241,9 +243,11 @@ void main() {
         wood *= 0.72 + 0.08 * pore;
         wood = mix(wood, wood * vec3(0.95, 0.88, 0.8), 0.5);
     }
+    // (the drop: brushed over, along the grain, a course one way, the next the other)
+    vec3 stain = turned(vTint, vE.y, clamp(0.5 + (s2 > 0.5 ? 1.0 : -1.0) * vObj.x / L, 0.0, 1.0) + 0.3 * (fib - 0.5), 0.12);
     // stain / paint: a translucent color that keeps the grain
     float lum = dot(wood, vec3(0.3, 0.55, 0.15)) / max(dot(uEarly, vec3(0.3, 0.55, 0.15)), 1e-3);
-    vec3 alb = mix(wood, vTint * mix(1.0, lum, 0.6 * min(grainK, 1.0)), vTintK);
+    vec3 alb = mix(wood, stain * mix(1.0, lum, 0.6 * min(grainK, 1.0)), vTintK);
     if (vMat > 0.5) {
         // the board: a smooth painted panel with a faint grain under the paint
         alb = vTint * (0.96 + 0.08 * (late * 0.6 + (fib - 0.5) * 0.3));
@@ -270,7 +274,7 @@ void main() {
     col += uLightCol * spec * uSheen * (vMat > 0.5 ? 0.6 : 1.0);
     float Fv = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
     col += studio(reflect(-V, N)) * Fv * 0.18 * uSheen * ao;
-    col += alb * vE.y;
+    col += alb * max(vE.y, 0.0);
     if (vE.z > 0.0) col = mix(col, studio(-V), vE.z);
     frag = vec4(col, max(vE.x, 0.0));
 }

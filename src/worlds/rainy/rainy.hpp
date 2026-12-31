@@ -26,6 +26,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -44,7 +45,7 @@ private:
     int nextId_ = 1;
     void syncIds(const Game& g);
     void buildBoard(const Game& g);
-    struct Melt { float x, y; int type, mask; float t, delay, nx, ny; }; // a tile turning to water (a clear, game over)
+    struct Melt { float x, y; int type, mask; float t, delay, nx, ny, drop; }; // a tile turning to water (a clear, game over)
     std::vector<Melt> melt_;
 
     // ---- The water on the glass (CPU): running and stuck drops, small beads, the mist.
@@ -94,7 +95,7 @@ private:
         float soft = 0.1f;
     };
     std::vector<Light> lights_;
-    struct Lantern { float x, y, r, t, life; vec3 col; }; // a quad: the rows' colors rising into the city
+    struct Lantern { float x, y, r, t, life; int type; float drop; }; // a quad: the rows' colors rising into the city
     std::vector<Lantern> lanterns_;
     struct BInst { float a[4], b[4]; };   // x, y, r, intensity | rgb, softness
     std::vector<BInst> bokeh_;
@@ -148,7 +149,7 @@ private:
     uint64_t seed_ = 1;
     vec3 sky(int i) const;       // 0 top, 1 bottom (linear)
     vec3 lamp(int i) const;      // the city's four light colors now (linear), between the variant's and the drop's
-    vec3 tint(int i) const;      // a piece's hue (linear)
+    vec3 tint(int i, float k = 0.f) const; // a piece's hue (linear); k: how far it has changed for the drop's color
     vec3 accent() const;
 
     // ---- Staging: continuous level 0 calm .. 2 peak.

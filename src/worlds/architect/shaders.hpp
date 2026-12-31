@@ -12,6 +12,8 @@
 // architectural concrete panels (BLOCK_FS), their contact shadows and the ghost's outline.
 #include <string>
 
+#include "dropturn.hpp"
+
 namespace architect_shaders {
 
 // ---------------------------------------------------------------- common: noise, the sky and the hour
@@ -612,7 +614,7 @@ float nb(vec2 p) {
     return mix(mix(hb(i), hb(i + vec2(1, 0)), f.x), mix(hb(i + vec2(0, 1)), hb(i + vec2(1, 1)), f.x), f.y);
 }
 float fb(vec2 p) { return nb(p) * 0.55 + nb(p * 2.1 + 3.0) * 0.3 + nb(p * 4.3 + 7.0) * 0.15; }
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     vec3 h = vSize * 0.5;
     float r = 0.075 * vSize.x;
     vec3 q = clamp(vObj, -h + r, h - r);
@@ -624,8 +626,9 @@ void main() {
     // the panel: pigmented concrete cast in a board formwork: the boards' faint imprint (three boards, each its
     // own tone, a fine grain), a cloudy mottle of the pour, rare small blowholes, and the four tie holes of the
     // formwork (small dimples with a pale lip): the architect's concrete, in the piece's pigment
-    float lum = dot(vCol, vec3(0.3, 0.55, 0.15));
-    vec3 alb = mix(vCol, vec3(lum), 0.1);
+    vec3 pig = turned(vCol, vE.z, clamp(length(p) * 1.35, 0.0, 1.0) + 0.12 * (nb(p * 6.0 + s1 * 9.0) - 0.5), 0.2); // (the drop: its pigment, from its middle out)
+    float lum = dot(pig, vec3(0.3, 0.55, 0.15));
+    vec3 alb = mix(pig, vec3(lum), 0.1);
     float mott = fb(p * 2.2 + vec2(s1, s2) * 20.0);
     float cloud = fb(p * 5.5 + vec2(s2, s1) * 11.0);
     alb *= 0.86 + 0.2 * mott + 0.08 * (cloud - 0.5);
@@ -670,7 +673,7 @@ void main() {
     col += uKeyCol * pow(max(dot(N, H), 0.0), 40.0) * 0.06;
     // a crisp darker rim of its own color on the silhouette
     float rim = smoothstep(0.43, 0.5, max(abs(p.x), abs(p.y)));
-    col = mix(col, vCol * uRimCol, rim * 0.55);
+    col = mix(col, pig * uRimCol, rim * 0.55);
     col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))) * 0.5, uDull * vE.x);
     col *= 1.0 + 0.4 * vE.y;
     frag = vec4(col, 1.0);

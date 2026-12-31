@@ -89,7 +89,7 @@ public:
     int pickVariant(const SongLook& look) const override;
     void setSong(const SongLook& look, float seconds, bool fresh) override;
     void onEvent(const GameEvent& ev, const Game& game) override;
-    void breakOut(const vec3& p, int type) override;
+    void breakOut(const vec3& p, int type, float drop) override;
     void dropHit() override;
     bool rare(int k) override;
     void kick() override;
@@ -120,9 +120,11 @@ private:
         int type;
         float seed, age, delay, hitT, crack, fill, water, pend, acc, fade, still;
         bool hit, wet, asleep, passed;
+        float drop;             // how much of the drop's color it has
+        bool settled;           // it has lain once: its color stays as it is
     };
     std::vector<Body> bodies_;
-    void throwCube(const vec3& p, int type, const vec3& v, const vec3& w, float delay, float water);
+    void throwCube(const vec3& p, int type, float drop, const vec3& v, const vec3& w, float delay, float water);
     void simulateBodies(float dt);
     void crackAt(Body& b, const vec3& cornerL);
     void leak(Body& b, float dt);

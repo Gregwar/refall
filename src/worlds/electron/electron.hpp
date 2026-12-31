@@ -26,6 +26,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
     // One instanced quad (see SPRITE_FS for the kinds).
@@ -56,13 +57,14 @@ private:
     };
     struct Grain {
         vec2 p, v;
-        vec3 col;
+        int type = 0;
+        float shade = 1.f, drop = 0.f; // (drop: how much of the drop's color it has)
         float size = 0.05f, rot = 0, spin = 0, t = 0, life = 1, delay = 0;
         bool food = false;        // lies on the ground for the ants (outside the well)
     };
     struct Spark { vec2 p, v; vec3 col; float t = 0, life = 0.2f, w = 0.012f; };
     struct Flash { vec2 p; vec3 col; float t, life, r; };
-    struct Dying { float x, y; int type; float t, delay, seed, nib; bool over; };
+    struct Dying { float x, y; int type; float t, delay, seed, nib; bool over; float drop; };
 
     // sim
     void simulate(const Game& game, float wdt, float dt, const MusicState& music);
@@ -75,7 +77,7 @@ private:
     float pher(const std::vector<float>& f, vec2 p) const;
     void deposit(std::vector<float>& f, vec2 p, float amount);
     void wear(vec2 p, float amount);
-    void burst(float x, float y, int type, int n, float speedK, bool quadClear);
+    void burst(float x, float y, int type, float drop, int n, float speedK, bool quadClear);
     void sparks(vec2 at, vec2 dir, const vec3& col, int n, float speed, float spread, float flash);
     void syncCells(const Game& game);
     void warmUp(const Game& game, bool bare); // (bare: a break's frame, its blank board not the stack)
@@ -84,9 +86,9 @@ private:
     void drawPanels(const std::vector<HudRect>& panels);
     void drawSprites(const std::vector<Sprite>& v);
     void cube(std::vector<Sprite>& out, float x, float y, float scale, const vec3& col, float alpha, float nib,
-              float seed, float glint, bool ghost, float crumbled);
+              float seed, float glint, bool ghost, float crumbled, float turn = 0.f); // (turn: dropturn.hpp)
     void shadow(std::vector<Sprite>& out, float x, float y, float half, float blur, float alpha);
-    vec3 pieceColor(int type) const;
+    vec3 pieceColor(int type, float k) const; // k: how far it has changed for the drop's color (sRGB)
 
     GLuint progGround_ = 0, progSprite_ = 0, progVeil_ = 0, progShape_ = 0;
     GLuint quadVbo_ = 0, spriteVao_ = 0, spriteVbo_ = 0, shapeVao_ = 0, shapeVbo_ = 0;

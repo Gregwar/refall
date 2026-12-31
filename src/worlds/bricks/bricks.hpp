@@ -29,6 +29,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -62,6 +63,8 @@ private:
         std::vector<unsigned char> state; // per brick: 0 free, 1 reserved (in flight), 2 placed
         std::vector<float> snap;
         std::vector<int> rank;   // order among the bricks it has (the drop's figures)
+        std::vector<float> dropK; // how much of a drop's color each came with (World::thrownAt), and its piece
+        std::vector<signed char> dropType;
         int reserved = 0, placed = 0;
         float readyAt = 0.f;     // when its baseplate is on the turntable (bricks land after it)
         float appear = 0.f;      // the baseplate dropping in
@@ -99,7 +102,9 @@ private:
     struct Flight {
         int model = 0, brick = 0, side = 0;
         vec3 p0{0, 0, 0}, slideTo{0, 0, 0}, arcFrom{0, 0, 0};
-        vec3 size0{1, 1, 1}, col0{1, 1, 1};
+        vec3 size0{1, 1, 1};
+        int type = 0;
+        float drop = 0.f;        // how much of the drop's color it has
         float t = 0.f, slideDur = 0.3f, arcDur = 1.2f, high = 1.f;
         vec3 axis{0, 1, 0};
         float spin = 0.f;
@@ -111,7 +116,7 @@ private:
     };
     int parkCount_[2] = {0, 0};
     std::vector<Flight> flights_;
-    struct Debris { vec3 p, v, axis, size, col; float ang, w, t, delay; };
+    struct Debris { vec3 p, v, axis, size; int type; float drop, ang, w, t, delay; };
     std::vector<Debris> debris_;
     void updateFlights(float dt, float wdt);
 
@@ -138,7 +143,7 @@ private:
     // ---- Song, variant.
     int variant_ = 0;
     uint64_t seed_ = 1;
-    vec3 pieceColor(int type) const; // linear
+    vec3 pieceColor(int type, float k) const; // linear; k: how far it has changed for the drop's color
     vec3 backdrop() const;           // what is behind the HUD (linear)
 
     // ---- Staging: continuous level 0 calm .. 2 peak.

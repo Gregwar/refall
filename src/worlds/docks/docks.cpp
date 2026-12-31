@@ -377,7 +377,7 @@ DocksWorld::~DocksWorld() {
 // Song, level
 // =====================================================================================================
 
-vec3 DocksWorld::pieceColor(int type) const { return pal_.piece[std::clamp(type, 0, 6)]; }
+vec3 DocksWorld::pieceColor(int type, float k) const { return blockColor(pal_.piece[std::clamp(type, 0, 6)], type, k); }
 
 // The alternative looks' paint: each look its own colors (the piece's hue kept), a piece a little different from the
 // next by its seed (weathered paint).
@@ -387,7 +387,7 @@ float DocksWorld::cellSeed(int serial, int rx, int ry) const {
     return hashf((uint64_t)serial * 0x9E3779B97F4A7C15ull + (uint64_t)(rx * 7 + ry * 131 + 1) * 0xBF58476D1CE4E5B9ull + seed_);
 }
 
-vec3 DocksWorld::blockColor(int type, float ps) const {
+vec3 DocksWorld::paintColor(int type, float ps, float k) const {
     type = std::clamp(type, 0, 6);
     // per look: I O T S Z J L
     static const unsigned REAL[7] = {0x3d8fb4, 0xd2a12e, 0x80508e, 0x4e8a4c, 0xae3a2e, 0x34508e, 0xcc6a2a};
@@ -396,10 +396,10 @@ vec3 DocksWorld::blockColor(int type, float ps) const {
     static const unsigned NIGHT[7] = {0x70b8d8, 0xeccb6e, 0xae8cc8, 0x7cbf88, 0xe08478, 0x7f90d6, 0xeea070};
     const unsigned* t = blockStyle_ == 3 ? BOLD : blockStyle_ == 4 ? FADED : blockStyle_ == 5 ? NIGHT : REAL;
     vec3 c = lin(t[type]);
-    if (blockStyle_ == 3) return c;
+    if (blockStyle_ == 3) return blockColor(c, type, k);
     // the weathered paint: a little lighter or darker, a little warmer or cooler
     const float v = 0.86f + 0.24f * ps, w = (hashf((uint64_t)(ps * 1e6f) + 7) - 0.5f) * 0.12f;
-    return vec3(c.x * (1.f + w), c.y, c.z * (1.f - w)) * v;
+    return dropPaint(vec3(c.x * (1.f + w), c.y, c.z * (1.f - w)) * v, type, k);
 }
 
 // The pieces of the stack, when the board was set without a lock (a test fill, a restart): cells of a type grouped by
@@ -452,8 +452,8 @@ void DocksWorld::syncIds(const Game& g) {
         }
 }
 
-vec3 DocksWorld::cargoColor(int idx) const {
-    if (idx >= 0 && idx < 7) return palT_.piece[idx];
+vec3 DocksWorld::cargoColor(int idx, float drop) const {
+    if (idx >= 0 && idx < 7) return dropPaint(palT_.piece[idx], idx, drop);
     if (idx == 7) return lin(0xd6d6d0);
     if (idx == 8) return lin(0x50555c);
     return lin(0x8c4c34);
@@ -580,7 +580,8 @@ void DocksWorld::onEvent(const GameEvent& ev, const Game& game) {
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             fl.p0 = vec3(p.x, p.y, -CELL_D);
             fl.cur = fl.p0;
-            fl.col = blockStyle_ ? blockColor(c.type, pseed_[c.y][c.x]) : pieceColor(c.type);
+            fl.drop = dropAt(c.x, c.y);
+            fl.col = blockStyle_ ? paintColor(c.type, pseed_[c.y][c.x]) : pieceColor(c.type);
             fl.seed = rng_.uniform();
             // out of the well: up and back, the row spreading a little toward its ship
             const float side = c.x < Game::W / 2 ? -1.f : 1.f;
@@ -647,13 +648,14 @@ void DocksWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const float at = 0.3f + 0.13f * (float)(c.y - top) + 0.02f * (float)((c.x * 7) % 5);
-            over_[c.y][c.x] = {(signed char)c.type, links_[c.y][c.x], seeds_[c.y][c.x], pseed_[c.y][c.x], at};
+            over_[c.y][c.x] = {(signed char)c.type, links_[c.y][c.x], seeds_[c.y][c.x], pseed_[c.y][c.x], at, dropAt(c.x, c.y)};
             Flight fl;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             fl.p0 = fl.cur = vec3(p.x, p.y, -CELL_D);
             fl.p1 = vec3(p.x, p.y + 2.2f, -9.f - 0.4f * (float)(c.x % 3));
             fl.p2 = vec3(p.x, fl.p1.y + 30.f, fl.p1.z);
-            fl.col = blockStyle_ ? blockColor(c.type, pseed_[c.y][c.x]) : pieceColor(c.type);
+            fl.drop = dropAt(c.x, c.y);
+            fl.col = blockStyle_ ? paintColor(c.type, pseed_[c.y][c.x]) : pieceColor(c.type);
             fl.kind = 1;
             fl.sizeK = 0.f;
             fl.dur = 1.6f;
@@ -675,19 +677,21 @@ void DocksWorld::onEvent(const GameEvent& ev, const Game& game) {
 void DocksWorld::buildBoard(const Game& g) {
     // (top: the height a container of the stack is seen at, paler over the well's)
     const auto pale = [](const vec3& c, float top) { return layout::over(c, top, vec3(0.5f * luminance(c) + 0.6f)); };
-    auto cell = [&](const vec3& c, float half, int type, float seed, bool doors = true, float top = 0.f) {
-        box(cells_, vec3(c.x, c.y, c.z - CELL_D * half / CELL_H), vec3(half, half, CELL_D * half / CELL_H), pale(pieceColor(type), top), M_BOX,
+    // (drop: how far it has changed for the drop's color)
+    auto cell = [&](const vec3& c, float half, int type, float drop, float seed, bool doors = true, float top = 0.f) {
+        box(cells_, vec3(c.x, c.y, c.z - CELL_D * half / CELL_H), vec3(half, half, CELL_D * half / CELL_H), pale(pieceColor(type, drop), top), M_BOX,
             doors ? 0.f : 1.f, 0, 0, seed);
     };
     // the alternative looks: a cell reaches its piece's neighbours (no gap inside a piece), its links, its place in its
     // row of the piece (a run: one long container in look 2), its piece's seed and its size to the shader
     const float gapOut = blockStyle_ == 5 ? 0.045f : blockStyle_ == 3 ? 0.03f : 0.03f;
-    auto cellX = [&](const vec3& c, float sc, int type, float seed, float ps, int mask, int runI, int runN, float top = 0.f) {
+    auto cellX = [&](const vec3& c, float sc, int type, float drop, float seed, float ps, int mask, int runI, int runN, float top = 0.f) {
         const float l = -0.5f + ((mask & 1) ? 0.f : gapOut), r = 0.5f - ((mask & 2) ? 0.f : gapOut);
         const float t = 0.5f - ((mask & 4) ? 0.f : gapOut), b = -0.5f + ((mask & 8) ? 0.f : gapOut);
         const float hd = CELL_D * sc;
+        const float turn = dropturn::of(dropBlocks_, type, drop);
         box(cells_, vec3(c.x + 0.5f * (l + r) * sc, c.y + 0.5f * (t + b) * sc, c.z - hd), vec3(0.5f * (r - l) * sc, 0.5f * (t - b) * sc, hd),
-            pale(blockColor(type, ps), top), M_CELL, (float)(mask + 256 * runI + 1024 * runN), ps, sc, seed);
+            pale(paintColor(type, ps, drop), top), M_CELL, (float)(mask + 256 * runI + 1024 * runN), ps + std::floor(-256.f * turn), sc, seed);
     };
     auto runOf = [](auto maskAt, int x, int y, int& runI, int& runN) {
         runI = 0;
@@ -720,12 +724,12 @@ void DocksWorld::buildBoard(const Game& g) {
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             if (!blockStyle_) {
-                cell(p, CELL_H, c.type, seeds_[y][x], true, p.y);
+                cell(p, CELL_H, c.type, dropAt(x, y), seeds_[y][x], true, p.y);
                 continue;
             }
             int runI, runN;
             runOf([&](int k, int yy) { return k >= 0 && k < Game::W ? (int)links_[yy][k] : 0; }, x, y, runI, runN);
-            cellX(p, 1.f, c.type, seeds_[y][x], pseed_[y][x], links_[y][x], runI, runN, p.y);
+            cellX(p, 1.f, c.type, dropAt(x, y), seeds_[y][x], pseed_[y][x], links_[y][x], runI, runN, p.y);
         }
     // game over: the stack still in the well, each container until the cranes take its row (its links to those
     // already gone cut)
@@ -744,15 +748,16 @@ void DocksWorld::buildBoard(const Game& g) {
         for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
                 if (!waiting(x, y)) continue;
-                const OverCell& o = over_[y][x];
+                OverCell& o = over_[y][x];
+                o.drop = thrownAt(o.drop);
                 const vec3 p = layout::cellPos((float)x, (float)y);
                 if (!blockStyle_) {
-                    cell(p, CELL_H, o.type, o.seed, true, p.y);
+                    cell(p, CELL_H, o.type, o.drop, o.seed, true, p.y);
                     continue;
                 }
                 int runI, runN;
                 runOf(linksAt, x, y, runI, runN);
-                cellX(p, 1.f, o.type, o.seed, o.ps, linksAt(x, y), runI, runN, p.y);
+                cellX(p, 1.f, o.type, o.drop, o.seed, o.ps, linksAt(x, y), runI, runN, p.y);
             }
     }
     // the falling piece, exactly as it will lie
@@ -767,12 +772,12 @@ void DocksWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
             if (!blockStyle_) {
-                cell(w, CELL_H, p.type, 0.37f * i + 0.11f * p.type);
+                cell(w, CELL_H, p.type, dropLoose(), 0.37f * i + 0.11f * p.type);
                 continue;
             }
             int runI, runN;
             runOf(pieceMaskAt(cells, masks), cells[i][0], cells[i][1], runI, runN);
-            cellX(w, 1.f, p.type, cellSeed(serial_, cells[i][0] - mx, cells[i][1] - my), pieceSeed(serial_), masks[i], runI, runN);
+            cellX(w, 1.f, p.type, dropLoose(), cellSeed(serial_, cells[i][0] - mx, cells[i][1] - my), pieceSeed(serial_), masks[i], runI, runN);
         }
         // the ghost: a thin outline of where it lands
         Piece gp = p;
@@ -785,7 +790,7 @@ void DocksWorld::buildBoard(const Game& g) {
                     if (c[0] == x && c[1] == y) return true;
                 return false;
             };
-            const vec3 col = lerp(pieceColor(p.type), vec3(1.f), 0.25f) * 1.2f;
+            const vec3 col = lerp(pieceColor(p.type, dropLoose()), vec3(1.f), 0.25f) * 1.2f;
             const float wpx = std::max(1.f, 1.4f * height_ / 1080.f);
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
@@ -814,12 +819,12 @@ void DocksWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             const float ox = cells[i][0] - (minx + maxx) * 0.5f, oy = cells[i][1] - (miny + maxy) * 0.5f;
             if (!blockStyle_) {
-                cell(vec3(center.x + ox * sc, center.y - oy * sc, 0.f), CELL_H * sc, type, 0.21f * i);
+                cell(vec3(center.x + ox * sc, center.y - oy * sc, 0.f), CELL_H * sc, type, dropLoose(), 0.21f * i);
                 continue;
             }
             int runI, runN;
             runOf(pieceMaskAt(cells, masks), cells[i][0], cells[i][1], runI, runN);
-            cellX(vec3(center.x + ox * sc, center.y - oy * sc, 0.f), sc, type, 0.21f * i + 0.13f * type, 0.5f, masks[i], runI, runN);
+            cellX(vec3(center.x + ox * sc, center.y - oy * sc, 0.f), sc, type, dropLoose(), 0.21f * i + 0.13f * type, 0.5f, masks[i], runI, runN);
         }
     };
     if (!g.over()) {
@@ -1167,6 +1172,7 @@ void DocksWorld::render(const Frame& f, GLuint fbo) {
                 if (fl.ship >= 0 && fl.slot >= 0 && ships_[fl.ship].state == 0) {
                     ships_[fl.ship].slot[fl.slot] = (signed char)std::clamp((int)fl.seed, 0, 6);
                     ships_[fl.ship].landT[fl.slot] = 0.f;
+                    ships_[fl.ship].drop[fl.slot] = fl.drop;
                 }
                 fl.t = 1e9f;
             }
@@ -1290,12 +1296,13 @@ void DocksWorld::render(const Frame& f, GLuint fbo) {
     {
         const vec3 cc(0.55f, 0.55f, 0.53f);
         const float wpx = std::max(1.f, 1.0f * height_ / 1080.f);
-        for (const Flight& fl : flights_) {
+        for (Flight& fl : flights_) {
             const float tt = fl.t - fl.delay;
+            fl.drop = thrownAt(fl.drop); // (in the drop's color all the way to the ship, and on it)
             if (fl.kind == 1 && tt < 0.f) continue;
             if (bare_ && (fl.kind == 1 || tt < LIFT_T)) continue; // the world alone: none still in or by the well
             const int type = std::clamp((int)fl.seed, 0, 6);
-            const vec3 col = inDrop(blockStyle_ ? fl.col : pieceColor(type), type);
+            const vec3 col = dropPaint(blockStyle_ ? fl.col : pieceColor(type), type, fl.drop);
             const vec3 hc(CELL_H, CELL_H, CELL_D);
             const vec3 hs(1.27f, 0.47f, 0.46f);
             const vec3 h = lerp(hc, hs, fl.sizeK);
@@ -1376,6 +1383,7 @@ void DocksWorld::render(const Frame& f, GLuint fbo) {
         set1f(p, "uBay", bare_ ? 0.f : 1.f);
         set1f(p, "uDeckLights", saturate(0.3f + 0.4f * wm + 0.3f * wp + (quadT_ < 4.f ? 0.5f : 0.f)));
         set1i(p, "uBlock", blockStyle_);
+        dropturn::from(p, dropBlocks_, [&](int i, float k) { return paintColor(i, 0.5f, k); });
         set1f(p, "uCellGap", blockStyle_ == 5 ? 0.045f : 0.03f);
         set3f(p, "uSodium", lerp(P.lampA, vec3(1.f, 0.62f, 0.28f), 0.5f) * (0.7f + 0.3f * wm + 0.3f * fest_));
     };

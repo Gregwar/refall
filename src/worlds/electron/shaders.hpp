@@ -1,4 +1,5 @@
 #pragma once
+#include "dropturn.hpp"
 // ELECTRON's shaders (see electron.cpp). Everything is drawn flat, top down, in display (sRGB) colors.
 namespace electron_shaders {
 
@@ -190,7 +191,7 @@ vec3 dieTop(vec2 u, float seed, vec3 base, float lit, float px) {
     return col + uRim * (lines * inner * 0.3 + pad * 0.2) * uPower;
 }
 
-// A block: a bare silicon die (dieTop) seen from above and a little in front, its top with a narrow chamfer lit from
+)" DROP_TURN_GLSL R"(// A block: a bare silicon die (dieTop) seen from above and a little in front, its top with a narrow chamfer lit from
 // the upper left, a shaded front wall below it.
 vec4 cube(vec2 q) {
     float h = vD.x;
@@ -225,7 +226,7 @@ vec4 cube(vec2 q) {
         if (hash2(id + 0.37) * 0.6 + edgeK * 0.7 < shat * 1.3) return vec4(0.0);
     }
     vec3 L = uLightDir;
-    vec3 base = vC.rgb;
+    vec3 base = turned(vC.rgb, vD.z, 0.5 * (hash2(floor(q / h * 3.5) + seed) + clamp(0.5 - 0.5 * q.y / h, 0.0, 1.0)), 0.5); // (the drop: its circuits lit one after another)
     // the top: flat, a faint gradient from the light, the chamfer catching it or not
     float bev = h * 0.11;
     float onBev = 1.0 - smoothstep(-0.5, 0.5, (-d - bev) / max(fw, bev * 0.1));

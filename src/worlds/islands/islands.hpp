@@ -28,6 +28,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -179,14 +180,14 @@ private:
     float gridMask(int x, int y) const;
     void syncCells(const Game& g);
     void buildBoard(const Game& g);
-    struct ClearCell { int x, y, type; float t, delay, mask, loc; };
+    struct ClearCell { int x, y, type; float t, delay, mask, loc, drop; }; // (drop: how much of the drop's color it has)
     std::vector<ClearCell> clearing_;
     struct Grain { vec3 p, v; float t, life, size; };
     std::vector<Grain> grains_;
     std::vector<float> flat_;
     std::vector<float> pieces_;            // the pieces, a cell each (PIECE_VS), their shadows and the ghost first
     void quad(const vec3& c, float hw, float hh, const vec3& col, float a, float sx, float sy);
-    vec3 pieceCol(int type) const;
+    vec3 pieceCol(int type, float k = 0.f) const; // k: how far it has changed for the drop's color
     float overT_ = -1.f;
     bool hardPending_ = false;
 

@@ -27,6 +27,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -59,16 +60,18 @@ private:
     bool gone_[Game::H] = {}, held_ = false;
     int goneId_[Game::H][Game::W], goneType_[Game::H][Game::W];
     float goneLock_[Game::H][Game::W];
+    float goneDrop_[Game::H][Game::W] = {}; // how much of the drop's color they have (World::thrownAt)
     int rowLive_[Game::H]; // a shown row's row in the game (-1: a gone one)
     float rowT_[Game::H];  // what a shown row lets through (0: its blocks stop the light)
     void showRows(const Game& g);
     int shownId(int x, int d) const { return rowLive_[d] < 0 ? goneId_[d][x] : ids_[rowLive_[d]][x]; }
     int shownType(const Game& g, int x, int d) const { return rowLive_[d] < 0 ? goneType_[d][x] : g.cell(x, rowLive_[d]).type; }
+    float shownDrop(int x, int d) const { return rowLive_[d] < 0 ? thrownAt(goneDrop_[d][x]) : dropAt(x, rowLive_[d]); }
     // how much of its former light a shown row's cell still gives
     float shownLight(int d) const { return rowLive_[d] < 0 ? 1.f - smoothstepf(0.f, 0.15f, goneT_) : 1.f; }
 
     // ---- Effects: the burning cells of a cleared row (and of a game over), the contact glows of the locks.
-    struct Burn { vec2 p; int type; int row; float t = 0.f, life = 0.45f, delay = 0.f, power = 1.f, seed = 0.f; bool over = false;
+    struct Burn { vec2 p; int type; int row; float t = 0.f, life = 0.45f, delay = 0.f, power = 1.f, seed = 0.f; bool over = false; float drop = 0.f;
         // (a cleared row's cell flares up over the block it was, then burns out)
         float rise() const { return over ? 1.f : delay > 0.f ? 0.f : smoothstepf(0.f, RISE, t); }
         float progress() const { return delay > 0.f ? 0.f : saturate((over ? t : t - 0.5f * RISE) / life); }
@@ -113,9 +116,10 @@ private:
     GLuint ownTex_ = 0;
     void buildRows(const Game& g);
     void setRowUniforms(GLuint prog);
-    vec3 lightOf(int type) const;
-    vec3 emitOf(int type) const;
-    vec3 pieceCol(int type) const;
+    // (k: how far the piece has changed for the drop's color)
+    vec3 lightOf(int type, float k) const;
+    vec3 emitOf(int type, float k) const;
+    vec3 pieceCol(int type, float k) const;
     float pieceOn_ = 1.f; // the falling piece's light coming on after it spawns
     std::vector<std::pair<int, float>> shadowW_; // per stack piece in a drop: its share as a shadowed light (eased)
 
@@ -126,7 +130,7 @@ private:
     float glide_ = 0.f, glideV_ = 3.f, rise_ = 0.f, riseV_ = 0.f, swell_ = 0.f, bassSlow_ = 0.f;
     bool skySet_ = false;
     vec3 slowP_[2], slowC_[2], nearP_{0.f}, nearC_{0.f};
-    vec3 lampHue(int type) const;
+    vec3 lampHue(int type, float k) const;
     void stepSky(const Frame& f, float dt);
     void drawSky(const Frame& f);
 

@@ -527,7 +527,7 @@ vec3 ArchitectWorld::backdrop() const {
     return mixDisplay(s.hor, lin(VARIANTS[variant_].grassA), 0.4f);
 }
 
-vec3 ArchitectWorld::pieceCol(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
+vec3 ArchitectWorld::pieceCol(int t, float k) const { return blockColor(lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]), t, k); }
 
 void ArchitectWorld::setSong(const SongLook& t, float seconds) {
     newSong_ = seconds > 0.f && laidN_ > 0; // (the same world into another song: another arena)
@@ -675,7 +675,7 @@ void ArchitectWorld::onEvent(const GameEvent& ev, const Game& game) {
             for (auto& c : ev.cells) {
                 if (c.y != y) continue;
                 clearing_.push_back({c.x, y, std::clamp(c.type, 0, 6), seeds_[y][c.x] > 0.f ? seeds_[y][c.x] : 0.5f, 0.f,
-                                     0.035f * (4.5f - std::fabs(c.x - 4.5f)) + 0.05f * rowK, 1.f + 0.06f * (ev.count - 1)});
+                                     0.035f * (4.5f - std::fabs(c.x - 4.5f)) + 0.05f * rowK, 1.f + 0.06f * (ev.count - 1), dropAt(c.x, y)});
             }
             rowK++;
         }
@@ -698,7 +698,7 @@ void ArchitectWorld::onEvent(const GameEvent& ev, const Game& game) {
         overT_ = 0.f;
         lost_.clear();
         for (auto& c : ev.cells)
-            if (c.y >= 0 && c.y < Game::H) lost_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), seeds_[c.y][c.x] > 0.f ? seeds_[c.y][c.x] : 0.5f, 0.f, 0.f, 1.f});
+            if (c.y >= 0 && c.y < Game::H) lost_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), seeds_[c.y][c.x] > 0.f ? seeds_[c.y][c.x] : 0.5f, 0.f, 0.f, 1.f, dropAt(c.x, c.y)});
         break;
     default: break;
     }
@@ -732,10 +732,12 @@ void ArchitectWorld::buildBoard(const Game& g) {
     quad(vec3(0.f, 0.f, BACK_Z - 0.01f), 5.9f, 10.9f, vec3(0.f), 0.28f, 0.14f, 0.075f);
 
     const float CS = 0.93f, CD = 0.5f;
-    auto block = [&](const vec3& c, float sc, int type, float seed, float dull, float lift, float shadowA, float top = 0.f) {
-        const vec3 col = layout::over(pieceCol(type), top); // (top: the height a stack's block is seen at, paler over the well's)
+    // (drop: how far it has changed for the drop's color)
+    auto block = [&](const vec3& c, float sc, int type, float drop, float seed, float dull, float lift, float shadowA, float top = 0.f) {
+        const float turn = dropturn::of(dropBlocks_, type, drop);
+        const vec3 col = layout::over(pieceCol(type, drop), top); // (top: the height a stack's block is seen at, paler over the well's)
         blocks_.push_back({{c.x, c.y, c.z - CD * 0.5f * sc, seed}, {CS * sc, CS * sc, CD * sc, 0.f},
-                           {col.x, col.y, col.z, 0.f}, {0.f, 0.f, 0.f, 1.f}, {dull, lift, 0.f, 0.f}});
+                           {col.x, col.y, col.z, 0.f}, {0.f, 0.f, 0.f, 1.f}, {dull, lift, turn, 0.f}});
         if (shadowA > 0.f) quad(vec3(c.x + 0.07f * sc, c.y - 0.1f * sc, BACK_Z + 0.004f), 0.56f * sc, 0.56f * sc, vec3(0.f), shadowA, 0.45f, 0.45f);
     };
     // the dull of a game over, from the top down
@@ -748,17 +750,18 @@ void ArchitectWorld::buildBoard(const Game& g) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            block(p, 1.f, c.type, seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, dullAt(y), 0.f, 0.4f, p.y);
+            block(p, 1.f, c.type, dropAt(x, y), seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, dullAt(y), 0.f, 0.4f, p.y);
         }
     if (overT_ >= 0.f)
         for (const ClearCell& c : lost_) {
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            block(p, 1.f, c.type, c.seed, dullAt(c.y), 0.f, 0.4f, p.y);
+            block(p, 1.f, c.type, c.drop, c.seed, dullAt(c.y), 0.f, 0.4f, p.y);
         }
     // the cleared rows: the blocks pushed back through the well's pane; behind it they are thrown (works.cpp)
-    for (const ClearCell& cc : clearing_) {
+    for (ClearCell& cc : clearing_) {
+        cc.drop = thrownAt(cc.drop);
         const float u = saturate((cc.t - cc.delay) / 0.13f);
-        block(layout::cellPos((float)cc.x, (float)cc.y) + vec3(0.f, 0.f, -0.7f * u * u), 1.f, cc.type, cc.seed, 0.f, 0.f, 0.f);
+        block(layout::cellPos((float)cc.x, (float)cc.y) + vec3(0.f, 0.f, -0.7f * u * u), 1.f, cc.type, cc.drop, cc.seed, 0.f, 0.f, 0.f);
     }
     // the falling piece and its ghost
     if (g.hasPiece() && !g.over()) {
@@ -769,7 +772,7 @@ void ArchitectWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             const auto& c = cells[i];
             if (c[1] < 0) continue;
-            block(layout::cellPos(c[0] + dx, c[1] + dy), 1.f, pc.type, 0.17f + 0.13f * i, 0.f, 0.f, 0.35f);
+            block(layout::cellPos(c[0] + dx, c[1] + dy), 1.f, pc.type, dropLoose(), 0.17f + 0.13f * i, 0.f, 0.f, 0.35f);
         }
         Piece gp = pc;
         gp.y = g.ghostY();
@@ -826,7 +829,7 @@ void ArchitectWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             const auto& c = cells[i];
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            block(vec3(px, py, 0.f), sc, type, 0.11f + 0.17f * i + 0.05f * type, dim, 0.f, 0.f);
+            block(vec3(px, py, 0.f), sc, type, dropLoose(), 0.11f + 0.17f * i + 0.05f * type, dim, 0.f, 0.f);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.6f : 0.f);
@@ -1404,6 +1407,7 @@ void ArchitectWorld::render(const Frame& f, GLuint fbo) {
             glUseProgram(progBlock_);
             setMat(progBlock_, "uVP", bvp_);
             set1i(progBlock_, "uMesh", 0);
+            dropturn::from(progBlock_, dropBlocks_, [&](int i, float k) { return pieceCol(i, k); });
             set3f(progBlock_, "uKeyDir", normalize(vec3(-0.45f, 0.62f, 0.64f)));
             const vec3 key = lerp(vec3(1.f, 0.97f, 0.92f), vec3(1.f, 0.86f, 0.72f), smoothstepf(0.7f, 0.95f, tod));
             set3f(progBlock_, "uKeyCol", key * 0.95f);

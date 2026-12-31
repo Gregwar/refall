@@ -433,7 +433,7 @@ void LightsourceWorld::onEvent(const GameEvent& ev, const Game& g) {
             Contact c;
             c.a = v2(x0 - 0.45f, lowY - 0.5f);
             c.b = v2(x1 + 0.45f, lowY - 0.5f);
-            c.c = lightOf(type);
+            c.c = lightOf(type, dropLoose());
             c.power = hardPending_ ? 1.0f : 0.5f;
             c.life = hardPending_ ? 0.4f : 0.28f;
             contacts_.push_back(c);
@@ -455,10 +455,12 @@ void LightsourceWorld::onEvent(const GameEvent& ev, const Game& g) {
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             goneType_[c.y][c.x] = c.type;
+            goneDrop_[c.y][c.x] = dropAt(c.x, c.y);
             Burn b;
             const vec3 w = layout::cellPos((float)c.x, (float)c.y);
             b.p = v2(w.x, rowY_[c.y]); // (where it is seen: the stack may still be settling from the clear before)
             b.type = c.type;
+            b.drop = dropAt(c.x, c.y);
             b.row = c.y;
             b.life = quadClear ? 0.55f : 0.42f;
             b.delay = burnDelay(c.x);
@@ -473,7 +475,7 @@ void LightsourceWorld::onEvent(const GameEvent& ev, const Game& g) {
             vec3 col(0.f);
             for (int y = 0; y < Game::H; y++)
                 if (cleared[y]) { ys += layout::cellPos(0.f, (float)y).y; ny++; }
-            for (auto& c : ev.cells) col += lightOf(c.type) * (1.f / std::max<size_t>(1, ev.cells.size()));
+            for (auto& c : ev.cells) col += lightOf(c.type, dropAt(c.x, c.y)) * (1.f / std::max<size_t>(1, ev.cells.size()));
             if (ny > 0) {
                 for (int k = 0; k < 4; k++) {
                     const vec3 w = layout::cellPos(1.f + k * 2.33f, 0.f);
@@ -497,6 +499,7 @@ void LightsourceWorld::onEvent(const GameEvent& ev, const Game& g) {
             const vec3 w = layout::cellPos((float)c.x, (float)c.y);
             b.p = v2(w.x, w.y);
             b.type = c.type;
+            b.drop = dropAt(c.x, c.y);
             b.row = c.y;
             b.over = true;
             b.life = 0.9f;
@@ -519,26 +522,27 @@ void LightsourceWorld::onEvent(const GameEvent& ev, const Game& g) {
 // =====================================================================================================
 
 // The light a piece's lamp throws: the variant's light, tinted by the piece; the drop's light, slow motion's cold.
-vec3 LightsourceWorld::lightOf(int type) const {
-    vec3 p = pieceCol(type);
+vec3 LightsourceWorld::lightOf(int type, float k) const {
+    vec3 p = pieceCol(type, 0.f);
     p = p * (1.f / std::max(0.05f, std::max(p.x, std::max(p.y, p.z))));
     vec3 c = lerp(light_, p, tintK_);
     c = lerp(c, lerp(dropLight_, p, tintK_ * 0.5f), 0.55f * drop_);
+    if (k > 0.f) c = blockColor(c * (0.6f / std::max(0.05f, lum(c))), type, k); // (the drop's: its own color, pure)
     c = lerp(c, vec3(0.62f, 0.76f, 1.f), 0.55f * slow_);
     return c * (0.6f / std::max(0.05f, lum(c)));
 }
 
 // A lamp's face: the piece's own color (the pieces stay apart), a little of the light's.
-vec3 LightsourceWorld::emitOf(int type) const {
-    vec3 p = pieceCol(type);
+vec3 LightsourceWorld::emitOf(int type, float k) const {
+    vec3 p = pieceCol(type, k);
     p = p * (1.f / std::max(0.05f, std::max(p.x, std::max(p.y, p.z))));
-    vec3 c = lerp(p, lightOf(type) * (1.f / 0.6f) * 0.75f, 0.3f);
+    vec3 c = lerp(p, lightOf(type, k) * (1.f / 0.6f) * 0.75f, 0.3f);
     // the pieces of a side read apart by their value 
     const int t = type < 0 ? 0 : type > 6 ? 6 : type;
     return c * (0.5f / std::max(0.05f, lum(c)) * lerpf(1.f, SHADE[t], 0.5f));
 }
 
-vec3 LightsourceWorld::pieceCol(int type) const { return piece_[type < 0 ? 0 : type > 6 ? 6 : type]; }
+vec3 LightsourceWorld::pieceCol(int type, float k) const { return blockColor(piece_[type < 0 ? 0 : type > 6 ? 6 : type], type, k); }
 
 void LightsourceWorld::buildRows(const Game& g) {
     rowMin_ = Game::H;
@@ -617,6 +621,8 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
         return best;
     };
     const float albK = 0.85f;
+    // What a face gives, in the drop's color: always the same, just under where a core would burn out.
+    const auto lit = [&](const vec3& own, int type, float k) { return k > 0.f ? blockColor(own * (1.f / 0.9f), type, k) * 0.9f : own; };
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const int type = shownType(g, x, y);
@@ -644,7 +650,8 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
             }
             vec3 em(0.f);
             float hot = 0.f;
-            const vec3 lc = emitOf(type);
+            const float drop = shownDrop(x, y);
+            const vec3 lc = emitOf(type, drop);
             const Lamp* l = lampOf(id);
             float on = 0.f;
             if (l) {
@@ -674,8 +681,11 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
             // a gone cell stays under its burning one until that covers it; a piece cut by the clear gets its new edge softly
             const float over = smoothstepf(0.f, RISE, goneT_ - (gone ? burnDelay(x) : 0.f));
             const float top = layout::shownLit(p.y), alpha = gone ? (1.f - smoothstepf(0.5f, 1.f, over)) * top : top;
-            block(v2(p.x, p.y), 1.f, pieceCol(type) * albK, 0.f, em, conn & ~cut, alpha, 0.f, 0.f, hot);
-            if (cut) block(v2(p.x, p.y), 1.f, pieceCol(type) * albK, 0.f, em, conn, (1.f - over) * top, 0.f, 0.f, hot);
+            // (in a drop's color a piece shines the same from NEXT to the stack: no flare as it lands, no ember)
+            em = lit(em, type, drop);
+            hot *= 1.f - drop;
+            block(v2(p.x, p.y), 1.f, pieceCol(type, drop) * (albK * (1.f - 0.85f * drop)), 0.f, em, conn & ~cut, alpha, 0.f, 0.f, hot);
+            if (cut) block(v2(p.x, p.y), 1.f, pieceCol(type, drop) * (albK * (1.f - 0.85f * drop)), 0.f, em, conn, (1.f - over) * top, 0.f, 0.f, hot);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -687,7 +697,7 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
         if (gp.y > p.y) {
             // the ghost: self-lit in the falling piece's hue (readable far from any light), on a dark rim (readable
             // over a lit cloud too)
-            vec3 ghostCol = lightOf(p.type);
+            vec3 ghostCol = lightOf(p.type, dropLoose());
             ghostCol = ghostCol * (0.32f / std::max(0.05f, lum(ghostCol)));
             int gc[4][2];
             g.pieceCells(gp, gc);
@@ -698,25 +708,26 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
-        const vec3 lc = emitOf(p.type) * lerpf(0.35f, 1.f, smoothstepf(0.f, 1.f, pieceOn_));
+        const vec3 lc = emitOf(p.type, dropLoose()) * lerpf(0.35f, 1.f, smoothstepf(0.f, 1.f, pieceOn_));
         for (int i = 0; i < 4; i++) {
             if (cells[i][1] < 0) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            block(v2(w.x, w.y), 1.f, pieceCol(p.type) * albK, 0.f, lc * (EMIT * FACE), connOf(cells, i), 1.f, 0.f, 0.f, 0.6f);
+            block(v2(w.x, w.y), 1.f, pieceCol(p.type, dropLoose()) * (albK * (1.f - 0.85f * dropLoose())), 0.f, lit(lc * (EMIT * FACE), p.type, dropLoose()), connOf(cells, i), 1.f, 0.f, 0.f, 0.6f * (1.f - dropLoose()));
         }
     }
     // the burning cells of a cleared row (or of the game over)
-    for (const Burn& b : burns_) {
+    for (Burn& b : burns_) {
+        b.drop = thrownAt(b.drop);
         if (b.delay > 0.f) {
-            if (b.over) block(b.p, 1.f, pieceCol(b.type) * albK, 0.f, vec3(0.f), 0, layout::shownLit(b.p.y));
+            if (b.over) block(b.p, 1.f, pieceCol(b.type, b.drop) * albK, 0.f, vec3(0.f), 0, layout::shownLit(b.p.y));
             continue;
         }
         const float u = b.progress();
-        const vec3 lc = emitOf(b.type);
+        const vec3 lc = emitOf(b.type, b.drop);
         if (b.over) {
             // the light goes out: the block fades into the dark
             const float fl = 1.f - smoothstepf(0.f, 1.f, u);
-            block(b.p, 1.f, pieceCol(b.type) * albK * (1.f - u), 0.f, lc * (EMIT * 0.7f * fl * (1.f - u)), 0, (1.f - smoothstepf(0.6f, 1.f, u)) * layout::shownLit(b.p.y));
+            block(b.p, 1.f, pieceCol(b.type, b.drop) * albK * (1.f - u), 0.f, lc * (EMIT * 0.7f * fl * (1.f - u)), 0, (1.f - smoothstepf(0.6f, 1.f, u)) * layout::shownLit(b.p.y));
             continue;
         }
         block(b.p, 1.f, vec3(0.f), 3.f, lc * (EMIT * 1.9f * b.power), 0, b.rise(), b.seed, u, 0.35f);
@@ -733,12 +744,12 @@ void LightsourceWorld::buildBlocks(const Game& g, float ember) {
             miny = std::min(miny, (float)c[1]); maxy = std::max(maxy, (float)c[1]);
         }
         // (the palette's deepest values lifted a little: a small piece in the dark must still read)
-        vec3 pc = pieceCol(type);
+        vec3 pc = pieceCol(type, dropLoose());
         pc = pc * std::min(1.f / std::max(0.05f, std::max(pc.x, std::max(pc.y, pc.z))), std::max(1.f, 0.2f / std::max(0.01f, lum(pc))));
         for (int i = 0; i < 4; i++) {
             const int conn = connMask(cells, i);
             const vec2 pos = v2(center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc);
-            block(pos, sc, pc * albK, 2.f, lightOf(type) * warm, conn, alpha);
+            block(pos, sc, pc * (albK * (1.f - dropLoose())), 2.f, lit(lightOf(type, dropLoose()) * warm, type, dropLoose()), conn, alpha);
         }
     };
     preview(g.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), g.holdUsed() ? 0.65f : 1.f, 0.f);
@@ -807,7 +818,7 @@ void LightsourceWorld::hudLine(const HudText& h, text::Line& out) {
         break;
     }
     case HUD_TITLE: put(h.text, base * 0.98f, base * 0.03f, 0.f, ink, h.alpha * 1.3f, 0.03f); break;
-    case HUD_INFO: put(h.text, base * 0.72f, base * 0.12f, 0.f, ink, alpha * 0.6f, 0.01f); break;
+    case HUD_INFO: put(h.text, base * 0.9f, base * 0.12f, 0.f, ink, alpha * 0.6f, 0.01f); break;
     case HUD_SECTION: put(h.text, base * 0.86f, base * 0.42f, 0.f, acc, 0.2f + h.alpha * 1.9f, 0.04f); break;
     case HUD_LABEL: put(h.text, base * 0.6f, base * 0.4f, 0.f, ink, alpha * 0.55f, 0.01f); break;
     case HUD_VALUE: put(h.text, base * 1.0f, base * 0.05f, 0.f, ink, alpha * 0.95f, 0.02f); break;
@@ -948,7 +959,7 @@ void LightsourceWorld::render(const Frame& f, GLuint fbo) {
         }
         // the well's first light: stronger and farther-reaching than any lamp, a smaller source (crisper shadows),
         // its energy more in the far term than in the close pool (the cells beside it do not burn out)
-        L.color = lightOf(p.type) * (1.05f * power * smoothstepf(0.f, 1.f, pieceOn_));
+        L.color = lightOf(p.type, dropLoose()) * (1.05f * power * smoothstepf(0.f, 1.f, pieceOn_));
         L.reach = reach * 1.35f;
         L.spread = spread * 0.7f;
         L.nearW = 0.6f + 0.1f * drop_;
@@ -964,7 +975,7 @@ void LightsourceWorld::render(const Frame& f, GLuint fbo) {
         for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++)
                 if (ids_[y][x] == l.id) type = game.cell(x, y).type >= 0 ? game.cell(x, y).type : type;
-        const vec3 lc = lightOf(type);
+        const vec3 lc = lightOf(type, dropLoose());
         const float cool = smoothstepf(l.hold, l.hold + 1.8f, l.age);
         // a fresh lamp is exactly the falling piece's light it takes over (the same power, reach and softness: the
         // well does not dim on the lock), then eases into a lamp's
@@ -989,7 +1000,7 @@ void LightsourceWorld::render(const Frame& f, GLuint fbo) {
                 const float u = b.progress();
                 const float k = b.over ? 0.35f * (1.f - u) : b.power * b.rise() * (1.f - smoothstepf(0.15f, 1.f, u));
                 L.pts.push_back(vec3(b.p.x, b.p.y, 1.f));
-                c += lightOf(b.type) * k;
+                c += lightOf(b.type, b.drop) * k;
                 I = std::max(I, k);
             }
             if (L.pts.empty() || I < 0.02f) continue;
@@ -1036,7 +1047,7 @@ void LightsourceWorld::render(const Frame& f, GLuint fbo) {
         for (size_t i = 0; i < lit.size(); i++) {
             const PieceInfo* q = lit[i];
             const float w = nw[i].second;
-            const vec3 lc = lightOf(q->type) * (q->level * power * 0.3f);
+            const vec3 lc = lightOf(q->type, dropLoose()) * (q->level * power * 0.3f);
             if (w > 0.01f) {
                 LightDef L;
                 for (int k = 0; k < q->n; k++) {
@@ -1185,7 +1196,7 @@ void LightsourceWorld::render(const Frame& f, GLuint fbo) {
         game.pieceCells(p, cells);
         const float dx = game.pieceVisualX() - p.x, dy = game.pieceVisualY() - p.y;
         // its bloom: a tight bright halo on each cell and a wide faint one around the piece
-        const vec3 c = lightOf(p.type) * (0.05f * power * pieceOn_);
+        const vec3 c = lightOf(p.type, dropLoose()) * (0.05f * power * pieceOn_);
         vec2 ctr = v2(0.f, 0.f);
         for (int i = 0; i < 4; i++) {
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
@@ -1200,7 +1211,7 @@ void LightsourceWorld::render(const Frame& f, GLuint fbo) {
     for (const Lamp& l : lamps_) {
         const float k = 1.f - smoothstepf(0.f, 0.3f, l.age);
         if (k <= 0.f || bare || game.over()) continue;
-        const vec3 c = lightOf(l.type) * (0.05f * power * k);
+        const vec3 c = lightOf(l.type, dropLoose()) * (0.05f * power * k);
         vec3 ctr(0.f);
         for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
@@ -1247,8 +1258,8 @@ void LightsourceWorld::render(const Frame& f, GLuint fbo) {
 // =====================================================================================================
 
 // A lamp's hue: the piece's own, deeper than on its face, the same light whatever the hue.
-vec3 LightsourceWorld::lampHue(int type) const {
-    vec3 c = pieceCol(type);
+vec3 LightsourceWorld::lampHue(int type, float k) const {
+    vec3 c = pieceCol(type, k);
     c = c * (1.f / std::max(0.05f, std::max(c.x, std::max(c.y, c.z))));
     const float deep = c.x >= c.z ? 1.25f : 1.7f; // (an amber as deep as a blue would be a red)
     c = {std::pow(c.x, deep), std::pow(c.y, deep), std::pow(c.z, deep)};
@@ -1285,7 +1296,8 @@ void LightsourceWorld::stepSky(const Frame& f, float dt) {
     for (int i = 0; i < 2; i++) {
         vec3 p = n[i] > 0.f ? s[i] * (1.f / n[i]) : vec3(0.f, -9.f, 0.f);
         p = vec3(i ? 4.f : -4.f, lerpf(p.y, -3.f, 0.6f), 0.f);
-        const vec3 c = lampHue(i ? 5 : 2) * (g.over() ? 0.25f : 0.7f + 0.3f * std::min(1.f, n[i] / 12.f));
+        // (the clouds of the two sides stay lit as they are, through a drop too)
+        const vec3 c = lampHue(i ? 5 : 2, 0.f) * (g.over() ? 0.25f : 0.7f + 0.3f * std::min(1.f, n[i] / 12.f));
         const float e = skySet_ ? 1.f - std::exp(-dt / 1.6f) : 1.f;
         slowP_[i] = lerp(slowP_[i], p, e);
         slowC_[i] = lerp(slowC_[i], c, e);
@@ -1293,7 +1305,7 @@ void LightsourceWorld::stepSky(const Frame& f, float dt) {
     vec3 q = nearP_, c(0.f);
     if (g.hasPiece() && !f.bare) {
         q = vec3(g.pieceVisualX() + 1.f - 4.f, layout::cellPos(0.f, g.pieceVisualY() + 1.f).y, 0.f);
-        c = lampHue(g.piece().type);
+        c = lampHue(g.piece().type, dropLoose());
     }
     const float e = skySet_ ? 1.f - std::exp(-dt / 0.35f) : 1.f;
     nearP_ = lerp(nearP_, q, e);

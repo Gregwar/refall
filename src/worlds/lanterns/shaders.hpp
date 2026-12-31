@@ -11,6 +11,8 @@
 // BLUR_FS the glow; FINAL_FS composes and encodes the frame.
 #include <string>
 
+#include "dropturn.hpp"
+
 namespace lanterns_shaders {
 
 // ---------------------------------------------------------------- common
@@ -203,7 +205,7 @@ out vec4 frag;
 uniform float uMirror, uWater, uStackA, uTime;
 uniform vec3 uFlame, uWood;
 bool has(int m, int b) { return ((m >> b) & 1) != 0; }
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     float uPx = max(length(fwidth(vW)) * 0.6, 1e-4); // board units per pixel here
     if (uMirror > 0.5 && vW.y < uWater - 0.002) discard;
     int kind = int(vB.w + 0.5);
@@ -247,6 +249,8 @@ void main() {
         return;
     }
     if (kind == 0 || kind == 1) {
+        // (the drop: another light behind its paper, from the candle in its heart out)
+        tint = turned(tint, vD.y, clamp(length(q) * 1.3, 0.0, 1.0), 0.5);
         // a cell of a piece: hidden faces between the piece's own cells go
         if (face == 1) discard;
         if (face == 2 && has(m, 1)) discard;

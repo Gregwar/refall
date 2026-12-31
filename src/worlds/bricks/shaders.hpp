@@ -10,6 +10,8 @@
 // maps and encodes the frame.
 #include <string>
 
+#include "dropturn.hpp"
+
 namespace bricks_shaders {
 
 // ---------------------------------------------------------------- common: the studio (also seen in reflections)
@@ -190,7 +192,7 @@ bool same(int mask, int axis, float sgn) {
     if (axis == 1) return (mask & (sgn > 0.0 ? 4 : 8)) != 0;
     return false;
 }
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     int mask = int(vMask + 0.5);
     vec3 n = vNrmObj;
     float bw = vE.z;
@@ -247,7 +249,7 @@ void main() {
     // under a brick, the side faces darken toward their foot (contact)
     if (abs(vFace.y) < 0.5 && mat == 0 && vE.x < 0.5)
         ao *= mix(0.82, 1.0, smoothstep(0.0, 0.35, vObj.y + vSize.y * 0.5));
-    vec3 alb = vCol;
+    vec3 alb = turned(vCol, vE.w, clamp(0.5 - vObj.y, 0.0, 1.0), 0.2); // (the drop: another color shot into it, from its studs down)
     float ndl = dot(N, L);
     float wrap = max((ndl + 0.25) / 1.25, 0.0);
     vec3 amb = mix(uAmbBot, uAmbTop, N.y * 0.5 + 0.5);
@@ -271,7 +273,7 @@ void main() {
     float gloss = mat == 0 ? 1.0 : (mat == 1 ? 0.25 : 0.6);
     col = col * (1.0 - Fv * 0.6 * gloss) + (env * 0.55 * Fv + uLightCol * box * 0.35 * (0.3 + Fv)) * gloss * ao;
     col += uLightCol * spec * uSpec * gloss;
-    col += vec3(vE.w) * alb;   // a soft glow (completed model, celebrations)
+    col += vec3(max(vE.w, 0.0)) * alb;   // a soft glow (completed model, celebrations)
     // far away, the studio's haze
     if (vFog > 0.0) col = mix(col, studio(-V), vFog);
     frag = vec4(col, vE.x);

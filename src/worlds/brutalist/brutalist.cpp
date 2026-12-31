@@ -73,6 +73,7 @@ struct VariantDef {
     unsigned piece[7];
     float sunAz, sunEl, sunK, snow, haze, veil, stars, warmLights, hudDark;
     float pieceK = 1.f; // the pieces' brightness (a moonlit night lifts them: they read in the dark)
+    float dropK = 1.f;  // the drop's colors' (World::DropBlocks)
 };
 const VariantDef VARIANTS[] = {
     // a high summer sun, a deep blue sky, pale grey concrete
@@ -99,12 +100,12 @@ const VariantDef VARIANTS[] = {
     {"DUSK", 0x26325c, 0xf09666, 0xff8846, 0xff9a58, 0x686ca4, 0x5c4a44, 0xaca298, 0x2e2e34, 0x181a22, 0xffc070, 0x5a6a3a, 0xd6d6d2,
      0x6a6680,
      {0xeee6dc, 0xe2ae54, 0xc2563c, 0x8cb094, 0xeaa496, 0x7896c4, 0xd2bc96},
-     -1.05f, 0.12f, 1.f, 0.f, 0.005f, 0.f, 0.15f, 0.75f, 0.f},
+     -1.05f, 0.12f, 1.f, 0.f, 0.005f, 0.f, 0.15f, 0.75f, 0.f, 1.f, 1.35f},
     // moonlight: a cold moon, stars, the windows and the floodlights
     {"MOONLIGHT", 0x060a18, 0x1c2842, 0x34446a, 0x8ea8d8, 0x525c78, 0x302e34, 0x9c9ea6, 0x1e2026, 0x10131a, 0xffbe6c, 0x3a4a34, 0xb0b4bc,
      0x2a3044,
      {0xe6e8ee, 0xe2b45c, 0xd06a50, 0x8ec4a2, 0xeaa6b0, 0x82a6e0, 0xd4c4a2},
-     0.75f, 0.7f, 0.6f, 0.f, 0.0055f, 0.f, 1.f, 1.f, 0.f, 1.35f},
+     0.75f, 0.7f, 0.6f, 0.f, 0.0055f, 0.f, 1.f, 1.f, 0.f, 1.35f, 1.55f},
 };
 constexpr int VARIANT_COUNT = (int)(sizeof(VARIANTS) / sizeof(VARIANTS[0]));
 
@@ -371,7 +372,12 @@ BrutalistWorld::~BrutalistWorld() {
 // Song, level
 // =====================================================================================================
 
-vec3 BrutalistWorld::pieceColor(int type) const { return pal_.piece[std::clamp(type, 0, 6)]; }
+vec3 BrutalistWorld::pieceColor(int type, float k) const {
+    const vec3& own = pal_.piece[std::clamp(type, 0, 6)];
+    // (the drop's lifted in the low lights, as the moonlit blocks are: they read as bright as by day)
+    const float lift = VARIANTS[variant_].dropK;
+    return k > 0.f ? blockColor(own * (1.f / lift), type, k) * lift : own;
+}
 
 void BrutalistWorld::setSong(const SongLook& t, float seconds) {
     int v;
@@ -551,6 +557,7 @@ void BrutalistWorld::onEvent(const GameEvent& ev, const Game& game) {
                           rng_.range(2.6f, 4.4f));
             fl.spin = normalize(vec3(rng_.range(0.5f, 1.f), rng_.range(-0.6f, 0.6f), side + rng_.range(-0.4f, 0.4f))) * rng_.range(4.f, 9.f);
             fl.kind = 0;
+            fl.drop = dropAt(c.x, c.y);
             flights_.push_back(fl);
         }
         for (int y : rows) {
@@ -588,6 +595,7 @@ void BrutalistWorld::onEvent(const GameEvent& ev, const Game& game) {
             fl.spin = normalize(vec3(rng_.range(0.6f, 1.f), rng_.range(-0.3f, 0.3f), rng_.range(-0.3f, 0.3f))) * rng_.range(2.f, 5.f);
             fl.type = std::clamp(c.type, 0, 6);
             fl.kind = 1;
+            fl.drop = dropAt(c.x, c.y);
             fl.delay = 0.07f * (c.y - top) + 0.2f * hashf((uint64_t)(c.x * 17 + c.y * 3));
             fl.seed = rng_.uniform();
             flights_.push_back(fl);
@@ -605,13 +613,15 @@ void BrutalistWorld::onEvent(const GameEvent& ev, const Game& game) {
 void BrutalistWorld::buildBoard(const Game& g) {
     // a block: its box reaches its neighbors of the same piece (one cast), else stops short of them (the joint)
     // (top: the height a block of the stack is seen at, paler over the well's)
-    auto cell = [&](const vec3& c, float half, int type, float seed, int join, float top = 0.f) {
+    // (drop: how far it has changed for the drop's color)
+    auto cell = [&](const vec3& c, float half, int type, float drop, float seed, int join, float top = 0.f) {
         const float gap = half * (0.5f / CELL_H - 1.f);
         const float l = half + ((join & 1) ? gap : 0.f), rr = half + ((join & 2) ? gap : 0.f);
         const float u = half + ((join & 4) ? gap : 0.f), d = half + ((join & 8) ? gap : 0.f);
         const float dz = CELL_D * half / CELL_H;
-        box(cells_, vec3(c.x + (rr - l) * 0.5f, c.y + (u - d) * 0.5f, c.z - dz), vec3((l + rr) * 0.5f, (u + d) * 0.5f, dz), layout::over(pieceColor(type), top), M_BLOCK,
-            (float)join, 0.f, (float)type, seed);
+        const float turn = dropturn::of(dropBlocks_, type, drop);
+        box(cells_, vec3(c.x + (rr - l) * 0.5f, c.y + (u - d) * 0.5f, c.z - dz), vec3((l + rr) * 0.5f, (u + d) * 0.5f, dz), layout::over(pieceColor(type, drop), top), M_BLOCK,
+            (float)join, 0.f, turn < 0.f ? turn : (float)type, seed);
     };
     // a stack not seen built (a change of world): the pieces the game knows, each one cast
     for (int y = 0; y < Game::H; y++)
@@ -639,7 +649,7 @@ void BrutalistWorld::buildBoard(const Game& g) {
             };
             const int join = (same(x - 1, y) ? 1 : 0) | (same(x + 1, y) ? 2 : 0) | (same(x, y - 1) ? 4 : 0) | (same(x, y + 1) ? 8 : 0);
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(p, CELL_H, c.type, seeds_[y][x], join, p.y);
+            cell(p, CELL_H, c.type, dropAt(x, y), seeds_[y][x], join, p.y);
         }
     // the falling piece, one cast
     if (g.hasPiece() && !g.over()) {
@@ -656,7 +666,7 @@ void BrutalistWorld::buildBoard(const Game& g) {
             const int x = cells[i][0], y = cells[i][1];
             if (y < Game::HIDDEN - 1) continue;
             const int join = (has(x - 1, y) ? 1 : 0) | (has(x + 1, y) ? 2 : 0) | (has(x, y - 1) ? 4 : 0) | (has(x, y + 1) ? 8 : 0);
-            cell(layout::cellPos(x + dx, y + dy), CELL_H, p.type, 0.37f * i + 0.11f * p.type, join);
+            cell(layout::cellPos(x + dx, y + dy), CELL_H, p.type, dropLoose(), 0.37f * i + 0.11f * p.type, join);
         }
         // the ghost: a fine chalk outline of where it lands
         Piece gp = p;
@@ -669,7 +679,7 @@ void BrutalistWorld::buildBoard(const Game& g) {
                     if (c[0] == x && c[1] == y) return true;
                 return false;
             };
-            const vec3 col = lerp(pieceColor(p.type), vec3(1.f), 0.4f);
+            const vec3 col = lerp(pieceColor(p.type, dropLoose()), vec3(1.f), 0.4f);
             const float wpx = std::max(1.f, 1.4f * height_ / 1080.f);
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
@@ -702,7 +712,7 @@ void BrutalistWorld::buildBoard(const Game& g) {
             const int x = cells[i][0], y = cells[i][1];
             const float ox = x - (minx + maxx) * 0.5f, oy = y - (miny + maxy) * 0.5f;
             const int join = (has(x - 1, y) ? 1 : 0) | (has(x + 1, y) ? 2 : 0) | (has(x, y - 1) ? 4 : 0) | (has(x, y + 1) ? 8 : 0);
-            cell(vec3(center.x + ox * sc, center.y - oy * sc, 0.f), CELL_H * sc, type, 0.21f * i, join);
+            cell(vec3(center.x + ox * sc, center.y - oy * sc, 0.f), CELL_H * sc, type, dropLoose(), 0.21f * i, join);
         }
     };
     if (!g.over()) {
@@ -1115,9 +1125,10 @@ void BrutalistWorld::render(const Frame& f, GLuint fbo) {
         for (float u : {-12.f, 20.f, 36.f}) line(lines_, top, vec3(CRANE_X - u * c, JIB_Y + 1.3f, CRANE_Z - u * sn), 1.f, pal_.steel * 0.6f, 0.7f);
     }
     // the cleared blocks and the fallen ones (none in a break)
-    for (const Flight& fl : flights_) {
+    for (Flight& fl : flights_) {
         if ((fl.t < fl.delay && fl.kind == 1) || bare_) continue;
-        const vec3 col = inDrop(pieceColor(fl.type), fl.type);
+        if (fl.kind == 0 || length(fl.vel) > 0.f) fl.drop = thrownAt(fl.drop); // (in the drop's color wherever it falls, and lies)
+        const vec3 col = pieceColor(fl.type, fl.drop);
         {
             const float a = fl.ang * length(fl.spin), sc = fl.kind == 0 ? fl.scale : 1.f;
             const vec3 ax = normalize(fl.spin + vec3(1e-4f, 0, 0));
@@ -1252,6 +1263,7 @@ void BrutalistWorld::render(const Frame& f, GLuint fbo) {
     common(progBox_);
     shadowing(progBox_);
     setMat(progBox_, "uVP", vp_);
+    dropturn::from(progBox_, dropBlocks_, [&](int i, float k) { return pieceColor(i, k); });
     glUniform1fv(ugl::U(progBox_, "uGroup"), GROUPS, group_);
     set3f(progBox_, "uSunCol", sunCol);
     set3f(progBox_, "uAmbSky", ambSky);

@@ -285,7 +285,7 @@ TransitionHints FluoWorld::hints() const {
 // Paint
 // =====================================================================================================
 
-void FluoWorld::add(Splash& s, vec2 a, vec2 b, float ra, float rb, float at, float grow, const vec3& c, float rough) {
+void FluoWorld::add(Splash& s, vec2 a, vec2 b, float ra, float rb, float at, float grow, const Tint& c, float rough) {
     s.strokes.push_back({a, b, ra, rb, at, grow, c, rough});
     const float r = std::max(ra, rb) * 1.4f + 0.3f;
     s.lo = v2(std::min(s.lo.x, std::min(a.x, b.x) - r), std::min(s.lo.y, std::min(a.y, b.y) - r));
@@ -294,7 +294,7 @@ void FluoWorld::add(Splash& s, vec2 a, vec2 b, float ra, float rb, float at, flo
 }
 
 // Paint running down from p: a thin trail, a bead at its end.
-void FluoWorld::addRun(Splash& s, vec2 p, float w, float len, float at, const vec3& c) {
+void FluoWorld::addRun(Splash& s, vec2 p, float w, float len, float at, const Tint& c) {
     Run r{p, w, len, at, rng_.range(0.9f, 1.7f) * std::sqrt(std::max(len, 0.5f)), rng_.range(0.f, 100.f), c};
     s.runs.push_back(r);
     s.lo.y = std::min(s.lo.y, p.y - len - 0.6f);
@@ -302,7 +302,7 @@ void FluoWorld::addRun(Splash& s, vec2 p, float w, float len, float at, const ve
 }
 
 // A ray flung from p: a ligament tapering to a thread, a drop at its tip, others flown further on the same line.
-void FluoWorld::ray(Splash& s, vec2 p, float ang, float len, float w, float at, float speed, const vec3& c, float sag) {
+void FluoWorld::ray(Splash& s, vec2 p, float ang, float len, float w, float at, float speed, const Tint& c, float sag) {
     Rng& r = rng_;
     const vec2 d = v2(std::cos(ang), std::sin(ang));
     auto on = [&](float l) { return v2(p.x + d.x * l, p.y + d.y * l - sag * l * l); };
@@ -330,7 +330,7 @@ void FluoWorld::ray(Splash& s, vec2 p, float ang, float len, float w, float at, 
 }
 
 // Fine drops thrown about `ang`, thick near it and near the source, rare far away.
-void FluoWorld::spatter(Splash& s, vec2 p, float ang, float cone, float reach, int n, float size, float at, float speed, const vec3& c) {
+void FluoWorld::spatter(Splash& s, vec2 p, float ang, float cone, float reach, int n, float size, float at, float speed, const Tint& c) {
     Rng& r = rng_;
     for (int i = 0; i < n; i++) {
         const float g = r.uniform() + r.uniform() + r.uniform() - 1.5f;
@@ -346,7 +346,7 @@ void FluoWorld::spatter(Splash& s, vec2 p, float ang, float cone, float reach, i
 // Paint thrown along a path (0..1, L long) in `seconds`: several strands side by side, W wide in all at its fullest,
 // weaving, holes opening between them, thinning and breaking into drops at the end.
 void FluoWorld::whip(Splash& s, const std::function<vec2(float)>& path, float seconds, float W, int strands,
-                     const std::vector<vec3>& colors, float at, float threads) {
+                     const std::vector<Tint>& colors, float at, float threads) {
     Rng& r = rng_;
     float L = 0.f;
     for (int i = 0; i < 24; i++) { const vec2 a = path(i / 24.f), b = path((i + 1) / 24.f); L += len2(v2(b.x - a.x, b.y - a.y)); }
@@ -359,7 +359,7 @@ void FluoWorld::whip(Splash& s, const std::function<vec2(float)>& path, float se
         const float f = strands > 1 ? (float)k / (strands - 1) * 2.f - 1.f : 0.f;
         const float w0 = W * (strands > 1 ? 0.62f : 1.f) * (1.f - 0.4f * std::fabs(f)) * r.range(0.8f, 1.15f);
         const float ph = r.range(0.f, 50.f), waves = L / (5.f * (0.4f + W)), open_ = r.range(0.45f, 0.8f);
-        const vec3 c = colors[(size_t)k % colors.size()];
+        const Tint c = colors[(size_t)k % colors.size()];
         const float breaks = r.range(0.66f, 0.88f), end = r.range(0.88f, 1.f);
         auto off = [&](float u) { // across the path: gathered at the start, opening, crossing
             const float o = smoothstepf(0.02f, 0.45f, u) * (1.f - 0.35f * smoothstepf(0.6f, 1.f, u));
@@ -397,14 +397,16 @@ void FluoWorld::whip(Splash& s, const std::function<vec2(float)>& path, float se
 
 // A line's splash at c, coming in along dir, R its size, made of the line's colors (the first its main one). No two
 // alike: struck head on, a heavy body and its crown of rays; struck slantwise, drawn out, a long whip flung onward.
-void FluoWorld::splash(vec2 c, vec2 dir, float R, const std::vector<vec3>& colors, float delay) {
+void FluoWorld::splash(vec2 c, vec2 dir, float R, const std::vector<Tint>& colors, float delay, float drop) {
     Rng& r = rng_;
     Splash s;
     s.birth = clock_;
     s.id = splashId_++;
+    s.drop = drop;
+    s.lands = delay + 0.1f;
     const float l = std::max(1e-3f, len2(dir)), a0 = std::atan2(dir.y / l, dir.x / l);
     const vec2 d = v2(std::cos(a0), std::sin(a0)), n = v2(-d.y, d.x);
-    const vec3 main = colors[0], second = colors.size() > 1 ? colors[1] : colors[0];
+    const Tint main = colors[0], second = colors.size() > 1 ? colors[1] : colors[0];
     const float V = 26.f;                  // how fast the paint spreads
     const float slant = r.uniform();       // 0 head on .. 1 slantwise
     const float heavy = lerpf(1.f, 0.62f, slant);
@@ -469,7 +471,7 @@ void FluoWorld::layHidden() {
         for (const auto& a : AT) {
             const vec2 at = layout::compact ? v2((a[0] - 0.55f) * 2.f * edge * s, viewC_.y + s * (viewH_.y - 4.5f + a[1])) : v2(s * (12.f + wide * a[0]), viewC_.y + viewH_.y * (a[1] + 0.05f * s));
             const int d = (c + rng_.irange(1, 6)) % 7;
-            splash(at, v2(s * 0.8f, a[3]), a[2] * (layout::compact ? 0.6f : 1.f), {pieceColor(c), pieceColor(d)}, 0.f);
+            splash(at, v2(s * 0.8f, a[3]), a[2] * (layout::compact ? 0.6f : 1.f), {pieceTint(c), pieceTint(d)}, 0.f);
             c = d;
         }
     }
@@ -535,7 +537,7 @@ void FluoWorld::burst(const std::vector<GameEvent::CellInfo>& cells, int lines, 
         const float side = both ? (k ? 1.f : -1.f) : side_;
         if (!both) side_ = -side_;
         int count[7] = {};
-        float y = 0.f;
+        float y = 0.f, drop = 0.f;
         int n = 0;
         std::vector<Fly> gobs;
         for (size_t i = 0; i < cs.size();) {
@@ -551,7 +553,9 @@ void FluoWorld::burst(const std::vector<GameEvent::CellInfo>& cells, int lines, 
                 f.a = v2(p.x, p.y);
                 f.delay = delay0 + (cs[i].y - top) * rowDelay + r.range(0.f, 0.02f) + 0.006f * std::fabs(side * 5.f - p.x);
                 f.r = 0.20f + 0.075f * m;
-                f.color = pieceColor(ty);
+                f.color = pieceTint(ty);
+                f.drop = dropAt(cs[i].x, cs[i].y);
+                drop = std::max(drop, f.drop);
                 f.seed = r.range(0.f, 100.f);
                 gobs.push_back(f);
             }
@@ -559,10 +563,10 @@ void FluoWorld::burst(const std::vector<GameEvent::CellInfo>& cells, int lines, 
         }
         if (!n) continue;
         y /= n;
-        std::vector<vec3> colors;
+        std::vector<Tint> colors;
         for (int c = 0; c < 2; c++) { // the line's two main colors
             const int m = (int)(std::max_element(count, count + 7) - count);
-            if (count[m] > 0) colors.push_back(pieceColor(m));
+            if (count[m] > 0) colors.push_back(pieceTint(m));
             count[m] = 0;
         }
         const float u = r.uniform();
@@ -577,17 +581,20 @@ void FluoWorld::burst(const std::vector<GameEvent::CellInfo>& cells, int lines, 
             flies_.push_back(f);
         }
         const float D = std::max(1.f, len2(v2(to.x - ctrl.x, to.y - ctrl.y)));
-        splash(to, v2((to.x - ctrl.x) / D, (to.y - ctrl.y) / D), R, colors, delay0 + 0.30f + 0.012f * dist);
+        splash(to, v2((to.x - ctrl.x) / D, (to.y - ctrl.y) / D), R, colors, delay0 + 0.30f + 0.012f * dist, drop);
     }
 }
 
 void FluoWorld::updatePaint(float dt) {
     clock_ += dt;
-    for (Fly& f : flies_) f.t += dt;
+    for (Fly& f : flies_) { f.t += dt; f.drop = thrownAt(f.drop); }
     flies_.erase(std::remove_if(flies_.begin(), flies_.end(), [](const Fly& f) { return f.t >= f.delay + f.dur; }), flies_.end());
-    for (Dying& d : dying_) d.t += dt;
+    for (Dying& d : dying_) { d.t += dt; d.drop = thrownAt(d.drop); }
     dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](const Dying& d) { return d.t >= d.delay; }), dying_.end());
-    for (Splash& s : splashes_) s.t += dt;
+    for (Splash& s : splashes_) {
+        s.t += dt;
+        if (s.t < s.lands || (s.drop > 0.f && s.drop < 1.f)) s.drop = thrownAt(s.drop); // (on the wall, its color stays)
+    }
     marks_.erase(std::remove_if(marks_.begin(), marks_.end(), [&](const Mark& m) { return clock_ - m.birth > LIFE.y; }), marks_.end());
 }
 
@@ -599,8 +606,9 @@ bool FluoWorld::touch(const Splash& a, const Splash& b) {
 void FluoWorld::buildWet(const std::vector<const Splash*>& of, std::vector<Inst>& out) const {
     out.clear();
     float under = 0.f; // how many splashes came after this one, over it
-    auto put = [&](vec2 a, vec2 b, float ra, float rb, float rough, const vec3& c) {
-        out.push_back({{a.x, a.y, b.x, b.y}, {ra, rb, rough, 40.f * c.x + 23.f * c.y + 71.f * c.z}, {c.x, c.y, c.z, under}, {0.f, 0.f, 0.f, 0.f}});
+    auto put = [&](vec2 a, vec2 b, float ra, float rb, float rough, const Tint& own, float drop) {
+        const vec3 c = now(own, drop);
+        out.push_back({{a.x, a.y, b.x, b.y}, {ra, rb, rough, 40.f * own.c.x + 23.f * own.c.y + 71.f * own.c.z}, {c.x, c.y, c.z, under}, {0.f, 0.f, 0.f, 0.f}});
     };
     for (size_t i = 0; i < of.size(); i++) {
         const Splash* s = of[i];
@@ -613,7 +621,7 @@ void FluoWorld::buildWet(const std::vector<const Splash*>& of, std::vector<Inst>
             if (u <= 0.f) continue;
             const float e = easeOut(u), w = swell(u * 0.7f);
             const vec2 b = v2(lerpf(k.a.x, k.b.x, e), lerpf(k.a.y, k.b.y, e));
-            put(k.a, b, k.ra * w, lerpf(k.ra, k.rb, e) * w, k.rough, k.color);
+            put(k.a, b, k.ra * w, lerpf(k.ra, k.rb, e) * w, k.rough, k.color, s->drop);
         }
         for (const Run& k : s->runs) {
             const float t = s->t - k.at;
@@ -633,13 +641,13 @@ void FluoWorld::buildWet(const std::vector<const Splash*>& of, std::vector<Inst>
                 const float v = (float)j / n;
                 const vec2 b = at(L * v);
                 const float rb = k.w * gather * (0.62f + 0.3f * v * v + 0.55f * std::exp(-L * v * 3.f));
-                put(a, b, ra, rb, 0.f, k.color);
+                put(a, b, ra, rb, 0.f, k.color, s->drop);
                 a = b;
                 ra = rb;
             }
             const float bead = k.w * gather * (1.55f - 0.25f * frac);
             const vec2 e = at(L + bead * 0.5f);
-            put(a, e, bead * 0.72f, bead, 0.f, k.color);
+            put(a, e, bead * 0.72f, bead, 0.f, k.color, s->drop);
         }
     }
 }
@@ -776,7 +784,8 @@ void FluoWorld::onEvent(const GameEvent& ev, const Game&) {
                 const float sd = rng_.chance(0.5f) ? 1.f : -1.f;
                 s.p = v2(cp.x + rng_.range(-0.4f, 0.4f), lowY[x] - 0.5f);
                 s.v = v2(sd * rng_.range(1.0f, 3.0f) * k, rng_.range(0.6f, 2.2f) * k);
-                s.color = pieceColor(lowT[x]);
+                s.color = pieceTint(lowT[x]);
+                s.drop = dropLoose();
                 s.t = 0.f;
                 s.life = rng_.range(0.22f, 0.38f);
                 s.r = rng_.range(0.035f, 0.07f);
@@ -796,8 +805,8 @@ void FluoWorld::onEvent(const GameEvent& ev, const Game&) {
             for (int i = 0; i < 2 && c.y >= 0; i++) {
                 const vec3 w = layout::cellPos((float)c.x, (float)c.y);
                 specks_.push_back({v2(w.x + rng_.range(-0.4f, 0.4f), w.y + rng_.range(-0.4f, 0.4f)),
-                                   v2(rng_.range(-1.5f, 1.5f) + 0.5f * w.x, rng_.range(0.5f, 3.f)), pieceColor(c.type), 0.f,
-                                   rng_.range(0.2f, 0.36f), rng_.range(0.04f, 0.09f)});
+                                   v2(rng_.range(-1.5f, 1.5f) + 0.5f * w.x, rng_.range(0.5f, 3.f)), pieceTint(c.type), 0.f,
+                                   rng_.range(0.2f, 0.36f), rng_.range(0.04f, 0.09f), dropAt(c.x, c.y)});
             }
         // collapse the bookkeeping like the board
         PCell next[Game::H][Game::W];
@@ -828,7 +837,7 @@ void FluoWorld::onEvent(const GameEvent& ev, const Game&) {
         for (auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W)
                 dying_.push_back({c.x, c.y, c.type, cells_[c.y][c.x].type == c.type ? cells_[c.y][c.x].id : -1, 0.f,
-                                  0.27f + (c.y - top) * 0.07f});
+                                  0.27f + (c.y - top) * 0.07f, dropAt(c.x, c.y)});
         for (auto& row : cells_)
             for (auto& c : row) c = PCell{};
         break;
@@ -841,12 +850,13 @@ void FluoWorld::onEvent(const GameEvent& ev, const Game&) {
 // The play: pieces, ghost, previews, specks
 // =====================================================================================================
 
-void FluoWorld::cellInst(vec2 pos, float scale, int type, int mask, float alpha, float flash, bool ghost) {
+void FluoWorld::cellInst(vec2 pos, float scale, int type, float drop, int mask, float alpha, float flash, bool ghost) {
     if (alpha <= 0.003f) return;
-    const vec3 c = pieceColor(type);
+    const float turn = ghost ? 0.f : dropturn::of(dropBlocks_, type, drop);
+    const vec3 c = now(pieceTint(type), drop);
     const float h = 0.5f * scale + 0.25f * scale; // room for the glow
     play_.push_back({{pos.x, pos.y, h, h}, {c.x, c.y, c.z, alpha}, {ghost ? 1.f : 0.f, (float)mask, 0.f, 1.f},
-                     {scale, flash, 0.f, 0.f}});
+                     {scale, flash, turn, 0.f}});
 }
 
 void FluoWorld::buildPlay(const Game& g, float) {
@@ -857,8 +867,8 @@ void FluoWorld::buildPlay(const Game& g, float) {
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = time_ - cells_[y][x].lockT;
-            const float flash = age >= 0.f && age < 0.18f ? 0.3f * (1.f - age / 0.18f) : 0.f;
-            cellInst(v2(p.x, p.y), 1.f, c.type, maskAt(g, x, y), layout::shown(p.y), flash, false);
+            const float flash = age >= 0.f && age < 0.18f ? 0.3f * (1.f - dropAt(x, y)) * (1.f - age / 0.18f) : 0.f;
+            cellInst(v2(p.x, p.y), 1.f, c.type, dropAt(x, y), maskAt(g, x, y), layout::shown(p.y), flash, false);
         }
     // game over's stack, each cell until its gob leaves, swelling bright just before (joined to its piece's cells
     // still there)
@@ -876,7 +886,7 @@ void FluoWorld::buildPlay(const Game& g, float) {
                 if (o.type == d.type && o.id == d.id) m |= 1 << i;
             }
             const vec3 p = layout::cellPos((float)d.x, (float)d.y);
-            cellInst(v2(p.x, p.y), 1.f, d.type, m, layout::shown(p.y), 0.5f * smoothstepf(d.delay - 0.15f, d.delay, d.t), false);
+            cellInst(v2(p.x, p.y), 1.f, d.type, d.drop, m, layout::shown(p.y), 0.5f * smoothstepf(d.delay - 0.15f, d.delay, d.t), false);
         }
     }
     auto pieceMask = [](int cells[4][2], int i) {
@@ -899,14 +909,14 @@ void FluoWorld::buildPlay(const Game& g, float) {
             for (int i = 0; i < 4; i++) {
                 if (gc[i][1] < 0) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
-                cellInst(v2(w.x, w.y), 1.f, p.type, pieceMask(gc, i), 0.55f, 0.f, true);
+                cellInst(v2(w.x, w.y), 1.f, p.type, dropLoose(), pieceMask(gc, i), 0.55f, 0.f, true);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++) {
             if (cells[i][1] < 0) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            cellInst(v2(w.x, w.y), 1.f, p.type, pieceMask(cells, i), 1.f, 0.f, false);
+            cellInst(v2(w.x, w.y), 1.f, p.type, dropLoose(), pieceMask(cells, i), 1.f, 0.f, false);
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -921,7 +931,7 @@ void FluoWorld::buildPlay(const Game& g, float) {
         }
         for (int i = 0; i < 4; i++) {
             const vec2 pos = v2(center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc);
-            cellInst(pos, sc, type, pieceMask(cells, i), alpha, 0.f, false);
+            cellInst(pos, sc, type, dropLoose(), pieceMask(cells, i), alpha, 0.f, false);
         }
     };
     preview(g.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -941,9 +951,11 @@ void FluoWorld::buildPlay(const Game& g, float) {
 
 void FluoWorld::buildFlight() {
     // specks of paint flicked by the locks
-    for (const Speck& s : specks_) {
+    for (Speck& s : specks_) {
+        s.drop = thrownAt(s.drop);
+        const vec3 col = now(s.color, s.drop);
         const float a = 1.f - smoothstepf(0.5f, 1.f, s.t / s.life);
-        play_.push_back({{s.p.x, s.p.y, s.r + 0.05f, s.r + 0.05f}, {s.color.x, s.color.y, s.color.z, a}, {3.f, 0.f, 0.f, 0.f},
+        play_.push_back({{s.p.x, s.p.y, s.r + 0.05f, s.r + 0.05f}, {col.x, col.y, col.z, a}, {3.f, 0.f, 0.f, 0.f},
                          {s.r * (1.f - 0.4f * s.t / s.life), 0.f, 0.f, 0.f}});
     }
 }
@@ -1194,10 +1206,11 @@ void FluoWorld::render(const Frame& f, GLuint fbo) {
                 const float w = 1.f - x;
                 return v2(w * w * fl.a.x + 2.f * w * x * fl.ctrl.x + x * x * fl.b.x, w * w * fl.a.y + 2.f * w * x * fl.ctrl.y + x * x * fl.b.y);
             };
-            const float sd = 40.f * fl.color.x + 23.f * fl.color.y + 71.f * fl.color.z;
+            const vec3 col = now(fl.color, fl.drop);
+            const float sd = 40.f * fl.color.c.x + 23.f * fl.color.c.y + 71.f * fl.color.c.z;
             auto put = [&](float x0, float x1, float r0, float r1) {
                 const vec2 a = at(x0), b = at(x1);
-                wet2_.push_back({{a.x, a.y, b.x, b.y}, {r0, r1, 0.15f, sd}, {fl.color.x, fl.color.y, fl.color.z, 0.f}, {}});
+                wet2_.push_back({{a.x, a.y, b.x, b.y}, {r0, r1, 0.15f, sd}, {col.x, col.y, col.z, 0.f}, {}});
             };
             const float tail = 0.24f * smoothstepf(0.f, 0.3f, u);
             put(std::max(0.f, u - tail * 0.45f), u, fl.r * 0.45f, fl.r);
@@ -1351,6 +1364,7 @@ void FluoWorld::render(const Frame& f, GLuint fbo) {
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (!play_.empty()) {
         glUseProgram(progPlay_);
+        dropturn::from(progPlay_, dropBlocks_, [&](int i, float k) { return now(pieceTint(i), k); });
         setMat(progPlay_, "uVP", vp_);
         set1f(progPlay_, "uPx", px_);
         set1f(progPlay_, "uMul", mul);
