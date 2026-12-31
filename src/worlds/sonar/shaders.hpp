@@ -375,7 +375,7 @@ void main() {
 
 // ---------------------------------------------------------------- the blocks (instanced per cell)
 // a: x, y (cell center), half (board units), kind (0 block, 1 ghost, 2 sinking, 3 game over).
-// b: color (linear), alpha. c: flash, progress, glow, -.
+// b: color (linear), alpha. c: flash, progress, the change for the drop (see PIECE_FS), seed.
 inline const char* PIECE_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA;
@@ -407,6 +407,7 @@ out vec4 frag;
 uniform float uGlow, uTime;
 uniform vec4 uLamp[2];     // the drop's lights on the blocks, one on each side of the well: x, y (board), amount
 uniform vec3 uLampCol[2];
+uniform vec3 uDrop[7];     // the drop's colors
 void main() {
     vec2 p = vLocal;
     int kind = int(vA.w + 0.5);
@@ -415,6 +416,14 @@ void main() {
     float cov = 1.0 - smoothstep(-aa, aa, d);
     vec3 col = vB.rgb;
     float inside = max(-d, 0.0);
+    // (vC.z: its type + 1 + 0.9 x how far it has changed for the drop's color) an echo opens in it, a ring, the other color behind
+    float drop = min(fract(vC.z) / 0.9, 1.0), echo = 0.0;
+    if (drop > 0.0) {
+        vec3 to = uDrop[int(vC.z) - 1];
+        float at = drop * 0.86 - 0.08, r = length(p);
+        echo = drop < 0.99 ? exp(-pow((r - at) / 0.035, 2.0)) : 0.0;
+        col = drop < 0.99 ? mix(to, col, smoothstep(at - 0.02, at + 0.02, r)) : to;
+    }
     if (kind == 1) {
         // the ghost: the block's glass edge, faint, a breath of its color inside
         float l = 1.0 - smoothstep(0.0, aa * 1.5, abs(d + 0.03) - 0.016);
@@ -430,7 +439,7 @@ void main() {
     float inner = exp(-inside / 0.14);
     float up = clamp(p.y + 0.5, 0.0, 1.0);
     vec3 deep = mix(col, col * col * 1.5, 0.45);   // the glass's body, a little deeper in hue than its rim
-    vec3 face = deep * (0.42 + 0.24 * up + 0.05 * (0.5 - abs(p.x)));
+    vec3 face = deep * (0.42 + 0.24 * up + 0.05 * (0.5 - abs(p.x))) * (1.0 + 0.35 * drop);
     float bevel = exp(-pow((inside - 0.085) / 0.012, 2.0));
     vec3 c = face + col * (1.15 * edge + 0.18 * inner + 0.22 * bevel);
     c += col * 0.16 * smoothstep(0.24, 0.40, p.y) * (1.0 - edge);
@@ -463,7 +472,7 @@ void main() {
     }
     float fl = vC.x;
     c *= 1.0 + 0.5 * fl;
-    c *= vC.z;
+    c += mix(col, vec3(1.0), 0.35) * 0.8 * echo;
     float a = cov * vB.a;
     if (kind >= 2) {
         // into the dark: the light goes out as it sinks

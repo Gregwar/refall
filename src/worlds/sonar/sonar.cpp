@@ -569,7 +569,9 @@ void SonarWorld::onEvent(const GameEvent& ev, const Game& game) {
         m.size = 0.16f;
         m.stretch = 1.6f + (maxX - minX) * 1.4f;
         m.peak = 0.5f;
-        m.col = pieceCol_[std::clamp(gp.type, 0, 6)];
+        m.type = std::clamp(gp.type, 0, 6);
+        m.drop = dropLoose();
+        m.col = pieceCol_[m.type];
         m.glint = true;
         motes_.push_back(m);
         break;
@@ -608,7 +610,7 @@ void SonarWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            sinks_.push_back({p.x, p.y, pieceCol_[std::clamp(c.type, 0, 6)], 0.f, SINK_T, 0.012f * (float)(c.x % 3), 2});
+            sinks_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), dropAt(c.x, c.y), 0.f, SINK_T, 0.012f * (float)(c.x % 3), 2});
         }
         for (size_t k = 0; k < rows.size(); k++) {
             const int side0 = ((int)k + chartCount_) % 2 ? 1 : -1;
@@ -643,7 +645,7 @@ void SonarWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const float h = (float)((splitmix64((uint64_t)(c.x * 31 + c.y)) >> 40) & 255) / 255.f;
-            sinks_.push_back({p.x, p.y, pieceCol_[std::clamp(c.type, 0, 6)], 0.f, OVER_T, 0.1f + 0.045f * (c.y - top) + 0.08f * h, 3});
+            sinks_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), dropAt(c.x, c.y), 0.f, OVER_T, 0.1f + 0.045f * (c.y - top) + 0.08f * h, 3});
         }
         for (Chart& c : charts_) c.fading = true;
         chartCount_ = 0;
@@ -657,9 +659,10 @@ void SonarWorld::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-void SonarWorld::addCell(float x, float y, float half, int kind, const vec3& col, float alpha, float flash, float prog, float seed) {
+void SonarWorld::addCell(float x, float y, float half, int kind, int type, float drop, float alpha, float flash, float prog, float seed) {
     if (alpha <= 0.003f) return;
-    cells_.push_back({{x, y, half, (float)kind}, {col.x, col.y, col.z, alpha}, {flash, prog, 1.f, seed}});
+    const vec3& col = pieceCol_[type];
+    cells_.push_back({{x, y, half, (float)kind}, {col.x, col.y, col.z, alpha}, {flash * (1.f - 0.8f * drop), prog, drop > 0.f ? 1.f + type + 0.9f * drop : 0.f, seed}});
 }
 
 void SonarWorld::buildBoard(const Game& g) {
@@ -674,7 +677,7 @@ void SonarWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                addCell(w.x, w.y, 0.5f, 1, pieceCol_[p.type], 1.f, 0.f, 0.f);
+                addCell(w.x, w.y, 0.5f, 1, p.type, dropLoose(), 1.f, 0.f, 0.f);
             }
         }
     }
@@ -686,7 +689,7 @@ void SonarWorld::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float fl = std::pow(saturate(c.flash), 8.f);
             if (seeds_[y][x] == 0.f) seeds_[y][x] = (float)(x * 7 + y * 13 + c.type * 3) + 0.5f;
-            addCell(p.x, p.y, 0.5f, 0, pieceCol_[c.type], layout::shownLit(p.y), fl, 0.f, seeds_[y][x]);
+            addCell(p.x, p.y, 0.5f, 0, c.type, dropAt(x, y), layout::shownLit(p.y), fl, 0.f, seeds_[y][x]);
         }
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
@@ -705,7 +708,7 @@ void SonarWorld::buildBoard(const Game& g) {
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy); // (whole above the well too: it spawns there)
             const float sd = pieceSeed_ + (float)k;
             fall_[k] = {c[0], c[1], sd};
-            addCell(w.x, w.y, 0.5f, 0, pieceCol_[p.type], 1.f, 0.f, 0.f, sd);
+            addCell(w.x, w.y, 0.5f, 0, p.type, dropLoose(), 1.f, 0.f, 0.f, sd);
             k++;
         }
         fallN_ = 4;
@@ -723,7 +726,7 @@ void SonarWorld::buildBoard(const Game& g) {
         }
         for (auto& c : cells) {
             const float ox = c[0] - (minx + maxx) * 0.5f, oy = c[1] - (miny + maxy) * 0.5f;
-            addCell(center.x + ox * sc, center.y - oy * sc, 0.5f * sc, 0, pieceCol_[type], alpha, 0.f, 0.f, (float)(type * 5 + c[0] * 2 + c[1]) + 200.5f);
+            addCell(center.x + ox * sc, center.y - oy * sc, 0.5f * sc, 0, type, dropLoose(), alpha, 0.f, 0.f, (float)(type * 5 + c[0] * 2 + c[1]) + 200.5f);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
@@ -1057,6 +1060,7 @@ void SonarWorld::render(const Frame& f, GLuint fbo) {
     // ---- Light sinking (real time: what the play drives), toward its spot as the camera glides on.
     for (Mote& m : motes_) {
         m.t += dt;
+        m.drop = thrownAt(m.drop);
         if (m.world) toBoard(m.target, m.p1);
         const float s = saturate((m.t - m.delay) / m.life);
         const float e = s * s * (3.f - 2.f * s);
@@ -1066,7 +1070,7 @@ void SonarWorld::render(const Frame& f, GLuint fbo) {
         m.p = vec2{a * a * m.p0.x + 2.f * a * e * c1.x + e * e * m.p1.x, a * a * m.p0.y + 2.f * a * e * c1.y + e * e * m.p1.y};
     }
     motes_.erase(std::remove_if(motes_.begin(), motes_.end(), [](const Mote& m) { return m.t > m.delay + m.life; }), motes_.end());
-    for (Sink& s : sinks_) s.t += dt * clearPace_;
+    for (Sink& s : sinks_) { s.t += dt * clearPace_; s.drop = thrownAt(s.drop); }
     sinks_.erase(std::remove_if(sinks_.begin(), sinks_.end(), [](const Sink& s) { return s.t > s.delay + s.dur; }), sinks_.end());
 
     // ---- Instances.
@@ -1075,7 +1079,7 @@ void SonarWorld::render(const Frame& f, GLuint fbo) {
     for (const Sink& s : sinks_) {
         if (bare_) break; // the world alone: no blocks, no light sinking out of them
         const float t = saturate((s.t - s.delay) / s.dur);
-        addCell(s.x, s.y, 0.5f, s.kind, s.col, layout::shownLit(s.y), 0.f, t, s.x * 3.f + s.y);
+        addCell(s.x, s.y, 0.5f, s.kind, s.type, s.drop, layout::shownLit(s.y), 0.f, t, s.x * 3.f + s.y);
     }
     if (!bare_) buildBoard(game);
     for (const Mote& m : motes_) {
@@ -1086,7 +1090,8 @@ void SonarWorld::render(const Frame& f, GLuint fbo) {
         float a;
         if (m.glint) a = (1.f - std::exp(-tt / 0.03f)) * std::exp(-tt / 0.16f) * m.peak;
         else a = smoothstepf(0.f, 0.15f, s) * (1.f - smoothstepf(0.7f, 1.f, s)) * m.peak;
-        moteInst_.push_back({{m.p.x, m.p.y, m.size, a}, {m.col.x, m.col.y, m.col.z, m.stretch}});
+        const vec3 col = m.type < 0 ? m.col : blockColor(m.col, m.type, m.drop);
+        moteInst_.push_back({{m.p.x, m.p.y, m.size, a}, {col.x, col.y, col.z, m.stretch}});
     }
 
     // ---- The world.
@@ -1231,6 +1236,9 @@ void SonarWorld::render(const Frame& f, GLuint fbo) {
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glUseProgram(progPiece_);
     set1f(progPiece_, "uTime", (float)time_);
+    vec3 to[7];
+    for (int i = 0; i < 7; i++) to[i] = blockColor(pieceCol_[i], i, 1.f);
+    glUniform3fv(ugl::U(progPiece_, "uDrop"), 7, &to[0].x);
     set1f(progPiece_, "uGlow", (1.f + 0.04f * wp) * (1.f - 0.2f * slow_));
     {
         // the drop's light on the blocks: the sea's echo from the left, the ancient city's from the right, on the beats
