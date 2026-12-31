@@ -2975,7 +2975,7 @@ bool App::frame() {
         if (fbw > 0 && fbh > 0 && !preroll_ && !held_) {
             if (game_.over() && !menuEnabled_ && mode_ == MODE_FREE && !shotMode && !viewer_ && overTime_ > 1.2f)
                 menu_.drawGameOver(fbw, fbh, overTime_ - 1.2f, game_.lastScore(), game_.best(),
-                                   input_.active() == Input::Gamepad ? "A BUTTON PLAYS AGAIN" : "A KEY PLAYS AGAIN");
+                                   input_.active() == Input::Gamepad ? "PRESS A BUTTON TO PLAY AGAIN" : "PRESS A KEY TO PLAY AGAIN");
         }
         if (!testShot_.empty()) { R_.screenshot(testShot_); std::printf("[test] shot %s\n", testShot_.c_str()); testShot_.clear(); }
         if (ending_ != END_NONE) { // this frame, the world alone, stays behind the debrief
