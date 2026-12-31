@@ -427,6 +427,9 @@ void MangaWorld::sharp() {
         ugl::set4f(prog_, "uBridge", b.x, b.y, b.z, br * br * (3.f - 2.f * br));
         ugl::set3f(prog_, "uLine", l);
         ugl::set3f(prog_, "uSheet", sh);
+        vec3 from[7];
+        for (int i = 0; i < 7; i++) from[i] = pieceInk(i, dropBlocks_ && dropBlocks_->back ? 1.f : 0.f);
+        glUniform3fv(ugl::U(prog_, "uFrom"), 7, &from[0].x);
     }
     ugl::set2f(prog_, "uRes", (float)width_, (float)height_);
     glBindVertexArray(vao_);

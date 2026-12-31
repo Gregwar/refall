@@ -1,4 +1,9 @@
     // {"WORLD:VARIANT", {I, O, T, S, Z, J, L}} (sRGB): the blocks' colors in its drop, seen by themselves on its well
+    {"MANGA:SHONEN", {0xffd9a0, 0xffc04a, 0xff9a1c, 0xffcc80, 0xf27a10, 0xffae5c, 0xff8a0a}},             // its one spot color, gold to orange
+    {"MANGA:NEWSPRINT", {0xffd6a0, 0xf8b848, 0xf0922a, 0xf6c47c, 0xe47620, 0xf4a65c, 0xee8420}},
+    {"MANGA:AKA", {0xffc4a8, 0xff9a78, 0xf0684e, 0xffb090, 0xd84a3a, 0xf88466, 0xe85a44}},                // the red of its page
+    {"MANGA:YORU", {0xffccd0, 0xff9aa6, 0xff7080, 0xffb4bc, 0xf05a72, 0xff8694, 0xff6478}},               // its dragon's crest
+    {"MANGA:AI", {0xffd9a0, 0xffc04a, 0xff9a1c, 0xffcc80, 0xf27a10, 0xffae5c, 0xff8a0a}},
     {"POLAR NIGHT:EMERALD", {0x9affd0, 0xd8b0ff, 0xb094ff, 0x40f8a4, 0xcc98ff, 0x30e8a8, 0x66f0c8}},      // the aurora: its greens, its violets
     {"POLAR NIGHT:VIOLET VEIL", {0x8ee2ff, 0xe8ccff, 0xb482ff, 0x4cc8ff, 0xd99aff, 0x4a9cff, 0xf0a8f0}}, // its veil, the blue over it
     {"POLAR NIGHT:CRIMSON", {0x9cffc0, 0xffc4cc, 0xff7a96, 0x4cec90, 0xff9cb0, 0x22c078, 0xff5f86}},     // rose, and the green of its lower edge

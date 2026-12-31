@@ -43,6 +43,8 @@ public:
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
+    bool dropColors() const override { return true; }
+    vec3 pieceInk(int type, float k) const; // a piece's color (sRGB); k: how far it has changed for the drop's
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
@@ -250,7 +252,7 @@ private:
 
     // ---------------------------------------------------------------- the game
     void rect(float x0, float y0, float x1, float y1, const vec3& c, float a = 1.f);
-    void piece(const int cells[][2], int n, int type, float dx, float dy, float a, const Game* touch = nullptr);
+    void piece(const int cells[][2], int n, int type, float dx, float dy, float a, float drop, const Game* touch = nullptr);
     void board(const Game& g);
     void preview(const Game& g, int type, const vec3& c, float scale, float a);
     V2 px(float x, float y) const { return {(x - viewC_.x) * unit_ + width_ * 0.5f, height_ * 0.5f - (y - viewC_.y) * unit_}; }
@@ -279,7 +281,7 @@ private:
     long step_ = -1;
     double beat_ = 0.0;
     float slow_ = 0.f, dim_ = 0.f, over_ = -1.f, setup_ = 1.f, teardown_ = 0.f;
-    struct Gone { int x, y, type; float t; int kind; };
+    struct Gone { int x, y, type; float t; int kind; float drop = 0.f; }; // (drop: how much of the drop's color it has, World::thrownAt)
     std::vector<Gone> gone_;
     int goneWay_ = 1;
     Bridge bridge_;
