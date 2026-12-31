@@ -1128,7 +1128,7 @@ void CoralReefWorld::onEvent(const GameEvent& ev, const Game& game) {
                      (with(cl.x + 1, cl.y) ? 8 : 0);
             }
             if (sd <= 0.f) sd = 0.02f + 0.96f * blockRng_.uniform();
-            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), 0.f, sd, co, nb, place});
+            fading_.push_back({p.x, p.y, std::clamp(cl.type, 0, 6), 0.f, sd, co, nb, place, dropAt(cl.x, cl.y)});
             // it bursts: a chunk from each part of the block, knocked out from its middle and sinking fast out of the
             // way, each its own size and coral
             for (int j = 0; j < 2; j++)
@@ -1145,6 +1145,7 @@ void CoralReefWorld::onEvent(const GameEvent& ev, const Game& game) {
                     ch.seed = std::fmod(sd + 0.137f * (i + 3 * j + 1), 1.f) + 0.001f;
                     ch.colony = co;
                     ch.type = std::clamp(cl.type, 0, 6);
+                    ch.drop = dropAt(cl.x, cl.y);
                     chunks_.push_back(ch);
                 }
             pts.push_back(V(p.x, p.y));
@@ -1444,7 +1445,7 @@ void CoralReefWorld::cell(float x, float y, float half, const vec3& tint, float 
 }
 
 void CoralReefWorld::buildBoard(const Game& g) {
-    auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
+    auto tintOf = [&](int t, float drop) { return blockColor(pal_.piece[std::clamp(t, 0, 6)], t, drop); }; // (drop: how far it is to the drop's color)
     const float darken = 1.f - 0.45f * smoothstepf(0.f, 1.f, over_);
     // a piece's block's neighbours among its own four
     auto pieceMask = [](const int (&cs)[4][2], int i) {
@@ -1522,15 +1523,16 @@ void CoralReefWorld::buildBoard(const Game& g) {
         const int nb = (with(x, y - 1) ? 1 : 0) | (with(x, y + 1) ? 2 : 0) | (with(x - 1, y) ? 4 : 0) | (with(x + 1, y) ? 8 : 0) |
                        (with(x - 1, y - 1) ? 16 : 0) | (with(x + 1, y - 1) ? 32 : 0) | (with(x - 1, y + 1) ? 64 : 0) |
                        (with(x + 1, y + 1) ? 128 : 0);
-        cell(p.x, p.y, 0.5f, tintOf(c.type) * darken, layout::shown(p.y), 0, 0.f, c.type, blockSeeds_[y][x], colonies_[y][x], nb, places_[y][x]);
+        cell(p.x, p.y, 0.5f, tintOf(c.type, dropAt(x, y)) * darken, layout::shown(p.y), 0, 0.f, c.type, blockSeeds_[y][x], colonies_[y][x], nb, places_[y][x]);
     }
     // the cleared blocks: a flash of the whole block (a few frames), then its chunks flying apart
-    for (const Fading& f : fading_)
-        if (f.t < 0.05f) cell(f.x, f.y, 0.5f, tintOf(f.type), 1.f, 0, 0.35f, f.type, f.seed, f.colony, f.nb, f.place);
-    for (const Chunk& ch : chunks_) {
+    for (Fading& f : fading_)
+        if (f.t < 0.05f) cell(f.x, f.y, 0.5f, tintOf(f.type, f.drop = thrownAt(f.drop)), 1.f, 0, 0.35f, f.type, f.seed, f.colony, f.nb, f.place);
+    for (Chunk& ch : chunks_) {
+        ch.drop = thrownAt(ch.drop);
         if (ch.age < 0.04f) continue;
         const float k = ch.age / ch.life;
-        cell(ch.p.x, ch.p.y, ch.half * (1.f - 0.35f * k * k), tintOf(ch.type), 1.f - smoothstepf(0.55f, 1.f, k), 2, 0.f, ch.type, ch.seed,
+        cell(ch.p.x, ch.p.y, ch.half * (1.f - 0.35f * k * k), tintOf(ch.type, ch.drop), 1.f - smoothstepf(0.55f, 1.f, k), 2, 0.f, ch.type, ch.seed,
              ch.colony, 0, 0);
     }
     if (g.hasPiece() && !g.over()) {
@@ -1546,7 +1548,7 @@ void CoralReefWorld::buildBoard(const Game& g) {
                 const auto& c = gc[i];
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, tintOf(p.type), 0.9f, 1, 0.f, p.type, pieceSeeds_[i], pieceColony_, pieceMask(gc, i), piecePlace(gc, i));
+                cell(w.x, w.y, 0.5f, tintOf(p.type, dropLoose()), 0.9f, 1, 0.f, p.type, pieceSeeds_[i], pieceColony_, pieceMask(gc, i), piecePlace(gc, i));
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
@@ -1554,7 +1556,7 @@ void CoralReefWorld::buildBoard(const Game& g) {
             const auto& c = cells[i];
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, tintOf(p.type), 1.f, 0, 0.f, p.type, pieceSeeds_[i], pieceColony_, pieceMask(cells, i), piecePlace(cells, i));
+            cell(w.x, w.y, 0.5f, tintOf(p.type, dropLoose()), 1.f, 0, 0.f, p.type, pieceSeeds_[i], pieceColony_, pieceMask(cells, i), piecePlace(cells, i));
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -1570,7 +1572,7 @@ void CoralReefWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             const auto& c = cells[i];
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, tintOf(type), alpha, 0, 0.f, type, 0.1f + 0.11f * type + 0.2f * i, 0.3f + 0.09f * type,
+            cell(px, py, 0.5f * sc, tintOf(type, dropLoose()), alpha, 0, 0.f, type, 0.1f + 0.11f * type + 0.2f * i, 0.3f + 0.09f * type,
                  pieceMask(cells, i), piecePlace(cells, i));
         }
     };
