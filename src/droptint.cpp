@@ -387,16 +387,17 @@ void DropTint::resolve() {
             const float s = 2.f * i / (STEPS - 1) - 1.f, hue = std::atan2(k.z, k.y) * 180.f / PI, h = hue < 0.f ? hue + 360.f : hue;
             const bool warm = h > 25.f && h < 112.f; // (a dark orange is a brown: less far down, and all its color)
             const bool soft = l.drawn == Look::SOFT, flat = l.way == POSTER;
+            const bool cream = l.drawn == Look::PLAIN && k.x > 0.9f && fullness(k) > 0.035f && fullness(k) < 0.09f && h > 80.f && h < 112.f; // (a yellow nearly white: so are its steps)
             // (a color no lighter than it can hold: a yellow stays one, its lightest step is no cream)
-            const float mid = soft || fullness(k) < 0.05f ? k.x : std::min(k.x, 0.83f);
-            const float L = std::clamp(mid + (l.way == SCALE || (flat && l.drawn == Look::GOLD) ? 0.6f : 1.f) * (flat ? (s < 0.f ? 0.05f : 0.f) : soft ? EVEN : s < 0.f ? warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
+            const float mid = soft || cream || fullness(k) < 0.05f ? k.x : std::min(k.x, 0.83f);
+            const float L = std::clamp(mid + (l.way == SCALE || (flat && l.drawn == Look::GOLD) ? 0.6f : 1.f) * (flat ? (s < 0.f ? 0.05f : 0.f) : soft ? EVEN : s < 0.f ? cream ? 0.65f * DOWN : warm ? 0.8f * DOWN : DOWN : UPWARD) * s, 0.12f, soft ? 0.93f : 0.995f);
             // (darker, a color keeps its share, and turns as paints do, or a yellow goes olive: the warm ones toward orange, the
             // greens toward teal, the light blues toward blue, the pinks toward violet)
             // (a white: its darker steps take more of its tint, or they are greys)
-            const float f = c * (fullness(k) < 0.05f && k.x > 0.85f && s < 0.f ? 1.f - 1.6f * s : s < 0.f && (soft || !warm) ? 0.5f + 0.5f * L / std::max(k.x, 0.1f) : 1.f);
-            const float turn = (l.drawn == Look::GOLD && h > 60.f && h < 125.f) || (l.drawn == Look::GLOW && h > 70.f && h < 112.f) ? (h > 104.f ? -12.f : 70.f - h) : h > 50.f && h < 118.f ? 45.f - h : h < 200.f && h >= 118.f ? 22.f : h >= 200.f && h < 255.f ? 22.f : h > 320.f ? -16.f : 0.f;
+            const float f = c * (cream ? s < 0.f ? 1.f - 0.5f * s : 1.f - 0.3f * s : fullness(k) < 0.05f && k.x > 0.85f && s < 0.f ? 1.f - 1.6f * s : s < 0.f && (soft || !warm) ? 0.5f + 0.5f * L / std::max(k.x, 0.1f) : 1.f);
+            const float turn = cream ? 88.f - h : (l.drawn == Look::GOLD && h > 60.f && h < 125.f) || (l.drawn == Look::GLOW && h > 70.f && h < 112.f) ? (h > 104.f ? -12.f : 70.f - h) : h > 50.f && h < 118.f ? 45.f - h : h < 200.f && h >= 118.f ? 22.f : h >= 200.f && h < 255.f ? 22.f : h > 320.f ? -16.f : 0.f;
             // (lighter, the reds and oranges go to gold, the greens to a yellow green: luminous, not pale)
-            const float rise = soft ? 0.f : h > 20.f && h < 85.f ? std::min(88.f - h, 34.f) : h > 125.f && h < 175.f ? -16.f : 0.f;
+            const float rise = soft || (flat && h < 62.f) ? 0.f : h > 20.f && h < 85.f ? std::min(88.f - h, 34.f) : h > 125.f && h < 175.f ? -16.f : 0.f;
             const float by = (s < 0.f ? std::clamp(turn, -34.f, 34.f) * -s : rise * s) * PI / 180.f, cs = std::cos(by), sn = std::sin(by);
             ramp_[i][j] = shown({L, (k.y * cs - k.z * sn) * f, (k.y * sn + k.z * cs) * f});
         }

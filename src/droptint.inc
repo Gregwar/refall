@@ -10,9 +10,9 @@
     {"BAUHAUS:DESSAU", {true, {0.12f, 0.12f, 0.13f}, {0.94f, 0.68f, 0.00f}, DropTint::POSTER, 0.00f}}, // a poster in yellow and black
     {"BAUHAUS:MOHOLY", {true, {0.12f, 0.62f, 0.43f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"BAUHAUS:NACHT", {true, {1.00f, 0.72f, 0.11f}, vec3(-1.f), DropTint::TINT, 0.00f}},
-    {"BIOME:CALM NOON", {true, {0.16f, 0.65f, 1.00f}}},
-    {"BIOME:OCHRE HAZE", {true, {0.35f, 0.53f, 0.98f}}},
-    {"BIOME:RED EARTH DUSK", {true, {0.18f, 0.79f, 0.72f}}},
+    {"BIOME:CALM NOON", {true, {0.48f, 0.80f, 1.00f}}},                             // a light sky
+    {"BIOME:OCHRE HAZE", {true, {1.00f, 0.96f, 0.78f}}},                            // its pale sun
+    {"BIOME:RED EARTH DUSK", {true, {1.00f, 0.96f, 0.78f}}},                        // its pale sun
     {"BIOME:SAVANNA NOON", {true, {0.26f, 0.68f, 0.94f}}},
     {"BLUEPRINT:CAD", {true, {0.23f, 0.91f, 0.43f}}},                               // a green screen
     {"BLUEPRINT:CYANOTYPE", {true, {0.95f, 0.97f, 1.00f}}},                         // white chalk
@@ -61,8 +61,8 @@
     {"ISLANDS:PINK HOUR", {true, {0.16f, 0.80f, 0.83f}}},
     {"KINTSUGI:NERO & GOLD", {true, {1.00f, 0.73f, 0.20f}}},                        // all gold
     {"KINTSUGI:OBSIDIAN & PLATINUM", {true, {0.95f, 0.95f, 0.97f}}},
-    {"KINTSUGI:PORPHYRY & GOLD", {true, {0.69f, 0.39f, 0.89f}}},
-    {"KINTSUGI:SERPENTINE & GOLD", {true, {0.22f, 0.74f, 0.49f}}},
+    {"KINTSUGI:PORPHYRY & GOLD", {true, {0.78f, 0.55f, 0.96f}}},
+    {"KINTSUGI:SERPENTINE & GOLD", {true, {0.34f, 0.82f, 0.58f}}},
     {"KINTSUGI:SLATE & SILVER", {true, {0.91f, 0.93f, 0.96f}}},
     {"KINTSUGI:SODALITE & GOLD", {true, {0.29f, 0.50f, 0.98f}}},
     {"LANTERNS:DUSK", {true, {0.76f, 0.52f, 1.00f}}},
@@ -130,7 +130,7 @@
     {"SKY WHALE:MOONLIGHT", {true, {0.91f, 0.95f, 1.00f}}},
     {"SONAR:TRENCH", {true, {0.18f, 0.77f, 0.71f}}},
     {"SUMI:AIZOME & OCHRE", {true, {0.86f, 0.57f, 0.12f}, vec3(-1.f), DropTint::TINT, 0.00f}},
-    {"SUMI:KAKI & CHARCOAL", {true, {0.20f, 0.20f, 0.24f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // charcoal ink
+    {"SUMI:KAKI & CHARCOAL", {true, {0.19f, 0.19f, 0.22f}, {0.94f, 0.52f, 0.18f}, DropTint::POSTER, 0.00f}}, // charcoal and kaki
     {"SUMI:MATCHA & RUST", {true, {0.41f, 0.66f, 0.20f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"SUMI:MURASAKI & GOLD", {true, {0.60f, 0.35f, 0.82f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"SUMI:SEPIA & CELADON", {true, {0.20f, 0.67f, 0.54f}, vec3(-1.f), DropTint::TINT, 0.00f}},
