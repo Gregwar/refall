@@ -121,7 +121,7 @@ out vec4 frag;
 const float G = 0.055;     // half the gap between two pieces
 const float RC = 0.10;     // the outer corners' radius
 bool bit(int m, int b) { return ((m >> b) & 1) == 1; }
-// the distance from the piece's edge, in cells (> 0 inside), and the place along it for a dashed line
+// the distance from the piece's edge, in cells (> 0 inside)
 float inside(vec2 p, int m) {
     // neighbours: 0 right, 1 left, 2 up, 3 down, 4 up right, 5 up left, 6 down right, 7 down left
     bool sx = bit(m, p.x > 0.0 ? 0 : 1), sy = bit(m, p.y > 0.0 ? 2 : 3);
@@ -149,11 +149,9 @@ void main() {
     vec3 c = uCol[type];
     float px = vPx, w = uLine * clamp(px / 26.0, 0.7, 3.0);
     if (hot < -0.5) {
-        // the ghost: the contour alone, dashed
-        float a = (abs(vL.x) > abs(vL.y)) ? vL.y : vL.x;
-        float dash = smoothstep(0.30, 0.24, abs(fract((a + 0.5) * 3.0) - 0.5));
+        // the ghost: the contour alone, in one line, fainter than a piece's
         float e = (d - 0.03) * px / (w * 0.85);
-        frag = vec4(c * in_ * (exp(-0.5 * e * e) * dash + 0.05 * step(0.0, d)), 0.0);
+        frag = vec4(c * in_ * (0.75 * exp(-0.5 * e * e) + 0.05 * step(0.0, d)), 0.0);
         return;
     }
     float e = (d - 0.02) * px / w;
