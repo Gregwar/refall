@@ -1,6 +1,6 @@
 # The drop's colors in a world
 
-In a drop the blocks take other colors (OPTIONS > GRAPHICS > DROP BLOCKS). A world draws them itself: its seven piece colors are
+In a drop the blocks take other colors (OPTIONS > EXPERIENCE > DROP BLOCKS). A world draws them itself: its seven piece colors are
 replaced, from the hit to the drop's end, by seven others chosen by hand for each of its variants, and all it makes of a piece's
 color (matter, cracks, light, glow, reflections, ghost, HOLD, NEXT, what a cleared row throws) follows. Nothing is laid over the
 picture, so it costs nothing. A world that does not do it keeps its own colors. POLAR NIGHT is the example (`src/worlds/polar/`).

@@ -38,14 +38,17 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
 #else
                 {"RESOLUTION", a(RES[g.resolution], g.resolution == 0, "100%")},
 #endif
-                {"GPU", GPU[g.gpu]},
-                {"DROP FRAME", m.dropFrame() ? "ON" : "OFF", !m.dropFrame()},
+                {"GPU", GPU[g.gpu]}};
+    }
+    if (s == Menu::EXPERIENCE) {
+        static const char* SHAKE[] = {"OFF", "LOW", "MEDIUM", "HIGH"};
+        static const char* BEATS[] = {"OFF", "EVERY BEAT", "EVERY 2 BEATS"};
+        return {{"WELL SHAKE", SHAKE[m.shake_], m.shake_ == 0},
+                {"SHAKE ON BEAT", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0},
+                {"DROP INDICATOR", m.dropFrame() ? "ON" : "OFF", !m.dropFrame()},
                 {"DROP BLOCKS", m.dropBlocks() ? "ON" : "OFF", !m.dropBlocks()}};
     }
-    static const char* SHAKE[] = {"OFF", "LOW", "MEDIUM", "HIGH"};
-    static const char* BEATS[] = {"OFF", "EVERY BEAT", "EVERY 2 BEATS"};
-    return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"WELL SHAKE", SHAKE[m.shake_], m.shake_ == 0},
-            {"SHAKE ON BEAT", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_},
+    return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"EXPERIENCE", ""}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_},
             {"MENU COLORS", m.light_ ? "LIGHT" : "DARK"}};
 }
 
@@ -220,9 +223,9 @@ void MenuLook::fill(int w, int h) {
         if (rowsScreen_ != v.screen) v.rowsAge = 0.f;
         rowsScreen_ = v.screen;
     }
-    v.rowsTitle = rowsScreen_ == Menu::GAMEPAD ? "GAMEPAD" : rowsScreen_ == Menu::GRAPHICS ? "GRAPHICS" : rowsScreen_ == Menu::HANDLING ? "HANDLING" : "OPTIONS";
+    v.rowsTitle = rowsScreen_ == Menu::GAMEPAD ? "GAMEPAD" : rowsScreen_ == Menu::GRAPHICS ? "GRAPHICS" : rowsScreen_ == Menu::EXPERIENCE ? "EXPERIENCE" : rowsScreen_ == Menu::HANDLING ? "HANDLING" : "OPTIONS";
     v.rows = rowsOf(rowsScreen_);
-    v.row = rowsScreen_ == Menu::GAMEPAD ? m.padSel_ : rowsScreen_ == Menu::GRAPHICS ? m.gfxSel_ : rowsScreen_ == Menu::HANDLING ? m.hdSel_ : m.optSel_;
+    v.row = rowsScreen_ == Menu::GAMEPAD ? m.padSel_ : rowsScreen_ == Menu::GRAPHICS ? m.gfxSel_ : rowsScreen_ == Menu::EXPERIENCE ? m.xpSel_ : rowsScreen_ == Menu::HANDLING ? m.hdSel_ : m.optSel_;
     v.note.clear();
     if (v.screen == rowsScreen_) {
         if (m.noteT_ > 0.f) v.note = {m.note_};

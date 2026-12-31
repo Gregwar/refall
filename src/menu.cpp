@@ -73,6 +73,7 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
     }
     if (s == GAMEPAD && message.empty()) padSel_ = 0;
     if (s == GRAPHICS && message.empty()) gfxSel_ = 0;
+    if (s == EXPERIENCE && message.empty()) xpSel_ = 0;
     if (s == HANDLING && message.empty()) { hdSel_ = hdTo_ = 0; trying_ = false; emptyTry(); }
     if (s == VOYAGES) {
         editing_ = false;
@@ -345,9 +346,10 @@ Menu::Focus Menu::focus() {
     Focus f{screen_, 0, 0, 0, 0, false};
     switch (screen_) {
     case TITLE: f.row = titleItem_; break;
-    case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * beatShake_ + 12 * shake_ + 48 * (light_ ? 1 : 0); break;
+    case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * (light_ ? 1 : 0); break;
     case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
-    case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * (gfx_.gpu + 8 * (dropFrame() + 8 * dropBlocks()))))); break;
+    case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * gfx_.gpu))); break;
+    case EXPERIENCE: f.row = xpSel_; f.value = shake_ + 8 * (beatShake_ + 8 * (dropFrame() + 8 * dropBlocks())); break;
     case HANDLING:
         f.step = trying_ ? 1 : 0;
         f.row = hdSel_;
@@ -405,7 +407,7 @@ void Menu::sayChanges(const Focus& was, const Input& in, const Choice& c, bool r
     else if (is.col != was.col) say(S::MOVE, 2 + 2 * is.col);
     else if (is.value != was.value) {
         int v = is.value;
-        if (is.screen == GRAPHICS)
+        if (is.screen == GRAPHICS || is.screen == EXPERIENCE)
             for (int i = 0; i < is.row; i++) v /= 8;
         say(S::VALUE, 2 + v % 8);
     }
@@ -457,6 +459,7 @@ void Menu::applyAim() {
         else if (screen_ == OPTIONS) optSel_ = i;
         else if (screen_ == GAMEPAD) padSel_ = i;
         else if (screen_ == GRAPHICS) gfxSel_ = i;
+        else if (screen_ == EXPERIENCE) xpSel_ = i;
         else if (screen_ == HANDLING) hdSel_ = i;
         else if (screen_ == FREE) { freeRow_ = i; diffIn_ = false; }
         break;
@@ -593,11 +596,10 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         if (ok && optSel_ == 0) open(GAMEPAD);
         else if (ok && optSel_ == 1) open(HANDLING);
         else if (ok && optSel_ == 2) open(GRAPHICS);
-        else if ((ok || dx) && optSel_ == 3) shake_ = (shake_ + (dx ? dx : 1) + WellShake::LEVELS) % WellShake::LEVELS;
-        else if ((ok || dx) && optSel_ == 4) beatShake_ = (beatShake_ + (dx ? dx : 1) + 3) % 3;
-        else if (ok && optSel_ == 5) music_ = !music_; // (at once, no question)
-        else if (ok && optSel_ == 6) sounds_ = !sounds_;
-        else if ((ok || dx) && optSel_ == 7) light_ = !light_;
+        else if (ok && optSel_ == 3) open(EXPERIENCE);
+        else if (ok && optSel_ == 4) music_ = !music_; // (at once, no question)
+        else if (ok && optSel_ == 5) sounds_ = !sounds_;
+        else if ((ok || dx) && optSel_ == 6) light_ = !light_;
         if (back) open(TITLE);
         break;
     case SLOTS: {
@@ -623,14 +625,22 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         gfxSel_ = (gfxSel_ + dy + GFX_ITEMS * 8) % GFX_ITEMS;
         // left / right (or OK, forward) through the row's values
         const int step = dx != 0 ? dx : ok ? 1 : 0;
-        if (step && gfxSel_ == 5) dropFrame_ = !dropFrame();
-        else if (step && gfxSel_ == 6) dropBlocks_ = !dropBlocks();
-        else if (step) {
+        if (step) {
             static const int COUNT[] = {gfx::AA_COUNT, 3, 3, 4, 3};
             int* v[] = {&gfx_.aa, &gfx_.shadows, &gfx_.effects, &gfx_.resolution, &gfx_.gpu};
             *v[gfxSel_] = (*v[gfxSel_] + step + COUNT[gfxSel_]) % COUNT[gfxSel_];
         }
         if (back) { open(OPTIONS); optSel_ = 2; }
+        break;
+    }
+    case EXPERIENCE: {
+        xpSel_ = (xpSel_ + dy + XP_ITEMS * 8) % XP_ITEMS;
+        const int step = dx != 0 ? dx : ok ? 1 : 0;
+        if (step && xpSel_ == 0) shake_ = (shake_ + step + WellShake::LEVELS) % WellShake::LEVELS;
+        else if (step && xpSel_ == 1) beatShake_ = (beatShake_ + step + 3) % 3;
+        else if (step && xpSel_ == 2) dropFrame_ = !dropFrame();
+        else if (step) dropBlocks_ = !dropBlocks();
+        if (back) { open(OPTIONS); optSel_ = 3; }
         break;
     }
     case HANDLING: updateHandling(in, dx, dy, dt); break;
