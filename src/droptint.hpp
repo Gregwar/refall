@@ -82,7 +82,7 @@ private:
     float stepAt_[Game::H][Game::W] = {};
     GLuint keyProg_ = 0, ownProg_ = 0, own_ = 0, ownFbo_ = 0, rampTex_ = 0;
     void readOwn(int w, int h, const float* m, const Game& game);
-    void keyed(int w, int h, const float* m, float alpha);
+    void keyed(int w, int h, const float* m, const Game& game, float alpha);
     bool ownNew_ = true;
     float lid_ = 0.f, spill_ = 0.f;
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0, tex_ = 0;

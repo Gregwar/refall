@@ -350,7 +350,7 @@ void DropTint::init() {
     const float m[9] = {1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f};
     glBindTexture(GL_TEXTURE_2D, tex_);
     readOwn(64, 64, m, Game());
-    keyed(64, 64, m, 0.f);
+    keyed(64, 64, m, Game(), 0.f);
     paint(64, 64, m, 0.f);
     verts_.clear();
     ownNew_ = true;
@@ -723,7 +723,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         if (x1 > x0 && y1 > y0) glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x0, y0, x1 - x0, y1 - y0);
     }
     readOwn(w, h, m, game);
-    if (look_.drawn != Look::SHINE) keyed(w, h, m, alpha);
+    if (look_.drawn != Look::SHINE) keyed(w, h, m, game, alpha);
     paint(w, h, m, alpha);
 }
 
@@ -813,7 +813,7 @@ void DropTint::readOwn(int w, int h, const float* m, const Game& game) {
 }
 
 // The well, under the blocks: what has one of those colors.
-void DropTint::keyed(int w, int h, const float* m, float alpha) {
+void DropTint::keyed(int w, int h, const float* m, const Game& game, float alpha) {
     std::vector<Vert>& v = own2_;
     v.clear();
     float slide[8] = {};
@@ -826,12 +826,24 @@ void DropTint::keyed(int w, int h, const float* m, float alpha) {
             slide[rows * 2] = gone_[i].y;
             slide[rows++ * 2 + 1] = 1.f - smoothstepf(GONE_S - 0.2f, GONE_S, gone_[i].age);
         }
-    const float X = rows ? 17.f : 5.f;
-    for (const vec2& p : {vec2{-X, -10.f}, vec2{X, -10.f}, vec2{X, 10.f}, vec2{-X, -10.f}, vec2{X, 10.f}, vec2{-X, 10.f}}) {
-        Vert q{};
-        q.x = p.x; q.y = p.y;
-        v.push_back(q);
-    }
+    const auto box = [&](float x0, float y0, float x1, float y1) {
+        for (const vec2& p : {vec2{x0, y0}, vec2{x1, y0}, vec2{x1, y1}, vec2{x0, y0}, vec2{x1, y1}, vec2{x0, y1}}) {
+            Vert q{};
+            q.x = p.x; q.y = p.y;
+            v.push_back(q);
+        }
+    };
+    if (rows) box(-17.f, -10.f, 17.f, 10.f);
+    else // (never under the blocks at rest, which cover all of their cells: on a light machine this is what costs)
+        for (int y = Game::HIDDEN; y < Game::H; y++) {
+            const bool still = game.rowOffset(y) == 0.f;
+            for (int x = 0, from = 0; x <= Game::W; x++) {
+                if (x < Game::W && !(still && game.cell(x, y).type >= 0)) continue;
+                const vec3 a = layout::cellPos((float)from, (float)y), b = layout::cellPos((float)(x - 1), (float)y);
+                if (x > from) box(a.x - 0.5f, a.y - 0.5f, b.x + 0.5f, a.y + 0.5f);
+                from = x + 1;
+            }
+        }
     v.insert(v.end(), sides_.begin(), sides_.end());
     glViewport(0, 0, w, h);
     glDisable(GL_DEPTH_TEST);
