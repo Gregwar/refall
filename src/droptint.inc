@@ -19,10 +19,10 @@
     {"BLUEPRINT:DIAZO", {true, {0.95f, 0.94f, 1.00f}}},
     {"BLUEPRINT:SLATE", {true, {0.56f, 0.90f, 0.77f}}},
     {"BRICKS:CLASSIC", {true, {1.00f, 0.79f, 0.16f}}},                              // one box of yellow bricks
-    {"BRICKS:EARTH", {true, {0.28f, 0.66f, 0.32f}}},
+    {"BRICKS:EARTH", {true, {0.56f, 0.82f, 0.35f}}},
     {"BRICKS:NIGHT", {true, {0.52f, 0.57f, 1.00f}}},
     {"BRICKS:SLATE", {true, {0.95f, 0.96f, 0.98f}}},
-    {"BRICKS:SORBET", {true, {0.25f, 0.82f, 0.70f}}},
+    {"BRICKS:SORBET", {true, {1.00f, 0.50f, 0.66f}}},                               // the pink of its frame
     {"BRUTALIST:DUSK", {true, {0.66f, 0.46f, 0.96f}}},
     {"BRUTALIST:MIDDAY", {true, {0.95f, 0.45f, 0.16f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // terracotta in the sun
     {"BRUTALIST:MOONLIGHT", {true, {0.58f, 0.73f, 1.00f}}},
@@ -61,11 +61,11 @@
     {"ISLANDS:PINK HOUR", {true, {0.16f, 0.80f, 0.83f}}},
     {"KINTSUGI:NERO & GOLD", {true, {1.00f, 0.73f, 0.20f}}},                        // all gold
     {"KINTSUGI:OBSIDIAN & PLATINUM", {true, {0.95f, 0.95f, 0.97f}}},
-    {"KINTSUGI:PORPHYRY & GOLD", {true, {0.78f, 0.55f, 0.96f}}},
-    {"KINTSUGI:SERPENTINE & GOLD", {true, {0.34f, 0.82f, 0.58f}}},
+    {"KINTSUGI:PORPHYRY & GOLD", {true, {1.00f, 0.78f, 0.30f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // its sparks' gold
+    {"KINTSUGI:SERPENTINE & GOLD", {true, {1.00f, 0.85f, 0.44f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // its lightning's gold
     {"KINTSUGI:SLATE & SILVER", {true, {0.91f, 0.93f, 0.96f}}},
     {"KINTSUGI:SODALITE & GOLD", {true, {0.29f, 0.50f, 0.98f}}},
-    {"LANTERNS:DUSK", {true, {0.76f, 0.52f, 1.00f}}},
+    {"LANTERNS:DUSK", {true, {0.86f, 0.71f, 1.00f}}},
     {"LANTERNS:MIDNIGHT", {true, {1.00f, 0.63f, 0.20f}}},                           // every lantern lit
     {"LANTERNS:MOONLESS", {true, {0.91f, 0.93f, 1.00f}}},
     {"LIGHTSOURCE:NEON", {true, {1.00f, 0.28f, 0.72f}, {0.18f, 0.80f, 0.96f}, DropTint::ACROSS}}, // its two lamps, each on its side
