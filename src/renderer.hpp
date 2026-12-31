@@ -98,6 +98,7 @@ public:
     // OPTIONS > GRAPHICS > DROP FRAME: rings and a thick frame round the well (droprings.hpp); DROP BLOCKS: the blocks in the
     // drop's colors (droptint.hpp). Each by itself, at any moment: both are ready from the start. (The glow and the waves they
     // came in the place of, glow_ and waves_, are told nothing any more: they never show.)
+    void seedDropColors(unsigned s) { colors_.seed(s); } // (which of its colors a world with several takes at a drop)
     void setDropCues(bool frame, bool blocks) { rings_.enable(frame); tint_.enable(blocks); colors_.enable(blocks); }
     void setWellShake(int level, int beats) { // OPTIONS > WELL SHAKE (WellShake::Level), SHAKE ON BEAT
         shake_.setLevel(level);

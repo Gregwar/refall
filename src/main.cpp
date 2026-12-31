@@ -214,7 +214,7 @@ static void usage() {
         "  --cheat-skip         S completes the song, or on the Voyage's screen clears the four levels round the one chosen (testing;\n"
         "                       S is then no soft drop); Ctrl+Shift+Left/Right also seek in a Voyage's song\n"
         "  --mute               no sound\n"
-        "  --drop-frame         the rings and the thick frame that tell a drop (OPTIONS > GRAPHICS > DROP FRAME)\n"
+        "  --drop-frame         the ring closing in and the thick frame that tell a drop (OPTIONS > GRAPHICS > DROP FRAME)\n"
         "  --no-drop-blocks     the blocks in their own colors through a drop (OPTIONS > GRAPHICS > DROP BLOCKS)\n"
         "  --stream             played from afar (tools/stream.py runs it): no window, in real time, each frame raw RGB\n"
         "                       on the fd REFALL_STREAM_VIDEO_FD, the sound (16-bit stereo) on REFALL_STREAM_AUDIO_FD, a\n"
@@ -1896,6 +1896,7 @@ void App::streamFrame() {
 int App::run() {
     runSeed_ = opt_.seed ? opt_.seed
                          : (std::random_device{}() ^ (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count());
+    R_.seedDropColors((unsigned)(runSeed_ ^ runSeed_ >> 32));
     const bool clipMode = !opt_.clipPath.empty();
     const bool shotMode = !opt_.shotPrefix.empty() || clipMode; // offline: fixed time step, no sound
     const bool reviewMode = !opt_.reviewPath.empty();
