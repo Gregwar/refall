@@ -126,7 +126,7 @@ void main() {
 
 // Kinds:
 //   0 a piece's cell. v1.z: 8-bit mask of the same piece's neighbors (L R D U, LD RD LU RU; y up), v1.w: alpha.
-//     v2: density of ink A, of ink B, lines (0 none, 1 on A, 2 on B; 3: printed in C instead of A), keyline (0 none, 1 A, 2 B).
+//     v2: density of ink A, of ink B, lines (0 none, 1 on A, 2 on B; 3: printed in C instead of A; 4: so, and hatched), keyline (0 none, 1 A, 2 B).
 //     v3: torn edges 0..1, ink starvation 0..1, ghost (0 / 1), seed. The cell's shape is its square inset at the piece's outline, so a piece is one clean shape and two pieces
 //     always keep a hairline of paper between them.
 //   1 a rule (a filled rectangle). v2: coverage of A, B, C, structure; v3.xy: its half extents.
@@ -226,7 +226,7 @@ void main() {
         // AA on the outline only: the joined edges are cut hard, so two cells of a piece meet without a seam
         float inside = clamp(0.5 - d / pxc, 0.0, 1.0) * step(joinClip(p, m), 0.0);
         if (inside <= 0.0) continue;
-        bool lines = (k == 0 && lineMode > 0.5 && lineMode < 1.5) || (k == 1 && lineMode > 1.5);
+        bool lines = (k == 0 && ((lineMode > 0.5 && lineMode < 1.5) || lineMode > 3.5)) || (k == 1 && lineMode > 1.5 && lineMode < 2.5);
         // a strip being torn off fades by its dots shrinking
         float shrink = tear > 0.0 ? alpha : 1.0;
         float cov = screen(p, dens * shrink, k, lines);

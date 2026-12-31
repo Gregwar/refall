@@ -113,6 +113,23 @@ const float RECIPE[3][7][4] = {
      {1.f, 0.32f, 2, 0}},
 };
 
+// The pieces in a drop: printed again from the hit, the old dots shrinking as the new ones grow. In the drums' own inks still
+// (a print has no other color), so dropcolors.inc has for these variants the colors those inks give.
+// ONE ink for the seven (its density, 1 hatched, 1 a keyline), told apart by its solids, its dots, its lines ...
+const float ONE_INK[7][3] = {{1.f, 0, 0}, {1.f, 0, 0}, {0.62f, 1, 1}, {0.30f, 0, 1}, {1.f, 0, 0}, {0.36f, 1, 1}, {0.62f, 0, 1}};
+// ... or both, in plain flats: 0 A, 1 B.
+const int FLATS[7] = {1, 0, 0, 1, 0, 1, 0};
+// Each variant's: 0 the flats, 2 B alone, 3 C alone.
+const int DROP_PRINT[VARIANT_COUNT] = {2, 0, 0, 2, 0, 0, 3, 0};
+// The recipe of a piece in a drop (as RECIPE's; lines 3, 4: in C, plain, hatched).
+void dropRecipe(int variant, int type, float (&r)[4]) {
+    const int print = DROP_PRINT[variant];
+    const float* o = ONE_INK[type];
+    if (print == 0) { r[0] = FLATS[type] ? 0.f : 1.f; r[1] = 1.f - r[0]; r[2] = r[3] = 0.f; }
+    else if (print == 2) { r[0] = 0.f; r[1] = o[0]; r[2] = o[1] * 2.f; r[3] = o[2] * 2.f; }
+    else { r[0] = o[0]; r[1] = 0.f; r[2] = 3.f + o[1]; r[3] = o[2]; }
+}
+
 // The forms of the print, on both sides of the sheet in both inks: type (0 disc, 1 block, 2 half disc), its drum (0 A, 1 B,
 // 2 C), dens at the full end, far the share of it left at the other, toward gang. Each stands at `e` board units from its
 // side's edge and floats there; in the drop the forms of a side turn round one another (orbit: its radius, at: its
@@ -360,6 +377,7 @@ void RisographWorld::onEvent(const GameEvent& ev, const Game&) {
             s.t = 0.f;
             s.delay = order[c.y] * 0.035f;
             s.dir = dir;
+            s.drop = dropAt(c.x, c.y);
             strips_.push_back(s);
         }
         if (ev.count >= 4) { // the quad: the third ink stamped over the whole sheet
@@ -401,6 +419,7 @@ void RisographWorld::onEvent(const GameEvent& ev, const Game&) {
             d.x = c.x; d.type = std::clamp(c.type, 0, 6); d.mask = mask;
             d.y = layout::cellPos(0.f, (float)c.y).y;
             d.t = 0.f;
+            d.drop = dropAt(c.x, c.y);
             d.delay = 0.25f + (c.y - top) * 0.07f;
             dying_.push_back(d);
         }
@@ -587,10 +606,19 @@ void RisographWorld::ring(vec2 c, float r, float width, const vec4& ink) {
 void RisographWorld::cell(vec2 pos, float scale, float rot, int type, int mask, float alpha, float tear, float starve,
                              bool ghost, float seed) {
     if (alpha <= 0.003f) return;
-    const float* r = RECIPE[VARIANTS[variant_].recipes][std::clamp(type, 0, 6)];
+    type = std::clamp(type, 0, 6);
     const float h = 0.65f * scale;
-    inst_.push_back({{pos.x, pos.y, h, h}, {rot, 0.f, (float)mask, alpha}, {r[0], r[1], r[2], r[3]},
-                     {tear, starve, ghost ? 1.f : 0.f, seed}});
+    const auto lay = [&](const float* r, float k) { // (k: how much of it is printed)
+        if (k <= 0.004f) return;
+        inst_.push_back({{pos.x, pos.y, h, h}, {rot, 0.f, (float)mask, alpha}, {r[0] * k, r[1] * k, r[2], k > 0.5f ? r[3] : 0.f},
+                         {tear, starve, ghost ? 1.f : 0.f, seed}});
+    };
+    if (drop_ < 1.f) lay(RECIPE[VARIANTS[variant_].recipes][type], 1.f - drop_);
+    if (drop_ > 0.f) {
+        float r[4];
+        dropRecipe(variant_, type, r);
+        lay(r, drop_);
+    }
 }
 
 // Cells this world did not see lock (a stack inherited from another world, a test board): grouped into
@@ -628,12 +656,14 @@ void RisographWorld::buildBoard(const Game& g) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
+            drop_ = dropAt(x, y);
             cell(v2(p.x, p.y), 1.f, 0.f, c.type, maskAt(g, x, y), layout::shown(p.y));
         }
     // Cleared rows torn off: each strip lifts from its trailing end, slides away, its edges ripped and its dots
     // shrinking; gone in under half a second.
-    for (const Strip& s : strips_) {
+    for (Strip& s : strips_) {
         const float t = s.t - s.delay;
+        s.drop = drop_ = thrownAt(s.drop);
         if (t < 0.f) {
             const vec3 p = layout::cellPos((float)s.x, (float)s.row);
             cell(v2(p.x, p.y), 1.f, 0.f, s.type, s.mask, 1.f);
@@ -654,9 +684,11 @@ void RisographWorld::buildBoard(const Game& g) {
     // Game over: the drum runs dry.
     for (const Dying& d : dying_) {
         const float k = smoothstepf(d.delay, d.delay + 1.1f, d.t);
+        drop_ = d.drop;
         const vec3 p = layout::cellPos((float)d.x, 0.f);
         cell(v2(p.x, d.y), 1.f, 0.f, d.type, d.mask, 1.f, 0.f, 0.02f + k * 1.1f);
     }
+    drop_ = dropLoose();
     // The falling piece and its ghost (a keyline and a light tint of the piece's main ink).
     auto pieceMask = [](int cells[4][2], int i) {
         int m = 0;
