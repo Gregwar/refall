@@ -1,11 +1,10 @@
-// LIBRARY: the blocks are books, and every cleared line brings three big books to a small, cosy library room that
+// LIBRARY: glossy toy blocks, and every cleared line brings three big books to a small, cosy library room that
 // fills with the game (complete at about 50 lines, one song).
 //
-// The board stays a clean game board over a deep saturated ground, its cells a packed shelf: each cell two or three
-// real books standing on their spines in its piece's color (the room's books, a little stockier: pushCell), seen in a
-// gentle perspective from level with the well's top rows (their tops' pages show, more the lower they are), and each cell keeps
-// its books through falls and clears (its seed follows it). When a row
-// clears, its blocks dissolve into light where they stand, and three of its cells send a book to the room: from behind
+// The board stays a clean game board over a deep saturated ground: each piece one fat shape of glossy toy plastic, in the
+// manner of Link's Awakening, rounded, a crisp highlight at its shoulder, no line between its cells (pushCell; block(),
+// shaders.hpp). When a row clears, its blocks shrink away where they stand, and three of its cells send a book to the room
+// (each cell has a seed that follows it: its book's look): from behind
 // the cells' places on the board, at a depth behind the well, only ever going deeper (never in front of the board or
 // the HUD), turning over once on the way. Each lands in the next free place (the order of the runs in scene.cpp) with
 // a soft glow and never moves again, so the room is the history of the game.
@@ -21,8 +20,7 @@
 // its lamps come on one by one (the setup), and draws back as they go out one by one (the teardown).
 //
 // Layout contract: the board is drawn through a camera closer than the reference one and raised above the well, its
-// field widened and its image shifted so the board plane keeps the reference pixels (the books' tops and inner sides
-// show); the room has its own camera behind it.
+// field widened and its image shifted so the board plane keeps the reference pixels; the room has its own camera behind it.
 #include "worlds/library/library.hpp"
 
 #include <chrono>
@@ -70,6 +68,10 @@ const vec3 UP(0.f, 1.f, 0.f);
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
 vec3 lin(unsigned v) { return ugl::toLinear(hex(v)); }
 uint32_t hash32(uint64_t x) { return (uint32_t)(splitmix64(x) >> 32); }
+
+// The blocks' paints (I O T S Z J L): pure, the dark ones light enough to stand out from the well.
+constexpr float CELL_DEPTH = 0.0002f; // (cells: flat, the light and the shade drawn on them)
+const unsigned BLOCK_PAINT[7] = {0x2cd4f8, 0xffd62e, 0xcb8cff, 0x52da58, 0xff727a, 0x74a6ff, 0xff9e3a};
 
 // A variant (sRGB), one mood of the same cosy room: the seven bindings (I O T S Z J L, the board's; the shelved books
 // are these, muted); the wood (bookcases, furniture), the bookcases' backs, the walls, their wainscot, the walls'
@@ -533,38 +535,26 @@ TransitionHints LibraryWorld::hints() const {
 // The board's cells
 // =====================================================================================================
 
-// A cell of the board: a bit of a packed shelf, two or three books standing on their spines, flush at the front, all
-// of one height and depth, each its own width, shade and spine design, and nothing behind them (no shelf back: seen in
-// perspective, a panel behind them would show past their outline). They are the room's books (the same construction
-// and shading, M_BOOK: the spine's designs, the boards round a cream page block that shows on their tops, seen from
-// above), in their piece's full color and a little stockier, closer to a cube, so they fill the cell. All from the
-// cell's seed: a cell keeps its books through falls and clears. along / up / out: its frame (a toppling cell turns it),
-// k its size, fade its dissolve into light (0 none .. 1 gone), covered: a cell above it (its books' tops in its shade,
-// toward the back), same: the sides on which it touches its own piece (the shader inks a cell's outline, darker and
-// wider where it meets another piece or the empty well; the seams between its own books faint). Each book carries the
-// sides it has on the cell's outline (1 left, 2 right) and the cell's `same` (x4) in e[1].
-void LibraryWorld::pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, float fade,
-                               uint32_t seed, bool covered, int same, float top) {
-    const float sw = k * (1.f + 0.05f * fade);
-    const vec3 outD = cross(along, up);
-    const float H = 0.468f * sw;          // the cell's half side
-    const float D = 0.62f * sw;           // the books' depth
-    const vec3 col = layout::over(pieceColor(type), top);
-    auto put = [&](const vec3& cc, const vec3& X, const vec3& Y, const vec3& Z, const vec3& cl, int mat, float p0, float sd, int edges) {
-        Inst in;
-        in.c[0] = cc.x; in.c[1] = cc.y; in.c[2] = cc.z; in.c[3] = (float)mat;
-        in.x[0] = X.x; in.x[1] = X.y; in.x[2] = X.z; in.x[3] = p0;
-        in.y[0] = Y.x; in.y[1] = Y.y; in.y[2] = Y.z; in.y[3] = 0.f;
-        in.z[0] = Z.x; in.z[1] = Z.y; in.z[2] = Z.z; in.z[3] = fade;
-        in.col[0] = cl.x; in.col[1] = cl.y; in.col[2] = cl.z; in.col[3] = sd;
-        in.e[0] = -100.f; in.e[1] = (float)(edges | same << 2); in.e[2] = -1.f; in.e[3] = covered ? -20.f : -10.f;
-        out.push_back(in);
-    };
-    // a tin box, the cell's whole: painted in the piece's color, an embossed rim round its front, a rivet at each corner
-    // (style 12; its seed unused)
-    (void)seed;
-    const float bh = 2.f * H * 0.94f, bd = D;
-    put(c + up * (bh * 0.5f - H) - outD * (bd * 0.5f), along * H, up * (bh * 0.5f), outD * (bd * 0.5f), col, M_BOOK, 12.f, 0.f, 3);
+// A cell of the board: its part of its piece, one glossy toy shape (block(), shaders.hpp): a thin box, up to its border on the
+// sides where its piece goes on, a little short of it on the others. along / up / out: its frame (a toppling cell turns
+// it), k its size.
+void LibraryWorld::pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, int same, float top, bool card) {
+    const float g = 0.028f; // (the shader's GAP)
+    const float x0 = same & SAME_L ? -0.5f : g - 0.5f, x1 = same & SAME_R ? 0.5f : 0.5f - g;
+    const float y0 = same & SAME_D ? -0.5f : g - 0.5f, y1 = same & SAME_U ? 0.5f : 0.5f - g;
+    const float d = CELL_DEPTH * 0.5f * k;
+    const vec3 z = cross(along, up);
+    const vec3 cc = c + along * ((x0 + x1) * 0.5f * k) + up * ((y0 + y1) * 0.5f * k) - z * d;
+    const vec3 X = along * ((x1 - x0) * 0.5f * k), Y = up * ((y1 - y0) * 0.5f * k), Z = z * d;
+    const vec3 col = lin(BLOCK_PAINT[std::clamp(type, 0, 6)]);
+    Inst in;
+    in.c[0] = cc.x; in.c[1] = cc.y; in.c[2] = cc.z; in.c[3] = (float)M_BLOCK;
+    in.x[0] = X.x; in.x[1] = X.y; in.x[2] = X.z; in.x[3] = 0.f;
+    in.y[0] = Y.x; in.y[1] = Y.y; in.y[2] = Y.z; in.y[3] = k;
+    in.z[0] = Z.x; in.z[1] = Z.y; in.z[2] = Z.z; in.z[3] = std::min(1.f, layout::shown(top));
+    in.col[0] = col.x; in.col[1] = col.y; in.col[2] = col.z; in.col[3] = card ? 1.f : 0.f;
+    in.e[0] = -100.f; in.e[1] = (float)same; in.e[2] = in.e[3] = 0.f;
+    out.push_back(in);
 }
 
 uint32_t LibraryWorld::cellSeed(int x, int y, int type) {
@@ -572,7 +562,6 @@ uint32_t LibraryWorld::cellSeed(int x, int y, int type) {
     if (typeGrid_[y][x] != type) {
         // not seen lock (a world entering mid-game): a seed of its own
         seedGrid_[y][x] = hash32(0xC0FFEEull + (uint64_t)(x * 977 + y * 31) + ((uint64_t)spawnN_ << 20));
-        pieceGrid_[y][x] = 0x80000000u | (uint32_t)type; // (its piece unknown: one with its neighbours of its color)
         typeGrid_[y][x] = (int8_t)type;
     }
     return seedGrid_[y][x];
@@ -717,7 +706,6 @@ void LibraryWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells) {
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) {
                 seedGrid_[c.y][c.x] = hash32(((uint64_t)spawnN_ << 3) + (uint64_t)i);
-                pieceGrid_[c.y][c.x] = spawnN_;
                 typeGrid_[c.y][c.x] = (int8_t)c.type;
             }
             i++;
@@ -756,7 +744,6 @@ void LibraryWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (full[y]) continue;
             if (dst != y) {
                 std::memcpy(seedGrid_[dst], seedGrid_[y], sizeof(seedGrid_[y]));
-                std::memcpy(pieceGrid_[dst], pieceGrid_[y], sizeof(pieceGrid_[y]));
                 std::memcpy(typeGrid_[dst], typeGrid_[y], sizeof(typeGrid_[y]));
             }
             dst--;
@@ -795,44 +782,39 @@ void LibraryWorld::onEvent(const GameEvent& ev, const Game& game) {
 void LibraryWorld::buildBoard(const Game& g) {
     const vec3 X(1.f, 0.f, 0.f), Z(0.f, 0.f, 1.f);
     stLevel_ = -1.f;
+    static const int SIDE[8][3] = {{-1, 0, SAME_L}, {1, 0, SAME_R}, {0, 1, SAME_D}, {0, -1, SAME_U}, {-1, -1, SAME_UL}, {1, -1, SAME_UR}, {-1, 1, SAME_DL}, {1, 1, SAME_DR}};
+    // (the neighbours of a piece's cell)
+    auto links = [&](const int (*cells)[2], int i) {
+        int m = 0;
+        for (auto& s : SIDE)
+            for (int j = 0; j < 4; j++)
+                if (cells[j][0] == cells[i][0] + s[0] && cells[j][1] == cells[i][1] + s[1]) m |= s[2];
+        return m;
+    };
     // the stack
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            // (its own piece's cells around it: the outlines run round the pieces)
-            auto pieceAt = [&](int cx, int cy, int t) {
-                cellSeed(cx, cy, t); // (a cell not seen locking gets its ids)
-                return pieceGrid_[cy][cx];
-            };
-            const uint32_t pc = pieceAt(x, y, c.type);
-            auto own = [&](int nx, int ny) {
-                if (nx < 0 || nx >= Game::W || ny < 0 || ny >= Game::H) return false;
-                const int t = g.cell(nx, ny).type;
-                return t >= 0 && pieceAt(nx, ny, t) == pc;
-            };
-            const int same = (own(x - 1, y) ? SAME_L : 0) | (own(x + 1, y) ? SAME_R : 0) | (own(x, y + 1) ? SAME_D : 0) |
-                             (own(x, y - 1) ? SAME_U : 0);
-            pushCell(cells_, c.type, p, X, UP, 1.f, 0.f, cellSeed(x, y, c.type), y > 0 && g.cell(x, y - 1).type >= 0, same, p.y);
+            int same = 0;
+            for (auto& n : SIDE) {
+                const int nx = x + n[0], ny = y + n[1];
+                // (the rows above a cleared one, on their way down, apart until they land)
+                if (nx >= 0 && nx < Game::W && ny >= 0 && ny < Game::H && g.samePiece(x, y, nx, ny) &&
+                    std::fabs(g.rowOffset(ny) - g.rowOffset(y)) < 1e-3f) same |= n[2];
+            }
+            cellSeed(x, y, c.type); // (its seed, for the book it may send)
+            pushCell(cells_, c.type, p, X, UP, 1.f, same, p.y);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
         int cells[4][2];
         g.pieceCells(p, cells);
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
-        auto inPiece = [&](int x, int y) {
-            for (auto& c : cells)
-                if (c[0] == x && c[1] == y) return true;
-            return false;
-        };
         for (int i = 0; i < 4; i++)
-            pushCell(cells_, p.type, layout::cellPos(cells[i][0] + dx, cells[i][1] + dy), X, UP, 1.f, 0.f,
-                     hash32(((uint64_t)spawnN_ << 3) + (uint64_t)i), inPiece(cells[i][0], cells[i][1] - 1),
-                     (inPiece(cells[i][0] - 1, cells[i][1]) ? SAME_L : 0) | (inPiece(cells[i][0] + 1, cells[i][1]) ? SAME_R : 0) |
-                         (inPiece(cells[i][0], cells[i][1] + 1) ? SAME_D : 0) | (inPiece(cells[i][0], cells[i][1] - 1) ? SAME_U : 0));
-        // the ghost: the landing piece's box in 3D wire, as the tin boxes stand (their front on the board, their depth
-        // behind it): its outline in front, fainter behind, and the edges in depth at the outline's corners
+            pushCell(cells_, p.type, layout::cellPos(cells[i][0] + dx, cells[i][1] + dy), X, UP, 1.f, links(cells, i));
+        // the ghost: the landing piece's outline, one firm line in its color
         Piece gp = p;
         gp.y = g.ghostY();
         if (gp.y > p.y) {
@@ -843,48 +825,33 @@ void LibraryWorld::buildBoard(const Game& g) {
                     if (c[0] == x && c[1] == y) return true;
                 return false;
             };
-            const vec3 col = lerp(pieceColor(p.type), vec3(1.f), 0.2f);
-            const float wpx = std::max(1.5f, 2.6f * height_ / 1080.f);
-            const float h = 0.47f, zf = 0.01f, zb = -0.62f;
-            auto L = [&](const vec3& a, const vec3& b, float alpha, float w) {
-                cellLines_.push_back({{a.x, a.y, a.z, w}, {b.x, b.y, b.z, alpha}, {col.x, col.y, col.z, 0.f}});
-            };
-            // the outline's corners: a vertex with an outline edge across it and one up or down it
-            struct V { int x, y; float wx, wy; int hz, vt; };
-            std::vector<V> verts;
-            auto vert = [&](int x, int y, float wx, float wy) -> V& {
-                for (V& v : verts)
-                    if (v.x == x && v.y == y) return v;
-                verts.push_back({x, y, wx, wy, 0, 0});
-                return verts.back();
-            };
+            const vec3 col = lerp(lin(BLOCK_PAINT[p.type]), vec3(1.f), 0.35f);
+            const float wpx = std::max(1.5f, 3.5f * height_ / 1080.f);
+            const float h = 0.47f, z = 0.01f;
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                // (a cell's corners in doubled cell units: its column and row times 2, +- 1)
-                const int vx = 2 * c[0], vy = 2 * c[1];
                 auto edge = [&](int sx0, int sy0, int sx1, int sy1, bool across) {
                     // (sx, sy: -1 or +1, the corner's side: x right, y up on screen)
-                    const vec3 a(w.x + h * sx0, w.y + h * sy0, zf), b(w.x + h * sx1, w.y + h * sy1, zf);
-                    L(a, b, 0.85f, wpx);
-                    L(vec3(a.x, a.y, zb), vec3(b.x, b.y, zb), 0.4f, wpx * 0.7f);
-                    V& v0 = vert(vx + sx0, vy - sy0, a.x, a.y);
-                    (across ? v0.hz : v0.vt)++;
-                    V& v1 = vert(vx + sx1, vy - sy1, b.x, b.y);
-                    (across ? v1.hz : v1.vt)++;
+                    vec3 a(w.x + h * sx0, w.y + h * sy0, z), b(w.x + h * sx1, w.y + h * sy1, z);
+                    // (unbroken from cell to cell. dx, dy: along the edge; ox, oy: the side it is on)
+                    auto reach = [&](int dx, int dy) {
+                        const int ox = across ? 0 : sx0, oy = across ? -sy0 : 0;
+                        return !has(c[0] + dx, c[1] + dy) ? h : has(c[0] + dx + ox, c[1] + dy + oy) ? 1.f - h : 0.5f;
+                    };
+                    if (across) { a.x = w.x - reach(-1, 0); b.x = w.x + reach(1, 0); }
+                    else { a.y = w.y - reach(0, 1); b.y = w.y + reach(0, -1); }
+                    cellLines_.push_back({{a.x, a.y, a.z, wpx}, {b.x, b.y, b.z, 1.f}, {col.x, col.y, col.z, 0.f}});
                 };
                 if (!has(c[0], c[1] - 1)) edge(-1, 1, 1, 1, true);
                 if (!has(c[0], c[1] + 1)) edge(-1, -1, 1, -1, true);
                 if (!has(c[0] - 1, c[1])) edge(-1, -1, -1, 1, false);
                 if (!has(c[0] + 1, c[1])) edge(1, -1, 1, 1, false);
             }
-            for (const V& v : verts)
-                if (v.hz && v.vt) L(vec3(v.wx, v.wy, zf), vec3(v.wx, v.wy, zb), 0.6f, wpx * 0.8f);
         }
     }
-    // the previews: a next piece in the books it will fall with (the seeds of the spawn to come), the held one in its
-    // type's own; the cells a little apart (a small piece reads as its books)
-    auto preview = [&](int type, vec2 center, float sc, uint64_t spawn) {
+    // the previews
+    auto preview = [&](int type, vec2 center, float sc) {
         if (type < 0) return;
         Piece p{type, 0, 0, 0};
         int cells[4][2];
@@ -894,24 +861,16 @@ void LibraryWorld::buildBoard(const Game& g) {
             minx = std::min(minx, (float)c[0]); maxx = std::max(maxx, (float)c[0]);
             miny = std::min(miny, (float)c[1]); maxy = std::max(maxy, (float)c[1]);
         }
-        auto in = [&](int x, int y) {
-            for (auto& c : cells)
-                if (c[0] == x && c[1] == y) return true;
-            return false;
-        };
         for (int i = 0; i < 4; i++) {
             const float ox = cells[i][0] - (minx + maxx) * 0.5f, oy = cells[i][1] - (miny + maxy) * 0.5f;
-            const int x = cells[i][0], y = cells[i][1];
-            pushCell(cells_, type, vec3(center.x + ox * sc, center.y - oy * sc, 0.f), X, UP, sc * 0.95f, 0.f,
-                     hash32((spawn << 3) + (uint64_t)i), in(x, y - 1),
-                     (in(x - 1, y) ? SAME_L : 0) | (in(x + 1, y) ? SAME_R : 0) | (in(x, y + 1) ? SAME_D : 0) | (in(x, y - 1) ? SAME_U : 0));
+            pushCell(cells_, type, vec3(center.x + ox * sc, center.y - oy * sc, 0.f), X, UP, sc, links(cells, i), 0.f, true);
         }
     };
     if (!g.over()) {
-        preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), 0x40D0ull + (uint64_t)g.holdType());
+        preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0));
         for (int i = 0; i < 3; i++) {
             const vec3 c = layout::nextCenter(i);
-            if (g.next(i) >= 0) preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i), (uint64_t)spawnN_ + 1 + (uint64_t)i);
+            if (g.next(i) >= 0) preview(g.next(i), vec2{c.x, c.y}, layout::previewScale(i));
         }
     }
     stLevel_ = 0.f;
@@ -1282,7 +1241,7 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
 
     drop_->props();
 
-    // ---- A cleared row: its stacks swell and dissolve into light where they stand.
+    // ---- A cleared row: its blocks shrink away where they stand.
     for (auto it = fx_.begin(); it != fx_.end();) {
         it->t += dt * clearPace_;
         if (it->t > FX_T) { it = fx_.erase(it); continue; }
@@ -1290,9 +1249,9 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
             // shrinking away into the well, as its books grow behind it, off to the shelves
             const float s = saturate(it->t / FX_T);
             const float k = 1.f - s * s * (3.f - 2.f * s);
-            if (k > 0.01f) pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, k, 0.f, it->seed);
+            if (k > 0.01f) pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, k);
         } else if (!f.bare) {
-            pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, 1.f, 0.f, it->seed);
+            pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, 1.f);
         }
         ++it;
     }
@@ -1307,7 +1266,7 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
             const vec3 p = t.p + vec3(t.v.x * tt, t.v.y * tt - 7.f * tt * tt, t.v.z * tt);
             const float r = t.rotV * tt;
             const vec3 al(std::cos(r), std::sin(r), 0.f), up(-std::sin(r), std::cos(r), 0.f);
-            pushCell(cells_, t.type, p, al, up, 1.f, 0.f, t.seed);
+            pushCell(cells_, t.type, p, al, up, 1.f);
         }
         ++it;
     }
@@ -1619,12 +1578,17 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
         set1f(progVeil_, "uAspect", aspect_);
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         // the well's ground: one deep saturated color, against which all seven pieces stand out; the HUD on cards
-        set3f(progVeil_, "uVeil", P.veil);
-        set3f(progVeil_, "uVeilTop", P.veilTop);
+        // (the variant's hue, deeper and purer)
+        auto ground = [](const vec3& c) {
+            const vec3 d = lerp(vec3(dot(c, vec3(0.2126f, 0.7152f, 0.0722f))), c, 1.5f) * 0.3f;
+            return vec3(std::max(0.f, d.x), std::max(0.f, d.y), std::max(0.f, d.z));
+        };
+        set3f(progVeil_, "uVeil", ground(P.veil));
+        set3f(progVeil_, "uVeilTop", ground(P.veilTop));
         set3f(progVeil_, "uCard", P.card);
         set3f(progVeil_, "uCardEdge", P.cardEdge);
         set1f(progVeil_, "uPx", 2.f * viewH_.y / height_);
-        set1f(progVeil_, "uWellA", 0.9f);   // (a little see-through: the books leaving show behind it)
+        set1f(progVeil_, "uWellA", 0.98f);   // (hardly see-through)
         set1f(progVeil_, "uColA", P.light ? 0.6f : 0.68f);
         // (the cards a little narrower than the columns, so more of the library shows)
         set4f(progVeil_, "uColL", -layout::COL_X - cardHw(), cardFoot(), -layout::COL_X + cardHw(), layout::LEFT_COLUMN[3] - 0.5f);
@@ -1656,6 +1620,7 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
         common(progSolid_, true);
         lighting(progSolid_, true);
         set1f(progSolid_, "uBoard", 1.f);
+        set3f(progSolid_, "uCardCol", P.card * (P.light ? 0.92f : 0.9f));
         set1f(progSolid_, "uWorld", 0.f);
         set1f(progSolid_, "uStackA", 0.f);
         set1f(progSolid_, "uSpread", 0.f);   // (the room's widening is the room's alone)

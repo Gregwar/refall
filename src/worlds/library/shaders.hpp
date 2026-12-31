@@ -215,11 +215,6 @@ uniform float uLampK, uNight, uWorld, uShelfLight, uLevelH, uBeat, uLineW;
 uniform float uLevelOn[8];
 uniform float uRunT, uRunK, uRunSpan, uGroupN;   // a light running along the collection: where, how strong, how wide
 
-// the tin boxes' paint: the piece's color toward a pastel (less saturated, lighter)
-vec3 tinPastel(vec3 c) {
-    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    return mix(mix(c, vec3(l), 0.19), vec3(0.97, 0.96, 0.94), 0.33);
-}
 float levelOn(float k) { int i = int(clamp(k, 0.0, 7.0) + 0.5); return uLevelOn[i]; }
 
 
@@ -289,8 +284,82 @@ vec3 outside(float x, float y) {
     return c;
 }
 
+)"
+R"(// ---- the board's blocks: fat glossy toy plastic, one shape a piece, no line between its cells (each cell draws its part)
+// The neighbours of the cell in its own piece (vE.y): left, right, down, up, then up-left, up-right, down-left, down-right.
+uniform vec3 uCardCol;   // the HUD's cards
+const float GAP = 0.028;  // from the cell's border to its block
+bool nb(int m, int b) { return (m & b) != 0; }
+// How far `p` (from the cell's center, in cells) is inside its piece's outline, the corners of the piece rounded by `r`,
+// and the way out to the nearest edge.
+float inside(vec2 p, int m, float r, out vec2 n) {
+    vec4 e = vec4(p.x + 0.5, 0.5 - p.x, p.y + 0.5, 0.5 - p.y);
+    bool L = !nb(m, 1), R = !nb(m, 2), D = !nb(m, 4), U = !nb(m, 8);
+    float d = 9.0;
+    n = vec2(0.0, 1.0);
+    if (L) { d = e.x; n = vec2(-1.0, 0.0); }
+    if (R && e.y < d) { d = e.y; n = vec2(1.0, 0.0); }
+    if (D && e.z < d) { d = e.z; n = vec2(0.0, -1.0); }
+    if (U && e.w < d) { d = e.w; n = vec2(0.0, 1.0); }
+    // an outer corner
+    vec2 sg = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+    vec2 c = r - (0.5 - abs(p));
+    if ((p.x < 0.0 ? L : R) && (p.y < 0.0 ? D : U) && min(c.x, c.y) > 0.0) {
+        float l = length(c);
+        d = r - l;
+        n = sg * c / l;
+    }
+    // an inner one
+    int dg = p.y > 0.0 ? (p.x < 0.0 ? 16 : 32) : (p.x < 0.0 ? 64 : 128);
+    if (!(p.x < 0.0 ? L : R) && !(p.y < 0.0 ? D : U) && !nb(m, dg)) {
+        vec2 v = 0.5 * sg - p;
+        float l = length(v);
+        if (l < d) { d = l; n = v / max(l, 1e-4); }
+    }
+    return d;
+}
+vec3 lighter(vec3 c, float k) { return mix(c, vec3(1.0, 0.97, 0.9), k); }
+vec3 deeper(vec3 c) { return c * vec3(0.50, 0.42, 0.58) + vec3(0.004, 0.0, 0.016); }
+vec3 block() {
+    int m = int(vE.y + 0.5), face = abs(vLN.x) > 0.5 ? 0 : abs(vLN.y) > 0.5 ? 1 : 2;
+    vec2 sz = face == 0 ? vHalf.zy : face == 1 ? vHalf.xz : vHalf.xy, q = (face == 0 ? vL.zy : face == 1 ? vL.xz : vL.xy) * sz;
+    vec3 tint = vCol.rgb, ink = tint * vec3(0.07, 0.06, 0.1) + vec3(0.004, 0.003, 0.012), c;
+    vec2 fw = fwidth(q);
+    if (face == 2 && vLN.z > 0.0) {
+        vec2 lo = vec2(nb(m, 1) ? -0.5 : GAP - 0.5, nb(m, 4) ? -0.5 : GAP - 0.5), hi = vec2(nb(m, 2) ? 0.5 : 0.5 - GAP, nb(m, 8) ? 0.5 : 0.5 - GAP);
+        vec2 p = mix(lo, hi, vL.xy * 0.5 + 0.5), n;
+        float aa = max(max(fw.x, fw.y) / max(vMat.z, 1e-3), 1e-4) * 0.7; // (vMat.z: the cell's size)
+        #define ON(e0, x) smoothstep((e0) - aa, (e0) + aa, x)
+        #define UNDER(e0, x) (1.0 - ON(e0, x))
+        float d = inside(p, m, 0.27, n) - GAP;
+        float lit = dot(n, vec2(-0.5, 0.866));
+        // a fat rounded shoulder all round: lit above and on the left, its own color in between, deep below and on the right
+        vec3 edge = mix(tint, lighter(tint, 0.42), ON(0.25, lit));
+        edge = mix(edge, mix(tint, deeper(tint), 0.8), ON(0.2, -lit));
+        c = mix(tint, edge, UNDER(0.155, d));
+        // the light it sends back up, along its foot
+        c = mix(c, tint * 1.02, ON(0.75, -lit) * ON(0.05, d) * UNDER(0.085, d));
+        // the highlight: a thick stroke round its shoulder, then a dot
+        if (!nb(m, 1) && !nb(m, 8)) {
+            vec2 a = vec2(p.x + 0.5, 0.5 - p.y);        // from the corner, rightward and down
+            float h = length(a - vec2(clamp(a.x, 0.34, 0.60), 0.215)) - 0.062;
+            vec2 v = a - 0.34;
+            if (v.x < 0.0 && v.y < 0.0) h = min(h, abs(length(v) - 0.125) - 0.062);
+            h = min(h, length(a - vec2(0.215, clamp(a.y, 0.34, 0.42))) - 0.062);
+            h = min(h, length(a - vec2(0.80, 0.215)) - 0.062);
+            c = mix(c, vec3(1.0, 0.99, 0.96), 0.94 * UNDER(0.0, h));
+        }
+        c = mix(c, ink, UNDER(0.03, d));
+        if (vCol.a > 0.5) c = mix(c, uCardCol, UNDER(-0.008, d)); // (on a card: what its round corners leave)
+        #undef ON
+        #undef UNDER
+    } else c = tint; // (its sides: too thin to be seen)
+    c *= 0.55 * (uAmbSky + uAmbGround) + 1.12 * uKeyCol; // (the front's light)
+    return mix(vec3(0.35 + 0.4 * dot(c, vec3(0.333))), c, vMat.w); // (over the well's top: fading)
+}
 void main() {
     int mat = int(vMat.x + 0.5);
+    if (mat == 15) { frag = vec4(block(), uStackA); return; }
     vec3 N = normalize(vN);
     if (!gl_FrontFacing && uMesh != 2) N = -N;
     if (uMesh == 2 && dot(N, uEye - vP) < 0.0) N = -N;
@@ -313,7 +382,6 @@ void main() {
     float outA = 1.0;
     float lineK = 1.0;  // how much of the ink outline this surface gets
     vec3 lineC = vec3(-1.0);
-    vec4 inkOver = vec4(0.0); // an ink of its own over the shaded surface (rgb, amount): the board's cell outlines
 
     if (mat == 0) {
         // plaster: flat, clean color
@@ -339,7 +407,7 @@ void main() {
         emit += uLed * wash * 0.16 * uShelfLight * on * alb / max(dot(alb, vec3(0.333)), 0.05);
         lineK = 0.0;
     } else if (mat == 3) {
-        // a book (the room's, and the board's: a cell's two or three): the spine toward +z, pages at the ends and at
+        // a book (the room's): the spine toward +z, pages at the ends and at
         // -z, covers on the x sides. p0: its spine's design, p1: its glow (shelved, the drop), p2: a cleared book's
         // fade into light (0 none .. 1 gone)
         vec3 L = vL;
@@ -350,8 +418,6 @@ void main() {
         float rim = max(0.08 * min(h.x * 2.0, h.z * 2.0), px * 1.1);   // the boards' thickness (a pixel at least)
         float detail = 1.0 - smoothstep(0.25, 0.7, px / max(min(h.x, h.y), 1e-4) * 2.0);
         lineK = 0.7;
-        vec3 base = alb;
-        bool cellBook = uBoard > 0.5 && vE.y >= 0.0;   // a book of a board's cell (vE.y: its outline's sides)
         if (face == 2 && vLN.z > 0.0) {
             float u = L.x, v = L.y;   // u across the thickness, v along the length
             float pu = fwidth(u) + 1e-4, pv = fwidth(v) + 1e-4;
@@ -360,26 +426,7 @@ void main() {
             // toy-bright designs: cream or gold bands, a dark title, a dot
             vec3 light = mix(alb, vec3(1.0, 0.94, 0.82), 0.6);
             vec3 band = r > 0.8 ? mix(alb, gold, 0.7) : light;
-            if (sty == 12) {
-                // a board's cell: a tin box, painted in the piece's color. An embossed rim round its front (lit along
-                // its top and left, shaded along its bottom and right), a groove inside it, the panel within a little
-                // deeper, a rivet at each corner
-                float ar = h.y / max(h.x, 1e-3);
-                float e = min(1.0 - abs(u), (1.0 - abs(v)) * ar);   // to the front's edge (in half widths)
-                float pe = pu * 1.5;
-                alb = tinPastel(alb);
-                float rimK = 1.0 - smoothstep(0.15 - pe, 0.15 + pe, e);
-                float litSide = smoothstep(-0.15, 0.15, v / ar - u);   // the top-left half of the rim
-                alb = mix(alb * 0.9, mix(alb * 0.8, alb * 1.3 + 0.05, litSide), rimK);
-                alb = mix(alb, alb * 0.5, (1.0 - smoothstep(0.0, 0.025 + pe, abs(e - 0.165))) * detail);
-                alb *= 1.0 + 0.06 * v;   // (the panel's sheen, lighter toward its top)
-                vec2 rc = vec2(abs(u) - 0.8, (abs(v) - (1.0 - 0.2 / ar)) * ar);
-                float rv = length(rc);
-                float rivet = 1.0 - smoothstep(0.065 - pu, 0.065 + pu, rv);
-                vec3 steel = mix(vec3(0.55, 0.57, 0.62), vec3(0.95, 0.96, 0.98), smoothstep(0.03, -0.04, rc.x - rc.y));
-                alb = mix(alb, steel, rivet * detail);
-                spec = 0.55; rough = 40.0;
-            } else if (sty == 0) {
+            if (sty == 0) {
                 alb = mix(alb, band, RECT(0.55, 0.7, 2.0) * detail);
                 alb = mix(alb, band, RECT(-0.7, -0.55, 2.0) * detail);
             } else if (sty == 1) {
@@ -399,14 +446,8 @@ void main() {
                 alb = mix(alb, ink, RECT(0.68, 0.77, 0.42) * detail * 0.6);
                 alb = mix(alb, light, RECT(-0.84, -0.76, 2.0) * detail);
             }
-            // (on the board, quieter: a cell reads as one block first, as books second)
-            if (cellBook && sty != 12) alb = mix(base, alb, 0.4);
-            if (sty != 12) { spec = 0.15; rough = 18.0; }
+            spec = 0.15; rough = 18.0;
             emit += alb * vMat.z * 1.2 + uLed * vMat.z * 0.25;
-        } else if (sty == 12) {
-            // the tin's top and sides: painted, plain (its sides a little darker)
-            alb = tinPastel(alb) * (face == 1 ? 1.0 : 0.85);
-            spec = 0.5; rough = 40.0;
         } else if (face == 1 || (face == 2 && vLN.z < 0.0)) {
             // the page block (head, tail, fore-edge), the boards' edges around it
             float ax = h.x - abs(L.x * h.x);
@@ -416,52 +457,11 @@ void main() {
             // (a hint of its leaves: fine lines along the boards, while they are a few pixels apart)
             float lf = 0.5 + 0.5 * cos(L.x * h.x * 6.2832 / 0.075);
 )"
-R"(            vec3 paper = cellBook ? mix(uPaper, base, 0.45) * 0.88 : uPaper;   // (on the board, tinted: quieter)
-            alb = mix(alb, paper * (1.0 - (cellBook ? 0.05 : 0.12) * lf * (1.0 - smoothstep(0.025, 0.04, px))), pages);
+R"(            alb = mix(alb, uPaper * (1.0 - 0.12 * lf * (1.0 - smoothstep(0.025, 0.04, px))), pages);
             emit += uPaper * vMat.z * 0.4 * pages;
         } else {
             alb *= 0.92;
             emit += alb * vMat.z * 0.6;
-        }
-        if (cellBook) {
-            // on the board, packed on a shelf (vE.w < -15: a cell above it): soft occlusion. Its top darker toward the
-            // back (under the cell above, deep in its shade); its spine darker at its foot; its covers, down the narrow
-            // gaps, in shade (on the cell's outline, the gap between two cells: deep, the darkest between two pieces)
-            float covered = vE.w < -15.0 ? 1.0 : 0.0;
-            int fl = int(vE.y + 0.5);
-            bool outL = (fl & 1) != 0, outR = (fl & 2) != 0;          // its sides on the cell's outline
-            bool sameL = (fl & 4) != 0, sameR = (fl & 8) != 0, sameD = (fl & 16) != 0, sameU = (fl & 32) != 0;
-            if (face == 1 && vLN.y > 0.0) {
-                float back = 0.5 - 0.5 * L.z;
-                alb *= mix(1.0, mix(0.86, 0.5, covered), smoothstep(0.1, 1.0, back));
-            } else if (face == 2 && vLN.z > 0.0) {
-                float foot = 1.0 - smoothstep(0.0, 0.12, (L.y + 1.0) * h.y);
-                float head = (1.0 - smoothstep(0.0, 0.1, (1.0 - L.y) * h.y)) * covered;
-                alb *= (1.0 - 0.18 * foot) * (1.0 - 0.1 * head);
-            } else if (face == 0) {
-                bool outer = vLN.x < 0.0 ? outL : outR;
-                bool same = vLN.x < 0.0 ? sameL : sameR;
-                alb *= outer ? (same ? 0.42 : 0.26) : 0.74 * mix(0.6, 1.0, 0.5 + 0.5 * L.z);
-            }
-            // the ink, its own: the cell's outline crisp (wider and darker where it meets another piece or the empty
-            // well), the seams between its own books faint. (Front: left, right, foot, head; top: left, right, back,
-            // front; in pixels from each edge.)
-)"
-R"(            lineK = 0.0;
-            if ((face == 2 && vLN.z > 0.0) || (face == 1 && vLN.y > 0.0)) {
-                vec2 e0 = (q + sz) / pq, e1 = (sz - q) / pq;   // to the low and high edges, in pixels
-                float wc = uLineW * 1.0, wp = uLineW * 2.6, ws = uLineW * 0.7;
-                #define EDGE(d, w) (1.0 - smoothstep((w) * 0.5, (w) * 0.5 + 1.0, d))
-                float ink = 0.0;
-                ink = max(ink, outL ? EDGE(e0.x, sameL ? wc : wp) * (sameL ? 0.6 : 1.0) : EDGE(e0.x, ws) * 0.3);
-                ink = max(ink, outR ? EDGE(e1.x, sameR ? wc : wp) * (sameR ? 0.6 : 1.0) : EDGE(e1.x, ws) * 0.3);
-                bool sameLow = face == 2 ? sameD : sameU;   // the front's foot, the top's back
-                ink = max(ink, EDGE(e0.y, sameLow ? wc : wp) * (sameLow ? 0.6 : 1.0));
-                ink = max(ink, EDGE(e1.y, ws) * 0.3);       // the front's head, the top's front: within the books
-                #undef EDGE
-                ink *= smoothstep(1.5, 5.0, min(sz.x / pq.x, sz.y / pq.y));   // (a face too small to carry it)
-                inkOver = vec4(vCol.rgb * vec3(0.1, 0.09, 0.15) + vec3(0.006, 0.004, 0.02), ink * (1.0 - vMat.w));
-            }
         }
         if (uWorld > 0.5) {
             float up = dot(vAX, vec3(0, 1, 0)) * L.x + dot(vAY, vec3(0, 1, 0)) * L.y;
@@ -608,7 +608,6 @@ R"(            float seam = smoothstep(0.0, 0.04 + px / w, min(pl.x, 1.0 - pl.x)
         vec3 lc = lineC.x >= 0.0 ? lineC : uLineCol * (0.3 + 0.7 * alb);
         c = mix(c, lc, ol * lineK * (uWorld > 0.5 ? 0.6 : 0.85));
     }
-    c = mix(c, inkOver.rgb, inkOver.a);
     if (uBoard < 0.5) c = applyFog(c, vP);
     if (uPremul > 0.5) frag = vec4(c * outA, outA);
     else frag = vec4(c, uStackA);
