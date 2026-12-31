@@ -34,6 +34,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
     // One mark of a drawing, an instanced quad (see MARK_FS): a stroke (a wobbly line of some tool) or a
@@ -44,7 +45,7 @@ public:
         float q[4];    // stroke: width, wobble, reveal, bow; fill: pattern, angle, spacing, overflow
         float c[4];    // ink (multiplicative), stroke: dash length; fill: neighbor mask
         float e[4];    // stroke: boil seed, boil, joints (1 start, 2 end), the share of a dash drawn; fill: reveal, line width, inset, colour rubbed in
-        float f[4];    // being rubbed out: amount, seed
+        float f[4];    // being rubbed out: amount, seed; fill: gone over in the drop's colour (its type + 1 + 0.9 x how much, else 0)
     };
     // One thing on the page as the hand drew it on a drawing (a stop-motion frame). Drawings are compared by
     // key: what moved or disappeared is erased (a ghost stays in the residue), what is new is drawn in a few
@@ -70,6 +71,7 @@ public:
         int born = 0;          // the drawing it first appeared on
         float residue = 0;     // how much of it an eraser leaves when it disappears
         float moveResidue = 0; // the same when it moves
+        float drop = 0;        // how far it has changed for the drop's colour (its hand stays the same)
     };
 
 private:
@@ -89,7 +91,7 @@ private:
         uint64_t id = 0;
     };
     struct Transient { vec2 a, b, vel; float width, alpha, from, until; vec3 col; int tool; uint64_t id; float residue; bool world; };
-    struct Dying { int x, y, type, mask; uint64_t key; float t, dur; };
+    struct Dying { int x, y, type, mask; uint64_t key; float t, dur, drop; };
     // A cell of the stack: which piece it belongs to (its index in it), and its type.
     struct InkCell { uint64_t id = 0; int idx = 0; int type = -1; };
     enum { IT_CELL = 0, IT_OUTLINE = 1, IT_STROKE = 2, IT_STAR = 3, IT_TEXT = 4, IT_SCRIBBLE = 5, IT_SKETCH = 6 };
@@ -99,7 +101,8 @@ private:
     void style(const MusicState& music);
     void buildDrawing(const Frame& f, std::vector<Item>& out);
     void addPiece(std::vector<Item>& out, uint64_t base, const int (*cells)[2], int count, vec2 origin, float scale,
-                  int type, float alpha, bool ghost, float residue, float moveResidue, int maskCells = 4);
+                  int type, float alpha, bool ghost, float residue, float moveResidue, float drop = 0.f);
+    vec3 fillColor(int type, bool drop) const; // what a type is coloured in with (in the song's drop: its other colour)
     // the margins: a drawing in each (art.cpp); on an upright screen, one small place (`solo`) for sketches (sketches.cpp)
     bool margins(notepad_sketches::Rect m[2], bool& solo) const;
     void stepStudy(const Frame& f, float dt);
