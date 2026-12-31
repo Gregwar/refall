@@ -6,7 +6,7 @@
     {"ABYSS:VIOLET VEIL", {true, {0.75f, 0.47f, 1.00f}}},
     {"ARCHITECT:PINEWOOD", {true, {0.27f, 0.59f, 0.97f}}},
     {"ARCHITECT:RIVIERA", {true, {1.00f, 0.76f, 0.12f}}},                           // its cranes
-    {"ARCHITECT:TROPICS", {true, {0.14f, 0.80f, 0.67f}}},
+    {"ARCHITECT:TROPICS", {true, {0.93f, 0.94f, 0.95f}}},                           // white
     {"BAUHAUS:DESSAU", {true, {0.12f, 0.12f, 0.13f}, {0.94f, 0.68f, 0.00f}, DropTint::POSTER, 0.00f}}, // a poster in yellow and black
     {"BAUHAUS:MOHOLY", {true, {0.12f, 0.62f, 0.43f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"BAUHAUS:NACHT", {true, {1.00f, 0.72f, 0.11f}, vec3(-1.f), DropTint::TINT, 0.00f}},
@@ -101,7 +101,7 @@
     {"PIXEL:RED CANYON", {true, {0.95f, 0.94f, 1.00f}}},                            // all white
     {"PIXEL:SEA CLIFFS", {true, {1.00f, 0.84f, 0.25f}}},
     {"PIXEL:SNOW PEAKS", {true, {0.96f, 0.98f, 1.00f}}},                            // snow
-    {"PLANKS:HARDWOOD", {true, {0.21f, 0.59f, 0.79f}}},
+    {"PLANKS:HARDWOOD", {true, {0.94f, 0.71f, 0.36f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // varnished gold
     {"PLANKS:PINE", {true, {0.95f, 0.93f, 0.89f}}},                                 // white-washed
     {"POLAR NIGHT:ARCTIC TEAL", {true, {0.11f, 0.84f, 0.82f}, {0.49f, 0.58f, 1.00f}, DropTint::UP}},
     {"POLAR NIGHT:BLUE HOUR", {true, {0.35f, 0.66f, 1.00f}}},

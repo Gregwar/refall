@@ -3,6 +3,7 @@
     // well (before the hit or after it), or a red, which would read as danger.
     {"ABYSS:VIOLET VEIL", {{0.92f, 0.83f, 1.00f}, {0.75f, 0.47f, 1.00f}}},
     {"ABYSS:CORAL GHOST", {{0.99f, 0.98f, 0.99f}, {0.84f, 0.82f, 0.84f}}},
+    {"ARCHITECT:TROPICS", {{0.99f, 0.99f, 1.f}, {0.78f, 0.80f, 0.83f}}},                   // white, as its blocks
     {"ARCHITECT", {{1.f, 0.88f, 0.50f}, {1.f, 0.74f, 0.20f}, 0.9f}},                   // its cranes
     {"BAUHAUS:DESSAU", {{0.12f, 0.22f, 0.52f}, {0.24f, 0.40f, 0.78f}}},
     {"BAUHAUS:NACHT", {{1.f, 0.90f, 0.55f}, {0.98f, 0.77f, 0.16f}}},
