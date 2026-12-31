@@ -122,7 +122,10 @@ const std::vector<Menu::WorldPick>& Menu::freeWorlds() {
     }
     for (int u = 0, face = c ? c->levels() : 0; u < worlds::count(); u++) // (those the Voyage doesn't go to: faces of their own)
         if (!in[(size_t)u] && !worlds::entry(u).hidden) freeWorlds_.push_back({u, face++});
-    std::stable_partition(freeWorlds_.begin(), freeWorlds_.end(), [](const WorldPick& w) { return worlds::entry(w.world).leads; }); // (each keeps its face)
+    std::stable_sort(freeWorlds_.begin(), freeWorlds_.end(), [](const WorldPick& a, const WorldPick& b) { // (each keeps its face)
+        const WorldEntry &x = worlds::entry(a.world), &y = worlds::entry(b.world);
+        return x.leads != y.leads ? x.leads : text::upper(x.name) < text::upper(y.name);
+    });
     return freeWorlds_;
 }
 

@@ -301,7 +301,7 @@ private:
     bool diffIn_ = false; // in the difficulty's frame (OK, then BACK out of it): the arrows set the difficulty and the level
     const freemodes::Records* records_ = nullptr;
     void updateFree(const Input& in, int dx, int dy, Choice& ch);
-    // the worlds as planets, the one that leads (WorldEntry::leads), then the Voyage's, in its order (each with the face it has there), in rows
+    // the worlds as planets, the one that leads (WorldEntry::leads), then the others by name (each with the face it has on the Voyage), in rows
     struct WorldPick { int world = 0, face = 0; };
     std::vector<WorldPick> freeWorlds_;
     const std::vector<WorldPick>& freeWorlds();
