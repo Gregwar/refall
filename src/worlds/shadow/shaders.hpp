@@ -3,7 +3,8 @@
 // well, its gel blocks, the table, the projector, the spent blocks), the beam's haze and dust, the final pass, text.
 namespace shadow_shaders {
 
-// Shared by the wall and the model: the board's cells (a 10 x 22 texture: type + 1, the merge mask of the piece's
+// Shared by the wall and the model: the board's cells (a 10 x 22 texture: type + 1 (+ 8 x how far it has changed for the
+// drop's color, of 31: from there on a type's fraction, 0 .. 0.9), the merge mask of the piece's
 // neighbours, the lock flash), each game row's height on screen (rows falling after a clear) and, per display slot,
 // the game row drawn there. Board space: the well's cells are x in [-5, 5], y in [-10, 10]; the model is built at
 // the same scale (one unit per cell), so the shadow is the model, cell for cell.
@@ -71,8 +72,10 @@ float boardSDF2(vec2 p, float r, out float type, out float flash) {
                 int row = (k & 2) == 0 ? r0 : r1;
                 if (x < 0 || x > 9 || row < 0 || row > 21) continue;
                 vec4 c = cellAt(x, row);
-                float t = floor(c.r * 255.0 + 0.5) - 1.0;
+                float raw = floor(c.r * 255.0 + 0.5), turn = floor(raw / 8.0);
+                float t = raw - 8.0 * turn - 1.0;
                 if (t < 0.0) continue;
+                t += turn * (0.9 / 31.0);
                 float e = cellShape(p, vec2(float(x) - 4.5, uRowY[row]), c.g * 255.0, r);
                 if (e < d) { d = e; type = t; flash = c.b; boardShown = c.a; }
             }
@@ -163,7 +166,8 @@ uniform vec3 uWhite, uNear, uFar;  // the lit wall; the dark round the circle, n
 uniform vec3 uKind;                // the wall's matter
 uniform vec4 uCircle1;             // center, radii
 uniform float uBare, uBlur;
-uniform vec3 uGel[7];              // the light through each piece's glass
+uniform vec3 uGel[7], uDropGel[7]; // the light through each piece's glass; in the song's drop
+uniform float uLoose;              // how far the falling piece, HOLD and NEXT have changed for it
 uniform vec4 uGhost[4];            // x, y, mask, on
 uniform float uGhostA;
 uniform vec4 uPrev[16];            // the previews' cells: x, y, size, type
@@ -192,6 +196,16 @@ vec3 glassLight(vec3 g, float d, float fold, float s) {
 // the light of the wavy glass at a point of the wall (1: as if there were no glass), each type its own part of it
 // (s: how much the pattern is shrunk on the screen; its level given: read in branches, there are no derivatives)
 float folds(vec2 p, float type, float s) { return textureLod(uFolds, p * 0.165 + vec2(0.37, 0.61) * type, max(0.0, uFoldLod - log2(s))).r * 3.0; }
+
+// A type's glass (its fraction: how far it has changed), e from the block's edge: the drop's color runs in from the edges.
+vec3 gelAt(float type, float e) {
+    int i = int(type);
+    float k = min(fract(type) / 0.9, 1.0);
+    if (k <= 0.0) return uGel[i];
+    if (k >= 0.99) return uDropGel[i];
+    float front = -0.12 + 0.74 * k;
+    return mix(uDropGel[i], uGel[i], smoothstep(front - 0.05, front + 0.05, e)) * (1.0 + 0.5 * exp(-pow((e - front) * 18.0, 2.0)));
+}
 
 void main() {
     vec2 p = uViewC + (vUv * 2.0 - 1.0) * uViewH;
@@ -241,7 +255,7 @@ void main() {
             gd = min(gd, cellShape(p, uGhost[i].xy, uGhost[i].z, 0.07));
         }
         float line = smoothstep(0.08, 0.045, abs(gd + 0.06));
-        vec3 g = uGel[int(uPieceType)];
+        vec3 g = mix(uGel[int(uPieceType)], uDropGel[int(uPieceType)], uLoose);
         vec3 h = g / max(g.r, max(g.g, g.b));
         board *= mix(vec3(1.0), h, 0.16 * smoothstep(0.03, -0.03, gd));
         board = mix(board, g * mix(0.7, 0.55, step(0.5, h.g * h.r)), line);
@@ -254,7 +268,8 @@ void main() {
     }
     // the blocks: a soft dark at their foot, then their light
     if (type >= 0.0 && d < 0.3) {
-        vec3 g = uGel[int(type)];
+        vec3 g = gelAt(type, -d);
+        type = floor(type);
         board *= mix(vec3(1.0), g / max(g.r, max(g.g, g.b)), 0.3 * boardShown * smoothstep(0.3, 0.0, d));
         board = mix(board, glassLight(g, d, folds(p, type, 1.0), 1.0) * mix(1.0, pour, 0.4) * (1.0 + 0.35 * flash), boardShown * smoothstep(pen, -pen, d));
     }
@@ -262,7 +277,7 @@ void main() {
     for (int i = 0; i < uClrN; i++) {
         float s = uClr[i].z;
         float e = sdRBox2(p - uClr[i].xy, vec2(HALF * s), 0.07 * s);
-        if (e < pen) board = mix(board, glassLight(uGel[int(uClr[i].w)], e, 1.0, max(s, 0.05)), smoothstep(pen, -pen, e) * smoothstep(0.0, 0.25, s));
+        if (e < pen) board = mix(board, glassLight(gelAt(uClr[i].w, -e), e, 1.0, max(s, 0.05)), smoothstep(pen, -pen, e) * smoothstep(0.0, 0.25, s));
     }
     // HOLD and NEXT: the same glass, smaller (the cells joined into one shape)
     for (int i = 0; i < uPrevN; i++) {
@@ -275,7 +290,7 @@ void main() {
             if (abs(uPrev[j].z - s) > 1e-3 || mod(uPrev[j].w, 8.0) != pt || length(uPrev[j].xy - c) > 4.0 * s) continue;
             e = min(e, cellShape(uPrev[j].xy + (p - uPrev[j].xy) / s, uPrev[j].xy, floor(uPrev[j].w / 8.0), 0.07) * s);
         }
-        vec3 g = uGel[int(pt)];
+        vec3 g = gelAt(pt + 0.9 * uLoose, -e / s);
         board *= mix(vec3(1.0), g / max(g.r, max(g.g, g.b)), 0.3 * smoothstep(0.3 * s, 0.0, e));
         if (e < pen) board = mix(board, glassLight(g, e, folds(p / s, pt, s), s), smoothstep(pen, -pen, e));
         break;
@@ -323,11 +338,10 @@ uniform vec3 uLensS, uLensU;       // its frame's side and up
 uniform vec3 uLight1, uLight2, uL2Pos;
 uniform float uDrop, uBare, uTime;
 uniform vec3 uGelC[7];             // the glass blocks' colors (linear)
-uniform vec3 uGelR[7];             // in a drop told by the blocks (droptint.hpp): theirs at the board's right, uGelC at its left
-uniform float uGelK;
+uniform vec3 uGelD[7];             // in the song's drop
 vec3 gelOf(float type) {
-    int i = int(clamp(type, 0.0, 6.0));
-    return uGelK > 0.0 ? mix(uGelC[i], uGelR[i], fract(type) / 0.9) : uGelC[i]; // (its place across the board: the fraction)
+    int i = int(clamp(type, 0.0, 6.9));
+    return mix(uGelC[i], uGelD[i], min(fract(max(type, 0.0)) / 0.9, 1.0)); // (how far it has changed: the fraction)
 }
 uniform vec3 uWood, uTable, uBody, uRoom;
 uniform float uTableKind;          // 0 wood, 1 drafting board, 2 velvet
@@ -337,6 +351,7 @@ uniform float uFlyS[24];            // their size
 uniform int uFlyN;
 uniform vec4 uPile[7];             // the spent blocks' stacks: x, z, count, type
 uniform vec4 uBasket;              // the box of the oldest ones: x, z, count
+uniform int uPileD[9];             // which of these came in the drop's colors: a bit each (the seven stacks; the box, 24 and 24)
 uniform vec3 uFill;                // the setup's dim room light, before the lamp (cool, from above)
 
 const float TABLE_Y = -10.8, PILE_S = 0.44, TABLE_R = 9.4;
@@ -471,7 +486,7 @@ float glassMap(vec3 p) {
             vec2 w = vec2(e2 + 0.135, abs(p.z) - 0.465 + 0.09);
             d = min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - 0.09;
             gGType = type; gGFlash = flash;
-            if (uGelK > 0.0) gGType += 0.9 * clamp(p.x * 0.1 + 0.5, 0.0, 1.0);
+
         } else d = max(e2, abs(p.z) - 0.5);
     } else d = wb;
     for (int i = 0; i < uFlyN; i++) {
@@ -564,7 +579,12 @@ vec3 shadeSolid(vec3 p, vec3 n, vec3 rd, int mat, float type) {
     vec3 col;
     if (mat == 6) {
         // the spent blocks: small glass cubes packed together, glowing in the light
-        vec3 g = gelOf(type);
+        int st = int(type + 0.5), N = 3; // (its place in its stack, just under its surface)
+        vec2 at = uPile[st].xy;
+        if (abs(p.x - uBasket.x) < BOX_W && abs(p.z - uBasket.y) < BOX_W) { st = 7; N = 4; at = uBasket.xy; }
+        ivec3 cube = clamp(ivec3(floor((p - n * 0.12 - vec3(at.x, TABLE_Y + 0.12, at.y)) / PILE_S + vec3(0.5 * float(N), 0.0, 0.5 * float(N)))), ivec3(0), ivec3(N - 1, 2, N - 1));
+        int slot = (cube.y * N + cube.z) * N + cube.x;
+        vec3 g = gelOf(type + (((uPileD[st + slot / 24] >> (slot % 24)) & 1) == 1 ? 0.9 : 0.0));
         float edge = 1.0 - max(abs(n.x), max(abs(n.y), abs(n.z)));
         col = g * lit * (0.25 * diff + 0.45) + g * lit2 * (0.3 + 0.7 * diff2) * 0.6 + g * bounce * 1.4 * ao;
         col += lit * (pow(max(dot(n, h), 0.0), 90.0) * 1.4 + edge * edge * 2.2 * g);

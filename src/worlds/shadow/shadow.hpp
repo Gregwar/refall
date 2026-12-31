@@ -25,6 +25,7 @@ public:
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -43,11 +44,16 @@ private:
         vec3 from, to, axis;
         float t, dur, spin;
         int type, dest; // dest: its color's stack (0..6) or the box (7)
+        int slot;       // its place there
+        float drop;     // how much of the drop's color it has (World::thrownAt)
     };
     std::vector<Flight> flights_;
-    struct Shrink { float x, y, t; int type; };
+    struct Shrink { float x, y, t; int type; float drop; };
     std::vector<Shrink> shrinks_;
     int pile_[8] = {}, reserved_[8] = {}; // the seven stacks in the tray, then the box
+    int pileDrop_[9] = {};                // which of their blocks came in the drop's colors: a bit each (the box: 24 and 24)
+    static int slotOf(int dest, int n);
+    vec3 dropGel(int type) const;         // a type's glass in the drop (linear)
     vec3 pileSlot(int dest, int n) const;
     int pileDest(int type) const;
     vec2 pileCenter(int type) const;

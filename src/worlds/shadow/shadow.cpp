@@ -89,8 +89,7 @@ vec3 inkOfLight(const vec3& c) {
 }
 vec3 glow(unsigned v) { return inkOfLight(lin(v)); }
 // the light through a block's glass: a little under its color's, the color a touch richer
-vec3 glassGlow(unsigned v) {
-    const vec3 c = lin(v);
+vec3 glassGlow(const vec3& c) {
     const float m = std::max(c.x, std::max(c.y, c.z));
     auto f = [&](float x) { return 0.88f * m * std::pow(x / m, 1.03f); };
     return inkOfLight({f(c.x), f(c.y), f(c.z)});
@@ -378,9 +377,11 @@ void ShadowWorld::uploadBoard(const Game& g) {
                 }
             }
             board_[y][x] = c.type;
-            data[y][x][0] = (unsigned char)(c.type + 1);
+            // (its type + 1, and how far it has changed for the drop's color in 31 steps)
+            const float drop = c.type >= 0 ? dropAt(x, y) : 0.f;
+            data[y][x][0] = (unsigned char)(c.type + 1 + 8 * (int)std::lround(31.f * drop));
             data[y][x][1] = (unsigned char)m;
-            data[y][x][2] = (unsigned char)std::lround(255.f * saturate(c.flash * c.flash));
+            data[y][x][2] = (unsigned char)std::lround(255.f * saturate(c.flash * c.flash) * (1.f - 0.8f * drop)); // (in the drop its color holds as it lands)
             data[y][x][3] = (unsigned char)std::lround(255.f * layout::shown(rowY_[y])); // (fainter over the well's top)
         }
     }
@@ -421,7 +422,7 @@ void ShadowWorld::uploadBoard(const Game& g) {
         int cells[4][2];
         g.pieceCells(p, cells);
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
-        pieceType_ = (float)p.type;
+        pieceType_ = (float)p.type + 0.9f * dropLoose();
         for (int i = 0; i < 4; i++) {
             const float yy = cells[i][1] + dy;
             const vec3 c = layout::cellPos(cells[i][0] + dx, yy);
@@ -469,11 +470,17 @@ int ShadowWorld::pileDest(int type) const {
     return pile_[type] + reserved_[type] < TRAY_MAX ? type : 7;
 }
 
+int ShadowWorld::slotOf(int dest, int n) {
+    if (dest >= 7 && n >= BOX_MAX) return BOX_MAX - 16 + n % 16; // (a full box: on its top layer)
+    return std::min(n, dest >= 7 ? BOX_MAX - 1 : TRAY_MAX - 1);
+}
+
+vec3 ShadowWorld::dropGel(int type) const { return blockColor(lin(VARIANTS[variant_].gel[std::clamp(type, 0, 6)]), type, 1.f); }
+
 vec3 ShadowWorld::pileSlot(int dest, int n) const {
     const bool box = dest >= 7;
     const int N = box ? 4 : 3, per = N * N;
-    if (box && n >= BOX_MAX) n = BOX_MAX - per + n % per; // (a full box: on its top layer)
-    n = std::min(n, box ? BOX_MAX - 1 : TRAY_MAX - 1);
+    n = slotOf(dest, n);
     const vec2 c = box ? BOX_C : pileCenter(dest);
     const int layer = n / per, i = n % per;
     const float H = 0.5f * N * PILE_S;
@@ -533,7 +540,7 @@ void ShadowWorld::onEvent(const GameEvent& ev, const Game& game) {
             const int type = std::clamp(c.type, 0, 6);
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const float order = (rowsSeen[c.y] - 1) * 0.22f + std::fabs(c.x - 4.5f) * 0.035f;
-            if ((int)shrinks_.size() < MAX_SHRINKS) shrinks_.push_back({p.x, p.y, -std::fabs(c.x - 4.5f) * 0.012f, type});
+            if ((int)shrinks_.size() < MAX_SHRINKS) shrinks_.push_back({p.x, p.y, -std::fabs(c.x - 4.5f) * 0.012f, type, dropAt(c.x, c.y)});
             const int dest = pileDest(type);
             const int n = pile_[dest] + reserved_[dest];
             if ((int)flights_.size() < MAX_FLIGHTS) {
@@ -541,6 +548,8 @@ void ShadowWorld::onEvent(const GameEvent& ev, const Game& game) {
                 f.from = vec3(p.x, p.y, 0.f);
                 f.to = pileSlot(dest, n);
                 f.dest = dest;
+                f.slot = slotOf(dest, n);
+                f.drop = dropAt(c.x, c.y);
                 f.axis = normalize(vec3(rng_.uniform() - 0.5f, rng_.uniform() - 0.5f, rng_.uniform() - 0.5f) + vec3(0.f, 0.f, 0.3f));
                 f.t = -order;
                 f.dur = 1.05f + 0.15f * rng_.uniform();
@@ -742,12 +751,15 @@ void ShadowWorld::bakeMatter() {
 void ShadowWorld::uploadSpill() {
     static thread_local float a[SPILL_H][SPILL_W][4], b[SPILL_H][SPILL_W][4];
     std::memset(a, 0, sizeof(a));
-    vec3 c[7];
+    vec3 c[7], to[7];
     for (int i = 0; i < 7; i++) {
         c[i] = lin(VARIANTS[variant_].gel[i]);
         c[i] = c[i] * (1.f / std::max(c[i].x, std::max(c[i].y, c[i].z)));
+        to[i] = dropGel(i);
+        to[i] = to[i] * (1.f / std::max(to[i].x, std::max(to[i].y, std::max(to[i].z, 1e-3f))));
     }
-    auto put = [&](float x, float y, int type, float k) {
+    auto put = [&](float x, float y, int type, float drop, float k) {
+        const vec3 g = drop > 0.f ? lerp(c[type], to[type], drop) : c[type];
         const float gx = (x - 0.5f + 8.f) * 2.f, gy = (y - 0.5f + 13.f) * 2.f;
         const int ix = (int)std::floor(gx), iy = (int)std::floor(gy);
         for (int j = 0; j < 3; j++)
@@ -756,14 +768,14 @@ void ShadowWorld::uploadSpill() {
                 if (xx < 0 || yy < 0 || xx >= SPILL_W || yy >= SPILL_H) continue;
                 const float w = k * saturate(std::min(gx + 2.f, xx + 1.f) - std::max(gx, (float)xx)) * saturate(std::min(gy + 2.f, yy + 1.f) - std::max(gy, (float)yy));
                 float* t = a[yy][xx];
-                t[0] += c[type].x * w; t[1] += c[type].y * w; t[2] += c[type].z * w; t[3] += w;
+                t[0] += g.x * w; t[1] += g.y * w; t[2] += g.z * w; t[3] += w;
             }
     };
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++)
-            if (board_[y][x] >= 0) put(x - 4.5f, rowY_[y], board_[y][x], 1.f);
+            if (board_[y][x] >= 0) put(x - 4.5f, rowY_[y], board_[y][x], dropAt(x, y), 1.f);
     for (int i = 0; i < 4; i++)
-        if (piece_[i * 4 + 3] > 0.5f) put(piece_[i * 4], piece_[i * 4 + 1], (int)pieceType_, 1.f);
+        if (piece_[i * 4 + 3] > 0.5f) put(piece_[i * 4], piece_[i * 4 + 1], (int)pieceType_, dropLoose(), 1.f);
     const float K[6] = {0.176f, 0.161f, 0.123f, 0.079f, 0.042f, 0.007f};
     for (int y = 0; y < SPILL_H; y++)
         for (int x = 0; x < SPILL_W; x++)
@@ -803,8 +815,11 @@ void ShadowWorld::drawWall(const Setup& su, const vec3& lamp, const float* circl
     set4f(p, "uWarp", su.key.x, su.key.y, su.rot, 0.f);
     set4f(p, "uWarpS", su.off.x, su.off.y, su.scale.x, su.scale.y);
     vec3 gel[7];
-    for (int i = 0; i < 7; i++) gel[i] = glassGlow(V.gel[i]);
+    for (int i = 0; i < 7; i++) gel[i] = glassGlow(lin(V.gel[i]));
     glUniform3fv(ugl::U(p, "uGel"), 7, &gel[0].x);
+    for (int i = 0; i < 7; i++) gel[i] = glassGlow(dropGel(i));
+    glUniform3fv(ugl::U(p, "uDropGel"), 7, &gel[0].x);
+    set1f(p, "uLoose", dropLoose());
     glUniform4fv(ugl::U(p, "uGhost"), 4, ghost_);
     set1f(p, "uGhostA", bare ? 0.f : 1.f);
     const int prevN = std::min(16, (int)prev_.size() / 4), clrN = std::min(40, (int)clr.size() / 4);
@@ -896,12 +911,18 @@ void ShadowWorld::render(const Frame& f, GLuint fbo) {
     const vec3 light2 = lin(V.light2) * 0.5f * intensity;
 
     // ---- The clears: lifted blocks, shrinking shadows (at the real speed, even in slow motion).
-    for (auto& s : shrinks_) s.t += dt * clearPace_;
+    for (auto& s : shrinks_) { s.t += dt * clearPace_; s.drop = thrownAt(s.drop); }
     shrinks_.erase(std::remove_if(shrinks_.begin(), shrinks_.end(), [](const Shrink& s) { return s.t > 0.5f; }), shrinks_.end());
     std::vector<float> fly, flyR, flyS;
     for (auto& fl : flights_) {
         fl.t += dt * clearPace_;
-        if (fl.t >= fl.dur) { pile_[fl.dest] = std::min(fl.dest >= 7 ? BOX_MAX : TRAY_MAX, pile_[fl.dest] + 1); reserved_[fl.dest]--; fl.type = -1; }
+        fl.drop = thrownAt(fl.drop);
+        if (fl.t >= fl.dur) {
+            int& bits = pileDrop_[fl.dest + (fl.slot >= 24 ? 1 : 0)];
+            const int bit = 1 << (fl.slot % 24);
+            bits = fl.drop > 0.5f ? bits | bit : bits & ~bit;
+            pile_[fl.dest] = std::min(fl.dest >= 7 ? BOX_MAX : TRAY_MAX, pile_[fl.dest] + 1); reserved_[fl.dest]--; fl.type = -1;
+        }
     }
     flights_.erase(std::remove_if(flights_.begin(), flights_.end(), [](const Flight& fl) { return fl.type < 0; }), flights_.end());
     for (auto& fl : flights_) {
@@ -921,7 +942,7 @@ void ShadowWorld::render(const Frame& f, GLuint fbo) {
             ang = fl.spin * std::sin(u * PI * 0.5f) * (1.f - u) * 2.f;
             sc = lerpf(1.f, 0.5f * PILE_S / 0.42f, u);
         }
-        fly.insert(fly.end(), {p.x, p.y, p.z, (float)fl.type});
+        fly.insert(fly.end(), {p.x, p.y, p.z, (float)fl.type + 0.9f * fl.drop});
         flyR.insert(flyR.end(), {fl.axis.x, fl.axis.y, fl.axis.z, ang});
         flyS.push_back(sc);
     }
@@ -929,18 +950,15 @@ void ShadowWorld::render(const Frame& f, GLuint fbo) {
     for (auto& s : shrinks_) {
         const float u = saturate(s.t / 0.42f);
         const float sc = 1.f - u * u * (3.f - 2.f * u);
-        clr.insert(clr.end(), {s.x, s.y, s.t < 0.f ? 1.f : sc, (float)s.type});
+        clr.insert(clr.end(), {s.x, s.y, s.t < 0.f ? 1.f : sc, (float)s.type + 0.9f * s.drop});
     }
 
     // ---- The board.
     uploadBoard(board);
     if (bare) { for (float& v : piece_) v = 0.f; for (float& v : ghost_) v = 0.f; prev_.clear(); }
 
-    vec3 gelModel[7];
-    for (int i = 0; i < 7; i++) gelModel[i] = lin(V.gel[i]);
-    vec3 gelDrop[2][7]; // (the model's glass takes the drop's colors with its shadow)
-    for (int i = 0; i < 7; i++)
-        for (int k = 0; k < 2; k++) gelDrop[k][i] = lerp(gelModel[i], dropTones_.color[k][i], dropTones_.amount);
+    vec3 gelModel[7], gelDrop[7]; // (the model's glass takes the drop's colors with its shadow)
+    for (int i = 0; i < 7; i++) { gelModel[i] = lin(V.gel[i]); gelDrop[i] = dropGel(i); }
     const float circle1[4] = {0.f, 0.3f, 13.6f * iris, 12.9f * iris};
     storm_.cast(light1, light2, gelModel);
 
@@ -974,9 +992,9 @@ void ShadowWorld::render(const Frame& f, GLuint fbo) {
         set1f(progModel_, "uDrop", storm_.env);
         set1f(progModel_, "uBare", model ? 0.f : 1.f);
         set1f(progModel_, "uTime", worldTime_);
-        glUniform3fv(ugl::U(progModel_, "uGelC"), 7, &gelDrop[0][0].x);
-        glUniform3fv(ugl::U(progModel_, "uGelR"), 7, &gelDrop[1][0].x);
-        set1f(progModel_, "uGelK", dropTones_.amount);
+        glUniform3fv(ugl::U(progModel_, "uGelC"), 7, &gelModel[0].x);
+        glUniform3fv(ugl::U(progModel_, "uGelD"), 7, &gelDrop[0].x);
+        glUniform1iv(ugl::U(progModel_, "uPileD"), 9, pileDrop_);
         set3f(progModel_, "uWood", lin(V.wood));
         set3f(progModel_, "uTable", lin(V.table));
         set3f(progModel_, "uBody", lin(V.body));
