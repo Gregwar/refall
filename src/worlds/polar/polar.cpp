@@ -514,6 +514,7 @@ void PolarWorld::onEvent(const GameEvent& ev, const Game& game) {
             d.over = false; d.crumbled = false; d.delay = 0.f;
             d.seed = seed; d.ox = ox; d.power = quadClear ? 1.6f : 1.f;
             framePiece(d, c.x, c.y, c.type);
+            d.drop = dropAt(c.x, c.y);
             dying_.push_back(d);
         }
         {
@@ -555,6 +556,7 @@ void PolarWorld::onEvent(const GameEvent& ev, const Game& game) {
             d.delay = (Game::H - 1 - c.y) * 0.05f + rng_.range(0.f, 0.05f);
             d.seed = rng_.uniform();
             framePiece(d, c.x, c.y, c.type);
+            d.drop = dropAt(c.x, c.y);
             dying_.push_back(d);
         }
         for (auto& row : ice_)
@@ -697,6 +699,13 @@ void PolarWorld::tile(float x, float y, float hw, float hh, const vec3& c, float
     tiles_.push_back({{x, y, hw, hh}, {c.x, c.y, c.z, alpha}, {(float)kind, age, (float)mask, fog}, {e0, e1, e2, e3}});
 }
 
+vec3 PolarWorld::iceTurning(int type, float k, float& turn) const {
+    turn = 0.f;
+    if (k <= 0.f || k >= 1.f) return ice(type, k);
+    turn = -(1.f + type + 0.98f * (dropBlocks_->back ? 1.f - k : k));
+    return ice(type, dropBlocks_->back ? 0.f : 1.f);
+}
+
 // Seconds since the piece of a locked cell landed while it is still freezing, else -1.
 float PolarWorld::freezeAge(const Game& g, int x, int y) const {
     const IceCell& ic = ice_[y][x];
@@ -771,22 +780,26 @@ void PolarWorld::buildBoard(const Game& g) {
                 const float kn = an < 0.f ? 1.f : saturate(an / FREEZE_SECONDS);
                 fused |= (int)(std::min(kSelf, kn) * 15.f + 0.5f) << (4 * i);
             }
-            tile(p.x, p.y, 0.5f, 0.5f, cur_.piece[c.type], layout::shown(p.y), 0, age, mask, 0.f, id >= 0 ? pieceSeed(id) : 0.f, cdx, cdy,
+            float turn = 0.f;
+            const vec3 col = iceTurning(c.type, dropAt(x, y), turn);
+            tile(p.x, p.y, 0.5f, 0.5f, col, layout::shown(p.y), 0, age, mask, turn, id >= 0 ? pieceSeed(id) : 0.f, cdx, cdy,
                  (float)fused);
             // icicles hang from a free bottom face (the well's floor too)
             const float iseed = id >= 0 ? pieceSeed(id) : 0.f;
             if (y + 1 >= Game::H || g.cell(x, y + 1).type < 0)
-                tile(p.x, p.y - 0.78f, 0.5f, 0.32f, cur_.piece[c.type], layout::shown(p.y), 6, age, 0, 0.f, iseed, p.y - 0.5f + 0.035f);
+                tile(p.x, p.y - 0.78f, 0.5f, 0.32f, col, layout::shown(p.y), 6, age, 0, 0.f, iseed, p.y - 0.5f + 0.035f);
         }
     // Cleared cells turning to snow; a topped-out stack freezing white, then crumbling.
-    for (const Dying& d : dying_) {
+    for (Dying& d : dying_) {
         const float t = d.t - d.delay;
+        d.drop = thrownAt(d.drop); // (its shards keep the drop's color, wherever they fall)
+        const vec3 col = ice(d.type, d.drop);
         if (d.over) {
             const float frost = smoothstepf(0.f, 0.7f, t);
-            if (!d.crumbled) tile(d.x, d.y, 0.5f, 0.5f, cur_.piece[d.type], layout::shown(d.y), 0, -1.f, d.mask, frost, d.pseed, d.cdx, d.cdy);
+            if (!d.crumbled) tile(d.x, d.y, 0.5f, 0.5f, col, layout::shown(d.y), 0, -1.f, d.mask, frost, d.pseed, d.cdx, d.cdy);
             else {
                 const float k = 0.3f + saturate((t - 1.3f - d.seed * 0.5f) / 0.5f) * 0.7f;
-                tile(d.x, d.y, 0.5f, 0.5f, cur_.piece[d.type], layout::shown(d.y), 2, -1.f, packContact(d.mask, d.cdx, d.cdy), 0.f, 1.f, k,
+                tile(d.x, d.y, 0.5f, 0.5f, col, layout::shown(d.y), 2, -1.f, packContact(d.mask, d.cdx, d.cdy), 0.f, 1.f, k,
                      d.seed * 7.f, d.pseed);
             }
             continue;
@@ -795,7 +808,7 @@ void PolarWorld::buildBoard(const Game& g) {
         // the shader)
         const float st = std::max(t - 0.1f, 0.f);
         const float side = 0.6f + (1.9f * d.power + 0.3f) * st, up = 0.5f + 0.35f * d.power, fall = 0.5f + 9.f * st * st;
-        tile(d.x, d.y + (up - fall) * 0.5f, side, (up + fall) * 0.5f, cur_.piece[d.type], 1.f, 5, t,
+        tile(d.x, d.y + (up - fall) * 0.5f, side, (up + fall) * 0.5f, col, 1.f, 5, t,
              packContact(d.mask, d.cdx, d.cdy), d.power, d.x, d.y, d.ox, d.pseed);
     }
     // The falling piece and its ghost.
@@ -810,7 +823,8 @@ void PolarWorld::buildBoard(const Game& g) {
                 return false;
             });
         };
-        const vec3 col = cur_.piece[p.type];
+        float turn = 0.f;
+        const vec3 col = iceTurning(p.type, dropLoose(), turn);
         Piece gp = p;
         gp.y = g.ghostY();
         if (gp.y > p.y) {
@@ -826,12 +840,14 @@ void PolarWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             if (cells[i][1] < 0) continue;
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
-            tile(w.x, w.y, 0.5f, 0.5f, col, 1.f, 3, -1.f, maskIn(cells, i));
+            tile(w.x, w.y, 0.5f, 0.5f, col, 1.f, 3, -1.f, maskIn(cells, i), turn);
         }
     }
     // Previews.
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
         if (type < 0) return;
+        float turn = 0.f;
+        const vec3 col = iceTurning(type, dropLoose(), turn);
         Piece p{type, 0, 0, 0};
         int cells[4][2];
         g.pieceCells(p, cells);
@@ -847,7 +863,7 @@ void PolarWorld::buildBoard(const Game& g) {
                 return false;
             });
             const vec2 pos = v2(center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc);
-            tile(pos.x, pos.y, 0.5f * sc, 0.5f * sc, cur_.piece[type], alpha, 3, -1.f, m, 0.f, sc);
+            tile(pos.x, pos.y, 0.5f * sc, 0.5f * sc, col, alpha, 3, -1.f, m, turn, sc);
         }
     };
     preview(g.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
@@ -1221,6 +1237,9 @@ void PolarWorld::render(const Frame& f, GLuint fbo) {
         set3f(progTile_, "uAurLight", aurLight_ * 1.4f);
         set3f(progTile_, "uMoonLight", cur_.moonCol * cur_.moon);
         set3f(progTile_, "uFrostCol", lerp(cur_.frost, cur_.snow, 0.15f));
+        vec3 from[7]; // (the ice a change leaves)
+        for (int i = 0; i < 7; i++) from[i] = ice(i, dropBlocks_ && dropBlocks_->back ? 1.f : 0.f);
+        glUniform3fv(ugl::U(progTile_, "uFrom"), 7, &from[0].x);
         set1f(progTile_, "uBridge", saturate(bridge_.amount));
         set3f(progTile_, "uBridgeInk", bridge_.ink);
         set1f(progTile_, "uTime", timeGlint_);
