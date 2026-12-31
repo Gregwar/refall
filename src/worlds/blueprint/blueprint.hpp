@@ -27,6 +27,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
     // A sheet's colors (linear RGB).
@@ -88,7 +89,8 @@ private:
     void syncIds(const Game& g);
     struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
-    void cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int kind, int style, float hatchA,
+    // (drop: how far it has changed for the drop's color)
+    void cell(float x, float y, float half, int mask, int type, float drop, float alpha, int kind, float hatchA,
               float erase, const vec3& line, float front);
     void buildBoard(const Game& g);
     // The ghost: a hidden line around the part's outline only, dashed run by run (pen-line instances, butt-ended
@@ -96,7 +98,7 @@ private:
     std::vector<LineInst> ghost_;
     void buildGhost(const int (&cells)[4][2], const vec3& color, float alpha);
     float cellLineW() const;  // the parts' outline width (pixels)
-    struct Fading { float x, y; int type, mask; float t; };  // a cleared cell being rubbed out
+    struct Fading { float x, y; int type, mask; float t, drop; };  // a cleared cell being rubbed out
     std::vector<Fading> fading_;
     // a part just locked: a hard drop draws its hatching up from the impact; a soft landing only darkens the falling
     // part's lighter hatching to the locked one's (no redrawing)
