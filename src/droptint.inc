@@ -14,7 +14,7 @@
     {"BIOME:OCHRE HAZE", {true, {1.00f, 0.96f, 0.78f}}},                            // its pale sun
     {"BIOME:RED EARTH DUSK", {true, {1.00f, 0.96f, 0.78f}}},                        // its pale sun
     {"BIOME:SAVANNA NOON", {true, {0.26f, 0.68f, 0.94f}}},
-    {"BLUEPRINT:CAD", {true, {0.23f, 0.91f, 0.43f}}},                               // a green screen
+    {"BLUEPRINT:CAD", {true, {0.40f, 0.82f, 0.98f}}},                               // the light blue of its sheet
     {"BLUEPRINT:CYANOTYPE", {true, {0.95f, 0.97f, 1.00f}}},                         // white chalk
     {"BLUEPRINT:DIAZO", {true, {0.95f, 0.94f, 1.00f}}},
     {"BLUEPRINT:SLATE", {true, {0.56f, 0.90f, 0.77f}}},
