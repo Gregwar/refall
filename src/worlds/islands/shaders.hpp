@@ -12,6 +12,8 @@
 // The detail comes from small repeating textures (textures.cpp), mipmapped: calm far away, no shimmer.
 #include <string>
 
+#include "dropturn.hpp"
+
 namespace islands_shaders {
 
 // The film's curve, each surface through it as it is drawn (edges smoothed after it: no hard bright ones)
@@ -726,7 +728,7 @@ float inside(vec2 p, out vec2 g) {
     }
     return d;
 }
-void main() {
+)" DROP_TURN_GLSL R"(void main() {
     vec2 g;
     float d = inside(vP, g);
     float px = max(fwidth(vP.x), 1e-4);
@@ -750,17 +752,18 @@ void main() {
     const vec3 L = vec3(-0.42, 0.72, 0.55), V = vec3(0.0, 0.0, 1.0);
     float df = dot(N, L);
     // its colour: paler growth bands, deeper at the rim, a breath of nacre where it turns
-    vec3 c = vCol * (0.8 + 0.2 * rib);
-    c = mix(c, mix(vCol, vec3(1.0), 0.5), 0.3 * smoothstep(0.55, 1.0, rib) * (0.4 + 0.6 * n2));
+    vec3 own = turned(vCol, vE.x, clamp(x + 0.3 * (n - 0.5), 0.0, 1.0), 0.3); // (the drop: from its rim in, along its growth lines)
+    vec3 c = own * (0.8 + 0.2 * rib);
+    c = mix(c, mix(own, vec3(1.0), 0.5), 0.3 * smoothstep(0.55, 1.0, rib) * (0.4 + 0.6 * n2));
     c *= mix(0.62, 1.0, smoothstep(0.0, 0.14, d));
     float sheen = pow(1.0 - N.z, 1.4);
     c = mix(c, c * (0.7 + 0.6 * cos(6.2831853 * (vec3(0.0, 0.33, 0.67) + u * 0.35 + n))), 0.22 * sheen + 0.06);
     c = c * (0.42 + 0.92 * max(df, 0.0));
     float sp = max(dot(N, normalize(L + V)), 0.0);
-    c += (0.16 * pow(sp, 22.0) + 0.3 * pow(sp, 160.0)) * mix(vec3(1.0), vCol, 0.3);
+    c += (0.16 * pow(sp, 22.0) + 0.3 * pow(sp, 160.0)) * mix(vec3(1.0), own, 0.3);
     // over: dulled
     float gr = dot(c, vec3(0.3, 0.55, 0.15));
-    c = mix(c, vec3(gr * 0.55 + 0.03), vE.x);
+    c = mix(c, vec3(gr * 0.55 + 0.03), max(vE.x, 0.0));
     frag = vec4(clamp(c, 0.0, 1.0), cov * vE.y);
 }
 )";

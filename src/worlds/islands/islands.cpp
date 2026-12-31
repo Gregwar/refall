@@ -433,7 +433,7 @@ IslandsWorld::~IslandsWorld() {
 // =====================================================================================================
 
 vec3 IslandsWorld::backdrop() const { return mixDisplay(lin(VARIANTS[variant_].pal[4]), lin(VARIANTS[variant_].pal[16]), 0.5f); }
-vec3 IslandsWorld::pieceCol(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
+vec3 IslandsWorld::pieceCol(int t, float k) const { return blockColor(lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]), t, k); }
 
 void IslandsWorld::setSong(const SongLook& t, float seconds) {
     int v;
@@ -1645,7 +1645,7 @@ void IslandsWorld::onEvent(const GameEvent& ev, const Game& game) {
             for (auto& c : ev.cells) {
                 if (c.y != y) continue;
                 clearing_.push_back({c.x, y, std::clamp(c.type, 0, 6), 0.f,
-                                     0.018f * std::fabs(c.x - 4.5f) + 0.025f * rowK, gridMask(c.x, y), (float)loc_[y][c.x]});
+                                     0.018f * std::fabs(c.x - 4.5f) + 0.025f * rowK, gridMask(c.x, y), (float)loc_[y][c.x], dropAt(c.x, y)});
             }
             rowK++;
         }
@@ -1744,21 +1744,24 @@ void IslandsWorld::buildBoard(const Game& g) {
         const float v[12] = {p.x, p.y, p.z, sc, col.x, col.y, col.z, mask, dull, alpha, kind, loc};
         out.insert(out.end(), v, v + 12);
     };
-    auto tile = [&](const vec3& c, float sc, int type, float dull, float alpha, bool shadow, float mask, float loc) {
+    // (drop: how far it has changed for the drop's color)
+    auto tile = [&](const vec3& c, float sc, int type, float drop, float dull, float alpha, bool shadow, float mask, float loc) {
         if (shadow) cell(pieces_, c + vec3(0.09f, -0.11f, 0.f) * sc, sc, vec3(0.f), mask, 0.f, 0.42f * alpha, 2.f, loc);
-        cell(over, c, sc, pieceCol(type), mask, dull, alpha, 0.f, loc);
+        const float turn = dropturn::of(dropBlocks_, type, drop);
+        cell(over, c, sc, pieceCol(type, drop), mask, turn < 0.f ? turn : dull, alpha, 0.f, loc);
     };
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            tile(p, 1.f, c.type, dullAt(y), layout::shown(p.y), true, gridMask(x, y), (float)loc_[y][x]);
+            tile(p, 1.f, c.type, dropAt(x, y), dullAt(y), layout::shown(p.y), true, gridMask(x, y), (float)loc_[y][x]);
         }
     // the cleared rows: the tiles shrink and melt away in their own colours, under half a second
-    for (const ClearCell& cc : clearing_) {
+    for (ClearCell& cc : clearing_) {
         const float u = saturate((cc.t - cc.delay) / 0.32f);
-        tile(layout::cellPos((float)cc.x, (float)cc.y), 1.f - 0.35f * u * u, cc.type, 0.f, 1.f - smoothstepf(0.45f, 1.f, u), false, cc.mask, cc.loc);
+        cc.drop = thrownAt(cc.drop);
+        tile(layout::cellPos((float)cc.x, (float)cc.y), 1.f - 0.35f * u * u, cc.type, cc.drop, 0.f, 1.f - smoothstepf(0.45f, 1.f, u), false, cc.mask, cc.loc);
     }
     // the falling piece and its ghost
     if (g.hasPiece() && !g.over()) {
@@ -1776,7 +1779,7 @@ void IslandsWorld::buildBoard(const Game& g) {
         const int seed = ((lockCount_ + 1) % 64) * 64;
         for (auto& c : cells) {
             if (c[1] < 0) continue;
-            tile(layout::cellPos(c[0] + dx, c[1] + dy), 1.f, pc.type, 0.f, 1.f, true, neighbourMask(c[0], c[1], inPiece), (float)(c[0] - mx + (c[1] - my) * 8 + seed));
+            tile(layout::cellPos(c[0] + dx, c[1] + dy), 1.f, pc.type, dropLoose(), 0.f, 1.f, true, neighbourMask(c[0], c[1], inPiece), (float)(c[0] - mx + (c[1] - my) * 8 + seed));
         }
         Piece gp = pc;
         gp.y = g.ghostY();
@@ -1788,7 +1791,7 @@ void IslandsWorld::buildBoard(const Game& g) {
                     if (c[0] == x && c[1] == y) return true;
                 return false;
             };
-            const vec3 ink = mixDisplay(pieceCol(pc.type), vec3(1.f), 0.22f);
+            const vec3 ink = mixDisplay(pieceCol(pc.type, dropLoose()), vec3(1.f), 0.22f);
             for (auto& c : gc)
                 if (c[1] >= 0) cell(pieces_, layout::cellPos((float)c[0], (float)c[1]), 1.f, ink, neighbourMask(c[0], c[1], inG), 0.f, 1.f, 1.f, 0.f);
         }
@@ -1818,7 +1821,7 @@ void IslandsWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             const auto& c = cells[i];
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            tile(vec3(px, py, 0.f), sc, type, dim, 1.f, true, neighbourMask(c[0], c[1], inPiece), (float)(c[0] + c[1] * 8 + type * 64));
+            tile(vec3(px, py, 0.f), sc, type, dropLoose(), dim, 1.f, true, neighbourMask(c[0], c[1], inPiece), (float)(c[0] + c[1] * 8 + type * 64));
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.55f : 0.f);
@@ -2406,6 +2409,7 @@ void IslandsWorld::render(const Frame& f, GLuint fbo) {
             // (their alpha marks them: kept out of the bridge's color)
             glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             glUseProgram(progPiece_);
+            dropturn::from(progPiece_, dropBlocks_, [&](int i, float k) { return pieceCol(i, k); });
             setMat(progPiece_, "uVP", bvp_);
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D, tex_[0]);
