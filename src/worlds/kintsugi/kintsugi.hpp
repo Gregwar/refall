@@ -23,6 +23,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -60,6 +61,9 @@ private:
     std::vector<Block> blocks_;
     std::vector<Sprite> sprites_;
     std::vector<float> veinVerts_, shardVerts_;
+    vec3 glaze(int type, float drop) const { return blockColor(cur_.piece[type], type, drop); } // (drop: how far it is to the drop's color)
+    // While a block's changes, the new glaze runs out from its seams (BLOCK_FS): it is given the color it goes to and, in `turn`, its type and how far it is.
+    vec3 glazeTurning(int type, float drop, float& turn) const;
     void buildBoard(const Game& g);
     void buildVeins(bool locks);
     void buildFx();
@@ -126,6 +130,7 @@ private:
         vec3 axis{0.f, 1.f, 0.f};
         float rot = 0, spin = 0, t = 0, delay = 0, life = 0;
         int type = 0;
+        float drop = 0.f; // how much of the drop's color it has (World::thrownAt)
     };
     std::vector<Shard> shards_;
     void breakRows(const GameEvent& ev, bool quadClear);
@@ -133,7 +138,7 @@ private:
     std::vector<Leaf> leaves_;
     struct Glint { vec2 p; float t, life, size; };
     std::vector<Glint> glints_;
-    struct Dying { int x, y, type; float sx, sy, t, delay; int mask; };
+    struct Dying { int x, y, type; float sx, sy, t, delay; int mask; float drop = 0.f; };
     std::vector<Dying> dying_; // game over: the stack cracking and going dark
     int lastDrop_ = 0;
     void spawnLeaves(int n, vec2 at, float speed, float spread);

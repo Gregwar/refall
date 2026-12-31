@@ -660,6 +660,7 @@ void KintsugiWorld::breakRows(const GameEvent& ev, bool quadClear) {
                 groups.push_back({});
                 groups.back().id = id;
                 groups.back().s.type = std::clamp(c.type, 0, 6);
+                groups.back().s.drop = dropAt(c.x, c.y);
                 tris.push_back({});
                 sides.push_back({});
             }
@@ -843,6 +844,7 @@ void KintsugiWorld::onEvent(const GameEvent& ev, const Game&) {
             d.t = 0.f;
             d.delay = 0.2f + (c.y - top) * 0.09f + std::fabs(c.x - 4.5f) * 0.02f;
             d.mask = mask;
+            d.drop = dropAt(c.x, c.y);
             dying_.push_back(d);
         }
         for (auto& row : own_)
@@ -984,13 +986,20 @@ void KintsugiWorld::simulate(const Game& game, const MusicState& music, float dt
 // Geometry
 // =====================================================================================================
 
+vec3 KintsugiWorld::glazeTurning(int type, float drop, float& turn) const {
+    turn = 0.f;
+    if (drop <= 0.f || drop >= 1.f) return glaze(type, drop);
+    turn = 1.f + type + 0.98f * (dropBlocks_->back ? 1.f - drop : drop);
+    return glaze(type, dropBlocks_->back ? 0.f : 1.f);
+}
+
 void KintsugiWorld::buildBoard(const Game& g) {
     blocks_.clear();
     shardVerts_.clear();
     const float seamHeat = 0.85f * dropness_;
     auto block = [&](float x, float y, float s, const vec3& c, float alpha, int kind, int mask, float px, float py, float age,
-                     float extra, float heat) {
-        blocks_.push_back({{x, y, 0.5f * s, s}, {c.x, c.y, c.z, alpha}, {(float)kind, (float)mask, 0.f, heat}, {px, py, age, extra}});
+                     float extra, float heat, float turn = 0.f) {
+        blocks_.push_back({{x, y, 0.5f * s, s}, {c.x, c.y, c.z, alpha}, {(float)kind, (float)mask, turn, heat}, {px, py, age, extra}});
     };
     auto valid = [](int x, int y) { return x >= 0 && x < Game::W && y >= 0 && y < Game::H; };
     // the cells not seen locked (a change of world): the vessels of the pieces the game knows, cracked already
@@ -1034,16 +1043,18 @@ void KintsugiWorld::buildBoard(const Game& g) {
             // since it landed: its seams crack open from the contact (a piece of unknown origin is cracked already)
             const float age = known ? std::min(now_ - o.at, 60.f) : 60.f;
             const float sx = known ? o.sx : 3.7f + x * 0.31f, sy = known ? o.sy : 1.3f + y * 0.17f;
-            block(p.x, p.y, 1.f, cur_.piece[c.type], layout::shownLit(p.y), 0, mask, x + sx, -(float)y + sy, age, known ? (float)(o.base - y) : 0.f,
-                  seamHeat);
+            float turn = 0.f;
+            const vec3 col = glazeTurning(c.type, dropAt(x, y), turn);
+            block(p.x, p.y, 1.f, col, layout::shownLit(p.y), 0, mask, x + sx, -(float)y + sy, age, known ? (float)(o.base - y) : 0.f, seamHeat, turn);
         }
     // game over: the seams open with gold, row by row, then the stack sinks into the dark
-    for (const Dying& d : dying_) {
+    for (Dying& d : dying_) {
+        d.drop = thrownAt(d.drop);
         const float t = d.t - d.delay;
         const float open = smoothstepf(0.f, 0.9f, t);
         const float dark = 1.f - 0.85f * smoothstepf(1.6f, 4.5f, t);
         const vec3 p = layout::cellPos((float)d.x, (float)d.y);
-        block(p.x, p.y, 1.f, cur_.piece[d.type] * dark, (1.f - smoothstepf(4.f, 5.8f, t)) * layout::shownLit(p.y), 2, d.mask, d.x + d.sx, -(float)d.y + d.sy,
+        block(p.x, p.y, 1.f, glaze(d.type, d.drop) * dark, (1.f - smoothstepf(4.f, 5.8f, t)) * layout::shownLit(p.y), 2, d.mask, d.x + d.sx, -(float)d.y + d.sy,
               -1.f, open, 0.6f * open * (1.f - smoothstepf(1.f, 3.5f, t)));
     }
     // the falling piece and its ghost
@@ -1067,7 +1078,8 @@ void KintsugiWorld::buildBoard(const Game& g) {
         const Piece& p = g.piece();
         int cells[4][2];
         g.pieceCells(p, cells);
-        const vec3 col = cur_.piece[p.type];
+        float turn = 0.f;
+        const vec3 col = glazeTurning(p.type, dropLoose(), turn);
         const float sx = (float)(nextId_ % 37) * 1.37f, sy = (float)(nextId_ % 23) * 2.11f; // the seams it will keep
         Piece gp = p;
         gp.y = g.ghostY();
@@ -1086,12 +1098,14 @@ void KintsugiWorld::buildBoard(const Game& g) {
             const vec3 w = layout::cellPos(cells[i][0] + dx, cells[i][1] + dy);
             // still whole: it cracks when it lands
             block(w.x, w.y, 1.f, col, 1.f, 0, pieceMask(cells, i), cells[i][0] - p.x + sx, -(float)(cells[i][1] - p.y) + sy, -2.f,
-                  0.f, seamHeat);
+                  0.f, seamHeat, turn);
         }
     }
     // previews
     auto preview = [&](int type, vec2 center, float sc, float alpha, int salt) {
         if (type < 0) return;
+        float turn = 0.f;
+        const vec3 col = glazeTurning(type, dropLoose(), turn);
         Piece p{type, 0, 0, 0};
         int cells[4][2];
         g.pieceCells(p, cells);
@@ -1102,8 +1116,8 @@ void KintsugiWorld::buildBoard(const Game& g) {
         }
         for (int i = 0; i < 4; i++) {
             const vec2 pos = v2(center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc);
-            block(pos.x, pos.y, sc, cur_.piece[type], alpha, 0, pieceMask(cells, i), (float)cells[i][0] + salt * 5.3f,
-                  -(float)cells[i][1] + salt * 3.1f, -2.f, 0.f, seamHeat);
+            block(pos.x, pos.y, sc, col, alpha, 0, pieceMask(cells, i), (float)cells[i][0] + salt * 5.3f,
+                  -(float)cells[i][1] + salt * 3.1f, -2.f, 0.f, seamHeat, turn);
         }
     };
     preview(g.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f, 1);
@@ -1119,10 +1133,11 @@ void KintsugiWorld::buildBoard(const Game& g) {
     const vec3 L = normalize(vec3(lerpf(-0.75f, 0.8f, moon), lerpf(0.65f, 0.6f, moon), 0.9f));
     auto lightOf = [&](const vec3& n) { return (0.3f + 0.8f * std::max(0.f, dot(n, L))) / (0.3f + 0.8f * L.z); };
     const float HALF = 0.3f; // half the slab's thickness (cells)
-    for (const Shard& s : shards_) {
+    for (Shard& s : shards_) {
+        s.drop = thrownAt(s.drop);
         const float t = s.t - s.delay;
         const float shade = 1.f - 0.25f * smoothstepf(0.f, 1.5f, t);
-        const vec3 c = cur_.piece[s.type] * shade;
+        const vec3 c = glaze(s.type, s.drop) * shade;
         // Rodrigues' rotation about the shard's axis
         const float ca = std::cos(s.rot), sa = std::sin(s.rot);
         const vec3 k = s.axis;
@@ -1430,6 +1445,9 @@ void KintsugiWorld::render(const Frame& f, GLuint fbo) {
     };
     if (!blocks_.empty()) {
         ceramicUniforms(progBlock_);
+        vec3 from[7]; // (the glazes a change leaves)
+        for (int i = 0; i < 7; i++) from[i] = glaze(i, dropBlocks_ && dropBlocks_->back ? 1.f : 0.f);
+        glUniform3fv(ugl::U(progBlock_, "uFrom"), 7, &from[0].x);
         glBindVertexArray(blockVao_);
         glBindBuffer(GL_ARRAY_BUFFER, blockVbo_);
         glBufferData(GL_ARRAY_BUFFER, blocks_.size() * sizeof(Block), blocks_.data(), GL_STREAM_DRAW);

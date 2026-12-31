@@ -201,11 +201,17 @@ vec2 seams(vec2 p) {
         }
     return vec2(md, hash12(n + mg));
 }
+vec4 gTurn = vec4(0.0); // a glaze running out from the seams: the one it covers, how far it has run (0: none does)
 // p: piece space (cells), wp: board space (the light), edge: distance to the shape's outer edge (cells),
 // seamW: seam width, heat: molten seams 0..1
 vec4 ceramic(vec3 C, vec2 p, vec2 wp, float edge, float scale, float seamW, float heat, float px) {
     vec2 s = seams(p * 0.55);
-    float tone = 0.9 + 0.16 * s.y;
+    float tone = 0.9 + 0.16 * s.y, line = 0.0;
+    if (gTurn.w > 0.0) { // (molten at its front)
+        float reach = s.x / 0.55 + 0.05 * sin(p.x * 9.1 + 3.0 * sin(p.y * 4.3)), front = -0.1 + 0.95 * gTurn.w;
+        C = mix(gTurn.rgb, C, 1.0 - smoothstep(front - 0.05, front, reach));
+        line = exp(-pow((reach - front + 0.02) / 0.05, 2.0));
+    }
     float lit = rake(wp) * uGain;
     vec3 col = C * tone * (0.55 + 0.6 * lit) * uLightCol;
     // a glazed body: deeper toward its edges, its lip catching the light
@@ -221,6 +227,7 @@ vec4 ceramic(vec3 C, vec2 p, vec2 wp, float edge, float scale, float seamW, floa
     vec3 molten = mix(uMolten * 1.6, uHot * 2.4, clamp(heat - 1.0, 0.0, 1.0));
     metal = mix(metal, molten, clamp(heat, 0.0, 1.0));
     col = mix(col, metal, seam);
+    col = mix(col, uMolten * 1.3, line * 0.7);
     // molten seams warm the glaze beside them
     col += uMolten * 0.22 * clamp(heat, 0.0, 1.0) * exp(-sd * sd / 0.006) * (1.0 - seam);
     return vec4(col, seam);
@@ -231,7 +238,7 @@ inline const char* BLOCK_VS = R"(#version 330 core
 layout(location = 0) in vec2 aCorner;           // -1..1
 layout(location = 1) in vec4 aPos;               // center xy (board), half size, scale
 layout(location = 2) in vec4 aCol;               // color, alpha
-layout(location = 3) in vec4 aInfo;              // kind (0 block, 1 ghost, 2 cracking at game over), mask, seed, heat
+layout(location = 3) in vec4 aInfo;              // kind (0 block, 1 ghost, 2 cracking at game over), mask, its glaze changing (its type + 1 .. 2; 0: it is not), heat
 layout(location = 4) in vec4 aCell;              // piece space center xy, lock age, extra
 uniform mat4 uVP;
 out vec2 vQ;
@@ -258,6 +265,7 @@ flat in vec4 vCell;
 flat in float vScale;
 out vec4 frag;
 uniform float uPx;
+uniform vec3 uFrom[7]; // the seven glazes before the change under way (the drop's hit, its end)
 void main() {
     int mask = int(vInfo.y + 0.5);
     const float G = 0.035;
@@ -306,6 +314,7 @@ void main() {
         heat = max(heat, 1.6 * exp(-age * 2.5) * open);
     }
     if (kind == 2) seamW = mix(0.045, 0.16, vCell.w); // game over: the cracks open wide with gold
+    if (vInfo.z > 0.5) gTurn = vec4(uFrom[int(vInfo.z) - 1], fract(vInfo.z) / 0.98 + 1e-4);
     vec4 cer = ceramic(vCol.rgb, vCell.xy + vQ, vW, -sd, vScale, seamW, heat, px * 1.2);
     vec3 col = mix(cer.rgb, uBridgeInk * (0.85 + 0.15 * rake(vW)), smoothstep(0.3, 0.95, uBridge));
     frag = vec4(col * a * vCol.a, a * vCol.a);
