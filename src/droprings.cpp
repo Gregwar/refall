@@ -164,29 +164,12 @@ void DropRings::put(float in, float out, float alpha, float tint) {
     if (n_ < BANDS && alpha * amp_ * play_ > 0.004f && out - in > 0.001f) b_[n_++] = {in, out, alpha * amp_ * play_, tint};
 }
 
-// The rings' arrivals back from the hit: the last ones a step apart, the others two. Each comes in the time since the one
-// before it and half again, faster and faster.
+// One ring, from as far out as there is room, in on the well at a steady pace: it is there on the hit, and as thick by then as
+// the frame it becomes.
 void DropRings::before() {
-    const float step = stepOf(s_.beatSec), all = std::max(1.f, std::round(s_.span / s_.beatSec)), left = -s_.beat;
-    float at[6];
-    int rings = 0;
-    for (const float k : {7.f, 5.f, 3.f, 2.f, 1.f, 0.f}) // (beats before the hit, the first ring's first)
-        if (k == 0.f || k * step <= all - step + 1e-3f) at[rings++] = k * step;
-    const float share = most_ / rings, reach = std::max(room_ - RING, 0.3f);
-    float w = 0.f;
-    for (int i = 0; i < rings; i++) {
-        const float since = (at[i] - left) * s_.beatSec, before = i ? at[i - 1] - at[i] : all - at[i], way = (i ? 1.5f * before : before) * s_.beatSec;
-        if (since >= 0.f) {
-            w += share + std::max(RING - share, 0.f) * std::exp(-since / 0.09f); // (all of the ring first, then what it leaves)
-            continue;
-        }
-        const float u = 1.f + since / way;
-        if (u <= 0.f) continue;
-        const float d = w + std::max(reach - w, 0.1f) * (1.f - u * std::sqrt(u));
-        put(d, d + RING, lerpf(RING_SEEN, FRAME_SEEN, u * u * u) * smoothstepf(0.f, 0.3f, u), saturate(d / 1.2f));
-    }
-    width_ = w * amp_;
-    put(0.f, width_, FRAME_SEEN * smoothstepf(0.f, 0.04f, width_), -1.f);
+    const float u = saturate(1.f + s_.tau / std::max(s_.span, 0.1f)), reach = std::max(room_ - RING, 0.3f);
+    const float in = reach * (1.f - u), thick = lerpf(RING, most_, u);
+    put(in, in + thick, lerpf(RING_SEEN, FRAME_SEEN, u) * smoothstepf(0.f, 0.15f, u), saturate(in / 1.2f));
 }
 
 void DropRings::after() {

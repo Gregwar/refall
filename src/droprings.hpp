@@ -1,6 +1,6 @@
 #pragma once
-// The drop told round the well (OPTIONS > GRAPHICS > DROP FRAME). Before the hit, rings close in on the well's frame, faster and faster, and each leaves it thicker,
-// the last one on the hit; the frame stays thick through the drop, swelling a little on each beat and giving off a ring that
+// The drop told round the well (OPTIONS > GRAPHICS > DROP FRAME). Before the hit, one ring closes in on the well, at a steady pace, from the
+// outside, there on the hit; it is the well's thick frame then, which stays through the drop, swelling a little on each beat and giving off a ring that
 // goes out; over the drop's last beats it gives back what it was given, gone with it. In each world's own colors (LOOKS,
 // droprings.cpp). All of it is told from the song's clock: a pause holds it, a jump in the song brings it gently to where it
 // should be. Never over a cell of the well, HOLD, NEXT nor the HUD's words. A few quads round the well, the blending alone:
