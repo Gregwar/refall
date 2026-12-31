@@ -53,6 +53,7 @@ void Menu::updateHandling(const Input& in, int dx, int dy, float dt) {
 namespace {
 const Tone WHITE{0xffffff}, GOLD{0xffcf6b};
 constexpr float DIM = 0.62f;
+constexpr int TRY_TOP = Game::HIDDEN - 1, TRY_ROWS = Game::H - TRY_TOP; // (the small well shows a row more at its top: a new piece is seen whole)
 const char* const NAME[Handling::ROWS] = {"ARR", "SDF", "DAS", "DCD", "LCD"};
 const char* const WHAT[Handling::ROWS] = {"BETWEEN TWO REPEATED MOVES", "HOW FAST DOWN MAKES IT FALL", "BEFORE A HELD MOVE REPEATS", "PAUSE ON A NEW PIECE", "PAUSE AFTER A LINE"};
 } // namespace
@@ -76,7 +77,7 @@ void MenuLook::handling(float a, float y0) {
             const std::string one = h.say((Handling::Row)r);
             all += (r ? "   " : "") + std::string(NAME[r]) + " " + one.substr(0, one.find(" MS"));
         }
-        const float top = y0 + (pt ? 110.f : -110.f), cell = std::min(pt ? 74.f : 60.f, ((pt ? BOT - 30.f : VH - 40.f) - top) / 20.f), cx = pt ? 0.5f * VW : 0.5f * (VW - LEFT / U);
+        const float top = y0 + (pt ? 110.f : -110.f), cell = std::min(pt ? 74.f : 60.f, ((pt ? BOT - 30.f : VH - 40.f) - top) / (float)TRY_ROWS), cx = pt ? 0.5f * VW : 0.5f * (VW - LEFT / U);
         if (pt) text(REG, all, x0, y0 + 62, 30 * std::min(1.f, w / width(REG, all, 30, 0.04f)), tone(0xffffff, 0.8f), -1, 0.04f);
         tryWell(cx - 5 * cell, top, cell);
         fade(a * (1.f - in));
@@ -124,9 +125,9 @@ void MenuLook::handling(float a, float y0) {
         y += (pt ? 120.f * fit : low) + gap;
     }
     if (touch()) return;
-    const float cell = pt ? std::min(26.f, (foot - 70.f - y) / 20.f) : 33.f;
+    const float cell = pt ? std::min(26.f, (foot - 70.f - y) / (float)TRY_ROWS) : 33.f;
     if (pt) tryWell(0.5f * (VW - 10 * cell), y + 14, cell);
-    else tryWell(0.5f * (x0 + w + VW - 60) - 5 * cell, 0.5f * (VH - 20 * cell), cell);
+    else tryWell(0.5f * (x0 + w + VW - 60) - 5 * cell, 0.5f * (VH - TRY_ROWS * cell), cell);
     const char *okKey = v.pad ? "A" : "ENTER", *backKey = v.pad ? "B" : "ESC";
     if (m.trying_) say(x0, foot, 46, backKey, "BACK TO THE VALUES");
     else if (v.row == Menu::HD_RESET) say(x0, foot, 46, okKey, "SET THEM ALL");
@@ -138,17 +139,17 @@ void MenuLook::handling(float a, float y0) {
 void MenuLook::tryWell(float x, float y, float cell) {
     static const uint32_t PIECE[PIECE_COUNT] = {0x45c4ff, 0xffcb47, 0xa27bff, 0x7ed957, 0xff5c5c, 0x3798ee, 0xff9142};
     const Game& g = m.tryGame_;
-    const float on = ease(9970, m.trying_ ? 1.f : 0.f, 14.f), w = Game::W * cell, h = (Game::H - Game::HIDDEN) * cell, pad = 12, was = fade_;
+    const float on = ease(9970, m.trying_ ? 1.f : 0.f, 14.f), w = Game::W * cell, h = TRY_ROWS * cell, pad = 12, was = fade_;
     rect(x - pad, y - pad, w + 2 * pad, h + 2 * pad, tone(0x0a0818, 0.94f), 18);
     p.rrectLine(X(x - pad), Y(y - pad), (w + 2 * pad) * k, (h + 2 * pad) * k, 18 * k, (3.f + 2.f * on) * k, mixc(tone(0xffffff, 0.22f), GOLD, on), 1.f);
     for (int i = 1; i < Game::W; i++) rect(x + i * cell - 0.5f, y, 1, h, tone(0xffffff, 0.05f));
-    for (int i = 1; i < Game::H - Game::HIDDEN; i++) rect(x, y + i * cell - 0.5f, w, 1, tone(0xffffff, 0.05f));
+    for (int i = 1; i < TRY_ROWS; i++) rect(x, y + i * cell - 0.5f, w, 1, tone(0xffffff, 0.05f));
     fade(was * lerpf(0.5f, 1.f, on));
     const auto block = [&](float cx, float cy, Col c) { // (cy: its row, from the hidden ones' top)
-        const float top = y + (cy - Game::HIDDEN) * cell;
+        const float top = y + (cy - TRY_TOP) * cell;
         if (top > y - 0.6f * cell) rect(x + cx * cell + 1.5f, std::max(y, top + 1.5f), cell - 3, cell - 3 - std::max(0.f, y - top - 1.5f), c, 0.18f * cell);
     };
-    for (int r = Game::HIDDEN; r < Game::H; r++)
+    for (int r = TRY_TOP; r < Game::H; r++)
         for (int q = 0; q < Game::W; q++)
             if (const Cell& c = g.cell(q, r); c.type >= 0) block((float)q, (float)r - g.rowOffset(r), tone(PIECE[c.type], 0.85f));
     if (g.hasPiece()) {
@@ -158,7 +159,7 @@ void MenuLook::tryWell(float x, float y, float cell) {
         q.y = g.ghostY();
         g.pieceCells(q, c);
         for (const auto& e : c)
-            if (e[1] >= Game::HIDDEN) p.rrectLine(X(x + e[0] * cell + 2), Y(y + (e[1] - Game::HIDDEN) * cell + 2), (cell - 4) * k, (cell - 4) * k, 0.16f * cell * k, 2 * k, withA(own, 0.55f), 1.f);
+            if (e[1] >= TRY_TOP) p.rrectLine(X(x + e[0] * cell + 2), Y(y + (e[1] - TRY_TOP) * cell + 2), (cell - 4) * k, (cell - 4) * k, 0.16f * cell * k, 2 * k, withA(own, 0.55f), 1.f);
         q.y = 0;
         g.pieceCells(q, c);
         for (const auto& e : c) block((float)e[0], (float)e[1] + g.pieceVisualY(), own);
