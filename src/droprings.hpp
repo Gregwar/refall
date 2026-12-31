@@ -48,7 +48,7 @@ private:
     Band b_[BANDS];
     int n_ = 0;
     float width_ = 0.f;
-    float most_ = 0.4f, room_ = 1.5f; // how thick it may be, how far out a ring may go, in this layout and round this well
+    float most_ = 0.28f, room_ = 1.5f; // how thick it may be, how far out a ring may go, in this layout and round this well
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0;
     bool enabled_ = false;
     struct { GLint plane, edge, foot, bands, count, frame, ring, most, piece, over, lid, alpha; } u_{};

@@ -66,7 +66,7 @@ void main() {
 
 // How thick the frame gets, a ring, how far off one starts (cells); how much of a ring and of the frame is seen, before a
 // world's own share (Look::seen); a ring the frame gives off, and its swell on that beat.
-constexpr float FRAME = 0.4f, RING = 0.2f, REACH = 1.9f, RING_SEEN = 0.75f, FRAME_SEEN = 0.94f, OUT_SEEN = 0.72f, SWELL = 0.1f;
+constexpr float FRAME = 0.28f, RING = 0.14f, REACH = 1.9f, RING_SEEN = 0.75f, FRAME_SEEN = 0.94f, OUT_SEEN = 0.72f, SWELL = 0.1f;
 constexpr float OUT_SECONDS = 0.8f; // how long one goes out at most
 constexpr float LEAST = 0.345f;     // seconds between two rings: never more than three in one
 constexpr int VERTS = 24;
@@ -207,7 +207,7 @@ void DropRings::draw(int w, int h, const Game& game, const std::function<vec2(co
                      const DropWaves::Fit& fit, const Look& look, float alpha) {
     // where the HUD's columns begin (previews as big as the well's cells go further): no ring goes that far, the frame stays well clear of them (known for the next frame)
     const float X = 5.f + e.side, hud = layout::COL_X - layout::PANE_HW - (fit.big ? 0.45f : 0.f) - X;
-    most_ = std::clamp(hud - 0.65f, 0.15f, FRAME);
+    most_ = std::clamp(0.7f * (hud - 0.65f), 0.105f, FRAME);
     room_ = std::clamp(hud, 0.3f, REACH);
     if (!prog_ || !n_ || alpha <= 0.f) return;
     float m[9];
